@@ -46,6 +46,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 //#include <GL/glx.h> // bk010216 - FIXME: all of the above redundant? renderer/qgl.h
 
 #include <dlfcn.h>
+#ifdef USE_SDL
+#include <SDL3/SDL.h>
+#endif
 
 
 // bk001129 - from cvs1.17 (mkv)
@@ -59,6 +62,7 @@ fxMesaContext (*qfxMesaGetCurrentContext)(void);
 void (*qfxMesaSwapBuffers)(void);
 #endif
 
+#ifndef USE_SDL
 //GLX Functions
 XVisualInfo * (*qglXChooseVisual)( Display *dpy, int screen, int *attribList );
 GLXContext (*qglXCreateContext)( Display *dpy, XVisualInfo *vis, GLXContext shareList, Bool direct );
@@ -66,6 +70,7 @@ void (*qglXDestroyContext)( Display *dpy, GLXContext ctx );
 Bool (*qglXMakeCurrent)( Display *dpy, GLXDrawable drawable, GLXContext ctx);
 void (*qglXCopyContext)( Display *dpy, GLXContext src, GLXContext dst, GLuint mask );
 void (*qglXSwapBuffers)( Display *dpy, GLXDrawable drawable );
+#endif
 
 void ( APIENTRY * qglAccum )(GLenum op, GLfloat value);
 void ( APIENTRY * qglAlphaFunc )(GLenum func, GLclampf ref);
@@ -2651,7 +2656,11 @@ void QGL_Shutdown( void )
 {
 	if ( glw_state.OpenGLLib )
 	{
+#ifdef USE_SDL
+		SDL_GL_UnloadLibrary();
+#else
 		dlclose ( glw_state.OpenGLLib );
+#endif
 		glw_state.OpenGLLib = NULL;
 	}
 
@@ -3004,15 +3013,22 @@ void QGL_Shutdown( void )
 	qfxMesaSwapBuffers           = NULL;
 #endif
 
+#ifndef USE_SDL
 	qglXChooseVisual             = NULL;
 	qglXCreateContext            = NULL;
 	qglXDestroyContext           = NULL;
 	qglXMakeCurrent              = NULL;
 	qglXCopyContext              = NULL;
 	qglXSwapBuffers              = NULL;
+#endif
 }
 
+#ifdef USE_SDL
+// SDL loads the GL library and knows how its context resolves names
+#define GPA( a ) (void *)SDL_GL_GetProcAddress( a )
+#else
 #define GPA( a ) dlsym( glw_state.OpenGLLib, a )
+#endif
 
 void *qwglGetProcAddress(char *symbol)
 {
@@ -3034,6 +3050,16 @@ void *qwglGetProcAddress(char *symbol)
 
 qboolean QGL_Init( const char *dllname )
 {
+#ifdef USE_SDL
+	// r_glDriver names the library, as for dlopen
+	if ( !SDL_GL_LoadLibrary( dllname ) )
+	{
+		ri.Printf( PRINT_ALL, "QGL_Init: Can't load %s: %s\n", dllname, SDL_GetError() );
+		return qfalse;
+	}
+	// only a marker that the library is loaded
+	glw_state.OpenGLLib = (void *)1;
+#else
 	if ( ( glw_state.OpenGLLib = dlopen( dllname, RTLD_LAZY|RTLD_GLOBAL ) ) == 0 )
 	{
 		char	fn[1024];
@@ -3055,6 +3081,7 @@ qboolean QGL_Init( const char *dllname )
 			return qfalse;
 		}
 	}
+#endif
 
 	qglAccum                     = dllAccum = GPA( "glAccum" );
 	qglAlphaFunc                 = dllAlphaFunc = GPA( "glAlphaFunc" );
@@ -3401,12 +3428,14 @@ qboolean QGL_Init( const char *dllname )
 	qfxMesaSwapBuffers           =  GPA("fxMesaSwapBuffers");
 #endif
 
+#ifndef USE_SDL
 	qglXChooseVisual             =  GPA("glXChooseVisual");
 	qglXCreateContext            =  GPA("glXCreateContext");
 	qglXDestroyContext           =  GPA("glXDestroyContext");
 	qglXMakeCurrent              =  GPA("glXMakeCurrent");
 	qglXCopyContext              =  GPA("glXCopyContext");
 	qglXSwapBuffers              =  GPA("glXSwapBuffers");
+#endif
 
 	qglLockArraysEXT = 0;
 	qglUnlockArraysEXT = 0;

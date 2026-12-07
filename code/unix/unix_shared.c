@@ -94,6 +94,7 @@ disable with in_subframe 0
 
 ================
 */
+#ifndef USE_SDL	// SDL timestamps its own events
 extern cvar_t *in_subframe;
 int Sys_XTimeToSysTime (unsigned long xtime)
 {
@@ -137,6 +138,7 @@ int Sys_XTimeToSysTime (unsigned long xtime)
 
 	return ret;
 }
+#endif
 #endif
 
 #if (defined __APPLE__) // rcg010206 - using this for PPC builds...

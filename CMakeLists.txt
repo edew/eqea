@@ -22,6 +22,63 @@ else()
 	set(Q3_ARCH x86_64)
 endif()
 
+# The client's window, input and sound: SDL3, or the original X11/GLX/OSS
+# code. i386 keeps X11 by default as a second reference build.
+if(Q3_ARCH STREQUAL i386)
+	set(Q3_SDL_DEFAULT OFF)
+else()
+	set(Q3_SDL_DEFAULT ON)
+endif()
+option(Q3_SDL "Client platform layer from SDL3 instead of X11/GLX/OSS" ${Q3_SDL_DEFAULT})
+option(Q3_SDL_BUNDLED "Build SDL3 from source even if the system has it" OFF)
+set(Q3_SDL_VERSION 3.4.22)
+
+# SDL3 comes first, so none of this project's flags (C90, -fcommon,
+# sanitizers) apply to it. Without a system SDL3 (libsdl3-dev), build the
+# source the sdl3 Rust crate's bundled build uses, fetched by cargo.
+if(Q3_SDL)
+	if(NOT Q3_SDL_BUNDLED)
+		find_package(SDL3 CONFIG QUIET)
+	endif()
+	if(SDL3_FOUND)
+		message(STATUS "SDL3: system ${SDL3_VERSION}")
+	else()
+		set(Q3_SDL_SOURCE "" CACHE PATH "SDL3 source tree (default: fetched by cargo)")
+		if(NOT Q3_SDL_SOURCE)
+			execute_process(
+				COMMAND ${CMAKE_SOURCE_DIR}/cmake/fetch-sdl3.sh
+					${CMAKE_BINARY_DIR}/sdl3-fetch ${Q3_SDL_VERSION}
+				OUTPUT_VARIABLE fetched RESULT_VARIABLE rc)
+			if(NOT rc EQUAL 0 OR NOT EXISTS ${fetched}/CMakeLists.txt)
+				message(FATAL_ERROR "could not fetch the SDL3 source; install libsdl3-dev or set Q3_SDL_SOURCE")
+			endif()
+			set(Q3_SDL_SOURCE ${fetched} CACHE PATH "SDL3 source tree (default: fetched by cargo)" FORCE)
+		endif()
+		message(STATUS "SDL3: building ${Q3_SDL_SOURCE}")
+		set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+		set(SDL_STATIC ON CACHE BOOL "" FORCE)
+		set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+		set(SDL_TESTS OFF CACHE BOOL "" FORCE)
+		set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
+		set(SDL_DISABLE_INSTALL ON CACHE BOOL "" FORCE)
+		# optional X11 extensions: use those whose headers are installed
+		set(Q3_SDL_X11_HEADERS XCURSOR X11/Xcursor/Xcursor.h XFIXES X11/extensions/Xfixes.h
+			XINPUT X11/extensions/XInput2.h XRANDR X11/extensions/Xrandr.h
+			XSCRNSAVER X11/extensions/scrnsaver.h XTEST X11/extensions/XTest.h)
+		while(Q3_SDL_X11_HEADERS)
+			list(POP_FRONT Q3_SDL_X11_HEADERS ext header)
+			find_path(have ${header} NO_CACHE)
+			if(have)
+				set(SDL_X11_${ext} ON CACHE BOOL "" FORCE)
+			else()
+				set(SDL_X11_${ext} OFF CACHE BOOL "" FORCE)
+				message(STATUS "SDL3: no ${header}, building without X11 ${ext}")
+			endif()
+		endwhile()
+		add_subdirectory(${Q3_SDL_SOURCE} sdl3 EXCLUDE_FROM_ALL SYSTEM)
+	endif()
+endif()
+
 set(C ${CMAKE_SOURCE_DIR}/code)
 
 # The code is gnu89, shares tentative definitions between files and
@@ -97,8 +154,12 @@ set(JPEG
 	jidctflt jmemmgr jmemnobs jutils)
 list(TRANSFORM JPEG PREPEND jpeg-6/)
 list(TRANSFORM JPEG APPEND .c)
-set(UNIX_CLIENT
-	unix/linux_qgl.c unix/linux_glimp.c unix/linux_joystick.c unix/linux_snd.c)
+if(Q3_SDL)
+	set(UNIX_CLIENT unix/linux_qgl.c sdl/sdl_glimp.c sdl/sdl_input.c sdl/sdl_snd.c)
+else()
+	set(UNIX_CLIENT
+		unix/linux_qgl.c unix/linux_glimp.c unix/linux_joystick.c unix/linux_snd.c)
+endif()
 if(Q3_ARCH STREQUAL i386)
 	list(APPEND UNIX_CLIENT unix/snd_mixa.s unix/matha.s)
 	set_source_files_properties(${C}/unix/snd_mixa.s ${C}/unix/matha.s
@@ -118,16 +179,22 @@ q3_sources(CLIENT_SRC ${QCOMMON} ${SERVER} ${BOTLIB} ${UNIX} ${CLIENT}
 add_executable(quake3 ${CLIENT_SRC})
 q3_sources(BOTLIB_ABS ${BOTLIB})
 set_source_files_properties(${BOTLIB_ABS} PROPERTIES COMPILE_DEFINITIONS BOTLIB)
-# OpenGL itself is loaded at run time by linux_qgl.c (dlopen of r_glDriver).
-find_package(X11 REQUIRED)
-find_library(XXF86DGA_LIB Xxf86dga REQUIRED)
-find_path(XXF86DGA_INCLUDE X11/extensions/xf86dga.h REQUIRED)
-if(NOT X11_Xxf86vm_FOUND)
-	message(FATAL_ERROR "need the Xxf86vm development files")
+# OpenGL itself is loaded at run time by linux_qgl.c (r_glDriver, through
+# dlopen or SDL_GL_LoadLibrary); only its headers are needed here.
+if(Q3_SDL)
+	target_compile_definitions(quake3 PRIVATE USE_SDL)
+	target_link_libraries(quake3 PRIVATE SDL3::SDL3 ${CMAKE_DL_LIBS} m)
+else()
+	find_package(X11 REQUIRED)
+	find_library(XXF86DGA_LIB Xxf86dga REQUIRED)
+	find_path(XXF86DGA_INCLUDE X11/extensions/xf86dga.h REQUIRED)
+	if(NOT X11_Xxf86vm_FOUND)
+		message(FATAL_ERROR "need the Xxf86vm development files")
+	endif()
+	target_include_directories(quake3 PRIVATE ${X11_INCLUDE_DIR} ${XXF86DGA_INCLUDE})
+	target_link_libraries(quake3 PRIVATE ${X11_X11_LIB} ${X11_Xext_LIB}
+		${X11_Xxf86vm_LIB} ${XXF86DGA_LIB} ${CMAKE_DL_LIBS} m)
 endif()
-target_include_directories(quake3 PRIVATE ${X11_INCLUDE_DIR} ${XXF86DGA_INCLUDE})
-target_link_libraries(quake3 PRIVATE ${X11_X11_LIB} ${X11_Xext_LIB}
-	${X11_Xxf86vm_LIB} ${XXF86DGA_LIB} ${CMAKE_DL_LIBS} m)
 
 # --- dedicated server -----------------------------------------------------
 
