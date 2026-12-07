@@ -33,6 +33,7 @@ q3h_display
 set +e
 ( cd "$Q3H_BASE" && timeout 120 "${Q3H_CMD[@]}" +set fs_basepath "$Q3H_BASE" \
 	+set fs_homepath "$O/client" "${Q3H_CLIENT_CVARS[@]}" +set name harnessclient \
+	+set net_port "$((PORT + 10))" \
 	+connect "localhost:$PORT" +wait 400 +quit ) >"$O/client/stdout.log" 2>&1
 crc=$?
 set -e

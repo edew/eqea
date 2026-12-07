@@ -51,6 +51,7 @@ q3h_client "$B"
 q3h_display
 ( cd "$Q3H_BASE" && exec timeout -k 5 $LIMIT "${Q3H_CMD[@]}" +set fs_basepath "$Q3H_BASE" \
 	+set fs_homepath "$O/client" "${Q3H_CLIENT_CVARS[@]}" +set name harnessclient \
+	+set net_port "$((PORT + 10))" \
 	+connect "localhost:$PORT" +exec harness-fire.cfg ) >"$O/client/stdout.log" 2>&1 &
 CLPID=$!
 
