@@ -750,6 +750,49 @@ Check to see if the client wants a file, open it if needed and start pumping the
 Fill up msg with data 
 ==================
 */
+/*
+==================
+SV_IsDownloadablePak
+
+Whether name is a .pk3 the server references (FS_ReferencedPakNames, the
+list it sent the client). Nothing else may be downloaded: the name comes
+from the client, and FS_SV_FOpenFileRead opens any file under the home or
+base path, ".." included (CVE-2006-2082, fixed in 1.32c).
+==================
+*/
+static qboolean SV_IsDownloadablePak( const char *name ) {
+	char		pakName[MAX_QPATH];
+	char		refName[MAX_QPATH];
+	const char	*ref;
+	int			len, i;
+
+	len = strlen( name );
+	if ( len <= 4 || len >= sizeof( pakName ) || Q_stricmp( name + len - 4, ".pk3" ) ) {
+		return qfalse;
+	}
+	if ( strstr( name, ".." ) || strchr( name, ':' ) || strchr( name, '\\' ) ) {
+		return qfalse;
+	}
+	Q_strncpyz( pakName, name, len - 4 + 1 );	// without ".pk3"
+
+	ref = FS_ReferencedPakNames();
+	while ( *ref ) {
+		while ( *ref == ' ' ) {
+			ref++;
+		}
+		for ( i = 0; ref[i] && ref[i] != ' '; i++ ) {
+		}
+		if ( i > 0 && i < sizeof( refName ) ) {
+			Q_strncpyz( refName, ref, i + 1 );
+			if ( !FS_FilenameCompare( refName, pakName ) ) {
+				return qtrue;
+			}
+		}
+		ref += i;
+	}
+	return qfalse;
+}
+
 void SV_WriteDownloadToClient( client_t *cl , msg_t *msg )
 {
 	int curindex;
@@ -769,7 +812,7 @@ void SV_WriteDownloadToClient( client_t *cl , msg_t *msg )
 		missionPack = FS_idPak(cl->downloadName, "missionpack");
 		idPack = missionPack || FS_idPak(cl->downloadName, "baseq3");
 
-		if ( !sv_allowDownload->integer || idPack ||
+		if ( !sv_allowDownload->integer || idPack || !SV_IsDownloadablePak( cl->downloadName ) ||
 			( cl->downloadSize = FS_SV_FOpenFileRead( cl->downloadName, &cl->download ) ) <= 0 ) {
 			// cannot auto-download file
 			if (idPack) {
@@ -793,6 +836,9 @@ void SV_WriteDownloadToClient( client_t *cl , msg_t *msg )
                     "set autodownload to No in your settings and you might be "
                     "able to join the game anyway.\n", cl->downloadName);
 				}
+			} else if ( !SV_IsDownloadablePak( cl->downloadName ) ) {
+				Com_Printf("clientDownload: %d : \"%s\" is not a referenced pk3, refused\n", cl - svs.clients, cl->downloadName);
+				Com_sprintf(errorMessage, sizeof(errorMessage), "File \"%s\" is not a pk3 this server uses; it cannot be downloaded.\n", cl->downloadName);
 			} else {
         // NOTE TTimo this is NOT supposed to happen unless bug in our filesystem scheme?
         //   if the pk3 is referenced, it must have been found somewhere in the filesystem
