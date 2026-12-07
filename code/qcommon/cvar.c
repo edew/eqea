@@ -42,16 +42,16 @@ cvar_t *Cvar_Set2( const char *var_name, const char *value, qboolean force);
 return a hash value for the filename
 ================
 */
-static long generateHashValue( const char *fname ) {
+static int generateHashValue( const char *fname ) {
 	int		i;
-	long	hash;
+	int	hash;
 	char	letter;
 
 	hash = 0;
 	i = 0;
 	while (fname[i] != '\0') {
 		letter = tolower(fname[i]);
-		hash+=(long)(letter)*(i+119);
+		hash+=(int)(letter)*(i+119);
 		i++;
 	}
 	hash &= (FILE_HASH_SIZE-1);
