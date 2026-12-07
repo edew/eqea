@@ -100,7 +100,9 @@ static	int		asmCallPtr = (int)doAsmCall;
 #endif // !_WIN32
 
 
-static	int		callMask = 0; // bk001213 - init
+// Read only from the inline assembly in AsmCall, so without "used" an
+// optimising compiler drops it and the link fails.
+static	int		callMask __attribute__((used)) = 0; // bk001213 - init
 
 static	int	instruction, pass;
 static	int	lastConst = 0;

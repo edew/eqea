@@ -167,8 +167,16 @@ struct vm_s {
 extern	vm_t	*currentVM;
 extern	int		vm_debugLevel;
 
+// Only i386 (vm_x86.c) and PowerPC (vm_ppc.c) have a bytecode compiler.
+// Everywhere else, x64 included, every .qvm runs in vm_interpreted.c.
+#if !id386 && !defined(__ppc__) && !defined(__POWERPC__)
+#define NO_VM_COMPILED
+#endif
+
+#ifndef NO_VM_COMPILED
 void VM_Compile( vm_t *vm, vmHeader_t *header );
 int	VM_CallCompiled( vm_t *vm, int *args );
+#endif
 
 void VM_PrepareInterpreter( vm_t *vm, vmHeader_t *header );
 int	VM_CallInterpreted( vm_t *vm, int *args );
