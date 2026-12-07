@@ -930,7 +930,7 @@ void *Z_TagMalloc( int size, int tag ) {
 	//
 	size += sizeof(memblock_t);	// account for size of block header
 	size += 4;					// space for memory trash tester
-	size = (size + 3) & ~3;		// align to 32 bit boundary
+	size = PAD( size, sizeof( intptr_t ) );	// align for pointers
 	
 	base = rover = zone->rover;
 	start = base->prev;
@@ -1117,18 +1117,18 @@ typedef struct memstatic_s {
 
 // bk001204 - initializer brackets
 memstatic_t emptystring =
-	{ {(sizeof(memblock_t)+2 + 3) & ~3, TAG_STATIC, NULL, NULL, ZONEID}, {'\0', '\0'} };
+	{ {PAD(sizeof(memblock_t)+2, sizeof(intptr_t)), TAG_STATIC, NULL, NULL, ZONEID}, {'\0', '\0'} };
 memstatic_t numberstring[] = {
-	{ {(sizeof(memstatic_t) + 3) & ~3, TAG_STATIC, NULL, NULL, ZONEID}, {'0', '\0'} },
-	{ {(sizeof(memstatic_t) + 3) & ~3, TAG_STATIC, NULL, NULL, ZONEID}, {'1', '\0'} },
-	{ {(sizeof(memstatic_t) + 3) & ~3, TAG_STATIC, NULL, NULL, ZONEID}, {'2', '\0'} },
-	{ {(sizeof(memstatic_t) + 3) & ~3, TAG_STATIC, NULL, NULL, ZONEID}, {'3', '\0'} },
-	{ {(sizeof(memstatic_t) + 3) & ~3, TAG_STATIC, NULL, NULL, ZONEID}, {'4', '\0'} },
-	{ {(sizeof(memstatic_t) + 3) & ~3, TAG_STATIC, NULL, NULL, ZONEID}, {'5', '\0'} },
-	{ {(sizeof(memstatic_t) + 3) & ~3, TAG_STATIC, NULL, NULL, ZONEID}, {'6', '\0'} },
-	{ {(sizeof(memstatic_t) + 3) & ~3, TAG_STATIC, NULL, NULL, ZONEID}, {'7', '\0'} },
-	{ {(sizeof(memstatic_t) + 3) & ~3, TAG_STATIC, NULL, NULL, ZONEID}, {'8', '\0'} }, 
-	{ {(sizeof(memstatic_t) + 3) & ~3, TAG_STATIC, NULL, NULL, ZONEID}, {'9', '\0'} }
+	{ {PAD(sizeof(memstatic_t), sizeof(intptr_t)), TAG_STATIC, NULL, NULL, ZONEID}, {'0', '\0'} },
+	{ {PAD(sizeof(memstatic_t), sizeof(intptr_t)), TAG_STATIC, NULL, NULL, ZONEID}, {'1', '\0'} },
+	{ {PAD(sizeof(memstatic_t), sizeof(intptr_t)), TAG_STATIC, NULL, NULL, ZONEID}, {'2', '\0'} },
+	{ {PAD(sizeof(memstatic_t), sizeof(intptr_t)), TAG_STATIC, NULL, NULL, ZONEID}, {'3', '\0'} },
+	{ {PAD(sizeof(memstatic_t), sizeof(intptr_t)), TAG_STATIC, NULL, NULL, ZONEID}, {'4', '\0'} },
+	{ {PAD(sizeof(memstatic_t), sizeof(intptr_t)), TAG_STATIC, NULL, NULL, ZONEID}, {'5', '\0'} },
+	{ {PAD(sizeof(memstatic_t), sizeof(intptr_t)), TAG_STATIC, NULL, NULL, ZONEID}, {'6', '\0'} },
+	{ {PAD(sizeof(memstatic_t), sizeof(intptr_t)), TAG_STATIC, NULL, NULL, ZONEID}, {'7', '\0'} },
+	{ {PAD(sizeof(memstatic_t), sizeof(intptr_t)), TAG_STATIC, NULL, NULL, ZONEID}, {'8', '\0'} }, 
+	{ {PAD(sizeof(memstatic_t), sizeof(intptr_t)), TAG_STATIC, NULL, NULL, ZONEID}, {'9', '\0'} }
 };
 
 /*
@@ -1527,7 +1527,7 @@ void Com_InitHunkMemory( void ) {
 		Com_Error( ERR_FATAL, "Hunk data failed to allocate %i megs", s_hunkTotal / (1024*1024) );
 	}
 	// cacheline align
-	s_hunkData = (byte *) ( ( (int)s_hunkData + 31 ) & ~31 );
+	s_hunkData = PADP( s_hunkData, 32 );
 	Hunk_Clear();
 
 	Cmd_AddCommand( "meminfo", Com_Meminfo_f );
@@ -1747,7 +1747,7 @@ void *Hunk_AllocateTempMemory( int size ) {
 
 	Hunk_SwapBanks();
 
-	size = ( (size+3)&~3 ) + sizeof( hunkHeader_t );
+	size = PAD( size, sizeof( intptr_t ) ) + sizeof( hunkHeader_t );
 
 	if ( hunk_temp->temp + hunk_permanent->permanent + size > s_hunkTotal ) {
 		Com_Error( ERR_DROP, "Hunk_AllocateTempMemory: failed on %i", size );

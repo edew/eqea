@@ -195,6 +195,9 @@ void *R_GetCommandBuffer( int bytes ) {
 	renderCommandList_t	*cmdList;
 
 	cmdList = &backEndData[tr.smpFrame]->commands;
+	// Keep every command aligned for its pointers; RB_ExecuteRenderCommands
+	// skips the same padding. This relies on cmds itself being aligned.
+	bytes = PAD( bytes, sizeof( void * ) );
 
 	// always leave room for the end of list command
 	if ( cmdList->used + bytes + 4 > MAX_RENDER_COMMANDS ) {
