@@ -69,11 +69,27 @@ static	int		asmCallPtr = (int)AsmCall;
 // bk001213 - BEWARE: does not work! UI menu etc. broken - stack!
 // bk001119 - added: int gftol( float x ) { return (int)x; }
 
-int qftol( void );     // bk001213 - label, see unix/ftol.nasm
-int qftol027F( void ); // bk001215 - fixed FPU control variants
-int qftol037F( void );
-int qftol0E7F( void ); // bk010102 - fixed bogus bits (duh)
+// Converts st(0) to an int in eax, truncating toward zero (x87 control
+// word 0x0F7F: extended precision, round toward zero), for OP_CVFI in
+// compiled code. Formerly unix/ftol.nasm, which needed nasm.
 int qftol0F7F( void );
+__asm__ (
+	".data\n"
+	"qftol_temp:    .long 0\n"
+	"qftol_fpucw:   .long 0\n"
+	"qftol_cw0F7F:  .long 0x0F7F\n"
+	".text\n"
+	".globl qftol0F7F\n"
+	".type qftol0F7F, @function\n"
+	"qftol0F7F:\n"
+	"	fnstcw qftol_fpucw\n"
+	"	fldcw qftol_cw0F7F\n"
+	"	fistpl qftol_temp\n"
+	"	fldcw qftol_fpucw\n"
+	"	movl qftol_temp, %eax\n"
+	"	ret\n"
+	".size qftol0F7F, .-qftol0F7F\n"
+);
 
 
 static	int		ftolPtr = (int)qftol0F7F;

@@ -330,7 +330,6 @@ DO_DEBUG_CC=$(CC) $(DEBUG_CFLAGS) -o $@ -c $<
 DO_SHLIB_CC=$(CC) $(CFLAGS) $(SHLIBCFLAGS) -o $@ -c $<
 DO_SHLIB_DEBUG_CC=$(CC) $(DEBUG_CFLAGS) $(SHLIBCFLAGS) -o $@ -c $<
 DO_AS=$(CC) $(CFLAGS) -DELF -x assembler-with-cpp -o $@ -c $<
-DO_NASM=nasm -f elf -o $@  $<
 DO_DED_CC=$(CC) -DDEDICATED -DC_ONLY $(CFLAGS) -o $@ -c $<
 
 #DO_LCC=$(LCC) -o $@ -S -Wf-target=bytecode -Wf-g -DQ3_VM -I$(CGDIR) -I$(GDIR)  -I$(UIDIR)  $< 
@@ -560,9 +559,7 @@ ifeq ($(PLATFORM),freebsd)
 		$(B)/client/linux_glimp.o \
 		$(B)/client/linux_snd.o \
 		$(B)/client/snd_mixa.o \
-		$(B)/client/matha.o   \
-		$(B)/client/ftol.o \
-		$(B)/client/snapvector.o
+		$(B)/client/matha.o
 else
 ifeq ($(PLATFORM),irix)
 	Q3POBJ=\
@@ -591,11 +588,6 @@ else
 		$(B)/client/linux_snd.o \
 		$(B)/client/snd_mixa.o \
 		$(B)/client/matha.o
-
-    ifeq ($(ARCH),i386)
-		Q3POBJ += $(B)/client/ftol.o $(B)/client/snapvector.o
-		Q3POBJ_SMP += $(B)/client/ftol.o $(B)/client/snapvector.o
-    endif
 
 endif
 endif #Linux
@@ -762,8 +754,6 @@ $(B)/client/snd_mixa.o : $(UDIR)/snd_mixa.s; $(DO_AS)
 $(B)/client/matha.o : $(UDIR)/matha.s; $(DO_AS) 
 
 ifeq ($(ARCH),i386)
-$(B)/client/ftol.o : $(UDIR)/ftol.nasm; $(DO_NASM)
-$(B)/client/snapvector.o : $(UDIR)/snapvector.nasm; $(DO_NASM)
 $(B)/client/vm_x86.o : $(CMDIR)/vm_x86.c; $(DO_CC) 
 endif
 
@@ -918,7 +908,7 @@ Q3DOBJ = \
 	$(B)/ded/null_snddma.o
 
 ifeq ($(ARCH),i386)
-  Q3DOBJ += $(B)/ded/vm_x86.o $(B)/ded/ftol.o $(B)/ded/snapvector.o
+  Q3DOBJ += $(B)/ded/vm_x86.o
 endif
 
 ifeq ($(ARCH),ppc)
@@ -997,8 +987,6 @@ $(B)/ded/vm_interpreted.o : $(CMDIR)/vm_interpreted.c; $(DO_DED_CC)
 
 ifeq ($(ARCH),i386)
 $(B)/ded/vm_x86.o : $(CMDIR)/vm_x86.c; $(DO_DED_CC) 
-$(B)/ded/ftol.o : $(UDIR)/ftol.nasm; $(DO_NASM)
-$(B)/ded/snapvector.o : $(UDIR)/snapvector.nasm; $(DO_NASM) 
 endif
 
 ifeq ($(ARCH),ppc)

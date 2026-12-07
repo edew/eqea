@@ -28,6 +28,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include <sys/mman.h>
 #include <sys/time.h>
 #include <pwd.h>
+#include <math.h>
 
 #include "../game/q_shared.h"
 #include "../qcommon/qcommon.h"
@@ -138,7 +139,6 @@ int Sys_XTimeToSysTime (unsigned long xtime)
 }
 #endif
 
-//#if 0 // bk001215 - see snapvector.nasm for replacement
 #if (defined __APPLE__) // rcg010206 - using this for PPC builds...
 long fastftol( float f ) { // bk001213 - from win32/win_shared.c
   //static int tmp;
@@ -147,14 +147,23 @@ long fastftol( float f ) { // bk001213 - from win32/win_shared.c
   //__asm mov eax, tmp
   return (long)f;
 }
-
-void Sys_SnapVector( float *v ) { // bk001213 - see win32/win_shared.c
-  // bk001213 - old linux
-  v[0] = rint(v[0]);
-  v[1] = rint(v[1]);
-  v[2] = rint(v[2]);
-}
 #endif
+
+/*
+================
+Sys_SnapVector
+
+Round each component to the nearest integer, ties to even. This replaces
+snapvector.nasm, which did the same with fistp under x87 control word 0x037F.
+It must never truncate: the server and the client's movement prediction both
+snap with it, and they have to agree with each other and with 1.32.
+================
+*/
+void Sys_SnapVector( float *v ) {
+  v[0] = (float)lrintf(v[0]);
+  v[1] = (float)lrintf(v[1]);
+  v[2] = (float)lrintf(v[2]);
+}
 
 
 void	Sys_Mkdir( const char *path )
