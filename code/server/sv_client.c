@@ -800,6 +800,8 @@ void SV_WriteDownloadToClient( client_t *cl , msg_t *msg )
 	int blockspersnap;
 	int idPack, missionPack;
 	char errorMessage[1024];
+	char pakName[MAX_QPATH];
+	int len;
 
 	if (!*cl->downloadName)
 		return;	// Nothing being downloaded
@@ -809,8 +811,14 @@ void SV_WriteDownloadToClient( client_t *cl , msg_t *msg )
 
 		Com_Printf( "clientDownload: %d : begining \"%s\"\n", cl - svs.clients, cl->downloadName );
 
-		missionPack = FS_idPak(cl->downloadName, "missionpack");
-		idPack = missionPack || FS_idPak(cl->downloadName, "baseq3");
+		// FS_idPak compares names without the extension
+		Q_strncpyz( pakName, cl->downloadName, sizeof( pakName ) );
+		len = strlen( pakName );
+		if ( len > 4 && !Q_stricmp( pakName + len - 4, ".pk3" ) ) {
+			pakName[len - 4] = 0;
+		}
+		missionPack = FS_idPak(pakName, "missionpack");
+		idPack = missionPack || FS_idPak(pakName, "baseq3");
 
 		if ( !sv_allowDownload->integer || idPack || !SV_IsDownloadablePak( cl->downloadName ) ||
 			( cl->downloadSize = FS_SV_FOpenFileRead( cl->downloadName, &cl->download ) ) <= 0 ) {
