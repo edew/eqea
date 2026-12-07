@@ -500,8 +500,10 @@ nextInstruction2:
 			opStack--;
 			if ( programCounter < 0 ) {
 				// system call
-				int		r;
+				intptr_t	r;
 				int		temp;
+				intptr_t	syscallArgs[MAX_VMSYSCALL_ARGS];
+				int		i;
 #ifdef DEBUG_VM
 				int		stomped;
 
@@ -518,7 +520,12 @@ nextInstruction2:
 				*(int *)&image[ programStack + 4 ] = -1 - programCounter;
 
 //VM_LogSyscalls( (int *)&image[ programStack + 4 ] );
-				r = vm->systemCall( (int *)&image[ programStack + 4 ] );
+				// The arguments on the VM stack are 32-bit; the syscall
+				// handlers take intptr_t. Copy them, sign-extended.
+				for ( i = 0; i < MAX_VMSYSCALL_ARGS; i++ ) {
+					syscallArgs[i] = *(int *)&image[ ( programStack + 4 + 4 * i ) & dataMask ];
+				}
+				r = vm->systemCall( syscallArgs );
 
 #ifdef DEBUG_VM
 				// this is just our stack frame pointer, only needed

@@ -76,6 +76,10 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "bg_lib.h"
 
+// The VM is 32-bit: a pointer fits in an int.
+typedef int intptr_t;
+#define offsetof( type, member ) ( (size_t)&( (type *)0 )->member )
+
 #else
 
 #include <assert.h>
@@ -87,8 +91,21 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include <time.h>
 #include <ctype.h>
 #include <limits.h>
+#include <stddef.h>
+#include <stdint.h>
 
 #endif
+
+// Round base up to a multiple of alignment, a power of two.
+#define PAD( base, alignment )	( ( (base) + (alignment) - 1 ) & ~( (alignment) - 1 ) )
+#define PADP( base, alignment )	( (void *)PAD( (intptr_t)(base), (alignment) ) )
+
+// Reinterprets the bits of a float as an int and back.
+typedef union {
+	float f;
+	int i;
+	unsigned int ui;
+} floatint_t;
 
 #ifdef _WIN32
 
