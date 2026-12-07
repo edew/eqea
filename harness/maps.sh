@@ -1,0 +1,52 @@
+#!/bin/bash
+# Load every shipped map with +map, let the client enter the game, then quit.
+# usage: maps.sh BUILD RUNNAME [REFRUN]
+# Writes RUNNAME/summary.txt: per map, PASS/FAIL and every warning/error line.
+# With REFRUN, the build must also print exactly the reference's warning lines.
+. "$(dirname "$0")/common.sh"
+BUILD=$1 RUN=$2 REFRUN=${3:-}
+q3h_client "$BUILD"
+O=$(q3h_fresh_home "$RUN")
+rmdir "$O/home"
+trap q3h_cleanup EXIT
+q3h_display
+# Every map in the shipped paks (later paks override earlier ones by name).
+MAPS=$(python3 -I -c '
+import zipfile, glob, sys
+s = set()
+for p in glob.glob(sys.argv[1] + "/pak?.pk3"):
+    for n in zipfile.ZipFile(p).namelist():
+        if n.lower().startswith("maps/") and n.lower().endswith(".bsp"):
+            s.add(n[5:-4])
+print("\n".join(sorted(s)))' "$Q3H_PAKS")
+PAT='loaded maps/.*aas|warning|error|couldn.t|can.t|failed|not found|missing|overflow|exceeded|^\^1'
+fail=0
+cd "$Q3H_BASE"
+for m in $MAPS; do
+	H=$O/$m
+	mkdir -p "$H"
+	set +e
+	timeout 120 "${Q3H_CMD[@]}" +set fs_basepath "$Q3H_BASE" +set fs_homepath "$H" \
+		"${Q3H_CLIENT_CVARS[@]}" +map "$m" +wait 200 +quit >"$H/stdout.log" 2>&1
+	rc=$?
+	set -e
+	L=$H/baseq3/qconsole.log
+	st=PASS
+	[ "$rc" = 0 ] || st="FAIL(exit $rc)"
+	grep -aq 'CL_InitCGame' "$L" 2>/dev/null || st="FAIL(no cgame)"
+	grep -aq "entered the game" "$L" 2>/dev/null || st="FAIL(not in game)"
+	[ "$st" = PASS ] || fail=1
+	echo "$m $st"
+	grep -aiE "$PAT" "$L" 2>/dev/null | sed "s/^/  /" || true
+done >"$O/summary.txt"
+grep -v '^  ' "$O/summary.txt" | sort | uniq -c -f1 | sed 's/^ */  /' | awk '{print "  "$1, $3}' | sort -u
+echo "maps $BUILD -> $RUN: $(grep -c ' PASS$' "$O/summary.txt") of $(grep -vc '^  ' "$O/summary.txt") loaded"
+if [ -n "$REFRUN" ]; then
+	if diff -u "$Q3H_OUT/$REFRUN/summary.txt" "$O/summary.txt" >"$O/diff-$REFRUN.txt"; then
+		echo "warnings/errors: identical to $REFRUN"
+	else
+		echo "warnings/errors differ from $REFRUN: see $O/diff-$REFRUN.txt"
+		fail=1
+	fi
+fi
+exit $fail

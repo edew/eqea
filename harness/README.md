@@ -1,0 +1,48 @@
+# Comparison harness
+
+Checks that a build of this source behaves like id's Quake III Arena 1.32c
+Linux binaries. Nothing here is game data: the scripts expect the 1.32c
+binaries in `build/reference/game/` and the Steam paks (see `common.sh`).
+Every run uses a fresh `fs_homepath` under `build/harness-out/`.
+
+Builds: `ref` (1.32c, client in Steam Linux Runtime sniper), `i386`, `x64`,
+`x64-asan` (binaries in `build/<name>/`, run on a basepath that holds only the
+paks, so every build runs the shipped 1.32 QVMs).
+
+| Script | What it checks |
+| --- | --- |
+| `avidemo.sh BUILD RUN [FPS]` | Plays `four.dm_68` with `cl_avidemo 10`: 630 TGA frames at fixed 100 ms game-time steps. |
+| `compare.sh REFRUN RUN [DB]` | Per-frame PSNR (ImageMagick's `compare -metric PSNR` formula, in `tgacmp.c`) against the reference capture; every frame must be >= `threshold`. |
+| `timedemo.sh BUILD RUN` | `timedemo 1`: must report 1260 frames. With `Q3H_DISPLAY=host`, timing on the GPU with `vblank_mode=0`. |
+| `maps.sh BUILD RUN [REFRUN]` | `+map` for each of the 36 shipped maps; the client must enter the game, and the warning/error lines must equal the reference's. |
+| `net.sh SERVER CLIENT RUN` | SERVER's `q3ded` with `sv_pure 1` on q3dm17 with a bot; CLIENT joins with `+connect localhost` and must enter the game. |
+| `gate.sh BUILD` | All of the above against the reference captures. |
+
+Image runs use a private Xvfb (Mesa llvmpipe) by default: deterministic and
+no windows on the desktop. `Q3H_DISPLAY=host` uses `$DISPLAY` (the GPU).
+
+## Reference baseline (Stage 0, 2026-12-07)
+
+Create it with:
+
+    harness/avidemo.sh ref ref-a
+    harness/maps.sh ref maps-ref
+
+| Measurement | Result |
+| --- | --- |
+| ref vs ref, llvmpipe, 630 frames | 630 bit-identical |
+| ref vs ref, radeonsi (GPU), 630 frames | 630 bit-identical |
+| llvmpipe vs radeonsi | min 41.3 dB, mean 49.0 dB, 0 identical |
+| `r_gamma 1.02` vs ref (llvmpipe) | min 38.1 dB, mean 45.1 dB |
+| `cg_fov 91` vs ref (llvmpipe) | min 19.8 dB, mean 26.5 dB |
+| timedemo frames | 1260 (llvmpipe and GPU) |
+| timedemo, GPU, `vblank_mode=0`, 3 runs | 991.3 / 992.1 / 992.9 fps |
+| timedemo, llvmpipe | 277.8 / 300.9 fps |
+| maps | 36/36 enter the game; warnings stable across runs |
+| net ref server <- ref client | pass |
+
+The noise floor is zero: the reference is bit-identical to itself on both
+rasterizers. The pass threshold (`threshold`) is 50 dB per frame. That is
+above a 2% gamma change (38.1 dB) and above a change of rasterizer (41.3 dB),
+so both would fail, while a few pixels off by a few levels (well above
+60 dB) pass.
