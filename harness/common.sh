@@ -5,6 +5,7 @@
 #          Steam Linux Runtime sniper, which supplies 32-bit X11/GL)
 #   i386   this source, built 32-bit, in build/i386
 #   x64    this source, built 64-bit, in build/x64
+#   NAME   any other CMake build in build/NAME (x64-asan, x64-sdl...)
 # Every run gets a fresh fs_homepath under build/harness-out, so nothing is
 # written to the Steam install or ~/.q3a.
 
@@ -52,14 +53,11 @@ q3h_client() {
 		Q3H_BASE=$Q3H_ROOT/build/reference/game
 		Q3H_CMD=("$Q3H_SNIPER" -- "$Q3H_BASE/quake3.x86")
 		;;
-	i386 | x64 | x64-asan)
+	*)
+		# any CMake build directory under build/
 		q3h_basepath
 		Q3H_BASE=$Q3H_BASEPATH
 		Q3H_CMD=("$Q3H_ROOT/build/$1/quake3")
-		;;
-	*)
-		echo "unknown build $1" >&2
-		return 2
 		;;
 	esac
 	[ -e "${Q3H_CMD[-1]}" ] || { echo "missing ${Q3H_CMD[-1]}" >&2; return 2; }
@@ -72,14 +70,11 @@ q3h_server() {
 		Q3H_BASE=$Q3H_ROOT/build/reference/game
 		Q3H_CMD=("$Q3H_BASE/q3ded")
 		;;
-	i386 | x64 | x64-asan)
+	*)
+		# any CMake build directory under build/
 		q3h_basepath
 		Q3H_BASE=$Q3H_BASEPATH
 		Q3H_CMD=("$Q3H_ROOT/build/$1/q3ded")
-		;;
-	*)
-		echo "unknown build $1" >&2
-		return 2
 		;;
 	esac
 	[ -e "${Q3H_CMD[-1]}" ] || { echo "missing ${Q3H_CMD[-1]}" >&2; return 2; }
