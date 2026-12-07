@@ -69,6 +69,15 @@ void R_RemapShader(const char *shaderName, const char *newShaderName, const char
 	shader_t	*sh, *sh2;
 	qhandle_t	h;
 
+	// The names come from the server (CS_SHADERSTATE, through the cgame).
+	// Stripping a name of MAX_QPATH or more overflowed strippedName, here
+	// and in R_FindShaderByName: a malicious server could run code on
+	// clients. Fixed in 1.32c.
+	if ( strlen( shaderName ) >= MAX_QPATH || strlen( newShaderName ) >= MAX_QPATH ) {
+		ri.Printf( PRINT_WARNING, "WARNING: R_RemapShader: shader name too long\n" );
+		return;
+	}
+
 	sh = R_FindShaderByName( shaderName );
 	if (sh == NULL || sh == tr.defaultShader) {
 		h = RE_RegisterShaderLightMap(shaderName, 0);
@@ -2348,6 +2357,9 @@ shader_t *R_FindShaderByName( const char *name ) {
 	shader_t	*sh;
 
 	if ( (name==NULL) || (name[0] == 0) ) {  // bk001205
+		return tr.defaultShader;
+	}
+	if ( strlen( name ) >= MAX_QPATH ) {	// would overflow strippedName
 		return tr.defaultShader;
 	}
 
