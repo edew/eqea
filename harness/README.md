@@ -16,7 +16,9 @@ paks, so every build runs the shipped 1.32 QVMs).
 | `timedemo.sh BUILD RUN` | `timedemo 1`: must report 1260 frames. With `Q3H_DISPLAY=host`, timing on the GPU with `vblank_mode=0`. |
 | `maps.sh BUILD RUN [REFRUN]` | `+map` for each of the 36 shipped maps; the client must enter the game, and the warning/error lines must equal the reference's. |
 | `net.sh SERVER CLIENT RUN` | SERVER's `q3ded` with `sv_pure 1` on q3dm17 with a bot; CLIENT joins with `+connect localhost` and must enter the game. |
+| `download.sh SERVER CLIENT RUN` | Auto-download (CVE-2006-2082): a pure server serves a mod pk3 of our own, which the client must download; traversal paths, non-pk3 files and id paks must be refused. |
 | `gate.sh BUILD` | All of the above against the reference captures. |
+| `botmatch.sh BUILD RUN [MIN] [MAP]` | A pure server with five bots plays to the timelimit with a client connected; with `x64-asan`, any ASan/UBSan report fails it. |
 
 Image runs use a private Xvfb (Mesa llvmpipe) by default: deterministic and
 no windows on the desktop. `Q3H_DISPLAY=host` uses `$DISPLAY` (the GPU).
@@ -46,3 +48,23 @@ rasterizers. The pass threshold (`threshold`) is 50 dB per frame. That is
 above a 2% gamma change (38.1 dB) and above a change of rasterizer (41.3 dB),
 so both would fail, while a few pixels off by a few levels (well above
 60 dB) pass.
+
+## Stage 1: x64 C build (2026-12-07)
+
+`gate.sh x64` and `gate.sh i386`, plus `botmatch.sh x64-asan botmatch-x64-asan 10`:
+
+| Measurement | x64 | i386 |
+| --- | --- | --- |
+| four.dm_68 vs ref, 630 frames | min 52.25 dB (frame 36), mean 72.4, 0 below 50 | min 56.05 dB, mean 95.6, 107 identical |
+| timedemo frames | 1260 | 1260 |
+| timedemo, llvmpipe | 243.3 fps | 301.2 fps |
+| timedemo, GPU, `vblank_mode=0` | 983.6 fps | 977.5 fps |
+| maps | 36/36, warnings identical | 36/36, warnings identical |
+| net: our server <- ref client, ref server <- our client (`sv_pure 1`) | pass, pass | pass, pass |
+| download.sh | pass | pass |
+| 10-minute bot match, `x64-asan` server and client | pass: 143 frags, 0 sanitizer reports | |
+
+x64 runs the QVMs in the interpreter (no JIT), hence the lower llvmpipe
+rate; on the GPU the game is not CPU-bound. id's 1.32c `q3ded` fails
+`download.sh`: it starts sending `baseq3/pak0.pk3` when asked, and it
+refuses traversal names without logging them.
