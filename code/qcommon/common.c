@@ -720,6 +720,10 @@ all big things are allocated on the hunk.
 */
 
 #define	ZONEID	0x1d4a11
+
+// Zone blocks are aligned for any type the engine allocates: pointers, and
+// on x64 the botlib's long double (16 bytes).
+#define	ZONE_ALIGN	( 2 * sizeof( void * ) )
 #define MINFRAGMENT	64
 
 typedef struct zonedebug_s {
@@ -930,7 +934,7 @@ void *Z_TagMalloc( int size, int tag ) {
 	//
 	size += sizeof(memblock_t);	// account for size of block header
 	size += 4;					// space for memory trash tester
-	size = PAD( size, sizeof( intptr_t ) );	// align for pointers
+	size = PAD( size, ZONE_ALIGN );
 	
 	base = rover = zone->rover;
 	start = base->prev;

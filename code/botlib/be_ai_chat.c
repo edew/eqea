@@ -46,6 +46,10 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "../game/be_ai_chat.h"
 
 
+// Synonym, random and chat lists pack each struct with its string in one
+// block; pad the string so the next struct stays pointer-aligned.
+#define PACKED_STRLEN( s )		PAD( strlen( s ) + 1, sizeof( void * ) )
+
 //escape character
 #define ESCAPE_CHAR				0x01	//'_'
 //
@@ -693,13 +697,13 @@ bot_synonymlist_t *BotLoadSynonyms(char *filename)
 							FreeSource(source);
 							return NULL;
 						} //end if
-						size += sizeof(bot_synonym_t) + strlen(token.string) + 1;
+						size += sizeof(bot_synonym_t) + PACKED_STRLEN(token.string);
 						if (pass)
 						{
 							synonym = (bot_synonym_t *) ptr;
 							ptr += sizeof(bot_synonym_t);
 							synonym->string = ptr;
-							ptr += strlen(token.string) + 1;
+							ptr += PACKED_STRLEN(token.string);
 							strcpy(synonym->string, token.string);
 							//
 							if (lastsynonym) lastsynonym->next = synonym;
@@ -989,13 +993,13 @@ bot_randomlist_t *BotLoadRandomStrings(char *filename)
 				FreeSource(source);
 				return NULL;
 			} //end if
-			size += sizeof(bot_randomlist_t) + strlen(token.string) + 1;
+			size += sizeof(bot_randomlist_t) + PACKED_STRLEN(token.string);
 			if (pass)
 			{
 				random = (bot_randomlist_t *) ptr;
 				ptr += sizeof(bot_randomlist_t);
 				random->string = ptr;
-				ptr += strlen(token.string) + 1;
+				ptr += PACKED_STRLEN(token.string);
 				strcpy(random->string, token.string);
 				random->firstrandomstring = NULL;
 				random->numstrings = 0;
@@ -1017,13 +1021,13 @@ bot_randomlist_t *BotLoadRandomStrings(char *filename)
 					FreeSource(source);
 					return NULL;
 				} //end if
-				size += sizeof(bot_randomstring_t) + strlen(chatmessagestring) + 1;
+				size += sizeof(bot_randomstring_t) + PACKED_STRLEN(chatmessagestring);
 				if (pass)
 				{
 					randomstring = (bot_randomstring_t *) ptr;
 					ptr += sizeof(bot_randomstring_t);
 					randomstring->string = ptr;
-					ptr += strlen(chatmessagestring) + 1;
+					ptr += PACKED_STRLEN(chatmessagestring);
 					strcpy(randomstring->string, chatmessagestring);
 					//
 					random->numstrings++;
@@ -2128,11 +2132,11 @@ bot_chat_t *BotLoadInitialChat(char *chatfile, char *chatname)
 								ptr += sizeof(bot_chatmessage_t);
 								chatmessage->chatmessage = ptr;
 								strcpy(chatmessage->chatmessage, chatmessagestring);
-								ptr += strlen(chatmessagestring) + 1;
+								ptr += PACKED_STRLEN(chatmessagestring);
 								//the number of chat messages increased
 								chattype->numchatmessages++;
 							} //end if
-							size += sizeof(bot_chatmessage_t) + strlen(chatmessagestring) + 1;
+							size += sizeof(bot_chatmessage_t) + PACKED_STRLEN(chatmessagestring);
 						} //end if
 					} //end while
 				} //end if
