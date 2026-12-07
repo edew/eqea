@@ -372,8 +372,13 @@ int BotNextConsoleMessage(int chatstate, bot_consolemessage_t *cm)
 	if (!cs) return 0;
 	if (cs->firstmessage)
 	{
-		Com_Memcpy(cm, cs->firstmessage, sizeof(bot_consolemessage_t));
-		cm->next = cm->prev = NULL;
+		// Copy the message but not the list links: cm is in the game
+		// module's memory, and in a 32-bit QVM its pointers are 4 bytes, so
+		// the engine's view of the struct is longer than the QVM's.
+		cm->handle = cs->firstmessage->handle;
+		cm->time = cs->firstmessage->time;
+		cm->type = cs->firstmessage->type;
+		Com_Memcpy(cm->message, cs->firstmessage->message, sizeof(cm->message));
 		return cm->handle;
 	} //end if
 	return 0;
