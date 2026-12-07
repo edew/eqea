@@ -176,6 +176,9 @@ extern	int		vm_debugLevel;
 #ifndef NO_VM_COMPILED
 void VM_Compile( vm_t *vm, vmHeader_t *header );
 int	VM_CallCompiled( vm_t *vm, int *args );
+#if id386
+void VM_Destroy_Compiled( vm_t *vm );
+#endif
 #endif
 
 void VM_PrepareInterpreter( vm_t *vm, vmHeader_t *header );

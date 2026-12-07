@@ -574,6 +574,11 @@ VM_Free
 */
 void VM_Free( vm_t *vm ) {
 
+#if id386 && !defined NO_VM_COMPILED
+	if ( vm->compiled && vm->codeBase ) {
+		VM_Destroy_Compiled( vm );
+	}
+#endif
 	if ( vm->dllHandle ) {
 		Sys_UnloadDll( vm->dllHandle );
 		Com_Memset( vm, 0, sizeof( *vm ) );
@@ -598,6 +603,11 @@ void VM_Free( vm_t *vm ) {
 void VM_Clear(void) {
 	int i;
 	for (i=0;i<MAX_VM; i++) {
+#if id386 && !defined NO_VM_COMPILED
+		if ( vmTable[i].compiled && vmTable[i].codeBase ) {
+			VM_Destroy_Compiled( &vmTable[i] );
+		}
+#endif
 		if ( vmTable[i].dllHandle ) {
 			Sys_UnloadDll( vmTable[i].dllHandle );
 		}

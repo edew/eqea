@@ -1070,10 +1070,25 @@ void VM_Compile( vm_t *vm, vmHeader_t *header ) {
 	}
 	}
 
-	// copy to an exact size buffer on the hunk
 	vm->codeLength = compiledOfs;
+#ifdef _WIN32
+	// copy to an exact size buffer on the hunk
 	vm->codeBase = Hunk_Alloc( compiledOfs, h_low );
 	Com_Memcpy( vm->codeBase, buf, compiledOfs );
+#else
+	// The hunk is not executable on systems with no-execute pages, so the
+	// code gets its own mapping: written, then made read-only and executable.
+	// VM_Destroy_Compiled unmaps it.
+	vm->codeBase = mmap( NULL, compiledOfs, PROT_READ | PROT_WRITE,
+		MAP_PRIVATE | MAP_ANONYMOUS, -1, 0 );
+	if ( vm->codeBase == MAP_FAILED ) {
+		Com_Error( ERR_FATAL, "VM_CompileX86: can't mmap code" );
+	}
+	Com_Memcpy( vm->codeBase, buf, compiledOfs );
+	if ( mprotect( vm->codeBase, compiledOfs, PROT_READ | PROT_EXEC ) ) {
+		Com_Error( ERR_FATAL, "VM_CompileX86: mprotect failed to set PROT_EXEC" );
+	}
+#endif
 	Z_Free( buf );
 	Z_Free( jused );
 	Com_Printf( "VM file %s compiled to %i bytes of code\n", vm->name, compiledOfs );
@@ -1082,24 +1097,20 @@ void VM_Compile( vm_t *vm, vmHeader_t *header ) {
 	for ( i = 0 ; i < header->instructionCount ; i++ ) {
 		vm->instructionPointers[i] += (int)vm->codeBase;
 	}
+}
 
-#if 0 // ndef _WIN32
-	// Must make the newly generated code executable
-	{
-		int r;
-		unsigned long addr;
-		int psize = getpagesize();
+/*
+==============
+VM_Destroy_Compiled
 
-		addr = ((int)vm->codeBase & ~(psize-1)) - psize;
-
-		r = mprotect((char*)addr, vm->codeLength + (int)vm->codeBase - addr + psize, 
-			PROT_READ | PROT_WRITE | PROT_EXEC );
-
-		if (r < 0)
-			Com_Error( ERR_FATAL, "mprotect failed to change PROT_EXEC" );
-	}
+Frees the code VM_Compile mapped.
+==============
+*/
+void VM_Destroy_Compiled( vm_t *vm ) {
+#ifndef _WIN32
+	munmap( vm->codeBase, vm->codeLength );
 #endif
-
+	vm->codeBase = NULL;
 }
 
 /*
