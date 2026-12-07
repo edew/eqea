@@ -1,0 +1,93 @@
+#!/bin/bash
+# A timed bot match under the sanitizers: BUILD's q3ded (sv_pure 1) plays a
+# free-for-all with bots until the timelimit, then quits through "nextmap";
+# a client of the same build stays connected the whole time. Both must run
+# without an AddressSanitizer or UndefinedBehaviorSanitizer report.
+# usage: botmatch.sh BUILD RUNNAME [MINUTES] [MAP]
+# Use the x64-asan build (cmake -DQ3_SANITIZE=ON); the client runs on Xvfb.
+. "$(dirname "$0")/common.sh"
+B=$1 RUN=$2 MIN=${3:-10} MAP=${4:-q3dm7}
+PORT=${Q3H_PORT:-27972}
+O=$(q3h_fresh_home "$RUN")
+rmdir "$O/home"
+mkdir -p "$O/server" "$O/client"
+export ASAN_OPTIONS=${ASAN_OPTIONS:-detect_leaks=0:abort_on_error=0}
+export UBSAN_OPTIONS=${UBSAN_OPTIONS:-print_stacktrace=1}
+SRVPID= CLPID=
+cleanup() {
+	[ -n "$CLPID" ] && kill -9 "$CLPID" 2>/dev/null || true
+	[ -n "$SRVPID" ] && kill -9 "$SRVPID" 2>/dev/null || true
+	q3h_cleanup
+}
+trap cleanup EXIT
+LIMIT=$((MIN * 60 + 180))
+
+# "nextmap" is reset by the map command, so set it afterwards: the server
+# quits at the end of the match's intermission.
+q3h_server "$B"
+( cd "$Q3H_BASE" && exec timeout -k 5 $LIMIT "${Q3H_CMD[@]}" +set fs_basepath "$Q3H_BASE" \
+	+set fs_homepath "$O/server" +set logfile 2 +set dedicated 1 +set sv_pure 1 \
+	+set net_port "$PORT" +set vm_game 2 +set g_log games.log +set bot_enable 1 \
+	+set fraglimit 0 +set timelimit "$MIN" +set g_doWarmup 0 \
+	+map "$MAP" +set nextmap quit \
+	+addbot sarge 4 +addbot doom 4 +addbot major 3 +addbot visor 3 +addbot anarki 2 \
+	) </dev/null >"$O/server/stdout.log" 2>&1 &
+SRVPID=$!
+SL=$O/server/baseq3/qconsole.log
+for i in $(seq 600); do
+	grep -aq 'Anarki^7 entered the game' "$SL" 2>/dev/null && break
+	sleep 0.1
+done
+
+# The intermission only ends once the human client is ready, which it shows
+# by firing: keep the client firing all match. (A cfg, because '+' splits
+# the command line.)
+mkdir -p "$O/client/baseq3"
+cat >"$O/client/baseq3/harness-fire.cfg" <<'CFG'
+set harness_fire "+attack; wait 10; -attack; wait 60; vstr harness_fire"
+vstr harness_fire
+CFG
+q3h_client "$B"
+q3h_display
+( cd "$Q3H_BASE" && exec timeout -k 5 $LIMIT "${Q3H_CMD[@]}" +set fs_basepath "$Q3H_BASE" \
+	+set fs_homepath "$O/client" "${Q3H_CLIENT_CVARS[@]}" +set name harnessclient \
+	+connect "localhost:$PORT" +exec harness-fire.cfg ) >"$O/client/stdout.log" 2>&1 &
+CLPID=$!
+
+set +e
+wait "$SRVPID"
+src=$?
+SRVPID=
+set -e
+# The client drops to the menu when the server quits; give it time to show
+# any report from the disconnect, then stop it.
+sleep 5
+kill -9 "$CLPID" 2>/dev/null || true
+CLPID=
+CL=$O/client/baseq3/qconsole.log
+ok=1
+check() { # FILE PATTERN WHAT
+	if grep -aq "$2" "$1" 2>/dev/null; then echo "  ok   $3"; else echo "  FAIL $3"; ok=0; fi
+}
+nosan() { # FILE WHAT
+	local n
+	n=$(grep -acE 'runtime error|==[0-9]+==ERROR|SUMMARY: (Address|Undefined)' "$1" || true)
+	if [ "$n" = 0 ]; then echo "  ok   $2: no sanitizer reports"; else
+		echo "  FAIL $2: $n sanitizer lines"
+		grep -aE -A8 'runtime error|==[0-9]+==ERROR' "$1" | head -40 | sed 's/^/       /'
+		ok=0
+	fi
+}
+echo "bot match $B on $MAP, $MIN minutes ($RUN):"
+check "$SL" 'harnessclient^7 entered the game' "server: client entered the game"
+check "$CL" 'harnessclient^7 entered the game' "client: entered the game"
+check "$SL" 'Timelimit hit' "server: match ran to the timelimit"
+check "$SL" 'Kill: ' "server: bots fragged"
+[ "$src" = 0 ] && echo "  ok   server quit cleanly (exit 0)" || { echo "  FAIL server exit $src"; ok=0; }
+grep -aq 'harnessclient' "$SL" && ! grep -aq 'harnessclient.*\(timed out\|dropped\)' "$SL" &&
+	echo "  ok   client never dropped" || { echo "  FAIL client dropped"; ok=0; }
+nosan "$O/server/stdout.log" server
+nosan "$O/client/stdout.log" client
+echo "  frags: $(grep -ac 'Kill: ' "$SL" || true)"
+[ $ok = 1 ] && echo "result: PASS" || echo "result: FAIL"
+[ $ok = 1 ]
