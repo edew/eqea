@@ -378,12 +378,11 @@ int BotNextConsoleMessage(int chatstate, bot_consolemessage_t *cm)
 	{
 		// Copy the message but not the list links: cm is in the game
 		// module's memory, and in a 32-bit QVM its pointers are 4 bytes, so
-		// the engine's view of the struct is longer than the QVM's.
-		cm->handle = cs->firstmessage->handle;
-		cm->time = cs->firstmessage->time;
-		cm->type = cs->firstmessage->type;
-		Com_Memcpy(cm->message, cs->firstmessage->message, sizeof(cm->message));
-		return cm->handle;
+		// the engine's view of the struct is longer than the QVM's. The QVM
+		// also only aligns cm to 4, so copy bytes rather than members.
+		Com_Memcpy(cm, cs->firstmessage, offsetof(bot_consolemessage_t, message) +
+			sizeof(cs->firstmessage->message));
+		return cs->firstmessage->handle;
 	} //end if
 	return 0;
 } //end of the function BotConsoleMessage
