@@ -56,7 +56,7 @@ set(QCOMMON
 	qcommon/cm_trace.c qcommon/cmd.c qcommon/common.c qcommon/cvar.c
 	qcommon/files.c qcommon/huffman.c qcommon/md4.c qcommon/msg.c
 	qcommon/net_chan.c qcommon/unzip.c qcommon/vm.c qcommon/vm_interpreted.c
-	game/q_math.c game/q_shared.c)
+	qcommon/q_struct_sizes.c game/q_math.c game/q_shared.c)
 if(Q3_ARCH STREQUAL i386)
 	list(APPEND QCOMMON qcommon/vm_x86.c)
 endif()

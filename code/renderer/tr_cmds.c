@@ -191,6 +191,11 @@ make sure there is enough command space, waiting on the
 render thread if needed.
 ============
 */
+// R_GetCommandBuffer pads relative to cmds, RB_ExecuteRenderCommands to an
+// absolute address, so cmds must itself be pointer-aligned (backEndData is
+// allocated on the hunk, which is).
+typedef char cmds_aligned_assert[ ( offsetof( backEndData_t, commands.cmds ) % sizeof( void * ) == 0 ) ? 1 : -1 ];
+
 void *R_GetCommandBuffer( int bytes ) {
 	renderCommandList_t	*cmdList;
 
