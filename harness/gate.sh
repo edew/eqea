@@ -14,5 +14,6 @@ Q3H_DISPLAY=host step "$H/timedemo.sh" "$B" "$B-timedemo-gpu"
 step "$H/maps.sh" "$B" "$B-maps" maps-ref
 step "$H/net.sh" "$B" ref "net-$B-server-ref-client"
 step "$H/net.sh" ref "$B" "net-ref-server-$B-client"
+step "$H/download.sh" "$B" "$B" "download-$B"
 echo "== gate $B: $([ $rc = 0 ] && echo PASS || echo FAIL)"
 exit $rc
