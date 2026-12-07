@@ -578,6 +578,7 @@ ifeq ($(ARCH),axp)
 else
 	Q3POBJ=\
 		$(B)/client/linux_common.o \
+		$(B)/client/linux_signals.o \
 		$(B)/client/linux_qgl.o \
 		$(B)/client/linux_glimp.o \
 		$(B)/client/linux_joystick.o \
@@ -587,6 +588,7 @@ else
 
 	Q3POBJ_SMP=\
 		$(B)/client/linux_common.o \
+		$(B)/client/linux_signals.o \
 		$(B)/client/linux_qgl.o \
 		$(B)/client/linux_glimp_smp.o \
 		$(B)/client/linux_joystick.o \
@@ -749,6 +751,7 @@ $(B)/client/irix_glimp_smp.o : $(UDIR)/irix_glimp.c; $(DO_SMP_CC)
 $(B)/client/irix_snd.o : $(UDIR)/irix_snd.c; $(DO_CC) 
 $(B)/client/irix_input.o : $(UDIR)/irix_input.c; $(DO_CC) 
 $(B)/client/linux_common.o : $(UDIR)/linux_common.c; $(DO_CC)
+$(B)/client/linux_signals.o : $(UDIR)/linux_signals.c; $(DO_CC)
 $(B)/client/linux_glimp.o : $(UDIR)/linux_glimp.c; $(DO_CC)  $(GL_CFLAGS) 
 $(B)/client/linux_glimp_smp.o : $(UDIR)/linux_glimp.c; $(DO_SMP_CC)  $(GL_CFLAGS) 
 $(B)/client/linux_joystick.o : $(UDIR)/linux_joystick.c; $(DO_CC)  
@@ -907,6 +910,7 @@ Q3DOBJ = \
 	$(B)/ded/unix_main.o \
 	$(B)/ded/unix_net.o \
 	$(B)/ded/unix_shared.o \
+	$(B)/ded/linux_signals.o \
 	\
 	$(B)/ded/null_client.o \
 	$(B)/ded/null_input.o \
@@ -986,6 +990,7 @@ $(B)/ded/unix_shared.o : $(UDIR)/unix_shared.c; $(DO_DED_CC)
 $(B)/ded/null_client.o : $(NDIR)/null_client.c; $(DO_DED_CC) 
 $(B)/ded/null_input.o : $(NDIR)/null_input.c; $(DO_DED_CC) 
 $(B)/ded/null_snddma.o : $(NDIR)/null_snddma.c; $(DO_DED_CC) 
+$(B)/ded/linux_signals.o : $(UDIR)/linux_signals.c; $(DO_DED_CC) 
 $(B)/ded/unzip.o : $(CMDIR)/unzip.c; $(DO_DED_CC) 
 $(B)/ded/vm.o : $(CMDIR)/vm.c; $(DO_DED_CC) 
 $(B)/ded/vm_interpreted.o : $(CMDIR)/vm_interpreted.c; $(DO_DED_CC) 
