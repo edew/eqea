@@ -123,7 +123,12 @@ static char	*opnames[256] = {
 	#define loadWord(addr) __lwbrx(addr,0)
     #endif
 #else
-	#define	loadWord(addr) *((int *)addr)
+// Operands in the bytecode are not aligned.
+static ID_INLINE int loadWord( void *addr ) {
+	int	word;
+	Com_Memcpy( &word, addr, sizeof( word ) );
+	return word;
+}
 #endif
 
 char *VM_Indent( vm_t *vm ) {
@@ -311,7 +316,10 @@ locals from sp
 #define	DEBUGSTR va("%s%i", VM_Indent(vm), opStack-stack )
 
 int	VM_CallInterpreted( vm_t *vm, int *args ) {
-	int		stack[MAX_STACK];
+	// The loop reads opStack[-1] even when opStack is at the bottom, so
+	// keep one spare int below the stack.
+	int		stackBuffer[MAX_STACK + 1];
+	int		*stack = stackBuffer + 1;
 	int		*opStack;
 	int		programCounter;
 	int		programStack;
@@ -344,6 +352,7 @@ int	VM_CallInterpreted( vm_t *vm, int *args ) {
 	// leave a free spot at start of stack so
 	// that as long as opStack is valid, opStack-1 will
 	// not corrupt anything
+	stackBuffer[0] = 0;
 	opStack = stack;
 	programCounter = 0;
 
