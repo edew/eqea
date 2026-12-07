@@ -14,9 +14,14 @@ mkdir -p "$O/server" "$O/client"
 export ASAN_OPTIONS=${ASAN_OPTIONS:-detect_leaks=0:abort_on_error=0}
 export UBSAN_OPTIONS=${UBSAN_OPTIONS:-print_stacktrace=1}
 SRVPID= CLPID=
+# The PIDs are timeout(1) processes: kill the game under them too.
+kill9() {
+	pkill -9 -P "$1" 2>/dev/null || true
+	kill -9 "$1" 2>/dev/null || true
+}
 cleanup() {
-	[ -n "$CLPID" ] && kill -9 "$CLPID" 2>/dev/null || true
-	[ -n "$SRVPID" ] && kill -9 "$SRVPID" 2>/dev/null || true
+	[ -n "$CLPID" ] && kill9 "$CLPID"
+	[ -n "$SRVPID" ] && kill9 "$SRVPID"
 	q3h_cleanup
 }
 trap cleanup EXIT
@@ -63,7 +68,7 @@ set -e
 # The client drops to the menu when the server quits; give it time to show
 # any report from the disconnect, then stop it.
 sleep 5
-kill -9 "$CLPID" 2>/dev/null || true
+kill9 "$CLPID"
 CLPID=
 CL=$O/client/baseq3/qconsole.log
 ok=1
