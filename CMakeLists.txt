@@ -28,7 +28,8 @@ set(C ${CMAKE_SOURCE_DIR}/code)
 # type-puns floats; chars are signed on every platform id shipped.
 set(CMAKE_C_STANDARD 90)
 set(CMAKE_C_EXTENSIONS ON)
-add_compile_options(-pipe -fsigned-char -fcommon -fno-strict-aliasing)
+# Hashes and random number generators rely on signed overflow wrapping.
+add_compile_options(-pipe -fsigned-char -fcommon -fno-strict-aliasing -fwrapv)
 set(CMAKE_C_FLAGS_RELEASE "-O2 -DNDEBUG")
 set(CMAKE_C_FLAGS_RELWITHDEBINFO "-O2 -g -DNDEBUG")
 if(Q3_WARN_64)
