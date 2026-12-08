@@ -2,8 +2,10 @@
 # Runs a heavy job (cargo/ninja build, tests, mutant runs, gates, game runs)
 # in one of two slots, so at most two heavy jobs run at once on this machine.
 # Each job is capped at 8 GB with no swap, and every job runs in one shared
-# slice, q3heavy.slice, capped at 14 GB with no swap. If both jobs peak
+# slice, q3heavy.slice, capped at 18 GB with no swap. If both jobs peak
 # together the OOM killer acts inside the slice and leaves the desktop alone.
+# 18 GB plus the desktop can exceed the machine's RAM, so every job also
+# gets oom_score_adj 1000: a global OOM kills a test job before the desktop.
 #
 # Slot a builds in cargo's default target directory (rust/target) and slot
 # b in rust/target-b, because cargo locks its target directory and the
@@ -25,7 +27,7 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 # --runtime: the cap lives under /run and nothing is written to the user's
 # systemd configuration
 systemctl --user set-property --runtime "$slice" \
-	MemoryMax="${Q3H_SLICE_MAX:-14G}" MemorySwapMax=0
+	MemoryMax="${Q3H_SLICE_MAX:-18G}" MemorySwapMax=0
 
 # fd 8 holds the slot lock for the life of the job (systemd-run --scope
 # runs the job in this process, so the fd stays open until it ends)
@@ -50,5 +52,7 @@ export Q3H_SLOT=$slot
 if [ "$slot" = b ] && [ -z "${CARGO_TARGET_DIR:-}" ]; then
 	export CARGO_TARGET_DIR=$root/rust/target-b
 fi
+# inherited by the job: a global OOM picks it before anything on the desktop
+echo 1000 >/proc/self/oom_score_adj
 exec systemd-run --user --scope -q --slice="$slice" \
 	-p MemoryMax="${Q3H_JOB_MAX:-8G}" -p MemorySwapMax=0 "$@"
