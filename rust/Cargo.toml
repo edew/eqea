@@ -13,3 +13,8 @@ panic = "abort"
 
 [profile.dev]
 panic = "abort"
+
+# q3ref-game's proptest strategy trees overflow a test thread's 2 MB stack
+# when unoptimised (land.sh tests in the dev profile)
+[profile.dev.package.q3ref-game]
+opt-level = 1

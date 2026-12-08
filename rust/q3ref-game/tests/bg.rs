@@ -1417,6 +1417,10 @@ unsafe fn pmove_sequence(p: &Pair, start: &playerState_t, cmds: &[CmdSpec], seen
 
 #[test]
 fn pmove_synthetic() {
+    big_stack(pmove_synthetic_body);
+}
+
+fn pmove_synthetic_body() {
     let _g = lock();
     for p in pairs() {
         let mut seen = Seen::default();
@@ -1601,8 +1605,22 @@ fn maps() -> Vec<String> {
     v
 }
 
+// The map loading and the cm traces need more than a test thread's 2 MB
+// stack in the unoptimised (debug) profile, which land.sh tests.
 #[test]
 fn pmove_maps() {
+    big_stack(pmove_maps_body);
+}
+
+/// Runs f on a thread with a 256 MB stack, passing its panic on.
+fn big_stack(f: fn()) {
+    let t = std::thread::Builder::new().stack_size(256 << 20).spawn(f).unwrap();
+    if let Err(e) = t.join() {
+        std::panic::resume_unwind(e);
+    }
+}
+
+fn pmove_maps_body() {
     let Some(pak) = pak0() else {
         eprintln!("pak0.pk3 not found (set Q3H_PAKS): skipping Pmove on the maps");
         return;
@@ -1644,7 +1662,7 @@ fn pmove_maps() {
                     // mostly alive players that move normally
                     if at.index(3) != 0 {
                         ps.pm_type = g::PM_NORMAL;
-                        ps.stats[0] = ps.stats[0].abs().max(1);
+                        ps.stats[0] = ps.stats[0].wrapping_abs().max(1);
                         ps.pm_flags &= !(g::PMF_TIME_WATERJUMP | g::PMF_GRAPPLE_PULL | g::PMF_RESPAWNED);
                         ps.powerups[g::PW_FLIGHT as usize] = 0;
                     }

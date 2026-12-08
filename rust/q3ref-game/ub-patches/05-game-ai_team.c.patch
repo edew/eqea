@@ -1,0 +1,11 @@
+--- a/code/game/ai_team.c
++++ b/code/game/ai_team.c
+@@ -109,7 +109,7 @@
+ ==================
+ */
+ int BotClientTravelTimeToGoal(int client, bot_goal_t *goal) {
+-	playerState_t ps;
++	playerState_t ps = {0};	// uninitialised in the C, read when the client is not in use
+ 	int areanum;
+ 
+ 	BotAI_GetClientState(client, &ps);
