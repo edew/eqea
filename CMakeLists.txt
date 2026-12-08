@@ -161,14 +161,8 @@ set(RENDERER
 	tr_shade tr_shade_calc tr_shader tr_shadows tr_sky tr_surface tr_world)
 list(TRANSFORM RENDERER PREPEND renderer/)
 list(TRANSFORM RENDERER APPEND .c)
-set(JPEG
-	jcapimin jccoefct jccolor jcdctmgr jchuff jcinit jcmainct jcmarker
-	jcmaster jcomapi jcparam jcphuff jcprepct jcsample jctrans jdapimin
-	jdapistd jdatadst jdatasrc jdcoefct jdcolor jddctmgr jdhuff jdinput
-	jdmainct jdmarker jdmaster jdpostct jdsample jdtrans jerror jfdctflt
-	jidctflt jmemmgr jmemnobs jutils)
-list(TRANSFORM JPEG PREPEND jpeg-6/)
-list(TRANSFORM JPEG APPEND .c)
+# jpeg-6 is rust/q3jpeg, linked in through q3client; tr_image.c still
+# includes code/jpeg-6/jpeglib.h until the renderer is ported
 
 function(q3_sources out)
 	set(l)
@@ -179,7 +173,7 @@ function(q3_sources out)
 endfunction()
 
 q3_sources(CLIENT_SRC ${SERVER} ${BOTLIB} ${CLIENT}
-	${RENDERER} ${JPEG})
+	${RENDERER})
 add_executable(quake3 ${CLIENT_SRC})
 q3_rust_lib(q3client)
 target_link_libraries(quake3 PRIVATE q3client ${Q3_RUST_SYSLIBS})
