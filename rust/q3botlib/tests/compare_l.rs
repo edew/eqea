@@ -987,6 +987,40 @@ proptest! {
     }
 }
 
+/// Every pair of binary operators, in both orders, with small and large
+/// operands, through $evalint, #eval and #evalfloat; stringizing and
+/// token pasting. The generated programs reach these too, but rarely with
+/// every operand defined.
+#[test]
+fn precomp_fixed() {
+    let _g = lock();
+    let ops = ["*", "/", "%", "+", "-", "<<", ">>", "<", ">", "<=", ">=", "==", "!=", "&", "^", "|", "&&", "||"];
+    // each its own source: an error stops the reading
+    let mut texts = vec![
+        "#define STR(a) #a\nSTR(hello \"world\" 1.5) STR(x) STR()\n".to_string(),
+        "#define CAT(a, b) a##b\nCAT(x, y) CAT(x, 2) CAT(<, =)\n".to_string(),
+        "$evalint(1 ? 2 : 3 + 4) $evalint(0 ? 2 : 3 * 4) $evalint(-(3 - 5) * ~1 + !0)\n".to_string(),
+    ];
+    for (i, a) in ops.iter().enumerate() {
+        for b in &ops {
+            let (x, y, z) = if i % 2 == 0 { (7, 3, 2) } else { (700, 300, 501) };
+            texts.push(format!("$evalint({x} {a} {y} {b} {z}) $evalint({z} {a} {x} {b} {y})\n"));
+            texts.push(format!("$evalfloat({x}.5 {a} {y} {b} {z})\n"));
+            texts.push(format!("#eval -{x} {a} {y} {b} {z}\n#evalfloat {y} {a} {z} {b} {x}.25\n"));
+            texts.push(format!("#if {x} {a} {y} {b} {z}\nyes\n#else\nno\n#endif\n"));
+        }
+    }
+    unsafe {
+        pc_setup();
+        for text in &texts {
+            let p = run_source(true, || source_memory(true, text.as_bytes()), None);
+            let c = run_source(false, || source_memory(false, text.as_bytes()), None);
+            same(&format!("precomp {text:?}"), &p, &c);
+        }
+        pc_teardown();
+    }
+}
+
 /// Every bot file of pak0 through the precompiler, as the botlib reads
 /// them (base folder "botfiles", includes and all).
 #[test]

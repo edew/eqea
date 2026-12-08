@@ -353,9 +353,11 @@ unsafe fn run_map(port: bool, map: &str, checksum: i32, seed: u64, recompute: bo
         init.thinktime = 0.1;
         init.presencetype = PRESENCE_NORMAL;
         init.viewangles = [0.0, rng.f(-180.0, 180.0), 0.0];
-        init.or_moveflags = [0, MFL_ONGROUND, MFL_SWIMMING][rng.below(3) as usize];
+        init.or_moveflags = [0, MFL_ONGROUND, MFL_SWIMMING, MFL_ONGROUND | MFL_WALK][rng.below(4) as usize];
         call!(e, ai.BotInitMoveState(ms, &mut init));
-        for _step in 0..3 {
+        // eight think frames, the bot moved where its input sends it
+        // (no physics: enough to walk it into gaps, ledges and ladders)
+        for _step in 0..8 {
             let mut res: bot_moveresult_t = std::mem::zeroed();
             call!(e, ai.BotMoveToGoal(&mut res, ms, &mut goal, TFL_DEFAULT));
             let mut target = [0f32; 3];
@@ -366,7 +368,11 @@ unsafe fn run_map(port: bool, map: &str, checksum: i32, seed: u64, recompute: bo
             call!(e, ea.EA_GetInput(1, 0.1, &mut input));
             call!(e, ea.EA_ResetInput(1));
             r.push(format!("move {} vt {vt} {} pv {pv} {} input {}", bytes(&res), v3(&target), v3(&pred), bytes(&input)));
-            init.or_moveflags = MFL_ONGROUND;
+            for j in 0..3 {
+                init.origin[j] += input.dir[j] * input.speed * 0.1;
+            }
+            init.velocity = [input.dir[0] * input.speed, input.dir[1] * input.speed, 0.0];
+            init.or_moveflags = MFL_ONGROUND | (init.or_moveflags & MFL_WALK);
             call!(e, ai.BotInitMoveState(ms, &mut init));
         }
         if rng.below(3) == 0 {
