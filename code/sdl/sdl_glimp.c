@@ -26,6 +26,10 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ** GLimp_Init, GLimp_Shutdown, GLimp_EndFrame, GLimp_SetGamma and the SMP
 ** hooks; the OpenGL entry points are loaded by linux_qgl.c through
 ** SDL_GL_GetProcAddress.
+**
+** With r_glDriver "vulkan" there is no GL context: the window gets a
+** Vulkan surface and the GL entry points come from the q3vk library
+** (rust/q3vk), which implements them on Vulkan.
 */
 
 #include <SDL3/SDL.h>
@@ -42,6 +46,10 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "../unix/linux_local.h"
 #include "../unix/unix_glw.h"
 #include "sdl_local.h"
+#ifdef USE_VULKAN
+#include <SDL3/SDL_vulkan.h>
+#include "qvk.h"
+#endif
 
 #define WINDOW_TITLE	"Quake III: Arena"
 
@@ -59,6 +67,83 @@ static SDL_GLContext sdl_context;
 
 static cvar_t *r_previousglDriver;
 static cvar_t *r_allowSoftwareGL;
+
+#ifdef USE_VULKAN
+static cvar_t *r_vkValidation;
+static qboolean vk_up;
+
+static void GLW_VkPrint( const char *msg ) {
+	ri.Printf( PRINT_ALL, "%s", msg );
+}
+
+static int GLW_VkCreateSurface( uint64_t instance, uint64_t *surface ) {
+	VkSurfaceKHR s;
+
+	if ( !SDL_Vulkan_CreateSurface( sdl_window, (VkInstance)(uintptr_t)instance, NULL, &s ) ) {
+		ri.Printf( PRINT_ALL, "SDL_Vulkan_CreateSurface: %s\n", SDL_GetError() );
+		return 0;
+	}
+	*surface = (uint64_t)s;
+	return 1;
+}
+
+/*
+** GLW_SetModeVulkan: a window with a Vulkan surface, and the q3vk device
+** for it. Always 24-bit colour, 24-bit depth and 8-bit stencil.
+*/
+static rserr_t GLW_SetModeVulkan( qboolean fullscreen ) {
+	SDL_WindowFlags flags = SDL_WINDOW_VULKAN | SDL_WINDOW_HIDDEN;
+	qvk_init_t init;
+	Uint32 count = 0;
+
+	if ( fullscreen ) {
+		flags |= SDL_WINDOW_FULLSCREEN;
+	}
+	sdl_window = SDL_CreateWindow( WINDOW_TITLE, glConfig.vidWidth, glConfig.vidHeight, flags );
+	if ( !sdl_window ) {
+		ri.Printf( PRINT_ALL, "Couldn't create a Vulkan window: %s\n", SDL_GetError() );
+		return RSERR_INVALID_MODE;
+	}
+	if ( fullscreen ) {
+		SDL_DisplayMode closest;
+		SDL_DisplayID display = SDL_GetDisplayForWindow( sdl_window );
+
+		if ( SDL_GetClosestFullscreenDisplayMode( display, glConfig.vidWidth, glConfig.vidHeight,
+				0.0f, false, &closest ) ) {
+			SDL_SetWindowFullscreenMode( sdl_window, &closest );
+			glConfig.displayFrequency = (int)closest.refresh_rate;
+		}
+	}
+	SDL_SetWindowResizable( sdl_window, false );
+	SDL_ShowWindow( sdl_window );
+	SDL_SyncWindow( sdl_window );
+
+	memset( &init, 0, sizeof( init ) );
+	init.print = GLW_VkPrint;
+	init.create_surface = GLW_VkCreateSurface;
+	init.instance_extensions = SDL_Vulkan_GetInstanceExtensions( &count );
+	init.num_instance_extensions = count;
+	init.width = glConfig.vidWidth;
+	init.height = glConfig.vidHeight;
+	init.validation = r_vkValidation->integer;
+	init.swap_interval = r_swapInterval->integer;
+	if ( !init.instance_extensions || !qvk_init( &init ) ) {
+		ri.Printf( PRINT_ALL, "Couldn't start Vulkan\n" );
+		SDL_DestroyWindow( sdl_window );
+		sdl_window = NULL;
+		return RSERR_INVALID_MODE;
+	}
+	vk_up = qtrue;
+	r_swapInterval->modified = qfalse;
+	ri.Printf( PRINT_ALL, "Using 8/8/8 Color bits, 24 depth, 8 stencil display.\n" );
+	glConfig.colorBits = 24;
+	glConfig.depthBits = 24;
+	glConfig.stencilBits = 8;
+	glConfig.isFullscreen = fullscreen;
+	ri.Printf( PRINT_ALL, "GL_RENDERER: %s\n", (const char *)qglGetString( GL_RENDERER ) );
+	return RSERR_OK;
+}
+#endif
 
 #ifdef HAVE_GLX_HEADERS
 /*
@@ -144,6 +229,12 @@ static rserr_t GLW_SetMode( int mode, qboolean fullscreen ) {
 		return RSERR_INVALID_MODE;
 	}
 	ri.Printf( PRINT_ALL, " %d %d\n", glConfig.vidWidth, glConfig.vidHeight );
+
+#ifdef USE_VULKAN
+	if ( qgl_vulkan ) {
+		return GLW_SetModeVulkan( fullscreen );
+	}
+#endif
 
 	colorbits = r_colorbits->value ? r_colorbits->value : 24;
 	depthbits = r_depthbits->value ? r_depthbits->value : 24;
@@ -330,6 +421,11 @@ static const char *Q_stristr( const char *s, const char *find ) {
 }
 
 static void *GLW_GetProcAddress( const char *name ) {
+#ifdef USE_VULKAN
+	if ( qgl_vulkan ) {
+		return qvk_get_proc_address( name );
+	}
+#endif
 	return (void *)SDL_GL_GetProcAddress( name );
 }
 
@@ -423,6 +519,10 @@ void GLimp_Init( void ) {
 
 	r_allowSoftwareGL = ri.Cvar_Get( "r_allowSoftwareGL", "0", CVAR_LATCH );
 	r_previousglDriver = ri.Cvar_Get( "r_previousglDriver", "", CVAR_ROM );
+#ifdef USE_VULKAN
+	// -1: on when q3vk is a debug build
+	r_vkValidation = ri.Cvar_Get( "r_vkValidation", "-1", CVAR_ARCHIVE | CVAR_LATCH );
+#endif
 
 	InitSig();
 
@@ -485,6 +585,12 @@ void GLimp_Init( void ) {
 */
 void GLimp_Shutdown( void ) {
 	IN_Shutdown();
+#ifdef USE_VULKAN
+	if ( vk_up ) {
+		qvk_shutdown();
+		vk_up = qfalse;
+	}
+#endif
 	if ( sdl_context ) {
 		SDL_GL_DestroyContext( sdl_context );
 		sdl_context = NULL;
@@ -505,6 +611,16 @@ void GLimp_Shutdown( void ) {
 ** GLimp_EndFrame
 */
 void GLimp_EndFrame( void ) {
+#ifdef USE_VULKAN
+	if ( vk_up ) {
+		qvk_swap_buffers();
+		if ( r_swapInterval->modified ) {
+			qvk_set_swap_interval( r_swapInterval->integer );
+			r_swapInterval->modified = qfalse;
+		}
+		return;
+	}
+#endif
 	// don't flip if drawing to the front buffer
 	if ( Q_stricmp( r_drawBuffer->string, "GL_FRONT" ) != 0 ) {
 		SDL_GL_SwapWindow( sdl_window );

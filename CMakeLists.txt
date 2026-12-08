@@ -31,6 +31,14 @@ else()
 endif()
 option(Q3_SDL "Client platform layer from SDL3 instead of X11/GLX/OSS" ${Q3_SDL_DEFAULT})
 option(Q3_SDL_BUNDLED "Build SDL3 from source even if the system has it" OFF)
+# The Vulkan backend (rust/q3vk, r_glDriver vulkan) needs SDL3 and cargo.
+find_program(Q3_CARGO cargo HINTS $ENV{HOME}/.cargo/bin)
+if(Q3_SDL AND Q3_CARGO)
+	set(Q3_VULKAN_DEFAULT ON)
+else()
+	set(Q3_VULKAN_DEFAULT OFF)
+endif()
+option(Q3_VULKAN "Vulkan backend for the renderer (Rust, rust/q3vk)" ${Q3_VULKAN_DEFAULT})
 set(Q3_SDL_VERSION 3.4.22)
 
 # SDL3 comes first, so none of this project's flags (C90, -fcommon,
@@ -184,6 +192,41 @@ set_source_files_properties(${BOTLIB_ABS} PROPERTIES COMPILE_DEFINITIONS BOTLIB)
 if(Q3_SDL)
 	target_compile_definitions(quake3 PRIVATE USE_SDL)
 	target_link_libraries(quake3 PRIVATE SDL3::SDL3 ${CMAKE_DL_LIBS} m)
+	if(Q3_VULKAN)
+		if(NOT Q3_CARGO)
+			message(FATAL_ERROR "Q3_VULKAN needs cargo")
+		endif()
+		# cargo builds the static library; a Debug build of the game gets a
+		# debug q3vk, which turns Khronos validation on by default
+		if(CMAKE_BUILD_TYPE STREQUAL Debug)
+			set(Q3VK_PROFILE debug)
+			set(Q3VK_FLAG)
+		else()
+			set(Q3VK_PROFILE release)
+			set(Q3VK_FLAG --release)
+		endif()
+		set(Q3VK_TARGET_DIR ${CMAKE_BINARY_DIR}/cargo)
+		set(Q3VK_LIB ${Q3VK_TARGET_DIR}/${Q3VK_PROFILE}/libq3vk.a)
+		file(GLOB_RECURSE Q3VK_DEPENDS CONFIGURE_DEPENDS
+			${CMAKE_SOURCE_DIR}/rust/q3vk/src/*.rs ${CMAKE_SOURCE_DIR}/rust/q3vk/shaders/*)
+		list(APPEND Q3VK_DEPENDS ${CMAKE_SOURCE_DIR}/rust/Cargo.toml
+			${CMAKE_SOURCE_DIR}/rust/Cargo.lock ${CMAKE_SOURCE_DIR}/rust/q3vk/Cargo.toml
+			${CMAKE_SOURCE_DIR}/rust/q3vk/build.rs)
+		add_custom_command(OUTPUT ${Q3VK_LIB}
+			COMMAND ${CMAKE_COMMAND} -E env CARGO_TARGET_DIR=${Q3VK_TARGET_DIR}
+				${Q3_CARGO} build --manifest-path ${CMAKE_SOURCE_DIR}/rust/Cargo.toml
+				-p q3vk ${Q3VK_FLAG}
+			DEPENDS ${Q3VK_DEPENDS}
+			COMMENT "Building q3vk (cargo, ${Q3VK_PROFILE})"
+			USES_TERMINAL VERBATIM)
+		add_custom_target(q3vk_cargo DEPENDS ${Q3VK_LIB})
+		add_library(q3vk STATIC IMPORTED)
+		set_target_properties(q3vk PROPERTIES IMPORTED_LOCATION ${Q3VK_LIB})
+		add_dependencies(q3vk q3vk_cargo)
+		target_compile_definitions(quake3 PRIVATE USE_VULKAN)
+		# what rustc says a staticlib needs (--print native-static-libs)
+		target_link_libraries(quake3 PRIVATE q3vk dl gcc_s util rt pthread m)
+	endif()
 else()
 	find_package(X11 REQUIRED)
 	find_library(XXF86DGA_LIB Xxf86dga REQUIRED)
