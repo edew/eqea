@@ -87,6 +87,11 @@ void Z_Free( void *ptr ) {
 	free( ptr );
 }
 
+/* The zone, zero-filled as Z_Malloc's is */
+void *Z_Malloc( int size ) {
+	return calloc( 1, size );
+}
+
 /* Small allocations, as plain malloc */
 void *S_Malloc( int size ) {
 	return malloc( size );

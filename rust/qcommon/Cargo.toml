@@ -6,9 +6,8 @@ edition.workspace = true
 license.workspace = true
 publish = false
 
-[dependencies]
-
 [dev-dependencies]
+miniz_oxide = "0.8"
 q3ref = { path = "../q3ref" }
 proptest = "1"
 

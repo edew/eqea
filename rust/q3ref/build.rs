@@ -2,7 +2,7 @@
 // prefixed by ref_, so tests can run the C and the Rust side by side.
 fn main() {
     let code = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../code");
-    let files = ["qcommon/md4.c", "qcommon/huffman.c", "qcommon/msg.c", "game/q_shared.c"];
+    let files = ["qcommon/md4.c", "qcommon/huffman.c", "qcommon/msg.c", "game/q_shared.c", "qcommon/unzip.c"];
     let mut b = cc::Build::new();
     b.include(code.join("qcommon"))
         .include(code.join("game"))
@@ -11,6 +11,9 @@ fn main() {
         .flag("-std=gnu99")
         .flag("-fno-strict-aliasing")
         .flag("-w")
+        // locals the C reads before writing (unzip.c's fields read past
+        // the end of a file) are 0, as the ports make them
+        .flag("-ftrivial-auto-var-init=zero")
         .file("src/shim.c")
         .file("src/cvar_ref.c")
         .file("src/cmd_ref.c");

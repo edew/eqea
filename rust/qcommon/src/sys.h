@@ -2,3 +2,4 @@
    on this. */
 #include "q_shared.h"
 #include "qcommon.h"
+#include "unzip.h"

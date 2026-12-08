@@ -10,7 +10,7 @@ fn main() {
         .header("src/sys.h")
         .clang_arg(format!("-I{}", code.join("game").display()))
         .clang_arg(format!("-I{}", code.join("qcommon").display()))
-        .allowlist_type("msg_t|cvar_t|vmCvar_t|usercmd_t|entityState_t|playerState_t")
+        .allowlist_type("msg_t|cvar_t|vmCvar_t|usercmd_t|entityState_t|playerState_t|unz_s|unz_file_info|unz_global_info|tm_unz|unz_file_info_internal")
         .derive_default(true)
         .layout_tests(true)
         .generate()

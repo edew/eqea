@@ -128,6 +128,37 @@ extern "C" {
     pub fn ref_Cmd_ExecuteString(text: *const c_char);
 }
 
+extern "C" {
+    // unzip.c; handles are unz_s, the info structs qcommon::sys's
+    pub fn ref_unzOpen(path: *const c_char) -> *mut c_void;
+    pub fn ref_unzReOpen(path: *const c_char, file: *mut c_void) -> *mut c_void;
+    pub fn ref_unzClose(file: *mut c_void) -> c_int;
+    pub fn ref_unzGetGlobalInfo(file: *mut c_void, info: *mut c_void) -> c_int;
+    pub fn ref_unzGetCurrentFileInfo(
+        file: *mut c_void,
+        info: *mut c_void,
+        name: *mut c_char,
+        name_size: std::ffi::c_ulong,
+        extra: *mut c_void,
+        extra_size: std::ffi::c_ulong,
+        comment: *mut c_char,
+        comment_size: std::ffi::c_ulong,
+    ) -> c_int;
+    pub fn ref_unzGoToFirstFile(file: *mut c_void) -> c_int;
+    pub fn ref_unzGoToNextFile(file: *mut c_void) -> c_int;
+    pub fn ref_unzGetCurrentFileInfoPosition(file: *mut c_void, pos: *mut std::ffi::c_ulong) -> c_int;
+    pub fn ref_unzSetCurrentFileInfoPosition(file: *mut c_void, pos: std::ffi::c_ulong) -> c_int;
+    pub fn ref_unzLocateFile(file: *mut c_void, name: *const c_char, case: c_int) -> c_int;
+    pub fn ref_unzOpenCurrentFile(file: *mut c_void) -> c_int;
+    pub fn ref_unzReadCurrentFile(file: *mut c_void, buf: *mut c_void, len: u32) -> c_int;
+    pub fn ref_unztell(file: *mut c_void) -> std::ffi::c_long;
+    pub fn ref_unzeof(file: *mut c_void) -> c_int;
+    pub fn ref_unzCloseCurrentFile(file: *mut c_void) -> c_int;
+    pub fn ref_unzGetGlobalComment(file: *mut c_void, comment: *mut c_char, size: std::ffi::c_ulong) -> c_int;
+    pub fn ref_unzStringFileNameCompare(a: *const c_char, b: *const c_char, case: c_int) -> c_int;
+    pub fn ref_unzGetLocalExtrafield(file: *mut c_void, buf: *mut c_void, len: u32) -> c_int;
+}
+
 /// cmd_t in cmd.c.
 #[repr(C)]
 pub struct RefCmdText {
