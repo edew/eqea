@@ -5,6 +5,9 @@
 # without an AddressSanitizer or UndefinedBehaviorSanitizer report.
 # usage: botmatch.sh BUILD RUNNAME [MINUTES] [MAP]
 # Use the x64-vk-asan build (cmake -DQ3_SANITIZE=ON); the client runs on Xvfb.
+# With Q3H_NATIVE (common.sh) the server runs sv_pure 0, so the client keeps
+# its native modules after connecting (a pure server makes 1.32 reload the
+# QVMs) and they run the whole match. gate.sh's net.sh keeps sv_pure 1.
 . "$(dirname "$0")/common.sh"
 B=$1 RUN=$2 MIN=${3:-10} MAP=${4:-q3dm7}
 PORT=${Q3H_PORT:-$Q3H_PORT_SERVER}
@@ -26,12 +29,14 @@ cleanup() {
 }
 trap cleanup EXIT
 LIMIT=$((MIN * 60 + 180))
+PURE=1
+[ -n "$Q3H_NATIVE" ] && PURE=0
 
 # "nextmap" is reset by the map command, so set it afterwards: the server
 # quits at the end of the match's intermission.
 q3h_server "$B"
 ( cd "$Q3H_BASE" && exec timeout -k 5 $LIMIT "${Q3H_CMD[@]}" +set fs_basepath "$Q3H_BASE" \
-	+set fs_homepath "$O/server" +set logfile 2 +set dedicated 1 +set sv_pure 1 \
+	+set fs_homepath "$O/server" +set logfile 2 +set dedicated 1 +set sv_pure "$PURE" \
 	+set net_port "$PORT" +set vm_game "$Q3H_VM_GAME" +set g_log games.log +set bot_enable 1 \
 	+set fraglimit 0 +set timelimit "$MIN" +set g_doWarmup 0 \
 	+map "$MAP" +set nextmap quit \
@@ -92,6 +97,16 @@ check "$SL" 'Kill: ' "server: bots fragged"
 [ "$src" = 0 ] && echo "  ok   server quit cleanly (exit 0)" || { echo "  FAIL server exit $src"; ok=0; }
 grep -aq 'harnessclient' "$SL" && ! grep -aq 'harnessclient.*\(timed out\|dropped\)' "$SL" &&
 	echo "  ok   client never dropped" || { echo "  FAIL client dropped"; ok=0; }
+# Q3H_NATIVE: each named module loaded as a dll and never as a QVM
+for m in $Q3H_NATIVE; do
+	case $m in game) f=$O/server/stdout.log v=qagame ;; *) f=$O/client/stdout.log v=$m ;; esac
+	if grep -aq "Sys_LoadDll($v) succeeded" "$f" && ! grep -aq "Loading vm file vm/$v.qvm" "$f"; then
+		echo "  ok   native $v all match"
+	else
+		echo "  FAIL native $v: not loaded as a dll, or a QVM was loaded too"
+		ok=0
+	fi
+done
 nosan "$O/server/stdout.log" server
 nosan "$O/client/stdout.log" client
 echo "  frags: $(grep -ac 'Kill: ' "$SL" || true)"

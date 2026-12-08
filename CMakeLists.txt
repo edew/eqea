@@ -112,15 +112,28 @@ else()
 	set(Q3_CARGO_FLAG --release)
 endif()
 set(Q3_CARGO_TARGET_DIR ${CMAKE_BINARY_DIR}/cargo)
+set(Q3_CARGO_OUT ${Q3_CARGO_TARGET_DIR}/${Q3_CARGO_PROFILE})
+set(Q3_CARGO_ENV CARGO_TARGET_DIR=${Q3_CARGO_TARGET_DIR})
+if(Q3_SANITIZE)
+	# The Rust too: AddressSanitizer through stable rustc's unstable flag
+	# (RUSTC_BOOTSTRAP), plus debug assertions and overflow checks. An
+	# explicit --target keeps build scripts and proc-macros uninstrumented;
+	# std is not rebuilt (its allocations still go through ASan's malloc).
+	set(Q3_RUST_TRIPLE x86_64-unknown-linux-gnu)
+	list(APPEND Q3_CARGO_ENV RUSTC_BOOTSTRAP=1
+		"RUSTFLAGS=-Zsanitizer=address -Cdebug-assertions -Coverflow-checks -Cforce-frame-pointers=yes")
+	set(Q3_CARGO_FLAG ${Q3_CARGO_FLAG} --target ${Q3_RUST_TRIPLE})
+	set(Q3_CARGO_OUT ${Q3_CARGO_TARGET_DIR}/${Q3_RUST_TRIPLE}/${Q3_CARGO_PROFILE})
+endif()
 file(GLOB_RECURSE Q3_RUST_DEPENDS CONFIGURE_DEPENDS
 	${CMAKE_SOURCE_DIR}/rust/*.rs ${CMAKE_SOURCE_DIR}/rust/*/Cargo.toml
 	${CMAKE_SOURCE_DIR}/rust/*/shaders/*)
 list(FILTER Q3_RUST_DEPENDS EXCLUDE REGEX "/rust/target/")
 list(APPEND Q3_RUST_DEPENDS ${CMAKE_SOURCE_DIR}/rust/Cargo.toml ${CMAKE_SOURCE_DIR}/rust/Cargo.lock)
 function(q3_rust_lib crate)
-	set(lib ${Q3_CARGO_TARGET_DIR}/${Q3_CARGO_PROFILE}/lib${crate}.a)
+	set(lib ${Q3_CARGO_OUT}/lib${crate}.a)
 	add_custom_command(OUTPUT ${lib}
-		COMMAND ${CMAKE_COMMAND} -E env CARGO_TARGET_DIR=${Q3_CARGO_TARGET_DIR}
+		COMMAND ${CMAKE_COMMAND} -E env ${Q3_CARGO_ENV}
 			${Q3_CARGO} build --manifest-path ${CMAKE_SOURCE_DIR}/rust/Cargo.toml
 			-p ${crate} ${Q3_CARGO_FLAG}
 		DEPENDS ${Q3_RUST_DEPENDS}
@@ -207,10 +220,10 @@ endfunction()
 # q3_rust_module(CRATE NAME DIR): a game module that is all Rust: cargo
 # builds CRATE's cdylib, installed as DIR/NAMEx86_64.so like q3_module's.
 function(q3_rust_module crate name dir)
-	set(lib ${Q3_CARGO_TARGET_DIR}/${Q3_CARGO_PROFILE}/lib${crate}.so)
+	set(lib ${Q3_CARGO_OUT}/lib${crate}.so)
 	set(out ${CMAKE_BINARY_DIR}/${dir}/${name}${Q3_ARCH}.so)
 	add_custom_command(OUTPUT ${out}
-		COMMAND ${CMAKE_COMMAND} -E env CARGO_TARGET_DIR=${Q3_CARGO_TARGET_DIR}
+		COMMAND ${CMAKE_COMMAND} -E env ${Q3_CARGO_ENV}
 			${Q3_CARGO} build --manifest-path ${CMAKE_SOURCE_DIR}/rust/Cargo.toml
 			-p ${crate} --lib ${Q3_CARGO_FLAG}
 		COMMAND ${CMAKE_COMMAND} -E copy ${lib} ${out}
