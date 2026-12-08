@@ -1,0 +1,16 @@
+--- a/code/cgame/cg_players.c	2026-12-08 22:44:13.618864067 +0000
++++ b/code/cgame/cg_players.c	2026-12-08 22:44:20.059368581 +0000
+@@ -725,6 +725,13 @@
+ 
+ 	// reset any existing players and bodies, because they might be in bad
+ 	// frames for this new model
++	// ci may be CG_NewClientInfo's newInfo, on the stack: ci - cgs.clientinfo
++	// is then undefined (in practice a garbage number no entity's clientNum
++	// is); the nearest defined behaviour, which the port also takes, is to
++	// reset no entity
++	if ( (size_t)ci - (size_t)cgs.clientinfo >= sizeof( cgs.clientinfo ) ) {
++		return;
++	}
+ 	clientNum = ci - cgs.clientinfo;
+ 	for ( i = 0 ; i < MAX_GENTITIES ; i++ ) {
+ 		if ( cg_entities[i].currentState.clientNum == clientNum

@@ -16,7 +16,6 @@
 const C_FILES: &[&str] = &[
     "cg_draw.c",
     "cg_main.c",
-    "cg_players.c",
     "cg_weapons.c",
 ];
 /// Missionpack only (code/cgame)
