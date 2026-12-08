@@ -14,16 +14,12 @@
 // share) is compiled from a patched copy in OUT_DIR, so that the lockstep
 // compares defined behaviour while the file is still C.
 const C_FILES: &[&str] = &[
-    "cg_consolecmds.c",
     "cg_draw.c",
     "cg_ents.c",
     "cg_event.c",
     "cg_main.c",
     "cg_players.c",
-    "cg_playerstate.c",
-    "cg_predict.c",
     "cg_servercmds.c",
-    "cg_snapshot.c",
     "cg_view.c",
     "cg_weapons.c",
 ];
