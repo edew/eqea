@@ -166,3 +166,5 @@ pub use ai_dmnet::*;
 pub mod ai_team;
 pub use ai_team::*;
 
+pub mod ai_dmq3;
+pub use ai_dmq3::*;
