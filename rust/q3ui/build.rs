@@ -4,7 +4,7 @@
 //
 // The list shrinks as files are ported; when it is empty no C is left.
 const C_FILES: &[&str] = &[
-    "ui_addbots.c", "ui_atoms.c", "ui_cdkey.c", "ui_cinematics.c", "ui_confirm.c", "ui_connect.c",
+    "ui_addbots.c", "ui_cdkey.c", "ui_cinematics.c", "ui_confirm.c", "ui_connect.c",
     "ui_controls2.c", "ui_credits.c", "ui_demo2.c", "ui_display.c", "ui_gameinfo.c", "ui_ingame.c",
     "ui_loadconfig.c", "ui_menu.c", "ui_mfield.c", "ui_mods.c", "ui_network.c", "ui_options.c",
     "ui_playermodel.c", "ui_players.c", "ui_playersettings.c", "ui_preferences.c", "ui_qmenu.c",

@@ -29,27 +29,27 @@ pub const MTYPE_TEXT: i32 = 7;
 pub const MTYPE_SCROLLLIST: i32 = 8;
 pub const MTYPE_PTEXT: i32 = 9;
 pub const MTYPE_BTEXT: i32 = 10;
-pub const QMF_BLINK: i32 = 1;
-pub const QMF_SMALLFONT: i32 = 2;
-pub const QMF_LEFT_JUSTIFY: i32 = 4;
-pub const QMF_CENTER_JUSTIFY: i32 = 8;
-pub const QMF_RIGHT_JUSTIFY: i32 = 16;
-pub const QMF_NUMBERSONLY: i32 = 32;
-pub const QMF_HIGHLIGHT: i32 = 64;
-pub const QMF_HIGHLIGHT_IF_FOCUS: i32 = 128;
-pub const QMF_PULSEIFFOCUS: i32 = 256;
-pub const QMF_HASMOUSEFOCUS: i32 = 512;
-pub const QMF_NOONOFFTEXT: i32 = 1024;
-pub const QMF_MOUSEONLY: i32 = 2048;
-pub const QMF_HIDDEN: i32 = 4096;
-pub const QMF_GRAYED: i32 = 8192;
-pub const QMF_INACTIVE: i32 = 16384;
-pub const QMF_NODEFAULTINIT: i32 = 32768;
-pub const QMF_OWNERDRAW: i32 = 65536;
-pub const QMF_PULSE: i32 = 131072;
-pub const QMF_LOWERCASE: i32 = 262144;
-pub const QMF_UPPERCASE: i32 = 524288;
-pub const QMF_SILENT: i32 = 1048576;
+pub const QMF_BLINK: c_uint = 1;
+pub const QMF_SMALLFONT: c_uint = 2;
+pub const QMF_LEFT_JUSTIFY: c_uint = 4;
+pub const QMF_CENTER_JUSTIFY: c_uint = 8;
+pub const QMF_RIGHT_JUSTIFY: c_uint = 16;
+pub const QMF_NUMBERSONLY: c_uint = 32;
+pub const QMF_HIGHLIGHT: c_uint = 64;
+pub const QMF_HIGHLIGHT_IF_FOCUS: c_uint = 128;
+pub const QMF_PULSEIFFOCUS: c_uint = 256;
+pub const QMF_HASMOUSEFOCUS: c_uint = 512;
+pub const QMF_NOONOFFTEXT: c_uint = 1024;
+pub const QMF_MOUSEONLY: c_uint = 2048;
+pub const QMF_HIDDEN: c_uint = 4096;
+pub const QMF_GRAYED: c_uint = 8192;
+pub const QMF_INACTIVE: c_uint = 16384;
+pub const QMF_NODEFAULTINIT: c_uint = 32768;
+pub const QMF_OWNERDRAW: c_uint = 65536;
+pub const QMF_PULSE: c_uint = 131072;
+pub const QMF_LOWERCASE: c_uint = 262144;
+pub const QMF_UPPERCASE: c_uint = 524288;
+pub const QMF_SILENT: c_uint = 1048576;
 pub const QM_GOTFOCUS: i32 = 1;
 pub const QM_LOSTFOCUS: i32 = 2;
 pub const QM_ACTIVATED: i32 = 3;
@@ -460,88 +460,6 @@ extern "C" {
         pi: *mut playerInfo_t,
         modelSkinName: *const c_char,
     ) -> qboolean;
-    pub fn UI_Init();
-    pub fn UI_Shutdown();
-    pub fn UI_KeyEvent(key: c_int, down: c_int);
-    pub fn UI_MouseEvent(dx: c_int, dy: c_int);
-    pub fn UI_Refresh(realtime: c_int);
-    pub fn UI_ConsoleCommand(realTime: c_int) -> qboolean;
-    pub fn UI_ClampCvar(min: f32, max: f32, value: f32) -> f32;
-    pub fn UI_DrawNamedPic(
-        x: f32,
-        y: f32,
-        width: f32,
-        height: f32,
-        picname: *const c_char,
-    );
-    pub fn UI_DrawHandlePic(x: f32, y: f32, w: f32, h: f32, hShader: qhandle_t);
-    pub fn UI_FillRect(x: f32, y: f32, width: f32, height: f32, color: *const f32);
-    pub fn UI_DrawRect(x: f32, y: f32, width: f32, height: f32, color: *const f32);
-    pub fn UI_UpdateScreen();
-    pub fn UI_SetColor(rgba: *const f32);
-    pub fn UI_LerpColor(a: *mut vec_t, b: *mut vec_t, c: *mut vec_t, t: f32);
-    pub fn UI_DrawBannerString(
-        x: c_int,
-        y: c_int,
-        str_: *const c_char,
-        style: c_int,
-        color: *mut vec_t,
-    );
-    pub fn UI_ProportionalSizeScale(style: c_int) -> f32;
-    pub fn UI_DrawProportionalString(
-        x: c_int,
-        y: c_int,
-        str_: *const c_char,
-        style: c_int,
-        color: *mut vec_t,
-    );
-    pub fn UI_DrawProportionalString_AutoWrapped(
-        x: c_int,
-        ystart: c_int,
-        xmax: c_int,
-        ystep: c_int,
-        str_: *const c_char,
-        style: c_int,
-        color: *mut vec_t,
-    );
-    pub fn UI_ProportionalStringWidth(str_: *const c_char) -> c_int;
-    pub fn UI_DrawString(
-        x: c_int,
-        y: c_int,
-        str_: *const c_char,
-        style: c_int,
-        color: *mut vec_t,
-    );
-    pub fn UI_DrawChar(
-        x: c_int,
-        y: c_int,
-        ch: c_int,
-        style: c_int,
-        color: *mut vec_t,
-    );
-    pub fn UI_CursorInRect(
-        x: c_int,
-        y: c_int,
-        width: c_int,
-        height: c_int,
-    ) -> qboolean;
-    pub fn UI_AdjustFrom640(x: *mut f32, y: *mut f32, w: *mut f32, h: *mut f32);
-    pub fn UI_DrawTextBox(
-        x: c_int,
-        y: c_int,
-        width: c_int,
-        lines: c_int,
-    );
-    pub fn UI_IsFullscreen() -> qboolean;
-    pub fn UI_SetActiveMenu(menu: uiMenuCommand_t);
-    pub fn UI_PushMenu(menu: *mut menuframework_s);
-    pub fn UI_PopMenu();
-    pub fn UI_ForceMenuOff();
-    pub fn UI_Argv(arg: c_int) -> *mut c_char;
-    pub fn UI_Cvar_VariableString(var_name: *const c_char) -> *mut c_char;
-    pub fn UI_StartDemoLoop();
-    pub static mut m_entersound: qboolean;
-    pub static mut uis: uiStatic_t;
     ///
     /// ui_spLevel.c
     ///

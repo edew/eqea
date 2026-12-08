@@ -165,7 +165,7 @@ impl Symtab {
         }
         // prefer global names for aliases
         funcs.sort_by(|a, b| a.value.cmp(&b.value).then(b.global.cmp(&a.global)));
-        funcs.dedup_by(|a, b| a.value == b.value);
+        // several names at one address stay: aliases (folded identical functions)
         objects.sort_by(|a, b| a.value.cmp(&b.value).then(b.global.cmp(&a.global)));
         objects.dedup_by(|a, b| a.value == b.value);
         let by_raw = objects.iter().enumerate().map(|(i, o)| (o.raw.clone(), i)).collect();
@@ -176,6 +176,13 @@ impl Symtab {
     pub fn func_at(&self, rel: usize) -> Option<&Sym> {
         let i = self.funcs.partition_point(|f| f.value < rel);
         self.funcs.get(i).filter(|f| f.value == rel)
+    }
+
+    /// Every function at rel: identical functions can be folded into one
+    /// body with several names.
+    pub fn funcs_at(&self, rel: usize) -> Vec<&Sym> {
+        let i = self.funcs.partition_point(|f| f.value < rel);
+        self.funcs[i..].iter().take_while(|f| f.value == rel).collect()
     }
 
     /// The function containing rel.
@@ -344,6 +351,18 @@ impl Native {
             return None;
         }
         self.syms.func_at(addr - self.bias).map(|s| s.name.as_str())
+    }
+
+    /// The names of the module's functions at addr, "a|b" when the compiler
+    /// folded identical functions into one.
+    pub fn func_names(&self, addr: usize) -> Option<String> {
+        if addr < self.bias {
+            return None;
+        }
+        let mut v: Vec<&str> = self.syms.funcs_at(addr - self.bias).iter().map(|s| s.name.as_str()).collect();
+        v.sort();
+        v.dedup();
+        (!v.is_empty()).then(|| v.join("|"))
     }
 
     /// The module's function a code address is in (a crash's pc).

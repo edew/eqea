@@ -20,8 +20,10 @@ use std::collections::HashMap;
 use crate::dwarf::{Cell, PtrTo, Types, Var, T};
 use crate::native::{Native, Sym};
 
-/// A pointer, normalised.
-#[derive(Clone, PartialEq, Eq, Debug)]
+/// A pointer, normalised. Two function pointers are equal when they share a
+/// name: a compiler may fold identical functions into one body with several
+/// names ("a|b"), which C (gcc -O2) doesn't do.
+#[derive(Clone, Eq, Debug)]
 pub enum PV {
     Null,
     Func(String),
@@ -31,6 +33,35 @@ pub enum PV {
     Anon(Vec<u8>),
     /// outside the module (the host's memory)
     Foreign,
+}
+
+/// Functions with identical bodies that rustc's MergeFunctions folds into
+/// one in the Rust module (gcc keeps both): a pointer to any of them names
+/// the whole class.
+const FOLDED: &[&[&str]] = &[
+    // ui_atoms.c: both `if (!result) quit`
+    &["NeedCDAction", "NeedCDKeyAction"],
+];
+
+fn fold(names: String) -> String {
+    for class in FOLDED {
+        if names.split('|').any(|n| class.contains(&n)) {
+            return class.join("|");
+        }
+    }
+    names
+}
+
+impl PartialEq for PV {
+    fn eq(&self, o: &PV) -> bool {
+        match (self, o) {
+            (PV::Null, PV::Null) | (PV::Foreign, PV::Foreign) => true,
+            (PV::Func(a), PV::Func(b)) => a.split('|').any(|x| b.split('|').any(|y| x == y)),
+            (PV::Str(a), PV::Str(b)) | (PV::Anon(a), PV::Anon(b)) => a == b,
+            (PV::Obj(a, i), PV::Obj(b, j)) => a == b && i == j,
+            _ => false,
+        }
+    }
 }
 
 impl PV {
@@ -186,14 +217,14 @@ impl State {
             return PV::Foreign;
         }
         match to {
-            PtrTo::Func => PV::Func(m.func_name(p).unwrap_or("?").to_string()),
+            PtrTo::Func => PV::Func(fold(m.func_names(p).unwrap_or_else(|| "?".into()))),
             PtrTo::Char => PV::Str(read_str(m, p, 1024)),
             PtrTo::Void | PtrTo::Data(_) => {
                 if let Some((k, o)) = objs.at(p) {
                     return PV::Obj(k.to_string(), o);
                 }
-                if let Some(f) = m.func_name(p) {
-                    return PV::Func(f.to_string());
+                if let Some(f) = m.func_names(p) {
+                    return PV::Func(fold(f));
                 }
                 let n = match to {
                     PtrTo::Data(t) => self.types.size(t).min(256) as usize,
