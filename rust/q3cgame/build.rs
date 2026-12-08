@@ -12,7 +12,6 @@
 // compares defined behaviour while the file is still C.
 const C_FILES: &[&str] = &[
     "cg_draw.c",
-    "cg_weapons.c",
 ];
 /// Missionpack only (code/cgame)
 const C_FILES_MP: &[&str] = &[
