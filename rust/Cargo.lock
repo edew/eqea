@@ -365,6 +365,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "q3botlib"
+version = "0.1.0"
+dependencies = [
+ "miniz_oxide",
+ "proptest",
+ "q3ref-botlib",
+ "q3shared",
+]
+
+[[package]]
 name = "q3client"
 version = "0.1.0"
 dependencies = [
@@ -398,6 +408,13 @@ dependencies = [
 
 [[package]]
 name = "q3ref"
+version = "0.1.0"
+dependencies = [
+ "cc",
+]
+
+[[package]]
+name = "q3ref-botlib"
 version = "0.1.0"
 dependencies = [
  "cc",

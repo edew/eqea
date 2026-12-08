@@ -1,0 +1,11 @@
+[package]
+name = "q3ref-botlib"
+version = "0.1.0"
+description = "The original C botlib, built for the q3botlib comparison tests only"
+edition.workspace = true
+license.workspace = true
+publish = false
+build = "build.rs"
+
+[build-dependencies]
+cc = "1"

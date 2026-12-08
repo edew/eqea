@@ -1,0 +1,21 @@
+--- a/code/botlib/be_aas_route.c
++++ b/code/botlib/be_aas_route.c
+@@ -521,7 +521,8 @@
+ 		//
+ 		size += settings->numreachableareas * sizeof(unsigned short *);
+ 		//
+-		size += settings->numreachableareas * revreach->numlinks * sizeof(unsigned short);
++		// keep the next area's pointer table aligned
++		size += settings->numreachableareas * PAD(revreach->numlinks * sizeof(unsigned short), sizeof(void *));
+ 	} //end for
+ 	//allocate memory for the area travel times
+ 	ptr = (char *) GetClearedMemory(size);
+@@ -541,7 +542,7 @@
+ 		for (l = 0; l < settings->numreachableareas; l++)
+ 		{
+ 			aasworld.areatraveltimes[i][l] = (unsigned short *) ptr;
+-			ptr += revreach->numlinks * sizeof(unsigned short);
++			ptr += PAD(revreach->numlinks * sizeof(unsigned short), sizeof(void *));
+ 			//reachability link
+ 			reach = &aasworld.reachability[settings->firstreachablearea + l];
+ 			//

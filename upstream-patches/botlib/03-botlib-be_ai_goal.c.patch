@@ -1,0 +1,11 @@
+--- a/code/botlib/be_ai_goal.c
++++ b/code/botlib/be_ai_goal.c
+@@ -134,7 +134,7 @@
+ 	int number;							//number of the item info
+ } iteminfo_t;
+ 
+-#define ITEMINFO_OFS(x)	(int)&(((iteminfo_t *)0)->x)
++#define ITEMINFO_OFS(x)	(int)offsetof(iteminfo_t, x)
+ 
+ fielddef_t iteminfo_fields[] =
+ {

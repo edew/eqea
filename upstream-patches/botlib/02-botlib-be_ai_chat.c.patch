@@ -1,0 +1,92 @@
+--- a/code/botlib/be_ai_chat.c
++++ b/code/botlib/be_ai_chat.c
+@@ -46,6 +46,10 @@
+ #include "../game/be_ai_chat.h"
+ 
+ 
++// Synonym, random and chat lists pack each struct with its string in one
++// block; pad the string so the next struct stays pointer-aligned.
++#define PACKED_STRLEN( s )		PAD( strlen( s ) + 1, sizeof( void * ) )
++
+ //escape character
+ #define ESCAPE_CHAR				0x01	//'_'
+ //
+@@ -372,9 +376,13 @@
+ 	if (!cs) return 0;
+ 	if (cs->firstmessage)
+ 	{
+-		Com_Memcpy(cm, cs->firstmessage, sizeof(bot_consolemessage_t));
+-		cm->next = cm->prev = NULL;
+-		return cm->handle;
++		// Copy the message but not the list links: cm is in the game
++		// module's memory, and in a 32-bit QVM its pointers are 4 bytes, so
++		// the engine's view of the struct is longer than the QVM's. The QVM
++		// also only aligns cm to 4, so copy bytes rather than members.
++		Com_Memcpy(cm, cs->firstmessage, offsetof(bot_consolemessage_t, message) +
++			sizeof(cs->firstmessage->message));
++		return cs->firstmessage->handle;
+ 	} //end if
+ 	return 0;
+ } //end of the function BotConsoleMessage
+@@ -688,13 +696,13 @@
+ 							FreeSource(source);
+ 							return NULL;
+ 						} //end if
+-						size += sizeof(bot_synonym_t) + strlen(token.string) + 1;
++						size += sizeof(bot_synonym_t) + PACKED_STRLEN(token.string);
+ 						if (pass)
+ 						{
+ 							synonym = (bot_synonym_t *) ptr;
+ 							ptr += sizeof(bot_synonym_t);
+ 							synonym->string = ptr;
+-							ptr += strlen(token.string) + 1;
++							ptr += PACKED_STRLEN(token.string);
+ 							strcpy(synonym->string, token.string);
+ 							//
+ 							if (lastsynonym) lastsynonym->next = synonym;
+@@ -984,13 +992,13 @@
+ 				FreeSource(source);
+ 				return NULL;
+ 			} //end if
+-			size += sizeof(bot_randomlist_t) + strlen(token.string) + 1;
++			size += sizeof(bot_randomlist_t) + PACKED_STRLEN(token.string);
+ 			if (pass)
+ 			{
+ 				random = (bot_randomlist_t *) ptr;
+ 				ptr += sizeof(bot_randomlist_t);
+ 				random->string = ptr;
+-				ptr += strlen(token.string) + 1;
++				ptr += PACKED_STRLEN(token.string);
+ 				strcpy(random->string, token.string);
+ 				random->firstrandomstring = NULL;
+ 				random->numstrings = 0;
+@@ -1012,13 +1020,13 @@
+ 					FreeSource(source);
+ 					return NULL;
+ 				} //end if
+-				size += sizeof(bot_randomstring_t) + strlen(chatmessagestring) + 1;
++				size += sizeof(bot_randomstring_t) + PACKED_STRLEN(chatmessagestring);
+ 				if (pass)
+ 				{
+ 					randomstring = (bot_randomstring_t *) ptr;
+ 					ptr += sizeof(bot_randomstring_t);
+ 					randomstring->string = ptr;
+-					ptr += strlen(chatmessagestring) + 1;
++					ptr += PACKED_STRLEN(chatmessagestring);
+ 					strcpy(randomstring->string, chatmessagestring);
+ 					//
+ 					random->numstrings++;
+@@ -2123,11 +2131,11 @@
+ 								ptr += sizeof(bot_chatmessage_t);
+ 								chatmessage->chatmessage = ptr;
+ 								strcpy(chatmessage->chatmessage, chatmessagestring);
+-								ptr += strlen(chatmessagestring) + 1;
++								ptr += PACKED_STRLEN(chatmessagestring);
+ 								//the number of chat messages increased
+ 								chattype->numchatmessages++;
+ 							} //end if
+-							size += sizeof(bot_chatmessage_t) + strlen(chatmessagestring) + 1;
++							size += sizeof(bot_chatmessage_t) + PACKED_STRLEN(chatmessagestring);
+ 						} //end if
+ 					} //end while
+ 				} //end if

@@ -1,0 +1,12 @@
+[package]
+name = "gen-types"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Regenerates q3botlib/src/types.rs from the botlib headers (see gen.sh)"
+
+[dependencies]
+bindgen = "0.73"
+
+# not part of the rust/ workspace
+[workspace]

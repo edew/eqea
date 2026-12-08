@@ -1,0 +1,19 @@
+[package]
+name = "q3botlib"
+version = "0.1.0"
+description = "Quake III Arena's bot library (code/botlib), ported from C"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+q3shared = { path = "../q3shared" }
+
+[dev-dependencies]
+q3ref-botlib = { path = "../q3ref-botlib" }
+miniz_oxide = "0.8"
+proptest = "1"
+
