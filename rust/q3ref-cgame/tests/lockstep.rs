@@ -897,6 +897,14 @@ fn gen_parm(rng: &mut Rng, event: i32, sounds: &[i32]) -> i32 {
 
 /// Edits the player's state of a snapshot (and entity events), so that the
 /// cgame's reactions to them run.
+/// Half the time, an event entity's weapon is any weapon: the demo's
+/// events carry few (no grenade, BFG or, in baseq3, nailgun impacts).
+fn gen_weapon(rng: &mut Rng, mp: bool, e: &mut base::entityState_s) {
+    if rng.chance(0.5) {
+        e.weapon = rng.range(0, if mp { 13 } else { 10 }) as i32;
+    }
+}
+
 fn perturb(rng: &mut Rng, mp: bool, s: &mut demo::Snap, sounds: &[i32]) {
     let (health, holdable, weapons, armor) = if mp { (0, 1, 3, 4) } else { (0, 1, 2, 3) };
     let ps = &mut s.ps;
@@ -938,6 +946,7 @@ fn perturb(rng: &mut Rng, mp: bool, s: &mut demo::Snap, sounds: &[i32]) {
                 let ev = gen_event(rng, mp);
                 e.event = ((e.event & 0x300) + 0x100) & 0x300 | ev;
                 e.eventParm = gen_parm(rng, ev, sounds);
+                gen_weapon(rng, mp, e);
             }
         }
         17 => {
@@ -954,6 +963,7 @@ fn perturb(rng: &mut Rng, mp: bool, s: &mut demo::Snap, sounds: &[i32]) {
                     let ev = gen_event(rng, mp);
                     e.eType = 13 + ev;
                     e.eventParm = gen_parm(rng, ev, sounds);
+                    gen_weapon(rng, mp, e);
                 } else {
                     e.eType = *rng.pick(&[0, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
                     if rng.chance(0.5) {
@@ -994,6 +1004,7 @@ fn perturb(rng: &mut Rng, mp: bool, s: &mut demo::Snap, sounds: &[i32]) {
                 e.eFlags |= 0x10;
                 e.otherEntityNum = s.ps.clientNum;
                 e.eventParm = gen_parm(rng, ev, sounds);
+                gen_weapon(rng, mp, e);
             }
         }
         _ => ps.weaponstate = rng.range(0, 3) as i32,
@@ -1048,6 +1059,12 @@ impl Overlay {
     }
 
     fn apply(&self, s: &mut demo::Snap) {
+        if let Some(w) = self.weapon {
+            for e in s.ents.iter_mut().filter(|e| e.eType == 3) {
+                e.weapon = w;
+            }
+            s.ps.weapon = w;
+        }
         for e in s.ents.iter_mut().filter(|e| e.eType == 1) {
             e.powerups |= self.powerups;
             e.eFlags |= self.eflags;
@@ -1156,6 +1173,14 @@ unsafe fn play(case: &Case, rng: &mut Rng, pair: &mut Pair, dm: &demo::Demo, gs0
     for _ in 0..rng.range(0, 12) {
         let (n, vals) = rng.pick(CVARS);
         preset.push((n.as_bytes().to_vec(), rng.pick(vals).as_bytes().to_vec()));
+    }
+    // the rail rings and true lightning: a pick above seldom sets them
+    // before a rail shot or the player's own lightning
+    if rng.chance(0.4) {
+        preset.push((b"cg_oldRail".to_vec(), b"0".to_vec()));
+    }
+    if rng.chance(0.4) {
+        preset.push((b"cg_trueLightning".to_vec(), rng.pick(&["0.5", "1"]).as_bytes().to_vec()));
     }
     let sv_running: &[u8] = if rng.chance(0.3) { b"1" } else { b"0" };
     let client_num = gs0.client_num;
