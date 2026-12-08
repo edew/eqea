@@ -96,9 +96,15 @@ Each port is checked before it is committed:
 ## Resources: the machine is the user's desktop
 
 - Run **every** heavy job (cargo build/test/clippy, ninja, game runs,
-  mutant runs) through `harness/heavy.sh`, which caps memory at 8 GB with
-  no swap and takes a machine-wide lock so only one heavy job runs at a
-  time. Other sessions share the lock: expect to wait.
+  mutant runs) through `harness/heavy.sh`. It runs at most two heavy jobs
+  at once across all sessions (slots a and b; expect to wait), caps each
+  at 8 GB with no swap, and caps the two together at 14 GB in
+  `q3heavy.slice`. Slot b builds in `rust/target-b` (`CARGO_TARGET_DIR`;
+  never hardcode `rust/target`). Game runs (anything that starts quake3 or
+  q3ded) also take `q3-game.lock`, so only one runs at a time: start them
+  through the harness scripts or `q3h_client`/`q3h_server` in
+  `harness/common.sh`. Put big scratch output (cargo targets, copies of the
+  tree, mutant copies) under `build/`, not `/tmp`, which is RAM.
   `harness/heavy.sh cargo test -j 6 -p q3shared` (from `rust/`).
 - `cargo -j 6`, `RUST_TEST_THREADS=4`. Keep proptest generators small
   (a parallel sweep with 1.8 GB generators once crashed the desktop).

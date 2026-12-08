@@ -44,8 +44,20 @@ q3h_basepath() {
 	fi
 }
 
+# One game run at a time, whichever heavy-job slot it is in: game runs use
+# fixed UDP ports (27960/27961) and Xvfb displays. q3h_client and q3h_server
+# take the lock and hold it on fd 7 until the script exits. Q3H_GAME_LOCKED
+# tells scripts this one starts (gate.sh -> net.sh) that it is held already.
+q3h_game_lock() {
+	[ -n "${Q3H_GAME_LOCKED:-}" ] && return
+	exec 7>"${Q3H_HEAVY_DIR:-${XDG_RUNTIME_DIR:-/tmp}}/q3-game.lock"
+	flock 7
+	export Q3H_GAME_LOCKED=1
+}
+
 # q3h_client BUILD -> sets Q3H_CMD (array) and Q3H_BASE for the client.
 q3h_client() {
+	q3h_game_lock
 	case "$1" in
 	ref)
 		Q3H_BASE=$Q3H_ROOT/build/reference/game
@@ -82,6 +94,7 @@ q3h_vkcheck() {
 
 # q3h_server BUILD -> sets Q3H_CMD (array) and Q3H_BASE for the dedicated server.
 q3h_server() {
+	q3h_game_lock
 	case "$1" in
 	ref)
 		Q3H_BASE=$Q3H_ROOT/build/reference/game
@@ -109,6 +122,10 @@ q3h_display() {
 	# Mesa as llvmpipe
 	export VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json
 	export VK_ICD_FILENAMES=$VK_DRIVER_FILES
+	# SDL3 prefers Wayland when WAYLAND_DISPLAY is set, which would put the
+	# window on the desktop compositor instead of this X server
+	unset WAYLAND_DISPLAY
+	export SDL_VIDEO_DRIVER=x11
 	local n
 	for n in $(seq 57 90); do
 		[ -e /tmp/.X11-unix/X$n ] || [ -e /tmp/.X$n-lock ] && continue
