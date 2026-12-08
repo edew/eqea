@@ -789,6 +789,11 @@ void test_hunk_clear( int side ) {
 	hunkUsed[side & 1] = 0;
 }
 
+/* where a side's hunk starts (NULL before its first Hunk_Alloc) */
+unsigned char *test_hunk_base( int side ) {
+	return hunk[side & 1];
+}
+
 size_t test_hunk_used( int side ) {
 	return hunkUsed[side & 1];
 }

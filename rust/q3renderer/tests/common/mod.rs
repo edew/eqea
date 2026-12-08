@@ -23,6 +23,9 @@ use std::ffi::{c_char, c_int, c_void, CString};
 use std::sync::{Mutex, MutexGuard};
 
 pub use q3ref_renderer as oracle;
+
+/// Both renderers' whole state compared, and the missionpack paks.
+pub mod state;
 pub use q3ref_renderer::{SIDE_C, SIDE_RUST};
 pub use q3renderer::types::*;
 

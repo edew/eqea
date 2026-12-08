@@ -250,7 +250,7 @@ pub fn paks() -> Option<&'static Paks> {
 }
 
 /// Zero bytes allocated after each file read (see fs_read).
-const FILE_PAD: usize = 128 * 128 * 3;
+pub const FILE_PAD: usize = 128 * 128 * 3;
 
 unsafe extern "C" fn fs_read(name: *const c_char, data: *mut *mut c_void) -> c_int {
     let Some(p) = paks() else { return -1 };

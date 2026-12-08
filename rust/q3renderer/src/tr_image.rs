@@ -17,6 +17,8 @@
 //!   into rows of 4: it writes past the end of the image. The port keeps
 //!   the reads and writes inside the image (the rest are dropped, reads
 //!   outside give 0).
+//! - LoadBMP checks the signature with `id[0] != 'B' && id[1] != 'M'`:
+//!   a file with one of the two letters right passes (defined; kept).
 //! - LoadPCX: a run can write past the end of the last row, and the
 //!   palette copy reads before the buffer for files under 768 bytes. The
 //!   port drops writes past the image and reads 0 outside the file.
@@ -27,16 +29,43 @@
 //! - Upload32 with r_colorMipLevels indexes mipBlendColors[16] by mip
 //!   level: past it for textures over 32768 texels wide; the port skips
 //!   the blend there.
+//! - Upload32 halves both sides until neither exceeds maxTextureSize; for
+//!   a picture whose sides differ by more than that factor (1024x4 with
+//!   a 64 limit) the short side reaches 0, and the mipmap loop
+//!   `while (width > scaled_width || height > scaled_height)` never ends
+//!   (width and height stop at 1): the C hangs. The port clamps both to
+//!   at least 1 after the halving, which changes nothing else (with a 0
+//!   side the C never gets past that loop).
 //! - R_FogFactor indexes fogTable with (int)(s * 255), INT_MIN for a NaN
 //!   s; the port returns 0 for an index outside the table.
+//! - SaveJPG's destination manager: empty_output_buffer returns TRUE
+//!   without resetting the buffer, so a JPEG bigger than the
+//!   width*height*4-byte buffer (a tiny image: the headers alone are
+//!   about 600 bytes) is written on past it, and term_destination's
+//!   count (size - free_in_buffer, wrapped) makes FS_WriteFile read it
+//!   back from there. The port sends the bytes past the buffer to a sink
+//!   and writes the buffer's size. (Screenshots, the only callers, are
+//!   far bigger than their JPEGs.)
 //! - CommaParse writes the terminator one past com_token for a quoted
 //!   token of MAX_TOKEN_CHARS or more characters; the port terminates at
 //!   the last byte.
-//! - RE_RegisterSkin and R_InitSkins allocate `sizeof(skin->surfaces[0])`
-//!   and `sizeof(*skin->surfaces)` (a pointer, 8 bytes) for the single
-//!   skinSurface_t (72 bytes) they then write `shader` into, past the
-//!   allocation (in the hunk, into the next allocation). The port
-//!   allocates a whole skinSurface_t. RE_RegisterSkin also compares
+//! - RE_RegisterSkin (for a name that is not a .skin file) and R_InitSkins
+//!   allocate `sizeof(skin->surfaces[0])` and `sizeof(*skin->surfaces)`
+//!   (a pointer: 8 bytes, 32 in the hunk) for the single skinSurface_t
+//!   (72 bytes) and then write `shader` at its offset 64, past the
+//!   allocation. After R_InitSkins that is free hunk space, which
+//!   R_ModelInit's model 0 then clears: the default skin's shader reads
+//!   back NULL, and skinlist prints "(null)" for it (the port allocates
+//!   the same block and skips the write). After RE_RegisterSkin, if
+//!   R_FindShader allocated, it lands in the first thing it allocated
+//!   (bytes 32..39 of the shader's or the image's name on the engine's
+//!   hunk). The port does the same write (the task: port the C's bugs
+//!   faithfully; the write stays inside the hunk), so the hunk is laid
+//!   out, and reads back, as the C's. Reading that surface's `shader`
+//!   back (skinlist, R_AddMD3Surfaces for a surface named "") reads it
+//!   from the next block, as the C does: if a later allocation wrote
+//!   there (a long name), it is garbage, and skinlist crashes on it, in
+//!   the C and in the port. RE_RegisterSkin also compares
 //!   `name + strlen(name) - 5` with ".skin" for names under 5 characters
 //!   (before the string; the port treats them as not .skin files), and
 //!   writes past skin->surfaces[MD3_MAX_SURFACES] for a .skin file with
@@ -662,6 +691,13 @@ unsafe fn Upload32(
     while scaled_width > glConfig.maxTextureSize || scaled_height > glConfig.maxTextureSize {
         scaled_width >>= 1;
         scaled_height >>= 1;
+    }
+    // (not in the C: see the module doc; only the case where the C hangs)
+    if scaled_width < 1 {
+        scaled_width = 1;
+    }
+    if scaled_height < 1 {
+        scaled_height = 1;
     }
 
     scaledBuffer = ri!(Hunk_AllocateTempMemory(
@@ -1593,8 +1629,18 @@ pub unsafe extern "C" fn init_destination(cinfo: j_compress_ptr) {
 /*
  * Empty the output buffer --- called whenever buffer fills up.
  */
+/// Where the bytes past the end of the output buffer go (see the module
+/// doc).
+static mut jpegSink: [u8; 4096] = [0; 4096];
+
 #[no_mangle]
-pub unsafe extern "C" fn empty_output_buffer(_cinfo: j_compress_ptr) -> boolean {
+pub unsafe extern "C" fn empty_output_buffer(cinfo: j_compress_ptr) -> boolean {
+    // The C returns TRUE and leaves next_output_byte and free_in_buffer
+    // (now 0) alone: the library goes on writing past the buffer, with
+    // free_in_buffer wrapped around. The port sends the rest to a sink.
+    let dest = (*cinfo).dest as my_dest_ptr;
+    (*dest).pub_.next_output_byte = addr_of_mut!(jpegSink) as *mut JOCTET;
+    (*dest).pub_.free_in_buffer = jpegSink.len();
     TRUE as boolean
 }
 
@@ -1690,7 +1736,16 @@ static mut hackSize: c_int = 0;
 #[no_mangle]
 pub unsafe extern "C" fn term_destination(cinfo: j_compress_ptr) {
     let dest = (*cinfo).dest as my_dest_ptr;
-    let datacount: usize = ((*dest).size as usize).wrapping_sub((*dest).pub_.free_in_buffer);
+    let datacount: usize = if (*dest).pub_.next_output_byte >= (*dest).outfile
+        && (*dest).pub_.next_output_byte <= (*dest).outfile.add((*dest).size as usize)
+    {
+        ((*dest).size as usize).wrapping_sub((*dest).pub_.free_in_buffer)
+    } else {
+        // it overflowed into the sink: what fits (the C counts the bytes
+        // written past the buffer too, and FS_WriteFile reads them back
+        // from past it)
+        (*dest).size as usize
+    };
     hackSize = datacount as c_int;
 }
 
@@ -2394,9 +2449,11 @@ pub unsafe extern "C" fn RE_RegisterSkin(name: *const c_char) -> qhandle_t {
     let n = strlen(name);
     if n < 5 || strcmp(name.add(n - 5), cs!(".skin")) != 0 {
         (*skin).numSurfaces = 1;
-        // the C allocates sizeof(skin->surfaces[0]), a pointer
-        (*skin).surfaces[0] = ri!(Hunk_Alloc(size_of::<skinSurface_t>() as c_int, h_low)) as *mut skinSurface_t;
-        (*(*skin).surfaces[0]).shader = R_FindShader(name, LIGHTMAP_NONE, qtrue);
+        // sizeof(skin->surfaces[0]): a pointer, not a skinSurface_t (see
+        // the module doc); `shader` lands in the next allocation
+        (*skin).surfaces[0] = ri!(Hunk_Alloc(size_of::<*mut skinSurface_t>() as c_int, h_low)) as *mut skinSurface_t;
+        let sh = R_FindShader(name, LIGHTMAP_NONE, qtrue);
+        (*(*skin).surfaces[0]).shader = sh;
         return hSkin;
     }
 
@@ -2467,12 +2524,11 @@ pub unsafe extern "C" fn R_InitSkins() {
     (*skin).numSurfaces = 1;
     // The C allocates sizeof(*skin->surfaces), a pointer (8 bytes, 32 on
     // the hunk), and writes the shader at offset 64, past the block: into
-    // the next hunk block, which the next Hunk_Alloc (R_ModelInit's
-    // model_t) clears. So the default skin's shader ends up NULL (skinlist
-    // prints "(null)"). The port allocates the whole skinSurface_t and
-    // leaves the shader NULL, as the C ends up.
-    (*skin).surfaces[0] = ri!(Hunk_Alloc(size_of::<skinSurface_t>() as c_int, h_low)) as *mut skinSurface_t;
-    (*(*skin).surfaces[0]).shader = null_mut();
+    // free hunk space, which the next Hunk_Alloc (R_ModelInit's model_t)
+    // clears. So the default skin's shader ends up NULL (skinlist prints
+    // "(null)"). The port allocates the same block, so the hunk is laid
+    // out as the C's, and skips the write, whose only effect is cleared.
+    (*skin).surfaces[0] = ri!(Hunk_Alloc(size_of::<*mut skinSurface_t>() as c_int, h_low)) as *mut skinSurface_t;
 }
 
 /*

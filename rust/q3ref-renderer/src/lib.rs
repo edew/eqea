@@ -130,6 +130,8 @@ extern "C" {
     pub static mut test_import: [u8; 0];
     pub fn test_hunk_clear(side: c_int);
     pub fn test_hunk_used(side: c_int) -> usize;
+    /// where a side's hunk starts (null before its first Hunk_Alloc)
+    pub fn test_hunk_base(side: c_int) -> *mut u8;
     pub static mut test_hunk_peak: [usize; 2];
     pub static mut test_temp_live: [c_int; 2];
     pub static mut test_malloc_live: [c_int; 2];
