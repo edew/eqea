@@ -41,6 +41,8 @@ pub enum PV {
 const FOLDED: &[&[&str]] = &[
     // ui_atoms.c: both `if (!result) quit`
     &["NeedCDAction", "NeedCDKeyAction"],
+    // ui_ingame.c, ui_menu.c: both `if (!result) return; UI_PopMenu(); UI_CreditMenu();`
+    &["InGame_QuitAction", "MainMenu_ExitAction"],
 ];
 
 fn fold(names: String) -> String {

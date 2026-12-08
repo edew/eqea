@@ -274,92 +274,20 @@ extern "C" {
     pub static mut ui_medalPicNames: [*mut c_char; 0usize];
     pub static mut ui_medalSounds: [*mut c_char; 0usize];
     ///
-    /// ui_mfield.c
-    ///
-    pub fn MField_Clear(edit: *mut mfield_t);
-    pub fn MField_KeyDownEvent(edit: *mut mfield_t, key: c_int);
-    pub fn MField_CharEvent(edit: *mut mfield_t, ch: c_int);
-    pub fn MField_Draw(
-        edit: *mut mfield_t,
-        x: c_int,
-        y: c_int,
-        style: c_int,
-        color: *mut vec_t,
-    );
-    pub fn MenuField_Init(m: *mut menufield_s);
-    pub fn MenuField_Draw(f: *mut menufield_s);
-    pub fn MenuField_Key(m: *mut menufield_s, key: *mut c_int) -> sfxHandle_t;
-    ///
-    /// ui_menu.c
-    ///
-    pub fn MainMenu_Cache();
-    pub fn UI_MainMenu();
-    ///
-    /// ui_credits.c
-    ///
-    pub fn UI_CreditMenu();
-    ///
-    /// ui_ingame.c
-    ///
-    pub fn InGame_Cache();
-    pub fn UI_InGameMenu();
-    ///
-    /// ui_confirm.c
-    ///
-    pub fn ConfirmMenu_Cache();
-    pub fn UI_ConfirmMenu(
-        question: *const c_char,
-        draw: Option<unsafe extern "C" fn()>,
-        action: Option<unsafe extern "C" fn(result: qboolean)>,
-    );
-    pub fn UI_ConfirmMenu_Style(
-        question: *const c_char,
-        style: c_int,
-        draw: Option<unsafe extern "C" fn()>,
-        action: Option<unsafe extern "C" fn(result: qboolean)>,
-    );
-    pub fn UI_Message(lines: *mut *const c_char);
-    ///
-    /// ui_setup.c
-    ///
-    pub fn UI_SetupMenu_Cache();
-    pub fn UI_SetupMenu();
-    ///
     /// ui_team.c
     ///
     pub fn UI_TeamMainMenu();
     pub fn TeamMain_Cache();
-    ///
-    /// ui_connect.c
-    ///
-    pub fn UI_DrawConnectScreen(overlay: qboolean);
     ///
     /// ui_controls2.c
     ///
     pub fn UI_ControlsMenu();
     pub fn Controls_Cache();
     ///
-    /// ui_demo2.c
-    ///
-    pub fn UI_DemosMenu();
-    pub fn Demos_Cache();
-    ///
-    /// ui_cinematics.c
-    ///
-    pub fn UI_CinematicsMenu();
-    pub fn UI_CinematicsMenu_f();
-    pub fn UI_CinematicsMenu_Cache();
-    ///
     /// ui_mods.c
     ///
     pub fn UI_ModsMenu();
     pub fn UI_ModsMenu_Cache();
-    ///
-    /// ui_cdkey.c
-    ///
-    pub fn UI_CDKeyMenu();
-    pub fn UI_CDKeyMenu_Cache();
-    pub fn UI_CDKeyMenu_f();
     ///
     /// ui_playermodel.c
     ///
@@ -435,10 +363,6 @@ extern "C" {
     pub fn UI_SPLevelMenu();
     pub fn UI_SPLevelMenu_f();
     pub fn UI_SPLevelMenu_ReInit();
-    ///
-    /// ui_spArena.c
-    ///
-    pub fn UI_SPArena_Start(arenaInfo: *const c_char);
     ///
     /// ui_spPostgame.c
     ///

@@ -79,3 +79,50 @@ pub mod ui_atoms;
 pub use ui_atoms::*;
 pub mod ui_qmenu;
 pub use ui_qmenu::*;
+
+// ---- C integer division as x86-64 does it ----
+
+extern "C" {
+    fn raise(sig: c_int) -> c_int;
+}
+
+/// `a / b` for C ints: a zero divisor, or INT_MIN / -1, faults (SIGFPE) as
+/// x86-64's idiv does in the C module, where Rust would panic.
+#[inline]
+pub fn c_div(a: c_int, b: c_int) -> c_int {
+    if b == 0 || (a == c_int::MIN && b == -1) {
+        unsafe { raise(8 /* SIGFPE */) };
+    }
+    a.wrapping_div(b)
+}
+
+/// `a % b` for C ints, faulting as `c_div` does.
+#[inline]
+pub fn c_rem(a: c_int, b: c_int) -> c_int {
+    if b == 0 || (a == c_int::MIN && b == -1) {
+        unsafe { raise(8 /* SIGFPE */) };
+    }
+    a.wrapping_rem(b)
+}
+pub mod ui_mfield;
+pub use ui_mfield::*;
+pub mod ui_menu;
+pub use ui_menu::*;
+pub mod ui_confirm;
+pub use ui_confirm::*;
+pub mod ui_credits;
+pub use ui_credits::*;
+pub mod ui_sparena;
+pub use ui_sparena::*;
+pub mod ui_cdkey;
+pub use ui_cdkey::*;
+pub mod ui_demo2;
+pub use ui_demo2::*;
+pub mod ui_cinematics;
+pub use ui_cinematics::*;
+pub mod ui_ingame;
+pub use ui_ingame::*;
+pub mod ui_setup;
+pub use ui_setup::*;
+pub mod ui_connect;
+pub use ui_connect::*;
