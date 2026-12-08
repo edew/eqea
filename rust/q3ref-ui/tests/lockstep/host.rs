@@ -456,7 +456,21 @@ pub struct Host {
     pub restart: bool,
     pub objs: Option<*const Objects>,
     pub counts: HashMap<String, u64>,
+    /// a second module's engine state (lockstep_mp.rs's host_mp.rs)
+    pub ext: Option<Box<dyn std::any::Any>>,
 }
+
+/// A second module's syscalls (missionpack's ui: host_mp.rs): called first
+/// for every syscall, with the index of its record in `events`; Some(ret)
+/// when it handled the call (it fills the record), None for the q3_ui path.
+pub type SyscallExt = unsafe fn(h: &mut Host, num: i32, args: *mut isize, idx: usize) -> Option<isize>;
+pub static mut SYSCALL_EXT: Option<SyscallExt> = None;
+
+/// A second module's engine commands (host_mp.rs): called for every
+/// command the module runs (EXEC_NOW) or the command buffer runs, after it
+/// is noted; true when it handled the command.
+pub type CommandExt = unsafe fn(h: &mut Host, argv: &[Vec<u8>], now: bool) -> bool;
+pub static mut COMMAND_EXT: Option<CommandExt> = None;
 
 pub static mut CURRENT: *mut Host = null_mut();
 
@@ -502,6 +516,7 @@ impl Host {
             restart: false,
             objs: None,
             counts: HashMap::new(),
+            ext: None,
         });
         unsafe {
             initstate(1, h.rand_state.as_mut_ptr() as *mut c_char, 256);
@@ -526,7 +541,7 @@ impl Host {
         self.events.push(Ev::Engine(s));
     }
 
-    fn count(&mut self, what: &str) {
+    pub fn count(&mut self, what: &str) {
         *self.counts.entry(what.to_string()).or_insert(0) += 1;
     }
 
@@ -677,18 +692,18 @@ impl Host {
 
     // ------------------------------------------------------ module memory
 
-    fn m(&self, a: isize) -> *mut u8 {
+    pub fn m(&self, a: isize) -> *mut u8 {
         a as *mut u8
     }
 
-    unsafe fn str_arg(&self, a: isize) -> A {
+    pub unsafe fn str_arg(&self, a: isize) -> A {
         if a == 0 {
             return A::Null;
         }
         A::S(read_cstr(self.m(a)))
     }
 
-    unsafe fn floats(&self, a: isize, n: usize) -> A {
+    pub unsafe fn floats(&self, a: isize, n: usize) -> A {
         if a == 0 {
             return A::Null;
         }
@@ -708,7 +723,7 @@ impl Host {
         A::Ptr("(not in a data object)".to_string())
     }
 
-    unsafe fn bytes(&self, a: isize, n: usize, what: &'static str) -> A {
+    pub unsafe fn bytes(&self, a: isize, n: usize, what: &'static str) -> A {
         if a == 0 {
             return A::Null;
         }
@@ -716,7 +731,7 @@ impl Host {
     }
 
     /// Q_strncpyz into module memory
-    unsafe fn strncpyz(&mut self, dest: *mut u8, src: &[u8], size: i32) {
+    pub unsafe fn strncpyz(&mut self, dest: *mut u8, src: &[u8], size: i32) {
         if dest.is_null() {
             self.error("Q_strncpyz: NULL dest".to_string());
         }
@@ -767,7 +782,7 @@ impl Host {
         r
     }
 
-    fn fs_handle(&self, local: i32) -> c_int {
+    pub fn fs_handle(&self, local: i32) -> c_int {
         if local > 0 && (local as usize) <= self.fs_handles.len() {
             self.fs_handles[local as usize - 1]
         } else {
@@ -788,7 +803,7 @@ impl Host {
 
     /// A handle for a name: numbered by first registration per kind, 0 when
     /// `exists` says the renderer would not find it.
-    unsafe fn register(&mut self, kind: u8, name: &[u8], exists: impl Fn(&[u8]) -> bool) -> i32 {
+    pub unsafe fn register(&mut self, kind: u8, name: &[u8], exists: impl Fn(&[u8]) -> bool) -> i32 {
         let key = (kind, lower(name));
         if let Some(&h) = self.handles.get(&key) {
             return h;
@@ -813,6 +828,11 @@ impl Host {
         self.count(&syscall_name(num));
         let idx = self.events.len();
         self.events.push(Ev::Sys(Rec { num, args: Vec::new(), out: Vec::new(), ret: 0 }));
+        if let Some(f) = SYSCALL_EXT {
+            if let Some(r) = f(self, num, args, idx) {
+                return r;
+            }
+        }
         let mut rargs: Vec<A> = Vec::new();
         let mut out: Vec<A> = Vec::new();
         let mut ret: isize = 0;
@@ -1475,6 +1495,11 @@ impl Host {
         }
         let cmd = lower(&argv[0]);
         self.note(format!("execute now \"{}\"", show_bytes(text)));
+        if let Some(f) = COMMAND_EXT {
+            if f(self, &argv, true) {
+                return;
+            }
+        }
         match &cmd[..] {
             b"ping" => {
                 if argv.len() != 2 {
@@ -1549,6 +1574,11 @@ impl Host {
         }
         let cmd = lower(&argv[0]);
         self.note(format!("execute \"{}\"", show_bytes(text)));
+        if let Some(f) = COMMAND_EXT {
+            if f(self, &argv, false) {
+                return;
+            }
+        }
         match &cmd[..] {
             b"set" | b"seta" | b"sets" | b"setu" => {
                 if argv.len() >= 3 {

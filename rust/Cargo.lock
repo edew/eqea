@@ -588,8 +588,10 @@ version = "0.1.0"
 dependencies = [
  "cc",
  "gimli",
+ "q3botlib",
  "q3ref",
  "q3ui",
+ "q3ui-mp",
  "qcommon",
 ]
 
@@ -647,6 +649,14 @@ dependencies = [
 name = "q3ui"
 version = "0.1.0"
 dependencies = [
+ "q3shared",
+]
+
+[[package]]
+name = "q3ui-mp"
+version = "0.1.0"
+dependencies = [
+ "cc",
  "q3shared",
 ]
 

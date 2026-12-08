@@ -35,3 +35,34 @@ fn patched_upstream_equals_tree() {
     assert!(bad.is_empty(), "the patched upstream differs from code/ in: {bad:?}");
     eprintln!("{} files equal", files.len());
 }
+
+/// The same for missionpack's ui (code/ui with MISSIONPACK, ui_missionpack.so).
+#[test]
+fn patched_upstream_equals_tree_missionpack() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let oracle = q3ref_ui::oracle_dir();
+    let mut files: Vec<String> = Vec::new();
+    for e in std::fs::read_dir(root.join("code/ui")).unwrap() {
+        let n = e.unwrap().file_name().into_string().unwrap();
+        if n.ends_with(".c") || n.ends_with(".h") {
+            files.push(format!("code/ui/{n}"));
+        }
+    }
+    assert_eq!(files.iter().filter(|f| f.ends_with(".c")).count(), 7);
+    for f in [
+        "code/game/q_shared.h", "code/game/bg_public.h", "code/game/bg_misc.c", "code/game/surfaceflags.h",
+        "code/cgame/tr_types.h", "ui/menudef.h",
+    ] {
+        files.push(f.to_string());
+    }
+    let mut bad = Vec::new();
+    for f in &files {
+        let a = std::fs::read(root.join(f)).unwrap_or_else(|e| panic!("{f}: {e}"));
+        let b = std::fs::read(oracle.join(f)).unwrap_or_else(|e| panic!("oracle {f}: {e}"));
+        if a != b {
+            bad.push(f.clone());
+        }
+    }
+    assert!(bad.is_empty(), "the patched upstream differs from the tree in: {bad:?}");
+    eprintln!("{} files equal", files.len());
+}

@@ -278,6 +278,9 @@ pub struct State {
     pub r_objs: Objects,
     /// C variables the Rust module has no counterpart of (keys)
     pub unmatched: Vec<String>,
+    /// the target's memory pools: (index into types.vars, C address, Rust
+    /// address, size), compared by `compare_pool`
+    pub pools: Vec<(usize, usize, usize, usize)>,
 }
 
 impl State {
@@ -326,6 +329,7 @@ impl State {
 
         let mut vars = Vec::new();
         let mut unmatched = Vec::new();
+        let mut pools = Vec::new();
         let mut bad_size = Vec::new();
         for (i, v) in types.vars.iter().enumerate() {
             let key = v.key();
@@ -344,13 +348,17 @@ impl State {
                 }
                 continue;
             }
+            if q3ref_ui::target().pools.contains(&key.as_str()) {
+                pools.push((i, c.bias + v.addr as usize, ra, size));
+                continue;
+            }
             let mut cells = Vec::new();
             types.cells(v.ty, 0, &mut cells);
             vars.push((i, c.bias + v.addr as usize, ra, cells));
         }
         assert!(bad_size.is_empty(), "variables whose size differs:\n{}", bad_size.join("\n"));
         unmatched.sort();
-        State { types, vars, c_objs, r_objs, unmatched }
+        State { types, vars, c_objs, r_objs, unmatched, pools }
     }
 
     /// A pointer value of one module, normalised.
@@ -407,6 +415,70 @@ impl State {
                     }
                 }
             }
+        }
+        for &(vi, ca, ra, size) in &self.pools {
+            if let Some(d) = self.compare_pool(c, r, vi, ca, ra, size) {
+                return Some(d);
+            }
+        }
+        None
+    }
+
+    /// A memory pool (a char array the module carves structs from, with
+    /// pointers in them) by 8-byte words: a word that is an address in its
+    /// module in both compares by what it points to, any other by its bytes.
+    unsafe fn compare_pool(&self, c: &Native, r: &Native, vi: usize, ca: usize, ra: usize, size: usize) -> Option<(String, String, String)> {
+        let x = std::slice::from_raw_parts(ca as *const u8, size);
+        let y = std::slice::from_raw_parts(ra as *const u8, size);
+        if x == y {
+            return None;
+        }
+        let key = self.types.vars[vi].key();
+        let mut o = 0;
+        while o < size {
+            let n = 8.min(size - o);
+            if x[o..o + n] != y[o..o + n] {
+                if n == 8 {
+                    let px = *((ca + o) as *const usize);
+                    let py = *((ra + o) as *const usize);
+                    // a stale pointer whose low bytes the module overwrote
+                    // with the same data in both (a string's tail): the
+                    // equal low bytes are data, the rest the old address
+                    let k = (0..8).take_while(|&k| x[o + k] == y[o + k]).count();
+                    if k > 0 {
+                        let mask = (1usize << (8 * k)) - 1;
+                        let stale = |m: &Native, w: usize| m.contains(w & !mask) || m.contains(w | mask);
+                        if stale(c, px) && stale(r, py) {
+                            o += 8;
+                            continue;
+                        }
+                    }
+                    if c.contains(px) && r.contains(py) {
+                        let a = self.ptr(c, &self.c_objs, px, PtrTo::Void);
+                        let b = self.ptr(r, &self.r_objs, py, PtrTo::Void);
+                        if a == b {
+                            o += 8;
+                            continue;
+                        }
+                        if std::env::var("LOCKSTEP_POOLDUMP").is_ok() {
+                            for q in (o.saturating_sub(64)..(o + 64).min(size)).step_by(8) {
+                                let wx = *((ca + q) as *const usize);
+                                let wy = *((ra + q) as *const usize);
+                                let f = |m: &Native, objs: &Objects, w: usize| if m.contains(w) { self.ptr(m, objs, w, PtrTo::Void).show() } else { format!("{w:#x}") };
+                                eprintln!("  [{q}] C {} | R {}", f(c, &self.c_objs, wx), f(r, &self.r_objs, wy));
+                            }
+                        }
+                        // what the two point at, as text (most pool pointers are strings)
+                        let sx = show_bytes(&read_str(c, px, 64));
+                        let sy = show_bytes(&read_str(r, py, 64));
+                        return Some((format!("{key}[{o}] (a pointer)"), format!("{} \"{sx}\"", a.show()), format!("{} \"{sy}\"", b.show())));
+                    }
+                }
+                let k = (o..o + n).find(|&k| x[k] != y[k]).unwrap();
+                let w = |b: &[u8]| b[o..o + n].iter().map(|v| format!("{v:02x}")).collect::<String>();
+                return Some((format!("{key}[{k}] (the word at {o}: bytes)"), w(x), w(y)));
+            }
+            o += 8;
         }
         None
     }

@@ -8,6 +8,9 @@
 //   code/game/bg_misc.c, q_shared.c and q_math.c; gnu90, -O2, signed char,
 //   -fwrapv, -fcommon), with -g: the lockstep test reads the types of its
 //   globals from the DWARF, for the tests to dlopen;
+// - OUT_DIR/ui_missionpack.so: missionpack's ui the same way (the 6 files
+//   of code/ui with MISSIONPACK, ui_syscalls.c, bg_misc.c, q_shared.c,
+//   q_math.c; upstream-patches/mpui), for the port in q3ui-mp;
 // - OUT_DIR/oracle: the patched sources (tests/sources.rs checks they equal
 //   the tree's).
 use std::path::{Path, PathBuf};
@@ -21,6 +24,9 @@ pub const Q3UI: &[&str] = &[
     "ui_sound", "ui_sparena", "ui_specifyserver", "ui_splevel", "ui_sppostgame", "ui_spreset", "ui_spskill",
     "ui_startserver", "ui_team", "ui_teamorders", "ui_video",
 ];
+
+/// missionpack's ui (code/ui), as CMakeLists.txt's MPUI
+pub const MPUI: &[&str] = &["ui_main", "ui_atoms", "ui_gameinfo", "ui_players", "ui_shared", "ui_util"];
 
 fn patches(dir: &Path) -> Vec<PathBuf> {
     let mut v: Vec<PathBuf> = std::fs::read_dir(dir)
@@ -127,6 +133,13 @@ const MODULES: &[Oracle] = &[Oracle {
     files: Q3UI,
     common: &["ui/ui_syscalls.c", "game/bg_misc.c", "game/q_shared.c", "game/q_math.c"],
     defines: &[],
+}, Oracle {
+    so: "ui_missionpack.so",
+    dir: "ui",
+    patches: "mpui",
+    files: MPUI,
+    common: &["ui/ui_syscalls.c", "game/bg_misc.c", "game/q_shared.c", "game/q_math.c"],
+    defines: &["MISSIONPACK"],
 }];
 
 fn build(out: &Path, code: &Path, m: &Oracle) {
@@ -173,8 +186,9 @@ fn main() {
         build(&out, &code, m);
     }
 
-    cc::Build::new().file("src/syscall.c").file("src/crash.c").flag("-w").compile("q3ru_syscall");
+    cc::Build::new().file("src/syscall.c").file("src/crash.c").file("src/botprint.c").flag("-w").compile("q3ru_syscall");
     println!("cargo:rerun-if-changed=src/syscall.c");
     println!("cargo:rerun-if-changed=src/crash.c");
+    println!("cargo:rerun-if-changed=src/botprint.c");
     println!("cargo:rustc-env=Q3REF_UI_DIR={}", out.display());
 }

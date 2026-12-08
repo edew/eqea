@@ -11,6 +11,8 @@ build = "build.rs"
 
 [dev-dependencies]
 q3ui = { path = "../q3ui" }
+q3ui-mp = { path = "../q3ui-mp" }
+q3botlib = { path = "../q3botlib" }
 qcommon = { path = "../qcommon" }
 q3ref = { path = "../q3ref" }
 gimli = { version = "0.31", default-features = false, features = ["read", "std"] }

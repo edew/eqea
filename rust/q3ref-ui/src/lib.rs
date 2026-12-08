@@ -37,6 +37,10 @@ pub struct Target {
     /// state.rs does not find them itself: a pointer to any of them names
     /// the whole class.
     pub folded: &'static [&'static [&'static str]],
+    /// Untyped memory pools (char arrays the module carves its structs
+    /// from): compared word by word, a word that is an address in both
+    /// modules by what it points to (state.rs).
+    pub pools: &'static [&'static str],
 }
 
 pub const TARGETS: &[Target] = &[Target {
@@ -46,6 +50,15 @@ pub const TARGETS: &[Target] = &[Target {
     src_dir: "q3_ui",
     // all alike in the C: state.rs finds them
     folded: &[],
+    pools: &[],
+}, Target {
+    name: "mpui",
+    c_so: "ui_missionpack.so",
+    rust_so: "libq3ui_mp.so",
+    src_dir: "ui",
+    folded: &[],
+    // ui_shared.c's UI_Alloc pool: menus, items and their data
+    pools: &["ui_shared::memoryPool"],
 }];
 
 static TARGET: std::sync::OnceLock<&'static Target> = std::sync::OnceLock::new();
@@ -82,7 +95,12 @@ pub fn oracle_dir() -> PathBuf {
 
 /// The target's Rust module, which cargo builds next to the test binary
 /// (target/<profile>/deps) as a dev-dependency.
+/// LOCKSTEP_RUST_SO=c runs the C reference against itself (a check of
+/// the harness: what differs then is the C's own nondeterminism).
 pub fn rust_module_path() -> PathBuf {
+    if std::env::var("LOCKSTEP_RUST_SO").is_ok_and(|v| v == "c") {
+        return c_module_path();
+    }
     let exe = std::env::current_exe().unwrap();
     let deps = exe.parent().unwrap();
     let name = target().rust_so;
