@@ -141,14 +141,8 @@ set(Q3_RUST_SYSLIBS dl gcc_s util rt pthread m)
 # --- client ---------------------------------------------------------------
 
 # the client and sound (code/client) are rust/q3cl, linked in through q3client
-set(RENDERER
-	tr_animation tr_backend tr_bsp tr_cmds tr_curve tr_flares tr_font tr_image
-	tr_init tr_light tr_main tr_marks tr_mesh tr_model tr_noise tr_scene
-	tr_shade tr_shade_calc tr_shader tr_shadows tr_sky tr_surface tr_world)
-list(TRANSFORM RENDERER PREPEND renderer/)
-list(TRANSFORM RENDERER APPEND .c)
-# jpeg-6 is rust/q3jpeg, linked in through q3client; tr_image.c still
-# includes code/jpeg-6/jpeglib.h until the renderer is ported
+# the renderer front end (code/renderer) is rust/q3renderer and jpeg-6 is
+# rust/q3jpeg, both linked in through q3client
 
 function(q3_sources out)
 	set(l)
@@ -158,8 +152,9 @@ function(q3_sources out)
 	set(${out} ${l} PARENT_SCOPE)
 endfunction()
 
-q3_sources(CLIENT_SRC ${RENDERER})
-add_executable(quake3 ${CLIENT_SRC})
+# quake3 is all Rust now (q3client); CMake needs one source for the link
+file(WRITE ${CMAKE_BINARY_DIR}/quake3_empty.c "")
+add_executable(quake3 ${CMAKE_BINARY_DIR}/quake3_empty.c)
 q3_rust_lib(q3client)
 target_link_libraries(quake3 PRIVATE q3client ${Q3_RUST_SYSLIBS})
 # There is no OpenGL: the renderer's GL 1.x calls go to q3vk, which

@@ -20,3 +20,4 @@ q3jpeg = { path = "../q3jpeg" }
 q3botlib = { path = "../q3botlib" }
 q3cl = { path = "../q3cl" }
 q3sv = { path = "../q3sv" }
+q3renderer = { path = "../q3renderer" }

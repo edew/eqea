@@ -13,6 +13,7 @@ pub use q3jpeg;
 pub use q3botlib;
 pub use q3cl;
 pub use q3sv;
+pub use q3renderer;
 
 /// common.c's `#ifdef DEDICATED`, decided at run time: this is the client.
 #[no_mangle]

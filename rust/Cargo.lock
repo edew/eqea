@@ -406,6 +406,7 @@ dependencies = [
  "q3cl",
  "q3jpeg",
  "q3platform",
+ "q3renderer",
  "q3sdl",
  "q3shared",
  "q3sv",
