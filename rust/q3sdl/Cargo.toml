@@ -1,0 +1,24 @@
+[package]
+name = "q3sdl"
+version = "0.1.0"
+description = "Quake III Arena's SDL3 window, input and sound (code/sdl) and the qgl function table (code/unix/linux_qgl.c), ported from C"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+q3shared = { path = "../q3shared" }
+q3vk = { path = "../q3vk" }
+sdl3-sys = "0.7"
+libc = "0.2"
+
+[dev-dependencies]
+q3platform = { path = "../q3platform" }
+q3ref-platform = { path = "../q3ref-platform", features = ["sdl"] }
+proptest = "1"
+
+[build-dependencies]
+bindgen = "0.73"

@@ -1,0 +1,25 @@
+[package]
+name = "q3platform"
+version = "0.1.0"
+description = "Quake III Arena's Unix platform layer (code/unix: unix_main.c, unix_net.c, unix_shared.c, linux_common.c, linux_signals.c), ported from C"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+# Export main() (unix_main.c's). Off for the tests, whose harness has its own.
+main = []
+
+[dependencies]
+q3shared = { path = "../q3shared" }
+libc = "0.2"
+
+[dev-dependencies]
+q3ref-platform = { path = "../q3ref-platform" }
+proptest = "1"
+
+[build-dependencies]
+bindgen = "0.73"

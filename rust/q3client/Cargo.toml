@@ -14,3 +14,5 @@ path = "src/lib.rs"
 q3vk = { path = "../q3vk" }
 q3shared = { path = "../q3shared" }
 qcommon = { path = "../qcommon" }
+q3platform = { path = "../q3platform", features = ["main"] }
+q3sdl = { path = "../q3sdl" }

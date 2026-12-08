@@ -145,9 +145,8 @@ set(BOTLIB
 	l_memory l_precomp l_script l_struct)
 list(TRANSFORM BOTLIB PREPEND botlib/)
 list(TRANSFORM BOTLIB APPEND .c)
-set(UNIX
-	unix/unix_main.c unix/unix_net.c unix/unix_shared.c unix/linux_common.c
-	unix/linux_signals.c)
+# The platform layer (unix_*, linux_*, sdl/*, null/*) is rust/q3platform,
+# rust/q3sdl and rust/q3null, linked in through q3client and q3server.
 
 # --- client ---------------------------------------------------------------
 
@@ -170,7 +169,6 @@ set(JPEG
 	jidctflt jmemmgr jmemnobs jutils)
 list(TRANSFORM JPEG PREPEND jpeg-6/)
 list(TRANSFORM JPEG APPEND .c)
-set(UNIX_CLIENT unix/linux_qgl.c sdl/sdl_glimp.c sdl/sdl_input.c sdl/sdl_snd.c)
 
 function(q3_sources out)
 	set(l)
@@ -180,8 +178,8 @@ function(q3_sources out)
 	set(${out} ${l} PARENT_SCOPE)
 endfunction()
 
-q3_sources(CLIENT_SRC ${SERVER} ${BOTLIB} ${UNIX} ${CLIENT}
-	${RENDERER} ${JPEG} ${UNIX_CLIENT})
+q3_sources(CLIENT_SRC ${SERVER} ${BOTLIB} ${CLIENT}
+	${RENDERER} ${JPEG})
 add_executable(quake3 ${CLIENT_SRC})
 q3_rust_lib(q3client)
 target_link_libraries(quake3 PRIVATE q3client ${Q3_RUST_SYSLIBS})
@@ -194,8 +192,7 @@ target_link_libraries(quake3 PRIVATE SDL3::SDL3 ${CMAKE_DL_LIBS} m)
 
 # --- dedicated server -----------------------------------------------------
 
-q3_sources(DED_SRC ${SERVER} ${BOTLIB} ${UNIX}
-	null/null_client.c null/null_input.c null/null_snddma.c)
+q3_sources(DED_SRC ${SERVER} ${BOTLIB})
 add_executable(q3ded ${DED_SRC})
 target_compile_definitions(q3ded PRIVATE DEDICATED C_ONLY)
 target_link_libraries(q3ded PRIVATE ${CMAKE_DL_LIBS} m)

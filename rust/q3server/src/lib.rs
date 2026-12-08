@@ -6,6 +6,8 @@ use std::ffi::{c_char, c_int};
 
 pub use q3shared;
 pub use qcommon;
+pub use q3platform;
+pub use q3null;
 
 /// common.c's `#ifdef DEDICATED`, decided at run time: this is q3ded.
 #[no_mangle]

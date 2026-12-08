@@ -317,6 +317,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
+name = "pkg-config"
+version = "0.3.34"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
+
+[[package]]
 name = "prettyplease"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -378,6 +384,8 @@ dependencies = [
 name = "q3client"
 version = "0.1.0"
 dependencies = [
+ "q3platform",
+ "q3sdl",
  "q3shared",
  "q3vk",
  "qcommon",
@@ -403,6 +411,24 @@ dependencies = [
 name = "q3modshared"
 version = "0.1.0"
 dependencies = [
+ "q3shared",
+]
+
+[[package]]
+name = "q3null"
+version = "0.1.0"
+dependencies = [
+ "q3ref-platform",
+]
+
+[[package]]
+name = "q3platform"
+version = "0.1.0"
+dependencies = [
+ "bindgen",
+ "libc",
+ "proptest",
+ "q3ref-platform",
  "q3shared",
 ]
 
@@ -433,9 +459,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "q3ref-platform"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "q3shared",
+ "q3vk",
+]
+
+[[package]]
+name = "q3sdl"
+version = "0.1.0"
+dependencies = [
+ "bindgen",
+ "libc",
+ "proptest",
+ "q3platform",
+ "q3ref-platform",
+ "q3shared",
+ "q3vk",
+ "sdl3-sys",
+]
+
+[[package]]
 name = "q3server"
 version = "0.1.0"
 dependencies = [
+ "q3null",
+ "q3platform",
  "q3shared",
  "qcommon",
 ]
@@ -569,6 +620,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "sdl3-sys"
+version = "0.7.4+SDL-3.4.22"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bc59faf6b7d40cad5afe0c52d75a5d0b32dd147fa1dede33dc938fa34c892aec"
+dependencies = [
+ "pkg-config",
+ "vcpkg",
+]
+
+[[package]]
 name = "serde"
 version = "1.0.229"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -669,6 +730,12 @@ name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
+
+[[package]]
+name = "vcpkg"
+version = "0.2.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
 
 [[package]]
 name = "wait-timeout"

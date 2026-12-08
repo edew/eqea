@@ -1,6 +1,7 @@
 [workspace]
 members = ["q3vk", "qcommon", "q3ref", "q3client", "q3server", "q3shared", "q3modshared", "q3game", "q3game-mp", "q3ref-game",
-    "q3botlib", "q3ref-botlib"]
+    "q3botlib", "q3ref-botlib",
+    "q3platform", "q3null", "q3sdl", "q3ref-platform"]
 resolver = "2"
 
 [workspace.package]

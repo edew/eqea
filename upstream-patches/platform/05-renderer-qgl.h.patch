@@ -1,0 +1,28 @@
+--- a/code/renderer/qgl.h
++++ b/code/renderer/qgl.h
+@@ -48,7 +48,9 @@
+ #elif defined( __linux__ )
+ 
+ #include <GL/gl.h>
++#ifndef USE_SDL	// SDL creates the context
+ #include <GL/glx.h>
++#endif
+ // bk001129 - from cvs1.17 (mkv)
+ #if defined(__FX__)
+ #include <GL/fxmesa.h>
+@@ -557,6 +559,7 @@
+ extern void (*qfxMesaSwapBuffers)(void);
+ #endif
+ 
++#ifndef USE_SDL
+ //GLX Functions
+ extern XVisualInfo * (*qglXChooseVisual)( Display *dpy, int screen, int *attribList );
+ extern GLXContext (*qglXCreateContext)( Display *dpy, XVisualInfo *vis, GLXContext shareList, Bool direct );
+@@ -564,6 +567,7 @@
+ extern Bool (*qglXMakeCurrent)( Display *dpy, GLXDrawable drawable, GLXContext ctx);
+ extern void (*qglXCopyContext)( Display *dpy, GLXContext src, GLXContext dst, GLuint mask );
+ extern void (*qglXSwapBuffers)( Display *dpy, GLXDrawable drawable );
++#endif
+ 
+ #endif // __linux__ || __FreeBSD__ // rb010123
+ 

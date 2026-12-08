@@ -7,6 +7,8 @@ use std::ffi::{c_char, c_int};
 pub use q3shared;
 pub use q3vk;
 pub use qcommon;
+pub use q3platform;
+pub use q3sdl;
 
 /// common.c's `#ifdef DEDICATED`, decided at run time: this is the client.
 #[no_mangle]

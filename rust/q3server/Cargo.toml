@@ -13,3 +13,5 @@ path = "src/lib.rs"
 [dependencies]
 q3shared = { path = "../q3shared" }
 qcommon = { path = "../qcommon" }
+q3platform = { path = "../q3platform", features = ["main"] }
+q3null = { path = "../q3null" }
