@@ -1,0 +1,17 @@
+[package]
+name = "q3ui"
+version = "0.1.0"
+description = "The baseq3 user interface module (q3_ui), ported from code/q3_ui"
+edition.workspace = true
+license.workspace = true
+publish = false
+build = "build.rs"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+q3shared = { path = "../q3shared" }
+
+[build-dependencies]
+cc = "1"
