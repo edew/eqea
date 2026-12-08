@@ -1,0 +1,13 @@
+--- a/code/cgame/cg_players.c	2026-12-08 21:42:50.028879510 +0000
++++ b/code/cgame/cg_players.c	2026-12-08 21:42:50.038274352 +0000
+@@ -2613,7 +2613,9 @@
+ 	cent->pe.torso.pitching = qfalse;
+ 
+ 	if ( cg_debugPosition.integer ) {
+-		CG_Printf("%i ResetPlayerEntity yaw=%i\n", cent->currentState.number, cent->pe.torso.yawAngle );
++		// yawAngle is a float: %i read a register the call did not set (garbage);
++		// the nearest defined behaviour, which the port also takes, is the cast
++		CG_Printf("%i ResetPlayerEntity yaw=%i\n", cent->currentState.number, (int)cent->pe.torso.yawAngle );
+ 	}
+ }
+ 

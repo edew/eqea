@@ -8,6 +8,11 @@
 // (cg_main.rs) and forwards to it until cg_main.c is ported.
 //
 // The lists shrink as files are ported; when they are empty no C is left.
+//
+// A file one of q3ref-cgame/ub-patches/*-cgame-* or *-ui-* patches (the
+// fixes for undefined behaviour in id's C that the oracle and the port
+// share) is compiled from a patched copy in OUT_DIR, so that the lockstep
+// compares defined behaviour while the file is still C.
 const C_FILES: &[&str] = &[
     "cg_consolecmds.c",
     "cg_draw.c",
@@ -51,11 +56,44 @@ fn main() {
     }
     println!("cargo::rerun-if-changed={}", cgame.display());
     println!("cargo::rerun-if-changed={}", ui.display());
+    let ub = root.join("rust/q3ref-cgame/ub-patches");
+    println!("cargo::rerun-if-changed={}", ub.display());
+    let out = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("ub");
+    let _ = std::fs::remove_dir_all(&out);
+    let mut ub_patches: Vec<std::path::PathBuf> = std::fs::read_dir(&ub)
+        .map(|d| d.filter_map(|e| e.ok()).map(|e| e.path()).collect())
+        .unwrap_or_default();
+    ub_patches.sort();
+    for p in ub_patches {
+        let text = std::fs::read_to_string(&p).unwrap();
+        let Some(target) = text.lines().find_map(|l| l.strip_prefix("+++ b/")).map(|l| l.split('\t').next().unwrap().to_string())
+        else {
+            continue;
+        };
+        let Some(f) = files.iter_mut().find(|f| f.ends_with(&target)) else {
+            continue; // a file not compiled here (ported, or not cgame)
+        };
+        let copy = out.join(&target);
+        std::fs::create_dir_all(copy.parent().unwrap()).unwrap();
+        if !copy.exists() {
+            std::fs::copy(&*f, &copy).unwrap();
+        }
+        let st = std::process::Command::new("patch")
+            .args(["-s", "-p1", "-d"])
+            .arg(&out)
+            .arg("-i")
+            .arg(&p)
+            .status()
+            .unwrap_or_else(|e| panic!("running patch (install GNU patch): {e}"));
+        assert!(st.success(), "{} does not apply to {}", p.display(), f.display());
+        *f = copy;
+    }
     if files.is_empty() {
         return;
     }
     let mut b = cc::Build::new();
     b.include(&cgame)
+        .include(&ui)
         .flag("-std=gnu90")
         .flag("-fsigned-char")
         .flag("-fcommon")

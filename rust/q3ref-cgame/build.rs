@@ -185,9 +185,10 @@ fn main() {
             .file("src/layout.c")
             .compile(&format!("cg_layout_{name}"));
     }
-    cc::Build::new().file("src/syscall.c").file("src/crash.c").flag("-w").compile("q3rc_syscall");
+    cc::Build::new().file("src/syscall.c").file("src/crash.c").file("src/botprint.c").flag("-w").compile("q3rc_syscall");
     println!("cargo:rerun-if-changed=src/syscall.c");
     println!("cargo:rerun-if-changed=src/crash.c");
+    println!("cargo:rerun-if-changed=src/botprint.c");
     println!("cargo:rerun-if-changed=src/layout.c");
     println!("cargo:rustc-env=Q3REF_CGAME_DIR={}", out.display());
 }
