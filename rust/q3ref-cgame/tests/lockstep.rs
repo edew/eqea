@@ -1024,6 +1024,15 @@ unsafe fn play(case: &Case, rng: &mut Rng, pair: &mut Pair, dm: &demo::Demo, gs0
                 demo::Item::Snap(s) => {
                     let mut s = (**s).clone();
                     s.command_seq = *cmd_seq;
+                    if mp {
+                        // a baseq3 server recorded the demo: missionpack's
+                        // stats have STAT_PERSISTANT_POWERUP at 2, the rest
+                        // one further on
+                        for i in (2..7).rev() {
+                            s.ps.stats[i + 1] = s.ps.stats[i];
+                        }
+                        s.ps.stats[2] = 0;
+                    }
                     if rng.chance(0.15) {
                         for _ in 0..rng.range(1, 3) {
                             perturb(rng, mp, &mut s, &sounds);
