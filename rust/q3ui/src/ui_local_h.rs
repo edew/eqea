@@ -330,31 +330,6 @@ extern "C" {
     pub fn UI_SPLevelMenu();
     pub fn UI_SPLevelMenu_f();
     pub fn UI_SPLevelMenu_ReInit();
-    pub fn UI_GetArenaInfoByNumber(num: c_int) -> *const c_char;
-    pub fn UI_GetArenaInfoByMap(map: *const c_char) -> *const c_char;
-    pub fn UI_GetSpecialArenaInfo(tag: *const c_char) -> *const c_char;
-    pub fn UI_GetNumArenas() -> c_int;
-    pub fn UI_GetNumSPArenas() -> c_int;
-    pub fn UI_GetNumSPTiers() -> c_int;
-    pub fn UI_GetBotInfoByNumber(num: c_int) -> *mut c_char;
-    pub fn UI_GetBotInfoByName(name: *const c_char) -> *mut c_char;
-    pub fn UI_GetNumBots() -> c_int;
-    pub fn UI_GetBestScore(
-        level: c_int,
-        score: *mut c_int,
-        skill: *mut c_int,
-    );
-    pub fn UI_SetBestScore(level: c_int, score: c_int);
-    pub fn UI_TierCompleted(levelWon: c_int) -> c_int;
-    pub fn UI_ShowTierVideo(tier: c_int) -> qboolean;
-    pub fn UI_CanShowTierVideo(tier: c_int) -> qboolean;
-    pub fn UI_GetCurrentGame() -> c_int;
-    pub fn UI_NewGame();
-    pub fn UI_LogAwardData(award: c_int, data: c_int);
-    pub fn UI_GetAwardLevel(award: c_int) -> c_int;
-    pub fn UI_SPUnlock_f();
-    pub fn UI_SPUnlockMedals_f();
-    pub fn UI_InitGameinfo();
     ///
     /// ui_rankings.c
     ///

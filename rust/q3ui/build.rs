@@ -4,7 +4,7 @@
 //
 // The list shrinks as files are ported; when it is empty no C is left.
 const C_FILES: &[&str] = &[
-    "ui_controls2.c", "ui_gameinfo.c",
+    "ui_controls2.c",
     "ui_playermodel.c", "ui_players.c",
     "ui_servers2.c",
     "ui_splevel.c",
