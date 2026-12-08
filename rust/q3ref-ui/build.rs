@@ -77,6 +77,13 @@ fn oracle(out: &Path) -> PathBuf {
         })
         .collect();
     list.extend(patches(&pdir.join("q3_ui")));
+    // then the oracle's own fixes for undefined behaviour in id's C, each
+    // the nearest defined behaviour the port also takes, so the comparisons
+    // can run past them (ub-patches/: q_shared.c's overlapping strcpy in
+    // Info_RemoveKey, which glibc garbles, as rust/q3ref-game's)
+    let ub = Path::new(env!("CARGO_MANIFEST_DIR")).join("ub-patches");
+    println!("cargo:rerun-if-changed={}", ub.display());
+    list.extend(patches(&ub));
     for p in &list {
         println!("cargo:rerun-if-changed={}", p.display());
         let st = Command::new("patch")

@@ -22,11 +22,11 @@ type Syscall = unsafe extern "C" fn(arg: isize, ...) -> isize;
 
 /// The C starts this at (intptr_t)-1, so a trap before dllEntry jumps to
 /// address -1; here it aborts.
-static mut syscall_: Option<Syscall> = None;
+static mut syscall: Option<Syscall> = None;
 
 #[inline(always)]
 unsafe fn syscall_fn() -> Syscall {
-    match syscall_ {
+    match syscall {
         Some(f) => f,
         None => std::process::abort(),
     }
@@ -38,7 +38,7 @@ macro_rules! syscall {
 
 #[no_mangle]
 pub unsafe extern "C" fn dllEntry(syscallptr: Option<Syscall>) {
-    syscall_ = syscallptr;
+    syscall = syscallptr;
 }
 
 #[no_mangle]
