@@ -68,3 +68,31 @@ x64 runs the QVMs in the interpreter (no JIT), hence the lower llvmpipe
 rate; on the GPU the game is not CPU-bound. id's 1.32c `q3ded` fails
 `download.sh`: it starts sending `baseq3/pak0.pk3` when asked, and it
 refuses traversal names without logging them.
+
+## Stage 2: SDL3, Vulkan, Rust ports (2026-12-08)
+
+Builds: `x64-sdl` (SDL3 window, input and sound; GL), `x64-vk` (SDL3 and
+the q3vk Vulkan backend, `r_glDriver vulkan`, plus the Rust ports), and
+`x64-vk-asan`. For a build whose name contains `vk`, the harness passes
+`r_glDriver vulkan`, turns on Khronos validation (lavapipe under Xvfb) and
+fails on any validation error. Timedemos run with validation off.
+
+| Measurement | x64-sdl | x64-vk, md4 + huffman in Rust | x64-vk, + msg in Rust |
+| --- | --- | --- | --- |
+| four.dm_68 vs ref, 630 frames | min 52.25 dB (frame 36), mean 72.4, 0 below 50 | min 51.44 dB (frame 36), mean 71.3, 0 below 50 | min 51.44 dB, mean 71.3 |
+| Vulkan validation (avidemo) | | 0 errors, 0 warnings | 0 errors, 0 warnings |
+| timedemo frames | 1260 | 1260 | 1260 |
+| timedemo, llvmpipe / lavapipe | 253.6 fps | 204.5 fps | 214.2 fps |
+| timedemo, GPU, `vblank_mode=0` | 979.8 fps | 913.0 fps (RADV) | 908.4 fps (RADV) |
+| maps | 36/36, warnings identical | 36/36, warnings identical | 36/36, warnings identical |
+| net, both directions (`sv_pure 1`) | pass, pass | pass, pass | pass, pass |
+| download.sh | pass | pass | pass |
+| ASan bot match, server and client | 10 min: 163 frags, 0 reports | 10 min: 166 frags, 0 reports, 0 validation errors | 5 min: 67 frags, 0 reports, 0 validation errors |
+
+q3vk against the GL build (x64-sdl) differs by min 55.5 dB, mean 77.4:
+about 240 of 921,600 bytes per frame, nearly all by one level, plus a few
+single-pixel triangle edges.
+
+Each Rust port has comparison tests that run the original C (crate
+`q3ref`, built with its names prefixed `ref_`) and the port side by side
+on proptest input: `cargo test -p qcommon --release` in `rust/`.
