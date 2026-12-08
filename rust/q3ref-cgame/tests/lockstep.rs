@@ -31,11 +31,11 @@
 //! ```
 //!
 //! Environment: LOCKSTEP_SEED (base seed, default 1), LOCKSTEP_CASES (cases
-//! per game, default 4), LOCKSTEP_FRAMES (client frames per case, default
-//! 2000), LOCKSTEP_GAME (baseq3, missionpack, both: default both),
-//! LOCKSTEP_CASE (run only that case index), LOCKSTEP_STATE (call: compare
-//! the state after every module call, the default; frame: after every
-//! frame only; off), LOCKSTEP_VERBOSE=1 (each action; 2: with all
+//! per game, default 4; 2 in a debug build), LOCKSTEP_FRAMES (client frames
+//! per case, default 2000; 600 in a debug build), LOCKSTEP_GAME (baseq3,
+//! missionpack, both: default both), LOCKSTEP_CASE (run only that case
+//! index), LOCKSTEP_STATE (call: compare the state after every module
+//! call, the default; frame: after every frame only; off), LOCKSTEP_VERBOSE=1 (each action; 2: with all
 //! syscalls). The paks: Q3H_PAKS (baseq3, default the Steam install) and
 //! Q3H_MP_PAKS (missionpack, default build/reference/game/missionpack).
 //!
@@ -1221,8 +1221,9 @@ fn lockstep() {
         return;
     }
     let seed = env_u64("LOCKSTEP_SEED", 1);
-    let cases = env_u64("LOCKSTEP_CASES", 4);
-    let frames = env_u64("LOCKSTEP_FRAMES", 2000);
+    // a debug build (land.sh's cargo test) is ~10x slower: fewer by default
+    let cases = env_u64("LOCKSTEP_CASES", if cfg!(debug_assertions) { 2 } else { 4 });
+    let frames = env_u64("LOCKSTEP_FRAMES", if cfg!(debug_assertions) { 600 } else { 2000 });
     let only = std::env::var("LOCKSTEP_CASE").ok().and_then(|s| s.parse::<u64>().ok());
     let verbose = env_u64("LOCKSTEP_VERBOSE", 0);
     let state = match std::env::var("LOCKSTEP_STATE").as_deref() {
