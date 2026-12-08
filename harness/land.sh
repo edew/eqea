@@ -57,5 +57,10 @@ cmd="cargo check -j 6 --workspace --all-targets"
 cd "$root"
 [ "$(git rev-parse --abbrev-ref HEAD)" = port/x64 ] ||
 	{ echo "land: the main checkout is not on port/x64" >&2; exit 1; }
+# staged changes in the main checkout belong to someone's commit in
+# progress; landing under them risks that commit sweeping in the wrong
+# files (as d526e31 did), so wait until the index is clean
+git diff --cached --quiet ||
+	{ echo "land: the main checkout has staged changes; try again once they are committed" >&2; exit 1; }
 git merge -q --ff-only "$branch"
 echo "land: port/x64 is now $(git log --oneline -1)"
