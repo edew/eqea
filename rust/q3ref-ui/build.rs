@@ -68,7 +68,6 @@ fn oracle(out: &Path) -> PathBuf {
     std::fs::copy(up.join("ui/menudef.h"), o.join("ui/menudef.h")).unwrap();
     let pdir = root.join("upstream-patches");
     println!("cargo:rerun-if-changed={}", pdir.display());
-    println!("cargo:rerun-if-changed={}", pdir.join("q3_ui").display());
     let mut list: Vec<PathBuf> = patches(&pdir)
         .into_iter()
         .filter(|p| {
@@ -76,7 +75,13 @@ fn oracle(out: &Path) -> PathBuf {
             ["code/game/", "code/q3_ui/", "code/ui/", "code/cgame/"].iter().any(|d| t.starts_with(d))
         })
         .collect();
-    list.extend(patches(&pdir.join("q3_ui")));
+    for m in MODULES {
+        let d = pdir.join(m.patches);
+        println!("cargo:rerun-if-changed={}", d.display());
+        if d.is_dir() {
+            list.extend(patches(&d));
+        }
+    }
     // then the oracle's own fixes for undefined behaviour in id's C, each
     // the nearest defined behaviour the port also takes, so the comparisons
     // can run past them (ub-patches/: q_shared.c's overlapping strcpy in
@@ -100,12 +105,33 @@ fn oracle(out: &Path) -> PathBuf {
     o
 }
 
-fn main() {
-    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
-    let o = oracle(&out);
-    let code = o.join("code");
+/// One C module the crate builds: OUT_DIR/<so>, from code/<dir>/<files>.c
+/// plus `common` (paths under code/). The patched tree is one for all
+/// modules: upstream-patches/<patches>/ of every module go on top of the
+/// shared ones, so a file two modules compile (ui/ui_syscalls.c) is patched
+/// in one place only. A second module (say missionpack's code/ui) is one
+/// more entry in MODULES.
+struct Oracle {
+    so: &'static str,
+    dir: &'static str,
+    patches: &'static str,
+    files: &'static [&'static str],
+    common: &'static [&'static str],
+    defines: &'static [&'static str],
+}
+
+const MODULES: &[Oracle] = &[Oracle {
+    so: "ui_baseq3.so",
+    dir: "q3_ui",
+    patches: "q3_ui",
+    files: Q3UI,
+    common: &["ui/ui_syscalls.c", "game/bg_misc.c", "game/q_shared.c", "game/q_math.c"],
+    defines: &[],
+}];
+
+fn build(out: &Path, code: &Path, m: &Oracle) {
     let mut b = cc::Build::new();
-    b.include(code.join("q3_ui"))
+    b.include(code.join(m.dir))
         .flag("-std=gnu90")
         .flag("-fsigned-char")
         .flag("-fcommon")
@@ -116,15 +142,18 @@ fn main() {
         .opt_level(2)
         .pic(true)
         .define("NDEBUG", None)
-        .out_dir(out.join("obj"));
-    for f in Q3UI {
-        b.file(code.join("q3_ui").join(format!("{f}.c")));
+        .out_dir(out.join("obj").join(m.dir));
+    for d in m.defines {
+        b.define(d, None);
     }
-    for f in ["ui/ui_syscalls.c", "game/bg_misc.c", "game/q_shared.c", "game/q_math.c"] {
+    for f in m.files {
+        b.file(code.join(m.dir).join(format!("{f}.c")));
+    }
+    for f in m.common {
         b.file(code.join(f));
     }
     let objs = b.compile_intermediates();
-    let so = out.join("ui_baseq3.so");
+    let so = out.join(m.so);
     let st = Command::new(b.get_compiler().path())
         .arg("-shared")
         .arg("-o")
@@ -134,6 +163,15 @@ fn main() {
         .status()
         .unwrap();
     assert!(st.success(), "linking {}", so.display());
+}
+
+fn main() {
+    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
+    let o = oracle(&out);
+    let code = o.join("code");
+    for m in MODULES {
+        build(&out, &code, m);
+    }
 
     cc::Build::new().file("src/syscall.c").file("src/crash.c").flag("-w").compile("q3ru_syscall");
     println!("cargo:rerun-if-changed=src/syscall.c");

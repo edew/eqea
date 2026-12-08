@@ -19,28 +19,78 @@ const RTLD_NOW: c_int = 2;
 const RTLD_LOCAL: c_int = 0;
 const RTLD_DEEPBIND: c_int = 8;
 
-/// The C reference module (built with -g).
-pub fn c_module_path() -> PathBuf {
-    PathBuf::from(env!("Q3REF_UI_DIR")).join("ui_baseq3.so")
+/// A module pair the tests compare: the C reference build.rs builds and
+/// the Rust port cargo builds as a dev-dependency. LOCKSTEP_MODULE picks
+/// one by name (default "q3ui"); a second module is one more entry here
+/// and in build.rs's MODULES.
+pub struct Target {
+    pub name: &'static str,
+    /// in OUT_DIR (build.rs)
+    pub c_so: &'static str,
+    /// next to the test binary
+    pub rust_so: &'static str,
+    /// Functions with identical bodies that rustc's MergeFunctions folds
+    /// into one in the Rust module (gcc keeps both): a pointer to any of
+    /// them names the whole class.
+    pub folded: &'static [&'static [&'static str]],
 }
 
-/// The patched upstream sources the C reference is built from.
+pub const TARGETS: &[Target] = &[Target {
+    name: "q3ui",
+    c_so: "ui_baseq3.so",
+    rust_so: "libq3ui.so",
+    folded: &[
+        // ui_atoms.c: both `if (!result) quit`
+        &["NeedCDAction", "NeedCDKeyAction"],
+        // ui_ingame.c, ui_menu.c: both `if (!result) return; UI_PopMenu(); UI_CreditMenu();`
+        &["InGame_QuitAction", "MainMenu_ExitAction"],
+    ],
+}];
+
+static TARGET: std::sync::OnceLock<&'static Target> = std::sync::OnceLock::new();
+
+fn named(n: &str) -> &'static Target {
+    TARGETS.iter().find(|t| t.name == n).unwrap_or_else(|| {
+        panic!("module {n}: not one of {:?}", TARGETS.iter().map(|t| t.name).collect::<Vec<_>>())
+    })
+}
+
+/// The target of this test process: the one select_target chose, else the
+/// one LOCKSTEP_MODULE names (default q3ui).
+pub fn target() -> &'static Target {
+    TARGET.get_or_init(|| named(&std::env::var("LOCKSTEP_MODULE").unwrap_or_else(|_| "q3ui".into())))
+}
+
+/// Fixes the target of this test process (a test of one module calls it
+/// first); panics if another was already in use.
+pub fn select_target(name: &str) {
+    let t = named(name);
+    let got = TARGET.get_or_init(|| t);
+    assert_eq!(got.name, name, "the target is already {}", got.name);
+}
+
+/// The target's C reference module (built with -g).
+pub fn c_module_path() -> PathBuf {
+    PathBuf::from(env!("Q3REF_UI_DIR")).join(target().c_so)
+}
+
+/// The patched upstream sources the C references are built from.
 pub fn oracle_dir() -> PathBuf {
     PathBuf::from(env!("Q3REF_UI_DIR")).join("oracle")
 }
 
-/// The Rust module: libq3ui.so, which cargo builds next to the test binary
+/// The target's Rust module, which cargo builds next to the test binary
 /// (target/<profile>/deps) as a dev-dependency.
 pub fn rust_module_path() -> PathBuf {
     let exe = std::env::current_exe().unwrap();
     let deps = exe.parent().unwrap();
-    let name = "libq3ui.so";
+    let name = target().rust_so;
     for d in [deps.to_path_buf(), deps.parent().unwrap().to_path_buf()] {
         if d.join(name).exists() {
             return d.join(name);
         }
     }
-    panic!("{name} not found next to {}: build it (cargo build -p q3ui)", exe.display());
+    panic!("{name} not found next to {}: build it (cargo build -p <its crate>)", exe.display());
 }
 
 /// A loaded module. Each path is loaded once per process (dlopen returns

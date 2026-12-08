@@ -37,7 +37,15 @@
 //! (default 8), LOCKSTEP_STEPS (input steps per case, default 3000),
 //! LOCKSTEP_CASE (run only that case), LOCKSTEP_STATE (call: compare the
 //! state after every module call, the default; step: after every step),
-//! LOCKSTEP_VERBOSE=1 (each step; 2: with all calls and syscalls).
+//! LOCKSTEP_VERBOSE=1 (each step; 2: with all calls and syscalls),
+//! LOCKSTEP_MODULE (the module pair, q3ref_ui::TARGETS; default q3ui).
+//!
+//! A second module: its C in build.rs's MODULES, the pair in
+//! q3ref_ui::TARGETS, its crate a dev-dependency. The host (syscalls, the
+//! engine's state) and the state comparison are the module's own only
+//! where they say so; the script (setup, next_act, act) is q3_ui's menus
+//! and console commands, and wants a branch on q3ref_ui::target().name for
+//! another module's.
 
 #![allow(static_mut_refs, clippy::missing_safety_doc, clippy::too_many_arguments)]
 

@@ -35,18 +35,8 @@ pub enum PV {
     Foreign,
 }
 
-/// Functions with identical bodies that rustc's MergeFunctions folds into
-/// one in the Rust module (gcc keeps both): a pointer to any of them names
-/// the whole class.
-const FOLDED: &[&[&str]] = &[
-    // ui_atoms.c: both `if (!result) quit`
-    &["NeedCDAction", "NeedCDKeyAction"],
-    // ui_ingame.c, ui_menu.c: both `if (!result) return; UI_PopMenu(); UI_CreditMenu();`
-    &["InGame_QuitAction", "MainMenu_ExitAction"],
-];
-
 fn fold(names: String) -> String {
-    for class in FOLDED {
+    for class in q3ref_ui::target().folded {
         if names.split('|').any(|n| class.contains(&n)) {
             return class.join("|");
         }
