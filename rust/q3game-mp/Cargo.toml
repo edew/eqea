@@ -1,0 +1,17 @@
+[package]
+name = "q3game-mp"
+version = "0.1.0"
+description = "The missionpack (Team Arena) game module: q3game's source with cfg(missionpack)"
+edition.workspace = true
+license.workspace = true
+publish = false
+build = "build.rs"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+q3shared = { path = "../q3shared" }
+
+[build-dependencies]
+cc = "1"
