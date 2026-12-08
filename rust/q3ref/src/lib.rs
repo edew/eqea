@@ -411,3 +411,237 @@ extern "C" {
     pub fn ref_VM_PrepareInterpreter(vm: *mut c_void, header: *mut c_void);
     pub fn ref_VM_CallInterpreted(vm: *mut c_void, args: *mut c_int) -> c_int;
 }
+
+extern "C" {
+    fn ref_rust_side_init();
+}
+
+/// Sets up the port's zones and hunk before any test runs (shim_rust.c).
+#[used]
+#[link_section = ".init_array"]
+static RUST_SIDE_INIT: extern "C" fn() = {
+    extern "C" fn init() {
+        unsafe { ref_rust_side_init() }
+    }
+    init
+};
+
+// ---------------------------------------------------------------------------
+// q_shared.c and q_math.c (renamed ref_* by rename.h), and common.c,
+// net_chan.c and vm.c (renamed cref_* by crename.h), for compare_q_shared
+// and compare_common. Pointers to vec3_t are *mut f32, to cplane_t,
+// memzone_t, field_t, msg_t, netchan_t and vm_t *mut c_void (their layouts
+// are qcommon::sys's and q3shared's).
+
+/// qint64 in q_shared.h: eight bytes, passed by value
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RefQint64 {
+    pub b: [u8; 8],
+}
+
+/// netadr_t, passed by value (qcommon::sys::netadr_t has the same layout)
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RefNetadr {
+    pub type_: c_uint,
+    pub ip: [u8; 4],
+    pub ipx: [u8; 10],
+    pub port: u16,
+}
+
+/// vm.c's systemCalls
+pub type RefSystemCalls = Option<unsafe extern "C" fn(*mut isize) -> isize>;
+
+extern "C" {
+    // q_shared.c
+    pub fn ref_Com_Clamp(min: f32, max: f32, value: f32) -> f32;
+    pub fn ref_COM_SkipPath(pathname: *mut c_char) -> *mut c_char;
+    pub fn ref_COM_StripExtension(in_: *const c_char, out: *mut c_char);
+    pub fn ref_COM_DefaultExtension(path: *mut c_char, max_size: c_int, extension: *const c_char);
+    pub fn ref_ShortSwap(l: i16) -> i16;
+    pub fn ref_ShortNoSwap(l: i16) -> i16;
+    pub fn ref_LongSwap(l: c_int) -> c_int;
+    pub fn ref_LongNoSwap(l: c_int) -> c_int;
+    pub fn ref_Long64Swap(ll: RefQint64) -> RefQint64;
+    pub fn ref_Long64NoSwap(ll: RefQint64) -> RefQint64;
+    pub fn ref_FloatSwap(f: *const f32) -> f32;
+    pub fn ref_FloatNoSwap(f: *const f32) -> f32;
+    pub fn ref_COM_BeginParseSession(name: *const c_char);
+    pub fn ref_COM_GetCurrentParseLine() -> c_int;
+    pub fn ref_COM_Parse(data_p: *mut *mut c_char) -> *mut c_char;
+    pub fn ref_COM_ParseExt(data_p: *mut *mut c_char, allow_line_breaks: c_int) -> *mut c_char;
+    pub fn ref_COM_ParseError(format: *const c_char, ...);
+    pub fn ref_COM_ParseWarning(format: *const c_char, ...);
+    pub fn ref_COM_Compress(data_p: *mut c_char) -> c_int;
+    pub fn ref_COM_MatchToken(buf_p: *mut *mut c_char, match_: *mut c_char);
+    pub fn ref_SkipBracedSection(program: *mut *mut c_char);
+    pub fn ref_SkipRestOfLine(data: *mut *mut c_char);
+    pub fn ref_Parse1DMatrix(buf_p: *mut *mut c_char, x: c_int, m: *mut f32);
+    pub fn ref_Parse2DMatrix(buf_p: *mut *mut c_char, y: c_int, x: c_int, m: *mut f32);
+    pub fn ref_Parse3DMatrix(buf_p: *mut *mut c_char, z: c_int, y: c_int, x: c_int, m: *mut f32);
+    pub fn ref_Q_isprint(c: c_int) -> c_int;
+    pub fn ref_Q_islower(c: c_int) -> c_int;
+    pub fn ref_Q_isupper(c: c_int) -> c_int;
+    pub fn ref_Q_isalpha(c: c_int) -> c_int;
+    pub fn ref_Q_strrchr(string: *const c_char, c: c_int) -> *mut c_char;
+    pub fn ref_Q_strncpyz(dest: *mut c_char, src: *const c_char, destsize: c_int);
+    pub fn ref_Q_stricmpn(s1: *const c_char, s2: *const c_char, n: c_int) -> c_int;
+    pub fn ref_Q_strncmp(s1: *const c_char, s2: *const c_char, n: c_int) -> c_int;
+    pub fn ref_Q_stricmp(s1: *const c_char, s2: *const c_char) -> c_int;
+    pub fn ref_Q_strlwr(s1: *mut c_char) -> *mut c_char;
+    pub fn ref_Q_strupr(s1: *mut c_char) -> *mut c_char;
+    pub fn ref_Q_strcat(dest: *mut c_char, size: c_int, src: *const c_char);
+    pub fn ref_Q_PrintStrlen(string: *const c_char) -> c_int;
+    pub fn ref_Q_CleanStr(string: *mut c_char) -> *mut c_char;
+    pub fn ref_Com_sprintf(dest: *mut c_char, size: c_int, fmt: *const c_char, ...);
+    pub fn ref_va(format: *const c_char, ...) -> *mut c_char;
+    pub fn ref_Info_ValueForKey(s: *const c_char, key: *const c_char) -> *mut c_char;
+    pub fn ref_Info_NextPair(head: *mut *const c_char, key: *mut c_char, value: *mut c_char);
+    pub fn ref_Info_RemoveKey(s: *mut c_char, key: *const c_char);
+    pub fn ref_Info_RemoveKey_Big(s: *mut c_char, key: *const c_char);
+    pub fn ref_Info_Validate(s: *const c_char) -> c_int;
+    pub fn ref_Info_SetValueForKey(s: *mut c_char, key: *const c_char, value: *const c_char);
+    pub fn ref_Info_SetValueForKey_Big(s: *mut c_char, key: *const c_char, value: *const c_char);
+
+    // q_math.c
+    pub static mut ref_vec3_origin: [f32; 3];
+    pub static mut ref_axisDefault: [[f32; 3]; 3];
+    pub static mut ref_bytedirs: [[f32; 3]; 162];
+    pub static mut ref_g_color_table: [[f32; 4]; 8];
+    pub fn ref_Q_rand(seed: *mut c_int) -> c_int;
+    pub fn ref_Q_random(seed: *mut c_int) -> f32;
+    pub fn ref_Q_crandom(seed: *mut c_int) -> f32;
+    pub fn ref_ClampChar(i: c_int) -> i8;
+    pub fn ref_ClampShort(i: c_int) -> i16;
+    pub fn ref_DirToByte(dir: *mut f32) -> c_int;
+    pub fn ref_ByteToDir(b: c_int, dir: *mut f32);
+    pub fn ref_ColorBytes3(r: f32, g: f32, b: f32) -> c_uint;
+    pub fn ref_ColorBytes4(r: f32, g: f32, b: f32, a: f32) -> c_uint;
+    pub fn ref_NormalizeColor(in_: *const f32, out: *mut f32) -> f32;
+    pub fn ref_PlaneFromPoints(plane: *mut f32, a: *const f32, b: *const f32, c: *const f32) -> c_int;
+    pub fn ref_RotatePointAroundVector(dst: *mut f32, dir: *const f32, point: *const f32, degrees: f32);
+    pub fn ref_RotateAroundDirection(axis: *mut f32, yaw: f32);
+    pub fn ref_vectoangles(value1: *const f32, angles: *mut f32);
+    pub fn ref_AnglesToAxis(angles: *const f32, axis: *mut f32);
+    pub fn ref_AxisClear(axis: *mut f32);
+    pub fn ref_AxisCopy(in_: *const f32, out: *mut f32);
+    pub fn ref_ProjectPointOnPlane(dst: *mut f32, p: *const f32, normal: *const f32);
+    pub fn ref_MakeNormalVectors(forward: *const f32, right: *mut f32, up: *mut f32);
+    pub fn ref_VectorRotate(in_: *const f32, matrix: *const f32, out: *mut f32);
+    pub fn ref_Q_rsqrt(number: f32) -> f32;
+    pub fn ref_Q_fabs(f: f32) -> f32;
+    pub fn ref_LerpAngle(from: f32, to: f32, frac: f32) -> f32;
+    pub fn ref_AngleSubtract(a1: f32, a2: f32) -> f32;
+    pub fn ref_AnglesSubtract(v1: *const f32, v2: *const f32, v3: *mut f32);
+    pub fn ref_AngleMod(a: f32) -> f32;
+    pub fn ref_AngleNormalize360(angle: f32) -> f32;
+    pub fn ref_AngleNormalize180(angle: f32) -> f32;
+    pub fn ref_AngleDelta(angle1: f32, angle2: f32) -> f32;
+    pub fn ref_SetPlaneSignbits(out: *mut c_void);
+    pub fn ref_BoxOnPlaneSide(emins: *const f32, emaxs: *const f32, p: *const c_void) -> c_int;
+    pub fn ref_RadiusFromBounds(mins: *const f32, maxs: *const f32) -> f32;
+    pub fn ref_ClearBounds(mins: *mut f32, maxs: *mut f32);
+    pub fn ref_AddPointToBounds(v: *const f32, mins: *mut f32, maxs: *mut f32);
+    pub fn ref_VectorNormalize(v: *mut f32) -> f32;
+    pub fn ref_VectorNormalize2(v: *const f32, out: *mut f32) -> f32;
+    pub fn ref__VectorMA(veca: *const f32, scale: f32, vecb: *const f32, vecc: *mut f32);
+    pub fn ref__DotProduct(v1: *const f32, v2: *const f32) -> f32;
+    pub fn ref__VectorSubtract(veca: *const f32, vecb: *const f32, out: *mut f32);
+    pub fn ref__VectorAdd(veca: *const f32, vecb: *const f32, out: *mut f32);
+    pub fn ref__VectorCopy(in_: *const f32, out: *mut f32);
+    pub fn ref__VectorScale(in_: *const f32, scale: f32, out: *mut f32);
+    pub fn ref_Vector4Scale(in_: *const f32, scale: f32, out: *mut f32);
+    pub fn ref_Q_log2(val: c_int) -> c_int;
+    pub fn ref_MatrixMultiply(in1: *const f32, in2: *const f32, out: *mut f32);
+    pub fn ref_AngleVectors(angles: *const f32, forward: *mut f32, right: *mut f32, up: *mut f32);
+    pub fn ref_PerpendicularVector(dst: *mut f32, src: *const f32);
+}
+
+extern "C" {
+    // common.c
+    pub static mut cref_mainzone: *mut c_void;
+    pub static mut cref_smallzone: *mut c_void;
+    pub static mut cref_com_developer: *mut c_void;
+    pub static mut cref_com_dedicated: *mut c_void;
+    pub static mut cref_com_numConsoleLines: c_int;
+    pub static mut cref_com_consoleLines: [*mut c_char; 32];
+    pub fn cref_Com_Printf(fmt: *const c_char, ...);
+    pub fn cref_Com_DPrintf(fmt: *const c_char, ...);
+    pub fn cref_Q_acos(c: f32) -> f32;
+    pub fn cref_Z_ClearZone(zone: *mut c_void, size: c_int);
+    pub fn cref_Z_AvailableZoneMemory(zone: *mut c_void) -> c_int;
+    pub fn cref_Z_AvailableMemory() -> c_int;
+    pub fn cref_Z_Free(ptr: *mut c_void);
+    pub fn cref_Z_FreeTags(tag: c_int);
+    pub fn cref_Z_TagMalloc(size: c_int, tag: c_int) -> *mut c_void;
+    pub fn cref_Z_Malloc(size: c_int) -> *mut c_void;
+    pub fn cref_S_Malloc(size: c_int) -> *mut c_void;
+    pub fn cref_Z_CheckHeap();
+    pub fn cref_CopyString(in_: *const c_char) -> *mut c_char;
+    pub fn cref_Com_Meminfo_f();
+    pub fn cref_Com_InitHunkMemory();
+    pub fn cref_Hunk_Alloc(size: c_int, preference: c_int) -> *mut c_void;
+    pub fn cref_Hunk_AllocateTempMemory(size: c_int) -> *mut c_void;
+    pub fn cref_Hunk_FreeTempMemory(buf: *mut c_void);
+    pub fn cref_Hunk_ClearTempMemory();
+    pub fn cref_Hunk_SetMark();
+    pub fn cref_Hunk_ClearToMark();
+    pub fn cref_Hunk_CheckMark() -> c_int;
+    pub fn cref_Hunk_MemoryRemaining() -> c_int;
+    pub fn cref_Hunk_Clear();
+    pub fn cref_Com_Filter(filter: *mut c_char, name: *mut c_char, casesensitive: c_int) -> c_int;
+    pub fn cref_Com_FilterPath(filter: *mut c_char, name: *mut c_char, casesensitive: c_int) -> c_int;
+    pub fn cref_Com_StringContains(str1: *mut c_char, str2: *mut c_char, casesensitive: c_int) -> *mut c_char;
+    pub fn cref_Com_HashKey(string: *mut c_char, maxlen: c_int) -> c_int;
+    pub fn cref_Info_Print(s: *const c_char);
+    pub fn cref_Com_ParseCommandLine(command_line: *mut c_char);
+    pub fn cref_Com_SafeMode() -> c_int;
+    pub fn cref_Com_StartupVariable(match_: *const c_char);
+    pub fn cref_Com_AddStartupCommands() -> c_int;
+    pub fn cref_Field_Clear(edit: *mut c_void);
+    pub fn cref_Field_CompleteCommand(field: *mut c_void);
+
+    // net_chan.c
+    pub static mut cref_showpackets: *mut c_void;
+    pub static mut cref_showdrop: *mut c_void;
+    pub static mut cref_qport: *mut c_void;
+    /// loopback_t[2]: 2 * (16 * (1400 + 4) + 8) bytes
+    pub static mut cref_loopbacks: [u8; 44944];
+    pub fn cref_Netchan_Init(port: c_int);
+    pub fn cref_Netchan_Setup(sock: c_uint, chan: *mut c_void, adr: RefNetadr, qport: c_int);
+    pub fn cref_Netchan_TransmitNextFragment(chan: *mut c_void);
+    pub fn cref_Netchan_Transmit(chan: *mut c_void, length: c_int, data: *const u8);
+    pub fn cref_Netchan_Process(chan: *mut c_void, msg: *mut c_void) -> c_int;
+    pub fn cref_NET_CompareBaseAdr(a: RefNetadr, b: RefNetadr) -> c_int;
+    pub fn cref_NET_AdrToString(a: RefNetadr) -> *const c_char;
+    pub fn cref_NET_CompareAdr(a: RefNetadr, b: RefNetadr) -> c_int;
+    pub fn cref_NET_IsLocalAddress(adr: RefNetadr) -> c_int;
+    pub fn cref_NET_GetLoopPacket(sock: c_uint, net_from: *mut RefNetadr, net_message: *mut c_void) -> c_int;
+    pub fn cref_NET_SendLoopPacket(sock: c_uint, length: c_int, data: *const c_void, to: RefNetadr);
+    pub fn cref_NET_SendPacket(sock: c_uint, length: c_int, data: *const c_void, to: RefNetadr);
+    pub fn cref_NET_OutOfBandPrint(sock: c_uint, adr: RefNetadr, format: *const c_char, ...);
+    pub fn cref_NET_OutOfBandData(sock: c_uint, adr: RefNetadr, format: *mut u8, len: c_int);
+    pub fn cref_NET_StringToAdr(s: *const c_char, a: *mut RefNetadr) -> c_int;
+
+    // vm.c
+    pub static mut cref_currentVM: *mut c_void;
+    pub static mut cref_lastVM: *mut c_void;
+    pub static mut cref_vm_debugLevel: c_int;
+    pub fn cref_VM_Init();
+    pub fn cref_VM_Debug(level: c_int);
+    pub fn cref_ParseHex(text: *const c_char) -> c_int;
+    pub fn cref_VM_ValueToSymbol(vm: *mut c_void, value: c_int) -> *const c_char;
+    pub fn cref_VM_ValueToFunctionSymbol(vm: *mut c_void, value: c_int) -> *mut c_void;
+    pub fn cref_VM_SymbolToValue(vm: *mut c_void, symbol: *const c_char) -> c_int;
+    pub fn cref_VM_LoadSymbols(vm: *mut c_void);
+    pub fn cref_VM_Create(module: *const c_char, system_calls: RefSystemCalls, interpret: c_int) -> *mut c_void;
+    pub fn cref_VM_Restart(vm: *mut c_void) -> *mut c_void;
+    pub fn cref_VM_Free(vm: *mut c_void);
+    pub fn cref_VM_Clear();
+    pub fn cref_VM_Call(vm: *mut c_void, callnum: c_int, ...) -> isize;
+    pub fn cref_VM_ArgPtr(int_value: isize) -> *mut c_void;
+    pub fn cref_VM_ExplicitArgPtr(vm: *mut c_void, int_value: isize) -> *mut c_void;
+    pub fn cref_VM_VmInfo_f();
+    pub fn cref_VM_VmProfile_f();
+}

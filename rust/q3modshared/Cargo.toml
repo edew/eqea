@@ -1,0 +1,14 @@
+[package]
+name = "q3modshared"
+version = "0.1.0"
+description = "q_shared.c and q_math.c (rust/q3shared) as a static library for the C game modules"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+path = "src/lib.rs"
+
+[dependencies]
+q3shared = { path = "../q3shared" }

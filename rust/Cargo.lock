@@ -368,6 +368,7 @@ dependencies = [
 name = "q3client"
 version = "0.1.0"
 dependencies = [
+ "q3shared",
  "q3vk",
  "qcommon",
 ]
@@ -385,6 +386,13 @@ name = "q3game-mp"
 version = "0.1.0"
 dependencies = [
  "cc",
+ "q3shared",
+]
+
+[[package]]
+name = "q3modshared"
+version = "0.1.0"
+dependencies = [
  "q3shared",
 ]
 
@@ -411,6 +419,7 @@ dependencies = [
 name = "q3server"
 version = "0.1.0"
 dependencies = [
+ "q3shared",
  "qcommon",
 ]
 
@@ -430,10 +439,10 @@ name = "qcommon"
 version = "0.1.0"
 dependencies = [
  "bindgen",
- "cc",
  "miniz_oxide",
  "proptest",
  "q3ref",
+ "q3shared",
 ]
 
 [[package]]

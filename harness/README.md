@@ -153,3 +153,14 @@ clean (system SDL3 3.4.2):
 | One planted bug per module (md4, huffman, msg, cvar, cmd, unzip, files, cm, vm_interpreted) | 9 of 9 caught as mismatches against the upstream oracle |
 | `Q3H_NO_DESKTOP=1 gate.sh x64-vk` | PASS: four.dm_68 min 51.44 / mean 71.27 dB, 0 validation errors; timedemo 1260 frames, 269.7 fps on lavapipe; maps 36/36, warnings identical; net both ways; download |
 | `botmatch.sh x64-vk-asan ... 5` | PASS: 84 frags, 0 sanitizer reports |
+
+### The rest of the C to Rust (build/rust-port-brief.md)
+
+One commit per step, each with differential tests against id's C
+(`upstream/` plus `upstream-patches/`), planted bugs, `gate.sh x64-vk` and a
+5-minute ASan bot match. The full rows are in
+`build/harness-out/port-report.md`.
+
+| Step | four.dm_68 vs ref (min / mean dB) | timedemo frames, lavapipe fps | maps, net, download | validation errors | ASan bot match | Differential tests; planted bugs |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1: common.c, net_chan.c, vm.c, fs_printf.c, q_struct_sizes.c, q_shared.c, q_math.c | 51.44 / 71.27 | 1260, 260.9 | pass | 0 | 67 frags, 0 reports | compare_q_shared (29 tests) and compare_common (12 tests); 30 of 31 planted bugs caught, the survivor equivalent |

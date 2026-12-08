@@ -2313,3 +2313,15 @@ pub unsafe fn handle_for_tests(h: c_int) -> [c_int; 8] {
 pub unsafe fn handle_name_for_tests(h: c_int) -> *const c_char {
     fsh[h as usize].name.as_ptr()
 }
+
+/// FS_Printf (was fs_printf.c, a C variadic): formats into a MAXPRINTMSG
+/// buffer and writes the string to the file.
+unsafe extern "C" fn fs_printf_v(h: FileHandle, fmt: *const c_char, ap: q3shared::VaList) {
+    let mut msg = [0 as c_char; 4096];
+    q3shared::libc::vsnprintf(msg.as_mut_ptr(), msg.len(), fmt, ap);
+    FS_Write(msg.as_ptr() as *const c_void, q3shared::libc::strlen(msg.as_ptr()) as c_int, h);
+}
+
+mod fs_printf_entry {
+    q3shared::variadic!(FS_Printf / 2 => super::fs_printf_v);
+}

@@ -16,6 +16,10 @@
 //!   of exactly MAX_INFO_STRING (BIG_INFO_STRING) characters, which the C
 //!   accepts and writes one byte past its buffer (and the caller's).
 //! - `Info_RemoveKey`'s overlapping `strcpy` is a `memmove`.
+//! - `COM_ParseExt` ends a quoted token of MAX_TOKEN_CHARS or more
+//!   characters (kept to its first MAX_TOKEN_CHARS) with a terminator at
+//!   com_token[MAX_TOKEN_CHARS], one past the C's array, which the C
+//!   writes into whatever follows it; the port's com_token has that byte.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
@@ -168,7 +172,9 @@ pub unsafe extern "C" fn FloatNoSwap(f: *const f32) -> f32 {
 
 // ---- parsing -------------------------------------------------------------
 
-static mut com_token: [c_char; MAX_TOKEN_CHARS] = [0; MAX_TOKEN_CHARS];
+/// One byte longer than the C's: a quoted token of MAX_TOKEN_CHARS or more
+/// characters ends with com_token[MAX_TOKEN_CHARS] = 0 (see the module doc)
+static mut com_token: [c_char; MAX_TOKEN_CHARS + 1] = [0; MAX_TOKEN_CHARS + 1];
 static mut com_parsename: [c_char; MAX_TOKEN_CHARS] = [0; MAX_TOKEN_CHARS];
 static mut com_lines: c_int = 0;
 

@@ -80,6 +80,53 @@ macro_rules! variadic {
     ($name:ident / 3 => $target:path) => { $crate::variadic!(@emit $name, "24", "rcx", $target); };
     ($name:ident / 4 => $target:path) => { $crate::variadic!(@emit $name, "32", "r8", $target); };
     ($name:ident / 5 => $target:path) => { $crate::variadic!(@emit $name, "40", "r9", $target); };
+    // N named general-register arguments plus one struct passed in memory
+    // (on the stack, e.g. netadr_t by value), whose size rounded up to 8 is
+    // MEM: TARGET gets the named arguments, a pointer to the struct, then
+    // the va_list.
+    ($name:ident / 2 + mem 24 => $target:path) => {
+        $crate::variadic!(@emit_mem $name, "16", "rdx", "rcx", "40", $target);
+    };
+    (@emit_mem $name:ident, $gp:literal, $memreg:literal, $apreg:literal, $ovf:literal, $target:path) => {
+        #[no_mangle]
+        #[unsafe(naked)]
+        pub unsafe extern "C" fn $name() {
+            ::core::arch::naked_asm!(
+                "push rbp",
+                "mov rbp, rsp",
+                "sub rsp, 208",
+                "mov [rsp], rdi",
+                "mov [rsp + 8], rsi",
+                "mov [rsp + 16], rdx",
+                "mov [rsp + 24], rcx",
+                "mov [rsp + 32], r8",
+                "mov [rsp + 40], r9",
+                "test al, al",
+                "je 2f",
+                "movaps [rsp + 48], xmm0",
+                "movaps [rsp + 64], xmm1",
+                "movaps [rsp + 80], xmm2",
+                "movaps [rsp + 96], xmm3",
+                "movaps [rsp + 112], xmm4",
+                "movaps [rsp + 128], xmm5",
+                "movaps [rsp + 144], xmm6",
+                "movaps [rsp + 160], xmm7",
+                "2:",
+                "lea r10, [rsp + 176]",
+                concat!("mov dword ptr [r10], ", $gp),
+                "mov dword ptr [r10 + 4], 48",
+                concat!("lea rax, [rbp + ", $ovf, "]"),
+                "mov [r10 + 8], rax",
+                "mov [r10 + 16], rsp",
+                concat!("lea ", $memreg, ", [rbp + 16]"),
+                concat!("mov ", $apreg, ", r10"),
+                "call {t}",
+                "leave",
+                "ret",
+                t = sym $target,
+            )
+        }
+    };
     (@emit $name:ident, $gp:literal, $reg:literal, $target:path) => {
         #[no_mangle]
         #[unsafe(naked)]
@@ -136,6 +183,7 @@ mod tests {
         variadic!(q3shared_test_v1 / 1 => fmt1);
         variadic!(q3shared_test_v3 / 3 => fmt3);
         variadic!(q3shared_test_sum / 1 => sum);
+        variadic!(q3shared_test_mem / 2 + mem 24 => mem);
     }
 
     pub(super) static mut OUT: [c_char; 512] = [0; 512];
@@ -146,6 +194,20 @@ mod tests {
 
     pub(super) unsafe extern "C" fn fmt3(dest: *mut c_char, size: c_int, fmt: *const c_char, ap: VaList) -> c_int {
         crate::libc::vsnprintf(dest, size as usize, fmt, ap)
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    pub struct Big {
+        pub a: u32,
+        pub b: [u8; 14],
+        pub c: u16,
+    }
+
+    pub(super) unsafe extern "C" fn mem(x: c_int, fmt: *const c_char, big: *const Big, ap: VaList) -> c_int {
+        let big = *big;
+        let n = crate::libc::vsnprintf(std::ptr::addr_of_mut!(OUT) as *mut c_char, 512, fmt, ap);
+        x + big.a as c_int + big.b[13] as c_int + big.c as c_int + 1000 * n
     }
 
     /// n pairs of (int, double)
@@ -165,6 +227,7 @@ mod tests {
             pub fn q3shared_test_v1(fmt: *const c_char, ...) -> c_int;
             pub fn q3shared_test_v3(dest: *mut c_char, size: c_int, fmt: *const c_char, ...) -> c_int;
             pub fn q3shared_test_sum(n: c_int, ...) -> f64;
+            pub fn q3shared_test_mem(x: c_int, big: super::Big, fmt: *const c_char, ...) -> c_int;
         }
     }
     use ext::*;
@@ -191,6 +254,11 @@ mod tests {
 
             let s = q3shared_test_sum(7, 1, 0.25f64, 2, 0.25f64, 3, 0.25f64, 4, 0.25f64, 5, 0.25f64, 6, 0.25f64, 7, 0.25f64);
             assert_eq!(s, 28.0 + 7.0 * 0.25);
+            let big = Big { a: 5, b: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], c: 7 };
+            let r = q3shared_test_mem(1, big, c"%d %s %d %d %d %d %g".as_ptr(), 10, c"x".as_ptr(), 11, 12, 13, 14, 1.5f64);
+            let s = CStr::from_ptr(std::ptr::addr_of!(OUT) as *const c_char).to_str().unwrap();
+            assert_eq!(s, "10 x 11 12 13 14 1.5");
+            assert_eq!(r, 1 + 5 + 13 + 7 + 1000 * s.len() as c_int);
             // no vector arguments at all (al = 0)
             let n = q3shared_test_v1(c"%s".as_ptr(), c"x".as_ptr());
             assert_eq!(n, 1);

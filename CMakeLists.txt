@@ -96,11 +96,9 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 
 # --- engine sources shared by client and dedicated server -----------------
 
-# md4, huffman, msg, cvar, cmd, unzip, files, cm_* and vm_interpreted are
-# in rust/qcommon, linked in through q3client and q3server.
-set(QCOMMON
-	qcommon/common.c qcommon/net_chan.c qcommon/vm.c qcommon/q_struct_sizes.c
-	game/q_math.c game/q_shared.c)
+# All of qcommon (common, net_chan, vm, md4, huffman, msg, cvar, cmd,
+# unzip, files, cm_*, vm_interpreted) is in rust/qcommon, and q_shared.c and
+# q_math.c are in rust/q3shared, linked in through q3client and q3server.
 
 # q3_rust_lib(CRATE): an imported static library that cargo builds from
 # rust/CRATE. One per executable, so Rust's runtime is in each just once.
@@ -182,7 +180,7 @@ function(q3_sources out)
 	set(${out} ${l} PARENT_SCOPE)
 endfunction()
 
-q3_sources(CLIENT_SRC ${QCOMMON} ${SERVER} ${BOTLIB} ${UNIX} ${CLIENT}
+q3_sources(CLIENT_SRC ${SERVER} ${BOTLIB} ${UNIX} ${CLIENT}
 	${RENDERER} ${JPEG} ${UNIX_CLIENT})
 add_executable(quake3 ${CLIENT_SRC})
 q3_rust_lib(q3client)
@@ -196,7 +194,7 @@ target_link_libraries(quake3 PRIVATE SDL3::SDL3 ${CMAKE_DL_LIBS} m)
 
 # --- dedicated server -----------------------------------------------------
 
-q3_sources(DED_SRC ${QCOMMON} ${SERVER} ${BOTLIB} ${UNIX}
+q3_sources(DED_SRC ${SERVER} ${BOTLIB} ${UNIX}
 	null/null_client.c null/null_input.c null/null_snddma.c)
 add_executable(q3ded ${DED_SRC})
 target_compile_definitions(q3ded PRIVATE DEDICATED C_ONLY)
@@ -206,7 +204,9 @@ target_link_libraries(q3ded PRIVATE q3server ${Q3_RUST_SYSLIBS})
 
 # --- game modules (native alternatives to the shipped .qvm files) ---------
 
-set(BG game/bg_misc.c game/bg_pmove.c game/bg_slidemove.c game/q_math.c game/q_shared.c)
+# q_shared.c and q_math.c: rust/q3shared, linked in as q3modshared
+set(BG game/bg_misc.c game/bg_pmove.c game/bg_slidemove.c)
+q3_rust_lib(q3modshared)
 set(CGAME
 	cg_consolecmds cg_draw cg_drawtools cg_effects cg_ents cg_event cg_info
 	cg_localents cg_main cg_marks cg_players cg_playerstate cg_predict
@@ -238,7 +238,7 @@ function(q3_module name dir)
 	set_target_properties(${name}_${dir} PROPERTIES PREFIX "" OUTPUT_NAME ${name}${Q3_ARCH}
 		LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/${dir}
 		POSITION_INDEPENDENT_CODE ON)
-	target_link_libraries(${name}_${dir} PRIVATE m)
+	target_link_libraries(${name}_${dir} PRIVATE q3modshared ${Q3_RUST_SYSLIBS} m)
 	if(dir STREQUAL missionpack)
 		target_compile_definitions(${name}_${dir} PRIVATE MISSIONPACK)
 	endif()
@@ -246,7 +246,7 @@ endfunction()
 
 q3_module(qagame baseq3 ${GAME} ${BG})
 q3_module(cgame baseq3 ${CGAME} ${BG})
-q3_module(ui baseq3 ${Q3UI} ui/ui_syscalls.c game/bg_misc.c game/q_math.c game/q_shared.c)
+q3_module(ui baseq3 ${Q3UI} ui/ui_syscalls.c game/bg_misc.c)
 q3_module(qagame missionpack ${GAME} ${BG})
 q3_module(cgame missionpack ${CGAME} cgame/cg_newdraw.c ui/ui_shared.c ${BG})
-q3_module(ui missionpack ${MPUI} ui/ui_syscalls.c game/bg_misc.c game/q_math.c game/q_shared.c)
+q3_module(ui missionpack ${MPUI} ui/ui_syscalls.c game/bg_misc.c)

@@ -37,6 +37,9 @@
 //! - VM_Indent with a negative call level points past its string in the C;
 //!   here it returns the empty end of it.
 //! - VM_StackTrace stops at a frame outside the image.
+//! - OP_ADDF and OP_MULF with two NaN operands give opStack[-1]'s NaN, as
+//!   the engine's -O2 build of the C does (the C's operand order there is
+//!   the compiler's choice: gcc -O0 gives opStack[0]'s).
 //!
 //! The checks on the operand stack and the pc are made once per segment
 //! where they cannot fail, not before every instruction. A segment runs
@@ -147,6 +150,20 @@ const MAX_VMSYSCALL_ARGS: usize = 16;
 /// The ops whose operand is 4 bytes.
 fn has_word_operand(op: c_int) -> bool {
     matches!(op, OP_ENTER | OP_CONST | OP_LOCAL | OP_LEAVE | OP_BLOCK_COPY) || (OP_EQ..=OP_GEF).contains(&op)
+}
+
+/// OP_ADDF and OP_MULF when both operands are NaN: x86's addss/mulss give
+/// the first operand's NaN (quietened), and the engine's -O2 build of the C
+/// puts opStack[-1] first. Rust (like gcc at -O0) may put either first, as
+/// the operations commute; this makes it opStack[-1]. With one NaN or none
+/// the result does not depend on the order.
+#[inline(always)]
+fn nan_first(a: f32, b: f32, r: f32) -> f32 {
+    if a.is_nan() && b.is_nan() {
+        f32::from_bits(a.to_bits() | 0x0040_0000)
+    } else {
+        r
+    }
 }
 
 #[no_mangle]
@@ -790,7 +807,7 @@ pub unsafe extern "C" fn VM_CallInterpreted(vm: *mut vm_t, args: *mut c_int) -> 
 
                 OP_NEGF => setf!(sp, -f!(sp)),
                 OP_ADDF => {
-                    setf!(sp - 1, f!(sp - 1) + f!(sp));
+                    setf!(sp - 1, nan_first(f!(sp - 1), f!(sp), f!(sp - 1) + f!(sp)));
                     sp -= 1;
                 }
                 OP_SUBF => {
@@ -802,7 +819,7 @@ pub unsafe extern "C" fn VM_CallInterpreted(vm: *mut vm_t, args: *mut c_int) -> 
                     sp -= 1;
                 }
                 OP_MULF => {
-                    setf!(sp - 1, f!(sp - 1) * f!(sp));
+                    setf!(sp - 1, nan_first(f!(sp - 1), f!(sp), f!(sp - 1) * f!(sp)));
                     sp -= 1;
                 }
 

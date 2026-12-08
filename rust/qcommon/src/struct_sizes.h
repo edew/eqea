@@ -1,0 +1,15 @@
+/* The headers q_struct_sizes.c checked: build.rs runs bindgen on this and
+   src/struct_sizes.rs asserts the sizes. */
+#include "../game/q_shared.h"
+#include "qfiles.h"
+#include "../botlib/aasfile.h"
+#include "../cgame/tr_types.h"
+#include "../cgame/cg_public.h"
+#include "../game/g_public.h"
+#include "../game/botlib.h"
+#include "../game/be_aas.h"
+#include "../game/be_ai_goal.h"
+#include "../game/be_ai_move.h"
+#include "../game/be_ai_chat.h"
+#include "../game/be_ai_weap.h"
+#include "../ui/ui_public.h"

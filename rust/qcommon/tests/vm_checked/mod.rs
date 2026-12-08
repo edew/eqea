@@ -589,7 +589,7 @@ pub unsafe extern "C" fn VM_CallInterpreted(vm: *mut vm_t, args: *mut c_int) -> 
 
             OP_NEGF => setf!(sp, -f!(sp)),
             OP_ADDF => {
-                setf!(sp - 1, f!(sp - 1) + f!(sp));
+                setf!(sp - 1, nan_first(f!(sp - 1), f!(sp), f!(sp - 1) + f!(sp)));
                 sp -= 1;
             }
             OP_SUBF => {
@@ -601,7 +601,7 @@ pub unsafe extern "C" fn VM_CallInterpreted(vm: *mut vm_t, args: *mut c_int) -> 
                 sp -= 1;
             }
             OP_MULF => {
-                setf!(sp - 1, f!(sp - 1) * f!(sp));
+                setf!(sp - 1, nan_first(f!(sp - 1), f!(sp), f!(sp - 1) * f!(sp)));
                 sp -= 1;
             }
 
@@ -626,4 +626,15 @@ pub unsafe extern "C" fn VM_CallInterpreted(vm: *mut vm_t, args: *mut c_int) -> 
 
     // return the result
     at!(sp)
+}
+
+/// Two NaN operands give opStack[-1]'s, as in the port (see
+/// vm_interpreted.rs).
+#[inline(always)]
+fn nan_first(a: f32, b: f32, r: f32) -> f32 {
+    if a.is_nan() && b.is_nan() {
+        f32::from_bits(a.to_bits() | 0x0040_0000)
+    } else {
+        r
+    }
 }

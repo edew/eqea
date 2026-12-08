@@ -437,6 +437,9 @@ struct Side {
     pointers: Vec<c_int>,
 }
 
+static mut ONE_SYMBOL: qcommon::sys::vmSymbol_s =
+    qcommon::sys::vmSymbol_s { next: std::ptr::null_mut(), symValue: 0, profileCount: 0, symName: [0] };
+
 impl Side {
     fn new(image: &[u8], ninstr: i32, code_len: i32) -> Side {
         // zeros past the image: a load masked to its last bytes, and a
@@ -454,6 +457,9 @@ impl Side {
         vm.instructionPointers = s.pointers.as_mut_ptr();
         vm.instructionPointersLength = ninstr * 4;
         vm.codeLength = code_len;
+        // one symbol, "" at 0, so VM_ValueToSymbol (vm.c, real on both
+        // sides) prints each value as "+value"
+        vm.symbols = std::ptr::addr_of_mut!(ONE_SYMBOL);
         s
     }
 

@@ -1,4 +1,38 @@
 //! q3ded's Rust code in one static library. Its dependencies'
 //! `#[no_mangle]` functions are what the C links against.
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
+#![allow(non_upper_case_globals, non_snake_case)]
+use std::ffi::{c_char, c_int};
+
+pub use q3shared;
 pub use qcommon;
+
+/// common.c's `#ifdef DEDICATED`, decided at run time: this is q3ded.
+#[no_mangle]
+pub static Q3_DEDICATED_BUILD: c_int = 1;
+
+/// The CD key (common.c): "123456789" in the dedicated server.
+#[no_mangle]
+pub static mut cl_cdkey: [c_char; 34] = {
+    let mut k = [0 as c_char; 34];
+    let s = b"123456789";
+    let mut i = 0;
+    while i < s.len() {
+        k[i] = s[i] as c_char;
+        i += 1;
+    }
+    k
+};
+
+// Client functions common.c calls only when Q3_DEDICATED_BUILD is 0, which
+// null_client.c does not provide.
+#[no_mangle]
+pub extern "C" fn CL_ShutdownCGame() {}
+#[no_mangle]
+pub extern "C" fn CL_ShutdownUI() {}
+#[no_mangle]
+pub extern "C" fn CIN_CloseAllVideos() {}
+#[no_mangle]
+pub extern "C" fn UI_usesUniqueCDKey() -> c_int {
+    0
+}

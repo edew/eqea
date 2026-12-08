@@ -23,6 +23,9 @@ const ORACLE: &[&str] = &[
     "qcommon/cm_test.c",
     "qcommon/cm_trace.c",
     "qcommon/vm_interpreted.c",
+    "qcommon/common.c",
+    "qcommon/net_chan.c",
+    "qcommon/vm.c",
     "game/q_shared.c",
     "game/q_math.c",
     "game/q_shared.h",
@@ -109,7 +112,6 @@ fn main() {
         "qcommon/msg.c",
         "game/q_shared.c",
         "qcommon/unzip.c",
-        "qcommon/vm_interpreted.c",
     ];
     let mut b = cc::Build::new();
     b.include(&code)
@@ -169,10 +171,53 @@ fn main() {
     println!("cargo:rerun-if-changed=src/fs_ref.c");
     b.compile("q3ref");
 
+    // common.c, net_chan.c and vm.c, with their own prefix (crename.h):
+    // cref_*, calling the reference above and cref_stubs.c
+    let mut cref = cc::Build::new();
+    cref.include(&code)
+        .include(code.join("qcommon"))
+        .include(code.join("game"))
+        .include(concat!(env!("CARGO_MANIFEST_DIR"), "/src"))
+        .flag("-include")
+        .flag(concat!(env!("CARGO_MANIFEST_DIR"), "/src/crename.h"))
+        .flag("-std=gnu99")
+        .flag("-fno-strict-aliasing")
+        .flag("-fwrapv")
+        .flag("-fsigned-char")
+        .flag("-w")
+        .file("src/cref_stubs.c");
+    for f in ["qcommon/common.c", "qcommon/net_chan.c", "qcommon/vm.c"] {
+        cref.file(code.join(f));
+    }
+    println!("cargo:rerun-if-changed=src/crename.h");
+    println!("cargo:rerun-if-changed=src/cref_stubs.c");
+    println!("cargo:rerun-if-changed=src/platform_stubs.h");
+    cref.compile("q3ref_common");
+
+    // vm_interpreted.c as the engine builds it (-O2, -fwrapv,
+    // -fsigned-char): with two NaN operands, OP_ADDF and OP_MULF give
+    // whichever NaN the compiler put first, and -O0 puts opStack[0] first
+    let mut vmi = cc::Build::new();
+    vmi.include(&code)
+        .include(code.join("qcommon"))
+        .include(code.join("game"))
+        .flag("-include")
+        .flag(concat!(env!("CARGO_MANIFEST_DIR"), "/src/rename.h"))
+        .flag("-std=gnu99")
+        .flag("-fno-strict-aliasing")
+        .flag("-fwrapv")
+        .flag("-fsigned-char")
+        .flag("-w")
+        .flag("-ftrivial-auto-var-init=zero")
+        .opt_level(2)
+        .file(code.join("qcommon/vm_interpreted.c"));
+    vmi.compile("q3ref_vmi");
+
     // What the port's files.rs calls back into, with the names unchanged
     cc::Build::new()
         .include(code.join("qcommon"))
         .include(code.join("game"))
+        .include(concat!(env!("CARGO_MANIFEST_DIR"), "/src"))
         .flag("-std=gnu99")
         .flag("-w")
         .file("src/shim_rust.c")

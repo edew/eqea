@@ -5,6 +5,7 @@
 #include <string.h>
 #include "q_shared.h"
 #include "qcommon.h"
+#include "vm_local.h"
 
 void Com_Memset( void *dest, const int val, const size_t count ) {
 	memset( dest, val, count );
@@ -50,12 +51,23 @@ void QDECL Com_Printf( const char *fmt, ... ) {
 	va_end( ap );
 }
 
+/* As common.c's with developer 1; the Rust side runs with com_developer 1 */
 void QDECL Com_DPrintf( const char *fmt, ... ) {
 	va_list ap;
-	Com_Printf( "[dev] " );
 	va_start( ap, fmt );
 	out_append( fmt, ap );
 	va_end( ap );
+}
+
+/* The Rust side's Com_Printf ends in Sys_Print (shim_rust.c), here */
+void ref_shim_append( const char *msg ) {
+	int n = strlen( msg );
+	if ( n > (int)sizeof( out ) - 1 - outlen ) {
+		n = sizeof( out ) - 1 - outlen;
+	}
+	memcpy( out + outlen, msg, n );
+	outlen += n;
+	out[outlen] = 0;
 }
 
 /* Copies what has been printed since the last call (NUL-terminated,
@@ -103,9 +115,12 @@ static cvar_t cl_running, sv_running;
 cvar_t *com_cl_running = &cl_running;
 cvar_t *com_sv_running = &sv_running;
 
+void ref_rust_set_running( int cl, int sv );
+
 void ref_shim_set_running( int cl, int sv ) {
 	cl_running.integer = cl;
 	sv_running.integer = sv;
+	ref_rust_set_running( cl, sv );
 }
 
 qboolean CL_GameCommand( void ) {
@@ -428,16 +443,23 @@ void Hunk_ClearTempMemory( void ) { }
 
 void S_ClearSoundBuffer( void ) { }
 void Com_StartupVariable( const char *match ) { }
-void Com_ReadCDKey( const char *filename ) { }
-void Com_AppendCDKey( const char *filename ) { }
+/* common.c's, as the reference builds it (cref_*): the port's FS_Startup
+   calls the real one too */
+void cref_Com_ReadCDKey( const char *filename );
+void cref_Com_AppendCDKey( const char *filename );
+void Com_ReadCDKey( const char *filename ) { cref_Com_ReadCDKey( filename ); }
+void Com_AppendCDKey( const char *filename ) { cref_Com_AppendCDKey( filename ); }
 qboolean Com_SafeMode( void ) { return qfalse; }
 
 cvar_t *com_journal;
 fileHandle_t com_journalDataFile;
 qboolean com_fullyInitialized;
 
+void ref_rust_set_fully_initialized( int on );
+
 void ref_shim_set_fully_initialized( int on ) {
 	com_fullyInitialized = on;
+	ref_rust_set_fully_initialized( on );
 }
 
 /* files.c's stream calls, here the reference's own: rename.h makes these
@@ -475,8 +497,11 @@ void *Hunk_Alloc( int size, ha_pref preference ) {
 	return buf;
 }
 
+void ref_rust_hunk_clear( void );
+
 void ref_shim_hunk_clear( void ) {
 	hunk_used = 0;
+	ref_rust_hunk_clear();
 }
 
 int ref_shim_hunk_used( void ) {
@@ -488,15 +513,30 @@ void BotDrawDebugPolygons( void ( *drawPoly )( int color, int numPoints, float *
 	Com_Printf( "[botdraw %d]\n", value );
 }
 
-/* vm.c's, for vm_interpreted.c on both sides (not renamed): no debug
-   output, and with no symbols a value is printed as a number, as vm.c does
-   for a VM without a .map */
+/* vm.c's, for the reference's vm_interpreted.c: no debug output, and
+   VM_ValueToSymbol verbatim (the Rust side has vm.rs's) */
 void VM_Debug( int level ) {
 }
 
 const char *VM_ValueToSymbol( vm_t *vm, int value ) {
-	static char text[MAX_TOKEN_CHARS];
+	vmSymbol_t	*sym;
+	static char		text[MAX_TOKEN_CHARS];
 
-	Com_sprintf( text, sizeof( text ), "%i", value );
+	sym = vm->symbols;
+	if ( !sym ) {
+		return "NO SYMBOLS";
+	}
+
+	// find the symbol
+	while ( sym->next && sym->next->symValue <= value ) {
+		sym = sym->next;
+	}
+
+	if ( value == sym->symValue ) {
+		return sym->symName;
+	}
+
+	Com_sprintf( text, sizeof( text ), "%s+%i", sym->symName, value - sym->symValue );
+
 	return text;
 }
