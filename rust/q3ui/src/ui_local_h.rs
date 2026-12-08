@@ -319,13 +319,6 @@ extern "C" {
         modelSkinName: *const c_char,
     ) -> qboolean;
     ///
-    /// ui_spLevel.c
-    ///
-    pub fn UI_SPLevelMenu_Cache();
-    pub fn UI_SPLevelMenu();
-    pub fn UI_SPLevelMenu_f();
-    pub fn UI_SPLevelMenu_ReInit();
-    ///
     /// ui_rankings.c
     ///
     pub fn Rankings_DrawText(self_: *mut c_void);

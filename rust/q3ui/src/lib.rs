@@ -177,3 +177,5 @@ pub mod ui_gameinfo;
 pub use ui_gameinfo::*;
 pub mod ui_playermodel;
 pub use ui_playermodel::*;
+pub mod ui_splevel;
+pub use ui_splevel::*;
