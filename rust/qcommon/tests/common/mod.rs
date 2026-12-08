@@ -79,8 +79,13 @@ pub unsafe fn fs_reset() {
 /// Builds the tree with default.cfg, productid.txt and files in baseq3,
 /// and starts both file systems on it. The cvars and commands must be up.
 pub unsafe fn fs_start(tag: &str, files: &[(&str, Vec<u8>)]) -> PathBuf {
+    let _ = std::fs::remove_dir_all(root(tag));
+    fs_start_kept(tag, files)
+}
+
+/// fs_start on what is already in the tree.
+pub unsafe fn fs_start_kept(tag: &str, files: &[(&str, Vec<u8>)]) -> PathBuf {
     let r = root(tag);
-    let _ = std::fs::remove_dir_all(&r);
     put(&r, "baseq3/default.cfg", b"// default
 ");
     put(&r, "baseq3/productid.txt", &product_id());

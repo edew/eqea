@@ -451,3 +451,39 @@ int Sys_StreamedRead( void *buffer, int size, int count, fileHandle_t f ) {
 void Sys_StreamSeek( fileHandle_t f, int offset, int origin ) {
 	FS_Seek( f, offset, origin );
 }
+
+/* The hunk: one block, allocated from the top down as h_high is, so that
+   cm_load.c's pointer differences between allocations stay small. Shared
+   by the C and the Rust; tests clear it between maps. */
+#define SHIM_HUNK_SIZE ( 512 << 20 )
+static unsigned char *hunk;
+static int hunk_used;
+
+void *Hunk_Alloc( int size, ha_pref preference ) {
+	void *buf;
+	if ( !hunk ) {
+		hunk = calloc( 1, SHIM_HUNK_SIZE );
+	}
+	size = ( size + 31 ) & ~31;
+	if ( size < 0 || hunk_used + size > SHIM_HUNK_SIZE ) {
+		fprintf( stderr, "Hunk_Alloc failed on %i\n", size );
+		abort();
+	}
+	hunk_used += size;
+	buf = hunk + SHIM_HUNK_SIZE - hunk_used;
+	memset( buf, 0, size );
+	return buf;
+}
+
+void ref_shim_hunk_clear( void ) {
+	hunk_used = 0;
+}
+
+int ref_shim_hunk_used( void ) {
+	return hunk_used;
+}
+
+/* The bot library's debug polygons: printed, so both sides can be compared */
+void BotDrawDebugPolygons( void ( *drawPoly )( int color, int numPoints, float *points ), int value ) {
+	Com_Printf( "[botdraw %d]\n", value );
+}

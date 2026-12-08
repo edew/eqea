@@ -3,3 +3,5 @@
 #include "q_shared.h"
 #include "qcommon.h"
 #include "unzip.h"
+#include "cm_local.h"
+#include "cm_patch.h"
