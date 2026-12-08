@@ -13,7 +13,8 @@
 //! server commands (cs, cp, print, chat, scores, tinfo, map_restart,
 //! remapShader, voice chats ...), edits to the snapshots (the player's
 //! stats, ammo, powerups, rewards, pm_type, follow mode, events; entity
-//! events), key and mouse events, CG_CROSSHAIR_PLAYER / CG_LAST_ATTACKER,
+//! events, entity types: movers, beams, portals, speakers, grapples, team
+//! bases, event entities), key and mouse events, CG_CROSSHAIR_PLAYER / CG_LAST_ATTACKER,
 //! and vid_restart (CG_SHUTDOWN, a fresh module, CG_INIT). After every call
 //! into a module the two are compared: every syscall it made, normalised
 //! (strings, vectors and the structs it hands the renderer by content,
@@ -879,10 +880,16 @@ fn gen_event(rng: &mut Rng, mp: bool) -> i32 {
 
 /// An event's parameter: for EV_GENERAL_SOUND and EV_GLOBAL_SOUND a sound
 /// the configstrings name (CS_SOUNDS + 0 is always empty, and an empty
-/// name is fatal in the sound system), else a small number.
+/// name is fatal in the sound system); for EV_GLOBAL_TEAM_SOUND any GTS_
+/// and for EV_OBITUARY any MOD_ (and one past them); else a small number
+/// (EV_FOOTSTEP's indexes footsteps[FOOTSTEP_TOTAL]).
 fn gen_parm(rng: &mut Rng, event: i32, sounds: &[i32]) -> i32 {
     if (event == 45 || event == 46) && !sounds.is_empty() {
         *rng.pick(sounds)
+    } else if event == 47 {
+        rng.range(0, 14) as i32
+    } else if event == 60 {
+        rng.range(0, 29) as i32
     } else {
         rng.range(0, 7) as i32
     }
@@ -893,7 +900,7 @@ fn gen_parm(rng: &mut Rng, event: i32, sounds: &[i32]) -> i32 {
 fn perturb(rng: &mut Rng, mp: bool, s: &mut demo::Snap, sounds: &[i32]) {
     let (health, holdable, weapons, armor) = if mp { (0, 1, 3, 4) } else { (0, 1, 2, 3) };
     let ps = &mut s.ps;
-    match rng.below(18) {
+    match rng.below(20) {
         0 => ps.stats[health] = rng.range(-40, 200) as i32,
         1 => ps.stats[armor] = rng.range(0, 200) as i32,
         2 => ps.stats[weapons] = rng.below(1 << 11) as i32 | 2,
@@ -930,6 +937,62 @@ fn perturb(rng: &mut Rng, mp: bool, s: &mut demo::Snap, sounds: &[i32]) {
                 let e = &mut s.ents[i];
                 let ev = gen_event(rng, mp);
                 e.event = ((e.event & 0x300) + 0x100) & 0x300 | ev;
+                e.eventParm = gen_parm(rng, ev, sounds);
+            }
+        }
+        17 => {
+            // an entity turned into another type for a snapshot: those
+            // four.dm_68 never has (movers, beams, portals, speakers,
+            // grapples, team bases; triggers and invisible ones), or an
+            // event entity (ET_EVENTS + the event). Not ET_PLAYER, ET_ITEM
+            // or ET_MISSILE: they index clientinfo, bg_itemlist and
+            // cg_weapons by fields another type does not keep in range.
+            if !s.ents.is_empty() {
+                let i = rng.below(s.ents.len() as u64) as usize;
+                let e = &mut s.ents[i];
+                if rng.chance(0.3) {
+                    let ev = gen_event(rng, mp);
+                    e.eType = 13 + ev;
+                    e.eventParm = gen_parm(rng, ev, sounds);
+                } else {
+                    e.eType = *rng.pick(&[0, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+                    if rng.chance(0.5) {
+                        e.modelindex = rng.range(0, 3) as i32;
+                    }
+                    if rng.chance(0.5) {
+                        e.clientNum = rng.range(0, 3) as i32;
+                    }
+                    // obelisk and harvester states, colours, lights, sounds
+                    if rng.chance(0.4) {
+                        e.frame = rng.range(0, 2) as i32;
+                    }
+                    if rng.chance(0.3) {
+                        e.modelindex2 = rng.range(0, 255) as i32;
+                    }
+                    if rng.chance(0.2) {
+                        e.constantLight = rng.next() as u32 as i32;
+                    }
+                    if rng.chance(0.2) && !sounds.is_empty() {
+                        e.loopSound = *rng.pick(sounds);
+                    }
+                    // something riding it
+                    let n = e.number;
+                    if e.eType == 4 && rng.chance(0.5) {
+                        let j = rng.below(s.ents.len() as u64) as usize;
+                        s.ents[j].groundEntityNum = n;
+                    }
+                }
+            }
+        }
+        18 => {
+            // the player's own events through EF_PLAYER_EVENT entities
+            if !s.ents.is_empty() {
+                let i = rng.below(s.ents.len() as u64) as usize;
+                let e = &mut s.ents[i];
+                let ev = gen_event(rng, mp);
+                e.eType = 13 + ev;
+                e.eFlags |= 0x10;
+                e.otherEntityNum = s.ps.clientNum;
                 e.eventParm = gen_parm(rng, ev, sounds);
             }
         }
