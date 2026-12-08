@@ -158,7 +158,7 @@ add_executable(quake3 ${CMAKE_BINARY_DIR}/quake3_empty.c)
 q3_rust_lib(q3client)
 target_link_libraries(quake3 PRIVATE q3client ${Q3_RUST_SYSLIBS})
 # There is no OpenGL: the renderer's GL 1.x calls go to q3vk, which
-# implements them on Vulkan. Only the GL headers are needed, for the types.
+# implements them on Vulkan.
 target_compile_definitions(quake3 PRIVATE USE_SDL)
 target_link_libraries(quake3 PRIVATE SDL3::SDL3 ${CMAKE_DL_LIBS} m)
 
