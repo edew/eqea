@@ -399,6 +399,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "q3cgame"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "q3shared",
+]
+
+[[package]]
+name = "q3cgame-mp"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "q3shared",
+]
+
+[[package]]
 name = "q3client"
 version = "0.1.0"
 dependencies = [

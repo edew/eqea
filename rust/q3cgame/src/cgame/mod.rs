@@ -1,0 +1,133 @@
+//! The client game module (cgame), baseq3 or missionpack, ported from
+//! code/cgame one C file at a time. Built twice: by `q3cgame` (baseq3) and
+//! by `q3cgame-mp` (Team Arena: `cfg(missionpack)`, the C's MISSIONPACK),
+//! which both include this directory.
+//!
+//! Conventions (see rust/PORTING.md for the general rules; the same as
+//! q3game's):
+//! - Every C file is one module with the C file's name; every C header is
+//!   one module named after it with `_h` (cg_local.h is `cg_local_h`). Each
+//!   module starts with `use super::*;`: this file re-exports every module,
+//!   so the C's global names resolve as they do in C.
+//! - A C function with external linkage is
+//!   `#[no_mangle] pub unsafe extern "C" fn` with the C's name and
+//!   signature; a `static` C function is a private `unsafe fn`. Globals
+//!   with external linkage are `#[no_mangle] pub static mut`. The engine
+//!   needs only dllEntry and vmMain; the rest are exported so the C still
+//!   in the module links against them and the tests can find them.
+//! - While a C file is not ported it is compiled into the module (build.rs
+//!   lists it) and its module here holds only `extern "C"` declarations of
+//!   the functions and globals it defines (bindgen's, from cg_local.h).
+//!   Porting the file replaces that module with the port and takes the file
+//!   out of build.rs.
+//! - A variadic function defined here (CG_Printf, ...) is defined with
+//!   `q3shared::variadic!` inside a private submodule.
+//! - Vectors are raw pointers (`*mut vec_t`), as in C: the macros of
+//!   q_shared.h (VectorCopy, DotProduct, ...) are functions on pointers.
+//! - bg_misc.c, bg_pmove.c and bg_slidemove.c are the ports in rust/q3bg,
+//!   shared with q3game.
+//!
+//! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
+//! replaces is Copyright (C) 1999-2005 Id Software, Inc.
+
+pub use std::ffi::{c_char, c_double, c_float, c_int, c_long, c_schar, c_short, c_uchar, c_uint, c_ulong, c_ushort, c_void};
+pub use std::ptr::{addr_of, addr_of_mut, null, null_mut};
+
+pub use q3shared::libc::*;
+pub use q3shared::q_math::*;
+pub use q3shared::q_shared::*;
+pub use q3shared::q_shared::{com_sprintf as Com_sprintf, va_ as va};
+pub use q3shared::{c, c_dtoi, c_ftoi, VaList};
+
+// ---- the headers ----
+// shared with qagame: rust/q3bg
+#[path = "../../../q3bg/bg_local_h.rs"]
+pub mod bg_local_h;
+#[path = "../../../q3bg/bg_public_h.rs"]
+pub mod bg_public_h;
+#[path = "../../../q3bg/q_shared_h.rs"]
+pub mod q_shared_h;
+#[path = "../../../q3bg/surfaceflags_h.rs"]
+pub mod surfaceflags_h;
+
+pub mod cg_local_h;
+pub mod cg_public_h;
+pub mod keycodes_h;
+pub mod menudef_h;
+pub mod tr_types_h;
+pub mod ui_shared_h;
+
+pub use bg_local_h::*;
+pub use bg_public_h::*;
+pub use cg_local_h::*;
+pub use cg_public_h::*;
+pub use keycodes_h::*;
+pub use menudef_h::*;
+pub use q_shared_h::*;
+pub use surfaceflags_h::*;
+pub use tr_types_h::*;
+pub use ui_shared_h::*;
+
+// Names both q3shared and q_shared.h define: the header's, except the
+// vector indexes, which are q3shared's usize.
+pub use q3shared::q_math::{PITCH, ROLL, YAW};
+pub use q3shared::q_shared::Q_COLOR_ESCAPE;
+pub use q_shared_h::{
+    BIG_INFO_KEY, BIG_INFO_STRING, BIG_INFO_VALUE, ERR_DROP, ERR_FATAL, MAX_INFO_KEY, MAX_INFO_STRING,
+    MAX_INFO_VALUE, MAX_QPATH, MAX_TOKEN_CHARS, NUMVERTEXNORMALS,
+};
+
+// ---- bg_*.c: the ports in rust/q3bg ----
+#[path = "../../../q3bg/bg_misc.rs"]
+pub mod bg_misc;
+pub use bg_misc::*;
+#[path = "../../../q3bg/bg_pmove.rs"]
+pub mod bg_pmove;
+pub use bg_pmove::*;
+#[path = "../../../q3bg/bg_slidemove.rs"]
+pub mod bg_slidemove;
+pub use bg_slidemove::*;
+
+// ---- the C files: ported, or extern declarations while still C ----
+pub mod cg_consolecmds;
+pub use cg_consolecmds::*;
+pub mod cg_draw;
+pub use cg_draw::*;
+pub mod cg_drawtools;
+pub use cg_drawtools::*;
+pub mod cg_effects;
+pub use cg_effects::*;
+pub mod cg_ents;
+pub use cg_ents::*;
+pub mod cg_event;
+pub use cg_event::*;
+pub mod cg_info;
+pub use cg_info::*;
+pub mod cg_localents;
+pub use cg_localents::*;
+pub mod cg_main;
+pub use cg_main::*;
+pub mod cg_marks;
+pub use cg_marks::*;
+#[cfg(missionpack)]
+pub mod cg_newdraw;
+#[cfg(missionpack)]
+pub use cg_newdraw::*;
+pub mod cg_players;
+pub use cg_players::*;
+pub mod cg_playerstate;
+pub use cg_playerstate::*;
+pub mod cg_predict;
+pub use cg_predict::*;
+pub mod cg_scoreboard;
+pub use cg_scoreboard::*;
+pub mod cg_servercmds;
+pub use cg_servercmds::*;
+pub mod cg_snapshot;
+pub use cg_snapshot::*;
+pub mod cg_syscalls;
+pub use cg_syscalls::*;
+pub mod cg_view;
+pub use cg_view::*;
+pub mod cg_weapons;
+pub use cg_weapons::*;
