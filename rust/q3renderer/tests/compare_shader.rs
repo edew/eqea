@@ -430,3 +430,362 @@ fn missionpack_shaders() {
     r.shutdown(true);
     eprintln!("missionpack: {} shaders, {} images, {} log lines equal", names.len(), images.len(), r.lines.get());
 }
+
+/// A shader script added in front of the paks' (scripts/zz_synth.shader):
+/// every general and stage keyword the C knows, each with its parameters
+/// missing, unknown ones, bad values, and the limits (stages, deforms,
+/// tcMods), so the parser's every path runs; then each registered in each
+/// lightmap mode, and the iterators the collapse and fast-path code picks.
+const SYNTH_SHADERS: &str = r#"
+// general keywords
+synth/general
+{
+	qer_editorimage textures/base_wall/c_met5_2.tga
+	q3map_sun 1 1 1 100 45 45
+	surfaceparm nolightmap
+	surfaceparm water
+	surfaceparm bogusparm
+	surfaceparm
+	tessSize 64
+	clampTime 7.5
+	nomipmaps
+	nopicmip
+	polygonOffset
+	entityMergable
+	light 1
+	cull none
+	sort 7
+	bogusgeneral 1 2 3
+	{
+		map textures/base_wall/c_met5_2.tga
+	}
+}
+synth/clamptime_empty
+{
+	clampTime
+	cull twosided
+	sort portal
+	{ map $whiteimage }
+}
+synth/culls
+{
+	cull disable
+	cull back
+	cull backside
+	cull backsided
+	cull sideways
+	cull
+	sort sky
+	{ map *white }
+}
+synth/sorts1 { sort opaque { map *white } }
+synth/sorts2 { sort decal { map *white } }
+synth/sorts3 { sort seeThrough { map *white } }
+synth/sorts4 { sort banner { map *white } }
+synth/sorts5 { sort additive { map *white } }
+synth/sorts6 { sort nearest { map *white } }
+synth/sorts7 { sort underwater { map *white } }
+synth/sorts8 { sort 3.25 { map *white } }
+synth/sorts9 { sort { map *white } }
+synth/fog
+{
+	fogParms ( 0.5 0.25 0.125 ) 300
+	surfaceparm fog
+}
+synth/fog_bad1 { fogParms 0.5 0.25 0.125 300 }
+synth/fog_bad2 { fogParms ( 0.5 0.25 ) }
+synth/fog_bad3 { fogParms ( 0.5 0.25 0.125 ) }
+synth/portal { portal { map *white alphaGen portal 512 } }
+synth/sky
+{
+	skyParms env/space1 512 env/xnight2
+	surfaceparm sky
+	{ map $lightmap }
+}
+synth/sky_half { skyParms - }
+synth/sky_none { skyParms }
+synth/sky_cloud { skyParms - 0 - }
+synth/sky_bad { skyParms env/nosuch 128 env/nosuch }
+synth/deforms
+{
+	deformVertexes wave 100 sin 0 1 0 1
+	deformVertexes normal 0.5 2
+	deformVertexes bulge 1 2 3
+	deformVertexes move 1 2 3 sin 0 1 0 1
+	{ map *white }
+}
+synth/deforms_many
+{
+	deformVertexes autosprite
+	deformVertexes autosprite2
+	deformVertexes projectionShadow
+	deformVertexes text3
+	deformVertexes text0
+}
+synth/deforms_bad
+{
+	deformVertexes wave 0 sin 0 1 0 1
+	deformVertexes bogus
+	deformVertexes
+}
+synth/deforms_missing1 { deformVertexes wave }
+synth/deforms_missing2 { deformVertexes bulge 1 }
+synth/deforms_missing3 { deformVertexes move 1 2 }
+synth/deforms_missing4 { deformVertexes normal 1 }
+synth/deforms_missing5 { deformVertexes wave 100 bogusfunc 0 1 0 1 }
+synth/deforms_missing6 { deformVertexes wave 100 sin 0 1 }
+synth/deforms_missing7 { deformVertexes move 1 2 3 }
+synth/waves
+{
+	{
+		map *white
+		rgbGen wave square 0 1 0.5 2
+		alphaGen wave triangle 0.1 0.9 0 1
+	}
+	{
+		map *white
+		rgbGen wave sawtooth 0 1 0 1
+		alphaGen wave inversesawtooth 0 1 0 1
+		blendfunc add
+	}
+	{
+		map *white
+		rgbGen wave noise 0 1 0 1
+		alphaGen wave bogus 0 1 0 1
+		blendfunc filter
+	}
+}
+synth/stage_maps
+{
+	{ clampmap textures/base_wall/c_met5_2.tga }
+	{ clampmap }
+	{ map }
+	{ map $lightmap tcGen lightmap }
+	{ map no/such/image.tga }
+	{ clampmap no/such/image.tga }
+	{ animMap 5 textures/sfx/flame1.tga textures/sfx/flame2.tga textures/sfx/flame3.tga textures/sfx/flame4.tga textures/sfx/flame5.tga textures/sfx/flame6.tga textures/sfx/flame7.tga textures/sfx/flame8.tga textures/sfx/flame1.tga textures/sfx/flame2.tga }
+}
+synth/stage_more
+{
+	{ animMap }
+	{ animMap 2 no/such/a.tga }
+	{ videoMap video/idlogo.roq }
+	{ videoMap }
+	{ map *white alphaFunc GT0 }
+	{ map *white alphaFunc LT128 depthfunc equal }
+	{ map *white alphaFunc GE128 depthfunc lequal }
+	{ map *white alphaFunc bogus depthfunc bogus }
+}
+synth/stage_params
+{
+	{ map *white alphaFunc }
+	{ map *white depthfunc }
+	{ map *white detail blendfunc blend }
+	{ map *white blendfunc }
+	{ map *white blendfunc GL_ONE }
+	{ map *white blendfunc GL_ONE_MINUS_DST_COLOR GL_ONE_MINUS_SRC_COLOR }
+	{ map *white blendfunc GL_DST_ALPHA GL_DST_ALPHA }
+	{ map *white blendfunc GL_ONE_MINUS_DST_ALPHA GL_ONE_MINUS_DST_ALPHA }
+}
+synth/stage_params2
+{
+	{ map *white blendfunc GL_SRC_ALPHA_SATURATE GL_SRC_COLOR }
+	{ map *white blendfunc GL_BOGUS GL_BOGUS }
+	{ map *white rgbGen }
+	{ map *white rgbGen wave }
+	{ map *white rgbGen const ( 0.5 0.25 1 ) alphaGen const 0.75 }
+	{ map *white rgbGen const 0.5 0.25 1 }
+	{ map *white rgbGen const ( 0.5 0.25 }
+	{ map *white rgbGen identity alphaGen identity }
+}
+synth/stage_params3
+{
+	{ map *white rgbGen identityLighting alphaGen entity }
+	{ map *white rgbGen entity alphaGen oneMinusEntity }
+	{ map *white rgbGen oneMinusEntity alphaGen vertex }
+	{ map *white rgbGen vertex alphaGen lightingSpecular }
+	{ map *white rgbGen exactVertex alphaGen oneMinusVertex }
+	{ map *white rgbGen lightingDiffuse alphaGen portal }
+	{ map *white rgbGen oneMinusVertex alphaGen bogus }
+	{ map *white rgbGen bogus alphaGen }
+}
+synth/stage_params4
+{
+	{ map *white alphaGen wave }
+	{ map *white tcGen environment }
+	{ map *white tcGen texture }
+	{ map *white tcGen base }
+	{ map *white tcGen vector ( 0.01 0 0 ) ( 0 0.01 0 ) }
+	{ map *white tcGen vector ( 0.01 0 0 ) }
+	{ map *white tcGen bogus }
+	{ map *white texgen }
+}
+synth/tcmods
+{
+	{
+		map *white
+		tcMod turb 0 0.25 0 0.5
+		tcMod scale 2 3
+		tcMod scroll 0.5 -0.25
+		tcMod stretch sin 1 0.5 0 1
+	}
+	{
+		map *white
+		tcMod transform 1 0.5 0.25 1 0.1 0.2
+		tcMod rotate 33
+		tcMod entityTranslate
+		tcMod bogus
+	}
+	{ map *white tcMod }
+	{ map *white tcMod turb 0 }
+	{ map *white tcMod scale 2 }
+	{ map *white tcMod scroll 1 }
+	{ map *white tcMod stretch sin 1 }
+	{ map *white tcMod transform 1 0.5 0.25 }
+}
+synth/tcmods2
+{
+	{ map *white tcMod rotate }
+	{ map *white depthwrite bogusstage 1 }
+	{ map *white tcMod turb 0 1 2 }
+}
+// (no shader with more than MAX_SHADER_STAGES stages: the C writes past
+// stages[]; the port stops with a warning)
+synth/no_close_stage
+{
+	{ map *white
+synth/collapse_add
+{
+	{ map textures/base_wall/c_met5_2.tga }
+	{ map $lightmap blendfunc add }
+}
+synth/collapse_filter
+{
+	{ map $lightmap rgbGen identity }
+	{ map textures/base_wall/c_met5_2.tga blendfunc filter rgbGen identity }
+}
+synth/collapse_waves
+{
+	{ map textures/base_wall/c_met5_2.tga rgbGen wave sin 0 1 0 1 }
+	{ map $lightmap blendfunc filter rgbGen wave sin 0 1 0 2 }
+}
+synth/collapse_awaves
+{
+	{ map textures/base_wall/c_met5_2.tga alphaGen wave sin 0 1 0 1 }
+	{ map $lightmap blendfunc filter alphaGen wave sin 0 1 0 2 }
+}
+synth/collapse_tcmods
+{
+	{ map textures/base_wall/c_met5_2.tga tcMod scroll 1 1 }
+	{ map $lightmap blendfunc GL_DST_COLOR GL_ZERO }
+}
+synth/vertexlit
+{
+	{ map textures/base_wall/c_met5_2.tga rgbGen lightingDiffuse }
+}
+synth/lightmapped
+{
+	{ map $lightmap rgbGen identity }
+	{ map textures/base_wall/c_met5_2.tga blendfunc GL_DST_COLOR GL_ZERO rgbGen identity }
+}
+synth/detail_only
+{
+	{ map textures/base_wall/c_met5_2.tga detail }
+	{ map $lightmap blendfunc filter }
+	{ map *white detail blendfunc GL_DST_COLOR GL_SRC_COLOR }
+}
+synth/missing_brace
+	map *white
+}
+synth/z_too_many_tcmods
+{
+	{
+		map *white
+		tcMod scale 1 1
+		tcMod scale 1 1
+		tcMod scale 1 1
+		tcMod scale 1 1
+		tcMod scale 1 1
+	}
+}
+"#;
+
+fn synth_shader_names() -> Vec<String> {
+    let mut v: Vec<String> = SYNTH_SHADERS
+        .lines()
+        .filter(|l| l.starts_with("synth/"))
+        .map(|l| l.split_whitespace().next().unwrap().to_string())
+        .collect();
+    v.push("synth/no_such".into());
+    v
+}
+
+fn synth_script(label: &str, cvars: &[(&str, &str)], gl: impl FnOnce(&mut oracle::TestGlConfig)) {
+    let _g = lock();
+    oracle::pak::overlay_add("scripts/zz_synth.shader", SYNTH_SHADERS.as_bytes().to_vec());
+    let Some(r) = start_gl(cvars, gl, false) else {
+        oracle::pak::overlay_clear();
+        return;
+    };
+    load_q3dm1(&r);
+    let names = synth_shader_names();
+    for lm in [LIGHTMAP_NONE, LIGHTMAP_2D, LIGHTMAP_BY_VERTEX, LIGHTMAP_WHITEIMAGE, 0, 2] {
+        for mip in [true, false] {
+            register_all(&r, &names, lm, mip, &format!("{label} synth {lm} {mip}"), &load_q3dm1);
+        }
+    }
+    r.cmd("shaderlist");
+    // handles out of range
+    for h in [-1, 0, 1, 16383, 16384, 1 << 20] {
+        let mut v = [0; 2];
+        r.each(&format!("R_GetShaderByHandle {h}"), |s| unsafe {
+            let sh = if s == SIDE_RUST {
+                q3renderer::tr_shader::R_GetShaderByHandle(h)
+            } else {
+                ref_R_GetShaderByHandle(h)
+            };
+            v[s as usize] = (*sh).index;
+        });
+        assert_eq!(v[0], v[1], "R_GetShaderByHandle {h}");
+    }
+    // a shader registered between adding a scene's surfaces and drawing
+    // them: SortNewShader renumbers the queued draw surfaces
+    let white = r.register_shader("white");
+    r.frame("new shader mid-frame", |re| unsafe {
+        re.DrawStretchPic.unwrap()(0.0, 0.0, 10.0, 10.0, 0.0, 0.0, 1.0, 1.0, white);
+        let mut fd = refdef([0.0, 0.0, 64.0], [0.0, 0.0, 0.0], 100);
+        fd.rdflags = 0;
+        re.ClearScene.unwrap()();
+        re.RenderScene.unwrap()(&fd);
+        re.RegisterShader.unwrap()(c"synth/sorts1".as_ptr());
+        re.RegisterShader.unwrap()(c"textures/gothic_block/blocks18c".as_ptr());
+        re.DrawStretchPic.unwrap()(10.0, 0.0, 10.0, 10.0, 0.0, 0.0, 1.0, 1.0, white);
+    });
+    state::compare_state(&format!("{label} after the frame"));
+    r.shutdown(true);
+    oracle::pak::overlay_clear();
+    eprintln!("{label}: {} synthetic shaders, {} log lines equal", names.len(), r.lines.get());
+}
+
+extern "C" {
+    fn ref_R_GetShaderByHandle(h: qhandle_t) -> *mut shader_t;
+}
+
+#[test]
+fn synth_script_default() {
+    synth_script("default", &[], |_| {});
+}
+
+#[test]
+fn synth_script_vertex_light_no_multitexture() {
+    synth_script("vertex light", &[("r_vertexLight", "1")], |g| {
+        g.multitexture = 0;
+        g.hardwareType = GLHW_RAGEPRO as i32;
+        g.driverType = GLDRV_VOODOO as i32;
+    });
+}
+
+#[test]
+fn synth_script_no_env_add() {
+    synth_script("no env add", &[("r_detailTextures", "0")], |g| g.textureEnvAdd = 0);
+}

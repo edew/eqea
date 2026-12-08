@@ -361,13 +361,30 @@ fn describe(regs: &[(usize, usize, String)], off: usize) -> String {
 fn diff_words(a: &[u8], b: &[u8], ra: &Side, rb: &Side, max: usize) -> Vec<(usize, u64, u64)> {
     let mut out = Vec::new();
     let n = a.len().min(b.len());
+    // the 8 bytes at `p` are equal, or pointers to the same place
+    let same = |p: usize| -> bool {
+        if p + 8 > n {
+            return a[p..n] == b[p..n];
+        }
+        let x = u64::from_ne_bytes(a[p..p + 8].try_into().unwrap());
+        let y = u64::from_ne_bytes(b[p..p + 8].try_into().unwrap());
+        if x == y {
+            return true;
+        }
+        let (px, py) = (ra.reloc(x as usize), rb.reloc(y as usize));
+        px.is_some() && px == py
+    };
+    let half = |p: usize| a[p..p + 4] == b[p..p + 4];
     let mut o = 0;
     while o + 8 <= n && out.len() < max {
-        let x = u64::from_ne_bytes(a[o..o + 8].try_into().unwrap());
-        let y = u64::from_ne_bytes(b[o..o + 8].try_into().unwrap());
-        if x != y {
-            let (px, py) = (ra.reloc(x as usize), rb.reloc(y as usize));
-            if px.is_none() || px != py {
+        if !same(o) {
+            // or two pointers on 4-byte boundaries (the render command
+            // list packs its commands on 4 bytes)
+            let lo = half(o) || (o >= 4 && same(o - 4));
+            let hi = half(o + 4) || same(o + 4);
+            if !(lo && hi) {
+                let x = u64::from_ne_bytes(a[o..o + 8].try_into().unwrap());
+                let y = u64::from_ne_bytes(b[o..o + 8].try_into().unwrap());
                 out.push((o, x, y));
             }
         }
