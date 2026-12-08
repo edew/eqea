@@ -15,7 +15,6 @@
 // compares defined behaviour while the file is still C.
 const C_FILES: &[&str] = &[
     "cg_draw.c",
-    "cg_ents.c",
     "cg_event.c",
     "cg_main.c",
     "cg_players.c",
