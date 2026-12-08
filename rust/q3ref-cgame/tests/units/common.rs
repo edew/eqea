@@ -23,6 +23,10 @@ pub use proptest::prelude::*;
 static LOG: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// Answers for syscalls that return something, by number.
 static ANSWERS: Mutex<Vec<(c_int, isize)>> = Mutex::new(Vec::new());
+/// Cvars for CG_CVAR_VARIABLESTRINGBUFFER.
+static CVARS: Mutex<Vec<(String, Vec<u8>)>> = Mutex::new(Vec::new());
+/// Names (substrings) the renderer and sound system do not find.
+static MISSING: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// One test at a time: the modules' globals and the log are shared.
 static SERIAL: Mutex<()> = Mutex::new(());
 
@@ -39,6 +43,46 @@ pub fn answer(num: c_int, value: isize) {
     let mut a = ANSWERS.lock().unwrap();
     a.retain(|&(n, _)| n != num);
     a.push((num, value));
+}
+
+pub fn set_cvar(name: &str, value: &[u8]) {
+    let mut c = CVARS.lock().unwrap();
+    c.retain(|(n, _)| !n.eq_ignore_ascii_case(name));
+    c.push((name.to_string(), value.to_vec()));
+}
+
+/// Registrations of names containing one of these fail (handle 0).
+pub fn set_missing(names: &[&str]) {
+    *MISSING.lock().unwrap() = names.iter().map(|s| s.to_string()).collect();
+}
+
+/// A handle for a registered name: a hash, or 0 when it is missing.
+fn handle(name: &[u8]) -> isize {
+    let n = String::from_utf8_lossy(name).to_lowercase();
+    if MISSING.lock().unwrap().iter().any(|m| n.contains(m.as_str())) {
+        return 0;
+    }
+    (n.bytes().fold(7u32, |h, c| h.wrapping_mul(31).wrapping_add(c as u32)) % 5000 + 1) as isize
+}
+
+/// Writes configstrings into a gameState_t (stringOffsets[1024],
+/// stringData[16000], dataCount), as CL_ParseGamestate leaves it: offset
+/// 0 is the empty string.
+pub unsafe fn write_gamestate(gs: *mut u8, cs: &[(usize, Vec<u8>)]) {
+    let offsets = gs as *mut c_int;
+    let data = gs.add(4096);
+    std::ptr::write_bytes(gs, 0, 4096 + 16000 + 4);
+    let mut count = 1usize;
+    for (i, s) in cs {
+        let s: Vec<u8> = s.iter().copied().filter(|&c| c != 0).collect();
+        if s.is_empty() || count + s.len() + 1 > 16000 {
+            continue;
+        }
+        *offsets.add(*i) = count as c_int;
+        std::ptr::copy_nonoverlapping(s.as_ptr(), data.add(count), s.len());
+        count += s.len() + 1;
+    }
+    *(gs.add(4096 + 16000) as *mut c_int) = count as c_int;
 }
 
 pub unsafe fn cstr(p: isize) -> String {
@@ -68,7 +112,29 @@ unsafe extern "C" fn handler(args: *mut isize) -> isize {
     let i = |k: usize| a[k] as c_int;
     let line = match n {
         0 => format!("print {}", cstr(a[1])),
-        1 => format!("error {}", cstr(a[1])),
+        1 => {
+            // the engine would longjmp out of the module; nothing to return to
+            eprintln!("the module called CG_ERROR: {}", cstr(a[1]));
+            std::process::abort();
+        }
+        6 => {
+            let name = CStr::from_ptr(a[1] as *const c_char).to_string_lossy().into_owned();
+            let v = CVARS.lock().unwrap().iter().find(|(n, _)| n.eq_ignore_ascii_case(&name)).map(|(_, v)| v.clone()).unwrap_or_default();
+            let size = i(3) as usize;
+            if size > 0 {
+                let k = v.len().min(size - 1);
+                std::ptr::copy_nonoverlapping(v.as_ptr(), a[2] as *mut u8, k);
+                *(a[2] as *mut u8).add(k) = 0;
+            }
+            format!("cvar_variablestringbuffer {name:?} {size}")
+        }
+        17 => "updatescreen".into(),
+        34 | 37 | 38 | 39 | 57 => {
+            let name = CStr::from_ptr(a[1] as *const c_char).to_bytes().to_vec();
+            let h = handle(&name);
+            LOG.lock().unwrap().push(format!("register({n}) {:?} {} = {h}", String::from_utf8_lossy(&name), if n == 34 { i(2) } else { 0 }));
+            return h;
+        }
         45 => format!("setcolor {}", floats(a[1], 4)),
         46 => format!(
             "stretchpic {} {} {} {} {} {} {} {} {}",

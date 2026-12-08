@@ -37,8 +37,9 @@ pub fn demangle(name: &str) -> String {
     // v0 mangling (`_RNvNtNtCs..._6q3game4game8g_target22target_location_linkup`):
     // the name ends with its last identifier, `<len><ident>`
     if name.starts_with("_R") {
-        // LLVM's suffix on promoted local symbols
-        let name = name.split(".llvm.").next().unwrap();
+        // LLVM's suffixes: ".llvm.<hash>" on promoted local symbols,
+        // ".<n>" on the parts of a global it split (v0 names have no dots)
+        let name = name.split('.').next().unwrap();
         let b = name.as_bytes();
         for i in 2..b.len() {
             if !b[i].is_ascii_digit() || b[i - 1].is_ascii_digit() {
