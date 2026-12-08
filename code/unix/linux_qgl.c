@@ -47,12 +47,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include <dlfcn.h>
 #ifdef USE_SDL
-#include <SDL3/SDL.h>
-#endif
-#ifdef USE_VULKAN
 #include "../sdl/qvk.h"
-
-int qgl_vulkan;
 #endif
 
 
@@ -2662,10 +2657,7 @@ void QGL_Shutdown( void )
 	if ( glw_state.OpenGLLib )
 	{
 #ifdef USE_SDL
-#ifdef USE_VULKAN
-		if ( !qgl_vulkan )
-#endif
-		SDL_GL_UnloadLibrary();
+		// nothing to unload: q3vk is in the executable
 #else
 		dlclose ( glw_state.OpenGLLib );
 #endif
@@ -3032,17 +3024,8 @@ void QGL_Shutdown( void )
 }
 
 #ifdef USE_SDL
-// SDL loads the GL library and knows how its context resolves names; the
-// Vulkan backend resolves its own
-static void *QGL_GetProcAddress( const char *name ) {
-#ifdef USE_VULKAN
-	if ( qgl_vulkan ) {
-		return qvk_get_proc_address( name );
-	}
-#endif
-	return (void *)SDL_GL_GetProcAddress( name );
-}
-#define GPA( a ) QGL_GetProcAddress( a )
+// the Vulkan backend resolves the GL names it implements
+#define GPA( a ) qvk_get_proc_address( a )
 #else
 #define GPA( a ) dlsym( glw_state.OpenGLLib, a )
 #endif
@@ -3068,23 +3051,13 @@ void *qwglGetProcAddress(char *symbol)
 qboolean QGL_Init( const char *dllname )
 {
 #ifdef USE_SDL
-#ifdef USE_VULKAN
-	qgl_vulkan = !Q_stricmp( dllname, QVK_DRIVER_NAME );
-	if ( qgl_vulkan )
+	// only the Vulkan backend (rust/q3vk), whose GL functions are in the
+	// executable; the device comes later, with the window
+	if ( Q_stricmp( dllname, QVK_DRIVER_NAME ) )
 	{
-		// the functions are in the executable; the device comes later,
-		// with the window
-		glw_state.OpenGLLib = (void *)1;
-	}
-	else
-#endif
-	// r_glDriver names the library, as for dlopen
-	if ( !SDL_GL_LoadLibrary( dllname ) )
-	{
-		ri.Printf( PRINT_ALL, "QGL_Init: Can't load %s: %s\n", dllname, SDL_GetError() );
+		ri.Printf( PRINT_ALL, "QGL_Init: no OpenGL in this build, only %s\n", QVK_DRIVER_NAME );
 		return qfalse;
 	}
-	// only a marker that the library is loaded
 	glw_state.OpenGLLib = (void *)1;
 #else
 	if ( ( glw_state.OpenGLLib = dlopen( dllname, RTLD_LAZY|RTLD_GLOBAL ) ) == 0 )

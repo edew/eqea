@@ -4,7 +4,7 @@
 # a client of the same build stays connected the whole time. Both must run
 # without an AddressSanitizer or UndefinedBehaviorSanitizer report.
 # usage: botmatch.sh BUILD RUNNAME [MINUTES] [MAP]
-# Use the x64-asan build (cmake -DQ3_SANITIZE=ON); the client runs on Xvfb.
+# Use the x64-vk-asan build (cmake -DQ3_SANITIZE=ON); the client runs on Xvfb.
 . "$(dirname "$0")/common.sh"
 B=$1 RUN=$2 MIN=${3:-10} MAP=${4:-q3dm7}
 PORT=${Q3H_PORT:-27972}

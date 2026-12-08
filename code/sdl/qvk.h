@@ -21,7 +21,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 /*
 ** qvk.h: the Vulkan backend (rust/q3vk), which provides the OpenGL 1.x
-** functions the renderer calls, on Vulkan. r_glDriver "vulkan" selects it.
+** functions the renderer calls, on Vulkan. It is the only renderer backend;
+** r_glDriver is always "vulkan".
 */
 #ifndef QVK_H
 #define QVK_H
@@ -51,8 +52,5 @@ void qvk_swap_buffers( void );
 void qvk_set_swap_interval( int interval );
 void *qvk_get_proc_address( const char *name );
 unsigned int qvk_validation_errors( void );
-
-// set by QGL_Init when r_glDriver names the Vulkan backend
-extern int qgl_vulkan;
 
 #endif

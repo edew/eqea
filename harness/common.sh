@@ -3,9 +3,7 @@
 # A "build" names a client/server pair:
 #   ref    id's 1.32c Linux binaries in build/reference/game (client runs in
 #          Steam Linux Runtime sniper, which supplies 32-bit X11/GL)
-#   i386   this source, built 32-bit, in build/i386
-#   x64    this source, built 64-bit, in build/x64
-#   NAME   any other CMake build in build/NAME (x64-asan, x64-sdl...)
+#   NAME   a CMake build of this source in build/NAME (x64-vk, x64-vk-asan...)
 # Every run gets a fresh fs_homepath under build/harness-out, so nothing is
 # written to the Steam install or ~/.q3a.
 
@@ -61,15 +59,16 @@ q3h_client() {
 		;;
 	esac
 	[ -e "${Q3H_CMD[-1]}" ] || { echo "missing ${Q3H_CMD[-1]}" >&2; return 2; }
-	# builds named *vk* run the Vulkan backend, with Khronos validation
+	# our builds render with the Vulkan backend: Khronos validation on
 	case "$1" in
-	*vk*) Q3H_CMD+=(+set r_glDriver vulkan +set r_vkValidation 1) ;;
+	ref) ;;
+	*) Q3H_CMD+=(+set r_vkValidation 1) ;;
 	esac
 }
 
 # q3h_vkcheck LOG [require] -> for a Vulkan run, print the validation
 # layer's message counts; fail on any error, and with "require", also if
-# validation was not on. Nothing to check for GL runs.
+# validation was not on. Nothing to check for the reference's GL runs.
 q3h_vkcheck() {
 	grep -aq '^q3vk: ' "$1" 2>/dev/null || return 0
 	local e w on=off

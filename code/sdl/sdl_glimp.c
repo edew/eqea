@@ -20,36 +20,24 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
 /*
-** sdl_glimp.c: the OpenGL window and context, through SDL3.
+** sdl_glimp.c: the window, through SDL3, and the Vulkan backend.
 **
 ** Replaces linux_glimp.c (X11, GLX, XFree86-VidMode). The renderer calls
 ** GLimp_Init, GLimp_Shutdown, GLimp_EndFrame, GLimp_SetGamma and the SMP
-** hooks; the OpenGL entry points are loaded by linux_qgl.c through
-** SDL_GL_GetProcAddress.
-**
-** With r_glDriver "vulkan" there is no GL context: the window gets a
-** Vulkan surface and the GL entry points come from the q3vk library
-** (rust/q3vk), which implements them on Vulkan.
+** hooks. There is no OpenGL: the window gets a Vulkan surface and the GL
+** entry points the renderer calls come from the q3vk library (rust/q3vk),
+** which implements them on Vulkan. r_glDriver is always "vulkan".
 */
 
 #include <SDL3/SDL.h>
-#include <dlfcn.h>
-#if __has_include( <GL/glx.h> )
-#include <X11/Xlib.h>
-#include <X11/Xutil.h>
-#include <GL/glx.h>
-#define HAVE_GLX_HEADERS
-#endif
+#include <SDL3/SDL_vulkan.h>
 
 #include "../renderer/tr_local.h"
 #include "../client/client.h"
 #include "../unix/linux_local.h"
 #include "../unix/unix_glw.h"
 #include "sdl_local.h"
-#ifdef USE_VULKAN
-#include <SDL3/SDL_vulkan.h>
 #include "qvk.h"
-#endif
 
 #define WINDOW_TITLE	"Quake III: Arena"
 
@@ -63,12 +51,7 @@ typedef enum {
 glwstate_t glw_state;
 
 SDL_Window *sdl_window;
-static SDL_GLContext sdl_context;
 
-static cvar_t *r_previousglDriver;
-static cvar_t *r_allowSoftwareGL;
-
-#ifdef USE_VULKAN
 static cvar_t *r_vkValidation;
 static qboolean vk_up;
 
@@ -143,85 +126,11 @@ static rserr_t GLW_SetModeVulkan( qboolean fullscreen ) {
 	ri.Printf( PRINT_ALL, "GL_RENDERER: %s\n", (const char *)qglGetString( GL_RENDERER ) );
 	return RSERR_OK;
 }
-#endif
-
-#ifdef HAVE_GLX_HEADERS
-/*
-** GLW_ChooseX11Visual
-**
-** On X11, pick the visual the way linux_glimp.c did, with glXChooseVisual,
-** and make SDL use it. SDL's own choice (glXChooseFBConfig) prefers more
-** colour bits, so it takes a visual with destination alpha where the
-** original got none, and shaders that blend with GL_DST_ALPHA then render
-** differently. Returns qfalse if no visual has these sizes.
-*/
-static qboolean GLW_ChooseX11Visual( int colorbits, int depthbits, int stencilbits ) {
-	static void *libX11;
-	static Display *( *pXOpenDisplay )( const char * );
-	static int ( *pXCloseDisplay )( Display * );
-	static int ( *pXFree )( void * );
-	XVisualInfo *( *pglXChooseVisual )( Display *, int, int * );
-	int attrib[] = {
-		GLX_RGBA,
-		GLX_RED_SIZE, 4,
-		GLX_GREEN_SIZE, 4,
-		GLX_BLUE_SIZE, 4,
-		GLX_DOUBLEBUFFER,
-		GLX_DEPTH_SIZE, 1,
-		GLX_STENCIL_SIZE, 1,
-		None
-	};
-	Display *dpy;
-	XVisualInfo *visinfo;
-
-	SDL_ResetHint( SDL_HINT_VIDEO_X11_WINDOW_VISUALID );
-	if ( Q_stricmp( SDL_GetCurrentVideoDriver(), "x11" ) ) {
-		return qtrue;
-	}
-	if ( !libX11 ) {
-		libX11 = dlopen( "libX11.so.6", RTLD_LAZY );
-		if ( !libX11 ) {
-			return qtrue;
-		}
-		pXOpenDisplay = dlsym( libX11, "XOpenDisplay" );
-		pXCloseDisplay = dlsym( libX11, "XCloseDisplay" );
-		pXFree = dlsym( libX11, "XFree" );
-	}
-	pglXChooseVisual = (XVisualInfo *( * )( Display *, int, int * ))SDL_GL_GetProcAddress( "glXChooseVisual" );
-	if ( !pXOpenDisplay || !pXCloseDisplay || !pXFree || !pglXChooseVisual ) {
-		return qtrue;
-	}
-	dpy = pXOpenDisplay( NULL );
-	if ( !dpy ) {
-		return qtrue;
-	}
-	attrib[2] = attrib[4] = attrib[6] = colorbits == 24 ? 8 : 4;
-	attrib[9] = depthbits;
-	attrib[11] = stencilbits;
-	visinfo = pglXChooseVisual( dpy, DefaultScreen( dpy ), attrib );
-	if ( visinfo ) {
-		SDL_SetHint( SDL_HINT_VIDEO_X11_WINDOW_VISUALID, va( "0x%lx", (unsigned long)visinfo->visualid ) );
-		pXFree( visinfo );
-	}
-	pXCloseDisplay( dpy );
-	return visinfo != NULL;
-}
-#endif
 
 /*
 ** GLW_SetMode
-**
-** Opens the window and creates the context. Tries the requested colour,
-** depth and stencil sizes first, then smaller ones, in the order the X11
-** code did.
 */
 static rserr_t GLW_SetMode( int mode, qboolean fullscreen ) {
-	int colorbits, depthbits, stencilbits;
-	int tcolorbits, tdepthbits, tstencilbits;
-	SDL_WindowFlags flags;
-	const char *glstring;
-	int i;
-
 	ri.Printf( PRINT_ALL, "Initializing OpenGL display\n" );
 	ri.Printf( PRINT_ALL, "...setting mode %d:", mode );
 	if ( !R_GetModeInfo( &glConfig.vidWidth, &glConfig.vidHeight, &glConfig.windowAspect, mode ) ) {
@@ -229,125 +138,7 @@ static rserr_t GLW_SetMode( int mode, qboolean fullscreen ) {
 		return RSERR_INVALID_MODE;
 	}
 	ri.Printf( PRINT_ALL, " %d %d\n", glConfig.vidWidth, glConfig.vidHeight );
-
-#ifdef USE_VULKAN
-	if ( qgl_vulkan ) {
-		return GLW_SetModeVulkan( fullscreen );
-	}
-#endif
-
-	colorbits = r_colorbits->value ? r_colorbits->value : 24;
-	depthbits = r_depthbits->value ? r_depthbits->value : 24;
-	stencilbits = r_stencilbits->value;
-
-	flags = SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN;
-	if ( fullscreen ) {
-		flags |= SDL_WINDOW_FULLSCREEN;
-	}
-
-	for ( i = 0; i < 16; i++ ) {
-		// 0 - default, 1 - minus stencil, 2 - minus depth, 3 - minus colour;
-		// every fourth pass lowers one of them for good
-		if ( ( i % 4 ) == 0 && i ) {
-			switch ( i / 4 ) {
-			case 2:
-				if ( colorbits == 24 )
-					colorbits = 16;
-				break;
-			case 1:
-				if ( depthbits == 24 )
-					depthbits = 16;
-				else if ( depthbits == 16 )
-					depthbits = 8;
-				// fall through, as the X11 code did
-			case 3:
-				if ( stencilbits == 24 )
-					stencilbits = 16;
-				else if ( stencilbits == 16 )
-					stencilbits = 8;
-			}
-		}
-		tcolorbits = colorbits;
-		tdepthbits = depthbits;
-		tstencilbits = stencilbits;
-		if ( ( i % 4 ) == 3 && tcolorbits == 24 ) {
-			tcolorbits = 16;
-		}
-		if ( ( i % 4 ) == 2 ) {
-			if ( tdepthbits == 24 )
-				tdepthbits = 16;
-			else if ( tdepthbits == 16 )
-				tdepthbits = 8;
-		}
-		if ( ( i % 4 ) == 1 ) {
-			if ( tstencilbits == 24 )
-				tstencilbits = 16;
-			else if ( tstencilbits == 16 )
-				tstencilbits = 8;
-			else
-				tstencilbits = 0;
-		}
-
-#ifdef HAVE_GLX_HEADERS
-		if ( !GLW_ChooseX11Visual( tcolorbits, tdepthbits, tstencilbits ) ) {
-			continue;
-		}
-#endif
-		SDL_GL_ResetAttributes();
-		SDL_GL_SetAttribute( SDL_GL_RED_SIZE, tcolorbits == 24 ? 8 : 4 );
-		SDL_GL_SetAttribute( SDL_GL_GREEN_SIZE, tcolorbits == 24 ? 8 : 4 );
-		SDL_GL_SetAttribute( SDL_GL_BLUE_SIZE, tcolorbits == 24 ? 8 : 4 );
-		SDL_GL_SetAttribute( SDL_GL_DEPTH_SIZE, tdepthbits );
-		SDL_GL_SetAttribute( SDL_GL_STENCIL_SIZE, tstencilbits );
-		SDL_GL_SetAttribute( SDL_GL_DOUBLEBUFFER, 1 );
-
-		sdl_window = SDL_CreateWindow( WINDOW_TITLE, glConfig.vidWidth, glConfig.vidHeight, flags );
-		if ( !sdl_window ) {
-			continue;
-		}
-		sdl_context = SDL_GL_CreateContext( sdl_window );
-		if ( !sdl_context ) {
-			SDL_DestroyWindow( sdl_window );
-			sdl_window = NULL;
-			continue;
-		}
-		ri.Printf( PRINT_ALL, "Using %d/%d/%d Color bits, %d depth, %d stencil display.\n",
-			tcolorbits == 24 ? 8 : 4, tcolorbits == 24 ? 8 : 4, tcolorbits == 24 ? 8 : 4,
-			tdepthbits, tstencilbits );
-		glConfig.colorBits = tcolorbits;
-		glConfig.depthBits = tdepthbits;
-		glConfig.stencilBits = tstencilbits;
-		break;
-	}
-	if ( !sdl_window ) {
-		ri.Printf( PRINT_ALL, "Couldn't get a visual: %s\n", SDL_GetError() );
-		return RSERR_INVALID_MODE;
-	}
-
-	if ( fullscreen ) {
-		// an exclusive mode of the size asked for, if the display has one;
-		// otherwise SDL scales the window over the desktop
-		SDL_DisplayMode closest;
-		SDL_DisplayID display = SDL_GetDisplayForWindow( sdl_window );
-
-		if ( SDL_GetClosestFullscreenDisplayMode( display, glConfig.vidWidth, glConfig.vidHeight,
-				0.0f, false, &closest ) ) {
-			SDL_SetWindowFullscreenMode( sdl_window, &closest );
-			glConfig.displayFrequency = (int)closest.refresh_rate;
-		}
-	}
-	// the renderer draws at vidWidth x vidHeight whatever the window is
-	SDL_SetWindowResizable( sdl_window, false );
-	SDL_ShowWindow( sdl_window );
-	SDL_SyncWindow( sdl_window );
-	SDL_GL_MakeCurrent( sdl_window, sdl_context );
-	SDL_GL_SetSwapInterval( r_swapInterval->integer );
-	r_swapInterval->modified = qfalse;
-	glConfig.isFullscreen = fullscreen;
-
-	glstring = (const char *)qglGetString( GL_RENDERER );
-	ri.Printf( PRINT_ALL, "GL_RENDERER: %s\n", glstring );
-	return RSERR_OK;
+	return GLW_SetModeVulkan( fullscreen );
 }
 
 static qboolean GLW_StartDriverAndSetMode( int mode, qboolean fullscreen ) {
@@ -421,12 +212,7 @@ static const char *Q_stristr( const char *s, const char *find ) {
 }
 
 static void *GLW_GetProcAddress( const char *name ) {
-#ifdef USE_VULKAN
-	if ( qgl_vulkan ) {
-		return qvk_get_proc_address( name );
-	}
-#endif
-	return (void *)SDL_GL_GetProcAddress( name );
+	return qvk_get_proc_address( name );
 }
 
 /*
@@ -517,18 +303,16 @@ void GLimp_Init( void ) {
 	char buf[1024];
 	cvar_t *lastValidRenderer = ri.Cvar_Get( "r_lastValidRenderer", "(uninitialized)", CVAR_ARCHIVE );
 
-	r_allowSoftwareGL = ri.Cvar_Get( "r_allowSoftwareGL", "0", CVAR_LATCH );
-	r_previousglDriver = ri.Cvar_Get( "r_previousglDriver", "", CVAR_ROM );
-#ifdef USE_VULKAN
 	// -1: on when q3vk is a debug build
 	r_vkValidation = ri.Cvar_Get( "r_vkValidation", "-1", CVAR_ARCHIVE | CVAR_LATCH );
-#endif
 
 	InitSig();
 
-	// the UI may have changed r_glDriver; it can't change on the fly
-	if ( *r_previousglDriver->string ) {
-		ri.Cvar_Set( "r_glDriver", r_previousglDriver->string );
+	// the Vulkan backend is the only driver; a config or the UI may still
+	// name an OpenGL library, which is ignored
+	if ( Q_stricmp( r_glDriver->string, QVK_DRIVER_NAME ) ) {
+		ri.Printf( PRINT_ALL, "r_glDriver %s ignored: no OpenGL in this build, using %s\n",
+			r_glDriver->string, QVK_DRIVER_NAME );
 	}
 
 	if ( !SDL_WasInit( SDL_INIT_VIDEO ) && !SDL_InitSubSystem( SDL_INIT_VIDEO ) ) {
@@ -538,17 +322,9 @@ void GLimp_Init( void ) {
 		SDL_VERSIONNUM_MINOR( SDL_GetVersion() ), SDL_VERSIONNUM_MICRO( SDL_GetVersion() ),
 		SDL_GetCurrentVideoDriver() );
 
-	if ( !GLW_LoadOpenGL( r_glDriver->string ) ) {
-		if ( Q_stricmp( r_glDriver->string, OPENGL_DRIVER_NAME ) && GLW_LoadOpenGL( OPENGL_DRIVER_NAME ) ) {
-			ri.Cvar_Set( "r_glDriver", OPENGL_DRIVER_NAME );
-			r_glDriver->modified = qfalse;
-		} else {
-			ri.Error( ERR_FATAL, "GLimp_Init() - could not load OpenGL subsystem\n" );
-		}
+	if ( !GLW_LoadOpenGL( QVK_DRIVER_NAME ) ) {
+		ri.Error( ERR_FATAL, "GLimp_Init() - could not start the Vulkan backend\n" );
 	}
-
-	// save it in case the UI stomps it
-	ri.Cvar_Set( "r_previousglDriver", r_glDriver->string );
 
 	// these values force the UI to disable driver selection
 	glConfig.driverType = GLDRV_ICD;
@@ -585,15 +361,9 @@ void GLimp_Init( void ) {
 */
 void GLimp_Shutdown( void ) {
 	IN_Shutdown();
-#ifdef USE_VULKAN
 	if ( vk_up ) {
 		qvk_shutdown();
 		vk_up = qfalse;
-	}
-#endif
-	if ( sdl_context ) {
-		SDL_GL_DestroyContext( sdl_context );
-		sdl_context = NULL;
 	}
 	if ( sdl_window ) {
 		SDL_DestroyWindow( sdl_window );
@@ -611,25 +381,13 @@ void GLimp_Shutdown( void ) {
 ** GLimp_EndFrame
 */
 void GLimp_EndFrame( void ) {
-#ifdef USE_VULKAN
 	if ( vk_up ) {
 		qvk_swap_buffers();
 		if ( r_swapInterval->modified ) {
 			qvk_set_swap_interval( r_swapInterval->integer );
 			r_swapInterval->modified = qfalse;
 		}
-		return;
 	}
-#endif
-	// don't flip if drawing to the front buffer
-	if ( Q_stricmp( r_drawBuffer->string, "GL_FRONT" ) != 0 ) {
-		SDL_GL_SwapWindow( sdl_window );
-	}
-	if ( r_swapInterval->modified ) {
-		SDL_GL_SetSwapInterval( r_swapInterval->integer );
-		r_swapInterval->modified = qfalse;
-	}
-	QGL_EnableLogging( (qboolean)r_logFile->integer );
 }
 
 /*
