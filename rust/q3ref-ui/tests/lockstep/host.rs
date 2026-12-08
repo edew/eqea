@@ -147,7 +147,7 @@ pub fn keys() -> &'static Keys {
             value.insert(name.to_string(), v);
             v += 1;
         }
-        let c = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../code/client/cl_keys.c"));
+        let c = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../upstream/code/client/cl_keys.c"));
         let t = &c[c.find("keyname_t keynames[] =").unwrap()..];
         let t = &t[..t.find("{NULL,0}").unwrap()];
         let mut names = Vec::new();
