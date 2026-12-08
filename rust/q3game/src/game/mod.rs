@@ -168,3 +168,12 @@ pub use ai_team::*;
 
 pub mod ai_dmq3;
 pub use ai_dmq3::*;
+
+pub mod ai_main;
+pub use ai_main::*;
+pub mod ai_chat;
+pub use ai_chat::*;
+pub mod ai_cmd;
+pub use ai_cmd::*;
+pub mod ai_vcmd;
+pub use ai_vcmd::*;

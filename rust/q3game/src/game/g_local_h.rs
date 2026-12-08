@@ -473,31 +473,19 @@ unsafe extern "C" {
     pub fn G_LogPrintf(fmt: *const c_char, ...);
     pub fn G_Printf(fmt: *const c_char, ...);
     pub fn G_Error(fmt: *const c_char, ...);
-    ///
-    /// g_client.c
-    ///
-    ///
-    /// g_active.c
-    ///
-    ///
-    /// g_team.c
-    ///
-    /// g_mem.c
-    /// g_session.c
-    /// g_arenas.c
-    ///
-    /// g_bot.c
-    ///
-    pub fn BotInterbreedEndMatch();
-    pub fn BotAISetup(restart: c_int) -> c_int;
-    pub fn BotAIShutdown(restart: c_int) -> c_int;
-    pub fn BotAILoadMap(restart: c_int) -> c_int;
-    pub fn BotAISetupClient(
-        client: c_int,
-        settings: *mut bot_settings_s,
-        restart: qboolean,
-    ) -> c_int;
-    pub fn BotAIShutdownClient(client: c_int, restart: qboolean) -> c_int;
-    pub fn BotAIStartFrame(time: c_int) -> c_int;
-    pub fn BotTestAAS(origin: *mut vec_t);
+    //
+    // g_client.c
+    //
+    //
+    // g_active.c
+    //
+    //
+    // g_team.c
+    //
+    // g_mem.c
+    // g_session.c
+    // g_arenas.c
+    //
+    // g_bot.c
+    //
 }

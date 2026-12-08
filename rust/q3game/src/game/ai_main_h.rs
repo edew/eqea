@@ -392,37 +392,13 @@ pub struct bot_state_s {
 ///bot state
 pub type bot_state_t = bot_state_s;
 unsafe extern "C" {
-    ///resets the whole bot state
-    pub fn BotResetState(bs: *mut bot_state_t);
-    ///returns the number of bots in the game
-    pub fn NumBots() -> c_int;
-    ///returns info about the entity
-    pub fn BotEntityInfo(entnum: c_int, info: *mut aas_entityinfo_t);
-    pub static mut floattime: f32;
     /// from the game source
     pub fn BotAI_Print(type_: c_int, fmt: *mut c_char, ...);
     pub fn BotAI_BotInitialChat(bs: *mut bot_state_t, type_: *mut c_char, ...);
-    pub fn BotAI_Trace(
-        bsptrace: *mut bsp_trace_t,
-        start: *mut vec_t,
-        mins: *mut vec_t,
-        maxs: *mut vec_t,
-        end: *mut vec_t,
-        passent: c_int,
-        contentmask: c_int,
-    );
-    pub fn BotAI_GetClientState(
-        clientNum: c_int,
-        state: *mut playerState_t,
-    ) -> c_int;
-    pub fn BotAI_GetEntityState(
-        entityNum: c_int,
-        state: *mut entityState_t,
-    ) -> c_int;
-    pub fn BotAI_GetSnapshotEntity(
-        clientNum: c_int,
-        sequence: c_int,
-        state: *mut entityState_t,
-    ) -> c_int;
-    pub fn BotTeamLeader(bs: *mut bot_state_t) -> c_int;
+}
+
+/// `FloatTime()`: `floattime`
+#[inline(always)]
+pub unsafe fn FloatTime() -> f32 {
+    floattime
 }

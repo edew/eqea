@@ -450,7 +450,6 @@ dependencies = [
 name = "q3game"
 version = "0.1.0"
 dependencies = [
- "cc",
  "q3shared",
 ]
 
@@ -458,7 +457,6 @@ dependencies = [
 name = "q3game-mp"
 version = "0.1.0"
 dependencies = [
- "cc",
  "q3shared",
 ]
 

@@ -1,12 +1,7 @@
-// Builds the C of code/game that is not ported yet into the module, as
-// CMakeLists.txt builds the native module (gnu90, -O2, signed char,
-// wrapping signed overflow). Shared with q3game-mp, which includes this
-// file: the package name picks MISSIONPACK.
-//
-// The list shrinks as files are ported; when it is empty no C is left.
-const C_FILES: &[&str] = &[
-    "ai_chat.c", "ai_cmd.c", "ai_main.c", "ai_vcmd.c",
-];
+// Build script of q3game, shared with q3game-mp (which includes this
+// file): the package name picks MISSIONPACK (cfg(missionpack)), and
+// g_main's "gamedate" comes from Q3GAME_DATE. The module is all Rust: the
+// last C of code/game (ai_*.c) went with the ai ports.
 
 fn main() {
     let mp = std::env::var("CARGO_PKG_NAME").unwrap() == "q3game-mp";
@@ -16,28 +11,6 @@ fn main() {
     }
     println!("cargo::rustc-env=Q3GAME_DATE={}", build_date());
     println!("cargo::rerun-if-env-changed=SOURCE_DATE_EPOCH");
-    if C_FILES.is_empty() {
-        return;
-    }
-    let code = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../code/game");
-    let mut b = cc::Build::new();
-    b.include(&code)
-        .flag("-std=gnu90")
-        .flag("-fsigned-char")
-        .flag("-fcommon")
-        .flag("-fno-strict-aliasing")
-        .flag("-fwrapv")
-        .flag("-w")
-        .opt_level(2)
-        .define("NDEBUG", None);
-    if mp {
-        b.define("MISSIONPACK", None);
-    }
-    for f in C_FILES {
-        b.file(code.join(f));
-    }
-    println!("cargo::rerun-if-changed={}", code.display());
-    b.compile(if mp { "qagame_c_mp" } else { "qagame_c" });
 }
 
 /// The date in the form of C's `__DATE__` ("Mmm dd yyyy", the day padded

@@ -10,17 +10,4 @@
 
 use super::*;
 
-unsafe extern "C" {
-    /// name:		ai_cmd.h
-    ///
-    /// desc:		Quake3 bot AI
-    ///
-    /// $Archive: /source/code/botai/ai_chat.c $
-    ///
-    pub static mut notleader: [c_int; 64usize];
-    pub fn BotMatchMessage(
-        bs: *mut bot_state_t,
-        message: *mut c_char,
-    ) -> c_int;
-    pub fn BotPrintTeamGoal(bs: *mut bot_state_t);
-}
+// ai_cmd.c is ported: its functions and globals are in ai_cmd.rs.

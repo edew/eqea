@@ -10,21 +10,4 @@
 
 use super::*;
 
-unsafe extern "C" {
-    /// name:		ai_vcmd.h
-    ///
-    /// desc:		Quake3 bot AI
-    ///
-    /// $Archive: /source/code/botai/ai_vcmd.c $
-    ///
-    pub fn BotVoiceChatCommand(
-        bs: *mut bot_state_t,
-        mode: c_int,
-        voicechat: *mut c_char,
-    ) -> c_int;
-    pub fn BotVoiceChat_Defend(
-        bs: *mut bot_state_t,
-        client: c_int,
-        mode: c_int,
-    );
-}
+// ai_vcmd.c is ported: its functions and globals are in ai_vcmd.rs.

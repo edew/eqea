@@ -10,22 +10,4 @@
 
 use super::*;
 
-unsafe extern "C" {
-    pub fn BotChat_EnterGame(bs: *mut bot_state_t) -> c_int;
-    pub fn BotChat_ExitGame(bs: *mut bot_state_t) -> c_int;
-    pub fn BotChat_StartLevel(bs: *mut bot_state_t) -> c_int;
-    pub fn BotChat_EndLevel(bs: *mut bot_state_t) -> c_int;
-    pub fn BotChat_HitTalking(bs: *mut bot_state_t) -> c_int;
-    pub fn BotChat_HitNoDeath(bs: *mut bot_state_t) -> c_int;
-    pub fn BotChat_HitNoKill(bs: *mut bot_state_t) -> c_int;
-    pub fn BotChat_Death(bs: *mut bot_state_t) -> c_int;
-    pub fn BotChat_Kill(bs: *mut bot_state_t) -> c_int;
-    pub fn BotChat_EnemySuicide(bs: *mut bot_state_t) -> c_int;
-    pub fn BotChat_Random(bs: *mut bot_state_t) -> c_int;
-    /// time the selected chat takes to type in
-    pub fn BotChatTime(bs: *mut bot_state_t) -> f32;
-    /// returns true if the bot can chat at the current position
-    pub fn BotValidChatPosition(bs: *mut bot_state_t) -> c_int;
-    /// test the initial bot chats
-    pub fn BotChatTest(bs: *mut bot_state_t);
-}
+// ai_chat.c is ported: its functions and globals are in ai_chat.rs.
