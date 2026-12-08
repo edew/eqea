@@ -16,7 +16,6 @@
 const C_FILES: &[&str] = &[
     "cg_consolecmds.c",
     "cg_draw.c",
-    "cg_effects.c",
     "cg_ents.c",
     "cg_event.c",
     "cg_localents.c",
