@@ -667,6 +667,69 @@ fn feature_shaders_fog() {
     eprintln!("shaders_fog: {} log lines equal", r.lines.get());
 }
 
+/// The fast paths in fog, with their log comments: the vertex lit
+/// iterator's fog pass (ctest/vertexlit on the models).
+#[test]
+fn feature_shaders_fog_fast_paths() {
+    let _g = lock();
+    let Some((r, a)) = feature_setup(&[("r_ignoreFastPath", "0"), ("r_logFile", "1")]) else { return };
+    assert!(!r.load_world("maps/q3dm7.bsp"));
+    let b = fog_bounds()[0];
+    let c = [(b[0][0] + b[1][0]) / 2.0, (b[0][1] + b[1][1]) / 2.0, b[1][2] - 20.0];
+    run_matrix(&r, &a, &refdef(c, [10.0, 30.0, 0.0], 0), Some(feature_only().as_deref().unwrap_or("vertexlit")), &[]);
+    run_matrix(&r, &a, &refdef(c, [10.0, 30.0, 0.0], 0), Some(feature_only().as_deref().unwrap_or("mt_")), &[]);
+    // the world's faces on the vertex lit iterator, dynamically lit
+    let mut world: Vec<String> = faces_with_shader("textures/").into_iter().map(|(n, _, _)| n).collect();
+    world.sort();
+    world.dedup();
+    let world: Vec<_> = world.iter().map(|n| cstr(n)).collect();
+    let (n, t) = (cstr("ctest/vertexlit"), cstr("0"));
+    r.both("RemapShader", |re, _| unsafe {
+        for w in &world {
+            re.RemapShader.unwrap()(w.as_ptr(), n.as_ptr(), t.as_ptr());
+        }
+    });
+    for (i, (o, yaw)) in oracle::pak::entity_origins("maps/q3dm7.bsp", "info_player_deathmatch").iter().enumerate().take(4) {
+        let eye = [o[0], o[1], o[2] + 40.0];
+        let ang = [30.0, *yaw, 0.0];
+        let mut s = Scene::new(refdef(eye, ang, 100 * i as i32));
+        for k in 0..4 {
+            s.dlights.push(Dlight { origin: ahead(eye, [ang[0], ang[1] + 15.0 * k as f32, 0.0], 60.0), intensity: 250.0, color: [1.0, 0.5, 0.2], additive: k == 2 });
+        }
+        assert!(!frame(&r, &format!("vertexlit world {i}"), &s));
+    }
+    r.shutdown(true);
+    oracle::pak::overlay_clear();
+    eprintln!("shaders_fog_fast_paths: {} log lines equal", r.lines.get());
+}
+
+/// Vertex light with r_lightmap: $lightmap stages bind the white image.
+#[test]
+fn feature_shaders_vertex_light() {
+    let _g = lock();
+    let Some((r, a)) = feature_setup(&[("r_vertexLight", "1"), ("r_lightmap", "1")]) else { return };
+    assert!(!r.load_world("maps/q3dm1.bsp"));
+    let (o, yaw) = oracle::pak::entity_origins("maps/q3dm1.bsp", "info_player_deathmatch")[2];
+    let fd = refdef([o[0], o[1], o[2] + 40.0], [5.0, yaw, 0.0], 0);
+    run_matrix(&r, &a, &fd, feature_only().as_deref(), &[]);
+    // the world's own shaders under it, remapped to the lightmap ones
+    let mut world: Vec<String> = faces_with_shader("textures/").into_iter().map(|(n, _, _)| n).collect();
+    world.dedup();
+    let world: Vec<_> = world.iter().take(12).map(|n| cstr(n)).collect();
+    for sh in ["ctest/mt_lightmap", "ctest/tc_lightmap_img", "ctest/mt_lightmap2"] {
+        let (n, t) = (cstr(sh), cstr("0"));
+        r.both("RemapShader", |re, _| unsafe {
+            for w in &world {
+                re.RemapShader.unwrap()(w.as_ptr(), n.as_ptr(), t.as_ptr());
+            }
+        });
+        assert!(!frame(&r, &format!("remapped {sh}"), &Scene::new(fd)));
+    }
+    r.shutdown(true);
+    oracle::pak::overlay_clear();
+    eprintln!("shaders_vertex_light: {} log lines equal", r.lines.get());
+}
+
 /// Seen in a mirror (q3tourney6): culling and autosprites reversed.
 #[test]
 fn feature_shaders_mirror() {
