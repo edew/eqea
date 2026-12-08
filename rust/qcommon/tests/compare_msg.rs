@@ -293,7 +293,7 @@ fn words_like(from: Vec<u32>) -> impl Strategy<Value = (Vec<u32>, Vec<u32>)> {
             .zip(&from)
             .map(|(&(s, v), &f)| match s {
                 0 | 1 => f,
-                2 => (v % 512) as i32 as u32 - 256,
+                2 => ((v % 512) as i32 - 256) as u32,
                 3 => (((v % 8000) as i32 - 4000) as f32).to_bits(),
                 _ => v,
             })
