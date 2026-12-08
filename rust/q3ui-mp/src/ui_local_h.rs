@@ -670,7 +670,6 @@ extern "C" {
     pub fn _UI_SetActiveMenu(menu: uiMenuCommand_t);
     pub fn UI_AdjustTimeByGame(time: c_int) -> c_int;
     pub fn UI_ShowPostGame(newHigh: qboolean);
-    pub fn UI_LoadArenas();
     ///
     /// ui_menu.c
     ///
@@ -922,11 +921,6 @@ extern "C" {
     pub fn UI_GetNumArenas() -> c_int;
     pub fn UI_GetNumSPArenas() -> c_int;
     pub fn UI_GetNumSPTiers() -> c_int;
-    pub fn UI_GetBotInfoByNumber(num: c_int) -> *mut c_char;
-    pub fn UI_GetBotInfoByName(name: *const c_char) -> *mut c_char;
-    pub fn UI_GetNumBots() -> c_int;
-    pub fn UI_LoadBots();
-    pub fn UI_GetBotNameByNumber(num: c_int) -> *mut c_char;
     pub fn UI_GetBestScore(
         level: c_int,
         score: *mut c_int,
