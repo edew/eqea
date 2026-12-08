@@ -45,9 +45,14 @@ q3h_basepath() {
 }
 
 # One game run at a time, whichever heavy-job slot it is in: game runs use
-# fixed UDP ports (27960/27961) and Xvfb displays. q3h_client and q3h_server
+# fixed UDP ports (29600-29699, below) and Xvfb displays. q3h_client and q3h_server
 # take the lock and hold it on fd 7 until the script exits. Q3H_GAME_LOCKED
 # tells scripts this one starts (gate.sh -> net.sh) that it is held already.
+# Harness game runs use UDP 29600-29699 only (never the default 27960), so a
+# stray q3ded elsewhere cannot break a gate. Clients bind Q3H_PORT_CLIENT
+# unless the script passes its own +set net_port later on the command line.
+Q3H_PORT_CLIENT=29600
+Q3H_PORT_SERVER=29610
 q3h_game_lock() {
 	[ -n "${Q3H_GAME_LOCKED:-}" ] && return
 	exec 7>"${Q3H_HEAVY_DIR:-${XDG_RUNTIME_DIR:-/tmp}}/q3-game.lock"
@@ -56,9 +61,9 @@ q3h_game_lock() {
 	# a game run outside the lock (an ad-hoc q3ded) holding the default
 	# ports makes every map report a bind error; say so and stop
 	local busy
-	busy=$(ss -Hlunp 'sport >= :27960 and sport <= :27975' 2>/dev/null || true)
+	busy=$(ss -Hlunp 'sport >= :29600 and sport <= :29699' 2>/dev/null || true)
 	if [ -n "$busy" ]; then
-		echo "harness: UDP ports 27960-27975 are in use by a game run outside q3-game.lock:" >&2
+		echo "harness: UDP ports 29600-29699 (reserved for harness game runs) are in use outside q3-game.lock:" >&2
 		echo "$busy" >&2
 		exit 3
 	fi
@@ -85,6 +90,7 @@ q3h_client() {
 	ref) ;;
 	*) Q3H_CMD+=(+set r_vkValidation 1) ;;
 	esac
+	Q3H_CMD+=(+set net_port "$Q3H_PORT_CLIENT")
 }
 
 # q3h_vkcheck LOG [require] -> for a Vulkan run, print the validation
@@ -117,6 +123,7 @@ q3h_server() {
 		;;
 	esac
 	[ -e "${Q3H_CMD[-1]}" ] || { echo "missing ${Q3H_CMD[-1]}" >&2; return 2; }
+	Q3H_CMD+=(+set net_port "$Q3H_PORT_SERVER")
 }
 
 # Headless X server (llvmpipe) so image runs are deterministic and do not put

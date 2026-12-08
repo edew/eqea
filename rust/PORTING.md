@@ -110,7 +110,9 @@ Each port is checked before it is committed:
   sets its own `CARGO_TARGET_DIR`, so never hardcode `rust/target`. Game
   runs (anything that starts quake3 or q3ded) also take `q3-game.lock`,
   so only one runs at a time: start them through the harness scripts or
-  `q3h_client`/`q3h_server` in `harness/common.sh`. Put big scratch output
+  `q3h_client`/`q3h_server` in `harness/common.sh`. Those use UDP
+  29600–29699 only. A game run of your own outside them passes
+  `+set net_port` in 28100–28999, never the default 27960. Put big scratch output
   (cargo targets, copies of the tree, mutant copies) under `build/`, not
   `/tmp`, which is RAM.
   `harness/heavy.sh cargo test -j 6 -p q3shared` (from `rust/`).

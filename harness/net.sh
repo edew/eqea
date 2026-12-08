@@ -5,7 +5,7 @@
 # usage: net.sh SERVERBUILD CLIENTBUILD RUNNAME
 . "$(dirname "$0")/common.sh"
 SB=$1 CB=$2 RUN=$3
-PORT=${Q3H_PORT:-27971}
+PORT=${Q3H_PORT:-$Q3H_PORT_SERVER}
 O=$(q3h_fresh_home "$RUN")
 rmdir "$O/home"
 mkdir -p "$O/server" "$O/client"

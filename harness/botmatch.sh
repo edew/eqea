@@ -7,7 +7,7 @@
 # Use the x64-vk-asan build (cmake -DQ3_SANITIZE=ON); the client runs on Xvfb.
 . "$(dirname "$0")/common.sh"
 B=$1 RUN=$2 MIN=${3:-10} MAP=${4:-q3dm7}
-PORT=${Q3H_PORT:-27972}
+PORT=${Q3H_PORT:-$Q3H_PORT_SERVER}
 O=$(q3h_fresh_home "$RUN")
 rmdir "$O/home"
 mkdir -p "$O/server" "$O/client"
