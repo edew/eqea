@@ -5,10 +5,9 @@
 // The list shrinks as files are ported; when it is empty no C is left.
 const C_FILES: &[&str] = &[
     "ui_controls2.c", "ui_gameinfo.c",
-    "ui_loadconfig.c", "ui_options.c",
     "ui_playermodel.c", "ui_players.c",
-    "ui_saveconfig.c", "ui_servers2.c",
-    "ui_splevel.c", "ui_sppostgame.c", "ui_spreset.c",
+    "ui_servers2.c",
+    "ui_splevel.c", "ui_sppostgame.c",
     "ui_startserver.c", "ui_video.c",
 ];
 

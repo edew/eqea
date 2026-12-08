@@ -338,16 +338,6 @@ extern "C" {
     ///
     pub fn UI_SPPostgameMenu_Cache();
     pub fn UI_SPPostgameMenu_f();
-    ///
-    /// ui_loadconfig.c
-    ///
-    pub fn UI_LoadConfig_Cache();
-    pub fn UI_LoadConfigMenu();
-    ///
-    /// ui_saveconfig.c
-    ///
-    pub fn UI_SaveConfigMenu_Cache();
-    pub fn UI_SaveConfigMenu();
     pub fn UI_GetArenaInfoByNumber(num: c_int) -> *const c_char;
     pub fn UI_GetArenaInfoByMap(map: *const c_char) -> *const c_char;
     pub fn UI_GetSpecialArenaInfo(tag: *const c_char) -> *const c_char;
