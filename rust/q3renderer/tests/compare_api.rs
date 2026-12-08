@@ -172,9 +172,13 @@ fn queries(map: &str, cases: u32) {
     let o = oracle::pak::entity_origins(map, "info_player_deathmatch");
     let base = if o.is_empty() { [0.0f32; 3] } else { o[0].0 };
     let pt = move || (-600.0f32..600.0, -600.0f32..600.0, -200.0f32..300.0).prop_map(move |(x, y, z)| [base[0] + x, base[1] + y, base[2] + z]);
+    // RENDERER_CASES=n: n cases instead
+    let cases = std::env::var("RENDERER_CASES").ok().and_then(|v| v.parse().ok()).unwrap_or(cases);
     let mut runner = TestRunner::new(Config { cases, failure_persistence: None, ..Config::default() });
+    // maxFragments from 1: with 0 the C writes fragments past the caller's
+    // buffer and the port stops at it (tr_marks.rs module doc)
     runner
-        .run(&(pt(), pt(), -64.0f32..64.0, -64.0f32..64.0, 1usize..8, 0usize..12, prop::bool::ANY), |(a, b, dx, dy, n, maxf, odd)| {
+        .run(&(pt(), pt(), -64.0f32..64.0, -64.0f32..64.0, 1usize..8, 1usize..12, prop::bool::ANY), |(a, b, dx, dy, n, maxf, odd)| {
             // a polygon of n points around a, projected along a->b
             let mut pts = vec![[0f32; 3]; n];
             for (i, p) in pts.iter_mut().enumerate() {
