@@ -53,9 +53,18 @@ pub mod surfaceflags_h;
 pub mod cg_local_h;
 pub mod cg_public_h;
 pub mod keycodes_h;
+#[path = "../../../q3uishared/menudef_h.rs"]
 pub mod menudef_h;
 pub mod tr_types_h;
+#[path = "../../../q3uishared/ui_shared_h.rs"]
 pub mod ui_shared_h;
+
+// ui_shared.c (missionpack): rust/q3uishared, shared with q3ui-mp
+#[cfg(missionpack)]
+#[path = "../../../q3uishared/ui_shared.rs"]
+pub mod ui_shared;
+#[cfg(missionpack)]
+pub use ui_shared::*;
 
 pub use bg_local_h::*;
 pub use bg_public_h::*;

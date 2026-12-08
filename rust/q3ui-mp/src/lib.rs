@@ -86,6 +86,9 @@ pub mod ui_syscalls;
 pub use ui_syscalls::*;
 pub mod ui_main;
 pub use ui_main::*;
+#[path = "../../q3uishared/ui_shared.rs"]
+pub mod ui_shared;
+pub use ui_shared::*;
 pub mod ui_util;
 pub use ui_util::*;
 pub mod ui_atoms;

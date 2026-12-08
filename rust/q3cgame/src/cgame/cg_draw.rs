@@ -13,6 +13,8 @@ unsafe extern "C" {
     ///
     pub static mut sortedTeamPlayers: [c_int; 32usize];
     pub static mut numSortedTeamPlayers: c_int;
+    // missionpack: cg_newdraw.rs
+    #[cfg(not(missionpack))]
     pub static mut drawTeamOverlayModificationCount: c_int;
     pub static mut systemChat: [c_char; 256usize];
     pub static mut teamChat1: [c_char; 256usize];

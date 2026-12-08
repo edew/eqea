@@ -409,6 +409,11 @@ fn objects_for(mp: bool) -> Vec<Obj> {
             obj::<Raw<4>>("drawTeamOverlayModificationCount"),
             obj::<Raw<4352>>("headModelVoiceChat"),
             obj::<Raw<9984>>("voiceChatBuffer"),
+            // ui_shared.c (rust/q3uishared): the parsed menus
+            obj::<[mp::menuDef_t; 64]>("Menus"),
+            obj::<Raw<4>>("menuCount"),
+            obj::<Ptrs<16>>("menuStack"),
+            obj::<Raw<4>>("openMenuCount"),
         ])
     } else {
         objects!(base, [])

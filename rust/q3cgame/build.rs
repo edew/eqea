@@ -14,11 +14,9 @@ const C_FILES: &[&str] = &[
     "cg_draw.c",
 ];
 /// Missionpack only (code/cgame)
-const C_FILES_MP: &[&str] = &[
-    "cg_newdraw.c",
-];
+const C_FILES_MP: &[&str] = &[];
 /// Missionpack only (code/ui)
-const UI_FILES_MP: &[&str] = &["ui_shared.c"];
+const UI_FILES_MP: &[&str] = &[];
 
 fn main() {
     let mp = std::env::var("CARGO_PKG_NAME").unwrap() == "q3cgame-mp";

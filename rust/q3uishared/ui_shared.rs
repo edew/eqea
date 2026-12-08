@@ -1,0 +1,32 @@
+//! ui_shared.c: the missionpack menu framework (menu scripts parsed into
+//! menuDef_t/itemDef_t, painted and driven through the displayContextDef_t
+//! callbacks `DC`). Compiled into both missionpack modules: the cgame
+//! (q3cgame-mp, as `cgame::ui_shared`) and the ui (q3ui-mp, as
+//! `ui_shared` at the crate root), which include this file with #[path].
+//! The includer provides, through `use super::*`: q_shared.h and
+//! ui_shared.h/menudef.h/keycodes.h (the bindgen modules next to this
+//! file), the q_shared.c functions (Q_stricmp, Q_strncpyz, Com_sprintf, va,
+//! COM_ParseExt, ...), Com_Printf, and the trap_* syscalls ui_shared.c
+//! calls (trap_PC_ReadToken, trap_PC_SourceFileAndLine, trap_Cvar_SetValue,
+//! trap_Cvar_VariableValue, trap_Cvar_VariableStringBuffer, trap_Key_IsDown,
+//! trap_Cmd_ExecuteText, trap_Print).
+//!
+//! Built as both modules build ui_shared.c: MISSIONPACK defined, CGAME not
+//! (CMakeLists.txt defines neither CGAME nor anything else, so the cgame's
+//! memory pool is the ui's 1 MB too).
+//!
+//! The port is written in the parts under ui_shared/ (the C file in four
+//! line ranges), included here so that every item is in this one module:
+//! the lockstep tests match statics by `ui_shared::<name>` and
+//! `ui_shared::<function>::<name>`.
+//!
+//! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
+//! replaces is Copyright (C) 1999-2005 Id Software, Inc.
+
+use super::*;
+
+include!("ui_shared/common.rs");
+include!("ui_shared/part_a.rs"); // ui_shared.c lines 1-1298
+include!("ui_shared/part_b.rs"); // lines 1299-2907
+include!("ui_shared/part_c.rs"); // lines 2908-4307
+include!("ui_shared/part_d.rs"); // lines 4308-5785

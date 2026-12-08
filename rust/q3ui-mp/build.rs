@@ -3,7 +3,7 @@
 // char, wrapping signed overflow, MISSIONPACK).
 //
 // The list shrinks as files are ported; when it is empty no C is left.
-const C_FILES: &[&str] = &["ui_shared.c"];
+const C_FILES: &[&str] = &[];
 
 fn main() {
     // bg_public.h's and ui_shared.h's missionpack variants (rust/q3bg,

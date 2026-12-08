@@ -1,8 +1,9 @@
 //! ui_shared.h: generated from code/ui/ui_shared.h with bindgen 0.73 (once, then
 //! kept here as source), so the layouts are the C's; rust/q3ref-cgame checks
-//! them against the C. C enums are `c_int` constants. Where baseq3 and
+//! them against the C. Shared by q3cgame and q3ui-mp (#[path]). C enums are `c_int` constants. Where baseq3 and
 //! missionpack differ, the items carry `#[cfg(missionpack)]`.
-//! The extern block declares ui_shared.c's functions (C, in missionpack).
+//! ui_shared.c's functions and globals are the port in
+//! rust/q3uishared/ui_shared.rs (missionpack only).
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
@@ -556,82 +557,4 @@ pub struct displayContextDef_t {
     pub gradientImage: qhandle_t,
     pub cursor: qhandle_t,
     pub FPS: f32,
-}
-
-// ui_shared.c, compiled into the missionpack module as C (q3cgame-mp's
-// build.rs) until it is ported
-unsafe extern "C" {
-    pub fn String_Alloc(p: *const c_char) -> *const c_char;
-    pub fn String_Init();
-    pub fn String_Report();
-    pub fn Init_Display(dc: *mut displayContextDef_t);
-    pub fn Menu_Init(menu: *mut menuDef_t);
-    pub fn Item_Init(item: *mut itemDef_t);
-    pub fn Menu_PostParse(menu: *mut menuDef_t);
-    pub fn Menu_GetFocused() -> *mut menuDef_t;
-    pub fn Menu_HandleKey(menu: *mut menuDef_t, key: c_int, down: qboolean);
-    pub fn Menu_HandleMouseMove(menu: *mut menuDef_t, x: f32, y: f32);
-    pub fn Menu_ScrollFeeder(menu: *mut menuDef_t, feeder: c_int, down: qboolean);
-    pub fn Float_Parse(p: *mut *mut c_char, f: *mut f32) -> qboolean;
-    pub fn Color_Parse(p: *mut *mut c_char, c: *mut vec4_t) -> qboolean;
-    pub fn Int_Parse(p: *mut *mut c_char, i: *mut c_int) -> qboolean;
-    pub fn Rect_Parse(p: *mut *mut c_char, r: *mut rectDef_t) -> qboolean;
-    pub fn String_Parse(
-        p: *mut *mut c_char,
-        out: *mut *const c_char,
-    ) -> qboolean;
-    pub fn PC_Float_Parse(handle: c_int, f: *mut f32) -> qboolean;
-    pub fn PC_Color_Parse(handle: c_int, c: *mut vec4_t) -> qboolean;
-    pub fn PC_Int_Parse(handle: c_int, i: *mut c_int) -> qboolean;
-    pub fn PC_Rect_Parse(handle: c_int, r: *mut rectDef_t) -> qboolean;
-    pub fn PC_String_Parse(
-        handle: c_int,
-        out: *mut *const c_char,
-    ) -> qboolean;
-    pub fn PC_Script_Parse(
-        handle: c_int,
-        out: *mut *const c_char,
-    ) -> qboolean;
-    pub fn Menu_Count() -> c_int;
-    pub fn Menu_New(handle: c_int);
-    pub fn Menu_PaintAll();
-    pub fn Menus_ActivateByName(p: *const c_char) -> *mut menuDef_t;
-    pub fn Menu_Reset();
-    pub fn Menus_AnyFullScreenVisible() -> qboolean;
-    pub fn Menus_Activate(menu: *mut menuDef_t);
-    pub fn Display_GetContext() -> *mut displayContextDef_t;
-    pub fn Display_CaptureItem(x: c_int, y: c_int) -> *mut c_void;
-    pub fn Display_MouseMove(
-        p: *mut c_void,
-        x: c_int,
-        y: c_int,
-    ) -> qboolean;
-    pub fn Display_CursorType(x: c_int, y: c_int) -> c_int;
-    pub fn Display_KeyBindPending() -> qboolean;
-    pub fn Menus_OpenByName(p: *const c_char);
-    pub fn Menus_FindByName(p: *const c_char) -> *mut menuDef_t;
-    pub fn Menus_ShowByName(p: *const c_char);
-    pub fn Menus_CloseByName(p: *const c_char);
-    pub fn Display_HandleKey(
-        key: c_int,
-        down: qboolean,
-        x: c_int,
-        y: c_int,
-    );
-    pub fn LerpColor(a: *mut vec_t, b: *mut vec_t, c: *mut vec_t, t: f32);
-    pub fn Menus_CloseAll();
-    pub fn Menu_Paint(menu: *mut menuDef_t, forcePaint: qboolean);
-    pub fn Menu_SetFeederSelection(
-        menu: *mut menuDef_t,
-        feeder: c_int,
-        index: c_int,
-        name: *const c_char,
-    );
-    pub fn Display_CacheAll();
-    pub fn UI_Alloc(size: c_int) -> *mut c_void;
-    pub fn UI_InitMemory();
-    pub fn UI_OutOfMemory() -> qboolean;
-    pub fn Controls_GetConfig();
-    pub fn Controls_SetConfig(restart: qboolean);
-    pub fn Controls_SetDefaults();
 }
