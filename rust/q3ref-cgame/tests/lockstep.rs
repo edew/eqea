@@ -730,7 +730,7 @@ fn quoted(s: &str) -> String {
 fn gen_server_command(rng: &mut Rng, mp: bool, frame_time: i32, players: &[i32]) -> String {
     let cl = |rng: &mut Rng| -> i32 { if players.is_empty() { 0 } else { *rng.pick(players) } };
     let models = ["sarge", "visor/blue", "keel", "grunt/red", "doom", "ranger", "major", "nobody/none", "james", "janet/default"];
-    match rng.below(26) {
+    match rng.below(29) {
         0 => format!("cp {}", quoted(rng.pick(&["Fight!", "^1Red^7 wins", "You fragged someone\nplace 2nd with 3", ""]))),
         1 => format!("print {}", quoted(rng.pick(&["hello\n", "Server: timelimit hit\n", "^3x^7 entered the game\n", ""]))),
         2 => format!("chat {}", quoted(rng.pick(&["\u{19}player: hi", "someone^7: gg", "x"]))),
@@ -814,10 +814,11 @@ fn gen_server_command(rng: &mut Rng, mp: bool, frame_time: i32, players: &[i32])
         22 => {
             if mp {
                 format!(
-                    "{} {} {} {}",
+                    "{} {} {} {} {}",
                     rng.pick(&["vchat", "vtchat", "vtell"]),
                     rng.range(0, 1),
                     cl(rng),
+                    rng.range(0, 7),
                     rng.pick(&["taunt", "getflag", "onoffense", "yes", "nope_not_a_chat"])
                 )
             } else {
@@ -826,6 +827,33 @@ fn gen_server_command(rng: &mut Rng, mp: bool, frame_time: i32, players: &[i32])
         }
         23 => format!("cs 3 {}", quoted(rng.pick(&["A map message", ""]))),
         24 => format!("{}", rng.pick(&["unknowncmd", "tell 1 2", "disconnect_not"])),
+        25 => format!(
+            "cs 24 {}",
+            quoted(rng.pick(&[
+                "textures/base_wall/metalfloor_wall_14_specular=textures/sfx/flame1:0.5@",
+                "flareShader=white:1@textures/a=textures/b:2@",
+                "a=b:c",
+                "a=b",
+                "noequals",
+                "",
+                "textures/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=white:12345678901234567890@",
+                "x=textures/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:0@",
+            ]))
+        ),
+        26 => {
+            // more than TEAM_MAXOVERLAY, and clients out of range
+            let n = rng.range(28, 40);
+            let mut s = format!("tinfo {n}");
+            for _ in 0..n {
+                s.push_str(&format!(" {} 1 {} 50 3 0", rng.range(-2, 70), rng.range(-10, 200)));
+            }
+            s
+        }
+        27 => format!(
+            "cs {} {}",
+            14 + rng.below(2),
+            quoted(rng.pick(&["callteamvote leader 2", "", "a vote that is a good deal longer than most of the votes are"]))
+        ),
         _ => {
             let gt = rng.range(0, if mp { 7 } else { 4 });
             format!("cs 0 {}", quoted(&format!("\\g_gametype\\{gt}\\mapname\\q3dm7\\sv_hostname\\noname\\timelimit\\{}\\fraglimit\\{}\\capturelimit\\8\\sv_maxclients\\8\\g_maxGameClients\\0", rng.range(0, 20), rng.range(0, 30))))
@@ -1133,6 +1161,26 @@ unsafe fn play(case: &Case, rng: &mut Rng, pair: &mut Pair, dm: &demo::Demo, gs0
                     sn.command_seq = s;
                     pair.r.snaps.get_mut(&pair.r.snap_num).unwrap().command_seq = s;
                 }
+            }
+        }
+        if active && mp && rng.chance(0.002) {
+            // a burst of voice chats: more than the ring of 32 holds
+            for _ in 0..rng.range(30, 40) {
+                let text = format!(
+                    "{} {} {} {} {}",
+                    rng.pick(&["vchat", "vtchat", "vtell"]),
+                    rng.range(0, 1),
+                    if players.is_empty() { 0 } else { *rng.pick(&players) },
+                    rng.range(0, 7),
+                    rng.pick(&["taunt", "getflag", "onoffense", "yes", "defend", "followme"])
+                );
+                cmd_seq += 1;
+                pair.c.add_server_command(cmd_seq, text.as_bytes());
+                pair.r.add_server_command(cmd_seq, text.as_bytes());
+            }
+            if let Some(sn) = pair.c.snaps.get_mut(&pair.c.snap_num) {
+                sn.command_seq = cmd_seq;
+                pair.r.snaps.get_mut(&pair.r.snap_num).unwrap().command_seq = cmd_seq;
             }
         }
         if rng.chance(0.015) {
