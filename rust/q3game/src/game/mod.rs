@@ -110,8 +110,55 @@ pub use q_shared_h::{
 };
 
 // ---- the C files, ported ----
+#[path = "../../../q3bg/bg_misc.rs"]
+pub mod bg_misc;
+pub use bg_misc::*;
+#[path = "../../../q3bg/bg_pmove.rs"]
+pub mod bg_pmove;
+pub use bg_pmove::*;
+#[path = "../../../q3bg/bg_slidemove.rs"]
+pub mod bg_slidemove;
+pub use bg_slidemove::*;
+pub mod g_arenas;
+pub mod g_bot;
+pub mod g_main;
+pub mod g_mem;
+pub mod g_session;
+pub mod g_svcmds;
+pub mod g_active;
+pub use g_active::*;
+pub mod g_client;
+pub use g_client::*;
+pub mod g_cmds;
+pub use g_cmds::*;
+pub mod g_spawn;
+pub use g_spawn::*;
 pub mod g_syscalls;
+pub use g_arenas::*;
+pub use g_bot::*;
+pub use g_main::*;
+pub use g_mem::*;
+pub use g_session::*;
+pub use g_svcmds::*;
 pub use g_syscalls::*;
+pub mod g_combat;
+pub use g_combat::*;
+pub mod g_items;
+pub use g_items::*;
+pub mod g_missile;
+pub use g_missile::*;
+pub mod g_weapon;
+pub use g_weapon::*;
+pub mod g_misc;
+pub use g_misc::*;
+pub mod g_mover;
+pub use g_mover::*;
+pub mod g_target;
+pub use g_target::*;
+pub mod g_trigger;
+pub use g_trigger::*;
+pub mod g_team;
+pub use g_team::*;
+pub mod g_utils;
+pub use g_utils::*;
 
-// ---- while C remains: the C's vmMain under another name ----
-pub mod transition;

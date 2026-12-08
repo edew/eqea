@@ -62,6 +62,12 @@ fn oracle(out: &Path) -> PathBuf {
     println!("cargo:rerun-if-changed={}", pdir.join("qagame").display());
     let mut list: Vec<PathBuf> = patches(&pdir).into_iter().filter(|p| target(p).starts_with("code/game/")).collect();
     list.extend(patches(&pdir.join("qagame")));
+    // Then the oracle's own fixes for undefined behaviour in id's C, each
+    // the nearest defined behaviour the port also takes, so the
+    // comparisons can run past them (see ub-patches/)
+    let ub = Path::new(env!("CARGO_MANIFEST_DIR")).join("ub-patches");
+    println!("cargo:rerun-if-changed={}", ub.display());
+    list.extend(patches(&ub));
     for p in &list {
         println!("cargo:rerun-if-changed={}", p.display());
         let st = Command::new("patch")
@@ -126,8 +132,9 @@ fn main() {
             .file("src/layout.c")
             .compile(&format!("layout_{name}"));
     }
-    cc::Build::new().file("src/syscall.c").flag("-w").compile("q3rg_syscall");
+    cc::Build::new().file("src/syscall.c").file("src/crash.c").flag("-w").compile("q3rg_syscall");
     println!("cargo:rerun-if-changed=src/syscall.c");
+    println!("cargo:rerun-if-changed=src/crash.c");
     println!("cargo:rustc-env=Q3REF_GAME_DIR={}", out.display());
     println!("cargo:rerun-if-changed=src/layout.c");
 }

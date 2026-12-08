@@ -1,0 +1,20 @@
+--- a/code/game/q_shared.c
++++ b/code/game/q_shared.c
+@@ -1069,7 +1069,7 @@
+ 
+ 		if (!strcmp (key, pkey) )
+ 		{
+-			strcpy (start, s);	// remove this part
++			memmove (start, s, strlen (s) + 1);	// remove this part (strcpy in the C: overlapping, undefined)
+ 			return;
+ 		}
+ 
+@@ -1124,7 +1124,7 @@
+ 
+ 		if (!strcmp (key, pkey) )
+ 		{
+-			strcpy (start, s);	// remove this part
++			memmove (start, s, strlen (s) + 1);	// remove this part (strcpy in the C: overlapping, undefined)
+ 			return;
+ 		}
+ 

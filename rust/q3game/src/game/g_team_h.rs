@@ -59,36 +59,3 @@ pub const CTF_RETURN_FLAG_ASSIST_TIMEOUT: i32 = 10000;
 pub const CTF_GRAPPLE_SPEED: i32 = 750;
 pub const CTF_GRAPPLE_PULL_SPEED: i32 = 750;
 pub const OVERLOAD_ATTACK_BASE_SOUND_TIME: i32 = 20000;
-unsafe extern "C" {
-    /// Prototypes
-    pub fn OtherTeam(team: c_int) -> c_int;
-    pub fn TeamName(team: c_int) -> *const c_char;
-    pub fn OtherTeamName(team: c_int) -> *const c_char;
-    pub fn TeamColorString(team: c_int) -> *const c_char;
-    pub fn AddTeamScore(origin: *mut vec_t, team: c_int, score: c_int);
-    pub fn Team_DroppedFlagThink(ent: *mut gentity_t);
-    pub fn Team_FragBonuses(
-        targ: *mut gentity_t,
-        inflictor: *mut gentity_t,
-        attacker: *mut gentity_t,
-    );
-    pub fn Team_CheckHurtCarrier(targ: *mut gentity_t, attacker: *mut gentity_t);
-    pub fn Team_InitGame();
-    pub fn Team_ReturnFlag(team: c_int);
-    pub fn Team_FreeEntity(ent: *mut gentity_t);
-    pub fn SelectCTFSpawnPoint(
-        team: team_t,
-        teamstate: c_int,
-        origin: *mut vec_t,
-        angles: *mut vec_t,
-    ) -> *mut gentity_t;
-    pub fn Team_GetLocation(ent: *mut gentity_t) -> *mut gentity_t;
-    pub fn Team_GetLocationMsg(
-        ent: *mut gentity_t,
-        loc: *mut c_char,
-        loclen: c_int,
-    ) -> qboolean;
-    pub fn TeamplayInfoMessage(ent: *mut gentity_t);
-    pub fn CheckTeamStatus();
-    pub fn Pickup_Team(ent: *mut gentity_t, other: *mut gentity_t) -> c_int;
-}

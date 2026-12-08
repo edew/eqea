@@ -427,331 +427,67 @@ pub struct bot_settings_s {
 pub type bot_settings_t = bot_settings_s;
 unsafe extern "C" {
     ///
-    /// g_spawn.c
-    ///
-    pub fn G_SpawnString(
-        key: *const c_char,
-        defaultString: *const c_char,
-        out: *mut *mut c_char,
-    ) -> qboolean;
-    /// spawn string returns a temporary reference, you must CopyString() if you want to keep it
-    pub fn G_SpawnFloat(
-        key: *const c_char,
-        defaultString: *const c_char,
-        out: *mut f32,
-    ) -> qboolean;
-    pub fn G_SpawnInt(
-        key: *const c_char,
-        defaultString: *const c_char,
-        out: *mut c_int,
-    ) -> qboolean;
-    pub fn G_SpawnVector(
-        key: *const c_char,
-        defaultString: *const c_char,
-        out: *mut f32,
-    ) -> qboolean;
-    pub fn G_SpawnEntitiesFromString();
-    pub fn G_NewString(string: *const c_char) -> *mut c_char;
-    ///
     /// g_cmds.c
     ///
-    pub fn Cmd_Score_f(ent: *mut gentity_t);
-    pub fn StopFollowing(ent: *mut gentity_t);
-    pub fn BroadcastTeamChange(client: *mut gclient_t, oldTeam: c_int);
-    pub fn SetTeam(ent: *mut gentity_t, s: *mut c_char);
-    pub fn Cmd_FollowCycle_f(ent: *mut gentity_t, dir: c_int);
     ///
     /// g_items.c
     ///
-    pub fn G_CheckTeamItems();
-    pub fn G_RunItem(ent: *mut gentity_t);
-    pub fn RespawnItem(ent: *mut gentity_t);
     pub fn UseHoldableItem(ent: *mut gentity_t);
     pub fn PrecacheItem(it: *mut gitem_t);
-    pub fn Drop_Item(ent: *mut gentity_t, item: *mut gitem_t, angle: f32) -> *mut gentity_t;
-    pub fn LaunchItem(
-        item: *mut gitem_t,
-        origin: *mut vec_t,
-        velocity: *mut vec_t,
-    ) -> *mut gentity_t;
     pub fn SetRespawn(ent: *mut gentity_t, delay: f32);
-    pub fn G_SpawnItem(ent: *mut gentity_t, item: *mut gitem_t);
-    pub fn FinishSpawningItem(ent: *mut gentity_t);
     pub fn Think_Weapon(ent: *mut gentity_t);
     pub fn ArmorIndex(ent: *mut gentity_t) -> c_int;
-    pub fn Add_Ammo(ent: *mut gentity_t, weapon: c_int, count: c_int);
-    pub fn Touch_Item(ent: *mut gentity_t, other: *mut gentity_t, trace: *mut trace_t);
-    pub fn ClearRegisteredItems();
-    pub fn RegisterItem(item: *mut gitem_t);
-    pub fn SaveRegisteredItems();
     ///
     /// g_utils.c
     ///
-    pub fn G_ModelIndex(name: *mut c_char) -> c_int;
-    pub fn G_SoundIndex(name: *mut c_char) -> c_int;
-    pub fn G_TeamCommand(team: team_t, cmd: *mut c_char);
-    pub fn G_KillBox(ent: *mut gentity_t);
-    pub fn G_Find(
-        from: *mut gentity_t,
-        fieldofs: c_int,
-        match_: *const c_char,
-    ) -> *mut gentity_t;
-    pub fn G_PickTarget(targetname: *mut c_char) -> *mut gentity_t;
-    pub fn G_UseTargets(ent: *mut gentity_t, activator: *mut gentity_t);
-    pub fn G_SetMovedir(angles: *mut vec_t, movedir: *mut vec_t);
-    pub fn G_InitGentity(e: *mut gentity_t);
-    pub fn G_Spawn() -> *mut gentity_t;
-    pub fn G_TempEntity(origin: *mut vec_t, event: c_int) -> *mut gentity_t;
-    pub fn G_Sound(ent: *mut gentity_t, channel: c_int, soundIndex: c_int);
-    pub fn G_FreeEntity(e: *mut gentity_t);
-    pub fn G_EntitiesFree() -> qboolean;
-    pub fn G_TouchTriggers(ent: *mut gentity_t);
     pub fn G_TouchSolids(ent: *mut gentity_t);
-    pub fn tv(x: f32, y: f32, z: f32) -> *mut f32;
-    pub fn vtos(v: *const vec_t) -> *mut c_char;
-    pub fn vectoyaw(vec: *const vec_t) -> f32;
-    pub fn G_AddPredictableEvent(
-        ent: *mut gentity_t,
-        event: c_int,
-        eventParm: c_int,
-    );
-    pub fn G_AddEvent(ent: *mut gentity_t, event: c_int, eventParm: c_int);
-    pub fn G_SetOrigin(ent: *mut gentity_t, origin: *mut vec_t);
-    pub fn AddRemap(
-        oldShader: *const c_char,
-        newShader: *const c_char,
-        timeOffset: f32,
-    );
-    pub fn BuildShaderStateConfig() -> *const c_char;
     ///
     /// g_combat.c
     ///
-    pub fn CanDamage(targ: *mut gentity_t, origin: *mut vec_t) -> qboolean;
-    pub fn G_Damage(
-        targ: *mut gentity_t,
-        inflictor: *mut gentity_t,
-        attacker: *mut gentity_t,
-        dir: *mut vec_t,
-        point: *mut vec_t,
-        damage: c_int,
-        dflags: c_int,
-        mod_: c_int,
-    );
-    pub fn G_RadiusDamage(
-        origin: *mut vec_t,
-        attacker: *mut gentity_t,
-        damage: f32,
-        radius: f32,
-        ignore: *mut gentity_t,
-        mod_: c_int,
-    ) -> qboolean;
-    pub fn G_InvulnerabilityEffect(
-        targ: *mut gentity_t,
-        dir: *mut vec_t,
-        point: *mut vec_t,
-        impactpoint: *mut vec_t,
-        bouncedir: *mut vec_t,
-    ) -> c_int;
-    pub fn body_die(
-        self_: *mut gentity_t,
-        inflictor: *mut gentity_t,
-        attacker: *mut gentity_t,
-        damage: c_int,
-        meansOfDeath: c_int,
-    );
-    pub fn TossClientItems(self_: *mut gentity_t);
-    #[cfg(missionpack)]
-    pub fn TossClientPersistantPowerups(self_: *mut gentity_t);
-    pub fn TossClientCubes(self_: *mut gentity_t);
     ///
     /// g_missile.c
     ///
-    pub fn G_RunMissile(ent: *mut gentity_t);
     pub fn fire_blaster(
         self_: *mut gentity_t,
         start: *mut vec_t,
         aimdir: *mut vec_t,
     ) -> *mut gentity_t;
-    pub fn fire_plasma(
-        self_: *mut gentity_t,
-        start: *mut vec_t,
-        aimdir: *mut vec_t,
-    ) -> *mut gentity_t;
-    pub fn fire_grenade(
-        self_: *mut gentity_t,
-        start: *mut vec_t,
-        aimdir: *mut vec_t,
-    ) -> *mut gentity_t;
-    pub fn fire_rocket(self_: *mut gentity_t, start: *mut vec_t, dir: *mut vec_t)
-        -> *mut gentity_t;
-    pub fn fire_bfg(self_: *mut gentity_t, start: *mut vec_t, dir: *mut vec_t) -> *mut gentity_t;
-    pub fn fire_grapple(
-        self_: *mut gentity_t,
-        start: *mut vec_t,
-        dir: *mut vec_t,
-    ) -> *mut gentity_t;
-    #[cfg(missionpack)]
-    pub fn fire_nail(
-        self_: *mut gentity_t,
-        start: *mut vec_t,
-        forward: *mut vec_t,
-        right: *mut vec_t,
-        up: *mut vec_t,
-    ) -> *mut gentity_t;
-    #[cfg(missionpack)]
-    pub fn fire_prox(
-        self_: *mut gentity_t,
-        start: *mut vec_t,
-        aimdir: *mut vec_t,
-    ) -> *mut gentity_t;
-    ///
-    /// g_mover.c
-    ///
-    pub fn G_RunMover(ent: *mut gentity_t);
-    pub fn Touch_DoorTrigger(ent: *mut gentity_t, other: *mut gentity_t, trace: *mut trace_t);
-    ///
-    /// g_trigger.c
-    ///
-    pub fn trigger_teleporter_touch(
-        self_: *mut gentity_t,
-        other: *mut gentity_t,
-        trace: *mut trace_t,
-    );
-    ///
-    /// g_misc.c
-    ///
-    pub fn TeleportPlayer(player: *mut gentity_t, origin: *mut vec_t, angles: *mut vec_t);
-    #[cfg(missionpack)]
-    pub fn DropPortalSource(ent: *mut gentity_t);
-    #[cfg(missionpack)]
-    pub fn DropPortalDestination(ent: *mut gentity_t);
     ///
     /// g_weapon.c
     ///
-    pub fn LogAccuracyHit(target: *mut gentity_t, attacker: *mut gentity_t) -> qboolean;
-    pub fn CalcMuzzlePoint(
-        ent: *mut gentity_t,
-        forward: *mut vec_t,
-        right: *mut vec_t,
-        up: *mut vec_t,
-        muzzlePoint: *mut vec_t,
-    );
-    pub fn SnapVectorTowards(v: *mut vec_t, to: *mut vec_t);
-    pub fn CheckGauntletAttack(ent: *mut gentity_t) -> qboolean;
-    pub fn Weapon_HookFree(ent: *mut gentity_t);
-    pub fn Weapon_HookThink(ent: *mut gentity_t);
     ///
     /// g_client.c
     ///
-    pub fn TeamCount(ignoreClientNum: c_int, team: c_int) -> team_t;
-    pub fn TeamLeader(team: c_int) -> c_int;
-    pub fn PickTeam(ignoreClientNum: c_int) -> team_t;
-    pub fn SetClientViewAngle(ent: *mut gentity_t, angle: *mut vec_t);
-    pub fn SelectSpawnPoint(
-        avoidPoint: *mut vec_t,
-        origin: *mut vec_t,
-        angles: *mut vec_t,
-    ) -> *mut gentity_t;
-    pub fn CopyToBodyQue(ent: *mut gentity_t);
-    pub fn respawn(ent: *mut gentity_t);
-    pub fn BeginIntermission();
     pub fn InitClientPersistant(client: *mut gclient_t);
     pub fn InitClientResp(client: *mut gclient_t);
-    pub fn InitBodyQue();
-    pub fn ClientSpawn(ent: *mut gentity_t);
-    pub fn player_die(
-        self_: *mut gentity_t,
-        inflictor: *mut gentity_t,
-        attacker: *mut gentity_t,
-        damage: c_int,
-        mod_: c_int,
-    );
-    pub fn AddScore(ent: *mut gentity_t, origin: *mut vec_t, score: c_int);
-    pub fn CalculateRanks();
-    pub fn SpotWouldTelefrag(spot: *mut gentity_t) -> qboolean;
-    ///
-    /// g_svcmds.c
-    ///
-    pub fn ConsoleCommand() -> qboolean;
-    pub fn G_ProcessIPBans();
-    pub fn G_FilterPacket(from: *mut c_char) -> qboolean;
     ///
     /// g_weapon.c
     ///
-    pub fn FireWeapon(ent: *mut gentity_t);
-    #[cfg(missionpack)]
-    pub fn G_StartKamikaze(ent: *mut gentity_t);
     ///
     /// p_hud.c
     ///
-    pub fn MoveClientToIntermission(client: *mut gentity_t);
     pub fn G_SetStats(ent: *mut gentity_t);
-    pub fn DeathmatchScoreboardMessage(client: *mut gentity_t);
     ///
     /// g_main.c
     ///
-    pub fn FindIntermissionPoint();
-    pub fn SetLeader(team: c_int, client: c_int);
-    pub fn CheckTeamLeader(team: c_int);
-    pub fn G_RunThink(ent: *mut gentity_t);
     pub fn G_LogPrintf(fmt: *const c_char, ...);
-    pub fn SendScoreboardMessageToAllClients();
     pub fn G_Printf(fmt: *const c_char, ...);
     pub fn G_Error(fmt: *const c_char, ...);
     ///
     /// g_client.c
     ///
-    pub fn ClientConnect(
-        clientNum: c_int,
-        firstTime: qboolean,
-        isBot: qboolean,
-    ) -> *mut c_char;
-    pub fn ClientUserinfoChanged(clientNum: c_int);
-    pub fn ClientDisconnect(clientNum: c_int);
-    pub fn ClientBegin(clientNum: c_int);
-    pub fn ClientCommand(clientNum: c_int);
     ///
     /// g_active.c
     ///
-    pub fn ClientThink(clientNum: c_int);
-    pub fn ClientEndFrame(ent: *mut gentity_t);
-    pub fn G_RunClient(ent: *mut gentity_t);
     ///
     /// g_team.c
     ///
-    pub fn OnSameTeam(ent1: *mut gentity_t, ent2: *mut gentity_t) -> qboolean;
-    pub fn Team_CheckDroppedItem(dropped: *mut gentity_t);
-    pub fn CheckObeliskAttack(obelisk: *mut gentity_t, attacker: *mut gentity_t) -> qboolean;
-    ///
     /// g_mem.c
-    ///
-    pub fn G_Alloc(size: c_int) -> *mut c_void;
-    pub fn G_InitMemory();
-    pub fn Svcmd_GameMem_f();
-    ///
     /// g_session.c
-    ///
-    pub fn G_ReadSessionData(client: *mut gclient_t);
-    pub fn G_InitSessionData(client: *mut gclient_t, userinfo: *mut c_char);
-    pub fn G_InitWorldSession();
-    pub fn G_WriteSessionData();
-    ///
     /// g_arenas.c
-    ///
-    pub fn UpdateTournamentInfo();
-    pub fn SpawnModelsOnVictoryPads();
-    pub fn Svcmd_AbortPodium_f();
     ///
     /// g_bot.c
     ///
-    pub fn G_InitBots(restart: qboolean);
-    pub fn G_GetBotInfoByNumber(num: c_int) -> *mut c_char;
-    pub fn G_GetBotInfoByName(name: *const c_char) -> *mut c_char;
-    pub fn G_CheckBotSpawn();
-    pub fn G_RemoveQueuedBotBegin(clientNum: c_int);
-    pub fn G_BotConnect(clientNum: c_int, restart: qboolean) -> qboolean;
-    pub fn Svcmd_AddBot_f();
-    pub fn Svcmd_BotList_f();
     pub fn BotInterbreedEndMatch();
     pub fn BotAISetup(restart: c_int) -> c_int;
     pub fn BotAIShutdown(restart: c_int) -> c_int;
@@ -764,57 +500,4 @@ unsafe extern "C" {
     pub fn BotAIShutdownClient(client: c_int, restart: qboolean) -> c_int;
     pub fn BotAIStartFrame(time: c_int) -> c_int;
     pub fn BotTestAAS(origin: *mut vec_t);
-    pub static mut level: level_locals_t;
-    pub static mut g_entities: [gentity_t; 1024usize];
-    pub static mut g_gametype: vmCvar_t;
-    pub static mut g_dedicated: vmCvar_t;
-    pub static mut g_cheats: vmCvar_t;
-    /// allow this many total, including spectators
-    pub static mut g_maxclients: vmCvar_t;
-    /// allow this many active
-    pub static mut g_maxGameClients: vmCvar_t;
-    pub static mut g_restarted: vmCvar_t;
-    pub static mut g_dmflags: vmCvar_t;
-    pub static mut g_fraglimit: vmCvar_t;
-    pub static mut g_timelimit: vmCvar_t;
-    pub static mut g_capturelimit: vmCvar_t;
-    pub static mut g_friendlyFire: vmCvar_t;
-    pub static mut g_password: vmCvar_t;
-    pub static mut g_needpass: vmCvar_t;
-    pub static mut g_gravity: vmCvar_t;
-    pub static mut g_speed: vmCvar_t;
-    pub static mut g_knockback: vmCvar_t;
-    pub static mut g_quadfactor: vmCvar_t;
-    pub static mut g_forcerespawn: vmCvar_t;
-    pub static mut g_inactivity: vmCvar_t;
-    pub static mut g_debugMove: vmCvar_t;
-    pub static mut g_debugAlloc: vmCvar_t;
-    pub static mut g_debugDamage: vmCvar_t;
-    pub static mut g_weaponRespawn: vmCvar_t;
-    pub static mut g_weaponTeamRespawn: vmCvar_t;
-    pub static mut g_synchronousClients: vmCvar_t;
-    pub static mut g_motd: vmCvar_t;
-    pub static mut g_warmup: vmCvar_t;
-    pub static mut g_doWarmup: vmCvar_t;
-    pub static mut g_blood: vmCvar_t;
-    pub static mut g_allowVote: vmCvar_t;
-    pub static mut g_teamAutoJoin: vmCvar_t;
-    pub static mut g_teamForceBalance: vmCvar_t;
-    pub static mut g_banIPs: vmCvar_t;
-    pub static mut g_filterBan: vmCvar_t;
-    pub static mut g_obeliskHealth: vmCvar_t;
-    pub static mut g_obeliskRegenPeriod: vmCvar_t;
-    pub static mut g_obeliskRegenAmount: vmCvar_t;
-    pub static mut g_obeliskRespawnDelay: vmCvar_t;
-    pub static mut g_cubeTimeout: vmCvar_t;
-    pub static mut g_redteam: vmCvar_t;
-    pub static mut g_blueteam: vmCvar_t;
-    pub static mut g_smoothClients: vmCvar_t;
-    pub static mut pmove_fixed: vmCvar_t;
-    pub static mut pmove_msec: vmCvar_t;
-    pub static mut g_rankings: vmCvar_t;
-    pub static mut g_enableDust: vmCvar_t;
-    pub static mut g_enableBreath: vmCvar_t;
-    pub static mut g_singlePlayer: vmCvar_t;
-    pub static mut g_proxMineTimeout: vmCvar_t;
 }

@@ -1,0 +1,750 @@
+// Included by g_weapon_units.rs twice: with `g` = q3game (baseq3) and
+// MP = false, and with `g` = q3game_mp and MP = true.
+
+use super::common::*;
+use super::*;
+use std::mem::{offset_of, size_of};
+use std::ptr::{null_mut, write_bytes};
+
+type GEnt = g::gentity_t;
+type GClient = g::gclient_t;
+type EntFn = unsafe extern "C" fn(*mut GEnt);
+type DieFn = unsafe extern "C" fn(*mut GEnt, *mut GEnt, *mut GEnt, c_int, c_int);
+type DamageFn = unsafe extern "C" fn(*mut GEnt, *mut GEnt, *mut GEnt, *mut f32, *mut f32, c_int, c_int, c_int);
+type RadiusFn = unsafe extern "C" fn(*mut f32, *mut GEnt, f32, f32, *mut GEnt, c_int) -> c_int;
+type TouchFn = unsafe extern "C" fn(*mut GEnt, *mut GEnt, *mut g::trace_t);
+type FireFn = unsafe extern "C" fn(*mut GEnt, *mut f32, *mut f32) -> *mut GEnt;
+
+const NCL: usize = 4;
+/// the first entity after the clients the scenes use, as G_Spawn starts there
+const FIRST: usize = 64;
+
+/// A module and where its game state is.
+struct M {
+    md: Mod,
+    ents: *mut GEnt,
+    level: *mut g::level_locals_t,
+    clients: *mut GClient,
+    items: *mut g::gitem_t,
+    num_items: c_int,
+}
+
+static mut MODS: Vec<M> = Vec::new();
+
+fn mods() -> &'static [M] {
+    unsafe {
+        if MODS.is_empty() {
+            setup_handler();
+            for path in [c_module_path(MP), rust_module_path(MP)] {
+                let md = Mod::load(path);
+                let clients = Box::leak(Box::new([std::mem::zeroed::<GClient>(); NCL])).as_mut_ptr();
+                let m = M {
+                    ents: md.sym("g_entities") as *mut GEnt,
+                    level: md.sym("level") as *mut g::level_locals_t,
+                    clients,
+                    items: md.sym("bg_itemlist") as *mut g::gitem_t,
+                    num_items: *(md.sym("bg_numItems") as *const c_int),
+                    md,
+                };
+                MODS.push(m);
+            }
+        }
+        &MODS
+    }
+}
+
+impl M {
+    unsafe fn f<F: Copy>(&self, name: &str) -> F {
+        self.md.f(name)
+    }
+    unsafe fn ent(&self, i: usize) -> *mut GEnt {
+        self.ents.add(i)
+    }
+    unsafe fn cvar(&self, name: &str, v: f32) {
+        let c = self.md.sym(name) as *mut g::vmCvar_t;
+        (*c).value = v;
+        (*c).integer = v as c_int;
+    }
+    unsafe fn lvl(&self) -> &mut g::level_locals_t {
+        &mut *self.level
+    }
+}
+
+static PLAYER: &CStr = c"player";
+static THING: &CStr = c"func_thing";
+static NAMES: [&CStr; NCL] = [c"Anarki", c"Sarge^1X", c"Doom", c"Major"];
+
+fn pick<T: Copy>(r: &mut Rng, v: &[T]) -> T {
+    v[r.below(v.len() as u64) as usize]
+}
+
+// ---- the scene ------------------------------------------------------------
+
+unsafe fn reset(m: &M, seed: u64) {
+    let mut r = Rng(seed | 1);
+    write_bytes(m.ents, 0, g::MAX_GENTITIES as usize);
+    write_bytes(m.clients, 0, NCL);
+    write_bytes(m.md.sym("itemRegistered") as *mut u8, 0, 256 * 4);
+    let lv = m.lvl();
+    *lv = std::mem::zeroed();
+    lv.clients = m.clients;
+    lv.gentities = m.ents;
+    lv.gentitySize = size_of::<GEnt>() as c_int;
+    lv.maxclients = NCL as c_int;
+    lv.num_entities = (FIRST + 2) as c_int;
+    lv.time = r.range(1000, 200000);
+    lv.previousTime = lv.time - 50;
+    lv.startTime = lv.time - r.range(0, 100000);
+    lv.warmupTime = if r.chance(10) { 1 } else { 0 };
+    let time = lv.time;
+
+    let gts: &[i32] = if MP { &[0, 1, 3, 4, 5, 6, 7] } else { &[0, 1, 3, 4] };
+    let gt = pick(&mut r, gts);
+    m.cvar("g_gametype", gt as f32);
+    m.cvar("g_knockback", 1000.0);
+    m.cvar("g_quadfactor", if r.chance(3) { 2.5 } else { 3.0 });
+    m.cvar("g_friendlyFire", r.below(2) as f32);
+    m.cvar("g_blood", if r.chance(5) { 0.0 } else { 1.0 });
+    m.cvar("g_debugDamage", if r.chance(8) { 1.0 } else { 0.0 });
+    m.cvar("g_weaponRespawn", 5.0);
+    m.cvar("g_weaponTeamRespawn", 30.0);
+    m.cvar("g_dedicated", 0.0);
+    if MP {
+        m.cvar("g_cubeTimeout", 30.0);
+        m.cvar("g_proxMineTimeout", 20000.0);
+        m.cvar("g_obeliskHealth", 2500.0);
+    }
+
+    for i in 0..NCL {
+        let e = m.ent(i);
+        let cl = m.clients.add(i);
+        let origin = r.v(2000.0);
+        (*e).inuse = 1;
+        (*e).client = cl;
+        (*e).s.number = i as c_int;
+        (*e).s.clientNum = i as c_int;
+        (*e).s.eType = g::ET_PLAYER;
+        (*e).classname = PLAYER.as_ptr() as *mut c_char;
+        (*e).takedamage = if r.chance(15) { 0 } else { 1 };
+        (*e).health = if r.chance(8) { r.range(-60, 0) } else { r.range(1, 220) };
+        (*e).die = Some(m.f::<DieFn>("player_die"));
+        (*e).r.contents = g::CONTENTS_BODY;
+        (*e).r.ownerNum = g::ENTITYNUM_NONE;
+        (*e).s.pos.trBase = origin;
+        (*e).r.currentOrigin = origin;
+        (*e).r.mins = [-15.0, -15.0, -24.0];
+        (*e).r.maxs = [15.0, 15.0, 32.0];
+        for k in 0..3 {
+            (*e).r.absmin[k] = origin[k] + (*e).r.mins[k];
+            (*e).r.absmax[k] = origin[k] + (*e).r.maxs[k];
+        }
+        let angles = [r.f(89.0), r.f(360.0), if r.chance(4) { r.f(30.0) } else { 0.0 }];
+        (*e).s.apos.trBase = angles;
+        (*e).s.angles = angles;
+        (*e).s.weapon = r.range(1, g::WP_NUM_WEAPONS - 1);
+        if r.chance(6) {
+            (*e).s.eFlags |= g::EF_KAMIKAZE;
+        }
+        if r.chance(10) {
+            (*e).flags |= g::FL_GODMODE;
+        }
+        if r.chance(10) {
+            (*e).flags |= g::FL_NO_KNOCKBACK;
+        }
+        let c = &mut *cl;
+        c.ps.clientNum = i as c_int;
+        c.ps.origin = origin;
+        c.ps.velocity = r.v(400.0);
+        c.ps.viewangles = angles;
+        c.ps.viewheight = pick(&mut r, &[26, 12, -16, 26]);
+        c.ps.weapon = (*e).s.weapon;
+        c.ps.weaponstate = r.range(0, 3);
+        c.ps.pm_type = if r.chance(12) { g::PM_DEAD } else { g::PM_NORMAL };
+        c.ps.pm_time = if r.chance(2) { 0 } else { r.range(1, 300) };
+        c.ps.groundEntityNum = if r.chance(3) { g::ENTITYNUM_NONE } else { g::ENTITYNUM_WORLD };
+        c.ps.delta_angles = [r.range(-40000, 40000), r.range(-40000, 40000), 0];
+        c.ps.eFlags = (*e).s.eFlags;
+        c.ps.legsAnim = r.range(0, 255);
+        c.ps.torsoAnim = r.range(0, 255);
+        c.ps.generic1 = if r.chance(4) { r.range(1, 5) } else { 0 };
+        c.ps.stats[g::STAT_HEALTH as usize] = (*e).health;
+        c.ps.stats[g::STAT_MAX_HEALTH as usize] = pick(&mut r, &[100, 100, 70, 125, 200]);
+        c.ps.stats[g::STAT_ARMOR as usize] = if r.chance(3) { 0 } else { r.range(0, 200) };
+        c.ps.stats[g::STAT_WEAPONS as usize] =
+            (r.next() as c_int & ((1 << g::WP_NUM_WEAPONS) - 2)) | (1 << (*e).s.weapon) | 6;
+        c.ps.stats[g::STAT_HOLDABLE_ITEM as usize] = 0;
+        for k in 0..16 {
+            c.ps.ammo[k] = if r.chance(3) { 0 } else { r.range(-1, 200) };
+        }
+        for k in 1..g::PW_NUM_POWERUPS as usize {
+            if r.chance(8) {
+                c.ps.powerups[k] = time + r.range(-2000, 30000);
+            }
+        }
+        c.ps.persistant[g::PERS_SCORE as usize] = r.range(-5, 30);
+        c.pers.connected = if r.chance(10) { g::CON_CONNECTING } else { g::CON_CONNECTED };
+        let name = NAMES[i].to_bytes_with_nul();
+        for (k, &b) in name.iter().enumerate() {
+            c.pers.netname[k] = b as c_char;
+        }
+        c.pers.cmd.weapon = r.range(1, g::WP_NUM_WEAPONS - 1) as u8;
+        c.pers.predictItemPickup = r.below(2) as c_int;
+        c.pers.maxHealth = 100;
+        c.sess.sessionTeam = if r.chance(12) {
+            g::TEAM_SPECTATOR
+        } else if gt >= g::GT_TEAM {
+            r.range(1, 2)
+        } else {
+            g::TEAM_FREE
+        };
+        c.ps.persistant[g::PERS_TEAM as usize] = c.sess.sessionTeam;
+        c.sess.spectatorClient = r.range(0, NCL as i32 - 1);
+        c.lastKillTime = time - r.range(0, 5000);
+        c.accurateCount = r.range(0, 3);
+        c.noclip = if r.chance(20) { 1 } else { 0 };
+        c.oldOrigin = r.v(2000.0);
+        mp_client(c, &mut r, time);
+    }
+
+    // a damageable entity without a client, and a solid one
+    let e = m.ent(FIRST);
+    (*e).inuse = 1;
+    (*e).s.number = FIRST as c_int;
+    (*e).classname = THING.as_ptr() as *mut c_char;
+    (*e).s.eType = pick(&mut r, &[g::ET_GENERAL, g::ET_MISSILE, g::ET_MOVER]);
+    (*e).takedamage = 1;
+    (*e).health = r.range(1, 100);
+    (*e).die = Some(m.f::<DieFn>("body_die"));
+    let o = r.v(2000.0);
+    (*e).r.currentOrigin = o;
+    (*e).s.pos.trBase = o;
+    for k in 0..3 {
+        (*e).r.absmin[k] = o[k] - 20.0;
+        (*e).r.absmax[k] = o[k] + 20.0;
+    }
+    let e = m.ent(FIRST + 1);
+    (*e).inuse = 1;
+    (*e).s.number = (FIRST + 1) as c_int;
+    (*e).classname = THING.as_ptr() as *mut c_char;
+    (*e).r.contents = g::CONTENTS_SOLID;
+    for k in 0..3 {
+        (*e).r.absmin[k] = -64.0;
+        (*e).r.absmax[k] = 64.0;
+    }
+
+    SALT = r.next();
+    let all = [g::ENTITYNUM_WORLD, 0, 1, 2, 3, FIRST as i32, FIRST as i32 + 1];
+    TARGETS = all.iter().copied().filter(|_| r.below(3) != 0).collect();
+    IN_BOX = all[1..].iter().copied().filter(|_| r.below(4) != 0).collect();
+    USERINFO = format!("\\name\\x\\handicap\\{}", pick(&mut r, &["100", "50", "0", "150", "abc", "75.5", "-3"]))
+        .into_bytes();
+}
+
+// ---- normalizing the state ------------------------------------------------
+
+#[derive(Clone, Copy)]
+enum P {
+    Ent,
+    Client,
+    Str,
+    Fn,
+    Item,
+}
+
+macro_rules! offs {
+    ($t:ty, $($f:ident: $k:ident),* $(,)?) => {
+        vec![$((offset_of!($t, $f), P::$k)),*]
+    };
+}
+
+fn ent_ptrs() -> Vec<(usize, P)> {
+    offs!(GEnt,
+        client: Client, classname: Str, model: Str, model2: Str, parent: Ent, nextTrain: Ent,
+        prevTrain: Ent, message: Str, target: Str, targetname: Str, team: Str,
+        targetShaderName: Str, targetShaderNewName: Str, target_ent: Ent, think: Fn, reached: Fn,
+        blocked: Fn, touch: Fn, use_: Fn, pain: Fn, die: Fn, chain: Ent, enemy: Ent,
+        activator: Ent, teamchain: Ent, teammaster: Ent, item: Item)
+}
+
+unsafe fn norm_ptr(m: &M, p: usize, k: P) -> u64 {
+    if p == 0 {
+        return 0;
+    }
+    let es = size_of::<GEnt>();
+    let cs = size_of::<GClient>();
+    match k {
+        P::Ent if p >= m.ents as usize && p < m.ents as usize + es * 1024 => {
+            (1 << 40) | ((p - m.ents as usize) / es) as u64
+        }
+        P::Client if p >= m.clients as usize && p < m.clients as usize + cs * NCL => {
+            (2 << 40) | ((p - m.clients as usize) / cs) as u64
+        }
+        P::Item => (3 << 40) | ((p - m.items as usize) / size_of::<g::gitem_t>()) as u64,
+        P::Str => fnv(CStr::from_ptr(p as *const c_char).to_bytes()) | 1,
+        P::Fn => fnv(m.md.fname(p).as_bytes()) | 1,
+        _ => 0xbad0_0000_0000_0000 | p as u64 & 0xffff,
+    }
+}
+
+unsafe fn bytes_of<T>(p: *const T) -> Vec<u8> {
+    std::slice::from_raw_parts(p as *const u8, size_of::<T>()).to_vec()
+}
+
+fn put(b: &mut [u8], off: usize, v: u64) {
+    b[off..off + 8].copy_from_slice(&v.to_le_bytes());
+}
+
+/// One module's state: (what, bytes); pointers normalized.
+unsafe fn snapshot(m: &M) -> Vec<(String, Vec<u8>)> {
+    let mut out = Vec::new();
+    let lv = &*m.level;
+    let mut l = Vec::new();
+    for v in [lv.num_entities, lv.warmupTime, lv.numConnectedClients, lv.numNonSpectatorClients, lv.numPlayingClients]
+    {
+        l.extend_from_slice(&v.to_le_bytes());
+    }
+    for v in lv.teamScores.iter().chain(lv.sortedClients.iter()) {
+        l.extend_from_slice(&v.to_le_bytes());
+    }
+    out.push(("level".to_string(), l));
+    out.push(("itemRegistered".to_string(), std::slice::from_raw_parts(m.md.sym("itemRegistered") as *const u8, 1024).to_vec()));
+    let ptrs = ent_ptrs();
+    for i in 0..(lv.num_entities.max(FIRST as c_int + 2) as usize).min(1024) {
+        let e = m.ent(i);
+        let mut b = bytes_of(e);
+        for &(off, k) in &ptrs {
+            let p = usize::from_le_bytes(b[off..off + 8].try_into().unwrap());
+            put(&mut b, off, norm_ptr(m, p, k));
+        }
+        out.push((format!("ent{i}"), b));
+    }
+    for i in 0..NCL {
+        let c = m.clients.add(i);
+        let mut b = bytes_of(c);
+        for &(off, k) in &client_ptrs() {
+            let p = usize::from_le_bytes(b[off..off + 8].try_into().unwrap());
+            put(&mut b, off, norm_ptr(m, p, k));
+        }
+        out.push((format!("client{i}"), b));
+    }
+    out
+}
+
+/// The name of the field at a byte offset of an entity or a client.
+fn field_at(what: &str, off: usize) -> String {
+    let (tab, sub): (Vec<(&str, usize)>, Vec<(&str, usize, Vec<(&str, usize)>)>) = if what.starts_with("ent") {
+        (ent_fields(), vec![("s", offset_of!(GEnt, s), state_fields()), ("r", offset_of!(GEnt, r), shared_fields())])
+    } else if what.starts_with("client") {
+        (client_fields(), vec![("ps", offset_of!(GClient, ps), ps_fields())])
+    } else {
+        return format!("+{off}");
+    };
+    let mut name = "?";
+    let mut base = 0;
+    for &(n, o) in &tab {
+        if o <= off && o >= base {
+            name = n;
+            base = o;
+        }
+    }
+    for (n, o, t) in sub {
+        if n == name {
+            let mut sn = "?";
+            let mut sb = 0;
+            for &(f, fo) in &t {
+                if o + fo <= off && fo >= sb {
+                    sn = f;
+                    sb = fo;
+                }
+            }
+            return format!("{n}.{sn}+{}", off - o - sb);
+        }
+    }
+    format!("{name}+{}", off - base)
+}
+
+macro_rules! names {
+    ($t:ty, $($f:ident),* $(,)?) => {
+        vec![$((stringify!($f), offset_of!($t, $f))),*]
+    };
+}
+
+fn state_fields() -> Vec<(&'static str, usize)> {
+    names!(g::entityState_t, number, eType, eFlags, pos, apos, time, time2, origin, origin2, angles, angles2,
+        otherEntityNum, otherEntityNum2, groundEntityNum, constantLight, loopSound, modelindex, modelindex2,
+        clientNum, frame, solid, event, eventParm, powerups, weapon, legsAnim, torsoAnim, generic1)
+}
+
+fn shared_fields() -> Vec<(&'static str, usize)> {
+    names!(g::entityShared_t, s, linked, linkcount, svFlags, singleClient, bmodel, mins, maxs, contents, absmin,
+        absmax, currentOrigin, currentAngles, ownerNum)
+}
+
+fn ps_fields() -> Vec<(&'static str, usize)> {
+    names!(g::playerState_t, commandTime, pm_type, bobCycle, pm_flags, pm_time, origin, velocity, weaponTime,
+        gravity, speed, delta_angles, groundEntityNum, legsTimer, legsAnim, torsoTimer, torsoAnim, movementDir,
+        grapplePoint, eFlags, eventSequence, events, eventParms, externalEvent, externalEventParm,
+        externalEventTime, clientNum, weapon, weaponstate, viewangles, viewheight, damageEvent, damageYaw,
+        damagePitch, damageCount, stats, persistant, powerups, ammo, generic1, loopSound, jumppad_ent, ping,
+        pmove_framecount, jumppad_frame, entityEventSequence)
+}
+
+fn ent_fields() -> Vec<(&'static str, usize)> {
+    let mut v = names!(GEnt, s, r, client, inuse, classname, spawnflags, neverFree, flags, model, model2,
+        freetime, eventTime, freeAfterEvent, unlinkAfterEvent, physicsObject, physicsBounce, clipmask,
+        moverState, soundPos1, sound1to2, sound2to1, soundPos2, soundLoop, parent, nextTrain, prevTrain, pos1,
+        pos2, message, timestamp, angle, target, targetname, team, targetShaderName, targetShaderNewName,
+        target_ent, speed, movedir, nextthink, think, reached, blocked, touch, use_, pain, die,
+        pain_debounce_time, fly_sound_debounce_time, last_move_time, health, takedamage, damage, splashDamage,
+        splashRadius, methodOfDeath, splashMethodOfDeath, count, chain, enemy, activator, teamchain, teammaster,
+        watertype, waterlevel, noise_index, wait, random, item);
+    v.extend(mp_ent_fields());
+    v
+}
+
+fn client_fields() -> Vec<(&'static str, usize)> {
+    let mut v = names!(GClient, ps, pers, sess, readyToExit, noclip, lastCmdTime, buttons, oldbuttons,
+        latched_buttons, oldOrigin, damage_armor, damage_blood, damage_knockback, damage_from, damage_fromWorld,
+        accurateCount, accuracy_shots, accuracy_hits, lastkilled_client, lasthurt_client, lasthurt_mod,
+        respawnTime, inactivityTime, inactivityWarning, rewardTime, airOutTime, lastKillTime, fireHeld, hook,
+        switchTeamTime, timeResidual, areabits);
+    v.extend(mp_client_fields());
+    v
+}
+
+/// Compares the two modules' records of one scene; panics at the first
+/// difference.
+fn compare(tag: &str, c: &[(String, Vec<u8>)], rs: &[(String, Vec<u8>)], clog: &[String], rlog: &[String]) {
+    if clog != rlog {
+        panic!("{tag}: syscalls differ {}", first_diff(clog, rlog));
+    }
+    for (i, ((cn, cb), (rn, rb))) in c.iter().zip(rs.iter()).enumerate() {
+        if cn != rn || cb != rb {
+            let mut msg = format!("{tag}: {cn} / {rn} differ (item {i})");
+            for off in (0..cb.len().min(rb.len())).step_by(4) {
+                if cb[off..(off + 4).min(cb.len())] != rb[off..(off + 4).min(rb.len())] {
+                    let cw = u32::from_le_bytes(cb[off..off + 4].try_into().unwrap());
+                    let rw = u32::from_le_bytes(rb[off..off + 4].try_into().unwrap());
+                    msg += &format!(
+                        "\n  {} (+{off}): C {cw:#010x} ({} / {}), Rust {rw:#010x} ({} / {})",
+                        field_at(cn, off),
+                        cw as i32,
+                        f32::from_bits(cw),
+                        rw as i32,
+                        f32::from_bits(rw)
+                    );
+                }
+            }
+            panic!("{msg}\nlast syscalls:\n{}", clog[clog.len().saturating_sub(12)..].join("\n"));
+        }
+    }
+    assert_eq!(c.len(), rs.len(), "{tag}: number of records");
+}
+
+// ---- actions --------------------------------------------------------------
+
+unsafe fn vptr(v: &mut [f32; 3], null: bool) -> *mut f32 {
+    if null {
+        null_mut()
+    } else {
+        v.as_mut_ptr()
+    }
+}
+
+unsafe fn rand_ent(m: &M, r: &mut Rng, allow_null: bool) -> *mut GEnt {
+    if allow_null && r.chance(5) {
+        return null_mut();
+    }
+    let i = pick(r, &[0, 1, 2, 3, FIRST, FIRST + 1, g::ENTITYNUM_WORLD as usize]);
+    m.ent(i)
+}
+
+unsafe fn client_ent(m: &M, r: &mut Rng) -> *mut GEnt {
+    m.ent(r.below(NCL as u64) as usize)
+}
+
+/// One server frame for the entities these files run: missiles, items and
+/// thinks; touches of items and prox triggers; events freed as G_RunFrame
+/// frees them.
+unsafe fn frame(m: &M, r: &mut Rng) {
+    let lv = m.level;
+    (*lv).previousTime = (*lv).time;
+    (*lv).time += 50;
+    let run_missile: EntFn = m.f("G_RunMissile");
+    let run_item: EntFn = m.f("G_RunItem");
+    let free: EntFn = m.f("G_FreeEntity");
+    let mut i = 0;
+    while i < (*lv).num_entities as usize {
+        let e = m.ent(i);
+        i += 1;
+        if (*e).inuse == 0 {
+            continue;
+        }
+        if (*e).freeAfterEvent != 0 && (*lv).time - (*e).eventTime > 300 {
+            free(e);
+            continue;
+        }
+        if i <= NCL {
+            continue;
+        }
+        if (*e).s.eType == g::ET_MISSILE {
+            run_missile(e);
+        } else if (*e).s.eType == g::ET_ITEM {
+            run_item(e);
+        } else if (*e).nextthink > 0 && (*e).nextthink <= (*lv).time {
+            (*e).nextthink = 0;
+            if let Some(t) = (*e).think {
+                t(e);
+            }
+        }
+        if (*e).inuse != 0 && r.chance(3) {
+            if let Some(t) = (*e).touch {
+                let other = client_ent(m, r);
+                log(format!("touch {} by {}", i - 1, (*other).s.number));
+                t(e, other, null_mut());
+            }
+        }
+    }
+}
+
+unsafe fn act(m: &M, r: &mut Rng) -> String {
+    let what = r.below(12);
+    let mut v1 = r.v(2000.0);
+    let mut v2 = r.v(1.0);
+    match what {
+        0 | 1 => {
+            let e = client_ent(m, r);
+            (*e).s.weapon = r.range(1, g::WP_NUM_WEAPONS - 1);
+            if r.chance(3) {
+                (*(*e).client).ps.powerups[g::PW_QUAD as usize] = (*m.level).time + 1000;
+            }
+            let fire: EntFn = m.f("FireWeapon");
+            fire(e);
+            format!("FireWeapon {} weapon {}", (*e).s.number, (*e).s.weapon)
+        }
+        2 | 3 => {
+            for _ in 0..r.range(1, 8) {
+                frame(m, r);
+            }
+            "frames".into()
+        }
+        4 => {
+            let damage: DamageFn = m.f("G_Damage");
+            let t = rand_ent(m, r, false);
+            let inf = rand_ent(m, r, true);
+            let att = rand_ent(m, r, true);
+            let dn = r.chance(4);
+            let pn = r.chance(4);
+            let d0 = r.range(-3, 300);
+            let d = pick(r, &[d0, 1, 50, 100000]);
+            let fl = r.range(0, 31);
+            let md = r.range(0, if MP { 28 } else { 23 });
+            damage(t, inf, att, vptr(&mut v2, dn), vptr(&mut v1, pn), d, fl, md);
+            format!("G_Damage {d} {fl} {md}")
+        }
+        5 => {
+            let radius: RadiusFn = m.f("G_RadiusDamage");
+            let att = rand_ent(m, r, false);
+            let ign = rand_ent(m, r, true);
+            let d = r.f(200.0).abs();
+            let rad0 = r.f(300.0);
+            let rad = pick(r, &[rad0, 0.5, 120.0]);
+            let hit = radius(v1.as_mut_ptr(), att, d, rad, ign, r.range(0, 23));
+            format!("G_RadiusDamage -> {hit}")
+        }
+        6 => {
+            let die: DieFn = m.f("player_die");
+            let t = client_ent(m, r);
+            let inf = rand_ent(m, r, true);
+            // G_Damage never passes a NULL attacker (it uses the world), and
+            // player_die dereferences it (Team_FragBonuses)
+            let att = rand_ent(m, r, false);
+            let md0 = r.range(0, 23);
+            let md = pick(r, &[md0, -1, 99, g::MOD_SUICIDE, g::MOD_GAUNTLET]);
+            if r.chance(3) {
+                (*t).health = r.range(-80, 0);
+            }
+            die(t, inf, att, r.range(0, 100), md);
+            format!("player_die {md}")
+        }
+        7 => {
+            // an item spawned on the map, or dropped, then touched
+            let spawn: unsafe extern "C" fn() -> *mut GEnt = m.f("G_Spawn");
+            let k = r.range(1, m.num_items - 1);
+            let item = m.items.add(k as usize);
+            let e = if r.chance(2) {
+                let e = spawn();
+                (*e).s.origin = v1;
+                (*e).spawnflags = r.range(0, 1);
+                if r.chance(6) {
+                    (*e).wait = pick(r, &[-1.0, 3.0, 0.5]);
+                }
+                if r.chance(6) {
+                    (*e).random = 2.0;
+                }
+                let si: unsafe extern "C" fn(*mut GEnt, *mut g::gitem_t) = m.f("G_SpawnItem");
+                si(e, item);
+                let fin: EntFn = m.f("FinishSpawningItem");
+                if (*e).think.is_some() {
+                    fin(e);
+                }
+                e
+            } else {
+                let drop: unsafe extern "C" fn(*mut GEnt, *mut g::gitem_t, f32) -> *mut GEnt = m.f("Drop_Item");
+                let e = drop(client_ent(m, r), item, r.f(360.0));
+                if r.chance(3) {
+                    (*e).count = r.range(-1, 50);
+                }
+                e
+            };
+            let other = client_ent(m, r);
+            if (*e).inuse != 0 && (*e).touch.is_some() {
+                let touch: TouchFn = m.f("Touch_Item");
+                touch(e, other, null_mut());
+            }
+            format!("item {k}")
+        }
+        8 => {
+            let toss: EntFn = m.f("TossClientItems");
+            let e = client_ent(m, r);
+            toss(e);
+            "TossClientItems".into()
+        }
+        9 => {
+            let e = client_ent(m, r);
+            let name = pick(r, &["fire_plasma", "fire_grenade", "fire_rocket", "fire_bfg", "fire_grapple"]);
+            if name == "fire_grapple" && !(*(*e).client).hook.is_null() {
+                return "skip".into();
+            }
+            let fire: FireFn = m.f(name);
+            fire(e, v1.as_mut_ptr(), v2.as_mut_ptr());
+            name.into()
+        }
+        10 => pure(m, r),
+        _ => mp_act(m, r),
+    }
+}
+
+/// The small functions, called directly.
+unsafe fn pure(m: &M, r: &mut Rng) -> String {
+    let mut a = r.v(3000.0);
+    let mut b = r.v(3000.0);
+    let mut c = r.v(1.0);
+    let mut out = [[0f32; 3]; 2];
+    let e = rand_ent(m, r, false);
+    let o = client_ent(m, r);
+    match r.below(9) {
+        0 => {
+            if r.chance(2) {
+                for k in 0..3 {
+                    b[k] = a[k] + pick(r, &[0.0, 0.5, -0.5, 1e-3]);
+                }
+            }
+            let f: unsafe extern "C" fn(*mut f32, *mut f32) = m.f("SnapVectorTowards");
+            f(a.as_mut_ptr(), b.as_mut_ptr());
+            log(format!("snap {:x?}", a.map(f32::to_bits)));
+        }
+        1 => {
+            let f: unsafe extern "C" fn(*mut f32, *mut f32, *mut f32, *mut f32) = m.f("G_BounceProjectile");
+            f(a.as_mut_ptr(), b.as_mut_ptr(), c.as_mut_ptr(), out[0].as_mut_ptr());
+            log(format!("bounce {:x?}", out[0].map(f32::to_bits)));
+        }
+        2 => {
+            let f: unsafe extern "C" fn(*mut f32, f32, *mut f32, *mut f32, *mut [f32; 3]) -> c_int =
+                m.f("RaySphereIntersections");
+            for k in 0..3 {
+                b[k] = a[k] + r.f(100.0);
+            }
+            let rad0 = r.f(200.0);
+            let rad = pick(r, &[42.0, rad0]);
+            let n = f(a.as_mut_ptr(), rad, b.as_mut_ptr(), c.as_mut_ptr(), out.as_mut_ptr());
+            log(format!("sphere {n} {:x?} {:x?}", out[0].map(f32::to_bits), out[1].map(f32::to_bits)));
+        }
+        3 => {
+            let f: unsafe extern "C" fn(*mut GEnt, c_int, c_int) -> c_int = m.f("CheckArmor");
+            let n = f(e, r.range(-10, 500), r.range(0, 15));
+            log(format!("armor {n}"));
+        }
+        4 => {
+            let f: unsafe extern "C" fn(*mut GEnt, *mut f32, *mut f32, *mut f32, *mut f32) = m.f("CalcMuzzlePoint");
+            f(o, c.as_mut_ptr(), null_mut(), null_mut(), out[0].as_mut_ptr());
+            let f2: unsafe extern "C" fn(*mut GEnt, *mut f32, *mut f32, *mut f32, *mut f32, *mut f32) =
+                m.f("CalcMuzzlePointOrigin");
+            f2(o, a.as_mut_ptr(), c.as_mut_ptr(), null_mut(), null_mut(), out[1].as_mut_ptr());
+            log(format!("muzzle {:x?} {:x?}", out[0].map(f32::to_bits), out[1].map(f32::to_bits)));
+        }
+        5 => {
+            let f: unsafe extern "C" fn(*mut GEnt, *mut GEnt) -> c_int = m.f("LogAccuracyHit");
+            log(format!("accuracy {}", f(e, rand_ent(m, r, false))));
+        }
+        6 => {
+            let f: unsafe extern "C" fn(*mut GEnt, *mut f32) -> c_int = m.f("CanDamage");
+            log(format!("candamage {}", f(e, a.as_mut_ptr())));
+        }
+        7 => {
+            let f: unsafe extern "C" fn(*mut GEnt) -> c_int = m.f("CheckGauntletAttack");
+            log(format!("gauntlet {}", f(o)));
+        }
+        _ => {
+            let clear: unsafe extern "C" fn() = m.f("ClearRegisteredItems");
+            let reg: unsafe extern "C" fn(*mut g::gitem_t) = m.f("RegisterItem");
+            let save: unsafe extern "C" fn() = m.f("SaveRegisteredItems");
+            let check: unsafe extern "C" fn() = m.f("G_CheckTeamItems");
+            if r.chance(2) {
+                clear();
+            }
+            for _ in 0..r.range(0, 6) {
+                reg(m.items.add(r.range(1, m.num_items - 1) as usize));
+            }
+            save();
+            // Team_InitGame sets the flag status to -1 "to force update", an
+            // unsigned enum here, and indexes the remap table with it: CTF and
+            // 1FCTF crash in the C (g_team.c, not ported here)
+            let gt = (*(m.md.sym("g_gametype") as *mut g::vmCvar_t)).integer;
+            if gt != 4 && gt != 5 {
+                check();
+            }
+        }
+    }
+    "pure".into()
+}
+
+// ---- the scenes -----------------------------------------------------------
+
+fn run(scenes: u64, actions: usize, seed0: u64) {
+    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let ms = mods();
+    for s in 0..scenes {
+        let seed = mix(seed0, s);
+        let mut recs: Vec<Vec<(String, Vec<(String, Vec<u8>)>, Vec<String>)>> = Vec::new();
+        for m in ms {
+            unsafe {
+                CUR_ENTS = m.ents as usize;
+                ENT_SIZE = size_of::<GEnt>();
+                LOG.clear();
+                reset(m, seed);
+                srand(seed as u32);
+                let mut r = Rng(mix(seed, 1) | 1);
+                let mut rec = Vec::new();
+                for _ in 0..actions {
+                    let name = act(m, &mut r);
+                    log(format!("rand {}", rand()));
+                    let snap = snapshot(m);
+                    rec.push((name, snap, std::mem::take(&mut LOG)));
+                }
+                recs.push(rec);
+            }
+        }
+        for (k, (c, rs)) in recs[0].iter().zip(recs[1].iter()).enumerate() {
+            let tag = format!("{} scene {s} (seed {seed:#x}) action {k} {}", if MP { "missionpack" } else { "baseq3" }, c.0);
+            assert_eq!(c.0, rs.0, "{tag}: the actions differ");
+            compare(&tag, &c.1, &rs.1, &c.2, &rs.2);
+        }
+    }
+}
+
+#[test]
+fn scenes() {
+    let n = std::env::var("G_WEAPON_SCENES").ok().and_then(|s| s.parse().ok()).unwrap_or(400);
+    run(n, 8, if MP { 0x6d70 } else { 0xba5e });
+}

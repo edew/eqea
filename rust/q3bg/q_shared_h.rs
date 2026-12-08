@@ -806,3 +806,11 @@ pub fn RAD2DEG(a: f64) -> f64 {
 pub fn ColorIndex(c: c_int) -> c_int {
     (c - b'0' as c_int) & 7
 }
+
+// ---- functions q_shared.h declares that the module including it defines ----
+
+unsafe extern "C" {
+    /// Never returns (the engine longjmps out of the module).
+    pub fn Com_Error(level: c_int, error: *const c_char, ...) -> !;
+    pub fn Com_Printf(msg: *const c_char, ...);
+}
