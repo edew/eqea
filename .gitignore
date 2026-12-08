@@ -1,3 +1,4 @@
 build/
 rust/target/
 rust/target-b/
+rust/target-long/

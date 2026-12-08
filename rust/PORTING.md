@@ -96,16 +96,35 @@ Each port is checked before it is committed:
 ## Resources: the machine is the user's desktop
 
 - Run **every** heavy job (cargo build/test/clippy, ninja, game runs,
-  mutant runs) through `harness/heavy.sh`. It runs at most two heavy jobs
-  at once across all sessions (slots a and b; expect to wait), caps each
-  at 8 GB with no swap, and caps the two together at 14 GB in
-  `q3heavy.slice`. Slot b builds in `rust/target-b` (`CARGO_TARGET_DIR`;
-  never hardcode `rust/target`). Game runs (anything that starts quake3 or
-  q3ded) also take `q3-game.lock`, so only one runs at a time: start them
-  through the harness scripts or `q3h_client`/`q3h_server` in
-  `harness/common.sh`. Put big scratch output (cargo targets, copies of the
-  tree, mutant copies) under `build/`, not `/tmp`, which is RAM.
+  mutant runs) through the main tree's script by absolute path,
+  `/home/ed/projects/Quake-III-Arena/harness/heavy.sh` (a git worktree's
+  own copy may be stale). It has two lanes, so quick jobs never queue
+  behind long ones:
+  - quick (the default): 2 slots, for `cargo check`, builds, differential
+    tests and unit tests. Builds in `rust/target` or `rust/target-b`.
+  - `Q3H_LANE=long`: 1 slot, for planted-bug runs, `gate.sh`, bot matches
+    and lockstep game runs. Builds in `rust/target-long`. A long job is
+    cut off at 60 minutes: split anything bigger.
+  Each job is capped at 8 GB with no swap, all of them together at 18 GB
+  in `q3heavy.slice`, and a global OOM kills heavy jobs first. Each slot
+  sets its own `CARGO_TARGET_DIR`, so never hardcode `rust/target`. Game
+  runs (anything that starts quake3 or q3ded) also take `q3-game.lock`,
+  so only one runs at a time: start them through the harness scripts or
+  `q3h_client`/`q3h_server` in `harness/common.sh`. Put big scratch output
+  (cargo targets, copies of the tree, mutant copies) under `build/`, not
+  `/tmp`, which is RAM.
   `harness/heavy.sh cargo test -j 6 -p q3shared` (from `rust/`).
+- Planted bugs: about 8 to 10 per step, not per file. Aim them at the
+  risky code: bounds and lengths, parsing, byte and struct layouts,
+  signedness and integer widths, float operation order. Run them once per
+  step after the code has settled, not after every fix, in the long lane.
+  Each survivor gets a new test or is shown equivalent, in one round. The
+  differential tests against the C remain the main bar.
+- Planted-bug (mutant) runs happen only in an isolated copy of the tree
+  or crate under `build/` (a `git worktree`, or a real copy of the crate
+  and its oracle), never in the live tree or through symlinks into it.
+  Other sessions build, gate and commit the live tree, and a mutant left
+  there can produce a false gate result or end up in a commit.
 - `cargo -j 6`, `RUST_TEST_THREADS=4`. Keep proptest generators small
   (a parallel sweep with 1.8 GB generators once crashed the desktop).
 - Game runs only on Xvfb (the harness does this), never on the desktop.
