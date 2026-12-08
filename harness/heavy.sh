@@ -2,19 +2,23 @@
 # Runs a heavy job (cargo/ninja build, tests, mutant runs, gates, game runs)
 # in one of two lanes, so quick jobs never queue behind long ones:
 #
-#   Q3H_LANE=quick (default): 2 slots, for cargo check/build, differential
+#   Q3H_LANE=quick (default): 3 slots, for cargo check/build, differential
 #     and unit tests. Slot quick-a builds in cargo's default target
-#     directory (rust/target), quick-b in rust/target-b.
+#     directory (rust/target), quick-b in rust/target-b, quick-c in
+#     rust/target-c. CPU weight 1000.
 #   Q3H_LANE=long: 1 slot, for planted-bug runs, gate.sh, bot matches and
 #     lockstep game runs. Builds in rust/target-long. At most 60 minutes:
-#     split anything bigger.
+#     split anything bigger. CPU weight "idle": it gets only the CPU the
+#     quick lane leaves, so it never slows a quick job down.
 #
 # A CARGO_TARGET_DIR the caller set is kept (cargo locks its target
 # directory, so each slot has its own). Q3H_SLOT names the slot.
 #
 # Each job is capped at 8 GB with no swap, and every job runs in one shared
-# slice, q3heavy.slice, capped at 18 GB with no swap, so if jobs peak
-# together the OOM killer acts inside the slice and leaves the desktop alone.
+# slice, q3heavy.slice, capped at 18 GB with no swap (MemoryHigh 16 GB
+# throttles and reclaims before that), so if jobs peak together the OOM
+# killer acts inside the slice and leaves the desktop alone. Each job's peak
+# memory is appended to build/harness-out/heavy-peaks.tsv.
 # 18 GB plus the desktop can exceed the machine's RAM, so every job also
 # gets oom_score_adj 1000: a global OOM kills a test job before the desktop.
 #
@@ -32,7 +36,7 @@ lane=${Q3H_LANE:-quick}
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 
 case $lane in
-quick) slots="quick-a quick-b" ;;
+quick) slots="quick-a quick-b quick-c" ;;
 long) slots="long" ;;
 *) echo "heavy.sh: Q3H_LANE must be quick or long, not '$lane'" >&2; exit 2 ;;
 esac
@@ -40,7 +44,14 @@ esac
 # --runtime: the cap lives under /run and nothing is written to the user's
 # systemd configuration
 systemctl --user set-property --runtime "$slice" \
-	MemoryMax="${Q3H_SLICE_MAX:-18G}" MemorySwapMax=0
+	MemoryHigh="${Q3H_SLICE_HIGH:-16G}" MemoryMax="${Q3H_SLICE_MAX:-18G}" MemorySwapMax=0
+# one child slice per lane ("a-b.slice" is a child of "a.slice"): the quick
+# lane wins any contention for CPU and disk, the long lane runs on what is left
+lslice=${slice%.slice}-$lane.slice
+case $lane in
+quick) systemctl --user set-property --runtime "$lslice" CPUWeight=1000 IOWeight=1000 ;;
+long) systemctl --user set-property --runtime "$lslice" CPUWeight=idle IOWeight=1 ;;
+esac
 
 # fd 8 holds the slot lock for the life of the job (systemd-run --scope
 # runs the job in this process, so the fd stays open until it ends)
@@ -57,17 +68,28 @@ while :; do
 	sleep 2
 done
 
-export Q3H_SLOT=$slot Q3H_LANE=$lane
+export Q3H_SLOT=$slot Q3H_LANE=$lane Q3H_CMD="${*:0:0}$*"
 if [ -z "${CARGO_TARGET_DIR:-}" ]; then
 	case $slot in
 	quick-a) ;; # cargo's default: rust/target for the workspace
 	quick-b) export CARGO_TARGET_DIR=$root/rust/target-b ;;
+	quick-c) export CARGO_TARGET_DIR=$root/rust/target-c ;;
 	long) export CARGO_TARGET_DIR=$root/rust/target-long ;;
 	esac
 fi
 limit=()
 [ "$lane" = long ] && limit=(timeout -k 30 "${Q3H_LONG_MAX:-3600}")
+peaks=${Q3H_PEAKS:-$root/build/harness-out/heavy-peaks.tsv}
+mkdir -p "$(dirname "$peaks")"
 # inherited by the job: a global OOM picks it before anything on the desktop
 echo 1000 >/proc/self/oom_score_adj
-exec systemd-run --user --scope -q --slice="$slice" \
-	-p MemoryMax="${Q3H_JOB_MAX:-8G}" -p MemorySwapMax=0 "${limit[@]}" "$@"
+# The job runs under a small bash that, when it ends, appends the scope's
+# peak memory, wall time and exit status to $peaks (data for sizing slots).
+exec systemd-run --user --scope -q --slice="$lslice" \
+	-p MemoryMax="${Q3H_JOB_MAX:-8G}" -p MemorySwapMax=0 \
+	bash -c 'start=$(date +%s); "$@"; rc=$?
+		cg=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)
+		printf "%s\t%s\t%s\t%d\t%s\t%s\n" "$(date +%F_%T)" "$Q3H_SLOT" \
+			"$(( $(cat "$cg/memory.peak" 2>/dev/null || echo 0) / 1048576 ))MB" \
+			$(( $(date +%s) - start )) "$rc" "${Q3H_CMD:0:120}" >>"'"$peaks"'" 2>/dev/null
+		exit $rc' q3h-job "${limit[@]}" "$@"
