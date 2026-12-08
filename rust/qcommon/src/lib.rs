@@ -9,6 +9,7 @@
 pub mod cmd;
 pub mod cvar;
 pub mod engine;
+pub mod files;
 pub mod huffman;
 mod inflate;
 pub mod md4;

@@ -12,6 +12,8 @@ use qcommon::cmd::{self, *};
 use qcommon::cvar;
 use qcommon::engine::Com_Printf;
 
+mod common;
+
 static STATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 const EXEC_NOW: c_int = 0;
@@ -38,7 +40,10 @@ fn piece() -> impl Strategy<Value = Vec<u8>> {
             "echo", "set", "seta", "sets", "setu", "reset", "toggle", "cvarlist", "cmdlist",
             "wait", "wait 2", "x", "y", "fa", "sv_cheats", "1", "0", "hello", "cb0", "cb1",
             "cb2", "CB0", "say", "exec a", "exec nested", "exec wait", "exec quotes",
-            "exec long", "exec missing", "exec", "cvar_restart",
+            // "exec;", not "exec": a quote after it makes `exec ""`, where
+            // COM_DefaultExtension scans below the empty name (undefined)
+            // and FS_ReadFile("") is a fatal error
+            "exec long", "exec missing", "exec;", "cvar_restart",
         ])
         .prop_map(|s| s.as_bytes().to_vec()),
         6 => prop::sample::select(vec![" ", " ", ";", "\n", "\"", "\t", "\r", "//", "/*", "*/", "/"])
@@ -306,23 +311,30 @@ unsafe fn run(op: &Op) -> (World, World) {
     }
 }
 
+/// Both sides from nothing, with the files exec reads.
+unsafe fn setup() {
+    common::fs_reset();
+    ref_cvar_reset();
+    ref_cmd_reset();
+    cvar::reset_for_tests();
+    cmd::reset_for_tests();
+    Cbuf_Init();
+    ref_shim_set_running(0, 0);
+    ref_Cmd_Init();
+    ref_Cvar_Init();
+    Cmd_Init();
+    qcommon::cvar::Cvar_Init();
+    common::fs_start("cmd", &common::config_files());
+    take_output();
+}
+
 fn check(ops: &[Op]) -> Result<(), TestCaseError> {
     let _g = STATE.lock().unwrap_or_else(|e| e.into_inner());
     if let Ok(p) = std::env::var("CMD_TRACE") {
         std::fs::write(p, format!("{ops:#?}")).unwrap();
     }
     unsafe {
-        ref_cvar_reset();
-        ref_cmd_reset();
-        cvar::reset_for_tests();
-        cmd::reset_for_tests();
-        Cbuf_Init();
-        ref_shim_set_running(0, 0);
-        ref_Cmd_Init();
-        ref_Cvar_Init();
-        Cmd_Init();
-        qcommon::cvar::Cvar_Init();
-        take_output();
+        setup();
         for (i, op) in ops.iter().enumerate() {
             let (c, r) = run(op);
             prop_assert_eq!(c, r, "op {} {:?}", i, op);
@@ -356,4 +368,21 @@ fn edges() {
     }
     // the matched command moves to the head of the list
     check(&[Op::ExecString(l("wait")), Op::Completion, Op::ExecString(l("echo hi")), Op::Completion]).unwrap();
+}
+
+/// exec reads the files from disk on both sides.
+#[test]
+fn exec_reads_files() {
+    let _g = STATE.lock().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        setup();
+        ref_Cmd_ExecuteString(c"exec nested".as_ptr());
+        ref_Cbuf_Execute();
+        let c = String::from_utf8_lossy(&take_output()).into_owned();
+        Cmd_ExecuteString(c"exec nested".as_ptr());
+        Cbuf_Execute();
+        let r = String::from_utf8_lossy(&take_output()).into_owned();
+        assert!(c.contains("from a") && c.contains("nested done"), "{c}");
+        assert_eq!(c, r);
+    }
 }

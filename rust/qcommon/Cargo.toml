@@ -13,3 +13,4 @@ proptest = "1"
 
 [build-dependencies]
 bindgen = "0.73"
+cc = "1"

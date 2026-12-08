@@ -17,4 +17,14 @@ fn main() {
         .expect("bindgen failed on src/sys.h");
     let out = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("sys.rs");
     bindings.write_to_file(out).expect("cannot write sys.rs");
+
+    // FS_Printf is variadic, which stable Rust cannot define: it stays C
+    println!("cargo:rerun-if-changed=src/fs_printf.c");
+    cc::Build::new()
+        .include(code.join("game"))
+        .include(code.join("qcommon"))
+        .flag("-std=gnu99")
+        .flag("-w")
+        .file("src/fs_printf.c")
+        .compile("fs_printf");
 }

@@ -166,3 +166,59 @@ pub struct RefCmdText {
     pub maxsize: c_int,
     pub cursize: c_int,
 }
+
+extern "C" {
+    // files.c, from fs_ref.c
+    pub fn ref_fs_reset();
+    pub fn ref_fs_counts(which: c_int) -> c_int;
+    pub fn ref_fs_handle(h: c_int, out: *mut c_int) -> *const c_char;
+    pub fn ref_shim_set_fully_initialized(on: c_int);
+    pub fn ref_FS_Initialized() -> c_int;
+    pub fn ref_FS_InitFilesystem();
+    pub fn ref_FS_Shutdown(closemfp: c_int);
+    pub fn ref_FS_Restart(checksum_feed: c_int);
+    pub fn ref_FS_ConditionalRestart(checksum_feed: c_int) -> c_int;
+    pub fn ref_FS_LoadStack() -> c_int;
+    pub fn ref_FS_FOpenFileRead(name: *const c_char, file: *mut c_int, unique: c_int) -> c_int;
+    pub fn ref_FS_FOpenFileByMode(name: *const c_char, file: *mut c_int, mode: c_int) -> c_int;
+    pub fn ref_FS_FOpenFileWrite(name: *const c_char) -> c_int;
+    pub fn ref_FS_FOpenFileAppend(name: *const c_char) -> c_int;
+    pub fn ref_FS_SV_FOpenFileRead(name: *const c_char, file: *mut c_int) -> c_int;
+    pub fn ref_FS_SV_FOpenFileWrite(name: *const c_char) -> c_int;
+    pub fn ref_FS_Read(buf: *mut c_void, len: c_int, f: c_int) -> c_int;
+    pub fn ref_FS_Read2(buf: *mut c_void, len: c_int, f: c_int) -> c_int;
+    pub fn ref_FS_Write(buf: *const c_void, len: c_int, f: c_int) -> c_int;
+    pub fn ref_FS_Printf(f: c_int, fmt: *const c_char, ...);
+    pub fn ref_FS_Seek(f: c_int, offset: std::ffi::c_long, origin: c_int) -> c_int;
+    pub fn ref_FS_FTell(f: c_int) -> c_int;
+    pub fn ref_FS_filelength(f: c_int) -> c_int;
+    pub fn ref_FS_Flush(f: c_int);
+    pub fn ref_FS_ForceFlush(f: c_int);
+    pub fn ref_FS_FCloseFile(f: c_int);
+    pub fn ref_FS_ReadFile(name: *const c_char, buffer: *mut *mut c_void) -> c_int;
+    pub fn ref_FS_FreeFile(buffer: *mut c_void);
+    pub fn ref_FS_WriteFile(name: *const c_char, buffer: *const c_void, size: c_int);
+    pub fn ref_FS_FileIsInPAK(name: *const c_char, checksum: *mut c_int) -> c_int;
+    pub fn ref_FS_Rename(from: *const c_char, to: *const c_char);
+    pub fn ref_FS_SV_Rename(from: *const c_char, to: *const c_char);
+    pub fn ref_FS_FileExists(name: *const c_char) -> c_int;
+    pub fn ref_FS_SV_FileExists(name: *const c_char) -> c_int;
+    pub fn ref_FS_ListFilteredFiles(path: *const c_char, ext: *const c_char, filter: *mut c_char, n: *mut c_int) -> *mut *mut c_char;
+    pub fn ref_FS_FreeFileList(list: *mut *mut c_char);
+    pub fn ref_FS_SortFileList(list: *mut *mut c_char, n: c_int);
+    pub fn ref_FS_GetFileList(path: *const c_char, ext: *const c_char, buf: *mut c_char, size: c_int) -> c_int;
+    pub fn ref_FS_GamePureChecksum() -> *const c_char;
+    pub fn ref_FS_LoadedPakChecksums() -> *const c_char;
+    pub fn ref_FS_LoadedPakNames() -> *const c_char;
+    pub fn ref_FS_LoadedPakPureChecksums() -> *const c_char;
+    pub fn ref_FS_ReferencedPakChecksums() -> *const c_char;
+    pub fn ref_FS_ReferencedPakPureChecksums() -> *const c_char;
+    pub fn ref_FS_ReferencedPakNames() -> *const c_char;
+    pub fn ref_FS_ClearPakReferences(flags: c_int);
+    pub fn ref_FS_PureServerSetLoadedPaks(sums: *const c_char, names: *const c_char);
+    pub fn ref_FS_PureServerSetReferencedPaks(sums: *const c_char, names: *const c_char);
+    pub fn ref_FS_ComparePaks(needed: *mut c_char, len: c_int, dlstring: c_int) -> c_int;
+    pub fn ref_FS_FilenameCompare(a: *const c_char, b: *const c_char) -> c_int;
+    pub fn ref_FS_PathCmp(a: *const c_char, b: *const c_char) -> c_int;
+    pub fn ref_FS_idPak(pak: *mut c_char, base: *mut c_char) -> c_int;
+}

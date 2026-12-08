@@ -12,6 +12,8 @@ use qcommon::cvar::{self, *};
 use qcommon::sys::{cvar_t, vmCvar_t};
 
 /// Both cvar tables, the shims' output buffer and argv are global.
+mod common;
+
 static STATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 const SLOTS: usize = 4;
@@ -361,16 +363,27 @@ unsafe fn run(op: &Op, c: &Side, r: &Side, vms: &mut Vms) -> ((Ret, Vec<u8>), (R
                 Ret::None
             }
         ),
-        Op::Write(h) => both!(
-            {
-                ref_Cvar_WriteVariables(*h);
-                Ret::None
-            },
-            {
-                Cvar_WriteVariables(*h);
-                Ret::None
-            }
-        ),
+        Op::Write(h) => {
+            // into a file each side opens; what it wrote is the return
+            let name = format!("w{h}.cfg");
+            let n = cs(name.as_bytes());
+            let path = common::root("cvar").join("baseq3").join(&name);
+            let read = || Ret::Str(std::fs::read(&path).ok());
+            both!(
+                {
+                    let f = ref_FS_FOpenFileWrite(n.as_ptr());
+                    ref_Cvar_WriteVariables(f);
+                    ref_FS_FCloseFile(f);
+                    read()
+                },
+                {
+                    let f = qcommon::files::FS_FOpenFileWrite(n.as_ptr());
+                    Cvar_WriteVariables(f);
+                    qcommon::files::FS_FCloseFile(f);
+                    read()
+                }
+            )
+        }
         Op::Info(b) => both!(Ret::Str(opt_str(ref_Cvar_InfoString(*b))), Ret::Str(opt_str(Cvar_InfoString(*b)))),
         Op::InfoBig(b) => both!(
             Ret::Str(opt_str(ref_Cvar_InfoString_Big(*b))),
@@ -503,6 +516,7 @@ fn check(ops: &[Op]) -> Result<(), TestCaseError> {
         std::fs::write(p, format!("{ops:#?}")).unwrap();
     }
     unsafe {
+        common::fs_reset();
         ref_cvar_reset();
         ref_cmd_reset();
         cvar::reset_for_tests();
@@ -511,6 +525,7 @@ fn check(ops: &[Op]) -> Result<(), TestCaseError> {
         let r = Side { base: addr_of_mut!(cvar_indexes) as *mut cvar_t };
         ref_Cvar_Init();
         Cvar_Init();
+        common::fs_start("cvar", &[]);
         take_output();
         let mut vms = Vms { c: vec![zeroed(); SLOTS], r: vec![zeroed(); SLOTS], registered: [false; SLOTS] };
         let trace = std::env::var("CVAR_TRACE").is_ok();
