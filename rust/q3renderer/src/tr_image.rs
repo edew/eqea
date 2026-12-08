@@ -2505,7 +2505,11 @@ pub unsafe extern "C" fn R_SkinList_f() {
         let mut j: c_int = 0;
         while j < (*skin).numSurfaces {
             let s = (*skin).surfaces[j as usize];
-            ri_printf!(PRINT_ALL, "       %s = %s\n", (*s).name.as_ptr(), (*(*s).shader).name.as_ptr());
+            // the default skin's shader is NULL (R_InitSkins): the C passes
+            // &NULL->name, NULL, and printf prints "(null)"
+            let sh = (*s).shader;
+            let shname = if sh.is_null() { std::ptr::null() } else { (*sh).name.as_ptr() };
+            ri_printf!(PRINT_ALL, "       %s = %s\n", (*s).name.as_ptr(), shname);
             j += 1;
         }
         i += 1;

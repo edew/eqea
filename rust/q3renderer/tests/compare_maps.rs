@@ -2,7 +2,8 @@
 //! from the map's spawn points and intermission point (and points between
 //! them), with the scene the cgame would add: player and item models,
 //! sprites, beams, rails, lightning, dlights, polys, 2D on top. GL call
-//! logs, prints and return values must be equal.
+//! logs, prints and return values must be equal; and the back end at
+//! chosen places and settings (see "the back end on chosen places" below).
 //!
 //! Env: RENDERER_MAPS=q3dm1,q3dm7 to pick maps (default: all);
 //! RENDERER_VIEWS (default 4) views per map.
@@ -11,6 +12,7 @@
 mod common;
 
 use common::*;
+use proptest::prelude::*;
 use std::ffi::c_int;
 
 /// The maps to test: maps/*.bsp in the paks, or RENDERER_MAPS.
@@ -444,4 +446,598 @@ fn maps_shadows_planar_misc() {
             g.hardwareType = 2;
         },
     );
+}
+
+// ---- the back end on chosen places (tr_backend.c, tr_shade.c,
+// tr_surface.c): fog volumes (the view inside and outside, entities in
+// fog), mirrors and portals, skies, many dynamic lights, generated views
+// (proptest), curves at several LODs; the debug cvars one at a time, the
+// latched cvars and GL configurations, 2D, StretchRaw, draw buffers,
+// stereo, hyperspace and screenshots. Scenes are common::Scene.
+
+fn spawns(map: &str) -> Vec<([f32; 3], f32)> {
+    let p = format!("maps/{map}.bsp");
+    let mut v = oracle::pak::entity_origins(&p, "info_player_deathmatch");
+    v.extend(oracle::pak::entity_origins(&p, "info_player_start"));
+    v.extend(oracle::pak::entity_origins(&p, "team_CTF_redspawn"));
+    v
+}
+
+fn load(r: &Renderers, map: &str) {
+    assert!(!r.load_world(&format!("maps/{map}.bsp")), "{map}: {}", oracle::error_message());
+}
+
+/// Models with a few of the ctest-like real shaders, for entities in fog.
+fn fog_entities(r: &Renderers, at: [f32; 3], k: usize) -> Vec<refEntity_t> {
+    let upper = r.register_model("models/players/sarge/upper.md3");
+    let rocket = r.register_model("models/ammo/rocket/rocket.md3");
+    let shaders: Vec<qhandle_t> =
+        ["sprites/plasma1", "railCore", "textures/sfx/flame1side", "powerups/quad", "rocketExplosion", "bloodTrail", "white"]
+            .iter()
+            .map(|s| r.register_shader(s))
+            .collect();
+    let mut v = Vec::new();
+    let mut m = model(upper, at, k as i32 % 10, 3, 0.4);
+    m.customShader = if k % 2 == 0 { 0 } else { shaders[3] };
+    v.push(m);
+    let mut m = model(rocket, [at[0] + 20.0, at[1], at[2] + 10.0], 0, 0, 0.0);
+    m.customShader = shaders[(k + 2) % shaders.len()];
+    v.push(m);
+    for (i, &sh) in shaders.iter().enumerate() {
+        let mut s = entity(RT_SPRITE, [at[0] - 20.0, at[1] + 15.0 * i as f32 - 45.0, at[2] + 20.0]);
+        s.customShader = sh;
+        s.radius = 6.0;
+        s.shaderRGBA = [255, (30 * i) as u8, 128, (255 - 20 * i) as u8];
+        v.push(s);
+    }
+    let mut rc = entity(RT_RAIL_CORE, at);
+    rc.oldorigin = [at[0] + 300.0, at[1] + 100.0, at[2]];
+    rc.customShader = shaders[1];
+    v.push(rc);
+    v
+}
+
+/// Views inside each fog volume, at its edges and outside looking in, with
+/// entities in the fog.
+#[test]
+fn fog_volumes() {
+    fog_volumes_with(&[]);
+}
+
+/// The fog pass of the fast-path iterators (vertex lit, lightmapped
+/// multitexture), with their log comments.
+#[test]
+fn fog_volumes_fast_paths() {
+    fog_volumes_with(&[("r_ignoreFastPath", "0"), ("r_logFile", "1")]);
+    fog_volumes_with(&[("r_ignoreFastPath", "0"), ("r_vertexLight", "1"), ("r_logFile", "1")]);
+}
+
+fn fog_volumes_with(cvars: &[(&str, &str)]) {
+    let _g = lock();
+    for map in ["q3dm7", "q3dm9", "q3dm14", "q3ctf3", "q3tourney3", "q3dm19", "q3dm4"] {
+        let Some(r) = Renderers::init(cvars, |_| {}) else { return };
+        load(&r, map);
+        let fogs = fog_bounds();
+        assert!(!fogs.is_empty(), "{map}: no fog");
+        for (i, b) in fogs.iter().enumerate() {
+            let c = [(b[0][0] + b[1][0]) / 2.0, (b[0][1] + b[1][1]) / 2.0, (b[0][2] + b[1][2]) / 2.0];
+            let top = [c[0], c[1], b[1][2] - 8.0];
+            let above = [c[0] + 30.0, c[1] - 20.0, b[1][2] + 64.0];
+            let side = [b[0][0] - 100.0, c[1], c[2]];
+            for (j, (eye, target)) in [(c, top), (top, c), (above, c), (side, c), ([c[0], c[1], b[0][2] + 4.0], above)].iter().enumerate() {
+                let mut ang = look_at(*eye, *target);
+                ang[1] += 13.0 * j as f32;
+                let mut s = Scene::new(refdef(*eye, ang, 1000 + 100 * j as i32));
+                s.entities = fog_entities(&r, ahead(*eye, ang, 80.0), j);
+                s.dlights.push(Dlight { origin: ahead(*eye, ang, 60.0), intensity: 250.0, color: [1.0, 0.8, 0.5], additive: j % 2 == 1 });
+                s.polys.push(quad(r.register_shader("bloodMark"), ahead(*eye, ang, 70.0), 12.0, [255, 255, 255, 200]));
+                assert!(!frame(&r, &format!("{map} fog {i} view {j}"), &s));
+            }
+        }
+        r.shutdown(true);
+        eprintln!("fog {map}: {} fogs, {} log lines equal", fogs.len(), r.lines.get());
+    }
+}
+
+/// Mirrors and portals: views of each portal surface, with the portal
+/// entities, at several times (rotating cameras) and distances.
+#[test]
+fn portals_and_mirrors() {
+    let _g = lock();
+    for map in ["q3dm0", "q3dm7", "q3dm11", "q3tourney6", "q3ctf2", "q3dm8"] {
+        let Some(r) = Renderers::init(&[], |_| {}) else { return };
+        load(&r, map);
+        let portals = portals(&format!("maps/{map}.bsp"));
+        let mut faces = faces_with_shader("mirror");
+        faces.extend(faces_with_shader("portal_sfx"));
+        faces.extend(faces_with_shader("common/portal"));
+        // a few faces of each shader
+        let mut seen = std::collections::HashMap::new();
+        faces.retain(|(n, _, _)| {
+            let c = seen.entry(n.clone()).or_insert(0);
+            *c += 1;
+            *c <= 3
+        });
+        // and around each portal entity (portal faces may be curves)
+        for (k, p) in portals.iter().enumerate() {
+            for d in 0..4 {
+                let a = angles_to_axis([0.0, 90.0 * d as f32 + 20.0 * k as f32, 0.0])[0];
+                faces.push((format!("portal entity {k} dir {d}"), p.origin, a));
+            }
+        }
+        let player = r.register_model("models/players/sarge/upper.md3");
+        for (i, (name, c, n)) in faces.iter().enumerate() {
+            for (j, dist) in [48.0f32, 160.0, 400.0].iter().enumerate() {
+                let eye = [c[0] + n[0] * dist + 10.0 * j as f32, c[1] + n[1] * dist, c[2] + n[2] * dist + 8.0];
+                let ang = look_at(eye, *c);
+                let mut s = Scene::new(refdef(eye, ang, 500 + 1777 * j as i32));
+                s.entities = portals.clone();
+                // the player, seen in the mirror only
+                let mut p = model(player, [eye[0], eye[1], eye[2] - 20.0], 2, 3, 0.5);
+                p.renderfx = RF_THIRD_PERSON as i32;
+                s.entities.push(p);
+                let mut sp = entity(RT_SPRITE, ahead(eye, ang, dist * 0.5));
+                sp.customShader = r.register_shader("sprites/plasma1");
+                sp.radius = 8.0;
+                s.entities.push(sp);
+                s.dlights.push(Dlight { origin: ahead(eye, ang, dist * 0.7), intensity: 200.0, color: [0.5, 1.0, 0.5], additive: false });
+                assert!(!frame(&r, &format!("{map} {name} {i} at {dist}"), &s));
+            }
+        }
+        r.shutdown(true);
+        eprintln!("portals {map}: {} faces, {} portal entities, {} log lines equal", faces.len(), portals.len(), r.lines.get());
+    }
+}
+
+/// Skies: looking up from the spawns, with r_fastsky and r_drawSun.
+#[test]
+fn skies() {
+    let _g = lock();
+    for map in ["q3dm10", "q3dm3", "q3dm6", "q3tourney1", "q3ctf1", "q3dm17", "q3tourney5"] {
+        let Some(r) = Renderers::init(&[("r_drawSun", "1")], |_| {}) else { return };
+        load(&r, map);
+        for (i, (o, yaw)) in spawns(map).iter().enumerate().take(3) {
+            for (j, pitch) in [-89.0f32, -45.0, -10.0].iter().enumerate() {
+                cvar_set("r_fastsky", if (i + j) % 4 == 3 { "1" } else { "0" });
+                let fd = refdef([o[0], o[1], o[2] + 40.0], [*pitch, *yaw + 30.0 * j as f32, 0.0], 3000 + 100 * i as i32);
+                assert!(!frame(&r, &format!("{map} sky {i}/{j}"), &Scene::new(fd)));
+            }
+        }
+        r.shutdown(true);
+        eprintln!("skies {map}: {} log lines equal", r.lines.get());
+    }
+}
+
+/// Up to the 32 dynamic lights, against walls, floors and curves.
+#[test]
+fn many_dlights() {
+    many_dlights_with(&[]);
+}
+
+/// Dynamic lights on the fast-path iterators, and r_lightmap there.
+#[test]
+fn many_dlights_fast_paths() {
+    many_dlights_with(&[("r_ignoreFastPath", "0")]);
+    many_dlights_with(&[("r_ignoreFastPath", "0"), ("r_vertexLight", "1"), ("r_lightmap", "1")]);
+    many_dlights_with(&[("r_ignoreFastPath", "0"), ("r_lightmap", "1")]);
+}
+
+fn many_dlights_with(cvars: &[(&str, &str)]) {
+    let _g = lock();
+    for map in ["q3dm1", "q3dm17", "q3dm6", "q3dm12"] {
+        let Some(r) = Renderers::init(cvars, |_| {}) else { return };
+        load(&r, map);
+        for (i, (o, yaw)) in spawns(map).iter().enumerate().take(4) {
+            let eye = [o[0], o[1], o[2] + 40.0];
+            let ang = [20.0, *yaw, 0.0];
+            let mut s = Scene::new(refdef(eye, ang, 100 * i as i32));
+            let n = [1, 8, 33][i % 3];
+            for k in 0..n {
+                let a = angles_to_axis([(k * 37 % 90) as f32 - 30.0, *yaw + (k * 53 % 120) as f32 - 60.0, 0.0])[0];
+                let d = 30.0 + (k * 41 % 300) as f32;
+                s.dlights.push(Dlight {
+                    origin: [eye[0] + a[0] * d, eye[1] + a[1] * d, eye[2] + a[2] * d - 30.0],
+                    intensity: 50.0 + (k * 29 % 400) as f32,
+                    color: [(k % 3) as f32 / 2.0, (k % 5) as f32 / 4.0, 1.0 - (k % 2) as f32],
+                    additive: k % 4 == 1,
+                });
+            }
+            let upper = r.register_model("models/players/sarge/upper.md3");
+            s.entities.push(model(upper, ahead(eye, ang, 90.0), 1, 2, 0.5));
+            assert!(!frame(&r, &format!("{map} dlights {i}"), &s));
+        }
+        // the brush models (doors, platforms), lit: their dlights are
+        // transformed into the entity's space (R_TransformDlights)
+        for k in 1..6 {
+            let h = r.register_model(&format!("*{k}"));
+            let b = r.both_ret(&format!("ModelBounds *{k}"), |re| unsafe {
+                let (mut mins, mut maxs) = ([0f32; 3], [0f32; 3]);
+                re.ModelBounds.unwrap()(h, mins.as_mut_ptr(), maxs.as_mut_ptr());
+                [mins, maxs].concat().iter().map(|f| f.to_bits()).collect::<Vec<u32>>()
+            });
+            let b: Vec<f32> = b.iter().map(|&x| f32::from_bits(x)).collect();
+            let c = [(b[0] + b[3]) / 2.0, (b[1] + b[4]) / 2.0, (b[2] + b[5]) / 2.0];
+            let eye = [c[0] - 150.0, c[1] + 40.0, c[2] + 50.0];
+            let mut s = Scene::new(refdef(eye, look_at(eye, c), 700 + k));
+            let mut e = entity(RT_MODEL, [0.0, 0.0, 0.0]);
+            e.hModel = h;
+            s.entities.push(e);
+            let mut e2 = e;
+            e2.origin = [8.0, -4.0, 2.0];
+            e2.axis = angles_to_axis([0.0, 3.0, 0.0]);
+            s.entities.push(e2);
+            s.dlights.push(Dlight { origin: [c[0] - 20.0, c[1], c[2]], intensity: 300.0, color: [1.0, 0.5, 0.5], additive: false });
+            s.dlights.push(Dlight { origin: [c[0], c[1] + 30.0, c[2] + 10.0], intensity: 200.0, color: [0.5, 0.5, 1.0], additive: true });
+            assert!(!frame(&r, &format!("{map} bmodel *{k}"), &s));
+        }
+        r.shutdown(true);
+        eprintln!("dlights {map}: {} log lines equal", r.lines.get());
+    }
+}
+
+const VIEW_MAPS: &[&str] = &["q3dm1", "q3dm7", "q3dm11", "q3dm13", "q3dm17", "q3tourney2", "q3ctf1", "q3dm5"];
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 24, failure_persistence: None, ..ProptestConfig::default() })]
+    /// Generated views over the maps: a spawn, random angles and offset,
+    /// time and field of view, a few entities and lights.
+    #[test]
+    fn generated_views(
+        map in 0..VIEW_MAPS.len(),
+        views in prop::collection::vec(
+            (0..64usize, (-89.0f32..89.0, -180.0f32..180.0, -20.0f32..20.0), (-40.0f32..40.0, -40.0f32..40.0, -20.0f32..80.0),
+             0..2_000_000i32, 30.0f32..130.0, 0..4usize),
+            1..5),
+    ) {
+        let _g = lock();
+        let Some(r) = Renderers::init(&[], |_| {}) else { return Ok(()) };
+        let m = VIEW_MAPS[map];
+        load(&r, m);
+        let sp = spawns(m);
+        let upper = r.register_model("models/players/sarge/upper.md3");
+        let plasma = r.register_shader("sprites/plasma1");
+        let portals = portals(&format!("maps/{m}.bsp"));
+        for (k, (si, ang, off, time, fov, nents)) in views.iter().enumerate() {
+            let (o, _) = sp[si % sp.len()];
+            let eye = [o[0] + off.0, o[1] + off.1, o[2] + off.2];
+            let ang = [ang.0, ang.1, ang.2];
+            let mut fd = refdef(eye, ang, *time);
+            fd.fov_x = *fov;
+            let x = fd.width as f64 / (fd.fov_x as f64 / 360.0 * std::f64::consts::PI).tan();
+            fd.fov_y = ((fd.height as f64).atan2(x) * 360.0 / std::f64::consts::PI) as f32;
+            let mut s = Scene::new(fd);
+            s.entities = portals.clone();
+            for e in 0..*nents {
+                let mut m = model(upper, ahead(eye, ang, 60.0 + 40.0 * e as f32), e as i32, e as i32 + 4, 0.25 * e as f32);
+                m.shaderRGBA = [255, 0, 0, 255];
+                s.entities.push(m);
+                let mut sp = entity(RT_SPRITE, ahead(eye, [ang[0] + 10.0, ang[1] + 10.0 * e as f32, 0.0], 100.0));
+                sp.customShader = plasma;
+                sp.radius = 5.0 + e as f32;
+                s.entities.push(sp);
+                s.dlights.push(Dlight { origin: ahead(eye, ang, 50.0 * e as f32 + 20.0), intensity: 300.0, color: [1.0, 1.0, 1.0], additive: false });
+            }
+            let what = format!("{m} view {k}");
+            assert!(!frame(&r, &what, &s));
+        }
+        r.shutdown(true);
+    }
+}
+
+/// The world: faces, curves at several distances (LOD), triangle soups,
+/// flares; under r_lodCurveError and r_subdivisions settings.
+#[test]
+fn world_surfaces() {
+    let _g = lock();
+    for (map, cvars) in [
+        ("q3dm1", vec![]),
+        ("q3dm17", vec![("r_lodCurveError", "10000"), ("r_subdivisions", "1")]),
+        ("q3dm6", vec![("r_lodCurveError", "1"), ("r_subdivisions", "20")]),
+        ("q3tourney2", vec![("r_flares", "1")]),
+    ] {
+        let Some(r) = Renderers::init(&cvars, |_| {}) else { return };
+        let path = format!("maps/{map}.bsp");
+        assert!(!r.load_world(&path));
+        let spawns = oracle::pak::entity_origins(&path, "info_player_deathmatch");
+        for (i, (o, yaw)) in spawns.iter().enumerate().take(6) {
+            for (j, pitch) in [-30.0f32, 0.0, 40.0].iter().enumerate() {
+                let fd = refdef([o[0], o[1], o[2] + 40.0], [*pitch, *yaw + 60.0 * j as f32, 0.0], 1000 + 77 * i as i32);
+                let s = Scene::new(fd);
+                assert!(!frame(&r, &format!("{map} view {i}/{j}"), &s));
+            }
+        }
+        r.shutdown(true);
+        eprintln!("world_surfaces {map}: {} log lines equal", r.lines.get());
+    }
+}
+
+const BACKEND_MAP: &str = "maps/q3dm7.bsp";
+
+struct BackendAssets {
+    shaders: Vec<qhandle_t>,
+    models: Vec<qhandle_t>,
+}
+
+fn backend_assets(r: &Renderers) -> BackendAssets {
+    BackendAssets {
+        shaders: ["white", "console", "gfx/2d/bigchars", "railCore", "sprites/plasma1", "textures/sfx/flame1side", "menuback", "gfx/2d/crosshaira", "no/such"]
+            .iter()
+            .map(|s| r.register_shader(s))
+            .collect(),
+        models: ["models/players/sarge/upper.md3", "models/weapons2/rocketl/rocketl.md3", "models/ammo/rocket/rocket.md3", "models/players/sarge/head.md3"]
+            .iter()
+            .map(|m| r.register_model(m))
+            .collect(),
+    }
+}
+
+/// The 2D of a HUD: pics of several shaders, colours and NULL colour.
+fn hud(a: &BackendAssets, n: usize) -> Vec<Draw2D> {
+    let mut v = Vec::new();
+    for i in 0..n {
+        let sh = a.shaders[i % a.shaders.len()];
+        if i % 3 == 0 {
+            v.push(Draw2D::Color(Some([1.0, i as f32 / n as f32, 0.25, 0.5 + (i % 2) as f32 * 0.5])));
+        } else if i % 5 == 0 {
+            v.push(Draw2D::Color(None));
+        }
+        let f = i as f32;
+        v.push(Draw2D::Pic {
+            x: (f * 37.5) % 600.0,
+            y: (f * 13.25) % 440.0,
+            w: 8.0 + f % 50.0,
+            h: 16.0 + f % 20.0,
+            s1: 0.0625 * (i % 16) as f32,
+            t1: 0.0625 * (i / 16 % 16) as f32,
+            s2: 0.0625 * (i % 16 + 1) as f32,
+            t2: 0.0625 * (i / 16 % 16 + 1) as f32,
+            shader: sh,
+        });
+    }
+    v
+}
+
+/// A world view on q3dm7 with entities of each kind, dynamic lights, and a
+/// HUD.
+fn rich_scene(a: &BackendAssets, k: usize, time: i32) -> Scene {
+    let spawns = oracle::pak::entity_origins(BACKEND_MAP, "info_player_deathmatch");
+    let (o, yaw) = spawns[k % spawns.len()];
+    let fd = refdef([o[0], o[1], o[2] + 40.0], [10.0, yaw, 0.0], time);
+    let mut s = Scene::new(fd);
+    let at = |d: f32, side: f32, up: f32| {
+        let ax = fd.viewaxis;
+        let o = fd.vieworg;
+        [
+            o[0] + ax[0][0] * d + ax[1][0] * side + ax[2][0] * up,
+            o[1] + ax[0][1] * d + ax[1][1] * side + ax[2][1] * up,
+            o[2] + ax[0][2] * d + ax[1][2] * side + ax[2][2] * up,
+        ]
+    };
+    let mut m = model(a.models[0], at(100.0, 0.0, -10.0), 5, 9, 0.3);
+    m.axis = angles_to_axis([0.0, yaw + 180.0, 0.0]);
+    s.entities.push(m);
+    // the weapon: depth hacked, first person
+    let mut w = model(a.models[1], at(12.0, -6.0, -8.0), 0, 0, 0.0);
+    w.renderfx = (RF_DEPTHHACK | RF_FIRST_PERSON | RF_MINLIGHT) as i32;
+    w.axis = fd.viewaxis;
+    s.entities.push(w);
+    let mut m = model(a.models[2], at(70.0, 20.0, 5.0), 0, 0, 0.0);
+    m.renderfx = RF_NOSHADOW as i32;
+    s.entities.push(m);
+    let mut sp = entity(RT_SPRITE, at(80.0, -25.0, 10.0));
+    sp.customShader = a.shaders[4];
+    sp.radius = 10.0;
+    s.entities.push(sp);
+    let mut rc = entity(RT_RAIL_CORE, at(30.0, 5.0, -5.0));
+    rc.oldorigin = at(600.0, 40.0, 30.0);
+    rc.customShader = a.shaders[3];
+    s.entities.push(rc);
+    s.polys.push(quad(a.shaders[5], at(90.0, 30.0, 0.0), 10.0, [255, 200, 100, 255]));
+    s.dlights.push(Dlight { origin: at(60.0, 0.0, 0.0), intensity: 200.0, color: [1.0, 0.7, 0.3], additive: false });
+    s.dlights.push(Dlight { origin: at(150.0, -40.0, -30.0), intensity: 300.0, color: [0.3, 0.3, 1.0], additive: true });
+    s.draw2d = hud(a, 12);
+    s
+}
+
+fn frames(r: &Renderers, a: &BackendAssets, what: &str, n: usize) {
+    for k in 0..n {
+        let s = rich_scene(a, k, 1000 + 333 * k as i32);
+        assert!(!frame(r, &format!("{what} {k}"), &s), "{what} {k}: {}", oracle::error_message());
+    }
+}
+
+fn backend_world(cvars: &[(&str, &str)], gl: impl FnOnce(&mut oracle::TestGlConfig)) -> Option<(Renderers, BackendAssets)> {
+    let r = Renderers::init(cvars, gl)?;
+    let a = backend_assets(&r);
+    assert!(!r.load_world(BACKEND_MAP));
+    Some((r, a))
+}
+
+/// The cvars read each frame, toggled between frames.
+#[test]
+fn debug_cvars() {
+    let _g = lock();
+    let Some((r, a)) = backend_world(&[], |_| {}) else { return };
+    frames(&r, &a, "default", 2);
+    for (cv, vals) in [
+        ("r_showtris", &["1"][..]),
+        ("r_shownormals", &["1"]),
+        ("r_primitives", &["1", "2", "3", "-1"]),
+        ("r_measureOverdraw", &["1"]),
+        ("r_showImages", &["1", "2"]),
+        ("r_speeds", &["1", "2", "3", "4", "5", "6"]),
+        ("r_finish", &["1"]),
+        ("r_clear", &["1"]),
+        ("r_fastsky", &["1"]),
+        ("r_nobind", &["1"]),
+        ("r_lightmap", &["1"]),
+        ("r_logFile", &["1"]),
+        ("cg_shadows", &["1", "2", "3"]),
+        ("r_dlightBacks", &["0"]),
+        ("r_showsky", &["1"]),
+        ("r_skipBackEnd", &["1"]),
+        ("r_singleShader", &["1"]),
+        ("r_debugSurface", &["1"]),
+        ("r_drawSun", &["1"]),
+        ("r_dynamiclight", &["0"]),
+        ("r_drawentities", &["0"]),
+        ("r_offsetfactor", &["-3"]),
+        ("r_offsetunits", &["-7"]),
+        ("r_debugSort", &["1"]),
+        ("r_portalOnly", &["1"]),
+        ("r_lodbias", &["2"]),
+        ("r_znear", &["1"]),
+        ("r_norefresh", &["1"]),
+    ] {
+        let c = unsafe { oracle::test_cvar(SIDE_C, cstr(cv).as_ptr()) };
+        assert!(!c.is_null(), "no cvar {cv}");
+        let old = unsafe { std::ffi::CStr::from_ptr((*c).string) }.to_string_lossy().into_owned();
+        for v in vals {
+            cvar_set(cv, v);
+            frames(&r, &a, &format!("{cv} {v}"), 2);
+        }
+        cvar_set(cv, &old);
+    }
+    // r_showImages with no 2D drawn (RB_ShowImages sets up 2D itself)
+    cvar_set("r_showImages", "1");
+    let mut s = rich_scene(&a, 1, 900);
+    s.draw2d.clear();
+    assert!(!frame(&r, "r_showImages no 2D", &s));
+    cvar_set("r_showImages", "0");
+    // all the debug drawing at once
+    cvar_set("r_showtris", "1");
+    cvar_set("r_shownormals", "1");
+    cvar_set("r_primitives", "2");
+    frames(&r, &a, "showtris+shownormals", 2);
+    r.shutdown(true);
+    eprintln!("debug_cvars: {} log lines equal", r.lines.get());
+}
+
+/// The latched cvars and GL configurations: a new renderer each.
+#[test]
+fn configurations() {
+    let _g = lock();
+    type Gl = fn(&mut oracle::TestGlConfig);
+    let configs: Vec<(&str, Vec<(&str, &str)>, Gl)> = vec![
+        ("fast path", vec![("r_ignoreFastPath", "0")], |_| {}),
+        ("vertex light", vec![("r_vertexLight", "1")], |_| {}),
+        ("vertex light, fast path", vec![("r_vertexLight", "1"), ("r_ignoreFastPath", "0")], |_| {}),
+        ("fullbright", vec![("r_fullbright", "1")], |_| {}),
+        ("no multitexture", vec![("r_ignoreFastPath", "0")], |g| g.multitexture = 0),
+        ("no CVA", vec![("r_ignoreFastPath", "0")], |g| g.compiledVertexArrays = 0),
+        ("no env add", vec![], |g| g.textureEnvAdd = 0),
+        ("ext off", vec![("r_ext_multitexture", "0"), ("r_ext_compiled_vertex_array", "0"), ("r_ext_texture_env_add", "0")], |_| {}),
+        ("permedia2", vec![("r_lightmap", "1")], |g| g.hardwareType = GLHW_PERMEDIA2 as i32),
+        ("ragepro", vec![], |g| g.hardwareType = GLHW_RAGEPRO as i32),
+        ("overbright", vec![("r_overBrightBits", "2"), ("r_mapOverBrightBits", "3")], |g| g.deviceSupportsGamma = 1),
+        ("no stencil", vec![("cg_shadows", "2"), ("r_measureOverdraw", "1")], |g| g.stencilBits = 0),
+        ("stencil shadows", vec![("cg_shadows", "2"), ("r_stencilbits", "8")], |g| g.stencilBits = 8),
+        ("picmip", vec![("r_picmip", "2"), ("r_colorbits", "16"), ("r_texturebits", "16")], |_| {}),
+    ];
+    for (name, cvars, gl) in configs {
+        let Some((r, a)) = backend_world(&cvars, gl) else { return };
+        frames(&r, &a, name, 3);
+        r.shutdown(true);
+        eprintln!("configurations {name}: {} log lines equal", r.lines.get());
+    }
+}
+
+/// 2D only: many pics (more than tess holds), shader changes, colours,
+/// StretchRaw and cinematics.
+#[test]
+fn draw_2d() {
+    let _g = lock();
+    let Some(r) = Renderers::init(&[], |_| {}) else { return };
+    let a = backend_assets(&r);
+    let mut s = Scene::new(refdef([0.0; 3], [0.0; 3], 0));
+    s.render = false;
+    s.draw2d = hud(&a, 40);
+    assert!(!frame(&r, "hud", &s));
+    // one shader, more quads than tess holds
+    s.draw2d = (0..400)
+        .map(|i| Draw2D::Pic { x: i as f32, y: (i * 3 % 480) as f32, w: 8.0, h: 8.0, s1: 0.0, t1: 0.0, s2: 1.0, t2: 1.0, shader: a.shaders[2] })
+        .collect();
+    assert!(!frame(&r, "many pics", &s));
+    // a 3D scene, then 2D, then 3D again in one frame
+    let mut fd = refdef([0.0; 3], [0.0; 3], 100);
+    fd.rdflags = RDF_NOWORLDMODEL as i32;
+    let ent = model(a.models[3], [60.0, 0.0, 0.0], 0, 0, 0.0);
+    let pics = hud(&a, 6);
+    r.frame("3d 2d 3d", |re| unsafe {
+        for pass in 0..2 {
+            re.ClearScene.unwrap()();
+            re.AddRefEntityToScene.unwrap()(&ent);
+            let mut f = fd;
+            f.x = 100 * pass;
+            f.width = 320;
+            f.height = 240;
+            re.RenderScene.unwrap()(&f);
+            let s = Scene { render: false, draw2d: pics.clone(), ..Scene::new(fd) };
+            s.submit(re);
+        }
+    });
+    check_globals("3d 2d 3d");
+
+    // StretchRaw and UploadCinematic
+    let data: Vec<u8> = (0..256 * 128 * 4).map(|i| (i * 7 % 251) as u8).collect();
+    for (cols, rows, client, dirty) in [(256, 128, 0, 1), (256, 128, 0, 0), (256, 128, 0, 1), (64, 64, 1, 1), (128, 256, 0, 1)] {
+        r.frame(&format!("StretchRaw {cols}x{rows} {client} {dirty}"), |re| unsafe {
+            re.DrawStretchRaw.unwrap()(10, 20, 300, 200, cols, rows, data.as_ptr(), client, dirty);
+            re.UploadCinematic.unwrap()(300, 200, cols, rows, data.as_ptr(), client + 1, dirty);
+            re.UploadCinematic.unwrap()(300, 200, cols, rows, data.as_ptr(), client + 1, 1 - dirty);
+        });
+        check_globals("StretchRaw");
+    }
+    cvar_set("r_speeds", "1");
+    r.frame("StretchRaw r_speeds", |re| unsafe {
+        re.DrawStretchRaw.unwrap()(0, 0, 640, 480, 64, 64, data.as_ptr(), 2, 1);
+    });
+    // not a power of two: an error
+    let e = r.frame("StretchRaw 100x64", |re| unsafe {
+        re.DrawStretchRaw.unwrap()(0, 0, 640, 480, 100, 64, data.as_ptr(), 2, 1);
+    });
+    assert!(e);
+    r.shutdown(true);
+    eprintln!("draw_2d: {} log lines equal", r.lines.get());
+}
+
+/// The command list: draw buffers, stereo, hyperspace, screenshots.
+#[test]
+fn commands() {
+    let _g = lock();
+    let Some((r, a)) = backend_world(&[], |_| {}) else { return };
+    for buf in ["GL_FRONT", "GL_BACK", "junk"] {
+        cvar_set("r_drawBuffer", buf);
+        frames(&r, &a, &format!("r_drawBuffer {buf}"), 1);
+    }
+    cvar_set("r_drawBuffer", "GL_BACK");
+    // hyperspace
+    let mut s = rich_scene(&a, 0, 4321);
+    s.refdef.rdflags |= RDF_HYPERSPACE as i32;
+    assert!(!frame(&r, "hyperspace", &s));
+    s.refdef.time = 4500;
+    assert!(!frame(&r, "hyperspace 2", &s));
+    // screenshots: the command, then the frame that executes it
+    for c in ["screenshot", "screenshot silent", "screenshot shot0001", "screenshotJPEG", "screenshotJPEG silent", "screenshot levelshot"] {
+        r.cmd(c);
+        frames(&r, &a, c, 1);
+    }
+    r.shutdown(true);
+
+    // stereo
+    let Some((r, a)) = backend_world(&[("r_stereo", "1")], |g| g.stereo = 1) else { return };
+    for k in 0..2 {
+        let s = rich_scene(&a, k, 2000 + k as i32);
+        r.both("stereo", |re, _| unsafe {
+            re.BeginFrame.unwrap()(STEREO_LEFT);
+            s.submit(re);
+            re.BeginFrame.unwrap()(STEREO_RIGHT);
+            s.submit(re);
+            let (mut fe, mut be) = (0, 0);
+            re.EndFrame.unwrap()(&mut fe, &mut be);
+        });
+        check_globals("stereo");
+    }
+    r.shutdown(true);
+    eprintln!("commands: {} log lines equal", r.lines.get());
 }
