@@ -26,7 +26,7 @@ with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
 PY
 
 q3h_server "$SB"
-( cd "$Q3H_BASE" && exec timeout 300 "${Q3H_CMD[@]}" +set fs_basepath "$Q3H_BASE" \
+( cd "$Q3H_BASE" && exec timeout -k 5 300 "${Q3H_CMD[@]}" +set fs_basepath "$Q3H_BASE" \
 	+set fs_homepath "$O/server" +set logfile 2 +set dedicated 1 +set sv_pure 1 \
 	+set sv_allowDownload 1 +set fs_game harnessmod +set net_port "$PORT" +set vm_game 2 +map q3dm17 \
 	) </dev/null >"$O/server/stdout.log" 2>&1 &
@@ -42,7 +42,7 @@ q3h_display
 n=0
 client() { # EXTRA ARGS...
 	n=$((n + 1))
-	( cd "$Q3H_BASE" && timeout 90 "${Q3H_CMD[@]}" +set fs_basepath "$Q3H_BASE" \
+	( cd "$Q3H_BASE" && timeout -k 5 90 "${Q3H_CMD[@]}" +set fs_basepath "$Q3H_BASE" \
 		+set fs_homepath "$O/client" "${Q3H_CLIENT_CVARS[@]}" +set cl_allowDownload 1 \
 		+set name "harness$n" +set net_port "$((PORT + 10))" \
 		+connect "localhost:$PORT" "$@" ) >"$O/client/stdout-$n.log" 2>&1 || true

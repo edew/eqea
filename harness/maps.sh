@@ -26,7 +26,7 @@ for m in $MAPS; do
 	H=$O/$m
 	mkdir -p "$H"
 	set +e
-	timeout 120 "${Q3H_CMD[@]}" +set fs_basepath "$Q3H_BASE" +set fs_homepath "$H" \
+	timeout -k 5 120 "${Q3H_CMD[@]}" +set fs_basepath "$Q3H_BASE" +set fs_homepath "$H" \
 		"${Q3H_CLIENT_CVARS[@]}" +map "$m" +wait 200 +quit >"$H/stdout.log" 2>&1
 	rc=$?
 	set -e

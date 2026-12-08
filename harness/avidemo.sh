@@ -11,7 +11,7 @@ trap q3h_cleanup EXIT
 q3h_display
 cd "$Q3H_BASE"
 set +e
-timeout 600 "${Q3H_CMD[@]}" +set fs_basepath "$Q3H_BASE" +set fs_homepath "$H/home" \
+timeout -k 5 600 "${Q3H_CMD[@]}" +set fs_basepath "$Q3H_BASE" +set fs_homepath "$H/home" \
 	"${Q3H_CLIENT_CVARS[@]}" ${Q3H_EXTRA:-} +set nextdemo quit +set cl_avidemo "$FPS" +demo four \
 	>"$H/stdout.log" 2>&1
 rc=$?

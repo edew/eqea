@@ -17,7 +17,7 @@ cleanup() {
 trap cleanup EXIT
 
 q3h_server "$SB"
-( cd "$Q3H_BASE" && exec timeout 120 "${Q3H_CMD[@]}" +set fs_basepath "$Q3H_BASE" \
+( cd "$Q3H_BASE" && exec timeout -k 5 120 "${Q3H_CMD[@]}" +set fs_basepath "$Q3H_BASE" \
 	+set fs_homepath "$O/server" +set logfile 2 +set dedicated 1 +set sv_pure 1 \
 	+set net_port "$PORT" +set vm_game 2 +set g_log games.log +set bot_enable 1 \
 	+map q3dm17 +addbot sarge 1 ) </dev/null >"$O/server/stdout.log" 2>&1 &
@@ -31,7 +31,7 @@ done
 q3h_client "$CB"
 q3h_display
 set +e
-( cd "$Q3H_BASE" && timeout 120 "${Q3H_CMD[@]}" +set fs_basepath "$Q3H_BASE" \
+( cd "$Q3H_BASE" && timeout -k 5 120 "${Q3H_CMD[@]}" +set fs_basepath "$Q3H_BASE" \
 	+set fs_homepath "$O/client" "${Q3H_CLIENT_CVARS[@]}" +set name harnessclient \
 	+set net_port "$((PORT + 10))" \
 	+connect "localhost:$PORT" +wait 400 +quit ) >"$O/client/stdout.log" 2>&1
