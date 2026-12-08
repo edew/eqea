@@ -396,6 +396,8 @@ macro_rules! objects {
             obj::<Raw<4>>("proxTime"),
             obj::<Raw<4>>("proxTick"),
             obj::<Raw<4>>("proxCounter"),
+            obj::<Raw<16>>("previousTimes"),
+            obj::<Raw<4>>("previous"),
         ];
         v.extend($extra);
         v
@@ -407,6 +409,8 @@ fn objects_for(mp: bool) -> Vec<Obj> {
         objects!(mp, [
             obj::<mp::displayContextDef_t>("cgDC"),
             obj::<Raw<4>>("drawTeamOverlayModificationCount"),
+            obj::<Raw<4>>("firstTime"),
+            obj::<Ptrs<1>>("menuScoreboard"),
             obj::<Raw<4352>>("headModelVoiceChat"),
             obj::<Raw<9984>>("voiceChatBuffer"),
             // ui_shared.c (rust/q3uishared): the parsed menus
@@ -737,7 +741,7 @@ fn gen_server_command(rng: &mut Rng, mp: bool, frame_time: i32, players: &[i32])
     let cl = |rng: &mut Rng| -> i32 { if players.is_empty() { 0 } else { *rng.pick(players) } };
     let models = ["sarge", "visor/blue", "keel", "grunt/red", "doom", "ranger", "major", "nobody/none", "james", "janet/default"];
     match rng.below(29) {
-        0 => format!("cp {}", quoted(rng.pick(&["Fight!", "^1Red^7 wins", "You fragged someone\nplace 2nd with 3", ""]))),
+        0 => format!("cp {}", quoted(rng.pick(&["Fight!", "^1Red^7 wins", "You fragged someone\nplace 2nd with 3", "", "caf\u{e9} \u{ff}\u{80} high bytes"]))),
         1 => format!("print {}", quoted(rng.pick(&["hello\n", "Server: timelimit hit\n", "^3x^7 entered the game\n", ""]))),
         2 => format!("chat {}", quoted(rng.pick(&["\u{19}player: hi", "someone^7: gg", "x"]))),
         3 => format!("tchat {}", quoted(rng.pick(&["\u{19}(player): incoming", "y"]))),
@@ -851,7 +855,7 @@ fn gen_server_command(rng: &mut Rng, mp: bool, frame_time: i32, players: &[i32])
             let n = rng.range(28, 40);
             let mut s = format!("tinfo {n}");
             for _ in 0..n {
-                s.push_str(&format!(" {} 1 {} 50 3 0", rng.range(-2, 70), rng.range(-10, 200)));
+                s.push_str(&format!(" {} 1 {} 50 {} 0", rng.range(-2, 70), rng.range(-10, 200), rng.range(-3, 20)));
             }
             s
         }

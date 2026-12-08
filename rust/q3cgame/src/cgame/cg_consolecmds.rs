@@ -13,12 +13,6 @@
 
 use super::*;
 
-#[cfg(missionpack)]
-unsafe extern "C" {
-    /// cg_draw.c
-    static mut menuScoreboard: *mut menuDef_t;
-}
-
 #[no_mangle]
 pub unsafe extern "C" fn CG_TargetCommand_f() {
     let mut test = [0 as c_char; 4];

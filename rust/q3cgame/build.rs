@@ -11,7 +11,6 @@
 // share) is compiled from a patched copy in OUT_DIR, so that the lockstep
 // compares defined behaviour while the file is still C.
 const C_FILES: &[&str] = &[
-    "cg_draw.c",
 ];
 /// Missionpack only (code/cgame)
 const C_FILES_MP: &[&str] = &[];
