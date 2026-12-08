@@ -1,0 +1,35 @@
+--- a/code/cgame/cg_localents.c	2026-12-08 22:18:36.365877252 +0000
++++ b/code/cgame/cg_localents.c	2026-12-08 22:18:36.378541186 +0000
+@@ -722,7 +722,11 @@
+ 	refEntity_t	*re;
+ 	vec3_t		origin, delta, dir, vec, up = {0, 0, 1};
+ 	float		c, len;
+-	int			i, score, digits[10], numdigits, negative;
++	// digits[10] and an int score overflowed: ten digits and a minus sign are
++	// eleven, and -INT_MIN is INT_MIN (negative digits index numberShaders
++	// before its start); the port takes the same bound
++	int			i, score, digits[11], numdigits, negative;
++	unsigned int	uscore;
+ 
+ 	re = &le->refEntity;
+ 
+@@ -775,14 +779,15 @@
+ 	}
+ 
+ 	negative = qfalse;
++	uscore = score;
+ 	if (score < 0) {
+ 		negative = qtrue;
+-		score = -score;
++		uscore = -(unsigned int)score;
+ 	}
+ 
+-	for (numdigits = 0; !(numdigits && !score); numdigits++) {
+-		digits[numdigits] = score % 10;
+-		score = score / 10;
++	for (numdigits = 0; !(numdigits && !uscore); numdigits++) {
++		digits[numdigits] = uscore % 10;
++		uscore = uscore / 10;
+ 	}
+ 
+ 	if (negative) {
