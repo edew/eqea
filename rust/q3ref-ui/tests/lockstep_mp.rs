@@ -104,6 +104,208 @@ fn paks_dirs() -> Option<(PathBuf, PathBuf)> {
     (p.join("pak0.pk3").exists() && mp.join("pak0.pk3").exists()).then_some((p, mp))
 }
 
+/// A menu set of the test's own (home/missionpack/ui/lockstep.txt, the
+/// ui_menuFiles of some cases): menu and item keywords, item types, owner
+/// draws and script commands the shipped menus leave out, then shipped
+/// menus. Its "main" comes first, so it is the main menu; its buttons open
+/// the shipped ones. lockstep_bad.menu has parse errors.
+const LOCKSTEP_MENUS: &str = r#"{
+	loadMenu { "ui/lockstep.menu" }
+	loadMenu { "ui/lockstep_bad.menu" }
+	loadMenu { "ui/main.menu" }
+	loadMenu { "ui/joinserver.menu" }
+	loadMenu { "ui/player.menu" }
+	loadMenu { "ui/setup.menu" }
+	loadMenu { "ui/fight.menu" }
+	loadMenu { "ui/skirmish.menu" }
+	loadMenu { "ui/createserver.menu" }
+	loadMenu { "ui/controls.menu" }
+	loadMenu { "ui/system.menu" }
+	loadMenu { "ui/options.menu" }
+	loadMenu { "ui/findplayer.menu" }
+	loadMenu { "ui/serverinfo.menu" }
+	loadMenu { "ui/error.menu" }
+	loadMenu { "ui/connect.menu" }
+	loadMenu { "ui/quit.menu" }
+}
+"#;
+
+const LOCKSTEP_MENU: &str = r#"#include "ui/menudef.h"
+{
+menuDef {
+	name "main"
+	fullscreen 1
+	rect 0 0 640 480
+	visible 0
+	font "fonts/font"
+	style WINDOW_STYLE_FILLED
+	border 1
+	borderSize 2
+	backcolor 0 0 0 1
+	forecolor 1 1 1 1
+	bordercolor .5 .5 .5 1
+	outlinecolor 1 0 0 1
+	focuscolor 1 .75 0 1
+	disablecolor .5 .5 .5 1
+	ownerdraw UI_GLINFO
+	ownerdrawFlag UI_SHOW_NETANYNONTEAMGAME
+	cinematic "logo.roq"
+	outOfBoundsClick
+	soundLoop "music/fla_mp03.wav"
+	fadeClamp 1.0
+	fadeCycle 1
+	fadeAmount 0.075
+	onOpen { setfocus lsopen1 ; setbackground "menuback_a" ; setteamcolor 1 0 0 1 ; orbit lsmodel 320 240 200 100 2000 }
+	onClose { setcvar ui_lockstepClosed 1 }
+	onESC { conditionalopen ui_lockstepClosed joinserver createserver }
+
+	itemDef { name lsopen1 text "JOIN" type ITEM_TYPE_BUTTON rect 10 10 100 20 textscale .3 visible 1 action { open joinserver } }
+	itemDef { name lsopen2 text "CREATE" type ITEM_TYPE_BUTTON rect 120 10 100 20 textscale .3 visible 1 action { open createserver } }
+	itemDef { name lsopen3 text "PLAYER" type ITEM_TYPE_BUTTON rect 230 10 100 20 textscale .3 visible 1 action { open player } }
+	itemDef { name lsopen4 text "SKIRMISH" type ITEM_TYPE_BUTTON rect 340 10 100 20 textscale .3 visible 1 action { open skirmish } }
+	itemDef { name lsopen5 text "FIND" type ITEM_TYPE_BUTTON rect 450 10 80 20 textscale .3 visible 1 action { open findplayer } }
+	itemDef { name lsopen6 text "SHIPPED" type ITEM_TYPE_BUTTON rect 540 10 90 20 textscale .3 visible 1
+		action { close main ; conditionalopen ui_lockstepClosed setup controls } }
+
+	itemDef {
+		name lsscripts
+		group lsgroup
+		text "SCRIPTS"
+		type ITEM_TYPE_BUTTON
+		style WINDOW_STYLE_SHADER
+		background "menuback_a"
+		rect 10 40 120 20
+		align ITEM_ALIGN_CENTER
+		textalign ITEM_ALIGN_RIGHT
+		textscale .25
+		textstyle ITEM_TEXTSTYLE_SHADOWED
+		border 2
+		bordersize 1
+		bordercolor 1 0 0 1
+		outlinecolor 0 1 0 1
+		forecolor 1 1 0 1
+		backcolor 0 0 1 .5
+		special 3
+		focusSound "sound/misc/kcaction.wav"
+		cinematic "logo.roq"
+		visible 1
+		onFocus { setcvar ui_lockstepFocus 1 ; show lsgroup }
+		leaveFocus { setcvar ui_lockstepFocus 0 }
+		mouseEnterText { setcolor backcolor 1 0 0 1 }
+		mouseExitText { setcolor backcolor 0 0 1 1 }
+		doubleclick { setcvar ui_lockstepDouble 1 }
+		action { setplayermodel sarge ; setplayerhead sarge/blue ; setasset "menuback_a" ; setbackground "menuback_a" ;
+			setteamcolor 0 0 1 1 ; setcvar ui_lockstepClosed 0 ; setfocus lsslider ; orbit lsmodel 100 100 50 50 500 ;
+			conditionalopen ui_lockstepFocus joinserver player }
+	}
+	itemDef {
+		name lsenable
+		text "ENABLED IF"
+		type ITEM_TYPE_BUTTON
+		rect 140 40 120 20
+		textscale .25
+		cvarTest "ui_lockstepFocus"
+		enableCvar { "1" }
+		addColorRange 0 10 1 0 0 1
+		addColorRange 10 100 0 1 0 1
+		ownerdrawFlag UI_SHOW_ANYTEAMGAME
+		visible 1
+		action { setcvar ui_lockstepEnabled 1 }
+	}
+	itemDef {
+		name lsmodel
+		type ITEM_TYPE_MODEL
+		rect 270 40 120 120
+		asset_model "models/players/sarge/head.md3"
+		model_origin 0 0 0
+		model_fovx 40
+		model_fovy 40
+		model_rotation 10
+		model_angle 30
+		visible 1
+	}
+	itemDef { name lsimage rect 400 40 64 64 asset_shader "menuback_a" decoration visible 1 }
+	itemDef {
+		name lsslider
+		type ITEM_TYPE_SLIDER
+		text "Volume:"
+		cvarFloat "s_volume" 0.7 0 1
+		rect 10 70 250 20
+		textalign ITEM_ALIGN_RIGHT
+		textalignx 80
+		textaligny 15
+		textscale .25
+		visible 1
+	}
+	itemDef {
+		name lsheads
+		type ITEM_TYPE_LISTBOX
+		feeder FEEDER_HEADS
+		elementtype LISTBOX_IMAGE
+		elementwidth 40
+		elementheight 40
+		horizontalscroll
+		rect 10 170 400 56
+		border 1
+		bordersize 1
+		visible 1
+	}
+	itemDef {
+		name lsmaps
+		type ITEM_TYPE_LISTBOX
+		feeder FEEDER_ALLMAPS
+		elementtype LISTBOX_TEXT
+		elementwidth 120
+		elementheight 16
+		columns 2 2 100 20 110 60 10
+		notselectable
+		rect 420 170 210 100
+		textscale .2
+		visible 1
+	}
+	itemDef { name lsod0 type ITEM_TYPE_OWNERDRAW ownerdraw UI_NETSOURCE rect 10 280 100 34 textscale .2 forecolor 1 1 1 1 visible 1 }
+	itemDef { name lsod1 type ITEM_TYPE_OWNERDRAW ownerdraw UI_NETFILTER rect 115 280 100 34 textscale .2 forecolor 1 1 1 1 visible 1 }
+	itemDef { name lsod2 type ITEM_TYPE_OWNERDRAW ownerdraw UI_NETGAMETYPE rect 220 280 100 34 textscale .2 forecolor 1 1 1 1 visible 1 }
+	itemDef { name lsod3 type ITEM_TYPE_OWNERDRAW ownerdraw UI_JOINGAMETYPE rect 325 280 100 34 textscale .2 forecolor 1 1 1 1 visible 1 }
+	itemDef { name lsod4 type ITEM_TYPE_OWNERDRAW ownerdraw UI_BOTNAME rect 430 280 100 34 textscale .2 forecolor 1 1 1 1 visible 1 }
+	itemDef { name lsod5 type ITEM_TYPE_OWNERDRAW ownerdraw UI_BOTSKILL rect 535 280 100 34 textscale .2 forecolor 1 1 1 1 visible 1 }
+	itemDef { name lsod6 type ITEM_TYPE_OWNERDRAW ownerdraw UI_REDBLUE rect 10 318 100 34 textscale .2 forecolor 1 1 1 1 visible 1 }
+	itemDef { name lsod7 type ITEM_TYPE_OWNERDRAW ownerdraw UI_CROSSHAIR rect 115 318 100 34 textscale .2 forecolor 1 1 1 1 visible 1 }
+	itemDef { name lsod8 type ITEM_TYPE_OWNERDRAW ownerdraw UI_SELECTEDPLAYER rect 220 318 100 34 textscale .2 forecolor 1 1 1 1 visible 1 }
+	itemDef { name lsod9 type ITEM_TYPE_OWNERDRAW ownerdraw UI_TIER rect 325 318 100 34 textscale .2 forecolor 1 1 1 1 visible 1 }
+	itemDef { name lsod10 type ITEM_TYPE_OWNERDRAW ownerdraw UI_TIERMAP1 rect 430 318 100 34 textscale .2 forecolor 1 1 1 1 visible 1 }
+	itemDef { name lsod11 type ITEM_TYPE_OWNERDRAW ownerdraw UI_TIERMAP2 rect 535 318 100 34 textscale .2 forecolor 1 1 1 1 visible 1 }
+	itemDef { name lsod12 type ITEM_TYPE_OWNERDRAW ownerdraw UI_TIER_MAPNAME rect 10 356 100 34 textscale .2 forecolor 1 1 1 1 visible 1 }
+	itemDef { name lsod13 type ITEM_TYPE_OWNERDRAW ownerdraw UI_TIER_GAMETYPE rect 115 356 100 34 textscale .2 forecolor 1 1 1 1 visible 1 }
+	itemDef { name lsod14 type ITEM_TYPE_OWNERDRAW ownerdraw UI_PLAYERLOGO rect 220 356 100 34 textscale .2 forecolor 1 1 1 1 visible 1 }
+	itemDef { name lsod15 type ITEM_TYPE_OWNERDRAW ownerdraw UI_OPPONENTLOGO rect 325 356 100 34 textscale .2 forecolor 1 1 1 1 visible 1 }
+	itemDef { name lsod16 type ITEM_TYPE_OWNERDRAW ownerdraw UI_PLAYERLOGO_METAL rect 430 356 100 34 textscale .2 forecolor 1 1 1 1 visible 1 }
+	itemDef { name lsod17 type ITEM_TYPE_OWNERDRAW ownerdraw UI_OPPONENTLOGO_METAL rect 535 356 100 34 textscale .2 forecolor 1 1 1 1 visible 1 }
+	itemDef { name lsod18 type ITEM_TYPE_OWNERDRAW ownerdraw UI_PLAYERLOGO_NAME rect 10 394 100 34 textscale .2 forecolor 1 1 1 1 visible 1 }
+	itemDef { name lsod19 type ITEM_TYPE_OWNERDRAW ownerdraw UI_OPPONENTLOGO_NAME rect 115 394 100 34 textscale .2 forecolor 1 1 1 1 visible 1 }
+	itemDef { name lsod20 type ITEM_TYPE_OWNERDRAW ownerdraw UI_CLANLOGO rect 220 394 100 34 textscale .2 forecolor 1 1 1 1 visible 1 }
+	itemDef { name lsod21 type ITEM_TYPE_OWNERDRAW ownerdraw UI_ALLMAPS_SELECTION rect 325 394 100 34 textscale .2 forecolor 1 1 1 1 visible 1 }
+	itemDef { name lsod22 type ITEM_TYPE_OWNERDRAW ownerdraw UI_OPPONENT_NAME rect 430 394 100 34 textscale .2 forecolor 1 1 1 1 visible 1 }
+	itemDef { name lsod23 type ITEM_TYPE_OWNERDRAW ownerdraw UI_KEYBINDSTATUS rect 535 394 100 34 textscale .2 forecolor 1 1 1 1 visible 1 }
+	itemDef { name lsod24 type ITEM_TYPE_OWNERDRAW ownerdraw UI_GLINFO rect 10 432 100 34 textscale .2 forecolor 1 1 1 1 visible 1 }
+	itemDef { name lsod25 type ITEM_TYPE_OWNERDRAW ownerdraw UI_OPPONENTMODEL rect 115 432 100 34 textscale .2 forecolor 1 1 1 1 visible 1 }
+}
+}
+"#;
+
+/// Parse errors: a bad number, an unknown item keyword, end of file in an
+/// item.
+const LOCKSTEP_BAD_MENU: &str = r#"{
+menuDef {
+	name "lockstep_bad"
+	rect 0 0 notanumber 480
+	itemDef { name bad1 nosuchkeyword 1 }
+}
+menuDef {
+	name "lockstep_bad2"
+	itemDef { name bad2 rect 0 0 10
+"#;
+
 /// The game tree: baseq3 and missionpack with links to the paks, a home
 /// directory (under build/: the test process's scratch).
 fn tree(base: &Path, mp: &Path) -> PathBuf {
@@ -129,6 +331,10 @@ fn tree(base: &Path, mp: &Path) -> PathBuf {
     std::fs::create_dir_all(r.join("home/mymod")).unwrap();
     std::fs::write(r.join("home/mymod/description.txt"), "My ^1Test^7 Mod").unwrap();
     std::fs::write(r.join("home/mymod/zz.pk3"), "").unwrap();
+    std::fs::create_dir_all(r.join("home/missionpack/ui")).unwrap();
+    std::fs::write(r.join("home/missionpack/ui/lockstep.txt"), LOCKSTEP_MENUS).unwrap();
+    std::fs::write(r.join("home/missionpack/ui/lockstep.menu"), LOCKSTEP_MENU).unwrap();
+    std::fs::write(r.join("home/missionpack/ui/lockstep_bad.menu"), LOCKSTEP_BAD_MENU).unwrap();
     r
 }
 
@@ -298,6 +504,10 @@ fn setup(rng: &mut Rng) -> Setup {
     cv("sv_maxclients", rng.range(1, 16).to_string(), CVAR_SERVERINFO | CVAR_LATCH);
     cv("cl_punkbuster", rng.range(0, 1).to_string(), CVAR_ARCHIVE);
     cv("sv_hostname", "noname".into(), CVAR_SERVERINFO | CVAR_ARCHIVE);
+    if rng.chance(0.3) {
+        // the test's own menus (LOCKSTEP_MENUS) from the start
+        cv("ui_menuFiles", "ui/lockstep.txt".into(), CVAR_ARCHIVE);
+    }
     cv("com_buildscript", "0".into(), 0);
     if rng.chance(0.6) {
         // the ui's own archived cvars as a player leaves them
@@ -691,6 +901,7 @@ unsafe fn next_act(rng: &mut Rng, st: &State, c: &Native, conn: i32, mouse_queue
         ("com_errorMessage", "Server disconnected"),
         ("ui_menuFiles", "nosuch.txt"),
         ("ui_menuFiles", "ui/menus.txt"),
+        ("ui_menuFiles", "ui/lockstep.txt"),
         ("ui_singlePlayerActive", "1"),
         ("ui_scoreAccuracy", "77"),
     ]);
