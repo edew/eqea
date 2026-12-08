@@ -178,6 +178,10 @@ impl Renderers {
             logs[s as usize] = oracle::take_log(s);
         }
         unsafe { oracle::rec_side = SIDE_RUST };
+        // RENDERER_SHOW=text: print the logs of the steps whose name has it
+        if std::env::var("RENDERER_SHOW").is_ok_and(|t| what.contains(&t)) {
+            eprintln!("== {what} (error {})\n{}", err[0], logs[0]);
+        }
         compare_logs(what, &logs[0], &logs[1]);
         self.lines.set(self.lines.get() + logs[0].lines().count());
         assert_eq!(err[0], err[1], "{what}: only one side ended in an error ({})", oracle::error_message());

@@ -327,6 +327,22 @@ fn run_maps(list: Vec<String>, cvars: &[(&str, &str)], gl: impl Fn(&mut oracle::
         for (i, (org, ang)) in viewpoints(map, nviews, &mut rng).into_iter().enumerate() {
             let time = 1000 + 1733 * i as c_int;
             let seed = rng.next() as u64;
+            // the portal cameras as the maps have them, rotating, rolled,
+            // or with the portal entities too far from their surfaces
+            // (so no portal view is drawn)
+            let ports: Vec<refEntity_t> = ports
+                .iter()
+                .map(|p| {
+                    let mut p = *p;
+                    match i % 4 {
+                        1 => (p.oldframe, p.frame) = (1, 30),
+                        2 => (p.oldframe, p.skinNum) = (0, 45),
+                        3 => p.origin[2] += 1000.0,
+                        _ => {}
+                    }
+                    p
+                })
+                .collect();
             r.frame(&format!("{map} view {i} at {org:?} {ang:?}"), |re| unsafe {
                 scene(re, &media, &ports, org, ang, time, seed)
             });

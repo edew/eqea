@@ -402,17 +402,19 @@ static void APIENTRY rec_PolygonMode( GLenum face, GLenum mode ) { L( "PolygonMo
 static void APIENTRY rec_PolygonOffset( GLfloat f, GLfloat u ) { L( "PolygonOffset %08x %08x", F( f ), F( u ) ); }
 static void APIENTRY rec_PopMatrix( void ) { L( "PopMatrix" ); }
 static void APIENTRY rec_PushMatrix( void ) { L( "PushMatrix" ); }
+float test_read_depth = -1;
 static void APIENTRY rec_ReadPixels( GLint x, GLint y, GLsizei w, GLsizei h, GLenum format, GLenum type, GLvoid *pixels ) {
 	size_t i, n = (size_t)w * h * components( format );
 	L( "ReadPixels %d %d %d %d %x %x", x, y, w, h, format, type );
 	if ( !pixels ) {
 		return;
 	}
-	/* a fixed picture: bytes from their position, depths spread over [0,1] */
+	/* a fixed picture: bytes from their position, depths spread over [0,1]
+	   (or all test_read_depth, when that is not negative) */
 	if ( type == GL_FLOAT ) {
 		float *f = pixels;
 		for ( i = 0; i < n; i++ ) {
-			f[i] = (float)( ( x * 31 + y * 17 + (int)i * 7 ) % 101 ) / 100.0f;
+			f[i] = test_read_depth >= 0 ? test_read_depth : (float)( ( x * 31 + y * 17 + (int)i * 7 ) % 101 ) / 100.0f;
 		}
 	} else {
 		unsigned char *b = pixels;
@@ -647,15 +649,44 @@ void ref_GLimp_SetGamma( unsigned char red[256], unsigned char green[256], unsig
 	glimp_setgamma( red, green, blue );
 }
 
-/* no render thread (r_smp 0, or a failed spawn) */
-qboolean GLimp_SpawnRenderThread( void ( *function )( void ) ) { L( "GLimp_SpawnRenderThread" ); return qfalse; }
-qboolean ref_GLimp_SpawnRenderThread( void ( *function )( void ) ) { L( "GLimp_SpawnRenderThread" ); return qfalse; }
-void *GLimp_RendererSleep( void ) { return NULL; }
-void *ref_GLimp_RendererSleep( void ) { return NULL; }
-void GLimp_FrontEndSleep( void ) {}
-void ref_GLimp_FrontEndSleep( void ) {}
-void GLimp_WakeRenderer( void *data ) {}
-void ref_GLimp_WakeRenderer( void *data ) {}
+/* the render thread: with test_smp 0 (the default) the spawn fails, as
+   with no thread support; with test_smp set it succeeds, and the "thread"
+   runs in the caller: GLimp_WakeRenderer queues the commands and the next
+   GLimp_FrontEndSleep runs the thread function over them (so the back end
+   draws one frame later, while the front end fills the other buffer, as
+   with a real thread) */
+int test_smp;
+static void ( *smpThread[2] )( void );
+static void *smpWork[2];
+static qboolean smp_spawn( int s, void ( *function )( void ) ) {
+	L( "GLimp_SpawnRenderThread" );
+	smpThread[s] = test_smp ? function : NULL;
+	smpWork[s] = NULL;
+	return test_smp ? qtrue : qfalse;
+}
+static void *smp_sleep( int s ) {
+	void *d = smpWork[s];
+	smpWork[s] = NULL;
+	return d;
+}
+static void smp_frontsleep( int s ) {
+	L( "GLimp_FrontEndSleep%s", smpWork[s] ? " (running the queued commands)" : "" );
+	if ( smpWork[s] && smpThread[s] ) {
+		smpThread[s]();
+	}
+}
+static void smp_wake( int s, void *data ) {
+	L( "GLimp_WakeRenderer%s", data ? "" : " NULL" );
+	smpWork[s] = data;
+}
+qboolean GLimp_SpawnRenderThread( void ( *function )( void ) ) { return smp_spawn( 0, function ); }
+qboolean ref_GLimp_SpawnRenderThread( void ( *function )( void ) ) { return smp_spawn( 1, function ); }
+void *GLimp_RendererSleep( void ) { return smp_sleep( 0 ); }
+void *ref_GLimp_RendererSleep( void ) { return smp_sleep( 1 ); }
+void GLimp_FrontEndSleep( void ) { smp_frontsleep( 0 ); }
+void ref_GLimp_FrontEndSleep( void ) { smp_frontsleep( 1 ); }
+void GLimp_WakeRenderer( void *data ) { smp_wake( 0, data ); }
+void ref_GLimp_WakeRenderer( void *data ) { smp_wake( 1, data ); }
 
 /* ------------------------------------------------------------------ */
 /* errors */
@@ -1078,9 +1109,11 @@ static void t_FS_WriteFile( const char *qpath, const void *buffer, int size ) {
 	L( "FS_WriteFile %s %d %016llx", qpath, size, (unsigned long long)test_hash( buffer, size > 0 ? size : 0 ) );
 }
 
+/* test_file_exists: whether every file exists (for the screenshot names) */
+int test_file_exists;
 static qboolean t_FS_FileExists( const char *file ) {
 	L( "FS_FileExists %s", file );
-	return qfalse;
+	return test_file_exists ? qtrue : qfalse;
 }
 
 static int cinNext[2];

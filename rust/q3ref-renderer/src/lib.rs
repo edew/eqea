@@ -94,6 +94,17 @@ extern "C" {
     pub static mut rec_side: c_int;
     /// echo every log line to stderr
     pub static mut test_echo: c_int;
+    /// what the next glGetError answers (then GL_NO_ERROR)
+    pub static mut test_gl_error: c_int;
+    /// when not negative, every depth glReadPixels reads
+    pub static mut test_read_depth: f32;
+    /// whether GLimp_SpawnRenderThread succeeds (the "thread" then runs
+    /// the queued commands at the next GLimp_FrontEndSleep)
+    pub static mut test_smp: c_int;
+    /// whether FS_FileExists says every file exists
+    pub static mut test_file_exists: c_int;
+    /// the back end's flag (C side) that its thread is busy
+    pub static mut ref_renderThreadActive: c_int;
     /// once, before anything else
     pub fn test_init();
     /// a side back to the start: log, hunk, cvars, commands, GL client
