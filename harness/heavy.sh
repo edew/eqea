@@ -13,6 +13,11 @@
 #
 # A CARGO_TARGET_DIR the caller set is kept (cargo locks its target
 # directory, so each slot has its own). Q3H_SLOT names the slot.
+# The target directories belong to the checkout the job runs in (the git
+# top level of the current directory), not to the checkout heavy.sh lives
+# in: worktrees under build/wt/ run the main checkout's heavy.sh, and a
+# shared target directory let one worktree's build replace another's
+# cdylib (fixed names in deps/) in the middle of its test run.
 #
 # Each job is capped at 8 GB with no swap, and every job runs in one shared
 # slice, q3heavy.slice, capped at 18 GB with no swap (MemoryHigh 16 GB
@@ -69,12 +74,13 @@ while :; do
 done
 
 export Q3H_SLOT=$slot Q3H_LANE=$lane Q3H_CMD="${*:0:0}$*"
+top=$(git rev-parse --show-toplevel 2>/dev/null || echo "$root")
 if [ -z "${CARGO_TARGET_DIR:-}" ]; then
 	case $slot in
-	quick-a) ;; # cargo's default: rust/target for the workspace
-	quick-b) export CARGO_TARGET_DIR=$root/rust/target-b ;;
-	quick-c) export CARGO_TARGET_DIR=$root/rust/target-c ;;
-	long) export CARGO_TARGET_DIR=$root/rust/target-long ;;
+	quick-a) export CARGO_TARGET_DIR=$top/rust/target ;;
+	quick-b) export CARGO_TARGET_DIR=$top/rust/target-b ;;
+	quick-c) export CARGO_TARGET_DIR=$top/rust/target-c ;;
+	long) export CARGO_TARGET_DIR=$top/rust/target-long ;;
 	esac
 fi
 limit=()
