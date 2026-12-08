@@ -238,6 +238,7 @@ fn setup(rng: &mut Rng) -> Setup {
     let mut cvars: Vec<(String, String, i32)> = Vec::new();
     let mut cv = |n: &str, v: String, f: i32| cvars.push((n.to_string(), v, f));
     cv("sv_running", rng.range(0, 1).to_string(), CVAR_ROM);
+    cv("bot_enable", rng.range(0, 1).to_string(), CVAR_LATCH);
     cv("cl_paused", "0".into(), CVAR_ROM);
     cv("protocol", "68".into(), CVAR_SERVERINFO | CVAR_ROM);
     cv("cl_maxPing", rng.pick(&["800", "50", "300"]).to_string(), CVAR_ARCHIVE);
@@ -363,6 +364,8 @@ enum Act {
     Disconnect,
     Restart,
     SetCvar(String, String),
+    /// a menu nothing in the module opens, by its exported function
+    Direct(&'static str),
 }
 
 /// The module call or calls one action is.
@@ -441,6 +444,7 @@ unsafe fn act(h: &mut Host, a: &Act) {
         Act::SetCvar(n, v) => {
             h.cvar_set2(n.as_bytes(), Some(v.as_bytes()), true);
         }
+        Act::Direct(name) => h.direct_call(name),
     }
 }
 
@@ -550,6 +554,10 @@ const NAV_KEYS: &[&str] = &[
     "K_F12", "K_SHIFT", "K_CTRL", "K_ALT", "K_MOUSE3",
 ];
 
+/// q3_ui's menus that nothing opens (ui_setup.c has their buttons commented
+/// out), entered directly.
+const DEAD_MENUS: &[&str] = &["UI_LoadConfigMenu", "UI_SaveConfigMenu", "UI_SystemConfigMenu", "UI_ResetMenu"];
+
 /// The next action of the script.
 unsafe fn next_act(rng: &mut Rng, st: &State, c: &Native, conn: i32, mouse_queue: &mut Vec<Act>) -> Act {
     if let Some(a) = mouse_queue.pop() {
@@ -557,13 +565,16 @@ unsafe fn next_act(rng: &mut Rng, st: &State, c: &Native, conn: i32, mouse_queue
     }
     let r = rng.below(1000);
     if r < 330 {
-        return Act::Refresh(*rng.pick(&[1, 16, 16, 33, 50, 100, 250, 1000]));
+        return Act::Refresh(*rng.pick(&[1, 16, 16, 33, 50, 100, 250, 1000, 5000]));
     }
     if r < 580 {
         // onto an item of the menu on screen, and click (or press enter)
         if let Some(s) = screen(st, c) {
-            if !s.items.is_empty() {
-                let it = *rng.pick(&s.items);
+            // mostly the items one can use (not hidden, grayed or inactive)
+            let usable: Vec<_> = s.items.iter().copied().filter(|it| it.4 & 0x7000 == 0).collect();
+            let items = if !usable.is_empty() && rng.chance(0.85) { &usable } else { &s.items };
+            if !items.is_empty() {
+                let it = *rng.pick(items);
                 let (l, t, rr, b) = (it.0, it.1, it.2, it.3);
                 let x = if rr > l { rng.range(l, rr) } else { l };
                 let y = if b > t { rng.range(t, b) } else { t };
@@ -599,8 +610,11 @@ unsafe fn next_act(rng: &mut Rng, st: &State, c: &Native, conn: i32, mouse_queue
         }
         return Act::SetMenu(m);
     }
-    if r < 960 {
+    if r < 955 {
         return in_game(rng);
+    }
+    if r < 960 {
+        return Act::Direct(*rng.pick(DEAD_MENUS));
     }
     if r < 968 {
         return Act::Disconnect;
@@ -628,6 +642,20 @@ unsafe fn next_act(rng: &mut Rng, st: &State, c: &Native, conn: i32, mouse_queue
         ("ui_spSelection", "7"),
         ("g_spSkill", "5"),
         ("cl_paused", "1"),
+        ("bot_enable", "1"),
+        // the error menu instead of the main menu
+        ("com_errorMessage", "Server disconnected - lockstep test"),
+        ("com_errorMessage", ""),
+        // a download on the connect screen
+        ("cl_downloadName", "maps/test.pk3"),
+        ("cl_downloadName", ""),
+        ("cl_downloadSize", "3500000"),
+        ("cl_downloadSize", "1500000000"),
+        ("cl_downloadSize", "900"),
+        ("cl_downloadCount", "0"),
+        ("cl_downloadCount", "1200000"),
+        ("cl_downloadTime", "1"),
+        ("cl_downloadTime", "0"),
     ]);
     Act::SetCvar(n.to_string(), v.to_string())
 }
@@ -668,8 +696,12 @@ unsafe fn both(p: &mut Pair, st: &State, what: &str, check_state: bool, f: &dyn 
         f(h);
         IN_CALL = false;
         if let Some((sig, pc)) = CRASH.take() {
-            let func = h.part.func_containing(pc).unwrap_or("?").to_string();
-            h.note(format!("crash: signal {sig} in {func}"));
+            // compared: the signal (and every call before it). Not the
+            // function: the Rust module's int division faults in c_div's
+            // raise(), in libc, where the C's idiv faults in the function.
+            let func = h.part.func_containing(pc).unwrap_or("? (outside the module)");
+            eprintln!("{what}: {} module: signal {sig} in {func}", h.part.label);
+            h.note(format!("crash: signal {sig}"));
         }
     }
     if let Some(d) = diff_events(&p.c.events, &p.r.events) {

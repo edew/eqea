@@ -326,6 +326,12 @@ impl Native {
     /// The module as freshly loaded (its globals as in the file), then
     /// dllEntry, as VM_Create does.
     pub fn fresh(&mut self) {
+        // a gcov build of the C module: write out the counters before the
+        // snapshot puts them back to zero
+        let flush = self.module.sym_opt("q3ref_gcov_flush");
+        if !flush.is_null() {
+            unsafe { std::mem::transmute::<*mut std::ffi::c_void, extern "C" fn()>(flush)() };
+        }
         for (s, data) in &self.snapshot {
             unsafe { std::ptr::copy_nonoverlapping(data.as_ptr(), *s as *mut u8, data.len()) };
         }
@@ -333,8 +339,21 @@ impl Native {
     }
 
     pub fn call(&self, args: &[c_int; 13]) -> CallEnd {
+        self.call_fn(self.vm_main, args)
+    }
+
+    /// The module's exported function `name`, if it has one, typed as
+    /// vmMain: the SysV ABI lets a `void f(void)` be called with vmMain's
+    /// 13 int arguments (its "return value" is then meaningless).
+    pub fn export(&self, name: &str) -> Option<VmMain> {
+        let p = self.module.sym_opt(name);
+        (!p.is_null()).then(|| unsafe { std::mem::transmute::<*mut std::ffi::c_void, VmMain>(p) })
+    }
+
+    /// f(args) in a q3ru_call frame, as vmMain is called.
+    pub fn call_fn(&self, f: VmMain, args: &[c_int; 13]) -> CallEnd {
         let mut ret: isize = 0;
-        match unsafe { q3ru_call(self.vm_main, args.as_ptr(), &mut ret) } {
+        match unsafe { q3ru_call(f, args.as_ptr(), &mut ret) } {
             0 => CallEnd::Returned(ret),
             1 => CallEnd::Aborted,
             _ => panic!("vmMain calls nested too deep"),

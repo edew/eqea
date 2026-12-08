@@ -764,20 +764,41 @@ impl Host {
             a[i + 1] = *x;
         }
         self.events.push(Ev::Call(cmd, args.to_vec()));
+        let r = self.framed(|h| h.part.call(&a));
+        match r {
+            CallEnd::Returned(v) => self.events.push(Ev::Ret(v as i64)),
+            CallEnd::Aborted => self.events.push(Ev::Aborted),
+        }
+        r
+    }
+
+    /// Calls the module's exported `void name(void)` directly, as vmMain is
+    /// called: for the menus nothing in the module opens (q3_ui's
+    /// ui_loadconfig, ui_saveconfig, ui_options, ui_spreset).
+    pub unsafe fn direct_call(&mut self, name: &str) {
+        let Some(f) = self.part.export(name) else {
+            self.note(format!("{name}: not exported"));
+            return;
+        };
+        self.note(format!("call {name}()"));
+        let r = self.framed(|h| h.part.call_fn(f, &[0; 13]));
+        match r {
+            CallEnd::Returned(_) => self.events.push(Ev::Ret(0)),
+            CallEnd::Aborted => self.events.push(Ev::Aborted),
+        }
+    }
+
+    unsafe fn framed(&mut self, f: impl FnOnce(&mut Host) -> CallEnd) -> CallEnd {
         let top = self.depth == 0;
         if top {
             CURRENT = self as *mut Host;
             setstate(self.rand_state.as_mut_ptr() as *mut c_char);
         }
         self.depth += 1;
-        let r = self.part.call(&a);
+        let r = f(self);
         self.depth -= 1;
         if top {
             rand_idle();
-        }
-        match r {
-            CallEnd::Returned(v) => self.events.push(Ev::Ret(v as i64)),
-            CallEnd::Aborted => self.events.push(Ev::Aborted),
         }
         r
     }

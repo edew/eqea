@@ -84,7 +84,12 @@ pub fn select_target(name: &str) {
 }
 
 /// The target's C reference module (built with -g).
+/// LOCKSTEP_C_SO overrides it, e.g. with a gcov build of the same sources
+/// (build/q3ui-gen/cov) for the coverage check.
 pub fn c_module_path() -> PathBuf {
+    if let Some(p) = std::env::var_os("LOCKSTEP_C_SO") {
+        return p.into();
+    }
     PathBuf::from(env!("Q3REF_UI_DIR")).join(target().c_so)
 }
 
