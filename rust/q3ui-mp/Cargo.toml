@@ -1,0 +1,17 @@
+[package]
+name = "q3ui-mp"
+version = "0.1.0"
+description = "The missionpack (Team Arena) user interface module, ported from code/ui"
+edition.workspace = true
+license.workspace = true
+publish = false
+build = "build.rs"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+q3shared = { path = "../q3shared" }
+
+[build-dependencies]
+cc = "1"
