@@ -5,9 +5,19 @@ Linux binaries. Nothing here is game data: the scripts expect the 1.32c
 binaries in `build/reference/game/` and the Steam paks (see `common.sh`).
 Every run uses a fresh `fs_homepath` under `build/harness-out/`.
 
-Builds: `ref` (1.32c, client in Steam Linux Runtime sniper), `i386`, `x64`,
-`x64-asan` (binaries in `build/<name>/`, run on a basepath that holds only the
-paks, so every build runs the shipped 1.32 QVMs).
+Builds: `ref` (1.32c, client in Steam Linux Runtime sniper) and any CMake
+build of this tree in `build/<name>/`, normally `x64-vk` and `x64-vk-asan`
+(`-DQ3_SANITIZE=ON`). Our builds run on a basepath that holds only the paks,
+so every build runs the shipped 1.32 QVMs, and always render with the Vulkan
+backend: the harness turns Khronos validation on (lavapipe under Xvfb) and
+fails on any validation error. Timedemos run with validation off.
+
+The tree now builds only x64 with SDL3, Vulkan and the Rust ports. The
+`i386`, `x64` (X11/GLX/OSS) and `x64-sdl` (SDL3 with OpenGL) builds in the
+tables below are history: their code is in `upstream/` (id's C, the
+submodule) and in this branch's history before the cleanup. The
+differential tests' C reference is built from `upstream/code` plus
+`upstream-patches/`, by `rust/q3ref/build.rs`.
 
 | Script | What it checks |
 | --- | --- |
@@ -104,8 +114,10 @@ about 240 of 921,600 bytes per frame, nearly all by one level, plus a few
 single-pixel triangle edges.
 
 Each Rust port has comparison tests that run the original C (crate
-`q3ref`, built with its names prefixed `ref_`) and the port side by side
-on proptest input: `cargo test -p qcommon --release` in `rust/`.
+`q3ref`, built with its names prefixed `ref_` from `upstream/code` with
+`upstream-patches/` applied) and the port side by side on proptest input:
+`cargo test -p qcommon --release` in `rust/` (`PROPTEST_RNG_SEED` fixes
+the seed).
 
 ### Rust ports, one gate each (x64-vk)
 
