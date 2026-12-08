@@ -4,7 +4,6 @@
 //
 // The list shrinks as files are ported; when it is empty no C is left.
 const C_FILES: &[&str] = &[
-    "ui_startserver.c",
 ];
 
 fn main() {

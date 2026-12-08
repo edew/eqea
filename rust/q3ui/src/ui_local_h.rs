@@ -276,14 +276,6 @@ extern "C" {
     pub fn UI_SpecifyLeagueMenu();
     pub fn SpecifyLeague_Cache();
     ///
-    /// ui_startserver.c
-    ///
-    pub fn UI_StartServerMenu(multiplayer: qboolean);
-    pub fn StartServer_Cache();
-    pub fn ServerOptions_Cache();
-    pub fn UI_BotSelectMenu(bot: *mut c_char);
-    pub fn UI_BotSelectMenu_Cache();
-    ///
     /// ui_rankings.c
     ///
     pub fn Rankings_DrawText(self_: *mut c_void);
