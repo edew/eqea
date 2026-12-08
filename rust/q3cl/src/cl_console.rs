@@ -1,0 +1,875 @@
+//! cl_console.c: the console: its scrollback text (CL_ConsolePrint, word
+//! wrap, colors, the notify times), the commands (toggleconsole,
+//! messagemode 1-4, clear, condump), drawing the solid console and the
+//! notify lines, and scrolling it in and out.
+//!
+//! Ported line for line. `float = int * float` arithmetic stays in f32;
+//! Con_RunConsole's `*0.001` widens to double at the same point, as the C
+//! does. Positions computed in float and passed to an int parameter go
+//! through c_ftoi.
+//!
+//! Found in the C (bounds the port stops at):
+//! - Con_CheckResize reads `tbuf[((con.current - i + oldtotallines) %
+//!   oldtotallines) * oldwidth + j]`, a negative index when con.current <
+//!   i - oldtotallines (only reachable with a hand-set console). The port
+//!   leaves those characters blank.
+//! - Con_Dump_f before the console is initialised (totallines 0) takes a
+//!   remainder by zero (SIGFPE in the C). The port writes no lines (the
+//!   file is still opened and closed).
+//!
+//! Part of the GPL Quake III Arena source port, GPLv2 or later.
+
+use std::ffi::{c_char, c_int, c_short};
+
+use q3shared::q_math::g_color_table;
+use q3shared::q_shared::Q_IsColorString;
+
+use crate::cl_keys::{
+    chatField, chat_playerNum, chat_team, g_consoleField, historyEditLines, Field_BigDraw, Field_Draw,
+};
+use crate::cl_main::{cgvm, cl, cl_conXOffset, cl_noprint, cls, re, CL_StartDemoLoop};
+use crate::cl_scrn::{SCR_AdjustFrom640, SCR_DrawBigString, SCR_DrawPic, SCR_DrawSmallChar, SCR_FillRect};
+use crate::shared::*;
+
+#[no_mangle]
+pub static mut g_console_field_width: c_int = 78;
+
+pub const NUM_CON_TIMES: c_int = 4;
+
+pub const CON_TEXTSIZE: c_int = 32768;
+
+#[no_mangle]
+pub static mut con: console_t = unsafe { std::mem::zeroed() };
+
+#[no_mangle]
+pub static mut con_conspeed: *mut cvar_t = null_mut();
+#[no_mangle]
+pub static mut con_notifytime: *mut cvar_t = null_mut();
+
+pub const DEFAULT_CONSOLE_WIDTH: c_int = 78;
+
+#[no_mangle]
+pub static mut console_color: vec4_t = [1.0, 1.0, 1.0, 1.0];
+
+/// q_shared.h's ColorIndex
+#[inline]
+fn ColorIndex(c: c_int) -> c_int {
+    c.wrapping_sub(b'0' as c_int) & 7
+}
+
+/// `(ColorIndex(COLOR_WHITE)<<8) | ' '`, a blank console character
+const BLANK: c_short = ((((COLOR_WHITE as c_int - b'0' as c_int) & 7) << 8) | b' ' as c_int) as c_short;
+
+/// `g_color_table[i]` as the C's `float *`
+#[inline]
+unsafe fn color_table(i: c_int) -> *const f32 {
+    addr_of!(g_color_table[i as usize]) as *const f32
+}
+
+/*
+================
+Con_ToggleConsole_f
+================
+*/
+#[no_mangle]
+pub unsafe extern "C" fn Con_ToggleConsole_f() {
+    // closing a full screen console restarts the demo loop
+    if cls.state == CA_DISCONNECTED && cls.keyCatchers == KEYCATCH_CONSOLE {
+        CL_StartDemoLoop();
+        return;
+    }
+
+    Field_Clear(addr_of_mut!(g_consoleField));
+    g_consoleField.widthInChars = g_console_field_width;
+
+    Con_ClearNotify();
+    cls.keyCatchers ^= KEYCATCH_CONSOLE;
+}
+
+/*
+================
+Con_MessageMode_f
+================
+*/
+#[no_mangle]
+pub unsafe extern "C" fn Con_MessageMode_f() {
+    chat_playerNum = -1;
+    chat_team = QFALSE as qboolean;
+    Field_Clear(addr_of_mut!(chatField));
+    chatField.widthInChars = 30;
+
+    cls.keyCatchers ^= KEYCATCH_MESSAGE;
+}
+
+/*
+================
+Con_MessageMode2_f
+================
+*/
+#[no_mangle]
+pub unsafe extern "C" fn Con_MessageMode2_f() {
+    chat_playerNum = -1;
+    chat_team = QTRUE as qboolean;
+    Field_Clear(addr_of_mut!(chatField));
+    chatField.widthInChars = 25;
+    cls.keyCatchers ^= KEYCATCH_MESSAGE;
+}
+
+/*
+================
+Con_MessageMode3_f
+================
+*/
+#[no_mangle]
+pub unsafe extern "C" fn Con_MessageMode3_f() {
+    chat_playerNum = VM_Call(cgvm, CG_CROSSHAIR_PLAYER as c_int) as c_int;
+    if chat_playerNum < 0 || chat_playerNum >= MAX_CLIENTS {
+        chat_playerNum = -1;
+        return;
+    }
+    chat_team = QFALSE as qboolean;
+    Field_Clear(addr_of_mut!(chatField));
+    chatField.widthInChars = 30;
+    cls.keyCatchers ^= KEYCATCH_MESSAGE;
+}
+
+/*
+================
+Con_MessageMode4_f
+================
+*/
+#[no_mangle]
+pub unsafe extern "C" fn Con_MessageMode4_f() {
+    chat_playerNum = VM_Call(cgvm, CG_LAST_ATTACKER as c_int) as c_int;
+    if chat_playerNum < 0 || chat_playerNum >= MAX_CLIENTS {
+        chat_playerNum = -1;
+        return;
+    }
+    chat_team = QFALSE as qboolean;
+    Field_Clear(addr_of_mut!(chatField));
+    chatField.widthInChars = 30;
+    cls.keyCatchers ^= KEYCATCH_MESSAGE;
+}
+
+/*
+================
+Con_Clear_f
+================
+*/
+#[no_mangle]
+pub unsafe extern "C" fn Con_Clear_f() {
+    let mut i: c_int = 0;
+
+    while i < CON_TEXTSIZE {
+        con.text[i as usize] = BLANK;
+        i += 1;
+    }
+
+    Con_Bottom(); // go to end
+}
+
+/*
+================
+Con_Dump_f
+
+Save the console contents out to a file
+================
+*/
+#[no_mangle]
+pub unsafe extern "C" fn Con_Dump_f() {
+    let mut l: c_int;
+    let mut x: c_int;
+    let mut i: c_int;
+    let mut line: *const c_short;
+    let f: fileHandle_t;
+    let mut buffer: [c_char; 1024] = [0; 1024];
+
+    if Cmd_Argc() != 2 {
+        Com_Printf(c!("usage: condump <filename>\n"));
+        return;
+    }
+
+    Com_Printf(c!("Dumped console text to %s.\n"), Cmd_Argv(1));
+
+    f = FS_FOpenFileWrite(Cmd_Argv(1));
+    if f == 0 {
+        Com_Printf(c!("ERROR: couldn't open.\n"));
+        return;
+    }
+
+    // the C takes l % 0 here before the console is initialised
+    if con.totallines == 0 {
+        FS_FCloseFile(f);
+        return;
+    }
+
+    // skip empty lines
+    l = con.current.wrapping_sub(con.totallines).wrapping_add(1);
+    while l <= con.current {
+        line = con.text.as_ptr().offset(((l % con.totallines) * con.linewidth) as isize);
+        x = 0;
+        while x < con.linewidth {
+            if (*line.offset(x as isize) as c_int & 0xff) != b' ' as c_int {
+                break;
+            }
+            x += 1;
+        }
+        if x != con.linewidth {
+            break;
+        }
+        l += 1;
+    }
+
+    // write the remaining lines
+    buffer[con.linewidth as usize] = 0;
+    while l <= con.current {
+        line = con.text.as_ptr().offset(((l % con.totallines) * con.linewidth) as isize);
+        i = 0;
+        while i < con.linewidth {
+            buffer[i as usize] = (*line.offset(i as isize) as c_int & 0xff) as c_char;
+            i += 1;
+        }
+        x = con.linewidth - 1;
+        while x >= 0 {
+            if buffer[x as usize] == b' ' as c_char {
+                buffer[x as usize] = 0;
+            } else {
+                break;
+            }
+            x -= 1;
+        }
+        strcat(buffer.as_mut_ptr(), c!("\n"));
+        FS_Write(buffer.as_ptr() as *const _, strlen(buffer.as_ptr()) as c_int, f);
+        l += 1;
+    }
+
+    FS_FCloseFile(f);
+}
+
+/*
+================
+Con_ClearNotify
+================
+*/
+#[no_mangle]
+pub unsafe extern "C" fn Con_ClearNotify() {
+    let mut i: c_int = 0;
+
+    while i < NUM_CON_TIMES {
+        con.times[i as usize] = 0;
+        i += 1;
+    }
+}
+
+/*
+================
+Con_CheckResize
+
+If the line width has changed, reformat the buffer.
+================
+*/
+#[no_mangle]
+pub unsafe extern "C" fn Con_CheckResize() {
+    let mut i: c_int;
+    let mut j: c_int;
+    let mut width: c_int;
+    let oldwidth: c_int;
+    let oldtotallines: c_int;
+    let mut numlines: c_int;
+    let mut numchars: c_int;
+    let mut tbuf: [c_short; CON_TEXTSIZE as usize] = [0; CON_TEXTSIZE as usize];
+
+    width = (SCREEN_WIDTH / SMALLCHAR_WIDTH) - 2;
+
+    if width == con.linewidth {
+        return;
+    }
+
+    if width < 1 {
+        // video hasn't been initialized yet
+        width = DEFAULT_CONSOLE_WIDTH;
+        con.linewidth = width;
+        con.totallines = CON_TEXTSIZE / con.linewidth;
+        i = 0;
+        while i < CON_TEXTSIZE {
+            con.text[i as usize] = BLANK;
+            i += 1;
+        }
+    } else {
+        oldwidth = con.linewidth;
+        con.linewidth = width;
+        oldtotallines = con.totallines;
+        con.totallines = CON_TEXTSIZE / con.linewidth;
+        numlines = oldtotallines;
+
+        if con.totallines < numlines {
+            numlines = con.totallines;
+        }
+
+        numchars = oldwidth;
+
+        if con.linewidth < numchars {
+            numchars = con.linewidth;
+        }
+
+        Com_Memcpy(
+            tbuf.as_mut_ptr() as *mut _,
+            con.text.as_ptr() as *const _,
+            CON_TEXTSIZE as usize * std::mem::size_of::<c_short>(),
+        );
+        i = 0;
+        while i < CON_TEXTSIZE {
+            con.text[i as usize] = BLANK;
+            i += 1;
+        }
+
+        i = 0;
+        while i < numlines {
+            j = 0;
+            while j < numchars {
+                let from = (con.current.wrapping_sub(i).wrapping_add(oldtotallines) % oldtotallines)
+                    .wrapping_mul(oldwidth)
+                    .wrapping_add(j);
+                // the C reads before tbuf for a negative row
+                if (0..CON_TEXTSIZE).contains(&from) {
+                    con.text[((con.totallines - 1 - i) * con.linewidth + j) as usize] = tbuf[from as usize];
+                }
+                j += 1;
+            }
+            i += 1;
+        }
+
+        Con_ClearNotify();
+    }
+
+    con.current = con.totallines - 1;
+    con.display = con.current;
+}
+
+/*
+================
+Con_Init
+================
+*/
+#[no_mangle]
+pub unsafe extern "C" fn Con_Init() {
+    let mut i: c_int;
+
+    con_notifytime = Cvar_Get(c!("con_notifytime"), c!("3"), 0);
+    con_conspeed = Cvar_Get(c!("scr_conspeed"), c!("3"), 0);
+
+    Field_Clear(addr_of_mut!(g_consoleField));
+    g_consoleField.widthInChars = g_console_field_width;
+    i = 0;
+    while i < COMMAND_HISTORY {
+        Field_Clear(addr_of_mut!(historyEditLines[i as usize]));
+        historyEditLines[i as usize].widthInChars = g_console_field_width;
+        i += 1;
+    }
+
+    Cmd_AddCommand(c!("toggleconsole"), Some(Con_ToggleConsole_f));
+    Cmd_AddCommand(c!("messagemode"), Some(Con_MessageMode_f));
+    Cmd_AddCommand(c!("messagemode2"), Some(Con_MessageMode2_f));
+    Cmd_AddCommand(c!("messagemode3"), Some(Con_MessageMode3_f));
+    Cmd_AddCommand(c!("messagemode4"), Some(Con_MessageMode4_f));
+    Cmd_AddCommand(c!("clear"), Some(Con_Clear_f));
+    Cmd_AddCommand(c!("condump"), Some(Con_Dump_f));
+}
+
+/*
+===============
+Con_Linefeed
+===============
+*/
+#[no_mangle]
+pub unsafe extern "C" fn Con_Linefeed(skipnotify: c_int) {
+    let mut i: c_int;
+
+    // mark time for transparent overlay
+    if con.current >= 0 {
+        if skipnotify != 0 {
+            con.times[(con.current % NUM_CON_TIMES) as usize] = 0;
+        } else {
+            con.times[(con.current % NUM_CON_TIMES) as usize] = cls.realtime;
+        }
+    }
+
+    con.x = 0;
+    if con.display == con.current {
+        con.display = con.display.wrapping_add(1);
+    }
+    con.current = con.current.wrapping_add(1);
+    i = 0;
+    while i < con.linewidth {
+        con.text[((con.current % con.totallines) * con.linewidth + i) as usize] = BLANK;
+        i += 1;
+    }
+}
+
+/*
+================
+CL_ConsolePrint
+
+Handles cursor positioning, line wrapping, etc
+All console printing must go through this in order to be logged to disk
+If no console is visible, the text will appear at the top of the game window
+================
+*/
+#[no_mangle]
+pub unsafe extern "C" fn CL_ConsolePrint(mut txt: *mut c_char) {
+    let mut y: c_int;
+    let mut c: c_int;
+    let mut l: c_int;
+    let mut color: c_int;
+    let mut skipnotify: c_int = QFALSE; // NERVE - SMF
+    let mut prev: c_int; // NERVE - SMF
+
+    // TTimo - prefix for text that shows up in console but not in notify
+    // backported from RTCW
+    if Q_strncmp(txt, c!("[skipnotify]"), 12) == 0 {
+        skipnotify = QTRUE;
+        txt = txt.add(12);
+    }
+
+    // for some demos we don't want to ever show anything on the console
+    if !cl_noprint.is_null() && cv(cl_noprint).integer != 0 {
+        return;
+    }
+
+    if con.initialized == 0 {
+        con.color[3] = 1.0f32;
+        con.color[2] = con.color[3];
+        con.color[1] = con.color[2];
+        con.color[0] = con.color[1];
+        con.linewidth = -1;
+        Con_CheckResize();
+        con.initialized = QTRUE as qboolean;
+    }
+
+    color = ColorIndex(COLOR_WHITE as c_int);
+
+    loop {
+        c = *txt as c_int;
+        if c == 0 {
+            break;
+        }
+        if Q_IsColorString(txt) {
+            color = ColorIndex(*txt.add(1) as c_int);
+            txt = txt.add(2);
+            continue;
+        }
+
+        // count word length
+        l = 0;
+        while l < con.linewidth {
+            if *txt.offset(l as isize) <= b' ' as c_char {
+                break;
+            }
+            l += 1;
+        }
+
+        // word wrap
+        if l != con.linewidth && (con.x.wrapping_add(l) >= con.linewidth) {
+            Con_Linefeed(skipnotify);
+        }
+
+        txt = txt.add(1);
+
+        match c {
+            0x0a /* '\n' */ => {
+                Con_Linefeed(skipnotify);
+            }
+            0x0d /* '\r' */ => {
+                con.x = 0;
+            }
+            _ => {
+                // display character and advance
+                y = con.current % con.totallines;
+                con.text[(y * con.linewidth + con.x) as usize] = ((color << 8) | c) as c_short;
+                con.x += 1;
+                if con.x >= con.linewidth {
+                    Con_Linefeed(skipnotify);
+                    con.x = 0;
+                }
+            }
+        }
+    }
+
+    // mark time for transparent overlay
+    if con.current >= 0 {
+        // NERVE - SMF
+        if skipnotify != 0 {
+            prev = con.current % NUM_CON_TIMES - 1;
+            if prev < 0 {
+                prev = NUM_CON_TIMES - 1;
+            }
+            con.times[prev as usize] = 0;
+        } else {
+            // -NERVE - SMF
+            con.times[(con.current % NUM_CON_TIMES) as usize] = cls.realtime;
+        }
+    }
+}
+
+/*
+==============================================================================
+
+DRAWING
+
+==============================================================================
+*/
+
+/*
+================
+Con_DrawInput
+
+Draw the editline after a ] prompt
+================
+*/
+#[no_mangle]
+pub unsafe extern "C" fn Con_DrawInput() {
+    let y: c_int;
+
+    if cls.state != CA_DISCONNECTED && (cls.keyCatchers & KEYCATCH_CONSOLE) == 0 {
+        return;
+    }
+
+    y = con.vislines.wrapping_sub(SMALLCHAR_HEIGHT * 2);
+
+    (re.SetColor.unwrap())(con.color.as_ptr());
+
+    SCR_DrawSmallChar(c_ftoi(con.xadjust + (1 * SMALLCHAR_WIDTH) as f32), y, b']' as c_int);
+
+    Field_Draw(
+        addr_of_mut!(g_consoleField),
+        c_ftoi(con.xadjust + (2 * SMALLCHAR_WIDTH) as f32),
+        y,
+        SCREEN_WIDTH - 3 * SMALLCHAR_WIDTH,
+        QTRUE,
+    );
+}
+
+/*
+================
+Con_DrawNotify
+
+Draws the last few lines of output transparently over the game top
+================
+*/
+#[no_mangle]
+pub unsafe extern "C" fn Con_DrawNotify() {
+    let mut x: c_int;
+    let mut v: c_int;
+    let mut text: *const c_short;
+    let mut i: c_int;
+    let mut time: c_int;
+    let skip: c_int;
+    let mut currentColor: c_int;
+
+    currentColor = 7;
+    (re.SetColor.unwrap())(color_table(currentColor));
+
+    v = 0;
+    i = con.current.wrapping_sub(NUM_CON_TIMES).wrapping_add(1);
+    while i <= con.current {
+        'line: {
+            if i < 0 {
+                break 'line;
+            }
+            time = con.times[(i % NUM_CON_TIMES) as usize];
+            if time == 0 {
+                break 'line;
+            }
+            time = cls.realtime.wrapping_sub(time);
+            if time as f32 > cv(con_notifytime).value * 1000.0 {
+                break 'line;
+            }
+            text = con.text.as_ptr().offset(((i % con.totallines) * con.linewidth) as isize);
+
+            if cl.snap.ps.pm_type != PM_INTERMISSION as c_int && (cls.keyCatchers & (KEYCATCH_UI | KEYCATCH_CGAME)) != 0
+            {
+                break 'line;
+            }
+
+            x = 0;
+            while x < con.linewidth {
+                let t = *text.offset(x as isize) as c_int;
+                if (t & 0xff) == b' ' as c_int {
+                    x += 1;
+                    continue;
+                }
+                if ((t >> 8) & 7) != currentColor {
+                    currentColor = (t >> 8) & 7;
+                    (re.SetColor.unwrap())(color_table(currentColor));
+                }
+                SCR_DrawSmallChar(
+                    c_ftoi(cv(cl_conXOffset).integer as f32 + con.xadjust + ((x + 1) * SMALLCHAR_WIDTH) as f32),
+                    v,
+                    t & 0xff,
+                );
+                x += 1;
+            }
+
+            v = v.wrapping_add(SMALLCHAR_HEIGHT);
+        }
+        i = i.wrapping_add(1);
+    }
+
+    (re.SetColor.unwrap())(null());
+
+    if (cls.keyCatchers & (KEYCATCH_UI | KEYCATCH_CGAME)) != 0 {
+        return;
+    }
+
+    // draw the chat line
+    if (cls.keyCatchers & KEYCATCH_MESSAGE) != 0 {
+        if chat_team != 0 {
+            SCR_DrawBigString(8, v, c!("say_team:"), 1.0f32);
+            skip = 11;
+        } else {
+            SCR_DrawBigString(8, v, c!("say:"), 1.0f32);
+            skip = 5;
+        }
+
+        Field_BigDraw(
+            addr_of_mut!(chatField),
+            skip * BIGCHAR_WIDTH,
+            v,
+            SCREEN_WIDTH - (skip + 1) * BIGCHAR_WIDTH,
+            QTRUE,
+        );
+
+        v = v.wrapping_add(BIGCHAR_HEIGHT);
+    }
+    let _ = v;
+}
+
+/*
+================
+Con_DrawSolidConsole
+
+Draws the console with the solid background
+================
+*/
+#[no_mangle]
+pub unsafe extern "C" fn Con_DrawSolidConsole(frac: f32) {
+    let mut i: c_int;
+    let mut x: c_int;
+    let mut y: c_int;
+    let mut rows: c_int;
+    let mut text: *const c_short;
+    let mut row: c_int;
+    let mut lines: c_int;
+    //	qhandle_t		conShader;
+    let mut currentColor: c_int;
+    let mut color: vec4_t = [0.0; 4];
+
+    lines = c_ftoi(cls.glconfig.vidHeight as f32 * frac);
+    if lines <= 0 {
+        return;
+    }
+
+    if lines > cls.glconfig.vidHeight {
+        lines = cls.glconfig.vidHeight;
+    }
+
+    // on wide screens, we will center the text
+    con.xadjust = 0.0;
+    SCR_AdjustFrom640(addr_of_mut!(con.xadjust), null_mut(), null_mut(), null_mut());
+
+    // draw the background
+    y = c_ftoi(frac * SCREEN_HEIGHT as f32 - 2.0);
+    if y < 1 {
+        y = 0;
+    } else {
+        SCR_DrawPic(0.0, 0.0, SCREEN_WIDTH as f32, y as f32, cls.consoleShader);
+    }
+
+    color[0] = 1.0;
+    color[1] = 0.0;
+    color[2] = 0.0;
+    color[3] = 1.0;
+    SCR_FillRect(0.0, y as f32, SCREEN_WIDTH as f32, 2.0, color.as_ptr());
+
+    // draw the version number
+
+    (re.SetColor.unwrap())(color_table(ColorIndex(COLOR_RED as c_int)));
+
+    i = strlen(Q3_VERSION.as_ptr() as *const c_char) as c_int;
+
+    x = 0;
+    while x < i {
+        SCR_DrawSmallChar(
+            cls.glconfig.vidWidth.wrapping_sub((i - x) * SMALLCHAR_WIDTH),
+            lines.wrapping_sub(SMALLCHAR_HEIGHT + SMALLCHAR_HEIGHT / 2),
+            Q3_VERSION[x as usize] as c_char as c_int,
+        );
+        x += 1;
+    }
+
+    // draw the text
+    con.vislines = lines;
+    rows = (lines - SMALLCHAR_WIDTH) / SMALLCHAR_WIDTH; // rows of text to draw
+
+    y = lines - (SMALLCHAR_HEIGHT * 3);
+
+    // draw from the bottom up
+    if con.display != con.current {
+        // draw arrows to show the buffer is backscrolled
+        (re.SetColor.unwrap())(color_table(ColorIndex(COLOR_RED as c_int)));
+        x = 0;
+        while x < con.linewidth {
+            SCR_DrawSmallChar(c_ftoi(con.xadjust + ((x + 1) * SMALLCHAR_WIDTH) as f32), y, b'^' as c_int);
+            x += 4;
+        }
+        y -= SMALLCHAR_HEIGHT;
+        rows -= 1;
+    }
+
+    row = con.display;
+
+    if con.x == 0 {
+        row = row.wrapping_sub(1);
+    }
+
+    currentColor = 7;
+    (re.SetColor.unwrap())(color_table(currentColor));
+
+    i = 0;
+    while i < rows {
+        if row < 0 {
+            break;
+        }
+        // past scrollback wrap point: skipped
+        if con.current.wrapping_sub(row) < con.totallines {
+            text = con.text.as_ptr().offset(((row % con.totallines) * con.linewidth) as isize);
+
+            x = 0;
+            while x < con.linewidth {
+                let t = *text.offset(x as isize) as c_int;
+                if (t & 0xff) == b' ' as c_int {
+                    x += 1;
+                    continue;
+                }
+
+                if ((t >> 8) & 7) != currentColor {
+                    currentColor = (t >> 8) & 7;
+                    (re.SetColor.unwrap())(color_table(currentColor));
+                }
+                SCR_DrawSmallChar(c_ftoi(con.xadjust + ((x + 1) * SMALLCHAR_WIDTH) as f32), y, t & 0xff);
+                x += 1;
+            }
+        }
+        i += 1;
+        y = y.wrapping_sub(SMALLCHAR_HEIGHT);
+        row -= 1;
+    }
+
+    // draw the input prompt, user text, and cursor if desired
+    Con_DrawInput();
+
+    (re.SetColor.unwrap())(null());
+}
+
+/*
+==================
+Con_DrawConsole
+==================
+*/
+#[no_mangle]
+pub unsafe extern "C" fn Con_DrawConsole() {
+    // check for console width changes from a vid mode change
+    Con_CheckResize();
+
+    // if disconnected, render console full screen
+    if cls.state == CA_DISCONNECTED {
+        if (cls.keyCatchers & (KEYCATCH_UI | KEYCATCH_CGAME)) == 0 {
+            Con_DrawSolidConsole(1.0);
+            return;
+        }
+    }
+
+    if con.displayFrac != 0.0 {
+        Con_DrawSolidConsole(con.displayFrac);
+    } else {
+        // draw notify lines
+        if cls.state == CA_ACTIVE {
+            Con_DrawNotify();
+        }
+    }
+}
+
+//================================================================
+
+/*
+==================
+Con_RunConsole
+
+Scroll it up or down
+==================
+*/
+#[no_mangle]
+pub unsafe extern "C" fn Con_RunConsole() {
+    // decide on the destination height of the console
+    if (cls.keyCatchers & KEYCATCH_CONSOLE) != 0 {
+        con.finalFrac = 0.5; // half screen
+    } else {
+        con.finalFrac = 0.0; // none visible
+    }
+
+    // scroll towards the destination height
+    if con.finalFrac < con.displayFrac {
+        con.displayFrac =
+            (con.displayFrac as f64 - (cv(con_conspeed).value * cls.realFrametime as f32) as f64 * 0.001) as f32;
+        if con.finalFrac > con.displayFrac {
+            con.displayFrac = con.finalFrac;
+        }
+    } else if con.finalFrac > con.displayFrac {
+        con.displayFrac =
+            (con.displayFrac as f64 + (cv(con_conspeed).value * cls.realFrametime as f32) as f64 * 0.001) as f32;
+        if con.finalFrac < con.displayFrac {
+            con.displayFrac = con.finalFrac;
+        }
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn Con_PageUp() {
+    con.display = con.display.wrapping_sub(2);
+    if con.current.wrapping_sub(con.display) >= con.totallines {
+        con.display = con.current.wrapping_sub(con.totallines).wrapping_add(1);
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn Con_PageDown() {
+    con.display = con.display.wrapping_add(2);
+    if con.display > con.current {
+        con.display = con.current;
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn Con_Top() {
+    con.display = con.totallines;
+    if con.current.wrapping_sub(con.display) >= con.totallines {
+        con.display = con.current.wrapping_sub(con.totallines).wrapping_add(1);
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn Con_Bottom() {
+    con.display = con.current;
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn Con_Close() {
+    if cv(com_cl_running).integer == 0 {
+        return;
+    }
+    Field_Clear(addr_of_mut!(g_consoleField));
+    Con_ClearNotify();
+    cls.keyCatchers &= !KEYCATCH_CONSOLE;
+    con.finalFrac = 0.0; // none visible
+    con.displayFrac = 0.0;
+}

@@ -10,8 +10,9 @@
 //! install). BOT_MAPS=q3dm1,q3dm2 limits the maps, BOT_QUERIES the number
 //! of queries of each kind (default 200).
 //!
-//! The world is the import table's: by default empty (traces never hit,
-//! point contents 0), with the map's entity string from its .bsp.
+//! The world is the import table's: empty in `maps` and `recompute`
+//! (traces never hit, point contents 0), with the map's entity string from
+//! its .bsp; the map's collision map (qcommon's cm) in `world`.
 
 mod common;
 
@@ -21,11 +22,18 @@ use common::*;
 use q3botlib::types::*;
 use q3ref_botlib as cref;
 
+macro_rules! call {
+    ($e:expr, $($path:ident).+ ( $($a:expr),* )) => {
+        ((*$e).$($path).+.unwrap())($($a),*)
+    };
+}
+
 const CONTENTS_LAVA: c_int = 8;
 const CONTENTS_SLIME: c_int = 16;
 
 extern "C" {
     static mut ref_aasworld: aas_t;
+    static mut ref_itemconfig: *mut itemconfig_t;
     fn srand(seed: u32);
 }
 
@@ -60,6 +68,286 @@ impl Rng {
 
 static mut ENTITIES: Vec<u8> = Vec::new();
 
+/// The map's items as the game's entities: the BSP entities whose
+/// classname the item config (the port's or the C's, as loaded) knows, at
+/// their origin, with its model index.
+unsafe fn item_entities(port: bool) -> Vec<([f32; 3], c_int)> {
+    let ic = if port { q3botlib::be_ai_goal::itemconfig } else { ref_itemconfig };
+    if ic.is_null() {
+        return Vec::new();
+    }
+    let text = String::from_utf8_lossy(&*std::ptr::addr_of!(ENTITIES)).into_owned();
+    let mut out = Vec::new();
+    for block in text.split('{').skip(1) {
+        let block = block.split('}').next().unwrap_or("");
+        let q: Vec<&str> = block.split('"').collect();
+        let mut classname = "";
+        let mut origin = None;
+        for kv in q.chunks(4) {
+            if kv.len() < 4 {
+                break;
+            }
+            match kv[1] {
+                "classname" => classname = kv[3],
+                "origin" => {
+                    let v: Vec<f32> = kv[3].split_whitespace().filter_map(|x| x.parse().ok()).collect();
+                    if v.len() == 3 {
+                        origin = Some([v[0], v[1], v[2]]);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let Some(origin) = origin else { continue };
+        for i in 0..(*ic).numiteminfo as usize {
+            let ii = &*(*ic).iteminfo.add(i);
+            if carray(&ii.classname) == classname {
+                out.push((origin, ii.modelindex));
+                break;
+            }
+        }
+    }
+    out
+}
+
+/// Item weights for every item, 50 and no balance range, so that they tie.
+const TIE_WEIGHTS: &str = "\
+weight \"item_armor_shard\" { return 50; }
+weight \"item_armor_combat\" { return 50; }
+weight \"item_armor_body\" { return 50; }
+weight \"item_health_small\" { return 50; }
+weight \"item_health\" { return 50; }
+weight \"item_health_large\" { return 50; }
+weight \"item_health_mega\" { return 50; }
+weight \"weapon_shotgun\" { return 50; }
+weight \"weapon_machinegun\" { return 50; }
+weight \"weapon_grenadelauncher\" { return 50; }
+weight \"weapon_rocketlauncher\" { return 50; }
+weight \"weapon_lightning\" { return 50; }
+weight \"weapon_railgun\" { return 50; }
+weight \"weapon_plasmagun\" { return 50; }
+weight \"weapon_bfg\" { return 50; }
+weight \"ammo_shells\" { return 50; }
+weight \"ammo_bullets\" { return 50; }
+weight \"ammo_grenades\" { return 50; }
+weight \"ammo_cells\" { return 50; }
+weight \"ammo_lightning\" { return 50; }
+weight \"ammo_rockets\" { return 50; }
+weight \"ammo_slugs\" { return 50; }
+weight \"ammo_bfg\" { return 50; }
+weight \"holdable_teleporter\" { return 50; }
+weight \"holdable_medkit\" { return 50; }
+weight \"item_quad\" { return 50; }
+weight \"item_enviro\" { return 50; }
+weight \"item_haste\" { return 50; }
+weight \"item_invisibility\" { return 50; }
+weight \"item_regen\" { return 50; }
+weight \"item_flight\" { return 50; }
+";
+
+/// Appends to ENTITIES a twin of the map's first item entity, 4 units
+/// along x: two items of one kind in one goal area.
+unsafe fn twin_first_item() {
+    let ents = &mut *std::ptr::addr_of_mut!(ENTITIES);
+    let text = String::from_utf8_lossy(&ents[..ents.len().saturating_sub(1)]).into_owned();
+    for block in text.split('{').skip(1) {
+        let block = block.split('}').next().unwrap_or("");
+        let q: Vec<&str> = block.split('"').collect();
+        let (mut classname, mut origin) = ("", "");
+        for kv in q.chunks(4).filter(|kv| kv.len() == 4) {
+            match kv[1] {
+                "classname" => classname = kv[3],
+                "origin" => origin = kv[3],
+                _ => {}
+            }
+        }
+        if !(classname.starts_with("item_") || classname.starts_with("ammo_") || classname.starts_with("weapon_")) {
+            continue;
+        }
+        let v: Vec<f32> = origin.split_whitespace().filter_map(|x| x.parse().ok()).collect();
+        if v.len() != 3 {
+            continue;
+        }
+        let twin = format!(
+            "{{\n\"classname\" \"{classname}\"\n\"origin\" \"{} {} {}\"\n}}\n",
+            v[0] + 4.0,
+            v[1],
+            v[2]
+        );
+        ents.pop();
+        ents.extend_from_slice(twin.as_bytes());
+        ents.push(0);
+        return;
+    }
+}
+
+/// Links the items as entities 100... for this frame (the frame start
+/// invalidates every entity), and lets the goal AI match them to its level
+/// items, as the game does every frame.
+unsafe fn update_items(e: *mut botlib_export_t, items: &[([f32; 3], c_int)]) {
+    for (i, (o, m)) in items.iter().enumerate() {
+        let mut st: bot_entitystate_t = std::mem::zeroed();
+        st.type_ = 2; // ET_ITEM
+        st.origin = *o;
+        st.old_origin = *o;
+        st.mins = [-15.0, -15.0, -15.0];
+        st.maxs = [15.0, 15.0, 15.0];
+        st.groundent = 1022; // ENTITYNUM_WORLD
+        st.modelindex = *m;
+        call!(e, BotLibUpdateEntity(100 + i as c_int, &mut st));
+    }
+    call!(e, ai.BotUpdateEntityItems());
+}
+
+/// Whether the import table's world is the map's collision map (see
+/// `world`) rather than empty.
+static mut WORLD: bool = false;
+
+/// The world of the engine's sv_bot.c, without entities, on qcommon's
+/// collision map (rust/qcommon/src/cm) with the map's .bsp loaded by
+/// CM_LoadMap through qcommon's file system, as qcommon's compare_cm sets
+/// them up: Trace as SV_Trace (CM_BoxTrace, the world entity when it hits)
+/// copied into a bsp_trace_t as BotImport_Trace does, PointContents as
+/// SV_PointContents, inPVS as SV_inPVS, BSPModelMinsMaxsOrigin as
+/// BotImport_BSPModelMinsMaxsOrigin. Both libraries get the same functions.
+mod world {
+    use std::ffi::{c_int, CString};
+    use std::path::PathBuf;
+
+    use q3botlib::types::bsp_trace_t;
+    use qcommon::cm::{load, test as cmtest, trace as cmtrace};
+
+    const ENTITYNUM_NONE: c_int = 1023;
+    const ENTITYNUM_WORLD: c_int = 1022;
+
+    static FS: std::sync::Once = std::sync::Once::new();
+
+    fn root() -> PathBuf {
+        std::env::temp_dir().join(format!("q3botworld-{}", std::process::id()))
+    }
+
+    unsafe fn set(name: &str, value: &str) {
+        let (n, v) = (CString::new(name).unwrap(), CString::new(value).unwrap());
+        qcommon::cvar::Cvar_Set(n.as_ptr(), v.as_ptr());
+    }
+
+    /// qcommon's cvars, commands and file system, once, on a tree with a
+    /// link to pak0.pk3.
+    unsafe fn fs_up(pak: &std::path::Path) {
+        FS.call_once(|| {
+            qcommon::cvar::reset_for_tests();
+            qcommon::cmd::reset_for_tests();
+            qcommon::cmd::Cbuf_Init();
+            q3ref::ref_shim_set_running(0, 0);
+            qcommon::cmd::Cmd_Init();
+            qcommon::cvar::Cvar_Init();
+            qcommon::files::reset_for_tests();
+            let r = root();
+            let _ = std::fs::remove_dir_all(&r);
+            std::fs::create_dir_all(r.join("baseq3")).unwrap();
+            std::os::unix::fs::symlink(pak, r.join("baseq3/pak0.pk3")).unwrap();
+            std::fs::write(r.join("baseq3/default.cfg"), b"// default\n").unwrap();
+            set("fs_basepath", &r.display().to_string());
+            set("fs_homepath", &r.display().to_string());
+            q3ref::ref_shim_set_fully_initialized(0);
+            qcommon::files::FS_InitFilesystem();
+        });
+    }
+
+    /// Loads maps/<map>.bsp into the collision map, from a clear hunk.
+    pub unsafe fn load_map(pak: &std::path::Path, map: &str) {
+        fs_up(pak);
+        load::CM_ClearMap();
+        q3ref::ref_shim_hunk_clear();
+        let name = CString::new(format!("maps/{map}.bsp")).unwrap();
+        let mut checksum: c_int = 0;
+        load::CM_LoadMap(name.as_ptr(), 0, &mut checksum);
+        let mut buf = vec![0 as std::ffi::c_char; 1 << 16];
+        q3ref::ref_shim_take_output(buf.as_mut_ptr(), buf.len() as c_int);
+    }
+
+    pub unsafe extern "C" fn trace(
+        bt: *mut bsp_trace_t,
+        start: *mut f32,
+        mins: *mut f32,
+        maxs: *mut f32,
+        end: *mut f32,
+        _passent: c_int,
+        contentmask: c_int,
+    ) {
+        let mut zero = [0f32; 3];
+        let mins = if mins.is_null() { zero.as_mut_ptr() } else { mins };
+        let mut zero2 = [0f32; 3];
+        let maxs = if maxs.is_null() { zero2.as_mut_ptr() } else { maxs };
+        let mut t: qcommon::sys::trace_t = std::mem::zeroed();
+        cmtrace::CM_BoxTrace(&mut t, start, end, mins, maxs, 0, contentmask, 0);
+        t.entityNum = if t.fraction != 1.0 { ENTITYNUM_WORLD } else { ENTITYNUM_NONE };
+        *bt = std::mem::zeroed();
+        (*bt).allsolid = t.allsolid as _;
+        (*bt).startsolid = t.startsolid as _;
+        (*bt).fraction = t.fraction;
+        (*bt).endpos = t.endpos;
+        (*bt).plane.dist = t.plane.dist;
+        (*bt).plane.normal = t.plane.normal;
+        (*bt).plane.signbits = t.plane.signbits;
+        (*bt).plane.type_ = t.plane.type_;
+        (*bt).surface.value = t.surfaceFlags;
+        (*bt).ent = t.entityNum;
+    }
+
+    pub unsafe extern "C" fn point_contents(p: *mut f32) -> c_int {
+        cmtest::CM_PointContents(p, 0)
+    }
+
+    pub unsafe extern "C" fn in_pvs(p1: *mut f32, p2: *mut f32) -> c_int {
+        let leaf = cmtest::CM_PointLeafnum(p1);
+        let cluster = load::CM_LeafCluster(leaf);
+        let area1 = load::CM_LeafArea(leaf);
+        let mask = cmtest::CM_ClusterPVS(cluster);
+        let leaf = cmtest::CM_PointLeafnum(p2);
+        let cluster = load::CM_LeafCluster(leaf);
+        let area2 = load::CM_LeafArea(leaf);
+        if !mask.is_null() && *mask.offset((cluster >> 3) as isize) & (1 << (cluster & 7)) == 0 {
+            return 0;
+        }
+        if cmtest::CM_AreasConnected(area1, area2) == 0 {
+            return 0;
+        }
+        1
+    }
+
+    pub unsafe extern "C" fn model_mins_maxs_origin(
+        modelnum: c_int,
+        angles: *mut f32,
+        outmins: *mut f32,
+        outmaxs: *mut f32,
+        origin: *mut f32,
+    ) {
+        let h = load::CM_InlineModel(modelnum);
+        let mut mins = [0f32; 3];
+        let mut maxs = [0f32; 3];
+        load::CM_ModelBounds(h, mins.as_mut_ptr(), maxs.as_mut_ptr());
+        //if the model is rotated
+        if *angles != 0.0 || *angles.add(1) != 0.0 || *angles.add(2) != 0.0 {
+            // expand for rotation
+            let max = q3shared::q_math::RadiusFromBounds(mins.as_ptr(), maxs.as_ptr());
+            for i in 0..3 {
+                mins[i] = -max;
+                maxs[i] = max;
+            }
+        }
+        if !outmins.is_null() {
+            std::ptr::copy_nonoverlapping(mins.as_ptr(), outmins, 3);
+        }
+        if !outmaxs.is_null() {
+            std::ptr::copy_nonoverlapping(maxs.as_ptr(), outmaxs, 3);
+        }
+        if !origin.is_null() {
+            std::ptr::write_bytes(origin, 0, 3);
+        }
+    }
+}
+
 unsafe extern "C" fn entity_data() -> *mut c_char {
     (*std::ptr::addr_of_mut!(ENTITIES)).as_mut_ptr() as *mut c_char
 }
@@ -80,6 +368,12 @@ unsafe fn export(port: bool) -> *mut botlib_export_t {
     let mut imp: botlib_import_t = std::mem::zeroed();
     cref::bt_default_import(&mut imp as *mut _ as *mut c_void);
     imp.BSPEntityData = Some(entity_data);
+    if WORLD {
+        imp.Trace = Some(world::trace);
+        imp.PointContents = Some(world::point_contents);
+        imp.inPVS = Some(world::in_pvs);
+        imp.BSPModelMinsMaxsOrigin = Some(world::model_mins_maxs_origin);
+    }
     let e = if port {
         q3botlib::be_interface::GetBotLibAPI(BOTLIB_API_VERSION, &mut imp)
     } else {
@@ -136,11 +430,6 @@ impl Run {
     }
 }
 
-macro_rules! call {
-    ($e:expr, $($path:ident).+ ( $($a:expr),* )) => {
-        ((*$e).$($path).+.unwrap())($($a),*)
-    };
-}
 
 /// The BSP checksum an .aas file was made for (its header after the
 /// version is scrambled by AAS_DData in version 5), which the server sets
@@ -315,9 +604,10 @@ unsafe fn run_map(port: bool, map: &str, checksum: i32, seed: u64, recompute: bo
         }
     }
     let mut inv = [0 as c_int; 256];
-    for _ in 0..n / 4 {
+    for q in 0..n / 4 {
+        // the first inventory empty: every weapon weighs 0, a tie
         for x in inv.iter_mut().take(64) {
-            *x = rng.below(4) * rng.below(50);
+            *x = if q == 0 { 0 } else { rng.below(4) * rng.below(50) };
         }
         let w = call!(e, ai.BotChooseBestFightWeapon(ws, inv.as_mut_ptr()));
         let mut wi: weaponinfo_t = std::mem::zeroed();
@@ -325,6 +615,8 @@ unsafe fn run_map(port: bool, map: &str, checksum: i32, seed: u64, recompute: bo
         r.push(format!("weapon {w} {}", bytes(&wi)));
     }
     // goals and moving to them
+    let items = if WORLD { item_entities(port) } else { Vec::new() };
+    r.push(format!("item entities {}", items.len()));
     let mut init: bot_initmove_t = std::mem::zeroed();
     for k in 0..n / 4 {
         let a = area(&mut rng);
@@ -332,6 +624,9 @@ unsafe fn run_map(port: bool, map: &str, checksum: i32, seed: u64, recompute: bo
         org[2] += 24.0;
         let time = 10.0 + k as f32 * 0.1;
         call!(e, BotLibStartFrame(time));
+        if WORLD {
+            update_items(e, &items);
+        }
         let ltg = call!(e, ai.BotChooseLTGItem(gs, org.as_mut_ptr(), inv.as_mut_ptr(), TFL_DEFAULT));
         let mut goal: bot_goal_t = std::mem::zeroed();
         let top = call!(e, ai.BotGetTopGoal(gs, &mut goal));
@@ -345,6 +640,15 @@ unsafe fn run_map(port: bool, map: &str, checksum: i32, seed: u64, recompute: bo
             goal.mins = [-8.0, -8.0, -8.0];
             goal.maxs = [8.0, 8.0, 8.0];
         }
+        // BotTouchingGoal along a vertical line through the goal: the
+        // player's box against the goal's
+        let touch: String = (-64..=64)
+            .map(|dz| {
+                let mut p = [goal.origin[0], goal.origin[1], goal.origin[2] + dz as f32];
+                if call!(e, ai.BotTouchingGoal(p.as_mut_ptr(), &mut goal)) != 0 { '1' } else { '0' }
+            })
+            .collect();
+        r.push(format!("touching {touch}"));
         init.origin = org;
         init.velocity = [rng.f(-100.0, 100.0), rng.f(-100.0, 100.0), 0.0];
         init.viewoffset = [0.0, 0.0, 26.0];
@@ -385,6 +689,27 @@ unsafe fn run_map(port: bool, map: &str, checksum: i32, seed: u64, recompute: bo
         }
         r.push("after".into());
     }
+    // made-up item weights (TIE_WEIGHTS), all equal and without a balance
+    // range: from each item's origin the items of its goal area tie (the
+    // world test adds a twin of one item), and the first in the level's
+    // list must win
+    if !items.is_empty() {
+        let tie = cstr("bots/tie_i.c");
+        let gs2 = call!(e, ai.BotAllocGoalState(2));
+        let ir = call!(e, ai.BotLoadItemWeights(gs2, tie.as_ptr() as _));
+        r.push(format!("tie weights {ir}"));
+        for (o, _) in items.iter() {
+            call!(e, ai.BotResetGoalState(gs2));
+            let mut org = *o;
+            org[2] += 8.0;
+            let mut inv0 = [0 as c_int; 256];
+            let ltg = call!(e, ai.BotChooseLTGItem(gs2, org.as_mut_ptr(), inv0.as_mut_ptr(), TFL_DEFAULT));
+            let mut g: bot_goal_t = std::mem::zeroed();
+            let top = call!(e, ai.BotGetTopGoal(gs2, &mut g));
+            r.push(format!("tie {ltg} {top} {}", bytes(&g)));
+        }
+        call!(e, ai.BotFreeGoalState(gs2));
+    }
     // chat
     for ty in ["game_enter", "game_exit", "level_start", "hit_talking", "death_rail", "kill_insult", "random_misc", "nosuchtype"] {
         let t = cstr(ty);
@@ -399,7 +724,8 @@ unsafe fn run_map(port: bool, map: &str, checksum: i32, seed: u64, recompute: bo
             r.push(format!("chat {ty} {num} {len} {:?}", carray(&buf)));
         }
     }
-    for msg in ["hello there sarge", "you suck", "where is the rail gun", "i am going to kill you xaero", "gg", "what time is it", "lol", "Grunt: nice shot"] {
+    // (BotFindMatch strips trailing newlines, all of them in "\n\n")
+    for msg in ["hello there sarge", "you suck", "where is the rail gun", "i am going to kill you xaero", "gg", "what time is it", "lol", "Grunt: nice shot", "\n", "\n\n", "gg\n"] {
         srand(rng.next());
         let m = cstr(msg);
         let v: Vec<CString> = (0..8).map(|i| cstr(&format!("v{i}"))).collect();
@@ -465,9 +791,53 @@ fn maps() {
     }
 }
 
+/// The maps of BOT_WORLD (default q3dm1,q3dm6,q3dm13,q3tourney2) as in
+/// `maps`, on their collision maps: traces hit the walls, items are
+/// dropped to the floor and kept, bots stand and get blocked.
+#[test]
+fn world() {
+    let _g = lock();
+    unsafe {
+        let Some(pak) = pak0() else {
+            eprintln!("pak0.pk3 not found (set Q3H_PAKS); skipping");
+            return;
+        };
+        load_botfiles();
+        let maps = std::env::var("BOT_WORLD").unwrap_or_else(|_| "q3dm1,q3dm6,q3dm13,q3tourney2".into());
+        let files = pak_files(|n| n.starts_with("maps/") && (n.ends_with(".aas") || n.ends_with(".bsp"))).unwrap();
+        for (k, map) in maps.split(',').filter(|m| !m.is_empty()).enumerate() {
+            let name = format!("maps/{map}.aas");
+            let Some((_, aas)) = files.iter().find(|(n, _)| *n == name) else { continue };
+            let bsp = files.iter().find(|(n, _)| *n == format!("maps/{map}.bsp"));
+            ENTITIES = bsp.map(|(_, b)| bsp_entities(b)).unwrap_or_else(|| vec![0]);
+            twin_first_item();
+            vfs_add("botfiles/bots/tie_i.c", TIE_WEIGHTS.as_bytes());
+            world::load_map(&pak, map);
+            WORLD = true;
+            vfs_add(&name, aas);
+            let sum = aas_checksum(aas);
+            let live = cref::bt_live_blocks();
+            let p = run_map(true, map, sum, 0x5eed ^ k as u64, false);
+            let live_p = cref::bt_live_blocks() - live;
+            cref::bt_hunk_clear();
+            let c = run_map(false, map, sum, 0x5eed ^ k as u64, false);
+            let live_c = cref::bt_live_blocks() - live - live_p;
+            cref::bt_hunk_clear();
+            WORLD = false;
+            if std::env::var_os("BT_TRACE").is_some() {
+                p.iter().for_each(|e| eprintln!("{}", &e[..e.len().min(3000)]));
+            }
+            same(map, &p, &c);
+            assert_eq!(live_p, live_c, "{map}: blocks left allocated");
+            eprintln!("{map} in its world: {} events", p.len());
+        }
+    }
+}
+
 /// Reachability and clustering calculated again (as for a map without
 /// them), the .aas written and the routing cache saved, on the maps of
-/// BOT_RECOMPUTE (default q3dm0,q3tourney2).
+/// BOT_RECOMPUTE (default q3dm0,q3tourney2,q3ctf1: q3ctf1 makes many
+/// cluster portals, q3dm0 one).
 #[test]
 fn recompute() {
     let _g = lock();
@@ -476,7 +846,7 @@ fn recompute() {
             eprintln!("pak0.pk3 not found (set Q3H_PAKS); skipping");
             return;
         }
-        let maps = std::env::var("BOT_RECOMPUTE").unwrap_or_else(|_| "q3dm0,q3tourney2".into());
+        let maps = std::env::var("BOT_RECOMPUTE").unwrap_or_else(|_| "q3dm0,q3tourney2,q3ctf1".into());
         let files = pak_files(|n| n.starts_with("maps/") && (n.ends_with(".aas") || n.ends_with(".bsp"))).unwrap();
         for map in maps.split(',').filter(|m| !m.is_empty()) {
             let name = format!("maps/{map}.aas");

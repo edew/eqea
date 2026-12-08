@@ -1,0 +1,18 @@
+[package]
+name = "q3cl"
+version = "0.1.0"
+description = "Quake III Arena's client and sound code (code/client), ported from C"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+q3shared = { path = "../q3shared" }
+qcommon = { path = "../qcommon" }
+
+[dev-dependencies]
+q3ref-client = { path = "../q3ref-client" }
+proptest = "1"

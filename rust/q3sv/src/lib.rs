@@ -1,0 +1,38 @@
+//! Quake III Arena's server (code/server), ported from C one file per
+//! module. Each module replaces one C file and exports the same functions
+//! and globals under the same names (`#[no_mangle]`), so the C that remains
+//! (the client, the botlib, the game modules through the syscall ABI) links
+//! against it unchanged. Functions the C made `static` are plain `pub`
+//! Rust functions here, for the tests.
+//!
+//! The structs the server shares with C are in [`types`] (bindgen once,
+//! from code/server/server.h and code/game/botlib.h, kept as source); the
+//! engine's are qcommon::sys's.
+//!
+//! What the C is undefined for (a buffer overrun, an out-of-range index
+//! from the network or a module) stops at the bound instead; each case is
+//! in its module's doc comment.
+//!
+//! Part of the GPL Quake III Arena source port: GNU General Public License,
+//! version 2 or later. The C it replaces is Copyright (C) 1999-2005 Id
+//! Software, Inc.
+#![allow(
+    non_snake_case,
+    non_upper_case_globals,
+    non_camel_case_types,
+    static_mut_refs,
+    clippy::missing_safety_doc,
+    clippy::too_many_arguments
+)]
+
+pub mod engine;
+pub mod sv_bot;
+pub mod sv_ccmds;
+pub mod sv_client;
+pub mod sv_game;
+pub mod sv_init;
+pub mod sv_main;
+pub mod sv_net_chan;
+pub mod sv_snapshot;
+pub mod sv_world;
+pub mod types;

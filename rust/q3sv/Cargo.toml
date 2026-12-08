@@ -1,0 +1,18 @@
+[package]
+name = "q3sv"
+version = "0.1.0"
+description = "Quake III Arena's server (code/server), ported from C"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+q3shared = { path = "../q3shared" }
+qcommon = { path = "../qcommon" }
+
+[dev-dependencies]
+q3ref-server = { path = "../q3ref-server" }
+proptest = "1"

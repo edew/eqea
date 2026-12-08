@@ -558,10 +558,9 @@ fn s_op() -> impl Strategy<Value = SOp> {
 /// next argument register holds. Neither part is compared.
 fn unexpected(out: &str) -> String {
     match (out.find("expected "), out.find(", found ")) {
-        (Some(a), Some(b)) if a < b => {
-            let end = out[b..].find('\n').map_or(out.len(), |e| b + e);
-            format!("{}expected ?, found ?{}", &out[..a], &out[end..])
-        }
+        // the garbage may hold newlines: the message is the last thing the
+        // operation prints, so everything after "expected " goes
+        (Some(a), Some(b)) if a < b => format!("{}expected ?, found ?\n", &out[..a]),
         _ => out.to_string(),
     }
 }

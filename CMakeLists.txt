@@ -133,28 +133,14 @@ function(q3_rust_lib crate)
 endfunction()
 # what rustc says a staticlib needs (--print native-static-libs)
 set(Q3_RUST_SYSLIBS dl gcc_s util rt pthread m)
-set(SERVER
-	server/sv_bot.c server/sv_ccmds.c server/sv_client.c server/sv_game.c
-	server/sv_init.c server/sv_main.c server/sv_net_chan.c server/sv_snapshot.c
-	server/sv_world.c)
-set(BOTLIB
-	be_aas_bspq3 be_aas_cluster be_aas_debug be_aas_entity be_aas_file
-	be_aas_main be_aas_move be_aas_optimize be_aas_reach be_aas_route
-	be_aas_routealt be_aas_sample be_ai_char be_ai_chat be_ai_gen be_ai_goal
-	be_ai_move be_ai_weap be_ai_weight be_ea be_interface l_crc l_libvar l_log
-	l_memory l_precomp l_script l_struct)
-list(TRANSFORM BOTLIB PREPEND botlib/)
-list(TRANSFORM BOTLIB APPEND .c)
+# the server (code/server) is rust/q3sv, linked in through q3client and q3server
+# botlib (code/botlib) is rust/q3botlib, linked in through q3client and q3server
 # The platform layer (unix_*, linux_*, sdl/*, null/*) is rust/q3platform,
 # rust/q3sdl and rust/q3null, linked in through q3client and q3server.
 
 # --- client ---------------------------------------------------------------
 
-set(CLIENT
-	client/cl_cgame.c client/cl_cin.c client/cl_console.c client/cl_input.c
-	client/cl_keys.c client/cl_main.c client/cl_net_chan.c client/cl_parse.c
-	client/cl_scrn.c client/cl_ui.c client/snd_adpcm.c client/snd_dma.c
-	client/snd_mem.c client/snd_mix.c client/snd_wavelet.c)
+# the client and sound (code/client) are rust/q3cl, linked in through q3client
 set(RENDERER
 	tr_animation tr_backend tr_bsp tr_cmds tr_curve tr_flares tr_font tr_image
 	tr_init tr_light tr_main tr_marks tr_mesh tr_model tr_noise tr_scene
@@ -172,13 +158,10 @@ function(q3_sources out)
 	set(${out} ${l} PARENT_SCOPE)
 endfunction()
 
-q3_sources(CLIENT_SRC ${SERVER} ${BOTLIB} ${CLIENT}
-	${RENDERER})
+q3_sources(CLIENT_SRC ${RENDERER})
 add_executable(quake3 ${CLIENT_SRC})
 q3_rust_lib(q3client)
 target_link_libraries(quake3 PRIVATE q3client ${Q3_RUST_SYSLIBS})
-q3_sources(BOTLIB_ABS ${BOTLIB})
-set_source_files_properties(${BOTLIB_ABS} PROPERTIES COMPILE_DEFINITIONS BOTLIB)
 # There is no OpenGL: the renderer's GL 1.x calls go to q3vk, which
 # implements them on Vulkan. Only the GL headers are needed, for the types.
 target_compile_definitions(quake3 PRIVATE USE_SDL)
@@ -186,8 +169,9 @@ target_link_libraries(quake3 PRIVATE SDL3::SDL3 ${CMAKE_DL_LIBS} m)
 
 # --- dedicated server -----------------------------------------------------
 
-q3_sources(DED_SRC ${SERVER} ${BOTLIB})
-add_executable(q3ded ${DED_SRC})
+# q3ded is all Rust now (q3server); CMake needs one source for the link
+file(WRITE ${CMAKE_BINARY_DIR}/q3ded_empty.c "")
+add_executable(q3ded ${CMAKE_BINARY_DIR}/q3ded_empty.c)
 target_compile_definitions(q3ded PRIVATE DEDICATED C_ONLY)
 target_link_libraries(q3ded PRIVATE ${CMAKE_DL_LIBS} m)
 q3_rust_lib(q3server)

@@ -17,3 +17,6 @@ qcommon = { path = "../qcommon" }
 q3platform = { path = "../q3platform", features = ["main"] }
 q3sdl = { path = "../q3sdl" }
 q3jpeg = { path = "../q3jpeg" }
+q3botlib = { path = "../q3botlib" }
+q3cl = { path = "../q3cl" }
+q3sv = { path = "../q3sv" }

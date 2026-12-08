@@ -1,0 +1,1180 @@
+//! cl_ui.c: the client's side of the user interface module (ui): the
+//! server browser lists (LAN_*), the cached server list, the key catcher,
+//! the cd key, ui load/unload and the ui's system call table.
+//!
+//! Ported line for line. CL_UISystemCalls keeps the C's trap numbering and
+//! argument handling: pointers through VM_ArgPtr, floats as the int bits in
+//! the low 32 bits of the intptr_t (VMF), float results returned as their
+//! bits (FloatAsInt). sin, cos and atan2 compute in double, as the C calls
+//! them, and narrow to float; floor, ceil and sqrt as gcc compiles them,
+//! narrowed to float (see cl_cgame.rs: a NaN comes back untouched).
+//!
+//! Found in the C (bounds the port stops at, or where it pins down what
+//! the C leaves to the compiler):
+//! - CLUI_GetCDKey ignores buflen and always writes 17 bytes (16 key bytes
+//!   and buf[16] = 0). The port does the same for buflen >= 17 (the ui
+//!   passes 17); for a smaller buflen it writes a terminated key cut to
+//!   buflen (nothing for buflen <= 0).
+//! - CLUI_SetCDKey copies 16 bytes from the module's buffer whatever the
+//!   string's length (reading past a shorter string, inside the module's
+//!   memory). Kept.
+//! - The trap pointers and lengths come from the module unchecked (UI_MEMSET,
+//!   UI_MEMCPY, UI_STRNCPY, UI_FS_READ, the buffers of UI_ARGV, the LAN_*
+//!   buffers ...). VM_ArgPtr only masks the start of a bytecode module's
+//!   pointer; neither the C nor the port knows the module's buffer sizes,
+//!   so the port passes them on as the C does (the string copies are
+//!   Q_strncpyz bounded by the module's own buflen).
+//! - CL_InitUI converts Cvar_VariableValue("vm_ui") (a float) to the
+//!   vmInterpret_t enum (unsigned): negative or huge values are undefined;
+//!   the port converts as x86-64 does (c_ftou).
+//! - LAN_AddServer and LAN_RemoveServer leave `count` NULL for an unknown
+//!   source, but only dereference it when `servers` is set: no fault.
+//! - FloatAsInt type-puns through a pointer (an aliasing violation); the
+//!   port takes the float's bits.
+//!
+//! Part of the GPL Quake III Arena source port, GPLv2 or later.
+
+use std::ffi::{c_char, c_int, c_long, c_void};
+use std::mem::{size_of, size_of_val};
+
+use crate::cl_cgame::{ceil_as_gcc, floor_as_gcc};
+use crate::cl_cin::{CIN_DrawCinematic, CIN_PlayCinematic, CIN_RunCinematic, CIN_SetExtents, CIN_StopCinematic};
+use crate::cl_keys::{
+    Key_ClearStates, Key_GetBinding, Key_GetOverstrikeMode, Key_IsDown, Key_KeynumToString, Key_SetBinding,
+    Key_SetOverstrikeMode,
+};
+use crate::cl_main::{
+    cl, clc, cls, re, CL_CDKeyValidate, CL_ClearPing, CL_GetPing, CL_GetPingInfo, CL_GetPingQueueCount,
+    CL_ServerStatus, CL_UpdateVisiblePings_f,
+};
+use crate::cl_parse::cl_connectedToPureServer;
+use crate::cl_scrn::SCR_UpdateScreen;
+use crate::shared::*;
+use crate::snd_dma::{S_RegisterSound, S_StartBackgroundTrack, S_StartLocalSound, S_StopBackgroundTrack};
+
+#[no_mangle]
+pub static mut uivm: *mut vm_t = null_mut();
+
+/*
+====================
+GetClientState
+====================
+*/
+pub unsafe fn GetClientState(state: *mut uiClientState_t) {
+    (*state).connectPacketCount = clc.connectPacketCount;
+    (*state).connState = cls.state;
+    Q_strncpyz(
+        (*state).servername.as_mut_ptr(),
+        cls.servername.as_ptr(),
+        size_of_val(&(*state).servername) as c_int,
+    );
+    Q_strncpyz(
+        (*state).updateInfoString.as_mut_ptr(),
+        cls.updateInfoString.as_ptr(),
+        size_of_val(&(*state).updateInfoString) as c_int,
+    );
+    Q_strncpyz(
+        (*state).messageString.as_mut_ptr(),
+        clc.serverMessage.as_ptr(),
+        size_of_val(&(*state).messageString) as c_int,
+    );
+    (*state).clientNum = cl.snap.ps.clientNum;
+}
+
+/*
+====================
+LAN_LoadCachedServers
+====================
+*/
+#[no_mangle]
+pub unsafe extern "C" fn LAN_LoadCachedServers() {
+    let mut size: c_int = 0;
+    let mut fileIn: fileHandle_t = 0;
+    cls.numfavoriteservers = 0;
+    cls.nummplayerservers = 0;
+    cls.numglobalservers = 0;
+    cls.numGlobalServerAddresses = 0;
+    if FS_SV_FOpenFileRead(c!("servercache.dat"), &mut fileIn) != 0 {
+        FS_Read(addr_of_mut!(cls.numglobalservers) as *mut c_void, size_of::<c_int>() as c_int, fileIn);
+        FS_Read(addr_of_mut!(cls.nummplayerservers) as *mut c_void, size_of::<c_int>() as c_int, fileIn);
+        FS_Read(addr_of_mut!(cls.numfavoriteservers) as *mut c_void, size_of::<c_int>() as c_int, fileIn);
+        FS_Read(addr_of_mut!(size) as *mut c_void, size_of::<c_int>() as c_int, fileIn);
+        if size as usize
+            == size_of_val(&cls.globalServers) + size_of_val(&cls.favoriteServers) + size_of_val(&cls.mplayerServers)
+        {
+            FS_Read(
+                addr_of_mut!(cls.globalServers) as *mut c_void,
+                size_of_val(&cls.globalServers) as c_int,
+                fileIn,
+            );
+            FS_Read(
+                addr_of_mut!(cls.mplayerServers) as *mut c_void,
+                size_of_val(&cls.mplayerServers) as c_int,
+                fileIn,
+            );
+            FS_Read(
+                addr_of_mut!(cls.favoriteServers) as *mut c_void,
+                size_of_val(&cls.favoriteServers) as c_int,
+                fileIn,
+            );
+        } else {
+            cls.numfavoriteservers = 0;
+            cls.nummplayerservers = 0;
+            cls.numglobalservers = 0;
+            cls.numGlobalServerAddresses = 0;
+        }
+        FS_FCloseFile(fileIn);
+    }
+}
+
+/*
+====================
+LAN_SaveServersToCache
+====================
+*/
+#[no_mangle]
+pub unsafe extern "C" fn LAN_SaveServersToCache() {
+    let size: c_int;
+    let fileOut: fileHandle_t = FS_SV_FOpenFileWrite(c!("servercache.dat"));
+    FS_Write(addr_of!(cls.numglobalservers) as *const c_void, size_of::<c_int>() as c_int, fileOut);
+    FS_Write(addr_of!(cls.nummplayerservers) as *const c_void, size_of::<c_int>() as c_int, fileOut);
+    FS_Write(addr_of!(cls.numfavoriteservers) as *const c_void, size_of::<c_int>() as c_int, fileOut);
+    size = (size_of_val(&cls.globalServers) + size_of_val(&cls.favoriteServers) + size_of_val(&cls.mplayerServers))
+        as c_int;
+    FS_Write(addr_of!(size) as *const c_void, size_of::<c_int>() as c_int, fileOut);
+    FS_Write(addr_of!(cls.globalServers) as *const c_void, size_of_val(&cls.globalServers) as c_int, fileOut);
+    FS_Write(addr_of!(cls.mplayerServers) as *const c_void, size_of_val(&cls.mplayerServers) as c_int, fileOut);
+    FS_Write(addr_of!(cls.favoriteServers) as *const c_void, size_of_val(&cls.favoriteServers) as c_int, fileOut);
+    FS_FCloseFile(fileOut);
+}
+
+/*
+====================
+LAN_ResetPings
+====================
+*/
+pub unsafe fn LAN_ResetPings(source: c_int) {
+    let mut count: c_int;
+    let mut servers: *mut serverInfo_t = null_mut();
+    count = 0;
+
+    match source {
+        AS_LOCAL => {
+            servers = addr_of_mut!(cls.localServers) as *mut serverInfo_t;
+            count = MAX_OTHER_SERVERS;
+        }
+        AS_MPLAYER => {
+            servers = addr_of_mut!(cls.mplayerServers) as *mut serverInfo_t;
+            count = MAX_OTHER_SERVERS;
+        }
+        AS_GLOBAL => {
+            servers = addr_of_mut!(cls.globalServers) as *mut serverInfo_t;
+            count = MAX_GLOBAL_SERVERS;
+        }
+        AS_FAVORITES => {
+            servers = addr_of_mut!(cls.favoriteServers) as *mut serverInfo_t;
+            count = MAX_OTHER_SERVERS;
+        }
+        _ => {}
+    }
+    if !servers.is_null() {
+        for i in 0..count {
+            (*servers.add(i as usize)).ping = -1;
+        }
+    }
+}
+
+/// The server list and its count for a source (the C's switch of
+/// LAN_AddServer and LAN_RemoveServer); NULLs for an unknown source.
+unsafe fn lan_list(source: c_int) -> (*mut c_int, *mut serverInfo_t) {
+    match source {
+        AS_LOCAL => (addr_of_mut!(cls.numlocalservers), addr_of_mut!(cls.localServers) as *mut serverInfo_t),
+        AS_MPLAYER => (addr_of_mut!(cls.nummplayerservers), addr_of_mut!(cls.mplayerServers) as *mut serverInfo_t),
+        AS_GLOBAL => (addr_of_mut!(cls.numglobalservers), addr_of_mut!(cls.globalServers) as *mut serverInfo_t),
+        AS_FAVORITES => {
+            (addr_of_mut!(cls.numfavoriteservers), addr_of_mut!(cls.favoriteServers) as *mut serverInfo_t)
+        }
+        _ => (null_mut(), null_mut()),
+    }
+}
+
+/*
+====================
+LAN_AddServer
+====================
+*/
+pub unsafe fn LAN_AddServer(source: c_int, name: *const c_char, address: *const c_char) -> c_int {
+    let mut max: c_int;
+    let mut adr: netadr_t = std::mem::zeroed();
+    max = MAX_OTHER_SERVERS;
+
+    let (count, servers) = lan_list(source);
+    if source == AS_GLOBAL {
+        max = MAX_GLOBAL_SERVERS;
+    }
+    if !servers.is_null() && *count < max {
+        NET_StringToAdr(address, &mut adr);
+        let mut i: c_int = 0;
+        while i < *count {
+            if NET_CompareAdr((*servers.add(i as usize)).adr, adr) != 0 {
+                break;
+            }
+            i += 1;
+        }
+        if i >= *count {
+            let s = &mut *servers.add(*count as usize);
+            s.adr = adr;
+            Q_strncpyz(s.hostName.as_mut_ptr(), name, size_of_val(&s.hostName) as c_int);
+            s.visible = qtrue;
+            *count += 1;
+            return 1;
+        }
+        return 0;
+    }
+    -1
+}
+
+/*
+====================
+LAN_RemoveServer
+====================
+*/
+pub unsafe fn LAN_RemoveServer(source: c_int, addr: *const c_char) {
+    let (count, servers) = lan_list(source);
+    if !servers.is_null() {
+        let mut comp: netadr_t = std::mem::zeroed();
+        NET_StringToAdr(addr, &mut comp);
+        for i in 0..*count {
+            if NET_CompareAdr(comp, (*servers.add(i as usize)).adr) != 0 {
+                let mut j = i;
+                while j < *count - 1 {
+                    Com_Memcpy(
+                        servers.add(j as usize) as *mut c_void,
+                        servers.add(j as usize + 1) as *const c_void,
+                        size_of::<serverInfo_t>(),
+                    );
+                    j += 1;
+                }
+                *count -= 1;
+                break;
+            }
+        }
+    }
+}
+
+/*
+====================
+LAN_GetServerCount
+====================
+*/
+pub unsafe fn LAN_GetServerCount(source: c_int) -> c_int {
+    match source {
+        AS_LOCAL => cls.numlocalservers,
+        AS_MPLAYER => cls.nummplayerservers,
+        AS_GLOBAL => cls.numglobalservers,
+        AS_FAVORITES => cls.numfavoriteservers,
+        _ => 0,
+    }
+}
+
+/// The server `n` of a source when n is inside its array (the C's
+/// repeated `if (n >= 0 && n < MAX_..._SERVERS)` switch), else NULL.
+unsafe fn lan_server(source: c_int, n: c_int) -> *mut serverInfo_t {
+    match source {
+        AS_LOCAL => {
+            if (0..MAX_OTHER_SERVERS).contains(&n) {
+                return addr_of_mut!(cls.localServers[n as usize]);
+            }
+        }
+        AS_MPLAYER => {
+            if (0..MAX_OTHER_SERVERS).contains(&n) {
+                return addr_of_mut!(cls.mplayerServers[n as usize]);
+            }
+        }
+        AS_GLOBAL => {
+            if (0..MAX_GLOBAL_SERVERS).contains(&n) {
+                return addr_of_mut!(cls.globalServers[n as usize]);
+            }
+        }
+        AS_FAVORITES => {
+            if (0..MAX_OTHER_SERVERS).contains(&n) {
+                return addr_of_mut!(cls.favoriteServers[n as usize]);
+            }
+        }
+        _ => {}
+    }
+    null_mut()
+}
+
+/*
+====================
+LAN_GetLocalServerAddressString
+====================
+*/
+pub unsafe fn LAN_GetServerAddressString(source: c_int, n: c_int, buf: *mut c_char, buflen: c_int) {
+    let server = lan_server(source, n);
+    if !server.is_null() {
+        Q_strncpyz(buf, NET_AdrToString((*server).adr), buflen);
+        return;
+    }
+    *buf = 0;
+}
+
+/*
+====================
+LAN_GetServerInfo
+====================
+*/
+pub unsafe fn LAN_GetServerInfo(source: c_int, n: c_int, buf: *mut c_char, buflen: c_int) {
+    let mut info = [0 as c_char; MAX_STRING_CHARS as usize];
+    let server: *mut serverInfo_t = lan_server(source, n);
+    info[0] = 0;
+    let info_p = info.as_mut_ptr();
+    if !server.is_null() && !buf.is_null() {
+        let server = &*server;
+        *buf = 0;
+        Info_SetValueForKey(info_p, c!("hostname"), server.hostName.as_ptr());
+        Info_SetValueForKey(info_p, c!("mapname"), server.mapName.as_ptr());
+        Info_SetValueForKey(info_p, c!("clients"), va(c!("%i"), server.clients));
+        Info_SetValueForKey(info_p, c!("sv_maxclients"), va(c!("%i"), server.maxClients));
+        Info_SetValueForKey(info_p, c!("ping"), va(c!("%i"), server.ping));
+        Info_SetValueForKey(info_p, c!("minping"), va(c!("%i"), server.minPing));
+        Info_SetValueForKey(info_p, c!("maxping"), va(c!("%i"), server.maxPing));
+        Info_SetValueForKey(info_p, c!("game"), server.game.as_ptr());
+        Info_SetValueForKey(info_p, c!("gametype"), va(c!("%i"), server.gameType));
+        Info_SetValueForKey(info_p, c!("nettype"), va(c!("%i"), server.netType));
+        Info_SetValueForKey(info_p, c!("addr"), NET_AdrToString(server.adr));
+        Info_SetValueForKey(info_p, c!("punkbuster"), va(c!("%i"), server.punkbuster));
+        Q_strncpyz(buf, info_p, buflen);
+    } else if !buf.is_null() {
+        *buf = 0;
+    }
+}
+
+/*
+====================
+LAN_GetServerPing
+====================
+*/
+pub unsafe fn LAN_GetServerPing(source: c_int, n: c_int) -> c_int {
+    let server = lan_server(source, n);
+    if !server.is_null() {
+        return (*server).ping;
+    }
+    -1
+}
+
+/*
+====================
+LAN_GetServerPtr
+====================
+*/
+pub unsafe fn LAN_GetServerPtr(source: c_int, n: c_int) -> *mut serverInfo_t {
+    lan_server(source, n)
+}
+
+/// The C's three-way compare of two ints
+#[inline]
+fn cmp3(a: c_int, b: c_int) -> c_int {
+    if a < b {
+        -1
+    } else if a > b {
+        1
+    } else {
+        0
+    }
+}
+
+/*
+====================
+LAN_CompareServers
+====================
+*/
+pub unsafe fn LAN_CompareServers(source: c_int, sortKey: c_int, sortDir: c_int, s1: c_int, s2: c_int) -> c_int {
+    let mut res: c_int;
+
+    let server1 = LAN_GetServerPtr(source, s1);
+    let server2 = LAN_GetServerPtr(source, s2);
+    if server1.is_null() || server2.is_null() {
+        return 0;
+    }
+    let (server1, server2) = (&*server1, &*server2);
+
+    res = 0;
+    match sortKey {
+        SORT_HOST => {
+            res = Q_stricmp(server1.hostName.as_ptr(), server2.hostName.as_ptr());
+        }
+
+        SORT_MAP => {
+            res = Q_stricmp(server1.mapName.as_ptr(), server2.mapName.as_ptr());
+        }
+        SORT_CLIENTS => {
+            res = cmp3(server1.clients, server2.clients);
+        }
+        SORT_GAME => {
+            res = cmp3(server1.gameType, server2.gameType);
+        }
+        SORT_PING => {
+            res = cmp3(server1.ping, server2.ping);
+        }
+        _ => {}
+    }
+
+    if sortDir != 0 {
+        if res < 0 {
+            return 1;
+        }
+        if res > 0 {
+            return -1;
+        }
+        return 0;
+    }
+    res
+}
+
+/*
+====================
+LAN_GetPingQueueCount
+====================
+*/
+pub unsafe fn LAN_GetPingQueueCount() -> c_int {
+    CL_GetPingQueueCount() as c_int
+}
+
+/*
+====================
+LAN_ClearPing
+====================
+*/
+pub unsafe fn LAN_ClearPing(n: c_int) {
+    CL_ClearPing(n as _);
+}
+
+/*
+====================
+LAN_GetPing
+====================
+*/
+pub unsafe fn LAN_GetPing(n: c_int, buf: *mut c_char, buflen: c_int, pingtime: *mut c_int) {
+    CL_GetPing(n as _, buf as _, buflen as _, pingtime as _);
+}
+
+/*
+====================
+LAN_GetPingInfo
+====================
+*/
+pub unsafe fn LAN_GetPingInfo(n: c_int, buf: *mut c_char, buflen: c_int) {
+    CL_GetPingInfo(n as _, buf as _, buflen as _);
+}
+
+/*
+====================
+LAN_MarkServerVisible
+====================
+*/
+pub unsafe fn LAN_MarkServerVisible(source: c_int, n: c_int, visible: qboolean) {
+    if n == -1 {
+        let mut count: c_int = MAX_OTHER_SERVERS;
+        let mut server: *mut serverInfo_t = null_mut();
+        match source {
+            AS_LOCAL => {
+                server = addr_of_mut!(cls.localServers) as *mut serverInfo_t;
+            }
+            AS_MPLAYER => {
+                server = addr_of_mut!(cls.mplayerServers) as *mut serverInfo_t;
+            }
+            AS_GLOBAL => {
+                server = addr_of_mut!(cls.globalServers) as *mut serverInfo_t;
+                count = MAX_GLOBAL_SERVERS;
+            }
+            AS_FAVORITES => {
+                server = addr_of_mut!(cls.favoriteServers) as *mut serverInfo_t;
+            }
+            _ => {}
+        }
+        if !server.is_null() {
+            for n in 0..count {
+                (*server.add(n as usize)).visible = visible;
+            }
+        }
+    } else {
+        let server = lan_server(source, n);
+        if !server.is_null() {
+            (*server).visible = visible;
+        }
+    }
+}
+
+/*
+=======================
+LAN_ServerIsVisible
+=======================
+*/
+pub unsafe fn LAN_ServerIsVisible(source: c_int, n: c_int) -> c_int {
+    let server = lan_server(source, n);
+    if !server.is_null() {
+        return (*server).visible as c_int;
+    }
+    QFALSE
+}
+
+/*
+=======================
+LAN_UpdateVisiblePings
+=======================
+*/
+#[no_mangle]
+pub unsafe extern "C" fn LAN_UpdateVisiblePings(source: c_int) -> c_int {
+    CL_UpdateVisiblePings_f(source as _) as c_int
+}
+
+/*
+====================
+LAN_GetServerStatus
+====================
+*/
+#[no_mangle]
+pub unsafe extern "C" fn LAN_GetServerStatus(
+    serverAddress: *mut c_char,
+    serverStatus: *mut c_char,
+    maxLen: c_int,
+) -> c_int {
+    CL_ServerStatus(serverAddress as _, serverStatus as _, maxLen as _) as c_int
+}
+
+/*
+====================
+CL_GetGlConfig
+====================
+*/
+pub unsafe fn CL_GetGlconfig(config: *mut glconfig_t) {
+    *config = cls.glconfig;
+}
+
+/*
+====================
+GetClipboardData
+====================
+*/
+pub unsafe fn GetClipboardData(buf: *mut c_char, buflen: c_int) {
+    let cbd: *mut c_char;
+
+    cbd = Sys_GetClipboardData();
+
+    if cbd.is_null() {
+        *buf = 0;
+        return;
+    }
+
+    Q_strncpyz(buf, cbd, buflen);
+
+    Z_Free(cbd as *mut c_void);
+}
+
+/*
+====================
+Key_KeynumToStringBuf
+====================
+*/
+pub unsafe fn Key_KeynumToStringBuf(keynum: c_int, buf: *mut c_char, buflen: c_int) {
+    Q_strncpyz(buf, Key_KeynumToString(keynum as _) as _, buflen);
+}
+
+/*
+====================
+Key_GetBindingBuf
+====================
+*/
+pub unsafe fn Key_GetBindingBuf(keynum: c_int, buf: *mut c_char, buflen: c_int) {
+    let value: *const c_char;
+
+    value = Key_GetBinding(keynum as _) as _;
+    if !value.is_null() {
+        Q_strncpyz(buf, value, buflen);
+    } else {
+        *buf = 0;
+    }
+}
+
+/*
+====================
+Key_GetCatcher
+====================
+*/
+#[no_mangle]
+pub unsafe extern "C" fn Key_GetCatcher() -> c_int {
+    cls.keyCatchers
+}
+
+/*
+====================
+Ket_SetCatcher
+====================
+*/
+#[no_mangle]
+pub unsafe extern "C" fn Key_SetCatcher(catcher: c_int) {
+    cls.keyCatchers = catcher;
+}
+
+/// The C's `Com_Memcpy(buf, key, 16); buf[16] = 0;`, cut to buflen when
+/// it is under 17 (see the module doc).
+unsafe fn copy_cdkey(buf: *mut c_char, buflen: c_int, key: *const c_char) {
+    if buflen >= 17 {
+        Com_Memcpy(buf as *mut c_void, key as *const c_void, 16);
+        *buf.add(16) = 0;
+    } else if buflen > 0 {
+        Com_Memcpy(buf as *mut c_void, key as *const c_void, (buflen - 1) as usize);
+        *buf.add((buflen - 1) as usize) = 0;
+    }
+}
+
+/*
+====================
+CLUI_GetCDKey
+====================
+*/
+pub unsafe fn CLUI_GetCDKey(buf: *mut c_char, buflen: c_int) {
+    let fs: *mut cvar_t;
+    fs = Cvar_Get(c!("fs_game"), c!(""), CVAR_INIT | CVAR_SYSTEMINFO);
+    let key = addr_of_mut!(cl_cdkey) as *mut c_char;
+    if UI_usesUniqueCDKey() != 0 && !fs.is_null() && *(*fs).string != 0 {
+        copy_cdkey(buf, buflen, key.add(16));
+    } else {
+        copy_cdkey(buf, buflen, key);
+    }
+}
+
+/*
+====================
+CLUI_SetCDKey
+====================
+*/
+pub unsafe fn CLUI_SetCDKey(buf: *const c_char) {
+    let fs: *mut cvar_t;
+    fs = Cvar_Get(c!("fs_game"), c!(""), CVAR_INIT | CVAR_SYSTEMINFO);
+    let key = addr_of_mut!(cl_cdkey) as *mut c_char;
+    if UI_usesUniqueCDKey() != 0 && !fs.is_null() && *(*fs).string != 0 {
+        Com_Memcpy(key.add(16) as *mut c_void, buf as *const c_void, 16);
+        *key.add(32) = 0;
+        // set the flag so the fle will be written at the next opportunity
+        cvar_modifiedFlags |= CVAR_ARCHIVE;
+    } else {
+        Com_Memcpy(key as *mut c_void, buf as *const c_void, 16);
+        // set the flag so the fle will be written at the next opportunity
+        cvar_modifiedFlags |= CVAR_ARCHIVE;
+    }
+}
+
+/*
+====================
+GetConfigString
+====================
+*/
+pub unsafe fn GetConfigString(index: c_int, buf: *mut c_char, size: c_int) -> c_int {
+    let offset: c_int;
+
+    if !(0..MAX_CONFIGSTRINGS).contains(&index) {
+        return QFALSE;
+    }
+
+    offset = cl.gameState.stringOffsets[index as usize];
+    if offset == 0 {
+        if size != 0 {
+            *buf = 0;
+        }
+        return QFALSE;
+    }
+
+    Q_strncpyz(buf, cl.gameState.stringData.as_ptr().offset(offset as isize), size);
+
+    QTRUE
+}
+
+/*
+====================
+FloatAsInt
+====================
+*/
+#[inline]
+pub fn FloatAsInt(f: f32) -> c_int {
+    f.to_bits() as c_int
+}
+
+/*
+====================
+CL_UISystemCalls
+
+The ui module is making a system call
+====================
+*/
+#[no_mangle]
+pub unsafe extern "C" fn CL_UISystemCalls(args: *mut isize) -> isize {
+    // args[x]; VMA(x) = VM_ArgPtr(args[x]); VMF(x) = the float in args[x]'s low 32 bits
+    let a = |x: usize| *args.add(x);
+    let vma = |x: usize| VM_ArgPtr(*args.add(x));
+    let vmf = |x: usize| f32::from_bits(*args.add(x) as i32 as u32);
+
+    // switch on the whole intptr_t: anything outside the enum is the default
+    let num = *args;
+    let n: uiImport_t = if (0..=c_int::MAX as isize).contains(&num) { num as uiImport_t } else { u32::MAX };
+
+    match n {
+        UI_ERROR => {
+            Com_Error(ERR_DROP as c_int, c!("%s"), vma(1));
+        }
+
+        UI_PRINT => {
+            Com_Printf(c!("%s"), vma(1));
+            0
+        }
+
+        UI_MILLISECONDS => Sys_Milliseconds() as isize,
+
+        UI_CVAR_REGISTER => {
+            Cvar_Register(vma(1) as _, vma(2) as _, vma(3) as _, a(4) as c_int);
+            0
+        }
+
+        UI_CVAR_UPDATE => {
+            Cvar_Update(vma(1) as _);
+            0
+        }
+
+        UI_CVAR_SET => {
+            Cvar_Set(vma(1) as _, vma(2) as _);
+            0
+        }
+
+        UI_CVAR_VARIABLEVALUE => FloatAsInt(Cvar_VariableValue(vma(1) as _)) as isize,
+
+        UI_CVAR_VARIABLESTRINGBUFFER => {
+            Cvar_VariableStringBuffer(vma(1) as _, vma(2) as _, a(3) as c_int);
+            0
+        }
+
+        UI_CVAR_SETVALUE => {
+            Cvar_SetValue(vma(1) as _, vmf(2));
+            0
+        }
+
+        UI_CVAR_RESET => {
+            Cvar_Reset(vma(1) as _);
+            0
+        }
+
+        UI_CVAR_CREATE => {
+            Cvar_Get(vma(1) as _, vma(2) as _, a(3) as c_int);
+            0
+        }
+
+        UI_CVAR_INFOSTRINGBUFFER => {
+            Cvar_InfoStringBuffer(a(1) as c_int, vma(2) as _, a(3) as c_int);
+            0
+        }
+
+        UI_ARGC => Cmd_Argc() as isize,
+
+        UI_ARGV => {
+            Cmd_ArgvBuffer(a(1) as c_int, vma(2) as _, a(3) as c_int);
+            0
+        }
+
+        UI_CMD_EXECUTETEXT => {
+            Cbuf_ExecuteText(a(1) as c_int, vma(2) as _);
+            0
+        }
+
+        UI_FS_FOPENFILE => FS_FOpenFileByMode(vma(1) as _, vma(2) as _, a(3) as fsMode_t) as isize,
+
+        UI_FS_READ => {
+            FS_Read2(vma(1), a(2) as c_int, a(3) as fileHandle_t);
+            0
+        }
+
+        UI_FS_WRITE => {
+            FS_Write(vma(1), a(2) as c_int, a(3) as fileHandle_t);
+            0
+        }
+
+        UI_FS_FCLOSEFILE => {
+            FS_FCloseFile(a(1) as fileHandle_t);
+            0
+        }
+
+        UI_FS_GETFILELIST => FS_GetFileList(vma(1) as _, vma(2) as _, vma(3) as _, a(4) as c_int) as isize,
+
+        UI_FS_SEEK => FS_Seek(a(1) as fileHandle_t, a(2) as c_long, a(3) as c_int) as isize,
+
+        UI_R_REGISTERMODEL => re.RegisterModel.unwrap()(vma(1) as _) as isize,
+
+        UI_R_REGISTERSKIN => re.RegisterSkin.unwrap()(vma(1) as _) as isize,
+
+        UI_R_REGISTERSHADERNOMIP => re.RegisterShaderNoMip.unwrap()(vma(1) as _) as isize,
+
+        UI_R_CLEARSCENE => {
+            re.ClearScene.unwrap()();
+            0
+        }
+
+        UI_R_ADDREFENTITYTOSCENE => {
+            re.AddRefEntityToScene.unwrap()(vma(1) as _);
+            0
+        }
+
+        UI_R_ADDPOLYTOSCENE => {
+            re.AddPolyToScene.unwrap()(a(1) as qhandle_t, a(2) as c_int, vma(3) as _, 1);
+            0
+        }
+
+        UI_R_ADDLIGHTTOSCENE => {
+            re.AddLightToScene.unwrap()(vma(1) as _, vmf(2), vmf(3), vmf(4), vmf(5));
+            0
+        }
+
+        UI_R_RENDERSCENE => {
+            re.RenderScene.unwrap()(vma(1) as _);
+            0
+        }
+
+        UI_R_SETCOLOR => {
+            re.SetColor.unwrap()(vma(1) as _);
+            0
+        }
+
+        UI_R_DRAWSTRETCHPIC => {
+            re.DrawStretchPic.unwrap()(
+                vmf(1),
+                vmf(2),
+                vmf(3),
+                vmf(4),
+                vmf(5),
+                vmf(6),
+                vmf(7),
+                vmf(8),
+                a(9) as qhandle_t,
+            );
+            0
+        }
+
+        UI_R_MODELBOUNDS => {
+            re.ModelBounds.unwrap()(a(1) as qhandle_t, vma(2) as _, vma(3) as _);
+            0
+        }
+
+        UI_UPDATESCREEN => {
+            SCR_UpdateScreen();
+            0
+        }
+
+        UI_CM_LERPTAG => {
+            re.LerpTag.unwrap()(vma(1) as _, a(2) as qhandle_t, a(3) as c_int, a(4) as c_int, vmf(5), vma(6) as _);
+            0
+        }
+
+        UI_S_REGISTERSOUND => S_RegisterSound(vma(1) as _, a(2) as _) as isize,
+
+        UI_S_STARTLOCALSOUND => {
+            S_StartLocalSound(a(1) as _, a(2) as _);
+            0
+        }
+
+        UI_KEY_KEYNUMTOSTRINGBUF => {
+            Key_KeynumToStringBuf(a(1) as c_int, vma(2) as _, a(3) as c_int);
+            0
+        }
+
+        UI_KEY_GETBINDINGBUF => {
+            Key_GetBindingBuf(a(1) as c_int, vma(2) as _, a(3) as c_int);
+            0
+        }
+
+        UI_KEY_SETBINDING => {
+            Key_SetBinding(a(1) as _, vma(2) as _);
+            0
+        }
+
+        UI_KEY_ISDOWN => Key_IsDown(a(1) as _) as isize,
+
+        UI_KEY_GETOVERSTRIKEMODE => Key_GetOverstrikeMode() as isize,
+
+        UI_KEY_SETOVERSTRIKEMODE => {
+            Key_SetOverstrikeMode(a(1) as _);
+            0
+        }
+
+        UI_KEY_CLEARSTATES => {
+            Key_ClearStates();
+            0
+        }
+
+        UI_KEY_GETCATCHER => Key_GetCatcher() as isize,
+
+        UI_KEY_SETCATCHER => {
+            Key_SetCatcher(a(1) as c_int);
+            0
+        }
+
+        UI_GETCLIPBOARDDATA => {
+            GetClipboardData(vma(1) as _, a(2) as c_int);
+            0
+        }
+
+        UI_GETCLIENTSTATE => {
+            GetClientState(vma(1) as _);
+            0
+        }
+
+        UI_GETGLCONFIG => {
+            CL_GetGlconfig(vma(1) as _);
+            0
+        }
+
+        UI_GETCONFIGSTRING => GetConfigString(a(1) as c_int, vma(2) as _, a(3) as c_int) as isize,
+
+        UI_LAN_LOADCACHEDSERVERS => {
+            LAN_LoadCachedServers();
+            0
+        }
+
+        UI_LAN_SAVECACHEDSERVERS => {
+            LAN_SaveServersToCache();
+            0
+        }
+
+        UI_LAN_ADDSERVER => LAN_AddServer(a(1) as c_int, vma(2) as _, vma(3) as _) as isize,
+
+        UI_LAN_REMOVESERVER => {
+            LAN_RemoveServer(a(1) as c_int, vma(2) as _);
+            0
+        }
+
+        UI_LAN_GETPINGQUEUECOUNT => LAN_GetPingQueueCount() as isize,
+
+        UI_LAN_CLEARPING => {
+            LAN_ClearPing(a(1) as c_int);
+            0
+        }
+
+        UI_LAN_GETPING => {
+            LAN_GetPing(a(1) as c_int, vma(2) as _, a(3) as c_int, vma(4) as _);
+            0
+        }
+
+        UI_LAN_GETPINGINFO => {
+            LAN_GetPingInfo(a(1) as c_int, vma(2) as _, a(3) as c_int);
+            0
+        }
+
+        UI_LAN_GETSERVERCOUNT => LAN_GetServerCount(a(1) as c_int) as isize,
+
+        UI_LAN_GETSERVERADDRESSSTRING => {
+            LAN_GetServerAddressString(a(1) as c_int, a(2) as c_int, vma(3) as _, a(4) as c_int);
+            0
+        }
+
+        UI_LAN_GETSERVERINFO => {
+            LAN_GetServerInfo(a(1) as c_int, a(2) as c_int, vma(3) as _, a(4) as c_int);
+            0
+        }
+
+        UI_LAN_GETSERVERPING => LAN_GetServerPing(a(1) as c_int, a(2) as c_int) as isize,
+
+        UI_LAN_MARKSERVERVISIBLE => {
+            LAN_MarkServerVisible(a(1) as c_int, a(2) as c_int, a(3) as qboolean);
+            0
+        }
+
+        UI_LAN_SERVERISVISIBLE => LAN_ServerIsVisible(a(1) as c_int, a(2) as c_int) as isize,
+
+        UI_LAN_UPDATEVISIBLEPINGS => LAN_UpdateVisiblePings(a(1) as c_int) as isize,
+
+        UI_LAN_RESETPINGS => {
+            LAN_ResetPings(a(1) as c_int);
+            0
+        }
+
+        UI_LAN_SERVERSTATUS => LAN_GetServerStatus(vma(1) as _, vma(2) as _, a(3) as c_int) as isize,
+
+        UI_LAN_COMPARESERVERS => {
+            LAN_CompareServers(a(1) as c_int, a(2) as c_int, a(3) as c_int, a(4) as c_int, a(5) as c_int) as isize
+        }
+
+        UI_MEMORY_REMAINING => Hunk_MemoryRemaining() as isize,
+
+        UI_GET_CDKEY => {
+            CLUI_GetCDKey(vma(1) as _, a(2) as c_int);
+            0
+        }
+
+        UI_SET_CDKEY => {
+            CLUI_SetCDKey(vma(1) as _);
+            0
+        }
+
+        UI_SET_PBCLSTATUS => 0,
+
+        UI_R_REGISTERFONT => {
+            re.RegisterFont.unwrap()(vma(1) as _, a(2) as c_int, vma(3) as _);
+            0
+        }
+
+        UI_MEMSET => {
+            Com_Memset(vma(1), a(2) as c_int, a(3) as usize);
+            0
+        }
+
+        UI_MEMCPY => {
+            Com_Memcpy(vma(1), vma(2), a(3) as usize);
+            0
+        }
+
+        UI_STRNCPY => {
+            strncpy(vma(1) as _, vma(2) as _, a(3) as usize);
+            a(1)
+        }
+
+        UI_SIN => FloatAsInt((vmf(1) as f64).sin() as f32) as isize,
+
+        UI_COS => FloatAsInt((vmf(1) as f64).cos() as f32) as isize,
+
+        UI_ATAN2 => FloatAsInt((vmf(1) as f64).atan2(vmf(2) as f64) as f32) as isize,
+
+        UI_SQRT => FloatAsInt(vmf(1).sqrt()) as isize,
+
+        UI_FLOOR => FloatAsInt(floor_as_gcc(vmf(1))) as isize,
+
+        UI_CEIL => FloatAsInt(ceil_as_gcc(vmf(1))) as isize,
+
+        UI_PC_ADD_GLOBAL_DEFINE => (*botlib_export).PC_AddGlobalDefine.unwrap()(vma(1) as _) as isize,
+        UI_PC_LOAD_SOURCE => (*botlib_export).PC_LoadSourceHandle.unwrap()(vma(1) as _) as isize,
+        UI_PC_FREE_SOURCE => (*botlib_export).PC_FreeSourceHandle.unwrap()(a(1) as c_int) as isize,
+        UI_PC_READ_TOKEN => (*botlib_export).PC_ReadTokenHandle.unwrap()(a(1) as c_int, vma(2) as _) as isize,
+        UI_PC_SOURCE_FILE_AND_LINE => {
+            (*botlib_export).PC_SourceFileAndLine.unwrap()(a(1) as c_int, vma(2) as _, vma(3) as _) as isize
+        }
+
+        UI_S_STOPBACKGROUNDTRACK => {
+            S_StopBackgroundTrack();
+            0
+        }
+        UI_S_STARTBACKGROUNDTRACK => {
+            S_StartBackgroundTrack(vma(1) as _, vma(2) as _);
+            0
+        }
+
+        UI_REAL_TIME => Com_RealTime(vma(1) as _) as isize,
+
+        UI_CIN_PLAYCINEMATIC => {
+            Com_DPrintf(c!("UI_CIN_PlayCinematic\n"));
+            CIN_PlayCinematic(vma(1) as _, a(2) as _, a(3) as _, a(4) as _, a(5) as _, a(6) as _) as isize
+        }
+
+        UI_CIN_STOPCINEMATIC => CIN_StopCinematic(a(1) as _) as isize,
+
+        UI_CIN_RUNCINEMATIC => CIN_RunCinematic(a(1) as _) as isize,
+
+        UI_CIN_DRAWCINEMATIC => {
+            CIN_DrawCinematic(a(1) as _);
+            0
+        }
+
+        UI_CIN_SETEXTENTS => {
+            CIN_SetExtents(a(1) as _, a(2) as _, a(3) as _, a(4) as _, a(5) as _);
+            0
+        }
+
+        UI_R_REMAP_SHADER => {
+            re.RemapShader.unwrap()(vma(1) as _, vma(2) as _, vma(3) as _);
+            0
+        }
+
+        UI_VERIFY_CDKEY => CL_CDKeyValidate(vma(1) as _, vma(2) as _) as isize,
+
+        _ => {
+            Com_Error(ERR_DROP as c_int, c!("Bad UI system trap: %i"), num as c_int);
+        }
+    }
+}
+
+/*
+====================
+CL_ShutdownUI
+====================
+*/
+#[no_mangle]
+pub unsafe extern "C" fn CL_ShutdownUI() {
+    cls.keyCatchers &= !KEYCATCH_UI;
+    cls.uiStarted = qfalse;
+    if uivm.is_null() {
+        return;
+    }
+    VM_Call(uivm, UI_SHUTDOWN as c_int);
+    VM_Free(uivm);
+    uivm = null_mut();
+}
+
+/*
+====================
+CL_InitUI
+====================
+*/
+const UI_OLD_API_VERSION: c_int = 4;
+
+#[no_mangle]
+pub unsafe extern "C" fn CL_InitUI() {
+    let v: c_int;
+    let interpret: vmInterpret_t;
+
+    // load the dll or bytecode
+    if cl_connectedToPureServer != 0 {
+        // if sv_pure is set we only allow qvms to be loaded
+        interpret = VMI_COMPILED;
+    } else {
+        interpret = c_ftou(Cvar_VariableValue(c!("vm_ui")));
+    }
+    uivm = VM_Create(c!("ui"), CL_UISystemCalls, interpret);
+    if uivm.is_null() {
+        Com_Error(ERR_FATAL as c_int, c!("VM_Create on UI failed"));
+    }
+
+    // sanity check
+    v = VM_Call(uivm, UI_GETAPIVERSION as c_int) as c_int;
+    if v == UI_OLD_API_VERSION {
+        //		Com_Printf(S_COLOR_YELLOW "WARNING: loading old Quake III Arena User Interface version %d\n", v );
+        // init for this gamestate
+        VM_Call(uivm, UI_INIT as c_int, (cls.state >= CA_AUTHORIZING && cls.state < CA_ACTIVE) as c_int);
+    } else if v != UI_API_VERSION {
+        Com_Error(ERR_DROP as c_int, c!("User Interface is version %d, expected %d"), v, UI_API_VERSION);
+        // cls.uiStarted = qfalse; (after the Com_Error: never reached)
+    } else {
+        // init for this gamestate
+        VM_Call(uivm, UI_INIT as c_int, (cls.state >= CA_AUTHORIZING && cls.state < CA_ACTIVE) as c_int);
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn UI_usesUniqueCDKey() -> c_int {
+    if !uivm.is_null() {
+        (VM_Call(uivm, UI_HASUNIQUECDKEY as c_int) == qtrue as isize) as c_int
+    } else {
+        QFALSE
+    }
+}
+
+/*
+====================
+UI_GameCommand
+
+See if the current console command is claimed by the ui
+====================
+*/
+#[no_mangle]
+pub unsafe extern "C" fn UI_GameCommand() -> c_int {
+    if uivm.is_null() {
+        return QFALSE;
+    }
+
+    VM_Call(uivm, UI_CONSOLE_COMMAND as c_int, cls.realtime) as c_int
+}

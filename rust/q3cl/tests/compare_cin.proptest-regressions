@@ -1,0 +1,13 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc a241120245f84a1306269d4424a8be77b724492c5edd71d947a540cbbdbacfa4 # shrinks to data = [194, 248, 213, 0, 0, 0], signed = 1, flag = 0
+cc fec11de2bf61017e628110c7d3db86f9b00c4ee89ffc73170be0868761ccef41 # shrinks to flags = 0, half = false, smooth = false, spp = 4, gray_null = false, handle = 0, at = 0, seed = 0
+cc 61deff5094b2c29f3a336e59cd6f58713f07f40b487b0953d9ae4d37446f16c3 # shrinks to flags = 0, half = false, smooth = false, spp = 4, gray_null = false, handle = 0, at = 0, seed = 0
+cc 95b4fe249599fd4ed2d05d7ac9c33d079888ca46013a518d6bba3069f4f1bef1 # shrinks to flags = 0, half = false, smooth = true, spp = 2, gray_null = false, handle = 0, at = 0, seed = 0
+cc f38587fee738b4971cfc04634032c59f8dd28a3fa067d5e586d9d813a72d562c # shrinks to q = [0, 0, 0, 0, 0, 0, 0, 0], xs = 1, ys = 1, spp = 4, off = (0, 0), again = false, max_texture = 256, ragepro = false, handle = 0
+cc 29eba3a67224d6ef376288224dbadbff8675fbe02171a5db3e780c6928049e2e # shrinks to kind = 0, name = "c0.roq", arg2 = "2", already = false, dts = [75]
+cc 3b9663dfe918bb7b8a273e114224e3a5744a8b7a90461b53cfc03b67b926237f # shrinks to sc = Scenario { videos: [Video { w: 16, h: 16, fps: 0, lead_sound: None, events: [Vq { seed: 0, f0: 0, f1: 0 }], bits: 2, at: (0, 0, 0, 0), slash: false, bad_id: false, missing: false }], ops: [Run(0, 0), Run(0, 80), Upload(0), Upload(0)], max_texture: 2048, ragepro: false, in_game_video: false }

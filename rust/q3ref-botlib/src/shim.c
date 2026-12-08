@@ -1,20 +1,22 @@
 /* The engine functions the C botlib and q3shared call, for the test binary:
-   Com_Printf goes to the same log as the botlib's prints.
+   Com_Printf goes to the same log as the botlib's prints. All weak: a test
+   binary that also links the engine's (q3ref's shim, for qcommon's
+   collision map) uses those.
 
    Part of the GPL Quake III Arena source port, GPLv2 or later. */
 #include "q_shared.h"
 
 void bt_out_append( const char *s, int n );
 
-void Com_Memset( void *dest, const int val, const size_t count ) {
+__attribute__((weak)) void Com_Memset( void *dest, const int val, const size_t count ) {
 	memset( dest, val, count );
 }
 
-void Com_Memcpy( void *dest, const void *src, const size_t count ) {
+__attribute__((weak)) void Com_Memcpy( void *dest, const void *src, const size_t count ) {
 	memcpy( dest, src, count );
 }
 
-void QDECL Com_Printf( const char *fmt, ... ) {
+__attribute__((weak)) void QDECL Com_Printf( const char *fmt, ... ) {
 	char buf[4096];
 	va_list ap;
 	int n;
@@ -28,7 +30,7 @@ void QDECL Com_Printf( const char *fmt, ... ) {
 	bt_out_append( buf, n );
 }
 
-void QDECL Com_Error( int level, const char *fmt, ... ) {
+__attribute__((weak)) void QDECL Com_Error( int level, const char *fmt, ... ) {
 	va_list ap;
 
 	va_start( ap, fmt );

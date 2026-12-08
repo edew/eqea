@@ -8,6 +8,8 @@ pub use q3shared;
 pub use qcommon;
 pub use q3platform;
 pub use q3null;
+pub use q3botlib;
+pub use q3sv;
 
 /// common.c's `#ifdef DEDICATED`, decided at run time: this is q3ded.
 #[no_mangle]

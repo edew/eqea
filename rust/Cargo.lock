@@ -382,18 +382,33 @@ version = "0.1.0"
 dependencies = [
  "miniz_oxide",
  "proptest",
+ "q3ref",
  "q3ref-botlib",
  "q3shared",
+ "qcommon",
+]
+
+[[package]]
+name = "q3cl"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "q3ref-client",
+ "q3shared",
+ "qcommon",
 ]
 
 [[package]]
 name = "q3client"
 version = "0.1.0"
 dependencies = [
+ "q3botlib",
+ "q3cl",
  "q3jpeg",
  "q3platform",
  "q3sdl",
  "q3shared",
+ "q3sv",
  "q3vk",
  "qcommon",
 ]
@@ -467,6 +482,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "q3ref-client"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "q3shared",
+ "qcommon",
+]
+
+[[package]]
 name = "q3ref-game"
 version = "0.1.0"
 dependencies = [
@@ -504,6 +528,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "q3ref-server"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "q3shared",
+ "qcommon",
+]
+
+[[package]]
 name = "q3renderer"
 version = "0.1.0"
 dependencies = [
@@ -531,15 +564,27 @@ dependencies = [
 name = "q3server"
 version = "0.1.0"
 dependencies = [
+ "q3botlib",
  "q3null",
  "q3platform",
  "q3shared",
+ "q3sv",
  "qcommon",
 ]
 
 [[package]]
 name = "q3shared"
 version = "0.1.0"
+
+[[package]]
+name = "q3sv"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "q3ref-server",
+ "q3shared",
+ "qcommon",
+]
 
 [[package]]
 name = "q3vk"

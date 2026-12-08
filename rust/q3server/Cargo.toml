@@ -15,3 +15,5 @@ q3shared = { path = "../q3shared" }
 qcommon = { path = "../qcommon" }
 q3platform = { path = "../q3platform", features = ["main"] }
 q3null = { path = "../q3null" }
+q3botlib = { path = "../q3botlib" }
+q3sv = { path = "../q3sv" }
