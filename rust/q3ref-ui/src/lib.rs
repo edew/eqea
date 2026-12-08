@@ -29,9 +29,13 @@ pub struct Target {
     pub c_so: &'static str,
     /// next to the test binary
     pub rust_so: &'static str,
-    /// Functions with identical bodies that rustc's MergeFunctions folds
-    /// into one in the Rust module (gcc keeps both): a pointer to any of
-    /// them names the whole class.
+    /// the module's own C, under the oracle's code/ (its functions with
+    /// identical bodies are folded classes too: state.rs)
+    pub src_dir: &'static str,
+    /// Functions that rustc's MergeFunctions folds into one in the Rust
+    /// module (gcc keeps both) and that the C does not spell alike, so
+    /// state.rs does not find them itself: a pointer to any of them names
+    /// the whole class.
     pub folded: &'static [&'static [&'static str]],
 }
 
@@ -39,12 +43,9 @@ pub const TARGETS: &[Target] = &[Target {
     name: "q3ui",
     c_so: "ui_baseq3.so",
     rust_so: "libq3ui.so",
-    folded: &[
-        // ui_atoms.c: both `if (!result) quit`
-        &["NeedCDAction", "NeedCDKeyAction"],
-        // ui_ingame.c, ui_menu.c: both `if (!result) return; UI_PopMenu(); UI_CreditMenu();`
-        &["InGame_QuitAction", "MainMenu_ExitAction"],
-    ],
+    src_dir: "q3_ui",
+    // all alike in the C: state.rs finds them
+    folded: &[],
 }];
 
 static TARGET: std::sync::OnceLock<&'static Target> = std::sync::OnceLock::new();

@@ -35,13 +35,166 @@ pub enum PV {
     Foreign,
 }
 
-fn fold(names: String) -> String {
-    for class in q3ref_ui::target().folded {
-        if names.split('|').any(|n| class.contains(&n)) {
-            return class.join("|");
+/// The classes of functions a pointer to one of which may come back as a
+/// pointer to another from the Rust module, where rustc's MergeFunctions
+/// folds identical functions into one (gcc keeps them apart): the
+/// target's own list, and the functions of its C whose definitions are
+/// alike token for token once their parameters are renamed in order.
+fn classes() -> &'static Vec<Vec<String>> {
+    static C: std::sync::OnceLock<Vec<Vec<String>>> = std::sync::OnceLock::new();
+    C.get_or_init(|| {
+        let t = q3ref_ui::target();
+        let mut v: Vec<Vec<String>> =
+            t.folded.iter().map(|c| c.iter().map(|s| s.to_string()).collect()).collect();
+        let dir = q3ref_ui::oracle_dir().join("code").join(t.src_dir);
+        let mut by_body: HashMap<String, Vec<String>> = HashMap::new();
+        let mut files: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).collect();
+        files.sort();
+        for f in files.iter().filter(|p| p.extension().is_some_and(|x| x == "c")) {
+            for (name, key) in c_functions(&std::fs::read_to_string(f).unwrap()) {
+                by_body.entry(key).or_default().push(name);
+            }
+        }
+        let mut auto: Vec<Vec<String>> = by_body.into_values().filter(|c| c.len() > 1).collect();
+        auto.iter_mut().for_each(|c| c.sort());
+        auto.sort();
+        eprintln!("lockstep: {} classes of C functions alike: {:?}", auto.len(), auto);
+        v.extend(auto);
+        v
+    })
+}
+
+/// The C tokens of a source without comments and preprocessor lines.
+fn c_tokens(src: &str) -> Vec<String> {
+    let b = src.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    let mut bol = true;
+    while i < b.len() {
+        let c = b[i];
+        if c == b'\n' {
+            bol = true;
+            i += 1;
+        } else if c.is_ascii_whitespace() {
+            i += 1;
+        } else if bol && c == b'#' {
+            while i < b.len() && !(b[i] == b'\n' && b[i - 1] != b'\\') {
+                i += 1;
+            }
+        } else if b[i..].starts_with(b"//") {
+            while i < b.len() && b[i] != b'\n' {
+                i += 1;
+            }
+        } else if b[i..].starts_with(b"/*") {
+            i += 2;
+            while i + 1 < b.len() && !b[i..].starts_with(b"*/") {
+                i += 1;
+            }
+            i += 2;
+        } else if c == b'"' || c == b'\'' {
+            let st = i;
+            i += 1;
+            while i < b.len() && b[i] != c {
+                i += if b[i] == b'\\' { 2 } else { 1 };
+            }
+            i += 1;
+            out.push(src[st..i.min(b.len())].to_string());
+            bol = false;
+        } else if c.is_ascii_alphanumeric() || c == b'_' {
+            let st = i;
+            while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'_' || b[i] == b'.') {
+                i += 1;
+            }
+            out.push(src[st..i].to_string());
+            bol = false;
+        } else {
+            out.push((c as char).to_string());
+            i += 1;
+            bol = false;
         }
     }
-    names
+    out
+}
+
+/// The function definitions of a C file: (name, its definition with the
+/// name dropped and the parameters renamed p0, p1 ...).
+fn c_functions(src: &str) -> Vec<(String, String)> {
+    let t = c_tokens(src);
+    let mut out = Vec::new();
+    let mut depth = 0;
+    let mut i = 0;
+    // the tokens since the last top-level ';' or '}': a definition's head
+    let mut head_start = 0;
+    while i < t.len() {
+        match t[i].as_str() {
+            "{" if depth == 0 => {
+                // name ( params ) {
+                let head = &t[head_start..i];
+                let close = head.iter().rposition(|x| x == ")");
+                let open = close.and_then(|c| {
+                    let mut d = 0;
+                    (0..=c).rev().find(|&k| {
+                        if head[k] == ")" {
+                            d += 1;
+                        } else if head[k] == "(" {
+                            d -= 1;
+                        }
+                        d == 0
+                    })
+                });
+                let mut j = i + 1;
+                let mut d = 1;
+                while j < t.len() && d > 0 {
+                    if t[j] == "{" {
+                        d += 1;
+                    } else if t[j] == "}" {
+                        d -= 1;
+                    }
+                    j += 1;
+                }
+                if let (Some(o), Some(c)) = (open, close) {
+                    if c == head.len() - 1 && o > 0 && head[..o].iter().all(|x| x != "=") {
+                        let name = head[o - 1].clone();
+                        let mut params: Vec<String> = Vec::new();
+                        for p in head[o + 1..c].split(|x| x == ",") {
+                            if let Some(n) = p.iter().rev().find(|x| x.as_bytes()[0].is_ascii_alphabetic() || x.as_bytes()[0] == b'_') {
+                                params.push(n.clone());
+                            }
+                        }
+                        let ren = |x: &String| match params.iter().position(|p| p == x) {
+                            Some(k) => format!("p{k}"),
+                            None => x.clone(),
+                        };
+                        let mut key: Vec<String> = head[..o - 1].iter().filter(|x| *x != "static").cloned().collect();
+                        key.extend(head[o..].iter().map(ren));
+                        key.extend(t[i..j].iter().map(ren));
+                        out.push((name, key.join(" ")));
+                    }
+                }
+                i = j;
+                head_start = i;
+                continue;
+            }
+            "{" => depth += 1,
+            "}" => depth -= 1,
+            ";" if depth == 0 => head_start = i + 1,
+            _ => {}
+        }
+        i += 1;
+    }
+    out
+}
+
+fn fold(names: String) -> String {
+    let mut all: Vec<&str> = names.split('|').collect();
+    for class in classes() {
+        if names.split('|').any(|n| class.iter().any(|c| c == n)) {
+            all.extend(class.iter().map(|s| s.as_str()));
+        }
+    }
+    all.sort();
+    all.dedup();
+    all.join("|")
 }
 
 impl PartialEq for PV {
