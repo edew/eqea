@@ -53,6 +53,15 @@ q3h_game_lock() {
 	exec 7>"${Q3H_HEAVY_DIR:-${XDG_RUNTIME_DIR:-/tmp}}/q3-game.lock"
 	flock 7
 	export Q3H_GAME_LOCKED=1
+	# a game run outside the lock (an ad-hoc q3ded) holding the default
+	# ports makes every map report a bind error; say so and stop
+	local busy
+	busy=$(ss -Hlunp 'sport >= :27960 and sport <= :27975' 2>/dev/null || true)
+	if [ -n "$busy" ]; then
+		echo "harness: UDP ports 27960-27975 are in use by a game run outside q3-game.lock:" >&2
+		echo "$busy" >&2
+		exit 3
+	fi
 }
 
 # q3h_client BUILD -> sets Q3H_CMD (array) and Q3H_BASE for the client.
