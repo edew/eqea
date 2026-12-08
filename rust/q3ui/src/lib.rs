@@ -77,3 +77,5 @@ pub mod ui_syscalls;
 pub use ui_syscalls::*;
 pub mod ui_atoms;
 pub use ui_atoms::*;
+pub mod ui_qmenu;
+pub use ui_qmenu::*;
