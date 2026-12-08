@@ -67,6 +67,13 @@ pub fn compare_logs(what: &str, rust: &str, c: &str) {
     if rust == c {
         return;
     }
+    // RENDERER_DUMP=dir: both whole logs to dir/rust.log and dir/c.log
+    if let Some(d) = std::env::var_os("RENDERER_DUMP") {
+        let d = std::path::PathBuf::from(d);
+        let _ = std::fs::create_dir_all(&d);
+        let _ = std::fs::write(d.join("rust.log"), rust);
+        let _ = std::fs::write(d.join("c.log"), c);
+    }
     let a: Vec<&str> = rust.lines().collect();
     let b: Vec<&str> = c.lines().collect();
     let n = a.iter().zip(b.iter()).take_while(|(x, y)| x == y).count();

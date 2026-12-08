@@ -367,7 +367,14 @@ static void APIENTRY rec_EnableClientState( GLenum array ) {
 }
 static void APIENTRY rec_End( void ) { L( "End" ); }
 static void APIENTRY rec_Finish( void ) { L( "Finish" ); }
-static GLenum APIENTRY rec_GetError( void ) { L( "GetError" ); return GL_NO_ERROR; }
+/* test_gl_error: what the next glGetError answers (then GL_NO_ERROR) */
+int test_gl_error;
+static GLenum APIENTRY rec_GetError( void ) {
+	GLenum e = test_gl_error;
+	test_gl_error = 0;
+	L( "GetError" );
+	return e;
+}
 static void APIENTRY rec_GetIntegerv( GLenum pname, GLint *params ) {
 	L( "GetIntegerv %x", pname );
 	switch ( pname ) {
@@ -717,6 +724,7 @@ size_t test_hunk_peak[2];
 
 static void *t_Hunk_Alloc( int size, ha_pref pref ) {
 	int s = rec_side & 1;
+	int gap;
 	void *p;
 
 	if ( !hunk[s] ) {
@@ -727,11 +735,18 @@ static void *t_Hunk_Alloc( int size, ha_pref pref ) {
 		}
 	}
 	size = ( size + 31 ) & ~31;
-	if ( size < 0 || hunkUsed[s] + size > HUNK_SIZE ) {
+	// a zeroed gap after each block as large as the block (up to 1 MB):
+	// where the C reads past a block (R_SetupEntityLightingGrid reads one
+	// grid layer past lightGridData for an entity in the top layer), it
+	// reads zeros, which the port's bound check treats the same way (a
+	// sample in a wall)
+	gap = size < ( 1 << 20 ) ? size : ( 1 << 20 );
+	if ( size < 0 || hunkUsed[s] + size + gap > HUNK_SIZE ) {
 		t_Error( ERR_DROP, "Hunk_Alloc failed on %i", size );
 	}
 	p = hunk[s] + hunkUsed[s];
-	hunkUsed[s] += size;
+	memset( (char *)p + size, 0, gap );
+	hunkUsed[s] += size + gap;
 	if ( hunkUsed[s] > test_hunk_peak[s] ) {
 		test_hunk_peak[s] = hunkUsed[s];
 	}
@@ -973,7 +988,14 @@ int test_cmd( const char *line ) {
 static void t_Cmd_ExecuteText( int when, const char *text ) { L( "Cmd_ExecuteText %d %s", when, text ); }
 
 static void t_CM_DrawDebugSurface( void ( *drawPoly )( int color, int numPoints, float *points ) ) {
+	/* two polygons for the renderer's R_DebugPolygon (r_debugSurface) */
+	static float tri[3][3] = { { 0, 0, 0 }, { 64, 0, 0 }, { 0, 64, 32 } };
+	static float quad[4][3] = { { -32, -32, 8 }, { 32, -32, 8 }, { 32, 32, 8 }, { -32, 32, 8 } };
 	L( "CM_DrawDebugSurface" );
+	if ( drawPoly ) {
+		drawPoly( 1, 3, tri[0] );
+		drawPoly( 6, 4, quad[0] );
+	}
 }
 
 /* the file system, served by the test (the pak files) */

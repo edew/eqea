@@ -127,11 +127,17 @@ impl Paks {
 
     /// The size of a file, if there is one.
     pub fn len(&self, name: &str) -> Option<usize> {
+        if let Some(v) = overlay_get(name) {
+            return Some(v.len());
+        }
         self.entry(name).map(|e| e.usize as usize)
     }
 
     /// A file's contents.
     pub fn read(&self, name: &str) -> Option<Vec<u8>> {
+        if let Some(v) = overlay_get(name) {
+            return Some(v);
+        }
         let e = self.entry(name)?;
         let mut f = File::open(&self.files[e.pak]).ok()?;
         let mut h = [0u8; 30];
@@ -174,8 +180,10 @@ impl Paks {
         let (_, path_depth) = return_path(path);
         let ext = ext.as_bytes();
         let mut out: Vec<String> = Vec::new();
-        for e in &self.entries {
-            let name = e.name.as_bytes();
+        let over: Vec<String> = OVERLAY.lock().unwrap().iter().map(|(n, _)| n.clone()).collect();
+        for name in over.iter().map(|n| n.as_str()).chain(self.entries.iter().map(|e| e.name.as_str())) {
+            let e_name = name;
+            let name = e_name.as_bytes();
             let (zlen, depth) = return_path(name);
             if depth - path_depth > 2
                 || path_len > zlen
@@ -186,7 +194,7 @@ impl Paks {
             if name.len() < ext.len() || !name[name.len() - ext.len()..].eq_ignore_ascii_case(ext) {
                 continue;
             }
-            let rel = &e.name[if path_len > 0 { path_len + 1 } else { 0 }..];
+            let rel = &e_name[if path_len > 0 { path_len + 1 } else { 0 }..];
             if out.len() == 4096 - 1 {
                 continue; // MAX_FOUND_FILES
             }
@@ -205,6 +213,28 @@ impl Paks {
     }
 }
 
+/// Files the tests add in front of the paks (as a directory in the search
+/// path would be): synthetic images, models, fonts, shader scripts.
+static OVERLAY: std::sync::Mutex<Vec<(String, Vec<u8>)>> = std::sync::Mutex::new(Vec::new());
+
+fn overlay_get(name: &str) -> Option<Vec<u8>> {
+    let k = key(name);
+    OVERLAY.lock().unwrap().iter().find(|(n, _)| key(n) == k).map(|(_, v)| v.clone())
+}
+
+/// Adds (or replaces) a file in front of the paks.
+pub fn overlay_add(name: &str, data: Vec<u8>) {
+    let mut o = OVERLAY.lock().unwrap();
+    let k = key(name);
+    o.retain(|(n, _)| key(n) != k);
+    o.push((name.to_string(), data));
+}
+
+/// Removes every added file.
+pub fn overlay_clear() {
+    OVERLAY.lock().unwrap().clear();
+}
+
 static PAKS: OnceLock<Option<Paks>> = OnceLock::new();
 
 /// The paks, opened once; None (and a note on stderr) if there are none.
@@ -219,6 +249,9 @@ pub fn paks() -> Option<&'static Paks> {
     .as_ref()
 }
 
+/// Zero bytes allocated after each file read (see fs_read).
+const FILE_PAD: usize = 128 * 128 * 3;
+
 unsafe extern "C" fn fs_read(name: *const c_char, data: *mut *mut c_void) -> c_int {
     let Some(p) = paks() else { return -1 };
     let name = CStr::from_ptr(name).to_string_lossy();
@@ -227,9 +260,11 @@ unsafe extern "C" fn fs_read(name: *const c_char, data: *mut *mut c_void) -> c_i
     }
     match p.read(&name) {
         Some(v) => {
-            let b = q3shared::libc::malloc(v.len() + 1) as *mut u8;
+            // zeroed padding after the file: where the C reads past the end
+            // of a file (tr_bsp's one-lightmap hack reads a whole 128x128
+            // lightmap past it), it reads zeros, as the port does
+            let b = q3shared::libc::calloc(v.len() + 1 + FILE_PAD, 1) as *mut u8;
             std::ptr::copy_nonoverlapping(v.as_ptr(), b, v.len());
-            *b.add(v.len()) = 0;
             *data = b as *mut c_void;
             v.len() as c_int
         }

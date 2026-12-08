@@ -2465,9 +2465,14 @@ pub unsafe extern "C" fn R_InitSkins() {
     tr.skins[0] = skin;
     Q_strncpyz((*skin).name.as_mut_ptr(), cs!("<default skin>"), size_of::<[c_char; MAX_QPATH as usize]>() as c_int);
     (*skin).numSurfaces = 1;
-    // the C allocates sizeof(*skin->surfaces), a pointer
+    // The C allocates sizeof(*skin->surfaces), a pointer (8 bytes, 32 on
+    // the hunk), and writes the shader at offset 64, past the block: into
+    // the next hunk block, which the next Hunk_Alloc (R_ModelInit's
+    // model_t) clears. So the default skin's shader ends up NULL (skinlist
+    // prints "(null)"). The port allocates the whole skinSurface_t and
+    // leaves the shader NULL, as the C ends up.
     (*skin).surfaces[0] = ri!(Hunk_Alloc(size_of::<skinSurface_t>() as c_int, h_low)) as *mut skinSurface_t;
-    (*(*skin).surfaces[0]).shader = tr.defaultShader;
+    (*(*skin).surfaces[0]).shader = null_mut();
 }
 
 /*
