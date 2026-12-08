@@ -61,6 +61,24 @@ q3h_client() {
 		;;
 	esac
 	[ -e "${Q3H_CMD[-1]}" ] || { echo "missing ${Q3H_CMD[-1]}" >&2; return 2; }
+	# builds named *vk* run the Vulkan backend, with Khronos validation
+	case "$1" in
+	*vk*) Q3H_CMD+=(+set r_glDriver vulkan +set r_vkValidation 1) ;;
+	esac
+}
+
+# q3h_vkcheck LOG [require] -> for a Vulkan run, print the validation
+# layer's message counts; fail on any error, and with "require", also if
+# validation was not on. Nothing to check for GL runs.
+q3h_vkcheck() {
+	grep -aq '^q3vk: ' "$1" 2>/dev/null || return 0
+	local e w on=off
+	e=$(grep -ac '^VK VALIDATION ERROR' "$1" || true)
+	w=$(grep -ac '^VK validation warning' "$1" || true)
+	grep -aq '^q3vk: Khronos validation layer enabled' "$1" && on=on
+	echo "vulkan: validation $on, $e errors, $w warnings ($(grep -a -m1 '^q3vk: device' "$1" | sed 's/^q3vk: //'))"
+	[ "$e" = 0 ] || return 1
+	[ "${2:-}" != require ] || [ $on = on ]
 }
 
 # q3h_server BUILD -> sets Q3H_CMD (array) and Q3H_BASE for the dedicated server.
@@ -88,6 +106,10 @@ q3h_display() {
 		export DISPLAY=${DISPLAY:-:0}
 		return
 	fi
+	# Vulkan on the headless server: lavapipe, the CPU driver from the same
+	# Mesa as llvmpipe
+	export VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json
+	export VK_ICD_FILENAMES=$VK_DRIVER_FILES
 	local n
 	for n in $(seq 57 90); do
 		[ -e /tmp/.X11-unix/X$n ] || [ -e /tmp/.X$n-lock ] && continue

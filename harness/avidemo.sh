@@ -19,4 +19,6 @@ set -e
 n=$(ls "$H/home/baseq3/screenshots" 2>/dev/null | wc -l)
 echo "avidemo $BUILD -> $RUN: exit $rc, $n frames"
 grep -m3 'GL_RENDERER' "$H/home/baseq3/qconsole.log" | tail -1 || true
-[ "$rc" = 0 ] && [ "$n" -gt 0 ]
+vk=0
+q3h_vkcheck "$H/stdout.log" require || vk=1
+[ "$rc" = 0 ] && [ "$n" -gt 0 ] && [ $vk = 0 ]

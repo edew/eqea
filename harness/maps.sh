@@ -37,7 +37,10 @@ for m in $MAPS; do
 	grep -aq "entered the game" "$L" 2>/dev/null || st="FAIL(not in game)"
 	[ "$st" = PASS ] || fail=1
 	echo "$m $st"
-	grep -aiE "$PAT" "$L" 2>/dev/null | sed "s/^/  /" || true
+	# the Vulkan backend's own lines are checked by q3h_vkcheck, not compared
+	q3h_vkcheck "$H/stdout.log" require >"$H/vkcheck.txt" || { echo "$m FAIL(vulkan validation)"; fail=1; }
+	grep -av '^q3vk: \|^VK VALIDATION ERROR\|^VK validation warning' "$L" 2>/dev/null |
+		grep -aiE "$PAT" | sed "s/^/  /" || true
 done >"$O/summary.txt"
 grep -v '^  ' "$O/summary.txt" | sort | uniq -c -f1 | sed 's/^ */  /' | awk '{print "  "$1, $3}' | sort -u
 echo "maps $BUILD -> $RUN: $(grep -c ' PASS$' "$O/summary.txt") of $(grep -vc '^  ' "$O/summary.txt") loaded"
