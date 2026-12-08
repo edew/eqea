@@ -4,9 +4,6 @@
 // file: the package name picks MISSIONPACK, which adds cg_newdraw.c and
 // code/ui/ui_shared.c, as CMakeLists.txt does.
 //
-// cg_main.c's vmMain is renamed vmMain_c: the module's vmMain is Rust
-// (cg_main.rs) and forwards to it until cg_main.c is ported.
-//
 // The lists shrink as files are ported; when they are empty no C is left.
 //
 // A file one of q3ref-cgame/ub-patches/*-cgame-* or *-ui-* patches (the
@@ -15,7 +12,6 @@
 // compares defined behaviour while the file is still C.
 const C_FILES: &[&str] = &[
     "cg_draw.c",
-    "cg_main.c",
     "cg_weapons.c",
 ];
 /// Missionpack only (code/cgame)
@@ -86,8 +82,7 @@ fn main() {
         .flag("-fwrapv")
         .flag("-w")
         .opt_level(2)
-        .define("NDEBUG", None)
-        .define("vmMain", "vmMain_c");
+        .define("NDEBUG", None);
     if mp {
         b.define("MISSIONPACK", None);
     }
