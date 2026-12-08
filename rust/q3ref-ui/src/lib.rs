@@ -20,9 +20,10 @@ const RTLD_LOCAL: c_int = 0;
 const RTLD_DEEPBIND: c_int = 8;
 
 /// A module pair the tests compare: the C reference build.rs builds and
-/// the Rust port cargo builds as a dev-dependency. LOCKSTEP_MODULE picks
-/// one by name (default "q3ui"); a second module is one more entry here
-/// and in build.rs's MODULES.
+/// the Rust port cargo builds as a dev-dependency. Each test picks its own
+/// with select_target (lockstep.rs q3ui, lockstep_mp.rs mpui: the scripts
+/// are the modules' own); a second module is one more entry here and in
+/// build.rs's MODULES.
 pub struct Target {
     pub name: &'static str,
     /// in OUT_DIR (build.rs)
@@ -69,10 +70,9 @@ fn named(n: &str) -> &'static Target {
     })
 }
 
-/// The target of this test process: the one select_target chose, else the
-/// one LOCKSTEP_MODULE names (default q3ui).
+/// The target of this test process: the one select_target chose, else q3ui.
 pub fn target() -> &'static Target {
-    TARGET.get_or_init(|| named(&std::env::var("LOCKSTEP_MODULE").unwrap_or_else(|_| "q3ui".into())))
+    TARGET.get_or_init(|| named("q3ui"))
 }
 
 /// Fixes the target of this test process (a test of one module calls it

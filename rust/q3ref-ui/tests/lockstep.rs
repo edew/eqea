@@ -38,14 +38,11 @@
 //! LOCKSTEP_CASE (run only that case), LOCKSTEP_STATE (call: compare the
 //! state after every module call, the default; step: after every step),
 //! LOCKSTEP_VERBOSE=1 (each step; 2: with all calls and syscalls),
-//! LOCKSTEP_MODULE (the module pair, q3ref_ui::TARGETS; default q3ui).
+//! LOCKSTEP_C_SO (another build of the C module, e.g. with gcov).
 //!
-//! A second module: its C in build.rs's MODULES, the pair in
-//! q3ref_ui::TARGETS, its crate a dev-dependency. The host (syscalls, the
-//! engine's state) and the state comparison are the module's own only
-//! where they say so; the script (setup, next_act, act) is q3_ui's menus
-//! and console commands, and wants a branch on q3ref_ui::target().name for
-//! another module's.
+//! The script (setup, next_act, act, screen) is q3_ui's menus and console
+//! commands: this test always runs the q3ui pair. missionpack's ui has its
+//! own script, lockstep_mp.rs, on the same host, native and state modules.
 
 #![allow(static_mut_refs, clippy::missing_safety_doc, clippy::too_many_arguments)]
 
@@ -726,6 +723,7 @@ unsafe fn both(p: &mut Pair, st: &State, what: &str, check_state: bool, f: &dyn 
 
 #[test]
 fn lockstep() {
+    q3ref_ui::select_target("q3ui");
     let Some(paks) = paks_dir() else {
         eprintln!("pak0.pk3 not found (Q3H_PAKS): lockstep skipped");
         return;

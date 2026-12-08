@@ -733,8 +733,12 @@ unsafe fn both(p: &mut Pair, st: &State, what: &str, check_state: bool, f: &dyn 
         f(h);
         IN_CALL = false;
         if let Some((sig, pc)) = CRASH.take() {
-            let func = h.part.func_containing(pc).unwrap_or("?").to_string();
-            h.note(format!("crash: signal {sig} in {func}"));
+            // compared: the signal (and every call before it), not the
+            // function: the Rust module's int division faults in c_div's
+            // raise(), in libc, where the C's idiv faults in the function.
+            let func = h.part.func_containing(pc).unwrap_or("? (outside the module)");
+            eprintln!("{what}: {} module: signal {sig} in {func}", h.part.label);
+            h.note(format!("crash: signal {sig}"));
         }
     }
     if let Some(d) = diff_events(&p.c.events, &p.r.events) {
