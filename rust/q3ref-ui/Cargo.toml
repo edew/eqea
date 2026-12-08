@@ -1,0 +1,19 @@
+[package]
+name = "q3ref-ui"
+version = "0.1.0"
+description = "id's q3_ui module C (upstream/code/q3_ui plus upstream-patches), built for comparison tests of q3ui only"
+edition.workspace = true
+license.workspace = true
+publish = false
+build = "build.rs"
+
+[dependencies]
+
+[dev-dependencies]
+q3ui = { path = "../q3ui" }
+qcommon = { path = "../qcommon" }
+q3ref = { path = "../q3ref" }
+gimli = { version = "0.31", default-features = false, features = ["read", "std"] }
+
+[build-dependencies]
+cc = "1"
