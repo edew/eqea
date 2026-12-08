@@ -7,7 +7,7 @@
 // exports only the Rust module's own symbols.
 //
 // The list shrinks as files are ported; when it is empty no C is left.
-const C_FILES: &[&str] = &["ui_main.c", "ui_players.c", "ui_shared.c"];
+const C_FILES: &[&str] = &["ui_main.c", "ui_shared.c"];
 
 fn main() {
     // bg_public.h's and ui_shared.h's missionpack variants (rust/q3bg,

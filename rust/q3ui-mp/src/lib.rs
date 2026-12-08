@@ -91,6 +91,8 @@ pub mod ui_atoms;
 pub use ui_atoms::*;
 pub mod ui_gameinfo;
 pub use ui_gameinfo::*;
+pub mod ui_players;
+pub use ui_players::*;
 
 // ---- C integer division as x86-64 does it ----
 

@@ -621,7 +621,6 @@ extern "C" {
     pub static mut menu_out_sound: sfxHandle_t;
     pub static mut menu_buzz_sound: sfxHandle_t;
     pub static mut menu_null_sound: sfxHandle_t;
-    pub static mut weaponChangeSound: sfxHandle_t;
     pub static mut menu_text_color: vec4_t;
     pub static mut menu_grayed_color: vec4_t;
     pub static mut menu_dark_color: vec4_t;
@@ -782,35 +781,6 @@ extern "C" {
     pub fn UI_GraphicsOptionsMenu();
     pub fn GraphicsOptions_Cache();
     pub fn DriverInfo_Cache();
-    pub fn UI_DrawPlayer(
-        x: f32,
-        y: f32,
-        w: f32,
-        h: f32,
-        pi: *mut playerInfo_t,
-        time: c_int,
-    );
-    pub fn UI_PlayerInfo_SetModel(
-        pi: *mut playerInfo_t,
-        model: *const c_char,
-        headmodel: *const c_char,
-        teamName: *mut c_char,
-    );
-    pub fn UI_PlayerInfo_SetInfo(
-        pi: *mut playerInfo_t,
-        legsAnim: c_int,
-        torsoAnim: c_int,
-        viewAngles: *mut vec_t,
-        moveAngles: *mut vec_t,
-        weaponNum: weapon_t,
-        chat: qboolean,
-    );
-    pub fn UI_RegisterClientModelname(
-        pi: *mut playerInfo_t,
-        modelSkinName: *const c_char,
-        headName: *const c_char,
-        teamName: *const c_char,
-    ) -> qboolean;
     pub static mut uiInfo: uiInfo_t;
     pub fn UI_Init();
     pub fn UI_KeyEvent(key: c_int);
