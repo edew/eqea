@@ -42,13 +42,24 @@ pub fn lock() -> MutexGuard<'static, ()> {
     LOCK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// test_init and the pak file system; false without the paks.
+/// A file system a test installs in place of the plain paks (for example
+/// the paks with extra files over them), set before [`Renderers::init`].
+pub static mut FS_OVERRIDE: Option<(oracle::FsRead, oracle::FsList)> = None;
+
+/// test_init and the pak file system (or [`FS_OVERRIDE`]); false without
+/// the paks.
 pub fn setup() -> bool {
     unsafe { oracle::test_init() };
     if std::env::var_os("TEST_RENDERER_ECHO").is_some() {
         unsafe { oracle::test_echo = 1 };
     }
-    oracle::pak::install()
+    if !oracle::pak::install() {
+        return false;
+    }
+    if let Some((read, list)) = unsafe { FS_OVERRIDE } {
+        unsafe { oracle::test_set_fs(Some(read), Some(list)) };
+    }
+    true
 }
 
 pub fn cstr(s: &str) -> CString {
