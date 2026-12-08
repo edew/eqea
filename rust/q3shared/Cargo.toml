@@ -1,0 +1,10 @@
+[package]
+name = "q3shared"
+version = "0.1.0"
+description = "q_shared.c and q_math.c in Rust: the support routines the engine and every game module share"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+path = "src/lib.rs"

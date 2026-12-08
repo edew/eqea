@@ -1,0 +1,114 @@
+# Porting the C to Rust: conventions
+
+Every C file left in `code/` is being ported to Rust, so that no C remains
+outside `upstream/` (id's original, a submodule) and the test oracles. This
+file is the rulebook for every port, by hand or by an agent. The overall
+brief is `build/rust-port-brief.md` (not in git).
+
+## What a port is
+
+A port is **faithful**: the same behaviour as the C, function by function,
+written against the C line by line so a reader can check one against the
+other. It is not a redesign. Keep id's names (functions, globals, struct
+fields) so the C and the Rust can be compared.
+
+- **Where the C is defined, match it exactly**, including the odd parts:
+  float arithmetic, the order of operations, signed `char`, wrap-around,
+  the values left in buffers.
+- **Where the C is undefined** (buffer overruns, reads past the end, use
+  after free, signed overflow that `-fwrapv` does not cover, uninitialised
+  reads), stop at the bound instead: clamp, refuse, or `Com_Error` as the
+  nearest defined behaviour. Write down each case in the module's doc
+  comment and in the port report ("found in the C").
+- **unsafe is fine** at FFI seams and where the C's data structures are
+  shared with code still in C (raw pointers into C structs, `static mut`
+  globals). Shrink it later; don't contort a port to avoid it.
+
+## Mechanics
+
+- **Crates.** `rust/q3shared` has `q_shared.c` and `q_math.c` (shared by the
+  engine and every game module), the `variadic!` macro, `c_ftoi`/`c_dtoi`
+  and the libc declarations (`q3shared::libc`). New subsystems get their
+  own crate (`rust/q3botlib`, `rust/q3game`, ...) depending on `q3shared`.
+  Don't edit another port's crate or `CMakeLists.txt` unless your task
+  says so; the integrating session wires crates into the build.
+- **Exports.** A function the remaining C calls is
+  `#[no_mangle] pub unsafe extern "C" fn Name(..)` with the C's exact
+  signature (`c_int` for `int` and `qboolean`, `*mut c_char` for `char *`,
+  `isize` for `intptr_t`, `f32` for `float`, `*mut f32` for `vec3_t`
+  parameters). Globals the C reads are `#[no_mangle] pub static mut`.
+- **Structs** shared with C (or with a QVM, or on the wire, or in a file)
+  are `#[repr(C)]` with the C's exact layout. Either generate them with
+  bindgen from the headers in `code/` at build time (see
+  `rust/qcommon/build.rs`) or write them by hand with a test that checks
+  `size_of`/`offset_of` against the C (`code/qcommon/q_struct_sizes.c`
+  lists the sizes that must not change). Headers in `code/` will be
+  deleted at the end, so hand-written structs (checked by tests against
+  the oracle's headers) are the long-term form.
+- **Calling C variadics** (`Com_Printf`, `Com_Error`, `va`, `Com_sprintf`)
+  from Rust is ordinary: `Com_Printf(c"%s: %i\n".as_ptr(), name, n)`. Pass
+  `c_int` for `%i`, `f64` for `%f`, `*const c_char` for `%s`. Never pass a
+  caller-supplied string as the format.
+- **Defining a C variadic** (stable Rust cannot): `q3shared::variadic!`
+  makes a naked x86-64 entry point that builds a `va_list` and calls your
+  Rust function with the named arguments plus a `VaList`; format it with
+  `q3shared::libc::vsnprintf` or read arguments with `VaListRaw::arg_i64`
+  / `arg_f64`. See `rust/q3shared/src/variadic.rs` and `q_shared.rs`.
+- **Floats.** f32 stays f32. Where the C mixes in a double (`sin`, `sqrt`,
+  `atan2`, `M_PI`, a `0.5` literal, a double variable), widen to f64 at the
+  same point and narrow (`as f32`) where the C stores to a float. libm
+  calls are glibc's through `f64::sin` etc. `(int)x` is `q3shared::c_ftoi`
+  / `c_dtoi` (x86 gives INT_MIN for NaN and out of range), never `as i32`
+  (which saturates). `(unsigned char)f` is `c_ftoi(f) as u8`.
+- **Integers.** C `int` arithmetic is `-fwrapv`: use `wrapping_*`. `char` is
+  signed (`-fsigned-char`): read bytes as `i8`/`c_char`, so bytes from 0x80
+  up are negative, as in the C. `tolower`/`toupper`/`atoi`/`atof`/`strtol`
+  and printf-style formatting go through libc so they match exactly.
+- **Errors.** `Com_Error(ERR_DROP, ..)` does not return: it unwinds to the
+  frame with a longjmp. So **no `Mutex`, `RefCell` borrow, or other guard
+  may be held across a call that can reach `Com_Error`**, and avoid owning
+  heap values (Vec, Box) across such calls (they would leak). Use
+  `static mut` and plain data, as the C does.
+- **Formatting the output text**: keep every printed string byte for byte;
+  the harness compares console logs with id's binaries.
+
+## Checks
+
+Each port is checked before it is committed:
+
+1. **Differential tests**: the original C, built from `upstream/code` with
+   `upstream-patches/*.patch` applied and its exported names prefixed (see
+   `rust/q3ref`: `build.rs` and `src/rename.h`), runs side by side with the
+   port on generated input (proptest; `PROPTEST_RNG_SEED` fixes the seed).
+   Compare return values, output buffers, global state and printed text.
+   A new subsystem with lots of C may get its own oracle crate (e.g.
+   `rust/q3ref-botlib`) built the same way, so ports don't collide in
+   `q3ref`. If the tree's C differs from upstream, add a patch to
+   `upstream-patches/` (`diff -u`, paths `a/code/..` and `b/code/..`) and
+   check the patched copy is byte-identical to the tree's file.
+2. **Planted bugs**: change the port in small ways (an operator, a bound, a
+   constant), one at a time, and show the tests catch each. Record caught
+   out of planted, and explain any survivor (equivalent or not).
+3. **Gate** (`harness/gate.sh x64-vk`) and a bot match
+   (`harness/botmatch.sh`), run by the integrating session once the port is
+   wired into the build.
+
+## Resources: the machine is the user's desktop
+
+- Run **every** heavy job (cargo build/test/clippy, ninja, game runs,
+  mutant runs) through `harness/heavy.sh`, which caps memory at 8 GB with
+  no swap and takes a machine-wide lock so only one heavy job runs at a
+  time. Other sessions share the lock: expect to wait.
+  `harness/heavy.sh cargo test -j 6 -p q3shared` (from `rust/`).
+- `cargo -j 6`, `RUST_TEST_THREADS=4`. Keep proptest generators small
+  (a parallel sweep with 1.8 GB generators once crashed the desktop).
+- Game runs only on Xvfb (the harness does this), never on the desktop.
+  Always `+set fs_homepath <scratch dir>`. Never write to the Steam install
+  or `~/.q3a`. Never commit game data, demos or id's binaries.
+- No sudo. If a package is needed, stop and say which (`apt install ...`).
+
+## Git
+
+Commit only your own files, with `git add <paths>` (never `git add -A`):
+other sessions work in the same checkout. No pushes, no branch switches,
+no stash, no reset, and never touch the `upstream/` submodule.

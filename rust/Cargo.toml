@@ -1,5 +1,5 @@
 [workspace]
-members = ["q3vk", "qcommon", "q3ref", "q3client", "q3server"]
+members = ["q3vk", "qcommon", "q3ref", "q3client", "q3server", "q3shared"]
 resolver = "2"
 
 [workspace.package]

@@ -387,6 +387,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "q3shared"
+version = "0.1.0"
+
+[[package]]
 name = "q3vk"
 version = "0.1.0"
 dependencies = [
