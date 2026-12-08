@@ -19,7 +19,7 @@ trap cleanup EXIT
 q3h_server "$SB"
 ( cd "$Q3H_BASE" && exec timeout -k 5 120 "${Q3H_CMD[@]}" +set fs_basepath "$Q3H_BASE" \
 	+set fs_homepath "$O/server" +set logfile 2 +set dedicated 1 +set sv_pure 1 \
-	+set net_port "$PORT" +set vm_game 2 +set g_log games.log +set bot_enable 1 \
+	+set net_port "$PORT" +set vm_game "$Q3H_VM_GAME" +set g_log games.log +set bot_enable 1 \
 	+map q3dm17 +addbot sarge 1 ) </dev/null >"$O/server/stdout.log" 2>&1 &
 SRVPID=$!
 SL=$O/server/baseq3/qconsole.log

@@ -19,7 +19,8 @@ Q3H_SNIPER=$Q3H_STEAM/SteamLinuxRuntime_sniper/run
 Q3H_BASEPATH=$Q3H_OUT/basepath
 
 # The same cvars for every client run: 640x480 windowed, no sound, no DGA
-# (it does not work under XWayland), the shipped QVMs, no downloads.
+# (it does not work under XWayland), no downloads. (Which VMs run is set
+# per build in q3h_client: the shipped QVMs, or Q3H_NATIVE's modules.)
 Q3H_CLIENT_CVARS=(
 	+set logfile 2
 	+set s_initsound 0
@@ -27,10 +28,31 @@ Q3H_CLIENT_CVARS=(
 	+set r_mode 3
 	+set in_dgamouse 0
 	+set in_mouse 0
-	+set vm_cgame 2 +set vm_game 2 +set vm_ui 2
 	+set cl_allowDownload 0
 	+set com_introplayed 1
 )
+
+# Q3H_NATIVE="ui cgame game" (any of them): our builds load those modules
+# natively (vm_X 0) from build/NAME/baseq3/*x86_64.so instead of the shipped
+# QVMs, through a basepath of their own (build/NAME/harness-base). The
+# reference always runs the QVMs.
+Q3H_NATIVE=${Q3H_NATIVE:-}
+# q3h_vm_cvars BUILD -> the +set vm_* arguments for BUILD (QVMs for ref)
+q3h_vm_cvars() {
+	local m ui=2 cgame=2 game=2
+	if [ "$1" != ref ]; then
+		for m in $Q3H_NATIVE; do
+			case $m in
+			ui) ui=0 ;;
+			cgame) cgame=0 ;;
+			game) game=0 ;;
+			*) echo "harness: Q3H_NATIVE: unknown module $m" >&2; exit 2 ;;
+			esac
+		done
+	fi
+	Q3H_VM_GAME=$game
+	Q3H_VM_CVARS=(+set vm_cgame "$cgame" +set vm_game "$game" +set vm_ui "$ui")
+}
 
 mkdir -p "$Q3H_OUT"
 
@@ -42,6 +64,25 @@ q3h_basepath() {
 			ln -sf "$p" "$Q3H_BASEPATH/baseq3/"
 		done
 	fi
+}
+
+# q3h_native_basepath BUILD -> Q3H_BASE: the paks plus BUILD's native modules
+# named in Q3H_NATIVE (the plain shared basepath when it is empty)
+q3h_native_basepath() {
+	Q3H_BASE=$Q3H_BASEPATH
+	[ -n "$Q3H_NATIVE" ] || return 0
+	Q3H_BASE=$Q3H_ROOT/build/$1/harness-base
+	rm -rf "$Q3H_BASE"
+	mkdir -p "$Q3H_BASE/baseq3"
+	local p m so
+	for p in "$Q3H_PAKS"/pak?.pk3; do
+		ln -sf "$p" "$Q3H_BASE/baseq3/"
+	done
+	for m in $Q3H_NATIVE; do
+		case $m in game) so=qagamex86_64.so ;; *) so=${m}x86_64.so ;; esac
+		[ -e "$Q3H_ROOT/build/$1/baseq3/$so" ] || { echo "missing build/$1/baseq3/$so" >&2; return 2; }
+		ln -sf "$Q3H_ROOT/build/$1/baseq3/$so" "$Q3H_BASE/baseq3/$so"
+	done
 }
 
 # One game run at a time, whichever heavy-job slot it is in: game runs use
@@ -80,7 +121,7 @@ q3h_client() {
 	*)
 		# any CMake build directory under build/
 		q3h_basepath
-		Q3H_BASE=$Q3H_BASEPATH
+		q3h_native_basepath "$1"
 		Q3H_CMD=("$Q3H_ROOT/build/$1/quake3")
 		;;
 	esac
@@ -91,6 +132,8 @@ q3h_client() {
 	*) Q3H_CMD+=(+set r_vkValidation 1) ;;
 	esac
 	Q3H_CMD+=(+set net_port "$Q3H_PORT_CLIENT")
+	q3h_vm_cvars "$1"
+	Q3H_CMD+=("${Q3H_VM_CVARS[@]}")
 }
 
 # q3h_vkcheck LOG [require] -> for a Vulkan run, print the validation
@@ -118,12 +161,13 @@ q3h_server() {
 	*)
 		# any CMake build directory under build/
 		q3h_basepath
-		Q3H_BASE=$Q3H_BASEPATH
+		q3h_native_basepath "$1"
 		Q3H_CMD=("$Q3H_ROOT/build/$1/q3ded")
 		;;
 	esac
 	[ -e "${Q3H_CMD[-1]}" ] || { echo "missing ${Q3H_CMD[-1]}" >&2; return 2; }
 	Q3H_CMD+=(+set net_port "$Q3H_PORT_SERVER")
+	q3h_vm_cvars "$1"
 }
 
 # Headless X server (llvmpipe) so image runs are deterministic and do not put

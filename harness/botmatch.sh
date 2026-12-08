@@ -32,7 +32,7 @@ LIMIT=$((MIN * 60 + 180))
 q3h_server "$B"
 ( cd "$Q3H_BASE" && exec timeout -k 5 $LIMIT "${Q3H_CMD[@]}" +set fs_basepath "$Q3H_BASE" \
 	+set fs_homepath "$O/server" +set logfile 2 +set dedicated 1 +set sv_pure 1 \
-	+set net_port "$PORT" +set vm_game 2 +set g_log games.log +set bot_enable 1 \
+	+set net_port "$PORT" +set vm_game "$Q3H_VM_GAME" +set g_log games.log +set bot_enable 1 \
 	+set fraglimit 0 +set timelimit "$MIN" +set g_doWarmup 0 \
 	+map "$MAP" +set nextmap quit \
 	+addbot sarge 4 +addbot doom 4 +addbot major 3 +addbot visor 3 +addbot anarki 2 \

@@ -10,13 +10,17 @@ fn patched_upstream_equals_tree() {
     let tree = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../code");
     let oracle = q3ref_ui::oracle_dir().join("code");
     let mut files: Vec<String> = Vec::new();
-    for e in std::fs::read_dir(tree.join("q3_ui")).unwrap() {
-        let n = e.unwrap().file_name().into_string().unwrap();
-        if n.ends_with(".c") || n.ends_with(".h") {
-            files.push(format!("q3_ui/{n}"));
+    // code/q3_ui itself is gone since the module is all Rust (rust/q3ui);
+    // the shared files it was built with are still compared
+    if tree.join("q3_ui").is_dir() {
+        for e in std::fs::read_dir(tree.join("q3_ui")).unwrap() {
+            let n = e.unwrap().file_name().into_string().unwrap();
+            if n.ends_with(".c") || n.ends_with(".h") {
+                files.push(format!("q3_ui/{n}"));
+            }
         }
+        assert_eq!(files.iter().filter(|f| f.ends_with(".c")).count(), 40);
     }
-    assert_eq!(files.iter().filter(|f| f.ends_with(".c")).count(), 40);
     for f in [
         "ui/ui_syscalls.c", "ui/ui_local.h", "ui/ui_shared.h", "ui/ui_public.h", "ui/keycodes.h", "game/q_shared.h",
         "game/bg_public.h", "game/bg_misc.c", "game/surfaceflags.h",

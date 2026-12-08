@@ -30,6 +30,10 @@ differential tests' C reference is built from `upstream/code` plus
 | `gate.sh BUILD` | All of the above against the reference captures. |
 | `botmatch.sh BUILD RUN [MIN] [MAP]` | A pure server with five bots plays to the timelimit with a client connected; with `x64-asan`, any ASan/UBSan report fails it. |
 
+Timedemo fps from `gate.sh` or any `Q3H_LANE=long` job is not a benchmark: the long lane runs at `CPUWeight=idle`, so other jobs starve it. Measure fps in the quick lane, builds alternated back to back.
+
+`Q3H_NATIVE="ui cgame game"` (any subset): our builds load those modules natively (`vm_X 0`) from `build/BUILD/baseq3/*x86_64.so`, through a basepath of their own (`build/BUILD/harness-base`); the reference always runs the shipped QVMs. E.g. `Q3H_NATIVE=ui harness/gate.sh x64-vk`.
+
 Image runs use a private Xvfb (Mesa llvmpipe) by default: deterministic and
 no windows on the desktop. `Q3H_DISPLAY=host` uses `$DISPLAY` (the GPU).
 

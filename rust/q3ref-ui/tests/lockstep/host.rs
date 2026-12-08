@@ -128,7 +128,7 @@ pub struct Keys {
 pub fn keys() -> &'static Keys {
     static K: std::sync::OnceLock<Keys> = std::sync::OnceLock::new();
     K.get_or_init(|| {
-        let h = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../code/q3_ui/keycodes.h"));
+        let h = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../upstream/code/q3_ui/keycodes.h"));
         let body = &h[h.find("typedef enum {").unwrap() + 14..h.find("} keyNum_t;").unwrap()];
         let mut value = HashMap::new();
         let mut v = 0;

@@ -28,7 +28,7 @@ PY
 q3h_server "$SB"
 ( cd "$Q3H_BASE" && exec timeout -k 5 300 "${Q3H_CMD[@]}" +set fs_basepath "$Q3H_BASE" \
 	+set fs_homepath "$O/server" +set logfile 2 +set dedicated 1 +set sv_pure 1 \
-	+set sv_allowDownload 1 +set fs_game harnessmod +set net_port "$PORT" +set vm_game 2 +map q3dm17 \
+	+set sv_allowDownload 1 +set fs_game harnessmod +set net_port "$PORT" +set vm_game "$Q3H_VM_GAME" +map q3dm17 \
 	) </dev/null >"$O/server/stdout.log" 2>&1 &
 SRVPID=$!
 SL=$O/server/harnessmod/qconsole.log

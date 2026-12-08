@@ -190,16 +190,6 @@ set(GAME
 	g_utils g_weapon)
 list(TRANSFORM GAME PREPEND game/)
 list(TRANSFORM GAME APPEND .c)
-set(Q3UI
-	ui_addbots ui_atoms ui_cdkey ui_cinematics ui_confirm ui_connect
-	ui_controls2 ui_credits ui_demo2 ui_display ui_gameinfo ui_ingame
-	ui_loadconfig ui_main ui_menu ui_mfield ui_mods ui_network ui_options
-	ui_playermodel ui_players ui_playersettings ui_preferences ui_qmenu
-	ui_removebots ui_saveconfig ui_serverinfo ui_servers2 ui_setup ui_sound
-	ui_sparena ui_specifyserver ui_splevel ui_sppostgame ui_spreset ui_spskill
-	ui_startserver ui_team ui_teamorders ui_video)
-list(TRANSFORM Q3UI PREPEND q3_ui/)
-list(TRANSFORM Q3UI APPEND .c)
 set(MPUI ui/ui_atoms.c ui/ui_gameinfo.c ui/ui_main.c ui/ui_players.c ui/ui_shared.c ui/ui_util.c)
 
 function(q3_module name dir)
@@ -214,9 +204,25 @@ function(q3_module name dir)
 	endif()
 endfunction()
 
+# q3_rust_module(CRATE NAME DIR): a game module that is all Rust: cargo
+# builds CRATE's cdylib, installed as DIR/NAMEx86_64.so like q3_module's.
+function(q3_rust_module crate name dir)
+	set(lib ${Q3_CARGO_TARGET_DIR}/${Q3_CARGO_PROFILE}/lib${crate}.so)
+	set(out ${CMAKE_BINARY_DIR}/${dir}/${name}${Q3_ARCH}.so)
+	add_custom_command(OUTPUT ${out}
+		COMMAND ${CMAKE_COMMAND} -E env CARGO_TARGET_DIR=${Q3_CARGO_TARGET_DIR}
+			${Q3_CARGO} build --manifest-path ${CMAKE_SOURCE_DIR}/rust/Cargo.toml
+			-p ${crate} --lib ${Q3_CARGO_FLAG}
+		COMMAND ${CMAKE_COMMAND} -E copy ${lib} ${out}
+		DEPENDS ${Q3_RUST_DEPENDS}
+		COMMENT "Building ${crate} (cargo, ${Q3_CARGO_PROFILE}) as ${dir}/${name}${Q3_ARCH}.so"
+		USES_TERMINAL VERBATIM)
+	add_custom_target(${name}_${dir} ALL DEPENDS ${out})
+endfunction()
+
 q3_module(qagame baseq3 ${GAME} ${BG})
 q3_module(cgame baseq3 ${CGAME} ${BG})
-q3_module(ui baseq3 ${Q3UI} ui/ui_syscalls.c game/bg_misc.c)
+q3_rust_module(q3ui ui baseq3)
 q3_module(qagame missionpack ${GAME} ${BG})
 q3_module(cgame missionpack ${CGAME} cgame/cg_newdraw.c ui/ui_shared.c ${BG})
 q3_module(ui missionpack ${MPUI} ui/ui_syscalls.c game/bg_misc.c)
