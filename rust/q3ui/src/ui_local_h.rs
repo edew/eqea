@@ -1,4 +1,4 @@
-//! code/q3_ui/ui_local.h: the q3_ui types (menus, items, uiStatic_t, playerInfo_t) and the declarations of every q3_ui function and global. While a C file is not ported its functions and globals are declared here; porting it removes them.
+//! code/q3_ui/ui_local.h: the q3_ui types (menus, items, uiStatic_t, playerInfo_t) and constants. The functions and globals it declares are defined in the modules of the C files that define them.
 //!
 //! Generated from the C header with bindgen 0.73 (once, then kept here as
 //! source), so the layouts are the C's. C enums are `c_int` with one
@@ -260,42 +260,8 @@ pub const AWARD_PERFECT: awardType_t = 5;
 /// ui_gameinfo.c
 ///
 pub type awardType_t = c_int;
-extern "C" {
-    pub static mut ui_cdkey: vmCvar_t;
-    pub fn Menu_Focus(m: *mut menucommon_s);
-    pub static mut menu_grayed_color: vec4_t;
-    pub static mut menu_dark_color: vec4_t;
-    pub static mut menu_highlight_color: vec4_t;
-    pub static mut menu_red_color: vec4_t;
-    pub static mut menu_black_color: vec4_t;
-    pub static mut name_color: vec4_t;
-    pub static mut list_color: vec4_t;
-    ///
-    /// ui_specifyleague.c
-    ///
-    pub fn UI_SpecifyLeagueMenu();
-    pub fn SpecifyLeague_Cache();
-    ///
-    /// ui_rankings.c
-    ///
-    pub fn Rankings_DrawText(self_: *mut c_void);
-    pub fn Rankings_DrawName(self_: *mut c_void);
-    pub fn Rankings_DrawPassword(self_: *mut c_void);
-    pub fn Rankings_Cache();
-    pub fn UI_RankingsMenu();
-    ///
-    /// ui_login.c
-    ///
-    pub fn Login_Cache();
-    pub fn UI_LoginMenu();
-    ///
-    /// ui_signup.c
-    ///
-    pub fn Signup_Cache();
-    pub fn UI_SignupMenu();
-    ///
-    /// ui_rankstatus.c
-    ///
-    pub fn RankStatus_Cache();
-    pub fn UI_RankStatusMenu();
-}
+// ui_local.h also declares functions and globals that no q3_ui file defines
+// (ui_cdkey, Menu_Focus, the menu_*_color vectors, and the menus of
+// ui_specifyleague.c, ui_rankings.c, ui_login.c, ui_signup.c and
+// ui_rankstatus.c, which are not part of q3_ui). Nothing uses them, so they
+// are left out.

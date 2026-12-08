@@ -1,5 +1,6 @@
 //! The baseq3 user interface module (q3_ui), loaded by the engine with
-//! `vm_ui 0` as uix86_64.so, ported from code/q3_ui one C file at a time.
+//! `vm_ui 0` as uix86_64.so, ported from code/q3_ui (all 40 files; no C is
+//! left in the module).
 //!
 //! Conventions (as rust/q3game's; see rust/PORTING.md for the general rules):
 //! - Every C file is one module with the C file's name; every C header is
@@ -12,11 +13,7 @@
 //!   with external linkage are `#[no_mangle] pub static mut`; a `static`
 //!   global is a private `static mut` with the C's name (the lockstep test
 //!   finds both by name in the symbol table). The engine needs only
-//!   dllEntry and vmMain; the rest are exported so the C still in the
-//!   module links against them.
-//! - While a C file is not ported it is compiled into the module (build.rs
-//!   lists them) and its functions and globals are the `extern "C"`
-//!   declarations in ui_local_h. Porting a file removes them there.
+//!   dllEntry and vmMain; the rest are exported as the C exports them.
 //! - A variadic function defined here (Com_Printf, ...) is defined with
 //!   `q3shared::variadic!` inside a private submodule, and Rust calls it
 //!   through the header's `extern "C"` declaration, which stays.
@@ -67,7 +64,7 @@ pub use q_shared_h::{
 // ui_local.h's #undef / #define of ui_public.h's
 pub use ui_local_h::UI_API_VERSION;
 
-// ---- the C files, ported ----
+// ---- the C files ----
 #[path = "../../q3bg/bg_misc.rs"]
 pub mod bg_misc;
 pub use bg_misc::*;

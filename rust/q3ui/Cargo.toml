@@ -13,5 +13,3 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 q3shared = { path = "../q3shared" }
 
-[build-dependencies]
-cc = "1"
