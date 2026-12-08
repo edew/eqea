@@ -389,16 +389,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "q3cl"
-version = "0.1.0"
-dependencies = [
- "proptest",
- "q3ref-client",
- "q3shared",
- "qcommon",
-]
-
-[[package]]
 name = "q3cgame"
 version = "0.1.0"
 dependencies = [
@@ -412,6 +402,16 @@ version = "0.1.0"
 dependencies = [
  "cc",
  "q3shared",
+]
+
+[[package]]
+name = "q3cl"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "q3ref-client",
+ "q3shared",
+ "qcommon",
 ]
 
 [[package]]
@@ -496,6 +496,18 @@ name = "q3ref-botlib"
 version = "0.1.0"
 dependencies = [
  "cc",
+]
+
+[[package]]
+name = "q3ref-cgame"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "q3botlib",
+ "q3cgame",
+ "q3cgame-mp",
+ "q3ref",
+ "qcommon",
 ]
 
 [[package]]

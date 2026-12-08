@@ -1,0 +1,20 @@
+[package]
+name = "q3ref-cgame"
+version = "0.1.0"
+description = "id's cgame module C (upstream/code/cgame plus upstream-patches), built for comparison tests of q3cgame only"
+edition.workspace = true
+license.workspace = true
+publish = false
+build = "build.rs"
+
+[dependencies]
+
+[dev-dependencies]
+q3cgame = { path = "../q3cgame" }
+q3cgame-mp = { path = "../q3cgame-mp" }
+qcommon = { path = "../qcommon" }
+q3ref = { path = "../q3ref" }
+q3botlib = { path = "../q3botlib" }
+
+[build-dependencies]
+cc = "1"
