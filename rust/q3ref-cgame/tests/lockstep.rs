@@ -709,8 +709,8 @@ const CVARS: &[(&str, &[&str])] = &[
     ("cg_centertime", &["3", "0.5"]),
     ("cg_swingSpeed", &["0.3", "0.9"]),
     ("cg_hudFiles", &["ui/hud.txt", "ui/hud2.txt"]),
-    ("cg_enableDust", &["0", "1"]),
-    ("cg_enableBreath", &["0", "1"]),
+    ("g_enableDust", &["0", "1"]),
+    ("g_enableBreath", &["0", "1"]),
     ("cg_currentSelectedPlayer", &["0", "1", "3", "-1", "40"]),
     ("cg_drawTeamOverlay", &["0", "1"]),
     ("teamoverlay", &["0", "1"]),
@@ -1000,6 +1000,83 @@ fn perturb(rng: &mut Rng, mp: bool, s: &mut demo::Snap, sounds: &[i32]) {
     }
 }
 
+/// Edits of the player entities (and the player's powerups and eFlags)
+/// that last for a run of snapshots, so that cg_players.c and
+/// cg_weapons.c draw what the demo does not show: powerups, flags, award
+/// and talk sprites, skull tokens, kamikaze skulls, the animations, other
+/// weapons, movement and dead bodies.
+struct Overlay {
+    left: i32,
+    powerups: i32,
+    eflags: i32,
+    generic1: Option<i32>,
+    anims: Option<(i32, i32)>,
+    dir: Option<f32>,
+    vel: Option<[f32; 3]>,
+    weapon: Option<i32>,
+}
+
+impl Overlay {
+    fn new(rng: &mut Rng, mp: bool) -> Overlay {
+        let mut powerups = 0;
+        for i in 1..15 {
+            if rng.chance(0.2) {
+                powerups |= 1 << i;
+            }
+        }
+        // EF_DEAD, EF_AWARD_EXCELLENT, EF_AWARD_GAUNTLET, EF_FIRING,
+        // EF_KAMIKAZE, EF_AWARD_CAP, EF_TALK, EF_CONNECTION,
+        // EF_AWARD_IMPRESSIVE, EF_AWARD_DEFEND, EF_AWARD_ASSIST
+        const EFLAGS: [i32; 11] = [0x1, 0x8, 0x40, 0x100, 0x200, 0x800, 0x1000, 0x2000, 0x8000, 0x10000, 0x20000];
+        let mut eflags = 0;
+        for f in EFLAGS {
+            if rng.chance(0.12) {
+                eflags |= f;
+            }
+        }
+        let toggle = |rng: &mut Rng| if rng.chance(0.5) { 128 } else { 0 };
+        Overlay {
+            left: rng.range(5, 80) as i32,
+            powerups,
+            eflags,
+            generic1: rng.chance(0.4).then(|| rng.range(0, 12) as i32),
+            anims: rng.chance(0.5).then(|| (rng.range(0, 30) as i32 | toggle(rng), rng.range(0, 30) as i32 | toggle(rng))),
+            dir: rng.chance(0.5).then(|| rng.range(0, 7) as f32),
+            vel: rng.chance(0.5).then(|| [rng.range(-400, 400) as f32, rng.range(-400, 400) as f32, rng.range(-300, 300) as f32]),
+            weapon: rng.chance(0.5).then(|| rng.range(0, if mp { 13 } else { 10 }) as i32),
+        }
+    }
+
+    fn apply(&self, s: &mut demo::Snap) {
+        for e in s.ents.iter_mut().filter(|e| e.eType == 1) {
+            e.powerups |= self.powerups;
+            e.eFlags |= self.eflags;
+            if let Some(g) = self.generic1 {
+                e.generic1 = g;
+            }
+            if let Some((l, t)) = self.anims {
+                e.legsAnim = l;
+                e.torsoAnim = t;
+            }
+            if let Some(d) = self.dir {
+                e.angles2[1] = d;
+            }
+            if let Some(v) = self.vel {
+                e.pos.trDelta = v;
+            }
+            if let Some(w) = self.weapon {
+                e.weapon = w;
+            }
+        }
+        for i in 1..15 {
+            if self.powerups & (1 << i) != 0 {
+                s.ps.powerups[i] = s.server_time + 5000;
+            }
+        }
+        s.ps.eFlags |= self.eflags & !1;
+    }
+}
+
 /// Plays one case; Err is the first difference.
 unsafe fn run_case(case: &Case, dm: &demo::Demo, gs: &demo::GameState, gs_msg: usize, world: *mut World) -> Result<String, String> {
     let mp = case.mp;
@@ -1120,6 +1197,7 @@ unsafe fn play(case: &Case, rng: &mut Rng, pair: &mut Pair, dm: &demo::Demo, gs0
     let mut viewangles = [0f32; 3];
     let mut ended = String::new();
 
+    let mut overlay: Option<Overlay> = None;
     // delivers the next demo message to both clients; false at the end
     let mut read_message = |pair: &mut Pair, rng: &mut Rng, cmd_seq: &mut i32, snap_time: &mut i32, realtime: i32, new_snap: &mut bool| -> Result<bool, String> {
         let Some(m) = dm.messages.get(next) else { return Ok(false) };
@@ -1147,6 +1225,16 @@ unsafe fn play(case: &Case, rng: &mut Rng, pair: &mut Pair, dm: &demo::Demo, gs0
                     if rng.chance(0.15) {
                         for _ in 0..rng.range(1, 3) {
                             perturb(rng, mp, &mut s, &sounds);
+                        }
+                    }
+                    if overlay.is_none() && rng.chance(0.01) {
+                        overlay = Some(Overlay::new(rng, mp));
+                    }
+                    if let Some(o) = &mut overlay {
+                        o.apply(&mut s);
+                        o.left -= 1;
+                        if o.left <= 0 {
+                            overlay = None;
                         }
                     }
                     *snap_time = s.server_time;
