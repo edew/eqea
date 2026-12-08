@@ -2,7 +2,7 @@
 // prefixed by ref_, so tests can run the C and the Rust side by side.
 fn main() {
     let code = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../code");
-    let files = ["qcommon/md4.c"];
+    let files = ["qcommon/md4.c", "qcommon/huffman.c"];
     let mut b = cc::Build::new();
     b.include(code.join("qcommon"))
         .include(code.join("game"))

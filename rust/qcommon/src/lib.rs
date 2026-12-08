@@ -6,4 +6,6 @@
 //! version 2 or later. The C it replaces is Copyright (C) 1999-2005 Id
 //! Software, Inc.
 
+pub mod huffman;
 pub mod md4;
+pub mod msg_t;
