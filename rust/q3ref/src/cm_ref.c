@@ -1,5 +1,5 @@
 /* What the comparison tests read of cm_*.c's state. */
-#include "../../code/qcommon/cm_local.h"
+#include "qcommon/cm_local.h"
 
 /* cm, the loaded clipMap_t */
 clipMap_t *ref_cm_state( void ) {

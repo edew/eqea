@@ -1,0 +1,24 @@
+diff --git a/code/qcommon/cvar.c b/code/qcommon/cvar.c
+index 8b38712b5956555fb6ab5a02fcabb489843c1ed6..5e4f132eaf10db04edac81352129541679768fd0 100644
+--- a/code/qcommon/cvar.c
++++ b/code/qcommon/cvar.c
+@@ -42,16 +42,16 @@ cvar_t *Cvar_Set2( const char *var_name, const char *value, qboolean force);
+ return a hash value for the filename
+ ================
+ */
+-static long generateHashValue( const char *fname ) {
++static int generateHashValue( const char *fname ) {
+ 	int		i;
+-	long	hash;
++	int	hash;
+ 	char	letter;
+ 
+ 	hash = 0;
+ 	i = 0;
+ 	while (fname[i] != '\0') {
+ 		letter = tolower(fname[i]);
+-		hash+=(long)(letter)*(i+119);
++		hash+=(int)(letter)*(i+119);
+ 		i++;
+ 	}
+ 	hash &= (FILE_HASH_SIZE-1);

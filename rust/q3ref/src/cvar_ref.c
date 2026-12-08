@@ -1,5 +1,5 @@
 /* cvar.c with a way for tests to start again from an empty table. */
-#include "../../code/qcommon/cvar.c"
+#include "qcommon/cvar.c"
 
 void ref_cvar_reset( void ) {
 	cvar_vars = NULL;

@@ -1,5 +1,5 @@
 /* cmd.c, with ways for tests to start again and to set argv. */
-#include "../../code/qcommon/cmd.c"
+#include "qcommon/cmd.c"
 
 void ref_cmd_reset( void ) {
 	cmd_functions = NULL;

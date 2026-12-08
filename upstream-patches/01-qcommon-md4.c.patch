@@ -1,0 +1,14 @@
+diff --git a/code/qcommon/md4.c b/code/qcommon/md4.c
+index 03fbcc2b9532739253fba4f577a8137484e07280..7593da78ea94e20a5f228e7f7063f22355d6bc2d 100644
+--- a/code/qcommon/md4.c
++++ b/code/qcommon/md4.c
+@@ -12,7 +12,8 @@ typedef unsigned char *POINTER;
+ typedef unsigned short int UINT2;
+ 
+ /* UINT4 defines a four byte word */
+-typedef unsigned long int UINT4;
++#include <stdint.h>
++typedef uint32_t UINT4;
+ 
+   
+ /* MD4.H - header file for MD4C.C */

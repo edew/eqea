@@ -1,0 +1,24 @@
+diff --git a/code/qcommon/cm_trace.c b/code/qcommon/cm_trace.c
+index 6eb993137b01be89d6f55e3059fc55873b40e391..95f23efa856282a4a7b0791ab92c7264ed96da8b 100644
+--- a/code/qcommon/cm_trace.c
++++ b/code/qcommon/cm_trace.c
+@@ -131,15 +131,14 @@ SquareRootFloat
+ ================
+ */
+ float SquareRootFloat(float number) {
+-	long i;
++	floatint_t t;
+ 	float x, y;
+ 	const float f = 1.5F;
+ 
+ 	x = number * 0.5F;
+-	y  = number;
+-	i  = * ( long * ) &y;
+-	i  = 0x5f3759df - ( i >> 1 );
+-	y  = * ( float * ) &i;
++	t.f  = number;
++	t.i  = 0x5f3759df - ( t.i >> 1 );
++	y  = t.f;
+ 	y  = y * ( f - ( x * y * y ) );
+ 	y  = y * ( f - ( x * y * y ) );
+ 	return number * y;

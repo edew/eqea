@@ -1,10 +1,119 @@
 // Compile the original C of each ported file, with its exported names
 // prefixed by ref_, so tests can run the C and the Rust side by side.
+//
+// The C is id's, from the upstream/ submodule (id's last commit), copied
+// into OUT_DIR and patched with upstream-patches/: the changes this branch
+// made to those files (64-bit fixes, the files.c download fix...) before
+// they were ported. A patch that does not apply stops the build.
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+// Every file the reference compiles or includes, under upstream/code
+const ORACLE: &[&str] = &[
+    "qcommon/md4.c",
+    "qcommon/huffman.c",
+    "qcommon/msg.c",
+    "qcommon/cvar.c",
+    "qcommon/cmd.c",
+    "qcommon/unzip.c",
+    "qcommon/files.c",
+    "qcommon/cm_load.c",
+    "qcommon/cm_patch.c",
+    "qcommon/cm_polylib.c",
+    "qcommon/cm_test.c",
+    "qcommon/cm_trace.c",
+    "qcommon/vm_interpreted.c",
+    "game/q_shared.c",
+    "game/q_math.c",
+    "game/q_shared.h",
+    "game/surfaceflags.h",
+    "game/bg_public.h",
+    "cgame/cg_public.h",
+    "cgame/tr_types.h",
+    "client/client.h",
+    "client/keys.h",
+    "client/snd_public.h",
+    "qcommon/cm_public.h",
+    "qcommon/qcommon.h",
+    "qcommon/qfiles.h",
+    "qcommon/cm_local.h",
+    "qcommon/cm_patch.h",
+    "qcommon/cm_polylib.h",
+    "qcommon/unzip.h",
+    "qcommon/vm_local.h",
+    "renderer/tr_public.h",
+    "ui/keycodes.h",
+    "ui/ui_public.h",
+];
+
+// Copy ORACLE from upstream/code into OUT_DIR/oracle/code and apply the
+// patches in order; returns OUT_DIR/oracle/code.
+fn oracle() -> PathBuf {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let upstream = root.join("upstream/code");
+    if !upstream.join("qcommon/qcommon.h").exists() {
+        panic!(
+            "{} is missing: the C reference needs the upstream submodule \
+             (git submodule update --init)",
+            upstream.display()
+        );
+    }
+    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("oracle");
+    if out.exists() {
+        std::fs::remove_dir_all(&out).unwrap();
+    }
+    for f in ORACLE {
+        let to = out.join("code").join(f);
+        std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+        std::fs::copy(upstream.join(f), &to)
+            .unwrap_or_else(|e| panic!("copying upstream/code/{f}: {e}"));
+        println!("cargo:rerun-if-changed={}", upstream.join(f).display());
+    }
+    let dir = root.join("upstream-patches");
+    println!("cargo:rerun-if-changed={}", dir.display());
+    let mut patches: Vec<PathBuf> = std::fs::read_dir(&dir)
+        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|x| x == "patch"))
+        .collect();
+    patches.sort();
+    for p in &patches {
+        println!("cargo:rerun-if-changed={}", p.display());
+        let st = Command::new("patch")
+            .args([
+                "-p1",
+                "--fuzz=0",
+                "--batch",
+                "--forward",
+                "--no-backup-if-mismatch",
+                "-s",
+                "-d",
+            ])
+            .arg(&out)
+            .arg("-i")
+            .arg(p)
+            .status()
+            .unwrap_or_else(|e| panic!("running patch (install GNU patch): {e}"));
+        if !st.success() {
+            panic!("{} does not apply to upstream/code", p.display());
+        }
+    }
+    out.join("code")
+}
+
 fn main() {
-    let code = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../code");
-    let files = ["qcommon/md4.c", "qcommon/huffman.c", "qcommon/msg.c", "game/q_shared.c", "qcommon/unzip.c", "qcommon/vm_interpreted.c"];
+    let code = oracle();
+    let files = [
+        "qcommon/md4.c",
+        "qcommon/huffman.c",
+        "qcommon/msg.c",
+        "game/q_shared.c",
+        "qcommon/unzip.c",
+        "qcommon/vm_interpreted.c",
+    ];
     let mut b = cc::Build::new();
-    b.include(code.join("qcommon"))
+    b.include(&code)
+        .include(code.join("qcommon"))
         .include(code.join("game"))
         .flag("-include")
         .flag(concat!(env!("CARGO_MANIFEST_DIR"), "/src/rename.h"))
@@ -21,7 +130,6 @@ fn main() {
         .file("src/fs_ref.c");
     for f in files {
         b.file(code.join(f));
-        println!("cargo:rerun-if-changed={}", code.join(f).display());
     }
     // The collision map, built as the engine is (-DNDEBUG compiles out
     // CM_Trace's assert), with q_math.c, which is not renamed: the C and the
@@ -35,7 +143,8 @@ fn main() {
         "game/q_math.c",
     ];
     let mut cmb = cc::Build::new();
-    cmb.include(code.join("qcommon"))
+    cmb.include(&code)
+        .include(code.join("qcommon"))
         .include(code.join("game"))
         .flag("-include")
         .flag(concat!(env!("CARGO_MANIFEST_DIR"), "/src/rename.h"))
@@ -49,10 +158,6 @@ fn main() {
         .file("src/cm_ref.c");
     for f in cm_files {
         cmb.file(code.join(f));
-        println!("cargo:rerun-if-changed={}", code.join(f).display());
-    }
-    for h in ["qcommon/cm_local.h", "qcommon/cm_patch.h", "qcommon/cm_polylib.h", "qcommon/qfiles.h"] {
-        println!("cargo:rerun-if-changed={}", code.join(h).display());
     }
     println!("cargo:rerun-if-changed=src/cm_ref.c");
     cmb.compile("q3ref_cm");
@@ -61,11 +166,7 @@ fn main() {
     println!("cargo:rerun-if-changed=src/shim.c");
     println!("cargo:rerun-if-changed=src/cvar_ref.c");
     println!("cargo:rerun-if-changed=src/cmd_ref.c");
-    println!("cargo:rerun-if-changed={}", code.join("qcommon/cmd.c").display());
-    println!("cargo:rerun-if-changed={}", code.join("qcommon/cvar.c").display());
-    println!("cargo:rerun-if-changed={}", code.join("qcommon/files.c").display());
     println!("cargo:rerun-if-changed=src/fs_ref.c");
-    println!("cargo:rerun-if-changed={}", code.join("qcommon/vm_local.h").display());
     b.compile("q3ref");
 
     // What the port's files.rs calls back into, with the names unchanged

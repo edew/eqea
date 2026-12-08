@@ -1,5 +1,5 @@
 /* files.c with a way for tests to start again from nothing. */
-#include "../../code/qcommon/files.c"
+#include "qcommon/files.c"
 
 void ref_fs_reset( void ) {
 	int i;
