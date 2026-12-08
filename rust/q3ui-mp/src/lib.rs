@@ -85,6 +85,10 @@ pub use bg_misc::*;
 pub mod ui_syscalls;
 pub use ui_syscalls::*;
 pub mod transition;
+pub mod ui_util;
+pub use ui_util::*;
+pub mod ui_atoms;
+pub use ui_atoms::*;
 
 // ---- C integer division as x86-64 does it ----
 

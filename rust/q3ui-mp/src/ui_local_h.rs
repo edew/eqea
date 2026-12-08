@@ -670,7 +670,6 @@ extern "C" {
     pub fn _UI_SetActiveMenu(menu: uiMenuCommand_t);
     pub fn UI_AdjustTimeByGame(time: c_int) -> c_int;
     pub fn UI_ShowPostGame(newHigh: qboolean);
-    pub fn UI_ClearScores();
     pub fn UI_LoadArenas();
     ///
     /// ui_menu.c
@@ -815,26 +814,9 @@ extern "C" {
     ) -> qboolean;
     pub static mut uiInfo: uiInfo_t;
     pub fn UI_Init();
-    pub fn UI_Shutdown();
     pub fn UI_KeyEvent(key: c_int);
     pub fn UI_MouseEvent(dx: c_int, dy: c_int);
     pub fn UI_Refresh(realtime: c_int);
-    pub fn UI_ConsoleCommand(realTime: c_int) -> qboolean;
-    pub fn UI_ClampCvar(min: f32, max: f32, value: f32) -> f32;
-    pub fn UI_DrawNamedPic(
-        x: f32,
-        y: f32,
-        width: f32,
-        height: f32,
-        picname: *const c_char,
-    );
-    pub fn UI_DrawHandlePic(x: f32, y: f32, w: f32, h: f32, hShader: qhandle_t);
-    pub fn UI_FillRect(x: f32, y: f32, width: f32, height: f32, color: *const f32);
-    pub fn UI_DrawRect(x: f32, y: f32, width: f32, height: f32, color: *const f32);
-    pub fn UI_DrawTopBottom(x: f32, y: f32, w: f32, h: f32);
-    pub fn UI_DrawSides(x: f32, y: f32, w: f32, h: f32);
-    pub fn UI_UpdateScreen();
-    pub fn UI_SetColor(rgba: *const f32);
     pub fn UI_LerpColor(a: *mut vec_t, b: *mut vec_t, c: *mut vec_t, t: f32);
     pub fn UI_DrawBannerString(
         x: c_int,
@@ -866,29 +848,11 @@ extern "C" {
         style: c_int,
         color: *mut vec_t,
     );
-    pub fn UI_CursorInRect(
-        x: c_int,
-        y: c_int,
-        width: c_int,
-        height: c_int,
-    ) -> qboolean;
-    pub fn UI_AdjustFrom640(x: *mut f32, y: *mut f32, w: *mut f32, h: *mut f32);
-    pub fn UI_DrawTextBox(
-        x: c_int,
-        y: c_int,
-        width: c_int,
-        lines: c_int,
-    );
     pub fn UI_IsFullscreen() -> qboolean;
     pub fn UI_SetActiveMenu(menu: uiMenuCommand_t);
     pub fn UI_PushMenu(menu: *mut menuframework_s);
     pub fn UI_PopMenu();
     pub fn UI_ForceMenuOff();
-    pub fn UI_Argv(arg: c_int) -> *mut c_char;
-    pub fn UI_Cvar_VariableString(var_name: *const c_char) -> *mut c_char;
-    pub fn UI_StartDemoLoop();
-    pub static mut m_entersound: qboolean;
-    pub fn UI_LoadBestScores(map: *const c_char, game: c_int);
     pub static mut uis: uiStatic_t;
     ///
     /// ui_spLevel.c
