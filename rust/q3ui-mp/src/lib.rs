@@ -84,7 +84,8 @@ pub use bg_misc::*;
 #[path = "../../q3ui/src/ui_syscalls.rs"]
 pub mod ui_syscalls;
 pub use ui_syscalls::*;
-pub mod transition;
+pub mod ui_main;
+pub use ui_main::*;
 pub mod ui_util;
 pub use ui_util::*;
 pub mod ui_atoms;

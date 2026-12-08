@@ -59,14 +59,47 @@ fn patched_upstream_equals_tree_missionpack() {
     ] {
         files.push(f.to_string());
     }
+    // the oracle also has ub-patches/ (its fixes for undefined behaviour
+    // in id's C, which the port takes too): the tree plus those equals it
+    let tree = with_ub_patches(&root, &files);
     let mut bad = Vec::new();
     for f in &files {
-        let a = std::fs::read(root.join(f)).unwrap_or_else(|e| panic!("{f}: {e}"));
+        let a = std::fs::read(tree.join(f)).unwrap_or_else(|e| panic!("{f}: {e}"));
         let b = std::fs::read(oracle.join(f)).unwrap_or_else(|e| panic!("oracle {f}: {e}"));
         if a != b {
             bad.push(f.clone());
         }
     }
-    assert!(bad.is_empty(), "the patched upstream differs from the tree in: {bad:?}");
+    assert!(bad.is_empty(), "the patched upstream differs from the tree (plus ub-patches/) in: {bad:?}");
     eprintln!("{} files equal", files.len());
+}
+
+/// A copy of root's files with the ub-patches that touch only them applied.
+fn with_ub_patches(root: &Path, files: &[String]) -> std::path::PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("ub-tree-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    for f in files {
+        let to = dir.join(f);
+        std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+        std::fs::copy(root.join(f), &to).unwrap_or_else(|e| panic!("{f}: {e}"));
+    }
+    let ub = Path::new(env!("CARGO_MANIFEST_DIR")).join("ub-patches");
+    let mut patches: Vec<_> = std::fs::read_dir(&ub).unwrap().map(|e| e.unwrap().path()).collect();
+    patches.sort();
+    for p in patches {
+        let text = std::fs::read_to_string(&p).unwrap();
+        let targets: Vec<&str> = text.lines().filter_map(|l| l.strip_prefix("+++ b/")).map(|l| l.split('\t').next().unwrap()).collect();
+        if !targets.iter().all(|t| files.iter().any(|f| f == t)) {
+            continue;
+        }
+        let st = std::process::Command::new("patch")
+            .args(["-p1", "--fuzz=0", "--batch", "--forward", "--no-backup-if-mismatch", "-s", "-d"])
+            .arg(&dir)
+            .arg("-i")
+            .arg(&p)
+            .status()
+            .unwrap();
+        assert!(st.success(), "{} does not apply to the tree", p.display());
+    }
+    dir
 }

@@ -447,7 +447,9 @@ impl State {
                     let k = (0..8).take_while(|&k| x[o + k] == y[o + k]).count();
                     if k > 0 {
                         let mask = (1usize << (8 * k)) - 1;
-                        let stale = |m: &Native, w: usize| m.contains(w & !mask) || m.contains(w | mask);
+                        // some address with these high bytes lies in the
+                        // module (any low bytes, wherever the module loaded)
+                        let stale = |m: &Native, w: usize| m.mapped.iter().any(|&(s, e)| (w & !mask) < e && (w | mask) >= s);
                         if stale(c, px) && stale(r, py) {
                             o += 8;
                             continue;
@@ -456,7 +458,15 @@ impl State {
                     if c.contains(px) && r.contains(py) {
                         let a = self.ptr(c, &self.c_objs, px, PtrTo::Void);
                         let b = self.ptr(r, &self.r_objs, py, PtrTo::Void);
-                        if a == b {
+                        // a string literal: C's has no symbol, Rust's is
+                        // an `anon` one; the pool doesn't say the type, so
+                        // two literals agree when their text does
+                        let lit = |v: &PV| match v {
+                            PV::Anon(_) => true,
+                            PV::Obj(k, _) => k.contains("::anon") || k.contains(".anon."),
+                            _ => false,
+                        };
+                        if a == b || (lit(&a) && lit(&b) && read_str(c, px, 1024) == read_str(r, py, 1024)) {
                             o += 8;
                             continue;
                         }

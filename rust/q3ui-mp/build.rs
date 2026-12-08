@@ -2,12 +2,8 @@
 // module, as CMakeLists.txt builds the native module (gnu90, -O2, signed
 // char, wrapping signed overflow, MISSIONPACK).
 //
-// ui_main.c's vmMain is renamed vmMain_c while ui_main.c is C: the module's
-// vmMain is Rust (transition.rs) and forwards to it, because a cdylib
-// exports only the Rust module's own symbols.
-//
 // The list shrinks as files are ported; when it is empty no C is left.
-const C_FILES: &[&str] = &["ui_main.c", "ui_shared.c"];
+const C_FILES: &[&str] = &["ui_shared.c"];
 
 fn main() {
     // bg_public.h's and ui_shared.h's missionpack variants (rust/q3bg,
@@ -28,8 +24,7 @@ fn main() {
         .flag("-w")
         .opt_level(2)
         .define("NDEBUG", None)
-        .define("MISSIONPACK", None)
-        .define("vmMain", "vmMain_c");
+        .define("MISSIONPACK", None);
     for f in C_FILES {
         b.file(code.join(f));
     }

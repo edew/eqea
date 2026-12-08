@@ -513,95 +513,6 @@ pub struct postGameInfo_s {
 /// for tracking sp game info in Team Arena
 pub type postGameInfo_t = postGameInfo_s;
 extern "C" {
-    /// global display context
-    pub static mut ui_ffa_fraglimit: vmCvar_t;
-    pub static mut ui_ffa_timelimit: vmCvar_t;
-    pub static mut ui_tourney_fraglimit: vmCvar_t;
-    pub static mut ui_tourney_timelimit: vmCvar_t;
-    pub static mut ui_team_fraglimit: vmCvar_t;
-    pub static mut ui_team_timelimit: vmCvar_t;
-    pub static mut ui_team_friendly: vmCvar_t;
-    pub static mut ui_ctf_capturelimit: vmCvar_t;
-    pub static mut ui_ctf_timelimit: vmCvar_t;
-    pub static mut ui_ctf_friendly: vmCvar_t;
-    pub static mut ui_arenasFile: vmCvar_t;
-    pub static mut ui_botsFile: vmCvar_t;
-    pub static mut ui_spScores1: vmCvar_t;
-    pub static mut ui_spScores2: vmCvar_t;
-    pub static mut ui_spScores3: vmCvar_t;
-    pub static mut ui_spScores4: vmCvar_t;
-    pub static mut ui_spScores5: vmCvar_t;
-    pub static mut ui_spAwards: vmCvar_t;
-    pub static mut ui_spVideos: vmCvar_t;
-    pub static mut ui_spSkill: vmCvar_t;
-    pub static mut ui_spSelection: vmCvar_t;
-    pub static mut ui_browserMaster: vmCvar_t;
-    pub static mut ui_browserGameType: vmCvar_t;
-    pub static mut ui_browserSortKey: vmCvar_t;
-    pub static mut ui_browserShowFull: vmCvar_t;
-    pub static mut ui_browserShowEmpty: vmCvar_t;
-    pub static mut ui_brassTime: vmCvar_t;
-    pub static mut ui_drawCrosshair: vmCvar_t;
-    pub static mut ui_drawCrosshairNames: vmCvar_t;
-    pub static mut ui_marks: vmCvar_t;
-    pub static mut ui_server1: vmCvar_t;
-    pub static mut ui_server2: vmCvar_t;
-    pub static mut ui_server3: vmCvar_t;
-    pub static mut ui_server4: vmCvar_t;
-    pub static mut ui_server5: vmCvar_t;
-    pub static mut ui_server6: vmCvar_t;
-    pub static mut ui_server7: vmCvar_t;
-    pub static mut ui_server8: vmCvar_t;
-    pub static mut ui_server9: vmCvar_t;
-    pub static mut ui_server10: vmCvar_t;
-    pub static mut ui_server11: vmCvar_t;
-    pub static mut ui_server12: vmCvar_t;
-    pub static mut ui_server13: vmCvar_t;
-    pub static mut ui_server14: vmCvar_t;
-    pub static mut ui_server15: vmCvar_t;
-    pub static mut ui_server16: vmCvar_t;
-    pub static mut ui_cdkey: vmCvar_t;
-    pub static mut ui_cdkeychecked: vmCvar_t;
-    pub static mut ui_captureLimit: vmCvar_t;
-    pub static mut ui_fragLimit: vmCvar_t;
-    pub static mut ui_gameType: vmCvar_t;
-    pub static mut ui_netGameType: vmCvar_t;
-    pub static mut ui_actualNetGameType: vmCvar_t;
-    pub static mut ui_joinGameType: vmCvar_t;
-    pub static mut ui_netSource: vmCvar_t;
-    pub static mut ui_serverFilterType: vmCvar_t;
-    pub static mut ui_dedicated: vmCvar_t;
-    pub static mut ui_opponentName: vmCvar_t;
-    pub static mut ui_menuFiles: vmCvar_t;
-    pub static mut ui_currentTier: vmCvar_t;
-    pub static mut ui_currentMap: vmCvar_t;
-    pub static mut ui_currentNetMap: vmCvar_t;
-    pub static mut ui_mapIndex: vmCvar_t;
-    pub static mut ui_currentOpponent: vmCvar_t;
-    pub static mut ui_selectedPlayer: vmCvar_t;
-    pub static mut ui_selectedPlayerName: vmCvar_t;
-    pub static mut ui_lastServerRefresh_0: vmCvar_t;
-    pub static mut ui_lastServerRefresh_1: vmCvar_t;
-    pub static mut ui_lastServerRefresh_2: vmCvar_t;
-    pub static mut ui_lastServerRefresh_3: vmCvar_t;
-    pub static mut ui_singlePlayerActive: vmCvar_t;
-    pub static mut ui_scoreAccuracy: vmCvar_t;
-    pub static mut ui_scoreImpressives: vmCvar_t;
-    pub static mut ui_scoreExcellents: vmCvar_t;
-    pub static mut ui_scoreDefends: vmCvar_t;
-    pub static mut ui_scoreAssists: vmCvar_t;
-    pub static mut ui_scoreGauntlets: vmCvar_t;
-    pub static mut ui_scoreScore: vmCvar_t;
-    pub static mut ui_scorePerfect: vmCvar_t;
-    pub static mut ui_scoreTeam: vmCvar_t;
-    pub static mut ui_scoreBase: vmCvar_t;
-    pub static mut ui_scoreTimeBonus: vmCvar_t;
-    pub static mut ui_scoreSkillBonus: vmCvar_t;
-    pub static mut ui_scoreShutoutBonus: vmCvar_t;
-    pub static mut ui_scoreTime: vmCvar_t;
-    pub static mut ui_smallFont: vmCvar_t;
-    pub static mut ui_bigFont: vmCvar_t;
-    pub static mut ui_serverStatusTimeOut: vmCvar_t;
     pub fn Menu_Cache();
     pub fn Menu_Focus(m: *mut menucommon_s);
     pub fn Menu_AddItem(menu: *mut menuframework_s, item: *mut c_void);
@@ -660,22 +571,12 @@ extern "C" {
     pub fn MenuField_Init(m: *mut menufield_s);
     pub fn MenuField_Draw(f: *mut menufield_s);
     pub fn MenuField_Key(m: *mut menufield_s, key: *mut c_int) -> sfxHandle_t;
-    ///
-    /// ui_main.c
-    ///
-    pub fn UI_Report();
-    pub fn UI_Load();
-    pub fn UI_LoadMenus(menuFile: *const c_char, reset: qboolean);
-    pub fn _UI_SetActiveMenu(menu: uiMenuCommand_t);
     pub fn UI_AdjustTimeByGame(time: c_int) -> c_int;
-    pub fn UI_ShowPostGame(newHigh: qboolean);
     ///
     /// ui_menu.c
     ///
     pub fn MainMenu_Cache();
     pub fn UI_MainMenu();
-    pub fn UI_RegisterCvars();
-    pub fn UI_UpdateCvars();
     ///
     /// ui_credits.c
     ///
@@ -704,10 +605,6 @@ extern "C" {
     ///
     pub fn UI_TeamMainMenu();
     pub fn TeamMain_Cache();
-    ///
-    /// ui_connect.c
-    ///
-    pub fn UI_DrawConnectScreen(overlay: qboolean);
     ///
     /// ui_controls2.c
     ///
@@ -781,7 +678,6 @@ extern "C" {
     pub fn UI_GraphicsOptionsMenu();
     pub fn GraphicsOptions_Cache();
     pub fn DriverInfo_Cache();
-    pub static mut uiInfo: uiInfo_t;
     pub fn UI_Init();
     pub fn UI_KeyEvent(key: c_int);
     pub fn UI_MouseEvent(dx: c_int, dy: c_int);
