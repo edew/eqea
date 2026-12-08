@@ -271,17 +271,10 @@ extern "C" {
     pub static mut name_color: vec4_t;
     pub static mut list_color: vec4_t;
     ///
-    /// ui_controls2.c
-    ///
-    pub fn UI_ControlsMenu();
-    pub fn Controls_Cache();
-    ///
     /// ui_specifyleague.c
     ///
     pub fn UI_SpecifyLeagueMenu();
     pub fn SpecifyLeague_Cache();
-    pub fn UI_ArenaServersMenu();
-    pub fn ArenaServers_Cache();
     ///
     /// ui_startserver.c
     ///
@@ -290,34 +283,6 @@ extern "C" {
     pub fn ServerOptions_Cache();
     pub fn UI_BotSelectMenu(bot: *mut c_char);
     pub fn UI_BotSelectMenu_Cache();
-    ///
-    /// ui_video.c
-    ///
-    pub fn UI_GraphicsOptionsMenu();
-    pub fn GraphicsOptions_Cache();
-    pub fn DriverInfo_Cache();
-    pub fn UI_DrawPlayer(
-        x: f32,
-        y: f32,
-        w: f32,
-        h: f32,
-        pi: *mut playerInfo_t,
-        time: c_int,
-    );
-    pub fn UI_PlayerInfo_SetModel(pi: *mut playerInfo_t, model: *const c_char);
-    pub fn UI_PlayerInfo_SetInfo(
-        pi: *mut playerInfo_t,
-        legsAnim: c_int,
-        torsoAnim: c_int,
-        viewAngles: *mut vec_t,
-        moveAngles: *mut vec_t,
-        weaponNum: weapon_t,
-        chat: qboolean,
-    );
-    pub fn UI_RegisterClientModelname(
-        pi: *mut playerInfo_t,
-        modelSkinName: *const c_char,
-    ) -> qboolean;
     ///
     /// ui_rankings.c
     ///
