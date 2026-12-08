@@ -334,3 +334,7 @@
 #define CheckWinding ref_CheckWinding
 #define WindingOnPlaneSide ref_WindingOnPlaneSide
 #define AddWindingToConvexHull ref_AddWindingToConvexHull
+#define VM_Indent ref_VM_Indent
+#define VM_StackTrace ref_VM_StackTrace
+#define VM_PrepareInterpreter ref_VM_PrepareInterpreter
+#define VM_CallInterpreted ref_VM_CallInterpreted

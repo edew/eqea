@@ -487,3 +487,16 @@ int ref_shim_hunk_used( void ) {
 void BotDrawDebugPolygons( void ( *drawPoly )( int color, int numPoints, float *points ), int value ) {
 	Com_Printf( "[botdraw %d]\n", value );
 }
+
+/* vm.c's, for vm_interpreted.c on both sides (not renamed): no debug
+   output, and with no symbols a value is printed as a number, as vm.c does
+   for a VM without a .map */
+void VM_Debug( int level ) {
+}
+
+const char *VM_ValueToSymbol( vm_t *vm, int value ) {
+	static char text[MAX_TOKEN_CHARS];
+
+	Com_sprintf( text, sizeof( text ), "%i", value );
+	return text;
+}

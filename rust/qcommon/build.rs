@@ -23,6 +23,7 @@ fn main() {
         .allowlist_type("trace_t|cplane_t|lump_t|dheader_t|dmodel_t|dshader_t|dplane_t|dnode_t|dleaf_t|dbrushside_t|dbrush_t|drawVert_t|dsurface_t")
         .allowlist_type("clipMap_t|cNode_t|cLeaf_t|cmodel_t|cbrushside_t|cbrush_t|cPatch_t|cArea_t|sphere_t|traceWork_t|leafList_t")
         .allowlist_type("patchPlane_t|facet_t|patchCollide_t|cGrid_t|winding_t")
+        .allowlist_type("vm_t|vm_s|vmHeader_t")
         .derive_default(true)
         .layout_tests(true)
         .generate()

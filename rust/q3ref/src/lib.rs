@@ -404,4 +404,10 @@ extern "C" {
     );
     pub static mut ref_box_planes: *mut c_void;
     pub static mut ref_box_brush: *mut c_void;
+
+    // vm_interpreted.c (vm_t and vmHeader_t as the port's sys has them)
+    pub fn ref_VM_Indent(vm: *mut c_void) -> *mut c_char;
+    pub fn ref_VM_StackTrace(vm: *mut c_void, program_counter: c_int, program_stack: c_int);
+    pub fn ref_VM_PrepareInterpreter(vm: *mut c_void, header: *mut c_void);
+    pub fn ref_VM_CallInterpreted(vm: *mut c_void, args: *mut c_int) -> c_int;
 }

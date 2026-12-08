@@ -2,7 +2,7 @@
 // prefixed by ref_, so tests can run the C and the Rust side by side.
 fn main() {
     let code = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../code");
-    let files = ["qcommon/md4.c", "qcommon/huffman.c", "qcommon/msg.c", "game/q_shared.c", "qcommon/unzip.c"];
+    let files = ["qcommon/md4.c", "qcommon/huffman.c", "qcommon/msg.c", "game/q_shared.c", "qcommon/unzip.c", "qcommon/vm_interpreted.c"];
     let mut b = cc::Build::new();
     b.include(code.join("qcommon"))
         .include(code.join("game"))
@@ -65,6 +65,7 @@ fn main() {
     println!("cargo:rerun-if-changed={}", code.join("qcommon/cvar.c").display());
     println!("cargo:rerun-if-changed={}", code.join("qcommon/files.c").display());
     println!("cargo:rerun-if-changed=src/fs_ref.c");
+    println!("cargo:rerun-if-changed={}", code.join("qcommon/vm_local.h").display());
     b.compile("q3ref");
 
     // What the port's files.rs calls back into, with the names unchanged

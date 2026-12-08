@@ -18,3 +18,4 @@ pub mod msg;
 pub mod msg_t;
 pub mod sys;
 pub mod unzip;
+pub mod vm_interpreted;

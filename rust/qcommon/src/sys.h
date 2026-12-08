@@ -5,3 +5,4 @@
 #include "unzip.h"
 #include "cm_local.h"
 #include "cm_patch.h"
+#include "vm_local.h"
