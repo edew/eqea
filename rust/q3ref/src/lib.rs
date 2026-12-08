@@ -63,4 +63,44 @@ extern "C" {
     pub fn ref_MSG_ReadDeltaEntity(msg: *mut c_void, from: *mut c_void, to: *mut c_void, number: c_int);
     pub fn ref_MSG_WriteDeltaPlayerstate(msg: *mut c_void, from: *mut c_void, to: *mut c_void);
     pub fn ref_MSG_ReadDeltaPlayerstate(msg: *mut c_void, from: *mut c_void, to: *mut c_void);
+
+    // test shims (shim.c, cvar_ref.c)
+    pub fn ref_shim_take_output(buf: *mut c_char, size: c_int) -> c_int;
+    pub fn ref_shim_set_args(packed: *const c_char, len: c_int, count: c_int);
+    pub fn ref_cvar_reset();
+    pub fn ref_cvar_indexes_base() -> *mut c_void;
+    pub fn ref_cvar_list() -> *mut c_void;
+    pub fn ref_cvar_modified_flags() -> c_int;
+
+    // cvar.c; every cvar pointer is a cvar_t, every vmCvar a vmCvar_t
+    pub static mut ref_cvar_numIndexes: c_int;
+    pub fn ref_Cvar_Init();
+    pub fn ref_Cvar_Get(name: *const c_char, value: *const c_char, flags: c_int) -> *mut c_void;
+    pub fn ref_Cvar_Set2(name: *const c_char, value: *const c_char, force: c_int) -> *mut c_void;
+    pub fn ref_Cvar_Set(name: *const c_char, value: *const c_char);
+    pub fn ref_Cvar_SetLatched(name: *const c_char, value: *const c_char);
+    pub fn ref_Cvar_SetValue(name: *const c_char, value: f32);
+    pub fn ref_Cvar_Reset(name: *const c_char);
+    pub fn ref_Cvar_SetCheatState();
+    pub fn ref_Cvar_Command() -> c_int;
+    pub fn ref_Cvar_Toggle_f();
+    pub fn ref_Cvar_Set_f();
+    pub fn ref_Cvar_SetU_f();
+    pub fn ref_Cvar_SetS_f();
+    pub fn ref_Cvar_SetA_f();
+    pub fn ref_Cvar_Reset_f();
+    pub fn ref_Cvar_List_f();
+    pub fn ref_Cvar_Restart_f();
+    pub fn ref_Cvar_WriteVariables(f: c_int);
+    pub fn ref_Cvar_InfoString(bit: c_int) -> *mut c_char;
+    pub fn ref_Cvar_InfoString_Big(bit: c_int) -> *mut c_char;
+    pub fn ref_Cvar_InfoStringBuffer(bit: c_int, buff: *mut c_char, size: c_int);
+    pub fn ref_Cvar_Register(vm: *mut c_void, name: *const c_char, value: *const c_char, flags: c_int);
+    pub fn ref_Cvar_Update(vm: *mut c_void);
+    pub fn ref_Cvar_VariableValue(name: *const c_char) -> f32;
+    pub fn ref_Cvar_VariableIntegerValue(name: *const c_char) -> c_int;
+    pub fn ref_Cvar_VariableString(name: *const c_char) -> *mut c_char;
+    pub fn ref_Cvar_VariableStringBuffer(name: *const c_char, buf: *mut c_char, size: c_int);
+    pub fn ref_Cvar_CommandCompletion(cb: Option<unsafe extern "C" fn(*const c_char)>);
+
 }

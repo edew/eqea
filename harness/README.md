@@ -96,3 +96,18 @@ single-pixel triangle edges.
 Each Rust port has comparison tests that run the original C (crate
 `q3ref`, built with its names prefixed `ref_`) and the port side by side
 on proptest input: `cargo test -p qcommon --release` in `rust/`.
+
+### Rust ports, one gate each (x64-vk)
+
+Each port replaces one C file and must pass `gate.sh x64-vk` (Khronos
+validation on, any error fails) and a 5-minute ASan/UBSan bot match before
+it is committed. The differential tests (`rust/qcommon/tests/compare_*.rs`)
+run the C and the port side by side; "found" lists differences they turned
+up in the C.
+
+| Port | four.dm_68 vs ref (min / mean dB) | timedemo frames, lavapipe / GPU fps | maps, net, download | validation errors | ASan bot match | Differential tests; found |
+| --- | --- | --- | --- | --- | --- | --- |
+| md4.c, huffman.c | 51.44 / 71.3 | 1260, 204.5 / 913.0 | pass | 0 | 10 min, 166 frags, 0 reports | 20000 cases each |
+| msg.c | 51.44 / 71.3 | 1260, 214.2 / 908.4 | pass | 0 | 67 frags, 0 reports | 7 tests x 20000 cases; OOB 16-bit reads are unsigned, `MSG_ReadDeltaKey(32)` reads past `kbitmask` |
+| cvar.c | 51.44 / 71.3 | 1260, 221.5 / 912.4 | pass | 0 | 69 frags, 0 reports | random call sequences, 120000 cases; `set` overflows its 1024-byte buffer by up to 2 bytes per argument (not reachable from a 1023-character command line) |
+

@@ -2,7 +2,7 @@
 // prefixed by ref_, so tests can run the C and the Rust side by side.
 fn main() {
     let code = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../code");
-    let files = ["qcommon/md4.c", "qcommon/huffman.c", "qcommon/msg.c"];
+    let files = ["qcommon/md4.c", "qcommon/huffman.c", "qcommon/msg.c", "game/q_shared.c"];
     let mut b = cc::Build::new();
     b.include(code.join("qcommon"))
         .include(code.join("game"))
@@ -11,12 +11,15 @@ fn main() {
         .flag("-std=gnu99")
         .flag("-fno-strict-aliasing")
         .flag("-w")
-        .file("src/shim.c");
+        .file("src/shim.c")
+        .file("src/cvar_ref.c");
     for f in files {
         b.file(code.join(f));
         println!("cargo:rerun-if-changed={}", code.join(f).display());
     }
     println!("cargo:rerun-if-changed=src/rename.h");
     println!("cargo:rerun-if-changed=src/shim.c");
+    println!("cargo:rerun-if-changed=src/cvar_ref.c");
+    println!("cargo:rerun-if-changed={}", code.join("qcommon/cvar.c").display());
     b.compile("q3ref");
 }
