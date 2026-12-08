@@ -27,6 +27,9 @@ use q3ref::*;
 use qcommon::sys::{vmHeader_t, vm_t};
 use qcommon::vm_interpreted as port;
 
+#[path = "vm_checked/mod.rs"]
+mod checked;
+
 static STATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn lock() -> std::sync::MutexGuard<'static, ()> {
@@ -387,8 +390,15 @@ struct Syscall {
 
 static mut LOG: Vec<Syscall> = Vec::new();
 static mut SIDE_VM: *mut vm_t = std::ptr::null_mut();
-static mut SIDE_C: bool = true;
+/// Which interpreter a syscall enters again: the C, the port, or the
+/// port as it was with every instruction checked (vm_checked).
+static mut SIDE: u8 = SIDE_REF;
+const SIDE_REF: u8 = 0;
+const SIDE_PORT: u8 = 1;
+const SIDE_CHECKED: u8 = 2;
 static mut REENTERED: i32 = 0;
+/// In a malformed_child, each syscall is printed as it is made.
+static mut PRINT_SYSCALLS: bool = false;
 
 unsafe extern "C" fn syscall(args: *mut isize) -> isize {
     let a: Vec<isize> = (0..16).map(|i| *args.add(i)).collect();
@@ -401,12 +411,18 @@ unsafe extern "C" fn syscall(args: *mut isize) -> isize {
         for (i, m) in margs.iter_mut().enumerate() {
             *m = a[(i + 1) % 16] as c_int;
         }
-        ret = if SIDE_C {
-            ref_VM_CallInterpreted(SIDE_VM as *mut c_void, margs.as_mut_ptr())
-        } else {
-            port::VM_CallInterpreted(SIDE_VM, margs.as_mut_ptr())
+        if PRINT_SYSCALLS {
+            eprintln!("syscall {a:?}: enters the VM");
+        }
+        ret = match SIDE {
+            SIDE_REF => ref_VM_CallInterpreted(SIDE_VM as *mut c_void, margs.as_mut_ptr()),
+            SIDE_PORT => port::VM_CallInterpreted(SIDE_VM, margs.as_mut_ptr()),
+            _ => checked::VM_CallInterpreted(SIDE_VM, margs.as_mut_ptr()),
         } as isize;
         REENTERED -= 1;
+    }
+    if PRINT_SYSCALLS {
+        eprintln!("syscall {a:?} returns {ret}");
     }
     LOG.push(Syscall { args: a, ret });
     ret
@@ -480,6 +496,19 @@ unsafe fn prepare(file: &mut [u8], image: &[u8]) -> Result<(Side, Side), TestCas
     Ok((c, r))
 }
 
+/// The image: some pattern in the data half, zeros above it.
+fn image_for(seed: u64) -> Vec<u8> {
+    let mut image = vec![0u8; IMAGE];
+    let mut x = seed | 1;
+    for b in image[..IMAGE / 2].iter_mut() {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        *b = x as u8;
+    }
+    image
+}
+
 fn run_case(ch: &[u32], image_seed: u64, args: [i32; 13]) -> Result<(), TestCaseError> {
     let _g = lock();
     let p = assemble(ch);
@@ -487,27 +516,19 @@ fn run_case(ch: &[u32], image_seed: u64, args: [i32; 13]) -> Result<(), TestCase
         std::fs::write(t, format!("{ch:?}\n{image_seed} {args:?}\n{:?}", p.code)).unwrap();
     }
     let mut file = qvm(&p);
-    // the image: some pattern in the data half, zeros above it
-    let mut image = vec![0u8; IMAGE];
-    let mut x = image_seed | 1;
-    for b in image[..IMAGE / 2].iter_mut() {
-        x ^= x << 13;
-        x ^= x >> 7;
-        x ^= x << 17;
-        *b = x as u8;
-    }
+    let image = image_for(image_seed);
     unsafe {
         take_output();
         let (mut c, mut r) = prepare(&mut file, &image)?;
         let mut a1 = args;
         let mut a2 = args;
         LOG.clear();
-        SIDE_C = true;
+        SIDE = SIDE_REF;
         SIDE_VM = &mut *c.vm;
         let rc = ref_VM_CallInterpreted(&mut *c.vm as *mut vm_t as *mut c_void, a1.as_mut_ptr());
         let log_c = std::mem::take(&mut LOG);
         let out_c = take_output();
-        SIDE_C = false;
+        SIDE = SIDE_PORT;
         SIDE_VM = &mut *r.vm;
         let rr = port::VM_CallInterpreted(&mut *r.vm, a2.as_mut_ptr());
         let log_r = std::mem::take(&mut LOG);
@@ -535,6 +556,124 @@ fn run_case(ch: &[u32], image_seed: u64, args: [i32; 13]) -> Result<(), TestCase
         }
     }
     Ok(())
+}
+
+
+/// The two interpreters' speed on one loop: loads, stores, arithmetic, a
+/// branch, a call and float ops, the mix q3lcc's code has. Run with
+/// `cargo test --release --test compare_vm bench -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn bench() {
+    let _g = lock();
+    let mut a = Asm { ch: &[], i: 0, code: vec![], ninstr: 0, fixups: vec![], labels: vec![], budget: 0 };
+    let (top, skip, f1) = (a.label(), a.label(), a.label());
+    let n: i32 = 200_000;
+    a.op4(OP_ENTER, FRAME);
+    for off in [72, 76, 80] {
+        a.op4(OP_LOCAL, off);
+        a.op4(OP_CONST, 0);
+        a.op(OP_STORE4);
+    }
+    a.place(top);
+    // x = x + ((i * 3) ^ data[1000 + (i & 4092)])
+    a.op4(OP_LOCAL, 76);
+    a.op4(OP_LOCAL, 76);
+    a.op(OP_LOAD4);
+    a.op4(OP_LOCAL, 72);
+    a.op(OP_LOAD4);
+    a.op4(OP_CONST, 3);
+    a.op(OP_MULI);
+    a.op4(OP_CONST, 1000);
+    a.op4(OP_LOCAL, 72);
+    a.op(OP_LOAD4);
+    a.op4(OP_CONST, 4092);
+    a.op(46); // BAND
+    a.op(OP_ADD);
+    a.op(OP_LOAD4);
+    a.op(48); // BXOR
+    a.op(OP_ADD);
+    a.op(OP_STORE4);
+    // f1(i)
+    a.op4(OP_LOCAL, 72);
+    a.op(OP_LOAD4);
+    a.op1(OP_ARG, 8);
+    a.op_to(OP_CONST, f1);
+    a.op(OP_CALL);
+    a.op(OP_POP);
+    // if ((i & 7) == 3) y++
+    a.op4(OP_LOCAL, 72);
+    a.op(OP_LOAD4);
+    a.op4(OP_CONST, 7);
+    a.op(46);
+    a.op4(OP_CONST, 3);
+    a.op_to(12, skip); // NE
+    a.op4(OP_LOCAL, 80);
+    a.op4(OP_LOCAL, 80);
+    a.op(OP_LOAD4);
+    a.op4(OP_CONST, 1);
+    a.op(OP_ADD);
+    a.op(OP_STORE4);
+    a.place(skip);
+    // i++; if (i < n) goto top
+    a.op4(OP_LOCAL, 72);
+    a.op4(OP_LOCAL, 72);
+    a.op(OP_LOAD4);
+    a.op4(OP_CONST, 1);
+    a.op(OP_ADD);
+    a.op(OP_STORE4);
+    a.op4(OP_LOCAL, 72);
+    a.op(OP_LOAD4);
+    a.op4(OP_CONST, n);
+    a.op_to(13, top); // LTI
+    a.op4(OP_LOCAL, 76);
+    a.op(OP_LOAD4);
+    a.op4(OP_LEAVE, FRAME);
+    // f1: (int)((float)(arg * 7) * 1.5)
+    a.place(f1);
+    a.op4(OP_ENTER, 24);
+    a.op4(OP_LOCAL, 32);
+    a.op(OP_LOAD4);
+    a.op4(OP_CONST, 7);
+    a.op(OP_MULI);
+    a.op(OP_CVIF);
+    a.op4(OP_CONST, 1.5f32.to_bits() as i32);
+    a.op(OP_MULF);
+    a.op(OP_CVFI);
+    a.op4(OP_LEAVE, 24);
+    for &(at, l) in &a.fixups {
+        let v = a.labels[l].expect("label placed");
+        a.code[at..at + 4].copy_from_slice(&v.to_le_bytes());
+    }
+    let p = Program { code: a.code, ninstr: a.ninstr };
+    let mut file = qvm(&p);
+    let image = vec![0u8; IMAGE];
+    unsafe {
+        let (mut c, mut r) = prepare(&mut file, &image).unwrap();
+        let mut best = [f64::MAX; 2];
+        for _ in 0..15 {
+            for (side, best) in best.iter_mut().enumerate() {
+                let mut args = [0 as c_int; 13];
+                SIDE = if side == 0 { SIDE_REF } else { SIDE_PORT };
+                let t = std::time::Instant::now();
+                let v = if side == 0 {
+                    ref_VM_CallInterpreted(&mut *c.vm as *mut vm_t as *mut c_void, args.as_mut_ptr())
+                } else {
+                    port::VM_CallInterpreted(&mut *r.vm, args.as_mut_ptr())
+                };
+                *best = best.min(t.elapsed().as_secs_f64());
+                std::hint::black_box(v);
+            }
+        }
+        LOG.clear();
+        let per = |t: f64| t * 1e9 / n as f64;
+        eprintln!(
+            "bench: C {:.2} ns/iteration, Rust {:.2} ns/iteration, Rust/C {:.3}",
+            per(best[0]),
+            per(best[1]),
+            best[1] / best[0]
+        );
+    }
 }
 
 proptest! {
@@ -657,4 +796,352 @@ fn read_qvms(pak: &std::path::Path) -> Vec<(String, Vec<u8>)> {
         unzClose(z);
     }
     out
+}
+
+// ---------------------------------------------------------------------------
+// Malformed programs. The C is undefined on them, so the port is held to
+// itself as it was before segments (vm_checked, every instruction checked):
+// the same syscalls, then the same error, or the same return value, vm_t
+// and image. Com_Error aborts, so each run is a child process.
+
+/// A malformed program and what the port must stop it with ("" if it
+/// returns or is a random case).
+struct Malformed {
+    name: String,
+    code: Vec<u8>,
+    ninstr: i32,
+    seed: u64,
+    args: [i32; 13],
+    expect: &'static str,
+}
+
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+fn unhex(s: &str) -> Vec<u8> {
+    (0..s.len() / 2).map(|i| u8::from_str_radix(&s[2 * i..2 * i + 2], 16).unwrap()).collect()
+}
+
+/// One run in a child process: its stderr, and how it ended.
+fn run_child(m: &Malformed, side: &str) -> String {
+    use std::process::{Command, Stdio};
+    let args: Vec<String> = m.args.iter().map(|a| a.to_string()).collect();
+    let mut child = Command::new(std::env::current_exe().unwrap())
+        .args(["malformed_child", "--exact", "--ignored", "--nocapture", "--test-threads=1"])
+        .env("VM_CHILD_SIDE", side)
+        .env("VM_CHILD_CODE", hex(&m.code))
+        .env("VM_CHILD_NINSTR", m.ninstr.to_string())
+        .env("VM_CHILD_SEED", m.seed.to_string())
+        .env("VM_CHILD_ARGS", args.join(","))
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut err = child.stderr.take().unwrap();
+    let reader = std::thread::spawn(move || {
+        let mut s = String::new();
+        std::io::Read::read_to_string(&mut err, &mut s).ok();
+        s
+    });
+    let start = std::time::Instant::now();
+    let status = loop {
+        if let Some(st) = child.try_wait().unwrap() {
+            break format!("{st}");
+        }
+        if start.elapsed().as_secs_f64() > 0.5 {
+            child.kill().ok();
+            child.wait().ok();
+            break "still running after 0.5 s".to_string();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    };
+    let mut out = reader.join().unwrap();
+    // a run killed for time is cut at a point that differs run to run
+    if status.starts_with("still running") {
+        out.clear();
+    }
+    // libtest's own lines
+    let out: Vec<&str> = out.lines().filter(|l| !l.starts_with("thread ") && !l.starts_with("note:")).collect();
+    format!("{}\n{status}", out.join("\n"))
+}
+
+#[test]
+#[ignore]
+fn malformed_child() {
+    let Ok(side) = std::env::var("VM_CHILD_SIDE") else { return };
+    // Com_Error aborts; exit at once instead of leaving a core dump to
+    // collect, which takes far longer than the run
+    extern "C" {
+        fn signal(sig: c_int, handler: extern "C" fn(c_int)) -> usize;
+        fn _exit(status: c_int) -> !;
+    }
+    extern "C" fn aborted(_: c_int) {
+        unsafe { _exit(134) }
+    }
+    unsafe { signal(6, aborted) };
+    let code = unhex(&std::env::var("VM_CHILD_CODE").unwrap());
+    let ninstr: i32 = std::env::var("VM_CHILD_NINSTR").unwrap().parse().unwrap();
+    let seed: u64 = std::env::var("VM_CHILD_SEED").unwrap().parse().unwrap();
+    let mut args = [0 as c_int; 13];
+    for (a, v) in args.iter_mut().zip(std::env::var("VM_CHILD_ARGS").unwrap().split(',')) {
+        *a = v.parse().unwrap();
+    }
+    let p = Program { code, ninstr };
+    let mut file = qvm(&p);
+    let image = image_for(seed);
+    unsafe {
+        PRINT_SYSCALLS = true;
+        let h = std::ptr::read_unaligned(file.as_ptr() as *const vmHeader_t);
+        let mut s = Side::new(&image, h.instructionCount, h.codeLength);
+        ref_shim_hunk_clear();
+        SIDE_VM = &mut *s.vm;
+        let rc = if side == "port" {
+            SIDE = SIDE_PORT;
+            port::VM_PrepareInterpreter(&mut *s.vm, file.as_mut_ptr() as *mut vmHeader_t);
+            port::VM_CallInterpreted(&mut *s.vm, args.as_mut_ptr())
+        } else {
+            SIDE = SIDE_CHECKED;
+            checked::VM_PrepareInterpreter(&mut *s.vm, file.as_mut_ptr() as *mut vmHeader_t);
+            checked::VM_CallInterpreted(&mut *s.vm, args.as_mut_ptr())
+        };
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        s.image.hash(&mut hasher);
+        eprintln!("returns {rc}, {}, image {:x}", s.state(), hasher.finish());
+    }
+}
+
+/// Code for a malformed program, one function or more.
+fn asm(build: impl FnOnce(&mut Asm)) -> (Vec<u8>, i32) {
+    let mut a = Asm { ch: &[], i: 0, code: vec![], ninstr: 0, fixups: vec![], labels: vec![], budget: 0 };
+    build(&mut a);
+    for &(at, l) in &a.fixups {
+        let v = a.labels[l].expect("label placed");
+        a.code[at..at + 4].copy_from_slice(&v.to_le_bytes());
+    }
+    (a.code, a.ninstr)
+}
+
+/// The malformed programs written by hand, each at one bound.
+fn handmade() -> Vec<Malformed> {
+    let mut v = Vec::new();
+    let mut add = |name: &str, expect: &'static str, (code, ninstr): (Vec<u8>, i32)| {
+        v.push(Malformed { name: name.to_string(), code, ninstr, seed: 1, args: [3; 13], expect });
+    };
+    add("jump past the last instruction", "VM pc out of range", asm(|a| {
+        a.op4(OP_ENTER, FRAME);
+        a.op4(OP_CONST, 100_000);
+        a.op(OP_JUMP);
+    }));
+    add("jump to a negative instruction", "VM pc out of range", asm(|a| {
+        a.op4(OP_ENTER, FRAME);
+        a.op4(OP_CONST, -5);
+        a.op(OP_JUMP);
+    }));
+    add("call past the last instruction", "VM pc out of range", asm(|a| {
+        a.op4(OP_ENTER, FRAME);
+        a.op4(OP_CONST, 99_999);
+        a.op(OP_CALL);
+        a.op4(OP_LEAVE, FRAME);
+    }));
+    add("operand stack underflow", "VM opStack underflow", asm(|a| {
+        a.op4(OP_ENTER, FRAME);
+        a.op(OP_POP);
+        a.op(OP_POP);
+        a.op4(OP_CONST, 0);
+        a.op4(OP_LEAVE, FRAME);
+    }));
+    add("underflow after a branch", "VM opStack underflow", asm(|a| {
+        let l = a.label();
+        a.op4(OP_ENTER, FRAME);
+        a.op4(OP_CONST, 1);
+        a.op4(OP_CONST, 1);
+        a.op_to(OP_EQ, l);
+        a.place(l);
+        a.op(OP_POP);
+        a.op4(OP_LEAVE, FRAME);
+    }));
+    add("operand stack overflow in one segment", "VM opStack overflow", asm(|a| {
+        a.op4(OP_ENTER, FRAME);
+        for i in 0..300 {
+            a.op4(OP_CONST, i);
+        }
+        a.op4(OP_LEAVE, FRAME);
+    }));
+    add("operand stack overflow through recursion", "VM opStack overflow", asm(|a| {
+        let f = a.label();
+        a.place(f);
+        a.op4(OP_ENTER, 16);
+        a.op4(OP_CONST, 7);
+        a.op4(OP_CONST, 7);
+        a.op_to(OP_CONST, f);
+        a.op(OP_CALL);
+        a.op4(OP_LEAVE, 16);
+    }));
+    add("a segment deeper than SEGMENT_DEPTH, returning", "", asm(|a| {
+        a.op4(OP_ENTER, FRAME);
+        for i in 0..100 {
+            a.op4(OP_CONST, i);
+        }
+        for _ in 0..99 {
+            a.op(OP_ADD);
+        }
+        a.op4(OP_LEAVE, FRAME);
+    }));
+    add("deep recursion that returns near the top of the stack", "", asm(|a| {
+        // f(n) = n ? 1 + f(n - 1) : 0, with two values held across each
+        // call: the operand stack reaches 3 * 80
+        let (f, base) = (a.label(), a.label());
+        a.place(f);
+        a.op4(OP_ENTER, 32);
+        a.op4(OP_LOCAL, 40);
+        a.op(OP_LOAD4);
+        a.op4(OP_CONST, 0);
+        a.op_to(OP_EQ, base);
+        a.op4(OP_CONST, 1);
+        a.op4(OP_CONST, 5);
+        a.op4(OP_LOCAL, 40);
+        a.op(OP_LOAD4);
+        a.op4(OP_CONST, 1);
+        a.op(OP_SUB);
+        a.op1(OP_ARG, 8);
+        a.op_to(OP_CONST, f);
+        a.op(OP_CALL);
+        a.op(OP_ADD);
+        a.op(OP_ADD);
+        a.op4(OP_CONST, 5);
+        a.op(OP_SUB);
+        a.op4(OP_LEAVE, 32);
+        a.place(base);
+        a.op4(OP_CONST, 0);
+        a.op4(OP_LEAVE, 32);
+    }));
+    add("run off the end of the code", "VM pc out of range", asm(|a| {
+        a.op4(OP_ENTER, FRAME);
+        a.op4(OP_CONST, 1);
+    }));
+    add("return into the middle of an instruction", "VM program stack out of range", asm(|a| {
+        // the return address becomes 1: ENTER's operand, then on
+        a.op4(OP_ENTER, FRAME);
+        a.op4(OP_LOCAL, FRAME);
+        a.op4(OP_CONST, 1);
+        a.op(OP_STORE4);
+        a.op4(OP_CONST, 0);
+        a.op4(OP_LEAVE, FRAME);
+    }));
+    add("return past the end of the code", "VM pc out of range", asm(|a| {
+        a.op4(OP_ENTER, FRAME);
+        a.op4(OP_LOCAL, FRAME);
+        a.op4(OP_CONST, 1_000_000);
+        a.op(OP_STORE4);
+        a.op4(OP_CONST, 0);
+        a.op4(OP_LEAVE, FRAME);
+    }));
+    add("return to an ARG's operand, read as an op at the end", "VM pc out of range", asm(|a| {
+        // the last int of the code is ARG's operand, 8: OP_CONST, whose
+        // operand would be past the end
+        a.op4(OP_ENTER, FRAME);
+        a.op4(OP_LOCAL, FRAME);
+        a.op4(OP_CONST, 5 + 5 + 5 + 1 + 5 + 5 + 1);
+        a.op(OP_STORE4);
+        a.op4(OP_CONST, 0);
+        a.op4(OP_LEAVE, FRAME);
+        a.op1(OP_ARG, OP_CONST);
+    }));
+    for (what, op) in [("OP_LEAVE", OP_LEAVE), ("a branch", OP_EQ)] {
+        // a control transfer whose operand would be past the end
+        let name = format!("return to an ARG's operand, read as {what} at the end");
+        add(&name, "VM pc out of range", asm(|a| {
+            a.op4(OP_ENTER, FRAME);
+            a.op4(OP_LOCAL, FRAME);
+            a.op4(OP_CONST, 5 + 5 + 5 + 1 + 5 + 5 + 1);
+            a.op(OP_STORE4);
+            a.op4(OP_CONST, 0);
+            a.op4(OP_LEAVE, FRAME);
+            a.op1(OP_ARG, op);
+        }));
+    }
+    add("program stack outside the image", "VM program stack out of range", asm(|a| {
+        a.op4(OP_ENTER, 0x7fff_0000);
+        a.op4(OP_CONST, 1);
+        a.op1(OP_ARG, 8);
+        a.op4(OP_CONST, 0);
+        a.op4(OP_LEAVE, 0x7fff_0000);
+    }));
+    add("branch to an instruction that does not exist (rejected at load)", "branch target out of range", asm(|a| {
+        a.op4(OP_ENTER, FRAME);
+        a.op4(OP_CONST, 1);
+        a.op4(OP_CONST, 1);
+        a.op4(OP_EQ, 1_000_000);
+        a.op4(OP_CONST, 0);
+        a.op4(OP_LEAVE, FRAME);
+    }));
+    add("a syscall whose arguments run past the end of the image", "", asm(|a| {
+        // the frame ends 4 bytes short of the end: the arguments after the
+        // first are read masked, from the start of the image
+        a.op4(OP_ENTER, -40);
+        a.op4(OP_CONST, -1);
+        a.op(OP_CALL);
+        a.op4(OP_LEAVE, -40);
+    }));
+    let (code, n) = asm(|a| {
+        a.op4(OP_ENTER, FRAME);
+        a.op4(OP_CONST, 0);
+        a.op4(OP_LEAVE, FRAME);
+    });
+    add("more instructions than code (rejected at load)", "pc > header->codeLength", (code, n + 3));
+    v
+}
+
+/// Every handmade malformed program, and generated ones with bytes
+/// changed, run by the port and by the port with every instruction
+/// checked: the same output, to the error.
+#[test]
+fn malformed() {
+    let mut cases = handmade();
+    let random = 200 * std::env::var("VM_CASES").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
+    let mut x: u64 = std::env::var("VM_MALFORMED_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(0x5eed);
+    let mut next = || {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        x
+    };
+    for i in 0..random {
+        let ch: Vec<u32> = (0..300).map(|_| next() as u32).collect();
+        let p = assemble(&ch);
+        let mut code = p.code;
+        let changes = 1 + next() % 4;
+        for _ in 0..changes {
+            let at = (next() % code.len() as u64) as usize;
+            code[at] = match next() % 4 {
+                0 => next() as u8,
+                1 => [OP_JUMP, OP_CALL, OP_LEAVE, OP_POP, OP_PUSH, OP_CONST][(next() % 6) as usize],
+                2 => code[at].wrapping_add(1),
+                _ => 0xff,
+            };
+        }
+        let mut args = [0; 13];
+        for a in args.iter_mut() {
+            *a = next() as i32;
+        }
+        cases.push(Malformed { name: format!("generated {i}"), code, ninstr: p.ninstr, seed: next(), args, expect: "" });
+    }
+    let mut errors = std::collections::BTreeMap::<String, usize>::new();
+    for m in &cases {
+        let port = run_child(m, "port");
+        let checked = run_child(m, "checked");
+        assert_eq!(port, checked, "{}: port and checked port differ", m.name);
+        if !m.expect.is_empty() {
+            assert!(port.contains(m.expect), "{}: expected {:?}, got\n{port}", m.name, m.expect);
+        }
+        if m.expect.is_empty() && !m.name.starts_with("generated") {
+            assert!(port.contains("returns "), "{}: expected a return, got\n{port}", m.name);
+        }
+        let last = port.lines().rev().nth(1).unwrap_or("").to_string();
+        let kind = if last.starts_with("returns") { "returned".to_string() } else { last.split(':').next().unwrap_or("").to_string() };
+        *errors.entry(kind).or_default() += 1;
+    }
+    eprintln!("malformed: {} programs; outcomes {errors:?}", cases.len());
 }
