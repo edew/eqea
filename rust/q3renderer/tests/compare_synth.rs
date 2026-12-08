@@ -763,3 +763,133 @@ fn feature_noise_errors() {
     }
     oracle::pak::overlay_clear();
 }
+
+fn get_i(b: &[u8], at: usize) -> i32 {
+    i32::from_le_bytes(b[at..at + 4].try_into().unwrap())
+}
+
+/// The first surface of an MD3: its offset.
+fn md3_surf0(b: &[u8]) -> usize {
+    get_i(b, offset_of!(md3Header_t, ofsSurfaces)) as usize
+}
+
+/// MD3s patched from pak0's: LOD chains (all, a missing base, a bad
+/// middle one), a bad fileid, version and frame count, surfaces over the
+/// vertex and triangle limits, an unknown surface shader; a skin that
+/// misses surfaces and names a missing shader; drawn with wrapped
+/// frames, r_lodbias and r_lodscale out of range and planar shadows.
+#[test]
+fn md3_models() {
+    let _g = lock();
+    let Some(p) = paks() else { return };
+    let base = p.read("models/players/sarge/upper.md3").expect("upper.md3");
+    let add = |n: &str, b: &Vec<u8>| oracle::pak::overlay_add(&format!("models/test/{n}"), b.clone());
+    let s0 = md3_surf0(&base);
+    // every LOD
+    for n in ["lods.md3", "lods_1.md3", "lods_2.md3"] {
+        add(n, &base);
+    }
+    // no base LOD: md3[0] stays NULL (registered only, as below)
+    for n in ["nobase_1.md3", "nobase_2.md3"] {
+        add(n, &base);
+    }
+    let mut bad = base.clone();
+    put_i(&mut bad, offset_of!(md3Header_t, version), 14);
+    // a bad LOD between good ones: the C copies the missing md3[1] down
+    // to md3[0] (NULL), so this model is only registered, never drawn
+    add("badmid.md3", &base);
+    add("badmid_1.md3", &bad);
+    add("badmid_2.md3", &base);
+    add("badversion.md3", &bad);
+    let mut b = base.clone();
+    b[0..4].copy_from_slice(b"IDP9");
+    add("badid.md3", &b);
+    let mut b = base.clone();
+    put_i(&mut b, offset_of!(md3Header_t, numFrames), 0);
+    add("noframes.md3", &b);
+    let mut b = base.clone();
+    put_i(&mut b, s0 + offset_of!(md3Surface_t, numVerts), SHADER_MAX_VERTEXES as i32 + 1);
+    add("manyverts.md3", &b);
+    let mut b = base.clone();
+    put_i(&mut b, s0 + offset_of!(md3Surface_t, numTriangles), SHADER_MAX_INDEXES as i32 / 3 + 1);
+    add("manytris.md3", &b);
+    let mut b = base.clone();
+    let sh = s0 + get_i(&b, s0 + offset_of!(md3Surface_t, ofsShaders)) as usize;
+    b[sh..sh + 64].fill(0);
+    put_s(&mut b, sh, "no/such/md3shader", 64);
+    add("noshader.md3", &b);
+    // a skin with a surface the model lacks, one the skin lacks, and a
+    // missing shader
+    let name0: String = base[s0 + 4..s0 + 68].iter().take_while(|&&c| c != 0).map(|&c| (c as char).to_ascii_lowercase()).collect();
+    let name0 = name0.strip_suffix("_1").map(str::to_string).unwrap_or(name0);
+    oracle::pak::overlay_add(
+        "models/test/odd.skin",
+        format!("no_such_surface,white\n{name0},models/test/no_such_skin_shader\n").into_bytes(),
+    );
+
+    let Some(r) = Renderers::init(&[("cg_shadows", "3"), ("r_lodscale", "30")], |_| {}) else {
+        oracle::pak::overlay_clear();
+        return;
+    };
+    r.load_world("maps/q3dm1.bsp");
+    let mut h = Vec::new();
+    for n in ["lods", "nobase", "badmid", "badversion", "badid", "noframes", "noshader"] {
+        h.push((n, r.register_model(&format!("models/test/{n}.md3"))));
+    }
+    for n in ["manyverts", "manytris"] {
+        let name = cstr(&format!("models/test/{n}.md3"));
+        let err = r.both(&format!("RegisterModel {n}"), |re, _| unsafe {
+            re.RegisterModel.unwrap()(name.as_ptr());
+        });
+        assert!(err, "{n}: no ERR_DROP");
+    }
+    // a NULL name, one too long
+    r.both("RegisterModel NULL", |re, _| unsafe {
+        re.RegisterModel.unwrap()(std::ptr::null());
+    });
+    r.register_model(&format!("models/{}.md3", "x".repeat(70)));
+    let skin = r.register_skin("models/test/odd.skin");
+    r.cmd("modellist");
+    r.both("EndRegistration", |re, _| unsafe { re.EndRegistration.unwrap()() });
+
+    let o = oracle::pak::entity_origins("maps/q3dm1.bsp", "info_player_deathmatch");
+    let (org, yaw) = o[1];
+    let eye = [org[0], org[1], org[2] + 26.0];
+    let ax = angles_to_axis([0.0, yaw, 0.0]);
+    for (i, bias) in ["0", "5", "-5", "1"].iter().enumerate() {
+        cvar_set("r_lodbias", bias);
+        r.frame(&format!("md3 r_lodbias {bias}"), |re| unsafe {
+            let fd = refdef(eye, [10.0, yaw, 0.0], 1000 + 100 * i as c_int);
+            re.ClearScene.unwrap()();
+            for (k, &(n, m)) in h.iter().enumerate() {
+                // md3[0] NULL: R_AddMD3Surfaces would crash on both sides
+                if n == "badmid" || n == "nobase" {
+                    continue;
+                }
+                for (d, dist) in [60.0f32, 400.0, 1500.0].iter().enumerate() {
+                    let side = 30.0 * k as f32 - 90.0;
+                    let mut e = entity(
+                        RT_MODEL,
+                        [eye[0] + ax[0][0] * dist + ax[1][0] * side, eye[1] + ax[0][1] * dist + ax[1][1] * side, eye[2] - 20.0],
+                    );
+                    e.axis = ax;
+                    e.hModel = m;
+                    e.frame = 3 + 40 * i as c_int + d as c_int;
+                    e.oldframe = 1000 + d as c_int;
+                    e.backlerp = 0.25;
+                    e.renderfx = RF_WRAP_FRAMES | if d == 0 { RF_SHADOW_PLANE } else { 0 };
+                    e.shadowPlane = eye[2] - 50.0;
+                    if d == 1 {
+                        e.customSkin = skin;
+                    }
+                    re.AddRefEntityToScene.unwrap()(&e);
+                }
+            }
+            re.RenderScene.unwrap()(&fd);
+        });
+    }
+    cvar_set("r_lodbias", "0");
+    r.shutdown(true);
+    oracle::pak::overlay_clear();
+    eprintln!("md3: {} log lines equal", r.lines.get());
+}

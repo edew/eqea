@@ -330,16 +330,17 @@ fn run_maps(list: Vec<String>, cvars: &[(&str, &str)], gl: impl Fn(&mut oracle::
             let time = 1000 + 1733 * i as c_int;
             let seed = rng.next() as u64;
             // the portal cameras as the maps have them, rotating, rolled,
-            // or with the portal entities too far from their surfaces
-            // (so no portal view is drawn)
+            // with the portal entities too far from their surfaces (so no
+            // portal view is drawn), or as mirrors
             let ports: Vec<refEntity_t> = ports
                 .iter()
                 .map(|p| {
                     let mut p = *p;
-                    match i % 4 {
+                    match (i + map.len()) % 5 {
                         1 => (p.oldframe, p.frame) = (1, 30),
                         2 => (p.oldframe, p.skinNum) = (0, 45),
                         3 => p.origin[2] += 1000.0,
+                        4 => p.oldorigin = p.origin,
                         _ => {}
                     }
                     p
@@ -385,7 +386,7 @@ fn maps_no_multitexture_no_cva() {
 
 #[test]
 fn maps_vertex_light_picmip() {
-    some_maps(&[("r_vertexLight", "1"), ("r_picmip", "2"), ("r_texturebits", "16"), ("r_roundImagesDown", "0")], |_| {});
+    some_maps(&[("r_vertexLight", "1"), ("r_picmip", "2"), ("r_texturebits", "16"), ("r_roundImagesDown", "0"), ("r_drawSun", "1")], |_| {});
 }
 
 #[test]

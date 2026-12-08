@@ -188,7 +188,7 @@ fn screenshots_gamma() {
         re.ClearScene.unwrap()();
         re.RenderScene.unwrap()(&fd);
     });
-    for c in ["screenshot", "screenshot levelshot", "screenshotJPEG", "screenshot named", "screenshotJPEG named"] {
+    for c in ["screenshot", "screenshot levelshot", "screenshotJPEG", "screenshotJPEG levelshot", "screenshot named", "screenshotJPEG named"] {
         r.cmd(c);
         r.frame(&format!("after {c}"), |_| {});
     }
@@ -318,4 +318,87 @@ fn scene_limits() {
         re.RenderScene.unwrap()(&fd);
     });
     eprintln!("scene limits: {} log lines equal", r.lines.get());
+}
+
+/// Stereo frames (and the wrong frame for the mode), r_drawBuffer, the
+/// command buffer filled up, r_debugSurface, r_nocurves, r_drawworld 0,
+/// third-person and bad-model entities, and the frame calls after a
+/// shutdown.
+#[test]
+fn frames_stereo_and_full() {
+    let _g = lock();
+    let map = "maps/q3dm1.bsp";
+    let o = oracle::pak::entity_origins(map, "info_player_deathmatch");
+    let (org, yaw) = o[2];
+    let eye = [org[0], org[1], org[2] + 26.0];
+    let ax = angles_to_axis([0.0, yaw, 0.0]);
+    let ahead = |d: f32| [eye[0] + ax[0][0] * d, eye[1] + ax[0][1] * d, eye[2] - 10.0];
+    let Some(r) = Renderers::init(&[], |g| g.stereo = 1) else { return };
+    r.load_world(map);
+    let m = r.register_model("models/powerups/health/large_cross.md3");
+    let view = |re: &refexport_t, t: c_int| unsafe {
+        let fd = refdef(eye, [0.0, yaw, 0.0], t);
+        re.ClearScene.unwrap()();
+        let mut e = entity(RT_MODEL, ahead(80.0));
+        e.hModel = m;
+        re.AddRefEntityToScene.unwrap()(&e);
+        // not drawn outside a portal view
+        e.renderfx = RF_THIRD_PERSON;
+        e.origin = ahead(120.0);
+        re.AddRefEntityToScene.unwrap()(&e);
+        // no such model: drawn with the default shader
+        e.renderfx = 0;
+        e.hModel = 0;
+        e.origin = ahead(160.0);
+        re.AddRefEntityToScene.unwrap()(&e);
+        re.RenderScene.unwrap()(&fd);
+    };
+    for (i, st) in [STEREO_LEFT, STEREO_RIGHT].iter().enumerate() {
+        r.both(&format!("stereo frame {i}"), |re, _| unsafe {
+            re.BeginFrame.unwrap()(*st);
+            view(re, 1000 + 50 * i as c_int);
+            let (mut fe, mut be) = (0, 0);
+            re.EndFrame.unwrap()(&mut fe, &mut be);
+        });
+    }
+    let err = r.both("stereo, center frame", |re, _| unsafe { re.BeginFrame.unwrap()(STEREO_CENTER) });
+    assert!(err, "stereo, center frame: no ERR_FATAL");
+    r.shutdown(true);
+
+    let Some(r) = Renderers::init(&[("r_drawBuffer", "GL_FRONT"), ("r_debugSurface", "1")], |_| {}) else { return };
+    r.load_world(map);
+    let m2 = r.register_model("models/powerups/health/large_cross.md3");
+    assert_eq!(m, m2);
+    let err = r.both("mono, left frame", |re, _| unsafe { re.BeginFrame.unwrap()(STEREO_LEFT) });
+    assert!(err, "mono, left frame: no ERR_FATAL");
+    r.frame("r_drawBuffer GL_FRONT, r_debugSurface 1", |re| view(re, 2000));
+    cvar_set("r_debugSurface", "0");
+    cvar_set("r_nocurves", "1");
+    r.frame("r_nocurves 1", |re| view(re, 2100));
+    cvar_set("r_nocurves", "0");
+    cvar_set("r_drawworld", "0");
+    r.frame("r_drawworld 0", |re| view(re, 2200));
+    cvar_set("r_drawworld", "1");
+    // the command buffer runs out: the rest of the frame's commands
+    // (and EndFrame's swap) are dropped
+    let white = r.register_shader_nomip("white");
+    r.frame("command buffer full", |re| unsafe {
+        view(re, 2300);
+        for i in 0..8000 {
+            let c = [1.0, (i % 7) as f32 / 7.0, 0.5, 1.0];
+            re.SetColor.unwrap()(c.as_ptr());
+            re.DrawStretchPic.unwrap()((i % 600) as f32, (i % 400) as f32, 8.0, 8.0, 0.0, 0.0, 1.0, 1.0, white);
+        }
+        view(re, 2300);
+    });
+    r.frame("after the full frame", |re| view(re, 2400));
+    r.shutdown(true);
+    r.both("frame calls after shutdown", |re, _| unsafe {
+        re.BeginFrame.unwrap()(STEREO_CENTER);
+        re.SetColor.unwrap()(std::ptr::null());
+        re.DrawStretchPic.unwrap()(0.0, 0.0, 8.0, 8.0, 0.0, 0.0, 1.0, 1.0, white);
+        let (mut fe, mut be) = (0, 0);
+        re.EndFrame.unwrap()(&mut fe, &mut be);
+    });
+    eprintln!("frames: {} log lines equal", r.lines.get());
 }
