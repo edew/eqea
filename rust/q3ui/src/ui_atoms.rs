@@ -639,7 +639,7 @@ unsafe fn UI_DrawString2(x: c_int, y: c_int, str_: *const c_char, color: *mut ve
     let mut s: *const c_char;
     let mut ch: c_char;
     let forceColor: c_int = qfalse; //APSFIXME;
-    let mut tempcolor: vec4_t = [0.0; 4];
+    let mut tempcolor: vec4_t;
     let mut ax: f32;
     let ay: f32;
     let aw: f32;

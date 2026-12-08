@@ -175,3 +175,5 @@ pub mod ui_sppostgame;
 pub use ui_sppostgame::*;
 pub mod ui_gameinfo;
 pub use ui_gameinfo::*;
+pub mod ui_playermodel;
+pub use ui_playermodel::*;

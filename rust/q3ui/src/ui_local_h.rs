@@ -276,11 +276,6 @@ extern "C" {
     pub fn UI_ControlsMenu();
     pub fn Controls_Cache();
     ///
-    /// ui_playermodel.c
-    ///
-    pub fn UI_PlayerModelMenu();
-    pub fn PlayerModel_Cache();
-    ///
     /// ui_specifyleague.c
     ///
     pub fn UI_SpecifyLeagueMenu();
