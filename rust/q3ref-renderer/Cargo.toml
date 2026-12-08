@@ -1,0 +1,15 @@
+[package]
+name = "q3ref-renderer"
+version = "0.1.0"
+description = "The original C renderer front end, built for the q3renderer comparison tests only"
+edition.workspace = true
+license.workspace = true
+publish = false
+build = "build.rs"
+
+[dependencies]
+q3shared = { path = "../q3shared" }
+miniz_oxide = "0.8"
+
+[build-dependencies]
+cc = "1"

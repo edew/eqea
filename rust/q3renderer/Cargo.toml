@@ -1,0 +1,18 @@
+[package]
+name = "q3renderer"
+version = "0.1.0"
+description = "Quake III Arena's renderer front end (code/renderer/tr_*.c), ported from C"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+q3shared = { path = "../q3shared" }
+
+[dev-dependencies]
+q3ref-renderer = { path = "../q3ref-renderer" }
+miniz_oxide = "0.8"
+proptest = "1"
