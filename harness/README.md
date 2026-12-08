@@ -139,3 +139,17 @@ up in the C.
 | vm_interpreted.c | 51.44 / 71.3 | 1260, 257.6 (257.7, 259.2 rerun; 267.8 before) / not run (no desktop) | pass | 0 | 81 frags, 0 reports | random well-formed programs (every op, nested calls, syscalls that enter the VM again, forward branches, block copies, stores into the image) run by both, the return value, syscalls, vm_t and whole image compared, 5 seeds x 100000 programs; the three .qvm files in pak0 prepared by both; 16 of 16 planted bugs caught. About 3.5% slower on the timedemo, from the checks below. OP_BCOM writes ~top into the slot below the top and keeps the top (kept); OP_BLOCK_COPY clamps its count for the source and then the destination, and the second clamp can undo the first, so the source runs up to 252 bytes past the image; a word load masked to the last bytes of the image reads past it; outside DEBUG_VM nothing checks the operand stack, the pc, jump targets or the program stack: the port stops at each with an ERR_DROP |
 | vm_interpreted.c, checked per segment | 51.44 / 71.3 | 1260, 266.9, 265.5, 265.2 (258.2 checked per instruction, 267.7 with the C) / not run (no desktop) | pass | 0 | 73 frags, 0 reports | The operand-stack and pc checks move to load time: VM_PrepareInterpreter works out, for every code position, the segment that starts there (to the next branch, JUMP, CALL or LEAVE) and how far it moves the operand stack; a segment runs unchecked when one test on entry shows no check in it could fail, and checked otherwise, stopping where and how it did. Still checked as it runs: load and store addresses, the program stack at CALL, LEAVE, ARG and syscalls, JUMP and CALL targets, return addresses. OP_CVFI is one cvttss2si; a syscall's 16 arguments are read in one range check when inside the image. Tests: the programs as before (5 seeds x 100000) and malformed ones (19 by hand at the bounds, 3 x 10000 generated with bytes changed) run by the port and by the 11d19e1 interpreter, which must agree to the error; 27 of 27 planted bugs caught (16 before, 11 in the analysis and fast path) |
 
+
+### After the cleanup (C oracle in upstream/)
+
+The tree builds only x64-vk; id's C is the `upstream/` submodule and the
+differential tests build their reference from it plus `upstream-patches/`.
+From a fresh `git clone --recurse-submodules` of the branch, built from
+clean (system SDL3 3.4.2):
+
+| Check | Result |
+| --- | --- |
+| `cargo test --release -p qcommon` | pass, default seed and `PROPTEST_RNG_SEED` / `VM_MALFORMED_SEED` 101, 102, 103 |
+| One planted bug per module (md4, huffman, msg, cvar, cmd, unzip, files, cm, vm_interpreted) | 9 of 9 caught as mismatches against the upstream oracle |
+| `Q3H_NO_DESKTOP=1 gate.sh x64-vk` | PASS: four.dm_68 min 51.44 / mean 71.27 dB, 0 validation errors; timedemo 1260 frames, 269.7 fps on lavapipe; maps 36/36, warnings identical; net both ways; download |
+| `botmatch.sh x64-vk-asan ... 5` | PASS: 84 frags, 0 sanitizer reports |
