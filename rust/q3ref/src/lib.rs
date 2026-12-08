@@ -66,7 +66,9 @@ extern "C" {
 
     // test shims (shim.c, cvar_ref.c)
     pub fn ref_shim_take_output(buf: *mut c_char, size: c_int) -> c_int;
-    pub fn ref_shim_set_args(packed: *const c_char, len: c_int, count: c_int);
+    pub fn ref_shim_set_running(cl: c_int, sv: c_int);
+    pub fn ref_cmd_reset();
+    pub fn ref_cmd_set_args(packed: *const c_char, len: c_int, count: c_int);
     pub fn ref_cvar_reset();
     pub fn ref_cvar_indexes_base() -> *mut c_void;
     pub fn ref_cvar_list() -> *mut c_void;
@@ -103,4 +105,33 @@ extern "C" {
     pub fn ref_Cvar_VariableStringBuffer(name: *const c_char, buf: *mut c_char, size: c_int);
     pub fn ref_Cvar_CommandCompletion(cb: Option<unsafe extern "C" fn(*const c_char)>);
 
+    // cmd.c
+    pub static mut ref_cmd_text: RefCmdText;
+    pub static mut ref_cmd_wait: c_int;
+    pub fn ref_Cbuf_Init();
+    pub fn ref_Cbuf_AddText(text: *const c_char);
+    pub fn ref_Cbuf_InsertText(text: *const c_char);
+    pub fn ref_Cbuf_ExecuteText(exec_when: c_int, text: *const c_char);
+    pub fn ref_Cbuf_Execute();
+    pub fn ref_Cmd_Init();
+    pub fn ref_Cmd_Argc() -> c_int;
+    pub fn ref_Cmd_Argv(arg: c_int) -> *mut c_char;
+    pub fn ref_Cmd_ArgvBuffer(arg: c_int, buffer: *mut c_char, len: c_int);
+    pub fn ref_Cmd_Args() -> *mut c_char;
+    pub fn ref_Cmd_ArgsFrom(arg: c_int) -> *mut c_char;
+    pub fn ref_Cmd_ArgsBuffer(buffer: *mut c_char, len: c_int);
+    pub fn ref_Cmd_Cmd() -> *mut c_char;
+    pub fn ref_Cmd_TokenizeString(text: *const c_char);
+    pub fn ref_Cmd_AddCommand(name: *const c_char, function: Option<unsafe extern "C" fn()>);
+    pub fn ref_Cmd_RemoveCommand(name: *const c_char);
+    pub fn ref_Cmd_CommandCompletion(cb: Option<unsafe extern "C" fn(*const c_char)>);
+    pub fn ref_Cmd_ExecuteString(text: *const c_char);
+}
+
+/// cmd_t in cmd.c.
+#[repr(C)]
+pub struct RefCmdText {
+    pub data: *mut u8,
+    pub maxsize: c_int,
+    pub cursize: c_int,
 }

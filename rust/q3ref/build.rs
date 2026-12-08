@@ -12,7 +12,8 @@ fn main() {
         .flag("-fno-strict-aliasing")
         .flag("-w")
         .file("src/shim.c")
-        .file("src/cvar_ref.c");
+        .file("src/cvar_ref.c")
+        .file("src/cmd_ref.c");
     for f in files {
         b.file(code.join(f));
         println!("cargo:rerun-if-changed={}", code.join(f).display());
@@ -20,6 +21,8 @@ fn main() {
     println!("cargo:rerun-if-changed=src/rename.h");
     println!("cargo:rerun-if-changed=src/shim.c");
     println!("cargo:rerun-if-changed=src/cvar_ref.c");
+    println!("cargo:rerun-if-changed=src/cmd_ref.c");
+    println!("cargo:rerun-if-changed={}", code.join("qcommon/cmd.c").display());
     println!("cargo:rerun-if-changed={}", code.join("qcommon/cvar.c").display());
     b.compile("q3ref");
 }

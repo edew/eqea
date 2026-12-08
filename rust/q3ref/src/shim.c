@@ -87,36 +87,79 @@ void Z_Free( void *ptr ) {
 	free( ptr );
 }
 
-/* The command line the tests set: argc strings packed one after another,
-   as Cmd_TokenizeString leaves them. */
-static char args[8192];
-static char *argv[64];
-static int argc;
+/* Small allocations, as plain malloc */
+void *S_Malloc( int size ) {
+	return malloc( size );
+}
 
-void ref_shim_set_args( const char *packed, int len, int count ) {
+/* The files exec can read */
+static const char *files[][2] = {
+	{ "a.cfg", "echo from a; set fa 1\n" },
+	{ "nested.cfg", "exec a\necho nested done\n" },
+	{ "wait.cfg", "echo w1; wait; echo w2\n" },
+	{ "quotes.cfg", "echo \"a;b\" c;echo d // e\n/* f */ echo g" },
+	{ "long.cfg", "echo LONG_LINE_PLACEHOLDER\n" },
+};
+
+int FS_ReadFile( const char *qpath, void **buffer ) {
 	int i;
-	char *p = args;
-	memcpy( args, packed, len );
-	args[len] = 0;
-	for ( i = 0; i < count; i++ ) {
-		argv[i] = p;
-		p += strlen( p ) + 1;
+	for ( i = 0; i < (int)( sizeof( files ) / sizeof( files[0] ) ); i++ ) {
+		if ( !strcmp( qpath, files[i][0] ) ) {
+			const char *text = files[i][1];
+			char *copy;
+			int len;
+			if ( !strcmp( qpath, "long.cfg" ) ) {
+				/* a line longer than MAX_CMD_LINE */
+				static char longtext[1600];
+				memset( longtext, 'x', sizeof( longtext ) );
+				memcpy( longtext, "echo ", 5 );
+				memcpy( longtext + 1500, "\necho after\n", 13 );
+				longtext[1513] = 0;
+				text = longtext;
+			}
+			len = strlen( text );
+			copy = malloc( len + 1 );
+			memcpy( copy, text, len + 1 );
+			*buffer = copy;
+			return len;
+		}
 	}
-	argc = count;
+	*buffer = NULL;
+	return -1;
 }
 
-int Cmd_Argc( void ) {
-	return argc;
+void FS_FreeFile( void *buffer ) {
+	free( buffer );
 }
 
-char *Cmd_Argv( int arg ) {
-	if ( (unsigned)arg >= (unsigned)argc ) {
-		return "";
-	}
-	return argv[arg];
+/* The game modules' commands and the server connection: they print, and
+   take nothing */
+static cvar_t cl_running, sv_running;
+cvar_t *com_cl_running = &cl_running;
+cvar_t *com_sv_running = &sv_running;
+
+void ref_shim_set_running( int cl, int sv ) {
+	cl_running.integer = cl;
+	sv_running.integer = sv;
 }
 
-void Cmd_AddCommand( const char *cmd_name, void ( *function )( void ) ) {
+qboolean CL_GameCommand( void ) {
+	Com_Printf( "[cl_game]\n" );
+	return qfalse;
+}
+
+qboolean SV_GameCommand( void ) {
+	Com_Printf( "[sv_game]\n" );
+	return qfalse;
+}
+
+qboolean UI_GameCommand( void ) {
+	Com_Printf( "[ui]\n" );
+	return qfalse;
+}
+
+void CL_ForwardCommandToServer( const char *string ) {
+	Com_Printf( "[forward %s]\n", string );
 }
 
 /* FS_Printf on any handle writes to the output buffer, marked */

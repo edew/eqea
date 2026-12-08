@@ -151,7 +151,11 @@ fn set_args(a: &[Vec<u8>]) {
         packed.extend(s.iter().copied().filter(|&b| b != 0));
         packed.push(0);
     }
-    unsafe { ref_shim_set_args(packed.as_ptr() as *const c_char, packed.len() as c_int, a.len() as c_int) };
+    // each side reads its own cmd.c's argv
+    unsafe {
+        ref_cmd_set_args(packed.as_ptr() as *const c_char, packed.len() as c_int, a.len() as c_int);
+        qcommon::cmd::set_args_for_tests(&packed, a.len());
+    }
 }
 
 unsafe fn opt_str(p: *const c_char) -> Option<Vec<u8>> {
@@ -500,7 +504,9 @@ fn check(ops: &[Op]) -> Result<(), TestCaseError> {
     }
     unsafe {
         ref_cvar_reset();
+        ref_cmd_reset();
         cvar::reset_for_tests();
+        qcommon::cmd::reset_for_tests();
         let c = Side { base: ref_cvar_indexes_base() as *mut cvar_t };
         let r = Side { base: addr_of_mut!(cvar_indexes) as *mut cvar_t };
         ref_Cvar_Init();
