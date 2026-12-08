@@ -139,3 +139,18 @@ pub fn compare_layout(mp: bool, rust: &[(&str, usize)]) {
     assert!(bad.is_empty(), "{} layout differences:\n{}", bad.len(), bad.join("\n"));
     eprintln!("{} sizes and offsets agree", c.len());
 }
+
+// src/syscall.c: the engine side of a module for the tests.
+pub type SyscallHandler = unsafe extern "C" fn(args: *mut isize) -> isize;
+pub type VmMain = unsafe extern "C" fn(c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_int) -> isize;
+extern "C" {
+    /// Sets the function q3rg_syscall hands its 16 arguments to.
+    pub fn q3rg_set_handler(h: SyscallHandler);
+    /// The variadic entry point to pass to a module's dllEntry.
+    pub fn q3rg_syscall(arg: isize, ...) -> isize;
+    /// vmMain(args[0..13]) under setjmp: 0 and *ret, or 1 when q3rg_abort
+    /// ended it (2: nested too deep).
+    pub fn q3rg_call(vm_main: VmMain, args: *const c_int, ret: *mut isize) -> c_int;
+    /// From inside a syscall: abandons the innermost q3rg_call.
+    pub fn q3rg_abort() -> !;
+}

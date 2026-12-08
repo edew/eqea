@@ -126,6 +126,8 @@ fn main() {
             .file("src/layout.c")
             .compile(&format!("layout_{name}"));
     }
+    cc::Build::new().file("src/syscall.c").flag("-w").compile("q3rg_syscall");
+    println!("cargo:rerun-if-changed=src/syscall.c");
     println!("cargo:rustc-env=Q3REF_GAME_DIR={}", out.display());
     println!("cargo:rerun-if-changed=src/layout.c");
 }
