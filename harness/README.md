@@ -77,6 +77,16 @@ the q3vk Vulkan backend, `r_glDriver vulkan`, plus the Rust ports), and
 `r_glDriver vulkan`, turns on Khronos validation (lavapipe under Xvfb) and
 fails on any validation error. Timedemos run with validation off.
 
+`x64-vk` and `x64-vk-asan` link the system SDL3 (libsdl3-dev 3.4.2,
+`-DQ3_SDL_BUNDLED=OFF`), which has the PulseAudio and PipeWire audio
+drivers the bundled build lacked: with `s_initsound 1` the client logs
+`SDL audio driver pipewire`. The harness keeps `s_initsound 0`, so image
+runs stay deterministic. With the system SDL3: four.dm_68 min 51.44 /
+mean 71.3 dB, timedemo 1260 frames at 267.6 fps on lavapipe, maps, net
+and download pass, 0 validation errors; ASan bot match 69 frags, 0
+reports. `Q3H_NO_DESKTOP=1 gate.sh` skips the one step that opens a window
+on the desktop (the GPU timedemo).
+
 | Measurement | x64-sdl | x64-vk, md4 + huffman in Rust | x64-vk, + msg in Rust |
 | --- | --- | --- | --- |
 | four.dm_68 vs ref, 630 frames | min 52.25 dB (frame 36), mean 72.4, 0 below 50 | min 51.44 dB (frame 36), mean 71.3, 0 below 50 | min 51.44 dB, mean 71.3 |
