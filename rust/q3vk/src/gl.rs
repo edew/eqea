@@ -262,6 +262,18 @@ fn stencil_op(op: u32) -> ffi::StencilOp {
     }
 }
 
+/// b as f32 / 255.0 for every byte: a colour array's conversion, the
+/// same bits without a division per component
+static UBYTE_FLOAT: [f32; 256] = {
+    let mut t = [0.0; 256];
+    let mut i = 0;
+    while i < 256 {
+        t[i] = i as f32 / 255.0;
+        i += 1;
+    }
+    t
+};
+
 #[derive(Clone, Copy)]
 struct Array {
     enabled: bool,
@@ -294,6 +306,25 @@ impl Array {
             elem
         };
         self.ptr.add(i * stride)
+    }
+
+    /// Where vertex i's element is: the base, the stride, and how many of
+    /// its first N floats are read; None if the array is disabled.
+    fn source<const N: usize>(&self) -> Option<(*const u8, usize, usize)> {
+        if !self.enabled {
+            return None;
+        }
+        let elem = match self.ty {
+            GL_UNSIGNED_BYTE => 1,
+            GL_UNSIGNED_SHORT => 2,
+            _ => 4,
+        } * self.size as usize;
+        let stride = if self.stride > 0 {
+            self.stride as usize
+        } else {
+            elem
+        };
+        Some((self.ptr, stride, (self.size.min(N as i32) as usize).min(N)))
     }
 
     unsafe fn floats<const N: usize>(&self, i: usize, default: [f32; N]) -> [f32; N] {
@@ -589,6 +620,64 @@ impl Gl {
         }
     }
 
+    /// Vertices lo..=hi of the enabled arrays, as fetch() gives them, with
+    /// the arrays' layout worked out once rather than per vertex.
+    unsafe fn fetch_range(&self, lo: usize, hi: usize, out: &mut Vec<Vertex>) {
+        #[inline(always)]
+        unsafe fn read<const N: usize>(
+            src: Option<(*const u8, usize, usize)>,
+            i: usize,
+            default: [f32; N],
+        ) -> [f32; N] {
+            let mut v = default;
+            if let Some((base, stride, n)) = src {
+                let p = base.add(i * stride) as *const f32;
+                if n == N {
+                    v = (p as *const [f32; N]).read_unaligned();
+                } else {
+                    for (k, o) in v.iter_mut().enumerate().take(n) {
+                        *o = p.add(k).read_unaligned();
+                    }
+                }
+            }
+            v
+        }
+        let pos = self.vertices.source::<3>();
+        let ubyte = self.colors.ty == GL_UNSIGNED_BYTE;
+        let color = self.colors.source::<4>();
+        let tc0 = self.units[0].coords.source::<2>();
+        let tc1 = self.units[1].coords.source::<2>();
+        out.reserve(hi + 1 - lo);
+        for i in lo..=hi {
+            let color = match color {
+                None => self.current_color,
+                Some((base, stride, n)) if ubyte => {
+                    let p = base.add(i * stride);
+                    let mut c = [0.0, 0.0, 0.0, 1.0];
+                    for (k, o) in c.iter_mut().enumerate().take(n) {
+                        *o = UBYTE_FLOAT[*p.add(k) as usize];
+                    }
+                    c
+                }
+                Some(_) => read(color, i, [0.0, 0.0, 0.0, 1.0]).map(|v| v.clamp(0.0, 1.0)),
+            };
+            out.push(Vertex {
+                pos: read(pos, i, [0.0; 3]),
+                color,
+                tc0: if tc0.is_some() {
+                    read(tc0, i, [0.0, 0.0])
+                } else {
+                    self.units[0].current_tc
+                },
+                tc1: if tc1.is_some() {
+                    read(tc1, i, [0.0, 0.0])
+                } else {
+                    self.units[1].current_tc
+                },
+            });
+        }
+    }
+
     /// The Vulkan state for a draw of triangles or lines.
     fn draw_state(&self, lines: bool) -> DrawState {
         let mv = self.modelview.last().unwrap();
@@ -817,9 +906,7 @@ impl Gl {
         }
         let mut fetched = std::mem::take(&mut self.fetched);
         fetched.clear();
-        for i in lo..=hi {
-            fetched.push(self.fetch(i as usize));
-        }
+        self.fetch_range(lo as usize, hi as usize, &mut fetched);
         let mut idx = std::mem::take(&mut self.indices);
         if let Some(lines) = Self::assemble(mode, n, &mut idx, |i| index(i) - lo) {
             let st = self.draw_state(lines);
@@ -1479,4 +1566,17 @@ pub fn proc_address(name: &[u8]) -> *const c_void {
         }
     };
     f
+}
+
+#[cfg(test)]
+mod tests {
+    use super::UBYTE_FLOAT;
+
+    #[test]
+    fn ubyte_table_is_the_division() {
+        for b in 0..=255u8 {
+            let runtime = std::hint::black_box(b) as f32 / std::hint::black_box(255.0f32);
+            assert_eq!(UBYTE_FLOAT[b as usize].to_bits(), runtime.to_bits(), "byte {b}");
+        }
+    }
 }

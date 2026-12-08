@@ -208,23 +208,52 @@ enum Garbage {
     Set(vk::DescriptorPool, vk::DescriptorSet),
 }
 
+/// A host-visible buffer handed out front to back. The vertex, index and
+/// staging rings are split in two halves, one per frame slot, so a frame can
+/// be recorded while the previous one is still drawing; the readback ring
+/// is used whole.
 struct Ring {
     buffer: vk::Buffer,
     mem: vk::DeviceMemory,
     ptr: *mut u8,
     size: u64,
     used: u64,
+    /// the end of the part in use (size, or the end of the slot's half)
+    end: u64,
 }
 
 impl Ring {
     /// Space for len bytes at the given alignment, or None if full.
     fn alloc(&mut self, len: u64, align: u64) -> Option<u64> {
         let off = (self.used + align - 1) & !(align - 1);
-        if off + len > self.size {
+        if off + len > self.end {
             return None;
         }
         self.used = off + len;
         Some(off)
+    }
+
+    /// Space for len bytes at a multiple of stride (any stride, not only
+    /// powers of two), or None if full.
+    fn alloc_stride(&mut self, len: u64, stride: u64) -> Option<u64> {
+        let off = self.used.div_ceil(stride) * stride;
+        if off + len > self.end {
+            return None;
+        }
+        self.used = off + len;
+        Some(off)
+    }
+
+    /// The most one allocation can get.
+    fn capacity(&self) -> u64 {
+        self.size / 2
+    }
+
+    /// Start handing out the given slot's half, from its beginning.
+    fn reset(&mut self, slot: usize) {
+        let half = self.size / 2;
+        self.used = half * slot as u64;
+        self.end = self.used + half;
     }
 }
 
@@ -245,7 +274,8 @@ pub struct Vk {
     swap_format: vk::Format,
     swap_interval: i32,
     present_done: Vec<vk::Semaphore>,
-    acquired: vk::Semaphore,
+    /// per frame slot: the acquire semaphore its frame's submission waits on
+    acquired: [vk::Semaphore; 2],
     mem_props: vk::PhysicalDeviceMemoryProperties,
     pub props: vk::PhysicalDeviceProperties,
     wide_lines: bool,
@@ -260,11 +290,23 @@ pub struct Vk {
     framebuffer: vk::Framebuffer,
 
     cmd_pool: vk::CommandPool,
+    /// Two frame slots, used in turn: one can draw while the other records.
+    /// `cmd` is the current slot's command buffer.
     cmd: vk::CommandBuffer,
-    fence: vk::Fence,
+    cmds: [vk::CommandBuffer; 2],
+    fences: [vk::Fence; 2],
+    /// the serial number of each slot's submission not yet waited for, or 0
+    slot_serial: [u64; 2],
+    slot: usize,
+    /// the slot whose halves of the rings are being handed out
+    ring_slot: usize,
+    /// submissions made, and the last one known to be finished
+    submits: u64,
+    completed: u64,
     recording: bool,
     in_pass: bool,
-    submitted: bool,
+    /// The swapchain image whose frame is submitted but not yet presented.
+    pending_present: Option<u32>,
 
     vertices: Ring,
     indices: Ring,
@@ -278,12 +320,28 @@ pub struct Vk {
     frag: vk::ShaderModule,
     pipelines: HashMap<PipeKey, vk::Pipeline>,
     samplers: HashMap<SamplerKey, vk::Sampler>,
-    garbage: Vec<Garbage>,
+    /// objects to destroy once the submission numbered with them is done
+    garbage: Vec<(u64, Garbage)>,
     white: Texture,
 
     // what is bound in the command buffer now
     bound_pipe: vk::Pipeline,
     bound_sets: [vk::DescriptorSet; 2],
+    bound_dyn: DynState,
+}
+
+/// The dynamic state, push constants and buffers set in the render pass so
+/// far, so a draw sets only what changed: lavapipe revalidates its state
+/// for every one that is set, changed or not. Floats as bits.
+#[derive(Default)]
+struct DynState {
+    viewport: Option<[u32; 6]>,
+    scissor: Option<[u32; 4]>,
+    depth_bias: Option<[u32; 2]>,
+    stencil: Option<[u32; 3]>,
+    line_width: Option<u32>,
+    push: Option<[u8; std::mem::size_of::<Push>()]>,
+    buffers: bool,
 }
 
 unsafe extern "system" fn debug_callback(
@@ -509,7 +567,7 @@ impl Vk {
             swap_format: vk::Format::UNDEFINED,
             swap_interval: init.swap_interval,
             present_done: Vec::new(),
-            acquired: vk::Semaphore::null(),
+            acquired: [vk::Semaphore::null(); 2],
             mem_props,
             props,
             wide_lines: features.wide_lines != 0,
@@ -523,10 +581,16 @@ impl Vk {
             framebuffer: vk::Framebuffer::null(),
             cmd_pool: vk::CommandPool::null(),
             cmd: vk::CommandBuffer::null(),
-            fence: vk::Fence::null(),
+            cmds: [vk::CommandBuffer::null(); 2],
+            fences: [vk::Fence::null(); 2],
+            slot_serial: [0; 2],
+            slot: 0,
+            ring_slot: usize::MAX,
+            submits: 0,
+            completed: 0,
             recording: false,
             in_pass: false,
-            submitted: false,
+            pending_present: None,
             vertices: Ring::null(),
             indices: Ring::null(),
             staging: Ring::null(),
@@ -542,6 +606,7 @@ impl Vk {
             white: Texture::new(),
             bound_pipe: vk::Pipeline::null(),
             bound_sets: [vk::DescriptorSet::null(); 2],
+            bound_dyn: DynState::default(),
         };
         v.create_objects()?;
         v.create_swapchain()?;
@@ -605,6 +670,7 @@ impl Vk {
             ptr,
             size,
             used: 0,
+            end: size,
         })
     }
 
@@ -774,16 +840,20 @@ impl Vk {
         let cbi = vk::CommandBufferAllocateInfo::default()
             .command_pool(self.cmd_pool)
             .level(vk::CommandBufferLevel::PRIMARY)
-            .command_buffer_count(1);
-        self.cmd = d
+            .command_buffer_count(2);
+        let cmds = d
             .allocate_command_buffers(&cbi)
-            .map_err(|e| e.to_string())?[0];
-        self.fence = d
-            .create_fence(&vk::FenceCreateInfo::default(), None)
             .map_err(|e| e.to_string())?;
-        self.acquired = d
-            .create_semaphore(&vk::SemaphoreCreateInfo::default(), None)
-            .map_err(|e| e.to_string())?;
+        self.cmds = [cmds[0], cmds[1]];
+        self.cmd = self.cmds[0];
+        for i in 0..2 {
+            self.fences[i] = d
+                .create_fence(&vk::FenceCreateInfo::default(), None)
+                .map_err(|e| e.to_string())?;
+            self.acquired[i] = d
+                .create_semaphore(&vk::SemaphoreCreateInfo::default(), None)
+                .map_err(|e| e.to_string())?;
+        }
 
         // buffers
         self.vertices = self.make_ring(
@@ -961,6 +1031,8 @@ impl Vk {
     }
 
     unsafe fn create_swapchain(&mut self) -> Result<(), String> {
+        // a frame waiting to be shown on the old swapchain is dropped
+        self.pending_present = None;
         let caps = self
             .surface_fn
             .get_physical_device_surface_capabilities(self.phys, self.surface)
@@ -1060,21 +1132,18 @@ impl Vk {
 
     // ---- command recording ------------------------------------------------
 
-    /// Start recording if we aren't: wait for the last submission, then
-    /// recycle what it used.
+    /// Start recording if we aren't, in the current slot: wait for the
+    /// slot's last submission (the frame before last), then reuse its half
+    /// of the rings.
     unsafe fn begin_commands(&mut self) {
         if self.recording {
             return;
         }
-        if self.submitted {
-            let _ = self.device.wait_for_fences(&[self.fence], true, u64::MAX);
-            let _ = self.device.reset_fences(&[self.fence]);
-            self.submitted = false;
-            self.collect_garbage();
-            self.vertices.used = 0;
-            self.indices.used = 0;
-            self.staging.used = 0;
+        self.retire(self.slot);
+        if self.ring_slot != self.slot {
+            self.reset_rings();
         }
+        self.cmd = self.cmds[self.slot];
         let _ = self
             .device
             .reset_command_buffer(self.cmd, vk::CommandBufferResetFlags::empty());
@@ -1084,10 +1153,23 @@ impl Vk {
         self.recording = true;
         self.bound_pipe = vk::Pipeline::null();
         self.bound_sets = [vk::DescriptorSet::null(); 2];
+        self.bound_dyn = DynState::default();
     }
 
+    /// Destroy `g` once everything submitted so far, and what is being
+    /// recorded now, has finished drawing.
+    fn discard(&mut self, g: Garbage) {
+        self.garbage.push((self.submits + 1, g));
+    }
+
+    /// Destroy the garbage whose submissions have finished.
     unsafe fn collect_garbage(&mut self) {
-        for g in std::mem::take(&mut self.garbage) {
+        let done = self.completed;
+        let (free, keep) = std::mem::take(&mut self.garbage)
+            .into_iter()
+            .partition(|(serial, _)| *serial <= done);
+        self.garbage = keep;
+        for (_, g) in free {
             match g {
                 Garbage::Image(i) => self.destroy_image(&i),
                 Garbage::Set(pool, set) => {
@@ -1117,6 +1199,7 @@ impl Vk {
         self.in_pass = true;
         self.bound_pipe = vk::Pipeline::null();
         self.bound_sets = [vk::DescriptorSet::null(); 2];
+        self.bound_dyn = DynState::default();
     }
 
     unsafe fn end_pass(&mut self) {
@@ -1143,24 +1226,78 @@ impl Vk {
             .wait_semaphores(&wait_sems)
             .wait_dst_stage_mask(&wait_stages)
             .signal_semaphores(&signal_sems);
-        if let Err(e) = self.device.queue_submit(self.queue, &[si], self.fence) {
+        if let Err(e) = self
+            .device
+            .queue_submit(self.queue, &[si], self.fences[self.slot])
+        {
             log(&format!("q3vk: vkQueueSubmit: {e}\n"));
         }
+        self.submits += 1;
+        self.slot_serial[self.slot] = self.submits;
         self.recording = false;
-        self.submitted = true;
+        // the next commands go to the other slot, while this one draws
+        self.slot ^= 1;
     }
 
     /// Submit and wait: afterwards the GPU is idle and every ring is free.
     pub unsafe fn flush_and_wait(&mut self) {
         self.submit(None, None);
-        if self.submitted {
-            let _ = self.device.wait_for_fences(&[self.fence], true, u64::MAX);
-            let _ = self.device.reset_fences(&[self.fence]);
-            self.submitted = false;
-            self.collect_garbage();
-            self.vertices.used = 0;
-            self.indices.used = 0;
-            self.staging.used = 0;
+        self.retire(0);
+        self.retire(1);
+        self.reset_rings();
+    }
+
+    /// Wait for the slot's submission, if it has one not waited for, and
+    /// destroy the garbage that is now unused.
+    unsafe fn retire(&mut self, slot: usize) {
+        let serial = self.slot_serial[slot];
+        if serial == 0 {
+            return;
+        }
+        let fence = [self.fences[slot]];
+        let _ = self.device.wait_for_fences(&fence, true, u64::MAX);
+        let _ = self.device.reset_fences(&fence);
+        self.slot_serial[slot] = 0;
+        // one queue: everything submitted before it has finished too
+        self.completed = self.completed.max(serial);
+        self.collect_garbage();
+    }
+
+    /// Hand out the current slot's halves of the rings from the start; the
+    /// slot's last submission must have been waited for.
+    fn reset_rings(&mut self) {
+        self.vertices.reset(self.slot);
+        self.indices.reset(self.slot);
+        self.staging.reset(self.slot);
+        self.ring_slot = self.slot;
+    }
+
+    /// Present the frame the last swap() submitted. swap() presents it just
+    /// before it submits the next frame, rather than right away: a software
+    /// Vulkan (lavapipe) waits in vkQueuePresentKHR until the frame is
+    /// drawn, so presenting at once would keep the CPU from starting the
+    /// next frame while the last one draws.
+    unsafe fn present_pending(&mut self) {
+        let Some(index) = self.pending_present.take() else {
+            return;
+        };
+        if self.swapchain == vk::SwapchainKHR::null() {
+            return;
+        }
+        let sems = [self.present_done[index as usize]];
+        let chains = [self.swapchain];
+        let idxs = [index];
+        let pi = vk::PresentInfoKHR::default()
+            .wait_semaphores(&sems)
+            .swapchains(&chains)
+            .image_indices(&idxs);
+        match self.swapchain_fn.queue_present(self.queue, &pi) {
+            Ok(false) => {}
+            Ok(true) | Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => {
+                let _ = self.device.device_wait_idle();
+                let _ = self.create_swapchain();
+            }
+            Err(e) => log(&format!("q3vk: vkQueuePresentKHR: {e}\n")),
         }
     }
 
@@ -1174,7 +1311,7 @@ impl Vk {
     /// Copy bytes into the staging ring, flushing if it is full.
     unsafe fn stage(&mut self, data: &[u8]) -> Option<u64> {
         let len = data.len() as u64;
-        if len > self.staging.size {
+        if len > self.staging.capacity() {
             log("q3vk: texture too big for the staging buffer\n");
             return None;
         }
@@ -1216,7 +1353,7 @@ impl Vk {
             });
             if !reuse {
                 if let Some(old) = t.image.take() {
-                    self.garbage.push(Garbage::Image(old));
+                    self.discard(Garbage::Image(old));
                 }
                 match self.make_image(
                     w,
@@ -1347,7 +1484,7 @@ impl Vk {
                 let view = gi.view;
                 if t.set != vk::DescriptorSet::null() {
                     // a draw recorded earlier may still use the old set
-                    self.garbage.push(Garbage::Set(t.set_pool, t.set));
+                    self.discard(Garbage::Set(t.set_pool, t.set));
                 }
                 let sampler = self.sampler(t.sampler);
                 let (pool, set) = self.alloc_set();
@@ -1372,10 +1509,10 @@ impl Vk {
     /// Retire a texture's GPU objects once the GPU is done with them.
     pub fn delete_texture(&mut self, t: Texture) {
         if let Some(i) = t.image {
-            self.garbage.push(Garbage::Image(i));
+            self.discard(Garbage::Image(i));
         }
         if t.set != vk::DescriptorSet::null() {
-            self.garbage.push(Garbage::Set(t.set_pool, t.set));
+            self.discard(Garbage::Set(t.set_pool, t.set));
         }
     }
 
@@ -1636,13 +1773,16 @@ impl Vk {
         // vertices and indices into the rings
         let vbytes = std::mem::size_of_val(verts) as u64;
         let ibytes = std::mem::size_of_val(idx) as u64;
-        if vbytes > self.vertices.size || ibytes > self.indices.size {
+        if vbytes > self.vertices.capacity() || ibytes > self.indices.capacity() {
             log("q3vk: draw too big\n");
             return;
         }
         self.begin_commands();
+        // vertices at a multiple of their size, so the draw can address
+        // them with vertexOffset in a buffer bound once
+        let stride = std::mem::size_of::<Vertex>() as u64;
         let (voff, ioff) = match (
-            self.vertices.alloc(vbytes, 4),
+            self.vertices.alloc_stride(vbytes, stride),
             self.indices.alloc(ibytes, 4),
         ) {
             (Some(v), Some(i)) => (v, i),
@@ -1651,7 +1791,7 @@ impl Vk {
                 self.flush_and_wait();
                 self.begin_commands();
                 (
-                    self.vertices.alloc(vbytes, 4).unwrap(),
+                    self.vertices.alloc_stride(vbytes, stride).unwrap(),
                     self.indices.alloc(ibytes, 4).unwrap(),
                 )
             }
@@ -1688,41 +1828,71 @@ impl Vk {
             );
             self.bound_sets = sets;
         }
-        d.cmd_set_viewport(self.cmd, 0, &[st.viewport]);
-        d.cmd_set_scissor(self.cmd, 0, &[st.scissor]);
-        d.cmd_set_depth_bias(self.cmd, st.depth_bias.1, 0.0, st.depth_bias.0);
-        d.cmd_set_stencil_reference(
-            self.cmd,
-            vk::StencilFaceFlags::FRONT_AND_BACK,
-            st.stencil_ref,
-        );
-        d.cmd_set_stencil_compare_mask(
-            self.cmd,
-            vk::StencilFaceFlags::FRONT_AND_BACK,
-            st.stencil_compare_mask,
-        );
-        d.cmd_set_stencil_write_mask(
-            self.cmd,
-            vk::StencilFaceFlags::FRONT_AND_BACK,
-            st.stencil_write_mask,
-        );
-        if self.wide_lines {
-            d.cmd_set_line_width(self.cmd, st.line_width);
+        let b = &mut self.bound_dyn;
+        let vp = &st.viewport;
+        let viewport = [vp.x, vp.y, vp.width, vp.height, vp.min_depth, vp.max_depth].map(f32::to_bits);
+        if b.viewport != Some(viewport) {
+            d.cmd_set_viewport(self.cmd, 0, &[st.viewport]);
+            b.viewport = Some(viewport);
         }
-        let push = std::slice::from_raw_parts(
-            &st.push as *const Push as *const u8,
-            std::mem::size_of::<Push>(),
-        );
-        d.cmd_push_constants(
+        let sc = &st.scissor;
+        let scissor = [sc.offset.x as u32, sc.offset.y as u32, sc.extent.width, sc.extent.height];
+        if b.scissor != Some(scissor) {
+            d.cmd_set_scissor(self.cmd, 0, &[st.scissor]);
+            b.scissor = Some(scissor);
+        }
+        let bias = [st.depth_bias.0.to_bits(), st.depth_bias.1.to_bits()];
+        if b.depth_bias != Some(bias) {
+            d.cmd_set_depth_bias(self.cmd, st.depth_bias.1, 0.0, st.depth_bias.0);
+            b.depth_bias = Some(bias);
+        }
+        let stencil = [st.stencil_ref, st.stencil_compare_mask, st.stencil_write_mask];
+        if b.stencil != Some(stencil) {
+            d.cmd_set_stencil_reference(
+                self.cmd,
+                vk::StencilFaceFlags::FRONT_AND_BACK,
+                st.stencil_ref,
+            );
+            d.cmd_set_stencil_compare_mask(
+                self.cmd,
+                vk::StencilFaceFlags::FRONT_AND_BACK,
+                st.stencil_compare_mask,
+            );
+            d.cmd_set_stencil_write_mask(
+                self.cmd,
+                vk::StencilFaceFlags::FRONT_AND_BACK,
+                st.stencil_write_mask,
+            );
+            b.stencil = Some(stencil);
+        }
+        if self.wide_lines && b.line_width != Some(st.line_width.to_bits()) {
+            d.cmd_set_line_width(self.cmd, st.line_width);
+            b.line_width = Some(st.line_width.to_bits());
+        }
+        let push: [u8; std::mem::size_of::<Push>()] = std::mem::transmute(st.push);
+        if b.push != Some(push) {
+            d.cmd_push_constants(
+                self.cmd,
+                self.pipe_layout,
+                vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT,
+                0,
+                &push,
+            );
+            b.push = Some(push);
+        }
+        if !b.buffers {
+            d.cmd_bind_vertex_buffers(self.cmd, 0, &[self.vertices.buffer], &[0]);
+            d.cmd_bind_index_buffer(self.cmd, self.indices.buffer, 0, vk::IndexType::UINT32);
+            b.buffers = true;
+        }
+        d.cmd_draw_indexed(
             self.cmd,
-            self.pipe_layout,
-            vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT,
+            idx.len() as u32,
+            1,
+            (ioff / 4) as u32,
+            (voff / stride) as i32,
             0,
-            push,
         );
-        d.cmd_bind_vertex_buffers(self.cmd, 0, &[self.vertices.buffer], &[voff]);
-        d.cmd_bind_index_buffer(self.cmd, self.indices.buffer, ioff, vk::IndexType::UINT32);
-        d.cmd_draw_indexed(self.cmd, idx.len() as u32, 1, 0, 0, 0);
     }
 
     /// glClear inside the scissor rectangle.
@@ -1866,11 +2036,14 @@ impl Vk {
     }
 
     /// Show the frame: blit the offscreen colour to a swapchain image in the
-    /// same submission as the frame's drawing, and present it.
+    /// same submission as the frame's drawing. The image is presented by the
+    /// next swap(), so the frame draws while the next one is recorded.
     pub unsafe fn swap(&mut self) {
-        // recording implies the previous submission has been waited for, so
-        // the acquire semaphore is free again
+        // recording implies this slot's previous submission has been waited
+        // for, so the slot's acquire semaphore is free again
         self.begin_commands();
+        // the previous frame, drawn (or drawing) while this one was recorded
+        self.present_pending();
         if self.swapchain == vk::SwapchainKHR::null() {
             let _ = self.create_swapchain();
             if self.swapchain == vk::SwapchainKHR::null() {
@@ -1881,7 +2054,7 @@ impl Vk {
         let index = match self.swapchain_fn.acquire_next_image(
             self.swapchain,
             u64::MAX,
-            self.acquired,
+            self.acquired[self.slot],
             vk::Fence::null(),
         ) {
             Ok((i, _)) => i,
@@ -1971,23 +2144,9 @@ impl Vk {
             vk::ImageLayout::PRESENT_SRC_KHR,
         );
         let done = self.present_done[index as usize];
-        self.submit(Some(self.acquired), Some(done));
-        let sems = [done];
-        let chains = [self.swapchain];
-        let idxs = [index];
-        let pi = vk::PresentInfoKHR::default()
-            .wait_semaphores(&sems)
-            .swapchains(&chains)
-            .image_indices(&idxs);
-        match self.swapchain_fn.queue_present(self.queue, &pi) {
-            Ok(false) => {}
-            Ok(true) | Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => {
-                self.flush_and_wait();
-                let _ = self.device.device_wait_idle();
-                let _ = self.create_swapchain();
-            }
-            Err(e) => log(&format!("q3vk: vkQueuePresentKHR: {e}\n")),
-        }
+        self.submit(Some(self.acquired[self.slot]), Some(done));
+        // presented by the next swap(), or when the window system needs it
+        self.pending_present = Some(index);
     }
 
     pub fn max_texture_size(&self) -> u32 {
@@ -2008,6 +2167,7 @@ impl Vk {
             let _ = self.device.end_command_buffer(self.cmd);
             self.recording = false;
         }
+        self.completed = u64::MAX;
         self.collect_garbage();
         for (_, t) in textures.drain() {
             if let Some(i) = &t.image {
@@ -2040,8 +2200,10 @@ impl Vk {
         self.destroy_image(&self.depth);
         let d = &self.device;
         d.destroy_render_pass(self.render_pass, None);
-        d.destroy_fence(self.fence, None);
-        d.destroy_semaphore(self.acquired, None);
+        for i in 0..2 {
+            d.destroy_fence(self.fences[i], None);
+            d.destroy_semaphore(self.acquired[i], None);
+        }
         for s in self.present_done.drain(..) {
             d.destroy_semaphore(s, None);
         }
@@ -2078,6 +2240,7 @@ impl Ring {
             ptr: std::ptr::null_mut(),
             size: 0,
             used: 0,
+            end: 0,
         }
     }
 }

@@ -85,7 +85,9 @@ pub extern "C" fn qvk_shutdown() {
     log(&format!("q3vk: shut down, validation failures: {n}\n"));
 }
 
-/// Present the frame drawn since the last call.
+/// Finish the frame drawn since the last call: it is submitted now and
+/// reaches the window at the next call, so it draws while the next frame is
+/// built.
 #[no_mangle]
 pub extern "C" fn qvk_swap_buffers() {
     unsafe { gl::swap_buffers() };
