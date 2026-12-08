@@ -1,0 +1,14 @@
+--- a/code/cgame/cg_marks.c	2026-12-08 22:25:28.145289333 +0000
++++ b/code/cgame/cg_marks.c	2026-12-08 22:25:28.154671766 +0000
+@@ -997,6 +997,11 @@
+ 
+ 		i = p->shaderAnim;
+ 		j = (int)floor(ratio * shaderAnimCounts[p->shaderAnim]);
++		// a particle ahead of cg.time has a negative frame, which indexed
++		// shaderAnims before its start; the port takes the same bound
++		if (j < 0) {
++			j = 0;
++		}
+ 		p->pshader = shaderAnims[i][j];
+ 
+ 		if (p->roll) {
