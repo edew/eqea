@@ -1,0 +1,15 @@
+[package]
+name = "q3client"
+version = "0.1.0"
+description = "The Rust half of the quake3 client: one static library, so Rust's runtime is linked once"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+path = "src/lib.rs"
+
+[dependencies]
+q3vk = { path = "../q3vk" }
+qcommon = { path = "../qcommon" }

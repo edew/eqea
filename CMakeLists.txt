@@ -31,14 +31,27 @@ else()
 endif()
 option(Q3_SDL "Client platform layer from SDL3 instead of X11/GLX/OSS" ${Q3_SDL_DEFAULT})
 option(Q3_SDL_BUNDLED "Build SDL3 from source even if the system has it" OFF)
-# The Vulkan backend (rust/q3vk, r_glDriver vulkan) needs SDL3 and cargo.
+# Rust (rust/): the files ported so far replace their C, and the Vulkan
+# backend (rust/q3vk, r_glDriver vulkan) comes with SDL3. i386 stays all C,
+# as the second reference build.
 find_program(Q3_CARGO cargo HINTS $ENV{HOME}/.cargo/bin)
-if(Q3_SDL AND Q3_CARGO)
+if(Q3_CARGO AND Q3_ARCH STREQUAL x86_64)
+	set(Q3_RUST_DEFAULT ON)
+else()
+	set(Q3_RUST_DEFAULT OFF)
+endif()
+option(Q3_RUST "Use the Rust ports of the C files in Q3_RUST_PORTED" ${Q3_RUST_DEFAULT})
+if(Q3_SDL AND Q3_RUST)
 	set(Q3_VULKAN_DEFAULT ON)
 else()
 	set(Q3_VULKAN_DEFAULT OFF)
 endif()
 option(Q3_VULKAN "Vulkan backend for the renderer (Rust, rust/q3vk)" ${Q3_VULKAN_DEFAULT})
+if(Q3_VULKAN AND NOT (Q3_RUST AND Q3_SDL))
+	message(FATAL_ERROR "Q3_VULKAN needs Q3_RUST and Q3_SDL")
+endif()
+# The C files rust/qcommon replaces, in the order they were ported.
+set(Q3_RUST_PORTED qcommon/md4.c)
 set(Q3_SDL_VERSION 3.4.22)
 
 # SDL3 comes first, so none of this project's flags (C90, -fcommon,
@@ -125,6 +138,45 @@ set(QCOMMON
 if(Q3_ARCH STREQUAL i386)
 	list(APPEND QCOMMON qcommon/vm_x86.c)
 endif()
+if(Q3_RUST)
+	list(REMOVE_ITEM QCOMMON ${Q3_RUST_PORTED})
+endif()
+
+# q3_rust_lib(CRATE): an imported static library that cargo builds from
+# rust/CRATE. One per executable, so Rust's runtime is in each just once.
+# A Debug build of the game gets a debug build of the Rust, which turns
+# Khronos validation on by default.
+if(Q3_RUST)
+	if(CMAKE_BUILD_TYPE STREQUAL Debug)
+		set(Q3_CARGO_PROFILE debug)
+		set(Q3_CARGO_FLAG)
+	else()
+		set(Q3_CARGO_PROFILE release)
+		set(Q3_CARGO_FLAG --release)
+	endif()
+	set(Q3_CARGO_TARGET_DIR ${CMAKE_BINARY_DIR}/cargo)
+	file(GLOB_RECURSE Q3_RUST_DEPENDS CONFIGURE_DEPENDS
+		${CMAKE_SOURCE_DIR}/rust/*.rs ${CMAKE_SOURCE_DIR}/rust/*/Cargo.toml
+		${CMAKE_SOURCE_DIR}/rust/*/shaders/*)
+	list(FILTER Q3_RUST_DEPENDS EXCLUDE REGEX "/rust/target/")
+	list(APPEND Q3_RUST_DEPENDS ${CMAKE_SOURCE_DIR}/rust/Cargo.toml ${CMAKE_SOURCE_DIR}/rust/Cargo.lock)
+endif()
+function(q3_rust_lib crate)
+	set(lib ${Q3_CARGO_TARGET_DIR}/${Q3_CARGO_PROFILE}/lib${crate}.a)
+	add_custom_command(OUTPUT ${lib}
+		COMMAND ${CMAKE_COMMAND} -E env CARGO_TARGET_DIR=${Q3_CARGO_TARGET_DIR}
+			${Q3_CARGO} build --manifest-path ${CMAKE_SOURCE_DIR}/rust/Cargo.toml
+			-p ${crate} ${Q3_CARGO_FLAG}
+		DEPENDS ${Q3_RUST_DEPENDS}
+		COMMENT "Building ${crate} (cargo, ${Q3_CARGO_PROFILE})"
+		USES_TERMINAL VERBATIM)
+	add_custom_target(${crate}_cargo DEPENDS ${lib})
+	add_library(${crate} STATIC IMPORTED)
+	set_target_properties(${crate} PROPERTIES IMPORTED_LOCATION ${lib})
+	add_dependencies(${crate} ${crate}_cargo)
+endfunction()
+# what rustc says a staticlib needs (--print native-static-libs)
+set(Q3_RUST_SYSLIBS dl gcc_s util rt pthread m)
 set(SERVER
 	server/sv_bot.c server/sv_ccmds.c server/sv_client.c server/sv_game.c
 	server/sv_init.c server/sv_main.c server/sv_net_chan.c server/sv_snapshot.c
@@ -185,6 +237,10 @@ endfunction()
 q3_sources(CLIENT_SRC ${QCOMMON} ${SERVER} ${BOTLIB} ${UNIX} ${CLIENT}
 	${RENDERER} ${JPEG} ${UNIX_CLIENT})
 add_executable(quake3 ${CLIENT_SRC})
+if(Q3_RUST)
+	q3_rust_lib(q3client)
+	target_link_libraries(quake3 PRIVATE q3client ${Q3_RUST_SYSLIBS})
+endif()
 q3_sources(BOTLIB_ABS ${BOTLIB})
 set_source_files_properties(${BOTLIB_ABS} PROPERTIES COMPILE_DEFINITIONS BOTLIB)
 # OpenGL itself is loaded at run time by linux_qgl.c (r_glDriver, through
@@ -193,39 +249,7 @@ if(Q3_SDL)
 	target_compile_definitions(quake3 PRIVATE USE_SDL)
 	target_link_libraries(quake3 PRIVATE SDL3::SDL3 ${CMAKE_DL_LIBS} m)
 	if(Q3_VULKAN)
-		if(NOT Q3_CARGO)
-			message(FATAL_ERROR "Q3_VULKAN needs cargo")
-		endif()
-		# cargo builds the static library; a Debug build of the game gets a
-		# debug q3vk, which turns Khronos validation on by default
-		if(CMAKE_BUILD_TYPE STREQUAL Debug)
-			set(Q3VK_PROFILE debug)
-			set(Q3VK_FLAG)
-		else()
-			set(Q3VK_PROFILE release)
-			set(Q3VK_FLAG --release)
-		endif()
-		set(Q3VK_TARGET_DIR ${CMAKE_BINARY_DIR}/cargo)
-		set(Q3VK_LIB ${Q3VK_TARGET_DIR}/${Q3VK_PROFILE}/libq3vk.a)
-		file(GLOB_RECURSE Q3VK_DEPENDS CONFIGURE_DEPENDS
-			${CMAKE_SOURCE_DIR}/rust/q3vk/src/*.rs ${CMAKE_SOURCE_DIR}/rust/q3vk/shaders/*)
-		list(APPEND Q3VK_DEPENDS ${CMAKE_SOURCE_DIR}/rust/Cargo.toml
-			${CMAKE_SOURCE_DIR}/rust/Cargo.lock ${CMAKE_SOURCE_DIR}/rust/q3vk/Cargo.toml
-			${CMAKE_SOURCE_DIR}/rust/q3vk/build.rs)
-		add_custom_command(OUTPUT ${Q3VK_LIB}
-			COMMAND ${CMAKE_COMMAND} -E env CARGO_TARGET_DIR=${Q3VK_TARGET_DIR}
-				${Q3_CARGO} build --manifest-path ${CMAKE_SOURCE_DIR}/rust/Cargo.toml
-				-p q3vk ${Q3VK_FLAG}
-			DEPENDS ${Q3VK_DEPENDS}
-			COMMENT "Building q3vk (cargo, ${Q3VK_PROFILE})"
-			USES_TERMINAL VERBATIM)
-		add_custom_target(q3vk_cargo DEPENDS ${Q3VK_LIB})
-		add_library(q3vk STATIC IMPORTED)
-		set_target_properties(q3vk PROPERTIES IMPORTED_LOCATION ${Q3VK_LIB})
-		add_dependencies(q3vk q3vk_cargo)
 		target_compile_definitions(quake3 PRIVATE USE_VULKAN)
-		# what rustc says a staticlib needs (--print native-static-libs)
-		target_link_libraries(quake3 PRIVATE q3vk dl gcc_s util rt pthread m)
 	endif()
 else()
 	find_package(X11 REQUIRED)
@@ -246,6 +270,10 @@ q3_sources(DED_SRC ${QCOMMON} ${SERVER} ${BOTLIB} ${UNIX}
 add_executable(q3ded ${DED_SRC})
 target_compile_definitions(q3ded PRIVATE DEDICATED C_ONLY)
 target_link_libraries(q3ded PRIVATE ${CMAKE_DL_LIBS} m)
+if(Q3_RUST)
+	q3_rust_lib(q3server)
+	target_link_libraries(q3ded PRIVATE q3server ${Q3_RUST_SYSLIBS})
+endif()
 
 # --- game modules (native alternatives to the shipped .qvm files) ---------
 

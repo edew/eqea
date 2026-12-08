@@ -1,0 +1,14 @@
+[package]
+name = "q3server"
+version = "0.1.0"
+description = "The Rust half of q3ded: one static library"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+path = "src/lib.rs"
+
+[dependencies]
+qcommon = { path = "../qcommon" }

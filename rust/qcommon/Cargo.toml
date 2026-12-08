@@ -1,0 +1,13 @@
+[package]
+name = "qcommon"
+version = "0.1.0"
+description = "Quake III Arena's qcommon code, ported from C one file at a time"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+
+[dev-dependencies]
+q3ref = { path = "../q3ref" }
+proptest = "1"
