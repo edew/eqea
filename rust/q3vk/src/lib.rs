@@ -82,7 +82,7 @@ pub unsafe extern "C" fn qvk_init(init: *const Init) -> c_int {
 pub extern "C" fn qvk_shutdown() {
     unsafe { gl::uninstall() };
     let n = VALIDATION_ERRORS.load(Ordering::Relaxed);
-    log(&format!("q3vk: shut down, {n} validation errors\n"));
+    log(&format!("q3vk: shut down, validation failures: {n}\n"));
 }
 
 /// Present the frame drawn since the last call.

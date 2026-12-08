@@ -408,7 +408,10 @@ pub fn install(vk: Vk) {
         vendor: CString::new("q3vk").unwrap(),
         version: CString::new("1.1 q3vk").unwrap(),
         extensions: CString::new(
-            "GL_ARB_multitexture GL_EXT_compiled_vertex_array GL_EXT_texture_env_add ",
+            // GL_S3_s3tc as the reference's GL has it, so the renderer logs the
+            // same lines; with r_ext_compressed_textures it would get
+            // GL_RGB4_S3TC, which is stored uncompressed
+            "GL_ARB_multitexture GL_EXT_compiled_vertex_array GL_EXT_texture_env_add GL_S3_s3tc ",
         )
         .unwrap(),
         error: GL_NO_ERROR,
