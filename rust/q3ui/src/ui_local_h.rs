@@ -270,9 +270,6 @@ extern "C" {
     pub static mut menu_black_color: vec4_t;
     pub static mut name_color: vec4_t;
     pub static mut list_color: vec4_t;
-    pub static mut ui_medalNames: [*mut c_char; 0usize];
-    pub static mut ui_medalPicNames: [*mut c_char; 0usize];
-    pub static mut ui_medalSounds: [*mut c_char; 0usize];
     ///
     /// ui_controls2.c
     ///
@@ -333,11 +330,6 @@ extern "C" {
     pub fn UI_SPLevelMenu();
     pub fn UI_SPLevelMenu_f();
     pub fn UI_SPLevelMenu_ReInit();
-    ///
-    /// ui_spPostgame.c
-    ///
-    pub fn UI_SPPostgameMenu_Cache();
-    pub fn UI_SPPostgameMenu_f();
     pub fn UI_GetArenaInfoByNumber(num: c_int) -> *const c_char;
     pub fn UI_GetArenaInfoByMap(map: *const c_char) -> *const c_char;
     pub fn UI_GetSpecialArenaInfo(tag: *const c_char) -> *const c_char;

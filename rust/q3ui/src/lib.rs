@@ -171,3 +171,5 @@ pub mod ui_loadconfig;
 pub use ui_loadconfig::*;
 pub mod ui_options;
 pub use ui_options::*;
+pub mod ui_sppostgame;
+pub use ui_sppostgame::*;
