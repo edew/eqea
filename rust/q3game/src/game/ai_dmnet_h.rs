@@ -11,30 +11,5 @@
 use super::*;
 
 pub const MAX_NODESWITCHES: i32 = 50;
-unsafe extern "C" {
-    pub fn AIEnter_Intermission(bs: *mut bot_state_t, s: *mut c_char);
-    pub fn AIEnter_Observer(bs: *mut bot_state_t, s: *mut c_char);
-    pub fn AIEnter_Respawn(bs: *mut bot_state_t, s: *mut c_char);
-    pub fn AIEnter_Stand(bs: *mut bot_state_t, s: *mut c_char);
-    pub fn AIEnter_Seek_ActivateEntity(bs: *mut bot_state_t, s: *mut c_char);
-    pub fn AIEnter_Seek_NBG(bs: *mut bot_state_t, s: *mut c_char);
-    pub fn AIEnter_Seek_LTG(bs: *mut bot_state_t, s: *mut c_char);
-    pub fn AIEnter_Seek_Camp(bs: *mut bot_state_t, s: *mut c_char);
-    pub fn AIEnter_Battle_Fight(bs: *mut bot_state_t, s: *mut c_char);
-    pub fn AIEnter_Battle_Chase(bs: *mut bot_state_t, s: *mut c_char);
-    pub fn AIEnter_Battle_Retreat(bs: *mut bot_state_t, s: *mut c_char);
-    pub fn AIEnter_Battle_NBG(bs: *mut bot_state_t, s: *mut c_char);
-    pub fn AINode_Intermission(bs: *mut bot_state_t) -> c_int;
-    pub fn AINode_Observer(bs: *mut bot_state_t) -> c_int;
-    pub fn AINode_Respawn(bs: *mut bot_state_t) -> c_int;
-    pub fn AINode_Stand(bs: *mut bot_state_t) -> c_int;
-    pub fn AINode_Seek_ActivateEntity(bs: *mut bot_state_t) -> c_int;
-    pub fn AINode_Seek_NBG(bs: *mut bot_state_t) -> c_int;
-    pub fn AINode_Seek_LTG(bs: *mut bot_state_t) -> c_int;
-    pub fn AINode_Battle_Fight(bs: *mut bot_state_t) -> c_int;
-    pub fn AINode_Battle_Chase(bs: *mut bot_state_t) -> c_int;
-    pub fn AINode_Battle_Retreat(bs: *mut bot_state_t) -> c_int;
-    pub fn AINode_Battle_NBG(bs: *mut bot_state_t) -> c_int;
-    pub fn BotResetNodeSwitches();
-    pub fn BotDumpNodeSwitches(bs: *mut bot_state_t);
-}
+// AIEnter_*, AINode_*, BotResetNodeSwitches and BotDumpNodeSwitches: ported
+// (ai_dmnet.rs).

@@ -10,31 +10,5 @@
 
 use super::*;
 
-unsafe extern "C" {
-    /// name:		ai_team.h
-    ///
-    /// desc:		Quake3 bot AI
-    ///
-    /// $Archive: /source/code/botai/ai_chat.c $
-    ///
-    pub fn BotTeamAI(bs: *mut bot_state_t);
-    pub fn BotGetTeamMateTaskPreference(
-        bs: *mut bot_state_t,
-        teammate: c_int,
-    ) -> c_int;
-    pub fn BotSetTeamMateTaskPreference(
-        bs: *mut bot_state_t,
-        teammate: c_int,
-        preference: c_int,
-    );
-    pub fn BotVoiceChat(
-        bs: *mut bot_state_t,
-        toclient: c_int,
-        voicechat: *mut c_char,
-    );
-    pub fn BotVoiceChatOnly(
-        bs: *mut bot_state_t,
-        toclient: c_int,
-        voicechat: *mut c_char,
-    );
-}
+// BotTeamAI, BotGetTeamMateTaskPreference, BotSetTeamMateTaskPreference,
+// BotVoiceChat and BotVoiceChatOnly: ported (ai_team.rs).

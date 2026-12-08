@@ -5,7 +5,7 @@
 //
 // The list shrinks as files are ported; when it is empty no C is left.
 const C_FILES: &[&str] = &[
-    "ai_chat.c", "ai_cmd.c", "ai_dmnet.c", "ai_dmq3.c", "ai_main.c", "ai_team.c", "ai_vcmd.c",
+    "ai_chat.c", "ai_cmd.c", "ai_dmq3.c", "ai_main.c", "ai_vcmd.c",
 ];
 
 fn main() {

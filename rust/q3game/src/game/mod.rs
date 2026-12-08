@@ -161,4 +161,8 @@ pub mod g_team;
 pub use g_team::*;
 pub mod g_utils;
 pub use g_utils::*;
+pub mod ai_dmnet;
+pub use ai_dmnet::*;
+pub mod ai_team;
+pub use ai_team::*;
 
