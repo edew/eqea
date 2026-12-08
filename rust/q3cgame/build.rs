@@ -25,7 +25,6 @@ const C_FILES: &[&str] = &[
     "cg_players.c",
     "cg_playerstate.c",
     "cg_predict.c",
-    "cg_scoreboard.c",
     "cg_servercmds.c",
     "cg_snapshot.c",
     "cg_view.c",

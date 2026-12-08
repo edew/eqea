@@ -106,6 +106,13 @@ unsafe fn floats(p: isize, n: usize) -> String {
     v.iter().map(|&b| format!("{}({b:#x})", f32::from_bits(b))).collect::<Vec<_>>().join(" ")
 }
 
+unsafe fn bytes(p: isize, n: usize) -> String {
+    if p == 0 {
+        return "NULL".into();
+    }
+    std::slice::from_raw_parts(p as *const u8, n).iter().map(|b| format!("{b:02x}")).collect()
+}
+
 unsafe extern "C" fn handler(args: *mut isize) -> isize {
     let a = std::slice::from_raw_parts(args, 16);
     let n = a[0] as c_int;
@@ -128,7 +135,21 @@ unsafe extern "C" fn handler(args: *mut isize) -> isize {
             }
             format!("cvar_variablestringbuffer {name:?} {size}")
         }
+        16 => format!("clientcommand {}", cstr(a[1])),
         17 => "updatescreen".into(),
+        40 => "clearscene".into(),
+        41 => format!("refentity {}", bytes(a[1], std::mem::size_of::<crate::walk::base::refEntity_t>())),
+        44 => format!("renderscene {}", bytes(a[1], std::mem::size_of::<crate::walk::base::refdef_t>())),
+        47 => {
+            // fixed bounds for every model
+            let mins = a[2] as *mut f32;
+            let maxs = a[3] as *mut f32;
+            for k in 0..3 {
+                *mins.add(k) = -10.0 - k as f32;
+                *maxs.add(k) = 12.0 + 7.0 * k as f32;
+            }
+            format!("modelbounds {}", i(1))
+        }
         34 | 37 | 38 | 39 | 57 => {
             let name = CStr::from_ptr(a[1] as *const c_char).to_bytes().to_vec();
             let h = handle(&name);
@@ -200,6 +221,19 @@ pub unsafe fn sym<T>(m: &Native, name: &str) -> *mut T {
     p as *mut T
 }
 
+/// A scalar static of the module (at most 8 bytes) by value, read at the
+/// size its symbol has: LLVM stores a Rust static that only holds 0 or 1
+/// in one byte where the C has an int.
+pub unsafe fn scalar(m: &Native, name: &str) -> u64 {
+    let p = sym::<u8>(m, name);
+    let size = m.syms.by_name.get(name).map(|&(_, s)| s).unwrap_or(4).clamp(1, 8);
+    let mut v = 0u64;
+    for i in 0..size {
+        v |= (*p.add(i) as u64) << (8 * i);
+    }
+    v
+}
+
 /// A function of the module as a function pointer of type F.
 pub unsafe fn func<F: Copy>(m: &Native, name: &str) -> F {
     assert_eq!(std::mem::size_of::<F>(), 8);
@@ -249,6 +283,9 @@ pub fn on_both<R>(p: &Pair, mut f: impl FnMut(&Native) -> R) -> (R, R) {
     let la = take_log();
     let b = f(&p.r);
     let lb = take_log();
+    if std::env::var_os("UNITS_VERBOSE").is_some() {
+        eprintln!("{} syscalls: {}", la.len(), la.iter().take(3).cloned().collect::<Vec<_>>().join(" | "));
+    }
     if la != lb {
         let i = la.iter().zip(lb.iter()).position(|(x, y)| x != y).unwrap_or(la.len().min(lb.len()));
         let from = i.saturating_sub(4);

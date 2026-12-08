@@ -432,6 +432,15 @@ fn cvar_table_obj(mp: bool, count: usize) -> Option<Obj> {
     }
 }
 
+/// A little-endian integer of `size` bytes (at most 8) at p.
+unsafe fn read_le(p: usize, size: usize) -> u64 {
+    let mut v = 0u64;
+    for i in 0..size {
+        v |= (*(p as *const u8).add(i) as u64) << (8 * i);
+    }
+    v
+}
+
 /// The first state difference between the two modules, as diff lines.
 fn compare_state(objs: &[Obj], a: &Host, b: &Host) -> Option<Vec<String>> {
     let mut ca_cache = HashMap::new();
@@ -447,6 +456,15 @@ fn compare_state(objs: &[Obj], a: &Host, b: &Host) -> Option<Vec<String>> {
                 continue;
             }
             return Some(vec![format!("{}: only in {}", o.name, if pa != 0 { a.label() } else { b.label() })]);
+        }
+        // LLVM stores a Rust static that only ever holds 0 or 1 (a
+        // qboolean) as one byte: small scalars compare by value
+        if o.optional && (sa != sb) && sa <= 8 && sb <= 8 && o.size <= 8 {
+            let (va, vb) = unsafe { (read_le(pa, sa), read_le(pb, sb)) };
+            if va != vb {
+                return Some(vec![format!("{}: {} {va} | {} {vb}", o.name, a.label(), b.label())]);
+            }
+            continue;
         }
         if o.name != "cvarTable" && (sa != o.size || sb != o.size) && sa != 0 && sb != 0 {
             return Some(vec![format!("{}: size {} in {}, {} in {}, {} here", o.name, sa, a.label(), sb, b.label(), o.size)]);
