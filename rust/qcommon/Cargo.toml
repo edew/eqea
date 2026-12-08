@@ -11,3 +11,6 @@ publish = false
 [dev-dependencies]
 q3ref = { path = "../q3ref" }
 proptest = "1"
+
+[build-dependencies]
+bindgen = "0.73"

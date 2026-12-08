@@ -51,7 +51,7 @@ if(Q3_VULKAN AND NOT (Q3_RUST AND Q3_SDL))
 	message(FATAL_ERROR "Q3_VULKAN needs Q3_RUST and Q3_SDL")
 endif()
 # The C files rust/qcommon replaces, in the order they were ported.
-set(Q3_RUST_PORTED qcommon/md4.c qcommon/huffman.c)
+set(Q3_RUST_PORTED qcommon/md4.c qcommon/huffman.c qcommon/msg.c)
 set(Q3_SDL_VERSION 3.4.22)
 
 # SDL3 comes first, so none of this project's flags (C90, -fcommon,
