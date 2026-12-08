@@ -4,13 +4,12 @@
 //
 // The list shrinks as files are ported; when it is empty no C is left.
 const C_FILES: &[&str] = &[
-    "ui_addbots.c",
-    "ui_controls2.c", "ui_display.c", "ui_gameinfo.c",
-    "ui_loadconfig.c", "ui_mods.c", "ui_network.c", "ui_options.c",
-    "ui_playermodel.c", "ui_players.c", "ui_playersettings.c", "ui_preferences.c",
-    "ui_removebots.c", "ui_saveconfig.c", "ui_serverinfo.c", "ui_servers2.c", "ui_sound.c",
-    "ui_specifyserver.c", "ui_splevel.c", "ui_sppostgame.c", "ui_spreset.c", "ui_spskill.c",
-    "ui_startserver.c", "ui_team.c", "ui_teamorders.c", "ui_video.c",
+    "ui_controls2.c", "ui_gameinfo.c",
+    "ui_loadconfig.c", "ui_options.c",
+    "ui_playermodel.c", "ui_players.c",
+    "ui_saveconfig.c", "ui_servers2.c",
+    "ui_splevel.c", "ui_sppostgame.c", "ui_spreset.c",
+    "ui_startserver.c", "ui_video.c",
 ];
 
 fn main() {

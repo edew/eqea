@@ -274,45 +274,20 @@ extern "C" {
     pub static mut ui_medalPicNames: [*mut c_char; 0usize];
     pub static mut ui_medalSounds: [*mut c_char; 0usize];
     ///
-    /// ui_team.c
-    ///
-    pub fn UI_TeamMainMenu();
-    pub fn TeamMain_Cache();
-    ///
     /// ui_controls2.c
     ///
     pub fn UI_ControlsMenu();
     pub fn Controls_Cache();
-    ///
-    /// ui_mods.c
-    ///
-    pub fn UI_ModsMenu();
-    pub fn UI_ModsMenu_Cache();
     ///
     /// ui_playermodel.c
     ///
     pub fn UI_PlayerModelMenu();
     pub fn PlayerModel_Cache();
     ///
-    /// ui_playersettings.c
-    ///
-    pub fn UI_PlayerSettingsMenu();
-    pub fn PlayerSettings_Cache();
-    ///
-    /// ui_preferences.c
-    ///
-    pub fn UI_PreferencesMenu();
-    pub fn Preferences_Cache();
-    ///
     /// ui_specifyleague.c
     ///
     pub fn UI_SpecifyLeagueMenu();
     pub fn SpecifyLeague_Cache();
-    ///
-    /// ui_specifyserver.c
-    ///
-    pub fn UI_SpecifyServerMenu();
-    pub fn SpecifyServer_Cache();
     pub fn UI_ArenaServersMenu();
     pub fn ArenaServers_Cache();
     ///
@@ -323,11 +298,6 @@ extern "C" {
     pub fn ServerOptions_Cache();
     pub fn UI_BotSelectMenu(bot: *mut c_char);
     pub fn UI_BotSelectMenu_Cache();
-    ///
-    /// ui_serverinfo.c
-    ///
-    pub fn UI_ServerInfoMenu();
-    pub fn ServerInfo_Cache();
     ///
     /// ui_video.c
     ///
@@ -369,27 +339,6 @@ extern "C" {
     pub fn UI_SPPostgameMenu_Cache();
     pub fn UI_SPPostgameMenu_f();
     ///
-    /// ui_spSkill.c
-    ///
-    pub fn UI_SPSkillMenu(arenaInfo: *const c_char);
-    pub fn UI_SPSkillMenu_Cache();
-    ///
-    /// ui_addbots.c
-    ///
-    pub fn UI_AddBots_Cache();
-    pub fn UI_AddBotsMenu();
-    ///
-    /// ui_removebots.c
-    ///
-    pub fn UI_RemoveBots_Cache();
-    pub fn UI_RemoveBotsMenu();
-    ///
-    /// ui_teamorders.c
-    ///
-    pub fn UI_TeamOrdersMenu();
-    pub fn UI_TeamOrdersMenu_f();
-    pub fn UI_TeamOrdersMenu_Cache();
-    ///
     /// ui_loadconfig.c
     ///
     pub fn UI_LoadConfig_Cache();
@@ -399,21 +348,6 @@ extern "C" {
     ///
     pub fn UI_SaveConfigMenu_Cache();
     pub fn UI_SaveConfigMenu();
-    ///
-    /// ui_display.c
-    ///
-    pub fn UI_DisplayOptionsMenu_Cache();
-    pub fn UI_DisplayOptionsMenu();
-    ///
-    /// ui_sound.c
-    ///
-    pub fn UI_SoundOptionsMenu_Cache();
-    pub fn UI_SoundOptionsMenu();
-    ///
-    /// ui_network.c
-    ///
-    pub fn UI_NetworkOptionsMenu_Cache();
-    pub fn UI_NetworkOptionsMenu();
     pub fn UI_GetArenaInfoByNumber(num: c_int) -> *const c_char;
     pub fn UI_GetArenaInfoByMap(map: *const c_char) -> *const c_char;
     pub fn UI_GetSpecialArenaInfo(tag: *const c_char) -> *const c_char;

@@ -126,3 +126,40 @@ pub mod ui_setup;
 pub use ui_setup::*;
 pub mod ui_connect;
 pub use ui_connect::*;
+
+// ---- libc's qsort, which the C calls: same algorithm, same order of ties ----
+
+extern "C" {
+    pub fn qsort(
+        base: *mut c_void,
+        nmemb: usize,
+        size: usize,
+        compar: Option<unsafe extern "C" fn(*const c_void, *const c_void) -> c_int>,
+    );
+}
+pub mod ui_display;
+pub use ui_display::*;
+pub mod ui_sound;
+pub use ui_sound::*;
+pub mod ui_network;
+pub use ui_network::*;
+pub mod ui_preferences;
+pub use ui_preferences::*;
+pub mod ui_team;
+pub use ui_team::*;
+pub mod ui_specifyserver;
+pub use ui_specifyserver::*;
+pub mod ui_serverinfo;
+pub use ui_serverinfo::*;
+pub mod ui_mods;
+pub use ui_mods::*;
+pub mod ui_spskill;
+pub use ui_spskill::*;
+pub mod ui_removebots;
+pub use ui_removebots::*;
+pub mod ui_addbots;
+pub use ui_addbots::*;
+pub mod ui_teamorders;
+pub use ui_teamorders::*;
+pub mod ui_playersettings;
+pub use ui_playersettings::*;
