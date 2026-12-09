@@ -484,6 +484,7 @@ dependencies = [
  "miniz_oxide",
  "proptest",
  "q3ref-jpeg",
+ "q3testkit",
 ]
 
 [[package]]
@@ -493,6 +494,7 @@ dependencies = [
  "miniz_oxide",
  "proptest",
  "q3ref-jpeg",
+ "q3testkit",
 ]
 
 [[package]]

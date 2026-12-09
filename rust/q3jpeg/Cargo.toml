@@ -17,6 +17,7 @@ doctest = false
 libc = "0.2"
 
 [dev-dependencies]
+q3testkit = { path = "../q3testkit" }
 q3ref-jpeg = { path = "../q3ref-jpeg" }
 miniz_oxide = "0.8"
 proptest = "1"

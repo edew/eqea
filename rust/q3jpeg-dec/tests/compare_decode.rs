@@ -36,7 +36,9 @@ fn every_game_jpeg() {
     let n = n.into_inner();
     eprintln!("{n} of {} game JPEGs identical", files.len());
     assert!(bad.is_empty(), "{} differ:\n{}", bad.len(), bad[..bad.len().min(20)].join("\n"));
-    assert!(n >= 1132, "expected the 1132 JPEGs of baseq3 and missionpack, found {n}");
+    if q3testkit::paks::missionpack().is_some() {
+        assert!(n >= 1132, "expected the 1132 JPEGs of baseq3 and missionpack, found {n}");
+    }
 }
 
 /// The cases that are not JPEG at all, or stop early

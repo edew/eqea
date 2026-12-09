@@ -46,29 +46,16 @@ pub fn init() {
 // ---------------------------------------------------------------------------
 // the game's JPEGs
 
-fn paks_dir() -> PathBuf {
-    let paks = std::env::var("Q3H_PAKS").unwrap_or_else(|_| {
-        let steam = std::env::var("Q3H_STEAM").unwrap_or_else(|_| {
-            format!(
-                "{}/snap/steam/common/.local/share/Steam/steamapps/common",
-                std::env::var("HOME").unwrap_or_default()
-            )
-        });
-        format!("{steam}/Quake 3 Arena/baseq3")
-    });
-    PathBuf::from(paks)
-}
-
-/// baseq3/pak0..8.pk3 and missionpack/pak0..3.pk3 that exist
+/// baseq3/pak0..8.pk3 and missionpack/pak0..3.pk3 that exist, found by
+/// q3testkit (which fails instead of returning nothing under
+/// Q3H_REQUIRE_PAKS=1, so the comparison over every game JPEG cannot
+/// silently skip)
 pub fn paks() -> Vec<PathBuf> {
-    let base = paks_dir();
-    let mp = base.parent().map(|p| p.join("missionpack")).unwrap_or_default();
-    let mut v = Vec::new();
-    for i in 0..=8 {
-        v.push(base.join(format!("pak{i}.pk3")));
-    }
-    for i in 0..=3 {
-        v.push(mp.join(format!("pak{i}.pk3")));
+    let Some(base) = q3testkit::paks::baseq3() else { return Vec::new() };
+    let mut v: Vec<PathBuf> = (0..=8).map(|i| base.join(format!("pak{i}.pk3"))).collect();
+    match q3testkit::paks::missionpack() {
+        Some(mp) => v.extend((0..=3).map(|i| mp.join(format!("pak{i}.pk3")))),
+        None => q3testkit::paks::missing("Team Arena's pak0.pk3"),
     }
     v.retain(|p| p.exists());
     v
@@ -123,7 +110,7 @@ pub fn pak_files(pak: &Path, want: &dyn Fn(&str) -> bool) -> Vec<(String, Vec<u8
 pub fn game_jpegs() -> Option<Vec<(String, Vec<u8>)>> {
     let paks = paks();
     if paks.is_empty() {
-        eprintln!("no paks (set Q3H_PAKS to the baseq3 directory): skipped");
+        q3testkit::paks::missing("baseq3's pak0.pk3");
         return None;
     }
     let mut v = Vec::new();
