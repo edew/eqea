@@ -16,7 +16,17 @@
  static int uitogamecode[] = {4,6,2,3,1,5,7};
  
  
-@@ -4462,7 +4471,7 @@
+@@ -3538,6 +3547,9 @@
+ }
+ 
+ static void UI_GetTeamColor(vec4_t *color) {
++	// ub-patch: empty in the C, so ui_shared's Script_SetTeamColor copies
++	// its uninitialised vec4_t; zeros, as the port
++	(*color)[0] = (*color)[1] = (*color)[2] = (*color)[3] = 0;
+ }
+ 
+ /*
+@@ -4462,7 +4474,7 @@
    } else if (feederID == FEEDER_SERVERS) {
  		const char *mapName = NULL;
  		uiInfo.serverStatus.currentServer = index;
@@ -25,7 +35,7 @@
  		uiInfo.serverStatus.currentServerPreview = trap_R_RegisterShaderNoMip(va("levelshots/%s", Info_ValueForKey(info, "mapname")));
  		if (uiInfo.serverStatus.currentServerCinematic >= 0) {
  		  trap_CIN_StopCinematic(uiInfo.serverStatus.currentServerCinematic);
-@@ -5148,7 +5157,7 @@
+@@ -5148,7 +5160,7 @@
  	UI_LoadBots();
  
  	// sets defaults for ui temp cvars

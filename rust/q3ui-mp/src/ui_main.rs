@@ -60,6 +60,9 @@
 //! - UI_Load passes lastName to Menus_ActivateByName uninitialised when no
 //! menu has the focus (or it has no name): zeroed here, so "" is looked
 //! up.
+//! - UI_GetTeamColor is empty, so ui_shared's Script_SetTeamColor
+//! ("setteamcolor") copies its uninitialised vec4_t into the item's
+//! backColor: here it writes zeros (ub-patch 02 too).
 //! - UI_DrawGLInfo's splitting loop never advances y, so it stores every
 //! extension word in lines[64] and overruns it past 64 words: words past
 //! 64 are not stored here.
@@ -4314,7 +4317,11 @@ unsafe extern "C" fn UI_RunMenuScript(args: *mut *mut c_char) {
 }
 
 #[allow(unused_variables, unused_assignments)]
-unsafe extern "C" fn UI_GetTeamColor(color: *mut vec4_t) {}
+unsafe extern "C" fn UI_GetTeamColor(color: *mut vec4_t) {
+    // empty in the C: ui_shared's Script_SetTeamColor then copies its
+    // uninitialised vec4_t (see the module doc); zeros here
+    *color = [0.0; 4];
+}
 
 /*
 ==================
