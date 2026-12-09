@@ -205,7 +205,7 @@ pub fn oracle(out: &Path, keep: impl Fn(&str) -> bool, own: &[&str], ub: &[&str]
 
 /// [`tree`] for the headers: `out/code` holds every `.h` of `upstream/code`
 /// with the fork's header patches (q_shared.h, qcommon.h, vm_local.h,
-/// g_local.h, renderer/qgl.h, and the new sdl/qvk.h and sdl/sdl_local.h).
+/// g_local.h, renderer/qgl.h).
 pub fn headers(out: &Path) -> PathBuf {
     tree(out, |f| f.ends_with(".h"))
 }

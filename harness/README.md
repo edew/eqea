@@ -181,4 +181,4 @@ One commit per step, each with differential tests against id's C
 | Step | four.dm_68 vs ref (min / mean dB) | timedemo frames, lavapipe fps | maps, net, download | validation errors | ASan bot match | Differential tests; planted bugs |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1: common.c, net_chan.c, vm.c, fs_printf.c, q_struct_sizes.c, q_shared.c, q_math.c | 51.44 / 71.27 | 1260, 260.9 | pass | 0 | 67 frags, 0 reports | compare_q_shared (29 tests) and compare_common (12 tests); 30 of 31 planted bugs caught, the survivor equivalent |
-| 2: unix_*, linux_*, sdl/*, null/* (q3platform, q3sdl, q3null) | 51.44 / 71.27 | 1260, 261.8 | pass | 0 | 69 frags, 0 reports | 51 tests against upstream (q3ref-platform); 78 of 79 planted bugs caught, the survivor equivalent |
+| 2: unix_*, linux_*, sdl/*, null/* (q3platform, q3sdl, q3null) | 51.44 / 71.27 | 1260, 261.8 | pass | 0 | 69 frags, 0 reports | 51 tests against q3ref-platform (upstream for unix and null; for sdl the fork's own C, replaced by behavioural tests in 3cc0013); 78 of 79 planted bugs caught, the survivor equivalent |
