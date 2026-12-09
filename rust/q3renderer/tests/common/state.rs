@@ -71,11 +71,14 @@ struct Fs {
 
 static FS: Mutex<Option<Fs>> = Mutex::new(None);
 
+/// Team Arena's paks, found by q3testkit (which fails instead of returning
+/// None under Q3H_REQUIRE_PAKS=1, so the missionpack tests cannot silently
+/// skip there).
 fn missionpack_paks() -> Option<&'static oracle::pak::Paks> {
     static MP: std::sync::OnceLock<Option<oracle::pak::Paks>> = std::sync::OnceLock::new();
     MP.get_or_init(|| {
-        let d = oracle::pak::pak_dir()?.join("../missionpack");
-        d.join("pak0.pk3").is_file().then(|| oracle::pak::Paks::open(&d).ok()).flatten()
+        let d = q3testkit::paks::missionpack()?;
+        Some(oracle::pak::Paks::open(&d).expect("reading Team Arena's paks"))
     })
     .as_ref()
 }
@@ -83,11 +86,6 @@ fn missionpack_paks() -> Option<&'static oracle::pak::Paks> {
 /// The missionpack paks, if they are there.
 pub fn missionpack() -> Option<&'static oracle::pak::Paks> {
     missionpack_paks()
-}
-
-/// Whether the missionpack paks are there.
-pub fn have_missionpack() -> bool {
-    missionpack_paks().is_some()
 }
 
 fn read(name: &str) -> Option<Vec<u8>> {

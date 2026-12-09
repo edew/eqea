@@ -635,6 +635,7 @@ dependencies = [
  "q3jpeg-dec",
  "q3ref-renderer",
  "q3shared",
+ "q3testkit",
 ]
 
 [[package]]

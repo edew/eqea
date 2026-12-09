@@ -15,5 +15,6 @@ q3jpeg-dec = { path = "../q3jpeg-dec" }
 
 [dev-dependencies]
 q3ref-renderer = { path = "../q3ref-renderer" }
+q3testkit = { path = "../q3testkit" }
 miniz_oxide = "0.8"
 proptest = "1"
