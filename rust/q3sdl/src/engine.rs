@@ -1,8 +1,8 @@
-//! What the SDL layer and linux_qgl.c call in the rest of the engine (the
-//! renderer's globals, qcommon, the platform layer, q3shared, q3vk), with
-//! the C's signatures.
+//! What the SDL layer and linux_qgl.c call in the rest of the engine: q3vk,
+//! the platform layer and q3shared by Rust path; the renderer's globals,
+//! the client's and qcommon by name, with the C's signatures.
 
-use std::ffi::{c_char, c_int, c_uint, c_void};
+use std::ffi::{c_char, c_int};
 
 pub use crate::sys::*;
 
@@ -18,24 +18,18 @@ pub const qtrue: c_int = 1;
 /// qvk.h's `QVK_DRIVER_NAME`
 pub const QVK_DRIVER_NAME: &std::ffi::CStr = c"vulkan";
 
-/// qvk.h's `qvk_init_t`
-#[repr(C)]
-pub struct qvk_init_t {
-    /// console print; the string ends in a newline
-    pub print: Option<unsafe extern "C" fn(msg: *const c_char)>,
-    /// create a VkSurfaceKHR for the window on a VkInstance; nonzero on success
-    pub create_surface: Option<unsafe extern "C" fn(instance: u64, surface: *mut u64) -> c_int>,
-    /// instance extensions the window system needs
-    pub instance_extensions: *const *const c_char,
-    pub num_instance_extensions: c_uint,
-    /// the size the renderer draws at
-    pub width: c_int,
-    pub height: c_int,
-    /// Khronos validation: 0 off, 1 on, anything else on in debug builds
-    pub validation: c_int,
-    pub swap_interval: c_int,
-}
+// the Vulkan backend (rust/q3vk); its Init is qvk.h's qvk_init_t
+pub use q3vk::{qvk_get_proc_address, qvk_init, qvk_set_swap_interval, qvk_shutdown, qvk_swap_buffers, Init as qvk_init_t};
+// the platform layer (unix_main.c, linux_signals.c, linux_common.c)
+pub use q3platform::linux_common::Com_Memset;
+pub use q3platform::linux_signals::InitSig;
+pub use q3platform::unix_main::Sys_QueEvent;
+// q_shared.c (q3shared)
+pub use q3shared::q_shared::{com_sprintf as Com_sprintf, va_ as va, Q_stricmp, Q_strlwr, Q_strncpyz};
 
+// What the SDL layer calls in crates that depend on it or are linked
+// beside it, resolved by name at link time (the renderer, the client and
+// qcommon in quake3; q3ref-platform's shim and shim_sdl.c in the tests).
 extern "C" {
     // the renderer (tr_init.c)
     pub static mut glConfig: glconfig_t;
@@ -62,25 +56,6 @@ extern "C" {
     pub fn Cvar_Get(var_name: *const c_char, value: *const c_char, flags: c_int) -> *mut cvar_t;
     pub fn Cvar_VariableValue(var_name: *const c_char) -> f32;
     pub fn Cbuf_ExecuteText(exec_when: c_int, text: *const c_char);
-
-    // the platform layer (unix_main.c, linux_signals.c, linux_common.c)
-    pub fn Sys_QueEvent(time: c_int, type_: sysEventType_t, value: c_int, value2: c_int, ptrLength: c_int, ptr: *mut c_void);
-    pub fn InitSig();
-    pub fn Com_Memset(dest: *mut c_void, val: c_int, count: usize);
-
-    // q_shared.c (q3shared)
-    pub fn Q_stricmp(s1: *const c_char, s2: *const c_char) -> c_int;
-    pub fn Q_strncpyz(dest: *mut c_char, src: *const c_char, destsize: c_int);
-    pub fn Q_strlwr(s1: *mut c_char) -> *mut c_char;
-    pub fn Com_sprintf(dest: *mut c_char, size: c_int, fmt: *const c_char, ...);
-    pub fn va(format: *const c_char, ...) -> *mut c_char;
-
-    // the Vulkan backend (rust/q3vk)
-    pub fn qvk_init(init: *const qvk_init_t) -> c_int;
-    pub fn qvk_shutdown();
-    pub fn qvk_swap_buffers();
-    pub fn qvk_set_swap_interval(interval: c_int);
-    pub fn qvk_get_proc_address(name: *const c_char) -> *const c_void;
 }
 
 /// `assert(e)`: on in debug builds (no NDEBUG), as in the C

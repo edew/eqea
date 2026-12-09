@@ -634,8 +634,7 @@ pub static mut sys_packetReceived: [u8; MAX_MSGLEN as usize] = [0; MAX_MSGLEN as
 /// A time of 0 will get the current time
 /// Ptr should either be null, or point to a block of data that can
 /// be freed by the game later.
-#[no_mangle]
-pub unsafe extern "C" fn Sys_QueEvent(
+pub unsafe fn Sys_QueEvent(
     mut time: c_int,
     type_: sysEventType_t,
     value: c_int,

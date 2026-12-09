@@ -56,18 +56,20 @@ pub static mut sdl_window: *mut SDL_Window = null_mut();
 pub static mut r_vkValidation: *mut cvar_t = null_mut();
 pub static mut vk_up: c_int = 0;
 
-unsafe extern "C" fn GLW_VkPrint(msg: *const c_char) {
-    (ri.Printf.unwrap())(PRINT_ALL, c"%s".as_ptr(), msg);
+extern "C" fn GLW_VkPrint(msg: *const c_char) {
+    unsafe { (ri.Printf.unwrap())(PRINT_ALL, c"%s".as_ptr(), msg) };
 }
 
-unsafe extern "C" fn GLW_VkCreateSurface(instance: u64, surface: *mut u64) -> c_int {
+extern "C" fn GLW_VkCreateSurface(instance: u64, surface: *mut u64) -> c_int {
     let mut s: VkSurfaceKHR = null_mut();
 
-    if !SDL_Vulkan_CreateSurface(sdl_window, instance as usize as VkInstance, null(), &mut s) {
-        (ri.Printf.unwrap())(PRINT_ALL, c"SDL_Vulkan_CreateSurface: %s\n".as_ptr(), SDL_GetError());
-        return 0;
+    unsafe {
+        if !SDL_Vulkan_CreateSurface(sdl_window, instance as usize as VkInstance, null(), &mut s) {
+            (ri.Printf.unwrap())(PRINT_ALL, c"SDL_Vulkan_CreateSurface: %s\n".as_ptr(), SDL_GetError());
+            return 0;
+        }
+        *surface = s as usize as u64;
     }
-    *surface = s as usize as u64;
     1
 }
 
@@ -75,7 +77,7 @@ unsafe extern "C" fn GLW_VkCreateSurface(instance: u64, surface: *mut u64) -> c_
 /// for it. Always 24-bit colour, 24-bit depth and 8-bit stencil.
 unsafe fn GLW_SetModeVulkan(fullscreen: c_int) -> rserr_t {
     let mut flags: SDL_WindowFlags = SDL_WINDOW_VULKAN | SDL_WINDOW_HIDDEN;
-    let mut init: qvk_init_t;
+    let init: qvk_init_t;
     let mut count: Uint32 = 0;
 
     if fullscreen != 0 {
@@ -100,15 +102,17 @@ unsafe fn GLW_SetModeVulkan(fullscreen: c_int) -> rserr_t {
     SDL_ShowWindow(sdl_window);
     SDL_SyncWindow(sdl_window);
 
-    init = std::mem::zeroed();
-    init.print = Some(GLW_VkPrint);
-    init.create_surface = Some(GLW_VkCreateSurface);
-    init.instance_extensions = SDL_Vulkan_GetInstanceExtensions(&mut count);
-    init.num_instance_extensions = count;
-    init.width = glConfig.vidWidth;
-    init.height = glConfig.vidHeight;
-    init.validation = (*r_vkValidation).integer;
-    init.swap_interval = (*r_swapInterval).integer;
+    let instance_extensions = SDL_Vulkan_GetInstanceExtensions(&mut count);
+    init = qvk_init_t {
+        print: GLW_VkPrint,
+        create_surface: GLW_VkCreateSurface,
+        instance_extensions,
+        num_instance_extensions: count,
+        width: glConfig.vidWidth,
+        height: glConfig.vidHeight,
+        validation: (*r_vkValidation).integer,
+        swap_interval: (*r_swapInterval).integer,
+    };
     if init.instance_extensions.is_null() || qvk_init(&init) == 0 {
         (ri.Printf.unwrap())(PRINT_ALL, c"Couldn't start Vulkan\n".as_ptr());
         SDL_DestroyWindow(sdl_window);

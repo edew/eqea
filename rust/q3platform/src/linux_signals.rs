@@ -98,8 +98,7 @@ pub unsafe extern "C" fn signal_handler(sig: c_int) {
     Sys_Exit(0); // bk010104 - abstraction NOTE TTimo send a 0 to avoid DOUBLE SIGNAL FAULT
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn InitSig() {
+pub unsafe fn InitSig() {
     let h = signal_handler as unsafe extern "C" fn(c_int) as libc::sighandler_t;
     libc::signal(libc::SIGHUP, h);
     libc::signal(libc::SIGQUIT, h);
