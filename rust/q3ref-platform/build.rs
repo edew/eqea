@@ -12,8 +12,9 @@
 //
 // Built as CMakeLists.txt builds the engine (gnu90, signed char, wrapping
 // ints, common symbols), quake3's files with USE_SDL, q3ded's null_*.c with
-// DEDICATED and C_ONLY, and without NDEBUG: the tests run the Rust with
-// debug assertions, its NDEBUG.
+// DEDICATED and C_ONLY, and with NDEBUG exactly when the Rust has no debug
+// assertions (cfg!(debug_assertions) is the port's !NDEBUG: Sys_Exit's
+// assert and exit, or _exit).
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -118,6 +119,9 @@ fn build(code: &Path) -> cc::Build {
         .flag("-fcommon")
         .flag("-w")
         .opt_level(2);
+    if std::env::var("CARGO_CFG_DEBUG_ASSERTIONS").is_err() {
+        b.define("NDEBUG", None);
+    }
     b
 }
 

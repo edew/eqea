@@ -1100,14 +1100,21 @@ fn no_date(ch: &Child) -> (String, String) {
 #[test]
 fn main_and_version() {
     let (c, _) = both("version", &[("Q3PLT_ARGS", "q3\x1f--version")], no_date);
-    assert!(c.text().contains("Linux Quake3 Full Executable"), "{}", c.text());
+    // Under NDEBUG (release) Sys_Exit is _exit, and the banner, still in
+    // stdio's buffer for a pipe, is lost on both sides: id's behaviour
+    if cfg!(debug_assertions) {
+        assert!(c.text().contains("Linux Quake3 Full Executable"), "{}", c.text());
+    }
     both("version", &[("Q3PLT_ARGS", "q3\x1f-v")], no_date);
     both("main", &[("Q3PLT_ARGS", "./quake3\x1f+set\x1ffs_game\x1fx\x1f+map\x1fq3dm1")], plain);
     both("main", &[("Q3PLT_ARGS", "q3")], plain);
     both("main", &[("Q3PLT_ARGS", "q3\x1f--version\x1fextra")], plain);
     // the dedicated server's banner (Rust only: the C reference is the client)
     let r = child("version", "rust", &[("Q3PLT_ARGS", "q3ded\x1f--version"), ("Q3PLT_DEDICATED", "1")]);
-    assert!(r.text().contains("Linux Quake3 Dedicated Server"), "{}", r.text());
+    if cfg!(debug_assertions) {
+        // lost to _exit under NDEBUG, as above
+        assert!(r.text().contains("Linux Quake3 Dedicated Server"), "{}", r.text());
+    }
 }
 
 #[test]
@@ -1138,7 +1145,10 @@ fn signals() {
     // the dedicated server leaves the window alone (Rust only)
     let r = child("signal", "rust", &[("Q3PLT_SIG", "15"), ("Q3PLT_DEDICATED", "1")]);
     assert!(!r.text().contains("GLimp_Shutdown"), "{r:?}");
-    assert!(r.text().contains("Received signal 15"), "{r:?}");
+    if cfg!(debug_assertions) {
+        // lost to _exit under NDEBUG (main_and_version)
+        assert!(r.text().contains("Received signal 15"), "{r:?}");
+    }
 }
 
 /// Sys_ConsoleInputInit on a pseudo-terminal, then line editing on it

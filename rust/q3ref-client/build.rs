@@ -94,6 +94,9 @@ fn oracle() -> PathBuf {
         .filter(|p| patched_files(p).iter().all(|f| files.contains(f)))
         .collect();
     list.extend(patches(&root.join("upstream-patches/client")));
+    // then the C's undefined behaviour made the defined behaviour the port
+    // takes (ub-patches/)
+    list.extend(patches(&PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("ub-patches")));
     for p in &list {
         println!("cargo:rerun-if-changed={}", p.display());
         let st = Command::new("patch")

@@ -1,0 +1,13 @@
+--- a/code/client/cl_input.c
++++ b/code/client/cl_input.c
+@@ -704,6 +704,10 @@
+ 	oldcmd = &nullcmd;
+ 
+ 	MSG_Init( &buf, data, sizeof(data) );
++	// ub-patch (q3cl's zeroed buffer): MSG_WriteBits sets cursize to
++	// (bit >> 3) + 1, so a message ending on a byte boundary sends one byte
++	// nothing wrote, which was whatever the stack held
++	Com_Memset( data, 0, sizeof( data ) );
+ 
+ 	MSG_Bitstream( &buf );
+ 	// write the current serverId so the server

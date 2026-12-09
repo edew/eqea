@@ -167,12 +167,19 @@ unsafe fn ent_name(p: usize) -> String {
     "foreign".into()
 }
 
+/// A float's bits, every NaN as one: which NaN an operation on two NaNs
+/// gives depends on the compiler's operand order (gcc -O2 and rustc differ
+/// in release), and the trace stub hashes these bits.
+fn nb(x: f32) -> u32 {
+    if x.is_nan() { 0x7fc0_0000 } else { x.to_bits() }
+}
+
 unsafe fn vec3(p: isize) -> [u32; 3] {
     if p == 0 {
         return [0; 3];
     }
     let v = p as *const f32;
-    [(*v).to_bits(), (*v.add(1)).to_bits(), (*v.add(2)).to_bits()]
+    [nb(*v), nb(*v.add(1)), nb(*v.add(2))]
 }
 
 unsafe fn cstr(p: isize) -> String {
@@ -308,7 +315,7 @@ fn bytes<T>(v: &T) -> &[u8] {
 }
 
 fn f(v: &[f32]) -> Vec<u32> {
-    v.iter().map(|x| x.to_bits()).collect()
+    v.iter().map(|x| nb(*x)).collect()
 }
 
 /// Everything g_mover.c & co. touch in an entity, pointers as names.
@@ -350,9 +357,9 @@ unsafe fn snapshot(side: usize, i: usize) -> String {
         e.soundLoop,
         f(&e.pos1),
         f(&e.pos2),
-        e.speed.to_bits(),
-        e.wait.to_bits(),
-        e.random.to_bits(),
+        nb(e.speed),
+        nb(e.wait),
+        nb(e.random),
         f(&e.movedir),
         e.nextthink,
         e.damage,
