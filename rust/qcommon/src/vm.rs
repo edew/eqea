@@ -30,7 +30,7 @@ use crate::common::{
     com_developer, Com_Error, Com_Printf, Hunk_Alloc, Hunk_MemoryRemaining, Z_Free, Z_Malloc, ERR_DROP, ERR_FATAL,
 };
 use crate::cvar::{Cvar_Get, Cvar_VariableValue};
-use crate::engine::Cmd_AddCommand;
+use crate::cmd::Cmd_AddCommand;
 use crate::files::{FS_FreeFile, FS_ReadFile};
 use crate::sys::{vmHeader_t, vmSymbol_s, vm_t};
 use crate::vm_interpreted::{VM_CallInterpreted, VM_PrepareInterpreter};

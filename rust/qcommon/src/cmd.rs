@@ -14,9 +14,14 @@
 use std::ffi::{c_char, c_int, c_void};
 use std::ptr::{addr_of_mut, null_mut};
 
-use crate::c;
-use crate::engine::*;
+use q3shared::c;
+use q3shared::libc::*;
+use q3shared::q_shared::{va_ as va, Q_stricmp, Q_strncpyz};
+use crate::common::{Com_Error, Com_Filter, Com_Printf, CopyString, Z_Free, ERR_FATAL};
 use crate::sys::cvar_t;
+
+/// A console command's function (xcommand_t).
+pub type XCommand = Option<unsafe extern "C" fn()>;
 
 const MAX_CMD_BUFFER: usize = 16384;
 const MAX_CMD_LINE: usize = 1024;

@@ -20,6 +20,7 @@ use std::sync::atomic::{AtomicPtr, Ordering};
 
 use crate::huffman::{Huff_addRef, Huff_getBit, Huff_Init, Huff_offsetReceive, Huff_offsetTransmit, Huff_putBit, Huffman};
 use crate::sys::{cvar_t, entityState_t, msg_t, playerState_t, usercmd_t};
+use q3shared::c_ftoi;
 
 const ERR_FATAL: c_int = 0;
 const ERR_DROP: c_int = 1;
@@ -49,15 +50,6 @@ unsafe fn shownet() -> c_int {
         0
     } else {
         (*c).integer
-    }
-}
-
-/// (int)f as x86 does it: NaN and out-of-range values give INT_MIN.
-fn c_ftoi(f: f32) -> c_int {
-    if f.is_nan() || f >= 2_147_483_648.0 || f < -2_147_483_648.0 {
-        c_int::MIN
-    } else {
-        f as c_int
     }
 }
 

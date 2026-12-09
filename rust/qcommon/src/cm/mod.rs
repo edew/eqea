@@ -7,8 +7,8 @@
 //! cm_polylib.h, qfiles.h), and every allocation is the same Hunk_Alloc or
 //! Z_Malloc call in the same order, so the hunk is laid out as before.
 //! Every non-static C name, functions and globals, is exported unchanged.
-//! The q_math.c functions the C calls (VectorNormalize, AngleVectors,
-//! BoxOnPlaneSide, ...) are still C and are called as before.
+//! The q_math.c functions (VectorNormalize, AngleVectors, BoxOnPlaneSide,
+//! ...) are q3shared's.
 //!
 //! The float arithmetic is the C's, operation for operation: the vector
 //! macros are left to right in float; a double constant (0.125, 0.5,
@@ -68,9 +68,8 @@ pub mod polylib;
 pub mod test;
 pub mod trace;
 
-use std::ffi::{c_char, c_int, c_void};
+use std::ffi::{c_char, c_int};
 
-use crate::sys::cplane_t;
 
 pub const MAX_SUBMODELS: c_int = 256;
 pub const BOX_MODEL_HANDLE: c_int = 255;
@@ -83,21 +82,12 @@ pub const H_HIGH: c_int = 0;
 
 pub type DrawPoly = Option<unsafe extern "C" fn(color: c_int, num_points: c_int, points: *mut f32)>;
 
-extern "C" {
-    // q_math.c
-    pub fn VectorNormalize(v: *mut f32) -> f32;
-    pub fn VectorNormalize2(v: *const f32, out: *mut f32) -> f32;
-    pub fn AngleVectors(angles: *const f32, forward: *mut f32, right: *mut f32, up: *mut f32);
-    pub fn BoxOnPlaneSide(emins: *mut f32, emaxs: *mut f32, plane: *mut cplane_t) -> c_int;
-    pub fn SetPlaneSignbits(out: *mut cplane_t);
-    pub fn ClearBounds(mins: *mut f32, maxs: *mut f32);
-    pub fn AddPointToBounds(v: *const f32, mins: *mut f32, maxs: *mut f32);
+pub use crate::common::{Hunk_Alloc, Z_Malloc};
+pub use crate::files::{FS_FreeFile, FS_ReadFile};
+pub use q3shared::q_math::{AddPointToBounds, AngleVectors, BoxOnPlaneSide, ClearBounds, SetPlaneSignbits, VectorNormalize, VectorNormalize2};
 
-    // common.c, files.c, be_interface.c
-    pub fn Hunk_Alloc(size: c_int, preference: c_int) -> *mut c_void;
-    pub fn Z_Malloc(size: c_int) -> *mut c_void;
-    pub fn FS_ReadFile(qpath: *const c_char, buffer: *mut *mut c_void) -> c_int;
-    pub fn FS_FreeFile(buffer: *mut c_void);
+extern "C" {
+    // be_interface.c (q3botlib, through q3sv)
     pub fn BotDrawDebugPolygons(draw_poly: DrawPoly, value: c_int);
 
     pub fn printf(fmt: *const c_char, ...) -> c_int;

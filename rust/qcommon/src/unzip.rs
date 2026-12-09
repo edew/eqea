@@ -25,7 +25,8 @@ use std::ffi::{c_char, c_int, c_long, c_ulong, c_void};
 use std::mem::size_of;
 use std::ptr::null_mut;
 
-use crate::engine::{strcmp, Z_Free};
+use crate::common::Z_Free;
+use q3shared::libc::strcmp;
 use crate::inflate::{inflate, inflate_end, inflate_init2, MAX_WBITS, Z_OK, Z_STREAM_END, Z_SYNC_FLUSH};
 use crate::sys::{file_in_zip_read_info_s, tm_unz, z_stream, unz_file_info, unz_file_info_internal, unz_global_info, unz_s};
 

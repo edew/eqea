@@ -26,7 +26,7 @@ use std::ffi::{c_int, c_uint, c_ulong, c_void};
 use std::mem::size_of;
 use std::ptr::{copy_nonoverlapping, null, null_mut};
 
-use crate::engine::Z_Free;
+use crate::common::Z_Free;
 use crate::sys::{internal_state, z_stream};
 
 extern "C" {

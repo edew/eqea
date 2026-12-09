@@ -41,8 +41,11 @@
 use std::ffi::{c_char, c_int, c_long, c_uint, c_ulong, c_void};
 use std::ptr::{addr_of_mut, null_mut};
 
-use crate::c;
-use crate::engine::*;
+use q3shared::c;
+use q3shared::libc::*;
+use q3shared::q_shared::{com_sprintf as Com_sprintf, va_ as va, Q_stricmp, Q_strncpyz};
+use crate::common::{Com_DPrintf, Com_Error, Com_Printf, CopyString, Z_Free, ERR_DROP, ERR_FATAL};
+use crate::cmd::{Cmd_AddCommand, Cmd_Argc, Cmd_Argv};
 use crate::sys::{cvar_t, unz_file_info, unz_global_info, unz_s};
 use crate::unzip::*;
 
@@ -2202,4 +2205,10 @@ unsafe extern "C" fn fs_printf_v(h: FileHandle, fmt: *const c_char, ap: q3shared
 
 mod fs_printf_entry {
     q3shared::variadic!(FS_Printf / 2 => super::fs_printf_v);
+}
+
+extern "C" {
+    /// The variadic entry point above, for Rust callers.
+    #[link_name = "FS_Printf"]
+    pub fn fs_printf(h: FileHandle, fmt: *const c_char, ...);
 }

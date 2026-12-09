@@ -10,7 +10,7 @@ use proptest::prelude::*;
 use q3ref::*;
 use qcommon::cmd::{self, *};
 use qcommon::cvar;
-use qcommon::engine::Com_Printf;
+use qcommon::common::Com_Printf;
 
 mod common;
 

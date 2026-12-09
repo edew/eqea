@@ -8,9 +8,11 @@ use std::ptr::{addr_of_mut, copy_nonoverlapping, null_mut, write_bytes};
 use super::patch::{CM_ClearLevelPatches, CM_GeneratePatchCollide};
 use super::test::CM_FloodAreaConnections;
 use super::*;
-use crate::c;
+use q3shared::c;
 use crate::cvar::Cvar_Get;
-use crate::engine::{strcmp, Com_DPrintf, Com_Error, Q_strncpyz, ERR_DROP};
+use crate::common::{Com_DPrintf, Com_Error, ERR_DROP};
+use q3shared::libc::strcmp;
+use q3shared::q_shared::Q_strncpyz;
 use crate::md4::Com_BlockChecksum;
 use crate::sys::{
     byte, cArea_t, cLeaf_t, cNode_t, cPatch_t, cbrush_t, cbrushside_t, clipMap_t, cmodel_t,
@@ -634,7 +636,7 @@ pub unsafe extern "C" fn CM_InitBoxHull() {
         (*p).normal = [0.0; 3];
         (*p).normal[(i >> 1) as usize] = -1.0;
 
-        SetPlaneSignbits(p);
+        SetPlaneSignbits(p as *mut q3shared::q_math::CPlane);
     }
 }
 

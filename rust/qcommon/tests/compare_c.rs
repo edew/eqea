@@ -6,7 +6,7 @@ use proptest::prelude::*;
 use q3ref::*;
 use qcommon::huffman::{self, Huffman};
 use qcommon::md4;
-use qcommon::msg_t::Msg;
+use qcommon::sys::msg_t as Msg;
 
 /// The C keeps its bit position in a file-level static, so tests running in
 /// parallel must take turns with it. (The Rust keeps it per call.)

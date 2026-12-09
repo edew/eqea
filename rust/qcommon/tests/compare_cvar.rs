@@ -223,7 +223,7 @@ unsafe fn snapshot(side: &Side, n: c_int) -> Vec<Snap> {
 }
 
 unsafe extern "C" fn completion_cb(name: *const c_char) {
-    qcommon::engine::Com_Printf(c"<%s>".as_ptr(), name);
+    qcommon::common::Com_Printf(c"<%s>".as_ptr(), name);
 }
 
 struct Vms {

@@ -7,8 +7,8 @@ use std::mem::size_of;
 use std::ptr::{addr_of_mut, copy_nonoverlapping, null_mut, write_bytes};
 
 use super::*;
-use crate::c;
-use crate::engine::{Com_Error, Z_Free, ERR_DROP, ERR_FATAL};
+use q3shared::c;
+use crate::common::{Com_Error, Z_Free, ERR_DROP, ERR_FATAL};
 use crate::sys::{vec3_t, vec_t, winding_t};
 
 pub const MAX_POINTS_ON_WINDING: usize = 64;

@@ -611,7 +611,7 @@ pub unsafe extern "C" fn NET_OutOfBandData(sock: u32, adr: netadr_t, format: *mu
 
     mbuf.data = string.as_mut_ptr();
     mbuf.cursize = len + 4;
-    Huff_Compress(&mut mbuf as *mut msg_t as *mut crate::msg_t::Msg, 12);
+    Huff_Compress(&mut mbuf as *mut msg_t as *mut msg_t, 12);
     // send the datagram
     NET_SendPacket(sock, mbuf.cursize, mbuf.data as *const c_void, adr);
 }

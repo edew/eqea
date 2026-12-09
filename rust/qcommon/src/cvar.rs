@@ -13,8 +13,12 @@
 use std::ffi::{c_char, c_int, c_void};
 use std::ptr::{addr_of_mut, null_mut};
 
-use crate::c;
-use crate::engine::*;
+use q3shared::{c, c_ftoi};
+use q3shared::libc::*;
+use q3shared::q_shared::{com_sprintf as Com_sprintf, va_ as va, Info_SetValueForKey, Info_SetValueForKey_Big, Q_stricmp, Q_strncpyz};
+use crate::common::{Com_DPrintf, Com_Error, Com_Filter, Com_Printf, CopyString, Z_Free, ERR_DROP, ERR_FATAL};
+use crate::cmd::{Cmd_AddCommand, Cmd_Argc, Cmd_Argv};
+use crate::files::fs_printf as FS_Printf;
 use crate::sys::{cvar_t, vmCvar_t};
 
 const MAX_CVARS: usize = 1024;

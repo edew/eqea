@@ -48,8 +48,8 @@
 
 use std::ffi::{c_char, c_int, c_void};
 
-use qcommon::c;
-use qcommon::engine::{c_ftoi, Com_Error, Com_Printf, ERR_DROP, ERR_FATAL};
+use q3shared::{c, c_ftoi};
+use qcommon::common::{Com_Error, Com_Printf, ERR_DROP, ERR_FATAL};
 use qcommon::sys::{vmHeader_t, vm_t};
 
 extern "C" {

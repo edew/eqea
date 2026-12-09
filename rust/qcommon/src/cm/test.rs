@@ -6,8 +6,8 @@ use std::ptr::write_bytes;
 
 use super::load::{c_pointcontents, cm, cm_noAreas, CM_ClipHandleToModel};
 use super::*;
-use crate::c;
-use crate::engine::{Com_Error, ERR_DROP};
+use q3shared::c;
+use crate::common::{Com_Error, ERR_DROP};
 use crate::sys::{byte, cLeaf_t, leafList_t};
 
 #[no_mangle]
@@ -76,7 +76,7 @@ pub unsafe extern "C" fn CM_BoxLeafnums_r(ll: *mut leafList_t, mut nodenum: c_in
         let s = BoxOnPlaneSide(
             (*ll).bounds[0].as_mut_ptr(),
             (*ll).bounds[1].as_mut_ptr(),
-            plane,
+            plane as *const q3shared::q_math::CPlane,
         );
         if s == 1 {
             nodenum = (*node).children[0];

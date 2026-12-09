@@ -68,8 +68,8 @@ use std::cell::RefCell;
 use std::ffi::{c_char, c_int, c_void};
 use std::sync::{Arc, Mutex};
 
-use crate::c;
-use crate::engine::{Com_Error, Com_Printf, ERR_DROP, ERR_FATAL};
+use crate::common::{Com_Error, Com_Printf, ERR_DROP, ERR_FATAL};
+use q3shared::c;
 use crate::sys::{vmHeader_t, vm_t};
 
 extern "C" {
@@ -441,7 +441,7 @@ fn ftoi(f: f32) -> c_int {
         _mm_cvttss_si32(_mm_set_ss(f))
     }
     #[cfg(not(target_arch = "x86_64"))]
-    crate::engine::c_ftoi(f)
+    q3shared::c_ftoi(f)
 }
 
 /// The interpreter's view of one call: the image and code, bounds-checked

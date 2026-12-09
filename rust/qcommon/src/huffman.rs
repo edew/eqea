@@ -12,7 +12,7 @@ use std::ffi::c_int;
 use std::ptr::null_mut;
 use std::sync::atomic::{AtomicI32, Ordering};
 
-use crate::msg_t::Msg;
+use crate::sys::msg_t as Msg;
 
 pub const HMAX: c_int = 256;
 /// Not Yet Transmitted: the escape before a symbol's first appearance.

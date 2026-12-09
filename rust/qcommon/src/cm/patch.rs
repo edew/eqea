@@ -14,9 +14,9 @@ use std::ptr::{addr_of_mut, copy_nonoverlapping, null, null_mut, write_bytes};
 use super::load::cm_playerCurveClip;
 use super::polylib::*;
 use super::*;
-use crate::c;
+use q3shared::c;
 use crate::cvar::Cvar_Get;
-use crate::engine::{Com_DPrintf, Com_Error, Com_Printf, ERR_DROP, ERR_FATAL};
+use crate::common::{Com_DPrintf, Com_Error, Com_Printf, ERR_DROP, ERR_FATAL};
 use crate::sys::{
     cGrid_t, cvar_t, facet_t, patchCollide_s, patchCollide_t, patchPlane_t, traceWork_t, vec3_t,
     winding_t,
