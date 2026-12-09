@@ -204,10 +204,6 @@ pub static mut com_fixedtime: *mut cvar_t = null_mut();
 /// 0.0 to 1.0, simulated packet drops
 #[no_mangle]
 pub static mut com_dropsim: *mut cvar_t = null_mut();
-/// Unused: journaling is gone. Kept until q3cl's and q3sv's tests stop
-/// setting it.
-#[no_mangle]
-pub static mut com_journal: *mut cvar_t = null_mut();
 pub static mut com_maxfps: *mut cvar_t = null_mut();
 pub static mut com_timedemo: *mut cvar_t = null_mut();
 #[no_mangle]
