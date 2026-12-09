@@ -1,0 +1,28 @@
+--- a/code/unix/unix_net.c
++++ b/code/unix/unix_net.c
+@@ -222,14 +222,6 @@
+ 	{
+ 		net_socket = ip_socket;
+ 	}
+-	else if (to.type == NA_IPX)
+-	{
+-		net_socket = ipx_socket;
+-	}
+-	else if (to.type == NA_BROADCAST_IPX)
+-	{
+-		net_socket = ipx_socket;
+-	}
+ 	else {
+ 		Com_Error (ERR_FATAL, "NET_SendPacket: bad address type");
+ 		return;
+@@ -265,10 +257,6 @@
+ 		return qtrue;
+ 	}
+ 
+-	if( adr.type == NA_IPX ) {
+-		return qtrue;
+-	}
+-
+ 	if( adr.type != NA_IP ) {
+ 		return qfalse;
+ 	}
