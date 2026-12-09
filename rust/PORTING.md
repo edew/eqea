@@ -119,6 +119,15 @@ Each port is checked before it is committed:
 3. **Gate** (`harness/gate.sh x64-vk`) and a bot match
    (`harness/botmatch.sh`), run by the integrating session once the port is
    wired into the build.
+4. **Full test run** (`harness/fulltest.sh`): `cargo test --release
+   --workspace` in the long lane, after each integration and once after
+   any batch of landings. land.sh tests only the crates a branch touches,
+   so a test elsewhere can fail unnoticed (qcommon's compare_cmd did from
+   1a163ec to bf4c84f). It writes one line to
+   `build/harness-out/fulltest.txt`: `PASS|FAIL commit passed failed secs`.
+   A change the port makes to id's behaviour goes into the oracle too
+   (`upstream-patches/`, or the crate's `ub-patches/`), or the differential
+   tests disagree: `com_hunkMegs` 128 is `upstream-patches/14`.
 
 ## Resources: the machine is the user's desktop
 

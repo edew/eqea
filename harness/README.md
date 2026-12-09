@@ -28,6 +28,7 @@ differential tests' C reference is built from `upstream/code` plus
 | `net.sh SERVER CLIENT RUN` | SERVER's `q3ded` with `sv_pure 1` on q3dm17 with a bot; CLIENT joins with `+connect localhost` and must enter the game. |
 | `download.sh SERVER CLIENT RUN` | Auto-download (CVE-2006-2082): a pure server serves a mod pk3 of our own, which the client must download; traversal paths, non-pk3 files and id paks must be refused. |
 | `gate.sh BUILD` | All of the above against the reference captures. |
+| `fulltest.sh [NAME]` | `cargo test --release --workspace` in the long lane; one line, `PASS\|FAIL commit passed failed secs [failing binaries]`, to `build/harness-out/fulltest[-NAME].txt`. After each integration and each batch of landings. |
 | `botmatch.sh BUILD RUN [MIN] [MAP] [GAMETYPE]` | A pure server with five bots plays to the timelimit with a client connected; with `x64-asan`, any ASan/UBSan report fails it. Under `Q3H_GAME=missionpack`, a CTF or one-flag CTF team match (below). |
 
 Timedemo fps from `gate.sh` or any `Q3H_LANE=long` job is not a benchmark: the long lane runs at `CPUWeight=idle`, so other jobs starve it. Measure fps in the quick lane, builds alternated back to back.
