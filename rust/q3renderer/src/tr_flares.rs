@@ -43,12 +43,9 @@ up to five or more times in a frame with 3D status bar icons).
 
 const MAX_FLARES: usize = 128;
 
-#[no_mangle]
-pub static mut r_flareStructs: [flare_t; MAX_FLARES] = unsafe { zeroed() };
-#[no_mangle]
-pub static mut r_activeFlares: *mut flare_t = null_mut();
-#[no_mangle]
-pub static mut r_inactiveFlares: *mut flare_t = null_mut();
+pub(crate) static mut r_flareStructs: [flare_t; MAX_FLARES] = unsafe { zeroed() };
+pub(crate) static mut r_activeFlares: *mut flare_t = null_mut();
+pub(crate) static mut r_inactiveFlares: *mut flare_t = null_mut();
 
 /*
 ==================
@@ -238,8 +235,7 @@ FLARE BACK END
 RB_TestFlare
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn RB_TestFlare(f: *mut flare_t) {
+pub(crate) unsafe fn RB_TestFlare(f: *mut flare_t) {
     let mut depth: f32 = 0.0;
     let visible: qboolean;
     let mut fade: f32;
@@ -296,8 +292,7 @@ pub unsafe extern "C" fn RB_TestFlare(f: *mut flare_t) {
 RB_RenderFlare
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn RB_RenderFlare(f: *mut flare_t) {
+pub(crate) unsafe fn RB_RenderFlare(f: *mut flare_t) {
     let size: f32;
     let mut color: vec3_t = [0.0; 3];
     let mut iColor: [c_int; 3] = [0; 3];

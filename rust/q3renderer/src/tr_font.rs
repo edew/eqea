@@ -19,8 +19,7 @@ static mut registeredFont: [fontInfo_t; MAX_FONTS] = unsafe { zeroed() };
 static mut fdOffset: c_int = 0;
 static mut fdFile: *mut byte = null_mut();
 
-#[no_mangle]
-pub unsafe extern "C" fn readInt() -> c_int {
+pub(crate) unsafe fn readInt() -> c_int {
     let o = fdOffset as isize;
     let i = (*fdFile.offset(o) as c_int)
         .wrapping_add((*fdFile.offset(o + 1) as c_int) << 8)
@@ -30,8 +29,7 @@ pub unsafe extern "C" fn readInt() -> c_int {
     i
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn readFloat() -> f32 {
+pub(crate) unsafe fn readFloat() -> f32 {
     let o = fdOffset as isize;
     // the union `poor`: the four bytes, in memory order, as a float
     let me = f32::from_ne_bytes([*fdFile.offset(o), *fdFile.offset(o + 1), *fdFile.offset(o + 2), *fdFile.offset(o + 3)]);

@@ -80,10 +80,8 @@ extern "C" {
 static mut s_intensitytable: [byte; 256] = [0; 256];
 static mut s_gammatable: [u8; 256] = [0; 256];
 
-#[no_mangle]
-pub static mut gl_filter_min: c_int = GL_LINEAR_MIPMAP_NEAREST as c_int;
-#[no_mangle]
-pub static mut gl_filter_max: c_int = GL_LINEAR as c_int;
+pub(crate) static mut gl_filter_min: c_int = GL_LINEAR_MIPMAP_NEAREST as c_int;
+pub(crate) static mut gl_filter_max: c_int = GL_LINEAR as c_int;
 
 const FILE_HASH_SIZE: c_int = 1024;
 static mut hashTable: [*mut image_t; FILE_HASH_SIZE as usize] = [null_mut(); FILE_HASH_SIZE as usize];
@@ -559,8 +557,7 @@ unsafe fn R_BlendOverTexture(mut data: *mut byte, pixelCount: c_int, blend: *con
     }
 }
 
-#[no_mangle]
-pub static mut mipBlendColors: [[byte; 4]; 16] = [
+pub(crate) static mut mipBlendColors: [[byte; 4]; 16] = [
     [0, 0, 0, 0],
     [255, 0, 0, 128],
     [0, 255, 0, 128],
@@ -2087,8 +2084,7 @@ unsafe fn R_CreateDefaultImage() {
 R_CreateBuiltinImages
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_CreateBuiltinImages() {
+pub(crate) unsafe fn R_CreateBuiltinImages() {
     let mut data = [[[0 as byte; 4]; DEFAULT_SIZE]; DEFAULT_SIZE];
 
     R_CreateDefaultImage();

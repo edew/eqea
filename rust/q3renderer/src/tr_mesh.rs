@@ -127,8 +127,7 @@ unsafe fn R_CullModel(header: *mut md3Header_t, ent: *mut trRefEntity_t) -> c_in
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn R_ComputeLOD(ent: *mut trRefEntity_t) -> c_int {
+pub(crate) unsafe fn R_ComputeLOD(ent: *mut trRefEntity_t) -> c_int {
     let radius: f32;
     let mut flod: f32;
     let mut lodscale: f32;
@@ -183,8 +182,7 @@ pub unsafe extern "C" fn R_ComputeLOD(ent: *mut trRefEntity_t) -> c_int {
     lod
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn R_ComputeFogNum(header: *mut md3Header_t, ent: *mut trRefEntity_t) -> c_int {
+pub(crate) unsafe fn R_ComputeFogNum(header: *mut md3Header_t, ent: *mut trRefEntity_t) -> c_int {
     let mut localOrigin = [0f32; 3];
 
     if tr.refdef.rdflags & RDF_NOWORLDMODEL != 0 {

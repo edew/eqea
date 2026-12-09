@@ -1,8 +1,9 @@
 //! Quake III Arena's renderer front end (code/renderer/tr_*.c), ported from
-//! C file by file. Each module replaces one C file and exports the same
-//! functions and globals under the same names (`GetRefAPI`, which the
-//! client calls, and every other non-static name), so the C not yet ported
-//! links against it unchanged.
+//! C file by file. Each module replaces one C file. The functions and
+//! globals something reaches by symbol name (`GetRefAPI`, which the client
+//! calls, what other modules reach through `protos`, and what q3sdl,
+//! q3jpeg and the tests name) keep their C names and `#[no_mangle]`; the
+//! rest are crate-private Rust items, so the dead-code lint sees them.
 //!
 //! The renderer draws through the qgl* function pointers (OpenGL 1.x),
 //! which rust/q3sdl's linux_qgl.rs defines and points at rust/q3vk (GL on

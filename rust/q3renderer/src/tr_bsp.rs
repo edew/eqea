@@ -45,10 +45,7 @@ static mut fileBase: *mut byte = null_mut();
 /// the length of the file fileBase points to (for the lump checks)
 static mut fileLen: c_int = 0;
 
-#[no_mangle]
-pub static mut c_subdivisions: c_int = 0;
-#[no_mangle]
-pub static mut c_gridVerts: c_int = 0;
+pub(crate) static mut c_gridVerts: c_int = 0;
 
 /// `ri.Hunk_Alloc( size, h_low )` with the C's size_t size expression
 /// narrowed to the int parameter
@@ -623,8 +620,7 @@ R_MergedWidthPoints
 returns true if there are grid points merged on a width edge
 =================
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_MergedWidthPoints(grid: *mut srfGridMesh_t, offset: c_int) -> c_int {
+pub(crate) unsafe fn R_MergedWidthPoints(grid: *mut srfGridMesh_t, offset: c_int) -> c_int {
     let mut i = 1;
     while i < (*grid).width - 1 {
         let mut j = i + 1;
@@ -646,8 +642,7 @@ R_MergedHeightPoints
 returns true if there are grid points merged on a height edge
 =================
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_MergedHeightPoints(grid: *mut srfGridMesh_t, offset: c_int) -> c_int {
+pub(crate) unsafe fn R_MergedHeightPoints(grid: *mut srfGridMesh_t, offset: c_int) -> c_int {
     let mut i = 1;
     while i < (*grid).height - 1 {
         let mut j = i + 1;
@@ -671,8 +666,7 @@ NOTE: never sync LoD through grid edges with merged points!
 FIXME: write generalized version that also avoids cracks between a patch and one that meets half way?
 =================
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_FixSharedVertexLodError_r(start: c_int, grid1: *mut srfGridMesh_t) {
+pub(crate) unsafe fn R_FixSharedVertexLodError_r(start: c_int, grid1: *mut srfGridMesh_t) {
     let mut j = start;
     while j < s_worldData.numsurfaces {
         let jj = j;
@@ -806,8 +800,7 @@ This function assumes that all patches in one group are nicely stitched together
 If this is not the case this function will still do its job but won't fix the highest LoD cracks.
 =================
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_FixSharedVertexLodError() {
+pub(crate) unsafe fn R_FixSharedVertexLodError() {
     let mut i = 0;
     while i < s_worldData.numsurfaces {
         //
@@ -974,8 +967,7 @@ unsafe fn stitch_pass(grid1: *mut srfGridMesh_t, grid2num: c_int, height_edge: b
 R_StitchPatches
 ===============
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_StitchPatches(grid1num: c_int, grid2num: c_int) -> c_int {
+pub(crate) unsafe fn R_StitchPatches(grid1num: c_int, grid2num: c_int) -> c_int {
     let grid1 = (*s_worldData.surfaces.offset(grid1num as isize)).data as *mut srfGridMesh_t;
     // the width edges walked forwards, the height edges forwards, the width
     // edges backwards, the height edges backwards
@@ -1000,8 +992,7 @@ of the patch (on the same row or column) the vertices will not be joined and cra
 might still appear at that side.
 ===============
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_TryStitchingPatch(grid1num: c_int) -> c_int {
+pub(crate) unsafe fn R_TryStitchingPatch(grid1num: c_int) -> c_int {
     let mut numstitches: c_int = 0;
     let grid1 = (*s_worldData.surfaces.offset(grid1num as isize)).data as *mut srfGridMesh_t;
     let mut j = 0;
@@ -1041,8 +1032,7 @@ pub unsafe extern "C" fn R_TryStitchingPatch(grid1num: c_int) -> c_int {
 R_StitchAllPatches
 ===============
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_StitchAllPatches() {
+pub(crate) unsafe fn R_StitchAllPatches() {
     let mut stitched: qboolean;
     let mut numstitches: c_int = 0;
     loop {
@@ -1079,8 +1069,7 @@ pub unsafe extern "C" fn R_StitchAllPatches() {
 R_MovePatchSurfacesToHunk
 ===============
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_MovePatchSurfacesToHunk() {
+pub(crate) unsafe fn R_MovePatchSurfacesToHunk() {
     let mut i = 0;
     while i < s_worldData.numsurfaces {
         //
@@ -1548,8 +1537,7 @@ R_LoadLightGrid
 
 ================
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_LoadLightGrid(l: *mut lump_t) {
+pub(crate) unsafe fn R_LoadLightGrid(l: *mut lump_t) {
     let mut maxs: vec3_t = [0.0; 3];
 
     let w = addr_of_mut!(s_worldData);
@@ -1598,8 +1586,7 @@ pub unsafe extern "C" fn R_LoadLightGrid(l: *mut lump_t) {
 R_LoadEntities
 ================
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_LoadEntities(l: *mut lump_t) {
+pub(crate) unsafe fn R_LoadEntities(l: *mut lump_t) {
     let mut keyname = [0 as c_char; MAX_TOKEN_CHARS as usize];
     let mut value = [0 as c_char; MAX_TOKEN_CHARS as usize];
 

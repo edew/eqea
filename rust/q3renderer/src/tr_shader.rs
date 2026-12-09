@@ -1052,8 +1052,7 @@ unsafe fn ParseSkyParms(text: *mut *mut c_char) {
     shader.isSky = qtrue;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn ParseSort(text: *mut *mut c_char) {
+pub(crate) unsafe fn ParseSort(text: *mut *mut c_char) {
     let token = next_or_return!(text, "WARNING: missing sort parameter in shader '%s'\n");
 
     if is!(token, "portal") {
@@ -1092,8 +1091,7 @@ macro_rules! ip {
     };
 }
 
-#[no_mangle]
-pub static mut infoParms: [infoParm_t; 32] = [
+pub(crate) static mut infoParms: [infoParm_t; 32] = [
     // server relevant contents
     ip!("water", 1, 0, CONTENTS_WATER),
     ip!("slime", 1, 0, CONTENTS_SLIME), // mildly damaging

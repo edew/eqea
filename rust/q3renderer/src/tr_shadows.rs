@@ -22,8 +22,7 @@ static mut edgeDefs: [[edgeDef_t; MAX_EDGE_DEFS]; SHADER_MAX_VERTEXES as usize] 
 static mut numEdgeDefs: [c_int; SHADER_MAX_VERTEXES as usize] = [0; SHADER_MAX_VERTEXES as usize];
 static mut facing: [c_int; (SHADER_MAX_INDEXES / 3) as usize] = [0; (SHADER_MAX_INDEXES / 3) as usize];
 
-#[no_mangle]
-pub unsafe extern "C" fn R_AddEdgeDef(i1: c_int, i2: c_int, facing_: c_int) {
+pub(crate) unsafe fn R_AddEdgeDef(i1: c_int, i2: c_int, facing_: c_int) {
     let c = numEdgeDefs[i1 as usize];
     if c == MAX_EDGE_DEFS as c_int {
         return; // overflow
@@ -34,8 +33,7 @@ pub unsafe extern "C" fn R_AddEdgeDef(i1: c_int, i2: c_int, facing_: c_int) {
     numEdgeDefs[i1 as usize] += 1;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn R_RenderShadowEdges() {
+pub(crate) unsafe fn R_RenderShadowEdges() {
     let mut hit = [0 as c_int; 2];
 
     // an edge is NOT a silhouette edge if its face doesn't face the light,

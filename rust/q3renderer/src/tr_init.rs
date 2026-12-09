@@ -32,10 +32,8 @@ pub static mut r_railCoreWidth: *mut cvar_t = null_mut();
 pub static mut r_railSegmentLength: *mut cvar_t = null_mut();
 #[no_mangle]
 pub static mut r_ignoreFastPath: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_verbose: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_ignore: *mut cvar_t = null_mut();
+pub(crate) static mut r_verbose: *mut cvar_t = null_mut();
+pub(crate) static mut r_ignore: *mut cvar_t = null_mut();
 #[no_mangle]
 pub static mut r_displayRefresh: *mut cvar_t = null_mut();
 #[no_mangle]
@@ -44,8 +42,7 @@ pub static mut r_detailTextures: *mut cvar_t = null_mut();
 pub static mut r_znear: *mut cvar_t = null_mut();
 #[no_mangle]
 pub static mut r_skipBackEnd: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_ignorehwgamma: *mut cvar_t = null_mut();
+pub(crate) static mut r_ignorehwgamma: *mut cvar_t = null_mut();
 #[no_mangle]
 pub static mut r_measureOverdraw: *mut cvar_t = null_mut();
 #[no_mangle]
@@ -86,8 +83,7 @@ pub static mut r_nocurves: *mut cvar_t = null_mut();
 pub static mut r_allowExtensions: *mut cvar_t = null_mut();
 #[no_mangle]
 pub static mut r_ext_compressed_textures: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_ext_gamma_control: *mut cvar_t = null_mut();
+pub(crate) static mut r_ext_gamma_control: *mut cvar_t = null_mut();
 #[no_mangle]
 pub static mut r_ext_multitexture: *mut cvar_t = null_mut();
 #[no_mangle]
@@ -196,8 +192,7 @@ pub static mut r_debugLight: *mut cvar_t = null_mut();
 pub static mut r_debugSort: *mut cvar_t = null_mut();
 #[no_mangle]
 pub static mut r_printShaders: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_saveFontData: *mut cvar_t = null_mut();
+pub(crate) static mut r_saveFontData: *mut cvar_t = null_mut();
 #[no_mangle]
 pub static mut r_maxpolys: *mut cvar_t = null_mut();
 #[no_mangle]
@@ -425,8 +420,7 @@ FIXME: the statics don't get a reinit between fs_game changes
 RB_TakeScreenshot
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn RB_TakeScreenshot(x: c_int, y: c_int, width: c_int, height: c_int, fileName: *mut c_char) {
+pub(crate) unsafe fn RB_TakeScreenshot(x: c_int, y: c_int, width: c_int, height: c_int, fileName: *mut c_char) {
     let buffer: *mut byte;
     let mut i: c_int;
     let c: c_int;
@@ -479,8 +473,7 @@ pub unsafe extern "C" fn RB_TakeScreenshot(x: c_int, y: c_int, width: c_int, hei
 RB_TakeScreenshotJPEG
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn RB_TakeScreenshotJPEG(x: c_int, y: c_int, width: c_int, height: c_int, fileName: *mut c_char) {
+pub(crate) unsafe fn RB_TakeScreenshotJPEG(x: c_int, y: c_int, width: c_int, height: c_int, fileName: *mut c_char) {
     let buffer: *mut byte;
 
     buffer = ri!(Hunk_AllocateTempMemory(glConfig.vidWidth.wrapping_mul(glConfig.vidHeight).wrapping_mul(4)))
@@ -534,8 +527,7 @@ R_TakeScreenshot
 */
 static mut R_TakeScreenshot_fileName: [c_char; MAX_OSPATH as usize] = [0; MAX_OSPATH as usize]; // bad things if two screenshots per frame?
 
-#[no_mangle]
-pub unsafe extern "C" fn R_TakeScreenshot(
+pub(crate) unsafe fn R_TakeScreenshot(
     x: c_int,
     y: c_int,
     width: c_int,
@@ -566,8 +558,7 @@ pub unsafe extern "C" fn R_TakeScreenshot(
 R_ScreenshotFilename
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_ScreenshotFilename(mut lastNumber: c_int, fileName: *mut c_char) {
+pub(crate) unsafe fn R_ScreenshotFilename(mut lastNumber: c_int, fileName: *mut c_char) {
     let a: c_int;
     let b: c_int;
     let c: c_int;
@@ -594,8 +585,7 @@ pub unsafe extern "C" fn R_ScreenshotFilename(mut lastNumber: c_int, fileName: *
 R_ScreenshotFilename
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_ScreenshotFilenameJPEG(mut lastNumber: c_int, fileName: *mut c_char) {
+pub(crate) unsafe fn R_ScreenshotFilenameJPEG(mut lastNumber: c_int, fileName: *mut c_char) {
     let a: c_int;
     let b: c_int;
     let c: c_int;
@@ -625,8 +615,7 @@ levelshots are specialized 128*128 thumbnails for
 the menu system, sampled down from full screen distorted images
 ====================
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_LevelShot() {
+pub(crate) unsafe fn R_LevelShot() {
     let mut checkname: [c_char; MAX_OSPATH as usize] = [0; MAX_OSPATH as usize];
     let buffer: *mut byte;
     let source: *mut byte;
@@ -725,8 +714,7 @@ Doesn't print the pacifier message if there is a second arg
 */
 static mut R_ScreenShot_f_lastNumber: c_int = -1;
 
-#[no_mangle]
-pub unsafe extern "C" fn R_ScreenShot_f() {
+pub(crate) unsafe extern "C" fn R_ScreenShot_f() {
     let mut checkname: [c_char; MAX_OSPATH as usize] = [0; MAX_OSPATH as usize];
     let lastNumber = addr_of_mut!(R_ScreenShot_f_lastNumber);
     let silent: qboolean;
@@ -781,8 +769,7 @@ pub unsafe extern "C" fn R_ScreenShot_f() {
 
 static mut R_ScreenShotJPEG_f_lastNumber: c_int = -1;
 
-#[no_mangle]
-pub unsafe extern "C" fn R_ScreenShotJPEG_f() {
+pub(crate) unsafe extern "C" fn R_ScreenShotJPEG_f() {
     let mut checkname: [c_char; MAX_OSPATH as usize] = [0; MAX_OSPATH as usize];
     let lastNumber = addr_of_mut!(R_ScreenShotJPEG_f_lastNumber);
     let silent: qboolean;
@@ -840,8 +827,7 @@ pub unsafe extern "C" fn R_ScreenShotJPEG_f() {
 /*
 ** GL_SetDefaultState
 */
-#[no_mangle]
-pub unsafe extern "C" fn GL_SetDefaultState() {
+pub(crate) unsafe fn GL_SetDefaultState() {
     qgl!(qglClearDepth(1.0f32 as GLclampd));
 
     qgl!(qglCullFace(GL_FRONT as GLenum));
@@ -971,8 +957,7 @@ unsafe fn cvar_get(name: *const c_char, value: *const c_char, flags: i32) -> *mu
 R_Register
 ===============
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_Register() {
+pub(crate) unsafe fn R_Register() {
     //
     // latched and archived variables
     //
@@ -1251,8 +1236,7 @@ RE_EndRegistration
 Touch all images to make sure they are resident
 =============
 */
-#[no_mangle]
-pub unsafe extern "C" fn RE_EndRegistration() {
+pub(crate) unsafe extern "C" fn RE_EndRegistration() {
     R_SyncRenderThread();
     if Sys_LowPhysicalMemory() == 0 {
         RB_ShowImages();

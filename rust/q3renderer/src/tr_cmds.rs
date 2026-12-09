@@ -11,16 +11,12 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
 
-#[no_mangle]
-pub static mut renderCommandList: *mut renderCommandList_t = null_mut();
-
 /*
 =====================
 R_PerformanceCounters
 =====================
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_PerformanceCounters() {
+pub(crate) unsafe fn R_PerformanceCounters() {
     if (*r_speeds).integer == 0 {
         // clear the counters even if we aren't printing
         Com_Memset(addr_of_mut!(tr.pc) as *mut c_void, 0, size_of::<frontEndCounters_t>());
@@ -96,8 +92,7 @@ pub unsafe extern "C" fn R_PerformanceCounters() {
 R_IssueRenderCommands
 ====================
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_IssueRenderCommands(runPerformanceCounters: qboolean) {
+pub(crate) unsafe fn R_IssueRenderCommands(runPerformanceCounters: qboolean) {
     let cmdList: *mut renderCommandList_t = addr_of_mut!((*backEndData[0]).commands);
     // add an end-of-list command
     ((*cmdList).cmds.as_mut_ptr().add((*cmdList).used as usize) as *mut c_int).write_unaligned(RC_END_OF_LIST as c_int);

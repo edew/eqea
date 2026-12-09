@@ -276,8 +276,7 @@ unsafe fn PutPointsOnCurve(ctrl: *mut Ctrl, width: c_int, height: c_int) {
 R_CreateSurfaceGridMesh
 =================
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_CreateSurfaceGridMesh(
+pub(crate) unsafe fn R_CreateSurfaceGridMesh(
     width: c_int,
     height: c_int,
     ctrl: *mut [drawVert_t; MGS],

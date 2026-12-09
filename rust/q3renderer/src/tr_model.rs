@@ -21,8 +21,7 @@ use crate::shared::*;
 const MD3_IDENT: c_int = ((b'3' as c_int) << 24) + ((b'P' as c_int) << 16) + ((b'D' as c_int) << 8) + b'I' as c_int;
 const MD4_IDENT: c_int = ((b'4' as c_int) << 24) + ((b'P' as c_int) << 16) + ((b'D' as c_int) << 8) + b'I' as c_int;
 
-#[no_mangle]
-pub static mut loadmodel: *mut model_t = null_mut();
+pub(crate) static mut loadmodel: *mut model_t = null_mut();
 
 /// LL(x): x = LittleLong(x)
 macro_rules! LL {

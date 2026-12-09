@@ -155,8 +155,7 @@ unsafe fn RB_SurfaceSprite() {
     );
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RB_SurfacePolychain(p: *mut srfPoly_t) {
+pub(crate) unsafe extern "C" fn RB_SurfacePolychain(p: *mut srfPoly_t) {
     RB_CHECKOVERFLOW!((*p).numVerts, 3 * ((*p).numVerts - 2));
 
     // fan triangles into the tess array
@@ -185,8 +184,7 @@ pub unsafe extern "C" fn RB_SurfacePolychain(p: *mut srfPoly_t) {
     tess.numVertexes = numv;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RB_SurfaceTriangles(srf: *mut srfTriangles_t) {
+pub(crate) unsafe extern "C" fn RB_SurfaceTriangles(srf: *mut srfTriangles_t) {
     let dlightBits = (*srf).dlightBits[0];
     tess.dlightBits |= dlightBits;
 
@@ -245,8 +243,7 @@ pub unsafe extern "C" fn RB_SurfaceTriangles(srf: *mut srfTriangles_t) {
 
 const NUM_BEAM_SEGS: usize = 6;
 
-#[no_mangle]
-pub unsafe extern "C" fn RB_SurfaceBeam() {
+pub(crate) unsafe fn RB_SurfaceBeam() {
     let mut perpvec = [0f32; 3];
     let mut direction = [0f32; 3];
     let mut normalized_direction = [0f32; 3];
@@ -419,8 +416,7 @@ unsafe fn DoRailDiscs(mut numSegs: c_int, start: *const f32, dir: *const f32, ri
 }
 
 /// RB_SurfaceRailRinges
-#[no_mangle]
-pub unsafe extern "C" fn RB_SurfaceRailRings() {
+pub(crate) unsafe fn RB_SurfaceRailRings() {
     let mut vec = [0f32; 3];
     let mut right = [0f32; 3];
     let mut up = [0f32; 3];
@@ -446,8 +442,7 @@ pub unsafe extern "C" fn RB_SurfaceRailRings() {
     DoRailDiscs(numSegs, start.as_ptr(), vec.as_ptr(), right.as_ptr(), up.as_ptr());
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RB_SurfaceRailCore() {
+pub(crate) unsafe fn RB_SurfaceRailCore() {
     let mut right = [0f32; 3];
     let mut vec = [0f32; 3];
     let mut start = [0f32; 3];
@@ -474,8 +469,7 @@ pub unsafe extern "C" fn RB_SurfaceRailCore() {
     DoRailCore(start.as_ptr(), end.as_ptr(), right.as_ptr(), len as f32, (*r_railCoreWidth).integer as f32);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RB_SurfaceLightningBolt() {
+pub(crate) unsafe fn RB_SurfaceLightningBolt() {
     let mut right = [0f32; 3];
     let mut vec = [0f32; 3];
     let mut start = [0f32; 3];
@@ -619,8 +613,7 @@ unsafe fn LerpMeshVertexes(surf: *mut md3Surface_t, backlerp: f32) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RB_SurfaceMesh(surface: *mut md3Surface_t) {
+pub(crate) unsafe extern "C" fn RB_SurfaceMesh(surface: *mut md3Surface_t) {
     let backlerp = if (*backEnd.currentEntity).e.oldframe == (*backEnd.currentEntity).e.frame {
         0.0f32
     } else {
@@ -652,8 +645,7 @@ pub unsafe extern "C" fn RB_SurfaceMesh(surface: *mut md3Surface_t) {
     tess.numVertexes += (*surface).numVerts;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RB_SurfaceFace(surf: *mut srfSurfaceFace_t) {
+pub(crate) unsafe extern "C" fn RB_SurfaceFace(surf: *mut srfSurfaceFace_t) {
     RB_CHECKOVERFLOW!((*surf).numPoints, (*surf).numIndices);
 
     let dlightBits = (*surf).dlightBits[0];
@@ -728,8 +720,7 @@ unsafe fn LodErrorForVolume(local: *const f32, radius: f32) -> f32 {
 }
 
 /// RB_SurfaceGrid: just copy the grid of points and triangulate
-#[no_mangle]
-pub unsafe extern "C" fn RB_SurfaceGrid(cv: *mut srfGridMesh_t) {
+pub(crate) unsafe extern "C" fn RB_SurfaceGrid(cv: *mut srfGridMesh_t) {
     let mut widthTable = [0 as c_int; MAX_GRID_SIZE as usize];
     let mut heightTable = [0 as c_int; MAX_GRID_SIZE as usize];
 
@@ -877,8 +868,7 @@ NULL MODEL
 
 /// RB_SurfaceAxis: draws x/y/z lines from the origin for orientation
 /// debugging
-#[no_mangle]
-pub unsafe extern "C" fn RB_SurfaceAxis() {
+pub(crate) unsafe fn RB_SurfaceAxis() {
     GL_Bind(tr.whiteImage);
     qgl!(qglLineWidth(3.0));
     qgl!(qglBegin(GL_LINES));
@@ -899,8 +889,7 @@ pub unsafe extern "C" fn RB_SurfaceAxis() {
 
 /// RB_SurfaceEntity: entities that have a single procedurally generated
 /// surface
-#[no_mangle]
-pub unsafe extern "C" fn RB_SurfaceEntity(_surfType: *mut surfaceType_t) {
+pub(crate) unsafe extern "C" fn RB_SurfaceEntity(_surfType: *mut surfaceType_t) {
     match (*backEnd.currentEntity).e.reType {
         RT_SPRITE => RB_SurfaceSprite(),
         RT_BEAM => RB_SurfaceBeam(),
@@ -911,8 +900,7 @@ pub unsafe extern "C" fn RB_SurfaceEntity(_surfType: *mut surfaceType_t) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RB_SurfaceBad(_surfType: *mut surfaceType_t) {
+pub(crate) unsafe extern "C" fn RB_SurfaceBad(_surfType: *mut surfaceType_t) {
     ri_printf!(PRINT_ALL, "Bad surface tesselated.\n");
 }
 
@@ -920,8 +908,7 @@ pub unsafe extern "C" fn RB_SurfaceBad(_surfType: *mut surfaceType_t) {
 #[no_mangle]
 pub unsafe extern "C" fn RB_SurfaceFlare(_surf: *mut srfFlare_t) {}
 
-#[no_mangle]
-pub unsafe extern "C" fn RB_SurfaceSkip(_surf: *mut c_void) {}
+pub(crate) unsafe extern "C" fn RB_SurfaceSkip(_surf: *mut c_void) {}
 
 type SurfFn = Option<unsafe extern "C" fn(*mut c_void)>;
 

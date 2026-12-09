@@ -86,34 +86,6 @@ pub unsafe extern "C" fn GL_SelectTexture(unit: c_int) {
 }
 
 /*
-** GL_BindMultitexture
-*/
-#[no_mangle]
-pub unsafe extern "C" fn GL_BindMultitexture(image0: *mut image_t, _env0: GLuint, image1: *mut image_t, _env1: GLuint) {
-    let mut texnum0 = (*image0).texnum as c_int;
-    let mut texnum1 = (*image1).texnum as c_int;
-
-    if (*r_nobind).integer != 0 && !tr.dlightImage.is_null() {
-        // performance evaluation option
-        texnum1 = (*tr.dlightImage).texnum as c_int;
-        texnum0 = texnum1;
-    }
-
-    if glState.currenttextures[1] != texnum1 {
-        GL_SelectTexture(1);
-        (*image1).frameUsed = tr.frameCount;
-        glState.currenttextures[1] = texnum1;
-        qgl!(qglBindTexture(GL_TEXTURE_2D, texnum1 as GLuint));
-    }
-    if glState.currenttextures[0] != texnum0 {
-        GL_SelectTexture(0);
-        (*image0).frameUsed = tr.frameCount;
-        glState.currenttextures[0] = texnum0;
-        qgl!(qglBindTexture(GL_TEXTURE_2D, texnum0 as GLuint));
-    }
-}
-
-/*
 ** GL_Cull
 */
 #[no_mangle]
@@ -343,8 +315,7 @@ Any mirrored or portaled views have already been drawn, so prepare
 to actually render the visible surfaces for this view
 =================
 */
-#[no_mangle]
-pub unsafe extern "C" fn RB_BeginDrawingView() {
+pub(crate) unsafe fn RB_BeginDrawingView() {
     // sync with gl if needed
     if (*r_finish).integer == 1 && glState.finishCalled == 0 {
         qgl!(qglFinish());
@@ -423,8 +394,7 @@ unsafe fn rb_surface(surface: *mut surfaceType_t) {
 RB_RenderDrawSurfList
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn RB_RenderDrawSurfList(drawSurfs: *mut drawSurf_t, numDrawSurfs: c_int) {
+pub(crate) unsafe fn RB_RenderDrawSurfList(drawSurfs: *mut drawSurf_t, numDrawSurfs: c_int) {
     let mut shader: *mut shader_t = null_mut();
     let mut oldShader: *mut shader_t;
     let mut fogNum: c_int = 0;
@@ -579,8 +549,7 @@ RB_SetGL2D
 
 ================
 */
-#[no_mangle]
-pub unsafe extern "C" fn RB_SetGL2D() {
+pub(crate) unsafe fn RB_SetGL2D() {
     backEnd.projection2D = qtrue;
 
     // set 2D virtual screen size
@@ -745,8 +714,7 @@ RB_SetColor
 
 =============
 */
-#[no_mangle]
-pub unsafe extern "C" fn RB_SetColor(data: *const c_void) -> *const c_void {
+pub(crate) unsafe fn RB_SetColor(data: *const c_void) -> *const c_void {
     let cmd = data as *const setColorCommand_t;
 
     backEnd.color2D[0] = c_ftoi((*cmd).color[0] * 255.0) as byte;
@@ -762,8 +730,7 @@ pub unsafe extern "C" fn RB_SetColor(data: *const c_void) -> *const c_void {
 RB_StretchPic
 =============
 */
-#[no_mangle]
-pub unsafe extern "C" fn RB_StretchPic(data: *const c_void) -> *const c_void {
+pub(crate) unsafe fn RB_StretchPic(data: *const c_void) -> *const c_void {
     let cmd = data as *const stretchPicCommand_t;
 
     if backEnd.projection2D == 0 {
@@ -838,8 +805,7 @@ RB_DrawSurfs
 
 =============
 */
-#[no_mangle]
-pub unsafe extern "C" fn RB_DrawSurfs(data: *const c_void) -> *const c_void {
+pub(crate) unsafe fn RB_DrawSurfs(data: *const c_void) -> *const c_void {
     // finish any 2D drawing if needed
     if tess.numIndexes != 0 {
         RB_EndSurface();
@@ -861,8 +827,7 @@ RB_DrawBuffer
 
 =============
 */
-#[no_mangle]
-pub unsafe extern "C" fn RB_DrawBuffer(data: *const c_void) -> *const c_void {
+pub(crate) unsafe fn RB_DrawBuffer(data: *const c_void) -> *const c_void {
     let cmd = data as *const drawBufferCommand_t;
 
     qgl!(qglDrawBuffer((*cmd).buffer as GLenum));
@@ -937,8 +902,7 @@ RB_SwapBuffers
 
 =============
 */
-#[no_mangle]
-pub unsafe extern "C" fn RB_SwapBuffers(data: *const c_void) -> *const c_void {
+pub(crate) unsafe fn RB_SwapBuffers(data: *const c_void) -> *const c_void {
     // finish any 2D drawing if needed
     if tess.numIndexes != 0 {
         RB_EndSurface();

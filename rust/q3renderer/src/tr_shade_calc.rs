@@ -91,8 +91,7 @@ DEFORMATIONS
 ====================================================================
 */
 
-#[no_mangle]
-pub unsafe extern "C" fn RB_CalcDeformVertexes(ds: *mut deformStage_t) {
+pub(crate) unsafe fn RB_CalcDeformVertexes(ds: *mut deformStage_t) {
     let mut offset = [0f32; 3];
     let mut scale: f32;
     let mut xyz = addr_of_mut!(tess.xyz) as *mut f32;
@@ -140,8 +139,7 @@ pub unsafe extern "C" fn RB_CalcDeformVertexes(ds: *mut deformStage_t) {
 }
 
 /// RB_CalcDeformNormals: wiggle the normals for wavy environment mapping
-#[no_mangle]
-pub unsafe extern "C" fn RB_CalcDeformNormals(ds: *mut deformStage_t) {
+pub(crate) unsafe fn RB_CalcDeformNormals(ds: *mut deformStage_t) {
     let mut scale: f32;
     let mut xyz = addr_of_mut!(tess.xyz) as *mut f32;
     let mut normal = addr_of_mut!(tess.normal) as *mut f32;
@@ -182,8 +180,7 @@ pub unsafe extern "C" fn RB_CalcDeformNormals(ds: *mut deformStage_t) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RB_CalcBulgeVertexes(ds: *mut deformStage_t) {
+pub(crate) unsafe fn RB_CalcBulgeVertexes(ds: *mut deformStage_t) {
     let mut st = addr_of!(tess.texCoords) as *const f32;
     let mut xyz = addr_of_mut!(tess.xyz) as *mut f32;
     let mut normal = addr_of_mut!(tess.normal) as *mut f32;
@@ -208,8 +205,7 @@ pub unsafe extern "C" fn RB_CalcBulgeVertexes(ds: *mut deformStage_t) {
 
 /// RB_CalcMoveVertexes: a deformation that can move an entire surface
 /// along a wave path
-#[no_mangle]
-pub unsafe extern "C" fn RB_CalcMoveVertexes(ds: *mut deformStage_t) {
+pub(crate) unsafe fn RB_CalcMoveVertexes(ds: *mut deformStage_t) {
     let mut offset = [0f32; 3];
 
     let table = TableForFunc((*ds).deformationWave.func);
@@ -234,8 +230,7 @@ pub unsafe extern "C" fn RB_CalcMoveVertexes(ds: *mut deformStage_t) {
 }
 
 /// DeformText: change a polygon into a bunch of text polygons
-#[no_mangle]
-pub unsafe extern "C" fn DeformText(text: *const c_char) {
+pub(crate) unsafe fn DeformText(text: *const c_char) {
     let mut origin = [0f32; 3];
     let mut width = [0f32; 3];
     let mut height = [0f32; 3];
@@ -387,8 +382,7 @@ unsafe fn AutospriteDeform() {
 }
 
 /// Autosprite2Deform's edges of a quad
-#[no_mangle]
-pub static mut edgeVerts: [[c_int; 2]; 6] = [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]];
+pub(crate) static mut edgeVerts: [[c_int; 2]; 6] = [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]];
 
 /// Autosprite2Deform: pivot a rectangular quad along the center of its
 /// long axis
@@ -902,8 +896,7 @@ pub unsafe extern "C" fn RB_CalcRotateTexCoords(degsPerSecond: f32, st: *mut f32
 }
 
 /// RB_CalcSpecularAlpha's light position
-#[no_mangle]
-pub static mut lightOrigin: vec3_t = [-960.0, 1980.0, 96.0]; // FIXME: track dynamically
+pub(crate) static mut lightOrigin: vec3_t = [-960.0, 1980.0, 96.0]; // FIXME: track dynamically
 
 /// RB_CalcSpecularAlpha: calculates specular coefficient and places it in
 /// the alpha channel

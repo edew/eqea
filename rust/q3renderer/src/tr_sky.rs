@@ -235,8 +235,7 @@ unsafe fn ClearSkyBox() {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RB_ClipSkyPolygons(input: *mut shaderCommands_t) {
+pub(crate) unsafe fn RB_ClipSkyPolygons(input: *mut shaderCommands_t) {
     let mut p = [[0f32; 3]; 5]; // need one extra point for clipping
 
     ClearSkyBox();
@@ -546,8 +545,7 @@ unsafe fn FillCloudBox(_shader: *const shader_t, stage: c_int) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn R_BuildCloudData(input: *mut shaderCommands_t) {
+pub(crate) unsafe fn R_BuildCloudData(input: *mut shaderCommands_t) {
     let _shader = (*input).shader;
 
     // assert( shader->isSky ): NDEBUG
@@ -630,76 +628,6 @@ pub unsafe extern "C" fn R_InitSkyTexCoords(heightCloud: f32) {
 }
 
 //======================================================================================
-
-#[no_mangle]
-pub unsafe extern "C" fn RB_DrawSun() {
-    let mut origin = [0f32; 3];
-    let mut vec1 = [0f32; 3];
-    let mut vec2 = [0f32; 3];
-    let mut temp = [0f32; 3];
-
-    if backEnd.skyRenderedThisView == 0 {
-        return;
-    }
-    if (*r_drawSun).integer == 0 {
-        return;
-    }
-    qgl!(qglLoadMatrixf(backEnd.viewParms.world.modelMatrix.as_ptr()));
-    qgl!(qglTranslatef(
-        backEnd.viewParms.or.origin[0],
-        backEnd.viewParms.or.origin[1],
-        backEnd.viewParms.or.origin[2]
-    ));
-
-    let dist = (backEnd.viewParms.zFar as f64 / 1.75) as f32; // div sqrt(3)
-    let size = (dist as f64 * 0.4) as f32;
-
-    VectorScale(&tr.sunDirection, dist, &mut origin);
-    PerpendicularVector(vec1.as_mut_ptr(), tr.sunDirection.as_ptr());
-    CrossProduct(&tr.sunDirection, &vec1, &mut vec2);
-
-    VectorScale(addr_of_mut!(vec1), size, addr_of_mut!(vec1));
-    VectorScale(addr_of_mut!(vec2), size, addr_of_mut!(vec2));
-
-    // farthest depth range
-    qgl!(qglDepthRange(1.0, 1.0));
-
-    // FIXME: use quad stamp
-    RB_BeginSurface(tr.sunShader, tess.fogNum);
-
-    // (sign of vec1, sign of vec2, s, t) for the four corners
-    for (a, b, s, t) in [(-1, -1, 0.0, 0.0), (1, -1, 0.0, 1.0), (1, 1, 1.0, 1.0), (-1, 1, 1.0, 0.0)] {
-        VectorCopy(&origin, &mut temp);
-        if a < 0 {
-            VectorSubtract(addr_of_mut!(temp), &vec1, addr_of_mut!(temp));
-        } else {
-            VectorAdd(addr_of_mut!(temp), &vec1, addr_of_mut!(temp));
-        }
-        if b < 0 {
-            VectorSubtract(addr_of_mut!(temp), &vec2, addr_of_mut!(temp));
-        } else {
-            VectorAdd(addr_of_mut!(temp), &vec2, addr_of_mut!(temp));
-        }
-        let n = tess.numVertexes as usize;
-        VectorCopy(&temp, addr_of_mut!(tess.xyz[n]));
-        tess.texCoords[n][0][0] = s;
-        tess.texCoords[n][0][1] = t;
-        tess.vertexColors[n][0] = 255;
-        tess.vertexColors[n][1] = 255;
-        tess.vertexColors[n][2] = 255;
-        tess.numVertexes += 1;
-    }
-
-    for v in [0, 1, 2, 0, 2, 3] {
-        tess.indexes[tess.numIndexes as usize] = v;
-        tess.numIndexes += 1;
-    }
-
-    RB_EndSurface();
-
-    // back to normal depth range
-    qgl!(qglDepthRange(0.0, 1.0));
-}
 
 /// RB_StageIteratorSky: all of the visible sky triangles are in tess.
 /// Other things could be stuck in here, like birds in the sky, etc

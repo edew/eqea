@@ -27,8 +27,7 @@ pub static mut ri: refimport_t = unsafe { zeroed() };
 
 // entities that will have procedurally generated surfaces will just
 // point at this for their sorting surface
-#[no_mangle]
-pub static mut entitySurface: surfaceType_t = SF_ENTITY;
+pub(crate) static mut entitySurface: surfaceType_t = SF_ENTITY;
 
 /// R_CullLocalBox: returns CULL_IN, CULL_CLIP, or CULL_OUT
 #[no_mangle]
@@ -121,8 +120,7 @@ pub unsafe extern "C" fn R_CullPointAndRadius(pt: *mut vec_t, radius: f32) -> c_
     CULL_IN // completely inside frustum
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn R_LocalNormalToWorld(local: *mut vec_t, world: *mut vec_t) {
+pub(crate) unsafe fn R_LocalNormalToWorld(local: *mut vec_t, world: *mut vec_t) {
     let l = |k: usize| *local.add(k);
     let a = &tr.or.axis;
     *world = l(0) * a[0][0] + l(1) * a[1][0] + l(2) * a[2][0];
@@ -130,21 +128,13 @@ pub unsafe extern "C" fn R_LocalNormalToWorld(local: *mut vec_t, world: *mut vec
     *world.add(2) = l(0) * a[0][2] + l(1) * a[1][2] + l(2) * a[2][2];
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn R_LocalPointToWorld(local: *mut vec_t, world: *mut vec_t) {
+pub(crate) unsafe fn R_LocalPointToWorld(local: *mut vec_t, world: *mut vec_t) {
     let l = |k: usize| *local.add(k);
     let a = &tr.or.axis;
     let o = &tr.or.origin;
     *world = l(0) * a[0][0] + l(1) * a[1][0] + l(2) * a[2][0] + o[0];
     *world.add(1) = l(0) * a[0][1] + l(1) * a[1][1] + l(2) * a[2][1] + o[1];
     *world.add(2) = l(0) * a[0][2] + l(1) * a[1][2] + l(2) * a[2][2] + o[2];
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn R_WorldToLocal(world: *mut vec_t, local: *mut vec_t) {
-    *local = DotProduct(world, &tr.or.axis[0]);
-    *local.add(1) = DotProduct(world, &tr.or.axis[1]);
-    *local.add(2) = DotProduct(world, &tr.or.axis[2]);
 }
 
 #[no_mangle]
@@ -186,8 +176,7 @@ pub unsafe extern "C" fn R_TransformClipToWindow(
     *window.add(1) = c_dtoi(*window.add(1) as f64 + 0.5) as f32;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn myGlMultMatrix(a: *const f32, b: *const f32, out: *mut f32) {
+pub(crate) unsafe fn myGlMultMatrix(a: *const f32, b: *const f32, out: *mut f32) {
     let a = |k: usize| *a.add(k);
     let b = |k: usize| *b.add(k);
     for i in 0..4 {
@@ -266,8 +255,7 @@ pub unsafe extern "C" fn R_RotateForEntity(
 }
 
 /// R_RotateForViewer: sets up the modelview matrix for a given viewParm
-#[no_mangle]
-pub unsafe extern "C" fn R_RotateForViewer() {
+pub(crate) unsafe fn R_RotateForViewer() {
     let mut viewerMatrix = [0f32; 16];
     let mut origin = [0f32; 3];
 
@@ -355,8 +343,7 @@ unsafe fn SetFarClip() {
     tr.viewParms.zFar = (farthestCornerDistance as f64).sqrt() as f32;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn R_SetupProjection() {
+pub(crate) unsafe fn R_SetupProjection() {
     // dynamically compute far clip plane distance
     SetFarClip();
 
@@ -399,8 +386,7 @@ pub unsafe extern "C" fn R_SetupProjection() {
 }
 
 /// R_SetupFrustum: set up the culling frustum planes for the current view
-#[no_mangle]
-pub unsafe extern "C" fn R_SetupFrustum() {
+pub(crate) unsafe fn R_SetupFrustum() {
     let vp = addr_of_mut!(tr.viewParms);
 
     let mut ang = (((*vp).fovX / 180.0f32) as f64 * M_PI * 0.5f32 as f64) as f32;
@@ -450,8 +436,7 @@ pub unsafe extern "C" fn R_SetupFrustum() {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn R_MirrorPoint(
+pub(crate) unsafe fn R_MirrorPoint(
     in_: *mut vec_t,
     surface: *mut orientation_t,
     camera: *mut orientation_t,
@@ -471,8 +456,7 @@ pub unsafe extern "C" fn R_MirrorPoint(
     VectorAdd(&transformed, &(*camera).origin, out);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn R_MirrorVector(
+pub(crate) unsafe fn R_MirrorVector(
     in_: *mut vec_t,
     surface: *mut orientation_t,
     camera: *mut orientation_t,
@@ -485,8 +469,7 @@ pub unsafe extern "C" fn R_MirrorVector(
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn R_PlaneForSurface(surfType: *mut surfaceType_t, plane: *mut cplane_t) {
+pub(crate) unsafe fn R_PlaneForSurface(surfType: *mut surfaceType_t, plane: *mut cplane_t) {
     let mut plane4 = [0f32; 4];
 
     if surfType.is_null() {
@@ -529,8 +512,7 @@ pub unsafe extern "C" fn R_PlaneForSurface(surfType: *mut surfaceType_t, plane: 
 /// R_GetPortalOrientations: entityNum is the entity that the portal
 /// surface is a part of, which may be moving and rotating. Returns qtrue
 /// if it should be mirrored.
-#[no_mangle]
-pub unsafe extern "C" fn R_GetPortalOrientations(
+pub(crate) unsafe fn R_GetPortalOrientations(
     drawSurf: *mut drawSurf_t,
     entityNum: c_int,
     surface: *mut orientation_t,
@@ -820,8 +802,7 @@ unsafe fn SurfIsOffscreen(drawSurf: *const drawSurf_t) -> qboolean {
 }
 
 /// R_MirrorViewBySurface: returns qtrue if another view has been rendered
-#[no_mangle]
-pub unsafe extern "C" fn R_MirrorViewBySurface(drawSurf: *mut drawSurf_t, entityNum: c_int) -> qboolean {
+pub(crate) unsafe fn R_MirrorViewBySurface(drawSurf: *mut drawSurf_t, entityNum: c_int) -> qboolean {
     let mut surface: orientation_t = zeroed();
     let mut camera: orientation_t = zeroed();
 
@@ -897,8 +878,7 @@ pub unsafe extern "C" fn R_MirrorViewBySurface(drawSurf: *mut drawSurf_t, entity
 }
 
 /// R_SpriteFogNum: see if a sprite is inside a fog volume
-#[no_mangle]
-pub unsafe extern "C" fn R_SpriteFogNum(ent: *mut trRefEntity_t) -> c_int {
+pub(crate) unsafe fn R_SpriteFogNum(ent: *mut trRefEntity_t) -> c_int {
     if tr.refdef.rdflags & RDF_NOWORLDMODEL != 0 {
         return 0;
     }
@@ -962,8 +942,7 @@ unsafe fn shortsort(lo: *mut drawSurf_t, mut hi: *mut drawSurf_t) {
 /// qsortFast: sort the array between lo and hi (inclusive). Lifted from
 /// the microsoft lib source in the C; the same algorithm, comparisons and
 /// swaps, so equal keys end up in the same order.
-#[no_mangle]
-pub unsafe extern "C" fn qsortFast(base: *mut c_void, num: c_uint, width: c_uint) {
+pub(crate) unsafe fn qsortFast(base: *mut c_void, num: c_uint, width: c_uint) {
     let mut lo: *mut u8;
     let mut hi: *mut u8; // ends of sub-array currently sorting
     let mut mid: *mut u8; // points to middle of subarray
@@ -1146,8 +1125,7 @@ pub unsafe extern "C" fn R_DecomposeSort(
     *dlightMap = (sort & 3) as c_int;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn R_SortDrawSurfs(drawSurfs: *mut drawSurf_t, mut numDrawSurfs: c_int) {
+pub(crate) unsafe fn R_SortDrawSurfs(drawSurfs: *mut drawSurf_t, mut numDrawSurfs: c_int) {
     let mut shader: *mut shader_t = null_mut();
     let mut fogNum: c_int = 0;
     let mut entityNum: c_int = 0;
@@ -1203,8 +1181,7 @@ pub unsafe extern "C" fn R_SortDrawSurfs(drawSurfs: *mut drawSurf_t, mut numDraw
     R_AddDrawSurfCmd(drawSurfs, numDrawSurfs);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn R_AddEntitySurfaces() {
+pub(crate) unsafe fn R_AddEntitySurfaces() {
     if (*r_drawentities).integer == 0 {
         return;
     }
@@ -1277,8 +1254,7 @@ pub unsafe extern "C" fn R_AddEntitySurfaces() {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn R_GenerateDrawSurfs() {
+pub(crate) unsafe fn R_GenerateDrawSurfs() {
     R_AddWorldSurfaces();
 
     R_AddPolygonSurfaces();
@@ -1319,8 +1295,7 @@ pub unsafe extern "C" fn R_DebugPolygon(color: c_int, numPoints: c_int, points: 
 }
 
 /// R_DebugGraphics: visualization aid for movement clipping debugging
-#[no_mangle]
-pub unsafe extern "C" fn R_DebugGraphics() {
+pub(crate) unsafe fn R_DebugGraphics() {
     if (*r_debugSurface).integer == 0 {
         return;
     }

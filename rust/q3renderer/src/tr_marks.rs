@@ -134,8 +134,7 @@ unsafe fn R_ChopPolyBehindPlane(
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn R_BoxSurfaces_r(
+pub(crate) unsafe fn R_BoxSurfaces_r(
     mut node: *mut mnode_t,
     mins: *mut vec_t,
     maxs: *mut vec_t,
@@ -201,8 +200,7 @@ pub unsafe extern "C" fn R_BoxSurfaces_r(
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn R_AddMarkFragments(
+pub(crate) unsafe fn R_AddMarkFragments(
     mut numClipPoints: c_int,
     clipPoints: *mut [vec3_t; MAX_VERTS_ON_POLY],
     numPlanes: c_int,

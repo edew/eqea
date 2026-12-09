@@ -7,26 +7,18 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
 
-#[no_mangle]
-pub static mut r_firstSceneDrawSurf: c_int = 0;
+pub(crate) static mut r_firstSceneDrawSurf: c_int = 0;
 
-#[no_mangle]
-pub static mut r_numdlights: c_int = 0;
-#[no_mangle]
-pub static mut r_firstSceneDlight: c_int = 0;
+pub(crate) static mut r_numdlights: c_int = 0;
+pub(crate) static mut r_firstSceneDlight: c_int = 0;
 
-#[no_mangle]
-pub static mut r_numentities: c_int = 0;
-#[no_mangle]
-pub static mut r_firstSceneEntity: c_int = 0;
+pub(crate) static mut r_numentities: c_int = 0;
+pub(crate) static mut r_firstSceneEntity: c_int = 0;
 
-#[no_mangle]
-pub static mut r_numpolys: c_int = 0;
-#[no_mangle]
-pub static mut r_firstScenePoly: c_int = 0;
+pub(crate) static mut r_numpolys: c_int = 0;
+pub(crate) static mut r_firstScenePoly: c_int = 0;
 
-#[no_mangle]
-pub static mut r_numpolyverts: c_int = 0;
+pub(crate) static mut r_numpolyverts: c_int = 0;
 
 /// Start the next frame's commands and scenes. (With no render thread
 /// there is one set of buffers: tr.smpFrame stays 0.)
@@ -182,8 +174,7 @@ pub unsafe extern "C" fn RE_AddRefEntityToScene(ent: *const refEntity_t) {
     r_numentities += 1;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RE_AddDynamicLightToScene(
+pub(crate) unsafe fn RE_AddDynamicLightToScene(
     org: *const vec_t,
     intensity: f32,
     r: f32,

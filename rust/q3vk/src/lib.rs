@@ -17,7 +17,7 @@
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
 
-pub mod gl;
+mod gl;
 mod vk;
 
 /// What the window system gives the backend. Mirrors qvk_init_t in qvk.h.
@@ -121,10 +121,4 @@ pub unsafe extern "C" fn qvk_get_proc_address(name: *const c_char) -> *const c_v
         return std::ptr::null();
     }
     gl::proc_address(CStr::from_ptr(name).to_bytes())
-}
-
-/// How many errors the validation layer has reported so far.
-#[no_mangle]
-pub extern "C" fn qvk_validation_errors() -> u32 {
-    VALIDATION_ERRORS.load(Ordering::Relaxed)
 }
