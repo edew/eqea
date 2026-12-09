@@ -111,6 +111,10 @@ Each port is checked before it is committed:
    applied by the oracles and `rust/q3headers`; a patch that does not
    apply stops the build. `cargo run -p q3headers -- DIR --all` writes the
    whole patched tree to `DIR/code` (the gen-types scripts read it).
+   The types that cross crate boundaries are `rust/q3types`, generated
+   from that tree and checked in: after a header patch, run
+   `cargo xtask gen-types` (q3types' tests fail until you do, and check
+   every struct's layout against the C compiler).
 2. **Planted bugs**: change the port in small ways (an operator, a bound, a
    constant), one at a time, and show the tests catch each. Record caught
    out of planted, and explain any survivor (equivalent or not).
