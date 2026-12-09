@@ -1,9 +1,13 @@
 //! A native ui module (the C reference or the Rust module) as one
 //! participant: its symbol table (read from the file's .symtab, so static
 //! functions and globals have names too, with the source file of each C
-//! local and the module path of each Rust one), its writable segments saved
-//! right after dlopen and put back to make a "fresh load" (VM_Create), and
-//! calls into vmMain under q3ru_call.
+//! local and the module path of each Rust one), its writable data saved
+//! at the start and put back to make a "fresh load" (VM_Create), and calls
+//! into vmMain under q3ru_call.
+//!
+//! The C module is a dlopen'd copy of its .so. The Rust module (q3ui or
+//! q3ui-mp with feature test-api) is linked into the test: its symbols are
+//! its crate's and q3shared's in the test executable (`Native::rust`).
 
 #![allow(dead_code)]
 
@@ -28,6 +32,8 @@ pub struct Sym {
     pub file: Option<String>,
     /// a Rust symbol's path (crate, modules, functions, name)
     pub path: Vec<String>,
+    /// a Rust symbol inside a function (a function's static)
+    pub in_fn: bool,
     pub global: bool,
 }
 
@@ -49,6 +55,12 @@ fn rd<T: Copy>(b: &[u8], off: usize) -> T {
 /// -> ["q3ui", "ui_main", "cvarTable"]), for the plain paths of statics and
 /// functions; None for anything else (generics, impls, back references).
 pub fn v0_path(raw: &str) -> Option<Vec<String>> {
+    v0_path_ns(raw).map(|p| p.0)
+}
+
+/// v0_path, and whether the item is inside a function (a namespace above
+/// the last is a value's: `NvNv...`).
+pub fn v0_path_ns(raw: &str) -> Option<(Vec<String>, bool)> {
     let s = raw.strip_prefix("_R")?;
     let s = s.split('.').next().unwrap();
     let b = s.as_bytes();
@@ -97,7 +109,24 @@ pub fn v0_path(raw: &str) -> Option<Vec<String>> {
         }
     }
     path(b, &mut i, &mut out)?;
-    Some(out)
+    // the namespaces, outermost (the item's own) first
+    let ns: Vec<u8> = b.chunks(2).take_while(|c| c[0] == b'N').map(|c| c.get(1).copied().unwrap_or(0)).collect();
+    Some((out, ns.iter().skip(1).any(|&n| n == b'v')))
+}
+
+/// The crate of a v0-mangled Rust name (its root, `C[s<hash>_]<ident>`).
+pub fn mangled_crate(raw: &str) -> Option<String> {
+    let b = raw.strip_prefix("_R")?.as_bytes();
+    let mut i = 0;
+    while b.get(i) == Some(&b'N') {
+        i += 2;
+    }
+    if b.get(i) != Some(&b'C') {
+        return None;
+    }
+    let s = std::str::from_utf8(&b[i..]).ok()?;
+    let p = v0_path(&format!("_R{s}"))?;
+    p.into_iter().next()
 }
 
 /// A symbol's C spelling (see Sym::name)
@@ -113,6 +142,12 @@ fn c_name(raw: &str, path: &[String]) -> String {
 
 impl Symtab {
     pub fn read(path: &Path) -> Symtab {
+        Symtab::read_filtered(path, |raw, _, _| Some(raw.to_string()))
+    }
+
+    /// The symbols `keep` takes (by name, value and whether a function),
+    /// under the name it gives (None: not this module's).
+    pub fn read_filtered(path: &Path, keep: impl Fn(&str, usize, bool) -> Option<String>) -> Symtab {
         let b = std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         assert_eq!(&b[..4], b"\x7fELF", "{}: not ELF", path.display());
         assert_eq!(b[4], 2, "{}: not ELF64", path.display());
@@ -137,7 +172,7 @@ impl Symtab {
             let st_value: u64 = rd(&b, o + 8);
             let st_size: u64 = rd(&b, o + 16);
             let n = unsafe { CStr::from_ptr(b.as_ptr().add(stroff as usize + st_name as usize) as *const c_char) };
-            let raw = n.to_string_lossy().to_string();
+            let mut raw = n.to_string_lossy().to_string();
             let ty = st_info & 0xf;
             let global = (st_info >> 4) != 0;
             if ty == 4 {
@@ -147,13 +182,18 @@ impl Symtab {
             if st_shndx == 0 || st_value == 0 || raw.is_empty() || (ty != 1 && ty != 2) {
                 continue;
             }
-            let p = v0_path(&raw).unwrap_or_default();
+            match keep(&raw, st_value as usize, ty == 2) {
+                Some(r) => raw = r,
+                None => continue,
+            }
+            let (p, in_fn) = v0_path_ns(&raw).unwrap_or_default();
             let sym = Sym {
                 value: st_value as usize,
                 size: st_size as usize,
                 name: c_name(&raw, &p),
                 file: if global || !p.is_empty() { None } else { file.clone() },
                 path: p,
+                in_fn,
                 raw,
                 global,
             };
@@ -237,7 +277,8 @@ unsafe extern "C" fn find_cb(info: *mut DlPhdrInfo, _size: usize, data: *mut c_v
         return 0;
     }
     let n = CStr::from_ptr((*info).name).to_string_lossy();
-    if n == f.path {
+    // the executable is the first object, named ""
+    if n == f.path || (f.path.is_empty() && n.is_empty()) {
         f.bias = (*info).addr;
         f.phdrs = (0..(*info).phnum as usize).map(|i| *(*info).phdr.add(i)).collect();
         return 1;
@@ -287,6 +328,21 @@ fn ranges(path: &Path) -> (usize, Vec<(usize, usize)>, Vec<(usize, usize)>) {
     (f.bias, out, all)
 }
 
+/// q3shared's #[no_mangle] globals (q_math.c's), by path.
+fn q3shared_globals() -> Vec<usize> {
+    use q3shared::q_math as m;
+    vec![
+        &raw const m::vec3_origin as usize,
+        &raw const m::axisDefault as usize,
+        &raw const m::colorBlack as usize,
+        &raw const m::colorRed as usize,
+        &raw const m::colorWhite as usize,
+        &raw const m::colorMdGrey as usize,
+        &raw const m::g_color_table as usize,
+        &raw const m::bytedirs as usize,
+    ]
+}
+
 pub type DllEntry = unsafe extern "C" fn(unsafe extern "C" fn(isize, ...) -> isize);
 
 /// How a call into vmMain ended.
@@ -302,8 +358,12 @@ pub struct Native {
     pub module: Module,
     pub syms: Symtab,
     pub bias: usize,
-    /// the module's mapped address ranges
+    /// the module's mapped address ranges (the Rust module's: the test
+    /// executable's)
     pub mapped: Vec<(usize, usize)>,
+    /// the Rust module: what in `mapped` is not the module's (the other
+    /// symbols of the executable: the test, qcommon ...), sorted
+    pub foreign: Vec<(usize, usize)>,
     vm_main: VmMain,
     dll_entry: DllEntry,
     snapshot: Vec<(usize, Vec<u8>)>,
@@ -320,7 +380,64 @@ impl Native {
         let syms = Symtab::read(&module.path);
         let vm_main: VmMain = unsafe { module.func("vmMain") };
         let dll_entry: DllEntry = unsafe { module.func("dllEntry") };
-        Native { label: label.to_string(), module, syms, bias, mapped, vm_main, dll_entry, snapshot }
+        Native { label: label.to_string(), module, syms, bias, mapped, foreign: Vec::new(), vm_main, dll_entry, snapshot }
+    }
+
+    /// The Rust module linked into the test: crate `krate` (its symbols,
+    /// its C-variadic entry points "<krate>_Com_Printf" under their C names)
+    /// and q3shared (which the .so had a copy of: its mangled symbols, its
+    /// #[no_mangle] globals, and the unmangled functions named as the C
+    /// module's are, q3shared's Q_strncpyz ...); vmMain and dllEntry by
+    /// path. Its globals are saved by the first Native of the crate in the
+    /// process.
+    pub fn rust(label: &str, krate: &'static str, vm_main: VmMain, dll_entry: DllEntry, c: &Native) -> Native {
+        let exe = std::env::current_exe().unwrap();
+        let (bias, w, mapped) = ranges(Path::new(""));
+        let c_funcs: std::collections::HashSet<&str> = c.syms.funcs.iter().filter(|s| s.global).map(|s| s.raw.as_str()).collect();
+        let shared: Vec<usize> = q3shared_globals().into_iter().map(|a| a - bias).collect();
+        let ours = |raw: &str, value: usize, func: bool| -> Option<String> {
+            if let Some(k) = mangled_crate(raw) {
+                return (k == krate || k == "q3shared").then(|| raw.to_string());
+            }
+            if let Some(r) = raw.strip_prefix(krate).and_then(|r| r.strip_prefix('_')) {
+                // "q3ui_Com_Printf"; not q3ui_mp's for q3ui
+                if krate.ends_with("_mp") || !r.starts_with("mp_") {
+                    return Some(r.to_string());
+                }
+            }
+            let shared = if func { c_funcs.contains(raw) } else { shared.contains(&value) };
+            shared.then(|| raw.to_string())
+        };
+        let syms = Symtab::read_filtered(&exe, &ours);
+        assert!(!syms.objects.is_empty(), "no symbols of {krate} in {}", exe.display());
+        // the rest of the executable's symbols: not the module's (a
+        // string literal, which has none, is)
+        let all = Symtab::read(&exe);
+        let mut foreign: Vec<(usize, usize)> = all
+            .funcs
+            .iter()
+            .map(|s| (s, true))
+            .chain(all.objects.iter().map(|s| (s, false)))
+            .filter(|(s, func)| ours(&s.raw, s.value, *func).is_none() && !s.raw.starts_with("anon."))
+            .map(|(s, _)| (s.value, s.value + s.size.max(1)))
+            .collect();
+        foreign.sort();
+        let foreign = foreign.into_iter().map(|(s, e)| (bias + s, bias + e)).collect();
+        static PRISTINE: std::sync::Mutex<Vec<(&'static str, Vec<(usize, Vec<u8>)>)>> = std::sync::Mutex::new(Vec::new());
+        let mut pristine = PRISTINE.lock().unwrap_or_else(|e| e.into_inner());
+        if !pristine.iter().any(|p| p.0 == krate) {
+            let snapshot = syms
+                .objects
+                .iter()
+                .map(|o| (bias + o.value, o.size))
+                .filter(|&(a, n)| n > 0 && w.iter().any(|&(s, e)| a >= s && a + n <= e))
+                .map(|(a, n)| (a, unsafe { std::slice::from_raw_parts(a as *const u8, n) }.to_vec()))
+                .collect();
+            pristine.push((krate, snapshot));
+        }
+        let snapshot = pristine.iter().find(|p| p.0 == krate).unwrap().1.clone();
+        let module = Module { handle: std::ptr::null_mut(), path: exe };
+        Native { label: label.to_string(), module, syms, bias, mapped, foreign, vm_main, dll_entry, snapshot }
     }
 
     /// The module as freshly loaded (its globals as in the file), then
@@ -342,14 +459,6 @@ impl Native {
         self.call_fn(self.vm_main, args)
     }
 
-    /// The module's exported function `name`, if it has one, typed as
-    /// vmMain: the SysV ABI lets a `void f(void)` be called with vmMain's
-    /// 13 int arguments (its "return value" is then meaningless).
-    pub fn export(&self, name: &str) -> Option<VmMain> {
-        let p = self.module.sym_opt(name);
-        (!p.is_null()).then(|| unsafe { std::mem::transmute::<*mut std::ffi::c_void, VmMain>(p) })
-    }
-
     /// f(args) in a q3ru_call frame, as vmMain is called.
     pub fn call_fn(&self, f: VmMain, args: &[c_int; 13]) -> CallEnd {
         let mut ret: isize = 0;
@@ -361,7 +470,11 @@ impl Native {
     }
 
     pub fn contains(&self, addr: usize) -> bool {
-        self.mapped.iter().any(|&(s, e)| addr >= s && addr < e)
+        if !self.mapped.iter().any(|&(s, e)| addr >= s && addr < e) {
+            return false;
+        }
+        let i = self.foreign.partition_point(|f| f.0 <= addr);
+        !(i > 0 && addr < self.foreign[i - 1].1) && !self.foreign[..i].iter().rev().take(64).any(|f| addr < f.1)
     }
 
     /// The function starting at addr.

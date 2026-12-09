@@ -19,9 +19,6 @@
 
 use super::*;
 
-#[no_mangle]
-pub static mut m_entersound: qboolean = 0; // after a frame, so caching won't disrupt the sound
-
 // these are here so the functions in q_shared.c can link
 // (#ifndef UI_HARD_LINKED; Rust calls them as q_shared_h's Com_Error ...)
 mod variadics {
@@ -51,9 +48,6 @@ mod variadics {
     #[cfg(all(feature = "test-api", module = "q3ui_mp"))]
     q3shared::variadic!(q3ui_mp_Com_Printf / 1 => com_printf);
 }
-
-#[no_mangle]
-pub static mut newUI: qboolean = qfalse;
 
 // NeedCDAction, NeedCDKeyAction: #ifndef MISSIONPACK
 

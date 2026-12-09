@@ -172,7 +172,11 @@ unsafe fn engine_up(paks: &std::path::Path) {
 /// q3shared's q_shared.c port, whose statics are its own (and com_token is
 /// a byte longer), bytedirs, which the C declares without a size, and the
 /// q_math.c colour tables q3shared no longer has (nothing used them; they
-/// are constant).
+/// are constant), what the port deleted as dead code (eventnames, the
+/// unused colours of ui_qmenu.c, ui_connect.c's password globals, the
+/// menus nothing opens: ui_loadconfig.c, ui_saveconfig.c, ui_options.c,
+/// ui_spreset.c), and q_shared.c's com_parsename, which nothing the module
+/// calls uses, so the linker leaves q3shared's out of the test.
 /// `State::check_unmatched` fails when the list grows.
 const UNMATCHED: &[&str] = &[
     "bytedirs",
@@ -183,6 +187,19 @@ const UNMATCHED: &[&str] = &[
     "colorLtGrey",
     "colorMagenta",
     "colorYellow",
+    "color_blue",
+    "color_dim",
+    "color_lightOrange",
+    "eventnames",
+    "menu_dim_color",
+    "passwordField",
+    "passwordNeeded",
+    "q_shared::com_parsename",
+    "text_color_status",
+    "ui_loadconfig::s_configs",
+    "ui_options::s_options",
+    "ui_saveconfig::saveConfig",
+    "ui_spreset::s_reset",
     "q_shared::COM_ParseError::string",
     "q_shared::COM_ParseWarning::string",
     "q_shared::Info_ValueForKey::value",
@@ -383,8 +400,6 @@ enum Act {
     Disconnect,
     Restart,
     SetCvar(String, String),
-    /// a menu nothing in the module opens, by its exported function
-    Direct(&'static str),
 }
 
 /// The module call or calls one action is.
@@ -463,7 +478,6 @@ unsafe fn act(h: &mut Host, a: &Act) {
         Act::SetCvar(n, v) => {
             h.cvar_set2(n.as_bytes(), Some(v.as_bytes()), true);
         }
-        Act::Direct(name) => h.direct_call(name),
     }
 }
 
@@ -573,10 +587,6 @@ const NAV_KEYS: &[&str] = &[
     "K_F12", "K_SHIFT", "K_CTRL", "K_ALT", "K_MOUSE3",
 ];
 
-/// q3_ui's menus that nothing opens (ui_setup.c has their buttons commented
-/// out), entered directly.
-const DEAD_MENUS: &[&str] = &["UI_LoadConfigMenu", "UI_SaveConfigMenu", "UI_SystemConfigMenu", "UI_ResetMenu"];
-
 /// The next action of the script.
 unsafe fn next_act(rng: &mut Rng, st: &State, c: &Native, conn: i32, mouse_queue: &mut Vec<Act>) -> Act {
     if let Some(a) = mouse_queue.pop() {
@@ -631,9 +641,6 @@ unsafe fn next_act(rng: &mut Rng, st: &State, c: &Native, conn: i32, mouse_queue
     }
     if r < 955 {
         return in_game(rng);
-    }
-    if r < 960 {
-        return Act::Direct(*rng.pick(DEAD_MENUS));
     }
     if r < 968 {
         return Act::Disconnect;
@@ -764,7 +771,14 @@ fn lockstep() {
         q3ref_ui::q3ru_set_handler(host::handler);
         q3ref_ui::q3ru_catch_crashes(on_crash);
         let cmod = Native::load("c", q3ref_ui::c_module_path());
-        let rmod = Native::load("rust", q3ref_ui::rust_module_path());
+        let rmod = if q3ref_ui::c_against_c() {
+            Native::load("rust", q3ref_ui::c_module_path())
+        } else {
+            use q3ui::test_api as r;
+            // a constant the code folds, so the linker would leave it out
+            std::hint::black_box(&raw const q3ui::bg_misc::bg_numItems);
+            Native::rust("rust", "q3ui", std::mem::transmute(r::vmMain as *const ()), std::mem::transmute(r::dllEntry as *const ()), &cmod)
+        };
         let types = dwarf::Types::read(&cmod.module.path);
         let st = State::new(types, &cmod, &rmod);
         eprintln!(

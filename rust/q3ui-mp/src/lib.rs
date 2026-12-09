@@ -9,9 +9,9 @@
 //!   inside the crate, so the C's global names resolve as they do in C.
 //! - A C function with external linkage is `pub unsafe extern "C" fn` with
 //!   the C's name and signature (`#[no_mangle]` only on dllEntry and vmMain,
-//!   so rustc's dead-code lint sees the rest); a `static` C function is a
-//!   private `unsafe fn`. Globals
-//!   with external linkage are `#[no_mangle] pub static mut`; a `static`
+//!   and not with feature test-api, so rustc's dead-code lint sees the
+//!   rest); a `static` C function is a private `unsafe fn`. Globals
+//!   with external linkage are `pub static mut`; a `static`
 //!   global is a private `static mut` with the C's name, a function's
 //!   static stays inside the function (the lockstep test finds them by
 //!   their path, `<file>::<name>` / `<file>::<function>::<name>`).
@@ -28,6 +28,22 @@
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals, static_mut_refs)]
 #![allow(unused_imports, unused_unsafe, clippy::all)]
+
+/// A module of the port: `pub` with feature test-api, for the comparison
+/// tests (rust/q3ref-ui), which link the crate and read its globals by
+/// their C layout. Private ones would be internal to the crate, and LLVM
+/// shrinks or splits an internal global (a qboolean only ever 0 or 1 to a
+/// byte).
+macro_rules! module {
+    ($(#[$a:meta])* $m:ident) => {
+        #[cfg(feature = "test-api")]
+        $(#[$a])*
+        pub mod $m;
+        #[cfg(not(feature = "test-api"))]
+        $(#[$a])*
+        mod $m;
+    };
+}
 
 pub use std::ffi::{c_char, c_double, c_float, c_int, c_long, c_schar, c_short, c_uchar, c_uint, c_ulong, c_ushort, c_void};
 pub use std::ptr::{addr_of, addr_of_mut, null, null_mut};
@@ -72,31 +88,39 @@ pub use q_shared_h::{
 
 // ---- the C files ----
 // q3bg's, shared with q3game: what this module leaves unused is q3bg's to judge
-#[allow(dead_code)]
-#[path = "../../q3bg/bg_misc.rs"]
-mod bg_misc;
+module! {
+    #[allow(dead_code)]
+    #[path = "../../q3bg/bg_misc.rs"]
+    bg_misc
+}
 use bg_misc::*;
 // The engine's whole call table, as the C has it; what this build doesn't
 // call stays (the native modules become pure Rust in a later step).
-#[allow(dead_code)]
-#[path = "../../q3ui/src/ui_syscalls.rs"]
-mod ui_syscalls;
+module! {
+    #[allow(dead_code)]
+    #[path = "../../q3ui/src/ui_syscalls.rs"]
+    ui_syscalls
+}
 use ui_syscalls::*;
-mod ui_main;
+module!(ui_main);
 use ui_main::*;
-#[path = "../../q3uishared/ui_shared.rs"]
-mod ui_shared;
+module! {
+    #[path = "../../q3uishared/ui_shared.rs"]
+    ui_shared
+}
 use ui_shared::*;
-mod ui_atoms;
+module!(ui_atoms);
 use ui_atoms::*;
-mod ui_gameinfo;
+module!(ui_gameinfo);
 use ui_gameinfo::*;
-mod ui_players;
+module!(ui_players);
 use ui_players::*;
 
 // ---- C integer division as x86-64 does it ----
-#[path = "../../q3uishared/c_div.rs"]
-mod c_div;
+module! {
+    #[path = "../../q3uishared/c_div.rs"]
+    c_div
+}
 pub use c_div::{c_div, c_rem};
 
 /// What the comparison tests (rust/q3ref-ui) reach by path (feature

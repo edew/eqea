@@ -19,7 +19,6 @@ use super::*;
 // arena and bot info
 //
 
-#[no_mangle]
 pub static mut ui_numBots: c_int = 0;
 static mut ui_botInfos: [*mut c_char; MAX_BOTS as usize] = [null_mut(); MAX_BOTS as usize];
 

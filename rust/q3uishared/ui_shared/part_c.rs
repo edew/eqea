@@ -457,9 +457,7 @@ pub unsafe extern "C" fn BindingIDFromName(name: *const c_char) -> c_int {
     -1
 }
 
-#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub static mut g_nameBind1: [c_char; 32] = [0; 32];
-#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub static mut g_nameBind2: [c_char; 32] = [0; 32];
 
 pub unsafe extern "C" fn BindingFromName(cvar: *const c_char) {

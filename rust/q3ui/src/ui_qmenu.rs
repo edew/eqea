@@ -5,57 +5,30 @@
 
 use super::*;
 
-#[no_mangle]
 pub static mut menu_in_sound: sfxHandle_t = 0;
-#[no_mangle]
 pub static mut menu_move_sound: sfxHandle_t = 0;
-#[no_mangle]
 pub static mut menu_out_sound: sfxHandle_t = 0;
-#[no_mangle]
 pub static mut menu_buzz_sound: sfxHandle_t = 0;
-#[no_mangle]
 pub static mut menu_null_sound: sfxHandle_t = 0;
-#[no_mangle]
 pub static mut weaponChangeSound: sfxHandle_t = 0;
 
 static mut sliderBar: qhandle_t = 0;
 static mut sliderButton_0: qhandle_t = 0;
 static mut sliderButton_1: qhandle_t = 0;
 
-#[no_mangle]
 pub static mut menu_text_color: vec4_t = [1.0, 1.0, 1.0, 1.0];
-#[no_mangle]
-pub static mut menu_dim_color: vec4_t = [0.0, 0.0, 0.0, 0.75];
-#[no_mangle]
 pub static mut color_black: vec4_t = [0.00, 0.00, 0.00, 1.00];
-#[no_mangle]
 pub static mut color_white: vec4_t = [1.00, 1.00, 1.00, 1.00];
-#[no_mangle]
 pub static mut color_yellow: vec4_t = [1.00, 1.00, 0.00, 1.00];
-#[no_mangle]
-pub static mut color_blue: vec4_t = [0.00, 0.00, 1.00, 1.00];
-#[no_mangle]
-pub static mut color_lightOrange: vec4_t = [1.00, 0.68, 0.00, 1.00];
-#[no_mangle]
 pub static mut color_orange: vec4_t = [1.00, 0.43, 0.00, 1.00];
-#[no_mangle]
 pub static mut color_red: vec4_t = [1.00, 0.00, 0.00, 1.00];
-#[no_mangle]
-pub static mut color_dim: vec4_t = [0.00, 0.00, 0.00, 0.25];
 
 // current color scheme
-#[no_mangle]
 pub static mut pulse_color: vec4_t = [1.00, 1.00, 1.00, 1.00];
-#[no_mangle]
 pub static mut text_color_disabled: vec4_t = [0.50, 0.50, 0.50, 1.00]; // light gray
-#[no_mangle]
 pub static mut text_color_normal: vec4_t = [1.00, 0.43, 0.00, 1.00]; // light orange
-#[no_mangle]
 pub static mut text_color_highlight: vec4_t = [1.00, 1.00, 0.00, 1.00]; // bright yellow
-#[no_mangle]
 pub static mut listbar_color: vec4_t = [1.00, 0.43, 0.00, 0.30]; // transluscent orange
-#[no_mangle]
-pub static mut text_color_status: vec4_t = [1.00, 1.00, 1.00, 1.00]; // bright white
 
 /// The callback of an item, called with the item (void *self).
 unsafe fn callback(g: *mut menucommon_s, notification: c_int) -> bool {

@@ -638,6 +638,7 @@ dependencies = [
  "q3botlib",
  "q3headers",
  "q3ref",
+ "q3shared",
  "q3testkit",
  "q3ui",
  "q3ui-mp",

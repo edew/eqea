@@ -94,99 +94,52 @@ struct cvarTable_t {
     cvarFlags: c_int,
 }
 
-#[no_mangle]
 pub static mut ui_ffa_fraglimit: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_ffa_timelimit: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_tourney_fraglimit: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_tourney_timelimit: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_team_fraglimit: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_team_timelimit: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_team_friendly: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_ctf_capturelimit: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_ctf_timelimit: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_ctf_friendly: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_arenasFile: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_botsFile: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_spScores1: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_spScores2: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_spScores3: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_spScores4: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_spScores5: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_spAwards: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_spVideos: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_spSkill: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_spSelection: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_browserMaster: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_browserGameType: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_browserSortKey: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_browserShowFull: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_browserShowEmpty: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_brassTime: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_drawCrosshair: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_drawCrosshairNames: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_marks: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_server1: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_server2: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_server3: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_server4: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_server5: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_server6: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_server7: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_server8: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_server9: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_server10: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_server11: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_server12: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_server13: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_server14: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_server15: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_server16: vmCvar_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut ui_cdkeychecked: vmCvar_t = unsafe { std::mem::zeroed() };
 
 /// `{ &cvar, "name", "default", flags }`

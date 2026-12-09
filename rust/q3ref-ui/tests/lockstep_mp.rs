@@ -413,7 +413,11 @@ unsafe fn botlib_setup() {
 /// are constant), the C's
 /// ub_scratch (ub-patches), and the buffers of PC_SourceError /
 /// PC_SourceWarning, which the port keeps in their va_list halves
-/// (pc_source_*_v). `State::check_unmatched` fails when the list grows.
+/// (pc_source_*_v), what the port deleted as dead code (eventnames,
+/// m_entersound, newUI, UI_Refresh's frameCount and startTime), and
+/// q_shared.c's com_parsename, which nothing the module calls uses, so
+/// the linker leaves q3shared's out of the test. `State::check_unmatched`
+/// fails when the list grows.
 const UNMATCHED: &[&str] = &[
     "bytedirs",
     "colorBlue",
@@ -423,6 +427,12 @@ const UNMATCHED: &[&str] = &[
     "colorLtGrey",
     "colorMagenta",
     "colorYellow",
+    "eventnames",
+    "frameCount",
+    "m_entersound",
+    "newUI",
+    "q_shared::com_parsename",
+    "startTime",
     "q_shared::COM_ParseError::string",
     "q_shared::COM_ParseWarning::string",
     "q_shared::Info_ValueForKey::value",
@@ -1087,7 +1097,14 @@ fn lockstep_mp() {
         q3ref_ui::q3ru_set_handler(host::handler);
         q3ref_ui::q3ru_catch_crashes(on_crash);
         let cmod = Native::load("c", q3ref_ui::c_module_path());
-        let rmod = Native::load("rust", q3ref_ui::rust_module_path());
+        let rmod = if q3ref_ui::c_against_c() {
+            Native::load("rust", q3ref_ui::c_module_path())
+        } else {
+            use q3ui_mp::test_api as r;
+            // a constant the code folds, so the linker would leave it out
+            std::hint::black_box(&raw const q3ui_mp::bg_misc::bg_numItems);
+            Native::rust("rust", "q3ui_mp", std::mem::transmute(r::vmMain as *const ()), std::mem::transmute(r::dllEntry as *const ()), &cmod)
+        };
         let types = dwarf::Types::read(&cmod.module.path);
         let st = State::new(types, &cmod, &rmod);
         eprintln!(

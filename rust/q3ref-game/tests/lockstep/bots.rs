@@ -30,7 +30,7 @@ pub const PRT_FATAL: c_int = 4;
 pub const PRT_EXIT: c_int = 5;
 
 /// The botlib shared object cargo builds next to the test binary (a
-/// dev-dependency of q3ref-game), as rust_module_path finds the modules.
+/// dev-dependency of q3ref-game).
 pub fn botlib_path() -> std::path::PathBuf {
     let exe = std::env::current_exe().unwrap();
     let deps = exe.parent().unwrap();

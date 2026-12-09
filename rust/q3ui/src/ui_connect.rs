@@ -5,11 +5,6 @@
 
 use super::*;
 
-#[no_mangle]
-pub static mut passwordNeeded: qboolean = qtrue;
-#[no_mangle]
-pub static mut passwordField: menufield_s = unsafe { std::mem::zeroed() };
-
 #[used] // else LLVM shrinks it (it is only compared)
 static mut lastConnState: connstate_t = 0;
 static mut lastLoadingText: [c_char; MAX_INFO_VALUE as usize] = [0; MAX_INFO_VALUE as usize];

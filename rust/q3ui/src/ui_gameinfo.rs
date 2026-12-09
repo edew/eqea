@@ -12,7 +12,6 @@ use super::*;
 
 const POOLSIZE: c_int = 128 * 1024;
 
-#[no_mangle]
 pub static mut ui_numBots: c_int = 0;
 static mut ui_botInfos: [*mut c_char; MAX_BOTS as usize] = [null_mut(); MAX_BOTS as usize];
 

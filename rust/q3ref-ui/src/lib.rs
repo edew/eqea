@@ -1,11 +1,13 @@
 //! id's q3_ui module C, built from upstream/code/q3_ui plus
 //! upstream-patches (build.rs), for the tests of the Rust port in q3ui.
 //!
-//! The C module and the Rust module are both shared objects, and the tests
-//! load them with dlopen(RTLD_NOW | RTLD_LOCAL | RTLD_DEEPBIND): each binds
-//! to its own definitions (both define vmMain, Com_Printf, Q_strncpyz...),
-//! and the tests reach any exported function or global of either through
-//! dlsym, or any symbol through the file's symbol table.
+//! The C module is a shared object the tests load with dlopen(RTLD_NOW |
+//! RTLD_LOCAL | RTLD_DEEPBIND), so it binds to its own definitions (vmMain,
+//! Com_Printf, Q_strncpyz...); the tests reach its exported functions and
+//! globals through dlsym, any symbol through the file's symbol table. The
+//! Rust module (q3ui, q3ui-mp with their feature test-api) is linked into
+//! the test: vmMain and dllEntry by path, its symbols in the test
+//! executable's symbol table.
 
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::path::PathBuf;
@@ -28,8 +30,8 @@ pub struct Target {
     pub name: &'static str,
     /// in OUT_DIR (build.rs)
     pub c_so: &'static str,
-    /// next to the test binary
-    pub rust_so: &'static str,
+    /// the Rust module's crate (linked into the test)
+    pub krate: &'static str,
     /// the module's own C, under the oracle's code/ (its functions with
     /// identical bodies are folded classes too: state.rs)
     pub src_dir: &'static str,
@@ -47,7 +49,7 @@ pub struct Target {
 pub const TARGETS: &[Target] = &[Target {
     name: "q3ui",
     c_so: "ui_baseq3.so",
-    rust_so: "libq3ui.so",
+    krate: "q3ui",
     src_dir: "q3_ui",
     // all alike in the C: state.rs finds them
     folded: &[],
@@ -55,7 +57,7 @@ pub const TARGETS: &[Target] = &[Target {
 }, Target {
     name: "mpui",
     c_so: "ui_missionpack.so",
-    rust_so: "libq3ui_mp.so",
+    krate: "q3ui_mp",
     src_dir: "ui",
     folded: &[],
     // ui_shared.c's UI_Alloc pool: menus, items and their data
@@ -98,23 +100,11 @@ pub fn oracle_dir() -> PathBuf {
     PathBuf::from(env!("Q3REF_UI_DIR")).join("oracle")
 }
 
-/// The target's Rust module, which cargo builds next to the test binary
-/// (target/<profile>/deps) as a dev-dependency.
-/// LOCKSTEP_RUST_SO=c runs the C reference against itself (a check of
-/// the harness: what differs then is the C's own nondeterminism).
-pub fn rust_module_path() -> PathBuf {
-    if std::env::var("LOCKSTEP_RUST_SO").is_ok_and(|v| v == "c") {
-        return c_module_path();
-    }
-    let exe = std::env::current_exe().unwrap();
-    let deps = exe.parent().unwrap();
-    let name = target().rust_so;
-    for d in [deps.to_path_buf(), deps.parent().unwrap().to_path_buf()] {
-        if d.join(name).exists() {
-            return d.join(name);
-        }
-    }
-    panic!("{name} not found next to {}: build it (cargo build -p <its crate>)", exe.display());
+/// LOCKSTEP_RUST_SO=c: the test runs the C reference against itself, a
+/// copy of it in the Rust module's place (a check of the harness: what
+/// differs then is the C's own nondeterminism).
+pub fn c_against_c() -> bool {
+    std::env::var("LOCKSTEP_RUST_SO").is_ok_and(|v| v == "c")
 }
 
 /// A loaded module. Each path is loaded once per process (dlopen returns
@@ -149,7 +139,11 @@ impl Module {
     }
 
     /// The address of an exported symbol, or null.
+    /// (null for the Rust module, which is not dlopen'd)
     pub fn sym_opt(&self, name: &str) -> *mut c_void {
+        if self.handle.is_null() {
+            return std::ptr::null_mut();
+        }
         let n = CString::new(name).unwrap();
         unsafe { dlsym(self.handle, n.as_ptr()) }
     }

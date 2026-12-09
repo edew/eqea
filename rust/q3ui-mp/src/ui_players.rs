@@ -37,7 +37,6 @@ const COAST_TIME: c_int = 1000;
 
 static mut dp_realtime: c_int = 0;
 static mut jumpHeight: f32 = 0.0;
-#[no_mangle]
 pub static mut weaponChangeSound: sfxHandle_t = 0;
 
 /// `MAKERGB(v, r, g, b)`

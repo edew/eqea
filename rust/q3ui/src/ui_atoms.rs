@@ -5,9 +5,7 @@
 
 use super::*;
 
-#[no_mangle]
 pub static mut uis: uiStatic_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut m_entersound: qboolean = 0; // after a frame, so caching won't disrupt the sound
 
 // these are here so the functions in q_shared.c can link
@@ -356,7 +354,6 @@ unsafe fn UI_DrawBannerString2(x: c_int, y: c_int, str_: *const c_char, color: *
     trap_R_SetColor(null());
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn UI_DrawBannerString(mut x: c_int, y: c_int, str_: *const c_char, style: c_int, color: *mut vec_t) {
     let mut s: *const c_char;
     let mut ch: c_int;
@@ -396,7 +393,6 @@ pub unsafe extern "C" fn UI_DrawBannerString(mut x: c_int, y: c_int, str_: *cons
     UI_DrawBannerString2(x, y, str_, color);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn UI_ProportionalStringWidth(str_: *const c_char) -> c_int {
     let mut s: *const c_char;
     let mut ch: c_int;
@@ -471,7 +467,6 @@ unsafe fn UI_DrawProportionalString2(
 UI_ProportionalSizeScale
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_ProportionalSizeScale(style: c_int) -> f32 {
     if style & UI_SMALLFONT != 0 {
         return PROP_SMALL_SIZE_SCALE as f32;
@@ -485,7 +480,6 @@ pub unsafe extern "C" fn UI_ProportionalSizeScale(style: c_int) -> f32 {
 UI_DrawProportionalString
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_DrawProportionalString(mut x: c_int, y: c_int, str_: *const c_char, style: c_int, color: *mut vec_t) {
     let mut drawcolor: vec4_t = [0.0; 4];
     let width: c_int;

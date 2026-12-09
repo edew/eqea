@@ -772,22 +772,6 @@ impl Host {
         r
     }
 
-    /// Calls the module's exported `void name(void)` directly, as vmMain is
-    /// called: for the menus nothing in the module opens (q3_ui's
-    /// ui_loadconfig, ui_saveconfig, ui_options, ui_spreset).
-    pub unsafe fn direct_call(&mut self, name: &str) {
-        let Some(f) = self.part.export(name) else {
-            self.note(format!("{name}: not exported"));
-            return;
-        };
-        self.note(format!("call {name}()"));
-        let r = self.framed(|h| h.part.call_fn(f, &[0; 13]));
-        match r {
-            CallEnd::Returned(_) => self.events.push(Ev::Ret(0)),
-            CallEnd::Aborted => self.events.push(Ev::Aborted),
-        }
-    }
-
     unsafe fn framed(&mut self, f: impl FnOnce(&mut Host) -> CallEnd) -> CallEnd {
         let top = self.depth == 0;
         if top {

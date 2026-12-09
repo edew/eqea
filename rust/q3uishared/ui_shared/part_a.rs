@@ -58,7 +58,6 @@ static mut captureFunc: Option<unsafe fn(p: *mut c_void)> = None;
 static mut captureData: *mut c_void = null_mut();
 static mut itemCapture: *mut itemDef_t = null_mut(); // item that has the mouse captured ( if any )
 
-#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub static mut DC: *mut displayContextDef_t = null_mut();
 
 #[used]
@@ -70,14 +69,10 @@ static mut g_editingField: qboolean = qfalse;
 static mut g_bindItem: *mut itemDef_t = null_mut();
 static mut g_editItem: *mut itemDef_t = null_mut();
 
-#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub static mut Menus: [menuDef_t; MAX_MENUS as usize] = unsafe { std::mem::zeroed() }; // defined menus
-#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub static mut menuCount: c_int = 0; // how many
 
-#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub static mut menuStack: [*mut menuDef_t; MAX_OPEN_MENUS as usize] = [null_mut(); MAX_OPEN_MENUS as usize];
-#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub static mut openMenuCount: c_int = 0;
 
 static mut debugMode: qboolean = qfalse;
@@ -1363,7 +1358,6 @@ pub unsafe extern "C" fn Script_playLooped(_item: *mut itemDef_t, args: *mut *mu
     }
 }
 
-#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub static mut commandList: [commandDef_t; 21] = [
     commandDef_t { name: c!("fadein"), handler: Some(Script_FadeIn) },                   // group/name
     commandDef_t { name: c!("fadeout"), handler: Some(Script_FadeOut) },                 // group/name
@@ -1388,7 +1382,6 @@ pub static mut commandList: [commandDef_t; 21] = [
     commandDef_t { name: c!("orbit"), handler: Some(Script_Orbit) },               // group/name
 ];
 
-#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub static mut scriptCommandCount: c_int =
     (std::mem::size_of::<[commandDef_t; 21]>() / std::mem::size_of::<commandDef_t>()) as c_int;
 

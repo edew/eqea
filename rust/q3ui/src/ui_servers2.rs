@@ -131,11 +131,9 @@ static mut quake3worldMessage: [c_char; QUAKE3WORLD_MESSAGE.len()] = {
     a
 };
 
-#[no_mangle]
 #[used]
 pub static mut punkbuster_items: [*const c_char; 3] = [c!("Disabled"), c!("Enabled"), null()];
 
-#[no_mangle]
 #[used]
 pub static mut punkbuster_msg: [*const c_char; 5] = [
     c!("PunkBuster will be"),

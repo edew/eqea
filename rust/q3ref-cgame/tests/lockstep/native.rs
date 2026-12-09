@@ -405,13 +405,22 @@ impl Native {
         let (bias, ranges) = writable_ranges(Path::new(""));
         let syms = Symtab::read_filtered(&module.path, Some(krate));
         assert!(!syms.objects.is_empty(), "no symbols of {krate} in {}", module.path.display());
-        let snapshot = syms
-            .objects
-            .iter()
-            .map(|&(v, size, _)| (bias + v, size))
-            .filter(|&(a, size)| size > 0 && ranges.iter().any(|&(s, e)| a >= s && a + size <= e))
-            .map(|(a, size)| (a, unsafe { std::slice::from_raw_parts(a as *const u8, size) }.to_vec()))
-            .collect();
+        // the globals as linked: saved by the first Native of the crate in
+        // the process (a later one finds them changed by the tests before)
+        static PRISTINE: std::sync::Mutex<Vec<(String, Vec<(usize, Vec<u8>)>)>> = std::sync::Mutex::new(Vec::new());
+        let mut pristine = PRISTINE.lock().unwrap_or_else(|e| e.into_inner());
+        let k = krate.to_string();
+        if !pristine.iter().any(|p| p.0 == k) {
+            let snapshot = syms
+                .objects
+                .iter()
+                .map(|&(v, size, _)| (bias + v, size))
+                .filter(|&(a, size)| size > 0 && ranges.iter().any(|&(s, e)| a >= s && a + size <= e))
+                .map(|(a, size)| (a, unsafe { std::slice::from_raw_parts(a as *const u8, size) }.to_vec()))
+                .collect();
+            pristine.push((k.clone(), snapshot));
+        }
+        let snapshot = pristine.iter().find(|p| p.0 == k).unwrap().1.clone();
         Native { label: label.to_string(), module, syms, bias, vm_main, dll_entry, snapshot }
     }
 

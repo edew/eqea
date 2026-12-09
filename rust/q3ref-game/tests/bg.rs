@@ -7,7 +7,7 @@
 //! printed text, Com_Errors, and for Pmove the sequence of trace and
 //! pointcontents callbacks with their arguments.
 //!
-//! - Tables: bg_itemlist (every string and number), bg_numItems, eventnames.
+//! - Tables: bg_itemlist (every string and number), bg_numItems.
 //! - BG_EvaluateTrajectory / BG_EvaluateTrajectoryDelta: every trType
 //!   (also invalid ones: the Com_Error), random times and vectors.
 //! - BG_FindItem (names of the list in any case, and others),
@@ -446,12 +446,7 @@ fn tables() {
                 assert_eq!((a.quantity, a.giType, a.giTag), (b.quantity, b.giType, b.giTag), "{}: bg_itemlist[{i}]", p.name());
             }
             assert!((*ic.add(nc as usize)).classname.is_null());
-            let ec = p.c.sym("eventnames") as *const *const c_char;
-            let er = p.r.sym("eventnames") as *const *const c_char;
-            for i in 0..76 {
-                assert_eq!(cstr(*ec.add(i)), cstr(*er.add(i)), "{}: eventnames[{i}]", p.name());
-            }
-            for (name, _) in [("pm_stopspeed", 0), ("pm_duckScale", 0), ("pm_swimScale", 0), ("pm_wadeScale", 0),
+            for (name, _) in [("pm_stopspeed", 0), ("pm_duckScale", 0), ("pm_swimScale", 0),
                 ("pm_accelerate", 0), ("pm_airaccelerate", 0), ("pm_wateraccelerate", 0), ("pm_flyaccelerate", 0),
                 ("pm_friction", 0), ("pm_waterfriction", 0), ("pm_flightfriction", 0), ("pm_spectatorfriction", 0)] {
                 let a = *(p.c.sym(name) as *const u32);

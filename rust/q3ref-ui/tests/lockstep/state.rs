@@ -2,8 +2,8 @@
 //! field: every global and static variable the C module's DWARF describes
 //! (dwarf.rs) is found in the Rust module by its key (see `Var::key`):
 //!
-//! - an external variable by its name (the Rust module exports those under
-//!   their C names);
+//! - an external variable by its name (the Rust module's global of that
+//!   name, in whichever of its modules);
 //! - a static of a ported file by its Rust path: `<crate>::<file>::<name>`,
 //!   or `<crate>::<file>::<function>::<name>` for a function-local static.
 //!
@@ -252,6 +252,10 @@ impl Objects {
 /// The key of a symbol of the Rust module.
 fn rust_key(s: &Sym, c_locals: &HashMap<(String, String), String>, c_globals: &std::collections::HashSet<String>) -> String {
     if s.path.len() >= 3 {
+        // a C global by its name, wherever the port's module put it
+        if !s.in_fn && c_globals.contains(&s.name) {
+            return s.name.clone();
+        }
         return s.path[1..].join("::");
     }
     if let Some(f) = &s.file {

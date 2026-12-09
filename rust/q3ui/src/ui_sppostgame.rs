@@ -55,7 +55,6 @@ struct postgameMenuInfo_t {
 static mut postgameMenuInfo: postgameMenuInfo_t = unsafe { std::mem::zeroed() };
 static mut arenainfo: [c_char; MAX_INFO_VALUE as usize] = [0; MAX_INFO_VALUE as usize];
 
-#[no_mangle]
 #[used]
 pub static mut ui_medalNames: [*mut c_char; 6] = [
     c!("Accuracy") as *mut c_char,
@@ -65,7 +64,6 @@ pub static mut ui_medalNames: [*mut c_char; 6] = [
     c!("Frags") as *mut c_char,
     c!("Perfect") as *mut c_char,
 ];
-#[no_mangle]
 #[used]
 pub static mut ui_medalPicNames: [*mut c_char; 6] = [
     c!("menu/medals/medal_accuracy") as *mut c_char,
@@ -75,7 +73,6 @@ pub static mut ui_medalPicNames: [*mut c_char; 6] = [
     c!("menu/medals/medal_frags") as *mut c_char,
     c!("menu/medals/medal_victory") as *mut c_char,
 ];
-#[no_mangle]
 #[used]
 pub static mut ui_medalSounds: [*mut c_char; 6] = [
     c!("sound/feedback/accuracy.wav") as *mut c_char,

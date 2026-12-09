@@ -24,7 +24,6 @@ Returns qtrue if the velocity was clipped in some way
 ==================
 */
 const MAX_CLIP_PLANES: usize = 5;
-#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub unsafe extern "C" fn PM_SlideMove(gravity: qboolean) -> qboolean {
     let mut bumpcount: c_int;
     let numbumps: c_int;
@@ -266,7 +265,6 @@ PM_StepSlideMove
 
 ==================
 */
-#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub unsafe extern "C" fn PM_StepSlideMove(gravity: qboolean) {
     let mut start_o: vec3_t = [0.0; 3];
     let mut start_v: vec3_t = [0.0; 3];
