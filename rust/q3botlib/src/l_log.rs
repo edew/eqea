@@ -10,7 +10,7 @@ use std::ffi::{c_char, c_int};
 
 use crate::l_libvar::LibVarValue;
 use crate::shared::*;
-use q3shared::{c_ftoi, VaList};
+use q3shared::VaList;
 
 const MAX_LOGFILENAMESIZE: usize = 1024;
 
@@ -74,39 +74,6 @@ unsafe extern "C" fn log_write_v(fmt: *mut c_char, ap: VaList) {
     fflush(logfile.fp);
 }
 q3shared::variadic!(Log_Write / 1 => log_write_v);
-
-unsafe extern "C" fn log_write_time_stamped_v(fmt: *mut c_char, ap: VaList) {
-    if logfile.fp.is_null() {
-        return;
-    }
-    let t = botlibglobals.time;
-    fprintf(
-        logfile.fp,
-        c"%d   %02d:%02d:%02d:%02d   ".as_ptr(),
-        logfile.numwrites,
-        c_ftoi(t / 60.0 / 60.0),
-        c_ftoi(t / 60.0),
-        c_ftoi(t),
-        c_ftoi(t * 100.0).wrapping_sub(c_ftoi(t).wrapping_mul(100)),
-    );
-    vfprintf(logfile.fp, fmt, ap);
-    fprintf(logfile.fp, c"\r\n".as_ptr());
-    logfile.numwrites = logfile.numwrites.wrapping_add(1);
-    fflush(logfile.fp);
-}
-q3shared::variadic!(Log_WriteTimeStamped / 1 => log_write_time_stamped_v);
-
-#[no_mangle]
-pub unsafe extern "C" fn Log_FilePointer() -> *mut FILE {
-    logfile.fp
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn Log_Flush() {
-    if !logfile.fp.is_null() {
-        fflush(logfile.fp);
-    }
-}
 
 extern "C" {
     /// The variadic entry point above, for Rust callers.

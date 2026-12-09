@@ -87,27 +87,6 @@ pub unsafe extern "C" fn AAS_RemoveClusterAreas() {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn AAS_ClearCluster(clusternum: c_int) {
-    for i in 1..aasworld.numareas {
-        if (*settings(i)).cluster == clusternum {
-            (*settings(i)).cluster = 0;
-        }
-    }
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn AAS_RemovePortalsClusterReference(clusternum: c_int) {
-    for portalnum in 1..aasworld.numportals {
-        if (*portal_at(portalnum)).frontcluster == clusternum {
-            (*portal_at(portalnum)).frontcluster = 0;
-        }
-        if (*portal_at(portalnum)).backcluster == clusternum {
-            (*portal_at(portalnum)).backcluster = 0;
-        }
-    }
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn AAS_UpdatePortal(areanum: c_int, clusternum: c_int) -> c_int {
     //find the portal of the area
     let mut portalnum = 1;
@@ -250,21 +229,6 @@ pub unsafe extern "C" fn AAS_FloodClusterAreasUsingReachabilities(clusternum: c_
         i += 1;
     }
     qtrue
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn AAS_NumberClusterPortals(clusternum: c_int) {
-    let cluster = cluster_at(clusternum);
-    for i in 0..(*cluster).numportals {
-        let portalnum = portalindex((*cluster).firstportal + i);
-        let portal = portal_at(portalnum);
-        if (*portal).frontcluster == clusternum {
-            (*portal).clusterareanum[0] = (*cluster).numareas;
-        } else {
-            (*portal).clusterareanum[1] = (*cluster).numareas;
-        }
-        (*cluster).numareas += 1;
-    }
 }
 
 #[no_mangle]
@@ -662,13 +626,6 @@ pub unsafe extern "C" fn AAS_FindPossiblePortals() {
         numpossibleportals = numpossibleportals.wrapping_add(AAS_CheckAreaForPossiblePortals(i));
     }
     bprint!(PRT_MESSAGE, "\r%6d possible portal areas\n", numpossibleportals);
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn AAS_RemoveAllPortals() {
-    for i in 1..aasworld.numareas {
-        (*settings(i)).contents &= !AREACONTENTS_CLUSTERPORTAL;
-    }
 }
 
 #[no_mangle]

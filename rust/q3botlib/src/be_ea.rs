@@ -28,31 +28,6 @@ pub unsafe extern "C" fn EA_SayTeam(client: c_int, str_: *mut c_char) {
     command(client, va(c"say_team %s".as_ptr(), str_));
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn EA_Tell(client: c_int, clientto: c_int, str_: *mut c_char) {
-    command(client, va(c"tell %d, %s".as_ptr(), clientto, str_));
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn EA_UseItem(client: c_int, it: *mut c_char) {
-    command(client, va(c"use %s".as_ptr(), it));
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn EA_DropItem(client: c_int, it: *mut c_char) {
-    command(client, va(c"drop %s".as_ptr(), it));
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn EA_UseInv(client: c_int, inv: *mut c_char) {
-    command(client, va(c"invuse %s".as_ptr(), inv));
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn EA_DropInv(client: c_int, inv: *mut c_char) {
-    command(client, va(c"invdrop %s".as_ptr(), inv));
-}
-
 #[inline]
 unsafe fn bi(client: c_int) -> *mut bot_input_t {
     botinputs.offset(client as isize)

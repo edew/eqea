@@ -1,10 +1,6 @@
 //! be_aas_entity.c: the entities the game reports each frame, linked into
 //! the AAS areas, and what the bots may ask about them.
 //!
-//! The C's `abs(dir[0])` in `AAS_NearestEntity` passes a float to the int
-//! `abs`: the distance is cut to an int first (and `abs(INT_MIN)` stays
-//! INT_MIN, as gcc's code gives). The port computes the same.
-//!
 //! Found in the C: `AAS_NextEntity(INT_MAX)` increments past INT_MAX (to
 //! INT_MIN with -fwrapv) and indexes before the entities; the port returns 0.
 //!
@@ -13,7 +9,6 @@
 use std::ffi::c_int;
 
 use crate::shared::*;
-use q3shared::c_ftoi;
 
 const MAX_GENTITIES: c_int = 1 << 10;
 const ENTITYNUM_WORLD: c_int = MAX_GENTITIES - 2;
@@ -24,7 +19,6 @@ const ET_MOVER: c_int = 4;
 // defined in other botlib files
 use crate::be_aas_bspq3::{AAS_BSPLinkEntity, AAS_BSPModelMinsMaxsOrigin, AAS_UnlinkFromBSPLeaves};
 use crate::be_aas_main::{AAS_Time, aasworld};
-use crate::be_aas_reach::{AAS_BestReachableLinkArea};
 use crate::be_aas_sample::{AAS_LinkEntityClientBBox, AAS_UnlinkFromAreas};
 
 #[no_mangle]
@@ -147,17 +141,6 @@ pub unsafe extern "C" fn AAS_EntityInfo(entnum: c_int, info: *mut aas_entityinfo
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn AAS_EntityOrigin(entnum: c_int, origin: *mut f32) {
-    if entnum < 0 || entnum >= aasworld.maxentities {
-        bprint!(PRT_FATAL, "AAS_EntityOrigin: entnum %d out of range\n", entnum);
-        VectorClear(origin);
-        return;
-    }
-
-    VectorCopy((*aasworld.entities.add(entnum as usize)).i.origin.as_ptr(), origin);
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn AAS_EntityModelindex(entnum: c_int) -> c_int {
     if entnum < 0 || entnum >= aasworld.maxentities {
         bprint!(PRT_FATAL, "AAS_EntityModelindex: entnum %d out of range\n", entnum);
@@ -205,34 +188,6 @@ pub unsafe extern "C" fn AAS_OriginOfMoverWithModelNum(modelnum: c_int, origin: 
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn AAS_EntitySize(entnum: c_int, mins: *mut f32, maxs: *mut f32) {
-    if aasworld.initialized == 0 {
-        return;
-    }
-
-    if entnum < 0 || entnum >= aasworld.maxentities {
-        bprint!(PRT_FATAL, "AAS_EntitySize: entnum %d out of range\n", entnum);
-        return;
-    }
-
-    let ent = &*aasworld.entities.add(entnum as usize);
-    VectorCopy(ent.i.mins.as_ptr(), mins);
-    VectorCopy(ent.i.maxs.as_ptr(), maxs);
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn AAS_EntityBSPData(entnum: c_int, entdata: *mut bsp_entdata_t) {
-    let ent = &*aasworld.entities.offset(entnum as isize);
-    let entdata = &mut *entdata;
-    VectorCopy(ent.i.origin.as_ptr(), entdata.origin.as_mut_ptr());
-    VectorCopy(ent.i.angles.as_ptr(), entdata.angles.as_mut_ptr());
-    VectorAdd(ent.i.origin.as_ptr(), ent.i.mins.as_ptr(), entdata.absmins.as_mut_ptr());
-    VectorAdd(ent.i.origin.as_ptr(), ent.i.maxs.as_ptr(), entdata.absmaxs.as_mut_ptr());
-    entdata.solid = ent.i.solid;
-    entdata.modelnum = ent.i.modelindex.wrapping_sub(1);
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn AAS_ResetEntityLinks() {
     for i in 0..aasworld.maxentities.max(0) as usize {
         (*aasworld.entities.add(i)).areas = null_mut();
@@ -259,35 +214,6 @@ pub unsafe extern "C" fn AAS_UnlinkInvalidEntities() {
             (*ent).leaves = null_mut();
         }
     }
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn AAS_NearestEntity(origin: *mut f32, modelindex: c_int) -> c_int {
-    let mut dir = [0f32; 3];
-
-    let mut bestentnum = 0;
-    let mut bestdist: f32 = 99999.0;
-    for i in 0..aasworld.maxentities.max(0) {
-        let ent = &*aasworld.entities.add(i as usize);
-        if ent.i.modelindex != modelindex {
-            continue;
-        }
-        VectorSubtract(ent.i.origin.as_ptr(), origin, dir.as_mut_ptr());
-        if c_ftoi(dir[0]).wrapping_abs() < 40 && c_ftoi(dir[1]).wrapping_abs() < 40 {
-            let dist = VectorLength(dir.as_ptr());
-            if dist < bestdist {
-                bestdist = dist;
-                bestentnum = i;
-            }
-        }
-    }
-    bestentnum
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn AAS_BestReachableEntityArea(entnum: c_int) -> c_int {
-    let ent = aasworld.entities.offset(entnum as isize);
-    AAS_BestReachableLinkArea((*ent).areas)
 }
 
 #[no_mangle]

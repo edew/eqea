@@ -819,41 +819,6 @@ pub unsafe extern "C" fn BotGetNextCampSpotGoal(mut num: c_int, goal: *mut bot_g
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn BotFindEntityForLevelItem(li: *mut levelitem_t) {
-    let mut entinfo: aas_entityinfo_t = std::mem::zeroed();
-    let mut dir: vec3_t = [0.0; 3];
-
-    let ic = itemconfig;
-    if itemconfig.is_null() {
-        return;
-    }
-    let mut ent = AAS_NextEntity(0);
-    while ent != 0 {
-        //get the model index of the entity
-        let modelindex = AAS_EntityModelindex(ent);
-        //
-        if modelindex != 0 {
-            //get info about the entity
-            AAS_EntityInfo(ent, &mut entinfo);
-            //if the entity is still moving
-            if !(entinfo.origin[0] != entinfo.lastvisorigin[0]
-                || entinfo.origin[1] != entinfo.lastvisorigin[1]
-                || entinfo.origin[2] != entinfo.lastvisorigin[2])
-                && (*(*ic).iteminfo.offset((*li).iteminfo as isize)).modelindex == modelindex
-            {
-                //check if the entity is very close
-                VectorSubtract((*li).origin.as_ptr(), entinfo.origin.as_ptr(), dir.as_mut_ptr());
-                if VectorLength(dir.as_ptr()) < 30.0 {
-                    //found an entity for this level item
-                    (*li).entitynum = ent;
-                }
-            }
-        }
-        ent = AAS_NextEntity(ent);
-    }
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn BotUpdateEntityItems() {
     let mut dir: vec3_t = [0.0; 3];
     let mut entinfo: aas_entityinfo_t = std::mem::zeroed();

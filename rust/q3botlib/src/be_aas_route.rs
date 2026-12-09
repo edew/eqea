@@ -2,36 +2,22 @@
 //! cluster are kept in per-area routing caches (cluster area cache), travel
 //! times between clusters in per-goal portal caches; both are built on
 //! demand by a flood over the reversed reachabilities and kept in a list
-//! by last use, the oldest freed when memory runs low. Also the route
-//! cache file (maps/<map>.rcd), route prediction, random goal areas and
-//! hide areas. Built with ROUTING_DEBUG on, as the C defines it.
+//! by last use, the oldest freed when memory runs low. Also writing the
+//! route cache file (maps/<map>.rcd) and route prediction. Built with
+//! ROUTING_DEBUG on, as the C defines it.
 //!
 //! Found in the C, and what the port does instead:
-//! - `AAS_ReadRouteCache` reports a bad ident with
-//!   `AAS_Error("%s is not a route cache dump\n")` and no argument for the
-//!   `%s`; the port passes the file name.
-//! - `AAS_ReadCache` reads the first int of each cache in the file as its
-//!   size, but `AAS_WriteRouteCache` writes the caches from their first
-//!   field, the `type` byte (and padding), so the size read is 0 or 1 and
-//!   the C then writes and reads past the block it allocates. The port
-//!   stops at a size smaller than a routing cache: it allocates nothing,
-//!   and `AAS_ReadRouteCache` closes the file and returns qfalse. (So a
-//!   route cache the botlib wrote never loads.)
+//! - `AAS_InitRouting` reads maps/<map>.rcd back (`AAS_ReadRouteCache`),
+//!   but `AAS_ReadCache` reads the first int of each cache in the file as
+//!   its size while `AAS_WriteRouteCache` writes the caches from their
+//!   first field, the `type` byte (and padding): the size read is 0 or 1
+//!   and the C then writes and reads past the block it allocates. A route
+//!   cache the botlib wrote never loads, so the port does not read the
+//!   file (the oracle is patched the same way, q3ref-botlib/ub-patches).
 //! - `AAS_UpdateAreaRoutingCache` keeps the start area's travel times in a
 //!   128-entry local array and indexes it by the number of reversed links
 //!   into the area, which can be more than 128; the port reads 0 (what the
 //!   array holds) for those.
-//! - `AAS_NearestHideArea` indexes `aasworld.areaupdate` by area number,
-//!   but it only has room for the most reachability areas of a cluster
-//!   (AAS_InitRoutingUpdate), so the C writes past it. It also reads
-//!   `aasworld.areatraveltimes[areanum][0]` for an area without
-//!   reachabilities (past the table for the last area) into a field the
-//!   search never uses. The port floods with its own update array of
-//!   `numareas` entries (every field the search reads it sets first, as in
-//!   the C, so the in-bounds result is the same) and does not read the
-//!   unused travel time table. Its static `hidetraveltimes` is allocated
-//!   for the first map's number of areas and cleared for that many of a
-//!   later map's; the port allocates it again when a map has more areas.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
@@ -40,15 +26,14 @@ use std::mem::size_of;
 
 use crate::l_crc::CRC_ProcessString;
 use crate::l_libvar::LibVarValue;
-use crate::l_log::log_write;
-use crate::l_memory::{AvailableMemory, FreeMemory, GetClearedMemory, GetMemory};
+use crate::l_memory::{AvailableMemory, FreeMemory, GetClearedMemory};
 use crate::shared::*;
 use q3shared::c_ftoi;
 
 // defined in other botlib files
-use crate::be_aas_main::{AAS_ProjectPointOntoVector, AAS_Time, aasworld};
-use crate::be_aas_reach::{AAS_AreaCrouch, AAS_AreaDoNotEnter, AAS_AreaGroundFaceArea, AAS_AreaReachability, AAS_AreaSwim};
-use crate::be_aas_sample::{AAS_PointAreaNum, AAS_TraceAreas, AAS_TraceClientBBox};
+use crate::be_aas_main::{AAS_Time, aasworld};
+use crate::be_aas_reach::{AAS_AreaCrouch, AAS_AreaDoNotEnter, AAS_AreaSwim};
+use crate::be_aas_sample::AAS_TraceAreas;
 use crate::be_interface::{Sys_MilliSeconds};
 extern "C" {
     /// be_aas_main.c
@@ -113,11 +98,6 @@ unsafe fn portalcache(i: c_int) -> *mut *mut aas_routingcache_t {
 #[inline]
 fn f2us(f: f32) -> c_ushort {
     c_ftoi(f) as c_ushort
-}
-/// q_shared.h's random()
-#[inline]
-unsafe fn random() -> f32 {
-    (rand() & 0x7fff) as f32 / 0x7fff as f32
 }
 
 #[no_mangle]
@@ -686,27 +666,6 @@ pub unsafe extern "C" fn AAS_InitRoutingUpdate() {
     ) as *mut aas_routingupdate_t;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_CreateAllRoutingCache() {
-    aasworld.initialized = qtrue;
-    bprint!(PRT_MESSAGE, "AAS_CreateAllRoutingCache\n");
-    for i in 1..aasworld.numareas {
-        if AAS_AreaReachability(i) == 0 {
-            continue;
-        }
-        for j in 1..aasworld.numareas {
-            if i == j {
-                continue;
-            }
-            if AAS_AreaReachability(j) == 0 {
-                continue;
-            }
-            let _t = AAS_AreaTravelTimeToGoalArea(i, (*area_at(i)).center.as_mut_ptr(), j, TFL_DEFAULT);
-        }
-    }
-    aasworld.initialized = qfalse;
-}
-
 const RCID: c_int = ((b'C' as c_int) << 24) + ((b'R' as c_int) << 16) + ((b'E' as c_int) << 8) + b'M' as c_int;
 const RCVERSION: c_int = 2;
 
@@ -789,115 +748,6 @@ pub unsafe extern "C" fn AAS_WriteRouteCache() {
     (botimport.FS_FCloseFile.unwrap())(fp);
     bprint!(PRT_MESSAGE, "\nroute cache written to %s\n", filename.as_ptr());
     bprint!(PRT_MESSAGE, "written %d bytes of routing cache\n", totalsize);
-}
-
-/// Null for a size smaller than a routing cache (see the module doc).
-#[no_mangle]
-pub unsafe extern "C" fn AAS_ReadCache(fp: fileHandle_t) -> *mut aas_routingcache_t {
-    let mut size: c_int = 0;
-
-    (botimport.FS_Read.unwrap())(&mut size as *mut c_int as *mut c_void, size_of::<c_int>() as c_int, fp);
-    // the C goes on with any size, writing and reading past a small block
-    if size < size_of::<aas_routingcache_t>() as c_int {
-        return null_mut();
-    }
-    let cache = GetMemory(size as c_ulong) as *mut aas_routingcache_t;
-    (*cache).size = size;
-    (botimport.FS_Read.unwrap())(
-        (cache as *mut c_uchar).add(size_of::<c_int>()) as *mut c_void,
-        (size as usize - size_of::<c_int>()) as c_int,
-        fp,
-    );
-    (*cache).reachabilities = (cache as *mut c_uchar)
-        .add(size_of::<aas_routingcache_t>() - size_of::<c_ushort>())
-        .add((size as usize - size_of::<aas_routingcache_t>() + size_of::<c_ushort>()) / 3 * 2);
-    cache
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn AAS_ReadRouteCache() -> c_int {
-    let mut fp: fileHandle_t = 0;
-    let mut filename = [0 as c_char; MAX_QPATH];
-    let mut routecacheheader: routecacheheader_t = std::mem::zeroed();
-
-    Com_sprintf(filename.as_mut_ptr(), MAX_QPATH as c_int, c"maps/%s.rcd".as_ptr(), aasworld.mapname.as_ptr());
-    (botimport.FS_FOpenFile.unwrap())(filename.as_ptr(), &mut fp, FS_READ);
-    if fp == 0 {
-        return qfalse;
-    }
-    (botimport.FS_Read.unwrap())(
-        &mut routecacheheader as *mut routecacheheader_t as *mut c_void,
-        size_of::<routecacheheader_t>() as c_int,
-        fp,
-    );
-    if routecacheheader.ident != RCID {
-        // the C passes no argument for the %s
-        AAS_Error(c"%s is not a route cache dump\n".as_ptr(), filename.as_ptr());
-        return qfalse;
-    }
-    if routecacheheader.version != RCVERSION {
-        AAS_Error(
-            c"route cache dump has wrong version %d, should be %d".as_ptr(),
-            routecacheheader.version,
-            RCVERSION,
-        );
-        return qfalse;
-    }
-    if routecacheheader.numareas != aasworld.numareas {
-        return qfalse;
-    }
-    if routecacheheader.numclusters != aasworld.numclusters {
-        return qfalse;
-    }
-    if routecacheheader.areacrc
-        != CRC_ProcessString(
-            aasworld.areas as *mut u8,
-            size_of::<aas_area_t>().wrapping_mul(aasworld.numareas as usize) as c_int,
-        ) as c_int
-    {
-        return qfalse;
-    }
-    if routecacheheader.clustercrc
-        != CRC_ProcessString(
-            aasworld.clusters as *mut u8,
-            size_of::<aas_cluster_t>().wrapping_mul(aasworld.numclusters as usize) as c_int,
-        ) as c_int
-    {
-        return qfalse;
-    }
-    //read all the portal cache
-    for _ in 0..routecacheheader.numportalcache {
-        let cache = AAS_ReadCache(fp);
-        if cache.is_null() {
-            (botimport.FS_FCloseFile.unwrap())(fp);
-            return qfalse;
-        }
-        (*cache).next = *portalcache((*cache).areanum);
-        (*cache).prev = null_mut();
-        if !(*portalcache((*cache).areanum)).is_null() {
-            (**portalcache((*cache).areanum)).prev = cache;
-        }
-        *portalcache((*cache).areanum) = cache;
-    }
-    //read all the cluster area cache
-    for _ in 0..routecacheheader.numareacache {
-        let cache = AAS_ReadCache(fp);
-        if cache.is_null() {
-            (botimport.FS_FCloseFile.unwrap())(fp);
-            return qfalse;
-        }
-        let clusterareanum = AAS_ClusterAreaNum((*cache).cluster, (*cache).areanum);
-        let head = clustercache((*cache).cluster, clusterareanum);
-        (*cache).next = *head;
-        (*cache).prev = null_mut();
-        if !(*head).is_null() {
-            (**head).prev = cache;
-        }
-        *head = cache;
-    }
-    //
-    (botimport.FS_FCloseFile.unwrap())(fp);
-    qtrue
 }
 
 const MAX_REACHABILITYPASSAREAS: c_int = 32;
@@ -996,8 +846,6 @@ pub unsafe extern "C" fn AAS_InitRouting() {
     //
     routingcachesize = 0;
     max_routingcachesize = 1024i32.wrapping_mul(c_ftoi(LibVarValue(cs!("max_routingcache"), cs!("4096"))));
-    // read any routing cache if available
-    AAS_ReadRouteCache();
 }
 
 #[no_mangle]
@@ -1619,11 +1467,6 @@ pub unsafe extern "C" fn AAS_PredictRoute(
 }
 
 #[no_mangle]
-pub extern "C" fn AAS_BridgeWalkable(_areanum: c_int) -> c_int {
-    qfalse
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn AAS_ReachabilityFromNum(num: c_int, reach: *mut aas_reachability_s) {
     if aasworld.initialized == 0 {
         memzero(reach);
@@ -1683,255 +1526,4 @@ pub unsafe extern "C" fn AAS_NextModelReachability(mut num: c_int, modelnum: c_i
         }
     }
     0
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn AAS_RandomGoalArea(areanum: c_int, travelflags: c_int, goalareanum: *mut c_int, goalorigin: *mut f32) -> c_int {
-    let mut start = [0f32; 3];
-    let mut end = [0f32; 3];
-
-    //if the area has no reachabilities
-    if AAS_AreaReachability(areanum) == 0 {
-        return qfalse;
-    }
-    //
-    let mut n = c_ftoi(aasworld.numareas as f32 * random());
-    for _ in 0..aasworld.numareas {
-        if n <= 0 {
-            n = 1;
-        }
-        if n >= aasworld.numareas {
-            n = 1;
-        }
-        if AAS_AreaReachability(n) != 0 {
-            let t = AAS_AreaTravelTimeToGoalArea(areanum, (*area_at(areanum)).center.as_mut_ptr(), n, travelflags);
-            //if the goal is reachable
-            if t > 0 {
-                if AAS_AreaSwim(n) != 0 {
-                    *goalareanum = n;
-                    VectorCopy((*area_at(n)).center.as_ptr(), goalorigin);
-                    return qtrue;
-                }
-                VectorCopy((*area_at(n)).center.as_ptr(), start.as_mut_ptr());
-                if AAS_PointAreaNum(start.as_mut_ptr()) == 0 {
-                    log_write(
-                        c"area %d center %f %f %f in solid?".as_ptr(),
-                        n,
-                        start[0] as f64,
-                        start[1] as f64,
-                        start[2] as f64,
-                    );
-                }
-                VectorCopy(start.as_ptr(), end.as_mut_ptr());
-                end[2] -= 300.0;
-                let mut trace = AAS_TraceClientBBox(start.as_mut_ptr(), end.as_mut_ptr(), PRESENCE_CROUCH, -1);
-                if trace.startsolid == 0
-                    && trace.fraction < 1.0
-                    && AAS_PointAreaNum(trace.endpos.as_mut_ptr()) == n
-                    && AAS_AreaGroundFaceArea(n) > 300.0
-                {
-                    *goalareanum = n;
-                    VectorCopy(trace.endpos.as_ptr(), goalorigin);
-                    return qtrue;
-                }
-            }
-        }
-        n += 1;
-    }
-    qfalse
-}
-
-#[no_mangle]
-pub extern "C" fn AAS_AreaVisible(_srcarea: c_int, _destarea: c_int) -> c_int {
-    qfalse
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn DistancePointToLine(v1: *mut f32, v2: *mut f32, point: *mut f32) -> f32 {
-    let mut vec = [0f32; 3];
-    let mut p2 = [0f32; 3];
-
-    AAS_ProjectPointOntoVector(point, v1, v2, p2.as_mut_ptr());
-    VectorSubtract(point, p2.as_ptr(), vec.as_mut_ptr());
-    VectorLength(vec.as_ptr())
-}
-
-/// `hidetraveltimes`, AAS_NearestHideArea's static, and how many areas it
-/// has room for
-static mut hidetraveltimes: *mut c_ushort = null_mut();
-static mut hidetraveltimes_size: c_int = 0;
-/// the port's update array for AAS_NearestHideArea (see the module doc)
-static mut hideupdates: Vec<aas_routingupdate_t> = Vec::new();
-
-#[no_mangle]
-pub unsafe extern "C" fn AAS_NearestHideArea(
-    _srcnum: c_int,
-    origin: *mut f32,
-    areanum: c_int,
-    _enemynum: c_int,
-    enemyorigin: *mut f32,
-    enemyareanum: c_int,
-    travelflags: c_int,
-) -> c_int {
-    let mut v1 = [0f32; 3];
-    let mut v2 = [0f32; 3];
-    let mut p = [0f32; 3];
-
-    //
-    if hidetraveltimes.is_null() {
-        hidetraveltimes = GetClearedMemory(
-            (aasworld.numareas as usize).wrapping_mul(size_of::<c_ushort>()) as c_ulong,
-        ) as *mut c_ushort;
-        hidetraveltimes_size = aasworld.numareas;
-    } else if aasworld.numareas > hidetraveltimes_size {
-        // the C clears past the block here
-        FreeMemory(hidetraveltimes as *mut c_void);
-        hidetraveltimes = GetClearedMemory(
-            (aasworld.numareas as usize).wrapping_mul(size_of::<c_ushort>()) as c_ulong,
-        ) as *mut c_ushort;
-        hidetraveltimes_size = aasworld.numareas;
-    } else {
-        std::ptr::write_bytes(hidetraveltimes, 0, aasworld.numareas.max(0) as usize);
-    }
-    // the update array, one per area (the C uses aasworld.areaupdate)
-    if hideupdates.len() < aasworld.numareas.max(0) as usize {
-        hideupdates.resize(aasworld.numareas as usize, std::mem::zeroed());
-    }
-    let areaupdate = hideupdates.as_mut_ptr();
-    let mut besttraveltime: c_ushort = 0;
-    let mut bestarea: c_int = 0;
-    //assume visible
-    let startVisible = true;
-    //
-    let badtravelflags = !travelflags;
-    //
-    let mut curupdate = areaupdate.offset(areanum as isize);
-    (*curupdate).areanum = areanum;
-    VectorCopy(origin, (*curupdate).start.as_mut_ptr());
-    // aasworld.areatraveltimes[areanum][0] in the C: never read
-    (*curupdate).areatraveltimes = null_mut();
-    (*curupdate).tmptraveltime = 0;
-    //put the area to start with in the current read list
-    (*curupdate).next = null_mut();
-    (*curupdate).prev = null_mut();
-    let mut updateliststart = curupdate;
-    let mut updatelistend = curupdate;
-    //while there are updates in the list
-    while !updateliststart.is_null() {
-        curupdate = updateliststart;
-        //
-        if !(*curupdate).next.is_null() {
-            (*(*curupdate).next).prev = null_mut();
-        } else {
-            updatelistend = null_mut();
-        }
-        updateliststart = (*curupdate).next;
-        //
-        (*curupdate).inlist = qfalse as qboolean;
-        //check all reversed reachability links
-        let numreach = (*settings((*curupdate).areanum)).numreachableareas;
-        let mut reach = reach_at((*settings((*curupdate).areanum)).firstreachablearea);
-        //
-        let mut i = 0;
-        while i < numreach {
-            'reach: {
-                //if an undesired travel type is used
-                if AAS_TravelFlagForType_inline((*reach).traveltype) & badtravelflags != 0 {
-                    break 'reach;
-                }
-                //
-                if AAS_AreaContentsTravelFlags_inline((*reach).areanum) & badtravelflags != 0 {
-                    break 'reach;
-                }
-                //number of the area the reachability leads to
-                let nextareanum = (*reach).areanum;
-                // if this moves us into the enemies area, skip it
-                if nextareanum == enemyareanum {
-                    break 'reach;
-                }
-                //time already travelled plus the traveltime through
-                //the current area plus the travel time from the reachability
-                let mut t = ((*curupdate).tmptraveltime as c_int
-                    + AAS_AreaTravelTime(
-                        (*curupdate).areanum,
-                        (*curupdate).start.as_mut_ptr(),
-                        (*reach).start.as_mut_ptr(),
-                    ) as c_int
-                    + (*reach).traveltime as c_int) as c_ushort;
-
-                //avoid going near the enemy
-                AAS_ProjectPointOntoVector(
-                    enemyorigin,
-                    (*curupdate).start.as_mut_ptr(),
-                    (*reach).end.as_mut_ptr(),
-                    p.as_mut_ptr(),
-                );
-                let mut j = 0;
-                while j < 3 {
-                    if (p[j] > (*curupdate).start[j] && p[j] > (*reach).end[j])
-                        || (p[j] < (*curupdate).start[j] && p[j] < (*reach).end[j])
-                    {
-                        break;
-                    }
-                    j += 1;
-                }
-                if j < 3 {
-                    VectorSubtract(enemyorigin, (*reach).end.as_ptr(), v2.as_mut_ptr());
-                } else {
-                    VectorSubtract(enemyorigin, p.as_ptr(), v2.as_mut_ptr());
-                }
-                let dist2 = VectorLength(v2.as_ptr());
-                //never go through the enemy
-                if dist2 < 40.0 {
-                    break 'reach;
-                }
-                //
-                VectorSubtract(enemyorigin, (*curupdate).start.as_ptr(), v1.as_mut_ptr());
-                let dist1 = VectorLength(v1.as_ptr());
-                //
-                if dist2 < dist1 {
-                    t = f2us(t as f32 + (dist1 - dist2) * 10.0);
-                }
-                // if we weren't visible when starting, make sure we don't move into their view
-                if !startVisible && AAS_AreaVisible(enemyareanum, nextareanum) != 0 {
-                    break 'reach;
-                }
-                //
-                if besttraveltime != 0 && t >= besttraveltime {
-                    break 'reach;
-                }
-                //
-                let ht = hidetraveltimes.offset(nextareanum as isize);
-                if *ht == 0 || *ht > t {
-                    //if the nextarea is not visible from the enemy area
-                    if AAS_AreaVisible(enemyareanum, nextareanum) == 0 {
-                        besttraveltime = t;
-                        bestarea = nextareanum;
-                    }
-                    *ht = t;
-                    let nextupdate = areaupdate.offset(nextareanum as isize);
-                    (*nextupdate).areanum = nextareanum;
-                    (*nextupdate).tmptraveltime = t;
-                    //remember where we entered this area
-                    VectorCopy((*reach).end.as_ptr(), (*nextupdate).start.as_mut_ptr());
-                    //if this update is not in the list yet
-                    if (*nextupdate).inlist == 0 {
-                        //add the new update to the end of the list
-                        (*nextupdate).next = null_mut();
-                        (*nextupdate).prev = updatelistend;
-                        if !updatelistend.is_null() {
-                            (*updatelistend).next = nextupdate;
-                        } else {
-                            updateliststart = nextupdate;
-                        }
-                        updatelistend = nextupdate;
-                        (*nextupdate).inlist = qtrue as qboolean;
-                    }
-                }
-            }
-            i += 1;
-            reach = reach.add(1);
-        }
-    }
-    bestarea
 }

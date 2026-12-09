@@ -1166,25 +1166,6 @@ pub unsafe extern "C" fn BotMoveInDirection(movestate: c_int, dir: *mut f32, spe
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn Intersection(p1: *mut f32, p2: *mut f32, p3: *mut f32, p4: *mut f32, out: *mut f32) -> c_int {
-    let dx1 = *p2 - *p1;
-    let dy1 = *p2.add(1) - *p1.add(1);
-    let dx2 = *p4 - *p3;
-    let dy2 = *p4.add(1) - *p3.add(1);
-
-    let d = dy1 * dx2 - dx1 * dy2;
-    if d != 0.0 {
-        let x1 = *p1.add(1) * dx1 - *p1 * dy1;
-        let x2 = *p3.add(1) * dx2 - *p3 * dy2;
-        *out = c_ftoi((dx1 * x2 - dx2 * x1) / d) as f32;
-        *out.add(1) = c_ftoi((dy1 * x2 - dy2 * x1) / d) as f32;
-        qtrue
-    } else {
-        qfalse
-    }
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn BotCheckBlocked(ms: *mut bot_movestate_t, dir: *mut f32, checkbottom: c_int, result: *mut bot_moveresult_t) {
     let mut mins: vec3_t = [0.0; 3];
     let mut maxs: vec3_t = [0.0; 3];
@@ -1294,28 +1275,6 @@ pub unsafe extern "C" fn BotTravel_Walk(ms: *mut bot_movestate_t, reach: *mut aa
         speed = 400.0;
     }
     //elemantary action move in direction
-    EA_Move((*ms).client, hordir.as_mut_ptr(), speed);
-    VectorCopy(hordir.as_ptr(), result.movedir.as_mut_ptr());
-    //
-    result
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn BotFinishTravel_Walk(ms: *mut bot_movestate_t, reach: *mut aas_reachability_t) -> bot_moveresult_t {
-    let mut hordir: vec3_t = [0.0; 3];
-    let mut result = new_result();
-
-    //go straight to the reachability end
-    hordir[0] = (*reach).end[0] - (*ms).origin[0];
-    hordir[1] = (*reach).end[1] - (*ms).origin[1];
-    hordir[2] = 0.0;
-    let mut dist = VectorNormalize(hordir.as_mut_ptr());
-    //
-    if dist > 100.0 {
-        dist = 100.0;
-    }
-    let speed = 400.0 - (400.0 - 3.0 * dist);
-    //
     EA_Move((*ms).client, hordir.as_mut_ptr(), speed);
     VectorCopy(hordir.as_ptr(), result.movedir.as_mut_ptr());
     //

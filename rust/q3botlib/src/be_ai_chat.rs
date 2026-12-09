@@ -58,7 +58,7 @@ use std::ffi::{c_char, c_int, c_long, c_ulong, c_void, CStr};
 use std::mem::{offset_of, size_of, zeroed};
 
 use crate::l_libvar::{LibVarGetValue, LibVarString, LibVarValue};
-use crate::l_log::{log_write, Log_FilePointer};
+use crate::l_log::log_write;
 use crate::l_memory::{FreeMemory, GetClearedHunkMemory, GetClearedMemory};
 use crate::l_precomp::*;
 use crate::l_script::StripDoubleQuotes;
@@ -493,28 +493,6 @@ pub unsafe extern "C" fn StringReplaceWords(string: *mut c_char, synonym: *mut c
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn BotDumpSynonymList(synlist: *mut bot_synonymlist_t) {
-    let fp = Log_FilePointer();
-    if fp.is_null() {
-        return;
-    }
-    let mut syn = synlist;
-    while !syn.is_null() {
-        fprintf(fp, c"%ld : [".as_ptr(), (*syn).context as c_long);
-        let mut synonym = (*syn).firstsynonym;
-        while !synonym.is_null() {
-            fprintf(fp, c"(\"%s\", %1.2f)".as_ptr(), (*synonym).string, (*synonym).weight as f64);
-            if !(*synonym).next.is_null() {
-                fprintf(fp, c", ".as_ptr());
-            }
-            synonym = (*synonym).next;
-        }
-        fprintf(fp, c"]\n".as_ptr());
-        syn = (*syn).next;
-    }
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn BotLoadSynonyms(filename: *mut c_char) -> *mut bot_synonymlist_t {
     let mut contextlevel: c_int;
     let mut numsynonyms: c_int;
@@ -846,29 +824,6 @@ pub unsafe extern "C" fn BotLoadChatMessage(source: *mut source_t, chatmessagest
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn BotDumpRandomStringList(randomlist: *mut bot_randomlist_t) {
-    let fp = Log_FilePointer();
-    if fp.is_null() {
-        return;
-    }
-    let mut random = randomlist;
-    while !random.is_null() {
-        fprintf(fp, c"%s = {".as_ptr(), (*random).string);
-        let mut rs = (*random).firstrandomstring;
-        while !rs.is_null() {
-            fprintf(fp, c"\"%s\"".as_ptr(), (*rs).string);
-            if !(*rs).next.is_null() {
-                fprintf(fp, c", ".as_ptr());
-            } else {
-                fprintf(fp, c"}\n".as_ptr());
-            }
-            rs = (*rs).next;
-        }
-        random = (*random).next;
-    }
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn BotLoadRandomStrings(filename: *mut c_char) -> *mut bot_randomlist_t {
     let mut ptr: *mut c_char = null_mut();
     let mut chatmessagestring = [0 as c_char; MSG_SIZE];
@@ -974,39 +929,6 @@ pub unsafe extern "C" fn RandomString(name: *mut c_char) -> *mut c_char {
         random = (*random).next;
     }
     null_mut()
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn BotDumpMatchTemplates(matches: *mut bot_matchtemplate_t) {
-    let fp = Log_FilePointer();
-    if fp.is_null() {
-        return;
-    }
-    let mut mt = matches;
-    while !mt.is_null() {
-        fprintf(fp, c"{ ".as_ptr());
-        let mut mp = (*mt).first;
-        while !mp.is_null() {
-            if (*mp).type_ == MT_STRING {
-                let mut ms = (*mp).firststring;
-                while !ms.is_null() {
-                    fprintf(fp, c"\"%s\"".as_ptr(), (*ms).string);
-                    if !(*ms).next.is_null() {
-                        fprintf(fp, c"|".as_ptr());
-                    }
-                    ms = (*ms).next;
-                }
-            } else if (*mp).type_ == MT_VARIABLE {
-                fprintf(fp, c"%d".as_ptr(), (*mp).variable);
-            }
-            if !(*mp).next.is_null() {
-                fprintf(fp, c", ".as_ptr());
-            }
-            mp = (*mp).next;
-        }
-        fprintf(fp, c" = (%d, %d);}\n".as_ptr(), (*mt).type_, (*mt).subtype);
-        mt = (*mt).next;
-    }
 }
 
 #[no_mangle]
@@ -1462,69 +1384,6 @@ pub unsafe extern "C" fn BotCheckReplyChatIntegrety(replychat: *mut bot_replycha
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn BotDumpReplyChat(replychat: *mut bot_replychat_t) {
-    let fp = Log_FilePointer();
-    if fp.is_null() {
-        return;
-    }
-    fprintf(fp, c"BotDumpReplyChat:\n".as_ptr());
-    let mut rp = replychat;
-    while !rp.is_null() {
-        fprintf(fp, c"[".as_ptr());
-        let mut key = (*rp).keys;
-        while !key.is_null() {
-            let f = (*key).flags;
-            if f & RCKFL_AND != 0 {
-                fprintf(fp, c"&".as_ptr());
-            } else if f & RCKFL_NOT != 0 {
-                fprintf(fp, c"!".as_ptr());
-            }
-            //
-            if f & RCKFL_NAME != 0 {
-                fprintf(fp, c"name".as_ptr());
-            } else if f & RCKFL_GENDERFEMALE != 0 {
-                fprintf(fp, c"female".as_ptr());
-            } else if f & RCKFL_GENDERMALE != 0 {
-                fprintf(fp, c"male".as_ptr());
-            } else if f & RCKFL_GENDERLESS != 0 {
-                fprintf(fp, c"it".as_ptr());
-            } else if f & RCKFL_VARIABLES != 0 {
-                fprintf(fp, c"(".as_ptr());
-                let mut mp = (*key).match_;
-                while !mp.is_null() {
-                    if (*mp).type_ == MT_STRING {
-                        fprintf(fp, c"\"%s\"".as_ptr(), (*(*mp).firststring).string);
-                    } else {
-                        fprintf(fp, c"%d".as_ptr(), (*mp).variable);
-                    }
-                    if !(*mp).next.is_null() {
-                        fprintf(fp, c", ".as_ptr());
-                    }
-                    mp = (*mp).next;
-                }
-                fprintf(fp, c")".as_ptr());
-            } else if f & RCKFL_STRING != 0 {
-                fprintf(fp, c"\"%s\"".as_ptr(), (*key).string);
-            }
-            if !(*key).next.is_null() {
-                fprintf(fp, c", ".as_ptr());
-            } else {
-                fprintf(fp, c"] = %1.0f\n".as_ptr(), (*rp).priority as f64);
-            }
-            key = (*key).next;
-        }
-        fprintf(fp, c"{\n".as_ptr());
-        let mut cm = (*rp).firstchatmessage;
-        while !cm.is_null() {
-            fprintf(fp, c"\t\"%s\";\n".as_ptr(), (*cm).chatmessage);
-            cm = (*cm).next;
-        }
-        fprintf(fp, c"}\n".as_ptr());
-        rp = (*rp).next;
-    }
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn BotFreeReplyChat(replychat: *mut bot_replychat_t) {
     let mut rp = replychat;
     while !rp.is_null() {
@@ -1813,25 +1672,6 @@ pub unsafe extern "C" fn BotLoadReplyChat(filename: *mut c_char) -> *mut bot_rep
     }
     //
     replychatlist
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn BotDumpInitialChat(chat: *mut bot_chat_t) {
-    log_write(c"{".as_ptr());
-    let mut t = (*chat).types;
-    while !t.is_null() {
-        log_write(c" type \"%s\"".as_ptr(), (*t).name.as_ptr());
-        log_write(c" {".as_ptr());
-        log_write(c"  numchatmessages = %d".as_ptr(), (*t).numchatmessages);
-        let mut m = (*t).firstchatmessage;
-        while !m.is_null() {
-            log_write(c"  \"%s\"".as_ptr(), (*m).chatmessage);
-            m = (*m).next;
-        }
-        log_write(c" }".as_ptr());
-        t = (*t).next;
-    }
-    log_write(c"}".as_ptr());
 }
 
 #[no_mangle]
@@ -2327,54 +2167,6 @@ pub unsafe extern "C" fn BotInitialChat(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn BotPrintReplyChatKeys(replychat: *mut bot_replychat_t) {
-    bprint!(PRT_MESSAGE, "[");
-    let mut key = (*replychat).keys;
-    while !key.is_null() {
-        let f = (*key).flags;
-        if f & RCKFL_AND != 0 {
-            bprint!(PRT_MESSAGE, "&");
-        } else if f & RCKFL_NOT != 0 {
-            bprint!(PRT_MESSAGE, "!");
-        }
-        //
-        if f & RCKFL_NAME != 0 {
-            bprint!(PRT_MESSAGE, "name");
-        } else if f & RCKFL_GENDERFEMALE != 0 {
-            bprint!(PRT_MESSAGE, "female");
-        } else if f & RCKFL_GENDERMALE != 0 {
-            bprint!(PRT_MESSAGE, "male");
-        } else if f & RCKFL_GENDERLESS != 0 {
-            bprint!(PRT_MESSAGE, "it");
-        } else if f & RCKFL_VARIABLES != 0 {
-            bprint!(PRT_MESSAGE, "(");
-            let mut mp = (*key).match_;
-            while !mp.is_null() {
-                if (*mp).type_ == MT_STRING {
-                    bprint!(PRT_MESSAGE, "\"%s\"", (*(*mp).firststring).string);
-                } else {
-                    bprint!(PRT_MESSAGE, "%d", (*mp).variable);
-                }
-                if !(*mp).next.is_null() {
-                    bprint!(PRT_MESSAGE, ", ");
-                }
-                mp = (*mp).next;
-            }
-            bprint!(PRT_MESSAGE, ")");
-        } else if f & RCKFL_STRING != 0 {
-            bprint!(PRT_MESSAGE, "\"%s\"", (*key).string);
-        }
-        if !(*key).next.is_null() {
-            bprint!(PRT_MESSAGE, ", ");
-        } else {
-            bprint!(PRT_MESSAGE, "] = %1.0f\n", (*replychat).priority as f64);
-        }
-        key = (*key).next;
-    }
-    bprint!(PRT_MESSAGE, "{\n");
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn BotReplyChat(
     chatstate: c_int,
     message: *mut c_char,
@@ -2585,19 +2377,6 @@ pub unsafe extern "C" fn BotSetChatName(chatstate: c_int, name: *mut c_char, cli
     (*cs).name = [0; 32];
     strncpy((*cs).name.as_mut_ptr(), name, (*cs).name.len());
     (*cs).name[31] = 0;
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn BotResetChatAI() {
-    let mut rchat = replychats;
-    while !rchat.is_null() {
-        let mut m = (*rchat).firstchatmessage;
-        while !m.is_null() {
-            (*m).time = 0.0;
-            m = (*m).next;
-        }
-        rchat = (*rchat).next;
-    }
 }
 
 #[no_mangle]

@@ -16,13 +16,6 @@ const HUNK_ID: c_ulong = 0x87654321;
 const MEM_HEADER_SIZE: usize = std::mem::size_of::<memheader_t>();
 
 #[no_mangle]
-pub static mut allocatedmemory: c_int = 0;
-#[no_mangle]
-pub static mut totalmemorysize: c_int = 0;
-#[no_mangle]
-pub static mut numblocks: c_int = 0;
-
-#[no_mangle]
 pub unsafe extern "C" fn GetMemory(size: c_ulong) -> *mut c_void {
     let ptr = (botimport.GetMemory.unwrap())((size as usize + MEM_HEADER_SIZE) as c_int);
     if ptr.is_null() {

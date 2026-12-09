@@ -156,21 +156,3 @@ pub unsafe extern "C" fn LibVarSet(var_name: *mut c_char, value: *mut c_char) {
     //variable is modified
     (*v).modified = qtrue as qboolean;
 }
-
-#[no_mangle]
-pub unsafe extern "C" fn LibVarChanged(var_name: *mut c_char) -> qboolean {
-    let v = LibVarGet(var_name);
-    if !v.is_null() {
-        (*v).modified
-    } else {
-        qfalse as qboolean
-    }
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn LibVarSetNotModified(var_name: *mut c_char) {
-    let v = LibVarGet(var_name);
-    if !v.is_null() {
-        (*v).modified = qfalse as qboolean;
-    }
-}

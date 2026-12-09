@@ -11,7 +11,7 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 #![allow(non_snake_case, clippy::missing_safety_doc)]
 
-use std::ffi::{c_char, c_int, c_long, c_ulong, c_ushort, c_void};
+use std::ffi::{c_char, c_int, c_ulong, c_ushort, c_void};
 
 #[repr(C)]
 pub struct Layout {
@@ -46,9 +46,7 @@ extern "C" {
 
     // l_crc.c
     pub fn ref_CRC_ProcessString(data: *mut u8, length: c_int) -> c_ushort;
-    pub fn ref_CRC_ContinueProcessString(crc: *mut c_ushort, data: *mut c_char, length: c_int);
     pub fn ref_CRC_Init(crc: *mut c_ushort);
-    pub fn ref_CRC_ProcessByte(crc: *mut c_ushort, data: u8);
     pub fn ref_CRC_Value(crc: c_ushort) -> c_ushort;
 
     // l_libvar.c
@@ -61,8 +59,6 @@ extern "C" {
     pub fn ref_LibVarValue(name: *mut c_char, value: *mut c_char) -> f32;
     pub fn ref_LibVarString(name: *mut c_char, value: *mut c_char) -> *mut c_char;
     pub fn ref_LibVarSet(name: *mut c_char, value: *mut c_char);
-    pub fn ref_LibVarChanged(name: *mut c_char) -> c_int;
-    pub fn ref_LibVarSetNotModified(name: *mut c_char);
     pub static mut ref_libvarlist: *mut c_void;
 
     // l_memory.c
@@ -79,54 +75,27 @@ extern "C" {
     pub fn ref_FreeScript(script: *mut c_void);
     pub fn ref_PS_SetBaseFolder(path: *mut c_char);
     pub fn ref_PS_ReadToken(script: *mut c_void, token: *mut c_void) -> c_int;
-    pub fn ref_PS_ExpectTokenString(script: *mut c_void, string: *mut c_char) -> c_int;
     pub fn ref_PS_ExpectTokenType(script: *mut c_void, type_: c_int, subtype: c_int, token: *mut c_void) -> c_int;
-    pub fn ref_PS_ExpectAnyToken(script: *mut c_void, token: *mut c_void) -> c_int;
-    pub fn ref_PS_CheckTokenString(script: *mut c_void, string: *mut c_char) -> c_int;
-    pub fn ref_PS_CheckTokenType(script: *mut c_void, type_: c_int, subtype: c_int, token: *mut c_void) -> c_int;
-    pub fn ref_PS_SkipUntilString(script: *mut c_void, string: *mut c_char) -> c_int;
-    pub fn ref_PS_UnreadLastToken(script: *mut c_void);
-    pub fn ref_PS_UnreadToken(script: *mut c_void, token: *mut c_void);
-    pub fn ref_PS_NextWhiteSpaceChar(script: *mut c_void) -> c_char;
-    pub fn ref_PS_ReadLiteral(script: *mut c_void, token: *mut c_void) -> c_int;
     pub fn ref_StripDoubleQuotes(string: *mut c_char);
     pub fn ref_StripSingleQuotes(string: *mut c_char);
-    pub fn ref_ReadSignedInt(script: *mut c_void) -> c_long;
     pub fn ref_SetScriptFlags(script: *mut c_void, flags: c_int);
-    pub fn ref_GetScriptFlags(script: *mut c_void) -> c_int;
-    pub fn ref_ResetScript(script: *mut c_void);
     pub fn ref_EndOfScript(script: *mut c_void) -> c_int;
-    pub fn ref_NumLinesCrossed(script: *mut c_void) -> c_int;
-    pub fn ref_ScriptSkipTo(script: *mut c_void, value: *mut c_char) -> c_int;
-    pub fn ref_PunctuationFromNum(script: *mut c_void, num: c_int) -> *mut c_char;
     pub fn ref_SetScriptPunctuations(script: *mut c_void, p: *mut c_void);
     pub static mut ref_basefolder: [c_char; 64];
-}
-
-// ReadSignedFloat returns a long double (in st0), which Rust cannot
-// declare: src/import.c's bt_ref_ReadSignedFloat stores it.
-extern "C" {
-    pub fn bt_ref_ReadSignedFloat(script: *mut c_void, out: *mut u8);
 }
 
 extern "C" {
     // l_precomp.c
     pub fn ref_LoadSourceFile(filename: *const c_char) -> *mut c_void;
-    pub fn ref_LoadSourceMemory(ptr: *mut c_char, length: c_int, name: *mut c_char) -> *mut c_void;
     pub fn ref_FreeSource(source: *mut c_void);
     pub fn ref_PC_ReadToken(source: *mut c_void, token: *mut c_void) -> c_int;
     pub fn ref_PC_ExpectTokenString(source: *mut c_void, string: *mut c_char) -> c_int;
     pub fn ref_PC_ExpectTokenType(source: *mut c_void, type_: c_int, subtype: c_int, token: *mut c_void) -> c_int;
     pub fn ref_PC_ExpectAnyToken(source: *mut c_void, token: *mut c_void) -> c_int;
     pub fn ref_PC_CheckTokenString(source: *mut c_void, string: *mut c_char) -> c_int;
-    pub fn ref_PC_CheckTokenType(source: *mut c_void, type_: c_int, subtype: c_int, token: *mut c_void) -> c_int;
-    pub fn ref_PC_SkipUntilString(source: *mut c_void, string: *mut c_char) -> c_int;
     pub fn ref_PC_UnreadLastToken(source: *mut c_void);
-    pub fn ref_PC_SetIncludePath(source: *mut c_void, path: *mut c_char);
     pub fn ref_PC_SetBaseFolder(path: *mut c_char);
-    pub fn ref_PC_AddDefine(source: *mut c_void, string: *mut c_char) -> c_int;
     pub fn ref_PC_AddGlobalDefine(string: *mut c_char) -> c_int;
-    pub fn ref_PC_RemoveGlobalDefine(name: *mut c_char) -> c_int;
     pub fn ref_PC_RemoveAllGlobalDefines();
     pub fn ref_PC_LoadSourceHandle(filename: *const c_char) -> c_int;
     pub fn ref_PC_FreeSourceHandle(handle: c_int) -> c_int;
@@ -137,5 +106,4 @@ extern "C" {
 
     // l_struct.c
     pub fn ref_ReadStructure(source: *mut c_void, def: *mut c_void, structure: *mut c_char) -> c_int;
-    pub fn ref_WriteStructure(fp: *mut c_void, def: *mut c_void, structure: *mut c_char) -> c_int;
 }

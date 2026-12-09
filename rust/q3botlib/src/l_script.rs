@@ -26,15 +26,9 @@
 //!   finds no punctuation for them, and skips them when building a table.
 //! - `StripDoubleQuotes`/`StripSingleQuotes` read the byte before an empty
 //!   string; the port leaves an empty string alone.
-//!
-//! - `PS_NextWhiteSpaceChar` steps while `whitespace_p != endwhitespace_p`.
-//!   A read that fails at the end of the script moves `whitespace_p` there
-//!   but leaves `endwhitespace_p` before it (or NULL), so the C then walks
-//!   past the buffer. The port returns 0 unless `whitespace_p` is before
-//!   `endwhitespace_p`.
 //! - With SCFL_PRIMITIVE, `PS_ReadPrimitive` at a ';' returns an empty
-//!   token without moving on, so a loop of reads (`PS_SkipUntilString`,
-//!   a caller reading to the end) never ends. The port does the same.
+//!   token without moving on, so a loop of reads to the end never ends.
+//!   The port does the same.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
@@ -168,18 +162,6 @@ pub unsafe extern "C" fn PS_CreatePunctuationTable(script: *mut script_t, punctu
             }
         }
     }
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn PunctuationFromNum(script: *mut script_t, num: c_int) -> *mut c_char {
-    let mut i = 0usize;
-    while !(*(*script).punctuations.add(i)).p.is_null() {
-        if (*(*script).punctuations.add(i)).n == num {
-            return (*(*script).punctuations.add(i)).p;
-        }
-        i += 1;
-    }
-    cs!("unkown punctuation")
 }
 
 unsafe extern "C" fn script_error_v(script: *mut script_t, str_: *const c_char, ap: VaList) {
@@ -641,47 +623,6 @@ pub unsafe extern "C" fn PS_ReadNumber(script: *mut script_t, token: *mut token_
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn PS_ReadLiteral(script: *mut script_t, token: *mut token_t) -> c_int {
-    let t = &mut *token;
-    t.type_ = TT_LITERAL;
-    //first quote
-    t.string[0] = *(*script).script_p;
-    (*script).script_p = (*script).script_p.add(1);
-    //check for end of file
-    if *(*script).script_p == 0 {
-        script_error(script, c"end of file before trailing '".as_ptr());
-        return 0;
-    }
-    //if it is an escape character
-    if *(*script).script_p == ch(b'\\') {
-        if PS_ReadEscapeCharacter(script, &mut t.string[1]) == 0 {
-            return 0;
-        }
-    } else {
-        t.string[1] = *(*script).script_p;
-        (*script).script_p = (*script).script_p.add(1);
-    }
-    //check for trailing quote
-    if *(*script).script_p != ch(b'\'') {
-        script_warning(script, c"too many characters in literal, ignored".as_ptr());
-        while *(*script).script_p != 0 && *(*script).script_p != ch(b'\'') && *(*script).script_p != ch(b'\n') {
-            (*script).script_p = (*script).script_p.add(1);
-        }
-        if *(*script).script_p == ch(b'\'') {
-            (*script).script_p = (*script).script_p.add(1);
-        }
-    }
-    //store the trailing quote
-    t.string[2] = *(*script).script_p;
-    (*script).script_p = (*script).script_p.add(1);
-    //store trailing zero to end the string
-    t.string[3] = 0;
-    //the sub type is the integer literal value
-    t.subtype = t.string[1] as c_int;
-    1
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn PS_ReadPunctuation(script: *mut script_t, token: *mut token_t) -> c_int {
     let Some(s) = slot(*(*script).script_p) else { return 0 };
     let mut punc = *(*script).punctuationtable.add(s);
@@ -797,20 +738,6 @@ pub unsafe extern "C" fn PS_ReadToken(script: *mut script_t, token: *mut token_t
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn PS_ExpectTokenString(script: *mut script_t, string: *mut c_char) -> c_int {
-    let mut token: token_t = std::mem::zeroed();
-    if PS_ReadToken(script, &mut token) == 0 {
-        script_error(script, c"couldn't find expected %s".as_ptr(), string);
-        return 0;
-    }
-    if strcmp(token.string.as_ptr(), string) != 0 {
-        script_error(script, c"expected %s, found %s".as_ptr(), string, token.string.as_ptr());
-        return 0;
-    }
-    1
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn PS_ExpectTokenType(script: *mut script_t, type_: c_int, subtype: c_int, token: *mut token_t) -> c_int {
     let mut str_ = [0 as c_char; MAX_TOKEN_U];
     let s = str_.as_mut_ptr();
@@ -886,82 +813,6 @@ pub unsafe extern "C" fn PS_ExpectTokenType(script: *mut script_t, type_: c_int,
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn PS_ExpectAnyToken(script: *mut script_t, token: *mut token_t) -> c_int {
-    if PS_ReadToken(script, token) == 0 {
-        script_error(script, c"couldn't read expected token".as_ptr());
-        0
-    } else {
-        1
-    }
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn PS_CheckTokenString(script: *mut script_t, string: *mut c_char) -> c_int {
-    let mut tok: token_t = std::mem::zeroed();
-    if PS_ReadToken(script, &mut tok) == 0 {
-        return 0;
-    }
-    //if the token is available
-    if strcmp(tok.string.as_ptr(), string) == 0 {
-        return 1;
-    }
-    //token not available
-    (*script).script_p = (*script).lastscript_p;
-    0
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn PS_CheckTokenType(script: *mut script_t, type_: c_int, subtype: c_int, token: *mut token_t) -> c_int {
-    let mut tok: token_t = std::mem::zeroed();
-    if PS_ReadToken(script, &mut tok) == 0 {
-        return 0;
-    }
-    //if the type matches
-    if tok.type_ == type_ && (tok.subtype & subtype) == subtype {
-        *token = tok;
-        return 1;
-    }
-    //token is not available
-    (*script).script_p = (*script).lastscript_p;
-    0
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn PS_SkipUntilString(script: *mut script_t, string: *mut c_char) -> c_int {
-    let mut token: token_t = std::mem::zeroed();
-    while PS_ReadToken(script, &mut token) != 0 {
-        if strcmp(token.string.as_ptr(), string) == 0 {
-            return 1;
-        }
-    }
-    0
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn PS_UnreadLastToken(script: *mut script_t) {
-    (*script).tokenavailable = 1;
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn PS_UnreadToken(script: *mut script_t, token: *mut token_t) {
-    (*script).token = *token;
-    (*script).tokenavailable = 1;
-}
-
-/// returns the next character of the read white space, returns NULL if none
-#[no_mangle]
-pub unsafe extern "C" fn PS_NextWhiteSpaceChar(script: *mut script_t) -> c_char {
-    // `!=` in the C (see the module doc)
-    if !(*script).whitespace_p.is_null() && (*script).whitespace_p < (*script).endwhitespace_p {
-        let c = *(*script).whitespace_p;
-        (*script).whitespace_p = (*script).whitespace_p.add(1);
-        c
-    } else {
-        0
-    }
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn StripDoubleQuotes(string: *mut c_char) {
     if *string == ch(b'"') {
         std::ptr::copy(string.add(1), string, strlen(string));
@@ -985,89 +836,15 @@ pub unsafe extern "C" fn StripSingleQuotes(string: *mut c_char) {
     }
 }
 
-/// Returns a `long double`, which Rust cannot return the C way (in st0),
-/// so this one is not exported: nothing outside l_script.c calls it.
-pub unsafe fn ReadSignedFloat(script: *mut script_t) -> LongDouble {
-    let mut token: token_t = std::mem::zeroed();
-    let mut sign = LongDouble::from_i64(1);
-
-    PS_ExpectAnyToken(script, &mut token);
-    if strcmp(token.string.as_ptr(), c"-".as_ptr()) == 0 {
-        sign = LongDouble::from_i64(-1);
-        PS_ExpectTokenType(script, TT_NUMBER, 0, &mut token);
-    } else if token.type_ != TT_NUMBER {
-        script_error(script, c"expected float value, found %s\n".as_ptr(), token.string.as_ptr());
-    }
-    sign.mul(token.floatvalue)
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn ReadSignedInt(script: *mut script_t) -> c_long {
-    let mut token: token_t = std::mem::zeroed();
-    let mut sign: c_long = 1;
-
-    PS_ExpectAnyToken(script, &mut token);
-    if strcmp(token.string.as_ptr(), c"-".as_ptr()) == 0 {
-        sign = -1;
-        PS_ExpectTokenType(script, TT_NUMBER, TT_INTEGER, &mut token);
-    } else if token.type_ != TT_NUMBER || token.subtype == TT_FLOAT {
-        script_error(script, c"expected integer value, found %s\n".as_ptr(), token.string.as_ptr());
-    }
-    (sign as c_ulong).wrapping_mul(token.intvalue) as c_long
-}
-
 #[no_mangle]
 pub unsafe extern "C" fn SetScriptFlags(script: *mut script_t, flags: c_int) {
     (*script).flags = flags;
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn GetScriptFlags(script: *mut script_t) -> c_int {
-    (*script).flags
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn ResetScript(script: *mut script_t) {
-    //pointer in script buffer
-    (*script).script_p = (*script).buffer;
-    //pointer in script buffer before reading token
-    (*script).lastscript_p = (*script).buffer;
-    //begin of white space
-    (*script).whitespace_p = null_mut();
-    //end of white space
-    (*script).endwhitespace_p = null_mut();
-    //set if there's a token available in script->token
-    (*script).tokenavailable = 0;
-    (*script).line = 1;
-    (*script).lastline = 1;
-    //clear the saved token
-    memzero(addr_of_mut!((*script).token));
 }
 
 /// returns true if at the end of the script
 #[no_mangle]
 pub unsafe extern "C" fn EndOfScript(script: *mut script_t) -> c_int {
     ((*script).script_p >= (*script).end_p) as c_int
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn NumLinesCrossed(script: *mut script_t) -> c_int {
-    (*script).line.wrapping_sub((*script).lastline)
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn ScriptSkipTo(script: *mut script_t, value: *mut c_char) -> c_int {
-    let firstchar = *value;
-    let len = strlen(value);
-    loop {
-        if PS_ReadWhiteSpace(script) == 0 {
-            return 0;
-        }
-        if *(*script).script_p == firstchar && strncmp((*script).script_p, value, len) == 0 {
-            return 1;
-        }
-        (*script).script_p = (*script).script_p.add(1);
-    }
 }
 
 /// A new script_t with its text after it in one cleared block.

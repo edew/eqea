@@ -7,14 +7,14 @@
 
 mod common;
 
-use std::ffi::{c_char, c_int, c_long, c_ulong, c_ushort, c_void};
+use std::ffi::{c_char, c_int, c_ulong, c_ushort, c_void};
 use std::ptr::null_mut;
 
 use common::*;
 use proptest::prelude::*;
 use q3botlib::l_crc::*;
 use q3botlib::l_libvar::*;
-use q3botlib::l_log::{Log_Close, Log_FilePointer, Log_Flush, Log_Open, Log_Shutdown};
+use q3botlib::l_log::{Log_Close, Log_Open, Log_Shutdown};
 use q3botlib::l_memory::*;
 use q3botlib::l_precomp::*;
 use q3botlib::l_script::*;
@@ -82,30 +82,18 @@ fn layouts() {
 proptest! {
     #![proptest_config(cfg(256))]
     #[test]
-    fn crc(data in prop::collection::vec(any::<u8>(), 0..300), start in any::<u16>(), len in -2i32..310) {
+    fn crc(data in prop::collection::vec(any::<u8>(), 0..300), start in any::<u16>()) {
         let _g = lock();
         unsafe {
             let mut d1 = data.clone();
             let mut d2 = data.clone();
             let n = d1.len() as c_int;
             prop_assert_eq!(CRC_ProcessString(d1.as_mut_ptr(), n), cref::ref_CRC_ProcessString(d2.as_mut_ptr(), n));
-            let len = len.min(n);
-            // bytes from 0x80 index before the C's table (signed char): the
-            // port reads entry 0 there, so only ASCII is compared
-            let mut d1: Vec<u8> = data.iter().map(|b| b & 0x7f).collect();
-            let mut d2 = d1.clone();
             let (mut a, mut b): (c_ushort, c_ushort) = (start, start);
-            CRC_ContinueProcessString(&mut a, d1.as_mut_ptr() as *mut c_char, len);
-            cref::ref_CRC_ContinueProcessString(&mut b, d2.as_mut_ptr() as *mut c_char, len);
-            prop_assert_eq!(a, b);
-            let (mut a, mut b): (c_ushort, c_ushort) = (0, 0);
             CRC_Init(&mut a);
             cref::ref_CRC_Init(&mut b);
-            for &x in &data {
-                CRC_ProcessByte(&mut a, x);
-                cref::ref_CRC_ProcessByte(&mut b, x);
-            }
-            prop_assert_eq!(CRC_Value(a), cref::ref_CRC_Value(b));
+            prop_assert_eq!(a, b);
+            prop_assert_eq!(CRC_Value(start), cref::ref_CRC_Value(start));
         }
     }
 }
@@ -151,8 +139,6 @@ enum LvOp {
     Get(usize),
     GetString(usize),
     GetValue(usize),
-    Changed(usize),
-    NotModified(usize),
     StringValue(String),
 }
 
@@ -165,9 +151,7 @@ fn lv_op() -> impl Strategy<Value = LvOp> {
         (n.clone(), libvar_string()).prop_map(|(a, b)| LvOp::Set(a, b)),
         n.clone().prop_map(LvOp::Get),
         n.clone().prop_map(LvOp::GetString),
-        n.clone().prop_map(LvOp::GetValue),
-        n.clone().prop_map(LvOp::Changed),
-        n.prop_map(LvOp::NotModified),
+        n.prop_map(LvOp::GetValue),
         libvar_string().prop_map(LvOp::StringValue),
     ]
 }
@@ -251,24 +235,6 @@ unsafe fn run_libvar(port: bool, ops: &[LvOp]) -> Vec<String> {
                     cref::ref_LibVarGetValue(n.as_ptr() as _)
                 };
                 format!("{:08x}", v.to_bits())
-            }
-            LvOp::Changed(i) => {
-                let n = cstr(LV_NAMES[*i]);
-                let v = if port {
-                    LibVarChanged(n.as_ptr() as _)
-                } else {
-                    cref::ref_LibVarChanged(n.as_ptr() as _) as _
-                };
-                format!("{v}")
-            }
-            LvOp::NotModified(i) => {
-                let n = cstr(LV_NAMES[*i]);
-                if port {
-                    LibVarSetNotModified(n.as_ptr() as _)
-                } else {
-                    cref::ref_LibVarSetNotModified(n.as_ptr() as _)
-                }
-                String::new()
             }
             LvOp::StringValue(s) => {
                 let s = cstr(s);
@@ -383,15 +349,10 @@ fn memory_bad_free() {
 extern "C" {
     #[link_name = "Log_Write"]
     fn port_Log_Write(fmt: *const c_char, ...);
-    #[link_name = "Log_WriteTimeStamped"]
-    fn port_Log_WriteTimeStamped(fmt: *const c_char, ...);
     fn ref_Log_Open(filename: *mut c_char);
     fn ref_Log_Close();
     fn ref_Log_Shutdown();
     fn ref_Log_Write(fmt: *const c_char, ...);
-    fn ref_Log_WriteTimeStamped(fmt: *const c_char, ...);
-    fn ref_Log_FilePointer() -> *mut c_void;
-    fn ref_Log_Flush();
 }
 
 unsafe fn run_log(port: bool, path: &std::path::Path) -> (String, Vec<u8>) {
@@ -403,26 +364,18 @@ unsafe fn run_log(port: bool, path: &std::path::Path) -> (String, Vec<u8>) {
     let mut out = String::new();
     // "log" off: Log_Open does nothing
     if port { Log_Open(cp) } else { ref_Log_Open(cp) }
-    let fp = if port { Log_FilePointer() } else { ref_Log_FilePointer() as _ };
-    out += &format!("open with log off: {}\n", fp.is_null());
+    if port { port_Log_Write(c"while off".as_ptr()) } else { ref_Log_Write(c"while off".as_ptr()) }
     if port { LibVarSet(log, one) } else { cref::ref_LibVarSet(log, one) }
     if port { Log_Open(empty) } else { ref_Log_Open(empty) }
     if port { Log_Open(cp) } else { ref_Log_Open(cp) }
     if port { Log_Open(cp) } else { ref_Log_Open(cp) }
-    let fp = if port { Log_FilePointer() } else { ref_Log_FilePointer() as _ };
-    out += &format!("open: {}\n", fp.is_null());
-    for t in [0.0f32, 59.99, 3600.5, 12345.678, -1.5, 1e9] {
-        q3botlib::be_interface::botlibglobals.time = t;
-        *(std::ptr::addr_of_mut!(cref::ref_botlibglobals) as *mut botlib_globals_t) = q3botlib::be_interface::botlibglobals;
+    for (i, f) in [0.0f64, 59.99, -1.5, 1e9].iter().enumerate() {
         if port {
-            port_Log_Write(c"plain %d %s|".as_ptr(), 7, c"x".as_ptr());
-            port_Log_WriteTimeStamped(c"stamped %s %f".as_ptr(), c"y".as_ptr(), 0.5f64);
+            port_Log_Write(c"plain %d %s %f|".as_ptr(), i as c_int, c"x".as_ptr(), *f);
         } else {
-            ref_Log_Write(c"plain %d %s|".as_ptr(), 7, c"x".as_ptr());
-            ref_Log_WriteTimeStamped(c"stamped %s %f".as_ptr(), c"y".as_ptr(), 0.5f64);
+            ref_Log_Write(c"plain %d %s %f|".as_ptr(), i as c_int, c"x".as_ptr(), *f);
         }
     }
-    if port { Log_Flush() } else { ref_Log_Flush() }
     if port { Log_Shutdown() } else { ref_Log_Shutdown() }
     if port { Log_Close() } else { ref_Log_Close() }
     if port { port_Log_Write(c"after close".as_ptr()) } else { ref_Log_Write(c"after close".as_ptr()) }
@@ -444,8 +397,6 @@ fn log_file() {
         assert_eq!(p.0, c.0);
         assert_eq!(String::from_utf8_lossy(&p.1), String::from_utf8_lossy(&c.1));
         assert!(!p.1.is_empty());
-        q3botlib::be_interface::botlibglobals.time = 0.0;
-        *(std::ptr::addr_of_mut!(cref::ref_botlibglobals) as *mut botlib_globals_t) = q3botlib::be_interface::botlibglobals;
     }
 }
 
@@ -509,46 +460,26 @@ fn script_text() -> impl Strategy<Value = Vec<u8>> {
     prop::collection::vec(piece(), 0..40).prop_map(|v| v.concat())
 }
 
+/// What a script test does next: l_script's reads, or a change of flags.
 #[derive(Debug, Clone)]
 enum SOp {
     Read,
-    ExpectAny,
     ExpectType(c_int, c_int),
-    ExpectString(&'static str),
-    CheckString(&'static str),
-    CheckType(c_int, c_int),
-    SkipUntil(&'static str),
-    Unread,
-    SignedInt,
-    SignedFloat,
-    SkipTo(&'static str),
-    Reset,
     Flags(c_int),
-    NextWhite,
 }
 
-const WORDS: [&str; 10] = ["{", "}", "a", "1", "(", ",", "=", "-", "\"s\"", ""];
+/// Token types and subtypes to expect: a punctuation's subtype indexes the
+/// punctuation table (53 entries).
+fn expect_type() -> impl Strategy<Value = (c_int, c_int)> {
+    let sub = prop_oneof![Just(0), Just(TT_DECIMAL | TT_INTEGER), Just(TT_HEX), Just(TT_FLOAT), Just(TT_OCTAL), 0..60];
+    (0..7, sub).prop_map(|(a, b)| (a, if a == TT_PUNCTUATION { b % 53 } else { b }))
+}
 
 fn s_op() -> impl Strategy<Value = SOp> {
-    let w = prop::sample::select(&WORDS[..]);
-    let ty = 0..7;
-    let sub = prop_oneof![Just(0), Just(TT_DECIMAL | TT_INTEGER), Just(TT_HEX), Just(TT_FLOAT), Just(TT_OCTAL), 0..60];
     prop_oneof![
         8 => Just(SOp::Read),
-        2 => Just(SOp::ExpectAny),
-        // a punctuation's subtype indexes the punctuation table (53 entries)
-        1 => (ty.clone(), sub.clone()).prop_map(|(a, b)| SOp::ExpectType(a, if a == TT_PUNCTUATION { b % 53 } else { b })),
-        1 => w.clone().prop_map(SOp::ExpectString),
-        1 => w.clone().prop_map(SOp::CheckString),
-        1 => (ty, sub).prop_map(|(a, b)| SOp::CheckType(a, b)),
-        1 => w.clone().prop_map(SOp::SkipUntil),
-        2 => Just(SOp::Unread),
-        1 => Just(SOp::SignedInt),
-        1 => Just(SOp::SignedFloat),
-        1 => w.prop_map(SOp::SkipTo),
-        1 => Just(SOp::Reset),
+        2 => expect_type().prop_map(|(a, b)| SOp::ExpectType(a, b)),
         1 => (0..0x80).prop_map(SOp::Flags),
-        1 => Just(SOp::NextWhite),
     ]
 }
 
@@ -599,58 +530,19 @@ unsafe fn run_script(port: bool, text: &[u8], flags: c_int, ops: &[SOp]) -> Vec<
         let tp = &mut t as *mut token_t;
         let r: String = match &op {
             SOp::Read => format!("{}", if port { PS_ReadToken(script, tp) } else { cref::ref_PS_ReadToken(script as _, tp as _) }),
-            SOp::ExpectAny => format!("{}", if port { PS_ExpectAnyToken(script, tp) } else { cref::ref_PS_ExpectAnyToken(script as _, tp as _) }),
             SOp::ExpectType(a, b) => format!("{}", if port { PS_ExpectTokenType(script, *a, *b, tp) } else { cref::ref_PS_ExpectTokenType(script as _, *a, *b, tp as _) }),
-            SOp::CheckType(a, b) => format!("{}", if port { PS_CheckTokenType(script, *a, *b, tp) } else { cref::ref_PS_CheckTokenType(script as _, *a, *b, tp as _) }),
-            SOp::ExpectString(w) | SOp::CheckString(w) | SOp::SkipUntil(w) | SOp::SkipTo(w) => {
-                let c = cstr(w);
-                let c = c.as_ptr() as *mut c_char;
-                format!("{}", match (&op, port) {
-                    (SOp::ExpectString(_), true) => PS_ExpectTokenString(script, c),
-                    (SOp::ExpectString(_), false) => cref::ref_PS_ExpectTokenString(script as _, c),
-                    (SOp::CheckString(_), true) => PS_CheckTokenString(script, c),
-                    (SOp::CheckString(_), false) => cref::ref_PS_CheckTokenString(script as _, c),
-                    (SOp::SkipUntil(_), true) => PS_SkipUntilString(script, c),
-                    (SOp::SkipUntil(_), false) => cref::ref_PS_SkipUntilString(script as _, c),
-                    (_, true) => ScriptSkipTo(script, c),
-                    (_, false) => cref::ref_ScriptSkipTo(script as _, c),
-                })
-            }
-            SOp::Unread => {
-                if port { PS_UnreadLastToken(script) } else { cref::ref_PS_UnreadLastToken(script as _) }
-                String::new()
-            }
-            SOp::SignedInt => format!("{}", if port { ReadSignedInt(script) } else { cref::ref_ReadSignedInt(script as _) as c_long }),
-            SOp::SignedFloat => {
-                let mut b = [0u8; 16];
-                if port {
-                    b = ReadSignedFloat(script).0;
-                } else {
-                    cref::bt_ref_ReadSignedFloat(script as _, b.as_mut_ptr());
-                }
-                format!("{:02x?}", &b[..10])
-            }
-            SOp::Reset => {
-                if port { ResetScript(script) } else { cref::ref_ResetScript(script as _) }
-                String::new()
-            }
             SOp::Flags(f) => {
                 if port { SetScriptFlags(script, *f) } else { cref::ref_SetScriptFlags(script as _, *f) }
-                format!("{}", if port { GetScriptFlags(script) } else { cref::ref_GetScriptFlags(script as _) })
+                String::new()
             }
-            // the C reads past the buffer unless whitespace_p is before
-            // endwhitespace_p (see l_script.rs)
-            SOp::NextWhite if (*script).whitespace_p.is_null() || (*script).whitespace_p >= (*script).endwhitespace_p => "skipped".into(),
-            SOp::NextWhite => format!("{}", if port { PS_NextWhiteSpaceChar(script) } else { cref::ref_PS_NextWhiteSpaceChar(script as _) }),
         };
         let mut out = take_output();
         if matches!(op, SOp::ExpectType(TT_PUNCTUATION, _)) {
             out = unexpected(&out);
         }
         let eos = if port { EndOfScript(script) } else { cref::ref_EndOfScript(script as _) };
-        let lines = if port { NumLinesCrossed(script) } else { cref::ref_NumLinesCrossed(script as _) };
         ev.push(format!(
-            "{op:?} -> {r} | {} | eos {eos} lines {lines} at {} line {} avail {} | {}",
+            "{op:?} -> {r} | {} | eos {eos} at {} line {} avail {} | {}",
             tok_desc(&t, Some(base)),
             (*script).script_p.offset_from(base),
             (*script).line,
@@ -784,8 +676,33 @@ fn script_botfiles() {
 // ---------------------------------------------------------------------------
 // l_precomp.c
 
+/// What a precompiler test does next: the reads the botlib makes.
+#[derive(Debug, Clone)]
+enum POp {
+    Read,
+    ExpectAny,
+    ExpectType(c_int, c_int),
+    ExpectString(&'static str),
+    CheckString(&'static str),
+    Unread,
+}
+
+const WORDS: [&str; 10] = ["{", "}", "a", "1", "(", ",", "=", "-", "\"s\"", ""];
+
+fn p_op() -> impl Strategy<Value = POp> {
+    let w = prop::sample::select(&WORDS[..]);
+    prop_oneof![
+        8 => Just(POp::Read),
+        2 => Just(POp::ExpectAny),
+        1 => expect_type().prop_map(|(a, b)| POp::ExpectType(a, b)),
+        1 => w.clone().prop_map(POp::ExpectString),
+        1 => w.prop_map(POp::CheckString),
+        2 => Just(POp::Unread),
+    ]
+}
+
 /// The tokens of the source `load` gives, and the blocks it leaves allocated.
-unsafe fn run_source(port: bool, load: impl FnOnce() -> *mut source_t, with_ops: Option<&[SOp]>) -> Vec<String> {
+unsafe fn run_source(port: bool, load: impl FnOnce() -> *mut source_t, with_ops: Option<&[POp]>) -> Vec<String> {
     let live = cref::bt_live_blocks();
     let source = load();
     let mut ev = vec![take_output()];
@@ -797,37 +714,32 @@ unsafe fn run_source(port: bool, load: impl FnOnce() -> *mut source_t, with_ops:
         let mut t: token_t = std::mem::zeroed();
         let tp = &mut t as *mut token_t;
         let op = match with_ops {
-            None => SOp::Read,
+            None => POp::Read,
             Some(ops) if i < ops.len() => ops[i].clone(),
             Some(_) => break,
         };
         i += 1;
         let r: String = match &op {
-            SOp::Read | SOp::SignedInt | SOp::SignedFloat | SOp::Reset | SOp::Flags(_) | SOp::NextWhite => {
-                format!("{}", if port { PC_ReadToken(source, tp) } else { cref::ref_PC_ReadToken(source as _, tp as _) })
-            }
-            SOp::ExpectAny => format!("{}", if port { PC_ExpectAnyToken(source, tp) } else { cref::ref_PC_ExpectAnyToken(source as _, tp as _) }),
-            SOp::ExpectType(a, b) => format!("{}", if port { PC_ExpectTokenType(source, *a, *b, tp) } else { cref::ref_PC_ExpectTokenType(source as _, *a, *b, tp as _) }),
-            SOp::CheckType(a, b) => format!("{}", if port { PC_CheckTokenType(source, *a, *b, tp) } else { cref::ref_PC_CheckTokenType(source as _, *a, *b, tp as _) }),
-            SOp::ExpectString(w) | SOp::CheckString(w) | SOp::SkipUntil(w) | SOp::SkipTo(w) => {
+            POp::Read => format!("{}", if port { PC_ReadToken(source, tp) } else { cref::ref_PC_ReadToken(source as _, tp as _) }),
+            POp::ExpectAny => format!("{}", if port { PC_ExpectAnyToken(source, tp) } else { cref::ref_PC_ExpectAnyToken(source as _, tp as _) }),
+            POp::ExpectType(a, b) => format!("{}", if port { PC_ExpectTokenType(source, *a, *b, tp) } else { cref::ref_PC_ExpectTokenType(source as _, *a, *b, tp as _) }),
+            POp::ExpectString(w) | POp::CheckString(w) => {
                 let c = cstr(w);
                 let c = c.as_ptr() as *mut c_char;
                 format!("{}", match (&op, port) {
-                    (SOp::ExpectString(_), true) => PC_ExpectTokenString(source, c),
-                    (SOp::ExpectString(_), false) => cref::ref_PC_ExpectTokenString(source as _, c),
-                    (SOp::CheckString(_), true) => PC_CheckTokenString(source, c),
-                    (SOp::CheckString(_), false) => cref::ref_PC_CheckTokenString(source as _, c),
-                    (_, true) => PC_SkipUntilString(source, c),
-                    (_, false) => cref::ref_PC_SkipUntilString(source as _, c),
+                    (POp::ExpectString(_), true) => PC_ExpectTokenString(source, c),
+                    (POp::ExpectString(_), false) => cref::ref_PC_ExpectTokenString(source as _, c),
+                    (_, true) => PC_CheckTokenString(source, c),
+                    (_, false) => cref::ref_PC_CheckTokenString(source as _, c),
                 })
             }
-            SOp::Unread => {
+            POp::Unread => {
                 if port { PC_UnreadLastToken(source) } else { cref::ref_PC_UnreadLastToken(source as _) }
                 String::new()
             }
         };
         let mut out = take_output();
-        if matches!(op, SOp::ExpectType(TT_PUNCTUATION, _)) {
+        if matches!(op, POp::ExpectType(TT_PUNCTUATION, _)) {
             out = unexpected(&out);
         }
         ev.push(format!("{op:?} -> {r} | {} | {}", tok_desc(&t, None), out));
@@ -842,12 +754,17 @@ unsafe fn run_source(port: bool, load: impl FnOnce() -> *mut source_t, with_ops:
     ev
 }
 
+/// `text` as a source file, loaded as the botlib loads one (LoadSourceFile,
+/// which compresses white space and comments first), with no base folder.
 unsafe fn source_memory(port: bool, text: &[u8]) -> *mut source_t {
-    let name = c"gen.c".as_ptr() as *mut c_char;
+    let empty = c"".as_ptr() as *mut c_char;
+    vfs_add("gen.c", text);
     if port {
-        LoadSourceMemory(text.as_ptr() as *mut c_char, text.len() as c_int, name)
+        PC_SetBaseFolder(empty);
+        LoadSourceFile(c"gen.c".as_ptr())
     } else {
-        cref::ref_LoadSourceMemory(text.as_ptr() as *mut c_char, text.len() as c_int, name) as _
+        cref::ref_PC_SetBaseFolder(empty);
+        cref::ref_LoadSourceFile(c"gen.c".as_ptr()) as _
     }
 }
 
@@ -974,7 +891,7 @@ proptest! {
     }
 
     #[test]
-    fn precomp_ops(text in pc_program(), ops in prop::collection::vec(s_op(), 1..30)) {
+    fn precomp_ops(text in pc_program(), ops in prop::collection::vec(p_op(), 1..30)) {
         let _g = lock();
         unsafe {
             pc_setup();
@@ -1218,13 +1135,6 @@ fn st_text() -> impl Strategy<Value = String> {
     })
 }
 
-extern "C" {
-    fn tmpfile() -> *mut c_void;
-    fn rewind(f: *mut c_void);
-    fn fread(p: *mut c_void, size: usize, n: usize, f: *mut c_void) -> usize;
-    fn fclose(f: *mut c_void) -> c_int;
-}
-
 unsafe fn run_struct(port: bool, text: &str) -> Vec<String> {
     let def = rec_def();
     let mut rec: Rec = std::mem::zeroed();
@@ -1236,18 +1146,6 @@ unsafe fn run_struct(port: bool, text: &str) -> Vec<String> {
     let bytes = std::slice::from_raw_parts(recp as *const u8, std::mem::size_of::<Rec>());
     ev.push(format!("read {r} {:02x?} {}", bytes, take_output()));
     if port { FreeSource(source) } else { cref::ref_FreeSource(source as _) }
-    // and written back
-    *recp.add(std::mem::offset_of!(Rec, s) + 79) = 0;
-    *recp.add(std::mem::offset_of!(Rec, sa) + 79) = 0;
-    *recp.add(std::mem::offset_of!(Rec, sa) + 159) = 0;
-    let f = tmpfile();
-    assert!(!f.is_null());
-    let w = if port { WriteStructure(f as _, def, recp) } else { cref::ref_WriteStructure(f, def as _, recp) };
-    rewind(f);
-    let mut buf = vec![0u8; 1 << 16];
-    let n = fread(buf.as_mut_ptr() as _, 1, buf.len(), f);
-    fclose(f);
-    ev.push(format!("write {w} {}", String::from_utf8_lossy(&buf[..n])));
     ev.push(take_output());
     ev
 }
@@ -1303,4 +1201,3 @@ fn structure_fixed() {
         }
     }
 }
-

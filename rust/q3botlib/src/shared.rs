@@ -21,10 +21,6 @@ pub use std::ptr::{addr_of, addr_of_mut, null, null_mut};
 
 pub const FS_READ: fsMode_t = 0;
 pub const FS_WRITE: fsMode_t = 1;
-pub const FS_APPEND: fsMode_t = 2;
-pub const FS_APPEND_SYNC: fsMode_t = 3;
-pub const FS_SEEK_CUR: c_int = 0;
-pub const FS_SEEK_END: c_int = 1;
 pub const FS_SEEK_SET: c_int = 2;
 pub const MAX_QPATH: usize = 64;
 pub const qtrue: c_int = 1;
@@ -37,7 +33,6 @@ extern "C" {
     /// q_shared.c's (q3shared's, or the engine's C)
     pub fn Com_sprintf(dest: *mut c_char, size: c_int, fmt: *const c_char, ...);
     pub fn va(format: *const c_char, ...) -> *mut c_char;
-    pub fn vsprintf(s: *mut c_char, fmt: *const c_char, ap: q3shared::VaList) -> c_int;
     pub fn fopen(path: *const c_char, mode: *const c_char) -> *mut FILE;
     pub fn fclose(f: *mut FILE) -> c_int;
     pub fn fflush(f: *mut FILE) -> c_int;
@@ -80,14 +75,6 @@ pub unsafe fn strcpy_bounded(dest: *mut c_char, src: *const c_char, size: usize)
     }
 }
 
-/// VectorCopy
-#[inline]
-pub unsafe fn vcopy(src: *const f32, dst: *mut f32) {
-    *dst = *src;
-    *dst.add(1) = *src.add(1);
-    *dst.add(2) = *src.add(2);
-}
-
 /// Com_Memset
 #[inline]
 pub unsafe fn memzero<T>(p: *mut T) {
@@ -118,7 +105,6 @@ pub fn c_dtoul(d: f64) -> u64 {
 }
 
 pub const ERR_FATAL: c_int = 0;
-pub const ERR_DROP: c_int = 1;
 
 extern "C" {
     /// common.c's (does not return)
@@ -198,12 +184,6 @@ pub unsafe fn VectorClear(a: *mut f32) {
     }
 }
 #[inline]
-pub unsafe fn VectorNegate(a: *const f32, b: *mut f32) {
-    for i in 0..3 {
-        *b.add(i) = -*a.add(i);
-    }
-}
-#[inline]
 pub unsafe fn VectorSet(v: *mut f32, x: f32, y: f32, z: f32) {
     *v = x;
     *v.add(1) = y;
@@ -224,18 +204,6 @@ pub unsafe fn VectorLength(v: *const f32) -> f32 {
 #[inline]
 pub unsafe fn VectorLengthSquared(v: *const f32) -> f32 {
     *v * *v + *v.add(1) * *v.add(1) + *v.add(2) * *v.add(2)
-}
-#[inline]
-pub unsafe fn Distance(p1: *const f32, p2: *const f32) -> f32 {
-    let mut v = [0f32; 3];
-    VectorSubtract(p2, p1, v.as_mut_ptr());
-    VectorLength(v.as_ptr())
-}
-#[inline]
-pub unsafe fn DistanceSquared(p1: *const f32, p2: *const f32) -> f32 {
-    let mut v = [0f32; 3];
-    VectorSubtract(p2, p1, v.as_mut_ptr());
-    v[0] * v[0] + v[1] * v[1] + v[2] * v[2]
 }
 #[inline]
 pub unsafe fn VectorInverse(v: *mut f32) {

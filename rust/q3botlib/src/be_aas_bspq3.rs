@@ -65,18 +65,6 @@ pub unsafe extern "C" fn AAS_EntityCollision(
     qfalse as qboolean
 }
 
-/// returns true if in Potentially Hearable Set
-#[no_mangle]
-pub unsafe extern "C" fn AAS_inPVS(p1: *mut f32, p2: *mut f32) -> qboolean {
-    (botimport.inPVS.unwrap())(p1, p2) as qboolean
-}
-
-/// returns true if in Potentially Visible Set
-#[no_mangle]
-pub extern "C" fn AAS_inPHS(_p1: *mut f32, _p2: *mut f32) -> qboolean {
-    qtrue as qboolean
-}
-
 #[no_mangle]
 pub unsafe extern "C" fn AAS_BSPModelMinsMaxsOrigin(
     modelnum: c_int,
@@ -100,11 +88,6 @@ pub extern "C" fn AAS_BSPLinkEntity(
     _modelnum: c_int,
 ) -> *mut bsp_link_t {
     null_mut()
-}
-
-#[no_mangle]
-pub extern "C" fn AAS_BoxEntities(_absmins: *mut f32, _absmaxs: *mut f32, _list: *mut c_int, _maxcount: c_int) -> c_int {
-    0
 }
 
 #[no_mangle]
@@ -263,18 +246,6 @@ pub unsafe extern "C" fn AAS_ParseBSPEntities() {
         }
     }
     FreeScript(script);
-}
-
-#[no_mangle]
-pub extern "C" fn AAS_BSPTraceLight(
-    _start: *mut f32,
-    _end: *mut f32,
-    _endpos: *mut f32,
-    _red: *mut c_int,
-    _green: *mut c_int,
-    _blue: *mut c_int,
-) -> c_int {
-    0
 }
 
 #[no_mangle]

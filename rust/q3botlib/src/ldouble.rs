@@ -16,13 +16,6 @@ pub struct LongDouble(pub [u8; 16]);
 impl LongDouble {
     pub const ZERO: LongDouble = LongDouble([0; 16]);
 
-    /// The 10 bytes that hold the value (the rest is padding).
-    pub fn bits(&self) -> [u8; 10] {
-        let mut b = [0u8; 10];
-        b.copy_from_slice(&self.0[..10]);
-        b
-    }
-
     /// (long double) of an `unsigned long`: exact, as gcc's conversion is.
     pub fn from_u64(v: u64) -> LongDouble {
         let mut r = LongDouble::ZERO;

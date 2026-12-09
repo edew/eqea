@@ -1,15 +1,9 @@
-//! l_crc.c: the 16-bit CCITT CRC (XMODEM) the route cache uses to check
-//! that a cache file belongs to the loaded AAS file.
-//!
-//! Found in the C: `CRC_ContinueProcessString` indexes the table with
-//! `(crc >> 8) ^ data[i]` where `data` is signed `char`, so a byte from 0x80
-//! up gives a negative index (a read before the table). The port uses index
-//! 0 there, as `CRC_ProcessString` does for an index out of range. Nothing
-//! in the botlib calls it.
+//! l_crc.c: the 16-bit CCITT CRC (XMODEM) the route cache file carries to
+//! tie it to the loaded AAS file.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
-use std::ffi::{c_char, c_int, c_ushort};
+use std::ffi::{c_int, c_ushort};
 
 const CRC_INIT_VALUE: c_ushort = 0xffff;
 const CRC_XOR_VALUE: c_ushort = 0x0000;
@@ -56,11 +50,6 @@ pub unsafe extern "C" fn CRC_Init(crcvalue: *mut c_ushort) {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn CRC_ProcessByte(crcvalue: *mut c_ushort, data: u8) {
-    *crcvalue = (*crcvalue << 8) ^ crctable[((*crcvalue >> 8) ^ data as c_ushort) as usize];
-}
-
-#[no_mangle]
 pub extern "C" fn CRC_Value(crcvalue: c_ushort) -> c_ushort {
     crcvalue ^ CRC_XOR_VALUE
 }
@@ -77,16 +66,4 @@ pub unsafe extern "C" fn CRC_ProcessString(data: *mut u8, length: c_int) -> c_us
         crcvalue = (crcvalue << 8) ^ crctable[ind as usize];
     }
     CRC_Value(crcvalue)
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn CRC_ContinueProcessString(crc: *mut c_ushort, data: *mut c_char, length: c_int) {
-    for i in 0..length.max(0) as usize {
-        let mut ind = (*crc >> 8) as c_int ^ *data.add(i) as c_int;
-        // a negative index: before the table in the C
-        if !(0..=256).contains(&ind) {
-            ind = 0;
-        }
-        *crc = (*crc << 8) ^ crctable[ind as usize];
-    }
 }

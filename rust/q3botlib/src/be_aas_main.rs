@@ -14,11 +14,10 @@
 use std::ffi::{c_char, c_int};
 
 use crate::l_libvar::{LibVar, LibVarGetValue, LibVarSet, LibVarValue};
-use crate::l_memory::{FreeMemory, GetClearedHunkMemory, GetMemory, PrintMemoryLabels, PrintUsedMemorySize};
+use crate::l_memory::{FreeMemory, GetClearedHunkMemory, PrintMemoryLabels, PrintUsedMemorySize};
 use crate::shared::*;
 use q3shared::{c_ftoi, VaList};
 
-const MAX_MODELS: c_int = 256;
 const MAX_PATH: usize = MAX_QPATH;
 
 // defined in other botlib files
@@ -45,86 +44,6 @@ unsafe extern "C" fn aas_error_v(fmt: *const c_char, ap: VaList) {
     bprint!(PRT_FATAL, "%s", str_.as_ptr());
 }
 q3shared::variadic!(AAS_Error / 1 => aas_error_v);
-
-#[no_mangle]
-pub unsafe extern "C" fn AAS_StringFromIndex(
-    indexname: *mut c_char,
-    stringindex: *mut *mut c_char,
-    numindexes: c_int,
-    index: c_int,
-) -> *mut c_char {
-    if aasworld.indexessetup == 0 {
-        bprint!(PRT_ERROR, "%s: index %d not setup\n", indexname, index);
-        return cs!("");
-    }
-    if index < 0 || index >= numindexes {
-        bprint!(PRT_ERROR, "%s: index %d out of range\n", indexname, index);
-        return cs!("");
-    }
-    if (*stringindex.add(index as usize)).is_null() {
-        if index != 0 {
-            bprint!(PRT_ERROR, "%s: reference to unused index %d\n", indexname, index);
-        }
-        return cs!("");
-    }
-    *stringindex.add(index as usize)
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn AAS_IndexFromString(
-    indexname: *mut c_char,
-    stringindex: *mut *mut c_char,
-    numindexes: c_int,
-    string: *mut c_char,
-) -> c_int {
-    if aasworld.indexessetup == 0 {
-        bprint!(PRT_ERROR, "%s: index not setup \"%s\"\n", indexname, string);
-        return 0;
-    }
-    for i in 0..numindexes.max(0) {
-        let s = *stringindex.add(i as usize);
-        if s.is_null() {
-            continue;
-        }
-        if Q_stricmp(s, string) == 0 {
-            return i;
-        }
-    }
-    0
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn AAS_ModelFromIndex(index: c_int) -> *mut c_char {
-    AAS_StringFromIndex(
-        cs!("ModelFromIndex"),
-        aasworld.configstrings.as_mut_ptr().add(CS_MODELS as usize),
-        MAX_MODELS,
-        index,
-    )
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn AAS_IndexFromModel(modelname: *mut c_char) -> c_int {
-    AAS_IndexFromString(
-        cs!("IndexFromModel"),
-        aasworld.configstrings.as_mut_ptr().add(CS_MODELS as usize),
-        MAX_MODELS,
-        modelname,
-    )
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn AAS_UpdateStringIndexes(numconfigstrings: c_int, configstrings: *mut *mut c_char) {
-    //set string pointers and copy the strings
-    for i in 0..numconfigstrings.max(0) as usize {
-        let s = *configstrings.add(i);
-        if !s.is_null() {
-            aasworld.configstrings[i] = GetMemory((strlen(s) + 1) as _) as *mut c_char;
-            strcpy(aasworld.configstrings[i], s);
-        }
-    }
-    aasworld.indexessetup = qtrue;
-}
 
 #[no_mangle]
 pub unsafe extern "C" fn AAS_Loaded() -> c_int {

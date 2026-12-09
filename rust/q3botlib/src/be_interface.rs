@@ -56,16 +56,6 @@ pub unsafe extern "C" fn Sys_MilliSeconds() -> c_int {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn ValidClientNumber(num: c_int, str_: *mut c_char) -> qboolean {
-    if num < 0 || num > botlibglobals.maxclients {
-        //weird: the disabled stuff results in a crash
-        bprint!(PRT_ERROR, "%s: invalid client number %d, [0, %d]\n", str_, num, botlibglobals.maxclients);
-        return 0;
-    }
-    1
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn ValidEntityNumber(num: c_int, str_: *mut c_char) -> qboolean {
     if num < 0 || num > botlibglobals.maxentities {
         bprint!(PRT_ERROR, "%s: invalid entity number %d, [0, %d]\n", str_, num, botlibglobals.maxentities);

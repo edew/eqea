@@ -29,7 +29,6 @@ use crate::be_aas_bspq3::{AAS_EntityCollision};
 use crate::be_aas_main::{aasworld};
 use crate::be_aas_reach::{AAS_AreaReachability};
 
-const BBOX_NORMAL_EPSILON: f64 = 0.001;
 const ON_EPSILON: c_int = 0; //0.0005
 const TRACEPLANE_EPSILON: f64 = 0.125;
 
@@ -219,15 +218,6 @@ pub unsafe extern "C" fn AAS_PointReachabilityAreaIndex(origin: *mut f32) -> c_i
     index
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_AreaCluster(areanum: c_int) -> c_int {
-    if areanum <= 0 || areanum >= aasworld.numareas {
-        bprint!(PRT_ERROR, "AAS_AreaCluster: invalid area number\n");
-        return 0;
-    }
-    (*aasworld.areasettings.add(areanum as usize)).cluster
-}
-
 /// returns the presence types of the given area
 #[no_mangle]
 pub unsafe extern "C" fn AAS_AreaPresenceType(areanum: c_int) -> c_int {
@@ -253,45 +243,6 @@ pub unsafe extern "C" fn AAS_PointPresenceType(point: *mut f32) -> c_int {
         return PRESENCE_NONE;
     }
     (*aasworld.areasettings.offset(areanum as isize)).presencetype
-}
-
-/// calculates the minimum distance between the origin of the box and the
-/// given plane when both will collide on the given side of the plane
-#[no_mangle]
-pub unsafe extern "C" fn AAS_BoxOriginDistanceFromPlane(normal: *mut f32, mins: *mut f32, maxs: *mut f32, side: c_int) -> vec_t {
-    let mut v1: vec3_t = [0.0; 3];
-    let mut v2: vec3_t = [0.0; 3];
-
-    //swap maxs and mins when on the other side of the plane
-    if side != 0 {
-        //get a point of the box that would be one of the first
-        //to collide with the plane
-        for i in 0..3 {
-            if *normal.add(i) as f64 > BBOX_NORMAL_EPSILON {
-                v1[i] = *maxs.add(i);
-            } else if (*normal.add(i) as f64) < -BBOX_NORMAL_EPSILON {
-                v1[i] = *mins.add(i);
-            } else {
-                v1[i] = 0.0;
-            }
-        }
-    } else {
-        //get a point of the box that would be one of the first
-        //to collide with the plane
-        for i in 0..3 {
-            if *normal.add(i) as f64 > BBOX_NORMAL_EPSILON {
-                v1[i] = *mins.add(i);
-            } else if (*normal.add(i) as f64) < -BBOX_NORMAL_EPSILON {
-                v1[i] = *maxs.add(i);
-            } else {
-                v1[i] = 0.0;
-            }
-        }
-    }
-    //
-    VectorCopy(normal, v2.as_mut_ptr());
-    VectorInverse(v2.as_mut_ptr());
-    DotProduct(v1.as_ptr(), v2.as_ptr())
 }
 
 #[no_mangle]
@@ -703,51 +654,6 @@ pub unsafe extern "C" fn AAS_TraceAreas(
     }
 }
 
-/// AAS_OrthogonalToVectors: a simple cross product (a macro in the C)
-#[inline]
-unsafe fn AAS_OrthogonalToVectors(v1: *const f32, v2: *const f32, res: *mut f32) {
-    *res = (*v1.add(1) * *v2.add(2)) - (*v1.add(2) * *v2.add(1));
-    *res.add(1) = (*v1.add(2) * *v2) - (*v1 * *v2.add(2));
-    *res.add(2) = (*v1 * *v2.add(1)) - (*v1.add(1) * *v2);
-}
-
-/// tests if the given point is within the face boundaries
-#[no_mangle]
-pub unsafe extern "C" fn AAS_InsideFace(face: *mut aas_face_t, pnormal: *mut f32, point: *mut f32, epsilon: f32) -> qboolean {
-    let mut v0: vec3_t = [0.0; 3];
-    let mut edgevec: vec3_t = [0.0; 3];
-    let mut pointvec: vec3_t = [0.0; 3];
-    let mut sepnormal: vec3_t = [0.0; 3];
-
-    if aasworld.loaded == 0 {
-        return qfalse as qboolean;
-    }
-
-    for i in 0..(*face).numedges.max(0) {
-        let edgenum = *aasworld.edgeindex.offset((*face).firstedge.wrapping_add(i) as isize);
-        let edge = aasworld.edges.offset(edgenum.wrapping_abs() as isize);
-        //get the first vertex of the edge
-        let firstvertex = (edgenum < 0) as usize;
-        VectorCopy((*aasworld.vertexes.offset((*edge).v[firstvertex] as isize)).as_ptr(), v0.as_mut_ptr());
-        //edge vector
-        VectorSubtract(
-            (*aasworld.vertexes.offset((*edge).v[1 - firstvertex] as isize)).as_ptr(),
-            v0.as_ptr(),
-            edgevec.as_mut_ptr(),
-        );
-        //vector from first edge point to point possible in face
-        VectorSubtract(point, v0.as_ptr(), pointvec.as_mut_ptr());
-        //get a vector pointing inside the face orthogonal to both the
-        //edge vector and the normal vector of the plane the face is in
-        AAS_OrthogonalToVectors(edgevec.as_ptr(), pnormal, sepnormal.as_mut_ptr());
-        //if the dotproduct is smaller than zero the point is outside the face
-        if DotProduct(pointvec.as_ptr(), sepnormal.as_ptr()) < -epsilon {
-            return qfalse as qboolean;
-        }
-    }
-    qtrue as qboolean
-}
-
 #[no_mangle]
 pub unsafe extern "C" fn AAS_PointInsideFace(facenum: c_int, point: *mut f32, epsilon: f32) -> qboolean {
     let mut edgevec: vec3_t = [0.0; 3];
@@ -780,79 +686,6 @@ pub unsafe extern "C" fn AAS_PointInsideFace(facenum: c_int, point: *mut f32, ep
         }
     }
     qtrue as qboolean
-}
-
-/// returns the ground face the given point is above in the given area
-#[no_mangle]
-pub unsafe extern "C" fn AAS_AreaGroundFace(areanum: c_int, point: *mut f32) -> *mut aas_face_t {
-    let up: vec3_t = [0.0, 0.0, 1.0];
-    let mut normal: vec3_t = [0.0; 3];
-
-    if aasworld.loaded == 0 {
-        return null_mut();
-    }
-
-    let area = aasworld.areas.offset(areanum as isize);
-    for i in 0..(*area).numfaces.max(0) {
-        let facenum = *aasworld.faceindex.offset((*area).firstface.wrapping_add(i) as isize);
-        let face = aasworld.faces.offset(facenum.wrapping_abs() as isize);
-        //if this is a ground face
-        if (*face).faceflags & FACE_GROUND != 0 {
-            //get the up or down normal
-            if (*aasworld.planes.offset((*face).planenum as isize)).normal[2] < 0.0 {
-                VectorNegate(up.as_ptr(), normal.as_mut_ptr());
-            } else {
-                VectorCopy(up.as_ptr(), normal.as_mut_ptr());
-            }
-            //check if the point is in the face
-            if AAS_InsideFace(face, normal.as_mut_ptr(), point, 0.01f32) != 0 {
-                return face;
-            }
-        }
-    }
-    null_mut()
-}
-
-/// returns the face the trace end position is situated in
-#[no_mangle]
-pub unsafe extern "C" fn AAS_FacePlane(facenum: c_int, normal: *mut f32, dist: *mut f32) {
-    let plane = aasworld.planes.offset((*aasworld.faces.offset(facenum as isize)).planenum as isize);
-    VectorCopy((*plane).normal.as_ptr(), normal);
-    *dist = (*plane).dist;
-}
-
-/// returns the face the trace end position is situated in
-#[no_mangle]
-pub unsafe extern "C" fn AAS_TraceEndFace(trace: *mut aas_trace_t) -> *mut aas_face_t {
-    let firstface: *mut aas_face_t = null_mut();
-
-    if aasworld.loaded == 0 {
-        return null_mut();
-    }
-
-    //if started in solid no face was hit
-    if (*trace).startsolid != 0 {
-        return null_mut();
-    }
-    //trace->lastarea is the last area the trace was in
-    let area = aasworld.areas.offset((*trace).lastarea as isize);
-    //check which face the trace.endpos was in
-    for i in 0..(*area).numfaces.max(0) {
-        let facenum = *aasworld.faceindex.offset((*area).firstface.wrapping_add(i) as isize);
-        let face = aasworld.faces.offset(facenum.wrapping_abs() as isize);
-        //if the face is in the same plane as the trace end point
-        if ((*face).planenum & !1) == ((*trace).planenum & !1)
-            && AAS_InsideFace(
-                face,
-                (*aasworld.planes.offset((*face).planenum as isize)).normal.as_mut_ptr(),
-                (*trace).endpos.as_mut_ptr(),
-                0.01f32,
-            ) != 0
-        {
-            return face;
-        }
-    }
-    firstface
 }
 
 #[no_mangle]

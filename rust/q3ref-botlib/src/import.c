@@ -405,13 +405,3 @@ void bt_default_import( botlib_import_t *imp ) {
 	imp->DebugPolygonCreate = bt_DebugPolygonCreate;
 	imp->DebugPolygonDelete = bt_DebugPolygonDelete;
 }
-
-/* ---- oracle calls Rust cannot declare ------------------------------------ */
-
-long double ref_ReadSignedFloat( void *script );
-
-void bt_ref_ReadSignedFloat( void *script, unsigned char *out ) {
-	long double v = ref_ReadSignedFloat( script );
-	memset( out, 0, 16 );
-	memcpy( out, &v, 10 );
-}

@@ -91,15 +91,7 @@ pub static mut reach_funcbob: c_int = 0; //use a func bob
 #[no_mangle]
 pub static mut reach_grapple: c_int = 0; //grapple hook
 #[no_mangle]
-pub static mut reach_doublejump: c_int = 0; //double jump
-#[no_mangle]
-pub static mut reach_rampjump: c_int = 0; //ramp jump
-#[no_mangle]
-pub static mut reach_strafejump: c_int = 0; //strafe jump (just normal jump but further)
-#[no_mangle]
 pub static mut reach_rocketjump: c_int = 0; //rocket jump
-#[no_mangle]
-pub static mut reach_bfgjump: c_int = 0; //bfg jump
 #[no_mangle]
 pub static mut reach_jumppad: c_int = 0; //jump pads
 //if true grapple reachabilities are skipped
@@ -562,22 +554,6 @@ pub unsafe extern "C" fn AAS_AreaReachability(areanum: c_int) -> c_int {
     (*settings_at(areanum)).numreachableareas
 }
 
-// returns the surface area of all ground faces together of the area
-#[no_mangle]
-pub unsafe extern "C" fn AAS_AreaGroundFaceArea(areanum: c_int) -> f32 {
-    let mut total: f32 = 0.0;
-    let area = area_at(areanum);
-    for i in 0..(*area).numfaces {
-        let face = face_at(faceindex((*area).firstface + i).wrapping_abs());
-        if (*face).faceflags & FACE_GROUND == 0 {
-            continue;
-        }
-        //
-        total += AAS_FaceArea(face);
-    }
-    total
-}
-
 // returns the center of a face
 #[no_mangle]
 pub unsafe extern "C" fn AAS_FaceCenter(facenum: c_int, center: *mut f32) {
@@ -652,26 +628,6 @@ pub unsafe extern "C" fn AAS_AreaSwim(areanum: c_int) -> c_int {
     }
 }
 
-// returns qtrue if the area contains a liquid
-#[no_mangle]
-pub unsafe extern "C" fn AAS_AreaLiquid(areanum: c_int) -> c_int {
-    if (*settings_at(areanum)).areaflags & AREA_LIQUID != 0 {
-        qtrue
-    } else {
-        qfalse
-    }
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn AAS_AreaLava(areanum: c_int) -> c_int {
-    (*settings_at(areanum)).contents & AREACONTENTS_LAVA
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn AAS_AreaSlime(areanum: c_int) -> c_int {
-    (*settings_at(areanum)).contents & AREACONTENTS_SLIME
-}
-
 // returns qtrue if the area contains ground faces
 #[no_mangle]
 pub unsafe extern "C" fn AAS_AreaGrounded(areanum: c_int) -> c_int {
@@ -704,12 +660,6 @@ pub unsafe extern "C" fn AAS_AreaDoNotEnter(areanum: c_int) -> c_int {
     (*settings_at(areanum)).contents & AREACONTENTS_DONOTENTER
 }
 
-// returns the time it takes perform a barrier jump
-#[no_mangle]
-pub unsafe extern "C" fn AAS_BarrierJumpTravelTime() -> c_ushort {
-    dtous(aassettings.phys_jumpvel as f64 / (aassettings.phys_gravity as f64 * 0.1))
-}
-
 // returns true if there already exists a reachability from area1 to area2
 #[no_mangle]
 pub unsafe extern "C" fn AAS_ReachabilityExists(area1num: c_int, area2num: c_int) -> qboolean {
@@ -721,34 +671,6 @@ pub unsafe extern "C" fn AAS_ReachabilityExists(area1num: c_int, area2num: c_int
         r = (*r).next;
     }
     qfalse as qboolean
-}
-
-// returns true if there is a solid just after the end point when going
-// from start to end
-#[no_mangle]
-pub unsafe extern "C" fn AAS_NearbySolidOrGap(start: *mut f32, end: *mut f32) -> c_int {
-    let mut dir = [0f32; 3];
-    let mut testpoint = [0f32; 3];
-
-    VectorSubtract(end, start, dir.as_mut_ptr());
-    dir[2] = 0.0;
-    VectorNormalize(dir.as_mut_ptr());
-    VectorMA(end, 48.0, dir.as_ptr(), testpoint.as_mut_ptr());
-
-    let mut areanum = AAS_PointAreaNum(testpoint.as_mut_ptr());
-    if areanum == 0 {
-        testpoint[2] += 16.0;
-        areanum = AAS_PointAreaNum(testpoint.as_mut_ptr());
-        if areanum == 0 {
-            return qtrue;
-        }
-    }
-    VectorMA(end, 64.0, dir.as_ptr(), testpoint.as_mut_ptr());
-    areanum = AAS_PointAreaNum(testpoint.as_mut_ptr());
-    if areanum != 0 && AAS_AreaSwim(areanum) == 0 && AAS_AreaGrounded(areanum) == 0 {
-        return qtrue;
-    }
-    qfalse
 }
 
 /// `lreach->next = areareachability[areanum]; areareachability[areanum] = lreach;`

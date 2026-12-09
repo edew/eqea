@@ -54,24 +54,8 @@ use crate::types::*;
 #[no_mangle]
 pub static mut botlib_export: *mut botlib_export_t = null_mut();
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_GameError(string: *const c_char) {
-    Com_Error(ERR_DROP as c_int, c!("%s"), string);
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn SV_GamePrint(string: *const c_char) {
-    Com_Printf(c!("%s"), string);
-}
-
 // these functions must be used instead of pointer arithmetic, because
 // the game allocates gentities with private information after the server shared part
-#[no_mangle]
-pub unsafe extern "C" fn SV_NumForGentity(ent: *mut sharedEntity_t) -> c_int {
-    // ptrdiff_t / int: the division is done in 64 bits, then narrowed
-    ((ent as isize).wrapping_sub(sv.gentities as isize) / sv.gentitySize as isize) as c_int
-}
-
 #[no_mangle]
 pub unsafe extern "C" fn SV_GentityNum(num: c_int) -> *mut sharedEntity_t {
     (sv.gentities as *mut u8).wrapping_offset(sv.gentitySize.wrapping_mul(num) as isize) as *mut sharedEntity_t

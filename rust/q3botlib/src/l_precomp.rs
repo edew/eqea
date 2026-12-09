@@ -338,20 +338,6 @@ pub unsafe extern "C" fn PC_MergeTokens(t1: *mut token_t, t2: *mut token_t) -> c
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn PC_PrintDefineHashTable(definehash: *mut *mut define_t) {
-    use crate::l_log::log_write;
-    for i in 0..DEFINEHASHSIZE {
-        log_write(c"%4d:".as_ptr(), i as c_int);
-        let mut d = *definehash.add(i);
-        while !d.is_null() {
-            log_write(c" %s".as_ptr(), (*d).name);
-            d = (*d).hashnext;
-        }
-        log_write(c"\n".as_ptr());
-    }
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn PC_NameHash(name: *mut c_char) -> c_int {
     let mut hash: c_int = 0;
     let mut i: c_int = 0;
@@ -378,18 +364,6 @@ pub unsafe extern "C" fn PC_FindHashedDefine(definehash: *mut *mut define_t, nam
             return d;
         }
         d = (*d).hashnext;
-    }
-    null_mut()
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn PC_FindDefine(defines: *mut define_t, name: *mut c_char) -> *mut define_t {
-    let mut d = defines;
-    while !d.is_null() {
-        if strcmp((*d).name, name) == 0 {
-            return d;
-        }
-        d = (*d).next;
     }
     null_mut()
 }
@@ -437,23 +411,6 @@ unsafe fn alloc_define(name: *const c_char) -> *mut define_t {
     (*define).name = (define as *mut c_char).add(size_of::<define_t>());
     strcpy((*define).name, name);
     define
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn PC_AddBuiltinDefines(source: *mut source_t) {
-    let builtin: [(&std::ffi::CStr, c_int); 4] = [
-        (c"__LINE__", BUILTIN_LINE),
-        (c"__FILE__", BUILTIN_FILE),
-        (c"__DATE__", BUILTIN_DATE),
-        (c"__TIME__", BUILTIN_TIME),
-    ];
-    for (string, b) in builtin {
-        let define = alloc_define(string.as_ptr());
-        (*define).flags |= DEFINE_FIXED;
-        (*define).builtin = b;
-        //add the define to the source
-        PC_AddDefineToHash(define, (*source).definehash);
-    }
 }
 
 #[no_mangle]
@@ -970,16 +927,6 @@ pub unsafe extern "C" fn PC_DefineFromString(string: *mut c_char) -> *mut define
     null_mut()
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_AddDefine(source: *mut source_t, string: *mut c_char) -> c_int {
-    let define = PC_DefineFromString(string);
-    if define.is_null() {
-        return qfalse;
-    }
-    PC_AddDefineToHash(define, (*source).definehash);
-    qtrue
-}
-
 /// add a globals define that will be added to all opened sources
 #[no_mangle]
 pub unsafe extern "C" fn PC_AddGlobalDefine(string: *mut c_char) -> c_int {
@@ -990,17 +937,6 @@ pub unsafe extern "C" fn PC_AddGlobalDefine(string: *mut c_char) -> c_int {
     (*define).next = globaldefines;
     globaldefines = define;
     qtrue
-}
-
-/// remove the given global define
-#[no_mangle]
-pub unsafe extern "C" fn PC_RemoveGlobalDefine(name: *mut c_char) -> c_int {
-    let define = PC_FindDefine(globaldefines, name);
-    if !define.is_null() {
-        PC_FreeDefine(define);
-        return qtrue;
-    }
-    qfalse
 }
 
 /// remove all globals defines
@@ -2150,34 +2086,6 @@ pub unsafe extern "C" fn PC_CheckTokenString(source: *mut source_t, string: *mut
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn PC_CheckTokenType(source: *mut source_t, type_: c_int, subtype: c_int, token: *mut token_t) -> c_int {
-    let mut tok: token_t = zeroed();
-
-    if PC_ReadToken(source, &mut tok) == 0 {
-        return qfalse;
-    }
-    //if the type matches
-    if tok.type_ == type_ && (tok.subtype & subtype) == subtype {
-        *token = tok;
-        return qtrue;
-    }
-    PC_UnreadSourceToken(source, &mut tok);
-    qfalse
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn PC_SkipUntilString(source: *mut source_t, string: *mut c_char) -> c_int {
-    let mut token: token_t = zeroed();
-
-    while PC_ReadToken(source, &mut token) != 0 {
-        if strcmp(token.string.as_ptr(), string) == 0 {
-            return qtrue;
-        }
-    }
-    qfalse
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn PC_UnreadLastToken(source: *mut source_t) {
     PC_UnreadSourceToken(source, addr_of_mut!((*source).token));
 }
@@ -2187,24 +2095,7 @@ pub unsafe extern "C" fn PC_UnreadToken(source: *mut source_t, token: *mut token
     PC_UnreadSourceToken(source, token);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_SetIncludePath(source: *mut source_t, path: *mut c_char) {
-    let inc = (*source).includepath.as_mut_ptr();
-    strncpy(inc, path, MAX_PATH);
-    //add trailing path seperator; for an empty path the C reads the byte
-    //before includepath, the last of filename
-    let last = *inc.offset(strlen(inc) as isize - 1);
-    if last != ch(b'\\') && last != ch(b'/') {
-        strcat(inc, c"/".as_ptr());
-    }
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn PC_SetPunctuations(source: *mut source_t, p: *mut punctuation_t) {
-    (*source).punctuations = p;
-}
-
-/// A source over script, as LoadSourceFile and LoadSourceMemory make it.
+/// A source over script, as LoadSourceFile makes it.
 unsafe fn new_source(script: *mut script_t, name: *const c_char) -> *mut source_t {
     (*script).next = null_mut();
 
@@ -2231,17 +2122,6 @@ pub unsafe extern "C" fn LoadSourceFile(filename: *const c_char) -> *mut source_
         return null_mut();
     }
     new_source(script, filename)
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn LoadSourceMemory(ptr: *mut c_char, length: c_int, name: *mut c_char) -> *mut source_t {
-    PC_InitTokenHeap();
-
-    let script = LoadScriptMemory(ptr, length, name);
-    if script.is_null() {
-        return null_mut();
-    }
-    new_source(script, name)
 }
 
 #[no_mangle]

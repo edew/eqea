@@ -25,7 +25,7 @@ use q3shared::c_ftoi;
 
 // defined in other botlib files
 use crate::be_aas_bspq3::{AAS_PointContents, AAS_Trace};
-use crate::be_aas_debug::{AAS_ClearShownDebugLines, AAS_DebugLine};
+use crate::be_aas_debug::AAS_DebugLine;
 use crate::be_aas_main::{aasworld};
 use crate::be_aas_sample::{AAS_PlaneFromNum, AAS_PointAreaNum, AAS_PointInsideFace, AAS_PointPresenceType, AAS_PresenceTypeBoundingBox, AAS_TraceAreas, AAS_TraceClientBBox};
 
@@ -203,22 +203,6 @@ pub unsafe extern "C" fn AAS_Swimming(origin: *mut f32) -> c_int {
     qfalse
 }
 
-static VEC_UP: vec3_t = [0.0, -1.0, 0.0];
-static MOVEDIR_UP: vec3_t = [0.0, 0.0, 1.0];
-static VEC_DOWN: vec3_t = [0.0, -2.0, 0.0];
-static MOVEDIR_DOWN: vec3_t = [0.0, 0.0, -1.0];
-
-#[no_mangle]
-pub unsafe extern "C" fn AAS_SetMovedir(angles: *mut f32, movedir: *mut f32) {
-    if VectorCompare(angles, VEC_UP.as_ptr()) != 0 {
-        VectorCopy(MOVEDIR_UP.as_ptr(), movedir);
-    } else if VectorCompare(angles, VEC_DOWN.as_ptr()) != 0 {
-        VectorCopy(MOVEDIR_DOWN.as_ptr(), movedir);
-    } else {
-        AngleVectors(angles, movedir, null_mut(), null_mut());
-    }
-}
-
 #[no_mangle]
 pub unsafe extern "C" fn AAS_JumpReachRunStart(reach: *mut aas_reachability_t, runstart: *mut f32) {
     let mut hordir: vec3_t = [0.0; 3];
@@ -342,13 +326,6 @@ pub unsafe extern "C" fn AAS_Accelerate(velocity: *mut f32, frametime: f32, wish
     for i in 0..3 {
         *velocity.add(i) += accelspeed * *wishdir.add(i);
     }
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn AAS_AirControl(start: *mut f32, end: *mut f32, _velocity: *mut f32, _cmdmove: *mut f32) {
-    let mut dir: vec3_t = [0.0; 3];
-
-    VectorSubtract(end, start, dir.as_mut_ptr());
 }
 
 /// applies ground friction to the given velocity
@@ -917,40 +894,6 @@ pub unsafe extern "C" fn AAS_ClientMovementHitBBox(
         maxs,
         visualize,
     )
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn AAS_TestMovementPrediction(entnum: c_int, origin: *mut f32, dir: *mut f32) {
-    let mut velocity: vec3_t = [0.0; 3];
-    let mut cmdmove: vec3_t = [0.0; 3];
-    let mut move_: aas_clientmove_t = std::mem::zeroed();
-
-    VectorClear(velocity.as_mut_ptr());
-    if AAS_Swimming(origin) == 0 {
-        *dir.add(2) = 0.0;
-    }
-    VectorNormalize(dir);
-    VectorScale(dir, 400.0, cmdmove.as_mut_ptr());
-    cmdmove[2] = 224.0;
-    AAS_ClearShownDebugLines();
-    AAS_PredictClientMovement(
-        &mut move_,
-        entnum,
-        origin,
-        PRESENCE_NORMAL,
-        qtrue,
-        velocity.as_mut_ptr(),
-        cmdmove.as_mut_ptr(),
-        13,
-        13,
-        0.1f32,
-        SE_HITGROUND,
-        0,
-        qtrue,
-    ); //SE_LEAVEGROUND);
-    if move_.stopevent & SE_LEAVEGROUND != 0 {
-        bprint!(PRT_MESSAGE, "leave ground\n");
-    }
 }
 
 /// calculates the horizontal velocity needed to perform a jump from start
