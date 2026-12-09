@@ -371,7 +371,18 @@ impl State {
         }
         match to {
             PtrTo::Func => PV::Func(fold(m.func_names(p).unwrap_or_else(|| "?".into()))),
-            PtrTo::Char => PV::Str(read_str(m, p, 1024)),
+            PtrTo::Char => {
+                // into a memory pool: by where (compare_pool compares the
+                // bytes there); a pointer left dangling by a pool reset
+                // (ui_load: String_Init, then not every user reloaded) points
+                // at whatever came next, stale pointers included
+                if let Some((k, o)) = objs.at(p) {
+                    if q3ref_ui::target().pools.contains(&k) {
+                        return PV::Obj(k.to_string(), o);
+                    }
+                }
+                PV::Str(read_str(m, p, 1024))
+            }
             PtrTo::Void | PtrTo::Data(_) => {
                 if let Some((k, o)) = objs.at(p) {
                     return PV::Obj(k.to_string(), o);
