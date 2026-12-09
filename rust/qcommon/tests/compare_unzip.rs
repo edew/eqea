@@ -2,7 +2,18 @@
 //! here: random entries, stored and deflated, with names, extra fields and
 //! comments, sometimes behind a prefix (a self-extractor) and sometimes
 //! with bytes changed. Both must find the same entries, report the same
-//! info and positions, and read the same bytes.
+//! info and positions, and read the same bytes from stored entries and
+//! from deflated ones whose stream is whole.
+//!
+//! The port inflates with miniz_oxide, not zlib 1.1.3, so a broken stream
+//! is compared on outcome only: the bytes both deliver agree; if neither
+//! refuses the stream both read the same bytes; and the port never ends
+//! cleanly short of where the C stopped. Where the C refuses, the port may
+//! read on to the stream's end (zlib 1.1.3 refuses a few streams later
+//! zlibs accept, and stops short of the last codes of a cut stream, as it
+//! looks codes up 9 bits at a time). The port may refuse a stream the C
+//! reads, as with a distance back past the start of the output, where
+//! 1.1.3 copies from its window as it was.
 
 use std::ffi::{c_char, c_int, c_ulong, c_void, CString};
 use std::io::Write;
@@ -337,15 +348,31 @@ unsafe fn compare_info(p: &Pair, sizes: (c_ulong, c_ulong, c_ulong)) -> Result<(
 }
 
 /// The open file's state: where the stream stands in the read buffer and
-/// the file, which the unzip calls never return (a byte left in inflate's
-/// bit buffer rather than handed back shows only here).
-unsafe fn read_state(s: *mut c_void) -> String {
+/// the file, which the unzip calls never return. Without `input`, what
+/// depends on how far inflate has read ahead (miniz_oxide reads its input
+/// further than zlib) is left out.
+unsafe fn read_state(s: *mut c_void, input: bool) -> String {
     let f = (*(s as *const unz_s)).pfile_in_zip_read as *const file_in_zip_read_info_s;
     if f.is_null() {
         return "closed".into();
     }
     let f = &*f;
     let z = &f.stream;
+    if !input {
+        return format!(
+            "out {} ({}) init {} extra {} {} {} crc {} rest {} method {} before {}",
+            z.avail_out,
+            z.total_out,
+            f.stream_initialised,
+            f.offset_local_extrafield,
+            f.size_local_extrafield,
+            f.pos_local_extrafield,
+            f.crc32_wait,
+            f.rest_read_uncompressed,
+            f.compression_method,
+            f.byte_before_the_zipfile,
+        );
+    }
     format!(
         "in {} +{} ({}) out {} ({}) pos {} init {} extra {} {} {} crc {} rest {} {} method {} before {}",
         if z.next_in.is_null() { "null".into() } else { (z.next_in as isize).wrapping_sub(f.read_buffer as isize).to_string() },
@@ -371,15 +398,16 @@ unsafe fn compare_state(p: &Pair) -> Result<(), TestCaseError> {
     Ok(())
 }
 
-/// Read the current file in chunks of the given sizes from both.
-unsafe fn compare_read(p: &Pair, chunks: &[u32]) -> Result<(), TestCaseError> {
+/// Read the current file in chunks of the given sizes from both. `whole`:
+/// nothing was done to its deflated stream.
+unsafe fn compare_read(p: &Pair, chunks: &[u32], whole: bool) -> Result<(), TestCaseError> {
     let a = ref_unzOpenCurrentFile(p.c);
     let b = unzOpenCurrentFile(p.r);
     same!("OpenCurrentFile", a, b);
     if a != 0 {
         return Ok(());
     }
-    same!("read state", read_state(p.c), read_state(p.r));
+    same!("read state", read_state(p.c, true), read_state(p.r, true));
     // the C freads the whole rest of the field, whatever len is: past len
     // that overflows the caller's buffer (the port reads len). The length
     // is read as a signed short, so damage can make it nearly 4 GB. Run the
@@ -405,6 +433,10 @@ unsafe fn compare_read(p: &Pair, chunks: &[u32]) -> Result<(), TestCaseError> {
         same!("CloseCurrentFile", ref_unzCloseCurrentFile(p.c), unzCloseCurrentFile(p.r));
         return Ok(());
     }
+    let deflated = info.compression_method != 0;
+    if deflated && !whole {
+        return compare_broken(p, chunks);
+    }
     for &n in chunks.iter().cycle().take(200) {
         let mut x = vec![0u8; n as usize];
         let mut y = vec![0u8; n as usize];
@@ -415,22 +447,76 @@ unsafe fn compare_read(p: &Pair, chunks: &[u32]) -> Result<(), TestCaseError> {
             same!("data", &x[..a as usize], &y[..a as usize]);
         }
         same!("tell", ref_unztell(p.c), unztell(p.r));
-        same!("read state", read_state(p.c), read_state(p.r));
-        if a == Z_MEM_ERROR {
-            // the huft space ran out building the dynamic trees: zlib
-            // 1.1.3 frees the lengths but stays in DTREE, so the C's
-            // close would free them again (the port goes to BAD, see
-            // inflate.rs). Leak the C's open file instead of closing it.
-            (*(p.c as *mut unz_s)).pfile_in_zip_read = std::ptr::null_mut();
-            unzCloseCurrentFile(p.r);
-            return Ok(());
-        }
+        same!("read state", read_state(p.c, !deflated), read_state(p.r, !deflated));
         if a <= 0 {
             break;
         }
     }
     same!("CloseCurrentFile", ref_unzCloseCurrentFile(p.c), unzCloseCurrentFile(p.r));
     Ok(())
+}
+
+/// Everything one side reads of the open file, in chunks of the given
+/// sizes: the bytes and the error that ended it (None for the end).
+unsafe fn read_all(read: unsafe fn(*mut c_void, *mut c_void, u32) -> c_int, h: *mut c_void, chunks: &[u32]) -> (Vec<u8>, Option<c_int>) {
+    let mut out = vec![];
+    for &n in chunks.iter().cycle().take(200) {
+        let mut x = vec![0u8; n as usize];
+        let a = read(h, x.as_mut_ptr() as *mut c_void, n);
+        if a < 0 {
+            return (out, Some(a));
+        }
+        out.extend_from_slice(&x[..a as usize]);
+        if a == 0 {
+            break;
+        }
+    }
+    (out, None)
+}
+
+/// A deflated entry whose stream was changed: both read to the end, then
+/// the outcomes are compared (see the top of the file).
+unsafe fn compare_broken(p: &Pair, chunks: &[u32]) -> Result<(), TestCaseError> {
+    unsafe fn c_read(h: *mut c_void, buf: *mut c_void, n: u32) -> c_int {
+        unsafe { ref_unzReadCurrentFile(h, buf, n) }
+    }
+    unsafe fn r_read(h: *mut c_void, buf: *mut c_void, n: u32) -> c_int {
+        unsafe { unzReadCurrentFile(h, buf, n) }
+    }
+    let (x, ce) = read_all(c_read, p.c, chunks);
+    let (y, re) = read_all(r_read, p.r, chunks);
+    // closed before comparing, so a failing case (and its shrinking) does
+    // not leave the port's 64 KB read buffers in the zone
+    let closed = if ce == Some(Z_MEM_ERROR) {
+        // the huft space ran out building the dynamic trees: zlib 1.1.3
+        // frees the lengths but stays in DTREE, so the C's close would
+        // free them again. Leak the C's open file instead of closing it.
+        (*(p.c as *mut unz_s)).pfile_in_zip_read = std::ptr::null_mut();
+        (UNZ_OK, unzCloseCurrentFile(p.r))
+    } else {
+        (ref_unzCloseCurrentFile(p.c), unzCloseCurrentFile(p.r))
+    };
+    let common = x.len().min(y.len());
+    prop_assert!(x[..common] == y[..common], "the bytes both read differ ({} and {} read, C {ce:?}, port {re:?})", x.len(), y.len());
+    if re.is_none() {
+        if ce.is_none() {
+            prop_assert_eq!(x.len(), y.len(), "both read to the end");
+        } else {
+            prop_assert!(y.len() >= x.len(), "the port ended at {} bytes, before the C refused ({ce:?}) at {}", y.len(), x.len());
+        }
+    }
+    same!("CloseCurrentFile", closed.0, closed.1);
+    Ok(())
+}
+
+/// Whether entry i's deflated stream is as the encoder wrote it (or one of
+/// the handmade streams both inflate), in a file nothing was done to.
+fn whole(z: &Zip, i: usize) -> bool {
+    z.damage.is_empty()
+        && z.entries.get(i).is_some_and(|e| {
+            let handmade_broken = e.deflate && (11..15).contains(&e.level);
+            e.corrupt.is_empty() && e.short == 0 && !handmade_broken
+        })
 }
 
 fn check(z: &Zip, chunks: &[u32], sizes: (c_ulong, c_ulong, c_ulong)) -> Result<(), TestCaseError> {
@@ -478,7 +564,7 @@ fn check(z: &Zip, chunks: &[u32], sizes: (c_ulong, c_ulong, c_ulong)) -> Result<
             );
             same!("position", cp, rp);
             positions.push(cp);
-            compare_read(&p, chunks)?;
+            compare_read(&p, chunks, whole(z, n))?;
             err = same!("GoToNextFile", ref_unzGoToNextFile(c), unzGoToNextFile(r));
             n += 1;
         }
@@ -487,7 +573,7 @@ fn check(z: &Zip, chunks: &[u32], sizes: (c_ulong, c_ulong, c_ulong)) -> Result<
         // back to each by position, through a second handle as
         // FS_FOpenFileRead does: position the pak's handle, copy it over
         // the reopened one keeping its FILE, open the file there
-        for &pos in positions.iter().rev() {
+        for (i, &pos) in positions.iter().enumerate().rev() {
             let c2 = ref_unzReOpen(cpath.as_ptr(), c);
             let r2 = unzReOpen(cpath.as_ptr(), r);
             same!("ReOpen", c2.is_null(), r2.is_null());
@@ -507,7 +593,7 @@ fn check(z: &Zip, chunks: &[u32], sizes: (c_ulong, c_ulong, c_ulong)) -> Result<
             }
             let p2 = Pair { c: c2, r: r2 };
             compare_state(&p2)?;
-            compare_read(&p2, &[chunks[0].max(1), 7, 65536])?;
+            compare_read(&p2, &[chunks[0].max(1), 7, 65536], whole(z, i))?;
             same!("close 2", ref_unzClose(c2), unzClose(r2));
         }
         same!("close", ref_unzClose(c), unzClose(r));

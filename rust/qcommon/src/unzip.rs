@@ -2,8 +2,8 @@
 //! zip structures (unz_s, unz_file_info) keep the C layout, from bindgen,
 //! because files.c copies and reads them; the zipfile is a C `FILE *` that
 //! files.c also reads; the handles and the 64 KB read buffer come from the
-//! zone as before. The zlib 1.1.3 inflate the C embeds is ported in
-//! inflate.rs.
+//! zone as before. The zlib 1.1.3 inflate the C embeds is replaced by
+//! miniz_oxide's (inflate.rs): the same bytes from a valid stream.
 //!
 //! The C's quirks are kept. Every 16- and 32-bit field is read as a signed
 //! short or int and widened to unsigned long, so values with the top bit
