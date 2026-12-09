@@ -19,7 +19,7 @@ use std::mem::size_of;
 use common::*;
 use q3sv::sv_game::SV_GameSystemCalls;
 
-const SEG: usize = 1 << 16;
+const SEG: usize = 1 << 20;
 const CANARY: usize = 4096;
 
 /// A bytecode VM (no entry point) as currentVM, its data segment the first
@@ -83,7 +83,7 @@ fn block_copies_stop_with_an_error() {
         ("TRAP_STRNCPY", vec![TRAP_STRNCPY as isize, END, 0x100, 64]),
         ("G_REAL_TIME", vec![G_REAL_TIME as isize, END]),
         ("TRAP_ANGLEVECTORS", vec![TRAP_ANGLEVECTORS as isize, 0x300, 0x400, 0x500, END]),
-        ("G_LOCATE_GAME_DATA", vec![G_LOCATE_GAME_DATA as isize, 0xf000, 64, size_of::<sharedEntity_t>() as isize * 2, 0x200, size_of::<playerState_t>() as isize]),
+        ("G_LOCATE_GAME_DATA", vec![G_LOCATE_GAME_DATA as isize, END - 0xf000, 64, size_of::<sharedEntity_t>() as isize * 2, 0x200, size_of::<playerState_t>() as isize]),
     ] {
         let before = s.mem[0x200..0x240].to_vec();
         let (e, _) = call(&args);
@@ -133,4 +133,61 @@ fn output_buffers_are_cut_at_the_end() {
     assert!(!e);
     assert_eq!(s.mem[SEG - 1], 0);
     assert!(s.canary_intact());
+}
+
+/// A botlib stand-in for BotReplaceSynonyms that lengthens the string as
+/// far as the botlib may (MAX_MESSAGE_SIZE with its terminator).
+unsafe extern "C" fn grow_synonyms(s: *mut c_char, _context: std::ffi::c_ulong) {
+    let mut n = q3shared::libc::strlen(s);
+    while n < 255 {
+        *s.add(n) = b'x' as c_char;
+        n += 1;
+    }
+    *s.add(n) = 0;
+}
+
+#[test]
+fn replace_synonyms_is_cut_at_the_end() {
+    let _g = setup();
+    let mut s = Seg::new();
+    let mut export: Box<botlib_export_t> = Box::new(unsafe { std::mem::zeroed() });
+    export.ai.BotReplaceSynonyms = Some(grow_synonyms);
+    let old = unsafe { q3sv::sv_game::botlib_export };
+    unsafe { q3sv::sv_game::botlib_export = &mut *export };
+    s.put(SEG - 8, b"hi\0");
+    let (e, _) = call(&[BOTLIB_AI_REPLACE_SYNONYMS as isize, END, 1]);
+    assert!(!e);
+    assert_eq!(&s.mem[SEG - 8..SEG], b"hixxxxx\0");
+    assert!(s.canary_intact());
+    // with room for the whole message: as before
+    s.put(0x100, b"hi\0");
+    let (e, _) = call(&[BOTLIB_AI_REPLACE_SYNONYMS as isize, 0x100, 1]);
+    assert!(!e);
+    assert_eq!(s.mem[0x100..].iter().position(|&b| b == 0), Some(255));
+    unsafe { q3sv::sv_game::botlib_export = old };
+}
+
+/// G_LOCATE_GAME_DATA: the server reaches any entity number below
+/// MAX_GENTITIES through the array (a trace's pass entity, a client's), so
+/// all of them must lie in the segment, not only numGEntities of them.
+#[test]
+fn game_data_holds_every_entity() {
+    let _g = setup();
+    let _s = Seg::new();
+    let old = unsafe {
+        let sv = &q3sv::sv_main::sv;
+        (sv.gentities, sv.gentitySize, sv.num_entities, sv.gameClients, sv.gameClientSize)
+    };
+    let esize = size_of::<sharedEntity_t>() as isize + 64;
+    let csize = size_of::<playerState_t>() as isize;
+    // 64 entities fit before the end, MAX_GENTITIES do not
+    let at = SEG as isize - 100 * esize;
+    let (e, _) = call(&[G_LOCATE_GAME_DATA as isize, at, 64, esize, 0x100, csize]);
+    assert!(e, "a short entity array");
+    let (e, _) = call(&[G_LOCATE_GAME_DATA as isize, 0x10000, 64, esize, 0x100, csize]);
+    assert!(!e);
+    unsafe {
+        let sv = &mut q3sv::sv_main::sv;
+        (sv.gentities, sv.gentitySize, sv.num_entities, sv.gameClients, sv.gameClientSize) = old;
+    }
 }

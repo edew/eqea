@@ -28,8 +28,11 @@
 //!   and botlib string buffers, G_ENTITIES_IN_BOX's list ...) is cut to
 //!   what fits. Fixed-size inputs the engine only reads (vectors, entities,
 //!   goals) are masked as before. A native module's pointers are unchecked.
-//!   Not bounded: BOTLIB_AI_REPLACE_SYNONYMS, where the botlib lengthens the
-//!   string in place with no size at all.
+//!   BOTLIB_AI_REPLACE_SYNONYMS lengthens the string in place (up to
+//!   MAX_MESSAGE_SIZE, q3botlib's bound): near the end it goes through a
+//!   buffer and is cut. G_LOCATE_GAME_DATA's entity array must hold
+//!   MAX_GENTITIES entities (as the game's does), since any entity number
+//!   below that reaches it (SV_ClipMoveToEntities' pass entity).
 //!
 //! `BOTLIB_EA_ACTION` `break`s out of the switch instead of returning 0,
 //! so it returns -1: kept.
@@ -272,6 +275,8 @@ mod botlib_sizes {
     pub const BOT_GOAL: usize = 56;
     pub const BOT_MOVERESULT: usize = 52;
     pub const WEAPONINFO: usize = 552;
+    /// MAX_MESSAGE_SIZE: the most BotReplaceSynonyms makes of a string
+    pub const MESSAGE: usize = 256;
 }
 
 /// PC_SourceFileAndLine for a bytecode module: the name goes through a
@@ -292,6 +297,26 @@ unsafe fn pc_source_file_and_line(args: *mut isize) -> isize {
         *(VM_ArgBlock(args, 3, size_of::<c_int>()) as *mut c_int) = line;
     }
     r as isize
+}
+
+/// BotReplaceSynonyms lengthens the string in place, up to MAX_MESSAGE_SIZE
+/// bytes with its terminator. For a bytecode module with less than that
+/// left before its segment's end, it works in a buffer of that size, and
+/// what fits is copied back, cut and terminated at the end.
+unsafe fn replace_synonyms(args: *mut isize) {
+    let f = (*botlib_export).ai.BotReplaceSynonyms.unwrap();
+    let s = VM_ArgString(args, 1, usize::MAX);
+    match VM_ArgRoom(args, 1) {
+        Some(room) if room < botlib_sizes::MESSAGE => {
+            let mut buf = [0 as c_char; botlib_sizes::MESSAGE];
+            memcpy(buf.as_mut_ptr() as *mut c_void, s as *const c_void, strlen(s) + 1);
+            f(buf.as_mut_ptr(), *args.add(2) as _);
+            let n = (strlen(buf.as_ptr()) + 1).min(room);
+            memcpy(s as *mut c_void, buf.as_ptr() as *const c_void, n);
+            *s.add(n - 1) = 0;
+        }
+        _ => f(s, *args.add(2) as _),
+    }
 }
 
 /// The module is making a system call.
@@ -373,16 +398,18 @@ pub unsafe extern "C" fn SV_GameSystemCalls(args: *mut isize) -> isize {
         G_FS_SEEK => FS_Seek(a(1) as _, a(2) as _, a(3) as c_int) as isize,
 
         G_LOCATE_GAME_DATA => {
-            // the server reaches entities up to numGEntities and the
-            // clients' (sv_maxclients) and game clients up to
-            // sv_maxclients, each through the module's struct size
+            // the server reaches entities up to numGEntities, and any
+            // number below MAX_GENTITIES the game names (a trace's pass
+            // entity, a client's), and game clients up to sv_maxclients,
+            // each through the module's struct size (the game's arrays are
+            // MAX_GENTITIES and MAX_CLIENTS long)
             let maxclients = (*sv_maxclients).integer;
             let array = |num: c_int, stride: c_int, elem: usize| match num {
                 ..=0 => 0,
                 _ if (stride as usize) < elem || stride < 0 => usize::MAX,
                 _ => (num as usize - 1) * stride as usize + elem,
             };
-            let gents = out(1, array((a(2) as c_int).max(maxclients), a(3) as c_int, size_of::<sharedEntity_t>()));
+            let gents = out(1, array((a(2) as c_int).max(MAX_GENTITIES), a(3) as c_int, size_of::<sharedEntity_t>()));
             let clients = out(4, array(maxclients, a(5) as c_int, size_of::<playerState_t>()));
             SV_LocateGameData(gents as _, a(2) as c_int, a(3) as c_int, clients as _, a(5) as c_int);
             0
@@ -775,7 +802,7 @@ pub unsafe extern "C" fn SV_GameSystemCalls(args: *mut isize) -> isize {
             0
         }
         BOTLIB_AI_REPLACE_SYNONYMS => {
-            bl!(be().ai.BotReplaceSynonyms, vms(1), a(2));
+            replace_synonyms(args);
             0
         }
         BOTLIB_AI_LOAD_CHAT_FILE => bl!(be().ai.BotLoadChatFile, a(1), vms(2), vms(3)) as isize,
