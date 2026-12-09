@@ -108,11 +108,13 @@ Each port is checked before it is committed:
   Each job is capped at 8 GB with no swap, all of them together at 18 GB
   in `q3heavy.slice`, and a global OOM kills heavy jobs first. Each slot
   sets its own `CARGO_TARGET_DIR`, so never hardcode `rust/target`. Game
-  runs (anything that starts quake3 or q3ded) also take `q3-game.lock`,
-  so only one runs at a time: start them through the harness scripts or
-  `q3h_client`/`q3h_server` in `harness/common.sh`. Those use UDP
-  29600–29699 only. A game run of your own outside them passes
-  `+set net_port` in 28100–28999, never the default 27960. Put big scratch output
+  runs (anything that starts quake3 or q3ded) also take your lane's game
+  lock (`q3-game.lock` for lane 0, `q3-game-1.lock` for the long-b slot),
+  so only one runs per lane at a time: start them through the harness
+  scripts or `q3h_client`/`q3h_server` in `harness/common.sh`. Those use
+  your lane's UDP ports (29600–29649 lane 0, 29650–29699 lane 1). A game
+  run of your own outside them (an agent's own runs) passes `+set net_port`
+  in 28100–28999, never the default 27960 and never 29600–29699. Put big scratch output
   (cargo targets, copies of the tree, mutant copies) under `build/`, not
   `/tmp`, which is RAM.
   `harness/heavy.sh cargo test -j 6 -p q3shared` (from `rust/`).
