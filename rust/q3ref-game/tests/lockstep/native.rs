@@ -76,8 +76,7 @@ impl Symtab {
         Symtab::read_filtered(path, None)
     }
 
-    /// The symbols of one Rust crate linked into the file (`krate`; its
-    /// C-variadic entry points "<crate>_Com_Printf" by their C names), or all.
+    /// The symbols of one Rust crate linked into the file (`krate`), or all.
     pub fn read_filtered(path: &Path, krate: Option<&str>) -> Symtab {
         let b = std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         assert_eq!(&b[..4], b"\x7fELF", "{}: not ELF", path.display());
@@ -120,17 +119,12 @@ impl Symtab {
                 continue;
             }
             let n = unsafe { CStr::from_ptr(b.as_ptr().add(stroff as usize + st_name as usize) as *const c_char) };
-            let mut raw = n.to_string_lossy().to_string();
+            let raw = n.to_string_lossy().to_string();
             if raw.is_empty() {
                 continue;
             }
-            if let Some(k) = krate {
-                let own = raw.strip_prefix(k).and_then(|r| r.strip_prefix('_')).filter(|r| k.ends_with("_mp") || !r.starts_with("mp_"));
-                if let Some(r) = own {
-                    raw = r.to_string();
-                } else if mangled_crate(&raw) != Some(k) {
-                    continue;
-                }
+            if krate.is_some_and(|k| mangled_crate(&raw) != Some(k)) {
+                continue;
             }
             let name = demangle(&raw);
             let ty = st_info & 0xf;

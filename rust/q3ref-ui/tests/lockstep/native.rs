@@ -383,8 +383,7 @@ impl Native {
         Native { label: label.to_string(), module, syms, bias, mapped, foreign: Vec::new(), vm_main, dll_entry, snapshot }
     }
 
-    /// The Rust module linked into the test: crate `krate` (its symbols,
-    /// its C-variadic entry points "<krate>_Com_Printf" under their C names)
+    /// The Rust module linked into the test: crate `krate` (its symbols)
     /// and q3shared (which the .so had a copy of: its mangled symbols, its
     /// #[no_mangle] globals, and the unmangled functions named as the C
     /// module's are, q3shared's Q_strncpyz ...); vmMain and dllEntry by
@@ -398,12 +397,6 @@ impl Native {
         let ours = |raw: &str, value: usize, func: bool| -> Option<String> {
             if let Some(k) = mangled_crate(raw) {
                 return (k == krate || k == "q3shared").then(|| raw.to_string());
-            }
-            if let Some(r) = raw.strip_prefix(krate).and_then(|r| r.strip_prefix('_')) {
-                // "q3ui_Com_Printf"; not q3ui_mp's for q3ui
-                if krate.ends_with("_mp") || !r.starts_with("mp_") {
-                    return Some(r.to_string());
-                }
             }
             let shared = if func { c_funcs.contains(raw) } else { shared.contains(&value) };
             shared.then(|| raw.to_string())

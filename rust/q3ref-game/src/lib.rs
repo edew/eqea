@@ -159,8 +159,7 @@ pub fn mangled_crate(name: &str) -> Option<&str> {
 
 /// A module's ELF symbols: (raw name, value, st_info type, size) of each
 /// defined function and object (value relative to the load bias). For the
-/// Rust module only its crate's, its C-variadic entry points
-/// ("q3game_G_Printf") under their C names.
+/// Rust module only its crate's.
 pub fn symtab(m: &Module) -> Vec<(String, usize, u8, usize)> {
     let f = std::fs::read(&m.path).unwrap_or_else(|e| panic!("{}: {e}", m.path.display()));
     let u16_ = |o: usize| u16::from_le_bytes(f[o..o + 2].try_into().unwrap()) as usize;
@@ -189,15 +188,9 @@ pub fn symtab(m: &Module) -> Vec<(String, usize, u8, usize)> {
             if s.is_empty() {
                 continue;
             }
-            let s = match m.krate {
-                None => s,
-                Some(k) => match s.strip_prefix(k).and_then(|r| r.strip_prefix('_')) {
-                    // "q3game_G_Printf"; not q3game_mp's for q3game
-                    Some(r) if k.ends_with("_mp") || !r.starts_with("mp_") => r,
-                    _ if mangled_crate(s) == Some(k) => s,
-                    _ => continue,
-                },
-            };
+            if m.krate.is_some_and(|k| mangled_crate(s) != Some(k)) {
+                continue;
+            }
             out.push((s.to_string(), value, info & 0xf, sz));
         }
     }
