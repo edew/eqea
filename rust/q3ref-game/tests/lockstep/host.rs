@@ -150,7 +150,7 @@ pub fn botlib_calls() -> &'static HashMap<i32, (String, Vec<bool>)> {
     static T: std::sync::OnceLock<HashMap<i32, (String, Vec<bool>)>> = std::sync::OnceLock::new();
     T.get_or_init(|| {
         let public = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../code/game/g_public.h"));
-        let calls = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../code/game/g_syscalls.c"));
+        let calls = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../upstream/code/game/g_syscalls.c"));
         let mut num = HashMap::new();
         let mut n = -1;
         let mut on = false;

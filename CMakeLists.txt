@@ -196,14 +196,6 @@ set(CGAME
 	cg_scoreboard cg_servercmds cg_snapshot cg_syscalls cg_view cg_weapons)
 list(TRANSFORM CGAME PREPEND cgame/)
 list(TRANSFORM CGAME APPEND .c)
-set(GAME
-	ai_chat ai_cmd ai_dmnet ai_dmq3 ai_main ai_team ai_vcmd g_active g_arenas
-	g_bot g_client g_cmds g_combat g_items g_main g_mem g_misc g_missile
-	g_mover g_session g_spawn g_svcmds g_syscalls g_target g_team g_trigger
-	g_utils g_weapon)
-list(TRANSFORM GAME PREPEND game/)
-list(TRANSFORM GAME APPEND .c)
-set(MPUI ui/ui_atoms.c ui/ui_gameinfo.c ui/ui_main.c ui/ui_players.c ui/ui_shared.c ui/ui_util.c)
 
 function(q3_module name dir)
 	q3_sources(src ${ARGN})
@@ -220,7 +212,8 @@ endfunction()
 # q3_rust_module(CRATE NAME DIR): a game module that is all Rust: cargo
 # builds CRATE's cdylib, installed as DIR/NAMEx86_64.so like q3_module's.
 function(q3_rust_module crate name dir)
-	set(lib ${Q3_CARGO_OUT}/lib${crate}.so)
+	string(REPLACE "-" "_" libname ${crate})
+	set(lib ${Q3_CARGO_OUT}/lib${libname}.so)
 	set(out ${CMAKE_BINARY_DIR}/${dir}/${name}${Q3_ARCH}.so)
 	add_custom_command(OUTPUT ${out}
 		COMMAND ${CMAKE_COMMAND} -E env ${Q3_CARGO_ENV}
@@ -233,9 +226,9 @@ function(q3_rust_module crate name dir)
 	add_custom_target(${name}_${dir} ALL DEPENDS ${out})
 endfunction()
 
-q3_module(qagame baseq3 ${GAME} ${BG})
+q3_rust_module(q3game qagame baseq3)
 q3_module(cgame baseq3 ${CGAME} ${BG})
 q3_rust_module(q3ui ui baseq3)
-q3_module(qagame missionpack ${GAME} ${BG})
+q3_rust_module(q3game-mp qagame missionpack)
 q3_module(cgame missionpack ${CGAME} cgame/cg_newdraw.c ui/ui_shared.c ${BG})
-q3_module(ui missionpack ${MPUI} ui/ui_syscalls.c game/bg_misc.c)
+q3_rust_module(q3ui-mp ui missionpack)
