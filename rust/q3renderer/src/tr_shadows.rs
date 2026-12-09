@@ -14,6 +14,10 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
+use crate::tr_backend::{GL_Bind, GL_State, backEnd};
+use crate::tr_init::{glConfig, r_shadows};
+use crate::tr_main::tr;
+use crate::tr_shade::tess;
 
 const MAX_EDGE_DEFS: usize = 32;
 

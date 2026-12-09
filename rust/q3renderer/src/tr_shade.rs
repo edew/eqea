@@ -4,11 +4,29 @@
 //! vertex lit, lightmapped multitexture), plus dynamic light and fog
 //! passes and the r_showtris / r_shownormals debug drawing.
 //!
-//! `tess` is defined 16-byte aligned (R_Init warns when tess.xyz is not),
-//! and used through its extern declaration like the other modules.
+//! `tess` is 16-byte aligned (R_Init warns when tess.xyz is not): types.rs
+//! gives shaderCommands_t that alignment.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
+use crate::tr_backend::{GL_Bind, GL_Cull, GL_SelectTexture, GL_State, GL_TexEnv, backEnd};
+use crate::tr_init::{
+    glState, r_debugSort, r_lightmap, r_logFile, r_offsetFactor, r_offsetUnits, r_primitives,
+    r_shownormals, r_showtris, r_uiFullScreen, r_vertexLight,
+};
+use crate::tr_main::tr;
+use crate::tr_shade_calc::{
+    RB_CalcAlphaFromEntity, RB_CalcAlphaFromOneMinusEntity, RB_CalcColorFromEntity,
+    RB_CalcColorFromOneMinusEntity, RB_CalcDiffuseColor, RB_CalcEnvironmentTexCoords,
+    RB_CalcFogTexCoords, RB_CalcModulateAlphasByFog, RB_CalcModulateColorsByFog,
+    RB_CalcModulateRGBAsByFog, RB_CalcRotateTexCoords, RB_CalcScaleTexCoords,
+    RB_CalcScrollTexCoords, RB_CalcSpecularAlpha, RB_CalcStretchTexCoords,
+    RB_CalcTransformTexCoords, RB_CalcTurbulentTexCoords, RB_CalcWaveAlpha, RB_CalcWaveColor,
+    RB_DeformTessGeometry,
+};
+use crate::tr_shadows::RB_ShadowTessEnd;
+use q3shared::q_math::Q_fabs;
+use q3shared::q_shared::va_ as va;
 
 /*
 
@@ -191,13 +209,10 @@ SURFACE SHADERS
 =============================================================
 */
 
-/// shaderCommands_t at 16-byte alignment
-#[repr(C, align(16))]
-struct TessStorage(shaderCommands_t);
-
-/// tr_shade.c's `shaderCommands_t tess`, used through the extern `tess`
-#[export_name = "tess"]
-static mut TESS_STORAGE: TessStorage = unsafe { zeroed() };
+/// tr_shade.c's `shaderCommands_t tess` (16-byte aligned, as
+/// shaderCommands_t is here); the tests read it by name
+#[no_mangle]
+pub static mut tess: shaderCommands_t = unsafe { zeroed() };
 
 static mut setArraysOnce: qboolean = qfalse;
 

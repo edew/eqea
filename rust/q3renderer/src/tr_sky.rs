@@ -5,6 +5,11 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
+use crate::tr_backend::{GL_Bind, GL_State, backEnd};
+use crate::tr_init::{r_fastsky, r_showsky};
+use crate::tr_main::tr;
+use crate::tr_shade::{RB_StageIteratorGeneric, tess};
+use q3shared::q_math::{Q_acos, VectorNormalize, vec3_origin};
 
 const SKY_SUBDIVISIONS: usize = 8;
 const HALF_SKY_SUBDIVISIONS: c_int = (SKY_SUBDIVISIONS / 2) as c_int;

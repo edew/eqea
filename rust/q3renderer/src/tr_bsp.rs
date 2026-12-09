@@ -39,6 +39,17 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
+use crate::tr_cmds::R_SyncRenderThread;
+use crate::tr_curve::{
+    R_FreeSurfaceGridMesh, R_GridInsertColumn, R_GridInsertRow, R_SubdividePatchToGrid,
+};
+use crate::tr_image::R_CreateImage;
+use crate::tr_init::{r_fullbright, r_lightmap, r_mapOverBrightBits, r_singleShader, r_vertexLight};
+use crate::tr_main::tr;
+use crate::tr_model::R_AllocModel;
+use crate::tr_shader::{R_FindShader, R_RemapShader};
+use q3shared::q_math::{AddPointToBounds, ClearBounds, ColorBytes4, VectorNormalize, vec3_origin};
+use q3shared::q_shared::{COM_Parse, COM_SkipPath, COM_StripExtension, com_sprintf as Com_sprintf, Q_stricmp, Q_strncmp, Q_strncpyz, va_ as va};
 
 static mut s_worldData: world_t = unsafe { zeroed() };
 static mut fileBase: *mut byte = null_mut();

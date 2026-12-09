@@ -18,6 +18,17 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
+use crate::tr_cmds::R_SyncRenderThread;
+use crate::tr_flares::RB_RenderFlares;
+use crate::tr_init::{
+    RB_TakeScreenshotCmd, glConfig, glState, r_clear, r_fastsky, r_finish, r_measureOverdraw,
+    r_nobind, r_shadows, r_showImages, r_speeds,
+};
+use crate::tr_light::R_TransformDlights;
+use crate::tr_main::{R_DecomposeSort, R_RotateForEntity, tr};
+use crate::tr_shade::{RB_BeginSurface, RB_EndSurface, tess};
+use crate::tr_shadows::RB_ShadowFinish;
+use crate::tr_surface::rb_surfaceTable;
 
 #[no_mangle]
 pub static mut backEndData: [*mut backEndData_t; 2] = [null_mut(); 2];

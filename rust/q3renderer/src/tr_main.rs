@@ -9,6 +9,20 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
+use crate::tr_animation::R_AddAnimSurfaces;
+use crate::tr_backend::{GL_Bind, GL_Cull, GL_State};
+use crate::tr_cmds::{R_AddDrawSurfCmd, R_SyncRenderThread};
+use crate::tr_init::{
+    r_debugSurface, r_drawentities, r_fastsky, r_nocull, r_noportals, r_portalOnly, r_znear,
+};
+use crate::tr_mesh::R_AddMD3Surfaces;
+use crate::tr_model::R_GetModelByHandle;
+use crate::tr_scene::R_AddPolygonSurfaces;
+use crate::tr_shade::{RB_BeginSurface, tess};
+use crate::tr_shader::R_GetShaderByHandle;
+use crate::tr_surface::rb_surfaceTable;
+use crate::tr_world::{R_AddBrushModelSurfaces, R_AddWorldSurfaces};
+use q3shared::q_math::{AxisCopy, PerpendicularVector, PlaneFromPoints, RotatePointAroundVector, vec3_origin};
 
 #[no_mangle]
 pub static mut tr: trGlobals_t = unsafe { zeroed() };

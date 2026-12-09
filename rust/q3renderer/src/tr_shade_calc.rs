@@ -18,6 +18,14 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
+use crate::tr_backend::backEnd;
+use crate::tr_image::R_FogFactor;
+use crate::tr_main::tr;
+use crate::tr_noise::R_NoiseGet4f;
+use crate::tr_shade::tess;
+use crate::tr_shadows::RB_ProjectionShadowDeform;
+use crate::tr_surface::{RB_AddQuadStamp, RB_AddQuadStampExt};
+use q3shared::q_math::{Q_rsqrt, VectorNormalize, vec3_origin};
 
 /// `WAVEVALUE(table, base, amplitude, phase, freq)`
 #[inline]

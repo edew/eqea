@@ -11,6 +11,9 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
+use crate::tr_cmds::R_SyncRenderThread;
+use crate::tr_shader::RE_RegisterShaderNoMip;
+use q3shared::q_shared::{com_sprintf as Com_sprintf, Q_stricmp, Q_strncpyz};
 
 const MAX_FONTS: usize = 6;
 static mut registeredFontCount: c_int = 0;

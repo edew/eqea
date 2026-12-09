@@ -11,6 +11,11 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
+use crate::tr_backend::backEnd;
+use crate::tr_main::{R_AddDrawSurf, tr};
+use crate::tr_shade::tess;
+use crate::tr_shader::R_GetShaderByHandle;
+use crate::tr_surface::RB_CheckOverflow;
 
 #[no_mangle]
 pub unsafe extern "C" fn R_AddAnimSurfaces(_ent: *mut trRefEntity_t) {

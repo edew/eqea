@@ -10,6 +10,12 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
+use crate::tr_animation::RB_SurfaceAnim;
+use crate::tr_backend::{GL_Bind, GL_State, backEnd};
+use crate::tr_init::{r_lodCurveError, r_railCoreWidth, r_railSegmentLength, r_railWidth};
+use crate::tr_main::tr;
+use crate::tr_shade::{RB_BeginSurface, RB_EndSurface, tess};
+use q3shared::q_math::{MakeNormalVectors, PerpendicularVector, RotatePointAroundVector, VectorNormalize, vec3_origin};
 
 /// a vertex colour, copied as the C's `*(unsigned int *)` does
 #[inline]

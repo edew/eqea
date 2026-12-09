@@ -12,6 +12,12 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
+use crate::tr_image::R_GetSkinByHandle;
+use crate::tr_init::{r_lodbias, r_lodscale, r_shadows};
+use crate::tr_light::R_SetupEntityLighting;
+use crate::tr_main::{R_AddDrawSurf, R_CullLocalBox, R_CullLocalPointAndRadius, tr};
+use crate::tr_shader::R_GetShaderByHandle;
+use q3shared::q_math::RadiusFromBounds;
 
 unsafe fn ProjectRadius(r: f32, location: *mut vec_t) -> f32 {
     let mut p = [0f32; 3];

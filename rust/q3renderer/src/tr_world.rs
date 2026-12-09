@@ -20,6 +20,15 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
+use crate::tr_init::{
+    r_drawworld, r_facePlaneCull, r_lockpvs, r_nocull, r_nocurves, r_novis, r_showcluster,
+};
+use crate::tr_light::R_DlightBmodel;
+use crate::tr_main::{
+    R_AddDrawSurf, R_CullLocalBox, R_CullLocalPointAndRadius, R_CullPointAndRadius, tr,
+};
+use crate::tr_model::R_GetModelByHandle;
+use q3shared::q_math::ClearBounds;
 
 /// R_CullTriSurf: returns true if the grid is completely culled away.
 unsafe fn R_CullTriSurf(cv: *mut srfTriangles_t) -> qboolean {

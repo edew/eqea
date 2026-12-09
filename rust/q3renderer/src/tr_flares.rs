@@ -6,6 +6,10 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
+use crate::tr_backend::backEnd;
+use crate::tr_init::{glState, r_flareFade, r_flareSize, r_flares};
+use crate::tr_main::{R_TransformClipToWindow, R_TransformModelToClip, tr};
+use crate::tr_shade::{RB_BeginSurface, RB_EndSurface, tess};
 
 /*
 =============================================================================

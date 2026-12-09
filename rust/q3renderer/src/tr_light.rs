@@ -16,19 +16,15 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
+use crate::tr_init::{r_ambientScale, r_debugLight, r_directedScale};
+use crate::tr_main::tr;
+use q3shared::q_math::{VectorNormalize, VectorNormalize2};
 
 const DLIGHT_AT_RADIUS: c_int = 16;
 // at the edge of a dlight's influence, this amount of light will be added
 
 const DLIGHT_MINIMUM_RADIUS: c_int = 16;
 // never calculate a range less than this to prevent huge light numbers
-
-extern "C" {
-    // tr_init.c's, declared by tr_light.c itself
-    static mut r_ambientScale: *mut cvar_t;
-    static mut r_directedScale: *mut cvar_t;
-    static mut r_debugLight: *mut cvar_t;
-}
 
 /// R_TransformDlights: transforms the origins of an array of dlights. Used
 /// by both the front end (for DlightBmodel) and the back end (before doing

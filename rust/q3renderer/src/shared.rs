@@ -1,7 +1,8 @@
 //! What every renderer module shares, as tr_local.h gives it to every C
-//! file: the types (`types`), the headers' prototypes and globals
-//! (`protos`), the q_shared.h macros and inline functions, and shorthands
-//! for calling through `ri` and the qgl* pointers.
+//! file: the types (`types`), the names reached by symbol (`platform`:
+//! qgl*, GLimp_*), the q_shared.h macros and inline functions, and
+//! shorthands for calling through `ri` and the qgl* pointers. What a module
+//! calls in another module, q3shared or q3jpeg it imports by path.
 //!
 //! Porting notes for every module (see rust/PORTING.md):
 //! - f32 stays f32. Where the C mixes in a double (`sin`, `sqrt`, `floor`,
@@ -20,12 +21,51 @@ pub use std::ffi::{c_char, c_double, c_float, c_int, c_long, c_short, c_uchar, c
 pub use std::mem::{size_of, transmute, zeroed};
 pub use std::ptr::{addr_of, addr_of_mut, null, null_mut};
 
-pub use crate::protos::*;
+pub use crate::platform::*;
 pub use crate::types::*;
 pub use q3shared::{c_dtoi, c_ftoi};
+use q3shared::q_math::{CPlane, Q_rsqrt};
+use q3shared::q_shared::QBoolean;
 
-pub const qfalse: qboolean = 0;
-pub const qtrue: qboolean = 1;
+// q3shared's q_math.c and q_shared.c functions whose parameters q3shared
+// types with its own cplane_t (CPlane) and qboolean (QBoolean, an int; the
+// renderer's, q3types', is unsigned): the same layouts and values, so these
+// only convert the pointer or the int.
+
+/// q_shared.c's COM_ParseExt
+#[inline]
+pub unsafe fn COM_ParseExt(data_p: *mut *mut c_char, allowLineBreaks: qboolean) -> *mut c_char {
+    q3shared::q_shared::COM_ParseExt(data_p, allowLineBreaks as QBoolean)
+}
+
+/// q_math.c's SetPlaneSignbits
+#[inline]
+pub unsafe fn SetPlaneSignbits(out: *mut cplane_t) {
+    q3shared::q_math::SetPlaneSignbits(out as *mut CPlane)
+}
+
+/// q_math.c's BoxOnPlaneSide
+#[inline]
+pub unsafe fn BoxOnPlaneSide(emins: *const vec_t, emaxs: *const vec_t, p: *const cplane_t) -> c_int {
+    q3shared::q_math::BoxOnPlaneSide(emins, emaxs, p as *const CPlane)
+}
+
+/// linux_common.c's Com_Memcpy, as the x64 build compiles it: memcpy,
+/// skipping a count of 0 (callers pass NULL for an empty array)
+#[inline]
+pub unsafe fn Com_Memcpy(dest: *mut c_void, src: *const c_void, count: usize) {
+    if count != 0 {
+        memcpy(dest, src, count);
+    }
+}
+
+/// linux_common.c's Com_Memset: memset, skipping a count of 0
+#[inline]
+pub unsafe fn Com_Memset(dest: *mut c_void, val: c_int, count: usize) {
+    if count != 0 {
+        memset(dest, val, count);
+    }
+}
 
 // the C's enums, as the ints ri.Printf/ri.Error take
 pub const PRINT_ALL: c_int = 0;
@@ -61,7 +101,7 @@ macro_rules! cs {
 #[macro_export]
 macro_rules! ri_printf {
     ($lvl:expr, $fmt:literal $(, $a:expr)* $(,)?) => {
-        ($crate::protos::ri.Printf.unwrap())($lvl as std::ffi::c_int, $crate::cs!($fmt) $(, $a)*)
+        ($crate::tr_main::ri.Printf.unwrap())($lvl as std::ffi::c_int, $crate::cs!($fmt) $(, $a)*)
     };
 }
 
@@ -70,7 +110,7 @@ macro_rules! ri_printf {
 #[macro_export]
 macro_rules! ri_error {
     ($lvl:expr, $fmt:literal $(, $a:expr)* $(,)?) => {{
-        ($crate::protos::ri.Error.unwrap())($lvl as std::ffi::c_int, $crate::cs!($fmt) $(, $a)*);
+        ($crate::tr_main::ri.Error.unwrap())($lvl as std::ffi::c_int, $crate::cs!($fmt) $(, $a)*);
         #[allow(unreachable_code)]
         {
             ::std::process::abort()
@@ -82,7 +122,7 @@ macro_rules! ri_error {
 #[macro_export]
 macro_rules! ri {
     ($f:ident ( $($a:expr),* $(,)? )) => {
-        ($crate::protos::ri.$f.unwrap())($($a),*)
+        ($crate::tr_main::ri.$f.unwrap())($($a),*)
     };
 }
 
@@ -91,7 +131,7 @@ macro_rules! ri {
 #[macro_export]
 macro_rules! qgl {
     ($f:ident ( $($a:expr),* $(,)? )) => {
-        ($crate::protos::$f.unwrap())($($a),*)
+        ($crate::platform::$f.unwrap())($($a),*)
     };
 }
 
@@ -99,10 +139,10 @@ macro_rules! qgl {
 #[macro_export]
 macro_rules! RB_CHECKOVERFLOW {
     ($v:expr, $i:expr) => {
-        if $crate::protos::tess.numVertexes + ($v) >= $crate::types::SHADER_MAX_VERTEXES as std::ffi::c_int
-            || $crate::protos::tess.numIndexes + ($i) >= $crate::types::SHADER_MAX_INDEXES as std::ffi::c_int
+        if $crate::tr_shade::tess.numVertexes + ($v) >= $crate::types::SHADER_MAX_VERTEXES as std::ffi::c_int
+            || $crate::tr_shade::tess.numIndexes + ($i) >= $crate::types::SHADER_MAX_INDEXES as std::ffi::c_int
         {
-            $crate::protos::RB_CheckOverflow($v, $i);
+            $crate::tr_surface::RB_CheckOverflow($v, $i);
         }
     };
 }

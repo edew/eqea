@@ -9,7 +9,6 @@ use crate::*;
 /// Master selection of compression modules.
 /// This is done once at the start of processing an image.  We determine
 /// which modules will be used and give them appropriate initialization calls.
-#[no_mangle]
 pub unsafe extern "C" fn jinit_compress_master(cinfo: j_compress_ptr) {
     /* Initialize master control (includes parameter checking/processing) */
     crate::jcmaster::jinit_c_master_control(cinfo);

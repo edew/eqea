@@ -1,9 +1,10 @@
 //! The compressor of the Independent JPEG Group's JPEG library, release
 //! 6, as Quake III Arena builds it (code/jpeg-6), ported from C file by
-//! file: what tr_image.c's SaveJPG (screenshots) calls, exported under the
-//! same C names with the same struct layouts (`jpeglib`), so SaveJPG (with
-//! its own jpeg_start_compress and jpeg_write_scanlines) links against it
-//! unchanged. JPEGs are decoded by the q3jpeg-dec crate.
+//! file: what tr_image.c's SaveJPG (screenshots) calls, with the C's names
+//! and struct layouts (`jpeglib`), so the renderer's SaveJPG (with its own
+//! jpeg_start_compress and jpeg_write_scanlines) calls it as the C does.
+//! The functions keep the C ABI (the tests hand them to a C driver) but
+//! are reached by Rust path. JPEGs are decoded by the q3jpeg-dec crate.
 //!
 //! Only what SaveJPG reaches is here: RGBX input converted to YCbCr,
 //! 2x2/1x1/1x1 sampling, the float DCT, one sequential scan with the
@@ -57,7 +58,9 @@ use jpeglib::*;
 pub use q3types::refimport_t;
 
 extern "C" {
-    /// tr_init.c's (the tests' support defines one)
+    /// the renderer's (tr_main.c's), reached by name: the renderer calls
+    /// this crate, so this is the one reference back up (the tests' support
+    /// defines one)
     pub static mut ri: refimport_t;
 }
 
@@ -211,7 +214,7 @@ mod jcsample;
 mod jfdctflt;
 
 /// What tr_image.c's SaveJPG calls (with its own jpeg_start_compress and
-/// jpeg_write_scanlines), exported under the C names
+/// jpeg_write_scanlines)
 pub use jcapimin::{jpeg_create_compress, jpeg_destroy_compress, jpeg_finish_compress, jpeg_suppress_tables};
 pub use jcinit::jinit_compress_master;
 pub use jcparam::{jpeg_set_defaults, jpeg_set_quality};

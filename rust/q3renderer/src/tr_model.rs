@@ -17,6 +17,14 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
+use crate::tr_cmds::{RE_StretchPic, R_SyncRenderThread};
+use crate::tr_flares::R_ClearFlares;
+use crate::tr_init::{R_Init, glConfig};
+use crate::tr_main::tr;
+use crate::tr_scene::RE_ClearScene;
+use crate::tr_shader::R_FindShader;
+use q3shared::q_math::{AxisClear, VectorNormalize};
+use q3shared::q_shared::{Q_strlwr, Q_strncpyz};
 
 const MD3_IDENT: c_int = ((b'3' as c_int) << 24) + ((b'P' as c_int) << 16) + ((b'D' as c_int) << 8) + b'I' as c_int;
 const MD4_IDENT: c_int = ((b'4' as c_int) << 24) + ((b'P' as c_int) << 16) + ((b'D' as c_int) << 8) + b'I' as c_int;

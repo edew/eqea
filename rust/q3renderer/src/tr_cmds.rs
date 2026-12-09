@@ -10,6 +10,16 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
+use crate::tr_backend::{RB_ExecuteRenderCommands, backEnd, backEndData};
+use crate::tr_image::{GL_TextureMode, R_SetColorMappings, R_SumOfUsedImages};
+use crate::tr_init::{
+    glConfig, glState, r_drawBuffer, r_gamma, r_ignoreGLErrors, r_measureOverdraw, r_shadows,
+    r_skipBackEnd, r_speeds, r_textureMode,
+};
+use crate::tr_main::tr;
+use crate::tr_scene::R_ToggleSmpFrame;
+use crate::tr_shader::R_GetShaderByHandle;
+use q3shared::q_shared::Q_stricmp;
 
 /*
 =====================

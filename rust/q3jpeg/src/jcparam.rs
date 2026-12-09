@@ -148,7 +148,6 @@ pub unsafe extern "C" fn jpeg_quality_scaling(mut quality: c_int) -> c_int {
 /// This is the standard quality-adjusting entry point for typical user
 /// interfaces; only those who want detailed control over quantization tables
 /// would use the preceding three routines directly.
-#[no_mangle]
 pub unsafe extern "C" fn jpeg_set_quality(cinfo: j_compress_ptr, mut quality: c_int, force_baseline: boolean) {
     /* Convert user 0-100 rating to percentage scaling */
     quality = jpeg_quality_scaling(quality);
@@ -261,7 +260,6 @@ unsafe fn std_huff_tables(cinfo: j_compress_ptr) {
 /// to establish defaults and then alter parameters selectively.  This
 /// is the recommended approach since, if we add any new parameters,
 /// your code will still work (they'll be set to reasonable defaults).
-#[no_mangle]
 pub unsafe extern "C" fn jpeg_set_defaults(cinfo: j_compress_ptr) {
     let mut i: c_int;
 

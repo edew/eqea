@@ -39,6 +39,19 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 #![allow(unpredictable_function_pointer_comparisons)]
 use crate::shared::*;
+use crate::tr_backend::backEndData;
+use crate::tr_image::R_FindImageFile;
+use crate::tr_init::{
+    glConfig, r_detailTextures, r_ignoreFastPath, r_printShaders, r_uiFullScreen, r_vertexLight,
+};
+use crate::tr_main::{R_DecomposeSort, tr};
+use crate::tr_shade::{
+    RB_StageIteratorGeneric, RB_StageIteratorLightmappedMultitexture,
+    RB_StageIteratorVertexLitTexture,
+};
+use crate::tr_sky::{RB_StageIteratorSky, R_InitSkyTexCoords};
+use q3shared::q_math::VectorNormalize;
+use q3shared::q_shared::{COM_Compress, COM_DefaultExtension, COM_StripExtension, com_sprintf as Com_sprintf, Q_stricmp, Q_stricmpn, Q_strncpyz, SkipBracedSection, SkipRestOfLine};
 
 static mut s_shaderText: *mut c_char = null_mut();
 

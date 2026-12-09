@@ -247,7 +247,6 @@ unsafe extern "C" fn reset_error_mgr(cinfo: j_common_ptr) {
 }
 
 /// Fill in the standard error-handling methods in a jpeg_error_mgr object.
-#[no_mangle]
 pub unsafe extern "C" fn jpeg_std_error(err: *mut jpeg_error_mgr) -> *mut jpeg_error_mgr {
     (*err).error_exit = Some(error_exit);
     (*err).emit_message = Some(emit_message);

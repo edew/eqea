@@ -16,6 +16,8 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
+use crate::tr_init::r_subdivisions;
+use q3shared::q_math::{AddPointToBounds, ClearBounds, VectorNormalize, VectorNormalize2};
 
 const MGS: usize = MAX_GRID_SIZE as usize;
 type Ctrl = [[drawVert_t; MGS]; MGS];

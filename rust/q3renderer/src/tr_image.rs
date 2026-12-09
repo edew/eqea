@@ -77,11 +77,19 @@
 //!   writes past skin->surfaces[MD3_MAX_SURFACES] for a .skin file with
 //!   more surfaces (the port looks the shader up but does not store it).
 use crate::shared::*;
-
-extern "C" {
-    // jpegint.h (not in the bindgen'd prototypes)
-    fn jinit_compress_master(cinfo: j_compress_ptr);
-}
+use crate::tr_backend::{GL_Bind, GL_SelectTexture};
+use crate::tr_cmds::R_SyncRenderThread;
+use crate::tr_init::{
+    GL_CheckErrors, glConfig, glState, r_colorMipLevels, r_gamma, r_intensity, r_overBrightBits,
+    r_picmip, r_roundImagesDown, r_simpleMipMaps, r_texturebits,
+};
+use crate::tr_main::tr;
+use crate::tr_shader::R_FindShader;
+use q3jpeg::{
+    jinit_compress_master, jpeg_create_compress, jpeg_destroy_compress, jpeg_finish_compress,
+    jpeg_set_defaults, jpeg_set_quality, jpeg_std_error, jpeg_suppress_tables,
+};
+use q3shared::q_shared::{Q_stricmp, Q_strlwr, Q_strncpyz};
 
 static mut s_intensitytable: [byte; 256] = [0; 256];
 static mut s_gammatable: [u8; 256] = [0; 256];

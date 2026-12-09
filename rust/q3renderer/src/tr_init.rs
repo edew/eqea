@@ -14,6 +14,36 @@
 //! map loaded is a NULL dereference in both.)
 
 use crate::shared::*;
+use crate::tr_backend::{
+    GL_SelectTexture, GL_TexEnv, RB_ShowImages, RE_StretchRaw, RE_UploadCinematic, backEnd,
+    backEndData,
+};
+use crate::tr_bsp::{RE_LoadWorldMap, RE_SetWorldVisData, R_GetEntityToken};
+use crate::tr_cmds::{
+    RE_BeginFrame, RE_EndFrame, RE_SetColor, RE_StretchPic, R_GetCommandBuffer, R_SyncRenderThread,
+};
+use crate::tr_font::{RE_RegisterFont, R_DoneFreeType, R_InitFreeType};
+use crate::tr_image::{
+    GL_TextureMode, RE_RegisterSkin, R_DeleteTextures, R_GammaCorrect, R_ImageList_f,
+    R_InitFogTable, R_InitImages, R_InitSkins, R_SkinList_f, SaveJPG,
+};
+use crate::tr_light::R_LightForPoint;
+use crate::tr_main::{ri, tr};
+use crate::tr_marks::R_MarkFragments;
+use crate::tr_model::{
+    RE_BeginRegistration, RE_RegisterModel, R_LerpTag, R_ModelBounds, R_ModelInit, R_Modellist_f,
+};
+use crate::tr_noise::R_NoiseInit;
+use crate::tr_scene::{
+    RE_AddAdditiveLightToScene, RE_AddLightToScene, RE_AddPolyToScene, RE_AddRefEntityToScene,
+    RE_ClearScene, RE_RenderScene, R_ToggleSmpFrame,
+};
+use crate::tr_shade::tess;
+use crate::tr_shader::{
+    RE_RegisterShader, RE_RegisterShaderNoMip, R_InitShaders, R_RemapShader, R_ShaderList_f,
+};
+use crate::tr_world::R_inPVS;
+use q3shared::q_shared::{com_sprintf as Com_sprintf, Q_strlwr, Q_strncpyz, va_ as va};
 
 #[no_mangle]
 pub static mut glConfig: glconfig_t = unsafe { zeroed() };

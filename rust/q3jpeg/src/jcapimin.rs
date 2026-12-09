@@ -12,7 +12,6 @@ use crate::*;
 
 /// Initialization of a JPEG compression object.
 /// The error manager must already be set up (in case memory manager fails).
-#[no_mangle]
 pub unsafe extern "C" fn jpeg_create_compress(cinfo: j_compress_ptr) {
     let mut i: c_int;
 
@@ -55,7 +54,6 @@ pub unsafe extern "C" fn jpeg_create_compress(cinfo: j_compress_ptr) {
 }
 
 /// Destruction of a JPEG compression object
-#[no_mangle]
 pub unsafe extern "C" fn jpeg_destroy_compress(cinfo: j_compress_ptr) {
     crate::jcomapi::jpeg_destroy(cinfo as j_common_ptr); /* use common routine */
 }
@@ -69,7 +67,6 @@ pub unsafe extern "C" fn jpeg_destroy_compress(cinfo: j_compress_ptr) {
 /// abbreviated JPEG datastreams.  It logically belongs in jcparam.c, but
 /// since it is called by jpeg_start_compress, we put it here --- otherwise
 /// jcparam.o would be linked whether the application used it or not.
-#[no_mangle]
 pub unsafe extern "C" fn jpeg_suppress_tables(cinfo: j_compress_ptr, suppress: boolean) {
     let mut i: c_int;
     let mut qtbl: *mut JQUANT_TBL;
@@ -102,7 +99,6 @@ pub unsafe extern "C" fn jpeg_suppress_tables(cinfo: j_compress_ptr, suppress: b
 ///
 /// If a multipass operating mode was selected, this may do a great deal of
 /// work including most of the actual output.
-#[no_mangle]
 pub unsafe extern "C" fn jpeg_finish_compress(cinfo: j_compress_ptr) {
     let mut iMCU_row: JDIMENSION;
 

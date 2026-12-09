@@ -6,6 +6,13 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
+use crate::tr_backend::backEndData;
+use crate::tr_init::{
+    glConfig, max_polys, max_polyverts, r_dynamiclight, r_norefresh, r_vertexLight,
+};
+use crate::tr_main::{R_AddDrawSurf, R_RenderView, tr};
+use crate::tr_shader::R_GetShaderByHandle;
+use q3shared::q_math::AddPointToBounds;
 
 pub(crate) static mut r_firstSceneDrawSurf: c_int = 0;
 

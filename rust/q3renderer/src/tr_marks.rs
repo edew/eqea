@@ -19,6 +19,8 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
+use crate::tr_main::tr;
+use q3shared::q_math::{AddPointToBounds, ClearBounds, VectorNormalize2};
 
 const MAX_VERTS_ON_POLY: usize = 64;
 

@@ -1872,7 +1872,10 @@ impl Default for stageVars {
     }
 }
 pub type stageVars_t = stageVars;
-#[repr(C)]
+/// 16-byte aligned (R_Init warns when tess.xyz is not, and gcc gives the C's
+/// `tess` at least that): the size is a multiple of 16 already, so only
+/// the alignment differs from the C type's
+#[repr(C, align(16))]
 #[derive(Copy, Clone)]
 pub struct shaderCommands_s {
     pub indexes: [glIndex_t; 6000usize],
@@ -1896,7 +1899,7 @@ pub struct shaderCommands_s {
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
     ["Size of shaderCommands_s"][::std::mem::size_of::<shaderCommands_s>() - 104048usize];
-    ["Alignment of shaderCommands_s"][::std::mem::align_of::<shaderCommands_s>() - 8usize];
+    ["Alignment of shaderCommands_s"][::std::mem::align_of::<shaderCommands_s>() - 16usize];
     ["Offset of field: shaderCommands_s::indexes"]
         [::std::mem::offset_of!(shaderCommands_s, indexes) - 0usize];
     ["Offset of field: shaderCommands_s::xyz"]
