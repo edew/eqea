@@ -164,7 +164,7 @@ unsafe fn scene(m: &M, seed: u64) -> Scene {
             (*c).lasthurt_mod = r.range(0, 20);
             (*c).sess.sessionTeam = team;
         } else {
-            (*e).inuse = r.chance(10) as c_int;
+            (*e).inuse = r.chance(10) as q3game::qboolean;
         }
     }
     let notleader: *mut c_int = gi(m, "notleader");

@@ -53,7 +53,7 @@ fn pvs(a: [f32; 3], b: [f32; 3]) -> bool {
 
 unsafe extern "C" fn handler(args: *mut isize) -> isize {
     let a = std::slice::from_raw_parts(args, 16);
-    let n = a[0] as c_int;
+    let n = a[0] as g::gameImport_t;
     with_engine(|e| {
         let base = e.base;
         let ent = |p: isize| (p as usize).wrapping_sub(base) / std::mem::size_of::<g::gentity_t>();
@@ -343,7 +343,7 @@ unsafe fn set_spawn_vars(m: &Mod, vars: &[(*mut c_char, *mut c_char)], spawning:
     for (i, &(k, v)) in vars.iter().enumerate() {
         (*l).spawnVars[i] = [k, v];
     }
-    (*l).spawning = spawning;
+    (*l).spawning = spawning as q3game::qboolean;
 }
 
 #[derive(Debug, PartialEq)]
@@ -619,7 +619,7 @@ proptest! {
                 (*e).classname = cls.map_or(std::ptr::null_mut(), |c| n[c]);
                 // all: more than G_PickTarget's 32 choices
                 (*e).targetname = if all { n[query] } else { tn.map_or(std::ptr::null_mut(), |c| n[c]) };
-                (*e).inuse = *inuse as c_int;
+                (*e).inuse = *inuse as q3game::qboolean;
             }
             (*l).num_entities = 64 + names.len() as c_int;
             let find: unsafe extern "C" fn(*mut g::gentity_t, c_int, *const c_char) -> *mut g::gentity_t = m.f("G_Find");
@@ -838,7 +838,7 @@ proptest! {
                 let e = m.ents().add(i);
                 let c = (*l).clients.add(i);
                 (*e).client = c;
-                (*e).inuse = inuse as c_int;
+                (*e).inuse = inuse as q3game::qboolean;
                 (*e).s.powerups = pw as c_int;
                 (*e).r.currentOrigin = o.map(|x| x as f32 * 40.0);
                 (*c).pers.connected = if inuse { g::CON_CONNECTED } else { g::CON_CONNECTING };
@@ -846,7 +846,7 @@ proptest! {
                 (*c).ps.stats[g::STAT_HEALTH as usize] = h;
                 (*c).ps.stats[g::STAT_ARMOR as usize] = a;
                 (*c).ps.weapon = w;
-                (*c).pers.teamInfo = info as c_int;
+                (*c).pers.teamInfo = info as q3game::qboolean;
             }
             // target_locations, linked through nextTrain
             let mut head: *mut g::gentity_t = std::ptr::null_mut();

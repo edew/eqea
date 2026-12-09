@@ -381,7 +381,7 @@ UI_SPPostgameMenu_Cache
 =================
 */
 pub unsafe extern "C" fn UI_SPPostgameMenu_Cache() {
-    let buildscript: qboolean = c_ftoi(trap_Cvar_VariableValue(c!("com_buildscript")));
+    let buildscript: qboolean = c_ftoi(trap_Cvar_VariableValue(c!("com_buildscript"))) as qboolean;
 
     trap_R_RegisterShaderNoMip(ART_MENU0);
     trap_R_RegisterShaderNoMip(ART_MENU1);

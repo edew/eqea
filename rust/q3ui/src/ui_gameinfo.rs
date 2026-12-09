@@ -34,7 +34,7 @@ UI_Alloc
 */
 pub unsafe extern "C" fn UI_Alloc(size: c_int) -> *mut c_void {
     if allocPoint.wrapping_add(size) > POOLSIZE {
-        outOfMemory = qtrue;
+        outOfMemory = qtrue as c_int;
         return null_mut();
     }
 
@@ -52,7 +52,7 @@ UI_InitMemory
 */
 pub unsafe extern "C" fn UI_InitMemory() {
     allocPoint = 0;
-    outOfMemory = qfalse;
+    outOfMemory = qfalse as c_int;
 }
 
 /*

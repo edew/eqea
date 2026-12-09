@@ -101,7 +101,6 @@ SelectNearestDeathmatchSpawnPoint
 Find the spot that we DON'T want to use
 ================
 */
-const MAX_SPAWN_POINTS: usize = 128;
 
 /*
 ===========
@@ -844,7 +843,7 @@ pub unsafe extern "C" fn ClientUserinfoChanged(clientNum: c_int) {
     // team task (0 = none, 1 = offence, 2 = defence)
     teamTask = atoi(Info_ValueForKey(userinfo_p, c!("teamtask")));
     // team Leader (1 = leader, 0 is normal player)
-    teamLeader = (*client).sess.teamLeader;
+    teamLeader = (*client).sess.teamLeader as c_int;
 
     // colors
     strcpy(c1.as_mut_ptr(), Info_ValueForKey(userinfo_p, c!("color1")));

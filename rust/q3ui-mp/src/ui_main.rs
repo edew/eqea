@@ -263,11 +263,11 @@ pub unsafe extern "C" fn vmMain(
     arg10: c_int,
     arg11: c_int,
 ) -> isize {
-    match command {
+    match command as uiExport_t {
         UI_GETAPIVERSION => return UI_API_VERSION as isize,
 
         UI_INIT => {
-            _UI_Init(arg0);
+            _UI_Init(arg0 as qboolean);
             return 0;
         }
 
@@ -277,7 +277,7 @@ pub unsafe extern "C" fn vmMain(
         }
 
         UI_KEY_EVENT => {
-            _UI_KeyEvent(arg0, arg1);
+            _UI_KeyEvent(arg0, arg1 as qboolean);
             return 0;
         }
 
@@ -301,7 +301,7 @@ pub unsafe extern "C" fn vmMain(
         UI_CONSOLE_COMMAND => return UI_ConsoleCommand(arg0) as isize,
 
         UI_DRAW_CONNECT_SCREEN => {
-            UI_DrawConnectScreen(arg0);
+            UI_DrawConnectScreen(arg0 as qboolean);
             return 0;
         }
         // mod authors need to observe this
@@ -2187,7 +2187,7 @@ unsafe fn UI_BuildPlayerList() {
     trap_GetClientState(&mut cs);
     trap_GetConfigString(CS_PLAYERS + cs.clientNum, info.as_mut_ptr(), MAX_INFO_STRING as c_int);
     uiInfo.playerNumber = cs.clientNum;
-    uiInfo.teamLeader = atoi(Info_ValueForKey(info.as_ptr(), c"tl".as_ptr()));
+    uiInfo.teamLeader = atoi(Info_ValueForKey(info.as_ptr(), c"tl".as_ptr())) as qboolean;
     team = atoi(Info_ValueForKey(info.as_ptr(), c"t".as_ptr()));
     trap_GetConfigString(CS_SERVERINFO, info.as_mut_ptr(), info.len() as c_int);
     count = atoi(Info_ValueForKey(info.as_ptr(), c"sv_maxclients".as_ptr()));
@@ -2765,7 +2765,7 @@ unsafe extern "C" fn UI_OwnerDrawVisible(mut flags: c_int) -> qboolean {
                 if uiInfo.soundHighScore != 0 {
                     if trap_Cvar_VariableValue(c"sv_killserver".as_ptr()) == 0.0 {
                         // wait on server to go down before playing sound
-                        trap_S_StartLocalSound(uiInfo.newHighScoreSound, CHAN_ANNOUNCER);
+                        trap_S_StartLocalSound(uiInfo.newHighScoreSound, CHAN_ANNOUNCER as c_int);
                         uiInfo.soundHighScore = qfalse;
                     }
                 }
@@ -2791,10 +2791,10 @@ unsafe extern "C" fn UI_OwnerDrawVisible(mut flags: c_int) -> qboolean {
 }
 
 unsafe fn UI_Handicap_HandleKey(_flags: c_int, _special: *mut f32, key: c_int) -> qboolean {
-    if key == K_MOUSE1 || key == K_MOUSE2 || key == K_ENTER || key == K_KP_ENTER {
+    if key == K_MOUSE1 as c_int || key == K_MOUSE2 as c_int || key == K_ENTER as c_int || key == K_KP_ENTER as c_int {
         let mut h: c_int;
         h = c_ftoi(Com_Clamp(5.0, 100.0, trap_Cvar_VariableValue(c"handicap".as_ptr())));
-        if key == K_MOUSE2 {
+        if key == K_MOUSE2 as c_int {
             h = h.wrapping_sub(5);
         } else {
             h = h.wrapping_add(5);
@@ -2811,8 +2811,8 @@ unsafe fn UI_Handicap_HandleKey(_flags: c_int, _special: *mut f32, key: c_int) -
 }
 
 unsafe fn UI_Effects_HandleKey(_flags: c_int, _special: *mut f32, key: c_int) -> qboolean {
-    if key == K_MOUSE1 || key == K_MOUSE2 || key == K_ENTER || key == K_KP_ENTER {
-        if key == K_MOUSE2 {
+    if key == K_MOUSE1 as c_int || key == K_MOUSE2 as c_int || key == K_ENTER as c_int || key == K_KP_ENTER as c_int {
+        if key == K_MOUSE2 as c_int {
             uiInfo.effectsColor = uiInfo.effectsColor.wrapping_sub(1);
         } else {
             uiInfo.effectsColor = uiInfo.effectsColor.wrapping_add(1);
@@ -2831,7 +2831,7 @@ unsafe fn UI_Effects_HandleKey(_flags: c_int, _special: *mut f32, key: c_int) ->
 }
 
 unsafe fn UI_ClanName_HandleKey(_flags: c_int, _special: *mut f32, key: c_int) -> qboolean {
-    if key == K_MOUSE1 || key == K_MOUSE2 || key == K_ENTER || key == K_KP_ENTER {
+    if key == K_MOUSE1 as c_int || key == K_MOUSE2 as c_int || key == K_ENTER as c_int || key == K_KP_ENTER as c_int {
         let mut i: c_int;
         let mut none: teamInfo = std::mem::zeroed();
         i = UI_TeamIndexFromName(UI_Cvar_VariableString(c"ui_teamName".as_ptr()));
@@ -2839,7 +2839,7 @@ unsafe fn UI_ClanName_HandleKey(_flags: c_int, _special: *mut f32, key: c_int) -
             trap_CIN_StopCinematic(uiInfo.teamList[i as usize].cinematic);
             uiInfo.teamList[i as usize].cinematic = -1;
         }
-        if key == K_MOUSE2 {
+        if key == K_MOUSE2 as c_int {
             i -= 1;
         } else {
             i += 1;
@@ -2859,13 +2859,13 @@ unsafe fn UI_ClanName_HandleKey(_flags: c_int, _special: *mut f32, key: c_int) -
 }
 
 unsafe fn UI_GameType_HandleKey(_flags: c_int, _special: *mut f32, key: c_int, resetMap: qboolean) -> qboolean {
-    if key == K_MOUSE1 || key == K_MOUSE2 || key == K_ENTER || key == K_KP_ENTER {
+    if key == K_MOUSE1 as c_int || key == K_MOUSE2 as c_int || key == K_ENTER as c_int || key == K_KP_ENTER as c_int {
         let oldCount: c_int = UI_MapCountByGameType(qtrue);
         let mut noneGt: gameTypeInfo = std::mem::zeroed();
         let mut noneMap: mapInfo = std::mem::zeroed();
 
         // hard coded mess here
-        if key == K_MOUSE2 {
+        if key == K_MOUSE2 as c_int {
             ui_gameType.integer = ui_gameType.integer.wrapping_sub(1);
             if ui_gameType.integer == 2 {
                 ui_gameType.integer = 1;
@@ -2903,9 +2903,9 @@ unsafe fn UI_GameType_HandleKey(_flags: c_int, _special: *mut f32, key: c_int, r
 }
 
 unsafe fn UI_NetGameType_HandleKey(_flags: c_int, _special: *mut f32, key: c_int) -> qboolean {
-    if key == K_MOUSE1 || key == K_MOUSE2 || key == K_ENTER || key == K_KP_ENTER {
+    if key == K_MOUSE1 as c_int || key == K_MOUSE2 as c_int || key == K_ENTER as c_int || key == K_KP_ENTER as c_int {
         let mut noneGt: gameTypeInfo = std::mem::zeroed();
-        if key == K_MOUSE2 {
+        if key == K_MOUSE2 as c_int {
             ui_netGameType.integer = ui_netGameType.integer.wrapping_sub(1);
         } else {
             ui_netGameType.integer = ui_netGameType.integer.wrapping_add(1);
@@ -2931,8 +2931,8 @@ unsafe fn UI_NetGameType_HandleKey(_flags: c_int, _special: *mut f32, key: c_int
 }
 
 unsafe fn UI_JoinGameType_HandleKey(_flags: c_int, _special: *mut f32, key: c_int) -> qboolean {
-    if key == K_MOUSE1 || key == K_MOUSE2 || key == K_ENTER || key == K_KP_ENTER {
-        if key == K_MOUSE2 {
+    if key == K_MOUSE1 as c_int || key == K_MOUSE2 as c_int || key == K_ENTER as c_int || key == K_KP_ENTER as c_int {
+        if key == K_MOUSE2 as c_int {
             ui_joinGameType.integer = ui_joinGameType.integer.wrapping_sub(1);
         } else {
             ui_joinGameType.integer = ui_joinGameType.integer.wrapping_add(1);
@@ -2952,10 +2952,10 @@ unsafe fn UI_JoinGameType_HandleKey(_flags: c_int, _special: *mut f32, key: c_in
 }
 
 unsafe fn UI_Skill_HandleKey(_flags: c_int, _special: *mut f32, key: c_int) -> qboolean {
-    if key == K_MOUSE1 || key == K_MOUSE2 || key == K_ENTER || key == K_KP_ENTER {
+    if key == K_MOUSE1 as c_int || key == K_MOUSE2 as c_int || key == K_ENTER as c_int || key == K_KP_ENTER as c_int {
         let mut i: c_int = c_ftoi(trap_Cvar_VariableValue(c"g_spSkill".as_ptr()));
 
-        if key == K_MOUSE2 {
+        if key == K_MOUSE2 as c_int {
             i = i.wrapping_sub(1);
         } else {
             i = i.wrapping_add(1);
@@ -2974,7 +2974,7 @@ unsafe fn UI_Skill_HandleKey(_flags: c_int, _special: *mut f32, key: c_int) -> q
 }
 
 unsafe fn UI_TeamName_HandleKey(_flags: c_int, _special: *mut f32, key: c_int, blue: qboolean) -> qboolean {
-    if key == K_MOUSE1 || key == K_MOUSE2 || key == K_ENTER || key == K_KP_ENTER {
+    if key == K_MOUSE1 as c_int || key == K_MOUSE2 as c_int || key == K_ENTER as c_int || key == K_KP_ENTER as c_int {
         let mut i: c_int;
         let mut none: teamInfo = std::mem::zeroed();
         i = UI_TeamIndexFromName(UI_Cvar_VariableString(if blue != 0 {
@@ -2983,7 +2983,7 @@ unsafe fn UI_TeamName_HandleKey(_flags: c_int, _special: *mut f32, key: c_int, b
             c"ui_redTeam".as_ptr()
         }));
 
-        if key == K_MOUSE2 {
+        if key == K_MOUSE2 as c_int {
             i -= 1;
         } else {
             i += 1;
@@ -3012,7 +3012,7 @@ unsafe fn UI_TeamMember_HandleKey(
     blue: qboolean,
     num: c_int,
 ) -> qboolean {
-    if key == K_MOUSE1 || key == K_MOUSE2 || key == K_ENTER || key == K_KP_ENTER {
+    if key == K_MOUSE1 as c_int || key == K_MOUSE2 as c_int || key == K_ENTER as c_int || key == K_KP_ENTER as c_int {
         // 0 - None
         // 1 - Human
         // 2..NumCharacters - Bot
@@ -3020,7 +3020,7 @@ unsafe fn UI_TeamMember_HandleKey(
             va(if blue != 0 { c"ui_blueteam%i".as_ptr() } else { c"ui_redteam%i".as_ptr() }, num);
         let mut value: c_int = c_ftoi(trap_Cvar_VariableValue(cvar));
 
-        if key == K_MOUSE2 {
+        if key == K_MOUSE2 as c_int {
             value = value.wrapping_sub(1);
         } else {
             value = value.wrapping_add(1);
@@ -3047,8 +3047,8 @@ unsafe fn UI_TeamMember_HandleKey(
 }
 
 unsafe fn UI_NetSource_HandleKey(_flags: c_int, _special: *mut f32, key: c_int) -> qboolean {
-    if key == K_MOUSE1 || key == K_MOUSE2 || key == K_ENTER || key == K_KP_ENTER {
-        if key == K_MOUSE2 {
+    if key == K_MOUSE1 as c_int || key == K_MOUSE2 as c_int || key == K_ENTER as c_int || key == K_KP_ENTER as c_int {
+        if key == K_MOUSE2 as c_int {
             ui_netSource.integer = ui_netSource.integer.wrapping_sub(1);
             if ui_netSource.integer == AS_MPLAYER {
                 ui_netSource.integer -= 1;
@@ -3077,8 +3077,8 @@ unsafe fn UI_NetSource_HandleKey(_flags: c_int, _special: *mut f32, key: c_int) 
 }
 
 unsafe fn UI_NetFilter_HandleKey(_flags: c_int, _special: *mut f32, key: c_int) -> qboolean {
-    if key == K_MOUSE1 || key == K_MOUSE2 || key == K_ENTER || key == K_KP_ENTER {
-        if key == K_MOUSE2 {
+    if key == K_MOUSE1 as c_int || key == K_MOUSE2 as c_int || key == K_ENTER as c_int || key == K_KP_ENTER as c_int {
+        if key == K_MOUSE2 as c_int {
             ui_serverFilterType.integer = ui_serverFilterType.integer.wrapping_sub(1);
         } else {
             ui_serverFilterType.integer = ui_serverFilterType.integer.wrapping_add(1);
@@ -3096,8 +3096,8 @@ unsafe fn UI_NetFilter_HandleKey(_flags: c_int, _special: *mut f32, key: c_int) 
 }
 
 unsafe fn UI_OpponentName_HandleKey(_flags: c_int, _special: *mut f32, key: c_int) -> qboolean {
-    if key == K_MOUSE1 || key == K_MOUSE2 || key == K_ENTER || key == K_KP_ENTER {
-        if key == K_MOUSE2 {
+    if key == K_MOUSE1 as c_int || key == K_MOUSE2 as c_int || key == K_ENTER as c_int || key == K_KP_ENTER as c_int {
+        if key == K_MOUSE2 as c_int {
             UI_PriorOpponent();
         } else {
             UI_NextOpponent();
@@ -3108,11 +3108,11 @@ unsafe fn UI_OpponentName_HandleKey(_flags: c_int, _special: *mut f32, key: c_in
 }
 
 unsafe fn UI_BotName_HandleKey(_flags: c_int, _special: *mut f32, key: c_int) -> qboolean {
-    if key == K_MOUSE1 || key == K_MOUSE2 || key == K_ENTER || key == K_KP_ENTER {
+    if key == K_MOUSE1 as c_int || key == K_MOUSE2 as c_int || key == K_ENTER as c_int || key == K_KP_ENTER as c_int {
         let game: c_int = c_ftoi(trap_Cvar_VariableValue(c"g_gametype".as_ptr()));
         let mut value: c_int = uiInfo.botIndex;
 
-        if key == K_MOUSE2 {
+        if key == K_MOUSE2 as c_int {
             value = value.wrapping_sub(1);
         } else {
             value = value.wrapping_add(1);
@@ -3138,8 +3138,8 @@ unsafe fn UI_BotName_HandleKey(_flags: c_int, _special: *mut f32, key: c_int) ->
 }
 
 unsafe fn UI_BotSkill_HandleKey(_flags: c_int, _special: *mut f32, key: c_int) -> qboolean {
-    if key == K_MOUSE1 || key == K_MOUSE2 || key == K_ENTER || key == K_KP_ENTER {
-        if key == K_MOUSE2 {
+    if key == K_MOUSE1 as c_int || key == K_MOUSE2 as c_int || key == K_ENTER as c_int || key == K_KP_ENTER as c_int {
+        if key == K_MOUSE2 as c_int {
             uiInfo.skillIndex = uiInfo.skillIndex.wrapping_sub(1);
         } else {
             uiInfo.skillIndex = uiInfo.skillIndex.wrapping_add(1);
@@ -3155,7 +3155,7 @@ unsafe fn UI_BotSkill_HandleKey(_flags: c_int, _special: *mut f32, key: c_int) -
 }
 
 unsafe fn UI_RedBlue_HandleKey(_flags: c_int, _special: *mut f32, key: c_int) -> qboolean {
-    if key == K_MOUSE1 || key == K_MOUSE2 || key == K_ENTER || key == K_KP_ENTER {
+    if key == K_MOUSE1 as c_int || key == K_MOUSE2 as c_int || key == K_ENTER as c_int || key == K_KP_ENTER as c_int {
         uiInfo.redBlue ^= 1;
         return qtrue;
     }
@@ -3163,8 +3163,8 @@ unsafe fn UI_RedBlue_HandleKey(_flags: c_int, _special: *mut f32, key: c_int) ->
 }
 
 unsafe fn UI_Crosshair_HandleKey(_flags: c_int, _special: *mut f32, key: c_int) -> qboolean {
-    if key == K_MOUSE1 || key == K_MOUSE2 || key == K_ENTER || key == K_KP_ENTER {
-        if key == K_MOUSE2 {
+    if key == K_MOUSE1 as c_int || key == K_MOUSE2 as c_int || key == K_ENTER as c_int || key == K_KP_ENTER as c_int {
+        if key == K_MOUSE2 as c_int {
             uiInfo.currentCrosshair = uiInfo.currentCrosshair.wrapping_sub(1);
         } else {
             uiInfo.currentCrosshair = uiInfo.currentCrosshair.wrapping_add(1);
@@ -3182,7 +3182,7 @@ unsafe fn UI_Crosshair_HandleKey(_flags: c_int, _special: *mut f32, key: c_int) 
 }
 
 unsafe fn UI_SelectedPlayer_HandleKey(_flags: c_int, _special: *mut f32, key: c_int) -> qboolean {
-    if key == K_MOUSE1 || key == K_MOUSE2 || key == K_ENTER || key == K_KP_ENTER {
+    if key == K_MOUSE1 as c_int || key == K_MOUSE2 as c_int || key == K_ENTER as c_int || key == K_KP_ENTER as c_int {
         let mut selected: c_int;
         let mut noneName: [c_char; 32] = [0; 32];
 
@@ -3192,7 +3192,7 @@ unsafe fn UI_SelectedPlayer_HandleKey(_flags: c_int, _special: *mut f32, key: c_
         }
         selected = c_ftoi(trap_Cvar_VariableValue(c"cg_selectedPlayer".as_ptr()));
 
-        if key == K_MOUSE2 {
+        if key == K_MOUSE2 as c_int {
             selected = selected.wrapping_sub(1);
         } else {
             selected = selected.wrapping_add(1);
@@ -3509,7 +3509,7 @@ unsafe fn UI_StartSkirmish(next: qboolean) {
         UI_SelectedMap(index, &mut actual);
         if UI_SetNextMap(actual, index) != 0 {
         } else {
-            UI_GameType_HandleKey(0, null_mut(), K_MOUSE1, qfalse);
+            UI_GameType_HandleKey(0, null_mut(), K_MOUSE1 as c_int, qfalse);
             UI_MapCountByGameType(qtrue);
             Menu_SetFeederSelection(null_mut(), FEEDER_MAPS, 0, c"skirmish".as_ptr());
         }
@@ -3518,7 +3518,7 @@ unsafe fn UI_StartSkirmish(next: qboolean) {
     g = (*UI_At(addr_of_mut!(uiInfo.gameTypes), ui_gameType.integer, &mut noneGt)).gtEnum;
     trap_Cvar_SetValue(c"g_gametype".as_ptr(), g as f32);
     trap_Cmd_ExecuteText(
-        EXEC_APPEND,
+        EXEC_APPEND as c_int,
         va(
             c"wait ; wait ; map %s\n".as_ptr(),
             (*UI_At(addr_of_mut!(uiInfo.mapList), ui_currentMap.integer, &mut noneMap)).mapLoadName,
@@ -3590,7 +3590,7 @@ unsafe fn UI_StartSkirmish(next: qboolean) {
             skill as f64,
             delay,
         );
-        trap_Cmd_ExecuteText(EXEC_APPEND, buff.as_ptr());
+        trap_Cmd_ExecuteText(EXEC_APPEND as c_int, buff.as_ptr());
     } else {
         temp = (*map).teamMembers.wrapping_mul(2);
         trap_Cvar_Set(c"sv_maxClients".as_ptr(), va(c"%d".as_ptr(), temp));
@@ -3608,7 +3608,7 @@ unsafe fn UI_StartSkirmish(next: qboolean) {
                 delay,
                 member,
             );
-            trap_Cmd_ExecuteText(EXEC_APPEND, buff.as_ptr());
+            trap_Cmd_ExecuteText(EXEC_APPEND as c_int, buff.as_ptr());
             delay = delay.wrapping_add(500);
             i += 1;
         }
@@ -3627,13 +3627,13 @@ unsafe fn UI_StartSkirmish(next: qboolean) {
                 delay,
                 member,
             );
-            trap_Cmd_ExecuteText(EXEC_APPEND, buff.as_ptr());
+            trap_Cmd_ExecuteText(EXEC_APPEND as c_int, buff.as_ptr());
             delay = delay.wrapping_add(500);
             i += 1;
         }
     }
     if g >= GT_TEAM {
-        trap_Cmd_ExecuteText(EXEC_APPEND, c"wait 5; team Red\n".as_ptr());
+        trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"wait 5; team Red\n".as_ptr());
     }
 }
 
@@ -3880,8 +3880,8 @@ unsafe extern "C" fn UI_RunMenuScript(args: *mut *mut c_char) {
             ui_mapIndex.integer = UI_GetIndexFromSelection(ui_currentMap.integer);
             trap_Cvar_Set(c!("ui_mapIndex"), va(c!("%d"), ui_mapIndex.integer));
             Menu_SetFeederSelection(null_mut(), FEEDER_MAPS, ui_mapIndex.integer, c!("skirmish"));
-            UI_GameType_HandleKey(0, null_mut(), K_MOUSE1, qfalse);
-            UI_GameType_HandleKey(0, null_mut(), K_MOUSE2, qfalse);
+            UI_GameType_HandleKey(0, null_mut(), K_MOUSE1 as c_int, qfalse);
+            UI_GameType_HandleKey(0, null_mut(), K_MOUSE2 as c_int, qfalse);
         } else if Q_stricmp(name, c!("resetDefaults")) == 0 {
             trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c!("exec default.cfg\n"));
             trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c!("cvar_restart\n"));
@@ -4586,7 +4586,7 @@ unsafe fn UI_BuildServerDisplayList(mut force: qboolean) {
         return;
     }
 
-    visible = qfalse;
+    visible = qfalse as c_int;
     i = 0;
     while i < count {
         // if we already got info for this server
@@ -4594,7 +4594,7 @@ unsafe fn UI_BuildServerDisplayList(mut force: qboolean) {
             i += 1;
             continue;
         }
-        visible = qtrue;
+        visible = qtrue as c_int;
         // get the ping for this server
         ping = trap_LAN_GetServerPing(ui_netSource.integer, i);
         if ping > 0 || ui_netSource.integer == AS_FAVORITES {
@@ -4744,7 +4744,7 @@ unsafe fn UI_GetServerStatusInfo(serverAddress: *const c_char, info: *mut server
 
     if info.is_null() {
         trap_LAN_ServerStatus(serverAddress, null_mut(), 0);
-        return qfalse;
+        return qfalse as c_int;
     }
     memset(info as *mut c_void, 0, size_of::<serverStatusInfo_t>());
     if trap_LAN_ServerStatus(serverAddress, (*info).text.as_mut_ptr(), (*info).text.len() as c_int) != 0 {
@@ -4854,9 +4854,9 @@ unsafe fn UI_GetServerStatusInfo(serverAddress: *const c_char, info: *mut server
             }
         }
         UI_SortServerStatusInfo(info);
-        return qtrue;
+        return qtrue as c_int;
     }
-    qfalse
+    qfalse as c_int
 }
 
 /*
@@ -5508,14 +5508,14 @@ unsafe fn Team_Parse(p: *mut *mut c_char) -> qboolean {
     let mut tempStr: *const c_char = null();
     let mut i: c_int;
 
-    token = COM_ParseExt(p, qtrue);
+    token = COM_ParseExt(p, qtrue as c_int);
 
     if *token != b'{' as c_char {
         return qfalse;
     }
 
     loop {
-        token = COM_ParseExt(p, qtrue);
+        token = COM_ParseExt(p, qtrue as c_int);
 
         if Q_stricmp(token, c!("}")) == 0 {
             return qtrue;
@@ -5555,7 +5555,7 @@ unsafe fn Team_Parse(p: *mut *mut c_char) -> qboolean {
             } else {
                 Com_Printf(c!("Too many teams, last team replaced!\n"));
             }
-            token = COM_ParseExt(p, qtrue);
+            token = COM_ParseExt(p, qtrue as c_int);
             if *token != b'}' as c_char {
                 return qfalse;
             }
@@ -5567,14 +5567,14 @@ unsafe fn Character_Parse(p: *mut *mut c_char) -> qboolean {
     let mut token: *mut c_char;
     let mut tempStr: *const c_char = null();
 
-    token = COM_ParseExt(p, qtrue);
+    token = COM_ParseExt(p, qtrue as c_int);
 
     if *token != b'{' as c_char {
         return qfalse;
     }
 
     loop {
-        token = COM_ParseExt(p, qtrue);
+        token = COM_ParseExt(p, qtrue as c_int);
 
         if Q_stricmp(token, c!("}")) == 0 {
             return qtrue;
@@ -5614,7 +5614,7 @@ unsafe fn Character_Parse(p: *mut *mut c_char) -> qboolean {
                 Com_Printf(c!("Too many characters, last character replaced!\n"));
             }
 
-            token = COM_ParseExt(p, qtrue);
+            token = COM_ParseExt(p, qtrue as c_int);
             if *token != b'}' as c_char {
                 return qfalse;
             }
@@ -5625,14 +5625,14 @@ unsafe fn Character_Parse(p: *mut *mut c_char) -> qboolean {
 unsafe fn Alias_Parse(p: *mut *mut c_char) -> qboolean {
     let mut token: *mut c_char;
 
-    token = COM_ParseExt(p, qtrue);
+    token = COM_ParseExt(p, qtrue as c_int);
 
     if *token != b'{' as c_char {
         return qfalse;
     }
 
     loop {
-        token = COM_ParseExt(p, qtrue);
+        token = COM_ParseExt(p, qtrue as c_int);
 
         if Q_stricmp(token, c!("}")) == 0 {
             return qtrue;
@@ -5663,7 +5663,7 @@ unsafe fn Alias_Parse(p: *mut *mut c_char) -> qboolean {
                 Com_Printf(c!("Too many aliases, last alias replaced!\n"));
             }
 
-            token = COM_ParseExt(p, qtrue);
+            token = COM_ParseExt(p, qtrue as c_int);
             if *token != b'}' as c_char {
                 return qfalse;
             }
@@ -5690,7 +5690,7 @@ unsafe fn UI_ParseTeamInfo(teamFile: *const c_char) {
     p = buff;
 
     loop {
-        token = COM_ParseExt(&mut p, qtrue);
+        token = COM_ParseExt(&mut p, qtrue as c_int);
         if token.is_null() || *token == 0 || *token == b'}' as c_char {
             break;
         }
@@ -5720,7 +5720,7 @@ unsafe fn UI_ParseTeamInfo(teamFile: *const c_char) {
 unsafe fn GameType_Parse(p: *mut *mut c_char, join: qboolean) -> qboolean {
     let mut token: *mut c_char;
 
-    token = COM_ParseExt(p, qtrue);
+    token = COM_ParseExt(p, qtrue as c_int);
 
     if *token != b'{' as c_char {
         return qfalse;
@@ -5733,7 +5733,7 @@ unsafe fn GameType_Parse(p: *mut *mut c_char, join: qboolean) -> qboolean {
     }
 
     loop {
-        token = COM_ParseExt(p, qtrue);
+        token = COM_ParseExt(p, qtrue as c_int);
 
         if Q_stricmp(token, c!("}")) == 0 {
             return qtrue;
@@ -5775,7 +5775,7 @@ unsafe fn GameType_Parse(p: *mut *mut c_char, join: qboolean) -> qboolean {
                 }
             }
 
-            token = COM_ParseExt(p, qtrue);
+            token = COM_ParseExt(p, qtrue as c_int);
             if *token != b'}' as c_char {
                 return qfalse;
             }
@@ -5786,7 +5786,7 @@ unsafe fn GameType_Parse(p: *mut *mut c_char, join: qboolean) -> qboolean {
 unsafe fn MapList_Parse(p: *mut *mut c_char) -> qboolean {
     let mut token: *mut c_char;
 
-    token = COM_ParseExt(p, qtrue);
+    token = COM_ParseExt(p, qtrue as c_int);
 
     if *token != b'{' as c_char {
         return qfalse;
@@ -5795,7 +5795,7 @@ unsafe fn MapList_Parse(p: *mut *mut c_char) -> qboolean {
     uiInfo.mapCount = 0;
 
     loop {
-        token = COM_ParseExt(p, qtrue);
+        token = COM_ParseExt(p, qtrue as c_int);
 
         if Q_stricmp(token, c!("}")) == 0 {
             return qtrue;
@@ -5821,7 +5821,7 @@ unsafe fn MapList_Parse(p: *mut *mut c_char) -> qboolean {
             uiInfo.mapList[n].typeBits = 0;
 
             loop {
-                token = COM_ParseExt(p, qtrue);
+                token = COM_ParseExt(p, qtrue as c_int);
                 if *token >= b'0' as c_char && *token <= b'9' as c_char {
                     uiInfo.mapList[n].typeBits |= 1 << (*token as c_int - 0x030);
                     if Int_Parse(p, &mut uiInfo.mapList[n].timeToBeat[(*token as c_int - 0x30) as usize]) == 0 {
@@ -5865,7 +5865,7 @@ unsafe fn UI_ParseGameInfo(teamFile: *const c_char) {
     p = buff;
 
     loop {
-        token = COM_ParseExt(&mut p, qtrue);
+        token = COM_ParseExt(&mut p, qtrue as c_int);
         if token.is_null() || *token == 0 || *token == b'}' as c_char {
             break;
         }
@@ -6206,7 +6206,7 @@ pub unsafe extern "C" fn _UI_KeyEvent(key: c_int, down: qboolean) {
     if Menu_Count() > 0 {
         let menu: *mut menuDef_t = Menu_GetFocused();
         if !menu.is_null() {
-            if key == K_ESCAPE && down != 0 && Menus_AnyFullScreenVisible() == 0 {
+            if key == K_ESCAPE as c_int && down != 0 && Menus_AnyFullScreenVisible() == 0 {
                 Menus_CloseAll();
             } else {
                 Menu_HandleKey(menu, key, down);
@@ -6674,7 +6674,9 @@ pub unsafe extern "C" fn UI_DrawConnectScreen(overlay: qboolean) {
         0.0,
     );
     // print any server info (server full, bad version, etc)
-    if cstate.connState < CA_CONNECTED {
+    // ordered comparisons of connstate_t as ints, as the port had them
+    // (q3types' enum is unsigned)
+    if (cstate.connState as c_int) < CA_CONNECTED as c_int {
         Text_PaintCenter_AutoWrapped(
             centerPoint,
             yStart + 176.0,
@@ -6687,7 +6689,7 @@ pub unsafe extern "C" fn UI_DrawConnectScreen(overlay: qboolean) {
         );
     }
 
-    if lastConnState > cstate.connState {
+    if lastConnState as c_int > cstate.connState as c_int {
         lastLoadingText[0] = 0;
     }
     lastConnState = cstate.connState;

@@ -183,9 +183,11 @@ pub unsafe extern "C" fn UpdateTournamentInfo() {
         strcat(msg.as_mut_ptr(), buf.as_ptr());
         i += 1;
     }
-    trap_SendConsoleCommand(EXEC_APPEND, msg.as_ptr());
+    trap_SendConsoleCommand(EXEC_APPEND as c_int, msg.as_ptr());
 }
 
+// The victory podium: !MISSIONPACK only (BeginIntermission spawns it).
+#[cfg_attr(missionpack, allow(dead_code))]
 unsafe fn SpawnModelOnVictoryPad(
     pad: *mut gentity_t,
     offset: *mut vec_t,
@@ -267,7 +269,9 @@ unsafe extern "C" fn CelebrateStop(player: *mut gentity_t) {
     (*player).s.torsoAnim = (((*player).s.torsoAnim & ANIM_TOGGLEBIT) ^ ANIM_TOGGLEBIT) | anim;
 }
 
+#[cfg_attr(missionpack, allow(dead_code))]
 const TIMER_GESTURE: c_int = 34 * 66 + 50;
+#[cfg_attr(missionpack, allow(dead_code))]
 unsafe extern "C" fn CelebrateStart(player: *mut gentity_t) {
     (*player).s.torsoAnim = (((*player).s.torsoAnim & ANIM_TOGGLEBIT) ^ ANIM_TOGGLEBIT) | TORSO_GESTURE;
     (*player).nextthink = level.time.wrapping_add(TIMER_GESTURE);
@@ -281,10 +285,14 @@ unsafe extern "C" fn CelebrateStart(player: *mut gentity_t) {
     G_AddEvent(player, EV_TAUNT, 0);
 }
 
+#[cfg_attr(missionpack, allow(dead_code))]
 static mut offsetFirst: vec3_t = [0.0, 0.0, 74.0];
+#[cfg_attr(missionpack, allow(dead_code))]
 static mut offsetSecond: vec3_t = [-10.0, 60.0, 54.0];
+#[cfg_attr(missionpack, allow(dead_code))]
 static mut offsetThird: vec3_t = [-19.0, -60.0, 45.0];
 
+#[cfg_attr(missionpack, allow(dead_code))]
 /// The C's `VectorMA( level.intermission_origin,
 /// trap_Cvar_VariableIntegerValue( "g_podiumDist" ), vec, origin )`, the
 /// scale evaluated (the syscall made) once per component as the macro does.
@@ -297,6 +305,7 @@ unsafe fn podium_origin(vec: *const vec_t, origin: *mut vec_t) {
     }
 }
 
+#[cfg_attr(missionpack, allow(dead_code))]
 /// Places one of the podium bodies (podium1..3) on the podium at offset.
 unsafe fn place_on_podium(podium: *mut gentity_t, body: *mut gentity_t, offset: *const vec_t) {
     let mut vec: vec3_t = [0.0; 3];
@@ -317,6 +326,7 @@ unsafe fn place_on_podium(podium: *mut gentity_t, body: *mut gentity_t, offset: 
     G_SetOrigin(body, vec.as_mut_ptr());
 }
 
+#[cfg_attr(missionpack, allow(dead_code))]
 unsafe extern "C" fn PodiumPlacementThink(podium: *mut gentity_t) {
     let mut vec: vec3_t = [0.0; 3];
     let mut origin: vec3_t = [0.0; 3];
@@ -342,6 +352,7 @@ unsafe extern "C" fn PodiumPlacementThink(podium: *mut gentity_t) {
     }
 }
 
+#[cfg_attr(missionpack, allow(dead_code))]
 unsafe fn SpawnPodium() -> *mut gentity_t {
     let podium: *mut gentity_t;
     let mut vec: vec3_t = [0.0; 3];
@@ -378,6 +389,7 @@ unsafe fn SpawnPodium() -> *mut gentity_t {
 SpawnModelsOnVictoryPads
 ==================
 */
+#[cfg_attr(missionpack, allow(dead_code))]
 pub unsafe extern "C" fn SpawnModelsOnVictoryPads() {
     let mut player: *mut gentity_t;
     let podium: *mut gentity_t;

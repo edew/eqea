@@ -424,6 +424,7 @@ name = "q3cgame"
 version = "0.1.0"
 dependencies = [
  "q3shared",
+ "q3types",
 ]
 
 [[package]]
@@ -431,6 +432,7 @@ name = "q3cgame-mp"
 version = "0.1.0"
 dependencies = [
  "q3shared",
+ "q3types",
 ]
 
 [[package]]
@@ -466,6 +468,7 @@ name = "q3game"
 version = "0.1.0"
 dependencies = [
  "q3shared",
+ "q3types",
 ]
 
 [[package]]
@@ -473,6 +476,7 @@ name = "q3game-mp"
 version = "0.1.0"
 dependencies = [
  "q3shared",
+ "q3types",
 ]
 
 [[package]]
@@ -574,6 +578,7 @@ dependencies = [
  "q3headers",
  "q3ref",
  "q3testkit",
+ "q3types",
  "qcommon",
 ]
 
@@ -704,6 +709,7 @@ name = "q3ui"
 version = "0.1.0"
 dependencies = [
  "q3shared",
+ "q3types",
 ]
 
 [[package]]
@@ -711,6 +717,7 @@ name = "q3ui-mp"
 version = "0.1.0"
 dependencies = [
  "q3shared",
+ "q3types",
 ]
 
 [[package]]

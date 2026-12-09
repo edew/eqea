@@ -220,22 +220,22 @@ const fn bind(command: &'static CStr, label: &'static CStr, id: c_int, anim: c_i
 }
 
 static mut g_bindings: [bind_t; 35] = [
-    bind(c"+scores", c"show scores", ID_SHOWSCORES, ANIM_IDLE, K_TAB),
-    bind(c"+button2", c"use item", ID_USEITEM, ANIM_IDLE, K_ENTER),
-    bind(c"+speed", c"run / walk", ID_SPEED, ANIM_RUN, K_SHIFT),
-    bind(c"+forward", c"walk forward", ID_FORWARD, ANIM_WALK, K_UPARROW),
-    bind(c"+back", c"backpedal", ID_BACKPEDAL, ANIM_BACK, K_DOWNARROW),
+    bind(c"+scores", c"show scores", ID_SHOWSCORES, ANIM_IDLE, K_TAB as c_int),
+    bind(c"+button2", c"use item", ID_USEITEM, ANIM_IDLE, K_ENTER as c_int),
+    bind(c"+speed", c"run / walk", ID_SPEED, ANIM_RUN, K_SHIFT as c_int),
+    bind(c"+forward", c"walk forward", ID_FORWARD, ANIM_WALK, K_UPARROW as c_int),
+    bind(c"+back", c"backpedal", ID_BACKPEDAL, ANIM_BACK, K_DOWNARROW as c_int),
     bind(c"+moveleft", c"step left", ID_MOVELEFT, ANIM_STEPLEFT, b',' as c_int),
     bind(c"+moveright", c"step right", ID_MOVERIGHT, ANIM_STEPRIGHT, b'.' as c_int),
-    bind(c"+moveup", c"up / jump", ID_MOVEUP, ANIM_JUMP, K_SPACE),
+    bind(c"+moveup", c"up / jump", ID_MOVEUP, ANIM_JUMP, K_SPACE as c_int),
     bind(c"+movedown", c"down / crouch", ID_MOVEDOWN, ANIM_CROUCH, b'c' as c_int),
-    bind(c"+left", c"turn left", ID_LEFT, ANIM_TURNLEFT, K_LEFTARROW),
-    bind(c"+right", c"turn right", ID_RIGHT, ANIM_TURNRIGHT, K_RIGHTARROW),
-    bind(c"+strafe", c"sidestep / turn", ID_STRAFE, ANIM_IDLE, K_ALT),
-    bind(c"+lookup", c"look up", ID_LOOKUP, ANIM_LOOKUP, K_PGDN),
-    bind(c"+lookdown", c"look down", ID_LOOKDOWN, ANIM_LOOKDOWN, K_DEL),
+    bind(c"+left", c"turn left", ID_LEFT, ANIM_TURNLEFT, K_LEFTARROW as c_int),
+    bind(c"+right", c"turn right", ID_RIGHT, ANIM_TURNRIGHT, K_RIGHTARROW as c_int),
+    bind(c"+strafe", c"sidestep / turn", ID_STRAFE, ANIM_IDLE, K_ALT as c_int),
+    bind(c"+lookup", c"look up", ID_LOOKUP, ANIM_LOOKUP, K_PGDN as c_int),
+    bind(c"+lookdown", c"look down", ID_LOOKDOWN, ANIM_LOOKDOWN, K_DEL as c_int),
     bind(c"+mlook", c"mouse look", ID_MOUSELOOK, ANIM_IDLE, b'/' as c_int),
-    bind(c"centerview", c"center view", ID_CENTERVIEW, ANIM_IDLE, K_END),
+    bind(c"centerview", c"center view", ID_CENTERVIEW, ANIM_IDLE, K_END as c_int),
     bind(c"+zoom", c"zoom view", ID_ZOOMVIEW, ANIM_IDLE, -1),
     bind(c"weapon 1", c"gauntlet", ID_WEAPON1, ANIM_WEAPON1, b'1' as c_int),
     bind(c"weapon 2", c"machinegun", ID_WEAPON2, ANIM_WEAPON2, b'2' as c_int),
@@ -246,10 +246,10 @@ static mut g_bindings: [bind_t; 35] = [
     bind(c"weapon 7", c"railgun", ID_WEAPON7, ANIM_WEAPON7, b'7' as c_int),
     bind(c"weapon 8", c"plasma gun", ID_WEAPON8, ANIM_WEAPON8, b'8' as c_int),
     bind(c"weapon 9", c"BFG", ID_WEAPON9, ANIM_WEAPON9, b'9' as c_int),
-    bind(c"+attack", c"attack", ID_ATTACK, ANIM_ATTACK, K_CTRL),
+    bind(c"+attack", c"attack", ID_ATTACK, ANIM_ATTACK, K_CTRL as c_int),
     bind(c"weapprev", c"prev weapon", ID_WEAPPREV, ANIM_IDLE, b'[' as c_int),
     bind(c"weapnext", c"next weapon", ID_WEAPNEXT, ANIM_IDLE, b']' as c_int),
-    bind(c"+button3", c"gesture", ID_GESTURE, ANIM_GESTURE, K_MOUSE3),
+    bind(c"+button3", c"gesture", ID_GESTURE, ANIM_GESTURE, K_MOUSE3 as c_int),
     bind(c"messagemode", c"chat", ID_CHAT, ANIM_CHAT, b't' as c_int),
     bind(c"messagemode2", c"chat - team", ID_CHAT2, ANIM_CHAT, -1),
     bind(c"messagemode3", c"chat - target", ID_CHAT3, ANIM_CHAT, -1),
@@ -918,7 +918,7 @@ unsafe extern "C" fn Controls_MenuKey(mut key: c_int) -> sfxHandle_t {
 
     'ignorekey: {
         if s.waitingforkey == 0 {
-            match key {
+            match key as keyNum_t {
                 K_BACKSPACE | K_DEL | K_KP_DEL => {
                     key = -1;
                 }
@@ -937,7 +937,7 @@ unsafe extern "C" fn Controls_MenuKey(mut key: c_int) -> sfxHandle_t {
                 break 'ignorekey;
             }
 
-            match key {
+            match key as keyNum_t {
                 K_ESCAPE => {
                     s.waitingforkey = qfalse;
                     Controls_Update();

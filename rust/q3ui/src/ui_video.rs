@@ -327,8 +327,8 @@ unsafe fn GraphicsOptions_GetInitialVideo() {
     i.colordepth = g.colordepth.curvalue;
     i.driver = g.driver.curvalue;
     i.mode = g.mode.curvalue;
-    i.fullscreen = g.fs.curvalue;
-    i.extensions = g.allow_extensions.curvalue;
+    i.fullscreen = g.fs.curvalue as qboolean;
+    i.extensions = g.allow_extensions.curvalue as qboolean;
     i.tq = c_ftoi(g.tq.curvalue);
     i.lighting = g.lighting.curvalue;
     i.geometry = g.geometry.curvalue;
@@ -355,7 +355,7 @@ unsafe fn GraphicsOptions_CheckConfig() {
         if t.mode != g.mode.curvalue {
             continue;
         }
-        if t.fullscreen != g.fs.curvalue {
+        if t.fullscreen != g.fs.curvalue as qboolean {
             continue;
         }
         if t.tq as f32 != g.tq.curvalue {
@@ -409,8 +409,8 @@ unsafe fn GraphicsOptions_UpdateMenuItems() {
     g.apply.generic.flags |= QMF_HIDDEN | QMF_INACTIVE;
 
     let changed = ivo.mode != g.mode.curvalue
-        || ivo.fullscreen != g.fs.curvalue
-        || ivo.extensions != g.allow_extensions.curvalue
+        || ivo.fullscreen != g.fs.curvalue as qboolean
+        || ivo.extensions != g.allow_extensions.curvalue as qboolean
         || ivo.tq as f32 != g.tq.curvalue
         || ivo.lighting != g.lighting.curvalue
         || ivo.colordepth != g.colordepth.curvalue
@@ -520,7 +520,7 @@ unsafe extern "C" fn GraphicsOptions_Event(ptr: *mut c_void, event: c_int) {
             g.texturebits.curvalue = ivo.texturebits;
             g.geometry.curvalue = ivo.geometry;
             g.filter.curvalue = ivo.filter;
-            g.fs.curvalue = ivo.fullscreen;
+            g.fs.curvalue = ivo.fullscreen as c_int;
         }
 
         ID_DRIVERINFO => UI_DriverInfo_Menu(),

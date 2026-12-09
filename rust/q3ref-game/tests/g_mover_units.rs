@@ -204,7 +204,7 @@ unsafe extern "C" fn handler(a: *mut isize) -> isize {
     let st = stub();
     let side = st.side;
     let a = std::slice::from_raw_parts(a, 16);
-    let n = a[0] as c_int;
+    let n = a[0] as g::gameImport_t;
     let rec = match n {
         g::G_PRINT => format!("print {:?}", cstr(a[1])),
         g::G_ERROR => panic!("G_Error: {}", cstr(a[1])),
@@ -262,7 +262,7 @@ unsafe extern "C" fn handler(a: *mut isize) -> isize {
             let h = hash(&w);
             let tr = a[1] as *mut g::trace_t;
             std::ptr::write_bytes(tr, 0, 1);
-            (*tr).startsolid = (h % 3 == 0) as c_int;
+            (*tr).startsolid = (h % 3 == 0) as q3game::qboolean;
             (*tr).fraction = if (h >> 8) % 2 == 0 { 1.0 } else { 0.25 };
             (*tr).entityNum = ((h >> 16) % 4) as c_int + SUBJECT as c_int;
             if a[5] != 0 {
@@ -651,12 +651,12 @@ unsafe fn setup(lc: &LevelCase, ents: &[EntCase], names: &[(*mut c_char, *mut c_
             e.count = c.count;
             e.flags = c.flags;
             e.moverState = c.mover_state;
-            e.s.pos.trType = c.tr_type;
+            e.s.pos.trType = c.tr_type as q3game::trType_t;
             e.s.pos.trTime = c.tr_time;
             e.s.pos.trDuration = c.tr_duration;
             e.s.pos.trBase = c.origin;
             e.s.pos.trDelta = c.angles;
-            e.s.apos.trType = (c.tr_type + 1) % 6;
+            e.s.apos.trType = ((c.tr_type + 1) % 6) as q3game::trType_t;
             e.s.apos.trBase = c.angles;
             e.s.apos.trDelta = c.pos2;
             e.s.apos.trDuration = c.tr_duration + 1;
@@ -666,7 +666,7 @@ unsafe fn setup(lc: &LevelCase, ents: &[EntCase], names: &[(*mut c_char, *mut c_
             e.s.eType = c.etype;
             e.s.groundEntityNum = c.ground;
             e.s.weapon = [0, 4, 5, 8][((c.spawnflags >> 2) & 3) as usize]; // none, GL, RL, PG
-            e.physicsObject = c.physics as c_int;
+            e.physicsObject = c.physics as q3game::qboolean;
             e.target = if c.has_target { names[k].1 } else { null_mut() };
             e.targetname = if c.has_targetname { names[(k + ents.len() - 1) % ents.len()].1 } else { null_mut() };
             e.message = names[k].0;

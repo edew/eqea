@@ -406,7 +406,7 @@ RadioButton_Key
 =================
 */
 unsafe fn RadioButton_Key(rb: *mut menuradiobutton_s, key: c_int) -> sfxHandle_t {
-    let toggle = match key {
+    let toggle = match key as keyNum_t {
         K_MOUSE1 => (*rb).generic.flags & QMF_HASMOUSEFOCUS != 0,
 
         K_JOY1 | K_JOY2 | K_JOY3 | K_JOY4 | K_ENTER | K_KP_ENTER | K_KP_LEFTARROW | K_LEFTARROW | K_KP_RIGHTARROW
@@ -509,7 +509,7 @@ unsafe fn Slider_Key(s: *mut menuslider_s, key: c_int) -> sfxHandle_t {
     let x: c_int;
     let oldvalue: c_int;
 
-    match key {
+    match key as keyNum_t {
         K_MOUSE1 => {
             x = uis.cursorx - (*s).generic.x - 2 * SMALLCHAR_WIDTH;
             oldvalue = c_ftoi((*s).curvalue);
@@ -669,7 +669,7 @@ unsafe fn SpinControl_Key(s: *mut menulist_s, key: c_int) -> sfxHandle_t {
     let mut sound: sfxHandle_t;
 
     sound = 0;
-    match key {
+    match key as keyNum_t {
         K_MOUSE1 => {
             (*s).curvalue += 1;
             if (*s).curvalue >= (*s).numitems {
@@ -799,7 +799,7 @@ pub unsafe extern "C" fn ScrollList_Key(l: *mut menulist_s, mut key: c_int) -> s
     let column: c_int;
     let index: c_int;
 
-    match key {
+    match key as keyNum_t {
         K_MOUSE1 => {
             if (*l).generic.flags & QMF_HASMOUSEFOCUS != 0 {
                 // check scroll region
@@ -1352,7 +1352,7 @@ pub unsafe extern "C" fn Menu_DefaultKey(m: *mut menuframework_s, mut key: c_int
     let cursor_prev: c_int;
 
     // menu system keys
-    match key {
+    match key as keyNum_t {
         K_MOUSE2 | K_ESCAPE => {
             UI_PopMenu();
             return menu_out_sound;
@@ -1387,7 +1387,7 @@ pub unsafe extern "C" fn Menu_DefaultKey(m: *mut menuframework_s, mut key: c_int
     }
 
     // default handling
-    match key {
+    match key as keyNum_t {
         // (#ifndef NDEBUG: K_F11 toggles uis.debug, K_F12 takes a screenshot)
         K_KP_UPARROW | K_UPARROW => {
             cursor_prev = (*m).cursor;

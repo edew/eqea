@@ -210,7 +210,7 @@ PlayerModel_MenuKey
 unsafe extern "C" fn PlayerModel_MenuKey(key: c_int) -> sfxHandle_t {
     let s = &mut *addr_of_mut!(s_playermodel);
 
-    match key {
+    match key as keyNum_t {
         K_KP_LEFTARROW | K_LEFTARROW => {
             let m = Menu_ItemAtCursor(&mut s.menu) as *mut menucommon_s;
             let picnum = (*m).id - ID_PLAYERPIC0;
@@ -351,7 +351,7 @@ unsafe fn PlayerModel_BuildList() {
     let mut skinname = [0 as c_char; 64];
     let s = &mut *addr_of_mut!(s_playermodel);
 
-    let precache: qboolean = c_ftoi(trap_Cvar_VariableValue(c!("com_buildscript")));
+    let precache: qboolean = c_ftoi(trap_Cvar_VariableValue(c!("com_buildscript"))) as qboolean;
 
     s.modelpage = 0;
     s.nummodels = 0;

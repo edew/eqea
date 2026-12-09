@@ -236,7 +236,9 @@ pub unsafe extern "C" fn UI_DrawConnectScreen(overlay: qboolean) {
     );
 
     // print any server info (server full, bad version, etc)
-    if cstate.connState < CA_CONNECTED {
+    // ordered comparisons of connstate_t as ints, as the port had them
+    // (q3types' enum is unsigned)
+    if (cstate.connState as c_int) < CA_CONNECTED as c_int {
         UI_DrawProportionalString_AutoWrapped(
             320,
             192,
@@ -250,7 +252,7 @@ pub unsafe extern "C" fn UI_DrawConnectScreen(overlay: qboolean) {
 
     // (#if 0: the password field)
 
-    if lastConnState > cstate.connState {
+    if lastConnState as c_int > cstate.connState as c_int {
         lastLoadingText[0] = 0;
     }
     lastConnState = cstate.connState;

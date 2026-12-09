@@ -105,7 +105,7 @@ pub unsafe extern "C" fn UI_Alloc(size: c_int) -> *mut c_void {
     let p: *mut c_char;
 
     if allocPoint.wrapping_add(size) > MEM_POOL_SIZE {
-        outOfMemory = qtrue;
+        outOfMemory = qtrue as c_int;
         if (*DC).Print.is_some() {
             (*DC).Print.unwrap()(c!("UI_Alloc: Failure. Out of memory!\n"));
         }
@@ -127,12 +127,12 @@ UI_InitMemory
 */
 pub unsafe extern "C" fn UI_InitMemory() {
     allocPoint = 0;
-    outOfMemory = qfalse;
+    outOfMemory = qfalse as c_int;
 }
 
 #[allow(dead_code)] // the ui's (q3ui-mp); the missionpack cgame does not call it
 pub unsafe extern "C" fn UI_OutOfMemory() -> qboolean {
-    outOfMemory
+    outOfMemory as qboolean
 }
 
 pub const HASH_TABLE_SIZE: c_int = 2048;
@@ -343,7 +343,7 @@ Float_Parse
 */
 pub unsafe extern "C" fn Float_Parse(p: *mut *mut c_char, f: *mut f32) -> qboolean {
     let token: *mut c_char;
-    token = COM_ParseExt(p, qfalse);
+    token = COM_ParseExt(p, qfalse as c_int);
     if !token.is_null() && *token != 0 {
         *f = atof(token) as f32;
         qtrue
@@ -359,7 +359,7 @@ PC_Float_Parse
 */
 pub unsafe extern "C" fn PC_Float_Parse(handle: c_int, f: *mut f32) -> qboolean {
     let mut token: pc_token_t = std::mem::zeroed();
-    let mut negative: c_int = qfalse;
+    let mut negative: c_int = qfalse as c_int;
 
     if trap_PC_ReadToken(handle, &mut token) == 0 {
         return qfalse;
@@ -368,7 +368,7 @@ pub unsafe extern "C" fn PC_Float_Parse(handle: c_int, f: *mut f32) -> qboolean 
         if trap_PC_ReadToken(handle, &mut token) == 0 {
             return qfalse;
         }
-        negative = qtrue;
+        negative = qtrue as c_int;
     }
     if token.type_ != TT_NUMBER {
         PC_SourceError(handle, c!("expected float but found %s\n"), token.string.as_ptr());
@@ -429,7 +429,7 @@ Int_Parse
 */
 pub unsafe extern "C" fn Int_Parse(p: *mut *mut c_char, i: *mut c_int) -> qboolean {
     let token: *mut c_char;
-    token = COM_ParseExt(p, qfalse);
+    token = COM_ParseExt(p, qfalse as c_int);
 
     if !token.is_null() && *token != 0 {
         *i = atoi(token);
@@ -446,7 +446,7 @@ PC_Int_Parse
 */
 pub unsafe extern "C" fn PC_Int_Parse(handle: c_int, i: *mut c_int) -> qboolean {
     let mut token: pc_token_t = std::mem::zeroed();
-    let mut negative: c_int = qfalse;
+    let mut negative: c_int = qfalse as c_int;
 
     if trap_PC_ReadToken(handle, &mut token) == 0 {
         return qfalse;
@@ -455,7 +455,7 @@ pub unsafe extern "C" fn PC_Int_Parse(handle: c_int, i: *mut c_int) -> qboolean 
         if trap_PC_ReadToken(handle, &mut token) == 0 {
             return qfalse;
         }
-        negative = qtrue;
+        negative = qtrue as c_int;
     }
     if token.type_ != TT_NUMBER {
         PC_SourceError(handle, c!("expected integer but found %s\n"), token.string.as_ptr());
@@ -512,7 +512,7 @@ String_Parse
 pub unsafe extern "C" fn String_Parse(p: *mut *mut c_char, out: *mut *const c_char) -> qboolean {
     let token: *mut c_char;
 
-    token = COM_ParseExt(p, qfalse);
+    token = COM_ParseExt(p, qfalse as c_int);
     if !token.is_null() && *token != 0 {
         *out = String_Alloc(token);
         return qtrue;
@@ -1308,7 +1308,7 @@ pub unsafe extern "C" fn Script_SetFocus(item: *mut itemDef_t, args: *mut *mut c
                 Item_RunScript(focusItem, (*focusItem).onFocus);
             }
             if (*DC).Assets.itemFocusSound != 0 {
-                (*DC).startLocalSound.unwrap()((*DC).Assets.itemFocusSound, CHAN_LOCAL_SOUND);
+                (*DC).startLocalSound.unwrap()((*DC).Assets.itemFocusSound, CHAN_LOCAL_SOUND as c_int);
             }
         }
     }
@@ -1339,14 +1339,14 @@ pub unsafe extern "C" fn Script_SetCvar(_item: *mut itemDef_t, args: *mut *mut c
 pub unsafe extern "C" fn Script_Exec(_item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut val: *const c_char = null();
     if String_Parse(args, &mut val) != 0 {
-        (*DC).executeText.unwrap()(EXEC_APPEND, va(c!("%s ; "), val));
+        (*DC).executeText.unwrap()(EXEC_APPEND as c_int, va(c!("%s ; "), val));
     }
 }
 
 pub unsafe extern "C" fn Script_Play(_item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut val: *const c_char = null();
     if String_Parse(args, &mut val) != 0 {
-        (*DC).startLocalSound.unwrap()((*DC).registerSound.unwrap()(val, qfalse), CHAN_LOCAL_SOUND);
+        (*DC).startLocalSound.unwrap()((*DC).registerSound.unwrap()(val, qfalse), CHAN_LOCAL_SOUND as c_int);
     }
 }
 

@@ -60,9 +60,9 @@ ConfirmMenu_Key
 =================
 */
 unsafe extern "C" fn ConfirmMenu_Key(mut key: c_int) -> sfxHandle_t {
-    match key {
+    match key as keyNum_t {
         K_KP_LEFTARROW | K_LEFTARROW | K_KP_RIGHTARROW | K_RIGHTARROW => {
-            key = K_TAB;
+            key = K_TAB as c_int;
         }
 
         0x6e /* 'n' */ | 0x4e /* 'N' */ => {
@@ -184,7 +184,7 @@ pub unsafe extern "C" fn UI_ConfirmMenu_Style(
     s_confirm.menu.wrapAround = qtrue;
 
     trap_GetClientState(&mut cstate);
-    if cstate.connState >= CA_CONNECTED {
+    if (cstate.connState as c_int) >= CA_CONNECTED as c_int {
         s_confirm.menu.fullscreen = qfalse;
     } else {
         s_confirm.menu.fullscreen = qtrue;
@@ -242,7 +242,7 @@ pub unsafe extern "C" fn UI_Message(lines: *mut *const c_char) {
     s_confirm.menu.wrapAround = qtrue;
 
     trap_GetClientState(&mut cstate);
-    if cstate.connState >= CA_CONNECTED {
+    if (cstate.connState as c_int) >= CA_CONNECTED as c_int {
         s_confirm.menu.fullscreen = qfalse;
     } else {
         s_confirm.menu.fullscreen = qtrue;

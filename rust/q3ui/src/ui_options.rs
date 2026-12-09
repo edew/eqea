@@ -97,7 +97,7 @@ pub unsafe extern "C" fn Options_MenuInit() {
     s.menu.wrapAround = qtrue;
 
     trap_GetClientState(&mut cstate);
-    if cstate.connState >= CA_CONNECTED {
+    if (cstate.connState as c_int) >= CA_CONNECTED as c_int {
         s.menu.fullscreen = qfalse;
     } else {
         s.menu.fullscreen = qtrue;

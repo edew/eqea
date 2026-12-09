@@ -98,7 +98,7 @@ unsafe fn CG_ParseScores() {
         (*s).guantletCount = argi(b + 13);
         (*s).defendCount = argi(b + 14);
         (*s).assistCount = argi(b + 15);
-        (*s).perfect = argi(b + 16);
+        (*s).perfect = argi(b + 16) as qboolean;
         (*s).captures = argi(b + 17);
 
         if (*s).client < 0 || (*s).client >= MAX_CLIENTS as c_int {
@@ -305,7 +305,7 @@ unsafe fn CG_ConfigStringModified() {
         #[cfg(missionpack)]
         trap_S_StartLocalSound(cgs.media.voteNow, CHAN_ANNOUNCER as c_int);
     } else if num == CS_INTERMISSION as c_int {
-        cg.intermissionStarted = atoi(str_);
+        cg.intermissionStarted = atoi(str_) as qboolean;
     } else if num >= CS_MODELS as c_int && num < CS_MODELS as c_int + MAX_MODELS as c_int {
         cgs.gameModels[(num - CS_MODELS as c_int) as usize] = trap_R_RegisterModel(str_);
     } else if num >= CS_SOUNDS as c_int && num < CS_SOUNDS as c_int + MAX_MODELS as c_int {
@@ -550,7 +550,7 @@ pub unsafe extern "C" fn CG_ParseVoiceChats(
         (*voiceChats.offset(i as isize)).id[0] = 0;
         i += 1;
     }
-    let mut token = COM_ParseExt(p, qtrue);
+    let mut token = COM_ParseExt(p, qtrue as c_int);
     if token.is_null() || *token == 0 {
         return qtrue as c_int;
     }
@@ -567,20 +567,20 @@ pub unsafe extern "C" fn CG_ParseVoiceChats(
 
     (*voiceChatList).numVoiceChats = 0;
     loop {
-        token = COM_ParseExt(p, qtrue);
+        token = COM_ParseExt(p, qtrue as c_int);
         if token.is_null() || *token == 0 {
             return qtrue as c_int;
         }
         let vc = voiceChats.offset((*voiceChatList).numVoiceChats as isize);
         Com_sprintf((*vc).id.as_mut_ptr(), (*vc).id.len() as c_int, c!("%s"), token);
-        token = COM_ParseExt(p, qtrue);
+        token = COM_ParseExt(p, qtrue as c_int);
         if Q_stricmp(token, c!("{")) != 0 {
             trap_Print(va(c!("^1expected { found %s in voice chat file: %s\n"), token, filename));
             return qfalse as c_int;
         }
         (*vc).numSounds = 0;
         loop {
-            token = COM_ParseExt(p, qtrue);
+            token = COM_ParseExt(p, qtrue as c_int);
             if token.is_null() || *token == 0 {
                 return qtrue as c_int;
             }
@@ -589,7 +589,7 @@ pub unsafe extern "C" fn CG_ParseVoiceChats(
             }
             let sound = trap_S_RegisterSound(token, compress);
             (*vc).sounds[(*vc).numSounds as usize] = sound;
-            token = COM_ParseExt(p, qtrue);
+            token = COM_ParseExt(p, qtrue as c_int);
             if token.is_null() || *token == 0 {
                 return qtrue as c_int;
             }
@@ -657,7 +657,7 @@ pub unsafe extern "C" fn CG_HeadModelVoiceChats(filename: *mut c_char) -> c_int 
 
     let mut ptr = buf.as_mut_ptr();
 
-    let token = COM_ParseExt(&mut ptr, qtrue);
+    let token = COM_ParseExt(&mut ptr, qtrue as c_int);
     if token.is_null() || *token == 0 {
         return -1;
     }

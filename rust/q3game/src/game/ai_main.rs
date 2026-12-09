@@ -169,14 +169,14 @@ pub unsafe extern "C" fn BotAI_GetClientState(clientNum: c_int, state: *mut play
 
     ent = addr_of_mut!(g_entities[clientNum as usize]);
     if (*ent).inuse == 0 {
-        return qfalse;
+        return qfalse as c_int;
     }
     if (*ent).client.is_null() {
-        return qfalse;
+        return qfalse as c_int;
     }
 
     *state = (*(*ent).client).ps;
-    qtrue
+    qtrue as c_int
 }
 
 /*
@@ -190,16 +190,16 @@ pub unsafe extern "C" fn BotAI_GetEntityState(entityNum: c_int, state: *mut enti
     ent = addr_of_mut!(g_entities[entityNum as usize]);
     memset(state as *mut c_void, 0, size_of::<entityState_t>());
     if (*ent).inuse == 0 {
-        return qfalse;
+        return qfalse as c_int;
     }
     if (*ent).r.linked == 0 {
-        return qfalse;
+        return qfalse as c_int;
     }
     if (*ent).r.svFlags & SVF_NOCLIENT != 0 {
-        return qfalse;
+        return qfalse as c_int;
     }
     *state = (*ent).s;
-    qtrue
+    qtrue as c_int
 }
 
 /*
@@ -760,7 +760,7 @@ pub unsafe extern "C" fn BotInterbreeding() {
     let mut i: c_int = 0;
     while i < bot_interbreedbots.integer {
         trap_SendConsoleCommand(
-            EXEC_INSERT,
+            EXEC_INSERT as c_int,
             va(
                 c!("addbot %s 4 free %i %s%d\n"),
                 bot_interbreedchar.string.as_ptr(),
@@ -773,7 +773,7 @@ pub unsafe extern "C" fn BotInterbreeding() {
     }
     //
     trap_Cvar_Set(c!("bot_interbreedchar"), c!(""));
-    bot_interbreed = qtrue;
+    bot_interbreed = qtrue as c_int;
 }
 
 /*
@@ -805,12 +805,12 @@ pub unsafe extern "C" fn BotTeamLeader(bs: *mut bot_state_t) -> c_int {
 
     leader = ClientFromName((*bs).teamleader.as_mut_ptr());
     if leader < 0 {
-        return qfalse;
+        return qfalse as c_int;
     }
     if botstates[leader as usize].is_null() || (*botstates[leader as usize]).inuse == 0 {
-        return qfalse;
+        return qfalse as c_int;
     }
-    qtrue
+    qtrue as c_int
 }
 
 /*
@@ -1163,7 +1163,7 @@ pub unsafe extern "C" fn BotAI(client: c_int, thinktime: f32) -> c_int {
     bs = botstates[client as usize];
     if bs.is_null() || (*bs).inuse == 0 {
         BotAI_Print(PRT_FATAL, c!("BotAI: client %d is not setup\n") as *mut c_char, client);
-        return qfalse;
+        return qfalse as c_int;
     }
 
     //retrieve the current client state
@@ -1239,7 +1239,7 @@ pub unsafe extern "C" fn BotAI(client: c_int, thinktime: f32) -> c_int {
             AngleMod(((*bs).viewangles[j] as f64 - SHORT2ANGLE((*bs).cur_ps.delta_angles[j])) as f32);
     }
     //everything was ok
-    qtrue
+    qtrue as c_int
 }
 
 /*
@@ -1353,12 +1353,12 @@ pub unsafe extern "C" fn BotAISetupClient(client: c_int, settings: *mut bot_sett
 
     if !bs.is_null() && (*bs).inuse != 0 {
         BotAI_Print(PRT_FATAL, c!("BotAISetupClient: client %d already setup\n") as *mut c_char, client);
-        return qfalse;
+        return qfalse as c_int;
     }
 
     if trap_AAS_Initialized() == 0 {
         BotAI_Print(PRT_FATAL, c!("AAS not initialized\n") as *mut c_char);
-        return qfalse;
+        return qfalse as c_int;
     }
 
     //load the bot character
@@ -1370,7 +1370,7 @@ pub unsafe extern "C" fn BotAISetupClient(client: c_int, settings: *mut bot_sett
             (*settings).skill as f64,
             (*settings).characterfile.as_ptr(),
         );
-        return qfalse;
+        return qfalse as c_int;
     }
     //copy the settings
     (*bs).settings = *settings;
@@ -1381,7 +1381,7 @@ pub unsafe extern "C" fn BotAISetupClient(client: c_int, settings: *mut bot_sett
     errnum = trap_BotLoadItemWeights((*bs).gs, filename.as_mut_ptr());
     if errnum != BLERR_NOERROR {
         trap_BotFreeGoalState((*bs).gs);
-        return qfalse;
+        return qfalse as c_int;
     }
     //allocate a weapon state
     (*bs).ws = trap_BotAllocWeaponState();
@@ -1391,7 +1391,7 @@ pub unsafe extern "C" fn BotAISetupClient(client: c_int, settings: *mut bot_sett
     if errnum != BLERR_NOERROR {
         trap_BotFreeGoalState((*bs).gs);
         trap_BotFreeWeaponState((*bs).ws);
-        return qfalse;
+        return qfalse as c_int;
     }
     //allocate a chat state
     (*bs).cs = trap_BotAllocChatState();
@@ -1403,7 +1403,7 @@ pub unsafe extern "C" fn BotAISetupClient(client: c_int, settings: *mut bot_sett
         trap_BotFreeChatState((*bs).cs);
         trap_BotFreeGoalState((*bs).gs);
         trap_BotFreeWeaponState((*bs).ws);
-        return qfalse;
+        return qfalse as c_int;
     }
     //get the gender characteristic
     trap_Characteristic_String((*bs).character, CHARACTERISTIC_GENDER, gender.as_mut_ptr(), MAX_PATH as c_int);
@@ -1416,7 +1416,7 @@ pub unsafe extern "C" fn BotAISetupClient(client: c_int, settings: *mut bot_sett
         trap_BotSetChatGender((*bs).cs, CHAT_GENDERLESS);
     }
 
-    (*bs).inuse = qtrue;
+    (*bs).inuse = qtrue as c_int;
     (*bs).client = client;
     (*bs).entitynum = client;
     (*bs).setupcount = 4;
@@ -1440,7 +1440,7 @@ pub unsafe extern "C" fn BotAISetupClient(client: c_int, settings: *mut bot_sett
         BotReadSessionData(bs);
     }
     //bot has been setup succesfully
-    qtrue
+    qtrue as c_int
 }
 
 /*
@@ -1454,7 +1454,7 @@ pub unsafe extern "C" fn BotAIShutdownClient(client: c_int, restart: qboolean) -
     bs = botstates[client as usize];
     if bs.is_null() || (*bs).inuse == 0 {
         //BotAI_Print(PRT_ERROR, "BotAIShutdownClient: client %d already shutdown\n", client);
-        return qfalse;
+        return qfalse as c_int;
     }
 
     if restart != 0 {
@@ -1482,11 +1482,11 @@ pub unsafe extern "C" fn BotAIShutdownClient(client: c_int, restart: qboolean) -
     //clear the bot state
     memset(bs as *mut c_void, 0, size_of::<bot_state_t>());
     //set the inuse flag to qfalse
-    (*bs).inuse = qfalse;
+    (*bs).inuse = qfalse as c_int;
     //there's one bot less
     numbots -= 1;
     //everything went ok
-    qtrue
+    qtrue as c_int
 }
 
 /*
@@ -1579,7 +1579,7 @@ pub unsafe extern "C" fn BotAILoadMap(restart: c_int) -> c_int {
 
     BotSetupDeathmatchAI();
 
-    qtrue
+    qtrue as c_int
 }
 
 /*
@@ -1631,7 +1631,7 @@ pub unsafe extern "C" fn BotAIStartFrame(time: c_int) -> c_int {
             (*botstates[i]).lastucmd.serverTime = time;
             trap_BotUserCommand((*botstates[i]).client, &mut (*botstates[i]).lastucmd);
         }
-        return qtrue;
+        return qtrue as c_int;
     }
 
     if bot_memorydump.integer != 0 {
@@ -1672,7 +1672,7 @@ pub unsafe extern "C" fn BotAIStartFrame(time: c_int) -> c_int {
         trap_BotLibStartFrame(time as f32 / 1000.0);
 
         if trap_AAS_Initialized() == 0 {
-            return qfalse;
+            return qfalse as c_int;
         }
 
         //update entities in the botlib
@@ -1725,9 +1725,9 @@ pub unsafe extern "C" fn BotAIStartFrame(time: c_int) -> c_int {
             state.type_ = (*ent).s.eType;
             state.flags = (*ent).s.eFlags;
             if (*ent).r.bmodel != 0 {
-                state.solid = SOLID_BSP;
+                state.solid = SOLID_BSP as c_int;
             } else {
-                state.solid = SOLID_BBOX;
+                state.solid = SOLID_BBOX as c_int;
             }
             state.groundent = (*ent).s.groundEntityNum;
             state.modelindex = (*ent).s.modelindex;
@@ -1760,7 +1760,7 @@ pub unsafe extern "C" fn BotAIStartFrame(time: c_int) -> c_int {
             (*botstates[i]).botthink_residual = (*botstates[i]).botthink_residual.wrapping_sub(thinktime);
 
             if trap_AAS_Initialized() == 0 {
-                return qfalse;
+                return qfalse as c_int;
             }
 
             if (*g_entities[i].client).pers.connected == CON_CONNECTED {
@@ -1782,7 +1782,7 @@ pub unsafe extern "C" fn BotAIStartFrame(time: c_int) -> c_int {
         trap_BotUserCommand((*botstates[i]).client, &mut (*botstates[i]).lastucmd);
     }
 
-    qtrue
+    qtrue as c_int
 }
 
 /*
@@ -1913,7 +1913,7 @@ pub unsafe extern "C" fn BotAISetup(restart: c_int) -> c_int {
 
     //if the game is restarted for a tournament
     if restart != 0 {
-        return qtrue;
+        return qtrue as c_int;
     }
 
     //initialize the bot states
@@ -1921,9 +1921,9 @@ pub unsafe extern "C" fn BotAISetup(restart: c_int) -> c_int {
 
     errnum = BotInitLibrary();
     if errnum != BLERR_NOERROR {
-        return qfalse;
+        return qfalse as c_int;
     }
-    qtrue
+    qtrue as c_int
 }
 
 /*
@@ -1937,12 +1937,12 @@ pub unsafe extern "C" fn BotAIShutdown(restart: c_int) -> c_int {
         //shutdown all the bots in the botlib
         for i in 0..MAX_CLIENTS as usize {
             if !botstates[i].is_null() && (*botstates[i]).inuse != 0 {
-                BotAIShutdownClient((*botstates[i]).client, restart);
+                BotAIShutdownClient((*botstates[i]).client, restart as qboolean);
             }
         }
         //don't shutdown the bot library
     } else {
         trap_BotLibShutdown();
     }
-    qtrue
+    qtrue as c_int
 }

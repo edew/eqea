@@ -230,7 +230,7 @@ pub unsafe extern "C" fn CG_FragmentBounceSound(le: *mut localEntity_t, trace: *
             } else {
                 s = cgs.media.gibBounce3Sound;
             }
-            trap_S_StartSound((*trace).endpos.as_mut_ptr(), ENTITYNUM_WORLD, CHAN_AUTO, s);
+            trap_S_StartSound((*trace).endpos.as_mut_ptr(), ENTITYNUM_WORLD, CHAN_AUTO as c_int, s);
         }
     } else if (*le).leBounceSoundType == LEBS_BRASS {
     }
@@ -603,7 +603,7 @@ pub unsafe extern "C" fn CG_AddKamikaze(le: *mut localEntity_t) {
     if t > KAMI_SHOCKWAVE_STARTTIME && t < KAMI_SHOCKWAVE_ENDTIME {
         if (*le).leFlags & LEF_SOUND1 == 0 {
             //			trap_S_StartSound (re->origin, ENTITYNUM_WORLD, CHAN_AUTO, cgs.media.kamikazeExplodeSound );
-            trap_S_StartLocalSound(cgs.media.kamikazeExplodeSound, CHAN_AUTO);
+            trap_S_StartLocalSound(cgs.media.kamikazeExplodeSound, CHAN_AUTO as c_int);
             (*le).leFlags |= LEF_SOUND1;
         }
         // 1st kamikaze shockwave
@@ -646,7 +646,7 @@ pub unsafe extern "C" fn CG_AddKamikaze(le: *mut localEntity_t) {
         } else {
             if (*le).leFlags & LEF_SOUND2 == 0 {
                 //				trap_S_StartSound (re->origin, ENTITYNUM_WORLD, CHAN_AUTO, cgs.media.kamikazeImplodeSound );
-                trap_S_StartLocalSound(cgs.media.kamikazeImplodeSound, CHAN_AUTO);
+                trap_S_StartLocalSound(cgs.media.kamikazeImplodeSound, CHAN_AUTO as c_int);
                 (*le).leFlags |= LEF_SOUND2;
             }
             c = (KAMI_IMPLODE_ENDTIME - t) as f32 / (KAMI_IMPLODE_ENDTIME - KAMI_IMPLODE_STARTTIME) as f32;

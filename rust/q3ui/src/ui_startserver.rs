@@ -100,7 +100,7 @@ unsafe fn GametypeBits(string: *mut c_char) -> c_int {
     let mut bits: c_int = 0;
     let mut p = string;
     loop {
-        let token = COM_ParseExt(&mut p, qfalse);
+        let token = COM_ParseExt(&mut p, qfalse as c_int);
         if *token == 0 {
             break;
         }
@@ -555,7 +555,7 @@ pub unsafe extern "C" fn StartServer_Cache() {
     trap_R_RegisterShaderNoMip(GAMESERVER_ARROWSL);
     trap_R_RegisterShaderNoMip(GAMESERVER_ARROWSR);
 
-    let precache: qboolean = c_ftoi(trap_Cvar_VariableValue(c!("com_buildscript")));
+    let precache: qboolean = c_ftoi(trap_Cvar_VariableValue(c!("com_buildscript"))) as qboolean;
 
     s_startserver.nummaps = UI_GetNumArenas();
 

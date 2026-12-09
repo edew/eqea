@@ -123,11 +123,11 @@ pub unsafe extern "C" fn P_WorldEffects(ent: *mut gentity_t) {
 
                 // play a gurp sound instead of a normal pain sound
                 if (*ent).health <= (*ent).damage {
-                    G_Sound(ent, CHAN_VOICE, G_SoundIndex(c!("*drown.wav") as *mut c_char));
+                    G_Sound(ent, CHAN_VOICE as c_int, G_SoundIndex(c!("*drown.wav") as *mut c_char));
                 } else if rand() & 1 != 0 {
-                    G_Sound(ent, CHAN_VOICE, G_SoundIndex(c!("sound/player/gurp1.wav") as *mut c_char));
+                    G_Sound(ent, CHAN_VOICE as c_int, G_SoundIndex(c!("sound/player/gurp1.wav") as *mut c_char));
                 } else {
-                    G_Sound(ent, CHAN_VOICE, G_SoundIndex(c!("sound/player/gurp2.wav") as *mut c_char));
+                    G_Sound(ent, CHAN_VOICE as c_int, G_SoundIndex(c!("sound/player/gurp2.wav") as *mut c_char));
                 }
 
                 // don't play a normal pain sound
@@ -731,9 +731,9 @@ unsafe fn StuckInOtherClient(ent: *mut gentity_t) -> c_int {
         if (*e2).r.absmax[2] < (*ent).r.absmin[2] {
             continue;
         }
-        return qtrue;
+        return qtrue as c_int;
     }
-    qfalse
+    qfalse as c_int
 }
 
 // void BotTestSolid(vec3_t origin); (a prototype the C never uses)
@@ -965,7 +965,7 @@ pub unsafe extern "C" fn ClientThink_real(ent: *mut gentity_t) {
     pm_.debugLevel = g_debugMove.integer;
     pm_.noFootsteps = ((g_dmflags.integer & DF_NO_FOOTSTEPS) > 0) as qboolean;
 
-    pm_.pmove_fixed = pmove_fixed.integer | (*client).pers.pmoveFixed;
+    pm_.pmove_fixed = pmove_fixed.integer | (*client).pers.pmoveFixed as c_int;
     pm_.pmove_msec = pmove_msec.integer;
 
     VectorCopy((*client).ps.origin.as_ptr(), (*client).oldOrigin.as_mut_ptr());
@@ -981,7 +981,7 @@ pub unsafe extern "C" fn ClientThink_real(ent: *mut gentity_t) {
                 if level.time.wrapping_sub(level.intermissionQueued) >= 2000
                     && level.time.wrapping_sub(level.intermissionQueued) <= 2500
                 {
-                    trap_SendConsoleCommand(EXEC_APPEND, c!("centerview\n"));
+                    trap_SendConsoleCommand(EXEC_APPEND as c_int, c!("centerview\n"));
                 }
                 (*(*ent).client).ps.pm_type = PM_SPINTERMISSION;
             }

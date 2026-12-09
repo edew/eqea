@@ -57,7 +57,7 @@ pub unsafe extern "C" fn vmMain(
     command: c_int, arg0: c_int, arg1: c_int, arg2: c_int, _arg3: c_int, _arg4: c_int, _arg5: c_int,
     _arg6: c_int, _arg7: c_int, _arg8: c_int, _arg9: c_int, _arg10: c_int, _arg11: c_int,
 ) -> isize {
-    match command {
+    match command as cgameExport_t {
         CG_INIT => {
             CG_Init(arg0, arg1, arg2);
             return 0;
@@ -365,7 +365,7 @@ pub unsafe extern "C" fn CG_RegisterCvars() {
 
     // see if we are also running the server on this machine
     trap_Cvar_VariableStringBuffer(c!("sv_running"), var.as_mut_ptr(), var.len() as c_int);
-    cgs.localServer = atoi(var.as_ptr());
+    cgs.localServer = atoi(var.as_ptr()) as qboolean;
 
     forceModelModificationCount = cg_forceModel.modificationCount;
 

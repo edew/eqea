@@ -44,7 +44,7 @@ fn lock() -> MutexGuard<'static, ()> {
 
 unsafe extern "C" fn handler(args: *mut isize) -> isize {
     let a = std::slice::from_raw_parts(args, 16);
-    match a[0] as c_int {
+    match a[0] as q3game::gameImport_t {
         q3game::G_PRINT => 0,
         q3game::G_ARGC => ARGV.lock().unwrap().len() as isize,
         q3game::G_ARGV => {

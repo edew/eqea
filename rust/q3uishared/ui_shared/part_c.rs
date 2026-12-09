@@ -282,22 +282,22 @@ struct bind_t {
 // (configcvar_t is used only by the `#ifndef MISSIONPACK` g_configcvars)
 
 static mut g_bindings: [bind_t; 60] = [
-    bind_t { command: c!("+scores") as *mut c_char, id: K_TAB, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
-    bind_t { command: c!("+button2") as *mut c_char, id: K_ENTER, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
-    bind_t { command: c!("+speed") as *mut c_char, id: K_SHIFT, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
-    bind_t { command: c!("+forward") as *mut c_char, id: K_UPARROW, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
-    bind_t { command: c!("+back") as *mut c_char, id: K_DOWNARROW, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
+    bind_t { command: c!("+scores") as *mut c_char, id: K_TAB as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
+    bind_t { command: c!("+button2") as *mut c_char, id: K_ENTER as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
+    bind_t { command: c!("+speed") as *mut c_char, id: K_SHIFT as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
+    bind_t { command: c!("+forward") as *mut c_char, id: K_UPARROW as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
+    bind_t { command: c!("+back") as *mut c_char, id: K_DOWNARROW as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
     bind_t { command: c!("+moveleft") as *mut c_char, id: b',' as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
     bind_t { command: c!("+moveright") as *mut c_char, id: b'.' as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
-    bind_t { command: c!("+moveup") as *mut c_char, id: K_SPACE, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
+    bind_t { command: c!("+moveup") as *mut c_char, id: K_SPACE as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
     bind_t { command: c!("+movedown") as *mut c_char, id: b'c' as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
-    bind_t { command: c!("+left") as *mut c_char, id: K_LEFTARROW, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
-    bind_t { command: c!("+right") as *mut c_char, id: K_RIGHTARROW, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
-    bind_t { command: c!("+strafe") as *mut c_char, id: K_ALT, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
-    bind_t { command: c!("+lookup") as *mut c_char, id: K_PGDN, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
-    bind_t { command: c!("+lookdown") as *mut c_char, id: K_DEL, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
+    bind_t { command: c!("+left") as *mut c_char, id: K_LEFTARROW as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
+    bind_t { command: c!("+right") as *mut c_char, id: K_RIGHTARROW as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
+    bind_t { command: c!("+strafe") as *mut c_char, id: K_ALT as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
+    bind_t { command: c!("+lookup") as *mut c_char, id: K_PGDN as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
+    bind_t { command: c!("+lookdown") as *mut c_char, id: K_DEL as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
     bind_t { command: c!("+mlook") as *mut c_char, id: b'/' as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
-    bind_t { command: c!("centerview") as *mut c_char, id: K_END, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
+    bind_t { command: c!("centerview") as *mut c_char, id: K_END as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
     bind_t { command: c!("+zoom") as *mut c_char, id: -1, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
     bind_t { command: c!("weapon 1") as *mut c_char, id: b'1' as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
     bind_t { command: c!("weapon 2") as *mut c_char, id: b'2' as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
@@ -312,11 +312,11 @@ static mut g_bindings: [bind_t; 60] = [
     bind_t { command: c!("weapon 11") as *mut c_char, id: -1, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
     bind_t { command: c!("weapon 12") as *mut c_char, id: -1, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
     bind_t { command: c!("weapon 13") as *mut c_char, id: -1, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
-    bind_t { command: c!("+attack") as *mut c_char, id: K_CTRL, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
+    bind_t { command: c!("+attack") as *mut c_char, id: K_CTRL as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
     bind_t { command: c!("weapprev") as *mut c_char, id: b'[' as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
     bind_t { command: c!("weapnext") as *mut c_char, id: b']' as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
-    bind_t { command: c!("+button3") as *mut c_char, id: K_MOUSE3, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
-    bind_t { command: c!("+button4") as *mut c_char, id: K_MOUSE4, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
+    bind_t { command: c!("+button3") as *mut c_char, id: K_MOUSE3 as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
+    bind_t { command: c!("+button4") as *mut c_char, id: K_MOUSE4 as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
     bind_t { command: c!("prevTeamMember") as *mut c_char, id: b'w' as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
     bind_t { command: c!("nextTeamMember") as *mut c_char, id: b'r' as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
     bind_t { command: c!("nextOrder") as *mut c_char, id: b't' as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
@@ -331,13 +331,13 @@ static mut g_bindings: [bind_t; 60] = [
     bind_t { command: c!("taskEscort") as *mut c_char, id: b'e' as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
     bind_t { command: c!("taskOwnFlag") as *mut c_char, id: b'i' as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
     bind_t { command: c!("taskSuicide") as *mut c_char, id: b'k' as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
-    bind_t { command: c!("tauntKillInsult") as *mut c_char, id: K_F1, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
-    bind_t { command: c!("tauntPraise") as *mut c_char, id: K_F2, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
-    bind_t { command: c!("tauntTaunt") as *mut c_char, id: K_F3, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
-    bind_t { command: c!("tauntDeathInsult") as *mut c_char, id: K_F4, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
-    bind_t { command: c!("tauntGauntlet") as *mut c_char, id: K_F5, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
-    bind_t { command: c!("scoresUp") as *mut c_char, id: K_KP_PGUP, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
-    bind_t { command: c!("scoresDown") as *mut c_char, id: K_KP_PGDN, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
+    bind_t { command: c!("tauntKillInsult") as *mut c_char, id: K_F1 as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
+    bind_t { command: c!("tauntPraise") as *mut c_char, id: K_F2 as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
+    bind_t { command: c!("tauntTaunt") as *mut c_char, id: K_F3 as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
+    bind_t { command: c!("tauntDeathInsult") as *mut c_char, id: K_F4 as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
+    bind_t { command: c!("tauntGauntlet") as *mut c_char, id: K_F5 as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
+    bind_t { command: c!("scoresUp") as *mut c_char, id: K_KP_PGUP as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
+    bind_t { command: c!("scoresDown") as *mut c_char, id: K_KP_PGDN as c_int, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
     // bk001205 - this one below was:  '-1'
     bind_t { command: c!("messagemode") as *mut c_char, id: -1, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
     bind_t { command: c!("messagemode2") as *mut c_char, id: -1, defaultbind1: -1, defaultbind2: -1, bind1: -1, bind2: 0 },
@@ -621,7 +621,7 @@ pub unsafe extern "C" fn Item_Bind_HandleKey(item: *mut itemDef_t, key: c_int, d
     if Rect_ContainsPoint(addr_of_mut!((*item).window.rect), (*DC).cursorx as f32, (*DC).cursory as f32) != 0
         && g_waitingForKey == 0
     {
-        if down != 0 && (key == K_MOUSE1 || key == K_ENTER) {
+        if down != 0 && (key == K_MOUSE1 as c_int || key == K_ENTER as c_int) {
             g_waitingForKey = qtrue;
             g_bindItem = item;
         }
@@ -635,7 +635,7 @@ pub unsafe extern "C" fn Item_Bind_HandleKey(item: *mut itemDef_t, key: c_int, d
             return qtrue;
         }
 
-        match key {
+        match key as keyNum_t {
             K_ESCAPE => {
                 g_waitingForKey = qfalse;
                 return qtrue;
@@ -1347,7 +1347,7 @@ pub unsafe extern "C" fn Menu_ScrollFeeder(menu: *mut menuDef_t, feeder: c_int, 
         let mut i: c_int = 0;
         while i < (*menu).itemCount {
             if (*(*menu).items[i as usize]).special == feeder as f32 {
-                Item_ListBox_HandleKey((*menu).items[i as usize], if down != 0 { K_DOWNARROW } else { K_UPARROW }, qtrue, qtrue);
+                Item_ListBox_HandleKey((*menu).items[i as usize], if down != 0 { K_DOWNARROW as c_int } else { K_UPARROW as c_int }, qtrue, qtrue);
                 return;
             }
             i += 1;

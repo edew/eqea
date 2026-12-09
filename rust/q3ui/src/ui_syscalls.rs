@@ -108,7 +108,7 @@ pub unsafe extern "C" fn trap_Cmd_ExecuteText(exec_when: c_int, text: *const c_c
 }
 
 pub unsafe extern "C" fn trap_FS_FOpenFile(qpath: *const c_char, f: *mut fileHandle_t, mode: fsMode_t) -> c_int {
-    syscall!(UI_FS_FOPENFILE as isize, qpath as isize, f as isize, mode as isize) as c_int
+    syscall!(UI_FS_FOPENFILE as isize, qpath as isize, f as isize, mode as c_int as isize) as c_int
 }
 
 pub unsafe extern "C" fn trap_FS_Read(buffer: *mut c_void, len: c_int, f: fileHandle_t) {
@@ -192,7 +192,7 @@ pub unsafe extern "C" fn trap_S_StartLocalSound(sfx: sfxHandle_t, channelNum: c_
 }
 
 pub unsafe extern "C" fn trap_S_RegisterSound(sample: *const c_char, compressed: qboolean) -> sfxHandle_t {
-    syscall!(UI_S_REGISTERSOUND as isize, sample as isize, compressed as isize) as sfxHandle_t
+    syscall!(UI_S_REGISTERSOUND as isize, sample as isize, compressed as c_int as isize) as sfxHandle_t
 }
 
 pub unsafe extern "C" fn trap_Key_KeynumToStringBuf(keynum: c_int, buf: *mut c_char, buflen: c_int) {
@@ -216,7 +216,7 @@ pub unsafe extern "C" fn trap_Key_GetOverstrikeMode() -> qboolean {
 }
 
 pub unsafe extern "C" fn trap_Key_SetOverstrikeMode(state: qboolean) {
-    syscall!(UI_KEY_SETOVERSTRIKEMODE as isize, state as isize);
+    syscall!(UI_KEY_SETOVERSTRIKEMODE as isize, state as c_int as isize);
 }
 
 pub unsafe extern "C" fn trap_Key_ClearStates() {
@@ -296,7 +296,7 @@ pub unsafe extern "C" fn trap_LAN_GetPingInfo(n: c_int, buf: *mut c_char, buflen
 }
 
 pub unsafe extern "C" fn trap_LAN_MarkServerVisible(source: c_int, n: c_int, visible: qboolean) {
-    syscall!(UI_LAN_MARKSERVERVISIBLE as isize, source as isize, n as isize, visible as isize);
+    syscall!(UI_LAN_MARKSERVERVISIBLE as isize, source as isize, n as isize, visible as c_int as isize);
 }
 
 pub unsafe extern "C" fn trap_LAN_ServerIsVisible(source: c_int, n: c_int) -> c_int {

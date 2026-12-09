@@ -881,15 +881,15 @@ unsafe fn CG_OneFlagStatus(rect: *mut rectDef_t) {
             if cgs.flagStatus >= 0 && cgs.flagStatus <= 4 {
                 let mut color: vec4_t = [1.0, 1.0, 1.0, 1.0];
                 let mut index = 0;
-                if cgs.flagStatus == FLAG_TAKEN_RED {
+                if cgs.flagStatus == FLAG_TAKEN_RED as c_int {
                     color[2] = 0.0;
                     color[1] = color[2];
                     index = 1;
-                } else if cgs.flagStatus == FLAG_TAKEN_BLUE {
+                } else if cgs.flagStatus == FLAG_TAKEN_BLUE as c_int {
                     color[1] = 0.0;
                     color[0] = color[1];
                     index = 1;
-                } else if cgs.flagStatus == FLAG_DROPPED {
+                } else if cgs.flagStatus == FLAG_DROPPED as c_int {
                     index = 2;
                 }
                 trap_R_SetColor(color.as_ptr());
@@ -1054,17 +1054,17 @@ pub unsafe extern "C" fn CG_OtherTeamHasFlag() -> qboolean {
     if cgs.gametype == GT_CTF || cgs.gametype == GT_1FCTF {
         let team = (*cg.snap).ps.persistant[PERS_TEAM as usize];
         if cgs.gametype == GT_1FCTF {
-            if team == TEAM_RED && cgs.flagStatus == FLAG_TAKEN_BLUE {
+            if team == TEAM_RED && cgs.flagStatus == FLAG_TAKEN_BLUE as c_int {
                 return qtrue;
-            } else if team == TEAM_BLUE && cgs.flagStatus == FLAG_TAKEN_RED {
+            } else if team == TEAM_BLUE && cgs.flagStatus == FLAG_TAKEN_RED as c_int {
                 return qtrue;
             } else {
                 return qfalse;
             }
         } else {
-            if team == TEAM_RED && cgs.redflag == FLAG_TAKEN {
+            if team == TEAM_RED && cgs.redflag == FLAG_TAKEN as c_int {
                 return qtrue;
-            } else if team == TEAM_BLUE && cgs.blueflag == FLAG_TAKEN {
+            } else if team == TEAM_BLUE && cgs.blueflag == FLAG_TAKEN as c_int {
                 return qtrue;
             } else {
                 return qfalse;
@@ -1078,17 +1078,17 @@ pub unsafe extern "C" fn CG_YourTeamHasFlag() -> qboolean {
     if cgs.gametype == GT_CTF || cgs.gametype == GT_1FCTF {
         let team = (*cg.snap).ps.persistant[PERS_TEAM as usize];
         if cgs.gametype == GT_1FCTF {
-            if team == TEAM_RED && cgs.flagStatus == FLAG_TAKEN_RED {
+            if team == TEAM_RED && cgs.flagStatus == FLAG_TAKEN_RED as c_int {
                 return qtrue;
-            } else if team == TEAM_BLUE && cgs.flagStatus == FLAG_TAKEN_BLUE {
+            } else if team == TEAM_BLUE && cgs.flagStatus == FLAG_TAKEN_BLUE as c_int {
                 return qtrue;
             } else {
                 return qfalse;
             }
         } else {
-            if team == TEAM_RED && cgs.blueflag == FLAG_TAKEN {
+            if team == TEAM_RED && cgs.blueflag == FLAG_TAKEN as c_int {
                 return qtrue;
-            } else if team == TEAM_BLUE && cgs.redflag == FLAG_TAKEN {
+            } else if team == TEAM_BLUE && cgs.redflag == FLAG_TAKEN as c_int {
                 return qtrue;
             } else {
                 return qfalse;
@@ -1118,10 +1118,10 @@ pub unsafe extern "C" fn CG_OwnerDrawVisible(flags: c_int) -> qboolean {
     }
 
     if flags & (CG_SHOW_BLUE_TEAM_HAS_REDFLAG | CG_SHOW_RED_TEAM_HAS_BLUEFLAG) != 0 {
-        if flags & CG_SHOW_BLUE_TEAM_HAS_REDFLAG != 0 && (cgs.redflag == FLAG_TAKEN || cgs.flagStatus == FLAG_TAKEN_RED) {
+        if flags & CG_SHOW_BLUE_TEAM_HAS_REDFLAG != 0 && (cgs.redflag == FLAG_TAKEN as c_int || cgs.flagStatus == FLAG_TAKEN_RED as c_int) {
             return qtrue;
         } else if flags & CG_SHOW_RED_TEAM_HAS_BLUEFLAG != 0
-            && (cgs.blueflag == FLAG_TAKEN || cgs.flagStatus == FLAG_TAKEN_BLUE)
+            && (cgs.blueflag == FLAG_TAKEN as c_int || cgs.flagStatus == FLAG_TAKEN_BLUE as c_int)
         {
             return qtrue;
         }
@@ -1621,7 +1621,8 @@ pub unsafe extern "C" fn CG_DrawMedal(ownerDraw: c_int, rect: *mut rectDef_t, sc
             value = (*score).impressiveCount as f32;
         }
         CG_PERFECT => {
-            value = (*score).perfect as f32;
+            // an int, as the port had it (q3types' qboolean is unsigned)
+            value = (*score).perfect as c_int as f32;
         }
         CG_GAUNTLET => {
             value = (*score).guantletCount as f32;
@@ -1700,14 +1701,14 @@ pub unsafe extern "C" fn CG_OwnerDraw(
     let rect: *mut rectDef_t = &mut rect;
 
     match ownerDraw {
-        CG_PLAYER_ARMOR_ICON => CG_DrawPlayerArmorIcon(rect, ownerDrawFlags & CG_SHOW_2DONLY),
+        CG_PLAYER_ARMOR_ICON => CG_DrawPlayerArmorIcon(rect, (ownerDrawFlags & CG_SHOW_2DONLY) as qboolean),
         CG_PLAYER_ARMOR_ICON2D => CG_DrawPlayerArmorIcon(rect, qtrue),
         CG_PLAYER_ARMOR_VALUE => CG_DrawPlayerArmorValue(rect, scale, color, shader, textStyle),
-        CG_PLAYER_AMMO_ICON => CG_DrawPlayerAmmoIcon(rect, ownerDrawFlags & CG_SHOW_2DONLY),
+        CG_PLAYER_AMMO_ICON => CG_DrawPlayerAmmoIcon(rect, (ownerDrawFlags & CG_SHOW_2DONLY) as qboolean),
         CG_PLAYER_AMMO_ICON2D => CG_DrawPlayerAmmoIcon(rect, qtrue),
         CG_PLAYER_AMMO_VALUE => CG_DrawPlayerAmmoValue(rect, scale, color, shader, textStyle),
-        CG_SELECTEDPLAYER_HEAD => CG_DrawSelectedPlayerHead(rect, ownerDrawFlags & CG_SHOW_2DONLY, qfalse),
-        CG_VOICE_HEAD => CG_DrawSelectedPlayerHead(rect, ownerDrawFlags & CG_SHOW_2DONLY, qtrue),
+        CG_SELECTEDPLAYER_HEAD => CG_DrawSelectedPlayerHead(rect, (ownerDrawFlags & CG_SHOW_2DONLY) as qboolean, qfalse),
+        CG_VOICE_HEAD => CG_DrawSelectedPlayerHead(rect, (ownerDrawFlags & CG_SHOW_2DONLY) as qboolean, qtrue),
         CG_VOICE_NAME => CG_DrawSelectedPlayerName(rect, scale, color, qtrue, textStyle),
         CG_SELECTEDPLAYER_STATUS => CG_DrawSelectedPlayerStatus(rect),
         CG_SELECTEDPLAYER_ARMOR => CG_DrawSelectedPlayerArmor(rect, scale, color, shader, textStyle),
@@ -1715,9 +1716,9 @@ pub unsafe extern "C" fn CG_OwnerDraw(
         CG_SELECTEDPLAYER_NAME => CG_DrawSelectedPlayerName(rect, scale, color, qfalse, textStyle),
         CG_SELECTEDPLAYER_LOCATION => CG_DrawSelectedPlayerLocation(rect, scale, color, textStyle),
         CG_SELECTEDPLAYER_WEAPON => CG_DrawSelectedPlayerWeapon(rect),
-        CG_SELECTEDPLAYER_POWERUP => CG_DrawSelectedPlayerPowerup(rect, ownerDrawFlags & CG_SHOW_2DONLY),
-        CG_PLAYER_HEAD => CG_DrawPlayerHead(rect, ownerDrawFlags & CG_SHOW_2DONLY),
-        CG_PLAYER_ITEM => CG_DrawPlayerItem(rect, scale, ownerDrawFlags & CG_SHOW_2DONLY),
+        CG_SELECTEDPLAYER_POWERUP => CG_DrawSelectedPlayerPowerup(rect, (ownerDrawFlags & CG_SHOW_2DONLY) as qboolean),
+        CG_PLAYER_HEAD => CG_DrawPlayerHead(rect, (ownerDrawFlags & CG_SHOW_2DONLY) as qboolean),
+        CG_PLAYER_ITEM => CG_DrawPlayerItem(rect, scale, (ownerDrawFlags & CG_SHOW_2DONLY) as qboolean),
         CG_PLAYER_SCORE => CG_DrawPlayerScore(rect, scale, color, shader, textStyle),
         CG_PLAYER_HEALTH => CG_DrawPlayerHealth(rect, scale, color, shader, textStyle),
         CG_RED_SCORE => CG_DrawRedScore(rect, scale, color, shader, textStyle),
@@ -1819,12 +1820,12 @@ CG_EventHandling
 
 */
 pub unsafe extern "C" fn CG_EventHandling(type_: c_int) {
-    cgs.eventHandling = type_;
-    if type_ == CGAME_EVENT_NONE {
+    cgs.eventHandling = type_ as qboolean;
+    if type_ == CGAME_EVENT_NONE as c_int {
         CG_HideTeamMenu();
-    } else if type_ == CGAME_EVENT_TEAMMENU {
+    } else if type_ == CGAME_EVENT_TEAMMENU as c_int {
         //CG_ShowTeamMenu();
-    } else if type_ == CGAME_EVENT_SCOREBOARD {
+    } else if type_ == CGAME_EVENT_SCOREBOARD as c_int {
     }
 }
 
@@ -1836,7 +1837,7 @@ pub unsafe extern "C" fn CG_KeyEvent(key: c_int, down: qboolean) {
     if cg.predictedPlayerState.pm_type == PM_NORMAL
         || (cg.predictedPlayerState.pm_type == PM_SPECTATOR && cg.showScores == qfalse)
     {
-        CG_EventHandling(CGAME_EVENT_NONE);
+        CG_EventHandling(CGAME_EVENT_NONE as c_int);
         trap_Key_SetCatcher(0);
         return;
     }
@@ -1852,7 +1853,7 @@ pub unsafe extern "C" fn CG_KeyEvent(key: c_int, down: qboolean) {
     if !cgs.capturedItem.is_null() {
         cgs.capturedItem = null_mut();
     } else {
-        if key == K_MOUSE2 && down != 0 {
+        if key == K_MOUSE2 as c_int && down != 0 {
             cgs.capturedItem = Display_CaptureItem(cgs.cursorX, cgs.cursorY);
         }
     }

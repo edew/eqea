@@ -188,7 +188,7 @@ unsafe fn reset(m: &M, seed: u64) {
             c.pers.netname[k] = b as c_char;
         }
         c.pers.cmd.weapon = r.range(1, g::WP_NUM_WEAPONS - 1) as u8;
-        c.pers.predictItemPickup = r.below(2) as c_int;
+        c.pers.predictItemPickup = r.below(2) as q3game::qboolean;
         c.pers.maxHealth = 100;
         c.sess.sessionTeam = if r.chance(12) {
             g::TEAM_SPECTATOR

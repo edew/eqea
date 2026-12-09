@@ -48,17 +48,13 @@ pub mod bg_local_h;
 pub mod bg_public_h;
 #[path = "../../../q3bg/q_shared_h.rs"]
 pub mod q_shared_h;
-#[path = "../../../q3bg/surfaceflags_h.rs"]
-pub mod surfaceflags_h;
 
 pub mod cg_local_h;
-pub mod cg_public_h;
-#[path = "../../../q3uishared/keycodes_h.rs"]
-pub mod keycodes_h;
+// the engine's ABI headers (q_shared.h's types, surfaceflags.h,
+// cg_public.h, keycodes.h, tr_types.h): q3types'
+pub use q3types::{cg_public_h, keycodes_h, surfaceflags_h, tr_types_h};
 #[path = "../../../q3uishared/menudef_h.rs"]
 pub mod menudef_h;
-#[path = "../../../q3uishared/tr_types_h.rs"]
-pub mod tr_types_h;
 #[path = "../../../q3uishared/ui_shared_h.rs"]
 pub mod ui_shared_h;
 

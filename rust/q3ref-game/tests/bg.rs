@@ -151,8 +151,7 @@ mod g {
 
     #[path = "q_shared_h.rs"]
     pub mod q_shared_h;
-    #[path = "surfaceflags_h.rs"]
-    pub mod surfaceflags_h;
+    pub use q3types::surfaceflags_h;
     #[path = "bg_public_h.rs"]
     pub mod bg_public_h;
     #[path = "bg_local_h.rs"]
@@ -590,7 +589,7 @@ fn traj() -> impl Strategy<Value = Traj> {
 
 impl Traj {
     fn tr(&self) -> g::trajectory_t {
-        g::trajectory_t { trType: self.ty, trTime: self.time, trDuration: self.duration, trBase: self.base, trDelta: self.delta }
+        g::trajectory_t { trType: self.ty as g::trType_t, trTime: self.time, trDuration: self.duration, trBase: self.base, trDelta: self.delta }
     }
     /// at, absolute or after trTime
     fn at(&self, rel: bool) -> i32 {
@@ -775,7 +774,7 @@ fn touches_item() {
             |(t, off, edge, e)| {
                 let mut es: entityState_t = unsafe { zeroed() };
                 es.pos = t.tr();
-                es.pos.trType = t.ty.rem_euclid(5);
+                es.pos.trType = t.ty.rem_euclid(5) as g::trType_t;
                 let mut ps: playerState_t = unsafe { zeroed() };
                 // near the item's base (stationary items are where trBase is)
                 for k in 0..3 {
@@ -1068,8 +1067,8 @@ unsafe extern "C" fn cb_trace(
             _ => t.frac,
         }
     };
-    r.allsolid = t.allsolid as c_int;
-    r.startsolid = (t.startsolid || t.allsolid) as c_int;
+    r.allsolid = t.allsolid as g::qboolean;
+    r.startsolid = (t.startsolid || t.allsolid) as g::qboolean;
     r.fraction = frac;
     for k in 0..3 {
         r.endpos[k] = *start.add(k) + frac * (*end.add(k) - *start.add(k));
@@ -1372,8 +1371,8 @@ unsafe fn pmove_sequence(p: &Pair, start: &playerState_t, cmds: &[CmdSpec], seen
         pmv.cmd.upmove = c.moves[2];
         pmv.tracemask = c.tracemask;
         pmv.debugLevel = c.debug as c_int;
-        pmv.noFootsteps = c.no_footsteps as c_int;
-        pmv.gauntletHit = c.gauntlet_hit as c_int;
+        pmv.noFootsteps = c.no_footsteps as g::qboolean;
+        pmv.gauntletHit = c.gauntlet_hit as g::qboolean;
         pmv.framecount = step as c_int;
         pmv.mins = mins_maxs.0;
         pmv.maxs = mins_maxs.1;

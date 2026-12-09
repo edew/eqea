@@ -518,9 +518,9 @@ unsafe fn CG_CalcFov() -> c_int {
         v = (WAVE_AMPLITUDE as f64 * (phase as f64).sin()) as f32;
         fov_x += v;
         fov_y -= v;
-        inwater = qtrue;
+        inwater = qtrue as c_int;
     } else {
-        inwater = qfalse;
+        inwater = qfalse as c_int;
     }
 
     // set it
@@ -678,7 +678,7 @@ unsafe fn CG_PowerupTimerSounds() {
             continue;
         }
         if t.wrapping_sub(cg.time) / POWERUP_BLINK_TIME != t.wrapping_sub(cg.oldTime) / POWERUP_BLINK_TIME {
-            trap_S_StartSound(null_mut(), (*cg.snap).ps.clientNum, CHAN_ITEM, cgs.media.wearOffSound);
+            trap_S_StartSound(null_mut(), (*cg.snap).ps.clientNum, CHAN_ITEM as c_int, cgs.media.wearOffSound);
         }
     }
 }
@@ -707,7 +707,7 @@ CG_PlayBufferedSounds
 unsafe fn CG_PlayBufferedSounds() {
     if cg.soundTime < cg.time {
         if cg.soundBufferOut != cg.soundBufferIn && cg.soundBuffer[cg.soundBufferOut as usize] != 0 {
-            trap_S_StartLocalSound(cg.soundBuffer[cg.soundBufferOut as usize], CHAN_ANNOUNCER);
+            trap_S_StartLocalSound(cg.soundBuffer[cg.soundBufferOut as usize], CHAN_ANNOUNCER as c_int);
             cg.soundBuffer[cg.soundBufferOut as usize] = 0;
             cg.soundBufferOut = (cg.soundBufferOut + 1) % MAX_SOUNDBUFFER;
             cg.soundTime = cg.time.wrapping_add(750);

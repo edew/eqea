@@ -233,7 +233,7 @@ unsafe fn UI_CalcPostGameStats() {
     // unchecked in the C (see the module doc)
     if ui_currentMap.integer < 0 || ui_currentMap.integer >= MAX_MAPS || game < 0 || game >= MAX_GAMETYPES {
         Com_Error(
-            ERR_DROP,
+            ERR_DROP as c_int,
             c!("UI_CalcPostGameStats: map %i, game type %i out of range"),
             ui_currentMap.integer,
             game,

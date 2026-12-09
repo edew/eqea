@@ -1057,7 +1057,7 @@ impl<'a, G: Game> Case<'a, G> {
                 }
             }
             if e.s.eType == base::ET_MOVER as i32 {
-                let tr = e.s.pos.trType;
+                let tr = e.s.pos.trType as i32;
                 let old = self.mover_tr.insert(i, tr);
                 if old == Some(0) && tr != 0 {
                     self.notable.mover_starts += 1;

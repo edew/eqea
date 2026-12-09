@@ -73,11 +73,11 @@ unsafe extern "C" fn Demos_MenuEvent(ptr: *mut c_void, event: c_int) {
         ID_BACK => UI_PopMenu(),
 
         ID_LEFT => {
-            ScrollList_Key(&mut s_demos.list, K_LEFTARROW);
+            ScrollList_Key(&mut s_demos.list, K_LEFTARROW as c_int);
         }
 
         ID_RIGHT => {
-            ScrollList_Key(&mut s_demos.list, K_RIGHTARROW);
+            ScrollList_Key(&mut s_demos.list, K_RIGHTARROW as c_int);
         }
         _ => {}
     }

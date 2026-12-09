@@ -1362,7 +1362,7 @@ pub unsafe extern "C" fn Cmd_CallVote_f(ent: *mut gentity_t) {
     // if there is still a vote to be executed
     if level.voteExecuteTime != 0 {
         level.voteExecuteTime = 0;
-        trap_SendConsoleCommand(EXEC_APPEND, va(c!("%s\n"), voteString));
+        trap_SendConsoleCommand(EXEC_APPEND as c_int, va(c!("%s\n"), voteString));
     }
 
     // special case for g_gametype, check for bad values
@@ -1790,7 +1790,7 @@ pub unsafe extern "C" fn ClientCommand(clientNum: c_int) {
 
     // ignore all other commands when at intermission
     if level.intermissiontime != 0 {
-        Cmd_Say_f(ent, qfalse, qtrue);
+        Cmd_Say_f(ent, qfalse as c_int, qtrue);
         return;
     }
 

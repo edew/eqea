@@ -225,7 +225,7 @@ pub unsafe extern "C" fn Use_target_push(self_: *mut gentity_t, _other: *mut gen
     // play fly sound every 1.5 seconds
     if (*activator).fly_sound_debounce_time < level.time {
         (*activator).fly_sound_debounce_time = level.time.wrapping_add(1500);
-        G_Sound(activator, CHAN_AUTO, (*self_).noise_index);
+        G_Sound(activator, CHAN_AUTO as c_int, (*self_).noise_index);
     }
 }
 
@@ -367,7 +367,7 @@ pub unsafe extern "C" fn hurt_touch(self_: *mut gentity_t, other: *mut gentity_t
 
     // play sound
     if ((*self_).spawnflags & 4) == 0 {
-        G_Sound(other, CHAN_AUTO, (*self_).noise_index);
+        G_Sound(other, CHAN_AUTO as c_int, (*self_).noise_index);
     }
 
     if ((*self_).spawnflags & 8) != 0 {

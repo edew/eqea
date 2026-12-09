@@ -205,7 +205,7 @@ pub unsafe extern "C" fn BotTeam(bs: *mut bot_state_t) -> c_int {
 
     if (*bs).client < 0 || (*bs).client >= MAX_CLIENTS {
         //BotAI_Print(PRT_ERROR, "BotCTFTeam: client out of range\n");
-        return qfalse;
+        return qfalse as c_int;
     }
     trap_GetConfigstring(CS_PLAYERS + (*bs).client, info.as_mut_ptr(), size_of_val(&info) as c_int);
     //
@@ -364,13 +364,13 @@ Bot1FCTFCarryingFlag
 #[cfg(missionpack)]
 pub unsafe extern "C" fn Bot1FCTFCarryingFlag(bs: *mut bot_state_t) -> c_int {
     if gametype != GT_1FCTF {
-        return qfalse;
+        return qfalse as c_int;
     }
 
     if (*bs).inventory[INVENTORY_NEUTRALFLAG as usize] > 0 {
-        return qtrue;
+        return qtrue as c_int;
     }
-    qfalse
+    qfalse as c_int
 }
 
 /*
@@ -381,16 +381,16 @@ BotHarvesterCarryingCubes
 #[cfg(missionpack)]
 pub unsafe extern "C" fn BotHarvesterCarryingCubes(bs: *mut bot_state_t) -> c_int {
     if gametype != GT_HARVESTER {
-        return qfalse;
+        return qfalse as c_int;
     }
 
     if (*bs).inventory[INVENTORY_REDCUBE as usize] > 0 {
-        return qtrue;
+        return qtrue as c_int;
     }
     if (*bs).inventory[INVENTORY_BLUECUBE as usize] > 0 {
-        return qtrue;
+        return qtrue as c_int;
     }
-    qfalse
+    qfalse as c_int
 }
 
 /*
@@ -493,7 +493,7 @@ pub unsafe extern "C" fn BotSetLastOrderedTask(bs: *mut bot_state_t) -> c_int {
 
     if (*bs).lastgoal_ltgtype != 0 {
         (*bs).decisionmaker = (*bs).lastgoal_decisionmaker;
-        (*bs).ordered = qtrue;
+        (*bs).ordered = qtrue as c_int;
         (*bs).ltgtype = (*bs).lastgoal_ltgtype;
         (*bs).teamgoal = (*bs).lastgoal_teamgoal;
         (*bs).teammate = (*bs).lastgoal_teammate;
@@ -518,9 +518,9 @@ pub unsafe extern "C" fn BotSetLastOrderedTask(bs: *mut bot_state_t) -> c_int {
                 }
             }
         }
-        return qtrue;
+        return qtrue as c_int;
     }
-    qfalse
+    qfalse as c_int
 }
 
 /*
@@ -569,7 +569,7 @@ pub unsafe extern "C" fn BotCTFSeekGoals(bs: *mut bot_state_t) {
             (*bs).teamgoal_time = FloatTime() + CTF_RUSHBASE_TIME as f32;
             (*bs).rushbaseaway_time = 0.0;
             (*bs).decisionmaker = (*bs).client;
-            (*bs).ordered = qfalse;
+            (*bs).ordered = qfalse as c_int;
             //
             match BotTeam(bs) {
                 TEAM_RED => VectorSubtract((*bs).origin.as_ptr(), ctf_blueflag.origin.as_ptr(), dir.as_mut_ptr()),
@@ -627,7 +627,7 @@ pub unsafe extern "C" fn BotCTFSeekGoals(bs: *mut bot_state_t) {
                     BotRefuseOrder(bs);
                     //follow the flag carrier
                     (*bs).decisionmaker = (*bs).client;
-                    (*bs).ordered = qfalse;
+                    (*bs).ordered = qfalse as c_int;
                     //the team mate
                     (*bs).teammate = c;
                     //last time the team mate was visible
@@ -669,7 +669,7 @@ pub unsafe extern "C" fn BotCTFSeekGoals(bs: *mut bot_state_t) {
             {
                 BotRefuseOrder(bs);
                 (*bs).decisionmaker = (*bs).client;
-                (*bs).ordered = qfalse;
+                (*bs).ordered = qfalse as c_int;
                 //
                 if (random() as f64) < 0.5 {
                     //go for the enemy flag
@@ -703,7 +703,7 @@ pub unsafe extern "C" fn BotCTFSeekGoals(bs: *mut bot_state_t) {
                     BotRefuseOrder(bs);
                     //follow the flag carrier
                     (*bs).decisionmaker = (*bs).client;
-                    (*bs).ordered = qfalse;
+                    (*bs).ordered = qfalse as c_int;
                     //the team mate
                     (*bs).teammate = c;
                     //last time the team mate was visible
@@ -724,7 +724,7 @@ pub unsafe extern "C" fn BotCTFSeekGoals(bs: *mut bot_state_t) {
                 } else {
                     BotRefuseOrder(bs);
                     (*bs).decisionmaker = (*bs).client;
-                    (*bs).ordered = qfalse;
+                    (*bs).ordered = qfalse as c_int;
                     //get the enemy flag
                     (*bs).teammessage_time = FloatTime() + 2.0 * random();
                     //get the flag
@@ -802,7 +802,7 @@ pub unsafe extern "C" fn BotCTFSeekGoals(bs: *mut bot_state_t) {
     rnd = random();
     if rnd < l1 && ctf_redflag.areanum != 0 && ctf_blueflag.areanum != 0 {
         (*bs).decisionmaker = (*bs).client;
-        (*bs).ordered = qfalse;
+        (*bs).ordered = qfalse as c_int;
         (*bs).ltgtype = LTG_GETFLAG;
         //set the time the bot will stop getting the flag
         (*bs).teamgoal_time = FloatTime() + CTF_GETFLAG_TIME as f32;
@@ -811,7 +811,7 @@ pub unsafe extern "C" fn BotCTFSeekGoals(bs: *mut bot_state_t) {
         BotSetTeamStatus(bs);
     } else if rnd < l2 && ctf_redflag.areanum != 0 && ctf_blueflag.areanum != 0 {
         (*bs).decisionmaker = (*bs).client;
-        (*bs).ordered = qfalse;
+        (*bs).ordered = qfalse as c_int;
         //
         if BotTeam(bs) == TEAM_RED {
             (*bs).teamgoal = ctf_redflag;
@@ -848,7 +848,7 @@ pub unsafe extern "C" fn BotCTFRetreatGoals(bs: *mut bot_state_t) {
             (*bs).teamgoal_time = FloatTime() + CTF_RUSHBASE_TIME as f32;
             (*bs).rushbaseaway_time = 0.0;
             (*bs).decisionmaker = (*bs).client;
-            (*bs).ordered = qfalse;
+            (*bs).ordered = qfalse as c_int;
             BotSetTeamStatus(bs);
         }
     }
@@ -876,7 +876,7 @@ pub unsafe extern "C" fn Bot1FCTFSeekGoals(bs: *mut bot_state_t) {
             (*bs).teamgoal_time = FloatTime() + CTF_RUSHBASE_TIME as f32;
             (*bs).rushbaseaway_time = 0.0;
             (*bs).decisionmaker = (*bs).client;
-            (*bs).ordered = qfalse;
+            (*bs).ordered = qfalse as c_int;
             //get an alternative route goal towards the enemy base
             BotGetAlternateRouteGoal(bs, BotOppositeTeam(bs));
             //
@@ -904,7 +904,7 @@ pub unsafe extern "C" fn Bot1FCTFSeekGoals(bs: *mut bot_state_t) {
                     BotRefuseOrder(bs);
                     //follow the flag carrier
                     (*bs).decisionmaker = (*bs).client;
-                    (*bs).ordered = qfalse;
+                    (*bs).ordered = qfalse as c_int;
                     //the team mate
                     (*bs).teammate = c;
                     //last time the team mate was visible
@@ -943,7 +943,7 @@ pub unsafe extern "C" fn Bot1FCTFSeekGoals(bs: *mut bot_state_t) {
             if (*bs).ltgtype != LTG_ATTACKENEMYBASE {
                 BotRefuseOrder(bs);
                 (*bs).decisionmaker = (*bs).client;
-                (*bs).ordered = qfalse;
+                (*bs).ordered = qfalse as c_int;
                 //
                 if BotTeam(bs) == TEAM_RED {
                     (*bs).teamgoal = ctf_blueflag;
@@ -980,7 +980,7 @@ pub unsafe extern "C" fn Bot1FCTFSeekGoals(bs: *mut bot_state_t) {
             if (*bs).ltgtype != LTG_DEFENDKEYAREA {
                 BotRefuseOrder(bs);
                 (*bs).decisionmaker = (*bs).client;
-                (*bs).ordered = qfalse;
+                (*bs).ordered = qfalse as c_int;
                 //
                 if BotTeam(bs) == TEAM_RED {
                     (*bs).teamgoal = ctf_redflag;
@@ -1060,14 +1060,14 @@ pub unsafe extern "C" fn Bot1FCTFSeekGoals(bs: *mut bot_state_t) {
     rnd = random();
     if rnd < l1 && ctf_neutralflag.areanum != 0 {
         (*bs).decisionmaker = (*bs).client;
-        (*bs).ordered = qfalse;
+        (*bs).ordered = qfalse as c_int;
         (*bs).ltgtype = LTG_GETFLAG;
         //set the time the bot will stop getting the flag
         (*bs).teamgoal_time = FloatTime() + CTF_GETFLAG_TIME as f32;
         BotSetTeamStatus(bs);
     } else if rnd < l2 && ctf_redflag.areanum != 0 && ctf_blueflag.areanum != 0 {
         (*bs).decisionmaker = (*bs).client;
-        (*bs).ordered = qfalse;
+        (*bs).ordered = qfalse as c_int;
         //
         if BotTeam(bs) == TEAM_RED {
             (*bs).teamgoal = ctf_redflag;
@@ -1105,7 +1105,7 @@ pub unsafe extern "C" fn Bot1FCTFRetreatGoals(bs: *mut bot_state_t) {
             (*bs).teamgoal_time = FloatTime() + CTF_RUSHBASE_TIME as f32;
             (*bs).rushbaseaway_time = 0.0;
             (*bs).decisionmaker = (*bs).client;
-            (*bs).ordered = qfalse;
+            (*bs).ordered = qfalse as c_int;
             //get an alternative route goal towards the enemy base
             BotGetAlternateRouteGoal(bs, BotOppositeTeam(bs));
             BotSetTeamStatus(bs);
@@ -1178,7 +1178,7 @@ pub unsafe extern "C" fn BotObeliskSeekGoals(bs: *mut bot_state_t) {
     rnd = random();
     if rnd < l1 && redobelisk.areanum != 0 && blueobelisk.areanum != 0 {
         (*bs).decisionmaker = (*bs).client;
-        (*bs).ordered = qfalse;
+        (*bs).ordered = qfalse as c_int;
         //
         if BotTeam(bs) == TEAM_RED {
             (*bs).teamgoal = blueobelisk;
@@ -1194,7 +1194,7 @@ pub unsafe extern "C" fn BotObeliskSeekGoals(bs: *mut bot_state_t) {
         BotSetTeamStatus(bs);
     } else if rnd < l2 && redobelisk.areanum != 0 && blueobelisk.areanum != 0 {
         (*bs).decisionmaker = (*bs).client;
-        (*bs).ordered = qfalse;
+        (*bs).ordered = qfalse as c_int;
         //
         if BotTeam(bs) == TEAM_RED {
             (*bs).teamgoal = redobelisk;
@@ -1268,7 +1268,7 @@ pub unsafe extern "C" fn BotHarvesterSeekGoals(bs: *mut bot_state_t) {
             (*bs).teamgoal_time = FloatTime() + CTF_RUSHBASE_TIME as f32;
             (*bs).rushbaseaway_time = 0.0;
             (*bs).decisionmaker = (*bs).client;
-            (*bs).ordered = qfalse;
+            (*bs).ordered = qfalse as c_int;
             //get an alternative route goal towards the enemy base
             BotGetAlternateRouteGoal(bs, BotOppositeTeam(bs));
             //
@@ -1332,7 +1332,7 @@ pub unsafe extern "C" fn BotHarvesterSeekGoals(bs: *mut bot_state_t) {
         if c >= 0 {
             //follow the team mate carrying cubes
             (*bs).decisionmaker = (*bs).client;
-            (*bs).ordered = qfalse;
+            (*bs).ordered = qfalse as c_int;
             //the team mate
             (*bs).teammate = c;
             //last time the team mate was visible
@@ -1367,11 +1367,11 @@ pub unsafe extern "C" fn BotHarvesterSeekGoals(bs: *mut bot_state_t) {
     rnd = random();
     if rnd < l1 && redobelisk.areanum != 0 && blueobelisk.areanum != 0 {
         (*bs).decisionmaker = (*bs).client;
-        (*bs).ordered = qfalse;
+        (*bs).ordered = qfalse as c_int;
         BotGoHarvest(bs);
     } else if rnd < l2 && redobelisk.areanum != 0 && blueobelisk.areanum != 0 {
         (*bs).decisionmaker = (*bs).client;
-        (*bs).ordered = qfalse;
+        (*bs).ordered = qfalse as c_int;
         //
         if BotTeam(bs) == TEAM_RED {
             (*bs).teamgoal = redobelisk;
@@ -1408,7 +1408,7 @@ pub unsafe extern "C" fn BotHarvesterRetreatGoals(bs: *mut bot_state_t) {
             (*bs).teamgoal_time = FloatTime() + CTF_RUSHBASE_TIME as f32;
             (*bs).rushbaseaway_time = 0.0;
             (*bs).decisionmaker = (*bs).client;
-            (*bs).ordered = qfalse;
+            (*bs).ordered = qfalse as c_int;
             BotSetTeamStatus(bs);
         }
         return;
@@ -1791,24 +1791,24 @@ pub unsafe extern "C" fn BotCheckItemPickup(bs: *mut bot_state_t, oldinventory: 
         offence = -1;
         // go into offence if picked up the kamikaze or invulnerability
         if old(INVENTORY_KAMIKAZE) == 0 && (*bs).inventory[INVENTORY_KAMIKAZE as usize] >= 1 {
-            offence = qtrue;
+            offence = qtrue as c_int;
         }
         if old(INVENTORY_INVULNERABILITY) == 0 && (*bs).inventory[INVENTORY_INVULNERABILITY as usize] >= 1 {
-            offence = qtrue;
+            offence = qtrue as c_int;
         }
         // if not already wearing the kamikaze or invulnerability
         if (*bs).inventory[INVENTORY_KAMIKAZE as usize] == 0 && (*bs).inventory[INVENTORY_INVULNERABILITY as usize] == 0 {
             if old(INVENTORY_SCOUT) == 0 && (*bs).inventory[INVENTORY_SCOUT as usize] >= 1 {
-                offence = qtrue;
+                offence = qtrue as c_int;
             }
             if old(INVENTORY_GUARD) == 0 && (*bs).inventory[INVENTORY_GUARD as usize] >= 1 {
-                offence = qtrue;
+                offence = qtrue as c_int;
             }
             if old(INVENTORY_DOUBLER) == 0 && (*bs).inventory[INVENTORY_DOUBLER as usize] >= 1 {
-                offence = qfalse;
+                offence = qfalse as c_int;
             }
             if old(INVENTORY_AMMOREGEN) == 0 && (*bs).inventory[INVENTORY_AMMOREGEN as usize] >= 1 {
-                offence = qfalse;
+                offence = qfalse as c_int;
             }
         }
 
@@ -2297,7 +2297,7 @@ pub unsafe extern "C" fn BotInLavaOrSlime(bs: *mut bot_state_t) -> qboolean {
 
     VectorCopy((*bs).origin.as_ptr(), feet.as_mut_ptr());
     feet[2] -= 23.0;
-    trap_AAS_PointContents(feet.as_mut_ptr()) & (CONTENTS_LAVA | CONTENTS_SLIME)
+    (trap_AAS_PointContents(feet.as_mut_ptr()) & (CONTENTS_LAVA | CONTENTS_SLIME)) as qboolean
 }
 
 /*
@@ -2486,30 +2486,30 @@ pub unsafe extern "C" fn BotWantsToRetreat(bs: *mut bot_state_t) -> c_int {
     if gametype == GT_CTF {
         //always retreat when carrying a CTF flag
         if BotCTFCarryingFlag(bs) != 0 {
-            return qtrue;
+            return qtrue as c_int;
         }
     } else {
         #[cfg(missionpack)]
         if gametype == GT_1FCTF {
             //if carrying the flag then always retreat
             if Bot1FCTFCarryingFlag(bs) != 0 {
-                return qtrue;
+                return qtrue as c_int;
             }
         } else if gametype == GT_OBELISK {
             //the bots should be dedicated to attacking the enemy obelisk
             if (*bs).ltgtype == LTG_ATTACKENEMYBASE {
                 if (*bs).enemy != redobelisk.entitynum || (*bs).enemy != blueobelisk.entitynum {
-                    return qtrue;
+                    return qtrue as c_int;
                 }
             }
             if BotFeelingBad(bs) > 50.0 {
-                return qtrue;
+                return qtrue as c_int;
             }
-            return qfalse;
+            return qfalse as c_int;
         } else if gametype == GT_HARVESTER {
             //if carrying cubes then always retreat
             if BotHarvesterCarryingCubes(bs) != 0 {
-                return qtrue;
+                return qtrue as c_int;
             }
         }
     }
@@ -2518,18 +2518,18 @@ pub unsafe extern "C" fn BotWantsToRetreat(bs: *mut bot_state_t) -> c_int {
         //if the enemy is carrying a flag
         BotEntityInfo((*bs).enemy, &mut entinfo);
         if EntityCarriesFlag(&mut entinfo) != 0 {
-            return qfalse;
+            return qfalse as c_int;
         }
     }
     //if the bot is getting the flag
     if (*bs).ltgtype == LTG_GETFLAG {
-        return qtrue;
+        return qtrue as c_int;
     }
     //
     if BotAggression(bs) < 50.0 {
-        return qtrue;
+        return qtrue as c_int;
     }
-    qfalse
+    qfalse as c_int
 }
 
 /*
@@ -2544,48 +2544,48 @@ pub unsafe extern "C" fn BotWantsToChase(bs: *mut bot_state_t) -> c_int {
     if gametype == GT_CTF {
         //never chase when carrying a CTF flag
         if BotCTFCarryingFlag(bs) != 0 {
-            return qfalse;
+            return qfalse as c_int;
         }
         //always chase if the enemy is carrying a flag
         BotEntityInfo((*bs).enemy, &mut entinfo);
         if EntityCarriesFlag(&mut entinfo) != 0 {
-            return qtrue;
+            return qtrue as c_int;
         }
     } else {
         #[cfg(missionpack)]
         if gametype == GT_1FCTF {
             //never chase if carrying the flag
             if Bot1FCTFCarryingFlag(bs) != 0 {
-                return qfalse;
+                return qfalse as c_int;
             }
             //always chase if the enemy is carrying a flag
             BotEntityInfo((*bs).enemy, &mut entinfo);
             if EntityCarriesFlag(&mut entinfo) != 0 {
-                return qtrue;
+                return qtrue as c_int;
             }
         } else if gametype == GT_OBELISK {
             //the bots should be dedicated to attacking the enemy obelisk
             if (*bs).ltgtype == LTG_ATTACKENEMYBASE {
                 if (*bs).enemy != redobelisk.entitynum || (*bs).enemy != blueobelisk.entitynum {
-                    return qfalse;
+                    return qfalse as c_int;
                 }
             }
         } else if gametype == GT_HARVESTER {
             //never chase if carrying cubes
             if BotHarvesterCarryingCubes(bs) != 0 {
-                return qfalse;
+                return qfalse as c_int;
             }
         }
     }
     //if the bot is getting the flag
     if (*bs).ltgtype == LTG_GETFLAG {
-        return qfalse;
+        return qfalse as c_int;
     }
     //
     if BotAggression(bs) > 50.0 {
-        return qtrue;
+        return qtrue as c_int;
     }
-    qfalse
+    qfalse as c_int
 }
 
 /*
@@ -2595,7 +2595,7 @@ BotWantsToHelp
 */
 #[no_mangle]
 pub unsafe extern "C" fn BotWantsToHelp(_bs: *mut bot_state_t) -> c_int {
-    qtrue
+    qtrue as c_int
 }
 
 /*
@@ -2609,36 +2609,36 @@ pub unsafe extern "C" fn BotCanAndWantsToRocketJump(bs: *mut bot_state_t) -> c_i
 
     //if rocket jumping is disabled
     if bot_rocketjump.integer == 0 {
-        return qfalse;
+        return qfalse as c_int;
     }
     //if no rocket launcher
     if (*bs).inventory[INVENTORY_ROCKETLAUNCHER as usize] <= 0 {
-        return qfalse;
+        return qfalse as c_int;
     }
     //if low on rockets
     if (*bs).inventory[INVENTORY_ROCKETS as usize] < 3 {
-        return qfalse;
+        return qfalse as c_int;
     }
     //never rocket jump with the Quad
     if (*bs).inventory[INVENTORY_QUAD as usize] != 0 {
-        return qfalse;
+        return qfalse as c_int;
     }
     //if low on health
     if (*bs).inventory[INVENTORY_HEALTH as usize] < 60 {
-        return qfalse;
+        return qfalse as c_int;
     }
     //if not full health
     if (*bs).inventory[INVENTORY_HEALTH as usize] < 90 {
         //if the bot has insufficient armor
         if (*bs).inventory[INVENTORY_ARMOR as usize] < 40 {
-            return qfalse;
+            return qfalse as c_int;
         }
     }
     rocketjumper = trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_WEAPONJUMPING, 0.0, 1.0);
     if (rocketjumper as f64) < 0.5 {
-        return qfalse;
+        return qfalse as c_int;
     }
-    qtrue
+    qtrue as c_int
 }
 
 /*
@@ -2653,53 +2653,53 @@ pub unsafe extern "C" fn BotHasPersistantPowerupAndWeapon(bs: *mut bot_state_t) 
     {
         // if the bot does not have a persistant powerup
         if inv(INVENTORY_SCOUT) == 0 && inv(INVENTORY_GUARD) == 0 && inv(INVENTORY_DOUBLER) == 0 && inv(INVENTORY_AMMOREGEN) == 0 {
-            return qfalse;
+            return qfalse as c_int;
         }
     }
     //if the bot is very low on health
     if inv(INVENTORY_HEALTH) < 60 {
-        return qfalse;
+        return qfalse as c_int;
     }
     //if the bot is low on health
     if inv(INVENTORY_HEALTH) < 80 {
         //if the bot has insufficient armor
         if inv(INVENTORY_ARMOR) < 40 {
-            return qfalse;
+            return qfalse as c_int;
         }
     }
     //if the bot can use the bfg
     if inv(INVENTORY_BFG10K) > 0 && inv(INVENTORY_BFGAMMO) > 7 {
-        return qtrue;
+        return qtrue as c_int;
     }
     //if the bot can use the railgun
     if inv(INVENTORY_RAILGUN) > 0 && inv(INVENTORY_SLUGS) > 5 {
-        return qtrue;
+        return qtrue as c_int;
     }
     //if the bot can use the lightning gun
     if inv(INVENTORY_LIGHTNING) > 0 && inv(INVENTORY_LIGHTNINGAMMO) > 50 {
-        return qtrue;
+        return qtrue as c_int;
     }
     //if the bot can use the rocketlauncher
     if inv(INVENTORY_ROCKETLAUNCHER) > 0 && inv(INVENTORY_ROCKETS) > 5 {
-        return qtrue;
+        return qtrue as c_int;
     }
     //
     if inv(INVENTORY_NAILGUN) > 0 && inv(INVENTORY_NAILS) > 5 {
-        return qtrue;
+        return qtrue as c_int;
     }
     //
     if inv(INVENTORY_PROXLAUNCHER) > 0 && inv(INVENTORY_MINES) > 5 {
-        return qtrue;
+        return qtrue as c_int;
     }
     //
     if inv(INVENTORY_CHAINGUN) > 0 && inv(INVENTORY_BELT) > 40 {
-        return qtrue;
+        return qtrue as c_int;
     }
     //if the bot can use the plasmagun
     if inv(INVENTORY_PLASMAGUN) > 0 && inv(INVENTORY_CELLS) > 20 {
-        return qtrue;
+        return qtrue as c_int;
     }
-    qfalse
+    qfalse as c_int
 }
 
 /*
@@ -2748,7 +2748,7 @@ pub unsafe extern "C" fn BotWantsToCamp(bs: *mut bot_state_t) -> c_int {
 
     camper = trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_CAMPER, 0.0, 1.0);
     if (camper as f64) < 0.1 {
-        return qfalse;
+        return qfalse as c_int;
     }
     //if the bot has a team goal
     if (*bs).ltgtype == LTG_TEAMHELP
@@ -2760,20 +2760,20 @@ pub unsafe extern "C" fn BotWantsToCamp(bs: *mut bot_state_t) -> c_int {
         || (*bs).ltgtype == LTG_CAMPORDER
         || (*bs).ltgtype == LTG_PATROL
     {
-        return qfalse;
+        return qfalse as c_int;
     }
     //if camped recently
     if (*bs).camp_time > FloatTime() - 60.0 + 300.0 * (1.0 - camper) {
-        return qfalse;
+        return qfalse as c_int;
     }
     //
     if random() > camper {
         (*bs).camp_time = FloatTime();
-        return qfalse;
+        return qfalse as c_int;
     }
     //if the bot isn't healthy anough
     if BotAggression(bs) < 50.0 {
-        return qfalse;
+        return qfalse as c_int;
     }
     //the bot should have at least have the rocket launcher, the railgun or the bfg10k with some ammo
     // (the C indexes the inventory with `INVENTORY_ROCKETS < 10`, which is 0)
@@ -2781,7 +2781,7 @@ pub unsafe extern "C" fn BotWantsToCamp(bs: *mut bot_state_t) -> c_int {
         && ((*bs).inventory[INVENTORY_RAILGUN as usize] <= 0 || (*bs).inventory[INVENTORY_SLUGS as usize] < 10)
         && ((*bs).inventory[INVENTORY_BFG10K as usize] <= 0 || (*bs).inventory[INVENTORY_BFGAMMO as usize] < 10)
     {
-        return qfalse;
+        return qfalse as c_int;
     }
     //find the closest camp spot
     besttraveltime = 99999;
@@ -2795,13 +2795,13 @@ pub unsafe extern "C" fn BotWantsToCamp(bs: *mut bot_state_t) -> c_int {
         cs = trap_BotGetNextCampSpotGoal(cs, &mut goal as *mut _ as *mut c_void);
     }
     if besttraveltime > 150 {
-        return qfalse;
+        return qfalse as c_int;
     }
     //ok found a camp spot, go camp there
     BotGoCamp(bs, &mut bestgoal);
-    (*bs).ordered = qfalse;
+    (*bs).ordered = qfalse as c_int;
     //
-    qtrue
+    qtrue as c_int
 }
 
 /*
@@ -3082,21 +3082,21 @@ pub unsafe extern "C" fn BotSameTeam(bs: *mut bot_state_t, entnum: c_int) -> c_i
 
     if (*bs).client < 0 || (*bs).client >= MAX_CLIENTS {
         //BotAI_Print(PRT_ERROR, "BotSameTeam: client out of range\n");
-        return qfalse;
+        return qfalse as c_int;
     }
     if entnum < 0 || entnum >= MAX_CLIENTS {
         //BotAI_Print(PRT_ERROR, "BotSameTeam: client out of range\n");
-        return qfalse;
+        return qfalse as c_int;
     }
     if gametype >= GT_TEAM {
         trap_GetConfigstring(CS_PLAYERS + (*bs).client, info1.as_mut_ptr(), size_of_val(&info1) as c_int);
         trap_GetConfigstring(CS_PLAYERS + entnum, info2.as_mut_ptr(), size_of_val(&info2) as c_int);
         //
         if atoi(Info_ValueForKey(info1.as_ptr(), c!("t"))) == atoi(Info_ValueForKey(info2.as_ptr(), c!("t"))) {
-            return qtrue;
+            return qtrue as c_int;
         }
     }
-    qfalse
+    qfalse as c_int
 }
 
 /*
@@ -3296,7 +3296,7 @@ pub unsafe extern "C" fn BotFindEnemy(bs: *mut bot_state_t, curenemy: c_int) -> 
     if curenemy >= 0 {
         BotEntityInfo(curenemy, &mut curenemyinfo);
         if EntityCarriesFlag(&mut curenemyinfo) != 0 {
-            return qfalse;
+            return qfalse as c_int;
         }
         VectorSubtract(curenemyinfo.origin.as_ptr(), (*bs).origin.as_ptr(), dir.as_mut_ptr());
         cursquaredist = VectorLengthSquared(dir.as_ptr());
@@ -3320,14 +3320,14 @@ pub unsafe extern "C" fn BotFindEnemy(bs: *mut bot_state_t, curenemy: c_int) -> 
         BotAI_Trace(&mut trace, (*bs).eye.as_mut_ptr(), null_mut(), null_mut(), target.as_mut_ptr(), (*bs).client, CONTENTS_SOLID);
         if trace.fraction >= 1.0 || trace.ent == (*goal).entitynum {
             if (*goal).entitynum == (*bs).enemy {
-                return qfalse;
+                return qfalse as c_int;
             }
             (*bs).enemy = (*goal).entitynum;
             (*bs).enemysight_time = FloatTime();
-            (*bs).enemysuicide = qfalse;
+            (*bs).enemysuicide = qfalse as c_int;
             (*bs).enemydeath_time = 0.0;
             (*bs).enemyvisible_time = FloatTime();
-            return qtrue;
+            return qtrue as c_int;
         }
     }
     //
@@ -3423,12 +3423,12 @@ pub unsafe extern "C" fn BotFindEnemy(bs: *mut bot_state_t, curenemy: c_int) -> 
         } else {
             (*bs).enemysight_time = FloatTime();
         }
-        (*bs).enemysuicide = qfalse;
+        (*bs).enemysuicide = qfalse as c_int;
         (*bs).enemydeath_time = 0.0;
         (*bs).enemyvisible_time = FloatTime();
-        return qtrue;
+        return qtrue as c_int;
     }
-    qfalse
+    qfalse as c_int
 }
 
 /*
@@ -3883,7 +3883,7 @@ pub unsafe extern "C" fn BotAimAtEnemy(bs: *mut bot_state_t) {
                         (*bs).enemy,
                         origin.as_mut_ptr(),
                         PRESENCE_CROUCH,
-                        qfalse,
+                        qfalse as c_int,
                         dir.as_mut_ptr(),
                         cmdmove.as_mut_ptr(),
                         0,
@@ -3891,7 +3891,7 @@ pub unsafe extern "C" fn BotAimAtEnemy(bs: *mut bot_state_t) {
                         0.1f32,
                         0,
                         0,
-                        qfalse,
+                        qfalse as c_int,
                     );
                     VectorCopy(move_.endpos.as_ptr(), bestorigin.as_mut_ptr());
                     //BotAI_Print(PRT_MESSAGE, "%1.1f predicted speed = %f, frames = %f\n", FloatTime(), VectorLength(dir), dist * 10 / wi.speed);
@@ -4219,7 +4219,7 @@ pub unsafe extern "C" fn BotMapScripts(bs: *mut bot_state_t) {
                 }
             }
         }
-        shootbutton = qfalse;
+        shootbutton = qfalse as c_int;
         //if an enemy is below this bounding box then shoot the button
         i = 0;
         while i < maxclients && i < MAX_CLIENTS {
@@ -4246,10 +4246,10 @@ pub unsafe extern "C" fn BotMapScripts(bs: *mut bot_state_t) {
                     if entinfo.origin[2] < mins[2] {
                         //if there's a team mate below the crusher
                         if BotSameTeam(bs, i) != 0 {
-                            shootbutton = qfalse;
+                            shootbutton = qfalse as c_int;
                             break;
                         } else {
-                            shootbutton = qtrue;
+                            shootbutton = qtrue as c_int;
                         }
                     }
                 }
@@ -4381,16 +4381,16 @@ pub unsafe extern "C" fn BotFuncButtonActivateGoal(bs: *mut bot_state_t, bspent:
     let mut bsptrace: bsp_trace_t = core::mem::zeroed();
     let fabs = |x: f32| (x as f64).abs();
 
-    (*activategoal).shoot = qfalse;
+    (*activategoal).shoot = qfalse as c_int;
     VectorClear((*activategoal).target.as_mut_ptr());
     //create a bot goal towards the button
     trap_AAS_ValueForBSPEpairKey(bspent, c!("model") as *mut c_char, model.as_mut_ptr(), size_of_val(&model) as c_int);
     if model[0] == 0 {
-        return qfalse;
+        return qfalse as c_int;
     }
     modelindex = atoi(model.as_ptr().add(1));
     if modelindex == 0 {
-        return qfalse;
+        return qfalse as c_int;
     }
     VectorClear(angles.as_mut_ptr());
     entitynum = BotModelMinsMaxs(modelindex, ET_MOVER, 0, mins.as_mut_ptr(), maxs.as_mut_ptr());
@@ -4420,7 +4420,7 @@ pub unsafe extern "C" fn BotFuncButtonActivateGoal(bs: *mut bot_state_t, bspent:
         VectorMA(origin.as_ptr(), -dist, movedir.as_ptr(), goalorigin.as_mut_ptr());
         //
         VectorCopy(goalorigin.as_ptr(), (*activategoal).target.as_mut_ptr());
-        (*activategoal).shoot = qtrue;
+        (*activategoal).shoot = qtrue as c_int;
         //
         BotAI_Trace(&mut bsptrace, (*bs).eye.as_mut_ptr(), null_mut(), null_mut(), goalorigin.as_mut_ptr(), (*bs).entitynum, MASK_SHOT);
         // if the button is visible from the current position
@@ -4434,7 +4434,7 @@ pub unsafe extern "C" fn BotFuncButtonActivateGoal(bs: *mut bot_state_t, bspent:
             VectorSet((*activategoal).goal.mins.as_mut_ptr(), -8.0, -8.0, -8.0);
             VectorSet((*activategoal).goal.maxs.as_mut_ptr(), 8.0, 8.0, 8.0);
             //
-            return qtrue;
+            return qtrue as c_int;
         } else {
             //create a goal from where the button is visible and shoot at the button from there
             //add bounding box size to the dist
@@ -4491,10 +4491,10 @@ pub unsafe extern "C" fn BotFuncButtonActivateGoal(bs: *mut bot_state_t, bspent:
                 (*activategoal).goal.entitynum = entitynum;
                 (*activategoal).goal.number = 0;
                 (*activategoal).goal.flags = 0;
-                return qtrue;
+                return qtrue as c_int;
             }
         }
-        qfalse
+        qfalse as c_int
     } else {
         //add bounding box size to the dist
         trap_AAS_PresenceTypeBoundingBox(PRESENCE_CROUCH, bboxmins.as_mut_ptr(), bboxmaxs.as_mut_ptr());
@@ -4545,9 +4545,9 @@ pub unsafe extern "C" fn BotFuncButtonActivateGoal(bs: *mut bot_state_t, bspent:
             (*activategoal).goal.entitynum = entitynum;
             (*activategoal).goal.number = 0;
             (*activategoal).goal.flags = 0;
-            return qtrue;
+            return qtrue as c_int;
         }
-        qfalse
+        qfalse as c_int
     }
 }
 
@@ -4568,11 +4568,11 @@ pub unsafe extern "C" fn BotFuncDoorActivateGoal(bs: *mut bot_state_t, bspent: c
     //shoot at the shootable door
     trap_AAS_ValueForBSPEpairKey(bspent, c!("model") as *mut c_char, model.as_mut_ptr(), size_of_val(&model) as c_int);
     if model[0] == 0 {
-        return qfalse;
+        return qfalse as c_int;
     }
     modelindex = atoi(model.as_ptr().add(1));
     if modelindex == 0 {
-        return qfalse;
+        return qfalse as c_int;
     }
     VectorClear(angles.as_mut_ptr());
     entitynum = BotModelMinsMaxs(modelindex, ET_MOVER, 0, mins.as_mut_ptr(), maxs.as_mut_ptr());
@@ -4580,7 +4580,7 @@ pub unsafe extern "C" fn BotFuncDoorActivateGoal(bs: *mut bot_state_t, bspent: c
     VectorAdd(mins.as_ptr(), maxs.as_ptr(), origin.as_mut_ptr());
     VectorScale(origin.as_ptr(), 0.5, origin.as_mut_ptr());
     VectorCopy(origin.as_ptr(), (*activategoal).target.as_mut_ptr());
-    (*activategoal).shoot = qtrue;
+    (*activategoal).shoot = qtrue as c_int;
     //
     (*activategoal).goal.entitynum = entitynum; //NOTE: this is the entity number of the shootable door
     (*activategoal).goal.number = 0;
@@ -4589,7 +4589,7 @@ pub unsafe extern "C" fn BotFuncDoorActivateGoal(bs: *mut bot_state_t, bspent: c
     (*activategoal).goal.areanum = (*bs).areanum;
     VectorSet((*activategoal).goal.mins.as_mut_ptr(), -8.0, -8.0, -8.0);
     VectorSet((*activategoal).goal.maxs.as_mut_ptr(), 8.0, 8.0, 8.0);
-    qtrue
+    qtrue as c_int
 }
 
 /*
@@ -4614,16 +4614,16 @@ pub unsafe extern "C" fn BotTriggerMultipleActivateGoal(bs: *mut bot_state_t, bs
     let mut origin: vec3_t = [0.0; 3];
     let mut goalorigin: vec3_t = [0.0; 3];
 
-    (*activategoal).shoot = qfalse;
+    (*activategoal).shoot = qfalse as c_int;
     VectorClear((*activategoal).target.as_mut_ptr());
     //create a bot goal towards the trigger
     trap_AAS_ValueForBSPEpairKey(bspent, c!("model") as *mut c_char, model.as_mut_ptr(), size_of_val(&model) as c_int);
     if model[0] == 0 {
-        return qfalse;
+        return qfalse as c_int;
     }
     modelindex = atoi(model.as_ptr().add(1));
     if modelindex == 0 {
-        return qfalse;
+        return qfalse as c_int;
     }
     VectorClear(angles.as_mut_ptr());
     entitynum = BotModelMinsMaxs(modelindex, 0, CONTENTS_TRIGGER, mins.as_mut_ptr(), maxs.as_mut_ptr());
@@ -4654,9 +4654,9 @@ pub unsafe extern "C" fn BotTriggerMultipleActivateGoal(bs: *mut bot_state_t, bs
         (*activategoal).goal.entitynum = entitynum;
         (*activategoal).goal.number = 0;
         (*activategoal).goal.flags = 0;
-        return qtrue;
+        return qtrue as c_int;
     }
-    qfalse
+    qfalse as c_int
 }
 
 /*
@@ -4666,13 +4666,13 @@ BotPopFromActivateGoalStack
 */
 pub unsafe extern "C" fn BotPopFromActivateGoalStack(bs: *mut bot_state_t) -> c_int {
     if (*bs).activatestack.is_null() {
-        return qfalse;
+        return qfalse as c_int;
     }
-    BotEnableActivateGoalAreas((*bs).activatestack, qtrue);
-    (*(*bs).activatestack).inuse = qfalse;
+    BotEnableActivateGoalAreas((*bs).activatestack, qtrue as c_int);
+    (*(*bs).activatestack).inuse = qfalse as c_int;
     (*(*bs).activatestack).justused_time = FloatTime();
     (*bs).activatestack = (*(*bs).activatestack).next;
-    qtrue
+    qtrue as c_int
 }
 
 /*
@@ -4701,12 +4701,12 @@ pub unsafe extern "C" fn BotPushOntoActivateGoalStack(bs: *mut bot_state_t, acti
     if best != -1 {
         let b = best as usize;
         (*bs).activategoalheap[b] = *activategoal;
-        (*bs).activategoalheap[b].inuse = qtrue;
+        (*bs).activategoalheap[b].inuse = qtrue as c_int;
         (*bs).activategoalheap[b].next = (*bs).activatestack;
         (*bs).activatestack = addr_of_mut!((*bs).activategoalheap[b]);
-        return qtrue;
+        return qtrue as c_int;
     }
-    qfalse
+    qfalse as c_int
 }
 
 /*
@@ -4757,7 +4757,7 @@ pub unsafe extern "C" fn BotIsGoingToActivateEntity(bs: *mut bot_state_t, entity
             continue;
         }
         if (*a).goal.entitynum == entitynum {
-            return qtrue;
+            return qtrue as c_int;
         }
         a = (*a).next;
     }
@@ -4771,12 +4771,12 @@ pub unsafe extern "C" fn BotIsGoingToActivateEntity(bs: *mut bot_state_t, entity
         if (*bs).activategoalheap[i].goal.entitynum == entitynum {
             // if the bot went for this goal less than 2 seconds ago
             if (*bs).activategoalheap[i].justused_time > FloatTime() - 2.0 {
-                return qtrue;
+                return qtrue as c_int;
             }
         }
         i += 1;
     }
-    qfalse
+    qfalse as c_int
 }
 
 /*
@@ -4963,7 +4963,7 @@ pub unsafe extern "C" fn BotGetActivateGoal(bs: *mut bot_state_t, entitynum: c_i
             // if the bot is in a reachability area
             if trap_AAS_AreaReachability((*bs).areanum) != 0 {
                 // disable all areas the blocking entity is in
-                BotEnableActivateGoalAreas(activategoal, qfalse);
+                BotEnableActivateGoalAreas(activategoal, qfalse as c_int);
                 //
                 t = trap_AAS_AreaTravelTimeToGoalArea((*bs).areanum, (*bs).origin.as_mut_ptr(), (*activategoal).goal.areanum, (*bs).tfl);
                 // if the button is not reachable
@@ -4992,7 +4992,7 @@ pub unsafe extern "C" fn BotGetActivateGoal(bs: *mut bot_state_t, entitynum: c_i
             // if the bot is in a reachability area
             if trap_AAS_AreaReachability((*bs).areanum) != 0 {
                 // disable all areas the blocking entity is in
-                BotEnableActivateGoalAreas(activategoal, qfalse);
+                BotEnableActivateGoalAreas(activategoal, qfalse as c_int);
                 //
                 t = trap_AAS_AreaTravelTimeToGoalArea((*bs).areanum, (*bs).origin.as_mut_ptr(), (*activategoal).goal.areanum, (*bs).tfl);
                 // if the trigger is not reachable
@@ -5043,7 +5043,7 @@ BotGoForActivateGoal
 pub unsafe extern "C" fn BotGoForActivateGoal(bs: *mut bot_state_t, activategoal: *mut bot_activategoal_t) -> c_int {
     let mut activateinfo: aas_entityinfo_t = core::mem::zeroed();
 
-    (*activategoal).inuse = qtrue;
+    (*activategoal).inuse = qtrue as c_int;
     if (*activategoal).time == 0.0 {
         (*activategoal).time = FloatTime() + 10.0;
     }
@@ -5054,11 +5054,11 @@ pub unsafe extern "C" fn BotGoForActivateGoal(bs: *mut bot_state_t, activategoal
     if BotPushOntoActivateGoalStack(bs, activategoal) != 0 {
         // enter the activate entity AI node
         AIEnter_Seek_ActivateEntity(bs, c!("BotGoForActivateGoal") as *mut c_char);
-        qtrue
+        qtrue as c_int
     } else {
         // enable any routing areas that were disabled
-        BotEnableActivateGoalAreas(activategoal, qtrue);
-        qfalse
+        BotEnableActivateGoalAreas(activategoal, qtrue as c_int);
+        qfalse as c_int
     }
 }
 
@@ -5078,7 +5078,7 @@ pub unsafe extern "C" fn BotRandomMove(bs: *mut bot_state_t, moveresult: *mut bo
 
     trap_BotMoveInDirection((*bs).ms, dir.as_mut_ptr(), 400.0, MOVE_WALK);
 
-    (*moveresult).failure = qfalse;
+    (*moveresult).failure = qfalse as c_int;
     VectorCopy(dir.as_ptr(), (*moveresult).movedir.as_mut_ptr());
 }
 
@@ -5148,7 +5148,7 @@ pub unsafe extern "C" fn BotAIBlocked(bs: *mut bot_state_t, moveresult: *mut bot
             }
         } else {
             // enable any routing areas that were disabled
-            BotEnableActivateGoalAreas(&mut activategoal, qtrue);
+            BotEnableActivateGoalAreas(&mut activategoal, qtrue as c_int);
         }
     }
     // just some basic dynamic obstacle avoidance code
@@ -5224,12 +5224,12 @@ pub unsafe extern "C" fn BotAIPredictObstacles(bs: *mut bot_state_t, goal: *mut 
     let mut route: aas_predictroute_t = core::mem::zeroed();
 
     if bot_predictobstacles.integer == 0 {
-        return qfalse;
+        return qfalse as c_int;
     }
 
     // always predict when the goal change or at regular intervals
     if (*bs).predictobstacles_goalareanum == (*goal).areanum && (*bs).predictobstacles_time > FloatTime() - 6.0 {
-        return qfalse;
+        return qfalse as c_int;
     }
     (*bs).predictobstacles_goalareanum = (*goal).areanum;
     (*bs).predictobstacles_time = FloatTime();
@@ -5271,10 +5271,10 @@ pub unsafe extern "C" fn BotAIPredictObstacles(bs: *mut bot_state_t, goal: *mut 
                             //BotAI_Print(PRT_MESSAGE, "blocked by mover model %d, entity %d ?\n", modelnum, entitynum);
                             //
                             BotGoForActivateGoal(bs, &mut activategoal);
-                            return qtrue;
+                            return qtrue as c_int;
                         } else {
                             // enable any routing areas that were disabled
-                            BotEnableActivateGoalAreas(&mut activategoal, qtrue);
+                            BotEnableActivateGoalAreas(&mut activategoal, qtrue as c_int);
                         }
                     }
                 }
@@ -5285,7 +5285,7 @@ pub unsafe extern "C" fn BotAIPredictObstacles(bs: *mut bot_state_t, goal: *mut 
             //FIXME: check if the bridge is available to travel over
         }
     }
-    qfalse
+    qfalse as c_int
 }
 
 /*
@@ -5529,9 +5529,9 @@ pub unsafe extern "C" fn BotCheckEvents(bs: *mut bot_state_t, state: *mut entity
                 (*bs).lastkilledby = attacker;
                 //
                 if target == attacker || target == ENTITYNUM_NONE || target == ENTITYNUM_WORLD {
-                    (*bs).botsuicide = qtrue;
+                    (*bs).botsuicide = qtrue as c_int;
                 } else {
-                    (*bs).botsuicide = qfalse;
+                    (*bs).botsuicide = qfalse as c_int;
                 }
                 //
                 (*bs).num_deaths = (*bs).num_deaths.wrapping_add(1);
@@ -5544,7 +5544,7 @@ pub unsafe extern "C" fn BotCheckEvents(bs: *mut bot_state_t, state: *mut entity
                 //
                 (*bs).num_kills = (*bs).num_kills.wrapping_add(1);
             } else if attacker == (*bs).enemy && target == attacker {
-                (*bs).enemysuicide = qtrue;
+                (*bs).enemysuicide = qtrue as c_int;
             }
             //
             #[cfg(missionpack)]
@@ -5554,7 +5554,7 @@ pub unsafe extern "C" fn BotCheckEvents(bs: *mut bot_state_t, state: *mut entity
                 if entinfo.powerups & (1 << PW_NEUTRALFLAG) != 0 {
                     if BotSameTeam(bs, target) == 0 {
                         (*bs).neutralflagstatus = 3; //enemy dropped the flag
-                        (*bs).flagstatuschanged = qtrue;
+                        (*bs).flagstatuschanged = qtrue as c_int;
                     }
                 }
             }
@@ -5594,35 +5594,35 @@ pub unsafe extern "C" fn BotCheckEvents(bs: *mut bot_state_t, state: *mut entity
                     GTS_RED_CAPTURE => {
                         (*bs).blueflagstatus = 0;
                         (*bs).redflagstatus = 0;
-                        (*bs).flagstatuschanged = qtrue;
+                        (*bs).flagstatuschanged = qtrue as c_int;
                         //see BotMatch_CTF
                     }
                     GTS_BLUE_CAPTURE => {
                         (*bs).blueflagstatus = 0;
                         (*bs).redflagstatus = 0;
-                        (*bs).flagstatuschanged = qtrue;
+                        (*bs).flagstatuschanged = qtrue as c_int;
                         //see BotMatch_CTF
                     }
                     GTS_RED_RETURN => {
                         //blue flag is returned
                         (*bs).blueflagstatus = 0;
-                        (*bs).flagstatuschanged = qtrue;
+                        (*bs).flagstatuschanged = qtrue as c_int;
                     }
                     GTS_BLUE_RETURN => {
                         //red flag is returned
                         (*bs).redflagstatus = 0;
-                        (*bs).flagstatuschanged = qtrue;
+                        (*bs).flagstatuschanged = qtrue as c_int;
                     }
                     GTS_RED_TAKEN => {
                         //blue flag is taken
                         (*bs).blueflagstatus = 1;
-                        (*bs).flagstatuschanged = qtrue;
+                        (*bs).flagstatuschanged = qtrue as c_int;
                         //see BotMatch_CTF
                     }
                     GTS_BLUE_TAKEN => {
                         //red flag is taken
                         (*bs).redflagstatus = 1;
-                        (*bs).flagstatuschanged = qtrue;
+                        (*bs).flagstatuschanged = qtrue as c_int;
                         //see BotMatch_CTF
                     }
                     _ => {}
@@ -5633,29 +5633,29 @@ pub unsafe extern "C" fn BotCheckEvents(bs: *mut bot_state_t, state: *mut entity
                     match (*state).eventParm {
                         GTS_RED_CAPTURE => {
                             (*bs).neutralflagstatus = 0;
-                            (*bs).flagstatuschanged = qtrue;
+                            (*bs).flagstatuschanged = qtrue as c_int;
                         }
                         GTS_BLUE_CAPTURE => {
                             (*bs).neutralflagstatus = 0;
-                            (*bs).flagstatuschanged = qtrue;
+                            (*bs).flagstatuschanged = qtrue as c_int;
                         }
                         GTS_RED_RETURN => {
                             //flag has returned
                             (*bs).neutralflagstatus = 0;
-                            (*bs).flagstatuschanged = qtrue;
+                            (*bs).flagstatuschanged = qtrue as c_int;
                         }
                         GTS_BLUE_RETURN => {
                             //flag has returned
                             (*bs).neutralflagstatus = 0;
-                            (*bs).flagstatuschanged = qtrue;
+                            (*bs).flagstatuschanged = qtrue as c_int;
                         }
                         GTS_RED_TAKEN => {
                             (*bs).neutralflagstatus = if BotTeam(bs) == TEAM_RED { 2 } else { 1 }; //FIXME: check Team_TakeFlagSound in g_team.c
-                            (*bs).flagstatuschanged = qtrue;
+                            (*bs).flagstatuschanged = qtrue as c_int;
                         }
                         GTS_BLUE_TAKEN => {
                             (*bs).neutralflagstatus = if BotTeam(bs) == TEAM_BLUE { 2 } else { 1 }; //FIXME: check Team_TakeFlagSound in g_team.c
-                            (*bs).flagstatuschanged = qtrue;
+                            (*bs).flagstatuschanged = qtrue as c_int;
                         }
                         _ => {}
                     }
@@ -5803,7 +5803,7 @@ pub unsafe extern "C" fn BotGetAlternateRouteGoal(bs: *mut bot_state_t, base: c_
         numaltroutegoals = blue_numaltroutegoals;
     }
     if numaltroutegoals == 0 {
-        return qfalse;
+        return qfalse as c_int;
     }
     rnd = c_ftoi(random() * numaltroutegoals as f32);
     if rnd >= numaltroutegoals {
@@ -5820,7 +5820,7 @@ pub unsafe extern "C" fn BotGetAlternateRouteGoal(bs: *mut bot_state_t, base: c_
     (*goal).flags = 0;
     //
     (*bs).reachedaltroutegoal_time = 0.0;
-    qtrue
+    qtrue as c_int
 }
 
 /// The alternative route goals from start to the red and the blue goal
@@ -5882,7 +5882,7 @@ pub unsafe extern "C" fn BotSetupAlternativeRouteGoals() {
             setup_altroutegoals(addr_of_mut!(neutralobelisk), addr_of_mut!(redobelisk), addr_of_mut!(blueobelisk));
         }
     }
-    altroutegoals_setup = qtrue;
+    altroutegoals_setup = qtrue as c_int;
 }
 
 /*
@@ -5963,7 +5963,7 @@ pub unsafe extern "C" fn BotDeathmatchAI(bs: *mut bot_state_t, _thinktime: f32) 
             (*bs).stand_time = FloatTime() + BotChatTime(bs);
             AIEnter_Stand(bs, c!("BotDeathmatchAI: chat enter game") as *mut c_char);
         }
-        (*bs).entergamechat = qtrue;
+        (*bs).entergamechat = qtrue as c_int;
     }
     //reset the node switches from the previous frame
     BotResetNodeSwitches();
@@ -6011,6 +6011,7 @@ pub unsafe extern "C" fn BotDeathmatchAI(bs: *mut bot_state_t, _thinktime: f32) 
 BotSetEntityNumForGoal
 ==================
 */
+#[cfg_attr(not(missionpack), allow(dead_code))] // used by MISSIONPACK code only
 pub unsafe extern "C" fn BotSetEntityNumForGoal(goal: *mut bot_goal_t, classname: *mut c_char) {
     let mut ent: *mut gentity_t;
     let mut i: c_int;
@@ -6125,5 +6126,5 @@ BotShutdownDeathmatchAI
 */
 #[no_mangle]
 pub unsafe extern "C" fn BotShutdownDeathmatchAI() {
-    altroutegoals_setup = qfalse;
+    altroutegoals_setup = qfalse as c_int;
 }

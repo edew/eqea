@@ -497,7 +497,7 @@ pub unsafe extern "C" fn ConsoleCommand() -> qboolean {
     }
 
     if Q_stricmp(cmd.as_ptr(), c!("listip")) == 0 {
-        trap_SendConsoleCommand(EXEC_NOW, c!("g_banIPs\n"));
+        trap_SendConsoleCommand(EXEC_NOW as c_int, c!("g_banIPs\n"));
         return qtrue;
     }
 

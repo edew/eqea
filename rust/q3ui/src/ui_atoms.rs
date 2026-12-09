@@ -622,7 +622,7 @@ UI_DrawString2
 unsafe fn UI_DrawString2(x: c_int, y: c_int, str_: *const c_char, color: *mut vec_t, charw: c_int, charh: c_int) {
     let mut s: *const c_char;
     let mut ch: c_char;
-    let forceColor: c_int = qfalse; //APSFIXME;
+    let forceColor: c_int = qfalse as c_int; //APSFIXME;
     let mut tempcolor: vec4_t;
     let mut ax: f32;
     let ay: f32;

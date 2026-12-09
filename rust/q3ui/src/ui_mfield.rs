@@ -120,14 +120,14 @@ pub unsafe extern "C" fn MField_KeyDownEvent(edit: *mut mfield_t, key: c_int) {
     let buf = (*edit).buffer.as_mut_ptr();
 
     // shift-insert is paste
-    if ((key == K_INS) || (key == K_KP_INS)) && trap_Key_IsDown(K_SHIFT) != 0 {
+    if ((key == K_INS as c_int) || (key == K_KP_INS as c_int)) && trap_Key_IsDown(K_SHIFT as c_int) != 0 {
         MField_Paste(edit);
         return;
     }
 
     len = strlen(buf) as c_int;
 
-    if key == K_DEL || key == K_KP_DEL {
+    if key == K_DEL as c_int || key == K_KP_DEL as c_int {
         if (*edit).cursor < len {
             memmove(
                 buf.offset((*edit).cursor as isize) as *mut c_void,
@@ -138,7 +138,7 @@ pub unsafe extern "C" fn MField_KeyDownEvent(edit: *mut mfield_t, key: c_int) {
         return;
     }
 
-    if key == K_RIGHTARROW || key == K_KP_RIGHTARROW {
+    if key == K_RIGHTARROW as c_int || key == K_KP_RIGHTARROW as c_int {
         if (*edit).cursor < len {
             (*edit).cursor += 1;
         }
@@ -148,7 +148,7 @@ pub unsafe extern "C" fn MField_KeyDownEvent(edit: *mut mfield_t, key: c_int) {
         return;
     }
 
-    if key == K_LEFTARROW || key == K_KP_LEFTARROW {
+    if key == K_LEFTARROW as c_int || key == K_KP_LEFTARROW as c_int {
         if (*edit).cursor > 0 {
             (*edit).cursor -= 1;
         }
@@ -158,13 +158,13 @@ pub unsafe extern "C" fn MField_KeyDownEvent(edit: *mut mfield_t, key: c_int) {
         return;
     }
 
-    if key == K_HOME || key == K_KP_HOME || (tolower(key) == b'a' as c_int && trap_Key_IsDown(K_CTRL) != 0) {
+    if key == K_HOME as c_int || key == K_KP_HOME as c_int || (tolower(key) == b'a' as c_int && trap_Key_IsDown(K_CTRL as c_int) != 0) {
         (*edit).cursor = 0;
         (*edit).scroll = 0;
         return;
     }
 
-    if key == K_END || key == K_KP_END || (tolower(key) == b'e' as c_int && trap_Key_IsDown(K_CTRL) != 0) {
+    if key == K_END as c_int || key == K_KP_END as c_int || (tolower(key) == b'e' as c_int && trap_Key_IsDown(K_CTRL as c_int) != 0) {
         (*edit).cursor = len;
         (*edit).scroll = len - (*edit).widthInChars + 1;
         if (*edit).scroll < 0 {
@@ -173,7 +173,7 @@ pub unsafe extern "C" fn MField_KeyDownEvent(edit: *mut mfield_t, key: c_int) {
         return;
     }
 
-    if key == K_INS || key == K_KP_INS {
+    if key == K_INS as c_int || key == K_KP_INS as c_int {
         trap_Key_SetOverstrikeMode((trap_Key_GetOverstrikeMode() == 0) as qboolean);
     }
 }
@@ -382,10 +382,10 @@ pub unsafe extern "C" fn MenuField_Key(m: *mut menufield_s, key: *mut c_int) -> 
 
     keycode = *key;
 
-    match keycode {
+    match keycode as keyNum_t {
         K_KP_ENTER | K_ENTER | K_JOY1 | K_JOY2 | K_JOY3 | K_JOY4 => {
             // have enter go to next cursor point
-            *key = K_TAB;
+            *key = K_TAB as c_int;
         }
 
         K_TAB | K_KP_DOWNARROW | K_DOWNARROW | K_KP_UPARROW | K_UPARROW => {}

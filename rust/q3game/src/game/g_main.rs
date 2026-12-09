@@ -257,7 +257,8 @@ pub unsafe extern "C" fn vmMain(
     arg10: c_int,
     arg11: c_int,
 ) -> isize {
-    match command {
+    // command is C's int: as the enum's unsigned view, the same bits
+    match command as gameExport_t {
         GAME_INIT => {
             G_InitGame(arg0, arg1, arg2);
             return 0;
@@ -267,7 +268,7 @@ pub unsafe extern "C" fn vmMain(
             return 0;
         }
         GAME_CLIENT_CONNECT => {
-            return ClientConnect(arg0, arg1, arg2) as isize;
+            return ClientConnect(arg0, arg1 as qboolean, arg2 as qboolean) as isize;
         }
         GAME_CLIENT_THINK => {
             ClientThink(arg0);
@@ -672,7 +673,7 @@ pub unsafe extern "C" fn G_InitGame(levelTime: c_int, randomSeed: c_int, restart
     if trap_Cvar_VariableIntegerValue(c!("bot_enable")) != 0 {
         BotAISetup(restart);
         BotAILoadMap(restart);
-        G_InitBots(restart);
+        G_InitBots(restart as qboolean);
     }
 
     G_RemapTeamShaders();
@@ -1186,7 +1187,7 @@ pub unsafe extern "C" fn ExitLevel() {
     if g_gametype.integer == GT_TOURNAMENT {
         if level.restarted == 0 {
             RemoveTournamentLoser();
-            trap_SendConsoleCommand(EXEC_APPEND, c!("map_restart 0\n"));
+            trap_SendConsoleCommand(EXEC_APPEND as c_int, c!("map_restart 0\n"));
             level.restarted = qtrue;
             level.changemap = null_mut();
             level.intermissiontime = 0;
@@ -1194,7 +1195,7 @@ pub unsafe extern "C" fn ExitLevel() {
         return;
     }
 
-    trap_SendConsoleCommand(EXEC_APPEND, c!("vstr nextmap\n"));
+    trap_SendConsoleCommand(EXEC_APPEND as c_int, c!("vstr nextmap\n"));
     level.changemap = null_mut();
     level.intermissiontime = 0;
 
@@ -1301,7 +1302,7 @@ pub unsafe extern "C" fn LogExit(string: *const c_char) {
             if g_gametype.integer >= GT_CTF {
                 won = (level.teamScores[TEAM_RED as usize] > level.teamScores[TEAM_BLUE as usize]) as qboolean;
             }
-            trap_SendConsoleCommand(EXEC_APPEND, if won != 0 { c!("spWin\n") } else { c!("spLose\n") });
+            trap_SendConsoleCommand(EXEC_APPEND as c_int, if won != 0 { c!("spWin\n") } else { c!("spLose\n") });
         }
     }
 }
@@ -1590,7 +1591,7 @@ pub unsafe extern "C" fn CheckTournament() {
         if level.time > level.warmupTime {
             level.warmupTime = level.warmupTime.wrapping_add(10000);
             trap_Cvar_Set(c!("g_restarted"), c!("1"));
-            trap_SendConsoleCommand(EXEC_APPEND, c!("map_restart 0\n"));
+            trap_SendConsoleCommand(EXEC_APPEND as c_int, c!("map_restart 0\n"));
             level.restarted = qtrue;
             return;
         }
@@ -1640,7 +1641,7 @@ pub unsafe extern "C" fn CheckTournament() {
         if level.time > level.warmupTime {
             level.warmupTime = level.warmupTime.wrapping_add(10000);
             trap_Cvar_Set(c!("g_restarted"), c!("1"));
-            trap_SendConsoleCommand(EXEC_APPEND, c!("map_restart 0\n"));
+            trap_SendConsoleCommand(EXEC_APPEND as c_int, c!("map_restart 0\n"));
             level.restarted = qtrue;
             return;
         }
@@ -1655,7 +1656,7 @@ CheckVote
 pub unsafe extern "C" fn CheckVote() {
     if level.voteExecuteTime != 0 && level.voteExecuteTime < level.time {
         level.voteExecuteTime = 0;
-        trap_SendConsoleCommand(EXEC_APPEND, va(c!("%s\n"), level.voteString.as_ptr()));
+        trap_SendConsoleCommand(EXEC_APPEND as c_int, va(c!("%s\n"), level.voteString.as_ptr()));
     }
     if level.voteTime == 0 {
         return;
@@ -1809,7 +1810,7 @@ pub unsafe extern "C" fn CheckTeamVote(team: c_int) {
                 //set the team leader
                 SetLeader(team, atoi(level.teamVoteString[cs_offset].as_ptr().add(7)));
             } else {
-                trap_SendConsoleCommand(EXEC_APPEND, va(c!("%s\n"), level.teamVoteString[cs_offset].as_ptr()));
+                trap_SendConsoleCommand(EXEC_APPEND as c_int, va(c!("%s\n"), level.teamVoteString[cs_offset].as_ptr()));
             }
         } else if level.teamVoteNo[cs_offset] >= level.numteamVotingClients[cs_offset] / 2 {
             // same behavior as a timeout

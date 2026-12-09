@@ -840,7 +840,7 @@ pub unsafe extern "C" fn G_InvulnerabilityEffect(
     let n: c_int;
 
     if (*targ).client.is_null() {
-        return qfalse;
+        return qfalse as c_int;
     }
     VectorCopy(dir, vec.as_mut_ptr());
     VectorInverse(vec.as_mut_ptr());
@@ -867,9 +867,9 @@ pub unsafe extern "C" fn G_InvulnerabilityEffect(
             VectorCopy(vec.as_ptr(), bouncedir);
             VectorNormalize(bouncedir);
         }
-        qtrue
+        qtrue as c_int
     } else {
-        qfalse
+        qfalse as c_int
     }
 }
 

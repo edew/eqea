@@ -1127,17 +1127,17 @@ unsafe fn CG_MachinegunSpinAngle(cent: *mut centity_t) -> f32 {
         angle = (*cent).pe.barrelAngle + delta as f32 * speed;
     }
 
-    if (*cent).pe.barrelSpinning == ((*cent).currentState.eFlags & EF_FIRING == 0) as c_int {
+    if (*cent).pe.barrelSpinning == ((*cent).currentState.eFlags & EF_FIRING == 0) as qboolean {
         (*cent).pe.barrelTime = cg.time;
         (*cent).pe.barrelAngle = AngleMod(angle);
-        (*cent).pe.barrelSpinning = ((*cent).currentState.eFlags & EF_FIRING != 0) as c_int;
+        (*cent).pe.barrelSpinning = ((*cent).currentState.eFlags & EF_FIRING != 0) as qboolean;
         #[cfg(missionpack)]
         {
             if (*cent).currentState.weapon == WP_CHAINGUN && (*cent).pe.barrelSpinning == 0 {
                 trap_S_StartSound(
                     null_mut(),
                     (*cent).currentState.number,
-                    CHAN_WEAPON,
+                    CHAN_WEAPON as c_int,
                     trap_S_RegisterSound(c!("sound/weapons/vulcan/wvulwind.wav"), qfalse),
                 );
             }
@@ -1217,7 +1217,7 @@ pub unsafe extern "C" fn CG_AddPlayerWeapon(
 
     if ps.is_null() {
         // add weapon ready sound
-        (*cent).pe.lightningFiring = qfalse;
+        (*cent).pe.lightningFiring = qfalse as c_int;
         if ((*cent).currentState.eFlags & EF_FIRING) != 0 && (*weapon).firingSound != 0 {
             // lightning gun and guantlet make a different sound when fire is held down
             trap_S_AddLoopingSound(
@@ -1226,7 +1226,7 @@ pub unsafe extern "C" fn CG_AddPlayerWeapon(
                 addr_of!(vec3_origin) as *const vec_t,
                 (*weapon).firingSound,
             );
-            (*cent).pe.lightningFiring = qtrue;
+            (*cent).pe.lightningFiring = qtrue as c_int;
         } else if (*weapon).readySound != 0 {
             trap_S_AddLoopingSound(
                 (*cent).currentState.number,
@@ -1659,7 +1659,7 @@ pub unsafe extern "C" fn CG_FireWeapon(cent: *mut centity_t) {
 
     // play quad sound if needed
     if (*cent).currentState.powerups & (1 << PW_QUAD) != 0 {
-        trap_S_StartSound(null_mut(), (*cent).currentState.number, CHAN_ITEM, cgs.media.quadSound);
+        trap_S_StartSound(null_mut(), (*cent).currentState.number, CHAN_ITEM as c_int, cgs.media.quadSound);
     }
 
     // play a sound
@@ -1673,7 +1673,7 @@ pub unsafe extern "C" fn CG_FireWeapon(cent: *mut centity_t) {
     if c > 0 {
         c = rand() % c;
         if (*weap).flashSound[c as usize] != 0 {
-            trap_S_StartSound(null_mut(), (*ent).number, CHAN_WEAPON, (*weap).flashSound[c as usize]);
+            trap_S_StartSound(null_mut(), (*ent).number, CHAN_WEAPON as c_int, (*weap).flashSound[c as usize]);
         }
     }
 
@@ -1872,7 +1872,7 @@ pub unsafe extern "C" fn CG_MissileHitWall(
     }
 
     if sfx != 0 {
-        trap_S_StartSound(origin, ENTITYNUM_WORLD, CHAN_AUTO, sfx);
+        trap_S_StartSound(origin, ENTITYNUM_WORLD, CHAN_AUTO as c_int, sfx);
     }
 
     //
@@ -2133,7 +2133,7 @@ pub unsafe extern "C" fn CG_Tracer(source: *mut vec_t, dest: *mut vec_t) {
     midpoint[2] = ((start[2] + finish[2]) as f64 * 0.5) as f32;
 
     // add the tracer sound
-    trap_S_StartSound(midpoint.as_mut_ptr(), ENTITYNUM_WORLD, CHAN_AUTO, cgs.media.tracerSound);
+    trap_S_StartSound(midpoint.as_mut_ptr(), ENTITYNUM_WORLD, CHAN_AUTO as c_int, cgs.media.tracerSound);
 }
 
 unsafe fn CG_CalcMuzzlePoint(entityNum: c_int, muzzle: *mut vec_t) -> qboolean {

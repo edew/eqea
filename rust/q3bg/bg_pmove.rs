@@ -27,7 +27,6 @@
 
 use super::*;
 
-#[no_mangle]
 pub static mut pm: *mut pmove_t = null_mut();
 #[no_mangle]
 pub static mut pml: pml_t = unsafe { core::mem::zeroed() };
@@ -79,8 +78,7 @@ PM_AddEvent
 
 ===============
 */
-#[no_mangle]
-pub unsafe extern "C" fn PM_AddEvent(newEvent: c_int) {
+pub unsafe fn PM_AddEvent(newEvent: c_int) {
     BG_AddPredictableEventToPlayerstate(newEvent, 0, (*pm).ps);
 }
 
@@ -89,8 +87,7 @@ pub unsafe extern "C" fn PM_AddEvent(newEvent: c_int) {
 PM_AddTouchEnt
 ===============
 */
-#[no_mangle]
-pub unsafe extern "C" fn PM_AddTouchEnt(entityNum: c_int) {
+pub unsafe fn PM_AddTouchEnt(entityNum: c_int) {
     let mut i: c_int;
 
     if entityNum == ENTITYNUM_WORLD {
@@ -167,8 +164,7 @@ PM_ClipVelocity
 Slide off of the impacting surface
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn PM_ClipVelocity(in_: *mut vec_t, normal: *mut vec_t, out: *mut vec_t, overbounce: f32) {
+pub unsafe fn PM_ClipVelocity(in_: *mut vec_t, normal: *mut vec_t, out: *mut vec_t, overbounce: f32) {
     let mut backoff: f32;
     let mut change: f32;
     let mut i: usize;
@@ -1091,7 +1087,7 @@ unsafe fn PM_CorrectAllSolid(trace: *mut trace_t) -> c_int {
                         (*pm).tracemask,
                     );
                     pml.groundTrace = *trace;
-                    return qtrue;
+                    return qtrue as c_int;
                 }
                 k += 1;
             }
@@ -1104,7 +1100,7 @@ unsafe fn PM_CorrectAllSolid(trace: *mut trace_t) -> c_int {
     pml.groundPlane = qfalse;
     pml.walking = qfalse;
 
-    qfalse
+    qfalse as c_int
 }
 
 /*

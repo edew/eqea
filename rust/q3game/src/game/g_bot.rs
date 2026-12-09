@@ -77,7 +77,7 @@ pub unsafe extern "C" fn G_ParseInfos(mut buf: *mut c_char, max: c_int, infos: *
 
         info[0] = 0;
         loop {
-            token = COM_ParseExt(&mut buf, qtrue);
+            token = COM_ParseExt(&mut buf, qtrue as c_int);
             if *token == 0 {
                 Com_Printf(c!("Unexpected end of info file\n"));
                 break;
@@ -87,7 +87,7 @@ pub unsafe extern "C" fn G_ParseInfos(mut buf: *mut c_char, max: c_int, infos: *
             }
             Q_strncpyz(key.as_mut_ptr(), token, key.len() as c_int);
 
-            token = COM_ParseExt(&mut buf, qfalse);
+            token = COM_ParseExt(&mut buf, qfalse as c_int);
             if *token == 0 {
                 strcpy(token, c!("<NULL>"));
             }
@@ -226,7 +226,7 @@ unsafe fn PlayerIntroSound(modelAndSkin: *const c_char) {
         skin = model.as_mut_ptr();
     }
 
-    trap_SendConsoleCommand(EXEC_APPEND, va(c!("play sound/player/announce/%s.wav\n"), skin));
+    trap_SendConsoleCommand(EXEC_APPEND as c_int, va(c!("play sound/player/announce/%s.wav\n"), skin));
 }
 
 /*
@@ -314,7 +314,7 @@ pub unsafe extern "C" fn G_AddRandomBot(team: c_int) {
                 netname[netname.len() - 1] = 0;
                 Q_CleanStr(netname.as_mut_ptr());
                 trap_SendConsoleCommand(
-                    EXEC_INSERT,
+                    EXEC_INSERT as c_int,
                     va(c!("addbot %s %f %s %i\n"), netname.as_ptr(), skill as f64, teamstr, 0 as c_int),
                 );
                 return;
@@ -351,10 +351,10 @@ pub unsafe extern "C" fn G_RemoveRandomBot(team: c_int) -> c_int {
         }
         strcpy(netname.as_mut_ptr(), (*cl).pers.netname.as_ptr());
         Q_CleanStr(netname.as_mut_ptr());
-        trap_SendConsoleCommand(EXEC_INSERT, va(c!("kick %s\n"), netname.as_ptr()));
-        return qtrue;
+        trap_SendConsoleCommand(EXEC_INSERT as c_int, va(c!("kick %s\n"), netname.as_ptr()));
+        return qtrue as c_int;
     }
-    qfalse
+    qfalse as c_int
 }
 
 /*
@@ -902,7 +902,7 @@ unsafe fn G_SpawnBots(botList: *const c_char, baseDelay: c_int) {
 
         // we must add the bot this way, calling G_AddBot directly at this stage
         // does "Bad Things"
-        trap_SendConsoleCommand(EXEC_INSERT, va(c!("addbot %s %f free %i\n"), bot, skill as f64, delay));
+        trap_SendConsoleCommand(EXEC_INSERT as c_int, va(c!("addbot %s %f free %i\n"), bot, skill as f64, delay));
 
         delay = delay.wrapping_add(BOT_BEGIN_DELAY_INCREMENT);
     }

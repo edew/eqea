@@ -31,7 +31,7 @@ pub unsafe extern "C" fn vmMain(
     arg10: c_int,
     arg11: c_int,
 ) -> isize {
-    match command {
+    match command as uiExport_t {
         UI_GETAPIVERSION => return UI_API_VERSION as isize,
 
         UI_INIT => {
@@ -59,17 +59,17 @@ pub unsafe extern "C" fn vmMain(
             return 0;
         }
 
-        UI_IS_FULLSCREEN => return UI_IsFullscreen() as isize,
+        UI_IS_FULLSCREEN => return UI_IsFullscreen() as c_int as isize,
 
         UI_SET_ACTIVE_MENU => {
             UI_SetActiveMenu(arg0 as uiMenuCommand_t);
             return 0;
         }
 
-        UI_CONSOLE_COMMAND => return UI_ConsoleCommand(arg0) as isize,
+        UI_CONSOLE_COMMAND => return UI_ConsoleCommand(arg0) as c_int as isize,
 
         UI_DRAW_CONNECT_SCREEN => {
-            UI_DrawConnectScreen(arg0);
+            UI_DrawConnectScreen(arg0 as qboolean);
             return 0;
         }
         // mod authors need to observe this

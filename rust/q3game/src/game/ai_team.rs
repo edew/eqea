@@ -57,6 +57,7 @@ unsafe fn FloatTime() -> f32 {
 
 // ../../ui/menudef.h: the voice chats
 const VOICECHAT_GETFLAG: *mut c_char = s!("getflag"); // command someone to get the flag
+#[cfg_attr(not(missionpack), allow(dead_code))] // used by MISSIONPACK code only
 const VOICECHAT_OFFENSE: *mut c_char = s!("offense"); // command someone to go on offense
 const VOICECHAT_DEFEND: *mut c_char = s!("defend"); // command someone to go on defense
 const VOICECHAT_FOLLOWME: *mut c_char = s!("followme"); // command someone to follow you
@@ -84,12 +85,12 @@ BotValidTeamLeader
 #[no_mangle]
 pub unsafe extern "C" fn BotValidTeamLeader(bs: *mut bot_state_t) -> c_int {
     if strlen((*bs).teamleader.as_ptr()) == 0 {
-        return qfalse;
+        return qfalse as c_int;
     }
     if ClientFromName((*bs).teamleader.as_mut_ptr()) == -1 {
-        return qfalse;
+        return qfalse as c_int;
     }
-    qtrue
+    qtrue as c_int
 }
 
 /*
@@ -1773,13 +1774,13 @@ pub unsafe extern "C" fn FindHumanTeamLeader(bs: *mut bot_state_t) -> c_int {
                             // go on defense by default
                             BotVoiceChat_Defend(bs, i, SAY_TELL);
                         }
-                        return qtrue;
+                        return qtrue as c_int;
                     }
                 }
             }
         }
     }
-    qfalse
+    qfalse as c_int
 }
 
 /*
@@ -1845,7 +1846,7 @@ pub unsafe extern "C" fn BotTeamAI(bs: *mut bot_state_t) {
             if (*bs).numteammates != numteammates || (*bs).forceorders != 0 {
                 (*bs).teamgiveorders_time = FloatTime();
                 (*bs).numteammates = numteammates;
-                (*bs).forceorders = qfalse;
+                (*bs).forceorders = qfalse as c_int;
             }
             //if it's time to give orders
             if (*bs).teamgiveorders_time != 0.0 && (*bs).teamgiveorders_time < FloatTime() - 5.0 {
@@ -1860,8 +1861,8 @@ pub unsafe extern "C" fn BotTeamAI(bs: *mut bot_state_t) {
             if (*bs).numteammates != numteammates || (*bs).flagstatuschanged != 0 || (*bs).forceorders != 0 {
                 (*bs).teamgiveorders_time = FloatTime();
                 (*bs).numteammates = numteammates;
-                (*bs).flagstatuschanged = qfalse;
-                (*bs).forceorders = qfalse;
+                (*bs).flagstatuschanged = qfalse as c_int;
+                (*bs).forceorders = qfalse as c_int;
             }
             //if there were no flag captures the last 3 minutes
             if (*bs).lastflagcapture_time < FloatTime() - 240.0 {
@@ -1884,8 +1885,8 @@ pub unsafe extern "C" fn BotTeamAI(bs: *mut bot_state_t) {
             if (*bs).numteammates != numteammates || (*bs).flagstatuschanged != 0 || (*bs).forceorders != 0 {
                 (*bs).teamgiveorders_time = FloatTime();
                 (*bs).numteammates = numteammates;
-                (*bs).flagstatuschanged = qfalse;
-                (*bs).forceorders = qfalse;
+                (*bs).flagstatuschanged = qfalse as c_int;
+                (*bs).forceorders = qfalse as c_int;
             }
             //if there were no flag captures the last 4 minutes
             if (*bs).lastflagcapture_time < FloatTime() - 240.0 {
@@ -1908,7 +1909,7 @@ pub unsafe extern "C" fn BotTeamAI(bs: *mut bot_state_t) {
             if (*bs).numteammates != numteammates || (*bs).forceorders != 0 {
                 (*bs).teamgiveorders_time = FloatTime();
                 (*bs).numteammates = numteammates;
-                (*bs).forceorders = qfalse;
+                (*bs).forceorders = qfalse as c_int;
             }
             //if it's time to give orders
             if (*bs).teamgiveorders_time != 0.0 && (*bs).teamgiveorders_time < FloatTime() - 5.0 {
@@ -1922,7 +1923,7 @@ pub unsafe extern "C" fn BotTeamAI(bs: *mut bot_state_t) {
             if (*bs).numteammates != numteammates || (*bs).forceorders != 0 {
                 (*bs).teamgiveorders_time = FloatTime();
                 (*bs).numteammates = numteammates;
-                (*bs).forceorders = qfalse;
+                (*bs).forceorders = qfalse as c_int;
             }
             //if it's time to give orders
             if (*bs).teamgiveorders_time != 0.0 && (*bs).teamgiveorders_time < FloatTime() - 5.0 {

@@ -172,7 +172,7 @@ unsafe fn fill_match(m: *mut g::bot_match_t, ans: &Match) {
 
 unsafe extern "C" fn handler(args: *mut isize) -> isize {
     let a = std::slice::from_raw_parts(args, 16);
-    let n = a[0] as c_int;
+    let n = a[0] as g::gameImport_t;
     with_engine(|e| {
         let salt = e.salt;
         let h = |v: &[u32]| hash(salt, v);
@@ -229,8 +229,8 @@ unsafe extern "C" fn handler(args: *mut isize) -> isize {
                 let t = a[1] as *mut g::trace_t;
                 std::ptr::write_bytes(t, 0, 1);
                 (*t).fraction = [1.0, 1.0, 0.5, 0.0][(k % 4) as usize];
-                (*t).allsolid = (k % 13 == 0) as c_int;
-                (*t).startsolid = (k % 7 == 0) as c_int;
+                (*t).allsolid = (k % 13 == 0) as q3game::qboolean;
+                (*t).startsolid = (k % 7 == 0) as q3game::qboolean;
                 for i in 0..3 {
                     (*t).endpos[i] = start[i] + (end[i] - start[i]) * (*t).fraction;
                 }
@@ -994,7 +994,7 @@ macro_rules! suite {
                     (*ents.add(i)).inuse = 0;
                 }
                 set_world(m, w, $mp, |i| ents.add(i), |e, p| {
-                    (*e).inuse = p.inuse as c_int;
+                    (*e).inuse = p.inuse as q3game::qboolean;
                     let c = (*e).client;
                     (*c).lasthurt_client = p.lasthurt_client;
                     (*c).lasthurt_mod = p.lasthurt_mod;

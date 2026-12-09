@@ -49,6 +49,7 @@ pub type teamgame_t = teamgame_s;
 #[no_mangle]
 pub static mut teamgame: teamgame_t = unsafe { core::mem::zeroed() };
 
+#[cfg_attr(not(missionpack), allow(dead_code))] // used by MISSIONPACK code only
 pub static mut neutralObelisk: *mut gentity_t = null_mut();
 
 /// FOFS(x): the offset of a gentity_t field
@@ -74,14 +75,14 @@ pub unsafe extern "C" fn Team_InitGame() {
 
     match g_gametype.integer {
         GT_CTF => {
-            teamgame.blueStatus = -1; // Invalid to force update
+            teamgame.blueStatus = -1i32 as flagStatus_t; // Invalid to force update
             teamgame.redStatus = teamgame.blueStatus;
             Team_SetFlagStatus(TEAM_RED as c_int, FLAG_ATBASE);
             Team_SetFlagStatus(TEAM_BLUE as c_int, FLAG_ATBASE);
         }
         #[cfg(missionpack)]
         GT_1FCTF => {
-            teamgame.flagStatus = -1; // Invalid to force update
+            teamgame.flagStatus = -1i32 as flagStatus_t; // Invalid to force update
             Team_SetFlagStatus(TEAM_FREE as c_int, FLAG_ATBASE);
         }
         _ => {}

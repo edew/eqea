@@ -750,7 +750,7 @@ macro_rules! suite {
                         s.spectatorClient = fields[3];
                         s.wins = fields[4];
                         s.losses = fields[5];
-                        s.teamLeader = fields[6];
+                        s.teamLeader = fields[6] as q3game::qboolean;
                         let w: unsafe extern "C" fn(*mut g::gclient_t) = m.func("G_WriteClientSessionData");
                         w(cl);
                     });
@@ -775,12 +775,12 @@ macro_rules! suite {
                             let s = &(*cl).sess;
                             if k == 0 {
                                 assert_eq!(
-                                    [s.sessionTeam, s.spectatorTime, s.spectatorState, s.spectatorClient, s.wins, s.losses, s.teamLeader],
+                                    [s.sessionTeam, s.spectatorTime, s.spectatorState, s.spectatorClient, s.wins, s.losses, s.teamLeader as c_int],
                                     fields.as_slice(),
                                     "round trip"
                                 );
                             }
-                            [s.sessionTeam, s.spectatorTime, s.spectatorState, s.spectatorClient, s.wins, s.losses, s.teamLeader]
+                            [s.sessionTeam, s.spectatorTime, s.spectatorState, s.spectatorClient, s.wins, s.losses, s.teamLeader as c_int]
                         });
                     }
                     // the world session
@@ -875,7 +875,7 @@ macro_rules! suite {
                             (*level(m)).clients = client(m, 0);
                             for e in &ents {
                                 let g = entity(m, e.index);
-                                (*g).inuse = e.inuse as c_int;
+                                (*g).inuse = e.inuse as q3game::qboolean;
                                 (*g).s.eType = e.etype;
                                 (*g).classname = match e.classname {
                                     Some(i) => CLASSNAMES[i].as_ptr() as *mut c_char,

@@ -51,9 +51,9 @@ Reset_MenuKey
 =================
 */
 unsafe extern "C" fn Reset_MenuKey(mut key: c_int) -> sfxHandle_t {
-    match key {
+    match key as keyNum_t {
         K_KP_LEFTARROW | K_LEFTARROW | K_KP_RIGHTARROW | K_RIGHTARROW => {
-            key = K_TAB;
+            key = K_TAB as c_int;
         }
 
         0x6e /* 'n' */ | 0x4e /* 'N' */ => {
@@ -125,7 +125,7 @@ pub unsafe extern "C" fn UI_ResetMenu() {
 
     trap_GetClientState(&mut cstate);
 
-    if cstate.connState >= CA_CONNECTED {
+    if (cstate.connState as c_int) >= CA_CONNECTED as c_int {
         // float on top of running game
         s.menu.fullscreen = qfalse;
     } else {

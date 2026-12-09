@@ -225,6 +225,7 @@ pub unsafe extern "C" fn G_TryPushingEntity(
 G_CheckProxMinePosition
 ==================
 */
+#[cfg_attr(not(missionpack), allow(dead_code))] // used by MISSIONPACK code only
 pub unsafe extern "C" fn G_CheckProxMinePosition(check: *mut gentity_t) -> qboolean {
     let mut start: vec3_t = [0.0; 3];
     let mut end: vec3_t = [0.0; 3];
@@ -249,6 +250,7 @@ pub unsafe extern "C" fn G_CheckProxMinePosition(check: *mut gentity_t) -> qbool
 G_TryPushingProxMine
 ==================
 */
+#[cfg_attr(not(missionpack), allow(dead_code))] // used by MISSIONPACK code only
 pub unsafe extern "C" fn G_TryPushingProxMine(
     check: *mut gentity_t, pusher: *mut gentity_t, move_: *mut vec_t, amove: *mut vec_t,
 ) -> qboolean {
@@ -276,12 +278,12 @@ pub unsafe extern "C" fn G_TryPushingProxMine(
     VectorSubtract(org2.as_ptr(), org.as_ptr(), move2.as_mut_ptr());
     VectorAdd(trBase, move2.as_ptr(), trBase);
 
-    ret = G_CheckProxMinePosition(check);
+    ret = G_CheckProxMinePosition(check) as c_int;
     if ret != 0 {
         VectorCopy((*check).s.pos.trBase.as_ptr(), (*check).r.currentOrigin.as_mut_ptr());
         trap_LinkEntity(check);
     }
-    ret
+    ret as qboolean
 }
 
 /*
@@ -1319,8 +1321,6 @@ TRAIN
 ===============================================================================
 */
 
-const TRAIN_START_ON: c_int = 1;
-const TRAIN_TOGGLE: c_int = 2;
 const TRAIN_BLOCK_STOPS: c_int = 4;
 
 /*

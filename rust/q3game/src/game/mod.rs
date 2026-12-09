@@ -40,21 +40,15 @@ pub mod bg_local_h;
 pub mod bg_public_h;
 #[path = "../../../q3bg/q_shared_h.rs"]
 pub mod q_shared_h;
-#[path = "../../../q3bg/surfaceflags_h.rs"]
-pub mod surfaceflags_h;
+// the engine's ABI headers (q_shared.h's types, surfaceflags.h, g_public.h,
+// botlib.h and be_*.h): q3types'
+pub use q3types::{botlib_h, g_public_h, surfaceflags_h};
 
 pub mod ai_dmnet_h;
 pub mod ai_dmq3_h;
 pub mod ai_main_h;
-pub mod be_aas_h;
-pub mod be_ai_chat_h;
-pub mod be_ai_goal_h;
-pub mod be_ai_move_h;
-pub mod be_ai_weap_h;
-pub mod botlib_h;
 pub mod chars_h;
 pub mod g_local_h;
-pub mod g_public_h;
 pub mod g_team_h;
 pub mod inv_h;
 pub mod match_h;
@@ -63,17 +57,12 @@ pub mod syn_h;
 pub use ai_dmnet_h::*;
 pub use ai_dmq3_h::*;
 pub use ai_main_h::*;
-pub use be_aas_h::*;
-pub use be_ai_chat_h::*;
-pub use be_ai_goal_h::*;
-pub use be_ai_move_h::*;
-pub use be_ai_weap_h::*;
 pub use bg_local_h::*;
-pub use bg_public_h::*;
 pub use botlib_h::*;
+pub use g_public_h::*;
+pub use bg_public_h::*;
 pub use chars_h::*;
 pub use g_local_h::*;
-pub use g_public_h::*;
 pub use g_team_h::*;
 pub use inv_h::*;
 pub use match_h::*;

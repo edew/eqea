@@ -258,8 +258,8 @@ mod common {
             2 => 0.0,
             _ => ((h >> 8) % 1000) as f32 / 1000.0,
         };
-        tr.startsolid = ((h >> 40) % 23 == 0) as c_int;
-        tr.allsolid = ((h >> 40) % 23 == 0 && (h >> 45) % 2 == 0) as c_int;
+        tr.startsolid = ((h >> 40) % 23 == 0) as q3game::qboolean;
+        tr.allsolid = ((h >> 40) % 23 == 0 && (h >> 45) % 2 == 0) as q3game::qboolean;
         for k in 0..3 {
             tr.endpos[k] = *start.add(k) + tr.fraction * (*end.add(k) - *start.add(k));
         }
@@ -290,7 +290,7 @@ mod common {
 
     pub unsafe extern "C" fn handler(a: *mut isize) -> isize {
         use q3game as g;
-        let n = *a as c_int;
+        let n = *a as g::gameImport_t;
         match n {
             g::G_PRINT => {
                 log(format!("print {}", cstr(*a.add(1))));

@@ -214,8 +214,8 @@ unsafe fn CG_ParseAnimationFile(filename: *const c_char, ci: *mut clientInfo_t) 
                 (*anim(i)).initialLerp = (*anim(TORSO_GESTURE)).initialLerp;
                 (*anim(i)).loopFrames = (*anim(TORSO_GESTURE)).loopFrames;
                 (*anim(i)).numFrames = (*anim(TORSO_GESTURE)).numFrames;
-                (*anim(i)).reversed = qfalse;
-                (*anim(i)).flipflop = qfalse;
+                (*anim(i)).reversed = qfalse as c_int;
+                (*anim(i)).flipflop = qfalse as c_int;
                 i += 1;
                 continue;
             }
@@ -236,12 +236,12 @@ unsafe fn CG_ParseAnimationFile(filename: *const c_char, ci: *mut clientInfo_t) 
         }
         (*anim(i)).numFrames = atoi(token);
 
-        (*anim(i)).reversed = qfalse;
-        (*anim(i)).flipflop = qfalse;
+        (*anim(i)).reversed = qfalse as c_int;
+        (*anim(i)).flipflop = qfalse as c_int;
         // if numFrames is negative the animation is reversed
         if (*anim(i)).numFrames < 0 {
             (*anim(i)).numFrames = (*anim(i)).numFrames.wrapping_neg();
-            (*anim(i)).reversed = qtrue;
+            (*anim(i)).reversed = qtrue as c_int;
         }
 
         token = COM_Parse(&mut text_p);
@@ -270,31 +270,31 @@ unsafe fn CG_ParseAnimationFile(filename: *const c_char, ci: *mut clientInfo_t) 
 
     // crouch backward animation
     *anim(LEGS_BACKCR) = *anim(LEGS_WALKCR);
-    (*anim(LEGS_BACKCR)).reversed = qtrue;
+    (*anim(LEGS_BACKCR)).reversed = qtrue as c_int;
     // walk backward animation
     *anim(LEGS_BACKWALK) = *anim(LEGS_WALK);
-    (*anim(LEGS_BACKWALK)).reversed = qtrue;
+    (*anim(LEGS_BACKWALK)).reversed = qtrue as c_int;
     // flag moving fast
     (*anim(FLAG_RUN)).firstFrame = 0;
     (*anim(FLAG_RUN)).numFrames = 16;
     (*anim(FLAG_RUN)).loopFrames = 16;
     (*anim(FLAG_RUN)).frameLerp = 1000 / 15;
     (*anim(FLAG_RUN)).initialLerp = 1000 / 15;
-    (*anim(FLAG_RUN)).reversed = qfalse;
+    (*anim(FLAG_RUN)).reversed = qfalse as c_int;
     // flag not moving or moving slowly
     (*anim(FLAG_STAND)).firstFrame = 16;
     (*anim(FLAG_STAND)).numFrames = 5;
     (*anim(FLAG_STAND)).loopFrames = 0;
     (*anim(FLAG_STAND)).frameLerp = 1000 / 20;
     (*anim(FLAG_STAND)).initialLerp = 1000 / 20;
-    (*anim(FLAG_STAND)).reversed = qfalse;
+    (*anim(FLAG_STAND)).reversed = qfalse as c_int;
     // flag speeding up
     (*anim(FLAG_STAND2RUN)).firstFrame = 16;
     (*anim(FLAG_STAND2RUN)).numFrames = 5;
     (*anim(FLAG_STAND2RUN)).loopFrames = 1;
     (*anim(FLAG_STAND2RUN)).frameLerp = 1000 / 15;
     (*anim(FLAG_STAND2RUN)).initialLerp = 1000 / 15;
-    (*anim(FLAG_STAND2RUN)).reversed = qtrue;
+    (*anim(FLAG_STAND2RUN)).reversed = qtrue as c_int;
     //
     // new anims changes
     //
@@ -783,7 +783,7 @@ unsafe fn CG_LoadClientInfo(ci: *mut clientInfo_t) {
             strcat(teamname.as_mut_ptr(), c!("/"));
         }
     }
-    modelloaded = qtrue;
+    modelloaded = qtrue as c_int;
     if CG_RegisterClientModelname(
         ci,
         (*ci).modelName.as_ptr(),
@@ -846,7 +846,7 @@ unsafe fn CG_LoadClientInfo(ci: *mut clientInfo_t) {
         {
             CG_Error(c!("DEFAULT_MODEL (%s) failed to register"), DEFAULT_MODEL.as_ptr() as *const c_char);
         }
-        modelloaded = qfalse;
+        modelloaded = qfalse as c_int;
     }
 
     (*ci).newAnims = qfalse;
@@ -1088,7 +1088,7 @@ pub unsafe extern "C" fn CG_NewClientInfo(clientNum: c_int) {
 
     // team leader
     v = Info_ValueForKey(configstring, c!("tl"));
-    newInfo.teamLeader = atoi(v);
+    newInfo.teamLeader = atoi(v) as qboolean;
 
     v = Info_ValueForKey(configstring, c!("g_redteam"));
     Q_strncpyz(newInfo.redTeam.as_mut_ptr(), v, MAX_TEAMNAME);
@@ -1853,13 +1853,13 @@ unsafe fn CG_PlayerFlag(cent: *mut centity_t, hSkin: qhandle_t, torso: *mut refE
     legsAnim = (*cent).currentState.legsAnim & !ANIM_TOGGLEBIT;
     if legsAnim == LEGS_IDLE || legsAnim == LEGS_IDLECR {
         flagAnim = FLAG_STAND;
-        updateangles = qfalse;
+        updateangles = qfalse as c_int;
     } else if legsAnim == LEGS_WALK || legsAnim == LEGS_WALKCR {
         flagAnim = FLAG_STAND;
-        updateangles = qtrue;
+        updateangles = qtrue as c_int;
     } else {
         flagAnim = FLAG_RUN;
-        updateangles = qtrue;
+        updateangles = qtrue as c_int;
     }
 
     if updateangles != 0 {

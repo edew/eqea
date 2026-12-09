@@ -74,7 +74,7 @@ pub unsafe extern "C" fn trap_Argv(n: c_int, buffer: *mut c_char, bufferLength: 
 }
 
 pub unsafe extern "C" fn trap_FS_FOpenFile(qpath: *const c_char, f: *mut fileHandle_t, mode: fsMode_t) -> c_int {
-    syscall!(G_FS_FOPEN_FILE as isize, qpath as isize, f as isize, mode as isize) as c_int
+    syscall!(G_FS_FOPEN_FILE as isize, qpath as isize, f as isize, mode as c_int as isize) as c_int
 }
 
 pub unsafe extern "C" fn trap_FS_Read(buffer: *mut c_void, len: c_int, f: fileHandle_t) {
@@ -162,11 +162,11 @@ pub unsafe extern "C" fn trap_PointContents(point: *const vec_t, passEntityNum: 
 }
 
 pub unsafe extern "C" fn trap_InPVS(p1: *const vec_t, p2: *const vec_t) -> qboolean {
-    syscall!(G_IN_PVS as isize, p1 as isize, p2 as isize) as c_int
+    syscall!(G_IN_PVS as isize, p1 as isize, p2 as isize) as qboolean
 }
 
 pub unsafe extern "C" fn trap_AdjustAreaPortalState(ent: *mut gentity_t, open: qboolean) {
-    syscall!(G_ADJUST_AREA_PORTAL_STATE as isize, ent as isize, open as isize);
+    syscall!(G_ADJUST_AREA_PORTAL_STATE as isize, ent as isize, open as c_int as isize);
 }
 
 pub unsafe extern "C" fn trap_LinkEntity(ent: *mut gentity_t) {
@@ -182,7 +182,7 @@ pub unsafe extern "C" fn trap_EntitiesInBox(mins: *const vec_t, maxs: *const vec
 }
 
 pub unsafe extern "C" fn trap_EntityContact(mins: *const vec_t, maxs: *const vec_t, ent: *const gentity_t) -> qboolean {
-    syscall!(G_ENTITY_CONTACT as isize, mins as isize, maxs as isize, ent as isize) as c_int
+    syscall!(G_ENTITY_CONTACT as isize, mins as isize, maxs as isize, ent as isize) as qboolean
 }
 
 pub unsafe extern "C" fn trap_BotAllocateClient() -> c_int {
@@ -194,7 +194,7 @@ pub unsafe extern "C" fn trap_GetUsercmd(clientNum: c_int, cmd: *mut usercmd_t) 
 }
 
 pub unsafe extern "C" fn trap_GetEntityToken(buffer: *mut c_char, bufferSize: c_int) -> qboolean {
-    syscall!(G_GET_ENTITY_TOKEN as isize, buffer as isize, bufferSize as isize) as c_int
+    syscall!(G_GET_ENTITY_TOKEN as isize, buffer as isize, bufferSize as isize) as qboolean
 }
 
 pub unsafe extern "C" fn trap_SnapVector(v: *mut f32) {
@@ -213,6 +213,7 @@ pub unsafe extern "C" fn trap_BotLibVarSet(var_name: *mut c_char, value: *mut c_
     syscall!(BOTLIB_LIBVAR_SET as isize, var_name as isize, value as isize) as c_int
 }
 
+#[cfg_attr(not(missionpack), allow(dead_code))] // used by MISSIONPACK code only
 pub unsafe extern "C" fn trap_BotLibDefine(string: *mut c_char) -> c_int {
     syscall!(BOTLIB_PC_ADD_GLOBAL_DEFINE as isize, string as isize) as c_int
 }
@@ -314,6 +315,7 @@ pub unsafe extern "C" fn trap_AAS_PredictRoute(route: *mut c_void, areanum: c_in
     syscall!(BOTLIB_AAS_PREDICT_ROUTE as isize, route as isize, areanum as isize, origin as isize, goalareanum as isize, travelflags as isize, maxareas as isize, maxtime as isize, stopevent as isize, stopcontents as isize, stoptfl as isize, stopareanum as isize) as c_int
 }
 
+#[cfg_attr(not(missionpack), allow(dead_code))] // used by MISSIONPACK code only
 pub unsafe extern "C" fn trap_AAS_AlternativeRouteGoals(start: *mut vec_t, startareanum: c_int, goal: *mut vec_t, goalareanum: c_int, travelflags: c_int, altroutegoals: *mut c_void, maxaltroutegoals: c_int, type_: c_int) -> c_int {
     syscall!(BOTLIB_AAS_ALTERNATIVE_ROUTE_GOAL as isize, start as isize, startareanum as isize, goal as isize, goalareanum as isize, travelflags as isize, altroutegoals as isize, maxaltroutegoals as isize, type_ as isize) as c_int
 }

@@ -12,3 +12,4 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 q3shared = { path = "../q3shared" }
+q3types = { path = "../q3types" }

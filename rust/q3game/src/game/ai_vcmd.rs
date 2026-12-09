@@ -66,7 +66,7 @@ pub unsafe extern "C" fn BotVoiceChat_GetFlag(bs: *mut bot_state_t, client: c_in
     }
     //
     (*bs).decisionmaker = client;
-    (*bs).ordered = qtrue;
+    (*bs).ordered = qtrue as c_int;
     (*bs).order_time = FloatTime();
     //set the time to send a message to the team mates
     (*bs).teammessage_time = FloatTime() + 2.0 * random();
@@ -98,7 +98,7 @@ pub unsafe extern "C" fn BotVoiceChat_Offense(bs: *mut bot_state_t, client: c_in
     if cfg!(missionpack) && gametype == GT_HARVESTER {
         //
         (*bs).decisionmaker = client;
-        (*bs).ordered = qtrue;
+        (*bs).ordered = qtrue as c_int;
         (*bs).order_time = FloatTime();
         //set the time to send a message to the team mates
         (*bs).teammessage_time = FloatTime() + 2.0 * random();
@@ -114,7 +114,7 @@ pub unsafe extern "C" fn BotVoiceChat_Offense(bs: *mut bot_state_t, client: c_in
     } else {
         //
         (*bs).decisionmaker = client;
-        (*bs).ordered = qtrue;
+        (*bs).ordered = qtrue as c_int;
         (*bs).order_time = FloatTime();
         //set the time to send a message to the team mates
         (*bs).teammessage_time = FloatTime() + 2.0 * random();
@@ -161,7 +161,7 @@ pub unsafe extern "C" fn BotVoiceChat_Defend(bs: *mut bot_state_t, client: c_int
     }
     //
     (*bs).decisionmaker = client;
-    (*bs).ordered = qtrue;
+    (*bs).ordered = qtrue as c_int;
     (*bs).order_time = FloatTime();
     //set the time to send a message to the team mates
     (*bs).teammessage_time = FloatTime() + 2.0 * random();
@@ -247,7 +247,7 @@ pub unsafe extern "C" fn BotVoiceChat_Camp(bs: *mut bot_state_t, client: c_int, 
     }
     //
     (*bs).decisionmaker = client;
-    (*bs).ordered = qtrue;
+    (*bs).ordered = qtrue as c_int;
     (*bs).order_time = FloatTime();
     //set the time to send a message to the team mates
     (*bs).teammessage_time = FloatTime() + 2.0 * random();
@@ -302,7 +302,7 @@ pub unsafe extern "C" fn BotVoiceChat_FollowMe(bs: *mut bot_state_t, client: c_i
     }
     //
     (*bs).decisionmaker = client;
-    (*bs).ordered = qtrue;
+    (*bs).ordered = qtrue as c_int;
     (*bs).order_time = FloatTime();
     //the team mate
     (*bs).teammate = client;
@@ -348,7 +348,7 @@ pub unsafe extern "C" fn BotVoiceChat_ReturnFlag(bs: *mut bot_state_t, client: c
     }
     //
     (*bs).decisionmaker = client;
-    (*bs).ordered = qtrue;
+    (*bs).ordered = qtrue as c_int;
     (*bs).order_time = FloatTime();
     //set the time to send a message to the team mates
     (*bs).teammessage_time = FloatTime() + 2.0 * random();
@@ -383,7 +383,7 @@ pub unsafe extern "C" fn BotVoiceChat_StopLeader(bs: *mut bot_state_t, client: c
     ) == 0
     {
         (*bs).teamleader[0] = 0;
-        notleader[client as usize] = qtrue;
+        notleader[client as usize] = qtrue as c_int;
     }
 }
 
@@ -480,11 +480,11 @@ pub unsafe extern "C" fn BotVoiceChatCommand(bs: *mut bot_state_t, mode: c_int, 
     let mut cmd: *mut c_char;
 
     if TeamPlayIsOn() == 0 {
-        return qfalse;
+        return qfalse as c_int;
     }
 
     if mode == SAY_ALL {
-        return qfalse; // don't do anything with voice chats to everyone
+        return qfalse as c_int; // don't do anything with voice chats to everyone
     }
 
     Q_strncpyz(buf.as_mut_ptr(), voiceChat, buf.len() as c_int);
@@ -518,16 +518,16 @@ pub unsafe extern "C" fn BotVoiceChatCommand(bs: *mut bot_state_t, mode: c_int, 
     _color = atoi(ptr);
 
     if BotSameTeam(bs, clientNum) == 0 {
-        return qfalse;
+        return qfalse as c_int;
     }
 
     let mut i = 0usize;
     while !voiceCommands[i].cmd.is_null() {
         if Q_stricmp(cmd, voiceCommands[i].cmd) == 0 {
             (voiceCommands[i].func)(bs, clientNum, mode);
-            return qtrue;
+            return qtrue as c_int;
         }
         i += 1;
     }
-    qfalse
+    qfalse as c_int
 }

@@ -130,7 +130,7 @@ pub unsafe extern "C" fn Item_SetFocus(item: *mut itemDef_t, x: f32, y: f32) -> 
     }
 
     if playSound != 0 && !sfx.is_null() {
-        (*DC).startLocalSound.unwrap()(*sfx, CHAN_LOCAL_SOUND);
+        (*DC).startLocalSound.unwrap()(*sfx, CHAN_LOCAL_SOUND as c_int);
     }
 
     // Found in the C: a NULL parent is dereferenced here; skipped.
@@ -492,7 +492,7 @@ pub unsafe extern "C" fn Item_ListBox_HandleKey(
         max = Item_ListBox_MaxScroll(item);
         if (*item).window.flags & WINDOW_HORIZONTAL != 0 {
             viewmax = c_ftoi((*item).window.rect.w / (*listPtr).elementWidth);
-            if key == K_LEFTARROW || key == K_KP_LEFTARROW {
+            if key == K_LEFTARROW as c_int || key == K_KP_LEFTARROW as c_int {
                 if (*listPtr).notselectable == 0 {
                     (*listPtr).cursorPos = (*listPtr).cursorPos.wrapping_sub(1);
                     if (*listPtr).cursorPos < 0 {
@@ -514,7 +514,7 @@ pub unsafe extern "C" fn Item_ListBox_HandleKey(
                 }
                 return qtrue;
             }
-            if key == K_RIGHTARROW || key == K_KP_RIGHTARROW {
+            if key == K_RIGHTARROW as c_int || key == K_KP_RIGHTARROW as c_int {
                 if (*listPtr).notselectable == 0 {
                     (*listPtr).cursorPos = (*listPtr).cursorPos.wrapping_add(1);
                     if (*listPtr).cursorPos < (*listPtr).startPos {
@@ -538,7 +538,7 @@ pub unsafe extern "C" fn Item_ListBox_HandleKey(
             }
         } else {
             viewmax = c_ftoi((*item).window.rect.h / (*listPtr).elementHeight);
-            if key == K_UPARROW || key == K_KP_UPARROW {
+            if key == K_UPARROW as c_int || key == K_KP_UPARROW as c_int {
                 if (*listPtr).notselectable == 0 {
                     (*listPtr).cursorPos = (*listPtr).cursorPos.wrapping_sub(1);
                     if (*listPtr).cursorPos < 0 {
@@ -560,7 +560,7 @@ pub unsafe extern "C" fn Item_ListBox_HandleKey(
                 }
                 return qtrue;
             }
-            if key == K_DOWNARROW || key == K_KP_DOWNARROW {
+            if key == K_DOWNARROW as c_int || key == K_KP_DOWNARROW as c_int {
                 if (*listPtr).notselectable == 0 {
                     (*listPtr).cursorPos = (*listPtr).cursorPos.wrapping_add(1);
                     if (*listPtr).cursorPos < (*listPtr).startPos {
@@ -584,7 +584,7 @@ pub unsafe extern "C" fn Item_ListBox_HandleKey(
             }
         }
         // mouse hit
-        if key == K_MOUSE1 || key == K_MOUSE2 {
+        if key == K_MOUSE1 as c_int || key == K_MOUSE2 as c_int {
             if (*item).window.flags & WINDOW_LB_LEFTARROW != 0 {
                 (*listPtr).startPos = (*listPtr).startPos.wrapping_sub(1);
                 if (*listPtr).startPos < 0 {
@@ -623,17 +623,17 @@ pub unsafe extern "C" fn Item_ListBox_HandleKey(
             }
             return qtrue;
         }
-        if key == K_HOME || key == K_KP_HOME {
+        if key == K_HOME as c_int || key == K_KP_HOME as c_int {
             // home
             (*listPtr).startPos = 0;
             return qtrue;
         }
-        if key == K_END || key == K_KP_END {
+        if key == K_END as c_int || key == K_KP_END as c_int {
             // end
             (*listPtr).startPos = max;
             return qtrue;
         }
-        if key == K_PGUP || key == K_KP_PGUP {
+        if key == K_PGUP as c_int || key == K_KP_PGUP as c_int {
             // page up
             if (*listPtr).notselectable == 0 {
                 (*listPtr).cursorPos = (*listPtr).cursorPos.wrapping_sub(viewmax);
@@ -656,7 +656,7 @@ pub unsafe extern "C" fn Item_ListBox_HandleKey(
             }
             return qtrue;
         }
-        if key == K_PGDN || key == K_KP_PGDN {
+        if key == K_PGDN as c_int || key == K_KP_PGDN as c_int {
             // page down
             if (*listPtr).notselectable == 0 {
                 (*listPtr).cursorPos = (*listPtr).cursorPos.wrapping_add(viewmax);
@@ -688,7 +688,7 @@ pub unsafe extern "C" fn Item_YesNo_HandleKey(item: *mut itemDef_t, key: c_int) 
         && (*item).window.flags & WINDOW_HASFOCUS != 0
         && !(*item).cvar.is_null()
     {
-        if key == K_MOUSE1 || key == K_ENTER || key == K_MOUSE2 || key == K_MOUSE3 {
+        if key == K_MOUSE1 as c_int || key == K_ENTER as c_int || key == K_MOUSE2 as c_int || key == K_MOUSE3 as c_int {
             (*DC).setCVar.unwrap()(
                 (*item).cvar,
                 va(c"%i".as_ptr(), ((*DC).getCVarValue.unwrap()((*item).cvar) == 0.0) as c_int),
@@ -767,7 +767,7 @@ pub unsafe extern "C" fn Item_Multi_HandleKey(item: *mut itemDef_t, key: c_int) 
             && (*item).window.flags & WINDOW_HASFOCUS != 0
             && !(*item).cvar.is_null()
         {
-            if key == K_MOUSE1 || key == K_ENTER || key == K_MOUSE2 || key == K_MOUSE3 {
+            if key == K_MOUSE1 as c_int || key == K_ENTER as c_int || key == K_MOUSE2 as c_int || key == K_MOUSE3 as c_int {
                 let mut current: c_int = Item_Multi_FindCvarByValue(item).wrapping_add(1);
                 let max: c_int = Item_Multi_CountSettings(item);
                 if current < 0 || current >= max {
@@ -879,7 +879,7 @@ pub unsafe extern "C" fn Item_TextField_HandleKey(item: *mut itemDef_t, mut key:
                 }
             }
         } else {
-            if key == K_DEL || key == K_KP_DEL {
+            if key == K_DEL as c_int || key == K_KP_DEL as c_int {
                 if (*item).cursorPos < len {
                     // Found in the C: a negative cursorPos moves from
                     // before buff; the move is skipped then.
@@ -895,7 +895,7 @@ pub unsafe extern "C" fn Item_TextField_HandleKey(item: *mut itemDef_t, mut key:
                 return qtrue;
             }
 
-            if key == K_RIGHTARROW || key == K_KP_RIGHTARROW {
+            if key == K_RIGHTARROW as c_int || key == K_KP_RIGHTARROW as c_int {
                 if (*editPtr).maxPaintChars != 0
                     && (*item).cursorPos >= (*editPtr).maxPaintChars
                     && (*item).cursorPos < len
@@ -910,7 +910,7 @@ pub unsafe extern "C" fn Item_TextField_HandleKey(item: *mut itemDef_t, mut key:
                 return qtrue;
             }
 
-            if key == K_LEFTARROW || key == K_KP_LEFTARROW {
+            if key == K_LEFTARROW as c_int || key == K_KP_LEFTARROW as c_int {
                 if (*item).cursorPos > 0 {
                     (*item).cursorPos -= 1;
                 }
@@ -920,14 +920,14 @@ pub unsafe extern "C" fn Item_TextField_HandleKey(item: *mut itemDef_t, mut key:
                 return qtrue;
             }
 
-            if key == K_HOME || key == K_KP_HOME {
+            if key == K_HOME as c_int || key == K_KP_HOME as c_int {
                 // || ( tolower(key) == 'a' && trap_Key_IsDown( K_CTRL ) ) ) {
                 (*item).cursorPos = 0;
                 (*editPtr).paintOffset = 0;
                 return qtrue;
             }
 
-            if key == K_END || key == K_KP_END {
+            if key == K_END as c_int || key == K_KP_END as c_int {
                 // ( tolower(key) == 'e' && trap_Key_IsDown( K_CTRL ) ) ) {
                 (*item).cursorPos = len;
                 if (*item).cursorPos > (*editPtr).maxPaintChars {
@@ -936,13 +936,13 @@ pub unsafe extern "C" fn Item_TextField_HandleKey(item: *mut itemDef_t, mut key:
                 return qtrue;
             }
 
-            if key == K_INS || key == K_KP_INS {
+            if key == K_INS as c_int || key == K_KP_INS as c_int {
                 (*DC).setOverstrikeMode.unwrap()(((*DC).getOverstrikeMode.unwrap()() == 0) as qboolean);
                 return qtrue;
             }
         }
 
-        if key == K_TAB || key == K_DOWNARROW || key == K_KP_DOWNARROW {
+        if key == K_TAB as c_int || key == K_DOWNARROW as c_int || key == K_KP_DOWNARROW as c_int {
             newItem = Menu_SetNextCursorItem((*item).parent as *mut menuDef_t);
             if !newItem.is_null()
                 && ((*newItem).type_ == ITEM_TYPE_EDITFIELD || (*newItem).type_ == ITEM_TYPE_NUMERICFIELD)
@@ -951,7 +951,7 @@ pub unsafe extern "C" fn Item_TextField_HandleKey(item: *mut itemDef_t, mut key:
             }
         }
 
-        if key == K_UPARROW || key == K_KP_UPARROW {
+        if key == K_UPARROW as c_int || key == K_KP_UPARROW as c_int {
             newItem = Menu_SetPrevCursorItem((*item).parent as *mut menuDef_t);
             if !newItem.is_null()
                 && ((*newItem).type_ == ITEM_TYPE_EDITFIELD || (*newItem).type_ == ITEM_TYPE_NUMERICFIELD)
@@ -960,7 +960,7 @@ pub unsafe extern "C" fn Item_TextField_HandleKey(item: *mut itemDef_t, mut key:
             }
         }
 
-        if key == K_ENTER || key == K_KP_ENTER || key == K_ESCAPE {
+        if key == K_ENTER as c_int || key == K_KP_ENTER as c_int || key == K_ESCAPE as c_int {
             return qfalse;
         }
 
@@ -1134,7 +1134,7 @@ pub unsafe extern "C" fn Item_Slider_HandleKey(item: *mut itemDef_t, key: c_int,
         && !(*item).cvar.is_null()
         && Rect_ContainsPoint(addr_of_mut!((*item).window.rect), (*DC).cursorx as f32, (*DC).cursory as f32) != 0
     {
-        if key == K_MOUSE1 || key == K_ENTER || key == K_MOUSE2 || key == K_MOUSE3 {
+        if key == K_MOUSE1 as c_int || key == K_ENTER as c_int || key == K_MOUSE2 as c_int || key == K_MOUSE3 as c_int {
             let editDef = (*item).typeData as *mut editFieldDef_t;
             if !editDef.is_null() {
                 let mut testRect: rectDef_t;
@@ -1177,7 +1177,7 @@ pub unsafe extern "C" fn Item_HandleKey(item: *mut itemDef_t, key: c_int, down: 
         captureData = null_mut();
     } else {
         // bk001206 - parentheses
-        if down != 0 && (key == K_MOUSE1 || key == K_MOUSE2 || key == K_MOUSE3) {
+        if down != 0 && (key == K_MOUSE1 as c_int || key == K_MOUSE2 as c_int || key == K_MOUSE3 as c_int) {
             Item_StartCapture(item, key);
         }
     }
@@ -1406,11 +1406,11 @@ pub unsafe extern "C" fn Menu_HandleKey(menu: *mut menuDef_t, key: c_int, down: 
             g_editItem = null_mut();
             inHandler = qfalse;
             return;
-        } else if key == K_MOUSE1 || key == K_MOUSE2 || key == K_MOUSE3 {
+        } else if key == K_MOUSE1 as c_int || key == K_MOUSE2 as c_int || key == K_MOUSE3 as c_int {
             g_editingField = qfalse;
             g_editItem = null_mut();
             Display_MouseMove(null_mut(), (*DC).cursorx, (*DC).cursory);
-        } else if key == K_TAB || key == K_UPARROW || key == K_DOWNARROW {
+        } else if key == K_TAB as c_int || key == K_UPARROW as c_int || key == K_DOWNARROW as c_int {
             return;
         }
     }
@@ -1428,7 +1428,7 @@ pub unsafe extern "C" fn Menu_HandleKey(menu: *mut menuDef_t, key: c_int, down: 
         #[used]
         static mut inHandleKey: qboolean = qfalse;
         // bk001206 - parentheses
-        if inHandleKey == 0 && (key == K_MOUSE1 || key == K_MOUSE2 || key == K_MOUSE3) {
+        if inHandleKey == 0 && (key == K_MOUSE1 as c_int || key == K_MOUSE2 as c_int || key == K_MOUSE3 as c_int) {
             inHandleKey = qtrue;
             Menus_HandleOOBClick(menu, key, down);
             inHandleKey = qfalse;
@@ -1460,7 +1460,7 @@ pub unsafe extern "C" fn Menu_HandleKey(menu: *mut menuDef_t, key: c_int, down: 
     }
 
     // default handling
-    match key {
+    match key as keyNum_t {
         K_F11 => {
             if (*DC).getCVarValue.unwrap()(c"developer".as_ptr()) != 0.0 {
                 debugMode ^= 1;
@@ -1469,7 +1469,7 @@ pub unsafe extern "C" fn Menu_HandleKey(menu: *mut menuDef_t, key: c_int, down: 
 
         K_F12 => {
             if (*DC).getCVarValue.unwrap()(c"developer".as_ptr()) != 0.0 {
-                (*DC).executeText.unwrap()(EXEC_APPEND, c"screenshot\n".as_ptr());
+                (*DC).executeText.unwrap()(EXEC_APPEND as c_int, c"screenshot\n".as_ptr());
             }
         }
         K_KP_UPARROW | K_UPARROW => {

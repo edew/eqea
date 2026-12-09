@@ -90,7 +90,7 @@ pub unsafe extern "C" fn trap_Args(buffer: *mut c_char, bufferLength: c_int) {
 }
 
 pub unsafe extern "C" fn trap_FS_FOpenFile(qpath: *const c_char, f: *mut fileHandle_t, mode: fsMode_t) -> c_int {
-    syscall!(CG_FS_FOPENFILE as isize, qpath as isize, f as isize, mode as isize) as c_int
+    syscall!(CG_FS_FOPENFILE as isize, qpath as isize, f as isize, mode as c_int as isize) as c_int
 }
 
 pub unsafe extern "C" fn trap_FS_Read(buffer: *mut c_void, len: c_int, f: fileHandle_t) {
@@ -186,7 +186,7 @@ pub unsafe extern "C" fn trap_S_StartLocalSound(sfx: sfxHandle_t, channelNum: c_
 }
 
 pub unsafe extern "C" fn trap_S_ClearLoopingSounds(killall: qboolean) {
-    syscall!(CG_S_CLEARLOOPINGSOUNDS as isize, killall as isize);
+    syscall!(CG_S_CLEARLOOPINGSOUNDS as isize, killall as c_int as isize);
 }
 
 pub unsafe extern "C" fn trap_S_AddLoopingSound(entityNum: c_int, origin: *const vec_t, velocity: *const vec_t, sfx: sfxHandle_t) {
@@ -210,7 +210,7 @@ pub unsafe extern "C" fn trap_S_Respatialize(entityNum: c_int, origin: *const ve
 }
 
 pub unsafe extern "C" fn trap_S_RegisterSound(sample: *const c_char, compressed: qboolean) -> sfxHandle_t {
-    syscall!(CG_S_REGISTERSOUND as isize, sample as isize, compressed as isize) as c_int
+    syscall!(CG_S_REGISTERSOUND as isize, sample as isize, compressed as c_int as isize) as c_int
 }
 
 pub unsafe extern "C" fn trap_S_StartBackgroundTrack(intro: *const c_char, loop_: *const c_char) {
@@ -306,11 +306,11 @@ pub unsafe extern "C" fn trap_GetCurrentSnapshotNumber(snapshotNumber: *mut c_in
 }
 
 pub unsafe extern "C" fn trap_GetSnapshot(snapshotNumber: c_int, snapshot: *mut snapshot_t) -> qboolean {
-    syscall!(CG_GETSNAPSHOT as isize, snapshotNumber as isize, snapshot as isize) as c_int
+    syscall!(CG_GETSNAPSHOT as isize, snapshotNumber as isize, snapshot as isize) as qboolean
 }
 
 pub unsafe extern "C" fn trap_GetServerCommand(serverCommandNumber: c_int) -> qboolean {
-    syscall!(CG_GETSERVERCOMMAND as isize, serverCommandNumber as isize) as c_int
+    syscall!(CG_GETSERVERCOMMAND as isize, serverCommandNumber as isize) as qboolean
 }
 
 pub unsafe extern "C" fn trap_GetCurrentCmdNumber() -> c_int {
@@ -318,7 +318,7 @@ pub unsafe extern "C" fn trap_GetCurrentCmdNumber() -> c_int {
 }
 
 pub unsafe extern "C" fn trap_GetUserCmd(cmdNumber: c_int, ucmd: *mut usercmd_t) -> qboolean {
-    syscall!(CG_GETUSERCMD as isize, cmdNumber as isize, ucmd as isize) as c_int
+    syscall!(CG_GETUSERCMD as isize, cmdNumber as isize, ucmd as isize) as qboolean
 }
 
 pub unsafe extern "C" fn trap_SetUserCmdValue(stateValue: c_int, sensitivityScale: f32) {
@@ -338,7 +338,7 @@ pub unsafe extern "C" fn trap_MemoryRemaining() -> c_int {
 }
 
 pub unsafe extern "C" fn trap_Key_IsDown(keynum: c_int) -> qboolean {
-    syscall!(CG_KEY_ISDOWN as isize, keynum as isize) as c_int
+    syscall!(CG_KEY_ISDOWN as isize, keynum as isize) as qboolean
 }
 
 pub unsafe extern "C" fn trap_Key_GetCatcher() -> c_int {
@@ -406,7 +406,7 @@ pub unsafe extern "C" fn trap_CIN_SetExtents(handle: c_int, x: c_int, y: c_int, 
 }
 
 pub unsafe extern "C" fn trap_GetEntityToken(buffer: *mut c_char, bufferSize: c_int) -> qboolean {
-    syscall!(CG_GET_ENTITY_TOKEN as isize, buffer as isize, bufferSize as isize) as c_int
+    syscall!(CG_GET_ENTITY_TOKEN as isize, buffer as isize, bufferSize as isize) as qboolean
 }
 
 pub unsafe extern "C" fn trap_R_inPVS(p1: *const vec_t, p2: *const vec_t) -> qboolean {

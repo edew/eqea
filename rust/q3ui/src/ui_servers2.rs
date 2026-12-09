@@ -646,7 +646,7 @@ unsafe fn ArenaServers_Insert(adrstr: *const c_char, info: *const c_char, pingti
     sn.pingtime = pingtime;
     sn.minPing = atoi(Info_ValueForKey(info, c!("minPing")));
     sn.maxPing = atoi(Info_ValueForKey(info, c!("maxPing")));
-    sn.bPB = atoi(Info_ValueForKey(info, c!("punkbuster")));
+    sn.bPB = atoi(Info_ValueForKey(info, c!("punkbuster"))) as qboolean;
 
     /*
     s = Info_ValueForKey( info, "nettype" );

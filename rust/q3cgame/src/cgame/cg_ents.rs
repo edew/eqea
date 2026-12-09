@@ -231,7 +231,7 @@ unsafe fn CG_Speaker(cent: *mut centity_t) {
     trap_S_StartSound(
         null_mut(),
         (*cent).currentState.number,
-        CHAN_ITEM,
+        CHAN_ITEM as c_int,
         cgs.gameSounds[(*cent).currentState.eventParm as usize],
     );
 
@@ -880,7 +880,7 @@ unsafe fn CG_TeamBase_mp(cent: *mut centity_t) {
                     trap_S_StartSound(
                         (*cent).lerpOrigin.as_mut_ptr(),
                         ENTITYNUM_NONE,
-                        CHAN_BODY,
+                        CHAN_BODY as c_int,
                         cgs.media.obeliskRespawnSound,
                     );
                     (*cent).muzzleFlashTime = 1;

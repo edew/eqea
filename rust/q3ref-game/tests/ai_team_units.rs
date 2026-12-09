@@ -220,7 +220,7 @@ mod common {
     /// the entitynum, unused), n inventory (256 ints), m
     /// bot_initmove_t, o output (filled below). Unlisted calls are logged by
     /// number only.
-    fn spec(n: c_int) -> Option<&'static str> {
+    fn spec(n: q3game::gameImport_t) -> Option<&'static str> {
         use q3game as g;
         Some(match n {
             g::G_PRINT | g::G_ERROR => "s",
@@ -412,8 +412,8 @@ mod common {
             3 => 0.0,
             _ => ((h >> 8) % 1000) as f32 / 1000.0,
         };
-        tr.startsolid = ((h >> 40) % 23 == 0) as c_int;
-        tr.allsolid = ((h >> 40) % 23 == 0 && (h >> 45) % 2 == 0) as c_int;
+        tr.startsolid = ((h >> 40) % 23 == 0) as q3game::qboolean;
+        tr.allsolid = ((h >> 40) % 23 == 0 && (h >> 45) % 2 == 0) as q3game::qboolean;
         for k in 0..3 {
             tr.endpos[k] = *start.add(k) + tr.fraction * (*end.add(k) - *start.add(k));
         }
@@ -431,7 +431,7 @@ mod common {
 
     pub unsafe extern "C" fn handler(a: *mut isize) -> isize {
         use q3game as g;
-        let n = *a as c_int;
+        let n = *a as g::gameImport_t;
         let Some(sp) = spec(n) else {
             log(format!("syscall {n}"));
             return 0;
