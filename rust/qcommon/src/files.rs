@@ -1,9 +1,9 @@
 //! files.c: the search path of directories and pk3 files, file handles for
 //! the engine and the virtual machines, and the pure-server checksums.
 //!
-//! Ported as written, quirks included: a streamed handle seeks twice (the
-//! stream seek calls FS_Seek, then FS_Seek seeks again), FS_SV_FOpenFileRead
-//! can leave a cd-path FILE in handle 0, and every match on a dir that is
+//! Ported as written, quirks included: a streamed handle (one opened for
+//! reading by FS_FOpenFileByMode) seeks twice (Unix's Sys_StreamSeek called
+//! FS_Seek, then FS_Seek seeked again), and every match on a dir that is
 //! not .cfg, .menu, .game, a demo or .dat draws a "random" fake checksum:
 //! q_shared.h's random(), a float from 0 to 1, so the checksum is 0 but
 //! once in 32768 draws, when it is 1.
@@ -122,12 +122,7 @@ extern "C" {
     fn Hunk_ClearTempMemory();
     fn S_ClearSoundBuffer();
 
-    fn Sys_BeginStreamedFile(f: FileHandle, readahead: c_int);
-    fn Sys_EndStreamedFile(f: FileHandle);
-    fn Sys_StreamedRead(buffer: *mut c_void, size: c_int, count: c_int, f: FileHandle) -> c_int;
-    fn Sys_StreamSeek(f: FileHandle, offset: c_int, origin: c_int);
     fn Sys_Mkdir(path: *const c_char);
-    fn Sys_DefaultCDPath() -> *mut c_char;
     fn Sys_DefaultInstallPath() -> *mut c_char;
     fn Sys_DefaultHomePath() -> *mut c_char;
     fn Sys_ListFiles(dir: *const c_char, ext: *const c_char, filter: *mut c_char, n: *mut c_int, wantsubs: c_int) -> *mut *mut c_char;
@@ -139,8 +134,6 @@ extern "C" {
     fn Cmd_TokenizeString(text: *const c_char);
     fn Cbuf_AddText(text: *const c_char);
 
-    static mut com_journal: *mut cvar_t;
-    static mut com_journalDataFile: FileHandle;
     static mut com_fullyInitialized: c_int;
 }
 
@@ -211,8 +204,6 @@ static mut fs_debug: *mut cvar_t = null_mut();
 static mut fs_homepath: *mut cvar_t = null_mut();
 static mut fs_basepath: *mut cvar_t = null_mut();
 static mut fs_basegame: *mut cvar_t = null_mut();
-static mut fs_cdpath: *mut cvar_t = null_mut();
-static mut fs_copyfiles: *mut cvar_t = null_mut();
 static mut fs_gamedirvar: *mut cvar_t = null_mut();
 static mut fs_restrict: *mut cvar_t = null_mut();
 static mut fs_searchpaths: *mut SearchPath = null_mut();
@@ -406,10 +397,6 @@ unsafe fn FS_CreatePath(os_path: *mut c_char) -> c_int {
 
 unsafe fn FS_CopyFile(from: *mut c_char, to: *mut c_char) {
     Com_Printf(c!("copy %s to %s\n"), from as *const c_char, to as *const c_char);
-    if !strstr(from, c!("journal.dat")).is_null() || !strstr(from, c!("journaldata.dat")).is_null() {
-        Com_Printf(c!("Ignoring journal files\n"));
-        return;
-    }
     let mut f = fopen(from, c!("rb"));
     if f.is_null() {
         return;
@@ -512,21 +499,9 @@ pub unsafe extern "C" fn FS_SV_FOpenFileRead(filename: *const c_char, fp: *mut F
         }
         fsh[f as usize].file = fopen(os, c!("rb"));
         fsh[f as usize].handle_sync = 0;
-        if fsh[f as usize].file.is_null() {
-            f = 0;
-        }
     }
-    // with f now 0, a file found on the cd path is left in handle 0
     if fsh[f as usize].file.is_null() {
-        os = sv_path((*fs_cdpath).string, filename);
-        if (*fs_debug).integer != 0 {
-            Com_Printf(c!("FS_SV_FOpenFileRead (fs_cdpath) : %s\n"), os as *const c_char);
-        }
-        fsh[f as usize].file = fopen(os, c!("rb"));
-        fsh[f as usize].handle_sync = 0;
-        if fsh[f as usize].file.is_null() {
-            f = 0;
-        }
+        f = 0;
     }
     *fp = f;
     if f != 0 {
@@ -571,9 +546,6 @@ pub unsafe extern "C" fn FS_Rename(from: *const c_char, to: *const c_char) {
 pub unsafe extern "C" fn FS_FCloseFile(f: FileHandle) {
     check_init();
     let h = fh(f);
-    if (*h).streamed != 0 {
-        Sys_EndStreamedFile(f);
-    }
     if (*h).zip_file == 1 {
         unzCloseCurrentFile((*h).file);
         if (*h).unique != 0 {
@@ -835,10 +807,6 @@ pub unsafe extern "C" fn FS_FOpenFileRead(mut filename: *const c_char, file: *mu
                     (*dir).gamedir.as_ptr(),
                 );
             }
-            if (*fs_copyfiles).integer != 0 && Q_stricmp((*dir).path.as_ptr(), (*fs_cdpath).string) == 0 {
-                let copypath = FS_BuildOSPath((*fs_basepath).string, (*dir).gamedir.as_ptr(), filename);
-                FS_CopyFile(netpath, copypath);
-            }
             return FS_filelength(*file);
         }
     }
@@ -854,15 +822,8 @@ pub unsafe extern "C" fn FS_Read2(buffer: *mut c_void, len: c_int, f: FileHandle
     if f == 0 {
         return 0;
     }
-    let h = fh(f);
-    if (*h).streamed != 0 {
-        (*h).streamed = 0;
-        let r = Sys_StreamedRead(buffer, len, 1, f);
-        (*h).streamed = 1;
-        r
-    } else {
-        FS_Read(buffer, len, f)
-    }
+    // a streamed handle's read (Unix's Sys_StreamedRead) was FS_Read too
+    FS_Read(buffer, len, f)
 }
 
 #[no_mangle]
@@ -936,9 +897,10 @@ pub unsafe extern "C" fn FS_Seek(f: FileHandle, offset: c_long, origin: c_int) -
     check_init();
     let h = fh(f);
     if (*h).streamed != 0 {
-        // the stream seek is FS_Seek itself, so the seek below is a second one
+        // Unix's stream seek was FS_Seek itself (with an int offset), so the
+        // seek below is a second one
         (*h).streamed = 0;
-        Sys_StreamSeek(f, offset as c_int, origin);
+        FS_Seek(f, offset as c_int as c_long, origin);
         (*h).streamed = 1;
     }
     if (*h).zip_file == 1 {
@@ -1021,62 +983,16 @@ pub unsafe extern "C" fn FS_ReadFile(qpath: *const c_char, buffer: *mut *mut c_v
     if qpath.is_null() || *qpath == 0 {
         Com_Error(ERR_FATAL, c!("FS_ReadFile with empty name\n"));
     }
-    let journal = |level: c_int| !com_journal.is_null() && (*com_journal).integer == level;
-    let is_config = !strstr(qpath, c!(".cfg")).is_null();
-    let mut len: c_int = 0;
-
-    if is_config && journal(2) {
-        Com_DPrintf(c!("Loading %s from journal file.\n"), qpath);
-        let r = FS_Read(&mut len as *mut c_int as *mut c_void, 4, com_journalDataFile);
-        if r != 4 {
-            if !buffer.is_null() {
-                *buffer = null_mut();
-            }
-            return -1;
-        }
-        if len == 0 {
-            if buffer.is_null() {
-                return 1; // hack for old journal files
-            }
-            *buffer = null_mut();
-            return -1;
-        }
-        if buffer.is_null() {
-            return len;
-        }
-        let buf = Hunk_AllocateTempMemory(len + 1) as *mut u8;
-        *buffer = buf as *mut c_void;
-        let r = FS_Read(buf as *mut c_void, len, com_journalDataFile);
-        if r != len {
-            Com_Error(ERR_FATAL, c!("Read from journalDataFile failed"));
-        }
-        fs_loadCount += 1;
-        fs_loadStack += 1;
-        *buf.add(len as usize) = 0;
-        return len;
-    }
-
     let mut h: FileHandle = 0;
-    len = FS_FOpenFileRead(qpath, &mut h, 0);
+    let len = FS_FOpenFileRead(qpath, &mut h, 0);
     if h == 0 {
         if !buffer.is_null() {
             *buffer = null_mut();
-        }
-        if is_config && journal(1) {
-            Com_DPrintf(c!("Writing zero for %s to journal file.\n"), qpath);
-            len = 0;
-            FS_Write(&len as *const c_int as *const c_void, 4, com_journalDataFile);
-            FS_Flush(com_journalDataFile);
         }
         return -1;
     }
 
     if buffer.is_null() {
-        if is_config && journal(1) {
-            Com_DPrintf(c!("Writing len for %s to journal file.\n"), qpath);
-            FS_Write(&len as *const c_int as *const c_void, 4, com_journalDataFile);
-            FS_Flush(com_journalDataFile);
-        }
         FS_FCloseFile(h);
         return len;
     }
@@ -1088,13 +1004,6 @@ pub unsafe extern "C" fn FS_ReadFile(qpath: *const c_char, buffer: *mut *mut c_v
     FS_Read(buf as *mut c_void, len, h);
     *buf.add(len as usize) = 0;
     FS_FCloseFile(h);
-
-    if is_config && journal(1) {
-        Com_DPrintf(c!("Writing %s to journal file.\n"), qpath);
-        FS_Write(&len as *const c_int as *const c_void, 4, com_journalDataFile);
-        FS_Write(buf as *const c_void, len, com_journalDataFile);
-        FS_Flush(com_journalDataFile);
-    }
     len
 }
 
@@ -1408,7 +1317,7 @@ unsafe fn Sys_CountFileList(mut list: *mut *mut c_char) -> usize {
     i
 }
 
-unsafe fn Sys_ConcatenateFileLists(lists: [*mut *mut c_char; 3]) -> *mut *mut c_char {
+unsafe fn Sys_ConcatenateFileLists(lists: [*mut *mut c_char; 2]) -> *mut *mut c_char {
     let total: usize = lists.iter().map(|&l| Sys_CountFileList(l)).sum();
     let cat = Z_Malloc(((total + 1) * std::mem::size_of::<*mut c_char>()) as c_int) as *mut *mut c_char;
     let mut dst = cat;
@@ -1431,7 +1340,7 @@ unsafe fn Sys_ConcatenateFileLists(lists: [*mut *mut c_char; 3]) -> *mut *mut c_
     cat
 }
 
-/// Whether a directory under one of the three paths holds a .pk3.
+/// Whether a directory under the base or home path holds a .pk3.
 unsafe fn has_paks(base: *const c_char, name: *const c_char) -> bool {
     let path = FS_BuildOSPath(base, name, c!(""));
     let mut n_paks = 0;
@@ -1451,8 +1360,7 @@ pub unsafe extern "C" fn FS_GetModList(mut listbuf: *mut c_char, bufsize: c_int)
 
     let p_files0 = Sys_ListFiles((*fs_homepath).string, null_mut(), null_mut(), &mut dummy, 1);
     let p_files1 = Sys_ListFiles((*fs_basepath).string, null_mut(), null_mut(), &mut dummy, 1);
-    let p_files2 = Sys_ListFiles((*fs_cdpath).string, null_mut(), null_mut(), &mut dummy, 1);
-    let p_files = Sys_ConcatenateFileLists([p_files0, p_files1, p_files2]);
+    let p_files = Sys_ConcatenateFileLists([p_files0, p_files1]);
     let n_potential = Sys_CountFileList(p_files);
 
     for i in 0..n_potential {
@@ -1471,7 +1379,6 @@ pub unsafe extern "C" fn FS_GetModList(mut listbuf: *mut c_char, bufsize: c_int)
         }
         if Q_stricmp(name, c!("baseq3")) != 0 && Q_stricmpn(name, c!("."), 1) != 0 {
             let found = has_paks((*fs_basepath).string, name)
-                || has_paks((*fs_cdpath).string, name)
                 || has_paks((*fs_homepath).string, name);
             if found {
                 let n_len = strlen(name) as c_int + 1;
@@ -1804,9 +1711,6 @@ unsafe fn FS_ReorderPurePaks() {
 }
 
 unsafe fn add_three(game: *const c_char) {
-    if *(*fs_cdpath).string != 0 {
-        FS_AddGameDirectory((*fs_cdpath).string, game);
-    }
     if *(*fs_basepath).string != 0 {
         FS_AddGameDirectory((*fs_basepath).string, game);
     }
@@ -1819,8 +1723,6 @@ unsafe fn FS_Startup(game_name: *const c_char) {
     Com_Printf(c!("----- FS_Startup -----\n"));
 
     fs_debug = Cvar_Get(c!("fs_debug"), c!("0"), 0);
-    fs_copyfiles = Cvar_Get(c!("fs_copyfiles"), c!("0"), CVAR_INIT);
-    fs_cdpath = Cvar_Get(c!("fs_cdpath"), Sys_DefaultCDPath(), CVAR_INIT);
     fs_basepath = Cvar_Get(c!("fs_basepath"), Sys_DefaultInstallPath(), CVAR_INIT);
     fs_basegame = Cvar_Get(c!("fs_basegame"), c!(""), CVAR_INIT);
     let mut home_path: *const c_char = Sys_DefaultHomePath();
@@ -1831,11 +1733,8 @@ unsafe fn FS_Startup(game_name: *const c_char) {
     fs_gamedirvar = Cvar_Get(c!("fs_game"), c!(""), CVAR_INIT | CVAR_SYSTEMINFO);
     fs_restrict = Cvar_Get(c!("fs_restrict"), c!(""), CVAR_INIT);
 
-    // the first two the same as add_three's, then home only if it differs
-    // from a non-empty base path
-    if *(*fs_cdpath).string != 0 {
-        FS_AddGameDirectory((*fs_cdpath).string, game_name);
-    }
+    // the base path as add_three adds it, then home only if it differs from
+    // a non-empty base path
     if *(*fs_basepath).string != 0 {
         FS_AddGameDirectory((*fs_basepath).string, game_name);
     }
@@ -2111,11 +2010,9 @@ pub unsafe extern "C" fn FS_PureServerSetReferencedPaks(pak_sums: *const c_char,
 
 #[no_mangle]
 pub unsafe extern "C" fn FS_InitFilesystem() {
-    Com_StartupVariable(c!("fs_cdpath"));
     Com_StartupVariable(c!("fs_basepath"));
     Com_StartupVariable(c!("fs_homepath"));
     Com_StartupVariable(c!("fs_game"));
-    Com_StartupVariable(c!("fs_copyfiles"));
     Com_StartupVariable(c!("fs_restrict"));
 
     FS_Startup(BASEGAME);
@@ -2204,7 +2101,6 @@ pub unsafe extern "C" fn FS_FOpenFileByMode(qpath: *const c_char, f: *mut FileHa
         (*h).file_size = r;
         (*h).streamed = 0;
         if mode == FS_READ {
-            Sys_BeginStreamedFile(*f, 0x4000);
             (*h).streamed = 1;
         }
     }
@@ -2259,8 +2155,6 @@ pub unsafe fn reset_for_tests() {
     fs_homepath = null_mut();
     fs_basepath = null_mut();
     fs_basegame = null_mut();
-    fs_cdpath = null_mut();
-    fs_copyfiles = null_mut();
     fs_gamedirvar = null_mut();
     fs_restrict = null_mut();
     fs_readCount = 0;

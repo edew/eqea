@@ -66,8 +66,6 @@ pub const NA_BAD: u32 = 1;
 pub const NA_LOOPBACK: u32 = 2;
 pub const NA_BROADCAST: u32 = 3;
 pub const NA_IP: u32 = 4;
-pub const NA_IPX: u32 = 5;
-pub const NA_BROADCAST_IPX: u32 = 6;
 
 pub const NS_CLIENT: u32 = 0;
 pub const NS_SERVER: u32 = 1;
@@ -409,9 +407,6 @@ pub unsafe extern "C" fn NET_CompareBaseAdr(a: netadr_t, b: netadr_t) -> c_int {
     if a.type_ == NA_IP {
         return (a.ip == b.ip) as c_int;
     }
-    if a.type_ == NA_IPX {
-        return (a.ipx == b.ipx) as c_int;
-    }
     Com_Printf(c!("NET_CompareBaseAdr: bad address type\n"));
     0
 }
@@ -470,9 +465,6 @@ pub unsafe extern "C" fn NET_CompareAdr(a: netadr_t, b: netadr_t) -> c_int {
     }
     if a.type_ == NA_IP {
         return (a.ip == b.ip && a.port == b.port) as c_int;
-    }
-    if a.type_ == NA_IPX {
-        return (a.ipx == b.ipx && a.port == b.port) as c_int;
     }
     Com_Printf(c!("NET_CompareAdr: bad address type\n"));
     0

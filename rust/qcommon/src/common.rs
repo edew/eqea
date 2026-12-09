@@ -1,6 +1,6 @@
 #![allow(non_snake_case, non_upper_case_globals, non_camel_case_types, clippy::missing_safety_doc)]
 //! common.c: console output and errors, the command line, the zone and
-//! hunk allocators, events and journaling, Com_Init and Com_Frame.
+//! hunk allocators, events, Com_Init and Com_Frame.
 //!
 //! Ported line for line. Differences from the C, all at bounds the C
 //! overruns:
@@ -45,7 +45,6 @@ pub const ERR_FATAL: c_int = 0;
 pub const ERR_DROP: c_int = 1;
 pub const ERR_SERVERDISCONNECT: c_int = 2;
 pub const ERR_DISCONNECT: c_int = 3;
-pub const ERR_NEED_CD: c_int = 4;
 
 const CVAR_ARCHIVE: c_int = 1;
 const CVAR_SERVERINFO: c_int = 4;
@@ -122,7 +121,6 @@ extern "C" {
     fn CL_ConsolePrint(txt: *mut c_char);
     fn CL_Disconnect(show_main_menu: c_int);
     fn CL_FlushMemory();
-    fn CL_CDDialog();
     fn CL_Shutdown();
     fn CL_Init();
     fn CL_Frame(msec: c_int);
@@ -191,12 +189,6 @@ pub static mut demo_protocols: [c_int; 4] = [66, 67, 68, 0];
 static mut abortframe: JmpBuf = JmpBuf::new();
 
 static mut logfile: FileHandle = 0;
-/// events are written here
-#[no_mangle]
-pub static mut com_journalFile: FileHandle = 0;
-/// config files are written here
-#[no_mangle]
-pub static mut com_journalDataFile: FileHandle = 0;
 
 #[no_mangle]
 pub static mut com_viewlog: *mut cvar_t = null_mut();
@@ -213,6 +205,8 @@ pub static mut com_fixedtime: *mut cvar_t = null_mut();
 /// 0.0 to 1.0, simulated packet drops
 #[no_mangle]
 pub static mut com_dropsim: *mut cvar_t = null_mut();
+/// Unused: journaling is gone. Kept until q3cl's and q3sv's tests stop
+/// setting it.
 #[no_mangle]
 pub static mut com_journal: *mut cvar_t = null_mut();
 #[no_mangle]
@@ -411,7 +405,7 @@ unsafe extern "C" fn com_error_v(mut code: c_int, fmt: *const c_char, ap: VaList
 
     vsnprintf(message, MAXPRINTMSG, fmt, ap);
 
-    if code != ERR_DISCONNECT && code != ERR_NEED_CD {
+    if code != ERR_DISCONNECT {
         Cvar_Set(c!("com_errorMessage"), message);
     }
 
@@ -426,17 +420,6 @@ unsafe extern "C" fn com_error_v(mut code: c_int, fmt: *const c_char, ap: VaList
         CL_Disconnect(1);
         CL_FlushMemory();
         com_errorEntered = 0;
-        longjmp_abortframe(addr_of!(abortframe));
-    } else if code == ERR_NEED_CD {
-        SV_Shutdown(c!("Server didn't have CD\n"));
-        if !com_cl_running.is_null() && cv(com_cl_running).integer != 0 {
-            CL_Disconnect(1);
-            CL_FlushMemory();
-            com_errorEntered = 0;
-            CL_CDDialog();
-        } else {
-            Com_Printf(c!("Server didn't have CD\n"));
-        }
         longjmp_abortframe(addr_of!(abortframe));
     } else {
         CL_Shutdown();
@@ -1391,9 +1374,9 @@ unsafe fn hunk_log(title: *const c_char) {
 #[no_mangle]
 pub unsafe extern "C" fn Com_InitHunkMemory() {
     // make sure the file system has allocated and "not" freed any temp
-    // blocks; this allows the config and product id files ( journal files
-    // too ) to be loaded by the file system without redunant routines in
-    // the file system utilizing different memory systems
+    // blocks; this allows the config and product id files to be loaded by
+    // the file system without redunant routines in the file system
+    // utilizing different memory systems
     if FS_LoadStack() != 0 {
         Com_Error(ERR_FATAL, c!("Hunk initialization failed. File system load stack not zero"));
     }
@@ -1534,9 +1517,9 @@ pub unsafe extern "C" fn Hunk_Alloc(mut size: c_int, preference: c_int) -> *mut 
 #[no_mangle]
 pub unsafe extern "C" fn Hunk_AllocateTempMemory(mut size: c_int) -> *mut c_void {
     // return a Z_Malloc'd block if the hunk has not been initialized; this
-    // allows the config and product id files ( journal files too ) to be
-    // loaded by the file system without redunant routines in the file
-    // system utilizing different memory systems
+    // allows the config and product id files to be loaded by the file
+    // system without redunant routines in the file system utilizing
+    // different memory systems
     if s_hunkData.is_null() {
         return Z_Malloc(size);
     }
@@ -1573,9 +1556,9 @@ pub unsafe extern "C" fn Hunk_AllocateTempMemory(mut size: c_int) -> *mut c_void
 #[no_mangle]
 pub unsafe extern "C" fn Hunk_FreeTempMemory(buf: *mut c_void) {
     // free with Z_Free if the hunk has not been initialized; this allows
-    // the config and product id files ( journal files too ) to be loaded by
-    // the file system without redunant routines in the file system
-    // utilizing different memory systems
+    // the config and product id files to be loaded by the file system
+    // without redunant routines in the file system utilizing different
+    // memory systems
     if s_hunkData.is_null() {
         Z_Free(buf);
         return;
@@ -1614,10 +1597,7 @@ pub unsafe extern "C" fn Hunk_ClearTempMemory() {
 /*
 ===================================================================
 
-EVENTS AND JOURNALING
-
-In addition to these events, .cfg files are also copied to the
-journaled file
+EVENTS
 ===================================================================
 */
 
@@ -1627,69 +1607,8 @@ static mut com_pushedEventsTail: c_int = 0;
 static mut com_pushedEvents: [sysEvent_t; MAX_PUSHED_EVENTS] = unsafe { std::mem::zeroed() };
 
 #[no_mangle]
-pub unsafe extern "C" fn Com_InitJournaling() {
-    Com_StartupVariable(c!("journal"));
-    com_journal = Cvar_Get(c!("journal"), c!("0"), CVAR_INIT);
-    if cv(com_journal).integer == 0 {
-        return;
-    }
-
-    if cv(com_journal).integer == 1 {
-        Com_Printf(c!("Journaling events\n"));
-        com_journalFile = FS_FOpenFileWrite(c!("journal.dat"));
-        com_journalDataFile = FS_FOpenFileWrite(c!("journaldata.dat"));
-    } else if cv(com_journal).integer == 2 {
-        Com_Printf(c!("Replaying journaled events\n"));
-        FS_FOpenFileRead(c!("journal.dat"), addr_of_mut!(com_journalFile), 1);
-        FS_FOpenFileRead(c!("journaldata.dat"), addr_of_mut!(com_journalDataFile), 1);
-    }
-
-    if com_journalFile == 0 || com_journalDataFile == 0 {
-        Cvar_Set(c!("com_journal"), c!("0"));
-        com_journalFile = 0;
-        com_journalDataFile = 0;
-        Com_Printf(c!("Couldn't open journal files\n"));
-    }
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn Com_GetRealEvent() -> sysEvent_t {
-    let mut ev: sysEvent_t;
-    let size = std::mem::size_of::<sysEvent_t>() as c_int;
-
-    // either get an event from the system or the journal file
-    if cv(com_journal).integer == 2 {
-        ev = std::mem::zeroed();
-        let r = FS_Read(&mut ev as *mut sysEvent_t as *mut c_void, size, com_journalFile);
-        if r != size {
-            Com_Error(ERR_FATAL, c!("Error reading from journal file"));
-        }
-        if ev.evPtrLength != 0 {
-            ev.evPtr = Z_Malloc(ev.evPtrLength);
-            let r = FS_Read(ev.evPtr, ev.evPtrLength, com_journalFile);
-            if r != ev.evPtrLength {
-                Com_Error(ERR_FATAL, c!("Error reading from journal file"));
-            }
-        }
-    } else {
-        ev = Sys_GetEvent();
-
-        // write the journal value out if needed
-        if cv(com_journal).integer == 1 {
-            let r = FS_Write(&ev as *const sysEvent_t as *const c_void, size, com_journalFile);
-            if r != size {
-                Com_Error(ERR_FATAL, c!("Error writing to journal file"));
-            }
-            if ev.evPtrLength != 0 {
-                let r = FS_Write(ev.evPtr, ev.evPtrLength, com_journalFile);
-                if r != ev.evPtrLength {
-                    Com_Error(ERR_FATAL, c!("Error writing to journal file"));
-                }
-            }
-        }
-    }
-
-    ev
+    Sys_GetEvent()
 }
 
 #[no_mangle]
@@ -1843,7 +1762,7 @@ pub unsafe extern "C" fn Com_EventLoop() -> c_int {
     }
 }
 
-/// Can be used for profiling, but will be journaled accurately
+/// Can be used for profiling
 #[no_mangle]
 pub unsafe extern "C" fn Com_Milliseconds() -> c_int {
     // get events and push them until we get a null event with the current
@@ -2019,8 +1938,6 @@ unsafe fn com_init_body(command_line: *mut c_char) {
     CL_InitKeyCommands();
 
     FS_InitFilesystem();
-
-    Com_InitJournaling();
 
     Cbuf_AddText(c!("exec default.cfg\n"));
 
@@ -2389,11 +2306,6 @@ pub unsafe extern "C" fn Com_Shutdown() {
     if logfile != 0 {
         FS_FCloseFile(logfile);
         logfile = 0;
-    }
-
-    if com_journalFile != 0 {
-        FS_FCloseFile(com_journalFile);
-        com_journalFile = 0;
     }
 }
 

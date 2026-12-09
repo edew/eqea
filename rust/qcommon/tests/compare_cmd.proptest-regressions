@@ -7,3 +7,4 @@
 cc da606fd8cf15b88367363a708823a756723ab003cb0acdcfec571790a748bf51 # shrinks to ops = [AddText([128]), Vstr]
 cc 4b84bc74f5e44f6501ac3ceb5cd764e31e7c22944404900a6c09d7d5e4afd46d # shrinks to ops = [ExecText(1, [34, 59]), Vstr]
 cc d9f924feb74fa59f8548fb8bfa261c3d7a41ac770ffe749942dfa4c471ebcdd7 # shrinks to ops = [AddText([119, 97, 105, 116, 32, 50]), Execute, Vstr]
+cc 187a87196d1dcdf9a1f1eecc87eadc4725c6228eada03c87e4169fafad99a509 # shrinks to ops = [AddText([99, 118, 97, 114, 108, 105, 115, 116, 32]), Execute]

@@ -29,8 +29,8 @@ void ref_fs_reset( void ) {
 	fs_numServerReferencedPaks = 0;
 	fs_reordered = qfalse;
 	fs_gamedir[0] = 0;
-	fs_debug = fs_homepath = fs_basepath = fs_basegame = fs_cdpath = NULL;
-	fs_copyfiles = fs_gamedirvar = fs_restrict = NULL;
+	fs_debug = fs_homepath = fs_basepath = fs_basegame = NULL;
+	fs_gamedirvar = fs_restrict = NULL;
 	fs_readCount = fs_loadCount = fs_loadStack = fs_packFiles = 0;
 	fs_fakeChkSum = 0;
 	fs_checksumFeed = 0;

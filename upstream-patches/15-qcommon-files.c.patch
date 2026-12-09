@@ -1,0 +1,124 @@
+--- a/code/qcommon/files.c
++++ b/code/qcommon/files.c
+@@ -251,8 +251,6 @@
+ static	cvar_t		*fs_homepath;
+ static	cvar_t		*fs_basepath;
+ static	cvar_t		*fs_basegame;
+-static	cvar_t		*fs_cdpath;
+-static	cvar_t		*fs_copyfiles;
+ static	cvar_t		*fs_gamedirvar;
+ static	cvar_t		*fs_restrict;
+ static	searchpath_t	*fs_searchpaths;
+@@ -717,21 +715,7 @@
+   }
+ 
+ 	if (!fsh[f].handleFiles.file.o) {
+-    // search cd path
+-    ospath = FS_BuildOSPath( fs_cdpath->string, filename, "" );
+-    ospath[strlen(ospath)-1] = '\0';
+-
+-    if (fs_debug->integer)
+-    {
+-      Com_Printf( "FS_SV_FOpenFileRead (fs_cdpath) : %s\n", ospath );
+-    }
+-
+-	  fsh[f].handleFiles.file.o = fopen( ospath, "rb" );
+-	  fsh[f].handleSync = qfalse;
+-
+-	  if( !fsh[f].handleFiles.file.o ) {
+-	    f = 0;
+-	  }
++	  f = 0;
+   }
+   
+ 	*fp = f;
+@@ -1201,15 +1185,6 @@
+ 					dir->path, dir->gamedir );
+ 			}
+ 
+-			// if we are getting it from the cdpath, optionally copy it
+-			//  to the basepath
+-			if ( fs_copyfiles->integer && !Q_stricmp( dir->path, fs_cdpath->string ) ) {
+-				char	*copypath;
+-
+-				copypath = FS_BuildOSPath( fs_basepath->string, dir->gamedir, filename );
+-				FS_CopyFile( netpath, copypath );
+-			}
+-
+ 			return FS_filelength (*file);
+ 		}		
+ 	}
+@@ -2130,7 +2105,6 @@
+ 
+   pFiles0 = Sys_ListFiles( fs_homepath->string, NULL, NULL, &dummy, qtrue );
+   pFiles1 = Sys_ListFiles( fs_basepath->string, NULL, NULL, &dummy, qtrue );
+-  pFiles2 = Sys_ListFiles( fs_cdpath->string, NULL, NULL, &dummy, qtrue );
+   // we searched for mods in the three paths
+   // it is likely that we have duplicate names now, which we will cleanup below
+   pFiles = Sys_ConcatenateFileLists( pFiles0, pFiles1, pFiles2 );
+@@ -2166,14 +2140,6 @@
+       pPaks = Sys_ListFiles(path, ".pk3", NULL, &nPaks, qfalse); 
+       Sys_FreeFileList( pPaks ); // we only use Sys_ListFiles to check wether .pk3 files are present
+ 
+-      /* Try on cd path */
+-      if( nPaks <= 0 ) {
+-        path = FS_BuildOSPath( fs_cdpath->string, name, "" );
+-        nPaks = 0;
+-        pPaks = Sys_ListFiles( path, ".pk3", NULL, &nPaks, qfalse );
+-        Sys_FreeFileList( pPaks );
+-      }
+-
+       /* try on home path */
+       if ( nPaks <= 0 )
+       {
+@@ -2744,8 +2710,6 @@
+ 	Com_Printf( "----- FS_Startup -----\n" );
+ 
+ 	fs_debug = Cvar_Get( "fs_debug", "0", 0 );
+-	fs_copyfiles = Cvar_Get( "fs_copyfiles", "0", CVAR_INIT );
+-	fs_cdpath = Cvar_Get ("fs_cdpath", Sys_DefaultCDPath(), CVAR_INIT );
+ 	fs_basepath = Cvar_Get ("fs_basepath", Sys_DefaultInstallPath(), CVAR_INIT );
+ 	fs_basegame = Cvar_Get ("fs_basegame", "", CVAR_INIT );
+   homePath = Sys_DefaultHomePath();
+@@ -2757,9 +2721,6 @@
+ 	fs_restrict = Cvar_Get ("fs_restrict", "", CVAR_INIT );
+ 
+ 	// add search path elements in reverse priority order
+-	if (fs_cdpath->string[0]) {
+-		FS_AddGameDirectory( fs_cdpath->string, gameName );
+-	}
+ 	if (fs_basepath->string[0]) {
+ 		FS_AddGameDirectory( fs_basepath->string, gameName );
+ 	}
+@@ -2771,9 +2732,6 @@
+         
+ 	// check for additional base game so mods can be based upon other mods
+ 	if ( fs_basegame->string[0] && !Q_stricmp( gameName, BASEGAME ) && Q_stricmp( fs_basegame->string, gameName ) ) {
+-		if (fs_cdpath->string[0]) {
+-			FS_AddGameDirectory(fs_cdpath->string, fs_basegame->string);
+-		}
+ 		if (fs_basepath->string[0]) {
+ 			FS_AddGameDirectory(fs_basepath->string, fs_basegame->string);
+ 		}
+@@ -2784,9 +2742,6 @@
+ 
+ 	// check for additional game folder for mods
+ 	if ( fs_gamedirvar->string[0] && !Q_stricmp( gameName, BASEGAME ) && Q_stricmp( fs_gamedirvar->string, gameName ) ) {
+-		if (fs_cdpath->string[0]) {
+-			FS_AddGameDirectory(fs_cdpath->string, fs_gamedirvar->string);
+-		}
+ 		if (fs_basepath->string[0]) {
+ 			FS_AddGameDirectory(fs_basepath->string, fs_gamedirvar->string);
+ 		}
+@@ -3244,11 +3199,9 @@
+ 	// we have to specially handle this, because normal command
+ 	// line variable sets don't happen until after the filesystem
+ 	// has already been initialized
+-	Com_StartupVariable( "fs_cdpath" );
+ 	Com_StartupVariable( "fs_basepath" );
+ 	Com_StartupVariable( "fs_homepath" );
+ 	Com_StartupVariable( "fs_game" );
+-	Com_StartupVariable( "fs_copyfiles" );
+ 	Com_StartupVariable( "fs_restrict" );
+ 
+ 	// try to start up normally

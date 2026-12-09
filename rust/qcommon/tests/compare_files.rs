@@ -1,5 +1,5 @@
 //! files.rs against the original files.c (crate q3ref). Each case builds
-//! the same game tree twice, base, home and cd paths with loose files,
+//! the same game tree twice, base and home paths with loose files,
 //! pk3s and a mod, starts each file system on its own copy and runs a
 //! random sequence of opens, reads, seeks, writes, renames, listings,
 //! pure-server calls, restarts and console commands on both. They must
@@ -86,13 +86,11 @@ struct Tree {
     base: Vec<(String, Vec<u8>)>,
     base_paks: Vec<Pk3>,
     home: Option<Vec<(String, Vec<u8>)>>, // None: home is the base path
-    cd: Option<Vec<(String, Vec<u8>)>>,
     mod_paks: Vec<Pk3>,
     mod_desc: Option<Vec<u8>>,
     game: u8,     // 0 none, 1 mymod, 2 missing mod
     basegame: u8, // 0 none, 1 mymod
     restricted: u8, // 0 no, 1 no productid.txt, 2 fs_restrict 1
-    copyfiles: bool,
     debug: bool,
 }
 
@@ -135,22 +133,19 @@ fn tree() -> impl Strategy<Value = Tree> {
         files(),
         proptest::collection::vec(pk3(), 0..4),
         prop_oneof![Just(None), files().prop_map(Some)],
-        prop_oneof![2 => Just(None), 1 => files().prop_map(Some)],
         proptest::collection::vec(pk3(), 0..2),
         prop_oneof![Just(None), proptest::collection::vec(any::<u8>(), 0..80).prop_map(Some)],
-        (0u8..3, 0u8..2, prop_oneof![6 => Just(0u8), 1 => 1u8..3], any::<bool>(), any::<bool>()),
+        (0u8..3, 0u8..2, prop_oneof![6 => Just(0u8), 1 => 1u8..3], any::<bool>()),
     )
-        .prop_map(|(base, base_paks, home, cd, mod_paks, mod_desc, (game, basegame, restricted, copyfiles, debug))| Tree {
+        .prop_map(|(base, base_paks, home, mod_paks, mod_desc, (game, basegame, restricted, debug))| Tree {
             base,
             base_paks,
             home,
-            cd,
             mod_paks,
             mod_desc,
             game,
             basegame,
             restricted,
-            copyfiles,
             debug,
         })
 }
@@ -400,13 +395,6 @@ fn build(root: &Path, t: &Tree) {
         std::fs::create_dir_all(home.join("baseq3")).unwrap();
         for (n, d) in h {
             put(&home.join("baseq3"), n, d);
-        }
-    }
-    if let Some(c) = &t.cd {
-        let cd = root.join("cd");
-        std::fs::create_dir_all(cd.join("baseq3")).unwrap();
-        for (n, d) in c {
-            put(&cd.join("baseq3"), n, d);
         }
     }
     let modroot = if t.home.is_some() { root.join("home") } else { base.clone() };
@@ -1016,12 +1004,8 @@ fn check(t: &Tree, ops: &[Op]) -> Result<(), TestCaseError> {
             let home = if t.home.is_some() { r.join("home") } else { r.join("base") };
             set(c, "fs_basepath", r.join("base").display().to_string().as_bytes());
             set(c, "fs_homepath", home.display().to_string().as_bytes());
-            if t.cd.is_some() {
-                set(c, "fs_cdpath", r.join("cd").display().to_string().as_bytes());
-            }
             set(c, "fs_game", [&b""[..], b"mymod", b"nomod"][t.game as usize]);
             set(c, "fs_basegame", [&b""[..], b"mymod"][t.basegame as usize]);
-            set(c, "fs_copyfiles", if t.copyfiles { b"1" } else { b"0" });
             set(c, "fs_debug", if t.debug { b"1" } else { b"0" });
             if t.restricted == 2 {
                 set(c, "fs_restrict", b"1");

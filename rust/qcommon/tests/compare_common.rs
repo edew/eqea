@@ -750,7 +750,8 @@ fn ra(a: &netadr_t) -> RefNetadr {
 }
 
 fn adr() -> impl Strategy<Value = netadr_t> {
-    (prop_oneof![4 => 0u32..7, 1 => any::<u32>()], prop_oneof![any::<[u8; 4]>(), Just([127, 0, 0, 1])], any::<[u8; 10]>(), prop_oneof![any::<u16>(), Just(0x386d)])
+    // no IPX (types 5 and 6): the port has none
+    (prop_oneof![4 => 0u32..5, 1 => any::<u32>().prop_filter("IPX", |t| !(5..=6).contains(t))], prop_oneof![any::<[u8; 4]>(), Just([127, 0, 0, 1])], any::<[u8; 10]>(), prop_oneof![any::<u16>(), Just(0x386d)])
         .prop_map(|(t, ip, ipx, port)| netadr_t { type_: t, ip, ipx, port })
 }
 

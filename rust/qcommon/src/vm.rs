@@ -415,7 +415,7 @@ pub unsafe extern "C" fn VM_Create(module: *const c_char, systemCalls: SystemCal
 
     // never allow dll loading with a demo
     if interpret == VMI_NATIVE && Cvar_VariableValue(c!("fs_restrict")) != 0.0 {
-        interpret = VMI_COMPILED;
+        interpret = VMI_BYTECODE;
     }
 
     if interpret == VMI_NATIVE {
@@ -470,8 +470,7 @@ pub unsafe extern "C" fn VM_Create(module: *const c_char, systemCalls: SystemCal
     // copy or compile the instructions
     (*vm).codeLength = h.codeLength;
 
-    // NO_VM_COMPILED: always interpreted
-    (*vm).compiled = 0;
+    // no bytecode compiler on x64: always interpreted (vm->compiled stays 0)
     VM_PrepareInterpreter(vm, header);
 
     // free the original file
@@ -618,11 +617,7 @@ pub unsafe extern "C" fn VM_VmInfo_f() {
             Com_Printf(c!("native\n"));
             continue;
         }
-        if vm.compiled != 0 {
-            Com_Printf(c!("compiled on load\n"));
-        } else {
-            Com_Printf(c!("interpreted\n"));
-        }
+        Com_Printf(c!("interpreted\n"));
         Com_Printf(c!("    code length : %7i\n"), vm.codeLength);
         Com_Printf(c!("    table length: %7i\n"), vm.instructionPointersLength);
         Com_Printf(c!("    data length : %7i\n"), vm.dataMask + 1);
