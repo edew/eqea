@@ -318,6 +318,38 @@ fn f(v: &[f32]) -> Vec<u32> {
     v.iter().map(|x| nb(*x)).collect()
 }
 
+fn nb3(v: &mut [f32; 3]) {
+    for x in v.iter_mut() {
+        *x = f32::from_bits(nb(*x));
+    }
+}
+
+/// An entityState_t with every NaN of its float fields as one NaN, as nb:
+/// a mover whose angles are NaN (TR_SINE with trDuration 0 divides by 0)
+/// rotates its riders through AngleVectors and G_RotatePoint, whose sums
+/// of NaNs give the NaN of whichever operand the compiler put first (gcc
+/// -O2 and rustc commute addss differently), so only "a NaN" is the C's.
+fn es_nb(s: &g::entityState_t) -> g::entityState_t {
+    let mut c = *s;
+    for v in [&mut c.pos.trBase, &mut c.pos.trDelta, &mut c.apos.trBase, &mut c.apos.trDelta] {
+        nb3(v);
+    }
+    for v in [&mut c.origin, &mut c.origin2, &mut c.angles, &mut c.angles2] {
+        nb3(v);
+    }
+    c
+}
+
+/// An entityShared_t's float fields as es_nb.
+fn r_nb(r: &g::entityShared_t) -> g::entityShared_t {
+    let mut c = *r;
+    c.s = es_nb(&r.s);
+    for v in [&mut c.mins, &mut c.maxs, &mut c.absmin, &mut c.absmax, &mut c.currentOrigin, &mut c.currentAngles] {
+        nb3(v);
+    }
+    c
+}
+
 /// Everything g_mover.c & co. touch in an entity, pointers as names.
 unsafe fn snapshot(side: usize, i: usize) -> String {
     let s = &sides()[side];
@@ -343,8 +375,8 @@ unsafe fn snapshot(side: usize, i: usize) -> String {
          speed {:x} wait {:x} random {:x} movedir {:?} nextthink {} damage {} takedamage {} count {} health {} \
          noise {} timestamp {} fly {} parent {} nextTrain {} enemy {} activator {} teamchain {} \
          think {} reached {} blocked {} touch {} use {} die {}\n client {}",
-        bytes(&e.s),
-        bytes(&e.r),
+        bytes(&es_nb(&e.s)),
+        bytes(&r_nb(&e.r)),
         e.inuse,
         cstr(e.classname as isize),
         e.flags,
@@ -382,6 +414,61 @@ unsafe fn snapshot(side: usize, i: usize) -> String {
         fp(e.die.map(|x| x as usize)),
         cl
     )
+}
+
+/// G_RunMover on the subject and its team (run_mover).
+fn run_mover_case(lc: &LevelCase, ents: &[EntCase], team: bool) -> Result<(), TestCaseError> {
+    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    init();
+    let nm = names(ents.len());
+    unsafe {
+        setup(lc, ents, &nm);
+        make_team(ents.len(), team);
+        run("G_RunMover", lc, ents.len(), |s| {
+            let f: EntFn = s.m.func("G_RunMover");
+            f(s.ents.add(SUBJECT));
+            String::new()
+        })
+    }
+}
+
+/// run_mover's case of a full-suite run: a TR_LINEAR_STOP mover whose
+/// angles are TR_SINE with trDuration 0 (0/0: NaN angles) carries an
+/// entity standing on it. Rotating the rider by NaN angles left NaNs in
+/// its pos.trBase whose sign bits differ (the C's +NaN, the Rust's -NaN in
+/// trBase[2]); es_nb compares them as NaNs.
+#[test]
+fn run_mover_nan_rider() {
+    let lc = LevelCase { time: 0, previous: 0, gravity: 800.0, vars: vec![], bbox: [0.0; 6], trace_seed: 3783562542570, rand_seed: 0 };
+    let ent = |tr_type, tr_duration, ground, physics| EntCase {
+        origin: [0.0; 3],
+        angles: [0.0; 3],
+        speed: 0.0,
+        wait: 0.0,
+        random: 0.0,
+        spawnflags: 0,
+        damage: 0,
+        health: 0,
+        count: 0,
+        flags: 0,
+        mover_state: 0,
+        tr_type,
+        tr_time: 0,
+        tr_duration,
+        pos1: [0.0; 3],
+        pos2: [0.0; 3],
+        eflags: 0,
+        etype: 0,
+        ground,
+        has_target: false,
+        has_targetname: false,
+        client: false,
+        client_origin: [0.0; 3],
+        delta_yaw: 0,
+        physics,
+    };
+    let ents = [ent(3, -1, -1, false), ent(0, 0, SUBJECT as i32, true)];
+    run_mover_case(&lc, &ents, false).unwrap();
 }
 
 /// A random entity: what the map's spawn fields and earlier play could
@@ -859,18 +946,7 @@ proptest! {
     /// push and back-out.
     #[test]
     fn run_mover(lc in level_case(), ents in prop::collection::vec(ent_case(), 1..5), team in any::<bool>()) {
-        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        init();
-        let nm = names(ents.len());
-        unsafe {
-            setup(&lc, &ents, &nm);
-            make_team(ents.len(), team);
-            run("G_RunMover", &lc, ents.len(), |s| {
-                let f: EntFn = s.m.func("G_RunMover");
-                f(s.ents.add(SUBJECT));
-                String::new()
-            })?;
-        }
+        run_mover_case(&lc, &ents, team)?;
     }
 
     /// The rotation helpers.
