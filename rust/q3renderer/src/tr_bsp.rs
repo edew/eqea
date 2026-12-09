@@ -292,8 +292,7 @@ This is called by the clipmodel subsystem so we can share the 1.8 megs of
 space in big maps...
 =================
 */
-#[no_mangle]
-pub unsafe extern "C" fn RE_SetWorldVisData(vis: *const byte) {
+pub(crate) unsafe extern "C" fn RE_SetWorldVisData(vis: *const byte) {
     tr.externalVisData = vis;
 }
 
@@ -1690,8 +1689,7 @@ pub(crate) unsafe fn R_LoadEntities(l: *mut lump_t) {
 R_GetEntityToken
 =================
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_GetEntityToken(buffer: *mut c_char, size: c_int) -> qboolean {
+pub(crate) unsafe extern "C" fn R_GetEntityToken(buffer: *mut c_char, size: c_int) -> qboolean {
     let s = COM_Parse(addr_of_mut!(s_worldData.entityParsePoint));
     Q_strncpyz(buffer, s, size);
     if s_worldData.entityParsePoint.is_null() || *s == 0 {
@@ -1709,8 +1707,7 @@ RE_LoadWorldMap
 Called directly from cgame
 =================
 */
-#[no_mangle]
-pub unsafe extern "C" fn RE_LoadWorldMap(name: *const c_char) {
+pub(crate) unsafe extern "C" fn RE_LoadWorldMap(name: *const c_char) {
     let mut buffer: *mut byte = null_mut();
 
     if tr.worldMapLoaded != 0 {

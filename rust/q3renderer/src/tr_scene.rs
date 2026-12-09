@@ -29,8 +29,7 @@ pub(crate) static mut r_numpolyverts: c_int = 0;
 
 /// Start the next frame's commands and scenes. (With no render thread
 /// there is one set of buffers: tr.smpFrame stays 0.)
-#[no_mangle]
-pub unsafe extern "C" fn R_ToggleSmpFrame() {
+pub(crate) unsafe fn R_ToggleSmpFrame() {
     (*backEndData[0]).commands.used = 0;
 
     r_firstSceneDrawSurf = 0;
@@ -47,8 +46,7 @@ pub unsafe extern "C" fn R_ToggleSmpFrame() {
     r_numpolyverts = 0;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RE_ClearScene() {
+pub(crate) unsafe extern "C" fn RE_ClearScene() {
     r_firstSceneDlight = r_numdlights;
     r_firstSceneEntity = r_numentities;
     r_firstScenePoly = r_numpolys;
@@ -64,8 +62,7 @@ DISCRETE POLYS
 
 /// R_AddPolygonSurfaces: adds all the scene's polys into this view's
 /// drawsurf list
-#[no_mangle]
-pub unsafe extern "C" fn R_AddPolygonSurfaces() {
+pub(crate) unsafe fn R_AddPolygonSurfaces() {
     tr.currentEntityNum = ENTITYNUM_WORLD;
     tr.shiftedEntityNum = tr.currentEntityNum << QSORT_ENTITYNUM_SHIFT;
 
@@ -77,8 +74,7 @@ pub unsafe extern "C" fn R_AddPolygonSurfaces() {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RE_AddPolyToScene(hShader: qhandle_t, numVerts: c_int, verts: *const polyVert_t, numPolys: c_int) {
+pub(crate) unsafe extern "C" fn RE_AddPolyToScene(hShader: qhandle_t, numVerts: c_int, verts: *const polyVert_t, numPolys: c_int) {
     let mut fogIndex: c_int;
     let mut bounds = [[0f32; 3]; 2];
 
@@ -160,8 +156,7 @@ pub unsafe extern "C" fn RE_AddPolyToScene(hShader: qhandle_t, numVerts: c_int, 
 
 //=================================================================================
 
-#[no_mangle]
-pub unsafe extern "C" fn RE_AddRefEntityToScene(ent: *const refEntity_t) {
+pub(crate) unsafe extern "C" fn RE_AddRefEntityToScene(ent: *const refEntity_t) {
     if tr.registered == 0 {
         return;
     }
@@ -208,21 +203,18 @@ pub(crate) unsafe fn RE_AddDynamicLightToScene(
     (*dl).additive = additive;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RE_AddLightToScene(org: *const vec_t, intensity: f32, r: f32, g: f32, b: f32) {
+pub(crate) unsafe extern "C" fn RE_AddLightToScene(org: *const vec_t, intensity: f32, r: f32, g: f32, b: f32) {
     RE_AddDynamicLightToScene(org, intensity, r, g, b, qfalse as c_int);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RE_AddAdditiveLightToScene(org: *const vec_t, intensity: f32, r: f32, g: f32, b: f32) {
+pub(crate) unsafe extern "C" fn RE_AddAdditiveLightToScene(org: *const vec_t, intensity: f32, r: f32, g: f32, b: f32) {
     RE_AddDynamicLightToScene(org, intensity, r, g, b, qtrue as c_int);
 }
 
 /// RE_RenderScene: draw a 3D view into a part of the window, then return
 /// to 2D drawing. Rendering a scene may require multiple views to be
 /// rendered to handle mirrors.
-#[no_mangle]
-pub unsafe extern "C" fn RE_RenderScene(fd: *const refdef_t) {
+pub(crate) unsafe extern "C" fn RE_RenderScene(fd: *const refdef_t) {
     let mut parms: viewParms_t;
 
     if tr.registered == 0 {

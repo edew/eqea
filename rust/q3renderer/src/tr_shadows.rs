@@ -90,8 +90,7 @@ pub(crate) unsafe fn R_RenderShadowEdges() {
 ///   set triangle from edge( v1, v2, tri )
 ///   if ( facing[ triangleFromEdge[ v1 ][ v2 ] ] && !facing[ triangleFromEdge[ v2 ][ v1 ] ) {
 ///   }
-#[no_mangle]
-pub unsafe extern "C" fn RB_ShadowTessEnd() {
+pub(crate) unsafe fn RB_ShadowTessEnd() {
     let mut lightDir = [0f32; 3];
 
     // we can only do this if we have enough space in the vertex buffers
@@ -192,8 +191,7 @@ pub unsafe extern "C" fn RB_ShadowTessEnd() {
 /// RB_ShadowFinish: darken everything that is is a shadow volume. We have
 /// to delay this until everything has been shadowed, because otherwise
 /// shadows from different body parts would overlap and double darken.
-#[no_mangle]
-pub unsafe extern "C" fn RB_ShadowFinish() {
+pub(crate) unsafe fn RB_ShadowFinish() {
     if (*r_shadows).integer != 2 {
         return;
     }
@@ -227,8 +225,7 @@ pub unsafe extern "C" fn RB_ShadowFinish() {
     qgl!(qglDisable(GL_STENCIL_TEST));
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RB_ProjectionShadowDeform() {
+pub(crate) unsafe fn RB_ProjectionShadowDeform() {
     let mut ground = [0f32; 3];
     let mut light = [0f32; 3];
     let mut lightDir = [0f32; 3];

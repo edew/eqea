@@ -44,8 +44,7 @@ pub static mut ri: refimport_t = unsafe { zeroed() };
 pub(crate) static mut entitySurface: surfaceType_t = SF_ENTITY;
 
 /// R_CullLocalBox: returns CULL_IN, CULL_CLIP, or CULL_OUT
-#[no_mangle]
-pub unsafe extern "C" fn R_CullLocalBox(bounds: *mut vec3_t) -> c_int {
+pub(crate) unsafe fn R_CullLocalBox(bounds: *mut vec3_t) -> c_int {
     let mut transformed = [[0f32; 3]; 8];
     let mut dists = [0f32; 8];
     let mut v = [0f32; 3];
@@ -98,8 +97,7 @@ pub unsafe extern "C" fn R_CullLocalBox(bounds: *mut vec3_t) -> c_int {
     CULL_CLIP // partially clipped
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn R_CullLocalPointAndRadius(pt: *mut vec_t, radius: f32) -> c_int {
+pub(crate) unsafe fn R_CullLocalPointAndRadius(pt: *mut vec_t, radius: f32) -> c_int {
     let mut transformed = [0f32; 3];
 
     R_LocalPointToWorld(pt, transformed.as_mut_ptr());
@@ -107,8 +105,7 @@ pub unsafe extern "C" fn R_CullLocalPointAndRadius(pt: *mut vec_t, radius: f32) 
     R_CullPointAndRadius(transformed.as_mut_ptr(), radius)
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn R_CullPointAndRadius(pt: *mut vec_t, radius: f32) -> c_int {
+pub(crate) unsafe fn R_CullPointAndRadius(pt: *mut vec_t, radius: f32) -> c_int {
     let mut mightBeClipped = qfalse;
 
     if (*r_nocull).integer != 0 {
@@ -151,8 +148,7 @@ pub(crate) unsafe fn R_LocalPointToWorld(local: *mut vec_t, world: *mut vec_t) {
     *world.add(2) = l(0) * a[0][2] + l(1) * a[1][2] + l(2) * a[2][2] + o[2];
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn R_TransformModelToClip(
+pub(crate) unsafe fn R_TransformModelToClip(
     src: *const vec_t,
     modelMatrix: *const f32,
     projectionMatrix: *const f32,
@@ -171,8 +167,7 @@ pub unsafe extern "C" fn R_TransformModelToClip(
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn R_TransformClipToWindow(
+pub(crate) unsafe fn R_TransformClipToWindow(
     clip: *const vec_t,
     view: *const viewParms_t,
     normalized: *mut vec_t,
@@ -204,8 +199,7 @@ pub(crate) unsafe fn myGlMultMatrix(a: *const f32, b: *const f32, out: *mut f32)
 /// R_RotateForEntity: generates an orientation for an entity and viewParms.
 /// Does NOT produce any GL calls. Called by both the front end and the back
 /// end.
-#[no_mangle]
-pub unsafe extern "C" fn R_RotateForEntity(
+pub(crate) unsafe fn R_RotateForEntity(
     ent: *const trRefEntity_t,
     viewParms: *const viewParms_t,
     or: *mut orientationr_t,
@@ -1104,8 +1098,7 @@ pub(crate) unsafe fn qsortFast(base: *mut c_void, num: c_uint, width: c_uint) {
 
 //==========================================================================================
 
-#[no_mangle]
-pub unsafe extern "C" fn R_AddDrawSurf(
+pub(crate) unsafe fn R_AddDrawSurf(
     surface: *mut surfaceType_t,
     shader: *mut shader_t,
     fogIndex: c_int,
@@ -1125,8 +1118,7 @@ pub unsafe extern "C" fn R_AddDrawSurf(
     tr.refdef.numDrawSurfs = tr.refdef.numDrawSurfs.wrapping_add(1);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn R_DecomposeSort(
+pub(crate) unsafe fn R_DecomposeSort(
     sort: c_uint,
     entityNum: *mut c_int,
     shader: *mut *mut shader_t,
@@ -1283,8 +1275,7 @@ pub(crate) unsafe fn R_GenerateDrawSurfs() {
     R_AddEntitySurfaces();
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn R_DebugPolygon(color: c_int, numPoints: c_int, points: *mut f32) {
+pub(crate) unsafe extern "C" fn R_DebugPolygon(color: c_int, numPoints: c_int, points: *mut f32) {
     GL_State((GLS_DEPTHMASK_TRUE | GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE) as c_ulong);
 
     // draw solid shade
@@ -1324,8 +1315,7 @@ pub(crate) unsafe fn R_DebugGraphics() {
 
 /// R_RenderView: a view may be either the actual camera view, or a mirror
 /// / remote location
-#[no_mangle]
-pub unsafe extern "C" fn R_RenderView(parms: *mut viewParms_t) {
+pub(crate) unsafe fn R_RenderView(parms: *mut viewParms_t) {
     if (*parms).viewportWidth <= 0 || (*parms).viewportHeight <= 0 {
         return;
     }

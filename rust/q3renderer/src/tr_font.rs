@@ -40,8 +40,7 @@ pub(crate) unsafe fn readFloat() -> f32 {
     me
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RE_RegisterFont(_fontName: *const c_char, mut pointSize: c_int, font: *mut fontInfo_t) {
+pub(crate) unsafe extern "C" fn RE_RegisterFont(_fontName: *const c_char, mut pointSize: c_int, font: *mut fontInfo_t) {
     let mut faceData: *mut c_void = null_mut();
     let mut name = [0 as c_char; 1024];
     let dpi: f32 = 72.0;
@@ -124,12 +123,10 @@ pub unsafe extern "C" fn RE_RegisterFont(_fontName: *const c_char, mut pointSize
     ri_printf!(PRINT_ALL, "RE_RegisterFont: FreeType code not available\n");
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn R_InitFreeType() {
+pub(crate) unsafe fn R_InitFreeType() {
     registeredFontCount = 0;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn R_DoneFreeType() {
+pub(crate) unsafe fn R_DoneFreeType() {
     registeredFontCount = 0;
 }

@@ -74,8 +74,7 @@ unsafe fn EvalWaveFormClamped(wf: *const waveForm_t) -> f32 {
     glow
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RB_CalcStretchTexCoords(wf: *const waveForm_t, st: *mut f32) {
+pub(crate) unsafe fn RB_CalcStretchTexCoords(wf: *const waveForm_t, st: *mut f32) {
     let mut tmi: texModInfo_t = zeroed();
 
     let p = 1.0f32 / EvalWaveForm(wf);
@@ -502,8 +501,7 @@ unsafe fn Autosprite2Deform() {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RB_DeformTessGeometry() {
+pub(crate) unsafe fn RB_DeformTessGeometry() {
     let mut i = 0;
     while i < (*tess.shader).numDeforms {
         let ds = addr_of_mut!((*tess.shader).deforms[i as usize]);
@@ -535,8 +533,7 @@ COLORS
 ====================================================================
 */
 
-#[no_mangle]
-pub unsafe extern "C" fn RB_CalcColorFromEntity(dstColors: *mut c_uchar) {
+pub(crate) unsafe fn RB_CalcColorFromEntity(dstColors: *mut c_uchar) {
     let mut pColors = dstColors as *mut c_int;
 
     if backEnd.currentEntity.is_null() {
@@ -551,8 +548,7 @@ pub unsafe extern "C" fn RB_CalcColorFromEntity(dstColors: *mut c_uchar) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RB_CalcColorFromOneMinusEntity(dstColors: *mut c_uchar) {
+pub(crate) unsafe fn RB_CalcColorFromOneMinusEntity(dstColors: *mut c_uchar) {
     let mut pColors = dstColors as *mut c_int;
     // four bytes: the C's array has three and writes the fourth past it
     let mut invModulate = [0u8; 4];
@@ -573,8 +569,7 @@ pub unsafe extern "C" fn RB_CalcColorFromOneMinusEntity(dstColors: *mut c_uchar)
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RB_CalcAlphaFromEntity(mut dstColors: *mut c_uchar) {
+pub(crate) unsafe fn RB_CalcAlphaFromEntity(mut dstColors: *mut c_uchar) {
     if backEnd.currentEntity.is_null() {
         return;
     }
@@ -587,8 +582,7 @@ pub unsafe extern "C" fn RB_CalcAlphaFromEntity(mut dstColors: *mut c_uchar) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RB_CalcAlphaFromOneMinusEntity(mut dstColors: *mut c_uchar) {
+pub(crate) unsafe fn RB_CalcAlphaFromOneMinusEntity(mut dstColors: *mut c_uchar) {
     if backEnd.currentEntity.is_null() {
         return;
     }
@@ -601,8 +595,7 @@ pub unsafe extern "C" fn RB_CalcAlphaFromOneMinusEntity(mut dstColors: *mut c_uc
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RB_CalcWaveColor(wf: *const waveForm_t, dstColors: *mut c_uchar) {
+pub(crate) unsafe fn RB_CalcWaveColor(wf: *const waveForm_t, dstColors: *mut c_uchar) {
     let mut glow: f32;
     let mut colors = dstColors as *mut c_int;
     let mut color = [0u8; 4];
@@ -633,8 +626,7 @@ pub unsafe extern "C" fn RB_CalcWaveColor(wf: *const waveForm_t, dstColors: *mut
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RB_CalcWaveAlpha(wf: *const waveForm_t, mut dstColors: *mut c_uchar) {
+pub(crate) unsafe fn RB_CalcWaveAlpha(wf: *const waveForm_t, mut dstColors: *mut c_uchar) {
     let glow = EvalWaveFormClamped(wf);
 
     let v = c_ftoi(255.0 * glow);
@@ -652,8 +644,7 @@ fn mul_byte(c: u8, f: f32) -> u8 {
     c_ftoi(c as f32 * f) as u8
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RB_CalcModulateColorsByFog(mut colors: *mut c_uchar) {
+pub(crate) unsafe fn RB_CalcModulateColorsByFog(mut colors: *mut c_uchar) {
     let mut texCoords = [[0f32; 2]; SHADER_MAX_VERTEXES as usize];
 
     // calculate texcoords so we can derive density
@@ -670,8 +661,7 @@ pub unsafe extern "C" fn RB_CalcModulateColorsByFog(mut colors: *mut c_uchar) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RB_CalcModulateAlphasByFog(mut colors: *mut c_uchar) {
+pub(crate) unsafe fn RB_CalcModulateAlphasByFog(mut colors: *mut c_uchar) {
     let mut texCoords = [[0f32; 2]; SHADER_MAX_VERTEXES as usize];
 
     // calculate texcoords so we can derive density
@@ -686,8 +676,7 @@ pub unsafe extern "C" fn RB_CalcModulateAlphasByFog(mut colors: *mut c_uchar) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RB_CalcModulateRGBAsByFog(mut colors: *mut c_uchar) {
+pub(crate) unsafe fn RB_CalcModulateRGBAsByFog(mut colors: *mut c_uchar) {
     let mut texCoords = [[0f32; 2]; SHADER_MAX_VERTEXES as usize];
 
     // calculate texcoords so we can derive density
@@ -716,8 +705,7 @@ TEX COORDS
 /// RB_CalcFogTexCoords: to do the clipped fog plane really correctly, we
 /// should use projected textures, but I don't trust the drivers and it
 /// doesn't fit our shader data.
-#[no_mangle]
-pub unsafe extern "C" fn RB_CalcFogTexCoords(mut st: *mut f32) {
+pub(crate) unsafe fn RB_CalcFogTexCoords(mut st: *mut f32) {
     let mut s: f32;
     let mut t: f32;
     let eyeT: f32;
@@ -796,8 +784,7 @@ pub unsafe extern "C" fn RB_CalcFogTexCoords(mut st: *mut f32) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RB_CalcEnvironmentTexCoords(mut st: *mut f32) {
+pub(crate) unsafe fn RB_CalcEnvironmentTexCoords(mut st: *mut f32) {
     let mut viewer = [0f32; 3];
     let mut reflected = [0f32; 3];
 
@@ -822,8 +809,7 @@ pub unsafe extern "C" fn RB_CalcEnvironmentTexCoords(mut st: *mut f32) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RB_CalcTurbulentTexCoords(wf: *const waveForm_t, mut st: *mut f32) {
+pub(crate) unsafe fn RB_CalcTurbulentTexCoords(wf: *const waveForm_t, mut st: *mut f32) {
     let now = (*wf).phase + tess.shaderTime * (*wf).frequency;
 
     for i in 0..tess.numVertexes as usize {
@@ -841,8 +827,7 @@ pub unsafe extern "C" fn RB_CalcTurbulentTexCoords(wf: *const waveForm_t, mut st
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RB_CalcScaleTexCoords(scale: *const f32, mut st: *mut f32) {
+pub(crate) unsafe fn RB_CalcScaleTexCoords(scale: *const f32, mut st: *mut f32) {
     for _ in 0..tess.numVertexes {
         *st *= *scale;
         *st.add(1) *= *scale.add(1);
@@ -850,8 +835,7 @@ pub unsafe extern "C" fn RB_CalcScaleTexCoords(scale: *const f32, mut st: *mut f
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RB_CalcScrollTexCoords(scrollSpeed: *const f32, mut st: *mut f32) {
+pub(crate) unsafe fn RB_CalcScrollTexCoords(scrollSpeed: *const f32, mut st: *mut f32) {
     let timeScale = tess.shaderTime;
 
     let mut adjustedScrollS = *scrollSpeed * timeScale;
@@ -869,8 +853,7 @@ pub unsafe extern "C" fn RB_CalcScrollTexCoords(scrollSpeed: *const f32, mut st:
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RB_CalcTransformTexCoords(tmi: *const texModInfo_t, mut st: *mut f32) {
+pub(crate) unsafe fn RB_CalcTransformTexCoords(tmi: *const texModInfo_t, mut st: *mut f32) {
     for _ in 0..tess.numVertexes {
         let s = *st;
         let t = *st.add(1);
@@ -881,8 +864,7 @@ pub unsafe extern "C" fn RB_CalcTransformTexCoords(tmi: *const texModInfo_t, mut
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RB_CalcRotateTexCoords(degsPerSecond: f32, st: *mut f32) {
+pub(crate) unsafe fn RB_CalcRotateTexCoords(degsPerSecond: f32, st: *mut f32) {
     let timeScale = tess.shaderTime;
     let mut tmi: texModInfo_t = zeroed();
 
@@ -908,8 +890,7 @@ pub(crate) static mut lightOrigin: vec3_t = [-960.0, 1980.0, 96.0]; // FIXME: tr
 
 /// RB_CalcSpecularAlpha: calculates specular coefficient and places it in
 /// the alpha channel
-#[no_mangle]
-pub unsafe extern "C" fn RB_CalcSpecularAlpha(mut alphas: *mut c_uchar) {
+pub(crate) unsafe fn RB_CalcSpecularAlpha(mut alphas: *mut c_uchar) {
     let mut viewer = [0f32; 3];
     let mut reflected = [0f32; 3];
     let mut lightDir = [0f32; 3];
@@ -958,8 +939,7 @@ pub unsafe extern "C" fn RB_CalcSpecularAlpha(mut alphas: *mut c_uchar) {
 }
 
 /// RB_CalcDiffuseColor: the basic vertex lighting calc
-#[no_mangle]
-pub unsafe extern "C" fn RB_CalcDiffuseColor(colors: *mut c_uchar) {
+pub(crate) unsafe fn RB_CalcDiffuseColor(colors: *mut c_uchar) {
     let mut ambientLight = [0f32; 3];
     let mut lightDir = [0f32; 3];
     let mut directedLight = [0f32; 3];

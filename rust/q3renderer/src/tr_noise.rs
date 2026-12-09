@@ -34,8 +34,7 @@ unsafe fn GetNoiseValue(x: c_int, y: c_int, z: c_int, t: c_int) -> f32 {
     s_noise_table[index as usize]
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn R_NoiseInit() {
+pub(crate) unsafe fn R_NoiseInit() {
     srand(1001);
 
     for i in 0..NOISE_SIZE {
@@ -44,8 +43,7 @@ pub unsafe extern "C" fn R_NoiseInit() {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn R_NoiseGet4f(x: f32, y: f32, z: f32, t: f32) -> f32 {
+pub(crate) unsafe fn R_NoiseGet4f(x: f32, y: f32, z: f32, t: f32) -> f32 {
     let mut front = [0f32; 4];
     let mut back = [0f32; 4];
     let mut value = [0f32; 2];

@@ -30,7 +30,6 @@ use crate::tr_shade::{RB_BeginSurface, RB_EndSurface, tess};
 use crate::tr_shadows::RB_ShadowFinish;
 use crate::tr_surface::rb_surfaceTable;
 
-#[no_mangle]
 pub static mut backEndData: [*mut backEndData_t; 2] = [null_mut(); 2];
 #[no_mangle]
 pub static mut backEnd: backEndState_t = unsafe { zeroed() };
@@ -44,8 +43,7 @@ static mut s_flipMatrix: [f32; 16] = [
 /*
 ** GL_Bind
 */
-#[no_mangle]
-pub unsafe extern "C" fn GL_Bind(image: *mut image_t) {
+pub(crate) unsafe fn GL_Bind(image: *mut image_t) {
     let mut texnum: c_int;
 
     if image.is_null() {
@@ -73,8 +71,7 @@ pub unsafe extern "C" fn GL_Bind(image: *mut image_t) {
 /*
 ** GL_SelectTexture
 */
-#[no_mangle]
-pub unsafe extern "C" fn GL_SelectTexture(unit: c_int) {
+pub(crate) unsafe fn GL_SelectTexture(unit: c_int) {
     if glState.currenttmu == unit {
         return;
     }
@@ -99,8 +96,7 @@ pub unsafe extern "C" fn GL_SelectTexture(unit: c_int) {
 /*
 ** GL_Cull
 */
-#[no_mangle]
-pub unsafe extern "C" fn GL_Cull(cullType: c_int) {
+pub(crate) unsafe fn GL_Cull(cullType: c_int) {
     if glState.faceCulling == cullType {
         return;
     }
@@ -131,8 +127,7 @@ pub unsafe extern "C" fn GL_Cull(cullType: c_int) {
 /*
 ** GL_TexEnv
 */
-#[no_mangle]
-pub unsafe extern "C" fn GL_TexEnv(env: c_int) {
+pub(crate) unsafe fn GL_TexEnv(env: c_int) {
     if env == glState.texEnv[glState.currenttmu as usize] {
         return;
     }
@@ -156,8 +151,7 @@ pub unsafe extern "C" fn GL_TexEnv(env: c_int) {
 ** This routine is responsible for setting the most commonly changed state
 ** in Q3.
 */
-#[no_mangle]
-pub unsafe extern "C" fn GL_State(stateBits: c_ulong) {
+pub(crate) unsafe fn GL_State(stateBits: c_ulong) {
     let diff: c_ulong = stateBits ^ glState.glStateBits;
 
     if diff == 0 {
@@ -634,8 +628,7 @@ Stretches a raw 32 bit power of 2 bitmap image over the given screen rectangle.
 Used for cinematics.
 =============
 */
-#[no_mangle]
-pub unsafe extern "C" fn RE_StretchRaw(
+pub(crate) unsafe extern "C" fn RE_StretchRaw(
     x: c_int,
     y: c_int,
     w: c_int,
@@ -704,8 +697,7 @@ pub unsafe extern "C" fn RE_StretchRaw(
     qgl!(qglEnd());
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RE_UploadCinematic(
+pub(crate) unsafe extern "C" fn RE_UploadCinematic(
     _w: c_int,
     _h: c_int,
     cols: c_int,
@@ -862,8 +854,7 @@ was there.  This is used to test for texture thrashing.
 Also called by RE_EndRegistration
 ===============
 */
-#[no_mangle]
-pub unsafe extern "C" fn RB_ShowImages() {
+pub(crate) unsafe fn RB_ShowImages() {
     if backEnd.projection2D == 0 {
         RB_SetGL2D();
     }
@@ -974,8 +965,7 @@ Called synchronously: there is no render thread (backEnd.smpFrame stays
 0).
 ====================
 */
-#[no_mangle]
-pub unsafe extern "C" fn RB_ExecuteRenderCommands(mut data: *const c_void) {
+pub(crate) unsafe fn RB_ExecuteRenderCommands(mut data: *const c_void) {
     let t1 = ri!(Milliseconds());
 
     loop {

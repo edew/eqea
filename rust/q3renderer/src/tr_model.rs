@@ -41,8 +41,7 @@ macro_rules! LL {
 /*
 ** R_GetModelByHandle
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_GetModelByHandle(index: qhandle_t) -> *mut model_t {
+pub(crate) unsafe fn R_GetModelByHandle(index: qhandle_t) -> *mut model_t {
     // out of range gets the defualt model
     if index < 1 || index >= tr.numModels {
         return tr.models[0];
@@ -56,8 +55,7 @@ pub unsafe extern "C" fn R_GetModelByHandle(index: qhandle_t) -> *mut model_t {
 /*
 ** R_AllocModel
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_AllocModel() -> *mut model_t {
+pub(crate) unsafe fn R_AllocModel() -> *mut model_t {
     if tr.numModels == MAX_MOD_KNOWN {
         return null_mut();
     }
@@ -82,8 +80,7 @@ optimization to prevent disk rescanning if they are
 asked for again.
 ====================
 */
-#[no_mangle]
-pub unsafe extern "C" fn RE_RegisterModel(name: *const c_char) -> qhandle_t {
+pub(crate) unsafe extern "C" fn RE_RegisterModel(name: *const c_char) -> qhandle_t {
     let mod_: *mut model_t;
     let mut buf: *mut c_uint = null_mut();
     let mut lod: c_int;
@@ -571,8 +568,7 @@ unsafe fn R_LoadMD4(mod_: *mut model_t, buffer: *mut c_void, mod_name: *const c_
 /*
 ** RE_BeginRegistration
 */
-#[no_mangle]
-pub unsafe extern "C" fn RE_BeginRegistration(glconfigOut: *mut glconfig_t) {
+pub(crate) unsafe extern "C" fn RE_BeginRegistration(glconfigOut: *mut glconfig_t) {
     R_Init();
 
     *glconfigOut = glConfig;
@@ -598,8 +594,7 @@ pub unsafe extern "C" fn RE_BeginRegistration(glconfigOut: *mut glconfig_t) {
 R_ModelInit
 ===============
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_ModelInit() {
+pub(crate) unsafe fn R_ModelInit() {
     // leave a space for NULL model
     tr.numModels = 0;
 
@@ -612,8 +607,7 @@ pub unsafe extern "C" fn R_ModelInit() {
 R_Modellist_f
 ================
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_Modellist_f() {
+pub(crate) unsafe extern "C" fn R_Modellist_f() {
     let mut total: c_int = 0;
     let mut i = 1;
     while i < tr.numModels {
@@ -669,8 +663,7 @@ unsafe fn R_GetTag(mod_: *mut md3Header_t, mut frame: c_int, tagName: *const c_c
 R_LerpTag
 ================
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_LerpTag(
+pub(crate) unsafe extern "C" fn R_LerpTag(
     tag: *mut orientation_t,
     handle: qhandle_t,
     startFrame: c_int,
@@ -713,8 +706,7 @@ pub unsafe extern "C" fn R_LerpTag(
 R_ModelBounds
 ====================
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_ModelBounds(handle: qhandle_t, mins: *mut vec_t, maxs: *mut vec_t) {
+pub(crate) unsafe extern "C" fn R_ModelBounds(handle: qhandle_t, mins: *mut vec_t, maxs: *mut vec_t) {
     let model = R_GetModelByHandle(handle);
 
     if !(*model).bmodel.is_null() {

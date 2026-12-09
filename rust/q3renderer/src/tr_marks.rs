@@ -262,8 +262,7 @@ pub(crate) unsafe fn R_AddMarkFragments(
     *returnedFragments += 1;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn R_MarkFragments(
+pub(crate) unsafe extern "C" fn R_MarkFragments(
     mut numPoints: c_int,
     points: *const vec3_t,
     projection: *const vec_t,

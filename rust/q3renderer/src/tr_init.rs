@@ -50,65 +50,37 @@ pub static mut glConfig: glconfig_t = unsafe { zeroed() };
 #[no_mangle]
 pub static mut glState: glstate_t = unsafe { zeroed() };
 
-#[no_mangle]
-pub static mut r_flareSize: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_flareFade: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_railWidth: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_railCoreWidth: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_railSegmentLength: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_ignoreFastPath: *mut cvar_t = null_mut();
+pub(crate) static mut r_flareSize: *mut cvar_t = null_mut();
+pub(crate) static mut r_flareFade: *mut cvar_t = null_mut();
+pub(crate) static mut r_railWidth: *mut cvar_t = null_mut();
+pub(crate) static mut r_railCoreWidth: *mut cvar_t = null_mut();
+pub(crate) static mut r_railSegmentLength: *mut cvar_t = null_mut();
+pub(crate) static mut r_ignoreFastPath: *mut cvar_t = null_mut();
 pub(crate) static mut r_verbose: *mut cvar_t = null_mut();
 pub(crate) static mut r_ignore: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_displayRefresh: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_detailTextures: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_znear: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_skipBackEnd: *mut cvar_t = null_mut();
+pub(crate) static mut r_displayRefresh: *mut cvar_t = null_mut();
+pub(crate) static mut r_detailTextures: *mut cvar_t = null_mut();
+pub(crate) static mut r_znear: *mut cvar_t = null_mut();
+pub(crate) static mut r_skipBackEnd: *mut cvar_t = null_mut();
 pub(crate) static mut r_ignorehwgamma: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_measureOverdraw: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_inGameVideo: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_fastsky: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_drawSun: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_dynamiclight: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_dlightBacks: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_lodbias: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_lodscale: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_norefresh: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_drawentities: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_drawworld: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_speeds: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_fullbright: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_novis: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_nocull: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_facePlaneCull: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_showcluster: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_nocurves: *mut cvar_t = null_mut();
+pub(crate) static mut r_measureOverdraw: *mut cvar_t = null_mut();
+pub(crate) static mut r_inGameVideo: *mut cvar_t = null_mut();
+pub(crate) static mut r_fastsky: *mut cvar_t = null_mut();
+pub(crate) static mut r_drawSun: *mut cvar_t = null_mut();
+pub(crate) static mut r_dynamiclight: *mut cvar_t = null_mut();
+pub(crate) static mut r_dlightBacks: *mut cvar_t = null_mut();
+pub(crate) static mut r_lodbias: *mut cvar_t = null_mut();
+pub(crate) static mut r_lodscale: *mut cvar_t = null_mut();
+pub(crate) static mut r_norefresh: *mut cvar_t = null_mut();
+pub(crate) static mut r_drawentities: *mut cvar_t = null_mut();
+pub(crate) static mut r_drawworld: *mut cvar_t = null_mut();
+pub(crate) static mut r_speeds: *mut cvar_t = null_mut();
+pub(crate) static mut r_fullbright: *mut cvar_t = null_mut();
+pub(crate) static mut r_novis: *mut cvar_t = null_mut();
+pub(crate) static mut r_nocull: *mut cvar_t = null_mut();
+pub(crate) static mut r_facePlaneCull: *mut cvar_t = null_mut();
+pub(crate) static mut r_showcluster: *mut cvar_t = null_mut();
+pub(crate) static mut r_nocurves: *mut cvar_t = null_mut();
 #[no_mangle]
 pub static mut r_allowExtensions: *mut cvar_t = null_mut();
 #[no_mangle]
@@ -120,118 +92,68 @@ pub static mut r_ext_multitexture: *mut cvar_t = null_mut();
 pub static mut r_ext_compiled_vertex_array: *mut cvar_t = null_mut();
 #[no_mangle]
 pub static mut r_ext_texture_env_add: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_ignoreGLErrors: *mut cvar_t = null_mut();
+pub(crate) static mut r_ignoreGLErrors: *mut cvar_t = null_mut();
 #[no_mangle]
 pub static mut r_logFile: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_stencilbits: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_depthbits: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_colorbits: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_stereo: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_primitives: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_texturebits: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_drawBuffer: *mut cvar_t = null_mut();
+pub(crate) static mut r_stencilbits: *mut cvar_t = null_mut();
+pub(crate) static mut r_depthbits: *mut cvar_t = null_mut();
+pub(crate) static mut r_colorbits: *mut cvar_t = null_mut();
+pub(crate) static mut r_stereo: *mut cvar_t = null_mut();
+pub(crate) static mut r_primitives: *mut cvar_t = null_mut();
+pub(crate) static mut r_texturebits: *mut cvar_t = null_mut();
+pub(crate) static mut r_drawBuffer: *mut cvar_t = null_mut();
 #[no_mangle]
 pub static mut r_glDriver: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_lightmap: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_vertexLight: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_uiFullScreen: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_shadows: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_flares: *mut cvar_t = null_mut();
+pub(crate) static mut r_lightmap: *mut cvar_t = null_mut();
+pub(crate) static mut r_vertexLight: *mut cvar_t = null_mut();
+pub(crate) static mut r_uiFullScreen: *mut cvar_t = null_mut();
+pub(crate) static mut r_shadows: *mut cvar_t = null_mut();
+pub(crate) static mut r_flares: *mut cvar_t = null_mut();
 #[no_mangle]
 pub static mut r_mode: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_nobind: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_singleShader: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_roundImagesDown: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_colorMipLevels: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_picmip: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_showtris: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_showsky: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_shownormals: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_finish: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_clear: *mut cvar_t = null_mut();
+pub(crate) static mut r_nobind: *mut cvar_t = null_mut();
+pub(crate) static mut r_singleShader: *mut cvar_t = null_mut();
+pub(crate) static mut r_roundImagesDown: *mut cvar_t = null_mut();
+pub(crate) static mut r_colorMipLevels: *mut cvar_t = null_mut();
+pub(crate) static mut r_picmip: *mut cvar_t = null_mut();
+pub(crate) static mut r_showtris: *mut cvar_t = null_mut();
+pub(crate) static mut r_showsky: *mut cvar_t = null_mut();
+pub(crate) static mut r_shownormals: *mut cvar_t = null_mut();
+pub(crate) static mut r_finish: *mut cvar_t = null_mut();
+pub(crate) static mut r_clear: *mut cvar_t = null_mut();
 #[no_mangle]
 pub static mut r_swapInterval: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_textureMode: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_offsetFactor: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_offsetUnits: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_gamma: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_intensity: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_lockpvs: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_noportals: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_portalOnly: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_subdivisions: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_lodCurveError: *mut cvar_t = null_mut();
+pub(crate) static mut r_textureMode: *mut cvar_t = null_mut();
+pub(crate) static mut r_offsetFactor: *mut cvar_t = null_mut();
+pub(crate) static mut r_offsetUnits: *mut cvar_t = null_mut();
+pub(crate) static mut r_gamma: *mut cvar_t = null_mut();
+pub(crate) static mut r_intensity: *mut cvar_t = null_mut();
+pub(crate) static mut r_lockpvs: *mut cvar_t = null_mut();
+pub(crate) static mut r_noportals: *mut cvar_t = null_mut();
+pub(crate) static mut r_portalOnly: *mut cvar_t = null_mut();
+pub(crate) static mut r_subdivisions: *mut cvar_t = null_mut();
+pub(crate) static mut r_lodCurveError: *mut cvar_t = null_mut();
 #[no_mangle]
 pub static mut r_fullscreen: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_customwidth: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_customheight: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_customaspect: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_overBrightBits: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_mapOverBrightBits: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_debugSurface: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_simpleMipMaps: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_showImages: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_ambientScale: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_directedScale: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_debugLight: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_debugSort: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_printShaders: *mut cvar_t = null_mut();
+pub(crate) static mut r_customwidth: *mut cvar_t = null_mut();
+pub(crate) static mut r_customheight: *mut cvar_t = null_mut();
+pub(crate) static mut r_customaspect: *mut cvar_t = null_mut();
+pub(crate) static mut r_overBrightBits: *mut cvar_t = null_mut();
+pub(crate) static mut r_mapOverBrightBits: *mut cvar_t = null_mut();
+pub(crate) static mut r_debugSurface: *mut cvar_t = null_mut();
+pub(crate) static mut r_simpleMipMaps: *mut cvar_t = null_mut();
+pub(crate) static mut r_showImages: *mut cvar_t = null_mut();
+pub(crate) static mut r_ambientScale: *mut cvar_t = null_mut();
+pub(crate) static mut r_directedScale: *mut cvar_t = null_mut();
+pub(crate) static mut r_debugLight: *mut cvar_t = null_mut();
+pub(crate) static mut r_debugSort: *mut cvar_t = null_mut();
+pub(crate) static mut r_printShaders: *mut cvar_t = null_mut();
 pub(crate) static mut r_saveFontData: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_maxpolys: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_maxpolyverts: *mut cvar_t = null_mut();
+pub(crate) static mut r_maxpolys: *mut cvar_t = null_mut();
+pub(crate) static mut r_maxpolyverts: *mut cvar_t = null_mut();
 
-#[no_mangle]
-pub static mut max_polys: c_int = 0;
-#[no_mangle]
-pub static mut max_polyverts: c_int = 0;
+pub(crate) static mut max_polys: c_int = 0;
+pub(crate) static mut max_polyverts: c_int = 0;
 
 unsafe fn AssertCvarRange(cv: *mut cvar_t, minVal: f32, maxVal: f32, shouldBeIntegral: qboolean) {
     if shouldBeIntegral != 0 {
@@ -320,8 +242,7 @@ unsafe fn InitOpenGL() {
 GL_CheckErrors
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn GL_CheckErrors() {
+pub(crate) unsafe fn GL_CheckErrors() {
     let err: c_int;
     let mut s: [c_char; 64] = [0; 64];
 
@@ -362,8 +283,7 @@ pub unsafe extern "C" fn GL_CheckErrors() {
 /*
 ** R_GetModeInfo
 */
-#[no_mangle]
-pub static mut r_vidModes: [vidmode_t; 12] = [
+pub(crate) static mut r_vidModes: [vidmode_t; 12] = [
     vidmode_t { description: cs!("Mode  0: 320x240"), width: 320, height: 240, pixelAspect: 1.0 },
     vidmode_t { description: cs!("Mode  1: 400x300"), width: 400, height: 300, pixelAspect: 1.0 },
     vidmode_t { description: cs!("Mode  2: 512x384"), width: 512, height: 384, pixelAspect: 1.0 },
@@ -535,8 +455,7 @@ pub(crate) unsafe fn RB_TakeScreenshotJPEG(x: c_int, y: c_int, width: c_int, hei
 RB_TakeScreenshotCmd
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn RB_TakeScreenshotCmd(data: *const c_void) -> *const c_void {
+pub(crate) unsafe fn RB_TakeScreenshotCmd(data: *const c_void) -> *const c_void {
     let cmd: *const screenshotCommand_t;
 
     cmd = data as *const screenshotCommand_t;
@@ -1132,8 +1051,7 @@ pub(crate) unsafe fn R_Register() {
 R_Init
 ===============
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_Init() {
+pub(crate) unsafe fn R_Init() {
     let err: c_int;
     let mut i: c_int;
     let ptr: *mut byte;
@@ -1230,8 +1148,7 @@ pub unsafe extern "C" fn R_Init() {
 RE_Shutdown
 ===============
 */
-#[no_mangle]
-pub unsafe extern "C" fn RE_Shutdown(destroyWindow: qboolean) {
+pub(crate) unsafe extern "C" fn RE_Shutdown(destroyWindow: qboolean) {
     ri_printf!(PRINT_ALL, "RE_Shutdown( %i )\n", destroyWindow);
 
     ri!(Cmd_RemoveCommand(cs!("modellist")));

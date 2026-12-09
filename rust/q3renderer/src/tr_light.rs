@@ -29,8 +29,7 @@ const DLIGHT_MINIMUM_RADIUS: c_int = 16;
 /// R_TransformDlights: transforms the origins of an array of dlights. Used
 /// by both the front end (for DlightBmodel) and the back end (before doing
 /// the lighting calculation)
-#[no_mangle]
-pub unsafe extern "C" fn R_TransformDlights(count: c_int, mut dl: *mut dlight_t, or: *mut orientationr_t) {
+pub(crate) unsafe fn R_TransformDlights(count: c_int, mut dl: *mut dlight_t, or: *mut orientationr_t) {
     let mut temp = [0f32; 3];
 
     for _ in 0..count {
@@ -43,8 +42,7 @@ pub unsafe extern "C" fn R_TransformDlights(count: c_int, mut dl: *mut dlight_t,
 }
 
 /// R_DlightBmodel: determine which dynamic lights may effect this bmodel
-#[no_mangle]
-pub unsafe extern "C" fn R_DlightBmodel(bmodel: *mut bmodel_t) {
+pub(crate) unsafe fn R_DlightBmodel(bmodel: *mut bmodel_t) {
     // transform all the lights
     R_TransformDlights(tr.refdef.num_dlights, tr.refdef.dlights, addr_of_mut!(tr.or));
 
@@ -229,8 +227,7 @@ unsafe fn LogLight(ent: *mut trRefEntity_t) {
 
 /// R_SetupEntityLighting: calculates all the lighting values that will be
 /// used by the Calc_* functions
-#[no_mangle]
-pub unsafe extern "C" fn R_SetupEntityLighting(refdef: *const trRefdef_t, ent: *mut trRefEntity_t) {
+pub(crate) unsafe fn R_SetupEntityLighting(refdef: *const trRefdef_t, ent: *mut trRefEntity_t) {
     let mut power: f32;
     let mut dir = [0f32; 3];
     let mut d: f32;
@@ -323,8 +320,7 @@ pub unsafe extern "C" fn R_SetupEntityLighting(refdef: *const trRefdef_t, ent: *
     (*ent).lightDir[2] = DotProduct(&lightDir, &(*ent).e.axis[2]);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn R_LightForPoint(
+pub(crate) unsafe extern "C" fn R_LightForPoint(
     point: *mut vec_t,
     ambientLight: *mut vec_t,
     directedLight: *mut vec_t,

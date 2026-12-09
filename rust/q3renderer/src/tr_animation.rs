@@ -17,8 +17,7 @@ use crate::tr_shade::tess;
 use crate::tr_shader::R_GetShaderByHandle;
 use crate::tr_surface::RB_CheckOverflow;
 
-#[no_mangle]
-pub unsafe extern "C" fn R_AddAnimSurfaces(_ent: *mut trRefEntity_t) {
+pub(crate) unsafe fn R_AddAnimSurfaces(_ent: *mut trRefEntity_t) {
     let header: *mut md4Header_t = (*tr.currentModel).md4;
     let lod = (header as *mut byte).offset((*header).ofsLODs as isize) as *mut md4LOD_t;
 
@@ -32,8 +31,7 @@ pub unsafe extern "C" fn R_AddAnimSurfaces(_ent: *mut trRefEntity_t) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RB_SurfaceAnim(surface: *mut md4Surface_t) {
+pub(crate) unsafe extern "C" fn RB_SurfaceAnim(surface: *mut md4Surface_t) {
     let frontlerp: f32;
     let backlerp: f32;
     let mut bones: [md4Bone_t; MD4_MAX_BONES as usize] = zeroed();

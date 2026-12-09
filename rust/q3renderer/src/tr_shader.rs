@@ -99,7 +99,6 @@ unsafe fn generateHashValue(fname: *const c_char, size: c_int) -> c_int {
     hash
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn R_RemapShader(
     shaderName: *const c_char,
     newShaderName: *const c_char,
@@ -2034,7 +2033,6 @@ unsafe fn FindShaderInShaderText(shadername: *const c_char) -> *mut c_char {
 
 /// Will always return a valid shader, but it might be the
 /// default shader if the real one can't be found.
-#[no_mangle]
 pub unsafe extern "C" fn R_FindShaderByName(name: *const c_char) -> *mut shader_t {
     let mut strippedName = [0 as c_char; MAX_QPATH as usize];
 
@@ -2154,7 +2152,6 @@ unsafe fn DefaultStages(image: *mut image_t) {
 /// Other lightmapIndex values will have a lightmap stage created
 /// and src*dest blending applied with the texture, as apropriate for
 /// most world construction surfaces.
-#[no_mangle]
 pub unsafe extern "C" fn R_FindShader(
     name: *const c_char,
     mut lightmapIndex: c_int,
@@ -2256,7 +2253,6 @@ pub unsafe extern "C" fn R_FindShader(
     FinishShader()
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn RE_RegisterShaderFromImage(
     name: *const c_char,
     lightmapIndex: c_int,
@@ -2313,7 +2309,6 @@ pub unsafe extern "C" fn RE_RegisterShaderFromImage(
 ///
 /// This should really only be used for explicit shaders, because there is no
 /// way to ask for different implicit lighting modes (vertex, lightmap, etc)
-#[no_mangle]
 pub unsafe extern "C" fn RE_RegisterShaderLightMap(name: *const c_char, lightmapIndex: c_int) -> qhandle_t {
     if strlen(name) >= MAX_QPATH as usize {
         Com_Printf(cs!("Shader name exceeds MAX_QPATH\n"));
@@ -2339,8 +2334,7 @@ pub unsafe extern "C" fn RE_RegisterShaderLightMap(name: *const c_char, lightmap
 ///
 /// This should really only be used for explicit shaders, because there is no
 /// way to ask for different implicit lighting modes (vertex, lightmap, etc)
-#[no_mangle]
-pub unsafe extern "C" fn RE_RegisterShader(name: *const c_char) -> qhandle_t {
+pub(crate) unsafe extern "C" fn RE_RegisterShader(name: *const c_char) -> qhandle_t {
     if strlen(name) >= MAX_QPATH as usize {
         Com_Printf(cs!("Shader name exceeds MAX_QPATH\n"));
         return 0;
@@ -2361,8 +2355,7 @@ pub unsafe extern "C" fn RE_RegisterShader(name: *const c_char) -> qhandle_t {
 }
 
 /// For menu graphics that should never be picmiped
-#[no_mangle]
-pub unsafe extern "C" fn RE_RegisterShaderNoMip(name: *const c_char) -> qhandle_t {
+pub(crate) unsafe extern "C" fn RE_RegisterShaderNoMip(name: *const c_char) -> qhandle_t {
     if strlen(name) >= MAX_QPATH as usize {
         Com_Printf(cs!("Shader name exceeds MAX_QPATH\n"));
         return 0;
@@ -2384,7 +2377,6 @@ pub unsafe extern "C" fn RE_RegisterShaderNoMip(name: *const c_char) -> qhandle_
 
 /// When a handle is passed in by another module, this range checks
 /// it and returns a valid (possibly default) shader_t to be used internally.
-#[no_mangle]
 pub unsafe extern "C" fn R_GetShaderByHandle(hShader: qhandle_t) -> *mut shader_t {
     if hShader < 0 {
         ri_printf!(PRINT_WARNING, "R_GetShaderByHandle: out of range hShader '%d'\n", hShader); // bk: FIXME name
@@ -2399,8 +2391,7 @@ pub unsafe extern "C" fn R_GetShaderByHandle(hShader: qhandle_t) -> *mut shader_
 
 /// Dump information on all valid shaders to the console
 /// A second parameter will cause it to print in sorted order
-#[no_mangle]
-pub unsafe extern "C" fn R_ShaderList_f() {
+pub(crate) unsafe extern "C" fn R_ShaderList_f() {
     let mut shader_: *mut shader_t;
 
     ri_printf!(PRINT_ALL, "-----------------------\n");
@@ -2607,8 +2598,7 @@ unsafe fn CreateExternalShaders() {
     tr.sunShader = R_FindShader(cs!("sun"), LIGHTMAP_NONE, qtrue);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn R_InitShaders() {
+pub(crate) unsafe fn R_InitShaders() {
     ri_printf!(PRINT_ALL, "Initializing Shaders\n");
 
     hashTable.fill(null_mut());

@@ -219,8 +219,7 @@ pub(crate) unsafe fn R_ComputeFogNum(header: *mut md3Header_t, ent: *mut trRefEn
     0
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn R_AddMD3Surfaces(ent: *mut trRefEntity_t) {
+pub(crate) unsafe fn R_AddMD3Surfaces(ent: *mut trRefEntity_t) {
     let mut shader: *mut shader_t;
 
     // don't add third_person objects if not in a portal

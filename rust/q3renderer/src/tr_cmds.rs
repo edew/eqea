@@ -127,8 +127,7 @@ R_SyncRenderThread
 Issue any pending commands (there is no render thread to wait for).
 ====================
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_SyncRenderThread() {
+pub(crate) unsafe fn R_SyncRenderThread() {
     if tr.registered == 0 {
         return;
     }
@@ -151,8 +150,7 @@ R_GetCommandBuffer
 make sure there is enough command space.
 ============
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_GetCommandBuffer(mut bytes: c_int) -> *mut c_void {
+pub(crate) unsafe fn R_GetCommandBuffer(mut bytes: c_int) -> *mut c_void {
     let cmdList: *mut renderCommandList_t = addr_of_mut!((*backEndData[0]).commands);
     // Keep every command aligned for its pointers; RB_ExecuteRenderCommands
     // skips the same padding. This relies on cmds itself being aligned.
@@ -178,8 +176,7 @@ R_AddDrawSurfCmd
 
 =============
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_AddDrawSurfCmd(drawSurfs: *mut drawSurf_t, numDrawSurfs: c_int) {
+pub(crate) unsafe fn R_AddDrawSurfCmd(drawSurfs: *mut drawSurf_t, numDrawSurfs: c_int) {
     let cmd = R_GetCommandBuffer(size_of::<drawSurfsCommand_t>() as c_int) as *mut drawSurfsCommand_t;
     if cmd.is_null() {
         return;
@@ -202,8 +199,7 @@ Passing NULL will set the color to white
 */
 static mut colorWhite: [f32; 4] = [1.0, 1.0, 1.0, 1.0];
 
-#[no_mangle]
-pub unsafe extern "C" fn RE_SetColor(mut rgba: *const f32) {
+pub(crate) unsafe extern "C" fn RE_SetColor(mut rgba: *const f32) {
     if tr.registered == 0 {
         return;
     }
@@ -227,8 +223,7 @@ pub unsafe extern "C" fn RE_SetColor(mut rgba: *const f32) {
 RE_StretchPic
 =============
 */
-#[no_mangle]
-pub unsafe extern "C" fn RE_StretchPic(
+pub(crate) unsafe extern "C" fn RE_StretchPic(
     x: f32,
     y: f32,
     w: f32,
@@ -266,8 +261,7 @@ If running in stereo, RE_BeginFrame will be called twice
 for each RE_EndFrame
 ====================
 */
-#[no_mangle]
-pub unsafe extern "C" fn RE_BeginFrame(stereoFrame: stereoFrame_t) {
+pub(crate) unsafe extern "C" fn RE_BeginFrame(stereoFrame: stereoFrame_t) {
     if tr.registered == 0 {
         return;
     }
@@ -374,8 +368,7 @@ RE_EndFrame
 Returns the number of msec spent in the back end
 =============
 */
-#[no_mangle]
-pub unsafe extern "C" fn RE_EndFrame(frontEndMsec: *mut c_int, backEndMsec: *mut c_int) {
+pub(crate) unsafe extern "C" fn RE_EndFrame(frontEndMsec: *mut c_int, backEndMsec: *mut c_int) {
     if tr.registered == 0 {
         return;
     }

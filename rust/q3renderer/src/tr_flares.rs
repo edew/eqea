@@ -56,8 +56,7 @@ pub(crate) static mut r_inactiveFlares: *mut flare_t = null_mut();
 R_ClearFlares
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_ClearFlares() {
+pub(crate) unsafe fn R_ClearFlares() {
     Com_Memset(addr_of_mut!(r_flareStructs) as *mut c_void, 0, size_of::<[flare_t; MAX_FLARES]>());
     r_activeFlares = null_mut();
     r_inactiveFlares = null_mut();

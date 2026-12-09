@@ -315,8 +315,7 @@ because a surface may be forced to perform a RB_End due
 to overflow.
 ==============
 */
-#[no_mangle]
-pub unsafe extern "C" fn RB_BeginSurface(shader: *mut shader_t, fogNum: c_int) {
+pub(crate) unsafe fn RB_BeginSurface(shader: *mut shader_t, fogNum: c_int) {
     let state: *mut shader_t = if !(*shader).remappedShader.is_null() { (*shader).remappedShader } else { shader };
 
     tess.numIndexes = 0;
@@ -879,7 +878,6 @@ unsafe fn RB_IterateStagesGeneric(input: *mut shaderCommands_t) {
 /*
 ** RB_StageIteratorGeneric
 */
-#[no_mangle]
 pub unsafe extern "C" fn RB_StageIteratorGeneric() {
     let input: *mut shaderCommands_t = addr_of_mut!(tess);
 
@@ -986,7 +984,6 @@ pub unsafe extern "C" fn RB_StageIteratorGeneric() {
 /*
 ** RB_StageIteratorVertexLitTexture
 */
-#[no_mangle]
 pub unsafe extern "C" fn RB_StageIteratorVertexLitTexture() {
     let input: *mut shaderCommands_t = addr_of_mut!(tess);
 
@@ -1062,7 +1059,6 @@ pub unsafe extern "C" fn RB_StageIteratorVertexLitTexture() {
 
 //define	REPLACE_MODE
 
-#[no_mangle]
 pub unsafe extern "C" fn RB_StageIteratorLightmappedMultitexture() {
     let input: *mut shaderCommands_t = addr_of_mut!(tess);
 
@@ -1159,8 +1155,7 @@ pub unsafe extern "C" fn RB_StageIteratorLightmappedMultitexture() {
 /*
 ** RB_EndSurface
 */
-#[no_mangle]
-pub unsafe extern "C" fn RB_EndSurface() {
+pub(crate) unsafe fn RB_EndSurface() {
     let input: *mut shaderCommands_t = addr_of_mut!(tess);
 
     if (*input).numIndexes == 0 {

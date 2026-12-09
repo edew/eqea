@@ -339,8 +339,7 @@ pub(crate) unsafe fn R_CreateSurfaceGridMesh(
 R_FreeSurfaceGridMesh
 =================
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_FreeSurfaceGridMesh(grid: *mut srfGridMesh_t) {
+pub(crate) unsafe fn R_FreeSurfaceGridMesh(grid: *mut srfGridMesh_t) {
     ri!(Free((*grid).widthLodError as *mut c_void));
     ri!(Free((*grid).heightLodError as *mut c_void));
     ri!(Free(grid as *mut c_void));
@@ -353,8 +352,7 @@ static mut subdivide_ctrl: Ctrl = unsafe { zeroed() };
 R_SubdividePatchToGrid
 =================
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_SubdividePatchToGrid(
+pub(crate) unsafe fn R_SubdividePatchToGrid(
     mut width: c_int,
     mut height: c_int,
     points: *mut drawVert_t,
@@ -537,8 +535,7 @@ static mut insert_column_ctrl: Ctrl = unsafe { zeroed() };
 R_GridInsertColumn
 ===============
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_GridInsertColumn(
+pub(crate) unsafe fn R_GridInsertColumn(
     mut grid: *mut srfGridMesh_t,
     column: c_int,
     row: c_int,
@@ -606,8 +603,7 @@ static mut insert_row_ctrl: Ctrl = unsafe { zeroed() };
 R_GridInsertRow
 ===============
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_GridInsertRow(
+pub(crate) unsafe fn R_GridInsertRow(
     mut grid: *mut srfGridMesh_t,
     row: c_int,
     column: c_int,

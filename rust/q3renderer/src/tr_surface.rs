@@ -23,8 +23,7 @@ unsafe fn copy_color(dst: *mut u8, src: *const u8) {
     (dst as *mut u32).write_unaligned((src as *const u32).read_unaligned());
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RB_CheckOverflow(verts: c_int, indexes: c_int) {
+pub(crate) unsafe fn RB_CheckOverflow(verts: c_int, indexes: c_int) {
     if tess.numVertexes + verts < SHADER_MAX_VERTEXES && tess.numIndexes + indexes < SHADER_MAX_INDEXES {
         return;
     }
@@ -41,8 +40,7 @@ pub unsafe extern "C" fn RB_CheckOverflow(verts: c_int, indexes: c_int) {
     RB_BeginSurface(tess.shader, tess.fogNum);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RB_AddQuadStampExt(
+pub(crate) unsafe fn RB_AddQuadStampExt(
     origin: *mut vec_t,
     left: *mut vec_t,
     up: *mut vec_t,
@@ -124,8 +122,7 @@ pub unsafe extern "C" fn RB_AddQuadStampExt(
     tess.numIndexes += 6;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RB_AddQuadStamp(origin: *mut vec_t, left: *mut vec_t, up: *mut vec_t, color: *mut byte) {
+pub(crate) unsafe fn RB_AddQuadStamp(origin: *mut vec_t, left: *mut vec_t, up: *mut vec_t, color: *mut byte) {
     RB_AddQuadStampExt(origin, left, up, color, 0.0, 0.0, 1.0, 1.0);
 }
 
@@ -911,8 +908,7 @@ pub(crate) unsafe extern "C" fn RB_SurfaceBad(_surfType: *mut surfaceType_t) {
 }
 
 /// RB_SurfaceFlare: the C's body is `#if 0`ed out
-#[no_mangle]
-pub unsafe extern "C" fn RB_SurfaceFlare(_surf: *mut srfFlare_t) {}
+pub(crate) unsafe extern "C" fn RB_SurfaceFlare(_surf: *mut srfFlare_t) {}
 
 pub(crate) unsafe extern "C" fn RB_SurfaceSkip(_surf: *mut c_void) {}
 
@@ -925,8 +921,7 @@ macro_rules! surf_fn {
     };
 }
 
-#[no_mangle]
-pub static mut rb_surfaceTable: [SurfFn; SF_NUM_SURFACE_TYPES as usize] = [
+pub(crate) static mut rb_surfaceTable: [SurfFn; SF_NUM_SURFACE_TYPES as usize] = [
     surf_fn!(RB_SurfaceBad, *mut surfaceType_t),         // SF_BAD,
     surf_fn!(RB_SurfaceSkip, *mut c_void),               // SF_SKIP,
     surf_fn!(RB_SurfaceFace, *mut srfSurfaceFace_t),     // SF_FACE,

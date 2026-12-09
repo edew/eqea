@@ -234,8 +234,7 @@ unsafe fn R_AddWorldSurface(surf: *mut msurface_t, mut dlightBits: c_int) {
 =============================================================
 */
 
-#[no_mangle]
-pub unsafe extern "C" fn R_AddBrushModelSurfaces(ent: *mut trRefEntity_t) {
+pub(crate) unsafe fn R_AddBrushModelSurfaces(ent: *mut trRefEntity_t) {
     let pModel = R_GetModelByHandle((*ent).e.hModel);
 
     let bmodel = (*pModel).bmodel;
@@ -394,8 +393,7 @@ unsafe fn R_ClusterPVS(cluster: c_int) -> *const byte {
     (*tr.world).vis.offset(cluster as isize * (*tr.world).clusterBytes as isize)
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn R_inPVS(p1: *const vec_t, p2: *const vec_t) -> qboolean {
+pub(crate) unsafe extern "C" fn R_inPVS(p1: *const vec_t, p2: *const vec_t) -> qboolean {
     let mut leaf = R_PointInLeaf(p1);
     let vis = CM_ClusterPVS((*leaf).cluster);
     leaf = R_PointInLeaf(p2);
@@ -489,8 +487,7 @@ unsafe fn R_MarkLeaves() {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn R_AddWorldSurfaces() {
+pub(crate) unsafe fn R_AddWorldSurfaces() {
     if (*r_drawworld).integer == 0 {
         return;
     }

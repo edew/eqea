@@ -579,8 +579,7 @@ fn SQR(a: f32) -> f32 {
 }
 
 /// R_InitSkyTexCoords: called when a sky shader is parsed
-#[no_mangle]
-pub unsafe extern "C" fn R_InitSkyTexCoords(heightCloud: f32) {
+pub(crate) unsafe fn R_InitSkyTexCoords(heightCloud: f32) {
     let radiusWorld = 4096f32;
     let mut skyVec = [0f32; 3];
     let mut v = [0f32; 3];
@@ -636,7 +635,6 @@ pub unsafe extern "C" fn R_InitSkyTexCoords(heightCloud: f32) {
 
 /// RB_StageIteratorSky: all of the visible sky triangles are in tess.
 /// Other things could be stuck in here, like birds in the sky, etc
-#[no_mangle]
 pub unsafe extern "C" fn RB_StageIteratorSky() {
     if (*r_fastsky).integer != 0 {
         return;

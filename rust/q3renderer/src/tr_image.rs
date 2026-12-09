@@ -139,7 +139,6 @@ impl FileBuf {
 /*
 ** R_GammaCorrect
 */
-#[no_mangle]
 pub unsafe extern "C" fn R_GammaCorrect(buffer: *mut byte, bufSize: c_int) {
     let mut i: c_int = 0;
     while i < bufSize {
@@ -148,8 +147,7 @@ pub unsafe extern "C" fn R_GammaCorrect(buffer: *mut byte, bufSize: c_int) {
     }
 }
 
-#[no_mangle]
-pub static mut modes: [textureMode_t; 6] = [
+pub(crate) static mut modes: [textureMode_t; 6] = [
     textureMode_t {
         name: c"GL_NEAREST".as_ptr() as *mut c_char,
         minimize: GL_NEAREST as c_int,
@@ -210,7 +208,6 @@ unsafe fn generateHashValue(fname: *const c_char) -> c_int {
 GL_TextureMode
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn GL_TextureMode(string: *const c_char) {
     let mut i: usize = 0;
     while i < 6 {
@@ -246,7 +243,6 @@ pub unsafe extern "C" fn GL_TextureMode(string: *const c_char) {
 R_SumOfUsedImages
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn R_SumOfUsedImages() -> c_int {
     let mut total: c_int = 0;
     let mut i: c_int = 0;
@@ -266,8 +262,7 @@ pub unsafe extern "C" fn R_SumOfUsedImages() -> c_int {
 R_ImageList_f
 ===============
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_ImageList_f() {
+pub(crate) unsafe extern "C" fn R_ImageList_f() {
     let yesno: [*const c_char; 2] = [cs!("no "), cs!("yes")];
 
     ri_printf!(PRINT_ALL, "\n      -w-- -h-- -mm- -TMU- -if-- wrap --name-------\n");
@@ -412,7 +407,6 @@ lighting range. The gamma ramp is always the hardware's (q3vk's, at
 swap), so only r_intensity is applied here, and nothing for only_gamma.
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn R_LightScaleTexture(in_: *mut c_uint, inwidth: c_int, inheight: c_int, only_gamma: qboolean) {
     if only_gamma != 0 {
         return;
@@ -862,7 +856,6 @@ R_CreateImage
 This is the only way any image_t are created
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn R_CreateImage(
     name: *const c_char,
     pic: *const byte,
@@ -1566,8 +1559,7 @@ unsafe fn LoadJPG(filename: *const c_char, pic: *mut *mut c_uchar, width: *mut c
  * Initialize destination --- called by jpeg_start_compress
  * before any data is actually written.
  */
-#[no_mangle]
-pub unsafe extern "C" fn init_destination(cinfo: j_compress_ptr) {
+pub(crate) unsafe extern "C" fn init_destination(cinfo: j_compress_ptr) {
     let dest = (*cinfo).dest as my_dest_ptr;
 
     (*dest).pub_.next_output_byte = (*dest).outfile;
@@ -1581,8 +1573,7 @@ pub unsafe extern "C" fn init_destination(cinfo: j_compress_ptr) {
 /// doc).
 static mut jpegSink: [u8; 4096] = [0; 4096];
 
-#[no_mangle]
-pub unsafe extern "C" fn empty_output_buffer(cinfo: j_compress_ptr) -> boolean {
+pub(crate) unsafe extern "C" fn empty_output_buffer(cinfo: j_compress_ptr) -> boolean {
     // The C returns TRUE and leaves next_output_byte and free_in_buffer
     // (now 0) alone: the library goes on writing past the buffer, with
     // free_in_buffer wrapped around. The port sends the rest to a sink.
@@ -1609,8 +1600,7 @@ unsafe fn WARNMS(cinfo: j_compress_ptr, code: J_MESSAGE_CODE) {
  * Compression initialization.
  * Before calling this, all parameters and a data destination must be set up.
  */
-#[no_mangle]
-pub unsafe extern "C" fn jpeg_start_compress(cinfo: j_compress_ptr, write_all_tables: boolean) {
+pub(crate) unsafe fn jpeg_start_compress(cinfo: j_compress_ptr, write_all_tables: boolean) {
     if (*cinfo).global_state != CSTATE_START {
         ERREXIT1(cinfo, JERR_BAD_STATE, (*cinfo).global_state);
     }
@@ -1636,8 +1626,7 @@ pub unsafe extern "C" fn jpeg_start_compress(cinfo: j_compress_ptr, write_all_ta
 /*
  * Write some scanlines of data to the JPEG compressor.
  */
-#[no_mangle]
-pub unsafe extern "C" fn jpeg_write_scanlines(
+pub(crate) unsafe fn jpeg_write_scanlines(
     cinfo: j_compress_ptr,
     scanlines: JSAMPARRAY,
     mut num_lines: JDIMENSION,
@@ -1681,8 +1670,7 @@ pub unsafe extern "C" fn jpeg_write_scanlines(
  */
 static mut hackSize: c_int = 0;
 
-#[no_mangle]
-pub unsafe extern "C" fn term_destination(cinfo: j_compress_ptr) {
+pub(crate) unsafe extern "C" fn term_destination(cinfo: j_compress_ptr) {
     let dest = (*cinfo).dest as my_dest_ptr;
     let datacount: usize = if (*dest).pub_.next_output_byte >= (*dest).outfile
         && (*dest).pub_.next_output_byte <= (*dest).outfile.add((*dest).size as usize)
@@ -1702,8 +1690,7 @@ pub unsafe extern "C" fn term_destination(cinfo: j_compress_ptr) {
  * The caller must have already opened the stream, and is responsible
  * for closing it after finishing compression.
  */
-#[no_mangle]
-pub unsafe extern "C" fn jpegDest(cinfo: j_compress_ptr, outfile: *mut byte, size: c_int) {
+pub(crate) unsafe fn jpegDest(cinfo: j_compress_ptr, outfile: *mut byte, size: c_int) {
     if (*cinfo).dest.is_null() {
         /* first time for this JPEG object? */
         (*cinfo).dest = ((*(*cinfo).mem).alloc_small.unwrap())(
@@ -1721,7 +1708,6 @@ pub unsafe extern "C" fn jpegDest(cinfo: j_compress_ptr, outfile: *mut byte, siz
     (*dest).size = size;
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn SaveJPG(
     filename: *mut c_char,
     quality: c_int,
@@ -1793,7 +1779,6 @@ Loads any of the supported image types into a cannonical
 32 bit format.
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn R_LoadImage(name: *const c_char, pic: *mut *mut byte, width: *mut c_int, height: *mut c_int) {
     *pic = null_mut();
     *width = 0;
@@ -1833,7 +1818,6 @@ Finds or loads the given image.
 Returns NULL if it fails, not a default image.
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn R_FindImageFile(
     name: *const c_char,
     mipmap: qboolean,
@@ -1946,8 +1930,7 @@ unsafe fn R_CreateDlightImage() {
 R_InitFogTable
 =================
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_InitFogTable() {
+pub(crate) unsafe fn R_InitFogTable() {
     // black_box: a constant exponent of 0.5 would let LLVM turn pow into
     // sqrt; gcc calls pow
     let exp: f32 = std::hint::black_box(0.5);
@@ -1968,8 +1951,7 @@ This is called for each texel of the fog texture on startup
 and for each vertex of transparent shaders in fog dynamically
 ================
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_FogFactor(mut s: f32, t: f32) -> f32 {
+pub(crate) unsafe fn R_FogFactor(mut s: f32, t: f32) -> f32 {
     s = (s as f64 - 1.0 / 512.0) as f32;
     if s < 0.0 {
         return 0.0;
@@ -2113,7 +2095,6 @@ pub(crate) unsafe fn R_CreateBuiltinImages() {
 R_SetColorMappings
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn R_SetColorMappings() {
     // setup the overbright lighting (the gamma ramp is always the
     // hardware's: q3vk applies it at swap)
@@ -2188,8 +2169,7 @@ pub unsafe extern "C" fn R_SetColorMappings() {
 R_InitImages
 ===============
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_InitImages() {
+pub(crate) unsafe fn R_InitImages() {
     Com_Memset(addr_of_mut!(hashTable) as *mut c_void, 0, size_of::<[*mut image_t; FILE_HASH_SIZE as usize]>());
     // build brightness translation tables
     R_SetColorMappings();
@@ -2203,8 +2183,7 @@ pub unsafe extern "C" fn R_InitImages() {
 R_DeleteTextures
 ===============
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_DeleteTextures() {
+pub(crate) unsafe fn R_DeleteTextures() {
     let mut i: c_int = 0;
     while i < tr.numImages {
         qgl!(qglDeleteTextures(1, addr_of!((*tr.images[i as usize]).texnum)));
@@ -2344,8 +2323,7 @@ RE_RegisterSkin
 
 ===============
 */
-#[no_mangle]
-pub unsafe extern "C" fn RE_RegisterSkin(name: *const c_char) -> qhandle_t {
+pub(crate) unsafe extern "C" fn RE_RegisterSkin(name: *const c_char) -> qhandle_t {
     let mut skin: *mut skin_t;
     let mut text: *mut c_char = null_mut();
     let mut surfName = [0 as c_char; MAX_QPATH as usize];
@@ -2456,8 +2434,7 @@ pub unsafe extern "C" fn RE_RegisterSkin(name: *const c_char) -> qhandle_t {
 R_InitSkins
 ===============
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_InitSkins() {
+pub(crate) unsafe fn R_InitSkins() {
     tr.numSkins = 1;
 
     // make the default skin have all default shaders
@@ -2479,7 +2456,6 @@ pub unsafe extern "C" fn R_InitSkins() {
 R_GetSkinByHandle
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn R_GetSkinByHandle(hSkin: qhandle_t) -> *mut skin_t {
     if hSkin < 1 || hSkin >= tr.numSkins {
         return tr.skins[0];
@@ -2492,8 +2468,7 @@ pub unsafe extern "C" fn R_GetSkinByHandle(hSkin: qhandle_t) -> *mut skin_t {
 R_SkinList_f
 ===============
 */
-#[no_mangle]
-pub unsafe extern "C" fn R_SkinList_f() {
+pub(crate) unsafe extern "C" fn R_SkinList_f() {
     ri_printf!(PRINT_ALL, "------------------\n");
 
     let mut i: c_int = 0;
