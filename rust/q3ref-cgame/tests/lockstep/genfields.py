@@ -10,7 +10,7 @@ import re, sys
 
 rust = sys.argv[1]
 headers = [f"{rust}/q3bg/q_shared_h.rs", f"{rust}/q3bg/bg_public_h.rs",
-           f"{rust}/q3cgame/src/cgame/tr_types_h.rs", f"{rust}/q3cgame/src/cgame/cg_public_h.rs",
+           f"{rust}/q3uishared/tr_types_h.rs", f"{rust}/q3cgame/src/cgame/cg_public_h.rs",
            f"{rust}/q3uishared/ui_shared_h.rs", f"{rust}/q3cgame/src/cgame/cg_local_h.rs"]
 want = ["cg_t", "cgs_t", "centity_s", "weaponInfo_s", "itemInfo_t", "markPoly_s", "localEntity_s",
         "snapshot_t", "refEntity_t", "refdef_t", "polyVert_t", "glconfig_t", "vmCvar_t", "usercmd_s",

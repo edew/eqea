@@ -1,7 +1,11 @@
-//! tr_types.h: generated from code/cgame/tr_types.h with bindgen 0.73 (once, then
-//! kept here as source), so the layouts are the C's; rust/q3ref-cgame checks
-//! them against the C. C enums are `c_int` constants. Where baseq3 and
-//! missionpack differ, the items carry `#[cfg(missionpack)]`.
+//! code/cgame/tr_types.h: the renderer types the modules share with the
+//! engine (refEntity_t, refdef_t, glconfig_t, ...). One copy for the four
+//! module builds (q3cgame, q3cgame-mp, q3ui, q3ui-mp), which include it by
+//! `#[path]`.
+//!
+//! Generated from the C header with bindgen 0.73 (once, then kept here as
+//! source), so the layouts are the C's; rust/q3ref-cgame checks them
+//! against the C. C enums are `c_int` constants.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.

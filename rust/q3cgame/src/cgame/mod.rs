@@ -57,9 +57,11 @@ pub mod surfaceflags_h;
 
 pub mod cg_local_h;
 pub mod cg_public_h;
+#[path = "../../../q3uishared/keycodes_h.rs"]
 pub mod keycodes_h;
 #[path = "../../../q3uishared/menudef_h.rs"]
 pub mod menudef_h;
+#[path = "../../../q3uishared/tr_types_h.rs"]
 pub mod tr_types_h;
 #[path = "../../../q3uishared/ui_shared_h.rs"]
 pub mod ui_shared_h;
@@ -70,6 +72,12 @@ pub mod ui_shared_h;
 pub mod ui_shared;
 #[cfg(missionpack)]
 pub use ui_shared::*;
+// C int division for ui_shared.c
+#[cfg(missionpack)]
+#[path = "../../../q3uishared/c_div.rs"]
+mod c_div;
+#[cfg(missionpack)]
+pub use c_div::{c_div, c_rem};
 
 pub use bg_local_h::*;
 pub use bg_public_h::*;

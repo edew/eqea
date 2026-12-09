@@ -1,8 +1,9 @@
-//! code/q3_ui/keycodes.h: the key numbers (keyNum_t).
+//! code/ui/keycodes.h (the same as code/q3_ui/keycodes.h): the key numbers
+//! (keyNum_t). One copy for the four module builds (q3cgame, q3cgame-mp,
+//! q3ui, q3ui-mp), which include it by `#[path]`.
 //!
 //! Generated from the C header with bindgen 0.73 (once, then kept here as
-//! source), so the layouts are the C's. C enums are `c_int` with one
-//! constant per enumerator.
+//! source). C enums are `c_int` constants.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.

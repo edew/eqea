@@ -40,7 +40,9 @@ pub mod bg_public_h;
 pub mod q_shared_h;
 #[path = "../../q3bg/surfaceflags_h.rs"]
 pub mod surfaceflags_h;
+#[path = "../../q3uishared/keycodes_h.rs"]
 pub mod keycodes_h;
+#[path = "../../q3uishared/tr_types_h.rs"]
 pub mod tr_types_h;
 pub mod ui_local_h;
 pub mod ui_public_h;
@@ -78,29 +80,9 @@ pub mod ui_qmenu;
 pub use ui_qmenu::*;
 
 // ---- C integer division as x86-64 does it ----
-
-extern "C" {
-    fn raise(sig: c_int) -> c_int;
-}
-
-/// `a / b` for C ints: a zero divisor, or INT_MIN / -1, faults (SIGFPE) as
-/// x86-64's idiv does in the C module, where Rust would panic.
-#[inline]
-pub fn c_div(a: c_int, b: c_int) -> c_int {
-    if b == 0 || (a == c_int::MIN && b == -1) {
-        unsafe { raise(8 /* SIGFPE */) };
-    }
-    a.wrapping_div(b)
-}
-
-/// `a % b` for C ints, faulting as `c_div` does.
-#[inline]
-pub fn c_rem(a: c_int, b: c_int) -> c_int {
-    if b == 0 || (a == c_int::MIN && b == -1) {
-        unsafe { raise(8 /* SIGFPE */) };
-    }
-    a.wrapping_rem(b)
-}
+#[path = "../../q3uishared/c_div.rs"]
+mod c_div;
+pub use c_div::{c_div, c_rem};
 pub mod ui_mfield;
 pub use ui_mfield::*;
 pub mod ui_menu;

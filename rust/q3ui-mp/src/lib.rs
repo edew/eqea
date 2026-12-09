@@ -21,10 +21,10 @@
 //!   `q3shared::variadic!` inside a private submodule, and Rust calls it
 //!   through the header's `extern "C"` declaration, which stays.
 //! - Shared sources, by `#[path]`: q_shared.h, bg_public.h, bg_misc.c from
-//!   rust/q3bg; tr_types.h, ui_public.h, keycodes.h and ui_syscalls.c (the
-//!   same C files q3_ui is built with) from rust/q3ui; ui_shared.h,
-//!   menudef.h and ui_shared.c from rust/q3uishared (with the missionpack
-//!   cgame).
+//!   rust/q3bg; ui_public.h and ui_syscalls.c (the same C files q3_ui is
+//!   built with) from rust/q3ui; tr_types.h and keycodes.h (with q3_ui and
+//!   both cgames), ui_shared.h, menudef.h and ui_shared.c (with the
+//!   missionpack cgame) from rust/q3uishared.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
@@ -46,9 +46,9 @@ pub mod bg_public_h;
 pub mod q_shared_h;
 #[path = "../../q3bg/surfaceflags_h.rs"]
 pub mod surfaceflags_h;
-#[path = "../../q3ui/src/keycodes_h.rs"]
+#[path = "../../q3uishared/keycodes_h.rs"]
 pub mod keycodes_h;
-#[path = "../../q3ui/src/tr_types_h.rs"]
+#[path = "../../q3uishared/tr_types_h.rs"]
 pub mod tr_types_h;
 #[path = "../../q3ui/src/ui_public_h.rs"]
 pub mod ui_public_h;
@@ -97,26 +97,6 @@ pub mod ui_players;
 pub use ui_players::*;
 
 // ---- C integer division as x86-64 does it ----
-
-extern "C" {
-    fn raise(sig: c_int) -> c_int;
-}
-
-/// `a / b` for C ints: a zero divisor, or INT_MIN / -1, faults (SIGFPE) as
-/// x86-64's idiv does in the C module, where Rust would panic.
-#[inline]
-pub fn c_div(a: c_int, b: c_int) -> c_int {
-    if b == 0 || (a == c_int::MIN && b == -1) {
-        unsafe { raise(8 /* SIGFPE */) };
-    }
-    a.wrapping_div(b)
-}
-
-/// `a % b` for C ints, faulting as `c_div` does.
-#[inline]
-pub fn c_rem(a: c_int, b: c_int) -> c_int {
-    if b == 0 || (a == c_int::MIN && b == -1) {
-        unsafe { raise(8 /* SIGFPE */) };
-    }
-    a.wrapping_rem(b)
-}
+#[path = "../../q3uishared/c_div.rs"]
+mod c_div;
+pub use c_div::{c_div, c_rem};

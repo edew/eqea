@@ -9,7 +9,7 @@
 //! COM_ParseExt, ...), Com_Printf, and the trap_* syscalls ui_shared.c
 //! calls (trap_PC_ReadToken, trap_PC_SourceFileAndLine, trap_Cvar_SetValue,
 //! trap_Cvar_VariableValue, trap_Cvar_VariableStringBuffer, trap_Key_IsDown,
-//! trap_Cmd_ExecuteText, trap_Print).
+//! trap_Cmd_ExecuteText, trap_Print), and c_div / c_rem (c_div.rs, next to this file).
 //!
 //! Built as both modules build ui_shared.c: MISSIONPACK defined, CGAME not
 //! (CMakeLists.txt defines neither CGAME nor anything else, so the cgame's
@@ -25,7 +25,6 @@
 
 use super::*;
 
-include!("ui_shared/common.rs");
 include!("ui_shared/part_a.rs"); // ui_shared.c lines 1-1298
 include!("ui_shared/part_b.rs"); // lines 1299-2907
 include!("ui_shared/part_c.rs"); // lines 2908-4307
