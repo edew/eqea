@@ -82,6 +82,10 @@ fn oracle() -> PathBuf {
         .filter(|p| patched_files(p).iter().all(|f| files.contains(f)))
         .collect();
     list.extend(patches(&root.join("upstream-patches/server")));
+    // the oracle's fixes for undefined behaviour in id's C, each the
+    // defined behaviour the port takes (ub-patches/): applied after the
+    // comparison with the tree's C, which they are not part of
+    let ub: Vec<PathBuf> = patches(&Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("ub-patches"));
     for p in &list {
         println!("cargo:rerun-if-changed={}", p.display());
         let st = Command::new("patch")
@@ -107,6 +111,18 @@ fn oracle() -> PathBuf {
         let b = std::fs::read(&tree).unwrap_or_else(|e| panic!("{}: {e}", tree.display()));
         if a != b {
             panic!("upstream/code/{f} patched is not code/{f}: a patch in upstream-patches/ is missing");
+        }
+    }
+    for p in &ub {
+        let st = Command::new("patch")
+            .args(["-p1", "--fuzz=0", "--batch", "--forward", "--no-backup-if-mismatch", "-s", "-d"])
+            .arg(&out)
+            .arg("-i")
+            .arg(p)
+            .status()
+            .unwrap_or_else(|e| panic!("running patch (install GNU patch): {e}"));
+        if !st.success() {
+            panic!("{} does not apply to upstream/code", p.display());
         }
     }
     out.join("code")

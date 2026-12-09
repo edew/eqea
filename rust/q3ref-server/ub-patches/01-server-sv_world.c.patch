@@ -1,0 +1,16 @@
+--- a/code/server/sv_world.c	2026-12-09 02:14:53.721034648 +0000
++++ b/code/server/sv_world.c	2026-12-09 02:14:53.735609362 +0000
+@@ -518,7 +518,12 @@
+ 
+ 	num = SV_AreaEntities( clip->boxmins, clip->boxmaxs, touchlist, MAX_GENTITIES);
+ 
+-	if ( clip->passEntityNum != ENTITYNUM_NONE ) {
++	if ( clip->passEntityNum != ENTITYNUM_NONE
++		&& ( clip->passEntityNum < 0 || clip->passEntityNum >= MAX_GENTITIES ) ) {
++		// ub-patch (q3sv's bound): botlib traces with passEntityNum -1,
++		// and gentity -1 is outside the game's array; it has no owner
++		passOwnerNum = -1;
++	} else if ( clip->passEntityNum != ENTITYNUM_NONE ) {
+ 		passOwnerNum = ( SV_GentityNum( clip->passEntityNum ) )->r.ownerNum;
+ 		if ( passOwnerNum == ENTITYNUM_NONE ) {
+ 			passOwnerNum = -1;
