@@ -29,11 +29,10 @@ impl Default for snapshot_t {
         }
     }
 }
-pub const CGAME_EVENT_NONE: _bindgen_ty_3 = 0;
-pub const CGAME_EVENT_TEAMMENU: _bindgen_ty_3 = 1;
-pub const CGAME_EVENT_SCOREBOARD: _bindgen_ty_3 = 2;
-pub const CGAME_EVENT_EDITHUD: _bindgen_ty_3 = 3;
-pub type _bindgen_ty_3 = ::core::ffi::c_uint;
+pub const CGAME_EVENT_NONE: ::core::ffi::c_uint = 0;
+pub const CGAME_EVENT_TEAMMENU: ::core::ffi::c_uint = 1;
+pub const CGAME_EVENT_SCOREBOARD: ::core::ffi::c_uint = 2;
+pub const CGAME_EVENT_EDITHUD: ::core::ffi::c_uint = 3;
 pub const CG_PRINT: cgameImport_t = 0;
 pub const CG_ERROR: cgameImport_t = 1;
 pub const CG_MILLISECONDS: cgameImport_t = 2;

@@ -250,6 +250,33 @@ fn item_name(i: &syn::Item) -> Option<String> {
     })
 }
 
+/// An anonymous enum's enumerators get the enum's integer type itself, not
+/// bindgen's `_bindgen_ty_N` alias for it (numbered per translation unit,
+/// so meaningless outside one).
+fn inline_anon_enums(mut f: syn::File) -> syn::File {
+    let anon: BTreeMap<String, syn::Type> = f
+        .items
+        .iter()
+        .filter_map(|i| match i {
+            syn::Item::Type(t) if t.ident.to_string().starts_with("_bindgen_ty_") => {
+                Some((t.ident.to_string(), (*t.ty).clone()))
+            }
+            _ => None,
+        })
+        .collect();
+    f.items.retain(|i| !matches!(i, syn::Item::Type(t) if anon.contains_key(&t.ident.to_string())));
+    for i in &mut f.items {
+        if let syn::Item::Const(c) = i {
+            if let syn::Type::Path(p) = &*c.ty {
+                if let Some(t) = p.path.get_ident().and_then(|id| anon.get(&id.to_string())) {
+                    *c.ty = t.clone();
+                }
+            }
+        }
+    }
+    f
+}
+
 /// Whether `i` is a constant whose value is that of the constant `n` in `f`.
 fn same_value(f: &syn::File, n: &str, i: &syn::Item) -> bool {
     let syn::Item::Const(c) = i else { return false };
@@ -446,7 +473,7 @@ pub fn generate(code: &Path) -> Vec<(String, String)> {
     let tags = tags(code);
     let mut ls = Vec::new();
     let mut unions = BTreeSet::new();
-    let mut parsed: Vec<syn::File> = MODULES.iter().map(|m| bindgen_module(code, m)).collect();
+    let mut parsed: Vec<syn::File> = MODULES.iter().map(|m| inline_anon_enums(bindgen_module(code, m))).collect();
     // Each name is defined once. A struct a header only declares (`typedef
     // struct vm_s vm_t;`) is opaque there: the module whose header defines
     // it holds it. Otherwise an item two headers define (a #define repeated
