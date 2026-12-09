@@ -263,7 +263,6 @@ unsafe fn init() {
     com_sv_running = get_cvar("sv_running", "0", CVAR_ROM as c_int);
     com_cl_running = get_cvar("cl_running", "0", CVAR_ROM as c_int);
     com_buildScript = get_cvar("com_buildScript", "0", 0);
-    com_journal = get_cvar("journal", "0", CVAR_INIT as c_int);
     com_version = get_cvar("version", "Q3 1.32b test", (CVAR_ROM | CVAR_SERVERINFO) as c_int);
     qcommon::net_chan::Netchan_Init(27960);
     qcommon::vm::VM_Init();

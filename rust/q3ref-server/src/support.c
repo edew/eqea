@@ -93,7 +93,6 @@ static void sup_error( const char *what ) {
 /* ---- the platform ---- */
 
 int sup_msec;
-int sup_check_cd = 1;
 
 void Sys_Print( const char *msg ) {
 	sup_append( msg );
@@ -165,11 +164,6 @@ qboolean Sys_IsLANAddress( netadr_t adr ) {
 		return qfalse;
 	}
 	return adr.ip[0] == 10 || adr.ip[0] == 127 || ( adr.ip[0] == 192 && adr.ip[1] == 168 );
-}
-
-qboolean Sys_CheckCD( void ) {
-	sup_append( "[Sys_CheckCD]\n" );
-	return sup_check_cd;
 }
 
 void Sys_SnapVector( float *v ) {
@@ -322,18 +316,8 @@ void Sys_Mkdir( const char *path ) {
 	mkdir( path, 0777 );
 }
 
-char *Sys_DefaultCDPath( void ) { return ""; }
 char *Sys_DefaultInstallPath( void ) { return ""; }
 char *Sys_DefaultHomePath( void ) { return ""; }
-
-void Sys_BeginStreamedFile( fileHandle_t f, int readAhead ) { }
-void Sys_EndStreamedFile( fileHandle_t f ) { }
-int Sys_StreamedRead( void *buffer, int size, int count, fileHandle_t f ) {
-	return FS_Read( buffer, size * count, f );
-}
-void Sys_StreamSeek( fileHandle_t f, int offset, int origin ) {
-	FS_Seek( f, offset, origin );
-}
 
 /* ---- the game module ---- */
 
@@ -426,7 +410,6 @@ void CL_ShutdownAll( void ) { sup_append( "[CL_ShutdownAll]\n" ); }
 void CL_Disconnect( qboolean showMainMenu ) { sup_printf( "[CL_Disconnect %d]\n", showMainMenu ); }
 void CL_FlushMemory( void ) { sup_error( "drop" ); }
 void CL_Shutdown( void ) { sup_append( "[CL_Shutdown]\n" ); }
-void CL_CDDialog( void ) { sup_append( "[CL_CDDialog]\n" ); }
 qboolean CL_CDKeyValidate( const char *key, const char *checksum ) { return qtrue; }
 void CL_Init( void ) { }
 void CL_Frame( int msec ) { }

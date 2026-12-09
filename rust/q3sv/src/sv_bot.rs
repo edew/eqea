@@ -35,12 +35,12 @@ use q3shared::q_shared::Q_strncpyz;
 use q3shared::variadic::VaList;
 use qcommon::cm::load::{CM_EntityString, CM_InlineModel, CM_ModelBounds};
 use qcommon::common::{Com_Error, Com_Printf, Hunk_Alloc, Hunk_CheckMark, Z_AvailableMemory, Z_Free, Z_Malloc, Z_TagMalloc};
-use qcommon::cvar::{Cvar_Get, Cvar_VariableIntegerValue, Cvar_VariableValue};
+use qcommon::cvar::{Cvar_Get, Cvar_VariableIntegerValue};
 use qcommon::files::{FS_FCloseFile, FS_FOpenFileByMode, FS_Read2, FS_Seek, FS_Write};
 use qcommon::net_chan::NA_BOT;
 use qcommon::vm::VM_Call;
 
-use crate::engine::{GetBotLibAPI, Sys_CheckCD};
+use crate::engine::GetBotLibAPI;
 use crate::sv_client::SV_ExecuteClientCommand;
 use crate::sv_game::{botlib_export, SV_GentityNum, SV_inPVS};
 use crate::sv_main::*;
@@ -492,10 +492,6 @@ macro_rules! fp {
 
 pub(crate) unsafe fn SV_BotInitBotLib() {
     let mut botlib_import: botlib_import_t = std::mem::zeroed();
-
-    if Cvar_VariableValue(c!("fs_restrict")) == 0.0 && Sys_CheckCD() == 0 {
-        Com_Error(ERR_NEED_CD as c_int, c!("Game CD not in drive"));
-    }
 
     if !debugpolygons.is_null() {
         Z_Free(debugpolygons as *mut c_void);

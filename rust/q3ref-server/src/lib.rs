@@ -43,7 +43,6 @@ extern "C" {
 
     // the platform
     pub static mut sup_msec: c_int;
-    pub static mut sup_check_cd: c_int;
 
     // the game module
     pub static mut sup_gentities: [u8; 0];

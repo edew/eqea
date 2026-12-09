@@ -215,7 +215,6 @@ pub const ERR_FATAL: errorParm_t = 0;
 pub const ERR_DROP: errorParm_t = 1;
 pub const ERR_SERVERDISCONNECT: errorParm_t = 2;
 pub const ERR_DISCONNECT: errorParm_t = 3;
-pub const ERR_NEED_CD: errorParm_t = 4;
 pub type errorParm_t = ::std::ffi::c_uint;
 pub const h_high: ha_pref = 0;
 pub const h_low: ha_pref = 1;

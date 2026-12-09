@@ -14,7 +14,6 @@ extern "C" {
 
     // the platform
     pub(crate) fn Sys_IsLANAddress(adr: netadr_t) -> c_int;
-    pub(crate) fn Sys_CheckCD() -> c_int;
     pub(crate) fn Sys_SnapVector(v: *mut f32);
     pub(crate) fn Sys_Milliseconds() -> c_int;
     pub(crate) fn NET_Sleep(msec: c_int);
