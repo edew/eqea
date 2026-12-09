@@ -13,15 +13,16 @@ rc=0
 step() { echo "== $*"; "$@" || rc=1; }
 case " ${Q3H_NATIVE:-} " in
 *" cgame "*)
-	# A native cgame draws the demo differently from the QVM (595 of 630
-	# frames below 50 dB, min 13.8: native float math and libm against the
-	# QVM's), the C one and the Rust one alike. So: the engine against
-	# ref-a with the QVM cgame, and the native cgame against ref-a-cnative,
-	# id's C cgame built as a native module on our engine (README.md).
+	# The native cgame emulates 1.32's cgame.qvm where it shows on the demo
+	# (bg_lib's rand, the folded centre-print y, the status-bar head in
+	# float: 367e248), so it is compared with ref-a too; it computes the
+	# rest in double, so its margin is under 1 dB (min 50.96). The engine
+	# is checked with the QVM cgame as well. Q3H_REF_CNATIVE=ref-a-cnative
+	# compares against id's C cgame built natively instead (README.md).
 	Q3H_NATIVE=$(echo " $Q3H_NATIVE " | sed 's/ cgame / /') step "$H/avidemo.sh" "$B" "$B-avidemo-qvmcgame"
 	step "$H/compare.sh" ref-a "$B-avidemo-qvmcgame"
 	step "$H/avidemo.sh" "$B" "$B-avidemo"
-	step "$H/compare.sh" "${Q3H_REF_CNATIVE:-ref-a-cnative}" "$B-avidemo"
+	step "$H/compare.sh" "${Q3H_REF_CNATIVE:-ref-a}" "$B-avidemo"
 	;;
 *)
 	step "$H/avidemo.sh" "$B" "$B-avidemo"
