@@ -757,7 +757,7 @@ fn maps() {
     let _g = lock();
     unsafe {
         if load_botfiles().is_none() {
-            eprintln!("pak0.pk3 not found (set Q3H_PAKS); skipping the maps");
+            q3testkit::paks::missing("pak0.pk3 (the maps)");
             return;
         }
         let only: Option<Vec<String>> = std::env::var("BOT_MAPS").ok().map(|s| s.split(',').map(String::from).collect());
@@ -799,7 +799,7 @@ fn world() {
     let _g = lock();
     unsafe {
         let Some(pak) = pak0() else {
-            eprintln!("pak0.pk3 not found (set Q3H_PAKS); skipping");
+            q3testkit::paks::missing("pak0.pk3 (the maps)");
             return;
         };
         load_botfiles();
@@ -843,7 +843,7 @@ fn recompute() {
     let _g = lock();
     unsafe {
         if load_botfiles().is_none() {
-            eprintln!("pak0.pk3 not found (set Q3H_PAKS); skipping");
+            q3testkit::paks::missing("pak0.pk3 (the maps)");
             return;
         }
         let maps = std::env::var("BOT_RECOMPUTE").unwrap_or_else(|_| "q3dm0,q3tourney2,q3ctf1".into());

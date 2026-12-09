@@ -627,7 +627,7 @@ fn script_botfiles() {
     let _g = lock();
     unsafe {
         let Some(names) = load_botfiles() else {
-            eprintln!("pak0.pk3 not found (set Q3H_PAKS); skipping the bot files");
+            q3testkit::paks::missing("pak0.pk3 (the bot files)");
             return;
         };
         let folder = c"botfiles".as_ptr() as *mut c_char;
@@ -949,7 +949,7 @@ fn precomp_botfiles() {
     let _g = lock();
     unsafe {
         let Some(names) = load_botfiles() else {
-            eprintln!("pak0.pk3 not found (set Q3H_PAKS); skipping the bot files");
+            q3testkit::paks::missing("pak0.pk3 (the bot files)");
             return;
         };
         let folder = c"botfiles".as_ptr() as *mut c_char;

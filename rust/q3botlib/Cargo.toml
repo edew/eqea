@@ -20,4 +20,6 @@ qcommon = { path = "../qcommon" }
 q3ref = { path = "../q3ref" }
 miniz_oxide = "0.8"
 proptest = "1"
+# where id's paks are (pak0's bot files and maps)
+q3testkit = { path = "../q3testkit" }
 

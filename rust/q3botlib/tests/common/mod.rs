@@ -59,19 +59,7 @@ pub unsafe fn vfs_add(name: &str, data: &[u8]) {
 // ---------------------------------------------------------------------------
 // pak0.pk3, read at test time (never copied)
 
-pub fn pak0() -> Option<std::path::PathBuf> {
-    let paks = std::env::var("Q3H_PAKS").unwrap_or_else(|_| {
-        let steam = std::env::var("Q3H_STEAM").unwrap_or_else(|_| {
-            format!(
-                "{}/snap/steam/common/.local/share/Steam/steamapps/common",
-                std::env::var("HOME").unwrap_or_default()
-            )
-        });
-        format!("{steam}/Quake 3 Arena/baseq3")
-    });
-    let p = std::path::Path::new(&paks).join("pak0.pk3");
-    p.exists().then_some(p)
-}
+pub use q3testkit::paks::pak0;
 
 fn u16le(b: &[u8], o: usize) -> usize {
     u16::from_le_bytes([b[o], b[o + 1]]) as usize

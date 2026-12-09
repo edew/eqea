@@ -457,7 +457,7 @@ fn world_generated() {
 fn world_shipped() {
     let _g = setup();
     if unsafe { !HAVE_PAK0 } {
-        eprintln!("pak0.pk3 not found (set Q3H_PAKS); skipping the shipped maps");
+        q3testkit::paks::missing("pak0.pk3 (the shipped maps)");
         return;
     }
     for (k, map) in ["maps/q3dm1.bsp", "maps/q3dm17.bsp", "maps/q3tourney2.bsp", "maps/q3ctf1.bsp"].iter().enumerate() {
@@ -2083,7 +2083,7 @@ fn scenario_regressions() {
 fn scenario_shipped() {
     let _g = setup();
     if unsafe { !HAVE_PAK0 } {
-        eprintln!("pak0.pk3 not found (set Q3H_PAKS); skipping the shipped maps");
+        q3testkit::paks::missing("pak0.pk3 (the shipped maps)");
         return;
     }
     for k in 0..4 {

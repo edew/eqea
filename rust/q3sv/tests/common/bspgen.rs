@@ -559,17 +559,5 @@ pub fn build_map_ents(s: &MapSpec, entities: &[u8]) -> Vec<u8> {
     out
 }
 
-
-pub fn pak0() -> Option<std::path::PathBuf> {
-    let paks = std::env::var("Q3H_PAKS").unwrap_or_else(|_| {
-        let steam = std::env::var("Q3H_STEAM").unwrap_or_else(|_| {
-            format!(
-                "{}/snap/steam/common/.local/share/Steam/steamapps/common",
-                std::env::var("HOME").unwrap_or_default()
-            )
-        });
-        format!("{steam}/Quake 3 Arena/baseq3")
-    });
-    let p = std::path::Path::new(&paks).join("pak0.pk3");
-    p.exists().then_some(p)
-}
+/// baseq3's pak0.pk3 (q3testkit), for the shipped maps.
+pub use q3testkit::paks::pak0;
