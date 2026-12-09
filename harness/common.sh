@@ -129,26 +129,35 @@ q3h_baseq3_only() {
 	exit 2
 }
 
-# One game run at a time, whichever heavy-job slot it is in: game runs use
-# fixed UDP ports (29600-29699, below) and Xvfb displays. q3h_client and q3h_server
-# take the lock and hold it on fd 7 until the script exits. Q3H_GAME_LOCKED
-# tells scripts this one starts (gate.sh -> net.sh) that it is held already.
+# One game run at a time per game lane. Lane 1 is heavy.sh's long-b slot;
+# every other slot, and a run outside heavy.sh, is lane 0. Each lane has its
+# own lock (q3-game.lock, q3-game-1.lock), UDP ports and Xvfb displays, so
+# the two long-lane slots can run games at the same time. q3h_client and
+# q3h_server take the lane's lock and hold it on fd 7 until the script
+# exits. Q3H_GAME_LOCKED tells scripts this one starts (gate.sh -> net.sh)
+# that it is held already.
 # Harness game runs use UDP 29600-29699 only (never the default 27960), so a
-# stray q3ded elsewhere cannot break a gate. Clients bind Q3H_PORT_CLIENT
-# unless the script passes its own +set net_port later on the command line.
-Q3H_PORT_CLIENT=29600
-Q3H_PORT_SERVER=29610
+# stray q3ded elsewhere cannot break a gate: lane 0 29600-29649, lane 1
+# 29650-29699. Clients bind Q3H_PORT_CLIENT unless the script passes its own
+# +set net_port later on the command line; a server's clients use
+# Q3H_PORT_SERVER + 10.
+case ${Q3H_SLOT:-} in long-b) Q3H_GAME_LANE=1 ;; *) Q3H_GAME_LANE=0 ;; esac
+Q3H_PORT_LO=$((29600 + 50 * Q3H_GAME_LANE))
+Q3H_PORT_CLIENT=$Q3H_PORT_LO
+Q3H_PORT_SERVER=$((Q3H_PORT_LO + 10))
 q3h_game_lock() {
 	[ -n "${Q3H_GAME_LOCKED:-}" ] && return
-	exec 7>"${Q3H_HEAVY_DIR:-${XDG_RUNTIME_DIR:-/tmp}}/q3-game.lock"
+	local lock=q3-game.lock
+	[ "$Q3H_GAME_LANE" = 0 ] || lock=q3-game-$Q3H_GAME_LANE.lock
+	exec 7>"${Q3H_HEAVY_DIR:-${XDG_RUNTIME_DIR:-/tmp}}/$lock"
 	flock 7
 	export Q3H_GAME_LOCKED=1
-	# a game run outside the lock (an ad-hoc q3ded) holding the default
+	# a game run outside the lock (an ad-hoc q3ded) holding this lane's
 	# ports makes every map report a bind error; say so and stop
-	local busy
-	busy=$(ss -Hlunp 'sport >= :29600 and sport <= :29699' 2>/dev/null || true)
+	local busy hi=$((Q3H_PORT_LO + 49))
+	busy=$(ss -Hlunp "sport >= :$Q3H_PORT_LO and sport <= :$hi" 2>/dev/null || true)
 	if [ -n "$busy" ]; then
-		echo "harness: UDP ports 29600-29699 (reserved for harness game runs) are in use outside q3-game.lock:" >&2
+		echo "harness: UDP ports $Q3H_PORT_LO-$hi (game lane $Q3H_GAME_LANE) are in use outside $lock:" >&2
 		echo "$busy" >&2
 		exit 3
 	fi
@@ -233,7 +242,9 @@ q3h_display() {
 	unset WAYLAND_DISPLAY
 	export SDL_VIDEO_DRIVER=x11
 	local n
-	for n in $(seq 57 90); do
+	# each game lane searches its own range, so two lanes starting at
+	# once do not race for the same display
+	for n in $(seq $((57 + 20 * Q3H_GAME_LANE)) $((76 + 20 * Q3H_GAME_LANE))); do
 		[ -e /tmp/.X11-unix/X$n ] || [ -e /tmp/.X$n-lock ] && continue
 		Xvfb :$n -screen 0 1024x768x24 -nolisten tcp >/dev/null 2>&1 &
 		Q3H_XVFB_PID=$!

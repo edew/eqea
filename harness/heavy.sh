@@ -6,8 +6,10 @@
 #     and unit tests. Slot quick-a builds in cargo's default target
 #     directory (rust/target), quick-b in rust/target-b, quick-c in
 #     rust/target-c. CPU weight 1000.
-#   Q3H_LANE=long: 1 slot, for planted-bug runs, gate.sh, bot matches and
-#     lockstep game runs. Builds in rust/target-long. At most 60 minutes:
+#   Q3H_LANE=long: 2 slots, for planted-bug runs, gate.sh, bot matches and
+#     lockstep game runs. Slot long builds in rust/target-long, long-b in
+#     rust/target-long-b; their game runs use separate UDP ports, Xvfb
+#     displays and game locks (harness/common.sh). At most 60 minutes:
 #     split anything bigger. CPU weight "idle": it gets only the CPU the
 #     quick lane leaves, so it never slows a quick job down.
 #
@@ -27,9 +29,10 @@
 # 18 GB plus the desktop can exceed the machine's RAM, so every job also
 # gets oom_score_adj 1000: a global OOM kills a test job before the desktop.
 #
-# Game runs (anything that starts quake3 or q3ded) also take
-# q3-game.lock (harness/common.sh does this), because they use fixed UDP
-# ports and Xvfb displays.
+# Game runs (anything that starts quake3 or q3ded) also take a game lock
+# (harness/common.sh does this): q3-game.lock for game lane 0 (every slot
+# but long-b, and runs outside heavy.sh), q3-game-1.lock for lane 1 (long-b),
+# because each lane uses fixed UDP ports and Xvfb displays.
 #
 # usage: [Q3H_LANE=long] harness/heavy.sh CMD [ARGS...]
 # Overrides for testing: Q3H_HEAVY_DIR (lock directory), Q3H_HEAVY_SLICE,
@@ -42,7 +45,7 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 
 case $lane in
 quick) slots="quick-a quick-b quick-c" ;;
-long) slots="long" ;;
+long) slots="long long-b" ;;
 *) echo "heavy.sh: Q3H_LANE must be quick or long, not '$lane'" >&2; exit 2 ;;
 esac
 
@@ -81,6 +84,7 @@ if [ -z "${CARGO_TARGET_DIR:-}" ]; then
 	quick-b) export CARGO_TARGET_DIR=$top/rust/target-b ;;
 	quick-c) export CARGO_TARGET_DIR=$top/rust/target-c ;;
 	long) export CARGO_TARGET_DIR=$top/rust/target-long ;;
+	long-b) export CARGO_TARGET_DIR=$top/rust/target-long-b ;;
 	esac
 fi
 limit=()
