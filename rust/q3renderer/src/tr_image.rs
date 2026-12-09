@@ -2,8 +2,9 @@
 //! the upload to GL, the built-in images, the gamma and intensity tables,
 //! skins, and the JPEG writer used for screenshots (with tr_image.c's own
 //! copies of jcapistd.c's jpeg_start_compress and jpeg_write_scanlines and
-//! its memory destination manager). Every other jpeg_* is a call into the
-//! JPEG library through its C name.
+//! its memory destination manager). JPEGs are decoded by q3jpeg-dec; the
+//! writer's other jpeg_* are calls into the JPEG library through their C
+//! names.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 //!
@@ -38,6 +39,11 @@
 //!   side the C never gets past that loop).
 //! - R_FogFactor indexes fogTable with (int)(s * 255), INT_MIN for a NaN
 //!   s; the port returns 0 for an index outside the table.
+//! - LoadJPG sets every fourth byte of jpeg-6's output to 255 as if it
+//!   had 4 bytes a pixel: for a grayscale JPEG (1 byte a pixel) that
+//!   writes past the end of the picture. The port decodes with q3jpeg-dec,
+//!   which gives grayscale as gray, gray, gray, 255 (and refuses CMYK and
+//!   2-component JPEGs, which jpeg-6 decodes to 4 and 2 bytes a pixel).
 //! - SaveJPG's destination manager: empty_output_buffer returns TRUE
 //!   without resetting the buffer, so a JPEG bigger than the
 //!   width*height*4-byte buffer (a tiny image: the headers alone are
@@ -1511,71 +1517,40 @@ unsafe fn LoadTGA(name: *const c_char, pic: *mut *mut byte, width: *mut c_int, h
     ri!(FS_FreeFile(buffer as *mut c_void));
 }
 
+/// LoadJPG: the file decoded by q3jpeg-dec (jpeg-6's decoding, pixel for
+/// pixel, in safe Rust) into an ri.Malloc'd RGBA picture. jpeg-6's first
+/// warning is printed as its emit_message does (ri.Printf(PRINT_ALL)), its
+/// errors end in ri.Error(ERR_FATAL) as its error_exit does, with the file
+/// not freed (the C's longjmp skips FS_FreeFile too).
 unsafe fn LoadJPG(filename: *const c_char, pic: *mut *mut c_uchar, width: *mut c_int, height: *mut c_int) {
-    let mut cinfo: jpeg_decompress_struct = zeroed();
-    let mut jerr: jpeg_error_mgr = zeroed();
     let mut fbuffer: *mut byte = null_mut();
-    let mut bbuf: *mut byte;
-
-    ri!(FS_ReadFile(filename, addr_of_mut!(fbuffer) as *mut *mut c_void));
+    let len = ri!(FS_ReadFile(filename, addr_of_mut!(fbuffer) as *mut *mut c_void));
     if fbuffer.is_null() {
         return;
     }
-
-    /* Step 1: allocate and initialize JPEG decompression object */
-    cinfo.err = jpeg_std_error(&mut jerr);
-
-    /* Now we can initialize the JPEG decompression object. */
-    jpeg_create_decompress(&mut cinfo);
-
-    /* Step 2: specify data source (eg, a file) */
-    jpeg_stdio_src(&mut cinfo, fbuffer);
-
-    /* Step 3: read file parameters with jpeg_read_header() */
-    jpeg_read_header(&mut cinfo, TRUE as boolean);
-
-    /* Step 5: Start decompressor */
-    jpeg_start_decompress(&mut cinfo);
-
-    /* JSAMPLEs per row in output buffer */
-    let row_stride = cinfo.output_width.wrapping_mul(cinfo.output_components as c_uint) as c_int;
-
-    let out = ri!(Malloc(
-        cinfo
-            .output_width
-            .wrapping_mul(cinfo.output_height)
-            .wrapping_mul(cinfo.output_components as c_uint) as c_int
-    )) as *mut c_uchar;
-
-    *pic = out;
-    *width = cinfo.output_width as c_int;
-    *height = cinfo.output_height as c_int;
-
-    /* Step 6: while (scan lines remain to be read) */
-    while cinfo.output_scanline < cinfo.output_height {
-        bbuf = out.add((row_stride as c_uint).wrapping_mul(cinfo.output_scanline) as usize);
-        let buffer: JSAMPARRAY = &mut bbuf;
-        jpeg_read_scanlines(&mut cinfo, buffer, 1);
-    }
-
-    // clear all the alphas to 255
-    {
-        let buf = *pic;
-
-        let j = cinfo.output_width.wrapping_mul(cinfo.output_height).wrapping_mul(4) as c_int;
-        let mut i: c_int = 3;
-        while i < j {
-            *buf.add(i as usize) = 255;
-            i += 4;
+    let data = std::slice::from_raw_parts(fbuffer as *const u8, len.max(0) as usize);
+    let image = match q3jpeg_dec::decode(data) {
+        Ok(image) => image,
+        Err(e) => {
+            // the message in a stack buffer (JMSG_LENGTH_MAX), and nothing
+            // left owned: ri.Error does not return
+            let mut msg = [0u8; 200];
+            let n = e.0.len().min(msg.len() - 1);
+            msg[..n].copy_from_slice(&e.0.as_bytes()[..n]);
+            drop(e);
+            ri_error!(ERR_FATAL, "%s\n", msg.as_ptr() as *const c_char);
         }
+    };
+    if let Some(w) = &image.warning {
+        let mut msg = w.clone().into_bytes();
+        msg.push(0);
+        ri_printf!(PRINT_ALL, "%s\n", msg.as_ptr() as *const c_char);
     }
-
-    /* Step 7: Finish decompression */
-    jpeg_finish_decompress(&mut cinfo);
-
-    /* Step 8: Release JPEG decompression object */
-    jpeg_destroy_decompress(&mut cinfo);
-
+    let out = ri!(Malloc(image.rgba.len() as c_int)) as *mut c_uchar;
+    std::ptr::copy_nonoverlapping(image.rgba.as_ptr(), out, image.rgba.len());
+    *pic = out;
+    *width = image.width as c_int;
+    *height = image.height as c_int;
     ri!(FS_FreeFile(fbuffer as *mut c_void));
 }
 

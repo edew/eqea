@@ -639,6 +639,7 @@ version = "0.1.0"
 dependencies = [
  "miniz_oxide",
  "proptest",
+ "q3jpeg-dec",
  "q3ref-renderer",
  "q3shared",
 ]

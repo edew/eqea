@@ -3,8 +3,7 @@
 //! bits, run-length packets across rows, comments, top-down headers,
 //! truncated files and the types it refuses), BMP (8, 24, 32 bits,
 //! negative heights, bad headers), PCX (runs, bad headers, malformed
-//! data), JPG (the paks', through the JPEG library
-//! both sides share), the .tga -> .jpg and upper-case fallbacks, missing
+//! data), JPG (the paks'), the .tga -> .jpg and upper-case fallbacks, missing
 //! images; R_CreateImage at many sizes with mipmaps, picmip,
 //! r_roundImagesDown, r_texturebits, r_colorMipLevels, r_simpleMipMaps,
 //! small maxTextureSize, S3TC; R_LightScaleTexture and R_SetColorMappings
@@ -14,9 +13,11 @@
 //! output is compared directly (size and pixels), every upload through
 //! the GL log, and the whole state (common::state) after each group.
 //!
-//! JPEG decoding goes through code/jpeg-6 (C) on both sides: the oracle
+//! JPEG decoding: the C's LoadJPG uses code/jpeg-6, the port's
+//! q3jpeg-dec (checked against jpeg-6 on every pak JPEG by its own tests).
+//! The JPEG encoder goes through code/jpeg-6 on both sides: the oracle
 //! links it unprefixed, so rust/q3jpeg cannot be linked into the same
-//! binary; q3jpeg is checked against jpeg-6 by its own tests.
+//! binary.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 mod common;
