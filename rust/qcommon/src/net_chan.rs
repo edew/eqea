@@ -70,11 +70,6 @@ pub const NA_IP: u32 = 4;
 pub const NS_CLIENT: u32 = 0;
 pub const NS_SERVER: u32 = 1;
 
-extern "C" {
-    fn Sys_SendPacket(length: c_int, data: *const c_void, to: netadr_t);
-    fn Sys_StringToAdr(s: *const c_char, a: *mut netadr_t) -> c_int;
-}
-
 #[no_mangle]
 pub static mut showpackets: *mut cvar_t = null_mut();
 #[no_mangle]
@@ -561,7 +556,7 @@ pub unsafe extern "C" fn NET_SendPacket(sock: u32, length: c_int, data: *const c
         return;
     }
 
-    Sys_SendPacket(length, data, to);
+    crate::host::platform().send_packet(length, data, to);
 }
 
 /// Sends a text message in an out-of-band datagram
@@ -633,9 +628,9 @@ pub unsafe extern "C" fn NET_StringToAdr(s: *const c_char, a: *mut netadr_t) -> 
         port = port.add(1);
     }
 
-    let r = Sys_StringToAdr(base.as_ptr(), a);
+    let r = crate::host::platform().string_to_adr(base.as_ptr(), a);
 
-    if r == 0 {
+    if !r {
         (*a).type_ = NA_BAD;
         return 0;
     }

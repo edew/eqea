@@ -1436,7 +1436,7 @@ pub unsafe extern "C" fn CM_DrawDebugSurface(draw_poly: DrawPoly) {
     }
 
     if (*CV_DEBUG_SURFACE).integer != 1 {
-        BotDrawDebugPolygons(draw_poly, (*CV_DEBUG_SURFACE).integer);
+        crate::host::server().bot_draw_debug_polygons(draw_poly, (*CV_DEBUG_SURFACE).integer);
         return;
     }
 

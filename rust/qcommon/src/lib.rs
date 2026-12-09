@@ -14,6 +14,7 @@ pub mod common;
 pub mod cmd;
 pub mod cvar;
 pub mod files;
+pub mod host;
 pub mod huffman;
 mod inflate;
 pub mod md4;

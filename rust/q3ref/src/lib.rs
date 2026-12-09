@@ -416,11 +416,15 @@ extern "C" {
     fn ref_rust_side_init();
 }
 
-/// Sets up the port's zones and hunk before any test runs (shim_rust.c).
+pub mod host;
+
+/// Installs the test host (host.rs) and sets up the port's zones and hunk
+/// (shim_rust.c) before any test runs.
 #[used]
 #[link_section = ".init_array"]
 static RUST_SIDE_INIT: extern "C" fn() = {
     extern "C" fn init() {
+        q3host::install(&host::HOST);
         unsafe { ref_rust_side_init() }
     }
     init

@@ -127,6 +127,10 @@ extern "C" {
 static LOCK: Mutex<()> = Mutex::new(());
 static INIT: Once = Once::new();
 
+/// What qcommon and the port's server call upward: support.c (as the
+/// oracle server calls it), and q3sv's server
+static HOST: qcommon::host::Host = q3ref_server::host::host_with(&q3sv::host::SERVER);
+
 /// The test tree's root (fs_basepath and fs_homepath).
 pub fn root() -> PathBuf {
     std::env::temp_dir().join(format!("q3sv-{}", std::process::id()))
@@ -314,7 +318,10 @@ unsafe fn init() {
 /// Takes the test lock (poison-tolerant) and does the one-time setup.
 pub fn setup() -> MutexGuard<'static, ()> {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    INIT.call_once(|| unsafe { init() });
+    INIT.call_once(|| unsafe {
+        qcommon::host::install(&HOST);
+        init()
+    });
     q3ref_server::take_output();
     g
 }

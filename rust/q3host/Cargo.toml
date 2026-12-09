@@ -1,0 +1,10 @@
+[package]
+name = "q3host"
+version = "0.1.0"
+description = "What qcommon and the engine call upward (the platform, the client, the server, the devices, the renderer), as Rust traits the executable installs at start"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+q3types = { path = "../q3types" }

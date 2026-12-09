@@ -41,6 +41,7 @@ macro_rules! SV_SendServerCommand {
 }
 
 pub mod engine;
+pub mod host;
 pub mod sv_bot;
 pub mod sv_ccmds;
 pub mod sv_client;

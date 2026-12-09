@@ -20,6 +20,10 @@ pub use q3cl::types::*;
 pub use q3ref_client::take_log;
 
 static LOCK: Mutex<()> = Mutex::new(());
+
+/// What qcommon and the port's client call upward: shim.c (as the oracle
+/// client calls it), and q3cl's client
+static HOST: qcommon::host::Host = q3ref_client::host::host_with(&q3cl::host::CLIENT);
 static INIT: Once = Once::new();
 
 extern "C" {
@@ -33,10 +37,12 @@ extern "C" {
 
 /// Takes the test lock (poison-tolerant) and does the one-time setup: the
 /// zones and the hunk, developer 1 (so Com_DPrintf prints on both sides),
-/// the logging renderer in both sides' `re`, the botlib stand-in.
+/// the logging renderer in both sides' `re`, the botlib stand-in, and the
+/// host (HOST).
 pub fn setup() -> MutexGuard<'static, ()> {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     INIT.call_once(|| unsafe {
+        qcommon::host::install(&HOST);
         Com_InitMemoryForTests(64 << 20, 4 << 20, 256 << 20);
         com_developer = Cvar_Get(c"developer".as_ptr(), c"1".as_ptr(), 0);
         q3ref_client::shim_init_botlib();

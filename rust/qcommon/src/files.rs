@@ -123,13 +123,6 @@ extern "C" {
     fn Hunk_AllocateTempMemory(size: c_int) -> *mut c_void;
     fn Hunk_FreeTempMemory(buf: *mut c_void);
     fn Hunk_ClearTempMemory();
-    fn S_ClearSoundBuffer();
-
-    fn Sys_Mkdir(path: *const c_char);
-    fn Sys_DefaultInstallPath() -> *mut c_char;
-    fn Sys_DefaultHomePath() -> *mut c_char;
-    fn Sys_ListFiles(dir: *const c_char, ext: *const c_char, filter: *mut c_char, n: *mut c_int, wantsubs: c_int) -> *mut *mut c_char;
-    fn Sys_FreeFileList(list: *mut *mut c_char);
 
     fn Cvar_Get(name: *const c_char, value: *const c_char, flags: c_int) -> *mut cvar_t;
     fn Cvar_Set(name: *const c_char, value: *const c_char);
@@ -390,7 +383,7 @@ unsafe fn FS_CreatePath(os_path: *mut c_char) -> c_int {
     while *ofs != 0 {
         if *ofs == PATH_SEP {
             *ofs = 0;
-            Sys_Mkdir(os_path);
+            crate::host::platform().mkdir(os_path);
             *ofs = PATH_SEP;
         }
         ofs = ofs.add(1);
@@ -486,7 +479,7 @@ pub unsafe extern "C" fn FS_SV_FOpenFileRead(filename: *const c_char, fp: *mut F
     let mut f = FS_HandleForFile();
     fsh[f as usize].zip_file = 0;
     Q_strncpyz(fsh[f as usize].name.as_mut_ptr(), filename, MAX_ZPATH as c_int);
-    S_ClearSoundBuffer();
+    crate::host::client().clear_sound_buffer();
 
     let mut os = sv_path((*fs_homepath).string, filename);
     if (*fs_debug).integer != 0 {
@@ -515,7 +508,7 @@ pub unsafe extern "C" fn FS_SV_FOpenFileRead(filename: *const c_char, fp: *mut F
 #[no_mangle]
 pub unsafe extern "C" fn FS_SV_Rename(from: *const c_char, to: *const c_char) {
     check_init();
-    S_ClearSoundBuffer();
+    crate::host::client().clear_sound_buffer();
     let from_os = FS_BuildOSPath((*fs_homepath).string, from, c!(""));
     let to_os = FS_BuildOSPath((*fs_homepath).string, to, c!(""));
     *from_os.add(strlen(from_os) - 1) = 0;
@@ -532,7 +525,7 @@ pub unsafe extern "C" fn FS_SV_Rename(from: *const c_char, to: *const c_char) {
 #[no_mangle]
 pub unsafe extern "C" fn FS_Rename(from: *const c_char, to: *const c_char) {
     check_init();
-    S_ClearSoundBuffer();
+    crate::host::client().clear_sound_buffer();
     let from_os = FS_BuildOSPath((*fs_homepath).string, fs_gamedir.as_ptr(), from);
     let to_os = FS_BuildOSPath((*fs_homepath).string, fs_gamedir.as_ptr(), to);
     if (*fs_debug).integer != 0 {
@@ -588,7 +581,7 @@ pub unsafe fn FS_FOpenFileAppend(filename: *const c_char) -> FileHandle {
     let mut f = FS_HandleForFile();
     fsh[f as usize].zip_file = 0;
     Q_strncpyz(fsh[f as usize].name.as_mut_ptr(), filename, MAX_ZPATH as c_int);
-    S_ClearSoundBuffer();
+    crate::host::client().clear_sound_buffer();
     let os = FS_BuildOSPath((*fs_homepath).string, fs_gamedir.as_ptr(), filename);
     if (*fs_debug).integer != 0 {
         Com_Printf(c!("FS_FOpenFileAppend: %s\n"), os as *const c_char);
@@ -1242,11 +1235,11 @@ pub unsafe fn FS_ListFilteredFiles(
             }
             let netpath = FS_BuildOSPath((*s.dir).path.as_ptr(), (*s.dir).gamedir.as_ptr(), path);
             let mut num_sys_files = 0;
-            let sys_files = Sys_ListFiles(netpath, extension, filter, &mut num_sys_files, 0);
+            let sys_files = crate::host::platform().list_files(netpath, extension, filter, &mut num_sys_files, false);
             for i in 0..num_sys_files.max(0) as usize {
                 nfiles = FS_AddFileToList(*sys_files.add(i), &mut list, nfiles);
             }
-            Sys_FreeFileList(sys_files);
+            crate::host::platform().free_file_list(sys_files);
         }
     }
 
@@ -1344,8 +1337,8 @@ unsafe fn Sys_ConcatenateFileLists(lists: [*mut *mut c_char; 2]) -> *mut *mut c_
 unsafe fn has_paks(base: *const c_char, name: *const c_char) -> bool {
     let path = FS_BuildOSPath(base, name, c!(""));
     let mut n_paks = 0;
-    let p_paks = Sys_ListFiles(path, c!(".pk3"), null_mut(), &mut n_paks, 0);
-    Sys_FreeFileList(p_paks);
+    let p_paks = crate::host::platform().list_files(path, c!(".pk3"), null_mut(), &mut n_paks, false);
+    crate::host::platform().free_file_list(p_paks);
     n_paks > 0
 }
 
@@ -1358,8 +1351,8 @@ pub unsafe extern "C" fn FS_GetModList(mut listbuf: *mut c_char, bufsize: c_int)
     let mut b_drop = false;
     *listbuf = 0;
 
-    let p_files0 = Sys_ListFiles((*fs_homepath).string, null_mut(), null_mut(), &mut dummy, 1);
-    let p_files1 = Sys_ListFiles((*fs_basepath).string, null_mut(), null_mut(), &mut dummy, 1);
+    let p_files0 = crate::host::platform().list_files((*fs_homepath).string, null_mut(), null_mut(), &mut dummy, true);
+    let p_files1 = crate::host::platform().list_files((*fs_basepath).string, null_mut(), null_mut(), &mut dummy, true);
     let p_files = Sys_ConcatenateFileLists([p_files0, p_files1]);
     let n_potential = Sys_CountFileList(p_files);
 
@@ -1411,7 +1404,7 @@ pub unsafe extern "C" fn FS_GetModList(mut listbuf: *mut c_char, bufsize: c_int)
             }
         }
     }
-    Sys_FreeFileList(p_files);
+    crate::host::platform().free_file_list(p_files);
     n_mods
 }
 
@@ -1569,7 +1562,7 @@ unsafe fn FS_AddGameDirectory(path: *const c_char, dir: *const c_char) {
     let pakfile = FS_BuildOSPath(path, dir, c!(""));
     *pakfile.add(strlen(pakfile) - 1) = 0;
     let mut numfiles = 0;
-    let pakfiles = Sys_ListFiles(pakfile, c!(".pk3"), null_mut(), &mut numfiles, 0);
+    let pakfiles = crate::host::platform().list_files(pakfile, c!(".pk3"), null_mut(), &mut numfiles, false);
 
     let numfiles = (numfiles.max(0) as usize).min(MAX_PAKFILES);
     let mut sorted = [null_mut::<c_char>(); MAX_PAKFILES];
@@ -1590,7 +1583,7 @@ unsafe fn FS_AddGameDirectory(path: *const c_char, dir: *const c_char) {
         (*search).next = fs_searchpaths;
         fs_searchpaths = search;
     }
-    Sys_FreeFileList(pakfiles);
+    crate::host::platform().free_file_list(pakfiles);
 }
 
 #[no_mangle]
@@ -1720,9 +1713,9 @@ unsafe fn FS_Startup(game_name: *const c_char) {
     Com_Printf(c!("----- FS_Startup -----\n"));
 
     fs_debug = Cvar_Get(c!("fs_debug"), c!("0"), 0);
-    fs_basepath = Cvar_Get(c!("fs_basepath"), Sys_DefaultInstallPath(), CVAR_INIT);
+    fs_basepath = Cvar_Get(c!("fs_basepath"), crate::host::platform().default_install_path(), CVAR_INIT);
     fs_basegame = Cvar_Get(c!("fs_basegame"), c!(""), CVAR_INIT);
-    let mut home_path: *const c_char = Sys_DefaultHomePath();
+    let mut home_path: *const c_char = crate::host::platform().default_home_path();
     if home_path.is_null() || *home_path == 0 {
         home_path = (*fs_basepath).string;
     }

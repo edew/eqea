@@ -80,16 +80,13 @@ pub const CONTENTS_BODY: c_int = 0x2000000;
 /// ha_pref h_high
 pub const H_HIGH: c_int = 0;
 
-pub type DrawPoly = Option<unsafe extern "C" fn(color: c_int, num_points: c_int, points: *mut f32)>;
+pub use crate::host::DrawPoly;
 
 pub use crate::common::{Hunk_Alloc, Z_Malloc};
 pub use crate::files::{FS_FreeFile, FS_ReadFile};
 pub use q3shared::q_math::{AddPointToBounds, AngleVectors, BoxOnPlaneSide, ClearBounds, SetPlaneSignbits, VectorNormalize, VectorNormalize2};
 
 extern "C" {
-    // be_interface.c (q3botlib, through q3sv)
-    pub fn BotDrawDebugPolygons(draw_poly: DrawPoly, value: c_int);
-
     pub fn printf(fmt: *const c_char, ...) -> c_int;
 }
 

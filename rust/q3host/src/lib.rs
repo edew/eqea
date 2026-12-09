@@ -1,0 +1,277 @@
+//! What qcommon (and the client and server beside it) call *upward*: the
+//! platform layer, the client, the server, the client's devices and the
+//! renderer, as Rust traits. The executable installs its implementations
+//! once at start, before Com_Init ([`install`]); a test installs its own.
+//!
+//! In the C these were plain function calls resolved by the linker:
+//! quake3 linked the client, q3ded null_client.c in its place, and
+//! `#ifdef DEDICATED` chose between the two at compile time. Here quake3
+//! installs q3cl's client and q3sdl's devices, q3ded q3null's, and
+//! [`Client::is_dedicated`] is what `DEDICATED` was.
+//!
+//! The traits live in their own crate rather than in qcommon so that the
+//! platform layer (q3platform, q3sdl, q3null) can implement them without
+//! linking qcommon: their differential tests run the C oracle and the port
+//! against one logging shim of qcommon's functions, which would clash with
+//! the real ones. qcommon re-exports this crate as `qcommon::host`.
+//!
+//! Every method is `unsafe`: the implementations are the engine's, which
+//! work on raw pointers and global state, and the caller keeps the C's
+//! contract (valid NUL-terminated strings, the C's buffer sizes).
+//!
+//! Part of the GPL Quake III Arena source port, GPLv2 or later.
+#![allow(non_camel_case_types, clippy::missing_safety_doc)]
+
+use std::ffi::{c_char, c_int, c_uint, c_void};
+use std::ptr::null_mut;
+use std::sync::atomic::{AtomicPtr, Ordering};
+
+use q3types::{fileHandle_t, glconfig_t, msg_t, netadr_t, refexport_t, refimport_t, sysEvent_t};
+
+/// A native module's vmMain, `intptr_t vmMain(int command, ...)` (vm_t's
+/// entryPoint)
+pub type VmMainFn = Option<unsafe extern "C" fn(c_int, ...) -> isize>;
+/// The engine's system call dispatcher a native module gets,
+/// `intptr_t syscall(intptr_t arg, ...)`
+pub type SyscallFn = unsafe extern "C" fn(isize, ...) -> isize;
+/// CM_DrawDebugSurface's callback, which BotDrawDebugPolygons calls per
+/// polygon
+pub type DrawPoly = Option<unsafe extern "C" fn(color: c_int, num_points: c_int, points: *mut f32)>;
+
+/// The platform layer (unix_main.c, unix_shared.c, unix_net.c): q3platform,
+/// in both executables.
+pub trait Platform: Sync {
+    /// Sys_Print: the console's (tty's) output
+    unsafe fn print(&self, msg: *const c_char);
+    /// Sys_Error, with the message already formatted: shuts down and exits
+    unsafe fn error(&self, msg: *const c_char) -> !;
+    /// Sys_Quit
+    unsafe fn quit(&self) -> !;
+    /// Sys_Milliseconds
+    unsafe fn milliseconds(&self) -> c_int;
+    /// Sys_GetEvent: the next queued event, or an SE_NONE one with the time
+    unsafe fn get_event(&self) -> sysEvent_t;
+    /// Sys_Init: the platform's commands and cvars, input
+    unsafe fn init(&self);
+    /// Sys_ShowConsole
+    unsafe fn show_console(&self, level: c_int, quit_on_close: bool);
+    /// Sys_DefaultInstallPath
+    unsafe fn default_install_path(&self) -> *mut c_char;
+    /// Sys_DefaultHomePath
+    unsafe fn default_home_path(&self) -> *mut c_char;
+    /// Sys_Mkdir
+    unsafe fn mkdir(&self, path: *const c_char);
+    /// Sys_ListFiles: a Z_Malloc'd, NULL-terminated list (or NULL), its
+    /// length in `*numfiles`
+    unsafe fn list_files(
+        &self,
+        directory: *const c_char,
+        extension: *const c_char,
+        filter: *mut c_char,
+        numfiles: *mut c_int,
+        wantsubs: bool,
+    ) -> *mut *mut c_char;
+    /// Sys_FreeFileList
+    unsafe fn free_file_list(&self, list: *mut *mut c_char);
+    /// Sys_SendPacket
+    unsafe fn send_packet(&self, length: c_int, data: *const c_void, to: netadr_t);
+    /// Sys_StringToAdr
+    unsafe fn string_to_adr(&self, s: *const c_char, a: *mut netadr_t) -> bool;
+    /// Sys_IsLANAddress
+    unsafe fn is_lan_address(&self, adr: netadr_t) -> bool;
+    /// Sys_ShowIP
+    unsafe fn show_ip(&self);
+    /// NET_Sleep: wait for a packet on the server socket, at most msec
+    unsafe fn net_sleep(&self, msec: c_int);
+    /// Sys_SnapVector: round the three floats to integers
+    unsafe fn snap_vector(&self, v: *mut f32);
+    /// Sys_GetClipboardData: a Z_Malloc'd string, or NULL
+    unsafe fn get_clipboard_data(&self) -> *mut c_char;
+    /// Sys_BeginProfiling
+    unsafe fn begin_profiling(&self);
+    /// Sys_LoadDll: a native module's handle (NULL if there is none), its
+    /// vmMain in `*entry_point`
+    unsafe fn load_dll(
+        &self,
+        name: *const c_char,
+        fqpath: *mut c_char,
+        entry_point: *mut VmMainFn,
+        systemcalls: SyscallFn,
+    ) -> *mut c_void;
+    /// Sys_UnloadDll
+    unsafe fn unload_dll(&self, handle: *mut c_void);
+}
+
+/// The client (cl_*.c and what qcommon.h declares of the console, keys,
+/// ui and sound): q3cl in quake3, q3null's null client in q3ded.
+pub trait Client: Sync {
+    /// `DEDICATED` in the C: true for the null client q3ded installs
+    fn is_dedicated(&self) -> bool;
+    /// CL_Init
+    unsafe fn init(&self);
+    /// CL_Shutdown
+    unsafe fn shutdown(&self);
+    /// CL_Frame
+    unsafe fn frame(&self, msec: c_int);
+    /// CL_ConsolePrint
+    unsafe fn console_print(&self, text: *mut c_char);
+    /// CL_Disconnect
+    unsafe fn disconnect(&self, show_main_menu: bool);
+    /// CL_FlushMemory
+    unsafe fn flush_memory(&self);
+    /// CL_MapLoading
+    unsafe fn map_loading(&self);
+    /// CL_ShutdownAll
+    unsafe fn shutdown_all(&self);
+    /// CL_KeyEvent
+    unsafe fn key_event(&self, key: c_int, down: bool, time: c_uint);
+    /// CL_CharEvent
+    unsafe fn char_event(&self, key: c_int);
+    /// CL_MouseEvent
+    unsafe fn mouse_event(&self, dx: c_int, dy: c_int, time: c_int);
+    /// CL_JoystickEvent
+    unsafe fn joystick_event(&self, axis: c_int, value: c_int, time: c_int);
+    /// CL_PacketEvent
+    unsafe fn packet_event(&self, from: netadr_t, msg: *mut msg_t);
+    /// CL_InitKeyCommands
+    unsafe fn init_key_commands(&self);
+    /// CL_StartHunkUsers
+    unsafe fn start_hunk_users(&self);
+    /// CL_CDKeyValidate
+    unsafe fn cd_key_validate(&self, key: *const c_char, checksum: *const c_char) -> bool;
+    /// CL_ShutdownCGame
+    unsafe fn shutdown_cgame(&self);
+    /// CL_ShutdownUI
+    unsafe fn shutdown_ui(&self);
+    /// CIN_CloseAllVideos
+    unsafe fn cin_close_all_videos(&self);
+    /// UI_usesUniqueCDKey
+    unsafe fn ui_uses_unique_cd_key(&self) -> bool;
+    /// Key_WriteBindings
+    unsafe fn key_write_bindings(&self, f: fileHandle_t);
+    /// CL_GameCommand
+    unsafe fn game_command(&self) -> bool;
+    /// UI_GameCommand
+    unsafe fn ui_game_command(&self) -> bool;
+    /// CL_ForwardCommandToServer
+    unsafe fn forward_command_to_server(&self, string: *const c_char);
+    /// S_ClearSoundBuffer
+    unsafe fn clear_sound_buffer(&self);
+    /// cl_shownet's integer (0 before CL_Init), which msg.c reads
+    unsafe fn shownet(&self) -> c_int;
+}
+
+/// The server (sv_*.c): q3sv, in both executables.
+pub trait Server: Sync {
+    /// SV_Init
+    unsafe fn init(&self);
+    /// SV_Shutdown
+    unsafe fn shutdown(&self, finalmsg: *const c_char);
+    /// SV_Frame
+    unsafe fn frame(&self, msec: c_int);
+    /// SV_PacketEvent
+    unsafe fn packet_event(&self, from: netadr_t, msg: *mut msg_t);
+    /// SV_ShutdownGameProgs
+    unsafe fn shutdown_game_progs(&self);
+    /// SV_GameCommand
+    unsafe fn game_command(&self) -> bool;
+    /// BotDrawDebugPolygons (sv_bot.c), for CM_DrawDebugSurface
+    unsafe fn bot_draw_debug_polygons(&self, draw_poly: DrawPoly, value: c_int);
+}
+
+/// The client's devices: input (sdl_input.c), the window's shutdown
+/// (sdl_glimp.c) and the sound device (sdl_snd.c); q3sdl in quake3,
+/// q3null's (code/null) in q3ded.
+pub trait Devices: Sync {
+    /// IN_Init
+    unsafe fn in_init(&self);
+    /// IN_Frame
+    unsafe fn in_frame(&self);
+    /// IN_Shutdown
+    unsafe fn in_shutdown(&self);
+    /// Sys_SendKeyEvents
+    unsafe fn send_key_events(&self);
+    /// GLimp_Shutdown
+    unsafe fn glimp_shutdown(&self);
+    /// SNDDMA_Init
+    unsafe fn snddma_init(&self) -> bool;
+    /// SNDDMA_GetDMAPos
+    unsafe fn snddma_get_dma_pos(&self) -> c_int;
+    /// SNDDMA_Shutdown
+    unsafe fn snddma_shutdown(&self);
+    /// SNDDMA_BeginPainting
+    unsafe fn snddma_begin_painting(&self);
+    /// SNDDMA_Submit
+    unsafe fn snddma_submit(&self);
+}
+
+/// The renderer as the client loads it: its GetRefAPI, and its glConfig,
+/// which cl_cin.c reads. q3renderer in quake3; q3ded has none.
+pub trait Renderer: Sync {
+    /// GetRefAPI
+    unsafe fn get_ref_api(&self, api_version: c_int, rimp: *mut refimport_t) -> *mut refexport_t;
+    /// tr_init.c's glConfig
+    unsafe fn glconfig(&self) -> *mut glconfig_t;
+}
+
+/// One executable's implementations.
+pub struct Host {
+    pub platform: &'static dyn Platform,
+    pub client: &'static dyn Client,
+    pub server: &'static dyn Server,
+    pub devices: &'static dyn Devices,
+    pub renderer: Option<&'static dyn Renderer>,
+}
+
+static HOST: AtomicPtr<Host> = AtomicPtr::new(null_mut());
+
+/// Installs the implementations every upward call goes to: once, before
+/// Com_Init, in an executable; a test may install another between tests.
+pub fn install(host: &'static Host) {
+    HOST.store(host as *const Host as *mut Host, Ordering::Release);
+}
+
+/// The installed host, if any
+pub fn installed() -> Option<&'static Host> {
+    // SAFETY: only install stores, and only &'static Hosts
+    unsafe { HOST.load(Ordering::Acquire).as_ref() }
+}
+
+/// The installed host. Panics if none is: an executable or test that calls
+/// into the engine installs one first.
+pub fn host() -> &'static Host {
+    match installed() {
+        Some(h) => h,
+        None => panic!("q3host: no host installed (q3host::install before Com_Init)"),
+    }
+}
+
+pub fn platform() -> &'static dyn Platform {
+    host().platform
+}
+
+pub fn client() -> &'static dyn Client {
+    host().client
+}
+
+pub fn server() -> &'static dyn Server {
+    host().server
+}
+
+pub fn devices() -> &'static dyn Devices {
+    host().devices
+}
+
+/// The renderer. Panics in an executable without one (q3ded), which never
+/// starts the client that asks.
+pub fn renderer() -> &'static dyn Renderer {
+    match host().renderer {
+        Some(r) => r,
+        None => panic!("q3host: no renderer installed"),
+    }
+}
+
+/// `DEDICATED` in the C: whether the installed client is the null client
+pub fn is_dedicated() -> bool {
+    client().is_dedicated()
+}

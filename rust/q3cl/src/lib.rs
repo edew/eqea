@@ -18,6 +18,8 @@
 pub mod shared;
 pub mod types;
 
+pub mod host;
+
 pub mod cl_cgame;
 pub mod cl_cin;
 pub mod cl_console;

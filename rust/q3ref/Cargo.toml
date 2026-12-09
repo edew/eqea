@@ -15,6 +15,11 @@ build = "build.rs"
 test = false
 doctest = false
 
+[dependencies]
+# the test host (host.rs) the port's qcommon runs on
+q3host = { path = "../q3host" }
+q3types = { path = "../q3types" }
+
 [build-dependencies]
 cc = "1"
 q3headers = { path = "../q3headers" }

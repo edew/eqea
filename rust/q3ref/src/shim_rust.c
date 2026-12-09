@@ -1,5 +1,9 @@
-/* What the Rust side of a test binary needs from the platform, the client
-   and the server, compiled without rename.h: these names are the port's. */
+/* C the port's side of a test binary uses, compiled without rename.h: the
+   platform calls net_chan.c, vm.c and files.c make, as rust_Sys_* (the
+   same code the reference gets as cref_* through cref_stubs.c and as
+   ref_* through shim.c), which q3ref's Rust test host (host.rs) calls; and
+   the setup of the port's memory and state. Everything else qcommon calls
+   upward is host.rs's. */
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -7,47 +11,14 @@
 #include "q_shared.h"
 #include "qcommon.h"
 
+#define Sys_ListFiles rust_Sys_ListFiles
+#define Sys_FreeFileList rust_Sys_FreeFileList
 #include "listfiles.c"
+#undef Sys_ListFiles
+#undef Sys_FreeFileList
 
-/* common.c is the port's: run as the client, printing to the buffer the
-   reference's Com_Printf prints to */
-const int Q3_DEDICATED_BUILD = 0;
+/* common.c reads it (the client's, 32 spaces) */
 char cl_cdkey[34] = "                                ";
-
-void ref_shim_append( const char *msg );
-
-void Sys_Print( const char *msg ) {
-	ref_shim_append( msg );
-}
-
-void CL_ConsolePrint( char *txt ) {
-}
-
-int Sys_Milliseconds( void ) {
-	return 0;
-}
-
-/* The reference's Com_Error prints the message to stderr and aborts; the
-   port's Com_Error reaches one of these with the message formatted */
-extern char com_errorMessage[];
-
-static void die( void ) {
-	fputs( com_errorMessage, stderr );
-	abort();
-}
-
-void QDECL Sys_Error( const char *error, ... ) {
-	va_list ap;
-	va_start( ap, error );
-	vfprintf( stderr, error, ap );
-	va_end( ap );
-	abort();
-}
-
-void SV_Shutdown( char *finalmsg ) { die(); }
-void CL_Disconnect( qboolean showMainMenu ) { die(); }
-void CL_FlushMemory( void ) { die(); }
-void CL_Shutdown( void ) { }
 
 /* The port's zones and hunk, set up once before the tests run (q3ref's
    lib.rs calls this from .init_array), and its developer, running and
@@ -80,13 +51,8 @@ void ref_rust_set_fully_initialized( int on ) {
 	com_fullyInitialized = on;
 }
 
+#define Sys_SendPacket rust_Sys_SendPacket
+#define Sys_StringToAdr rust_Sys_StringToAdr
+#define Sys_LoadDll rust_Sys_LoadDll
+#define Sys_UnloadDll rust_Sys_UnloadDll
 #include "platform_stubs.h"
-
-/* Hunk_Clear's module shutdowns */
-void CL_ShutdownCGame( void ) { }
-void CL_ShutdownUI( void ) { }
-void SV_ShutdownGameProgs( void ) { }
-void CIN_CloseAllVideos( void ) { }
-
-/* the CD key reads */
-qboolean CL_CDKeyValidate( const char *key, const char *checksum ) { return qtrue; }

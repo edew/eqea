@@ -19,7 +19,7 @@ use std::ptr::null_mut;
 use std::sync::atomic::{AtomicPtr, Ordering};
 
 use crate::huffman::{Huff_addRef, Huff_getBit, Huff_Init, Huff_offsetReceive, Huff_offsetTransmit, Huff_putBit, Huffman};
-use crate::sys::{cvar_t, entityState_t, msg_t, playerState_t, usercmd_t};
+use crate::sys::{entityState_t, msg_t, playerState_t, usercmd_t};
 use q3shared::c_ftoi;
 
 const ERR_FATAL: c_int = 0;
@@ -35,7 +35,6 @@ const BIG_INFO_STRING: usize = 8192;
 extern "C" {
     fn Com_Printf(fmt: *const c_char, ...);
     fn Com_Error(level: c_int, fmt: *const c_char, ...) -> !;
-    static mut cl_shownet: *mut cvar_t;
 }
 
 // Globals the C exports. oldsize is read by cl_net_chan.c.
@@ -44,12 +43,7 @@ static mut OVERFLOWS: c_int = 0;
 static mut PCOUNT: [c_int; 256] = [0; 256];
 
 unsafe fn shownet() -> c_int {
-    let c = cl_shownet;
-    if c.is_null() {
-        0
-    } else {
-        (*c).integer
-    }
+    crate::host::client().shownet()
 }
 
 // ---- the Huffman tables ---------------------------------------------------

@@ -16,6 +16,8 @@
 
 use std::ffi::{c_char, c_int, c_void};
 
+pub mod host;
+
 pub use q3shared;
 pub use qcommon;
 

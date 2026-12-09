@@ -453,7 +453,6 @@ version = "0.1.0"
 dependencies = [
  "q3botlib",
  "q3cl",
- "q3jpeg",
  "q3platform",
  "q3renderer",
  "q3sdl",
@@ -482,6 +481,13 @@ dependencies = [
 [[package]]
 name = "q3headers"
 version = "0.1.0"
+
+[[package]]
+name = "q3host"
+version = "0.1.0"
+dependencies = [
+ "q3types",
+]
 
 [[package]]
 name = "q3jpeg"
@@ -530,6 +536,8 @@ version = "0.1.0"
 dependencies = [
  "cc",
  "q3headers",
+ "q3host",
+ "q3types",
 ]
 
 [[package]]
@@ -733,6 +741,7 @@ version = "0.1.0"
 dependencies = [
  "miniz_oxide",
  "proptest",
+ "q3host",
  "q3ref",
  "q3shared",
  "q3testkit",

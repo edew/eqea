@@ -17,9 +17,12 @@
 //!   reads stack garbage; the port reads zeros.
 //!
 //! What differs between the client and the dedicated server (`DEDICATED` in
-//! the C) is decided at run time by `Q3_DEDICATED_BUILD`, which the
-//! q3client and q3server crates define, as they define `cl_cdkey` with
-//! each build's own initial value.
+//! the C) is decided at run time by which client the executable installed
+//! (q3host's `Client::is_dedicated`). The q3client and q3server crates
+//! define `cl_cdkey` with each build's own initial value.
+//!
+//! The platform, the client and the server are called through q3host's
+//! traits (crate::host), not by name.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
@@ -36,6 +39,7 @@ use crate::abortframe::{call_with_abortframe, longjmp_abortframe, JmpBuf};
 use crate::cmd::*;
 use crate::cvar::*;
 use crate::files::*;
+use crate::host::{self, client, platform, server};
 use crate::msg::MSG_Init;
 use crate::sys::{cvar_t, field_t, msg_t, netadr_t, qtime_t, sysEvent_t};
 
@@ -102,48 +106,9 @@ const DEF_COMHUNKMEGS: *const c_char = c!("128");
 const DEF_COMZONEMEGS: *const c_char = c!("16");
 
 extern "C" {
-    /// 1 in q3ded, 0 in quake3: defined by the q3server and q3client crates
-    static Q3_DEDICATED_BUILD: c_int;
-    /// "123456789" in q3ded, 32 spaces in quake3: defined by the same crates
+    /// "123456789" in q3ded, 32 spaces in quake3: defined by the q3server
+    /// and q3client crates
     pub static mut cl_cdkey: [c_char; 34];
-
-    // the platform layer
-    fn Sys_Print(msg: *const c_char);
-    fn Sys_Error(error: *const c_char, ...) -> !;
-    fn Sys_Quit() -> !;
-    fn Sys_Milliseconds() -> c_int;
-    fn Sys_GetEvent() -> sysEvent_t;
-    fn Sys_Init();
-    fn Sys_ShowConsole(level: c_int, quit_on_close: c_int);
-
-    // the client (null_client.c in q3ded; the client-only ones are stubbed
-    // by the q3server crate and only called when Q3_DEDICATED_BUILD is 0)
-    fn CL_ConsolePrint(txt: *mut c_char);
-    fn CL_Disconnect(show_main_menu: c_int);
-    fn CL_FlushMemory();
-    fn CL_Shutdown();
-    fn CL_Init();
-    fn CL_Frame(msec: c_int);
-    fn CL_KeyEvent(key: c_int, down: c_int, time: u32);
-    fn CL_CharEvent(key: c_int);
-    fn CL_MouseEvent(dx: c_int, dy: c_int, time: c_int);
-    fn CL_JoystickEvent(axis: c_int, value: c_int, time: c_int);
-    fn CL_PacketEvent(from: netadr_t, msg: *mut msg_t);
-    fn CL_InitKeyCommands();
-    fn CL_StartHunkUsers();
-    fn CL_CDKeyValidate(key: *const c_char, checksum: *const c_char) -> c_int;
-    fn CL_ShutdownCGame();
-    fn CL_ShutdownUI();
-    fn CIN_CloseAllVideos();
-    fn UI_usesUniqueCDKey() -> c_int;
-    fn Key_WriteBindings(f: FileHandle);
-
-    // the server
-    fn SV_Shutdown(finalmsg: *const c_char);
-    fn SV_Init();
-    fn SV_Frame(msec: c_int);
-    fn SV_PacketEvent(from: netadr_t, msg: *mut msg_t);
-    fn SV_ShutdownGameProgs();
 
     // net_chan.c, net, vm.c
     fn Netchan_Init(qport: c_int);
@@ -178,8 +143,8 @@ struct Tm {
 }
 
 #[inline]
-unsafe fn dedicated_build() -> bool {
-    Q3_DEDICATED_BUILD != 0
+fn dedicated_build() -> bool {
+    host::is_dedicated()
 }
 
 #[no_mangle]
@@ -317,11 +282,11 @@ unsafe fn com_print_msg(msg: *mut c_char) {
 
     // echo to console if we're not a dedicated server
     if !com_dedicated.is_null() && cv(com_dedicated).integer == 0 {
-        CL_ConsolePrint(msg);
+        client().console_print(msg);
     }
 
     // echo to dedicated console and early console
-    Sys_Print(msg);
+    platform().print(msg);
 
     // logfile
     if !com_logfile.is_null() && cv(com_logfile).integer != 0 {
@@ -377,7 +342,7 @@ unsafe extern "C" fn com_error_v(mut code: c_int, fmt: *const c_char, ap: VaList
     FS_PureServerSetLoadedPaks(c!(""), c!(""));
 
     // if we are getting a solid stream of ERR_DROP, do an ERR_FATAL
-    let current_time = Sys_Milliseconds();
+    let current_time = platform().milliseconds();
     if current_time.wrapping_sub(lastErrorTime) < 100 {
         errorCount += 1;
         if errorCount > 3 {
@@ -390,7 +355,7 @@ unsafe extern "C" fn com_error_v(mut code: c_int, fmt: *const c_char, ap: VaList
 
     let message = addr_of_mut!(com_errorMessage) as *mut c_char;
     if com_errorEntered != 0 {
-        Sys_Error(c!("recursive error after: %s"), message);
+        platform().error(va_(c!("recursive error after: %s"), message));
     }
     com_errorEntered = 1;
 
@@ -401,25 +366,25 @@ unsafe extern "C" fn com_error_v(mut code: c_int, fmt: *const c_char, ap: VaList
     }
 
     if code == ERR_SERVERDISCONNECT {
-        CL_Disconnect(1);
-        CL_FlushMemory();
+        client().disconnect(true);
+        client().flush_memory();
         com_errorEntered = 0;
         longjmp_abortframe(addr_of!(abortframe));
     } else if code == ERR_DROP || code == ERR_DISCONNECT {
         Com_Printf(c!("********************\nERROR: %s\n********************\n"), message);
-        SV_Shutdown(va_(c!("Server crashed: %s\n"), message));
-        CL_Disconnect(1);
-        CL_FlushMemory();
+        server().shutdown(va_(c!("Server crashed: %s\n"), message));
+        client().disconnect(true);
+        client().flush_memory();
         com_errorEntered = 0;
         longjmp_abortframe(addr_of!(abortframe));
     } else {
-        CL_Shutdown();
-        SV_Shutdown(va_(c!("Server fatal crashed: %s\n"), message));
+        client().shutdown();
+        server().shutdown(va_(c!("Server fatal crashed: %s\n"), message));
     }
 
     Com_Shutdown();
 
-    Sys_Error(c!("%s"), message);
+    platform().error(message);
 }
 
 /// The C variadic entry points; Rust code calls them through the extern
@@ -443,12 +408,12 @@ extern "C" {
 pub unsafe extern "C" fn Com_Quit_f() {
     // don't try to shutdown if we are in a recursive error
     if com_errorEntered == 0 {
-        SV_Shutdown(c!("Server quit\n"));
-        CL_Shutdown();
+        server().shutdown(c!("Server quit\n"));
+        client().shutdown();
         Com_Shutdown();
         FS_Shutdown(1);
     }
-    Sys_Quit();
+    platform().quit();
 }
 
 /*
@@ -1370,12 +1335,12 @@ pub unsafe extern "C" fn Hunk_CheckMark() -> c_int {
 #[no_mangle]
 pub unsafe extern "C" fn Hunk_Clear() {
     if !dedicated_build() {
-        CL_ShutdownCGame();
-        CL_ShutdownUI();
+        client().shutdown_cgame();
+        client().shutdown_ui();
     }
-    SV_ShutdownGameProgs();
+    server().shutdown_game_progs();
     if !dedicated_build() {
-        CIN_CloseAllVideos();
+        client().cin_close_all_videos();
     }
     hunk_low = HUNK_USED_ZERO;
     hunk_high = HUNK_USED_ZERO;
@@ -1536,7 +1501,7 @@ static mut com_pushedEventsTail: c_int = 0;
 static mut com_pushedEvents: [sysEvent_t; MAX_PUSHED_EVENTS] = unsafe { std::mem::zeroed() };
 
 pub unsafe fn Com_GetRealEvent() -> sysEvent_t {
-    Sys_GetEvent()
+    platform().get_event()
 }
 
 pub unsafe fn Com_InitPushEvent() {
@@ -1590,13 +1555,13 @@ pub unsafe fn Com_RunAndTimeServerPacket(ev_from: *mut netadr_t, buf: *mut msg_t
     let mut t1 = 0;
 
     if cv(com_speeds).integer != 0 {
-        t1 = Sys_Milliseconds();
+        t1 = platform().milliseconds();
     }
 
-    SV_PacketEvent(*ev_from, buf);
+    server().packet_event(*ev_from, buf);
 
     if cv(com_speeds).integer != 0 {
-        let t2 = Sys_Milliseconds();
+        let t2 = platform().milliseconds();
         let msec = t2 - t1;
         if cv(com_speeds).integer == 3 {
             Com_Printf(c!("SV_PacketEvent time: %i\n"), msec);
@@ -1622,7 +1587,7 @@ pub unsafe extern "C" fn Com_EventLoop() -> c_int {
         if ev.evType as c_int == SE_NONE {
             // manually send packet events for the loopback channel
             while NET_GetLoopPacket(NS_CLIENT, &mut ev_from, &mut buf) != 0 {
-                CL_PacketEvent(ev_from, &mut buf);
+                client().packet_event(ev_from, &mut buf);
             }
 
             while NET_GetLoopPacket(NS_SERVER, &mut ev_from, &mut buf) != 0 {
@@ -1637,10 +1602,10 @@ pub unsafe extern "C" fn Com_EventLoop() -> c_int {
 
         match ev.evType as c_int {
             SE_NONE => {}
-            SE_KEY => CL_KeyEvent(ev.evValue, ev.evValue2, ev.evTime as u32),
-            SE_CHAR => CL_CharEvent(ev.evValue),
-            SE_MOUSE => CL_MouseEvent(ev.evValue, ev.evValue2, ev.evTime),
-            SE_JOYSTICK_AXIS => CL_JoystickEvent(ev.evValue, ev.evValue2, ev.evTime),
+            SE_KEY => client().key_event(ev.evValue, ev.evValue2 != 0, ev.evTime as u32),
+            SE_CHAR => client().char_event(ev.evValue),
+            SE_MOUSE => client().mouse_event(ev.evValue, ev.evValue2, ev.evTime),
+            SE_JOYSTICK_AXIS => client().joystick_event(ev.evValue, ev.evValue2, ev.evTime),
             SE_CONSOLE => {
                 Cbuf_AddText(ev.evPtr as *const c_char);
                 Cbuf_AddText(c!("\n"));
@@ -1672,7 +1637,7 @@ pub unsafe extern "C" fn Com_EventLoop() -> c_int {
                     if cv(com_sv_running).integer != 0 {
                         Com_RunAndTimeServerPacket(&mut ev_from, &mut buf);
                     } else {
-                        CL_PacketEvent(ev_from, &mut buf);
+                        client().packet_event(ev_from, &mut buf);
                     }
                 }
             }
@@ -1760,7 +1725,7 @@ pub unsafe extern "C" fn Com_ReadCDKey(filename: *const c_char) {
     FS_Read(buffer.as_mut_ptr() as *mut c_void, 16, f);
     FS_FCloseFile(f);
 
-    if CL_CDKeyValidate(buffer.as_ptr(), null()) != 0 {
+    if client().cd_key_validate(buffer.as_ptr(), null()) {
         Q_strncpyz(key, buffer.as_ptr(), 17);
     } else {
         Q_strncpyz(key, c!("                "), 17);
@@ -1785,7 +1750,7 @@ pub unsafe extern "C" fn Com_AppendCDKey(filename: *const c_char) {
     FS_Read(buffer.as_mut_ptr() as *mut c_void, 16, f);
     FS_FCloseFile(f);
 
-    if CL_CDKeyValidate(buffer.as_ptr(), null()) != 0 {
+    if client().cd_key_validate(buffer.as_ptr(), null()) {
         strcat(key, buffer.as_ptr());
     } else {
         Q_strncpyz(key, c!("                "), 17);
@@ -1800,7 +1765,7 @@ unsafe fn com_write_cdkey(filename: *const c_char, ikey: *const c_char) {
 
     Q_strncpyz(key.as_mut_ptr(), ikey, 17);
 
-    if CL_CDKeyValidate(key.as_ptr(), null()) == 0 {
+    if !client().cd_key_validate(key.as_ptr(), null()) {
         return;
     }
 
@@ -1832,7 +1797,7 @@ pub unsafe extern "C" fn Com_Init(command_line: *mut c_char) {
     Com_Printf(c!("%s %s %s\n"), c!("Q3 1.32b"), c!("linux-x86_64"), concat!(env!("Q3_BUILD_DATE"), "\0").as_ptr());
 
     if call_with_abortframe(addr_of_mut!(abortframe), com_init_frame, command_line as *mut c_void) != 0 {
-        Sys_Error(c!("%s"), c!("Error during initialization"));
+        platform().error(c!("Error during initialization"));
     }
 }
 
@@ -1859,7 +1824,7 @@ unsafe fn com_init_body(command_line: *mut c_char) {
     Com_StartupVariable(c!("developer"));
 
     // done early so bind command exists
-    CL_InitKeyCommands();
+    client().init_key_commands();
 
     FS_InitFilesystem();
 
@@ -1932,15 +1897,15 @@ unsafe fn com_init_body(command_line: *mut c_char) {
     let s = va_(c!("%s"), VERSION_LINE.as_ptr() as *const c_char);
     com_version = Cvar_Get(c!("version"), s, CVAR_ROM | CVAR_SERVERINFO);
 
-    Sys_Init();
+    platform().init();
     Netchan_Init(Com_Milliseconds() & 0xffff); // pick a port value that should be nice and random
     VM_Init();
-    SV_Init();
+    server().init();
 
     cv(com_dedicated).modified = 0;
     if cv(com_dedicated).integer == 0 {
-        CL_Init();
-        Sys_ShowConsole(cv(com_viewlog).integer, 0);
+        client().init();
+        platform().show_console(cv(com_viewlog).integer, false);
     }
 
     // set com_frameTime so that if a map is started on the command line it
@@ -1963,7 +1928,7 @@ unsafe fn com_init_body(command_line: *mut c_char) {
     // start in full screen ui mode
     Cvar_Set(c!("r_uiFullScreen"), c!("1"));
 
-    CL_StartHunkUsers();
+    client().start_hunk_users();
 
     // make sure single player is off by default
     Cvar_Set(c!("ui_singlePlayerActive"), c!("0"));
@@ -1982,7 +1947,7 @@ pub unsafe fn Com_WriteConfigToFile(filename: *const c_char) {
     }
 
     FS_Printf(f, c!("%s"), c!("// generated by quake, do not modify\n"));
-    Key_WriteBindings(f);
+    client().key_write_bindings(f);
     Cvar_WriteVariables(f);
     FS_FCloseFile(f);
 }
@@ -2005,7 +1970,7 @@ pub unsafe fn Com_WriteConfiguration() {
     if !dedicated_build() {
         let fs = Cvar_Get(c!("fs_game"), c!(""), CVAR_INIT | CVAR_SYSTEMINFO);
         let key = addr_of!(cl_cdkey) as *const c_char;
-        if UI_usesUniqueCDKey() != 0 && !fs.is_null() && *cv(fs).string != 0 {
+        if client().ui_uses_unique_cd_key() && !fs.is_null() && *cv(fs).string != 0 {
             com_write_cdkey(cv(fs).string, key.add(16));
         } else {
             com_write_cdkey(c!("baseq3"), key);
@@ -2090,7 +2055,7 @@ unsafe fn com_frame_body() {
     // if "viewlog" has been modified, show or hide the log console
     if cv(com_viewlog).modified != 0 {
         if cv(com_dedicated).value == 0.0 {
-            Sys_ShowConsole(cv(com_viewlog).integer, 0);
+            platform().show_console(cv(com_viewlog).integer, false);
         }
         cv(com_viewlog).modified = 0;
     }
@@ -2099,7 +2064,7 @@ unsafe fn com_frame_body() {
     // main event loop
     //
     if cv(com_speeds).integer != 0 {
-        time_before_first_events = Sys_Milliseconds();
+        time_before_first_events = platform().milliseconds();
     }
 
     // we may want to spin here if things are going too fast
@@ -2131,10 +2096,10 @@ unsafe fn com_frame_body() {
     // server side
     //
     if cv(com_speeds).integer != 0 {
-        time_before_server = Sys_Milliseconds();
+        time_before_server = platform().milliseconds();
     }
 
-    SV_Frame(msec);
+    server().frame(msec);
 
     // if "dedicated" has been modified, start up or shut down the client
     // system. Do this after the server may have started, but before the
@@ -2144,11 +2109,11 @@ unsafe fn com_frame_body() {
         Cvar_Get(c!("dedicated"), c!("0"), 0);
         cv(com_dedicated).modified = 0;
         if cv(com_dedicated).integer == 0 {
-            CL_Init();
-            Sys_ShowConsole(cv(com_viewlog).integer, 0);
+            client().init();
+            platform().show_console(cv(com_viewlog).integer, false);
         } else {
-            CL_Shutdown();
-            Sys_ShowConsole(1, 1);
+            client().shutdown();
+            platform().show_console(1, true);
         }
     }
 
@@ -2159,20 +2124,20 @@ unsafe fn com_frame_body() {
         // run event loop a second time to get server to client packets
         // without a frame of latency
         if cv(com_speeds).integer != 0 {
-            time_before_events = Sys_Milliseconds();
+            time_before_events = platform().milliseconds();
         }
         Com_EventLoop();
         Cbuf_Execute();
 
         // client side
         if cv(com_speeds).integer != 0 {
-            time_before_client = Sys_Milliseconds();
+            time_before_client = platform().milliseconds();
         }
 
-        CL_Frame(msec);
+        client().frame(msec);
 
         if cv(com_speeds).integer != 0 {
-            time_after = Sys_Milliseconds();
+            time_after = platform().milliseconds();
         }
     }
 

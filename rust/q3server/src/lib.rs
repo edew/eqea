@@ -14,8 +14,18 @@ pub use q3platform;
 /// (and gets a main from the test harness) never has two.
 #[no_mangle]
 pub unsafe extern "C" fn main(argc: c_int, argv: *mut *mut c_char) -> c_int {
+    qcommon::host::install(&HOST);
     q3platform::unix_main::sys_main(argc, argv)
 }
+
+/// What qcommon calls upward in q3ded: the server, and null_client.c
+static HOST: qcommon::host::Host = qcommon::host::Host {
+    platform: &qcommon::host::LINKED,
+    client: &qcommon::host::LINKED,
+    server: &q3sv::host::SERVER,
+    devices: &qcommon::host::LINKED,
+    renderer: None,
+};
 pub use q3null;
 pub use q3botlib;
 pub use q3sv;

@@ -52,17 +52,9 @@ pub const VMI_COMPILED: c_int = 2;
 const MAX_VMSYSCALL_ARGS: usize = 16;
 const MAX_VMMAIN_ARGS: usize = 13;
 
-type EntryPoint = Option<unsafe extern "C" fn(c_int, ...) -> isize>;
 type SystemCalls = Option<unsafe extern "C" fn(*mut isize) -> isize>;
 
 extern "C" {
-    fn Sys_LoadDll(
-        name: *const c_char,
-        fqpath: *mut c_char,
-        entryPoint: *mut EntryPoint,
-        systemcalls: unsafe extern "C" fn(),
-    ) -> *mut c_void;
-    fn Sys_UnloadDll(dllHandle: *mut c_void);
     fn qsort(base: *mut c_void, n: usize, size: usize, cmp: unsafe extern "C" fn(*const c_void, *const c_void) -> c_int);
 }
 
@@ -416,7 +408,8 @@ pub unsafe extern "C" fn VM_Create(module: *const c_char, systemCalls: SystemCal
     if interpret == VMI_NATIVE {
         // try to load as a system dll
         Com_Printf(c!("Loading dll file %s.\n"), (*vm).name.as_ptr());
-        (*vm).dllHandle = Sys_LoadDll(module, (*vm).fqpath.as_mut_ptr(), &mut (*vm).entryPoint, VM_DllSyscall_entry());
+        (*vm).dllHandle =
+            crate::host::platform().load_dll(module, (*vm).fqpath.as_mut_ptr(), &mut (*vm).entryPoint, VM_DllSyscall);
         if !(*vm).dllHandle.is_null() {
             return vm;
         }
@@ -483,15 +476,10 @@ pub unsafe extern "C" fn VM_Create(module: *const c_char, systemCalls: SystemCal
     vm
 }
 
-/// VM_DllSyscall as the function pointer Sys_LoadDll hands the module.
-fn VM_DllSyscall_entry() -> unsafe extern "C" fn() {
-    entry::VM_DllSyscall
-}
-
 #[no_mangle]
 pub unsafe extern "C" fn VM_Free(vm: *mut vm_t) {
     if !(*vm).dllHandle.is_null() {
-        Sys_UnloadDll((*vm).dllHandle);
+        crate::host::platform().unload_dll((*vm).dllHandle);
         memset(vm as *mut c_void, 0, std::mem::size_of::<vm_t>());
     }
     memset(vm as *mut c_void, 0, std::mem::size_of::<vm_t>());
@@ -505,7 +493,7 @@ pub unsafe extern "C" fn VM_Clear() {
     for i in 0..MAX_VM {
         let vm = table(i);
         if !(*vm).dllHandle.is_null() {
-            Sys_UnloadDll((*vm).dllHandle);
+            crate::host::platform().unload_dll((*vm).dllHandle);
         }
         memset(vm as *mut c_void, 0, std::mem::size_of::<vm_t>());
     }

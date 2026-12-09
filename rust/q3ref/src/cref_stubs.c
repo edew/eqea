@@ -1,6 +1,6 @@
 /* The rest of the engine for the reference's common.c, net_chan.c and
    vm.c, compiled with crename.h: every name here is cref_*. Printing goes
-   to the test output, as the port's does through shim_rust.c. */
+   to the test output, as the port's does through q3ref's test host (host.rs). */
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>

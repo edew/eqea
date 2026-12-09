@@ -41,10 +41,6 @@ extern "C" {
     fn FS_FreeFile(buffer: *mut c_void);
     fn Cvar_Command() -> u32;
     fn Cvar_VariableString(var_name: *const c_char) -> *mut c_char;
-    fn CL_GameCommand() -> u32;
-    fn SV_GameCommand() -> u32;
-    fn UI_GameCommand() -> u32;
-    fn CL_ForwardCommandToServer(string: *const c_char);
     static mut com_cl_running: *mut cvar_t;
     static mut com_sv_running: *mut cvar_t;
 }
@@ -505,18 +501,18 @@ pub unsafe extern "C" fn Cmd_ExecuteString(text: *const c_char) {
         return;
     }
     let running = |c: *mut cvar_t| !c.is_null() && (*c).integer != 0;
-    if running(com_cl_running) && CL_GameCommand() != 0 {
+    if running(com_cl_running) && crate::host::client().game_command() {
         return;
     }
-    if running(com_sv_running) && SV_GameCommand() != 0 {
+    if running(com_sv_running) && crate::host::server().game_command() {
         return;
     }
-    if running(com_cl_running) && UI_GameCommand() != 0 {
+    if running(com_cl_running) && crate::host::client().ui_game_command() {
         return;
     }
     // send it as a server command if we are connected; usually a chat
     // message
-    CL_ForwardCommandToServer(text);
+    crate::host::client().forward_command_to_server(text);
 }
 
 pub unsafe extern "C" fn Cmd_List_f() {

@@ -1,0 +1,40 @@
+//! The server as qcommon calls it: q3host's Server, implemented by the
+//! server's functions. Both executables install [`SERVER`]; q3sv's tests
+//! install it too, beside the test platform and client.
+//!
+//! Part of the GPL Quake III Arena source port, GPLv2 or later.
+
+use std::ffi::{c_char, c_int};
+
+use q3types::{msg_t, netadr_t};
+
+use crate::{sv_bot, sv_game, sv_init, sv_main};
+
+/// q3sv's server
+pub struct Sv;
+
+pub static SERVER: Sv = Sv;
+
+impl qcommon::host::Server for Sv {
+    unsafe fn init(&self) {
+        sv_init::SV_Init()
+    }
+    unsafe fn shutdown(&self, finalmsg: *const c_char) {
+        sv_init::SV_Shutdown(finalmsg as *mut c_char)
+    }
+    unsafe fn frame(&self, msec: c_int) {
+        sv_main::SV_Frame(msec)
+    }
+    unsafe fn packet_event(&self, from: netadr_t, msg: *mut msg_t) {
+        sv_main::SV_PacketEvent(from, msg)
+    }
+    unsafe fn shutdown_game_progs(&self) {
+        sv_game::SV_ShutdownGameProgs()
+    }
+    unsafe fn game_command(&self) -> bool {
+        sv_game::SV_GameCommand() != 0
+    }
+    unsafe fn bot_draw_debug_polygons(&self, draw_poly: qcommon::host::DrawPoly, value: c_int) {
+        sv_bot::BotDrawDebugPolygons(draw_poly, value)
+    }
+}
