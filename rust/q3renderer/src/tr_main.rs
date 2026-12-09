@@ -22,7 +22,7 @@ use crate::tr_shade::{RB_BeginSurface, tess};
 use crate::tr_shader::R_GetShaderByHandle;
 use crate::tr_surface::rb_surfaceTable;
 use crate::tr_world::{R_AddBrushModelSurfaces, R_AddWorldSurfaces};
-use q3shared::q_math::{AxisCopy, PerpendicularVector, PlaneFromPoints, RotatePointAroundVector, vec3_origin};
+use q3shared::q_math::{AxisCopy, PerpendicularVector, PlaneFromPoints, RotatePointAroundVector, SetPlaneSignbits, vec3_origin};
 
 #[no_mangle]
 pub static mut tr: trGlobals_t = unsafe { zeroed() };

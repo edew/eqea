@@ -5508,14 +5508,14 @@ unsafe fn Team_Parse(p: *mut *mut c_char) -> qboolean {
     let mut tempStr: *const c_char = null();
     let mut i: c_int;
 
-    token = COM_ParseExt(p, qtrue as c_int);
+    token = COM_ParseExt(p, qtrue);
 
     if *token != b'{' as c_char {
         return qfalse;
     }
 
     loop {
-        token = COM_ParseExt(p, qtrue as c_int);
+        token = COM_ParseExt(p, qtrue);
 
         if Q_stricmp(token, c!("}")) == 0 {
             return qtrue;
@@ -5555,7 +5555,7 @@ unsafe fn Team_Parse(p: *mut *mut c_char) -> qboolean {
             } else {
                 Com_Printf(c!("Too many teams, last team replaced!\n"));
             }
-            token = COM_ParseExt(p, qtrue as c_int);
+            token = COM_ParseExt(p, qtrue);
             if *token != b'}' as c_char {
                 return qfalse;
             }
@@ -5567,14 +5567,14 @@ unsafe fn Character_Parse(p: *mut *mut c_char) -> qboolean {
     let mut token: *mut c_char;
     let mut tempStr: *const c_char = null();
 
-    token = COM_ParseExt(p, qtrue as c_int);
+    token = COM_ParseExt(p, qtrue);
 
     if *token != b'{' as c_char {
         return qfalse;
     }
 
     loop {
-        token = COM_ParseExt(p, qtrue as c_int);
+        token = COM_ParseExt(p, qtrue);
 
         if Q_stricmp(token, c!("}")) == 0 {
             return qtrue;
@@ -5614,7 +5614,7 @@ unsafe fn Character_Parse(p: *mut *mut c_char) -> qboolean {
                 Com_Printf(c!("Too many characters, last character replaced!\n"));
             }
 
-            token = COM_ParseExt(p, qtrue as c_int);
+            token = COM_ParseExt(p, qtrue);
             if *token != b'}' as c_char {
                 return qfalse;
             }
@@ -5625,14 +5625,14 @@ unsafe fn Character_Parse(p: *mut *mut c_char) -> qboolean {
 unsafe fn Alias_Parse(p: *mut *mut c_char) -> qboolean {
     let mut token: *mut c_char;
 
-    token = COM_ParseExt(p, qtrue as c_int);
+    token = COM_ParseExt(p, qtrue);
 
     if *token != b'{' as c_char {
         return qfalse;
     }
 
     loop {
-        token = COM_ParseExt(p, qtrue as c_int);
+        token = COM_ParseExt(p, qtrue);
 
         if Q_stricmp(token, c!("}")) == 0 {
             return qtrue;
@@ -5663,7 +5663,7 @@ unsafe fn Alias_Parse(p: *mut *mut c_char) -> qboolean {
                 Com_Printf(c!("Too many aliases, last alias replaced!\n"));
             }
 
-            token = COM_ParseExt(p, qtrue as c_int);
+            token = COM_ParseExt(p, qtrue);
             if *token != b'}' as c_char {
                 return qfalse;
             }
@@ -5690,7 +5690,7 @@ unsafe fn UI_ParseTeamInfo(teamFile: *const c_char) {
     p = buff;
 
     loop {
-        token = COM_ParseExt(&mut p, qtrue as c_int);
+        token = COM_ParseExt(&mut p, qtrue);
         if token.is_null() || *token == 0 || *token == b'}' as c_char {
             break;
         }
@@ -5720,7 +5720,7 @@ unsafe fn UI_ParseTeamInfo(teamFile: *const c_char) {
 unsafe fn GameType_Parse(p: *mut *mut c_char, join: qboolean) -> qboolean {
     let mut token: *mut c_char;
 
-    token = COM_ParseExt(p, qtrue as c_int);
+    token = COM_ParseExt(p, qtrue);
 
     if *token != b'{' as c_char {
         return qfalse;
@@ -5733,7 +5733,7 @@ unsafe fn GameType_Parse(p: *mut *mut c_char, join: qboolean) -> qboolean {
     }
 
     loop {
-        token = COM_ParseExt(p, qtrue as c_int);
+        token = COM_ParseExt(p, qtrue);
 
         if Q_stricmp(token, c!("}")) == 0 {
             return qtrue;
@@ -5775,7 +5775,7 @@ unsafe fn GameType_Parse(p: *mut *mut c_char, join: qboolean) -> qboolean {
                 }
             }
 
-            token = COM_ParseExt(p, qtrue as c_int);
+            token = COM_ParseExt(p, qtrue);
             if *token != b'}' as c_char {
                 return qfalse;
             }
@@ -5786,7 +5786,7 @@ unsafe fn GameType_Parse(p: *mut *mut c_char, join: qboolean) -> qboolean {
 unsafe fn MapList_Parse(p: *mut *mut c_char) -> qboolean {
     let mut token: *mut c_char;
 
-    token = COM_ParseExt(p, qtrue as c_int);
+    token = COM_ParseExt(p, qtrue);
 
     if *token != b'{' as c_char {
         return qfalse;
@@ -5795,7 +5795,7 @@ unsafe fn MapList_Parse(p: *mut *mut c_char) -> qboolean {
     uiInfo.mapCount = 0;
 
     loop {
-        token = COM_ParseExt(p, qtrue as c_int);
+        token = COM_ParseExt(p, qtrue);
 
         if Q_stricmp(token, c!("}")) == 0 {
             return qtrue;
@@ -5821,7 +5821,7 @@ unsafe fn MapList_Parse(p: *mut *mut c_char) -> qboolean {
             uiInfo.mapList[n].typeBits = 0;
 
             loop {
-                token = COM_ParseExt(p, qtrue as c_int);
+                token = COM_ParseExt(p, qtrue);
                 if *token >= b'0' as c_char && *token <= b'9' as c_char {
                     uiInfo.mapList[n].typeBits |= 1 << (*token as c_int - 0x030);
                     if Int_Parse(p, &mut uiInfo.mapList[n].timeToBeat[(*token as c_int - 0x30) as usize]) == 0 {
@@ -5865,7 +5865,7 @@ unsafe fn UI_ParseGameInfo(teamFile: *const c_char) {
     p = buff;
 
     loop {
-        token = COM_ParseExt(&mut p, qtrue as c_int);
+        token = COM_ParseExt(&mut p, qtrue);
         if token.is_null() || *token == 0 || *token == b'}' as c_char {
             break;
         }

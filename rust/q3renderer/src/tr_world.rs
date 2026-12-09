@@ -28,7 +28,7 @@ use crate::tr_main::{
     R_AddDrawSurf, R_CullLocalBox, R_CullLocalPointAndRadius, R_CullPointAndRadius, tr,
 };
 use crate::tr_model::R_GetModelByHandle;
-use q3shared::q_math::ClearBounds;
+use q3shared::q_math::{BoxOnPlaneSide, ClearBounds};
 
 /// R_CullTriSurf: returns true if the grid is completely culled away.
 unsafe fn R_CullTriSurf(cv: *mut srfTriangles_t) -> qboolean {

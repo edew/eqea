@@ -550,7 +550,7 @@ pub unsafe extern "C" fn CG_ParseVoiceChats(
         (*voiceChats.offset(i as isize)).id[0] = 0;
         i += 1;
     }
-    let mut token = COM_ParseExt(p, qtrue as c_int);
+    let mut token = COM_ParseExt(p, qtrue);
     if token.is_null() || *token == 0 {
         return qtrue as c_int;
     }
@@ -567,20 +567,20 @@ pub unsafe extern "C" fn CG_ParseVoiceChats(
 
     (*voiceChatList).numVoiceChats = 0;
     loop {
-        token = COM_ParseExt(p, qtrue as c_int);
+        token = COM_ParseExt(p, qtrue);
         if token.is_null() || *token == 0 {
             return qtrue as c_int;
         }
         let vc = voiceChats.offset((*voiceChatList).numVoiceChats as isize);
         Com_sprintf((*vc).id.as_mut_ptr(), (*vc).id.len() as c_int, c!("%s"), token);
-        token = COM_ParseExt(p, qtrue as c_int);
+        token = COM_ParseExt(p, qtrue);
         if Q_stricmp(token, c!("{")) != 0 {
             trap_Print(va(c!("^1expected { found %s in voice chat file: %s\n"), token, filename));
             return qfalse as c_int;
         }
         (*vc).numSounds = 0;
         loop {
-            token = COM_ParseExt(p, qtrue as c_int);
+            token = COM_ParseExt(p, qtrue);
             if token.is_null() || *token == 0 {
                 return qtrue as c_int;
             }
@@ -589,7 +589,7 @@ pub unsafe extern "C" fn CG_ParseVoiceChats(
             }
             let sound = trap_S_RegisterSound(token, compress);
             (*vc).sounds[(*vc).numSounds as usize] = sound;
-            token = COM_ParseExt(p, qtrue as c_int);
+            token = COM_ParseExt(p, qtrue);
             if token.is_null() || *token == 0 {
                 return qtrue as c_int;
             }
@@ -657,7 +657,7 @@ pub unsafe extern "C" fn CG_HeadModelVoiceChats(filename: *mut c_char) -> c_int 
 
     let mut ptr = buf.as_mut_ptr();
 
-    let token = COM_ParseExt(&mut ptr, qtrue as c_int);
+    let token = COM_ParseExt(&mut ptr, qtrue);
     if token.is_null() || *token == 0 {
         return -1;
     }

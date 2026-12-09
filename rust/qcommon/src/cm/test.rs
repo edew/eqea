@@ -73,7 +73,7 @@ pub unsafe fn CM_BoxLeafnums_r(ll: *mut leafList_t, mut nodenum: c_int) {
         let s = BoxOnPlaneSide(
             (*ll).bounds[0].as_mut_ptr(),
             (*ll).bounds[1].as_mut_ptr(),
-            plane as *const q3shared::q_math::CPlane,
+            plane,
         );
         if s == 1 {
             nodenum = (*node).children[0];

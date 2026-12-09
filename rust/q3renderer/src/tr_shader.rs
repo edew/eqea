@@ -51,7 +51,7 @@ use crate::tr_shade::{
 };
 use crate::tr_sky::{RB_StageIteratorSky, R_InitSkyTexCoords};
 use q3shared::q_math::VectorNormalize;
-use q3shared::q_shared::{COM_Compress, COM_DefaultExtension, COM_StripExtension, com_sprintf as Com_sprintf, Q_stricmp, Q_stricmpn, Q_strncpyz, SkipBracedSection, SkipRestOfLine};
+use q3shared::q_shared::{COM_Compress, COM_DefaultExtension, COM_ParseExt, com_sprintf as Com_sprintf, COM_StripExtension, Q_stricmp, Q_stricmpn, Q_strncpyz, SkipBracedSection, SkipRestOfLine};
 
 static mut s_shaderText: *mut c_char = null_mut();
 

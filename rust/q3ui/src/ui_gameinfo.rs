@@ -82,7 +82,7 @@ pub unsafe extern "C" fn UI_ParseInfos(mut buf: *mut c_char, max: c_int, infos: 
 
         info[0] = 0;
         loop {
-            token = COM_ParseExt(&mut buf, qtrue as _);
+            token = COM_ParseExt(&mut buf, qtrue);
             if *token == 0 {
                 Com_Printf(c!("Unexpected end of info file\n"));
                 break;
@@ -92,7 +92,7 @@ pub unsafe extern "C" fn UI_ParseInfos(mut buf: *mut c_char, max: c_int, infos: 
             }
             Q_strncpyz(key.as_mut_ptr(), token, key.len() as c_int);
 
-            token = COM_ParseExt(&mut buf, qfalse as _);
+            token = COM_ParseExt(&mut buf, qfalse);
             if *token == 0 {
                 strcpy(token, c!("<NULL>"));
             }

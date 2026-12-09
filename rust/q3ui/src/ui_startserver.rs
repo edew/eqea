@@ -100,7 +100,7 @@ unsafe fn GametypeBits(string: *mut c_char) -> c_int {
     let mut bits: c_int = 0;
     let mut p = string;
     loop {
-        let token = COM_ParseExt(&mut p, qfalse as c_int);
+        let token = COM_ParseExt(&mut p, qfalse);
         if *token == 0 {
             break;
         }

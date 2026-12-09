@@ -1367,14 +1367,14 @@ mod mp {
     }
 
     pub unsafe extern "C" fn CG_Load_Menu(p: *mut *mut c_char) -> qboolean {
-        let mut token = COM_ParseExt(p, qtrue as c_int);
+        let mut token = COM_ParseExt(p, qtrue);
 
         if *token != b'{' as c_char {
             return qfalse;
         }
 
         loop {
-            token = COM_ParseExt(p, qtrue as c_int);
+            token = COM_ParseExt(p, qtrue);
 
             if Q_stricmp(token, c!("}")) == 0 {
                 return qtrue;
@@ -1430,7 +1430,7 @@ mod mp {
         let mut p = buf;
 
         loop {
-            let token = COM_ParseExt(&mut p, qtrue as c_int);
+            let token = COM_ParseExt(&mut p, qtrue);
             if token.is_null() || *token == 0 || *token == b'}' as c_char {
                 break;
             }

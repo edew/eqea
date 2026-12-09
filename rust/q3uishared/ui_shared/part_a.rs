@@ -343,7 +343,7 @@ Float_Parse
 */
 pub unsafe extern "C" fn Float_Parse(p: *mut *mut c_char, f: *mut f32) -> qboolean {
     let token: *mut c_char;
-    token = COM_ParseExt(p, qfalse as c_int);
+    token = COM_ParseExt(p, qfalse);
     if !token.is_null() && *token != 0 {
         *f = atof(token) as f32;
         qtrue
@@ -429,7 +429,7 @@ Int_Parse
 */
 pub unsafe extern "C" fn Int_Parse(p: *mut *mut c_char, i: *mut c_int) -> qboolean {
     let token: *mut c_char;
-    token = COM_ParseExt(p, qfalse as c_int);
+    token = COM_ParseExt(p, qfalse);
 
     if !token.is_null() && *token != 0 {
         *i = atoi(token);
@@ -512,7 +512,7 @@ String_Parse
 pub unsafe extern "C" fn String_Parse(p: *mut *mut c_char, out: *mut *const c_char) -> qboolean {
     let token: *mut c_char;
 
-    token = COM_ParseExt(p, qfalse as c_int);
+    token = COM_ParseExt(p, qfalse);
     if !token.is_null() && *token != 0 {
         *out = String_Alloc(token);
         return qtrue;

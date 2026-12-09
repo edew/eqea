@@ -616,7 +616,7 @@ pub unsafe fn CM_InitBoxHull() {
         (*p).normal = [0.0; 3];
         (*p).normal[(i >> 1) as usize] = -1.0;
 
-        SetPlaneSignbits(p as *mut q3shared::q_math::CPlane);
+        SetPlaneSignbits(p);
     }
 }
 

@@ -10,47 +10,33 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
 use crate::{c_dtoi, c_ftoi};
+use q3types::{cplane_t, qboolean, qfalse, qtrue, vec3_t, vec4_t};
 use std::ffi::c_int;
 use std::ptr::addr_of;
 
-pub type Vec3 = [f32; 3];
-pub type Vec4 = [f32; 4];
-
 pub const M_PI: f64 = std::f64::consts::PI;
-pub const PITCH: usize = 0;
-pub const YAW: usize = 1;
-pub const ROLL: usize = 2;
-pub const NUMVERTEXNORMALS: usize = 162;
-
-/// cplane_t
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct CPlane {
-    pub normal: Vec3,
-    pub dist: f32,
-    /// for fast side tests: 0,1,2 = axial, 3 = nonaxial
-    pub type_: u8,
-    /// signx + (signy<<1) + (signz<<2), used as lookup during collision
-    pub signbits: u8,
-    pub pad: [u8; 2],
-}
+// q_shared.h's values (q3types), typed for indexing
+pub const PITCH: usize = q3types::PITCH as usize;
+pub const YAW: usize = q3types::YAW as usize;
+pub const ROLL: usize = q3types::ROLL as usize;
+pub const NUMVERTEXNORMALS: usize = q3types::NUMVERTEXNORMALS as usize;
 
 #[no_mangle]
-pub static mut vec3_origin: Vec3 = [0.0, 0.0, 0.0];
+pub static mut vec3_origin: vec3_t = [0.0, 0.0, 0.0];
 #[no_mangle]
-pub static mut axisDefault: [Vec3; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+pub static mut axisDefault: [vec3_t; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
 
 #[no_mangle]
-pub static mut colorBlack: Vec4 = [0.0, 0.0, 0.0, 1.0];
+pub static mut colorBlack: vec4_t = [0.0, 0.0, 0.0, 1.0];
 #[no_mangle]
-pub static mut colorRed: Vec4 = [1.0, 0.0, 0.0, 1.0];
+pub static mut colorRed: vec4_t = [1.0, 0.0, 0.0, 1.0];
 #[no_mangle]
-pub static mut colorWhite: Vec4 = [1.0, 1.0, 1.0, 1.0];
+pub static mut colorWhite: vec4_t = [1.0, 1.0, 1.0, 1.0];
 #[no_mangle]
-pub static mut colorMdGrey: Vec4 = [0.5, 0.5, 0.5, 1.0];
+pub static mut colorMdGrey: vec4_t = [0.5, 0.5, 0.5, 1.0];
 
 #[no_mangle]
-pub static mut g_color_table: [Vec4; 8] = [
+pub static mut g_color_table: [vec4_t; 8] = [
     [0.0, 0.0, 0.0, 1.0],
     [1.0, 0.0, 0.0, 1.0],
     [0.0, 1.0, 0.0, 1.0],
@@ -63,7 +49,7 @@ pub static mut g_color_table: [Vec4; 8] = [
 
 #[rustfmt::skip]
 #[no_mangle]
-pub static mut bytedirs: [Vec3; NUMVERTEXNORMALS] = [
+pub static mut bytedirs: [vec3_t; NUMVERTEXNORMALS] = [
 [-0.525731, 0.000000, 0.850651], [-0.442863, 0.238856, 0.864188],
 [-0.295242, 0.000000, 0.955423], [-0.309017, 0.500000, 0.809017],
 [-0.162460, 0.262866, 0.951056], [0.000000, 0.000000, 1.000000],
@@ -150,15 +136,15 @@ pub static mut bytedirs: [Vec3; NUMVERTEXNORMALS] = [
 // ---- the q_shared.h macros and inlines, for Rust callers -----------------
 
 #[inline]
-pub fn dot(a: &Vec3, b: &Vec3) -> f32 {
+pub fn dot(a: &vec3_t, b: &vec3_t) -> f32 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 #[inline]
-pub fn sub(a: &Vec3, b: &Vec3) -> Vec3 {
+pub fn sub(a: &vec3_t, b: &vec3_t) -> vec3_t {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 #[inline]
-pub fn cross(v1: &Vec3, v2: &Vec3) -> Vec3 {
+pub fn cross(v1: &vec3_t, v2: &vec3_t) -> vec3_t {
     [v1[1] * v2[2] - v1[2] * v2[1], v1[2] * v2[0] - v1[0] * v2[2], v1[0] * v2[1] - v1[1] * v2[0]]
 }
 /// `sqrt` of a float, through double as the C's `sqrt()` call does
@@ -168,12 +154,12 @@ pub fn fsqrt(f: f32) -> f32 {
 }
 
 #[inline]
-unsafe fn v3<'a>(p: *const f32) -> &'a Vec3 {
-    &*(p as *const Vec3)
+unsafe fn v3<'a>(p: *const f32) -> &'a vec3_t {
+    &*(p as *const vec3_t)
 }
 #[inline]
-unsafe fn v3m<'a>(p: *mut f32) -> &'a mut Vec3 {
-    &mut *(p as *mut Vec3)
+unsafe fn v3m<'a>(p: *mut f32) -> &'a mut vec3_t {
+    &mut *(p as *mut vec3_t)
 }
 
 // ---- q_math.c --------------------------------------------------------------
@@ -248,16 +234,16 @@ pub extern "C" fn ColorBytes4(r: f32, g: f32, b: f32, a: f32) -> u32 {
 /// Returns false if the triangle is degenerate. The normal will point out
 /// of the clock for clockwise ordered points
 #[no_mangle]
-pub unsafe extern "C" fn PlaneFromPoints(plane: *mut f32, a: *const f32, b: *const f32, c: *const f32) -> c_int {
+pub unsafe extern "C" fn PlaneFromPoints(plane: *mut f32, a: *const f32, b: *const f32, c: *const f32) -> qboolean {
     let (a, b, c) = (*v3(a), *v3(b), *v3(c));
     let d1 = sub(&b, &a);
     let d2 = sub(&c, &a);
     *v3m(plane) = cross(&d2, &d1);
     if VectorNormalize(plane) == 0.0 {
-        return 0;
+        return qfalse;
     }
     *plane.add(3) = dot(&a, v3(plane));
-    1
+    qtrue
 }
 
 /// This is not implemented very well...
@@ -314,7 +300,7 @@ pub unsafe extern "C" fn RotatePointAroundVector(dst: *mut f32, dir: *const f32,
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn RotateAroundDirection(axis: *mut Vec3, yaw: f32) {
+pub unsafe extern "C" fn RotateAroundDirection(axis: *mut vec3_t, yaw: f32) {
     // create an arbitrary axis[1]
     PerpendicularVector((*axis.add(1)).as_mut_ptr(), (*axis).as_ptr());
 
@@ -365,7 +351,7 @@ pub unsafe extern "C" fn vectoangles(value1: *const f32, angles: *mut f32) {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn AnglesToAxis(angles: *const f32, axis: *mut Vec3) {
+pub unsafe extern "C" fn AnglesToAxis(angles: *const f32, axis: *mut vec3_t) {
     let mut right = [0.0f32; 3];
     // angle vectors returns "right" instead of "y axis"
     AngleVectors(angles, (*axis).as_mut_ptr(), right.as_mut_ptr(), (*axis.add(2)).as_mut_ptr());
@@ -373,14 +359,14 @@ pub unsafe extern "C" fn AnglesToAxis(angles: *const f32, axis: *mut Vec3) {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn AxisClear(axis: *mut Vec3) {
+pub unsafe extern "C" fn AxisClear(axis: *mut vec3_t) {
     *axis = [1.0, 0.0, 0.0];
     *axis.add(1) = [0.0, 1.0, 0.0];
     *axis.add(2) = [0.0, 0.0, 1.0];
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn AxisCopy(in_: *const Vec3, out: *mut Vec3) {
+pub unsafe extern "C" fn AxisCopy(in_: *const vec3_t, out: *mut vec3_t) {
     *out = *in_;
     *out.add(1) = *in_.add(1);
     *out.add(2) = *in_.add(2);
@@ -427,7 +413,7 @@ pub unsafe extern "C" fn MakeNormalVectors(forward: *const f32, right: *mut f32,
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn VectorRotate(in_: *const f32, matrix: *const Vec3, out: *mut f32) {
+pub unsafe extern "C" fn VectorRotate(in_: *const f32, matrix: *const vec3_t, out: *mut f32) {
     // through the pointers, as the C, should out alias in
     for k in 0..3 {
         *out.add(k) = dot(v3(in_), &*matrix.add(k));
@@ -507,7 +493,7 @@ pub extern "C" fn AngleDelta(angle1: f32, angle2: f32) -> f32 {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn SetPlaneSignbits(out: *mut CPlane) {
+pub unsafe extern "C" fn SetPlaneSignbits(out: *mut cplane_t) {
     // for fast box on planeside test
     let mut bits = 0u8;
     for j in 0..3 {
@@ -520,7 +506,7 @@ pub unsafe extern "C" fn SetPlaneSignbits(out: *mut CPlane) {
 
 /// Returns 1, 2, or 1 + 2
 #[no_mangle]
-pub unsafe extern "C" fn BoxOnPlaneSide(emins: *const f32, emaxs: *const f32, p: *const CPlane) -> c_int {
+pub unsafe extern "C" fn BoxOnPlaneSide(emins: *const f32, emaxs: *const f32, p: *const cplane_t) -> c_int {
     let p = &*p;
     let (emins, emaxs) = (v3(emins), v3(emaxs));
 

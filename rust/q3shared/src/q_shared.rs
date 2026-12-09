@@ -25,25 +25,24 @@
 
 use crate::libc::*;
 use crate::{c, VaList};
+use q3types::{qboolean, qfalse, qtrue};
 use std::ffi::{c_char, c_int, c_void};
 use std::ptr::{addr_of, addr_of_mut, null_mut};
 
-pub const MAX_TOKEN_CHARS: usize = 1024;
-pub const MAX_INFO_STRING: usize = 1024;
-pub const MAX_INFO_KEY: usize = 1024;
-pub const MAX_INFO_VALUE: usize = 1024;
-pub const BIG_INFO_STRING: usize = 8192;
-pub const BIG_INFO_KEY: usize = 8192;
-pub const BIG_INFO_VALUE: usize = 8192;
-pub const MAX_QPATH: usize = 64;
-pub const Q_COLOR_ESCAPE: c_char = b'^' as c_char;
+// q_shared.h's values (q3types), typed for array lengths and as the ints
+// Com_Error takes
+pub const MAX_TOKEN_CHARS: usize = q3types::MAX_TOKEN_CHARS as usize;
+pub const MAX_INFO_STRING: usize = q3types::MAX_INFO_STRING as usize;
+pub const MAX_INFO_KEY: usize = q3types::MAX_INFO_KEY as usize;
+pub const MAX_INFO_VALUE: usize = q3types::MAX_INFO_VALUE as usize;
+pub const BIG_INFO_STRING: usize = q3types::BIG_INFO_STRING as usize;
+pub const BIG_INFO_KEY: usize = q3types::BIG_INFO_KEY as usize;
+pub const BIG_INFO_VALUE: usize = q3types::BIG_INFO_VALUE as usize;
+pub const MAX_QPATH: usize = q3types::MAX_QPATH as usize;
+pub const Q_COLOR_ESCAPE: c_char = q3types::Q_COLOR_ESCAPE as c_char;
 
-pub const ERR_FATAL: c_int = 0;
-pub const ERR_DROP: c_int = 1;
-
-pub type QBoolean = c_int;
-pub const QFALSE: QBoolean = 0;
-pub const QTRUE: QBoolean = 1;
+pub const ERR_FATAL: c_int = q3types::ERR_FATAL as c_int;
+pub const ERR_DROP: c_int = q3types::ERR_DROP as c_int;
 
 extern "C" {
     // The engine's (common.c) or, in a game module, the module's own.
@@ -131,13 +130,6 @@ pub extern "C" fn LongSwap(l: c_int) -> c_int {
     (b1 << 24).wrapping_add(b2 << 16).wrapping_add(b3 << 8).wrapping_add(b4)
 }
 
-/// qint64: eight bytes, b0 first
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct QInt64 {
-    pub b: [u8; 8],
-}
-
 // ---- parsing -------------------------------------------------------------
 
 /// One byte longer than the C's: a quoted token of MAX_TOKEN_CHARS or more
@@ -170,7 +162,7 @@ pub unsafe fn COM_GetCurrentParseLine() -> c_int {
 
 #[no_mangle]
 pub unsafe extern "C" fn COM_Parse(data_p: *mut *mut c_char) -> *mut c_char {
-    COM_ParseExt(data_p, QTRUE)
+    COM_ParseExt(data_p, qtrue)
 }
 
 static mut parse_error_string: [c_char; 4096] = [0; 4096];
@@ -290,7 +282,7 @@ pub unsafe extern "C" fn COM_Compress(data_p: *mut c_char) -> c_int {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn COM_ParseExt(data_p: *mut *mut c_char, allowLineBreaks: QBoolean) -> *mut c_char {
+pub unsafe extern "C" fn COM_ParseExt(data_p: *mut *mut c_char, allowLineBreaks: qboolean) -> *mut c_char {
     let mut c: c_int;
     let mut len: usize = 0;
     let mut has_new_lines = false;
@@ -394,7 +386,7 @@ pub unsafe extern "C" fn COM_MatchToken(buf_p: *mut *mut c_char, match_: *mut c_
 pub unsafe extern "C" fn SkipBracedSection(program: *mut *mut c_char) {
     let mut depth = 0;
     loop {
-        let token = COM_ParseExt(program, QTRUE);
+        let token = COM_ParseExt(program, qtrue);
         if *token.add(1) == 0 {
             if *token == b'{' as c_char {
                 depth += 1;
@@ -822,14 +814,14 @@ pub unsafe extern "C" fn Info_RemoveKey_Big(s: *mut c_char, key: *const c_char) 
 /// Some characters are illegal in info strings because they can mess up
 /// the server's parsing
 #[no_mangle]
-pub unsafe extern "C" fn Info_Validate(s: *const c_char) -> QBoolean {
+pub unsafe extern "C" fn Info_Validate(s: *const c_char) -> qboolean {
     if !strchr(s, b'"' as c_int).is_null() {
-        return QFALSE;
+        return qfalse;
     }
     if !strchr(s, b';' as c_int).is_null() {
-        return QFALSE;
+        return qfalse;
     }
-    QTRUE
+    qtrue
 }
 
 /// The checks Info_SetValueForKey and _Big share; false if refused.

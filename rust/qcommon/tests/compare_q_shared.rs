@@ -31,7 +31,8 @@ use proptest::prelude::*;
 // the engine the port prints and stops through (Com_Printf, Com_Error)
 extern crate qcommon;
 use q3ref::*;
-use q3shared::q_math::{self as m, CPlane, Vec3};
+use q3shared::q_math as m;
+use q3types::{cplane_t as CPlane, vec3_t as Vec3};
 use q3shared::q_shared as s;
 
 static STATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -210,7 +211,7 @@ proptest! {
             let pv = base.as_ptr() as *const c_char;
             same!("Q_PrintStrlen", ref_Q_PrintStrlen(pv), s::Q_PrintStrlen(pv));
             same!("Q_PrintStrlen NULL", ref_Q_PrintStrlen(null()), s::Q_PrintStrlen(null()));
-            same!("Info_Validate", ref_Info_Validate(pv), s::Info_Validate(pv));
+            same!("Info_Validate", ref_Info_Validate(pv), s::Info_Validate(pv) as c_int);
         }
     }
 
@@ -357,7 +358,7 @@ unsafe fn parse_step(c_side: bool, op: &ParseOp, data: &mut *mut c_char) -> (Vec
             if c_side { ref_COM_Parse(data) } else { s::COM_Parse(data) }
         }
         ParseOp::ParseExt(lb) => {
-            if c_side { ref_COM_ParseExt(data, *lb as c_int) } else { s::COM_ParseExt(data, *lb as c_int) }
+            if c_side { ref_COM_ParseExt(data, *lb as c_int) } else { s::COM_ParseExt(data, *lb as _) }
         }
         ParseOp::SkipRestOfLine => {
             if data.is_null() {
@@ -545,7 +546,7 @@ fn parse_edges() {
                 for step in 0..12 {
                     let (tc, tr) = match lb {
                         2 => (ref_COM_Parse(&mut dc), s::COM_Parse(&mut dr)),
-                        _ => (ref_COM_ParseExt(&mut dc, lb), s::COM_ParseExt(&mut dr, lb)),
+                        _ => (ref_COM_ParseExt(&mut dc, lb), s::COM_ParseExt(&mut dr, lb as _)),
                     };
                     assert_eq!(cstr(tc), cstr(tr), "{:?} lb {lb} step {step} token", String::from_utf8_lossy(t));
                     assert_eq!(off(dc, c0), off(dr, r0), "{:?} lb {lb} step {step} data_p", String::from_utf8_lossy(t));
@@ -759,7 +760,7 @@ proptest! {
                         }
                     }
                     InfoOp::Validate => {
-                        same!("Info_Validate", ref_Info_Validate(p(&mut c)), s::Info_Validate(p(&mut r)));
+                        same!("Info_Validate", ref_Info_Validate(p(&mut c)), s::Info_Validate(p(&mut r)) as c_int);
                     }
                 }
                 same!(format!("op {i} {op:?} buffer"), &c[..], &r[..]);
@@ -1001,7 +1002,7 @@ proptest! {
             same!("VectorNormalize2 out", bits(&x), bits(&y));
             let (mut x4, mut y4) = ([9.0f32; 4], [9.0f32; 4]);
             same!("PlaneFromPoints", ref_PlaneFromPoints(x4.as_mut_ptr(), a.as_ptr(), b.as_ptr(), c.as_ptr()),
-                m::PlaneFromPoints(y4.as_mut_ptr(), a.as_ptr(), b.as_ptr(), c.as_ptr()));
+                m::PlaneFromPoints(y4.as_mut_ptr(), a.as_ptr(), b.as_ptr(), c.as_ptr()) as c_int);
             same!("PlaneFromPoints plane", bits(&x4), bits(&y4));
 
             ref_ProjectPointOnPlane(x.as_mut_ptr(), a.as_ptr(), b.as_ptr());

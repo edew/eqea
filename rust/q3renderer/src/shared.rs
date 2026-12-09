@@ -24,31 +24,7 @@ pub use std::ptr::{addr_of, addr_of_mut, null, null_mut};
 pub use crate::platform::*;
 pub use crate::types::*;
 pub use q3shared::{c_dtoi, c_ftoi};
-use q3shared::q_math::{CPlane, Q_rsqrt};
-use q3shared::q_shared::QBoolean;
-
-// q3shared's q_math.c and q_shared.c functions whose parameters q3shared
-// types with its own cplane_t (CPlane) and qboolean (QBoolean, an int; the
-// renderer's, q3types', is unsigned): the same layouts and values, so these
-// only convert the pointer or the int.
-
-/// q_shared.c's COM_ParseExt
-#[inline]
-pub unsafe fn COM_ParseExt(data_p: *mut *mut c_char, allowLineBreaks: qboolean) -> *mut c_char {
-    q3shared::q_shared::COM_ParseExt(data_p, allowLineBreaks as QBoolean)
-}
-
-/// q_math.c's SetPlaneSignbits
-#[inline]
-pub unsafe fn SetPlaneSignbits(out: *mut cplane_t) {
-    q3shared::q_math::SetPlaneSignbits(out as *mut CPlane)
-}
-
-/// q_math.c's BoxOnPlaneSide
-#[inline]
-pub unsafe fn BoxOnPlaneSide(emins: *const vec_t, emaxs: *const vec_t, p: *const cplane_t) -> c_int {
-    q3shared::q_math::BoxOnPlaneSide(emins, emaxs, p as *const CPlane)
-}
+use q3shared::q_math::Q_rsqrt;
 
 /// linux_common.c's Com_Memcpy, as the x64 build compiles it: memcpy,
 /// skipping a count of 0 (callers pass NULL for an empty array)

@@ -48,8 +48,8 @@ use crate::tr_init::{r_fullbright, r_lightmap, r_mapOverBrightBits, r_singleShad
 use crate::tr_main::tr;
 use crate::tr_model::R_AllocModel;
 use crate::tr_shader::{R_FindShader, R_RemapShader};
-use q3shared::q_math::{AddPointToBounds, ClearBounds, ColorBytes4, VectorNormalize, vec3_origin};
-use q3shared::q_shared::{COM_Parse, COM_SkipPath, COM_StripExtension, com_sprintf as Com_sprintf, Q_stricmp, Q_strncmp, Q_strncpyz, va_ as va};
+use q3shared::q_math::{AddPointToBounds, ClearBounds, ColorBytes4, SetPlaneSignbits, vec3_origin, VectorNormalize};
+use q3shared::q_shared::{COM_Parse, COM_ParseExt, COM_SkipPath, com_sprintf as Com_sprintf, COM_StripExtension, Q_stricmp, Q_strncmp, Q_strncpyz, va_ as va};
 
 static mut s_worldData: world_t = unsafe { zeroed() };
 static mut fileBase: *mut byte = null_mut();
