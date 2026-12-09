@@ -1640,10 +1640,10 @@ impl Host {
         self.cmds[(self.cmd_number & (CMD_BACKUP - 1)) as usize] = c;
     }
 
-    pub unsafe fn draw_frame(&mut self, server_time: i32, demoplaying: bool) -> CallEnd {
+    pub unsafe fn draw_frame(&mut self, server_time: i32, stereo: i32, demoplaying: bool) -> CallEnd {
         self.server_time = server_time;
         self.demoplaying = demoplaying;
-        self.vm_call(CG_DRAW_ACTIVE_FRAME, &[server_time, 0, demoplaying as i32])
+        self.vm_call(CG_DRAW_ACTIVE_FRAME, &[server_time, stereo, demoplaying as i32])
     }
 
     pub unsafe fn console_command(&mut self, text: &[u8]) -> CallEnd {

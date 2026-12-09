@@ -14,8 +14,9 @@
 //! remapShader, voice chats ...), edits to the snapshots (the player's
 //! stats, ammo, powerups, rewards, pm_type, follow mode, events; entity
 //! events, entity types: movers, beams, portals, speakers, grapples, team
-//! bases, event entities), key and mouse events, CG_CROSSHAIR_PLAYER / CG_LAST_ATTACKER,
-//! and vid_restart (CG_SHUTDOWN, a fresh module, CG_INIT). After every call
+//! bases, event entities), team play (the player on a team throughout),
+//! network stalls, stereo views, key and mouse events, CG_CROSSHAIR_PLAYER /
+//! CG_LAST_ATTACKER, and vid_restart (CG_SHUTDOWN, a fresh module, CG_INIT). After every call
 //! into a module the two are compared: every syscall it made, normalised
 //! (strings, vectors and the structs it hands the renderer by content,
 //! floats by bits, pointers by the module object they point into), with
@@ -899,6 +900,10 @@ fn gen_parm(rng: &mut Rng, event: i32, sounds: &[i32]) -> i32 {
         rng.range(0, 14) as i32
     } else if event == 60 {
         rng.range(0, 29) as i32
+    } else if event == 19 || event == 20 {
+        // EV_ITEM_PICKUP, EV_GLOBAL_ITEM_PICKUP: any item (powerups too),
+        // and past the list (the handler checks the index)
+        rng.range(0, 60) as i32
     } else {
         rng.range(0, 7) as i32
     }
@@ -917,12 +922,12 @@ fn gen_weapon(rng: &mut Rng, mp: bool, e: &mut base::entityState_s) {
 fn perturb(rng: &mut Rng, mp: bool, s: &mut demo::Snap, sounds: &[i32]) {
     let (health, holdable, weapons, armor) = if mp { (0, 1, 3, 4) } else { (0, 1, 2, 3) };
     let ps = &mut s.ps;
-    match rng.below(20) {
+    match rng.below(22) {
         0 => ps.stats[health] = rng.range(-40, 200) as i32,
         1 => ps.stats[armor] = rng.range(0, 200) as i32,
         2 => ps.stats[weapons] = rng.below(1 << 11) as i32 | 2,
         3 => ps.ammo[rng.range(1, 9) as usize] = rng.range(0, 10) as i32,
-        4 => ps.powerups[rng.range(1, 8) as usize] = s.server_time + rng.range(-1000, 30000) as i32,
+        4 => ps.powerups[rng.range(1, 9) as usize] = s.server_time + rng.range(-1000, 30000) as i32,
         5 => ps.persistant[rng.range(0, 14) as usize] += rng.range(1, 3) as i32,
         6 => ps.persistant[1] += rng.range(-1, 2) as i32,
         7 => ps.pm_type = rng.range(0, 6) as i32,
@@ -1016,6 +1021,12 @@ fn perturb(rng: &mut Rng, mp: bool, s: &mut demo::Snap, sounds: &[i32]) {
                 gen_weapon(rng, mp, e);
             }
         }
+        20 => {
+            // a spectator shown the (tournament) scoreboard: PMF_SCOREBOARD
+            ps.persistant[3] = 3;
+            ps.pm_flags |= 8192;
+        }
+        21 => ps.persistant[rng.range(8, 13) as usize] = rng.range(8, 14) as i32,
         _ => ps.weaponstate = rng.range(0, 3) as i32,
     }
 }
@@ -1101,6 +1112,33 @@ impl Overlay {
         }
         s.ps.eFlags |= self.eflags & !1;
     }
+}
+
+/// `info` with `key` set to `value` (an info string: \\key\\value...)
+fn set_info_key(info: &[u8], key: &str, value: &str) -> Vec<u8> {
+    let text = String::from_utf8_lossy(info).into_owned();
+    let lead = text.starts_with('\\');
+    let parts: Vec<&str> = text.trim_start_matches('\\').split('\\').collect();
+    let mut out = String::new();
+    let mut found = false;
+    for kv in parts.chunks(2) {
+        let v = if kv[0] == key {
+            found = true;
+            value
+        } else {
+            kv.get(1).copied().unwrap_or("")
+        };
+        if lead || !out.is_empty() {
+            out.push('\\');
+        }
+        out.push_str(kv[0]);
+        out.push('\\');
+        out.push_str(v);
+    }
+    if !found {
+        out.push_str(&format!("\\{key}\\{value}"));
+    }
+    out.into_bytes()
 }
 
 /// Plays one case; Err is the first difference.
@@ -1191,6 +1229,25 @@ unsafe fn play(case: &Case, rng: &mut Rng, pair: &mut Pair, dm: &demo::Demo, gs0
     if rng.chance(0.4) {
         preset.push((b"cg_trueLightning".to_vec(), rng.pick(&["0.5", "1"]).as_bytes().to_vec()));
     }
+    // in a team game, usually: the player on a team in every snapshot
+    // (PERS_TEAM), every player on a team, the team overlay and team chat
+    // shown (the demo is a free for all)
+    let my_team: i32 = if gametype >= 3 && rng.chance(0.8) { rng.range(1, 2) as i32 } else { -1 };
+    if my_team > 0 {
+        for i in 0..64usize {
+            let Some(p) = cs.get(544 + i) else { continue };
+            if p.is_empty() {
+                continue;
+            }
+            let t = if i as i32 == gs0.client_num || rng.chance(0.5) { my_team } else { 3 - my_team };
+            cs[544 + i] = set_info_key(p, "t", &t.to_string());
+        }
+        let overlay = if mp { "1" } else { *rng.pick(&["1", "2", "3"]) };
+        preset.push((b"cg_drawTeamOverlay".to_vec(), overlay.as_bytes().to_vec()));
+        preset.push((b"cg_teamChatHeight".to_vec(), rng.pick(&["4", "8", "2"]).as_bytes().to_vec()));
+    }
+    // CG_DRAW_ACTIVE_FRAME's stereoView: sometimes an eye
+    let stereo: i32 = if rng.chance(0.2) { rng.range(1, 2) as i32 } else { 0 };
     let sv_running: &[u8] = if rng.chance(0.3) { b"1" } else { b"0" };
     let client_num = gs0.client_num;
     let cmd_start = 1000;
@@ -1230,6 +1287,9 @@ unsafe fn play(case: &Case, rng: &mut Rng, pair: &mut Pair, dm: &demo::Demo, gs0
     let mut players: Vec<i32> = Vec::new();
     let mut viewangles = [0f32; 3];
     let mut ended = String::new();
+    // frames left of a network stall (no messages: the cgame extrapolates,
+    // the lagometer and the phone jack show it)
+    let mut stall: i64 = 0;
 
     let mut overlay: Option<Overlay> = None;
     // delivers the next demo message to both clients; false at the end
@@ -1255,6 +1315,12 @@ unsafe fn play(case: &Case, rng: &mut Rng, pair: &mut Pair, dm: &demo::Demo, gs0
                             s.ps.stats[i + 1] = s.ps.stats[i];
                         }
                         s.ps.stats[2] = 0;
+                    }
+                    if my_team > 0 {
+                        s.ps.persistant[3] = my_team;
+                    }
+                    if rng.chance(0.05) {
+                        s.snap_flags |= 1; // SNAPFLAG_RATE_DELAYED
                     }
                     if rng.chance(0.15) {
                         for _ in 0..rng.range(1, 3) {
@@ -1313,7 +1379,13 @@ unsafe fn play(case: &Case, rng: &mut Rng, pair: &mut Pair, dm: &demo::Demo, gs0
             }
             old_server_time = server_time;
             let mut eod = false;
-            while server_time >= snap_time {
+            if stall == 0 && rng.chance(0.002) {
+                stall = rng.range(40, 150);
+            }
+            if stall > 0 {
+                stall -= 1;
+            }
+            while stall == 0 && server_time >= snap_time {
                 if !read_message(pair, rng, &mut cmd_seq, &mut snap_time, realtime, &mut new_snap)? {
                     eod = true;
                     break;
@@ -1334,7 +1406,8 @@ unsafe fn play(case: &Case, rng: &mut Rng, pair: &mut Pair, dm: &demo::Demo, gs0
             pair.c.cvar_set(n.as_bytes(), v.as_bytes());
             pair.r.cvar_set(n.as_bytes(), v.as_bytes());
         }
-        if active && rng.chance(0.03) {
+        // (nothing reaches the client during a stall)
+        if active && stall == 0 && rng.chance(0.03) {
             let text = gen_server_command(rng, mp, server_time, &players);
             cmd_seq += 1;
             let s = cmd_seq;
@@ -1348,7 +1421,7 @@ unsafe fn play(case: &Case, rng: &mut Rng, pair: &mut Pair, dm: &demo::Demo, gs0
                 }
             }
         }
-        if active && mp && rng.chance(0.002) {
+        if active && stall == 0 && mp && rng.chance(0.002) {
             // a burst of voice chats: more than the ring of 32 holds
             for _ in 0..rng.range(30, 40) {
                 let text = format!(
@@ -1447,7 +1520,7 @@ unsafe fn play(case: &Case, rng: &mut Rng, pair: &mut Pair, dm: &demo::Demo, gs0
         }
         let t = server_time;
         pair.both(&format!("CG_DRAW_ACTIVE_FRAME {t}"), |h| {
-            h.draw_frame(t, demoplaying);
+            h.draw_frame(t, stereo, demoplaying);
         })?;
         if pair.state == StateMode::Frame {
             pair.compare_state()?;
@@ -1468,11 +1541,13 @@ unsafe fn play(case: &Case, rng: &mut Rng, pair: &mut Pair, dm: &demo::Demo, gs0
         })?;
     }
     Ok(format!(
-        "{}{}, {}, gametype {}",
+        "{}{}, {}, gametype {}{}{}",
         ended,
         if demoplaying { "" } else { ", live" },
         if mp { "missionpack" } else { "baseq3" },
-        gametype
+        gametype,
+        if my_team > 0 { format!(", team {my_team}") } else { String::new() },
+        if stereo != 0 { format!(", stereo {stereo}") } else { String::new() }
     ))
 }
 
