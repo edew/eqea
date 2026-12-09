@@ -641,13 +641,12 @@ dependencies = [
 name = "q3sdl"
 version = "0.1.0"
 dependencies = [
- "bindgen",
  "libc",
  "proptest",
- "q3headers",
  "q3platform",
  "q3ref-platform",
  "q3shared",
+ "q3types",
  "q3vk",
  "sdl3-sys",
 ]

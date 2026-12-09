@@ -16,6 +16,7 @@ sdl-bundled = ["sdl3-sys/build-from-source-static"]
 
 [dependencies]
 q3shared = { path = "../q3shared" }
+q3types = { path = "../q3types" }
 q3vk = { path = "../q3vk" }
 sdl3-sys = "0.7"
 libc = "0.2"
@@ -24,7 +25,3 @@ libc = "0.2"
 q3platform = { path = "../q3platform" }
 q3ref-platform = { path = "../q3ref-platform", features = ["sdl-engine"] }
 proptest = "1"
-
-[build-dependencies]
-bindgen = "0.73"
-q3headers = { path = "../q3headers" }
