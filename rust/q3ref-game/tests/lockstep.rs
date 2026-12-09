@@ -12,12 +12,15 @@
 //! the engine reads them, pointers into the module's g_entities as entity
 //! numbers, strings and in-buffers by content, floats by bits, vmCvar_t * by
 //! the object and the cvar they name), what the host answered, and the
-//! vmMain return values; then the state they expose: every gentity_t,
-//! gclient_t and level_locals_t field by field (sharedEntity_t and
-//! playerState_t included; pointers normalised to entity / client / item
-//! numbers, strings, function names). The first difference stops the case
-//! with the case seed, the frame, the module call and syscall, and a
-//! readable diff.
+//! vmMain return values; then what the engine reads of them in place, every
+//! entity's sharedEntity_t and every client's playerState_t. With
+//! LOCKSTEP_STATE=op (or Q3H_STATE=1) also their internal state: every
+//! gentity_t, gclient_t and level_locals_t field by field (pointers
+//! normalised to entity / client / item numbers, strings, function names),
+//! and the syscalls' pointers named by the module global they point into;
+//! that is for diagnosis, as it breaks on any refactor of the Rust
+//! module's data. The first difference stops the case with the case seed,
+//! the frame, the module call and syscall, and a readable diff.
 //!
 //! Run (from the checkout, through harness/heavy.sh; about 40 s for the
 //! default 6 cases of 3000 frames in each game):
@@ -31,8 +34,9 @@
 //! profile), LOCKSTEP_FRAMES (frames per case, default 3000; 1500 with
 //! debug assertions; the bot cases likewise 4 or 2 of 3000 or 1500), LOCKSTEP_GAME (baseq3, missionpack, both: default both),
 //! LOCKSTEP_MAP (force a map), LOCKSTEP_CASE (run only that case index),
-//! LOCKSTEP_STATE (op: compare state after every engine action, the
-//! default; frame: after every frame only), LOCKSTEP_QVM=1 (run the
+//! LOCKSTEP_STATE (none: the default, no internal state compared; op:
+//! the internal state after every engine action, the default with
+//! Q3H_STATE=1; frame: after every frame only), LOCKSTEP_QVM=1 (run the
 //! shipped 1.32 QVM as a third participant and report where it first
 //! diverges), LOCKSTEP_VERBOSE=1 (each engine action; 2: with all its
 //! calls and syscalls), LOCKSTEP_BEFORE (how many of the events before a
@@ -70,7 +74,8 @@
 //! botlib.h by genbotlib.py: in-structs by content, out-structs by the
 //! bytes the call changed, as the rest is the module's own: the C's
 //! uninitialised locals, the Rust's zeroed ones), and
-//! ai_main.c's botstates (every bot_state_t) is compared with the state.
+//! ai_main.c's botstates (every bot_state_t) is compared with the state
+//! (LOCKSTEP_STATE=op).
 //! The libc rand() state is the host's (the botlib's rand() is libc's): a
 //! difference report gives each side's rand() calls since srand. Each case
 //! reports the botlib calls, the bots added, the distance they moved,
@@ -651,7 +656,7 @@ struct Case<'a, G: Game> {
     bot_origin: Vec<Option<[f32; 3]>>,
     /// the obituary temp entities seen (entity, its target and attacker)
     last_obit: Vec<(i32, i32)>,
-    state_every_op: bool,
+    state_mode: StateMode,
     verbose: bool,
     cheats: bool,
     /// where the server stopped (a G_ERROR both modules made)
@@ -703,9 +708,16 @@ impl<'a, G: Game> Case<'a, G> {
             // and the first difference in the state the action left (the
             // modules went on in their own ways after the difference, but
             // what led to it is often there: a field no syscall showed)
-            let st = match self.state(desc) {
-                Ok(()) => "  the state after the action: the same".to_string(),
-                Err(e) => format!("  the state after the action:\n{}", e.lines().skip(2).filter(|l| !l.contains("libc rand() calls")).collect::<Vec<_>>().join("\n")),
+            let st = if self.state_mode == StateMode::None {
+                match Self::shared_diff(&self.hosts[0], &self.hosts[1]) {
+                    Ok(()) => "  the game data the engine reads, after the action: the same (LOCKSTEP_STATE=op compares all)".to_string(),
+                    Err(e) => format!("  the game data the engine reads, after the action:\n{e}"),
+                }
+            } else {
+                match self.state(desc) {
+                    Ok(()) => "  the state after the action: the same".to_string(),
+                    Err(e) => format!("  the state after the action:\n{}", e.lines().skip(2).filter(|l| !l.contains("libc rand() calls")).collect::<Vec<_>>().join("\n")),
+                }
             };
             return Err(self.fail(&format!("engine action: {desc}"), format!("{r}\n{st}")));
         }
@@ -754,7 +766,11 @@ impl<'a, G: Game> Case<'a, G> {
                 self.qvm_live = false;
             }
         }
-        if self.state_every_op {
+        // what the engine reads of the modules in place
+        if let Err(d) = Self::shared_diff(&self.hosts[0], &self.hosts[1]) {
+            return Err(self.fail(&format!("engine action: {desc}"), format!("the game data the engine reads differs:\n{d}")));
+        }
+        if self.state_mode == StateMode::Op {
             self.state(desc)?;
         }
         Ok(())
@@ -890,12 +906,19 @@ impl<'a, G: Game> Case<'a, G> {
     /// The QVM against the C: the shared part of the entities and the
     /// player states only (its private structs have 4-byte pointers).
     fn qvm_state(&self) -> Result<(), String> {
-        let (h0, hq) = (&self.hosts[0], &self.hosts[2]);
+        Self::shared_diff(&self.hosts[0], &self.hosts[2])
+    }
+
+    /// What the engine reads of a module in place (GAME_LOCATE_GAME_DATA):
+    /// each entity's sharedEntity_t and each client's playerState_t, the
+    /// module's output to snapshots, traces and the botlib.
+    fn shared_diff(h0: &Host, hq: &Host) -> Result<(), String> {
+        let (l0, lq) = (h0.label(), hq.label());
         if h0.gentity_size == 0 || hq.gentity_size == 0 {
             return Ok(());
         }
         if h0.num_entities != hq.num_entities {
-            return Err(format!("num_entities: C {} | QVM {}", h0.num_entities, hq.num_entities));
+            return Err(format!("num_entities: {l0} {} | {lq} {}", h0.num_entities, hq.num_entities));
         }
         let sz = std::mem::size_of::<G::Shared>();
         for i in 0..h0.num_entities as i32 {
@@ -906,8 +929,8 @@ impl<'a, G: Game> Case<'a, G> {
                     &format!("g_entities[{i}]."),
                     &walk::values_of::<G::Shared>(a),
                     &walk::values_of::<G::Shared>(b),
-                    "C",
-                    "QVM",
+                    &l0,
+                    &lq,
                     20,
                 );
                 return Err(d.join("\n"));
@@ -922,8 +945,8 @@ impl<'a, G: Game> Case<'a, G> {
                     &format!("clients[{i}].ps."),
                     &walk::values_of::<G::Ps>(a),
                     &walk::values_of::<G::Ps>(b),
-                    "C",
-                    "QVM",
+                    &l0,
+                    &lq,
                     20,
                 );
                 return Err(d.join("\n"));
@@ -1324,7 +1347,7 @@ fn run_case<G: Game>(mp: bool, case: u64, base_seed: u64, frames: u32, want_qvm:
         last_ev: vec![0; 1024],
         bot_origin: vec![None; 64],
         last_obit: vec![(-1, -1); 1024],
-        state_every_op: std::env::var("LOCKSTEP_STATE").map(|s| s != "frame").unwrap_or(true),
+        state_mode: state_mode(),
         verbose: std::env::var("LOCKSTEP_VERBOSE").is_ok(),
         cheats: false,
         stopped_at: Vec::new(),
@@ -1687,7 +1710,7 @@ fn run_case<G: Game>(mp: bool, case: u64, base_seed: u64, frames: u32, want_qvm:
             _ => 50,
         };
         c.each(&format!("frame {} ({msec} msec)", c.frame), &mut |h: &mut Host| unsafe { h.frame(msec) })?;
-        if !c.state_every_op {
+        if c.state_mode == StateMode::Frame {
             c.state("frame")?;
         }
         c.scan();

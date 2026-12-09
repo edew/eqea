@@ -496,6 +496,33 @@ impl Participant for crate::native::Native {
 
 pub static mut CURRENT: *mut Host = null_mut();
 
+/// When the lockstep compares the modules' internal state (LOCKSTEP_STATE):
+/// every gentity_t, gclient_t, level_locals_t and bot_state_t field after
+/// every engine action (`op`) or every frame (`frame`), with the module
+/// globals the syscall pointers point into named; or never (`none`, the
+/// default unless Q3H_STATE=1 asks for `op`): then the modules are compared
+/// only on what the engine sees of them (the calls, the syscalls, and
+/// sharedEntity_t / playerState_t, which the engine reads in place), so a
+/// refactor of the Rust module's data does not break the comparison.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum StateMode {
+    None,
+    Op,
+    Frame,
+}
+
+pub fn state_mode() -> StateMode {
+    static MODE: std::sync::OnceLock<StateMode> = std::sync::OnceLock::new();
+    *MODE.get_or_init(|| match std::env::var("LOCKSTEP_STATE").as_deref() {
+        Ok("op") => StateMode::Op,
+        Ok("frame") => StateMode::Frame,
+        Ok("none") => StateMode::None,
+        Err(_) if q3testkit::state::enabled() => StateMode::Op,
+        Err(_) => StateMode::None,
+        Ok(v) => panic!("LOCKSTEP_STATE must be op, frame or none, not {v:?}"),
+    })
+}
+
 /// What counts the run shows, per case.
 #[derive(Default, Clone, Debug)]
 pub struct Counts {
@@ -814,6 +841,13 @@ impl Host {
     fn ptr_arg(&self, a: isize) -> A {
         if a == 0 {
             return A::Null;
+        }
+        if state_mode() == StateMode::None {
+            // which global of the module a pointer names is its internal
+            // layout (a static moved into a struct renames it): without the
+            // state comparison only null or not is compared, and what the
+            // call reads or writes there by content
+            return A::Ptr(String::new());
         }
         A::Ptr(self.part.name_of(a).unwrap_or_else(|| "(not in a data object)".to_string()))
     }
