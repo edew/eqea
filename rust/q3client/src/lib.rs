@@ -8,6 +8,15 @@ pub use q3shared;
 pub use q3vk;
 pub use qcommon;
 pub use q3platform;
+
+/// unix_main.c's main() (q3platform's sys_main): the executable's entry
+/// point, for the bin and for the CMake link of this static library. Here
+/// rather than in q3platform, so that a test binary that links q3platform
+/// (and gets a main from the test harness) never has two.
+#[no_mangle]
+pub unsafe extern "C" fn main(argc: c_int, argv: *mut *mut c_char) -> c_int {
+    q3platform::unix_main::sys_main(argc, argv)
+}
 pub use q3sdl;
 pub use q3jpeg;
 pub use q3botlib;

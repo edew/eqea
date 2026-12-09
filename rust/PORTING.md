@@ -82,11 +82,12 @@ From `rust/`:
     cargo xtask dist x64-vk-debug --debug  # dev profile, Khronos validation on
 
 `rust/xtask` lists what ships (`OUTPUTS`): `quake3` and `q3ded` (the bins
-of `q3client` and `q3server`, whose `main` is q3platform's `#[no_mangle]`
-one, so the bins are `#![no_main]`) and the six game modules (the cdylibs
-of `q3game`, `q3cgame`, `q3ui` and their `-mp` twins, copied to
-`baseq3/` and `missionpack/` as `qagamex86_64.so`, `cgamex86_64.so`,
-`uix86_64.so`). A module crate that still has C compiles it in its
+of `q3client` and `q3server`; their libraries define unix_main.c's `main`
+with `#[no_mangle]`, so the bins are `#![no_main]` and the libraries have
+no test harness) and the six game modules (the cdylibs of `q3game`,
+`q3cgame`, `q3ui` and their `-mp` twins, copied to `baseq3/` and
+`missionpack/` as `qagamex86_64.so`, `cgamex86_64.so`, `uix86_64.so`).
+A module crate that still has C compiles it in its
 `build.rs` with `cc`; `--asan` passes `-fsanitize=address,undefined` to
 that C through `CFLAGS_x86_64_unknown_linux_gnu`. Run the dist through
 `harness/heavy.sh` like any build. `CMakeLists.txt` still builds the same

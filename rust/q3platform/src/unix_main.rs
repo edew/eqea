@@ -923,8 +923,5 @@ pub unsafe fn sys_main(argc: c_int, argv: *mut *mut c_char) -> ! {
     }
 }
 
-#[cfg(feature = "main")]
-#[no_mangle]
-pub unsafe extern "C" fn main(argc: c_int, argv: *mut *mut c_char) -> c_int {
-    sys_main(argc, argv)
-}
+// main() itself is in q3client and q3server (the executables' crates), so
+// that no test binary linking q3platform gets a second main.

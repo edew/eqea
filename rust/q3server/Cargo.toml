@@ -9,15 +9,19 @@ publish = false
 [lib]
 crate-type = ["staticlib", "rlib"]
 path = "src/lib.rs"
+# main() is defined here (unix_main.c's), so no test harness
+test = false
+doctest = false
 
 [[bin]]
 name = "q3ded"
 path = "src/main.rs"
+test = false
 
 [dependencies]
 q3shared = { path = "../q3shared" }
 qcommon = { path = "../qcommon" }
-q3platform = { path = "../q3platform", features = ["main"] }
+q3platform = { path = "../q3platform" }
 q3null = { path = "../q3null" }
 q3botlib = { path = "../q3botlib" }
 q3sv = { path = "../q3sv" }

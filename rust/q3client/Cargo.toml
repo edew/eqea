@@ -9,10 +9,14 @@ publish = false
 [lib]
 crate-type = ["staticlib", "rlib"]
 path = "src/lib.rs"
+# main() is defined here (unix_main.c's), so no test harness
+test = false
+doctest = false
 
 [[bin]]
 name = "quake3"
 path = "src/main.rs"
+test = false
 
 [features]
 # SDL3 from source, linked statically (q3sdl's sdl-bundled)
@@ -22,7 +26,7 @@ sdl-bundled = ["q3sdl/sdl-bundled"]
 q3vk = { path = "../q3vk" }
 q3shared = { path = "../q3shared" }
 qcommon = { path = "../qcommon" }
-q3platform = { path = "../q3platform", features = ["main"] }
+q3platform = { path = "../q3platform" }
 q3sdl = { path = "../q3sdl" }
 q3jpeg = { path = "../q3jpeg" }
 q3botlib = { path = "../q3botlib" }

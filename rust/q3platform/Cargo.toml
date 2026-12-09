@@ -9,10 +9,6 @@ publish = false
 [lib]
 path = "src/lib.rs"
 
-[features]
-# Export main() (unix_main.c's). Off for the tests, whose harness has its own.
-main = []
-
 [dependencies]
 q3shared = { path = "../q3shared" }
 libc = "0.2"
