@@ -1014,7 +1014,7 @@ unsafe fn CG_ServerCommand() {
     }
 
     if is(cmd, c!("cp")) {
-        CG_CenterPrint(CG_Argv(1), c_dtoi(SCREEN_HEIGHT as f64 * 0.30), BIGCHAR_WIDTH as c_int);
+        CG_CenterPrint(CG_Argv(1), CENTERPRINT_Y, BIGCHAR_WIDTH as c_int);
         return;
     }
 

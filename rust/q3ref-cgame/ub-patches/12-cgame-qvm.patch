@@ -1,0 +1,220 @@
+diff -ru a/code/cgame/cg_consolecmds.c b/code/cgame/cg_consolecmds.c
+--- a/code/cgame/cg_consolecmds.c	2026-12-09 01:32:17.265982753 +0000
++++ b/code/cgame/cg_consolecmds.c	2026-12-09 01:35:07.654174840 +0000
+@@ -164,7 +164,7 @@
+ 	trap_Cvar_Set("cg_thirdPersonRange", "100");
+ 	CG_AddBufferedSound(cgs.media.winnerSound);
+ 	//trap_S_StartLocalSound(cgs.media.winnerSound, CHAN_ANNOUNCER);
+-	CG_CenterPrint("YOU WIN!", SCREEN_HEIGHT * .30, 0);
++	CG_CenterPrint("YOU WIN!", CENTERPRINT_Y, 0);
+ }
+ 
+ static void CG_spLose_f( void) {
+@@ -175,7 +175,7 @@
+ 	trap_Cvar_Set("cg_thirdPersonRange", "100");
+ 	CG_AddBufferedSound(cgs.media.loserSound);
+ 	//trap_S_StartLocalSound(cgs.media.loserSound, CHAN_ANNOUNCER);
+-	CG_CenterPrint("YOU LOSE...", SCREEN_HEIGHT * .30, 0);
++	CG_CenterPrint("YOU LOSE...", CENTERPRINT_Y, 0);
+ }
+ 
+ #endif
+diff -ru a/code/cgame/cg_draw.c b/code/cgame/cg_draw.c
+--- a/code/cgame/cg_draw.c	2026-12-09 01:32:17.266579193 +0000
++++ b/code/cgame/cg_draw.c	2026-12-09 01:50:34.418296197 +0000
+@@ -433,16 +433,19 @@
+ 
+ 	if ( cg.damageTime && cg.time - cg.damageTime < DAMAGE_TIME ) {
+ 		frac = (float)(cg.time - cg.damageTime ) / DAMAGE_TIME;
+-		size = ICON_SIZE * 1.25 * ( 1.5 - frac * 0.5 );
++		// in float, as 1.32's cgame.qvm computes it: in double, size and x
++		// can land an ulp to the other side of an integer and the head's
++		// viewport moves a pixel (the port does the same)
++		size = ICON_SIZE * 1.25f * ( 1.5f - frac * 0.5f );
+ 
+-		stretch = size - ICON_SIZE * 1.25;
++		stretch = size - ICON_SIZE * 1.25f;
+ 		// kick in the direction of damage
+-		x -= stretch * 0.5 + cg.damageX * stretch * 0.5;
++		x -= stretch * 0.5f + cg.damageX * stretch * 0.5f;
+ 
+ 		cg.headStartYaw = 180 + cg.damageX * 45;
+ 
+-		cg.headEndYaw = 180 + 20 * cos( crandom()*M_PI );
+-		cg.headEndPitch = 5 * cos( crandom()*M_PI );
++		cg.headEndYaw = 180 + 20 * cos_qvm( crandom_qvm()*(float)M_PI );
++		cg.headEndPitch = 5 * cos_qvm( crandom_qvm()*(float)M_PI );
+ 
+ 		cg.headStartTime = cg.time;
+ 		cg.headEndTime = cg.time + 100 + random() * 2000;
+@@ -454,11 +457,11 @@
+ 			cg.headStartTime = cg.headEndTime;
+ 			cg.headEndTime = cg.time + 100 + random() * 2000;
+ 
+-			cg.headEndYaw = 180 + 20 * cos( crandom()*M_PI );
+-			cg.headEndPitch = 5 * cos( crandom()*M_PI );
++			cg.headEndYaw = 180 + 20 * cos_qvm( crandom_qvm()*(float)M_PI );
++			cg.headEndPitch = 5 * cos_qvm( crandom_qvm()*(float)M_PI );
+ 		}
+ 
+-		size = ICON_SIZE * 1.25;
++		size = ICON_SIZE * 1.25f;
+ 	}
+ 
+ 	// if the server was frozen for a while we may have a bad head start time
+diff -ru a/code/cgame/cg_event.c b/code/cgame/cg_event.c
+--- a/code/cgame/cg_event.c	2026-12-09 01:32:17.266023603 +0000
++++ b/code/cgame/cg_event.c	2026-12-09 01:35:07.654437471 +0000
+@@ -223,10 +223,10 @@
+ 		}
+ #ifdef MISSIONPACK
+ 		if (!(cg_singlePlayerActive.integer && cg_cameraOrbit.integer)) {
+-			CG_CenterPrint( s, SCREEN_HEIGHT * 0.30, BIGCHAR_WIDTH );
++			CG_CenterPrint( s, CENTERPRINT_Y, BIGCHAR_WIDTH );
+ 		} 
+ #else
+-		CG_CenterPrint( s, SCREEN_HEIGHT * 0.30, BIGCHAR_WIDTH );
++		CG_CenterPrint( s, CENTERPRINT_Y, BIGCHAR_WIDTH );
+ #endif
+ 
+ 		// print the text message as well
+@@ -357,10 +357,10 @@
+ 	// print a message if the local player
+ 	if ( es->number == cg.snap->ps.clientNum ) {
+ 		if ( !itemNum ) {
+-			CG_CenterPrint( "No item to use", SCREEN_HEIGHT * 0.30, BIGCHAR_WIDTH );
++			CG_CenterPrint( "No item to use", CENTERPRINT_Y, BIGCHAR_WIDTH );
+ 		} else {
+ 			item = BG_FindItemForHoldable( itemNum );
+-			CG_CenterPrint( va("Use %s", item->pickup_name), SCREEN_HEIGHT * 0.30, BIGCHAR_WIDTH );
++			CG_CenterPrint( va("Use %s", item->pickup_name), CENTERPRINT_Y, BIGCHAR_WIDTH );
+ 		}
+ 	}
+ 
+diff -ru a/code/cgame/cg_local.h b/code/cgame/cg_local.h
+--- a/code/cgame/cg_local.h	2026-12-09 01:32:17.266091783 +0000
++++ b/code/cgame/cg_local.h	2026-12-09 01:50:34.417940517 +0000
+@@ -1269,6 +1269,14 @@
+ void CG_AddLagometerFrameInfo( void );
+ void CG_AddLagometerSnapshotInfo( snapshot_t *snap );
+ void CG_CenterPrint( const char *str, int y, int charWidth );
++// SCREEN_HEIGHT * 0.30 as 1.32's cgame.qvm passes it: q3lcc folded it to
++// 143 where gcc's double gives 144 (the port does the same)
++#define CENTERPRINT_Y	143
++// crandom() and cos() as the QVM computes them, in float (lcc's double is a
++// float; cos is the engine's float trap), for the status bar head (the port
++// does the same)
++#define crandom_qvm()	(2.0f * (random() - 0.5f))
++#define cos_qvm(x)		((float)cos((float)(x)))
+ void CG_DrawHead( float x, float y, float w, float h, int clientNum, vec3_t headAngles );
+ void CG_DrawActive( stereoFrame_t stereoView );
+ void CG_DrawFlagModel( float x, float y, float w, float h, int team, qboolean force2D );
+diff -ru a/code/cgame/cg_main.c b/code/cgame/cg_main.c
+--- a/code/cgame/cg_main.c	2026-12-09 01:32:17.266523423 +0000
++++ b/code/cgame/cg_main.c	2026-12-09 01:32:25.548518942 +0000
+@@ -36,6 +36,21 @@
+ 
+ 
+ /*
++bg_lib.c's rand() and srand(), the ones 1.32's cgame.qvm links (renamed
++by q_shared.h so as not to take libc's names)
++*/
++static int randSeed = 0;
++
++void	srand( unsigned seed ) {
++	randSeed = seed;
++}
++
++int		rand( void ) {
++	randSeed = (69069 * randSeed + 1);
++	return randSeed & 0x7fff;
++}
++
++/*
+ ================
+ vmMain
+ 
+@@ -1868,6 +1883,10 @@
+ void CG_Init( int serverMessageNum, int serverCommandSequence, int clientNum ) {
+ 	const char	*s;
+ 
++	// the QVM's seed is 0 whenever the engine loads it: a native module
++	// may stay loaded, so start the sequence again, as the port does
++	srand( 0 );
++
+ 	// clear everything
+ 	memset( &cgs, 0, sizeof( cgs ) );
+ 	memset( &cg, 0, sizeof( cg ) );
+diff -ru a/code/cgame/cg_newdraw.c b/code/cgame/cg_newdraw.c
+--- a/code/cgame/cg_newdraw.c	2026-12-09 01:32:17.266197553 +0000
++++ b/code/cgame/cg_newdraw.c	2026-12-09 01:50:34.418577347 +0000
+@@ -284,16 +284,19 @@
+ 
+ 	if ( cg.damageTime && cg.time - cg.damageTime < DAMAGE_TIME ) {
+ 		frac = (float)(cg.time - cg.damageTime ) / DAMAGE_TIME;
+-		size = rect->w * 1.25 * ( 1.5 - frac * 0.5 );
++		// in float, as 1.32's cgame.qvm computes it: in double, size and x
++		// can land an ulp to the other side of an integer and the head's
++		// viewport moves a pixel (the port does the same)
++		size = rect->w * 1.25f * ( 1.5f - frac * 0.5f );
+ 
+-		stretch = size - rect->w * 1.25;
++		stretch = size - rect->w * 1.25f;
+ 		// kick in the direction of damage
+-		x -= stretch * 0.5 + cg.damageX * stretch * 0.5;
++		x -= stretch * 0.5f + cg.damageX * stretch * 0.5f;
+ 
+ 		cg.headStartYaw = 180 + cg.damageX * 45;
+ 
+-		cg.headEndYaw = 180 + 20 * cos( crandom()*M_PI );
+-		cg.headEndPitch = 5 * cos( crandom()*M_PI );
++		cg.headEndYaw = 180 + 20 * cos_qvm( crandom_qvm()*(float)M_PI );
++		cg.headEndPitch = 5 * cos_qvm( crandom_qvm()*(float)M_PI );
+ 
+ 		cg.headStartTime = cg.time;
+ 		cg.headEndTime = cg.time + 100 + random() * 2000;
+@@ -305,11 +308,11 @@
+ 			cg.headStartTime = cg.headEndTime;
+ 			cg.headEndTime = cg.time + 100 + random() * 2000;
+ 
+-			cg.headEndYaw = 180 + 20 * cos( crandom()*M_PI );
+-			cg.headEndPitch = 5 * cos( crandom()*M_PI );
++			cg.headEndYaw = 180 + 20 * cos_qvm( crandom_qvm()*(float)M_PI );
++			cg.headEndPitch = 5 * cos_qvm( crandom_qvm()*(float)M_PI );
+ 		}
+ 
+-		size = rect->w * 1.25;
++		size = rect->w * 1.25f;
+ 	}
+ 
+ 	// if the server was frozen for a while we may have a bad head start time
+diff -ru a/code/cgame/cg_servercmds.c b/code/cgame/cg_servercmds.c
+--- a/code/cgame/cg_servercmds.c	2026-12-09 01:32:17.266289583 +0000
++++ b/code/cgame/cg_servercmds.c	2026-12-09 01:35:07.654660231 +0000
+@@ -998,7 +998,7 @@
+ 	}
+ 
+ 	if ( !strcmp( cmd, "cp" ) ) {
+-		CG_CenterPrint( CG_Argv(1), SCREEN_HEIGHT * 0.30, BIGCHAR_WIDTH );
++		CG_CenterPrint( CG_Argv(1), CENTERPRINT_Y, BIGCHAR_WIDTH );
+ 		return;
+ 	}
+ 
+diff -ru a/code/game/q_shared.h b/code/game/q_shared.h
+--- a/code/game/q_shared.h	2026-12-09 01:32:17.266690413 +0000
++++ b/code/game/q_shared.h	2026-12-09 01:32:25.548236652 +0000
+@@ -766,6 +766,14 @@
+ float	Q_random( int *seed );
+ float	Q_crandom( int *seed );
+ 
++// 1.32's cgame.qvm links bg_lib.c's rand()/srand() (an LCG whose seed is
++// the module's own), not libc's: the native module uses the same, as the
++// port does (cg_main.c defines them)
++#define rand	cg_bglib_rand
++#define srand	cg_bglib_srand
++int		rand( void ) __attribute__((visibility("hidden")));
++void	srand( unsigned seed ) __attribute__((visibility("hidden")));
++
+ #define random()	((rand () & 0x7fff) / ((float)0x7fff))
+ #define crandom()	(2.0 * (random() - 0.5))
+ 

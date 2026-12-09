@@ -195,10 +195,10 @@ unsafe fn CG_Obituary(ent: *mut entityState_t) {
         }
         #[cfg(missionpack)]
         if !(cg_singlePlayerActive.integer != 0 && cg_cameraOrbit.integer != 0) {
-            CG_CenterPrint(s, c_dtoi(SCREEN_HEIGHT as f64 * 0.30), BIGCHAR_WIDTH);
+            CG_CenterPrint(s, CENTERPRINT_Y, BIGCHAR_WIDTH);
         }
         #[cfg(not(missionpack))]
-        CG_CenterPrint(s, c_dtoi(SCREEN_HEIGHT as f64 * 0.30), BIGCHAR_WIDTH);
+        CG_CenterPrint(s, CENTERPRINT_Y, BIGCHAR_WIDTH);
 
         // print the text message as well
     }
@@ -312,12 +312,12 @@ unsafe fn CG_UseItem(cent: *mut centity_t) {
     // print a message if the local player
     if (*es).number == (*cg.snap).ps.clientNum {
         if itemNum == 0 {
-            CG_CenterPrint(c!("No item to use"), c_dtoi(SCREEN_HEIGHT as f64 * 0.30), BIGCHAR_WIDTH);
+            CG_CenterPrint(c!("No item to use"), CENTERPRINT_Y, BIGCHAR_WIDTH);
         } else {
             item = BG_FindItemForHoldable(itemNum);
             CG_CenterPrint(
                 va(c!("Use %s"), (*item).pickup_name),
-                c_dtoi(SCREEN_HEIGHT as f64 * 0.30),
+                CENTERPRINT_Y,
                 BIGCHAR_WIDTH,
             );
         }

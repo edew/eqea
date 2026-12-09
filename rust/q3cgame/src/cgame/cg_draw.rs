@@ -445,18 +445,23 @@ unsafe fn CG_DrawStatusBarHead(mut x: f32) {
 
     VectorClear(angles.as_mut_ptr());
 
-    if cg.damageTime != 0.0 && ((cg.time as f32 - cg.damageTime) as f64) < DAMAGE_TIME as f64 {
+    // In float throughout, as 1.32's cgame.qvm computes it (lcc's double is
+    // a float, and cos is the engine's float trap): C's double arithmetic
+    // puts size and x an ulp to the other side of an integer now and then,
+    // and CG_Draw3DModel's viewport moves a pixel (four.dm_68 frames 125,
+    // 409 and 586). The module emulates the QVM.
+    if cg.damageTime != 0.0 && cg.time as f32 - cg.damageTime < DAMAGE_TIME as f32 {
         let frac: f32 = (cg.time as f32 - cg.damageTime) / DAMAGE_TIME as f32;
-        size = (ICON_SIZE as f64 * 1.25 * (1.5 - frac as f64 * 0.5)) as f32;
+        size = ICON_SIZE as f32 * 1.25 * (1.5 - frac * 0.5);
 
-        let stretch = (size as f64 - ICON_SIZE as f64 * 1.25) as f32;
+        let stretch = size - ICON_SIZE as f32 * 1.25;
         // kick in the direction of damage
-        x = (x as f64 - (stretch as f64 * 0.5 + (cg.damageX * stretch) as f64 * 0.5)) as f32;
+        x -= stretch * 0.5 + cg.damageX * stretch * 0.5;
 
         cg.headStartYaw = 180.0 + cg.damageX * 45.0;
 
-        cg.headEndYaw = (180.0 + 20.0 * (crandom() * M_PI).cos()) as f32;
-        cg.headEndPitch = (5.0 * (crandom() * M_PI).cos()) as f32;
+        cg.headEndYaw = 180.0 + 20.0 * cos_qvm(crandom_qvm() * M_PI as f32);
+        cg.headEndPitch = 5.0 * cos_qvm(crandom_qvm() * M_PI as f32);
 
         cg.headStartTime = cg.time;
         cg.headEndTime = c_ftoi(cg.time.wrapping_add(100) as f32 + random() * 2000.0);
@@ -468,11 +473,11 @@ unsafe fn CG_DrawStatusBarHead(mut x: f32) {
             cg.headStartTime = cg.headEndTime;
             cg.headEndTime = c_ftoi(cg.time.wrapping_add(100) as f32 + random() * 2000.0);
 
-            cg.headEndYaw = (180.0 + 20.0 * (crandom() * M_PI).cos()) as f32;
-            cg.headEndPitch = (5.0 * (crandom() * M_PI).cos()) as f32;
+            cg.headEndYaw = 180.0 + 20.0 * cos_qvm(crandom_qvm() * M_PI as f32);
+            cg.headEndPitch = 5.0 * cos_qvm(crandom_qvm() * M_PI as f32);
         }
 
-        size = (ICON_SIZE as f64 * 1.25) as f32;
+        size = ICON_SIZE as f32 * 1.25;
     }
 
     // if the server was frozen for a while we may have a bad head start time
@@ -1648,6 +1653,13 @@ CENTER PRINTING
 
 ===============================================================================
 */
+
+/// `SCREEN_HEIGHT * 0.30`, the y that every CG_CenterPrint call but
+/// "FIGHT!" passes, as 1.32's cgame.qvm passes it: q3lcc folded the
+/// constant to 143 (`CONST 143` before each such call in baseq3's and Team
+/// Arena's cgame.qvm), where C's double arithmetic gives 144 and draws the
+/// text a pixel lower. The module emulates the QVM.
+pub const CENTERPRINT_Y: c_int = 143;
 
 /// CG_CenterPrint: called for important messages that should stay in the
 /// center of the screen for a few moments

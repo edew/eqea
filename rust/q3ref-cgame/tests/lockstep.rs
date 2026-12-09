@@ -399,6 +399,8 @@ macro_rules! objects {
             obj::<Raw<4>>("proxCounter"),
             obj::<Raw<16>>("previousTimes"),
             obj::<Raw<4>>("previous"),
+            // bg_lib.c's rand() seed, as the QVM links it (ub-patches/12)
+            obj::<Raw<4>>("randSeed"),
         ];
         v.extend($extra);
         v

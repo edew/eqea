@@ -653,10 +653,12 @@ pub type _flag_status = c_int;
 pub use self::_flag_status as flagStatus_t;
 // ---- the function-like macros and static inline functions ----------------
 
-/// `random()`: rand() & 0x7fff over 0x7fff, in float
+/// `random()`: rand() & 0x7fff over 0x7fff, in float. `rand` is the
+/// including module's: libc's, or bg_lib.c's where the module emulates
+/// the QVM (q3cgame)
 #[inline]
 pub unsafe fn random() -> f32 {
-    (q3shared::libc::rand() & 0x7fff) as f32 / (0x7fff as f32)
+    (super::rand() & 0x7fff) as f32 / (0x7fff as f32)
 }
 
 /// `crandom()`: `2.0 * (random() - 0.5)`, in double

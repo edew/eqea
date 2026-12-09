@@ -351,18 +351,19 @@ unsafe fn CG_DrawPlayerHead(rect: *mut rectDef_t, _draw2D: qboolean) {
 
     VectorClear(angles.as_mut_ptr());
 
+    // in float, as 1.32's cgame.qvm computes it: see CG_DrawStatusBarHead
     if cg.damageTime != 0.0 && (cg.time as f32 - cg.damageTime) < DAMAGE_TIME as f32 {
         frac = (cg.time as f32 - cg.damageTime) / DAMAGE_TIME as f32;
-        size = ((*rect).w as f64 * 1.25 * (1.5 - frac as f64 * 0.5)) as f32;
+        size = (*rect).w * 1.25 * (1.5 - frac * 0.5);
 
-        stretch = (size as f64 - (*rect).w as f64 * 1.25) as f32;
+        stretch = size - (*rect).w * 1.25;
         // kick in the direction of damage
-        x = (x as f64 - (stretch as f64 * 0.5 + (cg.damageX * stretch) as f64 * 0.5)) as f32;
+        x -= stretch * 0.5 + cg.damageX * stretch * 0.5;
 
         cg.headStartYaw = 180.0 + cg.damageX * 45.0;
 
-        cg.headEndYaw = (180.0 + 20.0 * (crandom() * M_PI).cos()) as f32;
-        cg.headEndPitch = (5.0 * (crandom() * M_PI).cos()) as f32;
+        cg.headEndYaw = 180.0 + 20.0 * cos_qvm(crandom_qvm() * M_PI as f32);
+        cg.headEndPitch = 5.0 * cos_qvm(crandom_qvm() * M_PI as f32);
 
         cg.headStartTime = cg.time;
         cg.headEndTime = c_ftoi(cg.time.wrapping_add(100) as f32 + random() * 2000.0);
@@ -374,11 +375,11 @@ unsafe fn CG_DrawPlayerHead(rect: *mut rectDef_t, _draw2D: qboolean) {
             cg.headStartTime = cg.headEndTime;
             cg.headEndTime = c_ftoi(cg.time.wrapping_add(100) as f32 + random() * 2000.0);
 
-            cg.headEndYaw = (180.0 + 20.0 * (crandom() * M_PI).cos()) as f32;
-            cg.headEndPitch = (5.0 * (crandom() * M_PI).cos()) as f32;
+            cg.headEndYaw = 180.0 + 20.0 * cos_qvm(crandom_qvm() * M_PI as f32);
+            cg.headEndPitch = 5.0 * cos_qvm(crandom_qvm() * M_PI as f32);
         }
 
-        size = ((*rect).w as f64 * 1.25) as f32;
+        size = (*rect).w * 1.25;
     }
     let _ = size;
 

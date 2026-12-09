@@ -122,7 +122,7 @@ unsafe fn sp_end(sound: sfxHandle_t, text: *const c_char) {
     trap_Cvar_Set(c!("cg_thirdPersonRange"), c!("100"));
     CG_AddBufferedSound(sound);
     //trap_S_StartLocalSound(cgs.media.winnerSound, CHAN_ANNOUNCER);
-    CG_CenterPrint(text, c_dtoi(SCREEN_HEIGHT as f64 * 0.30), 0);
+    CG_CenterPrint(text, CENTERPRINT_Y, 0);
 }
 
 #[cfg(missionpack)]

@@ -1850,6 +1850,11 @@ mod mp {
 /// perform callbacks to make the loading info screen update.
 #[no_mangle]
 pub unsafe extern "C" fn CG_Init(serverMessageNum: c_int, serverCommandSequence: c_int, clientNum: c_int) {
+    // not in id's C: the QVM's rand() seed is 0 whenever the engine loads
+    // it; a native module may stay loaded, so start the sequence again
+    // (bg_lib.rs)
+    srand(0);
+
     // clear everything
     std::ptr::write_bytes(addr_of_mut!(cgs), 0, 1);
     std::ptr::write_bytes(addr_of_mut!(cg), 0, 1);

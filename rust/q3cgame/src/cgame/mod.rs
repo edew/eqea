@@ -26,6 +26,11 @@
 //!   q_shared.h (VectorCopy, DotProduct, ...) are functions on pointers.
 //! - bg_misc.c, bg_pmove.c and bg_slidemove.c are the ports in rust/q3bg,
 //!   shared with q3game.
+//! - Where a native build of the C draws differently from 1.32's
+//!   cgame.qvm, the module does what the QVM does: bg_lib.c's rand()
+//!   (bg_lib.rs), the y that q3lcc folded `SCREEN_HEIGHT * 0.30` to
+//!   (CENTERPRINT_Y), and the status bar head computed in float. The C
+//!   oracle does the same (q3ref-cgame/ub-patches/12-cgame-qvm.patch).
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
@@ -85,6 +90,11 @@ pub use q_shared_h::{
     BIG_INFO_KEY, BIG_INFO_STRING, BIG_INFO_VALUE, ERR_DROP, ERR_FATAL, MAX_INFO_KEY, MAX_INFO_STRING,
     MAX_INFO_VALUE, MAX_QPATH, MAX_TOKEN_CHARS, NUMVERTEXNORMALS,
 };
+
+// ---- bg_lib.c's rand()/srand(), as 1.32's cgame.qvm links them: these
+// names shadow libc's from the glob import above ----
+pub mod bg_lib;
+pub use bg_lib::{cos_qvm, crandom_qvm, rand, srand};
 
 // ---- bg_*.c: the ports in rust/q3bg ----
 #[path = "../../../q3bg/bg_misc.rs"]

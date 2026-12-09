@@ -146,6 +146,9 @@ mod g {
         }
     }
 
+    // q_shared_h's random() calls its parent's rand (the module's own)
+    pub use q3shared::libc::rand;
+
     #[path = "q_shared_h.rs"]
     pub mod q_shared_h;
     #[path = "surfaceflags_h.rs"]
