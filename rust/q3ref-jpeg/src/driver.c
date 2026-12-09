@@ -4,9 +4,10 @@
    entry points they leave alone, so that every compiled module runs.
 
    Built twice (driver_ref.c, driver_port.c): against the oracle, where
-   rename.h turns every library name into ref_*, and against the port,
-   where every library call goes through jt_port, a table of function
-   pointers the Rust tests fill from q3jpeg. Errors: ri.Error (support.c)
+   rename.h turns every library name into ref_*, and against the port
+   (q3jpeg, the encoder only: SaveJPG), where every library call goes
+   through jt_port, a table of function pointers the Rust tests fill from
+   q3jpeg. Errors: ri.Error (support.c)
    longjmps back here.
 
    Part of the GPL Quake III Arena source port, GPLv2 or later. The LoadJPG
@@ -25,17 +26,13 @@
 typedef unsigned char byte;
 
 #ifdef JT_PORT
-void jpeg_q3_mem_src( j_decompress_ptr cinfo, const unsigned char *infile, size_t len );
-
+/* The port (q3jpeg) is the encoder only: the port driver is SaveJPG */
 #define JT_API(X) \
-	X(jpeg_std_error) X(jpeg_create_decompress) X(jpeg_stdio_src) X(jpeg_read_header) \
-	X(jpeg_start_decompress) X(jpeg_read_scanlines) X(jpeg_read_raw_data) \
-	X(jpeg_finish_decompress) X(jpeg_destroy_decompress) X(jpeg_create_compress) \
+	X(jpeg_std_error) X(jpeg_create_compress) \
 	X(jpeg_set_defaults) X(jpeg_set_quality) X(jpeg_set_linear_quality) X(jpeg_set_colorspace) \
 	X(jpeg_simple_progression) X(jpeg_suppress_tables) X(jinit_compress_master) \
 	X(jpeg_finish_compress) X(jpeg_destroy_compress) X(jpeg_write_marker) X(jpeg_write_tables) \
-	X(jpeg_read_coefficients) X(jpeg_copy_critical_parameters) X(jpeg_write_coefficients) \
-	X(jpeg_stdio_dest) X(jpeg_q3_mem_src) X(jpeg_has_multiple_scans) X(jpeg_abort_decompress)
+	X(jpeg_stdio_dest)
 
 #define JT_MEMBER(f) __typeof__(&f) f;
 struct jt_api { JT_API(JT_MEMBER) };
@@ -44,14 +41,6 @@ struct jt_api jt_port;
 const int jt_port_count = 0 JT_API(JT_COUNT);
 
 #define jpeg_std_error (*jt_port.jpeg_std_error)
-#define jpeg_create_decompress (*jt_port.jpeg_create_decompress)
-#define jpeg_stdio_src (*jt_port.jpeg_stdio_src)
-#define jpeg_read_header (*jt_port.jpeg_read_header)
-#define jpeg_start_decompress (*jt_port.jpeg_start_decompress)
-#define jpeg_read_scanlines (*jt_port.jpeg_read_scanlines)
-#define jpeg_read_raw_data (*jt_port.jpeg_read_raw_data)
-#define jpeg_finish_decompress (*jt_port.jpeg_finish_decompress)
-#define jpeg_destroy_decompress (*jt_port.jpeg_destroy_decompress)
 #define jpeg_create_compress (*jt_port.jpeg_create_compress)
 #define jpeg_set_defaults (*jt_port.jpeg_set_defaults)
 #define jpeg_set_quality (*jt_port.jpeg_set_quality)
@@ -64,13 +53,7 @@ const int jt_port_count = 0 JT_API(JT_COUNT);
 #define jpeg_destroy_compress (*jt_port.jpeg_destroy_compress)
 #define jpeg_write_marker (*jt_port.jpeg_write_marker)
 #define jpeg_write_tables (*jt_port.jpeg_write_tables)
-#define jpeg_read_coefficients (*jt_port.jpeg_read_coefficients)
-#define jpeg_copy_critical_parameters (*jt_port.jpeg_copy_critical_parameters)
-#define jpeg_write_coefficients (*jt_port.jpeg_write_coefficients)
 #define jpeg_stdio_dest (*jt_port.jpeg_stdio_dest)
-#define jpeg_q3_mem_src (*jt_port.jpeg_q3_mem_src)
-#define jpeg_has_multiple_scans (*jt_port.jpeg_has_multiple_scans)
-#define jpeg_abort_decompress (*jt_port.jpeg_abort_decompress)
 
 #define JT(name) port_##name
 #else
@@ -137,6 +120,7 @@ static void dump_comp( dump_t *d, jpeg_component_info *c ) {
 	put( d, c->last_row_height );
 }
 
+#ifndef JT_PORT
 /* deep: also the components and tables (not after an error: error_exit has
    freed them) */
 static void dump_d( dump_t *d, j_decompress_ptr c, int deep ) {
@@ -219,6 +203,7 @@ static void dump_d( dump_t *d, j_decompress_ptr c, int deep ) {
 		put( d, (int)c->src->bytes_in_buffer );
 	}
 }
+#endif
 
 static void dump_c( dump_t *d, j_compress_ptr c, int deep ) {
 	int i, j;
@@ -293,6 +278,7 @@ static void err_out( struct jpeg_error_mgr *e, int *num_warnings, int *msg_code,
 	}
 }
 
+#ifndef JT_PORT
 /* ---------------------------------------------------------------------- */
 /* LoadJPG (tr_image.c), with the options */
 
@@ -331,11 +317,6 @@ int JT(jt_load)( unsigned char *fbuffer, const jt_dparams *p, jt_dresult *r ) {
 		jerr.trace_level = p->trace_level;
 	}
 	jpeg_create_decompress( &cinfo );
-#ifdef JT_PORT
-	if ( p->src_len >= 0 ) {
-		jpeg_q3_mem_src( &cinfo, fbuffer, p->src_len );
-	} else
-#endif
 	jpeg_stdio_src( &cinfo, fbuffer );
 
 	r->header_ret = jpeg_read_header( &cinfo, p->require_image );
@@ -450,6 +431,7 @@ int JT(jt_load)( unsigned char *fbuffer, const jt_dparams *p, jt_dresult *r ) {
 	r->nstate = d.n;
 	return 1;
 }
+#endif
 
 /* ---------------------------------------------------------------------- */
 /* SaveJPG (tr_image.c), with the options */
@@ -667,6 +649,7 @@ int JT(jt_save)( const jt_cparams *p, const unsigned char *image, jt_cresult *r 
 	return 1;
 }
 
+#ifndef JT_PORT
 /* ---------------------------------------------------------------------- */
 /* Transcoding, as jpegtran does (jdtrans.c, jctrans.c). This build cannot
    read a file's coefficients (jpeg_read_coefficients needs multi-scan
@@ -783,3 +766,4 @@ int JT(jt_transcode)( unsigned char *fbuffer, int mode, int optimize, int progre
 	r->nstate = d.n;
 	return 1;
 }
+#endif

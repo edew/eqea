@@ -163,7 +163,6 @@ pub struct jpeg_common_struct {
 }
 pub type j_common_ptr = *mut jpeg_common_struct;
 pub type j_compress_ptr = *mut jpeg_compress_struct;
-pub type j_decompress_ptr = *mut jpeg_decompress_struct;
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct jpeg_compress_struct {
@@ -230,94 +229,6 @@ pub struct jpeg_compress_struct {
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
-pub struct jpeg_decompress_struct {
-    pub err: *mut jpeg_error_mgr,
-    pub mem: *mut jpeg_memory_mgr,
-    pub progress: *mut jpeg_progress_mgr,
-    pub is_decompressor: boolean,
-    pub global_state: c_int,
-    pub src: *mut jpeg_source_mgr,
-    pub image_width: JDIMENSION,
-    pub image_height: JDIMENSION,
-    pub num_components: c_int,
-    pub jpeg_color_space: J_COLOR_SPACE,
-    pub out_color_space: J_COLOR_SPACE,
-    pub scale_num: c_uint,
-    pub scale_denom: c_uint,
-    pub output_gamma: f64,
-    pub buffered_image: boolean,
-    pub raw_data_out: boolean,
-    pub dct_method: J_DCT_METHOD,
-    pub do_fancy_upsampling: boolean,
-    pub do_block_smoothing: boolean,
-    pub quantize_colors: boolean,
-    pub dither_mode: J_DITHER_MODE,
-    pub two_pass_quantize: boolean,
-    pub desired_number_of_colors: c_int,
-    pub enable_1pass_quant: boolean,
-    pub enable_external_quant: boolean,
-    pub enable_2pass_quant: boolean,
-    pub output_width: JDIMENSION,
-    pub output_height: JDIMENSION,
-    pub out_color_components: c_int,
-    pub output_components: c_int,
-    pub rec_outbuf_height: c_int,
-    pub actual_number_of_colors: c_int,
-    pub colormap: JSAMPARRAY,
-    pub output_scanline: JDIMENSION,
-    pub input_scan_number: c_int,
-    pub input_iMCU_row: JDIMENSION,
-    pub output_scan_number: c_int,
-    pub output_iMCU_row: JDIMENSION,
-    pub coef_bits: *mut [c_int; 64],
-    pub quant_tbl_ptrs: [*mut JQUANT_TBL; 4],
-    pub dc_huff_tbl_ptrs: [*mut JHUFF_TBL; 4],
-    pub ac_huff_tbl_ptrs: [*mut JHUFF_TBL; 4],
-    pub data_precision: c_int,
-    pub comp_info: *mut jpeg_component_info,
-    pub progressive_mode: boolean,
-    pub arith_code: boolean,
-    pub arith_dc_L: [UINT8; 16],
-    pub arith_dc_U: [UINT8; 16],
-    pub arith_ac_K: [UINT8; 16],
-    pub restart_interval: c_uint,
-    pub saw_JFIF_marker: boolean,
-    pub density_unit: UINT8,
-    pub X_density: UINT16,
-    pub Y_density: UINT16,
-    pub saw_Adobe_marker: boolean,
-    pub Adobe_transform: UINT8,
-    pub CCIR601_sampling: boolean,
-    pub max_h_samp_factor: c_int,
-    pub max_v_samp_factor: c_int,
-    pub min_DCT_scaled_size: c_int,
-    pub total_iMCU_rows: JDIMENSION,
-    pub sample_range_limit: *mut JSAMPLE,
-    pub comps_in_scan: c_int,
-    pub cur_comp_info: [*mut jpeg_component_info; 4],
-    pub MCUs_per_row: JDIMENSION,
-    pub MCU_rows_in_scan: JDIMENSION,
-    pub blocks_in_MCU: c_int,
-    pub MCU_membership: [c_int; 10],
-    pub Ss: c_int,
-    pub Se: c_int,
-    pub Ah: c_int,
-    pub Al: c_int,
-    pub unread_marker: c_int,
-    pub master: *mut jpeg_decomp_master,
-    pub main: *mut jpeg_d_main_controller,
-    pub coef: *mut jpeg_d_coef_controller,
-    pub post: *mut jpeg_d_post_controller,
-    pub inputctl: *mut jpeg_input_controller,
-    pub marker: *mut jpeg_marker_reader,
-    pub entropy: *mut jpeg_entropy_decoder,
-    pub idct: *mut jpeg_inverse_dct,
-    pub upsample: *mut jpeg_upsampler,
-    pub cconvert: *mut jpeg_color_deconverter,
-    pub cquantize: *mut jpeg_color_quantizer,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
 pub struct jpeg_error_mgr {
     pub error_exit: Option<unsafe extern "C" fn(cinfo: j_common_ptr)>,
     pub emit_message: Option<
@@ -362,22 +273,6 @@ pub struct jpeg_destination_mgr {
     pub empty_output_buffer:
         Option<unsafe extern "C" fn(cinfo: j_compress_ptr) -> boolean>,
     pub term_destination: Option<unsafe extern "C" fn(cinfo: j_compress_ptr)>,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct jpeg_source_mgr {
-    pub next_input_byte: *const JOCTET,
-    pub bytes_in_buffer: usize,
-    pub init_source: Option<unsafe extern "C" fn(cinfo: j_decompress_ptr)>,
-    pub fill_input_buffer:
-        Option<unsafe extern "C" fn(cinfo: j_decompress_ptr) -> boolean>,
-    pub skip_input_data: Option<
-        unsafe extern "C" fn(cinfo: j_decompress_ptr, num_bytes: c_long),
-    >,
-    pub resync_to_restart: Option<
-        unsafe extern "C" fn(cinfo: j_decompress_ptr, desired: c_int) -> boolean,
-    >,
-    pub term_source: Option<unsafe extern "C" fn(cinfo: j_decompress_ptr)>,
 }
 #[repr(C)]
 #[derive(Debug)]
@@ -469,8 +364,6 @@ pub struct jpeg_memory_mgr {
     pub self_destruct: Option<unsafe extern "C" fn(cinfo: j_common_ptr)>,
     pub max_memory_to_use: c_long,
 }
-pub type jpeg_marker_parser_method =
-    Option<unsafe extern "C" fn(cinfo: j_decompress_ptr) -> boolean>;
 pub const JBUF_PASS_THRU: J_BUF_MODE = 0;
 pub const JBUF_SAVE_SOURCE: J_BUF_MODE = 1;
 pub const JBUF_CRANK_DEST: J_BUF_MODE = 2;
@@ -597,159 +490,6 @@ pub struct jpeg_marker_writer {
     pub write_scan_header: Option<unsafe extern "C" fn(cinfo: j_compress_ptr)>,
     pub write_file_trailer: Option<unsafe extern "C" fn(cinfo: j_compress_ptr)>,
     pub write_tables_only: Option<unsafe extern "C" fn(cinfo: j_compress_ptr)>,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct jpeg_decomp_master {
-    pub prepare_for_output_pass:
-        Option<unsafe extern "C" fn(cinfo: j_decompress_ptr)>,
-    pub finish_output_pass: Option<unsafe extern "C" fn(cinfo: j_decompress_ptr)>,
-    pub is_dummy_pass: boolean,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct jpeg_input_controller {
-    pub consume_input: Option<
-        unsafe extern "C" fn(cinfo: j_decompress_ptr) -> c_int,
-    >,
-    pub reset_input_controller:
-        Option<unsafe extern "C" fn(cinfo: j_decompress_ptr)>,
-    pub start_input_pass: Option<unsafe extern "C" fn(cinfo: j_decompress_ptr)>,
-    pub finish_input_pass: Option<unsafe extern "C" fn(cinfo: j_decompress_ptr)>,
-    pub has_multiple_scans: boolean,
-    pub eoi_reached: boolean,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct jpeg_d_main_controller {
-    pub start_pass:
-        Option<unsafe extern "C" fn(cinfo: j_decompress_ptr, pass_mode: J_BUF_MODE)>,
-    pub process_data: Option<
-        unsafe extern "C" fn(
-            cinfo: j_decompress_ptr,
-            output_buf: JSAMPARRAY,
-            out_row_ctr: *mut JDIMENSION,
-            out_rows_avail: JDIMENSION,
-        ),
-    >,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct jpeg_d_coef_controller {
-    pub start_input_pass: Option<unsafe extern "C" fn(cinfo: j_decompress_ptr)>,
-    pub consume_data: Option<
-        unsafe extern "C" fn(cinfo: j_decompress_ptr) -> c_int,
-    >,
-    pub start_output_pass: Option<unsafe extern "C" fn(cinfo: j_decompress_ptr)>,
-    pub decompress_data: Option<
-        unsafe extern "C" fn(
-            cinfo: j_decompress_ptr,
-            output_buf: JSAMPIMAGE,
-        ) -> c_int,
-    >,
-    pub coef_arrays: *mut jvirt_barray_ptr,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct jpeg_d_post_controller {
-    pub start_pass:
-        Option<unsafe extern "C" fn(cinfo: j_decompress_ptr, pass_mode: J_BUF_MODE)>,
-    pub post_process_data: Option<
-        unsafe extern "C" fn(
-            cinfo: j_decompress_ptr,
-            input_buf: JSAMPIMAGE,
-            in_row_group_ctr: *mut JDIMENSION,
-            in_row_groups_avail: JDIMENSION,
-            output_buf: JSAMPARRAY,
-            out_row_ctr: *mut JDIMENSION,
-            out_rows_avail: JDIMENSION,
-        ),
-    >,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct jpeg_marker_reader {
-    pub reset_marker_reader: Option<unsafe extern "C" fn(cinfo: j_decompress_ptr)>,
-    pub read_markers: Option<
-        unsafe extern "C" fn(cinfo: j_decompress_ptr) -> c_int,
-    >,
-    pub read_restart_marker: jpeg_marker_parser_method,
-    pub process_COM: jpeg_marker_parser_method,
-    pub process_APPn: [jpeg_marker_parser_method; 16],
-    pub saw_SOI: boolean,
-    pub saw_SOF: boolean,
-    pub next_restart_num: c_int,
-    pub discarded_bytes: c_uint,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct jpeg_entropy_decoder {
-    pub start_pass: Option<unsafe extern "C" fn(cinfo: j_decompress_ptr)>,
-    pub decode_mcu: Option<
-        unsafe extern "C" fn(cinfo: j_decompress_ptr, MCU_data: *mut JBLOCKROW) -> boolean,
-    >,
-}
-pub type inverse_DCT_method_ptr = Option<
-    unsafe extern "C" fn(
-        cinfo: j_decompress_ptr,
-        compptr: *mut jpeg_component_info,
-        coef_block: JCOEFPTR,
-        output_buf: JSAMPARRAY,
-        output_col: JDIMENSION,
-    ),
->;
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct jpeg_inverse_dct {
-    pub start_pass: Option<unsafe extern "C" fn(cinfo: j_decompress_ptr)>,
-    pub inverse_DCT: [inverse_DCT_method_ptr; 10],
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct jpeg_upsampler {
-    pub start_pass: Option<unsafe extern "C" fn(cinfo: j_decompress_ptr)>,
-    pub upsample: Option<
-        unsafe extern "C" fn(
-            cinfo: j_decompress_ptr,
-            input_buf: JSAMPIMAGE,
-            in_row_group_ctr: *mut JDIMENSION,
-            in_row_groups_avail: JDIMENSION,
-            output_buf: JSAMPARRAY,
-            out_row_ctr: *mut JDIMENSION,
-            out_rows_avail: JDIMENSION,
-        ),
-    >,
-    pub need_context_rows: boolean,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct jpeg_color_deconverter {
-    pub start_pass: Option<unsafe extern "C" fn(cinfo: j_decompress_ptr)>,
-    pub color_convert: Option<
-        unsafe extern "C" fn(
-            cinfo: j_decompress_ptr,
-            input_buf: JSAMPIMAGE,
-            input_row: JDIMENSION,
-            output_buf: JSAMPARRAY,
-            num_rows: c_int,
-        ),
-    >,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct jpeg_color_quantizer {
-    pub start_pass:
-        Option<unsafe extern "C" fn(cinfo: j_decompress_ptr, is_pre_scan: boolean)>,
-    pub color_quantize: Option<
-        unsafe extern "C" fn(
-            cinfo: j_decompress_ptr,
-            input_buf: JSAMPARRAY,
-            output_buf: JSAMPARRAY,
-            num_rows: c_int,
-        ),
-    >,
-    pub finish_pass: Option<unsafe extern "C" fn(cinfo: j_decompress_ptr)>,
-    pub new_color_map: Option<unsafe extern "C" fn(cinfo: j_decompress_ptr)>,
 }
 pub const JMSG_NOMESSAGE: J_MESSAGE_CODE = 0;
 pub const JERR_ARITH_NOTIMPL: J_MESSAGE_CODE = 1;

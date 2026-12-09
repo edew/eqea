@@ -13,14 +13,6 @@ path = "src/lib.rs"
 test = false
 doctest = false
 
-[features]
-default = ["enc", "dec"]
-# the compressor's and the decompressor's modules (the common ones are
-# always built); both are needed for the game, the split is only for
-# building one side while the other is being worked on
-enc = []
-dec = []
-
 [dependencies]
 libc = "0.2"
 
@@ -28,8 +20,3 @@ libc = "0.2"
 q3ref-jpeg = { path = "../q3ref-jpeg" }
 miniz_oxide = "0.8"
 proptest = "1"
-# for tests/crate_compare.rs only: are the pure-Rust decoders pixel-exact
-# against jpeg-6 on the game's JPEGs? (no)
-jpeg-decoder = { version = "0.3", default-features = false }
-zune-jpeg = "0.4"
-zune-core = "0.4"

@@ -1,13 +1,14 @@
 //! The original C IJG jpeg-6 library, built from upstream/code/jpeg-6 as
 //! CMakeLists.txt builds code/jpeg-6, every exported name prefixed `ref_`
-//! (src/rename.h), for the q3jpeg comparison tests. Not linked into the game.
+//! (src/rename.h), for the comparison tests of q3jpeg (the encoder) and
+//! q3jpeg-dec (the decoder). Not linked into the game.
 //!
 //! Also the test side: the `ri` (port) and `ref_ri` (oracle) refimport_t
 //! both libraries call (src/support.c: per-thread log, tracked ri.Malloc,
 //! ri.Error longjmps back to the driver), and the drivers (src/driver.c):
 //! tr_image.c's LoadJPG and SaveJPG plus the options they leave alone, built
-//! once against the oracle (`ref_jt_*`) and once against the port
-//! (`port_jt_*`, calling through `jt_port`, which the tests fill).
+//! once against the oracle (`ref_jt_*`) and once, SaveJPG only, against the
+//! port (`port_jt_save`, calling through `jt_port`, which the tests fill).
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The jpeg
 //! library is the Independent JPEG Group's software (see q3jpeg/README.IJG).
@@ -194,19 +195,9 @@ extern "C" {
     ) -> c_int;
 
     // driver.c, against the port
-    pub fn port_jt_load(fbuffer: *mut u8, p: *const jt_dparams, r: *mut jt_dresult) -> c_int;
     pub fn port_jt_save(p: *const jt_cparams, image: *const u8, r: *mut jt_cresult) -> c_int;
-    pub fn port_jt_transcode(
-        fbuffer: *mut u8,
-        mode: c_int,
-        optimize: c_int,
-        progressive: c_int,
-        seed: c_uint,
-        out_size: c_int,
-        r: *mut jt_cresult,
-    ) -> c_int;
     /// the port's functions the port driver calls, in driver.c's JT_API order
-    pub static mut jt_port: [*const c_void; 28];
+    pub static mut jt_port: [*const c_void; 14];
     pub static jt_port_count: c_int;
 
     // layout.c
@@ -214,16 +205,8 @@ extern "C" {
 }
 
 /// The names of jt_port's entries, in order (driver.c's JT_API)
-pub const JT_PORT_NAMES: [&str; 28] = [
+pub const JT_PORT_NAMES: [&str; 14] = [
     "jpeg_std_error",
-    "jpeg_create_decompress",
-    "jpeg_stdio_src",
-    "jpeg_read_header",
-    "jpeg_start_decompress",
-    "jpeg_read_scanlines",
-    "jpeg_read_raw_data",
-    "jpeg_finish_decompress",
-    "jpeg_destroy_decompress",
     "jpeg_create_compress",
     "jpeg_set_defaults",
     "jpeg_set_quality",
@@ -236,13 +219,7 @@ pub const JT_PORT_NAMES: [&str; 28] = [
     "jpeg_destroy_compress",
     "jpeg_write_marker",
     "jpeg_write_tables",
-    "jpeg_read_coefficients",
-    "jpeg_copy_critical_parameters",
-    "jpeg_write_coefficients",
     "jpeg_stdio_dest",
-    "jpeg_q3_mem_src",
-    "jpeg_has_multiple_scans",
-    "jpeg_abort_decompress",
 ];
 
 /// The log since the last call (prints, errors, allocations)

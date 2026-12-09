@@ -345,13 +345,6 @@ pub fn DESCALE(x: INT32, n: c_int) -> INT32 {
     RIGHT_SHIFT(x.wrapping_add(ONE << (n - 1)), n)
 }
 
-/// jdct.h's IDCT_range_limit: the sample range-limit table, offset so that
-/// index 0 is CENTERJSAMPLE
-#[inline(always)]
-pub unsafe fn IDCT_range_limit(cinfo: j_decompress_ptr) -> *mut JSAMPLE {
-    (*cinfo).sample_range_limit.offset(CENTERJSAMPLE as isize)
-}
-
 /// jpegint.h's MAX and MIN
 #[inline(always)]
 pub fn MAX<T: PartialOrd>(a: T, b: T) -> T {
@@ -380,26 +373,6 @@ pub fn c_ftoi(f: f32) -> c_int {
     }
 }
 
-/// (long)f, (INT32)f as x86-64 does it (cvttss2si, 64-bit)
-#[inline(always)]
-pub fn c_ftol(f: f32) -> c_long {
-    if f.is_nan() || f >= 9.223_372e18 || f < -9.223_372e18 {
-        c_long::MIN
-    } else {
-        f as c_long
-    }
-}
-
-/// (int)d as x86 does it (cvttsd2si)
-#[inline(always)]
-pub fn c_dtoi(d: f64) -> c_int {
-    if d.is_nan() || d >= 2_147_483_648.0 || d <= -2_147_483_649.0 {
-        c_int::MIN
-    } else {
-        d as c_int
-    }
-}
-
 /// (long)d as x86-64 does it
 #[inline(always)]
 pub fn c_dtol(d: f64) -> c_long {
@@ -421,67 +394,18 @@ pub mod jmemnobs;
 pub mod jutils;
 
 // compression
-#[cfg(feature = "enc")]
 pub mod jcapimin;
-#[cfg(feature = "enc")]
 pub mod jccoefct;
-#[cfg(feature = "enc")]
 pub mod jccolor;
-#[cfg(feature = "enc")]
 pub mod jcdctmgr;
-#[cfg(feature = "enc")]
 pub mod jchuff;
-#[cfg(feature = "enc")]
 pub mod jcinit;
-#[cfg(feature = "enc")]
 pub mod jcmainct;
-#[cfg(feature = "enc")]
 pub mod jcmarker;
-#[cfg(feature = "enc")]
 pub mod jcmaster;
-#[cfg(feature = "enc")]
 pub mod jcparam;
-#[cfg(feature = "enc")]
 pub mod jcphuff;
-#[cfg(feature = "enc")]
 pub mod jcprepct;
-#[cfg(feature = "enc")]
 pub mod jcsample;
-#[cfg(feature = "enc")]
-pub mod jctrans;
-#[cfg(feature = "enc")]
 pub mod jdatadst;
-#[cfg(feature = "enc")]
 pub mod jfdctflt;
-
-// decompression
-#[cfg(feature = "dec")]
-pub mod jdapimin;
-#[cfg(feature = "dec")]
-pub mod jdapistd;
-#[cfg(feature = "dec")]
-pub mod jdatasrc;
-#[cfg(feature = "dec")]
-pub mod jdcoefct;
-#[cfg(feature = "dec")]
-pub mod jdcolor;
-#[cfg(feature = "dec")]
-pub mod jddctmgr;
-#[cfg(feature = "dec")]
-pub mod jdhuff;
-#[cfg(feature = "dec")]
-pub mod jdinput;
-#[cfg(feature = "dec")]
-pub mod jdmainct;
-#[cfg(feature = "dec")]
-pub mod jdmarker;
-#[cfg(feature = "dec")]
-pub mod jdmaster;
-#[cfg(feature = "dec")]
-pub mod jdpostct;
-#[cfg(feature = "dec")]
-pub mod jdsample;
-#[cfg(feature = "dec")]
-pub mod jdtrans;
-#[cfg(feature = "dec")]
-pub mod jidctflt;

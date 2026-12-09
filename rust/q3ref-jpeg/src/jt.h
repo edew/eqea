@@ -21,7 +21,7 @@ typedef struct {
 	int lines_per_call;		/* rows per jpeg_read_scanlines call (LoadJPG: 1) */
 	int trace_level;
 	int require_image;		/* jpeg_read_header's argument (LoadJPG: TRUE) */
-	int src_len;			/* >= 0: the port's bounded source over src_len bytes */
+	int src_len;			/* unused (was the old port decoder's bounded source) */
 	int load_jpg;			/* 1: exactly LoadJPG (alpha set to 255 when 4 components) */
 } jt_dparams;
 

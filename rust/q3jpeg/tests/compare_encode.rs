@@ -3,34 +3,21 @@
 //! options SaveJPG leaves alone (grayscale and 3-component input, other
 //! JPEG colour spaces, 16-bit quantization tables, optimized and
 //! progressive Huffman coding, input smoothing, restarts, sampling factors,
-//! markers, tables-only and abbreviated output, stdio output, transcoding
-//! from coefficients). The output bytes, messages, allocations and cinfo
-//! fields must be identical; then each output is decoded by both, which
-//! covers the decoder's upsamplers and colour converters for every
-//! sampling and colour space. PROPTEST_RNG_SEED fixes the seed.
+//! markers, tables-only and abbreviated output, stdio output). The output bytes, messages, allocations and cinfo
+//! fields must be identical. PROPTEST_RNG_SEED fixes the seed.
 
 mod common;
 use common::*;
 use proptest::prelude::*;
-use q3ref_jpeg::{jt_cparams, jt_dparams};
+use q3ref_jpeg::jt_cparams;
 
 fn out_size(w: i32, h: i32, comps: i32) -> i32 {
     w * h * comps * 6 + 64 * 1024
 }
 
-/// Encodes through both, then decodes the result through both
+/// Encodes through both
 fn check(p: &jt_cparams, img: &[u8]) -> Result<(), String> {
-    let a = compare_encode(p, img)?;
-    if a.error == 0 && !a.out.is_empty() && p.tables_only == 0 && p.suppress_tables == 0 {
-        for d in [
-            jt_dparams::default(),
-            jt_dparams { do_fancy_upsampling: 0, ..Default::default() },
-            jt_dparams { out_color_space: 1, ..Default::default() },
-        ] {
-            compare_decode(&a.out, &d).map_err(|e| format!("decoding the output: {e}"))?;
-        }
-    }
-    Ok(())
+    compare_encode(p, img).map(|_| ())
 }
 
 /// SaveJPG at every quality on a few generated images
@@ -58,11 +45,7 @@ fn save_jpg_game_images() {
     files.truncate(24);
     let mut bad = Vec::new();
     for (i, (name, data)) in files.iter().enumerate() {
-        let dec = decode(Side::Ref, data, &jt_dparams::default());
-        if dec.error != 0 || dec.dims.2 != 4 {
-            continue;
-        }
-        let (w, h, _) = dec.dims;
+        let Some((w, h, pic)) = ref_decode(data) else { continue };
         for q in [10, 50, 75, 90, 95, 100] {
             let p = jt_cparams {
                 width: w,
@@ -72,7 +55,7 @@ fn save_jpg_game_images() {
                 out_size: out_size(w, h, 4),
                 ..Default::default()
             };
-            if let Err(e) = compare_encode(&p, &dec.pic) {
+            if let Err(e) = compare_encode(&p, &pic) {
                 bad.push(format!("{name} q{q}: {e}"));
             }
         }
@@ -179,33 +162,6 @@ fn markers_tables_stdio() {
     for (n, p) in cases {
         if let Err(e) = compare_encode(&p, &img) {
             panic!("{n}: {e}");
-        }
-    }
-    // a tables-only stream, decoded with require_image FALSE
-    let t = compare_encode(&jt_cparams { tables_only: 1, ..base }, &img).unwrap();
-    compare_decode(&t.out, &jt_dparams { require_image: 0, ..Default::default() }).unwrap();
-    compare_decode(&t.out, &jt_dparams::default()).unwrap();
-}
-
-/// jpeg_copy_critical_parameters and jpeg_write_coefficients (jctrans.c)
-/// with the parameters of game JPEGs; jpeg_read_coefficients (jdtrans.c),
-/// which this build cannot do
-#[test]
-fn transcode_game_headers() {
-    let Some(files) = game_jpegs() else { return };
-    let mut files: Vec<_> = files.into_iter().step_by(53).collect();
-    files.sort_by_key(|(_, d)| d.len());
-    files.truncate(16);
-    for (i, (name, data)) in files.iter().enumerate() {
-        for (mode, opt, prog) in [(0, 0, 0), (0, 1, 0), (0, 0, 1), (0, 1, 1), (1, 0, 0)] {
-            let a = transcode(false, data, mode, opt, prog, i as u32 * 31 + 7, 4 << 20);
-            let b = transcode(true, data, mode, opt, prog, i as u32 * 31 + 7, 4 << 20);
-            if let Some(d) = diff_c(&a, &b) {
-                panic!("{name} mode {mode} opt {opt} prog {prog}: {d}");
-            }
-            if mode == 0 && a.error == 0 {
-                compare_decode(&a.out, &jt_dparams::default()).unwrap_or_else(|e| panic!("{name}: decoding: {e}"));
-            }
         }
     }
 }

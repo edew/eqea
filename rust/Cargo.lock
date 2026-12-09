@@ -268,12 +268,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "jpeg-decoder"
-version = "0.3.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "00810f1d8b74be64b13dbf3db89ac67740615d6c891f0e7b6179326533011a07"
-
-[[package]]
 name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -486,13 +480,10 @@ version = "0.1.0"
 name = "q3jpeg"
 version = "0.1.0"
 dependencies = [
- "jpeg-decoder",
  "libc",
  "miniz_oxide",
  "proptest",
  "q3ref-jpeg",
- "zune-core",
- "zune-jpeg",
 ]
 
 [[package]]
@@ -1006,18 +997,3 @@ dependencies = [
 [[package]]
 name = "xtask"
 version = "0.1.0"
-
-[[package]]
-name = "zune-core"
-version = "0.4.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3f423a2c17029964870cfaabb1f13dfab7d092a62a29a89264f4d36990ca414a"
-
-[[package]]
-name = "zune-jpeg"
-version = "0.4.21"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "29ce2c8a9384ad323cf564b67da86e21d3cfdff87908bc1223ed5c99bc792713"
-dependencies = [
- "zune-core",
-]

@@ -1,10 +1,10 @@
 //! What the jpeg comparison tests share: the game's JPEGs (read from the
 //! paks at test time, never copied), the port's function table for the
-//! port driver, and running a decode or an encode through the oracle and
-//! the port and comparing everything they did.
+//! port driver, and running an encode through the oracle and the port and
+//! comparing everything they did.
 //!
 //! Both drivers (q3ref-jpeg/src/driver.c) are the same C: tr_image.c's
-//! LoadJPG and SaveJPG with options. Everything the tests compare is per
+//! SaveJPG with options. Everything the tests compare is per
 //! thread (support.c), so tests run in parallel.
 #![allow(dead_code)]
 
@@ -25,16 +25,8 @@ pub fn init() {
     INIT.call_once(|| unsafe {
         use q3jpeg::*;
         cref::jt_init();
-        let f: [*const c_void; 28] = [
+        let f: [*const c_void; 14] = [
             jerror::jpeg_std_error as *const c_void,
-            jdapimin::jpeg_create_decompress as *const c_void,
-            jdatasrc::jpeg_stdio_src as *const c_void,
-            jdapimin::jpeg_read_header as *const c_void,
-            jdapistd::jpeg_start_decompress as *const c_void,
-            jdapistd::jpeg_read_scanlines as *const c_void,
-            jdapistd::jpeg_read_raw_data as *const c_void,
-            jdapimin::jpeg_finish_decompress as *const c_void,
-            jdapimin::jpeg_destroy_decompress as *const c_void,
             jcapimin::jpeg_create_compress as *const c_void,
             jcparam::jpeg_set_defaults as *const c_void,
             jcparam::jpeg_set_quality as *const c_void,
@@ -47,13 +39,7 @@ pub fn init() {
             jcapimin::jpeg_destroy_compress as *const c_void,
             jcapimin::jpeg_write_marker as *const c_void,
             jcapimin::jpeg_write_tables as *const c_void,
-            jdtrans::jpeg_read_coefficients as *const c_void,
-            jctrans::jpeg_copy_critical_parameters as *const c_void,
-            jctrans::jpeg_write_coefficients as *const c_void,
             jdatadst::jpeg_stdio_dest as *const c_void,
-            jdatasrc::jpeg_q3_mem_src as *const c_void,
-            jdapimin::jpeg_has_multiple_scans as *const c_void,
-            jdapimin::jpeg_abort_decompress as *const c_void,
         ];
         assert_eq!(cref::jt_port_count as usize, f.len());
         let t = std::ptr::addr_of_mut!(cref::jt_port) as *mut *const c_void;
@@ -164,173 +150,25 @@ pub fn game_jpegs() -> Option<Vec<(String, Vec<u8>)>> {
 }
 
 // ---------------------------------------------------------------------------
-// input buffers
+// decoding (the oracle only: the images to encode again)
 
-/// What jpeg_stdio_src reads past the end of a file: EOI markers (see
-/// jdatasrc.rs), far enough for any skip (64K) plus a buffer fill
-pub const PAD: usize = 160 * 1024;
-
-pub fn padded(data: &[u8]) -> Vec<u8> {
-    let mut v = Vec::with_capacity(data.len() + PAD);
-    v.extend_from_slice(data);
-    for i in 0..PAD {
-        v.push(if i % 2 == 0 { 0xFF } else { 0xD9 });
-    }
-    v
-}
-
-// ---------------------------------------------------------------------------
-// decoding
-
-#[derive(Debug, PartialEq, Eq, Clone)]
-pub struct DOut {
-    pub ret: c_int,
-    pub stage: c_int,
-    pub error: c_int,
-    pub header_ret: c_int,
-    pub dims: (c_int, c_int, c_int),
-    pub lines: c_int,
-    pub num_warnings: c_int,
-    pub msg_code: c_int,
-    pub msg_parm: [c_int; 8],
-    pub state: Vec<c_int>,
-    pub pic: Vec<u8>,
-    pub log: String,
-    pub leaked: c_int,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Side {
-    Ref,
-    Port,
-    /// the port through jpeg_q3_mem_src on the unpadded bytes
-    PortBounded,
-}
-
-pub fn decode(side: Side, data: &[u8], p: &jt_dparams) -> DOut {
+/// LoadJPG over the C jpeg-6: width, height and RGBX pixels, or None if it
+/// fails or the picture is not 4 bytes a pixel. The C reads past the end of
+/// the file: EOI markers there.
+pub fn ref_decode(data: &[u8]) -> Option<(c_int, c_int, Vec<u8>)> {
     init();
+    let mut buf = data.to_vec();
+    buf.extend((0..160 * 1024).map(|i| if i % 2 == 0 { 0xFF } else { 0xD9 }));
     unsafe {
         cref::jt_reset(0xa5, 1);
-        let mut p = *p;
-        let mut buf = match side {
-            Side::PortBounded => {
-                p.src_len = data.len() as c_int;
-                data.to_vec()
-            }
-            _ => {
-                p.src_len = -1;
-                padded(data)
-            }
-        };
         let mut r: Box<jt_dresult> = Box::new(std::mem::zeroed());
-        let ret = match side {
-            Side::Ref => cref::ref_jt_load(buf.as_mut_ptr(), &p, &mut *r),
-            _ => cref::port_jt_load(buf.as_mut_ptr(), &p, &mut *r),
-        };
-        let log = cref::take_output();
-        let pic = if r.pic.is_null() || r.pic_size <= 0 {
-            Vec::new()
-        } else {
-            std::slice::from_raw_parts(r.pic, r.pic_size as usize).to_vec()
-        };
-        let n = (r.nstate as usize).min(cref::JT_STATE);
-        let leaked = cref::jt_live_blocks();
-        let out = DOut {
-            ret,
-            stage: r.stage,
-            error: r.error,
-            header_ret: r.header_ret,
-            dims: (r.width, r.height, r.components),
-            lines: r.lines,
-            num_warnings: r.num_warnings,
-            msg_code: r.msg_code,
-            msg_parm: r.msg_parm,
-            state: r.state[..n].to_vec(),
-            pic,
-            log,
-            leaked,
-        };
+        cref::ref_jt_load(buf.as_mut_ptr(), &jt_dparams::default(), &mut *r);
+        let _ = cref::take_output();
+        let out = (r.error == 0 && r.components == 4 && !r.pic.is_null())
+            .then(|| (r.width, r.height, std::slice::from_raw_parts(r.pic, r.pic_size as usize).to_vec()));
         cref::jt_reset(0xa5, 1);
         out
     }
-}
-
-/// The log without the allocation lines (the bounded source's object is
-/// bigger, so its pools fill differently)
-pub fn no_allocs(s: &str) -> String {
-    s.lines()
-        .filter(|l| !l.starts_with("[malloc") && !l.starts_with("[free"))
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-/// The first difference between two results, or None
-pub fn diff_d(a: &DOut, b: &DOut, allocs: bool) -> Option<String> {
-    macro_rules! f {
-        ($x:ident) => {
-            if a.$x != b.$x {
-                return Some(format!("{}: ref {:?} port {:?}", stringify!($x), a.$x, b.$x));
-            }
-        };
-    }
-    let (la, lb) = if allocs { (a.log.clone(), b.log.clone()) } else { (no_allocs(&a.log), no_allocs(&b.log)) };
-    if la != lb {
-        let i = la.lines().zip(lb.lines()).position(|(x, y)| x != y).unwrap_or(la.lines().count().min(lb.lines().count()));
-        return Some(format!(
-            "log differs at line {i}: ref {:?} port {:?}",
-            la.lines().nth(i),
-            lb.lines().nth(i)
-        ));
-    }
-    f!(ret);
-    f!(stage);
-    f!(error);
-    f!(header_ret);
-    f!(dims);
-    f!(lines);
-    f!(num_warnings);
-    f!(msg_code);
-    f!(msg_parm);
-    if a.state != b.state {
-        let i = a.state.iter().zip(&b.state).position(|(x, y)| x != y).unwrap_or(a.state.len().min(b.state.len()));
-        return Some(format!(
-            "cinfo state differs at {i} (of {}/{}): ref {:?} port {:?}",
-            a.state.len(),
-            b.state.len(),
-            a.state.get(i),
-            b.state.get(i)
-        ));
-    }
-    if a.pic != b.pic {
-        let i = a.pic.iter().zip(&b.pic).position(|(x, y)| x != y).unwrap_or(0);
-        let n = a.pic.iter().zip(&b.pic).filter(|(x, y)| x != y).count();
-        return Some(format!(
-            "pixels differ: {n} bytes, first at {i} ({} vs {}), sizes {}/{}",
-            a.pic.get(i).copied().unwrap_or(0),
-            b.pic.get(i).copied().unwrap_or(0),
-            a.pic.len(),
-            b.pic.len()
-        ));
-    }
-    if allocs {
-        f!(leaked);
-    }
-    None
-}
-
-/// Decodes through the oracle and the port (and the port's bounded
-/// source); the oracle's result, or the first difference
-pub fn compare_decode(data: &[u8], p: &jt_dparams) -> Result<DOut, String> {
-    let a = decode(Side::Ref, data, p);
-    let b = decode(Side::Port, data, p);
-    if let Some(d) = diff_d(&a, &b, true) {
-        return Err(d);
-    }
-    let c = decode(Side::PortBounded, data, p);
-    if let Some(d) = diff_d(&a, &c, false) {
-        return Err(format!("bounded source: {d}"));
-    }
-    Ok(a)
 }
 
 // ---------------------------------------------------------------------------
@@ -393,21 +231,6 @@ pub fn encode(port: bool, p: &jt_cparams, image: &[u8]) -> COut {
             cref::port_jt_save(p, image.as_ptr(), &mut *r)
         } else {
             cref::ref_jt_save(p, image.as_ptr(), &mut *r)
-        };
-        take_c(ret, &r)
-    }
-}
-
-pub fn transcode(port: bool, data: &[u8], mode: c_int, optimize: c_int, progressive: c_int, seed: u32, out_size: c_int) -> COut {
-    init();
-    unsafe {
-        cref::jt_reset(0xa5, 1);
-        let mut buf = padded(data);
-        let mut r: Box<jt_cresult> = Box::new(std::mem::zeroed());
-        let ret = if port {
-            cref::port_jt_transcode(buf.as_mut_ptr(), mode, optimize, progressive, seed, out_size, &mut *r)
-        } else {
-            cref::ref_jt_transcode(buf.as_mut_ptr(), mode, optimize, progressive, seed, out_size, &mut *r)
         };
         take_c(ret, &r)
     }
