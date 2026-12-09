@@ -90,13 +90,8 @@ extern "C" {
     ) -> *mut c_void;
     pub fn ref_Sys_InitStreamThread();
     pub fn ref_Sys_ShutdownStreamThread();
-    pub fn ref_Sys_BeginStreamedFile(f: c_int, readAhead: c_int);
-    pub fn ref_Sys_EndStreamedFile(f: c_int);
-    pub fn ref_Sys_StreamedRead(buffer: *mut c_void, size: c_int, count: c_int, f: c_int) -> c_int;
-    pub fn ref_Sys_StreamSeek(f: c_int, offset: c_int, origin: c_int);
     pub fn ref_Sys_QueEvent(time: c_int, type_: c_uint, value: c_int, value2: c_int, ptrLength: c_int, ptr: *mut c_void);
     pub fn ref_Sys_GetEvent() -> SysEvent;
-    pub fn ref_Sys_CheckCD() -> c_int;
     pub fn ref_Sys_AppActivate();
     pub fn ref_Sys_GetClipboardData() -> *mut c_char;
     pub fn ref_Sys_Print(msg: *const c_char);
@@ -174,8 +169,6 @@ extern "C" {
     ) -> *mut *mut c_char;
     pub fn ref_Sys_FreeFileList(list: *mut *mut c_char);
     pub fn ref_Sys_Cwd() -> *mut c_char;
-    pub fn ref_Sys_SetDefaultCDPath(path: *const c_char);
-    pub fn ref_Sys_DefaultCDPath() -> *mut c_char;
     pub fn ref_Sys_SetDefaultInstallPath(path: *const c_char);
     pub fn ref_Sys_DefaultInstallPath() -> *mut c_char;
     pub fn ref_Sys_SetDefaultHomePath(path: *const c_char);
@@ -184,7 +177,6 @@ extern "C" {
     pub fn ref_Sys_ShowConsole(visLevel: c_int, quitOnClose: c_int);
     pub fn ref_Sys_GetCurrentUser() -> *mut c_char;
     pub fn ref_Sys_ProcessorCount() -> c_uint;
-    pub fn ref_p_cdPath() -> *mut c_char;
     pub fn ref_p_installPath() -> *mut c_char;
     pub fn ref_p_homePath() -> *mut c_char;
 
@@ -214,7 +206,6 @@ extern "C" {
     pub fn refnull_CL_ConsolePrint(txt: *mut c_char);
     pub fn refnull_CL_JoystickEvent(axis: c_int, value: c_int, time: c_int);
     pub fn refnull_CL_InitKeyCommands();
-    pub fn refnull_CL_CDDialog();
     pub fn refnull_CL_FlushMemory();
     pub fn refnull_CL_StartHunkUsers();
     pub fn refnull_CL_ShutdownAll();

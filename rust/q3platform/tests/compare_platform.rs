@@ -719,9 +719,6 @@ fn paths_and_stubs() {
         // set and read back the default paths
         for p in ["", "/usr/local/games/quake3", "relative/path", &"x".repeat(5000)] {
             let s = cs(p);
-            cref::ref_Sys_SetDefaultCDPath(s.as_ptr());
-            us::Sys_SetDefaultCDPath(s.as_ptr());
-            assert_eq!(cbytes(cref::ref_Sys_DefaultCDPath()), cbytes(us::Sys_DefaultCDPath()));
             if !p.is_empty() {
                 // (empty: it would make $HOME/.q3a; a child process does that)
                 cref::ref_Sys_SetDefaultHomePath(s.as_ptr());
@@ -748,28 +745,12 @@ fn paths_and_stubs() {
 
         // the stubs of unix_main.c
         assert_eq!(cref::ref_Sys_LowPhysicalMemory(), um::Sys_LowPhysicalMemory());
-        assert_eq!(cref::ref_Sys_CheckCD(), um::Sys_CheckCD());
         assert_eq!(cref::ref_Sys_GetClipboardData(), um::Sys_GetClipboardData());
         cref::ref_Sys_BeginProfiling();
         um::Sys_BeginProfiling();
-        cref::ref_Sys_BeginStreamedFile(3, 4);
-        um::Sys_BeginStreamedFile(3, 4);
-        cref::ref_Sys_EndStreamedFile(3);
-        um::Sys_EndStreamedFile(3);
         assert_eq!(out(), "");
 
         // what calls the engine
-        for (size, count, f) in [(4, 10, 3), (0, 5, 1), (1 << 20, 1 << 12, 2), (-3, 7, 9)] {
-            let mut buf = [0u8; 8];
-            let c = cref::ref_Sys_StreamedRead(buf.as_mut_ptr() as *mut c_void, size, count, f);
-            let co = out();
-            let r = um::Sys_StreamedRead(buf.as_mut_ptr() as *mut c_void, size, count, f);
-            assert_eq!((c, co), (r, out()));
-            cref::ref_Sys_StreamSeek(f, size, count % 3);
-            let co = out();
-            um::Sys_StreamSeek(f, size, count % 3);
-            assert_eq!(co, out());
-        }
         cref::ref_Sys_In_Restart_f();
         let co = out();
         um::Sys_In_Restart_f();

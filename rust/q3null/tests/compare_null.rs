@@ -60,8 +60,6 @@ fn client() {
         nc::CL_ConsolePrint(s.as_ptr() as *mut c_char);
         cref::refnull_CL_InitKeyCommands();
         nc::CL_InitKeyCommands();
-        cref::refnull_CL_CDDialog();
-        nc::CL_CDDialog();
         cref::refnull_CL_FlushMemory();
         nc::CL_FlushMemory();
         cref::refnull_CL_StartHunkUsers();

@@ -22,9 +22,6 @@ extern "C" {
 
 //=============================================================================
 
-// Used to determine CD Path
-pub static mut cdPath: [c_char; MAX_OSPATH] = [0; MAX_OSPATH];
-
 // Used to determine where to store user-specific files
 pub static mut homePath: [c_char; MAX_OSPATH] = [0; MAX_OSPATH];
 
@@ -279,16 +276,6 @@ pub unsafe extern "C" fn Sys_Cwd() -> *mut c_char {
     *cwd_.add(MAX_OSPATH - 1) = 0;
 
     cwd_
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn Sys_SetDefaultCDPath(path: *const c_char) {
-    Q_strncpyz(addr_of_mut!(cdPath) as *mut c_char, path, MAX_OSPATH as c_int);
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn Sys_DefaultCDPath() -> *mut c_char {
-    addr_of_mut!(cdPath) as *mut c_char
 }
 
 #[no_mangle]

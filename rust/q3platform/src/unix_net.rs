@@ -148,8 +148,6 @@ pub unsafe extern "C" fn Sys_SendPacket(length: c_int, data: *const c_void, mut 
         net_socket = ip_socket;
     } else if to.type_ == netadrtype_t_NA_IP {
         net_socket = ip_socket;
-    } else if to.type_ == netadrtype_t_NA_IPX || to.type_ == netadrtype_t_NA_BROADCAST_IPX {
-        return; // id's IPX socket was never opened
     } else {
         Com_Error(ERR_FATAL, c"NET_SendPacket: bad address type".as_ptr());
     }
@@ -179,10 +177,6 @@ pub unsafe extern "C" fn Sys_SendPacket(length: c_int, data: *const c_void, mut 
 #[no_mangle]
 pub unsafe extern "C" fn Sys_IsLANAddress(adr: netadr_t) -> c_int {
     if adr.type_ == netadrtype_t_NA_LOOPBACK {
-        return 1;
-    }
-
-    if adr.type_ == netadrtype_t_NA_IPX {
         return 1;
     }
 

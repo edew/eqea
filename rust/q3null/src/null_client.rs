@@ -82,9 +82,6 @@ pub extern "C" fn CL_JoystickEvent(_axis: c_int, _value: c_int, _time: c_int) {}
 pub extern "C" fn CL_InitKeyCommands() {}
 
 #[no_mangle]
-pub extern "C" fn CL_CDDialog() {}
-
-#[no_mangle]
 pub extern "C" fn CL_FlushMemory() {}
 
 #[no_mangle]

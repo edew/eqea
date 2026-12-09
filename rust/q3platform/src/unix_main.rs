@@ -34,7 +34,7 @@ use crate::engine::*;
 use crate::linux_signals::InitSig;
 use crate::sys::*;
 use crate::unix_net::{NET_Init, Sys_GetPacket};
-use crate::unix_shared::{Sys_Cwd, Sys_GetCurrentUser, Sys_Milliseconds, Sys_SetDefaultCDPath};
+use crate::unix_shared::{Sys_Cwd, Sys_GetCurrentUser, Sys_Milliseconds};
 
 /// `FNDELAY` (O_NDELAY, which is O_NONBLOCK on Linux)
 const FNDELAY: c_int = libc::O_NDELAY;
@@ -614,30 +614,6 @@ pub unsafe extern "C" fn Sys_LoadDll(
 /*
 ========================================================================
 
-BACKGROUND FILE STREAMING
-
-========================================================================
-*/
-
-#[no_mangle]
-pub extern "C" fn Sys_BeginStreamedFile(_f: c_int, _readAhead: c_int) {}
-
-#[no_mangle]
-pub extern "C" fn Sys_EndStreamedFile(_f: c_int) {}
-
-#[no_mangle]
-pub unsafe extern "C" fn Sys_StreamedRead(buffer: *mut c_void, size: c_int, count: c_int, f: c_int) -> c_int {
-    FS_Read(buffer, size.wrapping_mul(count), f)
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn Sys_StreamSeek(f: c_int, offset: c_int, origin: c_int) {
-    FS_Seek(f, offset as libc::c_long, origin);
-}
-
-/*
-========================================================================
-
 EVENT LOOP
 
 ========================================================================
@@ -753,11 +729,6 @@ pub unsafe extern "C" fn Sys_GetEvent() -> sysEvent_t {
 /*****************************************************************************/
 
 #[no_mangle]
-pub extern "C" fn Sys_CheckCD() -> c_int {
-    1
-}
-
-#[no_mangle]
 pub extern "C" fn Sys_GetClipboardData() -> *mut c_char {
     null_mut()
 }
@@ -802,8 +773,6 @@ pub unsafe fn sys_main(argc: c_int, argv: *mut *mut c_char) -> ! {
     let mut i: c_int;
 
     Sys_ParseArgs(argc, argv); // bk010104 - added this for support
-
-    Sys_SetDefaultCDPath(*argv);
 
     // merge the command line, this is kinda silly
     len = 1;
