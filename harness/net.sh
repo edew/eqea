@@ -22,7 +22,7 @@ q3h_server "$SB"
 	+set net_port "$PORT" +set vm_game "$Q3H_VM_GAME" +set g_log games.log +set bot_enable 1 \
 	+map q3dm17 +addbot sarge 1 ) </dev/null >"$O/server/stdout.log" 2>&1 &
 SRVPID=$!
-SL=$O/server/baseq3/qconsole.log
+SL=$O/server/$Q3H_GAME/qconsole.log
 for i in $(seq 100); do
 	grep -aq 'entered the game' "$SL" 2>/dev/null && break # the bot
 	sleep 0.1
@@ -38,7 +38,7 @@ set +e
 crc=$?
 set -e
 sleep 0.5
-CL=$O/client/baseq3/qconsole.log
+CL=$O/client/$Q3H_GAME/qconsole.log
 ok=1
 check() { # FILE PATTERN WHAT
 	if grep -aq "$2" "$1" 2>/dev/null; then echo "  ok   $3"; else echo "  FAIL $3"; ok=0; fi

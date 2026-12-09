@@ -6,6 +6,9 @@
 # Q3H_NO_DESKTOP=1 skips it, so everything runs on Xvfb.
 H=$(dirname "$0")
 B=$1
+# the gate's captures (four.dm_68, maps-ref, the download mod) are baseq3's;
+# for Team Arena run botmatch.sh and maps.sh (README.md)
+[ "${Q3H_GAME:-baseq3}" = baseq3 ] || { echo "gate.sh: baseq3 only (Q3H_GAME=$Q3H_GAME)" >&2; exit 2; }
 rc=0
 step() { echo "== $*"; "$@" || rc=1; }
 step "$H/avidemo.sh" "$B" "$B-avidemo"

@@ -1,5 +1,6 @@
 #!/bin/bash
 # Load every shipped map with +map, let the client enter the game, then quit.
+# Under Q3H_GAME=missionpack, every Team Arena map, in Team Arena.
 # usage: maps.sh BUILD RUNNAME [REFRUN]
 # Writes RUNNAME/summary.txt: per map, PASS/FAIL and every warning/error line.
 # With REFRUN, the build must also print exactly the reference's warning lines.
@@ -10,7 +11,10 @@ O=$(q3h_fresh_home "$RUN")
 rmdir "$O/home"
 trap q3h_cleanup EXIT
 q3h_display
-# Every map in the shipped paks (later paks override earlier ones by name).
+# Every map in the shipped paks (later paks override earlier ones by name);
+# for missionpack, every map in Team Arena's paks.
+PAKDIR=$Q3H_PAKS
+[ "$Q3H_GAME" = baseq3 ] || PAKDIR=$Q3H_BASE/$Q3H_GAME
 MAPS=$(python3 -I -c '
 import zipfile, glob, sys
 s = set()
@@ -18,7 +22,7 @@ for p in glob.glob(sys.argv[1] + "/pak?.pk3"):
     for n in zipfile.ZipFile(p).namelist():
         if n.lower().startswith("maps/") and n.lower().endswith(".bsp"):
             s.add(n[5:-4])
-print("\n".join(sorted(s)))' "$Q3H_PAKS")
+print("\n".join(sorted(s)))' "$PAKDIR")
 PAT='loaded maps/.*aas|warning|error|couldn.t|can.t|failed|not found|missing|overflow|exceeded|^\^1'
 fail=0
 cd "$Q3H_BASE"
@@ -30,7 +34,7 @@ for m in $MAPS; do
 		"${Q3H_CLIENT_CVARS[@]}" +map "$m" +wait 200 +quit >"$H/stdout.log" 2>&1
 	rc=$?
 	set -e
-	L=$H/baseq3/qconsole.log
+	L=$H/$Q3H_GAME/qconsole.log
 	st=PASS
 	[ "$rc" = 0 ] || st="FAIL(exit $rc)"
 	grep -aq 'CL_InitCGame' "$L" 2>/dev/null || st="FAIL(no cgame)"

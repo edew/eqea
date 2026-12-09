@@ -6,6 +6,7 @@
 # files that are not pk3s, id paks.
 # usage: download.sh SERVERBUILD CLIENTBUILD RUNNAME
 . "$(dirname "$0")/common.sh"
+q3h_baseq3_only download.sh
 SB=$1 CB=$2 RUN=$3
 PORT=${Q3H_PORT:-$Q3H_PORT_SERVER}
 O=$(q3h_fresh_home "$RUN")

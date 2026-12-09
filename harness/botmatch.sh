@@ -3,13 +3,35 @@
 # free-for-all with bots until the timelimit, then quits through "nextmap";
 # a client of the same build stays connected the whole time. Both must run
 # without an AddressSanitizer or UndefinedBehaviorSanitizer report.
-# usage: botmatch.sh BUILD RUNNAME [MINUTES] [MAP]
+# usage: botmatch.sh BUILD RUNNAME [MINUTES] [MAP] [GAMETYPE]
 # Use the x64-vk-asan build (cmake -DQ3_SANITIZE=ON); the client runs on Xvfb.
+# Under Q3H_GAME=missionpack it is a team match instead: GAMETYPE ctf
+# (default) or 1fctf on MAP (default mpteam1), capturelimit 8, two bots on
+# red with the client (which joins with "team red") and three on blue; the
+# match ends at the timelimit or the capturelimit.
 # With Q3H_NATIVE (common.sh) the server runs sv_pure 0, so the client keeps
 # its native modules after connecting (a pure server makes 1.32 reload the
 # QVMs) and they run the whole match. gate.sh's net.sh keeps sv_pure 1.
 . "$(dirname "$0")/common.sh"
-B=$1 RUN=$2 MIN=${3:-10} MAP=${4:-q3dm7}
+B=$1 RUN=$2 MIN=${3:-10}
+if [ "$Q3H_GAME" = baseq3 ]; then
+	MAP=${4:-q3dm7}
+	MODE=(+set fraglimit 0)
+	BOTS=(+addbot sarge 4 +addbot doom 4 +addbot major 3 +addbot visor 3 +addbot anarki 2)
+	TEAM=
+	ENDS='Timelimit hit'
+else
+	MAP=${4:-mpteam1}
+	case ${5:-ctf} in
+	ctf) GT=4 ;;
+	1fctf) GT=5 ;;
+	*) echo "botmatch.sh: GAMETYPE ctf or 1fctf, not $5" >&2; exit 2 ;;
+	esac
+	MODE=(+set g_gametype "$GT" +set fraglimit 0 +set capturelimit 8)
+	BOTS=(+addbot sarge 4 red +addbot doom 4 red +addbot major 3 blue +addbot visor 3 blue +addbot anarki 2 blue)
+	TEAM="team red; "
+	ENDS='Timelimit hit|Capturelimit hit'
+fi
 PORT=${Q3H_PORT:-$Q3H_PORT_SERVER}
 O=$(q3h_fresh_home "$RUN")
 rmdir "$O/home"
@@ -38,23 +60,25 @@ q3h_server "$B"
 ( cd "$Q3H_BASE" && exec timeout -k 5 $LIMIT "${Q3H_CMD[@]}" +set fs_basepath "$Q3H_BASE" \
 	+set fs_homepath "$O/server" +set logfile 2 +set dedicated 1 +set sv_pure "$PURE" \
 	+set net_port "$PORT" +set vm_game "$Q3H_VM_GAME" +set g_log games.log +set bot_enable 1 \
-	+set fraglimit 0 +set timelimit "$MIN" +set g_doWarmup 0 \
-	+map "$MAP" +set nextmap quit \
-	+addbot sarge 4 +addbot doom 4 +addbot major 3 +addbot visor 3 +addbot anarki 2 \
+	"${MODE[@]}" +set timelimit "$MIN" +set g_doWarmup 0 \
+	+map "$MAP" +set nextmap quit "${BOTS[@]}" \
 	) </dev/null >"$O/server/stdout.log" 2>&1 &
 SRVPID=$!
-SL=$O/server/baseq3/qconsole.log
+SL=$O/server/$Q3H_GAME/qconsole.log
+# the last bot in: 1.32's Anarki is ^1A^2n^3a^4r^5k^6i in both games
 for i in $(seq 600); do
-	grep -aq 'Anarki^7 entered the game' "$SL" 2>/dev/null && break
+	grep -aqF 'k^6i^7 entered the game' "$SL" 2>/dev/null && break
 	sleep 0.1
 done
 
 # The intermission only ends once the human client is ready, which it shows
 # by firing: keep the client firing all match. (A cfg, because '+' splits
-# the command line.)
-mkdir -p "$O/client/baseq3"
-cat >"$O/client/baseq3/harness-fire.cfg" <<'CFG'
-set harness_fire "+attack; wait 10; -attack; wait 60; vstr harness_fire"
+# the command line.) In a team match it also asks for the red team: a
+# command the server ignores once it is on red (and, at the intermission,
+# turns into chat).
+mkdir -p "$O/client/$Q3H_GAME"
+cat >"$O/client/$Q3H_GAME/harness-fire.cfg" <<CFG
+set harness_fire "${TEAM}+attack; wait 10; -attack; wait 60; vstr harness_fire"
 vstr harness_fire
 CFG
 q3h_client "$B"
@@ -75,7 +99,7 @@ set -e
 sleep 5
 kill9 "$CLPID"
 CLPID=
-CL=$O/client/baseq3/qconsole.log
+CL=$O/client/$Q3H_GAME/qconsole.log
 ok=1
 check() { # FILE PATTERN WHAT
 	if grep -aq "$2" "$1" 2>/dev/null; then echo "  ok   $3"; else echo "  FAIL $3"; ok=0; fi
@@ -89,10 +113,17 @@ nosan() { # FILE WHAT
 		ok=0
 	fi
 }
-echo "bot match $B on $MAP, $MIN minutes ($RUN):"
+echo "bot match $B on $MAP${GT:+ (g_gametype $GT)}, $MIN minutes ($RUN):"
 check "$SL" 'harnessclient^7 entered the game' "server: client entered the game"
 check "$CL" 'harnessclient^7 entered the game' "client: entered the game"
-check "$SL" 'Timelimit hit' "server: match ran to the timelimit"
+if grep -aqE "$ENDS" "$SL" 2>/dev/null; then
+	echo "  ok   server: match ran to the end ($(grep -aoE -m1 "$ENDS" "$SL"))"
+else
+	echo "  FAIL server: match did not reach $ENDS"
+	ok=0
+fi
+# the userinfo the server logs carries the team: t\1 is red
+[ -z "$TEAM" ] || check "$SL" 'ClientUserinfoChanged: [0-9]* n\\harnessclient\\t\\1\\' "server: client joined the red team"
 check "$SL" 'Kill: ' "server: bots fragged"
 [ "$src" = 0 ] && echo "  ok   server quit cleanly (exit 0)" || { echo "  FAIL server exit $src"; ok=0; }
 grep -aq 'harnessclient' "$SL" && ! grep -aq 'harnessclient.*\(timed out\|dropped\)' "$SL" &&
@@ -110,5 +141,6 @@ done
 nosan "$O/server/stdout.log" server
 nosan "$O/client/stdout.log" client
 echo "  frags: $(grep -ac 'Kill: ' "$SL" || true)"
+[ -z "$TEAM" ] || echo "  red/blue score: $(grep -a '^red:' "$SL" | tail -1 | sed 's/^red://; s/  *blue:/ \/ /')"
 [ $ok = 1 ] && echo "result: PASS" || echo "result: FAIL"
 [ $ok = 1 ]

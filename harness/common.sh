@@ -14,9 +14,25 @@ Q3H_OUT=${Q3H_OUT:-$Q3H_ROOT/build/harness-out}
 Q3H_STEAM=${Q3H_STEAM:-/home/ed/snap/steam/common/.local/share/Steam/steamapps/common}
 Q3H_PAKS=${Q3H_PAKS:-$Q3H_STEAM/Quake 3 Arena/baseq3}
 Q3H_SNIPER=$Q3H_STEAM/SteamLinuxRuntime_sniper/run
+
+# Q3H_GAME=missionpack: every run plays Team Arena (+set fs_game missionpack)
+# on the baseq3 paks plus Team Arena's: Steam's missionpack/pak0.pk3 and the
+# 1.32 point release's pak1-3 (1.32's cgame, game and ui QVMs; Steam ships
+# only pak0), which the reference install has in build/reference/game/
+# missionpack. Logs are then in HOME/missionpack, and Q3H_NATIVE's modules
+# come from build/BUILD/missionpack. Default baseq3.
+Q3H_GAME=${Q3H_GAME:-baseq3}
+case $Q3H_GAME in
+baseq3 | missionpack) ;;
+*) echo "harness: Q3H_GAME: baseq3 or missionpack, not $Q3H_GAME" >&2; exit 2 ;;
+esac
+Q3H_MPPAKS=("$Q3H_PAKS/../missionpack" "$Q3H_ROOT/build/reference/game/missionpack")
+
 # Basepath for our own builds: the Steam paks only, no native game modules, so
 # every build runs the shipped 1.32 .qvm files exactly as the reference does.
+# One per game, so a baseq3 basepath never holds Team Arena.
 Q3H_BASEPATH=$Q3H_OUT/basepath
+[ "$Q3H_GAME" = baseq3 ] || Q3H_BASEPATH=$Q3H_OUT/basepath-$Q3H_GAME
 
 # The same cvars for every client run: 640x480 windowed, no sound, no DGA
 # (it does not work under XWayland), no downloads. (Which VMs run is set
@@ -33,7 +49,7 @@ Q3H_CLIENT_CVARS=(
 )
 
 # Q3H_NATIVE="ui cgame game" (any of them): our builds load those modules
-# natively (vm_X 0) from build/NAME/baseq3/*x86_64.so instead of the shipped
+# natively (vm_X 0) from build/NAME/$Q3H_GAME/*x86_64.so instead of the shipped
 # QVMs, through a basepath of their own (build/NAME/harness-base). The
 # reference always runs the QVMs.
 Q3H_NATIVE=${Q3H_NATIVE:-}
@@ -56,13 +72,30 @@ q3h_vm_cvars() {
 
 mkdir -p "$Q3H_OUT"
 
+# q3h_link_paks DIR -> DIR/baseq3 links the Steam paks; for missionpack,
+# DIR/missionpack links Team Arena's too (Q3H_MPPAKS, later dirs win)
+q3h_link_paks() {
+	local p
+	mkdir -p "$1/baseq3"
+	for p in "$Q3H_PAKS"/pak?.pk3; do
+		ln -sf "$p" "$1/baseq3/"
+	done
+	[ "$Q3H_GAME" = missionpack ] || return 0
+	mkdir -p "$1/missionpack"
+	for p in "${Q3H_MPPAKS[0]}"/pak?.pk3 "${Q3H_MPPAKS[1]}"/pak?.pk3; do
+		[ -e "$p" ] && ln -sf "$(readlink -f "$p")" "$1/missionpack/"
+	done
+	for p in 0 1 2 3; do
+		[ -e "$1/missionpack/pak$p.pk3" ] || {
+			echo "harness: Team Arena's pak$p.pk3 is in none of ${Q3H_MPPAKS[*]}" >&2
+			return 2
+		}
+	done
+}
+
 q3h_basepath() {
-	if [ ! -d "$Q3H_BASEPATH/baseq3" ]; then
-		mkdir -p "$Q3H_BASEPATH/baseq3"
-		local p
-		for p in "$Q3H_PAKS"/pak?.pk3; do
-			ln -sf "$p" "$Q3H_BASEPATH/baseq3/"
-		done
+	if [ ! -d "$Q3H_BASEPATH/$Q3H_GAME" ]; then
+		q3h_link_paks "$Q3H_BASEPATH" || { rm -rf "${Q3H_BASEPATH:?}/$Q3H_GAME"; return 2; }
 	fi
 }
 
@@ -73,16 +106,27 @@ q3h_native_basepath() {
 	[ -n "$Q3H_NATIVE" ] || return 0
 	Q3H_BASE=$Q3H_ROOT/build/$1/harness-base
 	rm -rf "$Q3H_BASE"
-	mkdir -p "$Q3H_BASE/baseq3"
-	local p m so
-	for p in "$Q3H_PAKS"/pak?.pk3; do
-		ln -sf "$p" "$Q3H_BASE/baseq3/"
-	done
+	q3h_link_paks "$Q3H_BASE"
+	local m so
 	for m in $Q3H_NATIVE; do
 		case $m in game) so=qagamex86_64.so ;; *) so=${m}x86_64.so ;; esac
-		[ -e "$Q3H_ROOT/build/$1/baseq3/$so" ] || { echo "missing build/$1/baseq3/$so" >&2; return 2; }
-		ln -sf "$Q3H_ROOT/build/$1/baseq3/$so" "$Q3H_BASE/baseq3/$so"
+		[ -e "$Q3H_ROOT/build/$1/$Q3H_GAME/$so" ] || { echo "missing build/$1/$Q3H_GAME/$so" >&2; return 2; }
+		ln -sf "$Q3H_ROOT/build/$1/$Q3H_GAME/$so" "$Q3H_BASE/$Q3H_GAME/$so"
 	done
+}
+
+# q3h_game_cvars -> appends +set fs_game to Q3H_CMD for missionpack (baseq3
+# runs keep the command line they had)
+q3h_game_cvars() {
+	[ "$Q3H_GAME" = baseq3 ] || Q3H_CMD+=(+set fs_game "$Q3H_GAME")
+}
+
+# q3h_baseq3_only SCRIPT -> scripts whose checks and reference captures are
+# baseq3's (four.dm_68, the download mod) stop under Q3H_GAME=missionpack
+q3h_baseq3_only() {
+	[ "$Q3H_GAME" = baseq3 ] && return
+	echo "$1: baseq3 only (Q3H_GAME=$Q3H_GAME)" >&2
+	exit 2
 }
 
 # One game run at a time, whichever heavy-job slot it is in: game runs use
@@ -132,6 +176,7 @@ q3h_client() {
 	*) Q3H_CMD+=(+set r_vkValidation 1) ;;
 	esac
 	Q3H_CMD+=(+set net_port "$Q3H_PORT_CLIENT")
+	q3h_game_cvars
 	q3h_vm_cvars "$1"
 	Q3H_CMD+=("${Q3H_VM_CVARS[@]}")
 }
@@ -167,6 +212,7 @@ q3h_server() {
 	esac
 	[ -e "${Q3H_CMD[-1]}" ] || { echo "missing ${Q3H_CMD[-1]}" >&2; return 2; }
 	Q3H_CMD+=(+set net_port "$Q3H_PORT_SERVER")
+	q3h_game_cvars
 	q3h_vm_cvars "$1"
 }
 

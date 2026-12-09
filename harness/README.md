@@ -28,11 +28,20 @@ differential tests' C reference is built from `upstream/code` plus
 | `net.sh SERVER CLIENT RUN` | SERVER's `q3ded` with `sv_pure 1` on q3dm17 with a bot; CLIENT joins with `+connect localhost` and must enter the game. |
 | `download.sh SERVER CLIENT RUN` | Auto-download (CVE-2006-2082): a pure server serves a mod pk3 of our own, which the client must download; traversal paths, non-pk3 files and id paks must be refused. |
 | `gate.sh BUILD` | All of the above against the reference captures. |
-| `botmatch.sh BUILD RUN [MIN] [MAP]` | A pure server with five bots plays to the timelimit with a client connected; with `x64-asan`, any ASan/UBSan report fails it. |
+| `botmatch.sh BUILD RUN [MIN] [MAP] [GAMETYPE]` | A pure server with five bots plays to the timelimit with a client connected; with `x64-asan`, any ASan/UBSan report fails it. Under `Q3H_GAME=missionpack`, a CTF or one-flag CTF team match (below). |
 
 Timedemo fps from `gate.sh` or any `Q3H_LANE=long` job is not a benchmark: the long lane runs at `CPUWeight=idle`, so other jobs starve it. Measure fps in the quick lane, builds alternated back to back.
 
-`Q3H_NATIVE="ui cgame game"` (any subset): our builds load those modules natively (`vm_X 0`) from `build/BUILD/baseq3/*x86_64.so`, through a basepath of their own (`build/BUILD/harness-base`); the reference always runs the shipped QVMs. E.g. `Q3H_NATIVE=ui harness/gate.sh x64-vk`.
+`Q3H_NATIVE="ui cgame game"` (any subset): our builds load those modules natively (`vm_X 0`) from `build/BUILD/$Q3H_GAME/*x86_64.so` (`baseq3` by default), through a basepath of their own (`build/BUILD/harness-base`); the reference always runs the shipped QVMs. E.g. `Q3H_NATIVE=ui harness/gate.sh x64-vk`.
+
+`Q3H_GAME=missionpack` (default `baseq3`): every run plays Team Arena, `+set fs_game missionpack`, client and server, reference and ours. The basepaths (`build/harness-out/basepath-missionpack`, and `harness-base` for Q3H_NATIVE) hold the baseq3 paks plus Team Arena's: Steam's `missionpack/pak0.pk3` and the 1.32 point release's `pak1-3.pk3` from `build/reference/game/missionpack` (Steam ships only pak0; pak2 has the 1.32 cgame, qagame and ui QVMs the reference runs). Logs are in `HOME/missionpack/`, and Q3H_NATIVE takes the modules from `build/BUILD/missionpack/`. Two scripts take part:
+
+- `maps.sh BUILD RUN [REFRUN]`: every map in Team Arena's paks (21, `texturegrab` among them). The reference capture is `maps-ref-mp`: `Q3H_GAME=missionpack harness/maps.sh ref maps-ref-mp`.
+- `botmatch.sh BUILD RUN [MIN] [MAP] [GAMETYPE]`: a team match on `mpteam1` (default), GAMETYPE `ctf` (default) or `1fctf`, capturelimit 8; sarge and doom on red with the client, which joins with `team red`; major, visor and anarki on blue. It passes when the match reaches the timelimit or the capturelimit, the client joins red and never drops, bots frag, the Q3H_NATIVE modules load as dlls for the whole match, and no sanitizer reports.
+
+`net.sh` runs under either game. `gate.sh`, `avidemo.sh`, `timedemo.sh` and `download.sh` are baseq3 only (four.dm_68, the download mod) and stop under missionpack.
+
+First runs (2026-12-09), shipped 1.32 QVMs: `maps-ref-mp` 21/21; `x64-vk` 21/21 with warnings identical to it, once `com_hunkMegs` defaulted to 128 (at 56, x64's larger hunk use failed mpteam5 with `Hunk_Alloc failed`); `botmatch.sh x64-vk-asan ... 5` CTF on mpteam1: PASS, 18 frags, the client on red, 0 sanitizer reports. `gate.sh x64-vk` with the harness change: PASS.
 
 Image runs use a private Xvfb (Mesa llvmpipe) by default: deterministic and
 no windows on the desktop. `Q3H_DISPLAY=host` uses `$DISPLAY` (the GPU).

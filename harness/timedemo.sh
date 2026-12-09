@@ -4,6 +4,7 @@
 # Timing is only meaningful with Q3H_DISPLAY=host (the GPU); vblank_mode=0
 # turns off Mesa's vsync so the number is not capped at the refresh rate.
 . "$(dirname "$0")/common.sh"
+q3h_baseq3_only timedemo.sh
 BUILD=$1 RUN=$2
 q3h_client "$BUILD"
 H=$(q3h_fresh_home "$RUN")

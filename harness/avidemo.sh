@@ -4,6 +4,7 @@
 # Frames land in build/harness-out/RUNNAME/home/baseq3/screenshots/shotNNNN.tga;
 # frame N is game time N/FPS seconds after the first snapshot in every build.
 . "$(dirname "$0")/common.sh"
+q3h_baseq3_only avidemo.sh
 BUILD=$1 RUN=$2 FPS=${3:-10}
 q3h_client "$BUILD"
 H=$(q3h_fresh_home "$RUN")
