@@ -134,6 +134,62 @@ fn cases(n: u32) -> u32 {
     (n * pct / 100).max(1)
 }
 
+/// A runner of `n` cases (scaled by Q3SV_CASES), seeded so a failure can
+/// be rerun: a test's runners take its base seed + 0, + 1, ... in order,
+/// and Q3SV_SEED sets the base. Two runs failed once and never again on
+/// unseeded runners (a scenario_shipped byte; a compare_server failure on
+/// 2026-12-09), so a failure now prints its base seed and saves its case.
+fn prop_runner(n: u32) -> TestRunner {
+    let seed = SEED.with(|s| {
+        let (base, k) = s.get().unwrap_or((base_seed(), 0));
+        s.set(Some((base, k + 1)));
+        base.wrapping_add(k)
+    });
+    fixed_runner(n, seed)
+}
+
+fn fixed_runner(n: u32, seed: u64) -> TestRunner {
+    TestRunner::new(Config {
+        cases: cases(n),
+        failure_persistence: None,
+        rng_seed: proptest::test_runner::RngSeed::Fixed(seed),
+        ..Config::default()
+    })
+}
+
+thread_local!(static SEED: std::cell::Cell<Option<(u64, u64)>> = const { std::cell::Cell::new(None) });
+
+/// Q3SV_SEED, else a fresh one.
+fn base_seed() -> u64 {
+    if let Some(v) = std::env::var("Q3SV_SEED").ok().and_then(|v| v.parse().ok()) {
+        return v;
+    }
+    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap();
+    (t.as_nanos() as u64) ^ ((std::process::id() as u64) << 32)
+}
+
+/// A runner's failure: its seed and the minimal failing case (with the
+/// difference the panic named) go to stderr and to
+/// build/harness-out/q3sv-compare/TEST-SEED.txt, then the test fails.
+fn failed<T: std::fmt::Debug>(e: proptest::test_runner::TestError<T>) -> ! {
+    let Some(seed) = SEED.with(|s| s.get()).map(|(base, _)| base) else {
+        panic!("{e}"); // a fixed-seed runner (world_shipped): reruns as it is
+    };
+    let test = std::thread::current().name().unwrap_or("compare_server").to_string();
+    let text = format!(
+        "{test}: failed with base seed {seed}\nrerun: Q3SV_SEED={seed} cargo test --release -p q3sv --test compare_server -- --exact {test}\n\n{e}\n"
+    );
+    eprintln!("{text}");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../build/harness-out/q3sv-compare");
+    if std::fs::create_dir_all(&dir).is_ok() {
+        let f = dir.join(format!("{test}-{seed}.txt"));
+        if std::fs::write(&f, &text).is_ok() {
+            eprintln!("saved to {}", f.display());
+        }
+    }
+    panic!("{test}: failed with seed {seed}");
+}
+
 /// Calls `ref_$f` on the C side, `$p` on the port's.
 macro_rules! side {
     ($c:expr, $r:ident, $p:path, ($($a:expr),* $(,)?)) => {
@@ -377,7 +433,7 @@ fn world_case(ents: &[EntSpec], ops: &[WorldOp]) {
 #[test]
 fn world_generated() {
     let _g = setup();
-    let mut runner = TestRunner::new(Config { cases: cases(160), failure_persistence: None, ..Config::default() });
+    let mut runner = prop_runner(160);
     let strat = (map_spec(), prop::collection::vec(ent_spec(), 1..20))
         .prop_flat_map(|(m, e)| {
             let n = e.len();
@@ -393,7 +449,7 @@ fn world_generated() {
             world_case(&ents, &ops);
             Ok(())
         })
-        .unwrap();
+        .unwrap_or_else(|e| failed(e));
     eprintln!("world_generated: {} maps loaded", loaded.get());
 }
 
@@ -406,12 +462,7 @@ fn world_shipped() {
     }
     for (k, map) in ["maps/q3dm1.bsp", "maps/q3dm17.bsp", "maps/q3tourney2.bsp", "maps/q3ctf1.bsp"].iter().enumerate() {
         assert!(load_map(map, None).is_some(), "{map}");
-        let mut runner = TestRunner::new(Config {
-            cases: cases(6),
-            failure_persistence: None,
-            rng_seed: proptest::test_runner::RngSeed::Fixed(k as u64 + 1),
-            ..Config::default()
-        });
+        let mut runner = fixed_runner(6, k as u64 + 1);
         let strat = prop::collection::vec(ent_spec(), 4..40).prop_flat_map(|e| {
             let n = e.len();
             (Just(e), prop::collection::vec(world_op(n), 20..80))
@@ -421,7 +472,7 @@ fn world_shipped() {
                 world_case(&ents, &ops);
                 Ok(())
             })
-            .unwrap();
+            .unwrap_or_else(|e| failed(e));
     }
 }
 
@@ -570,13 +621,13 @@ unsafe fn netchan_run(c: bool, rec: &mut Rec, nc: &NetClient, ops: &[NetOp]) {
 #[test]
 fn netchan() {
     let _g = setup();
-    let mut runner = TestRunner::new(Config { cases: cases(300), failure_persistence: None, ..Config::default() });
+    let mut runner = prop_runner(300);
     runner
         .run(&(net_client(), prop::collection::vec(net_op(), 1..16)), |(nc, ops)| {
             both("netchan", |c, rec| unsafe { netchan_run(c, rec, &nc, &ops) });
             Ok(())
         })
-        .unwrap();
+        .unwrap_or_else(|e| failed(e));
 }
 
 // ---------------------------------------------------------------- small pieces
@@ -584,7 +635,7 @@ fn netchan() {
 #[test]
 fn small() {
     let _g = setup();
-    let mut runner = TestRunner::new(Config { cases: cases(300), failure_persistence: None, ..Config::default() });
+    let mut runner = prop_runner(300);
     let s = prop::collection::vec(prop_oneof![Just(b'\n'), Just(b'\\'), Just(b'"'), 32u8..127], 0..1200);
     runner
         .run(&(s, any::<f32>(), prop::collection::vec(32u8..127, 0..20)), |(text, f, name)| {
@@ -605,7 +656,7 @@ fn small() {
             }
             Ok(())
         })
-        .unwrap();
+        .unwrap_or_else(|e| failed(e));
 }
 
 // ---------------------------------------------------------------- bots: the import table
@@ -1979,20 +2030,20 @@ fn scripted(map: Option<MapSpec>, shipped: u8) -> Scn {
 #[test]
 fn scenario_generated() {
     let _g = setup();
-    let mut runner = TestRunner::new(Config { cases: 1, failure_persistence: None, ..Config::default() });
+    let mut runner = prop_runner(1);
     runner
         .run(&map_spec(), |m| {
             scenario(&scripted(Some(m), 0));
             Ok(())
         })
-        .unwrap();
-    let mut runner = TestRunner::new(Config { cases: cases(60), failure_persistence: None, ..Config::default() });
+        .unwrap_or_else(|e| failed(e));
+    let mut runner = prop_runner(60);
     runner
         .run(&scn(false), |s| {
             scenario(&s);
             Ok(())
         })
-        .unwrap();
+        .unwrap_or_else(|e| failed(e));
     print_cover("scenario_generated");
 }
 
@@ -2019,13 +2070,13 @@ fn scenario_regressions() {
         Step::Sys(7 << 4, [1, 0, 0, 0, 0, 0, 0, 0]),
         Step::Frame(55),
     ];
-    let mut runner = TestRunner::new(Config { cases: 1, failure_persistence: None, ..Config::default() });
+    let mut runner = prop_runner(1);
     runner
         .run(&map_spec(), |m| {
             scenario(&Scn { map: Some(m), shipped: 0, maxclients: 2, pure: true, dedicated: 2, fps: 40, steps: steps.clone() });
             Ok(())
         })
-        .unwrap();
+        .unwrap_or_else(|e| failed(e));
 }
 
 #[test]
@@ -2038,20 +2089,20 @@ fn scenario_shipped() {
     for k in 0..4 {
         scenario(&scripted(None, k));
     }
-    let mut runner = TestRunner::new(Config { cases: cases(16), failure_persistence: None, ..Config::default() });
+    let mut runner = prop_runner(16);
     runner
         .run(&scn(true), |s| {
             scenario(&s);
             Ok(())
         })
-        .unwrap();
+        .unwrap_or_else(|e| failed(e));
     print_cover("scenario_shipped");
 }
 
 #[test]
 fn bot_imports() {
     let _g = setup();
-    let mut runner = TestRunner::new(Config { cases: cases(40), failure_persistence: None, ..Config::default() });
+    let mut runner = prop_runner(40);
     runner
         .run(&(map_spec(), 1u8..5, prop::collection::vec(imp_op(), 1..30)), |(m, maxc, ops)| {
             if load_map("maps/svbot.bsp", Some(&build_map(&m))).is_none() {
@@ -2083,5 +2134,5 @@ fn bot_imports() {
             });
             Ok(())
         })
-        .unwrap();
+        .unwrap_or_else(|e| failed(e));
 }
