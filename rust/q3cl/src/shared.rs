@@ -22,7 +22,7 @@ pub use q3shared::q_shared::{
     Info_SetValueForKey, Info_Validate, Info_ValueForKey, Q_CleanStr, Q_PrintStrlen, Q_isprint, Q_strcat,
     Q_stricmp, Q_stricmpn, Q_strlwr, Q_strncmp, Q_strncpyz, Q_strrchr, ShortSwap,
 };
-pub use q3shared::{c, c_dtoi, c_ftoi};
+pub use q3shared::{c, c_dtoi, c_ftoi, FloatAsInt};
 pub use std::ptr::{addr_of, addr_of_mut, null, null_mut};
 
 pub type xcommand_t = Option<unsafe extern "C" fn()>;

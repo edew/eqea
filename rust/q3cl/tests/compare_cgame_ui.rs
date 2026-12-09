@@ -277,8 +277,8 @@ proptest! {
         let t = (if cg { cgt[which] } else { uit[which] }) as isize;
         same_trap(&format!("math trap {t} on {x:#x} {y:#x}"), cg, &[], |_| vec![t, fa(fx), fa(fy)]);
         unsafe {
-            prop_assert_eq!(pcg::FloatAsInt(fx), ref_cl_cgame_FloatAsInt(fx));
-            prop_assert_eq!(pcg::FloatAsInt(fx), ref_cl_ui_FloatAsInt(fx));
+            prop_assert_eq!(q3shared::FloatAsInt(fx), ref_cl_cgame_FloatAsInt(fx));
+            prop_assert_eq!(q3shared::FloatAsInt(fx), ref_cl_ui_FloatAsInt(fx));
         }
     }
 }

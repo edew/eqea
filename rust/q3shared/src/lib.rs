@@ -33,6 +33,14 @@ pub fn c_ftoi(f: f32) -> i32 {
     }
 }
 
+/// The system call dispatchers' FloatAsInt (cl_cgame.c, cl_ui.c,
+/// sv_game.c): `*(float *)&temp = f`, a float returned to a module as its
+/// bits in an int.
+#[inline]
+pub fn FloatAsInt(f: f32) -> i32 {
+    f.to_bits() as i32
+}
+
 /// (int)d as x86 does it: NaN and out-of-range values give INT_MIN.
 #[inline]
 pub fn c_dtoi(d: f64) -> i32 {

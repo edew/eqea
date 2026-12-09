@@ -57,7 +57,7 @@
 //!   port computes as the compiled C does (floor_as_gcc, ceil_as_gcc,
 //!   f32 sqrt).
 //! - FloatAsInt type-puns through a pointer (an aliasing violation); the
-//!   port takes the float's bits.
+//!   port takes the float's bits (q3shared's FloatAsInt).
 //!
 //! Departs from the C: CL_InitCGame does not call Com_TouchMemory (a read
 //! of every hunk and zone page "to make sure everything is paged in", and
@@ -467,12 +467,6 @@ pub unsafe extern "C" fn CL_ShutdownCGame() {
     VM_Call(cgvm, CG_SHUTDOWN as c_int);
     VM_Free(cgvm);
     cgvm = null_mut();
-}
-
-/// The C's `*(float *)&temp = f`: the float's bits as an int
-#[inline]
-pub fn FloatAsInt(f: f32) -> c_int {
-    f.to_bits() as c_int
 }
 
 /// `(float)floor((double)f)` as gcc -O2 compiles it for SSE2 (narrowed to
