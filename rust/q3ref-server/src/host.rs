@@ -7,7 +7,7 @@
 
 use std::ffi::{c_char, c_int, c_uint, c_void};
 
-use qcommon::host::{Client, Devices, Host, Platform, Server, SyscallFn, VmMainFn};
+use qcommon::host::{Client, Devices, Host, Platform, Server};
 use qcommon::sys::{fileHandle_t, msg_t, netadr_t, sysEvent_t};
 
 extern "C" {
@@ -22,9 +22,6 @@ extern "C" {
     fn Sys_StringToAdr(s: *const c_char, a: *mut netadr_t) -> c_int;
     fn Sys_IsLANAddress(adr: netadr_t) -> c_int;
     fn NET_Sleep(msec: c_int);
-    fn Sys_LoadDll(name: *const c_char, fqpath: *mut c_char, entry_point: *mut VmMainFn, systemcalls: SyscallFn)
-        -> *mut c_void;
-    fn Sys_UnloadDll(handle: *mut c_void);
     fn Sys_SnapVector(v: *mut f32);
     fn Sys_Mkdir(path: *const c_char);
     fn Sys_DefaultInstallPath() -> *mut c_char;
@@ -142,18 +139,6 @@ impl Platform for Support {
     }
     unsafe fn begin_profiling(&self) {
         unimplemented!("Sys_BeginProfiling in q3sv's tests")
-    }
-    unsafe fn load_dll(
-        &self,
-        name: *const c_char,
-        fqpath: *mut c_char,
-        entry_point: *mut VmMainFn,
-        systemcalls: SyscallFn,
-    ) -> *mut c_void {
-        Sys_LoadDll(name, fqpath, entry_point, systemcalls)
-    }
-    unsafe fn unload_dll(&self, handle: *mut c_void) {
-        Sys_UnloadDll(handle)
     }
 }
 

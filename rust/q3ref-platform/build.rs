@@ -83,22 +83,6 @@ fn main() {
     }
     b.compile("q3ref_platform_shim");
 
-    // game modules for the Sys_LoadDll tests (src/testdll.c)
-    let dir = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("testdll");
-    std::fs::create_dir_all(&dir).unwrap();
-    let cc = cc::Build::new().get_compiler();
-    for (name, defs) in [("qagamex86_64.so", &[][..]), ("nomainx86_64.so", &["-DNO_VMMAIN"][..])] {
-        let st = cc
-            .to_command()
-            .args(["-shared", "-fPIC", "-O2", "-o"])
-            .arg(dir.join(name))
-            .args(defs)
-            .arg(src.join("testdll.c"))
-            .status()
-            .unwrap();
-        assert!(st.success(), "building {name}");
-    }
-    println!("cargo:rustc-env=Q3PLT_TESTDLL_DIR={}", dir.display());
 
     for f in std::fs::read_dir(&src).unwrap() {
         println!("cargo:rerun-if-changed={}", f.unwrap().path().display());

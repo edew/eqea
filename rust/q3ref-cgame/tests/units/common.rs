@@ -303,10 +303,10 @@ pub fn on_both<R>(p: &Pair, mut f: impl FnMut(&Native) -> R) -> (R, R) {
 }
 
 /// q3shared (linked in with the Rust module) calls Com_Printf and Com_Error
-/// by name, which the module's .so defined; linked into this test, each
-/// module's are its own (q3cgame_Com_Printf ...), so the test defines these,
-/// doing what the module's do: a CG_PRINT / CG_ERROR syscall of the text.
-/// (The lockstep test links qcommon's instead, as the engine will.)
+/// by name: in quake3 the engine's (qcommon's; each module's own have no C
+/// symbol), so this test, which does not link qcommon, defines these, doing
+/// what the module's do: a CG_PRINT / CG_ERROR syscall of the text. (The
+/// lockstep test links qcommon's, as the engine does.)
 mod com {
     use std::ffi::{c_char, c_int};
 

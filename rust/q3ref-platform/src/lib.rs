@@ -39,8 +39,6 @@ pub struct SysEvent {
     pub evPtr: *mut c_void,
 }
 
-pub type VmMainFn = Option<unsafe extern "C" fn(c_int, ...) -> isize>;
-pub type SyscallFn = Option<unsafe extern "C" fn(isize, ...) -> isize>;
 
 extern "C" {
     // ---- shim.c: the engine, shared ----
@@ -80,13 +78,6 @@ extern "C" {
     pub fn ref_floating_point_exception_handler(whatever: c_int);
     pub fn ref_Sys_ConsoleInputInit();
     pub fn ref_Sys_ConsoleInput() -> *mut c_char;
-    pub fn ref_Sys_UnloadDll(dllHandle: *mut c_void);
-    pub fn ref_Sys_LoadDll(
-        name: *const c_char,
-        fqpath: *mut c_char,
-        entryPoint: *mut VmMainFn,
-        systemcalls: SyscallFn,
-    ) -> *mut c_void;
     pub fn ref_Sys_InitStreamThread();
     pub fn ref_Sys_ShutdownStreamThread();
     pub fn ref_Sys_QueEvent(time: c_int, type_: c_uint, value: c_int, value2: c_int, ptrLength: c_int, ptr: *mut c_void);
@@ -222,10 +213,6 @@ extern "C" {
     pub fn refnull_S_StartLocalSound(sfxHandle: c_int, channelNum: c_int);
     pub fn refnull_S_ClearSoundBuffer();
 }
-
-/// The directory of the test game modules (src/testdll.c):
-/// qagamex86_64.so (dllEntry, vmMain) and nomainx86_64.so (no vmMain)
-pub const TESTDLL_DIR: &str = env!("Q3PLT_TESTDLL_DIR");
 
 /// Everything printed or logged since the last call.
 pub fn take_output() -> String {

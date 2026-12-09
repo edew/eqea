@@ -39,7 +39,7 @@ macro_rules! syscall {
     ($($a:expr),+ $(,)?) => { syscall_fn()($($a),+) };
 }
 
-#[cfg_attr(not(feature = "test-api"), no_mangle)] // the engine dlsyms it; the tests (test-api) call it by path
+// the engine reaches it through the crate root (VM_Create's static modules)
 pub unsafe extern "C" fn dllEntry(syscallptr: Option<Syscall>) {
     syscallptr_ = syscallptr;
 }

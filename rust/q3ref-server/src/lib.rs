@@ -54,7 +54,6 @@ extern "C" {
     pub static sup_client_size: c_int;
     pub static mut sup_deny: [*const c_char; 64];
     pub static mut sup_console_command_ret: isize;
-    pub static mut sup_native_game: c_int;
     pub fn sup_vmMain() -> *mut c_void;
     pub fn sup_set_game_syscall(syscall: *mut c_void);
 

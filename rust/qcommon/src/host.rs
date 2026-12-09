@@ -4,6 +4,6 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
 pub use q3host::{
-    client, devices, install, installed, is_dedicated, platform, renderer, server, Client, Devices, DrawPoly, Host,
-    Platform, Renderer, Server, SyscallFn, VmMainFn,
+    client, devices, install, install_modules, installed, is_dedicated, native_module, platform, renderer, server,
+    Client, Devices, DllEntryFn, DrawPoly, Host, ModuleMainFn, NativeModule, Platform, Renderer, Server, SyscallFn,
 };

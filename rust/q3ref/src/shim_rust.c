@@ -50,6 +50,5 @@ void ref_rust_set_fully_initialized( int on ) {
 
 #define Sys_SendPacket rust_Sys_SendPacket
 #define Sys_StringToAdr rust_Sys_StringToAdr
-#define Sys_LoadDll rust_Sys_LoadDll
-#define Sys_UnloadDll rust_Sys_UnloadDll
+#define PLATFORM_STUBS_NO_DLL /* the port has no Sys_LoadDll (static modules) */
 #include "platform_stubs.h"

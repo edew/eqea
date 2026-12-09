@@ -8,10 +8,12 @@
 //! ```text
 //! build/DIR/quake3                       the client       (q3client's bin)
 //! build/DIR/q3ded                        the dedicated server (q3server's bin)
-//! build/DIR/baseq3/qagamex86_64.so       q3game      build/DIR/missionpack/qagamex86_64.so  q3game-mp
-//! build/DIR/baseq3/cgamex86_64.so        q3cgame     build/DIR/missionpack/cgamex86_64.so   q3cgame-mp
-//! build/DIR/baseq3/uix86_64.so           q3ui        build/DIR/missionpack/uix86_64.so      q3ui-mp
 //! ```
+//!
+//! The game modules (q3game, q3cgame, q3ui and their missionpack crates)
+//! are linked into the executables (`vm_game 0` ... runs them): there are
+//! no `*x86_64.so` files. Ones an older dist left in build/DIR/baseq3 and
+//! build/DIR/missionpack are removed.
 //!
 //! The variants (CMakeLists.txt's options):
 //! - default: the release profile (CMAKE_BUILD_TYPE Release).
@@ -22,7 +24,7 @@
 //!   assertions, overflow checks and frame pointers, for an explicit
 //!   `--target` so build scripts and proc-macros stay uninstrumented (std is
 //!   not rebuilt; its allocations still go through ASan's malloc).
-//!   Executables and modules link GCC's ASan runtime (libasan.so, first;
+//!   The executables link GCC's ASan runtime (libasan.so, first;
 //!   `-Zexternal-clangrt` so rustc does not add its own).
 //! - `--sdl-bundled` (Q3_SDL_BUNDLED): SDL3 built from source and linked
 //!   statically (sdl3-sys's build-from-source-static), instead of the
@@ -47,12 +49,16 @@ const ASAN_TRIPLE: &str = "x86_64-unknown-linux-gnu";
 const OUTPUTS: &[(&str, &str, &str)] = &[
     ("q3client", "quake3", "quake3"),
     ("q3server", "q3ded", "q3ded"),
-    ("q3game", "libq3game.so", "baseq3/qagamex86_64.so"),
-    ("q3cgame", "libq3cgame.so", "baseq3/cgamex86_64.so"),
-    ("q3ui", "libq3ui.so", "baseq3/uix86_64.so"),
-    ("q3game-mp", "libq3game_mp.so", "missionpack/qagamex86_64.so"),
-    ("q3cgame-mp", "libq3cgame_mp.so", "missionpack/cgamex86_64.so"),
-    ("q3ui-mp", "libq3ui_mp.so", "missionpack/uix86_64.so"),
+];
+
+/// The game modules older dists had as .so files, under build/DIR
+const OLD_MODULES: &[&str] = &[
+    "baseq3/qagamex86_64.so",
+    "baseq3/cgamex86_64.so",
+    "baseq3/uix86_64.so",
+    "missionpack/qagamex86_64.so",
+    "missionpack/cgamex86_64.so",
+    "missionpack/uix86_64.so",
 ];
 
 fn usage() -> ! {
@@ -149,6 +155,13 @@ fn dist(args: Vec<String>) {
         let _ = std::fs::remove_file(&to);
         std::fs::copy(&from, &to).unwrap_or_else(|e| fail(&format!("{} -> {}: {e}", from.display(), to.display())));
         eprintln!("xtask: {}", to.display());
+    }
+    for old in OLD_MODULES {
+        let p = out.join(old);
+        if std::fs::remove_file(&p).is_ok() {
+            eprintln!("xtask: removed {} (the modules are linked in)", p.display());
+            let _ = std::fs::remove_dir(p.parent().unwrap());
+        }
     }
 }
 

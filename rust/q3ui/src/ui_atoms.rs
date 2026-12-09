@@ -10,6 +10,10 @@ pub static mut m_entersound: qboolean = 0; // after a frame, so caching won't di
 
 // these are here so the functions in q_shared.c can link
 // (#ifndef UI_HARD_LINKED; Rust calls them as ui_local_h's Com_Error ...)
+// q_shared.h's Com_Error and Com_Printf, which the module defines for
+// q3bg's bg_misc.c: C variadic entry points (q3shared::variadic!'s const
+// form), the module's own (no C symbols)
+pub use variadics::{Com_Error, Com_Printf};
 mod variadics {
     use super::*;
 
@@ -20,10 +24,7 @@ mod variadics {
 
         trap_Error(va(c!("%s"), text.as_ptr()));
     }
-    #[cfg(not(feature = "test-api"))]
-    q3shared::variadic!(Com_Error / 2 => com_error);
-    #[cfg(all(feature = "test-api", module = "q3ui"))]
-    q3shared::variadic!(q3ui_Com_Error / 2 => com_error);
+    q3shared::variadic!(pub const Com_Error / 2 => com_error: unsafe extern "C" fn(c_int, *const c_char, ...) -> !);
 
     unsafe extern "C" fn com_printf(msg: *const c_char, argptr: VaList) {
         let mut text = [0 as c_char; 1024];
@@ -32,10 +33,7 @@ mod variadics {
 
         trap_Print(va(c!("%s"), text.as_ptr()));
     }
-    #[cfg(not(feature = "test-api"))]
-    q3shared::variadic!(Com_Printf / 1 => com_printf);
-    #[cfg(all(feature = "test-api", module = "q3ui"))]
-    q3shared::variadic!(q3ui_Com_Printf / 1 => com_printf);
+    q3shared::variadic!(pub const Com_Printf / 1 => com_printf: unsafe extern "C" fn(*const c_char, ...));
 }
 
 /*

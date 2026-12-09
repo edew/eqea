@@ -13,15 +13,14 @@
 //! - A C function with external linkage is `pub unsafe extern "C" fn` with
 //!   the C's name and signature; a `static` C function is a private
 //!   `unsafe fn`. Globals with external linkage are `pub static mut`.
-//!   Nothing is `#[no_mangle]` but dllEntry and vmMain (the engine dlsyms
-//!   them; not with feature test-api): the comparison tests (rust/q3ref-cgame)
-//!   link the module and take what they call by path, so rustc's dead-code
-//!   lint sees the rest.
+//!   Nothing is `#[no_mangle]`: the engine (qcommon's VM_Create) and the
+//!   comparison tests (rust/q3ref-cgame) link the module and take what they
+//!   call by path (dllEntry and vmMain from the crate root), so rustc's
+//!   dead-code lint sees the rest.
 //! - A variadic function defined here (CG_Printf, ...) is defined with
-//!   `q3shared::variadic!` inside a private submodule, under a name unique
-//!   to the crate (`q3cgame_CG_Printf`, cfg(module)) that its `extern "C"`
-//!   declaration links to, so both variants link into one test (and, later,
-//!   the engine).
+//!   `q3shared::variadic!`'s const form inside a submodule: a constant C
+//!   function pointer, no C symbol, so both variants and the engine link
+//!   into one executable.
 //! - Vectors are raw pointers (`*mut vec_t`), as in C: the macros of
 //!   q_shared.h (VectorCopy, DotProduct, ...) are functions on pointers.
 //! - bg_misc.c, bg_pmove.c and bg_slidemove.c are the ports in rust/q3bg,

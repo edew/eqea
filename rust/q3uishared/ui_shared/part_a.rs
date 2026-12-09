@@ -303,17 +303,11 @@ unsafe extern "C" fn pc_source_error_v(handle: c_int, format: *const c_char, arg
 // *format, ...)`), in a submodule so its Rust name stays free for the
 // declaration below, through which the Rust callers call them.
 mod ui_shared_variadics {
-    #[cfg(module = "q3cgame_mp")]
-    q3shared::variadic!(q3cgame_mp_PC_SourceError / 2 => super::pc_source_error_v);
-    #[cfg(module = "q3ui_mp")]
-    q3shared::variadic!(q3ui_mp_PC_SourceError / 2 => super::pc_source_error_v);
+    use super::*;
+    q3shared::variadic!(pub const PC_SourceError / 2 => super::pc_source_error_v: unsafe extern "C" fn(c_int, *const c_char, ...));
 }
 
-unsafe extern "C" {
-    #[cfg_attr(module = "q3cgame_mp", link_name = "q3cgame_mp_PC_SourceError")]
-    #[cfg_attr(module = "q3ui_mp", link_name = "q3ui_mp_PC_SourceError")]
-    pub fn PC_SourceError(handle: c_int, format: *const c_char, ...);
-}
+pub use ui_shared_variadics::PC_SourceError;
 
 /*
 =================

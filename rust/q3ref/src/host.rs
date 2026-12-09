@@ -15,7 +15,7 @@
 
 use std::ffi::{c_char, c_int, c_uint, c_void, CStr};
 
-use q3host::{Client, Devices, DrawPoly, Host, Platform, Server, SyscallFn, VmMainFn};
+use q3host::{Client, Devices, DrawPoly, Host, Platform, Server};
 use q3types::{cvar_t, fileHandle_t, msg_t, netadr_t, sysEvent_t};
 
 extern "C" {
@@ -37,13 +37,6 @@ extern "C" {
     // shim_rust.c: platform_stubs.h's and listfiles.c's, the port's copies
     fn rust_Sys_SendPacket(length: c_int, data: *const c_void, to: netadr_t);
     fn rust_Sys_StringToAdr(s: *const c_char, a: *mut netadr_t) -> c_int;
-    fn rust_Sys_LoadDll(
-        name: *const c_char,
-        fqpath: *mut c_char,
-        entry_point: *mut VmMainFn,
-        systemcalls: SyscallFn,
-    ) -> *mut c_void;
-    fn rust_Sys_UnloadDll(handle: *mut c_void);
     fn rust_Sys_ListFiles(
         directory: *const c_char,
         extension: *const c_char,
@@ -136,18 +129,6 @@ impl Platform for TestHost {
         unimplemented!("Sys_GetClipboardData in qcommon's tests")
     }
     unsafe fn begin_profiling(&self) {}
-    unsafe fn load_dll(
-        &self,
-        name: *const c_char,
-        fqpath: *mut c_char,
-        entry_point: *mut VmMainFn,
-        systemcalls: SyscallFn,
-    ) -> *mut c_void {
-        rust_Sys_LoadDll(name, fqpath, entry_point, systemcalls)
-    }
-    unsafe fn unload_dll(&self, handle: *mut c_void) {
-        rust_Sys_UnloadDll(handle)
-    }
 }
 
 impl Client for TestHost {

@@ -58,11 +58,10 @@ macro_rules! FOFS {
     };
 }
 
+// PrintMsg, a C variadic, is defined below (mod def)
+use def::PrintMsg;
+
 extern "C" {
-    // PrintMsg is defined below (mod def); Rust calls it through this.
-    #[cfg_attr(module = "q3game", link_name = "q3game_PrintMsg")]
-    #[cfg_attr(module = "q3game_mp", link_name = "q3game_mp_PrintMsg")]
-    fn PrintMsg(ent: *mut gentity_t, fmt: *const c_char, ...);
     // TeamplayInfoMessage sorts with libc's qsort, as the C.
     fn qsort(base: *mut c_void, nmemb: usize, size: usize, compar: Option<unsafe extern "C" fn(*const c_void, *const c_void) -> c_int>);
 }
@@ -134,10 +133,8 @@ unsafe extern "C" fn PrintMsg_v(ent: *mut gentity_t, fmt: *const c_char, ap: VaL
 }
 
 mod def {
-    #[cfg(module = "q3game")]
-    q3shared::variadic!(q3game_PrintMsg / 2 => super::PrintMsg_v);
-    #[cfg(module = "q3game_mp")]
-    q3shared::variadic!(q3game_mp_PrintMsg / 2 => super::PrintMsg_v);
+    use super::*;
+    q3shared::variadic!(pub const PrintMsg / 2 => super::PrintMsg_v: unsafe extern "C" fn(*mut gentity_t, *const c_char, ...));
 }
 
 /*

@@ -177,6 +177,13 @@ const EMPTY_HANDLE: FileHandleData = FileHandleData {
 };
 
 static mut fs_gamedir: [c_char; MAX_OSPATH] = [0; MAX_OSPATH];
+
+/// fs_gamedir: the game directory written to (fs_game's, else the base
+/// game's), which VM_Create picks a native module by as id's Sys_LoadDll
+/// did through FS_BuildOSPath
+pub(crate) fn game_dir() -> *const c_char {
+    (&raw const fs_gamedir) as *const c_char
+}
 static mut fs_debug: *mut cvar_t = null_mut();
 static mut fs_homepath: *mut cvar_t = null_mut();
 static mut fs_basepath: *mut cvar_t = null_mut();

@@ -302,7 +302,8 @@ unsafe fn init() {
     }
 
     sup_on_error = Some(on_error);
-    sup_native_game = 1;
+    // the game: support.c's fake module, linked in as the native qagame
+    qcommon::host::install_modules(&FAKE_GAME);
     set_cvar("vm_game", "0");
     // the C server first, then the port (its commands are then
     // registered twice: register_commands puts the side's in)
@@ -314,6 +315,43 @@ unsafe fn init() {
         Some(Box::leak(Box::new(q3botlib::c_abi::CBotLib(sup_fake_export as *const botlib_export_t))));
     q3ref_server::take_output();
 }
+
+/// support.c's fake game module (fake_vmMain, which logs each call) as the
+/// native qagame VM_Create runs for `vm_game 0`
+static FAKE_GAME: [qcommon::host::NativeModule; 1] = [qcommon::host::NativeModule {
+    name: "qagame",
+    game: "baseq3",
+    dll_entry: fake_dll_entry,
+    vm_main: fake_vm_main,
+    reset: fake_reset,
+}];
+
+unsafe extern "C" fn fake_dll_entry(syscall: Option<qcommon::host::SyscallFn>) {
+    sup_set_game_syscall(syscall.map_or(null_mut(), |f| f as *mut c_void));
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe extern "C" fn fake_vm_main(
+    command: c_int,
+    a0: c_int,
+    a1: c_int,
+    a2: c_int,
+    a3: c_int,
+    a4: c_int,
+    a5: c_int,
+    a6: c_int,
+    a7: c_int,
+    a8: c_int,
+    a9: c_int,
+    a10: c_int,
+    a11: c_int,
+) -> isize {
+    let f: qcommon::host::ModuleMainFn = std::mem::transmute(sup_vmMain());
+    f(command, a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11)
+}
+
+/// (its state is the test's: nothing to put back)
+unsafe fn fake_reset() {}
 
 /// Takes the test lock (poison-tolerant) and does the one-time setup.
 pub fn setup() -> MutexGuard<'static, ()> {

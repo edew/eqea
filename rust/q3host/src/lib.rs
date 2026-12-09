@@ -2,6 +2,9 @@
 //! platform layer, the client, the server, the client's devices and the
 //! renderer, as Rust traits. The executable installs its implementations
 //! once at start, before Com_Init ([`install`]); a test installs its own.
+//! The game modules it links (qagame, cgame, ui for baseq3 and missionpack:
+//! what id dlopened as `<name>x86_64.so`) are installed the same way
+//! ([`install_modules`]) and VM_Create runs them for `vm_<module> 0`.
 //!
 //! In the C these were plain function calls resolved by the linker:
 //! quake3 linked the client, q3ded null_client.c in its place, and
@@ -28,9 +31,6 @@ use std::sync::atomic::{AtomicPtr, Ordering};
 
 use q3types::{fileHandle_t, glconfig_t, msg_t, netadr_t, pc_token_t, refexport_t, refimport_t, sysEvent_t};
 
-/// A native module's vmMain, `intptr_t vmMain(int command, ...)` (vm_t's
-/// entryPoint)
-pub type VmMainFn = Option<unsafe extern "C" fn(c_int, ...) -> isize>;
 /// The engine's system call dispatcher a native module gets,
 /// `intptr_t syscall(intptr_t arg, ...)`
 pub type SyscallFn = unsafe extern "C" fn(isize, ...) -> isize;
@@ -89,17 +89,6 @@ pub trait Platform: Sync {
     unsafe fn get_clipboard_data(&self) -> *mut c_char;
     /// Sys_BeginProfiling
     unsafe fn begin_profiling(&self);
-    /// Sys_LoadDll: a native module's handle (NULL if there is none), its
-    /// vmMain in `*entry_point`
-    unsafe fn load_dll(
-        &self,
-        name: *const c_char,
-        fqpath: *mut c_char,
-        entry_point: *mut VmMainFn,
-        systemcalls: SyscallFn,
-    ) -> *mut c_void;
-    /// Sys_UnloadDll
-    unsafe fn unload_dll(&self, handle: *mut c_void);
 }
 
 /// The client (cl_*.c and what qcommon.h declares of the console, keys,
@@ -242,6 +231,55 @@ static HOST: AtomicPtr<Host> = AtomicPtr::new(null_mut());
 /// Com_Init, in an executable; a test may install another between tests.
 pub fn install(host: &'static Host) {
     HOST.store(host as *const Host as *mut Host, Ordering::Release);
+}
+
+/// A game module's dllEntry: takes the engine's system call dispatcher
+pub type DllEntryFn = unsafe extern "C" fn(Option<SyscallFn>);
+/// A game module's vmMain as the Rust modules define it: the command and
+/// twelve arguments (VM_Call passes thirteen ints)
+pub type ModuleMainFn = unsafe extern "C" fn(
+    c_int,
+    c_int,
+    c_int,
+    c_int,
+    c_int,
+    c_int,
+    c_int,
+    c_int,
+    c_int,
+    c_int,
+    c_int,
+    c_int,
+    c_int,
+) -> isize;
+
+/// A game module linked into the executable: what VM_Create runs for
+/// `vm_<module> 0` (native) where id's dlopened `<name>x86_64.so` from the
+/// game directory.
+pub struct NativeModule {
+    /// VM_Create's module name: "qagame", "cgame" or "ui"
+    pub name: &'static str,
+    /// The game directory whose .so it stands for: "baseq3" or "missionpack"
+    pub game: &'static str,
+    pub dll_entry: DllEntryFn,
+    pub vm_main: ModuleMainFn,
+    /// Puts the module's globals back to their values at startup, as id's
+    /// dlclose and the next dlopen did: VM_Create calls it before dllEntry
+    pub reset: unsafe fn(),
+}
+
+static MODULES: std::sync::RwLock<&'static [NativeModule]> = std::sync::RwLock::new(&[]);
+
+/// Installs the game modules the executable links (none by default: then
+/// every module is a QVM). Once, before Com_Init; a test may install others.
+pub fn install_modules(modules: &'static [NativeModule]) {
+    *MODULES.write().unwrap_or_else(|e| e.into_inner()) = modules;
+}
+
+/// The linked module `name` ("qagame", "cgame", "ui") for game directory
+/// `game`, if there is one
+pub fn native_module(name: &str, game: &str) -> Option<&'static NativeModule> {
+    MODULES.read().unwrap_or_else(|e| e.into_inner()).iter().find(|m| m.name == name && m.game == game)
 }
 
 /// The installed host, if any

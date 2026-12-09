@@ -25,14 +25,10 @@
 
 use super::*;
 
-unsafe extern "C" {
-    #[cfg_attr(module = "q3cgame", link_name = "q3cgame_CG_Printf")]
-    #[cfg_attr(module = "q3cgame_mp", link_name = "q3cgame_mp_CG_Printf")]
-    pub fn CG_Printf(msg: *const c_char, ...);
-    #[cfg_attr(module = "q3cgame", link_name = "q3cgame_CG_Error")]
-    #[cfg_attr(module = "q3cgame_mp", link_name = "q3cgame_mp_CG_Error")]
-    pub fn CG_Error(msg: *const c_char, ...);
-}
+// CG_Printf, CG_Error, and q_shared.h's Com_Error and Com_Printf, which
+// the module defines for q3bg's bg_*.c: C variadic entry points (mod def,
+// q3shared::variadic!'s const form), the module's own (no C symbols)
+pub use def::{CG_Error, CG_Printf, Com_Error, Com_Printf};
 
 /// `#ifdef MISSIONPACK a #else b #endif` for an expression
 #[cfg(missionpack)]
@@ -54,7 +50,7 @@ pub static mut cgDC: displayContextDef_t = unsafe { std::mem::zeroed() };
 pub static mut forceModelModificationCount: c_int = -1;
 
 /// vmMain: this is the only way control passes into the module.
-#[cfg_attr(not(feature = "test-api"), no_mangle)] // the engine dlsyms it; the tests (test-api) call it by path
+// the engine reaches it through the crate root (VM_Create's static modules)
 pub unsafe extern "C" fn vmMain(
     command: c_int, arg0: c_int, arg1: c_int, arg2: c_int, _arg3: c_int, _arg4: c_int, _arg5: c_int,
     _arg6: c_int, _arg7: c_int, _arg8: c_int, _arg9: c_int, _arg10: c_int, _arg11: c_int,
@@ -437,10 +433,7 @@ mod def {
 
         trap_Print(text.as_ptr());
     }
-    #[cfg(module = "q3cgame")]
-    q3shared::variadic!(q3cgame_CG_Printf / 1 => cg_printf);
-    #[cfg(module = "q3cgame_mp")]
-    q3shared::variadic!(q3cgame_mp_CG_Printf / 1 => cg_printf);
+    q3shared::variadic!(pub const CG_Printf / 1 => cg_printf: unsafe extern "C" fn(*const c_char, ...));
 
     unsafe extern "C" fn cg_error(msg: *const c_char, argptr: VaList) {
         let mut text = [0 as c_char; 1024];
@@ -449,10 +442,7 @@ mod def {
 
         trap_Error(text.as_ptr());
     }
-    #[cfg(module = "q3cgame")]
-    q3shared::variadic!(q3cgame_CG_Error / 1 => cg_error);
-    #[cfg(module = "q3cgame_mp")]
-    q3shared::variadic!(q3cgame_mp_CG_Error / 1 => cg_error);
+    q3shared::variadic!(pub const CG_Error / 1 => cg_error: unsafe extern "C" fn(*const c_char, ...));
 
     // #ifndef CGAME_HARD_LINKED
     // this is only here so the functions in q_shared.c and bg_*.c can link (FIXME)
@@ -464,12 +454,7 @@ mod def {
 
         super::CG_Error(c!("%s"), text.as_ptr());
     }
-    #[cfg(not(feature = "test-api"))]
-    q3shared::variadic!(Com_Error / 2 => com_error);
-    #[cfg(all(feature = "test-api", module = "q3cgame"))]
-    q3shared::variadic!(q3cgame_Com_Error / 2 => com_error);
-    #[cfg(all(feature = "test-api", module = "q3cgame_mp"))]
-    q3shared::variadic!(q3cgame_mp_Com_Error / 2 => com_error);
+    q3shared::variadic!(pub const Com_Error / 2 => com_error: unsafe extern "C" fn(c_int, *const c_char, ...) -> !);
 
     unsafe extern "C" fn com_printf(msg: *const c_char, argptr: VaList) {
         let mut text = [0 as c_char; 1024];
@@ -478,12 +463,7 @@ mod def {
 
         super::CG_Printf(c!("%s"), text.as_ptr());
     }
-    #[cfg(not(feature = "test-api"))]
-    q3shared::variadic!(Com_Printf / 1 => com_printf);
-    #[cfg(all(feature = "test-api", module = "q3cgame"))]
-    q3shared::variadic!(q3cgame_Com_Printf / 1 => com_printf);
-    #[cfg(all(feature = "test-api", module = "q3cgame_mp"))]
-    q3shared::variadic!(q3cgame_mp_Com_Printf / 1 => com_printf);
+    q3shared::variadic!(pub const Com_Printf / 1 => com_printf: unsafe extern "C" fn(*const c_char, ...));
 }
 
 /// CG_Argv
@@ -1750,8 +1730,8 @@ mod mp {
         //cgDC.getBindingBuf = &trap_Key_GetBindingBuf;
         //cgDC.keynumToStringBuf = &trap_Key_KeynumToStringBuf;
         //cgDC.executeText = &trap_Cmd_ExecuteText;
-        cgDC.Error = Some(std::mem::transmute(q_shared_h::Com_Error as unsafe extern "C" fn(c_int, *const c_char, ...) -> !));
-        cgDC.Print = Some(q_shared_h::Com_Printf);
+        cgDC.Error = Some(std::mem::transmute(Com_Error as unsafe extern "C" fn(c_int, *const c_char, ...) -> !));
+        cgDC.Print = Some(Com_Printf);
         cgDC.ownerDrawWidth = Some(CG_OwnerDrawWidth);
         //cgDC.Pause = &CG_Pause;
         cgDC.registerSound = Some(trap_S_RegisterSound);

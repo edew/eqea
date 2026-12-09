@@ -12,6 +12,10 @@ pub mod cgame;
 #[cfg(not(feature = "test-api"))]
 #[path = "../../q3cgame/src/cgame/mod.rs"]
 mod cgame;
+// The entry points: the engine links the module and calls these (qcommon's
+// VM_Create, a static module per game; no C symbols, so every module links
+// into one executable).
+pub use cgame::{cg_main::vmMain, cg_syscalls::dllEntry};
 // The header modules, for the layout tests (rust/q3ref-cgame); the rest
 // is the module's own, reached by the engine through vmMain and dllEntry.
 pub use cgame::{

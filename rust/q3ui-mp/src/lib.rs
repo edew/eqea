@@ -1,5 +1,5 @@
-//! The missionpack (Team Arena) user interface module, loaded by the engine
-//! with `vm_ui 0` as missionpack/uix86_64.so, ported from code/ui (all of
+//! The missionpack (Team Arena) user interface module, linked into quake3
+//! and run with `vm_ui 0` (id's missionpack/uix86_64.so), ported from code/ui (all of
 //! it; no C is left in the module).
 //!
 //! Conventions (as rust/q3ui's; see rust/PORTING.md for the general rules):
@@ -8,16 +8,16 @@
 //!   module starts with `use super::*;`: this file re-exports every module
 //!   inside the crate, so the C's global names resolve as they do in C.
 //! - A C function with external linkage is `pub unsafe extern "C" fn` with
-//!   the C's name and signature (`#[no_mangle]` only on dllEntry and vmMain,
-//!   and not with feature test-api, so rustc's dead-code lint sees the
+//!   the C's name and signature (nothing `#[no_mangle]`: the engine calls
+//!   dllEntry and vmMain by path, so rustc's dead-code lint sees the
 //!   rest); a `static` C function is a private `unsafe fn`. Globals
 //!   with external linkage are `pub static mut`; a `static`
 //!   global is a private `static mut` with the C's name, a function's
 //!   static stays inside the function (the lockstep test finds them by
 //!   their path, `<file>::<name>` / `<file>::<function>::<name>`).
 //! - A variadic function defined here (Com_Printf, ...) is defined with
-//!   `q3shared::variadic!` inside a private submodule, and Rust calls it
-//!   through the header's `extern "C"` declaration, which stays.
+//!   `q3shared::variadic!`'s const form inside a private submodule: a
+//!   constant C function pointer, no C symbol.
 //! - Shared sources, by `#[path]`: q_shared.h, bg_public.h, bg_misc.c from
 //!   rust/q3bg; ui_public.h and ui_syscalls.c (the same C files q3_ui is
 //!   built with) from rust/q3ui; tr_types.h and keycodes.h (with q3_ui and
@@ -123,10 +123,8 @@ module! {
 }
 pub use c_div::{c_div, c_rem};
 
-/// What the comparison tests (rust/q3ref-ui) reach by path (feature
-/// test-api, which also leaves vmMain and dllEntry unexported).
-#[cfg(feature = "test-api")]
-pub mod test_api {
-    pub use crate::ui_main::vmMain;
-    pub use crate::ui_syscalls::dllEntry;
-}
+// The entry points: the engine links the module and calls these (qcommon's
+// VM_Create, a static module per game; no C symbols, so every module links
+// into one executable).
+pub use ui_main::vmMain;
+pub use ui_syscalls::dllEntry;

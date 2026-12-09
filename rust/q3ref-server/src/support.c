@@ -5,8 +5,9 @@
    Rust server can be run one after the other and their output compared.
 
    - The platform: Sys_Print appends to the buffer; Sys_SendPacket prints
-     the packet; the clock is a value the test sets (sup_msec); Sys_LoadDll
-     hands out the fake game module below when sup_native_game is set;
+     the packet; the clock is a value the test sets (sup_msec); the fake game
+     module below is the native qagame the test installs (q3host's
+     registry: sup_vmMain, sup_set_game_syscall);
      Sys_IsLANAddress is a fixed rule (loopback, 10/8, 192.168/16, 127/8).
    - Errors: Com_Error (qcommon's) ends in CL_FlushMemory for ERR_DROP and in
      Sys_Error for ERR_FATAL; both call the test's sup_on_error hook, which
@@ -339,7 +340,6 @@ const int sup_client_size = SUP_CLIENT_SIZE;
 const char *sup_deny[MAX_CLIENTS];
 intptr_t sup_console_command_ret;
 /* when set, every vmMain call is logged with the console arguments too */
-int sup_native_game;
 
 static intptr_t ( QDECL *sup_syscall )( intptr_t, ... );
 
@@ -384,21 +384,6 @@ void sup_set_game_syscall( intptr_t ( QDECL *syscall )( intptr_t, ... ) ) {
 	sup_syscall = syscall;
 }
 
-void *Sys_LoadDll( const char *name, char *fqpath, intptr_t ( **entryPoint )( int, ... ),
-	intptr_t ( *systemcalls )( intptr_t, ... ) ) {
-	sup_printf( "[Sys_LoadDll %s]\n", name );
-	if ( !sup_native_game ) {
-		return NULL;
-	}
-	*entryPoint = sup_vmMain();
-	sup_syscall = systemcalls;
-	strcpy( fqpath, name );
-	return (void *)sup_gentities;
-}
-
-void Sys_UnloadDll( void *dllHandle ) {
-	sup_append( "[Sys_UnloadDll]\n" );
-}
 
 /* ---- the client (null_client.c's part, and what common.c calls) ---- */
 

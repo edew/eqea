@@ -1,6 +1,7 @@
 //! unix_main.c: the entry point, the tty console (line editing and
-//! history), the system error and print paths, native module loading
-//! (Sys_LoadDll), the background file streaming stubs and the event queue.
+//! history), the system error and print paths, the background file
+//! streaming stubs and the event queue. (No Sys_LoadDll/Sys_UnloadDll: the
+//! native game modules are linked into the executable, qcommon's VM_Create.)
 //!
 //! `main` is exported only with the `main` feature (the test harness has its
 //! own); [`sys_main`] is its body.
@@ -26,7 +27,7 @@
 //!   `vsnprintf` truncates at 1023 characters.
 
 use std::ffi::{c_char, c_int, c_void};
-use std::ptr::{addr_of, addr_of_mut, null, null_mut};
+use std::ptr::{addr_of, addr_of_mut, null_mut};
 
 use q3shared::variadic::VaList;
 
@@ -34,7 +35,7 @@ use crate::engine::*;
 use crate::linux_signals::InitSig;
 use crate::sys::*;
 use crate::unix_net::{NET_Init, Sys_GetPacket};
-use crate::unix_shared::{Sys_Cwd, Sys_GetCurrentUser, Sys_Milliseconds};
+use crate::unix_shared::{Sys_GetCurrentUser, Sys_Milliseconds};
 
 /// `FNDELAY` (O_NDELAY, which is O_NONBLOCK on Linux)
 const FNDELAY: c_int = libc::O_NDELAY;
@@ -482,129 +483,6 @@ pub unsafe fn Sys_ConsoleInput() -> *mut c_char {
 }
 
 /*****************************************************************************/
-
-pub unsafe extern "C" fn Sys_UnloadDll(dllHandle: *mut c_void) {
-    // bk001206 - verbose error reporting
-    if dllHandle.is_null() {
-        Com_Printf(c"Sys_UnloadDll(NULL)\n".as_ptr());
-        return;
-    }
-    libc::dlclose(dllHandle);
-    let err = libc::dlerror();
-    if !err.is_null() {
-        Com_Printf(c"Sys_UnloadGame failed on dlclose: \"%s\"!\n".as_ptr(), err);
-    }
-}
-
-/// The game modules' entry point, `intptr_t vmMain(int, ...)`
-pub type VmMainFn = Option<unsafe extern "C" fn(c_int, ...) -> isize>;
-/// The engine's system call dispatcher, `intptr_t syscall(intptr_t, ...)`
-pub type SyscallFn = Option<unsafe extern "C" fn(isize, ...) -> isize>;
-
-/// Used to load a development dll instead of a virtual machine
-/// TTimo:
-/// changed the load procedure to match VFS logic, and allow developer use
-/// #1 look down current path
-/// #2 look in fs_homepath
-/// #3 look in fs_basepath
-pub unsafe extern "C" fn Sys_LoadDll(
-    name: *const c_char,
-    fqpath: *mut c_char,
-    entryPoint: *mut VmMainFn,
-    systemcalls: SyscallFn,
-) -> *mut c_void {
-    let mut libHandle: *mut c_void;
-    let dllEntry: Option<unsafe extern "C" fn(SyscallFn)>;
-    let mut curpath = [0 as c_char; MAX_OSPATH as usize];
-    let mut fname = [0 as c_char; MAX_OSPATH as usize];
-    let mut fn_: *mut c_char;
-    let err: *const c_char;
-
-    *fqpath = 0;
-
-    // bk001206 - let's have some paranoia
-    c_assert(!name.is_null(), "name");
-
-    libc::getcwd(curpath.as_mut_ptr(), curpath.len());
-    libc::snprintf(fname.as_mut_ptr(), fname.len(), c"%sx86_64.so".as_ptr(), name);
-
-    // bk001129 - was RTLD_LAZY
-    const Q_RTLD: c_int = libc::RTLD_NOW;
-
-    let pwdpath = Sys_Cwd();
-    let basepath = Cvar_VariableString(c"fs_basepath".as_ptr());
-    let homepath = Cvar_VariableString(c"fs_homepath".as_ptr());
-    let gamedir = Cvar_VariableString(c"fs_game".as_ptr());
-
-    // pwdpath
-    fn_ = FS_BuildOSPath(pwdpath, gamedir, fname.as_ptr());
-    Com_Printf(c"Sys_LoadDll(%s)... \n".as_ptr(), fn_);
-    libHandle = libc::dlopen(fn_, Q_RTLD);
-
-    if libHandle.is_null() {
-        Com_Printf(c"Sys_LoadDll(%s) failed:\n\"%s\"\n".as_ptr(), fn_, libc::dlerror());
-        // fs_homepath
-        fn_ = FS_BuildOSPath(homepath, gamedir, fname.as_ptr());
-        Com_Printf(c"Sys_LoadDll(%s)... \n".as_ptr(), fn_);
-        libHandle = libc::dlopen(fn_, Q_RTLD);
-
-        if libHandle.is_null() {
-            Com_Printf(c"Sys_LoadDll(%s) failed:\n\"%s\"\n".as_ptr(), fn_, libc::dlerror());
-            // fs_basepath
-            fn_ = FS_BuildOSPath(basepath, gamedir, fname.as_ptr());
-            Com_Printf(c"Sys_LoadDll(%s)... \n".as_ptr(), fn_);
-            libHandle = libc::dlopen(fn_, Q_RTLD);
-
-            if libHandle.is_null() {
-                if cfg!(debug_assertions) {
-                    // bk001206 - in debug abort on failure
-                    Com_Error(ERR_FATAL, c"Sys_LoadDll(%s) failed dlopen() completely!\n".as_ptr(), name);
-                } else {
-                    Com_Printf(c"Sys_LoadDll(%s) failed dlopen() completely!\n".as_ptr(), name);
-                }
-                return null_mut();
-            } else {
-                Com_Printf(c"Sys_LoadDll(%s): succeeded ...\n".as_ptr(), fn_);
-            }
-        } else {
-            Com_Printf(c"Sys_LoadDll(%s): succeeded ...\n".as_ptr(), fn_);
-        }
-    } else {
-        Com_Printf(c"Sys_LoadDll(%s): succeeded ...\n".as_ptr(), fn_);
-    }
-
-    dllEntry = std::mem::transmute::<*mut c_void, Option<unsafe extern "C" fn(SyscallFn)>>(libc::dlsym(
-        libHandle,
-        c"dllEntry".as_ptr(),
-    ));
-    *entryPoint = std::mem::transmute::<*mut c_void, VmMainFn>(libc::dlsym(libHandle, c"vmMain".as_ptr()));
-    if (*entryPoint).is_none() || dllEntry.is_none() {
-        let err0 = libc::dlerror();
-        if cfg!(debug_assertions) {
-            // bk001206 - in debug abort on failure
-            Com_Error(ERR_FATAL, c"Sys_LoadDll(%s) failed dlsym(vmMain):\n\"%s\" !\n".as_ptr(), name, err0);
-        } else {
-            Com_Printf(c"Sys_LoadDll(%s) failed dlsym(vmMain):\n\"%s\" !\n".as_ptr(), name, err0);
-        }
-        libc::dlclose(libHandle);
-        err = libc::dlerror();
-        if !err.is_null() {
-            Com_Printf(c"Sys_LoadDll(%s) failed dlcose:\n\"%s\"\n".as_ptr(), name, err);
-        }
-        return null_mut();
-    }
-    Com_Printf(
-        c"Sys_LoadDll(%s) found **vmMain** at  %p  \n".as_ptr(),
-        name,
-        (*entryPoint).map_or(null(), |f| f as *const c_void),
-    ); // bk001212
-    (dllEntry.unwrap())(systemcalls);
-    Com_Printf(c"Sys_LoadDll(%s) succeeded!\n".as_ptr(), name);
-    if !libHandle.is_null() {
-        Q_strncpyz(fqpath, fn_, MAX_QPATH as c_int); // added 7/20/02 by T.Ray
-    }
-    libHandle
-}
 
 /*
 ========================================================================

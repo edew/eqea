@@ -1100,7 +1100,7 @@ fn lockstep_mp() {
         let rmod = if q3ref_ui::c_against_c() {
             Native::load("rust", q3ref_ui::c_module_path())
         } else {
-            use q3ui_mp::test_api as r;
+            use q3ui_mp as r;
             // a constant the code folds, so the linker would leave it out
             std::hint::black_box(&raw const q3ui_mp::bg_misc::bg_numItems);
             Native::rust("rust", "q3ui_mp", std::mem::transmute(r::vmMain as *const ()), std::mem::transmute(r::dllEntry as *const ()), &cmod)

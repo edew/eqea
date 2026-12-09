@@ -139,11 +139,6 @@ void Sys_ShowIP( void ) {
 	shim_log( "[Sys_ShowIP]\n" );
 }
 
-void *Sys_LoadDll( const char *name, char *fqpath, intptr_t ( **entryPoint )( int, ... ),
-	intptr_t ( *systemcalls )( intptr_t, ... ) ) {
-	return NULL;
-}
-void Sys_UnloadDll( void *dllHandle ) { }
 
 /* the C's stream calls (cl_cin.c, snd_dma.c), as on Unix: no-ops and
    FS_Read; the port calls FS_Read itself */

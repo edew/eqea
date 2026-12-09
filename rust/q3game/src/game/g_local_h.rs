@@ -424,15 +424,8 @@ pub struct bot_settings_s {
 }
 ///bot settings
 pub type bot_settings_t = bot_settings_s;
-unsafe extern "C" {
-    // g_main.c's variadic printers, defined with q3shared::variadic!
-    #[cfg_attr(module = "q3game", link_name = "q3game_G_LogPrintf")]
-    #[cfg_attr(module = "q3game_mp", link_name = "q3game_mp_G_LogPrintf")]
-    pub fn G_LogPrintf(fmt: *const c_char, ...);
-    #[cfg_attr(module = "q3game", link_name = "q3game_G_Printf")]
-    #[cfg_attr(module = "q3game_mp", link_name = "q3game_mp_G_Printf")]
-    pub fn G_Printf(fmt: *const c_char, ...);
-    #[cfg_attr(module = "q3game", link_name = "q3game_G_Error")]
-    #[cfg_attr(module = "q3game_mp", link_name = "q3game_mp_G_Error")]
-    pub fn G_Error(fmt: *const c_char, ...);
-}
+// g_main.c's variadic printers, and q_shared.h's Com_Error and Com_Printf,
+// which the module defines for the bg_*.c ports: C variadic entry points
+// (q3shared::variadic!'s const form), the module's own (each module linked
+// into the engine has its own: no C symbols)
+pub use super::g_main::def::{Com_Error, Com_Printf, G_Error, G_LogPrintf, G_Printf};

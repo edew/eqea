@@ -8,7 +8,7 @@
 
 use std::ffi::{c_char, c_int, c_void};
 
-use qcommon::host::{Client, Devices, DrawPoly, Host, Platform, Renderer, Server, SyscallFn, VmMainFn};
+use qcommon::host::{Client, Devices, DrawPoly, Host, Platform, Renderer, Server};
 use qcommon::sys::{botlib_export_t, glconfig_t, msg_t, netadr_t, pc_token_t, refexport_t, refimport_t, sysEvent_t};
 
 extern "C" {
@@ -24,9 +24,6 @@ extern "C" {
     fn Sys_StringToAdr(s: *const c_char, a: *mut netadr_t) -> c_int;
     fn Sys_IsLANAddress(adr: netadr_t) -> c_int;
     fn Sys_ShowIP();
-    fn Sys_LoadDll(name: *const c_char, fqpath: *mut c_char, entry_point: *mut VmMainFn, systemcalls: SyscallFn)
-        -> *mut c_void;
-    fn Sys_UnloadDll(handle: *mut c_void);
     fn Sys_GetClipboardData() -> *mut c_char;
     fn Sys_BeginProfiling();
     fn Sys_SnapVector(v: *mut f32);
@@ -138,18 +135,6 @@ impl Platform for Shim {
     }
     unsafe fn begin_profiling(&self) {
         Sys_BeginProfiling()
-    }
-    unsafe fn load_dll(
-        &self,
-        name: *const c_char,
-        fqpath: *mut c_char,
-        entry_point: *mut VmMainFn,
-        systemcalls: SyscallFn,
-    ) -> *mut c_void {
-        Sys_LoadDll(name, fqpath, entry_point, systemcalls)
-    }
-    unsafe fn unload_dll(&self, handle: *mut c_void) {
-        Sys_UnloadDll(handle)
     }
 }
 

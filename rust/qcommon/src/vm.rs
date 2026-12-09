@@ -19,7 +19,7 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 #![allow(non_snake_case, non_upper_case_globals, non_camel_case_types, clippy::missing_safety_doc)]
 
-use std::ffi::{c_char, c_int, c_void};
+use std::ffi::{c_char, c_int, c_void, CStr};
 use std::ptr::{addr_of_mut, null_mut};
 
 use q3shared::libc::*;
@@ -29,7 +29,7 @@ use q3shared::{c, c_dtoi, VaList};
 use crate::common::{
     com_developer, Com_Error, Com_Printf, Hunk_Alloc, Hunk_MemoryRemaining, Z_Free, Z_Malloc, ERR_DROP, ERR_FATAL,
 };
-use crate::cvar::{Cvar_Get, Cvar_VariableValue};
+use crate::cvar::{Cvar_Get, Cvar_VariableString, Cvar_VariableValue};
 use crate::cmd::Cmd_AddCommand;
 use crate::files::{FS_FreeFile, FS_ReadFile};
 use crate::sys::{h_high, vmHeader_t, vmSymbol_s, vm_t};
@@ -406,9 +406,7 @@ pub unsafe extern "C" fn VM_Create(module: *const c_char, systemCalls: SystemCal
     if interpret == VMI_NATIVE {
         // try to load as a system dll
         Com_Printf(c!("Loading dll file %s.\n"), (*vm).name.as_ptr());
-        (*vm).dllHandle =
-            crate::host::platform().load_dll(module, (*vm).fqpath.as_mut_ptr(), &mut (*vm).entryPoint, VM_DllSyscall);
-        if !(*vm).dllHandle.is_null() {
+        if load_native(vm, module) {
             return vm;
         }
 
@@ -474,12 +472,36 @@ pub unsafe extern "C" fn VM_Create(module: *const c_char, systemCalls: SystemCal
     vm
 }
 
+/// VM_Create's native module: the one the executable links for `module`
+/// in the game directory id's Sys_LoadDll looked for `<module>x86_64.so`
+/// in (fs_game's, else fs_gamedir: baseq3, or fs_basegame), so baseq3's or
+/// missionpack's; none for any other mod, which then runs its QVM, as with
+/// no .so. Its globals start over (id dlopened the .so afresh), dllEntry
+/// gets the system calls, and vm->dllHandle is the module (not NULL: a
+/// native VM, VM_Restart's and vminfo's test).
+unsafe fn load_native(vm: *mut vm_t, module: *const c_char) -> bool {
+    let fs_game = Cvar_VariableString(c!("fs_game"));
+    let dir = if *fs_game != 0 { fs_game as *const c_char } else { crate::files::game_dir() };
+    let found = match (CStr::from_ptr(module).to_str(), CStr::from_ptr(dir).to_str()) {
+        (Ok(name), Ok(game)) => crate::host::native_module(name, game),
+        _ => None,
+    };
+    // (no message: VM_Create's "Failed to load dll, looking for qvm." follows)
+    let Some(m) = found else {
+        return false;
+    };
+    (m.reset)();
+    (m.dll_entry)(Some(VM_DllSyscall));
+    (*vm).entryPoint = Some(std::mem::transmute::<crate::host::ModuleMainFn, unsafe extern "C" fn(c_int, ...) -> isize>(m.vm_main));
+    (*vm).dllHandle = m as *const crate::host::NativeModule as *mut c_void;
+    com_sprintf((*vm).fqpath.as_mut_ptr(), (*vm).fqpath.len() as c_int, c!("%s/%s"), dir, module);
+    Com_Printf(c!("VM_Create(%s): native module %s linked in\n"), module, (*vm).fqpath.as_ptr());
+    true
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn VM_Free(vm: *mut vm_t) {
-    if !(*vm).dllHandle.is_null() {
-        crate::host::platform().unload_dll((*vm).dllHandle);
-        memset(vm as *mut c_void, 0, std::mem::size_of::<vm_t>());
-    }
+    // (a native module stays linked in: nothing to unload)
     memset(vm as *mut c_void, 0, std::mem::size_of::<vm_t>());
 
     currentVM = null_mut();
@@ -490,9 +512,6 @@ pub unsafe extern "C" fn VM_Free(vm: *mut vm_t) {
 pub unsafe extern "C" fn VM_Clear() {
     for i in 0..MAX_VM {
         let vm = table(i);
-        if !(*vm).dllHandle.is_null() {
-            crate::host::platform().unload_dll((*vm).dllHandle);
-        }
         memset(vm as *mut c_void, 0, std::mem::size_of::<vm_t>());
     }
     currentVM = null_mut();

@@ -451,11 +451,17 @@ dependencies = [
 name = "q3client"
 version = "0.1.0"
 dependencies = [
+ "q3cgame",
+ "q3cgame-mp",
  "q3cl",
+ "q3game",
+ "q3game-mp",
  "q3platform",
  "q3renderer",
  "q3sdl",
  "q3sv",
+ "q3ui",
+ "q3ui-mp",
  "qcommon",
 ]
 
@@ -678,6 +684,8 @@ dependencies = [
 name = "q3server"
 version = "0.1.0"
 dependencies = [
+ "q3game",
+ "q3game-mp",
  "q3null",
  "q3platform",
  "q3sv",

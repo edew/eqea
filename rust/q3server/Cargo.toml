@@ -5,6 +5,7 @@ description = "The Rust half of q3ded: one static library"
 edition.workspace = true
 license.workspace = true
 publish = false
+build = "build.rs"
 
 [lib]
 crate-type = ["rlib"]
@@ -23,3 +24,6 @@ qcommon = { path = "../qcommon" }
 q3platform = { path = "../q3platform" }
 q3null = { path = "../q3null" }
 q3sv = { path = "../q3sv" }
+# the game modules, linked in (VM_Create's native modules)
+q3game = { path = "../q3game" }
+q3game-mp = { path = "../q3game-mp" }

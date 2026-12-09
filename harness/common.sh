@@ -49,10 +49,10 @@ Q3H_CLIENT_CVARS=(
 	+set com_introplayed 1
 )
 
-# Q3H_NATIVE="ui cgame game" (any of them): our builds load those modules
-# natively (vm_X 0) from build/NAME/$Q3H_GAME/*x86_64.so instead of the shipped
-# QVMs, through a basepath of their own (build/NAME/harness-base). The
-# reference always runs the QVMs.
+# Q3H_NATIVE="ui cgame game" (any of them): our builds run those modules
+# natively (vm_X 0) instead of the shipped QVMs: the ones linked into quake3
+# and q3ded, baseq3's or missionpack's by fs_game. The reference always runs
+# the QVMs.
 Q3H_NATIVE=${Q3H_NATIVE:-}
 # q3h_vm_cvars BUILD -> the +set vm_* arguments for BUILD (QVMs for ref)
 q3h_vm_cvars() {
@@ -100,18 +100,24 @@ q3h_basepath() {
 	fi
 }
 
-# q3h_native_basepath BUILD -> Q3H_BASE: the paks plus BUILD's native modules
-# named in Q3H_NATIVE (the plain shared basepath when it is empty)
+# q3h_native_basepath BUILD -> Q3H_BASE: the shared basepath, since our
+# builds link their native modules in. A build from before that, which has
+# Q3H_NATIVE's modules as build/BUILD/$Q3H_GAME/*x86_64.so (build/ref-cnative:
+# id's C cgame, with a quake3 that dlopens it), gets a basepath of its own
+# with them (build/BUILD/harness-base), as every build once did.
 q3h_native_basepath() {
 	Q3H_BASE=$Q3H_BASEPATH
 	[ -n "$Q3H_NATIVE" ] || return 0
+	local m so dlls=()
+	for m in $Q3H_NATIVE; do
+		case $m in game) so=qagamex86_64.so ;; *) so=${m}x86_64.so ;; esac
+		[ -e "$Q3H_ROOT/build/$1/$Q3H_GAME/$so" ] && dlls+=("$so")
+	done
+	[ ${#dlls[@]} -gt 0 ] || return 0
 	Q3H_BASE=$Q3H_ROOT/build/$1/harness-base
 	rm -rf "$Q3H_BASE"
 	q3h_link_paks "$Q3H_BASE"
-	local m so
-	for m in $Q3H_NATIVE; do
-		case $m in game) so=qagamex86_64.so ;; *) so=${m}x86_64.so ;; esac
-		[ -e "$Q3H_ROOT/build/$1/$Q3H_GAME/$so" ] || { echo "missing build/$1/$Q3H_GAME/$so" >&2; return 2; }
+	for so in "${dlls[@]}"; do
 		ln -sf "$Q3H_ROOT/build/$1/$Q3H_GAME/$so" "$Q3H_BASE/$Q3H_GAME/$so"
 	done
 }

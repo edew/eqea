@@ -52,7 +52,7 @@ pub static mut bot_interbreedbots: vmCvar_t = unsafe { core::mem::zeroed() };
 pub static mut bot_interbreedcycle: vmCvar_t = unsafe { core::mem::zeroed() };
 pub static mut bot_interbreedwrite: vmCvar_t = unsafe { core::mem::zeroed() };
 
-mod def {
+pub(crate) mod def {
     use super::*;
 
     /*
@@ -86,10 +86,7 @@ mod def {
             }
         }
     }
-    #[cfg(module = "q3game")]
-    q3shared::variadic!(q3game_BotAI_Print / 2 => botai_print);
-    #[cfg(module = "q3game_mp")]
-    q3shared::variadic!(q3game_mp_BotAI_Print / 2 => botai_print);
+    q3shared::variadic!(pub const BotAI_Print / 2 => botai_print: unsafe extern "C" fn(c_int, *mut c_char, ...));
 
     /*
     ==================
@@ -116,10 +113,7 @@ mod def {
             (*bs).cs, type_, mcontext, vars[0], vars[1], vars[2], vars[3], vars[4], vars[5], vars[6], vars[7],
         );
     }
-    #[cfg(module = "q3game")]
-    q3shared::variadic!(q3game_BotAI_BotInitialChat / 2 => botai_botinitialchat);
-    #[cfg(module = "q3game_mp")]
-    q3shared::variadic!(q3game_mp_BotAI_BotInitialChat / 2 => botai_botinitialchat);
+    q3shared::variadic!(pub const BotAI_BotInitialChat / 2 => botai_botinitialchat: unsafe extern "C" fn(*mut bot_state_t, *mut c_char, ...));
 }
 
 /*

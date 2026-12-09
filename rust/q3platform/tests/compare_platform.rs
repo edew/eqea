@@ -941,10 +941,6 @@ fn paths_and_stubs() {
         let co = out();
         um::Sys_Init();
         assert_eq!(co, out());
-        cref::ref_Sys_UnloadDll(null_mut());
-        let co = out();
-        um::Sys_UnloadDll(null_mut());
-        assert_eq!(co, out());
         // tty_FlushIn: stdin of the test is not a terminal; only that it returns
         // is checked in the child tests
         cref::ref_Sys_ConsoleInputShutdown();
@@ -977,62 +973,6 @@ fn milliseconds() {
         assert!((0..1000).contains(&c) && (0..1000).contains(&r));
         assert!(cref::ref_sys_timeBase.abs_diff(us::sys_timeBase) <= 1);
     }
-}
-
-/// Sys_LoadDll of a module that loads (from fs_basepath, after the current
-/// directory and fs_homepath fail)
-#[test]
-fn load_dll() {
-    let _g = lock();
-    let home = scratch("dllhome");
-    let base = scratch("dllbase");
-    std::fs::create_dir_all(base.join("baseq3")).unwrap();
-    std::fs::copy(
-        std::path::Path::new(cref::TESTDLL_DIR).join("qagamex86_64.so"),
-        base.join("baseq3/qagamex86_64.so"),
-    )
-    .unwrap();
-    // `intptr_t (*)(intptr_t, ...)`, called with two integers: on x86_64
-    // a non-variadic function of two takes them the same way
-    unsafe extern "C" fn syscall2(arg: isize, a: isize) -> isize {
-        SYSCALLS.lock().unwrap().push((arg, a));
-        0
-    }
-    let syscall: unsafe extern "C" fn(isize, ...) -> isize = unsafe { std::mem::transmute(syscall2 as unsafe extern "C" fn(isize, isize) -> isize) };
-    static SYSCALLS: std::sync::Mutex<Vec<(isize, isize)>> = std::sync::Mutex::new(Vec::new());
-    unsafe {
-        cref::plt_cvar(c"fs_homepath".as_ptr(), cs(home.to_str().unwrap()).as_ptr());
-        cref::plt_cvar(c"fs_basepath".as_ptr(), cs(base.to_str().unwrap()).as_ptr());
-        cref::plt_cvar(c"fs_game".as_ptr(), c"".as_ptr());
-        let name = cs("qagame");
-        let mut res = Vec::new();
-        for side_c in [true, false] {
-            let mut fq = [0x55 as c_char; 64];
-            let mut entry: um::VmMainFn = None;
-            let h = if side_c {
-                let mut e: cref::VmMainFn = None;
-                let h = cref::ref_Sys_LoadDll(name.as_ptr(), fq.as_mut_ptr(), &mut e, Some(syscall));
-                entry = std::mem::transmute::<cref::VmMainFn, um::VmMainFn>(e);
-                h
-            } else {
-                um::Sys_LoadDll(name.as_ptr(), fq.as_mut_ptr(), &mut entry, Some(syscall))
-            };
-            assert!(!h.is_null());
-            let ret = (entry.unwrap())(21);
-            let log = out();
-            let sc = std::mem::take(&mut *SYSCALLS.lock().unwrap());
-            if side_c {
-                cref::ref_Sys_UnloadDll(h);
-            } else {
-                um::Sys_UnloadDll(h);
-            }
-            res.push((cstr(fq.as_ptr()), ret, log, sc, out(), entry.map(|f| f as usize)));
-        }
-        assert_eq!(res[0], res[1]);
-        assert_eq!(res[0].1, 42);
-    }
-    std::fs::remove_dir_all(&home).unwrap();
-    std::fs::remove_dir_all(&base).unwrap();
 }
 
 // ---------------------------------------------------------------------------
@@ -1186,9 +1126,6 @@ fn errors_and_exits() {
     } else {
         assert_eq!(c.status, Some(3));
     }
-    // Sys_LoadDll's failures: Com_Error in a debug build
-    both("loaddll_missing", &[], plain);
-    both("loaddll_nomain", &[], plain);
 }
 
 /// the date and time of the build differ
@@ -1461,22 +1398,6 @@ unsafe fn run_child(scenario: &str, c: bool) {
             } else {
                 um::Sys_Exit(ex);
             }
-        }
-        "loaddll_missing" | "loaddll_nomain" => {
-            let dir = cs(cref::TESTDLL_DIR);
-            cref::plt_cvar(c"fs_homepath".as_ptr(), c"/nonexistent/home".as_ptr());
-            cref::plt_cvar(c"fs_basepath".as_ptr(), dir.as_ptr());
-            cref::plt_cvar(c"fs_game".as_ptr(), c"..".as_ptr());
-            let name = if scenario == "loaddll_missing" { cs("missing") } else { cs("nomain") };
-            let mut fq = [0x55 as c_char; 64];
-            let h = if c {
-                let mut e: cref::VmMainFn = None;
-                cref::ref_Sys_LoadDll(name.as_ptr(), fq.as_mut_ptr(), &mut e, None)
-            } else {
-                let mut e: um::VmMainFn = None;
-                um::Sys_LoadDll(name.as_ptr(), fq.as_mut_ptr(), &mut e, None)
-            };
-            say(&format!("[handle null {} fqpath '{}']\n", h.is_null(), cstr(fq.as_ptr())));
         }
         "version" | "main" => {
             let (_a, mut p) = args();

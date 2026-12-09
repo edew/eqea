@@ -14,7 +14,7 @@ This is the only way control passes into the module.
 This must be the very first function compiled into the .qvm file
 ================
 */
-#[cfg_attr(not(feature = "test-api"), no_mangle)] // the engine dlsyms it; the tests (test-api) call it by path
+// the engine reaches it through the crate root (VM_Create's static modules)
 #[allow(unused_variables)]
 pub unsafe extern "C" fn vmMain(
     command: c_int,

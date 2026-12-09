@@ -88,9 +88,11 @@ From `rust/`:
 `rust/xtask` lists what ships (`OUTPUTS`): `quake3` and `q3ded` (the bins
 of `q3client` and `q3server`; their libraries define unix_main.c's `main`
 with `#[no_mangle]`, so the bins are `#![no_main]` and the libraries have
-no test harness) and the six game modules (the cdylibs of `q3game`,
-`q3cgame`, `q3ui` and their `-mp` twins, copied to `baseq3/` and
-`missionpack/` as `qagamex86_64.so`, `cgamex86_64.so`, `uix86_64.so`).
+no test harness). The six game modules (`q3game`, `q3cgame`, `q3ui` and
+their `-mp` twins) are rlibs linked into them (q3ded: the two games):
+VM_Create runs the one for the game directory, baseq3 or missionpack,
+when `vm_game`/`vm_cgame`/`vm_ui` is 0, where id dlopened
+`<module>x86_64.so` (q3platform::modules, qcommon's vm.rs).
 No shipped crate compiles C: only the `q3ref*` oracles do, for the
 tests. Run the dist through `harness/heavy.sh` like any build. (CMake built the tree until every
 module was all Rust; it is gone.)

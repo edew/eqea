@@ -1,5 +1,5 @@
-//! qagame for baseq3: the game module, loaded by the engine with
-//! `vm_game 0` as qagamex86_64.so. The source is in src/game, shared with
+//! qagame for baseq3: the game module, linked into quake3 and q3ded and
+//! run with `vm_game 0` (id's qagamex86_64.so). The source is in src/game, shared with
 //! q3game-mp (missionpack).
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals, static_mut_refs)]
 #![allow(unused_imports, unused_unsafe, clippy::all)]
@@ -10,6 +10,10 @@
 pub mod game;
 #[cfg(not(feature = "test-api"))]
 mod game;
+// The entry points: the engine links the module and calls these (qcommon's
+// VM_Create, a static module per game; no C symbols, so every module links
+// into one executable).
+pub use game::{g_main::vmMain, g_syscalls::dllEntry};
 // The header modules (and g_mover.c's pushed_t), for the layout and unit
 // tests (rust/q3ref-game); the rest is the module's own, reached by the
 // engine through vmMain and dllEntry.

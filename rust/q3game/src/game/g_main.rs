@@ -237,7 +237,7 @@ This is the only way control passes into the module.
 This must be the very first function compiled into the .q3vm file
 ================
 */
-#[cfg_attr(not(feature = "test-api"), no_mangle)] // the engine dlsyms it; the tests (test-api) call it by path
+// the engine reaches it through the crate root (VM_Create's static modules)
 #[allow(unused_variables)]
 pub unsafe extern "C" fn vmMain(
     command: c_int,
@@ -305,7 +305,7 @@ pub unsafe extern "C" fn vmMain(
 
 // G_Printf, G_Error, Com_Error, Com_Printf and G_LogPrintf: the variadic
 // entry points (declared in g_local_h.rs for Rust callers)
-mod def {
+pub(crate) mod def {
     use super::*;
     // (the names defined here shadow the declarations: those are called
     // as g_local_h::G_Printf ...)
@@ -317,10 +317,7 @@ mod def {
 
         trap_Printf(text.as_ptr());
     }
-    #[cfg(module = "q3game")]
-    q3shared::variadic!(q3game_G_Printf / 1 => g_printf);
-    #[cfg(module = "q3game_mp")]
-    q3shared::variadic!(q3game_mp_G_Printf / 1 => g_printf);
+    q3shared::variadic!(pub const G_Printf / 1 => g_printf: unsafe extern "C" fn(*const c_char, ...));
 
     unsafe extern "C" fn g_error(fmt: *const c_char, argptr: VaList) {
         let mut text = [0 as c_char; 1024];
@@ -329,10 +326,7 @@ mod def {
 
         trap_Error(text.as_ptr());
     }
-    #[cfg(module = "q3game")]
-    q3shared::variadic!(q3game_G_Error / 1 => g_error);
-    #[cfg(module = "q3game_mp")]
-    q3shared::variadic!(q3game_mp_G_Error / 1 => g_error);
+    q3shared::variadic!(pub const G_Error / 1 => g_error: unsafe extern "C" fn(*const c_char, ...));
 
     //===================================================================
 
@@ -346,12 +340,7 @@ mod def {
 
         g_local_h::G_Error(c!("%s"), text.as_ptr());
     }
-    #[cfg(not(feature = "test-api"))]
-    q3shared::variadic!(Com_Error / 2 => com_error);
-    #[cfg(all(feature = "test-api", module = "q3game"))]
-    q3shared::variadic!(q3game_Com_Error / 2 => com_error);
-    #[cfg(all(feature = "test-api", module = "q3game_mp"))]
-    q3shared::variadic!(q3game_mp_Com_Error / 2 => com_error);
+    q3shared::variadic!(pub const Com_Error / 2 => com_error: unsafe extern "C" fn(c_int, *const c_char, ...) -> !);
 
     unsafe extern "C" fn com_printf(msg: *const c_char, argptr: VaList) {
         let mut text = [0 as c_char; 1024];
@@ -360,12 +349,7 @@ mod def {
 
         g_local_h::G_Printf(c!("%s"), text.as_ptr());
     }
-    #[cfg(not(feature = "test-api"))]
-    q3shared::variadic!(Com_Printf / 1 => com_printf);
-    #[cfg(all(feature = "test-api", module = "q3game"))]
-    q3shared::variadic!(q3game_Com_Printf / 1 => com_printf);
-    #[cfg(all(feature = "test-api", module = "q3game_mp"))]
-    q3shared::variadic!(q3game_mp_Com_Printf / 1 => com_printf);
+    q3shared::variadic!(pub const Com_Printf / 1 => com_printf: unsafe extern "C" fn(*const c_char, ...));
 
     /*
     =================
@@ -401,10 +385,7 @@ mod def {
 
         trap_FS_Write(string.as_ptr() as *const c_void, strlen(string.as_ptr()) as c_int, level.logFile);
     }
-    #[cfg(module = "q3game")]
-    q3shared::variadic!(q3game_G_LogPrintf / 1 => g_logprintf);
-    #[cfg(module = "q3game_mp")]
-    q3shared::variadic!(q3game_mp_G_LogPrintf / 1 => g_logprintf);
+    q3shared::variadic!(pub const G_LogPrintf / 1 => g_logprintf: unsafe extern "C" fn(*const c_char, ...));
 }
 
 /*

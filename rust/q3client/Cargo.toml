@@ -5,6 +5,7 @@ description = "The Rust half of the quake3 client: one static library, so Rust's
 edition.workspace = true
 license.workspace = true
 publish = false
+build = "build.rs"
 
 [lib]
 crate-type = ["rlib"]
@@ -29,3 +30,10 @@ q3sdl = { path = "../q3sdl" }
 q3cl = { path = "../q3cl" }
 q3sv = { path = "../q3sv" }
 q3renderer = { path = "../q3renderer" }
+# the game modules, linked in (VM_Create's native modules)
+q3game = { path = "../q3game" }
+q3game-mp = { path = "../q3game-mp" }
+q3cgame = { path = "../q3cgame" }
+q3cgame-mp = { path = "../q3cgame-mp" }
+q3ui = { path = "../q3ui" }
+q3ui-mp = { path = "../q3ui-mp" }

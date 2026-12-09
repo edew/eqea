@@ -1,12 +1,14 @@
 //! q3platform: Quake III Arena's Unix platform layer, ported from C.
 //!
 //! - [`unix_main`]: unix_main.c (main, Sys_Init/Quit/Error/Print, the tty
-//!   console and its history, Sys_LoadDll/UnloadDll, the event queue, the
-//!   stream file stubs)
+//!   console and its history, the event queue, the stream file stubs; no
+//!   Sys_LoadDll: the game modules are linked in, see qcommon's VM_Create)
 //! - [`unix_net`]: unix_net.c (UDP sockets, address conversion)
 //! - [`unix_shared`]: unix_shared.c (time, directory listing, paths)
 //! - [`linux_common`]: linux_common.c (Com_Memcpy, Com_Memset)
 //! - [`linux_signals`]: linux_signals.c (InitSig)
+//! - [`modules`]: the game modules linked in (no .so): their q3host
+//!   registry entries and their globals' reset (modules.ld)
 //!
 //! The engine reaches the platform layer through q3host's Platform, which
 //! [`host`] implements, and the platform layer calls above it (the
@@ -42,6 +44,7 @@ pub mod engine;
 pub mod host;
 pub mod linux_common;
 pub mod linux_signals;
+pub mod modules;
 pub mod unix_main;
 pub mod unix_net;
 pub mod unix_shared;

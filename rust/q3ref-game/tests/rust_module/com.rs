@@ -1,8 +1,7 @@
 //! q3shared (linked in with the Rust module) calls Com_Printf and Com_Error
-//! by name, which the module's .so defined; linked into a test, each
-//! module's are its own (q3game_Com_Printf ...), so a test that does not
-//! link qcommon (whose are the engine's) defines these, doing what the
-//! module's do: a G_PRINT / G_ERROR syscall of the text.
+//! by name: in quake3 and q3ded the engine's (qcommon's; each module's own
+//! have no C symbol), so a test that does not link qcommon defines these,
+//! doing what the module's do: a G_PRINT / G_ERROR syscall of the text.
 
 use std::ffi::{c_char, c_int};
 

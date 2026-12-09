@@ -6,8 +6,6 @@
 
 use std::ffi::{c_char, c_int, c_void};
 
-use q3host::{SyscallFn, VmMainFn};
-
 use crate::sys::{netadr_t, sysEvent_t};
 use crate::{unix_main, unix_net, unix_shared};
 
@@ -89,17 +87,5 @@ impl q3host::Platform for Unix {
     }
     unsafe fn begin_profiling(&self) {
         unix_main::Sys_BeginProfiling()
-    }
-    unsafe fn load_dll(
-        &self,
-        name: *const c_char,
-        fqpath: *mut c_char,
-        entry_point: *mut VmMainFn,
-        systemcalls: SyscallFn,
-    ) -> *mut c_void {
-        unix_main::Sys_LoadDll(name, fqpath, entry_point, Some(systemcalls))
-    }
-    unsafe fn unload_dll(&self, handle: *mut c_void) {
-        unix_main::Sys_UnloadDll(handle)
     }
 }

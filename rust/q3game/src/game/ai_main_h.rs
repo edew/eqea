@@ -390,15 +390,8 @@ pub struct bot_state_s {
 }
 ///bot state
 pub type bot_state_t = bot_state_s;
-unsafe extern "C" {
-    /// from the game source
-    #[cfg_attr(module = "q3game", link_name = "q3game_BotAI_Print")]
-    #[cfg_attr(module = "q3game_mp", link_name = "q3game_mp_BotAI_Print")]
-    pub fn BotAI_Print(type_: c_int, fmt: *mut c_char, ...);
-    #[cfg_attr(module = "q3game", link_name = "q3game_BotAI_BotInitialChat")]
-    #[cfg_attr(module = "q3game_mp", link_name = "q3game_mp_BotAI_BotInitialChat")]
-    pub fn BotAI_BotInitialChat(bs: *mut bot_state_t, type_: *mut c_char, ...);
-}
+/// from the game source: C variadics (ai_main.rs, q3shared::variadic!)
+pub use super::ai_main::def::{BotAI_BotInitialChat, BotAI_Print};
 
 /// `FloatTime()`: `floattime`
 #[inline(always)]

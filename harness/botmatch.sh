@@ -143,13 +143,14 @@ elif [ "$sudden" = 1 ] && [ "$src" = 124 ]; then echo "  ok   server stopped by 
 else echo "  FAIL server exit $src"; ok=0; fi
 grep -aq 'harnessclient' "$SL" && ! grep -aq 'harnessclient.*\(timed out\|dropped\)' "$SL" &&
 	echo "  ok   client never dropped" || { echo "  FAIL client dropped"; ok=0; }
-# Q3H_NATIVE: each named module loaded as a dll and never as a QVM
+# Q3H_NATIVE: each named module run natively (the one linked in, for
+# Q3H_GAME) and never as a QVM
 for m in $Q3H_NATIVE; do
 	case $m in game) f=$O/server/stdout.log v=qagame ;; *) f=$O/client/stdout.log v=$m ;; esac
-	if grep -aq "Sys_LoadDll($v) succeeded" "$f" && ! grep -aq "Loading vm file vm/$v.qvm" "$f"; then
+	if grep -aq "VM_Create($v): native module $Q3H_GAME/$v linked in" "$f" && ! grep -aq "Loading vm file vm/$v.qvm" "$f"; then
 		echo "  ok   native $v all match"
 	else
-		echo "  FAIL native $v: not loaded as a dll, or a QVM was loaded too"
+		echo "  FAIL native $v: not run natively, or a QVM was loaded too"
 		ok=0
 	fi
 done
