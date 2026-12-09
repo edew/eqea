@@ -155,7 +155,7 @@ menuDef {
 	fadeClamp 1.0
 	fadeCycle 1
 	fadeAmount 0.075
-	onOpen { setfocus lsopen1 ; setbackground "menuback_a" ; orbit lsmodel 320 240 200 100 2000 }
+	onOpen { setfocus lsopen1 ; setbackground "menuback_a" ; setteamcolor 1 0 0 1 ; orbit lsmodel 320 240 200 100 2000 }
 	onClose { setcvar ui_lockstepClosed 1 }
 	onESC { conditionalopen ui_lockstepClosed joinserver createserver }
 
@@ -194,7 +194,7 @@ menuDef {
 		mouseEnterText { setcolor backcolor 1 0 0 1 }
 		mouseExitText { setcolor backcolor 0 0 1 1 }
 		action { setplayermodel sarge ; setplayerhead sarge/blue ; setasset "menuback_a" ; setbackground "menuback_a" ;
-			setcvar ui_lockstepClosed 0 ; setfocus lsslider ; orbit lsmodel 100 100 50 50 500 ;
+			setteamcolor 0 0 1 1 ; setcvar ui_lockstepClosed 0 ; setfocus lsslider ; orbit lsmodel 100 100 50 50 500 ;
 			conditionalopen ui_lockstepFocus joinserver player }
 	}
 	itemDef {
