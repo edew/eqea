@@ -14,6 +14,8 @@
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 //!
 //! Found in the C:
+//! (The oracle's ub-patches 03 and 06 in rust/q3ref-game/ub-patches make
+//! id's C do what the port does at the undefined reads and writes below.)
 //! - EntityIsDead: when BotAI_GetClientState fails (the entity is not in
 //!   use or has no client) the C reads its uninitialised playerState_t;
 //!   here it is zeroed (pm_type PM_NORMAL, so "not dead").

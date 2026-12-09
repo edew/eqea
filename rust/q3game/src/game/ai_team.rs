@@ -9,6 +9,8 @@
 //! (ctftaskpreferences) and BotVoiceChat / BotVoiceChatOnly.
 //!
 //! Found in the C:
+//! (The oracle's ub-patches 05 and 09 in rust/q3ref-game/ub-patches make
+//! id's C do what the port does at the undefined reads and writes below.)
 //! - BotTeamAI, becoming the team leader, ends the strncpy into
 //!   bs->teamleader (32 chars) with `bs->teamleader[sizeof(bs->teamleader)]
 //!   = '\0'`: one past the array, which is the lowest byte of the next

@@ -1,0 +1,53 @@
+--- a/code/game/ai_dmq3.c
++++ b/code/game/ai_dmq3.c
+@@ -2635,7 +2635,7 @@
+ 	vec3_t forward, backward, sideward, hordir, up = {0, 0, 1};
+ 	aas_entityinfo_t entinfo;
+ 	bot_moveresult_t moveresult;
+-	bot_goal_t goal;
++	bot_goal_t goal = {0};	// ub-patch: uninitialised in the C (the port zeroes it)
+ 
+ 	attackentity = bs->enemy;
+ 	//
+@@ -3265,7 +3265,7 @@
+ 	vec3_t mins = {-4,-4,-4}, maxs = {4, 4, 4};
+ 	weaponinfo_t wi;
+ 	aas_entityinfo_t entinfo;
+-	bot_goal_t goal;
++	bot_goal_t goal = {0};	// ub-patch: uninitialised in the C (the port zeroes it)
+ 	bsp_trace_t trace;
+ 	vec3_t target;
+ 
+@@ -4327,9 +4327,20 @@
+ 		}
+ 		// the actual button or trigger might be linked through a target_relay or target_delay
+ 		else if (!strcmp(classname, "target_relay") || !strcmp(classname, "target_delay")) {
+-			if (trap_AAS_ValueForBSPEpairKey(ent, "targetname", targetname[i+1], sizeof(targetname[0]))) {
+-				i++;
+-				cur_entities[i] = trap_AAS_NextBSPEntity(0);
++			if (i + 1 < 10) {
++				if (trap_AAS_ValueForBSPEpairKey(ent, "targetname", targetname[i+1], sizeof(targetname[0]))) {
++					i++;
++					cur_entities[i] = trap_AAS_NextBSPEntity(0);
++				}
++			} else {
++				// ub-patch: at i == 9 the C writes targetname[10] and cur_entities[10],
++				// past both arrays; the name goes to a scratch buffer, the entity is
++				// not stored (the port's)
++				char ub_scratch[128];
++				if (trap_AAS_ValueForBSPEpairKey(ent, "targetname", ub_scratch, sizeof(targetname[0]))) {
++					i++;
++					trap_AAS_NextBSPEntity(0);
++				}
+ 			}
+ 		}
+ 	}
+@@ -4625,7 +4636,7 @@
+ 		if (m.type == CMS_CHAT) {
+ 			//
+ 			if (trap_BotFindMatch(m.message, &match, MTCONTEXT_REPLYCHAT)) {
+-				ptr = m.message + match.variables[MESSAGE].offset;
++				ptr = m.message + (unsigned char) match.variables[MESSAGE].offset;	// ub-patch: a signed char in the C, before the message from 128
+ 			}
+ 		}
+ 		//unify the white spaces in the message

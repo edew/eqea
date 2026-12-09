@@ -1,0 +1,37 @@
+--- a/code/game/ai_cmd.c
++++ b/code/game/ai_cmd.c
+@@ -484,7 +484,7 @@
+ void BotMatch_HelpAccompany(bot_state_t *bs, bot_match_t *match) {
+ 	int client, other, areanum;
+ 	char teammate[MAX_MESSAGE_SIZE];
+-	char netname[MAX_MESSAGE_SIZE];
++	char netname[MAX_MESSAGE_SIZE] = "";	// ub-patch: uninitialised in the C (the port zeroes it)
+ 	char itemname[MAX_MESSAGE_SIZE];
+ 	bot_match_t teammatematch;
+ 	aas_entityinfo_t entinfo;
+@@ -1208,6 +1208,7 @@
+ 	}
+ 	//create a new check point
+ 	cp = BotCreateWayPoint(buf, position, areanum);
++	if (!cp) return;	// ub-patch: NULL when the waypoints are used up (the C crashes)
+ 	//add the check point to the bot's known chech points
+ 	cp->next = bs->checkpoints;
+ 	if (bs->checkpoints) bs->checkpoints->prev = cp;
+@@ -1481,7 +1482,7 @@
+ float BotNearestVisibleItem(bot_state_t *bs, char *itemname, bot_goal_t *goal) {
+ 	int i;
+ 	char name[64];
+-	bot_goal_t tmpgoal;
++	bot_goal_t tmpgoal = {0};	// ub-patch: uninitialised in the C (the port zeroes it)
+ 	float dist, bestdist;
+ 	vec3_t dir;
+ 	bsp_trace_t trace;
+@@ -1615,7 +1616,7 @@
+ */
+ void BotMatch_LeadTheWay(bot_state_t *bs, bot_match_t *match) {
+ 	aas_entityinfo_t entinfo;
+-	char netname[MAX_MESSAGE_SIZE], teammate[MAX_MESSAGE_SIZE];
++	char netname[MAX_MESSAGE_SIZE] = "", teammate[MAX_MESSAGE_SIZE];	// ub-patch: uninitialised in the C (the port zeroes it) (netname)
+ 	int client, areanum, other;
+ 
+ 	if (!TeamPlayIsOn()) return;

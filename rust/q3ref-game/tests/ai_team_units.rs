@@ -217,7 +217,7 @@ mod common {
 
     /// The arguments of the syscalls the AI reaches: i int, f float bits,
     /// s string, v vec3, g bot_goal_t (G: up to
-    /// the entitynum), n inventory (256 ints), m
+    /// the entitynum, unused), n inventory (256 ints), m
     /// bot_initmove_t, o output (filled below). Unlisted calls are logged by
     /// number only.
     fn spec(n: c_int) -> Option<&'static str> {
@@ -302,21 +302,20 @@ mod common {
             g::BOTLIB_AI_GOAL_NAME => "ioi",
             g::BOTLIB_AI_GET_TOP_GOAL | g::BOTLIB_AI_GET_SECOND_GOAL => "io",
             g::BOTLIB_AI_CHOOSE_LTG_ITEM => "ivni",
-            g::BOTLIB_AI_CHOOSE_NBG_ITEM => "ivniGf",
-            // AINode_Battle_Chase's goal has number, flags and iteminfo
-            // uninitialised (in the C) and goes to these: they are logged
-            // up to the entitynum ('G'; botlib does not read the rest)
-            g::BOTLIB_AI_TOUCHING_GOAL => "vG",
+            g::BOTLIB_AI_CHOOSE_NBG_ITEM => "ivnigf",
+            // AINode_Battle_Chase's goal (number, flags and iteminfo
+            // uninitialised in id's C) is whole since ub-patch 07 zeroes it
+            g::BOTLIB_AI_TOUCHING_GOAL => "vg",
             g::BOTLIB_AI_ITEM_GOAL_IN_VIS_BUT_NOT_VISIBLE => "ivvg",
             g::BOTLIB_AI_GET_LEVEL_ITEM_GOAL => "iso",
             g::BOTLIB_AI_GET_NEXT_CAMP_SPOT_GOAL => "io",
             g::BOTLIB_AI_GET_MAP_LOCATION_GOAL => "so",
             g::BOTLIB_AI_SET_AVOID_GOAL_TIME => "iif",
             g::BOTLIB_AI_ADD_AVOID_SPOT => "ivfi",
-            g::BOTLIB_AI_MOVE_TO_GOAL => "oiGi",
+            g::BOTLIB_AI_MOVE_TO_GOAL => "oigi",
             g::BOTLIB_AI_MOVE_IN_DIRECTION => "ivfi",
             g::BOTLIB_AI_REACHABILITY_AREA => "vi",
-            g::BOTLIB_AI_MOVEMENT_VIEW_TARGET => "iGifo",
+            g::BOTLIB_AI_MOVEMENT_VIEW_TARGET => "igifo",
             g::BOTLIB_AI_PREDICT_VISIBLE_POSITION => "vigio",
             g::BOTLIB_AI_INIT_MOVE_STATE => "im",
             g::BOTLIB_AI_CHOOSE_BEST_FIGHT_WEAPON => "in",

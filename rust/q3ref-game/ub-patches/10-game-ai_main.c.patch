@@ -1,0 +1,20 @@
+--- a/code/game/ai_main.c
++++ b/code/game/ai_main.c
+@@ -97,7 +97,7 @@
+ 	va_list ap;
+ 
+ 	va_start(ap, fmt);
+-	vsprintf(str, fmt, ap);
++	vsnprintf(str, sizeof(str), fmt, ap);	// ub-patch: vsprintf in the C, past the buffer
+ 	va_end(ap);
+ 
+ 	switch(type) {
+@@ -426,7 +426,7 @@
+ 	char netname[MAX_MESSAGE_SIZE];
+ 	char action[MAX_MESSAGE_SIZE];
+ 	char *leader, carrying[32], *cs;
+-	bot_goal_t goal;
++	bot_goal_t goal = {0};	// ub-patch: uninitialised in the C (the port zeroes it)
+ 	//
+ 	ClientName(bs->client, netname, sizeof(netname));
+ 	if (Q_stricmp(netname, bs->teamleader) == 0) leader = "L";

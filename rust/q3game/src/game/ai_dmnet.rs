@@ -11,6 +11,8 @@
 //! air goals, and clearing proximity mines and kamikaze bodies on the path.
 //!
 //! Found in the C:
+//! (The oracle's ub-patches 07 in rust/q3ref-game/ub-patches make
+//! id's C do what the port does at the undefined reads and writes below.)
 //! - BotDumpNodeSwitches hands each recorded switch to BotAI_Print as the
 //!   format; the text holds the bot's name and the node strings, so a '%'
 //!   in a name would be read as a conversion. Here they are printed with
