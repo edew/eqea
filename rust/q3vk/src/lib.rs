@@ -3,7 +3,7 @@
 //! The renderer is written against OpenGL 1.x through function pointers
 //! (qgl*). This library provides the subset of GL it calls, implemented on
 //! Vulkan with ash, so `r_glDriver vulkan` swaps the backend without
-//! touching the renderer. The C side calls [`qvk_init`] once it has a
+//! touching the renderer. The platform layer (rust/q3sdl) calls [`qvk_init`] once it has a
 //! window, resolves the GL entry points with [`qvk_get_proc_address`],
 //! sets the gamma ramp with [`qvk_set_gamma`], and calls
 //! [`qvk_swap_buffers`] at the end of each frame.
@@ -62,8 +62,7 @@ pub(crate) fn count_validation_error() {
 /// # Safety
 /// `init` must point to a valid [`Init`] whose extension array holds
 /// `num_instance_extensions` NUL-terminated strings.
-#[no_mangle]
-pub unsafe extern "C" fn qvk_init(init: *const Init) -> c_int {
+pub unsafe fn qvk_init(init: *const Init) -> c_int {
     let init = &*init;
     PRINT.store(init.print as *mut c_void, Ordering::Relaxed);
     match vk::Vk::new(init) {
@@ -79,8 +78,7 @@ pub unsafe extern "C" fn qvk_init(init: *const Init) -> c_int {
 }
 
 /// Tear everything down; the window may be destroyed afterwards.
-#[no_mangle]
-pub extern "C" fn qvk_shutdown() {
+pub fn qvk_shutdown() {
     unsafe { gl::uninstall() };
     let n = VALIDATION_ERRORS.load(Ordering::Relaxed);
     log(&format!("q3vk: shut down, validation failures: {n}\n"));
@@ -89,13 +87,11 @@ pub extern "C" fn qvk_shutdown() {
 /// Finish the frame drawn since the last call: it is submitted now and
 /// reaches the window at the next call, so it draws while the next frame is
 /// built.
-#[no_mangle]
-pub extern "C" fn qvk_swap_buffers() {
+pub fn qvk_swap_buffers() {
     unsafe { gl::swap_buffers() };
 }
 
-#[no_mangle]
-pub extern "C" fn qvk_set_swap_interval(interval: c_int) {
+pub fn qvk_set_swap_interval(interval: c_int) {
     unsafe { gl::set_swap_interval(interval) };
 }
 
@@ -106,8 +102,7 @@ pub extern "C" fn qvk_set_swap_interval(interval: c_int) {
 ///
 /// # Safety
 /// Each pointer must point to 256 bytes.
-#[no_mangle]
-pub unsafe extern "C" fn qvk_set_gamma(red: *const u8, green: *const u8, blue: *const u8) {
+pub unsafe fn qvk_set_gamma(red: *const u8, green: *const u8, blue: *const u8) {
     gl::set_gamma(&*(red as *const [u8; 256]), &*(green as *const [u8; 256]), &*(blue as *const [u8; 256]));
 }
 
@@ -115,8 +110,7 @@ pub unsafe extern "C" fn qvk_set_gamma(red: *const u8, green: *const u8, blue: *
 ///
 /// # Safety
 /// `name` must be a NUL-terminated string.
-#[no_mangle]
-pub unsafe extern "C" fn qvk_get_proc_address(name: *const c_char) -> *const c_void {
+pub unsafe fn qvk_get_proc_address(name: *const c_char) -> *const c_void {
     if name.is_null() {
         return std::ptr::null();
     }
