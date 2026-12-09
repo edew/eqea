@@ -690,6 +690,7 @@ dependencies = [
  "q3headers",
  "q3ref",
  "q3shared",
+ "qcommon",
 ]
 
 [[package]]

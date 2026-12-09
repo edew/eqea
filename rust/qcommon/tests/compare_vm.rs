@@ -1151,3 +1151,48 @@ fn malformed() {
     }
     eprintln!("malformed: {} programs; outcomes {errors:?}", cases.len());
 }
+
+// ---------------------------------------------------------------------------
+// A Com_Error while a QVM runs leaves the run by the abort frame's longjmp,
+// which skips the interpreter's frame and its destructors: the run must
+// not keep anything alive past that.
+
+static mut ESCAPE: qcommon::abortframe::JmpBuf = qcommon::abortframe::JmpBuf::new();
+
+/// A syscall that ends in Com_Error: back to the abort frame.
+unsafe extern "C" fn erring_syscall(_args: *mut isize) -> isize {
+    qcommon::abortframe::longjmp_abortframe(std::ptr::addr_of!(ESCAPE))
+}
+
+unsafe extern "C" fn run_erring(vm: *mut c_void) {
+    let mut args = [0 as c_int; 13];
+    port::VM_CallInterpreted(vm as *mut vm_t, args.as_mut_ptr());
+}
+
+#[test]
+fn error_in_a_run_keeps_nothing_alive() {
+    let _g = lock();
+    let (code, ninstr) = asm(|a| {
+        a.op4(OP_ENTER, FRAME);
+        a.op4(OP_CONST, -1);
+        a.op(OP_CALL);
+        a.op4(OP_LEAVE, FRAME);
+    });
+    let mut file = qvm(&Program { code, ninstr });
+    let image = image_for(1);
+    unsafe {
+        let h = std::ptr::read_unaligned(file.as_ptr() as *const vmHeader_t);
+        let mut s = Side::new(&image, h.instructionCount, h.codeLength);
+        ref_shim_hunk_clear();
+        port::VM_PrepareInterpreter(&mut *s.vm, file.as_mut_ptr() as *mut vmHeader_t);
+        s.vm.systemCall = Some(erring_syscall);
+        let vm: *mut vm_t = &mut *s.vm;
+        assert_eq!(port::prepared_holders(vm), 1, "held before the runs");
+        for _ in 0..3 {
+            let jumped =
+                qcommon::abortframe::call_with_abortframe(std::ptr::addr_of_mut!(ESCAPE), run_erring, vm as *mut c_void);
+            assert_eq!(jumped, 1, "the syscall left by the abort frame");
+        }
+        assert_eq!(port::prepared_holders(vm), 1, "held after three runs ended in an error");
+    }
+}

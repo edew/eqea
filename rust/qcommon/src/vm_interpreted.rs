@@ -64,6 +64,7 @@
 
 #![allow(clippy::missing_safety_doc)]
 
+use std::cell::RefCell;
 use std::ffi::{c_char, c_int, c_void};
 use std::sync::{Arc, Mutex};
 
@@ -380,6 +381,27 @@ unsafe fn vm_key(vm: *mut vm_t) -> (usize, usize, c_int, usize, c_int) {
 /// VMs; a few more are kept for tests that make many.
 static PREPARED: Mutex<Vec<Arc<Prepared>>> = Mutex::new(Vec::new());
 
+thread_local! {
+    /// The prepared code of this thread's interpreter runs in progress, each
+    /// with the address of its run's frame, innermost last. A run holds only
+    /// raw pointers into its entry, because a Com_Error in it longjmps past
+    /// its frame without running destructors; longjmp_abortframe drops the
+    /// entries of the runs it skips (forget_runs_below). The entry keeps the
+    /// code alive while the run lasts, even if the VM is prepared again
+    /// meanwhile (a syscall can restart it).
+    static RUNNING: RefCell<Vec<(usize, Arc<Prepared>)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Drops the entries of the interpreter runs whose frames are below stack
+/// address sp: a longjmp to a frame at sp is discarding them.
+pub(crate) fn forget_runs_below(sp: usize) {
+    let gone: Vec<_> = RUNNING.with_borrow_mut(|runs| {
+        let keep = runs.iter().position(|&(frame, _)| frame < sp).unwrap_or(runs.len());
+        runs.split_off(keep)
+    });
+    drop(gone);
+}
+
 /// vm's prepared code: made again when `again` or when vm's code is not
 /// the one prepared (nothing changes the code in between).
 unsafe fn prepared(vm: *mut vm_t, again: bool) -> Arc<Prepared> {
@@ -397,6 +419,15 @@ unsafe fn prepared(vm: *mut vm_t, again: bool) -> Arc<Prepared> {
     }
     all.push(p.clone());
     p
+}
+
+/// How many hold vm's prepared code: the cache, and each interpreter run
+/// in progress that runs it.
+#[cfg(any(test, feature = "test-hooks"))]
+pub unsafe fn prepared_holders(vm: *mut vm_t) -> usize {
+    let key = vm_key(vm);
+    let all = PREPARED.lock().unwrap_or_else(|e| e.into_inner());
+    all.iter().find(|p| p.key == key).map_or(0, Arc::strong_count)
 }
 
 /// (int)f as the C compiles it on x86-64: cvttss2si, which gives INT_MIN
@@ -528,7 +559,11 @@ pub unsafe extern "C" fn VM_CallInterpreted(vm: *mut vm_t, args: *mut c_int) -> 
     let stack_on_entry = (*vm).programStack;
     let mut program_stack = stack_on_entry;
 
-    let prepared = prepared(vm, false);
+    // RUNNING owns the run's prepared code; the frame holds a pointer
+    let held = prepared(vm, false);
+    let prepared: *const Prepared = Arc::as_ptr(&held);
+    RUNNING.with_borrow_mut(|runs| runs.push((stack.as_ptr() as usize, held)));
+    let prepared = &*prepared;
     let m = Machine {
         image: (*vm).dataBase,
         image_len: (*vm).dataMask as i64 + 1,
@@ -864,6 +899,8 @@ pub unsafe extern "C" fn VM_CallInterpreted(vm: *mut vm_t, args: *mut c_int) -> 
     }
 
     (*vm).currentlyInterpreting = 0;
+    // the code is no longer run: the run's entry, the innermost
+    drop(RUNNING.with_borrow_mut(Vec::pop));
 
     if sp != 2 {
         Com_Error(ERR_DROP, c!("Interpreter error: opStack = %i"), sp as c_int - 1);

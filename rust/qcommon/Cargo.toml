@@ -9,7 +9,12 @@ publish = false
 [dependencies]
 q3shared = { path = "../q3shared" }
 
+[features]
+# hooks the integration tests reach into the engine's state with
+test-hooks = []
+
 [dev-dependencies]
+qcommon = { path = ".", features = ["test-hooks"] }
 miniz_oxide = "0.8"
 q3ref = { path = "../q3ref" }
 proptest = "1"

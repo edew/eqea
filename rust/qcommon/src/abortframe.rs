@@ -7,7 +7,8 @@
 //! 0; `longjmp_abortframe(buf)` restores them and makes that call return 1.
 //! The frames in between (C or Rust) are discarded without running any
 //! destructors, exactly as with the C's longjmp, which is why the ports hold
-//! no locks or heap values across a call that can reach `Com_Error`.
+//! no locks or heap values across a call that can reach `Com_Error` (the
+//! QVM interpreter's runs keep theirs in a list that the jump clears).
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
@@ -67,11 +68,18 @@ pub unsafe extern "C" fn call_with_abortframe(
 }
 
 /// Returns from the `call_with_abortframe` that filled `buf`, with 1.
+/// What the QVM interpreter runs it skips held is dropped first.
 ///
 /// # Safety
 /// That call must still be running.
+pub unsafe fn longjmp_abortframe(buf: *const JmpBuf) -> ! {
+    // the stack pointer the jump restores: every frame below it goes
+    crate::vm_interpreted::forget_runs_below((*buf).regs[6] as usize);
+    jump(buf)
+}
+
 #[unsafe(naked)]
-pub unsafe extern "C" fn longjmp_abortframe(buf: *const JmpBuf) -> ! {
+unsafe extern "C" fn jump(buf: *const JmpBuf) -> ! {
     core::arch::naked_asm!(
         "mov rbx, [rdi]",
         "mov rbp, [rdi + 8]",
