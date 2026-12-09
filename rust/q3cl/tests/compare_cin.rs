@@ -1214,21 +1214,10 @@ proptest! {
 // ---------------------------------------------------------------------------
 // idlogo.RoQ from pak0.pk3
 
-fn pak0() -> Option<PathBuf> {
-    let paks = std::env::var("Q3H_PAKS").unwrap_or_else(|_| {
-        let steam = std::env::var("Q3H_STEAM").unwrap_or_else(|_| {
-            format!("{}/snap/steam/common/.local/share/Steam/steamapps/common", std::env::var("HOME").unwrap_or_default())
-        });
-        format!("{steam}/Quake 3 Arena/baseq3")
-    });
-    let p = Path::new(&paks).join("pak0.pk3");
-    p.exists().then_some(p)
-}
-
 /// One stored (uncompressed) entry of pak0.pk3, read without loading the
 /// whole pak; None without pak0 or for a compressed entry
 fn pak0_entry(want: &str) -> Option<Vec<u8>> {
-    let mut f = std::fs::File::open(pak0()?).ok()?;
+    let mut f = std::fs::File::open(q3testkit::paks::pak0()?).ok()?;
     let len = f.seek(SeekFrom::End(0)).ok()?;
     let tail_len = len.min(65536 + 22);
     let mut tail = vec![0u8; tail_len as usize];
@@ -1341,7 +1330,7 @@ fn has_motion(data: &[u8], cells: usize) -> bool {
 #[test]
 fn pak0_idlogo() {
     let Some(roq) = pak0_entry("video/idlogo.roq") else {
-        eprintln!("pak0.pk3 (or its idlogo.RoQ) not found: skipped");
+        q3testkit::paks::missing("idlogo.RoQ (stored in pak0.pk3)");
         return;
     };
     let _g = cin_setup();

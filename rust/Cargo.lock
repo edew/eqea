@@ -444,6 +444,7 @@ dependencies = [
  "proptest",
  "q3ref-client",
  "q3shared",
+ "q3testkit",
  "qcommon",
 ]
 
