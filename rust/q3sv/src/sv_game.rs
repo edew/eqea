@@ -44,7 +44,7 @@ use std::mem::size_of;
 use std::ptr::null_mut;
 
 use q3shared::c;
-use q3shared::c_ftoi;
+use q3shared::{c_ftoi, FloatAsInt};
 use q3shared::libc::{atoi, memcpy, memset, strlen, strncpy};
 use q3shared::q_math::{vec3_origin, AngleVectors, MatrixMultiply, PerpendicularVector};
 use q3shared::q_shared::{Q_strncpyz, COM_Parse};
@@ -240,10 +240,6 @@ pub(crate) unsafe fn SV_GetUsercmd(clientNum: c_int, cmd: *mut usercmd_t) {
 }
 
 //==============================================
-
-pub fn FloatAsInt(f: f32) -> c_int {
-    f.to_bits() as c_int
-}
 
 /// VMF: a float passed in the low 32 bits of the argument.
 #[inline]

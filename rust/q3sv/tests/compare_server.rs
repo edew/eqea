@@ -645,7 +645,7 @@ fn small() {
                 let a = cstr(ref_SV_ExpandNewlines(t.as_ptr() as *mut c_char));
                 let b = cstr(q3sv::sv_main::SV_ExpandNewlines(t.as_ptr() as *mut c_char));
                 prop_assert_eq!(a, b);
-                prop_assert_eq!(ref_w_FloatAsInt(f), q3sv::sv_game::FloatAsInt(f));
+                prop_assert_eq!(ref_w_FloatAsInt(f), q3shared::FloatAsInt(f));
                 // SV_IsDownloadablePak, on the paks the file system has
                 let mut n = String::from_utf8_lossy(&name).into_owned();
                 if name.len() % 3 == 0 {
