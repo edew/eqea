@@ -316,7 +316,7 @@ const MOD_NAMES_COUNT: usize = 29;
 
 // these are just for logging, the client prints its own messages
 #[no_mangle]
-pub static mut modNames: ModNames = ModNames([
+pub static modNames: ModNames = ModNames([
     c!("MOD_UNKNOWN"),
     c!("MOD_SHOTGUN"),
     c!("MOD_GAUNTLET"),

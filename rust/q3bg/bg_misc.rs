@@ -775,7 +775,7 @@ pub static mut bg_itemlist: [gitem_t; BG_ITEMLIST_LEN] = [
 ];
 
 #[no_mangle]
-pub static mut bg_numItems: c_int = BG_ITEMLIST_LEN as c_int - 1;
+pub static bg_numItems: c_int = BG_ITEMLIST_LEN as c_int - 1;
 
 /// `bg_itemlist[index].giTag` for an index the C reads unchecked (a stat):
 /// outside the array, where the C reads past it, a Com_Error.

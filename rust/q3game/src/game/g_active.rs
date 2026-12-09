@@ -236,7 +236,7 @@ Find all trigger entities that ent's current position touches.
 Spectators will only interact with teleporters.
 ============
 */
-static mut range: vec3_t = [40.0, 40.0, 52.0];
+static range: vec3_t = [40.0, 40.0, 52.0];
 
 #[no_mangle]
 pub unsafe extern "C" fn G_TouchTriggers(ent: *mut gentity_t) {

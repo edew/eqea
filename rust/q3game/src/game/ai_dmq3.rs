@@ -4342,10 +4342,10 @@ BotSetMovedir
 ==================
 */
 // bk001205 - made these static
-static mut VEC_UP: vec3_t = [0.0, -1.0, 0.0];
-static mut MOVEDIR_UP: vec3_t = [0.0, 0.0, 1.0];
-static mut VEC_DOWN: vec3_t = [0.0, -2.0, 0.0];
-static mut MOVEDIR_DOWN: vec3_t = [0.0, 0.0, -1.0];
+static VEC_UP: vec3_t = [0.0, -1.0, 0.0];
+static MOVEDIR_UP: vec3_t = [0.0, 0.0, 1.0];
+static VEC_DOWN: vec3_t = [0.0, -2.0, 0.0];
+static MOVEDIR_DOWN: vec3_t = [0.0, 0.0, -1.0];
 
 #[no_mangle]
 pub unsafe extern "C" fn BotSetMovedir(angles: *mut vec_t, movedir: *mut vec_t) {

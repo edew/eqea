@@ -34,31 +34,31 @@ pub static mut pml: pml_t = unsafe { core::mem::zeroed() };
 
 // movement parameters
 #[no_mangle]
-pub static mut pm_stopspeed: f32 = 100.0;
+pub static pm_stopspeed: f32 = 100.0;
 #[no_mangle]
-pub static mut pm_duckScale: f32 = 0.25;
+pub static pm_duckScale: f32 = 0.25;
 #[no_mangle]
-pub static mut pm_swimScale: f32 = 0.50;
+pub static pm_swimScale: f32 = 0.50;
 #[no_mangle]
-pub static mut pm_wadeScale: f32 = 0.70;
+pub static pm_wadeScale: f32 = 0.70;
 
 #[no_mangle]
-pub static mut pm_accelerate: f32 = 10.0;
+pub static pm_accelerate: f32 = 10.0;
 #[no_mangle]
-pub static mut pm_airaccelerate: f32 = 1.0;
+pub static pm_airaccelerate: f32 = 1.0;
 #[no_mangle]
-pub static mut pm_wateraccelerate: f32 = 4.0;
+pub static pm_wateraccelerate: f32 = 4.0;
 #[no_mangle]
-pub static mut pm_flyaccelerate: f32 = 8.0;
+pub static pm_flyaccelerate: f32 = 8.0;
 
 #[no_mangle]
-pub static mut pm_friction: f32 = 6.0;
+pub static pm_friction: f32 = 6.0;
 #[no_mangle]
-pub static mut pm_waterfriction: f32 = 1.0;
+pub static pm_waterfriction: f32 = 1.0;
 #[no_mangle]
-pub static mut pm_flightfriction: f32 = 3.0;
+pub static pm_flightfriction: f32 = 3.0;
 #[no_mangle]
-pub static mut pm_spectatorfriction: f32 = 5.0;
+pub static pm_spectatorfriction: f32 = 5.0;
 
 #[no_mangle]
 pub static mut c_pmove: c_int = 0;

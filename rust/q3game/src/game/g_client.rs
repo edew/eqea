@@ -19,8 +19,8 @@ const FOFS_classname: c_int = core::mem::offset_of!(gentity_t, classname) as c_i
 
 // g_client.c -- client functions that don't happen every frame
 
-static mut playerMins: vec3_t = [-15.0, -15.0, -24.0];
-static mut playerMaxs: vec3_t = [15.0, 15.0, 32.0];
+static playerMins: vec3_t = [-15.0, -15.0, -24.0];
+static playerMaxs: vec3_t = [15.0, 15.0, 32.0];
 
 /*QUAKED info_player_deathmatch (1 0 1) (-16 -16 -24) (16 16 32) initial
 potential spawning position for deathmatch games.
