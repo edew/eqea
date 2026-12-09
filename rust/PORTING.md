@@ -105,7 +105,16 @@ Each port is checked before it is committed:
    `upstream-patches/*.patch` applied and its exported names prefixed (see
    `rust/q3ref`: `build.rs` and `src/rename.h`), runs side by side with the
    port on generated input (proptest; `PROPTEST_RNG_SEED` fixes the seed).
-   Compare return values, output buffers, global state and printed text.
+   Compare return values, output buffers and printed text. Internal state
+   (globals, allocator layout, struct bytes) is compared only when
+   `q3testkit::state::enabled()` (`Q3H_STATE=1`): that comparison finds
+   the first diverging field, but breaks on any refactor of the data, so
+   it is for diagnosis, not the default run.
+   Where an output is deterministic, record it once from the C as a golden
+   file (`q3testkit::golden!`, `tests/golden/`, `Q3H_BLESS=1` to record):
+   inputs stored or generated in the test (not proptest seeds), anything
+   from id's paks stored only as a digest (`golden::fnv64`), each file at
+   most 1 MiB, and a re-record explained in its commit message.
    A new subsystem with lots of C may get its own oracle crate (e.g.
    `rust/q3ref-botlib`) built the same way, so ports don't collide in
    `q3ref`. The fork's changes to id's C and headers are patches in

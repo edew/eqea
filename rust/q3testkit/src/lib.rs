@@ -1,4 +1,6 @@
-//! Plumbing the test crates share. For now: where id's paks are.
+//! Plumbing the test crates share: where id's paks are ([`paks`]),
+//! golden files recorded from id's C ([`golden`]), and whether a
+//! differential test also compares internal state ([`state`]).
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
@@ -105,6 +107,130 @@ pub mod paks {
     }
 }
 
+/// Whether a differential test compares the two sides' internal state
+/// (globals, allocator layout, struct bytes) as well as their outputs.
+///
+/// Off by default: an internal comparison breaks on any refactor of the
+/// Rust side's data (a global into an owned struct, a field reordered),
+/// while every observable output must still match. Turn it on with
+/// `Q3H_STATE=1` to find the first diverging field when an output
+/// comparison fails.
+pub mod state {
+    /// `Q3H_STATE` set to anything but empty or `0`.
+    pub fn enabled() -> bool {
+        std::env::var("Q3H_STATE").is_ok_and(|v| !v.is_empty() && v != "0")
+    }
+}
+
+/// Golden files: expected outputs recorded once from id's C, stored under
+/// the test crate's `tests/golden/`, so the everyday run compares the Rust
+/// side with a file instead of a live oracle, and survives any refactor
+/// that keeps the outputs.
+///
+/// Rules (rust/PORTING.md):
+/// - a golden is recorded from the C oracle: [`check`]'s `record` runs the
+///   C, and recording also asserts the Rust output equals it;
+/// - inputs are stored or generated deterministically in the test, never
+///   as proptest seeds (seed to input depends on proptest's version);
+/// - anything derived from id's paks is stored only as a digest ([`fnv64`]),
+///   never as content: no game data in git;
+/// - a golden file is at most [`MAX_BYTES`];
+/// - re-recording one says why in the commit message.
+///
+/// Record or re-record with `Q3H_BLESS=1`.
+pub mod golden {
+    use std::path::{Path, PathBuf};
+
+    /// The largest golden file [`check`] accepts.
+    pub const MAX_BYTES: usize = 1 << 20;
+
+    /// `Q3H_BLESS` set to anything but empty or `0`: record goldens.
+    pub fn bless() -> bool {
+        std::env::var("Q3H_BLESS").is_ok_and(|v| !v.is_empty() && v != "0")
+    }
+
+    /// 64-bit FNV-1a: a digest that is the same on every machine and Rust
+    /// version (std's hashers promise neither).
+    pub fn fnv64(bytes: &[u8]) -> u64 {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for &b in bytes {
+            h ^= u64::from(b);
+            h = h.wrapping_mul(0x0100_0000_01b3);
+        }
+        h
+    }
+
+    /// `<manifest_dir>/tests/golden/<name>`.
+    pub fn path(manifest_dir: &str, name: &str) -> PathBuf {
+        Path::new(manifest_dir).join("tests/golden").join(name)
+    }
+
+    /// Compares `actual` (the Rust side's output) with the golden file
+    /// `name`. With [`bless`], first runs `record` (the C oracle), asserts
+    /// `actual` equals it, and writes it as the golden. Use the
+    /// [`golden!`](crate::golden!) macro, which passes the calling crate's
+    /// directory.
+    #[track_caller]
+    pub fn check(manifest_dir: &str, name: &str, actual: &[u8], record: impl FnOnce() -> Vec<u8>) {
+        let p = path(manifest_dir, name);
+        if bless() {
+            let c = record();
+            assert!(c.len() <= MAX_BYTES, "golden {name}: {} bytes, over {MAX_BYTES}", c.len());
+            compare(name, &c, actual, "the C oracle's output");
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            if std::fs::read(&p).ok().as_deref() != Some(&c[..]) {
+                std::fs::write(&p, &c).unwrap_or_else(|e| panic!("writing {}: {e}", p.display()));
+                eprintln!("golden {name}: recorded {}", p.display());
+            }
+            return;
+        }
+        let want = std::fs::read(&p).unwrap_or_else(|e| {
+            panic!("golden {name}: {} ({e}); record it with Q3H_BLESS=1", p.display())
+        });
+        compare(name, &want, actual, "the golden file");
+    }
+
+    /// Asserts `actual == want`; on a difference, names the first differing
+    /// line (text) or byte offset (binary).
+    #[track_caller]
+    fn compare(name: &str, want: &[u8], actual: &[u8], what: &str) {
+        if want == actual {
+            return;
+        }
+        if let (Ok(w), Ok(a)) = (std::str::from_utf8(want), std::str::from_utf8(actual)) {
+            let (wl, al): (Vec<&str>, Vec<&str>) = (w.lines().collect(), a.lines().collect());
+            let i = wl.iter().zip(&al).position(|(x, y)| x != y).unwrap_or(wl.len().min(al.len()));
+            panic!(
+                "golden {name}: Rust differs from {what} at line {} ({} vs {} lines)\n  want: {}\n  got:  {}",
+                i + 1,
+                wl.len(),
+                al.len(),
+                wl.get(i).unwrap_or(&"<end>"),
+                al.get(i).unwrap_or(&"<end>")
+            );
+        }
+        let i = want.iter().zip(actual).position(|(x, y)| x != y).unwrap_or(want.len().min(actual.len()));
+        panic!(
+            "golden {name}: Rust differs from {what} at byte {i} ({} vs {} bytes): want {:?}, got {:?}",
+            want.len(),
+            actual.len(),
+            want.get(i),
+            actual.get(i)
+        );
+    }
+}
+
+/// `golden!(name, actual, record)`: [`golden::check`] on the calling
+/// crate's `tests/golden/<name>`. `actual` is anything that derefs to
+/// `[u8]` (a `String`, `Vec<u8>`, `&str`...); `record` is a closure
+/// returning the C oracle's output as `Vec<u8>`.
+#[macro_export]
+macro_rules! golden {
+    ($name:expr, $actual:expr, $record:expr) => {
+        $crate::golden::check(env!("CARGO_MANIFEST_DIR"), $name, AsRef::<[u8]>::as_ref(&$actual), $record)
+    };
+}
+
 #[cfg(test)]
 mod tests {
     use super::paks;
@@ -133,5 +259,25 @@ mod tests {
         assert!(catch_unwind(paks::missionpack).is_err());
         assert!(catch_unwind(|| paks::missing("pak0.pk3")).is_err());
         std::env::remove_var("Q3H_REQUIRE_PAKS");
+    }
+
+    #[test]
+    fn fnv64_is_fnv1a() {
+        assert_eq!(super::golden::fnv64(b""), 0xcbf2_9ce4_8422_2325);
+        assert_eq!(super::golden::fnv64(b"a"), 0xaf63_dc4c_8601_ec8c);
+    }
+
+    // golden::check without Q3H_BLESS (never set by this crate's tests)
+    #[test]
+    fn golden_check_compares_with_the_file() {
+        let dir = std::env::temp_dir().join(format!("q3testkit-golden-{}", std::process::id()));
+        let d = dir.to_str().unwrap();
+        std::fs::create_dir_all(dir.join("tests/golden")).unwrap();
+        std::fs::write(super::golden::path(d, "g.txt"), "one\ntwo\n").unwrap();
+        super::golden::check(d, "g.txt", b"one\ntwo\n", || unreachable!());
+        let e = catch_unwind(|| super::golden::check(d, "g.txt", b"one\nthree\n", Vec::new)).unwrap_err();
+        assert!(e.downcast_ref::<String>().unwrap().contains("line 2"));
+        assert!(catch_unwind(|| super::golden::check(d, "missing", b"", Vec::new)).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
