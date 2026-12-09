@@ -439,8 +439,8 @@ fn cin_setup() -> MutexGuard<'static, ()> {
         set_cvar("fs_basepath", &r.display().to_string());
         set_cvar("fs_homepath", &r.display().to_string());
         FS_InitFilesystem();
-        q3cl::shared::glConfig.maxTextureSize = 2048;
-        q3cl::shared::glConfig.hardwareType = 0;
+        (*q3cl::shared::glConfig()).maxTextureSize = 2048;
+        (*q3cl::shared::glConfig()).hardwareType = 0;
     });
     take_log();
     g
@@ -776,8 +776,8 @@ fn scenario() -> impl Strategy<Value = Scenario> {
 
 fn set_gl(max_texture: c_int, ragepro: bool) {
     unsafe {
-        q3cl::shared::glConfig.maxTextureSize = max_texture;
-        q3cl::shared::glConfig.hardwareType = if ragepro { GLHW_RAGEPRO } else { 0 };
+        (*q3cl::shared::glConfig()).maxTextureSize = max_texture;
+        (*q3cl::shared::glConfig()).hardwareType = if ragepro { GLHW_RAGEPRO } else { 0 };
     }
 }
 

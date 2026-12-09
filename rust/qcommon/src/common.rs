@@ -18,8 +18,7 @@
 //!
 //! What differs between the client and the dedicated server (`DEDICATED` in
 //! the C) is decided at run time by which client the executable installed
-//! (q3host's `Client::is_dedicated`). The q3client and q3server crates
-//! define `cl_cdkey` with each build's own initial value.
+//! (q3host's `Client::is_dedicated`), as is `cl_cdkey`'s initial value.
 //!
 //! The platform, the client and the server are called through q3host's
 //! traits (crate::host), not by name.
@@ -105,11 +104,30 @@ const MIN_COMHUNKMEGS: c_int = 56;
 const DEF_COMHUNKMEGS: *const c_char = c!("128");
 const DEF_COMZONEMEGS: *const c_char = c!("16");
 
-extern "C" {
-    /// "123456789" in q3ded, 32 spaces in quake3: defined by the q3server
-    /// and q3client crates
-    pub static mut cl_cdkey: [c_char; 34];
+/// The CD key: 32 spaces in quake3, "123456789" in q3ded (Com_Init sets
+/// that, the C's `#ifdef DEDICATED` initialiser). `#[no_mangle]`: the
+/// client's C oracle (q3ref-client) reads and writes it by name.
+#[no_mangle]
+pub static mut cl_cdkey: [c_char; 34] = {
+    let mut k = [b' ' as c_char; 34];
+    k[32] = 0;
+    k[33] = 0;
+    k
+};
 
+/// q3ded's initial CD key
+const DEDICATED_CDKEY: [c_char; 34] = {
+    let mut k = [0 as c_char; 34];
+    let s = b"123456789";
+    let mut i = 0;
+    while i < s.len() {
+        k[i] = s[i] as c_char;
+        i += 1;
+    }
+    k
+};
+
+extern "C" {
     // net_chan.c, net, vm.c
     fn Netchan_Init(qport: c_int);
     fn NET_GetLoopPacket(sock: c_int, net_from: *mut netadr_t, net_message: *mut msg_t) -> c_int;
@@ -1794,6 +1812,9 @@ unsafe extern "C" fn com_init_frame(command_line: *mut c_void) {
 
 #[no_mangle]
 pub unsafe extern "C" fn Com_Init(command_line: *mut c_char) {
+    if dedicated_build() {
+        cl_cdkey = DEDICATED_CDKEY;
+    }
     Com_Printf(c!("%s %s %s\n"), c!("Q3 1.32b"), c!("linux-x86_64"), concat!(env!("Q3_BUILD_DATE"), "\0").as_ptr());
 
     if call_with_abortframe(addr_of_mut!(abortframe), com_init_frame, command_line as *mut c_void) != 0 {

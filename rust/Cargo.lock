@@ -451,14 +451,11 @@ dependencies = [
 name = "q3client"
 version = "0.1.0"
 dependencies = [
- "q3botlib",
  "q3cl",
  "q3platform",
  "q3renderer",
  "q3sdl",
- "q3shared",
  "q3sv",
- "q3vk",
  "qcommon",
 ]
 
@@ -515,6 +512,7 @@ dependencies = [
 name = "q3null"
 version = "0.1.0"
 dependencies = [
+ "q3host",
  "q3ref-platform",
  "q3types",
 ]
@@ -525,6 +523,7 @@ version = "0.1.0"
 dependencies = [
  "libc",
  "proptest",
+ "q3host",
  "q3ref-platform",
  "q3shared",
  "q3types",
@@ -663,6 +662,7 @@ version = "0.1.0"
 dependencies = [
  "libc",
  "proptest",
+ "q3host",
  "q3platform",
  "q3ref-platform",
  "q3shared",
@@ -675,10 +675,8 @@ dependencies = [
 name = "q3server"
 version = "0.1.0"
 dependencies = [
- "q3botlib",
  "q3null",
  "q3platform",
- "q3shared",
  "q3sv",
  "qcommon",
 ]

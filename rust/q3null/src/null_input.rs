@@ -1,13 +1,9 @@
 //! null_input.c: no input devices.
 
-#[no_mangle]
-pub extern "C" fn IN_Init() {}
+pub fn IN_Init() {}
 
-#[no_mangle]
-pub extern "C" fn IN_Frame() {}
+pub fn IN_Frame() {}
 
-#[no_mangle]
-pub extern "C" fn IN_Shutdown() {}
+pub fn IN_Shutdown() {}
 
-#[no_mangle]
-pub extern "C" fn Sys_SendKeyEvents() {}
+pub fn Sys_SendKeyEvents() {}

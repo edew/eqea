@@ -24,7 +24,8 @@ extern "C" {
 }
 
 // The client side unix_main.c and linux_signals.c call (q3sdl or q3null
-// in the game): logged, for both sides
+// in the game): logged, for both sides (the C oracle calls these by name,
+// the port through the test host below)
 fn log(s: &str) {
     unsafe { cref::plt_out_append(s.as_ptr() as *const c_char, s.len() as c_int) }
 }
@@ -52,6 +53,172 @@ extern "C" fn Sys_SendKeyEvents() {
 extern "C" fn GLimp_Shutdown() {
     log("[GLimp_Shutdown]");
     unsafe { cref::plt_flush_output() };
+}
+
+/// What unix_main.c and linux_signals.c call above the platform layer,
+/// installed before anything runs (this binary's children too): the
+/// logging client and input functions above, and [`DEDICATED`].
+struct TestHost;
+
+/// Whether the installed client is q3ded's (a child sets it)
+static DEDICATED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+static HOST: q3host::Host = q3host::Host {
+    platform: &q3platform::host::PLATFORM,
+    client: &TestHost,
+    server: &TestHost,
+    devices: &TestHost,
+    renderer: None,
+};
+
+#[used]
+#[link_section = ".init_array"]
+static INSTALL_HOST: extern "C" fn() = {
+    extern "C" fn install() {
+        q3host::install(&HOST);
+    }
+    install
+};
+
+impl q3host::Client for TestHost {
+    fn is_dedicated(&self) -> bool {
+        DEDICATED.load(std::sync::atomic::Ordering::Relaxed)
+    }
+    unsafe fn init(&self) {
+        unreachable!("not called by the platform layer: init")
+    }
+    unsafe fn shutdown(&self) {
+        CL_Shutdown()
+    }
+    unsafe fn frame(&self, _msec: c_int) {
+        unreachable!("not called by the platform layer: frame")
+    }
+    unsafe fn console_print(&self, _text: *mut c_char) {
+        unreachable!("not called by the platform layer: console_print")
+    }
+    unsafe fn disconnect(&self, _show_main_menu: bool) {
+        unreachable!("not called by the platform layer: disconnect")
+    }
+    unsafe fn flush_memory(&self) {
+        unreachable!("not called by the platform layer: flush_memory")
+    }
+    unsafe fn map_loading(&self) {
+        unreachable!("not called by the platform layer: map_loading")
+    }
+    unsafe fn shutdown_all(&self) {
+        unreachable!("not called by the platform layer: shutdown_all")
+    }
+    unsafe fn key_event(&self, _key: c_int, _down: bool, _time: c_uint) {
+        unreachable!("not called by the platform layer: key_event")
+    }
+    unsafe fn char_event(&self, _key: c_int) {
+        unreachable!("not called by the platform layer: char_event")
+    }
+    unsafe fn mouse_event(&self, _dx: c_int, _dy: c_int, _time: c_int) {
+        unreachable!("not called by the platform layer: mouse_event")
+    }
+    unsafe fn joystick_event(&self, _axis: c_int, _value: c_int, _time: c_int) {
+        unreachable!("not called by the platform layer: joystick_event")
+    }
+    unsafe fn packet_event(&self, _from: netadr_t, _msg: *mut msg_t) {
+        unreachable!("not called by the platform layer: packet_event")
+    }
+    unsafe fn init_key_commands(&self) {
+        unreachable!("not called by the platform layer: init_key_commands")
+    }
+    unsafe fn start_hunk_users(&self) {
+        unreachable!("not called by the platform layer: start_hunk_users")
+    }
+    unsafe fn cd_key_validate(&self, _key: *const c_char, _checksum: *const c_char) -> bool {
+        unreachable!("not called by the platform layer: cd_key_validate")
+    }
+    unsafe fn shutdown_cgame(&self) {
+        unreachable!("not called by the platform layer: shutdown_cgame")
+    }
+    unsafe fn shutdown_ui(&self) {
+        unreachable!("not called by the platform layer: shutdown_ui")
+    }
+    unsafe fn cin_close_all_videos(&self) {
+        unreachable!("not called by the platform layer: cin_close_all_videos")
+    }
+    unsafe fn ui_uses_unique_cd_key(&self) -> bool {
+        unreachable!("not called by the platform layer: ui_uses_unique_cd_key")
+    }
+    unsafe fn key_write_bindings(&self, _f: c_int) {
+        unreachable!("not called by the platform layer: key_write_bindings")
+    }
+    unsafe fn game_command(&self) -> bool {
+        unreachable!("not called by the platform layer: game_command")
+    }
+    unsafe fn ui_game_command(&self) -> bool {
+        unreachable!("not called by the platform layer: ui_game_command")
+    }
+    unsafe fn forward_command_to_server(&self, _string: *const c_char) {
+        unreachable!("not called by the platform layer: forward_command_to_server")
+    }
+    unsafe fn clear_sound_buffer(&self) {
+        unreachable!("not called by the platform layer: clear_sound_buffer")
+    }
+    unsafe fn shownet(&self) -> c_int {
+        unreachable!("not called by the platform layer: shownet")
+    }
+}
+
+impl q3host::Server for TestHost {
+    unsafe fn init(&self) {
+        unreachable!("not called by the platform layer: init")
+    }
+    unsafe fn shutdown(&self, _finalmsg: *const c_char) {
+        unreachable!("not called by the platform layer: shutdown")
+    }
+    unsafe fn frame(&self, _msec: c_int) {
+        unreachable!("not called by the platform layer: frame")
+    }
+    unsafe fn packet_event(&self, _from: netadr_t, _msg: *mut msg_t) {
+        unreachable!("not called by the platform layer: packet_event")
+    }
+    unsafe fn shutdown_game_progs(&self) {
+        unreachable!("not called by the platform layer: shutdown_game_progs")
+    }
+    unsafe fn game_command(&self) -> bool {
+        unreachable!("not called by the platform layer: game_command")
+    }
+    unsafe fn bot_draw_debug_polygons(&self, _draw_poly: q3host::DrawPoly, _value: c_int) {
+        unreachable!("not called by the platform layer: bot_draw_debug_polygons")
+    }
+}
+
+impl q3host::Devices for TestHost {
+    unsafe fn in_init(&self) {
+        IN_Init()
+    }
+    unsafe fn in_frame(&self) {
+        IN_Frame()
+    }
+    unsafe fn in_shutdown(&self) {
+        IN_Shutdown()
+    }
+    unsafe fn send_key_events(&self) {
+        Sys_SendKeyEvents()
+    }
+    unsafe fn glimp_shutdown(&self) {
+        GLimp_Shutdown()
+    }
+    unsafe fn snddma_init(&self) -> bool {
+        unreachable!("not called by the platform layer: snddma_init")
+    }
+    unsafe fn snddma_get_dma_pos(&self) -> c_int {
+        unreachable!("not called by the platform layer: snddma_get_dma_pos")
+    }
+    unsafe fn snddma_shutdown(&self) {
+        unreachable!("not called by the platform layer: snddma_shutdown")
+    }
+    unsafe fn snddma_begin_painting(&self) {
+        unreachable!("not called by the platform layer: snddma_begin_painting")
+    }
+    unsafe fn snddma_submit(&self) {
+        unreachable!("not called by the platform layer: snddma_submit")
+    }
 }
 
 fn rs_adr(a: cref::NetAdr) -> netadr_t {
@@ -1131,7 +1298,7 @@ fn child_entry() {
     child_start();
     unsafe {
         if std::env::var("Q3PLT_DEDICATED").is_ok() {
-            cref::Q3_DEDICATED_BUILD = 1;
+            DEDICATED.store(true, std::sync::atomic::Ordering::Relaxed);
         }
         run_child(&scenario, c);
     }

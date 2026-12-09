@@ -23,12 +23,9 @@ test = false
 sdl-bundled = ["q3sdl/sdl-bundled"]
 
 [dependencies]
-q3vk = { path = "../q3vk" }
-q3shared = { path = "../q3shared" }
 qcommon = { path = "../qcommon" }
 q3platform = { path = "../q3platform" }
 q3sdl = { path = "../q3sdl" }
-q3botlib = { path = "../q3botlib" }
 q3cl = { path = "../q3cl" }
 q3sv = { path = "../q3sv" }
 q3renderer = { path = "../q3renderer" }

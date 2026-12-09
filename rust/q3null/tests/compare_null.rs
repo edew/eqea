@@ -108,13 +108,8 @@ fn input_and_sound() {
         ns::S_ClearSoundBuffer();
         assert_eq!(cref::take_output(), "");
 
-        // q3null's GLimp_Shutdown (not in code/null) does nothing; the
-        // shim's weak one would log
-        q3null::GLimp_Shutdown();
-        extern "C" {
-            fn GLimp_Shutdown();
-        }
-        GLimp_Shutdown();
+        // q3null's window shutdown (not in code/null) does nothing
+        q3host::Devices::glimp_shutdown(&q3null::NULL_DEVICES);
         assert_eq!(cref::take_output(), "");
         let _: *mut c_void = null_mut();
     }

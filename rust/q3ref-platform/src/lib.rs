@@ -52,7 +52,6 @@ extern "C" {
     pub static mut plt_frames: c_int;
     pub static mut plt_zfree_count: c_int;
     pub static mut com_dedicated: *mut c_void;
-    pub static mut Q3_DEDICATED_BUILD: c_int;
     pub fn Z_Malloc(size: c_int) -> *mut c_void;
     pub fn Z_Free(ptr: *mut c_void);
     pub fn CopyString(s: *const c_char) -> *mut c_char;

@@ -17,9 +17,6 @@
 #undef Sys_ListFiles
 #undef Sys_FreeFileList
 
-/* common.c reads it (the client's, 32 spaces) */
-char cl_cdkey[34] = "                                ";
-
 /* The port's zones and hunk, set up once before the tests run (q3ref's
    lib.rs calls this from .init_array), and its developer, running and
    fully-initialised state, kept as the reference's shim keeps its own */

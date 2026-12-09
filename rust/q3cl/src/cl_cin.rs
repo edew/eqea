@@ -713,7 +713,7 @@ pub unsafe fn readQuadInfo(qData: *mut byte) {
     (*c).drawY = (*c).CIN_HEIGHT as c_long;
 
     // rage pro is very slow at 512 wide textures, voodoo can't do it at all
-    if glConfig.hardwareType == GLHW_RAGEPRO || glConfig.maxTextureSize <= 256 {
+    if (*glConfig()).hardwareType == GLHW_RAGEPRO || (*glConfig()).maxTextureSize <= 256 {
         if (*c).drawX > 256 {
             (*c).drawX = 256;
         }

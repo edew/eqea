@@ -72,40 +72,83 @@ pub use qcommon::net_chan::{
 pub use qcommon::vm::{VM_ArgPtr, VM_Call, VM_Create, VM_Debug, VM_Free};
 pub use q3shared::q_shared::{com_sprintf as Com_sprintf, va_ as va};
 
-// What the client calls outside the crates it depends on: resolved by
-// name at link time (the platform layer, the sound device, the server and
-// the renderer in quake3; q3ref-client's shim.c in the tests).
+// What the client calls above it (the platform layer, the sound device,
+// the server and the renderer), through the host the executable installed
+// (q3host's traits, `qcommon::host`), under the C's names.
+use qcommon::host::{devices, platform, renderer, server};
+
+/// the CD key (common.c's)
+pub use qcommon::common::cl_cdkey;
+
+// ---- the platform layer (unix_*.c, linux_common.c) ----
+/// linux_common.c's: plain memset
+pub unsafe fn Com_Memset(dest: *mut c_void, val: c_int, count: usize) {
+    std::ptr::write_bytes(dest as *mut u8, val as u8, count)
+}
+/// linux_common.c's: plain memcpy
+pub unsafe fn Com_Memcpy(dest: *mut c_void, src: *const c_void, count: usize) {
+    std::ptr::copy_nonoverlapping(src as *const u8, dest as *mut u8, count)
+}
+pub unsafe fn Sys_Milliseconds() -> c_int {
+    platform().milliseconds()
+}
+pub unsafe fn Sys_SnapVector(v: *mut f32) {
+    platform().snap_vector(v)
+}
+pub unsafe fn Sys_GetClipboardData() -> *mut c_char {
+    platform().get_clipboard_data()
+}
+pub unsafe fn Sys_IsLANAddress(adr: netadr_t) -> c_int {
+    platform().is_lan_address(adr) as c_int
+}
+pub unsafe fn Sys_ShowIP() {
+    platform().show_ip()
+}
+pub unsafe fn Sys_BeginProfiling() {
+    platform().begin_profiling()
+}
+// ---- the sound device (sdl_snd.c, or null_snddma.c) ----
+/// sdl_snd.c's: plain memset
+pub unsafe fn Snd_Memset(dest: *mut c_void, val: c_int, count: usize) {
+    std::ptr::write_bytes(dest as *mut u8, val as u8, count)
+}
+pub unsafe fn SNDDMA_Init() -> c_int {
+    devices().snddma_init() as c_int
+}
+pub unsafe fn SNDDMA_GetDMAPos() -> c_int {
+    devices().snddma_get_dma_pos()
+}
+pub unsafe fn SNDDMA_Shutdown() {
+    devices().snddma_shutdown()
+}
+pub unsafe fn SNDDMA_BeginPainting() {
+    devices().snddma_begin_painting()
+}
+pub unsafe fn SNDDMA_Submit() {
+    devices().snddma_submit()
+}
+
+// ---- the server ----
+pub unsafe fn SV_Frame(msec: c_int) {
+    server().frame(msec)
+}
+pub unsafe fn SV_Shutdown(finalmsg: *mut c_char) {
+    server().shutdown(finalmsg)
+}
+
+// ---- the renderer ----
+pub unsafe fn GetRefAPI(apiVersion: c_int, rimp: *mut refimport_t) -> *mut refexport_t {
+    renderer().get_ref_api(apiVersion, rimp)
+}
+/// tr_init.c's glConfig, which cl_cin.c reads
+pub unsafe fn glConfig() -> *mut glconfig_t {
+    renderer().glconfig()
+}
+
 extern "C" {
-    /// the CD key: q3client's (and q3server's) definition
-    pub static mut cl_cdkey: [c_char; 34];
-
-    // ---- the platform layer (unix_*.c, linux_common.c) ----
-    pub fn Com_Memset(dest: *mut c_void, val: c_int, count: usize);
-    pub fn Com_Memcpy(dest: *mut c_void, src: *const c_void, count: usize);
-    pub fn Sys_Milliseconds() -> c_int;
-    pub fn Sys_SnapVector(v: *mut f32);
-    pub fn Sys_GetClipboardData() -> *mut c_char;
-    pub fn Sys_IsLANAddress(adr: netadr_t) -> c_int;
-    pub fn Sys_ShowIP();
-    pub fn Sys_BeginProfiling();
-    // ---- the sound device (sdl_snd.c, or null_snddma.c) ----
-    pub fn Snd_Memset(dest: *mut c_void, val: c_int, count: usize);
-    pub fn SNDDMA_Init() -> c_int;
-    pub fn SNDDMA_GetDMAPos() -> c_int;
-    pub fn SNDDMA_Shutdown();
-    pub fn SNDDMA_BeginPainting();
-    pub fn SNDDMA_Submit();
-
-    // ---- the server ----
-    pub fn SV_Frame(msec: c_int);
-    pub fn SV_Shutdown(finalmsg: *mut c_char);
-    /// sv_bot.c's
+    /// sv_bot.c's, resolved by name until the botlib boundary is a Rust
+    /// interface
     pub static mut botlib_export: *mut botlib_export_t;
-
-    // ---- the renderer ----
-    pub fn GetRefAPI(apiVersion: c_int, rimp: *mut refimport_t) -> *mut refexport_t;
-    /// tr_init.c's, which cl_cin.c reads
-    pub static mut glConfig: glconfig_t;
 }
 
 /// A C string literal as `*mut c_char`, for the C's `char *` parameters.

@@ -12,6 +12,7 @@ path = "src/lib.rs"
 [dependencies]
 q3shared = { path = "../q3shared" }
 q3types = { path = "../q3types" }
+q3host = { path = "../q3host" }
 libc = "0.2"
 
 [dev-dependencies]

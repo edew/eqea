@@ -402,9 +402,6 @@ void Sys_UnloadDll( void *dllHandle ) {
 
 /* ---- the client (null_client.c's part, and what common.c calls) ---- */
 
-const int Q3_DEDICATED_BUILD = 0;
-char cl_cdkey[34] = "                                ";
-
 void CL_ConsolePrint( char *txt ) { }
 void CL_MapLoading( void ) { sup_append( "[CL_MapLoading]\n" ); }
 void CL_ShutdownAll( void ) { sup_append( "[CL_ShutdownAll]\n" ); }

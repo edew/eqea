@@ -232,11 +232,6 @@ void IN_Shutdown( void ) { shim_log( "[IN_Shutdown]\n" ); }
 void IN_Frame( void ) { }
 void IN_Activate( void ) { }
 
-/* ---- the build ---- */
-
-const int Q3_DEDICATED_BUILD = 0;
-char cl_cdkey[34] = "                                ";
-
 /* ---- the server ---- */
 
 void SV_Init( void ) { }

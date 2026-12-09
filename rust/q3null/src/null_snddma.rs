@@ -3,24 +3,19 @@
 
 use std::ffi::{c_char, c_int};
 
-#[no_mangle]
-pub extern "C" fn SNDDMA_Init() -> c_int {
+pub fn SNDDMA_Init() -> c_int {
     0
 }
 
-#[no_mangle]
-pub extern "C" fn SNDDMA_GetDMAPos() -> c_int {
+pub fn SNDDMA_GetDMAPos() -> c_int {
     0
 }
 
-#[no_mangle]
-pub extern "C" fn SNDDMA_Shutdown() {}
+pub fn SNDDMA_Shutdown() {}
 
-#[no_mangle]
-pub extern "C" fn SNDDMA_BeginPainting() {}
+pub fn SNDDMA_BeginPainting() {}
 
-#[no_mangle]
-pub extern "C" fn SNDDMA_Submit() {}
+pub fn SNDDMA_Submit() {}
 
 // bk001119 - added boolean flag, match client/snd_public.h
 pub fn S_RegisterSound(_name: *const c_char, _compressed: c_int) -> c_int {
@@ -29,5 +24,4 @@ pub fn S_RegisterSound(_name: *const c_char, _compressed: c_int) -> c_int {
 
 pub fn S_StartLocalSound(_sfxHandle: c_int, _channelNum: c_int) {}
 
-#[no_mangle]
-pub extern "C" fn S_ClearSoundBuffer() {}
+pub fn S_ClearSoundBuffer() {}

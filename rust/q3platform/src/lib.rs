@@ -11,8 +11,10 @@
 //! Every function the remaining C calls keeps its C name and signature
 //! (`#[no_mangle] extern "C"`), as do the globals the C reads. What differs
 //! between the client and the dedicated server (`DEDICATED` in the C) is
-//! decided at run time by `Q3_DEDICATED_BUILD`, which the q3client and
-//! q3server crates define (0 and 1).
+//! decided at run time by which client the executable installed
+//! (`q3host::is_dedicated`). What the platform layer calls above it (the
+//! client's CL_Shutdown, input, the window) goes through q3host's traits;
+//! [`host`] is its own implementation of q3host's Platform.
 //!
 //! `NDEBUG` in the C is `not(debug_assertions)` here: CMake's Release
 //! builds compile the C with -DNDEBUG and cargo with --release, its Debug
@@ -35,6 +37,7 @@ pub mod sys {
 }
 
 pub mod engine;
+pub mod host;
 pub mod linux_common;
 pub mod linux_signals;
 pub mod unix_main;

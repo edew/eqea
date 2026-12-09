@@ -19,9 +19,7 @@ path = "src/main.rs"
 test = false
 
 [dependencies]
-q3shared = { path = "../q3shared" }
 qcommon = { path = "../qcommon" }
 q3platform = { path = "../q3platform" }
 q3null = { path = "../q3null" }
-q3botlib = { path = "../q3botlib" }
 q3sv = { path = "../q3sv" }

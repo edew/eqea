@@ -1,13 +1,11 @@
-//! The quake3 client's Rust code in one static library. Its dependencies'
-//! `#[no_mangle]` functions are what the C links against.
+//! The quake3 client's Rust code in one static library: main(), and the
+//! host it installs for qcommon (q3host's traits): the Unix platform layer,
+//! q3cl's client, q3sv's server, SDL's devices and q3renderer.
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
-#![allow(non_upper_case_globals)]
 use std::ffi::{c_char, c_int};
 
-pub use q3shared;
-pub use q3vk;
-pub use qcommon;
-pub use q3platform;
+use qcommon::host::{Host, Renderer};
+use qcommon::sys::{glconfig_t, refexport_t, refimport_t};
 
 /// unix_main.c's main() (q3platform's sys_main): the executable's entry
 /// point (the bin is `#![no_main]`). Here
@@ -19,29 +17,25 @@ pub unsafe extern "C" fn main(argc: c_int, argv: *mut *mut c_char) -> c_int {
     q3platform::unix_main::sys_main(argc, argv)
 }
 
-/// What qcommon calls upward in quake3: the client and the server
-static HOST: qcommon::host::Host = qcommon::host::Host {
-    platform: &qcommon::host::LINKED,
+/// What qcommon, the client and the server call upward in quake3
+static HOST: Host = Host {
+    platform: &q3platform::host::PLATFORM,
     client: &q3cl::host::CLIENT,
     server: &q3sv::host::SERVER,
-    devices: &qcommon::host::LINKED,
-    renderer: None,
+    devices: &q3sdl::host::DEVICES,
+    renderer: Some(&RENDERER),
 };
-pub use q3sdl;
-pub use q3botlib;
-pub use q3cl;
-pub use q3sv;
-pub use q3renderer;
 
-/// common.c's `#ifdef DEDICATED`, decided at run time: this is the client.
-#[no_mangle]
-pub static Q3_DEDICATED_BUILD: c_int = 0;
+/// q3renderer as the client loads it
+struct Vulkan;
 
-/// The CD key (common.c): 32 spaces on the client.
-#[no_mangle]
-pub static mut cl_cdkey: [c_char; 34] = {
-    let mut k = [b' ' as c_char; 34];
-    k[32] = 0;
-    k[33] = 0;
-    k
-};
+static RENDERER: Vulkan = Vulkan;
+
+impl Renderer for Vulkan {
+    unsafe fn get_ref_api(&self, api_version: c_int, rimp: *mut refimport_t) -> *mut refexport_t {
+        q3renderer::tr_init::GetRefAPI(api_version, rimp)
+    }
+    unsafe fn glconfig(&self) -> *mut glconfig_t {
+        std::ptr::addr_of_mut!(q3renderer::tr_init::glConfig)
+    }
+}

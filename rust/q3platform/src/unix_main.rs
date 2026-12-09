@@ -86,8 +86,8 @@ pub extern "C" fn Sys_BeginProfiling() {}
 
 /// Restart the input subsystem
 pub unsafe extern "C" fn Sys_In_Restart_f() {
-    IN_Shutdown();
-    IN_Init();
+    q3host::devices().in_shutdown();
+    q3host::devices().in_init();
 }
 
 // =============================================================
@@ -240,7 +240,7 @@ pub unsafe fn Sys_Exit(ex: c_int) -> ! {
 
 #[no_mangle]
 pub unsafe extern "C" fn Sys_Quit() -> ! {
-    CL_Shutdown();
+    q3host::client().shutdown();
     libc::fcntl(0, libc::F_SETFL, libc::fcntl(0, libc::F_GETFL, 0) & !FNDELAY);
     Sys_Exit(0);
 }
@@ -254,7 +254,7 @@ pub unsafe extern "C" fn Sys_Init() {
 
     Cvar_Set(c"username".as_ptr(), Sys_GetCurrentUser());
 
-    IN_Init();
+    q3host::devices().in_init();
 }
 
 unsafe extern "C" fn sys_error_v(error: *const c_char, ap: VaList) -> ! {
@@ -269,7 +269,7 @@ unsafe extern "C" fn sys_error_v(error: *const c_char, ap: VaList) -> ! {
         tty_Hide();
     }
 
-    CL_Shutdown();
+    q3host::client().shutdown();
 
     q3shared::libc::vsnprintf(string.as_mut_ptr(), string.len(), error, ap);
     libc::fprintf(stderr, c"Sys_Error: %s\n".as_ptr(), string.as_ptr());
@@ -682,7 +682,7 @@ pub unsafe extern "C" fn Sys_GetEvent() -> sysEvent_t {
 
     // pump the message loop
     // in vga this calls KBD_Update, under X, it calls GetEvent
-    Sys_SendKeyEvents();
+    q3host::devices().send_key_events();
 
     // check for console commands
     let s = Sys_ConsoleInput();
@@ -694,7 +694,7 @@ pub unsafe extern "C" fn Sys_GetEvent() -> sysEvent_t {
     }
 
     // check for other input devices
-    IN_Frame();
+    q3host::devices().in_frame();
 
     // check for network packets
     MSG_Init(
@@ -748,7 +748,7 @@ pub unsafe fn Sys_PrintBinVersion(name: *const c_char) {
     let time = concat!(env!("Q3_BUILD_TIME"), "\0").as_ptr() as *const c_char;
     let sep = c"==============================================================".as_ptr();
     libc::fprintf(stdout, c"\n\n%s\n".as_ptr(), sep);
-    if Q3_DEDICATED_BUILD != 0 {
+    if q3host::is_dedicated() {
         libc::fprintf(stdout, c"Linux Quake3 Dedicated Server [%s %s]\n".as_ptr(), date, time);
     } else {
         libc::fprintf(stdout, c"Linux Quake3 Full Executable  [%s %s]\n".as_ptr(), date, time);
@@ -802,7 +802,7 @@ pub unsafe fn sys_main(argc: c_int, argv: *mut *mut c_char) -> ! {
 
     libc::fcntl(0, libc::F_SETFL, libc::fcntl(0, libc::F_GETFL, 0) | FNDELAY);
 
-    if Q3_DEDICATED_BUILD != 0 {
+    if q3host::is_dedicated() {
         // init here for dedicated, as we don't have GLimp_Init
         InitSig();
     }

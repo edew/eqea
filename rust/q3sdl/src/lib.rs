@@ -38,6 +38,7 @@ pub mod sys {
 }
 
 pub mod engine;
+pub mod host;
 pub mod linux_qgl;
 pub mod sdl_glimp;
 pub mod sdl_input;

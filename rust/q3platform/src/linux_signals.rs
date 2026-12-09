@@ -5,8 +5,8 @@
 //!
 //! - A request to stop (SIGHUP, SIGQUIT, SIGTERM): as id's handler, print,
 //!   shut the window down (GLimp_Shutdown, in the client only:
-//!   `Q3_DEDICATED_BUILD == 0` here, `#ifndef DEDICATED` in the C; q3ded
-//!   links q3null, whose GLimp_Shutdown is never called) and exit 0. The
+//!   `!q3host::is_dedicated()` here, `#ifndef DEDICATED` in the C) and
+//!   exit 0. The
 //!   print goes through the C library's printf (and its stdout buffer): with
 //!   Sys_Exit's `_exit` in a release build, what is still in that buffer is
 //!   not written.
@@ -21,7 +21,6 @@
 
 use std::ffi::c_int;
 
-use crate::engine::{GLimp_Shutdown, Q3_DEDICATED_BUILD};
 use crate::unix_main::{Sys_ConsoleInputRestore, Sys_Exit};
 
 pub static mut signalcaught: c_int = 0;
@@ -92,8 +91,8 @@ pub unsafe extern "C" fn signal_handler(sig: c_int) {
 
     signalcaught = 1;
     libc::printf(c"Received signal %d, exiting...\n".as_ptr(), sig);
-    if Q3_DEDICATED_BUILD == 0 {
-        GLimp_Shutdown(); // bk010104 - shouldn't this be CL_Shutdown
+    if !q3host::is_dedicated() {
+        q3host::devices().glimp_shutdown(); // bk010104 - shouldn't this be CL_Shutdown
     }
     Sys_Exit(0); // bk010104 - abstraction NOTE TTimo send a 0 to avoid DOUBLE SIGNAL FAULT
 }

@@ -190,9 +190,6 @@ void Field_CompleteCommand( field_t *edit ) {
 
 cvar_t *com_dedicated;
 
-/* common.c's #ifdef DEDICATED: 0, a client; child processes may set it */
-int Q3_DEDICATED_BUILD = 0;
-
 /* ---- cvar.c, cmd.c ----------------------------------------------------- */
 
 static cvar_t *cvars;

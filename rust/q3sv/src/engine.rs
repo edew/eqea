@@ -1,20 +1,34 @@
-//! What the server calls outside the Rust engine (qcommon) and q3shared:
-//! the platform layer and the client (null_client.c in q3ded).
-//! They are resolved when the crate is linked into q3ded or quake3.
+//! What the server calls above it: the client (q3cl in quake3, q3null in
+//! q3ded) and the platform layer, through the host the executable
+//! installed (q3host's traits, `qcommon::host`), under the C's names.
 
 use std::ffi::c_int;
 
 use q3types::netadr_t;
 
-extern "C" {
-    // the client: cl_main.c in quake3, null_client.c in q3ded
-    pub(crate) fn CL_MapLoading();
-    pub(crate) fn CL_ShutdownAll();
-    pub(crate) fn CL_Disconnect(showMainMenu: c_int);
+use qcommon::host::{client, platform};
 
-    // the platform
-    pub(crate) fn Sys_IsLANAddress(adr: netadr_t) -> c_int;
-    pub(crate) fn Sys_SnapVector(v: *mut f32);
-    pub(crate) fn Sys_Milliseconds() -> c_int;
-    pub(crate) fn NET_Sleep(msec: c_int);
+// the client: cl_main.c in quake3, null_client.c in q3ded
+pub(crate) unsafe fn CL_MapLoading() {
+    client().map_loading()
+}
+pub(crate) unsafe fn CL_ShutdownAll() {
+    client().shutdown_all()
+}
+pub(crate) unsafe fn CL_Disconnect(showMainMenu: c_int) {
+    client().disconnect(showMainMenu != 0)
+}
+
+// the platform
+pub(crate) unsafe fn Sys_IsLANAddress(adr: netadr_t) -> c_int {
+    platform().is_lan_address(adr) as c_int
+}
+pub(crate) unsafe fn Sys_SnapVector(v: *mut f32) {
+    platform().snap_vector(v)
+}
+pub(crate) unsafe fn Sys_Milliseconds() -> c_int {
+    platform().milliseconds()
+}
+pub(crate) unsafe fn NET_Sleep(msec: c_int) {
+    platform().net_sleep(msec)
 }

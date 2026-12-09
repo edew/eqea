@@ -1,5 +1,5 @@
-//! What the platform layer calls in the rest of the engine (qcommon, the
-//! client or null_client.c, the input code, q3shared).
+//! What the platform layer calls in the rest of the engine: qcommon and
+//! q3shared. (The client, input and the window are q3host's.)
 
 use std::ffi::{c_char, c_int, c_long, c_void};
 
@@ -8,9 +8,10 @@ use crate::sys::{cvar_t, field_t, msg_t, netadr_t, xcommand_t};
 // q_shared.c (q3shared)
 pub use q3shared::q_shared::{com_sprintf as Com_sprintf, va_ as va, Q_strcat, Q_stricmp, Q_strncpyz};
 
-// Resolved by name at link time: qcommon (q3platform's tests run on
-// q3ref-platform's shim of it), the client or q3null, and the binaries'
-// Q3_DEDICATED_BUILD.
+// qcommon, resolved by name at link time: q3platform's tests run the C
+// oracle and the port against one logging shim of these functions
+// (q3ref-platform's shim.c), which the C calls by name and which would
+// clash with the real ones if q3platform linked qcommon.
 extern "C" {
     // common.c
     pub fn Com_Printf(fmt: *const c_char, ...);
@@ -25,8 +26,6 @@ extern "C" {
     pub fn Field_Clear(edit: *mut field_t);
     pub fn Field_CompleteCommand(edit: *mut field_t);
     pub static mut com_dedicated: *mut cvar_t;
-    /// 1 in q3ded, 0 in quake3: defined by the q3server and q3client crates
-    pub static Q3_DEDICATED_BUILD: c_int;
 
     // cvar.c, cmd.c
     pub fn Cvar_Get(var_name: *const c_char, value: *const c_char, flags: c_int) -> *mut cvar_t;
@@ -43,16 +42,6 @@ extern "C" {
     // msg.c, net_chan.c
     pub fn MSG_Init(buf: *mut msg_t, data: *mut u8, length: c_int);
     pub fn NET_AdrToString(a: netadr_t) -> *const c_char;
-
-    // the client (cl_main.c, or null_client.c in q3ded)
-    pub fn CL_Shutdown();
-    // input (sdl_input.c, or null_input.c in q3ded)
-    pub fn IN_Init();
-    pub fn IN_Frame();
-    pub fn IN_Shutdown();
-    pub fn Sys_SendKeyEvents();
-    // the window (sdl_glimp.c); q3ded never calls it (Q3_DEDICATED_BUILD)
-    pub fn GLimp_Shutdown();
 
 }
 
