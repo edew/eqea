@@ -1,6 +1,6 @@
 --- a/code/sdl/qvk.h
 +++ b/code/sdl/qvk.h
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,58 @@
 +/*
 +===========================================================================
 +Copyright (C) 1999-2005 Id Software, Inc.
@@ -53,6 +53,8 @@
 +void qvk_shutdown( void );
 +void qvk_swap_buffers( void );
 +void qvk_set_swap_interval( int interval );
++// the ramps each colour channel goes through when a frame is shown
++void qvk_set_gamma( const unsigned char *red, const unsigned char *green, const unsigned char *blue );
 +void *qvk_get_proc_address( const char *name );
 +unsigned int qvk_validation_errors( void );
 +

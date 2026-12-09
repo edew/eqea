@@ -1,6 +1,6 @@
 --- a/code/sdl/sdl_glimp.c
 +++ b/code/sdl/sdl_glimp.c
-@@ -0,0 +1,422 @@
+@@ -0,0 +1,423 @@
 +/*
 +===========================================================================
 +Copyright (C) 1999-2005 Id Software, Inc.
@@ -353,8 +353,8 @@
 +
 +	GLW_InitExtensions();
 +
-+	// SDL3 has no gamma ramps: the renderer applies r_gamma to textures
-+	glConfig.deviceSupportsGamma = qfalse;
++	// q3vk applies the gamma ramp at swap (GLimp_SetGamma)
++	glConfig.deviceSupportsGamma = qtrue;
 +
 +	InitSig();
 +}
@@ -394,9 +394,10 @@
 +}
 +
 +/*
-+** GLimp_SetGamma: only called when deviceSupportsGamma, which it never is.
++** GLimp_SetGamma: q3vk applies the ramps from the next frame shown on.
 +*/
 +void GLimp_SetGamma( unsigned char red[256], unsigned char green[256], unsigned char blue[256] ) {
++	qvk_set_gamma( red, green, blue );
 +}
 +
 +void GLimp_LogComment( char *comment ) {

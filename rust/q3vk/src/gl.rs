@@ -517,6 +517,12 @@ pub unsafe fn set_swap_interval(interval: i32) {
     }
 }
 
+pub unsafe fn set_gamma(red: &[u8; 256], green: &[u8; 256], blue: &[u8; 256]) {
+    if let Some(g) = gl() {
+        g.vk.set_gamma(red, green, blue);
+    }
+}
+
 impl Gl {
     fn set_error(&mut self, e: u32) {
         if self.error == GL_NO_ERROR {

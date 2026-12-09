@@ -4,8 +4,9 @@
 //! (qgl*). This library provides the subset of GL it calls, implemented on
 //! Vulkan with ash, so `r_glDriver vulkan` swaps the backend without
 //! touching the renderer. The C side calls [`qvk_init`] once it has a
-//! window, resolves the GL entry points with [`qvk_get_proc_address`], and
-//! calls [`qvk_swap_buffers`] at the end of each frame.
+//! window, resolves the GL entry points with [`qvk_get_proc_address`],
+//! sets the gamma ramp with [`qvk_set_gamma`], and calls
+//! [`qvk_swap_buffers`] at the end of each frame.
 //!
 //! Part of the GPL Quake III Arena source port.
 //! Licensed under the GNU General Public License, version 2 or later.
@@ -96,6 +97,18 @@ pub extern "C" fn qvk_swap_buffers() {
 #[no_mangle]
 pub extern "C" fn qvk_set_swap_interval(interval: c_int) {
     unsafe { gl::set_swap_interval(interval) };
+}
+
+/// GLimp_SetGamma: the 256-entry ramps each colour channel goes through
+/// when a frame is shown, as a display's hardware gamma ramp. Read-backs
+/// (glReadPixels) see the frame before the ramp. Nothing happens before
+/// [`qvk_init`].
+///
+/// # Safety
+/// Each pointer must point to 256 bytes.
+#[no_mangle]
+pub unsafe extern "C" fn qvk_set_gamma(red: *const u8, green: *const u8, blue: *const u8) {
+    gl::set_gamma(&*(red as *const [u8; 256]), &*(green as *const [u8; 256]), &*(blue as *const [u8; 256]));
 }
 
 /// The address of a GL function by name, or NULL.

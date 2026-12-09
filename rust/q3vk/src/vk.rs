@@ -3,9 +3,11 @@
 //
 // One frame is in flight at a time. Drawing goes to an offscreen colour and
 // depth/stencil target the size of the game's video mode; at swap it is
-// blitted to the swapchain image. GL's read-backs (screenshots, cl_avidemo,
-// flare visibility) read the offscreen target, so they never depend on
-// the window.
+// blitted to the swapchain image, through the gamma ramp if one is set
+// (GLimp_SetGamma), as a display's hardware ramp maps it. GL's read-backs
+// (screenshots, cl_avidemo, flare visibility) read the offscreen target, so
+// they never depend on the window, and see the frame before the ramp, as
+// glReadPixels does under a hardware ramp.
 
 use std::collections::HashMap;
 use std::ffi::{c_char, c_void, CStr, CString};
@@ -328,6 +330,28 @@ pub struct Vk {
     bound_pipe: vk::Pipeline,
     bound_sets: [vk::DescriptorSet; 2],
     bound_dyn: DynState,
+
+    /// the gamma ramp's pass, made the first time a ramp is not the identity
+    gamma: Option<Gamma>,
+    /// the ramp set last is not the identity: swap() applies it
+    gamma_on: bool,
+}
+
+/// What applies the gamma ramp when a frame is shown: a pass that maps the
+/// offscreen frame through the ramps into `target`, which swap() then
+/// blits to the window instead of the frame.
+struct Gamma {
+    /// 256x1: the red, green and blue ramps in its r, g and b
+    ramp: Texture,
+    /// the frame through the ramps, the size of the offscreen frame
+    target: GpuImage,
+    pass: vk::RenderPass,
+    framebuffer: vk::Framebuffer,
+    pipeline: vk::Pipeline,
+    vert: vk::ShaderModule,
+    frag: vk::ShaderModule,
+    /// the offscreen colour image, as the pass samples it
+    frame_set: vk::DescriptorSet,
 }
 
 /// The dynamic state, push constants and buffers set in the render pass so
@@ -607,6 +631,8 @@ impl Vk {
             bound_pipe: vk::Pipeline::null(),
             bound_sets: [vk::DescriptorSet::null(); 2],
             bound_dyn: DynState::default(),
+            gamma: None,
+            gamma_on: false,
         };
         v.create_objects()?;
         v.create_swapchain()?;
@@ -939,7 +965,9 @@ impl Vk {
             vk::Format::R8G8B8A8_UNORM,
             vk::ImageUsageFlags::COLOR_ATTACHMENT
                 | vk::ImageUsageFlags::TRANSFER_SRC
-                | vk::ImageUsageFlags::TRANSFER_DST,
+                | vk::ImageUsageFlags::TRANSFER_DST
+                // the gamma pass reads it
+                | vk::ImageUsageFlags::SAMPLED,
             vk::ImageAspectFlags::COLOR,
             false,
         )?;
@@ -1955,8 +1983,6 @@ impl Vk {
         if w == 0 || h == 0 {
             return Vec::new();
         }
-        self.begin_commands();
-        self.end_pass();
         let ds = vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL;
         let (img, aspect, barrier_aspect, layout) = match kind {
             ReadKind::Color => (
@@ -1978,6 +2004,34 @@ impl Vk {
                 vk::ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
             ),
         };
+        let texel = if kind == ReadKind::Stencil { 1 } else { 4 };
+        let raw = self.read_image(img, aspect, barrier_aspect, layout, (x, y, w, h), texel);
+        if kind == ReadKind::Depth && self.depth_format == vk::Format::D24_UNORM_S8_UINT {
+            // X8_D24 words to floats
+            let mut out = Vec::with_capacity(raw.len());
+            for c in raw.chunks_exact(4) {
+                let v = u32::from_le_bytes([c[0], c[1], c[2], c[3]]) & 0xff_ffff;
+                out.extend_from_slice(&((v as f32) / 16_777_215.0).to_le_bytes());
+            }
+            out
+        } else {
+            raw
+        }
+    }
+
+    /// Copy a rectangle of one aspect of an image, in the given layout, to
+    /// the read-back buffer and return its bytes.
+    unsafe fn read_image(
+        &mut self,
+        img: vk::Image,
+        aspect: vk::ImageAspectFlags,
+        barrier_aspect: vk::ImageAspectFlags,
+        layout: vk::ImageLayout,
+        (x, y, w, h): (u32, u32, u32, u32),
+        texel: usize,
+    ) -> Vec<u8> {
+        self.begin_commands();
+        self.end_pass();
         barrier(
             &self.device,
             self.cmd,
@@ -2020,24 +2074,13 @@ impl Vk {
             layout,
         );
         self.flush_and_wait();
-        let texel = if kind == ReadKind::Stencil { 1 } else { 4 };
-        let raw = std::slice::from_raw_parts(self.readback.ptr, (w * h) as usize * texel);
-        if kind == ReadKind::Depth && self.depth_format == vk::Format::D24_UNORM_S8_UINT {
-            // X8_D24 words to floats
-            let mut out = Vec::with_capacity(raw.len());
-            for c in raw.chunks_exact(4) {
-                let v = u32::from_le_bytes([c[0], c[1], c[2], c[3]]) & 0xff_ffff;
-                out.extend_from_slice(&((v as f32) / 16_777_215.0).to_le_bytes());
-            }
-            out
-        } else {
-            raw.to_vec()
-        }
+        std::slice::from_raw_parts(self.readback.ptr, (w * h) as usize * texel).to_vec()
     }
 
-    /// Show the frame: blit the offscreen colour to a swapchain image in the
-    /// same submission as the frame's drawing. The image is presented by the
-    /// next swap(), so the frame draws while the next one is recorded.
+    /// Show the frame: blit the offscreen colour, through the gamma ramp if
+    /// one is set, to a swapchain image in the same submission as the
+    /// frame's drawing. The image is presented by the next swap(), so the
+    /// frame draws while the next one is recorded.
     pub unsafe fn swap(&mut self) {
         // recording implies this slot's previous submission has been waited
         // for, so the slot's acquire semaphore is free again
@@ -2069,6 +2112,9 @@ impl Vk {
             }
         };
         self.end_pass();
+        // the frame through the ramp, or the frame itself
+        let gamma = if self.gamma_on { self.apply_gamma() } else { None };
+        let src = gamma.unwrap_or(self.color.image);
         let dst = self.swap_images[index as usize];
         let d = &self.device;
         barrier(
@@ -2079,14 +2125,16 @@ impl Vk {
             vk::ImageLayout::UNDEFINED,
             vk::ImageLayout::TRANSFER_DST_OPTIMAL,
         );
-        barrier(
-            d,
-            self.cmd,
-            self.color.image,
-            vk::ImageAspectFlags::COLOR,
-            vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
-            vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
-        );
+        if gamma.is_none() {
+            barrier(
+                d,
+                self.cmd,
+                self.color.image,
+                vk::ImageAspectFlags::COLOR,
+                vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
+                vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+            );
+        }
         let sub = vk::ImageSubresourceLayers {
             aspect_mask: vk::ImageAspectFlags::COLOR,
             mip_level: 0,
@@ -2116,7 +2164,7 @@ impl Vk {
         let same = self.swap_extent.width == self.width && self.swap_extent.height == self.height;
         d.cmd_blit_image(
             self.cmd,
-            self.color.image,
+            src,
             vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
             dst,
             vk::ImageLayout::TRANSFER_DST_OPTIMAL,
@@ -2127,14 +2175,16 @@ impl Vk {
                 vk::Filter::LINEAR
             },
         );
-        barrier(
-            d,
-            self.cmd,
-            self.color.image,
-            vk::ImageAspectFlags::COLOR,
-            vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
-            vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
-        );
+        if gamma.is_none() {
+            barrier(
+                d,
+                self.cmd,
+                self.color.image,
+                vk::ImageAspectFlags::COLOR,
+                vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+                vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
+            );
+        }
         barrier(
             d,
             self.cmd,
@@ -2147,6 +2197,288 @@ impl Vk {
         self.submit(Some(self.acquired[self.slot]), Some(done));
         // presented by the next swap(), or when the window system needs it
         self.pending_present = Some(index);
+    }
+
+    // ---- the gamma ramp ------------------------------------------------------
+
+    /// GLimp_SetGamma: the ramps the frame goes through when it is shown,
+    /// from the next swap() on. The identity turns the pass off, so a frame
+    /// is then blitted as it is.
+    pub unsafe fn set_gamma(&mut self, red: &[u8; 256], green: &[u8; 256], blue: &[u8; 256]) {
+        let identity = (0..256).all(|i| {
+            red[i] as usize == i && green[i] as usize == i && blue[i] as usize == i
+        });
+        self.gamma_on = !identity;
+        if identity {
+            return;
+        }
+        if self.gamma.is_none() {
+            match self.create_gamma() {
+                Ok(g) => self.gamma = Some(g),
+                Err(e) => {
+                    log(&format!("q3vk: gamma ramp: {e}\n"));
+                    self.gamma_on = false;
+                    return;
+                }
+            }
+        }
+        let mut rgba = Vec::with_capacity(256 * 4);
+        for i in 0..256 {
+            rgba.extend_from_slice(&[red[i], green[i], blue[i], 255]);
+        }
+        let g = self.gamma.as_mut().unwrap();
+        let mut ramp = std::mem::replace(&mut g.ramp, Texture::new());
+        ramp.set_level(
+            0,
+            Level {
+                width: 256,
+                height: 1,
+                rgba,
+            },
+        );
+        // the upload can't happen inside a render pass
+        self.end_pass();
+        self.realize(&mut ramp);
+        self.gamma.as_mut().unwrap().ramp = ramp;
+    }
+
+    /// The gamma pass's objects; on an error, what was made is destroyed.
+    unsafe fn create_gamma(&mut self) -> Result<Gamma, String> {
+        let mut g = Gamma {
+            ramp: Texture::new(),
+            target: GpuImage::null(),
+            pass: vk::RenderPass::null(),
+            framebuffer: vk::Framebuffer::null(),
+            pipeline: vk::Pipeline::null(),
+            vert: vk::ShaderModule::null(),
+            frag: vk::ShaderModule::null(),
+            frame_set: vk::DescriptorSet::null(),
+        };
+        match self.fill_gamma(&mut g) {
+            Ok(()) => Ok(g),
+            Err(e) => {
+                self.destroy_gamma(g);
+                Err(e)
+            }
+        }
+    }
+
+    unsafe fn fill_gamma(&mut self, g: &mut Gamma) -> Result<(), String> {
+        let nearest = SamplerKey {
+            mag: vk::Filter::NEAREST,
+            min: vk::Filter::NEAREST,
+            mip: None,
+            wrap_s: vk::SamplerAddressMode::CLAMP_TO_EDGE,
+            wrap_t: vk::SamplerAddressMode::CLAMP_TO_EDGE,
+            border_white: false,
+        };
+        g.ramp.sampler = nearest;
+        g.target = self.make_image(
+            self.width,
+            self.height,
+            1,
+            vk::Format::R8G8B8A8_UNORM,
+            vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::TRANSFER_SRC,
+            vk::ImageAspectFlags::COLOR,
+            false,
+        )?;
+
+        // one pass that leaves the target ready for swap()'s blit
+        let atts = [vk::AttachmentDescription::default()
+            .format(vk::Format::R8G8B8A8_UNORM)
+            .samples(vk::SampleCountFlags::TYPE_1)
+            .load_op(vk::AttachmentLoadOp::DONT_CARE)
+            .store_op(vk::AttachmentStoreOp::STORE)
+            .stencil_load_op(vk::AttachmentLoadOp::DONT_CARE)
+            .stencil_store_op(vk::AttachmentStoreOp::DONT_CARE)
+            .initial_layout(vk::ImageLayout::UNDEFINED)
+            .final_layout(vk::ImageLayout::TRANSFER_SRC_OPTIMAL)];
+        let color_ref = [vk::AttachmentReference {
+            attachment: 0,
+            layout: vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
+        }];
+        let subpass = [vk::SubpassDescription::default()
+            .pipeline_bind_point(vk::PipelineBindPoint::GRAPHICS)
+            .color_attachments(&color_ref)];
+        let all = vk::PipelineStageFlags::ALL_COMMANDS;
+        let deps = [
+            vk::SubpassDependency::default()
+                .src_subpass(vk::SUBPASS_EXTERNAL)
+                .dst_subpass(0)
+                .src_stage_mask(all)
+                .dst_stage_mask(all)
+                .src_access_mask(vk::AccessFlags::MEMORY_WRITE)
+                .dst_access_mask(vk::AccessFlags::MEMORY_READ | vk::AccessFlags::MEMORY_WRITE),
+            vk::SubpassDependency::default()
+                .src_subpass(0)
+                .dst_subpass(vk::SUBPASS_EXTERNAL)
+                .src_stage_mask(all)
+                .dst_stage_mask(all)
+                .src_access_mask(vk::AccessFlags::MEMORY_WRITE)
+                .dst_access_mask(vk::AccessFlags::MEMORY_READ | vk::AccessFlags::MEMORY_WRITE),
+        ];
+        let rpi = vk::RenderPassCreateInfo::default()
+            .attachments(&atts)
+            .subpasses(&subpass)
+            .dependencies(&deps);
+        let d = &self.device;
+        g.pass = d
+            .create_render_pass(&rpi, None)
+            .map_err(|e| format!("vkCreateRenderPass: {e}"))?;
+        let views = [g.target.view];
+        let fbi = vk::FramebufferCreateInfo::default()
+            .render_pass(g.pass)
+            .attachments(&views)
+            .width(self.width)
+            .height(self.height)
+            .layers(1);
+        g.framebuffer = d
+            .create_framebuffer(&fbi, None)
+            .map_err(|e| format!("vkCreateFramebuffer: {e}"))?;
+
+        g.vert = self.shader(include_bytes!(concat!(env!("OUT_DIR"), "/gamma.vert.spv")))?;
+        g.frag = self.shader(include_bytes!(concat!(env!("OUT_DIR"), "/gamma.frag.spv")))?;
+        let entry = c"main";
+        let stages = [
+            vk::PipelineShaderStageCreateInfo::default()
+                .stage(vk::ShaderStageFlags::VERTEX)
+                .module(g.vert)
+                .name(entry),
+            vk::PipelineShaderStageCreateInfo::default()
+                .stage(vk::ShaderStageFlags::FRAGMENT)
+                .module(g.frag)
+                .name(entry),
+        ];
+        let vi = vk::PipelineVertexInputStateCreateInfo::default();
+        let ia = vk::PipelineInputAssemblyStateCreateInfo::default()
+            .topology(vk::PrimitiveTopology::TRIANGLE_LIST);
+        let vp = vk::PipelineViewportStateCreateInfo::default()
+            .viewport_count(1)
+            .scissor_count(1);
+        let rs = vk::PipelineRasterizationStateCreateInfo::default()
+            .polygon_mode(vk::PolygonMode::FILL)
+            .cull_mode(vk::CullModeFlags::NONE)
+            .line_width(1.0);
+        let ms = vk::PipelineMultisampleStateCreateInfo::default()
+            .rasterization_samples(vk::SampleCountFlags::TYPE_1);
+        let cb_att = [vk::PipelineColorBlendAttachmentState::default()
+            .color_write_mask(vk::ColorComponentFlags::RGBA)];
+        let cb = vk::PipelineColorBlendStateCreateInfo::default().attachments(&cb_att);
+        let dyns = [vk::DynamicState::VIEWPORT, vk::DynamicState::SCISSOR];
+        let dy = vk::PipelineDynamicStateCreateInfo::default().dynamic_states(&dyns);
+        let gpi = [vk::GraphicsPipelineCreateInfo::default()
+            .stages(&stages)
+            .vertex_input_state(&vi)
+            .input_assembly_state(&ia)
+            .viewport_state(&vp)
+            .rasterization_state(&rs)
+            .multisample_state(&ms)
+            .color_blend_state(&cb)
+            .dynamic_state(&dy)
+            .layout(self.pipe_layout)
+            .render_pass(g.pass)
+            .subpass(0)];
+        g.pipeline = self
+            .device
+            .create_graphics_pipelines(vk::PipelineCache::null(), &gpi, None)
+            .map_err(|(_, e)| format!("vkCreateGraphicsPipelines: {e}"))?[0];
+
+        // the offscreen frame as the pass reads it
+        let sampler = self.sampler(nearest);
+        let (_, set) = self.alloc_set();
+        let info = [vk::DescriptorImageInfo {
+            sampler,
+            image_view: self.color.view,
+            image_layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+        }];
+        let w = [vk::WriteDescriptorSet::default()
+            .dst_set(set)
+            .dst_binding(0)
+            .descriptor_type(vk::DescriptorType::COMBINED_IMAGE_SAMPLER)
+            .image_info(&info)];
+        self.device.update_descriptor_sets(&w, &[]);
+        g.frame_set = set;
+        Ok(())
+    }
+
+    /// Record the gamma pass over the frame, outside a render pass. Returns
+    /// the target, ready to blit from, or None if there is no ramp to apply.
+    unsafe fn apply_gamma(&mut self) -> Option<vk::Image> {
+        let g = self.gamma.as_ref()?;
+        if g.ramp.set == vk::DescriptorSet::null() {
+            return None;
+        }
+        let d = &self.device;
+        let (w, h) = (self.width, self.height);
+        barrier(
+            d,
+            self.cmd,
+            self.color.image,
+            vk::ImageAspectFlags::COLOR,
+            vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
+            vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+        );
+        let area = vk::Rect2D {
+            offset: vk::Offset2D { x: 0, y: 0 },
+            extent: vk::Extent2D {
+                width: w,
+                height: h,
+            },
+        };
+        let rbi = vk::RenderPassBeginInfo::default()
+            .render_pass(g.pass)
+            .framebuffer(g.framebuffer)
+            .render_area(area);
+        d.cmd_begin_render_pass(self.cmd, &rbi, vk::SubpassContents::INLINE);
+        d.cmd_bind_pipeline(self.cmd, vk::PipelineBindPoint::GRAPHICS, g.pipeline);
+        d.cmd_bind_descriptor_sets(
+            self.cmd,
+            vk::PipelineBindPoint::GRAPHICS,
+            self.pipe_layout,
+            0,
+            &[g.frame_set, g.ramp.set],
+            &[],
+        );
+        let viewport = vk::Viewport {
+            x: 0.0,
+            y: 0.0,
+            width: w as f32,
+            height: h as f32,
+            min_depth: 0.0,
+            max_depth: 1.0,
+        };
+        d.cmd_set_viewport(self.cmd, 0, &[viewport]);
+        d.cmd_set_scissor(self.cmd, 0, &[area]);
+        d.cmd_draw(self.cmd, 3, 1, 0, 0);
+        d.cmd_end_render_pass(self.cmd);
+        barrier(
+            d,
+            self.cmd,
+            self.color.image,
+            vk::ImageAspectFlags::COLOR,
+            vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+            vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
+        );
+        // the frame's own pipeline and state are no longer bound
+        self.bound_pipe = vk::Pipeline::null();
+        self.bound_sets = [vk::DescriptorSet::null(); 2];
+        self.bound_dyn = DynState::default();
+        Some(g.target.image)
+    }
+
+    /// Destroy the gamma pass's objects (its descriptor sets go with their
+    /// pools); the GPU must be done with them.
+    unsafe fn destroy_gamma(&self, g: Gamma) {
+        let d = &self.device;
+        d.destroy_pipeline(g.pipeline, None);
+        d.destroy_shader_module(g.vert, None);
+        d.destroy_shader_module(g.frag, None);
+        d.destroy_framebuffer(g.framebuffer, None);
+        d.destroy_render_pass(g.pass, None);
+        self.destroy_image(&g.target);
+        if let Some(i) = &g.ramp.image {
+            self.destroy_image(i);
+        }
     }
 
     pub fn max_texture_size(&self) -> u32 {
@@ -2176,6 +2508,9 @@ impl Vk {
         }
         if let Some(i) = self.white.image.take() {
             self.destroy_image(&i);
+        }
+        if let Some(g) = self.gamma.take() {
+            self.destroy_gamma(g);
         }
         let d = &self.device;
         for (_, p) in self.pipelines.drain() {
@@ -2302,4 +2637,143 @@ unsafe fn barrier(
         &[],
         &b,
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::ffi::c_int;
+    use std::sync::atomic::Ordering;
+
+    extern "C" fn print(msg: *const c_char) {
+        eprint!("{}", unsafe { CStr::from_ptr(msg) }.to_string_lossy());
+    }
+
+    /// A surface with no window (VK_EXT_headless_surface).
+    extern "C" fn headless(instance: u64, surface: *mut u64) -> c_int {
+        unsafe {
+            let entry = ash::Entry::load().unwrap();
+            let inst = ash::Instance::load(entry.static_fn(), vk::Instance::from_raw(instance));
+            let f = ash::ext::headless_surface::Instance::new(&entry, &inst);
+            match f.create_headless_surface(&vk::HeadlessSurfaceCreateInfoEXT::default(), None) {
+                Ok(s) => {
+                    *surface = s.as_raw();
+                    1
+                }
+                Err(_) => 0,
+            }
+        }
+    }
+
+    /// R_SetColorMappings' ramp (tr_image.c, 1.32): r_gamma g, shifted up
+    /// by the overbright bits and clamped
+    fn id_ramp(g: f32, overbright: i32) -> [u8; 256] {
+        let mut t = [0u8; 256];
+        for (i, v) in t.iter_mut().enumerate() {
+            let mut inf = if g == 1.0 {
+                i as i32
+            } else {
+                (255.0 * ((i as f32 / 255.0f32) as f64).powf((1.0f32 / g) as f64) + 0.5) as i32
+            };
+            inf <<= overbright;
+            *v = inf.clamp(0, 255) as u8;
+        }
+        t
+    }
+
+    /// The ramp reaches the window exactly: a frame of every byte value in
+    /// each channel, swapped through id's fullscreen overbright ramp (and
+    /// through different ramps per channel), comes out of the gamma pass
+    /// as the ramp maps it, while glReadPixels still sees the frame before
+    /// it. Runs on lavapipe with a headless surface.
+    #[test]
+    fn gamma_ramp_applied_at_swap() {
+        if std::env::var_os("VK_DRIVER_FILES").is_none() {
+            std::env::set_var("VK_DRIVER_FILES", "/usr/share/vulkan/icd.d/lvp_icd.json");
+        }
+        let exts = [ash::khr::surface::NAME.as_ptr(), ash::ext::headless_surface::NAME.as_ptr()];
+        let (w, h) = (256u32, 4u32);
+        let init = Init {
+            print,
+            create_surface: headless,
+            instance_extensions: exts.as_ptr(),
+            num_instance_extensions: exts.len() as u32,
+            width: w as c_int,
+            height: h as c_int,
+            validation: 1,
+            swap_interval: 0,
+        };
+        let mut v = unsafe { Vk::new(&init) }.expect("Vulkan on lavapipe with a headless surface");
+        // column i: red i, green 255 - i, blue 7i mod 256
+        let pixel = |i: usize| [i as u8, (255 - i) as u8, (i * 7 % 256) as u8];
+        let draw = |v: &mut Vk| unsafe {
+            for i in 0..w as usize {
+                let c = pixel(i).map(|b| b as f32 / 255.0);
+                let rect = vk::Rect2D {
+                    offset: vk::Offset2D { x: i as i32, y: 0 },
+                    extent: vk::Extent2D { width: 1, height: h },
+                };
+                v.clear(rect, Some([c[0], c[1], c[2], 1.0]), None, None);
+            }
+        };
+        let check = |what: &str, got: &[u8], ramps: [&[u8; 256]; 3]| {
+            for y in 0..h as usize {
+                for i in 0..w as usize {
+                    let p = &got[(y * w as usize + i) * 4..][..3];
+                    let want = [0, 1, 2].map(|c| ramps[c][pixel(i)[c] as usize]);
+                    assert_eq!(p, want, "{what}: pixel {i},{y}");
+                }
+            }
+        };
+        let identity: [u8; 256] = std::array::from_fn(|i| i as u8);
+        let overbright = id_ramp(1.0, 1);
+        assert_eq!(overbright[100], 200);
+        assert_eq!(overbright[128], 255);
+        let full = |v: &Vk| (0, 0, v.width, v.height);
+        unsafe {
+            // id's fullscreen default: r_overBrightBits 1, r_gamma 1
+            v.set_gamma(&overbright, &overbright, &overbright);
+            assert!(v.gamma_on);
+            draw(&mut v);
+            let before = v.read(0, 0, w, h, ReadKind::Color);
+            check("frame", &before, [&identity; 3]);
+            v.swap();
+            let target = v.gamma.as_ref().unwrap().target.image;
+            let shown = v.read_image(
+                target,
+                vk::ImageAspectFlags::COLOR,
+                vk::ImageAspectFlags::COLOR,
+                vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+                full(&v),
+                4,
+            );
+            check("overbright", &shown, [&overbright; 3]);
+            // the read-back after the swap is still the frame
+            check("frame after swap", &v.read(0, 0, w, h, ReadKind::Color), [&identity; 3]);
+
+            // a ramp per channel, changed between frames
+            let (r, g, b) = (id_ramp(1.6, 0), id_ramp(0.7, 2), id_ramp(2.9, 1));
+            v.set_gamma(&r, &g, &b);
+            draw(&mut v);
+            v.swap();
+            let shown = v.read_image(
+                target,
+                vk::ImageAspectFlags::COLOR,
+                vk::ImageAspectFlags::COLOR,
+                vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+                full(&v),
+                4,
+            );
+            check("per channel", &shown, [&r, &g, &b]);
+
+            // the identity turns the pass off
+            v.set_gamma(&identity, &identity, &identity);
+            assert!(!v.gamma_on);
+            draw(&mut v);
+            v.swap();
+            v.finish();
+            v.destroy(&mut HashMap::new());
+        }
+        assert_eq!(crate::VALIDATION_ERRORS.load(Ordering::Relaxed), 0, "validation errors");
+    }
 }

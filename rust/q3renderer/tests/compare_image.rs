@@ -595,6 +595,50 @@ fn color_mappings_and_light_scale() {
     r.shutdown(true);
 }
 
+/// id's fullscreen defaults with a hardware gamma ramp (what q3vk gives:
+/// r_overBrightBits 1, r_gamma 1): one overbright bit, so R_SetColorMappings'
+/// ramp doubles and clamps, identityLight is 1/2, and GLimp_SetGamma (which
+/// q3vk applies at swap) gets the same ramp from both sides. In a window
+/// the ramp is the identity, so q3vk shows the frame as drawn.
+#[test]
+fn hardware_gamma_ramp() {
+    let _g = lock();
+    let cases: [(c_int, c_int, fn(usize) -> u8); 2] = [(1, 1, |i| (2 * i).min(255) as u8), (0, 0, |i| i as u8)];
+    for (full, ob, want) in cases {
+        let fs = full.to_string();
+        let Some(r) = start(&[("r_fullscreen", &fs)], |g| {
+            g.deviceSupportsGamma = 1;
+            g.fullscreen = full;
+        }) else {
+            return;
+        };
+        r.each("R_SetColorMappings", |s| unsafe {
+            if s == SIDE_RUST {
+                R_SetColorMappings();
+            } else {
+                ref_R_SetColorMappings();
+            }
+        });
+        let tr = unsafe { &*std::ptr::addr_of!(q3renderer::tr_main::tr) };
+        assert_eq!((tr.overbrightBits, tr.identityLight), (ob, 1.0 / (1 << ob) as f32), "fullscreen {full}");
+        // the ramp, through R_GammaCorrect, which maps bytes with it
+        let want: Vec<u8> = (0..256).map(want).collect();
+        let mut ramps: [Vec<u8>; 2] = [Vec::new(), Vec::new()];
+        r.each("R_GammaCorrect", |s| unsafe {
+            let mut b: Vec<u8> = (0..=255).collect();
+            if s == SIDE_RUST {
+                R_GammaCorrect(b.as_mut_ptr(), 256);
+            } else {
+                ref_R_GammaCorrect(b.as_mut_ptr(), 256);
+            }
+            ramps[s as usize] = b;
+        });
+        assert_eq!(ramps[0], want, "Rust ramp, fullscreen {full}");
+        assert_eq!(ramps[1], want, "C ramp, fullscreen {full}");
+        r.shutdown(true);
+    }
+}
+
 // ---------------------------------------------------------------- hash
 
 /// Names that fall in one hash chain (generateHashValue stops at the '.',

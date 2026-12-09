@@ -41,6 +41,7 @@ extern "C" {
         wrap: c_int,
     ) -> *mut image_t;
     pub fn ref_R_SetColorMappings();
+    pub fn ref_R_GammaCorrect(buffer: *mut u8, size: c_int);
     pub fn ref_R_LightScaleTexture(data: *mut u32, w: c_int, h: c_int, only_gamma: qboolean);
     pub fn ref_R_GetSkinByHandle(h: qhandle_t) -> *mut skin_t;
     pub fn ref_R_SumOfUsedImages() -> c_int;
@@ -55,7 +56,7 @@ extern "C" {
 
 /// The Rust port's functions (the same signatures).
 pub use q3renderer::tr_image::{
-    GL_TextureMode, R_CreateImage, R_FindImageFile, R_LightScaleTexture, R_LoadImage, R_SetColorMappings,
+    GL_TextureMode, R_CreateImage, R_FindImageFile, R_GammaCorrect, R_LightScaleTexture, R_LoadImage, R_SetColorMappings,
     R_SumOfUsedImages, R_GetSkinByHandle, SaveJPG,
 };
 pub use q3renderer::tr_shader::{

@@ -6,9 +6,10 @@
 //! entry points the renderer calls come from the q3vk library (rust/q3vk),
 //! which implements them on Vulkan. r_glDriver is always "vulkan".
 //!
-//! There is no gamma ramp to port: SDL3 has none, so GLimp_SetGamma is
-//! empty and deviceSupportsGamma is always false (the renderer applies
-//! r_gamma to the textures).
+//! The gamma ramp is q3vk's: GLimp_SetGamma hands it the ramp, which it
+//! applies when a frame is shown, as a display's hardware ramp does, so
+//! deviceSupportsGamma is true and the renderer takes id's hardware-gamma
+//! path (overbright when fullscreen, r_gamma not baked into textures).
 //!
 //! Found in the C: nothing undefined.
 
@@ -385,8 +386,8 @@ pub unsafe extern "C" fn GLimp_Init() {
 
     GLW_InitExtensions();
 
-    // SDL3 has no gamma ramps: the renderer applies r_gamma to textures
-    glConfig.deviceSupportsGamma = qfalse as _;
+    // q3vk applies the gamma ramp at swap (GLimp_SetGamma)
+    glConfig.deviceSupportsGamma = qtrue as _;
 
     InitSig();
 }
@@ -423,9 +424,11 @@ pub unsafe extern "C" fn GLimp_EndFrame() {
     }
 }
 
-/// GLimp_SetGamma: only called when deviceSupportsGamma, which it never is.
+/// GLimp_SetGamma: q3vk applies the ramps from the next frame shown on.
 #[no_mangle]
-pub extern "C" fn GLimp_SetGamma(_red: *mut u8, _green: *mut u8, _blue: *mut u8) {}
+pub unsafe extern "C" fn GLimp_SetGamma(red: *mut u8, green: *mut u8, blue: *mut u8) {
+    q3vk::qvk_set_gamma(red, green, blue);
+}
 
 #[no_mangle]
 pub unsafe extern "C" fn GLimp_LogComment(comment: *mut c_char) {
