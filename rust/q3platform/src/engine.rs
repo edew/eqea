@@ -1,13 +1,16 @@
 //! What the platform layer calls in the rest of the engine (qcommon, the
-//! client or null_client.c, the input code, q3shared), with the C's
-//! signatures.
+//! client or null_client.c, the input code, q3shared).
 
 use std::ffi::{c_char, c_int, c_long, c_void};
 
-use crate::sys::{cvar_t, field_t, msg_t, netadr_t};
+use crate::sys::{cvar_t, field_t, msg_t, netadr_t, xcommand_t};
 
-pub type xcommand_t = Option<unsafe extern "C" fn()>;
+// q_shared.c (q3shared)
+pub use q3shared::q_shared::{com_sprintf as Com_sprintf, va_ as va, Q_strcat, Q_stricmp, Q_strncpyz};
 
+// Resolved by name at link time: qcommon (q3platform's tests run on
+// q3ref-platform's shim of it), the client or q3null, and the binaries'
+// Q3_DEDICATED_BUILD.
 extern "C" {
     // common.c
     pub fn Com_Printf(fmt: *const c_char, ...);
@@ -51,12 +54,6 @@ extern "C" {
     // the window (sdl_glimp.c); q3ded never calls it (Q3_DEDICATED_BUILD)
     pub fn GLimp_Shutdown();
 
-    // q_shared.c (q3shared)
-    pub fn Com_sprintf(dest: *mut c_char, size: c_int, fmt: *const c_char, ...);
-    pub fn va(format: *const c_char, ...) -> *mut c_char;
-    pub fn Q_stricmp(s1: *const c_char, s2: *const c_char) -> c_int;
-    pub fn Q_strncpyz(dest: *mut c_char, src: *const c_char, destsize: c_int);
-    pub fn Q_strcat(dest: *mut c_char, size: c_int, src: *const c_char);
 }
 
 // libc pieces the libc crate does not declare

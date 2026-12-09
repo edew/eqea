@@ -30,7 +30,7 @@ pub mod sys {
         byte, cvar_s, cvar_t, field_t, msg_t, netadr_t, netadrtype_t, qboolean, qfalse, qtrue, sysEventType_t,
         sysEvent_t, CPUID_GENERIC, MAX_EDIT_LINE, MAX_MSGLEN, MAX_OSPATH, MAX_QPATH, NA_BAD, NA_BOT, NA_BROADCAST,
         NA_BROADCAST_IPX, NA_IP, NA_IPX, NA_LOOPBACK, PORT_ANY, PORT_SERVER, SE_CHAR, SE_CONSOLE, SE_JOYSTICK_AXIS,
-        SE_KEY, SE_MOUSE, SE_NONE, SE_PACKET,
+        SE_KEY, SE_MOUSE, SE_NONE, SE_PACKET, xcommand_t,
     };
 }
 
