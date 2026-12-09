@@ -3,8 +3,7 @@
 //! them against the C. C enums are `c_int` constants. Where baseq3 and
 //! missionpack differ, the items carry `#[cfg(missionpack)]`.
 //! The functions and globals it declares are in the module of the C file
-//! that defines them (cg_main.rs, cg_draw.rs, ...): `extern "C"`
-//! declarations there while that file is still C.
+//! that defines them (cg_main.rs, cg_draw.rs, ...).
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.

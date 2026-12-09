@@ -3,10 +3,7 @@
 //! (dwarf.rs) is found in the Rust module by its key (see `Var::key`):
 //!
 //! - an external variable by its name (the Rust module exports those under
-//!   their C names, and so does the C still compiled into it);
-//! - a static of a file not yet ported (C in the Rust module) by its source
-//!   file and its symbol name, which is the C module's too (same source,
-//!   same compiler);
+//!   their C names);
 //! - a static of a ported file by its Rust path: `<crate>::<file>::<name>`,
 //!   or `<crate>::<file>::<function>::<name>` for a function-local static.
 //!

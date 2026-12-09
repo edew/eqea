@@ -1,5 +1,5 @@
 //! The client game module (cgame), baseq3 or missionpack, ported from
-//! code/cgame one C file at a time. Built twice: by `q3cgame` (baseq3) and
+//! code/cgame. Built twice: by `q3cgame` (baseq3) and
 //! by `q3cgame-mp` (Team Arena: `cfg(missionpack)`, the C's MISSIONPACK),
 //! which both include this directory.
 //!
@@ -13,13 +13,8 @@
 //!   `#[no_mangle] pub unsafe extern "C" fn` with the C's name and
 //!   signature; a `static` C function is a private `unsafe fn`. Globals
 //!   with external linkage are `#[no_mangle] pub static mut`. The engine
-//!   needs only dllEntry and vmMain; the rest are exported so the C still
-//!   in the module links against them and the tests can find them.
-//! - While a C file is not ported it is compiled into the module (build.rs
-//!   lists it) and its module here holds only `extern "C"` declarations of
-//!   the functions and globals it defines (bindgen's, from cg_local.h).
-//!   Porting the file replaces that module with the port and takes the file
-//!   out of build.rs.
+//!   needs only dllEntry and vmMain; the rest are exported so the tests can
+//!   find them.
 //! - A variadic function defined here (CG_Printf, ...) is defined with
 //!   `q3shared::variadic!` inside a private submodule.
 //! - Vectors are raw pointers (`*mut vec_t`), as in C: the macros of
@@ -115,7 +110,7 @@ pub use bg_pmove::*;
 pub mod bg_slidemove;
 pub use bg_slidemove::*;
 
-// ---- the C files: ported, or extern declarations while still C ----
+// ---- the C files ----
 pub mod cg_consolecmds;
 pub use cg_consolecmds::*;
 pub mod cg_draw;

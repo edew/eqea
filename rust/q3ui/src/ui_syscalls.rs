@@ -1,5 +1,5 @@
 //! code/ui/ui_syscalls.c (the q3_ui module is built with the new ui's
-//! syscalls file, see CMakeLists.txt): the ui module's side of the engine
+//! syscalls file, as id's builds are): the ui module's side of the engine
 //! interface. The engine hands dllEntry its variadic
 //! `intptr_t syscall(intptr_t, ...)` (VM_DllSyscall in code/qcommon/vm.c),
 //! and every trap_ function passes its call number and arguments through it.

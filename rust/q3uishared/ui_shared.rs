@@ -11,9 +11,9 @@
 //! trap_Cvar_VariableValue, trap_Cvar_VariableStringBuffer, trap_Key_IsDown,
 //! trap_Cmd_ExecuteText, trap_Print), and c_div / c_rem (c_div.rs, next to this file).
 //!
-//! Built as both modules build ui_shared.c: MISSIONPACK defined, CGAME not
-//! (CMakeLists.txt defines neither CGAME nor anything else, so the cgame's
-//! memory pool is the ui's 1 MB too).
+//! Built as both native C modules built ui_shared.c: MISSIONPACK defined,
+//! CGAME not (the C oracles do the same), so the cgame's memory pool is
+//! the ui's 1 MB too. id's QVM build of the cgame defines CGAME.
 //!
 //! The port is written in the parts under ui_shared/ (the C file in four
 //! line ranges), included here so that every item is in this one module:

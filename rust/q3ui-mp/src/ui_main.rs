@@ -14,7 +14,7 @@
 //! and its *_HandleKey helpers), UI_ServersSort, UI_LoadMods/Teams/Movies/
 //! Demos, UI_StartSkirmish and UI_Update.
 //!
-//! Built as CMakeLists.txt builds it, with MISSIONPACK and NDEBUG: the
+//! Built as the native C module was, with MISSIONPACK and NDEBUG: the
 //! #ifndef MISSIONPACK items (quake3worldMessage, numHandicaps,
 //! UI_OpponentLeaderName, UI_AIIndex, UI_AIIndexFromName,
 //! UI_OpponentLeaderHead, UI_OpponentLeaderModel) and _UI_Refresh's #ifndef
