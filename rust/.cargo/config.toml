@@ -1,3 +1,13 @@
 [alias]
 # cargo xtask dist DIR [--debug] [--asan] [--sdl-bundled]: see xtask/src/main.rs
 xtask = "run --quiet --release --package xtask --"
+
+# Every loop starts on a 64-byte boundary. The cgame and ui QVMs run in
+# vm_interpreted's dispatch loop, whose speed on Zen 3 depended on where the
+# linker happened to put it: a one-line change elsewhere (208e2e0) moved it
+# by 32 bytes and cost 6% of the GPU timedemo (957 -> 895 fps); fat LTO
+# landed just as badly (900). Aligned, both layouts run at 950.
+# A RUSTFLAGS in the environment replaces this (cargo's rule): the ASan
+# build sets its own, and is not timed.
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-C", "llvm-args=-align-loops=64"]

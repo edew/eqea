@@ -99,8 +99,15 @@ idiomatic Rust is the next stage of work.
   rest).
 - **Not rerun since code/ moved:** the gen-types and gen-qgl generators,
   except q3sv's, whose output was unchanged.
-- **GPU timedemo**: for the user, on the desktop (all runs here were Xvfb
-  and lavapipe): `harness/timedemo.sh x64-vk`.
+- **GPU timedemo** (RX 6800 XT, RADV; the user's desktop, 2026-12-09):
+  four.dm_68, 1260 frames, ~950 fps with the cgame and ui QVMs
+  interpreted. id's C with OpenGL (radeonsi) does 977-993 fps on the same
+  machine, so the Vulkan port is within about 4%. The first GPU runs of the
+  final build gave ~895: commit 208e2e0 moved vm_interpreted's dispatch loop
+  32 bytes, and that alone cost 6% on Zen 3. Since then every loop is
+  64-byte aligned (rust/.cargo/config.toml), which brings both layouts to
+  ~950. Found by GPU A/B runs bisecting from the 2026-12-08 builds (Xvfb
+  and lavapipe can't see the difference).
 - **Unmerged branches, from the 2026-12-08 qagame port:** `qagame-integ`
   and ten `worktree-agent-*`. Two of them, a64f688… and a72a568…, are in
   port/x64 patch for patch; the rest reached it by re-landing, not as
