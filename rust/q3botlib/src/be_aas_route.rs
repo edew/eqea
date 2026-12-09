@@ -1227,6 +1227,15 @@ pub(crate) unsafe fn AAS_AreaRouteToGoalArea(
         let portal = portal_at(goalclusternum.wrapping_neg());
         goalclusternum = (*portal).frontcluster;
     }
+    // A goal area in no cluster (cluster 0: no reachabilities, which
+    // recomputed clustering leaves) has no route. The C went on to build a
+    // routing cache for cluster 0, filed under cluster 0's first area: with
+    // no areas in cluster 0 that slot is cluster 1's first, so cluster 1's
+    // routes then read travel times past the end of that one-entry cache.
+    // The oracle has the same check (q3ref-botlib ub-patches/03).
+    if goalclusternum == 0 {
+        return qfalse;
+    }
     //get the portal routing cache
     let portalcache_ = AAS_GetPortalRoutingCache(goalclusternum, goalareanum, travelflags);
     //if the area is a cluster portal, read directly from the portal cache

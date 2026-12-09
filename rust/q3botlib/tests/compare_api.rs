@@ -504,6 +504,7 @@ unsafe fn run_map(port: bool, map: &str, checksum: i32, seed: u64, recompute: bo
     if numareas <= 1 {
         return r.ev;
     }
+    unclustered_goal(&mut r, port, e);
     let mut rng = Rng(seed);
     let n = queries();
     let mut centers: Vec<[f32; 3]> = Vec::new();
@@ -871,6 +872,34 @@ fn recompute() {
             assert_eq!(live_p, live_c, "{map}: blocks left allocated");
             eprintln!("{map} recomputed: {} events", p.len());
         }
+    }
+}
+
+/// A route to an area in no cluster (cluster 0: no reachability, as
+/// recomputed clustering leaves some). The C (and the port before it took
+/// the same fix) built a routing cache for "cluster 0" and filed it under
+/// cluster 0's first area, a slot that, cluster 0 having no areas, is
+/// cluster 1's first: later routes in cluster 1 found that one-entry cache
+/// and read their travel times past its end, from whatever memory followed
+/// (compare_api's recompute differed between the libraries with the heap
+/// layout). Now there is no route to such an area. Checked on both
+/// libraries: the route is 0, and every cache filed under cluster 1 is
+/// cluster 1's.
+unsafe fn unclustered_goal(r: &mut Run, port: bool, e: *mut botlib_export_t) {
+    let w = aasworld(port);
+    let cluster = |a: c_int| (*(*w).areasettings.add(a as usize)).cluster;
+    let unclustered: Vec<c_int> = (1..(*w).numareas).filter(|&a| cluster(a) == 0).collect();
+    let from = (1..(*w).numareas).find(|&a| cluster(a) == 1);
+    r.push(format!("unclustered {}", unclustered.len()));
+    let (Some(&goal), Some(from)) = (unclustered.first(), from) else { return };
+    let mut origin = (*(*w).areas.add(from as usize)).center;
+    let t = call!(e, aas.AAS_AreaTravelTimeToGoalArea(from, origin.as_mut_ptr(), goal, TFL_DEFAULT));
+    r.push(format!("unclustered goal {goal} from {from}: {t}"));
+    assert_eq!(t, 0, "{}: a route to unclustered area {goal}", if port { "port" } else { "C" });
+    let mut c = *(*(*w).clusterareacache.add(1));
+    while !c.is_null() {
+        assert_eq!((*c).cluster, 1, "{}: cluster {}'s cache filed under cluster 1", if port { "port" } else { "C" }, (*c).cluster);
+        c = (*c).next;
     }
 }
 
