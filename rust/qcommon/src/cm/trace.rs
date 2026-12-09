@@ -21,8 +21,7 @@ const MAX_POSITION_LEAFS: usize = 1024;
 
 // BASIC MATH
 
-#[no_mangle]
-pub unsafe extern "C" fn RotatePoint(point: *mut f32, matrix: *mut vec3_t) {
+pub unsafe fn RotatePoint(point: *mut f32, matrix: *mut vec3_t) {
     let m = std::slice::from_raw_parts(matrix, 3);
     let tvec = *v3(point);
     let point = std::slice::from_raw_parts_mut(point, 3);
@@ -31,8 +30,7 @@ pub unsafe extern "C" fn RotatePoint(point: *mut f32, matrix: *mut vec3_t) {
     point[2] = dot(&m[2], &tvec);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn TransposeMatrix(matrix: *mut vec3_t, transpose: *mut vec3_t) {
+pub unsafe fn TransposeMatrix(matrix: *mut vec3_t, transpose: *mut vec3_t) {
     for i in 0..3 {
         for j in 0..3 {
             (*transpose.add(i))[j] = (*matrix.add(j))[i];
@@ -40,8 +38,7 @@ pub unsafe extern "C" fn TransposeMatrix(matrix: *mut vec3_t, transpose: *mut ve
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CreateRotationMatrix(angles: *const f32, matrix: *mut vec3_t) {
+pub unsafe fn CreateRotationMatrix(angles: *const f32, matrix: *mut vec3_t) {
     AngleVectors(
         angles,
         (*matrix.add(0)).as_mut_ptr(),
@@ -55,8 +52,7 @@ pub unsafe extern "C" fn CreateRotationMatrix(angles: *const f32, matrix: *mut v
     m1[2] = -m1[2];
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CM_ProjectPointOntoVector(
+pub unsafe fn CM_ProjectPointOntoVector(
     point: *mut f32,
     v_start: *mut f32,
     v_dir: *mut f32,
@@ -67,8 +63,7 @@ pub unsafe extern "C" fn CM_ProjectPointOntoVector(
     *(v_proj as *mut vec3_t) = ma(v3(v_start), dot(&p_vec, v3(v_dir)), v3(v_dir));
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CM_DistanceFromLineSquared(
+pub unsafe fn CM_DistanceFromLineSquared(
     p: *mut f32,
     lp1: *mut f32,
     lp2: *mut f32,
@@ -95,8 +90,7 @@ pub unsafe extern "C" fn CM_DistanceFromLineSquared(
     length_squared(&sub(p, &proj))
 }
 
-#[no_mangle]
-pub extern "C" fn SquareRootFloat(number: f32) -> f32 {
+pub fn SquareRootFloat(number: f32) -> f32 {
     const F: f32 = 1.5;
     let x = number * 0.5;
     let i = 0x5f3759dfi32.wrapping_sub((number.to_bits() as i32) >> 1);
@@ -119,8 +113,7 @@ fn sphere_point(t: f32, p: &[f32; 3], offset: &[f32; 3]) -> [f32; 3] {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CM_TestBoxInBrush(tw: *mut traceWork_t, brush: *mut cbrush_t) {
+pub unsafe fn CM_TestBoxInBrush(tw: *mut traceWork_t, brush: *mut cbrush_t) {
     let tw = &mut *tw;
     if (*brush).numsides == 0 {
         return;
@@ -198,8 +191,7 @@ pub(crate) unsafe fn leaf_patch(leaf: *const cLeaf_t, k: c_int) -> *mut cPatch_t
     *cm.surfaces.offset(surfnum as isize)
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CM_TestInLeaf(tw: *mut traceWork_t, leaf: *mut cLeaf_t) {
+pub unsafe fn CM_TestInLeaf(tw: *mut traceWork_t, leaf: *mut cLeaf_t) {
     // test box position against all brushes in the leaf
     for k in 0..(*leaf).numLeafBrushes {
         let b = leaf_brush(leaf, k);
@@ -259,8 +251,7 @@ fn symmetric(mins: &[f32; 3], maxs: &[f32; 3]) -> ([f32; 3], [[f32; 3]; 2]) {
 }
 
 /// capsule inside capsule check
-#[no_mangle]
-pub unsafe extern "C" fn CM_TestCapsuleInCapsule(tw: *mut traceWork_t, model: c_int) {
+pub unsafe fn CM_TestCapsuleInCapsule(tw: *mut traceWork_t, model: c_int) {
     let tw = &mut *tw;
     let mut mins = [0f32; 3];
     let mut maxs = [0f32; 3];
@@ -350,14 +341,12 @@ unsafe fn swap_box_and_capsule(tw: &mut traceWork_t, model: c_int) -> *mut cLeaf
 }
 
 /// bounding box inside capsule check
-#[no_mangle]
-pub unsafe extern "C" fn CM_TestBoundingBoxInCapsule(tw: *mut traceWork_t, model: c_int) {
+pub unsafe fn CM_TestBoundingBoxInCapsule(tw: *mut traceWork_t, model: c_int) {
     let leaf = swap_box_and_capsule(&mut *tw, model);
     CM_TestInLeaf(tw, leaf);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CM_PositionTest(tw: *mut traceWork_t) {
+pub unsafe fn CM_PositionTest(tw: *mut traceWork_t) {
     let mut leafs = [0 as c_int; MAX_POSITION_LEAFS];
     let mut ll: leafList_t = std::mem::zeroed();
 
@@ -394,8 +383,7 @@ pub unsafe extern "C" fn CM_PositionTest(tw: *mut traceWork_t) {
 
 // TRACING
 
-#[no_mangle]
-pub unsafe extern "C" fn CM_TraceThroughPatch(tw: *mut traceWork_t, patch: *mut cPatch_t) {
+pub unsafe fn CM_TraceThroughPatch(tw: *mut traceWork_t, patch: *mut cPatch_t) {
     c_patch_traces = c_patch_traces.wrapping_add(1);
 
     let old_frac = (*tw).trace.fraction;
@@ -408,8 +396,7 @@ pub unsafe extern "C" fn CM_TraceThroughPatch(tw: *mut traceWork_t, patch: *mut 
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CM_TraceThroughBrush(tw: *mut traceWork_t, brush: *mut cbrush_t) {
+pub unsafe fn CM_TraceThroughBrush(tw: *mut traceWork_t, brush: *mut cbrush_t) {
     let tw = &mut *tw;
     let mut enter_frac: f32 = -1.0;
     let mut leave_frac: f32 = 1.0;
@@ -528,8 +515,7 @@ pub unsafe extern "C" fn CM_TraceThroughBrush(tw: *mut traceWork_t, brush: *mut 
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CM_TraceThroughLeaf(tw: *mut traceWork_t, leaf: *mut cLeaf_t) {
+pub unsafe fn CM_TraceThroughLeaf(tw: *mut traceWork_t, leaf: *mut cLeaf_t) {
     // trace line against all brushes in the leaf
     for k in 0..(*leaf).numLeafBrushes {
         let b = leaf_brush(leaf, k);
@@ -573,8 +559,7 @@ pub unsafe extern "C" fn CM_TraceThroughLeaf(tw: *mut traceWork_t, leaf: *mut cL
 }
 
 /// get the first intersection of the ray with the sphere
-#[no_mangle]
-pub unsafe extern "C" fn CM_TraceThroughSphere(
+pub unsafe fn CM_TraceThroughSphere(
     tw: *mut traceWork_t,
     origin: *mut f32,
     radius: f32,
@@ -648,8 +633,7 @@ pub unsafe extern "C" fn CM_TraceThroughSphere(
 
 /// get the first intersection of the ray with the cylinder
 /// the cylinder extends halfheight above and below the origin
-#[no_mangle]
-pub unsafe extern "C" fn CM_TraceThroughVerticalCylinder(
+pub unsafe fn CM_TraceThroughVerticalCylinder(
     tw: *mut traceWork_t,
     origin: *mut f32,
     radius: f32,
@@ -738,8 +722,7 @@ pub unsafe extern "C" fn CM_TraceThroughVerticalCylinder(
 }
 
 /// capsule vs. capsule collision (not rotated)
-#[no_mangle]
-pub unsafe extern "C" fn CM_TraceCapsuleThroughCapsule(tw: *mut traceWork_t, model: c_int) {
+pub unsafe fn CM_TraceCapsuleThroughCapsule(tw: *mut traceWork_t, model: c_int) {
     let twr = &mut *tw;
     let mut mins = [0f32; 3];
     let mut maxs = [0f32; 3];
@@ -814,8 +797,7 @@ pub unsafe extern "C" fn CM_TraceCapsuleThroughCapsule(tw: *mut traceWork_t, mod
 }
 
 /// bounding box vs. capsule collision
-#[no_mangle]
-pub unsafe extern "C" fn CM_TraceBoundingBoxThroughCapsule(tw: *mut traceWork_t, model: c_int) {
+pub unsafe fn CM_TraceBoundingBoxThroughCapsule(tw: *mut traceWork_t, model: c_int) {
     let leaf = swap_box_and_capsule(&mut *tw, model);
     CM_TraceThroughLeaf(tw, leaf);
 }

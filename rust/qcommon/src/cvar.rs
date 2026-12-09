@@ -236,8 +236,7 @@ pub unsafe extern "C" fn Cvar_Get(mut var_name: *const c_char, var_value: *const
     var
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Cvar_Set2(mut var_name: *const c_char, mut value: *const c_char, force: u32) -> *mut cvar_t {
+pub unsafe fn Cvar_Set2(mut var_name: *const c_char, mut value: *const c_char, force: u32) -> *mut cvar_t {
     Com_DPrintf(c!("Cvar_Set2: %s %s\n"), var_name, value);
 
     if !validate_string(var_name) {
@@ -377,7 +376,6 @@ pub unsafe extern "C" fn Cvar_Command() -> u32 {
     QTRUE
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Cvar_Toggle_f() {
     if Cmd_Argc() != 2 {
         Com_Printf(c!("usage: toggle <variable>\n"));
@@ -389,7 +387,6 @@ pub unsafe extern "C" fn Cvar_Toggle_f() {
 }
 
 /// Set and define arbitrary cvars from the console.
-#[no_mangle]
 pub unsafe extern "C" fn Cvar_Set_f() {
     let c = Cmd_Argc();
     if c < 3 {
@@ -430,22 +427,18 @@ unsafe fn set_with_flag(usage: *const c_char, flag: c_int) {
     (*v).flags |= flag;
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Cvar_SetU_f() {
     set_with_flag(c!("usage: setu <variable> <value>\n"), CVAR_USERINFO);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Cvar_SetS_f() {
     set_with_flag(c!("usage: sets <variable> <value>\n"), CVAR_SERVERINFO);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Cvar_SetA_f() {
     set_with_flag(c!("usage: seta <variable> <value>\n"), CVAR_ARCHIVE);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Cvar_Reset_f() {
     if Cmd_Argc() != 2 {
         Com_Printf(c!("usage: reset <variable>\n"));
@@ -470,7 +463,6 @@ pub unsafe extern "C" fn Cvar_WriteVariables(f: c_int) {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Cvar_List_f() {
     let match_ = if Cmd_Argc() > 1 { Cmd_Argv(1) } else { null_mut() };
     let flags: [(c_int, *const c_char); 7] = [

@@ -39,7 +39,6 @@ extern "C" {
 }
 
 // Globals the C exports. oldsize is read by cl_net_chan.c.
-#[no_mangle]
 pub static mut oldsize: c_int = 0;
 static mut OVERFLOWS: c_int = 0;
 static mut PCOUNT: [c_int; 256] = [0; 256];
@@ -391,8 +390,7 @@ pub unsafe extern "C" fn MSG_ReadData(msg: *mut msg_t, data: *mut c_void, len: c
 
 // ---- deltas -------------------------------------------------------------------
 
-#[no_mangle]
-pub unsafe extern "C" fn MSG_WriteDelta(msg: *mut msg_t, old: c_int, new: c_int, bits: c_int) {
+pub unsafe fn MSG_WriteDelta(msg: *mut msg_t, old: c_int, new: c_int, bits: c_int) {
     if old == new {
         MSG_WriteBits(msg, 0, 1);
         return;
@@ -401,8 +399,7 @@ pub unsafe extern "C" fn MSG_WriteDelta(msg: *mut msg_t, old: c_int, new: c_int,
     MSG_WriteBits(msg, new, bits);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn MSG_ReadDelta(msg: *mut msg_t, old: c_int, bits: c_int) -> c_int {
+pub unsafe fn MSG_ReadDelta(msg: *mut msg_t, old: c_int, bits: c_int) -> c_int {
     if MSG_ReadBits(msg, 1) != 0 {
         MSG_ReadBits(msg, bits)
     } else {
@@ -422,8 +419,7 @@ static KBITMASK: [u32; 32] = {
     t
 };
 
-#[no_mangle]
-pub unsafe extern "C" fn MSG_WriteDeltaKey(msg: *mut msg_t, key: c_int, old: c_int, new: c_int, bits: c_int) {
+pub unsafe fn MSG_WriteDeltaKey(msg: *mut msg_t, key: c_int, old: c_int, new: c_int, bits: c_int) {
     if old == new {
         MSG_WriteBits(msg, 0, 1);
         return;

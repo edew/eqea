@@ -49,15 +49,10 @@ const MAX_PATCH_VERTS: usize = 1024;
 
 #[no_mangle]
 pub static mut cm: clipMap_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut c_pointcontents: c_int = 0;
-#[no_mangle]
 pub static mut c_traces: c_int = 0;
-#[no_mangle]
 pub static mut c_brush_traces: c_int = 0;
-#[no_mangle]
 pub static mut c_patch_traces: c_int = 0;
-#[no_mangle]
 pub static mut cmod_base: *mut byte = null_mut();
 #[no_mangle]
 pub static mut cm_noAreas: *mut cvar_t = null_mut();
@@ -98,8 +93,7 @@ unsafe fn lump_base(l: *const lump_t) -> *mut byte {
     cmod_base.wrapping_offset((*l).fileofs as isize)
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CMod_LoadShaders(l: *mut lump_t) {
+pub unsafe fn CMod_LoadShaders(l: *mut lump_t) {
     let inp = lump_base(l);
     let count = lump_count(
         l,
@@ -118,8 +112,7 @@ pub unsafe extern "C" fn CMod_LoadShaders(l: *mut lump_t) {
     );
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CMod_LoadSubmodels(l: *mut lump_t) {
+pub unsafe fn CMod_LoadSubmodels(l: *mut lump_t) {
     let inp = lump_base(l) as *const dmodel_t;
     let count = lump_count(
         l,
@@ -168,8 +161,7 @@ pub unsafe extern "C" fn CMod_LoadSubmodels(l: *mut lump_t) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CMod_LoadNodes(l: *mut lump_t) {
+pub unsafe fn CMod_LoadNodes(l: *mut lump_t) {
     let inp = lump_base(l) as *const dnode_t;
     let count = lump_count(
         l,
@@ -190,8 +182,7 @@ pub unsafe extern "C" fn CMod_LoadNodes(l: *mut lump_t) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CM_BoundBrush(b: *mut cbrush_t) {
+pub unsafe fn CM_BoundBrush(b: *mut cbrush_t) {
     let s = (*b).sides;
     (*b).bounds[0][0] = -(*(*s.add(0)).plane).dist;
     (*b).bounds[1][0] = (*(*s.add(1)).plane).dist;
@@ -201,8 +192,7 @@ pub unsafe extern "C" fn CM_BoundBrush(b: *mut cbrush_t) {
     (*b).bounds[1][2] = (*(*s.add(5)).plane).dist;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CMod_LoadBrushes(l: *mut lump_t) {
+pub unsafe fn CMod_LoadBrushes(l: *mut lump_t) {
     let inp = lump_base(l) as *const dbrush_t;
     let count = lump_count(
         l,
@@ -233,8 +223,7 @@ pub unsafe extern "C" fn CMod_LoadBrushes(l: *mut lump_t) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CMod_LoadLeafs(l: *mut lump_t) {
+pub unsafe fn CMod_LoadLeafs(l: *mut lump_t) {
     let inp = lump_base(l) as *const dleaf_t;
     let count = lump_count(
         l,
@@ -273,8 +262,7 @@ pub unsafe extern "C" fn CMod_LoadLeafs(l: *mut lump_t) {
     ) as *mut c_int;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CMod_LoadPlanes(l: *mut lump_t) {
+pub unsafe fn CMod_LoadPlanes(l: *mut lump_t) {
     let inp = lump_base(l) as *const dplane_t;
     let count = lump_count(
         l,
@@ -304,8 +292,7 @@ pub unsafe extern "C" fn CMod_LoadPlanes(l: *mut lump_t) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CMod_LoadLeafBrushes(l: *mut lump_t) {
+pub unsafe fn CMod_LoadLeafBrushes(l: *mut lump_t) {
     let inp = lump_base(l) as *const c_int;
     let count = lump_count(l, size_of::<c_int>(), c!("MOD_LoadBmodel: funny lump size"));
     cm.leafbrushes =
@@ -316,8 +303,7 @@ pub unsafe extern "C" fn CMod_LoadLeafBrushes(l: *mut lump_t) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CMod_LoadLeafSurfaces(l: *mut lump_t) {
+pub unsafe fn CMod_LoadLeafSurfaces(l: *mut lump_t) {
     let inp = lump_base(l) as *const c_int;
     let count = lump_count(l, size_of::<c_int>(), c!("MOD_LoadBmodel: funny lump size"));
     cm.leafsurfaces = Hunk_Alloc(hunk_size(count, size_of::<c_int>()), H_HIGH) as *mut c_int;
@@ -327,8 +313,7 @@ pub unsafe extern "C" fn CMod_LoadLeafSurfaces(l: *mut lump_t) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CMod_LoadBrushSides(l: *mut lump_t) {
+pub unsafe fn CMod_LoadBrushSides(l: *mut lump_t) {
     let inp = lump_base(l) as *const dbrushside_t;
     let count = lump_count(
         l,
@@ -357,8 +342,7 @@ pub unsafe extern "C" fn CMod_LoadBrushSides(l: *mut lump_t) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CMod_LoadEntityString(l: *mut lump_t) {
+pub unsafe fn CMod_LoadEntityString(l: *mut lump_t) {
     cm.entityString = Hunk_Alloc((*l).filelen, H_HIGH) as *mut c_char;
     cm.numEntityChars = (*l).filelen;
     copy_nonoverlapping(
@@ -368,8 +352,7 @@ pub unsafe extern "C" fn CMod_LoadEntityString(l: *mut lump_t) {
     );
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CMod_LoadVisibility(l: *mut lump_t) {
+pub unsafe fn CMod_LoadVisibility(l: *mut lump_t) {
     let len = (*l).filelen;
     if len == 0 {
         cm.clusterBytes = (cm.numClusters.wrapping_add(31)) & !31;
@@ -388,8 +371,7 @@ pub unsafe extern "C" fn CMod_LoadVisibility(l: *mut lump_t) {
     copy_nonoverlapping(buf.add(VIS_HEADER as usize), cm.visibility, n);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CMod_LoadPatches(surfs: *mut lump_t, verts: *mut lump_t) {
+pub unsafe fn CMod_LoadPatches(surfs: *mut lump_t, verts: *mut lump_t) {
     let mut inp = lump_base(surfs) as *const dsurface_t;
     let count = lump_count(
         surfs,
@@ -535,8 +517,7 @@ pub unsafe extern "C" fn CM_ClearMap() {
     CM_ClearLevelPatches();
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CM_ClipHandleToModel(handle: c_int) -> *mut cmodel_t {
+pub unsafe fn CM_ClipHandleToModel(handle: c_int) -> *mut cmodel_t {
     if handle < 0 {
         Com_Error(ERR_DROP, c!("CM_ClipHandleToModel: bad handle %i"), handle);
     }
@@ -598,8 +579,7 @@ pub unsafe extern "C" fn CM_LeafArea(leafnum: c_int) -> c_int {
 
 /// Set up the planes and nodes so that the six floats of a bounding box
 /// can just be stored out and get a proper clipping hull structure.
-#[no_mangle]
-pub unsafe extern "C" fn CM_InitBoxHull() {
+pub unsafe fn CM_InitBoxHull() {
     box_planes = cm.planes.wrapping_offset(cm.numPlanes as isize);
 
     box_brush = cm.brushes.wrapping_offset(cm.numBrushes as isize);

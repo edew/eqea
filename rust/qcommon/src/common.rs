@@ -200,7 +200,6 @@ pub static mut com_developer: *mut cvar_t = null_mut();
 pub static mut com_dedicated: *mut cvar_t = null_mut();
 #[no_mangle]
 pub static mut com_timescale: *mut cvar_t = null_mut();
-#[no_mangle]
 pub static mut com_fixedtime: *mut cvar_t = null_mut();
 /// 0.0 to 1.0, simulated packet drops
 #[no_mangle]
@@ -209,16 +208,13 @@ pub static mut com_dropsim: *mut cvar_t = null_mut();
 /// setting it.
 #[no_mangle]
 pub static mut com_journal: *mut cvar_t = null_mut();
-#[no_mangle]
 pub static mut com_maxfps: *mut cvar_t = null_mut();
-#[no_mangle]
 pub static mut com_timedemo: *mut cvar_t = null_mut();
 #[no_mangle]
 pub static mut com_sv_running: *mut cvar_t = null_mut();
 #[no_mangle]
 pub static mut com_cl_running: *mut cvar_t = null_mut();
 /// 1 = buffer log, 2 = flush after each print
-#[no_mangle]
 pub static mut com_logfile: *mut cvar_t = null_mut();
 #[no_mangle]
 pub static mut com_showtrace: *mut cvar_t = null_mut();
@@ -252,7 +248,6 @@ pub static mut time_backend: c_int = 0;
 pub static mut com_frameTime: c_int = 0;
 #[no_mangle]
 pub static mut com_frameMsec: c_int = 0;
-#[no_mangle]
 pub static mut com_frameNumber: c_int = 0;
 
 #[no_mangle]
@@ -478,14 +473,11 @@ quake3 set test blah + map test
 */
 
 const MAX_CONSOLE_LINES: usize = 32;
-#[no_mangle]
 pub static mut com_numConsoleLines: c_int = 0;
-#[no_mangle]
 pub static mut com_consoleLines: [*mut c_char; MAX_CONSOLE_LINES] = [null_mut(); MAX_CONSOLE_LINES];
 
 /// Break it up into multiple console lines
-#[no_mangle]
-pub unsafe extern "C" fn Com_ParseCommandLine(mut command_line: *mut c_char) {
+pub unsafe fn Com_ParseCommandLine(mut command_line: *mut c_char) {
     let mut inq = false;
     com_consoleLines[0] = command_line;
     com_numConsoleLines = 1;
@@ -839,15 +831,12 @@ const fn pad(base: c_int, alignment: c_int) -> c_int {
 }
 
 /// main zone for all "dynamic" memory allocation
-#[no_mangle]
 pub static mut mainzone: *mut memzone_t = null_mut();
 /// we also have a small zone for small allocations that would only
 /// fragment the main zone (think of cvar and cmd strings)
-#[no_mangle]
 pub static mut smallzone: *mut memzone_t = null_mut();
 
-#[no_mangle]
-pub unsafe extern "C" fn Z_ClearZone(zone: *mut memzone_t, size: c_int) {
+pub unsafe fn Z_ClearZone(zone: *mut memzone_t, size: c_int) {
     // set the entire zone to one free block
     let block = (zone as *mut u8).add(std::mem::size_of::<memzone_t>()) as *mut memblock_t;
     let z = &mut *zone;
@@ -867,8 +856,7 @@ pub unsafe extern "C" fn Z_ClearZone(zone: *mut memzone_t, size: c_int) {
     (*block).size = size - std::mem::size_of::<memzone_t>() as c_int;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Z_AvailableZoneMemory(zone: *mut memzone_t) -> c_int {
+pub unsafe fn Z_AvailableZoneMemory(zone: *mut memzone_t) -> c_int {
     (*zone).size - (*zone).used
 }
 
@@ -1014,8 +1002,7 @@ pub unsafe extern "C" fn S_Malloc(size: c_int) -> *mut c_void {
     Z_TagMalloc(size, TAG_SMALL)
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Z_CheckHeap() {
+pub unsafe fn Z_CheckHeap() {
     let mut block = (*mainzone).blocklist.next;
     loop {
         if (*block).next == addr_of_mut!((*mainzone).blocklist) {
@@ -1034,8 +1021,7 @@ pub unsafe extern "C" fn Z_CheckHeap() {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Z_LogZoneHeap(zone: *mut memzone_t, name: *mut c_char) {
+pub unsafe fn Z_LogZoneHeap(zone: *mut memzone_t, name: *mut c_char) {
     let mut buf = [0 as c_char; 4096];
     if logfile == 0 || FS_Initialized() == 0 {
         return;
@@ -1083,9 +1069,7 @@ const fn memstatic(size: c_int, c: u8) -> memstatic_t {
     }
 }
 
-#[no_mangle]
 pub static mut emptystring: memstatic_t = memstatic(pad(MEMBLOCK as c_int + 2, 8), 0);
-#[no_mangle]
 pub static mut numberstring: [memstatic_t; 10] = [
     memstatic(MEMSTATIC_SIZE, b'0'),
     memstatic(MEMSTATIC_SIZE, b'1'),
@@ -1311,8 +1295,7 @@ pub unsafe extern "C" fn Com_TouchMemory() {
     Com_Printf(c!("Com_TouchMemory: %i msec\n"), end - start);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Com_InitSmallZoneMemory() {
+pub unsafe fn Com_InitSmallZoneMemory() {
     s_smallZoneTotal = 512 * 1024;
     smallzone = calloc(s_smallZoneTotal as usize, 1) as *mut memzone_t;
     if smallzone.is_null() {
@@ -1325,8 +1308,7 @@ pub unsafe extern "C" fn Com_InitSmallZoneMemory() {
     Z_ClearZone(smallzone, s_smallZoneTotal);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Com_InitZoneMemory() {
+pub unsafe fn Com_InitZoneMemory() {
     // allocate the random block zone
     let cvar = Cvar_Get(c!("com_zoneMegs"), DEF_COMZONEMEGS, CVAR_LATCH | CVAR_ARCHIVE);
 
@@ -1351,8 +1333,7 @@ pub unsafe extern "C" fn Hunk_Log() {
     hunk_log(c!("\r\n================\r\nHunk log\r\n================\r\n"));
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Hunk_SmallLog() {
+pub unsafe fn Hunk_SmallLog() {
     hunk_log(c!("\r\n================\r\nHunk Small log\r\n================\r\n"));
 }
 
@@ -1371,8 +1352,7 @@ unsafe fn hunk_log(title: *const c_char) {
     FS_Write(buf.as_ptr() as *const c_void, strlen(buf.as_ptr()) as c_int, logfile);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Com_InitHunkMemory() {
+pub unsafe fn Com_InitHunkMemory() {
     // make sure the file system has allocated and "not" freed any temp
     // blocks; this allows the config and product id files to be loaded by
     // the file system without redunant routines in the file system
@@ -1606,13 +1586,11 @@ static mut com_pushedEventsHead: c_int = 0;
 static mut com_pushedEventsTail: c_int = 0;
 static mut com_pushedEvents: [sysEvent_t; MAX_PUSHED_EVENTS] = unsafe { std::mem::zeroed() };
 
-#[no_mangle]
-pub unsafe extern "C" fn Com_GetRealEvent() -> sysEvent_t {
+pub unsafe fn Com_GetRealEvent() -> sysEvent_t {
     Sys_GetEvent()
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Com_InitPushEvent() {
+pub unsafe fn Com_InitPushEvent() {
     // clear the static buffer array; this requires SE_NONE to be accepted
     // as a valid but NOP event
     memset(
@@ -1628,8 +1606,7 @@ pub unsafe extern "C" fn Com_InitPushEvent() {
 
 static mut printedWarning: c_int = 0;
 
-#[no_mangle]
-pub unsafe extern "C" fn Com_PushEvent(event: *mut sysEvent_t) {
+pub unsafe fn Com_PushEvent(event: *mut sysEvent_t) {
     let ev = addr_of_mut!(com_pushedEvents[(com_pushedEventsHead as usize) & (MAX_PUSHED_EVENTS - 1)]);
 
     if com_pushedEventsHead - com_pushedEventsTail >= MAX_PUSHED_EVENTS as c_int {
@@ -1652,8 +1629,7 @@ pub unsafe extern "C" fn Com_PushEvent(event: *mut sysEvent_t) {
     com_pushedEventsHead += 1;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Com_GetEvent() -> sysEvent_t {
+pub unsafe fn Com_GetEvent() -> sysEvent_t {
     if com_pushedEventsHead > com_pushedEventsTail {
         com_pushedEventsTail += 1;
         return com_pushedEvents[((com_pushedEventsTail - 1) as usize) & (MAX_PUSHED_EVENTS - 1)];
@@ -1661,8 +1637,7 @@ pub unsafe extern "C" fn Com_GetEvent() -> sysEvent_t {
     Com_GetRealEvent()
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Com_RunAndTimeServerPacket(ev_from: *mut netadr_t, buf: *mut msg_t) {
+pub unsafe fn Com_RunAndTimeServerPacket(ev_from: *mut netadr_t, buf: *mut msg_t) {
     let mut t1 = 0;
 
     if cv(com_speeds).integer != 0 {
@@ -2050,8 +2025,7 @@ unsafe fn com_init_body(command_line: *mut c_char) {
 
 //==================================================================
 
-#[no_mangle]
-pub unsafe extern "C" fn Com_WriteConfigToFile(filename: *const c_char) {
+pub unsafe fn Com_WriteConfigToFile(filename: *const c_char) {
     let f = FS_FOpenFileWrite(filename);
     if f == 0 {
         Com_Printf(c!("Couldn't write %s.\n"), filename);
@@ -2065,8 +2039,7 @@ pub unsafe extern "C" fn Com_WriteConfigToFile(filename: *const c_char) {
 }
 
 /// Writes key bindings and archived cvars to config file if modified
-#[no_mangle]
-pub unsafe extern "C" fn Com_WriteConfiguration() {
+pub unsafe fn Com_WriteConfiguration() {
     // if we are quiting without fully initializing, make sure we don't
     // write out anything
     if com_fullyInitialized == 0 {
@@ -2092,7 +2065,6 @@ pub unsafe extern "C" fn Com_WriteConfiguration() {
 }
 
 /// Write the config file to a specific name
-#[no_mangle]
 pub unsafe extern "C" fn Com_WriteConfig_f() {
     let mut filename = [0 as c_char; MAX_QPATH];
 
@@ -2107,8 +2079,7 @@ pub unsafe extern "C" fn Com_WriteConfig_f() {
     Com_WriteConfigToFile(filename.as_ptr());
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Com_ModifyMsec(mut msec: c_int) -> c_int {
+pub unsafe fn Com_ModifyMsec(mut msec: c_int) -> c_int {
     // modify time for debugging values
     if cv(com_fixedtime).integer != 0 {
         msec = cv(com_fixedtime).integer;

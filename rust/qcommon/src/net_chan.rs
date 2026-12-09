@@ -502,7 +502,6 @@ pub struct loopback_t {
     pub send: c_int,
 }
 
-#[no_mangle]
 pub static mut loopbacks: [loopback_t; 2] = unsafe { std::mem::zeroed() };
 
 #[no_mangle]
@@ -529,8 +528,7 @@ pub unsafe extern "C" fn NET_GetLoopPacket(sock: u32, net_from: *mut netadr_t, n
     1
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn NET_SendLoopPacket(sock: u32, length: c_int, data: *const c_void, _to: netadr_t) {
+pub unsafe fn NET_SendLoopPacket(sock: u32, length: c_int, data: *const c_void, _to: netadr_t) {
     let loop_ = &mut (*addr_of_mut!(loopbacks))[(sock ^ 1) as usize & 1];
 
     let i = (loop_.send as usize) & (MAX_LOOPBACK - 1);

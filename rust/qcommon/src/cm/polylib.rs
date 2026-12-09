@@ -20,13 +20,9 @@ pub const CLIP_EPSILON: f32 = 0.1;
 pub const MAX_MAP_BOUNDS: f32 = 65535.0;
 pub const ON_EPSILON: f32 = 0.1;
 
-#[no_mangle]
 pub static mut c_active_windings: c_int = 0;
-#[no_mangle]
 pub static mut c_peak_windings: c_int = 0;
-#[no_mangle]
 pub static mut c_winding_allocs: c_int = 0;
-#[no_mangle]
 pub static mut c_winding_points: c_int = 0;
 
 /// w->p[i], keeping the whole allocation's provenance (p is variable-sized).
@@ -48,8 +44,7 @@ pub unsafe extern "C" fn pw(w: *mut winding_t) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AllocWinding(points: c_int) -> *mut winding_t {
+pub unsafe fn AllocWinding(points: c_int) -> *mut winding_t {
     c_winding_allocs = c_winding_allocs.wrapping_add(1);
     c_winding_points = c_winding_points.wrapping_add(points);
     c_active_windings = c_active_windings.wrapping_add(1);
@@ -65,8 +60,7 @@ pub unsafe extern "C" fn AllocWinding(points: c_int) -> *mut winding_t {
     w
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn FreeWinding(w: *mut winding_t) {
+pub unsafe fn FreeWinding(w: *mut winding_t) {
     if *(w as *mut u32) == 0xdeaddead {
         Com_Error(ERR_FATAL, c!("FreeWinding: freed a freed winding"));
     }
@@ -75,8 +69,7 @@ pub unsafe extern "C" fn FreeWinding(w: *mut winding_t) {
     Z_Free(w as *mut _);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn WindingPlane(w: *mut winding_t, normal: *mut f32, dist: *mut f32) {
+pub unsafe fn WindingPlane(w: *mut winding_t, normal: *mut f32, dist: *mut f32) {
     let v1 = sub(&*wp(w, 1), &*wp(w, 0));
     let v2 = sub(&*wp(w, 2), &*wp(w, 0));
     let c = cross(&v2, &v1);
@@ -97,8 +90,7 @@ pub unsafe extern "C" fn WindingArea(w: *mut winding_t) -> f32 {
     total
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn WindingBounds(w: *mut winding_t, mins: *mut f32, maxs: *mut f32) {
+pub unsafe fn WindingBounds(w: *mut winding_t, mins: *mut f32, maxs: *mut f32) {
     let mins = std::slice::from_raw_parts_mut(mins, 3);
     let maxs = std::slice::from_raw_parts_mut(maxs, 3);
     mins[0] = MAX_MAP_BOUNDS;
@@ -120,8 +112,7 @@ pub unsafe extern "C" fn WindingBounds(w: *mut winding_t, mins: *mut f32, maxs: 
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BaseWindingForPlane(normal: *mut f32, dist: f32) -> *mut winding_t {
+pub unsafe fn BaseWindingForPlane(normal: *mut f32, dist: f32) -> *mut winding_t {
     let normal = v3(normal);
     // find the major axis
     let mut max = -MAX_MAP_BOUNDS;
@@ -159,8 +150,7 @@ pub unsafe extern "C" fn BaseWindingForPlane(normal: *mut f32, dist: f32) -> *mu
     w
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CopyWinding(w: *mut winding_t) -> *mut winding_t {
+pub unsafe fn CopyWinding(w: *mut winding_t) -> *mut winding_t {
     let c = AllocWinding((*w).numpoints);
     // offsetof(winding_t, p[w->numpoints])
     let size = (size_of::<c_int>() as isize + 12 * (*w).numpoints as isize) as c_int;
@@ -347,8 +337,7 @@ pub unsafe extern "C" fn ChopWindingInPlace(
     *inout = f;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CheckWinding(w: *mut winding_t) {
+pub unsafe fn CheckWinding(w: *mut winding_t) {
     let n = (*w).numpoints;
     if n < 3 {
         Com_Error(ERR_DROP, c!("CheckWinding: %i points"), n);

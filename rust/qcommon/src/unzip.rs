@@ -108,8 +108,7 @@ unsafe fn strcmp_case_insensitive(mut a: *const c_char, mut b: *const c_char) ->
 
 /// Compares two file names: case-sensitive for 1, not for 2; 0 means 1
 /// on this (unix) build.
-#[no_mangle]
-pub unsafe extern "C" fn unzStringFileNameCompare(a: *const c_char, b: *const c_char, mut case: c_int) -> c_int {
+pub unsafe fn unzStringFileNameCompare(a: *const c_char, b: *const c_char, mut case: c_int) -> c_int {
     if case == 0 {
         case = CASESENSITIVITYDEFAULTVALUE;
     }
@@ -121,8 +120,7 @@ pub unsafe extern "C" fn unzStringFileNameCompare(a: *const c_char, b: *const c_
 
 /// The position of the end-of-central-directory record, searching back
 /// over at most 64 KB of comment; 0 if there is none.
-#[no_mangle]
-pub unsafe extern "C" fn unzlocal_SearchCentralDir(fin: *mut File) -> c_ulong {
+pub unsafe fn unzlocal_SearchCentralDir(fin: *mut File) -> c_ulong {
     let mut u_max_back: c_ulong = 0xffff;
     let mut u_pos_found: c_ulong = 0;
 
@@ -174,8 +172,7 @@ pub unsafe extern "C" fn unzlocal_SearchCentralDir(fin: *mut File) -> c_ulong {
 }
 
 /// A second handle on an open zipfile, with its own FILE.
-#[no_mangle]
-pub unsafe extern "C" fn unzReOpen(path: *const c_char, file: *mut c_void) -> *mut c_void {
+pub unsafe fn unzReOpen(path: *const c_char, file: *mut c_void) -> *mut c_void {
     let fin = fopen(path, c"rb".as_ptr());
     if fin.is_null() {
         return null_mut();
@@ -187,8 +184,7 @@ pub unsafe extern "C" fn unzReOpen(path: *const c_char, file: *mut c_void) -> *m
 }
 
 /// Opens a zipfile; NULL if it can't be opened or isn't a zip.
-#[no_mangle]
-pub unsafe extern "C" fn unzOpen(path: *const c_char) -> *mut c_void {
+pub unsafe fn unzOpen(path: *const c_char) -> *mut c_void {
     let mut us: unz_s = std::mem::zeroed();
     let mut u_l: c_ulong = 0;
     let mut number_disk: c_ulong = 0;
@@ -239,8 +235,7 @@ pub unsafe extern "C" fn unzOpen(path: *const c_char) -> *mut c_void {
 }
 
 /// Closes a zipfile, and the file in it being read.
-#[no_mangle]
-pub unsafe extern "C" fn unzClose(file: *mut c_void) -> c_int {
+pub unsafe fn unzClose(file: *mut c_void) -> c_int {
     if file.is_null() {
         return UNZ_PARAMERROR;
     }
@@ -253,8 +248,7 @@ pub unsafe extern "C" fn unzClose(file: *mut c_void) -> c_int {
     UNZ_OK
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn unzGetGlobalInfo(file: *mut c_void, pglobal_info: *mut unz_global_info) -> c_int {
+pub unsafe fn unzGetGlobalInfo(file: *mut c_void, pglobal_info: *mut unz_global_info) -> c_int {
     if file.is_null() {
         return UNZ_PARAMERROR;
     }
@@ -399,8 +393,7 @@ unsafe fn get_current_file_info_internal(
     err
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn unzGetCurrentFileInfo(
+pub unsafe fn unzGetCurrentFileInfo(
     file: *mut c_void,
     pfile_info: *mut unz_file_info,
     sz_file_name: *mut c_char,
@@ -439,8 +432,7 @@ unsafe fn read_current(s: *mut unz_s) -> c_int {
     err
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn unzGoToFirstFile(file: *mut c_void) -> c_int {
+pub unsafe fn unzGoToFirstFile(file: *mut c_void) -> c_int {
     if file.is_null() {
         return UNZ_PARAMERROR;
     }
@@ -450,8 +442,7 @@ pub unsafe extern "C" fn unzGoToFirstFile(file: *mut c_void) -> c_int {
     read_current(s)
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn unzGoToNextFile(file: *mut c_void) -> c_int {
+pub unsafe fn unzGoToNextFile(file: *mut c_void) -> c_int {
     if file.is_null() {
         return UNZ_PARAMERROR;
     }
@@ -473,8 +464,7 @@ pub unsafe extern "C" fn unzGoToNextFile(file: *mut c_void) -> c_int {
     read_current(s)
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn unzGetCurrentFileInfoPosition(file: *mut c_void, pos: *mut c_ulong) -> c_int {
+pub unsafe fn unzGetCurrentFileInfoPosition(file: *mut c_void, pos: *mut c_ulong) -> c_int {
     if file.is_null() {
         return UNZ_PARAMERROR;
     }
@@ -482,8 +472,7 @@ pub unsafe extern "C" fn unzGetCurrentFileInfoPosition(file: *mut c_void, pos: *
     UNZ_OK
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn unzSetCurrentFileInfoPosition(file: *mut c_void, pos: c_ulong) -> c_int {
+pub unsafe fn unzSetCurrentFileInfoPosition(file: *mut c_void, pos: c_ulong) -> c_int {
     if file.is_null() {
         return UNZ_PARAMERROR;
     }
@@ -557,8 +546,7 @@ unsafe fn check_coherency_header(
 }
 
 /// Opens the current file for reading.
-#[no_mangle]
-pub unsafe extern "C" fn unzOpenCurrentFile(file: *mut c_void) -> c_int {
+pub unsafe fn unzOpenCurrentFile(file: *mut c_void) -> c_int {
     if file.is_null() {
         return UNZ_PARAMERROR;
     }
@@ -622,8 +610,7 @@ pub unsafe extern "C" fn unzOpenCurrentFile(file: *mut c_void) -> c_int {
 
 /// Reads up to len bytes of the current file: the count read, 0 at the end,
 /// or a negative error.
-#[no_mangle]
-pub unsafe extern "C" fn unzReadCurrentFile(file: *mut c_void, buf: *mut c_void, len: u32) -> c_int {
+pub unsafe fn unzReadCurrentFile(file: *mut c_void, buf: *mut c_void, len: u32) -> c_int {
     if file.is_null() {
         return UNZ_PARAMERROR;
     }
@@ -711,8 +698,7 @@ pub unsafe extern "C" fn unzReadCurrentFile(file: *mut c_void, buf: *mut c_void,
 }
 
 /// The position in the uncompressed data.
-#[no_mangle]
-pub unsafe extern "C" fn unztell(file: *mut c_void) -> c_long {
+pub unsafe fn unztell(file: *mut c_void) -> c_long {
     if file.is_null() {
         return UNZ_PARAMERROR as c_long;
     }
@@ -725,8 +711,7 @@ pub unsafe extern "C" fn unztell(file: *mut c_void) -> c_long {
 
 /// The current file's local extra field: its size if buf is NULL, else
 /// the bytes copied.
-#[no_mangle]
-pub unsafe extern "C" fn unzGetLocalExtrafield(file: *mut c_void, buf: *mut c_void, len: u32) -> c_int {
+pub unsafe fn unzGetLocalExtrafield(file: *mut c_void, buf: *mut c_void, len: u32) -> c_int {
     if file.is_null() {
         return UNZ_PARAMERROR;
     }
@@ -754,8 +739,7 @@ pub unsafe extern "C" fn unzGetLocalExtrafield(file: *mut c_void, buf: *mut c_vo
     read_now as c_int
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn unzCloseCurrentFile(file: *mut c_void) -> c_int {
+pub unsafe fn unzCloseCurrentFile(file: *mut c_void) -> c_int {
     if file.is_null() {
         return UNZ_PARAMERROR;
     }

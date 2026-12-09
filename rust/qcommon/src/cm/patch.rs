@@ -104,8 +104,7 @@ unsafe fn edge_up_plane(p: c_int) -> [f32; 4] {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CM_ClearLevelPatches() {
+pub unsafe fn CM_ClearLevelPatches() {
     DEBUG_PATCH_COLLIDE = null();
     DEBUG_FACET = null();
 }
@@ -342,8 +341,7 @@ fn remove_degenerate_columns(grid: &mut cGrid_t) {
 
 // PATCH COLLIDE GENERATION
 
-#[no_mangle]
-pub unsafe extern "C" fn CM_PlaneEqual(
+pub unsafe fn CM_PlaneEqual(
     p: *mut patchPlane_t,
     plane: *mut f32,
     flipped: *mut c_int,
@@ -376,8 +374,7 @@ pub unsafe extern "C" fn CM_PlaneEqual(
     0
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CM_SnapVector(normal: *mut f32) {
+pub unsafe fn CM_SnapVector(normal: *mut f32) {
     let normal = std::slice::from_raw_parts_mut(normal, 3);
     for i in 0..3 {
         if (((normal[i] - 1.0) as f64).abs()) < NORMAL_EPSILON {
@@ -408,8 +405,7 @@ unsafe fn add_plane(plane: &[f32]) -> c_int {
     NUM_PLANES - 1
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CM_FindPlane2(plane: *mut f32, flipped: *mut c_int) -> c_int {
+pub unsafe fn CM_FindPlane2(plane: *mut f32, flipped: *mut c_int) -> c_int {
     // see if the points are close enough to an existing plane
     for i in 0..NUM_PLANES {
         if CM_PlaneEqual(plane_of(i), plane, flipped) != 0 {
@@ -989,8 +985,7 @@ unsafe fn patch_collide_from_grid(grid: &cGrid_t, pf: *mut patchCollide_t) {
 /// collision detection with a patch mesh.
 ///
 /// Points is packed as concatenated rows.
-#[no_mangle]
-pub unsafe extern "C" fn CM_GeneratePatchCollide(
+pub unsafe fn CM_GeneratePatchCollide(
     width: c_int,
     height: c_int,
     points: *mut vec3_t,
@@ -1077,8 +1072,7 @@ pub unsafe extern "C" fn CM_GeneratePatchCollide(
 // TRACE TESTING
 
 /// special case for point traces because the patch collide "brushes" have no volume
-#[no_mangle]
-pub unsafe extern "C" fn CM_TracePointThroughPatchCollide(
+pub unsafe fn CM_TracePointThroughPatchCollide(
     tw: *mut traceWork_t,
     pc: *const patchCollide_s,
 ) {
@@ -1162,8 +1156,7 @@ pub unsafe extern "C" fn CM_TracePointThroughPatchCollide(
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CM_CheckFacetPlane(
+pub unsafe fn CM_CheckFacetPlane(
     plane: *mut f32,
     start: *mut f32,
     end: *mut f32,
@@ -1232,8 +1225,7 @@ unsafe fn border_plane(
     (planes, plane)
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CM_TraceThroughPatchCollide(
+pub unsafe fn CM_TraceThroughPatchCollide(
     tw: *mut traceWork_t,
     pc: *const patchCollide_s,
 ) {
@@ -1360,8 +1352,7 @@ pub unsafe extern "C" fn CM_TraceThroughPatchCollide(
 
 // POSITION TEST
 
-#[no_mangle]
-pub unsafe extern "C" fn CM_PositionTestInPatchCollide(
+pub unsafe fn CM_PositionTestInPatchCollide(
     tw: *mut traceWork_t,
     pc: *const patchCollide_s,
 ) -> c_int {

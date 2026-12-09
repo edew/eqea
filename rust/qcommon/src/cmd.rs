@@ -59,9 +59,7 @@ pub struct CmdText {
 
 #[no_mangle]
 pub static mut cmd_wait: c_int = 0;
-#[no_mangle]
 pub static mut cmd_text: CmdText = CmdText { data: null_mut(), maxsize: 0, cursize: 0 };
-#[no_mangle]
 pub static mut cmd_text_buf: [u8; MAX_CMD_BUFFER] = [0; MAX_CMD_BUFFER];
 
 /// cmd_function_t in cmd.c; allocated with S_Malloc as there.
@@ -122,7 +120,6 @@ fn is_space(b: c_char) -> bool {
 
 /// Execution of the rest of the buffer waits for the next frame, for
 /// binds like "+attack ; wait ; -attack".
-#[no_mangle]
 pub unsafe extern "C" fn Cmd_Wait_f() {
     cmd_wait = if Cmd_Argc() == 2 { atoi(Cmd_Argv(1)) } else { 1 };
 }
@@ -226,7 +223,6 @@ pub unsafe extern "C" fn Cbuf_Execute() {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Cmd_Exec_f() {
     if Cmd_Argc() != 2 {
         Com_Printf(c!("exec <filename> : execute a script file\n"));
@@ -247,7 +243,6 @@ pub unsafe extern "C" fn Cmd_Exec_f() {
 }
 
 /// Inserts the current value of a variable as command text.
-#[no_mangle]
 pub unsafe extern "C" fn Cmd_Vstr_f() {
     if Cmd_Argc() != 2 {
         Com_Printf(c!("vstr <variablename> : execute a variable command\n"));
@@ -258,7 +253,6 @@ pub unsafe extern "C" fn Cmd_Vstr_f() {
 }
 
 /// Prints the rest of the line to the console.
-#[no_mangle]
 pub unsafe extern "C" fn Cmd_Echo_f() {
     for i in 1..Cmd_Argc() {
         Com_Printf(c!("%s "), Cmd_Argv(i));
@@ -525,7 +519,6 @@ pub unsafe extern "C" fn Cmd_ExecuteString(text: *const c_char) {
     CL_ForwardCommandToServer(text);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Cmd_List_f() {
     let match_ = if Cmd_Argc() > 1 { Cmd_Argv(1) } else { null_mut() };
     let mut i: c_int = 0;

@@ -167,8 +167,7 @@ fn nan_first(a: f32, b: f32, r: f32) -> f32 {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn VM_Indent(vm: *mut vm_t) -> *mut c_char {
+pub unsafe fn VM_Indent(vm: *mut vm_t) -> *mut c_char {
     static STRING: &[u8; 41] = b"                                        \0";
     let base = STRING.as_ptr() as *mut c_char;
     let level = (*vm).callLevel;
@@ -188,8 +187,7 @@ unsafe fn image_word(vm: *mut vm_t, addr: c_int) -> Option<c_int> {
     Some(((*vm).dataBase.add(addr as usize) as *const c_int).read_unaligned())
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn VM_StackTrace(vm: *mut vm_t, mut program_counter: c_int, mut program_stack: c_int) {
+pub unsafe fn VM_StackTrace(vm: *mut vm_t, mut program_counter: c_int, mut program_stack: c_int) {
     let mut count = 0;
     loop {
         Com_Printf(c!("%s\n"), VM_ValueToSymbol(vm, program_counter));
@@ -544,8 +542,7 @@ impl Machine {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn VM_CallInterpreted(vm: *mut vm_t, args: *mut c_int) -> c_int {
+pub unsafe fn VM_CallInterpreted(vm: *mut vm_t, args: *mut c_int) -> c_int {
     // stack[s] is the C's stack[s - 1]: the C keeps one spare int below its
     // operand stack, and s = 0 is that spare. Slack above the top takes
     // the one write past it that the overflow check then catches. Every

@@ -448,8 +448,7 @@ unsafe fn sv_path(base: *const c_char, file: *const c_char) -> *mut c_char {
     p
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn FS_SV_FileExists(file: *const c_char) -> c_int {
+pub unsafe fn FS_SV_FileExists(file: *const c_char) -> c_int {
     let testpath = sv_path((*fs_homepath).string, file);
     let f = fopen(testpath, c!("rb"));
     if !f.is_null() {
@@ -584,8 +583,7 @@ pub unsafe extern "C" fn FS_FOpenFileWrite(filename: *const c_char) -> FileHandl
     f
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn FS_FOpenFileAppend(filename: *const c_char) -> FileHandle {
+pub unsafe fn FS_FOpenFileAppend(filename: *const c_char) -> FileHandle {
     check_init();
     let mut f = FS_HandleForFile();
     fsh[f as usize].zip_file = 0;
@@ -1160,8 +1158,7 @@ unsafe fn FS_AddFileToList(name: *const c_char, list: &mut [*mut c_char; MAX_FOU
     nfiles + 1
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn FS_ListFilteredFiles(
+pub unsafe fn FS_ListFilteredFiles(
     path: *const c_char,
     mut extension: *const c_char,
     filter: *mut c_char,
@@ -1436,8 +1433,7 @@ unsafe extern "C" fn FS_Dir_f() {
     FS_FreeFileList(dirnames);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn FS_ConvertPath(mut s: *mut c_char) {
+pub unsafe fn FS_ConvertPath(mut s: *mut c_char) {
     while *s != 0 {
         if *s == b'\\' as c_char || *s == b':' as c_char {
             *s = b'/' as c_char;
@@ -1446,8 +1442,7 @@ pub unsafe extern "C" fn FS_ConvertPath(mut s: *mut c_char) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn FS_PathCmp(mut s1: *const c_char, mut s2: *const c_char) -> c_int {
+pub unsafe fn FS_PathCmp(mut s1: *const c_char, mut s2: *const c_char) -> c_int {
     loop {
         let c1 = fold(*s1 as c_int);
         let c2 = fold(*s2 as c_int);
@@ -1465,8 +1460,7 @@ pub unsafe extern "C" fn FS_PathCmp(mut s1: *const c_char, mut s2: *const c_char
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn FS_SortFileList(filelist: *mut *mut c_char, numfiles: c_int) {
+pub unsafe fn FS_SortFileList(filelist: *mut *mut c_char, numfiles: c_int) {
     let n = numfiles.max(0) as usize;
     let sorted = Z_Malloc(((n + 1) * std::mem::size_of::<*mut c_char>()) as c_int) as *mut *mut c_char;
     *sorted = null_mut();

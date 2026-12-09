@@ -66,15 +66,11 @@ extern "C" {
     fn qsort(base: *mut c_void, n: usize, size: usize, cmp: unsafe extern "C" fn(*const c_void, *const c_void) -> c_int);
 }
 
-#[no_mangle]
 pub static mut currentVM: *mut vm_t = null_mut(); // bk001212
-#[no_mangle]
 pub static mut lastVM: *mut vm_t = null_mut(); // bk001212
-#[no_mangle]
 pub static mut vm_debugLevel: c_int = 0;
 
 const MAX_VM: usize = 3;
-#[no_mangle]
 pub static mut vmTable: [vm_t; MAX_VM] = unsafe { std::mem::zeroed() };
 
 #[inline]
@@ -155,8 +151,7 @@ pub unsafe extern "C" fn ParseHex(mut text: *const c_char) -> c_int {
     value
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn VM_LoadSymbols(vm: *mut vm_t) {
+pub unsafe fn VM_LoadSymbols(vm: *mut vm_t) {
     let mut name = [0 as c_char; MAX_QPATH];
     let mut symbols = [0 as c_char; MAX_QPATH];
     let mut mapfile: *mut c_char = null_mut();
@@ -568,7 +563,6 @@ unsafe extern "C" fn VM_ProfileSort(a: *const c_void, b: *const c_void) -> c_int
     0
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn VM_VmProfile_f() {
     if lastVM.is_null() {
         return;
@@ -604,7 +598,6 @@ pub unsafe extern "C" fn VM_VmProfile_f() {
     Z_Free(sorted as *mut c_void);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn VM_VmInfo_f() {
     Com_Printf(c!("Registered virtual machines:\n"));
     for i in 0..MAX_VM {

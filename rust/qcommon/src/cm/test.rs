@@ -10,8 +10,7 @@ use q3shared::c;
 use crate::common::{Com_Error, ERR_DROP};
 use crate::sys::{byte, cLeaf_t, leafList_t};
 
-#[no_mangle]
-pub unsafe extern "C" fn CM_PointLeafnum_r(p: *const f32, mut num: c_int) -> c_int {
+pub unsafe fn CM_PointLeafnum_r(p: *const f32, mut num: c_int) -> c_int {
     let p = v3(p);
     while num >= 0 {
         let node = cm.nodes.add(num as usize);
@@ -45,7 +44,6 @@ pub unsafe extern "C" fn CM_PointLeafnum(p: *const f32) -> c_int {
 
 // LEAF LISTING
 
-#[no_mangle]
 pub unsafe extern "C" fn CM_StoreLeafs(ll: *mut leafList_t, nodenum: c_int) {
     let leaf_num = -1 - nodenum;
 
@@ -63,8 +61,7 @@ pub unsafe extern "C" fn CM_StoreLeafs(ll: *mut leafList_t, nodenum: c_int) {
 }
 
 /// Fills in a list of all the leafs touched.
-#[no_mangle]
-pub unsafe extern "C" fn CM_BoxLeafnums_r(ll: *mut leafList_t, mut nodenum: c_int) {
+pub unsafe fn CM_BoxLeafnums_r(ll: *mut leafList_t, mut nodenum: c_int) {
     loop {
         if nodenum < 0 {
             ((*ll).storeLeafs.unwrap())(ll, nodenum);
@@ -215,8 +212,7 @@ pub unsafe extern "C" fn CM_ClusterPVS(cluster: c_int) -> *mut byte {
 
 // AREAPORTALS
 
-#[no_mangle]
-pub unsafe extern "C" fn CM_FloodArea_r(area_num: c_int, floodnum: c_int) {
+pub unsafe fn CM_FloodArea_r(area_num: c_int, floodnum: c_int) {
     let area = cm.areas.add(area_num as usize);
 
     if (*area).floodvalid == cm.floodvalid {
@@ -238,8 +234,7 @@ pub unsafe extern "C" fn CM_FloodArea_r(area_num: c_int, floodnum: c_int) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CM_FloodAreaConnections() {
+pub unsafe fn CM_FloodAreaConnections() {
     // all current floods are now invalid
     cm.floodvalid = cm.floodvalid.wrapping_add(1);
     let mut floodnum = 0;

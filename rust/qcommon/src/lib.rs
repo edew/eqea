@@ -5,6 +5,9 @@
 //! version 2 or later. The C it replaces is Copyright (C) 1999-2005 Id
 //! Software, Inc.
 
+// the C's names, kept
+#![allow(non_snake_case, non_upper_case_globals)]
+
 pub mod abortframe;
 pub mod cm;
 pub mod common;
