@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc f574f913af1216595446144cc0614246b5b8c3593df25c3c93305649fc99ebda # shrinks to t = Tree { base: [], base_paks: [], home: None, cd: None, mod_paks: [], mod_desc: None, game: 0, basegame: 0, restricted: 0, copyfiles: false, debug: true }, ops = []
