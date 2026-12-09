@@ -27,8 +27,9 @@
 //! ```
 //!
 //! Environment: LOCKSTEP_SEED (base seed, default 1), LOCKSTEP_CASES
-//! (cases per game, default 6), LOCKSTEP_FRAMES (frames per case, default
-//! 3000), LOCKSTEP_GAME (baseq3, missionpack, both: default both),
+//! (cases per game, default 6; 2 with debug assertions, as in the quick
+//! profile), LOCKSTEP_FRAMES (frames per case, default 3000; 1500 with
+//! debug assertions; the bot cases likewise 4 or 2 of 3000 or 1500), LOCKSTEP_GAME (baseq3, missionpack, both: default both),
 //! LOCKSTEP_MAP (force a map), LOCKSTEP_CASE (run only that case index),
 //! LOCKSTEP_STATE (op: compare state after every engine action, the
 //! default; frame: after every frame only), LOCKSTEP_QVM=1 (run the
@@ -1942,10 +1943,14 @@ fn run_all(with_bots: bool) {
         return;
     }
     let base_seed = env_u64("LOCKSTEP_SEED", 1);
+    // With debug assertions (the quick profile land.sh tests in) a smaller
+    // run, as q3ref-cgame's and q3ref-ui's locksteps do; fulltest.sh
+    // (release) runs the full size.
+    let quick = cfg!(debug_assertions);
     let (cases, frames) = if with_bots {
-        (env_u64("LOCKSTEP_BOT_CASES", 4), env_u64("LOCKSTEP_BOT_FRAMES", 3000) as u32)
+        (env_u64("LOCKSTEP_BOT_CASES", if quick { 2 } else { 4 }), env_u64("LOCKSTEP_BOT_FRAMES", if quick { 1500 } else { 3000 }) as u32)
     } else {
-        (env_u64("LOCKSTEP_CASES", 6), env_u64("LOCKSTEP_FRAMES", 3000) as u32)
+        (env_u64("LOCKSTEP_CASES", if quick { 2 } else { 6 }), env_u64("LOCKSTEP_FRAMES", if quick { 1500 } else { 3000 }) as u32)
     };
     let only = std::env::var("LOCKSTEP_CASE").ok().and_then(|s| s.parse::<u64>().ok());
     let game = std::env::var("LOCKSTEP_GAME").unwrap_or_else(|_| "both".into());
