@@ -19,6 +19,18 @@ license = "GPL-2.0-or-later"
 debug = 1
 panic = "abort"
 
+# The profile land.sh and agents test in: release's optimisation (the
+# differential and lockstep tests run 2-5x faster than unoptimised) with
+# debug assertions and overflow checks kept, as the dev profile had them
+# (debug_assertions is the port's !NDEBUG; q3ref-platform and q3ref-server
+# build their oracles to match), and incremental so a worktree's rebuilds
+# after a small edit stay short. fulltest.sh and dist builds stay release.
+[profile.quick]
+inherits = "release"
+debug-assertions = true
+overflow-checks = true
+incremental = true
+
 [profile.dev]
 panic = "abort"
 

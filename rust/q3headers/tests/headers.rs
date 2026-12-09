@@ -27,7 +27,8 @@ fn headers_are_upstream_plus_the_header_patches() {
         }
         patched.extend(t);
     }
-    assert!(patched.len() >= 7, "only {patched:?} patched");
+    // 5 since 3cc0013/e7484ce deleted the SDL and renderer header patches
+    assert!(patched.len() >= 5, "only {patched:?} patched");
     assert!(patched.contains("code/game/q_shared.h"));
     let mut n = 0;
     let mut stack = vec![code.clone()];

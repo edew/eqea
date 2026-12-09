@@ -64,6 +64,7 @@ esac
 # fd 8 holds the slot lock for the life of the job (systemd-run --scope
 # runs the job in this process, so the fd stays open until it ends)
 slot=
+waited=$(date +%s)
 while :; do
 	for s in $slots; do
 		exec 8>"$dir/q3-$s.lock"
@@ -76,6 +77,7 @@ while :; do
 	sleep 2
 done
 
+export Q3H_WAIT=$(( $(date +%s) - waited ))
 export Q3H_SLOT=$slot Q3H_LANE=$lane Q3H_CMD="${*:0:0}$*"
 top=$(git rev-parse --show-toplevel 2>/dev/null || echo "$root")
 if [ -z "${CARGO_TARGET_DIR:-}" ]; then
@@ -94,12 +96,13 @@ mkdir -p "$(dirname "$peaks")"
 # inherited by the job: a global OOM picks it before anything on the desktop
 echo 1000 >/proc/self/oom_score_adj
 # The job runs under a small bash that, when it ends, appends the scope's
-# peak memory, wall time and exit status to $peaks (data for sizing slots).
+# peak memory, wall time, exit status, command and the seconds it waited
+# for a slot to $peaks (data for sizing slots).
 exec systemd-run --user --scope -q --slice="$lslice" \
 	-p MemoryMax="${Q3H_JOB_MAX:-8G}" -p MemorySwapMax=0 \
 	bash -c 'start=$(date +%s); "$@"; rc=$?
 		cg=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)
-		printf "%s\t%s\t%s\t%d\t%s\t%s\n" "$(date +%F_%T)" "$Q3H_SLOT" \
+		printf "%s\t%s\t%s\t%d\t%s\t%s\t%s\n" "$(date +%F_%T)" "$Q3H_SLOT" \
 			"$(( $(cat "$cg/memory.peak" 2>/dev/null || echo 0) / 1048576 ))MB" \
-			$(( $(date +%s) - start )) "$rc" "${Q3H_CMD:0:120}" >>"'"$peaks"'" 2>/dev/null
+			$(( $(date +%s) - start )) "$rc" "${Q3H_CMD:0:120}" "$Q3H_WAIT" >>"'"$peaks"'" 2>/dev/null
 		exit $rc' q3h-job "${limit[@]}" "$@"
