@@ -1,6 +1,6 @@
 """Generates rust/q3ref-cgame/tests/lockstep/fields.rs: the cgame's struct
 types the lockstep test walks (copied from the bindgen header modules of
-q3cgame and q3bg, with cfg(missionpack) resolved for each game), walk
+q3cgame, q3uishared and q3bg, with cfg(missionpack) resolved for each game), walk
 implementations listing every field in declaration order, and a layout
 check list for the structs of the cgame headers (against the C's table).
 
@@ -11,7 +11,7 @@ import re, sys
 rust = sys.argv[1]
 headers = [f"{rust}/q3bg/q_shared_h.rs", f"{rust}/q3bg/bg_public_h.rs",
            f"{rust}/q3cgame/src/cgame/tr_types_h.rs", f"{rust}/q3cgame/src/cgame/cg_public_h.rs",
-           f"{rust}/q3cgame/src/cgame/ui_shared_h.rs", f"{rust}/q3cgame/src/cgame/cg_local_h.rs"]
+           f"{rust}/q3uishared/ui_shared_h.rs", f"{rust}/q3cgame/src/cgame/cg_local_h.rs"]
 want = ["cg_t", "cgs_t", "centity_s", "weaponInfo_s", "itemInfo_t", "markPoly_s", "localEntity_s",
         "snapshot_t", "refEntity_t", "refdef_t", "polyVert_t", "glconfig_t", "vmCvar_t", "usercmd_s",
         "trace_t", "orientation_t", "fontInfo_t", "markFragment_t", "pmove_t", "gameState_t", "qtime_s",
