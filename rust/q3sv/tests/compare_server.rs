@@ -684,6 +684,8 @@ enum ImpOp {
     Free(u8),
     Console(u8, u8),
     Snapshot(u8, i8),
+    /// a file written, opened again, a seek (offset, origin) and a read
+    Files(u8, u8),
 }
 
 fn imp_op() -> impl Strategy<Value = ImpOp> {
@@ -708,6 +710,7 @@ fn imp_op() -> impl Strategy<Value = ImpOp> {
         (0u8..4).prop_map(ImpOp::Free),
         (0u8..4, 0u8..40).prop_map(|(c, n)| ImpOp::Console(c, n)),
         (0u8..4, -1i8..4).prop_map(|(c, s)| ImpOp::Snapshot(c, s)),
+        (0u8..48, 0u8..4).prop_map(|(o, w)| ImpOp::Files(o, w)),
     ]
 }
 
@@ -923,6 +926,21 @@ unsafe fn imports_run(c: bool, rec: &mut Rec, ops: &[ImpOp], b: &([f32; 3], [f32
                 let cln = (*cl as c_int).min(sv_maxclients_of() as c_int - 1);
                 let r = side!(c, ref_SV_BotGetSnapshotEntity, q3sv::sv_bot::SV_BotGetSnapshotEntity, (cln, *s as c_int));
                 rec.push(label.clone(), format!("{r}"));
+            }
+            ImpOp::Files(ofs, origin) => {
+                let name = cs("botfs.dat");
+                let data: Vec<u8> = (0..40u8).map(|i| i.wrapping_mul(7)).collect();
+                let mut f: c_int = 0;
+                let mut r = Vec::new();
+                r.push(imp.FS_FOpenFile(name.as_ptr(), &mut f, FS_WRITE));
+                r.push(imp.FS_Write(data.as_ptr() as *const c_void, data.len() as c_int, f));
+                imp.FS_FCloseFile(f);
+                r.push(imp.FS_FOpenFile(name.as_ptr(), &mut f, FS_READ));
+                r.push(imp.FS_Seek(f, *ofs as std::ffi::c_long, *origin as c_int));
+                let mut buf = [0xeeu8; 8];
+                r.push(imp.FS_Read(buf.as_mut_ptr() as *mut c_void, buf.len() as c_int, f));
+                imp.FS_FCloseFile(f);
+                rec.push(label.clone(), format!("{r:?} {buf:?}"));
             }
         } });
         if e {
@@ -2166,10 +2184,64 @@ fn scenario_shipped_cases() {
 
 #[test]
 fn bot_imports() {
+    bot_imports_with(prop_runner(40), prop::collection::vec(imp_op(), 1..30));
+}
+
+/// The imports every case should reach, not only the random ones that
+/// happen to: each print type (PRT_EXIT, an ERR_DROP, last) and the file
+/// system at every seek origin.
+#[test]
+fn bot_imports_directed() {
+    let mut ops: Vec<ImpOp> = [0, 1, 2, 3, 4, 6].iter().map(|&t| ImpOp::Print(t, 7)).collect();
+    for origin in 0..4 {
+        ops.extend([ImpOp::Files(0, origin), ImpOp::Files(5, origin), ImpOp::Files(45, origin)]);
+    }
+    ops.push(ImpOp::Print(5, 7));
+    bot_imports_with(prop_runner(4), Just(ops));
+}
+
+/// q3cl's cgame and ui system calls reach the botlib's PC_* functions
+/// through sv_bot.c's `botlib_export` by name: the table q3sv keeps for
+/// them goes to the server's botlib (here support.c's fake, which logs
+/// each call with its arguments).
+#[test]
+fn client_botlib_table() {
     let _g = setup();
-    let mut runner = prop_runner(40);
+    unsafe {
+        let t = &*q3sv::sv_bot::client_botlib_export;
+        let def = cs("CLIENT 1");
+        let file = cs("ui/menus.txt");
+        let mut token: pc_token_t = zeroed();
+        let mut name = [0 as c_char; 64];
+        let mut line: c_int = 0;
+        take_output();
+        let r = [
+            t.PC_AddGlobalDefine.unwrap()(def.as_ptr() as *mut c_char),
+            t.PC_LoadSourceHandle.unwrap()(file.as_ptr()),
+            t.PC_FreeSourceHandle.unwrap()(3),
+            t.PC_ReadTokenHandle.unwrap()(4, &mut token),
+            t.PC_SourceFileAndLine.unwrap()(5, name.as_mut_ptr(), &mut line),
+        ];
+        let out = take_output();
+        for (slot, args) in [
+            ("PC_AddGlobalDefine", ""),
+            ("PC_LoadSourceHandle", ""),
+            ("PC_FreeSourceHandle", " 3]"),
+            ("PC_ReadTokenHandle", " 4 "),
+            ("PC_SourceFileAndLine", " 5 "),
+        ] {
+            let at = out.find(&format!("[bot {slot}")).unwrap_or_else(|| panic!("{slot} not called: {out}"));
+            assert!(out[at..].lines().next().unwrap().contains(args), "{slot}: {out}");
+        }
+        // the fake's results (1000 + its slot)
+        assert!(r.iter().all(|&x| x >= 1000), "{r:?}");
+    }
+}
+
+fn bot_imports_with(mut runner: TestRunner, ops: impl Strategy<Value = Vec<ImpOp>>) {
+    let _g = setup();
     runner
-        .run(&(map_spec(), 1u8..5, prop::collection::vec(imp_op(), 1..30)), |(m, maxc, ops)| {
+        .run(&(map_spec(), 1u8..5, ops), |(m, maxc, ops)| {
             if load_map("maps/svbot.bsp", Some(&build_map(&m))).is_none() {
                 return Ok(());
             }

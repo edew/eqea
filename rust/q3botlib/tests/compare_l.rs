@@ -506,8 +506,12 @@ fn no_semicolons(text: &[u8], flags: c_int, ops: &[SOp]) -> Vec<u8> {
 }
 
 unsafe fn run_script(port: bool, text: &[u8], flags: c_int, ops: &[SOp]) -> Vec<String> {
+    run_script_named(port, c"gen.c", text, flags, ops)
+}
+
+unsafe fn run_script_named(port: bool, name: &std::ffi::CStr, text: &[u8], flags: c_int, ops: &[SOp]) -> Vec<String> {
     let text = &no_semicolons(text, flags, ops)[..];
-    let name = c"gen.c".as_ptr() as *mut c_char;
+    let name = name.as_ptr() as *mut c_char;
     let script: *mut script_t = if port {
         LoadScriptMemory(text.as_ptr() as *mut c_char, text.len() as c_int, name)
     } else {
@@ -616,6 +620,29 @@ fn script_edges() {
                 let c = run_script(false, text, flags, &[]);
                 same(&format!("script edge {:.60?} flags {flags}", text.escape_ascii().to_string()), &p, &c);
             }
+        }
+    }
+}
+
+/// Messages longer than the print's 2048 bytes: a long script name and a
+/// long token in "expected number, found ..." (the botlib formats the
+/// message, the import prints it: both cut it at 2047 bytes as the C's
+/// BotImport_Print does). ScriptError's own text stays under its 1024
+/// bytes (the C's vsprintf would overrun them).
+#[test]
+fn script_long_messages() {
+    let _g = lock();
+    for (n, t) in [(1018, 990), (1018, 900), (600, 990), (10, 990)] {
+        let name = cstr(&format!("{}.c", "n".repeat(n)));
+        let text = format!("{} x", "e".repeat(t)).into_bytes();
+        let ops = [SOp::ExpectType(TT_NUMBER, 0), SOp::ExpectType(TT_NUMBER, 0)];
+        unsafe {
+            let p = run_script_named(true, &name, &text, 0, &ops);
+            let c = run_script_named(false, &name, &text, 0, &ops);
+            if n > 1000 {
+                assert!(c.iter().any(|l| l.len() > 2000), "a message over 2000 bytes");
+            }
+            same(&format!("long message {n} {t}"), &p, &c);
         }
     }
 }
