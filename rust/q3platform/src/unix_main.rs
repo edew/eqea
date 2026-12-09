@@ -191,6 +191,14 @@ pub unsafe extern "C" fn Sys_ConsoleInputShutdown() {
     }
 }
 
+/// Sys_ConsoleInputShutdown without the print, for the crash-signal handler:
+/// tcsetattr is async-signal-safe, Com_Printf is not.
+pub unsafe fn Sys_ConsoleInputRestore() {
+    if ttycon_on != 0 {
+        libc::tcsetattr(0, libc::TCSADRAIN, addr_of!(tty_tc));
+    }
+}
+
 unsafe fn hist_asserts() {
     c_assert(hist_count <= TTY_HISTORY as c_int, "hist_count <= TTY_HISTORY");
     c_assert(hist_count >= 0, "hist_count >= 0");

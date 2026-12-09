@@ -1133,18 +1133,46 @@ fn home_path() {
 
 #[test]
 fn signals() {
-    for sig in [libc::SIGTERM, libc::SIGSEGV, libc::SIGHUP, libc::SIGFPE] {
+    // a request to stop: print, the window shut down, exit 0
+    for sig in [libc::SIGTERM, libc::SIGHUP, libc::SIGQUIT] {
         let s = sig.to_string();
-        let (c, _) = both("signal", &[("Q3PLT_SIG", &s)], plain);
-        assert!(c.text().contains(&format!("Received signal {sig}")), "{c:?}");
+        let (c, r) = both("signal", &[("Q3PLT_SIG", &s)], plain);
+        for ch in [&c, &r] {
+            assert!(ch.text().contains(&format!("Received signal {sig}, exiting")), "{ch:?}");
+            assert!(ch.text().contains("[GLimp_Shutdown]"), "{ch:?}");
+            assert_eq!((ch.status, ch.signal), (Some(0), None), "{ch:?}");
+        }
     }
+    // a crash: reported on stderr, no window teardown, and the process dies
+    // of the signal (a shell sees 128+sig, not 0)
+    for sig in [libc::SIGSEGV, libc::SIGBUS, libc::SIGILL, libc::SIGFPE, libc::SIGABRT, libc::SIGTRAP] {
+        let s = sig.to_string();
+        let (c, r) = both("signal", &[("Q3PLT_SIG", &s)], plain);
+        for ch in [&c, &r] {
+            let err = String::from_utf8_lossy(&ch.stderr);
+            assert_eq!(err, format!("Received signal {sig}, crashing...\n"), "{ch:?}");
+            assert!(!ch.text().contains("GLimp_Shutdown"), "{ch:?}");
+            assert!(!ch.text().contains("not reached"), "{ch:?}");
+            assert_eq!((ch.status, ch.signal), (None, Some(sig)), "{ch:?}");
+        }
+    }
+    // a real fault (a write to an unmapped page), not a raise
+    let (c, _) = both("segv", &[], plain);
+    assert_eq!(c.signal, Some(libc::SIGSEGV), "{c:?}");
+    assert!(String::from_utf8_lossy(&c.stderr).contains("Received signal 11, crashing"), "{c:?}");
+    // a stop request while handling one
     both("signal_double", &[], no_assert);
+    // a crash while handling one (say, inside GLimp_Shutdown): still a crash
+    let (c, _) = both("signal_double", &[("Q3PLT_SIG", "11")], plain);
+    assert_eq!(c.signal, Some(libc::SIGSEGV), "{c:?}");
+    assert!(String::from_utf8_lossy(&c.stderr).contains("DOUBLE SIGNAL FAULT: Received signal 11"), "{c:?}");
     // SIGINT is not caught
     let (c, _) = both("signal", &[("Q3PLT_SIG", "2")], plain);
     assert_eq!(c.signal, Some(libc::SIGINT));
     // the dedicated server leaves the window alone (Rust only)
     let r = child("signal", "rust", &[("Q3PLT_SIG", "15"), ("Q3PLT_DEDICATED", "1")]);
     assert!(!r.text().contains("GLimp_Shutdown"), "{r:?}");
+    assert_eq!(r.status, Some(0), "{r:?}");
     if cfg!(debug_assertions) {
         // lost to _exit under NDEBUG (main_and_version)
         assert!(r.text().contains("Received signal 15"), "{r:?}");
@@ -1360,6 +1388,15 @@ unsafe fn run_child(scenario: &str, c: bool) {
             let p = if c { cref::ref_Sys_DefaultHomePath() } else { us::Sys_DefaultHomePath() };
             say(&format!("[{}]\n", cstr(p)));
         }
+        "segv" => {
+            if c {
+                cref::ref_InitSig();
+            } else {
+                ls::InitSig();
+            }
+            std::ptr::write_volatile(8 as *mut c_int, 1);
+            say("[not reached]\n");
+        }
         "signal" | "signal_double" => {
             if c {
                 cref::ref_InitSig();
@@ -1372,7 +1409,8 @@ unsafe fn run_child(scenario: &str, c: bool) {
                 } else {
                     ls::signalcaught = 1;
                 }
-                libc::raise(libc::SIGQUIT);
+                let sig: c_int = std::env::var("Q3PLT_SIG").map_or(libc::SIGQUIT, |s| s.parse().unwrap());
+                libc::raise(sig);
             } else {
                 let sig: c_int = std::env::var("Q3PLT_SIG").unwrap().parse().unwrap();
                 libc::raise(sig);

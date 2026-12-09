@@ -1,21 +1,89 @@
-//! linux_signals.c: InitSig and its handler, which prints and exits.
+//! linux_signals.c: InitSig and its handler.
 //!
-//! The handler shuts the window down (GLimp_Shutdown) in the client only:
-//! `#ifndef DEDICATED` in the C, `Q3_DEDICATED_BUILD == 0` here. q3ded links
-//! q3null, whose GLimp_Shutdown is never called.
+//! Two kinds of signal, handled differently (upstream-patches/platform/
+//! 11-unix-linux_signals.c.patch gives the C reference the same change):
 //!
-//! The prints go through the C library's printf (and its stdout buffer), as
-//! the C's do: with Sys_Exit's `_exit` in a release build, what is still in
-//! that buffer is not written, as in the C.
+//! - A request to stop (SIGHUP, SIGQUIT, SIGTERM): as id's handler, print,
+//!   shut the window down (GLimp_Shutdown, in the client only:
+//!   `Q3_DEDICATED_BUILD == 0` here, `#ifndef DEDICATED` in the C; q3ded
+//!   links q3null, whose GLimp_Shutdown is never called) and exit 0. The
+//!   print goes through the C library's printf (and its stdout buffer): with
+//!   Sys_Exit's `_exit` in a release build, what is still in that buffer is
+//!   not written.
+//! - A crash (SIGILL, SIGTRAP, SIGABRT, SIGBUS, SIGFPE, SIGSEGV; a Rust
+//!   panic is `abort()` with `panic = "abort"`): id's handler exited 0, so
+//!   nothing could tell a crash from a quit. Now it writes the message to
+//!   stderr, puts the terminal back, restores the default action and
+//!   re-raises, so the process dies of the signal (status 128+sig in a
+//!   shell, a core dump where enabled). Only async-signal-safe calls
+//!   (write, tcsetattr, signal, raise): no stdio, and no Vulkan/SDL teardown
+//!   in a process whose state may be corrupt.
 
 use std::ffi::c_int;
 
 use crate::engine::{GLimp_Shutdown, Q3_DEDICATED_BUILD};
-use crate::unix_main::Sys_Exit;
+use crate::unix_main::{Sys_ConsoleInputRestore, Sys_Exit};
 
 pub static mut signalcaught: c_int = 0;
 
+fn is_crash(sig: c_int) -> bool {
+    matches!(sig, libc::SIGILL | libc::SIGTRAP | libc::SIGABRT | libc::SIGBUS | libc::SIGFPE | libc::SIGSEGV)
+}
+
+/// write(2) of `prefix`, the decimal `sig` and `suffix`, with no allocation
+unsafe fn write_signal(fd: c_int, prefix: &[u8], sig: c_int, suffix: &[u8]) {
+    let mut buf = [0u8; 96];
+    let mut n = 0;
+    for &b in prefix {
+        buf[n] = b;
+        n += 1;
+    }
+    let mut digits = [0u8; 12];
+    let mut d = 0;
+    let mut v = sig.unsigned_abs();
+    loop {
+        digits[d] = b'0' + (v % 10) as u8;
+        d += 1;
+        v /= 10;
+        if v == 0 {
+            break;
+        }
+    }
+    if sig < 0 {
+        buf[n] = b'-';
+        n += 1;
+    }
+    while d > 0 {
+        d -= 1;
+        buf[n] = digits[d];
+        n += 1;
+    }
+    for &b in suffix {
+        buf[n] = b;
+        n += 1;
+    }
+    libc::write(fd, buf.as_ptr() as *const libc::c_void, n);
+}
+
+/// A crash signal: report it and die of it.
+unsafe fn crash(sig: c_int) {
+    let prefix: &[u8] =
+        if signalcaught != 0 { b"DOUBLE SIGNAL FAULT: Received signal " } else { b"Received signal " };
+    signalcaught = 1;
+    write_signal(2, prefix, sig, b", crashing...\n");
+    Sys_ConsoleInputRestore();
+    // The signal is blocked while its handler runs: the raised one is
+    // delivered, to the default action, when the handler returns (and a
+    // hardware fault re-executes the faulting instruction, which faults again).
+    libc::signal(sig, libc::SIG_DFL);
+    libc::raise(sig);
+}
+
 pub unsafe extern "C" fn signal_handler(sig: c_int) {
+    if is_crash(sig) {
+        crash(sig);
+        return;
+    }
     // bk010104 - replace this... (NOTE TTimo huh?)
     if signalcaught != 0 {
         libc::printf(c"DOUBLE SIGNAL FAULT: Received signal %d, exiting...\n".as_ptr(), sig);

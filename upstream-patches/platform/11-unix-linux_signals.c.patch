@@ -1,0 +1,55 @@
+--- a/code/unix/linux_signals.c
++++ b/code/unix/linux_signals.c
+@@ -20,6 +20,7 @@
+ ===========================================================================
+ */
+ #include <signal.h>
++#include <unistd.h>
+ 
+ #include "../game/q_shared.h"
+ #include "../qcommon/qcommon.h"
+@@ -30,9 +31,44 @@
+ static qboolean signalcaught = qfalse;;
+ 
+ void Sys_Exit(int); // bk010104 - abstraction
++void Sys_ConsoleInputRestore(void);
++
++// write(2) of prefix, the decimal sig and suffix: async-signal-safe
++static void write_signal(int fd, const char *prefix, int sig, const char *suffix)
++{
++  char buf[96], digits[12];
++  int n = 0, d = 0;
++  unsigned v = sig < 0 ? -(unsigned)sig : (unsigned)sig;
++  while (*prefix) buf[n++] = *prefix++;
++  do { digits[d++] = '0' + v % 10; v /= 10; } while (v);
++  if (sig < 0) buf[n++] = '-';
++  while (d > 0) buf[n++] = digits[--d];
++  while (*suffix) buf[n++] = *suffix++;
++  write(fd, buf, n);
++}
++
++// A crash (SIGILL, SIGTRAP, SIGABRT, SIGBUS, SIGFPE, SIGSEGV): report it on
++// stderr, put the terminal back, and die of the signal (the default action),
++// so the exit status says it crashed. Only async-signal-safe calls, and no
++// window teardown in a process whose state may be corrupt.
++static void crash(int sig)
++{
++  write_signal(2, signalcaught ? "DOUBLE SIGNAL FAULT: Received signal " : "Received signal ", sig, ", crashing...\n");
++  signalcaught = qtrue;
++  Sys_ConsoleInputRestore();
++  // blocked while the handler runs: delivered when it returns
++  signal(sig, SIG_DFL);
++  raise(sig);
++}
+ 
+ static void signal_handler(int sig) // bk010104 - replace this... (NOTE TTimo huh?)
+ {
++  switch (sig)
++  {
++  case SIGILL: case SIGTRAP: case SIGABRT: case SIGBUS: case SIGFPE: case SIGSEGV:
++    crash(sig);
++    return;
++  }
+   if (signalcaught)
+   {
+     printf("DOUBLE SIGNAL FAULT: Received signal %d, exiting...\n", sig);

@@ -37,6 +37,7 @@
 #define Sys_ConfigureFPU ref_Sys_ConfigureFPU
 #define Sys_ConsoleInput ref_Sys_ConsoleInput
 #define Sys_ConsoleInputInit ref_Sys_ConsoleInputInit
+#define Sys_ConsoleInputRestore ref_Sys_ConsoleInputRestore
 #define Sys_ConsoleInputShutdown ref_Sys_ConsoleInputShutdown
 #define Sys_Cwd ref_Sys_Cwd
 #define Sys_DefaultCDPath ref_Sys_DefaultCDPath

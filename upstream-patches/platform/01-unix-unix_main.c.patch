@@ -1,6 +1,23 @@
 --- a/code/unix/unix_main.c
 +++ b/code/unix/unix_main.c
-@@ -702,11 +702,11 @@
+@@ -234,6 +234,16 @@
+   }
+ }
+ 
++// Sys_ConsoleInputShutdown without the print, for the crash-signal handler
++// (tcsetattr is async-signal-safe, Com_Printf is not)
++void Sys_ConsoleInputRestore()
++{
++  if (ttycon_on)
++  {
++    tcsetattr (0, TCSADRAIN, &tty_tc);
++  }
++}
++
+ void Hist_Add(field_t *field)
+ {
+   int i;
+@@ -702,11 +712,11 @@
  extern char   *FS_BuildOSPath( const char *base, const char *game, const char *qpath );
  
  void *Sys_LoadDll( const char *name, char *fqpath ,
@@ -15,7 +32,7 @@
    char  curpath[MAX_OSPATH];
    char  fname[MAX_OSPATH];
    char  *basepath;
-@@ -724,6 +724,8 @@
+@@ -724,6 +734,8 @@
    getcwd(curpath, sizeof(curpath));
  #if defined __i386__
    snprintf (fname, sizeof(fname), "%si386.so", name);
