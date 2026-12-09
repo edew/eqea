@@ -18,7 +18,6 @@
 use std::ffi::{c_char, c_int};
 
 use crate::l_libvar::LibVarGetValue;
-use crate::l_log::log_write;
 use crate::l_memory::{FreeMemory, GetClearedMemory, GetMemory};
 use crate::l_precomp::*;
 use crate::l_script::StripDoubleQuotes;
@@ -60,19 +59,19 @@ pub unsafe extern "C" fn BotCharacterFromHandle(handle: c_int) -> *mut bot_chara
 
 #[no_mangle]
 pub unsafe extern "C" fn BotDumpCharacter(ch: *mut bot_character_t) {
-    log_write(c"%s".as_ptr(), (*ch).filename.as_ptr());
-    log_write(c"skill %d\n".as_ptr(), c_ftoi((*ch).skill));
-    log_write(c"{\n".as_ptr());
+    Log_Write!(c"%s".as_ptr(), (*ch).filename.as_ptr());
+    Log_Write!(c"skill %d\n".as_ptr(), c_ftoi((*ch).skill));
+    Log_Write!(c"{\n".as_ptr());
     for i in 0..MAX_CHARACTERISTICS {
         let c = cc(ch, i);
         match (*c).type_ {
-            CT_INTEGER => log_write(c" %4d %d\n".as_ptr(), i, (*c).value.integer),
-            CT_FLOAT => log_write(c" %4d %f\n".as_ptr(), i, (*c).value._float as f64),
-            CT_STRING => log_write(c" %4d %s\n".as_ptr(), i, (*c).value.string),
+            CT_INTEGER => Log_Write!(c" %4d %d\n".as_ptr(), i, (*c).value.integer),
+            CT_FLOAT => Log_Write!(c" %4d %f\n".as_ptr(), i, (*c).value._float as f64),
+            CT_STRING => Log_Write!(c" %4d %s\n".as_ptr(), i, (*c).value.string),
             _ => {}
         }
     }
-    log_write(c"}\n".as_ptr());
+    Log_Write!(c"}\n".as_ptr());
 }
 
 #[no_mangle]
@@ -173,17 +172,17 @@ pub unsafe extern "C" fn BotLoadCharacterFromFile(charfile: *mut c_char, skill: 
                         break;
                     }
                     if token.type_ != TT_NUMBER || token.subtype & TT_INTEGER == 0 {
-                        source_error(source, c"expected integer index, found %s\n".as_ptr(), token.string.as_ptr());
+                        SourceError!(source, c"expected integer index, found %s\n".as_ptr(), token.string.as_ptr());
                         return fail(source, ch);
                     }
                     let index = token.intvalue as c_int;
                     if index < 0 || index > MAX_CHARACTERISTICS {
-                        source_error(source, c"characteristic index out of range [0, %d]\n".as_ptr(), MAX_CHARACTERISTICS);
+                        SourceError!(source, c"characteristic index out of range [0, %d]\n".as_ptr(), MAX_CHARACTERISTICS);
                         return fail(source, ch);
                     }
                     let c = cc(ch, index);
                     if (*c).type_ != 0 {
-                        source_error(source, c"characteristic %d already initialized\n".as_ptr(), index);
+                        SourceError!(source, c"characteristic %d already initialized\n".as_ptr(), index);
                         return fail(source, ch);
                     }
                     if PC_ExpectAnyToken(source, &mut token) == 0 {
@@ -203,7 +202,7 @@ pub unsafe extern "C" fn BotLoadCharacterFromFile(charfile: *mut c_char, skill: 
                         strcpy((*c).value.string, token.string.as_ptr());
                         (*c).type_ = CT_STRING;
                     } else {
-                        source_error(source, c"expected integer, float or string, found %s\n".as_ptr(), token.string.as_ptr());
+                        SourceError!(source, c"expected integer, float or string, found %s\n".as_ptr(), token.string.as_ptr());
                         return fail(source, ch);
                     }
                 }
@@ -222,7 +221,7 @@ pub unsafe extern "C" fn BotLoadCharacterFromFile(charfile: *mut c_char, skill: 
                 }
             }
         } else {
-            source_error(source, c"unknown definition %s\n".as_ptr(), token.string.as_ptr());
+            SourceError!(source, c"unknown definition %s\n".as_ptr(), token.string.as_ptr());
             return fail(source, ch);
         }
     }

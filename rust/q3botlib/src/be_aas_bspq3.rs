@@ -201,7 +201,7 @@ pub unsafe extern "C" fn AAS_ParseBSPEntities() {
 
     while PS_ReadToken(script, &mut token) != 0 {
         if strcmp(token.string.as_ptr(), c"{".as_ptr()) != 0 {
-            script_error(script, c"invalid %s\n".as_ptr(), token.string.as_ptr());
+            ScriptError!(script, c"invalid %s\n".as_ptr(), token.string.as_ptr());
             AAS_FreeBSPEntities();
             FreeScript(script);
             return;
@@ -221,7 +221,7 @@ pub unsafe extern "C" fn AAS_ParseBSPEntities() {
             (*epair).next = (*ent).epairs;
             (*ent).epairs = epair;
             if token.type_ != TT_STRING {
-                script_error(script, c"invalid %s\n".as_ptr(), token.string.as_ptr());
+                ScriptError!(script, c"invalid %s\n".as_ptr(), token.string.as_ptr());
                 AAS_FreeBSPEntities();
                 FreeScript(script);
                 return;
@@ -239,7 +239,7 @@ pub unsafe extern "C" fn AAS_ParseBSPEntities() {
             strcpy((*epair).value, token.string.as_ptr());
         }
         if strcmp(token.string.as_ptr(), c"}".as_ptr()) != 0 {
-            script_error(script, c"missing }\n".as_ptr());
+            ScriptError!(script, c"missing }\n".as_ptr());
             AAS_FreeBSPEntities();
             FreeScript(script);
             return;

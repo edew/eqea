@@ -102,14 +102,14 @@ pub unsafe extern "C" fn SV_SetConfigstring(index: c_int, mut val: *const c_char
                     };
                     Q_strncpyz(buf.as_mut_ptr(), val.offset(sent as isize), maxChunkSize);
 
-                    SV_SendServerCommand(cl, c!("%s %i \"%s\"\n"), cmd, index, buf.as_ptr());
+                    SV_SendServerCommand!(cl, c!("%s %i \"%s\"\n"), cmd, index, buf.as_ptr());
 
                     sent += maxChunkSize - 1;
                     remaining -= maxChunkSize - 1;
                 }
             } else {
                 // standard cs, just send it
-                SV_SendServerCommand(cl, c!("cs %i \"%s\"\n"), index, val);
+                SV_SendServerCommand!(cl, c!("cs %i \"%s\"\n"), index, val);
             }
         }
     }
@@ -579,8 +579,8 @@ pub unsafe extern "C" fn SV_FinalMessage(message: *mut c_char) {
             if (*cl).state >= CS_CONNECTED {
                 // don't send a disconnect to a local client
                 if (*cl).netchan.remoteAddress.type_ != NA_LOOPBACK {
-                    SV_SendServerCommand(cl, c!("print \"%s\""), message);
-                    SV_SendServerCommand(cl, c!("disconnect"));
+                    SV_SendServerCommand!(cl, c!("print \"%s\""), message);
+                    SV_SendServerCommand!(cl, c!("disconnect"));
                 }
                 // force a snapshot to be sent
                 (*cl).nextSnapshotTime = -1;

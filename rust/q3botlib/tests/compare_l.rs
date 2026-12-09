@@ -347,8 +347,6 @@ fn memory_bad_free() {
 // l_log.c
 
 extern "C" {
-    #[link_name = "Log_Write"]
-    fn port_Log_Write(fmt: *const c_char, ...);
     fn ref_Log_Open(filename: *mut c_char);
     fn ref_Log_Close();
     fn ref_Log_Shutdown();
@@ -364,21 +362,21 @@ unsafe fn run_log(port: bool, path: &std::path::Path) -> (String, Vec<u8>) {
     let mut out = String::new();
     // "log" off: Log_Open does nothing
     if port { Log_Open(cp) } else { ref_Log_Open(cp) }
-    if port { port_Log_Write(c"while off".as_ptr()) } else { ref_Log_Write(c"while off".as_ptr()) }
+    if port { q3botlib::Log_Write!(c"while off".as_ptr()) } else { ref_Log_Write(c"while off".as_ptr()) }
     if port { LibVarSet(log, one) } else { cref::ref_LibVarSet(log, one) }
     if port { Log_Open(empty) } else { ref_Log_Open(empty) }
     if port { Log_Open(cp) } else { ref_Log_Open(cp) }
     if port { Log_Open(cp) } else { ref_Log_Open(cp) }
     for (i, f) in [0.0f64, 59.99, -1.5, 1e9].iter().enumerate() {
         if port {
-            port_Log_Write(c"plain %d %s %f|".as_ptr(), i as c_int, c"x".as_ptr(), *f);
+            q3botlib::Log_Write!(c"plain %d %s %f|".as_ptr(), i as c_int, c"x".as_ptr(), *f);
         } else {
             ref_Log_Write(c"plain %d %s %f|".as_ptr(), i as c_int, c"x".as_ptr(), *f);
         }
     }
     if port { Log_Shutdown() } else { ref_Log_Shutdown() }
     if port { Log_Close() } else { ref_Log_Close() }
-    if port { port_Log_Write(c"after close".as_ptr()) } else { ref_Log_Write(c"after close".as_ptr()) }
+    if port { q3botlib::Log_Write!(c"after close".as_ptr()) } else { ref_Log_Write(c"after close".as_ptr()) }
     if port { LibVarDeAllocAll() } else { cref::ref_LibVarDeAllocAll() }
     out += &take_output();
     let file = std::fs::read(path).unwrap();

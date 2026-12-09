@@ -7,7 +7,7 @@
 //!
 //! Found in the C, and what the port does instead:
 //! - `SourceError`/`SourceWarning` format with `vsprintf` into 1024 bytes;
-//!   the port uses `vsnprintf`, cutting a longer message.
+//!   the port uses `snprintf`, cutting a longer message.
 //! - `__DATE__` and `__TIME__` `free()` the string `ctime` returns (a static
 //!   buffer), which aborts in glibc; the port does not free it.
 //! - `PC_StringizeTokens` appends with `strncat(.., MAX_TOKEN - len)`,
@@ -39,7 +39,6 @@ use crate::l_memory::{FreeMemory, GetClearedMemory, GetMemory};
 use crate::l_script::*;
 use crate::ldouble::LongDouble;
 use crate::shared::*;
-use q3shared::VaList;
 
 const MAX_DEFINEPARMS: usize = 128;
 const DEFINEHASHSIZE: usize = 1024;
@@ -55,41 +54,32 @@ pub static mut numtokens: c_int = 0;
 pub static mut globaldefines: *mut define_t = null_mut();
 
 extern "C" {
-    /// The variadic entry points below, for Rust callers.
-    #[link_name = "SourceError"]
-    pub fn source_error(source: *mut source_t, str_: *const c_char, ...);
-    #[link_name = "SourceWarning"]
-    pub fn source_warning(source: *mut source_t, str_: *const c_char, ...);
     fn time(t: *mut c_long) -> c_long;
     fn ctime(t: *const c_long) -> *mut c_char;
     fn strncat(d: *mut c_char, s: *const c_char, n: usize) -> *mut c_char;
 }
 
-unsafe extern "C" fn source_error_v(source: *mut source_t, str_: *const c_char, ap: VaList) {
-    let mut text = [0 as c_char; 1024];
-    vsnprintf(text.as_mut_ptr(), text.len(), str_, ap);
+/// `SourceError`'s print, of the text `SourceError!` formatted
+pub(crate) unsafe fn source_error(source: *mut source_t, text: *const c_char) {
     bprint!(
         PRT_ERROR,
         "file %s, line %d: %s\n",
         (*(*source).scriptstack).filename.as_ptr(),
         (*(*source).scriptstack).line,
-        text.as_ptr()
+        text
     );
 }
-q3shared::variadic!(SourceError / 2 => source_error_v);
 
-unsafe extern "C" fn source_warning_v(source: *mut source_t, str_: *const c_char, ap: VaList) {
-    let mut text = [0 as c_char; 1024];
-    vsnprintf(text.as_mut_ptr(), text.len(), str_, ap);
+/// `SourceWarning`'s print, of the text `SourceWarning!` formatted
+pub(crate) unsafe fn source_warning(source: *mut source_t, text: *const c_char) {
     bprint!(
         PRT_WARNING,
         "file %s, line %d: %s\n",
         (*(*source).scriptstack).filename.as_ptr(),
         (*(*source).scriptstack).line,
-        text.as_ptr()
+        text
     );
 }
-q3shared::variadic!(SourceWarning / 2 => source_warning_v);
 
 #[inline]
 unsafe fn streq(a: *const c_char, b: &std::ffi::CStr) -> bool {
@@ -140,7 +130,7 @@ pub unsafe extern "C" fn PC_PushScript(source: *mut source_t, script: *mut scrip
     let mut s = (*source).scriptstack;
     while !s.is_null() {
         if Q_stricmp((*s).filename.as_ptr(), (*script).filename.as_ptr()) == 0 {
-            source_error(source, c"%s recursively included".as_ptr(), (*script).filename.as_ptr());
+            SourceError!(source, c"%s recursively included".as_ptr(), (*script).filename.as_ptr());
             return;
         }
         s = (*s).next;
@@ -186,7 +176,7 @@ pub unsafe extern "C" fn PC_ReadSourceToken(source: *mut source_t, token: *mut t
         if EndOfScript((*source).scriptstack) != 0 {
             //remove all indents of the script
             while !(*source).indentstack.is_null() && (*(*source).indentstack).script == (*source).scriptstack {
-                source_warning(source, c"missing #endif".as_ptr());
+                SourceWarning!(source, c"missing #endif".as_ptr());
                 PC_PopIndent(source, &mut type_, &mut skip);
             }
         }
@@ -226,11 +216,11 @@ pub unsafe extern "C" fn PC_ReadDefineParms(
     let mut token: token_t = zeroed();
 
     if PC_ReadSourceToken(source, &mut token) == 0 {
-        source_error(source, c"define %s missing parms".as_ptr(), (*define).name);
+        SourceError!(source, c"define %s missing parms".as_ptr(), (*define).name);
         return qfalse;
     }
     if (*define).numparms > maxparms {
-        source_error(source, c"define with more than %d parameters".as_ptr(), maxparms);
+        SourceError!(source, c"define with more than %d parameters".as_ptr(), maxparms);
         return qfalse;
     }
     for i in 0..(*define).numparms.max(0) as usize {
@@ -239,7 +229,7 @@ pub unsafe extern "C" fn PC_ReadDefineParms(
     //if no leading "("
     if !streq(token.string.as_ptr(), c"(") {
         PC_UnreadSourceToken(source, &mut token);
-        source_error(source, c"define %s missing parms".as_ptr(), (*define).name);
+        SourceError!(source, c"define %s missing parms".as_ptr(), (*define).name);
         return qfalse;
     }
     //read the define parameters
@@ -248,11 +238,11 @@ pub unsafe extern "C" fn PC_ReadDefineParms(
     let mut indent: c_int = 0;
     while done == 0 {
         if numparms >= maxparms {
-            source_error(source, c"define %s with too many parms".as_ptr(), (*define).name);
+            SourceError!(source, c"define %s with too many parms".as_ptr(), (*define).name);
             return qfalse;
         }
         if numparms >= (*define).numparms {
-            source_warning(source, c"define %s has too many parms".as_ptr(), (*define).name);
+            SourceWarning!(source, c"define %s has too many parms".as_ptr(), (*define).name);
             return qfalse;
         }
         *parms.add(numparms as usize) = null_mut();
@@ -260,12 +250,12 @@ pub unsafe extern "C" fn PC_ReadDefineParms(
         let mut last: *mut token_t = null_mut();
         while done == 0 {
             if PC_ReadSourceToken(source, &mut token) == 0 {
-                source_error(source, c"define %s incomplete".as_ptr(), (*define).name);
+                SourceError!(source, c"define %s incomplete".as_ptr(), (*define).name);
                 return qfalse;
             }
             if streq(token.string.as_ptr(), c",") && indent <= 0 {
                 if lastcomma != 0 {
-                    source_warning(source, c"too many comma's".as_ptr());
+                    SourceWarning!(source, c"too many comma's".as_ptr());
                 }
                 lastcomma = 1;
                 break;
@@ -278,7 +268,7 @@ pub unsafe extern "C" fn PC_ReadDefineParms(
                 indent -= 1;
                 if indent <= 0 {
                     if (*parms.add(((*define).numparms - 1) as usize)).is_null() {
-                        source_warning(source, c"too few define parms".as_ptr());
+                        SourceWarning!(source, c"too few define parms".as_ptr());
                     }
                     done = 1;
                     break;
@@ -531,12 +521,12 @@ pub unsafe extern "C" fn PC_ExpandDefine(
                     dt = (*dt).next;
                     //stringize the define parameter tokens
                     if PC_StringizeTokens(parms[parmnum as usize], &mut token) == 0 {
-                        source_error(source, c"can't stringize tokens".as_ptr());
+                        SourceError!(source, c"can't stringize tokens".as_ptr());
                         return qfalse;
                     }
                     t = PC_CopyToken(&mut token);
                 } else {
-                    source_warning(source, c"stringizing operator without define parameter".as_ptr());
+                    SourceWarning!(source, c"stringizing operator without define parameter".as_ptr());
                     dt = (*dt).next;
                     continue;
                 }
@@ -564,7 +554,7 @@ pub unsafe extern "C" fn PC_ExpandDefine(
                 let t2 = (*(*t).next).next;
                 if !t2.is_null() {
                     if PC_MergeTokens(t1, t2) == 0 {
-                        source_error(
+                        SourceError!(
                             source,
                             c"can't merge %s with %s".as_ptr(),
                             (*t1).string.as_ptr(),
@@ -646,11 +636,11 @@ pub unsafe extern "C" fn PC_Directive_include(source: *mut source_t) -> c_int {
         return qtrue;
     }
     if PC_ReadSourceToken(source, &mut token) == 0 {
-        source_error(source, c"#include without file name".as_ptr());
+        SourceError!(source, c"#include without file name".as_ptr());
         return qfalse;
     }
     if token.linescrossed > 0 {
-        source_error(source, c"#include without file name".as_ptr());
+        SourceError!(source, c"#include without file name".as_ptr());
         return qfalse;
     }
     if token.type_ == TT_STRING {
@@ -676,20 +666,20 @@ pub unsafe extern "C" fn PC_Directive_include(source: *mut source_t) -> c_int {
             strcat_bounded(path.as_mut_ptr(), token.string.as_ptr(), MAX_PATH);
         }
         if token.string[0] != ch(b'>') {
-            source_warning(source, c"#include missing trailing >".as_ptr());
+            SourceWarning!(source, c"#include missing trailing >".as_ptr());
         }
         if strlen(path.as_ptr()) == 0 {
-            source_error(source, c"#include without file name between < >".as_ptr());
+            SourceError!(source, c"#include without file name between < >".as_ptr());
             return qfalse;
         }
         PC_ConvertPath(path.as_mut_ptr());
         script = LoadScriptFile(path.as_ptr());
     } else {
-        source_error(source, c"#include without file name".as_ptr());
+        SourceError!(source, c"#include without file name".as_ptr());
         return qfalse;
     }
     if script.is_null() {
-        source_error(source, c"file %s not found".as_ptr(), path.as_ptr());
+        SourceError!(source, c"file %s not found".as_ptr(), path.as_ptr());
         return qfalse;
     }
     PC_PushScript(source, script);
@@ -737,12 +727,12 @@ pub unsafe extern "C" fn PC_Directive_undef(source: *mut source_t) -> c_int {
         return qtrue;
     }
     if PC_ReadLine(source, &mut token) == 0 {
-        source_error(source, c"undef without name".as_ptr());
+        SourceError!(source, c"undef without name".as_ptr());
         return qfalse;
     }
     if token.type_ != TT_NAME {
         PC_UnreadSourceToken(source, &mut token);
-        source_error(source, c"expected name, found %s".as_ptr(), token.string.as_ptr());
+        SourceError!(source, c"expected name, found %s".as_ptr(), token.string.as_ptr());
         return qfalse;
     }
     let hash = PC_NameHash(token.string.as_mut_ptr()) as usize;
@@ -751,7 +741,7 @@ pub unsafe extern "C" fn PC_Directive_undef(source: *mut source_t) -> c_int {
     while !define.is_null() {
         if strcmp((*define).name, token.string.as_ptr()) == 0 {
             if (*define).flags & DEFINE_FIXED != 0 {
-                source_warning(source, c"can't undef %s".as_ptr(), token.string.as_ptr());
+                SourceWarning!(source, c"can't undef %s".as_ptr(), token.string.as_ptr());
             } else {
                 if !lastdefine.is_null() {
                     (*lastdefine).hashnext = (*define).hashnext;
@@ -776,22 +766,22 @@ pub unsafe extern "C" fn PC_Directive_define(source: *mut source_t) -> c_int {
         return qtrue;
     }
     if PC_ReadLine(source, &mut token) == 0 {
-        source_error(source, c"#define without name".as_ptr());
+        SourceError!(source, c"#define without name".as_ptr());
         return qfalse;
     }
     if token.type_ != TT_NAME {
         PC_UnreadSourceToken(source, &mut token);
-        source_error(source, c"expected name after #define, found %s".as_ptr(), token.string.as_ptr());
+        SourceError!(source, c"expected name after #define, found %s".as_ptr(), token.string.as_ptr());
         return qfalse;
     }
     //check if the define already exists
     let define = PC_FindHashedDefine((*source).definehash, token.string.as_mut_ptr());
     if !define.is_null() {
         if (*define).flags & DEFINE_FIXED != 0 {
-            source_error(source, c"can't redefine %s".as_ptr(), token.string.as_ptr());
+            SourceError!(source, c"can't redefine %s".as_ptr(), token.string.as_ptr());
             return qfalse;
         }
-        source_warning(source, c"redefinition of %s".as_ptr(), token.string.as_ptr());
+        SourceWarning!(source, c"redefinition of %s".as_ptr(), token.string.as_ptr());
         //unread the define name before executing the #undef directive
         PC_UnreadSourceToken(source, &mut token);
         if PC_Directive_undef(source) == 0 {
@@ -815,16 +805,16 @@ pub unsafe extern "C" fn PC_Directive_define(source: *mut source_t) -> c_int {
         if PC_CheckTokenString(source, cs!(")")) == 0 {
             loop {
                 if PC_ReadLine(source, &mut token) == 0 {
-                    source_error(source, c"expected define parameter".as_ptr());
+                    SourceError!(source, c"expected define parameter".as_ptr());
                     return qfalse;
                 }
                 //if it isn't a name
                 if token.type_ != TT_NAME {
-                    source_error(source, c"invalid define parameter".as_ptr());
+                    SourceError!(source, c"invalid define parameter".as_ptr());
                     return qfalse;
                 }
                 if PC_FindDefineParm(define, token.string.as_mut_ptr()) >= 0 {
-                    source_error(source, c"two the same define parameters".as_ptr());
+                    SourceError!(source, c"two the same define parameters".as_ptr());
                     return qfalse;
                 }
                 //add the define parm
@@ -840,7 +830,7 @@ pub unsafe extern "C" fn PC_Directive_define(source: *mut source_t) -> c_int {
                 (*define).numparms += 1;
                 //read next token
                 if PC_ReadLine(source, &mut token) == 0 {
-                    source_error(source, c"define parameters not terminated".as_ptr());
+                    SourceError!(source, c"define parameters not terminated".as_ptr());
                     return qfalse;
                 }
                 if streq(token.string.as_ptr(), c")") {
@@ -848,7 +838,7 @@ pub unsafe extern "C" fn PC_Directive_define(source: *mut source_t) -> c_int {
                 }
                 //then it must be a comma
                 if !streq(token.string.as_ptr(), c",") {
-                    source_error(source, c"define not terminated".as_ptr());
+                    SourceError!(source, c"define not terminated".as_ptr());
                     return qfalse;
                 }
             }
@@ -862,7 +852,7 @@ pub unsafe extern "C" fn PC_Directive_define(source: *mut source_t) -> c_int {
     loop {
         let t = PC_CopyToken(&mut token);
         if (*t).type_ == TT_NAME && strcmp((*t).string.as_ptr(), (*define).name) == 0 {
-            source_error(source, c"recursive define (removed recursion)".as_ptr());
+            SourceError!(source, c"recursive define (removed recursion)".as_ptr());
         } else {
             PC_ClearTokenWhiteSpace(t);
             (*t).next = null_mut();
@@ -880,7 +870,7 @@ pub unsafe extern "C" fn PC_Directive_define(source: *mut source_t) -> c_int {
     if !last.is_null() {
         //check for merge operators at the beginning or end
         if streq((*(*define).tokens).string.as_ptr(), c"##") || streq((*last).string.as_ptr(), c"##") {
-            source_error(source, c"define with misplaced ##".as_ptr());
+            SourceError!(source, c"define with misplaced ##".as_ptr());
             return qfalse;
         }
     }
@@ -1010,12 +1000,12 @@ pub unsafe extern "C" fn PC_Directive_if_def(source: *mut source_t, type_: c_int
     let mut token: token_t = zeroed();
 
     if PC_ReadLine(source, &mut token) == 0 {
-        source_error(source, c"#ifdef without name".as_ptr());
+        SourceError!(source, c"#ifdef without name".as_ptr());
         return qfalse;
     }
     if token.type_ != TT_NAME {
         PC_UnreadSourceToken(source, &mut token);
-        source_error(source, c"expected name after #ifdef, found %s".as_ptr(), token.string.as_ptr());
+        SourceError!(source, c"expected name after #ifdef, found %s".as_ptr(), token.string.as_ptr());
         return qfalse;
     }
     let d = PC_FindHashedDefine((*source).definehash, token.string.as_mut_ptr());
@@ -1041,11 +1031,11 @@ pub unsafe extern "C" fn PC_Directive_else(source: *mut source_t) -> c_int {
 
     PC_PopIndent(source, &mut type_, &mut skip);
     if type_ == 0 {
-        source_error(source, c"misplaced #else".as_ptr());
+        SourceError!(source, c"misplaced #else".as_ptr());
         return qfalse;
     }
     if type_ == INDENT_ELSE {
-        source_error(source, c"#else after #else".as_ptr());
+        SourceError!(source, c"#else after #else".as_ptr());
         return qfalse;
     }
     PC_PushIndent(source, INDENT_ELSE, (skip == 0) as c_int);
@@ -1059,7 +1049,7 @@ pub unsafe extern "C" fn PC_Directive_endif(source: *mut source_t) -> c_int {
 
     PC_PopIndent(source, &mut type_, &mut skip);
     if type_ == 0 {
-        source_error(source, c"misplaced #endif".as_ptr());
+        SourceError!(source, c"misplaced #endif".as_ptr());
         return qfalse;
     }
     qtrue
@@ -1135,7 +1125,7 @@ pub unsafe extern "C" fn PC_EvaluateTokens(
     macro_rules! alloc_value {
         () => {
             if numvalues >= MAX_VALUES {
-                source_error(source, c"out of value space\n".as_ptr());
+                SourceError!(source, c"out of value space\n".as_ptr());
                 error = 1;
                 None
             } else {
@@ -1151,12 +1141,12 @@ pub unsafe extern "C" fn PC_EvaluateTokens(
             match (*t).type_ {
                 TT_NAME => {
                     if lastwasvalue != 0 || negativevalue != 0 {
-                        source_error(source, c"syntax error in #if/#elif".as_ptr());
+                        SourceError!(source, c"syntax error in #if/#elif".as_ptr());
                         error = 1;
                         break 'sw;
                     }
                     if !streq((*t).string.as_ptr(), c"defined") {
-                        source_error(source, c"undefined name %s in #if/#elif".as_ptr(), (*t).string.as_ptr());
+                        SourceError!(source, c"undefined name %s in #if/#elif".as_ptr(), (*t).string.as_ptr());
                         error = 1;
                         break 'sw;
                     }
@@ -1167,7 +1157,7 @@ pub unsafe extern "C" fn PC_EvaluateTokens(
                         t = (*t).next;
                     }
                     if t.is_null() || (*t).type_ != TT_NAME {
-                        source_error(source, c"defined without name in #if/#elif".as_ptr());
+                        SourceError!(source, c"defined without name in #if/#elif".as_ptr());
                         error = 1;
                         break 'sw;
                     }
@@ -1192,7 +1182,7 @@ pub unsafe extern "C" fn PC_EvaluateTokens(
                     if brace != 0 {
                         t = (*t).next;
                         if t.is_null() || !streq((*t).string.as_ptr(), c")") {
-                            source_error(source, c"defined without ) in #if/#elif".as_ptr());
+                            SourceError!(source, c"defined without ) in #if/#elif".as_ptr());
                             error = 1;
                             break 'sw;
                         }
@@ -1203,7 +1193,7 @@ pub unsafe extern "C" fn PC_EvaluateTokens(
                 }
                 TT_NUMBER => {
                     if lastwasvalue != 0 {
-                        source_error(source, c"syntax error in #if/#elif".as_ptr());
+                        SourceError!(source, c"syntax error in #if/#elif".as_ptr());
                         error = 1;
                         break 'sw;
                     }
@@ -1231,7 +1221,7 @@ pub unsafe extern "C" fn PC_EvaluateTokens(
                 }
                 TT_PUNCTUATION => {
                     if negativevalue != 0 {
-                        source_error(source, c"misplaced minus sign in #if/#elif".as_ptr());
+                        SourceError!(source, c"misplaced minus sign in #if/#elif".as_ptr());
                         error = 1;
                         break 'sw;
                     }
@@ -1241,7 +1231,7 @@ pub unsafe extern "C" fn PC_EvaluateTokens(
                     } else if (*t).subtype == P_PARENTHESESCLOSE {
                         parentheses -= 1;
                         if parentheses < 0 {
-                            source_error(source, c"too many ) in #if/#elsif".as_ptr());
+                            SourceError!(source, c"too many ) in #if/#elsif".as_ptr());
                             error = 1;
                         }
                         break 'sw;
@@ -1250,7 +1240,7 @@ pub unsafe extern "C" fn PC_EvaluateTokens(
                     if integer == 0 {
                         let s = (*t).subtype;
                         if s == P_BIN_NOT || s == P_MOD || s == P_RSHIFT || s == P_LSHIFT || s == P_BIN_AND || s == P_BIN_OR || s == P_BIN_XOR {
-                            source_error(source, c"illigal operator %s on floating point operands\n".as_ptr(), (*t).string.as_ptr());
+                            SourceError!(source, c"illigal operator %s on floating point operands\n".as_ptr(), (*t).string.as_ptr());
                             error = 1;
                             break 'sw;
                         }
@@ -1258,12 +1248,12 @@ pub unsafe extern "C" fn PC_EvaluateTokens(
                     match (*t).subtype {
                         P_LOGIC_NOT | P_BIN_NOT => {
                             if lastwasvalue != 0 {
-                                source_error(source, c"! or ~ after value in #if/#elif".as_ptr());
+                                SourceError!(source, c"! or ~ after value in #if/#elif".as_ptr());
                                 error = 1;
                             }
                         }
                         P_INC | P_DEC => {
-                            source_error(source, c"++ or -- used in #if/#elif".as_ptr());
+                            SourceError!(source, c"++ or -- used in #if/#elif".as_ptr());
                         }
                         P_SUB if lastwasvalue == 0 => {
                             negativevalue = 1;
@@ -1272,18 +1262,18 @@ pub unsafe extern "C" fn PC_EvaluateTokens(
                         | P_LOGIC_EQ | P_LOGIC_UNEQ | P_LOGIC_GREATER | P_LOGIC_LESS | P_RSHIFT | P_LSHIFT | P_BIN_AND
                         | P_BIN_OR | P_BIN_XOR | P_COLON | P_QUESTIONMARK => {
                             if lastwasvalue == 0 {
-                                source_error(source, c"operator %s after operator in #if/#elif".as_ptr(), (*t).string.as_ptr());
+                                SourceError!(source, c"operator %s after operator in #if/#elif".as_ptr(), (*t).string.as_ptr());
                                 error = 1;
                             }
                         }
                         _ => {
-                            source_error(source, c"invalid operator %s in #if/#elif".as_ptr(), (*t).string.as_ptr());
+                            SourceError!(source, c"invalid operator %s in #if/#elif".as_ptr(), (*t).string.as_ptr());
                             error = 1;
                         }
                     }
                     if error == 0 && negativevalue == 0 {
                         if numoperators >= MAX_OPERATORS {
-                            source_error(source, c"out of operator space\n".as_ptr());
+                            SourceError!(source, c"out of operator space\n".as_ptr());
                             error = 1;
                             break 'sw;
                         }
@@ -1304,7 +1294,7 @@ pub unsafe extern "C" fn PC_EvaluateTokens(
                     }
                 }
                 _ => {
-                    source_error(source, c"unknown %s in #if/#elif".as_ptr(), (*t).string.as_ptr());
+                    SourceError!(source, c"unknown %s in #if/#elif".as_ptr(), (*t).string.as_ptr());
                     error = 1;
                 }
             }
@@ -1316,10 +1306,10 @@ pub unsafe extern "C" fn PC_EvaluateTokens(
     }
     if error == 0 {
         if lastwasvalue == 0 {
-            source_error(source, c"trailing operator in #if/#elif".as_ptr());
+            SourceError!(source, c"trailing operator in #if/#elif".as_ptr());
             error = 1;
         } else if parentheses != 0 {
-            source_error(source, c"too many ( in #if/#elif".as_ptr());
+            SourceError!(source, c"too many ( in #if/#elif".as_ptr());
             error = 1;
         }
     }
@@ -1350,7 +1340,7 @@ pub unsafe extern "C" fn PC_EvaluateTokens(
             }
             //if there's no value or no next value
             if v.is_null() {
-                source_error(source, c"mising values in #if/#elif".as_ptr());
+                SourceError!(source, c"mising values in #if/#elif".as_ptr());
                 error = 1;
                 break;
             }
@@ -1364,7 +1354,7 @@ pub unsafe extern "C" fn PC_EvaluateTokens(
         let unary = (*o).operator == P_LOGIC_NOT || (*o).operator == P_BIN_NOT;
         // a binary operator without a second value: NULL in the C
         if !unary && v2.is_null() {
-            source_error(source, c"mising values in #if/#elif".as_ptr());
+            SourceError!(source, c"mising values in #if/#elif".as_ptr());
             error = 1;
             break;
         }
@@ -1384,7 +1374,7 @@ pub unsafe extern "C" fn PC_EvaluateTokens(
             }
             P_DIV => {
                 if (*v2).intvalue == 0 || (*v2).floatvalue == 0.0 {
-                    source_error(source, c"divide by zero in #if/#elif\n".as_ptr());
+                    SourceError!(source, c"divide by zero in #if/#elif\n".as_ptr());
                     error = 1;
                 } else {
                     (*v1).intvalue = (*v1).intvalue.wrapping_div((*v2).intvalue);
@@ -1393,7 +1383,7 @@ pub unsafe extern "C" fn PC_EvaluateTokens(
             }
             P_MOD => {
                 if (*v2).intvalue == 0 {
-                    source_error(source, c"divide by zero in #if/#elif\n".as_ptr());
+                    SourceError!(source, c"divide by zero in #if/#elif\n".as_ptr());
                     error = 1;
                 } else {
                     (*v1).intvalue = (*v1).intvalue.wrapping_rem((*v2).intvalue);
@@ -1456,7 +1446,7 @@ pub unsafe extern "C" fn PC_EvaluateTokens(
             }
             P_COLON => {
                 if gotquestmarkvalue == 0 {
-                    source_error(source, c": without ? in #if/#elif".as_ptr());
+                    SourceError!(source, c": without ? in #if/#elif".as_ptr());
                     error = 1;
                 } else {
                     if integer != 0 {
@@ -1471,7 +1461,7 @@ pub unsafe extern "C" fn PC_EvaluateTokens(
             }
             P_QUESTIONMARK => {
                 if gotquestmarkvalue != 0 {
-                    source_error(source, c"? after ? in #if/#elif".as_ptr());
+                    SourceError!(source, c"? after ? in #if/#elif".as_ptr());
                     error = 1;
                 } else {
                     questmarkintvalue = (*v1).intvalue as c_int;
@@ -1567,7 +1557,7 @@ pub unsafe extern "C" fn PC_Evaluate(source: *mut source_t, intvalue: *mut c_lon
         *floatvalue = 0.0;
     }
     if PC_ReadLine(source, &mut token) == 0 {
-        source_error(source, c"no value after #if/#elif".as_ptr());
+        SourceError!(source, c"no value after #if/#elif".as_ptr());
         return qfalse;
     }
     let mut firsttoken: *mut token_t = null_mut();
@@ -1585,7 +1575,7 @@ pub unsafe extern "C" fn PC_Evaluate(source: *mut source_t, intvalue: *mut c_lon
                 //then it must be a define
                 let define = PC_FindHashedDefine((*source).definehash, token.string.as_mut_ptr());
                 if define.is_null() {
-                    source_error(source, c"can't evaluate %s, not defined".as_ptr(), token.string.as_ptr());
+                    SourceError!(source, c"can't evaluate %s, not defined".as_ptr(), token.string.as_ptr());
                     return qfalse;
                 }
                 if PC_ExpandDefineIntoSource(source, &mut token, define) == 0 {
@@ -1598,7 +1588,7 @@ pub unsafe extern "C" fn PC_Evaluate(source: *mut source_t, intvalue: *mut c_lon
             append_copy(&mut token, &mut firsttoken, &mut lasttoken);
         } else {
             //can't evaluate the token
-            source_error(source, c"can't evaluate %s".as_ptr(), token.string.as_ptr());
+            SourceError!(source, c"can't evaluate %s".as_ptr(), token.string.as_ptr());
             return qfalse;
         }
         if PC_ReadLine(source, &mut token) == 0 {
@@ -1624,11 +1614,11 @@ pub unsafe extern "C" fn PC_DollarEvaluate(source: *mut source_t, intvalue: *mut
         *floatvalue = 0.0;
     }
     if PC_ReadSourceToken(source, &mut token) == 0 {
-        source_error(source, c"no leading ( after $evalint/$evalfloat".as_ptr());
+        SourceError!(source, c"no leading ( after $evalint/$evalfloat".as_ptr());
         return qfalse;
     }
     if PC_ReadSourceToken(source, &mut token) == 0 {
-        source_error(source, c"nothing to evaluate".as_ptr());
+        SourceError!(source, c"nothing to evaluate".as_ptr());
         return qfalse;
     }
     let mut indent = 1;
@@ -1647,7 +1637,7 @@ pub unsafe extern "C" fn PC_DollarEvaluate(source: *mut source_t, intvalue: *mut
                 //then it must be a define
                 let define = PC_FindHashedDefine((*source).definehash, token.string.as_mut_ptr());
                 if define.is_null() {
-                    source_error(source, c"can't evaluate %s, not defined".as_ptr(), token.string.as_ptr());
+                    SourceError!(source, c"can't evaluate %s, not defined".as_ptr(), token.string.as_ptr());
                     return qfalse;
                 }
                 if PC_ExpandDefineIntoSource(source, &mut token, define) == 0 {
@@ -1668,7 +1658,7 @@ pub unsafe extern "C" fn PC_DollarEvaluate(source: *mut source_t, intvalue: *mut
             append_copy(&mut token, &mut firsttoken, &mut lasttoken);
         } else {
             //can't evaluate the token
-            source_error(source, c"can't evaluate %s".as_ptr(), token.string.as_ptr());
+            SourceError!(source, c"can't evaluate %s".as_ptr(), token.string.as_ptr());
             return qfalse;
         }
         if PC_ReadSourceToken(source, &mut token) == 0 {
@@ -1690,7 +1680,7 @@ pub unsafe extern "C" fn PC_Directive_elif(source: *mut source_t) -> c_int {
 
     PC_PopIndent(source, &mut type_, &mut skip);
     if type_ == 0 || type_ == INDENT_ELSE {
-        source_error(source, c"misplaced #elif".as_ptr());
+        SourceError!(source, c"misplaced #elif".as_ptr());
         return qfalse;
     }
     if PC_Evaluate(source, &mut value, null_mut(), qtrue) == 0 {
@@ -1715,7 +1705,7 @@ pub unsafe extern "C" fn PC_Directive_if(source: *mut source_t) -> c_int {
 
 #[no_mangle]
 pub unsafe extern "C" fn PC_Directive_line(source: *mut source_t) -> c_int {
-    source_error(source, c"#line directive not supported".as_ptr());
+    SourceError!(source, c"#line directive not supported".as_ptr());
     qfalse
 }
 
@@ -1725,7 +1715,7 @@ pub unsafe extern "C" fn PC_Directive_error(source: *mut source_t) -> c_int {
 
     token.string[0] = 0;
     PC_ReadSourceToken(source, &mut token);
-    source_error(source, c"#error directive: %s".as_ptr(), token.string.as_ptr());
+    SourceError!(source, c"#error directive: %s".as_ptr(), token.string.as_ptr());
     qfalse
 }
 
@@ -1733,7 +1723,7 @@ pub unsafe extern "C" fn PC_Directive_error(source: *mut source_t) -> c_int {
 pub unsafe extern "C" fn PC_Directive_pragma(source: *mut source_t) -> c_int {
     let mut token: token_t = zeroed();
 
-    source_warning(source, c"#pragma directive not supported".as_ptr());
+    SourceWarning!(source, c"#pragma directive not supported".as_ptr());
     while PC_ReadLine(source, &mut token) != 0 {}
     qtrue
 }
@@ -1824,13 +1814,13 @@ pub unsafe extern "C" fn PC_ReadDirective(source: *mut source_t) -> c_int {
 
     //read the directive name
     if PC_ReadSourceToken(source, &mut token) == 0 {
-        source_error(source, c"found # without name".as_ptr());
+        SourceError!(source, c"found # without name".as_ptr());
         return qfalse;
     }
     //directive name must be on the same line
     if token.linescrossed > 0 {
         PC_UnreadSourceToken(source, &mut token);
-        source_error(source, c"found # at end of line".as_ptr());
+        SourceError!(source, c"found # at end of line".as_ptr());
         return qfalse;
     }
     //if if is a name
@@ -1842,7 +1832,7 @@ pub unsafe extern "C" fn PC_ReadDirective(source: *mut source_t) -> c_int {
             }
         }
     }
-    source_error(source, c"unknown precompiler directive %s".as_ptr(), token.string.as_ptr());
+    SourceError!(source, c"unknown precompiler directive %s".as_ptr(), token.string.as_ptr());
     qfalse
 }
 
@@ -1895,13 +1885,13 @@ pub unsafe extern "C" fn PC_ReadDollarDirective(source: *mut source_t) -> c_int 
 
     //read the directive name
     if PC_ReadSourceToken(source, &mut token) == 0 {
-        source_error(source, c"found $ without name".as_ptr());
+        SourceError!(source, c"found $ without name".as_ptr());
         return qfalse;
     }
     //directive name must be on the same line
     if token.linescrossed > 0 {
         PC_UnreadSourceToken(source, &mut token);
-        source_error(source, c"found $ at end of line".as_ptr());
+        SourceError!(source, c"found $ at end of line".as_ptr());
         return qfalse;
     }
     //if if is a name
@@ -1914,7 +1904,7 @@ pub unsafe extern "C" fn PC_ReadDollarDirective(source: *mut source_t) -> c_int 
         }
     }
     PC_UnreadSourceToken(source, &mut token);
-    source_error(source, c"unknown precompiler directive %s".as_ptr(), token.string.as_ptr());
+    SourceError!(source, c"unknown precompiler directive %s".as_ptr(), token.string.as_ptr());
     qfalse
 }
 
@@ -1947,7 +1937,7 @@ pub unsafe extern "C" fn PC_ReadToken(source: *mut source_t, token: *mut token_t
                     let s = (*token).string.as_mut_ptr();
                     *s.add(strlen(s) - 1) = 0;
                     if strlen(s) + strlen(newtoken.string.as_ptr().add(1)) + 1 >= MAX_TOKEN_U {
-                        source_error(source, c"string longer than MAX_TOKEN %d\n".as_ptr(), MAX_TOKEN);
+                        SourceError!(source, c"string longer than MAX_TOKEN %d\n".as_ptr(), MAX_TOKEN);
                         return qfalse;
                     }
                     strcat(s, newtoken.string.as_ptr().add(1));
@@ -1985,11 +1975,11 @@ pub unsafe extern "C" fn PC_ExpectTokenString(source: *mut source_t, string: *mu
     let mut token: token_t = zeroed();
 
     if PC_ReadToken(source, &mut token) == 0 {
-        source_error(source, c"couldn't find expected %s".as_ptr(), string);
+        SourceError!(source, c"couldn't find expected %s".as_ptr(), string);
         return qfalse;
     }
     if strcmp(token.string.as_ptr(), string) != 0 {
-        source_error(source, c"expected %s, found %s".as_ptr(), string, token.string.as_ptr());
+        SourceError!(source, c"expected %s, found %s".as_ptr(), string, token.string.as_ptr());
         return qfalse;
     }
     qtrue
@@ -2001,7 +1991,7 @@ pub unsafe extern "C" fn PC_ExpectTokenType(source: *mut source_t, type_: c_int,
     let s = str_.as_mut_ptr();
 
     if PC_ReadToken(source, token) == 0 {
-        source_error(source, c"couldn't read expected token".as_ptr());
+        SourceError!(source, c"couldn't read expected token".as_ptr());
         return qfalse;
     }
     if (*token).type_ != type_ {
@@ -2021,7 +2011,7 @@ pub unsafe extern "C" fn PC_ExpectTokenType(source: *mut source_t, type_: c_int,
         if type_ == TT_PUNCTUATION {
             strcpy(s, c"punctuation".as_ptr());
         }
-        source_error(source, c"expected a %s, found %s".as_ptr(), s, (*token).string.as_ptr());
+        SourceError!(source, c"expected a %s, found %s".as_ptr(), s, (*token).string.as_ptr());
         return qfalse;
     }
     if (*token).type_ == TT_NUMBER {
@@ -2050,11 +2040,11 @@ pub unsafe extern "C" fn PC_ExpectTokenType(source: *mut source_t, type_: c_int,
             if subtype & TT_INTEGER != 0 {
                 strcat(s, c" integer".as_ptr());
             }
-            source_error(source, c"expected %s, found %s".as_ptr(), s, (*token).string.as_ptr());
+            SourceError!(source, c"expected %s, found %s".as_ptr(), s, (*token).string.as_ptr());
             return qfalse;
         }
     } else if (*token).type_ == TT_PUNCTUATION && (*token).subtype != subtype {
-        source_error(source, c"found %s".as_ptr(), (*token).string.as_ptr());
+        SourceError!(source, c"found %s".as_ptr(), (*token).string.as_ptr());
         return qfalse;
     }
     qtrue
@@ -2063,7 +2053,7 @@ pub unsafe extern "C" fn PC_ExpectTokenType(source: *mut source_t, type_: c_int,
 #[no_mangle]
 pub unsafe extern "C" fn PC_ExpectAnyToken(source: *mut source_t, token: *mut token_t) -> c_int {
     if PC_ReadToken(source, token) == 0 {
-        source_error(source, c"couldn't read expected token".as_ptr());
+        SourceError!(source, c"couldn't read expected token".as_ptr());
         qfalse
     } else {
         qtrue

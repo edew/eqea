@@ -35,10 +35,6 @@ use crate::be_aas_main::{AAS_Time, aasworld};
 use crate::be_aas_reach::{AAS_AreaCrouch, AAS_AreaDoNotEnter, AAS_AreaSwim};
 use crate::be_aas_sample::AAS_TraceAreas;
 use crate::be_interface::{Sys_MilliSeconds};
-extern "C" {
-    /// be_aas_main.c
-    fn AAS_Error(fmt: *const c_char, ...);
-}
 
 //travel time in hundreths of a second = distance * 100 / speed
 const DISTANCEFACTOR_CROUCH: f32 = 1.3; //crouch speed = 100
@@ -698,7 +694,7 @@ pub unsafe extern "C" fn AAS_WriteRouteCache() {
     Com_sprintf(filename.as_mut_ptr(), MAX_QPATH as c_int, c"maps/%s.rcd".as_ptr(), aasworld.mapname.as_ptr());
     (botimport.FS_FOpenFile.unwrap())(filename.as_ptr(), &mut fp, FS_WRITE);
     if fp == 0 {
-        AAS_Error(c"Unable to open file: %s\n".as_ptr(), filename.as_ptr());
+        AAS_Error!(c"Unable to open file: %s\n".as_ptr(), filename.as_ptr());
         return;
     }
     //create the header

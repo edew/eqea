@@ -6,7 +6,7 @@
 //!
 //! Found in the C, and what the port does instead:
 //! - `ScriptError`/`ScriptWarning` format into a 1024-byte buffer with
-//!   `vsprintf`; the port uses `vsnprintf`, cutting a longer message.
+//!   `vsprintf`; the port uses `snprintf`, cutting a longer message.
 //! - `PS_ExpectTokenType` prints its `str` buffer without having written
 //!   it when the expected type or number subtype is none of the ones it
 //!   names; the port starts it empty (the oracle is built with
@@ -38,7 +38,6 @@ use std::mem::size_of;
 use crate::l_memory::{FreeMemory, GetClearedMemory, GetMemory};
 use crate::ldouble::LongDouble;
 use crate::shared::*;
-use q3shared::VaList;
 
 macro_rules! punc {
     ($($s:literal => $n:expr),* $(,)?) => {
@@ -96,14 +95,6 @@ pub static mut default_punctuations: [punctuation_t; 53] = punc![
 
 #[no_mangle]
 pub static mut basefolder: [c_char; MAX_QPATH] = [0; MAX_QPATH];
-
-extern "C" {
-    /// The variadic entry points below, for Rust callers.
-    #[link_name = "ScriptError"]
-    pub fn script_error(script: *mut script_t, str_: *const c_char, ...);
-    #[link_name = "ScriptWarning"]
-    pub fn script_warning(script: *mut script_t, str_: *const c_char, ...);
-}
 
 const MAX_TOKEN_U: usize = MAX_TOKEN as usize;
 
@@ -164,25 +155,21 @@ pub unsafe extern "C" fn PS_CreatePunctuationTable(script: *mut script_t, punctu
     }
 }
 
-unsafe extern "C" fn script_error_v(script: *mut script_t, str_: *const c_char, ap: VaList) {
-    let mut text = [0 as c_char; 1024];
+/// `ScriptError`'s print, of the text `ScriptError!` formatted
+pub(crate) unsafe fn script_error(script: *mut script_t, text: *const c_char) {
     if (*script).flags & SCFL_NOERRORS != 0 {
         return;
     }
-    vsnprintf(text.as_mut_ptr(), text.len(), str_, ap);
-    bprint!(PRT_ERROR, "file %s, line %d: %s\n", (*script).filename.as_ptr(), (*script).line, text.as_ptr());
+    bprint!(PRT_ERROR, "file %s, line %d: %s\n", (*script).filename.as_ptr(), (*script).line, text);
 }
-q3shared::variadic!(ScriptError / 2 => script_error_v);
 
-unsafe extern "C" fn script_warning_v(script: *mut script_t, str_: *const c_char, ap: VaList) {
-    let mut text = [0 as c_char; 1024];
+/// `ScriptWarning`'s print, of the text `ScriptWarning!` formatted
+pub(crate) unsafe fn script_warning(script: *mut script_t, text: *const c_char) {
     if (*script).flags & SCFL_NOWARNINGS != 0 {
         return;
     }
-    vsnprintf(text.as_mut_ptr(), text.len(), str_, ap);
-    bprint!(PRT_WARNING, "file %s, line %d: %s\n", (*script).filename.as_ptr(), (*script).line, text.as_ptr());
+    bprint!(PRT_WARNING, "file %s, line %d: %s\n", (*script).filename.as_ptr(), (*script).line, text);
 }
-q3shared::variadic!(ScriptWarning / 2 => script_warning_v);
 
 #[no_mangle]
 pub unsafe extern "C" fn SetScriptPunctuations(script: *mut script_t, p: *mut punctuation_t) {
@@ -305,7 +292,7 @@ pub unsafe extern "C" fn PS_ReadEscapeCharacter(script: *mut script_t, chp: *mut
             }
             s.script_p = s.script_p.sub(1);
             if val > 0xFF {
-                script_warning(script, c"too large value in escape character".as_ptr());
+                ScriptWarning!(script, c"too large value in escape character".as_ptr());
                 val = 0xFF;
             }
             c = val;
@@ -313,7 +300,7 @@ pub unsafe extern "C" fn PS_ReadEscapeCharacter(script: *mut script_t, chp: *mut
         _ => {
             //NOTE: decimal ASCII code, NOT octal
             if *s.script_p < ch(b'0') || *s.script_p > ch(b'9') {
-                script_error(script, c"unknown escape char".as_ptr());
+                ScriptError!(script, c"unknown escape char".as_ptr());
             }
             let mut val: c_int = 0;
             loop {
@@ -328,7 +315,7 @@ pub unsafe extern "C" fn PS_ReadEscapeCharacter(script: *mut script_t, chp: *mut
             }
             s.script_p = s.script_p.sub(1);
             if val > 0xFF {
-                script_warning(script, c"too large value in escape character".as_ptr());
+                ScriptWarning!(script, c"too large value in escape character".as_ptr());
                 val = 0xFF;
             }
             c = val;
@@ -362,7 +349,7 @@ pub unsafe extern "C" fn PS_ReadString(script: *mut script_t, token: *mut token_
     loop {
         //minus 2 because trailing double quote and zero have to be appended
         if len >= MAX_TOKEN_U - 2 {
-            script_error(script, c"string longer than MAX_TOKEN = %d".as_ptr(), MAX_TOKEN);
+            ScriptError!(script, c"string longer than MAX_TOKEN = %d".as_ptr(), MAX_TOKEN);
             return 0;
         }
         //if there is an escape character and
@@ -401,12 +388,12 @@ pub unsafe extern "C" fn PS_ReadString(script: *mut script_t, token: *mut token_
         } else {
             if *(*script).script_p == 0 {
                 t.string[len] = 0;
-                script_error(script, c"missing trailing quote".as_ptr());
+                ScriptError!(script, c"missing trailing quote".as_ptr());
                 return 0;
             }
             if *(*script).script_p == ch(b'\n') {
                 t.string[len] = 0;
-                script_error(script, c"newline inside string %s".as_ptr(), t.string.as_ptr());
+                ScriptError!(script, c"newline inside string %s".as_ptr(), t.string.as_ptr());
                 return 0;
             }
             t.string[len] = *(*script).script_p;
@@ -434,7 +421,7 @@ pub unsafe extern "C" fn PS_ReadName(script: *mut script_t, token: *mut token_t)
         len += 1;
         (*script).script_p = (*script).script_p.add(1);
         if len >= MAX_TOKEN_U {
-            script_error(script, c"name longer than MAX_TOKEN = %d".as_ptr(), MAX_TOKEN);
+            ScriptError!(script, c"name longer than MAX_TOKEN = %d".as_ptr(), MAX_TOKEN);
             return 0;
         }
         let c = *(*script).script_p as u8;
@@ -548,7 +535,7 @@ pub unsafe extern "C" fn PS_ReadNumber(script: *mut script_t, token: *mut token_
         while (c >= ch(b'0') && c <= ch(b'9')) || (c >= ch(b'a') && c <= ch(b'f')) || (c >= ch(b'A') && c <= ch(b'A')) {
             take!();
             if len >= MAX_TOKEN_U {
-                script_error(script, c"hexadecimal number longer than MAX_TOKEN = %d".as_ptr(), MAX_TOKEN);
+                ScriptError!(script, c"hexadecimal number longer than MAX_TOKEN = %d".as_ptr(), MAX_TOKEN);
                 return 0;
             }
             c = *(*script).script_p;
@@ -564,7 +551,7 @@ pub unsafe extern "C" fn PS_ReadNumber(script: *mut script_t, token: *mut token_
         while c == ch(b'0') || c == ch(b'1') {
             take!();
             if len >= MAX_TOKEN_U {
-                script_error(script, c"binary number longer than MAX_TOKEN = %d".as_ptr(), MAX_TOKEN);
+                ScriptError!(script, c"binary number longer than MAX_TOKEN = %d".as_ptr(), MAX_TOKEN);
                 return 0;
             }
             c = *(*script).script_p;
@@ -588,7 +575,7 @@ pub unsafe extern "C" fn PS_ReadNumber(script: *mut script_t, token: *mut token_
             }
             take!();
             if len >= MAX_TOKEN_U - 1 {
-                script_error(script, c"number longer than MAX_TOKEN = %d".as_ptr(), MAX_TOKEN);
+                ScriptError!(script, c"number longer than MAX_TOKEN = %d".as_ptr(), MAX_TOKEN);
                 return 0;
             }
         }
@@ -651,7 +638,7 @@ pub unsafe extern "C" fn PS_ReadPrimitive(script: *mut script_t, token: *mut tok
     let mut len: usize = 0;
     while *(*script).script_p > ch(b' ') && *(*script).script_p != ch(b';') {
         if len >= MAX_TOKEN_U {
-            script_error(script, c"primitive token longer than MAX_TOKEN = %d".as_ptr(), MAX_TOKEN);
+            ScriptError!(script, c"primitive token longer than MAX_TOKEN = %d".as_ptr(), MAX_TOKEN);
             return 0;
         }
         (*token).string[len] = *(*script).script_p;
@@ -728,7 +715,7 @@ pub unsafe extern "C" fn PS_ReadToken(script: *mut script_t, token: *mut token_t
     }
     //check for punctuations
     else if PS_ReadPunctuation(script, token) == 0 {
-        script_error(script, c"can't read token".as_ptr());
+        ScriptError!(script, c"can't read token".as_ptr());
         return 0;
     }
     //copy the token into the script structure
@@ -743,7 +730,7 @@ pub unsafe extern "C" fn PS_ExpectTokenType(script: *mut script_t, type_: c_int,
     let s = str_.as_mut_ptr();
 
     if PS_ReadToken(script, token) == 0 {
-        script_error(script, c"couldn't read expected token".as_ptr());
+        ScriptError!(script, c"couldn't read expected token".as_ptr());
         return 0;
     }
     if (*token).type_ != type_ {
@@ -762,7 +749,7 @@ pub unsafe extern "C" fn PS_ExpectTokenType(script: *mut script_t, type_: c_int,
         if type_ == TT_PUNCTUATION {
             strcpy(s, c"punctuation".as_ptr());
         }
-        script_error(script, c"expected a %s, found %s".as_ptr(), s, (*token).string.as_ptr());
+        ScriptError!(script, c"expected a %s, found %s".as_ptr(), s, (*token).string.as_ptr());
         return 0;
     }
     if (*token).type_ == TT_NUMBER {
@@ -791,16 +778,16 @@ pub unsafe extern "C" fn PS_ExpectTokenType(script: *mut script_t, type_: c_int,
             if subtype & TT_INTEGER != 0 {
                 strcat(s, c" integer".as_ptr());
             }
-            script_error(script, c"expected %s, found %s".as_ptr(), s, (*token).string.as_ptr());
+            ScriptError!(script, c"expected %s, found %s".as_ptr(), s, (*token).string.as_ptr());
             return 0;
         }
     } else if (*token).type_ == TT_PUNCTUATION {
         if subtype < 0 {
-            script_error(script, c"BUG: wrong punctuation subtype".as_ptr());
+            ScriptError!(script, c"BUG: wrong punctuation subtype".as_ptr());
             return 0;
         }
         if (*token).subtype != subtype {
-            script_error(
+            ScriptError!(
                 script,
                 c"expected %s, found %s".as_ptr(),
                 (*(*script).punctuations.add(subtype as usize)).p,

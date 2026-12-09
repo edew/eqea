@@ -4,7 +4,7 @@
 //! Found in the C, and what the port does instead:
 //! - `AAS_Error` formats with `vsprintf` into 1024 bytes and then hands the
 //!   result to `botimport.Print` as the format; the port formats with
-//!   `vsnprintf` (cutting a longer message) and prints it through "%s", so
+//!   `snprintf` (cutting a longer message) and prints it through "%s", so
 //!   a '%' in the message is printed, not read as a conversion.
 //! - `AAS_LoadFiles` copies the map name into the 64-byte `aasworld.mapname`
 //!   with `strcpy`; the port cuts it at 63 characters.
@@ -16,7 +16,7 @@ use std::ffi::{c_char, c_int};
 use crate::l_libvar::{LibVar, LibVarGetValue, LibVarSet, LibVarValue};
 use crate::l_memory::{FreeMemory, GetClearedHunkMemory, PrintMemoryLabels, PrintUsedMemorySize};
 use crate::shared::*;
-use q3shared::{c_ftoi, VaList};
+use q3shared::c_ftoi;
 
 const MAX_PATH: usize = MAX_QPATH;
 
@@ -38,12 +38,10 @@ pub static mut aasworld: aas_t = unsafe { std::mem::zeroed() };
 #[no_mangle]
 pub static mut saveroutingcache: *mut libvar_t = null_mut();
 
-unsafe extern "C" fn aas_error_v(fmt: *const c_char, ap: VaList) {
-    let mut str_ = [0 as c_char; 1024];
-    vsnprintf(str_.as_mut_ptr(), str_.len(), fmt, ap);
-    bprint!(PRT_FATAL, "%s", str_.as_ptr());
+/// `AAS_Error`'s print, of the text `AAS_Error!` formatted
+pub(crate) unsafe fn aas_error(text: *const c_char) {
+    bprint!(PRT_FATAL, "%s", text);
 }
-q3shared::variadic!(AAS_Error / 1 => aas_error_v);
 
 #[no_mangle]
 pub unsafe extern "C" fn AAS_Loaded() -> c_int {

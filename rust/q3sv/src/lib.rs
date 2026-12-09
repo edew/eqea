@@ -25,6 +25,18 @@
     clippy::too_many_arguments
 )]
 
+/// sv_main.c's `SV_SendServerCommand(cl, fmt, ...)`: the command formatted
+/// with libc's `snprintf` into MAX_MSGLEN bytes (the C's `vsnprintf`), then
+/// sent by `sv_main::sv_send_server_command`.
+macro_rules! SV_SendServerCommand {
+    ($cl:expr, $fmt:expr $(, $a:expr)* $(,)?) => {{
+        let cl: *mut $crate::types::client_t = $cl;
+        let mut message = [0 as std::ffi::c_char; $crate::types::MAX_MSGLEN as usize];
+        q3shared::libc::snprintf(message.as_mut_ptr(), message.len(), $fmt $(, $a)*);
+        $crate::sv_main::sv_send_server_command(cl, message.as_mut_ptr())
+    }};
+}
+
 pub mod engine;
 pub mod sv_bot;
 pub mod sv_ccmds;

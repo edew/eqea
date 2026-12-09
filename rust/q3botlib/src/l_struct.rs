@@ -49,12 +49,12 @@ pub unsafe extern "C" fn ReadNumber(source: *mut source_t, fd: *mut fielddef_t, 
     //check for minus sign
     if token.type_ == TT_PUNCTUATION {
         if fd.type_ & FT_UNSIGNED != 0 {
-            source_error(source, c"expected unsigned value, found %s".as_ptr(), token.string.as_ptr());
+            SourceError!(source, c"expected unsigned value, found %s".as_ptr(), token.string.as_ptr());
             return 0;
         }
         //if not a minus sign
         if strcmp(token.string.as_ptr(), c"-".as_ptr()) != 0 {
-            source_error(source, c"unexpected punctuation %s".as_ptr(), token.string.as_ptr());
+            SourceError!(source, c"unexpected punctuation %s".as_ptr(), token.string.as_ptr());
             return 0;
         }
         negative = true;
@@ -65,13 +65,13 @@ pub unsafe extern "C" fn ReadNumber(source: *mut source_t, fd: *mut fielddef_t, 
     }
     //check if it is a number
     if token.type_ != TT_NUMBER {
-        source_error(source, c"expected number, found %s".as_ptr(), token.string.as_ptr());
+        SourceError!(source, c"expected number, found %s".as_ptr(), token.string.as_ptr());
         return 0;
     }
     //check for a float value
     if token.subtype & TT_FLOAT != 0 {
         if (fd.type_ & FT_TYPE) != FT_FLOAT {
-            source_error(source, c"unexpected float".as_ptr());
+            SourceError!(source, c"unexpected float".as_ptr());
             return 0;
         }
         let mut floatval: f64 = token.floatvalue.to_f64();
@@ -79,7 +79,7 @@ pub unsafe extern "C" fn ReadNumber(source: *mut source_t, fd: *mut fielddef_t, 
             floatval = -floatval;
         }
         if fd.type_ & FT_BOUNDED != 0 && (floatval < fd.floatmin as f64 || floatval > fd.floatmax as f64) {
-            source_error(source, c"float out of range [%f, %f]".as_ptr(), fd.floatmin as f64, fd.floatmax as f64);
+            SourceError!(source, c"float out of range [%f, %f]".as_ptr(), fd.floatmin as f64, fd.floatmax as f64);
             return 0;
         }
         *(p as *mut f32) = floatval as f32;
@@ -114,14 +114,14 @@ pub unsafe extern "C" fn ReadNumber(source: *mut source_t, fd: *mut fielddef_t, 
             intmax = minimum_lf(intmax, fd.floatmax);
         }
         if intval < intmin || intval > intmax {
-            source_error(source, c"value %d out of range [%d, %d]".as_ptr(), intval, intmin, intmax);
+            SourceError!(source, c"value %d out of range [%d, %d]".as_ptr(), intval, intmin, intmax);
             return 0;
         }
     } else if (fd.type_ & FT_TYPE) == FT_FLOAT
         && fd.type_ & FT_BOUNDED != 0
         && ((intval as f32) < fd.floatmin || intval as f32 > fd.floatmax)
     {
-        source_error(source, c"value %d out of range [%f, %f]".as_ptr(), intval, fd.floatmin as f64, fd.floatmax as f64);
+        SourceError!(source, c"value %d out of range [%f, %f]".as_ptr(), intval, fd.floatmin as f64, fd.floatmax as f64);
         return 0;
     }
     //store the value
@@ -197,7 +197,7 @@ pub unsafe extern "C" fn ReadStructure(source: *mut source_t, def: *mut structde
         //find the field with the name
         let fd = FindField((*def).fields, token.string.as_mut_ptr());
         if fd.is_null() {
-            source_error(source, c"unknown structure field %s".as_ptr(), token.string.as_ptr());
+            SourceError!(source, c"unknown structure field %s".as_ptr(), token.string.as_ptr());
             return qfalse;
         }
         let mut num;
@@ -242,7 +242,7 @@ pub unsafe extern "C" fn ReadStructure(source: *mut source_t, def: *mut structde
                 }
                 FT_STRUCT => {
                     if (*fd).substruct.is_null() {
-                        source_error(source, c"BUG: no sub structure defined".as_ptr());
+                        SourceError!(source, c"BUG: no sub structure defined".as_ptr());
                         return qfalse;
                     }
                     ReadStructure(source, (*fd).substruct, p as *mut c_char);
@@ -258,7 +258,7 @@ pub unsafe extern "C" fn ReadStructure(source: *mut source_t, def: *mut structde
                     break;
                 }
                 if strcmp(token.string.as_ptr(), c",".as_ptr()) != 0 {
-                    source_error(source, c"expected a comma, found %s".as_ptr(), token.string.as_ptr());
+                    SourceError!(source, c"expected a comma, found %s".as_ptr(), token.string.as_ptr());
                     return qfalse;
                 }
             }

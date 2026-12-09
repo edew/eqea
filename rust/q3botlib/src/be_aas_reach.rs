@@ -27,7 +27,6 @@ use std::ffi::{c_char, c_int, c_ushort};
 use std::ptr::null_mut;
 
 use crate::l_libvar::{LibVarGetValue, LibVarValue};
-use crate::l_log::log_write;
 use crate::l_memory::{FreeMemory, GetClearedMemory};
 use crate::shared::*;
 use q3shared::{c_dtoi, c_ftoi};
@@ -39,9 +38,6 @@ use crate::be_aas_main::{aasworld};
 use crate::be_aas_move::{AAS_BFGJumpZVelocity, AAS_ClientMovementHitBBox, AAS_DropToFloor, AAS_HorizontalVelocityForJump, AAS_PredictClientMovement, AAS_RocketJumpZVelocity, aassettings};
 use crate::be_aas_sample::{AAS_AreaPresenceType, AAS_LinkEntityClientBBox, AAS_PointAreaNum, AAS_PointInsideFace, AAS_TraceAreas, AAS_TraceClientBBox, AAS_UnlinkFromAreas};
 use crate::be_interface::{Sys_MilliSeconds};
-extern "C" {
-    fn AAS_Error(fmt: *const c_char, ...);
-}
 
 // surfaceflags.h
 const CONTENTS_SOLID: c_int = 1;
@@ -525,7 +521,7 @@ pub unsafe extern "C" fn AAS_AllocReachability() -> *mut aas_lreachability_t {
     }
     //make sure the error message only shows up once
     if (*nextreachability).next.is_null() {
-        AAS_Error(c"AAS_MAX_REACHABILITYSIZE".as_ptr());
+        AAS_Error!(c"AAS_MAX_REACHABILITYSIZE".as_ptr());
     }
     //
     let r = nextreachability;
@@ -548,7 +544,7 @@ pub unsafe extern "C" fn AAS_FreeReachability(lreach: *mut aas_lreachability_t) 
 #[no_mangle]
 pub unsafe extern "C" fn AAS_AreaReachability(areanum: c_int) -> c_int {
     if areanum < 0 || areanum >= aasworld.numareas {
-        AAS_Error(c"AAS_AreaReachability: areanum %d out of range".as_ptr(), areanum);
+        AAS_Error!(c"AAS_AreaReachability: areanum %d out of range".as_ptr(), areanum);
         return 0;
     }
     (*settings_at(areanum)).numreachableareas
@@ -2881,7 +2877,7 @@ pub unsafe extern "C" fn AAS_Reachability_FuncBobbing() {
             move_start[axis] -= height;
             move_end[axis] += height;
             //
-            log_write(
+            Log_Write!(
                 c"funcbob model %d, start = {%1.1f, %1.1f, %1.1f} end = {%1.1f, %1.1f, %1.1f}\n".as_ptr(),
                 modelnum,
                 move_start[0] as f64,
@@ -2960,7 +2956,7 @@ pub unsafe extern "C" fn AAS_Reachability_FuncBobbing() {
                         let nextendreach = (*endreach).next;
                         'pair: {
                             //
-                            log_write(
+                            Log_Write!(
                                 c"funcbob reach from area %d to %d\n".as_ptr(),
                                 (*startreach).areanum,
                                 (*endreach).areanum,
@@ -3326,7 +3322,7 @@ pub unsafe extern "C" fn AAS_Reachability_Grapple(area1num: c_int, area2num: c_i
     //if not a swim area
     if AAS_AreaSwim(area1num) == 0 {
         if AAS_PointAreaNum(start.as_mut_ptr()) == 0 {
-            log_write(
+            Log_Write!(
                 c"area %d center %f %f %f in solid?\r\n".as_ptr(),
                 area1num,
                 start[0] as f64,
@@ -3570,7 +3566,7 @@ pub unsafe extern "C" fn AAS_Reachability_WeaponJump(area1num: c_int, area2num: 
     VectorCopy((*area_at(area1num)).center.as_ptr(), start.as_mut_ptr());
     //if not a swim area
     if AAS_PointAreaNum(start.as_mut_ptr()) == 0 {
-        log_write(
+        Log_Write!(
             c"area %d center %f %f %f in solid?\r\n".as_ptr(),
             area1num,
             start[0] as f64,

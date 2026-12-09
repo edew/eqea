@@ -52,13 +52,13 @@ pub unsafe extern "C" fn ReadValue(source: *mut source_t, value: *mut f32) -> c_
         return qfalse;
     }
     if streq(token.string.as_ptr(), c"-") {
-        source_warning(source, c"negative value set to zero\n".as_ptr());
+        SourceWarning!(source, c"negative value set to zero\n".as_ptr());
         if PC_ExpectTokenType(source, TT_NUMBER, 0, &mut token) == 0 {
             return qfalse;
         }
     }
     if token.type_ != TT_NUMBER {
-        source_error(source, c"invalid return value %s\n".as_ptr(), token.string.as_ptr());
+        SourceError!(source, c"invalid return value %s\n".as_ptr(), token.string.as_ptr());
         return qfalse;
     }
     *value = token.floatvalue.to_f32();
@@ -174,7 +174,7 @@ pub unsafe extern "C" fn ReadFuzzySeperators_r(source: *mut source_t) -> *mut fu
             lastfs = fs;
             if def {
                 if founddefault != 0 {
-                    source_error(source, c"switch already has a default\n".as_ptr());
+                    SourceError!(source, c"switch already has a default\n".as_ptr());
                     FreeFuzzySeperators_r(firstfs);
                     return null_mut();
                 }
@@ -211,7 +211,7 @@ pub unsafe extern "C" fn ReadFuzzySeperators_r(source: *mut source_t) -> *mut fu
                     return null_mut();
                 }
             } else {
-                source_error(source, c"invalid name %s\n".as_ptr(), token.string.as_ptr());
+                SourceError!(source, c"invalid name %s\n".as_ptr(), token.string.as_ptr());
                 return null_mut();
             }
             if newindent != 0 && PC_ExpectTokenString(source, cs!("}")) == 0 {
@@ -220,7 +220,7 @@ pub unsafe extern "C" fn ReadFuzzySeperators_r(source: *mut source_t) -> *mut fu
             }
         } else {
             FreeFuzzySeperators_r(firstfs);
-            source_error(source, c"invalid name %s\n".as_ptr(), token.string.as_ptr());
+            SourceError!(source, c"invalid name %s\n".as_ptr(), token.string.as_ptr());
             return null_mut();
         }
         if PC_ExpectAnyToken(source, &mut token) == 0 {
@@ -233,7 +233,7 @@ pub unsafe extern "C" fn ReadFuzzySeperators_r(source: *mut source_t) -> *mut fu
     }
     //
     if founddefault == 0 {
-        source_warning(source, c"switch without default\n".as_ptr());
+        SourceWarning!(source, c"switch without default\n".as_ptr());
         fs = GetClearedMemory(std::mem::size_of::<fuzzyseperator_t>() as _) as *mut fuzzyseperator_t;
         (*fs).index = index;
         (*fs).value = MAX_INVENTORYVALUE;
@@ -292,7 +292,7 @@ pub unsafe extern "C" fn ReadWeightConfig(filename: *mut c_char) -> *mut weightc
     while PC_ReadToken(source, &mut token) != 0 {
         if streq(token.string.as_ptr(), c"weight") {
             if (*config).numweights >= MAX_WEIGHTS {
-                source_warning(source, c"too many fuzzy weights\n".as_ptr());
+                SourceWarning!(source, c"too many fuzzy weights\n".as_ptr());
                 break;
             }
             if PC_ExpectTokenType(source, TT_STRING, 0, &mut token) == 0 {
@@ -340,7 +340,7 @@ pub unsafe extern "C" fn ReadWeightConfig(filename: *mut c_char) -> *mut weightc
                 }
                 (*config).weights[(*config).numweights as usize].firstseperator = fs;
             } else {
-                source_error(source, c"invalid name %s\n".as_ptr(), token.string.as_ptr());
+                SourceError!(source, c"invalid name %s\n".as_ptr(), token.string.as_ptr());
                 FreeWeightConfig(config);
                 FreeSource(source);
                 return null_mut();
@@ -352,7 +352,7 @@ pub unsafe extern "C" fn ReadWeightConfig(filename: *mut c_char) -> *mut weightc
             }
             (*config).numweights += 1;
         } else {
-            source_error(source, c"invalid name %s\n".as_ptr(), token.string.as_ptr());
+            SourceError!(source, c"invalid name %s\n".as_ptr(), token.string.as_ptr());
             FreeWeightConfig(config);
             FreeSource(source);
             return null_mut();

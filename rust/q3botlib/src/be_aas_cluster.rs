@@ -16,10 +16,9 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
-use std::ffi::{c_char, c_int, c_ulong};
+use std::ffi::{c_int, c_ulong};
 
 use crate::l_libvar::LibVarGetValue;
-use crate::l_log::log_write;
 use crate::l_memory::{FreeMemory, GetClearedMemory};
 use crate::shared::*;
 use q3shared::c_ftoi;
@@ -27,10 +26,6 @@ use q3shared::c_ftoi;
 // defined in other botlib files
 use crate::be_aas_main::{aasworld};
 use crate::be_aas_reach::{AAS_AreaReachability};
-extern "C" {
-    /// be_aas_main.c
-    fn AAS_Error(fmt: *const c_char, ...);
-}
 
 const AAS_MAX_PORTALS: c_int = 65536;
 const AAS_MAX_PORTALINDEXSIZE: c_int = 65536;
@@ -98,7 +93,7 @@ pub unsafe extern "C" fn AAS_UpdatePortal(areanum: c_int, clusternum: c_int) -> 
     }
     //
     if portalnum == aasworld.numportals {
-        AAS_Error(c"no portal of area %d".as_ptr(), areanum);
+        AAS_Error!(c"no portal of area %d".as_ptr(), areanum);
         return qtrue;
     }
     //
@@ -120,11 +115,11 @@ pub unsafe extern "C" fn AAS_UpdatePortal(areanum: c_int, clusternum: c_int) -> 
     } else {
         //remove the cluster portal flag contents
         (*settings(areanum)).contents &= !AREACONTENTS_CLUSTERPORTAL;
-        log_write(c"portal area %d is seperating more than two clusters\r\n".as_ptr(), areanum);
+        Log_Write!(c"portal area %d is seperating more than two clusters\r\n".as_ptr(), areanum);
         return qfalse;
     }
     if aasworld.portalindexsize >= AAS_MAX_PORTALINDEXSIZE {
-        AAS_Error(c"AAS_MAX_PORTALINDEXSIZE".as_ptr());
+        AAS_Error!(c"AAS_MAX_PORTALINDEXSIZE".as_ptr());
         return qtrue;
     }
     //set the area cluster number to the negative portal number
@@ -141,7 +136,7 @@ pub unsafe extern "C" fn AAS_UpdatePortal(areanum: c_int, clusternum: c_int) -> 
 pub unsafe extern "C" fn AAS_FloodClusterAreas_r(areanum: c_int, clusternum: c_int) -> c_int {
     //
     if areanum <= 0 || areanum >= aasworld.numareas {
-        AAS_Error(c"AAS_FloodClusterAreas_r: areanum out of range".as_ptr());
+        AAS_Error!(c"AAS_FloodClusterAreas_r: areanum out of range".as_ptr());
         return qfalse;
     }
     //if the area is already part of a cluster
@@ -152,7 +147,7 @@ pub unsafe extern "C" fn AAS_FloodClusterAreas_r(areanum: c_int, clusternum: c_i
         //
         //there's a reachability going from one cluster to another only in one direction
         //
-        AAS_Error(
+        AAS_Error!(
             c"cluster %d touched cluster %d at area %d\r\n".as_ptr(),
             clusternum,
             (*settings(areanum)).cluster,
@@ -317,7 +312,7 @@ pub unsafe extern "C" fn AAS_FindClusters() -> c_int {
             continue;
         }
         if aasworld.numclusters >= AAS_MAX_CLUSTERS {
-            AAS_Error(c"AAS_MAX_CLUSTERS".as_ptr());
+            AAS_Error!(c"AAS_MAX_CLUSTERS".as_ptr());
             return qfalse;
         }
         let cluster = cluster_at(aasworld.numclusters);
@@ -345,7 +340,7 @@ pub unsafe extern "C" fn AAS_CreatePortals() {
         //if the area is a cluster portal
         if (*settings(i)).contents & AREACONTENTS_CLUSTERPORTAL != 0 {
             if aasworld.numportals >= AAS_MAX_PORTALS {
-                AAS_Error(c"AAS_MAX_PORTALS".as_ptr());
+                AAS_Error!(c"AAS_MAX_PORTALS".as_ptr());
                 return;
             }
             let portal = portal_at(aasworld.numportals);
@@ -445,7 +440,7 @@ pub unsafe extern "C" fn AAS_GetAdjacentAreasWithLessPresenceTypes_r(areanums: *
             //if the other area isn't already in the list
             if j == numareas {
                 if numareas >= MAX_PORTALAREAS as c_int {
-                    AAS_Error(c"MAX_PORTALAREAS".as_ptr());
+                    AAS_Error!(c"MAX_PORTALAREAS".as_ptr());
                     return numareas;
                 }
                 numareas = AAS_GetAdjacentAreasWithLessPresenceTypes_r(areanums, numareas, otherareanum);
@@ -613,7 +608,7 @@ pub unsafe extern "C" fn AAS_CheckAreaForPossiblePortals(areanum: c_int) -> c_in
         (*settings(areanums[i])).contents |= AREACONTENTS_CLUSTERPORTAL;
         //this area can be used as a route portal
         (*settings(areanums[i])).contents |= AREACONTENTS_ROUTEPORTAL;
-        log_write(c"possible portal: %d\r\n".as_ptr(), areanums[i]);
+        Log_Write!(c"possible portal: %d\r\n".as_ptr(), areanums[i]);
     }
     //
     numareas
@@ -634,12 +629,12 @@ pub unsafe extern "C" fn AAS_TestPortals() -> c_int {
         let portal = portal_at(i);
         if (*portal).frontcluster == 0 {
             (*settings((*portal).areanum)).contents &= !AREACONTENTS_CLUSTERPORTAL;
-            log_write(c"portal area %d has no front cluster\r\n".as_ptr(), (*portal).areanum);
+            Log_Write!(c"portal area %d has no front cluster\r\n".as_ptr(), (*portal).areanum);
             return qfalse;
         }
         if (*portal).backcluster == 0 {
             (*settings((*portal).areanum)).contents &= !AREACONTENTS_CLUSTERPORTAL;
-            log_write(c"portal area %d has no back cluster\r\n".as_ptr(), (*portal).areanum);
+            Log_Write!(c"portal area %d has no back cluster\r\n".as_ptr(), (*portal).areanum);
             return qfalse;
         }
     }
@@ -651,7 +646,7 @@ pub unsafe extern "C" fn AAS_CountForcedClusterPortals() {
     let mut num: c_int = 0;
     for i in 1..aasworld.numareas {
         if (*settings(i)).contents & AREACONTENTS_CLUSTERPORTAL != 0 {
-            log_write(c"area %d is a forced portal area\r\n".as_ptr(), i);
+            Log_Write!(c"area %d is a forced portal area\r\n".as_ptr(), i);
             num += 1;
         }
     }
@@ -747,7 +742,7 @@ pub unsafe extern "C" fn AAS_InitClustering() {
     aasworld.savefile = qtrue;
     //write the portal areas to the log file
     for i in 1..aasworld.numportals {
-        log_write(c"portal %d: area %d\r\n".as_ptr(), i, (*portal_at(i)).areanum);
+        Log_Write!(c"portal %d: area %d\r\n".as_ptr(), i, (*portal_at(i)).areanum);
     }
     // report cluster info
     bprint!(PRT_MESSAGE, "%6d portals created\n", aasworld.numportals);

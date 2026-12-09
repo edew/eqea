@@ -27,7 +27,6 @@ use std::ffi::{c_char, c_int, CStr};
 use std::mem::{offset_of, size_of};
 
 use crate::l_libvar::{LibVar, LibVarSet, LibVarString, LibVarValue};
-use crate::l_log::log_write;
 use crate::l_memory::{FreeMemory, GetClearedHunkMemory, GetClearedMemory};
 use crate::l_precomp::*;
 use crate::l_script::StripDoubleQuotes;
@@ -217,7 +216,7 @@ pub unsafe extern "C" fn LoadItemConfig(filename: *mut c_char) -> *mut itemconfi
     while PC_ReadToken(source, &mut token) != 0 {
         if strcmp(token.string.as_ptr(), c"iteminfo".as_ptr()) == 0 {
             if (*ic).numiteminfo >= max_iteminfo {
-                source_error(source, c"more than %d item info defined\n".as_ptr(), max_iteminfo);
+                SourceError!(source, c"more than %d item info defined\n".as_ptr(), max_iteminfo);
                 FreeMemory(ic as _);
                 FreeSource(source);
                 return null_mut();
@@ -239,7 +238,7 @@ pub unsafe extern "C" fn LoadItemConfig(filename: *mut c_char) -> *mut itemconfi
             (*ii).number = (*ic).numiteminfo;
             (*ic).numiteminfo += 1;
         } else {
-            source_error(source, c"unknown definition %s\n".as_ptr(), token.string.as_ptr());
+            SourceError!(source, c"unknown definition %s\n".as_ptr(), token.string.as_ptr());
             FreeMemory(ic as _);
             FreeSource(source);
             return null_mut();
@@ -264,7 +263,7 @@ pub unsafe extern "C" fn ItemWeightIndex(iwc: *mut weightconfig_t, ic: *mut item
         let ii = (*ic).iteminfo.add(i as usize);
         *index.add(i as usize) = FindFuzzyWeight(iwc, (*ii).classname.as_mut_ptr());
         if *index.add(i as usize) < 0 {
-            log_write(c"item info %d \"%s\" has no fuzzy weight\r\n".as_ptr(), i, (*ii).classname.as_ptr());
+            Log_Write!(c"item info %d \"%s\" has no fuzzy weight\r\n".as_ptr(), i, (*ii).classname.as_ptr());
         }
     }
     index
@@ -445,7 +444,7 @@ pub unsafe extern "C" fn BotInitLevelItems() {
         let ii = (*ic).iteminfo.add(i as usize);
         //ic->iteminfo[i].modelindex = AAS_IndexFromModel(ic->iteminfo[i].model);
         if (*ii).modelindex == 0 {
-            log_write(c"item %s has modelindex 0".as_ptr(), (*ii).classname.as_ptr());
+            Log_Write!(c"item %s has modelindex 0".as_ptr(), (*ii).classname.as_ptr());
         }
     }
 
@@ -468,7 +467,7 @@ pub unsafe extern "C" fn BotInitLevelItems() {
             i += 1;
         }
         if i >= (*ic).numiteminfo {
-            log_write(c"entity %s unknown item\r\n".as_ptr(), classname.as_ptr());
+            Log_Write!(c"entity %s unknown item\r\n".as_ptr(), classname.as_ptr());
             continue;
         }
         let ii = (*ic).iteminfo.add(i as usize);
@@ -498,7 +497,7 @@ pub unsafe extern "C" fn BotInitLevelItems() {
                     //if the item is not reachable from a jumppad
                     goalareanum =
                         AAS_BestReachableFromJumpPadArea(origin.as_mut_ptr(), (*ii).mins.as_mut_ptr(), (*ii).maxs.as_mut_ptr());
-                    log_write(c"item %s reachable from jumppad area %d\r\n".as_ptr(), (*ii).classname.as_ptr(), goalareanum);
+                    Log_Write!(c"item %s reachable from jumppad area %d\r\n".as_ptr(), (*ii).classname.as_ptr(), goalareanum);
                     //botimport.Print(PRT_MESSAGE, "item %s reachable from jumppad area %d\r\n", ic->iteminfo[i].classname, goalareanum);
                     if goalareanum == 0 {
                         continue;
@@ -624,7 +623,7 @@ pub unsafe extern "C" fn BotDumpAvoidGoals(goalstate: c_int) {
     for i in 0..MAX_AVOIDGOALS as usize {
         if (*gs).avoidgoaltimes[i] >= AAS_Time() {
             BotGoalName((*gs).avoidgoals[i], name.as_mut_ptr(), 32);
-            log_write(
+            Log_Write!(
                 c"avoid goal %s, number %d for %f seconds".as_ptr(),
                 name.as_ptr(),
                 (*gs).avoidgoals[i],
@@ -999,7 +998,7 @@ pub unsafe extern "C" fn BotDumpGoalStack(goalstate: c_int) {
     let mut i = 1;
     while i <= (*gs).goalstacktop {
         BotGoalName((*gs).goalstack[i as usize].number, name.as_mut_ptr(), 32);
-        log_write(c"%d: %s".as_ptr(), i, name.as_ptr());
+        Log_Write!(c"%d: %s".as_ptr(), i, name.as_ptr());
         i += 1;
     }
 }

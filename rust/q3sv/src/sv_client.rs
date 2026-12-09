@@ -545,7 +545,7 @@ pub unsafe extern "C" fn SV_DropClient(drop: *mut client_t, reason: *const c_cha
     SV_CloseDownload(drop);
 
     // tell everyone why they got dropped
-    SV_SendServerCommand(null_mut(), c!("print \"%s^7 %s\n\""), (*drop).name.as_ptr(), reason);
+    SV_SendServerCommand!(null_mut(), c!("print \"%s^7 %s\n\""), (*drop).name.as_ptr(), reason);
 
     Com_DPrintf(c!("Going to CS_ZOMBIE for %s\n"), (*drop).name.as_ptr());
     (*drop).state = CS_ZOMBIE; // become free in a few seconds
@@ -560,7 +560,7 @@ pub unsafe extern "C" fn SV_DropClient(drop: *mut client_t, reason: *const c_cha
     VM_Call(gvm, GAME_CLIENT_DISCONNECT as c_int, client_num(drop));
 
     // add the disconnect command
-    SV_SendServerCommand(drop, c!("disconnect \"%s\""), reason);
+    SV_SendServerCommand!(drop, c!("disconnect \"%s\""), reason);
 
     if (*drop).netchan.remoteAddress.type_ == NA_BOT {
         SV_BotFreeClient(client_num(drop));

@@ -10,7 +10,6 @@ use std::ffi::{c_char, c_int};
 
 use crate::l_libvar::LibVarValue;
 use crate::shared::*;
-use q3shared::VaList;
 
 const MAX_LOGFILENAMESIZE: usize = 1024;
 
@@ -66,17 +65,8 @@ pub unsafe extern "C" fn Log_Shutdown() {
     }
 }
 
-unsafe extern "C" fn log_write_v(fmt: *mut c_char, ap: VaList) {
-    if logfile.fp.is_null() {
-        return;
-    }
-    vfprintf(logfile.fp, fmt, ap);
-    fflush(logfile.fp);
-}
-q3shared::variadic!(Log_Write / 1 => log_write_v);
-
-extern "C" {
-    /// The variadic entry point above, for Rust callers.
-    #[link_name = "Log_Write"]
-    pub fn log_write(fmt: *const c_char, ...);
+/// The open log file or null, for `Log_Write!`.
+#[doc(hidden)]
+pub unsafe fn log_fp() -> *mut FILE {
+    logfile.fp
 }

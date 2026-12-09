@@ -37,7 +37,6 @@ extern "C" {
     pub fn fclose(f: *mut FILE) -> c_int;
     pub fn fflush(f: *mut FILE) -> c_int;
     pub fn fprintf(f: *mut FILE, fmt: *const c_char, ...) -> c_int;
-    pub fn vfprintf(f: *mut FILE, fmt: *const c_char, ap: q3shared::VaList) -> c_int;
 }
 
 /// A C string literal as `*mut c_char`, for the C's `char *` parameters.
@@ -46,6 +45,65 @@ macro_rules! cs {
     ($s:literal) => {
         concat!($s, "\0").as_ptr() as *mut std::ffi::c_char
     };
+}
+
+/// The C's `char text[N]; vsnprintf(text, N, fmt, ap)` at the caller's
+/// own arguments: libc's `snprintf` into an `N`-byte buffer, which is the
+/// value (a C string, cut at `N - 1` bytes).
+macro_rules! cformat {
+    ($n:expr, $fmt:expr $(, $a:expr)* $(,)?) => {{
+        let mut buf = [0 as std::ffi::c_char; $n];
+        $crate::shared::snprintf(buf.as_mut_ptr(), buf.len(), $fmt $(, $a)*);
+        buf
+    }};
+}
+
+/// be_aas_main.c's `AAS_Error(fmt, ...)`
+macro_rules! AAS_Error {
+    ($fmt:expr $(, $a:expr)* $(,)?) => {
+        $crate::be_aas_main::aas_error(cformat!(1024, $fmt $(, $a)*).as_ptr())
+    };
+}
+
+/// l_script.c's `ScriptError(script, fmt, ...)`
+macro_rules! ScriptError {
+    ($script:expr, $fmt:expr $(, $a:expr)* $(,)?) => {
+        $crate::l_script::script_error($script, cformat!(1024, $fmt $(, $a)*).as_ptr())
+    };
+}
+
+/// l_script.c's `ScriptWarning(script, fmt, ...)`
+macro_rules! ScriptWarning {
+    ($script:expr, $fmt:expr $(, $a:expr)* $(,)?) => {
+        $crate::l_script::script_warning($script, cformat!(1024, $fmt $(, $a)*).as_ptr())
+    };
+}
+
+/// l_precomp.c's `SourceError(source, fmt, ...)`
+macro_rules! SourceError {
+    ($source:expr, $fmt:expr $(, $a:expr)* $(,)?) => {
+        $crate::l_precomp::source_error($source, cformat!(1024, $fmt $(, $a)*).as_ptr())
+    };
+}
+
+/// l_precomp.c's `SourceWarning(source, fmt, ...)`
+macro_rules! SourceWarning {
+    ($source:expr, $fmt:expr $(, $a:expr)* $(,)?) => {
+        $crate::l_precomp::source_warning($source, cformat!(1024, $fmt $(, $a)*).as_ptr())
+    };
+}
+
+/// l_log.c's `Log_Write(fmt, ...)`: `vfprintf` to the open log, then a
+/// flush (no length bound, so `fprintf` itself, not a buffer).
+#[macro_export]
+macro_rules! Log_Write {
+    ($fmt:expr $(, $a:expr)* $(,)?) => {{
+        let fp = $crate::l_log::log_fp();
+        if !fp.is_null() {
+            $crate::shared::fprintf(fp, $fmt $(, $a)*);
+            $crate::shared::fflush(fp);
+        }
+    }};
 }
 
 /// `botimport.Print(type, fmt, ...)`

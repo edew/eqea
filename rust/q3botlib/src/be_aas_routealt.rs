@@ -7,7 +7,6 @@
 use std::ffi::{c_int, c_ushort, c_void};
 use std::mem::size_of;
 
-use crate::l_log::log_write;
 use crate::l_memory::{FreeMemory, GetMemory};
 use crate::shared::*;
 
@@ -116,7 +115,7 @@ pub unsafe extern "C" fn AAS_AlternativeRouteGoals(
         m.valid = qtrue;
         m.starttime = starttime as c_ushort;
         m.goaltime = goaltime as c_ushort;
-        log_write(c"%d midrange area %d".as_ptr(), nummidrangeareas, i);
+        Log_Write!(c"%d midrange area %d".as_ptr(), nummidrangeareas, i);
         nummidrangeareas += 1;
     }
     //

@@ -328,7 +328,7 @@ pub unsafe extern "C" fn SV_Kick_f() {
         return;
     }
     if (*cl).netchan.remoteAddress.type_ == NA_LOOPBACK {
-        SV_SendServerCommand(null_mut(), c!("print \"%s\""), c!("Cannot kick host player\n"));
+        SV_SendServerCommand!(null_mut(), c!("print \"%s\""), c!("Cannot kick host player\n"));
         return;
     }
 
@@ -395,7 +395,7 @@ pub unsafe extern "C" fn SV_Ban_f() {
     }
 
     if (*cl).netchan.remoteAddress.type_ == NA_LOOPBACK {
-        SV_SendServerCommand(null_mut(), c!("print \"%s\""), c!("Cannot kick host player\n"));
+        SV_SendServerCommand!(null_mut(), c!("print \"%s\""), c!("Cannot kick host player\n"));
         return;
     }
 
@@ -421,7 +421,7 @@ pub unsafe extern "C" fn SV_BanNum_f() {
         return;
     }
     if (*cl).netchan.remoteAddress.type_ == NA_LOOPBACK {
-        SV_SendServerCommand(null_mut(), c!("print \"%s\""), c!("Cannot kick host player\n"));
+        SV_SendServerCommand!(null_mut(), c!("print \"%s\""), c!("Cannot kick host player\n"));
         return;
     }
 
@@ -446,7 +446,7 @@ pub unsafe extern "C" fn SV_KickNum_f() {
         return;
     }
     if (*cl).netchan.remoteAddress.type_ == NA_LOOPBACK {
-        SV_SendServerCommand(null_mut(), c!("print \"%s\""), c!("Cannot kick host player\n"));
+        SV_SendServerCommand!(null_mut(), c!("print \"%s\""), c!("Cannot kick host player\n"));
         return;
     }
 
@@ -535,7 +535,7 @@ pub unsafe extern "C" fn SV_ConSay_f() {
 
     Q_strcat(text.as_mut_ptr(), text.len() as c_int, p);
 
-    SV_SendServerCommand(null_mut(), c!("chat \"%s\n\""), text.as_ptr());
+    SV_SendServerCommand!(null_mut(), c!("chat \"%s\n\""), text.as_ptr());
 }
 
 /// Also called by SV_DropClient, SV_DirectConnect, and SV_SpawnServer

@@ -18,9 +18,8 @@ use std::ffi::{c_char, c_int};
 use std::ptr::{addr_of_mut, null_mut};
 
 use q3shared::c;
-use q3shared::libc::{sscanf, strcmp, strcpy, strlen, strncmp, strstr, vsnprintf};
+use q3shared::libc::{sscanf, strcmp, strcpy, strlen, strncmp, strstr};
 use q3shared::q_shared::{Info_SetValueForKey, Info_ValueForKey, Q_stricmp, Q_strcat, Q_strncmp, Q_strncpyz, ShortSwap};
-use q3shared::variadic::VaList;
 use qcommon::cmd::{Cbuf_AddText, Cmd_Argv, Cmd_Cmd, Cmd_ExecuteString, Cmd_TokenizeString};
 use qcommon::common::{
     cl_paused, com_dedicated, com_speeds, com_sv_running, sv_paused, time_game, Com_BeginRedirect, Com_DPrintf,
@@ -194,12 +193,10 @@ pub unsafe extern "C" fn SV_AddServerCommand(client: *mut client_t, cmd: *const 
 /// Sends a reliable command string to be interpreted by
 /// the client game module: "cp", "print", "chat", etc
 /// A NULL client will broadcast to all clients
-unsafe extern "C" fn sv_send_server_command_v(cl: *mut client_t, fmt: *const c_char, argptr: VaList) {
-    let mut message = [0u8; MAX_MSGLEN as usize];
-
-    vsnprintf(message.as_mut_ptr() as *mut c_char, message.len(), fmt, argptr);
-    let message = message.as_mut_ptr() as *mut c_char;
-
+///
+/// This is the C's function after its `vsnprintf`: `SV_SendServerCommand!`
+/// (lib.rs) formats the command and calls it.
+pub unsafe fn sv_send_server_command(cl: *mut client_t, message: *mut c_char) {
     if !cl.is_null() {
         SV_AddServerCommand(cl, message);
         return;
@@ -218,14 +215,6 @@ unsafe extern "C" fn sv_send_server_command_v(cl: *mut client_t, fmt: *const c_c
         }
         client = client.add(1);
     }
-}
-
-mod entry {
-    q3shared::variadic!(SV_SendServerCommand / 2 => super::sv_send_server_command_v);
-}
-
-extern "C" {
-    pub fn SV_SendServerCommand(cl: *mut client_t, fmt: *const c_char, ...);
 }
 
 /*

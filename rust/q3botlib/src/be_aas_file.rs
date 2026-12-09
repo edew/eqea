@@ -27,9 +27,6 @@ const AASID: c_int = ((b'S' as c_int) << 24) + ((b'A' as c_int) << 16) + ((b'A' 
 
 // defined in other botlib files
 use crate::be_aas_main::{aasworld};
-extern "C" {
-    fn AAS_Error(fmt: *const c_char, ...);
-}
 
 /// LittleLong & co. are empty macros on Linux: every assignment of the C's
 /// is `x = x`.
@@ -87,7 +84,7 @@ pub unsafe extern "C" fn AAS_LoadAASLump(
     if offset != *lastoffset {
         bprint!(PRT_WARNING, "AAS file not sequentially read\n");
         if (botimport.FS_Seek.unwrap())(fp, offset as _, FS_SEEK_SET) != 0 {
-            AAS_Error(c"can't seek to aas lump\n".as_ptr());
+            AAS_Error!(c"can't seek to aas lump\n".as_ptr());
             AAS_DumpAASData();
             (botimport.FS_FCloseFile.unwrap())(fp);
             return null_mut();
@@ -128,7 +125,7 @@ pub unsafe extern "C" fn AAS_LoadAASFile(filename: *mut c_char) -> c_int {
     //open the file
     (botimport.FS_FOpenFile.unwrap())(filename, &mut fp, FS_READ);
     if fp == 0 {
-        AAS_Error(c"can't open %s\n".as_ptr(), filename);
+        AAS_Error!(c"can't open %s\n".as_ptr(), filename);
         return BLERR_CANNOTOPENAASFILE;
     }
     //read the header
@@ -136,14 +133,14 @@ pub unsafe extern "C" fn AAS_LoadAASFile(filename: *mut c_char) -> c_int {
     let mut lastoffset = size_of::<aas_header_t>() as c_int;
     //check header identification
     if header.ident != AASID {
-        AAS_Error(c"%s is not an AAS file\n".as_ptr(), filename);
+        AAS_Error!(c"%s is not an AAS file\n".as_ptr(), filename);
         (botimport.FS_FCloseFile.unwrap())(fp);
         return BLERR_WRONGAASFILEID;
     }
     //check the version
     //
     if header.version != AASVERSION_OLD && header.version != AASVERSION {
-        AAS_Error(c"aas file %s is version %i, not %i\n".as_ptr(), filename, header.version, AASVERSION);
+        AAS_Error!(c"aas file %s is version %i, not %i\n".as_ptr(), filename, header.version, AASVERSION);
         (botimport.FS_FCloseFile.unwrap())(fp);
         return BLERR_WRONGAASFILEVERSION;
     }
@@ -154,7 +151,7 @@ pub unsafe extern "C" fn AAS_LoadAASFile(filename: *mut c_char) -> c_int {
     //
     aasworld.bspchecksum = atoi(LibVarGetString(cs!("sv_mapChecksum")));
     if header.bspchecksum != aasworld.bspchecksum {
-        AAS_Error(c"aas file %s is out of date\n".as_ptr(), filename);
+        AAS_Error!(c"aas file %s is out of date\n".as_ptr(), filename);
         (botimport.FS_FCloseFile.unwrap())(fp);
         return BLERR_WRONGAASFILEVERSION;
     }

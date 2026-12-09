@@ -58,7 +58,6 @@ use std::ffi::{c_char, c_int, c_long, c_ulong, c_void, CStr};
 use std::mem::{offset_of, size_of, zeroed};
 
 use crate::l_libvar::{LibVarGetValue, LibVarString, LibVarValue};
-use crate::l_log::log_write;
 use crate::l_memory::{FreeMemory, GetClearedHunkMemory, GetClearedMemory};
 use crate::l_precomp::*;
 use crate::l_script::StripDoubleQuotes;
@@ -536,7 +535,7 @@ pub unsafe extern "C" fn BotLoadSynonyms(filename: *mut c_char) -> *mut bot_syno
                 contextstack[contextlevel as usize] = token.intvalue;
                 contextlevel += 1;
                 if contextlevel >= 32 {
-                    source_error(source, c"more than 32 context levels".as_ptr());
+                    SourceError!(source, c"more than 32 context levels".as_ptr());
                     FreeSource(source);
                     return null_mut();
                 }
@@ -548,7 +547,7 @@ pub unsafe extern "C" fn BotLoadSynonyms(filename: *mut c_char) -> *mut bot_syno
                 if streq(token.string.as_ptr(), c"}") {
                     contextlevel -= 1;
                     if contextlevel < 0 {
-                        source_error(source, c"too many }".as_ptr());
+                        SourceError!(source, c"too many }".as_ptr());
                         FreeSource(source);
                         return null_mut();
                     }
@@ -579,7 +578,7 @@ pub unsafe extern "C" fn BotLoadSynonyms(filename: *mut c_char) -> *mut bot_syno
                         }
                         StripDoubleQuotes(token.string.as_mut_ptr());
                         if strlen(token.string.as_ptr()) == 0 {
-                            source_error(source, c"empty string".as_ptr(), token.string.as_ptr());
+                            SourceError!(source, c"empty string".as_ptr(), token.string.as_ptr());
                             FreeSource(source);
                             return null_mut();
                         }
@@ -619,12 +618,12 @@ pub unsafe extern "C" fn BotLoadSynonyms(filename: *mut c_char) -> *mut bot_syno
                         }
                     }
                     if numsynonyms < 2 {
-                        source_error(source, c"synonym must have at least two entries\n".as_ptr());
+                        SourceError!(source, c"synonym must have at least two entries\n".as_ptr());
                         FreeSource(source);
                         return null_mut();
                     }
                 } else {
-                    source_error(source, c"unexpected %s".as_ptr(), token.string.as_ptr());
+                    SourceError!(source, c"unexpected %s".as_ptr(), token.string.as_ptr());
                     FreeSource(source);
                     return null_mut();
                 }
@@ -633,7 +632,7 @@ pub unsafe extern "C" fn BotLoadSynonyms(filename: *mut c_char) -> *mut bot_syno
         //
         // the C reports this after FreeSource, from the freed source
         if contextlevel > 0 {
-            source_error(source, c"missing }".as_ptr());
+            SourceError!(source, c"missing }".as_ptr());
             FreeSource(source);
             return null_mut();
         }
@@ -776,7 +775,7 @@ pub unsafe extern "C" fn BotLoadChatMessage(source: *mut source_t, chatmessagest
         if token.type_ == TT_STRING {
             StripDoubleQuotes(token.string.as_mut_ptr());
             if strlen(ptr) + strlen(token.string.as_ptr()) + 1 > MSG_SIZE {
-                source_error(source, c"chat message too long\n".as_ptr());
+                SourceError!(source, c"chat message too long\n".as_ptr());
                 return qfalse;
             }
             strcat(ptr, token.string.as_ptr());
@@ -784,7 +783,7 @@ pub unsafe extern "C" fn BotLoadChatMessage(source: *mut source_t, chatmessagest
         //variable string
         else if token.type_ == TT_NUMBER && (token.subtype & TT_INTEGER) != 0 {
             if strlen(ptr) + 7 > MSG_SIZE {
-                source_error(source, c"chat message too long\n".as_ptr());
+                SourceError!(source, c"chat message too long\n".as_ptr());
                 return qfalse;
             }
             sprintf(
@@ -798,7 +797,7 @@ pub unsafe extern "C" fn BotLoadChatMessage(source: *mut source_t, chatmessagest
         //random string
         else if token.type_ == TT_NAME {
             if strlen(ptr) + 7 > MSG_SIZE {
-                source_error(source, c"chat message too long\n".as_ptr());
+                SourceError!(source, c"chat message too long\n".as_ptr());
                 return qfalse;
             }
             sprintf(
@@ -809,7 +808,7 @@ pub unsafe extern "C" fn BotLoadChatMessage(source: *mut source_t, chatmessagest
                 ESCAPE_CHAR as c_int,
             );
         } else {
-            source_error(source, c"unknown message component %s\n".as_ptr(), token.string.as_ptr());
+            SourceError!(source, c"unknown message component %s\n".as_ptr(), token.string.as_ptr());
             return qfalse;
         }
         if PC_CheckTokenString(source, cs!(";")) != 0 {
@@ -856,7 +855,7 @@ pub unsafe extern "C" fn BotLoadRandomStrings(filename: *mut c_char) -> *mut bot
         //
         while PC_ReadToken(source, &mut token) != 0 {
             if token.type_ != TT_NAME {
-                source_error(source, c"unknown random %s".as_ptr(), token.string.as_ptr());
+                SourceError!(source, c"unknown random %s".as_ptr(), token.string.as_ptr());
                 FreeSource(source);
                 return null_mut();
             }
@@ -965,13 +964,13 @@ pub unsafe extern "C" fn BotLoadMatchPieces(source: *mut source_t, endtoken: *mu
         if token.type_ == TT_NUMBER && (token.subtype & TT_INTEGER) != 0 {
             // (token.intvalue < 0 is never true: it is unsigned)
             if token.intvalue >= MAX_MATCHVARIABLES as c_ulong {
-                source_error(source, c"can't have more than %d match variables\n".as_ptr(), MAX_MATCHVARIABLES);
+                SourceError!(source, c"can't have more than %d match variables\n".as_ptr(), MAX_MATCHVARIABLES);
                 FreeSource(source);
                 BotFreeMatchPieces(firstpiece);
                 return null_mut();
             }
             if lastwasvariable != 0 {
-                source_error(source, c"not allowed to have adjacent variables\n".as_ptr());
+                SourceError!(source, c"not allowed to have adjacent variables\n".as_ptr());
                 FreeSource(source);
                 BotFreeMatchPieces(firstpiece);
                 return null_mut();
@@ -1036,7 +1035,7 @@ pub unsafe extern "C" fn BotLoadMatchPieces(source: *mut source_t, endtoken: *mu
                 lastwasvariable = qfalse;
             }
         } else {
-            source_error(source, c"invalid token %s\n".as_ptr(), token.string.as_ptr());
+            SourceError!(source, c"invalid token %s\n".as_ptr(), token.string.as_ptr());
             FreeSource(source);
             BotFreeMatchPieces(firstpiece);
             return null_mut();
@@ -1079,7 +1078,7 @@ pub unsafe extern "C" fn BotLoadMatchTemplates(matchfile: *mut c_char) -> *mut b
 
     while PC_ReadToken(source, &mut token) != 0 {
         if token.type_ != TT_NUMBER || (token.subtype & TT_INTEGER) == 0 {
-            source_error(source, c"expected integer, found %s\n".as_ptr(), token.string.as_ptr());
+            SourceError!(source, c"expected integer, found %s\n".as_ptr(), token.string.as_ptr());
             BotFreeMatchTemplates(matches);
             FreeSource(source);
             return null_mut();
@@ -1320,7 +1319,7 @@ pub unsafe extern "C" fn BotCheckChatMessageIntegrety(
                     if RandomString(temp.as_mut_ptr()).is_null()
                         && BotFindStringInList(stringlist, temp.as_mut_ptr()).is_null()
                     {
-                        log_write(c"%s = {\"%s\"} //MISSING RANDOM\r\n".as_ptr(), temp.as_ptr(), temp.as_ptr());
+                        Log_Write!(c"%s = {\"%s\"} //MISSING RANDOM\r\n".as_ptr(), temp.as_ptr(), temp.as_ptr());
                         let s = GetClearedMemory((size_of::<bot_stringlist_t>() + strlen(temp.as_ptr()) + 1) as c_ulong)
                             as *mut bot_stringlist_t;
                         (*s).string = (s as *mut c_char).add(size_of::<bot_stringlist_t>());
@@ -1458,7 +1457,7 @@ pub unsafe extern "C" fn BotCheckValidReplyChatKeySet(source: *mut source_t, key
                         m = (*m).next;
                     }
                     if m.is_null() {
-                        source_warning(
+                        SourceWarning!(
                             source,
                             c"one of the match templates does not leave space for the key %s with the & prefix".as_ptr(),
                             (*key).string,
@@ -1474,7 +1473,7 @@ pub unsafe extern "C" fn BotCheckValidReplyChatKeySet(source: *mut source_t, key
                 if key2 != key && (*key2).flags & RCKFL_NOT == 0 {
                     if (*key2).flags & RCKFL_STRING != 0 {
                         if StringContains((*key2).string, (*key).string, qfalse) != -1 {
-                            source_warning(
+                            SourceWarning!(
                                 source,
                                 c"the key %s with prefix ! is inside the key %s".as_ptr(),
                                 (*key).string,
@@ -1488,7 +1487,7 @@ pub unsafe extern "C" fn BotCheckValidReplyChatKeySet(source: *mut source_t, key
                                 ms = (*m).firststring;
                                 while !ms.is_null() {
                                     if StringContains((*ms).string, (*key).string, qfalse) != -1 {
-                                        source_warning(
+                                        SourceWarning!(
                                             source,
                                             c"the key %s with prefix ! is inside the match template string %s"
                                                 .as_ptr(),
@@ -1509,10 +1508,10 @@ pub unsafe extern "C" fn BotCheckValidReplyChatKeySet(source: *mut source_t, key
         key = (*key).next;
     }
     if allprefixed != 0 {
-        source_warning(source, c"all keys have a & or ! prefix".as_ptr());
+        SourceWarning!(source, c"all keys have a & or ! prefix".as_ptr());
     }
     if hasvariableskey != 0 && hasstringkey != 0 {
-        source_warning(
+        SourceWarning!(
             source,
             c"variables from the match template(s) could be invalid when outputting one of the chat messages".as_ptr(),
         );
@@ -1539,7 +1538,7 @@ pub unsafe extern "C" fn BotLoadReplyChat(filename: *mut c_char) -> *mut bot_rep
     //
     while PC_ReadToken(source, &mut token) != 0 {
         if !streq(token.string.as_ptr(), c"[") {
-            source_error(source, c"expected [, found %s".as_ptr(), token.string.as_ptr());
+            SourceError!(source, c"expected [, found %s".as_ptr(), token.string.as_ptr());
             BotFreeReplyChat(replychatlist);
             FreeSource(source);
             return null_mut();
@@ -1731,7 +1730,7 @@ pub unsafe extern "C" fn BotLoadInitialChat(chatfile: *mut c_char, chatname: *mu
                             break;
                         }
                         if !streq(token.string.as_ptr(), c"type") {
-                            source_error(source, c"expected type found %s\n".as_ptr(), token.string.as_ptr());
+                            SourceError!(source, c"expected type found %s\n".as_ptr(), token.string.as_ptr());
                             FreeSource(source);
                             return null_mut();
                         }
@@ -1796,7 +1795,7 @@ pub unsafe extern "C" fn BotLoadInitialChat(chatfile: *mut c_char, chatname: *mu
                     }
                 }
             } else {
-                source_error(source, c"unknown definition %s\n".as_ptr(), token.string.as_ptr());
+                SourceError!(source, c"unknown definition %s\n".as_ptr(), token.string.as_ptr());
                 FreeSource(source);
                 return null_mut();
             }

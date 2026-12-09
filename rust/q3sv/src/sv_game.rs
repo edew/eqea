@@ -47,7 +47,7 @@ use crate::sv_bot::{
 };
 use crate::sv_client::{SV_ClientThink, SV_DropClient};
 use crate::sv_init::{SV_GetConfigstring, SV_GetUserinfo, SV_SetConfigstring, SV_SetUserinfo};
-use crate::sv_main::{gvm, sv, sv_maxclients, svs, SV_SendServerCommand};
+use crate::sv_main::{gvm, sv, sv_maxclients, svs};
 use crate::sv_world::{SV_AreaEntities, SV_ClipHandleForEntity, SV_LinkEntity, SV_PointContents, SV_Trace, SV_UnlinkEntity};
 use crate::types::*;
 
@@ -84,12 +84,12 @@ pub unsafe extern "C" fn SV_GEntityForSvEntity(svEnt: *mut svEntity_t) -> *mut s
 #[no_mangle]
 pub unsafe extern "C" fn SV_GameSendServerCommand(clientNum: c_int, text: *const c_char) {
     if clientNum == -1 {
-        SV_SendServerCommand(null_mut(), c!("%s"), text);
+        SV_SendServerCommand!(null_mut(), c!("%s"), text);
     } else {
         if clientNum < 0 || clientNum >= (*sv_maxclients).integer {
             return;
         }
-        SV_SendServerCommand(svs.clients.offset(clientNum as isize), c!("%s"), text);
+        SV_SendServerCommand!(svs.clients.offset(clientNum as isize), c!("%s"), text);
     }
 }
 
