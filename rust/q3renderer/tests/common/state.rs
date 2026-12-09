@@ -48,6 +48,8 @@ extern "C" {
     pub fn ref_GL_TextureMode(s: *const c_char);
     pub fn ref_SaveJPG(name: *mut c_char, quality: c_int, w: c_int, h: c_int, buffer: *mut u8);
 
+    static mut ref_backEndData: [*mut backEndData_t; 2];
+
     fn ref_RB_StageIteratorGeneric();
     fn ref_RB_StageIteratorSky();
     fn ref_RB_StageIteratorVertexLitTexture();
@@ -395,6 +397,29 @@ fn diff_words(a: &[u8], b: &[u8], ra: &Side, rb: &Side, max: usize) -> Vec<(usiz
     out
 }
 
+/// The hunk offsets of the render command list's unused tail
+/// (`cmds[used..]` of backEndData[0]), when both sides have it at the same
+/// offset.
+unsafe fn dead_commands(r: &Side, c: &Side) -> Option<(usize, usize)> {
+    let at = |p: *mut backEndData_t, s: &Side| -> Option<(usize, usize)> {
+        let p = p as usize;
+        if p == 0 || p < s.hunk || p >= s.hunk + s.used {
+            return None;
+        }
+        let cmds = p + std::mem::offset_of!(backEndData_t, commands) + std::mem::offset_of!(renderCommandList_t, cmds);
+        let used = (*(p as *const backEndData_t)).commands.used.max(0) as usize;
+        Some((cmds - s.hunk, used))
+    };
+    let (ro, ru) = at(q3renderer::tr_backend::backEndData[0], r)?;
+    let (co, cu) = at(ref_backEndData[0], c)?;
+    if ro != co {
+        return None;
+    }
+    let len = std::mem::size_of::<[byte; 262144]>();
+    // from an 8-byte boundary, so the words around it are still compared
+    Some(((ro + ru.max(cu) + 7) & !7, ro + len))
+}
+
 unsafe fn slice<'a>(p: usize, n: usize) -> &'a [u8] {
     if n == 0 {
         &[]
@@ -440,7 +465,17 @@ pub fn state_differences() -> Vec<String> {
     }
     unsafe {
         let n = r.used.min(c.used);
-        for (o, x, y) in diff_words(slice(r.hunk, n), slice(c.hunk, n), &r, &c, 12) {
+        // the render command list past its used bytes is dead: written
+        // before it is read, and R_IssueRenderCommands empties it each
+        // frame. What a frame left there (half a pointer under a shorter
+        // command's padding) differs between the sides' address spaces.
+        let (skip_from, skip_to) = dead_commands(&r, &c).unwrap_or((n, n));
+        let (a, b) = (skip_from.min(n), skip_to.min(n));
+        let mut diffs = diff_words(slice(r.hunk, a), slice(c.hunk, a), &r, &c, 12);
+        diffs.extend(
+            diff_words(slice(r.hunk + b, n - b), slice(c.hunk + b, n - b), &r, &c, 12).into_iter().map(|(o, x, y)| (o + b, x, y)),
+        );
+        for (o, x, y) in diffs.into_iter().take(12) {
             report.push(format!("{}: Rust {x:016x}, C {y:016x}", describe(&regs, o)));
         }
         let ts = std::mem::size_of::<trGlobals_t>();
