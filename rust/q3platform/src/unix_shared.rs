@@ -23,7 +23,7 @@ extern "C" {
 //=============================================================================
 
 // Used to determine where to store user-specific files
-pub static mut homePath: [c_char; MAX_OSPATH] = [0; MAX_OSPATH];
+pub static mut homePath: [c_char; MAX_OSPATH as usize] = [0; MAX_OSPATH as usize];
 
 /* base time in seconds, that's our origin
    timeval:tv_sec is an int:
@@ -87,9 +87,9 @@ pub unsafe fn Sys_ListFilteredFiles(
     list: *mut *mut c_char,
     numfiles: *mut c_int,
 ) {
-    let mut search = [0 as c_char; MAX_OSPATH];
-    let mut newsubdirs = [0 as c_char; MAX_OSPATH];
-    let mut filename = [0 as c_char; MAX_OSPATH];
+    let mut search = [0 as c_char; MAX_OSPATH as usize];
+    let mut newsubdirs = [0 as c_char; MAX_OSPATH as usize];
+    let mut filename = [0 as c_char; MAX_OSPATH as usize];
     let mut st: libc::stat = std::mem::zeroed();
 
     if *numfiles >= MAX_FOUND_FILES - 1 {
@@ -152,7 +152,7 @@ pub unsafe extern "C" fn Sys_ListFiles(
     wantsubs: c_int,
 ) -> *mut *mut c_char {
     let mut dironly = wantsubs;
-    let mut search = [0 as c_char; MAX_OSPATH];
+    let mut search = [0 as c_char; MAX_OSPATH as usize];
     let mut nfiles: c_int;
     let listCopy: *mut *mut c_char;
     let mut list: [*mut c_char; MAX_FOUND_FILES as usize] = [null_mut(); MAX_FOUND_FILES as usize];
@@ -266,14 +266,14 @@ pub unsafe extern "C" fn Sys_FreeFileList(list: *mut *mut c_char) {
     Z_Free(list as *mut c_void);
 }
 
-static mut cwd: [c_char; MAX_OSPATH] = [0; MAX_OSPATH];
+static mut cwd: [c_char; MAX_OSPATH as usize] = [0; MAX_OSPATH as usize];
 
 #[no_mangle]
 pub unsafe extern "C" fn Sys_Cwd() -> *mut c_char {
     let cwd_ = addr_of_mut!(cwd) as *mut c_char;
 
-    libc::getcwd(cwd_, MAX_OSPATH - 1);
-    *cwd_.add(MAX_OSPATH - 1) = 0;
+    libc::getcwd(cwd_, MAX_OSPATH as usize - 1);
+    *cwd_.add(MAX_OSPATH as usize - 1) = 0;
 
     cwd_
 }

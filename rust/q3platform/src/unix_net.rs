@@ -32,12 +32,12 @@ pub static mut localIP: [[u8; 4]; MAX_IPS] = [[0; 4]; MAX_IPS];
 pub unsafe fn NetadrToSockadr(a: *mut netadr_t, s: *mut libc::sockaddr_in) {
     libc::memset(s as *mut c_void, 0, std::mem::size_of::<libc::sockaddr_in>());
 
-    if (*a).type_ == netadrtype_t_NA_BROADCAST {
+    if (*a).type_ == NA_BROADCAST {
         (*s).sin_family = libc::AF_INET as libc::sa_family_t;
 
         (*s).sin_port = (*a).port;
         *(addr_of_mut!((*s).sin_addr) as *mut c_int) = -1;
-    } else if (*a).type_ == netadrtype_t_NA_IP {
+    } else if (*a).type_ == NA_IP {
         (*s).sin_family = libc::AF_INET as libc::sa_family_t;
 
         *(addr_of_mut!((*s).sin_addr) as *mut c_int) = *(addr_of_mut!((*a).ip) as *mut c_int);
@@ -48,7 +48,7 @@ pub unsafe fn NetadrToSockadr(a: *mut netadr_t, s: *mut libc::sockaddr_in) {
 pub unsafe fn SockadrToNetadr(s: *mut libc::sockaddr_in, a: *mut netadr_t) {
     *(addr_of_mut!((*a).ip) as *mut c_int) = *(addr_of_mut!((*s).sin_addr) as *mut c_int);
     (*a).port = (*s).sin_port;
-    (*a).type_ = netadrtype_t_NA_IP;
+    (*a).type_ = NA_IP;
 }
 
 /// idnewt
@@ -144,9 +144,9 @@ pub unsafe extern "C" fn Sys_SendPacket(length: c_int, data: *const c_void, mut 
     let mut addr: libc::sockaddr_in = std::mem::zeroed();
     let net_socket: c_int;
 
-    if to.type_ == netadrtype_t_NA_BROADCAST {
+    if to.type_ == NA_BROADCAST {
         net_socket = ip_socket;
-    } else if to.type_ == netadrtype_t_NA_IP {
+    } else if to.type_ == NA_IP {
         net_socket = ip_socket;
     } else {
         Com_Error(ERR_FATAL, c"NET_SendPacket: bad address type".as_ptr());
@@ -176,11 +176,11 @@ pub unsafe extern "C" fn Sys_SendPacket(length: c_int, data: *const c_void, mut 
 /// LAN clients will have their rate var ignored
 #[no_mangle]
 pub unsafe extern "C" fn Sys_IsLANAddress(adr: netadr_t) -> c_int {
-    if adr.type_ == netadrtype_t_NA_LOOPBACK {
+    if adr.type_ == NA_LOOPBACK {
         return 1;
     }
 
-    if adr.type_ != netadrtype_t_NA_IP {
+    if adr.type_ != NA_IP {
         return 0;
     }
 

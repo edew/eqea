@@ -508,12 +508,11 @@ dependencies = [
 name = "q3platform"
 version = "0.1.0"
 dependencies = [
- "bindgen",
  "libc",
  "proptest",
- "q3headers",
  "q3ref-platform",
  "q3shared",
+ "q3types",
 ]
 
 [[package]]

@@ -21,17 +21,17 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 #![allow(non_snake_case, non_upper_case_globals, non_camel_case_types, clippy::missing_safety_doc)]
 
+/// The engine's C structs and constants the platform layer uses: q3types'
+/// (generated once from id's headers by `cargo xtask gen-types`). Named
+/// one by one: engine.rs declares the C's enums as the ints the C passes,
+/// and a glob of q3types would make those names ambiguous.
 pub mod sys {
-    //! The engine's C structs (bindgen, from code/game/q_shared.h and
-    //! code/qcommon/qcommon.h as rust/q3headers writes them).
-    #![allow(non_snake_case, non_upper_case_globals, non_camel_case_types, dead_code)]
-    #![allow(clippy::all)]
-    include!(concat!(env!("OUT_DIR"), "/sys.rs"));
-
-    /// `MAX_OSPATH`: PATH_MAX, which q_shared.h gets from <limits.h>
-    pub const MAX_OSPATH: usize = 4096;
-    /// `MAX_QPATH`
-    pub const MAX_QPATH: usize = 64;
+    pub use q3types::{
+        byte, cvar_s, cvar_t, field_t, msg_t, netadr_t, netadrtype_t, qboolean, qfalse, qtrue, sysEventType_t,
+        sysEvent_t, CPUID_GENERIC, MAX_EDIT_LINE, MAX_MSGLEN, MAX_OSPATH, MAX_QPATH, NA_BAD, NA_BOT, NA_BROADCAST,
+        NA_BROADCAST_IPX, NA_IP, NA_IPX, NA_LOOPBACK, PORT_ANY, PORT_SERVER, SE_CHAR, SE_CONSOLE, SE_JOYSTICK_AXIS,
+        SE_KEY, SE_MOUSE, SE_NONE, SE_PACKET,
+    };
 }
 
 pub mod engine;

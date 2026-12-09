@@ -520,8 +520,8 @@ pub unsafe extern "C" fn Sys_LoadDll(
 ) -> *mut c_void {
     let mut libHandle: *mut c_void;
     let dllEntry: Option<unsafe extern "C" fn(SyscallFn)>;
-    let mut curpath = [0 as c_char; MAX_OSPATH];
-    let mut fname = [0 as c_char; MAX_OSPATH];
+    let mut curpath = [0 as c_char; MAX_OSPATH as usize];
+    let mut fname = [0 as c_char; MAX_OSPATH as usize];
     let mut fn_: *mut c_char;
     let err: *const c_char;
 
@@ -691,7 +691,7 @@ pub unsafe extern "C" fn Sys_GetEvent() -> sysEvent_t {
         let len = libc::strlen(s) as c_int + 1;
         let b = Z_Malloc(len) as *mut c_char;
         libc::strcpy(b, s);
-        Sys_QueEvent(0, sysEventType_t_SE_CONSOLE, 0, 0, len, b as *mut c_void);
+        Sys_QueEvent(0, SE_CONSOLE, 0, 0, len, b as *mut c_void);
     }
 
     // check for other input devices
@@ -709,7 +709,7 @@ pub unsafe extern "C" fn Sys_GetEvent() -> sysEvent_t {
         let buf = Z_Malloc(len) as *mut netadr_t;
         *buf = adr;
         libc::memcpy(buf.add(1) as *mut c_void, netmsg.data as *const c_void, netmsg.cursize as usize);
-        Sys_QueEvent(0, sysEventType_t_SE_PACKET, 0, 0, len, buf as *mut c_void);
+        Sys_QueEvent(0, SE_PACKET, 0, 0, len, buf as *mut c_void);
     }
 
     // return if we have data
