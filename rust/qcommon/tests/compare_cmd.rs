@@ -1,7 +1,11 @@
 //! cmd.rs against the original cmd.c (crate q3ref). Each side has its own
 //! command buffer, command table and cvars (the C reference's cmd.c calls
-//! the C reference's cvar.c); the same calls must leave the same buffer and
-//! argv and print the same output.
+//! the C reference's cvar.c); the same calls must leave the same argv and
+//! print the same output, and what is left in the buffer must run the same
+//! (a few Cbuf_Executes at the end of each sequence).
+//!
+//! With `Q3H_STATE=1` (q3testkit::state) the command buffer's bytes and
+//! cmd_wait are compared after every op as well.
 
 use std::ffi::{c_char, c_int, CStr, CString};
 use std::ptr::addr_of;
@@ -17,6 +21,10 @@ mod common;
 static STATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 const EXEC_NOW: c_int = 0;
+
+/// Cbuf_Executes at the end of a sequence: past the waits the ops leave
+/// (at most "wait 2" a few times over)
+const DRAIN: usize = 8;
 
 #[derive(Debug, Clone)]
 enum Op {
@@ -152,31 +160,32 @@ unsafe extern "C" fn completion_cb(name: *const c_char) {
 #[derive(Debug, PartialEq)]
 struct World {
     out: String,
-    text: Vec<u8>,
-    wait: c_int,
     argv: Vec<Vec<u8>>,
     extra: Vec<Vec<u8>>,
+    /// the buffer's bytes and cmd_wait, with Q3H_STATE only
+    state: Option<(Vec<u8>, c_int)>,
 }
 
 unsafe fn c_world(out: Vec<u8>, extra: Vec<Vec<u8>>) -> World {
     let t = &*addr_of!(ref_cmd_text);
     World {
         out: String::from_utf8_lossy(&out).into_owned(),
-        text: std::slice::from_raw_parts(t.data, t.cursize as usize).to_vec(),
-        wait: ref_cmd_wait,
         argv: (0..ref_Cmd_Argc()).map(|i| s(ref_Cmd_Argv(i))).collect(),
         extra,
+        state: q3testkit::state::enabled()
+            .then(|| (std::slice::from_raw_parts(t.data, t.cursize as usize).to_vec(), ref_cmd_wait)),
     }
 }
 
 unsafe fn r_world(out: Vec<u8>, extra: Vec<Vec<u8>>) -> World {
-    let t = &*addr_of!(cmd::cmd_text);
     World {
         out: String::from_utf8_lossy(&out).into_owned(),
-        text: std::slice::from_raw_parts(t.data, t.cursize as usize).to_vec(),
-        wait: cmd::cmd_wait,
         argv: (0..Cmd_Argc()).map(|i| s(Cmd_Argv(i))).collect(),
         extra,
+        state: q3testkit::state::enabled().then(|| {
+            let t = &*addr_of!(cmd::cmd_text);
+            (std::slice::from_raw_parts(t.data, t.cursize as usize).to_vec(), cmd::cmd_wait)
+        }),
     }
 }
 
@@ -338,6 +347,11 @@ fn check(ops: &[Op]) -> Result<(), TestCaseError> {
         for (i, op) in ops.iter().enumerate() {
             let (c, r) = run(op);
             prop_assert_eq!(c, r, "op {} {:?}", i, op);
+        }
+        // what is left in the buffer, run (each wait holds it one call)
+        for k in 0..DRAIN {
+            let (c, r) = run(&Op::Execute);
+            prop_assert_eq!(c, r, "Cbuf_Execute {} after the ops", k);
         }
     }
     Ok(())
