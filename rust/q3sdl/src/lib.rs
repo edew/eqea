@@ -7,8 +7,9 @@
 //!   IN_*, Sys_SendKeyEvents)
 //! - [`sdl_snd`]: code/sdl/sdl_snd.c (the sound ring through an SDL audio
 //!   stream; SNDDMA_*)
-//! - [`linux_qgl`]: code/unix/linux_qgl.c as built with USE_SDL (QGL_Init
-//!   binds the qgl* pointers to rust/q3vk's GL entry points)
+//! - [`linux_qgl`]: the qgl* pointers (code/unix/linux_qgl.c's role, cut
+//!   to the 69 GL functions rust/q3vk implements; QGL_Init binds them to
+//!   q3vk's entry points) and the r_logFile call log
 //!
 //! SDL is called through sdl3-sys (the raw bindings), linked against the
 //! system SDL3: each SDL call the C makes, in the same order. The safe sdl3

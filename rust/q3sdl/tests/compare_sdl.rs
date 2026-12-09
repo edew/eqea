@@ -87,7 +87,6 @@ fn layouts() {
         assert_eq!(std::mem::offset_of!(clientStatic_t, keyCatchers) as c_int, cref::plt_offsetof_keyCatchers());
         assert_eq!(std::mem::size_of::<dma_t>() as c_int, cref::plt_sizeof_dma_t());
         assert_eq!(std::mem::size_of::<gl::glwstate_t>(), std::mem::size_of_val(&*addr_of!(cref::ref_glw_state)));
-        assert_eq!(qgl::QGL_COUNT as c_int, cref::ref_qgl_count());
     }
 }
 
@@ -440,6 +439,24 @@ unsafe fn rust_qgl() -> Vec<(String, usize, usize)> {
     qgl::qgl_table().iter().map(|&(n, q, d)| (n.to_string(), q as usize, d as usize)).collect()
 }
 
+const EXT_FNS: &[&str] =
+    &["qglMultiTexCoord2fARB", "qglActiveTextureARB", "qglClientActiveTextureARB", "qglLockArraysEXT", "qglUnlockArraysEXT"];
+
+/// the extension pointers GLW_InitExtensions sets, each side's
+unsafe fn c_ext() -> Vec<(String, usize)> {
+    c_qgl().into_iter().filter(|e| EXT_FNS.contains(&e.0.as_str())).map(|e| (e.0, e.1)).collect()
+}
+unsafe fn rust_ext() -> Vec<(String, usize)> {
+    let p = [
+        std::mem::transmute::<_, usize>(qgl::qglMultiTexCoord2fARB),
+        std::mem::transmute::<_, usize>(qgl::qglActiveTextureARB),
+        std::mem::transmute::<_, usize>(qgl::qglClientActiveTextureARB),
+        std::mem::transmute::<_, usize>(qgl::qglLockArraysEXT),
+        std::mem::transmute::<_, usize>(qgl::qglUnlockArraysEXT),
+    ];
+    EXT_FNS.iter().zip(p).map(|(n, p)| (n.to_string(), p)).collect()
+}
+
 const EXTS: &[&str] = &[
     "",
     "GL_S3_s3tc GL_EXT_texture_env_add GL_ARB_multitexture GL_EXT_compiled_vertex_array",
@@ -476,10 +493,10 @@ fn init_extensions() {
                         glConfig.maxActiveTextures = units;
                         let ext_ptrs = if side_c {
                             cref::ref_GLW_InitExtensions();
-                            c_qgl()
+                            c_ext()
                         } else {
                             gl::GLW_InitExtensions();
-                            rust_qgl()
+                            rust_ext()
                         };
                         res.push((out(), glconfig_bytes(), ext_ptrs));
                     }
@@ -523,145 +540,120 @@ fn glimp_stubs() {
 }
 
 // ---------------------------------------------------------------------------
-// linux_qgl.c
+// linux_qgl.rs
 
-/// QGL_Init, QGL_EnableLogging, QGL_Shutdown: every pointer of the table
-/// set to the same function as the C's, the log written the same way
+/// QGL_Init binds each core pointer to q3vk's function of that name (all
+/// 64 exist), QGL_Shutdown clears them; logging points them at wrappers
+/// that write each call to gl.log, counting r_logFile down a frame per
+/// QGL_EnableLogging
 #[test]
-fn qgl_table_and_logging() {
+fn qgl_init_and_logging() {
     let _g = lock();
     unsafe {
-        // before: the same (QGL_Shutdown clears the qgl* pointers but the
-        // extensions, which only QGL_Init clears, and leaves the dll* ones)
-        assert_eq!(c_qgl(), rust_qgl());
+        qgl::QGL_Shutdown();
+        assert!(rust_qgl().iter().all(|e| e.1 == 0));
 
         // an OpenGL library name: refused
-        let c = (cref::ref_QGL_Init(c"libGL.so.1".as_ptr()), out(), c_qgl());
-        let r = (qgl::QGL_Init(c"libGL.so.1".as_ptr()), out(), rust_qgl());
-        assert_eq!(c, r);
+        assert_eq!(qgl::QGL_Init(c"libGL.so.1".as_ptr()), qfalse);
+        assert_eq!(out(), "QGL_Init: no OpenGL in this build, only vulkan\n");
+        assert!(rust_qgl().iter().all(|e| e.1 == 0));
 
-        let c = (cref::ref_QGL_Init(c"vulkan".as_ptr()), out());
-        let r = (qgl::QGL_Init(c"vulkan".as_ptr()), out());
-        assert_eq!(c, r);
-        let (ct, rt) = (c_qgl(), rust_qgl());
-        assert_eq!(ct, rt);
-        let set = ct.iter().filter(|e| e.1 != 0).count();
-        assert!(set > 50, "{set} set");
-        // qwglGetProcAddress
-        for n in ["glBegin", "glActiveTextureARB", "glNothing"] {
-            let n = cs(n);
-            assert_eq!(
-                cref::ref_qwglGetProcAddress(n.as_ptr() as *mut c_char),
-                qgl::qwglGetProcAddress(n.as_ptr() as *mut c_char)
-            );
+        assert_eq!(qgl::QGL_Init(c"vulkan".as_ptr()), qtrue);
+        assert_eq!(out(), "");
+        let t = rust_qgl();
+        assert_eq!(t.len(), qgl::QGL_COUNT);
+        for (n, q, d) in &t {
+            let vk = q3vk::gl::proc_address(n[1..].as_bytes()) as usize;
+            assert!(vk != 0, "{n}: q3vk has none");
+            assert_eq!((*q, *d), (vk, vk), "{n}");
         }
+        assert!(rust_ext().iter().all(|e| e.1 == 0), "QGL_Init clears the extensions");
 
-        // logging: to fs_basepath/gl.log, a directory per side
+        // logging: to fs_basepath/gl.log
         let dir = std::env::current_exe().unwrap().parent().unwrap().join(format!("q3sdl-gllog-{}", std::process::id()));
-        let cdir = dir.join("c");
-        let rdir = dir.join("rust");
-        std::fs::create_dir_all(&cdir).unwrap();
-        std::fs::create_dir_all(&rdir).unwrap();
-        let mut logs = Vec::new();
-        let mut tables = Vec::new();
-        for side_c in [true, false] {
-            let d = if side_c { &cdir } else { &rdir };
-            cvar(c"fs_basepath", d.to_str().unwrap());
-            cvar(c"r_logFile", "3");
-            if side_c {
-                cref::ref_QGL_EnableLogging(1);
-                tables.push(c_qgl());
-                call_some_gl(true);
-                cref::ref_GLimp_LogNewFrame();
-                cref::ref_GLimp_LogComment(c"a comment\n".as_ptr() as *mut c_char);
-                // counts r_logFile down to 0, then turns it off
-                cref::ref_QGL_EnableLogging(1);
-                cref::ref_QGL_EnableLogging(1);
-                cref::ref_QGL_EnableLogging(1);
-                tables.push(c_qgl());
-                cref::ref_QGL_EnableLogging(0);
-                cvar(c"r_logFile", "1");
-                cref::ref_QGL_EnableLogging(1);
-                call_some_gl(true);
-                cref::ref_QGL_EnableLogging(0);
-                tables.push(c_qgl());
-                libc::fflush(cref::ref_glw_state[1] as *mut libc::FILE);
-            } else {
-                qgl::QGL_EnableLogging(1);
-                tables.push(rust_qgl());
-                call_some_gl(false);
-                qgl::GLimp_LogNewFrame();
-                gl::GLimp_LogComment(c"a comment\n".as_ptr() as *mut c_char);
-                qgl::QGL_EnableLogging(1);
-                qgl::QGL_EnableLogging(1);
-                qgl::QGL_EnableLogging(1);
-                tables.push(rust_qgl());
-                qgl::QGL_EnableLogging(0);
-                cvar(c"r_logFile", "1");
-                qgl::QGL_EnableLogging(1);
-                call_some_gl(false);
-                qgl::QGL_EnableLogging(0);
-                tables.push(rust_qgl());
-                libc::fflush(gl::glw_state.log_fp);
-            }
-            let o = out().replace(d.to_str().unwrap(), "DIR");
-            let log = std::fs::read_to_string(d.join("gl.log")).unwrap();
-            // the first line is the time it was opened
-            let log: String = log.lines().skip(1).map(|l| format!("{l}\n")).collect();
-            logs.push((o, log));
+        std::fs::create_dir_all(&dir).unwrap();
+        cvar(c"fs_basepath", dir.to_str().unwrap());
+        cvar(c"r_logFile", "3");
+        qgl::QGL_EnableLogging(1);
+        let o = out().replace(dir.to_str().unwrap(), "DIR");
+        assert_eq!(o, "[Cvar_Get fs_basepath  0]QGL_EnableLogging(3): writing DIR/gl.log\n");
+        let logging = rust_qgl();
+        for (n, q, d) in &logging {
+            assert!(*q != 0 && q != d, "{n}: not the wrapper");
         }
-        assert_eq!(logs[0], logs[1]);
-        assert!(logs[0].1.contains("glBegin"), "{:?}", logs[0]);
-        // the shape of the tables: which pointers are set, which are the
-        // driver's (the log* wrappers are each side's own)
-        for i in 0..3 {
-            let shape = |t: &Vec<(String, usize, usize)>| -> Vec<(String, bool, bool, bool)> {
-                t.iter().map(|e| (e.0.clone(), e.1 != 0, e.2 != 0, e.1 == e.2)).collect()
-            };
-            assert_eq!(shape(&tables[i]), shape(&tables[i + 3]), "table {i}");
-        }
-        assert_eq!(tables[2], tables[5]);
+        call_some_gl();
+        gl::GLimp_LogComment(c"a comment\n".as_ptr() as *mut c_char);
+        // counts r_logFile down to 0, then turns it off
+        qgl::QGL_EnableLogging(1);
+        qgl::QGL_EnableLogging(1);
+        assert_eq!(rust_qgl(), logging);
+        qgl::QGL_EnableLogging(1);
+        assert_eq!(rust_qgl(), t);
+        qgl::QGL_EnableLogging(0);
+        assert_eq!(rust_qgl(), t);
+        call_some_gl(); // not logged
+        cvar(c"r_logFile", "1");
+        qgl::QGL_EnableLogging(1);
+        assert_eq!(rust_qgl(), logging);
+        let geterr: unsafe extern "C" fn() -> u32 = std::mem::transmute(qgl::qglGetError.unwrap());
+        let _ = geterr();
+        qgl::QGL_EnableLogging(0);
+        assert_eq!(rust_qgl(), t);
+        libc::fflush(gl::glw_state.log_fp);
+        let log = std::fs::read_to_string(dir.join("gl.log")).unwrap();
+        // the first line is the time it was opened (asctime's, which ends
+        // in a newline of its own)
+        let log: String = log.lines().skip(1).map(|l| format!("{l}\n")).collect();
+        let want = "
+glEnable( 3042 )
+glBlendFunc( 770, 771 )
+glViewport( 0, 0, 640, 480 )
+glTexParameteri( 3553, 10241, 9729 )
+glBegin( 4 )
+glColor4f( 1, 0.5, 0.25, 1 )
+glVertex3f( -1.5, 2, 10000000000 )
+glVertex3f( 0, -0, 3.25 )
+glEnd()
+glColor4ubv( PTR )
+glGetError()
+a comment
+glGetError()
+";
+        let ptr = |l: &str| match l.find("0x") {
+            Some(i) => format!("{}PTR )", &l[..i]),
+            None => l.to_string(),
+        };
+        let log: String = log.lines().map(|l| format!("{}\n", ptr(l))).collect();
+        assert_eq!(log, want);
 
-        // shutdown: all NULL (QGL_Shutdown leaves gl.log open: nothing
-        // closes it)
-        cref::ref_QGL_Shutdown();
+        // shutdown: all NULL; the extensions are QGL_Init's to clear
+        qgl::qglActiveTextureARB = Some(ext_stub);
         qgl::QGL_Shutdown();
-        assert_eq!(out(), out());
-        assert_eq!(c_qgl(), rust_qgl());
-        assert!(c_qgl().iter().filter(|e| e.1 != 0).count() <= 11);
-        assert!(!cref::ref_glw_state[1].is_null() && !gl::glw_state.log_fp.is_null());
+        assert!(rust_qgl().iter().all(|e| e.1 == 0));
+        assert!(qgl::qglActiveTextureARB.is_some());
+        qgl::qglActiveTextureARB = None;
+        // the count-down's Cvar_Sets
+        assert_eq!(out(), "[Cvar_Set r_logFile 2][Cvar_Set r_logFile 1][Cvar_Set r_logFile 0]");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
 
+unsafe extern "C" fn ext_stub(_: u32) {}
+
 /// a few calls through the qgl pointers (q3vk's functions do nothing
 /// without a device)
-unsafe fn call_some_gl(side_c: bool) {
-    let t: Vec<(String, usize, usize)> = if side_c { c_qgl() } else { rust_qgl() };
-    let get = |n: &str| t.iter().find(|e| e.0 == n).unwrap().1;
-    let begin: unsafe extern "C" fn(u32) = std::mem::transmute(get("qglBegin"));
-    let vertex3f: unsafe extern "C" fn(f32, f32, f32) = std::mem::transmute(get("qglVertex3f"));
-    let color4f: unsafe extern "C" fn(f32, f32, f32, f32) = std::mem::transmute(get("qglColor4f"));
-    let end: unsafe extern "C" fn() = std::mem::transmute(get("qglEnd"));
-    let enable: unsafe extern "C" fn(u32) = std::mem::transmute(get("qglEnable"));
-    let blend: unsafe extern "C" fn(u32, u32) = std::mem::transmute(get("qglBlendFunc"));
-    let viewport: unsafe extern "C" fn(i32, i32, i32, i32) = std::mem::transmute(get("qglViewport"));
-    let texparam: unsafe extern "C" fn(u32, u32, i32) = std::mem::transmute(get("qglTexParameteri"));
-    let geterr: unsafe extern "C" fn() -> u32 = std::mem::transmute(get("qglGetError"));
-    let loadm: unsafe extern "C" fn(*const f32) = std::mem::transmute(get("qglLoadMatrixf"));
-    let color4ubv: unsafe extern "C" fn(*const u8) = std::mem::transmute(get("qglColor4ubv"));
-    enable(0x0BE2);
-    blend(0x0302, 0x0303);
-    viewport(0, 0, 640, 480);
-    texparam(0x0DE1, 0x2801, 0x2601);
-    begin(0x0004);
-    color4f(1.0, 0.5, 0.25, 1.0);
-    vertex3f(-1.5, 2.0, 1e10);
-    vertex3f(0.0, -0.0, 3.25);
-    end();
-    loadm([0.0f32; 16].as_ptr());
-    color4ubv([1u8, 2, 3, 4].as_ptr());
-    let _ = geterr();
+unsafe fn call_some_gl() {
+    qgl::qglEnable.unwrap()(0x0BE2);
+    qgl::qglBlendFunc.unwrap()(0x0302, 0x0303);
+    qgl::qglViewport.unwrap()(0, 0, 640, 480);
+    qgl::qglTexParameteri.unwrap()(0x0DE1, 0x2801, 0x2601);
+    qgl::qglBegin.unwrap()(0x0004);
+    qgl::qglColor4f.unwrap()(1.0, 0.5, 0.25, 1.0);
+    qgl::qglVertex3f.unwrap()(-1.5, 2.0, 1e10);
+    qgl::qglVertex3f.unwrap()(0.0, -0.0, 3.25);
+    qgl::qglEnd.unwrap()();
+    qgl::qglColor4ubv.unwrap()([1u8, 2, 3, 4].as_ptr());
+    let _ = qgl::qglGetError.unwrap()();
 }
 
 // ---------------------------------------------------------------------------
