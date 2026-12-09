@@ -227,12 +227,6 @@ static mut gameCvarTable: [cvarTable_t; GAME_CVAR_TABLE_SIZE] = [
 // bk001129 - made static to avoid aliasing
 const gameCvarTableSize: c_int = GAME_CVAR_TABLE_SIZE as c_int;
 
-/// `g_entities + i`
-#[inline(always)]
-unsafe fn ent_at(i: c_int) -> *mut gentity_t {
-    (addr_of_mut!(g_entities) as *mut gentity_t).offset(i as isize)
-}
-
 /// `&level.clients[i]`
 #[inline(always)]
 unsafe fn client_at(i: c_int) -> *mut gclient_t {
@@ -420,7 +414,7 @@ pub unsafe extern "C" fn G_FindTeams() {
     c = 0;
     c2 = 0;
     i = 1;
-    e = ent_at(i);
+    e = g_ent(i);
     while i < level.num_entities {
         'next: {
             if (*e).inuse == 0 {
@@ -772,7 +766,7 @@ pub unsafe extern "C" fn AddTournamentPlayer() {
     level.warmupTime = -1;
 
     // set them to free-for-all team
-    SetTeam(ent_at(nextInLine.offset_from(level.clients) as c_int), c!("f") as *mut c_char);
+    SetTeam(g_ent(nextInLine.offset_from(level.clients) as c_int), c!("f") as *mut c_char);
 }
 
 /*
@@ -797,7 +791,7 @@ pub unsafe extern "C" fn RemoveTournamentLoser() {
     }
 
     // make them a spectator
-    SetTeam(ent_at(clientNum), c!("s") as *mut c_char);
+    SetTeam(g_ent(clientNum), c!("s") as *mut c_char);
 }
 
 /*
@@ -820,7 +814,7 @@ pub unsafe extern "C" fn RemoveTournamentWinner() {
     }
 
     // make them a spectator
-    SetTeam(ent_at(clientNum), c!("s") as *mut c_char);
+    SetTeam(g_ent(clientNum), c!("s") as *mut c_char);
 }
 
 /*
@@ -1066,7 +1060,7 @@ pub unsafe extern "C" fn SendScoreboardMessageToAllClients() {
     i = 0;
     while i < level.maxclients {
         if (*client_at(i)).pers.connected == CON_CONNECTED {
-            DeathmatchScoreboardMessage(ent_at(i));
+            DeathmatchScoreboardMessage(g_ent(i));
         }
         i += 1;
     }
@@ -1193,7 +1187,7 @@ pub unsafe extern "C" fn BeginIntermission() {
     // move all clients to the intermission point
     i = 0;
     while i < level.maxclients {
-        client = ent_at(i);
+        client = g_ent(i);
         i += 1;
         if (*client).inuse == 0 {
             continue;
@@ -1957,7 +1951,7 @@ pub unsafe extern "C" fn G_RunFrame(levelTime: c_int) {
     // go through all allocated objects
     //
     _start = trap_Milliseconds();
-    ent = ent_at(0);
+    ent = g_ent(0);
     i = 0;
     while i < level.num_entities {
         'next: {
@@ -2025,7 +2019,7 @@ pub unsafe extern "C" fn G_RunFrame(levelTime: c_int) {
 
     _start = trap_Milliseconds();
     // perform final fixups on the players
-    ent = ent_at(0);
+    ent = g_ent(0);
     i = 0;
     while i < level.maxclients {
         if (*ent).inuse != 0 {

@@ -22,16 +22,6 @@
 
 use super::*;
 
-#[inline(always)]
-unsafe fn g_ent(n: c_int) -> *mut gentity_t {
-    (addr_of_mut!(g_entities) as *mut gentity_t).offset(n as isize)
-}
-
-#[inline(always)]
-unsafe fn ent_num(e: *const gentity_t) -> c_int {
-    e.offset_from(addr_of!(g_entities) as *const gentity_t) as c_int
-}
-
 // #include "../../ui/menudef.h"			// for the voice chats
 const VOICECHAT_KILLINSULT: *const c_char = c!("kill_insult"); // I just killed you
 const VOICECHAT_TAUNT: *const c_char = c!("taunt"); // I want to taunt you

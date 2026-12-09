@@ -18,16 +18,6 @@ use super::*;
 
 // (the C's local `pm` is `pm_` here: bg_local.h's global `pm` is in scope)
 
-#[inline(always)]
-unsafe fn g_ent(n: c_int) -> *mut gentity_t {
-    (addr_of_mut!(g_entities) as *mut gentity_t).offset(n as isize)
-}
-
-#[inline(always)]
-unsafe fn bg_item(n: c_int) -> *mut gitem_t {
-    (addr_of_mut!(bg_itemlist) as *mut gitem_t).offset(n as isize)
-}
-
 /*
 ===============
 G_DamageFeedback

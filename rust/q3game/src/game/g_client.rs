@@ -14,16 +14,6 @@
 
 use super::*;
 
-#[inline(always)]
-unsafe fn g_ent(n: c_int) -> *mut gentity_t {
-    (addr_of_mut!(g_entities) as *mut gentity_t).offset(n as isize)
-}
-
-#[inline(always)]
-unsafe fn ent_num(e: *const gentity_t) -> c_int {
-    e.offset_from(addr_of!(g_entities) as *const gentity_t) as c_int
-}
-
 /// FOFS(classname)
 const FOFS_classname: c_int = core::mem::offset_of!(gentity_t, classname) as c_int;
 

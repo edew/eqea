@@ -17,12 +17,6 @@
 
 use super::*;
 
-/// `&g_entities[n]`
-#[inline(always)]
-unsafe fn g_entity(n: c_int) -> *mut gentity_t {
-    (addr_of_mut!(g_entities) as *mut gentity_t).offset(n as isize)
-}
-
 /*
 ===============================================================================
 
@@ -83,7 +77,7 @@ pub unsafe extern "C" fn G_TestEntityPosition(ent: *mut gentity_t) -> *mut genti
     }
 
     if tr.startsolid != 0 {
-        return g_entity(tr.entityNum);
+        return g_ent(tr.entityNum);
     }
 
     null_mut()
@@ -368,7 +362,7 @@ pub unsafe extern "C" fn G_MoverPush(
 
     // see if any solid entities are inside the final position
     for e in 0..listedEntities.max(0) as usize {
-        check = g_entity(entityList[e]);
+        check = g_ent(entityList[e]);
 
         #[cfg(missionpack)]
         {

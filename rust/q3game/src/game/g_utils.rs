@@ -19,6 +19,18 @@
 
 use super::*;
 
+/// `&g_entities[n]`
+#[inline(always)]
+pub(crate) unsafe fn g_ent(n: c_int) -> *mut gentity_t {
+    (addr_of_mut!(g_entities) as *mut gentity_t).offset(n as isize)
+}
+
+/// `ent - g_entities`
+#[inline(always)]
+pub(crate) unsafe fn ent_num(e: *const gentity_t) -> c_int {
+    e.offset_from(addr_of!(g_entities) as *const gentity_t) as c_int
+}
+
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct shaderRemap_t {

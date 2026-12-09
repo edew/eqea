@@ -11,12 +11,6 @@
 
 use super::*;
 
-/// `&g_entities[0]`
-#[inline(always)]
-unsafe fn g_entities_base() -> *mut gentity_t {
-    addr_of_mut!(g_entities) as *mut gentity_t
-}
-
 //==========================================================
 
 /*QUAKED target_give (1 0 0) (-8 -8 -8) (8 8 8)
@@ -150,7 +144,7 @@ If "private", only the activator gets the message.  If no checks, all clients ge
 pub unsafe extern "C" fn Use_Target_Print(ent: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t) {
     if !(*activator).client.is_null() && ((*ent).spawnflags & 4) != 0 {
         trap_SendServerCommand(
-            activator.offset_from(g_entities_base()) as c_int,
+            activator.offset_from(g_ent(0)) as c_int,
             va(c!("cp \"%s\""), (*ent).message),
         );
         return;
@@ -299,7 +293,7 @@ pub unsafe extern "C" fn target_laser_think(self_: *mut gentity_t) {
     if tr.entityNum != 0 {
         // hurt it if we can
         G_Damage(
-            g_entities_base().offset(tr.entityNum as isize),
+            g_ent(0).offset(tr.entityNum as isize),
             self_,
             (*self_).activator,
             (*self_).movedir.as_mut_ptr(),
@@ -494,7 +488,7 @@ unsafe extern "C" fn target_location_linkup(mut ent: *mut gentity_t) {
     trap_SetConfigstring(CS_LOCATIONS, c!("unknown"));
 
     i = 0;
-    ent = g_entities_base();
+    ent = g_ent(0);
     n = 1;
     while i < level.num_entities {
         if !(*ent).classname.is_null() && Q_stricmp((*ent).classname, c!("target_location")) == 0 {
