@@ -35,7 +35,6 @@ extern "C" {
     );
 }
 
-#[no_mangle]
 pub static mut level: level_locals_t = unsafe { core::mem::zeroed() };
 
 #[repr(C)]
@@ -50,9 +49,7 @@ struct cvarTable_t {
     teamShader: qboolean,     // track and if changed, update shader state
 }
 
-#[no_mangle]
 pub static mut g_entities: [gentity_t; MAX_GENTITIES as usize] = unsafe { core::mem::zeroed() };
-#[no_mangle]
 pub static mut g_clients: [gclient_t; MAX_CLIENTS as usize] = unsafe { core::mem::zeroed() };
 
 macro_rules! vm_cvars {
@@ -65,60 +62,60 @@ macro_rules! vm_cvars {
 }
 
 vm_cvars! {
-    #[no_mangle] g_gametype,
+    g_gametype,
     g_dmflags,
     g_fraglimit,
     g_timelimit,
     g_capturelimit,
-    #[no_mangle] g_friendlyFire,
-    #[no_mangle] g_password,
-    #[no_mangle] g_needpass,
-    #[no_mangle] g_maxclients,
-    #[no_mangle] g_maxGameClients,
-    #[no_mangle] g_dedicated,
-    #[no_mangle] g_speed,
-    #[no_mangle] g_gravity,
+    g_friendlyFire,
+    g_password,
+    g_needpass,
+    g_maxclients,
+    g_maxGameClients,
+    g_dedicated,
+    g_speed,
+    g_gravity,
     g_cheats,
-    #[no_mangle] g_knockback,
-    #[no_mangle] g_quadfactor,
-    #[no_mangle] g_forcerespawn,
-    #[no_mangle] g_inactivity,
-    #[no_mangle] g_debugMove,
-    #[no_mangle] g_debugDamage,
-    #[no_mangle] g_debugAlloc,
-    #[no_mangle] g_weaponRespawn,
-    #[no_mangle] g_weaponTeamRespawn,
-    #[no_mangle] g_motd,
-    #[no_mangle] g_synchronousClients,
-    #[no_mangle] g_warmup,
-    #[no_mangle] g_doWarmup,
+    g_knockback,
+    g_quadfactor,
+    g_forcerespawn,
+    g_inactivity,
+    g_debugMove,
+    g_debugDamage,
+    g_debugAlloc,
+    g_weaponRespawn,
+    g_weaponTeamRespawn,
+    g_motd,
+    g_synchronousClients,
+    g_warmup,
+    g_doWarmup,
     g_restarted,
-    #[no_mangle] g_log,
+    g_log,
     g_logSync,
-    #[no_mangle] g_blood,
-    #[no_mangle] g_podiumDist,
+    g_blood,
+    g_podiumDist,
     g_podiumDrop,
-    #[no_mangle] g_allowVote,
-    #[no_mangle] g_teamAutoJoin,
-    #[no_mangle] g_teamForceBalance,
-    #[no_mangle] g_banIPs,
-    #[no_mangle] g_filterBan,
-    #[no_mangle] g_smoothClients,
-    #[no_mangle] pmove_fixed,
-    #[no_mangle] pmove_msec,
+    g_allowVote,
+    g_teamAutoJoin,
+    g_teamForceBalance,
+    g_banIPs,
+    g_filterBan,
+    g_smoothClients,
+    pmove_fixed,
+    pmove_msec,
     g_rankings,
     g_listEntity,
-    #[cfg(missionpack)] #[no_mangle] g_obeliskHealth,
+    #[cfg(missionpack)] g_obeliskHealth,
     #[cfg(missionpack)] g_obeliskRegenPeriod,
     #[cfg(missionpack)] g_obeliskRegenAmount,
     #[cfg(missionpack)] g_obeliskRespawnDelay,
-    #[cfg(missionpack)] #[no_mangle] g_cubeTimeout,
-    #[cfg(missionpack)] #[no_mangle] g_redteam,
-    #[cfg(missionpack)] #[no_mangle] g_blueteam,
+    #[cfg(missionpack)] g_cubeTimeout,
+    #[cfg(missionpack)] g_redteam,
+    #[cfg(missionpack)] g_blueteam,
     #[cfg(missionpack)] g_singlePlayer,
-    #[cfg(missionpack)] #[no_mangle] g_enableDust,
-    #[cfg(missionpack)] #[no_mangle] g_enableBreath,
-    #[cfg(missionpack)] #[no_mangle] g_proxMineTimeout,
+    #[cfg(missionpack)] g_enableDust,
+    #[cfg(missionpack)] g_enableBreath,
+    #[cfg(missionpack)] g_proxMineTimeout,
 }
 
 /// `{ &cvar, "name", "default", flags, 0, trackChange[, teamShader] }`
@@ -240,7 +237,7 @@ This is the only way control passes into the module.
 This must be the very first function compiled into the .q3vm file
 ================
 */
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)] // the engine dlsyms it; the tests (test-api) call it by path
 #[allow(unused_variables)]
 pub unsafe extern "C" fn vmMain(
     command: c_int,
@@ -320,7 +317,10 @@ mod def {
 
         trap_Printf(text.as_ptr());
     }
-    q3shared::variadic!(G_Printf / 1 => g_printf);
+    #[cfg(module = "q3game")]
+    q3shared::variadic!(q3game_G_Printf / 1 => g_printf);
+    #[cfg(module = "q3game_mp")]
+    q3shared::variadic!(q3game_mp_G_Printf / 1 => g_printf);
 
     unsafe extern "C" fn g_error(fmt: *const c_char, argptr: VaList) {
         let mut text = [0 as c_char; 1024];
@@ -329,7 +329,10 @@ mod def {
 
         trap_Error(text.as_ptr());
     }
-    q3shared::variadic!(G_Error / 1 => g_error);
+    #[cfg(module = "q3game")]
+    q3shared::variadic!(q3game_G_Error / 1 => g_error);
+    #[cfg(module = "q3game_mp")]
+    q3shared::variadic!(q3game_mp_G_Error / 1 => g_error);
 
     //===================================================================
 
@@ -343,7 +346,12 @@ mod def {
 
         g_local_h::G_Error(c!("%s"), text.as_ptr());
     }
+    #[cfg(not(feature = "test-api"))]
     q3shared::variadic!(Com_Error / 2 => com_error);
+    #[cfg(all(feature = "test-api", module = "q3game"))]
+    q3shared::variadic!(q3game_Com_Error / 2 => com_error);
+    #[cfg(all(feature = "test-api", module = "q3game_mp"))]
+    q3shared::variadic!(q3game_mp_Com_Error / 2 => com_error);
 
     unsafe extern "C" fn com_printf(msg: *const c_char, argptr: VaList) {
         let mut text = [0 as c_char; 1024];
@@ -352,7 +360,12 @@ mod def {
 
         g_local_h::G_Printf(c!("%s"), text.as_ptr());
     }
+    #[cfg(not(feature = "test-api"))]
     q3shared::variadic!(Com_Printf / 1 => com_printf);
+    #[cfg(all(feature = "test-api", module = "q3game"))]
+    q3shared::variadic!(q3game_Com_Printf / 1 => com_printf);
+    #[cfg(all(feature = "test-api", module = "q3game_mp"))]
+    q3shared::variadic!(q3game_mp_Com_Printf / 1 => com_printf);
 
     /*
     =================
@@ -388,7 +401,10 @@ mod def {
 
         trap_FS_Write(string.as_ptr() as *const c_void, strlen(string.as_ptr()) as c_int, level.logFile);
     }
-    q3shared::variadic!(G_LogPrintf / 1 => g_logprintf);
+    #[cfg(module = "q3game")]
+    q3shared::variadic!(q3game_G_LogPrintf / 1 => g_logprintf);
+    #[cfg(module = "q3game_mp")]
+    q3shared::variadic!(q3game_mp_G_LogPrintf / 1 => g_logprintf);
 }
 
 /*
@@ -565,7 +581,6 @@ G_InitGame
 
 ============
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_InitGame(levelTime: c_int, randomSeed: c_int, restart: c_int) {
     let mut i: c_int;
 
@@ -1849,7 +1864,6 @@ G_RunThink
 Runs thinking code for this frame if necessary
 =============
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_RunThink(ent: *mut gentity_t) {
     let thinktime: f32;
 

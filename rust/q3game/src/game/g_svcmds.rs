@@ -183,7 +183,6 @@ unsafe fn UpdateIPBans() {
 G_FilterPacket
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_FilterPacket(from: *mut c_char) -> qboolean {
     let mut i: usize;
     let in_: c_uint;
@@ -254,7 +253,6 @@ unsafe fn AddIP(str: *mut c_char) {
 G_ProcessIPBans
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_ProcessIPBans() {
     let mut s: *mut c_char;
     let mut t: *mut c_char;
@@ -285,7 +283,6 @@ pub unsafe extern "C" fn G_ProcessIPBans() {
 Svcmd_AddIP_f
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Svcmd_AddIP_f() {
     let mut str = [0 as c_char; MAX_TOKEN_CHARS as usize];
 
@@ -304,7 +301,6 @@ pub unsafe extern "C" fn Svcmd_AddIP_f() {
 Svcmd_RemoveIP_f
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Svcmd_RemoveIP_f() {
     let mut f = ipFilter_t { mask: 0, compare: 0 };
     let mut i: c_int;

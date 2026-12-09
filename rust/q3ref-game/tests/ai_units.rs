@@ -12,14 +12,14 @@
 //! - chats: every BotChat_*, BotChatTest, BotChatTime, the ranking and name
 //!   helpers (BotRandomOpponentName, BotFirstClientInRankings,
 //!   BotMapTitle, BotRandomWeaponName ...), BotValidChatPosition,
-//!   BotVisibleEnemies, the bot info config strings, the status report,
+//!   BotVisibleEnemies, the bot info config strings,
 //!   the session data, BotTeamLeader, FindClientByName, FindEnemyByName,
 //!   NumPlayersOnSameTeam, BotChangeViewAngles, BotUpdateInput;
 //! - orders: BotMatchMessage with scripted match answers (every message
 //!   type, addressees, times, patrol key areas, check points ...), and
 //!   BotVoiceChatCommand with every voice command;
 //! - the pure helpers: BotInputToUserCommand, AngleDifference,
-//!   BotChangeViewAngle, RemoveColorEscapeSequences, BotGPSToPosition.
+//!   BotChangeViewAngle, RemoveColorEscapeSequences.
 //!
 //! The match answers are scripted per match context (the message, its
 //! addressee, time, team mate, patrol key areas, "tell"). Some cases are
@@ -42,6 +42,10 @@
 //!
 //! `Mod::sym` finds their globals (gametype, bot_nochat, ctf_redflag ...)
 //! in the module file's ELF symbol table, by their C names.
+#[path = "rust_module/mod.rs"]
+mod rust_module;
+#[path = "rust_module/com.rs"]
+mod com;
 use proptest::prelude::*;
 use q3game as g;
 use q3ref_game::*;
@@ -500,8 +504,7 @@ unsafe impl Send for Mod {}
 unsafe impl Sync for Mod {}
 
 impl Mod {
-    fn new(path: std::path::PathBuf, name: &'static str, client_size: usize) -> Mod {
-        let m = Module::load(path.clone());
+    fn new(m: Module, name: &'static str, client_size: usize) -> Mod {
         unsafe {
             let entry: unsafe extern "C" fn(unsafe extern "C" fn(isize, ...) -> isize) = m.func("dllEntry");
             entry(q3rg_syscall);
@@ -509,7 +512,7 @@ impl Mod {
             assert!(dladdr(m.sym("vmMain"), &mut info) != 0);
             let clients = Box::leak(vec![0u8; client_size * 64 + 64].into_boxed_slice()).as_mut_ptr() as usize;
             let clients = (clients + 15) & !15;
-            Mod { file: std::fs::read(&path).unwrap(), base: info.dli_fbase as usize, m, name, clients }
+            Mod { file: std::fs::read(&m.path).unwrap(), base: info.dli_fbase as usize, m, name, clients }
         }
     }
 
@@ -518,6 +521,10 @@ impl Mod {
         let p = self.m.sym_opt(name);
         if !p.is_null() {
             return p as *mut T;
+        }
+        if self.m.krate.is_some() {
+            // the Rust module: not in the table, a symbol of its crate's
+            return q3ref_game::rust_sym(&self.m, name).unwrap_or_else(|| panic!("{}: no symbol {name}", self.name)) as *mut T;
         }
         let v = elf_symbol(&self.file, name).unwrap_or_else(|| panic!("{}: no symbol {name}", self.name));
         (self.base + v as usize) as *mut T
@@ -551,8 +558,8 @@ fn pair(mp: bool) -> &'static Pair {
         unsafe { q3rg_set_handler(handler) };
         let cs = if mp { std::mem::size_of::<q3game_mp::gclient_t>() } else { std::mem::size_of::<g::gclient_t>() };
         Pair {
-            c: Mod::new(c_module_path(mp), if mp { "C mp" } else { "C" }, cs),
-            r: Mod::new(rust_module_path(mp), if mp { "Rust mp" } else { "Rust" }, cs),
+            c: Mod::new(Module::load(c_module_path(mp)), if mp { "C mp" } else { "C" }, cs),
+            r: Mod::new(rust_module::module(mp), if mp { "Rust mp" } else { "Rust" }, cs),
         }
     })
 }
@@ -1105,7 +1112,7 @@ macro_rules! suite {
                 }
 
                 /// The string helpers (static buffers), BotChatTime,
-                /// BotChatTest, the info config strings, the reports.
+                /// BotChatTest, the info config strings.
                 #[test]
                 fn chat_helpers(w in world($mp), b in bot(), which in 0..14usize, arg in -2..32i32, name in prop::sample::select(NAMES)) {
                     let _s = serial();
@@ -1121,15 +1128,13 @@ macro_rules! suite {
                             7 => format!("{:x}", m.f::<unsafe extern "C" fn(*mut g::bot_state_t) -> f32>("BotChatTime")(bs).to_bits()),
                             8 => { m.f::<unsafe extern "C" fn(*mut g::bot_state_t)>("BotChatTest")(bs); String::new() }
                             9 => { m.f::<unsafe extern "C" fn(*mut g::bot_state_t)>("BotSetInfoConfigString")(bs); String::new() }
-                            10 => { m.f::<unsafe extern "C" fn(*mut g::bot_state_t)>("BotReportStatus")(bs); String::new() }
-                            11 => {
-                                // BotTeamplayReport and BotUpdateInfoConfigStrings
-                                // go through botstates: this bot and its copies
+                            10 | 11 => {
+                                // BotUpdateInfoConfigStrings goes through
+                                // botstates: this bot and its copies
                                 let states = m.sym::<*mut g::bot_state_t>("botstates");
                                 for i in 0..64 { *states.add(i) = std::ptr::null_mut(); }
                                 for i in 0..8 { if (arg >> (i % 5)) & 1 != 0 { *states.add(i) = bs; } }
                                 *states.add((*bs).client as usize) = bs;
-                                m.f::<unsafe extern "C" fn()>("BotTeamplayReport")();
                                 m.f::<unsafe extern "C" fn()>("BotUpdateInfoConfigStrings")();
                                 let tl = format!("{}", m.f::<BsFn>("BotTeamLeader")(bs));
                                 for i in 0..64 { *states.add(i) = std::ptr::null_mut(); }
@@ -1316,7 +1321,7 @@ proptest! {
         prop_assert_eq!(out[0], out[1]);
     }
 
-    /// RemoveColorEscapeSequences and BotGPSToPosition on random bytes.
+    /// RemoveColorEscapeSequences on random bytes.
     #[test]
     fn strings(s in prop::collection::vec(prop_oneof![3 => 0x20u8..0x7f, 1 => Just(b'^'), 1 => 1u8..=0xff, 1 => Just(b' '), 1 => b'0'..=b'9', 1 => Just(b'-')], 0..60),
                mp in any::<bool>()) {
@@ -1330,14 +1335,7 @@ proptest! {
                 buf.push(0);
                 buf.extend_from_slice(&[0x55; 4]);
                 f(buf.as_mut_ptr() as *mut c_char);
-                let gps: unsafe extern "C" fn(*mut c_char, *mut f32) -> c_int = m.f("BotGPSToPosition");
-                let mut b2 = s.clone();
-                b2.push(0);
-                b2.extend_from_slice(&[0; 64]);
-                let mut pos = [7.0f32; 3];
-                take_log();
-                let r = gps(b2.as_mut_ptr() as *mut c_char, pos.as_mut_ptr());
-                out.push((buf, r, bits3(pos), take_log()));
+                out.push(buf);
             }
         }
         prop_assert_eq!(&out[0], &out[1]);

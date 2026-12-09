@@ -25,7 +25,6 @@ struct Pool([c_char; POOLSIZE as usize]);
 static mut memoryPool: Pool = Pool([0; POOLSIZE as usize]);
 static mut allocPoint: c_int = 0;
 
-#[no_mangle]
 pub unsafe extern "C" fn G_Alloc(size: c_int) -> *mut c_void {
     let p: *mut c_char;
 
@@ -49,12 +48,10 @@ pub unsafe extern "C" fn G_Alloc(size: c_int) -> *mut c_void {
     p as *mut c_void
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn G_InitMemory() {
     allocPoint = 0;
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Svcmd_GameMem_f() {
     G_Printf(c!("Game memory status: %i out of %i bytes allocated\n"), allocPoint, POOLSIZE);
 }

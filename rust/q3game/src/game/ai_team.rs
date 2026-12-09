@@ -74,7 +74,6 @@ pub struct bot_ctftaskpreference_s {
 }
 pub type bot_ctftaskpreference_t = bot_ctftaskpreference_s;
 
-#[no_mangle]
 pub static mut ctftaskpreferences: [bot_ctftaskpreference_t; MAX_CLIENTS as usize] = unsafe { core::mem::zeroed() };
 
 /*
@@ -82,7 +81,6 @@ pub static mut ctftaskpreferences: [bot_ctftaskpreference_t; MAX_CLIENTS as usiz
 BotValidTeamLeader
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotValidTeamLeader(bs: *mut bot_state_t) -> c_int {
     if strlen((*bs).teamleader.as_ptr()) == 0 {
         return qfalse as c_int;
@@ -98,7 +96,6 @@ pub unsafe extern "C" fn BotValidTeamLeader(bs: *mut bot_state_t) -> c_int {
 BotNumTeamMates
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotNumTeamMates(bs: *mut bot_state_t) -> c_int {
     let mut buf = [0 as c_char; MAX_INFO_STRING as usize];
     static mut maxclients: c_int = 0;
@@ -155,7 +152,6 @@ pub unsafe extern "C" fn BotClientTravelTimeToGoal(client: c_int, goal: *mut bot
 BotSortTeamMatesByBaseTravelTime
 ==================
 */
-#[no_mangle]
 #[allow(unused_assignments)]
 pub unsafe extern "C" fn BotSortTeamMatesByBaseTravelTime(
     bs: *mut bot_state_t,
@@ -236,7 +232,6 @@ pub unsafe extern "C" fn BotSortTeamMatesByBaseTravelTime(
 BotSetTeamMateTaskPreference
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotSetTeamMateTaskPreference(_bs: *mut bot_state_t, teammate: c_int, preference: c_int) {
     let mut teammatename = [0 as c_char; MAX_NETNAME as usize];
 
@@ -250,7 +245,6 @@ pub unsafe extern "C" fn BotSetTeamMateTaskPreference(_bs: *mut bot_state_t, tea
 BotGetTeamMateTaskPreference
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotGetTeamMateTaskPreference(_bs: *mut bot_state_t, teammate: c_int) -> c_int {
     let mut teammatename = [0 as c_char; MAX_NETNAME as usize];
 
@@ -269,7 +263,6 @@ pub unsafe extern "C" fn BotGetTeamMateTaskPreference(_bs: *mut bot_state_t, tea
 BotSortTeamMatesByTaskPreference
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotSortTeamMatesByTaskPreference(
     bs: *mut bot_state_t,
     teammates: *mut c_int,
@@ -375,7 +368,6 @@ pub unsafe extern "C" fn BotSayTeamOrder(bs: *mut bot_state_t, toclient: c_int) 
 BotVoiceChat
 ==================
 */
-#[no_mangle]
 #[allow(unused_variables)]
 pub unsafe extern "C" fn BotVoiceChat(bs: *mut bot_state_t, toclient: c_int, voicechat: *mut c_char) {
     #[cfg(missionpack)]
@@ -395,7 +387,6 @@ pub unsafe extern "C" fn BotVoiceChat(bs: *mut bot_state_t, toclient: c_int, voi
 BotVoiceChatOnly
 ==================
 */
-#[no_mangle]
 #[allow(unused_variables)]
 pub unsafe extern "C" fn BotVoiceChatOnly(bs: *mut bot_state_t, toclient: c_int, voicechat: *mut c_char) {
     #[cfg(missionpack)]
@@ -884,7 +875,6 @@ pub unsafe extern "C" fn BotCTFOrders_BothFlagsAtBase(bs: *mut bot_state_t) {
 BotCTFOrders
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotCTFOrders(bs: *mut bot_state_t) {
     let flagstatus: c_int;
 
@@ -909,7 +899,6 @@ pub unsafe extern "C" fn BotCTFOrders(bs: *mut bot_state_t) {
 BotCreateGroup
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotCreateGroup(bs: *mut bot_state_t, teammates: *mut c_int, groupsize: c_int) {
     let mut name = [0 as c_char; MAX_NETNAME as usize];
     let mut leadername = [0 as c_char; MAX_NETNAME as usize];
@@ -936,7 +925,6 @@ BotTeamOrders
   FIXME: defend key areas?
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotTeamOrders(bs: *mut bot_state_t) {
     let mut teammates = [0 as c_int; MAX_CLIENTS as usize];
     let mut buf = [0 as c_char; MAX_INFO_STRING as usize];
@@ -1534,7 +1522,6 @@ Bot1FCTFOrders
 ==================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn Bot1FCTFOrders(bs: *mut bot_state_t) {
     match (*bs).neutralflagstatus {
         0 => Bot1FCTFOrders_FlagAtCenter(bs),
@@ -1553,7 +1540,6 @@ BotObeliskOrders
 ==================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn BotObeliskOrders(bs: *mut bot_state_t) {
     let mut teammates = [0 as c_int; MAX_CLIENTS as usize];
     let mut name = [0 as c_char; MAX_NETNAME as usize];
@@ -1657,7 +1643,6 @@ BotHarvesterOrders
 ==================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn BotHarvesterOrders(bs: *mut bot_state_t) {
     let mut teammates = [0 as c_int; MAX_CLIENTS as usize];
     let mut name = [0 as c_char; MAX_NETNAME as usize];
@@ -1758,7 +1743,6 @@ pub unsafe extern "C" fn BotHarvesterOrders(bs: *mut bot_state_t) {
 FindHumanTeamLeader
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn FindHumanTeamLeader(bs: *mut bot_state_t) -> c_int {
     for i in 0..MAX_CLIENTS {
         if g_entities[i as usize].inuse != 0 {
@@ -1788,7 +1772,6 @@ pub unsafe extern "C" fn FindHumanTeamLeader(bs: *mut bot_state_t) -> c_int {
 BotTeamAI
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotTeamAI(bs: *mut bot_state_t) {
     let mut netname = [0 as c_char; MAX_NETNAME as usize];
 

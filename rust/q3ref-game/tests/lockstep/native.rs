@@ -11,6 +11,7 @@ use std::ffi::{c_char, c_int, c_void, CStr};
 use std::path::{Path, PathBuf};
 
 use q3ref_game::*;
+use q3ref_game::mangled_crate;
 
 /// The functions and data objects of one ELF file, by address (relative to
 /// the load bias) and by name.
@@ -82,6 +83,12 @@ pub fn demangle(name: &str) -> String {
 
 impl Symtab {
     pub fn read(path: &Path) -> Symtab {
+        Symtab::read_filtered(path, None)
+    }
+
+    /// The symbols of one Rust crate linked into the file (`krate`; its
+    /// C-variadic entry points "<crate>_Com_Printf" by their C names), or all.
+    pub fn read_filtered(path: &Path, krate: Option<&str>) -> Symtab {
         let b = std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         assert_eq!(&b[..4], b"\x7fELF", "{}: not ELF", path.display());
         assert_eq!(b[4], 2, "{}: not ELF64", path.display());
@@ -123,9 +130,17 @@ impl Symtab {
                 continue;
             }
             let n = unsafe { CStr::from_ptr(b.as_ptr().add(stroff as usize + st_name as usize) as *const c_char) };
-            let raw = n.to_string_lossy().to_string();
+            let mut raw = n.to_string_lossy().to_string();
             if raw.is_empty() {
                 continue;
+            }
+            if let Some(k) = krate {
+                let own = raw.strip_prefix(k).and_then(|r| r.strip_prefix('_')).filter(|r| k.ends_with("_mp") || !r.starts_with("mp_"));
+                if let Some(r) = own {
+                    raw = r.to_string();
+                } else if mangled_crate(&raw) != Some(k) {
+                    continue;
+                }
             }
             let name = demangle(&raw);
             let ty = st_info & 0xf;
@@ -222,7 +237,8 @@ unsafe extern "C" fn find_cb(info: *mut DlPhdrInfo, _size: usize, data: *mut c_v
         return 0;
     }
     let n = CStr::from_ptr((*info).name).to_string_lossy();
-    if n == f.path {
+    // the executable is the first object, named ""
+    if n == f.path || (f.path.is_empty() && n.is_empty()) {
         f.bias = (*info).addr;
         f.phdrs = (0..(*info).phnum as usize).map(|i| *(*info).phdr.add(i)).collect();
         return 1;
@@ -288,6 +304,25 @@ pub struct Native {
 }
 
 impl Native {
+    /// The Rust module linked into the test (`module`, Module::rust): its
+    /// crate's symbols in the executable, vmMain and dllEntry from its table;
+    /// its globals (the crate's writable data objects) saved now for `fresh`.
+    pub fn rust(label: &str, module: Module) -> Native {
+        let (vm_main, dll_entry): (VmMain, DllEntry) =
+            unsafe { (std::mem::transmute(module.sym("vmMain")), std::mem::transmute(module.sym("dllEntry"))) };
+        let (bias, ranges) = writable_ranges(Path::new(""));
+        let syms = Symtab::read_filtered(&module.path, module.krate);
+        assert!(!syms.objects.is_empty(), "no symbols of {:?} in {}", module.krate, module.path.display());
+        let snapshot = syms
+            .objects
+            .iter()
+            .map(|&(v, size, _)| (bias + v, size))
+            .filter(|&(a, size)| size > 0 && ranges.iter().any(|&(s, e)| a >= s && a + size <= e))
+            .map(|(a, size)| (a, unsafe { std::slice::from_raw_parts(a as *const u8, size) }.to_vec()))
+            .collect();
+        Native { label: label.to_string(), module, syms, bias, vm_main, dll_entry, snapshot }
+    }
+
     pub fn load(label: &str, path: PathBuf) -> Native {
         let module = Module::load(path);
         let (bias, ranges) = writable_ranges(&module.path);
@@ -325,8 +360,15 @@ impl Native {
         }
     }
 
-    /// The address of a symbol (exported or not), or 0.
+    /// The address of a symbol (exported or not; the Rust module's table
+    /// first), or 0.
     pub fn sym_addr(&self, name: &str) -> usize {
+        if self.module.handle.is_null() {
+            let p = self.module.sym_opt(name) as usize;
+            if p != 0 {
+                return p;
+            }
+        }
         match self.syms.by_name.get(name) {
             Some(&(v, _)) => self.bias + v,
             None => self.module.sym_opt(name) as usize,

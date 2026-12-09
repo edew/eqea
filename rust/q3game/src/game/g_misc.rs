@@ -18,7 +18,6 @@ Used to group brushes together just for editor convenience.  They are turned int
 /*QUAKED info_camp (0 0.5 0) (-4 -4 -4) (4 4 4)
 Used as a positional target for calculations in the utilities (spotlights, etc), but removed during gameplay.
 */
-#[no_mangle]
 pub unsafe extern "C" fn SP_info_camp(self_: *mut gentity_t) {
     G_SetOrigin(self_, (*self_).s.origin.as_mut_ptr());
 }
@@ -26,7 +25,6 @@ pub unsafe extern "C" fn SP_info_camp(self_: *mut gentity_t) {
 /*QUAKED info_null (0 0.5 0) (-4 -4 -4) (4 4 4)
 Used as a positional target for calculations in the utilities (spotlights, etc), but removed during gameplay.
 */
-#[no_mangle]
 pub unsafe extern "C" fn SP_info_null(self_: *mut gentity_t) {
     G_FreeEntity(self_);
 }
@@ -35,7 +33,6 @@ pub unsafe extern "C" fn SP_info_null(self_: *mut gentity_t) {
 Used as a positional target for in-game calculation, like jumppad targets.
 target_position does the same thing
 */
-#[no_mangle]
 pub unsafe extern "C" fn SP_info_notnull(self_: *mut gentity_t) {
     G_SetOrigin(self_, (*self_).s.origin.as_mut_ptr());
 }
@@ -47,7 +44,6 @@ Linear checbox gives linear falloff instead of inverse square
 Lights pointed at a target will be spotlights.
 "radius" overrides the default 64 unit radius of a spotlight at the target point.
 */
-#[no_mangle]
 pub unsafe extern "C" fn SP_light(self_: *mut gentity_t) {
     G_FreeEntity(self_);
 }
@@ -114,7 +110,6 @@ Point teleporters at these.
 Now that we don't have teleport destination pads, this is just
 an info_notnull
 */
-#[no_mangle]
 pub unsafe extern "C" fn SP_misc_teleporter_dest(_ent: *mut gentity_t) {}
 
 //===========================================================
@@ -122,7 +117,6 @@ pub unsafe extern "C" fn SP_misc_teleporter_dest(_ent: *mut gentity_t) {}
 /*QUAKED misc_model (1 0 0) (-16 -16 -16) (16 16 16)
 "model"		arbitrary .md3 file to display
 */
-#[no_mangle]
 pub unsafe extern "C" fn SP_misc_model(ent: *mut gentity_t) {
     // (the C keeps a disabled version under #if 0 that links the model)
     G_FreeEntity(ent);
@@ -130,7 +124,6 @@ pub unsafe extern "C" fn SP_misc_model(ent: *mut gentity_t) {
 
 //===========================================================
 
-#[no_mangle]
 pub unsafe extern "C" fn locateCamera(ent: *mut gentity_t) {
     let mut dir: vec3_t = [0.0; 3];
     let target: *mut gentity_t;
@@ -180,7 +173,6 @@ pub unsafe extern "C" fn locateCamera(ent: *mut gentity_t) {
 The portal surface nearest this entity will show a view from the targeted misc_portal_camera, or a mirror view if untargeted.
 This must be within 64 world units of the surface!
 */
-#[no_mangle]
 pub unsafe extern "C" fn SP_misc_portal_surface(ent: *mut gentity_t) {
     VectorClear((*ent).r.mins.as_mut_ptr());
     VectorClear((*ent).r.maxs.as_mut_ptr());
@@ -201,7 +193,6 @@ pub unsafe extern "C" fn SP_misc_portal_surface(ent: *mut gentity_t) {
 The target for a misc_portal_director.  You can set either angles or target another entity to determine the direction of view.
 "roll" an angle modifier to orient the camera around the target vector;
 */
-#[no_mangle]
 pub unsafe extern "C" fn SP_misc_portal_camera(ent: *mut gentity_t) {
     let mut roll: f32 = 0.0;
 
@@ -222,7 +213,6 @@ pub unsafe extern "C" fn SP_misc_portal_camera(ent: *mut gentity_t) {
 ======================================================================
 */
 
-#[no_mangle]
 pub unsafe extern "C" fn Use_Shooter(ent: *mut gentity_t, _other: *mut gentity_t, _activator: *mut gentity_t) {
     let mut dir: vec3_t = [0.0; 3];
     let mut deg: f32;
@@ -295,7 +285,6 @@ pub unsafe extern "C" fn InitShooter(ent: *mut gentity_t, weapon: c_int) {
 Fires at either the target or the current direction.
 "random" the number of degrees of deviance from the taget. (1.0 default)
 */
-#[no_mangle]
 pub unsafe extern "C" fn SP_shooter_rocket(ent: *mut gentity_t) {
     InitShooter(ent, WP_ROCKET_LAUNCHER);
 }
@@ -304,7 +293,6 @@ pub unsafe extern "C" fn SP_shooter_rocket(ent: *mut gentity_t) {
 Fires at either the target or the current direction.
 "random" is the number of degrees of deviance from the taget. (1.0 default)
 */
-#[no_mangle]
 pub unsafe extern "C" fn SP_shooter_plasma(ent: *mut gentity_t) {
     InitShooter(ent, WP_PLASMAGUN);
 }
@@ -313,7 +301,6 @@ pub unsafe extern "C" fn SP_shooter_plasma(ent: *mut gentity_t) {
 Fires at either the target or the current direction.
 "random" is the number of degrees of deviance from the taget. (1.0 default)
 */
-#[no_mangle]
 pub unsafe extern "C" fn SP_shooter_grenade(ent: *mut gentity_t) {
     InitShooter(ent, WP_GRENADE_LAUNCHER);
 }

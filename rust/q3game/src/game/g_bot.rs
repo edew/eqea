@@ -17,7 +17,6 @@ use super::*;
 static mut g_numBots: c_int = 0;
 static mut g_botInfos: [*mut c_char; MAX_BOTS as usize] = [null_mut(); MAX_BOTS as usize];
 
-#[no_mangle]
 pub static mut g_numArenas: c_int = 0;
 static mut g_arenaInfos: [*mut c_char; MAX_ARENAS as usize] = [null_mut(); MAX_ARENAS as usize];
 
@@ -51,7 +50,6 @@ pub unsafe extern "C" fn trap_Cvar_VariableValue(var_name: *const c_char) -> f32
 G_ParseInfos
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_ParseInfos(mut buf: *mut c_char, max: c_int, infos: *mut *mut c_char) -> c_int {
     let mut token: *mut c_char;
     let mut count: c_int;
@@ -189,7 +187,6 @@ unsafe fn G_LoadArenas() {
 G_GetArenaInfoByNumber
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_GetArenaInfoByMap(map: *const c_char) -> *const c_char {
     let mut n: c_int;
 
@@ -812,7 +809,6 @@ pub unsafe extern "C" fn Svcmd_AddBot_f() {
 Svcmd_BotList_f
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn Svcmd_BotList_f() {
     let mut i: c_int;
     let mut name = [0 as c_char; MAX_TOKEN_CHARS as usize];
@@ -985,24 +981,9 @@ unsafe fn G_LoadBots() {
 
 /*
 ===============
-G_GetBotInfoByNumber
-===============
-*/
-#[no_mangle]
-pub unsafe extern "C" fn G_GetBotInfoByNumber(num: c_int) -> *mut c_char {
-    if num < 0 || num >= g_numBots {
-        trap_Printf(va(c!("^1Invalid bot number: %i\n"), num));
-        return null_mut();
-    }
-    g_botInfos[num as usize]
-}
-
-/*
-===============
 G_GetBotInfoByName
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_GetBotInfoByName(name: *const c_char) -> *mut c_char {
     let mut n: c_int;
     let mut value: *mut c_char;
@@ -1024,7 +1005,6 @@ pub unsafe extern "C" fn G_GetBotInfoByName(name: *const c_char) -> *mut c_char 
 G_InitBots
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_InitBots(restart: qboolean) {
     let fragLimit: c_int;
     let timeLimit: c_int;

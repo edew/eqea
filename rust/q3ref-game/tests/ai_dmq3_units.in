@@ -33,8 +33,8 @@ fn mods() -> &'static [M] {
     unsafe {
         if MODS.is_empty() {
             setup_handler();
-            for path in [c_module_path(MP), rust_module_path(MP)] {
-                let md = Mod::load(path);
+            for module in [Module::load(c_module_path(MP)), crate::rust_module::module(MP)] {
+                let md = Mod::load(module);
                 let clients = Box::leak(Box::new([std::mem::zeroed::<GClient>(); 64])).as_mut_ptr();
                 let m = M { ents: md.sym("g_entities") as *mut GEnt, level: md.sym("level") as *mut g::level_locals_t, clients, md };
                 MODS.push(m);
@@ -661,7 +661,7 @@ unsafe fn act(m: &M, r: &mut Rng, bs: &mut BS) -> String {
         7 => "InFieldOfVision",
         8 => "BotEntityVisible",
         9 => "ClientFromName",
-        10 => "ClientSkin",
+        10 => "ClientName",
         11 => "BotPointAreaNum",
         12 => "BotCheckSnapshot",
         13 => "BotAttackMove",
@@ -736,7 +736,7 @@ unsafe fn act(m: &M, r: &mut Rng, bs: &mut BS) -> String {
             let mut buf = [0 as c_char; 64];
             let size = pick(r, &[64, 8, 1]);
             let c = r.range(-1, 65);
-            let which = pick(r, &["ClientSkin", "ClientName", "EasyClientName"]);
+            let which = pick(r, &["ClientName", "EasyClientName"]);
             let f: unsafe extern "C" fn(c_int, *mut c_char, c_int) -> *mut c_char = m.f(which);
             let p = f(c, buf.as_mut_ptr(), size);
             log(format!("{which} {c} {size} -> {} {:?}", p == buf.as_mut_ptr(), CStr::from_ptr(p).to_string_lossy()));
@@ -754,7 +754,7 @@ unsafe fn act(m: &M, r: &mut Rng, bs: &mut BS) -> String {
         }
         14 => {
             for q in [
-                "BotWantsToRetreat", "BotWantsToChase", "BotWantsToHelp", "BotCanAndWantsToRocketJump",
+                "BotWantsToRetreat", "BotWantsToChase", "BotCanAndWantsToRocketJump",
                 "BotHasPersistantPowerupAndWeapon", "BotIsDead", "BotIsObserver", "BotIntermission", "BotInLavaOrSlime",
                 "BotTeamFlagCarrier", "BotTeamFlagCarrierVisible", "BotEnemyFlagCarrierVisible", "BotCTFCarryingFlag",
                 "BotTeam", "BotOppositeTeam", "BotSynonymContext",
@@ -803,11 +803,13 @@ unsafe fn act(m: &M, r: &mut Rng, bs: &mut BS) -> String {
             log(format!("-> {}", f(b)));
         }
         20 => {
-            let f: unsafe extern "C" fn(*mut BS, *mut c_int, *mut c_int, c_int) = m.f(name);
+            // range is a float (it was passed as an int, so both modules
+            // read whatever xmm0 held)
+            let f: unsafe extern "C" fn(*mut BS, *mut c_int, *mut c_int, f32) = m.f(name);
             let (mut mates, mut enemies) = (-1, -1);
             let pm = if r.chance(4) { null_mut() } else { &mut mates as *mut c_int };
             let pe = if r.chance(4) { null_mut() } else { &mut enemies as *mut c_int };
-            f(b, pm, pe, pick(r, &[100, 1000, 100000]));
+            f(b, pm, pe, pick(r, &[100, 1000, 100000]) as f32);
             log(format!("-> {mates} {enemies}"));
         }
         _ => {
@@ -838,8 +840,8 @@ unsafe fn act(m: &M, r: &mut Rng, bs: &mut BS) -> String {
                     f();
                 }
                 7 => {
-                    let f: unsafe extern "C" fn() = m.f("BotShutdownDeathmatchAI");
-                    f();
+                    // BotShutdownDeathmatchAI's (dead in the port)
+                    m.int("altroutegoals_setup", 0);
                     let f: unsafe extern "C" fn() = m.f("BotSetupAlternativeRouteGoals");
                     f();
                 }

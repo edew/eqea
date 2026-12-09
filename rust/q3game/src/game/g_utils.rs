@@ -41,7 +41,6 @@ pub struct shaderRemap_t {
 
 pub const MAX_SHADER_REMAPS: usize = 128;
 
-#[no_mangle]
 pub static mut remapCount: c_int = 0;
 pub static mut remappedShaders: [shaderRemap_t; MAX_SHADER_REMAPS] = unsafe { core::mem::zeroed() };
 
@@ -51,7 +50,6 @@ unsafe fn remap_strcpy(dest: *mut c_char, src: *const c_char) {
     Q_strncpyz(dest, src, MAX_QPATH as c_int);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn AddRemap(oldShader: *const c_char, newShader: *const c_char, timeOffset: f32) {
     let shaders = addr_of_mut!(remappedShaders) as *mut shaderRemap_t;
     let mut i: c_int = 0;
@@ -77,7 +75,6 @@ pub unsafe extern "C" fn AddRemap(oldShader: *const c_char, newShader: *const c_
 
 static mut BuildShaderStateConfig_buff: [c_char; MAX_STRING_CHARS as usize * 4] = [0; MAX_STRING_CHARS as usize * 4];
 
-#[no_mangle]
 pub unsafe extern "C" fn BuildShaderStateConfig() -> *const c_char {
     let buff = addr_of_mut!(BuildShaderStateConfig_buff) as *mut c_char;
     let mut out = [0 as c_char; (MAX_QPATH as usize * 2) + 5];
@@ -115,7 +112,6 @@ G_FindConfigstringIndex
 
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_FindConfigstringIndex(name: *mut c_char, start: c_int, max: c_int, create: qboolean) -> c_int {
     let mut s = [0 as c_char; MAX_STRING_CHARS as usize];
 
@@ -148,12 +144,10 @@ pub unsafe extern "C" fn G_FindConfigstringIndex(name: *mut c_char, start: c_int
     i
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn G_ModelIndex(name: *mut c_char) -> c_int {
     G_FindConfigstringIndex(name, CS_MODELS as c_int, MAX_MODELS as c_int, qtrue)
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn G_SoundIndex(name: *mut c_char) -> c_int {
     G_FindConfigstringIndex(name, CS_SOUNDS as c_int, MAX_SOUNDS as c_int, qtrue)
 }
@@ -167,7 +161,6 @@ G_TeamCommand
 Broadcasts a command to only a specific team
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_TeamCommand(team: team_t, cmd: *mut c_char) {
     let mut i: c_int = 0;
     while i < level.maxclients {
@@ -193,7 +186,6 @@ NULL will be returned if the end of the list is reached.
 
 =============
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_Find(mut from: *mut gentity_t, fieldofs: c_int, match_: *const c_char) -> *mut gentity_t {
     let ents = addr_of_mut!(g_entities) as *mut gentity_t;
 
@@ -232,7 +224,6 @@ Selects a random entity from among the targets
 */
 const MAXCHOICES: usize = 32;
 
-#[no_mangle]
 pub unsafe extern "C" fn G_PickTarget(targetname: *mut c_char) -> *mut gentity_t {
     let mut ent: *mut gentity_t = null_mut();
     let mut num_choices: c_int = 0;
@@ -274,7 +265,6 @@ match (string)self.target and call their .use function
 
 ==============================
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_UseTargets(ent: *mut gentity_t, activator: *mut gentity_t) {
     if ent.is_null() {
         return;
@@ -310,31 +300,6 @@ pub unsafe extern "C" fn G_UseTargets(ent: *mut gentity_t, activator: *mut genti
 
 /*
 =============
-TempVector
-
-This is just a convenience function
-for making temporary vectors for function calls
-=============
-*/
-static mut tv_index: c_int = 0;
-static mut tv_vecs: [vec3_t; 8] = [[0.0; 3]; 8];
-
-#[no_mangle]
-pub unsafe extern "C" fn tv(x: f32, y: f32, z: f32) -> *mut f32 {
-    // use an array so that multiple tempvectors won't collide
-    // for a while
-    let v = (addr_of_mut!(tv_vecs) as *mut vec3_t).add(tv_index as usize) as *mut f32;
-    tv_index = (tv_index + 1) & 7;
-
-    *v = x;
-    *v.add(1) = y;
-    *v.add(2) = z;
-
-    v
-}
-
-/*
-=============
 VectorToString
 
 This is just a convenience function
@@ -344,7 +309,6 @@ for printing vectors
 static mut vtos_index: c_int = 0;
 static mut vtos_str: [[c_char; 32]; 8] = [[0; 32]; 8];
 
-#[no_mangle]
 pub unsafe extern "C" fn vtos(v: *const vec_t) -> *mut c_char {
     // use an array so that multiple vtos won't collide
     let s = (addr_of_mut!(vtos_str) as *mut [c_char; 32]).add(vtos_index as usize) as *mut c_char;
@@ -365,7 +329,6 @@ Angles will be cleared, because it is being used to represent a direction
 instead of an orientation.
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_SetMovedir(angles: *mut vec_t, movedir: *mut vec_t) {
     static VEC_UP: vec3_t = [0.0, -1.0, 0.0];
     static MOVEDIR_UP: vec3_t = [0.0, 0.0, 1.0];
@@ -382,7 +345,6 @@ pub unsafe extern "C" fn G_SetMovedir(angles: *mut vec_t, movedir: *mut vec_t) {
     VectorClear(angles);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn vectoyaw(vec: *const vec_t) -> f32 {
     let mut yaw: f32;
 
@@ -426,7 +388,6 @@ instead of being removed and recreated, which can cause interpolated
 angles and bad trails.
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_Spawn() -> *mut gentity_t {
     let ents = addr_of_mut!(g_entities) as *mut gentity_t;
     let mut i: c_int;
@@ -499,7 +460,7 @@ pub unsafe extern "C" fn G_Spawn() -> *mut gentity_t {
 G_EntitiesFree
 =================
 */
-#[no_mangle]
+#[cfg_attr(not(missionpack), allow(dead_code))] // MISSIONPACK code uses it
 pub unsafe extern "C" fn G_EntitiesFree() -> qboolean {
     let ents = addr_of_mut!(g_entities) as *mut gentity_t;
     let mut e = ents.add(MAX_CLIENTS as usize);
@@ -523,7 +484,6 @@ G_FreeEntity
 Marks the entity as free
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_FreeEntity(ed: *mut gentity_t) {
     trap_UnlinkEntity(ed); // unlink from world
 
@@ -546,7 +506,6 @@ The origin will be snapped to save net bandwidth, so care
 must be taken if the origin is right on a surface (snap towards start vector first)
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_TempEntity(origin: *mut vec_t, event: c_int) -> *mut gentity_t {
     let mut snapped: vec3_t = [0.0; 3];
 
@@ -631,7 +590,6 @@ G_AddEvent
 Adds an event+parm and twiddles the event counter
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_AddEvent(ent: *mut gentity_t, event: c_int, eventParm: c_int) {
     let mut bits: c_int;
 
@@ -676,7 +634,6 @@ G_SetOrigin
 Sets the pos trajectory for a fixed position
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_SetOrigin(ent: *mut gentity_t, origin: *mut vec_t) {
     VectorCopy(origin, (*ent).s.pos.trBase.as_mut_ptr());
     (*ent).s.pos.trType = TR_STATIONARY;

@@ -196,6 +196,8 @@ mod walk;
 #[path = "lockstep/paths.rs"]
 mod paths;
 
+#[path = "rust_module/mod.rs"]
+mod rust_module;
 use std::collections::HashMap;
 use std::ffi::CString;
 use std::path::PathBuf;
@@ -394,7 +396,7 @@ unsafe fn modules(mp: bool) -> &'static mut Modules {
     let slot = &mut MODULES[mp as usize];
     if slot.is_none() {
         let c = native::Native::load("C", q3ref_game::c_module_path(mp));
-        let r = native::Native::load("Rust", q3ref_game::rust_module_path(mp));
+        let r = native::Native::rust("Rust", rust_module::module(mp));
         *slot = Some(Modules { c, r, q: None });
     }
     slot.as_mut().unwrap()

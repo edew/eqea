@@ -246,7 +246,7 @@ pub static mut ui_initialized: vmCvar_t = unsafe { std::mem::zeroed() };
 #[no_mangle]
 pub static mut ui_teamArenaFirstRun: vmCvar_t = unsafe { std::mem::zeroed() };
 
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)] // the engine dlsyms it; the tests (test-api) call it by path
 #[allow(unused_variables)]
 pub unsafe extern "C" fn vmMain(
     command: c_int,

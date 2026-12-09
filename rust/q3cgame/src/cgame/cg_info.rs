@@ -42,7 +42,6 @@ pub unsafe extern "C" fn CG_LoadingString(s: *const c_char) {
     trap_UpdateScreen();
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_LoadingItem(itemNum: c_int) {
     let item = (addr_of_mut!(bg_itemlist) as *mut gitem_t).offset(itemNum as isize);
 
@@ -54,7 +53,6 @@ pub unsafe extern "C" fn CG_LoadingItem(itemNum: c_int) {
     CG_LoadingString((*item).pickup_name);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_LoadingClient(clientNum: c_int) {
     let mut personality = [0 as c_char; MAX_QPATH as usize];
     let mut model = [0 as c_char; MAX_QPATH as usize];
@@ -116,7 +114,6 @@ const INFO_STYLE: c_int = UI_CENTER | UI_SMALLFONT | UI_DROPSHADOW;
 
 /// CG_DrawInformation: draw all the status / pacifier stuff during level
 /// loading
-#[no_mangle]
 pub unsafe extern "C" fn CG_DrawInformation() {
     let mut buf = [0 as c_char; 1024];
     let white = addr_of_mut!(colorWhite) as *mut vec_t;

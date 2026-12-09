@@ -2,8 +2,12 @@
 //! their own (no `level`, no g_entities), against id's C: SanitizeString and ConcatArgs
 //! (with trap_Argc/trap_Argv answered by the test). The rest of these files
 //! is covered by the whole-module lockstep comparison.
+#[path = "rust_module/mod.rs"]
+mod rust_module;
+#[path = "rust_module/com.rs"]
+mod com;
 use proptest::prelude::*;
-use q3ref_game::{c_module_path, q3rg_set_handler, q3rg_syscall, rust_module_path, Module};
+use q3ref_game::{c_module_path, q3rg_set_handler, q3rg_syscall, Module};
 use std::ffi::{c_char, c_int, CStr};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
@@ -23,7 +27,7 @@ fn modules(mp: bool) -> &'static Pair {
     static M: OnceLock<Pair> = OnceLock::new();
     let cell = if mp { &M } else { &B };
     cell.get_or_init(|| {
-        let p = Pair { c: Module::load(c_module_path(mp)), r: Module::load(rust_module_path(mp)) };
+        let p = Pair { c: Module::load(c_module_path(mp)), r: rust_module::module(mp) };
         unsafe {
             q3rg_set_handler(handler);
             p.c.func::<DllEntry>("dllEntry")(q3rg_syscall);

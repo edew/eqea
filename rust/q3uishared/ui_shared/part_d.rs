@@ -922,7 +922,7 @@ const fn keywordHash_entry(
     keywordHash_t { keyword: keyword as *mut c_char, func: Some(func), next: null_mut() }
 }
 
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub static mut itemParseKeywords: [keywordHash_t; 63] = [
     keywordHash_entry(c!("name"), ItemParse_name),
     keywordHash_entry(c!("text"), ItemParse_text),
@@ -989,7 +989,7 @@ pub static mut itemParseKeywords: [keywordHash_t; 63] = [
     keywordHash_t { keyword: null_mut(), func: None, next: null_mut() },
 ];
 
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub static mut itemParseKeywordHash: [*mut keywordHash_t; KEYWORDHASH_SIZE as usize] =
     [null_mut(); KEYWORDHASH_SIZE as usize];
 
@@ -1380,7 +1380,7 @@ pub unsafe extern "C" fn MenuParse_itemDef(item: *mut itemDef_t, handle: c_int) 
     qtrue
 }
 
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub static mut menuParseKeywords: [keywordHash_t; 29] = [
     keywordHash_entry(c!("font"), MenuParse_font),
     keywordHash_entry(c!("name"), MenuParse_name),
@@ -1413,7 +1413,7 @@ pub static mut menuParseKeywords: [keywordHash_t; 29] = [
     keywordHash_t { keyword: null_mut(), func: None, next: null_mut() },
 ];
 
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub static mut menuParseKeywordHash: [*mut keywordHash_t; KEYWORDHASH_SIZE as usize] =
     [null_mut(); KEYWORDHASH_SIZE as usize];
 

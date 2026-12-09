@@ -74,9 +74,7 @@ const VOICECHAT_YES: *mut c_char = s!("yes"); // yes, affirmative, etc.
 //goal flag, see be_ai_goal.h for the other GFL_*
 const GFL_AIR: c_int = 128;
 
-#[no_mangle]
 pub static mut numnodeswitches: c_int = 0;
-#[no_mangle]
 pub static mut nodeswitch: [[c_char; 144]; MAX_NODESWITCHES as usize + 1] = [[0; 144]; MAX_NODESWITCHES as usize + 1];
 
 
@@ -92,7 +90,6 @@ fn Square(x: c_int) -> f32 {
 BotResetNodeSwitches
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotResetNodeSwitches() {
     numnodeswitches = 0;
 }
@@ -102,7 +99,6 @@ pub unsafe extern "C" fn BotResetNodeSwitches() {
 BotDumpNodeSwitches
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotDumpNodeSwitches(bs: *mut bot_state_t) {
     let mut netname = [0 as c_char; MAX_NETNAME as usize];
 
@@ -129,7 +125,6 @@ pub unsafe extern "C" fn BotDumpNodeSwitches(bs: *mut bot_state_t) {
 BotRecordNodeSwitch
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotRecordNodeSwitch(bs: *mut bot_state_t, node: *mut c_char, str: *mut c_char, s: *mut c_char) {
     let mut netname = [0 as c_char; MAX_NETNAME as usize];
 
@@ -155,7 +150,6 @@ pub unsafe extern "C" fn BotRecordNodeSwitch(bs: *mut bot_state_t, node: *mut c_
 BotGetAirGoal
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotGetAirGoal(bs: *mut bot_state_t, goal: *mut bot_goal_t) -> c_int {
     let mut bsptrace: bsp_trace_t = core::mem::zeroed();
     let mut end: vec3_t = [0.0; 3];
@@ -213,7 +207,6 @@ pub unsafe extern "C" fn BotGetAirGoal(bs: *mut bot_state_t, goal: *mut bot_goal
 BotGoForAir
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotGoForAir(bs: *mut bot_state_t, tfl: c_int, ltg: *mut bot_goal_t, range: f32) -> c_int {
     let mut goal: bot_goal_t = core::mem::zeroed();
 
@@ -253,7 +246,6 @@ pub unsafe extern "C" fn BotGoForAir(bs: *mut bot_state_t, tfl: c_int, ltg: *mut
 BotNearbyGoal
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotNearbyGoal(bs: *mut bot_state_t, tfl: c_int, ltg: *mut bot_goal_t, mut range: f32) -> c_int {
     //check if the bot should go for air
     if BotGoForAir(bs, tfl, ltg, range) != 0 {
@@ -300,7 +292,6 @@ pub unsafe extern "C" fn BotNearbyGoal(bs: *mut bot_state_t, tfl: c_int, ltg: *m
 BotReachedGoal
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotReachedGoal(bs: *mut bot_state_t, goal: *mut bot_goal_t) -> c_int {
     if (*goal).flags & GFL_ITEM != 0 {
         //if touching the goal
@@ -368,7 +359,6 @@ pub unsafe extern "C" fn BotReachedGoal(bs: *mut bot_state_t, goal: *mut bot_goa
 BotGetItemLongTermGoal
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotGetItemLongTermGoal(bs: *mut bot_state_t, tfl: c_int, goal: *mut bot_goal_t) -> c_int {
     //if the bot has no goal
     if trap_BotGetTopGoal((*bs).gs, goal as *mut c_void) == 0 {
@@ -436,7 +426,6 @@ we could also create a seperate AI node for every long term goal type
 however this saves us a lot of code
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_int, goal: *mut bot_goal_t) -> c_int {
     let mut target: vec3_t = [0.0; 3];
     let mut dir: vec3_t = [0.0; 3];
@@ -1221,7 +1210,6 @@ pub unsafe extern "C" fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, re
 BotLongTermGoal
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_int, goal: *mut bot_goal_t) -> c_int {
     let mut entinfo: aas_entityinfo_t = core::mem::zeroed();
     let mut teammate = [0 as c_char; MAX_MESSAGE_SIZE as usize];
@@ -1324,7 +1312,6 @@ pub unsafe extern "C" fn BotLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retre
 AIEnter_Intermission
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn AIEnter_Intermission(bs: *mut bot_state_t, s: *mut c_char) {
     BotRecordNodeSwitch(bs, s!("intermission"), s!(""), s);
     //reset the bot state
@@ -1341,7 +1328,6 @@ pub unsafe extern "C" fn AIEnter_Intermission(bs: *mut bot_state_t, s: *mut c_ch
 AINode_Intermission
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn AINode_Intermission(bs: *mut bot_state_t) -> c_int {
     //if the intermission ended
     if BotIntermission(bs) == 0 {
@@ -1360,7 +1346,6 @@ pub unsafe extern "C" fn AINode_Intermission(bs: *mut bot_state_t) -> c_int {
 AIEnter_Observer
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn AIEnter_Observer(bs: *mut bot_state_t, s: *mut c_char) {
     BotRecordNodeSwitch(bs, s!("observer"), s!(""), s);
     //reset the bot state
@@ -1373,7 +1358,6 @@ pub unsafe extern "C" fn AIEnter_Observer(bs: *mut bot_state_t, s: *mut c_char) 
 AINode_Observer
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn AINode_Observer(bs: *mut bot_state_t) -> c_int {
     //if the bot left observer mode
     if BotIsObserver(bs) == 0 {
@@ -1387,7 +1371,6 @@ pub unsafe extern "C" fn AINode_Observer(bs: *mut bot_state_t) -> c_int {
 AIEnter_Stand
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn AIEnter_Stand(bs: *mut bot_state_t, s: *mut c_char) {
     BotRecordNodeSwitch(bs, s!("stand"), s!(""), s);
     (*bs).standfindenemy_time = FloatTime() + 1.0;
@@ -1399,7 +1382,6 @@ pub unsafe extern "C" fn AIEnter_Stand(bs: *mut bot_state_t, s: *mut c_char) {
 AINode_Stand
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn AINode_Stand(bs: *mut bot_state_t) -> c_int {
     //if the bot's health decreased
     if (*bs).lastframe_health > (*bs).inventory[INVENTORY_HEALTH as usize] {
@@ -1432,7 +1414,6 @@ pub unsafe extern "C" fn AINode_Stand(bs: *mut bot_state_t) -> c_int {
 AIEnter_Respawn
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn AIEnter_Respawn(bs: *mut bot_state_t, s: *mut c_char) {
     BotRecordNodeSwitch(bs, s!("respawn"), s!(""), s);
     //reset some states
@@ -1458,7 +1439,6 @@ pub unsafe extern "C" fn AIEnter_Respawn(bs: *mut bot_state_t, s: *mut c_char) {
 AINode_Respawn
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn AINode_Respawn(bs: *mut bot_state_t) -> c_int {
     // if waiting for the actual respawn
     if (*bs).respawn_wait != 0 {
@@ -1490,7 +1470,6 @@ pub unsafe extern "C" fn AINode_Respawn(bs: *mut bot_state_t) -> c_int {
 BotSelectActivateWeapon
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotSelectActivateWeapon(bs: *mut bot_state_t) -> c_int {
     let inv = |i: c_int| (*bs).inventory[i as usize];
     //
@@ -1529,7 +1508,6 @@ BotClearPath
  try to deactivate obstacles like proximity mines on the bot's path
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotClearPath(bs: *mut bot_state_t, moveresult: *mut bot_moveresult_t) {
     let mut bestmine: c_int;
     let mut dist: f32;
@@ -1658,7 +1636,6 @@ pub unsafe extern "C" fn BotClearPath(bs: *mut bot_state_t, moveresult: *mut bot
 AIEnter_Seek_ActivateEntity
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn AIEnter_Seek_ActivateEntity(bs: *mut bot_state_t, s: *mut c_char) {
     BotRecordNodeSwitch(bs, s!("activate entity"), s!(""), s);
     (*bs).ainode = Some(AINode_Seek_ActivateEntity);
@@ -1683,7 +1660,6 @@ unsafe fn set_tfl(bs: *mut bot_state_t) {
 AINode_Seek_Activate_Entity
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn AINode_Seek_ActivateEntity(bs: *mut bot_state_t) -> c_int {
     let goal: *mut bot_goal_t;
     let mut target: vec3_t = [0.0; 3];
@@ -1889,7 +1865,6 @@ pub unsafe extern "C" fn AINode_Seek_ActivateEntity(bs: *mut bot_state_t) -> c_i
 AIEnter_Seek_NBG
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn AIEnter_Seek_NBG(bs: *mut bot_state_t, s: *mut c_char) {
     let mut goal: bot_goal_t = core::mem::zeroed();
     let mut buf = [0 as c_char; 144];
@@ -1908,7 +1883,6 @@ pub unsafe extern "C" fn AIEnter_Seek_NBG(bs: *mut bot_state_t, s: *mut c_char) 
 AINode_Seek_NBG
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn AINode_Seek_NBG(bs: *mut bot_state_t) -> c_int {
     let mut goal: bot_goal_t = core::mem::zeroed();
     let mut target: vec3_t = [0.0; 3];
@@ -2040,7 +2014,6 @@ pub unsafe extern "C" fn AINode_Seek_NBG(bs: *mut bot_state_t) -> c_int {
 AIEnter_Seek_LTG
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn AIEnter_Seek_LTG(bs: *mut bot_state_t, s: *mut c_char) {
     let mut goal: bot_goal_t = core::mem::zeroed();
     let mut buf = [0 as c_char; 144];
@@ -2059,7 +2032,6 @@ pub unsafe extern "C" fn AIEnter_Seek_LTG(bs: *mut bot_state_t, s: *mut c_char) 
 AINode_Seek_LTG
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn AINode_Seek_LTG(bs: *mut bot_state_t) -> c_int {
     let mut goal: bot_goal_t = core::mem::zeroed();
     let mut target: vec3_t = [0.0; 3];
@@ -2243,7 +2215,6 @@ pub unsafe extern "C" fn AINode_Seek_LTG(bs: *mut bot_state_t) -> c_int {
 AIEnter_Battle_Fight
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn AIEnter_Battle_Fight(bs: *mut bot_state_t, s: *mut c_char) {
     BotRecordNodeSwitch(bs, s!("battle fight"), s!(""), s);
     trap_BotResetLastAvoidReach((*bs).ms);
@@ -2255,7 +2226,6 @@ pub unsafe extern "C" fn AIEnter_Battle_Fight(bs: *mut bot_state_t, s: *mut c_ch
 AIEnter_Battle_Fight
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn AIEnter_Battle_SuicidalFight(bs: *mut bot_state_t, s: *mut c_char) {
     BotRecordNodeSwitch(bs, s!("battle fight"), s!(""), s);
     trap_BotResetLastAvoidReach((*bs).ms);
@@ -2285,7 +2255,6 @@ unsafe fn obelisk_target(bs: *mut bot_state_t, target: &mut vec3_t) {
 AINode_Battle_Fight
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn AINode_Battle_Fight(bs: *mut bot_state_t) -> c_int {
     let mut target: vec3_t = [0.0; 3];
     let mut entinfo: aas_entityinfo_t = core::mem::zeroed();
@@ -2421,7 +2390,6 @@ pub unsafe extern "C" fn AINode_Battle_Fight(bs: *mut bot_state_t) -> c_int {
 AIEnter_Battle_Chase
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn AIEnter_Battle_Chase(bs: *mut bot_state_t, s: *mut c_char) {
     BotRecordNodeSwitch(bs, s!("battle chase"), s!(""), s);
     (*bs).chase_time = FloatTime();
@@ -2433,7 +2401,6 @@ pub unsafe extern "C" fn AIEnter_Battle_Chase(bs: *mut bot_state_t, s: *mut c_ch
 AINode_Battle_Chase
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn AINode_Battle_Chase(bs: *mut bot_state_t) -> c_int {
     let mut goal: bot_goal_t = core::mem::zeroed();
     let mut target: vec3_t = [0.0; 3];
@@ -2575,7 +2542,6 @@ pub unsafe extern "C" fn AINode_Battle_Chase(bs: *mut bot_state_t) -> c_int {
 AIEnter_Battle_Retreat
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn AIEnter_Battle_Retreat(bs: *mut bot_state_t, s: *mut c_char) {
     BotRecordNodeSwitch(bs, s!("battle retreat"), s!(""), s);
     (*bs).ainode = Some(AINode_Battle_Retreat);
@@ -2586,7 +2552,6 @@ pub unsafe extern "C" fn AIEnter_Battle_Retreat(bs: *mut bot_state_t, s: *mut c_
 AINode_Battle_Retreat
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn AINode_Battle_Retreat(bs: *mut bot_state_t) -> c_int {
     let mut goal: bot_goal_t = core::mem::zeroed();
     let mut entinfo: aas_entityinfo_t = core::mem::zeroed();
@@ -2765,7 +2730,6 @@ pub unsafe extern "C" fn AINode_Battle_Retreat(bs: *mut bot_state_t) -> c_int {
 AIEnter_Battle_NBG
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn AIEnter_Battle_NBG(bs: *mut bot_state_t, s: *mut c_char) {
     BotRecordNodeSwitch(bs, s!("battle NBG"), s!(""), s);
     (*bs).ainode = Some(AINode_Battle_NBG);
@@ -2776,7 +2740,6 @@ pub unsafe extern "C" fn AIEnter_Battle_NBG(bs: *mut bot_state_t, s: *mut c_char
 AINode_Battle_NBG
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn AINode_Battle_NBG(bs: *mut bot_state_t) -> c_int {
     let mut goal: bot_goal_t = core::mem::zeroed();
     let mut entinfo: aas_entityinfo_t = core::mem::zeroed();

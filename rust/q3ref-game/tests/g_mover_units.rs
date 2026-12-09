@@ -9,6 +9,10 @@
 //! trap_Trace and trap_EntitiesInBox answer from the case's data (the
 //! trace from a hash of its arguments, so both modules see the same answer
 //! to the same question), configstrings are a table per module.
+#[path = "rust_module/mod.rs"]
+mod rust_module;
+#[path = "rust_module/com.rs"]
+mod com;
 use proptest::prelude::*;
 use q3game as g;
 use q3ref_game::*;
@@ -42,10 +46,6 @@ struct Syms {
     by_addr: HashMap<u64, String>,
 }
 
-fn rd<const N: usize>(b: &[u8], at: usize) -> [u8; N] {
-    b[at..at + N].try_into().unwrap()
-}
-
 /// A symbol's own name: the last identifier of a Rust v0 mangled name,
 /// the C name without GCC's .isra/.constprop suffixes.
 fn plain(name: &str) -> String {
@@ -73,37 +73,25 @@ impl Syms {
     fn load(m: &Module) -> Syms {
         let mut info: DlInfo = unsafe { std::mem::zeroed() };
         assert!(unsafe { dladdr(m.sym("dllEntry"), &mut info) } != 0);
-        let b = std::fs::read(&m.path).unwrap();
-        let shoff = u64::from_le_bytes(rd(&b, 0x28)) as usize;
-        let shnum = u16::from_le_bytes(rd(&b, 0x3c)) as usize;
-        let sh = |i: usize| shoff + i * 64;
+        let base = info.dli_fbase as usize;
         let (mut by_name, mut by_addr) = (HashMap::new(), HashMap::new());
-        for i in 0..shnum {
-            if u32::from_le_bytes(rd(&b, sh(i) + 4)) != 2 {
-                continue; // SHT_SYMTAB
+        // the Rust module: the table's items, then its crate's symbols by C name
+        for &(n, a) in &m.table {
+            by_name.insert(n.to_string(), (a - base) as u64);
+        }
+        for (raw, value, kind, _) in q3ref_game::symtab(m) {
+            // STT_OBJECT 1, STT_FUNC 2
+            if kind != 1 && kind != 2 {
+                continue;
             }
-            let off = u64::from_le_bytes(rd(&b, sh(i) + 24)) as usize;
-            let size = u64::from_le_bytes(rd(&b, sh(i) + 32)) as usize;
-            let link = u32::from_le_bytes(rd(&b, sh(i) + 40)) as usize;
-            let stroff = u64::from_le_bytes(rd(&b, sh(link) + 24)) as usize;
-            for k in 0..size / 24 {
-                let at = off + k * 24;
-                let name = u32::from_le_bytes(rd(&b, at)) as usize;
-                let kind = b[at + 4] & 15; // STT_OBJECT 1, STT_FUNC 2
-                let value = u64::from_le_bytes(rd(&b, at + 8));
-                if name == 0 || value == 0 || (kind != 1 && kind != 2) {
-                    continue;
-                }
-                let end = b[stroff + name..].iter().position(|c| *c == 0).unwrap();
-                let n = String::from_utf8_lossy(&b[stroff + name..stroff + name + end]).into_owned();
-                by_name.entry(n.clone()).or_insert(value);
-                if kind == 2 {
-                    by_addr.entry(value).or_insert_with(|| plain(&n));
-                }
+            let n = if m.krate.is_some() { q3ref_game::plain(&raw) } else { raw };
+            by_name.entry(n.clone()).or_insert(value as u64);
+            if kind == 2 {
+                by_addr.entry(value as u64).or_insert_with(|| plain(&n));
             }
         }
         assert!(!by_name.is_empty(), "{}: no .symtab", m.path.display());
-        Syms { base: info.dli_fbase as usize, by_name, by_addr }
+        Syms { base, by_name, by_addr }
     }
 
     fn addr(&self, name: &str) -> *mut c_void {
@@ -304,7 +292,7 @@ fn init() {
             }
         };
         let c = mk(Module::load(c_module_path(false)));
-        let r = mk(Module::load(rust_module_path(false)));
+        let r = mk(rust_module::module(false));
         stub().bases = [c.ents as usize, r.ents as usize];
         SIDES = Some([c, r]);
     }

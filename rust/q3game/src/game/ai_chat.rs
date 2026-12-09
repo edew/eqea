@@ -40,7 +40,6 @@ macro_rules! s {
 BotNumActivePlayers
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotNumActivePlayers() -> c_int {
     let mut num: c_int;
     let mut buf = [0 as c_char; MAX_INFO_STRING as usize];
@@ -75,7 +74,6 @@ pub unsafe extern "C" fn BotNumActivePlayers() -> c_int {
 BotIsFirstInRankings
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotIsFirstInRankings(bs: *mut bot_state_t) -> c_int {
     let score: c_int;
     let mut buf = [0 as c_char; MAX_INFO_STRING as usize];
@@ -114,7 +112,6 @@ pub unsafe extern "C" fn BotIsFirstInRankings(bs: *mut bot_state_t) -> c_int {
 BotIsLastInRankings
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotIsLastInRankings(bs: *mut bot_state_t) -> c_int {
     let score: c_int;
     let mut buf = [0 as c_char; MAX_INFO_STRING as usize];
@@ -153,7 +150,6 @@ pub unsafe extern "C" fn BotIsLastInRankings(bs: *mut bot_state_t) -> c_int {
 BotFirstClientInRankings
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotFirstClientInRankings() -> *mut c_char {
     let mut bestscore: c_int;
     let mut bestclient: c_int;
@@ -197,7 +193,6 @@ pub unsafe extern "C" fn BotFirstClientInRankings() -> *mut c_char {
 BotLastClientInRankings
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotLastClientInRankings() -> *mut c_char {
     let mut worstscore: c_int;
     let mut bestclient: c_int;
@@ -241,7 +236,6 @@ pub unsafe extern "C" fn BotLastClientInRankings() -> *mut c_char {
 BotRandomOpponentName
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotRandomOpponentName(bs: *mut bot_state_t) -> *mut c_char {
     let mut count: c_int;
     let mut buf = [0 as c_char; MAX_INFO_STRING as usize];
@@ -299,7 +293,6 @@ pub unsafe extern "C" fn BotRandomOpponentName(bs: *mut bot_state_t) -> *mut c_c
 BotMapTitle
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotMapTitle() -> *mut c_char {
     let mut info = [0 as c_char; 1024];
     static mut mapname: [c_char; 128] = [0; 128];
@@ -318,7 +311,6 @@ pub unsafe extern "C" fn BotMapTitle() -> *mut c_char {
 BotWeaponNameForMeansOfDeath
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotWeaponNameForMeansOfDeath(mod_: c_int) -> *mut c_char {
     match mod_ {
         MOD_SHOTGUN => s!("Shotgun"),
@@ -350,7 +342,6 @@ pub unsafe extern "C" fn BotWeaponNameForMeansOfDeath(mod_: c_int) -> *mut c_cha
 BotRandomWeaponName
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotRandomWeaponName() -> *mut c_char {
     let rnd: c_int;
 
@@ -386,7 +377,6 @@ pub unsafe extern "C" fn BotRandomWeaponName() -> *mut c_char {
 BotVisibleEnemies
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotVisibleEnemies(bs: *mut bot_state_t) -> c_int {
     let mut vis: f32;
     let mut entinfo: aas_entityinfo_t = core::mem::zeroed();
@@ -427,7 +417,6 @@ pub unsafe extern "C" fn BotVisibleEnemies(bs: *mut bot_state_t) -> c_int {
 BotValidChatPosition
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotValidChatPosition(bs: *mut bot_state_t) -> c_int {
     let mut point: vec3_t = [0.0; 3];
     let mut start: vec3_t = [0.0; 3];
@@ -490,7 +479,6 @@ pub unsafe extern "C" fn BotValidChatPosition(bs: *mut bot_state_t) -> c_int {
 BotChat_EnterGame
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotChat_EnterGame(bs: *mut bot_state_t) -> c_int {
     let mut name = [0 as c_char; 32];
     let rnd: f32;
@@ -544,7 +532,6 @@ pub unsafe extern "C" fn BotChat_EnterGame(bs: *mut bot_state_t) -> c_int {
 BotChat_ExitGame
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotChat_ExitGame(bs: *mut bot_state_t) -> c_int {
     let mut name = [0 as c_char; 32];
     let rnd: f32;
@@ -596,7 +583,6 @@ pub unsafe extern "C" fn BotChat_ExitGame(bs: *mut bot_state_t) -> c_int {
 BotChat_StartLevel
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotChat_StartLevel(bs: *mut bot_state_t) -> c_int {
     let mut name = [0 as c_char; 32];
     let rnd: f32;
@@ -645,7 +631,6 @@ pub unsafe extern "C" fn BotChat_StartLevel(bs: *mut bot_state_t) -> c_int {
 BotChat_EndLevel
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotChat_EndLevel(bs: *mut bot_state_t) -> c_int {
     let mut name = [0 as c_char; 32];
     let rnd: f32;
@@ -748,7 +733,6 @@ unsafe fn kamikaze_chat(_bs: *mut bot_state_t, _type: *mut c_char) -> bool {
 BotChat_Death
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotChat_Death(bs: *mut bot_state_t) -> c_int {
     let mut name = [0 as c_char; 32];
     let rnd: f32;
@@ -875,7 +859,6 @@ pub unsafe extern "C" fn BotChat_Death(bs: *mut bot_state_t) -> c_int {
 BotChat_Kill
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotChat_Kill(bs: *mut bot_state_t) -> c_int {
     let mut name = [0 as c_char; 32];
     let rnd: f32;
@@ -950,7 +933,6 @@ pub unsafe extern "C" fn BotChat_Kill(bs: *mut bot_state_t) -> c_int {
 BotChat_EnemySuicide
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotChat_EnemySuicide(bs: *mut bot_state_t) -> c_int {
     let mut name = [0 as c_char; 32];
     let rnd: f32;
@@ -1004,7 +986,6 @@ pub unsafe extern "C" fn BotChat_EnemySuicide(bs: *mut bot_state_t) -> c_int {
 BotChat_HitTalking
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotChat_HitTalking(bs: *mut bot_state_t) -> c_int {
     let mut name = [0 as c_char; 32];
     let weap: *mut c_char;
@@ -1069,7 +1050,6 @@ pub unsafe extern "C" fn BotChat_HitTalking(bs: *mut bot_state_t) -> c_int {
 BotChat_HitNoDeath
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotChat_HitNoDeath(bs: *mut bot_state_t) -> c_int {
     let mut name = [0 as c_char; 32];
     let weap: *mut c_char;
@@ -1140,7 +1120,6 @@ pub unsafe extern "C" fn BotChat_HitNoDeath(bs: *mut bot_state_t) -> c_int {
 BotChat_HitNoKill
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotChat_HitNoKill(bs: *mut bot_state_t) -> c_int {
     let mut name = [0 as c_char; 32];
     let weap: *mut c_char;
@@ -1198,7 +1177,6 @@ pub unsafe extern "C" fn BotChat_HitNoKill(bs: *mut bot_state_t) -> c_int {
 BotChat_Random
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotChat_Random(bs: *mut bot_state_t) -> c_int {
     let rnd: f32;
     let mut name = [0 as c_char; 32];
@@ -1296,7 +1274,6 @@ pub unsafe extern "C" fn BotChat_Random(bs: *mut bot_state_t) -> c_int {
 BotChatTime
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotChatTime(bs: *mut bot_state_t) -> f32 {
     let _cpm: c_int;
 
@@ -1322,7 +1299,6 @@ unsafe fn chat_test(bs: *mut bot_state_t, type_: *mut c_char, vars: &mut dyn FnM
 BotChatTest
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotChatTest(bs: *mut bot_state_t) {
     let mut name = [0 as c_char; 32];
     let weap: *mut c_char;

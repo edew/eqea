@@ -251,7 +251,7 @@ static mut MODULES: [Option<Modules>; 2] = [None, None];
 unsafe fn take_modules(mp: bool) -> (native::Native, native::Native) {
     let m = MODULES[mp as usize].get_or_insert_with(|| Modules {
         c: Some(native::Native::load("C", q3ref_cgame::c_module_path(mp))),
-        r: Some(native::Native::load("Rust", q3ref_cgame::rust_module_path(mp))),
+        r: Some(native::rust_module("Rust", mp)),
     });
     (m.c.take().unwrap(), m.r.take().unwrap())
 }

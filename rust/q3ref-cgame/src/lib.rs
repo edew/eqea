@@ -1,11 +1,13 @@
 //! id's cgame module C, built from upstream/code/cgame plus upstream-patches
 //! (build.rs), for the tests of the Rust port in q3cgame and q3cgame-mp.
 //!
-//! The C module and the Rust module are both shared objects, and the tests
-//! load them with dlopen(RTLD_NOW | RTLD_LOCAL | RTLD_DEEPBIND): each binds
-//! to its own definitions (both define vmMain, Com_Printf, Q_strncpyz...),
-//! and the tests reach any function or global of either through dlsym or
-//! the file's symbol table. (The same as q3ref-game's, for cgame.)
+//! The C module is a shared object the tests load with dlopen(RTLD_NOW |
+//! RTLD_LOCAL | RTLD_DEEPBIND), so it binds to its own definitions (vmMain,
+//! Com_Printf, Q_strncpyz...), and they reach its functions and globals
+//! through dlsym or the file's symbol table. The Rust module (q3cgame,
+//! q3cgame-mp with their feature test-api) is linked into the test: its
+//! functions by Rust path, its globals through the test executable's symbol
+//! table (`Module::rust`). (The same as q3ref-game's, for cgame.)
 
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::path::PathBuf;
@@ -24,26 +26,17 @@ pub fn c_module_path(mp: bool) -> PathBuf {
     PathBuf::from(env!("Q3REF_CGAME_DIR")).join(if mp { "cgame_missionpack.so" } else { "cgame_baseq3.so" })
 }
 
-/// The Rust module: libq3cgame.so or libq3cgame_mp.so, which cargo builds
-/// next to the test binary (target/<profile>/deps) as dev-dependencies.
-pub fn rust_module_path(mp: bool) -> PathBuf {
-    let exe = std::env::current_exe().unwrap();
-    let deps = exe.parent().unwrap();
-    let name = if mp { "libq3cgame_mp.so" } else { "libq3cgame.so" };
-    for d in [deps.to_path_buf(), deps.parent().unwrap().to_path_buf()] {
-        if d.join(name).exists() {
-            return d.join(name);
-        }
-    }
-    panic!("{name} not found next to {}: build it (cargo build -p q3cgame -p q3cgame-mp)", exe.display());
-}
-
-/// A loaded module. Each path is loaded once per process (dlopen returns
-/// the same handle for the same file), so a test that needs a fresh copy
-/// of a module's globals copies the file first (`Module::load_copy`).
+/// A loaded C module, or the Rust module linked into the test. Each path
+/// is loaded once per process (dlopen returns the same handle for the same
+/// file), so a test that needs a fresh copy of a C module's globals copies
+/// the file first (`Module::load_copy`).
 pub struct Module {
+    /// null for the Rust module
     pub handle: *mut c_void,
+    /// the C module's file, or the test executable
     pub path: PathBuf,
+    /// the Rust module's functions the tests call, by C name
+    pub table: Vec<(&'static str, usize)>,
 }
 
 unsafe impl Send for Module {}
@@ -57,7 +50,13 @@ impl Module {
             let e = unsafe { CStr::from_ptr(dlerror()) };
             panic!("dlopen {}: {}", path.display(), e.to_string_lossy());
         }
-        Module { handle, path }
+        Module { handle, path, table: Vec::new() }
+    }
+
+    /// The Rust module: the functions in `table` (name, address), taken by
+    /// Rust path.
+    pub fn rust(table: Vec<(&'static str, usize)>) -> Module {
+        Module { handle: std::ptr::null_mut(), path: std::env::current_exe().unwrap(), table }
     }
 
     /// Loads a private copy of the file (its own globals), named by tag.
@@ -69,8 +68,12 @@ impl Module {
         Module::load(to)
     }
 
-    /// The address of an exported symbol, or null.
+    /// The address of an exported symbol (a C module's) or of a table entry
+    /// (the Rust module's), or null.
     pub fn sym_opt(&self, name: &str) -> *mut c_void {
+        if self.handle.is_null() {
+            return self.table.iter().find(|e| e.0 == name).map_or(std::ptr::null_mut(), |e| e.1 as *mut c_void);
+        }
         let n = CString::new(name).unwrap();
         unsafe { dlsym(self.handle, n.as_ptr()) }
     }

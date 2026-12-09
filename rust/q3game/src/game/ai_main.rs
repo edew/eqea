@@ -28,13 +28,10 @@ use super::*;
 const MAX_PATH: usize = 144;
 
 //bot states
-#[no_mangle]
 pub static mut botstates: [*mut bot_state_t; MAX_CLIENTS as usize] = [null_mut(); MAX_CLIENTS as usize];
 //number of bots
-#[no_mangle]
 pub static mut numbots: c_int = 0;
 //floating point time
-#[no_mangle]
 pub static mut floattime: f32 = 0.0;
 //time to do a regular update
 pub static mut regularupdate_time: f32 = 0.0;
@@ -46,20 +43,13 @@ pub static mut bot_thinktime: vmCvar_t = unsafe { core::mem::zeroed() };
 pub static mut bot_memorydump: vmCvar_t = unsafe { core::mem::zeroed() };
 pub static mut bot_saveroutingcache: vmCvar_t = unsafe { core::mem::zeroed() };
 pub static mut bot_pause: vmCvar_t = unsafe { core::mem::zeroed() };
-#[no_mangle]
 pub static mut bot_report: vmCvar_t = unsafe { core::mem::zeroed() };
-#[no_mangle]
 pub static mut bot_testsolid: vmCvar_t = unsafe { core::mem::zeroed() };
 pub static mut bot_testclusters: vmCvar_t = unsafe { core::mem::zeroed() };
-#[no_mangle]
 pub static mut bot_developer: vmCvar_t = unsafe { core::mem::zeroed() };
-#[no_mangle]
 pub static mut bot_interbreedchar: vmCvar_t = unsafe { core::mem::zeroed() };
-#[no_mangle]
 pub static mut bot_interbreedbots: vmCvar_t = unsafe { core::mem::zeroed() };
-#[no_mangle]
 pub static mut bot_interbreedcycle: vmCvar_t = unsafe { core::mem::zeroed() };
-#[no_mangle]
 pub static mut bot_interbreedwrite: vmCvar_t = unsafe { core::mem::zeroed() };
 
 mod def {
@@ -96,7 +86,10 @@ mod def {
             }
         }
     }
-    q3shared::variadic!(BotAI_Print / 2 => botai_print);
+    #[cfg(module = "q3game")]
+    q3shared::variadic!(q3game_BotAI_Print / 2 => botai_print);
+    #[cfg(module = "q3game_mp")]
+    q3shared::variadic!(q3game_mp_BotAI_Print / 2 => botai_print);
 
     /*
     ==================
@@ -123,7 +116,10 @@ mod def {
             (*bs).cs, type_, mcontext, vars[0], vars[1], vars[2], vars[3], vars[4], vars[5], vars[6], vars[7],
         );
     }
-    q3shared::variadic!(BotAI_BotInitialChat / 2 => botai_botinitialchat);
+    #[cfg(module = "q3game")]
+    q3shared::variadic!(q3game_BotAI_BotInitialChat / 2 => botai_botinitialchat);
+    #[cfg(module = "q3game_mp")]
+    q3shared::variadic!(q3game_mp_BotAI_BotInitialChat / 2 => botai_botinitialchat);
 }
 
 /*
@@ -258,255 +254,9 @@ pub unsafe extern "C" fn BotTestAAS(origin: *mut vec_t) {
 
 /*
 ==================
-BotReportStatus
-==================
-*/
-#[no_mangle]
-pub unsafe extern "C" fn BotReportStatus(bs: *mut bot_state_t) {
-    let mut goalname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
-    let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
-    let leader: *const c_char;
-    let mut flagstatus = [0 as c_char; 32];
-    //
-    ClientName((*bs).client, netname.as_mut_ptr(), netname.len() as c_int);
-    if Q_stricmp(netname.as_ptr(), (*bs).teamleader.as_ptr()) == 0 {
-        leader = c!("L");
-    } else {
-        leader = c!(" ");
-    }
-
-    strcpy(flagstatus.as_mut_ptr(), c!("  "));
-    if gametype == GT_CTF {
-        if BotCTFCarryingFlag(bs) != 0 {
-            if BotTeam(bs) == TEAM_RED {
-                strcpy(flagstatus.as_mut_ptr(), c!("^1F "));
-            } else {
-                strcpy(flagstatus.as_mut_ptr(), c!("^4F "));
-            }
-        }
-    }
-    #[cfg(missionpack)]
-    {
-        if gametype == GT_CTF {
-        } else if gametype == GT_1FCTF {
-            if Bot1FCTFCarryingFlag(bs) != 0 {
-                if BotTeam(bs) == TEAM_RED {
-                    strcpy(flagstatus.as_mut_ptr(), c!("^1F "));
-                } else {
-                    strcpy(flagstatus.as_mut_ptr(), c!("^4F "));
-                }
-            }
-        } else if gametype == GT_HARVESTER {
-            if BotHarvesterCarryingCubes(bs) != 0 {
-                if BotTeam(bs) == TEAM_RED {
-                    Com_sprintf(
-                        flagstatus.as_mut_ptr(),
-                        flagstatus.len() as c_int,
-                        c!("^1%2d"),
-                        (*bs).inventory[INVENTORY_REDCUBE as usize],
-                    );
-                } else {
-                    Com_sprintf(
-                        flagstatus.as_mut_ptr(),
-                        flagstatus.len() as c_int,
-                        c!("^4%2d"),
-                        (*bs).inventory[INVENTORY_BLUECUBE as usize],
-                    );
-                }
-            }
-        }
-    }
-
-    match (*bs).ltgtype {
-        LTG_TEAMHELP => {
-            EasyClientName((*bs).teammate, goalname.as_mut_ptr(), goalname.len() as c_int);
-            BotAI_Print(
-                PRT_MESSAGE,
-                c!("%-20s%s%s: helping %s\n") as *mut c_char,
-                netname.as_ptr(),
-                leader,
-                flagstatus.as_ptr(),
-                goalname.as_ptr(),
-            );
-        }
-        LTG_TEAMACCOMPANY => {
-            EasyClientName((*bs).teammate, goalname.as_mut_ptr(), goalname.len() as c_int);
-            BotAI_Print(
-                PRT_MESSAGE,
-                c!("%-20s%s%s: accompanying %s\n") as *mut c_char,
-                netname.as_ptr(),
-                leader,
-                flagstatus.as_ptr(),
-                goalname.as_ptr(),
-            );
-        }
-        LTG_DEFENDKEYAREA => {
-            trap_BotGoalName((*bs).teamgoal.number, goalname.as_mut_ptr(), goalname.len() as c_int);
-            BotAI_Print(
-                PRT_MESSAGE,
-                c!("%-20s%s%s: defending %s\n") as *mut c_char,
-                netname.as_ptr(),
-                leader,
-                flagstatus.as_ptr(),
-                goalname.as_ptr(),
-            );
-        }
-        LTG_GETITEM => {
-            trap_BotGoalName((*bs).teamgoal.number, goalname.as_mut_ptr(), goalname.len() as c_int);
-            BotAI_Print(
-                PRT_MESSAGE,
-                c!("%-20s%s%s: getting item %s\n") as *mut c_char,
-                netname.as_ptr(),
-                leader,
-                flagstatus.as_ptr(),
-                goalname.as_ptr(),
-            );
-        }
-        LTG_KILL => {
-            ClientName((*bs).teamgoal.entitynum, goalname.as_mut_ptr(), goalname.len() as c_int);
-            BotAI_Print(
-                PRT_MESSAGE,
-                c!("%-20s%s%s: killing %s\n") as *mut c_char,
-                netname.as_ptr(),
-                leader,
-                flagstatus.as_ptr(),
-                goalname.as_ptr(),
-            );
-        }
-        LTG_CAMP | LTG_CAMPORDER => {
-            BotAI_Print(
-                PRT_MESSAGE,
-                c!("%-20s%s%s: camping\n") as *mut c_char,
-                netname.as_ptr(),
-                leader,
-                flagstatus.as_ptr(),
-            );
-        }
-        LTG_PATROL => {
-            BotAI_Print(
-                PRT_MESSAGE,
-                c!("%-20s%s%s: patrolling\n") as *mut c_char,
-                netname.as_ptr(),
-                leader,
-                flagstatus.as_ptr(),
-            );
-        }
-        LTG_GETFLAG => {
-            BotAI_Print(
-                PRT_MESSAGE,
-                c!("%-20s%s%s: capturing flag\n") as *mut c_char,
-                netname.as_ptr(),
-                leader,
-                flagstatus.as_ptr(),
-            );
-        }
-        LTG_RUSHBASE => {
-            BotAI_Print(
-                PRT_MESSAGE,
-                c!("%-20s%s%s: rushing base\n") as *mut c_char,
-                netname.as_ptr(),
-                leader,
-                flagstatus.as_ptr(),
-            );
-        }
-        LTG_RETURNFLAG => {
-            BotAI_Print(
-                PRT_MESSAGE,
-                c!("%-20s%s%s: returning flag\n") as *mut c_char,
-                netname.as_ptr(),
-                leader,
-                flagstatus.as_ptr(),
-            );
-        }
-        LTG_ATTACKENEMYBASE => {
-            BotAI_Print(
-                PRT_MESSAGE,
-                c!("%-20s%s%s: attacking the enemy base\n") as *mut c_char,
-                netname.as_ptr(),
-                leader,
-                flagstatus.as_ptr(),
-            );
-        }
-        LTG_HARVEST => {
-            BotAI_Print(
-                PRT_MESSAGE,
-                c!("%-20s%s%s: harvesting\n") as *mut c_char,
-                netname.as_ptr(),
-                leader,
-                flagstatus.as_ptr(),
-            );
-        }
-        _ => {
-            BotAI_Print(
-                PRT_MESSAGE,
-                c!("%-20s%s%s: roaming\n") as *mut c_char,
-                netname.as_ptr(),
-                leader,
-                flagstatus.as_ptr(),
-            );
-        }
-    }
-}
-
-/*
-==================
-BotTeamplayReport
-==================
-*/
-#[no_mangle]
-pub unsafe extern "C" fn BotTeamplayReport() {
-    let mut buf = [0 as c_char; MAX_INFO_STRING as usize];
-
-    BotAI_Print(PRT_MESSAGE, c!("^1RED\n") as *mut c_char);
-    for i in 0..MAX_CLIENTS {
-        if i >= maxclients {
-            break;
-        }
-        let bs = botstates[i as usize];
-        //
-        if bs.is_null() || (*bs).inuse == 0 {
-            continue;
-        }
-        //
-        trap_GetConfigstring(CS_PLAYERS + i, buf.as_mut_ptr(), buf.len() as c_int);
-        //if no config string or no name
-        if strlen(buf.as_ptr()) == 0 || strlen(Info_ValueForKey(buf.as_ptr(), c!("n"))) == 0 {
-            continue;
-        }
-        //skip spectators
-        if atoi(Info_ValueForKey(buf.as_ptr(), c!("t"))) == TEAM_RED {
-            BotReportStatus(bs);
-        }
-    }
-    BotAI_Print(PRT_MESSAGE, c!("^4BLUE\n") as *mut c_char);
-    for i in 0..MAX_CLIENTS {
-        if i >= maxclients {
-            break;
-        }
-        let bs = botstates[i as usize];
-        //
-        if bs.is_null() || (*bs).inuse == 0 {
-            continue;
-        }
-        //
-        trap_GetConfigstring(CS_PLAYERS + i, buf.as_mut_ptr(), buf.len() as c_int);
-        //if no config string or no name
-        if strlen(buf.as_ptr()) == 0 || strlen(Info_ValueForKey(buf.as_ptr(), c!("n"))) == 0 {
-            continue;
-        }
-        //skip spectators
-        if atoi(Info_ValueForKey(buf.as_ptr(), c!("t"))) == TEAM_BLUE {
-            BotReportStatus(bs);
-        }
-    }
-}
-
-/*
-==================
 BotSetInfoConfigString
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotSetInfoConfigString(bs: *mut bot_state_t) {
     let mut goalname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
@@ -615,7 +365,6 @@ pub unsafe extern "C" fn BotSetInfoConfigString(bs: *mut bot_state_t) {
 BotUpdateInfoConfigStrings
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotUpdateInfoConfigStrings() {
     let mut buf = [0 as c_char; MAX_INFO_STRING as usize];
 
@@ -799,7 +548,6 @@ pub unsafe extern "C" fn NumBots() -> c_int {
 BotTeamLeader
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotTeamLeader(bs: *mut bot_state_t) -> c_int {
     let leader: c_int;
 
@@ -818,7 +566,6 @@ pub unsafe extern "C" fn BotTeamLeader(bs: *mut bot_state_t) -> c_int {
 AngleDifference
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn AngleDifference(ang1: f32, ang2: f32) -> f32 {
     let mut diff: f32;
 
@@ -838,7 +585,6 @@ pub unsafe extern "C" fn AngleDifference(ang1: f32, ang2: f32) -> f32 {
 BotChangeViewAngle
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotChangeViewAngle(mut angle: f32, mut ideal_angle: f32, speed: f32) -> f32 {
     let mut move_: f32;
 
@@ -870,7 +616,6 @@ pub unsafe extern "C" fn BotChangeViewAngle(mut angle: f32, mut ideal_angle: f32
 BotChangeViewAngles
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotChangeViewAngles(bs: *mut bot_state_t, thinktime: f32) {
     let mut diff: f32;
     let factor: f32;
@@ -944,7 +689,6 @@ pub unsafe extern "C" fn BotChangeViewAngles(bs: *mut bot_state_t, thinktime: f3
 BotInputToUserCommand
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotInputToUserCommand(
     bi: *mut bot_input_t,
     ucmd: *mut usercmd_t,
@@ -1072,7 +816,6 @@ pub unsafe extern "C" fn BotInputToUserCommand(
 BotUpdateInput
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotUpdateInput(bs: *mut bot_state_t, time: c_int, elapsed_time: c_int) {
     let mut bi: bot_input_t = core::mem::zeroed();
 
@@ -1117,7 +860,6 @@ pub unsafe extern "C" fn BotAIRegularUpdate() {
 RemoveColorEscapeSequences
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn RemoveColorEscapeSequences(text: *mut c_char) {
     let mut i: isize;
     let mut l: isize;
@@ -1267,7 +1009,6 @@ pub unsafe extern "C" fn BotScheduleBotThink() {
 BotWriteSessionData
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotWriteSessionData(bs: *mut bot_state_t) {
     let s: *const c_char;
     let var: *const c_char;
@@ -1303,7 +1044,6 @@ pub unsafe extern "C" fn BotWriteSessionData(bs: *mut bot_state_t) {
 BotReadSessionData
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotReadSessionData(bs: *mut bot_state_t) {
     let mut s = [0 as c_char; MAX_STRING_CHARS as usize];
     let var: *const c_char;

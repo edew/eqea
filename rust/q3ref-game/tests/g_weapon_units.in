@@ -35,8 +35,8 @@ fn mods() -> &'static [M] {
     unsafe {
         if MODS.is_empty() {
             setup_handler();
-            for path in [c_module_path(MP), rust_module_path(MP)] {
-                let md = Mod::load(path);
+            for module in [Module::load(c_module_path(MP)), crate::rust_module::module(MP)] {
+                let md = Mod::load(module);
                 let clients = Box::leak(Box::new([std::mem::zeroed::<GClient>(); NCL])).as_mut_ptr();
                 let m = M {
                     ents: md.sym("g_entities") as *mut GEnt,

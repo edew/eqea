@@ -8,15 +8,18 @@
 //!   one module named after it with `_h` (g_local.h is `g_local_h`). Each
 //!   module starts with `use super::*;`: this file re-exports every module,
 //!   so the C's global names resolve as they do in C.
-//! - A C function with external linkage is
-//!   `#[no_mangle] pub unsafe extern "C" fn` with the C's name and
-//!   signature; a `static` C function is a private `unsafe fn`. Globals
-//!   with external linkage are `#[no_mangle] pub static mut`. The engine
-//!   needs only dllEntry and vmMain; the rest are exported for the tests
-//!   (rust/q3ref-game finds them by name). Rust calls them by path.
+//! - A C function with external linkage is `pub unsafe extern "C" fn` with
+//!   the C's name and signature; a `static` C function is a private
+//!   `unsafe fn`. Globals with external linkage are `pub static mut`.
+//!   Nothing is `#[no_mangle]` but dllEntry and vmMain (the engine dlsyms
+//!   them; not with feature test-api): the comparison tests (rust/q3ref-game)
+//!   link the module and take what they use by path, so rustc's dead-code
+//!   lint sees the rest. Rust calls them by path.
 //! - A variadic function defined here (G_Printf, ...) is defined with
-//!   `q3shared::variadic!` inside a private submodule, and Rust calls it
-//!   through an `extern "C"` declaration (g_local_h, ai_main_h, g_team).
+//!   `q3shared::variadic!` inside a private submodule, under a name unique
+//!   to the crate (`q3game_G_Printf`, cfg(module)), and Rust calls it
+//!   through an `extern "C"` declaration linked to that name (g_local_h,
+//!   ai_main_h, g_team), so both variants link into one test.
 //! - Vectors are raw pointers (`*mut vec_t`), as in C: the macros of
 //!   q_shared.h (VectorCopy, DotProduct, ...) are functions on pointers.
 //!
@@ -145,5 +148,7 @@ pub mod ai_chat;
 pub use ai_chat::*;
 pub mod ai_cmd;
 pub use ai_cmd::*;
+// the voice chat orders: only MISSIONPACK hears them (ai_main.c)
+#[cfg_attr(not(missionpack), allow(dead_code))]
 pub mod ai_vcmd;
 pub use ai_vcmd::*;

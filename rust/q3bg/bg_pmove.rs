@@ -28,38 +28,38 @@
 use super::*;
 
 pub static mut pm: *mut pmove_t = null_mut();
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub static mut pml: pml_t = unsafe { core::mem::zeroed() };
 
 // movement parameters
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub static pm_stopspeed: f32 = 100.0;
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub static pm_duckScale: f32 = 0.25;
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub static pm_swimScale: f32 = 0.50;
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub static pm_wadeScale: f32 = 0.70;
 
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub static pm_accelerate: f32 = 10.0;
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub static pm_airaccelerate: f32 = 1.0;
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub static pm_wateraccelerate: f32 = 4.0;
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub static pm_flyaccelerate: f32 = 8.0;
 
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub static pm_friction: f32 = 6.0;
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub static pm_waterfriction: f32 = 1.0;
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub static pm_flightfriction: f32 = 3.0;
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub static pm_spectatorfriction: f32 = 5.0;
 
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub static mut c_pmove: c_int = 0;
 
 /// `pm->ps->ammo[ pm->ps->weapon ]`: a weapon outside the array, where the
@@ -1808,7 +1808,7 @@ This can be used as another entry point when only the viewangles
 are being updated isntead of a full move
 ================
 */
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub unsafe extern "C" fn PM_UpdateViewAngles(ps: *mut playerState_t, cmd: *const usercmd_t) {
     let mut temp: c_short;
     let mut i: usize;
@@ -1846,7 +1846,7 @@ PmoveSingle
 
 ================
 */
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub unsafe extern "C" fn PmoveSingle(pmove: *mut pmove_t) {
     pm = pmove;
 
@@ -2046,7 +2046,7 @@ Pmove
 Can be called by either the server or the client
 ================
 */
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub unsafe extern "C" fn Pmove(pmove: *mut pmove_t) {
     let finalTime: c_int;
 

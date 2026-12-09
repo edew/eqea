@@ -38,13 +38,10 @@ pub(crate) unsafe fn VectorScale_d(v: *const vec_t, s: f64, o: *mut vec_t) {
 }
 
 const MAX_LOCAL_ENTITIES: usize = 512;
-#[no_mangle]
 pub static mut cg_localEntities: [localEntity_t; MAX_LOCAL_ENTITIES] = unsafe { std::mem::zeroed() };
 /// double linked list
-#[no_mangle]
 pub static mut cg_activeLocalEntities: localEntity_t = unsafe { std::mem::zeroed() };
 /// single linked list
-#[no_mangle]
 pub static mut cg_freeLocalEntities: *mut localEntity_t = null_mut();
 
 /*

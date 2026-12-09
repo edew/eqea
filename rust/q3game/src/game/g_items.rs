@@ -429,7 +429,6 @@ pub unsafe extern "C" fn RespawnItem(mut ent: *mut gentity_t) {
 Touch_Item
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn Touch_Item(ent: *mut gentity_t, other: *mut gentity_t, _trace: *mut trace_t) {
     let mut respawn: c_int;
     let mut predict: qboolean;
@@ -629,7 +628,6 @@ Drop_Item
 Spawns an item and tosses it forward
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Drop_Item(ent: *mut gentity_t, item: *mut gitem_t, angle: f32) -> *mut gentity_t {
     let mut velocity: vec3_t = [0.0; 3];
     let mut angles: vec3_t = [0.0; 3];
@@ -666,7 +664,6 @@ Traces down to find where an item should rest, instead of letting them
 free fall from their spawn points
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn FinishSpawningItem(ent: *mut gentity_t) {
     let mut tr: trace_t = core::mem::zeroed();
     let mut dest: vec3_t = [0.0; 3];
@@ -737,7 +734,6 @@ pub unsafe extern "C" fn FinishSpawningItem(ent: *mut gentity_t) {
     trap_LinkEntity(ent);
 }
 
-#[no_mangle]
 pub static mut itemRegistered: [qboolean; MAX_ITEMS as usize] = [0; MAX_ITEMS as usize];
 
 /*
@@ -745,7 +741,6 @@ pub static mut itemRegistered: [qboolean; MAX_ITEMS as usize] = [0; MAX_ITEMS as
 G_CheckTeamItems
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_CheckTeamItems() {
     // Set up team stuff
     Team_InitGame();
@@ -831,7 +826,6 @@ pub unsafe extern "C" fn G_CheckTeamItems() {
 ClearRegisteredItems
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn ClearRegisteredItems() {
     itemRegistered = [0; MAX_ITEMS as usize];
 
@@ -854,7 +848,6 @@ RegisterItem
 The item will be added to the precache list
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn RegisterItem(item: *mut gitem_t) {
     if item.is_null() {
         G_Error(c!("RegisterItem: NULL"));
@@ -870,7 +863,6 @@ Write the needed items to a config string
 so the client will know which ones to precache
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn SaveRegisteredItems() {
     let mut string: [c_char; MAX_ITEMS as usize + 1] = [0; MAX_ITEMS as usize + 1];
     let mut i: c_int;
@@ -915,7 +907,6 @@ Items can't be immediately dropped to floor, because they might
 be on an entity that hasn't spawned yet.
 ============
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_SpawnItem(ent: *mut gentity_t, item: *mut gitem_t) {
     G_SpawnFloat(c!("random"), c!("0"), &mut (*ent).random);
     G_SpawnFloat(c!("wait"), c!("0"), &mut (*ent).wait);
@@ -988,7 +979,6 @@ G_RunItem
 
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_RunItem(ent: *mut gentity_t) {
     let mut origin: vec3_t = [0.0; 3];
     let mut tr: trace_t = core::mem::zeroed();

@@ -22,7 +22,10 @@ mod variadics {
 
         trap_Error(va(c!("%s"), text.as_ptr()));
     }
+    #[cfg(not(feature = "test-api"))]
     q3shared::variadic!(Com_Error / 2 => com_error);
+    #[cfg(all(feature = "test-api", module = "q3ui"))]
+    q3shared::variadic!(q3ui_Com_Error / 2 => com_error);
 
     unsafe extern "C" fn com_printf(msg: *const c_char, argptr: VaList) {
         let mut text = [0 as c_char; 1024];
@@ -31,7 +34,10 @@ mod variadics {
 
         trap_Print(va(c!("%s"), text.as_ptr()));
     }
+    #[cfg(not(feature = "test-api"))]
     q3shared::variadic!(Com_Printf / 1 => com_printf);
+    #[cfg(all(feature = "test-api", module = "q3ui"))]
+    q3shared::variadic!(q3ui_Com_Printf / 1 => com_printf);
 }
 
 /*

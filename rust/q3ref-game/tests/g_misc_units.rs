@@ -17,6 +17,10 @@
 //!
 //! The whole module runs in lockstep elsewhere; this is the unit level.
 
+#[path = "rust_module/mod.rs"]
+mod rust_module;
+#[path = "rust_module/com.rs"]
+mod com;
 use std::collections::BTreeMap;
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::sync::Mutex;
@@ -261,29 +265,68 @@ struct Pair {
 
 static PAIRS: Mutex<BTreeMap<String, &'static Pair>> = Mutex::new(BTreeMap::new());
 
+/// The Rust module's globals per test: the copy in use for each game, and
+/// the others' saved.
+struct RustCopies {
+    /// per game (base, mp): the crate's writable objects, their bytes as
+    /// linked (before dllEntry), and the key of the copy in them now
+    games: [Option<(Vec<(usize, usize)>, Vec<Vec<u8>>, String)>; 2],
+    saved: BTreeMap<String, Vec<Vec<u8>>>,
+}
+
+static RUST_COPIES: Mutex<RustCopies> = Mutex::new(RustCopies { games: [None, None], saved: BTreeMap::new() });
+
+impl RustCopies {
+    /// Makes the module's globals the copy `key`'s (a new one: as linked,
+    /// then dllEntry).
+    fn switch(&mut self, m: &Module, mp: bool, key: &str) {
+        let g = self.games[mp as usize].get_or_insert_with(|| {
+            let objs = q3ref_game::rust_objects(m);
+            let pristine = q3ref_game::save(&objs);
+            (objs, pristine, String::new())
+        });
+        if g.2 == key {
+            return;
+        }
+        if !g.2.is_empty() {
+            self.saved.insert(std::mem::take(&mut g.2), q3ref_game::save(&g.0));
+        }
+        match self.saved.remove(key) {
+            Some(d) => q3ref_game::restore(&g.0, &d),
+            None => unsafe {
+                q3ref_game::restore(&g.0, &g.1);
+                let dll: unsafe extern "C" fn(unsafe extern "C" fn(isize, ...) -> isize) = m.func("dllEntry");
+                dll(q3rg_syscall);
+            },
+        }
+        g.2 = key.to_string();
+    }
+}
+
 impl Pair {
     /// The pair of private module copies for one test (loaded once: the
-    /// cases of a test share the modules' globals, as a running game does)
+    /// cases of a test share the modules' globals, as a running game does).
+    /// The Rust module is linked in once: its globals are saved and put
+    /// back as the test using it changes (the callers hold LOCK).
     fn get(mp: bool, tag: &str) -> &'static Pair {
         let key = format!("{tag}-{}", if mp { "mp" } else { "base" });
         let mut pairs = PAIRS.lock().unwrap_or_else(|e| e.into_inner());
         let p = *pairs.entry(key.clone()).or_insert_with(|| Box::leak(Box::new(Pair::load(mp, &key))));
+        RUST_COPIES.lock().unwrap_or_else(|e| e.into_inner()).switch(&p.mods[1], mp, &key);
         unsafe { q3rg_set_handler(handler) };
         p
     }
 
     fn load(mp: bool, tag: &str) -> Pair {
         let c = Module::load_copy(c_module_path(mp), &format!("{tag}-c"));
-        let r = Module::load_copy(rust_module_path(mp), &format!("{tag}-r"));
+        let r = rust_module::module(mp);
         unsafe {
             q3rg_set_handler(handler);
-            for m in [&c, &r] {
-                let dll: unsafe extern "C" fn(unsafe extern "C" fn(isize, ...) -> isize) = m.func("dllEntry");
-                dll(q3rg_syscall);
-                // the copy stays mapped; drop the file so the 24 copies a
-                // run makes don't fill /tmp
-                let _ = std::fs::remove_file(&m.path);
-            }
+            let dll: unsafe extern "C" fn(unsafe extern "C" fn(isize, ...) -> isize) = c.func("dllEntry");
+            dll(q3rg_syscall);
+            // the copy stays mapped; drop the file so the 24 copies a run
+            // makes don't fill /tmp
+            let _ = std::fs::remove_file(&c.path);
         }
         Pair { mods: [c, r] }
     }
@@ -797,8 +840,7 @@ macro_rules! suite {
                 /// and the lookups.
                 #[test]
                 fn bots(setup in bot_setup(), names in prop::collection::vec(
-                    prop::sample::select(vec!["sarge", "Sarge", "doom", "xaero", "nobody", ""]), 0..4),
-                    nums in prop::collection::vec(-2i32..8, 0..4)) {
+                    prop::sample::select(vec!["sarge", "Sarge", "doom", "xaero", "nobody", ""]), 0..4)) {
                     let _l = LOCK.lock().unwrap_or_else(|e| e.into_inner());
                     let p = Pair::get($mp, "bots");
                     let mut state = Fake::default();
@@ -844,12 +886,6 @@ macro_rules! suite {
                             let c = CString::new(*n).unwrap();
                             let m2 = CString::new(n.replace("sarge", "q3dm1").replace("doom", "q3dm17")).unwrap();
                             (cstr(by_name(c.as_ptr()) as isize), cstr(by_map(m2.as_ptr()) as isize))
-                        });
-                    }
-                    for &k in &nums {
-                        p.step(&mut state, &format!("number {k}"), |m| unsafe {
-                            let by_num: unsafe extern "C" fn(c_int) -> *mut c_char = m.func("G_GetBotInfoByNumber");
-                            cstr(by_num(k) as isize)
                         });
                     }
                 }

@@ -66,8 +66,8 @@ fn mods() -> &'static [M] {
     unsafe {
         if MODS.is_empty() {
             setup_handler();
-            for path in [c_module_path(MP), rust_module_path(MP)] {
-                let md = Mod::load(path);
+            for module in [Module::load(c_module_path(MP)), crate::rust_module::module(MP)] {
+                let md = Mod::load(module);
                 let bs = Box::leak(Box::new(std::mem::zeroed::<BS>())) as *mut BS;
                 let wps = Box::leak(Box::new([std::mem::zeroed::<WP>(); NWP])).as_mut_ptr();
                 let clients = Box::leak(Box::new([std::mem::zeroed::<g::gclient_t>(); MAXCL])).as_mut_ptr();

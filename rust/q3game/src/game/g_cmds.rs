@@ -152,7 +152,6 @@ ConcatArgs
 */
 static mut line: [c_char; MAX_STRING_CHARS as usize] = [0; MAX_STRING_CHARS as usize];
 
-#[no_mangle]
 pub unsafe extern "C" fn ConcatArgs(start: c_int) -> *mut c_char {
     let mut i: c_int;
     let c: c_int;
@@ -191,7 +190,6 @@ SanitizeString
 Remove case and control characters
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn SanitizeString(mut in_: *mut c_char, mut out: *mut c_char) {
     while *in_ != 0 {
         if *in_ == 27 {

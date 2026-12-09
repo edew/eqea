@@ -20,7 +20,6 @@ pub unsafe extern "C" fn InitTrigger(self_: *mut gentity_t) {
 }
 
 // the wait time has passed, so set back up for another activation
-#[no_mangle]
 pub unsafe extern "C" fn multi_wait(ent: *mut gentity_t) {
     (*ent).nextthink = 0;
 }
@@ -59,12 +58,10 @@ pub unsafe extern "C" fn multi_trigger(ent: *mut gentity_t, activator: *mut gent
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Use_Multi(ent: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t) {
     multi_trigger(ent, activator);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Touch_Multi(self_: *mut gentity_t, other: *mut gentity_t, _trace: *mut trace_t) {
     if (*other).client.is_null() {
         return;
@@ -79,7 +76,6 @@ Variable sized repeatable trigger.  Must be targeted at one or more entities.
 so, the basic time between firing is a random time between
 (wait - random) and (wait + random)
 */
-#[no_mangle]
 pub unsafe extern "C" fn SP_trigger_multiple(ent: *mut gentity_t) {
     G_SpawnFloat(c!("wait"), c!("0.5"), &mut (*ent).wait);
     G_SpawnFloat(c!("random"), c!("0"), &mut (*ent).random);
@@ -104,7 +100,6 @@ trigger_always
 ==============================================================================
 */
 
-#[no_mangle]
 pub unsafe extern "C" fn trigger_always_think(ent: *mut gentity_t) {
     G_UseTargets(ent, ent);
     G_FreeEntity(ent);
@@ -113,7 +108,6 @@ pub unsafe extern "C" fn trigger_always_think(ent: *mut gentity_t) {
 /*QUAKED trigger_always (.5 .5 .5) (-8 -8 -8) (8 8 8)
 This trigger will always fire.  It is activated by the world.
 */
-#[no_mangle]
 pub unsafe extern "C" fn SP_trigger_always(ent: *mut gentity_t) {
     // we must have some delay to make sure our use targets are present
     (*ent).nextthink = level.time.wrapping_add(300);
@@ -128,7 +122,6 @@ trigger_push
 ==============================================================================
 */
 
-#[no_mangle]
 pub unsafe extern "C" fn trigger_push_touch(self_: *mut gentity_t, other: *mut gentity_t, _trace: *mut trace_t) {
     if (*other).client.is_null() {
         return;
@@ -144,7 +137,6 @@ AimAtTarget
 Calculate origin2 so the target apogee will be hit
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn AimAtTarget(self_: *mut gentity_t) {
     let ent: *mut gentity_t;
     let mut origin: vec3_t = [0.0; 3];
@@ -190,7 +182,6 @@ pub unsafe extern "C" fn AimAtTarget(self_: *mut gentity_t) {
 Must point at a target_position, which will be the apex of the leap.
 This will be client side predicted, unlike target_push
 */
-#[no_mangle]
 pub unsafe extern "C" fn SP_trigger_push(self_: *mut gentity_t) {
     InitTrigger(self_);
 
@@ -207,7 +198,6 @@ pub unsafe extern "C" fn SP_trigger_push(self_: *mut gentity_t) {
     trap_LinkEntity(self_);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Use_target_push(self_: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t) {
     if (*activator).client.is_null() {
         return;
@@ -234,7 +224,6 @@ Pushes the activator in the direction.of angle, or towards a target apex.
 "speed"		defaults to 1000
 if "bouncepad", play bounce noise instead of windfly
 */
-#[no_mangle]
 pub unsafe extern "C" fn SP_target_push(self_: *mut gentity_t) {
     if (*self_).speed == 0.0 {
         (*self_).speed = 1000.0;
@@ -265,7 +254,6 @@ trigger_teleport
 ==============================================================================
 */
 
-#[no_mangle]
 pub unsafe extern "C" fn trigger_teleporter_touch(self_: *mut gentity_t, other: *mut gentity_t, _trace: *mut trace_t) {
     let dest: *mut gentity_t;
 
@@ -297,7 +285,6 @@ If spectator is set, only spectators can use this teleport
 Spectator teleporters are not normally placed in the editor, but are created
 automatically near doors to allow spectators to move through them
 */
-#[no_mangle]
 pub unsafe extern "C" fn SP_trigger_teleport(self_: *mut gentity_t) {
     InitTrigger(self_);
 
@@ -338,7 +325,6 @@ NO_PROTECTION	*nothing* stops the damage
 "dmg"			default 5 (whole numbers only)
 
 */
-#[no_mangle]
 pub unsafe extern "C" fn hurt_use(self_: *mut gentity_t, _other: *mut gentity_t, _activator: *mut gentity_t) {
     if (*self_).r.linked != 0 {
         trap_UnlinkEntity(self_);
@@ -347,7 +333,6 @@ pub unsafe extern "C" fn hurt_use(self_: *mut gentity_t, _other: *mut gentity_t,
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn hurt_touch(self_: *mut gentity_t, other: *mut gentity_t, _trace: *mut trace_t) {
     let dflags: c_int;
 
@@ -378,7 +363,6 @@ pub unsafe extern "C" fn hurt_touch(self_: *mut gentity_t, other: *mut gentity_t
     G_Damage(other, self_, self_, null_mut(), null_mut(), (*self_).damage, dflags, MOD_TRIGGER_HURT);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn SP_trigger_hurt(self_: *mut gentity_t) {
     InitTrigger(self_);
 
@@ -420,7 +404,6 @@ so, the basic time between firing is a random time between
 (wait - random) and (wait + random)
 
 */
-#[no_mangle]
 pub unsafe extern "C" fn func_timer_think(self_: *mut gentity_t) {
     G_UseTargets(self_, (*self_).activator);
     // set time before next firing
@@ -428,7 +411,6 @@ pub unsafe extern "C" fn func_timer_think(self_: *mut gentity_t) {
     (*self_).nextthink = c_dtoi(level.time as f64 + 1000.0 * ((*self_).wait as f64 + crandom() * (*self_).random as f64));
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn func_timer_use(self_: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t) {
     (*self_).activator = activator;
 
@@ -442,7 +424,6 @@ pub unsafe extern "C" fn func_timer_use(self_: *mut gentity_t, _other: *mut gent
     func_timer_think(self_);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn SP_func_timer(self_: *mut gentity_t) {
     G_SpawnFloat(c!("random"), c!("1"), &mut (*self_).random);
     G_SpawnFloat(c!("wait"), c!("1"), &mut (*self_).wait);

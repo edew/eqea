@@ -1,12 +1,13 @@
 //! id's game module C, built from upstream/code/game plus upstream-patches
 //! (build.rs), for the tests of the Rust port in q3game and q3game-mp.
 //!
-//! The C module and the Rust module are both shared objects, and the tests
-//! load them with dlopen(RTLD_NOW | RTLD_LOCAL | RTLD_DEEPBIND): each binds
-//! to its own definitions (both define vmMain, Com_Printf, Q_strncpyz...),
-//! and the tests reach any exported function or global of either through
-//! dlsym. The Rust module exports every C function with external linkage
-//! under its C name, so the two are called the same way.
+//! The C module is a shared object the tests load with dlopen(RTLD_NOW |
+//! RTLD_LOCAL | RTLD_DEEPBIND), so it binds to its own definitions (vmMain,
+//! Com_Printf, Q_strncpyz...), and they reach its exported functions and
+//! globals through dlsym. The Rust module (q3game, q3game-mp with their
+//! feature test-api) is linked into the test: `Module::rust` gives the
+//! same calls a table of its items taken by Rust path (tests/rust_module),
+//! and `symtab` the crate's symbols in the test executable.
 
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::path::PathBuf;
@@ -28,26 +29,21 @@ pub fn c_module_path(mp: bool) -> PathBuf {
     dir.join(if mp { "qagame_missionpack.so" } else { "qagame_baseq3.so" })
 }
 
-/// The Rust module: libq3game.so or libq3game_mp.so, which cargo builds
-/// next to the test binary (target/<profile>/deps) as dev-dependencies.
-pub fn rust_module_path(mp: bool) -> PathBuf {
-    let exe = std::env::current_exe().unwrap();
-    let deps = exe.parent().unwrap();
-    let name = if mp { "libq3game_mp.so" } else { "libq3game.so" };
-    for d in [deps.to_path_buf(), deps.parent().unwrap().to_path_buf()] {
-        if d.join(name).exists() {
-            return d.join(name);
-        }
-    }
-    panic!("{name} not found next to {}: build it (cargo build -p q3game -p q3game-mp)", exe.display());
-}
-
 /// A loaded module. Each path is loaded once per process (dlopen returns
 /// the same handle for the same file), so a test that needs a fresh copy
 /// of a module's globals copies the file first (`Module::load_copy`).
 pub struct Module {
+    /// null for the Rust module
     pub handle: *mut c_void,
+    /// the C module's file, or the test executable
     pub path: PathBuf,
+    /// the Rust module: its crate, and (C name, address) of its items the
+    /// tests use, taken by path
+    pub krate: Option<&'static str>,
+    pub table: Vec<(&'static str, usize)>,
+    /// the Rust module: its crate's symbols by C name (read when first
+    /// needed)
+    pub syms: std::sync::OnceLock<std::collections::HashMap<String, usize>>,
 }
 
 unsafe impl Send for Module {}
@@ -61,7 +57,13 @@ impl Module {
             let e = unsafe { CStr::from_ptr(dlerror()) };
             panic!("dlopen {}: {}", path.display(), e.to_string_lossy());
         }
-        Module { handle, path }
+        Module { handle, path, krate: None, table: Vec::new(), syms: Default::default() }
+    }
+
+    /// The Rust module linked into the test: crate `krate`, its items the
+    /// tests name in `table`.
+    pub fn rust(krate: &'static str, table: Vec<(&'static str, usize)>) -> Module {
+        Module { handle: std::ptr::null_mut(), path: std::env::current_exe().unwrap(), krate: Some(krate), table, syms: Default::default() }
     }
 
     /// Loads a private copy of the file (its own globals), named by tag.
@@ -73,8 +75,34 @@ impl Module {
         Module::load(to)
     }
 
-    /// The address of an exported symbol, or null.
+    /// The address of an exported symbol, or null. The Rust module's: a
+    /// table entry, else its crate's symbol of that C name (one the table
+    /// does not list, a private one; the module-level item before a
+    /// function's static of the same name).
     pub fn sym_opt(&self, name: &str) -> *mut c_void {
+        if self.handle.is_null() {
+            if let Some(e) = self.table.iter().find(|e| e.0 == name) {
+                return e.1 as *mut c_void;
+            }
+            let syms = self.syms.get_or_init(|| {
+                let bias = exe_bias();
+                let mut best: std::collections::HashMap<String, (usize, usize)> = Default::default();
+                for (raw, v, ty, _) in symtab(self) {
+                    if ty != 1 && ty != 2 {
+                        continue;
+                    }
+                    // the namespaces of a v0 path: N<tag> each
+                    let b = raw.strip_prefix("_R").unwrap_or("").as_bytes();
+                    let depth = (0..).take_while(|k| b.get(2 * k) == Some(&b'N')).count();
+                    let e = best.entry(plain(&raw)).or_insert((usize::MAX, 0));
+                    if depth < e.0 {
+                        *e = (depth, bias + v);
+                    }
+                }
+                best.into_iter().map(|(k, v)| (k, v.1)).collect()
+            });
+            return syms.get(name).map_or(std::ptr::null_mut(), |&a| a as *mut c_void);
+        }
         let n = CString::new(name).unwrap();
         unsafe { dlsym(self.handle, n.as_ptr()) }
     }
@@ -95,6 +123,223 @@ impl Module {
         let p = self.sym(name);
         std::mem::transmute_copy(&p)
     }
+}
+
+/// The crate of a v0-mangled Rust name (`_RNvNtNtCs<hash>_9q3game_mp4game
+/// ...` -> `q3game_mp`), or of a legacy one (its first path component).
+pub fn mangled_crate(name: &str) -> Option<&str> {
+    if let Some(s) = name.strip_prefix("_R") {
+        let b = s.as_bytes();
+        let mut i = 0;
+        while b.get(i) == Some(&b'N') {
+            i += 2;
+        }
+        if b.get(i) != Some(&b'C') {
+            return None;
+        }
+        i += 1;
+        if b.get(i) == Some(&b's') {
+            i += b[i..].iter().position(|&c| c == b'_')? + 1;
+        }
+        let st = i;
+        while i < b.len() && b[i].is_ascii_digit() {
+            i += 1;
+        }
+        let n: usize = s.get(st..i)?.parse().ok()?;
+        if b.get(i) == Some(&b'_') {
+            i += 1;
+        }
+        return s.get(i..i + n);
+    }
+    let rest = name.strip_prefix("_ZN")?;
+    let i = rest.bytes().position(|c| !c.is_ascii_digit())?;
+    let n: usize = rest[..i].parse().ok()?;
+    rest.get(i..i + n)
+}
+
+/// A module's ELF symbols: (raw name, value, st_info type, size) of each
+/// defined function and object (value relative to the load bias). For the
+/// Rust module only its crate's, its C-variadic entry points
+/// ("q3game_G_Printf") under their C names.
+pub fn symtab(m: &Module) -> Vec<(String, usize, u8, usize)> {
+    let f = std::fs::read(&m.path).unwrap_or_else(|e| panic!("{}: {e}", m.path.display()));
+    let u16_ = |o: usize| u16::from_le_bytes(f[o..o + 2].try_into().unwrap()) as usize;
+    let u32_ = |o: usize| u32::from_le_bytes(f[o..o + 4].try_into().unwrap()) as usize;
+    let u64_ = |o: usize| u64::from_le_bytes(f[o..o + 8].try_into().unwrap()) as usize;
+    let shoff = u64_(0x28);
+    let shentsize = u16_(0x3a);
+    let shnum = u16_(0x3c);
+    let mut out = Vec::new();
+    for i in 0..shnum {
+        let sh = shoff + i * shentsize;
+        if u32_(sh + 4) != 2 {
+            continue; // SHT_SYMTAB
+        }
+        let off = u64_(sh + 0x18);
+        let size = u64_(sh + 0x20);
+        let link = u32_(sh + 0x28);
+        let stroff = u64_(shoff + link * shentsize + 0x18);
+        for k in 0..size / 24 {
+            let e = off + k * 24;
+            let (name, info, shndx, value, sz) = (u32_(e), f[e + 4], u16_(e + 6), u64_(e + 8), u64_(e + 16));
+            if value == 0 || shndx == 0 {
+                continue;
+            }
+            let s = CStr::from_bytes_until_nul(&f[stroff + name..]).unwrap().to_str().unwrap_or("");
+            if s.is_empty() {
+                continue;
+            }
+            let s = match m.krate {
+                None => s,
+                Some(k) => match s.strip_prefix(k).and_then(|r| r.strip_prefix('_')) {
+                    // "q3game_G_Printf"; not q3game_mp's for q3game
+                    Some(r) if k.ends_with("_mp") || !r.starts_with("mp_") => r,
+                    _ if mangled_crate(s) == Some(k) => s,
+                    _ => continue,
+                },
+            };
+            out.push((s.to_string(), value, info & 0xf, sz));
+        }
+    }
+    out
+}
+
+/// The last identifier of a v0-mangled plain path
+/// (`_RNvNtNtCs<hash>_6q3game4game8g_target22target_location_linkup` ->
+/// `target_location_linkup`; LLVM's ".llvm.<n>" suffixes dropped), else the
+/// name as it is.
+pub fn plain(raw: &str) -> String {
+    fn v0_last(name: &str) -> Option<String> {
+        let s = name.strip_prefix("_R")?.split('.').next().unwrap();
+        let b = s.as_bytes();
+        let mut i = 0;
+        let mut tags = 0;
+        while b.get(i) == Some(&b'N') {
+            i += 2;
+            tags += 1;
+        }
+        if b.get(i) != Some(&b'C') {
+            return None;
+        }
+        i += 1;
+        let mut last = None;
+        for _ in 0..=tags {
+            if b.get(i) == Some(&b's') {
+                i += b[i..].iter().position(|&c| c == b'_')? + 1;
+            }
+            let st = i;
+            let mut n = 0usize;
+            while i < b.len() && b[i].is_ascii_digit() {
+                n = n.checked_mul(10)?.checked_add((b[i] - b'0') as usize)?;
+                i += 1;
+            }
+            if i == st {
+                return None;
+            }
+            if b.get(i) == Some(&b'_') {
+                i += 1;
+            }
+            last = Some(s.get(i..i.checked_add(n)?)?.to_string());
+            i += n;
+        }
+        last
+    }
+    v0_last(raw).unwrap_or_else(|| raw.to_string())
+}
+
+/// The address of a Rust module item by its C name (see `sym_opt`).
+pub fn rust_sym(m: &Module, name: &str) -> Option<usize> {
+    let p = m.sym_opt(name);
+    (!p.is_null()).then_some(p as usize)
+}
+
+/// The writable data objects of the Rust module's crate: (address, size).
+/// `save` and `restore` of their bytes give a test private copies of the
+/// module's globals, as copies of a C module's file do.
+pub fn rust_objects(m: &Module) -> Vec<(usize, usize)> {
+    assert!(m.handle.is_null(), "not the Rust module");
+    let bias = exe_bias();
+    let w = exe_writable();
+    symtab(m)
+        .into_iter()
+        .filter(|s| s.2 == 1 && s.3 > 0)
+        .map(|s| (bias + s.1, s.3))
+        .filter(|&(a, n)| w.iter().any(|&(s, e)| a >= s && a + n <= e))
+        .collect()
+}
+
+pub fn save(objs: &[(usize, usize)]) -> Vec<Vec<u8>> {
+    objs.iter().map(|&(a, n)| unsafe { std::slice::from_raw_parts(a as *const u8, n) }.to_vec()).collect()
+}
+
+pub fn restore(objs: &[(usize, usize)], data: &[Vec<u8>]) {
+    for (&(a, n), d) in objs.iter().zip(data) {
+        assert_eq!(n, d.len());
+        unsafe { std::ptr::copy_nonoverlapping(d.as_ptr(), a as *mut u8, n) };
+    }
+}
+
+#[repr(C)]
+struct DlPhdrInfo {
+    addr: usize,
+    name: *const c_char,
+    phdr: *const Phdr,
+    phnum: u16,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct Phdr {
+    p_type: u32,
+    p_flags: u32,
+    p_offset: u64,
+    p_vaddr: u64,
+    p_paddr: u64,
+    p_filesz: u64,
+    p_memsz: u64,
+    p_align: u64,
+}
+
+extern "C" {
+    fn dl_iterate_phdr(cb: unsafe extern "C" fn(*mut DlPhdrInfo, usize, *mut c_void) -> c_int, data: *mut c_void) -> c_int;
+}
+
+/// The test executable's load bias and program headers (the first object).
+fn exe_phdrs() -> (usize, Vec<Phdr>) {
+    unsafe extern "C" fn cb(info: *mut DlPhdrInfo, _: usize, data: *mut c_void) -> c_int {
+        let out = &mut *(data as *mut (usize, Vec<Phdr>));
+        out.0 = (*info).addr;
+        out.1 = (0..(*info).phnum as usize).map(|i| *(*info).phdr.add(i)).collect();
+        1
+    }
+    let mut out = (0usize, Vec::new());
+    unsafe { dl_iterate_phdr(cb, &mut out as *mut _ as *mut c_void) };
+    out
+}
+
+pub fn exe_bias() -> usize {
+    exe_phdrs().0
+}
+
+/// The executable's writable ranges, less RELRO.
+fn exe_writable() -> Vec<(usize, usize)> {
+    let (bias, phdrs) = exe_phdrs();
+    let relro = phdrs
+        .iter()
+        .find(|p| p.p_type == 0x6474e552)
+        .map(|p| (bias + p.p_vaddr as usize, bias + (p.p_vaddr + p.p_memsz) as usize));
+    phdrs
+        .iter()
+        .filter(|p| p.p_type == 1 && p.p_flags & 2 != 0)
+        .map(|p| {
+            let (s, e) = (bias + p.p_vaddr as usize, bias + (p.p_vaddr + p.p_memsz) as usize);
+            match relro {
+                Some((rs, re)) if rs <= s && re > s => (re.min(e), e),
+                _ => (s, e),
+            }
+        })
+        .filter(|r| r.1 > r.0)
+        .collect()
 }
 
 #[repr(C)]

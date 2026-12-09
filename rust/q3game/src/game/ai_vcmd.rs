@@ -470,7 +470,6 @@ pub static mut voiceCommands: [voiceCommand_t; 15] = [
     voiceCommand_t { cmd: null_mut(), func: BotVoiceChat_Dummy },
 ];
 
-#[no_mangle]
 pub unsafe extern "C" fn BotVoiceChatCommand(bs: *mut bot_state_t, mode: c_int, voiceChat: *mut c_char) -> c_int {
     let _voiceOnly: c_int;
     let clientNum: c_int;

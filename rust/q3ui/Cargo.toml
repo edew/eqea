@@ -14,3 +14,7 @@ crate-type = ["cdylib", "rlib"]
 q3shared = { path = "../q3shared" }
 q3types = { path = "../q3types" }
 
+[features]
+# The module's items by Rust path, for the comparison tests (rust/q3ref-*):
+# vmMain and dllEntry unexported, so both variants link into one test.
+test-api = []

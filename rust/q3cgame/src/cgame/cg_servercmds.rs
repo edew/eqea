@@ -471,6 +471,7 @@ pub const MAX_VOICECHATS: usize = 64;
 pub const MAX_VOICESOUNDS: usize = 64;
 #[cfg(missionpack)]
 pub const MAX_CHATSIZE: usize = 64;
+#[cfg(missionpack)]
 pub const MAX_HEADMODELS: usize = 64;
 
 #[cfg(missionpack)]
@@ -493,6 +494,7 @@ pub struct voiceChatList_t {
     pub voiceChats: [voiceChat_t; MAX_VOICECHATS],
 }
 
+#[cfg(missionpack)]
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct headModelVoiceChat_t {
@@ -502,7 +504,7 @@ pub struct headModelVoiceChat_t {
 
 #[cfg(missionpack)]
 pub static mut voiceChatLists: [voiceChatList_t; MAX_VOICEFILES] = unsafe { std::mem::zeroed() };
-#[no_mangle]
+#[cfg(missionpack)]
 pub static mut headModelVoiceChat: [headModelVoiceChat_t; MAX_HEADMODELS] = unsafe { std::mem::zeroed() };
 
 #[cfg(missionpack)]
@@ -812,8 +814,10 @@ pub unsafe extern "C" fn CG_VoiceChatListForClient(mut clientNum: c_int) -> *mut
     lists
 }
 
+#[cfg(missionpack)]
 pub const MAX_VOICECHATBUFFER: c_int = 32;
 
+#[cfg(missionpack)]
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct bufferedVoiceChat_t {
@@ -824,7 +828,7 @@ pub struct bufferedVoiceChat_t {
     pub message: [c_char; MAX_SAY_TEXT as usize],
 }
 
-#[no_mangle]
+#[cfg(missionpack)]
 pub static mut voiceChatBuffer: [bufferedVoiceChat_t; MAX_VOICECHATBUFFER as usize] = unsafe { std::mem::zeroed() };
 
 #[cfg(missionpack)]

@@ -58,7 +58,7 @@ static mut captureFunc: Option<unsafe fn(p: *mut c_void)> = None;
 static mut captureData: *mut c_void = null_mut();
 static mut itemCapture: *mut itemDef_t = null_mut(); // item that has the mouse captured ( if any )
 
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub static mut DC: *mut displayContextDef_t = null_mut();
 
 #[used]
@@ -70,14 +70,14 @@ static mut g_editingField: qboolean = qfalse;
 static mut g_bindItem: *mut itemDef_t = null_mut();
 static mut g_editItem: *mut itemDef_t = null_mut();
 
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub static mut Menus: [menuDef_t; MAX_MENUS as usize] = unsafe { std::mem::zeroed() }; // defined menus
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub static mut menuCount: c_int = 0; // how many
 
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub static mut menuStack: [*mut menuDef_t; MAX_OPEN_MENUS as usize] = [null_mut(); MAX_OPEN_MENUS as usize];
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub static mut openMenuCount: c_int = 0;
 
 static mut debugMode: qboolean = qfalse;
@@ -308,10 +308,15 @@ unsafe extern "C" fn pc_source_error_v(handle: c_int, format: *const c_char, arg
 // *format, ...)`), in a submodule so its Rust name stays free for the
 // declaration below, through which the Rust callers call them.
 mod ui_shared_variadics {
-    q3shared::variadic!(PC_SourceError / 2 => super::pc_source_error_v);
+    #[cfg(module = "q3cgame_mp")]
+    q3shared::variadic!(q3cgame_mp_PC_SourceError / 2 => super::pc_source_error_v);
+    #[cfg(module = "q3ui_mp")]
+    q3shared::variadic!(q3ui_mp_PC_SourceError / 2 => super::pc_source_error_v);
 }
 
 unsafe extern "C" {
+    #[cfg_attr(module = "q3cgame_mp", link_name = "q3cgame_mp_PC_SourceError")]
+    #[cfg_attr(module = "q3ui_mp", link_name = "q3ui_mp_PC_SourceError")]
     pub fn PC_SourceError(handle: c_int, format: *const c_char, ...);
 }
 
@@ -1358,7 +1363,7 @@ pub unsafe extern "C" fn Script_playLooped(_item: *mut itemDef_t, args: *mut *mu
     }
 }
 
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub static mut commandList: [commandDef_t; 21] = [
     commandDef_t { name: c!("fadein"), handler: Some(Script_FadeIn) },                   // group/name
     commandDef_t { name: c!("fadeout"), handler: Some(Script_FadeOut) },                 // group/name
@@ -1383,7 +1388,7 @@ pub static mut commandList: [commandDef_t; 21] = [
     commandDef_t { name: c!("orbit"), handler: Some(Script_Orbit) },               // group/name
 ];
 
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub static mut scriptCommandCount: c_int =
     (std::mem::size_of::<[commandDef_t; 21]>() / std::mem::size_of::<commandDef_t>()) as c_int;
 

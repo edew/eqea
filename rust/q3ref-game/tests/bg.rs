@@ -102,6 +102,8 @@
 
 #![allow(static_mut_refs, non_snake_case, non_upper_case_globals, non_camel_case_types, clippy::all)]
 
+#[path = "rust_module/mod.rs"]
+mod rust_module;
 use std::ffi::{c_char, c_int, CStr, CString};
 use std::mem::{offset_of, size_of, zeroed};
 use std::ptr::{addr_of, addr_of_mut};
@@ -210,7 +212,7 @@ fn pairs() -> &'static [Pair; 2] {
     PAIRS.get_or_init(|| unsafe {
         q3rg_set_handler(handler);
         let mk = |mp: bool| {
-            let p = Pair { c: Module::load(c_module_path(mp)), r: Module::load(rust_module_path(mp)), mp };
+            let p = Pair { c: Module::load(c_module_path(mp)), r: rust_module::module(mp), mp };
             for m in [&p.c, &p.r] {
                 m.func::<DllEntry>("dllEntry")(q3rg_syscall);
             }

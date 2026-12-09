@@ -489,7 +489,6 @@ pub unsafe extern "C" fn G_MissileImpact(ent: *mut gentity_t, trace: *mut trace_
 G_RunMissile
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_RunMissile(ent: *mut gentity_t) {
     let mut origin: vec3_t = [0.0; 3];
     let mut tr: trace_t = core::mem::zeroed();
@@ -591,7 +590,6 @@ fire_plasma
 
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn fire_plasma(self_: *mut gentity_t, start: *mut vec_t, dir: *mut vec_t) -> *mut gentity_t {
     let bolt: *mut gentity_t;
 
@@ -632,7 +630,6 @@ pub unsafe extern "C" fn fire_plasma(self_: *mut gentity_t, start: *mut vec_t, d
 fire_grenade
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn fire_grenade(self_: *mut gentity_t, start: *mut vec_t, dir: *mut vec_t) -> *mut gentity_t {
     let bolt: *mut gentity_t;
 
@@ -674,7 +671,6 @@ pub unsafe extern "C" fn fire_grenade(self_: *mut gentity_t, start: *mut vec_t, 
 fire_bfg
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn fire_bfg(self_: *mut gentity_t, start: *mut vec_t, dir: *mut vec_t) -> *mut gentity_t {
     let bolt: *mut gentity_t;
 
@@ -714,7 +710,6 @@ pub unsafe extern "C" fn fire_bfg(self_: *mut gentity_t, start: *mut vec_t, dir:
 fire_rocket
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn fire_rocket(self_: *mut gentity_t, start: *mut vec_t, dir: *mut vec_t) -> *mut gentity_t {
     let bolt: *mut gentity_t;
 
@@ -752,7 +747,6 @@ pub unsafe extern "C" fn fire_rocket(self_: *mut gentity_t, start: *mut vec_t, d
 fire_grapple
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn fire_grapple(self_: *mut gentity_t, start: *mut vec_t, dir: *mut vec_t) -> *mut gentity_t {
     let hook: *mut gentity_t;
 
@@ -793,7 +787,6 @@ fire_nail
 const NAILGUN_SPREAD: c_int = 500;
 
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn fire_nail(
     self_: *mut gentity_t, start: *mut vec_t, forward: *mut vec_t, right: *mut vec_t, up: *mut vec_t,
 ) -> *mut gentity_t {
@@ -846,7 +839,6 @@ fire_prox
 =================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn fire_prox(self_: *mut gentity_t, start: *mut vec_t, dir: *mut vec_t) -> *mut gentity_t {
     let bolt: *mut gentity_t;
 

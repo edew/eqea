@@ -52,7 +52,6 @@ AddScore
 Adds score to both the client and his team
 ============
 */
-#[no_mangle]
 pub unsafe extern "C" fn AddScore(ent: *mut gentity_t, origin: *mut vec_t, score: c_int) {
     if (*ent).client.is_null() {
         return;
@@ -80,7 +79,6 @@ TossClientItems
 Toss the weapon and powerups for the killed player
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn TossClientItems(self_: *mut gentity_t) {
     let mut item: *mut gitem_t;
     let mut weapon: c_int;
@@ -146,7 +144,6 @@ TossClientCubes
 =================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn TossClientCubes(self_: *mut gentity_t) {
     let item: *mut gitem_t;
     let drop: *mut gentity_t;
@@ -196,7 +193,6 @@ TossClientPersistantPowerups
 =================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn TossClientPersistantPowerups(ent: *mut gentity_t) {
     let powerup: *mut gentity_t;
 
@@ -285,7 +281,6 @@ pub unsafe extern "C" fn GibEntity(self_: *mut gentity_t, killer: c_int) {
 body_die
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn body_die(
     self_: *mut gentity_t, _inflictor: *mut gentity_t, _attacker: *mut gentity_t, _damage: c_int, _meansOfDeath: c_int,
 ) {
@@ -468,7 +463,6 @@ pub unsafe extern "C" fn CheckAlmostScored(self_: *mut gentity_t, attacker: *mut
 player_die
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn player_die(
     self_: *mut gentity_t, inflictor: *mut gentity_t, attacker: *mut gentity_t, _damage: c_int, meansOfDeath: c_int,
 ) {
@@ -745,7 +739,6 @@ pub unsafe extern "C" fn player_die(
 CheckArmor
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CheckArmor(ent: *mut gentity_t, damage: c_int, dflags: c_int) -> c_int {
     let client: *mut gclient_t;
     let mut save: c_int;
@@ -786,7 +779,7 @@ pub unsafe extern "C" fn CheckArmor(ent: *mut gentity_t, damage: c_int, dflags: 
 RaySphereIntersections
 ================
 */
-#[no_mangle]
+#[cfg_attr(not(missionpack), allow(dead_code))] // MISSIONPACK code uses it
 pub unsafe extern "C" fn RaySphereIntersections(
     origin: *mut vec_t, radius: f32, point: *mut vec_t, dir: *mut vec_t, intersections: *mut vec3_t,
 ) -> c_int {
@@ -830,7 +823,6 @@ G_InvulnerabilityEffect
 ================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn G_InvulnerabilityEffect(
     targ: *mut gentity_t, dir: *mut vec_t, point: *mut vec_t, impactpoint: *mut vec_t, bouncedir: *mut vec_t,
 ) -> c_int {
@@ -896,7 +888,6 @@ dflags		these flags are used to control how T_Damage works
 	DAMAGE_NO_PROTECTION	kills godmode, armor, everything
 ============
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_Damage(
     targ: *mut gentity_t, mut inflictor: *mut gentity_t, mut attacker: *mut gentity_t, dir: *mut vec_t,
     point: *mut vec_t, mut damage: c_int, mut dflags: c_int, mod_: c_int,
@@ -1193,7 +1184,6 @@ Returns qtrue if the inflictor can directly damage the target.  Used for
 explosions and melee attacks.
 ============
 */
-#[no_mangle]
 pub unsafe extern "C" fn CanDamage(targ: *mut gentity_t, origin: *mut vec_t) -> qboolean {
     let mut dest: vec3_t = [0.0; 3];
     let mut tr: trace_t = core::mem::zeroed();
@@ -1253,7 +1243,6 @@ pub unsafe extern "C" fn CanDamage(targ: *mut gentity_t, origin: *mut vec_t) -> 
 G_RadiusDamage
 ============
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_RadiusDamage(
     origin: *mut vec_t, attacker: *mut gentity_t, damage: f32, mut radius: f32, ignore: *mut gentity_t, mod_: c_int,
 ) -> qboolean {

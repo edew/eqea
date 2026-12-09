@@ -10,8 +10,9 @@ build = "build.rs"
 [dependencies]
 
 [dev-dependencies]
-q3cgame = { path = "../q3cgame" }
-q3cgame-mp = { path = "../q3cgame-mp" }
+q3cgame = { path = "../q3cgame", features = ["test-api"] }
+q3cgame-mp = { path = "../q3cgame-mp", features = ["test-api"] }
+q3shared = { path = "../q3shared" }
 qcommon = { path = "../qcommon", features = ["test-hooks"] }
 q3ref = { path = "../q3ref" }
 q3testkit = { path = "../q3testkit" }

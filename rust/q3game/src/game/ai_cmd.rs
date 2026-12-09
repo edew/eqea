@@ -53,7 +53,6 @@ macro_rules! s {
 const VOICECHAT_YES: *const c_char = c!("yes"); // yes, affirmative, etc.
 const VOICECHAT_TAUNT: *const c_char = c!("taunt"); // I want to taunt you
 
-#[no_mangle]
 pub static mut notleader: [c_int; MAX_CLIENTS as usize] = [0; MAX_CLIENTS as usize];
 
 /*
@@ -91,7 +90,6 @@ pub unsafe extern "C" fn BotGetItemTeamGoal(goalname: *mut c_char, goal: *mut bo
 BotGetMessageTeamGoal
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotGetMessageTeamGoal(bs: *mut bot_state_t, goalname: *mut c_char, goal: *mut bot_goal_t) -> c_int {
     let cp: *mut bot_waypoint_t;
 
@@ -112,7 +110,6 @@ pub unsafe extern "C" fn BotGetMessageTeamGoal(bs: *mut bot_state_t, goalname: *
 BotGetTime
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotGetTime(match_: *mut bot_match_t) -> f32 {
     let mut timematch: bot_match_t = core::mem::zeroed();
     let mut timestring = [0 as c_char; MAX_MESSAGE_SIZE as usize];
@@ -164,7 +161,6 @@ pub unsafe extern "C" fn BotGetTime(match_: *mut bot_match_t) -> f32 {
 FindClientByName
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn FindClientByName(name: *mut c_char) -> c_int {
     let mut buf = [0 as c_char; MAX_INFO_STRING as usize];
     static mut maxclients: c_int = 0;
@@ -198,7 +194,6 @@ pub unsafe extern "C" fn FindClientByName(name: *mut c_char) -> c_int {
 FindEnemyByName
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn FindEnemyByName(bs: *mut bot_state_t, name: *mut c_char) -> c_int {
     let mut buf = [0 as c_char; MAX_INFO_STRING as usize];
     static mut maxclients: c_int = 0;
@@ -238,7 +233,6 @@ pub unsafe extern "C" fn FindEnemyByName(bs: *mut bot_state_t, name: *mut c_char
 NumPlayersOnSameTeam
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn NumPlayersOnSameTeam(bs: *mut bot_state_t) -> c_int {
     let mut num: c_int;
     let mut buf = [0 as c_char; MAX_INFO_STRING as usize];
@@ -268,7 +262,6 @@ pub unsafe extern "C" fn NumPlayersOnSameTeam(bs: *mut bot_state_t) -> c_int {
 TeamPlayIsOn
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotGetPatrolWaypoints(bs: *mut bot_state_t, match_: *mut bot_match_t) -> c_int {
     let mut keyarea = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut patrolflags: c_int;
@@ -365,7 +358,6 @@ pub unsafe extern "C" fn BotGetPatrolWaypoints(bs: *mut bot_state_t, match_: *mu
 BotAddressedToBot
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotAddressedToBot(bs: *mut bot_state_t, match_: *mut bot_match_t) -> c_int {
     let mut addressedto = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
@@ -433,43 +425,6 @@ pub unsafe extern "C" fn BotAddressedToBot(bs: *mut bot_state_t, match_: *mut bo
                 return qfalse as c_int;
             }
         }
-    }
-    qtrue as c_int
-}
-
-/*
-==================
-BotGPSToPosition
-==================
-*/
-#[no_mangle]
-pub unsafe extern "C" fn BotGPSToPosition(buf: *mut c_char, position: *mut vec_t) -> c_int {
-    let mut j: isize = 0;
-    let mut num: c_int;
-    let mut sign: c_int;
-
-    for i in 0..3usize {
-        num = 0;
-        while *buf.offset(j) == b' ' as c_char {
-            j += 1;
-        }
-        if *buf.offset(j) == b'-' as c_char {
-            j += 1;
-            sign = -1;
-        } else {
-            sign = 1;
-        }
-        while *buf.offset(j) != 0 {
-            if *buf.offset(j) >= b'0' as c_char && *buf.offset(j) <= b'9' as c_char {
-                num = num.wrapping_mul(10).wrapping_add(*buf.offset(j) as c_int).wrapping_sub(b'0' as c_int);
-                j += 1;
-            } else {
-                j += 1;
-                break;
-            }
-        }
-        BotAI_Print(PRT_MESSAGE, s!("%d\n"), sign.wrapping_mul(num));
-        *position.add(i) = sign as f32 * num as f32;
     }
     qtrue as c_int
 }
@@ -1558,7 +1513,6 @@ pub unsafe extern "C" fn BotMatch_WhatIsMyCommand(bs: *mut bot_state_t, _match: 
 BotNearestVisibleItem
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotNearestVisibleItem(bs: *mut bot_state_t, itemname: *mut c_char, goal: *mut bot_goal_t) -> f32 {
     let mut i: c_int;
     let mut name = [0 as c_char; 64];
@@ -1912,7 +1866,6 @@ pub unsafe extern "C" fn BotMatch_NewLeader(bs: *mut bot_state_t, match_: *mut b
 BotMatchMessage
 ==================
 */
-#[no_mangle]
 #[allow(unused_assignments)]
 pub unsafe extern "C" fn BotMatchMessage(bs: *mut bot_state_t, message: *mut c_char) -> c_int {
     let mut match_: bot_match_t = core::mem::zeroed();

@@ -30,7 +30,6 @@ G_WriteClientSessionData
 Called on game shutdown
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_WriteClientSessionData(client: *mut gclient_t) {
     let s: *const c_char;
     let var: *const c_char;
@@ -58,7 +57,6 @@ G_ReadSessionData
 Called on a reconnect
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_ReadSessionData(client: *mut gclient_t) {
     let mut s = [0 as c_char; MAX_STRING_CHARS as usize];
     let var: *const c_char;
@@ -150,7 +148,6 @@ G_InitWorldSession
 
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_InitWorldSession() {
     let mut s = [0 as c_char; MAX_STRING_CHARS as usize];
     let gt: c_int;

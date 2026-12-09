@@ -33,9 +33,7 @@ pub struct pushed_t {
     pub angles: vec3_t,
     pub deltayaw: f32,
 }
-#[no_mangle]
 pub static mut pushed: [pushed_t; MAX_GENTITIES as usize] = unsafe { core::mem::zeroed() };
-#[no_mangle]
 pub static mut pushed_p: *mut pushed_t = null_mut();
 
 /*
@@ -87,7 +85,6 @@ pub unsafe extern "C" fn G_TestEntityPosition(ent: *mut gentity_t) -> *mut genti
 G_CreateRotationMatrix
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_CreateRotationMatrix(angles: *mut vec_t, matrix: *mut vec3_t) {
     AngleVectors(angles, (*matrix).as_mut_ptr(), (*matrix.add(1)).as_mut_ptr(), (*matrix.add(2)).as_mut_ptr());
     VectorInverse((*matrix.add(1)).as_mut_ptr());
@@ -98,7 +95,6 @@ pub unsafe extern "C" fn G_CreateRotationMatrix(angles: *mut vec_t, matrix: *mut
 G_TransposeMatrix
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_TransposeMatrix(matrix: *mut vec3_t, transpose: *mut vec3_t) {
     for i in 0..3 {
         for j in 0..3 {
@@ -112,7 +108,6 @@ pub unsafe extern "C" fn G_TransposeMatrix(matrix: *mut vec3_t, transpose: *mut 
 G_RotatePoint
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_RotatePoint(point: *mut vec_t, matrix: *mut vec3_t) {
     let mut tvec: vec3_t = [0.0; 3];
 
@@ -295,7 +290,6 @@ otherwise riders would continue to slide.
 If qfalse is returned, *obstacle will be the blocking entity
 ============
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_MoverPush(
     pusher: *mut gentity_t, move_: *mut vec_t, amove: *mut vec_t, obstacle: *mut *mut gentity_t,
 ) -> qboolean {
@@ -463,7 +457,6 @@ pub unsafe extern "C" fn G_MoverPush(
 G_MoverTeam
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_MoverTeam(ent: *mut gentity_t) {
     let mut move_: vec3_t = [0.0; 3];
     let mut amove: vec3_t = [0.0; 3];
@@ -532,7 +525,6 @@ G_RunMover
 
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_RunMover(ent: *mut gentity_t) {
     // if not a team captain, don't do anything, because
     // the captain will handle everything
@@ -564,7 +556,6 @@ Pos1 is "at rest", pos2 is "activated"
 SetMoverState
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn SetMoverState(ent: *mut gentity_t, moverState: moverState_t, time: c_int) {
     let mut delta: vec3_t = [0.0; 3];
     let f: f32;
@@ -624,7 +615,6 @@ pub unsafe extern "C" fn MatchTeam(teamLeader: *mut gentity_t, moverState: c_int
 ReturnToPos1
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn ReturnToPos1(ent: *mut gentity_t) {
     MatchTeam(ent, MOVER_2TO1, level.time);
 
@@ -687,7 +677,6 @@ pub unsafe extern "C" fn Reached_BinaryMover(ent: *mut gentity_t) {
 Use_BinaryMover
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Use_BinaryMover(ent: *mut gentity_t, other: *mut gentity_t, activator: *mut gentity_t) {
     let total: c_int;
     let mut partial: c_int;
@@ -767,7 +756,6 @@ InitMover
 so the movement delta can be calculated
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn InitMover(ent: *mut gentity_t) {
     let mut move_: vec3_t = [0.0; 3];
     let distance: f32;
@@ -857,7 +845,6 @@ targeted by another entity.
 Blocked_Door
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Blocked_Door(ent: *mut gentity_t, other: *mut gentity_t) {
     // remove anything other than a client
     if (*other).client.is_null() {
@@ -917,7 +904,6 @@ unsafe fn Touch_DoorTriggerSpectator(ent: *mut gentity_t, other: *mut gentity_t,
 Touch_DoorTrigger
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Touch_DoorTrigger(ent: *mut gentity_t, other: *mut gentity_t, trace: *mut trace_t) {
     if !(*other).client.is_null() && (*(*other).client).sess.sessionTeam == TEAM_SPECTATOR {
         // if the door is not open and not opening
@@ -937,7 +923,6 @@ All of the parts of a door have been spawned, so create
 a trigger that encloses all of them
 ======================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Think_SpawnNewDoorTrigger(ent: *mut gentity_t) {
     let mut other: *mut gentity_t;
     let mut mins: vec3_t = [0.0; 3];
@@ -987,7 +972,6 @@ pub unsafe extern "C" fn Think_SpawnNewDoorTrigger(ent: *mut gentity_t) {
     MatchTeam(ent, (*ent).moverState, level.time);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Think_MatchTeam(ent: *mut gentity_t) {
     MatchTeam(ent, (*ent).moverState, level.time);
 }
@@ -1008,7 +992,6 @@ NOMONSTER	monsters will not trigger this door
 "light"		constantLight radius
 "health"	if set, the door must be shot open
 */
-#[no_mangle]
 pub unsafe extern "C" fn SP_func_door(ent: *mut gentity_t) {
     let mut abs_movedir: vec3_t = [0.0; 3];
     let distance: f32;
@@ -1096,7 +1079,6 @@ Touch_Plat
 Don't allow decent if a living player is on it
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn Touch_Plat(ent: *mut gentity_t, other: *mut gentity_t, _trace: *mut trace_t) {
     if (*other).client.is_null() || (*(*other).client).ps.stats[STAT_HEALTH as usize] <= 0 {
         return;
@@ -1115,7 +1097,6 @@ Touch_PlatCenterTrigger
 If the plat is at the bottom position, start it going up
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn Touch_PlatCenterTrigger(ent: *mut gentity_t, other: *mut gentity_t, _trace: *mut trace_t) {
     if (*other).client.is_null() {
         return;
@@ -1135,7 +1116,6 @@ Elevator cars require that the trigger extend through the entire low position,
 not just sit on top of it.
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn SpawnPlatTrigger(ent: *mut gentity_t) {
     let trigger: *mut gentity_t;
     let mut tmin: vec3_t = [0.0; 3];
@@ -1183,7 +1163,6 @@ Plats are always drawn in the extended position so they will light correctly.
 "color"		constantLight color
 "light"		constantLight radius
 */
-#[no_mangle]
 pub unsafe extern "C" fn SP_func_plat(ent: *mut gentity_t) {
     let mut lip: f32 = 0.0;
     let mut height: f32 = 0.0;
@@ -1244,7 +1223,6 @@ Touch_Button
 
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn Touch_Button(ent: *mut gentity_t, other: *mut gentity_t, _trace: *mut trace_t) {
     if (*other).client.is_null() {
         return;
@@ -1268,7 +1246,6 @@ When a button is touched, it moves some distance in the direction of it's angle,
 "color"		constantLight color
 "light"		constantLight radius
 */
-#[no_mangle]
 pub unsafe extern "C" fn SP_func_button(ent: *mut gentity_t) {
     let mut abs_movedir: vec3_t = [0.0; 3];
     let distance: f32;
@@ -1330,7 +1307,6 @@ Think_BeginMoving
 The wait time at a corner has completed, so start moving again
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn Think_BeginMoving(ent: *mut gentity_t) {
     (*ent).s.pos.trTime = level.time;
     (*ent).s.pos.trType = TR_LINEAR_STOP;
@@ -1341,7 +1317,6 @@ pub unsafe extern "C" fn Think_BeginMoving(ent: *mut gentity_t) {
 Reached_Train
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn Reached_Train(ent: *mut gentity_t) {
     let next: *mut gentity_t;
     let mut speed: f32;
@@ -1400,7 +1375,6 @@ Think_SetupTrainTargets
 Link all the corners together
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn Think_SetupTrainTargets(ent: *mut gentity_t) {
     let mut path: *mut gentity_t;
     let mut next: *mut gentity_t;
@@ -1453,7 +1427,6 @@ Target: next path corner and other targets to fire
 "speed" speed to move to the next corner
 "wait" seconds to wait before behining move to next corner
 */
-#[no_mangle]
 pub unsafe extern "C" fn SP_path_corner(self_: *mut gentity_t) {
     if (*self_).targetname.is_null() {
         G_Printf(c!("path_corner with no targetname at %s\n"), vtos((*self_).s.origin.as_ptr()));
@@ -1475,7 +1448,6 @@ The train spawns at the first target it is pointing at.
 "color"		constantLight color
 "light"		constantLight radius
 */
-#[no_mangle]
 pub unsafe extern "C" fn SP_func_train(self_: *mut gentity_t) {
     VectorClear((*self_).s.angles.as_mut_ptr());
 
@@ -1520,7 +1492,6 @@ A bmodel that just sits there, doing nothing.  Can be used for conditional walls
 "color"		constantLight color
 "light"		constantLight radius
 */
-#[no_mangle]
 pub unsafe extern "C" fn SP_func_static(ent: *mut gentity_t) {
     trap_SetBrushModel(ent, (*ent).model);
     InitMover(ent);
@@ -1547,7 +1518,6 @@ check either the X_AXIS or Y_AXIS box to change that.
 "color"		constantLight color
 "light"		constantLight radius
 */
-#[no_mangle]
 pub unsafe extern "C" fn SP_func_rotating(ent: *mut gentity_t) {
     if (*ent).speed == 0.0 {
         (*ent).speed = 100.0;
@@ -1595,7 +1565,6 @@ Normally bobs on the Z axis
 "color"		constantLight color
 "light"		constantLight radius
 */
-#[no_mangle]
 pub unsafe extern "C" fn SP_func_bobbing(ent: *mut gentity_t) {
     let mut height: f32 = 0.0;
     let mut phase: f32 = 0.0;
@@ -1644,7 +1613,6 @@ Pendulum frequency is a physical constant based on the length of the beam and gr
 "color"		constantLight color
 "light"		constantLight radius
 */
-#[no_mangle]
 pub unsafe extern "C" fn SP_func_pendulum(ent: *mut gentity_t) {
     let freq: f32;
     let mut length: f32;

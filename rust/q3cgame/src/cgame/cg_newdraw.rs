@@ -31,7 +31,6 @@ use super::*;
 
 //static int sortedTeamPlayers[TEAM_MAXOVERLAY];
 //static int numSortedTeamPlayers;
-#[no_mangle]
 pub static mut drawTeamOverlayModificationCount: c_int = -1;
 
 //static char systemChat[256];

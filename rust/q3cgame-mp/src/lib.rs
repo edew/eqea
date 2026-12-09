@@ -4,6 +4,12 @@
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals, static_mut_refs)]
 #![allow(unused_imports, unused_unsafe, clippy::all)]
 
+// every module by path for the tests (feature test-api); private
+// otherwise, so the dead-code lint sees the whole module
+#[cfg(feature = "test-api")]
+#[path = "../../q3cgame/src/cgame/mod.rs"]
+pub mod cgame;
+#[cfg(not(feature = "test-api"))]
 #[path = "../../q3cgame/src/cgame/mod.rs"]
 mod cgame;
 // The header modules, for the layout tests (rust/q3ref-cgame); the rest

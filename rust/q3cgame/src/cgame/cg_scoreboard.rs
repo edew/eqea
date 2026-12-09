@@ -243,7 +243,6 @@ unsafe fn CG_TeamScoreboard(y: c_int, team: team_t, fade: f32, maxClients: c_int
 }
 
 /// CG_DrawOldScoreboard: draw the normal in-game scoreboard
-#[no_mangle]
 pub unsafe extern "C" fn CG_DrawOldScoreboard() -> qboolean {
     let fade: f32;
     let fadeColor: *mut f32;
@@ -420,7 +419,6 @@ unsafe fn right_x(s: *const c_char) -> c_int {
 
 /// CG_DrawOldTourneyScoreboard: draw the oversize scoreboard for
 /// tournements
-#[no_mangle]
 pub unsafe extern "C" fn CG_DrawOldTourneyScoreboard() {
     let mut s: *const c_char;
     let color: vec4_t;

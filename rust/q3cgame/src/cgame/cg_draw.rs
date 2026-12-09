@@ -40,22 +40,18 @@ macro_rules! mp_else {
 }
 
 #[cfg(missionpack)]
-#[no_mangle]
 pub static mut menuScoreboard: *mut menuDef_t = null_mut();
 #[cfg(not(missionpack))]
-#[no_mangle]
 pub static mut drawTeamOverlayModificationCount: c_int = -1;
 
-#[no_mangle]
 pub static mut sortedTeamPlayers: [c_int; TEAM_MAXOVERLAY as usize] = [0; TEAM_MAXOVERLAY as usize];
-#[no_mangle]
 pub static mut numSortedTeamPlayers: c_int = 0;
 
-#[no_mangle]
+#[cfg_attr(not(missionpack), allow(dead_code))] // MISSIONPACK code uses it
 pub static mut systemChat: [c_char; 256] = [0; 256];
-#[no_mangle]
+#[cfg_attr(not(missionpack), allow(dead_code))] // MISSIONPACK code uses it
 pub static mut teamChat1: [c_char; 256] = [0; 256];
-#[no_mangle]
+#[cfg_attr(not(missionpack), allow(dead_code))] // MISSIONPACK code uses it
 pub static mut teamChat2: [c_char; 256] = [0; 256];
 
 /// The font CG_Text_* use for a scale
@@ -1459,7 +1455,6 @@ pub struct lagometer_t {
     pub snapshotCount: c_int,
 }
 
-#[no_mangle]
 pub static mut lagometer: lagometer_t = unsafe { std::mem::zeroed() };
 
 /// CG_AddLagometerFrameInfo: adds the current interpolate / extrapolate

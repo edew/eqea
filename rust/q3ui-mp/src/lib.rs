@@ -98,3 +98,11 @@ use ui_players::*;
 #[path = "../../q3uishared/c_div.rs"]
 mod c_div;
 pub use c_div::{c_div, c_rem};
+
+/// What the comparison tests (rust/q3ref-ui) reach by path (feature
+/// test-api, which also leaves vmMain and dllEntry unexported).
+#[cfg(feature = "test-api")]
+pub mod test_api {
+    pub use crate::ui_main::vmMain;
+    pub use crate::ui_syscalls::dllEntry;
+}

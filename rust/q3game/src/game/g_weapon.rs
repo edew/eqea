@@ -33,7 +33,7 @@ const NUM_NAILSHOTS: c_int = 15;
 G_BounceProjectile
 ================
 */
-#[no_mangle]
+#[cfg_attr(not(missionpack), allow(dead_code))] // MISSIONPACK code uses it
 pub unsafe extern "C" fn G_BounceProjectile(start: *mut vec_t, impact: *mut vec_t, dir: *mut vec_t, endout: *mut vec_t) {
     let mut v: vec3_t = [0.0; 3];
     let mut newv: vec3_t = [0.0; 3];
@@ -62,7 +62,6 @@ pub unsafe extern "C" fn Weapon_Gauntlet(_ent: *mut gentity_t) {}
 CheckGauntletAttack
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn CheckGauntletAttack(ent: *mut gentity_t) -> qboolean {
     let mut tr: trace_t = core::mem::zeroed();
     let mut end: vec3_t = [0.0; 3];
@@ -139,7 +138,6 @@ rather than blindly truncating.  This prevents it from truncating
 into a wall.
 ======================
 */
-#[no_mangle]
 pub unsafe extern "C" fn SnapVectorTowards(v: *mut vec_t, to: *mut vec_t) {
     for i in 0..3 {
         if *to.add(i) <= *v.add(i) {
@@ -811,7 +809,6 @@ pub unsafe extern "C" fn weapon_proxlauncher_fire(ent: *mut gentity_t) {
 LogAccuracyHit
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn LogAccuracyHit(target: *mut gentity_t, attacker: *mut gentity_t) -> qboolean {
     if (*target).takedamage == 0 {
         return qfalse;
@@ -847,7 +844,6 @@ CalcMuzzlePoint
 set muzzle location relative to pivoting eye
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn CalcMuzzlePoint(
     ent: *mut gentity_t, forward_: *mut vec_t, _right: *mut vec_t, _up: *mut vec_t, muzzlePoint: *mut vec_t,
 ) {
@@ -865,7 +861,6 @@ CalcMuzzlePointOrigin
 set muzzle location relative to pivoting eye
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn CalcMuzzlePointOrigin(
     ent: *mut gentity_t, _origin: *mut vec_t, forward_: *mut vec_t, _right: *mut vec_t, _up: *mut vec_t,
     muzzlePoint: *mut vec_t,
@@ -882,7 +877,6 @@ pub unsafe extern "C" fn CalcMuzzlePointOrigin(
 FireWeapon
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn FireWeapon(ent: *mut gentity_t) {
     let client = (*ent).client;
     if (*client).ps.powerups[PW_QUAD as usize] != 0 {
@@ -1213,7 +1207,6 @@ G_StartKamikaze
 ===============
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn G_StartKamikaze(ent: *mut gentity_t) {
     let explosion: *mut gentity_t;
     let te: *mut gentity_t;

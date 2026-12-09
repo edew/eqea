@@ -129,8 +129,6 @@ proptest! {
                     f(x, y, st, c);
                     let f: unsafe extern "C" fn(c_int, c_int, *const c_char, c_int, *mut f32) = func(n, "UI_DrawProportionalString");
                     f(x, y, st, style, c);
-                    let f: unsafe extern "C" fn(c_int, c_int, *const c_char, c_int, *mut f32) = func(n, "UI_DrawBannerString");
-                    f(x, y, st, style, c);
                     let l: unsafe extern "C" fn(*const c_char) -> c_int = func(n, "CG_DrawStrlen");
                     let w: unsafe extern "C" fn(*const c_char) -> c_int = func(n, "UI_ProportionalStringWidth");
                     let z: unsafe extern "C" fn(c_int) -> f32 = func(n, "UI_ProportionalSizeScale");
@@ -175,7 +173,7 @@ proptest! {
     }
 
     #[test]
-    fn colors(sc in screen(), start in -10..2_000_000i32, total in -10..10000i32, team in -2..6i32,
+    fn colors(sc in screen(), start in -10..2_000_000i32, total in -10..10000i32,
               health in -100..400i32, armor in -100..400i32) {
         let _g = serial();
         for p in games() {
@@ -185,15 +183,13 @@ proptest! {
                     let f: unsafe extern "C" fn(c_int, c_int) -> *mut f32 = func(n, "CG_FadeColor");
                     let fade = f(start, total);
                     let fade = (!fade.is_null()).then(|| bits(&*(fade as *const F4)));
-                    let f: unsafe extern "C" fn(c_int) -> *mut f32 = func(n, "CG_TeamColor");
-                    let team = bits(&*(f(team) as *const F4));
                     let mut hc: F4 = [9.0; 4];
                     let f: unsafe extern "C" fn(c_int, c_int, *mut f32) = func(n, "CG_GetColorForHealth");
                     f(health, armor, hc.as_mut_ptr());
                     let mut hc2: F4 = [9.0; 4];
                     let f: unsafe extern "C" fn(*mut f32) = func(n, "CG_ColorForHealth");
                     f(hc2.as_mut_ptr());
-                    (fade, team, bits(&hc), bits(&hc2))
+                    (fade, bits(&hc), bits(&hc2))
                 });
                 prop_assert_eq!(a, b);
             }

@@ -159,8 +159,24 @@ pub fn ColorIndex(c: c_int) -> c_int {
 
 // ---- functions q_shared.h declares that the module including it defines ----
 
+// q3shared calls these by name too: in the module's .so they are its own
+// (Com_Printf ...); with feature test-api (the module linked into a test,
+// then the engine) the crate's are "<crate>_Com_Printf", and q3shared gets
+// whoever else defines Com_Printf (qcommon's).
 unsafe extern "C" {
     /// Never returns (the engine longjmps out of the module).
+    #[cfg_attr(all(feature = "test-api", module = "q3game"), link_name = "q3game_Com_Error")]
+    #[cfg_attr(all(feature = "test-api", module = "q3game_mp"), link_name = "q3game_mp_Com_Error")]
+    #[cfg_attr(all(feature = "test-api", module = "q3cgame"), link_name = "q3cgame_Com_Error")]
+    #[cfg_attr(all(feature = "test-api", module = "q3cgame_mp"), link_name = "q3cgame_mp_Com_Error")]
+    #[cfg_attr(all(feature = "test-api", module = "q3ui"), link_name = "q3ui_Com_Error")]
+    #[cfg_attr(all(feature = "test-api", module = "q3ui_mp"), link_name = "q3ui_mp_Com_Error")]
     pub fn Com_Error(level: c_int, error: *const c_char, ...) -> !;
+    #[cfg_attr(all(feature = "test-api", module = "q3game"), link_name = "q3game_Com_Printf")]
+    #[cfg_attr(all(feature = "test-api", module = "q3game_mp"), link_name = "q3game_mp_Com_Printf")]
+    #[cfg_attr(all(feature = "test-api", module = "q3cgame"), link_name = "q3cgame_Com_Printf")]
+    #[cfg_attr(all(feature = "test-api", module = "q3cgame_mp"), link_name = "q3cgame_mp_Com_Printf")]
+    #[cfg_attr(all(feature = "test-api", module = "q3ui"), link_name = "q3ui_Com_Printf")]
+    #[cfg_attr(all(feature = "test-api", module = "q3ui_mp"), link_name = "q3ui_mp_Com_Printf")]
     pub fn Com_Printf(msg: *const c_char, ...);
 }

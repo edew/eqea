@@ -11,11 +11,8 @@
 
 use super::*;
 
-#[no_mangle]
 pub static mut podium1: *mut gentity_t = null_mut();
-#[no_mangle]
 pub static mut podium2: *mut gentity_t = null_mut();
-#[no_mangle]
 pub static mut podium3: *mut gentity_t = null_mut();
 
 /*

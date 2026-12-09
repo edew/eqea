@@ -66,7 +66,7 @@ const BG_ITEMLIST_LEN: usize = 37;
 #[cfg(missionpack)]
 const BG_ITEMLIST_LEN: usize = 53;
 
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub static mut bg_itemlist: [gitem_t; BG_ITEMLIST_LEN] = [
     gitem_t {
         classname: N,
@@ -774,7 +774,7 @@ pub static mut bg_itemlist: [gitem_t; BG_ITEMLIST_LEN] = [
     EMPTY,
 ];
 
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub static bg_numItems: c_int = BG_ITEMLIST_LEN as c_int - 1;
 
 /// `bg_itemlist[index].giTag` for an index the C reads unchecked (a stat):
@@ -791,7 +791,7 @@ pub unsafe fn bg_itemlist_giTag(index: c_int) -> c_int {
 BG_FindItemForPowerup
 ==============
 */
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub unsafe extern "C" fn BG_FindItemForPowerup(pw: powerup_t) -> *mut gitem_t {
     let mut i: c_int = 0;
 
@@ -813,7 +813,7 @@ pub unsafe extern "C" fn BG_FindItemForPowerup(pw: powerup_t) -> *mut gitem_t {
 BG_FindItemForHoldable
 ==============
 */
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub unsafe extern "C" fn BG_FindItemForHoldable(pw: holdable_t) -> *mut gitem_t {
     let mut i: c_int = 0;
 
@@ -834,7 +834,7 @@ BG_FindItemForWeapon
 
 ===============
 */
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub unsafe extern "C" fn BG_FindItemForWeapon(weapon: weapon_t) -> *mut gitem_t {
     let mut it: *mut gitem_t = (addr_of_mut!(bg_itemlist) as *mut gitem_t).add(1);
 
@@ -854,7 +854,7 @@ BG_FindItem
 
 ===============
 */
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub unsafe extern "C" fn BG_FindItem(pickupName: *const c_char) -> *mut gitem_t {
     let mut it: *mut gitem_t = (addr_of_mut!(bg_itemlist) as *mut gitem_t).add(1);
 
@@ -876,7 +876,7 @@ Items can be picked up without actually touching their physical bounds to make
 grabbing them easier
 ============
 */
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub unsafe extern "C" fn BG_PlayerTouchesItem(ps: *mut playerState_t, item: *mut entityState_t, atTime: c_int) -> qboolean {
     let mut origin: vec3_t = [0.0; 3];
 
@@ -904,7 +904,7 @@ Returns false if the item should not be picked up.
 This needs to be the same for client side prediction and server use.
 ================
 */
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 #[allow(unused_assignments)] // the C sets upperBound for health and never reads it
 pub unsafe extern "C" fn BG_CanItemBeGrabbed(gametype_: c_int, ent: *const entityState_t, ps: *const playerState_t) -> qboolean {
     let item: *mut gitem_t;
@@ -1077,7 +1077,7 @@ BG_EvaluateTrajectory
 
 ================
 */
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub unsafe extern "C" fn BG_EvaluateTrajectory(tr: *const trajectory_t, mut atTime: c_int, result: *mut vec_t) {
     let deltaTime: f32;
     let phase: f32;
@@ -1124,7 +1124,7 @@ BG_EvaluateTrajectoryDelta
 For determining velocity at a given time
 ================
 */
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub unsafe extern "C" fn BG_EvaluateTrajectoryDelta(tr: *const trajectory_t, atTime: c_int, result: *mut vec_t) {
     let deltaTime: f32;
     let mut phase: f32;
@@ -1163,7 +1163,7 @@ pub unsafe extern "C" fn BG_EvaluateTrajectoryDelta(tr: *const trajectory_t, atT
 /// The C's `char *eventnames[]`, indexed by entity_event_t
 const EVENTNAMES_LEN: usize = 76;
 
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub static mut eventnames: [*mut c_char; EVENTNAMES_LEN] = [
     S(c"EV_NONE"),
     S(c"EV_FOOTSTEP"),
@@ -1253,7 +1253,7 @@ Handles the sequence numbers
 ===============
 */
 
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub unsafe extern "C" fn BG_AddPredictableEventToPlayerstate(newEvent: c_int, eventParm: c_int, ps: *mut playerState_t) {
     // (#ifdef _DEBUG: the "showevents" printout, not built)
     (*ps).events[((*ps).eventSequence & (MAX_PS_EVENTS - 1)) as usize] = newEvent;
@@ -1266,7 +1266,7 @@ pub unsafe extern "C" fn BG_AddPredictableEventToPlayerstate(newEvent: c_int, ev
 BG_TouchJumpPad
 ========================
 */
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub unsafe extern "C" fn BG_TouchJumpPad(ps: *mut playerState_t, jumppad: *mut entityState_t) {
     let mut angles: vec3_t = [0.0; 3];
     let p: f32;
@@ -1309,7 +1309,7 @@ This is done after each set of usercmd_t on the server,
 and after local prediction on the client
 ========================
 */
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub unsafe extern "C" fn BG_PlayerStateToEntityState(ps: *mut playerState_t, s: *mut entityState_t, snap: qboolean) {
     let mut i: c_int;
 
@@ -1388,7 +1388,7 @@ This is done after each set of usercmd_t on the server,
 and after local prediction on the client
 ========================
 */
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)]
 pub unsafe extern "C" fn BG_PlayerStateToEntityStateExtraPolate(ps: *mut playerState_t, s: *mut entityState_t, time: c_int, snap: qboolean) {
     let mut i: c_int;
 

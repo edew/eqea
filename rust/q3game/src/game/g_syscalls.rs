@@ -42,7 +42,7 @@ macro_rules! syscall {
     ($($a:expr),+ $(,)?) => { syscall_fn()($($a),+) };
 }
 
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)] // the engine dlsyms it; the tests (test-api) call it by path
 pub unsafe extern "C" fn dllEntry(syscallptr: Option<Syscall>) {
     syscallptr_ = syscallptr;
 }
@@ -68,7 +68,6 @@ pub unsafe extern "C" fn trap_Argc() -> c_int {
     syscall!(G_ARGC as isize) as c_int
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn trap_Argv(n: c_int, buffer: *mut c_char, bufferLength: c_int) {
     syscall!(G_ARGV as isize, n as isize, buffer as isize, bufferLength as isize);
 }

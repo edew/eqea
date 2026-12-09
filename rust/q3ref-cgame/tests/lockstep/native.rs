@@ -125,8 +125,53 @@ fn demangle_v0() {
     assert_eq!(demangle("_RNvMNtCs0_4q3cg2abNtB2_1S3new"), "_RNvMNtCs0_4q3cg2abNtB2_1S3new");
 }
 
+/// The crate of a v0-mangled Rust name (`_RNvNtNtCs<hash>_10q3cgame_mp5cgame
+/// ...` -> `q3cgame_mp`), or of a legacy one (its first path component).
+pub fn mangled_crate(name: &str) -> Option<&str> {
+    if let Some(s) = name.strip_prefix("_R") {
+        let b = s.as_bytes();
+        let mut i = 0;
+        while b.get(i) == Some(&b'N') {
+            i += 2;
+        }
+        if b.get(i) != Some(&b'C') {
+            return None;
+        }
+        i += 1;
+        if b.get(i) == Some(&b's') {
+            i += b[i..].iter().position(|&c| c == b'_')? + 1;
+        }
+        let st = i;
+        while i < b.len() && b[i].is_ascii_digit() {
+            i += 1;
+        }
+        let n: usize = s.get(st..i)?.parse().ok()?;
+        if b.get(i) == Some(&b'_') {
+            i += 1;
+        }
+        return s.get(i..i + n);
+    }
+    let rest = name.strip_prefix("_ZN")?;
+    let i = rest.bytes().position(|c| !c.is_ascii_digit())?;
+    let n: usize = rest[..i].parse().ok()?;
+    rest.get(i..i + n)
+}
+
+#[test]
+fn mangled_crate_names() {
+    assert_eq!(mangled_crate("_RNvNtNtCsbrxbmW2pS_10q3cgame_mp5cgame7cg_main17cg_teamChatHeight"), Some("q3cgame_mp"));
+    assert_eq!(mangled_crate("_RNvNtCs1a2b3c_6q3game7ai_dmq315botai_waypoints.llvm.123"), Some("q3game"));
+    assert_eq!(mangled_crate("_ZN6q3game4game7g_mover12Blocked_Door17h0123456789abcdefE"), Some("q3game"));
+    assert_eq!(mangled_crate("cg_entities"), None);
+}
+
 impl Symtab {
     pub fn read(path: &Path) -> Symtab {
+        Symtab::read_filtered(path, None)
+    }
+
+    /// The symbols of one Rust crate linked into the file (`krate`), or all.
+    pub fn read_filtered(path: &Path, krate: Option<&str>) -> Symtab {
         let b = std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         assert_eq!(&b[..4], b"\x7fELF", "{}: not ELF", path.display());
         assert_eq!(b[4], 2, "{}: not ELF64", path.display());
@@ -168,9 +213,18 @@ impl Symtab {
                 continue;
             }
             let n = unsafe { CStr::from_ptr(b.as_ptr().add(stroff as usize + st_name as usize) as *const c_char) };
-            let raw = n.to_string_lossy().to_string();
+            let mut raw = n.to_string_lossy().to_string();
             if raw.is_empty() {
                 continue;
+            }
+            if let Some(k) = krate {
+                // the crate's C-variadic entry points: "<crate>_Com_Printf"
+                let own = raw.strip_prefix(k).and_then(|r| r.strip_prefix('_')).filter(|r| k.ends_with("_mp") || !r.starts_with("mp_"));
+                if let Some(r) = own {
+                    raw = r.to_string();
+                } else if mangled_crate(&raw) != Some(k) {
+                    continue;
+                }
             }
             let mut name = demangle(&raw);
             // GCC's function-local statics: "buf.2" -> "buf"
@@ -273,7 +327,8 @@ unsafe extern "C" fn find_cb(info: *mut DlPhdrInfo, _size: usize, data: *mut c_v
         return 0;
     }
     let n = CStr::from_ptr((*info).name).to_string_lossy();
-    if n == f.path {
+    // the executable is the first object, named ""
+    if n == f.path || (f.path.is_empty() && n.is_empty()) {
         f.bias = (*info).addr;
         f.phdrs = (0..(*info).phnum as usize).map(|i| *(*info).phdr.add(i)).collect();
         return 1;
@@ -339,6 +394,27 @@ pub struct Native {
 }
 
 impl Native {
+    /// The Rust module linked into the test: crate `krate`'s symbols in the
+    /// executable, vmMain and dllEntry (their addresses, taken by path); its
+    /// globals (the crate's writable data objects) saved now for `fresh`.
+    pub fn rust(label: &str, krate: &str, table: Vec<(&'static str, usize)>) -> Native {
+        let at = |n: &str| table.iter().find(|e| e.0 == n).unwrap_or_else(|| panic!("{n} not in the table")).1;
+        let (vm_main, dll_entry): (VmMain, DllEntry) =
+            unsafe { (std::mem::transmute(at("vmMain")), std::mem::transmute(at("dllEntry"))) };
+        let module = Module::rust(table);
+        let (bias, ranges) = writable_ranges(Path::new(""));
+        let syms = Symtab::read_filtered(&module.path, Some(krate));
+        assert!(!syms.objects.is_empty(), "no symbols of {krate} in {}", module.path.display());
+        let snapshot = syms
+            .objects
+            .iter()
+            .map(|&(v, size, _)| (bias + v, size))
+            .filter(|&(a, size)| size > 0 && ranges.iter().any(|&(s, e)| a >= s && a + size <= e))
+            .map(|(a, size)| (a, unsafe { std::slice::from_raw_parts(a as *const u8, size) }.to_vec()))
+            .collect();
+        Native { label: label.to_string(), module, syms, bias, vm_main, dll_entry, snapshot }
+    }
+
     pub fn load(label: &str, path: PathBuf) -> Native {
         let module = Module::load(path);
         let (bias, ranges) = writable_ranges(&module.path);
@@ -370,8 +446,15 @@ impl Native {
         }
     }
 
-    /// The address of a symbol (exported or not), or 0.
+    /// The address of a symbol (exported or not; the Rust module's table
+    /// first), or 0.
     pub fn sym_addr(&self, name: &str) -> usize {
+        if self.module.handle.is_null() {
+            let p = self.module.sym_opt(name) as usize;
+            if p != 0 {
+                return p;
+            }
+        }
         match self.syms.by_name.get(name) {
             Some(&(v, _)) => self.bias + v,
             None => self.module.sym_opt(name) as usize,
@@ -399,5 +482,47 @@ impl Native {
             return None;
         }
         self.syms.object_at(addr - self.bias).map(|(n, o)| if o == 0 { n.to_string() } else { format!("{n}+{o}") })
+    }
+}
+
+/// Appends (C name, address) of functions, by path, to a table.
+macro_rules! push_fns {
+    ($t:ident; $($p:path),* $(,)?) => {
+        $($t.push((stringify!($p).rsplit("::").next().unwrap().trim(), $p as *const () as usize));)*
+    };
+}
+
+/// Appends (C name, address) of globals, by path, to a table.
+macro_rules! push_vars {
+    ($t:ident; $($p:path),* $(,)?) => {
+        $($t.push((stringify!($p).rsplit("::").next().unwrap().trim(), &raw const $p as usize));)*
+    };
+}
+
+/// (C name, address) of the Rust module's items the tests use by name,
+/// taken by path: functions, and the globals no symbol may be left for
+/// (the rest are found in the symbol table).
+macro_rules! cg_table {
+    ($k:ident) => {{
+        use $k::cgame::{bg_misc as bm, cg_drawtools as dt, cg_info as ci, cg_main as cm, cg_scoreboard as sb, cg_syscalls as cs};
+        let mut t: Vec<(&'static str, usize)> = Vec::new();
+        push_fns!(t; cm::vmMain, cs::dllEntry);
+        push_fns!(t; dt::CG_AdjustFrom640, dt::CG_ColorForHealth, dt::CG_DrawBigString, dt::CG_DrawBigStringColor, dt::CG_DrawChar,
+           dt::CG_DrawPic, dt::CG_DrawRect, dt::CG_DrawSides, dt::CG_DrawSmallString, dt::CG_DrawSmallStringColor,
+           dt::CG_DrawStringExt, dt::CG_DrawStrlen, dt::CG_DrawTopBottom, dt::CG_FadeColor, dt::CG_FillRect,
+           dt::CG_GetColorForHealth, dt::CG_TileClear, dt::UI_DrawProportionalString, dt::UI_ProportionalSizeScale,
+           dt::UI_ProportionalStringWidth);
+        push_fns!(t; ci::CG_DrawInformation, ci::CG_LoadingClient, ci::CG_LoadingItem, sb::CG_DrawOldScoreboard, sb::CG_DrawOldTourneyScoreboard);
+        push_vars!(t; bm::bg_numItems);
+        t
+    }};
+}
+
+/// q3cgame (or q3cgame-mp) as a participant.
+pub fn rust_module(label: &str, mp: bool) -> Native {
+    if mp {
+        Native::rust(label, "q3cgame_mp", cg_table!(q3cgame_mp))
+    } else {
+        Native::rust(label, "q3cgame", cg_table!(q3cgame))
     }
 }

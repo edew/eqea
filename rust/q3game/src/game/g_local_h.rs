@@ -426,7 +426,13 @@ pub struct bot_settings_s {
 pub type bot_settings_t = bot_settings_s;
 unsafe extern "C" {
     // g_main.c's variadic printers, defined with q3shared::variadic!
+    #[cfg_attr(module = "q3game", link_name = "q3game_G_LogPrintf")]
+    #[cfg_attr(module = "q3game_mp", link_name = "q3game_mp_G_LogPrintf")]
     pub fn G_LogPrintf(fmt: *const c_char, ...);
+    #[cfg_attr(module = "q3game", link_name = "q3game_G_Printf")]
+    #[cfg_attr(module = "q3game_mp", link_name = "q3game_mp_G_Printf")]
     pub fn G_Printf(fmt: *const c_char, ...);
+    #[cfg_attr(module = "q3game", link_name = "q3game_G_Error")]
+    #[cfg_attr(module = "q3game_mp", link_name = "q3game_mp_G_Error")]
     pub fn G_Error(fmt: *const c_char, ...);
 }

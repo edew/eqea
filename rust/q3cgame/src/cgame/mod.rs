@@ -13,11 +13,15 @@
 //! - A C function with external linkage is `pub unsafe extern "C" fn` with
 //!   the C's name and signature; a `static` C function is a private
 //!   `unsafe fn`. Globals with external linkage are `pub static mut`.
-//!   `#[no_mangle]` only on what is imported by name: dllEntry and vmMain
-//!   (the engine), the functions the unit tests call and the globals the
-//!   tests read (rust/q3ref-cgame), so rustc's dead-code lint sees the rest.
+//!   Nothing is `#[no_mangle]` but dllEntry and vmMain (the engine dlsyms
+//!   them; not with feature test-api): the comparison tests (rust/q3ref-cgame)
+//!   link the module and take what they call by path, so rustc's dead-code
+//!   lint sees the rest.
 //! - A variadic function defined here (CG_Printf, ...) is defined with
-//!   `q3shared::variadic!` inside a private submodule.
+//!   `q3shared::variadic!` inside a private submodule, under a name unique
+//!   to the crate (`q3cgame_CG_Printf`, cfg(module)) that its `extern "C"`
+//!   declaration links to, so both variants link into one test (and, later,
+//!   the engine).
 //! - Vectors are raw pointers (`*mut vec_t`), as in C: the macros of
 //!   q_shared.h (VectorCopy, DotProduct, ...) are functions on pointers.
 //! - bg_misc.c, bg_pmove.c and bg_slidemove.c are the ports in rust/q3bg,
@@ -138,6 +142,9 @@ pub mod cg_playerstate;
 pub use cg_playerstate::*;
 pub mod cg_predict;
 pub use cg_predict::*;
+// the old scoreboard: MISSIONPACK draws its own (cg_newdraw.c), so leaves most
+// of this unused
+#[cfg_attr(missionpack, allow(dead_code))]
 pub mod cg_scoreboard;
 pub use cg_scoreboard::*;
 pub mod cg_servercmds;

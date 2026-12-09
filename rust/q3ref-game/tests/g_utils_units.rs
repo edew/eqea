@@ -7,6 +7,10 @@
 //! `Pair::sym` finds the globals (level, g_entities, the cvars) and the
 //! helpers (G_Alloc ...) in the module file's ELF symbol table, by their
 //! C names.
+#[path = "rust_module/mod.rs"]
+mod rust_module;
+#[path = "rust_module/com.rs"]
+mod com;
 use proptest::prelude::*;
 use q3game as g;
 use q3ref_game::*;
@@ -153,14 +157,13 @@ struct Mod {
 }
 
 impl Mod {
-    fn new(path: std::path::PathBuf, name: &'static str) -> Mod {
-        let m = Module::load(path.clone());
+    fn new(m: Module, name: &'static str) -> Mod {
         unsafe {
             let entry: unsafe extern "C" fn(unsafe extern "C" fn(isize, ...) -> isize) = m.func("dllEntry");
             entry(q3rg_syscall);
             let mut info: DlInfo = std::mem::zeroed();
             assert!(dladdr(m.sym("vmMain"), &mut info) != 0);
-            Mod { file: std::fs::read(&path).unwrap(), base: info.dli_fbase as usize, m, name }
+            Mod { file: std::fs::read(&m.path).unwrap(), base: info.dli_fbase as usize, m, name }
         }
     }
 
@@ -169,6 +172,10 @@ impl Mod {
         let p = self.m.sym_opt(name);
         if !p.is_null() {
             return p as *mut T;
+        }
+        if self.m.krate.is_some() {
+            // the Rust module: not in the table, a symbol of its crate's
+            return q3ref_game::rust_sym(&self.m, name).unwrap_or_else(|| panic!("{}: no symbol {name}", self.name)) as *mut T;
         }
         let v = elf_symbol(&self.file, name).unwrap_or_else(|| panic!("{}: no symbol {name}", self.name));
         (self.base + v as usize) as *mut T
@@ -216,7 +223,7 @@ fn base() -> &'static Pair {
     P.get_or_init(|| {
         unsafe { q3rg_set_handler(handler) };
         let alloc = || Box::leak(vec![unsafe { std::mem::zeroed::<g::gclient_t>() }; 64].into_boxed_slice()).as_mut_ptr() as usize;
-        Pair { c: Mod::new(c_module_path(false), "C"), r: Mod::new(rust_module_path(false), "Rust"), clients: [alloc(), alloc()] }
+        Pair { c: Mod::new(Module::load(c_module_path(false)), "C"), r: Mod::new(rust_module::module(false), "Rust"), clients: [alloc(), alloc()] }
     })
 }
 
@@ -225,7 +232,7 @@ fn mp() -> &'static Pair {
     static P: OnceLock<Pair> = OnceLock::new();
     P.get_or_init(|| {
         unsafe { q3rg_set_handler(handler) };
-        Pair { c: Mod::new(c_module_path(true), "C mp"), r: Mod::new(rust_module_path(true), "Rust mp"), clients: [0, 0] }
+        Pair { c: Mod::new(Module::load(c_module_path(true)), "C mp"), r: Mod::new(rust_module::module(true), "Rust mp"), clients: [0, 0] }
     })
 }
 
@@ -489,23 +496,20 @@ proptest! {
     #![proptest_config(config(512))]
 
     #[test]
-    fn vectoyaw_vtos_tv_movedir(v in prop::array::uniform3(any_float())) {
+    fn vectoyaw_vtos_movedir(v in prop::array::uniform3(any_float())) {
         let _s = serial();
         for p in [base(), mp()] {
             let outs: Vec<_> = p.both().iter().map(|m| unsafe {
                 let yaw: unsafe extern "C" fn(*const f32) -> f32 = m.f("vectoyaw");
                 let vtos: unsafe extern "C" fn(*const f32) -> *mut c_char = m.f("vtos");
-                let tv: unsafe extern "C" fn(f32, f32, f32) -> *mut f32 = m.f("tv");
                 let md: unsafe extern "C" fn(*mut f32, *mut f32) = m.f("G_SetMovedir");
-                let t = tv(v[0], v[1], v[2]);
-                let tvv = [*t, *t.add(1), *t.add(2)].map(f32::to_bits);
                 let mut angles = v;
                 let mut dir = [9f32; 3];
                 md(angles.as_mut_ptr(), dir.as_mut_ptr());
                 let mut ud = [0.0, -1.0, 0.0];
                 md(ud.as_mut_ptr(), dir.as_mut_ptr());
                 let up = dir;
-                (yaw(v.as_ptr()).to_bits(), opt_str(vtos(v.as_ptr())), tvv, angles.map(f32::to_bits), dir.map(f32::to_bits), up)
+                (yaw(v.as_ptr()).to_bits(), opt_str(vtos(v.as_ptr())), angles.map(f32::to_bits), dir.map(f32::to_bits), up)
             }).collect();
             prop_assert_eq!(&outs[0], &outs[1]);
         }

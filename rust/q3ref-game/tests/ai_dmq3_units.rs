@@ -30,7 +30,11 @@
 //! (run with --nocapture).
 #![allow(non_snake_case, non_upper_case_globals, static_mut_refs, clippy::all)]
 
-use q3ref_game::{c_module_path, q3rg_set_handler, q3rg_syscall, rust_module_path, Module};
+use q3ref_game::{c_module_path, q3rg_set_handler, q3rg_syscall, Module};
+#[path = "rust_module/mod.rs"]
+mod rust_module;
+#[path = "rust_module/com.rs"]
+mod com;
 use std::collections::HashMap;
 use std::ffi::{c_char, c_int, c_void, CStr};
 use std::sync::Mutex;
@@ -97,47 +101,14 @@ mod common {
         s.to_string()
     }
 
-    fn symtab(path: &std::path::Path) -> Vec<(String, usize, u8)> {
-        let f = std::fs::read(path).unwrap();
-        let u16_ = |o: usize| u16::from_le_bytes(f[o..o + 2].try_into().unwrap()) as usize;
-        let u32_ = |o: usize| u32::from_le_bytes(f[o..o + 4].try_into().unwrap()) as usize;
-        let u64_ = |o: usize| u64::from_le_bytes(f[o..o + 8].try_into().unwrap()) as usize;
-        let shoff = u64_(0x28);
-        let shentsize = u16_(0x3a);
-        let shnum = u16_(0x3c);
-        let mut out = Vec::new();
-        for i in 0..shnum {
-            let sh = shoff + i * shentsize;
-            if u32_(sh + 4) != 2 {
-                continue; // SHT_SYMTAB
-            }
-            let off = u64_(sh + 0x18);
-            let size = u64_(sh + 0x20);
-            let link = u32_(sh + 0x28);
-            let strsh = shoff + link * shentsize;
-            let stroff = u64_(strsh + 0x18);
-            for k in 0..size / 24 {
-                let e = off + k * 24;
-                let name = u32_(e);
-                let info = f[e + 4];
-                let value = u64_(e + 8);
-                let shndx = u16_(e + 6);
-                if value == 0 || shndx == 0 {
-                    continue;
-                }
-                let s = &f[stroff + name..];
-                let s = CStr::from_bytes_until_nul(s).unwrap().to_str().unwrap_or("");
-                if !s.is_empty() {
-                    out.push((s.to_string(), value, info & 0xf));
-                }
-            }
-        }
-        out
+    /// The module's symbols (name, value, type), the Rust module's (its
+    /// crate's in the test executable) by their C names.
+    fn symtab(m: &Module) -> Vec<(String, usize, u8)> {
+        q3ref_game::symtab(m).into_iter().map(|s| (if m.krate.is_some() { q3ref_game::plain(&s.0) } else { s.0 }, s.1, s.2)).collect()
     }
 
     impl Mod {
-        pub fn load(path: std::path::PathBuf) -> Mod {
-            let m = Module::load(path.clone());
+        pub fn load(m: Module) -> Mod {
             let mut info = DlInfo {
                 dli_fname: std::ptr::null(),
                 dli_fbase: std::ptr::null_mut(),
@@ -148,7 +119,7 @@ mod common {
             let base = info.dli_fbase as usize;
             let mut by_name = HashMap::new();
             let mut by_addr = HashMap::new();
-            let syms = symtab(&path);
+            let syms = symtab(&m);
             // C names first, so a Rust item's last path segment cannot hide them
             for (s, v, ty) in &syms {
                 if (*ty == 1 || *ty == 2) && !s.contains('.') && !s.starts_with("_R") && !s.starts_with("_ZN") {

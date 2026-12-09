@@ -46,7 +46,6 @@ pub struct teamgame_s {
 }
 pub type teamgame_t = teamgame_s;
 
-#[no_mangle]
 pub static mut teamgame: teamgame_t = unsafe { core::mem::zeroed() };
 
 #[cfg_attr(not(missionpack), allow(dead_code))] // used by MISSIONPACK code only
@@ -61,6 +60,8 @@ macro_rules! FOFS {
 
 extern "C" {
     // PrintMsg is defined below (mod def); Rust calls it through this.
+    #[cfg_attr(module = "q3game", link_name = "q3game_PrintMsg")]
+    #[cfg_attr(module = "q3game_mp", link_name = "q3game_mp_PrintMsg")]
     fn PrintMsg(ent: *mut gentity_t, fmt: *const c_char, ...);
     // TeamplayInfoMessage sorts with libc's qsort, as the C.
     fn qsort(base: *mut c_void, nmemb: usize, size: usize, compar: Option<unsafe extern "C" fn(*const c_void, *const c_void) -> c_int>);
@@ -69,7 +70,6 @@ extern "C" {
 // The C's message formats `"%s" S_COLOR_WHITE " ..."` are written below
 // with S_COLOR_WHITE spelled out: "%s^7 ...".
 
-#[no_mangle]
 pub unsafe extern "C" fn Team_InitGame() {
     memset(addr_of_mut!(teamgame) as *mut c_void, 0, size_of::<teamgame_t>());
 
@@ -89,7 +89,6 @@ pub unsafe extern "C" fn Team_InitGame() {
     }
 }
 
-#[no_mangle]
 pub extern "C" fn OtherTeam(team: c_int) -> c_int {
     if team == TEAM_RED as c_int {
         return TEAM_BLUE as c_int;
@@ -99,7 +98,6 @@ pub extern "C" fn OtherTeam(team: c_int) -> c_int {
     team
 }
 
-#[no_mangle]
 pub extern "C" fn TeamName(team: c_int) -> *const c_char {
     if team == TEAM_RED as c_int {
         return c!("RED");
@@ -136,7 +134,10 @@ unsafe extern "C" fn PrintMsg_v(ent: *mut gentity_t, fmt: *const c_char, ap: VaL
 }
 
 mod def {
-    q3shared::variadic!(PrintMsg / 2 => super::PrintMsg_v);
+    #[cfg(module = "q3game")]
+    q3shared::variadic!(q3game_PrintMsg / 2 => super::PrintMsg_v);
+    #[cfg(module = "q3game_mp")]
+    q3shared::variadic!(q3game_mp_PrintMsg / 2 => super::PrintMsg_v);
 }
 
 /*
@@ -147,7 +148,6 @@ AddTeamScore
  for gametype GT_TEAM the level.teamScores is updated in AddScore in g_combat.c
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn AddTeamScore(origin: *mut vec_t, team: c_int, score: c_int) {
     let te = G_TempEntity(origin, EV_GLOBAL_TEAM_SOUND as c_int);
     (*te).r.svFlags |= SVF_BROADCAST;
@@ -184,7 +184,6 @@ pub unsafe extern "C" fn AddTeamScore(origin: *mut vec_t, team: c_int, score: c_
 OnSameTeam
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn OnSameTeam(ent1: *mut gentity_t, ent2: *mut gentity_t) -> qboolean {
     if (*ent1).client.is_null() || (*ent2).client.is_null() {
         return qfalse;
@@ -214,7 +213,6 @@ fn flag_status_char(table: &[c_char; 5], status: flagStatus_t) -> c_char {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Team_SetFlagStatus(team: c_int, status: flagStatus_t) {
     let mut modified: qboolean = qfalse;
 
@@ -693,7 +691,6 @@ pub unsafe extern "C" fn Team_CaptureFlagSound(ent: *mut gentity_t, team: c_int)
     (*te).r.svFlags |= SVF_BROADCAST;
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Team_ReturnFlag(team: c_int) {
     Team_ReturnFlagSound(Team_ResetFlag(team), team);
     if team == TEAM_FREE as c_int {
@@ -998,7 +995,6 @@ Team_GetLocation
 Report a location for the player. Uses placed nearby target_location entities
 ============
 */
-#[no_mangle]
 pub unsafe extern "C" fn Team_GetLocationMsg(ent: *mut gentity_t, loc: *mut c_char, loclen: c_int) -> qboolean {
     let best = Team_GetLocation(ent);
 
@@ -1123,7 +1119,6 @@ Format:
 
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn TeamplayInfoMessage(ent: *mut gentity_t) {
     let ents = addr_of_mut!(g_entities) as *mut gentity_t;
     let mut entry = [0 as c_char; 1024];
@@ -1206,7 +1201,6 @@ pub unsafe extern "C" fn TeamplayInfoMessage(ent: *mut gentity_t) {
     );
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CheckTeamStatus() {
     let ents = addr_of_mut!(g_entities) as *mut gentity_t;
     let mut i: c_int;

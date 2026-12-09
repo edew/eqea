@@ -26,7 +26,11 @@
 use super::*;
 
 unsafe extern "C" {
+    #[cfg_attr(module = "q3cgame", link_name = "q3cgame_CG_Printf")]
+    #[cfg_attr(module = "q3cgame_mp", link_name = "q3cgame_mp_CG_Printf")]
     pub fn CG_Printf(msg: *const c_char, ...);
+    #[cfg_attr(module = "q3cgame", link_name = "q3cgame_CG_Error")]
+    #[cfg_attr(module = "q3cgame_mp", link_name = "q3cgame_mp_CG_Error")]
     pub fn CG_Error(msg: *const c_char, ...);
 }
 
@@ -45,14 +49,12 @@ macro_rules! mp_else {
 }
 
 #[cfg(missionpack)]
-#[no_mangle]
 pub static mut cgDC: displayContextDef_t = unsafe { std::mem::zeroed() };
 
-#[no_mangle]
 pub static mut forceModelModificationCount: c_int = -1;
 
 /// vmMain: this is the only way control passes into the module.
-#[no_mangle]
+#[cfg_attr(not(feature = "test-api"), no_mangle)] // the engine dlsyms it; the tests (test-api) call it by path
 pub unsafe extern "C" fn vmMain(
     command: c_int, arg0: c_int, arg1: c_int, arg2: c_int, _arg3: c_int, _arg4: c_int, _arg5: c_int,
     _arg6: c_int, _arg7: c_int, _arg8: c_int, _arg9: c_int, _arg10: c_int, _arg11: c_int,
@@ -97,15 +99,10 @@ pub unsafe extern "C" fn vmMain(
     -1
 }
 
-#[no_mangle]
 pub static mut cg: cg_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut cgs: cgs_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut cg_entities: [centity_t; MAX_GENTITIES as usize] = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut cg_weapons: [weaponInfo_t; MAX_WEAPONS as usize] = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut cg_items: [itemInfo_t; MAX_ITEMS as usize] = unsafe { std::mem::zeroed() };
 
 macro_rules! vm_cvars {
@@ -440,7 +437,10 @@ mod def {
 
         trap_Print(text.as_ptr());
     }
-    q3shared::variadic!(CG_Printf / 1 => cg_printf);
+    #[cfg(module = "q3cgame")]
+    q3shared::variadic!(q3cgame_CG_Printf / 1 => cg_printf);
+    #[cfg(module = "q3cgame_mp")]
+    q3shared::variadic!(q3cgame_mp_CG_Printf / 1 => cg_printf);
 
     unsafe extern "C" fn cg_error(msg: *const c_char, argptr: VaList) {
         let mut text = [0 as c_char; 1024];
@@ -449,7 +449,10 @@ mod def {
 
         trap_Error(text.as_ptr());
     }
-    q3shared::variadic!(CG_Error / 1 => cg_error);
+    #[cfg(module = "q3cgame")]
+    q3shared::variadic!(q3cgame_CG_Error / 1 => cg_error);
+    #[cfg(module = "q3cgame_mp")]
+    q3shared::variadic!(q3cgame_mp_CG_Error / 1 => cg_error);
 
     // #ifndef CGAME_HARD_LINKED
     // this is only here so the functions in q_shared.c and bg_*.c can link (FIXME)
@@ -461,7 +464,12 @@ mod def {
 
         super::CG_Error(c!("%s"), text.as_ptr());
     }
+    #[cfg(not(feature = "test-api"))]
     q3shared::variadic!(Com_Error / 2 => com_error);
+    #[cfg(all(feature = "test-api", module = "q3cgame"))]
+    q3shared::variadic!(q3cgame_Com_Error / 2 => com_error);
+    #[cfg(all(feature = "test-api", module = "q3cgame_mp"))]
+    q3shared::variadic!(q3cgame_mp_Com_Error / 2 => com_error);
 
     unsafe extern "C" fn com_printf(msg: *const c_char, argptr: VaList) {
         let mut text = [0 as c_char; 1024];
@@ -470,7 +478,12 @@ mod def {
 
         super::CG_Printf(c!("%s"), text.as_ptr());
     }
+    #[cfg(not(feature = "test-api"))]
     q3shared::variadic!(Com_Printf / 1 => com_printf);
+    #[cfg(all(feature = "test-api", module = "q3cgame"))]
+    q3shared::variadic!(q3cgame_Com_Printf / 1 => com_printf);
+    #[cfg(all(feature = "test-api", module = "q3cgame_mp"))]
+    q3shared::variadic!(q3cgame_mp_Com_Printf / 1 => com_printf);
 }
 
 /// CG_Argv

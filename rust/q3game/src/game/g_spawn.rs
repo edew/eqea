@@ -20,7 +20,6 @@
 
 use super::*;
 
-#[no_mangle]
 pub unsafe extern "C" fn G_SpawnString(key: *const c_char, defaultString: *const c_char, out: *mut *mut c_char) -> qboolean {
     if level.spawning == 0 {
         *out = defaultString as *mut c_char;
@@ -40,7 +39,6 @@ pub unsafe extern "C" fn G_SpawnString(key: *const c_char, defaultString: *const
     qfalse
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn G_SpawnFloat(key: *const c_char, defaultString: *const c_char, out: *mut f32) -> qboolean {
     let mut s: *mut c_char = null_mut();
 
@@ -49,7 +47,6 @@ pub unsafe extern "C" fn G_SpawnFloat(key: *const c_char, defaultString: *const 
     present
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn G_SpawnInt(key: *const c_char, defaultString: *const c_char, out: *mut c_int) -> qboolean {
     let mut s: *mut c_char = null_mut();
 
@@ -58,7 +55,6 @@ pub unsafe extern "C" fn G_SpawnInt(key: *const c_char, defaultString: *const c_
     present
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn G_SpawnVector(key: *const c_char, defaultString: *const c_char, out: *mut f32) -> qboolean {
     let mut s: *mut c_char = null_mut();
 
@@ -101,7 +97,6 @@ macro_rules! field {
     };
 }
 
-#[no_mangle]
 pub static mut fields: [field_t; 21] = [
     field!("classname", FOFS!(classname), F_LSTRING),
     field!("origin", FOFS!(s.origin), F_VECTOR),
@@ -261,7 +256,6 @@ Builds a copy of the string, translating \n to real linefeeds
 so message texts can be multi-line
 =============
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_NewString(string: *const c_char) -> *mut c_char {
     let l: c_int = (strlen(string) + 1) as c_int;
 
@@ -298,7 +292,6 @@ Takes a key/value pair and sets the binary values
 in a gentity
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_ParseField(key: *const c_char, value: *const c_char, ent: *mut gentity_t) {
     // the C leaves vec uninitialised (see the module doc)
     let mut vec: vec3_t = [0.0; 3];
@@ -463,7 +456,6 @@ level's entity strings into level.spawnVars[]
 This does not actually spawn an entity.
 ====================
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_ParseSpawnVars() -> qboolean {
     let mut keyname = [0 as c_char; MAX_TOKEN_CHARS as usize];
     let mut com_token = [0 as c_char; MAX_TOKEN_CHARS as usize];

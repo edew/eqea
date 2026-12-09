@@ -28,12 +28,9 @@ MARK POLYS
 */
 
 /// double linked list
-#[no_mangle]
 pub static mut cg_activeMarkPolys: markPoly_t = unsafe { std::mem::zeroed() };
 /// single linked list
-#[no_mangle]
 pub static mut cg_freeMarkPolys: *mut markPoly_t = null_mut();
-#[no_mangle]
 pub static mut cg_markPolys: [markPoly_t; MAX_MARK_POLYS as usize] = unsafe { std::mem::zeroed() };
 static mut markTotal: c_int = 0;
 

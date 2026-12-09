@@ -16,7 +16,6 @@ use super::*;
 /*QUAKED target_give (1 0 0) (-8 -8 -8) (8 8 8)
 Gives the activator all the items pointed to.
 */
-#[no_mangle]
 pub unsafe extern "C" fn Use_Target_Give(ent: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t) {
     let mut t: *mut gentity_t;
     let mut trace: trace_t;
@@ -47,7 +46,6 @@ pub unsafe extern "C" fn Use_Target_Give(ent: *mut gentity_t, _other: *mut genti
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn SP_target_give(ent: *mut gentity_t) {
     (*ent).use_ = Some(Use_Target_Give);
 }
@@ -58,7 +56,6 @@ pub unsafe extern "C" fn SP_target_give(ent: *mut gentity_t) {
 takes away all the activators powerups.
 Used to drop flight powerups into death puts.
 */
-#[no_mangle]
 pub unsafe extern "C" fn Use_target_remove_powerups(
     _ent: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t,
 ) {
@@ -77,7 +74,6 @@ pub unsafe extern "C" fn Use_target_remove_powerups(
     (*(*activator).client).ps.powerups = core::mem::zeroed();
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn SP_target_remove_powerups(ent: *mut gentity_t) {
     (*ent).use_ = Some(Use_target_remove_powerups);
 }
@@ -88,12 +84,10 @@ pub unsafe extern "C" fn SP_target_remove_powerups(ent: *mut gentity_t) {
 "wait" seconds to pause before firing targets.
 "random" delay variance, total delay = delay +/- random seconds
 */
-#[no_mangle]
 pub unsafe extern "C" fn Think_Target_Delay(ent: *mut gentity_t) {
     G_UseTargets(ent, (*ent).activator);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Use_Target_Delay(ent: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t) {
     // level.time + ( ent->wait + ent->random * crandom() ) * 1000, in double
     (*ent).nextthink = c_dtoi(level.time as f64 + ((*ent).wait as f64 + (*ent).random as f64 * crandom()) * 1000.0);
@@ -101,7 +95,6 @@ pub unsafe extern "C" fn Use_Target_Delay(ent: *mut gentity_t, _other: *mut gent
     (*ent).activator = activator;
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn SP_target_delay(ent: *mut gentity_t) {
     // check delay for backwards compatability
     if G_SpawnFloat(c!("delay"), c!("0"), &mut (*ent).wait) == 0 {
@@ -121,12 +114,10 @@ pub unsafe extern "C" fn SP_target_delay(ent: *mut gentity_t) {
 
 The activator is given this many points.
 */
-#[no_mangle]
 pub unsafe extern "C" fn Use_Target_Score(ent: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t) {
     AddScore(activator, (*ent).r.currentOrigin.as_mut_ptr(), (*ent).count);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn SP_target_score(ent: *mut gentity_t) {
     if (*ent).count == 0 {
         (*ent).count = 1;
@@ -140,7 +131,6 @@ pub unsafe extern "C" fn SP_target_score(ent: *mut gentity_t) {
 "message"	text to print
 If "private", only the activator gets the message.  If no checks, all clients get the message.
 */
-#[no_mangle]
 pub unsafe extern "C" fn Use_Target_Print(ent: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t) {
     if !(*activator).client.is_null() && ((*ent).spawnflags & 4) != 0 {
         trap_SendServerCommand(
@@ -163,7 +153,6 @@ pub unsafe extern "C" fn Use_Target_Print(ent: *mut gentity_t, _other: *mut gent
     trap_SendServerCommand(-1, va(c!("cp \"%s\""), (*ent).message));
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn SP_target_print(ent: *mut gentity_t) {
     (*ent).use_ = Some(Use_Target_Print);
 }
@@ -182,7 +171,6 @@ Multiple identical looping sounds will just increase volume without any speed co
 "wait" : Seconds between auto triggerings, 0 = don't auto trigger
 "random"	wait variance, default is 0
 */
-#[no_mangle]
 pub unsafe extern "C" fn Use_Target_Speaker(ent: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t) {
     if ((*ent).spawnflags & 3) != 0 {
         // looping sound toggles
@@ -203,7 +191,6 @@ pub unsafe extern "C" fn Use_Target_Speaker(ent: *mut gentity_t, _other: *mut ge
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn SP_target_speaker(ent: *mut gentity_t) {
     let mut buffer: [c_char; MAX_QPATH as usize] = [0; MAX_QPATH as usize];
     let mut s: *mut c_char = null_mut();
@@ -257,7 +244,6 @@ pub unsafe extern "C" fn SP_target_speaker(ent: *mut gentity_t) {
 /*QUAKED target_laser (0 .5 .8) (-8 -8 -8) (8 8 8) START_ON
 When triggered, fires a laser.  You can either set a target or a direction.
 */
-#[no_mangle]
 pub unsafe extern "C" fn target_laser_think(self_: *mut gentity_t) {
     let mut end: vec3_t = [0.0; 3];
     let mut tr: trace_t = core::mem::zeroed();
@@ -310,7 +296,6 @@ pub unsafe extern "C" fn target_laser_think(self_: *mut gentity_t) {
     (*self_).nextthink = level.time.wrapping_add(FRAMETIME);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn target_laser_on(self_: *mut gentity_t) {
     if (*self_).activator.is_null() {
         (*self_).activator = self_;
@@ -318,13 +303,11 @@ pub unsafe extern "C" fn target_laser_on(self_: *mut gentity_t) {
     target_laser_think(self_);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn target_laser_off(self_: *mut gentity_t) {
     trap_UnlinkEntity(self_);
     (*self_).nextthink = 0;
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn target_laser_use(self_: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t) {
     (*self_).activator = activator;
     if (*self_).nextthink > 0 {
@@ -334,7 +317,6 @@ pub unsafe extern "C" fn target_laser_use(self_: *mut gentity_t, _other: *mut ge
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn target_laser_start(self_: *mut gentity_t) {
     let ent: *mut gentity_t;
 
@@ -369,7 +351,6 @@ pub unsafe extern "C" fn target_laser_start(self_: *mut gentity_t) {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn SP_target_laser(self_: *mut gentity_t) {
     // let everything else get spawned before we start firing
     (*self_).think = Some(target_laser_start);
@@ -378,7 +359,6 @@ pub unsafe extern "C" fn SP_target_laser(self_: *mut gentity_t) {
 
 //==========================================================
 
-#[no_mangle]
 pub unsafe extern "C" fn target_teleporter_use(
     self_: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t,
 ) {
@@ -399,7 +379,6 @@ pub unsafe extern "C" fn target_teleporter_use(
 /*QUAKED target_teleporter (1 0 0) (-8 -8 -8) (8 8 8)
 The activator will be teleported away.
 */
-#[no_mangle]
 pub unsafe extern "C" fn SP_target_teleporter(self_: *mut gentity_t) {
     if (*self_).targetname.is_null() {
         G_Printf(c!("untargeted %s at %s\n"), (*self_).classname, vtos((*self_).s.origin.as_ptr()));
@@ -415,7 +394,6 @@ This doesn't perform any actions except fire its targets.
 The activator can be forced to be from a certain team.
 if RANDOM is checked, only one of the targets will be fired, not all of them
 */
-#[no_mangle]
 pub unsafe extern "C" fn target_relay_use(self_: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t) {
     if ((*self_).spawnflags & 1) != 0
         && !(*activator).client.is_null()
@@ -443,7 +421,6 @@ pub unsafe extern "C" fn target_relay_use(self_: *mut gentity_t, _other: *mut ge
     G_UseTargets(self_, activator);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn SP_target_relay(self_: *mut gentity_t) {
     (*self_).use_ = Some(target_relay_use);
 }
@@ -457,7 +434,6 @@ pub unsafe extern "C" fn target_kill_use(_self: *mut gentity_t, _other: *mut gen
     G_Damage(activator, null_mut(), null_mut(), null_mut(), null_mut(), 100000, DAMAGE_NO_PROTECTION, MOD_TELEFRAG);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn SP_target_kill(self_: *mut gentity_t) {
     (*self_).use_ = Some(target_kill_use);
 }
@@ -465,7 +441,6 @@ pub unsafe extern "C" fn SP_target_kill(self_: *mut gentity_t) {
 /*QUAKED target_position (0 0.5 0) (-4 -4 -4) (4 4 4)
 Used as a positional target for in-game calculation, like jumppad targets.
 */
-#[no_mangle]
 pub unsafe extern "C" fn SP_target_position(self_: *mut gentity_t) {
     G_SetOrigin(self_, (*self_).s.origin.as_mut_ptr());
 }
@@ -513,7 +488,6 @@ Set "count" to 0-7 for color.
 Closest target_location in sight used for the location, if none
 in site, closest in distance
 */
-#[no_mangle]
 pub unsafe extern "C" fn SP_target_location(self_: *mut gentity_t) {
     (*self_).think = Some(target_location_linkup);
     (*self_).nextthink = level.time.wrapping_add(200); // Let them all spawn first

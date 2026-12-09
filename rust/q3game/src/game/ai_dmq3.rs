@@ -101,64 +101,40 @@ pub static mut botai_waypoints: [bot_waypoint_t; MAX_WAYPOINTS] = unsafe { core:
 pub static mut botai_freewaypoints: *mut bot_waypoint_t = null_mut();
 
 //NOTE: not using a cvars which can be updated because the game should be reloaded anyway
-#[no_mangle]
 pub static mut gametype: c_int = 0; //game type
-#[no_mangle]
 pub static mut maxclients: c_int = 0; //maximum number of clients
 
-#[no_mangle]
 pub static mut bot_grapple: vmCvar_t = unsafe { core::mem::zeroed() };
-#[no_mangle]
 pub static mut bot_rocketjump: vmCvar_t = unsafe { core::mem::zeroed() };
-#[no_mangle]
 pub static mut bot_fastchat: vmCvar_t = unsafe { core::mem::zeroed() };
-#[no_mangle]
 pub static mut bot_nochat: vmCvar_t = unsafe { core::mem::zeroed() };
-#[no_mangle]
 pub static mut bot_testrchat: vmCvar_t = unsafe { core::mem::zeroed() };
-#[no_mangle]
 pub static mut bot_challenge: vmCvar_t = unsafe { core::mem::zeroed() };
-#[no_mangle]
 pub static mut bot_predictobstacles: vmCvar_t = unsafe { core::mem::zeroed() };
-#[no_mangle]
 pub static mut g_spSkill: vmCvar_t = unsafe { core::mem::zeroed() };
 
-#[no_mangle]
 pub static mut lastteleport_origin: vec3_t = [0.0; 3]; //last teleport event origin
-#[no_mangle]
 pub static mut lastteleport_time: f32 = 0.0; //last teleport event time
-#[no_mangle]
 pub static mut max_bspmodelindex: c_int = 0; //maximum BSP model index
 
 //CTF flag goals
-#[no_mangle]
 pub static mut ctf_redflag: bot_goal_t = unsafe { core::mem::zeroed() };
-#[no_mangle]
 pub static mut ctf_blueflag: bot_goal_t = unsafe { core::mem::zeroed() };
 #[cfg(missionpack)]
-#[no_mangle]
 pub static mut ctf_neutralflag: bot_goal_t = unsafe { core::mem::zeroed() };
 #[cfg(missionpack)]
-#[no_mangle]
 pub static mut redobelisk: bot_goal_t = unsafe { core::mem::zeroed() };
 #[cfg(missionpack)]
-#[no_mangle]
 pub static mut blueobelisk: bot_goal_t = unsafe { core::mem::zeroed() };
 #[cfg(missionpack)]
-#[no_mangle]
 pub static mut neutralobelisk: bot_goal_t = unsafe { core::mem::zeroed() };
 
 const MAX_ALTROUTEGOALS: usize = 32;
 
-#[no_mangle]
 pub static mut altroutegoals_setup: c_int = 0;
-#[no_mangle]
 pub static mut red_altroutegoals: [aas_altroutegoal_t; MAX_ALTROUTEGOALS] = unsafe { core::mem::zeroed() };
-#[no_mangle]
 pub static mut red_numaltroutegoals: c_int = 0;
-#[no_mangle]
 pub static mut blue_altroutegoals: [aas_altroutegoal_t; MAX_ALTROUTEGOALS] = unsafe { core::mem::zeroed() };
-#[no_mangle]
 pub static mut blue_numaltroutegoals: c_int = 0;
 
 /*
@@ -180,7 +156,6 @@ pub unsafe extern "C" fn BotSetUserInfo(bs: *mut bot_state_t, key: *mut c_char, 
 BotCTFCarryingFlag
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotCTFCarryingFlag(bs: *mut bot_state_t) -> c_int {
     if gametype != GT_CTF {
         return CTF_FLAG_NONE;
@@ -199,7 +174,6 @@ pub unsafe extern "C" fn BotCTFCarryingFlag(bs: *mut bot_state_t) -> c_int {
 BotTeam
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotTeam(bs: *mut bot_state_t) -> c_int {
     let mut info: [c_char; 1024] = [0; 1024];
 
@@ -222,7 +196,6 @@ pub unsafe extern "C" fn BotTeam(bs: *mut bot_state_t) -> c_int {
 BotOppositeTeam
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotOppositeTeam(bs: *mut bot_state_t) -> c_int {
     match BotTeam(bs) {
         TEAM_RED => TEAM_BLUE,
@@ -476,7 +449,6 @@ pub unsafe extern "C" fn BotSetTeamStatus(bs: *mut bot_state_t) {
 BotSetLastOrderedTask
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotSetLastOrderedTask(bs: *mut bot_state_t) -> c_int {
     if gametype == GT_CTF {
         // don't go back to returning the flag if it's at the base
@@ -1420,7 +1392,6 @@ pub unsafe extern "C" fn BotHarvesterRetreatGoals(bs: *mut bot_state_t) {
 BotTeamGoals
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotTeamGoals(bs: *mut bot_state_t, retreat: c_int) {
     if retreat != 0 {
         if gametype == GT_CTF {
@@ -1458,7 +1429,6 @@ pub unsafe extern "C" fn BotTeamGoals(bs: *mut bot_state_t, retreat: c_int) {
 BotPointAreaNum
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotPointAreaNum(origin: *mut vec_t) -> c_int {
     let areanum: c_int;
     let numareas: c_int;
@@ -1483,7 +1453,6 @@ pub unsafe extern "C" fn BotPointAreaNum(origin: *mut vec_t) -> c_int {
 ClientName
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn ClientName(client: c_int, name: *mut c_char, size: c_int) -> *mut c_char {
     let mut buf: [c_char; MAX_INFO_STRING as usize] = [0; MAX_INFO_STRING as usize];
 
@@ -1498,25 +1467,6 @@ pub unsafe extern "C" fn ClientName(client: c_int, name: *mut c_char, size: c_in
     name
 }
 
-/*
-==================
-ClientSkin
-==================
-*/
-#[no_mangle]
-pub unsafe extern "C" fn ClientSkin(client: c_int, skin: *mut c_char, size: c_int) -> *mut c_char {
-    let mut buf: [c_char; MAX_INFO_STRING as usize] = [0; MAX_INFO_STRING as usize];
-
-    if client < 0 || client >= MAX_CLIENTS {
-        BotAI_Print(PRT_ERROR, c!("ClientSkin: client out of range\n") as *mut c_char);
-        return c!("[client out of range]") as *mut c_char;
-    }
-    trap_GetConfigstring(CS_PLAYERS + client, buf.as_mut_ptr(), size_of_val(&buf) as c_int);
-    strncpy(skin, Info_ValueForKey(buf.as_ptr(), c!("model")), (size - 1) as usize);
-    *skin.offset((size - 1) as isize) = 0;
-    skin
-}
-
 /// ClientFromName's `static int maxclients`
 static mut ClientFromName_maxclients: c_int = 0;
 
@@ -1525,7 +1475,6 @@ static mut ClientFromName_maxclients: c_int = 0;
 ClientFromName
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn ClientFromName(name: *mut c_char) -> c_int {
     let mut i: c_int;
     let mut buf: [c_char; MAX_INFO_STRING as usize] = [0; MAX_INFO_STRING as usize];
@@ -1553,7 +1502,6 @@ static mut ClientOnSameTeamFromName_maxclients: c_int = 0;
 ClientOnSameTeamFromName
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn ClientOnSameTeamFromName(bs: *mut bot_state_t, name: *mut c_char) -> c_int {
     let mut i: c_int;
     let mut buf: [c_char; MAX_INFO_STRING as usize] = [0; MAX_INFO_STRING as usize];
@@ -1606,7 +1554,6 @@ pub unsafe extern "C" fn stristr(mut str_: *mut c_char, charset: *mut c_char) ->
 EasyClientName
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn EasyClientName(client: c_int, buf: *mut c_char, size: c_int) -> *mut c_char {
     let mut i: usize;
     let str1: *mut c_char;
@@ -1669,7 +1616,6 @@ pub unsafe extern "C" fn EasyClientName(client: c_int, buf: *mut c_char, size: c
 BotSynonymContext
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotSynonymContext(bs: *mut bot_state_t) -> c_int {
     let mut context: c_int;
 
@@ -1709,7 +1655,6 @@ pub unsafe extern "C" fn BotSynonymContext(bs: *mut bot_state_t) -> c_int {
 BotChooseWeapon
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotChooseWeapon(bs: *mut bot_state_t) {
     let newweaponnum: c_int;
 
@@ -1731,7 +1676,6 @@ pub unsafe extern "C" fn BotChooseWeapon(bs: *mut bot_state_t) {
 BotSetupForMovement
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotSetupForMovement(bs: *mut bot_state_t) {
     let mut initmove: bot_initmove_t = core::mem::zeroed();
 
@@ -1776,7 +1720,6 @@ pub unsafe extern "C" fn BotSetupForMovement(bs: *mut bot_state_t) {
 BotCheckItemPickup
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotCheckItemPickup(bs: *mut bot_state_t, oldinventory: *mut c_int) {
     #[cfg(missionpack)]
     {
@@ -1872,7 +1815,6 @@ pub unsafe extern "C" fn BotCheckItemPickup(bs: *mut bot_state_t, oldinventory: 
 BotUpdateInventory
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotUpdateInventory(bs: *mut bot_state_t) {
     let mut oldinventory: [c_int; MAX_ITEMS as usize] = [0; MAX_ITEMS as usize];
     let ps = addr_of_mut!((*bs).cur_ps);
@@ -1959,7 +1901,6 @@ pub unsafe extern "C" fn BotUpdateInventory(bs: *mut bot_state_t) {
 BotUpdateBattleInventory
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotUpdateBattleInventory(bs: *mut bot_state_t, enemy: c_int) {
     let mut dir: vec3_t = [0.0; 3];
     let mut entinfo: aas_entityinfo_t = core::mem::zeroed();
@@ -2206,7 +2147,6 @@ pub unsafe extern "C" fn BotUseInvulnerability(bs: *mut bot_state_t) {
 BotBattleUseItems
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotBattleUseItems(bs: *mut bot_state_t) {
     if (*bs).inventory[INVENTORY_HEALTH as usize] < 40 {
         if (*bs).inventory[INVENTORY_TELEPORTER as usize] > 0 {
@@ -2236,7 +2176,6 @@ pub unsafe extern "C" fn BotBattleUseItems(bs: *mut bot_state_t) {
 BotSetTeleportTime
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotSetTeleportTime(bs: *mut bot_state_t) {
     if ((*bs).cur_ps.eFlags ^ (*bs).last_eFlags) & EF_TELEPORT_BIT != 0 {
         (*bs).teleport_time = FloatTime();
@@ -2249,7 +2188,6 @@ pub unsafe extern "C" fn BotSetTeleportTime(bs: *mut bot_state_t) {
 BotIsDead
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotIsDead(bs: *mut bot_state_t) -> qboolean {
     ((*bs).cur_ps.pm_type == PM_DEAD) as qboolean
 }
@@ -2259,7 +2197,6 @@ pub unsafe extern "C" fn BotIsDead(bs: *mut bot_state_t) -> qboolean {
 BotIsObserver
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotIsObserver(bs: *mut bot_state_t) -> qboolean {
     let mut buf: [c_char; MAX_INFO_STRING as usize] = [0; MAX_INFO_STRING as usize];
     if (*bs).cur_ps.pm_type == PM_SPECTATOR {
@@ -2277,7 +2214,6 @@ pub unsafe extern "C" fn BotIsObserver(bs: *mut bot_state_t) -> qboolean {
 BotIntermission
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotIntermission(bs: *mut bot_state_t) -> qboolean {
     //NOTE: we shouldn't be looking at the game code...
     if level.intermissiontime != 0 {
@@ -2291,7 +2227,6 @@ pub unsafe extern "C" fn BotIntermission(bs: *mut bot_state_t) -> qboolean {
 BotInLavaOrSlime
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotInLavaOrSlime(bs: *mut bot_state_t) -> qboolean {
     let mut feet: vec3_t = [0.0; 3];
 
@@ -2305,7 +2240,6 @@ pub unsafe extern "C" fn BotInLavaOrSlime(bs: *mut bot_state_t) -> qboolean {
 BotCreateWayPoint
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotCreateWayPoint(name: *mut c_char, origin: *mut vec_t, areanum: c_int) -> *mut bot_waypoint_t {
     let wp: *mut bot_waypoint_t;
     let waypointmins: vec3_t = [-8.0, -8.0, -8.0];
@@ -2367,7 +2301,6 @@ pub unsafe extern "C" fn BotFreeWaypoints(mut wp: *mut bot_waypoint_t) {
 BotInitWaypoints
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotInitWaypoints() {
     let mut i: usize;
 
@@ -2385,7 +2318,6 @@ pub unsafe extern "C" fn BotInitWaypoints() {
 TeamPlayIsOn
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn TeamPlayIsOn() -> c_int {
     (gametype >= GT_TEAM) as c_int
 }
@@ -2395,7 +2327,6 @@ pub unsafe extern "C" fn TeamPlayIsOn() -> c_int {
 BotAggression
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotAggression(bs: *mut bot_state_t) -> f32 {
     let inv = |i: c_int| (*bs).inventory[i as usize];
     //if the bot has quad
@@ -2457,7 +2388,7 @@ pub unsafe extern "C" fn BotAggression(bs: *mut bot_state_t) -> f32 {
 BotFeelingBad
 ==================
 */
-#[no_mangle]
+#[cfg_attr(not(missionpack), allow(dead_code))] // MISSIONPACK code uses it
 pub unsafe extern "C" fn BotFeelingBad(bs: *mut bot_state_t) -> f32 {
     if (*bs).weaponnum == WP_GAUNTLET {
         return 100.0;
@@ -2479,7 +2410,6 @@ pub unsafe extern "C" fn BotFeelingBad(bs: *mut bot_state_t) -> f32 {
 BotWantsToRetreat
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotWantsToRetreat(bs: *mut bot_state_t) -> c_int {
     let mut entinfo: aas_entityinfo_t = core::mem::zeroed();
 
@@ -2537,7 +2467,6 @@ pub unsafe extern "C" fn BotWantsToRetreat(bs: *mut bot_state_t) -> c_int {
 BotWantsToChase
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotWantsToChase(bs: *mut bot_state_t) -> c_int {
     let mut entinfo: aas_entityinfo_t = core::mem::zeroed();
 
@@ -2590,20 +2519,9 @@ pub unsafe extern "C" fn BotWantsToChase(bs: *mut bot_state_t) -> c_int {
 
 /*
 ==================
-BotWantsToHelp
-==================
-*/
-#[no_mangle]
-pub unsafe extern "C" fn BotWantsToHelp(_bs: *mut bot_state_t) -> c_int {
-    qtrue as c_int
-}
-
-/*
-==================
 BotCanAndWantsToRocketJump
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotCanAndWantsToRocketJump(bs: *mut bot_state_t) -> c_int {
     let rocketjumper: f32;
 
@@ -2646,7 +2564,6 @@ pub unsafe extern "C" fn BotCanAndWantsToRocketJump(bs: *mut bot_state_t) -> c_i
 BotHasPersistantPowerupAndWeapon
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotHasPersistantPowerupAndWeapon(bs: *mut bot_state_t) -> c_int {
     let inv = |i: c_int| (*bs).inventory[i as usize];
     #[cfg(missionpack)]
@@ -2737,7 +2654,6 @@ pub unsafe extern "C" fn BotGoCamp(bs: *mut bot_state_t, goal: *mut bot_goal_t) 
 BotWantsToCamp
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotWantsToCamp(bs: *mut bot_state_t) -> c_int {
     let camper: f32;
     let mut cs: c_int;
@@ -2825,7 +2741,6 @@ pub unsafe extern "C" fn BotDontAvoid(bs: *mut bot_state_t, itemname: *mut c_cha
 BotGoForPowerups
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotGoForPowerups(bs: *mut bot_state_t) {
     //don't avoid any of the powerups anymore
     BotDontAvoid(bs, c!("Quad Damage") as *mut c_char);
@@ -2844,7 +2759,6 @@ pub unsafe extern "C" fn BotGoForPowerups(bs: *mut bot_state_t) {
 BotRoamGoal
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotRoamGoal(bs: *mut bot_state_t, goal: *mut vec_t) {
     let mut pc: c_int;
     let mut i: c_int;
@@ -2913,7 +2827,6 @@ pub unsafe extern "C" fn BotRoamGoal(bs: *mut bot_state_t, goal: *mut vec_t) {
 BotAttackMove
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotAttackMove(bs: *mut bot_state_t, tfl: c_int) -> bot_moveresult_t {
     let mut movetype: c_int;
     let mut i: c_int;
@@ -3075,7 +2988,6 @@ pub unsafe extern "C" fn BotAttackMove(bs: *mut bot_state_t, tfl: c_int) -> bot_
 BotSameTeam
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotSameTeam(bs: *mut bot_state_t, entnum: c_int) -> c_int {
     let mut info1: [c_char; 1024] = [0; 1024];
     let mut info2: [c_char; 1024] = [0; 1024];
@@ -3104,7 +3016,6 @@ pub unsafe extern "C" fn BotSameTeam(bs: *mut bot_state_t, entnum: c_int) -> c_i
 InFieldOfVision
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn InFieldOfVision(viewangles: *mut vec_t, fov: f32, angles: *mut vec_t) -> qboolean {
     let mut i: isize;
     let mut diff: f32;
@@ -3141,7 +3052,6 @@ BotEntityVisible
 returns visibility in the range [0, 1] taking fog and water surfaces into account
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotEntityVisible(viewer: c_int, eye: *mut vec_t, viewangles: *mut vec_t, fov: f32, ent: c_int) -> f32 {
     let mut i: c_int;
     let mut contents_mask: c_int;
@@ -3271,7 +3181,6 @@ pub unsafe extern "C" fn BotEntityVisible(viewer: c_int, eye: *mut vec_t, viewan
 BotFindEnemy
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotFindEnemy(bs: *mut bot_state_t, curenemy: c_int) -> c_int {
     let mut i: c_int;
     let healthdecrease: c_int;
@@ -3436,7 +3345,6 @@ pub unsafe extern "C" fn BotFindEnemy(bs: *mut bot_state_t, curenemy: c_int) -> 
 BotTeamFlagCarrierVisible
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotTeamFlagCarrierVisible(bs: *mut bot_state_t) -> c_int {
     let mut i: c_int;
     let mut vis: f32;
@@ -3480,7 +3388,7 @@ pub unsafe extern "C" fn BotTeamFlagCarrierVisible(bs: *mut bot_state_t) -> c_in
 BotTeamFlagCarrier
 ==================
 */
-#[no_mangle]
+#[cfg_attr(not(missionpack), allow(dead_code))] // MISSIONPACK code uses it
 pub unsafe extern "C" fn BotTeamFlagCarrier(bs: *mut bot_state_t) -> c_int {
     let mut i: c_int;
     let mut entinfo: aas_entityinfo_t = core::mem::zeroed();
@@ -3518,7 +3426,6 @@ pub unsafe extern "C" fn BotTeamFlagCarrier(bs: *mut bot_state_t) -> c_int {
 BotEnemyFlagCarrierVisible
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotEnemyFlagCarrierVisible(bs: *mut bot_state_t) -> c_int {
     let mut i: c_int;
     let mut vis: f32;
@@ -3562,7 +3469,7 @@ pub unsafe extern "C" fn BotEnemyFlagCarrierVisible(bs: *mut bot_state_t) -> c_i
 BotVisibleTeamMatesAndEnemies
 ==================
 */
-#[no_mangle]
+#[cfg_attr(not(missionpack), allow(dead_code))] // MISSIONPACK code uses it
 pub unsafe extern "C" fn BotVisibleTeamMatesAndEnemies(bs: *mut bot_state_t, teammates: *mut c_int, enemies: *mut c_int, range: f32) {
     let mut i: c_int;
     let mut vis: f32;
@@ -3707,7 +3614,6 @@ pub unsafe extern "C" fn BotEnemyCubeCarrierVisible(bs: *mut bot_state_t) -> c_i
 BotAimAtEnemy
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotAimAtEnemy(bs: *mut bot_state_t) {
     let mut i: usize;
     let enemyvisible: c_int;
@@ -4042,7 +3948,6 @@ pub unsafe extern "C" fn BotAimAtEnemy(bs: *mut bot_state_t) {
 BotCheckAttack
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotCheckAttack(bs: *mut bot_state_t) {
     let points: f32;
     let reactiontime: f32;
@@ -4190,7 +4095,6 @@ pub unsafe extern "C" fn BotCheckAttack(bs: *mut bot_state_t) {
 BotMapScripts
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotMapScripts(bs: *mut bot_state_t) {
     let mut info: [c_char; 1024] = [0; 1024];
     let mut mapname: [c_char; 128] = [0; 128];
@@ -4714,7 +4618,6 @@ pub unsafe extern "C" fn BotPushOntoActivateGoalStack(bs: *mut bot_state_t, acti
 BotClearActivateGoalStack
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotClearActivateGoalStack(bs: *mut bot_state_t) {
     while !(*bs).activatestack.is_null() {
         BotPopFromActivateGoalStack(bs);
@@ -4745,7 +4648,6 @@ pub unsafe extern "C" fn BotEnableActivateGoalAreas(activategoal: *mut bot_activ
 BotIsGoingToActivateEntity
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotIsGoingToActivateEntity(bs: *mut bot_state_t, entitynum: c_int) -> c_int {
     let mut a: *mut bot_activategoal_t;
     let mut i: usize;
@@ -5093,7 +4995,6 @@ Before the bot ends in this part of the AI it should predict which doors to
 open, which buttons to activate etc.
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotAIBlocked(bs: *mut bot_state_t, moveresult: *mut bot_moveresult_t, activate: c_int) {
     let movetype: c_int;
     let bspent: c_int;
@@ -5215,7 +5116,6 @@ on it's path the bot should figure out if they can be removed
 by activating certain entities.
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotAIPredictObstacles(bs: *mut bot_state_t, goal: *mut bot_goal_t) -> c_int {
     let modelnum: c_int;
     let entitynum: c_int;
@@ -5293,7 +5193,6 @@ pub unsafe extern "C" fn BotAIPredictObstacles(bs: *mut bot_state_t, goal: *mut 
 BotCheckConsoleMessages
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotCheckConsoleMessages(bs: *mut bot_state_t) {
     let mut botname: [c_char; MAX_NETNAME as usize] = [0; MAX_NETNAME as usize];
     let mut message: [c_char; MAX_MESSAGE_SIZE as usize] = [0; MAX_MESSAGE_SIZE as usize];
@@ -5701,7 +5600,6 @@ pub unsafe extern "C" fn BotCheckEvents(bs: *mut bot_state_t, state: *mut entity
 BotCheckSnapshot
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotCheckSnapshot(bs: *mut bot_state_t) {
     let mut ent: c_int;
     let mut state: entityState_t = core::mem::zeroed();
@@ -5746,7 +5644,6 @@ pub unsafe extern "C" fn BotCheckSnapshot(bs: *mut bot_state_t) {
 BotCheckAir
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotCheckAir(bs: *mut bot_state_t) {
     if (*bs).inventory[INVENTORY_ENVIRONMENTSUIT as usize] <= 0 {
         if trap_AAS_PointContents((*bs).eye.as_mut_ptr()) & (CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA) != 0 {
@@ -5761,7 +5658,6 @@ pub unsafe extern "C" fn BotCheckAir(bs: *mut bot_state_t) {
 BotAlternateRoute
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotAlternateRoute(bs: *mut bot_state_t, goal: *mut bot_goal_t) -> *mut bot_goal_t {
     let t: c_int;
 
@@ -5788,7 +5684,6 @@ pub unsafe extern "C" fn BotAlternateRoute(bs: *mut bot_state_t, goal: *mut bot_
 BotGetAlternateRouteGoal
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotGetAlternateRouteGoal(bs: *mut bot_state_t, base: c_int) -> c_int {
     let altroutegoals: *mut aas_altroutegoal_t;
     let goal: *mut bot_goal_t;
@@ -5853,7 +5748,6 @@ unsafe fn setup_altroutegoals(start: *mut bot_goal_t, red: *mut bot_goal_t, blue
 BotSetupAlternateRouteGoals
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotSetupAlternativeRouteGoals() {
     if altroutegoals_setup != 0 {
         return;
@@ -6038,7 +5932,6 @@ pub unsafe extern "C" fn BotSetEntityNumForGoal(goal: *mut bot_goal_t, classname
 BotSetupDeathmatchAI
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotSetupDeathmatchAI() {
     let mut ent: c_int;
     let mut modelnum: c_int;
@@ -6117,14 +6010,4 @@ pub unsafe extern "C" fn BotSetupDeathmatchAI() {
     }
     //initialize the waypoint heap
     BotInitWaypoints();
-}
-
-/*
-==================
-BotShutdownDeathmatchAI
-==================
-*/
-#[no_mangle]
-pub unsafe extern "C" fn BotShutdownDeathmatchAI() {
-    altroutegoals_setup = qfalse as c_int;
 }
