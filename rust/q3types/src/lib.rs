@@ -2,7 +2,8 @@
 //! from id's headers as this fork has them (upstream/code with
 //! upstream-patches/), generated once by `cargo xtask gen-types` and checked
 //! in: no crate runs bindgen at build time. One module per header (or group
-//! of headers); everything is also re-exported here.
+//! of headers), named after it (`q_shared_h`); everything is also
+//! re-exported here.
 //!
 //! bg_public.h is not here: it differs between baseq3 and Team Arena
 //! (MISSIONPACK), so its types stay in q3bg.
@@ -22,40 +23,40 @@
 )]
 #![allow(clippy::all)]
 
-pub mod aasfile;
-pub mod botlib;
-pub mod cg_public;
-pub mod client;
-pub mod cm;
-pub mod g_public;
-pub mod keycodes;
-pub mod q_shared;
-pub mod qcommon;
-pub mod qfiles;
-pub mod renderer;
-pub mod server;
-pub mod surfaceflags;
-pub mod tr_public;
-pub mod tr_types;
-pub mod ui_public;
-pub mod unzip;
-pub mod vm;
+pub mod aasfile_h;
+pub mod botlib_h;
+pub mod cg_public_h;
+pub mod client_h;
+pub mod cm_local_h;
+pub mod g_public_h;
+pub mod keycodes_h;
+pub mod q_shared_h;
+pub mod qcommon_h;
+pub mod qfiles_h;
+pub mod server_h;
+pub mod surfaceflags_h;
+pub mod tr_local_h;
+pub mod tr_public_h;
+pub mod tr_types_h;
+pub mod ui_public_h;
+pub mod unzip_h;
+pub mod vm_local_h;
 
-pub use aasfile::*;
-pub use botlib::*;
-pub use cg_public::*;
-pub use client::*;
-pub use cm::*;
-pub use g_public::*;
-pub use keycodes::*;
-pub use q_shared::*;
-pub use qcommon::*;
-pub use qfiles::*;
-pub use renderer::*;
-pub use server::*;
-pub use surfaceflags::*;
-pub use tr_public::*;
-pub use tr_types::*;
-pub use ui_public::*;
-pub use unzip::*;
-pub use vm::*;
+pub use aasfile_h::*;
+pub use botlib_h::*;
+pub use cg_public_h::*;
+pub use client_h::*;
+pub use cm_local_h::*;
+pub use g_public_h::*;
+pub use keycodes_h::*;
+pub use q_shared_h::*;
+pub use qcommon_h::*;
+pub use qfiles_h::*;
+pub use server_h::*;
+pub use surfaceflags_h::*;
+pub use tr_local_h::*;
+pub use tr_public_h::*;
+pub use tr_types_h::*;
+pub use ui_public_h::*;
+pub use unzip_h::*;
+pub use vm_local_h::*;

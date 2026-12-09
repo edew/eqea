@@ -34,6 +34,9 @@ pub const DEFINES: &[&str] = &["USE_SDL"];
 /// includes (under code/, in order), the headers whose items it holds (a
 /// regex of paths under code/), and types it takes from other headers
 /// (none of whose other items go anywhere), and Rust appended as is.
+/// Modules are named after their header (`q_shared_h`): a glob import of
+/// q3types brings the module names along, and `qcommon`, `cm` or `client`
+/// would clash with the crates and modules of those names.
 pub struct Module {
     pub name: &'static str,
     pub includes: &'static [&'static str],
@@ -49,12 +52,12 @@ const QC: &str = "qcommon/qcommon.h";
 /// bg_public.h, which has no include guard, and tr_local.h and cm_patch.h
 /// define MAX_GRID_SIZE differently.
 pub const MODULES: &[Module] = &[
-    Module { name: "q_shared", includes: &[QS], headers: r"game/q_shared\.h", types: "", extra: "" },
-    Module { name: "surfaceflags", includes: &[QS], headers: r"game/surfaceflags\.h", types: "", extra: "" },
-    Module { name: "qfiles", includes: &[QS, "qcommon/qfiles.h"], headers: r"qcommon/qfiles\.h", types: "", extra: "" },
-    Module { name: "qcommon", includes: &[QS, QC], headers: r"qcommon/(qcommon|cm_public)\.h", types: "", extra: "" },
+    Module { name: "q_shared_h", includes: &[QS], headers: r"game/q_shared\.h", types: "", extra: "" },
+    Module { name: "surfaceflags_h", includes: &[QS], headers: r"game/surfaceflags\.h", types: "", extra: "" },
+    Module { name: "qfiles_h", includes: &[QS, "qcommon/qfiles.h"], headers: r"qcommon/qfiles\.h", types: "", extra: "" },
+    Module { name: "qcommon_h", includes: &[QS, QC], headers: r"qcommon/(qcommon|cm_public)\.h", types: "", extra: "" },
     Module {
-        name: "unzip",
+        name: "unzip_h",
         includes: &[QS, QC, "qcommon/unzip.h"],
         headers: r"qcommon/unzip\.h",
         types: "",
@@ -62,16 +65,16 @@ pub const MODULES: &[Module] = &[
         extra: "\n/// stdio.h's `FILE`, opaque\npub type FILE = ::core::ffi::c_void;\n",
     },
     Module {
-        name: "cm",
+        name: "cm_local_h",
         includes: &[QS, QC, "qcommon/cm_local.h", "qcommon/cm_patch.h"],
         headers: r"qcommon/cm_(local|patch|polylib)\.h",
         types: "",
         extra: "",
     },
-    Module { name: "vm", includes: &[QS, QC, "qcommon/vm_local.h"], headers: r"qcommon/vm_local\.h", types: "", extra: "" },
-    Module { name: "tr_types", includes: &[QS, "cgame/tr_types.h"], headers: r"cgame/tr_types\.h", types: "", extra: "" },
+    Module { name: "vm_local_h", includes: &[QS, QC, "qcommon/vm_local.h"], headers: r"qcommon/vm_local\.h", types: "", extra: "" },
+    Module { name: "tr_types_h", includes: &[QS, "cgame/tr_types.h"], headers: r"cgame/tr_types\.h", types: "", extra: "" },
     Module {
-        name: "tr_public",
+        name: "tr_public_h",
         includes: &[QS, QC, "renderer/tr_public.h"],
         headers: r"renderer/tr_public\.h",
         types: "",
@@ -79,33 +82,33 @@ pub const MODULES: &[Module] = &[
     },
     // the one renderer-internal struct another crate touches (q3sdl clears
     // the renderer's glState)
-    Module { name: "renderer", includes: &["renderer/tr_local.h"], headers: "", types: "glstate_t", extra: "" },
-    Module { name: "keycodes", includes: &["ui/keycodes.h"], headers: r"ui/keycodes\.h", types: "", extra: "" },
+    Module { name: "tr_local_h", includes: &["renderer/tr_local.h"], headers: "", types: "glstate_t", extra: "" },
+    Module { name: "keycodes_h", includes: &["ui/keycodes.h"], headers: r"ui/keycodes\.h", types: "", extra: "" },
     Module {
-        name: "client",
+        name: "client_h",
         includes: &["client/client.h", "client/snd_local.h"],
         headers: r"client/(client|keys|snd_public|snd_local)\.h",
         types: "",
         extra: "",
     },
-    Module { name: "server", includes: &["server/server.h"], headers: r"server/server\.h", types: "", extra: "" },
-    Module { name: "g_public", includes: &[QS, "game/g_public.h"], headers: r"game/g_public\.h", types: "", extra: "" },
+    Module { name: "server_h", includes: &["server/server.h"], headers: r"server/server\.h", types: "", extra: "" },
+    Module { name: "g_public_h", includes: &[QS, "game/g_public.h"], headers: r"game/g_public\.h", types: "", extra: "" },
     Module {
-        name: "cg_public",
+        name: "cg_public_h",
         includes: &[QS, "cgame/tr_types.h", "cgame/cg_public.h"],
         headers: r"cgame/cg_public\.h",
         types: "",
         extra: "",
     },
     Module {
-        name: "ui_public",
+        name: "ui_public_h",
         includes: &[QS, "cgame/tr_types.h", "ui/ui_public.h"],
         headers: r"ui/ui_public\.h",
         types: "",
         extra: "",
     },
     Module {
-        name: "botlib",
+        name: "botlib_h",
         includes: &[
             QS,
             "game/botlib.h",
@@ -122,7 +125,7 @@ pub const MODULES: &[Module] = &[
         types: "",
         extra: "",
     },
-    Module { name: "aasfile", includes: &[QS, "botlib/aasfile.h"], headers: r"botlib/aasfile\.h", types: "", extra: "" },
+    Module { name: "aasfile_h", includes: &[QS, "botlib/aasfile.h"], headers: r"botlib/aasfile\.h", types: "", extra: "" },
 ];
 
 /// A module's translation unit.
@@ -149,7 +152,8 @@ const LIB_HEAD: &str = "\
 //! from id's headers as this fork has them (upstream/code with
 //! upstream-patches/), generated once by `cargo xtask gen-types` and checked
 //! in: no crate runs bindgen at build time. One module per header (or group
-//! of headers); everything is also re-exported here.
+//! of headers), named after it (`q_shared_h`); everything is also
+//! re-exported here.
 //!
 //! bg_public.h is not here: it differs between baseq3 and Team Arena
 //! (MISSIONPACK), so its types stay in q3bg.
@@ -193,7 +197,7 @@ fn bindgen_module(code: &Path, m: &Module) -> syn::File {
             .ctypes_prefix("::core::ffi")
             .derive_default(true)
             .derive_copy(true)
-            .derive_debug(false)
+            .derive_debug(true)
             .layout_tests(false)
             .default_enum_style(bindgen::EnumVariation::Consts)
             .prepend_enum_name(false)
