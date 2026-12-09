@@ -443,34 +443,6 @@ pub unsafe extern "C" fn CMod_LoadPatches(surfs: *mut lump_t, verts: *mut lump_t
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CM_LumpChecksum(lump: *mut lump_t) -> c_uint {
-    Com_BlockChecksum(lump_base(lump) as *const c_void, (*lump).filelen)
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn CM_Checksum(header: *mut dheader_t) -> c_uint {
-    let l = addr_of_mut!((*header).lumps) as *mut lump_t;
-    let order = [
-        LUMP_SHADERS,
-        LUMP_LEAFS,
-        LUMP_LEAFBRUSHES,
-        LUMP_LEAFSURFACES,
-        LUMP_PLANES,
-        LUMP_BRUSHSIDES,
-        LUMP_BRUSHES,
-        LUMP_MODELS,
-        LUMP_NODES,
-        LUMP_SURFACES,
-        LUMP_DRAWVERTS,
-    ];
-    let mut checksums = [0 as c_uint; 16];
-    for (k, &lump) in order.iter().enumerate() {
-        checksums[k] = CM_LumpChecksum(l.add(lump));
-    }
-    Com_BlockChecksum(checksums.as_ptr() as *const c_void, 11 * 4)
-}
-
 /// Loads in the map and all submodels.
 #[no_mangle]
 pub unsafe extern "C" fn CM_LoadMap(name: *const c_char, clientload: c_int, checksum: *mut c_int) {
@@ -594,11 +566,6 @@ pub unsafe extern "C" fn CM_InlineModel(index: c_int) -> c_int {
         Com_Error(ERR_DROP, c!("CM_InlineModel: bad number"));
     }
     index
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn CM_NumClusters() -> c_int {
-    cm.numClusters
 }
 
 #[no_mangle]

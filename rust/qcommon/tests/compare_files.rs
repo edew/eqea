@@ -835,7 +835,6 @@ impl Ctx {
                     "pak strings",
                     || {
                         [
-                            text(ref_FS_GamePureChecksum()),
                             text(ref_FS_LoadedPakChecksums()),
                             text(ref_FS_LoadedPakNames()),
                             text(ref_FS_LoadedPakPureChecksums()),
@@ -847,7 +846,6 @@ impl Ctx {
                     },
                     || {
                         [
-                            text(FS_GamePureChecksum()),
                             text(FS_LoadedPakChecksums()),
                             text(FS_LoadedPakNames()),
                             text(FS_LoadedPakPureChecksums()),

@@ -123,11 +123,6 @@ pub extern "C" fn ShortSwap(l: i16) -> i16 {
 }
 
 #[no_mangle]
-pub extern "C" fn ShortNoSwap(l: i16) -> i16 {
-    l
-}
-
-#[no_mangle]
 pub extern "C" fn LongSwap(l: c_int) -> c_int {
     let b1 = (l & 255) as u8 as c_int;
     let b2 = ((l >> 8) & 255) as u8 as c_int;
@@ -136,38 +131,11 @@ pub extern "C" fn LongSwap(l: c_int) -> c_int {
     (b1 << 24).wrapping_add(b2 << 16).wrapping_add(b3 << 8).wrapping_add(b4)
 }
 
-#[no_mangle]
-pub extern "C" fn LongNoSwap(l: c_int) -> c_int {
-    l
-}
-
 /// qint64: eight bytes, b0 first
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct QInt64 {
     pub b: [u8; 8],
-}
-
-#[no_mangle]
-pub extern "C" fn Long64Swap(ll: QInt64) -> QInt64 {
-    let mut r = ll;
-    r.b.reverse();
-    r
-}
-
-#[no_mangle]
-pub extern "C" fn Long64NoSwap(ll: QInt64) -> QInt64 {
-    ll
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn FloatSwap(f: *const f32) -> f32 {
-    f32::from_bits(LongSwap((*f).to_bits() as c_int) as u32)
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn FloatNoSwap(f: *const f32) -> f32 {
-    *f
 }
 
 // ---- parsing -------------------------------------------------------------
@@ -183,14 +151,17 @@ unsafe fn token() -> *mut c_char {
     addr_of_mut!(com_token) as *mut c_char
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn COM_BeginParseSession(name: *const c_char) {
+/// Starts the parse session the tests compare from: line 0, and the name
+/// COM_ParseError and COM_ParseWarning print. The engine never starts one.
+#[cfg(any(test, feature = "test-hooks"))]
+pub unsafe fn COM_BeginParseSession(name: *const c_char) {
     com_lines = 0;
     com_sprintf(addr_of_mut!(com_parsename) as *mut c_char, MAX_TOKEN_CHARS as c_int, c!("%s"), name);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn COM_GetCurrentParseLine() -> c_int {
+/// The parse session's line, for the tests.
+#[cfg(any(test, feature = "test-hooks"))]
+pub unsafe fn COM_GetCurrentParseLine() -> c_int {
     com_lines
 }
 
@@ -466,15 +437,6 @@ pub unsafe extern "C" fn Parse2DMatrix(buf_p: *mut *mut c_char, y: c_int, x: c_i
     COM_MatchToken(buf_p, c!("(") as *mut c_char);
     for i in 0..y.max(0) {
         Parse1DMatrix(buf_p, x, m.offset((i * x) as isize));
-    }
-    COM_MatchToken(buf_p, c!(")") as *mut c_char);
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn Parse3DMatrix(buf_p: *mut *mut c_char, z: c_int, y: c_int, x: c_int, m: *mut f32) {
-    COM_MatchToken(buf_p, c!("(") as *mut c_char);
-    for i in 0..z.max(0) {
-        Parse2DMatrix(buf_p, y, x, m.offset((i * x * y) as isize));
     }
     COM_MatchToken(buf_p, c!(")") as *mut c_char);
 }

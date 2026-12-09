@@ -25,8 +25,7 @@ use std::ffi::{c_char, c_int, c_long, c_ulong, c_void};
 use std::mem::size_of;
 use std::ptr::null_mut;
 
-
-use crate::engine::{strcmp, strlen, Z_Free};
+use crate::engine::{strcmp, Z_Free};
 use crate::inflate::{inflate, inflate_end, inflate_init2, MAX_WBITS, Z_OK, Z_STREAM_END, Z_SYNC_FLUSH};
 use crate::sys::{file_in_zip_read_info_s, tm_unz, z_stream, unz_file_info, unz_file_info_internal, unz_global_info, unz_s};
 
@@ -41,7 +40,6 @@ pub const UNZ_INTERNALERROR: c_int = -104;
 const Z_DEFLATED: c_ulong = 8;
 
 const UNZ_BUFSIZE: usize = 65536;
-const UNZ_MAXFILENAMEINZIP: usize = 256;
 const SIZECENTRALDIRITEM: c_ulong = 0x2e;
 const SIZEZIPLOCALHEADER: c_ulong = 0x1e;
 const BUFREADCOMMENT: c_ulong = 0x400;
@@ -494,45 +492,6 @@ pub unsafe extern "C" fn unzSetCurrentFileInfoPosition(file: *mut c_void, pos: c
     UNZ_OK
 }
 
-/// Makes the named file the current one; UNZ_END_OF_LIST_OF_FILE if it
-/// isn't there.
-#[no_mangle]
-pub unsafe extern "C" fn unzLocateFile(file: *mut c_void, sz_file_name: *const c_char, case: c_int) -> c_int {
-    if file.is_null() {
-        return UNZ_PARAMERROR;
-    }
-    if strlen(sz_file_name) >= UNZ_MAXFILENAMEINZIP {
-        return UNZ_PARAMERROR;
-    }
-    let s = file as *mut unz_s;
-    if (*s).current_file_ok == 0 {
-        return UNZ_END_OF_LIST_OF_FILE;
-    }
-    let num_file_saved = (*s).num_file;
-    let pos_saved = (*s).pos_in_central_dir;
-    let mut err = unzGoToFirstFile(file);
-    while err == UNZ_OK {
-        let mut name = [0 as c_char; UNZ_MAXFILENAMEINZIP + 1];
-        unzGetCurrentFileInfo(
-            file,
-            null_mut(),
-            name.as_mut_ptr(),
-            UNZ_MAXFILENAMEINZIP as c_ulong,
-            null_mut(),
-            0,
-            null_mut(),
-            0,
-        );
-        if unzStringFileNameCompare(name.as_ptr(), sz_file_name, case) == 0 {
-            return UNZ_OK;
-        }
-        err = unzGoToNextFile(file);
-    }
-    (*s).num_file = num_file_saved;
-    (*s).pos_in_central_dir = pos_saved;
-    err
-}
-
 /// Checks the local header of the current file against its central
 /// directory entry; gives the size of its name and extra field.
 unsafe fn check_coherency_header(
@@ -763,19 +722,6 @@ pub unsafe extern "C" fn unztell(file: *mut c_void) -> c_long {
     (*p).stream.total_out as c_long
 }
 
-/// 1 at the end of the current file, else 0.
-#[no_mangle]
-pub unsafe extern "C" fn unzeof(file: *mut c_void) -> c_int {
-    if file.is_null() {
-        return UNZ_PARAMERROR;
-    }
-    let p = (*(file as *mut unz_s)).pfile_in_zip_read;
-    if p.is_null() {
-        return UNZ_PARAMERROR;
-    }
-    ((*p).rest_read_uncompressed == 0) as c_int
-}
-
 /// The current file's local extra field: its size if buf is NULL, else
 /// the bytes copied.
 #[no_mangle]
@@ -829,27 +775,4 @@ pub unsafe extern "C" fn unzCloseCurrentFile(file: *mut c_void) -> c_int {
     Z_Free(p as *mut c_void);
     (*s).pfile_in_zip_read = null_mut();
     UNZ_OK
-}
-
-/// The zipfile's comment into szComment: the count copied, or an error.
-#[no_mangle]
-pub unsafe extern "C" fn unzGetGlobalComment(file: *mut c_void, sz_comment: *mut c_char, u_size_buf: c_ulong) -> c_int {
-    if file.is_null() {
-        return UNZ_PARAMERROR;
-    }
-    let s = file as *mut unz_s;
-    let u_read_this = u_size_buf.min((*s).gi.size_comment);
-    if fseek((*s).file as *mut File, (*s).central_pos.wrapping_add(22) as c_long, SEEK_SET) != 0 {
-        return UNZ_ERRNO;
-    }
-    if u_read_this > 0 {
-        *sz_comment = 0;
-        if fread(sz_comment as *mut c_void, u_read_this as u32 as usize, 1, (*s).file as *mut File) != 1 {
-            return UNZ_ERRNO;
-        }
-    }
-    if !sz_comment.is_null() && u_size_buf > (*s).gi.size_comment {
-        *sz_comment.add((*s).gi.size_comment as usize) = 0;
-    }
-    u_read_this as c_int
 }

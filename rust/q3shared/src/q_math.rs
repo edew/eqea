@@ -45,23 +45,9 @@ pub static mut colorBlack: Vec4 = [0.0, 0.0, 0.0, 1.0];
 #[no_mangle]
 pub static mut colorRed: Vec4 = [1.0, 0.0, 0.0, 1.0];
 #[no_mangle]
-pub static mut colorGreen: Vec4 = [0.0, 1.0, 0.0, 1.0];
-#[no_mangle]
-pub static mut colorBlue: Vec4 = [0.0, 0.0, 1.0, 1.0];
-#[no_mangle]
-pub static mut colorYellow: Vec4 = [1.0, 1.0, 0.0, 1.0];
-#[no_mangle]
-pub static mut colorMagenta: Vec4 = [1.0, 0.0, 1.0, 1.0];
-#[no_mangle]
-pub static mut colorCyan: Vec4 = [0.0, 1.0, 1.0, 1.0];
-#[no_mangle]
 pub static mut colorWhite: Vec4 = [1.0, 1.0, 1.0, 1.0];
 #[no_mangle]
-pub static mut colorLtGrey: Vec4 = [0.75, 0.75, 0.75, 1.0];
-#[no_mangle]
 pub static mut colorMdGrey: Vec4 = [0.5, 0.5, 0.5, 1.0];
-#[no_mangle]
-pub static mut colorDkGrey: Vec4 = [0.25, 0.25, 0.25, 1.0];
 
 #[no_mangle]
 pub static mut g_color_table: [Vec4; 8] = [
@@ -219,17 +205,6 @@ pub extern "C" fn ClampChar(i: c_int) -> i8 {
     i as i8
 }
 
-#[no_mangle]
-pub extern "C" fn ClampShort(i: c_int) -> i16 {
-    if i < -32768 {
-        return -32768;
-    }
-    if i > 0x7fff {
-        return 0x7fff;
-    }
-    i as i16
-}
-
 /// this isn't a real cheap function to call!
 #[no_mangle]
 pub unsafe extern "C" fn DirToByte(dir: *mut f32) -> c_int {
@@ -265,36 +240,9 @@ fn byte_of(f: f32) -> u8 {
     c_ftoi(f) as u8
 }
 
-/// The C leaves the fourth byte uninitialised; here it is 0.
-#[no_mangle]
-pub extern "C" fn ColorBytes3(r: f32, g: f32, b: f32) -> u32 {
-    u32::from_le_bytes([byte_of(r * 255.0), byte_of(g * 255.0), byte_of(b * 255.0), 0])
-}
-
 #[no_mangle]
 pub extern "C" fn ColorBytes4(r: f32, g: f32, b: f32, a: f32) -> u32 {
     u32::from_le_bytes([byte_of(r * 255.0), byte_of(g * 255.0), byte_of(b * 255.0), byte_of(a * 255.0)])
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn NormalizeColor(in_: *const f32, out: *mut f32) -> f32 {
-    let i = *v3(in_);
-    let mut max = i[0];
-    if i[1] > max {
-        max = i[1];
-    }
-    if i[2] > max {
-        max = i[2];
-    }
-    let out = v3m(out);
-    if max == 0.0 {
-        *out = [0.0; 3];
-    } else {
-        out[0] = i[0] / max;
-        out[1] = i[1] / max;
-        out[2] = i[2] / max;
-    }
-    max
 }
 
 /// Returns false if the triangle is degenerate. The normal will point out
@@ -698,58 +646,6 @@ pub unsafe extern "C" fn VectorNormalize2(v: *const f32, out: *mut f32) -> f32 {
         *out = [0.0; 3];
     }
     length
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn _VectorMA(veca: *const f32, scale: f32, vecb: *const f32, vecc: *mut f32) {
-    let (a, b) = (*v3(veca), *v3(vecb));
-    *v3m(vecc) = [a[0] + scale * b[0], a[1] + scale * b[1], a[2] + scale * b[2]];
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn _DotProduct(v1: *const f32, v2: *const f32) -> f32 {
-    dot(v3(v1), v3(v2))
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn _VectorSubtract(veca: *const f32, vecb: *const f32, out: *mut f32) {
-    *v3m(out) = sub(v3(veca), v3(vecb));
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn _VectorAdd(veca: *const f32, vecb: *const f32, out: *mut f32) {
-    let (a, b) = (*v3(veca), *v3(vecb));
-    *v3m(out) = [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn _VectorCopy(in_: *const f32, out: *mut f32) {
-    *v3m(out) = *v3(in_);
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn _VectorScale(in_: *const f32, scale: f32, out: *mut f32) {
-    let i = *v3(in_);
-    *v3m(out) = [i[0] * scale, i[1] * scale, i[2] * scale];
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn Vector4Scale(in_: *const f32, scale: f32, out: *mut f32) {
-    let i = *(in_ as *const Vec4);
-    *(out as *mut Vec4) = [i[0] * scale, i[1] * scale, i[2] * scale, i[3] * scale];
-}
-
-#[no_mangle]
-pub extern "C" fn Q_log2(mut val: c_int) -> c_int {
-    let mut answer = 0;
-    loop {
-        val >>= 1;
-        if val == 0 {
-            break;
-        }
-        answer += 1;
-    }
-    answer
 }
 
 #[no_mangle]

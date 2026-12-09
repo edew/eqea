@@ -128,7 +128,7 @@ mod tests {
             for _ in 0..3 {
                 DEPTH = 0;
                 assert_eq!(call_with_abortframe(addr_of_mut!(BUF), deep, 20 as *mut c_void), 1);
-                assert_eq!(DEPTH, 21);
+                assert_eq!({ DEPTH }, 21);
             }
             assert_eq!(std::hint::black_box(keep), 0x1234_5678);
         }

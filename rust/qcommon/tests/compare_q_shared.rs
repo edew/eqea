@@ -32,7 +32,7 @@ use proptest::prelude::*;
 extern crate qcommon;
 use q3ref::*;
 use q3shared::q_math::{self as m, CPlane, Vec3};
-use q3shared::q_shared::{self as s, QInt64};
+use q3shared::q_shared as s;
 
 static STATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -263,18 +263,11 @@ proptest! {
     }
 
     #[test]
-    fn swaps(sh in any::<i16>(), l in any::<i32>(), ll in any::<[u8; 8]>(), f in any::<u32>()) {
+    fn swaps(sh in any::<i16>(), l in any::<i32>()) {
         let _g = lock();
         unsafe {
             same!("ShortSwap", ref_ShortSwap(sh), s::ShortSwap(sh));
-            same!("ShortNoSwap", ref_ShortNoSwap(sh), s::ShortNoSwap(sh));
             same!("LongSwap", ref_LongSwap(l), s::LongSwap(l));
-            same!("LongNoSwap", ref_LongNoSwap(l), s::LongNoSwap(l));
-            same!("Long64Swap", ref_Long64Swap(RefQint64 { b: ll }).b, s::Long64Swap(QInt64 { b: ll }).b);
-            same!("Long64NoSwap", ref_Long64NoSwap(RefQint64 { b: ll }).b, s::Long64NoSwap(QInt64 { b: ll }).b);
-            let fl = f32::from_bits(f);
-            same!("FloatSwap", ref_FloatSwap(&fl).to_bits(), s::FloatSwap(&fl).to_bits());
-            same!("FloatNoSwap", ref_FloatNoSwap(&fl).to_bits(), s::FloatNoSwap(&fl).to_bits());
         }
     }
 
@@ -470,9 +463,9 @@ proptest! {
     fn matrices(vals in proptest::collection::vec(prop_oneof![
         Just("1".to_string()), Just("-2.5".to_string()), Just("1e10".to_string()), Just("x".to_string()),
         Just("nan".to_string()), Just("0x10".to_string()), (-1e6f64..1e6).prop_map(|f| format!("{f}")),
-    ], 24), dims in (1i32..3, 1i32..3, 1i32..4), kind in 0u8..3) {
+    ], 24), dims in (1i32..3, 1i32..4), kind in 0u8..2) {
         let _g = lock();
-        let (zd, y, x) = dims;
+        let (y, x) = dims;
         let mut text = String::new();
         let mut k = 0;
         let n1 = |text: &mut String, k: &mut usize| {
@@ -482,12 +475,7 @@ proptest! {
         };
         match kind {
             0 => n1(&mut text, &mut k),
-            1 => { text.push_str("( "); for _ in 0..y { n1(&mut text, &mut k) } text.push_str(") "); }
-            _ => {
-                text.push_str("( ");
-                for _ in 0..zd { text.push_str("( "); for _ in 0..y { n1(&mut text, &mut k) } text.push_str(") "); }
-                text.push_str(") ");
-            }
+            _ => { text.push_str("( "); for _ in 0..y { n1(&mut text, &mut k) } text.push_str(") "); }
         }
         text.push_str("tail");
         let base = z(text.as_bytes());
@@ -498,8 +486,7 @@ proptest! {
             let (c0, r0) = (dc, dr);
             match kind {
                 0 => { ref_Parse1DMatrix(&mut dc, x, mc.as_mut_ptr()); s::Parse1DMatrix(&mut dr, x, mr.as_mut_ptr()); }
-                1 => { ref_Parse2DMatrix(&mut dc, y, x, mc.as_mut_ptr()); s::Parse2DMatrix(&mut dr, y, x, mr.as_mut_ptr()); }
-                _ => { ref_Parse3DMatrix(&mut dc, zd, y, x, mc.as_mut_ptr()); s::Parse3DMatrix(&mut dr, zd, y, x, mr.as_mut_ptr()); }
+                _ => { ref_Parse2DMatrix(&mut dc, y, x, mc.as_mut_ptr()); s::Parse2DMatrix(&mut dr, y, x, mr.as_mut_ptr()); }
             }
             same!("matrix", bits(&mc), bits(&mr));
             same!("matrix data_p", off(dc, c0), off(dr, r0));
@@ -978,12 +965,6 @@ proptest! {
         unsafe {
             same!("ClampChar", ref_ClampChar(i), m::ClampChar(i));
             same!("ClampChar small", ref_ClampChar(small), m::ClampChar(small));
-            same!("ClampShort", ref_ClampShort(i), m::ClampShort(i));
-            same!("ClampShort small", ref_ClampShort(small - 35000), m::ClampShort(small - 35000));
-            // a negative value shifts to -1 and loops for ever in both
-            let pos = i & i32::MAX;
-            same!("Q_log2", ref_Q_log2(pos), m::Q_log2(pos));
-            same!("Q_log2 small", ref_Q_log2(small.max(0)), m::Q_log2(small.max(0)));
             let (mut sc, mut sr) = (seed, seed);
             same!("Q_rand", ref_Q_rand(&mut sc), m::Q_rand(&mut sr));
             same!("Q_random", ref_Q_random(&mut sc).fb(), m::Q_random(&mut sr).fb());
@@ -996,11 +977,7 @@ proptest! {
     fn colors(c in v3(), a in fl(), b in -300i32..300) {
         let _g = lock();
         unsafe {
-            same!("ColorBytes3", ref_ColorBytes3(c[0], c[1], c[2]), m::ColorBytes3(c[0], c[1], c[2]));
             same!("ColorBytes4", ref_ColorBytes4(c[0], c[1], c[2], a), m::ColorBytes4(c[0], c[1], c[2], a));
-            let (mut oc, mut or) = ([3.0f32; 3], [3.0f32; 3]);
-            same!("NormalizeColor", ref_NormalizeColor(c.as_ptr(), oc.as_mut_ptr()).fb(), m::NormalizeColor(c.as_ptr(), or.as_mut_ptr()).fb());
-            same!("NormalizeColor out", bits(&oc), bits(&or));
             let mut d = c;
             let mut e = c;
             same!("DirToByte", ref_DirToByte(d.as_mut_ptr()), m::DirToByte(e.as_mut_ptr()));
@@ -1013,7 +990,7 @@ proptest! {
     }
 
     #[test]
-    fn vectors(a in v3(), b in v3(), c in v3(), s in fl()) {
+    fn vectors(a in v3(), b in v3(), c in v3()) {
         let _g = lock();
         unsafe {
             let (mut x, mut y) = (a, a);
@@ -1022,29 +999,6 @@ proptest! {
             let (mut x, mut y) = ([9.0f32; 3], [9.0f32; 3]);
             same!("VectorNormalize2", ref_VectorNormalize2(a.as_ptr(), x.as_mut_ptr()).fb(), m::VectorNormalize2(a.as_ptr(), y.as_mut_ptr()).fb());
             same!("VectorNormalize2 out", bits(&x), bits(&y));
-            let (mut x, mut y) = ([9.0f32; 3], [9.0f32; 3]);
-            ref__VectorMA(a.as_ptr(), s, b.as_ptr(), x.as_mut_ptr());
-            m::_VectorMA(a.as_ptr(), s, b.as_ptr(), y.as_mut_ptr());
-            same!("_VectorMA", bits(&x), bits(&y));
-            same!("_DotProduct", ref__DotProduct(a.as_ptr(), b.as_ptr()).fb(), m::_DotProduct(a.as_ptr(), b.as_ptr()).fb());
-            ref__VectorSubtract(a.as_ptr(), b.as_ptr(), x.as_mut_ptr());
-            m::_VectorSubtract(a.as_ptr(), b.as_ptr(), y.as_mut_ptr());
-            same!("_VectorSubtract", bits(&x), bits(&y));
-            ref__VectorAdd(a.as_ptr(), b.as_ptr(), x.as_mut_ptr());
-            m::_VectorAdd(a.as_ptr(), b.as_ptr(), y.as_mut_ptr());
-            same!("_VectorAdd", bits(&x), bits(&y));
-            ref__VectorScale(a.as_ptr(), s, x.as_mut_ptr());
-            m::_VectorScale(a.as_ptr(), s, y.as_mut_ptr());
-            same!("_VectorScale", bits(&x), bits(&y));
-            ref__VectorCopy(b.as_ptr(), x.as_mut_ptr());
-            m::_VectorCopy(b.as_ptr(), y.as_mut_ptr());
-            same!("_VectorCopy", bits(&x), bits(&y));
-            let a4 = [a[0], a[1], a[2], s];
-            let (mut x4, mut y4) = ([9.0f32; 4], [9.0f32; 4]);
-            ref_Vector4Scale(a4.as_ptr(), b[0], x4.as_mut_ptr());
-            m::Vector4Scale(a4.as_ptr(), b[0], y4.as_mut_ptr());
-            same!("Vector4Scale", bits(&x4), bits(&y4));
-
             let (mut x4, mut y4) = ([9.0f32; 4], [9.0f32; 4]);
             same!("PlaneFromPoints", ref_PlaneFromPoints(x4.as_mut_ptr(), a.as_ptr(), b.as_ptr(), c.as_ptr()),
                 m::PlaneFromPoints(y4.as_mut_ptr(), a.as_ptr(), b.as_ptr(), c.as_ptr()));
@@ -1174,14 +1128,13 @@ proptest! {
 
 /// Every signbits and plane type on boxes that straddle, touch and clear
 /// the plane, exhaustively over a small grid.
-/// ClampChar and ClampShort on and around their bounds
+/// ClampChar on and around its bounds
 #[test]
 fn clamp_bounds() {
     let _g = lock();
     for i in (-300..=300).chain(-32800..=-32700).chain(32700..=32800).chain([i32::MIN, i32::MAX]) {
         unsafe {
             assert_eq!(ref_ClampChar(i), m::ClampChar(i), "ClampChar({i})");
-            assert_eq!(ref_ClampShort(i), m::ClampShort(i), "ClampShort({i})");
         }
     }
 }

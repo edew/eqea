@@ -187,7 +187,6 @@ enum ZOp {
     Malloc(c_int),
     SMalloc(c_int),
     Free(usize),
-    FreeTags(c_int),
     Copy(Vec<u8>),
     Avail,
     Check,
@@ -203,7 +202,6 @@ fn zop() -> impl Strategy<Value = ZOp> {
         3 => zsize().prop_map(ZOp::Malloc),
         2 => zsize().prop_map(ZOp::SMalloc),
         5 => any::<usize>().prop_map(ZOp::Free),
-        1 => prop::sample::select(vec![1, 2, 3, 4, 6]).prop_map(ZOp::FreeTags),
         2 => prop_oneof![
             Just(vec![]),
             (b'0'..=b'9').prop_map(|c| vec![c]),
@@ -363,11 +361,6 @@ proptest! {
                         cref_Z_Free(c);
                         com::Z_Free(r);
                         if tag != TAG_STATIC { live.remove(k); }
-                    }
-                    ZOp::FreeTags(tag) => {
-                        cref_Z_FreeTags(*tag);
-                        com::Z_FreeTags(*tag);
-                        live.retain(|e| e.2 != *tag);
                     }
                     ZOp::Copy(s) => {
                         let s = z(s);
@@ -1078,8 +1071,7 @@ proptest! {
 
     #[test]
     fn symbols(mut list in proptest::collection::vec((prop_oneof![-100 as c_int..2000, any::<c_int>()], "[a-zA-Z_]{1,12}".prop_map(|s| s.into_bytes())), 0..12),
-               sorted in any::<bool>(), probes in proptest::collection::vec(prop_oneof![-100 as c_int..2100, any::<c_int>()], 1..20),
-               names in proptest::collection::vec("[a-zA-Z_]{1,3}", 1..6)) {
+               sorted in any::<bool>(), probes in proptest::collection::vec(prop_oneof![-100 as c_int..2100, any::<c_int>()], 1..20)) {
         let _g = lock();
         if sorted { list.sort_by_key(|e| e.0); }
         unsafe {
@@ -1089,12 +1081,6 @@ proptest! {
             let vp = &mut v as *mut vm_t;
             for &x in &probes {
                 same!(format!("VM_ValueToSymbol {x}"), cstr(cref_VM_ValueToSymbol(vp as *mut c_void, x)), cstr(vm::VM_ValueToSymbol(vp, x)));
-                let (sc, sr) = (cref_VM_ValueToFunctionSymbol(vp as *mut c_void, x) as *mut vmSymbol_s, vm::VM_ValueToFunctionSymbol(vp, x));
-                let key = |s: *mut vmSymbol_s| if s == head { "head".to_string() } else if list.is_empty() { format!("null symbol {}", cstr((*s).symName.as_ptr()).len()) } else { format!("{:?}", s) };
-                same!(format!("VM_ValueToFunctionSymbol {x}"), key(sc), key(sr));
-            }
-            for n in names.iter().map(|n| z(n.as_bytes())).chain(list.iter().map(|(_, n)| z(n))) {
-                same!("VM_SymbolToValue", cref_VM_SymbolToValue(vp as *mut c_void, n.as_ptr() as *const c_char), vm::VM_SymbolToValue(vp, n.as_ptr() as *const c_char));
             }
         }
     }
@@ -1449,11 +1435,6 @@ proptest! {
                         // values in the code's range, as offsets do
                         let x = if (*r).codeLength > 0 { v.rem_euclid((*r).codeLength + 10) - 5 } else { *v };
                         same!(format!("{what} VM_ValueToSymbol"), cstr(cref_VM_ValueToSymbol(c as *mut c_void, x)), cstr(vm::VM_ValueToSymbol(r, x)));
-                        let sc = cref_VM_ValueToFunctionSymbol(c as *mut c_void, x) as *mut vmSymbol_s;
-                        let sr = vm::VM_ValueToFunctionSymbol(r, x);
-                        same!(format!("{what} VM_ValueToFunctionSymbol"), ((*sc).symValue, cstr((*sc).symName.as_ptr())), ((*sr).symValue, cstr((*sr).symName.as_ptr())));
-                        let n = z(&cstr((*sr).symName.as_ptr()));
-                        same!(format!("{what} VM_SymbolToValue"), cref_VM_SymbolToValue(c as *mut c_void, n.as_ptr() as *const c_char), vm::VM_SymbolToValue(r, n.as_ptr() as *const c_char));
                     }
                     VOp::ArgPtr(m, v) => {
                         let (c, r) = vms[*m];

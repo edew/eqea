@@ -19,7 +19,6 @@ pub const SIDE_CROSS: c_int = 3;
 pub const CLIP_EPSILON: f32 = 0.1;
 pub const MAX_MAP_BOUNDS: f32 = 65535.0;
 pub const ON_EPSILON: f32 = 0.1;
-const MAX_HULL_POINTS: usize = 128;
 
 #[no_mangle]
 pub static mut c_active_windings: c_int = 0;
@@ -29,8 +28,6 @@ pub static mut c_peak_windings: c_int = 0;
 pub static mut c_winding_allocs: c_int = 0;
 #[no_mangle]
 pub static mut c_winding_points: c_int = 0;
-#[no_mangle]
-pub static mut c_removed: c_int = 0;
 
 /// w->p[i], keeping the whole allocation's provenance (p is variable-sized).
 #[inline]
@@ -79,31 +76,6 @@ pub unsafe extern "C" fn FreeWinding(w: *mut winding_t) {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn RemoveColinearPoints(w: *mut winding_t) {
-    let mut p = [[0f32; 3]; MAX_POINTS_ON_WINDING];
-    let n = (*w).numpoints;
-    let mut nump = 0usize;
-    for i in 0..n {
-        let j = (i + 1) % n;
-        let k = (i + n - 1) % n;
-        let mut v1 = sub(&*wp(w, j), &*wp(w, i));
-        let mut v2 = sub(&*wp(w, i), &*wp(w, k));
-        VectorNormalize2(v1.as_ptr(), v1.as_mut_ptr());
-        VectorNormalize2(v2.as_ptr(), v2.as_mut_ptr());
-        if (dot(&v1, &v2) as f64) < 0.999 {
-            p[nump] = *wp(w, i);
-            nump += 1;
-        }
-    }
-    if nump as c_int == n {
-        return;
-    }
-    c_removed = c_removed.wrapping_add(n - nump as c_int);
-    (*w).numpoints = nump as c_int;
-    copy_nonoverlapping(p.as_ptr(), wp(w, 0), nump);
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn WindingPlane(w: *mut winding_t, normal: *mut f32, dist: *mut f32) {
     let v1 = sub(&*wp(w, 1), &*wp(w, 0));
     let v2 = sub(&*wp(w, 2), &*wp(w, 0));
@@ -146,17 +118,6 @@ pub unsafe extern "C" fn WindingBounds(w: *mut winding_t, mins: *mut f32, maxs: 
             }
         }
     }
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn WindingCenter(w: *mut winding_t, center: *mut f32) {
-    let mut c = [0f32; 3];
-    for i in 0..(*w).numpoints {
-        c = add(&*wp(w, i), &c);
-    }
-    let s = (1.0 / (*w).numpoints as f64) as f32;
-    c = scale(&c, s);
-    copy3(&c, std::slice::from_raw_parts_mut(center, 3));
 }
 
 #[no_mangle]
@@ -204,17 +165,6 @@ pub unsafe extern "C" fn CopyWinding(w: *mut winding_t) -> *mut winding_t {
     // offsetof(winding_t, p[w->numpoints])
     let size = (size_of::<c_int>() as isize + 12 * (*w).numpoints as isize) as c_int;
     copy_nonoverlapping(w as *const u8, c as *mut u8, size as isize as usize);
-    c
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn ReverseWinding(w: *mut winding_t) -> *mut winding_t {
-    let n = (*w).numpoints;
-    let c = AllocWinding(n);
-    for i in 0..n {
-        *wp(c, i) = *wp(w, n - 1 - i);
-    }
-    (*c).numpoints = n;
     c
 }
 
@@ -398,22 +348,6 @@ pub unsafe extern "C" fn ChopWindingInPlace(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn ChopWinding(
-    inw: *mut winding_t,
-    normal: *mut f32,
-    dist: f32,
-) -> *mut winding_t {
-    let mut f = null_mut();
-    let mut b = null_mut();
-    ClipWindingEpsilon(inw, normal, dist, ON_EPSILON, &mut f, &mut b);
-    FreeWinding(inw);
-    if !b.is_null() {
-        FreeWinding(b);
-    }
-    f
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn CheckWinding(w: *mut winding_t) {
     let n = (*w).numpoints;
     if n < 3 {
@@ -464,122 +398,4 @@ pub unsafe extern "C" fn CheckWinding(w: *mut winding_t) {
             }
         }
     }
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn WindingOnPlaneSide(
-    w: *mut winding_t,
-    normal: *mut f32,
-    dist: f32,
-) -> c_int {
-    let normal = v3(normal);
-    let mut front = false;
-    let mut back = false;
-    for i in 0..(*w).numpoints {
-        let d = dot(&*wp(w, i), normal) - dist;
-        if d < -ON_EPSILON {
-            if front {
-                return SIDE_CROSS;
-            }
-            back = true;
-            continue;
-        }
-        if d > ON_EPSILON {
-            if back {
-                return SIDE_CROSS;
-            }
-            front = true;
-            continue;
-        }
-    }
-    if back {
-        return SIDE_BACK;
-    }
-    if front {
-        return SIDE_FRONT;
-    }
-    SIDE_ON
-}
-
-/// Both w and *hull are on the same plane.
-#[no_mangle]
-pub unsafe extern "C" fn AddWindingToConvexHull(
-    w: *mut winding_t,
-    hull: *mut *mut winding_t,
-    normal: *mut f32,
-) {
-    let normal = v3(normal);
-    if (*hull).is_null() {
-        *hull = CopyWinding(w);
-        return;
-    }
-    let mut hull_points = [[0f32; 3]; MAX_HULL_POINTS];
-    let mut new_hull_points = [[0f32; 3]; MAX_HULL_POINTS];
-    let mut hull_dirs = [[0f32; 3]; MAX_HULL_POINTS];
-    let mut hull_side = [false; MAX_HULL_POINTS];
-
-    let mut num = (**hull).numpoints as usize;
-    hull_points[..num].copy_from_slice(std::slice::from_raw_parts(wp(*hull, 0), num));
-
-    for i in 0..(*w).numpoints {
-        let p = *wp(w, i);
-
-        // calculate hull side vectors
-        for j in 0..num {
-            let k = (j + 1) % num;
-            let mut dir = sub(&hull_points[k], &hull_points[j]);
-            VectorNormalize2(dir.as_ptr(), dir.as_mut_ptr());
-            hull_dirs[j] = cross(normal, &dir);
-        }
-
-        let mut outside = false;
-        for j in 0..num {
-            let dir = sub(&p, &hull_points[j]);
-            let d = dot(&dir, &hull_dirs[j]);
-            if d >= ON_EPSILON {
-                outside = true;
-            }
-            hull_side[j] = d >= -ON_EPSILON;
-        }
-
-        // if the point is effectively inside, do nothing
-        if !outside {
-            continue;
-        }
-
-        // find the back side to front side transition
-        let mut j = 0;
-        while j < num {
-            if !hull_side[j % num] && hull_side[(j + 1) % num] {
-                break;
-            }
-            j += 1;
-        }
-        if j == num {
-            continue;
-        }
-
-        // insert the point here
-        new_hull_points[0] = p;
-        let mut num_new = 1;
-
-        // copy over all points that aren't double fronts
-        j = (j + 1) % num;
-        for k in 0..num {
-            if hull_side[(j + k) % num] && hull_side[(j + k + 1) % num] {
-                continue;
-            }
-            new_hull_points[num_new] = hull_points[(j + k + 1) % num];
-            num_new += 1;
-        }
-
-        num = num_new;
-        hull_points[..num].copy_from_slice(&new_hull_points[..num]);
-    }
-
-    FreeWinding(*hull);
-    let w = AllocWinding(num as c_int);
-    (*w).numpoints = num as c_int;
-    *hull = w;
-    copy_nonoverlapping(hull_points.as_ptr(), wp(w, 0), num);
 }

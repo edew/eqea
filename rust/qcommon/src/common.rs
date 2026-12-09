@@ -93,7 +93,6 @@ const CPUSTRING: &str = "linux-x86_64";
 const VERSION_LINE: &str =
     concat!("Q3 1.32b", " ", "linux-x86_64", " ", env!("Q3_BUILD_DATE"), "\0");
 
-const MAX_NUM_ARGVS: usize = 50;
 const MIN_DEDICATED_COMHUNKMEGS: c_int = 1;
 const MIN_COMHUNKMEGS: c_int = 56;
 /// 128, not the C's 56: on 64-bit every module's pointers make it use more
@@ -157,7 +156,6 @@ extern "C" {
     fn MSG_ReportChangeVectors_f();
     fn FS_Printf(f: FileHandle, fmt: *const c_char, ...);
 
-
     // libc
     fn time(t: *mut c_long) -> c_long;
     fn localtime(t: *const c_long) -> *mut Tm;
@@ -189,16 +187,9 @@ unsafe fn dedicated_build() -> bool {
 #[no_mangle]
 pub static mut demo_protocols: [c_int; 4] = [66, 67, 68, 0];
 
-#[no_mangle]
-pub static mut com_argc: c_int = 0;
-#[no_mangle]
-pub static mut com_argv: [*mut c_char; MAX_NUM_ARGVS + 1] = [null_mut(); MAX_NUM_ARGVS + 1];
-
 /// an ERR_DROP occured, exit the entire frame
 static mut abortframe: JmpBuf = JmpBuf::new();
 
-#[no_mangle]
-pub static mut debuglogfile: *mut c_void = null_mut();
 static mut logfile: FileHandle = 0;
 /// events are written here
 #[no_mangle]
@@ -962,24 +953,6 @@ pub unsafe extern "C" fn Z_Free(ptr: *mut c_void) {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn Z_FreeTags(tag: c_int) {
-    let zone = if tag == TAG_SMALL { smallzone } else { mainzone };
-    // use the rover as our pointer, because Z_Free automatically adjusts
-    // it
-    (*zone).rover = (*zone).blocklist.next;
-    loop {
-        if (*(*zone).rover).tag == tag {
-            Z_Free((*zone).rover.add(1) as *mut c_void);
-        } else {
-            (*zone).rover = (*(*zone).rover).next;
-        }
-        if (*zone).rover == addr_of_mut!((*zone).blocklist) {
-            break;
-        }
-    }
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn Z_TagMalloc(mut size: c_int, tag: c_int) -> *mut c_void {
     if tag == 0 {
         Com_Error(ERR_FATAL, c!("Z_TagMalloc: tried to use a 0 tag"));
@@ -1109,12 +1082,6 @@ pub unsafe extern "C" fn Z_LogZoneHeap(zone: *mut memzone_t, name: *mut c_char) 
     write(&buf);
     com_sprintf(buf.as_mut_ptr(), 4096, c!("%d %s memory overhead\r\n"), size - alloc_size, name);
     write(&buf);
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn Z_LogHeap() {
-    Z_LogZoneHeap(mainzone, c!("MAIN") as *mut c_char);
-    Z_LogZoneHeap(smallzone, c!("SMALL") as *mut c_char);
 }
 
 /// static mem blocks to reduce a lot of small zone overhead
@@ -1643,10 +1610,6 @@ pub unsafe extern "C" fn Hunk_ClearTempMemory() {
         (*hunk_temp).temp = (*hunk_temp).permanent;
     }
 }
-
-/// Disabled in the C (it returns at once).
-#[no_mangle]
-pub extern "C" fn Hunk_Trash() {}
 
 /*
 ===================================================================

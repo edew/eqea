@@ -8,7 +8,7 @@ use super::load::{c_pointcontents, cm, cm_noAreas, CM_ClipHandleToModel};
 use super::*;
 use crate::c;
 use crate::engine::{Com_Error, ERR_DROP};
-use crate::sys::{byte, cLeaf_t, cbrush_t, leafList_t};
+use crate::sys::{byte, cLeaf_t, leafList_t};
 
 #[no_mangle]
 pub unsafe extern "C" fn CM_PointLeafnum_r(p: *const f32, mut num: c_int) -> c_int {
@@ -60,39 +60,6 @@ pub unsafe extern "C" fn CM_StoreLeafs(ll: *mut leafList_t, nodenum: c_int) {
     }
     *(*ll).list.add((*ll).count as usize) = leaf_num;
     (*ll).count += 1;
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn CM_StoreBrushes(ll: *mut leafList_t, nodenum: c_int) {
-    let leafnum = -1 - nodenum;
-    let leaf = cm.leafs.offset(leafnum as isize);
-
-    for k in 0..(*leaf).numLeafBrushes {
-        let brushnum = *cm
-            .leafbrushes
-            .wrapping_offset((*leaf).firstLeafBrush.wrapping_add(k) as isize);
-        let b = cm.brushes.offset(brushnum as isize);
-        if (*b).checkcount == cm.checkcount {
-            continue; // already checked this brush in another leaf
-        }
-        (*b).checkcount = cm.checkcount;
-        let mut i = 0;
-        while i < 3 {
-            if (*b).bounds[0][i] >= (*ll).bounds[1][i] || (*b).bounds[1][i] <= (*ll).bounds[0][i] {
-                break;
-            }
-            i += 1;
-        }
-        if i != 3 {
-            continue;
-        }
-        if (*ll).count >= (*ll).maxcount {
-            (*ll).overflowed = 1;
-            return;
-        }
-        *((*ll).list as *mut *mut cbrush_t).add((*ll).count as usize) = b;
-        (*ll).count += 1;
-    }
 }
 
 /// Fills in a list of all the leafs touched.
@@ -155,16 +122,6 @@ pub unsafe extern "C" fn CM_BoxLeafnums(
     let ll = leaf_list(mins, maxs, list, listsize, CM_StoreLeafs);
     *last_leaf = ll.lastLeaf;
     ll.count
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn CM_BoxBrushes(
-    mins: *const f32,
-    maxs: *const f32,
-    list: *mut *mut cbrush_t,
-    listsize: c_int,
-) -> c_int {
-    leaf_list(mins, maxs, list as *mut c_int, listsize, CM_StoreBrushes).count
 }
 
 #[no_mangle]

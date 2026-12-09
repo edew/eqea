@@ -63,8 +63,6 @@ extern "C" {
         systemcalls: unsafe extern "C" fn(),
     ) -> *mut c_void;
     fn Sys_UnloadDll(dllHandle: *mut c_void);
-    fn fopen(path: *const c_char, mode: *const c_char) -> *mut c_void;
-    fn fprintf(f: *mut c_void, fmt: *const c_char, ...) -> c_int;
     fn qsort(base: *mut c_void, n: usize, size: usize, cmp: unsafe extern "C" fn(*const c_void, *const c_void) -> c_int);
 }
 
@@ -82,13 +80,6 @@ pub static mut vmTable: [vm_t; MAX_VM] = unsafe { std::mem::zeroed() };
 #[inline]
 unsafe fn table(i: usize) -> *mut vm_t {
     (addr_of_mut!(vmTable) as *mut vm_t).add(i)
-}
-
-/// converts a VM pointer to a C pointer and checks to make sure that the
-/// range is acceptable
-#[no_mangle]
-pub extern "C" fn VM_VM2C(p: c_int, _length: c_int) -> *mut c_void {
-    p as isize as *mut c_void
 }
 
 #[no_mangle]
@@ -137,59 +128,6 @@ pub unsafe extern "C" fn VM_ValueToSymbol(vm: *mut vm_t, value: c_int) -> *const
     );
 
     text
-}
-
-static mut nullSym: vmSymbol_t = unsafe { std::mem::zeroed() };
-
-/// For profiling, find the symbol behind this value
-#[no_mangle]
-pub unsafe extern "C" fn VM_ValueToFunctionSymbol(vm: *mut vm_t, value: c_int) -> *mut vmSymbol_t {
-    let mut sym = (*vm).symbols;
-    if sym.is_null() {
-        return addr_of_mut!(nullSym);
-    }
-
-    while !(*sym).next.is_null() && (*(*sym).next).symValue <= value {
-        sym = (*sym).next;
-    }
-
-    sym
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn VM_SymbolToValue(vm: *mut vm_t, symbol: *const c_char) -> c_int {
-    let mut sym = (*vm).symbols;
-    while !sym.is_null() {
-        if strcmp(symbol, (*sym).symName.as_ptr()) == 0 {
-            return (*sym).symValue;
-        }
-        sym = (*sym).next;
-    }
-    0
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn VM_SymbolForCompiledPointer(vm: *mut vm_t, code: *mut c_void) -> *const c_char {
-    let vm_ = &*vm;
-    if (code as usize) < (vm_.codeBase as usize) {
-        return c!("Before code block");
-    }
-    if (code as usize) >= (vm_.codeBase as usize).wrapping_add(vm_.codeLength as usize) {
-        return c!("After code block");
-    }
-
-    // find which original instruction it is after
-    let mut i: c_int = 0;
-    while i < vm_.codeLength {
-        if (*vm_.instructionPointers.add(i as usize) as isize as usize) > code as usize {
-            break;
-        }
-        i += 1;
-    }
-    i -= 1;
-
-    // now look up the bytecode instruction pointer
-    VM_ValueToSymbol(vm, i)
 }
 
 #[no_mangle]
@@ -691,25 +629,3 @@ pub unsafe extern "C" fn VM_VmInfo_f() {
     }
 }
 
-static mut log_callnum: c_int = 0;
-static mut log_f: *mut c_void = null_mut();
-
-/// Insert calls to this while debugging the vm compiler
-#[no_mangle]
-pub unsafe extern "C" fn VM_LogSyscalls(args: *mut c_int) {
-    if log_f.is_null() {
-        log_f = fopen(c!("syscalls.log"), c!("w"));
-    }
-    log_callnum += 1;
-    fprintf(
-        log_f,
-        c!("%i: %i (%i) = %i %i %i %i\n"),
-        log_callnum,
-        ((args as isize - (*currentVM).dataBase as isize) / 4) as c_int,
-        *args,
-        *args.add(1),
-        *args.add(2),
-        *args.add(3),
-        *args.add(4),
-    );
-}

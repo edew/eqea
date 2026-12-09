@@ -112,13 +112,6 @@ pub unsafe extern "C" fn MSG_Bitstream(buf: *mut msg_t) {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn MSG_BeginReading(msg: *mut msg_t) {
-    (*msg).readcount = 0;
-    (*msg).bit = 0;
-    (*msg).oob = QFALSE;
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn MSG_BeginReadingOOB(msg: *mut msg_t) {
     (*msg).readcount = 0;
     (*msg).bit = 0;
@@ -265,11 +258,6 @@ pub unsafe extern "C" fn MSG_ReadBits(msg: *mut msg_t, mut bits: c_int) -> c_int
 // ---- writing ----------------------------------------------------------------
 
 #[no_mangle]
-pub unsafe extern "C" fn MSG_WriteChar(sb: *mut msg_t, c: c_int) {
-    MSG_WriteBits(sb, c, 8);
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn MSG_WriteByte(sb: *mut msg_t, c: c_int) {
     MSG_WriteBits(sb, c, 8);
 }
@@ -289,11 +277,6 @@ pub unsafe extern "C" fn MSG_WriteShort(sb: *mut msg_t, c: c_int) {
 #[no_mangle]
 pub unsafe extern "C" fn MSG_WriteLong(sb: *mut msg_t, c: c_int) {
     MSG_WriteBits(sb, c, 32);
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn MSG_WriteFloat(sb: *mut msg_t, f: f32) {
-    MSG_WriteBits(sb, f.to_bits() as c_int, 32);
 }
 
 /// A string and its NUL, bytes above 127 as '.'; too long ones as "".
@@ -329,29 +312,7 @@ pub unsafe extern "C" fn MSG_WriteBigString(sb: *mut msg_t, s: *const c_char) {
     write_string(sb, s, BIG_INFO_STRING, c"MSG_WriteString: BIG_INFO_STRING");
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn MSG_WriteAngle(sb: *mut msg_t, f: f32) {
-    MSG_WriteByte(sb, c_ftoi(f * 256.0 / 360.0) & 255);
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn MSG_WriteAngle16(sb: *mut msg_t, f: f32) {
-    // ANGLE2SHORT
-    MSG_WriteShort(sb, c_ftoi(f * 65536.0 / 360.0) & 65535);
-}
-
 // ---- reading ----------------------------------------------------------------
-
-/// -1 once past the end of the message.
-#[no_mangle]
-pub unsafe extern "C" fn MSG_ReadChar(msg: *mut msg_t) -> c_int {
-    let c = MSG_ReadBits(msg, 8) as i8 as c_int;
-    if (*msg).readcount > (*msg).cursize {
-        -1
-    } else {
-        c
-    }
-}
 
 #[no_mangle]
 pub unsafe extern "C" fn MSG_ReadByte(msg: *mut msg_t) -> c_int {
@@ -380,16 +341,6 @@ pub unsafe extern "C" fn MSG_ReadLong(msg: *mut msg_t) -> c_int {
         -1
     } else {
         c
-    }
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn MSG_ReadFloat(msg: *mut msg_t) -> f32 {
-    let l = MSG_ReadBits(msg, 32);
-    if (*msg).readcount > (*msg).cursize {
-        -1.0
-    } else {
-        f32::from_bits(l as u32)
     }
 }
 
@@ -440,12 +391,6 @@ pub unsafe extern "C" fn MSG_ReadStringLine(msg: *mut msg_t) -> *mut c_char {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn MSG_ReadAngle16(msg: *mut msg_t) -> f32 {
-    // SHORT2ANGLE, in double as the C's 360.0 makes it
-    (MSG_ReadShort(msg) as f64 * (360.0 / 65536.0)) as f32
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn MSG_ReadData(msg: *mut msg_t, data: *mut c_void, len: c_int) {
     for i in 0..len.max(0) as usize {
         *(data as *mut u8).add(i) = MSG_ReadByte(msg) as u8;
@@ -468,25 +413,6 @@ pub unsafe extern "C" fn MSG_WriteDelta(msg: *mut msg_t, old: c_int, new: c_int,
 pub unsafe extern "C" fn MSG_ReadDelta(msg: *mut msg_t, old: c_int, bits: c_int) -> c_int {
     if MSG_ReadBits(msg, 1) != 0 {
         MSG_ReadBits(msg, bits)
-    } else {
-        old
-    }
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn MSG_WriteDeltaFloat(msg: *mut msg_t, old: f32, new: f32) {
-    if old == new {
-        MSG_WriteBits(msg, 0, 1);
-        return;
-    }
-    MSG_WriteBits(msg, 1, 1);
-    MSG_WriteBits(msg, new.to_bits() as c_int, 32);
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn MSG_ReadDeltaFloat(msg: *mut msg_t, old: f32) -> f32 {
-    if MSG_ReadBits(msg, 1) != 0 {
-        f32::from_bits(MSG_ReadBits(msg, 32) as u32)
     } else {
         old
     }
@@ -525,25 +451,6 @@ pub unsafe extern "C" fn MSG_ReadDeltaKey(msg: *mut msg_t, key: c_int, old: c_in
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn MSG_WriteDeltaKeyFloat(msg: *mut msg_t, key: c_int, old: f32, new: f32) {
-    if old == new {
-        MSG_WriteBits(msg, 0, 1);
-        return;
-    }
-    MSG_WriteBits(msg, 1, 1);
-    MSG_WriteBits(msg, new.to_bits() as c_int ^ key, 32);
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn MSG_ReadDeltaKeyFloat(msg: *mut msg_t, key: c_int, old: f32) -> f32 {
-    if MSG_ReadBits(msg, 1) != 0 {
-        f32::from_bits((MSG_ReadBits(msg, 32) ^ key) as u32)
-    } else {
-        old
-    }
-}
-
 // ---- usercmd_t ------------------------------------------------------------------
 
 unsafe fn write_command_time(msg: *mut msg_t, from: &usercmd_t, to: &usercmd_t) {
@@ -562,34 +469,6 @@ unsafe fn read_command_time(msg: *mut msg_t, from: &usercmd_t, to: &mut usercmd_
     } else {
         MSG_ReadBits(msg, 32)
     };
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn MSG_WriteDeltaUsercmd(msg: *mut msg_t, from: *mut usercmd_t, to: *mut usercmd_t) {
-    let (f, t) = (&*from, &*to);
-    write_command_time(msg, f, t);
-    MSG_WriteDelta(msg, f.angles[0], t.angles[0], 16);
-    MSG_WriteDelta(msg, f.angles[1], t.angles[1], 16);
-    MSG_WriteDelta(msg, f.angles[2], t.angles[2], 16);
-    MSG_WriteDelta(msg, f.forwardmove as c_int, t.forwardmove as c_int, 8);
-    MSG_WriteDelta(msg, f.rightmove as c_int, t.rightmove as c_int, 8);
-    MSG_WriteDelta(msg, f.upmove as c_int, t.upmove as c_int, 8);
-    MSG_WriteDelta(msg, f.buttons, t.buttons, 16);
-    MSG_WriteDelta(msg, f.weapon as c_int, t.weapon as c_int, 8);
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn MSG_ReadDeltaUsercmd(msg: *mut msg_t, from: *mut usercmd_t, to: *mut usercmd_t) {
-    let (f, t) = (&*from, &mut *to);
-    read_command_time(msg, f, t);
-    t.angles[0] = MSG_ReadDelta(msg, f.angles[0], 16);
-    t.angles[1] = MSG_ReadDelta(msg, f.angles[1], 16);
-    t.angles[2] = MSG_ReadDelta(msg, f.angles[2], 16);
-    t.forwardmove = MSG_ReadDelta(msg, f.forwardmove as c_int, 8) as _;
-    t.rightmove = MSG_ReadDelta(msg, f.rightmove as c_int, 8) as _;
-    t.upmove = MSG_ReadDelta(msg, f.upmove as c_int, 8) as _;
-    t.buttons = MSG_ReadDelta(msg, f.buttons, 16);
-    t.weapon = MSG_ReadDelta(msg, f.weapon as c_int, 8) as _;
 }
 
 #[no_mangle]

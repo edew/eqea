@@ -75,8 +75,12 @@ impl Pair {
                 ref_MSG_BeginReadingOOB(self.c());
                 MSG_BeginReadingOOB(self.r());
             } else {
+                // the C's MSG_BeginReading, which the port does not have
                 ref_MSG_BeginReading(self.c());
-                MSG_BeginReading(self.r());
+                let r = self.r();
+                (*r).readcount = 0;
+                (*r).bit = 0;
+                (*r).oob = 0;
             }
         }
     }
@@ -85,31 +89,16 @@ impl Pair {
 #[derive(Debug, Clone)]
 enum Op {
     Bits(i32, i32),
-    Char(i32),
     Byte(i32),
     Short(i32),
     Long(i32),
-    Float(u32),
     Str(Vec<u8>),
     BigStr(Vec<u8>),
-    Angle(f32),
-    Angle16(f32),
     Data(Vec<u8>),
     Delta(i32, i32, i32),
-    DeltaFloat(u32, u32),
     DeltaKey(i32, i32, i32, i32),
-    DeltaKeyFloat(i32, u32, u32),
 }
 
-fn any_f32() -> impl Strategy<Value = u32> {
-    prop_oneof![
-        any::<u32>(),
-        (-5000i32..5000).prop_map(|i| (i as f32).to_bits()),
-        (-5000i32..5000).prop_map(|i| (i as f32 / 7.0).to_bits()),
-        Just(f32::NAN.to_bits()),
-        Just((-0.0f32).to_bits()),
-    ]
-}
 
 fn small_bits() -> impl Strategy<Value = i32> {
     prop_oneof![1i32..=32, -31i32..=-1]
@@ -125,21 +114,15 @@ fn string() -> impl Strategy<Value = Vec<u8>> {
 fn bitstream_op() -> impl Strategy<Value = Op> {
     prop_oneof![
         (any::<i32>(), small_bits()).prop_map(|(v, b)| Op::Bits(v, b)),
-        any::<i32>().prop_map(Op::Char),
         any::<i32>().prop_map(Op::Byte),
         any::<i32>().prop_map(Op::Short),
         any::<i32>().prop_map(Op::Long),
-        any_f32().prop_map(Op::Float),
         string().prop_map(Op::Str),
         string().prop_map(Op::BigStr),
-        any_f32().prop_map(|f| Op::Angle(f32::from_bits(f))),
-        any_f32().prop_map(|f| Op::Angle16(f32::from_bits(f))),
         proptest::collection::vec(any::<u8>(), 0..40).prop_map(Op::Data),
         (any::<i32>(), any::<i32>(), 1i32..=32).prop_map(|(o, n, b)| Op::Delta(o, n, b)),
-        (any_f32(), any_f32()).prop_map(|(o, n)| Op::DeltaFloat(o, n)),
         // kbitmask has 32 entries: C reads past it for 32 bits
         (any::<i32>(), any::<i32>(), any::<i32>(), 1i32..=31).prop_map(|(k, o, n, b)| Op::DeltaKey(k, o, n, b)),
-        (any::<i32>(), any_f32(), any_f32()).prop_map(|(k, o, n)| Op::DeltaKeyFloat(k, o, n)),
     ]
 }
 
@@ -147,15 +130,11 @@ fn bitstream_op() -> impl Strategy<Value = Op> {
 fn oob_op() -> impl Strategy<Value = Op> {
     prop_oneof![
         (any::<i32>(), prop_oneof![Just(8), Just(16), Just(32)]).prop_map(|(v, b)| Op::Bits(v, b)),
-        any::<i32>().prop_map(Op::Char),
         any::<i32>().prop_map(Op::Byte),
         any::<i32>().prop_map(Op::Short),
         any::<i32>().prop_map(Op::Long),
-        any_f32().prop_map(Op::Float),
         string().prop_map(Op::Str),
         string().prop_map(Op::BigStr),
-        any_f32().prop_map(|f| Op::Angle(f32::from_bits(f))),
-        any_f32().prop_map(|f| Op::Angle16(f32::from_bits(f))),
         proptest::collection::vec(any::<u8>(), 0..40).prop_map(Op::Data),
     ]
 }
@@ -166,10 +145,6 @@ unsafe fn write(p: &mut Pair, op: &Op) {
         Op::Bits(v, b) => {
             ref_MSG_WriteBits(c, *v, *b);
             MSG_WriteBits(r, *v, *b);
-        }
-        Op::Char(v) => {
-            ref_MSG_WriteChar(c, *v);
-            MSG_WriteChar(r, *v);
         }
         Op::Byte(v) => {
             ref_MSG_WriteByte(c, *v);
@@ -183,10 +158,6 @@ unsafe fn write(p: &mut Pair, op: &Op) {
             ref_MSG_WriteLong(c, *v);
             MSG_WriteLong(r, *v);
         }
-        Op::Float(f) => {
-            ref_MSG_WriteFloat(c, f32::from_bits(*f));
-            MSG_WriteFloat(r, f32::from_bits(*f));
-        }
         Op::Str(s) => {
             let s = CString::new(s.clone()).unwrap();
             ref_MSG_WriteString(c, s.as_ptr());
@@ -197,14 +168,6 @@ unsafe fn write(p: &mut Pair, op: &Op) {
             ref_MSG_WriteBigString(c, s.as_ptr());
             MSG_WriteBigString(r, s.as_ptr());
         }
-        Op::Angle(f) => {
-            ref_MSG_WriteAngle(c, *f);
-            MSG_WriteAngle(r, *f);
-        }
-        Op::Angle16(f) => {
-            ref_MSG_WriteAngle16(c, *f);
-            MSG_WriteAngle16(r, *f);
-        }
         Op::Data(d) => {
             ref_MSG_WriteData(c, d.as_ptr() as *const c_void, d.len() as c_int);
             MSG_WriteData(r, d.as_ptr() as *const c_void, d.len() as c_int);
@@ -213,17 +176,9 @@ unsafe fn write(p: &mut Pair, op: &Op) {
             ref_MSG_WriteDelta(c, *o, *n, *b);
             MSG_WriteDelta(r, *o, *n, *b);
         }
-        Op::DeltaFloat(o, n) => {
-            ref_MSG_WriteDeltaFloat(c, f32::from_bits(*o), f32::from_bits(*n));
-            MSG_WriteDeltaFloat(r, f32::from_bits(*o), f32::from_bits(*n));
-        }
         Op::DeltaKey(k, o, n, b) => {
             ref_MSG_WriteDeltaKey(c, *k, *o, *n, *b);
             MSG_WriteDeltaKey(r, *k, *o, *n, *b);
-        }
-        Op::DeltaKeyFloat(k, o, n) => {
-            ref_MSG_WriteDeltaKeyFloat(c, *k, f32::from_bits(*o), f32::from_bits(*n));
-            MSG_WriteDeltaKeyFloat(r, *k, f32::from_bits(*o), f32::from_bits(*n));
         }
     }
 }
@@ -237,16 +192,11 @@ unsafe fn read(p: &mut Pair, op: &Op) -> Result<(), TestCaseError> {
     let (c, r) = (p.c(), p.r());
     match op {
         Op::Bits(_, b) => prop_assert_eq!(ref_MSG_ReadBits(c, *b), MSG_ReadBits(r, *b)),
-        Op::Char(_) => prop_assert_eq!(ref_MSG_ReadChar(c), MSG_ReadChar(r)),
         Op::Byte(_) => prop_assert_eq!(ref_MSG_ReadByte(c), MSG_ReadByte(r)),
         Op::Short(_) => prop_assert_eq!(ref_MSG_ReadShort(c), MSG_ReadShort(r)),
         Op::Long(_) => prop_assert_eq!(ref_MSG_ReadLong(c), MSG_ReadLong(r)),
-        Op::Float(_) => prop_assert_eq!(ref_MSG_ReadFloat(c).to_bits(), MSG_ReadFloat(r).to_bits()),
         Op::Str(_) => prop_assert_eq!(cstr(ref_MSG_ReadString(c)), cstr(MSG_ReadString(r))),
         Op::BigStr(_) => prop_assert_eq!(cstr(ref_MSG_ReadBigString(c)), cstr(MSG_ReadBigString(r))),
-        // there is no MSG_ReadAngle; an angle is a char
-        Op::Angle(_) => prop_assert_eq!(ref_MSG_ReadChar(c), MSG_ReadChar(r)),
-        Op::Angle16(_) => prop_assert_eq!(ref_MSG_ReadAngle16(c).to_bits(), MSG_ReadAngle16(r).to_bits()),
         Op::Data(d) => {
             let mut a = vec![0u8; d.len()];
             let mut b = vec![0u8; d.len()];
@@ -255,15 +205,7 @@ unsafe fn read(p: &mut Pair, op: &Op) -> Result<(), TestCaseError> {
             prop_assert_eq!(a, b);
         }
         Op::Delta(o, _, b) => prop_assert_eq!(ref_MSG_ReadDelta(c, *o, *b), MSG_ReadDelta(r, *o, *b)),
-        Op::DeltaFloat(o, _) => {
-            let o = f32::from_bits(*o);
-            prop_assert_eq!(ref_MSG_ReadDeltaFloat(c, o).to_bits(), MSG_ReadDeltaFloat(r, o).to_bits())
-        }
         Op::DeltaKey(k, o, _, b) => prop_assert_eq!(ref_MSG_ReadDeltaKey(c, *k, *o, *b), MSG_ReadDeltaKey(r, *k, *o, *b)),
-        Op::DeltaKeyFloat(k, o, _) => {
-            let o = f32::from_bits(*o);
-            prop_assert_eq!(ref_MSG_ReadDeltaKeyFloat(c, *k, o).to_bits(), MSG_ReadDeltaKeyFloat(r, *k, o).to_bits())
-        }
     }
     Ok(())
 }
@@ -351,7 +293,7 @@ proptest! {
             if oob && matches!(op, Op::Bits(_, b) if ![8, 16, 32].contains(b)) {
                 continue;
             }
-            if oob && matches!(op, Op::Delta(..) | Op::DeltaFloat(..) | Op::DeltaKey(..) | Op::DeltaKeyFloat(..)) {
+            if oob && matches!(op, Op::Delta(..) | Op::DeltaKey(..)) {
                 continue;
             }
             unsafe { read(&mut p, op)? };
@@ -361,7 +303,7 @@ proptest! {
 
     #[test]
     fn usercmd_delta(from in proptest::collection::vec(any::<u8>(), 24), to in proptest::collection::vec(any::<u8>(), 24),
-                     same in proptest::collection::vec(any::<bool>(), 24), key in any::<i32>(), keyed in any::<bool>()) {
+                     same in proptest::collection::vec(any::<bool>(), 24), key in any::<i32>()) {
         prop_assert_eq!(size_of::<usercmd_t>(), 24);
         let _c = C_STATE.lock().unwrap_or_else(|e| e.into_inner());
         let to: Vec<u8> = to.iter().zip(&from).zip(&same).map(|((&t, &f), &s)| if s { f } else { t }).collect();
@@ -369,24 +311,14 @@ proptest! {
             let mut from: usercmd_t = std::ptr::read_unaligned(from.as_ptr() as *const usercmd_t);
             let mut to: usercmd_t = std::ptr::read_unaligned(to.as_ptr() as *const usercmd_t);
             let mut p = Pair::new(256, false, &[]);
-            if keyed {
-                ref_MSG_WriteDeltaUsercmdKey(p.c(), key, vp(&mut from), vp(&mut to));
-                MSG_WriteDeltaUsercmdKey(p.r(), key, &mut from, &mut to);
-            } else {
-                ref_MSG_WriteDeltaUsercmd(p.c(), vp(&mut from), vp(&mut to));
-                MSG_WriteDeltaUsercmd(p.r(), &mut from, &mut to);
-            }
+            ref_MSG_WriteDeltaUsercmdKey(p.c(), key, vp(&mut from), vp(&mut to));
+            MSG_WriteDeltaUsercmdKey(p.r(), key, &mut from, &mut to);
             p.same_written()?;
             p.begin_reading(false);
             let mut ct: usercmd_t = zeroed();
             let mut rt: usercmd_t = zeroed();
-            if keyed {
-                ref_MSG_ReadDeltaUsercmdKey(p.c(), key, vp(&mut from), vp(&mut ct));
-                MSG_ReadDeltaUsercmdKey(p.r(), key, &mut from, &mut rt);
-            } else {
-                ref_MSG_ReadDeltaUsercmd(p.c(), vp(&mut from), vp(&mut ct));
-                MSG_ReadDeltaUsercmd(p.r(), &mut from, &mut rt);
-            }
+            ref_MSG_ReadDeltaUsercmdKey(p.c(), key, vp(&mut from), vp(&mut ct));
+            MSG_ReadDeltaUsercmdKey(p.r(), key, &mut from, &mut rt);
             p.same_position()?;
             prop_assert_eq!(bytes_of(&ct), bytes_of(&rt));
         }

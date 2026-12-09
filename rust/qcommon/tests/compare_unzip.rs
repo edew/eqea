@@ -415,7 +415,6 @@ unsafe fn compare_read(p: &Pair, chunks: &[u32]) -> Result<(), TestCaseError> {
             same!("data", &x[..a as usize], &y[..a as usize]);
         }
         same!("tell", ref_unztell(p.c), unztell(p.r));
-        same!("eof", ref_unzeof(p.c), unzeof(p.r));
         same!("read state", read_state(p.c), read_state(p.r));
         if a == Z_MEM_ERROR {
             // the huft space ran out building the dynamic trees: zlib
@@ -434,11 +433,11 @@ unsafe fn compare_read(p: &Pair, chunks: &[u32]) -> Result<(), TestCaseError> {
     Ok(())
 }
 
-fn check(z: &Zip, chunks: &[u32], sizes: (c_ulong, c_ulong, c_ulong), locate: &[u8]) -> Result<(), TestCaseError> {
+fn check(z: &Zip, chunks: &[u32], sizes: (c_ulong, c_ulong, c_ulong)) -> Result<(), TestCaseError> {
     // a hang or crash in either side gives proptest nothing to report:
     // with UNZIP_TRACE set, every case is written there first
     if let Ok(p) = std::env::var("UNZIP_TRACE") {
-        std::fs::write(p, format!("{z:#?}\n{chunks:?} {sizes:?} {locate:?}")).unwrap();
+        std::fs::write(p, format!("{z:#?}\n{chunks:?} {sizes:?}")).unwrap();
     }
     let bytes = build(z);
     let dir = std::env::temp_dir().join(format!("q3unzip-{}", std::process::id()));
@@ -463,15 +462,6 @@ fn check(z: &Zip, chunks: &[u32], sizes: (c_ulong, c_ulong, c_ulong), locate: &[
             unzGetGlobalInfo(r, &mut rg)
         );
         same!("global", (cg.number_entry, cg.size_comment), (rg.number_entry, rg.size_comment));
-        let mut ccom = vec![0x55 as c_char; 2100];
-        let mut rcom = vec![0x55 as c_char; 2100];
-        let gsize = sizes.2 * 8;
-        same!(
-            "GetGlobalComment",
-            ref_unzGetGlobalComment(c, ccom.as_mut_ptr(), gsize),
-            unzGetGlobalComment(r, rcom.as_mut_ptr(), gsize)
-        );
-        same!("global comment", ccom, rcom);
 
         // walk every entry, reading each
         let mut err = same!("GoToFirstFile", ref_unzGoToFirstFile(c), unzGoToFirstFile(r));
@@ -520,14 +510,6 @@ fn check(z: &Zip, chunks: &[u32], sizes: (c_ulong, c_ulong, c_ulong), locate: &[
             compare_read(&p2, &[chunks[0].max(1), 7, 65536])?;
             same!("close 2", ref_unzClose(c2), unzClose(r2));
         }
-
-        let name = CString::new(locate.to_vec()).unwrap();
-        for case in 0..3 {
-            // from the first file, so a miss has a position to restore
-            same!("GoToFirstFile", ref_unzGoToFirstFile(c), unzGoToFirstFile(r));
-            same!("LocateFile", ref_unzLocateFile(c, name.as_ptr(), case), unzLocateFile(r, name.as_ptr(), case));
-            compare_state(&p)?;
-        }
         same!("close", ref_unzClose(c), unzClose(r));
     }
     let _ = std::fs::remove_file(&path);
@@ -540,20 +522,8 @@ proptest! {
     #[test]
     fn zips(z in zip(),
             chunks in proptest::collection::vec(prop_oneof![1u32..20, 1u32..70_000, Just(65536u32)], 1..4),
-            sizes in (0 as c_ulong..60, 0 as c_ulong..60, 0 as c_ulong..60),
-            pick in any::<prop::sample::Index>(),
-            other in proptest::collection::vec(prop_oneof![b'a'..=b'z', b'A'..=b'Z', Just(b'/')], 0..20)) {
-        // a name that is in the zip, in another case, or not there
-        let locate = if z.entries.is_empty() || other.len() % 3 == 0 {
-            other
-        } else {
-            let mut n = z.entries[pick.index(z.entries.len())].name.clone();
-            if other.len() % 3 == 1 {
-                n.make_ascii_uppercase();
-            }
-            n
-        };
-        check(&z, &chunks, sizes, &locate)?;
+            sizes in (0 as c_ulong..60, 0 as c_ulong..60, 0 as c_ulong..60)) {
+        check(&z, &chunks, sizes)?;
     }
 
     #[test]

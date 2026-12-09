@@ -1907,7 +1907,6 @@ unsafe fn FS_SetRestrictions() {
     }
 }
 
-static mut info_game_pure: [c_char; MAX_STRING_TOKENS] = [0; MAX_STRING_TOKENS];
 static mut info_loaded_sums: [c_char; BIG_INFO_STRING] = [0; BIG_INFO_STRING];
 static mut info_loaded_names: [c_char; BIG_INFO_STRING] = [0; BIG_INFO_STRING];
 static mut info_loaded_pure: [c_char; BIG_INFO_STRING] = [0; BIG_INFO_STRING];
@@ -1915,21 +1914,6 @@ static mut info_ref_sums: [c_char; BIG_INFO_STRING] = [0; BIG_INFO_STRING];
 // two bytes of room for the "@ " written past a full string
 static mut info_ref_pure: [c_char; BIG_INFO_STRING + 2] = [0; BIG_INFO_STRING + 2];
 static mut info_ref_names: [c_char; BIG_INFO_STRING] = [0; BIG_INFO_STRING];
-
-#[no_mangle]
-pub unsafe extern "C" fn FS_GamePureChecksum() -> *const c_char {
-    let info = info_game_pure.as_mut_ptr();
-    *info = 0;
-    let mut search = fs_searchpaths;
-    while !search.is_null() {
-        let p = (*search).pack;
-        if !p.is_null() && (*p).referenced & FS_QAGAME_REF != 0 {
-            Com_sprintf(info, MAX_STRING_TOKENS as c_int, c!("%d"), (*p).checksum);
-        }
-        search = (*search).next;
-    }
-    info
-}
 
 /// Appends "%i " of each pack's value, for the four checksum lists.
 unsafe fn pak_sums(info: *mut c_char, size: usize, take: impl Fn(*mut Pack) -> Option<c_int>) -> *const c_char {

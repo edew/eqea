@@ -43,10 +43,6 @@ const EN_LEFT: usize = 3;
 
 #[no_mangle]
 pub static mut c_totalPatchBlocks: c_int = 0;
-#[no_mangle]
-pub static mut c_totalPatchSurfaces: c_int = 0;
-#[no_mangle]
-pub static mut c_totalPatchEdges: c_int = 0;
 
 static mut DEBUG_PATCH_COLLIDE: *const patchCollide_t = null();
 static mut DEBUG_FACET: *const facet_t = null();

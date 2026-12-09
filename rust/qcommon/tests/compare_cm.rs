@@ -524,27 +524,7 @@ fn load_both(name: &str, bsp: Vec<u8>) -> Result<Loaded, TestCaseError> {
         same!("cached load output", oa, ob);
         same!("cached checksum", a, b);
 
-        // CM_Checksum and CM_LumpChecksum, over the file
-        let mut copy = bsp.clone();
-        ref_cmod_base = copy.as_mut_ptr();
-        load::cmod_base = copy.as_mut_ptr();
-        let mut h: dheader_t = std::ptr::read_unaligned(copy.as_ptr() as *const dheader_t);
-        same!(
-            "CM_Checksum",
-            ref_CM_Checksum(addr_of_mut!(h) as *mut c_void),
-            load::CM_Checksum(&mut h)
-        );
-        for l in 0..17 {
-            same!(
-                "CM_LumpChecksum",
-                ref_CM_LumpChecksum(addr_of_mut!(h.lumps[l]) as *mut c_void),
-                load::CM_LumpChecksum(&mut h.lumps[l])
-            );
-        }
-        ref_cmod_base = null_mut();
-        load::cmod_base = null_mut();
 
-        same!("NumClusters", ref_CM_NumClusters(), load::CM_NumClusters());
         same!(
             "NumInlineModels",
             ref_CM_NumInlineModels(),
@@ -620,11 +600,6 @@ enum Op {
     },
     Leafnum(Pos),
     BoxLeafnums {
-        p: Pos,
-        half: [f32; 3],
-        listsize: i32,
-    },
-    BoxBrushes {
         p: Pos,
         half: [f32; 3],
         listsize: i32,
@@ -737,7 +712,6 @@ fn op() -> impl Strategy<Value = Op> {
         6 => (pos(), model(), prop_oneof![3 => Just(None), 1 => xform()]).prop_map(|(p, model, xf)| Op::Contents { p, model, xf }),
         3 => pos().prop_map(Op::Leafnum),
         2 => (pos(), small3(200.0), 0i32..40).prop_map(|(p, half, listsize)| Op::BoxLeafnums { p, half, listsize }),
-        2 => (pos(), small3(200.0), 0i32..40).prop_map(|(p, half, listsize)| Op::BoxBrushes { p, half, listsize }),
         2 => (small3(64.0), prop::array::uniform3(0f32..48.0), prop::bool::weighted(0.4)).prop_map(|(c, h, capsule)| {
             let mins = [c[0] - h[0], c[1] - h[1], c[2] - h[2]];
             let maxs = [c[0] + h[0], c[1] + h[1], c[2] + h[2]];
@@ -1057,31 +1031,6 @@ unsafe fn run(m: &MapInfo, op: &Op, c: bool) -> Outcome {
                 )
             };
             r.extend(bytes_of(&(n, last, list)));
-        }
-        Op::BoxBrushes { p, half, listsize } => {
-            let p = at(m, p);
-            let mins = [
-                p[0] - half[0].abs(),
-                p[1] - half[1].abs(),
-                p[2] - half[2].abs(),
-            ];
-            let maxs = [p[0] + half[0], p[1] + half[1], p[2] + half[2]];
-            let mut list = [null_mut::<c_void>(); 64];
-            let n = if c {
-                ref_CM_BoxBrushes(mins.as_ptr(), maxs.as_ptr(), list.as_mut_ptr(), listsize)
-            } else {
-                cmtest::CM_BoxBrushes(
-                    mins.as_ptr(),
-                    maxs.as_ptr(),
-                    list.as_mut_ptr() as *mut *mut cbrush_t,
-                    listsize,
-                )
-            };
-            let base = (*(if c { c_side() } else { r_side() }).cm).brushes;
-            r.extend(n.to_le_bytes());
-            for b in list.iter().take(n.max(0) as usize) {
-                r.extend(index_of(*b as *const cbrush_t, base).to_le_bytes());
-            }
         }
         Op::TempBox {
             mins,
@@ -2162,9 +2111,8 @@ fn check_polylib(
     pts: &[[f32; 3]],
     nrm: [f32; 3],
     cuts: &[([f32; 3], f32, f32)],
-    hull_pts: &[[f32; 3]],
 ) -> Result<(), TestCaseError> {
-    trace_case(&format!("polylib {pts:?} {nrm:?} {cuts:?} {hull_pts:?}\n"));
+    trace_case(&format!("polylib {pts:?} {nrm:?} {cuts:?}\n"));
     unsafe {
         take_output();
         let mut res: [Vec<u8>; 2] = [Vec::new(), Vec::new()];
@@ -2183,45 +2131,27 @@ fn check_polylib(
                 ref_WindingPlane(w, n.as_mut_ptr(), &mut d);
                 out.extend(ref_WindingArea(w).to_le_bytes());
                 ref_WindingBounds(w, mins.as_mut_ptr(), maxs.as_mut_ptr());
-                ref_WindingCenter(w, center.as_mut_ptr());
             } else {
                 polylib::CheckWinding(wt);
                 polylib::WindingPlane(wt, n.as_mut_ptr(), &mut d);
                 out.extend(polylib::WindingArea(wt).to_le_bytes());
                 polylib::WindingBounds(wt, mins.as_mut_ptr(), maxs.as_mut_ptr());
-                polylib::WindingCenter(wt, center.as_mut_ptr());
             }
+            // where the cuts go: the C's WindingCenter (the port has none)
+            ref_WindingCenter(w, center.as_mut_ptr());
             out.extend(bytes_of(&(n, d, mins, maxs, center)));
-            // reversed and copied
-            let r = if c {
-                ref_ReverseWinding(w)
-            } else {
-                polylib::ReverseWinding(wt) as *mut c_void
-            };
-            out.extend(winding_bytes(r as _));
+            // copied
             let cp = if c {
-                ref_CopyWinding(r)
+                ref_CopyWinding(w)
             } else {
-                polylib::CopyWinding(r as _) as *mut c_void
+                polylib::CopyWinding(wt) as *mut c_void
             };
-            out.extend(winding_bytes(cp as _));
-            if c {
-                ref_RemoveColinearPoints(cp);
-            } else {
-                polylib::RemoveColinearPoints(cp as _);
-            }
             out.extend(winding_bytes(cp as _));
             // cut by planes, every way polylib has
             let mut cur = cp;
             for &(cn, frac, eps) in cuts {
                 let mut cn = cn;
                 let dist = cn[0] * center[0] + cn[1] * center[1] + cn[2] * center[2] + frac;
-                let side = if c {
-                    ref_WindingOnPlaneSide(w, cn.as_mut_ptr(), dist)
-                } else {
-                    polylib::WindingOnPlaneSide(wt, cn.as_mut_ptr(), dist)
-                };
-                out.extend(side.to_le_bytes());
                 let mut f = null_mut();
                 let mut b = null_mut();
                 if c {
@@ -2260,47 +2190,8 @@ fn check_polylib(
                     }
                     out.extend(winding_bytes(cur as _));
                 }
-                let cw = if c {
-                    ref_CopyWinding(w)
-                } else {
-                    polylib::CopyWinding(wt) as *mut c_void
-                };
-                let ch = if c {
-                    ref_ChopWinding(cw, cn.as_mut_ptr(), dist)
-                } else {
-                    polylib::ChopWinding(cw as _, cn.as_mut_ptr(), dist) as *mut c_void
-                };
-                out.extend(winding_bytes(ch as _));
-                if !ch.is_null() {
-                    if c {
-                        ref_FreeWinding(ch)
-                    } else {
-                        polylib::FreeWinding(ch as _)
-                    }
-                }
             }
-            // a hull of the polygon and some points in its plane
-            let mut hull = null_mut();
             let mut nn = nrm;
-            for (k, hp) in [pts, hull_pts].into_iter().enumerate() {
-                if hp.is_empty() {
-                    continue;
-                }
-                let hw = make_winding(c, hp);
-                if c {
-                    ref_AddWindingToConvexHull(hw, &mut hull, nn.as_mut_ptr());
-                    ref_FreeWinding(hw);
-                } else {
-                    polylib::AddWindingToConvexHull(
-                        hw as _,
-                        &mut hull as *mut _ as *mut *mut winding_t,
-                        nn.as_mut_ptr(),
-                    );
-                    polylib::FreeWinding(hw as _);
-                }
-                out.extend(winding_bytes(hull as _));
-                out.push(k as u8);
-            }
             // a big base winding chopped down
             let mut bw = if c {
                 ref_BaseWindingForPlane(nn.as_mut_ptr(), d)
@@ -2325,7 +2216,7 @@ fn check_polylib(
                 }
                 out.extend(winding_bytes(bw as _));
             }
-            for x in [w, r, cur, hull, bw] {
+            for x in [w, cur, bw] {
                 if !x.is_null() {
                     if c {
                         ref_FreeWinding(x)
@@ -2343,15 +2234,13 @@ fn check_polylib(
                 ref_c_active_windings,
                 ref_c_peak_windings,
                 ref_c_winding_allocs,
-                ref_c_winding_points,
-                ref_c_removed
+                ref_c_winding_points
             ],
             [
                 polylib::c_active_windings,
                 polylib::c_peak_windings,
                 polylib::c_winding_allocs,
-                polylib::c_winding_points,
-                polylib::c_removed
+                polylib::c_winding_points
             ]
         );
     }
@@ -2365,36 +2254,9 @@ proptest! {
     fn polylib_windings(
         (pts, nrm) in polygon(),
         cuts in prop::collection::vec((unit(), -300f32..300.0, prop_oneof![Just(0.1f32), Just(0.0f32), 0f32..2.0]), 0..5),
-        extra in prop::collection::vec(prop::array::uniform3(-900f32..900.0), 0..6),
-        along in prop::collection::vec((any::<u32>(), 1f32..3.0, prop_oneof![Just(0f32), -0.2f32..0.2]), 0..4),
     ) {
         let _g = lock();
-        // the extra hull points, projected into the polygon's plane
-        let d0 = nrm[0] * pts[0][0] + nrm[1] * pts[0][1] + nrm[2] * pts[0][2];
-        let hull_pts: Vec<[f32; 3]> = extra
-            .iter()
-            .map(|p| {
-                let d = nrm[0] * p[0] + nrm[1] * p[1] + nrm[2] * p[2] - d0;
-                [p[0] - nrm[0] * d, p[1] - nrm[1] * d, p[2] - nrm[2] * d]
-            })
-            .collect();
-        // and points on (or within a hair of) an edge's line beyond its end,
-        // where the hull's epsilons decide
-        let mut hull_pts = hull_pts;
-        for &(j, t, off) in &along {
-            let a = pts[j as usize % pts.len()];
-            let b = pts[(j as usize + 1) % pts.len()];
-            let e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-            let x = [nrm[1] * e[2] - nrm[2] * e[1], nrm[2] * e[0] - nrm[0] * e[2], nrm[0] * e[1] - nrm[1] * e[0]];
-            let l = (x[0] * x[0] + x[1] * x[1] + x[2] * x[2]).sqrt().max(1e-6);
-            let k = hull_pts.len().min(j as usize % 3);
-            hull_pts.insert(k, [
-                a[0] + e[0] * t + x[0] / l * off,
-                a[1] + e[1] * t + x[1] / l * off,
-                a[2] + e[2] * t + x[2] / l * off,
-            ]);
-        }
-        check_polylib(&pts, nrm, &cuts, &hull_pts)?;
+        check_polylib(&pts, nrm, &cuts)?;
     }
 
     #[test]

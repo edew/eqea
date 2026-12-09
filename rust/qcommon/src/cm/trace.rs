@@ -96,11 +96,6 @@ pub unsafe extern "C" fn CM_DistanceFromLineSquared(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn CM_VectorDistanceSquared(p1: *mut f32, p2: *mut f32) -> f32 {
-    length_squared(&sub(v3(p2), v3(p1)))
-}
-
-#[no_mangle]
 pub extern "C" fn SquareRootFloat(number: f32) -> f32 {
     const F: f32 = 1.5;
     let x = number * 0.5;
@@ -823,22 +818,6 @@ pub unsafe extern "C" fn CM_TraceCapsuleThroughCapsule(tw: *mut traceWork_t, mod
 pub unsafe extern "C" fn CM_TraceBoundingBoxThroughCapsule(tw: *mut traceWork_t, model: c_int) {
     let leaf = swap_box_and_capsule(&mut *tw, model);
     CM_TraceThroughLeaf(tw, leaf);
-}
-
-/// Traverse all the contacted leafs from the start to the end position.
-/// If the trace is a point, they will be exactly in order, but for larger
-/// trace volumes it is possible to hit something in a later leaf with
-/// a smaller intercept fraction.
-#[no_mangle]
-pub unsafe extern "C" fn CM_TraceThroughTree(
-    tw: *mut traceWork_t,
-    num: c_int,
-    p1f: f32,
-    p2f: f32,
-    p1: *mut f32,
-    p2: *mut f32,
-) {
-    trace_through_tree(tw, num, p1f, p2f, *v3(p1), *v3(p2));
 }
 
 unsafe fn trace_through_tree(
