@@ -36,7 +36,12 @@
 //! diverges), LOCKSTEP_VERBOSE=1 (each engine action; 2: with all its
 //! calls and syscalls), LOCKSTEP_BEFORE (how many of the events before a
 //! difference its report shows, default 4). A difference in the calls
-//! also reports the first difference in the state the action left. The paks: Q3H_PAKS (baseq3, default the
+//! also reports the first difference in the state the action left.
+//! LOCKSTEP_C_DIR: the directory of the C modules instead of q3ref-game's
+//! own (qagame_baseq3.so, qagame_missionpack.so), e.g. a gcov build of the
+//! oracle for coverage (Native::fresh() calls its exported
+//! q3ref_gcov_flush, if it has one, before restoring the module's data,
+//! which holds the counters). The paks: Q3H_PAKS (baseq3, default the
 //! Steam install) and Q3H_MP_PAKS (missionpack, default
 //! build/reference/game/missionpack of the checkout).
 //!
@@ -75,6 +80,25 @@
 //!
 //! ```text
 //! harness/heavy.sh sh -c 'cd rust && cargo test --release -j 6 -p q3ref-game --test lockstep lockstep_bots -- --nocapture'
+//! ```
+//!
+//! The rare-path bot cases (the test `lockstep_bot_paths`,
+//! tests/lockstep/paths.rs) are a fixed list: a map, gametype, bots and
+//! scripted players each, calm (no limits, no warmup, no admin commands
+//! but their own), aimed at what the random cases seldom reach: activate
+//! goals (the button and door of q3dm7, in both games), chat
+//! (bot_fastchat, bot_testichat, bot_testrchat, players' chat the bots
+//! reply to), team orders in team chat and tells (every order of the
+//! botfiles' match.c, with the bots' and the items' names), missionpack
+//! voice commands, CTF, one flag CTF, overload, harvester and TDM (the
+//! leader's orders for teams of 2, 3 and more), bots moved to the
+//! spectators and back, bot_report, bot_challenge, bot_interbreedchar.
+//! LOCKSTEP_PATH_CASE (the cases whose name contains it),
+//! LOCKSTEP_PATH_FRAMES (frames per case instead of each case's own).
+//! About 100 s in release, 5 minutes in the dev profile:
+//!
+//! ```text
+//! harness/heavy.sh sh -c 'cd rust && cargo test --release -j 6 -p q3ref-game --test lockstep lockstep_bot_paths -- --nocapture'
 //! ```
 //!
 //! Approximations of the engine (the same for both modules, so they cannot
@@ -168,6 +192,8 @@ mod native;
 mod qvm;
 #[path = "lockstep/walk.rs"]
 mod walk;
+#[path = "lockstep/paths.rs"]
+mod paths;
 
 use std::collections::HashMap;
 use std::ffi::CString;
@@ -1249,9 +1275,12 @@ fn angle2short(x: f32) -> i32 {
     ((x * 65536.0 / 360.0) as i32) & 65535
 }
 
-fn run_case<G: Game>(mp: bool, case: u64, base_seed: u64, frames: u32, want_qvm: bool, with_bots: bool) -> Result<String, String> {
-    // (the bot cases' seeds are apart from the others')
-    let seed = base_seed.wrapping_mul(0x100000001b3).wrapping_add(case * 2 + mp as u64 + if with_bots { 0x1000_0000 } else { 0 });
+fn run_case<G: Game>(mp: bool, case: u64, base_seed: u64, frames: u32, want_qvm: bool, with_bots: bool, path: Option<&paths::PathCase>) -> Result<String, String> {
+    // (the bot cases' seeds are apart from the others', the path cases'
+    // from both)
+    let seed = base_seed.wrapping_mul(0x100000001b3).wrapping_add(
+        case * 2 + mp as u64 + if path.is_some() { 0x2000_0000 } else if with_bots { 0x1000_0000 } else { 0 },
+    );
     let mut rng = Rng::new(seed);
     unsafe { fs_for(mp) };
     let maps = match (mp, with_bots) {
@@ -1261,6 +1290,7 @@ fn run_case<G: Game>(mp: bool, case: u64, base_seed: u64, frames: u32, want_qvm:
         (true, true) => MP_BOT_MAPS,
     };
     let (map, gts) = match std::env::var("LOCKSTEP_MAP") {
+        _ if path.is_some() => (path.unwrap().map.to_string(), vec![path.unwrap().gametype]),
         Ok(m) => (m, if mp { vec![0, 3, 4, 5, 6, 7] } else { vec![0, 1, 3, 4] }),
         Err(_) => {
             let (m, g) = *rng.pick(maps);
@@ -1325,7 +1355,11 @@ fn run_case<G: Game>(mp: bool, case: u64, base_seed: u64, frames: u32, want_qvm:
     unsafe { q3ref_game::q3rg_set_handler(handler) };
 
     // the server's cvars, then the case's (+set on the command line)
-    let maxclients = if with_bots { r.range(8, 12) } else { r.range(6, 12) };
+    let maxclients = match path {
+        Some(p) => (p.bots.len() + p.players.len() + 1).max(8) as i64,
+        None if with_bots => r.range(8, 12),
+        None => r.range(6, 12),
+    };
     let cheats = r.chance(0.5);
     c.cheats = cheats;
     let mut sets: Vec<(String, String)> = vec![
@@ -1371,11 +1405,30 @@ fn run_case<G: Game>(mp: bool, case: u64, base_seed: u64, frames: u32, want_qvm:
         sets.push(("g_cubeTimeout".into(), "30".into()));
         sets.push(("g_proxMineTimeout".into(), "20000".into()));
     }
+    if let Some(p) = path {
+        // a match that goes on (no limits, no warmup), the players join the
+        // teams they ask for, then the case's own cvars
+        let fixed: &[(&str, &str)] = &[
+            ("fraglimit", "0"),
+            ("timelimit", "0"),
+            ("g_doWarmup", "0"),
+            ("g_teamAutoJoin", "0"),
+            ("g_teamForceBalance", "0"),
+            ("g_synchronousClients", "0"),
+            ("g_inactivity", "0"),
+        ];
+        for (k, v) in fixed.iter().chain(p.cvars.iter()) {
+            match sets.iter_mut().find(|(n, _)| n == k) {
+                Some(e) => e.1 = v.to_string(),
+                None => sets.push((k.to_string(), v.to_string())),
+            }
+        }
+    }
     // half the bot cases are a calm match: bots only, no console commands
     // (map_restart, kicks) after the first frames and no g_password (a
     // map_restart drops every bot then: see the doc comment), so they get
-    // to fight
-    let calm = with_bots && r.chance(0.5);
+    // to fight; the path cases are calm, with their own players
+    let calm = with_bots && (path.is_some() || r.chance(0.5));
     if calm {
         for (k, v) in sets.iter_mut() {
             if k == "g_password" {
@@ -1387,9 +1440,10 @@ fn run_case<G: Game>(mp: bool, case: u64, base_seed: u64, frames: u32, want_qvm:
     let start_time = r.range(0, 50000) as i32;
     let seed32 = r.next() as i32;
     let header = format!(
-        "{}{} case {case} (seed {seed:#x}): map {map}, g_gametype {gametype}, sv_maxclients {maxclients}, cheats {cheats}, {}",
+        "{}{} case {case}{} (seed {seed:#x}): map {map}, g_gametype {gametype}, sv_maxclients {maxclients}, cheats {cheats}, {}",
         if mp { "missionpack" } else { "baseq3" },
         if with_bots { " bot" } else { "" },
+        path.map_or(String::new(), |p| format!(" \"{}\"", p.name)),
         sets.iter().skip(3).map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(" ")
     );
     eprintln!("{header}");
@@ -1412,7 +1466,9 @@ fn run_case<G: Game>(mp: bool, case: u64, base_seed: u64, frames: u32, want_qvm:
     if calm {
         eprintln!("  (a calm match: bots only)");
     }
-    let target_clients = if calm {
+    let target_clients = if let Some(p) = path {
+        p.players.len()
+    } else if calm {
         0
     } else if with_bots {
         r.range(0, 3) as usize
@@ -1421,11 +1477,15 @@ fn run_case<G: Game>(mp: bool, case: u64, base_seed: u64, frames: u32, want_qvm:
     };
     let mut conn_wanted: usize = target_clients;
     let mut next_ip = 1;
+    // the path case's players connected so far
+    let mut next_player = 0;
     // the bots: added through the game's "addbot" in the first frames
     let team_game = gametype >= 3;
     let names = if mp { MP_BOT_NAMES } else { BASE_BOT_NAMES };
     let mut bots_wanted: Vec<String> = Vec::new();
-    if with_bots {
+    if let Some(p) = path {
+        bots_wanted.extend(p.bots.iter().map(|b| format!("addbot {b}")));
+    } else if with_bots {
         let n = r.range(2, 6);
         for k in 0..n {
             let name = *r.pick(names);
@@ -1500,7 +1560,13 @@ fn run_case<G: Game>(mp: bool, case: u64, base_seed: u64, frames: u32, want_qvm:
             // SV_DirectConnect: the first free slot (none: "Server is full")
             let free = (0..maxc).find(|&i| c.hosts[0].clients[i].state == CState::Free);
             if let Some(slot) = free {
-                let ui = userinfo(&mut r, mp, gametype, &password);
+                let ui = match path {
+                    Some(p) => {
+                        next_player += 1;
+                        paths::path_userinfo(&mut r, mp, next_player - 1, p.players[(next_player - 1) % p.players.len().max(1)])
+                    }
+                    None => userinfo(&mut r, mp, gametype, &password),
+                };
                 let ip = format!("10.0.0.{next_ip}:27960");
                 next_ip += 1;
                 let uib = ui.into_bytes();
@@ -1546,7 +1612,21 @@ fn run_case<G: Game>(mp: bool, case: u64, base_seed: u64, frames: u32, want_qvm:
                 }
             }
         }
-        if !active.is_empty() && r.chance(0.03) {
+        if let Some(p) = path.filter(|p| p.talk != 0) {
+            if !active.is_empty() && r.chance(0.03) {
+                let i = *r.pick(&active);
+                let o = c.ps(i).origin;
+                let (client, cmd) = paths::path_talk(&mut r, &c.hosts[0], maxc, i, p.talk, mp, o);
+                let cb = cmd.clone().into_bytes();
+                if client {
+                    c.each(&format!("client {i} command \"{cmd}\""), &mut |h: &mut Host| unsafe { h.client_command(i, &cb) })?;
+                } else {
+                    c.each(&format!("console command \"{cmd}\""), &mut |h: &mut Host| unsafe { h.console_command(&cb) })?;
+                }
+            }
+        } else if path.is_some() {
+            // (players who only play)
+        } else if !active.is_empty() && r.chance(0.03) {
             let i = *r.pick(&active);
             let mut cmd = client_command(&mut r, mp, maxc);
             // "team follow1": SetTeam's ClientBegin spawns the spectator and
@@ -1576,14 +1656,14 @@ fn run_case<G: Game>(mp: bool, case: u64, base_seed: u64, frames: u32, want_qvm:
             let cb = cmd.clone().into_bytes();
             c.each(&format!("console command \"{cmd}\""), &mut |h: &mut Host| unsafe { h.console_command(&cb) })?;
         }
-        if !active.is_empty() && r.chance(0.004) {
+        if path.is_none() && !active.is_empty() && r.chance(0.004) {
             let i = *r.pick(&active);
             let ui = userinfo(&mut r, mp, gametype, &password);
             let cmd = format!("userinfo \"{ui}\"");
             let cb = cmd.clone().into_bytes();
             c.each(&format!("client {i} userinfo change"), &mut |h: &mut Host| unsafe { h.client_command(i, &cb) })?;
         }
-        if !active.is_empty() && r.chance(0.002) {
+        if path.is_none() && !active.is_empty() && r.chance(0.002) {
             let i = *r.pick(&active);
             c.each(&format!("client {i} disconnects"), &mut |h: &mut Host| unsafe { h.client_command(i, b"disconnect") })?;
             c.bots[i] = None;
@@ -1645,7 +1725,7 @@ fn run_case<G: Game>(mp: bool, case: u64, base_seed: u64, frames: u32, want_qvm:
     }
     let counts = c.hosts[0].counts.clone();
     let mut s = format!(
-        "  ok: {} frames, {} engine actions, {} module calls and {} syscalls compared ({} traces, {} server commands, {} console commands, {} drops, {} map restarts, {} botlib calls){}\n  events: {:?}",
+        "  ok: {} frames, {} engine actions, {} module calls and {} syscalls compared ({} traces, {} server commands, {} console commands, {} drops, {} map restarts, {} botlib calls, {} bot chats){}\n  events: {:?}",
         c.frame,
         c.ops,
         c.calls_compared,
@@ -1656,6 +1736,7 @@ fn run_case<G: Game>(mp: bool, case: u64, base_seed: u64, frames: u32, want_qvm:
         counts.drops,
         counts.restarts,
         counts.botlib,
+        counts.bot_chats,
         if c.stopped_at.is_empty() {
             String::new()
         } else {
@@ -1823,6 +1904,61 @@ fn lockstep_bots() {
     run_all(true);
 }
 
+/// The rare-path bot cases (tests/lockstep/paths.rs): activate goals,
+/// chat, team orders, voice commands, the missionpack's team games.
+/// LOCKSTEP_PATH_CASE (only the case of that name, or those whose name
+/// contains it), LOCKSTEP_PATH_FRAMES (frames per case instead of each
+/// case's own), LOCKSTEP_GAME, LOCKSTEP_SEED.
+#[test]
+fn lockstep_bot_paths() {
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    if paks_dir().is_none() {
+        eprintln!("pak0.pk3 not found (Q3H_PAKS): lockstep skipped");
+        return;
+    }
+    let base_seed = env_u64("LOCKSTEP_SEED", 1);
+    let only = std::env::var("LOCKSTEP_PATH_CASE").ok();
+    let frames = std::env::var("LOCKSTEP_PATH_FRAMES").ok().and_then(|s| s.parse::<u32>().ok());
+    let game = std::env::var("LOCKSTEP_GAME").unwrap_or_else(|_| "both".into());
+    let have_mp = mp_paks_dir().is_some();
+    if !have_mp {
+        eprintln!("missionpack paks not found (Q3H_MP_PAKS): missionpack skipped");
+    }
+    walk::check_layout(false);
+    walk::check_layout(true);
+    unsafe { q3rg_catch_crashes(crash_handler) };
+    let cwd = std::env::current_dir().unwrap();
+    std::env::set_current_dir(tree().join("home")).unwrap();
+    let t0 = Instant::now();
+    let mut failures = Vec::new();
+    for (k, p) in paths::PATH_CASES.iter().enumerate() {
+        if only.as_ref().is_some_and(|o| !p.name.contains(o.as_str())) {
+            continue;
+        }
+        if (p.mp && (!have_mp || game == "baseq3")) || (!p.mp && game == "missionpack") {
+            continue;
+        }
+        let t = Instant::now();
+        let n = frames.unwrap_or(p.frames);
+        let r = if p.mp {
+            run_case::<Mp>(true, k as u64, base_seed, n, false, true, Some(p))
+        } else {
+            run_case::<Base>(false, k as u64, base_seed, n, false, true, Some(p))
+        };
+        match r {
+            Ok(s) => eprintln!("{s}\n  ({:.1} s)", t.elapsed().as_secs_f64()),
+            Err(e) => {
+                eprintln!("{e}");
+                failures.push(e);
+            }
+        }
+    }
+    eprintln!("lockstep (bot paths): {} s total", t0.elapsed().as_secs());
+    std::env::set_current_dir(cwd).unwrap();
+    let _ = std::fs::remove_dir_all(tree());
+    assert!(failures.is_empty(), "{} case(s) differ; the first:\n{}", failures.len(), failures[0]);
+}
+
 fn run_all(with_bots: bool) {
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if paks_dir().is_none() {
@@ -1866,9 +2002,9 @@ fn run_all(with_bots: bool) {
             }
             let t = Instant::now();
             let r = if mp {
-                run_case::<Mp>(mp, case, base_seed, frames, qvm, with_bots)
+                run_case::<Mp>(mp, case, base_seed, frames, qvm, with_bots, None)
             } else {
-                run_case::<Base>(mp, case, base_seed, frames, qvm, with_bots)
+                run_case::<Base>(mp, case, base_seed, frames, qvm, with_bots, None)
             };
             match r {
                 Ok(s) => eprintln!("{s}\n  ({:.1} s)", t.elapsed().as_secs_f64()),

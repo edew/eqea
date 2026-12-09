@@ -9,6 +9,16 @@
 //! unspecified; the engine reads only the low 32 bits of those, so the two
 //! agree. A float result comes back as its bits in the low 32 bits.
 //!
+//! Found in the C:
+//! - trap_BotMutateGoalFuzzyLogic passes its float `range` to the variadic
+//!   syscall without PASSFLOAT: the C promotes it to a double (passed in an
+//!   SSE register) where the engine reads an intptr_t (VMF(2)), which is
+//!   undefined (on x86-64 the engine reads whatever is in the integer
+//!   register; the 1.32 QVM passes the float's bits). The port passes
+//!   PASSFLOAT(range), as every other float argument; the oracle's
+//!   ub-patch 12 makes the C do the same. (The botlib does not use the
+//!   value.)
+//!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 
@@ -819,7 +829,8 @@ pub unsafe extern "C" fn trap_BotSaveGoalFuzzyLogic(goalstate: c_int, filename: 
 
 #[no_mangle]
 pub unsafe extern "C" fn trap_BotMutateGoalFuzzyLogic(goalstate: c_int, range: f32) {
-    syscall!(BOTLIB_AI_MUTATE_GOAL_FUZZY_LOGIC as isize, goalstate as isize, range as isize);
+    // (see "Found in the C": the bits, as the engine reads them)
+    syscall!(BOTLIB_AI_MUTATE_GOAL_FUZZY_LOGIC as isize, goalstate as isize, PASSFLOAT(range) as isize);
 }
 
 #[no_mangle]

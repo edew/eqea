@@ -21,8 +21,11 @@ const RTLD_LOCAL: c_int = 0;
 const RTLD_DEEPBIND: c_int = 8;
 
 /// The C reference module for baseq3 (`mp` false) or missionpack.
+/// LOCKSTEP_C_DIR overrides the directory (the files have the same names),
+/// e.g. with a gcov build of the same sources for the coverage check.
 pub fn c_module_path(mp: bool) -> PathBuf {
-    PathBuf::from(env!("Q3REF_GAME_DIR")).join(if mp { "qagame_missionpack.so" } else { "qagame_baseq3.so" })
+    let dir = std::env::var_os("LOCKSTEP_C_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(env!("Q3REF_GAME_DIR")));
+    dir.join(if mp { "qagame_missionpack.so" } else { "qagame_baseq3.so" })
 }
 
 /// The Rust module: libq3game.so or libq3game_mp.so, which cargo builds

@@ -1,0 +1,14 @@
+--- a/code/game/g_syscalls.c
++++ b/code/game/g_syscalls.c
+@@ -686,7 +686,10 @@
+ }
+ 
+ void trap_BotMutateGoalFuzzyLogic(int goalstate, float range) {
+-	syscall( BOTLIB_AI_MUTATE_GOAL_FUZZY_LOGIC, goalstate, range );
++	// ub-patch: the float as its bits, as the engine reads it (the C passes a
++	// double, which the engine's intptr_t va_arg does not read: the port
++	// passes PASSFLOAT(range), as the QVM passes the float)
++	syscall( BOTLIB_AI_MUTATE_GOAL_FUZZY_LOGIC, goalstate, PASSFLOAT(range) );
+ }
+ 
+ int trap_BotAllocGoalState(int state) {

@@ -156,6 +156,9 @@ unsafe extern "C" fn bi_bot_client_command(client: c_int, command: *mut c_char) 
     let h = cur();
     let text = read_cstr(command as *const u8);
     h.note(format!("bot client {client} command \"{}\"", String::from_utf8_lossy(&text)));
+    if [&b"say"[..], b"tell", b"vsay", b"vtell"].iter().any(|p| text.starts_with(p)) {
+        h.counts.bot_chats += 1;
+    }
     if client < 0 || client as usize >= MAX_CLIENTS {
         h.error(format!("BotClientCommand: bad client {client}"));
     }

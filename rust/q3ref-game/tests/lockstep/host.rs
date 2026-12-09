@@ -508,6 +508,8 @@ pub struct Counts {
     pub traces: u64,
     pub drops: u64,
     pub restarts: u64,
+    /// the bots' own chat (say, say_team, tell and the voice commands)
+    pub bot_chats: u64,
 }
 
 pub struct Host {

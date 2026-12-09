@@ -302,6 +302,12 @@ impl Native {
     /// The module as freshly loaded (its globals as in the file), then
     /// dllEntry, as VM_Create does.
     pub fn fresh(&mut self) {
+        // a gcov build of the C module (LOCKSTEP_C_DIR): write out the
+        // counters before the snapshot puts them back to zero
+        let flush = self.module.sym_opt("q3ref_gcov_flush");
+        if !flush.is_null() {
+            unsafe { std::mem::transmute::<*mut std::ffi::c_void, extern "C" fn()>(flush)() };
+        }
         for (s, data) in &self.snapshot {
             unsafe { std::ptr::copy_nonoverlapping(data.as_ptr(), *s as *mut u8, data.len()) };
         }
