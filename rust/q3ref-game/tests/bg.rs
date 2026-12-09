@@ -40,8 +40,8 @@
 //!
 //! BG_CASES scales the number of cases (default 1); with the defaults the
 //! Pmove tests make about 28000 Pmove calls per module. The maps need
-//! pak0.pk3 ($Q3H_PAKS or the Steam default); without it the map test is
-//! skipped.
+//! pak0.pk3 (q3testkit::paks: $Q3H_PAKS, the reference install or Steam's);
+//! without it the map test is skipped, or fails with Q3H_REQUIRE_PAKS=1.
 //!
 //! Planted bugs (each a one-line change to the port, run against these
 //! tests, then reverted): see the table at the end of this comment.
@@ -1455,17 +1455,6 @@ fn pmove_synthetic_body() {
 // ---------------------------------------------------------------------------
 // Pmove on the maps of pak0.pk3
 
-fn pak0() -> Option<std::path::PathBuf> {
-    let paks = std::env::var("Q3H_PAKS").unwrap_or_else(|_| {
-        let steam = std::env::var("Q3H_STEAM").unwrap_or_else(|_| {
-            format!("{}/snap/steam/common/.local/share/Steam/steamapps/common", std::env::var("HOME").unwrap_or_default())
-        });
-        format!("{steam}/Quake 3 Arena/baseq3")
-    });
-    let p = std::path::Path::new(&paks).join("pak0.pk3");
-    p.exists().then_some(p)
-}
-
 /// Cvars, commands and the Rust file system on a tree with pak0.pk3 (the
 /// C side's are started too: common's helpers start both).
 unsafe fn fs_up(pak: &std::path::Path) {
@@ -1624,8 +1613,8 @@ fn big_stack(f: fn()) {
 }
 
 fn pmove_maps_body() {
-    let Some(pak) = pak0() else {
-        eprintln!("pak0.pk3 not found (set Q3H_PAKS): skipping Pmove on the maps");
+    let Some(pak) = q3testkit::paks::pak0() else {
+        q3testkit::paks::missing("pak0.pk3 (Pmove on the maps)");
         return;
     };
     let _g = lock();

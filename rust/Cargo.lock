@@ -567,6 +567,7 @@ dependencies = [
  "q3game-mp",
  "q3headers",
  "q3ref",
+ "q3testkit",
  "qcommon",
 ]
 

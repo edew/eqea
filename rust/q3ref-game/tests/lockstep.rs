@@ -41,9 +41,9 @@
 //! own (qagame_baseq3.so, qagame_missionpack.so), e.g. a gcov build of the
 //! oracle for coverage (Native::fresh() calls its exported
 //! q3ref_gcov_flush, if it has one, before restoring the module's data,
-//! which holds the counters). The paks: Q3H_PAKS (baseq3, default the
-//! Steam install) and Q3H_MP_PAKS (missionpack, default
-//! build/reference/game/missionpack of the checkout).
+//! which holds the counters). The paks: q3testkit::paks's baseq3 and
+//! missionpack (Q3H_PAKS, Q3H_MP_PAKS, else the reference install or
+//! Steam's); without them the test skips, or fails with Q3H_REQUIRE_PAKS=1.
 //!
 //! The bot cases (the test `lockstep_bots`: bot_enable 1) add 2-6 bots
 //! through the game's own "addbot <name> <skill 1-5> [team] [delay]" (a
@@ -197,7 +197,7 @@ mod paths;
 
 use std::collections::HashMap;
 use std::ffi::CString;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Instant;
 
 use host::*;
@@ -295,31 +295,7 @@ game_impl!(Mp, mp);
 
 // -------------------------------------------------------------- paks
 
-fn paks_dir() -> Option<PathBuf> {
-    let p = std::env::var("Q3H_PAKS").map(PathBuf::from).unwrap_or_else(|_| {
-        PathBuf::from(format!(
-            "{}/snap/steam/common/.local/share/Steam/steamapps/common/Quake 3 Arena/baseq3",
-            std::env::var("HOME").unwrap_or_default()
-        ))
-    });
-    p.join("pak0.pk3").exists().then_some(p)
-}
-
-fn mp_paks_dir() -> Option<PathBuf> {
-    if let Ok(p) = std::env::var("Q3H_MP_PAKS") {
-        let p = PathBuf::from(p);
-        return p.join("pak0.pk3").exists().then_some(p);
-    }
-    let mut d = Some(Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf());
-    while let Some(x) = d {
-        let c = x.join("build/reference/game/missionpack");
-        if c.join("pak0.pk3").exists() {
-            return Some(c);
-        }
-        d = x.parent().map(|p| p.to_path_buf());
-    }
-    None
-}
+use q3testkit::paks::{baseq3 as paks_dir, missionpack as mp_paks_dir};
 
 /// The game tree: baseq3 (and missionpack) with links to the paks.
 fn tree() -> PathBuf {
@@ -1913,7 +1889,7 @@ fn lockstep_bots() {
 fn lockstep_bot_paths() {
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if paks_dir().is_none() {
-        eprintln!("pak0.pk3 not found (Q3H_PAKS): lockstep skipped");
+        q3testkit::paks::missing("pak0.pk3 (lockstep)");
         return;
     }
     let base_seed = env_u64("LOCKSTEP_SEED", 1);
@@ -1922,7 +1898,7 @@ fn lockstep_bot_paths() {
     let game = std::env::var("LOCKSTEP_GAME").unwrap_or_else(|_| "both".into());
     let have_mp = mp_paks_dir().is_some();
     if !have_mp {
-        eprintln!("missionpack paks not found (Q3H_MP_PAKS): missionpack skipped");
+        q3testkit::paks::missing("Team Arena's pak0.pk3 (lockstep missionpack)");
     }
     walk::check_layout(false);
     walk::check_layout(true);
@@ -1962,7 +1938,7 @@ fn lockstep_bot_paths() {
 fn run_all(with_bots: bool) {
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if paks_dir().is_none() {
-        eprintln!("pak0.pk3 not found (Q3H_PAKS): lockstep skipped");
+        q3testkit::paks::missing("pak0.pk3 (lockstep)");
         return;
     }
     let base_seed = env_u64("LOCKSTEP_SEED", 1);
@@ -1982,7 +1958,7 @@ fn run_all(with_bots: bool) {
         if mp_paks_dir().is_some() {
             games.push(true);
         } else {
-            eprintln!("missionpack paks not found (Q3H_MP_PAKS): missionpack skipped");
+            q3testkit::paks::missing("Team Arena's pak0.pk3 (lockstep missionpack)");
         }
     }
     walk::check_layout(false);

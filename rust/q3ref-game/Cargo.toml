@@ -16,6 +16,7 @@ lockstep-botlib = { path = "botlib-so" }
 q3botlib = { path = "../q3botlib" }
 qcommon = { path = "../qcommon" }
 q3ref = { path = "../q3ref" }
+q3testkit = { path = "../q3testkit" }
 proptest = "1"
 
 [build-dependencies]
