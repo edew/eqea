@@ -24,6 +24,7 @@
 #![allow(clippy::all)]
 
 pub mod aasfile_h;
+pub mod bg_public_h;
 pub mod botlib_h;
 pub mod cg_public_h;
 pub mod client_h;
@@ -43,6 +44,7 @@ pub mod unzip_h;
 pub mod vm_local_h;
 
 pub use aasfile_h::*;
+pub use bg_public_h::*;
 pub use botlib_h::*;
 pub use cg_public_h::*;
 pub use client_h::*;

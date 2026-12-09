@@ -30,19 +30,28 @@ use std::process::{Command, Stdio};
 /// layout test uses the same).
 pub const DEFINES: &[&str] = &["USE_SDL"];
 
-/// A module of q3types: its name, the headers its translation unit
-/// includes (under code/, in order), the headers whose items it holds (a
-/// regex of paths under code/), and types it takes from other headers
-/// (none of whose other items go anywhere), and Rust appended as is.
-/// Modules are named after their header (`q_shared_h`): a glob import of
-/// q3types brings the module names along, and `qcommon`, `cm` or `client`
-/// would clash with the crates and modules of those names.
+/// A module of q3types. Modules are named after their header
+/// (`q_shared_h`): a glob import of q3types brings the module names along,
+/// and `qcommon`, `cm` or `client` would clash with the crates and modules
+/// of those names.
 pub struct Module {
     pub name: &'static str,
+    /// the headers its translation unit includes (under code/, in order)
     pub includes: &'static [&'static str],
+    /// the headers whose items it holds: a regex of paths under code/
     pub headers: &'static str,
+    /// types and constants it takes from other headers (none of whose
+    /// other items go anywhere): regexes
     pub types: &'static str,
+    pub vars: &'static str,
+    /// the same with MISSIONPACK defined, or the generator stops
+    pub both_games: bool,
+    /// Rust appended as is
     pub extra: &'static str,
+}
+
+const fn m(name: &'static str, includes: &'static [&'static str], headers: &'static str) -> Module {
+    Module { name, includes, headers, types: "", vars: "", both_games: false, extra: "" }
 }
 
 const QS: &str = "game/q_shared.h";
@@ -50,66 +59,33 @@ const QC: &str = "qcommon/qcommon.h";
 
 /// One translation unit per module: client.h and server.h both include
 /// bg_public.h, which has no include guard, and tr_local.h and cm_patch.h
-/// define MAX_GRID_SIZE differently.
+/// define MAX_GRID_SIZE differently (65 and 129: the renderer keeps its own).
 pub const MODULES: &[Module] = &[
-    Module { name: "q_shared_h", includes: &[QS], headers: r"game/q_shared\.h", types: "", extra: "" },
-    Module { name: "surfaceflags_h", includes: &[QS], headers: r"game/surfaceflags\.h", types: "", extra: "" },
-    Module { name: "qfiles_h", includes: &[QS, "qcommon/qfiles.h"], headers: r"qcommon/qfiles\.h", types: "", extra: "" },
-    Module { name: "qcommon_h", includes: &[QS, QC], headers: r"qcommon/(qcommon|cm_public)\.h", types: "", extra: "" },
+    m("q_shared_h", &[QS], r"game/q_shared\.h"),
+    m("surfaceflags_h", &[QS], r"game/surfaceflags\.h"),
+    m("qfiles_h", &[QS, "qcommon/qfiles.h"], r"qcommon/qfiles\.h"),
+    m("qcommon_h", &[QS, QC], r"qcommon/(qcommon|cm_public)\.h"),
     Module {
-        name: "unzip_h",
-        includes: &[QS, QC, "qcommon/unzip.h"],
-        headers: r"qcommon/unzip\.h",
-        types: "",
         // stdio's FILE, which unz_s points to and only libc reads
         extra: "\n/// stdio.h's `FILE`, opaque\npub type FILE = ::core::ffi::c_void;\n",
+        ..m("unzip_h", &[QS, QC, "qcommon/unzip.h"], r"qcommon/unzip\.h")
     },
-    Module {
-        name: "cm_local_h",
-        includes: &[QS, QC, "qcommon/cm_local.h", "qcommon/cm_patch.h"],
-        headers: r"qcommon/cm_(local|patch|polylib)\.h",
-        types: "",
-        extra: "",
-    },
-    Module { name: "vm_local_h", includes: &[QS, QC, "qcommon/vm_local.h"], headers: r"qcommon/vm_local\.h", types: "", extra: "" },
-    Module { name: "tr_types_h", includes: &[QS, "cgame/tr_types.h"], headers: r"cgame/tr_types\.h", types: "", extra: "" },
-    Module {
-        name: "tr_public_h",
-        includes: &[QS, QC, "renderer/tr_public.h"],
-        headers: r"renderer/tr_public\.h",
-        types: "",
-        extra: "",
-    },
+    m("cm_local_h", &[QS, QC, "qcommon/cm_local.h", "qcommon/cm_patch.h"], r"qcommon/cm_(local|patch|polylib)\.h"),
+    m("vm_local_h", &[QS, QC, "qcommon/vm_local.h"], r"qcommon/vm_local\.h"),
+    m("tr_types_h", &[QS, "cgame/tr_types.h"], r"cgame/tr_types\.h"),
+    m("tr_public_h", &[QS, QC, "renderer/tr_public.h"], r"renderer/tr_public\.h"),
     // the one renderer-internal struct another crate touches (q3sdl clears
     // the renderer's glState)
-    Module { name: "tr_local_h", includes: &["renderer/tr_local.h"], headers: "", types: "glstate_t", extra: "" },
-    Module { name: "keycodes_h", includes: &["ui/keycodes.h"], headers: r"ui/keycodes\.h", types: "", extra: "" },
-    Module {
-        name: "client_h",
-        includes: &["client/client.h", "client/snd_local.h"],
-        headers: r"client/(client|keys|snd_public|snd_local)\.h",
-        types: "",
-        extra: "",
-    },
-    Module { name: "server_h", includes: &["server/server.h"], headers: r"server/server\.h", types: "", extra: "" },
-    Module { name: "g_public_h", includes: &[QS, "game/g_public.h"], headers: r"game/g_public\.h", types: "", extra: "" },
-    Module {
-        name: "cg_public_h",
-        includes: &[QS, "cgame/tr_types.h", "cgame/cg_public.h"],
-        headers: r"cgame/cg_public\.h",
-        types: "",
-        extra: "",
-    },
-    Module {
-        name: "ui_public_h",
-        includes: &[QS, "cgame/tr_types.h", "ui/ui_public.h"],
-        headers: r"ui/ui_public\.h",
-        types: "",
-        extra: "",
-    },
-    Module {
-        name: "botlib_h",
-        includes: &[
+    Module { types: "glstate_t", ..m("tr_local_h", &["renderer/tr_local.h"], "") },
+    m("keycodes_h", &["ui/keycodes.h"], r"ui/keycodes\.h"),
+    m("client_h", &["client/client.h", "client/snd_local.h"], r"client/(client|keys|snd_public|snd_local)\.h"),
+    m("server_h", &["server/server.h"], r"server/server\.h"),
+    m("g_public_h", &[QS, "game/g_public.h"], r"game/g_public\.h"),
+    m("cg_public_h", &[QS, "cgame/tr_types.h", "cgame/cg_public.h"], r"cgame/cg_public\.h"),
+    m("ui_public_h", &[QS, "cgame/tr_types.h", "ui/ui_public.h"], r"ui/ui_public\.h"),
+    m(
+        "botlib_h",
+        &[
             QS,
             "game/botlib.h",
             "game/be_aas.h",
@@ -121,11 +97,13 @@ pub const MODULES: &[Module] = &[
             "game/be_ai_weap.h",
             "game/be_ea.h",
         ],
-        headers: r"game/(botlib|be_aas|be_ai_[a-z]+|be_ea)\.h",
-        types: "",
-        extra: "",
-    },
-    Module { name: "aasfile_h", includes: &[QS, "botlib/aasfile.h"], headers: r"botlib/aasfile\.h", types: "", extra: "" },
+        r"game/(botlib|be_aas|be_ai_[a-z]+|be_ea)\.h",
+    ),
+    m("aasfile_h", &[QS, "botlib/aasfile.h"], r"botlib/aasfile\.h"),
+    // bg_public.h differs between baseq3 and Team Arena (its types stay in
+    // q3bg), but the engine reads the game types and the configstring
+    // indices, which are the same in both
+    Module { types: "gametype_t", vars: r"CS_[A-Z_]+", both_games: true, ..m("bg_public_h", &[QS, "game/bg_public.h"], "") },
 ];
 
 /// A module's translation unit.
@@ -171,7 +149,10 @@ const LIB_HEAD: &str = "\
 
 fn module_head(m: &Module) -> String {
     let what = if m.headers.is_empty() {
-        format!("`{}` from its header", m.types)
+        let only = [m.types, m.vars].iter().filter(|s| !s.is_empty()).map(|s| format!("`{s}`")).collect::<Vec<_>>();
+        let h = m.includes.last().unwrap();
+        let both = if m.both_games { ", the same with and without MISSIONPACK" } else { "" };
+        format!("{} only, from `{h}`{both}", only.join(" and "))
     } else {
         format!("the types and constants of `{}` (under code/)", m.headers.replace('\\', ""))
     };
@@ -188,11 +169,12 @@ fn module_head(m: &Module) -> String {
 /// recursively, which gives each of those items the derives (Copy, Clone,
 /// Default) a full view of the types it holds allows; only the first run's
 /// items are kept from the second.
-fn bindgen_module(code: &Path, m: &Module) -> syn::File {
+fn bindgen_module(code: &Path, m: &Module, missionpack: bool) -> syn::File {
     let run = |recursive: bool| {
         let mut b = bindgen::Builder::default()
             .header_contents(&format!("{}.h", m.name), &wrapper(m))
             .clang_args(c_flags(code))
+            .clang_args(missionpack.then_some("-DMISSIONPACK"))
             .use_core()
             .ctypes_prefix("::core::ffi")
             .derive_default(true)
@@ -211,6 +193,9 @@ fn bindgen_module(code: &Path, m: &Module) -> syn::File {
         }
         for t in m.types.split('|').filter(|t| !t.is_empty()) {
             b = b.allowlist_type(format!("^{t}$"));
+        }
+        for v in m.vars.split('|').filter(|v| !v.is_empty()) {
+            b = b.allowlist_var(format!("^{v}$"));
         }
         let s = b.generate().unwrap_or_else(|e| panic!("bindgen ({}): {e}", m.name)).to_string();
         let mut f: syn::File = syn::parse_str(&s).unwrap_or_else(|e| panic!("parsing bindgen's {}: {e}", m.name));
@@ -473,7 +458,17 @@ pub fn generate(code: &Path) -> Vec<(String, String)> {
     let tags = tags(code);
     let mut ls = Vec::new();
     let mut unions = BTreeSet::new();
-    let mut parsed: Vec<syn::File> = MODULES.iter().map(|m| inline_anon_enums(bindgen_module(code, m))).collect();
+    let mut parsed: Vec<syn::File> = MODULES
+        .iter()
+        .map(|m| {
+            let f = bindgen_module(code, m, false);
+            if m.both_games {
+                let text = |f: &syn::File| quote::ToTokens::to_token_stream(f).to_string();
+                assert_eq!(text(&f), text(&bindgen_module(code, m, true)), "{} differs with MISSIONPACK", m.name);
+            }
+            inline_anon_enums(f)
+        })
+        .collect();
     // Each name is defined once. A struct a header only declares (`typedef
     // struct vm_s vm_t;`) is opaque there: the module whose header defines
     // it holds it. Otherwise an item two headers define (a #define repeated
