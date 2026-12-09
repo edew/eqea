@@ -19,20 +19,20 @@ pub use q3shared::q_shared::{
 };
 pub use std::ptr::{addr_of, addr_of_mut, null, null_mut};
 
-pub(crate) const FS_READ: fsMode_t = 0;
-pub(crate) const FS_WRITE: fsMode_t = 1;
-pub(crate) const FS_SEEK_SET: c_int = 2;
-pub(crate) const MAX_QPATH: usize = 64;
-pub(crate) const qtrue: c_int = 1;
-pub(crate) const qfalse: c_int = 0;
+// The botlib's int view of these (its C passes and returns them as int,
+// and sizes arrays by MAX_QPATH): q3types' are typed by their enums.
+pub const FS_SEEK_SET: c_int = 2;
+pub const MAX_QPATH: usize = 64;
+pub const qtrue: c_int = 1;
+pub const qfalse: c_int = 0;
 
 // be_interface.c's globals
 pub(crate) use crate::be_interface::{bot_developer, botimport, botlibglobals};
 
+/// q_shared.c's
+pub(crate) use q3shared::q_shared::{com_sprintf as Com_sprintf, va_ as va};
+
 extern "C" {
-    /// q_shared.c's (q3shared's, or the engine's C)
-    pub(crate) fn Com_sprintf(dest: *mut c_char, size: c_int, fmt: *const c_char, ...);
-    pub(crate) fn va(format: *const c_char, ...) -> *mut c_char;
     pub(crate) fn fopen(path: *const c_char, mode: *const c_char) -> *mut FILE;
     pub(crate) fn fclose(f: *mut FILE) -> c_int;
     pub fn fflush(f: *mut FILE) -> c_int;
@@ -162,7 +162,7 @@ pub(crate) fn c_dtoul(d: f64) -> u64 {
     }
 }
 
-pub(crate) const ERR_FATAL: c_int = 0;
+pub const ERR_FATAL: c_int = 0;
 
 extern "C" {
     /// common.c's (does not return)

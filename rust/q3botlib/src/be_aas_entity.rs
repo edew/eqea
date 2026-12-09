@@ -12,8 +12,8 @@ use crate::shared::*;
 
 const MAX_GENTITIES: c_int = 1 << 10;
 const ENTITYNUM_WORLD: c_int = MAX_GENTITIES - 2;
-const SOLID_BBOX: c_int = solid_t_SOLID_BBOX as c_int;
-const SOLID_BSP: c_int = solid_t_SOLID_BSP as c_int;
+const SOLID_BBOX: c_int = q3types::SOLID_BBOX as c_int;
+const SOLID_BSP: c_int = q3types::SOLID_BSP as c_int;
 const ET_MOVER: c_int = 4;
 
 // defined in other botlib files

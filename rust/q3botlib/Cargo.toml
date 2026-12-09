@@ -11,6 +11,7 @@ path = "src/lib.rs"
 
 [dependencies]
 q3shared = { path = "../q3shared" }
+q3types = { path = "../q3types" }
 
 [dev-dependencies]
 q3ref-botlib = { path = "../q3ref-botlib" }

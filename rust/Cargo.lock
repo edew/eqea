@@ -414,6 +414,7 @@ dependencies = [
  "q3ref-botlib",
  "q3shared",
  "q3testkit",
+ "q3types",
  "qcommon",
 ]
 
