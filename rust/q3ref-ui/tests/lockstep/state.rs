@@ -267,6 +267,28 @@ fn rust_key(s: &Sym, c_locals: &HashMap<(String, String), String>, c_globals: &s
     s.name.clone()
 }
 
+/// When the tests compare the two modules' state (LOCKSTEP_STATE): after
+/// every module call (`call`, the default), after every step (`step`), or
+/// never (`off`: the calls, syscalls and console output are still
+/// compared, as in a refactor that changes the Rust module's globals).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum StateMode {
+    Call,
+    Step,
+    Off,
+}
+
+impl StateMode {
+    pub fn from_env() -> StateMode {
+        match std::env::var("LOCKSTEP_STATE").as_deref() {
+            Ok("step") => StateMode::Step,
+            Ok("off") => StateMode::Off,
+            Ok("call") | Err(_) => StateMode::Call,
+            Ok(v) => panic!("LOCKSTEP_STATE must be call, step or off, not {v:?}"),
+        }
+    }
+}
+
 pub struct State {
     pub types: Types,
     /// the compared variables: (index into types.vars, C address, Rust address, cells)
@@ -356,6 +378,26 @@ impl State {
         assert!(bad_size.is_empty(), "variables whose size differs:\n{}", bad_size.join("\n"));
         unmatched.sort();
         State { types, vars, c_objs, r_objs, unmatched, pools }
+    }
+
+    /// Fails when a C variable has no Rust counterpart that `baseline` (the
+    /// target's recorded list of such variables, by key) doesn't list: a
+    /// Rust global renamed or moved out of the comparison, which would
+    /// otherwise only shrink what the test checks. A baseline entry that
+    /// has a counterpart now is reported, to be taken off the list.
+    pub fn check_unmatched(&self, baseline: &[&str]) {
+        // the key without the " (size: C .., Rust ..)" note
+        let key = |u: &str| u.split(" (size:").next().unwrap().to_string();
+        let grown: Vec<&String> = self.unmatched.iter().filter(|u| !baseline.contains(&key(u).as_str())).collect();
+        let shrunk: Vec<&&str> = baseline.iter().filter(|b| !self.unmatched.iter().any(|u| key(u) == **b)).collect();
+        if !shrunk.is_empty() {
+            eprintln!("lockstep: matched now, take them off the unmatched baseline: {shrunk:?}");
+        }
+        assert!(
+            grown.is_empty(),
+            "C variables without a Rust counterpart beyond the recorded baseline (a Rust global \
+             renamed, moved or deleted?): {grown:?}"
+        );
     }
 
     /// A pointer value of one module, normalised.

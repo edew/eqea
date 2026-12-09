@@ -27,7 +27,7 @@
 //!
 //! Environment as lockstep.rs's: LOCKSTEP_SEED, LOCKSTEP_CASES (default 6,
 //! 2 in a debug build), LOCKSTEP_STEPS (default 2500, 300 in a debug
-//! build), LOCKSTEP_CASE, LOCKSTEP_STATE (call | step), LOCKSTEP_VERBOSE.
+//! build), LOCKSTEP_CASE, LOCKSTEP_STATE (call | step | off), LOCKSTEP_VERBOSE.
 //! Q3H_PAKS is the baseq3 directory; missionpack's pak0.pk3 is looked for
 //! next to it.
 
@@ -408,6 +408,26 @@ unsafe fn botlib_setup() {
 }
 
 // ---------------------------------------------------------- crashes
+
+/// The C variables the Rust module has no counterpart of (State's keys):
+/// q3shared's q_shared.c port, whose statics are its own (and com_token is
+/// a byte longer), bytedirs, which the C declares without a size, the C's
+/// ub_scratch (ub-patches), and the buffers of PC_SourceError /
+/// PC_SourceWarning, which the port keeps in their va_list halves
+/// (pc_source_*_v). `State::check_unmatched` fails when the list grows.
+const UNMATCHED: &[&str] = &[
+    "bytedirs",
+    "q_shared::COM_ParseError::string",
+    "q_shared::COM_ParseWarning::string",
+    "q_shared::Info_ValueForKey::value",
+    "q_shared::Info_ValueForKey::valueindex",
+    "q_shared::com_token",
+    "q_shared::va::index",
+    "q_shared::va::string",
+    "ui_main::ub_scratch",
+    "ui_shared::PC_SourceError::string",
+    "ui_shared::PC_SourceWarning::string",
+];
 
 static mut IN_CALL: bool = false;
 static mut CRASH: Option<(i32, usize)> = None;
@@ -1050,7 +1070,9 @@ fn lockstep_mp() {
     let cases = env("LOCKSTEP_CASES", if cfg!(debug_assertions) { 2 } else { 6 });
     let steps = env("LOCKSTEP_STEPS", if cfg!(debug_assertions) { 300 } else { 2500 });
     let only = std::env::var("LOCKSTEP_CASE").ok().and_then(|v| v.parse::<u64>().ok());
-    let per_call = std::env::var("LOCKSTEP_STATE").map(|v| v != "step").unwrap_or(true);
+    let mode = state::StateMode::from_env();
+    let per_call = mode == state::StateMode::Call;
+    let at_ends = mode != state::StateMode::Off;
     let verbose = env("LOCKSTEP_VERBOSE", 0);
     unsafe {
         let root = engine_up(&base, &mpd);
@@ -1069,6 +1091,7 @@ fn lockstep_mp() {
             st.unmatched.len(),
             st.unmatched
         );
+        st.check_unmatched(UNMATCHED);
         let objs_c: *const state::Objects = &st.c_objs;
         let objs_r: *const state::Objects = &st.r_objs;
         let mut cmod = Some(cmod);
@@ -1085,7 +1108,7 @@ fn lockstep_mp() {
             p.c.objs = Some(objs_c);
             p.r.objs = Some(objs_r);
             let label = |step: usize, what: &str| format!("case {case} (seed {cseed}), step {step}: {what}");
-            both(&mut p, &st, &label(0, "start"), true, &|h| {
+            both(&mut p, &st, &label(0, "start"), at_ends, &|h| {
                 h.part.fresh();
                 h.vm_call(UI_GETAPIVERSION, &[]);
                 h.vm_call(UI_INIT, &[]);
@@ -1110,13 +1133,13 @@ fn lockstep_mp() {
                         restart(h);
                     }
                 });
-                if !per_call {
+                if mode == state::StateMode::Step {
                     if let Some((field, x, y)) = st.compare(&p.c.part, &p.r.part) {
                         panic!("{what}: the state differs:\n  {field}\n  C:    {x}\n  Rust: {y}");
                     }
                 }
             }
-            both(&mut p, &st, &label(steps as usize + 1, "shutdown"), true, &|h| {
+            both(&mut p, &st, &label(steps as usize + 1, "shutdown"), at_ends, &|h| {
                 h.vm_call(UI_SHUTDOWN, &[]);
             });
             for (k, v) in &p.c.counts {
