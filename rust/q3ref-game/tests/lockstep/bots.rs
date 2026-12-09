@@ -17,8 +17,10 @@ extern "C" {
 }
 
 /// The botlib's own types for the import and export tables (the game
-/// module does not use them, so q3game has no copy).
-use lockstep_botlib::q3botlib::types as bl;
+/// module does not use them, so q3game has no copy). From q3botlib, not
+/// lockstep-botlib's re-export: linking lockstep-botlib's rlib into the
+/// test brings its engine.c's Com_Error/Com_Printf, which qcommon defines.
+use q3botlib::types as bl;
 
 pub const BOTLIB_API_VERSION: c_int = 2;
 pub const PRT_MESSAGE: c_int = 1;
