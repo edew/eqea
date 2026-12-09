@@ -111,30 +111,6 @@ pub extern "C" fn TeamName(team: c_int) -> *const c_char {
     c!("FREE")
 }
 
-#[no_mangle]
-pub extern "C" fn OtherTeamName(team: c_int) -> *const c_char {
-    if team == TEAM_RED as c_int {
-        return c!("BLUE");
-    } else if team == TEAM_BLUE as c_int {
-        return c!("RED");
-    } else if team == TEAM_SPECTATOR as c_int {
-        return c!("SPECTATOR");
-    }
-    c!("FREE")
-}
-
-#[no_mangle]
-pub extern "C" fn TeamColorString(team: c_int) -> *const c_char {
-    if team == TEAM_RED as c_int {
-        return S_COLOR_RED.as_ptr() as *const c_char;
-    } else if team == TEAM_BLUE as c_int {
-        return S_COLOR_BLUE.as_ptr() as *const c_char;
-    } else if team == TEAM_SPECTATOR as c_int {
-        return S_COLOR_YELLOW.as_ptr() as *const c_char;
-    }
-    S_COLOR_WHITE.as_ptr() as *const c_char
-}
-
 // NULL for everyone
 unsafe extern "C" fn PrintMsg_v(ent: *mut gentity_t, fmt: *const c_char, ap: VaList) {
     let mut msg = [0 as c_char; 1024];

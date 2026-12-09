@@ -721,13 +721,6 @@ pub unsafe fn VectorSet(v: *mut vec_t, x: vec_t, y: vec_t, z: vec_t) {
     *v.add(1) = y;
     *v.add(2) = z;
 }
-#[inline(always)]
-pub unsafe fn Vector4Copy(a: *const vec_t, b: *mut vec_t) {
-    *b = *a;
-    *b.add(1) = *a.add(1);
-    *b.add(2) = *a.add(2);
-    *b.add(3) = *a.add(3);
-}
 /// `SnapVector(v)`: each component through (int), as x86 converts
 #[inline(always)]
 pub unsafe fn SnapVector(v: *mut vec_t) {
@@ -757,19 +750,6 @@ pub unsafe fn Distance(p1: *const vec_t, p2: *const vec_t) -> vec_t {
     let mut v: vec3_t = [0.0; 3];
     VectorSubtract(p2, p1, v.as_mut_ptr());
     VectorLength(v.as_ptr())
-}
-#[inline(always)]
-pub unsafe fn DistanceSquared(p1: *const vec_t, p2: *const vec_t) -> vec_t {
-    let mut v: vec3_t = [0.0; 3];
-    VectorSubtract(p2, p1, v.as_mut_ptr());
-    v[0] * v[0] + v[1] * v[1] + v[2] * v[2]
-}
-#[inline(always)]
-pub unsafe fn VectorNormalizeFast(v: *mut vec_t) {
-    let ilength = q3shared::q_math::Q_rsqrt(DotProduct(v, v));
-    *v *= ilength;
-    *v.add(1) *= ilength;
-    *v.add(2) *= ilength;
 }
 #[inline(always)]
 pub unsafe fn VectorInverse(v: *mut vec_t) {

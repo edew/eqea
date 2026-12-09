@@ -104,11 +104,6 @@ pub unsafe extern "C" fn trap_FS_GetFileList(path: *const c_char, extension: *co
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn trap_FS_Seek(f: fileHandle_t, offset: c_long, origin: c_int) -> c_int {
-    syscall!(G_FS_SEEK as isize, f as isize, offset as isize, origin as isize) as c_int
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn trap_SendConsoleCommand(exec_when: c_int, text: *const c_char) {
     syscall!(G_SEND_CONSOLE_COMMAND as isize, exec_when as isize, text as isize);
 }
@@ -199,18 +194,8 @@ pub unsafe extern "C" fn trap_InPVS(p1: *const vec_t, p2: *const vec_t) -> qbool
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn trap_InPVSIgnorePortals(p1: *const vec_t, p2: *const vec_t) -> qboolean {
-    syscall!(G_IN_PVS_IGNORE_PORTALS as isize, p1 as isize, p2 as isize) as c_int
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn trap_AdjustAreaPortalState(ent: *mut gentity_t, open: qboolean) {
     syscall!(G_ADJUST_AREA_PORTAL_STATE as isize, ent as isize, open as isize);
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn trap_AreasConnected(area1: c_int, area2: c_int) -> qboolean {
-    syscall!(G_AREAS_CONNECTED as isize, area1 as isize, area2 as isize) as c_int
 }
 
 #[no_mangle]
@@ -239,11 +224,6 @@ pub unsafe extern "C" fn trap_BotAllocateClient() -> c_int {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn trap_BotFreeClient(clientNum: c_int) {
-    syscall!(G_BOT_FREE_CLIENT as isize, clientNum as isize);
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn trap_GetUsercmd(clientNum: c_int, cmd: *mut usercmd_t) {
     syscall!(G_GET_USERCMD as isize, clientNum as isize, cmd as isize);
 }
@@ -256,11 +236,6 @@ pub unsafe extern "C" fn trap_GetEntityToken(buffer: *mut c_char, bufferSize: c_
 #[no_mangle]
 pub unsafe extern "C" fn trap_DebugPolygonCreate(color: c_int, numPoints: c_int, points: *mut vec3_t) -> c_int {
     syscall!(G_DEBUG_POLYGON_CREATE as isize, color as isize, numPoints as isize, points as isize) as c_int
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn trap_DebugPolygonDelete(id: c_int) {
-    syscall!(G_DEBUG_POLYGON_DELETE as isize, id as isize);
 }
 
 #[no_mangle]
@@ -284,11 +259,6 @@ pub unsafe extern "C" fn trap_BotLibVarSet(var_name: *mut c_char, value: *mut c_
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn trap_BotLibVarGet(var_name: *mut c_char, value: *mut c_char, size: c_int) -> c_int {
-    syscall!(BOTLIB_LIBVAR_GET as isize, var_name as isize, value as isize, size as isize) as c_int
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn trap_BotLibDefine(string: *mut c_char) -> c_int {
     syscall!(BOTLIB_PC_ADD_GLOBAL_DEFINE as isize, string as isize) as c_int
 }
@@ -306,11 +276,6 @@ pub unsafe extern "C" fn trap_BotLibLoadMap(mapname: *const c_char) -> c_int {
 #[no_mangle]
 pub unsafe extern "C" fn trap_BotLibUpdateEntity(ent: c_int, bue: *mut c_void) -> c_int {
     syscall!(BOTLIB_UPDATENTITY as isize, ent as isize, bue as isize) as c_int
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn trap_BotLibTest(parm0: c_int, parm1: *mut c_char, parm2: *mut vec_t, parm3: *mut vec_t) -> c_int {
-    syscall!(BOTLIB_TEST as isize, parm0 as isize, parm1 as isize, parm2 as isize, parm3 as isize) as c_int
 }
 
 #[no_mangle]
@@ -490,63 +455,13 @@ pub unsafe extern "C" fn trap_EA_Crouch(client: c_int) {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn trap_EA_MoveUp(client: c_int) {
-    syscall!(BOTLIB_EA_MOVE_UP as isize, client as isize);
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn trap_EA_MoveDown(client: c_int) {
-    syscall!(BOTLIB_EA_MOVE_DOWN as isize, client as isize);
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn trap_EA_MoveForward(client: c_int) {
-    syscall!(BOTLIB_EA_MOVE_FORWARD as isize, client as isize);
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn trap_EA_MoveBack(client: c_int) {
-    syscall!(BOTLIB_EA_MOVE_BACK as isize, client as isize);
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn trap_EA_MoveLeft(client: c_int) {
-    syscall!(BOTLIB_EA_MOVE_LEFT as isize, client as isize);
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn trap_EA_MoveRight(client: c_int) {
-    syscall!(BOTLIB_EA_MOVE_RIGHT as isize, client as isize);
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn trap_EA_SelectWeapon(client: c_int, weapon: c_int) {
     syscall!(BOTLIB_EA_SELECT_WEAPON as isize, client as isize, weapon as isize);
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn trap_EA_Jump(client: c_int) {
-    syscall!(BOTLIB_EA_JUMP as isize, client as isize);
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn trap_EA_DelayedJump(client: c_int) {
-    syscall!(BOTLIB_EA_DELAYED_JUMP as isize, client as isize);
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn trap_EA_Move(client: c_int, dir: *mut vec_t, speed: f32) {
-    syscall!(BOTLIB_EA_MOVE as isize, client as isize, dir as isize, PASSFLOAT(speed) as isize);
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn trap_EA_View(client: c_int, viewangles: *mut vec_t) {
     syscall!(BOTLIB_EA_VIEW as isize, client as isize, viewangles as isize);
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn trap_EA_EndRegular(client: c_int, thinktime: f32) {
-    syscall!(BOTLIB_EA_END_REGULAR as isize, client as isize, PASSFLOAT(thinktime) as isize);
 }
 
 #[no_mangle]
@@ -570,20 +485,9 @@ pub unsafe extern "C" fn trap_BotFreeCharacter(character: c_int) {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn trap_Characteristic_Float(character: c_int, index: c_int) -> f32 {
-    let temp: c_int = syscall!(BOTLIB_AI_CHARACTERISTIC_FLOAT as isize, character as isize, index as isize) as c_int;
-    f32::from_bits(temp as u32)
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn trap_Characteristic_BFloat(character: c_int, index: c_int, min: f32, max: f32) -> f32 {
     let temp: c_int = syscall!(BOTLIB_AI_CHARACTERISTIC_BFLOAT as isize, character as isize, index as isize, PASSFLOAT(min) as isize, PASSFLOAT(max) as isize) as c_int;
     f32::from_bits(temp as u32)
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn trap_Characteristic_Integer(character: c_int, index: c_int) -> c_int {
-    syscall!(BOTLIB_AI_CHARACTERISTIC_INTEGER as isize, character as isize, index as isize) as c_int
 }
 
 #[no_mangle]
@@ -654,11 +558,6 @@ pub unsafe extern "C" fn trap_BotEnterChat(chatstate: c_int, client: c_int, send
 #[no_mangle]
 pub unsafe extern "C" fn trap_BotGetChatMessage(chatstate: c_int, buf: *mut c_char, size: c_int) {
     syscall!(BOTLIB_AI_GET_CHAT_MESSAGE as isize, chatstate as isize, buf as isize, size as isize);
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn trap_StringContains(str1: *mut c_char, str2: *mut c_char, casesensitive: c_int) -> c_int {
-    syscall!(BOTLIB_AI_STRING_CONTAINS as isize, str1 as isize, str2 as isize, casesensitive as isize) as c_int
 }
 
 #[no_mangle]
@@ -782,11 +681,6 @@ pub unsafe extern "C" fn trap_BotGetNextCampSpotGoal(num: c_int, goal: *mut c_vo
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn trap_BotGetMapLocationGoal(name: *mut c_char, goal: *mut c_void) -> c_int {
-    syscall!(BOTLIB_AI_GET_MAP_LOCATION_GOAL as isize, name as isize, goal as isize) as c_int
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn trap_BotAvoidGoalTime(goalstate: c_int, number: c_int) -> f32 {
     let temp: c_int = syscall!(BOTLIB_AI_AVOID_GOAL_TIME as isize, goalstate as isize, number as isize) as c_int;
     f32::from_bits(temp as u32)
@@ -798,11 +692,6 @@ pub unsafe extern "C" fn trap_BotSetAvoidGoalTime(goalstate: c_int, number: c_in
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn trap_BotInitLevelItems() {
-    syscall!(BOTLIB_AI_INIT_LEVEL_ITEMS as isize);
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn trap_BotUpdateEntityItems() {
     syscall!(BOTLIB_AI_UPDATE_ENTITY_ITEMS as isize);
 }
@@ -810,11 +699,6 @@ pub unsafe extern "C" fn trap_BotUpdateEntityItems() {
 #[no_mangle]
 pub unsafe extern "C" fn trap_BotLoadItemWeights(goalstate: c_int, filename: *mut c_char) -> c_int {
     syscall!(BOTLIB_AI_LOAD_ITEM_WEIGHTS as isize, goalstate as isize, filename as isize) as c_int
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn trap_BotFreeItemWeights(goalstate: c_int) {
-    syscall!(BOTLIB_AI_FREE_ITEM_WEIGHTS as isize, goalstate as isize);
 }
 
 #[no_mangle]
@@ -871,11 +755,6 @@ pub unsafe extern "C" fn trap_BotResetAvoidReach(movestate: c_int) {
 #[no_mangle]
 pub unsafe extern "C" fn trap_BotResetLastAvoidReach(movestate: c_int) {
     syscall!(BOTLIB_AI_RESET_LAST_AVOID_REACH as isize, movestate as isize);
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn trap_BotReachabilityArea(origin: *mut vec_t, testground: c_int) -> c_int {
-    syscall!(BOTLIB_AI_REACHABILITY_AREA as isize, origin as isize, testground as isize) as c_int
 }
 
 #[no_mangle]
@@ -939,38 +818,3 @@ pub unsafe extern "C" fn trap_GeneticParentsAndChildSelection(numranks: c_int, r
 }
 
 // Not declared in g_local.h; defined in g_syscalls.c all the same.
-
-#[no_mangle]
-pub unsafe extern "C" fn trap_TraceCapsule(results: *mut trace_t, start: *const vec_t, mins: *const vec_t, maxs: *const vec_t, end: *const vec_t, passEntityNum: c_int, contentmask: c_int) {
-    syscall!(G_TRACECAPSULE as isize, results as isize, start as isize, mins as isize, maxs as isize, end as isize, passEntityNum as isize, contentmask as isize);
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn trap_EntityContactCapsule(mins: *const vec_t, maxs: *const vec_t, ent: *const gentity_t) -> qboolean {
-    syscall!(G_ENTITY_CONTACTCAPSULE as isize, mins as isize, maxs as isize, ent as isize) as c_int
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn trap_RealTime(qtime: *mut qtime_t) -> c_int {
-    syscall!(G_REAL_TIME as isize, qtime as isize) as c_int
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn trap_PC_LoadSource(filename: *const c_char) -> c_int {
-    syscall!(BOTLIB_PC_LOAD_SOURCE as isize, filename as isize) as c_int
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn trap_PC_FreeSource(handle: c_int) -> c_int {
-    syscall!(BOTLIB_PC_FREE_SOURCE as isize, handle as isize) as c_int
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn trap_PC_ReadToken(handle: c_int, pc_token: *mut pc_token_t) -> c_int {
-    syscall!(BOTLIB_PC_READ_TOKEN as isize, handle as isize, pc_token as isize) as c_int
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn trap_PC_SourceFileAndLine(handle: c_int, filename: *mut c_char, line: *mut c_int) -> c_int {
-    syscall!(BOTLIB_PC_SOURCE_FILE_AND_LINE as isize, handle as isize, filename as isize, line as isize) as c_int
-}

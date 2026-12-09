@@ -734,11 +734,10 @@ fn team_names() {
             .iter()
             .map(|m| unsafe {
                 let other: unsafe extern "C" fn(c_int) -> c_int = m.f("OtherTeam");
-                let names: Vec<unsafe extern "C" fn(c_int) -> *const c_char> =
-                    ["TeamName", "OtherTeamName", "TeamColorString"].iter().map(|n| m.f(n)).collect();
+                let name: unsafe extern "C" fn(c_int) -> *const c_char = m.f("TeamName");
                 (-3..8)
                     .chain([c_int::MIN, c_int::MAX])
-                    .map(|t| (other(t), names.iter().map(|f| opt_str(f(t))).collect::<Vec<_>>()))
+                    .map(|t| (other(t), opt_str(name(t))))
                     .collect::<Vec<_>>()
             })
             .collect();
