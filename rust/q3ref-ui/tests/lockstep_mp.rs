@@ -263,6 +263,7 @@ menuDef {
 		textscale .2
 		visible 1
 	}
+	itemDef { name lsclan type ITEM_TYPE_OWNERDRAW ownerdraw UI_CLANNAME rect 540 70 90 20 textscale .2 visible 1 }
 	itemDef { name lsod0 type ITEM_TYPE_OWNERDRAW ownerdraw UI_NETSOURCE addColorRange 0 1 1 0 0 1 addColorRange 1 10 0 0 1 1 rect 10 280 100 34 textscale .2 forecolor 1 1 1 1 visible 1 }
 	itemDef { name lsod1 type ITEM_TYPE_OWNERDRAW ownerdraw UI_NETFILTER rect 115 280 100 34 textscale .2 forecolor 1 1 1 1 visible 1 }
 	itemDef { name lsod2 type ITEM_TYPE_OWNERDRAW ownerdraw UI_NETGAMETYPE rect 220 280 100 34 textscale .2 forecolor 1 1 1 1 visible 1 }
@@ -837,8 +838,16 @@ unsafe fn next_act(rng: &mut Rng, st: &State, c: &Native, conn: i32, mouse_queue
                 } else {
                     key(rng.pick(&["K_ENTER", "K_LEFTARROW", "K_RIGHTARROW", "K_MOUSE2", "K_UPARROW", "K_DOWNARROW"]))
                 };
+                // (a stack: the last pushed is next)
                 mouse_queue.push(Act::Refresh(16));
                 mouse_queue.push(Act::Key(k, false));
+                if k == key("K_MOUSE1") && rng.chance(0.3) {
+                    // held and dragged: a slider's or a list's thumb, a
+                    // list's arrows scrolling on their own (Item_StartCapture)
+                    mouse_queue.push(Act::Refresh(*rng.pick(&[16, 250, 1000])));
+                    mouse_queue.push(Act::Mouse(rng.range(-120, 120), rng.range(-60, 60)));
+                    mouse_queue.push(Act::Refresh(*rng.pick(&[16, 100, 600])));
+                }
                 mouse_queue.push(Act::Key(k, true));
                 mouse_queue.push(Act::Refresh(16));
                 return Act::Mouse(px - s.cursor.0, py - s.cursor.1);
