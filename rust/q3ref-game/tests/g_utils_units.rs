@@ -4,9 +4,9 @@
 //! syscalls. Compares results, the module state they change (g_entities,
 //! level, the remaps) and the syscall logs.
 //!
-//! While g_main.c is C the Rust module does not export its globals (level,
-//! g_entities, the cvars) nor the C helpers (G_Alloc ...): `Pair::sym`
-//! finds those in the module file's ELF symbol table.
+//! `Pair::sym` finds the globals (level, g_entities, the cvars) and the
+//! helpers (G_Alloc ...) in the module file's ELF symbol table, by their
+//! C names.
 use proptest::prelude::*;
 use q3game as g;
 use q3ref_game::*;

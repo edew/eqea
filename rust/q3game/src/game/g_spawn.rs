@@ -141,60 +141,6 @@ pub struct spawn_t {
     pub spawn: Option<unsafe extern "C" fn(ent: *mut gentity_t)>,
 }
 
-// The spawn functions of the other C files. No header declares them (the
-// C declares them here); they are non-static in their files, so they are
-// declared here until those files' ports export them.
-extern "C" {
-    fn SP_info_player_start(ent: *mut gentity_t);
-    fn SP_info_player_deathmatch(ent: *mut gentity_t);
-    fn SP_info_player_intermission(ent: *mut gentity_t);
-
-    fn SP_func_plat(ent: *mut gentity_t);
-    fn SP_func_static(ent: *mut gentity_t);
-    fn SP_func_rotating(ent: *mut gentity_t);
-    fn SP_func_bobbing(ent: *mut gentity_t);
-    fn SP_func_pendulum(ent: *mut gentity_t);
-    fn SP_func_button(ent: *mut gentity_t);
-    fn SP_func_door(ent: *mut gentity_t);
-    fn SP_func_train(ent: *mut gentity_t);
-    fn SP_func_timer(self_: *mut gentity_t);
-
-    fn SP_trigger_always(ent: *mut gentity_t);
-    fn SP_trigger_multiple(ent: *mut gentity_t);
-    fn SP_trigger_push(ent: *mut gentity_t);
-    fn SP_trigger_teleport(ent: *mut gentity_t);
-    fn SP_trigger_hurt(ent: *mut gentity_t);
-
-    fn SP_target_remove_powerups(ent: *mut gentity_t);
-    fn SP_target_give(ent: *mut gentity_t);
-    fn SP_target_delay(ent: *mut gentity_t);
-    fn SP_target_speaker(ent: *mut gentity_t);
-    fn SP_target_print(ent: *mut gentity_t);
-    fn SP_target_laser(self_: *mut gentity_t);
-    fn SP_target_score(ent: *mut gentity_t);
-    fn SP_target_teleporter(ent: *mut gentity_t);
-    fn SP_target_relay(ent: *mut gentity_t);
-    fn SP_target_kill(ent: *mut gentity_t);
-    fn SP_target_position(ent: *mut gentity_t);
-    fn SP_target_location(ent: *mut gentity_t);
-    fn SP_target_push(ent: *mut gentity_t);
-
-    fn SP_light(self_: *mut gentity_t);
-    fn SP_info_null(self_: *mut gentity_t);
-    fn SP_info_notnull(self_: *mut gentity_t);
-    fn SP_info_camp(self_: *mut gentity_t);
-    fn SP_path_corner(self_: *mut gentity_t);
-
-    fn SP_misc_teleporter_dest(self_: *mut gentity_t);
-    fn SP_misc_model(ent: *mut gentity_t);
-    fn SP_misc_portal_camera(ent: *mut gentity_t);
-    fn SP_misc_portal_surface(ent: *mut gentity_t);
-
-    fn SP_shooter_rocket(ent: *mut gentity_t);
-    fn SP_shooter_plasma(ent: *mut gentity_t);
-    fn SP_shooter_grenade(ent: *mut gentity_t);
-}
-
 #[no_mangle]
 pub unsafe extern "C" fn SP_item_botroam(_ent: *mut gentity_t) {}
 

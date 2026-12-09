@@ -147,11 +147,6 @@ TossClientCubes
 =================
 */
 #[cfg(missionpack)]
-extern "C" {
-    static mut neutralObelisk: *mut gentity_t;
-}
-
-#[cfg(missionpack)]
 #[no_mangle]
 pub unsafe extern "C" fn TossClientCubes(self_: *mut gentity_t) {
     let item: *mut gitem_t;

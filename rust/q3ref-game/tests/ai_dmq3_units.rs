@@ -21,10 +21,9 @@
 //! to its name, the activate stack to an offset), and the globals
 //! ai_dmq3.c writes.
 //!
-//! ai_main.c, ai_dmnet.c, ai_team.c ... are still C in the Rust module
-//! too (BotEntityInfo, BotAI_Trace, the AI nodes): both modules run the
-//! same C around the function under test. Globals and static functions
-//! that are not exported are found in the .so's .symtab.
+//! ai_main.c, ai_dmnet.c, ai_team.c ... (BotEntityInfo, BotAI_Trace, the
+//! AI nodes) run along in both modules around the function under test.
+//! Globals and functions are found by their C names in the .so's .symtab.
 //!
 //! AI_DMQ3_SCENES sets the number of scenes (1500 by default, six actions
 //! each); AI_DMQ3_DUMP=<scene>|all prints the Rust module's syscall logs

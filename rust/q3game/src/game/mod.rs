@@ -12,14 +12,11 @@
 //!   `#[no_mangle] pub unsafe extern "C" fn` with the C's name and
 //!   signature; a `static` C function is a private `unsafe fn`. Globals
 //!   with external linkage are `#[no_mangle] pub static mut`. The engine
-//!   needs only dllEntry and vmMain; the rest are exported so the C still
-//!   in the module links against them and the tests can find them.
-//! - While a C file is not ported it is compiled into the module (build.rs
-//!   lists them) and its functions are the `extern "C"` declarations in the
-//!   header modules. Porting a file removes its declarations there.
+//!   needs only dllEntry and vmMain; the rest are exported for the tests
+//!   (rust/q3ref-game finds them by name). Rust calls them by path.
 //! - A variadic function defined here (G_Printf, ...) is defined with
 //!   `q3shared::variadic!` inside a private submodule, and Rust calls it
-//!   through the header's `extern "C"` declaration, which stays.
+//!   through an `extern "C"` declaration (g_local_h, ai_main_h, g_team).
 //! - Vectors are raw pointers (`*mut vec_t`), as in C: the macros of
 //!   q_shared.h (VectorCopy, DotProduct, ...) are functions on pointers.
 //!
@@ -46,21 +43,14 @@ pub mod q_shared_h;
 #[path = "../../../q3bg/surfaceflags_h.rs"]
 pub mod surfaceflags_h;
 
-pub mod ai_chat_h;
-pub mod ai_cmd_h;
 pub mod ai_dmnet_h;
 pub mod ai_dmq3_h;
 pub mod ai_main_h;
-pub mod ai_team_h;
-pub mod ai_vcmd_h;
 pub mod be_aas_h;
-pub mod be_ai_char_h;
 pub mod be_ai_chat_h;
-pub mod be_ai_gen_h;
 pub mod be_ai_goal_h;
 pub mod be_ai_move_h;
 pub mod be_ai_weap_h;
-pub mod be_ea_h;
 pub mod botlib_h;
 pub mod chars_h;
 pub mod g_local_h;
@@ -68,24 +58,16 @@ pub mod g_public_h;
 pub mod g_team_h;
 pub mod inv_h;
 pub mod match_h;
-pub mod menudef_h;
 pub mod syn_h;
 
-pub use ai_chat_h::*;
-pub use ai_cmd_h::*;
 pub use ai_dmnet_h::*;
 pub use ai_dmq3_h::*;
 pub use ai_main_h::*;
-pub use ai_team_h::*;
-pub use ai_vcmd_h::*;
 pub use be_aas_h::*;
-pub use be_ai_char_h::*;
 pub use be_ai_chat_h::*;
-pub use be_ai_gen_h::*;
 pub use be_ai_goal_h::*;
 pub use be_ai_move_h::*;
 pub use be_ai_weap_h::*;
-pub use be_ea_h::*;
 pub use bg_local_h::*;
 pub use bg_public_h::*;
 pub use botlib_h::*;
@@ -95,7 +77,6 @@ pub use g_public_h::*;
 pub use g_team_h::*;
 pub use inv_h::*;
 pub use match_h::*;
-pub use menudef_h::*;
 pub use q_shared_h::*;
 pub use surfaceflags_h::*;
 pub use syn_h::*;

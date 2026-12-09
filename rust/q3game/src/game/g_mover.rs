@@ -17,12 +17,6 @@
 
 use super::*;
 
-#[cfg(missionpack)]
-extern "C" {
-    // g_missile.c; g_mover.c declares it itself
-    fn G_ExplodeMissile(ent: *mut gentity_t);
-}
-
 /// `&g_entities[n]`
 #[inline(always)]
 unsafe fn g_entity(n: c_int) -> *mut gentity_t {

@@ -38,12 +38,10 @@
 //!
 //! Scale the cases with AI_UNITS_SCALE=n.
 //!
-//! ai_dmq3.c, ai_dmnet.c and ai_team.c (still C in the Rust module, or
-//! ported) are the same in both modules: their functions run along.
+//! ai_dmq3.c, ai_dmnet.c and ai_team.c run along in both modules.
 //!
-//! While those are C, their globals (gametype, bot_nochat, ctf_redflag ...)
-//! are not exported by the Rust module: `Mod::sym` finds them in the module
-//! file's ELF symbol table.
+//! `Mod::sym` finds their globals (gametype, bot_nochat, ctf_redflag ...)
+//! in the module file's ELF symbol table, by their C names.
 use proptest::prelude::*;
 use q3game as g;
 use q3ref_game::*;

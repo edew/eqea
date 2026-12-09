@@ -1,6 +1,5 @@
 //! The parts of g_active.c, g_client.c and g_cmds.c that can be called on
-//! their own (no `level`, no g_entities: those are still C globals the Rust
-//! module does not export), against id's C: SanitizeString and ConcatArgs
+//! their own (no `level`, no g_entities), against id's C: SanitizeString and ConcatArgs
 //! (with trap_Argc/trap_Argv answered by the test). The rest of these files
 //! is covered by the whole-module lockstep comparison.
 use proptest::prelude::*;

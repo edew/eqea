@@ -19,11 +19,6 @@
 
 use super::*;
 
-extern "C" {
-    // g_cmds.c, declared here as the C does
-    fn ConcatArgs(start: c_int) -> *mut c_char;
-}
-
 /*
 ==============================================================================
 

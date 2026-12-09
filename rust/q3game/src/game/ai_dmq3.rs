@@ -63,11 +63,6 @@
 
 use super::*;
 
-// bot_developer is ai_main.c's
-extern "C" {
-    static mut bot_developer: vmCvar_t;
-}
-
 /// `FloatTime()`: ai_main.h's macro for floattime
 #[inline(always)]
 unsafe fn FloatTime() -> f32 {

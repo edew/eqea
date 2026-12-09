@@ -1,8 +1,7 @@
 //! g_local.h: generated from code/game/g_local.h with bindgen 0.73 (once, then
 //! kept here as source), so the layouts are the C's; rust/q3ref-game checks
-//! them against the C. C enums are `c_int` constants. Functions are
-//! `extern "C"` until their C file is ported: a port removes its functions
-//! from the extern block. Where baseq3 and missionpack differ, the items
+//! them against the C. C enums are `c_int` constants. The functions it declares are defined by
+//! the module's own ports of the C files. Where baseq3 and missionpack differ, the items
 //! carry `#[cfg(missionpack)]`.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
@@ -426,66 +425,8 @@ pub struct bot_settings_s {
 ///bot settings
 pub type bot_settings_t = bot_settings_s;
 unsafe extern "C" {
-    ///
-    /// g_cmds.c
-    ///
-    ///
-    /// g_items.c
-    ///
-    pub fn UseHoldableItem(ent: *mut gentity_t);
-    pub fn PrecacheItem(it: *mut gitem_t);
-    pub fn SetRespawn(ent: *mut gentity_t, delay: f32);
-    pub fn Think_Weapon(ent: *mut gentity_t);
-    pub fn ArmorIndex(ent: *mut gentity_t) -> c_int;
-    ///
-    /// g_utils.c
-    ///
-    pub fn G_TouchSolids(ent: *mut gentity_t);
-    ///
-    /// g_combat.c
-    ///
-    ///
-    /// g_missile.c
-    ///
-    pub fn fire_blaster(
-        self_: *mut gentity_t,
-        start: *mut vec_t,
-        aimdir: *mut vec_t,
-    ) -> *mut gentity_t;
-    ///
-    /// g_weapon.c
-    ///
-    ///
-    /// g_client.c
-    ///
-    pub fn InitClientPersistant(client: *mut gclient_t);
-    pub fn InitClientResp(client: *mut gclient_t);
-    ///
-    /// g_weapon.c
-    ///
-    ///
-    /// p_hud.c
-    ///
-    pub fn G_SetStats(ent: *mut gentity_t);
-    ///
-    /// g_main.c
-    ///
+    // g_main.c's variadic printers, defined with q3shared::variadic!
     pub fn G_LogPrintf(fmt: *const c_char, ...);
     pub fn G_Printf(fmt: *const c_char, ...);
     pub fn G_Error(fmt: *const c_char, ...);
-    //
-    // g_client.c
-    //
-    //
-    // g_active.c
-    //
-    //
-    // g_team.c
-    //
-    // g_mem.c
-    // g_session.c
-    // g_arenas.c
-    //
-    // g_bot.c
-    //
 }
