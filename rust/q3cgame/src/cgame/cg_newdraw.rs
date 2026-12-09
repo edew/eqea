@@ -27,11 +27,6 @@
 
 use super::*;
 
-unsafe extern "C" {
-    // cg_main.c
-    static mut cgDC: displayContextDef_t;
-}
-
 // set in CG_ParseTeamInfo
 
 //static int sortedTeamPlayers[TEAM_MAXOVERLAY];

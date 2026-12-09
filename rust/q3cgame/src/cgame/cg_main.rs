@@ -30,16 +30,6 @@ unsafe extern "C" {
     pub fn CG_Error(msg: *const c_char, ...);
 }
 
-#[cfg(missionpack)]
-unsafe extern "C" {
-    // cg_newdraw.c in the missionpack (private: they shadow, and never
-    // clash with, the declarations or definitions cg_newdraw.rs exports)
-    fn CG_KeyEvent(key: c_int, down: qboolean);
-    fn CG_MouseEvent(x: c_int, y: c_int);
-    fn CG_EventHandling(type_: c_int);
-    static mut drawTeamOverlayModificationCount: c_int;
-}
-
 /// `#ifdef MISSIONPACK a #else b #endif` for an expression
 #[cfg(missionpack)]
 macro_rules! mp_else {
