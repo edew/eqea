@@ -320,7 +320,6 @@ Begins recording a demo from the current position
 ====================
 */
 pub static mut demoName: [c_char; MAX_QPATH as usize] = [0; MAX_QPATH as usize]; // compiler bug workaround
-#[no_mangle]
 pub unsafe extern "C" fn CL_Record_f() {
     let mut name = [0 as c_char; MAX_OSPATH as usize];
     let mut bufData = [0u8; MAX_MSGLEN as usize];
@@ -704,7 +703,6 @@ pub unsafe fn CL_NextDemo() {
 CL_ShutdownAll
 =====================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_ShutdownAll() {
     // clear sounds
     S_DisableSounds();
@@ -733,7 +731,6 @@ ways a client gets into a game
 Also called by Com_Error
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_FlushMemory() {
     // shutdown all the client stuff
     CL_ShutdownAll();
@@ -761,7 +758,6 @@ screen to let the user know about it, then dump all client
 memory on the hunk from cgame, ui, and renderer
 =====================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_MapLoading() {
     if cv(com_cl_running).integer == 0 {
         return;
@@ -817,7 +813,6 @@ Sends a disconnect message to the server
 This is also called on Com_Error and Com_Quit, so it shouldn't cause any errors
 =====================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_Disconnect(showMainMenu: c_int) {
     if com_cl_running.is_null() || cv(com_cl_running).integer == 0 {
         return;
@@ -882,7 +877,6 @@ things like godmode, noclip, etc, are commands directed to the server,
 so when they are typed in at the console, they will need to be forwarded.
 ===================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_ForwardCommandToServer(string: *const c_char) {
     let cmd = Cmd_Argv(0);
 
@@ -2048,7 +2042,6 @@ CL_PacketEvent
 A packet has arrived from the main event loop
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_PacketEvent(from: netadr_t, msg: *mut msg_t) {
     clc.lastPacketTime = cls.realtime;
 
@@ -2155,7 +2148,6 @@ CL_Frame
 
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_Frame(mut msec: c_int) {
     if cv(com_cl_running).integer == 0 {
         return;
@@ -2293,7 +2285,6 @@ After the server has cleared the hunk, these will need to be restarted
 This is the only place that any of these functions are called from
 ============================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_StartHunkUsers() {
     if com_cl_running.is_null() {
         return;
@@ -2419,7 +2410,6 @@ pub unsafe extern "C" fn CL_SetModel_f() {
 CL_Init
 ====================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_Init() {
     Com_Printf(c!("----- Client Initialization -----\n"));
 
@@ -2560,7 +2550,6 @@ CL_Shutdown
 
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_Shutdown() {
     Com_Printf(c!("----- CL_Shutdown -----\n"));
 
@@ -3398,7 +3387,6 @@ pub unsafe extern "C" fn CL_ShowIP_f() {
 bool CL_CDKeyValidate
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_CDKeyValidate(mut key: *const c_char, checksum: *const c_char) -> c_int {
     let mut chs = [0 as c_char; 3];
 

@@ -597,7 +597,6 @@ pub unsafe fn S_StartLocalSound(sfxHandle: sfxHandle_t, channelNum: c_int) {
 
 /// If we are about to perform file access, clear the buffer so sound
 /// doesn't stutter.
-#[no_mangle]
 pub unsafe extern "C" fn S_ClearSoundBuffer() {
     if s_soundStarted == 0 {
         return;

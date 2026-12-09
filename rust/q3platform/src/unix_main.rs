@@ -81,7 +81,6 @@ pub extern "C" fn Sys_LowPhysicalMemory() -> c_int {
     0 // bk001207 - FIXME
 }
 
-#[no_mangle]
 pub extern "C" fn Sys_BeginProfiling() {}
 
 /// Restart the input subsystem
@@ -238,14 +237,12 @@ pub unsafe fn Sys_Exit(ex: c_int) -> ! {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Sys_Quit() -> ! {
     q3host::client().shutdown();
     libc::fcntl(0, libc::F_SETFL, libc::fcntl(0, libc::F_GETFL, 0) & !FNDELAY);
     Sys_Exit(0);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Sys_Init() {
     Cmd_AddCommand(c"in_restart".as_ptr(), Some(Sys_In_Restart_f));
 
@@ -486,7 +483,6 @@ pub unsafe fn Sys_ConsoleInput() -> *mut c_char {
 
 /*****************************************************************************/
 
-#[no_mangle]
 pub unsafe extern "C" fn Sys_UnloadDll(dllHandle: *mut c_void) {
     // bk001206 - verbose error reporting
     if dllHandle.is_null() {
@@ -511,7 +507,6 @@ pub type SyscallFn = Option<unsafe extern "C" fn(isize, ...) -> isize>;
 /// #1 look down current path
 /// #2 look in fs_homepath
 /// #3 look in fs_basepath
-#[no_mangle]
 pub unsafe extern "C" fn Sys_LoadDll(
     name: *const c_char,
     fqpath: *mut c_char,
@@ -668,7 +663,6 @@ pub unsafe fn Sys_QueEvent(
     (*ev).evPtr = ptr;
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Sys_GetEvent() -> sysEvent_t {
     let mut ev: sysEvent_t;
     let mut netmsg: msg_t = std::mem::zeroed();
@@ -727,12 +721,10 @@ pub unsafe extern "C" fn Sys_GetEvent() -> sysEvent_t {
 
 /*****************************************************************************/
 
-#[no_mangle]
 pub extern "C" fn Sys_GetClipboardData() -> *mut c_char {
     null_mut()
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Sys_Print(msg: *const c_char) {
     if ttycon_on != 0 {
         tty_Hide();

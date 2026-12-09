@@ -51,6 +51,11 @@ use crate::sys::{
     FS_WRITE,
 };
 use crate::unzip::*;
+use crate::cmd::{Cbuf_AddText, Cmd_RemoveCommand, Cmd_TokenizeString};
+use crate::common::{Com_AppendCDKey, Com_FilterPath, Com_ReadCDKey, Com_SafeMode, Com_StartupVariable, Hunk_AllocateTempMemory, Hunk_ClearTempMemory, Hunk_FreeTempMemory, Z_Malloc, com_fullyInitialized};
+use crate::cvar::{Cvar_Get, Cvar_Set};
+use crate::md4::{Com_BlockChecksum, Com_BlockChecksumKey};
+use q3shared::q_shared::{Q_strcat, Q_stricmpn, Q_strlwr};
 
 type FileHandle = c_int;
 type File = c_void;
@@ -107,29 +112,6 @@ extern "C" {
     fn strcpy(d: *mut c_char, s: *const c_char) -> *mut c_char;
     fn rand() -> c_int;
     fn qsort(base: *mut c_void, n: usize, size: usize, cmp: unsafe extern "C" fn(*const c_void, *const c_void) -> c_int);
-
-    fn Q_stricmpn(s1: *const c_char, s2: *const c_char, n: c_int) -> c_int;
-    fn Q_strcat(dest: *mut c_char, size: c_int, src: *const c_char);
-    fn Q_strlwr(s: *mut c_char) -> *mut c_char;
-    fn Com_FilterPath(filter: *mut c_char, name: *mut c_char, casesensitive: c_int) -> c_int;
-    fn Com_BlockChecksum(buffer: *const c_void, length: c_int) -> c_uint;
-    fn Com_BlockChecksumKey(buffer: *mut c_void, length: c_int, key: c_int) -> c_uint;
-    fn Com_SafeMode() -> c_int;
-    fn Com_StartupVariable(name: *const c_char);
-    fn Com_ReadCDKey(filename: *const c_char);
-    fn Com_AppendCDKey(filename: *const c_char);
-    fn Z_Malloc(size: c_int) -> *mut c_void;
-    fn Hunk_AllocateTempMemory(size: c_int) -> *mut c_void;
-    fn Hunk_FreeTempMemory(buf: *mut c_void);
-    fn Hunk_ClearTempMemory();
-
-    fn Cvar_Get(name: *const c_char, value: *const c_char, flags: c_int) -> *mut cvar_t;
-    fn Cvar_Set(name: *const c_char, value: *const c_char);
-    fn Cmd_RemoveCommand(name: *const c_char);
-    fn Cmd_TokenizeString(text: *const c_char);
-    fn Cbuf_AddText(text: *const c_char);
-
-    static mut com_fullyInitialized: c_int;
 }
 
 #[repr(C)]

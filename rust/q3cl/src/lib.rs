@@ -1,7 +1,10 @@
 //! Quake III Arena's client and sound code (code/client), ported from C one
-//! file at a time. Each module replaces one C file and exports the same
-//! functions and globals under the same names, so the remaining C (the
-//! renderer) and the QVMs (through the syscall tables) work unchanged.
+//! file at a time, under the C's names. The engine calls the client through
+//! q3host's Client, which [`host`] implements, and the client calls the
+//! platform layer, the sound device, the server and the renderer through
+//! q3host's traits too (shared.rs). What keeps its C name (`#[no_mangle]`)
+//! is the globals: q3sdl reads `cls` and `dma` by name, and the tests share
+//! the others with the C oracle.
 //!
 //! Part of the GPL Quake III Arena source port: GNU General Public License,
 //! version 2 or later. The C it replaces is Copyright (C) 1999-2005 Id

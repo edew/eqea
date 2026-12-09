@@ -102,7 +102,6 @@ pub unsafe fn SV_BotFreeClient(clientNum: c_int) {
 /// BotDrawDebugPolygons' static cvars.
 pub(crate) static mut BotDrawDebugPolygons_cvars: [*mut cvar_t; 4] = [null_mut(); 4];
 
-#[no_mangle]
 pub unsafe extern "C" fn BotDrawDebugPolygons(
     drawPoly: Option<unsafe extern "C" fn(color: c_int, numPoints: c_int, points: *mut f32)>,
     _value: c_int,

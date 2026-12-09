@@ -32,10 +32,7 @@ const MAX_GENTITIES: c_int = 1 << GENTITYNUM_BITS;
 const MAX_STRING_CHARS: usize = 1024;
 const BIG_INFO_STRING: usize = 8192;
 
-extern "C" {
-    fn Com_Printf(fmt: *const c_char, ...);
-    fn Com_Error(level: c_int, fmt: *const c_char, ...) -> !;
-}
+use crate::common::{Com_Error, Com_Printf};
 
 // Globals the C exports. oldsize is read by cl_net_chan.c.
 pub static mut oldsize: c_int = 0;

@@ -812,7 +812,6 @@ Returns a string (either a single ascii char, a K_* name, or a 0x11 hex string) 
 given keynum.
 ===================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Key_KeynumToString(keynum: c_int) -> *mut c_char {
     let mut kn: *const keyname_t;
     let i: c_int;
@@ -1012,7 +1011,6 @@ Key_WriteBindings
 Writes lines containing "bind key value"
 ============
 */
-#[no_mangle]
 pub unsafe extern "C" fn Key_WriteBindings(f: fileHandle_t) {
     let mut i: c_int;
 
@@ -1049,7 +1047,6 @@ pub unsafe extern "C" fn Key_Bindlist_f() {
 CL_InitKeyCommands
 ===================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_InitKeyCommands() {
     // register our functions
     Cmd_AddCommand(c!("bind"), Some(Key_Bind_f));
@@ -1121,7 +1118,6 @@ CL_KeyEvent
 Called by the system for both key up and key down events
 ===================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_KeyEvent(mut key: c_int, down: c_int, time: c_uint) {
     let kb: *mut c_char;
     let mut cmd: [c_char; 1024] = [0; 1024];
@@ -1318,7 +1314,6 @@ CL_CharEvent
 Normal keyboard characters, already shifted / capslocked / etc
 ===================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_CharEvent(key: c_int) {
     // the console key should never be used as a char
     if key == b'`' as c_int || key == b'~' as c_int {

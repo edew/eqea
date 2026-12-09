@@ -26,7 +26,6 @@ pub static mut stream: *mut SDL_AudioStream = null_mut();
 pub static mut dmapos: c_int = 0; // play position in the ring, in mono samples
 pub static mut dmasize: c_int = 0; // ring size in bytes
 
-#[no_mangle]
 pub unsafe extern "C" fn Snd_Memset(dest: *mut c_void, val: c_int, count: usize) {
     Com_Memset(dest, val, count);
 }
@@ -56,7 +55,6 @@ pub unsafe extern "C" fn SNDDMA_Callback(_userdata: *mut c_void, s: *mut SDL_Aud
     dmapos = pos / bytesPerSample;
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn SNDDMA_Init() -> c_int {
     let mut spec: SDL_AudioSpec;
     let mut samples: c_int;
@@ -119,7 +117,6 @@ pub unsafe extern "C" fn SNDDMA_Init() -> c_int {
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn SNDDMA_GetDMAPos() -> c_int {
     let pos: c_int;
 
@@ -129,7 +126,6 @@ pub unsafe extern "C" fn SNDDMA_GetDMAPos() -> c_int {
     pos
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn SNDDMA_Shutdown() {
     if !stream.is_null() {
         SDL_DestroyAudioStream(stream);
@@ -146,12 +142,10 @@ pub unsafe extern "C" fn SNDDMA_Shutdown() {
 
 /// SNDDMA_BeginPainting / SNDDMA_Submit bracket the mixer writing the ring;
 /// hold the stream lock so the callback doesn't read a half-painted chunk.
-#[no_mangle]
 pub unsafe extern "C" fn SNDDMA_BeginPainting() {
     SDL_LockAudioStream(stream);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn SNDDMA_Submit() {
     SDL_UnlockAudioStream(stream);
 }

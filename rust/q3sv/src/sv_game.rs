@@ -1024,7 +1024,6 @@ pub unsafe extern "C" fn SV_GameSystemCalls(args: *mut isize) -> isize {
 }
 
 /// Called every time a map changes
-#[no_mangle]
 pub unsafe extern "C" fn SV_ShutdownGameProgs() {
     if gvm.is_null() {
         return;
@@ -1089,7 +1088,6 @@ pub(crate) unsafe fn SV_InitGameProgs() {
 }
 
 /// See if the current console command is claimed by the game
-#[no_mangle]
 pub unsafe extern "C" fn SV_GameCommand() -> qboolean {
     if sv.state != SS_GAME {
         return qfalse;

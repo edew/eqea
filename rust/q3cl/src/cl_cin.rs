@@ -180,7 +180,6 @@ unsafe fn copy8(src: *const u8, dst: *mut u8, src_in_linbuf: bool) {
     (dst as *mut u64).write_unaligned(v);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CIN_CloseAllVideos() {
     for i in 0..MAX_VIDEO_HANDLES {
         if cinTable[i as usize].fileName[0] != 0 {
@@ -1031,7 +1030,6 @@ pub unsafe fn CIN_StopCinematic(handle: c_int) -> e_status {
 }
 
 /// SCR_RunCinematic: fetch and decompress the pending frame
-#[no_mangle]
 pub unsafe extern "C" fn CIN_RunCinematic(handle: c_int) -> e_status {
     // bk001204 - init
     let mut start: c_int;
@@ -1103,7 +1101,6 @@ pub unsafe extern "C" fn CIN_RunCinematic(handle: c_int) -> e_status {
 }
 
 /// CL_PlayCinematic
-#[no_mangle]
 pub unsafe extern "C" fn CIN_PlayCinematic(
     arg: *const c_char,
     x: c_int,
@@ -1379,7 +1376,6 @@ pub unsafe fn SCR_StopCinematic() {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CIN_UploadCinematic(handle: c_int) {
     if handle >= 0 && handle < MAX_VIDEO_HANDLES {
         let c = addr_of_mut!(cinTable[handle as usize]);

@@ -354,7 +354,6 @@ pub unsafe fn CL_KeyMove(cmd: *mut usercmd_t) {
 CL_MouseEvent
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_MouseEvent(dx: c_int, dy: c_int, _time: c_int) {
     if cls.keyCatchers & KEYCATCH_UI != 0 {
         VM_Call(uivm, UI_MOUSE_EVENT as c_int, dx, dy);
@@ -374,7 +373,6 @@ CL_JoystickEvent
 Joystick values stay set until changed
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_JoystickEvent(axis: c_int, value: c_int, _time: c_int) {
     if axis < 0 || axis >= MAX_JOYSTICK_AXIS as c_int {
         Com_Error(ERR_DROP as c_int, c!("CL_JoystickEvent: bad axis %i"), axis);

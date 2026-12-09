@@ -80,7 +80,6 @@ pub unsafe fn Sys_StringToSockaddr(s: *const c_char, sadr: *mut libc::sockaddr) 
 /// idnewt:28000
 /// 192.246.40.70
 /// 192.246.40.70:28000
-#[no_mangle]
 pub unsafe extern "C" fn Sys_StringToAdr(s: *const c_char, a: *mut netadr_t) -> c_int {
     let mut sadr: libc::sockaddr_in = std::mem::zeroed();
 
@@ -138,7 +137,6 @@ pub unsafe fn Sys_GetPacket(net_from: *mut netadr_t, net_message: *mut msg_t) ->
 
 //=============================================================================
 
-#[no_mangle]
 pub unsafe extern "C" fn Sys_SendPacket(length: c_int, data: *const c_void, mut to: netadr_t) {
     let ret: isize;
     let mut addr: libc::sockaddr_in = std::mem::zeroed();
@@ -174,7 +172,6 @@ pub unsafe extern "C" fn Sys_SendPacket(length: c_int, data: *const c_void, mut 
 //=============================================================================
 
 /// LAN clients will have their rate var ignored
-#[no_mangle]
 pub unsafe extern "C" fn Sys_IsLANAddress(adr: netadr_t) -> c_int {
     if adr.type_ == NA_LOOPBACK {
         return 1;
@@ -225,7 +222,6 @@ pub unsafe extern "C" fn Sys_IsLANAddress(adr: netadr_t) -> c_int {
     0
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Sys_ShowIP() {
     for i in 0..numIP.max(0) as usize {
         Com_Printf(
@@ -307,7 +303,6 @@ pub unsafe fn NET_OpenIP() {
     Com_Error(ERR_FATAL, c"Couldn't allocate IP port".as_ptr());
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn NET_Init() {
     noudp = Cvar_Get(c"net_noudp".as_ptr(), c"0".as_ptr(), 0);
     // open sockets
@@ -381,7 +376,6 @@ pub unsafe fn NET_IPSocket(net_interface: *mut c_char, port: c_int) -> c_int {
     newsocket
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn NET_Shutdown() {
     if ip_socket != 0 {
         libc::close(ip_socket);
@@ -395,7 +389,6 @@ pub unsafe fn NET_ErrorString() -> *mut c_char {
 }
 
 /// sleeps msec or until net socket is ready
-#[no_mangle]
 pub unsafe extern "C" fn NET_Sleep(msec: c_int) {
     let mut timeout: libc::timeval = std::mem::zeroed();
     let mut fdset: libc::fd_set = std::mem::zeroed();

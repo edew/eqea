@@ -163,7 +163,6 @@ unsafe fn IN_ShutdownJoystick() {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn IN_Init() {
     Com_Printf(c"\n------- Input Initialization -------\n".as_ptr());
     in_mouse = Cvar_Get(c"in_mouse".as_ptr(), c"1".as_ptr(), CVAR_ARCHIVE as c_int);
@@ -177,7 +176,6 @@ pub unsafe extern "C" fn IN_Init() {
     Com_Printf(c"------------------------------------\n".as_ptr());
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn IN_Shutdown() {
     IN_DeactivateMouse();
     IN_ShutdownJoystick();
@@ -185,7 +183,6 @@ pub unsafe extern "C" fn IN_Shutdown() {
 
 /// IN_Frame: grab the mouse in game, release it to the desktop when the
 /// console is down in a window, as the X11 code did.
-#[no_mangle]
 pub unsafe extern "C" fn IN_Frame() {
     let mut want: c_int;
 
@@ -287,7 +284,6 @@ pub unsafe fn IN_JoyAxis(axis: c_int, mut value: Sint16) {
 }
 
 /// Sys_SendKeyEvents: turn pending SDL events into Quake events.
-#[no_mangle]
 pub unsafe extern "C" fn Sys_SendKeyEvents() {
     let mut e: SDL_Event = std::mem::zeroed();
 

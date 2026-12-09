@@ -489,7 +489,6 @@ pub(crate) unsafe fn SV_ConnectionlessPacket(from: netadr_t, msg: *mut msg_t) {
 
 //============================================================================
 
-#[no_mangle]
 pub unsafe extern "C" fn SV_PacketEvent(from: netadr_t, msg: *mut msg_t) {
     // check for connectionless packet (0xffffffff) first
     if (*msg).cursize >= 4 && ((*msg).data as *const c_int).read_unaligned() == -1 {
@@ -659,7 +658,6 @@ pub(crate) unsafe fn SV_CheckPaused() -> c_int {
 
 /// Player movement occurs as a result of packet events, which
 /// happen before SV_Frame is called
-#[no_mangle]
 pub unsafe extern "C" fn SV_Frame(msec: c_int) {
     // the menu kills the server with this cvar
     if (*sv_killserver).integer != 0 {

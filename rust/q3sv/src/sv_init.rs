@@ -495,7 +495,6 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) {
 }
 
 /// Only called at main exe startup, not for each game
-#[no_mangle]
 pub unsafe extern "C" fn SV_Init() {
     SV_AddOperatorCommands();
 
@@ -581,7 +580,6 @@ pub(crate) unsafe fn SV_FinalMessage(message: *mut c_char) {
 
 /// Called when each game quits,
 /// before Sys_Quit or Sys_Error
-#[no_mangle]
 pub unsafe extern "C" fn SV_Shutdown(finalmsg: *mut c_char) {
     if com_sv_running.is_null() || (*com_sv_running).integer == 0 {
         return;

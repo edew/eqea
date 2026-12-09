@@ -403,7 +403,6 @@ pub static mut values: [graphsamp_t; 1024] = [graphsamp_t { value: 0.0, color: 0
 SCR_DebugGraph
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn SCR_DebugGraph(value: f32, color: c_int) {
     values[(current & 1023) as usize].value = value;
     values[(current & 1023) as usize].color = color;
@@ -415,7 +414,6 @@ pub unsafe extern "C" fn SCR_DebugGraph(value: f32, color: c_int) {
 SCR_DrawDebugGraph
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn SCR_DrawDebugGraph() {
     let mut a: c_int;
     let x: c_int;

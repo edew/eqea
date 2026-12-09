@@ -29,6 +29,7 @@ use crate::common::Z_Free;
 use q3shared::libc::strcmp;
 use crate::inflate::{inflate, inflate_end, inflate_init2, MAX_WBITS, Z_OK, Z_STREAM_END, Z_SYNC_FLUSH};
 use crate::sys::{file_in_zip_read_info_s, tm_unz, z_stream, unz_file_info, unz_file_info_internal, unz_global_info, unz_s};
+use crate::common::{Z_Malloc};
 
 pub const UNZ_OK: c_int = 0;
 pub const UNZ_END_OF_LIST_OF_FILE: c_int = -100;
@@ -55,7 +56,6 @@ const SEEK_END: c_int = 2;
 type File = c_void;
 
 extern "C" {
-    fn Z_Malloc(size: c_int) -> *mut c_void;
     fn fopen(path: *const c_char, mode: *const c_char) -> *mut File;
     fn fclose(f: *mut File) -> c_int;
     fn fread(ptr: *mut c_void, size: usize, n: usize, f: *mut File) -> usize;

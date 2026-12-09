@@ -398,7 +398,6 @@ All console printing must go through this in order to be logged to disk
 If no console is visible, the text will appear at the top of the game window
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_ConsolePrint(mut txt: *mut c_char) {
     let mut y: c_int;
     let mut c: c_int;

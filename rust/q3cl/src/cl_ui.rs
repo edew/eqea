@@ -1093,7 +1093,6 @@ pub unsafe extern "C" fn CL_UISystemCalls(args: *mut isize) -> isize {
 CL_ShutdownUI
 ====================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_ShutdownUI() {
     cls.keyCatchers &= !KEYCATCH_UI;
     cls.uiStarted = qfalse;
@@ -1143,7 +1142,6 @@ pub unsafe fn CL_InitUI() {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn UI_usesUniqueCDKey() -> c_int {
     if !uivm.is_null() {
         (VM_Call(uivm, UI_HASUNIQUECDKEY as c_int) == qtrue as isize) as c_int
@@ -1159,7 +1157,6 @@ UI_GameCommand
 See if the current console command is claimed by the ui
 ====================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_GameCommand() -> c_int {
     if uivm.is_null() {
         return QFALSE;

@@ -19,6 +19,10 @@ use q3shared::libc::*;
 use q3shared::q_shared::{va_ as va, Q_stricmp, Q_strncpyz};
 use crate::common::{Com_Error, Com_Filter, Com_Printf, CopyString, Z_Free, ERR_FATAL};
 use crate::sys::cvar_t;
+use crate::common::{S_Malloc, com_cl_running, com_sv_running};
+use crate::cvar::{Cvar_Command, Cvar_VariableString};
+use crate::files::{FS_FreeFile, FS_ReadFile};
+use q3shared::q_shared::{COM_DefaultExtension};
 
 /// A console command's function (xcommand_t).
 pub type XCommand = Option<unsafe extern "C" fn()>;
@@ -34,16 +38,6 @@ const EXEC_NOW: c_int = 0;
 const EXEC_INSERT: c_int = 1;
 const EXEC_APPEND: c_int = 2;
 
-extern "C" {
-    fn S_Malloc(size: c_int) -> *mut c_void;
-    fn COM_DefaultExtension(path: *mut c_char, max_size: c_int, extension: *const c_char);
-    fn FS_ReadFile(qpath: *const c_char, buffer: *mut *mut c_void) -> c_int;
-    fn FS_FreeFile(buffer: *mut c_void);
-    fn Cvar_Command() -> u32;
-    fn Cvar_VariableString(var_name: *const c_char) -> *mut c_char;
-    static mut com_cl_running: *mut cvar_t;
-    static mut com_sv_running: *mut cvar_t;
-}
 
 /// cmd_t in cmd.c.
 #[repr(C)]

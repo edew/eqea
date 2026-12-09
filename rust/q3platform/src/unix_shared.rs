@@ -37,7 +37,6 @@ pub static mut sys_timeBase: c_ulong = 0;
      (which would affect the wrap period) */
 pub static mut curtime: c_int = 0;
 
-#[no_mangle]
 pub unsafe extern "C" fn Sys_Milliseconds() -> c_int {
     let mut tp: libc::timeval = std::mem::zeroed();
 
@@ -61,14 +60,12 @@ pub unsafe extern "C" fn Sys_Milliseconds() -> c_int {
 /// snapvector.nasm, which did the same with fistp under x87 control word 0x037F.
 /// It must never truncate: the server and the client's movement prediction both
 /// snap with it, and they have to agree with each other and with 1.32.
-#[no_mangle]
 pub unsafe extern "C" fn Sys_SnapVector(v: *mut f32) {
     *v = lrintf(*v) as f32;
     *v.add(1) = lrintf(*v.add(1)) as f32;
     *v.add(2) = lrintf(*v.add(2)) as f32;
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Sys_Mkdir(path: *const c_char) {
     libc::mkdir(path, 0o777);
 }
@@ -143,7 +140,6 @@ pub unsafe fn Sys_ListFilteredFiles(
 
 /// bk001129 - in 1.17 this used to be
 /// char **Sys_ListFiles( const char *directory, const char *extension, int *numfiles, qboolean wantsubs )
-#[no_mangle]
 pub unsafe extern "C" fn Sys_ListFiles(
     directory: *const c_char,
     mut extension: *const c_char,
@@ -251,7 +247,6 @@ pub unsafe extern "C" fn Sys_ListFiles(
     listCopy
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Sys_FreeFileList(list: *mut *mut c_char) {
     if list.is_null() {
         return;
@@ -268,7 +263,6 @@ pub unsafe extern "C" fn Sys_FreeFileList(list: *mut *mut c_char) {
 
 static mut cwd: [c_char; MAX_OSPATH as usize] = [0; MAX_OSPATH as usize];
 
-#[no_mangle]
 pub unsafe extern "C" fn Sys_Cwd() -> *mut c_char {
     let cwd_ = addr_of_mut!(cwd) as *mut c_char;
 
@@ -278,18 +272,15 @@ pub unsafe extern "C" fn Sys_Cwd() -> *mut c_char {
     cwd_
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Sys_DefaultInstallPath() -> *mut c_char {
     // id's Sys_SetDefaultInstallPath, which nothing calls, could set another
     Sys_Cwd()
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Sys_SetDefaultHomePath(path: *const c_char) {
     Q_strncpyz(addr_of_mut!(homePath) as *mut c_char, path, MAX_OSPATH as c_int);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Sys_DefaultHomePath() -> *mut c_char {
     let home = addr_of_mut!(homePath) as *mut c_char;
 
@@ -316,10 +307,8 @@ pub unsafe extern "C" fn Sys_DefaultHomePath() -> *mut c_char {
 
 //============================================
 
-#[no_mangle]
 pub extern "C" fn Sys_ShowConsole(_visLevel: c_int, _quitOnClose: c_int) {}
 
-#[no_mangle]
 pub unsafe extern "C" fn Sys_GetCurrentUser() -> *mut c_char {
     let p = libc::getpwuid(libc::getuid());
     if p.is_null() {

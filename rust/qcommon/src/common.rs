@@ -41,6 +41,9 @@ use crate::files::*;
 use crate::host::{self, client, platform, server};
 use crate::msg::MSG_Init;
 use crate::sys::{cvar_t, field_t, h_dontcare, h_high, h_low, ha_pref, msg_t, netadr_t, qtime_t, sysEvent_t};
+use crate::msg::{MSG_ReportChangeVectors_f};
+use crate::net_chan::{NET_GetLoopPacket, Netchan_Init, NS_CLIENT, NS_SERVER};
+use crate::vm::{VM_Clear, VM_Init};
 
 type FileHandle = c_int;
 
@@ -75,8 +78,6 @@ const SE_JOYSTICK_AXIS: c_int = 4;
 const SE_CONSOLE: c_int = 5;
 const SE_PACKET: c_int = 6;
 
-const NS_CLIENT: c_int = 0;
-const NS_SERVER: c_int = 1;
 
 pub const MAXPRINTMSG: usize = 4096;
 const MAX_MSGLEN: usize = 16384;
@@ -125,12 +126,6 @@ const DEDICATED_CDKEY: [c_char; 34] = {
 
 extern "C" {
     // net_chan.c, net, vm.c
-    fn Netchan_Init(qport: c_int);
-    fn NET_GetLoopPacket(sock: c_int, net_from: *mut netadr_t, net_message: *mut msg_t) -> c_int;
-    fn VM_Init();
-    fn VM_Clear();
-
-    fn MSG_ReportChangeVectors_f();
     fn FS_Printf(f: FileHandle, fmt: *const c_char, ...);
 
     // libc
