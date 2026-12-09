@@ -3,7 +3,7 @@
 // (clientStatic_t, the key numbers) and the sound code (dma_t), from the
 // headers in code/, built as quake3 builds them (USE_SDL).
 fn main() {
-    let code = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../code");
+    let code = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../../code");
     for h in [
         "game/q_shared.h",
         "qcommon/qcommon.h",

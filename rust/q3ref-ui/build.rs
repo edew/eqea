@@ -56,7 +56,7 @@ fn copy_dir(from: &Path, to: &Path) {
 }
 
 fn oracle(out: &Path) -> PathBuf {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../..");
     let up = root.join("upstream");
     if !up.join("code/q3_ui/ui_main.c").exists() {
         panic!("upstream/ is missing: the C reference needs the submodule (git submodule update --init)");
@@ -92,7 +92,7 @@ fn oracle(out: &Path) -> PathBuf {
     // the nearest defined behaviour the port also takes, so the comparisons
     // can run past them (ub-patches/: q_shared.c's overlapping strcpy in
     // Info_RemoveKey, which glibc garbles, as rust/q3ref-game's)
-    let ub = Path::new(env!("CARGO_MANIFEST_DIR")).join("ub-patches");
+    let ub = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("ub-patches");
     println!("cargo:rerun-if-changed={}", ub.display());
     list.extend(patches(&ub));
     for p in &list {

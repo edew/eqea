@@ -54,7 +54,7 @@ fn patches(dir: &Path) -> Vec<PathBuf> {
 }
 
 fn oracle() -> PathBuf {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../..");
     let upstream = root.join("upstream/code");
     if !upstream.join("botlib/be_interface.c").exists() {
         panic!(
@@ -107,7 +107,7 @@ fn main() {
     b.include(code.join("botlib"))
         .include(code.join("game"))
         .flag("-include")
-        .flag(concat!(env!("CARGO_MANIFEST_DIR"), "/src/rename.h"))
+        .flag(&format!("{}/src/rename.h", std::env::var("CARGO_MANIFEST_DIR").unwrap()))
         .flag("-std=gnu90")
         .flag("-fsigned-char")
         .flag("-fwrapv")

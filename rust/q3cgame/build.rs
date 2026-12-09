@@ -23,7 +23,7 @@ fn main() {
     if mp {
         println!("cargo::rustc-cfg=missionpack");
     }
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../..");
     let cgame = root.join("code/cgame");
     let ui = root.join("code/ui");
     let mut files: Vec<std::path::PathBuf> = C_FILES.iter().map(|f| cgame.join(f)).collect();

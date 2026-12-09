@@ -64,7 +64,7 @@ fn patches(dir: &Path) -> Vec<PathBuf> {
 }
 
 fn oracle() -> (PathBuf, Vec<String>) {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../..");
     let upstream = root.join("upstream/code");
     if !upstream.join("client/cl_main.c").exists() {
         panic!(
@@ -117,7 +117,7 @@ fn main() {
     println!("cargo:rustc-env=Q3REF_CLIENT_ORACLE={}", code.display());
     println!("cargo:rustc-env=Q3REF_CLIENT_FILES={}", files.join(","));
 
-    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let here = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let mut b = cc::Build::new();
     b.include(code.join("client"))
         .include(code.join("game"))

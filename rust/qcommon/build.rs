@@ -12,7 +12,7 @@ fn main() {
         .map(|s| s.trim_end().to_string())
         .unwrap_or_else(|| "Jan  1 1970".to_string());
     println!("cargo:rustc-env=Q3_BUILD_DATE={date}");
-    let code = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../code");
+    let code = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../../code");
     for h in [
         "game/q_shared.h",
         "qcommon/qcommon.h",

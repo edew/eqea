@@ -64,7 +64,7 @@ fn headers(dir: &Path, rel: &str, out: &mut Vec<String>) {
 }
 
 fn oracle() -> PathBuf {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../..");
     let upstream = root.join("upstream/code");
     if !upstream.join("unix/unix_main.c").exists() {
         panic!(
@@ -123,7 +123,7 @@ fn build(code: &Path) -> cc::Build {
 
 fn main() {
     let code = oracle();
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let src = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("src");
     let sdl = std::env::var_os("CARGO_FEATURE_SDL").is_some();
 
     // quake3's unix_*.c and linux_*.c (USE_SDL), prefixed ref_

@@ -16,7 +16,7 @@ fn main() {
     println!("cargo:rustc-env=Q3_BUILD_DATE={}", now("+%b %e %Y", "Jan  1 1970"));
     println!("cargo:rustc-env=Q3_BUILD_TIME={}", now("+%H:%M:%S", "00:00:00"));
 
-    let code = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../code");
+    let code = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../../code");
     for h in ["game/q_shared.h", "qcommon/qcommon.h"] {
         println!("cargo:rerun-if-changed={}", code.join(h).display());
     }

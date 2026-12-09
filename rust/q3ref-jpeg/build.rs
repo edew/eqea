@@ -56,7 +56,7 @@ fn patches(dir: &Path) -> Vec<PathBuf> {
 }
 
 fn oracle() -> PathBuf {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../..");
     let upstream = root.join("upstream/code");
     if !upstream.join("jpeg-6/jdhuff.c").exists() {
         panic!(
@@ -101,7 +101,7 @@ fn oracle() -> PathBuf {
             panic!("{} does not apply to upstream/code", p.display());
         }
     }
-    let stub = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tr_local.h");
+    let stub = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("src/tr_local.h");
     std::fs::copy(&stub, out.join("code/renderer/tr_local.h")).unwrap();
     println!("cargo:rerun-if-changed=src/tr_local.h");
     out.join("code")
@@ -125,7 +125,7 @@ fn base(code: &Path) -> cc::Build {
 
 fn main() {
     let code = oracle();
-    let rename = concat!(env!("CARGO_MANIFEST_DIR"), "/src/rename.h");
+    let rename = &format!("{}/src/rename.h", std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let mut b = base(&code);
     b.flag("-include").flag(rename);
     for f in JPEG {

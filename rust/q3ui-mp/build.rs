@@ -13,7 +13,7 @@ fn main() {
     if C_FILES.is_empty() {
         return;
     }
-    let code = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../code/ui");
+    let code = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../../code/ui");
     let mut b = cc::Build::new();
     b.include(&code)
         .flag("-std=gnu90")

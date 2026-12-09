@@ -37,7 +37,7 @@ fn target(p: &Path) -> String {
 }
 
 fn oracle(out: &Path) -> PathBuf {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../..");
     let up = root.join("upstream");
     if !up.join("code/game/g_main.c").exists() {
         panic!("upstream/ is missing: the C reference needs the submodule (git submodule update --init)");
@@ -65,7 +65,7 @@ fn oracle(out: &Path) -> PathBuf {
     // Then the oracle's own fixes for undefined behaviour in id's C, each
     // the nearest defined behaviour the port also takes, so the
     // comparisons can run past them (see ub-patches/)
-    let ub = Path::new(env!("CARGO_MANIFEST_DIR")).join("ub-patches");
+    let ub = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("ub-patches");
     println!("cargo:rerun-if-changed={}", ub.display());
     list.extend(patches(&ub));
     for p in &list {

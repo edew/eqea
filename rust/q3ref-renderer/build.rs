@@ -68,7 +68,7 @@ fn headers(dir: &Path, rel: &str, out: &mut Vec<String>) {
 }
 
 fn oracle() -> PathBuf {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../..");
     let upstream = root.join("upstream/code");
     if !upstream.join("renderer/tr_init.c").exists() {
         panic!(
@@ -135,7 +135,7 @@ fn build(code: &Path) -> cc::Build {
 
 fn main() {
     let code = oracle();
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let src = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("src");
     println!("cargo:rustc-env=Q3REF_RENDERER_CODE={}", code.display());
 
     // the renderer, prefixed ref_

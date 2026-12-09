@@ -5,7 +5,7 @@
 // into OUT_DIR and patched with upstream-patches/: the changes this branch
 // made to those files (64-bit fixes, the files.c download fix...) before
 // they were ported. A patch that does not apply stops the build.
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 
 // Every file the reference compiles or includes, under upstream/code
@@ -52,7 +52,7 @@ const ORACLE: &[&str] = &[
 // Copy ORACLE from upstream/code into OUT_DIR/oracle/code and apply the
 // patches in order; returns OUT_DIR/oracle/code.
 fn oracle() -> PathBuf {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../..");
     let upstream = root.join("upstream/code");
     if !upstream.join("qcommon/qcommon.h").exists() {
         panic!(
@@ -118,7 +118,7 @@ fn main() {
         .include(code.join("qcommon"))
         .include(code.join("game"))
         .flag("-include")
-        .flag(concat!(env!("CARGO_MANIFEST_DIR"), "/src/rename.h"))
+        .flag(&format!("{}/src/rename.h", std::env::var("CARGO_MANIFEST_DIR").unwrap()))
         .flag("-std=gnu99")
         .flag("-fno-strict-aliasing")
         .flag("-w")
@@ -149,7 +149,7 @@ fn main() {
         .include(code.join("qcommon"))
         .include(code.join("game"))
         .flag("-include")
-        .flag(concat!(env!("CARGO_MANIFEST_DIR"), "/src/rename.h"))
+        .flag(&format!("{}/src/rename.h", std::env::var("CARGO_MANIFEST_DIR").unwrap()))
         .flag("-std=gnu99")
         .flag("-fno-strict-aliasing")
         .flag("-fwrapv")
@@ -177,9 +177,9 @@ fn main() {
     cref.include(&code)
         .include(code.join("qcommon"))
         .include(code.join("game"))
-        .include(concat!(env!("CARGO_MANIFEST_DIR"), "/src"))
+        .include(&format!("{}/src", std::env::var("CARGO_MANIFEST_DIR").unwrap()))
         .flag("-include")
-        .flag(concat!(env!("CARGO_MANIFEST_DIR"), "/src/crename.h"))
+        .flag(&format!("{}/src/crename.h", std::env::var("CARGO_MANIFEST_DIR").unwrap()))
         .flag("-std=gnu99")
         .flag("-fno-strict-aliasing")
         .flag("-fwrapv")
@@ -202,7 +202,7 @@ fn main() {
         .include(code.join("qcommon"))
         .include(code.join("game"))
         .flag("-include")
-        .flag(concat!(env!("CARGO_MANIFEST_DIR"), "/src/rename.h"))
+        .flag(&format!("{}/src/rename.h", std::env::var("CARGO_MANIFEST_DIR").unwrap()))
         .flag("-std=gnu99")
         .flag("-fno-strict-aliasing")
         .flag("-fwrapv")
@@ -217,7 +217,7 @@ fn main() {
     cc::Build::new()
         .include(code.join("qcommon"))
         .include(code.join("game"))
-        .include(concat!(env!("CARGO_MANIFEST_DIR"), "/src"))
+        .include(&format!("{}/src", std::env::var("CARGO_MANIFEST_DIR").unwrap()))
         .flag("-std=gnu99")
         .flag("-w")
         .file("src/shim_rust.c")
