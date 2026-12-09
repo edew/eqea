@@ -33,9 +33,8 @@ extern "C" {
     fn initstate(seed: u32, state: *mut c_char, n: usize) -> *mut c_char;
     fn setstate(state: *mut c_char) -> *mut c_char;
     fn random() -> std::ffi::c_long;
-    // q_shared.c and q_math.c, from q3ref (not renamed)
+    // q_shared.c and q_math.c: q3shared's, by their C names
     fn Info_SetValueForKey(s: *mut c_char, key: *const c_char, value: *const c_char);
-    fn Info_SetValueForKey_Big(s: *mut c_char, key: *const c_char, value: *const c_char);
     fn Info_ValueForKey(s: *const c_char, key: *const c_char) -> *mut c_char;
     fn Q_CleanStr(s: *mut c_char) -> *mut c_char;
     fn Q_stricmp(a: *const c_char, b: *const c_char) -> c_int;
@@ -761,7 +760,7 @@ impl Host {
                 let k = cstr(&v.name);
                 let s = cstr(&v.string);
                 if big {
-                    Info_SetValueForKey_Big(info.as_mut_ptr() as *mut c_char, k.as_ptr() as _, s.as_ptr() as _);
+                    q3shared::q_shared::Info_SetValueForKey_Big(info.as_mut_ptr() as *mut c_char, k.as_ptr() as _, s.as_ptr() as _);
                 } else {
                     Info_SetValueForKey(info.as_mut_ptr() as *mut c_char, k.as_ptr() as _, s.as_ptr() as _);
                 }

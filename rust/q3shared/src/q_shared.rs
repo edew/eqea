@@ -61,7 +61,6 @@ pub unsafe fn Q_IsColorString(p: *const c_char) -> bool {
     !p.is_null() && *p == Q_COLOR_ESCAPE && *p.add(1) != 0 && *p.add(1) != Q_COLOR_ESCAPE
 }
 
-#[no_mangle]
 pub extern "C" fn Com_Clamp(min: f32, max: f32, value: f32) -> f32 {
     if value < min {
         return min;
@@ -121,7 +120,6 @@ pub extern "C" fn ShortSwap(l: i16) -> i16 {
     ((b1 << 8) + b2) as i16
 }
 
-#[no_mangle]
 pub extern "C" fn LongSwap(l: c_int) -> c_int {
     let b1 = (l & 255) as u8 as c_int;
     let b2 = ((l >> 8) & 255) as u8 as c_int;
@@ -374,7 +372,6 @@ pub unsafe extern "C" fn COM_ParseExt(data_p: *mut *mut c_char, allowLineBreaks:
     tok
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn COM_MatchToken(buf_p: *mut *mut c_char, match_: *mut c_char) {
     let token = COM_Parse(buf_p);
     if strcmp(token, match_) != 0 {
@@ -417,7 +414,6 @@ pub unsafe extern "C" fn SkipRestOfLine(data: *mut *mut c_char) {
     *data = p;
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Parse1DMatrix(buf_p: *mut *mut c_char, x: c_int, m: *mut f32) {
     COM_MatchToken(buf_p, c!("(") as *mut c_char);
     for i in 0..x.max(0) as usize {
@@ -427,7 +423,6 @@ pub unsafe extern "C" fn Parse1DMatrix(buf_p: *mut *mut c_char, x: c_int, m: *mu
     COM_MatchToken(buf_p, c!(")") as *mut c_char);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Parse2DMatrix(buf_p: *mut *mut c_char, y: c_int, x: c_int, m: *mut f32) {
     COM_MatchToken(buf_p, c!("(") as *mut c_char);
     for i in 0..y.max(0) {
@@ -438,22 +433,18 @@ pub unsafe extern "C" fn Parse2DMatrix(buf_p: *mut *mut c_char, y: c_int, x: c_i
 
 // ---- library replacement functions ---------------------------------------
 
-#[no_mangle]
 pub extern "C" fn Q_isprint(c: c_int) -> c_int {
     (0x20..=0x7E).contains(&c) as c_int
 }
 
-#[no_mangle]
 pub extern "C" fn Q_islower(c: c_int) -> c_int {
     (b'a' as c_int..=b'z' as c_int).contains(&c) as c_int
 }
 
-#[no_mangle]
 pub extern "C" fn Q_isupper(c: c_int) -> c_int {
     (b'A' as c_int..=b'Z' as c_int).contains(&c) as c_int
 }
 
-#[no_mangle]
 pub extern "C" fn Q_isalpha(c: c_int) -> c_int {
     (Q_islower(c) != 0 || Q_isupper(c) != 0) as c_int
 }
@@ -572,7 +563,6 @@ pub unsafe extern "C" fn Q_strlwr(s1: *mut c_char) -> *mut c_char {
     s1
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Q_strupr(s1: *mut c_char) -> *mut c_char {
     let mut s = s1;
     while *s != 0 {
@@ -801,19 +791,16 @@ unsafe fn info_remove_key(mut s: *mut c_char, key: *const c_char, max: usize, na
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Info_RemoveKey(s: *mut c_char, key: *const c_char) {
     info_remove_key(s, key, MAX_INFO_STRING, c!("Info_RemoveKey"));
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Info_RemoveKey_Big(s: *mut c_char, key: *const c_char) {
     info_remove_key(s, key, BIG_INFO_STRING, c!("Info_RemoveKey_Big"));
 }
 
 /// Some characters are illegal in info strings because they can mess up
 /// the server's parsing
-#[no_mangle]
 pub unsafe extern "C" fn Info_Validate(s: *const c_char) -> qboolean {
     if !strchr(s, b'"' as c_int).is_null() {
         return qfalse;
@@ -869,7 +856,6 @@ pub unsafe extern "C" fn Info_SetValueForKey(s: *mut c_char, key: *const c_char,
 }
 
 /// Changes or adds a key/value pair
-#[no_mangle]
 pub unsafe extern "C" fn Info_SetValueForKey_Big(s: *mut c_char, key: *const c_char, value: *const c_char) {
     let mut newi = [0 as c_char; BIG_INFO_STRING];
     if strlen(s) >= BIG_INFO_STRING {

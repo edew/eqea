@@ -3,6 +3,11 @@
 //! C: variadic entry points (`variadic`), C's float-to-int conversion and
 //! libc's string calls.
 //!
+//! One copy for the engine and the game modules linked into it. A function
+//! or global keeps its C name (`#[no_mangle]`) only where C calls it by
+//! name: the C oracles (rust/q3ref*) the tests link; everything else is
+//! reached by Rust path.
+//!
 //! Part of the GPL Quake III Arena source port: GNU General Public License,
 //! version 2 or later. The C it replaces is Copyright (C) 1999-2005 Id
 //! Software, Inc.

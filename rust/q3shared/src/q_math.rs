@@ -23,16 +23,11 @@ pub const NUMVERTEXNORMALS: usize = q3types::NUMVERTEXNORMALS as usize;
 
 #[no_mangle]
 pub static mut vec3_origin: vec3_t = [0.0, 0.0, 0.0];
-#[no_mangle]
 pub static mut axisDefault: [vec3_t; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
 
-#[no_mangle]
 pub static mut colorBlack: vec4_t = [0.0, 0.0, 0.0, 1.0];
-#[no_mangle]
 pub static mut colorRed: vec4_t = [1.0, 0.0, 0.0, 1.0];
-#[no_mangle]
 pub static mut colorWhite: vec4_t = [1.0, 1.0, 1.0, 1.0];
-#[no_mangle]
 pub static mut colorMdGrey: vec4_t = [0.5, 0.5, 0.5, 1.0];
 
 #[no_mangle]
@@ -48,7 +43,6 @@ pub static mut g_color_table: [vec4_t; 8] = [
 ];
 
 #[rustfmt::skip]
-#[no_mangle]
 pub static mut bytedirs: [vec3_t; NUMVERTEXNORMALS] = [
 [-0.525731, 0.000000, 0.850651], [-0.442863, 0.238856, 0.864188],
 [-0.295242, 0.000000, 0.955423], [-0.309017, 0.500000, 0.809017],
@@ -164,18 +158,15 @@ unsafe fn v3m<'a>(p: *mut f32) -> &'a mut vec3_t {
 
 // ---- q_math.c --------------------------------------------------------------
 
-#[no_mangle]
 pub unsafe extern "C" fn Q_rand(seed: *mut c_int) -> c_int {
     *seed = 69069i32.wrapping_mul(*seed).wrapping_add(1);
     *seed
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Q_random(seed: *mut c_int) -> f32 {
     (Q_rand(seed) & 0xffff) as f32 / 0x10000 as f32
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Q_crandom(seed: *mut c_int) -> f32 {
     (2.0 * (Q_random(seed) as f64 - 0.5)) as f32
 }
@@ -192,7 +183,6 @@ pub extern "C" fn ClampChar(i: c_int) -> i8 {
 }
 
 /// this isn't a real cheap function to call!
-#[no_mangle]
 pub unsafe extern "C" fn DirToByte(dir: *mut f32) -> c_int {
     if dir.is_null() {
         return 0;
@@ -211,7 +201,6 @@ pub unsafe extern "C" fn DirToByte(dir: *mut f32) -> c_int {
     best
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ByteToDir(b: c_int, dir: *mut f32) {
     if b < 0 || b >= NUMVERTEXNORMALS as c_int {
         *v3m(dir) = *addr_of!(vec3_origin);
@@ -299,7 +288,6 @@ pub unsafe extern "C" fn RotatePointAroundVector(dst: *mut f32, dir: *const f32,
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn RotateAroundDirection(axis: *mut vec3_t, yaw: f32) {
     // create an arbitrary axis[1]
     PerpendicularVector((*axis.add(1)).as_mut_ptr(), (*axis).as_ptr());
@@ -350,7 +338,6 @@ pub unsafe extern "C" fn vectoangles(value1: *const f32, angles: *mut f32) {
     a[ROLL] = 0.0;
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn AnglesToAxis(angles: *const f32, axis: *mut vec3_t) {
     let mut right = [0.0f32; 3];
     // angle vectors returns "right" instead of "y axis"
@@ -372,7 +359,6 @@ pub unsafe extern "C" fn AxisCopy(in_: *const vec3_t, out: *mut vec3_t) {
     *out.add(2) = *in_.add(2);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ProjectPointOnPlane(dst: *mut f32, p: *const f32, normal: *const f32) {
     let (p, normal) = (*v3(p), *v3(normal));
     let mut inv_denom = dot(&normal, &normal);
@@ -435,7 +421,6 @@ pub extern "C" fn Q_fabs(f: f32) -> f32 {
     f32::from_bits(f.to_bits() & 0x7FFF_FFFF)
 }
 
-#[no_mangle]
 pub extern "C" fn LerpAngle(from: f32, mut to: f32, frac: f32) -> f32 {
     if to - from > 180.0 {
         to -= 360.0;
@@ -447,7 +432,6 @@ pub extern "C" fn LerpAngle(from: f32, mut to: f32, frac: f32) -> f32 {
 }
 
 /// Always returns a value from -180 to 180
-#[no_mangle]
 pub extern "C" fn AngleSubtract(a1: f32, a2: f32) -> f32 {
     let mut a = a1 - a2;
     while a > 180.0 {
@@ -459,25 +443,21 @@ pub extern "C" fn AngleSubtract(a1: f32, a2: f32) -> f32 {
     a
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn AnglesSubtract(v1: *const f32, v2: *const f32, v3_: *mut f32) {
     let (a, b) = (*v3(v1), *v3(v2));
     *v3m(v3_) = [AngleSubtract(a[0], b[0]), AngleSubtract(a[1], b[1]), AngleSubtract(a[2], b[2])];
 }
 
-#[no_mangle]
 pub extern "C" fn AngleMod(a: f32) -> f32 {
     ((360.0 / 65536.0) * (c_dtoi(a as f64 * (65536.0 / 360.0)) & 65535) as f64) as f32
 }
 
 /// returns angle normalized to the range [0 <= angle < 360]
-#[no_mangle]
 pub extern "C" fn AngleNormalize360(angle: f32) -> f32 {
     ((360.0 / 65536.0) * (c_dtoi(angle as f64 * (65536.0 / 360.0)) & 65535) as f64) as f32
 }
 
 /// returns angle normalized to the range [-180 < angle <= 180]
-#[no_mangle]
 pub extern "C" fn AngleNormalize180(angle: f32) -> f32 {
     let mut angle = AngleNormalize360(angle);
     if angle as f64 > 180.0 {
@@ -487,7 +467,6 @@ pub extern "C" fn AngleNormalize180(angle: f32) -> f32 {
 }
 
 /// returns the normalized delta from angle1 to angle2
-#[no_mangle]
 pub extern "C" fn AngleDelta(angle1: f32, angle2: f32) -> f32 {
     AngleNormalize180(angle1 - angle2)
 }
