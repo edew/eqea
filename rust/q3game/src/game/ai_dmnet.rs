@@ -11,7 +11,7 @@
 //! air goals, and clearing proximity mines and kamikaze bodies on the path.
 //!
 //! Found in the C:
-//! (The oracle's ub-patches 07 in rust/q3ref-game/ub-patches make
+//! (The oracle's ub-patches 07 and 11 in rust/q3ref-game/ub-patches make
 //! id's C do what the port does at the undefined reads and writes below.)
 //! - BotDumpNodeSwitches hands each recorded switch to BotAI_Print as the
 //!   format; the text holds the bot's name and the node strings, so a '%'
@@ -35,6 +35,14 @@
 //!   BotNearbyGoal (as the long term goal of trap_BotChooseNBGItem),
 //!   trap_BotMoveToGoal and trap_BotMovementViewTarget (botlib reads none
 //!   of them there). Here every local starts zeroed.
+//! - The nodes' moveresult (AINode_Seek_ActivateEntity, Seek_NBG,
+//!   Seek_LTG, Battle_Chase, Battle_Retreat, Battle_NBG) is uninitialised
+//!   in the C, and trap_BotMoveToGoal does not always set movedir: when
+//!   trap_BotMovementViewTarget then finds no target the C turns the bot
+//!   to vectoangles(moveresult.movedir) of stack leftovers (the bot
+//!   lockstep met it in AINode_Seek_NBG: the C's view angles changed from
+//!   run to run). Here moveresult starts zeroed (ub-patch 11).
+//!   (This may change after the gameplay comparison with the 1.32 QVM.)
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.

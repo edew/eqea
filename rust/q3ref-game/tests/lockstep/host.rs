@@ -32,6 +32,7 @@ extern "C" {
     fn lrintf(x: f32) -> i64;
     fn initstate(seed: u32, state: *mut c_char, n: usize) -> *mut c_char;
     fn setstate(state: *mut c_char) -> *mut c_char;
+    fn random() -> std::ffi::c_long;
     // q_shared.c and q_math.c, from q3ref (not renamed)
     fn Info_SetValueForKey(s: *mut c_char, key: *const c_char, value: *const c_char);
     fn Info_SetValueForKey_Big(s: *mut c_char, key: *const c_char, value: *const c_char);
@@ -51,6 +52,17 @@ pub const MAX_CLIENTS: usize = 64;
 pub const MAX_INFO_STRING: usize = 1024;
 pub const BIG_INFO_STRING: usize = 8192;
 pub const MAX_STRING_CHARS: usize = 1024;
+pub const MAX_RELIABLE_COMMANDS: usize = 64;
+pub const MAX_SNAPSHOT_ENTITIES: usize = 1024;
+pub const MAX_MSGLEN: usize = 16384;
+pub const SVF_NOCLIENT: i32 = 0x1;
+pub const SVF_BOT: i32 = 0x8;
+pub const SVF_BROADCAST: i32 = 0x20;
+pub const SVF_PORTAL: i32 = 0x40;
+pub const SVF_SINGLECLIENT: i32 = 0x100;
+pub const SVF_NOSERVERINFO: i32 = 0x200;
+pub const SVF_NOTSINGLECLIENT: i32 = 0x800;
+pub const SVF_CLIENTMASK: i32 = 0x2;
 
 pub const CVAR_ARCHIVE: i32 = 1;
 pub const CVAR_USERINFO: i32 = 2;
@@ -244,6 +256,30 @@ pub enum A {
     /// usercmd_t, vmCvar_t, qtime_t, a file's bytes ...)
     Bytes(&'static str, Vec<u8>),
     List(Vec<i32>),
+    /// a struct a call wrote, with the bytes it changed: the bytes neither
+    /// side's call changed are the module's own (an out-struct the module
+    /// did not initialise, a field the botlib does not set)
+    Out(&'static str, Written),
+}
+
+/// Bytes and which of them a call changed. Equal when the bytes either
+/// side changed are equal.
+#[derive(Clone, Debug)]
+pub struct Written(pub Vec<u8>, pub Vec<bool>);
+
+impl PartialEq for Written {
+    fn eq(&self, o: &Written) -> bool {
+        self.0.len() == o.0.len() && (0..self.0.len()).all(|j| (!self.1[j] && !o.1[j]) || self.0[j] == o.0[j])
+    }
+}
+
+impl Written {
+    /// Both sides' bytes, the ones neither changed zeroed.
+    pub fn masked(a: &Written, b: &Written) -> (Vec<u8>, Vec<u8>) {
+        let keep = |j: usize| a.1.get(j).copied().unwrap_or(true) || b.1.get(j).copied().unwrap_or(true);
+        let m = |w: &Written| w.0.iter().enumerate().map(|(j, &x)| if keep(j) { x } else { 0 }).collect::<Vec<u8>>();
+        (m(a), m(b))
+    }
 }
 
 impl A {
@@ -262,6 +298,7 @@ impl A {
                 f32::from_bits(v[2])
             ),
             A::Bytes(t, b) => format!("{t}[{} bytes]", b.len()),
+            A::Out(t, w) => format!("{t}[{} bytes, {} written]", w.0.len(), w.1.iter().filter(|&&x| x).count()),
             A::List(l) => format!("{l:?}"),
         }
     }
@@ -357,8 +394,18 @@ pub struct Client {
     pub ip: Vec<u8>,
     pub zombie_since: i32,
     pub ping: i32,
+    /// netchan.remoteAddress.type == NA_BOT (until the slot is taken by a
+    /// new connection, as in the engine)
     pub bot: bool,
     pub server_cmds: u32,
+    /// the reliable command queue (SV_AddServerCommand): only bots read
+    /// theirs (SV_BotGetConsoleMessage); a scripted client acknowledges
+    /// everything it is sent while connected
+    pub rel_seq: i32,
+    pub rel_ack: i32,
+    pub rel_cmds: Vec<Vec<u8>>,
+    /// the entity numbers of the last snapshot built for a bot
+    pub snap: Vec<i32>,
 }
 
 impl Default for Client {
@@ -374,6 +421,10 @@ impl Default for Client {
             ping: 999,
             bot: false,
             server_cmds: 0,
+            rel_seq: 0,
+            rel_ack: 0,
+            rel_cmds: vec![Vec::new(); MAX_RELIABLE_COMMANDS],
+            snap: Vec::new(),
         }
     }
 }
@@ -386,11 +437,12 @@ pub struct SvEnt {
     pub last_cluster: i32,
     pub areanum: i32,
     pub areanum2: i32,
+    pub snapshot_counter: i32,
 }
 
 impl Default for SvEnt {
     fn default() -> Self {
-        SvEnt { sector: -1, num_clusters: 0, clusternums: [0; 16], last_cluster: 0, areanum: 0, areanum2: 0 }
+        SvEnt { sector: -1, num_clusters: 0, clusternums: [0; 16], last_cluster: 0, areanum: 0, areanum2: 0, snapshot_counter: 0 }
     }
 }
 
@@ -497,6 +549,26 @@ pub struct Host {
     pub counts: Counts,
     pub mapname: Vec<u8>,
     pub random_seed: i32,
+    /// CM_LoadMap's checksum of the map (sv_mapChecksum)
+    pub map_checksum: i32,
+    /// this host's copy of the botlib (sv_bot.c's botlib_export)
+    pub botlib_export: *mut g::botlib_export_s,
+    pub botlib_import: Box<g::botlib_import_s>,
+    pub botlib_handle: *mut c_void,
+    /// the botlib's zone memory (BotImport_GetMemory)
+    pub zone: std::collections::HashSet<usize>,
+    /// cmd.c's cmd_wait
+    pub cmd_wait: i32,
+    /// sv_bot.c's bot_enable, latched at SV_InitGameProgs
+    pub bot_enable: bool,
+    /// sv_bot.c's debugpolygons (bot_maxdebugpolys of them): in use or not
+    pub debug_polys: Vec<bool>,
+    /// the botlib's zone and hunk memory (BotImport_GetMemory, _HunkAlloc)
+    pub hunk: Vec<*mut c_void>,
+    /// Hunk_SetMark done (the end of SV_SpawnServer): a botlib hunk
+    /// allocation then is an error
+    pub hunk_mark: bool,
+    pub snapshot_counter: i32,
 }
 
 impl Host {
@@ -538,6 +610,17 @@ impl Host {
             counts: Counts::default(),
             mapname: Vec::new(),
             random_seed: 0,
+            map_checksum: 0,
+            botlib_export: null_mut(),
+            botlib_import: Box::new(unsafe { std::mem::zeroed() }),
+            botlib_handle: null_mut(),
+            zone: std::collections::HashSet::new(),
+            cmd_wait: 0,
+            bot_enable: false,
+            debug_polys: Vec::new(),
+            hunk: Vec::new(),
+            hunk_mark: false,
+            snapshot_counter: 0,
         });
         unsafe {
             initstate(1, h.rand_state.as_mut_ptr() as *mut c_char, 256);
@@ -734,11 +817,50 @@ impl Host {
         A::Ptr(self.part.name_of(a).unwrap_or_else(|| "(not in a data object)".to_string()))
     }
 
+    /// The bytes at a, before a call that writes them (for written()).
+    unsafe fn snap(&self, a: isize, n: usize) -> Vec<u8> {
+        if a == 0 {
+            return Vec::new();
+        }
+        std::slice::from_raw_parts(self.m(a), n).to_vec()
+    }
+
+    /// A struct a call wrote: its bytes (as bytes() has them) and which of
+    /// them the call changed.
+    unsafe fn written(&self, a: isize, n: usize, what: &'static str, before: &[u8]) -> A {
+        let A::Bytes(_, v) = self.bytes(a, n, what) else {
+            return A::Null;
+        };
+        let raw = std::slice::from_raw_parts(self.m(a), n);
+        let changed = (0..n).map(|j| before.get(j) != Some(&raw[j])).collect();
+        A::Out(what, Written(v, changed))
+    }
+
     unsafe fn bytes(&self, a: isize, n: usize, what: &'static str) -> A {
         if a == 0 {
             return A::Null;
         }
-        A::Bytes(what, std::slice::from_raw_parts(self.m(a), n).to_vec())
+        let mut v = std::slice::from_raw_parts(self.m(a), n).to_vec();
+        if what == "bot_consolemessage_s" && n == std::mem::size_of::<g::bot_consolemessage_s>() {
+            // its prev and next: the botlib's own heap pointers (each host
+            // has its own botlib), which BotNextConsoleMessage copies out
+            let o = std::mem::offset_of!(g::bot_consolemessage_s, prev);
+            v[o..o + 16].fill(0);
+        }
+        if what == "bot_match_s" && n == std::mem::size_of::<g::bot_match_s>() {
+            // a variable's padding, and its length when it is unset
+            // (offset -1: BotMatchVariable reads no length), are the
+            // module's leftovers
+            let o = std::mem::offset_of!(g::bot_match_s, variables);
+            for i in 0..8 {
+                let p = o + i * 8;
+                v[p + 1..p + 4].fill(0);
+                if v[p] == 0xff {
+                    v[p + 4..p + 8].fill(0);
+                }
+            }
+        }
+        A::Bytes(what, v)
     }
 
     /// The engine's SV_GentityNum: a pointer here to entity n.
@@ -1074,19 +1196,23 @@ impl Host {
                 ret = 0;
             }
             17 => {
-                // G_SEND_SERVER_COMMAND
+                // G_SEND_SERVER_COMMAND: SV_GameSendServerCommand
                 rargs.push(A::I(ai(1)));
                 rargs.push(self.str_arg(a(2)));
+                args_now!();
                 let n = ai(1);
                 self.counts.server_cmds += 1;
+                let text = read_cstr(self.m(a(2)));
                 if n == -1 {
                     for c in self.clients.iter_mut() {
                         if c.state >= CState::Connected {
                             c.server_cmds += 1;
                         }
                     }
+                    self.send_server_command(None, &text);
                 } else if n >= 0 && (n as usize) < self.maxclients() {
                     self.clients[n as usize].server_cmds += 1;
+                    self.send_server_command(Some(n as usize), &text);
                 }
                 ret = 0;
             }
@@ -1292,12 +1418,14 @@ impl Host {
                     as isize;
             }
             34 => {
-                self.counts.botlib += 1;
-                ret = -1;
+                // G_BOT_ALLOCATE_CLIENT
+                ret = self.bot_allocate_client() as isize;
             }
             35 => {
+                // G_BOT_FREE_CLIENT
                 rargs.push(A::I(ai(1)));
-                self.counts.botlib += 1;
+                args_now!();
+                self.bot_free_client(ai(1));
                 ret = 0;
             }
             36 => {
@@ -1333,16 +1461,29 @@ impl Host {
                     self.m(a(3)) as *mut c_char,
                     ai(4),
                 );
-                out.push(self.bytes(a(3), ai(4).max(0) as usize, "file list"));
+                // what it wrote: r names, each with its NUL (the rest of
+                // the buffer is the module's own, often uninitialised)
+                let mut len = 0usize;
+                let p = self.m(a(3));
+                for _ in 0..r.max(0) {
+                    while *p.add(len) != 0 {
+                        len += 1;
+                    }
+                    len += 1;
+                }
+                out.push(self.bytes(a(3), len.min(ai(4).max(0) as usize), "file list"));
                 ret = r as isize;
             }
             39 => {
+                // G_DEBUG_POLYGON_CREATE: BotImport_DebugPolygonCreate
                 rargs.push(A::I(ai(1)));
                 rargs.push(A::I(ai(2)));
-                ret = 0;
+                ret = self.debug_polygon_create() as isize;
             }
             40 => {
+                // G_DEBUG_POLYGON_DELETE
                 rargs.push(A::I(ai(1)));
+                self.debug_polygon_delete(ai(1));
                 ret = 0;
             }
             41 => {
@@ -1382,19 +1523,66 @@ impl Host {
             100..=113 => {
                 ret = self.vm_trap(num, args, &mut rargs, &mut out);
             }
-            n if n >= 200 => {
-                // botlib: not supported here (the cases run with bot_enable 0):
-                // the arguments the call passes, pointers by what they point at
-                match botlib_calls().get(&n) {
-                    Some((_, ptrs)) => {
-                        for (i, &p) in ptrs.iter().enumerate() {
-                            rargs.push(if p { self.ptr_arg(a(i + 1)) } else { A::I(ai(i + 1)) });
-                        }
-                    }
-                    None => self.note(format!("unknown botlib call {n}")),
-                }
+            200 => {
+                // BOTLIB_SETUP: SV_BotLibSetup
                 self.counts.botlib += 1;
+                ret = if !self.bot_enable {
+                    0
+                } else if self.botlib_export.is_null() {
+                    self.note("Error: SV_BotLibSetup without SV_BotInitBotLib".into());
+                    -1
+                } else {
+                    ((*self.botlib_export).BotLibSetup.unwrap())() as isize
+                };
+            }
+            201 => {
+                // BOTLIB_SHUTDOWN: SV_BotLibShutdown
+                self.counts.botlib += 1;
+                ret = if self.botlib_export.is_null() { -1 } else { ((*self.botlib_export).BotLibShutdown.unwrap())() as isize };
+            }
+            209 => {
+                // BOTLIB_GET_SNAPSHOT_ENTITY
+                rargs.push(A::I(ai(1)));
+                rargs.push(A::I(ai(2)));
+                self.counts.botlib += 1;
+                ret = self.bot_get_snapshot_entity(ai(1), ai(2)) as isize;
+            }
+            210 => {
+                // BOTLIB_GET_CONSOLE_MESSAGE
+                rargs.push(A::I(ai(1)));
+                rargs.push(A::I(ai(3)));
+                args_now!();
+                self.counts.botlib += 1;
+                ret = self.bot_get_console_message(ai(1), self.m(a(2)), ai(3)) as isize;
+                if ret != 0 {
+                    out.push(self.str_arg(a(2)));
+                }
+            }
+            211 => {
+                // BOTLIB_USER_COMMAND: SV_ClientThink
+                rargs.push(A::I(ai(1)));
+                rargs.push(self.bytes(a(2), std::mem::size_of::<g::usercmd_t>(), "usercmd_t"));
+                args_now!();
+                self.counts.botlib += 1;
+                let i = ai(1);
+                if i < 0 || i as usize >= MAX_CLIENTS {
+                    self.error(format!("SV_ClientThink: bad client {i}"));
+                }
+                self.clients[i as usize].last_usercmd = *(self.m(a(2)) as *const g::usercmd_t);
+                if self.clients[i as usize].state == CState::Active {
+                    self.vm_call(GAME_CLIENT_THINK, &[i]);
+                }
                 ret = 0;
+            }
+            n if n >= 200 => {
+                self.counts.botlib += 1;
+                match self.botlib_export_call(n, args, idx, &mut rargs, &mut out) {
+                    Some(r) => ret = r,
+                    None => {
+                        args_now!();
+                        self.error(format!("Bad game system trap: {n}"));
+                    }
+                }
             }
             n => {
                 args_now!();
@@ -1450,7 +1638,51 @@ impl Host {
         if index < 0 || index >= MAX_CONFIGSTRINGS as i32 {
             self.error(format!("SV_SetConfigstring: bad index {index}\n"));
         }
+        // don't bother broadcasting an update if no change
+        if self.configstrings[index as usize] == val {
+            return;
+        }
         self.configstrings[index as usize] = val.to_vec();
+        // send it to all the clients if we aren't
+        // spawning a new server
+        if !self.loading || self.restarting {
+            let max_chunk = MAX_STRING_CHARS - 24;
+            for i in 0..self.maxclients() {
+                if self.clients[i].state < CState::Primed {
+                    continue;
+                }
+                // do not always send server info to all clients
+                if index == 0 && self.clients[i].gentity && self.gentity_size != 0 && (*self.gentity(i as i32)).r.svFlags & SVF_NOSERVERINFO != 0 {
+                    continue;
+                }
+                if val.len() >= max_chunk {
+                    let mut sent = 0usize;
+                    let mut remaining = val.len() as isize;
+                    while remaining > 0 {
+                        let cmd = if sent == 0 {
+                            "bcs0"
+                        } else if remaining < max_chunk as isize {
+                            "bcs2"
+                        } else {
+                            "bcs1"
+                        };
+                        let end = (sent + max_chunk - 1).min(val.len());
+                        let mut m = format!("{cmd} {index} \"").into_bytes();
+                        m.extend_from_slice(&val[sent..end]);
+                        m.extend_from_slice(b"\"\n");
+                        self.send_server_command(Some(i), &m);
+                        sent += max_chunk - 1;
+                        remaining -= max_chunk as isize - 1;
+                    }
+                } else {
+                    // standard cs, just send it
+                    let mut m = format!("cs {index} \"").into_bytes();
+                    m.extend_from_slice(val);
+                    m.extend_from_slice(b"\"\n");
+                    self.send_server_command(Some(i), &m);
+                }
+            }
+        }
     }
 
     /// SV_SetUserinfo
@@ -1841,9 +2073,30 @@ impl Host {
         }
         self.counts.drops += 1;
         self.note(format!("drop client {i}: {}", String::from_utf8_lossy(reason)));
+        // tell everyone why they got dropped
+        let mut m = b"print \"".to_vec();
+        m.extend_from_slice(&self.clients[i].name);
+        m.extend_from_slice(b"^7 ");
+        m.extend_from_slice(reason);
+        m.extend_from_slice(b"\n\"");
+        self.send_server_command(None, &m);
         self.clients[i].state = CState::Zombie;
         self.clients[i].zombie_since = self.svs_time;
+        // call the prog function for removing a client
+        // this will remove the body, among other things
         self.vm_call(GAME_CLIENT_DISCONNECT, &[i as i32]);
+        if self.ended.is_some() {
+            return;
+        }
+        // add the disconnect command
+        let mut m = b"disconnect \"".to_vec();
+        m.extend_from_slice(reason);
+        m.push(b'"');
+        self.send_server_command(Some(i), &m);
+        if self.clients[i].bot {
+            self.bot_free_client(i as i32);
+        }
+        // nuke user info
         self.set_userinfo(i, b"");
     }
 
@@ -1877,6 +2130,12 @@ impl Host {
             if guard > 1000 {
                 self.note("Cbuf_Execute: too many commands".into());
                 self.cbuf.clear();
+                break;
+            }
+            if self.cmd_wait > 0 {
+                // skip out while text still remains in buffer, leaving it
+                // for next frame
+                self.cmd_wait -= 1;
                 break;
             }
             let text = self.cbuf.clone();
@@ -1922,11 +2181,39 @@ impl Host {
                 }
             }
             b"kick" => {
+                // SV_Kick_f
                 if argv.len() == 2 {
-                    if let Some(c) = self.player_by_name(&argv[1]) {
-                        self.drop_client(c, b"was kicked");
+                    match self.player_by_name(&argv[1]) {
+                        Some(c) => self.drop_client(c, b"was kicked"),
+                        None => {
+                            let all = lower(&argv[1]) == b"all";
+                            if all || lower(&argv[1]) == b"allbots" {
+                                for c in 0..self.maxclients() {
+                                    if self.clients[c].state == CState::Free {
+                                        continue;
+                                    }
+                                    if !all && !self.clients[c].bot {
+                                        continue;
+                                    }
+                                    self.drop_client(c, b"was kicked");
+                                }
+                            }
+                        }
                     }
                 }
+            }
+            b"say" => {
+                // SV_ConSay_f (a dedicated server's)
+                if argv.len() >= 2 {
+                    let mut m = b"chat \"console: ".to_vec();
+                    m.extend_from_slice(&argv[1..].join(&b' '));
+                    m.extend_from_slice(b"\n\"");
+                    self.send_server_command(None, &m);
+                }
+            }
+            b"wait" => {
+                // Cmd_Wait_f
+                self.cmd_wait = if argv.len() == 2 { c_atoi(&argv[1]) } else { 1 };
             }
             b"clientkick" => {
                 if argv.len() == 2 {
@@ -1950,8 +2237,8 @@ impl Host {
                     }
                 }
             }
-            b"map" | b"devmap" | b"spmap" | b"spdevmap" | b"addbot" | b"exec" | b"wait" | b"echo" => {
-                // not done here: changing the map, bots, files
+            b"map" | b"devmap" | b"spmap" | b"spdevmap" | b"exec" | b"echo" => {
+                // not done here: changing the map, files
                 self.note(format!("not executed: {}", String::from_utf8_lossy(text)));
             }
             _ => {
@@ -2029,6 +2316,11 @@ impl Host {
                 continue;
             }
             let bot = self.clients[i].bot as i32;
+            // add the map_restart command
+            self.add_server_command(i, b"map_restart\n");
+            if self.clients[i].state < CState::Connected {
+                continue;
+            }
             let r = self.vm_call(GAME_CLIENT_CONNECT, &[i as i32, 0, bot]);
             if let Some(Ev::Ret(A::S(denied))) = self.events.last().cloned() {
                 self.drop_client(i, &denied);
@@ -2083,6 +2375,10 @@ impl Host {
             self.vm_call(GAME_SHUTDOWN, &[0]);
         }
         self.note(format!("spawn server {}", String::from_utf8_lossy(map)));
+        // Hunk_Clear: the botlib's hunk memory goes
+        self.hunk_clear();
+        let s = format!("{}", self.map_checksum);
+        self.cvar_set("sv_mapChecksum", &s);
         self.cvar_set("nextmap", "map_restart 0");
         for c in self.configstrings.iter_mut() {
             c.clear();
@@ -2105,6 +2401,8 @@ impl Host {
         self.loading = true;
         self.running = true;
         self.part.fresh();
+        // SV_InitGameProgs: bot_enable is latched here
+        self.bot_enable = self.cvar_int(b"bot_enable") != 0;
         self.init_game_vm(0);
         // (and SV_BoundMaxClients clears sv_maxclients->modified: else
         // every map_restart would start the map again the slow way)
@@ -2118,6 +2416,7 @@ impl Host {
                 return;
             }
             self.vm_call(GAME_RUN_FRAME, &[self.svs_time]);
+            self.bot_frame(self.svs_time);
             self.svs_time += 100;
         }
         for i in 0..self.maxclients() {
@@ -2125,12 +2424,17 @@ impl Host {
                 return;
             }
             if self.clients[i].state >= CState::Connected {
-                let bot = self.clients[i].bot as i32;
-                self.vm_call(GAME_CLIENT_CONNECT, &[i as i32, 0, bot]);
+                let bot = self.clients[i].bot;
+                self.vm_call(GAME_CLIENT_CONNECT, &[i as i32, 0, bot as i32]);
                 if let Some(Ev::Ret(A::S(denied))) = self.events.last().cloned() {
                     self.drop_client(i, &denied);
-                } else {
+                } else if !bot {
                     self.clients[i].state = CState::Connected;
+                } else {
+                    self.clients[i].state = CState::Active;
+                    (*self.gentity(i as i32)).s.number = i as i32;
+                    self.clients[i].gentity = true;
+                    self.vm_call(GAME_CLIENT_BEGIN, &[i as i32]);
                 }
             }
         }
@@ -2138,6 +2442,7 @@ impl Host {
             return;
         }
         self.vm_call(GAME_RUN_FRAME, &[self.svs_time]);
+        self.bot_frame(self.svs_time);
         self.svs_time += 100;
         let sys = self.info_string(CVAR_SYSTEMINFO, true);
         self.modified_flags &= !CVAR_SYSTEMINFO;
@@ -2146,6 +2451,8 @@ impl Host {
         self.set_configstring(0, &si);
         self.modified_flags &= !CVAR_SERVERINFO;
         self.loading = false;
+        // Hunk_SetMark
+        self.hunk_mark = true;
     }
 
     /// SV_DirectConnect, from the point a slot is chosen. Returns the
@@ -2294,14 +2601,21 @@ impl Host {
         }
         // SV_CalcPings
         for i in 0..self.maxclients() {
-            let c = &mut self.clients[i];
-            if c.state != CState::Active || !c.gentity {
-                c.ping = 999;
+            if self.clients[i].state != CState::Active || !self.clients[i].gentity {
+                self.clients[i].ping = 999;
                 continue;
             }
-            c.ping = 30 + 7 * i as i32;
-            let p = c.ping;
+            if self.is_bot_entity(i) {
+                self.clients[i].ping = 0;
+                continue;
+            }
+            let p = 30 + 7 * i as i32;
+            self.clients[i].ping = p;
             (*self.game_client(i as i32)).ping = p;
+        }
+        self.bot_frame(self.svs_time);
+        if self.ended.is_some() {
+            return;
         }
         self.svs_time = self.svs_time.wrapping_add(msec);
         self.vm_call(GAME_RUN_FRAME, &[self.svs_time]);
@@ -2310,6 +2624,10 @@ impl Host {
             if c.state == CState::Zombie && self.svs_time - c.zombie_since > 2000 {
                 c.state = CState::Free;
             }
+        }
+        // SV_SendClientMessages: the bots' snapshots
+        if self.ended.is_none() {
+            self.bot_snapshots();
         }
     }
 
@@ -2377,3 +2695,17 @@ pub fn drain_shim_output() -> Vec<u8> {
     buf.truncate(n.max(0) as usize);
     buf
 }
+
+include!("bots.rs");
+
+impl Host {
+    /// Records a syscall's arguments now (before a call that may call
+    /// into the module again, or longjmp out).
+    unsafe fn set_sys_args(&mut self, idx: usize, rargs: &mut Vec<A>) {
+        if let Ev::Sys(r) = &mut self.events[idx] {
+            r.args = std::mem::take(rargs);
+        }
+    }
+}
+
+include!("botlib.rs");

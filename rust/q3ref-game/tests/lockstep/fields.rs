@@ -16,6 +16,17 @@ pub mod base {
     pub type byte = c_uchar;
     pub type qboolean = c_int;
     pub type fileHandle_t = c_int;
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct pc_token_s {
+        pub type_: c_int,
+        pub subtype: c_int,
+        pub intvalue: c_int,
+        pub floatvalue: f32,
+        pub string: [c_char; 1024usize],
+    }
+    pub type pc_token_t = pc_token_s;
+    pub type fsMode_t = c_int;
     pub type cvarHandle_t = c_int;
     #[repr(C)]
     #[derive(Copy, Clone)]
@@ -466,23 +477,1232 @@ pub mod base {
         pub bodyQueIndex: c_int,
         pub bodyQue: [*mut gentity_t; 8usize],
     }
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct bot_settings_s {
+        pub characterfile: [c_char; 144usize],
+        pub skill: f32,
+        pub team: [c_char; 144usize],
+    }
+    pub type bot_settings_t = bot_settings_s;
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct bot_input_s {
+        pub thinktime: f32,
+        pub dir: vec3_t,
+        pub speed: f32,
+        pub viewangles: vec3_t,
+        pub actionflags: c_int,
+        pub weapon: c_int,
+    }
+    pub type bot_input_t = bot_input_s;
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct bsp_surface_s {
+        pub name: [c_char; 16usize],
+        pub flags: c_int,
+        pub value: c_int,
+    }
+    pub type bsp_surface_t = bsp_surface_s;
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct bsp_trace_s {
+        pub allsolid: qboolean,
+        pub startsolid: qboolean,
+        pub fraction: f32,
+        pub endpos: vec3_t,
+        pub plane: cplane_t,
+        pub exp_dist: f32,
+        pub sidenum: c_int,
+        pub surface: bsp_surface_t,
+        pub contents: c_int,
+        pub ent: c_int,
+    }
+    pub type bsp_trace_t = bsp_trace_s;
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct bot_entitystate_s {
+        pub type_: c_int,
+        pub flags: c_int,
+        pub origin: vec3_t,
+        pub angles: vec3_t,
+        pub old_origin: vec3_t,
+        pub mins: vec3_t,
+        pub maxs: vec3_t,
+        pub groundent: c_int,
+        pub solid: c_int,
+        pub modelindex: c_int,
+        pub modelindex2: c_int,
+        pub frame: c_int,
+        pub event: c_int,
+        pub eventParm: c_int,
+        pub powerups: c_int,
+        pub weapon: c_int,
+        pub legsAnim: c_int,
+        pub torsoAnim: c_int,
+    }
+    pub type bot_entitystate_t = bot_entitystate_s;
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct botlib_import_s {
+        pub Print: Option<
+            unsafe extern "C" fn(type_: c_int, fmt: *mut c_char, ...),
+        >,
+        pub Trace: Option<
+            unsafe extern "C" fn(
+                trace: *mut bsp_trace_t,
+                start: *mut vec_t,
+                mins: *mut vec_t,
+                maxs: *mut vec_t,
+                end: *mut vec_t,
+                passent: c_int,
+                contentmask: c_int,
+            ),
+        >,
+        pub EntityTrace: Option<
+            unsafe extern "C" fn(
+                trace: *mut bsp_trace_t,
+                start: *mut vec_t,
+                mins: *mut vec_t,
+                maxs: *mut vec_t,
+                end: *mut vec_t,
+                entnum: c_int,
+                contentmask: c_int,
+            ),
+        >,
+        pub PointContents:
+            Option<unsafe extern "C" fn(point: *mut vec_t) -> c_int>,
+        pub inPVS: Option<
+            unsafe extern "C" fn(p1: *mut vec_t, p2: *mut vec_t) -> c_int,
+        >,
+        pub BSPEntityData: Option<unsafe extern "C" fn() -> *mut c_char>,
+        pub BSPModelMinsMaxsOrigin: Option<
+            unsafe extern "C" fn(
+                modelnum: c_int,
+                angles: *mut vec_t,
+                mins: *mut vec_t,
+                maxs: *mut vec_t,
+                origin: *mut vec_t,
+            ),
+        >,
+        pub BotClientCommand: Option<
+            unsafe extern "C" fn(client: c_int, command: *mut c_char),
+        >,
+        pub GetMemory: Option<
+            unsafe extern "C" fn(size: c_int) -> *mut c_void,
+        >,
+        pub FreeMemory: Option<unsafe extern "C" fn(ptr: *mut c_void)>,
+        pub AvailableMemory: Option<unsafe extern "C" fn() -> c_int>,
+        pub HunkAlloc: Option<
+            unsafe extern "C" fn(size: c_int) -> *mut c_void,
+        >,
+        pub FS_FOpenFile: Option<
+            unsafe extern "C" fn(
+                qpath: *const c_char,
+                file: *mut fileHandle_t,
+                mode: fsMode_t,
+            ) -> c_int,
+        >,
+        pub FS_Read: Option<
+            unsafe extern "C" fn(
+                buffer: *mut c_void,
+                len: c_int,
+                f: fileHandle_t,
+            ) -> c_int,
+        >,
+        pub FS_Write: Option<
+            unsafe extern "C" fn(
+                buffer: *const c_void,
+                len: c_int,
+                f: fileHandle_t,
+            ) -> c_int,
+        >,
+        pub FS_FCloseFile: Option<unsafe extern "C" fn(f: fileHandle_t)>,
+        pub FS_Seek: Option<
+            unsafe extern "C" fn(
+                f: fileHandle_t,
+                offset: c_long,
+                origin: c_int,
+            ) -> c_int,
+        >,
+        pub DebugLineCreate: Option<unsafe extern "C" fn() -> c_int>,
+        pub DebugLineDelete: Option<unsafe extern "C" fn(line: c_int)>,
+        pub DebugLineShow: Option<
+            unsafe extern "C" fn(
+                line: c_int,
+                start: *mut vec_t,
+                end: *mut vec_t,
+                color: c_int,
+            ),
+        >,
+        pub DebugPolygonCreate: Option<
+            unsafe extern "C" fn(
+                color: c_int,
+                numPoints: c_int,
+                points: *mut vec3_t,
+            ) -> c_int,
+        >,
+        pub DebugPolygonDelete: Option<unsafe extern "C" fn(id: c_int)>,
+    }
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct aas_export_s {
+        pub AAS_EntityInfo: Option<
+            unsafe extern "C" fn(entnum: c_int, info: *mut aas_entityinfo_s),
+        >,
+        pub AAS_Initialized: Option<unsafe extern "C" fn() -> c_int>,
+        pub AAS_PresenceTypeBoundingBox: Option<
+            unsafe extern "C" fn(presencetype: c_int, mins: *mut vec_t, maxs: *mut vec_t),
+        >,
+        pub AAS_Time: Option<unsafe extern "C" fn() -> f32>,
+        pub AAS_PointAreaNum:
+            Option<unsafe extern "C" fn(point: *mut vec_t) -> c_int>,
+        pub AAS_PointReachabilityAreaIndex:
+            Option<unsafe extern "C" fn(point: *mut vec_t) -> c_int>,
+        pub AAS_TraceAreas: Option<
+            unsafe extern "C" fn(
+                start: *mut vec_t,
+                end: *mut vec_t,
+                areas: *mut c_int,
+                points: *mut vec3_t,
+                maxareas: c_int,
+            ) -> c_int,
+        >,
+        pub AAS_BBoxAreas: Option<
+            unsafe extern "C" fn(
+                absmins: *mut vec_t,
+                absmaxs: *mut vec_t,
+                areas: *mut c_int,
+                maxareas: c_int,
+            ) -> c_int,
+        >,
+        pub AAS_AreaInfo: Option<
+            unsafe extern "C" fn(
+                areanum: c_int,
+                info: *mut aas_areainfo_s,
+            ) -> c_int,
+        >,
+        pub AAS_PointContents:
+            Option<unsafe extern "C" fn(point: *mut vec_t) -> c_int>,
+        pub AAS_NextBSPEntity:
+            Option<unsafe extern "C" fn(ent: c_int) -> c_int>,
+        pub AAS_ValueForBSPEpairKey: Option<
+            unsafe extern "C" fn(
+                ent: c_int,
+                key: *mut c_char,
+                value: *mut c_char,
+                size: c_int,
+            ) -> c_int,
+        >,
+        pub AAS_VectorForBSPEpairKey: Option<
+            unsafe extern "C" fn(
+                ent: c_int,
+                key: *mut c_char,
+                v: *mut vec_t,
+            ) -> c_int,
+        >,
+        pub AAS_FloatForBSPEpairKey: Option<
+            unsafe extern "C" fn(
+                ent: c_int,
+                key: *mut c_char,
+                value: *mut f32,
+            ) -> c_int,
+        >,
+        pub AAS_IntForBSPEpairKey: Option<
+            unsafe extern "C" fn(
+                ent: c_int,
+                key: *mut c_char,
+                value: *mut c_int,
+            ) -> c_int,
+        >,
+        pub AAS_AreaReachability:
+            Option<unsafe extern "C" fn(areanum: c_int) -> c_int>,
+        pub AAS_AreaTravelTimeToGoalArea: Option<
+            unsafe extern "C" fn(
+                areanum: c_int,
+                origin: *mut vec_t,
+                goalareanum: c_int,
+                travelflags: c_int,
+            ) -> c_int,
+        >,
+        pub AAS_EnableRoutingArea: Option<
+            unsafe extern "C" fn(
+                areanum: c_int,
+                enable: c_int,
+            ) -> c_int,
+        >,
+        pub AAS_PredictRoute: Option<
+            unsafe extern "C" fn(
+                route: *mut aas_predictroute_s,
+                areanum: c_int,
+                origin: *mut vec_t,
+                goalareanum: c_int,
+                travelflags: c_int,
+                maxareas: c_int,
+                maxtime: c_int,
+                stopevent: c_int,
+                stopcontents: c_int,
+                stoptfl: c_int,
+                stopareanum: c_int,
+            ) -> c_int,
+        >,
+        pub AAS_AlternativeRouteGoals: Option<
+            unsafe extern "C" fn(
+                start: *mut vec_t,
+                startareanum: c_int,
+                goal: *mut vec_t,
+                goalareanum: c_int,
+                travelflags: c_int,
+                altroutegoals: *mut aas_altroutegoal_s,
+                maxaltroutegoals: c_int,
+                type_: c_int,
+            ) -> c_int,
+        >,
+        pub AAS_Swimming:
+            Option<unsafe extern "C" fn(origin: *mut vec_t) -> c_int>,
+        pub AAS_PredictClientMovement: Option<
+            unsafe extern "C" fn(
+                move_: *mut aas_clientmove_s,
+                entnum: c_int,
+                origin: *mut vec_t,
+                presencetype: c_int,
+                onground: c_int,
+                velocity: *mut vec_t,
+                cmdmove: *mut vec_t,
+                cmdframes: c_int,
+                maxframes: c_int,
+                frametime: f32,
+                stopevent: c_int,
+                stopareanum: c_int,
+                visualize: c_int,
+            ) -> c_int,
+        >,
+    }
+    pub type aas_export_t = aas_export_s;
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct ea_export_s {
+        pub EA_Command: Option<
+            unsafe extern "C" fn(client: c_int, command: *mut c_char),
+        >,
+        pub EA_Say: Option<
+            unsafe extern "C" fn(client: c_int, str_: *mut c_char),
+        >,
+        pub EA_SayTeam: Option<
+            unsafe extern "C" fn(client: c_int, str_: *mut c_char),
+        >,
+        pub EA_Action: Option<
+            unsafe extern "C" fn(client: c_int, action: c_int),
+        >,
+        pub EA_Gesture: Option<unsafe extern "C" fn(client: c_int)>,
+        pub EA_Talk: Option<unsafe extern "C" fn(client: c_int)>,
+        pub EA_Attack: Option<unsafe extern "C" fn(client: c_int)>,
+        pub EA_Use: Option<unsafe extern "C" fn(client: c_int)>,
+        pub EA_Respawn: Option<unsafe extern "C" fn(client: c_int)>,
+        pub EA_MoveUp: Option<unsafe extern "C" fn(client: c_int)>,
+        pub EA_MoveDown: Option<unsafe extern "C" fn(client: c_int)>,
+        pub EA_MoveForward: Option<unsafe extern "C" fn(client: c_int)>,
+        pub EA_MoveBack: Option<unsafe extern "C" fn(client: c_int)>,
+        pub EA_MoveLeft: Option<unsafe extern "C" fn(client: c_int)>,
+        pub EA_MoveRight: Option<unsafe extern "C" fn(client: c_int)>,
+        pub EA_Crouch: Option<unsafe extern "C" fn(client: c_int)>,
+        pub EA_SelectWeapon: Option<
+            unsafe extern "C" fn(client: c_int, weapon: c_int),
+        >,
+        pub EA_Jump: Option<unsafe extern "C" fn(client: c_int)>,
+        pub EA_DelayedJump: Option<unsafe extern "C" fn(client: c_int)>,
+        pub EA_Move: Option<
+            unsafe extern "C" fn(client: c_int, dir: *mut vec_t, speed: f32),
+        >,
+        pub EA_View: Option<
+            unsafe extern "C" fn(client: c_int, viewangles: *mut vec_t),
+        >,
+        pub EA_EndRegular:
+            Option<unsafe extern "C" fn(client: c_int, thinktime: f32)>,
+        pub EA_GetInput: Option<
+            unsafe extern "C" fn(client: c_int, thinktime: f32, input: *mut bot_input_t),
+        >,
+        pub EA_ResetInput: Option<unsafe extern "C" fn(client: c_int)>,
+    }
+    pub type ea_export_t = ea_export_s;
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct ai_export_s {
+        pub BotLoadCharacter: Option<
+            unsafe extern "C" fn(charfile: *mut c_char, skill: f32) -> c_int,
+        >,
+        pub BotFreeCharacter: Option<unsafe extern "C" fn(character: c_int)>,
+        pub Characteristic_Float: Option<
+            unsafe extern "C" fn(character: c_int, index: c_int) -> f32,
+        >,
+        pub Characteristic_BFloat: Option<
+            unsafe extern "C" fn(
+                character: c_int,
+                index: c_int,
+                min: f32,
+                max: f32,
+            ) -> f32,
+        >,
+        pub Characteristic_Integer: Option<
+            unsafe extern "C" fn(
+                character: c_int,
+                index: c_int,
+            ) -> c_int,
+        >,
+        pub Characteristic_BInteger: Option<
+            unsafe extern "C" fn(
+                character: c_int,
+                index: c_int,
+                min: c_int,
+                max: c_int,
+            ) -> c_int,
+        >,
+        pub Characteristic_String: Option<
+            unsafe extern "C" fn(
+                character: c_int,
+                index: c_int,
+                buf: *mut c_char,
+                size: c_int,
+            ),
+        >,
+        pub BotAllocChatState: Option<unsafe extern "C" fn() -> c_int>,
+        pub BotFreeChatState: Option<unsafe extern "C" fn(handle: c_int)>,
+        pub BotQueueConsoleMessage: Option<
+            unsafe extern "C" fn(
+                chatstate: c_int,
+                type_: c_int,
+                message: *mut c_char,
+            ),
+        >,
+        pub BotRemoveConsoleMessage: Option<
+            unsafe extern "C" fn(chatstate: c_int, handle: c_int),
+        >,
+        pub BotNextConsoleMessage: Option<
+            unsafe extern "C" fn(
+                chatstate: c_int,
+                cm: *mut bot_consolemessage_s,
+            ) -> c_int,
+        >,
+        pub BotNumConsoleMessages: Option<
+            unsafe extern "C" fn(chatstate: c_int) -> c_int,
+        >,
+        pub BotInitialChat: Option<
+            unsafe extern "C" fn(
+                chatstate: c_int,
+                type_: *mut c_char,
+                mcontext: c_int,
+                var0: *mut c_char,
+                var1: *mut c_char,
+                var2: *mut c_char,
+                var3: *mut c_char,
+                var4: *mut c_char,
+                var5: *mut c_char,
+                var6: *mut c_char,
+                var7: *mut c_char,
+            ),
+        >,
+        pub BotNumInitialChats: Option<
+            unsafe extern "C" fn(
+                chatstate: c_int,
+                type_: *mut c_char,
+            ) -> c_int,
+        >,
+        pub BotReplyChat: Option<
+            unsafe extern "C" fn(
+                chatstate: c_int,
+                message: *mut c_char,
+                mcontext: c_int,
+                vcontext: c_int,
+                var0: *mut c_char,
+                var1: *mut c_char,
+                var2: *mut c_char,
+                var3: *mut c_char,
+                var4: *mut c_char,
+                var5: *mut c_char,
+                var6: *mut c_char,
+                var7: *mut c_char,
+            ) -> c_int,
+        >,
+        pub BotChatLength: Option<
+            unsafe extern "C" fn(chatstate: c_int) -> c_int,
+        >,
+        pub BotEnterChat: Option<
+            unsafe extern "C" fn(
+                chatstate: c_int,
+                client: c_int,
+                sendto: c_int,
+            ),
+        >,
+        pub BotGetChatMessage: Option<
+            unsafe extern "C" fn(
+                chatstate: c_int,
+                buf: *mut c_char,
+                size: c_int,
+            ),
+        >,
+        pub StringContains: Option<
+            unsafe extern "C" fn(
+                str1: *mut c_char,
+                str2: *mut c_char,
+                casesensitive: c_int,
+            ) -> c_int,
+        >,
+        pub BotFindMatch: Option<
+            unsafe extern "C" fn(
+                str_: *mut c_char,
+                match_: *mut bot_match_s,
+                context: c_ulong,
+            ) -> c_int,
+        >,
+        pub BotMatchVariable: Option<
+            unsafe extern "C" fn(
+                match_: *mut bot_match_s,
+                variable: c_int,
+                buf: *mut c_char,
+                size: c_int,
+            ),
+        >,
+        pub UnifyWhiteSpaces:
+            Option<unsafe extern "C" fn(string: *mut c_char)>,
+        pub BotReplaceSynonyms: Option<
+            unsafe extern "C" fn(string: *mut c_char, context: c_ulong),
+        >,
+        pub BotLoadChatFile: Option<
+            unsafe extern "C" fn(
+                chatstate: c_int,
+                chatfile: *mut c_char,
+                chatname: *mut c_char,
+            ) -> c_int,
+        >,
+        pub BotSetChatGender: Option<
+            unsafe extern "C" fn(chatstate: c_int, gender: c_int),
+        >,
+        pub BotSetChatName: Option<
+            unsafe extern "C" fn(
+                chatstate: c_int,
+                name: *mut c_char,
+                client: c_int,
+            ),
+        >,
+        pub BotResetGoalState: Option<unsafe extern "C" fn(goalstate: c_int)>,
+        pub BotResetAvoidGoals:
+            Option<unsafe extern "C" fn(goalstate: c_int)>,
+        pub BotRemoveFromAvoidGoals: Option<
+            unsafe extern "C" fn(goalstate: c_int, number: c_int),
+        >,
+        pub BotPushGoal: Option<
+            unsafe extern "C" fn(goalstate: c_int, goal: *mut bot_goal_s),
+        >,
+        pub BotPopGoal: Option<unsafe extern "C" fn(goalstate: c_int)>,
+        pub BotEmptyGoalStack: Option<unsafe extern "C" fn(goalstate: c_int)>,
+        pub BotDumpAvoidGoals: Option<unsafe extern "C" fn(goalstate: c_int)>,
+        pub BotDumpGoalStack: Option<unsafe extern "C" fn(goalstate: c_int)>,
+        pub BotGoalName: Option<
+            unsafe extern "C" fn(
+                number: c_int,
+                name: *mut c_char,
+                size: c_int,
+            ),
+        >,
+        pub BotGetTopGoal: Option<
+            unsafe extern "C" fn(
+                goalstate: c_int,
+                goal: *mut bot_goal_s,
+            ) -> c_int,
+        >,
+        pub BotGetSecondGoal: Option<
+            unsafe extern "C" fn(
+                goalstate: c_int,
+                goal: *mut bot_goal_s,
+            ) -> c_int,
+        >,
+        pub BotChooseLTGItem: Option<
+            unsafe extern "C" fn(
+                goalstate: c_int,
+                origin: *mut vec_t,
+                inventory: *mut c_int,
+                travelflags: c_int,
+            ) -> c_int,
+        >,
+        pub BotChooseNBGItem: Option<
+            unsafe extern "C" fn(
+                goalstate: c_int,
+                origin: *mut vec_t,
+                inventory: *mut c_int,
+                travelflags: c_int,
+                ltg: *mut bot_goal_s,
+                maxtime: f32,
+            ) -> c_int,
+        >,
+        pub BotTouchingGoal: Option<
+            unsafe extern "C" fn(origin: *mut vec_t, goal: *mut bot_goal_s) -> c_int,
+        >,
+        pub BotItemGoalInVisButNotVisible: Option<
+            unsafe extern "C" fn(
+                viewer: c_int,
+                eye: *mut vec_t,
+                viewangles: *mut vec_t,
+                goal: *mut bot_goal_s,
+            ) -> c_int,
+        >,
+        pub BotGetLevelItemGoal: Option<
+            unsafe extern "C" fn(
+                index: c_int,
+                classname: *mut c_char,
+                goal: *mut bot_goal_s,
+            ) -> c_int,
+        >,
+        pub BotGetNextCampSpotGoal: Option<
+            unsafe extern "C" fn(num: c_int, goal: *mut bot_goal_s) -> c_int,
+        >,
+        pub BotGetMapLocationGoal: Option<
+            unsafe extern "C" fn(
+                name: *mut c_char,
+                goal: *mut bot_goal_s,
+            ) -> c_int,
+        >,
+        pub BotAvoidGoalTime: Option<
+            unsafe extern "C" fn(goalstate: c_int, number: c_int) -> f32,
+        >,
+        pub BotSetAvoidGoalTime: Option<
+            unsafe extern "C" fn(goalstate: c_int, number: c_int, avoidtime: f32),
+        >,
+        pub BotInitLevelItems: Option<unsafe extern "C" fn()>,
+        pub BotUpdateEntityItems: Option<unsafe extern "C" fn()>,
+        pub BotLoadItemWeights: Option<
+            unsafe extern "C" fn(
+                goalstate: c_int,
+                filename: *mut c_char,
+            ) -> c_int,
+        >,
+        pub BotFreeItemWeights:
+            Option<unsafe extern "C" fn(goalstate: c_int)>,
+        pub BotInterbreedGoalFuzzyLogic: Option<
+            unsafe extern "C" fn(
+                parent1: c_int,
+                parent2: c_int,
+                child: c_int,
+            ),
+        >,
+        pub BotSaveGoalFuzzyLogic: Option<
+            unsafe extern "C" fn(goalstate: c_int, filename: *mut c_char),
+        >,
+        pub BotMutateGoalFuzzyLogic:
+            Option<unsafe extern "C" fn(goalstate: c_int, range: f32)>,
+        pub BotAllocGoalState:
+            Option<unsafe extern "C" fn(client: c_int) -> c_int>,
+        pub BotFreeGoalState: Option<unsafe extern "C" fn(handle: c_int)>,
+        pub BotResetMoveState: Option<unsafe extern "C" fn(movestate: c_int)>,
+        pub BotMoveToGoal: Option<
+            unsafe extern "C" fn(
+                result: *mut bot_moveresult_s,
+                movestate: c_int,
+                goal: *mut bot_goal_s,
+                travelflags: c_int,
+            ),
+        >,
+        pub BotMoveInDirection: Option<
+            unsafe extern "C" fn(
+                movestate: c_int,
+                dir: *mut vec_t,
+                speed: f32,
+                type_: c_int,
+            ) -> c_int,
+        >,
+        pub BotResetAvoidReach:
+            Option<unsafe extern "C" fn(movestate: c_int)>,
+        pub BotResetLastAvoidReach:
+            Option<unsafe extern "C" fn(movestate: c_int)>,
+        pub BotReachabilityArea: Option<
+            unsafe extern "C" fn(origin: *mut vec_t, testground: c_int) -> c_int,
+        >,
+        pub BotMovementViewTarget: Option<
+            unsafe extern "C" fn(
+                movestate: c_int,
+                goal: *mut bot_goal_s,
+                travelflags: c_int,
+                lookahead: f32,
+                target: *mut vec_t,
+            ) -> c_int,
+        >,
+        pub BotPredictVisiblePosition: Option<
+            unsafe extern "C" fn(
+                origin: *mut vec_t,
+                areanum: c_int,
+                goal: *mut bot_goal_s,
+                travelflags: c_int,
+                target: *mut vec_t,
+            ) -> c_int,
+        >,
+        pub BotAllocMoveState: Option<unsafe extern "C" fn() -> c_int>,
+        pub BotFreeMoveState: Option<unsafe extern "C" fn(handle: c_int)>,
+        pub BotInitMoveState: Option<
+            unsafe extern "C" fn(handle: c_int, initmove: *mut bot_initmove_s),
+        >,
+        pub BotAddAvoidSpot: Option<
+            unsafe extern "C" fn(
+                movestate: c_int,
+                origin: *mut vec_t,
+                radius: f32,
+                type_: c_int,
+            ),
+        >,
+        pub BotChooseBestFightWeapon: Option<
+            unsafe extern "C" fn(
+                weaponstate: c_int,
+                inventory: *mut c_int,
+            ) -> c_int,
+        >,
+        pub BotGetWeaponInfo: Option<
+            unsafe extern "C" fn(
+                weaponstate: c_int,
+                weapon: c_int,
+                weaponinfo: *mut weaponinfo_s,
+            ),
+        >,
+        pub BotLoadWeaponWeights: Option<
+            unsafe extern "C" fn(
+                weaponstate: c_int,
+                filename: *mut c_char,
+            ) -> c_int,
+        >,
+        pub BotAllocWeaponState: Option<unsafe extern "C" fn() -> c_int>,
+        pub BotFreeWeaponState:
+            Option<unsafe extern "C" fn(weaponstate: c_int)>,
+        pub BotResetWeaponState:
+            Option<unsafe extern "C" fn(weaponstate: c_int)>,
+        pub GeneticParentsAndChildSelection: Option<
+            unsafe extern "C" fn(
+                numranks: c_int,
+                ranks: *mut f32,
+                parent1: *mut c_int,
+                parent2: *mut c_int,
+                child: *mut c_int,
+            ) -> c_int,
+        >,
+    }
+    pub type ai_export_t = ai_export_s;
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct botlib_export_s {
+        pub aas: aas_export_t,
+        pub ea: ea_export_t,
+        pub ai: ai_export_t,
+        pub BotLibSetup: Option<unsafe extern "C" fn() -> c_int>,
+        pub BotLibShutdown: Option<unsafe extern "C" fn() -> c_int>,
+        pub BotLibVarSet: Option<
+            unsafe extern "C" fn(
+                var_name: *mut c_char,
+                value: *mut c_char,
+            ) -> c_int,
+        >,
+        pub BotLibVarGet: Option<
+            unsafe extern "C" fn(
+                var_name: *mut c_char,
+                value: *mut c_char,
+                size: c_int,
+            ) -> c_int,
+        >,
+        pub PC_AddGlobalDefine: Option<
+            unsafe extern "C" fn(string: *mut c_char) -> c_int,
+        >,
+        pub PC_LoadSourceHandle: Option<
+            unsafe extern "C" fn(filename: *const c_char) -> c_int,
+        >,
+        pub PC_FreeSourceHandle:
+            Option<unsafe extern "C" fn(handle: c_int) -> c_int>,
+        pub PC_ReadTokenHandle: Option<
+            unsafe extern "C" fn(
+                handle: c_int,
+                pc_token: *mut pc_token_t,
+            ) -> c_int,
+        >,
+        pub PC_SourceFileAndLine: Option<
+            unsafe extern "C" fn(
+                handle: c_int,
+                filename: *mut c_char,
+                line: *mut c_int,
+            ) -> c_int,
+        >,
+        pub BotLibStartFrame:
+            Option<unsafe extern "C" fn(time: f32) -> c_int>,
+        pub BotLibLoadMap: Option<
+            unsafe extern "C" fn(mapname: *const c_char) -> c_int,
+        >,
+        pub BotLibUpdateEntity: Option<
+            unsafe extern "C" fn(
+                ent: c_int,
+                state: *mut bot_entitystate_t,
+            ) -> c_int,
+        >,
+        pub Test: Option<
+            unsafe extern "C" fn(
+                parm0: c_int,
+                parm1: *mut c_char,
+                parm2: *mut vec_t,
+                parm3: *mut vec_t,
+            ) -> c_int,
+        >,
+    }
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct aas_trace_s {
+        pub startsolid: qboolean,
+        pub fraction: f32,
+        pub endpos: vec3_t,
+        pub ent: c_int,
+        pub lastarea: c_int,
+        pub area: c_int,
+        pub planenum: c_int,
+    }
+    pub type aas_trace_t = aas_trace_s;
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct aas_entityinfo_s {
+        pub valid: c_int,
+        pub type_: c_int,
+        pub flags: c_int,
+        pub ltime: f32,
+        pub update_time: f32,
+        pub number: c_int,
+        pub origin: vec3_t,
+        pub angles: vec3_t,
+        pub old_origin: vec3_t,
+        pub lastvisorigin: vec3_t,
+        pub mins: vec3_t,
+        pub maxs: vec3_t,
+        pub groundent: c_int,
+        pub solid: c_int,
+        pub modelindex: c_int,
+        pub modelindex2: c_int,
+        pub frame: c_int,
+        pub event: c_int,
+        pub eventParm: c_int,
+        pub powerups: c_int,
+        pub weapon: c_int,
+        pub legsAnim: c_int,
+        pub torsoAnim: c_int,
+    }
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct aas_areainfo_s {
+        pub contents: c_int,
+        pub flags: c_int,
+        pub presencetype: c_int,
+        pub cluster: c_int,
+        pub mins: vec3_t,
+        pub maxs: vec3_t,
+        pub center: vec3_t,
+    }
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct aas_clientmove_s {
+        pub endpos: vec3_t,
+        pub endarea: c_int,
+        pub velocity: vec3_t,
+        pub trace: aas_trace_t,
+        pub presencetype: c_int,
+        pub stopevent: c_int,
+        pub endcontents: c_int,
+        pub time: f32,
+        pub frames: c_int,
+    }
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct aas_altroutegoal_s {
+        pub origin: vec3_t,
+        pub areanum: c_int,
+        pub starttraveltime: c_ushort,
+        pub goaltraveltime: c_ushort,
+        pub extratraveltime: c_ushort,
+    }
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct aas_predictroute_s {
+        pub endpos: vec3_t,
+        pub endarea: c_int,
+        pub stopevent: c_int,
+        pub endcontents: c_int,
+        pub endtravelflags: c_int,
+        pub numareas: c_int,
+        pub time: c_int,
+    }
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct bot_goal_s {
+        pub origin: vec3_t,
+        pub areanum: c_int,
+        pub mins: vec3_t,
+        pub maxs: vec3_t,
+        pub entitynum: c_int,
+        pub number: c_int,
+        pub flags: c_int,
+        pub iteminfo: c_int,
+    }
+    pub type bot_goal_t = bot_goal_s;
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct bot_initmove_s {
+        pub origin: vec3_t,
+        pub velocity: vec3_t,
+        pub viewoffset: vec3_t,
+        pub entitynum: c_int,
+        pub client: c_int,
+        pub thinktime: f32,
+        pub presencetype: c_int,
+        pub viewangles: vec3_t,
+        pub or_moveflags: c_int,
+    }
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct bot_moveresult_s {
+        pub failure: c_int,
+        pub type_: c_int,
+        pub blocked: c_int,
+        pub blockentity: c_int,
+        pub traveltype: c_int,
+        pub flags: c_int,
+        pub weapon: c_int,
+        pub movedir: vec3_t,
+        pub ideal_viewangles: vec3_t,
+    }
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct bot_consolemessage_s {
+        pub handle: c_int,
+        pub time: f32,
+        pub type_: c_int,
+        pub message: [c_char; 256usize],
+        pub prev: *mut bot_consolemessage_s,
+        pub next: *mut bot_consolemessage_s,
+    }
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct bot_matchvariable_s {
+        pub offset: c_char,
+        pub length: c_int,
+    }
+    pub type bot_matchvariable_t = bot_matchvariable_s;
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct bot_match_s {
+        pub string: [c_char; 256usize],
+        pub type_: c_int,
+        pub subtype: c_int,
+        pub variables: [bot_matchvariable_t; 8usize],
+    }
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct projectileinfo_s {
+        pub name: [c_char; 80usize],
+        pub model: [c_char; 80usize],
+        pub flags: c_int,
+        pub gravity: f32,
+        pub damage: c_int,
+        pub radius: f32,
+        pub visdamage: c_int,
+        pub damagetype: c_int,
+        pub healthinc: c_int,
+        pub push: f32,
+        pub detonation: f32,
+        pub bounce: f32,
+        pub bouncefric: f32,
+        pub bouncestop: f32,
+    }
+    pub type projectileinfo_t = projectileinfo_s;
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct weaponinfo_s {
+        pub valid: c_int,
+        pub number: c_int,
+        pub name: [c_char; 80usize],
+        pub model: [c_char; 80usize],
+        pub level: c_int,
+        pub weaponindex: c_int,
+        pub flags: c_int,
+        pub projectile: [c_char; 80usize],
+        pub numprojectiles: c_int,
+        pub hspread: f32,
+        pub vspread: f32,
+        pub speed: f32,
+        pub acceleration: f32,
+        pub recoil: vec3_t,
+        pub offset: vec3_t,
+        pub angleoffset: vec3_t,
+        pub extrazvelocity: f32,
+        pub ammoamount: c_int,
+        pub ammoindex: c_int,
+        pub activate: f32,
+        pub reload: f32,
+        pub spinup: f32,
+        pub spindown: f32,
+        pub proj: projectileinfo_t,
+    }
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct bot_waypoint_s {
+        pub inuse: c_int,
+        pub name: [c_char; 32usize],
+        pub goal: bot_goal_t,
+        pub next: *mut bot_waypoint_s,
+        pub prev: *mut bot_waypoint_s,
+    }
+    pub type bot_waypoint_t = bot_waypoint_s;
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct bot_activategoal_s {
+        pub inuse: c_int,
+        pub goal: bot_goal_t,
+        pub time: f32,
+        pub start_time: f32,
+        pub justused_time: f32,
+        pub shoot: c_int,
+        pub weapon: c_int,
+        pub target: vec3_t,
+        pub origin: vec3_t,
+        pub areas: [c_int; 32usize],
+        pub numareas: c_int,
+        pub areasdisabled: c_int,
+        pub next: *mut bot_activategoal_s,
+    }
+    pub type bot_activategoal_t = bot_activategoal_s;
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct bot_state_s {
+        pub inuse: c_int,
+        pub botthink_residual: c_int,
+        pub client: c_int,
+        pub entitynum: c_int,
+        pub cur_ps: playerState_t,
+        pub last_eFlags: c_int,
+        pub lastucmd: usercmd_t,
+        pub entityeventTime: [c_int; 1024usize],
+        pub settings: bot_settings_t,
+        pub ainode:
+            Option<unsafe extern "C" fn(bs: *mut bot_state_s) -> c_int>,
+        pub thinktime: f32,
+        pub origin: vec3_t,
+        pub velocity: vec3_t,
+        pub presencetype: c_int,
+        pub eye: vec3_t,
+        pub areanum: c_int,
+        pub inventory: [c_int; 256usize],
+        pub tfl: c_int,
+        pub flags: c_int,
+        pub respawn_wait: c_int,
+        pub lasthealth: c_int,
+        pub lastkilledplayer: c_int,
+        pub lastkilledby: c_int,
+        pub botdeathtype: c_int,
+        pub enemydeathtype: c_int,
+        pub botsuicide: c_int,
+        pub enemysuicide: c_int,
+        pub setupcount: c_int,
+        pub map_restart: c_int,
+        pub entergamechat: c_int,
+        pub num_deaths: c_int,
+        pub num_kills: c_int,
+        pub revenge_enemy: c_int,
+        pub revenge_kills: c_int,
+        pub lastframe_health: c_int,
+        pub lasthitcount: c_int,
+        pub chatto: c_int,
+        pub walker: f32,
+        pub ltime: f32,
+        pub entergame_time: f32,
+        pub ltg_time: f32,
+        pub nbg_time: f32,
+        pub respawn_time: f32,
+        pub respawnchat_time: f32,
+        pub chase_time: f32,
+        pub enemyvisible_time: f32,
+        pub check_time: f32,
+        pub stand_time: f32,
+        pub lastchat_time: f32,
+        pub kamikaze_time: f32,
+        pub invulnerability_time: f32,
+        pub standfindenemy_time: f32,
+        pub attackstrafe_time: f32,
+        pub attackcrouch_time: f32,
+        pub attackchase_time: f32,
+        pub attackjump_time: f32,
+        pub enemysight_time: f32,
+        pub enemydeath_time: f32,
+        pub enemyposition_time: f32,
+        pub defendaway_time: f32,
+        pub defendaway_range: f32,
+        pub rushbaseaway_time: f32,
+        pub attackaway_time: f32,
+        pub harvestaway_time: f32,
+        pub ctfroam_time: f32,
+        pub killedenemy_time: f32,
+        pub arrive_time: f32,
+        pub lastair_time: f32,
+        pub teleport_time: f32,
+        pub camp_time: f32,
+        pub camp_range: f32,
+        pub weaponchange_time: f32,
+        pub firethrottlewait_time: f32,
+        pub firethrottleshoot_time: f32,
+        pub notblocked_time: f32,
+        pub blockedbyavoidspot_time: f32,
+        pub predictobstacles_time: f32,
+        pub predictobstacles_goalareanum: c_int,
+        pub aimtarget: vec3_t,
+        pub enemyvelocity: vec3_t,
+        pub enemyorigin: vec3_t,
+        pub kamikazebody: c_int,
+        pub proxmines: [c_int; 64usize],
+        pub numproxmines: c_int,
+        pub character: c_int,
+        pub ms: c_int,
+        pub gs: c_int,
+        pub cs: c_int,
+        pub ws: c_int,
+        pub enemy: c_int,
+        pub lastenemyareanum: c_int,
+        pub lastenemyorigin: vec3_t,
+        pub weaponnum: c_int,
+        pub viewangles: vec3_t,
+        pub ideal_viewangles: vec3_t,
+        pub viewanglespeed: vec3_t,
+        pub ltgtype: c_int,
+        pub teammate: c_int,
+        pub decisionmaker: c_int,
+        pub ordered: c_int,
+        pub order_time: f32,
+        pub owndecision_time: c_int,
+        pub teamgoal: bot_goal_t,
+        pub altroutegoal: bot_goal_t,
+        pub reachedaltroutegoal_time: f32,
+        pub teammessage_time: f32,
+        pub teamgoal_time: f32,
+        pub teammatevisible_time: f32,
+        pub teamtaskpreference: c_int,
+        pub lastgoal_decisionmaker: c_int,
+        pub lastgoal_ltgtype: c_int,
+        pub lastgoal_teammate: c_int,
+        pub lastgoal_teamgoal: bot_goal_t,
+        pub lead_teammate: c_int,
+        pub lead_teamgoal: bot_goal_t,
+        pub lead_time: f32,
+        pub leadvisible_time: f32,
+        pub leadmessage_time: f32,
+        pub leadbackup_time: f32,
+        pub teamleader: [c_char; 32usize],
+        pub askteamleader_time: f32,
+        pub becometeamleader_time: f32,
+        pub teamgiveorders_time: f32,
+        pub lastflagcapture_time: f32,
+        pub numteammates: c_int,
+        pub redflagstatus: c_int,
+        pub blueflagstatus: c_int,
+        pub neutralflagstatus: c_int,
+        pub flagstatuschanged: c_int,
+        pub forceorders: c_int,
+        pub flagcarrier: c_int,
+        pub ctfstrategy: c_int,
+        pub subteam: [c_char; 32usize],
+        pub formation_dist: f32,
+        pub formation_teammate: [c_char; 16usize],
+        pub formation_angle: f32,
+        pub formation_dir: vec3_t,
+        pub formation_origin: vec3_t,
+        pub formation_goal: bot_goal_t,
+        pub activatestack: *mut bot_activategoal_t,
+        pub activategoalheap: [bot_activategoal_t; 8usize],
+        pub checkpoints: *mut bot_waypoint_t,
+        pub patrolpoints: *mut bot_waypoint_t,
+        pub curpatrolpoint: *mut bot_waypoint_t,
+        pub patrolflags: c_int,
+    }
     walk_struct!(gentity_s; s, r, client, inuse, classname, spawnflags, neverFree, flags, model, model2, freetime, eventTime, freeAfterEvent, unlinkAfterEvent, physicsObject, physicsBounce, clipmask, moverState, soundPos1, sound1to2, sound2to1, soundPos2, soundLoop, parent, nextTrain, prevTrain, pos1, pos2, message, timestamp, angle, target, targetname, team, targetShaderName, targetShaderNewName, target_ent, speed, movedir, nextthink, think, reached, blocked, touch, use_, pain, die, pain_debounce_time, fly_sound_debounce_time, last_move_time, health, takedamage, damage, splashDamage, splashRadius, methodOfDeath, splashMethodOfDeath, count, chain, enemy, activator, teamchain, teammaster, watertype, waterlevel, noise_index, wait, random, item);
     walk_struct!(entityState_s; number, eType, eFlags, pos, apos, time, time2, origin, origin2, angles, angles2, otherEntityNum, otherEntityNum2, groundEntityNum, constantLight, loopSound, modelindex, modelindex2, clientNum, frame, solid, event, eventParm, powerups, weapon, legsAnim, torsoAnim, generic1);
+    impl super::Pointee for entityState_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
     walk_struct!(entityShared_t; s, linked, linkcount, svFlags, singleClient, bmodel, mins, maxs, contents, absmin, absmax, currentOrigin, currentAngles, ownerNum);
+    impl super::Pointee for entityShared_t { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
     walk_struct!(trajectory_t; trType, trTime, trDuration, trBase, trDelta);
+    impl super::Pointee for trajectory_t { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
     walk_struct!(gclient_s; ps, pers, sess, readyToExit, noclip, lastCmdTime, buttons, oldbuttons, latched_buttons, oldOrigin, damage_armor, damage_blood, damage_knockback, damage_from, damage_fromWorld, accurateCount, accuracy_shots, accuracy_hits, lastkilled_client, lasthurt_client, lasthurt_mod, respawnTime, inactivityTime, inactivityWarning, rewardTime, airOutTime, lastKillTime, fireHeld, hook, switchTeamTime, timeResidual, areabits);
     walk_struct!(playerState_s; commandTime, pm_type, bobCycle, pm_flags, pm_time, origin, velocity, weaponTime, gravity, speed, delta_angles, groundEntityNum, legsTimer, legsAnim, torsoTimer, torsoAnim, movementDir, grapplePoint, eFlags, eventSequence, events, eventParms, externalEvent, externalEventParm, externalEventTime, clientNum, weapon, weaponstate, viewangles, viewheight, damageEvent, damageYaw, damagePitch, damageCount, stats, persistant, powerups, ammo, generic1, loopSound, jumppad_ent, ping, pmove_framecount, jumppad_frame, entityEventSequence);
+    impl super::Pointee for playerState_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
     walk_struct!(usercmd_s; serverTime, angles, buttons, weapon, forwardmove, rightmove, upmove);
+    impl super::Pointee for usercmd_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
     walk_struct!(clientPersistant_t; connected, cmd, localClient, initialSpawn, predictItemPickup, pmoveFixed, netname, maxHealth, enterTime, teamState, voteCount, teamVoteCount, teamInfo);
+    impl super::Pointee for clientPersistant_t { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
     walk_struct!(clientSession_t; sessionTeam, spectatorTime, spectatorState, spectatorClient, wins, losses, teamLeader);
+    impl super::Pointee for clientSession_t { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
     walk_struct!(playerTeamState_t; state, location, captures, basedefense, carrierdefense, flagrecovery, fragcarrier, assists, lasthurtcarrier, lastreturnedflag, flagsince, lastfraggedcarrier);
+    impl super::Pointee for playerTeamState_t { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
     walk_struct!(level_locals_t; clients, gentities, gentitySize, num_entities, warmupTime, logFile, maxclients, framenum, time, previousTime, startTime, teamScores, lastTeamLocationTime, newSession, restarted, numConnectedClients, numNonSpectatorClients, numPlayingClients, sortedClients, follow1, follow2, snd_fry, warmupModificationCount, voteString, voteDisplayString, voteTime, voteExecuteTime, voteYes, voteNo, numVotingClients, teamVoteString, teamVoteTime, teamVoteYes, teamVoteNo, numteamVotingClients, spawning, numSpawnVars, spawnVars, numSpawnVarChars, spawnVarChars, intermissionQueued, intermissiontime, changemap, readyToExit, exitTime, intermission_origin, intermission_angle, locationLinked, locationHead, bodyQueIndex, bodyQue);
+    impl super::Pointee for level_locals_t { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
     walk_struct!(sharedEntity_t; s, r);
+    impl super::Pointee for sharedEntity_t { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
     walk_struct!(trace_t; allsolid, startsolid, fraction, endpos, plane, surfaceFlags, contents, entityNum);
+    impl super::Pointee for trace_t { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
     walk_struct!(cplane_s; normal, dist, type_, signbits, pad);
+    impl super::Pointee for cplane_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
     walk_struct!(vmCvar_t; handle, modificationCount, value, integer, string);
+    impl super::Pointee for vmCvar_t { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
     walk_struct!(qtime_s; tm_sec, tm_min, tm_hour, tm_mday, tm_mon, tm_year, tm_wday, tm_yday, tm_isdst);
+    impl super::Pointee for qtime_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
     walk_struct!(gitem_s; classname, pickup_sound, world_model, icon, pickup_name, quantity, giType, giTag, precaches, sounds);
+    walk_struct!(bot_state_s; inuse, botthink_residual, client, entitynum, cur_ps, last_eFlags, lastucmd, entityeventTime, settings, ainode, thinktime, origin, velocity, presencetype, eye, areanum, inventory, tfl, flags, respawn_wait, lasthealth, lastkilledplayer, lastkilledby, botdeathtype, enemydeathtype, botsuicide, enemysuicide, setupcount, map_restart, entergamechat, num_deaths, num_kills, revenge_enemy, revenge_kills, lastframe_health, lasthitcount, chatto, walker, ltime, entergame_time, ltg_time, nbg_time, respawn_time, respawnchat_time, chase_time, enemyvisible_time, check_time, stand_time, lastchat_time, kamikaze_time, invulnerability_time, standfindenemy_time, attackstrafe_time, attackcrouch_time, attackchase_time, attackjump_time, enemysight_time, enemydeath_time, enemyposition_time, defendaway_time, defendaway_range, rushbaseaway_time, attackaway_time, harvestaway_time, ctfroam_time, killedenemy_time, arrive_time, lastair_time, teleport_time, camp_time, camp_range, weaponchange_time, firethrottlewait_time, firethrottleshoot_time, notblocked_time, blockedbyavoidspot_time, predictobstacles_time, predictobstacles_goalareanum, aimtarget, enemyvelocity, enemyorigin, kamikazebody, proxmines, numproxmines, character, ms, gs, cs, ws, enemy, lastenemyareanum, lastenemyorigin, weaponnum, viewangles, ideal_viewangles, viewanglespeed, ltgtype, teammate, decisionmaker, ordered, order_time, owndecision_time, teamgoal, altroutegoal, reachedaltroutegoal_time, teammessage_time, teamgoal_time, teammatevisible_time, teamtaskpreference, lastgoal_decisionmaker, lastgoal_ltgtype, lastgoal_teammate, lastgoal_teamgoal, lead_teammate, lead_teamgoal, lead_time, leadvisible_time, leadmessage_time, leadbackup_time, teamleader, askteamleader_time, becometeamleader_time, teamgiveorders_time, lastflagcapture_time, numteammates, redflagstatus, blueflagstatus, neutralflagstatus, flagstatuschanged, forceorders, flagcarrier, ctfstrategy, subteam, formation_dist, formation_teammate, formation_angle, formation_dir, formation_origin, formation_goal, activatestack, activategoalheap, checkpoints, patrolpoints, curpatrolpoint, patrolflags);
+    impl super::Pointee for bot_state_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(bot_settings_s; characterfile, skill, team);
+    impl super::Pointee for bot_settings_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(bot_goal_s; origin, areanum, mins, maxs, entitynum, number, flags, iteminfo);
+    impl super::Pointee for bot_goal_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(bot_activategoal_s; inuse, goal, time, start_time, justused_time, shoot, weapon, target, origin, areas, numareas, areasdisabled, next);
+    impl super::Pointee for bot_activategoal_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(bot_waypoint_s; inuse, name, goal, next, prev);
+    impl super::Pointee for bot_waypoint_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(botlib_export_s; aas, ea, ai, BotLibSetup, BotLibShutdown, BotLibVarSet, BotLibVarGet, PC_AddGlobalDefine, PC_LoadSourceHandle, PC_FreeSourceHandle, PC_ReadTokenHandle, PC_SourceFileAndLine, BotLibStartFrame, BotLibLoadMap, BotLibUpdateEntity, Test);
+    impl super::Pointee for botlib_export_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(aas_export_s; AAS_EntityInfo, AAS_Initialized, AAS_PresenceTypeBoundingBox, AAS_Time, AAS_PointAreaNum, AAS_PointReachabilityAreaIndex, AAS_TraceAreas, AAS_BBoxAreas, AAS_AreaInfo, AAS_PointContents, AAS_NextBSPEntity, AAS_ValueForBSPEpairKey, AAS_VectorForBSPEpairKey, AAS_FloatForBSPEpairKey, AAS_IntForBSPEpairKey, AAS_AreaReachability, AAS_AreaTravelTimeToGoalArea, AAS_EnableRoutingArea, AAS_PredictRoute, AAS_AlternativeRouteGoals, AAS_Swimming, AAS_PredictClientMovement);
+    impl super::Pointee for aas_export_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(ea_export_s; EA_Command, EA_Say, EA_SayTeam, EA_Action, EA_Gesture, EA_Talk, EA_Attack, EA_Use, EA_Respawn, EA_MoveUp, EA_MoveDown, EA_MoveForward, EA_MoveBack, EA_MoveLeft, EA_MoveRight, EA_Crouch, EA_SelectWeapon, EA_Jump, EA_DelayedJump, EA_Move, EA_View, EA_EndRegular, EA_GetInput, EA_ResetInput);
+    impl super::Pointee for ea_export_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(ai_export_s; BotLoadCharacter, BotFreeCharacter, Characteristic_Float, Characteristic_BFloat, Characteristic_Integer, Characteristic_BInteger, Characteristic_String, BotAllocChatState, BotFreeChatState, BotQueueConsoleMessage, BotRemoveConsoleMessage, BotNextConsoleMessage, BotNumConsoleMessages, BotInitialChat, BotNumInitialChats, BotReplyChat, BotChatLength, BotEnterChat, BotGetChatMessage, StringContains, BotFindMatch, BotMatchVariable, UnifyWhiteSpaces, BotReplaceSynonyms, BotLoadChatFile, BotSetChatGender, BotSetChatName, BotResetGoalState, BotResetAvoidGoals, BotRemoveFromAvoidGoals, BotPushGoal, BotPopGoal, BotEmptyGoalStack, BotDumpAvoidGoals, BotDumpGoalStack, BotGoalName, BotGetTopGoal, BotGetSecondGoal, BotChooseLTGItem, BotChooseNBGItem, BotTouchingGoal, BotItemGoalInVisButNotVisible, BotGetLevelItemGoal, BotGetNextCampSpotGoal, BotGetMapLocationGoal, BotAvoidGoalTime, BotSetAvoidGoalTime, BotInitLevelItems, BotUpdateEntityItems, BotLoadItemWeights, BotFreeItemWeights, BotInterbreedGoalFuzzyLogic, BotSaveGoalFuzzyLogic, BotMutateGoalFuzzyLogic, BotAllocGoalState, BotFreeGoalState, BotResetMoveState, BotMoveToGoal, BotMoveInDirection, BotResetAvoidReach, BotResetLastAvoidReach, BotReachabilityArea, BotMovementViewTarget, BotPredictVisiblePosition, BotAllocMoveState, BotFreeMoveState, BotInitMoveState, BotAddAvoidSpot, BotChooseBestFightWeapon, BotGetWeaponInfo, BotLoadWeaponWeights, BotAllocWeaponState, BotFreeWeaponState, BotResetWeaponState, GeneticParentsAndChildSelection);
+    impl super::Pointee for ai_export_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(botlib_import_s; Print, Trace, EntityTrace, PointContents, inPVS, BSPEntityData, BSPModelMinsMaxsOrigin, BotClientCommand, GetMemory, FreeMemory, AvailableMemory, HunkAlloc, FS_FOpenFile, FS_Read, FS_Write, FS_FCloseFile, FS_Seek, DebugLineCreate, DebugLineDelete, DebugLineShow, DebugPolygonCreate, DebugPolygonDelete);
+    impl super::Pointee for botlib_import_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(bot_entitystate_s; type_, flags, origin, angles, old_origin, mins, maxs, groundent, solid, modelindex, modelindex2, frame, event, eventParm, powerups, weapon, legsAnim, torsoAnim);
+    impl super::Pointee for bot_entitystate_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(bot_initmove_s; origin, velocity, viewoffset, entitynum, client, thinktime, presencetype, viewangles, or_moveflags);
+    impl super::Pointee for bot_initmove_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(bot_moveresult_s; failure, type_, blocked, blockentity, traveltype, flags, weapon, movedir, ideal_viewangles);
+    impl super::Pointee for bot_moveresult_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(aas_entityinfo_s; valid, type_, flags, ltime, update_time, number, origin, angles, old_origin, lastvisorigin, mins, maxs, groundent, solid, modelindex, modelindex2, frame, event, eventParm, powerups, weapon, legsAnim, torsoAnim);
+    impl super::Pointee for aas_entityinfo_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(aas_areainfo_s; contents, flags, presencetype, cluster, mins, maxs, center);
+    impl super::Pointee for aas_areainfo_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(bot_input_s; thinktime, dir, speed, viewangles, actionflags, weapon);
+    impl super::Pointee for bot_input_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(bot_consolemessage_s; handle, time, type_, message, prev, next);
+    impl super::Pointee for bot_consolemessage_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(bot_match_s; string, type_, subtype, variables);
+    impl super::Pointee for bot_match_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(bot_matchvariable_s; offset, length);
+    impl super::Pointee for bot_matchvariable_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(weaponinfo_s; valid, number, name, model, level, weaponindex, flags, projectile, numprojectiles, hspread, vspread, speed, acceleration, recoil, offset, angleoffset, extrazvelocity, ammoamount, ammoindex, activate, reload, spinup, spindown, proj);
+    impl super::Pointee for weaponinfo_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(projectileinfo_s; name, model, flags, gravity, damage, radius, visdamage, damagetype, healthinc, push, detonation, bounce, bouncefric, bouncestop);
+    impl super::Pointee for projectileinfo_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(pc_token_s; type_, subtype, intvalue, floatvalue, string);
+    impl super::Pointee for pc_token_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(aas_predictroute_s; endpos, endarea, stopevent, endcontents, endtravelflags, numareas, time);
+    impl super::Pointee for aas_predictroute_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(aas_clientmove_s; endpos, endarea, velocity, trace, presencetype, stopevent, endcontents, time, frames);
+    impl super::Pointee for aas_clientmove_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(aas_trace_s; startsolid, fraction, endpos, ent, lastarea, area, planenum);
+    impl super::Pointee for aas_trace_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(aas_altroutegoal_s; origin, areanum, starttraveltime, goaltraveltime, extratraveltime);
+    impl super::Pointee for aas_altroutegoal_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(bsp_trace_s; allsolid, startsolid, fraction, endpos, plane, exp_dist, sidenum, surface, contents, ent);
+    impl super::Pointee for bsp_trace_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(bsp_surface_s; name, flags, value);
+    impl super::Pointee for bsp_surface_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
     pub const LAYOUT: &[(&str, usize)] = &[
         ("S:gentity_s", core::mem::size_of::<gentity_s>()),
         ("O:gentity_s.s", core::mem::offset_of!(gentity_s, s)),
@@ -823,6 +2043,535 @@ pub mod base {
         ("O:gitem_s.giTag", core::mem::offset_of!(gitem_s, giTag)),
         ("O:gitem_s.precaches", core::mem::offset_of!(gitem_s, precaches)),
         ("O:gitem_s.sounds", core::mem::offset_of!(gitem_s, sounds)),
+        ("S:bot_state_s", core::mem::size_of::<bot_state_s>()),
+        ("O:bot_state_s.inuse", core::mem::offset_of!(bot_state_s, inuse)),
+        ("O:bot_state_s.botthink_residual", core::mem::offset_of!(bot_state_s, botthink_residual)),
+        ("O:bot_state_s.client", core::mem::offset_of!(bot_state_s, client)),
+        ("O:bot_state_s.entitynum", core::mem::offset_of!(bot_state_s, entitynum)),
+        ("O:bot_state_s.cur_ps", core::mem::offset_of!(bot_state_s, cur_ps)),
+        ("O:bot_state_s.last_eFlags", core::mem::offset_of!(bot_state_s, last_eFlags)),
+        ("O:bot_state_s.lastucmd", core::mem::offset_of!(bot_state_s, lastucmd)),
+        ("O:bot_state_s.entityeventTime", core::mem::offset_of!(bot_state_s, entityeventTime)),
+        ("O:bot_state_s.settings", core::mem::offset_of!(bot_state_s, settings)),
+        ("O:bot_state_s.ainode", core::mem::offset_of!(bot_state_s, ainode)),
+        ("O:bot_state_s.thinktime", core::mem::offset_of!(bot_state_s, thinktime)),
+        ("O:bot_state_s.origin", core::mem::offset_of!(bot_state_s, origin)),
+        ("O:bot_state_s.velocity", core::mem::offset_of!(bot_state_s, velocity)),
+        ("O:bot_state_s.presencetype", core::mem::offset_of!(bot_state_s, presencetype)),
+        ("O:bot_state_s.eye", core::mem::offset_of!(bot_state_s, eye)),
+        ("O:bot_state_s.areanum", core::mem::offset_of!(bot_state_s, areanum)),
+        ("O:bot_state_s.inventory", core::mem::offset_of!(bot_state_s, inventory)),
+        ("O:bot_state_s.tfl", core::mem::offset_of!(bot_state_s, tfl)),
+        ("O:bot_state_s.flags", core::mem::offset_of!(bot_state_s, flags)),
+        ("O:bot_state_s.respawn_wait", core::mem::offset_of!(bot_state_s, respawn_wait)),
+        ("O:bot_state_s.lasthealth", core::mem::offset_of!(bot_state_s, lasthealth)),
+        ("O:bot_state_s.lastkilledplayer", core::mem::offset_of!(bot_state_s, lastkilledplayer)),
+        ("O:bot_state_s.lastkilledby", core::mem::offset_of!(bot_state_s, lastkilledby)),
+        ("O:bot_state_s.botdeathtype", core::mem::offset_of!(bot_state_s, botdeathtype)),
+        ("O:bot_state_s.enemydeathtype", core::mem::offset_of!(bot_state_s, enemydeathtype)),
+        ("O:bot_state_s.botsuicide", core::mem::offset_of!(bot_state_s, botsuicide)),
+        ("O:bot_state_s.enemysuicide", core::mem::offset_of!(bot_state_s, enemysuicide)),
+        ("O:bot_state_s.setupcount", core::mem::offset_of!(bot_state_s, setupcount)),
+        ("O:bot_state_s.map_restart", core::mem::offset_of!(bot_state_s, map_restart)),
+        ("O:bot_state_s.entergamechat", core::mem::offset_of!(bot_state_s, entergamechat)),
+        ("O:bot_state_s.num_deaths", core::mem::offset_of!(bot_state_s, num_deaths)),
+        ("O:bot_state_s.num_kills", core::mem::offset_of!(bot_state_s, num_kills)),
+        ("O:bot_state_s.revenge_enemy", core::mem::offset_of!(bot_state_s, revenge_enemy)),
+        ("O:bot_state_s.revenge_kills", core::mem::offset_of!(bot_state_s, revenge_kills)),
+        ("O:bot_state_s.lastframe_health", core::mem::offset_of!(bot_state_s, lastframe_health)),
+        ("O:bot_state_s.lasthitcount", core::mem::offset_of!(bot_state_s, lasthitcount)),
+        ("O:bot_state_s.chatto", core::mem::offset_of!(bot_state_s, chatto)),
+        ("O:bot_state_s.walker", core::mem::offset_of!(bot_state_s, walker)),
+        ("O:bot_state_s.ltime", core::mem::offset_of!(bot_state_s, ltime)),
+        ("O:bot_state_s.entergame_time", core::mem::offset_of!(bot_state_s, entergame_time)),
+        ("O:bot_state_s.ltg_time", core::mem::offset_of!(bot_state_s, ltg_time)),
+        ("O:bot_state_s.nbg_time", core::mem::offset_of!(bot_state_s, nbg_time)),
+        ("O:bot_state_s.respawn_time", core::mem::offset_of!(bot_state_s, respawn_time)),
+        ("O:bot_state_s.respawnchat_time", core::mem::offset_of!(bot_state_s, respawnchat_time)),
+        ("O:bot_state_s.chase_time", core::mem::offset_of!(bot_state_s, chase_time)),
+        ("O:bot_state_s.enemyvisible_time", core::mem::offset_of!(bot_state_s, enemyvisible_time)),
+        ("O:bot_state_s.check_time", core::mem::offset_of!(bot_state_s, check_time)),
+        ("O:bot_state_s.stand_time", core::mem::offset_of!(bot_state_s, stand_time)),
+        ("O:bot_state_s.lastchat_time", core::mem::offset_of!(bot_state_s, lastchat_time)),
+        ("O:bot_state_s.kamikaze_time", core::mem::offset_of!(bot_state_s, kamikaze_time)),
+        ("O:bot_state_s.invulnerability_time", core::mem::offset_of!(bot_state_s, invulnerability_time)),
+        ("O:bot_state_s.standfindenemy_time", core::mem::offset_of!(bot_state_s, standfindenemy_time)),
+        ("O:bot_state_s.attackstrafe_time", core::mem::offset_of!(bot_state_s, attackstrafe_time)),
+        ("O:bot_state_s.attackcrouch_time", core::mem::offset_of!(bot_state_s, attackcrouch_time)),
+        ("O:bot_state_s.attackchase_time", core::mem::offset_of!(bot_state_s, attackchase_time)),
+        ("O:bot_state_s.attackjump_time", core::mem::offset_of!(bot_state_s, attackjump_time)),
+        ("O:bot_state_s.enemysight_time", core::mem::offset_of!(bot_state_s, enemysight_time)),
+        ("O:bot_state_s.enemydeath_time", core::mem::offset_of!(bot_state_s, enemydeath_time)),
+        ("O:bot_state_s.enemyposition_time", core::mem::offset_of!(bot_state_s, enemyposition_time)),
+        ("O:bot_state_s.defendaway_time", core::mem::offset_of!(bot_state_s, defendaway_time)),
+        ("O:bot_state_s.defendaway_range", core::mem::offset_of!(bot_state_s, defendaway_range)),
+        ("O:bot_state_s.rushbaseaway_time", core::mem::offset_of!(bot_state_s, rushbaseaway_time)),
+        ("O:bot_state_s.attackaway_time", core::mem::offset_of!(bot_state_s, attackaway_time)),
+        ("O:bot_state_s.harvestaway_time", core::mem::offset_of!(bot_state_s, harvestaway_time)),
+        ("O:bot_state_s.ctfroam_time", core::mem::offset_of!(bot_state_s, ctfroam_time)),
+        ("O:bot_state_s.killedenemy_time", core::mem::offset_of!(bot_state_s, killedenemy_time)),
+        ("O:bot_state_s.arrive_time", core::mem::offset_of!(bot_state_s, arrive_time)),
+        ("O:bot_state_s.lastair_time", core::mem::offset_of!(bot_state_s, lastair_time)),
+        ("O:bot_state_s.teleport_time", core::mem::offset_of!(bot_state_s, teleport_time)),
+        ("O:bot_state_s.camp_time", core::mem::offset_of!(bot_state_s, camp_time)),
+        ("O:bot_state_s.camp_range", core::mem::offset_of!(bot_state_s, camp_range)),
+        ("O:bot_state_s.weaponchange_time", core::mem::offset_of!(bot_state_s, weaponchange_time)),
+        ("O:bot_state_s.firethrottlewait_time", core::mem::offset_of!(bot_state_s, firethrottlewait_time)),
+        ("O:bot_state_s.firethrottleshoot_time", core::mem::offset_of!(bot_state_s, firethrottleshoot_time)),
+        ("O:bot_state_s.notblocked_time", core::mem::offset_of!(bot_state_s, notblocked_time)),
+        ("O:bot_state_s.blockedbyavoidspot_time", core::mem::offset_of!(bot_state_s, blockedbyavoidspot_time)),
+        ("O:bot_state_s.predictobstacles_time", core::mem::offset_of!(bot_state_s, predictobstacles_time)),
+        ("O:bot_state_s.predictobstacles_goalareanum", core::mem::offset_of!(bot_state_s, predictobstacles_goalareanum)),
+        ("O:bot_state_s.aimtarget", core::mem::offset_of!(bot_state_s, aimtarget)),
+        ("O:bot_state_s.enemyvelocity", core::mem::offset_of!(bot_state_s, enemyvelocity)),
+        ("O:bot_state_s.enemyorigin", core::mem::offset_of!(bot_state_s, enemyorigin)),
+        ("O:bot_state_s.kamikazebody", core::mem::offset_of!(bot_state_s, kamikazebody)),
+        ("O:bot_state_s.proxmines", core::mem::offset_of!(bot_state_s, proxmines)),
+        ("O:bot_state_s.numproxmines", core::mem::offset_of!(bot_state_s, numproxmines)),
+        ("O:bot_state_s.character", core::mem::offset_of!(bot_state_s, character)),
+        ("O:bot_state_s.ms", core::mem::offset_of!(bot_state_s, ms)),
+        ("O:bot_state_s.gs", core::mem::offset_of!(bot_state_s, gs)),
+        ("O:bot_state_s.cs", core::mem::offset_of!(bot_state_s, cs)),
+        ("O:bot_state_s.ws", core::mem::offset_of!(bot_state_s, ws)),
+        ("O:bot_state_s.enemy", core::mem::offset_of!(bot_state_s, enemy)),
+        ("O:bot_state_s.lastenemyareanum", core::mem::offset_of!(bot_state_s, lastenemyareanum)),
+        ("O:bot_state_s.lastenemyorigin", core::mem::offset_of!(bot_state_s, lastenemyorigin)),
+        ("O:bot_state_s.weaponnum", core::mem::offset_of!(bot_state_s, weaponnum)),
+        ("O:bot_state_s.viewangles", core::mem::offset_of!(bot_state_s, viewangles)),
+        ("O:bot_state_s.ideal_viewangles", core::mem::offset_of!(bot_state_s, ideal_viewangles)),
+        ("O:bot_state_s.viewanglespeed", core::mem::offset_of!(bot_state_s, viewanglespeed)),
+        ("O:bot_state_s.ltgtype", core::mem::offset_of!(bot_state_s, ltgtype)),
+        ("O:bot_state_s.teammate", core::mem::offset_of!(bot_state_s, teammate)),
+        ("O:bot_state_s.decisionmaker", core::mem::offset_of!(bot_state_s, decisionmaker)),
+        ("O:bot_state_s.ordered", core::mem::offset_of!(bot_state_s, ordered)),
+        ("O:bot_state_s.order_time", core::mem::offset_of!(bot_state_s, order_time)),
+        ("O:bot_state_s.owndecision_time", core::mem::offset_of!(bot_state_s, owndecision_time)),
+        ("O:bot_state_s.teamgoal", core::mem::offset_of!(bot_state_s, teamgoal)),
+        ("O:bot_state_s.altroutegoal", core::mem::offset_of!(bot_state_s, altroutegoal)),
+        ("O:bot_state_s.reachedaltroutegoal_time", core::mem::offset_of!(bot_state_s, reachedaltroutegoal_time)),
+        ("O:bot_state_s.teammessage_time", core::mem::offset_of!(bot_state_s, teammessage_time)),
+        ("O:bot_state_s.teamgoal_time", core::mem::offset_of!(bot_state_s, teamgoal_time)),
+        ("O:bot_state_s.teammatevisible_time", core::mem::offset_of!(bot_state_s, teammatevisible_time)),
+        ("O:bot_state_s.teamtaskpreference", core::mem::offset_of!(bot_state_s, teamtaskpreference)),
+        ("O:bot_state_s.lastgoal_decisionmaker", core::mem::offset_of!(bot_state_s, lastgoal_decisionmaker)),
+        ("O:bot_state_s.lastgoal_ltgtype", core::mem::offset_of!(bot_state_s, lastgoal_ltgtype)),
+        ("O:bot_state_s.lastgoal_teammate", core::mem::offset_of!(bot_state_s, lastgoal_teammate)),
+        ("O:bot_state_s.lastgoal_teamgoal", core::mem::offset_of!(bot_state_s, lastgoal_teamgoal)),
+        ("O:bot_state_s.lead_teammate", core::mem::offset_of!(bot_state_s, lead_teammate)),
+        ("O:bot_state_s.lead_teamgoal", core::mem::offset_of!(bot_state_s, lead_teamgoal)),
+        ("O:bot_state_s.lead_time", core::mem::offset_of!(bot_state_s, lead_time)),
+        ("O:bot_state_s.leadvisible_time", core::mem::offset_of!(bot_state_s, leadvisible_time)),
+        ("O:bot_state_s.leadmessage_time", core::mem::offset_of!(bot_state_s, leadmessage_time)),
+        ("O:bot_state_s.leadbackup_time", core::mem::offset_of!(bot_state_s, leadbackup_time)),
+        ("O:bot_state_s.teamleader", core::mem::offset_of!(bot_state_s, teamleader)),
+        ("O:bot_state_s.askteamleader_time", core::mem::offset_of!(bot_state_s, askteamleader_time)),
+        ("O:bot_state_s.becometeamleader_time", core::mem::offset_of!(bot_state_s, becometeamleader_time)),
+        ("O:bot_state_s.teamgiveorders_time", core::mem::offset_of!(bot_state_s, teamgiveorders_time)),
+        ("O:bot_state_s.lastflagcapture_time", core::mem::offset_of!(bot_state_s, lastflagcapture_time)),
+        ("O:bot_state_s.numteammates", core::mem::offset_of!(bot_state_s, numteammates)),
+        ("O:bot_state_s.redflagstatus", core::mem::offset_of!(bot_state_s, redflagstatus)),
+        ("O:bot_state_s.blueflagstatus", core::mem::offset_of!(bot_state_s, blueflagstatus)),
+        ("O:bot_state_s.neutralflagstatus", core::mem::offset_of!(bot_state_s, neutralflagstatus)),
+        ("O:bot_state_s.flagstatuschanged", core::mem::offset_of!(bot_state_s, flagstatuschanged)),
+        ("O:bot_state_s.forceorders", core::mem::offset_of!(bot_state_s, forceorders)),
+        ("O:bot_state_s.flagcarrier", core::mem::offset_of!(bot_state_s, flagcarrier)),
+        ("O:bot_state_s.ctfstrategy", core::mem::offset_of!(bot_state_s, ctfstrategy)),
+        ("O:bot_state_s.subteam", core::mem::offset_of!(bot_state_s, subteam)),
+        ("O:bot_state_s.formation_dist", core::mem::offset_of!(bot_state_s, formation_dist)),
+        ("O:bot_state_s.formation_teammate", core::mem::offset_of!(bot_state_s, formation_teammate)),
+        ("O:bot_state_s.formation_angle", core::mem::offset_of!(bot_state_s, formation_angle)),
+        ("O:bot_state_s.formation_dir", core::mem::offset_of!(bot_state_s, formation_dir)),
+        ("O:bot_state_s.formation_origin", core::mem::offset_of!(bot_state_s, formation_origin)),
+        ("O:bot_state_s.formation_goal", core::mem::offset_of!(bot_state_s, formation_goal)),
+        ("O:bot_state_s.activatestack", core::mem::offset_of!(bot_state_s, activatestack)),
+        ("O:bot_state_s.activategoalheap", core::mem::offset_of!(bot_state_s, activategoalheap)),
+        ("O:bot_state_s.checkpoints", core::mem::offset_of!(bot_state_s, checkpoints)),
+        ("O:bot_state_s.patrolpoints", core::mem::offset_of!(bot_state_s, patrolpoints)),
+        ("O:bot_state_s.curpatrolpoint", core::mem::offset_of!(bot_state_s, curpatrolpoint)),
+        ("O:bot_state_s.patrolflags", core::mem::offset_of!(bot_state_s, patrolflags)),
+        ("S:bot_settings_s", core::mem::size_of::<bot_settings_s>()),
+        ("O:bot_settings_s.characterfile", core::mem::offset_of!(bot_settings_s, characterfile)),
+        ("O:bot_settings_s.skill", core::mem::offset_of!(bot_settings_s, skill)),
+        ("O:bot_settings_s.team", core::mem::offset_of!(bot_settings_s, team)),
+        ("S:bot_goal_s", core::mem::size_of::<bot_goal_s>()),
+        ("O:bot_goal_s.origin", core::mem::offset_of!(bot_goal_s, origin)),
+        ("O:bot_goal_s.areanum", core::mem::offset_of!(bot_goal_s, areanum)),
+        ("O:bot_goal_s.mins", core::mem::offset_of!(bot_goal_s, mins)),
+        ("O:bot_goal_s.maxs", core::mem::offset_of!(bot_goal_s, maxs)),
+        ("O:bot_goal_s.entitynum", core::mem::offset_of!(bot_goal_s, entitynum)),
+        ("O:bot_goal_s.number", core::mem::offset_of!(bot_goal_s, number)),
+        ("O:bot_goal_s.flags", core::mem::offset_of!(bot_goal_s, flags)),
+        ("O:bot_goal_s.iteminfo", core::mem::offset_of!(bot_goal_s, iteminfo)),
+        ("S:bot_activategoal_s", core::mem::size_of::<bot_activategoal_s>()),
+        ("O:bot_activategoal_s.inuse", core::mem::offset_of!(bot_activategoal_s, inuse)),
+        ("O:bot_activategoal_s.goal", core::mem::offset_of!(bot_activategoal_s, goal)),
+        ("O:bot_activategoal_s.time", core::mem::offset_of!(bot_activategoal_s, time)),
+        ("O:bot_activategoal_s.start_time", core::mem::offset_of!(bot_activategoal_s, start_time)),
+        ("O:bot_activategoal_s.justused_time", core::mem::offset_of!(bot_activategoal_s, justused_time)),
+        ("O:bot_activategoal_s.shoot", core::mem::offset_of!(bot_activategoal_s, shoot)),
+        ("O:bot_activategoal_s.weapon", core::mem::offset_of!(bot_activategoal_s, weapon)),
+        ("O:bot_activategoal_s.target", core::mem::offset_of!(bot_activategoal_s, target)),
+        ("O:bot_activategoal_s.origin", core::mem::offset_of!(bot_activategoal_s, origin)),
+        ("O:bot_activategoal_s.areas", core::mem::offset_of!(bot_activategoal_s, areas)),
+        ("O:bot_activategoal_s.numareas", core::mem::offset_of!(bot_activategoal_s, numareas)),
+        ("O:bot_activategoal_s.areasdisabled", core::mem::offset_of!(bot_activategoal_s, areasdisabled)),
+        ("O:bot_activategoal_s.next", core::mem::offset_of!(bot_activategoal_s, next)),
+        ("S:bot_waypoint_s", core::mem::size_of::<bot_waypoint_s>()),
+        ("O:bot_waypoint_s.inuse", core::mem::offset_of!(bot_waypoint_s, inuse)),
+        ("O:bot_waypoint_s.name", core::mem::offset_of!(bot_waypoint_s, name)),
+        ("O:bot_waypoint_s.goal", core::mem::offset_of!(bot_waypoint_s, goal)),
+        ("O:bot_waypoint_s.next", core::mem::offset_of!(bot_waypoint_s, next)),
+        ("O:bot_waypoint_s.prev", core::mem::offset_of!(bot_waypoint_s, prev)),
+        ("S:botlib_export_s", core::mem::size_of::<botlib_export_s>()),
+        ("O:botlib_export_s.aas", core::mem::offset_of!(botlib_export_s, aas)),
+        ("O:botlib_export_s.ea", core::mem::offset_of!(botlib_export_s, ea)),
+        ("O:botlib_export_s.ai", core::mem::offset_of!(botlib_export_s, ai)),
+        ("O:botlib_export_s.BotLibSetup", core::mem::offset_of!(botlib_export_s, BotLibSetup)),
+        ("O:botlib_export_s.BotLibShutdown", core::mem::offset_of!(botlib_export_s, BotLibShutdown)),
+        ("O:botlib_export_s.BotLibVarSet", core::mem::offset_of!(botlib_export_s, BotLibVarSet)),
+        ("O:botlib_export_s.BotLibVarGet", core::mem::offset_of!(botlib_export_s, BotLibVarGet)),
+        ("O:botlib_export_s.PC_AddGlobalDefine", core::mem::offset_of!(botlib_export_s, PC_AddGlobalDefine)),
+        ("O:botlib_export_s.PC_LoadSourceHandle", core::mem::offset_of!(botlib_export_s, PC_LoadSourceHandle)),
+        ("O:botlib_export_s.PC_FreeSourceHandle", core::mem::offset_of!(botlib_export_s, PC_FreeSourceHandle)),
+        ("O:botlib_export_s.PC_ReadTokenHandle", core::mem::offset_of!(botlib_export_s, PC_ReadTokenHandle)),
+        ("O:botlib_export_s.PC_SourceFileAndLine", core::mem::offset_of!(botlib_export_s, PC_SourceFileAndLine)),
+        ("O:botlib_export_s.BotLibStartFrame", core::mem::offset_of!(botlib_export_s, BotLibStartFrame)),
+        ("O:botlib_export_s.BotLibLoadMap", core::mem::offset_of!(botlib_export_s, BotLibLoadMap)),
+        ("O:botlib_export_s.BotLibUpdateEntity", core::mem::offset_of!(botlib_export_s, BotLibUpdateEntity)),
+        ("O:botlib_export_s.Test", core::mem::offset_of!(botlib_export_s, Test)),
+        ("S:aas_export_s", core::mem::size_of::<aas_export_s>()),
+        ("O:aas_export_s.AAS_EntityInfo", core::mem::offset_of!(aas_export_s, AAS_EntityInfo)),
+        ("O:aas_export_s.AAS_Initialized", core::mem::offset_of!(aas_export_s, AAS_Initialized)),
+        ("O:aas_export_s.AAS_PresenceTypeBoundingBox", core::mem::offset_of!(aas_export_s, AAS_PresenceTypeBoundingBox)),
+        ("O:aas_export_s.AAS_Time", core::mem::offset_of!(aas_export_s, AAS_Time)),
+        ("O:aas_export_s.AAS_PointAreaNum", core::mem::offset_of!(aas_export_s, AAS_PointAreaNum)),
+        ("O:aas_export_s.AAS_PointReachabilityAreaIndex", core::mem::offset_of!(aas_export_s, AAS_PointReachabilityAreaIndex)),
+        ("O:aas_export_s.AAS_TraceAreas", core::mem::offset_of!(aas_export_s, AAS_TraceAreas)),
+        ("O:aas_export_s.AAS_BBoxAreas", core::mem::offset_of!(aas_export_s, AAS_BBoxAreas)),
+        ("O:aas_export_s.AAS_AreaInfo", core::mem::offset_of!(aas_export_s, AAS_AreaInfo)),
+        ("O:aas_export_s.AAS_PointContents", core::mem::offset_of!(aas_export_s, AAS_PointContents)),
+        ("O:aas_export_s.AAS_NextBSPEntity", core::mem::offset_of!(aas_export_s, AAS_NextBSPEntity)),
+        ("O:aas_export_s.AAS_ValueForBSPEpairKey", core::mem::offset_of!(aas_export_s, AAS_ValueForBSPEpairKey)),
+        ("O:aas_export_s.AAS_VectorForBSPEpairKey", core::mem::offset_of!(aas_export_s, AAS_VectorForBSPEpairKey)),
+        ("O:aas_export_s.AAS_FloatForBSPEpairKey", core::mem::offset_of!(aas_export_s, AAS_FloatForBSPEpairKey)),
+        ("O:aas_export_s.AAS_IntForBSPEpairKey", core::mem::offset_of!(aas_export_s, AAS_IntForBSPEpairKey)),
+        ("O:aas_export_s.AAS_AreaReachability", core::mem::offset_of!(aas_export_s, AAS_AreaReachability)),
+        ("O:aas_export_s.AAS_AreaTravelTimeToGoalArea", core::mem::offset_of!(aas_export_s, AAS_AreaTravelTimeToGoalArea)),
+        ("O:aas_export_s.AAS_EnableRoutingArea", core::mem::offset_of!(aas_export_s, AAS_EnableRoutingArea)),
+        ("O:aas_export_s.AAS_PredictRoute", core::mem::offset_of!(aas_export_s, AAS_PredictRoute)),
+        ("O:aas_export_s.AAS_AlternativeRouteGoals", core::mem::offset_of!(aas_export_s, AAS_AlternativeRouteGoals)),
+        ("O:aas_export_s.AAS_Swimming", core::mem::offset_of!(aas_export_s, AAS_Swimming)),
+        ("O:aas_export_s.AAS_PredictClientMovement", core::mem::offset_of!(aas_export_s, AAS_PredictClientMovement)),
+        ("S:ea_export_s", core::mem::size_of::<ea_export_s>()),
+        ("O:ea_export_s.EA_Command", core::mem::offset_of!(ea_export_s, EA_Command)),
+        ("O:ea_export_s.EA_Say", core::mem::offset_of!(ea_export_s, EA_Say)),
+        ("O:ea_export_s.EA_SayTeam", core::mem::offset_of!(ea_export_s, EA_SayTeam)),
+        ("O:ea_export_s.EA_Action", core::mem::offset_of!(ea_export_s, EA_Action)),
+        ("O:ea_export_s.EA_Gesture", core::mem::offset_of!(ea_export_s, EA_Gesture)),
+        ("O:ea_export_s.EA_Talk", core::mem::offset_of!(ea_export_s, EA_Talk)),
+        ("O:ea_export_s.EA_Attack", core::mem::offset_of!(ea_export_s, EA_Attack)),
+        ("O:ea_export_s.EA_Use", core::mem::offset_of!(ea_export_s, EA_Use)),
+        ("O:ea_export_s.EA_Respawn", core::mem::offset_of!(ea_export_s, EA_Respawn)),
+        ("O:ea_export_s.EA_MoveUp", core::mem::offset_of!(ea_export_s, EA_MoveUp)),
+        ("O:ea_export_s.EA_MoveDown", core::mem::offset_of!(ea_export_s, EA_MoveDown)),
+        ("O:ea_export_s.EA_MoveForward", core::mem::offset_of!(ea_export_s, EA_MoveForward)),
+        ("O:ea_export_s.EA_MoveBack", core::mem::offset_of!(ea_export_s, EA_MoveBack)),
+        ("O:ea_export_s.EA_MoveLeft", core::mem::offset_of!(ea_export_s, EA_MoveLeft)),
+        ("O:ea_export_s.EA_MoveRight", core::mem::offset_of!(ea_export_s, EA_MoveRight)),
+        ("O:ea_export_s.EA_Crouch", core::mem::offset_of!(ea_export_s, EA_Crouch)),
+        ("O:ea_export_s.EA_SelectWeapon", core::mem::offset_of!(ea_export_s, EA_SelectWeapon)),
+        ("O:ea_export_s.EA_Jump", core::mem::offset_of!(ea_export_s, EA_Jump)),
+        ("O:ea_export_s.EA_DelayedJump", core::mem::offset_of!(ea_export_s, EA_DelayedJump)),
+        ("O:ea_export_s.EA_Move", core::mem::offset_of!(ea_export_s, EA_Move)),
+        ("O:ea_export_s.EA_View", core::mem::offset_of!(ea_export_s, EA_View)),
+        ("O:ea_export_s.EA_EndRegular", core::mem::offset_of!(ea_export_s, EA_EndRegular)),
+        ("O:ea_export_s.EA_GetInput", core::mem::offset_of!(ea_export_s, EA_GetInput)),
+        ("O:ea_export_s.EA_ResetInput", core::mem::offset_of!(ea_export_s, EA_ResetInput)),
+        ("S:ai_export_s", core::mem::size_of::<ai_export_s>()),
+        ("O:ai_export_s.BotLoadCharacter", core::mem::offset_of!(ai_export_s, BotLoadCharacter)),
+        ("O:ai_export_s.BotFreeCharacter", core::mem::offset_of!(ai_export_s, BotFreeCharacter)),
+        ("O:ai_export_s.Characteristic_Float", core::mem::offset_of!(ai_export_s, Characteristic_Float)),
+        ("O:ai_export_s.Characteristic_BFloat", core::mem::offset_of!(ai_export_s, Characteristic_BFloat)),
+        ("O:ai_export_s.Characteristic_Integer", core::mem::offset_of!(ai_export_s, Characteristic_Integer)),
+        ("O:ai_export_s.Characteristic_BInteger", core::mem::offset_of!(ai_export_s, Characteristic_BInteger)),
+        ("O:ai_export_s.Characteristic_String", core::mem::offset_of!(ai_export_s, Characteristic_String)),
+        ("O:ai_export_s.BotAllocChatState", core::mem::offset_of!(ai_export_s, BotAllocChatState)),
+        ("O:ai_export_s.BotFreeChatState", core::mem::offset_of!(ai_export_s, BotFreeChatState)),
+        ("O:ai_export_s.BotQueueConsoleMessage", core::mem::offset_of!(ai_export_s, BotQueueConsoleMessage)),
+        ("O:ai_export_s.BotRemoveConsoleMessage", core::mem::offset_of!(ai_export_s, BotRemoveConsoleMessage)),
+        ("O:ai_export_s.BotNextConsoleMessage", core::mem::offset_of!(ai_export_s, BotNextConsoleMessage)),
+        ("O:ai_export_s.BotNumConsoleMessages", core::mem::offset_of!(ai_export_s, BotNumConsoleMessages)),
+        ("O:ai_export_s.BotInitialChat", core::mem::offset_of!(ai_export_s, BotInitialChat)),
+        ("O:ai_export_s.BotNumInitialChats", core::mem::offset_of!(ai_export_s, BotNumInitialChats)),
+        ("O:ai_export_s.BotReplyChat", core::mem::offset_of!(ai_export_s, BotReplyChat)),
+        ("O:ai_export_s.BotChatLength", core::mem::offset_of!(ai_export_s, BotChatLength)),
+        ("O:ai_export_s.BotEnterChat", core::mem::offset_of!(ai_export_s, BotEnterChat)),
+        ("O:ai_export_s.BotGetChatMessage", core::mem::offset_of!(ai_export_s, BotGetChatMessage)),
+        ("O:ai_export_s.StringContains", core::mem::offset_of!(ai_export_s, StringContains)),
+        ("O:ai_export_s.BotFindMatch", core::mem::offset_of!(ai_export_s, BotFindMatch)),
+        ("O:ai_export_s.BotMatchVariable", core::mem::offset_of!(ai_export_s, BotMatchVariable)),
+        ("O:ai_export_s.UnifyWhiteSpaces", core::mem::offset_of!(ai_export_s, UnifyWhiteSpaces)),
+        ("O:ai_export_s.BotReplaceSynonyms", core::mem::offset_of!(ai_export_s, BotReplaceSynonyms)),
+        ("O:ai_export_s.BotLoadChatFile", core::mem::offset_of!(ai_export_s, BotLoadChatFile)),
+        ("O:ai_export_s.BotSetChatGender", core::mem::offset_of!(ai_export_s, BotSetChatGender)),
+        ("O:ai_export_s.BotSetChatName", core::mem::offset_of!(ai_export_s, BotSetChatName)),
+        ("O:ai_export_s.BotResetGoalState", core::mem::offset_of!(ai_export_s, BotResetGoalState)),
+        ("O:ai_export_s.BotResetAvoidGoals", core::mem::offset_of!(ai_export_s, BotResetAvoidGoals)),
+        ("O:ai_export_s.BotRemoveFromAvoidGoals", core::mem::offset_of!(ai_export_s, BotRemoveFromAvoidGoals)),
+        ("O:ai_export_s.BotPushGoal", core::mem::offset_of!(ai_export_s, BotPushGoal)),
+        ("O:ai_export_s.BotPopGoal", core::mem::offset_of!(ai_export_s, BotPopGoal)),
+        ("O:ai_export_s.BotEmptyGoalStack", core::mem::offset_of!(ai_export_s, BotEmptyGoalStack)),
+        ("O:ai_export_s.BotDumpAvoidGoals", core::mem::offset_of!(ai_export_s, BotDumpAvoidGoals)),
+        ("O:ai_export_s.BotDumpGoalStack", core::mem::offset_of!(ai_export_s, BotDumpGoalStack)),
+        ("O:ai_export_s.BotGoalName", core::mem::offset_of!(ai_export_s, BotGoalName)),
+        ("O:ai_export_s.BotGetTopGoal", core::mem::offset_of!(ai_export_s, BotGetTopGoal)),
+        ("O:ai_export_s.BotGetSecondGoal", core::mem::offset_of!(ai_export_s, BotGetSecondGoal)),
+        ("O:ai_export_s.BotChooseLTGItem", core::mem::offset_of!(ai_export_s, BotChooseLTGItem)),
+        ("O:ai_export_s.BotChooseNBGItem", core::mem::offset_of!(ai_export_s, BotChooseNBGItem)),
+        ("O:ai_export_s.BotTouchingGoal", core::mem::offset_of!(ai_export_s, BotTouchingGoal)),
+        ("O:ai_export_s.BotItemGoalInVisButNotVisible", core::mem::offset_of!(ai_export_s, BotItemGoalInVisButNotVisible)),
+        ("O:ai_export_s.BotGetLevelItemGoal", core::mem::offset_of!(ai_export_s, BotGetLevelItemGoal)),
+        ("O:ai_export_s.BotGetNextCampSpotGoal", core::mem::offset_of!(ai_export_s, BotGetNextCampSpotGoal)),
+        ("O:ai_export_s.BotGetMapLocationGoal", core::mem::offset_of!(ai_export_s, BotGetMapLocationGoal)),
+        ("O:ai_export_s.BotAvoidGoalTime", core::mem::offset_of!(ai_export_s, BotAvoidGoalTime)),
+        ("O:ai_export_s.BotSetAvoidGoalTime", core::mem::offset_of!(ai_export_s, BotSetAvoidGoalTime)),
+        ("O:ai_export_s.BotInitLevelItems", core::mem::offset_of!(ai_export_s, BotInitLevelItems)),
+        ("O:ai_export_s.BotUpdateEntityItems", core::mem::offset_of!(ai_export_s, BotUpdateEntityItems)),
+        ("O:ai_export_s.BotLoadItemWeights", core::mem::offset_of!(ai_export_s, BotLoadItemWeights)),
+        ("O:ai_export_s.BotFreeItemWeights", core::mem::offset_of!(ai_export_s, BotFreeItemWeights)),
+        ("O:ai_export_s.BotInterbreedGoalFuzzyLogic", core::mem::offset_of!(ai_export_s, BotInterbreedGoalFuzzyLogic)),
+        ("O:ai_export_s.BotSaveGoalFuzzyLogic", core::mem::offset_of!(ai_export_s, BotSaveGoalFuzzyLogic)),
+        ("O:ai_export_s.BotMutateGoalFuzzyLogic", core::mem::offset_of!(ai_export_s, BotMutateGoalFuzzyLogic)),
+        ("O:ai_export_s.BotAllocGoalState", core::mem::offset_of!(ai_export_s, BotAllocGoalState)),
+        ("O:ai_export_s.BotFreeGoalState", core::mem::offset_of!(ai_export_s, BotFreeGoalState)),
+        ("O:ai_export_s.BotResetMoveState", core::mem::offset_of!(ai_export_s, BotResetMoveState)),
+        ("O:ai_export_s.BotMoveToGoal", core::mem::offset_of!(ai_export_s, BotMoveToGoal)),
+        ("O:ai_export_s.BotMoveInDirection", core::mem::offset_of!(ai_export_s, BotMoveInDirection)),
+        ("O:ai_export_s.BotResetAvoidReach", core::mem::offset_of!(ai_export_s, BotResetAvoidReach)),
+        ("O:ai_export_s.BotResetLastAvoidReach", core::mem::offset_of!(ai_export_s, BotResetLastAvoidReach)),
+        ("O:ai_export_s.BotReachabilityArea", core::mem::offset_of!(ai_export_s, BotReachabilityArea)),
+        ("O:ai_export_s.BotMovementViewTarget", core::mem::offset_of!(ai_export_s, BotMovementViewTarget)),
+        ("O:ai_export_s.BotPredictVisiblePosition", core::mem::offset_of!(ai_export_s, BotPredictVisiblePosition)),
+        ("O:ai_export_s.BotAllocMoveState", core::mem::offset_of!(ai_export_s, BotAllocMoveState)),
+        ("O:ai_export_s.BotFreeMoveState", core::mem::offset_of!(ai_export_s, BotFreeMoveState)),
+        ("O:ai_export_s.BotInitMoveState", core::mem::offset_of!(ai_export_s, BotInitMoveState)),
+        ("O:ai_export_s.BotAddAvoidSpot", core::mem::offset_of!(ai_export_s, BotAddAvoidSpot)),
+        ("O:ai_export_s.BotChooseBestFightWeapon", core::mem::offset_of!(ai_export_s, BotChooseBestFightWeapon)),
+        ("O:ai_export_s.BotGetWeaponInfo", core::mem::offset_of!(ai_export_s, BotGetWeaponInfo)),
+        ("O:ai_export_s.BotLoadWeaponWeights", core::mem::offset_of!(ai_export_s, BotLoadWeaponWeights)),
+        ("O:ai_export_s.BotAllocWeaponState", core::mem::offset_of!(ai_export_s, BotAllocWeaponState)),
+        ("O:ai_export_s.BotFreeWeaponState", core::mem::offset_of!(ai_export_s, BotFreeWeaponState)),
+        ("O:ai_export_s.BotResetWeaponState", core::mem::offset_of!(ai_export_s, BotResetWeaponState)),
+        ("O:ai_export_s.GeneticParentsAndChildSelection", core::mem::offset_of!(ai_export_s, GeneticParentsAndChildSelection)),
+        ("S:botlib_import_s", core::mem::size_of::<botlib_import_s>()),
+        ("O:botlib_import_s.Print", core::mem::offset_of!(botlib_import_s, Print)),
+        ("O:botlib_import_s.Trace", core::mem::offset_of!(botlib_import_s, Trace)),
+        ("O:botlib_import_s.EntityTrace", core::mem::offset_of!(botlib_import_s, EntityTrace)),
+        ("O:botlib_import_s.PointContents", core::mem::offset_of!(botlib_import_s, PointContents)),
+        ("O:botlib_import_s.inPVS", core::mem::offset_of!(botlib_import_s, inPVS)),
+        ("O:botlib_import_s.BSPEntityData", core::mem::offset_of!(botlib_import_s, BSPEntityData)),
+        ("O:botlib_import_s.BSPModelMinsMaxsOrigin", core::mem::offset_of!(botlib_import_s, BSPModelMinsMaxsOrigin)),
+        ("O:botlib_import_s.BotClientCommand", core::mem::offset_of!(botlib_import_s, BotClientCommand)),
+        ("O:botlib_import_s.GetMemory", core::mem::offset_of!(botlib_import_s, GetMemory)),
+        ("O:botlib_import_s.FreeMemory", core::mem::offset_of!(botlib_import_s, FreeMemory)),
+        ("O:botlib_import_s.AvailableMemory", core::mem::offset_of!(botlib_import_s, AvailableMemory)),
+        ("O:botlib_import_s.HunkAlloc", core::mem::offset_of!(botlib_import_s, HunkAlloc)),
+        ("O:botlib_import_s.FS_FOpenFile", core::mem::offset_of!(botlib_import_s, FS_FOpenFile)),
+        ("O:botlib_import_s.FS_Read", core::mem::offset_of!(botlib_import_s, FS_Read)),
+        ("O:botlib_import_s.FS_Write", core::mem::offset_of!(botlib_import_s, FS_Write)),
+        ("O:botlib_import_s.FS_FCloseFile", core::mem::offset_of!(botlib_import_s, FS_FCloseFile)),
+        ("O:botlib_import_s.FS_Seek", core::mem::offset_of!(botlib_import_s, FS_Seek)),
+        ("O:botlib_import_s.DebugLineCreate", core::mem::offset_of!(botlib_import_s, DebugLineCreate)),
+        ("O:botlib_import_s.DebugLineDelete", core::mem::offset_of!(botlib_import_s, DebugLineDelete)),
+        ("O:botlib_import_s.DebugLineShow", core::mem::offset_of!(botlib_import_s, DebugLineShow)),
+        ("O:botlib_import_s.DebugPolygonCreate", core::mem::offset_of!(botlib_import_s, DebugPolygonCreate)),
+        ("O:botlib_import_s.DebugPolygonDelete", core::mem::offset_of!(botlib_import_s, DebugPolygonDelete)),
+        ("S:bot_entitystate_s", core::mem::size_of::<bot_entitystate_s>()),
+        ("O:bot_entitystate_s.type_", core::mem::offset_of!(bot_entitystate_s, type_)),
+        ("O:bot_entitystate_s.flags", core::mem::offset_of!(bot_entitystate_s, flags)),
+        ("O:bot_entitystate_s.origin", core::mem::offset_of!(bot_entitystate_s, origin)),
+        ("O:bot_entitystate_s.angles", core::mem::offset_of!(bot_entitystate_s, angles)),
+        ("O:bot_entitystate_s.old_origin", core::mem::offset_of!(bot_entitystate_s, old_origin)),
+        ("O:bot_entitystate_s.mins", core::mem::offset_of!(bot_entitystate_s, mins)),
+        ("O:bot_entitystate_s.maxs", core::mem::offset_of!(bot_entitystate_s, maxs)),
+        ("O:bot_entitystate_s.groundent", core::mem::offset_of!(bot_entitystate_s, groundent)),
+        ("O:bot_entitystate_s.solid", core::mem::offset_of!(bot_entitystate_s, solid)),
+        ("O:bot_entitystate_s.modelindex", core::mem::offset_of!(bot_entitystate_s, modelindex)),
+        ("O:bot_entitystate_s.modelindex2", core::mem::offset_of!(bot_entitystate_s, modelindex2)),
+        ("O:bot_entitystate_s.frame", core::mem::offset_of!(bot_entitystate_s, frame)),
+        ("O:bot_entitystate_s.event", core::mem::offset_of!(bot_entitystate_s, event)),
+        ("O:bot_entitystate_s.eventParm", core::mem::offset_of!(bot_entitystate_s, eventParm)),
+        ("O:bot_entitystate_s.powerups", core::mem::offset_of!(bot_entitystate_s, powerups)),
+        ("O:bot_entitystate_s.weapon", core::mem::offset_of!(bot_entitystate_s, weapon)),
+        ("O:bot_entitystate_s.legsAnim", core::mem::offset_of!(bot_entitystate_s, legsAnim)),
+        ("O:bot_entitystate_s.torsoAnim", core::mem::offset_of!(bot_entitystate_s, torsoAnim)),
+        ("S:bot_initmove_s", core::mem::size_of::<bot_initmove_s>()),
+        ("O:bot_initmove_s.origin", core::mem::offset_of!(bot_initmove_s, origin)),
+        ("O:bot_initmove_s.velocity", core::mem::offset_of!(bot_initmove_s, velocity)),
+        ("O:bot_initmove_s.viewoffset", core::mem::offset_of!(bot_initmove_s, viewoffset)),
+        ("O:bot_initmove_s.entitynum", core::mem::offset_of!(bot_initmove_s, entitynum)),
+        ("O:bot_initmove_s.client", core::mem::offset_of!(bot_initmove_s, client)),
+        ("O:bot_initmove_s.thinktime", core::mem::offset_of!(bot_initmove_s, thinktime)),
+        ("O:bot_initmove_s.presencetype", core::mem::offset_of!(bot_initmove_s, presencetype)),
+        ("O:bot_initmove_s.viewangles", core::mem::offset_of!(bot_initmove_s, viewangles)),
+        ("O:bot_initmove_s.or_moveflags", core::mem::offset_of!(bot_initmove_s, or_moveflags)),
+        ("S:bot_moveresult_s", core::mem::size_of::<bot_moveresult_s>()),
+        ("O:bot_moveresult_s.failure", core::mem::offset_of!(bot_moveresult_s, failure)),
+        ("O:bot_moveresult_s.type_", core::mem::offset_of!(bot_moveresult_s, type_)),
+        ("O:bot_moveresult_s.blocked", core::mem::offset_of!(bot_moveresult_s, blocked)),
+        ("O:bot_moveresult_s.blockentity", core::mem::offset_of!(bot_moveresult_s, blockentity)),
+        ("O:bot_moveresult_s.traveltype", core::mem::offset_of!(bot_moveresult_s, traveltype)),
+        ("O:bot_moveresult_s.flags", core::mem::offset_of!(bot_moveresult_s, flags)),
+        ("O:bot_moveresult_s.weapon", core::mem::offset_of!(bot_moveresult_s, weapon)),
+        ("O:bot_moveresult_s.movedir", core::mem::offset_of!(bot_moveresult_s, movedir)),
+        ("O:bot_moveresult_s.ideal_viewangles", core::mem::offset_of!(bot_moveresult_s, ideal_viewangles)),
+        ("S:aas_entityinfo_s", core::mem::size_of::<aas_entityinfo_s>()),
+        ("O:aas_entityinfo_s.valid", core::mem::offset_of!(aas_entityinfo_s, valid)),
+        ("O:aas_entityinfo_s.type_", core::mem::offset_of!(aas_entityinfo_s, type_)),
+        ("O:aas_entityinfo_s.flags", core::mem::offset_of!(aas_entityinfo_s, flags)),
+        ("O:aas_entityinfo_s.ltime", core::mem::offset_of!(aas_entityinfo_s, ltime)),
+        ("O:aas_entityinfo_s.update_time", core::mem::offset_of!(aas_entityinfo_s, update_time)),
+        ("O:aas_entityinfo_s.number", core::mem::offset_of!(aas_entityinfo_s, number)),
+        ("O:aas_entityinfo_s.origin", core::mem::offset_of!(aas_entityinfo_s, origin)),
+        ("O:aas_entityinfo_s.angles", core::mem::offset_of!(aas_entityinfo_s, angles)),
+        ("O:aas_entityinfo_s.old_origin", core::mem::offset_of!(aas_entityinfo_s, old_origin)),
+        ("O:aas_entityinfo_s.lastvisorigin", core::mem::offset_of!(aas_entityinfo_s, lastvisorigin)),
+        ("O:aas_entityinfo_s.mins", core::mem::offset_of!(aas_entityinfo_s, mins)),
+        ("O:aas_entityinfo_s.maxs", core::mem::offset_of!(aas_entityinfo_s, maxs)),
+        ("O:aas_entityinfo_s.groundent", core::mem::offset_of!(aas_entityinfo_s, groundent)),
+        ("O:aas_entityinfo_s.solid", core::mem::offset_of!(aas_entityinfo_s, solid)),
+        ("O:aas_entityinfo_s.modelindex", core::mem::offset_of!(aas_entityinfo_s, modelindex)),
+        ("O:aas_entityinfo_s.modelindex2", core::mem::offset_of!(aas_entityinfo_s, modelindex2)),
+        ("O:aas_entityinfo_s.frame", core::mem::offset_of!(aas_entityinfo_s, frame)),
+        ("O:aas_entityinfo_s.event", core::mem::offset_of!(aas_entityinfo_s, event)),
+        ("O:aas_entityinfo_s.eventParm", core::mem::offset_of!(aas_entityinfo_s, eventParm)),
+        ("O:aas_entityinfo_s.powerups", core::mem::offset_of!(aas_entityinfo_s, powerups)),
+        ("O:aas_entityinfo_s.weapon", core::mem::offset_of!(aas_entityinfo_s, weapon)),
+        ("O:aas_entityinfo_s.legsAnim", core::mem::offset_of!(aas_entityinfo_s, legsAnim)),
+        ("O:aas_entityinfo_s.torsoAnim", core::mem::offset_of!(aas_entityinfo_s, torsoAnim)),
+        ("S:aas_areainfo_s", core::mem::size_of::<aas_areainfo_s>()),
+        ("O:aas_areainfo_s.contents", core::mem::offset_of!(aas_areainfo_s, contents)),
+        ("O:aas_areainfo_s.flags", core::mem::offset_of!(aas_areainfo_s, flags)),
+        ("O:aas_areainfo_s.presencetype", core::mem::offset_of!(aas_areainfo_s, presencetype)),
+        ("O:aas_areainfo_s.cluster", core::mem::offset_of!(aas_areainfo_s, cluster)),
+        ("O:aas_areainfo_s.mins", core::mem::offset_of!(aas_areainfo_s, mins)),
+        ("O:aas_areainfo_s.maxs", core::mem::offset_of!(aas_areainfo_s, maxs)),
+        ("O:aas_areainfo_s.center", core::mem::offset_of!(aas_areainfo_s, center)),
+        ("S:bot_input_s", core::mem::size_of::<bot_input_s>()),
+        ("O:bot_input_s.thinktime", core::mem::offset_of!(bot_input_s, thinktime)),
+        ("O:bot_input_s.dir", core::mem::offset_of!(bot_input_s, dir)),
+        ("O:bot_input_s.speed", core::mem::offset_of!(bot_input_s, speed)),
+        ("O:bot_input_s.viewangles", core::mem::offset_of!(bot_input_s, viewangles)),
+        ("O:bot_input_s.actionflags", core::mem::offset_of!(bot_input_s, actionflags)),
+        ("O:bot_input_s.weapon", core::mem::offset_of!(bot_input_s, weapon)),
+        ("S:bot_consolemessage_s", core::mem::size_of::<bot_consolemessage_s>()),
+        ("O:bot_consolemessage_s.handle", core::mem::offset_of!(bot_consolemessage_s, handle)),
+        ("O:bot_consolemessage_s.time", core::mem::offset_of!(bot_consolemessage_s, time)),
+        ("O:bot_consolemessage_s.type_", core::mem::offset_of!(bot_consolemessage_s, type_)),
+        ("O:bot_consolemessage_s.message", core::mem::offset_of!(bot_consolemessage_s, message)),
+        ("O:bot_consolemessage_s.prev", core::mem::offset_of!(bot_consolemessage_s, prev)),
+        ("O:bot_consolemessage_s.next", core::mem::offset_of!(bot_consolemessage_s, next)),
+        ("S:bot_match_s", core::mem::size_of::<bot_match_s>()),
+        ("O:bot_match_s.string", core::mem::offset_of!(bot_match_s, string)),
+        ("O:bot_match_s.type_", core::mem::offset_of!(bot_match_s, type_)),
+        ("O:bot_match_s.subtype", core::mem::offset_of!(bot_match_s, subtype)),
+        ("O:bot_match_s.variables", core::mem::offset_of!(bot_match_s, variables)),
+        ("S:bot_matchvariable_s", core::mem::size_of::<bot_matchvariable_s>()),
+        ("O:bot_matchvariable_s.offset", core::mem::offset_of!(bot_matchvariable_s, offset)),
+        ("O:bot_matchvariable_s.length", core::mem::offset_of!(bot_matchvariable_s, length)),
+        ("S:weaponinfo_s", core::mem::size_of::<weaponinfo_s>()),
+        ("O:weaponinfo_s.valid", core::mem::offset_of!(weaponinfo_s, valid)),
+        ("O:weaponinfo_s.number", core::mem::offset_of!(weaponinfo_s, number)),
+        ("O:weaponinfo_s.name", core::mem::offset_of!(weaponinfo_s, name)),
+        ("O:weaponinfo_s.model", core::mem::offset_of!(weaponinfo_s, model)),
+        ("O:weaponinfo_s.level", core::mem::offset_of!(weaponinfo_s, level)),
+        ("O:weaponinfo_s.weaponindex", core::mem::offset_of!(weaponinfo_s, weaponindex)),
+        ("O:weaponinfo_s.flags", core::mem::offset_of!(weaponinfo_s, flags)),
+        ("O:weaponinfo_s.projectile", core::mem::offset_of!(weaponinfo_s, projectile)),
+        ("O:weaponinfo_s.numprojectiles", core::mem::offset_of!(weaponinfo_s, numprojectiles)),
+        ("O:weaponinfo_s.hspread", core::mem::offset_of!(weaponinfo_s, hspread)),
+        ("O:weaponinfo_s.vspread", core::mem::offset_of!(weaponinfo_s, vspread)),
+        ("O:weaponinfo_s.speed", core::mem::offset_of!(weaponinfo_s, speed)),
+        ("O:weaponinfo_s.acceleration", core::mem::offset_of!(weaponinfo_s, acceleration)),
+        ("O:weaponinfo_s.recoil", core::mem::offset_of!(weaponinfo_s, recoil)),
+        ("O:weaponinfo_s.offset", core::mem::offset_of!(weaponinfo_s, offset)),
+        ("O:weaponinfo_s.angleoffset", core::mem::offset_of!(weaponinfo_s, angleoffset)),
+        ("O:weaponinfo_s.extrazvelocity", core::mem::offset_of!(weaponinfo_s, extrazvelocity)),
+        ("O:weaponinfo_s.ammoamount", core::mem::offset_of!(weaponinfo_s, ammoamount)),
+        ("O:weaponinfo_s.ammoindex", core::mem::offset_of!(weaponinfo_s, ammoindex)),
+        ("O:weaponinfo_s.activate", core::mem::offset_of!(weaponinfo_s, activate)),
+        ("O:weaponinfo_s.reload", core::mem::offset_of!(weaponinfo_s, reload)),
+        ("O:weaponinfo_s.spinup", core::mem::offset_of!(weaponinfo_s, spinup)),
+        ("O:weaponinfo_s.spindown", core::mem::offset_of!(weaponinfo_s, spindown)),
+        ("O:weaponinfo_s.proj", core::mem::offset_of!(weaponinfo_s, proj)),
+        ("S:projectileinfo_s", core::mem::size_of::<projectileinfo_s>()),
+        ("O:projectileinfo_s.name", core::mem::offset_of!(projectileinfo_s, name)),
+        ("O:projectileinfo_s.model", core::mem::offset_of!(projectileinfo_s, model)),
+        ("O:projectileinfo_s.flags", core::mem::offset_of!(projectileinfo_s, flags)),
+        ("O:projectileinfo_s.gravity", core::mem::offset_of!(projectileinfo_s, gravity)),
+        ("O:projectileinfo_s.damage", core::mem::offset_of!(projectileinfo_s, damage)),
+        ("O:projectileinfo_s.radius", core::mem::offset_of!(projectileinfo_s, radius)),
+        ("O:projectileinfo_s.visdamage", core::mem::offset_of!(projectileinfo_s, visdamage)),
+        ("O:projectileinfo_s.damagetype", core::mem::offset_of!(projectileinfo_s, damagetype)),
+        ("O:projectileinfo_s.healthinc", core::mem::offset_of!(projectileinfo_s, healthinc)),
+        ("O:projectileinfo_s.push", core::mem::offset_of!(projectileinfo_s, push)),
+        ("O:projectileinfo_s.detonation", core::mem::offset_of!(projectileinfo_s, detonation)),
+        ("O:projectileinfo_s.bounce", core::mem::offset_of!(projectileinfo_s, bounce)),
+        ("O:projectileinfo_s.bouncefric", core::mem::offset_of!(projectileinfo_s, bouncefric)),
+        ("O:projectileinfo_s.bouncestop", core::mem::offset_of!(projectileinfo_s, bouncestop)),
+        ("S:pc_token_s", core::mem::size_of::<pc_token_s>()),
+        ("O:pc_token_s.type_", core::mem::offset_of!(pc_token_s, type_)),
+        ("O:pc_token_s.subtype", core::mem::offset_of!(pc_token_s, subtype)),
+        ("O:pc_token_s.intvalue", core::mem::offset_of!(pc_token_s, intvalue)),
+        ("O:pc_token_s.floatvalue", core::mem::offset_of!(pc_token_s, floatvalue)),
+        ("O:pc_token_s.string", core::mem::offset_of!(pc_token_s, string)),
+        ("S:aas_predictroute_s", core::mem::size_of::<aas_predictroute_s>()),
+        ("O:aas_predictroute_s.endpos", core::mem::offset_of!(aas_predictroute_s, endpos)),
+        ("O:aas_predictroute_s.endarea", core::mem::offset_of!(aas_predictroute_s, endarea)),
+        ("O:aas_predictroute_s.stopevent", core::mem::offset_of!(aas_predictroute_s, stopevent)),
+        ("O:aas_predictroute_s.endcontents", core::mem::offset_of!(aas_predictroute_s, endcontents)),
+        ("O:aas_predictroute_s.endtravelflags", core::mem::offset_of!(aas_predictroute_s, endtravelflags)),
+        ("O:aas_predictroute_s.numareas", core::mem::offset_of!(aas_predictroute_s, numareas)),
+        ("O:aas_predictroute_s.time", core::mem::offset_of!(aas_predictroute_s, time)),
+        ("S:aas_clientmove_s", core::mem::size_of::<aas_clientmove_s>()),
+        ("O:aas_clientmove_s.endpos", core::mem::offset_of!(aas_clientmove_s, endpos)),
+        ("O:aas_clientmove_s.endarea", core::mem::offset_of!(aas_clientmove_s, endarea)),
+        ("O:aas_clientmove_s.velocity", core::mem::offset_of!(aas_clientmove_s, velocity)),
+        ("O:aas_clientmove_s.trace", core::mem::offset_of!(aas_clientmove_s, trace)),
+        ("O:aas_clientmove_s.presencetype", core::mem::offset_of!(aas_clientmove_s, presencetype)),
+        ("O:aas_clientmove_s.stopevent", core::mem::offset_of!(aas_clientmove_s, stopevent)),
+        ("O:aas_clientmove_s.endcontents", core::mem::offset_of!(aas_clientmove_s, endcontents)),
+        ("O:aas_clientmove_s.time", core::mem::offset_of!(aas_clientmove_s, time)),
+        ("O:aas_clientmove_s.frames", core::mem::offset_of!(aas_clientmove_s, frames)),
+        ("S:aas_trace_s", core::mem::size_of::<aas_trace_s>()),
+        ("O:aas_trace_s.startsolid", core::mem::offset_of!(aas_trace_s, startsolid)),
+        ("O:aas_trace_s.fraction", core::mem::offset_of!(aas_trace_s, fraction)),
+        ("O:aas_trace_s.endpos", core::mem::offset_of!(aas_trace_s, endpos)),
+        ("O:aas_trace_s.ent", core::mem::offset_of!(aas_trace_s, ent)),
+        ("O:aas_trace_s.lastarea", core::mem::offset_of!(aas_trace_s, lastarea)),
+        ("O:aas_trace_s.area", core::mem::offset_of!(aas_trace_s, area)),
+        ("O:aas_trace_s.planenum", core::mem::offset_of!(aas_trace_s, planenum)),
+        ("S:aas_altroutegoal_s", core::mem::size_of::<aas_altroutegoal_s>()),
+        ("O:aas_altroutegoal_s.origin", core::mem::offset_of!(aas_altroutegoal_s, origin)),
+        ("O:aas_altroutegoal_s.areanum", core::mem::offset_of!(aas_altroutegoal_s, areanum)),
+        ("O:aas_altroutegoal_s.starttraveltime", core::mem::offset_of!(aas_altroutegoal_s, starttraveltime)),
+        ("O:aas_altroutegoal_s.goaltraveltime", core::mem::offset_of!(aas_altroutegoal_s, goaltraveltime)),
+        ("O:aas_altroutegoal_s.extratraveltime", core::mem::offset_of!(aas_altroutegoal_s, extratraveltime)),
+        ("S:bsp_trace_s", core::mem::size_of::<bsp_trace_s>()),
+        ("O:bsp_trace_s.allsolid", core::mem::offset_of!(bsp_trace_s, allsolid)),
+        ("O:bsp_trace_s.startsolid", core::mem::offset_of!(bsp_trace_s, startsolid)),
+        ("O:bsp_trace_s.fraction", core::mem::offset_of!(bsp_trace_s, fraction)),
+        ("O:bsp_trace_s.endpos", core::mem::offset_of!(bsp_trace_s, endpos)),
+        ("O:bsp_trace_s.plane", core::mem::offset_of!(bsp_trace_s, plane)),
+        ("O:bsp_trace_s.exp_dist", core::mem::offset_of!(bsp_trace_s, exp_dist)),
+        ("O:bsp_trace_s.sidenum", core::mem::offset_of!(bsp_trace_s, sidenum)),
+        ("O:bsp_trace_s.surface", core::mem::offset_of!(bsp_trace_s, surface)),
+        ("O:bsp_trace_s.contents", core::mem::offset_of!(bsp_trace_s, contents)),
+        ("O:bsp_trace_s.ent", core::mem::offset_of!(bsp_trace_s, ent)),
+        ("S:bsp_surface_s", core::mem::size_of::<bsp_surface_s>()),
+        ("O:bsp_surface_s.name", core::mem::offset_of!(bsp_surface_s, name)),
+        ("O:bsp_surface_s.flags", core::mem::offset_of!(bsp_surface_s, flags)),
+        ("O:bsp_surface_s.value", core::mem::offset_of!(bsp_surface_s, value)),
     ];
 }
 pub mod mp {
@@ -834,6 +2583,17 @@ pub mod mp {
     pub type byte = c_uchar;
     pub type qboolean = c_int;
     pub type fileHandle_t = c_int;
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct pc_token_s {
+        pub type_: c_int,
+        pub subtype: c_int,
+        pub intvalue: c_int,
+        pub floatvalue: f32,
+        pub string: [c_char; 1024usize],
+    }
+    pub type pc_token_t = pc_token_s;
+    pub type fsMode_t = c_int;
     pub type cvarHandle_t = c_int;
     #[repr(C)]
     #[derive(Copy, Clone)]
@@ -1291,23 +3051,1232 @@ pub mod mp {
         pub bodyQue: [*mut gentity_t; 8usize],
         pub portalSequence: c_int,
     }
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct bot_settings_s {
+        pub characterfile: [c_char; 144usize],
+        pub skill: f32,
+        pub team: [c_char; 144usize],
+    }
+    pub type bot_settings_t = bot_settings_s;
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct bot_input_s {
+        pub thinktime: f32,
+        pub dir: vec3_t,
+        pub speed: f32,
+        pub viewangles: vec3_t,
+        pub actionflags: c_int,
+        pub weapon: c_int,
+    }
+    pub type bot_input_t = bot_input_s;
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct bsp_surface_s {
+        pub name: [c_char; 16usize],
+        pub flags: c_int,
+        pub value: c_int,
+    }
+    pub type bsp_surface_t = bsp_surface_s;
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct bsp_trace_s {
+        pub allsolid: qboolean,
+        pub startsolid: qboolean,
+        pub fraction: f32,
+        pub endpos: vec3_t,
+        pub plane: cplane_t,
+        pub exp_dist: f32,
+        pub sidenum: c_int,
+        pub surface: bsp_surface_t,
+        pub contents: c_int,
+        pub ent: c_int,
+    }
+    pub type bsp_trace_t = bsp_trace_s;
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct bot_entitystate_s {
+        pub type_: c_int,
+        pub flags: c_int,
+        pub origin: vec3_t,
+        pub angles: vec3_t,
+        pub old_origin: vec3_t,
+        pub mins: vec3_t,
+        pub maxs: vec3_t,
+        pub groundent: c_int,
+        pub solid: c_int,
+        pub modelindex: c_int,
+        pub modelindex2: c_int,
+        pub frame: c_int,
+        pub event: c_int,
+        pub eventParm: c_int,
+        pub powerups: c_int,
+        pub weapon: c_int,
+        pub legsAnim: c_int,
+        pub torsoAnim: c_int,
+    }
+    pub type bot_entitystate_t = bot_entitystate_s;
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct botlib_import_s {
+        pub Print: Option<
+            unsafe extern "C" fn(type_: c_int, fmt: *mut c_char, ...),
+        >,
+        pub Trace: Option<
+            unsafe extern "C" fn(
+                trace: *mut bsp_trace_t,
+                start: *mut vec_t,
+                mins: *mut vec_t,
+                maxs: *mut vec_t,
+                end: *mut vec_t,
+                passent: c_int,
+                contentmask: c_int,
+            ),
+        >,
+        pub EntityTrace: Option<
+            unsafe extern "C" fn(
+                trace: *mut bsp_trace_t,
+                start: *mut vec_t,
+                mins: *mut vec_t,
+                maxs: *mut vec_t,
+                end: *mut vec_t,
+                entnum: c_int,
+                contentmask: c_int,
+            ),
+        >,
+        pub PointContents:
+            Option<unsafe extern "C" fn(point: *mut vec_t) -> c_int>,
+        pub inPVS: Option<
+            unsafe extern "C" fn(p1: *mut vec_t, p2: *mut vec_t) -> c_int,
+        >,
+        pub BSPEntityData: Option<unsafe extern "C" fn() -> *mut c_char>,
+        pub BSPModelMinsMaxsOrigin: Option<
+            unsafe extern "C" fn(
+                modelnum: c_int,
+                angles: *mut vec_t,
+                mins: *mut vec_t,
+                maxs: *mut vec_t,
+                origin: *mut vec_t,
+            ),
+        >,
+        pub BotClientCommand: Option<
+            unsafe extern "C" fn(client: c_int, command: *mut c_char),
+        >,
+        pub GetMemory: Option<
+            unsafe extern "C" fn(size: c_int) -> *mut c_void,
+        >,
+        pub FreeMemory: Option<unsafe extern "C" fn(ptr: *mut c_void)>,
+        pub AvailableMemory: Option<unsafe extern "C" fn() -> c_int>,
+        pub HunkAlloc: Option<
+            unsafe extern "C" fn(size: c_int) -> *mut c_void,
+        >,
+        pub FS_FOpenFile: Option<
+            unsafe extern "C" fn(
+                qpath: *const c_char,
+                file: *mut fileHandle_t,
+                mode: fsMode_t,
+            ) -> c_int,
+        >,
+        pub FS_Read: Option<
+            unsafe extern "C" fn(
+                buffer: *mut c_void,
+                len: c_int,
+                f: fileHandle_t,
+            ) -> c_int,
+        >,
+        pub FS_Write: Option<
+            unsafe extern "C" fn(
+                buffer: *const c_void,
+                len: c_int,
+                f: fileHandle_t,
+            ) -> c_int,
+        >,
+        pub FS_FCloseFile: Option<unsafe extern "C" fn(f: fileHandle_t)>,
+        pub FS_Seek: Option<
+            unsafe extern "C" fn(
+                f: fileHandle_t,
+                offset: c_long,
+                origin: c_int,
+            ) -> c_int,
+        >,
+        pub DebugLineCreate: Option<unsafe extern "C" fn() -> c_int>,
+        pub DebugLineDelete: Option<unsafe extern "C" fn(line: c_int)>,
+        pub DebugLineShow: Option<
+            unsafe extern "C" fn(
+                line: c_int,
+                start: *mut vec_t,
+                end: *mut vec_t,
+                color: c_int,
+            ),
+        >,
+        pub DebugPolygonCreate: Option<
+            unsafe extern "C" fn(
+                color: c_int,
+                numPoints: c_int,
+                points: *mut vec3_t,
+            ) -> c_int,
+        >,
+        pub DebugPolygonDelete: Option<unsafe extern "C" fn(id: c_int)>,
+    }
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct aas_export_s {
+        pub AAS_EntityInfo: Option<
+            unsafe extern "C" fn(entnum: c_int, info: *mut aas_entityinfo_s),
+        >,
+        pub AAS_Initialized: Option<unsafe extern "C" fn() -> c_int>,
+        pub AAS_PresenceTypeBoundingBox: Option<
+            unsafe extern "C" fn(presencetype: c_int, mins: *mut vec_t, maxs: *mut vec_t),
+        >,
+        pub AAS_Time: Option<unsafe extern "C" fn() -> f32>,
+        pub AAS_PointAreaNum:
+            Option<unsafe extern "C" fn(point: *mut vec_t) -> c_int>,
+        pub AAS_PointReachabilityAreaIndex:
+            Option<unsafe extern "C" fn(point: *mut vec_t) -> c_int>,
+        pub AAS_TraceAreas: Option<
+            unsafe extern "C" fn(
+                start: *mut vec_t,
+                end: *mut vec_t,
+                areas: *mut c_int,
+                points: *mut vec3_t,
+                maxareas: c_int,
+            ) -> c_int,
+        >,
+        pub AAS_BBoxAreas: Option<
+            unsafe extern "C" fn(
+                absmins: *mut vec_t,
+                absmaxs: *mut vec_t,
+                areas: *mut c_int,
+                maxareas: c_int,
+            ) -> c_int,
+        >,
+        pub AAS_AreaInfo: Option<
+            unsafe extern "C" fn(
+                areanum: c_int,
+                info: *mut aas_areainfo_s,
+            ) -> c_int,
+        >,
+        pub AAS_PointContents:
+            Option<unsafe extern "C" fn(point: *mut vec_t) -> c_int>,
+        pub AAS_NextBSPEntity:
+            Option<unsafe extern "C" fn(ent: c_int) -> c_int>,
+        pub AAS_ValueForBSPEpairKey: Option<
+            unsafe extern "C" fn(
+                ent: c_int,
+                key: *mut c_char,
+                value: *mut c_char,
+                size: c_int,
+            ) -> c_int,
+        >,
+        pub AAS_VectorForBSPEpairKey: Option<
+            unsafe extern "C" fn(
+                ent: c_int,
+                key: *mut c_char,
+                v: *mut vec_t,
+            ) -> c_int,
+        >,
+        pub AAS_FloatForBSPEpairKey: Option<
+            unsafe extern "C" fn(
+                ent: c_int,
+                key: *mut c_char,
+                value: *mut f32,
+            ) -> c_int,
+        >,
+        pub AAS_IntForBSPEpairKey: Option<
+            unsafe extern "C" fn(
+                ent: c_int,
+                key: *mut c_char,
+                value: *mut c_int,
+            ) -> c_int,
+        >,
+        pub AAS_AreaReachability:
+            Option<unsafe extern "C" fn(areanum: c_int) -> c_int>,
+        pub AAS_AreaTravelTimeToGoalArea: Option<
+            unsafe extern "C" fn(
+                areanum: c_int,
+                origin: *mut vec_t,
+                goalareanum: c_int,
+                travelflags: c_int,
+            ) -> c_int,
+        >,
+        pub AAS_EnableRoutingArea: Option<
+            unsafe extern "C" fn(
+                areanum: c_int,
+                enable: c_int,
+            ) -> c_int,
+        >,
+        pub AAS_PredictRoute: Option<
+            unsafe extern "C" fn(
+                route: *mut aas_predictroute_s,
+                areanum: c_int,
+                origin: *mut vec_t,
+                goalareanum: c_int,
+                travelflags: c_int,
+                maxareas: c_int,
+                maxtime: c_int,
+                stopevent: c_int,
+                stopcontents: c_int,
+                stoptfl: c_int,
+                stopareanum: c_int,
+            ) -> c_int,
+        >,
+        pub AAS_AlternativeRouteGoals: Option<
+            unsafe extern "C" fn(
+                start: *mut vec_t,
+                startareanum: c_int,
+                goal: *mut vec_t,
+                goalareanum: c_int,
+                travelflags: c_int,
+                altroutegoals: *mut aas_altroutegoal_s,
+                maxaltroutegoals: c_int,
+                type_: c_int,
+            ) -> c_int,
+        >,
+        pub AAS_Swimming:
+            Option<unsafe extern "C" fn(origin: *mut vec_t) -> c_int>,
+        pub AAS_PredictClientMovement: Option<
+            unsafe extern "C" fn(
+                move_: *mut aas_clientmove_s,
+                entnum: c_int,
+                origin: *mut vec_t,
+                presencetype: c_int,
+                onground: c_int,
+                velocity: *mut vec_t,
+                cmdmove: *mut vec_t,
+                cmdframes: c_int,
+                maxframes: c_int,
+                frametime: f32,
+                stopevent: c_int,
+                stopareanum: c_int,
+                visualize: c_int,
+            ) -> c_int,
+        >,
+    }
+    pub type aas_export_t = aas_export_s;
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct ea_export_s {
+        pub EA_Command: Option<
+            unsafe extern "C" fn(client: c_int, command: *mut c_char),
+        >,
+        pub EA_Say: Option<
+            unsafe extern "C" fn(client: c_int, str_: *mut c_char),
+        >,
+        pub EA_SayTeam: Option<
+            unsafe extern "C" fn(client: c_int, str_: *mut c_char),
+        >,
+        pub EA_Action: Option<
+            unsafe extern "C" fn(client: c_int, action: c_int),
+        >,
+        pub EA_Gesture: Option<unsafe extern "C" fn(client: c_int)>,
+        pub EA_Talk: Option<unsafe extern "C" fn(client: c_int)>,
+        pub EA_Attack: Option<unsafe extern "C" fn(client: c_int)>,
+        pub EA_Use: Option<unsafe extern "C" fn(client: c_int)>,
+        pub EA_Respawn: Option<unsafe extern "C" fn(client: c_int)>,
+        pub EA_MoveUp: Option<unsafe extern "C" fn(client: c_int)>,
+        pub EA_MoveDown: Option<unsafe extern "C" fn(client: c_int)>,
+        pub EA_MoveForward: Option<unsafe extern "C" fn(client: c_int)>,
+        pub EA_MoveBack: Option<unsafe extern "C" fn(client: c_int)>,
+        pub EA_MoveLeft: Option<unsafe extern "C" fn(client: c_int)>,
+        pub EA_MoveRight: Option<unsafe extern "C" fn(client: c_int)>,
+        pub EA_Crouch: Option<unsafe extern "C" fn(client: c_int)>,
+        pub EA_SelectWeapon: Option<
+            unsafe extern "C" fn(client: c_int, weapon: c_int),
+        >,
+        pub EA_Jump: Option<unsafe extern "C" fn(client: c_int)>,
+        pub EA_DelayedJump: Option<unsafe extern "C" fn(client: c_int)>,
+        pub EA_Move: Option<
+            unsafe extern "C" fn(client: c_int, dir: *mut vec_t, speed: f32),
+        >,
+        pub EA_View: Option<
+            unsafe extern "C" fn(client: c_int, viewangles: *mut vec_t),
+        >,
+        pub EA_EndRegular:
+            Option<unsafe extern "C" fn(client: c_int, thinktime: f32)>,
+        pub EA_GetInput: Option<
+            unsafe extern "C" fn(client: c_int, thinktime: f32, input: *mut bot_input_t),
+        >,
+        pub EA_ResetInput: Option<unsafe extern "C" fn(client: c_int)>,
+    }
+    pub type ea_export_t = ea_export_s;
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct ai_export_s {
+        pub BotLoadCharacter: Option<
+            unsafe extern "C" fn(charfile: *mut c_char, skill: f32) -> c_int,
+        >,
+        pub BotFreeCharacter: Option<unsafe extern "C" fn(character: c_int)>,
+        pub Characteristic_Float: Option<
+            unsafe extern "C" fn(character: c_int, index: c_int) -> f32,
+        >,
+        pub Characteristic_BFloat: Option<
+            unsafe extern "C" fn(
+                character: c_int,
+                index: c_int,
+                min: f32,
+                max: f32,
+            ) -> f32,
+        >,
+        pub Characteristic_Integer: Option<
+            unsafe extern "C" fn(
+                character: c_int,
+                index: c_int,
+            ) -> c_int,
+        >,
+        pub Characteristic_BInteger: Option<
+            unsafe extern "C" fn(
+                character: c_int,
+                index: c_int,
+                min: c_int,
+                max: c_int,
+            ) -> c_int,
+        >,
+        pub Characteristic_String: Option<
+            unsafe extern "C" fn(
+                character: c_int,
+                index: c_int,
+                buf: *mut c_char,
+                size: c_int,
+            ),
+        >,
+        pub BotAllocChatState: Option<unsafe extern "C" fn() -> c_int>,
+        pub BotFreeChatState: Option<unsafe extern "C" fn(handle: c_int)>,
+        pub BotQueueConsoleMessage: Option<
+            unsafe extern "C" fn(
+                chatstate: c_int,
+                type_: c_int,
+                message: *mut c_char,
+            ),
+        >,
+        pub BotRemoveConsoleMessage: Option<
+            unsafe extern "C" fn(chatstate: c_int, handle: c_int),
+        >,
+        pub BotNextConsoleMessage: Option<
+            unsafe extern "C" fn(
+                chatstate: c_int,
+                cm: *mut bot_consolemessage_s,
+            ) -> c_int,
+        >,
+        pub BotNumConsoleMessages: Option<
+            unsafe extern "C" fn(chatstate: c_int) -> c_int,
+        >,
+        pub BotInitialChat: Option<
+            unsafe extern "C" fn(
+                chatstate: c_int,
+                type_: *mut c_char,
+                mcontext: c_int,
+                var0: *mut c_char,
+                var1: *mut c_char,
+                var2: *mut c_char,
+                var3: *mut c_char,
+                var4: *mut c_char,
+                var5: *mut c_char,
+                var6: *mut c_char,
+                var7: *mut c_char,
+            ),
+        >,
+        pub BotNumInitialChats: Option<
+            unsafe extern "C" fn(
+                chatstate: c_int,
+                type_: *mut c_char,
+            ) -> c_int,
+        >,
+        pub BotReplyChat: Option<
+            unsafe extern "C" fn(
+                chatstate: c_int,
+                message: *mut c_char,
+                mcontext: c_int,
+                vcontext: c_int,
+                var0: *mut c_char,
+                var1: *mut c_char,
+                var2: *mut c_char,
+                var3: *mut c_char,
+                var4: *mut c_char,
+                var5: *mut c_char,
+                var6: *mut c_char,
+                var7: *mut c_char,
+            ) -> c_int,
+        >,
+        pub BotChatLength: Option<
+            unsafe extern "C" fn(chatstate: c_int) -> c_int,
+        >,
+        pub BotEnterChat: Option<
+            unsafe extern "C" fn(
+                chatstate: c_int,
+                client: c_int,
+                sendto: c_int,
+            ),
+        >,
+        pub BotGetChatMessage: Option<
+            unsafe extern "C" fn(
+                chatstate: c_int,
+                buf: *mut c_char,
+                size: c_int,
+            ),
+        >,
+        pub StringContains: Option<
+            unsafe extern "C" fn(
+                str1: *mut c_char,
+                str2: *mut c_char,
+                casesensitive: c_int,
+            ) -> c_int,
+        >,
+        pub BotFindMatch: Option<
+            unsafe extern "C" fn(
+                str_: *mut c_char,
+                match_: *mut bot_match_s,
+                context: c_ulong,
+            ) -> c_int,
+        >,
+        pub BotMatchVariable: Option<
+            unsafe extern "C" fn(
+                match_: *mut bot_match_s,
+                variable: c_int,
+                buf: *mut c_char,
+                size: c_int,
+            ),
+        >,
+        pub UnifyWhiteSpaces:
+            Option<unsafe extern "C" fn(string: *mut c_char)>,
+        pub BotReplaceSynonyms: Option<
+            unsafe extern "C" fn(string: *mut c_char, context: c_ulong),
+        >,
+        pub BotLoadChatFile: Option<
+            unsafe extern "C" fn(
+                chatstate: c_int,
+                chatfile: *mut c_char,
+                chatname: *mut c_char,
+            ) -> c_int,
+        >,
+        pub BotSetChatGender: Option<
+            unsafe extern "C" fn(chatstate: c_int, gender: c_int),
+        >,
+        pub BotSetChatName: Option<
+            unsafe extern "C" fn(
+                chatstate: c_int,
+                name: *mut c_char,
+                client: c_int,
+            ),
+        >,
+        pub BotResetGoalState: Option<unsafe extern "C" fn(goalstate: c_int)>,
+        pub BotResetAvoidGoals:
+            Option<unsafe extern "C" fn(goalstate: c_int)>,
+        pub BotRemoveFromAvoidGoals: Option<
+            unsafe extern "C" fn(goalstate: c_int, number: c_int),
+        >,
+        pub BotPushGoal: Option<
+            unsafe extern "C" fn(goalstate: c_int, goal: *mut bot_goal_s),
+        >,
+        pub BotPopGoal: Option<unsafe extern "C" fn(goalstate: c_int)>,
+        pub BotEmptyGoalStack: Option<unsafe extern "C" fn(goalstate: c_int)>,
+        pub BotDumpAvoidGoals: Option<unsafe extern "C" fn(goalstate: c_int)>,
+        pub BotDumpGoalStack: Option<unsafe extern "C" fn(goalstate: c_int)>,
+        pub BotGoalName: Option<
+            unsafe extern "C" fn(
+                number: c_int,
+                name: *mut c_char,
+                size: c_int,
+            ),
+        >,
+        pub BotGetTopGoal: Option<
+            unsafe extern "C" fn(
+                goalstate: c_int,
+                goal: *mut bot_goal_s,
+            ) -> c_int,
+        >,
+        pub BotGetSecondGoal: Option<
+            unsafe extern "C" fn(
+                goalstate: c_int,
+                goal: *mut bot_goal_s,
+            ) -> c_int,
+        >,
+        pub BotChooseLTGItem: Option<
+            unsafe extern "C" fn(
+                goalstate: c_int,
+                origin: *mut vec_t,
+                inventory: *mut c_int,
+                travelflags: c_int,
+            ) -> c_int,
+        >,
+        pub BotChooseNBGItem: Option<
+            unsafe extern "C" fn(
+                goalstate: c_int,
+                origin: *mut vec_t,
+                inventory: *mut c_int,
+                travelflags: c_int,
+                ltg: *mut bot_goal_s,
+                maxtime: f32,
+            ) -> c_int,
+        >,
+        pub BotTouchingGoal: Option<
+            unsafe extern "C" fn(origin: *mut vec_t, goal: *mut bot_goal_s) -> c_int,
+        >,
+        pub BotItemGoalInVisButNotVisible: Option<
+            unsafe extern "C" fn(
+                viewer: c_int,
+                eye: *mut vec_t,
+                viewangles: *mut vec_t,
+                goal: *mut bot_goal_s,
+            ) -> c_int,
+        >,
+        pub BotGetLevelItemGoal: Option<
+            unsafe extern "C" fn(
+                index: c_int,
+                classname: *mut c_char,
+                goal: *mut bot_goal_s,
+            ) -> c_int,
+        >,
+        pub BotGetNextCampSpotGoal: Option<
+            unsafe extern "C" fn(num: c_int, goal: *mut bot_goal_s) -> c_int,
+        >,
+        pub BotGetMapLocationGoal: Option<
+            unsafe extern "C" fn(
+                name: *mut c_char,
+                goal: *mut bot_goal_s,
+            ) -> c_int,
+        >,
+        pub BotAvoidGoalTime: Option<
+            unsafe extern "C" fn(goalstate: c_int, number: c_int) -> f32,
+        >,
+        pub BotSetAvoidGoalTime: Option<
+            unsafe extern "C" fn(goalstate: c_int, number: c_int, avoidtime: f32),
+        >,
+        pub BotInitLevelItems: Option<unsafe extern "C" fn()>,
+        pub BotUpdateEntityItems: Option<unsafe extern "C" fn()>,
+        pub BotLoadItemWeights: Option<
+            unsafe extern "C" fn(
+                goalstate: c_int,
+                filename: *mut c_char,
+            ) -> c_int,
+        >,
+        pub BotFreeItemWeights:
+            Option<unsafe extern "C" fn(goalstate: c_int)>,
+        pub BotInterbreedGoalFuzzyLogic: Option<
+            unsafe extern "C" fn(
+                parent1: c_int,
+                parent2: c_int,
+                child: c_int,
+            ),
+        >,
+        pub BotSaveGoalFuzzyLogic: Option<
+            unsafe extern "C" fn(goalstate: c_int, filename: *mut c_char),
+        >,
+        pub BotMutateGoalFuzzyLogic:
+            Option<unsafe extern "C" fn(goalstate: c_int, range: f32)>,
+        pub BotAllocGoalState:
+            Option<unsafe extern "C" fn(client: c_int) -> c_int>,
+        pub BotFreeGoalState: Option<unsafe extern "C" fn(handle: c_int)>,
+        pub BotResetMoveState: Option<unsafe extern "C" fn(movestate: c_int)>,
+        pub BotMoveToGoal: Option<
+            unsafe extern "C" fn(
+                result: *mut bot_moveresult_s,
+                movestate: c_int,
+                goal: *mut bot_goal_s,
+                travelflags: c_int,
+            ),
+        >,
+        pub BotMoveInDirection: Option<
+            unsafe extern "C" fn(
+                movestate: c_int,
+                dir: *mut vec_t,
+                speed: f32,
+                type_: c_int,
+            ) -> c_int,
+        >,
+        pub BotResetAvoidReach:
+            Option<unsafe extern "C" fn(movestate: c_int)>,
+        pub BotResetLastAvoidReach:
+            Option<unsafe extern "C" fn(movestate: c_int)>,
+        pub BotReachabilityArea: Option<
+            unsafe extern "C" fn(origin: *mut vec_t, testground: c_int) -> c_int,
+        >,
+        pub BotMovementViewTarget: Option<
+            unsafe extern "C" fn(
+                movestate: c_int,
+                goal: *mut bot_goal_s,
+                travelflags: c_int,
+                lookahead: f32,
+                target: *mut vec_t,
+            ) -> c_int,
+        >,
+        pub BotPredictVisiblePosition: Option<
+            unsafe extern "C" fn(
+                origin: *mut vec_t,
+                areanum: c_int,
+                goal: *mut bot_goal_s,
+                travelflags: c_int,
+                target: *mut vec_t,
+            ) -> c_int,
+        >,
+        pub BotAllocMoveState: Option<unsafe extern "C" fn() -> c_int>,
+        pub BotFreeMoveState: Option<unsafe extern "C" fn(handle: c_int)>,
+        pub BotInitMoveState: Option<
+            unsafe extern "C" fn(handle: c_int, initmove: *mut bot_initmove_s),
+        >,
+        pub BotAddAvoidSpot: Option<
+            unsafe extern "C" fn(
+                movestate: c_int,
+                origin: *mut vec_t,
+                radius: f32,
+                type_: c_int,
+            ),
+        >,
+        pub BotChooseBestFightWeapon: Option<
+            unsafe extern "C" fn(
+                weaponstate: c_int,
+                inventory: *mut c_int,
+            ) -> c_int,
+        >,
+        pub BotGetWeaponInfo: Option<
+            unsafe extern "C" fn(
+                weaponstate: c_int,
+                weapon: c_int,
+                weaponinfo: *mut weaponinfo_s,
+            ),
+        >,
+        pub BotLoadWeaponWeights: Option<
+            unsafe extern "C" fn(
+                weaponstate: c_int,
+                filename: *mut c_char,
+            ) -> c_int,
+        >,
+        pub BotAllocWeaponState: Option<unsafe extern "C" fn() -> c_int>,
+        pub BotFreeWeaponState:
+            Option<unsafe extern "C" fn(weaponstate: c_int)>,
+        pub BotResetWeaponState:
+            Option<unsafe extern "C" fn(weaponstate: c_int)>,
+        pub GeneticParentsAndChildSelection: Option<
+            unsafe extern "C" fn(
+                numranks: c_int,
+                ranks: *mut f32,
+                parent1: *mut c_int,
+                parent2: *mut c_int,
+                child: *mut c_int,
+            ) -> c_int,
+        >,
+    }
+    pub type ai_export_t = ai_export_s;
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct botlib_export_s {
+        pub aas: aas_export_t,
+        pub ea: ea_export_t,
+        pub ai: ai_export_t,
+        pub BotLibSetup: Option<unsafe extern "C" fn() -> c_int>,
+        pub BotLibShutdown: Option<unsafe extern "C" fn() -> c_int>,
+        pub BotLibVarSet: Option<
+            unsafe extern "C" fn(
+                var_name: *mut c_char,
+                value: *mut c_char,
+            ) -> c_int,
+        >,
+        pub BotLibVarGet: Option<
+            unsafe extern "C" fn(
+                var_name: *mut c_char,
+                value: *mut c_char,
+                size: c_int,
+            ) -> c_int,
+        >,
+        pub PC_AddGlobalDefine: Option<
+            unsafe extern "C" fn(string: *mut c_char) -> c_int,
+        >,
+        pub PC_LoadSourceHandle: Option<
+            unsafe extern "C" fn(filename: *const c_char) -> c_int,
+        >,
+        pub PC_FreeSourceHandle:
+            Option<unsafe extern "C" fn(handle: c_int) -> c_int>,
+        pub PC_ReadTokenHandle: Option<
+            unsafe extern "C" fn(
+                handle: c_int,
+                pc_token: *mut pc_token_t,
+            ) -> c_int,
+        >,
+        pub PC_SourceFileAndLine: Option<
+            unsafe extern "C" fn(
+                handle: c_int,
+                filename: *mut c_char,
+                line: *mut c_int,
+            ) -> c_int,
+        >,
+        pub BotLibStartFrame:
+            Option<unsafe extern "C" fn(time: f32) -> c_int>,
+        pub BotLibLoadMap: Option<
+            unsafe extern "C" fn(mapname: *const c_char) -> c_int,
+        >,
+        pub BotLibUpdateEntity: Option<
+            unsafe extern "C" fn(
+                ent: c_int,
+                state: *mut bot_entitystate_t,
+            ) -> c_int,
+        >,
+        pub Test: Option<
+            unsafe extern "C" fn(
+                parm0: c_int,
+                parm1: *mut c_char,
+                parm2: *mut vec_t,
+                parm3: *mut vec_t,
+            ) -> c_int,
+        >,
+    }
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct aas_trace_s {
+        pub startsolid: qboolean,
+        pub fraction: f32,
+        pub endpos: vec3_t,
+        pub ent: c_int,
+        pub lastarea: c_int,
+        pub area: c_int,
+        pub planenum: c_int,
+    }
+    pub type aas_trace_t = aas_trace_s;
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct aas_entityinfo_s {
+        pub valid: c_int,
+        pub type_: c_int,
+        pub flags: c_int,
+        pub ltime: f32,
+        pub update_time: f32,
+        pub number: c_int,
+        pub origin: vec3_t,
+        pub angles: vec3_t,
+        pub old_origin: vec3_t,
+        pub lastvisorigin: vec3_t,
+        pub mins: vec3_t,
+        pub maxs: vec3_t,
+        pub groundent: c_int,
+        pub solid: c_int,
+        pub modelindex: c_int,
+        pub modelindex2: c_int,
+        pub frame: c_int,
+        pub event: c_int,
+        pub eventParm: c_int,
+        pub powerups: c_int,
+        pub weapon: c_int,
+        pub legsAnim: c_int,
+        pub torsoAnim: c_int,
+    }
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct aas_areainfo_s {
+        pub contents: c_int,
+        pub flags: c_int,
+        pub presencetype: c_int,
+        pub cluster: c_int,
+        pub mins: vec3_t,
+        pub maxs: vec3_t,
+        pub center: vec3_t,
+    }
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct aas_clientmove_s {
+        pub endpos: vec3_t,
+        pub endarea: c_int,
+        pub velocity: vec3_t,
+        pub trace: aas_trace_t,
+        pub presencetype: c_int,
+        pub stopevent: c_int,
+        pub endcontents: c_int,
+        pub time: f32,
+        pub frames: c_int,
+    }
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct aas_altroutegoal_s {
+        pub origin: vec3_t,
+        pub areanum: c_int,
+        pub starttraveltime: c_ushort,
+        pub goaltraveltime: c_ushort,
+        pub extratraveltime: c_ushort,
+    }
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct aas_predictroute_s {
+        pub endpos: vec3_t,
+        pub endarea: c_int,
+        pub stopevent: c_int,
+        pub endcontents: c_int,
+        pub endtravelflags: c_int,
+        pub numareas: c_int,
+        pub time: c_int,
+    }
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct bot_goal_s {
+        pub origin: vec3_t,
+        pub areanum: c_int,
+        pub mins: vec3_t,
+        pub maxs: vec3_t,
+        pub entitynum: c_int,
+        pub number: c_int,
+        pub flags: c_int,
+        pub iteminfo: c_int,
+    }
+    pub type bot_goal_t = bot_goal_s;
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct bot_initmove_s {
+        pub origin: vec3_t,
+        pub velocity: vec3_t,
+        pub viewoffset: vec3_t,
+        pub entitynum: c_int,
+        pub client: c_int,
+        pub thinktime: f32,
+        pub presencetype: c_int,
+        pub viewangles: vec3_t,
+        pub or_moveflags: c_int,
+    }
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct bot_moveresult_s {
+        pub failure: c_int,
+        pub type_: c_int,
+        pub blocked: c_int,
+        pub blockentity: c_int,
+        pub traveltype: c_int,
+        pub flags: c_int,
+        pub weapon: c_int,
+        pub movedir: vec3_t,
+        pub ideal_viewangles: vec3_t,
+    }
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct bot_consolemessage_s {
+        pub handle: c_int,
+        pub time: f32,
+        pub type_: c_int,
+        pub message: [c_char; 256usize],
+        pub prev: *mut bot_consolemessage_s,
+        pub next: *mut bot_consolemessage_s,
+    }
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct bot_matchvariable_s {
+        pub offset: c_char,
+        pub length: c_int,
+    }
+    pub type bot_matchvariable_t = bot_matchvariable_s;
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct bot_match_s {
+        pub string: [c_char; 256usize],
+        pub type_: c_int,
+        pub subtype: c_int,
+        pub variables: [bot_matchvariable_t; 8usize],
+    }
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct projectileinfo_s {
+        pub name: [c_char; 80usize],
+        pub model: [c_char; 80usize],
+        pub flags: c_int,
+        pub gravity: f32,
+        pub damage: c_int,
+        pub radius: f32,
+        pub visdamage: c_int,
+        pub damagetype: c_int,
+        pub healthinc: c_int,
+        pub push: f32,
+        pub detonation: f32,
+        pub bounce: f32,
+        pub bouncefric: f32,
+        pub bouncestop: f32,
+    }
+    pub type projectileinfo_t = projectileinfo_s;
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct weaponinfo_s {
+        pub valid: c_int,
+        pub number: c_int,
+        pub name: [c_char; 80usize],
+        pub model: [c_char; 80usize],
+        pub level: c_int,
+        pub weaponindex: c_int,
+        pub flags: c_int,
+        pub projectile: [c_char; 80usize],
+        pub numprojectiles: c_int,
+        pub hspread: f32,
+        pub vspread: f32,
+        pub speed: f32,
+        pub acceleration: f32,
+        pub recoil: vec3_t,
+        pub offset: vec3_t,
+        pub angleoffset: vec3_t,
+        pub extrazvelocity: f32,
+        pub ammoamount: c_int,
+        pub ammoindex: c_int,
+        pub activate: f32,
+        pub reload: f32,
+        pub spinup: f32,
+        pub spindown: f32,
+        pub proj: projectileinfo_t,
+    }
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct bot_waypoint_s {
+        pub inuse: c_int,
+        pub name: [c_char; 32usize],
+        pub goal: bot_goal_t,
+        pub next: *mut bot_waypoint_s,
+        pub prev: *mut bot_waypoint_s,
+    }
+    pub type bot_waypoint_t = bot_waypoint_s;
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct bot_activategoal_s {
+        pub inuse: c_int,
+        pub goal: bot_goal_t,
+        pub time: f32,
+        pub start_time: f32,
+        pub justused_time: f32,
+        pub shoot: c_int,
+        pub weapon: c_int,
+        pub target: vec3_t,
+        pub origin: vec3_t,
+        pub areas: [c_int; 32usize],
+        pub numareas: c_int,
+        pub areasdisabled: c_int,
+        pub next: *mut bot_activategoal_s,
+    }
+    pub type bot_activategoal_t = bot_activategoal_s;
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct bot_state_s {
+        pub inuse: c_int,
+        pub botthink_residual: c_int,
+        pub client: c_int,
+        pub entitynum: c_int,
+        pub cur_ps: playerState_t,
+        pub last_eFlags: c_int,
+        pub lastucmd: usercmd_t,
+        pub entityeventTime: [c_int; 1024usize],
+        pub settings: bot_settings_t,
+        pub ainode:
+            Option<unsafe extern "C" fn(bs: *mut bot_state_s) -> c_int>,
+        pub thinktime: f32,
+        pub origin: vec3_t,
+        pub velocity: vec3_t,
+        pub presencetype: c_int,
+        pub eye: vec3_t,
+        pub areanum: c_int,
+        pub inventory: [c_int; 256usize],
+        pub tfl: c_int,
+        pub flags: c_int,
+        pub respawn_wait: c_int,
+        pub lasthealth: c_int,
+        pub lastkilledplayer: c_int,
+        pub lastkilledby: c_int,
+        pub botdeathtype: c_int,
+        pub enemydeathtype: c_int,
+        pub botsuicide: c_int,
+        pub enemysuicide: c_int,
+        pub setupcount: c_int,
+        pub map_restart: c_int,
+        pub entergamechat: c_int,
+        pub num_deaths: c_int,
+        pub num_kills: c_int,
+        pub revenge_enemy: c_int,
+        pub revenge_kills: c_int,
+        pub lastframe_health: c_int,
+        pub lasthitcount: c_int,
+        pub chatto: c_int,
+        pub walker: f32,
+        pub ltime: f32,
+        pub entergame_time: f32,
+        pub ltg_time: f32,
+        pub nbg_time: f32,
+        pub respawn_time: f32,
+        pub respawnchat_time: f32,
+        pub chase_time: f32,
+        pub enemyvisible_time: f32,
+        pub check_time: f32,
+        pub stand_time: f32,
+        pub lastchat_time: f32,
+        pub kamikaze_time: f32,
+        pub invulnerability_time: f32,
+        pub standfindenemy_time: f32,
+        pub attackstrafe_time: f32,
+        pub attackcrouch_time: f32,
+        pub attackchase_time: f32,
+        pub attackjump_time: f32,
+        pub enemysight_time: f32,
+        pub enemydeath_time: f32,
+        pub enemyposition_time: f32,
+        pub defendaway_time: f32,
+        pub defendaway_range: f32,
+        pub rushbaseaway_time: f32,
+        pub attackaway_time: f32,
+        pub harvestaway_time: f32,
+        pub ctfroam_time: f32,
+        pub killedenemy_time: f32,
+        pub arrive_time: f32,
+        pub lastair_time: f32,
+        pub teleport_time: f32,
+        pub camp_time: f32,
+        pub camp_range: f32,
+        pub weaponchange_time: f32,
+        pub firethrottlewait_time: f32,
+        pub firethrottleshoot_time: f32,
+        pub notblocked_time: f32,
+        pub blockedbyavoidspot_time: f32,
+        pub predictobstacles_time: f32,
+        pub predictobstacles_goalareanum: c_int,
+        pub aimtarget: vec3_t,
+        pub enemyvelocity: vec3_t,
+        pub enemyorigin: vec3_t,
+        pub kamikazebody: c_int,
+        pub proxmines: [c_int; 64usize],
+        pub numproxmines: c_int,
+        pub character: c_int,
+        pub ms: c_int,
+        pub gs: c_int,
+        pub cs: c_int,
+        pub ws: c_int,
+        pub enemy: c_int,
+        pub lastenemyareanum: c_int,
+        pub lastenemyorigin: vec3_t,
+        pub weaponnum: c_int,
+        pub viewangles: vec3_t,
+        pub ideal_viewangles: vec3_t,
+        pub viewanglespeed: vec3_t,
+        pub ltgtype: c_int,
+        pub teammate: c_int,
+        pub decisionmaker: c_int,
+        pub ordered: c_int,
+        pub order_time: f32,
+        pub owndecision_time: c_int,
+        pub teamgoal: bot_goal_t,
+        pub altroutegoal: bot_goal_t,
+        pub reachedaltroutegoal_time: f32,
+        pub teammessage_time: f32,
+        pub teamgoal_time: f32,
+        pub teammatevisible_time: f32,
+        pub teamtaskpreference: c_int,
+        pub lastgoal_decisionmaker: c_int,
+        pub lastgoal_ltgtype: c_int,
+        pub lastgoal_teammate: c_int,
+        pub lastgoal_teamgoal: bot_goal_t,
+        pub lead_teammate: c_int,
+        pub lead_teamgoal: bot_goal_t,
+        pub lead_time: f32,
+        pub leadvisible_time: f32,
+        pub leadmessage_time: f32,
+        pub leadbackup_time: f32,
+        pub teamleader: [c_char; 32usize],
+        pub askteamleader_time: f32,
+        pub becometeamleader_time: f32,
+        pub teamgiveorders_time: f32,
+        pub lastflagcapture_time: f32,
+        pub numteammates: c_int,
+        pub redflagstatus: c_int,
+        pub blueflagstatus: c_int,
+        pub neutralflagstatus: c_int,
+        pub flagstatuschanged: c_int,
+        pub forceorders: c_int,
+        pub flagcarrier: c_int,
+        pub ctfstrategy: c_int,
+        pub subteam: [c_char; 32usize],
+        pub formation_dist: f32,
+        pub formation_teammate: [c_char; 16usize],
+        pub formation_angle: f32,
+        pub formation_dir: vec3_t,
+        pub formation_origin: vec3_t,
+        pub formation_goal: bot_goal_t,
+        pub activatestack: *mut bot_activategoal_t,
+        pub activategoalheap: [bot_activategoal_t; 8usize],
+        pub checkpoints: *mut bot_waypoint_t,
+        pub patrolpoints: *mut bot_waypoint_t,
+        pub curpatrolpoint: *mut bot_waypoint_t,
+        pub patrolflags: c_int,
+    }
     walk_struct!(gentity_s; s, r, client, inuse, classname, spawnflags, neverFree, flags, model, model2, freetime, eventTime, freeAfterEvent, unlinkAfterEvent, physicsObject, physicsBounce, clipmask, moverState, soundPos1, sound1to2, sound2to1, soundPos2, soundLoop, parent, nextTrain, prevTrain, pos1, pos2, message, timestamp, angle, target, targetname, team, targetShaderName, targetShaderNewName, target_ent, speed, movedir, nextthink, think, reached, blocked, touch, use_, pain, die, pain_debounce_time, fly_sound_debounce_time, last_move_time, health, takedamage, damage, splashDamage, splashRadius, methodOfDeath, splashMethodOfDeath, count, chain, enemy, activator, teamchain, teammaster, kamikazeTime, kamikazeShockTime, watertype, waterlevel, noise_index, wait, random, item);
     walk_struct!(entityState_s; number, eType, eFlags, pos, apos, time, time2, origin, origin2, angles, angles2, otherEntityNum, otherEntityNum2, groundEntityNum, constantLight, loopSound, modelindex, modelindex2, clientNum, frame, solid, event, eventParm, powerups, weapon, legsAnim, torsoAnim, generic1);
+    impl super::Pointee for entityState_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
     walk_struct!(entityShared_t; s, linked, linkcount, svFlags, singleClient, bmodel, mins, maxs, contents, absmin, absmax, currentOrigin, currentAngles, ownerNum);
+    impl super::Pointee for entityShared_t { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
     walk_struct!(trajectory_t; trType, trTime, trDuration, trBase, trDelta);
+    impl super::Pointee for trajectory_t { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
     walk_struct!(gclient_s; ps, pers, sess, readyToExit, noclip, lastCmdTime, buttons, oldbuttons, latched_buttons, oldOrigin, damage_armor, damage_blood, damage_knockback, damage_from, damage_fromWorld, accurateCount, accuracy_shots, accuracy_hits, lastkilled_client, lasthurt_client, lasthurt_mod, respawnTime, inactivityTime, inactivityWarning, rewardTime, airOutTime, lastKillTime, fireHeld, hook, switchTeamTime, timeResidual, persistantPowerup, portalID, ammoTimes, invulnerabilityTime, areabits);
     walk_struct!(playerState_s; commandTime, pm_type, bobCycle, pm_flags, pm_time, origin, velocity, weaponTime, gravity, speed, delta_angles, groundEntityNum, legsTimer, legsAnim, torsoTimer, torsoAnim, movementDir, grapplePoint, eFlags, eventSequence, events, eventParms, externalEvent, externalEventParm, externalEventTime, clientNum, weapon, weaponstate, viewangles, viewheight, damageEvent, damageYaw, damagePitch, damageCount, stats, persistant, powerups, ammo, generic1, loopSound, jumppad_ent, ping, pmove_framecount, jumppad_frame, entityEventSequence);
+    impl super::Pointee for playerState_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
     walk_struct!(usercmd_s; serverTime, angles, buttons, weapon, forwardmove, rightmove, upmove);
+    impl super::Pointee for usercmd_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
     walk_struct!(clientPersistant_t; connected, cmd, localClient, initialSpawn, predictItemPickup, pmoveFixed, netname, maxHealth, enterTime, teamState, voteCount, teamVoteCount, teamInfo);
+    impl super::Pointee for clientPersistant_t { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
     walk_struct!(clientSession_t; sessionTeam, spectatorTime, spectatorState, spectatorClient, wins, losses, teamLeader);
+    impl super::Pointee for clientSession_t { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
     walk_struct!(playerTeamState_t; state, location, captures, basedefense, carrierdefense, flagrecovery, fragcarrier, assists, lasthurtcarrier, lastreturnedflag, flagsince, lastfraggedcarrier);
+    impl super::Pointee for playerTeamState_t { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
     walk_struct!(level_locals_t; clients, gentities, gentitySize, num_entities, warmupTime, logFile, maxclients, framenum, time, previousTime, startTime, teamScores, lastTeamLocationTime, newSession, restarted, numConnectedClients, numNonSpectatorClients, numPlayingClients, sortedClients, follow1, follow2, snd_fry, warmupModificationCount, voteString, voteDisplayString, voteTime, voteExecuteTime, voteYes, voteNo, numVotingClients, teamVoteString, teamVoteTime, teamVoteYes, teamVoteNo, numteamVotingClients, spawning, numSpawnVars, spawnVars, numSpawnVarChars, spawnVarChars, intermissionQueued, intermissiontime, changemap, readyToExit, exitTime, intermission_origin, intermission_angle, locationLinked, locationHead, bodyQueIndex, bodyQue, portalSequence);
+    impl super::Pointee for level_locals_t { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
     walk_struct!(sharedEntity_t; s, r);
+    impl super::Pointee for sharedEntity_t { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
     walk_struct!(trace_t; allsolid, startsolid, fraction, endpos, plane, surfaceFlags, contents, entityNum);
+    impl super::Pointee for trace_t { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
     walk_struct!(cplane_s; normal, dist, type_, signbits, pad);
+    impl super::Pointee for cplane_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
     walk_struct!(vmCvar_t; handle, modificationCount, value, integer, string);
+    impl super::Pointee for vmCvar_t { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
     walk_struct!(qtime_s; tm_sec, tm_min, tm_hour, tm_mday, tm_mon, tm_year, tm_wday, tm_yday, tm_isdst);
+    impl super::Pointee for qtime_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
     walk_struct!(gitem_s; classname, pickup_sound, world_model, icon, pickup_name, quantity, giType, giTag, precaches, sounds);
+    walk_struct!(bot_state_s; inuse, botthink_residual, client, entitynum, cur_ps, last_eFlags, lastucmd, entityeventTime, settings, ainode, thinktime, origin, velocity, presencetype, eye, areanum, inventory, tfl, flags, respawn_wait, lasthealth, lastkilledplayer, lastkilledby, botdeathtype, enemydeathtype, botsuicide, enemysuicide, setupcount, map_restart, entergamechat, num_deaths, num_kills, revenge_enemy, revenge_kills, lastframe_health, lasthitcount, chatto, walker, ltime, entergame_time, ltg_time, nbg_time, respawn_time, respawnchat_time, chase_time, enemyvisible_time, check_time, stand_time, lastchat_time, kamikaze_time, invulnerability_time, standfindenemy_time, attackstrafe_time, attackcrouch_time, attackchase_time, attackjump_time, enemysight_time, enemydeath_time, enemyposition_time, defendaway_time, defendaway_range, rushbaseaway_time, attackaway_time, harvestaway_time, ctfroam_time, killedenemy_time, arrive_time, lastair_time, teleport_time, camp_time, camp_range, weaponchange_time, firethrottlewait_time, firethrottleshoot_time, notblocked_time, blockedbyavoidspot_time, predictobstacles_time, predictobstacles_goalareanum, aimtarget, enemyvelocity, enemyorigin, kamikazebody, proxmines, numproxmines, character, ms, gs, cs, ws, enemy, lastenemyareanum, lastenemyorigin, weaponnum, viewangles, ideal_viewangles, viewanglespeed, ltgtype, teammate, decisionmaker, ordered, order_time, owndecision_time, teamgoal, altroutegoal, reachedaltroutegoal_time, teammessage_time, teamgoal_time, teammatevisible_time, teamtaskpreference, lastgoal_decisionmaker, lastgoal_ltgtype, lastgoal_teammate, lastgoal_teamgoal, lead_teammate, lead_teamgoal, lead_time, leadvisible_time, leadmessage_time, leadbackup_time, teamleader, askteamleader_time, becometeamleader_time, teamgiveorders_time, lastflagcapture_time, numteammates, redflagstatus, blueflagstatus, neutralflagstatus, flagstatuschanged, forceorders, flagcarrier, ctfstrategy, subteam, formation_dist, formation_teammate, formation_angle, formation_dir, formation_origin, formation_goal, activatestack, activategoalheap, checkpoints, patrolpoints, curpatrolpoint, patrolflags);
+    impl super::Pointee for bot_state_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(bot_settings_s; characterfile, skill, team);
+    impl super::Pointee for bot_settings_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(bot_goal_s; origin, areanum, mins, maxs, entitynum, number, flags, iteminfo);
+    impl super::Pointee for bot_goal_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(bot_activategoal_s; inuse, goal, time, start_time, justused_time, shoot, weapon, target, origin, areas, numareas, areasdisabled, next);
+    impl super::Pointee for bot_activategoal_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(bot_waypoint_s; inuse, name, goal, next, prev);
+    impl super::Pointee for bot_waypoint_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(botlib_export_s; aas, ea, ai, BotLibSetup, BotLibShutdown, BotLibVarSet, BotLibVarGet, PC_AddGlobalDefine, PC_LoadSourceHandle, PC_FreeSourceHandle, PC_ReadTokenHandle, PC_SourceFileAndLine, BotLibStartFrame, BotLibLoadMap, BotLibUpdateEntity, Test);
+    impl super::Pointee for botlib_export_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(aas_export_s; AAS_EntityInfo, AAS_Initialized, AAS_PresenceTypeBoundingBox, AAS_Time, AAS_PointAreaNum, AAS_PointReachabilityAreaIndex, AAS_TraceAreas, AAS_BBoxAreas, AAS_AreaInfo, AAS_PointContents, AAS_NextBSPEntity, AAS_ValueForBSPEpairKey, AAS_VectorForBSPEpairKey, AAS_FloatForBSPEpairKey, AAS_IntForBSPEpairKey, AAS_AreaReachability, AAS_AreaTravelTimeToGoalArea, AAS_EnableRoutingArea, AAS_PredictRoute, AAS_AlternativeRouteGoals, AAS_Swimming, AAS_PredictClientMovement);
+    impl super::Pointee for aas_export_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(ea_export_s; EA_Command, EA_Say, EA_SayTeam, EA_Action, EA_Gesture, EA_Talk, EA_Attack, EA_Use, EA_Respawn, EA_MoveUp, EA_MoveDown, EA_MoveForward, EA_MoveBack, EA_MoveLeft, EA_MoveRight, EA_Crouch, EA_SelectWeapon, EA_Jump, EA_DelayedJump, EA_Move, EA_View, EA_EndRegular, EA_GetInput, EA_ResetInput);
+    impl super::Pointee for ea_export_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(ai_export_s; BotLoadCharacter, BotFreeCharacter, Characteristic_Float, Characteristic_BFloat, Characteristic_Integer, Characteristic_BInteger, Characteristic_String, BotAllocChatState, BotFreeChatState, BotQueueConsoleMessage, BotRemoveConsoleMessage, BotNextConsoleMessage, BotNumConsoleMessages, BotInitialChat, BotNumInitialChats, BotReplyChat, BotChatLength, BotEnterChat, BotGetChatMessage, StringContains, BotFindMatch, BotMatchVariable, UnifyWhiteSpaces, BotReplaceSynonyms, BotLoadChatFile, BotSetChatGender, BotSetChatName, BotResetGoalState, BotResetAvoidGoals, BotRemoveFromAvoidGoals, BotPushGoal, BotPopGoal, BotEmptyGoalStack, BotDumpAvoidGoals, BotDumpGoalStack, BotGoalName, BotGetTopGoal, BotGetSecondGoal, BotChooseLTGItem, BotChooseNBGItem, BotTouchingGoal, BotItemGoalInVisButNotVisible, BotGetLevelItemGoal, BotGetNextCampSpotGoal, BotGetMapLocationGoal, BotAvoidGoalTime, BotSetAvoidGoalTime, BotInitLevelItems, BotUpdateEntityItems, BotLoadItemWeights, BotFreeItemWeights, BotInterbreedGoalFuzzyLogic, BotSaveGoalFuzzyLogic, BotMutateGoalFuzzyLogic, BotAllocGoalState, BotFreeGoalState, BotResetMoveState, BotMoveToGoal, BotMoveInDirection, BotResetAvoidReach, BotResetLastAvoidReach, BotReachabilityArea, BotMovementViewTarget, BotPredictVisiblePosition, BotAllocMoveState, BotFreeMoveState, BotInitMoveState, BotAddAvoidSpot, BotChooseBestFightWeapon, BotGetWeaponInfo, BotLoadWeaponWeights, BotAllocWeaponState, BotFreeWeaponState, BotResetWeaponState, GeneticParentsAndChildSelection);
+    impl super::Pointee for ai_export_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(botlib_import_s; Print, Trace, EntityTrace, PointContents, inPVS, BSPEntityData, BSPModelMinsMaxsOrigin, BotClientCommand, GetMemory, FreeMemory, AvailableMemory, HunkAlloc, FS_FOpenFile, FS_Read, FS_Write, FS_FCloseFile, FS_Seek, DebugLineCreate, DebugLineDelete, DebugLineShow, DebugPolygonCreate, DebugPolygonDelete);
+    impl super::Pointee for botlib_import_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(bot_entitystate_s; type_, flags, origin, angles, old_origin, mins, maxs, groundent, solid, modelindex, modelindex2, frame, event, eventParm, powerups, weapon, legsAnim, torsoAnim);
+    impl super::Pointee for bot_entitystate_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(bot_initmove_s; origin, velocity, viewoffset, entitynum, client, thinktime, presencetype, viewangles, or_moveflags);
+    impl super::Pointee for bot_initmove_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(bot_moveresult_s; failure, type_, blocked, blockentity, traveltype, flags, weapon, movedir, ideal_viewangles);
+    impl super::Pointee for bot_moveresult_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(aas_entityinfo_s; valid, type_, flags, ltime, update_time, number, origin, angles, old_origin, lastvisorigin, mins, maxs, groundent, solid, modelindex, modelindex2, frame, event, eventParm, powerups, weapon, legsAnim, torsoAnim);
+    impl super::Pointee for aas_entityinfo_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(aas_areainfo_s; contents, flags, presencetype, cluster, mins, maxs, center);
+    impl super::Pointee for aas_areainfo_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(bot_input_s; thinktime, dir, speed, viewangles, actionflags, weapon);
+    impl super::Pointee for bot_input_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(bot_consolemessage_s; handle, time, type_, message, prev, next);
+    impl super::Pointee for bot_consolemessage_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(bot_match_s; string, type_, subtype, variables);
+    impl super::Pointee for bot_match_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(bot_matchvariable_s; offset, length);
+    impl super::Pointee for bot_matchvariable_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(weaponinfo_s; valid, number, name, model, level, weaponindex, flags, projectile, numprojectiles, hspread, vspread, speed, acceleration, recoil, offset, angleoffset, extrazvelocity, ammoamount, ammoindex, activate, reload, spinup, spindown, proj);
+    impl super::Pointee for weaponinfo_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(projectileinfo_s; name, model, flags, gravity, damage, radius, visdamage, damagetype, healthinc, push, detonation, bounce, bouncefric, bouncestop);
+    impl super::Pointee for projectileinfo_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(pc_token_s; type_, subtype, intvalue, floatvalue, string);
+    impl super::Pointee for pc_token_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(aas_predictroute_s; endpos, endarea, stopevent, endcontents, endtravelflags, numareas, time);
+    impl super::Pointee for aas_predictroute_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(aas_clientmove_s; endpos, endarea, velocity, trace, presencetype, stopevent, endcontents, time, frames);
+    impl super::Pointee for aas_clientmove_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(aas_trace_s; startsolid, fraction, endpos, ent, lastarea, area, planenum);
+    impl super::Pointee for aas_trace_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(aas_altroutegoal_s; origin, areanum, starttraveltime, goaltraveltime, extratraveltime);
+    impl super::Pointee for aas_altroutegoal_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(bsp_trace_s; allsolid, startsolid, fraction, endpos, plane, exp_dist, sidenum, surface, contents, ent);
+    impl super::Pointee for bsp_trace_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
+    walk_struct!(bsp_surface_s; name, flags, value);
+    impl super::Pointee for bsp_surface_s { fn norm(p: usize, c: &mut Ctx) -> super::V { c.data_ptr(p) } }
     pub const LAYOUT: &[(&str, usize)] = &[
         ("S:gentity_s", core::mem::size_of::<gentity_s>()),
         ("O:gentity_s.s", core::mem::offset_of!(gentity_s, s)),
@@ -1655,5 +4624,534 @@ pub mod mp {
         ("O:gitem_s.giTag", core::mem::offset_of!(gitem_s, giTag)),
         ("O:gitem_s.precaches", core::mem::offset_of!(gitem_s, precaches)),
         ("O:gitem_s.sounds", core::mem::offset_of!(gitem_s, sounds)),
+        ("S:bot_state_s", core::mem::size_of::<bot_state_s>()),
+        ("O:bot_state_s.inuse", core::mem::offset_of!(bot_state_s, inuse)),
+        ("O:bot_state_s.botthink_residual", core::mem::offset_of!(bot_state_s, botthink_residual)),
+        ("O:bot_state_s.client", core::mem::offset_of!(bot_state_s, client)),
+        ("O:bot_state_s.entitynum", core::mem::offset_of!(bot_state_s, entitynum)),
+        ("O:bot_state_s.cur_ps", core::mem::offset_of!(bot_state_s, cur_ps)),
+        ("O:bot_state_s.last_eFlags", core::mem::offset_of!(bot_state_s, last_eFlags)),
+        ("O:bot_state_s.lastucmd", core::mem::offset_of!(bot_state_s, lastucmd)),
+        ("O:bot_state_s.entityeventTime", core::mem::offset_of!(bot_state_s, entityeventTime)),
+        ("O:bot_state_s.settings", core::mem::offset_of!(bot_state_s, settings)),
+        ("O:bot_state_s.ainode", core::mem::offset_of!(bot_state_s, ainode)),
+        ("O:bot_state_s.thinktime", core::mem::offset_of!(bot_state_s, thinktime)),
+        ("O:bot_state_s.origin", core::mem::offset_of!(bot_state_s, origin)),
+        ("O:bot_state_s.velocity", core::mem::offset_of!(bot_state_s, velocity)),
+        ("O:bot_state_s.presencetype", core::mem::offset_of!(bot_state_s, presencetype)),
+        ("O:bot_state_s.eye", core::mem::offset_of!(bot_state_s, eye)),
+        ("O:bot_state_s.areanum", core::mem::offset_of!(bot_state_s, areanum)),
+        ("O:bot_state_s.inventory", core::mem::offset_of!(bot_state_s, inventory)),
+        ("O:bot_state_s.tfl", core::mem::offset_of!(bot_state_s, tfl)),
+        ("O:bot_state_s.flags", core::mem::offset_of!(bot_state_s, flags)),
+        ("O:bot_state_s.respawn_wait", core::mem::offset_of!(bot_state_s, respawn_wait)),
+        ("O:bot_state_s.lasthealth", core::mem::offset_of!(bot_state_s, lasthealth)),
+        ("O:bot_state_s.lastkilledplayer", core::mem::offset_of!(bot_state_s, lastkilledplayer)),
+        ("O:bot_state_s.lastkilledby", core::mem::offset_of!(bot_state_s, lastkilledby)),
+        ("O:bot_state_s.botdeathtype", core::mem::offset_of!(bot_state_s, botdeathtype)),
+        ("O:bot_state_s.enemydeathtype", core::mem::offset_of!(bot_state_s, enemydeathtype)),
+        ("O:bot_state_s.botsuicide", core::mem::offset_of!(bot_state_s, botsuicide)),
+        ("O:bot_state_s.enemysuicide", core::mem::offset_of!(bot_state_s, enemysuicide)),
+        ("O:bot_state_s.setupcount", core::mem::offset_of!(bot_state_s, setupcount)),
+        ("O:bot_state_s.map_restart", core::mem::offset_of!(bot_state_s, map_restart)),
+        ("O:bot_state_s.entergamechat", core::mem::offset_of!(bot_state_s, entergamechat)),
+        ("O:bot_state_s.num_deaths", core::mem::offset_of!(bot_state_s, num_deaths)),
+        ("O:bot_state_s.num_kills", core::mem::offset_of!(bot_state_s, num_kills)),
+        ("O:bot_state_s.revenge_enemy", core::mem::offset_of!(bot_state_s, revenge_enemy)),
+        ("O:bot_state_s.revenge_kills", core::mem::offset_of!(bot_state_s, revenge_kills)),
+        ("O:bot_state_s.lastframe_health", core::mem::offset_of!(bot_state_s, lastframe_health)),
+        ("O:bot_state_s.lasthitcount", core::mem::offset_of!(bot_state_s, lasthitcount)),
+        ("O:bot_state_s.chatto", core::mem::offset_of!(bot_state_s, chatto)),
+        ("O:bot_state_s.walker", core::mem::offset_of!(bot_state_s, walker)),
+        ("O:bot_state_s.ltime", core::mem::offset_of!(bot_state_s, ltime)),
+        ("O:bot_state_s.entergame_time", core::mem::offset_of!(bot_state_s, entergame_time)),
+        ("O:bot_state_s.ltg_time", core::mem::offset_of!(bot_state_s, ltg_time)),
+        ("O:bot_state_s.nbg_time", core::mem::offset_of!(bot_state_s, nbg_time)),
+        ("O:bot_state_s.respawn_time", core::mem::offset_of!(bot_state_s, respawn_time)),
+        ("O:bot_state_s.respawnchat_time", core::mem::offset_of!(bot_state_s, respawnchat_time)),
+        ("O:bot_state_s.chase_time", core::mem::offset_of!(bot_state_s, chase_time)),
+        ("O:bot_state_s.enemyvisible_time", core::mem::offset_of!(bot_state_s, enemyvisible_time)),
+        ("O:bot_state_s.check_time", core::mem::offset_of!(bot_state_s, check_time)),
+        ("O:bot_state_s.stand_time", core::mem::offset_of!(bot_state_s, stand_time)),
+        ("O:bot_state_s.lastchat_time", core::mem::offset_of!(bot_state_s, lastchat_time)),
+        ("O:bot_state_s.kamikaze_time", core::mem::offset_of!(bot_state_s, kamikaze_time)),
+        ("O:bot_state_s.invulnerability_time", core::mem::offset_of!(bot_state_s, invulnerability_time)),
+        ("O:bot_state_s.standfindenemy_time", core::mem::offset_of!(bot_state_s, standfindenemy_time)),
+        ("O:bot_state_s.attackstrafe_time", core::mem::offset_of!(bot_state_s, attackstrafe_time)),
+        ("O:bot_state_s.attackcrouch_time", core::mem::offset_of!(bot_state_s, attackcrouch_time)),
+        ("O:bot_state_s.attackchase_time", core::mem::offset_of!(bot_state_s, attackchase_time)),
+        ("O:bot_state_s.attackjump_time", core::mem::offset_of!(bot_state_s, attackjump_time)),
+        ("O:bot_state_s.enemysight_time", core::mem::offset_of!(bot_state_s, enemysight_time)),
+        ("O:bot_state_s.enemydeath_time", core::mem::offset_of!(bot_state_s, enemydeath_time)),
+        ("O:bot_state_s.enemyposition_time", core::mem::offset_of!(bot_state_s, enemyposition_time)),
+        ("O:bot_state_s.defendaway_time", core::mem::offset_of!(bot_state_s, defendaway_time)),
+        ("O:bot_state_s.defendaway_range", core::mem::offset_of!(bot_state_s, defendaway_range)),
+        ("O:bot_state_s.rushbaseaway_time", core::mem::offset_of!(bot_state_s, rushbaseaway_time)),
+        ("O:bot_state_s.attackaway_time", core::mem::offset_of!(bot_state_s, attackaway_time)),
+        ("O:bot_state_s.harvestaway_time", core::mem::offset_of!(bot_state_s, harvestaway_time)),
+        ("O:bot_state_s.ctfroam_time", core::mem::offset_of!(bot_state_s, ctfroam_time)),
+        ("O:bot_state_s.killedenemy_time", core::mem::offset_of!(bot_state_s, killedenemy_time)),
+        ("O:bot_state_s.arrive_time", core::mem::offset_of!(bot_state_s, arrive_time)),
+        ("O:bot_state_s.lastair_time", core::mem::offset_of!(bot_state_s, lastair_time)),
+        ("O:bot_state_s.teleport_time", core::mem::offset_of!(bot_state_s, teleport_time)),
+        ("O:bot_state_s.camp_time", core::mem::offset_of!(bot_state_s, camp_time)),
+        ("O:bot_state_s.camp_range", core::mem::offset_of!(bot_state_s, camp_range)),
+        ("O:bot_state_s.weaponchange_time", core::mem::offset_of!(bot_state_s, weaponchange_time)),
+        ("O:bot_state_s.firethrottlewait_time", core::mem::offset_of!(bot_state_s, firethrottlewait_time)),
+        ("O:bot_state_s.firethrottleshoot_time", core::mem::offset_of!(bot_state_s, firethrottleshoot_time)),
+        ("O:bot_state_s.notblocked_time", core::mem::offset_of!(bot_state_s, notblocked_time)),
+        ("O:bot_state_s.blockedbyavoidspot_time", core::mem::offset_of!(bot_state_s, blockedbyavoidspot_time)),
+        ("O:bot_state_s.predictobstacles_time", core::mem::offset_of!(bot_state_s, predictobstacles_time)),
+        ("O:bot_state_s.predictobstacles_goalareanum", core::mem::offset_of!(bot_state_s, predictobstacles_goalareanum)),
+        ("O:bot_state_s.aimtarget", core::mem::offset_of!(bot_state_s, aimtarget)),
+        ("O:bot_state_s.enemyvelocity", core::mem::offset_of!(bot_state_s, enemyvelocity)),
+        ("O:bot_state_s.enemyorigin", core::mem::offset_of!(bot_state_s, enemyorigin)),
+        ("O:bot_state_s.kamikazebody", core::mem::offset_of!(bot_state_s, kamikazebody)),
+        ("O:bot_state_s.proxmines", core::mem::offset_of!(bot_state_s, proxmines)),
+        ("O:bot_state_s.numproxmines", core::mem::offset_of!(bot_state_s, numproxmines)),
+        ("O:bot_state_s.character", core::mem::offset_of!(bot_state_s, character)),
+        ("O:bot_state_s.ms", core::mem::offset_of!(bot_state_s, ms)),
+        ("O:bot_state_s.gs", core::mem::offset_of!(bot_state_s, gs)),
+        ("O:bot_state_s.cs", core::mem::offset_of!(bot_state_s, cs)),
+        ("O:bot_state_s.ws", core::mem::offset_of!(bot_state_s, ws)),
+        ("O:bot_state_s.enemy", core::mem::offset_of!(bot_state_s, enemy)),
+        ("O:bot_state_s.lastenemyareanum", core::mem::offset_of!(bot_state_s, lastenemyareanum)),
+        ("O:bot_state_s.lastenemyorigin", core::mem::offset_of!(bot_state_s, lastenemyorigin)),
+        ("O:bot_state_s.weaponnum", core::mem::offset_of!(bot_state_s, weaponnum)),
+        ("O:bot_state_s.viewangles", core::mem::offset_of!(bot_state_s, viewangles)),
+        ("O:bot_state_s.ideal_viewangles", core::mem::offset_of!(bot_state_s, ideal_viewangles)),
+        ("O:bot_state_s.viewanglespeed", core::mem::offset_of!(bot_state_s, viewanglespeed)),
+        ("O:bot_state_s.ltgtype", core::mem::offset_of!(bot_state_s, ltgtype)),
+        ("O:bot_state_s.teammate", core::mem::offset_of!(bot_state_s, teammate)),
+        ("O:bot_state_s.decisionmaker", core::mem::offset_of!(bot_state_s, decisionmaker)),
+        ("O:bot_state_s.ordered", core::mem::offset_of!(bot_state_s, ordered)),
+        ("O:bot_state_s.order_time", core::mem::offset_of!(bot_state_s, order_time)),
+        ("O:bot_state_s.owndecision_time", core::mem::offset_of!(bot_state_s, owndecision_time)),
+        ("O:bot_state_s.teamgoal", core::mem::offset_of!(bot_state_s, teamgoal)),
+        ("O:bot_state_s.altroutegoal", core::mem::offset_of!(bot_state_s, altroutegoal)),
+        ("O:bot_state_s.reachedaltroutegoal_time", core::mem::offset_of!(bot_state_s, reachedaltroutegoal_time)),
+        ("O:bot_state_s.teammessage_time", core::mem::offset_of!(bot_state_s, teammessage_time)),
+        ("O:bot_state_s.teamgoal_time", core::mem::offset_of!(bot_state_s, teamgoal_time)),
+        ("O:bot_state_s.teammatevisible_time", core::mem::offset_of!(bot_state_s, teammatevisible_time)),
+        ("O:bot_state_s.teamtaskpreference", core::mem::offset_of!(bot_state_s, teamtaskpreference)),
+        ("O:bot_state_s.lastgoal_decisionmaker", core::mem::offset_of!(bot_state_s, lastgoal_decisionmaker)),
+        ("O:bot_state_s.lastgoal_ltgtype", core::mem::offset_of!(bot_state_s, lastgoal_ltgtype)),
+        ("O:bot_state_s.lastgoal_teammate", core::mem::offset_of!(bot_state_s, lastgoal_teammate)),
+        ("O:bot_state_s.lastgoal_teamgoal", core::mem::offset_of!(bot_state_s, lastgoal_teamgoal)),
+        ("O:bot_state_s.lead_teammate", core::mem::offset_of!(bot_state_s, lead_teammate)),
+        ("O:bot_state_s.lead_teamgoal", core::mem::offset_of!(bot_state_s, lead_teamgoal)),
+        ("O:bot_state_s.lead_time", core::mem::offset_of!(bot_state_s, lead_time)),
+        ("O:bot_state_s.leadvisible_time", core::mem::offset_of!(bot_state_s, leadvisible_time)),
+        ("O:bot_state_s.leadmessage_time", core::mem::offset_of!(bot_state_s, leadmessage_time)),
+        ("O:bot_state_s.leadbackup_time", core::mem::offset_of!(bot_state_s, leadbackup_time)),
+        ("O:bot_state_s.teamleader", core::mem::offset_of!(bot_state_s, teamleader)),
+        ("O:bot_state_s.askteamleader_time", core::mem::offset_of!(bot_state_s, askteamleader_time)),
+        ("O:bot_state_s.becometeamleader_time", core::mem::offset_of!(bot_state_s, becometeamleader_time)),
+        ("O:bot_state_s.teamgiveorders_time", core::mem::offset_of!(bot_state_s, teamgiveorders_time)),
+        ("O:bot_state_s.lastflagcapture_time", core::mem::offset_of!(bot_state_s, lastflagcapture_time)),
+        ("O:bot_state_s.numteammates", core::mem::offset_of!(bot_state_s, numteammates)),
+        ("O:bot_state_s.redflagstatus", core::mem::offset_of!(bot_state_s, redflagstatus)),
+        ("O:bot_state_s.blueflagstatus", core::mem::offset_of!(bot_state_s, blueflagstatus)),
+        ("O:bot_state_s.neutralflagstatus", core::mem::offset_of!(bot_state_s, neutralflagstatus)),
+        ("O:bot_state_s.flagstatuschanged", core::mem::offset_of!(bot_state_s, flagstatuschanged)),
+        ("O:bot_state_s.forceorders", core::mem::offset_of!(bot_state_s, forceorders)),
+        ("O:bot_state_s.flagcarrier", core::mem::offset_of!(bot_state_s, flagcarrier)),
+        ("O:bot_state_s.ctfstrategy", core::mem::offset_of!(bot_state_s, ctfstrategy)),
+        ("O:bot_state_s.subteam", core::mem::offset_of!(bot_state_s, subteam)),
+        ("O:bot_state_s.formation_dist", core::mem::offset_of!(bot_state_s, formation_dist)),
+        ("O:bot_state_s.formation_teammate", core::mem::offset_of!(bot_state_s, formation_teammate)),
+        ("O:bot_state_s.formation_angle", core::mem::offset_of!(bot_state_s, formation_angle)),
+        ("O:bot_state_s.formation_dir", core::mem::offset_of!(bot_state_s, formation_dir)),
+        ("O:bot_state_s.formation_origin", core::mem::offset_of!(bot_state_s, formation_origin)),
+        ("O:bot_state_s.formation_goal", core::mem::offset_of!(bot_state_s, formation_goal)),
+        ("O:bot_state_s.activatestack", core::mem::offset_of!(bot_state_s, activatestack)),
+        ("O:bot_state_s.activategoalheap", core::mem::offset_of!(bot_state_s, activategoalheap)),
+        ("O:bot_state_s.checkpoints", core::mem::offset_of!(bot_state_s, checkpoints)),
+        ("O:bot_state_s.patrolpoints", core::mem::offset_of!(bot_state_s, patrolpoints)),
+        ("O:bot_state_s.curpatrolpoint", core::mem::offset_of!(bot_state_s, curpatrolpoint)),
+        ("O:bot_state_s.patrolflags", core::mem::offset_of!(bot_state_s, patrolflags)),
+        ("S:bot_settings_s", core::mem::size_of::<bot_settings_s>()),
+        ("O:bot_settings_s.characterfile", core::mem::offset_of!(bot_settings_s, characterfile)),
+        ("O:bot_settings_s.skill", core::mem::offset_of!(bot_settings_s, skill)),
+        ("O:bot_settings_s.team", core::mem::offset_of!(bot_settings_s, team)),
+        ("S:bot_goal_s", core::mem::size_of::<bot_goal_s>()),
+        ("O:bot_goal_s.origin", core::mem::offset_of!(bot_goal_s, origin)),
+        ("O:bot_goal_s.areanum", core::mem::offset_of!(bot_goal_s, areanum)),
+        ("O:bot_goal_s.mins", core::mem::offset_of!(bot_goal_s, mins)),
+        ("O:bot_goal_s.maxs", core::mem::offset_of!(bot_goal_s, maxs)),
+        ("O:bot_goal_s.entitynum", core::mem::offset_of!(bot_goal_s, entitynum)),
+        ("O:bot_goal_s.number", core::mem::offset_of!(bot_goal_s, number)),
+        ("O:bot_goal_s.flags", core::mem::offset_of!(bot_goal_s, flags)),
+        ("O:bot_goal_s.iteminfo", core::mem::offset_of!(bot_goal_s, iteminfo)),
+        ("S:bot_activategoal_s", core::mem::size_of::<bot_activategoal_s>()),
+        ("O:bot_activategoal_s.inuse", core::mem::offset_of!(bot_activategoal_s, inuse)),
+        ("O:bot_activategoal_s.goal", core::mem::offset_of!(bot_activategoal_s, goal)),
+        ("O:bot_activategoal_s.time", core::mem::offset_of!(bot_activategoal_s, time)),
+        ("O:bot_activategoal_s.start_time", core::mem::offset_of!(bot_activategoal_s, start_time)),
+        ("O:bot_activategoal_s.justused_time", core::mem::offset_of!(bot_activategoal_s, justused_time)),
+        ("O:bot_activategoal_s.shoot", core::mem::offset_of!(bot_activategoal_s, shoot)),
+        ("O:bot_activategoal_s.weapon", core::mem::offset_of!(bot_activategoal_s, weapon)),
+        ("O:bot_activategoal_s.target", core::mem::offset_of!(bot_activategoal_s, target)),
+        ("O:bot_activategoal_s.origin", core::mem::offset_of!(bot_activategoal_s, origin)),
+        ("O:bot_activategoal_s.areas", core::mem::offset_of!(bot_activategoal_s, areas)),
+        ("O:bot_activategoal_s.numareas", core::mem::offset_of!(bot_activategoal_s, numareas)),
+        ("O:bot_activategoal_s.areasdisabled", core::mem::offset_of!(bot_activategoal_s, areasdisabled)),
+        ("O:bot_activategoal_s.next", core::mem::offset_of!(bot_activategoal_s, next)),
+        ("S:bot_waypoint_s", core::mem::size_of::<bot_waypoint_s>()),
+        ("O:bot_waypoint_s.inuse", core::mem::offset_of!(bot_waypoint_s, inuse)),
+        ("O:bot_waypoint_s.name", core::mem::offset_of!(bot_waypoint_s, name)),
+        ("O:bot_waypoint_s.goal", core::mem::offset_of!(bot_waypoint_s, goal)),
+        ("O:bot_waypoint_s.next", core::mem::offset_of!(bot_waypoint_s, next)),
+        ("O:bot_waypoint_s.prev", core::mem::offset_of!(bot_waypoint_s, prev)),
+        ("S:botlib_export_s", core::mem::size_of::<botlib_export_s>()),
+        ("O:botlib_export_s.aas", core::mem::offset_of!(botlib_export_s, aas)),
+        ("O:botlib_export_s.ea", core::mem::offset_of!(botlib_export_s, ea)),
+        ("O:botlib_export_s.ai", core::mem::offset_of!(botlib_export_s, ai)),
+        ("O:botlib_export_s.BotLibSetup", core::mem::offset_of!(botlib_export_s, BotLibSetup)),
+        ("O:botlib_export_s.BotLibShutdown", core::mem::offset_of!(botlib_export_s, BotLibShutdown)),
+        ("O:botlib_export_s.BotLibVarSet", core::mem::offset_of!(botlib_export_s, BotLibVarSet)),
+        ("O:botlib_export_s.BotLibVarGet", core::mem::offset_of!(botlib_export_s, BotLibVarGet)),
+        ("O:botlib_export_s.PC_AddGlobalDefine", core::mem::offset_of!(botlib_export_s, PC_AddGlobalDefine)),
+        ("O:botlib_export_s.PC_LoadSourceHandle", core::mem::offset_of!(botlib_export_s, PC_LoadSourceHandle)),
+        ("O:botlib_export_s.PC_FreeSourceHandle", core::mem::offset_of!(botlib_export_s, PC_FreeSourceHandle)),
+        ("O:botlib_export_s.PC_ReadTokenHandle", core::mem::offset_of!(botlib_export_s, PC_ReadTokenHandle)),
+        ("O:botlib_export_s.PC_SourceFileAndLine", core::mem::offset_of!(botlib_export_s, PC_SourceFileAndLine)),
+        ("O:botlib_export_s.BotLibStartFrame", core::mem::offset_of!(botlib_export_s, BotLibStartFrame)),
+        ("O:botlib_export_s.BotLibLoadMap", core::mem::offset_of!(botlib_export_s, BotLibLoadMap)),
+        ("O:botlib_export_s.BotLibUpdateEntity", core::mem::offset_of!(botlib_export_s, BotLibUpdateEntity)),
+        ("O:botlib_export_s.Test", core::mem::offset_of!(botlib_export_s, Test)),
+        ("S:aas_export_s", core::mem::size_of::<aas_export_s>()),
+        ("O:aas_export_s.AAS_EntityInfo", core::mem::offset_of!(aas_export_s, AAS_EntityInfo)),
+        ("O:aas_export_s.AAS_Initialized", core::mem::offset_of!(aas_export_s, AAS_Initialized)),
+        ("O:aas_export_s.AAS_PresenceTypeBoundingBox", core::mem::offset_of!(aas_export_s, AAS_PresenceTypeBoundingBox)),
+        ("O:aas_export_s.AAS_Time", core::mem::offset_of!(aas_export_s, AAS_Time)),
+        ("O:aas_export_s.AAS_PointAreaNum", core::mem::offset_of!(aas_export_s, AAS_PointAreaNum)),
+        ("O:aas_export_s.AAS_PointReachabilityAreaIndex", core::mem::offset_of!(aas_export_s, AAS_PointReachabilityAreaIndex)),
+        ("O:aas_export_s.AAS_TraceAreas", core::mem::offset_of!(aas_export_s, AAS_TraceAreas)),
+        ("O:aas_export_s.AAS_BBoxAreas", core::mem::offset_of!(aas_export_s, AAS_BBoxAreas)),
+        ("O:aas_export_s.AAS_AreaInfo", core::mem::offset_of!(aas_export_s, AAS_AreaInfo)),
+        ("O:aas_export_s.AAS_PointContents", core::mem::offset_of!(aas_export_s, AAS_PointContents)),
+        ("O:aas_export_s.AAS_NextBSPEntity", core::mem::offset_of!(aas_export_s, AAS_NextBSPEntity)),
+        ("O:aas_export_s.AAS_ValueForBSPEpairKey", core::mem::offset_of!(aas_export_s, AAS_ValueForBSPEpairKey)),
+        ("O:aas_export_s.AAS_VectorForBSPEpairKey", core::mem::offset_of!(aas_export_s, AAS_VectorForBSPEpairKey)),
+        ("O:aas_export_s.AAS_FloatForBSPEpairKey", core::mem::offset_of!(aas_export_s, AAS_FloatForBSPEpairKey)),
+        ("O:aas_export_s.AAS_IntForBSPEpairKey", core::mem::offset_of!(aas_export_s, AAS_IntForBSPEpairKey)),
+        ("O:aas_export_s.AAS_AreaReachability", core::mem::offset_of!(aas_export_s, AAS_AreaReachability)),
+        ("O:aas_export_s.AAS_AreaTravelTimeToGoalArea", core::mem::offset_of!(aas_export_s, AAS_AreaTravelTimeToGoalArea)),
+        ("O:aas_export_s.AAS_EnableRoutingArea", core::mem::offset_of!(aas_export_s, AAS_EnableRoutingArea)),
+        ("O:aas_export_s.AAS_PredictRoute", core::mem::offset_of!(aas_export_s, AAS_PredictRoute)),
+        ("O:aas_export_s.AAS_AlternativeRouteGoals", core::mem::offset_of!(aas_export_s, AAS_AlternativeRouteGoals)),
+        ("O:aas_export_s.AAS_Swimming", core::mem::offset_of!(aas_export_s, AAS_Swimming)),
+        ("O:aas_export_s.AAS_PredictClientMovement", core::mem::offset_of!(aas_export_s, AAS_PredictClientMovement)),
+        ("S:ea_export_s", core::mem::size_of::<ea_export_s>()),
+        ("O:ea_export_s.EA_Command", core::mem::offset_of!(ea_export_s, EA_Command)),
+        ("O:ea_export_s.EA_Say", core::mem::offset_of!(ea_export_s, EA_Say)),
+        ("O:ea_export_s.EA_SayTeam", core::mem::offset_of!(ea_export_s, EA_SayTeam)),
+        ("O:ea_export_s.EA_Action", core::mem::offset_of!(ea_export_s, EA_Action)),
+        ("O:ea_export_s.EA_Gesture", core::mem::offset_of!(ea_export_s, EA_Gesture)),
+        ("O:ea_export_s.EA_Talk", core::mem::offset_of!(ea_export_s, EA_Talk)),
+        ("O:ea_export_s.EA_Attack", core::mem::offset_of!(ea_export_s, EA_Attack)),
+        ("O:ea_export_s.EA_Use", core::mem::offset_of!(ea_export_s, EA_Use)),
+        ("O:ea_export_s.EA_Respawn", core::mem::offset_of!(ea_export_s, EA_Respawn)),
+        ("O:ea_export_s.EA_MoveUp", core::mem::offset_of!(ea_export_s, EA_MoveUp)),
+        ("O:ea_export_s.EA_MoveDown", core::mem::offset_of!(ea_export_s, EA_MoveDown)),
+        ("O:ea_export_s.EA_MoveForward", core::mem::offset_of!(ea_export_s, EA_MoveForward)),
+        ("O:ea_export_s.EA_MoveBack", core::mem::offset_of!(ea_export_s, EA_MoveBack)),
+        ("O:ea_export_s.EA_MoveLeft", core::mem::offset_of!(ea_export_s, EA_MoveLeft)),
+        ("O:ea_export_s.EA_MoveRight", core::mem::offset_of!(ea_export_s, EA_MoveRight)),
+        ("O:ea_export_s.EA_Crouch", core::mem::offset_of!(ea_export_s, EA_Crouch)),
+        ("O:ea_export_s.EA_SelectWeapon", core::mem::offset_of!(ea_export_s, EA_SelectWeapon)),
+        ("O:ea_export_s.EA_Jump", core::mem::offset_of!(ea_export_s, EA_Jump)),
+        ("O:ea_export_s.EA_DelayedJump", core::mem::offset_of!(ea_export_s, EA_DelayedJump)),
+        ("O:ea_export_s.EA_Move", core::mem::offset_of!(ea_export_s, EA_Move)),
+        ("O:ea_export_s.EA_View", core::mem::offset_of!(ea_export_s, EA_View)),
+        ("O:ea_export_s.EA_EndRegular", core::mem::offset_of!(ea_export_s, EA_EndRegular)),
+        ("O:ea_export_s.EA_GetInput", core::mem::offset_of!(ea_export_s, EA_GetInput)),
+        ("O:ea_export_s.EA_ResetInput", core::mem::offset_of!(ea_export_s, EA_ResetInput)),
+        ("S:ai_export_s", core::mem::size_of::<ai_export_s>()),
+        ("O:ai_export_s.BotLoadCharacter", core::mem::offset_of!(ai_export_s, BotLoadCharacter)),
+        ("O:ai_export_s.BotFreeCharacter", core::mem::offset_of!(ai_export_s, BotFreeCharacter)),
+        ("O:ai_export_s.Characteristic_Float", core::mem::offset_of!(ai_export_s, Characteristic_Float)),
+        ("O:ai_export_s.Characteristic_BFloat", core::mem::offset_of!(ai_export_s, Characteristic_BFloat)),
+        ("O:ai_export_s.Characteristic_Integer", core::mem::offset_of!(ai_export_s, Characteristic_Integer)),
+        ("O:ai_export_s.Characteristic_BInteger", core::mem::offset_of!(ai_export_s, Characteristic_BInteger)),
+        ("O:ai_export_s.Characteristic_String", core::mem::offset_of!(ai_export_s, Characteristic_String)),
+        ("O:ai_export_s.BotAllocChatState", core::mem::offset_of!(ai_export_s, BotAllocChatState)),
+        ("O:ai_export_s.BotFreeChatState", core::mem::offset_of!(ai_export_s, BotFreeChatState)),
+        ("O:ai_export_s.BotQueueConsoleMessage", core::mem::offset_of!(ai_export_s, BotQueueConsoleMessage)),
+        ("O:ai_export_s.BotRemoveConsoleMessage", core::mem::offset_of!(ai_export_s, BotRemoveConsoleMessage)),
+        ("O:ai_export_s.BotNextConsoleMessage", core::mem::offset_of!(ai_export_s, BotNextConsoleMessage)),
+        ("O:ai_export_s.BotNumConsoleMessages", core::mem::offset_of!(ai_export_s, BotNumConsoleMessages)),
+        ("O:ai_export_s.BotInitialChat", core::mem::offset_of!(ai_export_s, BotInitialChat)),
+        ("O:ai_export_s.BotNumInitialChats", core::mem::offset_of!(ai_export_s, BotNumInitialChats)),
+        ("O:ai_export_s.BotReplyChat", core::mem::offset_of!(ai_export_s, BotReplyChat)),
+        ("O:ai_export_s.BotChatLength", core::mem::offset_of!(ai_export_s, BotChatLength)),
+        ("O:ai_export_s.BotEnterChat", core::mem::offset_of!(ai_export_s, BotEnterChat)),
+        ("O:ai_export_s.BotGetChatMessage", core::mem::offset_of!(ai_export_s, BotGetChatMessage)),
+        ("O:ai_export_s.StringContains", core::mem::offset_of!(ai_export_s, StringContains)),
+        ("O:ai_export_s.BotFindMatch", core::mem::offset_of!(ai_export_s, BotFindMatch)),
+        ("O:ai_export_s.BotMatchVariable", core::mem::offset_of!(ai_export_s, BotMatchVariable)),
+        ("O:ai_export_s.UnifyWhiteSpaces", core::mem::offset_of!(ai_export_s, UnifyWhiteSpaces)),
+        ("O:ai_export_s.BotReplaceSynonyms", core::mem::offset_of!(ai_export_s, BotReplaceSynonyms)),
+        ("O:ai_export_s.BotLoadChatFile", core::mem::offset_of!(ai_export_s, BotLoadChatFile)),
+        ("O:ai_export_s.BotSetChatGender", core::mem::offset_of!(ai_export_s, BotSetChatGender)),
+        ("O:ai_export_s.BotSetChatName", core::mem::offset_of!(ai_export_s, BotSetChatName)),
+        ("O:ai_export_s.BotResetGoalState", core::mem::offset_of!(ai_export_s, BotResetGoalState)),
+        ("O:ai_export_s.BotResetAvoidGoals", core::mem::offset_of!(ai_export_s, BotResetAvoidGoals)),
+        ("O:ai_export_s.BotRemoveFromAvoidGoals", core::mem::offset_of!(ai_export_s, BotRemoveFromAvoidGoals)),
+        ("O:ai_export_s.BotPushGoal", core::mem::offset_of!(ai_export_s, BotPushGoal)),
+        ("O:ai_export_s.BotPopGoal", core::mem::offset_of!(ai_export_s, BotPopGoal)),
+        ("O:ai_export_s.BotEmptyGoalStack", core::mem::offset_of!(ai_export_s, BotEmptyGoalStack)),
+        ("O:ai_export_s.BotDumpAvoidGoals", core::mem::offset_of!(ai_export_s, BotDumpAvoidGoals)),
+        ("O:ai_export_s.BotDumpGoalStack", core::mem::offset_of!(ai_export_s, BotDumpGoalStack)),
+        ("O:ai_export_s.BotGoalName", core::mem::offset_of!(ai_export_s, BotGoalName)),
+        ("O:ai_export_s.BotGetTopGoal", core::mem::offset_of!(ai_export_s, BotGetTopGoal)),
+        ("O:ai_export_s.BotGetSecondGoal", core::mem::offset_of!(ai_export_s, BotGetSecondGoal)),
+        ("O:ai_export_s.BotChooseLTGItem", core::mem::offset_of!(ai_export_s, BotChooseLTGItem)),
+        ("O:ai_export_s.BotChooseNBGItem", core::mem::offset_of!(ai_export_s, BotChooseNBGItem)),
+        ("O:ai_export_s.BotTouchingGoal", core::mem::offset_of!(ai_export_s, BotTouchingGoal)),
+        ("O:ai_export_s.BotItemGoalInVisButNotVisible", core::mem::offset_of!(ai_export_s, BotItemGoalInVisButNotVisible)),
+        ("O:ai_export_s.BotGetLevelItemGoal", core::mem::offset_of!(ai_export_s, BotGetLevelItemGoal)),
+        ("O:ai_export_s.BotGetNextCampSpotGoal", core::mem::offset_of!(ai_export_s, BotGetNextCampSpotGoal)),
+        ("O:ai_export_s.BotGetMapLocationGoal", core::mem::offset_of!(ai_export_s, BotGetMapLocationGoal)),
+        ("O:ai_export_s.BotAvoidGoalTime", core::mem::offset_of!(ai_export_s, BotAvoidGoalTime)),
+        ("O:ai_export_s.BotSetAvoidGoalTime", core::mem::offset_of!(ai_export_s, BotSetAvoidGoalTime)),
+        ("O:ai_export_s.BotInitLevelItems", core::mem::offset_of!(ai_export_s, BotInitLevelItems)),
+        ("O:ai_export_s.BotUpdateEntityItems", core::mem::offset_of!(ai_export_s, BotUpdateEntityItems)),
+        ("O:ai_export_s.BotLoadItemWeights", core::mem::offset_of!(ai_export_s, BotLoadItemWeights)),
+        ("O:ai_export_s.BotFreeItemWeights", core::mem::offset_of!(ai_export_s, BotFreeItemWeights)),
+        ("O:ai_export_s.BotInterbreedGoalFuzzyLogic", core::mem::offset_of!(ai_export_s, BotInterbreedGoalFuzzyLogic)),
+        ("O:ai_export_s.BotSaveGoalFuzzyLogic", core::mem::offset_of!(ai_export_s, BotSaveGoalFuzzyLogic)),
+        ("O:ai_export_s.BotMutateGoalFuzzyLogic", core::mem::offset_of!(ai_export_s, BotMutateGoalFuzzyLogic)),
+        ("O:ai_export_s.BotAllocGoalState", core::mem::offset_of!(ai_export_s, BotAllocGoalState)),
+        ("O:ai_export_s.BotFreeGoalState", core::mem::offset_of!(ai_export_s, BotFreeGoalState)),
+        ("O:ai_export_s.BotResetMoveState", core::mem::offset_of!(ai_export_s, BotResetMoveState)),
+        ("O:ai_export_s.BotMoveToGoal", core::mem::offset_of!(ai_export_s, BotMoveToGoal)),
+        ("O:ai_export_s.BotMoveInDirection", core::mem::offset_of!(ai_export_s, BotMoveInDirection)),
+        ("O:ai_export_s.BotResetAvoidReach", core::mem::offset_of!(ai_export_s, BotResetAvoidReach)),
+        ("O:ai_export_s.BotResetLastAvoidReach", core::mem::offset_of!(ai_export_s, BotResetLastAvoidReach)),
+        ("O:ai_export_s.BotReachabilityArea", core::mem::offset_of!(ai_export_s, BotReachabilityArea)),
+        ("O:ai_export_s.BotMovementViewTarget", core::mem::offset_of!(ai_export_s, BotMovementViewTarget)),
+        ("O:ai_export_s.BotPredictVisiblePosition", core::mem::offset_of!(ai_export_s, BotPredictVisiblePosition)),
+        ("O:ai_export_s.BotAllocMoveState", core::mem::offset_of!(ai_export_s, BotAllocMoveState)),
+        ("O:ai_export_s.BotFreeMoveState", core::mem::offset_of!(ai_export_s, BotFreeMoveState)),
+        ("O:ai_export_s.BotInitMoveState", core::mem::offset_of!(ai_export_s, BotInitMoveState)),
+        ("O:ai_export_s.BotAddAvoidSpot", core::mem::offset_of!(ai_export_s, BotAddAvoidSpot)),
+        ("O:ai_export_s.BotChooseBestFightWeapon", core::mem::offset_of!(ai_export_s, BotChooseBestFightWeapon)),
+        ("O:ai_export_s.BotGetWeaponInfo", core::mem::offset_of!(ai_export_s, BotGetWeaponInfo)),
+        ("O:ai_export_s.BotLoadWeaponWeights", core::mem::offset_of!(ai_export_s, BotLoadWeaponWeights)),
+        ("O:ai_export_s.BotAllocWeaponState", core::mem::offset_of!(ai_export_s, BotAllocWeaponState)),
+        ("O:ai_export_s.BotFreeWeaponState", core::mem::offset_of!(ai_export_s, BotFreeWeaponState)),
+        ("O:ai_export_s.BotResetWeaponState", core::mem::offset_of!(ai_export_s, BotResetWeaponState)),
+        ("O:ai_export_s.GeneticParentsAndChildSelection", core::mem::offset_of!(ai_export_s, GeneticParentsAndChildSelection)),
+        ("S:botlib_import_s", core::mem::size_of::<botlib_import_s>()),
+        ("O:botlib_import_s.Print", core::mem::offset_of!(botlib_import_s, Print)),
+        ("O:botlib_import_s.Trace", core::mem::offset_of!(botlib_import_s, Trace)),
+        ("O:botlib_import_s.EntityTrace", core::mem::offset_of!(botlib_import_s, EntityTrace)),
+        ("O:botlib_import_s.PointContents", core::mem::offset_of!(botlib_import_s, PointContents)),
+        ("O:botlib_import_s.inPVS", core::mem::offset_of!(botlib_import_s, inPVS)),
+        ("O:botlib_import_s.BSPEntityData", core::mem::offset_of!(botlib_import_s, BSPEntityData)),
+        ("O:botlib_import_s.BSPModelMinsMaxsOrigin", core::mem::offset_of!(botlib_import_s, BSPModelMinsMaxsOrigin)),
+        ("O:botlib_import_s.BotClientCommand", core::mem::offset_of!(botlib_import_s, BotClientCommand)),
+        ("O:botlib_import_s.GetMemory", core::mem::offset_of!(botlib_import_s, GetMemory)),
+        ("O:botlib_import_s.FreeMemory", core::mem::offset_of!(botlib_import_s, FreeMemory)),
+        ("O:botlib_import_s.AvailableMemory", core::mem::offset_of!(botlib_import_s, AvailableMemory)),
+        ("O:botlib_import_s.HunkAlloc", core::mem::offset_of!(botlib_import_s, HunkAlloc)),
+        ("O:botlib_import_s.FS_FOpenFile", core::mem::offset_of!(botlib_import_s, FS_FOpenFile)),
+        ("O:botlib_import_s.FS_Read", core::mem::offset_of!(botlib_import_s, FS_Read)),
+        ("O:botlib_import_s.FS_Write", core::mem::offset_of!(botlib_import_s, FS_Write)),
+        ("O:botlib_import_s.FS_FCloseFile", core::mem::offset_of!(botlib_import_s, FS_FCloseFile)),
+        ("O:botlib_import_s.FS_Seek", core::mem::offset_of!(botlib_import_s, FS_Seek)),
+        ("O:botlib_import_s.DebugLineCreate", core::mem::offset_of!(botlib_import_s, DebugLineCreate)),
+        ("O:botlib_import_s.DebugLineDelete", core::mem::offset_of!(botlib_import_s, DebugLineDelete)),
+        ("O:botlib_import_s.DebugLineShow", core::mem::offset_of!(botlib_import_s, DebugLineShow)),
+        ("O:botlib_import_s.DebugPolygonCreate", core::mem::offset_of!(botlib_import_s, DebugPolygonCreate)),
+        ("O:botlib_import_s.DebugPolygonDelete", core::mem::offset_of!(botlib_import_s, DebugPolygonDelete)),
+        ("S:bot_entitystate_s", core::mem::size_of::<bot_entitystate_s>()),
+        ("O:bot_entitystate_s.type_", core::mem::offset_of!(bot_entitystate_s, type_)),
+        ("O:bot_entitystate_s.flags", core::mem::offset_of!(bot_entitystate_s, flags)),
+        ("O:bot_entitystate_s.origin", core::mem::offset_of!(bot_entitystate_s, origin)),
+        ("O:bot_entitystate_s.angles", core::mem::offset_of!(bot_entitystate_s, angles)),
+        ("O:bot_entitystate_s.old_origin", core::mem::offset_of!(bot_entitystate_s, old_origin)),
+        ("O:bot_entitystate_s.mins", core::mem::offset_of!(bot_entitystate_s, mins)),
+        ("O:bot_entitystate_s.maxs", core::mem::offset_of!(bot_entitystate_s, maxs)),
+        ("O:bot_entitystate_s.groundent", core::mem::offset_of!(bot_entitystate_s, groundent)),
+        ("O:bot_entitystate_s.solid", core::mem::offset_of!(bot_entitystate_s, solid)),
+        ("O:bot_entitystate_s.modelindex", core::mem::offset_of!(bot_entitystate_s, modelindex)),
+        ("O:bot_entitystate_s.modelindex2", core::mem::offset_of!(bot_entitystate_s, modelindex2)),
+        ("O:bot_entitystate_s.frame", core::mem::offset_of!(bot_entitystate_s, frame)),
+        ("O:bot_entitystate_s.event", core::mem::offset_of!(bot_entitystate_s, event)),
+        ("O:bot_entitystate_s.eventParm", core::mem::offset_of!(bot_entitystate_s, eventParm)),
+        ("O:bot_entitystate_s.powerups", core::mem::offset_of!(bot_entitystate_s, powerups)),
+        ("O:bot_entitystate_s.weapon", core::mem::offset_of!(bot_entitystate_s, weapon)),
+        ("O:bot_entitystate_s.legsAnim", core::mem::offset_of!(bot_entitystate_s, legsAnim)),
+        ("O:bot_entitystate_s.torsoAnim", core::mem::offset_of!(bot_entitystate_s, torsoAnim)),
+        ("S:bot_initmove_s", core::mem::size_of::<bot_initmove_s>()),
+        ("O:bot_initmove_s.origin", core::mem::offset_of!(bot_initmove_s, origin)),
+        ("O:bot_initmove_s.velocity", core::mem::offset_of!(bot_initmove_s, velocity)),
+        ("O:bot_initmove_s.viewoffset", core::mem::offset_of!(bot_initmove_s, viewoffset)),
+        ("O:bot_initmove_s.entitynum", core::mem::offset_of!(bot_initmove_s, entitynum)),
+        ("O:bot_initmove_s.client", core::mem::offset_of!(bot_initmove_s, client)),
+        ("O:bot_initmove_s.thinktime", core::mem::offset_of!(bot_initmove_s, thinktime)),
+        ("O:bot_initmove_s.presencetype", core::mem::offset_of!(bot_initmove_s, presencetype)),
+        ("O:bot_initmove_s.viewangles", core::mem::offset_of!(bot_initmove_s, viewangles)),
+        ("O:bot_initmove_s.or_moveflags", core::mem::offset_of!(bot_initmove_s, or_moveflags)),
+        ("S:bot_moveresult_s", core::mem::size_of::<bot_moveresult_s>()),
+        ("O:bot_moveresult_s.failure", core::mem::offset_of!(bot_moveresult_s, failure)),
+        ("O:bot_moveresult_s.type_", core::mem::offset_of!(bot_moveresult_s, type_)),
+        ("O:bot_moveresult_s.blocked", core::mem::offset_of!(bot_moveresult_s, blocked)),
+        ("O:bot_moveresult_s.blockentity", core::mem::offset_of!(bot_moveresult_s, blockentity)),
+        ("O:bot_moveresult_s.traveltype", core::mem::offset_of!(bot_moveresult_s, traveltype)),
+        ("O:bot_moveresult_s.flags", core::mem::offset_of!(bot_moveresult_s, flags)),
+        ("O:bot_moveresult_s.weapon", core::mem::offset_of!(bot_moveresult_s, weapon)),
+        ("O:bot_moveresult_s.movedir", core::mem::offset_of!(bot_moveresult_s, movedir)),
+        ("O:bot_moveresult_s.ideal_viewangles", core::mem::offset_of!(bot_moveresult_s, ideal_viewangles)),
+        ("S:aas_entityinfo_s", core::mem::size_of::<aas_entityinfo_s>()),
+        ("O:aas_entityinfo_s.valid", core::mem::offset_of!(aas_entityinfo_s, valid)),
+        ("O:aas_entityinfo_s.type_", core::mem::offset_of!(aas_entityinfo_s, type_)),
+        ("O:aas_entityinfo_s.flags", core::mem::offset_of!(aas_entityinfo_s, flags)),
+        ("O:aas_entityinfo_s.ltime", core::mem::offset_of!(aas_entityinfo_s, ltime)),
+        ("O:aas_entityinfo_s.update_time", core::mem::offset_of!(aas_entityinfo_s, update_time)),
+        ("O:aas_entityinfo_s.number", core::mem::offset_of!(aas_entityinfo_s, number)),
+        ("O:aas_entityinfo_s.origin", core::mem::offset_of!(aas_entityinfo_s, origin)),
+        ("O:aas_entityinfo_s.angles", core::mem::offset_of!(aas_entityinfo_s, angles)),
+        ("O:aas_entityinfo_s.old_origin", core::mem::offset_of!(aas_entityinfo_s, old_origin)),
+        ("O:aas_entityinfo_s.lastvisorigin", core::mem::offset_of!(aas_entityinfo_s, lastvisorigin)),
+        ("O:aas_entityinfo_s.mins", core::mem::offset_of!(aas_entityinfo_s, mins)),
+        ("O:aas_entityinfo_s.maxs", core::mem::offset_of!(aas_entityinfo_s, maxs)),
+        ("O:aas_entityinfo_s.groundent", core::mem::offset_of!(aas_entityinfo_s, groundent)),
+        ("O:aas_entityinfo_s.solid", core::mem::offset_of!(aas_entityinfo_s, solid)),
+        ("O:aas_entityinfo_s.modelindex", core::mem::offset_of!(aas_entityinfo_s, modelindex)),
+        ("O:aas_entityinfo_s.modelindex2", core::mem::offset_of!(aas_entityinfo_s, modelindex2)),
+        ("O:aas_entityinfo_s.frame", core::mem::offset_of!(aas_entityinfo_s, frame)),
+        ("O:aas_entityinfo_s.event", core::mem::offset_of!(aas_entityinfo_s, event)),
+        ("O:aas_entityinfo_s.eventParm", core::mem::offset_of!(aas_entityinfo_s, eventParm)),
+        ("O:aas_entityinfo_s.powerups", core::mem::offset_of!(aas_entityinfo_s, powerups)),
+        ("O:aas_entityinfo_s.weapon", core::mem::offset_of!(aas_entityinfo_s, weapon)),
+        ("O:aas_entityinfo_s.legsAnim", core::mem::offset_of!(aas_entityinfo_s, legsAnim)),
+        ("O:aas_entityinfo_s.torsoAnim", core::mem::offset_of!(aas_entityinfo_s, torsoAnim)),
+        ("S:aas_areainfo_s", core::mem::size_of::<aas_areainfo_s>()),
+        ("O:aas_areainfo_s.contents", core::mem::offset_of!(aas_areainfo_s, contents)),
+        ("O:aas_areainfo_s.flags", core::mem::offset_of!(aas_areainfo_s, flags)),
+        ("O:aas_areainfo_s.presencetype", core::mem::offset_of!(aas_areainfo_s, presencetype)),
+        ("O:aas_areainfo_s.cluster", core::mem::offset_of!(aas_areainfo_s, cluster)),
+        ("O:aas_areainfo_s.mins", core::mem::offset_of!(aas_areainfo_s, mins)),
+        ("O:aas_areainfo_s.maxs", core::mem::offset_of!(aas_areainfo_s, maxs)),
+        ("O:aas_areainfo_s.center", core::mem::offset_of!(aas_areainfo_s, center)),
+        ("S:bot_input_s", core::mem::size_of::<bot_input_s>()),
+        ("O:bot_input_s.thinktime", core::mem::offset_of!(bot_input_s, thinktime)),
+        ("O:bot_input_s.dir", core::mem::offset_of!(bot_input_s, dir)),
+        ("O:bot_input_s.speed", core::mem::offset_of!(bot_input_s, speed)),
+        ("O:bot_input_s.viewangles", core::mem::offset_of!(bot_input_s, viewangles)),
+        ("O:bot_input_s.actionflags", core::mem::offset_of!(bot_input_s, actionflags)),
+        ("O:bot_input_s.weapon", core::mem::offset_of!(bot_input_s, weapon)),
+        ("S:bot_consolemessage_s", core::mem::size_of::<bot_consolemessage_s>()),
+        ("O:bot_consolemessage_s.handle", core::mem::offset_of!(bot_consolemessage_s, handle)),
+        ("O:bot_consolemessage_s.time", core::mem::offset_of!(bot_consolemessage_s, time)),
+        ("O:bot_consolemessage_s.type_", core::mem::offset_of!(bot_consolemessage_s, type_)),
+        ("O:bot_consolemessage_s.message", core::mem::offset_of!(bot_consolemessage_s, message)),
+        ("O:bot_consolemessage_s.prev", core::mem::offset_of!(bot_consolemessage_s, prev)),
+        ("O:bot_consolemessage_s.next", core::mem::offset_of!(bot_consolemessage_s, next)),
+        ("S:bot_match_s", core::mem::size_of::<bot_match_s>()),
+        ("O:bot_match_s.string", core::mem::offset_of!(bot_match_s, string)),
+        ("O:bot_match_s.type_", core::mem::offset_of!(bot_match_s, type_)),
+        ("O:bot_match_s.subtype", core::mem::offset_of!(bot_match_s, subtype)),
+        ("O:bot_match_s.variables", core::mem::offset_of!(bot_match_s, variables)),
+        ("S:bot_matchvariable_s", core::mem::size_of::<bot_matchvariable_s>()),
+        ("O:bot_matchvariable_s.offset", core::mem::offset_of!(bot_matchvariable_s, offset)),
+        ("O:bot_matchvariable_s.length", core::mem::offset_of!(bot_matchvariable_s, length)),
+        ("S:weaponinfo_s", core::mem::size_of::<weaponinfo_s>()),
+        ("O:weaponinfo_s.valid", core::mem::offset_of!(weaponinfo_s, valid)),
+        ("O:weaponinfo_s.number", core::mem::offset_of!(weaponinfo_s, number)),
+        ("O:weaponinfo_s.name", core::mem::offset_of!(weaponinfo_s, name)),
+        ("O:weaponinfo_s.model", core::mem::offset_of!(weaponinfo_s, model)),
+        ("O:weaponinfo_s.level", core::mem::offset_of!(weaponinfo_s, level)),
+        ("O:weaponinfo_s.weaponindex", core::mem::offset_of!(weaponinfo_s, weaponindex)),
+        ("O:weaponinfo_s.flags", core::mem::offset_of!(weaponinfo_s, flags)),
+        ("O:weaponinfo_s.projectile", core::mem::offset_of!(weaponinfo_s, projectile)),
+        ("O:weaponinfo_s.numprojectiles", core::mem::offset_of!(weaponinfo_s, numprojectiles)),
+        ("O:weaponinfo_s.hspread", core::mem::offset_of!(weaponinfo_s, hspread)),
+        ("O:weaponinfo_s.vspread", core::mem::offset_of!(weaponinfo_s, vspread)),
+        ("O:weaponinfo_s.speed", core::mem::offset_of!(weaponinfo_s, speed)),
+        ("O:weaponinfo_s.acceleration", core::mem::offset_of!(weaponinfo_s, acceleration)),
+        ("O:weaponinfo_s.recoil", core::mem::offset_of!(weaponinfo_s, recoil)),
+        ("O:weaponinfo_s.offset", core::mem::offset_of!(weaponinfo_s, offset)),
+        ("O:weaponinfo_s.angleoffset", core::mem::offset_of!(weaponinfo_s, angleoffset)),
+        ("O:weaponinfo_s.extrazvelocity", core::mem::offset_of!(weaponinfo_s, extrazvelocity)),
+        ("O:weaponinfo_s.ammoamount", core::mem::offset_of!(weaponinfo_s, ammoamount)),
+        ("O:weaponinfo_s.ammoindex", core::mem::offset_of!(weaponinfo_s, ammoindex)),
+        ("O:weaponinfo_s.activate", core::mem::offset_of!(weaponinfo_s, activate)),
+        ("O:weaponinfo_s.reload", core::mem::offset_of!(weaponinfo_s, reload)),
+        ("O:weaponinfo_s.spinup", core::mem::offset_of!(weaponinfo_s, spinup)),
+        ("O:weaponinfo_s.spindown", core::mem::offset_of!(weaponinfo_s, spindown)),
+        ("O:weaponinfo_s.proj", core::mem::offset_of!(weaponinfo_s, proj)),
+        ("S:projectileinfo_s", core::mem::size_of::<projectileinfo_s>()),
+        ("O:projectileinfo_s.name", core::mem::offset_of!(projectileinfo_s, name)),
+        ("O:projectileinfo_s.model", core::mem::offset_of!(projectileinfo_s, model)),
+        ("O:projectileinfo_s.flags", core::mem::offset_of!(projectileinfo_s, flags)),
+        ("O:projectileinfo_s.gravity", core::mem::offset_of!(projectileinfo_s, gravity)),
+        ("O:projectileinfo_s.damage", core::mem::offset_of!(projectileinfo_s, damage)),
+        ("O:projectileinfo_s.radius", core::mem::offset_of!(projectileinfo_s, radius)),
+        ("O:projectileinfo_s.visdamage", core::mem::offset_of!(projectileinfo_s, visdamage)),
+        ("O:projectileinfo_s.damagetype", core::mem::offset_of!(projectileinfo_s, damagetype)),
+        ("O:projectileinfo_s.healthinc", core::mem::offset_of!(projectileinfo_s, healthinc)),
+        ("O:projectileinfo_s.push", core::mem::offset_of!(projectileinfo_s, push)),
+        ("O:projectileinfo_s.detonation", core::mem::offset_of!(projectileinfo_s, detonation)),
+        ("O:projectileinfo_s.bounce", core::mem::offset_of!(projectileinfo_s, bounce)),
+        ("O:projectileinfo_s.bouncefric", core::mem::offset_of!(projectileinfo_s, bouncefric)),
+        ("O:projectileinfo_s.bouncestop", core::mem::offset_of!(projectileinfo_s, bouncestop)),
+        ("S:pc_token_s", core::mem::size_of::<pc_token_s>()),
+        ("O:pc_token_s.type_", core::mem::offset_of!(pc_token_s, type_)),
+        ("O:pc_token_s.subtype", core::mem::offset_of!(pc_token_s, subtype)),
+        ("O:pc_token_s.intvalue", core::mem::offset_of!(pc_token_s, intvalue)),
+        ("O:pc_token_s.floatvalue", core::mem::offset_of!(pc_token_s, floatvalue)),
+        ("O:pc_token_s.string", core::mem::offset_of!(pc_token_s, string)),
+        ("S:aas_predictroute_s", core::mem::size_of::<aas_predictroute_s>()),
+        ("O:aas_predictroute_s.endpos", core::mem::offset_of!(aas_predictroute_s, endpos)),
+        ("O:aas_predictroute_s.endarea", core::mem::offset_of!(aas_predictroute_s, endarea)),
+        ("O:aas_predictroute_s.stopevent", core::mem::offset_of!(aas_predictroute_s, stopevent)),
+        ("O:aas_predictroute_s.endcontents", core::mem::offset_of!(aas_predictroute_s, endcontents)),
+        ("O:aas_predictroute_s.endtravelflags", core::mem::offset_of!(aas_predictroute_s, endtravelflags)),
+        ("O:aas_predictroute_s.numareas", core::mem::offset_of!(aas_predictroute_s, numareas)),
+        ("O:aas_predictroute_s.time", core::mem::offset_of!(aas_predictroute_s, time)),
+        ("S:aas_clientmove_s", core::mem::size_of::<aas_clientmove_s>()),
+        ("O:aas_clientmove_s.endpos", core::mem::offset_of!(aas_clientmove_s, endpos)),
+        ("O:aas_clientmove_s.endarea", core::mem::offset_of!(aas_clientmove_s, endarea)),
+        ("O:aas_clientmove_s.velocity", core::mem::offset_of!(aas_clientmove_s, velocity)),
+        ("O:aas_clientmove_s.trace", core::mem::offset_of!(aas_clientmove_s, trace)),
+        ("O:aas_clientmove_s.presencetype", core::mem::offset_of!(aas_clientmove_s, presencetype)),
+        ("O:aas_clientmove_s.stopevent", core::mem::offset_of!(aas_clientmove_s, stopevent)),
+        ("O:aas_clientmove_s.endcontents", core::mem::offset_of!(aas_clientmove_s, endcontents)),
+        ("O:aas_clientmove_s.time", core::mem::offset_of!(aas_clientmove_s, time)),
+        ("O:aas_clientmove_s.frames", core::mem::offset_of!(aas_clientmove_s, frames)),
+        ("S:aas_trace_s", core::mem::size_of::<aas_trace_s>()),
+        ("O:aas_trace_s.startsolid", core::mem::offset_of!(aas_trace_s, startsolid)),
+        ("O:aas_trace_s.fraction", core::mem::offset_of!(aas_trace_s, fraction)),
+        ("O:aas_trace_s.endpos", core::mem::offset_of!(aas_trace_s, endpos)),
+        ("O:aas_trace_s.ent", core::mem::offset_of!(aas_trace_s, ent)),
+        ("O:aas_trace_s.lastarea", core::mem::offset_of!(aas_trace_s, lastarea)),
+        ("O:aas_trace_s.area", core::mem::offset_of!(aas_trace_s, area)),
+        ("O:aas_trace_s.planenum", core::mem::offset_of!(aas_trace_s, planenum)),
+        ("S:aas_altroutegoal_s", core::mem::size_of::<aas_altroutegoal_s>()),
+        ("O:aas_altroutegoal_s.origin", core::mem::offset_of!(aas_altroutegoal_s, origin)),
+        ("O:aas_altroutegoal_s.areanum", core::mem::offset_of!(aas_altroutegoal_s, areanum)),
+        ("O:aas_altroutegoal_s.starttraveltime", core::mem::offset_of!(aas_altroutegoal_s, starttraveltime)),
+        ("O:aas_altroutegoal_s.goaltraveltime", core::mem::offset_of!(aas_altroutegoal_s, goaltraveltime)),
+        ("O:aas_altroutegoal_s.extratraveltime", core::mem::offset_of!(aas_altroutegoal_s, extratraveltime)),
+        ("S:bsp_trace_s", core::mem::size_of::<bsp_trace_s>()),
+        ("O:bsp_trace_s.allsolid", core::mem::offset_of!(bsp_trace_s, allsolid)),
+        ("O:bsp_trace_s.startsolid", core::mem::offset_of!(bsp_trace_s, startsolid)),
+        ("O:bsp_trace_s.fraction", core::mem::offset_of!(bsp_trace_s, fraction)),
+        ("O:bsp_trace_s.endpos", core::mem::offset_of!(bsp_trace_s, endpos)),
+        ("O:bsp_trace_s.plane", core::mem::offset_of!(bsp_trace_s, plane)),
+        ("O:bsp_trace_s.exp_dist", core::mem::offset_of!(bsp_trace_s, exp_dist)),
+        ("O:bsp_trace_s.sidenum", core::mem::offset_of!(bsp_trace_s, sidenum)),
+        ("O:bsp_trace_s.surface", core::mem::offset_of!(bsp_trace_s, surface)),
+        ("O:bsp_trace_s.contents", core::mem::offset_of!(bsp_trace_s, contents)),
+        ("O:bsp_trace_s.ent", core::mem::offset_of!(bsp_trace_s, ent)),
+        ("S:bsp_surface_s", core::mem::size_of::<bsp_surface_s>()),
+        ("O:bsp_surface_s.name", core::mem::offset_of!(bsp_surface_s, name)),
+        ("O:bsp_surface_s.flags", core::mem::offset_of!(bsp_surface_s, flags)),
+        ("O:bsp_surface_s.value", core::mem::offset_of!(bsp_surface_s, value)),
     ];
 }

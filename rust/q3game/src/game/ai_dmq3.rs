@@ -14,7 +14,7 @@
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 //!
 //! Found in the C:
-//! (The oracle's ub-patches 03 and 06 in rust/q3ref-game/ub-patches make
+//! (The oracle's ub-patches 03, 06 and 11 in rust/q3ref-game/ub-patches make
 //! id's C do what the port does at the undefined reads and writes below.)
 //! - EntityIsDead: when BotAI_GetClientState fails (the entity is not in
 //!   use or has no client) the C reads its uninitialised playerState_t;
@@ -25,6 +25,9 @@
 //! - BotAttackMove and BotAimAtEnemy: the chase / prediction goal handed to
 //!   trap_BotMoveToGoal and trap_BotPredictVisiblePosition has its
 //!   iteminfo, number and flags uninitialised; zeroed here.
+//! - BotAttackMove's moveresult is uninitialised in the C on the
+//!   attack-chase path (before its memset), where trap_BotMoveToGoal sets
+//!   it only in part and it is returned; zeroed here (ub-patch 11).
 //! - BotGetActivateGoal: at the tenth level of the target_relay /
 //!   target_delay tree (i == 9) the C reads the relay's targetname into
 //!   targetname[10] and stores the next entity in cur_entities[10], past

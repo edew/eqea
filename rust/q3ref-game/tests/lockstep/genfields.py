@@ -9,10 +9,22 @@ import re, sys
 
 rust = sys.argv[1]
 headers = [f"{rust}/q3bg/q_shared_h.rs", f"{rust}/q3bg/bg_public_h.rs",
-           f"{rust}/q3game/src/game/g_public_h.rs", f"{rust}/q3game/src/game/g_local_h.rs"]
+           f"{rust}/q3game/src/game/g_public_h.rs", f"{rust}/q3game/src/game/g_local_h.rs"] + \
+    [f"{rust}/q3game/src/game/{h}_h.rs" for h in
+     ["botlib", "be_aas", "be_ai_goal", "be_ai_move", "be_ai_chat", "be_ai_weap", "ai_main"]]
 want = ["gentity_s", "entityState_s", "entityShared_t", "trajectory_t", "gclient_s", "playerState_s",
         "usercmd_s", "clientPersistant_t", "clientSession_t", "playerTeamState_t", "level_locals_t",
-        "sharedEntity_t", "trace_t", "cplane_s", "vmCvar_t", "qtime_s", "gitem_s"]
+        "sharedEntity_t", "trace_t", "cplane_s", "vmCvar_t", "qtime_s", "gitem_s",
+        # the bots: their state (ai_main.h) and what the botlib calls pass
+        "bot_state_s", "bot_settings_s", "bot_goal_s", "bot_activategoal_s", "bot_waypoint_s",
+        "botlib_export_s", "aas_export_s", "ea_export_s", "ai_export_s", "botlib_import_s",
+        "bot_entitystate_s", "bot_initmove_s", "bot_moveresult_s", "aas_entityinfo_s", "aas_areainfo_s",
+        "bot_input_s", "bot_consolemessage_s", "bot_match_s", "bot_matchvariable_s", "weaponinfo_s",
+        "projectileinfo_s", "pc_token_s", "aas_predictroute_s", "aas_clientmove_s", "aas_trace_s", "aas_altroutegoal_s",
+        "bsp_trace_s", "bsp_surface_s"]
+# pointers to these are normalised by hand in walk.rs; to the other structs
+# here, by the data object they point into
+special_pointees = ["gentity_s", "gclient_s", "gitem_s"]
 consts = ["STAT_WEAPONS", "STAT_HEALTH", "WP_NUM_WEAPONS", "ET_EVENTS", "ET_MOVER", "ET_PLAYER",
           "EV_OBITUARY", "EV_ITEM_PICKUP", "EV_GLOBAL_ITEM_PICKUP", "EV_FIRE_WEAPON", "EV_PLAYER_TELEPORT_IN",
           "EV_JUMP_PAD", "EV_PAIN", "EV_ITEM_RESPAWN", "EV_MISSILE_HIT", "EV_GLOBAL_TEAM_SOUND", "EV_USE_ITEM1",
@@ -137,6 +149,8 @@ for mod, f, mp in [("base", "layout_base.in", False), ("mp", "layout_mp.in", Tru
         out.append("    " + its[n].replace("\n", "\n    "))
     for s in want:
         out.append(f"    walk_struct!({s}; {', '.join(fields[s])});")
+        if s not in special_pointees:
+            out.append(f"    impl super::Pointee for {s} {{ fn norm(p: usize, c: &mut Ctx) -> super::V {{ c.data_ptr(p) }} }}")
     out.append("    pub const LAYOUT: &[(&str, usize)] = &[")
     for s in want:
         out.append(f"        (\"S:{s}\", core::mem::size_of::<{s}>()),")

@@ -12,6 +12,7 @@ build = "build.rs"
 [dev-dependencies]
 q3game = { path = "../q3game" }
 q3game-mp = { path = "../q3game-mp" }
+lockstep-botlib = { path = "botlib-so" }
 qcommon = { path = "../qcommon" }
 q3ref = { path = "../q3ref" }
 proptest = "1"

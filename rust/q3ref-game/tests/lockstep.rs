@@ -34,17 +34,58 @@
 //! default; frame: after every frame only), LOCKSTEP_QVM=1 (run the
 //! shipped 1.32 QVM as a third participant and report where it first
 //! diverges), LOCKSTEP_VERBOSE=1 (each engine action; 2: with all its
-//! calls and syscalls). The paks: Q3H_PAKS (baseq3, default the
+//! calls and syscalls), LOCKSTEP_BEFORE (how many of the events before a
+//! difference its report shows, default 4). A difference in the calls
+//! also reports the first difference in the state the action left. The paks: Q3H_PAKS (baseq3, default the
 //! Steam install) and Q3H_MP_PAKS (missionpack, default
 //! build/reference/game/missionpack of the checkout).
 //!
+//! The bot cases (the test `lockstep_bots`: bot_enable 1) add 2-6 bots
+//! through the game's own "addbot <name> <skill 1-5> [team] [delay]" (a
+//! name with no bot file among them), on maps with AAS files, every
+//! gametype the map has. Half of them are calm matches (bots only, no
+//! console commands after the bots are added, no g_password); the others
+//! add 0-2 scripted clients, the console commands of the other cases, and
+//! now and then an "addbot", "clientkick <bot>" or "kick allbots" (and
+//! bots added again). Each host has its own botlib
+//! (q3botlib, built as the cdylib lockstep-botlib and loaded from a copy
+//! of the file, as its state is global), with the engine's side of the
+//! bots as code/server has it: SV_BotInitBotLib's import table (traces,
+//! PVS, the BSP, memory, files, debug polygons, bot client commands),
+//! BOTLIB_SETUP latched on bot_enable, G_BOT_ALLOCATE_CLIENT / FREE_CLIENT,
+//! SV_BotFrame (BOTAI_START_FRAME) before each GAME_RUN_FRAME and in the
+//! SV_SpawnServer settle frames, the bots' reliable command queues
+//! (BOTLIB_GET_CONSOLE_MESSAGE: every print, chat, cs and bcs the server
+//! sends them, the drop messages, map_restart), their snapshots
+//! (SV_BuildClientSnapshot's entity list, for BOTLIB_GET_SNAPSHOT_ENTITY),
+//! BOTLIB_USER_COMMAND as SV_ClientThink, bots reconnected by
+//! SV_SpawnServer, bot pings 0. Every BOTLIB_* call is recorded as the
+//! other syscalls (tests/lockstep/botlib.rs, generated from sv_game.c and
+//! botlib.h by genbotlib.py: in-structs by content, out-structs by the
+//! bytes the call changed, as the rest is the module's own: the C's
+//! uninitialised locals, the Rust's zeroed ones), and
+//! ai_main.c's botstates (every bot_state_t) is compared with the state.
+//! The libc rand() state is the host's (the botlib's rand() is libc's): a
+//! difference report gives each side's rand() calls since srand. Each case
+//! reports the botlib calls, the bots added, the distance they moved,
+//! their shots and kills and best score. About 30 s in release for the
+//! default 4 cases of 3000 frames per game (seed 1: up to 2.8 million
+//! syscalls and 2.2 million botlib calls a case, the bots scoring up to
+//! 120); LOCKSTEP_BOT_CASES and LOCKSTEP_BOT_FRAMES for more:
+//!
+//! ```text
+//! harness/heavy.sh sh -c 'cd rust && cargo test --release -j 6 -p q3ref-game --test lockstep lockstep_bots -- --nocapture'
+//! ```
+//!
 //! Approximations of the engine (the same for both modules, so they cannot
 //! hide a difference between them, but a module could behave differently
-//! with a real server): no network, snapshots, reliable command queues or
-//! timeouts (server commands are recorded and counted); pings are fixed per
-//! client; G_MILLISECONDS is svs.time plus a call counter; G_REAL_TIME is a
-//! fixed date; botlib calls are answered 0 (the cases run bot_enable 0);
-//! the map is loaded once for all hosts (the collision map is global) and
+//! with a real server): no network, no snapshots for the scripted clients
+//! (which acknowledge every reliable command at once) and no timeouts;
+//! pings are fixed per client; G_MILLISECONDS is svs.time plus a call
+//! counter; G_REAL_TIME is a fixed date; the botlib's zone memory is zeroed
+//! (Z_TagMalloc's is not) and Z_AvailableMemory is a constant; debug
+//! polygons are not drawn; the map is loaded once for all hosts (the
+//! collision map is global) and
 //! "map"/"devmap" sent by the game are not executed; the engine cvars are a
 //! plausible dedicated-server set, not all of them (sv_cheats is cvar 0, as
 //! Cvar_Init makes it: a vmCvar_t the game never registered reads it); a
@@ -78,6 +119,10 @@
 //!   and "gc <n> 7" reads gc_orders[7], one past the array (undefined: the C
 //!   finds a NULL and errors, the Rust module's copy of g_cmds.c the next
 //!   object in its own data).
+//! - With g_password set, a map_restart (a warmup's end among them) drops
+//!   every bot with "Invalid password": ClientConnect skips the password
+//!   check for `ent->r.svFlags & SVF_BOT`, which G_InitGame has just
+//!   cleared (ioquake3 tests isBot). The calm bot cases run without one.
 //! - The C reference had Info_RemoveKey's overlapping strcpy (undefined;
 //!   glibc garbled userinfo): upstream-patches/qagame/04 makes it the
 //!   memmove q3shared documents.
@@ -186,6 +231,7 @@ trait Game {
     type Trace: Walk + 'static;
     type Cvar: Walk + 'static;
     type Ucmd: Walk + 'static;
+    type BotState: Walk + 'static;
     const STAT_WEAPONS: usize;
     const NUM_WEAPONS: i32;
     fn item_size() -> usize;
@@ -205,6 +251,7 @@ macro_rules! game_impl {
             type Trace = $cr::trace_t;
             type Cvar = $cr::vmCvar_t;
             type Ucmd = $cr::usercmd_s;
+            type BotState = $cr::bot_state_s;
             const STAT_WEAPONS: usize = $cr::STAT_WEAPONS as usize;
             const NUM_WEAPONS: i32 = $cr::WP_NUM_WEAPONS as i32;
             fn item_size() -> usize {
@@ -308,6 +355,8 @@ unsafe fn fs_for(mp: bool) {
     drain_shim_output();
 }
 
+static mut MAP_CHECKSUM: i32 = 0;
+
 unsafe fn load_map(name: &str) -> bool {
     qcommon::cm::load::CM_ClearMap();
     extern "C" {
@@ -323,6 +372,7 @@ unsafe fn load_map(name: &str) -> bool {
     qcommon::files::FS_FreeFile(buf);
     let mut checksum = 0;
     qcommon::cm::load::CM_LoadMap(path.as_ptr(), 0, &mut checksum);
+    MAP_CHECKSUM = checksum as i32;
     drain_shim_output();
     true
 }
@@ -405,6 +455,36 @@ fn bytes_diff<G: Game>(what: &str, a: &[u8], b: &[u8], la: &str, lb: &str) -> Ve
         "trace_t" => d(walk::values_of::<G::Trace>(a), walk::values_of::<G::Trace>(b), walk::diff_lines::<G::Trace>),
         "vmCvar_t" => d(walk::values_of::<G::Cvar>(a), walk::values_of::<G::Cvar>(b), walk::diff_lines::<G::Cvar>),
         "usercmd_t" => d(walk::values_of::<G::Ucmd>(a), walk::values_of::<G::Ucmd>(b), walk::diff_lines::<G::Ucmd>),
+        "bot_goal_s" => d(walk::values_of::<base::bot_goal_s>(a), walk::values_of::<base::bot_goal_s>(b), walk::diff_lines::<base::bot_goal_s>),
+        "bot_entitystate_s" => d(
+            walk::values_of::<base::bot_entitystate_s>(a),
+            walk::values_of::<base::bot_entitystate_s>(b),
+            walk::diff_lines::<base::bot_entitystate_s>,
+        ),
+        "bot_initmove_s" => d(walk::values_of::<base::bot_initmove_s>(a), walk::values_of::<base::bot_initmove_s>(b), walk::diff_lines::<base::bot_initmove_s>),
+        "aas_entityinfo_s" => d(
+            walk::values_of::<base::aas_entityinfo_s>(a),
+            walk::values_of::<base::aas_entityinfo_s>(b),
+            walk::diff_lines::<base::aas_entityinfo_s>,
+        ),
+        "bot_moveresult_s" => d(
+            walk::values_of::<base::bot_moveresult_s>(a),
+            walk::values_of::<base::bot_moveresult_s>(b),
+            walk::diff_lines::<base::bot_moveresult_s>,
+        ),
+        "aas_clientmove_s" => d(
+            walk::values_of::<base::aas_clientmove_s>(a),
+            walk::values_of::<base::aas_clientmove_s>(b),
+            walk::diff_lines::<base::aas_clientmove_s>,
+        ),
+        "aas_predictroute_s" => d(
+            walk::values_of::<base::aas_predictroute_s>(a),
+            walk::values_of::<base::aas_predictroute_s>(b),
+            walk::diff_lines::<base::aas_predictroute_s>,
+        ),
+        "bot_match_s" => d(walk::values_of::<base::bot_match_s>(a), walk::values_of::<base::bot_match_s>(b), walk::diff_lines::<base::bot_match_s>),
+        "bot_input_s" => d(walk::values_of::<base::bot_input_s>(a), walk::values_of::<base::bot_input_s>(b), walk::diff_lines::<base::bot_input_s>),
+        "weaponinfo_s" => d(walk::values_of::<base::weaponinfo_s>(a), walk::values_of::<base::weaponinfo_s>(b), walk::diff_lines::<base::weaponinfo_s>),
         _ => {
             let k = a.iter().zip(b.iter()).position(|(x, y)| x != y).unwrap_or(a.len().min(b.len()));
             vec![format!(
@@ -434,6 +514,12 @@ fn rec_diff<G: Game>(a: &Rec, b: &Rec, la: &str, lb: &str) -> Vec<String> {
                 (Some(A::Bytes(t, x)), Some(A::Bytes(t2, y))) if t == t2 => {
                     out.push(format!("  {what} {i} ({t}):"));
                     out.extend(bytes_diff::<G>(t, x, y, la, lb));
+                }
+                (Some(A::Out(t, x)), Some(A::Out(t2, y))) if t == t2 => {
+                    // (the bytes neither call changed as 0)
+                    let (x, y) = host::Written::masked(x, y);
+                    out.push(format!("  {what} {i} ({t}, the bytes a call changed):"));
+                    out.extend(bytes_diff::<G>(t, &x, &y, la, lb));
                 }
                 _ => out.push(format!(
                     "  {what} {i}: {la} {} | {lb} {}",
@@ -481,7 +567,7 @@ fn stream_report<G: Game>(ea: &[Ev], eb: &[Ev], la: &str, lb: &str) -> Option<St
         ));
     }
     s.push_str(&format!("event #{k} of this engine action:\n"));
-    for i in k.saturating_sub(4)..k {
+    for i in k.saturating_sub(env_u64("LOCKSTEP_BEFORE", 4) as usize)..k {
         s.push_str(&format!("  before: {}\n", show_ev::<G>(&ea[i])));
     }
     s.push_str(&format!("  {la}: {}\n", ea.get(k).map(show_ev::<G>).unwrap_or("(no more events)".into())));
@@ -516,6 +602,13 @@ struct Notable {
     votes_called: u64,
     denied_connects: u64,
     follow_hangs_avoided: u64,
+    /// the botlib bots: added (allocated), the distance they moved, their
+    /// shots, the kills they made, their best score
+    bots_added: u64,
+    bot_distance: u64,
+    bot_shots: u64,
+    bot_kills: u64,
+    bot_best_score: i32,
 }
 
 // ---------------------------------------------------------------- case
@@ -549,6 +642,10 @@ struct Case<'a, G: Game> {
     /// per client: ps.externalEventTime last seen; per entity: s.event
     last_ext: Vec<i32>,
     last_ev: Vec<i32>,
+    /// the bots' origins last frame
+    bot_origin: Vec<Option<[f32; 3]>>,
+    /// the obituary temp entities seen (entity, its target and attacker)
+    last_obit: Vec<(i32, i32)>,
     state_every_op: bool,
     verbose: bool,
     cheats: bool,
@@ -559,6 +656,16 @@ struct Case<'a, G: Game> {
 
 impl<'a, G: Game> Case<'a, G> {
     fn fail(&self, what: &str, detail: String) -> String {
+        // libc rand() calls since srand(randomSeed), on each side
+        let rc = |h: &Host| unsafe { h.rand_calls() }.map_or("over 50M".to_string(), |n| n.to_string());
+        let detail = format!(
+            "{detail}\n  libc rand() calls since srand({}): {} {} | {} {}",
+            self.hosts[0].random_seed,
+            self.hosts[0].label(),
+            rc(&self.hosts[0]),
+            self.hosts[1].label(),
+            rc(&self.hosts[1])
+        );
         format!(
             "LOCKSTEP DIFFERENCE ({}): case seed {:#x}, {}, frame {}, svs.time {}\n{what}\n{detail}",
             if self.mp { "missionpack" } else { "baseq3" },
@@ -588,7 +695,14 @@ impl<'a, G: Game> Case<'a, G> {
         }
         let (la, lb) = (self.hosts[0].label(), self.hosts[1].label());
         if let Some(r) = stream_report::<G>(&self.hosts[0].events, &self.hosts[1].events, &la, &lb) {
-            return Err(self.fail(&format!("engine action: {desc}"), r));
+            // and the first difference in the state the action left (the
+            // modules went on in their own ways after the difference, but
+            // what led to it is often there: a field no syscall showed)
+            let st = match self.state(desc) {
+                Ok(()) => "  the state after the action: the same".to_string(),
+                Err(e) => format!("  the state after the action:\n{}", e.lines().skip(2).filter(|l| !l.contains("libc rand() calls")).collect::<Vec<_>>().join("\n")),
+            };
+            return Err(self.fail(&format!("engine action: {desc}"), format!("{r}\n{st}")));
         }
         let evs = std::mem::take(&mut self.hosts[0].events);
         for e in &evs {
@@ -642,6 +756,9 @@ impl<'a, G: Game> Case<'a, G> {
     }
 
     fn note_sys(&mut self, r: &Rec) {
+        if r.num == 34 && r.ret >= 0 {
+            self.notable.bots_added += 1;
+        }
         // CS_VOTE_TIME and CS_TEAMVOTE_TIME set (a vote can pass within the
         // frame, before level.voteTime is seen)
         if r.num == 18 {
@@ -739,6 +856,25 @@ impl<'a, G: Game> Case<'a, G> {
                     return Err(d.join("\n"));
                 }
             }
+            // the bots' state (ai_main.c's botstates)
+            let (s0, s1) = (n0.sym_addr("botstates"), n1.sym_addr("botstates"));
+            if s0 == 0 || s1 == 0 {
+                return Err(format!("botstates: not found ({la} {s0:#x}, {lb} {s1:#x})"));
+            }
+            {
+                for i in 0..64 {
+                    let (p0, p1) = unsafe { (*(s0 as *const usize).add(i), *(s1 as *const usize).add(i)) };
+                    if p0 == 0 && p1 == 0 {
+                        continue;
+                    }
+                    if (p0 == 0) != (p1 == 0) {
+                        return Err(format!("botstates[{i}]: {la} {} | {lb} {}", x0.data_ptr(p0).show(), x1.data_ptr(p1).show()));
+                    }
+                    if let Some(d) = walk::compare::<G::BotState>(&format!("botstates[{i}]->"), p0, &mut x0, p1, &mut x1, &la, &lb) {
+                        return Err(d.join("\n"));
+                    }
+                }
+            }
             Ok(())
         })();
         self.caches[0] = c0;
@@ -807,6 +943,16 @@ impl<'a, G: Game> Case<'a, G> {
         if spec >= 0 && (spec as usize) < h.maxclients() {
             return false;
         }
+        self.nobody_to_follow()
+    }
+
+    /// Whether no client can be followed (Cmd_FollowCycle_f's test)
+    fn nobody_to_follow(&self) -> bool {
+        let h = &self.hosts[0];
+        if h.game_client_size == 0 {
+            return false;
+        }
+        let at = |k: usize| G::follow_state(h.game_clients as usize + k * h.game_client_size as usize);
         // CON_CONNECTED 2, TEAM_SPECTATOR 3
         !(0..h.maxclients()).any(|k| {
             let (_, conn, team) = at(k);
@@ -840,6 +986,20 @@ impl<'a, G: Game> Case<'a, G> {
                 continue;
             }
             let ps = unsafe { &*h.game_client(i as i32) };
+            let bot = h.clients[i].bot;
+            if bot {
+                if let Some(o) = self.bot_origin[i] {
+                    let d: f32 = (0..3).map(|k| (ps.origin[k] - o[k]).powi(2)).sum::<f32>().sqrt();
+                    // (not the teleports and respawns)
+                    if d < 200.0 {
+                        self.notable.bot_distance += d as u64;
+                    }
+                }
+                self.bot_origin[i] = Some(ps.origin);
+                self.notable.bot_best_score = self.notable.bot_best_score.max(ps.persistant[0]);
+            } else {
+                self.bot_origin[i] = None;
+            }
             let seq = ps.eventSequence;
             let last = self.last_seq[i];
             if seq != last {
@@ -848,7 +1008,12 @@ impl<'a, G: Game> Case<'a, G> {
                     let ev = (ps.events[(s & 1) as usize] & !0x300) as u32;
                     match ev {
                         x if x == base::EV_ITEM_PICKUP as u32 => self.notable.item_pickups += 1,
-                        x if x == base::EV_FIRE_WEAPON as u32 => self.notable.shots += 1,
+                        x if x == base::EV_FIRE_WEAPON as u32 => {
+                            self.notable.shots += 1;
+                            if bot {
+                                self.notable.bot_shots += 1;
+                            }
+                        }
                         x if x == base::EV_JUMP_PAD as u32 => self.notable.jump_pads += 1,
                         x if x == base::EV_PAIN as u32 => self.notable.pains += 1,
                         x if (base::EV_TAUNT as u32..=base::EV_TAUNT_PATROL as u32).contains(&x) => self.notable.taunts += 1,
@@ -867,6 +1032,20 @@ impl<'a, G: Game> Case<'a, G> {
         }
         for i in 0..h.num_entities {
             let e = unsafe { &*h.gentity(i) };
+            // a bot's kill: an obituary (G_TempEntity links it before the
+            // attacker is set) with a bot as the attacker
+            if e.s.eType == base::ET_EVENTS as i32 + base::EV_OBITUARY as i32 && (i as usize) < self.last_obit.len() {
+                let k = (e.s.otherEntityNum, e.s.otherEntityNum2);
+                if self.last_obit[i as usize] != k {
+                    self.last_obit[i as usize] = k;
+                    let (target, attacker) = k;
+                    if (0..64).contains(&attacker) && attacker != target && h.clients[attacker as usize].bot {
+                        self.notable.bot_kills += 1;
+                    }
+                }
+            } else if (i as usize) < self.last_obit.len() {
+                self.last_obit[i as usize] = (-1, -1);
+            }
             // G_AddEvent on other entities: s.event (missiles hitting ...)
             if (i as usize) < self.last_ev.len() && e.s.event != self.last_ev[i as usize] {
                 self.last_ev[i as usize] = e.s.event;
@@ -933,6 +1112,29 @@ const MP_MAPS: &[(&str, &[i32])] = &[
     ("mpterra1", &[0, 3, 4, 5, 6, 7]),
     ("mptourney1", &[0, 1]),
 ];
+
+/// Maps with AAS files (pak0's maps/*.aas), for the bot cases.
+const BASE_BOT_MAPS: &[(&str, &[i32])] = &[
+    ("q3dm1", &[0, 1, 3]),
+    ("q3dm6", &[0, 3]),
+    ("q3dm7", &[0, 3]),
+    ("q3dm17", &[0, 1, 3]),
+    ("q3tourney2", &[0, 1]),
+    ("q3ctf1", &[3, 4]),
+    ("q3ctf4", &[4]),
+    ("q3dm13", &[0, 3]),
+];
+
+const MP_BOT_MAPS: &[(&str, &[i32])] = &[
+    ("mpteam1", &[0, 3, 4, 5, 6, 7]),
+    ("mpteam3", &[4, 5, 6, 7]),
+    ("mpq3ctf1", &[4, 5]),
+    ("mptourney1", &[0, 1]),
+    ("mpterra1", &[3, 5, 6, 7]),
+];
+
+const BASE_BOT_NAMES: &[&str] = &["sarge", "doom", "ranger", "visor", "major", "keel", "klesk", "anarki", "xaero", "hunter", "mynx", "orbb", "bitterman", "nosuchbot"];
+const MP_BOT_NAMES: &[&str] = &["james", "janet", "sarge", "doom", "major", "visor", "ranger", "nosuchbot"];
 
 const NAMES: &[&str] = &[
     "Player", "^1Red^7Baron", "^3Sarge", "Doom", "^5Xaero^2!", "a", "Long Name With Spaces And More", "^^77",
@@ -1047,11 +1249,17 @@ fn angle2short(x: f32) -> i32 {
     ((x * 65536.0 / 360.0) as i32) & 65535
 }
 
-fn run_case<G: Game>(mp: bool, case: u64, base_seed: u64, frames: u32, want_qvm: bool) -> Result<String, String> {
-    let seed = base_seed.wrapping_mul(0x100000001b3).wrapping_add(case * 2 + mp as u64);
+fn run_case<G: Game>(mp: bool, case: u64, base_seed: u64, frames: u32, want_qvm: bool, with_bots: bool) -> Result<String, String> {
+    // (the bot cases' seeds are apart from the others')
+    let seed = base_seed.wrapping_mul(0x100000001b3).wrapping_add(case * 2 + mp as u64 + if with_bots { 0x1000_0000 } else { 0 });
     let mut rng = Rng::new(seed);
     unsafe { fs_for(mp) };
-    let maps = if mp { MP_MAPS } else { BASE_MAPS };
+    let maps = match (mp, with_bots) {
+        (false, false) => BASE_MAPS,
+        (true, false) => MP_MAPS,
+        (false, true) => BASE_BOT_MAPS,
+        (true, true) => MP_BOT_MAPS,
+    };
     let (map, gts) = match std::env::var("LOCKSTEP_MAP") {
         Ok(m) => (m, if mp { vec![0, 3, 4, 5, 6, 7] } else { vec![0, 1, 3, 4] }),
         Err(_) => {
@@ -1078,7 +1286,15 @@ fn run_case<G: Game>(mp: bool, case: u64, base_seed: u64, frames: u32, want_qvm:
             parts.push(q as *mut qvm::Qvm as *mut dyn Participant);
         }
     }
-    let hosts: Vec<Box<Host>> = parts.into_iter().map(|p| Host::new(Box::new(Borrowed(p)), mp)).collect();
+    let mut hosts: Vec<Box<Host>> = parts.into_iter().map(|p| Host::new(Box::new(Borrowed(p)), mp)).collect();
+    for h in hosts.iter_mut() {
+        // SV_Init: SV_BotInitBotLib, a botlib of each host's own
+        unsafe {
+            let tag = h.label();
+            h.init_botlib(&tag);
+            h.map_checksum = MAP_CHECKSUM;
+        }
+    }
     let nhosts = hosts.len();
     let mut c: Case<G> = Case {
         seed,
@@ -1097,6 +1313,8 @@ fn run_case<G: Game>(mp: bool, case: u64, base_seed: u64, frames: u32, want_qvm:
         mover_tr: HashMap::new(),
         last_ext: vec![0; 64],
         last_ev: vec![0; 1024],
+        bot_origin: vec![None; 64],
+        last_obit: vec![(-1, -1); 1024],
         state_every_op: std::env::var("LOCKSTEP_STATE").map(|s| s != "frame").unwrap_or(true),
         verbose: std::env::var("LOCKSTEP_VERBOSE").is_ok(),
         cheats: false,
@@ -1107,7 +1325,7 @@ fn run_case<G: Game>(mp: bool, case: u64, base_seed: u64, frames: u32, want_qvm:
     unsafe { q3ref_game::q3rg_set_handler(handler) };
 
     // the server's cvars, then the case's (+set on the command line)
-    let maxclients = r.range(6, 12);
+    let maxclients = if with_bots { r.range(8, 12) } else { r.range(6, 12) };
     let cheats = r.chance(0.5);
     c.cheats = cheats;
     let mut sets: Vec<(String, String)> = vec![
@@ -1136,7 +1354,7 @@ fn run_case<G: Game>(mp: bool, case: u64, base_seed: u64, frames: u32, want_qvm:
         ("g_needpass".into(), "0".into()),
         ("g_quadfactor".into(), r.pick(&["3", "4"]).to_string()),
         ("g_podiumDist".into(), "80".into()),
-        ("bot_enable".into(), "0".into()),
+        ("bot_enable".into(), if with_bots { "1" } else { "0" }.into()),
         ("g_debugMove".into(), "0".into()),
     ];
     if r.chance(0.2) {
@@ -1153,12 +1371,25 @@ fn run_case<G: Game>(mp: bool, case: u64, base_seed: u64, frames: u32, want_qvm:
         sets.push(("g_cubeTimeout".into(), "30".into()));
         sets.push(("g_proxMineTimeout".into(), "20000".into()));
     }
+    // half the bot cases are a calm match: bots only, no console commands
+    // (map_restart, kicks) after the first frames and no g_password (a
+    // map_restart drops every bot then: see the doc comment), so they get
+    // to fight
+    let calm = with_bots && r.chance(0.5);
+    if calm {
+        for (k, v) in sets.iter_mut() {
+            if k == "g_password" {
+                v.clear();
+            }
+        }
+    }
     let password = sets.iter().find(|(k, _)| k == "g_password").map(|(_, v)| v.clone()).unwrap_or_default();
     let start_time = r.range(0, 50000) as i32;
     let seed32 = r.next() as i32;
     let header = format!(
-        "{} case {case} (seed {seed:#x}): map {map}, g_gametype {gametype}, sv_maxclients {maxclients}, cheats {cheats}, {}",
+        "{}{} case {case} (seed {seed:#x}): map {map}, g_gametype {gametype}, sv_maxclients {maxclients}, cheats {cheats}, {}",
         if mp { "missionpack" } else { "baseq3" },
+        if with_bots { " bot" } else { "" },
         sets.iter().skip(3).map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(" ")
     );
     eprintln!("{header}");
@@ -1178,9 +1409,37 @@ fn run_case<G: Game>(mp: bool, case: u64, base_seed: u64, frames: u32, want_qvm:
         h.spawn_server(&mapb);
     })?;
 
-    let target_clients = r.range(1, 8.min(maxclients) as i64) as usize;
-    let mut conn_wanted: Vec<usize> = (0..target_clients).collect();
+    if calm {
+        eprintln!("  (a calm match: bots only)");
+    }
+    let target_clients = if calm {
+        0
+    } else if with_bots {
+        r.range(0, 3) as usize
+    } else {
+        r.range(1, 8.min(maxclients) as i64) as usize
+    };
+    let mut conn_wanted: usize = target_clients;
     let mut next_ip = 1;
+    // the bots: added through the game's "addbot" in the first frames
+    let team_game = gametype >= 3;
+    let names = if mp { MP_BOT_NAMES } else { BASE_BOT_NAMES };
+    let mut bots_wanted: Vec<String> = Vec::new();
+    if with_bots {
+        let n = r.range(2, 6);
+        for k in 0..n {
+            let name = *r.pick(names);
+            let skill = r.range(1, 5);
+            let mut cmd = format!("addbot {name} {skill}");
+            if team_game {
+                cmd.push_str(if k % 2 == 0 { " red" } else { " blue" });
+            }
+            if r.chance(0.2) {
+                cmd.push_str(&format!(" {}", r.pick(&[0, 500, 2000])));
+            }
+            bots_wanted.push(cmd);
+        }
+    }
     while c.frame < frames {
         if c.hosts[0].ended.is_some() {
             // a Com_Error both modules made (id's own bugs among them: see
@@ -1193,17 +1452,54 @@ fn run_case<G: Game>(mp: bool, case: u64, base_seed: u64, frames: u32, want_qvm:
             if c.hosts[0].ended.is_some() {
                 break;
             }
-            conn_wanted = (0..64).filter(|&i| c.bots[i].is_some()).collect();
+            conn_wanted = (0..64).filter(|&i| c.bots[i].is_some()).count();
             for b in c.bots.iter_mut() {
                 *b = None;
+            }
+            if with_bots {
+                // the bots went with the server: an admin adds some again
+                for k in 0..r.range(2, 3) {
+                    let team = if team_game { [" red", " blue"][k as usize % 2] } else { "" };
+                    bots_wanted.push(format!("addbot {} {}{team}", r.pick(names), r.range(1, 5)));
+                }
             }
         }
         c.frame += 1;
         let maxc = c.hosts[0].maxclients();
         // connections
-        if !conn_wanted.is_empty() && (c.frame < 3 || r.chance(0.05)) {
-            let slot = conn_wanted.remove(0);
-            if slot < maxc && c.hosts[0].clients[slot].state == CState::Free {
+        if !bots_wanted.is_empty() && (c.frame > 2 || r.chance(0.5)) {
+            let cmd = bots_wanted.remove(0);
+            let cb = cmd.clone().into_bytes();
+            c.each(&format!("console command \"{cmd}\""), &mut |h: &mut Host| unsafe { h.console_command(&cb) })?;
+        }
+        if with_bots && !calm {
+            let bots: Vec<usize> = (0..maxc).filter(|&i| c.hosts[0].clients[i].bot && c.hosts[0].clients[i].state == CState::Active).collect();
+            // (fewer than 2 bots, and none coming: an admin adds one soon)
+            let few = bots.len() < 2 && bots_wanted.is_empty() && r.chance(0.01);
+            let cmd = if few || r.chance(0.0015) {
+                Some(format!("addbot {} {}{}", r.pick(names), r.range(1, 5), if team_game { *r.pick(&[" red", " blue", ""]) } else { "" }))
+            } else if bots.len() > 1 && r.chance(0.0008) {
+                Some(format!("clientkick {}", r.pick(&bots)))
+            } else if !bots.is_empty() && r.chance(0.0002) {
+                // and then some again
+                for k in 0..r.range(2, 3) {
+                    let team = if team_game { [" red", " blue"][k as usize % 2] } else { "" };
+                    bots_wanted.push(format!("addbot {} {}{team}", r.pick(names), r.range(1, 5)));
+                }
+                Some("kick allbots".to_string())
+            } else {
+                None
+            };
+            if let Some(cmd) = cmd {
+                let cb = cmd.clone().into_bytes();
+                c.each(&format!("console command \"{cmd}\""), &mut |h: &mut Host| unsafe { h.console_command(&cb) })?;
+            }
+        }
+        if conn_wanted > 0 && (c.frame < 3 || r.chance(0.05)) {
+            conn_wanted -= 1;
+            // SV_DirectConnect: the first free slot (none: "Server is full")
+            let free = (0..maxc).find(|&i| c.hosts[0].clients[i].state == CState::Free);
+            if let Some(slot) = free {
                 let ui = userinfo(&mut r, mp, gametype, &password);
                 let ip = format!("10.0.0.{next_ip}:27960");
                 next_ip += 1;
@@ -1236,7 +1532,7 @@ fn run_case<G: Game>(mp: bool, case: u64, base_seed: u64, frames: u32, want_qvm:
             }
         }
         // random events
-        let active: Vec<usize> = (0..maxc).filter(|&i| c.hosts[0].clients[i].state == CState::Active).collect();
+        let active: Vec<usize> = (0..maxc).filter(|&i| c.hosts[0].clients[i].state == CState::Active && c.bots[i].is_some()).collect();
         // spectators (team games start there without g_teamAutoJoin, the
         // tournament queue) mostly join in after a while
         for &i in &active {
@@ -1253,7 +1549,11 @@ fn run_case<G: Game>(mp: bool, case: u64, base_seed: u64, frames: u32, want_qvm:
         if !active.is_empty() && r.chance(0.03) {
             let i = *r.pick(&active);
             let mut cmd = client_command(&mut r, mp, maxc);
-            if (cmd == "follownext" || cmd == "followprev") && c.follow_would_hang(i) {
+            // "team follow1": SetTeam's ClientBegin spawns the spectator and
+            // runs ClientThink with its last usercmd, whose attack button
+            // cycles
+            let follow1_hangs = cmd == "team follow1" && c.hosts[0].clients[i].last_usercmd.buttons & 1 != 0 && c.nobody_to_follow();
+            if ((cmd == "follownext" || cmd == "followprev") && c.follow_would_hang(i)) || follow1_hangs {
                 c.notable.follow_hangs_avoided += 1;
                 cmd = "score".into();
             }
@@ -1271,7 +1571,7 @@ fn run_case<G: Game>(mp: bool, case: u64, base_seed: u64, frames: u32, want_qvm:
                 }
             }
         }
-        if r.chance(0.006) {
+        if !calm && r.chance(0.006) {
             let cmd = console_command(&mut r, maxc);
             let cb = cmd.clone().into_bytes();
             c.each(&format!("console command \"{cmd}\""), &mut |h: &mut Host| unsafe { h.console_command(&cb) })?;
@@ -1287,9 +1587,9 @@ fn run_case<G: Game>(mp: bool, case: u64, base_seed: u64, frames: u32, want_qvm:
             let i = *r.pick(&active);
             c.each(&format!("client {i} disconnects"), &mut |h: &mut Host| unsafe { h.client_command(i, b"disconnect") })?;
             c.bots[i] = None;
-            conn_wanted.push(i);
+            conn_wanted += 1;
         }
-        if r.chance(0.0015) {
+        if !calm && r.chance(0.0015) {
             let cmd = if r.chance(0.5) { "map_restart 0" } else { "map_restart" };
             c.each(&format!("console command \"{cmd}\""), &mut |h: &mut Host| unsafe { h.console_command(cmd.as_bytes()) })?;
         }
@@ -1336,7 +1636,7 @@ fn run_case<G: Game>(mp: bool, case: u64, base_seed: u64, frames: u32, want_qvm:
         for i in 0..maxc {
             if c.bots[i].is_some() && c.hosts[0].clients[i].state < CState::Connected {
                 c.bots[i] = None;
-                conn_wanted.push(i);
+                conn_wanted += 1;
             }
         }
     }
@@ -1507,15 +1807,34 @@ fn make_cmds<G: Game>(c: &mut Case<G>, r: &mut Rng, i: usize, n: usize, svs: i32
     out
 }
 
+/// The engine, the file system and the collision map are global: one
+/// test at a time.
+static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[test]
 fn lockstep() {
+    run_all(false);
+}
+
+/// The botlib's bots (bot_enable 1, "addbot"), each host with its own
+/// copy of the botlib: LOCKSTEP_BOT_CASES (per game), LOCKSTEP_BOT_FRAMES.
+#[test]
+fn lockstep_bots() {
+    run_all(true);
+}
+
+fn run_all(with_bots: bool) {
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if paks_dir().is_none() {
         eprintln!("pak0.pk3 not found (Q3H_PAKS): lockstep skipped");
         return;
     }
     let base_seed = env_u64("LOCKSTEP_SEED", 1);
-    let cases = env_u64("LOCKSTEP_CASES", 6);
-    let frames = env_u64("LOCKSTEP_FRAMES", 3000) as u32;
+    let (cases, frames) = if with_bots {
+        (env_u64("LOCKSTEP_BOT_CASES", 4), env_u64("LOCKSTEP_BOT_FRAMES", 3000) as u32)
+    } else {
+        (env_u64("LOCKSTEP_CASES", 6), env_u64("LOCKSTEP_FRAMES", 3000) as u32)
+    };
     let only = std::env::var("LOCKSTEP_CASE").ok().and_then(|s| s.parse::<u64>().ok());
     let game = std::env::var("LOCKSTEP_GAME").unwrap_or_else(|_| "both".into());
     let qvm = std::env::var("LOCKSTEP_QVM").map(|s| s == "1").unwrap_or(false);
@@ -1533,6 +1852,11 @@ fn lockstep() {
     walk::check_layout(false);
     walk::check_layout(true);
     unsafe { q3rg_catch_crashes(crash_handler) };
+    // the botlib opens botlib.log in the current directory (BotInitLibrary
+    // sets its "log" to the g_gametype string: on in every gametype but
+    // FFA): the game tree's home, not the source tree
+    let cwd = std::env::current_dir().unwrap();
+    std::env::set_current_dir(tree().join("home")).unwrap();
     let t0 = Instant::now();
     let mut failures = Vec::new();
     for &mp in &games {
@@ -1542,9 +1866,9 @@ fn lockstep() {
             }
             let t = Instant::now();
             let r = if mp {
-                run_case::<Mp>(mp, case, base_seed, frames, qvm)
+                run_case::<Mp>(mp, case, base_seed, frames, qvm, with_bots)
             } else {
-                run_case::<Base>(mp, case, base_seed, frames, qvm)
+                run_case::<Base>(mp, case, base_seed, frames, qvm, with_bots)
             };
             match r {
                 Ok(s) => eprintln!("{s}\n  ({:.1} s)", t.elapsed().as_secs_f64()),
@@ -1555,8 +1879,9 @@ fn lockstep() {
             }
         }
     }
-    eprintln!("lockstep: {} s total", t0.elapsed().as_secs());
+    eprintln!("lockstep{}: {} s total", if with_bots { " (bots)" } else { "" }, t0.elapsed().as_secs());
     // the game tree (symlinks to the paks, an empty home)
+    std::env::set_current_dir(cwd).unwrap();
     let _ = std::fs::remove_dir_all(tree());
     assert!(failures.is_empty(), "{} case(s) differ; the first:\n{}", failures.len(), failures[0]);
 }
