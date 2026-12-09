@@ -73,6 +73,11 @@ unsafe fn video_hint() {
     SDL_SetHint(SDL_HINT_AUDIO_DRIVER, c"dummy".as_ptr());
 }
 
+/// q3vk's entry point for a GL function name
+fn vk_proc(name: &str) -> usize {
+    unsafe { q3vk::qvk_get_proc_address(cs(name).as_ptr()) as usize }
+}
+
 unsafe fn cvar(name: &CStr, value: &str) -> *mut cvar_t {
     cref::plt_cvar(name.as_ptr(), cs(value).as_ptr()) as *mut cvar_t
 }
@@ -518,7 +523,7 @@ unsafe fn clear_ext_ptrs() {
 fn init_extensions() {
     let _g = lock();
     const ALL: &str = "GL_S3_s3tc GL_EXT_texture_env_add GL_ARB_multitexture GL_EXT_compiled_vertex_array";
-    let vk: Vec<usize> = EXT_FNS.iter().map(|n| q3vk::gl::proc_address(n.as_bytes()) as usize).collect();
+    let vk: Vec<usize> = EXT_FNS.iter().map(|n| vk_proc(n)).collect();
     assert!(vk.iter().all(|&p| p != 0));
     let (multi, cva) = ([vk[0], vk[1], vk[2], 0, 0], [0, 0, 0, vk[3], vk[4]]);
     let both: [usize; 5] = std::array::from_fn(|i| multi[i] | cva[i]);
@@ -583,12 +588,6 @@ fn init_extensions() {
 fn glimp_stubs() {
     let _g = lock();
     unsafe {
-        unsafe extern "C" fn f() {}
-        assert_eq!(gl::GLimp_SpawnRenderThread(Some(f)), qfalse);
-        assert_eq!(out(), "ERROR: SMP support was disabled at compile time\n");
-        assert!(gl::GLimp_RendererSleep().is_null());
-        gl::GLimp_FrontEndSleep();
-        gl::GLimp_WakeRenderer(null_mut());
         let mut ramp = [7u8; 256];
         gl::GLimp_SetGamma(ramp.as_mut_ptr(), ramp.as_mut_ptr(), ramp.as_mut_ptr());
         assert_eq!(ramp, [7u8; 256]);
@@ -660,7 +659,7 @@ fn qgl_init_and_logging() {
         let t = rust_qgl();
         assert_eq!(t.len(), qgl::QGL_COUNT);
         for (n, q, d) in &t {
-            let vk = q3vk::gl::proc_address(n[1..].as_bytes()) as usize;
+            let vk = vk_proc(&n[1..]);
             assert!(vk != 0, "{n}: q3vk has none");
             assert_eq!((*q, *d), (vk, vk), "{n}");
         }

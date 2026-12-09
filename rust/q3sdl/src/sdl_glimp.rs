@@ -1,8 +1,8 @@
 //! sdl_glimp.c: the window, through SDL3, and the Vulkan backend.
 //!
 //! Replaces linux_glimp.c (X11, GLX, XFree86-VidMode). The renderer calls
-//! GLimp_Init, GLimp_Shutdown, GLimp_EndFrame, GLimp_SetGamma and the SMP
-//! hooks. There is no OpenGL: the window gets a Vulkan surface and the GL
+//! GLimp_Init, GLimp_Shutdown, GLimp_EndFrame and GLimp_SetGamma (the SMP
+//! hooks went with the renderer's SMP path). There is no OpenGL: the window gets a Vulkan surface and the GL
 //! entry points the renderer calls come from the q3vk library (rust/q3vk),
 //! which implements them on Vulkan. r_glDriver is always "vulkan".
 //!
@@ -407,22 +407,3 @@ pub unsafe extern "C" fn GLimp_LogComment(comment: *mut c_char) {
         libc::fprintf(glw_state.log_fp, c"%s".as_ptr(), comment);
     }
 }
-
-/// No SMP renderer thread: r_smp needs a second context current on another
-/// thread, which the original only did with GLX.
-#[no_mangle]
-pub unsafe extern "C" fn GLimp_SpawnRenderThread(_function: Option<unsafe extern "C" fn()>) -> c_int {
-    (ri.Printf.unwrap())(PRINT_WARNING, c"ERROR: SMP support was disabled at compile time\n".as_ptr());
-    qfalse
-}
-
-#[no_mangle]
-pub extern "C" fn GLimp_RendererSleep() -> *mut c_void {
-    null_mut()
-}
-
-#[no_mangle]
-pub extern "C" fn GLimp_FrontEndSleep() {}
-
-#[no_mangle]
-pub extern "C" fn GLimp_WakeRenderer(_data: *mut c_void) {}
