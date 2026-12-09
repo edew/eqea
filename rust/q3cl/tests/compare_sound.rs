@@ -259,23 +259,32 @@ fn wav_header_bytes() {
     // format, channels, rate, byte rate, block align, bits, data length
     for at in (20..36).chain(40..44) {
         for b in 0..=255u8 {
-            // bits 0..7 make the width 0: the C divides by zero
-            if at == 34 && b < 8 {
-                continue;
-            }
+            // bits 0..7 make the width 0 (a division by zero in id's C:
+            // ub-patched, 0 samples)
             let mut f = base.clone();
             f[at] = b;
-            let len = f.len() as c_int;
-            f.extend(std::iter::repeat(0).take(64));
-            unsafe {
-                let a = pm::GetWavinfo(name.as_ptr() as *mut c_char, f.as_mut_ptr(), len);
-                let la = take_log();
-                let c = ref_snd_GetWavinfo(name.as_ptr() as *mut c_char, f.as_mut_ptr(), len);
-                let lc = take_log();
-                assert_eq!(info_tuple(&a), info_tuple(&c), "byte {at} = {b}");
-                assert_eq!(la, lc, "byte {at} = {b}");
-            }
+            same_wavinfo(&name, f, &format!("byte {at} = {b}"));
         }
+    }
+    // bits -8..-15 make the width -1, and a data length of INT_MIN divided
+    // by it overflows (ub-patched, 0 samples)
+    for bits in -15i16..=-8 {
+        let f = wav(1, 2, 22050, bits, &[1, 2, 3, 4, 5, 6, 7, 8], 0, Some(i32::MIN));
+        same_wavinfo(&name, f, &format!("bits {bits}, length INT_MIN"));
+    }
+}
+
+/// GetWavinfo on both sides, on `f` (padded past its end with zeros)
+fn same_wavinfo(name: &CString, mut f: Vec<u8>, what: &str) {
+    let len = f.len() as c_int;
+    f.extend(std::iter::repeat(0).take(64));
+    unsafe {
+        let a = pm::GetWavinfo(name.as_ptr() as *mut c_char, f.as_mut_ptr(), len);
+        let la = take_log();
+        let c = ref_snd_GetWavinfo(name.as_ptr() as *mut c_char, f.as_mut_ptr(), len);
+        let lc = take_log();
+        assert_eq!(info_tuple(&a), info_tuple(&c), "{what}");
+        assert_eq!(la, lc, "{what}");
     }
 }
 
