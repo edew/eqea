@@ -225,7 +225,7 @@ extern "C" {
 
 /// q3botlib's imports for the precompiler (PC_* syscalls).
 unsafe fn botlib_setup() {
-    let b = &mut q3botlib::be_interface::botimport;
+    let mut b: q3botlib::types::botlib_import_t = std::mem::zeroed();
     b.Print = Some(q3rc_botlib_print);
     b.FS_FOpenFile = Some(std::mem::transmute(bi_fopen as unsafe extern "C" fn(*const c_char, *mut c_int, c_int) -> c_int));
     b.FS_Read = Some(std::mem::transmute(bi_read as unsafe extern "C" fn(*mut c_void, c_int, c_int) -> c_int));
@@ -234,6 +234,9 @@ unsafe fn botlib_setup() {
     b.HunkAlloc = Some(bi_alloc);
     b.FreeMemory = Some(bi_free);
     b.AvailableMemory = Some(bi_avail);
+    // through q3botlib's C-table adapter
+    let b: &'static q3botlib::c_abi::CImport = Box::leak(Box::new(q3botlib::c_abi::CImport(b)));
+    q3botlib::be_interface::GetBotLibAPI(q3botlib::types::BOTLIB_API_VERSION, b).expect("GetBotLibAPI");
 }
 
 // ------------------------------------------------------------ modules

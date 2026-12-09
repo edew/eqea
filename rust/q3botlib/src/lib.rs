@@ -1,8 +1,10 @@
 //! Quake III Arena's bot library (code/botlib), ported from C file by file,
-//! under the C's names. The engine reaches it only through `GetBotLibAPI`
-//! (the one `#[no_mangle]` item); the functions in the export table it
-//! fills are `extern "C"`, the rest is Rust. Items the tests and the
-//! lockstep hosts call are `pub`, the others `pub(crate)`.
+//! under the C's names. The engine reaches it only through
+//! `be_interface::GetBotLibAPI`, which takes the engine's imports as a
+//! `BotImport` and gives the botlib as a `BotLib` (botlib.h's import and
+//! export tables as Rust traits). The C tables themselves are `c_abi`'s
+//! (feature `c-abi`), for the comparisons with id's C botlib. Items the
+//! tests and the lockstep hosts call are `pub`, the others `pub(crate)`.
 //!
 //! Part of the GPL Quake III Arena source port: GNU General Public License,
 //! version 2 or later. The C it replaces is Copyright (C) 1999-2005 Id
@@ -61,3 +63,5 @@ pub mod be_ai_char;
 pub mod be_ai_gen;
 pub mod be_ea;
 pub mod be_interface;
+#[cfg(feature = "c-abi")]
+pub mod c_abi;

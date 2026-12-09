@@ -410,6 +410,7 @@ version = "0.1.0"
 dependencies = [
  "miniz_oxide",
  "proptest",
+ "q3botlib",
  "q3ref",
  "q3ref-botlib",
  "q3shared",
@@ -678,6 +679,7 @@ name = "q3sv"
 version = "0.1.0"
 dependencies = [
  "proptest",
+ "q3botlib",
  "q3ref-server",
  "q3shared",
  "q3testkit",

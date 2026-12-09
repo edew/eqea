@@ -1,4 +1,5 @@
-//! What the botlib comparison tests share: one test import table for both libraries, the output log, a lock (the
+//! What the botlib comparison tests share: one test import table for both libraries (the port's through
+//! q3botlib's C-table adapter), the output log, a lock (the
 //! botlibs are global state), and the files of pak0.pk3.
 #![allow(dead_code, non_upper_case_globals)]
 
@@ -7,7 +8,6 @@ use std::sync::{Mutex, MutexGuard, Once};
 
 use q3ref_botlib as cref;
 
-pub use q3botlib::be_interface::botimport;
 
 static LOCK: Mutex<()> = Mutex::new(());
 static INIT: Once = Once::new();
@@ -16,7 +16,10 @@ static INIT: Once = Once::new();
 pub fn lock() -> MutexGuard<'static, ()> {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     INIT.call_once(|| unsafe {
-        cref::bt_default_import(std::ptr::addr_of_mut!(botimport) as *mut c_void);
+        let mut imp: q3botlib::types::botlib_import_t = std::mem::zeroed();
+        cref::bt_default_import(&mut imp as *mut _ as *mut c_void);
+        let imp: &'static q3botlib::c_abi::CImport = Box::leak(Box::new(q3botlib::c_abi::CImport(imp)));
+        q3botlib::be_interface::GetBotLibAPI(q3botlib::types::BOTLIB_API_VERSION, imp).expect("GetBotLibAPI");
         cref::bt_default_import(std::ptr::addr_of_mut!(cref::ref_botimport) as *mut c_void);
     });
     unsafe {

@@ -2,12 +2,13 @@
 //! q3ref-game: the botlib keeps its state in globals, and the test runs two
 //! or three engine hosts side by side, so it loads one copy of this file
 //! per host (dlopen of a copy, RTLD_LOCAL | RTLD_DEEPBIND) and reaches it
-//! through `GetBotLibAPI` as the engine does (sv_bot.c's
-//! SV_BotInitBotLib).
+//! through `GetBotLibAPI` with botlib.h's C tables, as the C engine does
+//! (sv_bot.c's SV_BotInitBotLib): q3botlib's C-table adapter (feature
+//! `c-abi`) over its Rust interface.
 //!
 //! What the engine gives a botlib besides the import table, `Com_Printf`
-//! and `Com_Error` (q_shared.c's functions call them), is in engine.c:
-//! they go to the host through `lockstep_botlib_hooks`.
+//! and `Com_Error` (q_shared.c's functions and the botlib call them), is in
+//! engine.c: they go to the host through `lockstep_botlib_hooks`.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
@@ -22,7 +23,7 @@ pub use q3shared;
 /// `import` is a botlib_import_t that outlives the library's use.
 #[no_mangle]
 pub unsafe extern "C" fn lockstep_GetBotLibAPI(version: c_int, import: *mut c_void) -> *mut c_void {
-    q3botlib::be_interface::GetBotLibAPI(version, import as *mut _) as *mut c_void
+    q3botlib::c_abi::GetBotLibAPI(version, import as *const _) as *mut c_void
 }
 
 extern "C" {

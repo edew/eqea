@@ -33,13 +33,13 @@ pub(crate) unsafe fn AAS_Trace(
     contentmask: c_int,
 ) -> bsp_trace_t {
     let mut bsptrace: bsp_trace_t = std::mem::zeroed();
-    (botimport.Trace.unwrap())(&mut bsptrace, start, mins, maxs, end, passent, contentmask);
+    botimport().Trace(&mut bsptrace, start, mins, maxs, end, passent, contentmask);
     bsptrace
 }
 
 /// returns the contents at the given point
 pub(crate) unsafe extern "C" fn AAS_PointContents(point: *mut f32) -> c_int {
-    (botimport.PointContents.unwrap())(point)
+    botimport().PointContents(point)
 }
 
 pub(crate) unsafe fn AAS_EntityCollision(
@@ -53,7 +53,7 @@ pub(crate) unsafe fn AAS_EntityCollision(
 ) -> qboolean {
     let mut enttrace: bsp_trace_t = std::mem::zeroed();
 
-    (botimport.EntityTrace.unwrap())(&mut enttrace, start, boxmins, boxmaxs, end, entnum, contentmask);
+    botimport().EntityTrace(&mut enttrace, start, boxmins, boxmaxs, end, entnum, contentmask);
     if enttrace.fraction < (*trace).fraction {
         *trace = enttrace;
         return qtrue as qboolean;
@@ -68,7 +68,7 @@ pub(crate) unsafe fn AAS_BSPModelMinsMaxsOrigin(
     maxs: *mut f32,
     origin: *mut f32,
 ) {
-    (botimport.BSPModelMinsMaxsOrigin.unwrap())(modelnum, angles, mins, maxs, origin);
+    botimport().BSPModelMinsMaxsOrigin(modelnum, angles, mins, maxs, origin);
 }
 
 /// unlinks the entity from all leaves
@@ -249,10 +249,10 @@ pub(crate) unsafe fn AAS_DumpBSPData() {
 /// load an bsp file
 pub(crate) unsafe fn AAS_LoadBSPFile() -> c_int {
     AAS_DumpBSPData();
-    bspworld.entdatasize = (strlen((botimport.BSPEntityData.unwrap())()) + 1) as c_int;
+    bspworld.entdatasize = (strlen(botimport().BSPEntityData()) + 1) as c_int;
     bspworld.dentdata = GetClearedHunkMemory(bspworld.entdatasize as i64 as _) as *mut c_char;
     std::ptr::copy_nonoverlapping(
-        (botimport.BSPEntityData.unwrap())(),
+        botimport().BSPEntityData(),
         bspworld.dentdata,
         bspworld.entdatasize as usize,
     );

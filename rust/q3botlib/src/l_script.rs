@@ -848,14 +848,14 @@ pub unsafe fn LoadScriptFile(filename: *const c_char) -> *mut script_t {
     } else {
         Com_sprintf(pathname.as_mut_ptr(), MAX_QPATH as c_int, c"%s".as_ptr(), filename);
     }
-    let length = (botimport.FS_FOpenFile.unwrap())(pathname.as_ptr(), &mut fp, FS_READ);
+    let length = botimport().FS_FOpenFile(pathname.as_ptr(), &mut fp, FS_READ);
     if fp == 0 {
         return null_mut();
     }
 
     let script = new_script(filename, length);
-    (botimport.FS_Read.unwrap())((*script).buffer as _, length, fp);
-    (botimport.FS_FCloseFile.unwrap())(fp);
+    botimport().FS_Read((*script).buffer as _, length, fp);
+    botimport().FS_FCloseFile(fp);
     (*script).length = COM_Compress((*script).buffer);
     script
 }

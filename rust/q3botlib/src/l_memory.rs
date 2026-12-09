@@ -16,7 +16,7 @@ const HUNK_ID: c_ulong = 0x87654321;
 const MEM_HEADER_SIZE: usize = std::mem::size_of::<memheader_t>();
 
 pub unsafe fn GetMemory(size: c_ulong) -> *mut c_void {
-    let ptr = (botimport.GetMemory.unwrap())((size as usize + MEM_HEADER_SIZE) as c_int);
+    let ptr = botimport().GetMemory((size as usize + MEM_HEADER_SIZE) as c_int);
     if ptr.is_null() {
         return null_mut();
     }
@@ -32,7 +32,7 @@ pub unsafe fn GetClearedMemory(size: c_ulong) -> *mut c_void {
 }
 
 pub unsafe fn GetHunkMemory(size: c_ulong) -> *mut c_void {
-    let ptr = (botimport.HunkAlloc.unwrap())((size as usize + MEM_HEADER_SIZE) as c_int);
+    let ptr = botimport().HunkAlloc((size as usize + MEM_HEADER_SIZE) as c_int);
     if ptr.is_null() {
         return null_mut();
     }
@@ -50,12 +50,12 @@ pub unsafe fn GetClearedHunkMemory(size: c_ulong) -> *mut c_void {
 pub unsafe fn FreeMemory(ptr: *mut c_void) {
     let memid = (ptr as *mut u8).sub(MEM_HEADER_SIZE) as *mut c_ulong;
     if *memid == MEM_ID {
-        (botimport.FreeMemory.unwrap())(memid as *mut c_void);
+        botimport().FreeMemory(memid as *mut c_void);
     }
 }
 
 pub unsafe fn AvailableMemory() -> c_int {
-    (botimport.AvailableMemory.unwrap())()
+    botimport().AvailableMemory()
 }
 
 pub(crate) fn PrintUsedMemorySize() {}

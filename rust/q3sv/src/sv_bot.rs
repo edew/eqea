@@ -1,11 +1,13 @@
 //! sv_bot.c: the server side of the bots: bot client slots, the botlib's
-//! imports (`BotImport_*`: print, traces, memory, files, debug polygons),
-//! loading the botlib (`SV_BotInitBotLib`), and the calls the game makes
-//! for its bots (console messages, snapshot entities).
+//! imports (`BotImport_*`: print, traces, memory, files, debug polygons;
+//! q3botlib's `BotImport` trait, `SV_BOT_IMPORT`), loading the botlib
+//! (`SV_BotInitBotLib`), and the calls the game makes for its bots
+//! (console messages, snapshot entities).
 //!
 //! Undefined in the C, stopped at the bound here:
-//! - `BotImport_Print` `vsprintf`s into `char str[2048]`; `vsnprintf`
-//!   here (cut at 2047 bytes).
+//! - `BotImport_Print` `vsprintf`s into `char str[2048]`; the botlib
+//!   formats into 2048 bytes here (cut at 2047 bytes) and hands over the
+//!   text.
 //! - The debug polygons hold 128 points: `BotImport_DebugPolygonCreate`
 //!   and `BotImport_DebugPolygonShow` with more (or fewer than 0) points
 //!   overrun them; here Create returns 0 (no polygon) and Show does
@@ -25,14 +27,13 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
-use std::ffi::{c_char, c_int, c_void};
-use std::ptr::null_mut;
+use std::ffi::{c_char, c_int, c_long, c_void, CStr};
+use std::ptr::{addr_of_mut, null_mut};
 
+use q3botlib::be_interface::BotImport;
 use q3shared::c;
-use q3shared::libc::vsnprintf;
 use q3shared::q_math::{RadiusFromBounds, VectorNormalize};
 use q3shared::q_shared::Q_strncpyz;
-use q3shared::variadic::VaList;
 use qcommon::cm::load::{CM_EntityString, CM_InlineModel, CM_ModelBounds};
 use qcommon::common::{Com_Error, Com_Printf, Hunk_Alloc, Hunk_CheckMark, Z_AvailableMemory, Z_Free, Z_Malloc, Z_TagMalloc};
 use qcommon::cvar::{Cvar_Get, Cvar_VariableIntegerValue};
@@ -40,9 +41,8 @@ use qcommon::files::{FS_FCloseFile, FS_FOpenFileByMode, FS_Read2, FS_Seek, FS_Wr
 use qcommon::net_chan::NA_BOT;
 use qcommon::vm::VM_Call;
 
-use crate::engine::GetBotLibAPI;
 use crate::sv_client::SV_ExecuteClientCommand;
-use crate::sv_game::{botlib_export, SV_GentityNum, SV_inPVS};
+use crate::sv_game::{botlib, botlib_export, SV_GentityNum, SV_inPVS};
 use crate::sv_main::*;
 use crate::sv_world::{SV_ClipToEntity, SV_PointContents, SV_Trace};
 use q3types::*;
@@ -141,10 +141,10 @@ pub unsafe extern "C" fn BotDrawDebugPolygons(
         if (**bot_groundonly).integer != 0 {
             parm0 |= 4;
         }
-        ((*botlib_export).BotLibVarSet.unwrap())(c!("bot_highlightarea") as *mut c_char, (**bot_highlightarea).string);
+        botlib().BotLibVarSet(c!("bot_highlightarea") as *mut c_char, (**bot_highlightarea).string);
         let gent = (*svs.clients).gentity;
         if !gent.is_null() {
-            ((*botlib_export).Test.unwrap())(
+            botlib().Test(
                 parm0,
                 null_mut(),
                 (*gent).r.currentOrigin.as_mut_ptr(),
@@ -161,37 +161,6 @@ pub unsafe extern "C" fn BotDrawDebugPolygons(
         (drawPoly.unwrap())(poly.color, poly.numPoints, poly.points.as_mut_ptr() as *mut f32);
         //Com_Printf("poly %i, numpoints = %d\n", i, poly->numPoints);
     }
-}
-
-unsafe extern "C" fn bot_import_print_v(type_: c_int, fmt: *const c_char, ap: VaList) {
-    let mut str = [0 as c_char; 2048];
-
-    vsnprintf(str.as_mut_ptr(), str.len(), fmt, ap);
-
-    match type_ {
-        PRT_MESSAGE => {
-            Com_Printf(c!("%s"), str.as_ptr());
-        }
-        PRT_WARNING => {
-            Com_Printf(c!("^3Warning: %s"), str.as_ptr());
-        }
-        PRT_ERROR => {
-            Com_Printf(c!("^1Error: %s"), str.as_ptr());
-        }
-        PRT_FATAL => {
-            Com_Printf(c!("^1Fatal: %s"), str.as_ptr());
-        }
-        PRT_EXIT => {
-            Com_Error(ERR_DROP as c_int, c!("^1Exit: %s"), str.as_ptr());
-        }
-        _ => {
-            Com_Printf(c!("unknown print type\n"));
-        }
-    }
-}
-
-pub mod entry {
-    q3shared::variadic!(BotImport_Print / 2 => super::bot_import_print_v);
 }
 
 /// Copies a trace_t into the botlib's bsp_trace_t, as both BotImport
@@ -214,7 +183,7 @@ unsafe fn copy_trace(bsptrace: *mut bsp_trace_t, trace: &trace_t) {
     b.contents = 0;
 }
 
-pub(crate) unsafe extern "C" fn BotImport_Trace(
+pub(crate) unsafe fn BotImport_Trace(
     bsptrace: *mut bsp_trace_t,
     start: *mut f32,
     mins: *mut f32,
@@ -229,7 +198,7 @@ pub(crate) unsafe extern "C" fn BotImport_Trace(
     copy_trace(bsptrace, &trace);
 }
 
-pub(crate) unsafe extern "C" fn BotImport_EntityTrace(
+pub(crate) unsafe fn BotImport_EntityTrace(
     bsptrace: *mut bsp_trace_t,
     start: *mut f32,
     mins: *mut f32,
@@ -244,19 +213,19 @@ pub(crate) unsafe extern "C" fn BotImport_EntityTrace(
     copy_trace(bsptrace, &trace);
 }
 
-pub(crate) unsafe extern "C" fn BotImport_PointContents(point: *mut f32) -> c_int {
+pub(crate) unsafe fn BotImport_PointContents(point: *mut f32) -> c_int {
     SV_PointContents(point, -1)
 }
 
-pub(crate) unsafe extern "C" fn BotImport_inPVS(p1: *mut f32, p2: *mut f32) -> c_int {
+pub(crate) unsafe fn BotImport_inPVS(p1: *mut f32, p2: *mut f32) -> c_int {
     SV_inPVS(p1, p2)
 }
 
-pub(crate) unsafe extern "C" fn BotImport_BSPEntityData() -> *mut c_char {
+pub(crate) unsafe fn BotImport_BSPEntityData() -> *mut c_char {
     CM_EntityString()
 }
 
-pub(crate) unsafe extern "C" fn BotImport_BSPModelMinsMaxsOrigin(
+pub(crate) unsafe fn BotImport_BSPModelMinsMaxsOrigin(
     modelnum: c_int,
     angles: *mut f32,
     outmins: *mut f32,
@@ -289,22 +258,22 @@ pub(crate) unsafe extern "C" fn BotImport_BSPModelMinsMaxsOrigin(
     }
 }
 
-pub(crate) unsafe extern "C" fn BotImport_GetMemory(size: c_int) -> *mut c_void {
+pub(crate) unsafe fn BotImport_GetMemory(size: c_int) -> *mut c_void {
     Z_TagMalloc(size, TAG_BOTLIB as c_int)
 }
 
-pub(crate) unsafe extern "C" fn BotImport_FreeMemory(ptr: *mut c_void) {
+pub(crate) unsafe fn BotImport_FreeMemory(ptr: *mut c_void) {
     Z_Free(ptr);
 }
 
-pub(crate) unsafe extern "C" fn BotImport_HunkAlloc(size: c_int) -> *mut c_void {
+pub(crate) unsafe fn BotImport_HunkAlloc(size: c_int) -> *mut c_void {
     if Hunk_CheckMark() != 0 {
         Com_Error(ERR_DROP as c_int, c!("SV_Bot_HunkAlloc: Alloc with marks already set\n"));
     }
     Hunk_Alloc(size, h_high as c_int)
 }
 
-pub(crate) unsafe extern "C" fn BotImport_DebugPolygonCreate(color: c_int, numPoints: c_int, points: *mut vec3_t) -> c_int {
+pub(crate) unsafe fn BotImport_DebugPolygonCreate(color: c_int, numPoints: c_int, points: *mut vec3_t) -> c_int {
     if debugpolygons.is_null() {
         return 0;
     }
@@ -345,7 +314,7 @@ pub unsafe fn BotImport_DebugPolygonShow(id: c_int, color: c_int, numPoints: c_i
     std::ptr::copy_nonoverlapping(points as *const vec3_t, poly.points.as_mut_ptr(), numPoints as usize);
 }
 
-pub(crate) unsafe extern "C" fn BotImport_DebugPolygonDelete(id: c_int) {
+pub(crate) unsafe fn BotImport_DebugPolygonDelete(id: c_int) {
     if debugpolygons.is_null() {
         return;
     }
@@ -355,16 +324,16 @@ pub(crate) unsafe extern "C" fn BotImport_DebugPolygonDelete(id: c_int) {
     (*debugpolygons.offset(id as isize)).inuse = 0;
 }
 
-pub(crate) unsafe extern "C" fn BotImport_DebugLineCreate() -> c_int {
+pub(crate) unsafe fn BotImport_DebugLineCreate() -> c_int {
     let mut points: [vec3_t; 1] = [[0.0; 3]; 1];
     BotImport_DebugPolygonCreate(0, 0, points.as_mut_ptr())
 }
 
-pub(crate) unsafe extern "C" fn BotImport_DebugLineDelete(line: c_int) {
+pub(crate) unsafe fn BotImport_DebugLineDelete(line: c_int) {
     BotImport_DebugPolygonDelete(line);
 }
 
-pub(crate) unsafe extern "C" fn BotImport_DebugLineShow(line: c_int, start: *mut f32, end: *mut f32, color: c_int) {
+pub(crate) unsafe fn BotImport_DebugLineShow(line: c_int, start: *mut f32, end: *mut f32, color: c_int) {
     let mut points: [vec3_t; 4] = [[0.0; 3]; 4];
     let mut dir: vec3_t = [0.0; 3];
     let mut cross: vec3_t = [0.0; 3];
@@ -407,7 +376,7 @@ pub(crate) unsafe extern "C" fn BotImport_DebugLineShow(line: c_int, start: *mut
     BotImport_DebugPolygonShow(line, color, 4, points.as_mut_ptr());
 }
 
-pub(crate) unsafe extern "C" fn BotClientCommand(client: c_int, command: *mut c_char) {
+pub(crate) unsafe fn BotClientCommand(client: c_int, command: *mut c_char) {
     if client < 0 || client >= (*sv_maxclients).integer {
         return; // see the module doc
     }
@@ -430,22 +399,22 @@ pub(crate) unsafe fn SV_BotLibSetup() -> c_int {
         return 0;
     }
 
-    if botlib_export.is_null() {
+    if botlib_export.is_none() {
         Com_Printf(c!("^1Error: SV_BotLibSetup without SV_BotInitBotLib\n"));
         return -1;
     }
 
-    ((*botlib_export).BotLibSetup.unwrap())()
+    botlib().BotLibSetup()
 }
 
 /// Called when either the entire server is being killed, or
 /// it is changing to a different game directory.
 pub(crate) unsafe fn SV_BotLibShutdown() -> c_int {
-    if botlib_export.is_null() {
+    if botlib_export.is_none() {
         return -1;
     }
 
-    ((*botlib_export).BotLibShutdown.unwrap())()
+    botlib().BotLibShutdown()
 }
 
 pub(crate) unsafe fn SV_BotInitCvars() {
@@ -481,15 +450,139 @@ pub(crate) unsafe fn SV_BotInitCvars() {
     Cvar_Get(c!("bot_interbreedwrite"), c!(""), CVAR_CHEAT); //write interbreeded bots to this file
 }
 
-/// The import table's FS_FOpenFile is FS_FOpenFileByMode, whose `mode` is
-/// an fsMode_t in the C; qcommon's takes it as a c_int (same bits).
-unsafe extern "C" fn BotImport_FS_FOpenFile(qpath: *const c_char, file: *mut fileHandle_t, mode: fsMode_t) -> c_int {
-    FS_FOpenFileByMode(qpath, file, mode as c_int)
+/// The botlib's imports: SV_BotInitBotLib's `botlib_import` table.
+pub struct SvBotImport;
+
+pub static SV_BOT_IMPORT: SvBotImport = SvBotImport;
+
+impl BotImport for SvBotImport {
+    /// BotImport_Print, of the text the botlib formatted
+    unsafe fn Print(&self, type_: c_int, text: &CStr) {
+        let str = text.as_ptr();
+        match type_ {
+            PRT_MESSAGE => {
+                Com_Printf(c!("%s"), str);
+            }
+            PRT_WARNING => {
+                Com_Printf(c!("^3Warning: %s"), str);
+            }
+            PRT_ERROR => {
+                Com_Printf(c!("^1Error: %s"), str);
+            }
+            PRT_FATAL => {
+                Com_Printf(c!("^1Fatal: %s"), str);
+            }
+            PRT_EXIT => {
+                Com_Error(ERR_DROP as c_int, c!("^1Exit: %s"), str);
+            }
+            _ => {
+                Com_Printf(c!("unknown print type\n"));
+            }
+        }
+    }
+    /// what the C botlib calls by name
+    unsafe fn Error(&self, text: &CStr) -> ! {
+        Com_Error(ERR_FATAL as c_int, c!("%s"), text.as_ptr())
+    }
+    unsafe fn Trace(
+        &self,
+        trace: *mut bsp_trace_t,
+        start: *mut vec_t,
+        mins: *mut vec_t,
+        maxs: *mut vec_t,
+        end: *mut vec_t,
+        passent: c_int,
+        contentmask: c_int,
+    ) {
+        BotImport_Trace(trace, start, mins, maxs, end, passent, contentmask)
+    }
+    unsafe fn EntityTrace(
+        &self,
+        trace: *mut bsp_trace_t,
+        start: *mut vec_t,
+        mins: *mut vec_t,
+        maxs: *mut vec_t,
+        end: *mut vec_t,
+        entnum: c_int,
+        contentmask: c_int,
+    ) {
+        BotImport_EntityTrace(trace, start, mins, maxs, end, entnum, contentmask)
+    }
+    unsafe fn PointContents(&self, point: *mut vec_t) -> c_int {
+        BotImport_PointContents(point)
+    }
+    unsafe fn inPVS(&self, p1: *mut vec_t, p2: *mut vec_t) -> c_int {
+        BotImport_inPVS(p1, p2)
+    }
+    unsafe fn BSPEntityData(&self) -> *mut c_char {
+        BotImport_BSPEntityData()
+    }
+    unsafe fn BSPModelMinsMaxsOrigin(
+        &self,
+        modelnum: c_int,
+        angles: *mut vec_t,
+        mins: *mut vec_t,
+        maxs: *mut vec_t,
+        origin: *mut vec_t,
+    ) {
+        BotImport_BSPModelMinsMaxsOrigin(modelnum, angles, mins, maxs, origin)
+    }
+    unsafe fn BotClientCommand(&self, client: c_int, command: *mut c_char) {
+        BotClientCommand(client, command)
+    }
+
+    //memory management
+    unsafe fn GetMemory(&self, size: c_int) -> *mut c_void {
+        BotImport_GetMemory(size)
+    }
+    unsafe fn FreeMemory(&self, ptr: *mut c_void) {
+        BotImport_FreeMemory(ptr)
+    }
+    unsafe fn AvailableMemory(&self) -> c_int {
+        Z_AvailableMemory()
+    }
+    unsafe fn HunkAlloc(&self, size: c_int) -> *mut c_void {
+        BotImport_HunkAlloc(size)
+    }
+
+    // file system access
+    unsafe fn FS_FOpenFile(&self, qpath: *const c_char, file: *mut fileHandle_t, mode: fsMode_t) -> c_int {
+        FS_FOpenFileByMode(qpath, file, mode as _)
+    }
+    unsafe fn FS_Read(&self, buffer: *mut c_void, len: c_int, f: fileHandle_t) -> c_int {
+        FS_Read2(buffer, len, f)
+    }
+    unsafe fn FS_Write(&self, buffer: *const c_void, len: c_int, f: fileHandle_t) -> c_int {
+        FS_Write(buffer, len, f)
+    }
+    unsafe fn FS_FCloseFile(&self, f: fileHandle_t) {
+        FS_FCloseFile(f)
+    }
+    unsafe fn FS_Seek(&self, f: fileHandle_t, offset: c_long, origin: c_int) -> c_int {
+        FS_Seek(f, offset, origin)
+    }
+
+    //debug lines
+    unsafe fn DebugLineCreate(&self) -> c_int {
+        BotImport_DebugLineCreate()
+    }
+    unsafe fn DebugLineDelete(&self, line: c_int) {
+        BotImport_DebugLineDelete(line)
+    }
+    unsafe fn DebugLineShow(&self, line: c_int, start: *mut vec_t, end: *mut vec_t, color: c_int) {
+        BotImport_DebugLineShow(line, start, end, color)
+    }
+
+    //debug polygons
+    unsafe fn DebugPolygonCreate(&self, color: c_int, numPoints: c_int, points: *mut vec3_t) -> c_int {
+        BotImport_DebugPolygonCreate(color, numPoints, points)
+    }
+    unsafe fn DebugPolygonDelete(&self, id: c_int) {
+        BotImport_DebugPolygonDelete(id)
+    }
 }
 
 pub(crate) unsafe fn SV_BotInitBotLib() {
-    let mut botlib_import: botlib_import_t = std::mem::zeroed();
-
     if !debugpolygons.is_null() {
         Z_Free(debugpolygons as *mut c_void);
     }
@@ -497,46 +590,55 @@ pub(crate) unsafe fn SV_BotInitBotLib() {
     debugpolygons =
         Z_Malloc((std::mem::size_of::<bot_debugpoly_t>() as c_int).wrapping_mul(bot_maxdebugpolys)) as *mut bot_debugpoly_t;
 
-    // a variadic entry point (q3shared::variadic!), which Rust can define
-    // only as a plain `extern "C" fn()`: the C's `void (*)(int, char *, ...)`
-    botlib_import.Print = Some(std::mem::transmute::<unsafe extern "C" fn(), unsafe extern "C" fn(c_int, *mut c_char, ...)>(
-        entry::BotImport_Print,
-    ));
-    botlib_import.Trace = Some(BotImport_Trace);
-    botlib_import.EntityTrace = Some(BotImport_EntityTrace);
-    botlib_import.PointContents = Some(BotImport_PointContents);
-    botlib_import.inPVS = Some(BotImport_inPVS);
-    botlib_import.BSPEntityData = Some(BotImport_BSPEntityData);
-    botlib_import.BSPModelMinsMaxsOrigin = Some(BotImport_BSPModelMinsMaxsOrigin);
-    botlib_import.BotClientCommand = Some(BotClientCommand);
-
-    //memory management
-    botlib_import.GetMemory = Some(BotImport_GetMemory);
-    botlib_import.FreeMemory = Some(BotImport_FreeMemory);
-    botlib_import.AvailableMemory = Some(Z_AvailableMemory);
-    botlib_import.HunkAlloc = Some(BotImport_HunkAlloc);
-
-    // file system access
-    botlib_import.FS_FOpenFile = Some(BotImport_FS_FOpenFile);
-    botlib_import.FS_Read = Some(FS_Read2);
-    botlib_import.FS_Write = Some(FS_Write);
-    botlib_import.FS_FCloseFile = Some(FS_FCloseFile);
-    botlib_import.FS_Seek = Some(FS_Seek);
-
-    //debug lines
-    botlib_import.DebugLineCreate = Some(BotImport_DebugLineCreate);
-    botlib_import.DebugLineDelete = Some(BotImport_DebugLineDelete);
-    botlib_import.DebugLineShow = Some(BotImport_DebugLineShow);
-
-    //debug polygons
-    botlib_import.DebugPolygonCreate = Some(BotImport_DebugPolygonCreate);
-    botlib_import.DebugPolygonDelete = Some(BotImport_DebugPolygonDelete);
-
-    botlib_export = GetBotLibAPI(BOTLIB_API_VERSION, &mut botlib_import);
-    if cfg!(debug_assertions) && botlib_export.is_null() {
+    botlib_export = q3botlib::be_interface::GetBotLibAPI(BOTLIB_API_VERSION, &SV_BOT_IMPORT);
+    if cfg!(debug_assertions) && botlib_export.is_none() {
         // assert(botlib_export); 	// bk001129 - somehow we end up with a zero import.
         std::process::abort();
     }
+    client_botlib_init();
+}
+
+/// sv_bot.c's `botlib_export` as the C table, for the client: q3cl's
+/// cgame and ui system calls reach the botlib's PC_* functions through it
+/// by name (q3cl's shared.rs). Only those slots are filled, over the
+/// server's botlib. Goes when q3cl calls the botlib by Rust path.
+#[export_name = "botlib_export"]
+pub static mut client_botlib_export: *mut botlib_export_t = null_mut();
+
+static mut CLIENT_BOTLIB_TABLE: botlib_export_t = unsafe { std::mem::zeroed() };
+
+/// The PC_* slots of `client_botlib_export`
+mod client_pc {
+    use super::*;
+    pub(super) unsafe extern "C" fn PC_AddGlobalDefine(string: *mut c_char) -> c_int {
+        botlib().PC_AddGlobalDefine(string)
+    }
+    pub(super) unsafe extern "C" fn PC_LoadSourceHandle(filename: *const c_char) -> c_int {
+        botlib().PC_LoadSourceHandle(filename)
+    }
+    pub(super) unsafe extern "C" fn PC_FreeSourceHandle(handle: c_int) -> c_int {
+        botlib().PC_FreeSourceHandle(handle)
+    }
+    pub(super) unsafe extern "C" fn PC_ReadTokenHandle(handle: c_int, pc_token: *mut pc_token_t) -> c_int {
+        botlib().PC_ReadTokenHandle(handle, pc_token)
+    }
+    pub(super) unsafe extern "C" fn PC_SourceFileAndLine(handle: c_int, filename: *mut c_char, line: *mut c_int) -> c_int {
+        botlib().PC_SourceFileAndLine(handle, filename, line)
+    }
+}
+
+unsafe fn client_botlib_init() {
+    if botlib_export.is_none() {
+        client_botlib_export = null_mut();
+        return;
+    }
+    let t = &mut *addr_of_mut!(CLIENT_BOTLIB_TABLE);
+    t.PC_AddGlobalDefine = Some(client_pc::PC_AddGlobalDefine);
+    t.PC_LoadSourceHandle = Some(client_pc::PC_LoadSourceHandle);
+    t.PC_FreeSourceHandle = Some(client_pc::PC_FreeSourceHandle);
+    t.PC_ReadTokenHandle = Some(client_pc::PC_ReadTokenHandle);
+    t.PC_SourceFileAndLine = Some(client_pc::PC_SourceFileAndLine);
+    client_botlib_export = t;
 }
 
 //

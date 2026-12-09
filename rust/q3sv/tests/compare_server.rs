@@ -25,6 +25,8 @@ use std::ptr::null_mut;
 use common::bspgen::*;
 use common::*;
 use proptest::prelude::*;
+use q3botlib::be_interface::BotImport;
+use q3botlib::c_abi::CImport;
 use proptest::test_runner::{Config, TestRunner};
 
 use qcommon::msg::*;
@@ -709,8 +711,17 @@ fn imp_op() -> impl Strategy<Value = ImpOp> {
     ]
 }
 
-unsafe fn import_of(c: bool) -> *mut botlib_import_t {
-    (if c { std::ptr::addr_of_mut!(sup_import_c) } else { std::ptr::addr_of_mut!(sup_import_rust) }) as *mut botlib_import_t
+/// One side's botlib imports behind q3botlib's interface: the C server's
+/// table (as ref_GetBotLibAPI got it) through the C-table adapter, the
+/// port's sv_bot.rs implementation itself.
+unsafe fn import_of(c: bool) -> &'static dyn BotImport {
+    static C_IMPORT: std::sync::OnceLock<CImport> = std::sync::OnceLock::new();
+    if c {
+        assert!(sup_import_c_set != 0);
+        C_IMPORT.get_or_init(|| CImport(*(std::ptr::addr_of!(sup_import_c) as *const botlib_import_t)))
+    } else {
+        &q3sv::sv_bot::SV_BOT_IMPORT
+    }
 }
 
 unsafe extern "C" fn draw_poly(color: c_int, n: c_int, points: *mut f32) {
@@ -720,7 +731,7 @@ unsafe extern "C" fn draw_poly(color: c_int, n: c_int, points: *mut f32) {
 /// One side's bot pieces with a server spawned on the map (svs.clients
 /// for the bot slots and their frames).
 unsafe fn imports_run(c: bool, rec: &mut Rec, ops: &[ImpOp], b: &([f32; 3], [f32; 3])) {
-    let imp = &*import_of(c);
+    let imp = import_of(c);
     let mut mem: Vec<*mut c_void> = Vec::new();
     let mut failed = false;
     for (k, op) in ops.iter().enumerate() {
@@ -729,8 +740,18 @@ unsafe fn imports_run(c: bool, rec: &mut Rec, ops: &[ImpOp], b: &([f32; 3], [f32
             ImpOp::Print(t, s) => {
                 let fmt = cs("%s %d %.2f\n");
                 let text = cs(&format!("text{s}"));
+                // the C's Print formats (variadic); the port's gets the
+                // text the botlib formats, as libc's snprintf makes it
                 if rec.step(&label, || {
-                    sup_call_print(import_of(c) as *mut c_void, *t, fmt.as_ptr(), text.as_ptr(), *s as c_int, *s as f64 / 3.0)
+                    if c {
+                        let table = std::ptr::addr_of_mut!(sup_import_c) as *mut c_void;
+                        sup_call_print(table, *t, fmt.as_ptr(), text.as_ptr(), *s as c_int, *s as f64 / 3.0)
+                    } else {
+                        let mut buf = [0 as c_char; 2048];
+                        let (n, d) = (*s as c_int, *s as f64 / 3.0);
+                        q3shared::libc::snprintf(buf.as_mut_ptr(), buf.len(), fmt.as_ptr(), text.as_ptr(), n, d);
+                        imp.Print(*t, std::ffi::CStr::from_ptr(buf.as_ptr()))
+                    }
                 }) {
                     failed = true;
                     return;
@@ -743,7 +764,7 @@ unsafe fn imports_run(c: bool, rec: &mut Rec, ops: &[ImpOp], b: &([f32; 3], [f32
                 let mut mins = mi.map(|x| x as f32);
                 let mut maxs = ma.map(|x| x as f32);
                 failed |= rec.step(&label, || {
-                    imp.Trace.unwrap()(&mut tr, s.as_mut_ptr(), mins.as_mut_ptr(), maxs.as_mut_ptr(), e.as_mut_ptr(), *p as c_int, *m)
+                    imp.Trace(&mut tr, s.as_mut_ptr(), mins.as_mut_ptr(), maxs.as_mut_ptr(), e.as_mut_ptr(), *p as c_int, *m)
                 });
                 rec.push(format!("{label} result"), hex(bytes_of(&tr)));
             }
@@ -754,23 +775,23 @@ unsafe fn imports_run(c: bool, rec: &mut Rec, ops: &[ImpOp], b: &([f32; 3], [f32
                 let mut mins = [-4f32; 3];
                 let mut maxs = [4f32; 3];
                 failed |= rec.step(&label, || {
-                    imp.EntityTrace.unwrap()(&mut tr, s.as_mut_ptr(), mins.as_mut_ptr(), maxs.as_mut_ptr(), e.as_mut_ptr(), *ent as c_int, *m)
+                    imp.EntityTrace(&mut tr, s.as_mut_ptr(), mins.as_mut_ptr(), maxs.as_mut_ptr(), e.as_mut_ptr(), *ent as c_int, *m)
                 });
                 rec.push(format!("{label} result"), hex(bytes_of(&tr)));
             }
             ImpOp::Contents(a) => {
                 let mut p = in_box(b, *a);
-                let r = imp.PointContents.unwrap()(p.as_mut_ptr());
+                let r = imp.PointContents(p.as_mut_ptr());
                 rec.push(label.clone(), format!("{r}"));
             }
             ImpOp::InPvs(a, bb) => {
                 let mut p = in_box(b, *a);
                 let mut q = in_box(b, *bb);
-                let r = imp.inPVS.unwrap()(p.as_mut_ptr(), q.as_mut_ptr());
+                let r = imp.inPVS(p.as_mut_ptr(), q.as_mut_ptr());
                 rec.push(label.clone(), format!("{r}"));
             }
             ImpOp::EntityData => {
-                let p = imp.BSPEntityData.unwrap()();
+                let p = imp.BSPEntityData();
                 rec.push(label.clone(), format!("{}", p == qcommon::cm::load::CM_EntityString()));
             }
             ImpOp::ModelBounds(m) => {
@@ -779,7 +800,7 @@ unsafe fn imports_run(c: bool, rec: &mut Rec, ops: &[ImpOp], b: &([f32; 3], [f32
                 let mut maxs = [7f32; 3];
                 let mut origin = [7f32; 3];
                 if rec.step(&label, || {
-                    imp.BSPModelMinsMaxsOrigin.unwrap()(
+                    imp.BSPModelMinsMaxsOrigin(
                         *m as c_int,
                         angles.as_mut_ptr(),
                         mins.as_mut_ptr(),
@@ -795,26 +816,26 @@ unsafe fn imports_run(c: bool, rec: &mut Rec, ops: &[ImpOp], b: &([f32; 3], [f32
             ImpOp::Memory(n) => {
                 // the zone's free total depends on what ran before (the
                 // other side's cvars...): what the allocation took
-                let before = imp.AvailableMemory.unwrap()();
-                let p = imp.GetMemory.unwrap()(*n as c_int);
+                let before = imp.AvailableMemory();
+                let p = imp.GetMemory(*n as c_int);
                 std::ptr::write_bytes(p as *mut u8, 0x5a, *n as usize);
                 mem.push(p);
                 // (the zone's state is the sides' together: a remainder
                 // under MINFRAGMENT goes with the block, so the exact
                 // amount can differ by up to 64 bytes and the header)
-                let took = before - imp.AvailableMemory.unwrap()();
+                let took = before - imp.AvailableMemory();
                 rec.push(label.clone(), format!("{}", took >= *n as c_int && took <= *n as c_int + 160));
                 if mem.len() > 2 {
-                    imp.FreeMemory.unwrap()(mem.remove(0));
+                    imp.FreeMemory(mem.remove(0));
                 }
             }
             ImpOp::Hunk(n) => {
-                let p = imp.HunkAlloc.unwrap()(*n as c_int);
+                let p = imp.HunkAlloc(*n as c_int);
                 rec.push(label.clone(), format!("{}", p.is_null()));
             }
             ImpOp::PolyCreate(color, n) => {
                 let mut pts: Vec<[f32; 3]> = (0..*n).map(|i| [i as f32, 2.0 * i as f32, -(i as f32)]).collect();
-                let id = imp.DebugPolygonCreate.unwrap()(*color, *n as c_int, pts.as_mut_ptr() as *mut vec3_t);
+                let id = imp.DebugPolygonCreate(*color, *n as c_int, pts.as_mut_ptr() as *mut vec3_t);
                 rec.push(label.clone(), format!("{id}"));
             }
             ImpOp::PolyShow(id, color, n) => {
@@ -829,17 +850,17 @@ unsafe fn imports_run(c: bool, rec: &mut Rec, ops: &[ImpOp], b: &([f32; 3], [f32
             }
             ImpOp::PolyDelete(id) => {
                 let id = (*id as c_int).min(q3sv::sv_bot::bot_maxdebugpolys - 1);
-                imp.DebugPolygonDelete.unwrap()(id);
+                imp.DebugPolygonDelete(id);
                 rec.out(label.clone());
             }
             ImpOp::Line(w) => {
-                let id = imp.DebugLineCreate.unwrap()();
+                let id = imp.DebugLineCreate();
                 let mut s = [1f32, 2.0, 3.0];
                 let mut e = [4f32, 5.0, 6.0];
                 if *w == 1 {
-                    imp.DebugLineShow.unwrap()(id, s.as_mut_ptr(), e.as_mut_ptr(), 3);
+                    imp.DebugLineShow(id, s.as_mut_ptr(), e.as_mut_ptr(), 3);
                 } else if *w == 2 {
-                    imp.DebugLineDelete.unwrap()(id);
+                    imp.DebugLineDelete(id);
                 }
                 rec.push(label.clone(), format!("{id}"));
                 rec.out("line output");
@@ -847,7 +868,7 @@ unsafe fn imports_run(c: bool, rec: &mut Rec, ops: &[ImpOp], b: &([f32; 3], [f32
             ImpOp::ClientCommand(cl, s) => {
                 let cmd = cs(["say hi", "score", "team red", "follow 1"][*s as usize]);
                 let n = (*cl as c_int).min(sv_maxclients_of() as c_int - 1);
-                if rec.step(&label, || imp.BotClientCommand.unwrap()(n, cmd.as_ptr() as *mut c_char)) {
+                if rec.step(&label, || imp.BotClientCommand(n, cmd.as_ptr() as *mut c_char)) {
                     failed = true;
                     return;
                 }
@@ -914,7 +935,7 @@ unsafe fn imports_run(c: bool, rec: &mut Rec, ops: &[ImpOp], b: &([f32; 3], [f32
         }
     }
     for p in mem {
-        imp.FreeMemory.unwrap()(p);
+        imp.FreeMemory(p);
     }
     rec.push("svs", dump_svs(c));
     // the C's debug polygons, the port's (both bot_maxdebugpolys of them)

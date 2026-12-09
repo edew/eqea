@@ -69,10 +69,20 @@ use crate::sv_client::{SV_ClientThink, SV_DropClient};
 use crate::sv_init::{SV_GetConfigstring, SV_GetUserinfo, SV_SetConfigstring, SV_SetUserinfo};
 use crate::sv_main::{gvm, sv, sv_maxclients, svs};
 use crate::sv_world::{SV_AreaEntities, SV_ClipHandleForEntity, SV_LinkEntity, SV_PointContents, SV_Trace, SV_UnlinkEntity};
+use q3botlib::be_interface::BotLib;
 use q3types::*;
 
-#[no_mangle]
-pub static mut botlib_export: *mut botlib_export_t = null_mut();
+/// The botlib (sv_bot.c's `botlib_export`), from SV_BotInitBotLib on.
+pub static mut botlib_export: Option<&'static dyn BotLib> = None;
+
+/// The botlib, once SV_BotInitBotLib has loaded it (the C dereferences a
+/// NULL `botlib_export` before).
+pub(crate) fn botlib() -> &'static dyn BotLib {
+    match unsafe { botlib_export } {
+        Some(b) => b,
+        None => panic!("the botlib before SV_BotInitBotLib"),
+    }
+}
 
 // these functions must be used instead of pointer arithmetic, because
 // the game allocates gentities with private information after the server shared part
@@ -247,11 +257,11 @@ fn vmf(x: isize) -> f32 {
     f32::from_bits(x as c_int as u32)
 }
 
-/// Calls a botlib export through its function pointer, converting each
-/// argument as C's implicit conversions to the prototype would.
+/// Calls a botlib export, converting each argument as C's implicit
+/// conversions to the prototype would.
 macro_rules! bl {
-    ($f:expr $(, $a:expr)* $(,)?) => {
-        ($f.unwrap())($($a as _),*)
+    ($f:ident $(, $a:expr)* $(,)?) => {
+        botlib().$f($($a as _),*)
     };
 }
 
@@ -282,13 +292,14 @@ mod botlib_sizes {
 /// it wrote (up to the NUL) is checked against the segment and copied in.
 /// A native module gets the call as it was.
 unsafe fn pc_source_file_and_line(args: *mut isize) -> isize {
-    let f = (*botlib_export).PC_SourceFileAndLine.unwrap();
+    let b = botlib();
     if VM_ArgRoom(args, 2).is_none() {
-        return f(*args.add(1) as c_int, VM_ArgPtr(*args.add(2)) as _, VM_ArgPtr(*args.add(3)) as _) as isize;
+        return b.PC_SourceFileAndLine(*args.add(1) as c_int, VM_ArgPtr(*args.add(2)) as _, VM_ArgPtr(*args.add(3)) as _)
+            as isize;
     }
     let mut name = [0 as c_char; 1024];
     let mut line: c_int = 0;
-    let r = f(*args.add(1) as c_int, name.as_mut_ptr(), &mut line);
+    let r = b.PC_SourceFileAndLine(*args.add(1) as c_int, name.as_mut_ptr(), &mut line);
     if r != 0 {
         let n = strlen(name.as_ptr()) + 1;
         memcpy(VM_ArgBlock(args, 2, n), name.as_ptr() as *const c_void, n);
@@ -302,18 +313,18 @@ unsafe fn pc_source_file_and_line(args: *mut isize) -> isize {
 /// left before its segment's end, it works in a buffer of that size, and
 /// what fits is copied back, cut and terminated at the end.
 unsafe fn replace_synonyms(args: *mut isize) {
-    let f = (*botlib_export).ai.BotReplaceSynonyms.unwrap();
+    let b = botlib();
     let s = VM_ArgString(args, 1, usize::MAX);
     match VM_ArgRoom(args, 1) {
         Some(room) if room < botlib_sizes::MESSAGE => {
             let mut buf = [0 as c_char; botlib_sizes::MESSAGE];
             memcpy(buf.as_mut_ptr() as *mut c_void, s as *const c_void, strlen(s) + 1);
-            f(buf.as_mut_ptr(), *args.add(2) as _);
+            b.BotReplaceSynonyms(buf.as_mut_ptr(), *args.add(2) as _);
             let n = (strlen(buf.as_ptr()) + 1).min(room);
             memcpy(s as *mut c_void, buf.as_ptr() as *const c_void, n);
             *s.add(n - 1) = 0;
         }
-        _ => f(s, *args.add(2) as _),
+        _ => b.BotReplaceSynonyms(s, *args.add(2) as _),
     }
 }
 
@@ -335,7 +346,6 @@ pub unsafe extern "C" fn SV_GameSystemCalls(args: *mut isize) -> isize {
     // a length argument, as the bytes it covers (none if negative)
     let len = |k: usize| (*args.add(k) as c_int).max(0) as usize;
     let vmf_ = |i: usize| vmf(*args.add(i));
-    let be = || &*botlib_export;
     const VEC3: usize = size_of::<vec3_t>();
     const INT: usize = size_of::<c_int>();
 
@@ -511,19 +521,19 @@ pub unsafe extern "C" fn SV_GameSystemCalls(args: *mut isize) -> isize {
         //====================================
         BOTLIB_SETUP => SV_BotLibSetup() as isize,
         BOTLIB_SHUTDOWN => SV_BotLibShutdown() as isize,
-        BOTLIB_LIBVAR_SET => bl!(be().BotLibVarSet, vms(1), vms(2)) as isize,
-        BOTLIB_LIBVAR_GET => bl!(be().BotLibVarGet, vms(1), vma(2), cnt(2, 3, 1)) as isize,
+        BOTLIB_LIBVAR_SET => bl!(BotLibVarSet, vms(1), vms(2)) as isize,
+        BOTLIB_LIBVAR_GET => bl!(BotLibVarGet, vms(1), vma(2), cnt(2, 3, 1)) as isize,
 
-        BOTLIB_PC_ADD_GLOBAL_DEFINE => bl!(be().PC_AddGlobalDefine, vms(1)) as isize,
-        BOTLIB_PC_LOAD_SOURCE => bl!(be().PC_LoadSourceHandle, vms(1)) as isize,
-        BOTLIB_PC_FREE_SOURCE => bl!(be().PC_FreeSourceHandle, a(1)) as isize,
-        BOTLIB_PC_READ_TOKEN => bl!(be().PC_ReadTokenHandle, a(1), out(2, size_of::<pc_token_t>())) as isize,
+        BOTLIB_PC_ADD_GLOBAL_DEFINE => bl!(PC_AddGlobalDefine, vms(1)) as isize,
+        BOTLIB_PC_LOAD_SOURCE => bl!(PC_LoadSourceHandle, vms(1)) as isize,
+        BOTLIB_PC_FREE_SOURCE => bl!(PC_FreeSourceHandle, a(1)) as isize,
+        BOTLIB_PC_READ_TOKEN => bl!(PC_ReadTokenHandle, a(1), out(2, size_of::<pc_token_t>())) as isize,
         BOTLIB_PC_SOURCE_FILE_AND_LINE => pc_source_file_and_line(args),
 
-        BOTLIB_START_FRAME => bl!(be().BotLibStartFrame, vmf_(1)) as isize,
-        BOTLIB_LOAD_MAP => bl!(be().BotLibLoadMap, vms(1)) as isize,
-        BOTLIB_UPDATENTITY => bl!(be().BotLibUpdateEntity, a(1), vma(2)) as isize,
-        BOTLIB_TEST => bl!(be().Test, a(1), vms(2), vma(3), vma(4)) as isize,
+        BOTLIB_START_FRAME => bl!(BotLibStartFrame, vmf_(1)) as isize,
+        BOTLIB_LOAD_MAP => bl!(BotLibLoadMap, vms(1)) as isize,
+        BOTLIB_UPDATENTITY => bl!(BotLibUpdateEntity, a(1), vma(2)) as isize,
+        BOTLIB_TEST => bl!(Test, a(1), vms(2), vma(3), vma(4)) as isize,
 
         BOTLIB_GET_SNAPSHOT_ENTITY => SV_BotGetSnapshotEntity(a(1) as c_int, a(2) as c_int) as isize,
         BOTLIB_GET_CONSOLE_MESSAGE => SV_BotGetConsoleMessage(a(1) as c_int, vma(2) as _, cnt(2, 3, 1)) as isize,
@@ -535,10 +545,10 @@ pub unsafe extern "C" fn SV_GameSystemCalls(args: *mut isize) -> isize {
             0
         }
 
-        BOTLIB_AAS_BBOX_AREAS => bl!(be().aas.AAS_BBoxAreas, vma(1), vma(2), vma(3), cnt(3, 4, INT)) as isize,
-        BOTLIB_AAS_AREA_INFO => bl!(be().aas.AAS_AreaInfo, a(1), out(2, AAS_AREAINFO)) as isize,
+        BOTLIB_AAS_BBOX_AREAS => bl!(AAS_BBoxAreas, vma(1), vma(2), vma(3), cnt(3, 4, INT)) as isize,
+        BOTLIB_AAS_AREA_INFO => bl!(AAS_AreaInfo, a(1), out(2, AAS_AREAINFO)) as isize,
         BOTLIB_AAS_ALTERNATIVE_ROUTE_GOAL => bl!(
-            be().aas.AAS_AlternativeRouteGoals,
+            AAS_AlternativeRouteGoals,
             vma(1),
             a(2),
             vma(3),
@@ -549,42 +559,42 @@ pub unsafe extern "C" fn SV_GameSystemCalls(args: *mut isize) -> isize {
             a(8)
         ) as isize,
         BOTLIB_AAS_ENTITY_INFO => {
-            bl!(be().aas.AAS_EntityInfo, a(1), out(2, AAS_ENTITYINFO));
+            bl!(AAS_EntityInfo, a(1), out(2, AAS_ENTITYINFO));
             0
         }
 
-        BOTLIB_AAS_INITIALIZED => bl!(be().aas.AAS_Initialized) as isize,
+        BOTLIB_AAS_INITIALIZED => bl!(AAS_Initialized) as isize,
         BOTLIB_AAS_PRESENCE_TYPE_BOUNDING_BOX => {
-            bl!(be().aas.AAS_PresenceTypeBoundingBox, a(1), out(2, VEC3), out(3, VEC3));
+            bl!(AAS_PresenceTypeBoundingBox, a(1), out(2, VEC3), out(3, VEC3));
             0
         }
-        BOTLIB_AAS_TIME => FloatAsInt(bl!(be().aas.AAS_Time)) as isize,
+        BOTLIB_AAS_TIME => FloatAsInt(bl!(AAS_Time)) as isize,
 
-        BOTLIB_AAS_POINT_AREA_NUM => bl!(be().aas.AAS_PointAreaNum, vma(1)) as isize,
-        BOTLIB_AAS_POINT_REACHABILITY_AREA_INDEX => bl!(be().aas.AAS_PointReachabilityAreaIndex, vma(1)) as isize,
+        BOTLIB_AAS_POINT_AREA_NUM => bl!(AAS_PointAreaNum, vma(1)) as isize,
+        BOTLIB_AAS_POINT_REACHABILITY_AREA_INDEX => bl!(AAS_PointReachabilityAreaIndex, vma(1)) as isize,
         BOTLIB_AAS_TRACE_AREAS => {
             // areas, and points (if not NULL), for up to maxareas each
             let maxareas = cnt(3, 5, INT).min(cnt(4, 5, VEC3));
-            bl!(be().aas.AAS_TraceAreas, vma(1), vma(2), vma(3), vma(4), maxareas) as isize
+            bl!(AAS_TraceAreas, vma(1), vma(2), vma(3), vma(4), maxareas) as isize
         }
 
-        BOTLIB_AAS_POINT_CONTENTS => bl!(be().aas.AAS_PointContents, vma(1)) as isize,
-        BOTLIB_AAS_NEXT_BSP_ENTITY => bl!(be().aas.AAS_NextBSPEntity, a(1)) as isize,
+        BOTLIB_AAS_POINT_CONTENTS => bl!(AAS_PointContents, vma(1)) as isize,
+        BOTLIB_AAS_NEXT_BSP_ENTITY => bl!(AAS_NextBSPEntity, a(1)) as isize,
         BOTLIB_AAS_VALUE_FOR_BSP_EPAIR_KEY => {
-            bl!(be().aas.AAS_ValueForBSPEpairKey, a(1), vms(2), vma(3), cnt(3, 4, 1)) as isize
+            bl!(AAS_ValueForBSPEpairKey, a(1), vms(2), vma(3), cnt(3, 4, 1)) as isize
         }
-        BOTLIB_AAS_VECTOR_FOR_BSP_EPAIR_KEY => bl!(be().aas.AAS_VectorForBSPEpairKey, a(1), vms(2), out(3, VEC3)) as isize,
-        BOTLIB_AAS_FLOAT_FOR_BSP_EPAIR_KEY => bl!(be().aas.AAS_FloatForBSPEpairKey, a(1), vms(2), out(3, INT)) as isize,
-        BOTLIB_AAS_INT_FOR_BSP_EPAIR_KEY => bl!(be().aas.AAS_IntForBSPEpairKey, a(1), vms(2), out(3, INT)) as isize,
+        BOTLIB_AAS_VECTOR_FOR_BSP_EPAIR_KEY => bl!(AAS_VectorForBSPEpairKey, a(1), vms(2), out(3, VEC3)) as isize,
+        BOTLIB_AAS_FLOAT_FOR_BSP_EPAIR_KEY => bl!(AAS_FloatForBSPEpairKey, a(1), vms(2), out(3, INT)) as isize,
+        BOTLIB_AAS_INT_FOR_BSP_EPAIR_KEY => bl!(AAS_IntForBSPEpairKey, a(1), vms(2), out(3, INT)) as isize,
 
-        BOTLIB_AAS_AREA_REACHABILITY => bl!(be().aas.AAS_AreaReachability, a(1)) as isize,
+        BOTLIB_AAS_AREA_REACHABILITY => bl!(AAS_AreaReachability, a(1)) as isize,
 
         BOTLIB_AAS_AREA_TRAVEL_TIME_TO_GOAL_AREA => {
-            bl!(be().aas.AAS_AreaTravelTimeToGoalArea, a(1), vma(2), a(3), a(4)) as isize
+            bl!(AAS_AreaTravelTimeToGoalArea, a(1), vma(2), a(3), a(4)) as isize
         }
-        BOTLIB_AAS_ENABLE_ROUTING_AREA => bl!(be().aas.AAS_EnableRoutingArea, a(1), a(2)) as isize,
+        BOTLIB_AAS_ENABLE_ROUTING_AREA => bl!(AAS_EnableRoutingArea, a(1), a(2)) as isize,
         BOTLIB_AAS_PREDICT_ROUTE => bl!(
-            be().aas.AAS_PredictRoute,
+            AAS_PredictRoute,
             out(1, AAS_PREDICTROUTE),
             a(2),
             vma(3),
@@ -598,9 +608,9 @@ pub unsafe extern "C" fn SV_GameSystemCalls(args: *mut isize) -> isize {
             a(11)
         ) as isize,
 
-        BOTLIB_AAS_SWIMMING => bl!(be().aas.AAS_Swimming, vma(1)) as isize,
+        BOTLIB_AAS_SWIMMING => bl!(AAS_Swimming, vma(1)) as isize,
         BOTLIB_AAS_PREDICT_CLIENT_MOVEMENT => bl!(
-            be().aas.AAS_PredictClientMovement,
+            AAS_PredictClientMovement,
             out(1, AAS_CLIENTMOVE),
             a(2),
             vma(3),
@@ -617,139 +627,139 @@ pub unsafe extern "C" fn SV_GameSystemCalls(args: *mut isize) -> isize {
         ) as isize,
 
         BOTLIB_EA_SAY => {
-            bl!(be().ea.EA_Say, a(1), vms(2));
+            bl!(EA_Say, a(1), vms(2));
             0
         }
         BOTLIB_EA_SAY_TEAM => {
-            bl!(be().ea.EA_SayTeam, a(1), vms(2));
+            bl!(EA_SayTeam, a(1), vms(2));
             0
         }
         BOTLIB_EA_COMMAND => {
-            bl!(be().ea.EA_Command, a(1), vms(2));
+            bl!(EA_Command, a(1), vms(2));
             0
         }
 
         BOTLIB_EA_ACTION => {
-            bl!(be().ea.EA_Action, a(1), a(2));
+            bl!(EA_Action, a(1), a(2));
             -1 // the C breaks out of the switch here
         }
         BOTLIB_EA_GESTURE => {
-            bl!(be().ea.EA_Gesture, a(1));
+            bl!(EA_Gesture, a(1));
             0
         }
         BOTLIB_EA_TALK => {
-            bl!(be().ea.EA_Talk, a(1));
+            bl!(EA_Talk, a(1));
             0
         }
         BOTLIB_EA_ATTACK => {
-            bl!(be().ea.EA_Attack, a(1));
+            bl!(EA_Attack, a(1));
             0
         }
         BOTLIB_EA_USE => {
-            bl!(be().ea.EA_Use, a(1));
+            bl!(EA_Use, a(1));
             0
         }
         BOTLIB_EA_RESPAWN => {
-            bl!(be().ea.EA_Respawn, a(1));
+            bl!(EA_Respawn, a(1));
             0
         }
         BOTLIB_EA_CROUCH => {
-            bl!(be().ea.EA_Crouch, a(1));
+            bl!(EA_Crouch, a(1));
             0
         }
         BOTLIB_EA_MOVE_UP => {
-            bl!(be().ea.EA_MoveUp, a(1));
+            bl!(EA_MoveUp, a(1));
             0
         }
         BOTLIB_EA_MOVE_DOWN => {
-            bl!(be().ea.EA_MoveDown, a(1));
+            bl!(EA_MoveDown, a(1));
             0
         }
         BOTLIB_EA_MOVE_FORWARD => {
-            bl!(be().ea.EA_MoveForward, a(1));
+            bl!(EA_MoveForward, a(1));
             0
         }
         BOTLIB_EA_MOVE_BACK => {
-            bl!(be().ea.EA_MoveBack, a(1));
+            bl!(EA_MoveBack, a(1));
             0
         }
         BOTLIB_EA_MOVE_LEFT => {
-            bl!(be().ea.EA_MoveLeft, a(1));
+            bl!(EA_MoveLeft, a(1));
             0
         }
         BOTLIB_EA_MOVE_RIGHT => {
-            bl!(be().ea.EA_MoveRight, a(1));
+            bl!(EA_MoveRight, a(1));
             0
         }
 
         BOTLIB_EA_SELECT_WEAPON => {
-            bl!(be().ea.EA_SelectWeapon, a(1), a(2));
+            bl!(EA_SelectWeapon, a(1), a(2));
             0
         }
         BOTLIB_EA_JUMP => {
-            bl!(be().ea.EA_Jump, a(1));
+            bl!(EA_Jump, a(1));
             0
         }
         BOTLIB_EA_DELAYED_JUMP => {
-            bl!(be().ea.EA_DelayedJump, a(1));
+            bl!(EA_DelayedJump, a(1));
             0
         }
         BOTLIB_EA_MOVE => {
-            bl!(be().ea.EA_Move, a(1), vma(2), vmf_(3));
+            bl!(EA_Move, a(1), vma(2), vmf_(3));
             0
         }
         BOTLIB_EA_VIEW => {
-            bl!(be().ea.EA_View, a(1), vma(2));
+            bl!(EA_View, a(1), vma(2));
             0
         }
 
         BOTLIB_EA_END_REGULAR => {
-            bl!(be().ea.EA_EndRegular, a(1), vmf_(2));
+            bl!(EA_EndRegular, a(1), vmf_(2));
             0
         }
         BOTLIB_EA_GET_INPUT => {
-            bl!(be().ea.EA_GetInput, a(1), vmf_(2), out(3, size_of::<bot_input_t>()));
+            bl!(EA_GetInput, a(1), vmf_(2), out(3, size_of::<bot_input_t>()));
             0
         }
         BOTLIB_EA_RESET_INPUT => {
-            bl!(be().ea.EA_ResetInput, a(1));
+            bl!(EA_ResetInput, a(1));
             0
         }
 
-        BOTLIB_AI_LOAD_CHARACTER => bl!(be().ai.BotLoadCharacter, vms(1), vmf_(2)) as isize,
+        BOTLIB_AI_LOAD_CHARACTER => bl!(BotLoadCharacter, vms(1), vmf_(2)) as isize,
         BOTLIB_AI_FREE_CHARACTER => {
-            bl!(be().ai.BotFreeCharacter, a(1));
+            bl!(BotFreeCharacter, a(1));
             0
         }
-        BOTLIB_AI_CHARACTERISTIC_FLOAT => FloatAsInt(bl!(be().ai.Characteristic_Float, a(1), a(2))) as isize,
+        BOTLIB_AI_CHARACTERISTIC_FLOAT => FloatAsInt(bl!(Characteristic_Float, a(1), a(2))) as isize,
         BOTLIB_AI_CHARACTERISTIC_BFLOAT => {
-            FloatAsInt(bl!(be().ai.Characteristic_BFloat, a(1), a(2), vmf_(3), vmf_(4))) as isize
+            FloatAsInt(bl!(Characteristic_BFloat, a(1), a(2), vmf_(3), vmf_(4))) as isize
         }
-        BOTLIB_AI_CHARACTERISTIC_INTEGER => bl!(be().ai.Characteristic_Integer, a(1), a(2)) as isize,
-        BOTLIB_AI_CHARACTERISTIC_BINTEGER => bl!(be().ai.Characteristic_BInteger, a(1), a(2), a(3), a(4)) as isize,
+        BOTLIB_AI_CHARACTERISTIC_INTEGER => bl!(Characteristic_Integer, a(1), a(2)) as isize,
+        BOTLIB_AI_CHARACTERISTIC_BINTEGER => bl!(Characteristic_BInteger, a(1), a(2), a(3), a(4)) as isize,
         BOTLIB_AI_CHARACTERISTIC_STRING => {
-            bl!(be().ai.Characteristic_String, a(1), a(2), vma(3), cnt(3, 4, 1));
+            bl!(Characteristic_String, a(1), a(2), vma(3), cnt(3, 4, 1));
             0
         }
 
-        BOTLIB_AI_ALLOC_CHAT_STATE => bl!(be().ai.BotAllocChatState) as isize,
+        BOTLIB_AI_ALLOC_CHAT_STATE => bl!(BotAllocChatState) as isize,
         BOTLIB_AI_FREE_CHAT_STATE => {
-            bl!(be().ai.BotFreeChatState, a(1));
+            bl!(BotFreeChatState, a(1));
             0
         }
         BOTLIB_AI_QUEUE_CONSOLE_MESSAGE => {
-            bl!(be().ai.BotQueueConsoleMessage, a(1), a(2), vms(3));
+            bl!(BotQueueConsoleMessage, a(1), a(2), vms(3));
             0
         }
         BOTLIB_AI_REMOVE_CONSOLE_MESSAGE => {
-            bl!(be().ai.BotRemoveConsoleMessage, a(1), a(2));
+            bl!(BotRemoveConsoleMessage, a(1), a(2));
             0
         }
-        BOTLIB_AI_NEXT_CONSOLE_MESSAGE => bl!(be().ai.BotNextConsoleMessage, a(1), out(2, BOT_CONSOLEMESSAGE)) as isize,
-        BOTLIB_AI_NUM_CONSOLE_MESSAGE => bl!(be().ai.BotNumConsoleMessages, a(1)) as isize,
+        BOTLIB_AI_NEXT_CONSOLE_MESSAGE => bl!(BotNextConsoleMessage, a(1), out(2, BOT_CONSOLEMESSAGE)) as isize,
+        BOTLIB_AI_NUM_CONSOLE_MESSAGE => bl!(BotNumConsoleMessages, a(1)) as isize,
         BOTLIB_AI_INITIAL_CHAT => {
             bl!(
-                be().ai.BotInitialChat,
+                BotInitialChat,
                 a(1),
                 vms(2),
                 a(3),
@@ -764,9 +774,9 @@ pub unsafe extern "C" fn SV_GameSystemCalls(args: *mut isize) -> isize {
             );
             0
         }
-        BOTLIB_AI_NUM_INITIAL_CHATS => bl!(be().ai.BotNumInitialChats, a(1), vms(2)) as isize,
+        BOTLIB_AI_NUM_INITIAL_CHATS => bl!(BotNumInitialChats, a(1), vms(2)) as isize,
         BOTLIB_AI_REPLY_CHAT => bl!(
-            be().ai.BotReplyChat,
+            BotReplyChat,
             a(1),
             vms(2),
             a(3),
@@ -780,182 +790,182 @@ pub unsafe extern "C" fn SV_GameSystemCalls(args: *mut isize) -> isize {
             vms(11),
             vms(12)
         ) as isize,
-        BOTLIB_AI_CHAT_LENGTH => bl!(be().ai.BotChatLength, a(1)) as isize,
+        BOTLIB_AI_CHAT_LENGTH => bl!(BotChatLength, a(1)) as isize,
         BOTLIB_AI_ENTER_CHAT => {
-            bl!(be().ai.BotEnterChat, a(1), a(2), a(3));
+            bl!(BotEnterChat, a(1), a(2), a(3));
             0
         }
         BOTLIB_AI_GET_CHAT_MESSAGE => {
-            bl!(be().ai.BotGetChatMessage, a(1), vma(2), cnt(2, 3, 1));
+            bl!(BotGetChatMessage, a(1), vma(2), cnt(2, 3, 1));
             0
         }
-        BOTLIB_AI_STRING_CONTAINS => bl!(be().ai.StringContains, vms(1), vms(2), a(3)) as isize,
-        BOTLIB_AI_FIND_MATCH => bl!(be().ai.BotFindMatch, vms(1), out(2, BOT_MATCH), a(3)) as isize,
+        BOTLIB_AI_STRING_CONTAINS => bl!(StringContains, vms(1), vms(2), a(3)) as isize,
+        BOTLIB_AI_FIND_MATCH => bl!(BotFindMatch, vms(1), out(2, BOT_MATCH), a(3)) as isize,
         BOTLIB_AI_MATCH_VARIABLE => {
-            bl!(be().ai.BotMatchVariable, vma(1), a(2), vma(3), cnt(3, 4, 1));
+            bl!(BotMatchVariable, vma(1), a(2), vma(3), cnt(3, 4, 1));
             0
         }
         BOTLIB_AI_UNIFY_WHITE_SPACES => {
-            bl!(be().ai.UnifyWhiteSpaces, vms(1));
+            bl!(UnifyWhiteSpaces, vms(1));
             0
         }
         BOTLIB_AI_REPLACE_SYNONYMS => {
             replace_synonyms(args);
             0
         }
-        BOTLIB_AI_LOAD_CHAT_FILE => bl!(be().ai.BotLoadChatFile, a(1), vms(2), vms(3)) as isize,
+        BOTLIB_AI_LOAD_CHAT_FILE => bl!(BotLoadChatFile, a(1), vms(2), vms(3)) as isize,
         BOTLIB_AI_SET_CHAT_GENDER => {
-            bl!(be().ai.BotSetChatGender, a(1), a(2));
+            bl!(BotSetChatGender, a(1), a(2));
             0
         }
         BOTLIB_AI_SET_CHAT_NAME => {
-            bl!(be().ai.BotSetChatName, a(1), vms(2), a(3));
+            bl!(BotSetChatName, a(1), vms(2), a(3));
             0
         }
 
         BOTLIB_AI_RESET_GOAL_STATE => {
-            bl!(be().ai.BotResetGoalState, a(1));
+            bl!(BotResetGoalState, a(1));
             0
         }
         BOTLIB_AI_RESET_AVOID_GOALS => {
-            bl!(be().ai.BotResetAvoidGoals, a(1));
+            bl!(BotResetAvoidGoals, a(1));
             0
         }
         BOTLIB_AI_REMOVE_FROM_AVOID_GOALS => {
-            bl!(be().ai.BotRemoveFromAvoidGoals, a(1), a(2));
+            bl!(BotRemoveFromAvoidGoals, a(1), a(2));
             0
         }
         BOTLIB_AI_PUSH_GOAL => {
-            bl!(be().ai.BotPushGoal, a(1), vma(2));
+            bl!(BotPushGoal, a(1), vma(2));
             0
         }
         BOTLIB_AI_POP_GOAL => {
-            bl!(be().ai.BotPopGoal, a(1));
+            bl!(BotPopGoal, a(1));
             0
         }
         BOTLIB_AI_EMPTY_GOAL_STACK => {
-            bl!(be().ai.BotEmptyGoalStack, a(1));
+            bl!(BotEmptyGoalStack, a(1));
             0
         }
         BOTLIB_AI_DUMP_AVOID_GOALS => {
-            bl!(be().ai.BotDumpAvoidGoals, a(1));
+            bl!(BotDumpAvoidGoals, a(1));
             0
         }
         BOTLIB_AI_DUMP_GOAL_STACK => {
-            bl!(be().ai.BotDumpGoalStack, a(1));
+            bl!(BotDumpGoalStack, a(1));
             0
         }
         BOTLIB_AI_GOAL_NAME => {
-            bl!(be().ai.BotGoalName, a(1), vma(2), cnt(2, 3, 1));
+            bl!(BotGoalName, a(1), vma(2), cnt(2, 3, 1));
             0
         }
-        BOTLIB_AI_GET_TOP_GOAL => bl!(be().ai.BotGetTopGoal, a(1), out(2, BOT_GOAL)) as isize,
-        BOTLIB_AI_GET_SECOND_GOAL => bl!(be().ai.BotGetSecondGoal, a(1), out(2, BOT_GOAL)) as isize,
-        BOTLIB_AI_CHOOSE_LTG_ITEM => bl!(be().ai.BotChooseLTGItem, a(1), vma(2), vma(3), a(4)) as isize,
+        BOTLIB_AI_GET_TOP_GOAL => bl!(BotGetTopGoal, a(1), out(2, BOT_GOAL)) as isize,
+        BOTLIB_AI_GET_SECOND_GOAL => bl!(BotGetSecondGoal, a(1), out(2, BOT_GOAL)) as isize,
+        BOTLIB_AI_CHOOSE_LTG_ITEM => bl!(BotChooseLTGItem, a(1), vma(2), vma(3), a(4)) as isize,
         BOTLIB_AI_CHOOSE_NBG_ITEM => {
-            bl!(be().ai.BotChooseNBGItem, a(1), vma(2), vma(3), a(4), vma(5), vmf_(6)) as isize
+            bl!(BotChooseNBGItem, a(1), vma(2), vma(3), a(4), vma(5), vmf_(6)) as isize
         }
-        BOTLIB_AI_TOUCHING_GOAL => bl!(be().ai.BotTouchingGoal, vma(1), vma(2)) as isize,
+        BOTLIB_AI_TOUCHING_GOAL => bl!(BotTouchingGoal, vma(1), vma(2)) as isize,
         BOTLIB_AI_ITEM_GOAL_IN_VIS_BUT_NOT_VISIBLE => {
-            bl!(be().ai.BotItemGoalInVisButNotVisible, a(1), vma(2), vma(3), vma(4)) as isize
+            bl!(BotItemGoalInVisButNotVisible, a(1), vma(2), vma(3), vma(4)) as isize
         }
-        BOTLIB_AI_GET_LEVEL_ITEM_GOAL => bl!(be().ai.BotGetLevelItemGoal, a(1), vms(2), out(3, BOT_GOAL)) as isize,
-        BOTLIB_AI_GET_NEXT_CAMP_SPOT_GOAL => bl!(be().ai.BotGetNextCampSpotGoal, a(1), out(2, BOT_GOAL)) as isize,
-        BOTLIB_AI_GET_MAP_LOCATION_GOAL => bl!(be().ai.BotGetMapLocationGoal, vms(1), out(2, BOT_GOAL)) as isize,
-        BOTLIB_AI_AVOID_GOAL_TIME => FloatAsInt(bl!(be().ai.BotAvoidGoalTime, a(1), a(2))) as isize,
+        BOTLIB_AI_GET_LEVEL_ITEM_GOAL => bl!(BotGetLevelItemGoal, a(1), vms(2), out(3, BOT_GOAL)) as isize,
+        BOTLIB_AI_GET_NEXT_CAMP_SPOT_GOAL => bl!(BotGetNextCampSpotGoal, a(1), out(2, BOT_GOAL)) as isize,
+        BOTLIB_AI_GET_MAP_LOCATION_GOAL => bl!(BotGetMapLocationGoal, vms(1), out(2, BOT_GOAL)) as isize,
+        BOTLIB_AI_AVOID_GOAL_TIME => FloatAsInt(bl!(BotAvoidGoalTime, a(1), a(2))) as isize,
         BOTLIB_AI_SET_AVOID_GOAL_TIME => {
-            bl!(be().ai.BotSetAvoidGoalTime, a(1), a(2), vmf_(3));
+            bl!(BotSetAvoidGoalTime, a(1), a(2), vmf_(3));
             0
         }
         BOTLIB_AI_INIT_LEVEL_ITEMS => {
-            bl!(be().ai.BotInitLevelItems);
+            bl!(BotInitLevelItems);
             0
         }
         BOTLIB_AI_UPDATE_ENTITY_ITEMS => {
-            bl!(be().ai.BotUpdateEntityItems);
+            bl!(BotUpdateEntityItems);
             0
         }
-        BOTLIB_AI_LOAD_ITEM_WEIGHTS => bl!(be().ai.BotLoadItemWeights, a(1), vms(2)) as isize,
+        BOTLIB_AI_LOAD_ITEM_WEIGHTS => bl!(BotLoadItemWeights, a(1), vms(2)) as isize,
         BOTLIB_AI_FREE_ITEM_WEIGHTS => {
-            bl!(be().ai.BotFreeItemWeights, a(1));
+            bl!(BotFreeItemWeights, a(1));
             0
         }
         BOTLIB_AI_INTERBREED_GOAL_FUZZY_LOGIC => {
-            bl!(be().ai.BotInterbreedGoalFuzzyLogic, a(1), a(2), a(3));
+            bl!(BotInterbreedGoalFuzzyLogic, a(1), a(2), a(3));
             0
         }
         BOTLIB_AI_SAVE_GOAL_FUZZY_LOGIC => {
-            bl!(be().ai.BotSaveGoalFuzzyLogic, a(1), vms(2));
+            bl!(BotSaveGoalFuzzyLogic, a(1), vms(2));
             0
         }
         BOTLIB_AI_MUTATE_GOAL_FUZZY_LOGIC => {
-            bl!(be().ai.BotMutateGoalFuzzyLogic, a(1), vmf_(2));
+            bl!(BotMutateGoalFuzzyLogic, a(1), vmf_(2));
             0
         }
-        BOTLIB_AI_ALLOC_GOAL_STATE => bl!(be().ai.BotAllocGoalState, a(1)) as isize,
+        BOTLIB_AI_ALLOC_GOAL_STATE => bl!(BotAllocGoalState, a(1)) as isize,
         BOTLIB_AI_FREE_GOAL_STATE => {
-            bl!(be().ai.BotFreeGoalState, a(1));
+            bl!(BotFreeGoalState, a(1));
             0
         }
 
         BOTLIB_AI_RESET_MOVE_STATE => {
-            bl!(be().ai.BotResetMoveState, a(1));
+            bl!(BotResetMoveState, a(1));
             0
         }
         BOTLIB_AI_ADD_AVOID_SPOT => {
-            bl!(be().ai.BotAddAvoidSpot, a(1), vma(2), vmf_(3), a(4));
+            bl!(BotAddAvoidSpot, a(1), vma(2), vmf_(3), a(4));
             0
         }
         BOTLIB_AI_MOVE_TO_GOAL => {
-            bl!(be().ai.BotMoveToGoal, out(1, BOT_MOVERESULT), a(2), vma(3), a(4));
+            bl!(BotMoveToGoal, out(1, BOT_MOVERESULT), a(2), vma(3), a(4));
             0
         }
-        BOTLIB_AI_MOVE_IN_DIRECTION => bl!(be().ai.BotMoveInDirection, a(1), vma(2), vmf_(3), a(4)) as isize,
+        BOTLIB_AI_MOVE_IN_DIRECTION => bl!(BotMoveInDirection, a(1), vma(2), vmf_(3), a(4)) as isize,
         BOTLIB_AI_RESET_AVOID_REACH => {
-            bl!(be().ai.BotResetAvoidReach, a(1));
+            bl!(BotResetAvoidReach, a(1));
             0
         }
         BOTLIB_AI_RESET_LAST_AVOID_REACH => {
-            bl!(be().ai.BotResetLastAvoidReach, a(1));
+            bl!(BotResetLastAvoidReach, a(1));
             0
         }
-        BOTLIB_AI_REACHABILITY_AREA => bl!(be().ai.BotReachabilityArea, vma(1), a(2)) as isize,
+        BOTLIB_AI_REACHABILITY_AREA => bl!(BotReachabilityArea, vma(1), a(2)) as isize,
         BOTLIB_AI_MOVEMENT_VIEW_TARGET => {
-            bl!(be().ai.BotMovementViewTarget, a(1), vma(2), a(3), vmf_(4), out(5, VEC3)) as isize
+            bl!(BotMovementViewTarget, a(1), vma(2), a(3), vmf_(4), out(5, VEC3)) as isize
         }
         BOTLIB_AI_PREDICT_VISIBLE_POSITION => {
-            bl!(be().ai.BotPredictVisiblePosition, vma(1), a(2), vma(3), a(4), out(5, VEC3)) as isize
+            bl!(BotPredictVisiblePosition, vma(1), a(2), vma(3), a(4), out(5, VEC3)) as isize
         }
-        BOTLIB_AI_ALLOC_MOVE_STATE => bl!(be().ai.BotAllocMoveState) as isize,
+        BOTLIB_AI_ALLOC_MOVE_STATE => bl!(BotAllocMoveState) as isize,
         BOTLIB_AI_FREE_MOVE_STATE => {
-            bl!(be().ai.BotFreeMoveState, a(1));
+            bl!(BotFreeMoveState, a(1));
             0
         }
         BOTLIB_AI_INIT_MOVE_STATE => {
-            bl!(be().ai.BotInitMoveState, a(1), vma(2));
+            bl!(BotInitMoveState, a(1), vma(2));
             0
         }
 
-        BOTLIB_AI_CHOOSE_BEST_FIGHT_WEAPON => bl!(be().ai.BotChooseBestFightWeapon, a(1), vma(2)) as isize,
+        BOTLIB_AI_CHOOSE_BEST_FIGHT_WEAPON => bl!(BotChooseBestFightWeapon, a(1), vma(2)) as isize,
         BOTLIB_AI_GET_WEAPON_INFO => {
-            bl!(be().ai.BotGetWeaponInfo, a(1), a(2), out(3, WEAPONINFO));
+            bl!(BotGetWeaponInfo, a(1), a(2), out(3, WEAPONINFO));
             0
         }
-        BOTLIB_AI_LOAD_WEAPON_WEIGHTS => bl!(be().ai.BotLoadWeaponWeights, a(1), vms(2)) as isize,
-        BOTLIB_AI_ALLOC_WEAPON_STATE => bl!(be().ai.BotAllocWeaponState) as isize,
+        BOTLIB_AI_LOAD_WEAPON_WEIGHTS => bl!(BotLoadWeaponWeights, a(1), vms(2)) as isize,
+        BOTLIB_AI_ALLOC_WEAPON_STATE => bl!(BotAllocWeaponState) as isize,
         BOTLIB_AI_FREE_WEAPON_STATE => {
-            bl!(be().ai.BotFreeWeaponState, a(1));
+            bl!(BotFreeWeaponState, a(1));
             0
         }
         BOTLIB_AI_RESET_WEAPON_STATE => {
-            bl!(be().ai.BotResetWeaponState, a(1));
+            bl!(BotResetWeaponState, a(1));
             0
         }
 
         BOTLIB_AI_GENETIC_PARENTS_AND_CHILD_SELECTION => {
             // the ranks are read only for up to 256 bots
             let ranks = out(2, len(1).min(256) * INT);
-            bl!(be().ai.GeneticParentsAndChildSelection, a(1), ranks, out(3, INT), out(4, INT), out(5, INT)) as isize
+            bl!(GeneticParentsAndChildSelection, a(1), ranks, out(3, INT), out(4, INT), out(5, INT)) as isize
         }
 
         TRAP_MEMSET => {

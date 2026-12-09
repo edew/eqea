@@ -153,7 +153,8 @@ fn replace_synonyms_is_cut_at_the_end() {
     let mut export: Box<botlib_export_t> = Box::new(unsafe { std::mem::zeroed() });
     export.ai.BotReplaceSynonyms = Some(grow_synonyms);
     let old = unsafe { q3sv::sv_game::botlib_export };
-    unsafe { q3sv::sv_game::botlib_export = &mut *export };
+    let export: &'static q3botlib::c_abi::CBotLib = Box::leak(Box::new(q3botlib::c_abi::CBotLib(Box::leak(export))));
+    unsafe { q3sv::sv_game::botlib_export = Some(export) };
     s.put(SEG - 8, b"hi\0");
     let (e, _) = call(&[BOTLIB_AI_REPLACE_SYNONYMS as isize, END, 1]);
     assert!(!e);

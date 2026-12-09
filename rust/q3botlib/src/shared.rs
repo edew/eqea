@@ -1,4 +1,4 @@
-//! What every botlib module shares: the import table and globals of
+//! What every botlib module shares: the imports and globals of
 //! be_interface.c, the engine's q_shared.c routines (q3shared), libc, and
 //! the q_shared.h macros the C uses inline.
 //!
@@ -106,12 +106,13 @@ macro_rules! Log_Write {
     }};
 }
 
-/// `botimport.Print(type, fmt, ...)`
-#[macro_export]
+/// `botimport.Print(type, fmt, ...)`: formatted here, into the 2048 bytes
+/// sv_bot.c's BotImport_Print formats into (cut at 2047), and printed.
 macro_rules! bprint {
-    ($t:expr, $fmt:literal $(, $a:expr)* $(,)?) => {
-        ($crate::shared::botimport.Print.unwrap())($t as std::ffi::c_int, $crate::cs!($fmt) $(, $a)*)
-    };
+    ($t:expr, $fmt:literal $(, $a:expr)* $(,)?) => {{
+        let text = cformat!(2048, $crate::cs!($fmt) $(, $a)*);
+        $crate::shared::botimport().Print($t as std::ffi::c_int, std::ffi::CStr::from_ptr(text.as_ptr()))
+    }};
 }
 
 /// `char` comparisons as the C does them (signed)
@@ -160,14 +161,6 @@ pub(crate) fn c_dtoul(d: f64) -> u64 {
     } else {
         c_dtol(d) as u64
     }
-}
-
-pub const ERR_FATAL: c_int = 0;
-
-extern "C" {
-    /// common.c's (does not return)
-    #[link_name = "Com_Error"]
-    pub(crate) fn com_error(level: c_int, fmt: *const c_char, ...) -> !;
 }
 
 /// (long)f as x86-64 converts it (cvttss2si): NaN and out of range give

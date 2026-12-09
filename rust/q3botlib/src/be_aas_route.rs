@@ -659,7 +659,7 @@ pub(crate) unsafe fn AAS_WriteRouteCache() {
     }
     // open the file for writing
     Com_sprintf(filename.as_mut_ptr(), MAX_QPATH as c_int, c"maps/%s.rcd".as_ptr(), aasworld.mapname.as_ptr());
-    (botimport.FS_FOpenFile.unwrap())(filename.as_ptr(), &mut fp, FS_WRITE);
+    botimport().FS_FOpenFile(filename.as_ptr(), &mut fp, FS_WRITE);
     if fp == 0 {
         AAS_Error!(c"Unable to open file: %s\n".as_ptr(), filename.as_ptr());
         return;
@@ -680,7 +680,7 @@ pub(crate) unsafe fn AAS_WriteRouteCache() {
     routecacheheader.numportalcache = numportalcache;
     routecacheheader.numareacache = numareacache;
     //write the header
-    (botimport.FS_Write.unwrap())(
+    botimport().FS_Write(
         &routecacheheader as *const routecacheheader_t as *const c_void,
         size_of::<routecacheheader_t>() as c_int,
         fp,
@@ -691,7 +691,7 @@ pub(crate) unsafe fn AAS_WriteRouteCache() {
     for i in 0..aasworld.numareas {
         let mut cache = *portalcache(i);
         while !cache.is_null() {
-            (botimport.FS_Write.unwrap())(cache as *const c_void, (*cache).size, fp);
+            botimport().FS_Write(cache as *const c_void, (*cache).size, fp);
             totalsize = totalsize.wrapping_add((*cache).size);
             cache = (*cache).next;
         }
@@ -701,14 +701,14 @@ pub(crate) unsafe fn AAS_WriteRouteCache() {
         for j in 0..(*cluster).numareas {
             let mut cache = *clustercache(i, j);
             while !cache.is_null() {
-                (botimport.FS_Write.unwrap())(cache as *const c_void, (*cache).size, fp);
+                botimport().FS_Write(cache as *const c_void, (*cache).size, fp);
                 totalsize = totalsize.wrapping_add((*cache).size);
                 cache = (*cache).next;
             }
         }
     }
     //
-    (botimport.FS_FCloseFile.unwrap())(fp);
+    botimport().FS_FCloseFile(fp);
     bprint!(PRT_MESSAGE, "\nroute cache written to %s\n", filename.as_ptr());
     bprint!(PRT_MESSAGE, "written %d bytes of routing cache\n", totalsize);
 }

@@ -14,7 +14,7 @@ const ACTION_JUMPEDLASTFRAME: c_int = 128;
 pub(crate) static mut botinputs: *mut bot_input_t = null_mut();
 
 unsafe fn command(client: c_int, cmd: *mut c_char) {
-    (botimport.BotClientCommand.unwrap())(client, cmd);
+    botimport().BotClientCommand(client, cmd);
 }
 
 pub(crate) unsafe extern "C" fn EA_Say(client: c_int, str_: *mut c_char) {

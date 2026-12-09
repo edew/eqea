@@ -2,10 +2,11 @@
 //! module, under the C's names. What the engine calls by name (qcommon's and
 //! q3cl's link-time declarations: `SV_Init`, `SV_Frame`, `SV_PacketEvent`,
 //! `SV_Shutdown`, `SV_ShutdownGameProgs`, `SV_GameCommand`,
-//! `BotDrawDebugPolygons`, `botlib_export`) is `#[no_mangle]`; functions
-//! the engine, the VM or the botlib hold as C function pointers (commands,
-//! the game's system calls, the botlib imports) are `extern "C"`; the rest
-//! is Rust. Items the tests call are `pub`, the others `pub(crate)`.
+//! `BotDrawDebugPolygons`, and q3cl's `botlib_export`) is `#[no_mangle]`;
+//! functions the engine or the VM hold as C function pointers (commands,
+//! the game's system calls) are `extern "C"`; the rest is Rust. The botlib
+//! is q3botlib's Rust interface: sv_bot.rs implements its imports. Items
+//! the tests call are `pub`, the others `pub(crate)`.
 //!
 //! The structs and constants the server shares with the engine, the game
 //! modules and the botlib (server.h, g_public.h, botlib.h ...) are

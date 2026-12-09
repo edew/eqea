@@ -19,12 +19,12 @@ pub(crate) static mut numdebuglines: c_int = 0;
 pub(crate) unsafe fn AAS_DebugLine(start: *mut f32, end: *mut f32, color: c_int) {
     for line in 0..MAX_DEBUGLINES {
         if debuglines[line] == 0 {
-            debuglines[line] = (botimport.DebugLineCreate.unwrap())();
+            debuglines[line] = botimport().DebugLineCreate();
             debuglinevisible[line] = qfalse;
             numdebuglines = numdebuglines.wrapping_add(1);
         }
         if debuglinevisible[line] == 0 {
-            (botimport.DebugLineShow.unwrap())(debuglines[line], start, end, color);
+            botimport().DebugLineShow(debuglines[line], start, end, color);
             debuglinevisible[line] = qtrue;
             return;
         }
@@ -32,7 +32,7 @@ pub(crate) unsafe fn AAS_DebugLine(start: *mut f32, end: *mut f32, color: c_int)
 }
 
 pub(crate) unsafe fn AAS_PermanentLine(start: *mut f32, end: *mut f32, color: c_int) {
-    let line = (botimport.DebugLineCreate.unwrap())();
-    (botimport.DebugLineShow.unwrap())(line, start, end, color);
+    let line = botimport().DebugLineCreate();
+    botimport().DebugLineShow(line, start, end, color);
 }
 

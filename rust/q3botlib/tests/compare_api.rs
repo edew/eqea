@@ -19,12 +19,18 @@ mod common;
 use std::ffi::{c_char, c_int, c_void, CString};
 
 use common::*;
+use q3botlib::be_interface::BotLib;
+use q3botlib::c_abi::{CBotLib, CImport};
 use q3botlib::types::*;
 use q3ref_botlib as cref;
 
+/// `e->path(args)` of the C's export table, as the `BotLib` method
 macro_rules! call {
-    ($e:expr, $($path:ident).+ ( $($a:expr),* )) => {
-        ((*$e).$($path).+.unwrap())($($a),*)
+    ($e:expr, $sub:ident . $f:ident ( $($a:expr),* )) => {
+        $e.$f($($a),*)
+    };
+    ($e:expr, $f:ident ( $($a:expr),* )) => {
+        $e.$f($($a),*)
     };
 }
 
@@ -184,7 +190,7 @@ unsafe fn twin_first_item() {
 /// Links the items as entities 100... for this frame (the frame start
 /// invalidates every entity), and lets the goal AI match them to its level
 /// items, as the game does every frame.
-unsafe fn update_items(e: *mut botlib_export_t, items: &[([f32; 3], c_int)]) {
+unsafe fn update_items(e: &dyn BotLib, items: &[([f32; 3], c_int)]) {
     for (i, (o, m)) in items.iter().enumerate() {
         let mut st: bot_entitystate_t = std::mem::zeroed();
         st.type_ = 2; // ET_ITEM
@@ -364,7 +370,10 @@ fn bsp_entities(bsp: &[u8]) -> Vec<u8> {
     e
 }
 
-unsafe fn export(port: bool) -> *mut botlib_export_t {
+/// One side's botlib, both behind the Rust interface: the port's with the
+/// test imports through the C-table adapter, the C's export table through
+/// the other.
+unsafe fn export(port: bool) -> &'static dyn BotLib {
     let mut imp: botlib_import_t = std::mem::zeroed();
     cref::bt_default_import(&mut imp as *mut _ as *mut c_void);
     imp.BSPEntityData = Some(entity_data);
@@ -374,13 +383,14 @@ unsafe fn export(port: bool) -> *mut botlib_export_t {
         imp.inPVS = Some(world::in_pvs);
         imp.BSPModelMinsMaxsOrigin = Some(world::model_mins_maxs_origin);
     }
-    let e = if port {
-        q3botlib::be_interface::GetBotLibAPI(BOTLIB_API_VERSION, &mut imp)
+    if port {
+        let imp: &'static CImport = Box::leak(Box::new(CImport(imp)));
+        q3botlib::be_interface::GetBotLibAPI(BOTLIB_API_VERSION, imp).expect("GetBotLibAPI")
     } else {
-        cref::ref_GetBotLibAPI(BOTLIB_API_VERSION, &mut imp as *mut _ as *mut c_void) as *mut botlib_export_t
-    };
-    assert!(!e.is_null());
-    e
+        let e = cref::ref_GetBotLibAPI(BOTLIB_API_VERSION, &mut imp as *mut _ as *mut c_void) as *mut botlib_export_t;
+        assert!(!e.is_null());
+        Box::leak(Box::new(CBotLib(e)))
+    }
 }
 
 unsafe fn aasworld(port: bool) -> *mut aas_t {
@@ -885,7 +895,7 @@ fn recompute() {
 /// layout). Now there is no route to such an area. Checked on both
 /// libraries: the route is 0, and every cache filed under cluster 1 is
 /// cluster 1's.
-unsafe fn unclustered_goal(r: &mut Run, port: bool, e: *mut botlib_export_t) {
+unsafe fn unclustered_goal(r: &mut Run, port: bool, e: &dyn BotLib) {
     let w = aasworld(port);
     let cluster = |a: c_int| (*(*w).areasettings.add(a as usize)).cluster;
     let unclustered: Vec<c_int> = (1..(*w).numareas).filter(|&a| cluster(a) == 0).collect();

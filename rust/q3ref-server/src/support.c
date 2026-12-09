@@ -11,10 +11,11 @@
    - Errors: Com_Error (qcommon's) ends in CL_FlushMemory for ERR_DROP and in
      Sys_Error for ERR_FATAL; both call the test's sup_on_error hook, which
      longjmps back to the test (qcommon::abortframe).
-   - The botlib: GetBotLibAPI (the Rust server's) and ref_GetBotLibAPI (the
-     C server's, through rename.h) keep a copy of the import table they are
-     given and return a fake export table whose every function logs its
-     slot and arguments (fakebot.h) and returns a fixed value.
+   - The botlib: ref_GetBotLibAPI (the C server's GetBotLibAPI, through
+     rename.h) keeps a copy of the import table it is given and returns a
+     fake export table whose every function logs its slot and arguments
+     (fakebot.h) and returns a fixed value. The Rust server gets the same
+     table behind q3botlib's Rust interface (the test sets it up).
    - The game module: a vmMain (fake_vmMain) that logs each call, locates
      its entities (sup_gentities, sup_gameclients) on GAME_INIT through the
      syscall it was given, and answers GAME_CLIENT_CONNECT and
@@ -444,9 +445,8 @@ void Com_Memset( void *dest, const int val, const size_t count ) {
 
 #include "fakebot.h"
 
-botlib_import_t sup_import_rust, sup_import_c;
-int sup_import_rust_set, sup_import_c_set;
-int sup_botlib_version;
+botlib_import_t sup_import_c;
+int sup_import_c_set;
 static botlib_export_t fake_export;
 botlib_export_t *sup_fake_export = &fake_export;
 
@@ -502,14 +502,6 @@ static void fake_export_init( void ) {
 	*(void **)&fake_export.path = sig[0] == 'f' ? (void *)fake_f_##n : (void *)fake_i_##n;
 	FAKEBOT_TABLE
 #undef X
-}
-
-botlib_export_t *GetBotLibAPI( int apiVersion, botlib_import_t *import ) {
-	sup_printf( "[GetBotLibAPI %d rust]\n", apiVersion );
-	fake_export_init();
-	sup_import_rust = *import;
-	sup_import_rust_set = 1;
-	return sup_fake_export;
 }
 
 botlib_export_t *ref_GetBotLibAPI( int apiVersion, botlib_import_t *import ) {

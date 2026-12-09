@@ -12,7 +12,7 @@ build = "build.rs"
 [dev-dependencies]
 q3ui = { path = "../q3ui" }
 q3ui-mp = { path = "../q3ui-mp" }
-q3botlib = { path = "../q3botlib" }
+q3botlib = { path = "../q3botlib", features = ["c-abi"] }
 qcommon = { path = "../qcommon", features = ["test-hooks"] }
 q3ref = { path = "../q3ref" }
 q3testkit = { path = "../q3testkit" }

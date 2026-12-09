@@ -57,9 +57,7 @@ extern "C" {
     pub fn sup_set_game_syscall(syscall: *mut c_void);
 
     // the botlib
-    pub static mut sup_import_rust: [u8; 0];
     pub static mut sup_import_c: [u8; 0];
-    pub static mut sup_import_rust_set: c_int;
     pub static mut sup_import_c_set: c_int;
     pub static mut sup_fake_export: *mut c_void;
     pub fn sup_fake_export_init();

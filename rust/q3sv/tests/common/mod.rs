@@ -304,6 +304,10 @@ unsafe fn init() {
     // registered twice: register_commands puts the side's in)
     ref_SV_Init();
     q3sv::sv_init::SV_Init();
+    // the port's botlib: the C server's fake table (support.c), behind
+    // q3botlib's Rust interface
+    q3sv::sv_game::botlib_export =
+        Some(Box::leak(Box::new(q3botlib::c_abi::CBotLib(sup_fake_export as *const botlib_export_t))));
     q3ref_server::take_output();
 }
 

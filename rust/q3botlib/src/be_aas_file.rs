@@ -80,10 +80,10 @@ pub(crate) unsafe fn AAS_LoadAASLump(
     //seek to the data
     if offset != *lastoffset {
         bprint!(PRT_WARNING, "AAS file not sequentially read\n");
-        if (botimport.FS_Seek.unwrap())(fp, offset as _, FS_SEEK_SET) != 0 {
+        if botimport().FS_Seek(fp, offset as _, FS_SEEK_SET) != 0 {
             AAS_Error!(c"can't seek to aas lump\n".as_ptr());
             AAS_DumpAASData();
-            (botimport.FS_FCloseFile.unwrap())(fp);
+            botimport().FS_FCloseFile(fp);
             return null_mut();
         }
     }
@@ -91,7 +91,7 @@ pub(crate) unsafe fn AAS_LoadAASLump(
     let buf = GetClearedHunkMemory(length.wrapping_add(1) as i64 as _) as *mut c_char;
     //read the data
     if length != 0 {
-        (botimport.FS_Read.unwrap())(buf as *mut c_void, length, fp);
+        botimport().FS_Read(buf as *mut c_void, length, fp);
         *lastoffset = (*lastoffset).wrapping_add(length);
     }
     buf
@@ -118,25 +118,25 @@ pub(crate) unsafe fn AAS_LoadAASFile(filename: *mut c_char) -> c_int {
     //dump current loaded aas file
     AAS_DumpAASData();
     //open the file
-    (botimport.FS_FOpenFile.unwrap())(filename, &mut fp, FS_READ);
+    botimport().FS_FOpenFile(filename, &mut fp, FS_READ);
     if fp == 0 {
         AAS_Error!(c"can't open %s\n".as_ptr(), filename);
         return BLERR_CANNOTOPENAASFILE;
     }
     //read the header
-    (botimport.FS_Read.unwrap())(&mut header as *mut _ as *mut c_void, size_of::<aas_header_t>() as c_int, fp);
+    botimport().FS_Read(&mut header as *mut _ as *mut c_void, size_of::<aas_header_t>() as c_int, fp);
     let mut lastoffset = size_of::<aas_header_t>() as c_int;
     //check header identification
     if header.ident != AASID {
         AAS_Error!(c"%s is not an AAS file\n".as_ptr(), filename);
-        (botimport.FS_FCloseFile.unwrap())(fp);
+        botimport().FS_FCloseFile(fp);
         return BLERR_WRONGAASFILEID;
     }
     //check the version
     //
     if header.version != AASVERSION_OLD && header.version != AASVERSION {
         AAS_Error!(c"aas file %s is version %i, not %i\n".as_ptr(), filename, header.version, AASVERSION);
-        (botimport.FS_FCloseFile.unwrap())(fp);
+        botimport().FS_FCloseFile(fp);
         return BLERR_WRONGAASFILEVERSION;
     }
     //
@@ -147,7 +147,7 @@ pub(crate) unsafe fn AAS_LoadAASFile(filename: *mut c_char) -> c_int {
     aasworld.bspchecksum = atoi(LibVarGetString(cs!("sv_mapChecksum")));
     if header.bspchecksum != aasworld.bspchecksum {
         AAS_Error!(c"aas file %s is out of date\n".as_ptr(), filename);
-        (botimport.FS_FCloseFile.unwrap())(fp);
+        botimport().FS_FCloseFile(fp);
         return BLERR_WRONGAASFILEVERSION;
     }
     //load the lumps:
@@ -196,7 +196,7 @@ pub(crate) unsafe fn AAS_LoadAASFile(filename: *mut c_char) -> c_int {
     //aas file is loaded
     aasworld.loaded = qtrue;
     //close the file
-    (botimport.FS_FCloseFile.unwrap())(fp);
+    botimport().FS_FCloseFile(fp);
     //
     BLERR_NOERROR
 }
@@ -216,7 +216,7 @@ pub(crate) unsafe fn AAS_WriteAASLump(
     lump.filelen = length;
 
     if length > 0 {
-        (botimport.FS_Write.unwrap())(data, length, fp);
+        botimport().FS_Write(data, length, fp);
     }
 
     AAS_WriteAASLump_offset = AAS_WriteAASLump_offset.wrapping_add(length);
@@ -237,13 +237,13 @@ pub(crate) unsafe fn AAS_WriteAASFile(filename: *mut c_char) -> qboolean {
     header.version = AASVERSION;
     header.bspchecksum = aasworld.bspchecksum;
     //open a new file
-    (botimport.FS_FOpenFile.unwrap())(filename, &mut fp, FS_WRITE);
+    botimport().FS_FOpenFile(filename, &mut fp, FS_WRITE);
     if fp == 0 {
         bprint!(PRT_ERROR, "error opening %s\n", filename);
         return qfalse as qboolean;
     }
     //write the header
-    (botimport.FS_Write.unwrap())(&header as *const _ as *const c_void, size_of::<aas_header_t>() as c_int, fp);
+    botimport().FS_Write(&header as *const _ as *const c_void, size_of::<aas_header_t>() as c_int, fp);
     AAS_WriteAASLump_offset = size_of::<aas_header_t>() as c_int;
     //add the data lumps to the file
     macro_rules! lump {
@@ -275,10 +275,10 @@ pub(crate) unsafe fn AAS_WriteAASFile(filename: *mut c_char) -> qboolean {
     lump!(AASLUMP_PORTALINDEX, portalindex, portalindexsize, aas_portalindex_t);
     lump!(AASLUMP_CLUSTERS, clusters, numclusters, aas_cluster_t);
     //rewrite the header with the added lumps
-    (botimport.FS_Seek.unwrap())(fp, 0, FS_SEEK_SET);
+    botimport().FS_Seek(fp, 0, FS_SEEK_SET);
     AAS_DData((&mut header as *mut aas_header_t as *mut c_uchar).add(8), (size_of::<aas_header_t>() - 8) as c_int);
-    (botimport.FS_Write.unwrap())(&header as *const _ as *const c_void, size_of::<aas_header_t>() as c_int, fp);
+    botimport().FS_Write(&header as *const _ as *const c_void, size_of::<aas_header_t>() as c_int, fp);
     //close the file
-    (botimport.FS_FCloseFile.unwrap())(fp);
+    botimport().FS_FCloseFile(fp);
     qtrue as qboolean
 }

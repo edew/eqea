@@ -9,11 +9,18 @@ publish = false
 [lib]
 path = "src/lib.rs"
 
+[features]
+# botlib.h's C tables over the Rust interface (src/c_abi.rs): for the
+# comparisons with id's C botlib and the lockstep test's shared object
+c-abi = []
+
 [dependencies]
 q3shared = { path = "../q3shared" }
 q3types = { path = "../q3types" }
 
 [dev-dependencies]
+# the tests drive both botlibs through the C tables' adapters
+q3botlib = { path = ".", features = ["c-abi"] }
 q3ref-botlib = { path = "../q3ref-botlib" }
 # the collision map for the tests' world (compare_api's `world`), and the
 # engine support qcommon's test binaries link

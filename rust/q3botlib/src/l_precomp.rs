@@ -140,7 +140,7 @@ pub(crate) fn PC_InitTokenHeap() {}
 pub(crate) unsafe fn PC_CopyToken(token: *mut token_t) -> *mut token_t {
     let t = GetMemory(size_of::<token_t>() as c_ulong) as *mut token_t;
     if t.is_null() {
-        crate::shared::com_error(ERR_FATAL, c"out of token space\n".as_ptr());
+        botimport().Error(c"out of token space\n");
     }
     *t = *token;
     (*t).next = null_mut();
