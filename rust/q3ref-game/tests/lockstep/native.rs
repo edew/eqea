@@ -28,34 +28,24 @@ fn rd<T: Copy>(b: &[u8], off: usize) -> T {
     unsafe { std::ptr::read_unaligned(b.as_ptr().add(off) as *const T) }
 }
 
-/// The last path component of a legacy-mangled Rust name
+#[test]
+fn demangle_v0() {
+    // a digit in the crate hash that reads as a length ending at the end
+    // (the land check's build: "Rust fn ltRtJku_6q3game4game9g_trigger...")
+    assert_eq!(demangle("_RNvNtNtCsx56ltRtJku_6q3game4game9g_trigger24trigger_teleporter_touch"), "trigger_teleporter_touch");
+    assert_eq!(demangle("_RNvNtCs1a2b3c_6q3game7ai_dmq315botai_waypoints.llvm.123"), "botai_waypoints");
+    assert_eq!(demangle("_ZN6q3game4game7g_mover12Blocked_Door17h0123456789abcdefE"), "Blocked_Door");
+    assert_eq!(demangle("g_entities"), "g_entities");
+}
+
+/// The last path component of a mangled Rust name: v0 parsed as such
+/// (`q3ref_game::plain`: a digit in the crate hash or at the end of an
+/// identifier is not taken for a length), or legacy
 /// (`_ZN6q3game4game7g_mover10Blocked_Door17h0123456789abcdefE` ->
 /// `Blocked_Door`); other names unchanged.
 pub fn demangle(name: &str) -> String {
-    // v0 mangling (`_RNvNtNtCs..._6q3game4game8g_target22target_location_linkup`):
-    // the name ends with its last identifier, `<len><ident>`
     if name.starts_with("_R") {
-        // LLVM's suffix on promoted local symbols
-        let name = name.split(".llvm.").next().unwrap();
-        let b = name.as_bytes();
-        // the leftmost length that ends exactly at the end; a digit before
-        // it can be the previous identifier's (`7ai_dmq315botai_waypoints`)
-        for i in 2..b.len() {
-            if !b[i].is_ascii_digit() || b[i] == b'0' {
-                continue;
-            }
-            let mut j = i;
-            let mut n = 0usize;
-            while j < b.len() && b[j].is_ascii_digit() {
-                n = n.saturating_mul(10).saturating_add((b[j] - b'0') as usize);
-                j += 1;
-            }
-            let start = if j < b.len() && b[j] == b'_' { j + 1 } else { j };
-            if n > 0 && start + n == b.len() {
-                return name[start..].to_string();
-            }
-        }
-        return name.to_string();
+        return q3ref_game::plain(name);
     }
     let Some(rest) = name.strip_prefix("_ZN") else { return name.to_string() };
     let b = rest.as_bytes();
