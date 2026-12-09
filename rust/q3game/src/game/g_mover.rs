@@ -44,7 +44,6 @@ G_TestEntityPosition
 
 ============
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_TestEntityPosition(ent: *mut gentity_t) -> *mut gentity_t {
     let mut tr: trace_t = core::mem::zeroed();
     let mask: c_int;
@@ -130,7 +129,6 @@ G_TryPushingEntity
 Returns qfalse if the move is blocked
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_TryPushingEntity(
     check: *mut gentity_t, pusher: *mut gentity_t, move_: *mut vec_t, amove: *mut vec_t,
 ) -> qboolean {
@@ -227,7 +225,6 @@ pub unsafe extern "C" fn G_TryPushingEntity(
 G_CheckProxMinePosition
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_CheckProxMinePosition(check: *mut gentity_t) -> qboolean {
     let mut start: vec3_t = [0.0; 3];
     let mut end: vec3_t = [0.0; 3];
@@ -252,7 +249,6 @@ pub unsafe extern "C" fn G_CheckProxMinePosition(check: *mut gentity_t) -> qbool
 G_TryPushingProxMine
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_TryPushingProxMine(
     check: *mut gentity_t, pusher: *mut gentity_t, move_: *mut vec_t, amove: *mut vec_t,
 ) -> qboolean {
@@ -611,7 +607,6 @@ All entities in a mover team will move from pos1 to pos2
 in the same amount of time
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn MatchTeam(teamLeader: *mut gentity_t, moverState: c_int, time: c_int) {
     let mut slave: *mut gentity_t;
 
@@ -645,7 +640,6 @@ pub unsafe extern "C" fn ReturnToPos1(ent: *mut gentity_t) {
 Reached_BinaryMover
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Reached_BinaryMover(ent: *mut gentity_t) {
     // stop the looping sound
     (*ent).s.loopSound = (*ent).soundLoop;

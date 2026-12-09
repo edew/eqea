@@ -28,7 +28,6 @@ damage values to that client for pain blends and kicks, and
 global pain sound events for all clients.
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn P_DamageFeedback(player: *mut gentity_t) {
     let client: *mut gclient_t;
     let mut count: f32;
@@ -88,7 +87,6 @@ P_WorldEffects
 Check for lava / slime contents and drowning
 =============
 */
-#[no_mangle]
 pub unsafe extern "C" fn P_WorldEffects(ent: *mut gentity_t) {
     let envirosuit: qboolean;
     let waterlevel: c_int;
@@ -168,7 +166,6 @@ pub unsafe extern "C" fn P_WorldEffects(ent: *mut gentity_t) {
 G_SetClientSound
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_SetClientSound(ent: *mut gentity_t) {
     #[cfg(missionpack)]
     {
@@ -191,7 +188,6 @@ pub unsafe extern "C" fn G_SetClientSound(ent: *mut gentity_t) {
 ClientImpacts
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn ClientImpacts(ent: *mut gentity_t, pm_: *mut pmove_t) {
     let mut i: c_int;
     let mut j: c_int;
@@ -238,7 +234,6 @@ Spectators will only interact with teleporters.
 */
 static range: vec3_t = [40.0, 40.0, 52.0];
 
-#[no_mangle]
 pub unsafe extern "C" fn G_TouchTriggers(ent: *mut gentity_t) {
     let mut i: c_int;
     let num: c_int;
@@ -323,7 +318,6 @@ pub unsafe extern "C" fn G_TouchTriggers(ent: *mut gentity_t) {
 SpectatorThink
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn SpectatorThink(ent: *mut gentity_t, ucmd: *mut usercmd_t) {
     let mut pm_: pmove_t;
     let client: *mut gclient_t;
@@ -368,7 +362,6 @@ ClientInactivityTimer
 Returns qfalse if the client is dropped
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn ClientInactivityTimer(client: *mut gclient_t) -> qboolean {
     if g_inactivity.integer == 0 {
         // give everyone some time, so if the operator sets g_inactivity during
@@ -405,7 +398,6 @@ ClientTimerActions
 Actions that happen once a second
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn ClientTimerActions(ent: *mut gentity_t, msec: c_int) {
     let client: *mut gclient_t;
     #[cfg(missionpack)]
@@ -534,7 +526,6 @@ pub unsafe extern "C" fn ClientTimerActions(ent: *mut gentity_t, msec: c_int) {
 ClientIntermissionThink
 ====================
 */
-#[no_mangle]
 pub unsafe extern "C" fn ClientIntermissionThink(client: *mut gclient_t) {
     (*client).ps.eFlags &= !EF_TALK;
     (*client).ps.eFlags &= !EF_FIRING;
@@ -558,7 +549,6 @@ Events will be passed on to the clients for presentation,
 but any server game effects are handled here
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn ClientEvents(ent: *mut gentity_t, mut oldEventSequence: c_int) {
     let mut i: c_int;
     let mut j: c_int;
@@ -753,7 +743,6 @@ unsafe fn StuckInOtherClient(ent: *mut gentity_t) -> c_int {
 SendPendingPredictableEvents
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn SendPendingPredictableEvents(ps: *mut playerState_t) {
     let t: *mut gentity_t;
     let event: c_int;
@@ -797,7 +786,6 @@ If "g_synchronousClients 1" is set, this will be called exactly
 once for each server frame, which makes for smooth demo recording.
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn ClientThink_real(ent: *mut gentity_t) {
     let client: *mut gclient_t;
     let mut pm_: pmove_t;
@@ -1088,7 +1076,6 @@ ClientThink
 A new command has arrived from the client
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn ClientThink(clientNum: c_int) {
     let ent: *mut gentity_t;
 
@@ -1104,7 +1091,6 @@ pub unsafe extern "C" fn ClientThink(clientNum: c_int) {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn G_RunClient(ent: *mut gentity_t) {
     if ((*ent).r.svFlags & SVF_BOT) == 0 && g_synchronousClients.integer == 0 {
         return;
@@ -1119,7 +1105,6 @@ SpectatorClientEndFrame
 
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn SpectatorClientEndFrame(ent: *mut gentity_t) {
     let cl: *mut gclient_t;
 
@@ -1171,7 +1156,6 @@ A fast client will have multiple ClientThink for each ClientEdFrame,
 while a slow client may have multiple ClientEndFrame between ClientThink.
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn ClientEndFrame(ent: *mut gentity_t) {
     let mut i: c_int;
     let _pers: *mut clientPersistant_t;

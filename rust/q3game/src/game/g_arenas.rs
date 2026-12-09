@@ -23,7 +23,6 @@ pub static mut podium3: *mut gentity_t = null_mut();
 UpdateTournamentInfo
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UpdateTournamentInfo() {
     let mut i: c_int;
     let mut player: *mut gentity_t;
@@ -379,7 +378,6 @@ unsafe fn SpawnPodium() -> *mut gentity_t {
 SpawnModelsOnVictoryPads
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn SpawnModelsOnVictoryPads() {
     let mut player: *mut gentity_t;
     let podium: *mut gentity_t;
@@ -434,7 +432,6 @@ pub unsafe extern "C" fn SpawnModelsOnVictoryPads() {
 Svcmd_AbortPodium_f
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn Svcmd_AbortPodium_f() {
     if g_gametype.integer != GT_SINGLE_PLAYER {
         return;

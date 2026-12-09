@@ -341,7 +341,6 @@ pub unsafe extern "C" fn Svcmd_RemoveIP_f() {
 Svcmd_EntityList_f
 ===================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Svcmd_EntityList_f() {
     let mut e: c_int;
     let mut check: *mut gentity_t;
@@ -380,7 +379,6 @@ pub unsafe extern "C" fn Svcmd_EntityList_f() {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ClientForString(s: *const c_char) -> *mut gclient_t {
     let mut cl: *mut gclient_t;
     let mut i: c_int;
@@ -428,7 +426,6 @@ Svcmd_ForceTeam_f
 forceteam <player> <team>
 ===================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Svcmd_ForceTeam_f() {
     let cl: *mut gclient_t;
     let mut str = [0 as c_char; MAX_TOKEN_CHARS as usize];
@@ -454,7 +451,6 @@ ConsoleCommand
 
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn ConsoleCommand() -> qboolean {
     let mut cmd = [0 as c_char; MAX_TOKEN_CHARS as usize];
 

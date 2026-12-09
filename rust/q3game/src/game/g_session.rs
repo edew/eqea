@@ -96,7 +96,6 @@ G_InitSessionData
 Called on a first-time connect
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_InitSessionData(client: *mut gclient_t, userinfo: *mut c_char) {
     let sess: *mut clientSession_t;
     let value: *const c_char;
@@ -173,7 +172,6 @@ G_WriteSessionData
 
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_WriteSessionData() {
     let mut i: c_int;
 

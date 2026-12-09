@@ -37,10 +37,8 @@ struct botSpawnQueue_t {
 static mut botSpawnQueue: [botSpawnQueue_t; BOT_SPAWN_QUEUE_DEPTH] =
     [botSpawnQueue_t { clientNum: 0, spawnTime: 0 }; BOT_SPAWN_QUEUE_DEPTH];
 
-#[no_mangle]
 pub static mut bot_minplayers: vmCvar_t = unsafe { core::mem::zeroed() };
 
-#[no_mangle]
 pub unsafe extern "C" fn trap_Cvar_VariableValue(var_name: *const c_char) -> f32 {
     let mut buf = [0 as c_char; 128];
 
@@ -236,7 +234,6 @@ unsafe fn PlayerIntroSound(modelAndSkin: *const c_char) {
 G_AddRandomBot
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_AddRandomBot(team: c_int) {
     let mut i: c_int;
     let mut n: c_int;
@@ -332,7 +329,6 @@ pub unsafe extern "C" fn G_AddRandomBot(team: c_int) {
 G_RemoveRandomBot
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_RemoveRandomBot(team: c_int) -> c_int {
     let mut i: c_int;
     let mut netname = [0 as c_char; 36];
@@ -366,7 +362,6 @@ pub unsafe extern "C" fn G_RemoveRandomBot(team: c_int) -> c_int {
 G_CountHumanPlayers
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_CountHumanPlayers(team: c_int) -> c_int {
     let mut i: c_int;
     let mut num: c_int;
@@ -396,7 +391,6 @@ pub unsafe extern "C" fn G_CountHumanPlayers(team: c_int) -> c_int {
 G_CountBotPlayers
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_CountBotPlayers(team: c_int) -> c_int {
     let mut i: c_int;
     let mut n: usize;
@@ -441,7 +435,6 @@ G_CheckMinimumPlayers
 */
 static mut checkminimumplayers_time: c_int = 0;
 
-#[no_mangle]
 pub unsafe extern "C" fn G_CheckMinimumPlayers() {
     let mut minplayers: c_int;
     let mut humanplayers: c_int;
@@ -519,7 +512,6 @@ pub unsafe extern "C" fn G_CheckMinimumPlayers() {
 G_CheckBotSpawn
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_CheckBotSpawn() {
     let mut n: usize;
     let mut userinfo = [0 as c_char; MAX_INFO_VALUE as usize];
@@ -577,7 +569,6 @@ Called on client disconnect to make sure the delayed spawn
 doesn't happen on a freed index
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_RemoveQueuedBotBegin(clientNum: c_int) {
     let mut n: usize;
 
@@ -596,7 +587,6 @@ pub unsafe extern "C" fn G_RemoveQueuedBotBegin(clientNum: c_int) {
 G_BotConnect
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_BotConnect(clientNum: c_int, restart: qboolean) -> qboolean {
     let mut settings: bot_settings_t = core::mem::zeroed();
     let mut userinfo = [0 as c_char; MAX_INFO_STRING as usize];
@@ -766,7 +756,6 @@ unsafe fn G_AddBot(name: *const c_char, skill: f32, mut team: *const c_char, del
 Svcmd_AddBot_f
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn Svcmd_AddBot_f() {
     let skill: f32;
     let delay: c_int;

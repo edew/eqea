@@ -141,7 +141,6 @@ pub struct spawn_t {
     pub spawn: Option<unsafe extern "C" fn(ent: *mut gentity_t)>,
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn SP_item_botroam(_ent: *mut gentity_t) {}
 
 macro_rules! spawn {
@@ -155,7 +154,6 @@ const NUM_SPAWNS: usize = 49;
 #[cfg(missionpack)]
 const NUM_SPAWNS: usize = 52;
 
-#[no_mangle]
 pub static mut spawns: [spawn_t; NUM_SPAWNS] = [
     // info entities don't do anything at all, but provide positional
     // information for things controlled by other processes
@@ -231,7 +229,6 @@ Finds the spawn function for the entity and calls it,
 returning qfalse if not found
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_CallSpawn(ent: *mut gentity_t) -> qboolean {
     if (*ent).classname.is_null() {
         G_Printf(c!("G_CallSpawn: NULL classname\n"));
@@ -370,7 +367,6 @@ Spawn an entity and fill in all of the level fields from
 level.spawnVars[], then call the class specfic spawn function
 ===================
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_SpawnGEntityFromSpawnVars() {
     let mut i: c_int;
     let mut value: *mut c_char = null_mut();
@@ -451,7 +447,6 @@ pub unsafe extern "C" fn G_SpawnGEntityFromSpawnVars() {
 G_AddSpawnVarToken
 ====================
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_AddSpawnVarToken(string: *const c_char) -> *mut c_char {
     let l: c_int = strlen(string) as c_int;
     if level.numSpawnVarChars + l + 1 > MAX_SPAWN_VARS_CHARS {
@@ -531,7 +526,6 @@ Every map should have exactly one worldspawn.
 "gravity"	800 is default gravity
 "message"	Text to print during connection process
 */
-#[no_mangle]
 pub unsafe extern "C" fn SP_worldspawn() {
     let mut s: *mut c_char = null_mut();
 
@@ -586,7 +580,6 @@ G_SpawnEntitiesFromString
 Parses textual entity definitions out of an entstring and spawns gentities.
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_SpawnEntitiesFromString() {
     // allow calls to G_Spawn*()
     level.spawning = qtrue;

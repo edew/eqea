@@ -9,7 +9,6 @@
 
 use super::*;
 
-#[no_mangle]
 pub unsafe extern "C" fn InitTrigger(self_: *mut gentity_t) {
     if VectorCompare((*self_).s.angles.as_ptr(), addr_of!(vec3_origin) as *const vec_t) == 0 {
         G_SetMovedir((*self_).s.angles.as_mut_ptr(), (*self_).movedir.as_mut_ptr());
@@ -29,7 +28,6 @@ pub unsafe extern "C" fn multi_wait(ent: *mut gentity_t) {
 // the trigger was just activated
 // ent->activator should be set to the activator so it can be held through a delay
 // so wait for the delay time before firing
-#[no_mangle]
 pub unsafe extern "C" fn multi_trigger(ent: *mut gentity_t, activator: *mut gentity_t) {
     (*ent).activator = activator;
     if (*ent).nextthink != 0 {

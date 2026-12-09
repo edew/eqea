@@ -60,7 +60,6 @@ TELEPORTERS
 =================================================================================
 */
 
-#[no_mangle]
 pub unsafe extern "C" fn TeleportPlayer(player: *mut gentity_t, origin: *mut vec_t, angles: *mut vec_t) {
     let mut tent: *mut gentity_t;
     let client = (*player).client;
@@ -272,7 +271,6 @@ unsafe extern "C" fn InitShooter_Finish(ent: *mut gentity_t) {
     (*ent).nextthink = 0;
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn InitShooter(ent: *mut gentity_t, weapon: c_int) {
     (*ent).use_ = Some(Use_Shooter);
     (*ent).s.weapon = weapon;
@@ -329,7 +327,6 @@ unsafe extern "C" fn PortalDie(
 }
 
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn DropPortalDestination(player: *mut gentity_t) {
     let ent: *mut gentity_t;
     let mut snapped: vec3_t = [0.0; 3];
@@ -429,7 +426,6 @@ unsafe extern "C" fn PortalEnable(self_: *mut gentity_t) {
 }
 
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn DropPortalSource(player: *mut gentity_t) {
     let ent: *mut gentity_t;
     let mut destination: *mut gentity_t;

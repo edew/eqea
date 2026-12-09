@@ -33,7 +33,6 @@ use super::*;
 ScorePlum
 ============
 */
-#[no_mangle]
 pub unsafe extern "C" fn ScorePlum(ent: *mut gentity_t, origin: *mut vec_t, score: c_int) {
     let plum: *mut gentity_t;
 
@@ -225,7 +224,6 @@ pub unsafe extern "C" fn TossClientPersistantPowerups(ent: *mut gentity_t) {
 LookAtKiller
 ==================
 */
-#[no_mangle]
 #[allow(unused_assignments)] // angles is computed and never used, as in the C
 pub unsafe extern "C" fn LookAtKiller(self_: *mut gentity_t, inflictor: *mut gentity_t, attacker: *mut gentity_t) {
     let mut dir: vec3_t = [0.0; 3];
@@ -252,7 +250,6 @@ pub unsafe extern "C" fn LookAtKiller(self_: *mut gentity_t, inflictor: *mut gen
 GibEntity
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn GibEntity(self_: *mut gentity_t, killer: c_int) {
     let mut ent: *mut gentity_t;
     let mut i: c_int;
@@ -315,7 +312,6 @@ const MOD_NAMES_COUNT: usize = 24;
 const MOD_NAMES_COUNT: usize = 29;
 
 // these are just for logging, the client prints its own messages
-#[no_mangle]
 pub static modNames: ModNames = ModNames([
     c!("MOD_UNKNOWN"),
     c!("MOD_SHOTGUN"),
@@ -359,7 +355,6 @@ Kamikaze_DeathActivate
 ==================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn Kamikaze_DeathActivate(ent: *mut gentity_t) {
     G_StartKamikaze(ent);
     G_FreeEntity(ent);
@@ -371,7 +366,6 @@ Kamikaze_DeathTimer
 ==================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn Kamikaze_DeathTimer(self_: *mut gentity_t) {
     let ent: *mut gentity_t;
 
@@ -390,7 +384,6 @@ pub unsafe extern "C" fn Kamikaze_DeathTimer(self_: *mut gentity_t) {
 CheckAlmostCapture
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CheckAlmostCapture(self_: *mut gentity_t, attacker: *mut gentity_t) {
     let mut ent: *mut gentity_t;
     let mut dir: vec3_t = [0.0; 3];
@@ -442,7 +435,6 @@ pub unsafe extern "C" fn CheckAlmostCapture(self_: *mut gentity_t, attacker: *mu
 CheckAlmostScored
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CheckAlmostScored(self_: *mut gentity_t, attacker: *mut gentity_t) {
     let ent: *mut gentity_t;
     let mut dir: vec3_t = [0.0; 3];

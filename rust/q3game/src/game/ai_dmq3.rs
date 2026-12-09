@@ -97,9 +97,7 @@ const IDEAL_ATTACKDIST: c_int = 140;
 
 const MAX_WAYPOINTS: usize = 128;
 //
-#[no_mangle]
 pub static mut botai_waypoints: [bot_waypoint_t; MAX_WAYPOINTS] = unsafe { core::mem::zeroed() };
-#[no_mangle]
 pub static mut botai_freewaypoints: *mut bot_waypoint_t = null_mut();
 
 //NOTE: not using a cvars which can be updated because the game should be reloaded anyway
@@ -168,7 +166,6 @@ pub static mut blue_numaltroutegoals: c_int = 0;
 BotSetUserInfo
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotSetUserInfo(bs: *mut bot_state_t, key: *mut c_char, value: *mut c_char) {
     let mut userinfo: [c_char; MAX_INFO_STRING as usize] = [0; MAX_INFO_STRING as usize];
 
@@ -239,7 +236,6 @@ pub unsafe extern "C" fn BotOppositeTeam(bs: *mut bot_state_t) -> c_int {
 BotEnemyFlag
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotEnemyFlag(bs: *mut bot_state_t) -> *mut bot_goal_t {
     if BotTeam(bs) == TEAM_RED {
         addr_of_mut!(ctf_blueflag)
@@ -253,7 +249,6 @@ pub unsafe extern "C" fn BotEnemyFlag(bs: *mut bot_state_t) -> *mut bot_goal_t {
 BotTeamFlag
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotTeamFlag(bs: *mut bot_state_t) -> *mut bot_goal_t {
     if BotTeam(bs) == TEAM_RED {
         addr_of_mut!(ctf_redflag)
@@ -267,7 +262,6 @@ pub unsafe extern "C" fn BotTeamFlag(bs: *mut bot_state_t) -> *mut bot_goal_t {
 EntityIsDead
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn EntityIsDead(entinfo: *mut aas_entityinfo_t) -> qboolean {
     // found in the C: ps is left uninitialised when the client is not in
     // use; here it reads as zeros (PM_NORMAL)
@@ -288,7 +282,6 @@ pub unsafe extern "C" fn EntityIsDead(entinfo: *mut aas_entityinfo_t) -> qboolea
 EntityCarriesFlag
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn EntityCarriesFlag(entinfo: *mut aas_entityinfo_t) -> qboolean {
     if (*entinfo).powerups & (1 << PW_REDFLAG) != 0 {
         return qtrue;
@@ -308,7 +301,6 @@ pub unsafe extern "C" fn EntityCarriesFlag(entinfo: *mut aas_entityinfo_t) -> qb
 EntityIsInvisible
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn EntityIsInvisible(entinfo: *mut aas_entityinfo_t) -> qboolean {
     // the flag is always visible
     if EntityCarriesFlag(entinfo) != 0 {
@@ -325,7 +317,6 @@ pub unsafe extern "C" fn EntityIsInvisible(entinfo: *mut aas_entityinfo_t) -> qb
 EntityIsShooting
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn EntityIsShooting(entinfo: *mut aas_entityinfo_t) -> qboolean {
     if (*entinfo).flags & EF_FIRING != 0 {
         return qtrue;
@@ -338,7 +329,6 @@ pub unsafe extern "C" fn EntityIsShooting(entinfo: *mut aas_entityinfo_t) -> qbo
 EntityIsChatting
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn EntityIsChatting(entinfo: *mut aas_entityinfo_t) -> qboolean {
     if (*entinfo).flags & EF_TALK != 0 {
         return qtrue;
@@ -351,7 +341,6 @@ pub unsafe extern "C" fn EntityIsChatting(entinfo: *mut aas_entityinfo_t) -> qbo
 EntityHasQuad
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn EntityHasQuad(entinfo: *mut aas_entityinfo_t) -> qboolean {
     if (*entinfo).powerups & (1 << PW_QUAD) != 0 {
         return qtrue;
@@ -365,7 +354,6 @@ EntityHasKamikze
 ==================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn EntityHasKamikaze(entinfo: *mut aas_entityinfo_t) -> qboolean {
     if (*entinfo).flags & EF_KAMIKAZE != 0 {
         return qtrue;
@@ -379,7 +367,6 @@ EntityCarriesCubes
 ==================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn EntityCarriesCubes(entinfo: *mut aas_entityinfo_t) -> qboolean {
     let mut state: entityState_t = core::mem::zeroed();
 
@@ -400,7 +387,6 @@ Bot1FCTFCarryingFlag
 ==================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn Bot1FCTFCarryingFlag(bs: *mut bot_state_t) -> c_int {
     if gametype != GT_1FCTF {
         return qfalse;
@@ -418,7 +404,6 @@ BotHarvesterCarryingCubes
 ==================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn BotHarvesterCarryingCubes(bs: *mut bot_state_t) -> c_int {
     if gametype != GT_HARVESTER {
         return qfalse;
@@ -438,7 +423,6 @@ pub unsafe extern "C" fn BotHarvesterCarryingCubes(bs: *mut bot_state_t) -> c_in
 BotRememberLastOrderedTask
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotRememberLastOrderedTask(bs: *mut bot_state_t) {
     if (*bs).ordered == 0 {
         return;
@@ -454,7 +438,6 @@ pub unsafe extern "C" fn BotRememberLastOrderedTask(bs: *mut bot_state_t) {
 BotSetTeamStatus
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotSetTeamStatus(bs: *mut bot_state_t) {
     #[cfg(missionpack)]
     {
@@ -570,7 +553,6 @@ pub unsafe extern "C" fn BotSetLastOrderedTask(bs: *mut bot_state_t) -> c_int {
 BotRefuseOrder
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotRefuseOrder(bs: *mut bot_state_t) {
     if (*bs).ordered == 0 {
         return;
@@ -594,7 +576,6 @@ unsafe fn set_owndecision(bs: *mut bot_state_t) {
 BotCTFSeekGoals
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotCTFSeekGoals(bs: *mut bot_state_t) {
     let rnd: f32;
     let l1: f32;
@@ -882,7 +863,6 @@ pub unsafe extern "C" fn BotCTFSeekGoals(bs: *mut bot_state_t) {
 BotCTFRetreatGoals
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotCTFRetreatGoals(bs: *mut bot_state_t) {
     //when carrying a flag in ctf the bot should rush to the base
     if BotCTFCarryingFlag(bs) != 0 {
@@ -905,7 +885,6 @@ Bot1FCTFSeekGoals
 ==================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn Bot1FCTFSeekGoals(bs: *mut bot_state_t) {
     let mut entinfo: aas_entityinfo_t = core::mem::zeroed();
     let rnd: f32;
@@ -1141,7 +1120,6 @@ Bot1FCTFRetreatGoals
 ==================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn Bot1FCTFRetreatGoals(bs: *mut bot_state_t) {
     //when carrying a flag in ctf the bot should rush to the enemy base
     if Bot1FCTFCarryingFlag(bs) != 0 {
@@ -1166,7 +1144,6 @@ BotObeliskSeekGoals
 ==================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn BotObeliskSeekGoals(bs: *mut bot_state_t) {
     let rnd: f32;
     let l1: f32;
@@ -1269,7 +1246,6 @@ BotGoHarvest
 ==================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn BotGoHarvest(bs: *mut bot_state_t) {
     //
     if BotTeam(bs) == TEAM_RED {
@@ -1291,7 +1267,6 @@ BotObeliskRetreatGoals
 ==================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn BotObeliskRetreatGoals(_bs: *mut bot_state_t) {
     //nothing special
 }
@@ -1302,7 +1277,6 @@ BotHarvesterSeekGoals
 ==================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn BotHarvesterSeekGoals(bs: *mut bot_state_t) {
     let mut entinfo: aas_entityinfo_t = core::mem::zeroed();
     let rnd: f32;
@@ -1449,7 +1423,6 @@ BotHarvesterRetreatGoals
 ==================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn BotHarvesterRetreatGoals(bs: *mut bot_state_t) {
     //when carrying cubes in harvester the bot should rush to the base
     if BotHarvesterCarryingCubes(bs) != 0 {
@@ -1634,7 +1607,6 @@ pub unsafe extern "C" fn ClientOnSameTeamFromName(bs: *mut bot_state_t, name: *m
 stristr
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn stristr(mut str_: *mut c_char, charset: *mut c_char) -> *mut c_char {
     let mut i: isize;
 
@@ -2034,7 +2006,6 @@ BotUseKamikaze
 const KAMIKAZE_DIST: c_int = 1024;
 
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn BotUseKamikaze(bs: *mut bot_state_t) {
     let mut c: c_int;
     let mut teammates: c_int = 0;
@@ -2177,7 +2148,6 @@ BotUseInvulnerability
 ==================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn BotUseInvulnerability(bs: *mut bot_state_t) {
     let c: c_int;
     let goal: *mut bot_goal_t;
@@ -2388,7 +2358,6 @@ pub unsafe extern "C" fn BotCreateWayPoint(name: *mut c_char, origin: *mut vec_t
 BotFindWayPoint
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotFindWayPoint(waypoints: *mut bot_waypoint_t, name: *mut c_char) -> *mut bot_waypoint_t {
     let mut wp: *mut bot_waypoint_t;
 
@@ -2407,7 +2376,6 @@ pub unsafe extern "C" fn BotFindWayPoint(waypoints: *mut bot_waypoint_t, name: *
 BotFreeWaypoints
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotFreeWaypoints(mut wp: *mut bot_waypoint_t) {
     let mut nextwp: *mut bot_waypoint_t;
 
@@ -2764,7 +2732,6 @@ pub unsafe extern "C" fn BotHasPersistantPowerupAndWeapon(bs: *mut bot_state_t) 
 BotGoCamp
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotGoCamp(bs: *mut bot_state_t, goal: *mut bot_goal_t) {
     let camper: f32;
 
@@ -2867,7 +2834,6 @@ pub unsafe extern "C" fn BotWantsToCamp(bs: *mut bot_state_t) -> c_int {
 BotDontAvoid
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotDontAvoid(bs: *mut bot_state_t, itemname: *mut c_char) {
     let mut goal: bot_goal_t = core::mem::zeroed();
     let mut num: c_int;
@@ -3679,7 +3645,6 @@ BotTeamCubeCarrierVisible
 ==================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn BotTeamCubeCarrierVisible(bs: *mut bot_state_t) -> c_int {
     let mut i: c_int;
     let mut vis: f32;
@@ -3724,7 +3689,6 @@ BotEnemyCubeCarrierVisible
 ==================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn BotEnemyCubeCarrierVisible(bs: *mut bot_state_t) -> c_int {
     let mut i: c_int;
     let mut vis: f32;
@@ -4347,7 +4311,6 @@ static MOVEDIR_UP: vec3_t = [0.0, 0.0, 1.0];
 static VEC_DOWN: vec3_t = [0.0, -2.0, 0.0];
 static MOVEDIR_DOWN: vec3_t = [0.0, 0.0, -1.0];
 
-#[no_mangle]
 pub unsafe extern "C" fn BotSetMovedir(angles: *mut vec_t, movedir: *mut vec_t) {
     if VectorCompare(angles, VEC_UP.as_ptr()) != 0 {
         VectorCopy(MOVEDIR_UP.as_ptr(), movedir);
@@ -4365,7 +4328,6 @@ BotModelMinsMaxs
 this is ugly
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotModelMinsMaxs(modelindex: c_int, eType: c_int, contents: c_int, mins: *mut vec_t, maxs: *mut vec_t) -> c_int {
     let mut ent: *mut gentity_t;
     let mut i: c_int;
@@ -4414,7 +4376,6 @@ pub unsafe extern "C" fn BotModelMinsMaxs(modelindex: c_int, eType: c_int, conte
 BotFuncButtonGoal
 ==================
 */
-#[no_mangle]
 // (the C sets lip and never reads it)
 #[allow(unused_assignments)]
 pub unsafe extern "C" fn BotFuncButtonActivateGoal(bs: *mut bot_state_t, bspent: c_int, activategoal: *mut bot_activategoal_t) -> c_int {
@@ -4620,7 +4581,6 @@ pub unsafe extern "C" fn BotFuncButtonActivateGoal(bs: *mut bot_state_t, bspent:
 BotFuncDoorGoal
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotFuncDoorActivateGoal(bs: *mut bot_state_t, bspent: c_int, activategoal: *mut bot_activategoal_t) -> c_int {
     let modelindex: c_int;
     let entitynum: c_int;
@@ -4662,7 +4622,6 @@ pub unsafe extern "C" fn BotFuncDoorActivateGoal(bs: *mut bot_state_t, bspent: c
 BotTriggerMultipleGoal
 ==================
 */
-#[no_mangle]
 // (the C does not use bs)
 #[allow(unused_variables)]
 pub unsafe extern "C" fn BotTriggerMultipleActivateGoal(bs: *mut bot_state_t, bspent: c_int, activategoal: *mut bot_activategoal_t) -> c_int {
@@ -4730,7 +4689,6 @@ pub unsafe extern "C" fn BotTriggerMultipleActivateGoal(bs: *mut bot_state_t, bs
 BotPopFromActivateGoalStack
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotPopFromActivateGoalStack(bs: *mut bot_state_t) -> c_int {
     if (*bs).activatestack.is_null() {
         return qfalse;
@@ -4747,7 +4705,6 @@ pub unsafe extern "C" fn BotPopFromActivateGoalStack(bs: *mut bot_state_t) -> c_
 BotPushOntoActivateGoalStack
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotPushOntoActivateGoalStack(bs: *mut bot_state_t, activategoal: *mut bot_activategoal_t) -> c_int {
     let mut i: usize;
     let mut best: c_int;
@@ -4794,7 +4751,6 @@ pub unsafe extern "C" fn BotClearActivateGoalStack(bs: *mut bot_state_t) {
 BotEnableActivateGoalAreas
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotEnableActivateGoalAreas(activategoal: *mut bot_activategoal_t, enable: c_int) {
     let mut i: c_int;
 
@@ -4858,7 +4814,6 @@ BotGetActivateGoal
 */
 //#define OBSTACLEDEBUG
 
-#[no_mangle]
 pub unsafe extern "C" fn BotGetActivateGoal(bs: *mut bot_state_t, entitynum: c_int, activategoal: *mut bot_activategoal_t) -> c_int {
     let mut i: c_int;
     let mut ent: c_int;
@@ -5110,7 +5065,6 @@ pub unsafe extern "C" fn BotGetActivateGoal(bs: *mut bot_state_t, entitynum: c_i
 BotGoForActivateGoal
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotGoForActivateGoal(bs: *mut bot_state_t, activategoal: *mut bot_activategoal_t) -> c_int {
     let mut activateinfo: aas_entityinfo_t = core::mem::zeroed();
 
@@ -5138,7 +5092,6 @@ pub unsafe extern "C" fn BotGoForActivateGoal(bs: *mut bot_state_t, activategoal
 BotPrintActivateGoalInfo
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotPrintActivateGoalInfo(bs: *mut bot_state_t, activategoal: *mut bot_activategoal_t, bspent: c_int) {
     let mut netname: [c_char; MAX_NETNAME as usize] = [0; MAX_NETNAME as usize];
     let mut classname: [c_char; 128] = [0; 128];
@@ -5179,7 +5132,6 @@ pub unsafe extern "C" fn BotPrintActivateGoalInfo(bs: *mut bot_state_t, activate
 BotRandomMove
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotRandomMove(bs: *mut bot_state_t, moveresult: *mut bot_moveresult_t) {
     let mut dir: vec3_t = [0.0; 3];
     let mut angles: vec3_t = [0.0; 3];
@@ -5542,7 +5494,6 @@ pub unsafe extern "C" fn BotCheckConsoleMessages(bs: *mut bot_state_t) {
 BotCheckEvents
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotCheckForGrenades(bs: *mut bot_state_t, state: *mut entityState_t) {
     // if this is not a grenade
     if (*state).eType != ET_MISSILE || (*state).weapon != WP_GRENADE_LAUNCHER {
@@ -5558,7 +5509,6 @@ BotCheckForProxMines
 ==================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn BotCheckForProxMines(bs: *mut bot_state_t, state: *mut entityState_t) {
     // if this is not a prox mine
     if (*state).eType != ET_MISSILE || (*state).weapon != WP_PROX_LAUNCHER {
@@ -5591,7 +5541,6 @@ BotCheckForKamikazeBody
 ==================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn BotCheckForKamikazeBody(bs: *mut bot_state_t, state: *mut entityState_t) {
     // if this entity is not wearing the kamikaze
     if (*state).eFlags & EF_KAMIKAZE == 0 {
@@ -5610,7 +5559,6 @@ pub unsafe extern "C" fn BotCheckForKamikazeBody(bs: *mut bot_state_t, state: *m
 BotCheckEvents
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotCheckEvents(bs: *mut bot_state_t, state: *mut entityState_t) {
     let event: c_int;
     let mut buf: [c_char; 128] = [0; 128];
@@ -6007,7 +5955,6 @@ pub unsafe extern "C" fn BotSetupAlternativeRouteGoals() {
 BotDeathmatchAI
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotDeathmatchAI(bs: *mut bot_state_t, _thinktime: f32) {
     let mut gender: [c_char; 144] = [0; 144];
     let mut name: [c_char; 144] = [0; 144];
@@ -6129,7 +6076,6 @@ pub unsafe extern "C" fn BotDeathmatchAI(bs: *mut bot_state_t, _thinktime: f32) 
 BotSetEntityNumForGoalWithModel
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotSetEntityNumForGoalWithModel(goal: *mut bot_goal_t, eType: c_int, modelname: *mut c_char) {
     let mut ent: *mut gentity_t;
     let mut i: c_int;
@@ -6157,7 +6103,6 @@ pub unsafe extern "C" fn BotSetEntityNumForGoalWithModel(goal: *mut bot_goal_t, 
 BotSetEntityNumForGoal
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotSetEntityNumForGoal(goal: *mut bot_goal_t, classname: *mut c_char) {
     let mut ent: *mut gentity_t;
     let mut i: c_int;
@@ -6184,7 +6129,6 @@ pub unsafe extern "C" fn BotSetEntityNumForGoal(goal: *mut bot_goal_t, classname
 BotGoalForBSPEntity
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotGoalForBSPEntity(classname: *mut c_char, goal: *mut bot_goal_t) -> c_int {
     let mut value: [c_char; MAX_INFO_STRING as usize] = [0; MAX_INFO_STRING as usize];
     let mut origin: vec3_t = [0.0; 3];

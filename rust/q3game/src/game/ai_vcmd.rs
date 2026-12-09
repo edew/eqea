@@ -46,7 +46,6 @@ pub type voiceCommand_t = voiceCommand_s;
 BotVoiceChat_GetFlag
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotVoiceChat_GetFlag(bs: *mut bot_state_t, client: c_int, _mode: c_int) {
     //
     if gametype == GT_CTF {
@@ -91,7 +90,6 @@ pub unsafe extern "C" fn BotVoiceChat_GetFlag(bs: *mut bot_state_t, client: c_in
 BotVoiceChat_Offense
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotVoiceChat_Offense(bs: *mut bot_state_t, client: c_int, mode: c_int) {
     if gametype == GT_CTF || (cfg!(missionpack) && gametype == GT_1FCTF) {
         BotVoiceChat_GetFlag(bs, client, mode);
@@ -137,7 +135,6 @@ pub unsafe extern "C" fn BotVoiceChat_Offense(bs: *mut bot_state_t, client: c_in
 BotVoiceChat_Defend
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotVoiceChat_Defend(bs: *mut bot_state_t, client: c_int, _mode: c_int) {
     #[allow(unused_mut)]
     let mut obelisk = false;
@@ -185,7 +182,6 @@ pub unsafe extern "C" fn BotVoiceChat_Defend(bs: *mut bot_state_t, client: c_int
 BotVoiceChat_DefendFlag
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotVoiceChat_DefendFlag(bs: *mut bot_state_t, client: c_int, mode: c_int) {
     BotVoiceChat_Defend(bs, client, mode);
 }
@@ -195,7 +191,6 @@ pub unsafe extern "C" fn BotVoiceChat_DefendFlag(bs: *mut bot_state_t, client: c
 BotVoiceChat_Patrol
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotVoiceChat_Patrol(bs: *mut bot_state_t, client: c_int, _mode: c_int) {
     //
     (*bs).decisionmaker = client;
@@ -216,7 +211,6 @@ pub unsafe extern "C" fn BotVoiceChat_Patrol(bs: *mut bot_state_t, client: c_int
 BotVoiceChat_Camp
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotVoiceChat_Camp(bs: *mut bot_state_t, client: c_int, _mode: c_int) {
     let areanum: c_int;
     let mut entinfo: aas_entityinfo_t = core::mem::zeroed();
@@ -276,7 +270,6 @@ pub unsafe extern "C" fn BotVoiceChat_Camp(bs: *mut bot_state_t, client: c_int, 
 BotVoiceChat_FollowMe
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotVoiceChat_FollowMe(bs: *mut bot_state_t, client: c_int, _mode: c_int) {
     let areanum: c_int;
     let mut entinfo: aas_entityinfo_t = core::mem::zeroed();
@@ -334,7 +327,6 @@ pub unsafe extern "C" fn BotVoiceChat_FollowMe(bs: *mut bot_state_t, client: c_i
 BotVoiceChat_FollowFlagCarrier
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotVoiceChat_FollowFlagCarrier(bs: *mut bot_state_t, _client: c_int, mode: c_int) {
     let carrier: c_int;
 
@@ -349,7 +341,6 @@ pub unsafe extern "C" fn BotVoiceChat_FollowFlagCarrier(bs: *mut bot_state_t, _c
 BotVoiceChat_ReturnFlag
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotVoiceChat_ReturnFlag(bs: *mut bot_state_t, client: c_int, _mode: c_int) {
     //if not in CTF mode
     if gametype != GT_CTF && !(cfg!(missionpack) && gametype == GT_1FCTF) {
@@ -374,7 +365,6 @@ pub unsafe extern "C" fn BotVoiceChat_ReturnFlag(bs: *mut bot_state_t, client: c
 BotVoiceChat_StartLeader
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotVoiceChat_StartLeader(bs: *mut bot_state_t, client: c_int, _mode: c_int) {
     ClientName(client, (*bs).teamleader.as_mut_ptr(), (*bs).teamleader.len() as c_int);
 }
@@ -384,7 +374,6 @@ pub unsafe extern "C" fn BotVoiceChat_StartLeader(bs: *mut bot_state_t, client: 
 BotVoiceChat_StopLeader
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotVoiceChat_StopLeader(bs: *mut bot_state_t, client: c_int, _mode: c_int) {
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
 
@@ -403,7 +392,6 @@ pub unsafe extern "C" fn BotVoiceChat_StopLeader(bs: *mut bot_state_t, client: c
 BotVoiceChat_WhoIsLeader
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotVoiceChat_WhoIsLeader(bs: *mut bot_state_t, _client: c_int, _mode: c_int) {
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
 
@@ -425,7 +413,6 @@ pub unsafe extern "C" fn BotVoiceChat_WhoIsLeader(bs: *mut bot_state_t, _client:
 BotVoiceChat_WantOnDefense
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotVoiceChat_WantOnDefense(bs: *mut bot_state_t, client: c_int, _mode: c_int) {
     let mut netname = [0 as c_char; MAX_NETNAME as usize];
     let mut preference: c_int;
@@ -447,7 +434,6 @@ pub unsafe extern "C" fn BotVoiceChat_WantOnDefense(bs: *mut bot_state_t, client
 BotVoiceChat_WantOnOffense
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotVoiceChat_WantOnOffense(bs: *mut bot_state_t, client: c_int, _mode: c_int) {
     let mut netname = [0 as c_char; MAX_NETNAME as usize];
     let mut preference: c_int;
@@ -464,10 +450,8 @@ pub unsafe extern "C" fn BotVoiceChat_WantOnOffense(bs: *mut bot_state_t, client
     trap_EA_Action((*bs).client, ACTION_AFFIRMATIVE);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn BotVoiceChat_Dummy(_bs: *mut bot_state_t, _client: c_int, _mode: c_int) {}
 
-#[no_mangle]
 pub static mut voiceCommands: [voiceCommand_t; 15] = [
     voiceCommand_t { cmd: VOICECHAT_GETFLAG as *mut c_char, func: BotVoiceChat_GetFlag },
     voiceCommand_t { cmd: VOICECHAT_OFFENSE as *mut c_char, func: BotVoiceChat_Offense },

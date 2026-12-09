@@ -43,7 +43,6 @@ pub const MAX_SHADER_REMAPS: usize = 128;
 
 #[no_mangle]
 pub static mut remapCount: c_int = 0;
-#[no_mangle]
 pub static mut remappedShaders: [shaderRemap_t; MAX_SHADER_REMAPS] = unsafe { core::mem::zeroed() };
 
 /// strcpy into a MAX_QPATH field, cut at MAX_QPATH-1 characters (the C
@@ -405,7 +404,6 @@ pub unsafe extern "C" fn vectoyaw(vec: *const vec_t) -> f32 {
     yaw
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn G_InitGentity(e: *mut gentity_t) {
     (*e).inuse = qtrue;
     (*e).classname = c!("noclass") as *mut c_char;
@@ -585,7 +583,6 @@ Kills all entities that would touch the proposed new positioning
 of ent.  Ent should be unlinked before calling this!
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_KillBox(ent: *mut gentity_t) {
     let mut touch = [0 as c_int; MAX_GENTITIES as usize];
     let mut mins: vec3_t = [0.0; 3];
@@ -620,7 +617,6 @@ client side: jumppads and item pickups
 Adds an event+parm and twiddles the event counter
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_AddPredictableEvent(ent: *mut gentity_t, event: c_int, eventParm: c_int) {
     if (*ent).client.is_null() {
         return;
@@ -666,7 +662,6 @@ pub unsafe extern "C" fn G_AddEvent(ent: *mut gentity_t, event: c_int, eventParm
 G_Sound
 =============
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_Sound(ent: *mut gentity_t, _channel: c_int, soundIndex: c_int) {
     let te = G_TempEntity((*ent).r.currentOrigin.as_mut_ptr(), EV_GENERAL_SOUND as c_int);
     (*te).s.eventParm = soundIndex;
@@ -700,7 +695,6 @@ DebugLine
   with r_debugSurface set to 2
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn DebugLine(start: *mut vec_t, end: *mut vec_t, color: c_int) -> c_int {
     let mut points: [vec3_t; 4] = [[0.0; 3]; 4];
     let mut dir: vec3_t = [0.0; 3];

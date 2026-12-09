@@ -29,7 +29,6 @@ Targets will be fired when someone spawns in on them.
 "nobots" will prevent bots from using this spot.
 "nohumans" will prevent non-bots from using this spot.
 */
-#[no_mangle]
 pub unsafe extern "C" fn SP_info_player_deathmatch(ent: *mut gentity_t) {
     let mut i: c_int = 0;
 
@@ -46,7 +45,6 @@ pub unsafe extern "C" fn SP_info_player_deathmatch(ent: *mut gentity_t) {
 /*QUAKED info_player_start (1 0 0) (-16 -16 -24) (16 16 32)
 equivelant to info_player_deathmatch
 */
-#[no_mangle]
 pub unsafe extern "C" fn SP_info_player_start(ent: *mut gentity_t) {
     (*ent).classname = c!("info_player_deathmatch") as *mut c_char;
     SP_info_player_deathmatch(ent);
@@ -55,7 +53,6 @@ pub unsafe extern "C" fn SP_info_player_start(ent: *mut gentity_t) {
 /*QUAKED info_player_intermission (1 0 1) (-16 -16 -24) (16 16 32)
 The intermission will be viewed from this point.  Target an info_notnull for the view direction.
 */
-#[no_mangle]
 pub unsafe extern "C" fn SP_info_player_intermission(_ent: *mut gentity_t) {}
 
 /*
@@ -72,7 +69,6 @@ SpotWouldTelefrag
 
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn SpotWouldTelefrag(spot: *mut gentity_t) -> qboolean {
     let mut i: c_int;
     let num: c_int;
@@ -106,7 +102,6 @@ Find the spot that we DON'T want to use
 ================
 */
 const MAX_SPAWN_POINTS: usize = 128;
-#[no_mangle]
 pub unsafe extern "C" fn SelectNearestDeathmatchSpawnPoint(from: *mut vec_t) -> *mut gentity_t {
     let mut spot: *mut gentity_t;
     let mut delta: vec3_t = [0.0; 3];
@@ -142,7 +137,6 @@ SelectRandomDeathmatchSpawnPoint
 go to a random point that doesn't telefrag
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn SelectRandomDeathmatchSpawnPoint() -> *mut gentity_t {
     let mut spot: *mut gentity_t;
     let mut count: c_int;
@@ -184,7 +178,6 @@ SelectRandomFurthestSpawnPoint
 Chooses a player start, deathmatch start, etc
 ============
 */
-#[no_mangle]
 pub unsafe extern "C" fn SelectRandomFurthestSpawnPoint(
     avoidPoint: *mut vec_t,
     origin: *mut vec_t,
@@ -269,7 +262,6 @@ SelectSpawnPoint
 Chooses a player start, deathmatch start, etc
 ============
 */
-#[no_mangle]
 pub unsafe extern "C" fn SelectSpawnPoint(avoidPoint: *mut vec_t, origin: *mut vec_t, angles: *mut vec_t) -> *mut gentity_t {
     SelectRandomFurthestSpawnPoint(avoidPoint, origin, angles)
 
@@ -310,7 +302,6 @@ Try to find a spawn point marked 'initial', otherwise
 use normal spawn selection.
 ============
 */
-#[no_mangle]
 pub unsafe extern "C" fn SelectInitialSpawnPoint(origin: *mut vec_t, angles: *mut vec_t) -> *mut gentity_t {
     let mut spot: *mut gentity_t;
 
@@ -342,7 +333,6 @@ SelectSpectatorSpawnPoint
 
 ============
 */
-#[no_mangle]
 pub unsafe extern "C" fn SelectSpectatorSpawnPoint(origin: *mut vec_t, angles: *mut vec_t) -> *mut gentity_t {
     FindIntermissionPoint();
 
@@ -365,7 +355,6 @@ BODYQUE
 InitBodyQue
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn InitBodyQue() {
     let mut i: c_int;
     let mut ent: *mut gentity_t;
@@ -388,7 +377,6 @@ BodySink
 After sitting around for five seconds, fall into the ground and dissapear
 =============
 */
-#[no_mangle]
 pub unsafe extern "C" fn BodySink(ent: *mut gentity_t) {
     if level.time.wrapping_sub((*ent).timestamp) > 6500 {
         // the body ques are never actually freed, they are just unlinked
@@ -408,7 +396,6 @@ A player is respawning, so make an entity that looks
 just like the existing corpse to leave behind.
 =============
 */
-#[no_mangle]
 pub unsafe extern "C" fn CopyToBodyQue(ent: *mut gentity_t) {
     #[cfg(missionpack)]
     let mut e: *mut gentity_t;
@@ -524,7 +511,6 @@ SetClientViewAngle
 
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn SetClientViewAngle(ent: *mut gentity_t, angle: *mut vec_t) {
     let mut i: c_int;
 
@@ -547,7 +533,6 @@ pub unsafe extern "C" fn SetClientViewAngle(ent: *mut gentity_t, angle: *mut vec
 respawn
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn respawn(ent: *mut gentity_t) {
     let tent: *mut gentity_t;
 
@@ -566,7 +551,6 @@ TeamCount
 Returns number of players on a team
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn TeamCount(ignoreClientNum: c_int, team: c_int) -> team_t {
     let mut count: c_int = 0;
 
@@ -592,7 +576,6 @@ TeamLeader
 Returns the client number of the team leader
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn TeamLeader(team: c_int) -> c_int {
     for i in 0..level.maxclients {
         if (*level.clients.offset(i as isize)).pers.connected == CON_DISCONNECTED {
@@ -614,7 +597,6 @@ PickTeam
 
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn PickTeam(ignoreClientNum: c_int) -> team_t {
     let mut counts: [c_int; TEAM_NUM_TEAMS as usize] = [0; TEAM_NUM_TEAMS as usize];
 
@@ -752,7 +734,6 @@ The game can override any of the settings and call trap_SetUserinfo
 if desired.
 ============
 */
-#[no_mangle]
 pub unsafe extern "C" fn ClientUserinfoChanged(clientNum: c_int) {
     let ent: *mut gentity_t;
     let teamTask: c_int;
@@ -1003,7 +984,6 @@ to the server machine, but qfalse on map changes and tournement
 restarts.
 ============
 */
-#[no_mangle]
 pub unsafe extern "C" fn ClientConnect(clientNum: c_int, firstTime: qboolean, isBot: qboolean) -> *mut c_char {
     let mut value: *mut c_char;
     //	char		*areabits;
@@ -1095,7 +1075,6 @@ to be placed into the level.  This will happen every level load,
 and on transition between teams, but doesn't happen on respawns
 ============
 */
-#[no_mangle]
 pub unsafe extern "C" fn ClientBegin(clientNum: c_int) {
     let ent: *mut gentity_t;
     let client: *mut gclient_t;
@@ -1154,7 +1133,6 @@ after the first ClientBegin, and after each respawn
 Initializes all non-persistant parts of playerState
 ============
 */
-#[no_mangle]
 pub unsafe extern "C" fn ClientSpawn(ent: *mut gentity_t) {
     let index: c_int;
     let mut spawn_origin: vec3_t = [0.0; 3];
@@ -1388,7 +1366,6 @@ call trap_DropClient(), which will call this and do
 server system housekeeping.
 ============
 */
-#[no_mangle]
 pub unsafe extern "C" fn ClientDisconnect(clientNum: c_int) {
     let ent: *mut gentity_t;
     let tent: *mut gentity_t;

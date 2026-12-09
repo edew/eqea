@@ -49,7 +49,6 @@ pub type teamgame_t = teamgame_s;
 #[no_mangle]
 pub static mut teamgame: teamgame_t = unsafe { core::mem::zeroed() };
 
-#[no_mangle]
 pub static mut neutralObelisk: *mut gentity_t = null_mut();
 
 /// FOFS(x): the offset of a gentity_t field
@@ -262,7 +261,6 @@ pub unsafe extern "C" fn Team_SetFlagStatus(team: c_int, status: flagStatus_t) {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Team_CheckDroppedItem(dropped: *mut gentity_t) {
     if (*(*dropped).item).giTag == PW_REDFLAG as c_int {
         Team_SetFlagStatus(TEAM_RED as c_int, FLAG_DROPPED);
@@ -278,7 +276,6 @@ pub unsafe extern "C" fn Team_CheckDroppedItem(dropped: *mut gentity_t) {
 Team_ForceGesture
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Team_ForceGesture(team: c_int) {
     let ents = addr_of_mut!(g_entities) as *mut gentity_t;
     let mut i: c_int = 0;
@@ -312,7 +309,6 @@ Note that bonuses are not cumulative.  You get one, they are in importance
 order.
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Team_FragBonuses(targ: *mut gentity_t, _inflictor: *mut gentity_t, attacker: *mut gentity_t) {
     let ents = addr_of_mut!(g_entities) as *mut gentity_t;
     let mut i: c_int;
@@ -558,7 +554,6 @@ Check to see if attacker hurt the flag carrier.  Needed when handing out bonuses
 carrier defense.
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Team_CheckHurtCarrier(targ: *mut gentity_t, attacker: *mut gentity_t) {
     let flag_pw: c_int;
 
@@ -585,7 +580,6 @@ pub unsafe extern "C" fn Team_CheckHurtCarrier(targ: *mut gentity_t, attacker: *
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Team_ResetFlag(team: c_int) -> *mut gentity_t {
     let c: *const c_char;
     let mut ent: *mut gentity_t;
@@ -617,7 +611,6 @@ pub unsafe extern "C" fn Team_ResetFlag(team: c_int) -> *mut gentity_t {
     rent
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Team_ResetFlags() {
     if g_gametype.integer == GT_CTF as c_int {
         Team_ResetFlag(TEAM_RED as c_int);
@@ -630,7 +623,6 @@ pub unsafe extern "C" fn Team_ResetFlags() {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Team_ReturnFlagSound(ent: *mut gentity_t, team: c_int) {
     if ent.is_null() {
         G_Printf(c!("Warning:  NULL passed to Team_ReturnFlagSound\n"));
@@ -646,7 +638,6 @@ pub unsafe extern "C" fn Team_ReturnFlagSound(ent: *mut gentity_t, team: c_int) 
     (*te).r.svFlags |= SVF_BROADCAST;
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Team_TakeFlagSound(ent: *mut gentity_t, team: c_int) {
     if ent.is_null() {
         G_Printf(c!("Warning:  NULL passed to Team_TakeFlagSound\n"));
@@ -686,7 +677,6 @@ pub unsafe extern "C" fn Team_TakeFlagSound(ent: *mut gentity_t, team: c_int) {
     (*te).r.svFlags |= SVF_BROADCAST;
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Team_CaptureFlagSound(ent: *mut gentity_t, team: c_int) {
     if ent.is_null() {
         G_Printf(c!("Warning:  NULL passed to Team_CaptureFlagSound\n"));
@@ -712,7 +702,6 @@ pub unsafe extern "C" fn Team_ReturnFlag(team: c_int) {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Team_FreeEntity(ent: *mut gentity_t) {
     if (*(*ent).item).giTag == PW_REDFLAG as c_int {
         Team_ReturnFlag(TEAM_RED as c_int);
@@ -732,7 +721,6 @@ Automatically set in Launch_Item if the item is one of the flags
 Flags are unique in that if they are dropped, the base flag must be respawned when they time out
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn Team_DroppedFlagThink(ent: *mut gentity_t) {
     let mut team: c_int = TEAM_FREE as c_int;
 
@@ -753,7 +741,6 @@ pub unsafe extern "C" fn Team_DroppedFlagThink(ent: *mut gentity_t) {
 Team_DroppedFlagThink
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn Team_TouchOurFlag(ent: *mut gentity_t, other: *mut gentity_t, team: c_int) -> c_int {
     let ents = addr_of_mut!(g_entities) as *mut gentity_t;
     let cl: *mut gclient_t = (*other).client;
@@ -870,7 +857,6 @@ pub unsafe extern "C" fn Team_TouchOurFlag(ent: *mut gentity_t, other: *mut gent
     0 // Do not respawn this automatically
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Team_TouchEnemyFlag(ent: *mut gentity_t, other: *mut gentity_t, team: c_int) -> c_int {
     let cl: *mut gclient_t = (*other).client;
 
@@ -912,7 +898,6 @@ pub unsafe extern "C" fn Team_TouchEnemyFlag(ent: *mut gentity_t, other: *mut ge
     -1 // Do not respawn this automatically, but do delete it if it was FL_DROPPED
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Pickup_Team(ent: *mut gentity_t, other: *mut gentity_t) -> c_int {
     let team: c_int;
     let cl: *mut gclient_t = (*other).client;
@@ -969,7 +954,6 @@ Team_GetLocation
 Report a location for the player. Uses placed nearby target_location entities
 ============
 */
-#[no_mangle]
 pub unsafe extern "C" fn Team_GetLocation(ent: *mut gentity_t) -> *mut gentity_t {
     let mut best: *mut gentity_t;
     let mut bestlen: f32;
@@ -1054,7 +1038,6 @@ go to a random point that doesn't telefrag
 */
 const MAX_TEAM_SPAWN_POINTS: usize = 32;
 
-#[no_mangle]
 pub unsafe extern "C" fn SelectRandomTeamSpawnPoint(teamstate: c_int, team: team_t) -> *mut gentity_t {
     let mut spot: *mut gentity_t;
     let mut count: c_int;
@@ -1110,7 +1093,6 @@ SelectCTFSpawnPoint
 
 ============
 */
-#[no_mangle]
 pub unsafe extern "C" fn SelectCTFSpawnPoint(team: team_t, teamstate: c_int, origin: *mut vec_t, angles: *mut vec_t) -> *mut gentity_t {
     let spot = SelectRandomTeamSpawnPoint(teamstate, team);
 
@@ -1279,27 +1261,23 @@ pub unsafe extern "C" fn CheckTeamStatus() {
 /*QUAKED team_CTF_redplayer (1 0 0) (-16 -16 -16) (16 16 32)
 Only in CTF games.  Red players spawn here at game start.
 */
-#[no_mangle]
 pub unsafe extern "C" fn SP_team_CTF_redplayer(_ent: *mut gentity_t) {}
 
 /*QUAKED team_CTF_blueplayer (0 0 1) (-16 -16 -16) (16 16 32)
 Only in CTF games.  Blue players spawn here at game start.
 */
-#[no_mangle]
 pub unsafe extern "C" fn SP_team_CTF_blueplayer(_ent: *mut gentity_t) {}
 
 /*QUAKED team_CTF_redspawn (1 0 0) (-16 -16 -24) (16 16 32)
 potential spawning position for red team in CTF games.
 Targets will be fired when someone spawns in on them.
 */
-#[no_mangle]
 pub unsafe extern "C" fn SP_team_CTF_redspawn(_ent: *mut gentity_t) {}
 
 /*QUAKED team_CTF_bluespawn (0 0 1) (-16 -16 -24) (16 16 32)
 potential spawning position for blue team in CTF games.
 Targets will be fired when someone spawns in on them.
 */
-#[no_mangle]
 pub unsafe extern "C" fn SP_team_CTF_bluespawn(_ent: *mut gentity_t) {}
 
 /*
@@ -1440,7 +1418,6 @@ unsafe extern "C" fn ObeliskPain(self_: *mut gentity_t, attacker: *mut gentity_t
 }
 
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn SpawnObelisk(origin: *mut vec_t, team: c_int, spawnflags: c_int) -> *mut gentity_t {
     let mut tr: trace_t = core::mem::zeroed();
     let mut dest: vec3_t = [0.0; 3];
@@ -1513,7 +1490,6 @@ pub unsafe extern "C" fn SpawnObelisk(origin: *mut vec_t, team: c_int, spawnflag
 /*QUAKED team_redobelisk (1 0 0) (-16 -16 0) (16 16 8)
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn SP_team_redobelisk(ent: *mut gentity_t) {
     let obelisk: *mut gentity_t;
 
@@ -1540,7 +1516,6 @@ pub unsafe extern "C" fn SP_team_redobelisk(ent: *mut gentity_t) {
 /*QUAKED team_blueobelisk (0 0 1) (-16 -16 0) (16 16 88)
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn SP_team_blueobelisk(ent: *mut gentity_t) {
     let obelisk: *mut gentity_t;
 
@@ -1567,7 +1542,6 @@ pub unsafe extern "C" fn SP_team_blueobelisk(ent: *mut gentity_t) {
 /*QUAKED team_neutralobelisk (0 0 1) (-16 -16 0) (16 16 88)
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn SP_team_neutralobelisk(ent: *mut gentity_t) {
     if g_gametype.integer != GT_1FCTF as c_int && g_gametype.integer != GT_HARVESTER as c_int {
         G_FreeEntity(ent);
@@ -1588,7 +1562,6 @@ CheckObeliskAttack
 ================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn CheckObeliskAttack(obelisk: *mut gentity_t, attacker: *mut gentity_t) -> qboolean {
     // if this really is an obelisk
     if (*obelisk).die.map(|f| f as usize) != Some(ObeliskDie as *const () as usize) {

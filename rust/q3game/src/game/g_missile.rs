@@ -25,7 +25,6 @@ G_BounceMissile
 
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_BounceMissile(ent: *mut gentity_t, trace: *mut trace_t) {
     let mut velocity: vec3_t = [0.0; 3];
     let dot: f32;
@@ -60,7 +59,6 @@ G_ExplodeMissile
 Explode a missile without an impact
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_ExplodeMissile(ent: *mut gentity_t) {
     let mut dir: vec3_t = [0.0; 3];
     let mut origin: vec3_t = [0.0; 3];
@@ -132,7 +130,6 @@ ProximityMine_Trigger
 ================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn ProximityMine_Trigger(trigger: *mut gentity_t, other: *mut gentity_t, _trace: *mut trace_t) {
     let mut v: vec3_t = [0.0; 3];
     let mine: *mut gentity_t;
@@ -286,7 +283,6 @@ unsafe fn ProximityMine_Player(mine: *mut gentity_t, player: *mut gentity_t) {
 G_MissileImpact
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_MissileImpact(ent: *mut gentity_t, trace: *mut trace_t) {
     let other: *mut gentity_t;
     let mut hitClient: qboolean = qfalse;

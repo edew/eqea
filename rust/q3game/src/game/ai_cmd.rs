@@ -64,7 +64,6 @@ FIXME: add stuff like "upper rocket launcher"
 "the rl near the railgun", "lower grenade launcher" etc.
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotGetItemTeamGoal(goalname: *mut c_char, goal: *mut bot_goal_t) -> c_int {
     let mut i: c_int;
 
@@ -480,7 +479,6 @@ pub unsafe extern "C" fn BotGPSToPosition(buf: *mut c_char, position: *mut vec_t
 BotMatch_HelpAccompany
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotMatch_HelpAccompany(bs: *mut bot_state_t, match_: *mut bot_match_t) {
     let mut client: c_int;
     let other: c_int;
@@ -623,7 +621,6 @@ pub unsafe extern "C" fn BotMatch_HelpAccompany(bs: *mut bot_state_t, match_: *m
 BotMatch_DefendKeyArea
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotMatch_DefendKeyArea(bs: *mut bot_state_t, match_: *mut bot_match_t) {
     let mut itemname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
@@ -676,7 +673,6 @@ pub unsafe extern "C" fn BotMatch_DefendKeyArea(bs: *mut bot_state_t, match_: *m
 BotMatch_GetItem
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotMatch_GetItem(bs: *mut bot_state_t, match_: *mut bot_match_t) {
     let mut itemname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
@@ -719,7 +715,6 @@ pub unsafe extern "C" fn BotMatch_GetItem(bs: *mut bot_state_t, match_: *mut bot
 BotMatch_Camp
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotMatch_Camp(bs: *mut bot_state_t, match_: *mut bot_match_t) {
     let mut client: c_int;
     let areanum: c_int;
@@ -818,7 +813,6 @@ pub unsafe extern "C" fn BotMatch_Camp(bs: *mut bot_state_t, match_: *mut bot_ma
 BotMatch_Patrol
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotMatch_Patrol(bs: *mut bot_state_t, match_: *mut bot_match_t) {
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let client: c_int;
@@ -863,7 +857,6 @@ pub unsafe extern "C" fn BotMatch_Patrol(bs: *mut bot_state_t, match_: *mut bot_
 BotMatch_GetFlag
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotMatch_GetFlag(bs: *mut bot_state_t, match_: *mut bot_match_t) {
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let client: c_int;
@@ -918,7 +911,6 @@ pub unsafe extern "C" fn BotMatch_GetFlag(bs: *mut bot_state_t, match_: *mut bot
 BotMatch_AttackEnemyBase
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotMatch_AttackEnemyBase(bs: *mut bot_state_t, match_: *mut bot_match_t) {
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let client: c_int;
@@ -968,7 +960,6 @@ BotMatch_Harvest
 ==================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn BotMatch_Harvest(bs: *mut bot_state_t, match_: *mut bot_match_t) {
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let client: c_int;
@@ -1010,7 +1001,6 @@ pub unsafe extern "C" fn BotMatch_Harvest(bs: *mut bot_state_t, match_: *mut bot
 BotMatch_RushBase
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotMatch_RushBase(bs: *mut bot_state_t, match_: *mut bot_match_t) {
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let client: c_int;
@@ -1059,7 +1049,6 @@ pub unsafe extern "C" fn BotMatch_RushBase(bs: *mut bot_state_t, match_: *mut bo
 BotMatch_TaskPreference
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotMatch_TaskPreference(bs: *mut bot_state_t, match_: *mut bot_match_t) {
     let mut netname = [0 as c_char; MAX_NETNAME as usize];
     let mut teammatename = [0 as c_char; MAX_MESSAGE_SIZE as usize];
@@ -1106,7 +1095,6 @@ pub unsafe extern "C" fn BotMatch_TaskPreference(bs: *mut bot_state_t, match_: *
 BotMatch_ReturnFlag
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotMatch_ReturnFlag(bs: *mut bot_state_t, match_: *mut bot_match_t) {
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let client: c_int;
@@ -1143,7 +1131,6 @@ pub unsafe extern "C" fn BotMatch_ReturnFlag(bs: *mut bot_state_t, match_: *mut 
 BotMatch_JoinSubteam
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotMatch_JoinSubteam(bs: *mut bot_state_t, match_: *mut bot_match_t) {
     let mut teammate = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
@@ -1174,7 +1161,6 @@ pub unsafe extern "C" fn BotMatch_JoinSubteam(bs: *mut bot_state_t, match_: *mut
 BotMatch_LeaveSubteam
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotMatch_LeaveSubteam(bs: *mut bot_state_t, match_: *mut bot_match_t) {
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let client: c_int;
@@ -1201,7 +1187,6 @@ pub unsafe extern "C" fn BotMatch_LeaveSubteam(bs: *mut bot_state_t, match_: *mu
 BotMatch_LeaveSubteam
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotMatch_WhichTeam(bs: *mut bot_state_t, match_: *mut bot_match_t) {
     if TeamPlayIsOn() == 0 {
         return;
@@ -1224,7 +1209,6 @@ pub unsafe extern "C" fn BotMatch_WhichTeam(bs: *mut bot_state_t, match_: *mut b
 BotMatch_CheckPoint
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotMatch_CheckPoint(bs: *mut bot_state_t, match_: *mut bot_match_t) {
     let areanum: c_int;
     let client: c_int;
@@ -1314,7 +1298,6 @@ pub unsafe extern "C" fn BotMatch_CheckPoint(bs: *mut bot_state_t, match_: *mut 
 BotMatch_FormationSpace
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotMatch_FormationSpace(bs: *mut bot_state_t, match_: *mut bot_match_t) {
     let mut buf = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut space: f32;
@@ -1348,7 +1331,6 @@ pub unsafe extern "C" fn BotMatch_FormationSpace(bs: *mut bot_state_t, match_: *
 BotMatch_Dismiss
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotMatch_Dismiss(bs: *mut bot_state_t, match_: *mut bot_match_t) {
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let client: c_int;
@@ -1378,7 +1360,6 @@ pub unsafe extern "C" fn BotMatch_Dismiss(bs: *mut bot_state_t, match_: *mut bot
 BotMatch_Suicide
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotMatch_Suicide(bs: *mut bot_state_t, match_: *mut bot_match_t) {
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let client: c_int;
@@ -1405,7 +1386,6 @@ pub unsafe extern "C" fn BotMatch_Suicide(bs: *mut bot_state_t, match_: *mut bot
 BotMatch_StartTeamLeaderShip
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotMatch_StartTeamLeaderShip(bs: *mut bot_state_t, match_: *mut bot_match_t) {
     let client: c_int;
     let mut teammate = [0 as c_char; MAX_MESSAGE_SIZE as usize];
@@ -1438,7 +1418,6 @@ pub unsafe extern "C" fn BotMatch_StartTeamLeaderShip(bs: *mut bot_state_t, matc
 BotMatch_StopTeamLeaderShip
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotMatch_StopTeamLeaderShip(bs: *mut bot_state_t, match_: *mut bot_match_t) {
     let client: c_int;
     let mut teammate = [0 as c_char; MAX_MESSAGE_SIZE as usize];
@@ -1475,7 +1454,6 @@ pub unsafe extern "C" fn BotMatch_StopTeamLeaderShip(bs: *mut bot_state_t, match
 BotMatch_WhoIsTeamLeader
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotMatch_WhoIsTeamLeader(bs: *mut bot_state_t, _match: *mut bot_match_t) {
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
 
@@ -1495,7 +1473,6 @@ pub unsafe extern "C" fn BotMatch_WhoIsTeamLeader(bs: *mut bot_state_t, _match: 
 BotMatch_WhatAreYouDoing
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotMatch_WhatAreYouDoing(bs: *mut bot_state_t, match_: *mut bot_match_t) {
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut goalname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
@@ -1565,7 +1542,6 @@ pub unsafe extern "C" fn BotMatch_WhatAreYouDoing(bs: *mut bot_state_t, match_: 
 BotMatch_WhatIsMyCommand
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotMatch_WhatIsMyCommand(bs: *mut bot_state_t, _match: *mut bot_match_t) {
     let mut netname = [0 as c_char; MAX_NETNAME as usize];
 
@@ -1628,7 +1604,6 @@ pub unsafe extern "C" fn BotNearestVisibleItem(bs: *mut bot_state_t, itemname: *
 BotMatch_WhereAreYou
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotMatch_WhereAreYou(bs: *mut bot_state_t, match_: *mut bot_match_t) {
     let mut dist: f32;
     let mut bestdist: f32;
@@ -1745,7 +1720,6 @@ unsafe fn obelisk_areas() -> Option<(c_int, c_int)> {
 BotMatch_LeadTheWay
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotMatch_LeadTheWay(bs: *mut bot_state_t, match_: *mut bot_match_t) {
     let mut entinfo: aas_entityinfo_t = core::mem::zeroed();
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
@@ -1823,7 +1797,6 @@ pub unsafe extern "C" fn BotMatch_LeadTheWay(bs: *mut bot_state_t, match_: *mut 
 BotMatch_Kill
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotMatch_Kill(bs: *mut bot_state_t, match_: *mut bot_match_t) {
     let mut enemy = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
@@ -1863,7 +1836,6 @@ pub unsafe extern "C" fn BotMatch_Kill(bs: *mut bot_state_t, match_: *mut bot_ma
 BotMatch_CTF
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotMatch_CTF(bs: *mut bot_state_t, match_: *mut bot_match_t) {
     let mut flag = [0 as c_char; 128];
     let mut netname = [0 as c_char; MAX_NETNAME as usize];
@@ -1908,7 +1880,6 @@ pub unsafe extern "C" fn BotMatch_CTF(bs: *mut bot_state_t, match_: *mut bot_mat
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn BotMatch_EnterGame(_bs: *mut bot_state_t, match_: *mut bot_match_t) {
     let client: c_int;
     let mut netname = [0 as c_char; MAX_NETNAME as usize];
@@ -1923,7 +1894,6 @@ pub unsafe extern "C" fn BotMatch_EnterGame(_bs: *mut bot_state_t, match_: *mut 
     //EA_Say(bs->client, buf);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn BotMatch_NewLeader(bs: *mut bot_state_t, match_: *mut bot_match_t) {
     let client: c_int;
     let mut netname = [0 as c_char; MAX_NETNAME as usize];

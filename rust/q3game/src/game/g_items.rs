@@ -49,7 +49,6 @@ pub(crate) unsafe fn bg_item(i: c_int) -> *mut gitem_t {
 
 //======================================================================
 
-#[no_mangle]
 pub unsafe extern "C" fn Pickup_Powerup(ent: *mut gentity_t, other: *mut gentity_t) -> c_int {
     let quantity: c_int;
     let mut i: c_int;
@@ -149,7 +148,6 @@ unsafe fn persistant_handicap(other: *mut gentity_t) -> f32 {
 }
 
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn Pickup_PersistantPowerup(ent: *mut gentity_t, other: *mut gentity_t) -> c_int {
     let handicap: f32;
     let max: c_int;
@@ -197,7 +195,6 @@ pub unsafe extern "C" fn Pickup_PersistantPowerup(ent: *mut gentity_t, other: *m
 
 //======================================================================
 
-#[no_mangle]
 pub unsafe extern "C" fn Pickup_Holdable(ent: *mut gentity_t, other: *mut gentity_t) -> c_int {
     (*(*other).client).ps.stats[STAT_HOLDABLE_ITEM as usize] = item_index((*ent).item);
 
@@ -210,7 +207,6 @@ pub unsafe extern "C" fn Pickup_Holdable(ent: *mut gentity_t, other: *mut gentit
 
 //======================================================================
 
-#[no_mangle]
 pub unsafe extern "C" fn Add_Ammo(ent: *mut gentity_t, weapon: c_int, count: c_int) {
     let c = (*ent).client;
     (*c).ps.ammo[weapon as usize] = (*c).ps.ammo[weapon as usize].wrapping_add(count);
@@ -219,7 +215,6 @@ pub unsafe extern "C" fn Add_Ammo(ent: *mut gentity_t, weapon: c_int, count: c_i
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Pickup_Ammo(ent: *mut gentity_t, other: *mut gentity_t) -> c_int {
     let quantity: c_int;
 
@@ -236,7 +231,6 @@ pub unsafe extern "C" fn Pickup_Ammo(ent: *mut gentity_t, other: *mut gentity_t)
 
 //======================================================================
 
-#[no_mangle]
 pub unsafe extern "C" fn Pickup_Weapon(ent: *mut gentity_t, other: *mut gentity_t) -> c_int {
     let mut quantity: c_int;
     let oc = (*other).client;
@@ -282,7 +276,6 @@ pub unsafe extern "C" fn Pickup_Weapon(ent: *mut gentity_t, other: *mut gentity_
 
 //======================================================================
 
-#[no_mangle]
 pub unsafe extern "C" fn Pickup_Health(ent: *mut gentity_t, other: *mut gentity_t) -> c_int {
     let max: c_int;
     let quantity: c_int;
@@ -324,7 +317,6 @@ pub unsafe extern "C" fn Pickup_Health(ent: *mut gentity_t, other: *mut gentity_
 
 //======================================================================
 
-#[no_mangle]
 pub unsafe extern "C" fn Pickup_Armor(ent: *mut gentity_t, other: *mut gentity_t) -> c_int {
     let oc = (*other).client;
     #[cfg(missionpack)]
@@ -363,7 +355,6 @@ pub unsafe extern "C" fn Pickup_Armor(ent: *mut gentity_t, other: *mut gentity_t
 RespawnItem
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn RespawnItem(mut ent: *mut gentity_t) {
     // randomly select from teamed entities
     if !(*ent).team.is_null() {
@@ -584,7 +575,6 @@ LaunchItem
 Spawns an item and tosses it forward
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn LaunchItem(item: *mut gitem_t, origin: *mut vec_t, velocity: *mut vec_t) -> *mut gentity_t {
     let dropped: *mut gentity_t;
 
@@ -661,7 +651,6 @@ Use_Item
 Respawn the item
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Use_Item(ent: *mut gentity_t, _other: *mut gentity_t, _activator: *mut gentity_t) {
     RespawnItem(ent);
 }
@@ -908,7 +897,6 @@ pub unsafe extern "C" fn SaveRegisteredItems() {
 G_ItemDisabled
 ============
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_ItemDisabled(item: *mut gitem_t) -> c_int {
     let mut name: [c_char; 128] = [0; 128];
 
@@ -963,7 +951,6 @@ G_BounceItem
 
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_BounceItem(ent: *mut gentity_t, trace: *mut trace_t) {
     let mut velocity: vec3_t = [0.0; 3];
     let dot: f32;

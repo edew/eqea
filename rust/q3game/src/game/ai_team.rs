@@ -134,7 +134,6 @@ pub unsafe extern "C" fn BotNumTeamMates(bs: *mut bot_state_t) -> c_int {
 BotClientTravelTimeToGoal
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotClientTravelTimeToGoal(client: c_int, goal: *mut bot_goal_t) -> c_int {
     let mut ps: playerState_t = core::mem::zeroed();
 
@@ -326,7 +325,6 @@ pub unsafe extern "C" fn BotSortTeamMatesByTaskPreference(
 BotSayTeamOrders
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotSayTeamOrderAlways(bs: *mut bot_state_t, toclient: c_int) {
     let mut teamchat = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut buf = [0 as c_char; MAX_MESSAGE_SIZE as usize];
@@ -356,7 +354,6 @@ pub unsafe extern "C" fn BotSayTeamOrderAlways(bs: *mut bot_state_t, toclient: c
 BotSayTeamOrders
 ==================
 */
-#[no_mangle]
 #[allow(unused_variables)]
 pub unsafe extern "C" fn BotSayTeamOrder(bs: *mut bot_state_t, toclient: c_int) {
     #[cfg(missionpack)]
@@ -417,7 +414,6 @@ pub unsafe extern "C" fn BotVoiceChatOnly(bs: *mut bot_state_t, toclient: c_int,
 BotSayVoiceTeamOrder
 ==================
 */
-#[no_mangle]
 #[allow(unused_variables)]
 pub unsafe extern "C" fn BotSayVoiceTeamOrder(bs: *mut bot_state_t, toclient: c_int, voicechat: *mut c_char) {
     #[cfg(missionpack)]
@@ -443,7 +439,6 @@ fn share(n: c_int, f: f64) -> c_int {
 BotCTFOrders
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotCTFOrders_BothFlagsNotAtBase(bs: *mut bot_state_t) {
     let mut teammates = [0 as c_int; MAX_CLIENTS as usize];
     let mut name = [0 as c_char; MAX_NETNAME as usize];
@@ -591,7 +586,6 @@ unsafe fn order(
 BotCTFOrders
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotCTFOrders_FlagNotAtBase(bs: *mut bot_state_t) {
     let mut teammates = [0 as c_int; MAX_CLIENTS as usize];
     let mut name = [0 as c_char; MAX_NETNAME as usize];
@@ -688,7 +682,6 @@ pub unsafe extern "C" fn BotCTFOrders_FlagNotAtBase(bs: *mut bot_state_t) {
 BotCTFOrders
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotCTFOrders_EnemyFlagNotAtBase(bs: *mut bot_state_t) {
     let mut teammates = [0 as c_int; MAX_CLIENTS as usize];
     let mut name = [0 as c_char; MAX_NETNAME as usize];
@@ -794,7 +787,6 @@ pub unsafe extern "C" fn BotCTFOrders_EnemyFlagNotAtBase(bs: *mut bot_state_t) {
 BotCTFOrders
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotCTFOrders_BothFlagsAtBase(bs: *mut bot_state_t) {
     let mut teammates = [0 as c_int; MAX_CLIENTS as usize];
     let mut name = [0 as c_char; MAX_NETNAME as usize];
@@ -1011,7 +1003,6 @@ Bot1FCTFOrders_FlagAtCenter
 ==================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn Bot1FCTFOrders_FlagAtCenter(bs: *mut bot_state_t) {
     let mut teammates = [0 as c_int; MAX_CLIENTS as usize];
     let mut name = [0 as c_char; MAX_NETNAME as usize];
@@ -1116,7 +1107,6 @@ Bot1FCTFOrders_TeamHasFlag
 ==================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn Bot1FCTFOrders_TeamHasFlag(bs: *mut bot_state_t) {
     let mut teammates = [0 as c_int; MAX_CLIENTS as usize];
     let mut name = [0 as c_char; MAX_NETNAME as usize];
@@ -1337,7 +1327,6 @@ Bot1FCTFOrders_EnemyHasFlag
 ==================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn Bot1FCTFOrders_EnemyHasFlag(bs: *mut bot_state_t) {
     let mut teammates = [0 as c_int; MAX_CLIENTS as usize];
     let mut name = [0 as c_char; MAX_NETNAME as usize];
@@ -1442,7 +1431,6 @@ Bot1FCTFOrders_EnemyDroppedFlag
 ==================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn Bot1FCTFOrders_EnemyDroppedFlag(bs: *mut bot_state_t) {
     let mut teammates = [0 as c_int; MAX_CLIENTS as usize];
     let mut name = [0 as c_char; MAX_NETNAME as usize];

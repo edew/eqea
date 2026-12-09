@@ -37,27 +37,19 @@ pub static mut numbots: c_int = 0;
 #[no_mangle]
 pub static mut floattime: f32 = 0.0;
 //time to do a regular update
-#[no_mangle]
 pub static mut regularupdate_time: f32 = 0.0;
 //
-#[no_mangle]
 pub static mut bot_interbreed: c_int = 0;
-#[no_mangle]
 pub static mut bot_interbreedmatchcount: c_int = 0;
 //
-#[no_mangle]
 pub static mut bot_thinktime: vmCvar_t = unsafe { core::mem::zeroed() };
-#[no_mangle]
 pub static mut bot_memorydump: vmCvar_t = unsafe { core::mem::zeroed() };
-#[no_mangle]
 pub static mut bot_saveroutingcache: vmCvar_t = unsafe { core::mem::zeroed() };
-#[no_mangle]
 pub static mut bot_pause: vmCvar_t = unsafe { core::mem::zeroed() };
 #[no_mangle]
 pub static mut bot_report: vmCvar_t = unsafe { core::mem::zeroed() };
 #[no_mangle]
 pub static mut bot_testsolid: vmCvar_t = unsafe { core::mem::zeroed() };
-#[no_mangle]
 pub static mut bot_testclusters: vmCvar_t = unsafe { core::mem::zeroed() };
 #[no_mangle]
 pub static mut bot_developer: vmCvar_t = unsafe { core::mem::zeroed() };
@@ -139,7 +131,6 @@ mod def {
 BotAI_Trace
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotAI_Trace(
     bsptrace: *mut bsp_trace_t,
     start: *mut vec_t,
@@ -173,7 +164,6 @@ pub unsafe extern "C" fn BotAI_Trace(
 BotAI_GetClientState
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotAI_GetClientState(clientNum: c_int, state: *mut playerState_t) -> c_int {
     let ent: *mut gentity_t;
 
@@ -194,7 +184,6 @@ pub unsafe extern "C" fn BotAI_GetClientState(clientNum: c_int, state: *mut play
 BotAI_GetEntityState
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotAI_GetEntityState(entityNum: c_int, state: *mut entityState_t) -> c_int {
     let ent: *mut gentity_t;
 
@@ -218,7 +207,6 @@ pub unsafe extern "C" fn BotAI_GetEntityState(entityNum: c_int, state: *mut enti
 BotAI_GetSnapshotEntity
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotAI_GetSnapshotEntity(clientNum: c_int, sequence: c_int, state: *mut entityState_t) -> c_int {
     let entNum: c_int;
 
@@ -238,7 +226,6 @@ pub unsafe extern "C" fn BotAI_GetSnapshotEntity(clientNum: c_int, sequence: c_i
 BotTestAAS
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotTestAAS(origin: *mut vec_t) {
     let areanum: c_int;
     let mut info: aas_areainfo_t = core::mem::zeroed();
@@ -656,7 +643,6 @@ pub unsafe extern "C" fn BotUpdateInfoConfigStrings() {
 BotInterbreedBots
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotInterbreedBots() {
     let mut ranks = [0f32; MAX_CLIENTS as usize];
     let mut parent1: c_int = 0;
@@ -696,7 +682,6 @@ pub unsafe extern "C" fn BotInterbreedBots() {
 BotWriteInterbreeded
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotWriteInterbreeded(filename: *mut c_char) {
     let mut rank: f32;
     let mut bestrank: f32;
@@ -730,7 +715,6 @@ BotInterbreedEndMatch
 add link back into ExitLevel?
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotInterbreedEndMatch() {
     if bot_interbreed == 0 {
         return;
@@ -753,7 +737,6 @@ pub unsafe extern "C" fn BotInterbreedEndMatch() {
 BotInterbreeding
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotInterbreeding() {
     trap_Cvar_Update(addr_of_mut!(bot_interbreedchar));
     if strlen(bot_interbreedchar.string.as_ptr()) == 0 {
@@ -798,7 +781,6 @@ pub unsafe extern "C" fn BotInterbreeding() {
 BotEntityInfo
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotEntityInfo(entnum: c_int, info: *mut aas_entityinfo_t) {
     trap_AAS_EntityInfo(entnum, info as *mut c_void);
 }
@@ -808,7 +790,6 @@ pub unsafe extern "C" fn BotEntityInfo(entnum: c_int, info: *mut aas_entityinfo_
 NumBots
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn NumBots() -> c_int {
     numbots
 }
@@ -1124,7 +1105,6 @@ pub unsafe extern "C" fn BotUpdateInput(bs: *mut bot_state_t, time: c_int, elaps
 BotAIRegularUpdate
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotAIRegularUpdate() {
     if regularupdate_time < FloatTime() {
         trap_BotUpdateEntityItems();
@@ -1173,7 +1153,6 @@ unsafe fn strip_quotes(args: *mut c_char) {
 BotAI
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotAI(client: c_int, thinktime: f32) -> c_int {
     let bs: *mut bot_state_t;
     let mut buf = [0 as c_char; 1024];
@@ -1268,7 +1247,6 @@ pub unsafe extern "C" fn BotAI(client: c_int, thinktime: f32) -> c_int {
 BotScheduleBotThink
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotScheduleBotThink() {
     let mut botnum: c_int;
 
@@ -1361,7 +1339,6 @@ pub unsafe extern "C" fn BotReadSessionData(bs: *mut bot_state_t) {
 BotAISetupClient
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotAISetupClient(client: c_int, settings: *mut bot_settings_s, restart: qboolean) -> c_int {
     let mut filename = [0 as c_char; MAX_PATH];
     let mut name = [0 as c_char; MAX_PATH];
@@ -1471,7 +1448,6 @@ pub unsafe extern "C" fn BotAISetupClient(client: c_int, settings: *mut bot_sett
 BotAIShutdownClient
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotAIShutdownClient(client: c_int, restart: qboolean) -> c_int {
     let bs: *mut bot_state_t;
 
@@ -1521,7 +1497,6 @@ called when a bot enters the intermission or observer mode and
 when the level is changed
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotResetState(bs: *mut bot_state_t) {
     let client: c_int;
     let entitynum: c_int;
@@ -1587,7 +1562,6 @@ pub unsafe extern "C" fn BotResetState(bs: *mut bot_state_t) {
 BotAILoadMap
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotAILoadMap(restart: c_int) -> c_int {
     let mut mapname: vmCvar_t = core::mem::zeroed();
 
@@ -1613,7 +1587,6 @@ pub unsafe extern "C" fn BotAILoadMap(restart: c_int) -> c_int {
 BotAIStartFrame
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotAIStartFrame(time: c_int) -> c_int {
     let mut ent: *mut gentity_t;
     let mut state: bot_entitystate_t = core::mem::zeroed();
@@ -1817,7 +1790,6 @@ pub unsafe extern "C" fn BotAIStartFrame(time: c_int) -> c_int {
 BotInitLibrary
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotInitLibrary() -> c_int {
     let mut buf = [0 as c_char; 144];
     let size = buf.len() as c_int;
@@ -1923,7 +1895,6 @@ pub unsafe extern "C" fn BotInitLibrary() -> c_int {
 BotAISetup
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotAISetup(restart: c_int) -> c_int {
     let errnum: c_int;
 
@@ -1960,7 +1931,6 @@ pub unsafe extern "C" fn BotAISetup(restart: c_int) -> c_int {
 BotAIShutdown
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn BotAIShutdown(restart: c_int) -> c_int {
     //if the game is restarted for a tournament
     if restart != 0 {

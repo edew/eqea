@@ -35,7 +35,6 @@ DeathmatchScoreboardMessage
 
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn DeathmatchScoreboardMessage(ent: *mut gentity_t) {
     let mut entry: [c_char; 1024] = [0; 1024];
     let mut string: [c_char; 1400] = [0; 1400];
@@ -125,7 +124,6 @@ Cmd_Score_f
 Request current scoreboard information
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Cmd_Score_f(ent: *mut gentity_t) {
     DeathmatchScoreboardMessage(ent);
 }
@@ -135,7 +133,6 @@ pub unsafe extern "C" fn Cmd_Score_f(ent: *mut gentity_t) {
 CheatsOk
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CheatsOk(ent: *mut gentity_t) -> qboolean {
     if g_cheats.integer == 0 {
         trap_SendServerCommand(ent_num(ent), va(c!("print \"Cheats are not enabled on this server.\n\"")));
@@ -225,7 +222,6 @@ Returns a player number for either a number or name string
 Returns -1 if invalid
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn ClientNumberFromString(to: *mut gentity_t, s: *mut c_char) -> c_int {
     let mut cl: *mut gclient_t;
     let mut idnum: c_int;
@@ -274,7 +270,6 @@ Cmd_Give_f
 Give items to a client
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Cmd_Give_f(ent: *mut gentity_t) {
     let name: *mut c_char;
     let it: *mut gitem_t;
@@ -380,7 +375,6 @@ Sets client to godmode
 argv(0) god
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Cmd_God_f(ent: *mut gentity_t) {
     let msg: *const c_char;
 
@@ -407,7 +401,6 @@ Sets client to notarget
 argv(0) notarget
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Cmd_Notarget_f(ent: *mut gentity_t) {
     let msg: *const c_char;
 
@@ -432,7 +425,6 @@ Cmd_Noclip_f
 argv(0) noclip
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Cmd_Noclip_f(ent: *mut gentity_t) {
     let msg: *const c_char;
 
@@ -460,7 +452,6 @@ and sends over a command to the client to resize the view,
 hide the scoreboard, and take a special screenshot
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Cmd_LevelShot_f(ent: *mut gentity_t) {
     if CheatsOk(ent) == 0 {
         return;
@@ -486,7 +477,6 @@ and sends over a command to the client to resize the view,
 hide the scoreboard, and take a special screenshot
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Cmd_TeamTask_f(ent: *mut gentity_t) {
     let mut userinfo: [c_char; MAX_INFO_STRING as usize] = [0; MAX_INFO_STRING as usize];
     let mut arg: [c_char; MAX_TOKEN_CHARS as usize] = [0; MAX_TOKEN_CHARS as usize];
@@ -510,7 +500,6 @@ pub unsafe extern "C" fn Cmd_TeamTask_f(ent: *mut gentity_t) {
 Cmd_Kill_f
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Cmd_Kill_f(ent: *mut gentity_t) {
     if (*(*ent).client).sess.sessionTeam == TEAM_SPECTATOR {
         return;
@@ -531,7 +520,6 @@ BroadCastTeamChange
 Let everyone know about a team change
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BroadcastTeamChange(client: *mut gclient_t, oldTeam: c_int) {
     if (*client).sess.sessionTeam == TEAM_RED {
         trap_SendServerCommand(-1, va(c!("cp \"%s^7 joined the red team.\n\""), (*client).pers.netname.as_ptr()));
@@ -549,7 +537,6 @@ pub unsafe extern "C" fn BroadcastTeamChange(client: *mut gclient_t, oldTeam: c_
 SetTeam
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn SetTeam(ent: *mut gentity_t, s: *mut c_char) {
     let mut team: c_int;
     let oldTeam: c_int;
@@ -689,7 +676,6 @@ If the client being followed leaves the game, or you just want to drop
 to free floating spectator mode
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn StopFollowing(ent: *mut gentity_t) {
     (*(*ent).client).ps.persistant[PERS_TEAM as usize] = TEAM_SPECTATOR;
     (*(*ent).client).sess.sessionTeam = TEAM_SPECTATOR;
@@ -704,7 +690,6 @@ pub unsafe extern "C" fn StopFollowing(ent: *mut gentity_t) {
 Cmd_Team_f
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Cmd_Team_f(ent: *mut gentity_t) {
     let oldTeam: c_int;
     let mut s: [c_char; MAX_TOKEN_CHARS as usize] = [0; MAX_TOKEN_CHARS as usize];
@@ -743,7 +728,6 @@ pub unsafe extern "C" fn Cmd_Team_f(ent: *mut gentity_t) {
 Cmd_Follow_f
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Cmd_Follow_f(ent: *mut gentity_t) {
     let i: c_int;
     let mut arg: [c_char; MAX_TOKEN_CHARS as usize] = [0; MAX_TOKEN_CHARS as usize];
@@ -790,7 +774,6 @@ pub unsafe extern "C" fn Cmd_Follow_f(ent: *mut gentity_t) {
 Cmd_FollowCycle_f
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Cmd_FollowCycle_f(ent: *mut gentity_t, dir: c_int) {
     let mut clientnum: c_int;
     let original: c_int;
@@ -889,7 +872,6 @@ unsafe fn G_SayTo(
 
 // #define EC		"\x19"
 
-#[no_mangle]
 pub unsafe extern "C" fn G_Say(ent: *mut gentity_t, target: *mut gentity_t, mut mode: c_int, chatText: *const c_char) {
     let mut j: c_int;
     let mut other: *mut gentity_t;
@@ -1095,7 +1077,6 @@ unsafe fn G_VoiceTo(ent: *mut gentity_t, other: *mut gentity_t, mode: c_int, id:
     );
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn G_Voice(
     ent: *mut gentity_t,
     target: *mut gentity_t,
@@ -1279,7 +1260,6 @@ const gc_orders: [*const c_char; 7] = [
     c!("report"),
 ];
 
-#[no_mangle]
 pub unsafe extern "C" fn Cmd_GameCommand_f(ent: *mut gentity_t) {
     let player: c_int;
     let order: c_int;
@@ -1306,7 +1286,6 @@ pub unsafe extern "C" fn Cmd_GameCommand_f(ent: *mut gentity_t) {
 Cmd_Where_f
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Cmd_Where_f(ent: *mut gentity_t) {
     trap_SendServerCommand(ent_num(ent), va(c!("print \"%s\n\""), vtos((*ent).s.origin.as_ptr())));
 }
@@ -1327,7 +1306,6 @@ const gameNames: [*const c_char; 8] = [
 Cmd_CallVote_f
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Cmd_CallVote_f(ent: *mut gentity_t) {
     let mut i: c_int;
     let mut arg1: [c_char; MAX_STRING_TOKENS as usize] = [0; MAX_STRING_TOKENS as usize];
@@ -1449,7 +1427,6 @@ pub unsafe extern "C" fn Cmd_CallVote_f(ent: *mut gentity_t) {
 Cmd_Vote_f
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Cmd_Vote_f(ent: *mut gentity_t) {
     let mut msg: [c_char; 64] = [0; 64];
 
@@ -1489,7 +1466,6 @@ pub unsafe extern "C" fn Cmd_Vote_f(ent: *mut gentity_t) {
 Cmd_CallTeamVote_f
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Cmd_CallTeamVote_f(ent: *mut gentity_t) {
     let mut i: c_int;
     let team: c_int;
@@ -1651,7 +1627,6 @@ pub unsafe extern "C" fn Cmd_CallTeamVote_f(ent: *mut gentity_t) {
 Cmd_TeamVote_f
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Cmd_TeamVote_f(ent: *mut gentity_t) {
     let team: c_int;
     let cs_offset: c_int;
@@ -1703,7 +1678,6 @@ pub unsafe extern "C" fn Cmd_TeamVote_f(ent: *mut gentity_t) {
 Cmd_SetViewpos_f
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Cmd_SetViewpos_f(ent: *mut gentity_t) {
     let mut origin: vec3_t = [0.0; 3];
     let mut angles: vec3_t = [0.0; 3];
@@ -1735,7 +1709,6 @@ pub unsafe extern "C" fn Cmd_SetViewpos_f(ent: *mut gentity_t) {
 Cmd_Stats_f
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Cmd_Stats_f(_ent: *mut gentity_t) {
     /*
     int max, n, i;
@@ -1758,7 +1731,6 @@ pub unsafe extern "C" fn Cmd_Stats_f(_ent: *mut gentity_t) {
 ClientCommand
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn ClientCommand(clientNum: c_int) {
     let ent: *mut gentity_t;
     let mut cmd_: [c_char; MAX_TOKEN_CHARS as usize] = [0; MAX_TOKEN_CHARS as usize];

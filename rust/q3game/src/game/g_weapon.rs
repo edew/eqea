@@ -55,7 +55,6 @@ GAUNTLET
 ======================================================================
 */
 
-#[no_mangle]
 pub unsafe extern "C" fn Weapon_Gauntlet(_ent: *mut gentity_t) {}
 
 /*
@@ -157,7 +156,6 @@ const MACHINEGUN_SPREAD: c_int = 200;
 const MACHINEGUN_DAMAGE: c_int = 7;
 const MACHINEGUN_TEAM_DAMAGE: c_int = 5; // wimpier MG in teamplay
 
-#[no_mangle]
 pub unsafe extern "C" fn Bullet_Fire(ent: *mut gentity_t, spread: f32, mut damage: c_int) {
     let mut tr: trace_t = core::mem::zeroed();
     let mut end: vec3_t = [0.0; 3];
@@ -261,7 +259,6 @@ BFG
 ======================================================================
 */
 
-#[no_mangle]
 pub unsafe extern "C" fn BFG_Fire(ent: *mut gentity_t) {
     let m: *mut gentity_t;
 
@@ -284,7 +281,6 @@ SHOTGUN
 // client predicts same spreads
 const DEFAULT_SHOTGUN_DAMAGE: c_int = 10;
 
-#[no_mangle]
 pub unsafe extern "C" fn ShotgunPellet(start: *mut vec_t, end: *mut vec_t, ent: *mut gentity_t) -> qboolean {
     let mut tr: trace_t = core::mem::zeroed();
     let mut damage: c_int;
@@ -357,7 +353,6 @@ pub unsafe extern "C" fn ShotgunPellet(start: *mut vec_t, end: *mut vec_t, ent: 
 }
 
 // this should match CG_ShotgunPattern
-#[no_mangle]
 pub unsafe extern "C" fn ShotgunPattern(origin: *mut vec_t, origin2: *mut vec_t, mut seed: c_int, ent: *mut gentity_t) {
     let mut r: f32;
     let mut u: f32;
@@ -391,7 +386,6 @@ pub unsafe extern "C" fn ShotgunPattern(origin: *mut vec_t, origin2: *mut vec_t,
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn weapon_supershotgun_fire(ent: *mut gentity_t) {
     let tent: *mut gentity_t;
 
@@ -413,7 +407,6 @@ GRENADE LAUNCHER
 ======================================================================
 */
 
-#[no_mangle]
 pub unsafe extern "C" fn weapon_grenadelauncher_fire(ent: *mut gentity_t) {
     let m: *mut gentity_t;
 
@@ -436,7 +429,6 @@ ROCKET
 ======================================================================
 */
 
-#[no_mangle]
 pub unsafe extern "C" fn Weapon_RocketLauncher_Fire(ent: *mut gentity_t) {
     let m: *mut gentity_t;
 
@@ -455,7 +447,6 @@ PLASMA GUN
 ======================================================================
 */
 
-#[no_mangle]
 pub unsafe extern "C" fn Weapon_Plasmagun_Fire(ent: *mut gentity_t) {
     let m: *mut gentity_t;
 
@@ -480,7 +471,6 @@ weapon_railgun_fire
 =================
 */
 const MAX_RAIL_HITS: usize = 4;
-#[no_mangle]
 pub unsafe extern "C" fn weapon_railgun_fire(ent: *mut gentity_t) {
     let mut end: vec3_t = [0.0; 3];
     #[cfg(missionpack)]
@@ -634,7 +624,6 @@ GRAPPLING HOOK
 ======================================================================
 */
 
-#[no_mangle]
 pub unsafe extern "C" fn Weapon_GrapplingHook_Fire(ent: *mut gentity_t) {
     if (*(*ent).client).fireHeld == 0 && (*(*ent).client).hook.is_null() {
         fire_grapple(ent, muzzle.as_mut_ptr(), forward.as_mut_ptr());
@@ -643,14 +632,12 @@ pub unsafe extern "C" fn Weapon_GrapplingHook_Fire(ent: *mut gentity_t) {
     (*(*ent).client).fireHeld = qtrue;
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Weapon_HookFree(ent: *mut gentity_t) {
     (*(*(*ent).parent).client).hook = null_mut();
     (*(*(*ent).parent).client).ps.pm_flags &= !PMF_GRAPPLE_PULL;
     G_FreeEntity(ent);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Weapon_HookThink(ent: *mut gentity_t) {
     if !(*ent).enemy.is_null() {
         let mut v: vec3_t = [0.0; 3];
@@ -678,7 +665,6 @@ LIGHTNING GUN
 ======================================================================
 */
 
-#[no_mangle]
 #[cfg_attr(not(missionpack), allow(unused_variables))]
 pub unsafe extern "C" fn Weapon_LightningFire(ent: *mut gentity_t) {
     let mut tr: trace_t = core::mem::zeroed();
@@ -783,7 +769,6 @@ NAILGUN
 */
 
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn Weapon_Nailgun_Fire(ent: *mut gentity_t) {
     let mut m: *mut gentity_t;
 
@@ -805,7 +790,6 @@ PROXIMITY MINE LAUNCHER
 */
 
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn weapon_proxlauncher_fire(ent: *mut gentity_t) {
     let m: *mut gentity_t;
 

@@ -59,67 +59,66 @@ macro_rules! vm_cvars {
     ($($(#[$m:meta])* $name:ident),* $(,)?) => {
         $(
             $(#[$m])*
-            #[no_mangle]
             pub static mut $name: vmCvar_t = unsafe { core::mem::zeroed() };
         )*
     };
 }
 
 vm_cvars! {
-    g_gametype,
+    #[no_mangle] g_gametype,
     g_dmflags,
     g_fraglimit,
     g_timelimit,
     g_capturelimit,
-    g_friendlyFire,
-    g_password,
-    g_needpass,
-    g_maxclients,
-    g_maxGameClients,
-    g_dedicated,
-    g_speed,
-    g_gravity,
+    #[no_mangle] g_friendlyFire,
+    #[no_mangle] g_password,
+    #[no_mangle] g_needpass,
+    #[no_mangle] g_maxclients,
+    #[no_mangle] g_maxGameClients,
+    #[no_mangle] g_dedicated,
+    #[no_mangle] g_speed,
+    #[no_mangle] g_gravity,
     g_cheats,
-    g_knockback,
-    g_quadfactor,
-    g_forcerespawn,
-    g_inactivity,
-    g_debugMove,
-    g_debugDamage,
-    g_debugAlloc,
-    g_weaponRespawn,
-    g_weaponTeamRespawn,
-    g_motd,
-    g_synchronousClients,
-    g_warmup,
-    g_doWarmup,
+    #[no_mangle] g_knockback,
+    #[no_mangle] g_quadfactor,
+    #[no_mangle] g_forcerespawn,
+    #[no_mangle] g_inactivity,
+    #[no_mangle] g_debugMove,
+    #[no_mangle] g_debugDamage,
+    #[no_mangle] g_debugAlloc,
+    #[no_mangle] g_weaponRespawn,
+    #[no_mangle] g_weaponTeamRespawn,
+    #[no_mangle] g_motd,
+    #[no_mangle] g_synchronousClients,
+    #[no_mangle] g_warmup,
+    #[no_mangle] g_doWarmup,
     g_restarted,
-    g_log,
+    #[no_mangle] g_log,
     g_logSync,
-    g_blood,
-    g_podiumDist,
+    #[no_mangle] g_blood,
+    #[no_mangle] g_podiumDist,
     g_podiumDrop,
-    g_allowVote,
-    g_teamAutoJoin,
-    g_teamForceBalance,
-    g_banIPs,
-    g_filterBan,
-    g_smoothClients,
-    pmove_fixed,
-    pmove_msec,
+    #[no_mangle] g_allowVote,
+    #[no_mangle] g_teamAutoJoin,
+    #[no_mangle] g_teamForceBalance,
+    #[no_mangle] g_banIPs,
+    #[no_mangle] g_filterBan,
+    #[no_mangle] g_smoothClients,
+    #[no_mangle] pmove_fixed,
+    #[no_mangle] pmove_msec,
     g_rankings,
     g_listEntity,
-    #[cfg(missionpack)] g_obeliskHealth,
+    #[cfg(missionpack)] #[no_mangle] g_obeliskHealth,
     #[cfg(missionpack)] g_obeliskRegenPeriod,
     #[cfg(missionpack)] g_obeliskRegenAmount,
     #[cfg(missionpack)] g_obeliskRespawnDelay,
-    #[cfg(missionpack)] g_cubeTimeout,
-    #[cfg(missionpack)] g_redteam,
-    #[cfg(missionpack)] g_blueteam,
+    #[cfg(missionpack)] #[no_mangle] g_cubeTimeout,
+    #[cfg(missionpack)] #[no_mangle] g_redteam,
+    #[cfg(missionpack)] #[no_mangle] g_blueteam,
     #[cfg(missionpack)] g_singlePlayer,
-    #[cfg(missionpack)] g_enableDust,
-    #[cfg(missionpack)] g_enableBreath,
-    #[cfg(missionpack)] g_proxMineTimeout,
+    #[cfg(missionpack)] #[no_mangle] g_enableDust,
+    #[cfg(missionpack)] #[no_mangle] g_enableBreath,
+    #[cfg(missionpack)] #[no_mangle] g_proxMineTimeout,
 }
 
 /// `{ &cvar, "name", "default", flags, 0, trackChange[, teamShader] }`
@@ -402,7 +401,6 @@ All but the first will have the FL_TEAMSLAVE flag set and teammaster field set
 All but the last will have the teamchain field set to the next one
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_FindTeams() {
     let mut e: *mut gentity_t;
     let mut e2: *mut gentity_t;
@@ -467,7 +465,6 @@ pub unsafe extern "C" fn G_FindTeams() {
     G_Printf(c!("%i teams with %i entities\n"), c, c2);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn G_RemapTeamShaders() {
     #[cfg(missionpack)]
     {
@@ -488,7 +485,6 @@ pub unsafe extern "C" fn G_RemapTeamShaders() {
 G_RegisterCvars
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_RegisterCvars() {
     let mut i: c_int;
     let mut cv: *mut cvarTable_t;
@@ -527,7 +523,6 @@ pub unsafe extern "C" fn G_RegisterCvars() {
 G_UpdateCvars
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_UpdateCvars() {
     let mut i: c_int;
     let mut cv: *mut cvarTable_t;
@@ -688,7 +683,6 @@ pub unsafe extern "C" fn G_InitGame(levelTime: c_int, randomSeed: c_int, restart
 G_ShutdownGame
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_ShutdownGame(restart: c_int) {
     G_Printf(c!("==== ShutdownGame ====\n"));
 
@@ -722,7 +716,6 @@ If there are less than two tournament players, put a
 spectator in the game and restart
 =============
 */
-#[no_mangle]
 pub unsafe extern "C" fn AddTournamentPlayer() {
     let mut i: c_int;
     let mut client: *mut gclient_t;
@@ -776,7 +769,6 @@ RemoveTournamentLoser
 Make the loser a spectator at the back of the line
 =======================
 */
-#[no_mangle]
 pub unsafe extern "C" fn RemoveTournamentLoser() {
     let clientNum: c_int;
 
@@ -799,7 +791,6 @@ pub unsafe extern "C" fn RemoveTournamentLoser() {
 RemoveTournamentWinner
 =======================
 */
-#[no_mangle]
 pub unsafe extern "C" fn RemoveTournamentWinner() {
     let clientNum: c_int;
 
@@ -822,7 +813,6 @@ pub unsafe extern "C" fn RemoveTournamentWinner() {
 AdjustTournamentScores
 =======================
 */
-#[no_mangle]
 pub unsafe extern "C" fn AdjustTournamentScores() {
     let mut clientNum: c_int;
 
@@ -845,7 +835,6 @@ SortRanks
 
 =============
 */
-#[no_mangle]
 pub unsafe extern "C" fn SortRanks(a: *const c_void, b: *const c_void) -> c_int {
     let ca: *mut gclient_t;
     let cb: *mut gclient_t;
@@ -905,7 +894,6 @@ This will be called on every client connect, begin, disconnect, death,
 and team change.
 ============
 */
-#[no_mangle]
 pub unsafe extern "C" fn CalculateRanks() {
     let mut i: c_int;
     let mut rank: c_int;
@@ -1053,7 +1041,6 @@ Do this at BeginIntermission time and whenever ranks are recalculated
 due to enters/exits/forced team changes
 ========================
 */
-#[no_mangle]
 pub unsafe extern "C" fn SendScoreboardMessageToAllClients() {
     let mut i: c_int;
 
@@ -1074,7 +1061,6 @@ When the intermission starts, this will be called for all players.
 If a new client connects, this will be called after the spawn function.
 ========================
 */
-#[no_mangle]
 pub unsafe extern "C" fn MoveClientToIntermission(ent: *mut gentity_t) {
     let client = (*ent).client;
     // take out of follow mode if needed
@@ -1111,7 +1097,6 @@ FindIntermissionPoint
 This is also used for spectator spawns
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn FindIntermissionPoint() {
     let ent: *mut gentity_t;
     let target: *mut gentity_t;
@@ -1151,7 +1136,6 @@ fn FOFS_classname() -> c_int {
 BeginIntermission
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn BeginIntermission() {
     let mut i: c_int;
     let mut client: *mut gentity_t;
@@ -1212,7 +1196,6 @@ or moved to a new level based on the "nextmap" cvar
 
 =============
 */
-#[no_mangle]
 pub unsafe extern "C" fn ExitLevel() {
     let mut i: c_int;
     let mut cl: *mut gclient_t;
@@ -1271,7 +1254,6 @@ LogExit
 Append information about this game to the log file
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn LogExit(string: *const c_char) {
     let mut i: c_int;
     let mut numSorted: c_int;
@@ -1356,7 +1338,6 @@ If one or more players have not acknowledged the continue, the game will
 wait 10 seconds before going on.
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CheckIntermissionExit() {
     let mut ready: c_int;
     let mut notReady: c_int;
@@ -1444,7 +1425,6 @@ pub unsafe extern "C" fn CheckIntermissionExit() {
 ScoreIsTied
 =============
 */
-#[no_mangle]
 pub unsafe extern "C" fn ScoreIsTied() -> qboolean {
     let a: c_int;
     let b: c_int;
@@ -1472,7 +1452,6 @@ and the time everyone is moved to the intermission spot, so you
 can see the last frag.
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CheckExitRules() {
     let mut i: c_int;
     let mut cl: *mut gclient_t;
@@ -1586,7 +1565,6 @@ CheckTournament
 Once a frame, check for changes in tournement player state
 =============
 */
-#[no_mangle]
 pub unsafe extern "C" fn CheckTournament() {
     // check because we run 3 game frames before calling Connect and/or ClientBegin
     // for clients on a map_restart
@@ -1696,7 +1674,6 @@ pub unsafe extern "C" fn CheckTournament() {
 CheckVote
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CheckVote() {
     if level.voteExecuteTime != 0 && level.voteExecuteTime < level.time {
         level.voteExecuteTime = 0;
@@ -1730,7 +1707,6 @@ pub unsafe extern "C" fn CheckVote() {
 PrintTeam
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn PrintTeam(team: c_int, message: *mut c_char) {
     let mut i: c_int;
 
@@ -1750,7 +1726,6 @@ pub unsafe extern "C" fn PrintTeam(team: c_int, message: *mut c_char) {
 SetLeader
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn SetLeader(team: c_int, client: c_int) {
     let mut i: c_int;
 
@@ -1787,7 +1762,6 @@ pub unsafe extern "C" fn SetLeader(team: c_int, client: c_int) {
 CheckTeamLeader
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CheckTeamLeader(team: c_int) {
     let mut i: c_int;
 
@@ -1832,7 +1806,6 @@ pub unsafe extern "C" fn CheckTeamLeader(team: c_int) {
 CheckTeamVote
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CheckTeamVote(team: c_int) {
     let cs_offset: usize;
 
@@ -1879,7 +1852,6 @@ CheckCvars
 */
 static mut lastMod: c_int = -1;
 
-#[no_mangle]
 pub unsafe extern "C" fn CheckCvars() {
     if g_password.modificationCount != lastMod {
         lastMod = g_password.modificationCount;
@@ -1926,7 +1898,6 @@ G_RunFrame
 Advances the non-player objects in the world
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn G_RunFrame(levelTime: c_int) {
     let mut i: c_int;
     let mut ent: *mut gentity_t;

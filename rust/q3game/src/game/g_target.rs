@@ -453,7 +453,6 @@ pub unsafe extern "C" fn SP_target_relay(self_: *mut gentity_t) {
 /*QUAKED target_kill (.5 .5 .5) (-8 -8 -8) (8 8 8)
 Kills the activator.
 */
-#[no_mangle]
 pub unsafe extern "C" fn target_kill_use(_self: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t) {
     G_Damage(activator, null_mut(), null_mut(), null_mut(), null_mut(), 100000, DAMAGE_NO_PROTECTION, MOD_TELEFRAG);
 }
