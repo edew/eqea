@@ -3,9 +3,10 @@
 //
 // The C is id's, from the upstream/ submodule, copied into OUT_DIR and
 // patched with upstream-patches/botlib/*.patch (the 64-bit fixes this branch
-// made to code/botlib before porting it) and with those patches in
-// upstream-patches/ whose files are copied here (q_shared.h). A patch that
-// does not apply stops the build.
+// made to code/botlib before porting it), with those patches in
+// upstream-patches/ whose files are copied here (q_shared.h), then with
+// ub-patches/*.patch (where the port's defined behaviour differs from id's
+// C). A patch that does not apply stops the build.
 //
 // Built as the engine built code/botlib (CMakeLists.txt, before the port): gnu90,
 // -DBOTLIB, signed char, wrapping ints, common symbols.
@@ -38,7 +39,7 @@ fn oracle() -> PathBuf {
                 || f.strip_prefix("botlib/").and_then(|f| f.strip_suffix(".c")).is_some_and(|f| BOTLIB.contains(&f))
         })
     };
-    q3headers::oracle(&PathBuf::from(std::env::var("OUT_DIR").unwrap()), keep, &["botlib"], &[])
+    q3headers::oracle(&PathBuf::from(std::env::var("OUT_DIR").unwrap()), keep, &["botlib"], &["ub-patches"])
 }
 
 fn main() {

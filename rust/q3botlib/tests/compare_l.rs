@@ -987,9 +987,9 @@ proptest! {
 }
 
 /// Every pair of binary operators, in both orders, with small and large
-/// operands, through $evalint, #eval and #evalfloat; stringizing and
-/// token pasting. The generated programs reach these too, but rarely with
-/// every operand defined.
+/// operands, through $evalint, #eval and #evalfloat; stringizing, token
+/// pasting and missing operands. The generated programs reach these too,
+/// but rarely with every operand defined.
 #[test]
 fn precomp_fixed() {
     let _g = lock();
@@ -999,6 +999,13 @@ fn precomp_fixed() {
         "#define STR(a) #a\nSTR(hello \"world\" 1.5) STR(x) STR()\n".to_string(),
         "#define CAT(a, b) a##b\nCAT(x, y) CAT(x, 2) CAT(<, =)\n".to_string(),
         "$evalint(1 ? 2 : 3 + 4) $evalint(0 ? 2 : 3 * 4) $evalint(-(3 - 5) * ~1 + !0)\n".to_string(),
+        // ++ and -- count as operators but take no value, leaving a binary
+        // operator without its second one (NULL in the C, see l_precomp.rs;
+        // the oracle's ub-patches/01)
+        "$evalint(--821)\n".to_string(),
+        "$evalint(1 - --2)\n".to_string(),
+        "#eval ++7\n".to_string(),
+        "#if 3 ++ 4\nyes\n#endif\n".to_string(),
     ];
     for (i, a) in ops.iter().enumerate() {
         for b in &ops {

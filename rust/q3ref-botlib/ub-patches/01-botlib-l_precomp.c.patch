@@ -1,0 +1,18 @@
+--- a/code/botlib/l_precomp.c	2026-12-09 13:41:21.451985974 +0000
++++ b/code/botlib/l_precomp.c	2026-12-09 13:41:21.460108965 +0000
+@@ -1982,6 +1982,15 @@
+ 		if (error) break;
+ 		v1 = v;
+ 		v2 = v->next;
++		// ub-patch (q3botlib's bound): a binary operator without a second
++		// value ("1 -", or "--" counted as one) dereferences NULL below; the
++		// port reports it
++		if (o->operator != P_LOGIC_NOT && o->operator != P_BIN_NOT && !v2)
++		{
++			SourceError(source, "mising values in #if/#elif");
++			error = 1;
++			break;
++		} //end if
+ #ifdef DEBUG_EVAL
+ 		if (integer)
+ 		{
