@@ -14,3 +14,4 @@ q3testkit = { path = "../q3testkit" }
 
 [build-dependencies]
 cc = "1"
+q3headers = { path = "../q3headers" }

@@ -6,7 +6,6 @@
 // made to those files (64-bit fixes, the files.c download fix...) before
 // they were ported. A patch that does not apply stops the build.
 use std::path::PathBuf;
-use std::process::Command;
 
 // Every file the reference compiles or includes, under upstream/code
 const ORACLE: &[&str] = &[
@@ -50,58 +49,10 @@ const ORACLE: &[&str] = &[
 ];
 
 // Copy ORACLE from upstream/code into OUT_DIR/oracle/code and apply the
-// patches in order; returns OUT_DIR/oracle/code.
+// shared patches; returns OUT_DIR/oracle/code.
 fn oracle() -> PathBuf {
-    let root = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../..");
-    let upstream = root.join("upstream/code");
-    if !upstream.join("qcommon/qcommon.h").exists() {
-        panic!(
-            "{} is missing: the C reference needs the upstream submodule \
-             (git submodule update --init)",
-            upstream.display()
-        );
-    }
-    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("oracle");
-    if out.exists() {
-        std::fs::remove_dir_all(&out).unwrap();
-    }
-    for f in ORACLE {
-        let to = out.join("code").join(f);
-        std::fs::create_dir_all(to.parent().unwrap()).unwrap();
-        std::fs::copy(upstream.join(f), &to)
-            .unwrap_or_else(|e| panic!("copying upstream/code/{f}: {e}"));
-        println!("cargo:rerun-if-changed={}", upstream.join(f).display());
-    }
-    let dir = root.join("upstream-patches");
-    println!("cargo:rerun-if-changed={}", dir.display());
-    let mut patches: Vec<PathBuf> = std::fs::read_dir(&dir)
-        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
-        .map(|e| e.unwrap().path())
-        .filter(|p| p.extension().is_some_and(|x| x == "patch"))
-        .collect();
-    patches.sort();
-    for p in &patches {
-        println!("cargo:rerun-if-changed={}", p.display());
-        let st = Command::new("patch")
-            .args([
-                "-p1",
-                "--fuzz=0",
-                "--batch",
-                "--forward",
-                "--no-backup-if-mismatch",
-                "-s",
-                "-d",
-            ])
-            .arg(&out)
-            .arg("-i")
-            .arg(p)
-            .status()
-            .unwrap_or_else(|e| panic!("running patch (install GNU patch): {e}"));
-        if !st.success() {
-            panic!("{} does not apply to upstream/code", p.display());
-        }
-    }
-    out.join("code")
+    let keep = |f: &str| f.strip_prefix("code/").is_some_and(|f| ORACLE.contains(&f));
+    q3headers::oracle(&PathBuf::from(std::env::var("OUT_DIR").unwrap()), keep, &[], &[])
 }
 
 fn main() {

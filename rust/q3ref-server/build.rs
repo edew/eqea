@@ -8,7 +8,7 @@
 // whose files are all copied here (q_shared.h, qcommon.h). A patch that
 // does not apply stops the build.
 //
-// Built as the engine builds code/server (CMakeLists.txt): gnu90, signed
+// Built as the engine built code/server (CMakeLists.txt, before the port): gnu90, signed
 // char, wrapping ints, common symbols; NDEBUG as the Rust side has
 // debug_assertions off (SV_ExecuteClientMessage's drops).
 //
@@ -17,8 +17,7 @@
 // calls (Cvar_*, MSG_*, CM_* ...) is the Rust qcommon, shared with the
 // port; src/support.c (not renamed) is the platform, client, botlib and
 // game module both servers call.
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::path::PathBuf;
 
 const SERVER: &[&str] = &[
     "sv_bot", "sv_ccmds", "sv_client", "sv_game", "sv_init", "sv_main", "sv_net_chan", "sv_snapshot",
@@ -30,87 +29,17 @@ const HEADERS: &[&str] = &[
     "game/botlib.h", "qcommon/qcommon.h", "qcommon/qfiles.h", "qcommon/cm_public.h",
 ];
 
-// The files a patch changes ("+++ b/code/..." lines), relative to code/
-fn patched_files(p: &Path) -> Vec<String> {
-    std::fs::read_to_string(p)
-        .unwrap()
-        .lines()
-        .filter_map(|l| l.strip_prefix("+++ b/code/"))
-        .map(|l| l.split('\t').next().unwrap().to_string())
-        .collect()
-}
-
-fn patches(dir: &Path) -> Vec<PathBuf> {
-    println!("cargo:rerun-if-changed={}", dir.display());
-    let mut v: Vec<PathBuf> = std::fs::read_dir(dir)
-        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
-        .map(|e| e.unwrap().path())
-        .filter(|p| p.extension().is_some_and(|x| x == "patch"))
-        .collect();
-    v.sort();
-    v
-}
-
 fn oracle() -> PathBuf {
-    let root = Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../..");
-    let upstream = root.join("upstream/code");
-    if !upstream.join("server/sv_main.c").exists() {
-        panic!(
-            "{} is missing: the C reference needs the upstream submodule \
-             (git submodule update --init)",
-            upstream.display()
-        );
-    }
-    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("oracle");
-    if out.exists() {
-        std::fs::remove_dir_all(&out).unwrap();
-    }
-    let files: Vec<String> = SERVER
-        .iter()
-        .map(|f| format!("server/{f}.c"))
-        .chain(HEADERS.iter().map(|h| h.to_string()))
-        .collect();
-    for f in &files {
-        let to = out.join("code").join(f);
-        std::fs::create_dir_all(to.parent().unwrap()).unwrap();
-        std::fs::copy(upstream.join(f), &to).unwrap_or_else(|e| panic!("copying upstream/code/{f}: {e}"));
-        println!("cargo:rerun-if-changed={}", upstream.join(f).display());
-    }
-    let mut list: Vec<PathBuf> = patches(&root.join("upstream-patches"))
-        .into_iter()
-        .filter(|p| patched_files(p).iter().all(|f| files.contains(f)))
-        .collect();
-    list.extend(patches(&root.join("upstream-patches/server")));
+    let keep = |f: &str| {
+        f.strip_prefix("code/").is_some_and(|f| {
+            HEADERS.contains(&f)
+                || f.strip_prefix("server/").and_then(|f| f.strip_suffix(".c")).is_some_and(|f| SERVER.contains(&f))
+        })
+    };
     // the oracle's fixes for undefined behaviour in id's C, each the
     // defined behaviour the port takes (ub-patches/): applied after the
     // fork's patches
-    let ub: Vec<PathBuf> = patches(&Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("ub-patches"));
-    for p in &list {
-        println!("cargo:rerun-if-changed={}", p.display());
-        let st = Command::new("patch")
-            .args(["-p1", "--fuzz=0", "--batch", "--forward", "--no-backup-if-mismatch", "-s", "-d"])
-            .arg(&out)
-            .arg("-i")
-            .arg(p)
-            .status()
-            .unwrap_or_else(|e| panic!("running patch (install GNU patch): {e}"));
-        if !st.success() {
-            panic!("{} does not apply to upstream/code", p.display());
-        }
-    }
-    for p in &ub {
-        let st = Command::new("patch")
-            .args(["-p1", "--fuzz=0", "--batch", "--forward", "--no-backup-if-mismatch", "-s", "-d"])
-            .arg(&out)
-            .arg("-i")
-            .arg(p)
-            .status()
-            .unwrap_or_else(|e| panic!("running patch (install GNU patch): {e}"));
-        if !st.success() {
-            panic!("{} does not apply to upstream/code", p.display());
-        }
-    }
-    out.join("code")
+    q3headers::oracle(&PathBuf::from(std::env::var("OUT_DIR").unwrap()), keep, &["server"], &["ub-patches"])
 }
 
 fn main() {

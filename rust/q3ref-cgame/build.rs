@@ -5,7 +5,7 @@
 // the reference the Rust port in q3cgame is compared with:
 //
 // - OUT_DIR/cgame_baseq3.so and OUT_DIR/cgame_missionpack.so: the whole
-//   native module, built as CMakeLists.txt builds it (gnu90, -O2, signed
+//   native module, built as CMakeLists.txt built it before the port (gnu90, -O2, signed
 //   char, -fwrapv, -fcommon), for the tests to dlopen;
 // - the layout tables (src/layout.c): sizeof and offsetof of every struct
 //   in the cgame headers, once without and once with MISSIONPACK.
@@ -15,6 +15,10 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// q_shared.c's fix (Info_RemoveKey's overlapping strcpy), shared with the
+/// game oracle, which compiles the same q_shared.c
+const UB_Q_SHARED: &str = "../q3ref-game/ub-patches/01-game-q_shared.c.patch";
+
 const CGAME: &[&str] = &[
     "cg_consolecmds.c", "cg_draw.c", "cg_drawtools.c", "cg_effects.c", "cg_ents.c", "cg_event.c", "cg_info.c",
     "cg_localents.c", "cg_main.c", "cg_marks.c", "cg_players.c", "cg_playerstate.c", "cg_predict.c",
@@ -22,84 +26,18 @@ const CGAME: &[&str] = &[
 ];
 const GAME: &[&str] = &["bg_misc.c", "bg_pmove.c", "bg_slidemove.c", "q_math.c", "q_shared.c"];
 
-fn patches(dir: &Path) -> Vec<PathBuf> {
-    let mut v: Vec<PathBuf> = std::fs::read_dir(dir)
-        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
-        .map(|e| e.unwrap().path())
-        .filter(|p| p.extension().is_some_and(|x| x == "patch"))
-        .collect();
-    v.sort();
-    v
-}
-
-/// The file a patch changes ("+++ b/code/game/x.c" -> "code/game/x.c")
-fn target(p: &Path) -> String {
-    let t = std::fs::read_to_string(p).unwrap();
-    let l = t.lines().find(|l| l.starts_with("+++ ")).unwrap();
-    l[4..].split_whitespace().next().unwrap().trim_start_matches("b/").to_string()
-}
-
-fn copy_dir(from: &Path, to: &Path) {
-    std::fs::create_dir_all(to).unwrap();
-    for e in std::fs::read_dir(from).unwrap() {
-        let p = e.unwrap().path();
-        if p.extension().is_some_and(|x| x == "c" || x == "h") {
-            std::fs::copy(&p, to.join(p.file_name().unwrap())).unwrap();
-        }
-    }
-}
-
-fn apply(o: &Path, list: &[PathBuf]) {
-    for p in list {
-        println!("cargo:rerun-if-changed={}", p.display());
-        let st = Command::new("patch")
-            .args(["-p1", "--fuzz=0", "--batch", "--forward", "--no-backup-if-mismatch", "-s", "-d"])
-            .arg(o)
-            .arg("-i")
-            .arg(p)
-            .status()
-            .unwrap_or_else(|e| panic!("running patch (install GNU patch): {e}"));
-        if !st.success() {
-            panic!("{} does not apply to upstream/code", p.display());
-        }
-    }
-}
-
+/// code/cgame's, code/game's and code/ui's C and headers, and ui/menudef.h
 fn oracle(out: &Path) -> PathBuf {
-    let root = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../..");
-    let up = root.join("upstream");
-    if !up.join("code/cgame/cg_main.c").exists() {
-        panic!("upstream/ is missing: the C reference needs the submodule (git submodule update --init)");
-    }
-    let o = out.join("oracle");
-    if o.exists() {
-        std::fs::remove_dir_all(&o).unwrap();
-    }
-    for d in ["code/cgame", "code/game", "code/ui"] {
-        copy_dir(&up.join(d), &o.join(d));
-        println!("cargo:rerun-if-changed={}", up.join(d).display());
-    }
-    std::fs::create_dir_all(o.join("ui")).unwrap();
-    std::fs::copy(up.join("ui/menudef.h"), o.join("ui/menudef.h")).unwrap();
-    let pdir = root.join("upstream-patches");
-    println!("cargo:rerun-if-changed={}", pdir.display());
-    println!("cargo:rerun-if-changed={}", pdir.join("cgame").display());
-    let mut list: Vec<PathBuf> = patches(&pdir)
-        .into_iter()
-        .filter(|p| {
-            let t = target(p);
-            t.starts_with("code/game/") || t.starts_with("code/cgame/") || t.starts_with("code/ui/")
-        })
-        .collect();
-    list.extend(patches(&pdir.join("cgame")));
-    apply(&o, &list);
-
+    let keep = |f: &str| {
+        f == "ui/menudef.h"
+            || ["code/cgame/", "code/game/", "code/ui/"].iter().any(|d| {
+                f.strip_prefix(d).is_some_and(|f| f.ends_with(".c") || f.ends_with(".h"))
+            })
+    };
     // the oracle's own fixes for undefined behaviour in id's C, each the
-    // nearest defined behaviour the port also takes (see ub-patches/)
-    let ub = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("ub-patches");
-    println!("cargo:rerun-if-changed={}", ub.display());
-    apply(&o, &patches(&ub));
-    o.join("code/cgame")
+    // nearest defined behaviour the port also takes (see ub-patches/; the
+    // one in q_shared.c is q3ref-game's)
+    q3headers::oracle(out, keep, &["cgame"], &[UB_Q_SHARED, "ub-patches"]).join("cgame")
 }
 
 fn flags(b: &mut cc::Build, cgame: &Path, mp: bool) {

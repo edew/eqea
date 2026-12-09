@@ -9,6 +9,7 @@ build = "build.rs"
 
 [build-dependencies]
 cc = "1"
+q3headers = { path = "../q3headers" }
 
 [dependencies]
 q3shared = { path = "../q3shared" }

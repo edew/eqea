@@ -7,10 +7,9 @@
 // upstream-patches/ whose files are copied here (q_shared.h). A patch that
 // does not apply stops the build.
 //
-// Built as the engine builds code/botlib (CMakeLists.txt): gnu90,
+// Built as the engine built code/botlib (CMakeLists.txt, before the port): gnu90,
 // -DBOTLIB, signed char, wrapping ints, common symbols.
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::path::PathBuf;
 
 const BOTLIB: &[&str] = &[
     "be_aas_bspq3", "be_aas_cluster", "be_aas_debug", "be_aas_entity", "be_aas_file",
@@ -32,73 +31,14 @@ const HEADERS: &[&str] = &[
     "game/be_ea.h",
 ];
 
-// The files a patch changes ("+++ b/code/..." lines), relative to code/
-fn patched_files(p: &Path) -> Vec<String> {
-    std::fs::read_to_string(p)
-        .unwrap()
-        .lines()
-        .filter_map(|l| l.strip_prefix("+++ b/code/"))
-        .map(|l| l.split('\t').next().unwrap().to_string())
-        .collect()
-}
-
-fn patches(dir: &Path) -> Vec<PathBuf> {
-    println!("cargo:rerun-if-changed={}", dir.display());
-    let mut v: Vec<PathBuf> = std::fs::read_dir(dir)
-        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
-        .map(|e| e.unwrap().path())
-        .filter(|p| p.extension().is_some_and(|x| x == "patch"))
-        .collect();
-    v.sort();
-    v
-}
-
 fn oracle() -> PathBuf {
-    let root = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../..");
-    let upstream = root.join("upstream/code");
-    if !upstream.join("botlib/be_interface.c").exists() {
-        panic!(
-            "{} is missing: the C reference needs the upstream submodule \
-             (git submodule update --init)",
-            upstream.display()
-        );
-    }
-    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("oracle");
-    if out.exists() {
-        std::fs::remove_dir_all(&out).unwrap();
-    }
-    let files: Vec<String> = BOTLIB
-        .iter()
-        .map(|f| format!("botlib/{f}.c"))
-        .chain(HEADERS.iter().map(|h| h.to_string()))
-        .collect();
-    for f in &files {
-        let to = out.join("code").join(f);
-        std::fs::create_dir_all(to.parent().unwrap()).unwrap();
-        std::fs::copy(upstream.join(f), &to)
-            .unwrap_or_else(|e| panic!("copying upstream/code/{f}: {e}"));
-        println!("cargo:rerun-if-changed={}", upstream.join(f).display());
-    }
-    // the general patches that touch only files copied here, then botlib's
-    let mut list: Vec<PathBuf> = patches(&root.join("upstream-patches"))
-        .into_iter()
-        .filter(|p| patched_files(p).iter().all(|f| files.contains(f)))
-        .collect();
-    list.extend(patches(&root.join("upstream-patches/botlib")));
-    for p in &list {
-        println!("cargo:rerun-if-changed={}", p.display());
-        let st = Command::new("patch")
-            .args(["-p1", "--fuzz=0", "--batch", "--forward", "--no-backup-if-mismatch", "-s", "-d"])
-            .arg(&out)
-            .arg("-i")
-            .arg(p)
-            .status()
-            .unwrap_or_else(|e| panic!("running patch (install GNU patch): {e}"));
-        if !st.success() {
-            panic!("{} does not apply to upstream/code", p.display());
-        }
-    }
-    out.join("code")
+    let keep = |f: &str| {
+        f.strip_prefix("code/").is_some_and(|f| {
+            HEADERS.contains(&f)
+                || f.strip_prefix("botlib/").and_then(|f| f.strip_suffix(".c")).is_some_and(|f| BOTLIB.contains(&f))
+        })
+    };
+    q3headers::oracle(&PathBuf::from(std::env::var("OUT_DIR").unwrap()), keep, &["botlib"], &[])
 }
 
 fn main() {

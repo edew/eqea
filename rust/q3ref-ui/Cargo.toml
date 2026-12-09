@@ -19,3 +19,4 @@ gimli = { version = "0.31", default-features = false, features = ["read", "std"]
 
 [build-dependencies]
 cc = "1"
+q3headers = { path = "../q3headers" }

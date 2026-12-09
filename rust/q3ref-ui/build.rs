@@ -4,7 +4,7 @@
 // port in q3ui is compared with:
 //
 // - OUT_DIR/ui_baseq3.so: the whole native module, built as CMakeLists.txt
-//   builds it (the 40 files of code/q3_ui, code/ui/ui_syscalls.c,
+//   built it before the port (the 40 files of code/q3_ui, code/ui/ui_syscalls.c,
 //   code/game/bg_misc.c, q_shared.c and q_math.c; gnu90, -O2, signed char,
 //   -fwrapv, -fcommon), with -g: the lockstep test reads the types of its
 //   globals from the DWARF, for the tests to dlopen;
@@ -16,6 +16,10 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// q_shared.c's fix (Info_RemoveKey's overlapping strcpy), shared with the
+/// game oracle, which compiles the same q_shared.c
+const UB_Q_SHARED: &str = "../q3ref-game/ub-patches/01-game-q_shared.c.patch";
+
 pub const Q3UI: &[&str] = &[
     "ui_addbots", "ui_atoms", "ui_cdkey", "ui_cinematics", "ui_confirm", "ui_connect", "ui_controls2",
     "ui_credits", "ui_demo2", "ui_display", "ui_gameinfo", "ui_ingame", "ui_loadconfig", "ui_main", "ui_menu",
@@ -25,90 +29,24 @@ pub const Q3UI: &[&str] = &[
     "ui_startserver", "ui_team", "ui_teamorders", "ui_video",
 ];
 
-/// missionpack's ui (code/ui), as CMakeLists.txt's MPUI
+/// missionpack's ui (code/ui), as CMakeLists.txt's MPUI was
 pub const MPUI: &[&str] = &["ui_main", "ui_atoms", "ui_gameinfo", "ui_players", "ui_shared", "ui_util"];
 
-fn patches(dir: &Path) -> Vec<PathBuf> {
-    let mut v: Vec<PathBuf> = std::fs::read_dir(dir)
-        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
-        .map(|e| e.unwrap().path())
-        .filter(|p| p.extension().is_some_and(|x| x == "patch"))
-        .collect();
-    v.sort();
-    v
-}
-
-/// The file a patch changes ("+++ b/code/game/x.c" -> "code/game/x.c")
-fn target(p: &Path) -> String {
-    let t = std::fs::read_to_string(p).unwrap();
-    let l = t.lines().find(|l| l.starts_with("+++ ")).unwrap();
-    l[4..].split_whitespace().next().unwrap().trim_start_matches("b/").to_string()
-}
-
-fn copy_dir(from: &Path, to: &Path) {
-    std::fs::create_dir_all(to).unwrap();
-    for e in std::fs::read_dir(from).unwrap() {
-        let p = e.unwrap().path();
-        if p.extension().is_some_and(|x| x == "c" || x == "h") {
-            std::fs::copy(&p, to.join(p.file_name().unwrap())).unwrap();
-        }
-    }
-}
-
+/// code/{q3_ui,ui,game,cgame}'s C and headers, and ui/menudef.h
+/// (code/ui/ui_shared.h includes "../../ui/menudef.h")
 fn oracle(out: &Path) -> PathBuf {
-    let root = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../..");
-    let up = root.join("upstream");
-    if !up.join("code/q3_ui/ui_main.c").exists() {
-        panic!("upstream/ is missing: the C reference needs the submodule (git submodule update --init)");
-    }
-    let o = out.join("oracle");
-    if o.exists() {
-        std::fs::remove_dir_all(&o).unwrap();
-    }
-    for d in ["q3_ui", "ui", "game", "cgame"] {
-        copy_dir(&up.join("code").join(d), &o.join("code").join(d));
-        println!("cargo:rerun-if-changed={}", up.join("code").join(d).display());
-    }
-    // code/ui/ui_shared.h includes "../../ui/menudef.h"
-    std::fs::create_dir_all(o.join("ui")).unwrap();
-    std::fs::copy(up.join("ui/menudef.h"), o.join("ui/menudef.h")).unwrap();
-    let pdir = root.join("upstream-patches");
-    println!("cargo:rerun-if-changed={}", pdir.display());
-    let mut list: Vec<PathBuf> = patches(&pdir)
-        .into_iter()
-        .filter(|p| {
-            let t = target(p);
-            ["code/game/", "code/q3_ui/", "code/ui/", "code/cgame/"].iter().any(|d| t.starts_with(d))
-        })
-        .collect();
-    for m in MODULES {
-        let d = pdir.join(m.patches);
-        println!("cargo:rerun-if-changed={}", d.display());
-        if d.is_dir() {
-            list.extend(patches(&d));
-        }
-    }
+    let keep = |f: &str| {
+        f == "ui/menudef.h"
+            || ["code/q3_ui/", "code/ui/", "code/game/", "code/cgame/"].iter().any(|d| {
+                f.strip_prefix(d).is_some_and(|f| f.ends_with(".c") || f.ends_with(".h"))
+            })
+    };
+    let own: Vec<&str> = MODULES.iter().map(|m| m.patches).collect();
     // then the oracle's own fixes for undefined behaviour in id's C, each
     // the nearest defined behaviour the port also takes, so the comparisons
-    // can run past them (ub-patches/: q_shared.c's overlapping strcpy in
-    // Info_RemoveKey, which glibc garbles, as rust/q3ref-game's)
-    let ub = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("ub-patches");
-    println!("cargo:rerun-if-changed={}", ub.display());
-    list.extend(patches(&ub));
-    for p in &list {
-        println!("cargo:rerun-if-changed={}", p.display());
-        let st = Command::new("patch")
-            .args(["-p1", "--fuzz=0", "--batch", "--forward", "--no-backup-if-mismatch", "-s", "-d"])
-            .arg(&o)
-            .arg("-i")
-            .arg(p)
-            .status()
-            .unwrap_or_else(|e| panic!("running patch (install GNU patch): {e}"));
-        if !st.success() {
-            panic!("{} does not apply to upstream/code", p.display());
-        }
-    }
-    o
+    // can run past them (ub-patches/, and q3ref-game's for q_shared.c's
+    // overlapping strcpy in Info_RemoveKey, which glibc garbles)
+    q3headers::oracle(out, keep, &own, &[UB_Q_SHARED, "ub-patches"])
 }
 
 /// One C module the crate builds: OUT_DIR/<so>, from code/<dir>/<files>.c
@@ -180,8 +118,7 @@ fn build(out: &Path, code: &Path, m: &Oracle) {
 
 fn main() {
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
-    let o = oracle(&out);
-    let code = o.join("code");
+    let code = oracle(&out);
     for m in MODULES {
         build(&out, &code, m);
     }

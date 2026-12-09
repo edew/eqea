@@ -517,6 +517,7 @@ name = "q3ref"
 version = "0.1.0"
 dependencies = [
  "cc",
+ "q3headers",
 ]
 
 [[package]]
@@ -524,6 +525,7 @@ name = "q3ref-botlib"
 version = "0.1.0"
 dependencies = [
  "cc",
+ "q3headers",
 ]
 
 [[package]]
@@ -535,6 +537,7 @@ dependencies = [
  "q3botlib",
  "q3cgame",
  "q3cgame-mp",
+ "q3headers",
  "q3ref",
  "qcommon",
 ]
@@ -544,6 +547,7 @@ name = "q3ref-client"
 version = "0.1.0"
 dependencies = [
  "cc",
+ "q3headers",
  "q3shared",
  "qcommon",
 ]
@@ -557,6 +561,7 @@ dependencies = [
  "proptest",
  "q3game",
  "q3game-mp",
+ "q3headers",
  "q3ref",
  "qcommon",
 ]
@@ -566,6 +571,7 @@ name = "q3ref-jpeg"
 version = "0.1.0"
 dependencies = [
  "cc",
+ "q3headers",
 ]
 
 [[package]]
@@ -573,6 +579,7 @@ name = "q3ref-platform"
 version = "0.1.0"
 dependencies = [
  "cc",
+ "q3headers",
  "q3shared",
  "q3vk",
 ]
@@ -583,6 +590,7 @@ version = "0.1.0"
 dependencies = [
  "cc",
  "miniz_oxide",
+ "q3headers",
  "q3shared",
  "q3testkit",
 ]
@@ -592,6 +600,7 @@ name = "q3ref-server"
 version = "0.1.0"
 dependencies = [
  "cc",
+ "q3headers",
  "q3shared",
  "qcommon",
 ]
@@ -603,6 +612,7 @@ dependencies = [
  "cc",
  "gimli",
  "q3botlib",
+ "q3headers",
  "q3ref",
  "q3ui",
  "q3ui-mp",

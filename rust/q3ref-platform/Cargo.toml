@@ -18,3 +18,4 @@ q3vk = { path = "../q3vk", optional = true }
 
 [build-dependencies]
 cc = "1"
+q3headers = { path = "../q3headers" }

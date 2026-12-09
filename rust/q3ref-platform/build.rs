@@ -10,13 +10,12 @@
 // not have, and the q3vk backend in linux_qgl.c). A patch that does not
 // apply stops the build.
 //
-// Built as CMakeLists.txt builds the engine (gnu90, signed char, wrapping
+// Built as CMakeLists.txt built the engine before the port (gnu90, signed char, wrapping
 // ints, common symbols), quake3's files with USE_SDL, q3ded's null_*.c with
 // DEDICATED and C_ONLY, and with NDEBUG exactly when the Rust has no debug
 // assertions (cfg!(debug_assertions) is the port's !NDEBUG: Sys_Exit's
 // assert and exit, or _exit).
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 const SOURCES: &[&str] = &[
     "unix/unix_main.c",
@@ -30,83 +29,13 @@ const SOURCES: &[&str] = &[
     "null/null_snddma.c",
 ];
 
-// The files a patch changes ("+++ b/code/..." lines), relative to code/
-fn patched_files(p: &Path) -> Vec<String> {
-    std::fs::read_to_string(p)
-        .unwrap()
-        .lines()
-        .filter_map(|l| l.strip_prefix("+++ b/code/"))
-        .map(|l| l.split('\t').next().unwrap().to_string())
-        .collect()
-}
-
-fn patches(dir: &Path) -> Vec<PathBuf> {
-    println!("cargo:rerun-if-changed={}", dir.display());
-    let mut v: Vec<PathBuf> = std::fs::read_dir(dir)
-        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
-        .map(|e| e.unwrap().path())
-        .filter(|p| p.extension().is_some_and(|x| x == "patch"))
-        .collect();
-    v.sort();
-    v
-}
-
-fn headers(dir: &Path, rel: &str, out: &mut Vec<String>) {
-    for e in std::fs::read_dir(dir.join(rel)).unwrap() {
-        let e = e.unwrap();
-        let name = e.file_name().into_string().unwrap();
-        let r = if rel.is_empty() { name.clone() } else { format!("{rel}/{name}") };
-        if e.file_type().unwrap().is_dir() {
-            headers(dir, &r, out);
-        } else if name.ends_with(".h") {
-            out.push(r);
-        }
-    }
-}
-
 fn oracle() -> PathBuf {
-    let root = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../..");
-    let upstream = root.join("upstream/code");
-    if !upstream.join("unix/unix_main.c").exists() {
-        panic!(
-            "{} is missing: the C reference needs the upstream submodule \
-             (git submodule update --init)",
-            upstream.display()
-        );
-    }
-    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("oracle");
-    if out.exists() {
-        std::fs::remove_dir_all(&out).unwrap();
-    }
-    let mut files: Vec<String> = SOURCES.iter().map(|s| s.to_string()).collect();
-    headers(&upstream, "", &mut files);
-    for f in &files {
-        let to = out.join("code").join(f);
-        std::fs::create_dir_all(to.parent().unwrap()).unwrap();
-        std::fs::copy(upstream.join(f), &to).unwrap_or_else(|e| panic!("copying upstream/code/{f}: {e}"));
-        println!("cargo:rerun-if-changed={}", upstream.join(f).display());
-    }
-    // the general patches that touch only files copied here, then the
-    // platform layer's (which also create code/sdl)
-    let mut list: Vec<PathBuf> = patches(&root.join("upstream-patches"))
-        .into_iter()
-        .filter(|p| patched_files(p).iter().all(|f| files.contains(f)))
-        .collect();
-    list.extend(patches(&root.join("upstream-patches/platform")));
-    for p in &list {
-        println!("cargo:rerun-if-changed={}", p.display());
-        let st = Command::new("patch")
-            .args(["-p1", "--fuzz=0", "--batch", "--forward", "--no-backup-if-mismatch", "-s", "-d"])
-            .arg(&out)
-            .arg("-i")
-            .arg(p)
-            .status()
-            .unwrap_or_else(|e| panic!("running patch (install GNU patch): {e}"));
-        if !st.success() {
-            panic!("{} does not apply to upstream/code", p.display());
-        }
-    }
-    out.join("code")
+    // the sources and every header; the platform layer's patches also
+    // create code/sdl
+    let keep = |f: &str| {
+        f.strip_prefix("code/").is_some_and(|f| SOURCES.contains(&f) || f.ends_with(".h"))
+    };
+    q3headers::oracle(&PathBuf::from(std::env::var("OUT_DIR").unwrap()), keep, &["platform"], &[])
 }
 
 fn build(code: &Path) -> cc::Build {

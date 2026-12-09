@@ -19,3 +19,4 @@ proptest = "1"
 
 [build-dependencies]
 cc = "1"
+q3headers = { path = "../q3headers" }
