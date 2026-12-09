@@ -1022,24 +1022,6 @@ proptest! {
     }
 }
 
-/// The key-up commands carry the address of libc's time() (cl_keys.rs's
-/// doc): the last number of a "-cmd key time" line is left out.
-fn normalize_cbuf(s: &str) -> String {
-    s.lines()
-        .map(|l| {
-            if l.starts_with('-') {
-                match l.rfind(' ') {
-                    Some(i) => format!("{} <time>", &l[..i]),
-                    None => l.to_string(),
-                }
-            } else {
-                l.to_string()
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
 #[derive(Debug, Clone)]
 enum EventOp {
     Key(c_int, bool, u32),
@@ -1111,12 +1093,43 @@ proptest! {
                     EventOp::Clear => (side(|| Key_ClearStates()), side(|| ref_Key_ClearStates())),
                 };
                 assert_eq!(p.log, r.log, "{what}: log (port left, C right)");
-                assert_eq!(normalize_cbuf(&p.cbuf), normalize_cbuf(&r.cbuf), "{what}: command buffer (port left, C right)");
+                assert_eq!(p.cbuf, r.cbuf, "{what}: command buffer (port left, C right)");
                 same_key_state(&what);
             }
             clear_bindings();
             reset_keys_and_fields();
         }
+    }
+}
+
+/// A "+" binding's key-up commands carry the key event's time, as the
+/// key-down ones do (the C passed the address of libc's time(): both sides
+/// have the fix). A command after them runs again on the key up (id's).
+#[test]
+fn key_up_time() {
+    let _g = init();
+    unsafe {
+        reset_console();
+        reset_keys_and_fields();
+        clear_bindings();
+        let k = b'w' as c_int;
+        Key_SetBinding(k, c"+forward;+moveup;echo x".as_ptr());
+        ref_Key_SetBinding(k, c"+forward;+moveup;echo x".as_ptr());
+        both!(p_cls, ref_cls.state = CA_ACTIVE);
+        both!(p_cls, ref_cls.keyCatchers = 0);
+        for (down, time, want) in [
+            (1, 1234u32, "+forward 119 1234\n+moveup 119 1234\necho x\n"),
+            (0, 4321u32, "-forward 119 4321\n-moveup 119 4321\necho x\n"),
+            (1, 7, "+forward 119 7\n+moveup 119 7\necho x\n"),
+            (0, u32::MAX, "-forward 119 -1\n-moveup 119 -1\necho x\n"),
+        ] {
+            let p = side(|| CL_KeyEvent(k, down, time));
+            let r = side(|| ref_CL_KeyEvent(k, down, time));
+            assert_eq!(p.cbuf, want, "down {down} time {time} (port)");
+            assert_eq!(r.cbuf, want, "down {down} time {time} (C)");
+        }
+        clear_bindings();
+        reset_keys_and_fields();
     }
 }
 

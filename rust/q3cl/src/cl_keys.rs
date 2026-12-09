@@ -31,13 +31,15 @@
 //!   the port draws an empty string.
 //! - CL_AddKeyUpCommands passes `time` to "%i", but has no `time` in scope:
 //!   it is libc's time() (from <time.h>), so the C prints the low 32 bits
-//!   of that function's address. The port passes the same.
+//!   of that function's address, and IN_KeyUp's subframe correction gets
+//!   garbage. Fixed: it gets the key event's time, as the key-down command
+//!   does (the C reference has the same fix, q3ref-client's ub-patches/).
 //! - anykeydown is a qboolean (unsigned), so CL_KeyEvent's `anykeydown < 0`
 //!   never holds: a key up without a down wraps it to 0xffffffff. Kept.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
-use std::ffi::{c_char, c_int, c_long, c_uint, c_void};
+use std::ffi::{c_char, c_int, c_uint, c_void};
 
 use crate::cl_console::{g_console_field_width, Con_Bottom, Con_PageDown, Con_PageUp, Con_ToggleConsole_f, Con_Top};
 use crate::cl_main::{cgvm, clc, cls, CL_AddReliableCommand, CL_Disconnect_f};
@@ -45,11 +47,6 @@ use crate::cl_scrn::{SCR_DrawBigString, SCR_DrawSmallChar, SCR_DrawSmallStringEx
 use crate::cl_ui::uivm;
 use crate::shared::*;
 use crate::snd_dma::S_StopAllSounds;
-
-extern "C" {
-    /// libc's, which CL_AddKeyUpCommands passes to "%i" (see the module doc)
-    fn time(t: *mut c_long) -> c_long;
-}
 
 const ZERO_FIELD: field_t = field_t { cursor: 0, scroll: 0, widthInChars: 0, buffer: [0; MAX_EDIT_LINE as usize] };
 
@@ -1094,7 +1091,7 @@ CL_AddKeyUpCommands
 ===================
 */
 #[no_mangle]
-pub unsafe extern "C" fn CL_AddKeyUpCommands(key: c_int, kb: *mut c_char) {
+pub unsafe extern "C" fn CL_AddKeyUpCommands(key: c_int, kb: *mut c_char, time: c_uint) {
     let mut i: isize;
     let mut button: [c_char; 1024] = [0; 1024];
     let mut buttonPtr: usize;
@@ -1113,14 +1110,13 @@ pub unsafe extern "C" fn CL_AddKeyUpCommands(key: c_int, kb: *mut c_char) {
             if button[0] == b'+' as c_char {
                 // button commands add keynum and time as parms so that multiple
                 // sources can be discriminated and subframe corrected
-                // (`time` here is libc's time(): see the module doc)
                 Com_sprintf(
                     cmd.as_mut_ptr(),
                     cmd.len() as c_int,
                     c!("-%s %i %i\n"),
                     button.as_ptr().add(1),
                     key,
-                    time as *const () as usize as c_int,
+                    time as c_int,
                 );
                 Cbuf_AddText(cmd.as_ptr());
                 keyevent = true;
@@ -1261,7 +1257,7 @@ pub unsafe extern "C" fn CL_KeyEvent(mut key: c_int, down: c_int, time: c_uint) 
     if down == 0 {
         kb = keys[key as usize].binding;
 
-        CL_AddKeyUpCommands(key, kb);
+        CL_AddKeyUpCommands(key, kb, time);
 
         if (cls.keyCatchers & KEYCATCH_UI) != 0 && !uivm.is_null() {
             VM_Call(uivm, UI_KEY_EVENT as c_int, key, down);

@@ -1,0 +1,23 @@
+--- a/code/client/cl_keys.c
++++ b/code/client/cl_keys.c
+@@ -974,7 +974,10 @@
+ CL_AddKeyUpCommands
+ ===================
+ */
+-void CL_AddKeyUpCommands( int key, char *kb ) {
++// ub-patch (q3cl's fix): the key-up "-cmd key time" carried the address of
++// libc's time() (no `time` was in scope); it gets the event's time, as the
++// key-down "+cmd key time" does
++void CL_AddKeyUpCommands( int key, char *kb, unsigned time ) {
+ 	int i;
+ 	char button[1024], *buttonPtr;
+ 	char	cmd[1024];
+@@ -1125,7 +1128,7 @@
+ 	if (!down) {
+ 		kb = keys[key].binding;
+ 
+-		CL_AddKeyUpCommands( key, kb );
++		CL_AddKeyUpCommands( key, kb, time );
+ 
+ 		if ( cls.keyCatchers & KEYCATCH_UI && uivm ) {
+ 			VM_Call( uivm, UI_KEY_EVENT, key, down );
