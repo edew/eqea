@@ -23,7 +23,7 @@ use qcommon::common::{Com_DPrintf, Com_Printf};
 
 use crate::sv_game::{SV_GEntityForSvEntity, SV_GentityNum, SV_SvEntityForGentity};
 use crate::sv_main::sv;
-use crate::types::*;
+use q3types::*;
 
 /// Returns a headnode that can be used for testing or clipping to a given
 /// entity. If the entity is a bsp model, the headnode will be returned,

@@ -64,7 +64,7 @@ use crate::sv_game::SV_GentityNum;
 use crate::sv_init::SV_SetUserinfo;
 use crate::sv_main::*;
 use crate::sv_snapshot::{SV_SendClientSnapshot, SV_SendMessageToClient, SV_UpdateServerCommandsToClient};
-use crate::types::*;
+use q3types::*;
 
 /// `cl - svs.clients`
 #[inline]

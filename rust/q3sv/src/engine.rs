@@ -4,7 +4,7 @@
 
 use std::ffi::{c_int, c_void};
 
-use crate::types::{botlib_import_t, netadr_t};
+use q3types::{botlib_import_t, netadr_t};
 
 extern "C" {
     // the client: cl_main.c in quake3, null_client.c in q3ded

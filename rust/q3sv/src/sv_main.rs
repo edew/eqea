@@ -39,7 +39,7 @@ use crate::sv_game::SV_GameClientNum;
 use crate::sv_init::{SV_SetConfigstring, SV_Shutdown};
 use crate::sv_net_chan::SV_Netchan_Process;
 use crate::sv_snapshot::SV_SendClientMessages;
-use crate::types::*;
+use q3types::*;
 
 pub static mut svs: serverStatic_t = unsafe { std::mem::zeroed() }; // persistant server info
 pub static mut sv: server_t = unsafe { std::mem::zeroed() }; // local server

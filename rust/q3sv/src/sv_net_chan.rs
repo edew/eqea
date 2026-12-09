@@ -22,7 +22,7 @@ use qcommon::common::{Com_DPrintf, Com_Error, Z_Free, Z_Malloc};
 use qcommon::msg::{MSG_Copy, MSG_ReadLong, MSG_WriteByte};
 use qcommon::net_chan::{Netchan_Process, Netchan_Transmit, Netchan_TransmitNextFragment};
 
-use crate::types::*;
+use q3types::*;
 
 /// The key step both directions use: `string[index] > 127 || == '%'`
 /// counts as '.'.

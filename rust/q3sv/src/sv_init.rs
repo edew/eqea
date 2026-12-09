@@ -47,7 +47,7 @@ use crate::sv_game::{SV_GentityNum, SV_InitGameProgs, SV_ShutdownGameProgs};
 use crate::sv_main::*;
 use crate::sv_snapshot::SV_SendClientSnapshot;
 use crate::sv_world::SV_ClearWorld;
-use crate::types::*;
+use q3types::*;
 
 pub(crate) unsafe fn SV_SetConfigstring(index: c_int, mut val: *const c_char) {
     let maxChunkSize: c_int = MAX_STRING_CHARS - 24;

@@ -729,7 +729,7 @@ unsafe fn imports_run(c: bool, rec: &mut Rec, ops: &[ImpOp], b: &([f32; 3], [f32
             ImpOp::Print(t, s) => {
                 let fmt = cs("%s %d %.2f\n");
                 let text = cs(&format!("text{s}"));
-                if rec.step(&label, || unsafe {
+                if rec.step(&label, || {
                     sup_call_print(import_of(c) as *mut c_void, *t, fmt.as_ptr(), text.as_ptr(), *s as c_int, *s as f64 / 3.0)
                 }) {
                     failed = true;
@@ -742,7 +742,7 @@ unsafe fn imports_run(c: bool, rec: &mut Rec, ops: &[ImpOp], b: &([f32; 3], [f32
                 let mut e = in_box(b, *bb);
                 let mut mins = mi.map(|x| x as f32);
                 let mut maxs = ma.map(|x| x as f32);
-                failed |= rec.step(&label, || unsafe {
+                failed |= rec.step(&label, || {
                     imp.Trace.unwrap()(&mut tr, s.as_mut_ptr(), mins.as_mut_ptr(), maxs.as_mut_ptr(), e.as_mut_ptr(), *p as c_int, *m)
                 });
                 rec.push(format!("{label} result"), hex(bytes_of(&tr)));
@@ -753,7 +753,7 @@ unsafe fn imports_run(c: bool, rec: &mut Rec, ops: &[ImpOp], b: &([f32; 3], [f32
                 let mut e = in_box(b, *bb);
                 let mut mins = [-4f32; 3];
                 let mut maxs = [4f32; 3];
-                failed |= rec.step(&label, || unsafe {
+                failed |= rec.step(&label, || {
                     imp.EntityTrace.unwrap()(&mut tr, s.as_mut_ptr(), mins.as_mut_ptr(), maxs.as_mut_ptr(), e.as_mut_ptr(), *ent as c_int, *m)
                 });
                 rec.push(format!("{label} result"), hex(bytes_of(&tr)));
@@ -778,7 +778,7 @@ unsafe fn imports_run(c: bool, rec: &mut Rec, ops: &[ImpOp], b: &([f32; 3], [f32
                 let mut mins = [7f32; 3];
                 let mut maxs = [7f32; 3];
                 let mut origin = [7f32; 3];
-                if rec.step(&label, || unsafe {
+                if rec.step(&label, || {
                     imp.BSPModelMinsMaxsOrigin.unwrap()(
                         *m as c_int,
                         angles.as_mut_ptr(),
@@ -847,7 +847,7 @@ unsafe fn imports_run(c: bool, rec: &mut Rec, ops: &[ImpOp], b: &([f32; 3], [f32
             ImpOp::ClientCommand(cl, s) => {
                 let cmd = cs(["say hi", "score", "team red", "follow 1"][*s as usize]);
                 let n = (*cl as c_int).min(sv_maxclients_of() as c_int - 1);
-                if rec.step(&label, || unsafe { imp.BotClientCommand.unwrap()(n, cmd.as_ptr() as *mut c_char) }) {
+                if rec.step(&label, || imp.BotClientCommand.unwrap()(n, cmd.as_ptr() as *mut c_char)) {
                     failed = true;
                     return;
                 }
@@ -860,17 +860,17 @@ unsafe fn imports_run(c: bool, rec: &mut Rec, ops: &[ImpOp], b: &([f32; 3], [f32
                 }
                 set_cvar("bot_debug", "1");
                 set_cvar("bot_highlightarea", &format!("{v}"));
-                failed |= rec.step(&label, || unsafe {
+                failed |= rec.step(&label, || {
                     side!(c, ref_BotDrawDebugPolygons, q3sv::sv_bot::BotDrawDebugPolygons, (Some(draw_poly), *v))
                 });
             }
             ImpOp::Alloc => {
                 let mut r = 0;
-                failed |= rec.step(&label, || unsafe { r = side!(c, ref_SV_BotAllocateClient, q3sv::sv_bot::SV_BotAllocateClient, ()) });
+                failed |= rec.step(&label, || { r = side!(c, ref_SV_BotAllocateClient, q3sv::sv_bot::SV_BotAllocateClient, ()) });
                 rec.push(format!("{label} result"), format!("{r}"));
             }
             ImpOp::Free(n) => {
-                if rec.step(&label, || unsafe {
+                if rec.step(&label, || {
                     side!(c, ref_SV_BotFreeClient, q3sv::sv_bot::SV_BotFreeClient, ((*n as c_int).min(sv_maxclients_of() as c_int - 1)))
                 }) {
                     failed = true;
@@ -889,7 +889,7 @@ unsafe fn imports_run(c: bool, rec: &mut Rec, ops: &[ImpOp], b: &([f32; 3], [f32
                 }
                 let mut buf = [0x41 as c_char; 64];
                 let mut r = 0;
-                failed |= rec.step(&label, || unsafe {
+                failed |= rec.step(&label, || {
                     r = side!(c, ref_SV_BotGetConsoleMessage, q3sv::sv_bot::SV_BotGetConsoleMessage, (
                         cln,
                         buf.as_mut_ptr(),

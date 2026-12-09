@@ -45,7 +45,7 @@ use crate::sv_client::SV_ExecuteClientCommand;
 use crate::sv_game::{botlib_export, SV_GentityNum, SV_inPVS};
 use crate::sv_main::*;
 use crate::sv_world::{SV_ClipToEntity, SV_PointContents, SV_Trace};
-use crate::types::*;
+use q3types::*;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -481,13 +481,10 @@ pub(crate) unsafe fn SV_BotInitCvars() {
     Cvar_Get(c!("bot_interbreedwrite"), c!(""), CVAR_CHEAT); //write interbreeded bots to this file
 }
 
-/// A function pointer for a botlib import slot whose C prototype spells
-/// its parameter types differently from the Rust function's (vec3_t,
-/// const, fileHandle_t): the ABI is the same.
-macro_rules! fp {
-    ($f:expr) => {
-        Some(std::mem::transmute::<*const (), _>($f as *const ()))
-    };
+/// The import table's FS_FOpenFile is FS_FOpenFileByMode, whose `mode` is
+/// an fsMode_t in the C; qcommon's takes it as a c_int (same bits).
+unsafe extern "C" fn BotImport_FS_FOpenFile(qpath: *const c_char, file: *mut fileHandle_t, mode: fsMode_t) -> c_int {
+    FS_FOpenFileByMode(qpath, file, mode as c_int)
 }
 
 pub(crate) unsafe fn SV_BotInitBotLib() {
@@ -500,36 +497,40 @@ pub(crate) unsafe fn SV_BotInitBotLib() {
     debugpolygons =
         Z_Malloc((std::mem::size_of::<bot_debugpoly_t>() as c_int).wrapping_mul(bot_maxdebugpolys)) as *mut bot_debugpoly_t;
 
-    botlib_import.Print = fp!(entry::BotImport_Print as unsafe extern "C" fn());
-    botlib_import.Trace = fp!(BotImport_Trace as unsafe extern "C" fn(_, _, _, _, _, _, _));
-    botlib_import.EntityTrace = fp!(BotImport_EntityTrace as unsafe extern "C" fn(_, _, _, _, _, _, _));
-    botlib_import.PointContents = fp!(BotImport_PointContents as unsafe extern "C" fn(_) -> _);
-    botlib_import.inPVS = fp!(BotImport_inPVS as unsafe extern "C" fn(_, _) -> _);
-    botlib_import.BSPEntityData = fp!(BotImport_BSPEntityData as unsafe extern "C" fn() -> _);
-    botlib_import.BSPModelMinsMaxsOrigin = fp!(BotImport_BSPModelMinsMaxsOrigin as unsafe extern "C" fn(_, _, _, _, _));
-    botlib_import.BotClientCommand = fp!(BotClientCommand as unsafe extern "C" fn(_, _));
+    // a variadic entry point (q3shared::variadic!), which Rust can define
+    // only as a plain `extern "C" fn()`: the C's `void (*)(int, char *, ...)`
+    botlib_import.Print = Some(std::mem::transmute::<unsafe extern "C" fn(), unsafe extern "C" fn(c_int, *mut c_char, ...)>(
+        entry::BotImport_Print,
+    ));
+    botlib_import.Trace = Some(BotImport_Trace);
+    botlib_import.EntityTrace = Some(BotImport_EntityTrace);
+    botlib_import.PointContents = Some(BotImport_PointContents);
+    botlib_import.inPVS = Some(BotImport_inPVS);
+    botlib_import.BSPEntityData = Some(BotImport_BSPEntityData);
+    botlib_import.BSPModelMinsMaxsOrigin = Some(BotImport_BSPModelMinsMaxsOrigin);
+    botlib_import.BotClientCommand = Some(BotClientCommand);
 
     //memory management
-    botlib_import.GetMemory = fp!(BotImport_GetMemory as unsafe extern "C" fn(_) -> _);
-    botlib_import.FreeMemory = fp!(BotImport_FreeMemory as unsafe extern "C" fn(_));
-    botlib_import.AvailableMemory = fp!(Z_AvailableMemory as unsafe extern "C" fn() -> _);
-    botlib_import.HunkAlloc = fp!(BotImport_HunkAlloc as unsafe extern "C" fn(_) -> _);
+    botlib_import.GetMemory = Some(BotImport_GetMemory);
+    botlib_import.FreeMemory = Some(BotImport_FreeMemory);
+    botlib_import.AvailableMemory = Some(Z_AvailableMemory);
+    botlib_import.HunkAlloc = Some(BotImport_HunkAlloc);
 
     // file system access
-    botlib_import.FS_FOpenFile = fp!(FS_FOpenFileByMode as unsafe extern "C" fn(_, _, _) -> _);
-    botlib_import.FS_Read = fp!(FS_Read2 as unsafe extern "C" fn(_, _, _) -> _);
-    botlib_import.FS_Write = fp!(FS_Write as unsafe extern "C" fn(_, _, _) -> _);
-    botlib_import.FS_FCloseFile = fp!(FS_FCloseFile as unsafe extern "C" fn(_));
-    botlib_import.FS_Seek = fp!(FS_Seek as unsafe extern "C" fn(_, _, _) -> _);
+    botlib_import.FS_FOpenFile = Some(BotImport_FS_FOpenFile);
+    botlib_import.FS_Read = Some(FS_Read2);
+    botlib_import.FS_Write = Some(FS_Write);
+    botlib_import.FS_FCloseFile = Some(FS_FCloseFile);
+    botlib_import.FS_Seek = Some(FS_Seek);
 
     //debug lines
-    botlib_import.DebugLineCreate = fp!(BotImport_DebugLineCreate as unsafe extern "C" fn() -> _);
-    botlib_import.DebugLineDelete = fp!(BotImport_DebugLineDelete as unsafe extern "C" fn(_));
-    botlib_import.DebugLineShow = fp!(BotImport_DebugLineShow as unsafe extern "C" fn(_, _, _, _));
+    botlib_import.DebugLineCreate = Some(BotImport_DebugLineCreate);
+    botlib_import.DebugLineDelete = Some(BotImport_DebugLineDelete);
+    botlib_import.DebugLineShow = Some(BotImport_DebugLineShow);
 
     //debug polygons
-    botlib_import.DebugPolygonCreate = fp!(BotImport_DebugPolygonCreate as unsafe extern "C" fn(_, _, _) -> _);
-    botlib_import.DebugPolygonDelete = fp!(BotImport_DebugPolygonDelete as unsafe extern "C" fn(_));
+    botlib_import.DebugPolygonCreate = Some(BotImport_DebugPolygonCreate);
+    botlib_import.DebugPolygonDelete = Some(BotImport_DebugPolygonDelete);
 
     botlib_export = GetBotLibAPI(BOTLIB_API_VERSION, &mut botlib_import) as *mut botlib_export_t;
     if cfg!(debug_assertions) && botlib_export.is_null() {

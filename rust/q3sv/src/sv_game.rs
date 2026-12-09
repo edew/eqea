@@ -69,7 +69,7 @@ use crate::sv_client::{SV_ClientThink, SV_DropClient};
 use crate::sv_init::{SV_GetConfigstring, SV_GetUserinfo, SV_SetConfigstring, SV_SetUserinfo};
 use crate::sv_main::{gvm, sv, sv_maxclients, svs};
 use crate::sv_world::{SV_AreaEntities, SV_ClipHandleForEntity, SV_LinkEntity, SV_PointContents, SV_Trace, SV_UnlinkEntity};
-use crate::types::*;
+use q3types::*;
 
 #[no_mangle]
 pub static mut botlib_export: *mut botlib_export_t = null_mut();
@@ -260,23 +260,25 @@ macro_rules! bl {
 }
 
 /// The bytes the botlib writes through its struct pointers into the
-/// game's memory: q3sv sees those structs as opaque, so their sizes are
-/// q3botlib's (its types.rs layout asserts, from be_aas.h and be_ai_*.h).
+/// game's memory: the structs' sizes (be_aas.h, be_ai_*.h).
 mod botlib_sizes {
-    pub const AAS_ENTITYINFO: usize = 140;
-    pub const AAS_AREAINFO: usize = 52;
-    pub const AAS_ALTROUTEGOAL: usize = 24;
-    pub const AAS_PREDICTROUTE: usize = 36;
-    pub const AAS_CLIENTMOVE: usize = 84;
+    use std::mem::{offset_of, size_of};
+    use q3types::*;
+    pub const AAS_ENTITYINFO: usize = size_of::<aas_entityinfo_t>();
+    pub const AAS_AREAINFO: usize = size_of::<aas_areainfo_t>();
+    pub const AAS_ALTROUTEGOAL: usize = size_of::<aas_altroutegoal_t>();
+    pub const AAS_PREDICTROUTE: usize = size_of::<aas_predictroute_t>();
+    pub const AAS_CLIENTMOVE: usize = size_of::<aas_clientmove_t>();
     /// BotNextConsoleMessage copies up to the end of `message`, not the
     /// list links (whose size differs between the QVM and the engine)
-    pub const BOT_CONSOLEMESSAGE: usize = 268;
-    pub const BOT_MATCH: usize = 328;
-    pub const BOT_GOAL: usize = 56;
-    pub const BOT_MOVERESULT: usize = 52;
-    pub const WEAPONINFO: usize = 552;
+    pub const BOT_CONSOLEMESSAGE: usize =
+        offset_of!(bot_consolemessage_t, message) + size_of::<[std::ffi::c_char; MAX_MESSAGE_SIZE as usize]>();
+    pub const BOT_MATCH: usize = size_of::<bot_match_t>();
+    pub const BOT_GOAL: usize = size_of::<bot_goal_t>();
+    pub const BOT_MOVERESULT: usize = size_of::<bot_moveresult_t>();
+    pub const WEAPONINFO: usize = size_of::<weaponinfo_t>();
     /// MAX_MESSAGE_SIZE: the most BotReplaceSynonyms makes of a string
-    pub const MESSAGE: usize = 256;
+    pub const MESSAGE: usize = MAX_MESSAGE_SIZE as usize;
 }
 
 /// PC_SourceFileAndLine for a bytecode module: the name goes through a

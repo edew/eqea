@@ -29,7 +29,7 @@ use crate::sv_game::{SV_GameClientNum, SV_RestartGameProgs};
 use crate::sv_init::{SV_SetConfigstring, SV_Shutdown, SV_SpawnServer};
 use crate::sv_main::*;
 use crate::sv_world::SV_SectorList_f;
-use crate::types::*;
+use q3types::*;
 
 /*
 ===============================================================================

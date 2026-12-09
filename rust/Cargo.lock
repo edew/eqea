@@ -675,6 +675,7 @@ dependencies = [
  "q3ref-server",
  "q3shared",
  "q3testkit",
+ "q3types",
  "qcommon",
 ]
 

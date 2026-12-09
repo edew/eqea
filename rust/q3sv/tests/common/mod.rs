@@ -26,7 +26,7 @@ use std::ptr::{addr_of, addr_of_mut, null_mut};
 use std::sync::{Mutex, MutexGuard, Once};
 
 pub use q3ref_server::*;
-pub use q3sv::types::*;
+pub use q3types::*;
 
 use qcommon::abortframe::{call_with_abortframe, longjmp_abortframe, JmpBuf};
 

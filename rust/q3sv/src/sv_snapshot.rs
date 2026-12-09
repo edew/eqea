@@ -57,7 +57,7 @@ use crate::sv_client::SV_WriteDownloadToClient;
 use crate::sv_game::{SV_GameClientNum, SV_GentityNum, SV_SvEntityForGentity};
 use crate::sv_main::*;
 use crate::sv_net_chan::{SV_Netchan_Transmit, SV_Netchan_TransmitNextFragment};
-use crate::types::*;
+use q3types::*;
 
 /// Writes a delta update of an entityState_t list to the message.
 pub(crate) unsafe fn SV_EmitPacketEntities(from: *mut clientSnapshot_t, to: *mut clientSnapshot_t, msg: *mut msg_t) {
