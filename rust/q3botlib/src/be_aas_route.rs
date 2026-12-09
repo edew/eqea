@@ -229,7 +229,7 @@ pub(crate) unsafe fn AAS_RemoveRoutingCacheUsingArea(areanum: c_int) {
     }
 }
 
-pub(crate) unsafe extern "C" fn AAS_EnableRoutingArea(areanum: c_int, enable: c_int) -> c_int {
+pub(crate) unsafe fn AAS_EnableRoutingArea(areanum: c_int, enable: c_int) -> c_int {
     if areanum <= 0 || areanum >= aasworld.numareas {
         if bot_developer != 0 {
             bprint!(PRT_ERROR, "AAS_EnableRoutingArea: areanum %d out of range\n", areanum);
@@ -1303,7 +1303,7 @@ pub(crate) unsafe fn AAS_AreaRouteToGoalArea(
     qtrue
 }
 
-pub(crate) unsafe extern "C" fn AAS_AreaTravelTimeToGoalArea(areanum: c_int, origin: *mut f32, goalareanum: c_int, travelflags: c_int) -> c_int {
+pub(crate) unsafe fn AAS_AreaTravelTimeToGoalArea(areanum: c_int, origin: *mut f32, goalareanum: c_int, travelflags: c_int) -> c_int {
     let mut traveltime: c_int = 0;
     let mut reachnum: c_int = 0;
 
@@ -1324,7 +1324,7 @@ pub(crate) unsafe fn AAS_AreaReachabilityToGoalArea(areanum: c_int, origin: *mut
 }
 
 /// predict the route and stop on one of the stop events
-pub(crate) unsafe extern "C" fn AAS_PredictRoute(
+pub(crate) unsafe fn AAS_PredictRoute(
     route: *mut aas_predictroute_s,
     areanum: c_int,
     origin: *mut f32,

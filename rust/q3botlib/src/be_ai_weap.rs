@@ -293,7 +293,7 @@ pub(crate) unsafe fn BotFreeWeaponWeights(weaponstate: c_int) {
     }
 }
 
-pub(crate) unsafe extern "C" fn BotLoadWeaponWeights(weaponstate: c_int, filename: *mut c_char) -> c_int {
+pub(crate) unsafe fn BotLoadWeaponWeights(weaponstate: c_int, filename: *mut c_char) -> c_int {
     let ws = BotWeaponStateFromHandle(weaponstate);
     if ws.is_null() {
         return BLERR_CANNOTLOADWEAPONWEIGHTS;
@@ -312,7 +312,7 @@ pub(crate) unsafe extern "C" fn BotLoadWeaponWeights(weaponstate: c_int, filenam
     BLERR_NOERROR
 }
 
-pub(crate) unsafe extern "C" fn BotGetWeaponInfo(weaponstate: c_int, weapon: c_int, weaponinfo: *mut weaponinfo_t) {
+pub(crate) unsafe fn BotGetWeaponInfo(weaponstate: c_int, weapon: c_int, weaponinfo: *mut weaponinfo_t) {
     if BotValidWeaponNumber(weapon) == 0 {
         return;
     }
@@ -326,7 +326,7 @@ pub(crate) unsafe extern "C" fn BotGetWeaponInfo(weaponstate: c_int, weapon: c_i
     std::ptr::copy((*weaponconfig).weaponinfo.offset(weapon as isize), weaponinfo, 1);
 }
 
-pub(crate) unsafe extern "C" fn BotChooseBestFightWeapon(weaponstate: c_int, inventory: *mut c_int) -> c_int {
+pub(crate) unsafe fn BotChooseBestFightWeapon(weaponstate: c_int, inventory: *mut c_int) -> c_int {
     let ws = BotWeaponStateFromHandle(weaponstate);
     if ws.is_null() {
         return 0;
@@ -360,7 +360,7 @@ pub(crate) unsafe extern "C" fn BotChooseBestFightWeapon(weaponstate: c_int, inv
     bestweapon
 }
 
-pub(crate) unsafe extern "C" fn BotResetWeaponState(weaponstate: c_int) {
+pub(crate) unsafe fn BotResetWeaponState(weaponstate: c_int) {
     let ws = BotWeaponStateFromHandle(weaponstate);
     if ws.is_null() {
         return;
@@ -373,7 +373,7 @@ pub(crate) unsafe extern "C" fn BotResetWeaponState(weaponstate: c_int) {
     (*ws).weaponweightindex = weaponweightindex;
 }
 
-pub(crate) unsafe extern "C" fn BotAllocWeaponState() -> c_int {
+pub(crate) unsafe fn BotAllocWeaponState() -> c_int {
     for i in 1..=MAX_CLIENTS {
         if botweaponstates[i].is_null() {
             botweaponstates[i] = GetClearedMemory(size_of::<bot_weaponstate_t>() as _) as *mut bot_weaponstate_t;
@@ -383,7 +383,7 @@ pub(crate) unsafe extern "C" fn BotAllocWeaponState() -> c_int {
     0
 }
 
-pub(crate) unsafe extern "C" fn BotFreeWeaponState(handle: c_int) {
+pub(crate) unsafe fn BotFreeWeaponState(handle: c_int) {
     if handle <= 0 || handle > MAX_CLIENTS as c_int {
         bprint!(PRT_FATAL, "move state handle %d out of range\n", handle);
         return;

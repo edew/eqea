@@ -65,7 +65,7 @@ pub(crate) unsafe fn BotLibSetup(str_: *mut c_char) -> qboolean {
     1
 }
 
-pub(crate) unsafe extern "C" fn Export_BotLibSetup() -> c_int {
+pub(crate) unsafe fn Export_BotLibSetup() -> c_int {
     bot_developer = LibVarGetValue(cs!("bot_developer")) as c_int;
     std::ptr::write_bytes(std::ptr::addr_of_mut!(botlibglobals), 0, 1);
     Log_Open(cs!("botlib.log"));
@@ -102,7 +102,7 @@ pub(crate) unsafe extern "C" fn Export_BotLibSetup() -> c_int {
     BLERR_NOERROR
 }
 
-pub(crate) unsafe extern "C" fn Export_BotLibShutdown() -> c_int {
+pub(crate) unsafe fn Export_BotLibShutdown() -> c_int {
     if BotLibSetup(cs!("BotLibShutdown")) == 0 {
         return BLERR_LIBRARYNOTSETUP;
     }
@@ -129,12 +129,12 @@ pub(crate) unsafe extern "C" fn Export_BotLibShutdown() -> c_int {
     BLERR_NOERROR
 }
 
-pub(crate) unsafe extern "C" fn Export_BotLibVarSet(var_name: *mut c_char, value: *mut c_char) -> c_int {
+pub(crate) unsafe fn Export_BotLibVarSet(var_name: *mut c_char, value: *mut c_char) -> c_int {
     LibVarSet(var_name, value);
     BLERR_NOERROR
 }
 
-pub(crate) unsafe extern "C" fn Export_BotLibVarGet(var_name: *mut c_char, value: *mut c_char, size: c_int) -> c_int {
+pub(crate) unsafe fn Export_BotLibVarGet(var_name: *mut c_char, value: *mut c_char, size: c_int) -> c_int {
     let varvalue = LibVarGetString(var_name);
     if size >= 1 {
         crate::shared::strncpy(value, varvalue, (size - 1) as usize);
@@ -143,14 +143,14 @@ pub(crate) unsafe extern "C" fn Export_BotLibVarGet(var_name: *mut c_char, value
     BLERR_NOERROR
 }
 
-pub(crate) unsafe extern "C" fn Export_BotLibStartFrame(time: f32) -> c_int {
+pub(crate) unsafe fn Export_BotLibStartFrame(time: f32) -> c_int {
     if BotLibSetup(cs!("BotStartFrame")) == 0 {
         return BLERR_LIBRARYNOTSETUP;
     }
     AAS_StartFrame(time)
 }
 
-pub(crate) unsafe extern "C" fn Export_BotLibLoadMap(mapname: *const c_char) -> c_int {
+pub(crate) unsafe fn Export_BotLibLoadMap(mapname: *const c_char) -> c_int {
     if BotLibSetup(cs!("BotLoadMap")) == 0 {
         return BLERR_LIBRARYNOTSETUP;
     }
@@ -167,7 +167,7 @@ pub(crate) unsafe extern "C" fn Export_BotLibLoadMap(mapname: *const c_char) -> 
     BLERR_NOERROR
 }
 
-pub(crate) unsafe extern "C" fn Export_BotLibUpdateEntity(ent: c_int, state: *mut bot_entitystate_t) -> c_int {
+pub(crate) unsafe fn Export_BotLibUpdateEntity(ent: c_int, state: *mut bot_entitystate_t) -> c_int {
     if BotLibSetup(cs!("BotUpdateEntity")) == 0 {
         return BLERR_LIBRARYNOTSETUP;
     }
@@ -177,7 +177,7 @@ pub(crate) unsafe extern "C" fn Export_BotLibUpdateEntity(ent: c_int, state: *mu
     AAS_UpdateEntity(ent, state)
 }
 
-pub(crate) unsafe extern "C" fn BotExportTest(_parm0: c_int, _parm1: *mut c_char, _parm2: *mut f32, _parm3: *mut f32) -> c_int {
+pub(crate) unsafe fn BotExportTest(_parm0: c_int, _parm1: *mut c_char, _parm2: *mut f32, _parm3: *mut f32) -> c_int {
     0
 }
 

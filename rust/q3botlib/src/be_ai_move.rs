@@ -117,7 +117,7 @@ unsafe fn lv(v: *mut libvar_t) -> f32 {
     (*v).value
 }
 
-pub(crate) unsafe extern "C" fn BotAllocMoveState() -> c_int {
+pub(crate) unsafe fn BotAllocMoveState() -> c_int {
     for i in 1..=MAX_CLIENTS {
         if botmovestates[i].is_null() {
             botmovestates[i] = GetClearedMemory(std::mem::size_of::<bot_movestate_t>() as _) as *mut bot_movestate_t;
@@ -127,7 +127,7 @@ pub(crate) unsafe extern "C" fn BotAllocMoveState() -> c_int {
     0
 }
 
-pub(crate) unsafe extern "C" fn BotFreeMoveState(handle: c_int) {
+pub(crate) unsafe fn BotFreeMoveState(handle: c_int) {
     if handle <= 0 || handle > MAX_CLIENTS as c_int {
         bprint!(PRT_FATAL, "move state handle %d out of range\n", handle);
         return;
@@ -152,7 +152,7 @@ pub(crate) unsafe fn BotMoveStateFromHandle(handle: c_int) -> *mut bot_movestate
     botmovestates[handle as usize]
 }
 
-pub(crate) unsafe extern "C" fn BotInitMoveState(handle: c_int, initmove: *mut bot_initmove_t) {
+pub(crate) unsafe fn BotInitMoveState(handle: c_int, initmove: *mut bot_initmove_t) {
     let ms = BotMoveStateFromHandle(handle);
     if ms.is_null() {
         return;
@@ -260,7 +260,7 @@ pub(crate) unsafe fn BotFuzzyPointReachabilityArea(origin: *mut f32) -> c_int {
     firstareanum
 }
 
-pub(crate) unsafe extern "C" fn BotReachabilityArea(origin: *mut f32, client: c_int) -> c_int {
+pub(crate) unsafe fn BotReachabilityArea(origin: *mut f32, client: c_int) -> c_int {
     let mut reach: aas_reachability_t = zeroed();
     let mut org: vec3_t = [0.0; 3];
     let mut end: vec3_t = [0.0; 3];
@@ -580,7 +580,7 @@ pub(crate) unsafe fn BotAvoidSpots(
     type_
 }
 
-pub(crate) unsafe extern "C" fn BotAddAvoidSpot(movestate: c_int, origin: *mut f32, radius: f32, type_: c_int) {
+pub(crate) unsafe fn BotAddAvoidSpot(movestate: c_int, origin: *mut f32, radius: f32, type_: c_int) {
     let ms = BotMoveStateFromHandle(movestate);
     if ms.is_null() {
         return;
@@ -701,7 +701,7 @@ pub(crate) unsafe fn BotAddToTarget(start: *mut f32, end: *mut f32, maxdist: f32
     }
 }
 
-pub(crate) unsafe extern "C" fn BotMovementViewTarget(
+pub(crate) unsafe fn BotMovementViewTarget(
     movestate: c_int,
     goal: *mut bot_goal_t,
     travelflags: c_int,
@@ -782,7 +782,7 @@ pub(crate) unsafe fn BotVisible(ent: c_int, eye: *mut f32, target: *mut f32) -> 
     qfalse
 }
 
-pub(crate) unsafe extern "C" fn BotPredictVisiblePosition(
+pub(crate) unsafe fn BotPredictVisiblePosition(
     origin: *mut f32,
     mut areanum: c_int,
     goal: *mut bot_goal_t,
@@ -1112,7 +1112,7 @@ pub(crate) unsafe fn BotWalkInDirection(ms: *mut bot_movestate_t, dir: *mut f32,
     }
 }
 
-pub(crate) unsafe extern "C" fn BotMoveInDirection(movestate: c_int, dir: *mut f32, speed: f32, type_: c_int) -> c_int {
+pub(crate) unsafe fn BotMoveInDirection(movestate: c_int, dir: *mut f32, speed: f32, type_: c_int) -> c_int {
     let ms = BotMoveStateFromHandle(movestate);
     if ms.is_null() {
         return qfalse;
@@ -2439,7 +2439,7 @@ pub(crate) unsafe fn BotMoveInGoalArea(ms: *mut bot_movestate_t, goal: *mut bot_
     result
 }
 
-pub(crate) unsafe extern "C" fn BotMoveToGoal(result: *mut bot_moveresult_t, movestate: c_int, goal: *mut bot_goal_t, travelflags: c_int) {
+pub(crate) unsafe fn BotMoveToGoal(result: *mut bot_moveresult_t, movestate: c_int, goal: *mut bot_goal_t, travelflags: c_int) {
     let mut reach: aas_reachability_t = zeroed();
     let mut lastreach: aas_reachability_t = zeroed();
 
@@ -2768,7 +2768,7 @@ pub(crate) unsafe extern "C" fn BotMoveToGoal(result: *mut bot_moveresult_t, mov
     VectorCopy((*ms).origin.as_ptr(), (*ms).lastorigin.as_mut_ptr());
 }
 
-pub(crate) unsafe extern "C" fn BotResetAvoidReach(movestate: c_int) {
+pub(crate) unsafe fn BotResetAvoidReach(movestate: c_int) {
     let ms = BotMoveStateFromHandle(movestate);
     if ms.is_null() {
         return;
@@ -2778,7 +2778,7 @@ pub(crate) unsafe extern "C" fn BotResetAvoidReach(movestate: c_int) {
     (*ms).avoidreachtries = [0; MAX_AVOIDREACH_U];
 }
 
-pub(crate) unsafe extern "C" fn BotResetLastAvoidReach(movestate: c_int) {
+pub(crate) unsafe fn BotResetLastAvoidReach(movestate: c_int) {
     let ms = BotMoveStateFromHandle(movestate);
     if ms.is_null() {
         return;
@@ -2799,7 +2799,7 @@ pub(crate) unsafe extern "C" fn BotResetLastAvoidReach(movestate: c_int) {
     }
 }
 
-pub(crate) unsafe extern "C" fn BotResetMoveState(movestate: c_int) {
+pub(crate) unsafe fn BotResetMoveState(movestate: c_int) {
     let ms = BotMoveStateFromHandle(movestate);
     if ms.is_null() {
         return;

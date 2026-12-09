@@ -45,7 +45,7 @@ pub(crate) unsafe fn AAS_Loaded() -> c_int {
     aasworld.loaded
 }
 
-pub(crate) unsafe extern "C" fn AAS_Initialized() -> c_int {
+pub(crate) unsafe fn AAS_Initialized() -> c_int {
     aasworld.initialized
 }
 
@@ -125,7 +125,7 @@ pub(crate) unsafe fn AAS_StartFrame(time: f32) -> c_int {
     BLERR_NOERROR
 }
 
-pub(crate) unsafe extern "C" fn AAS_Time() -> f32 {
+pub(crate) unsafe fn AAS_Time() -> f32 {
     aasworld.time
 }
 

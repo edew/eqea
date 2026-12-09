@@ -94,7 +94,7 @@ pub(crate) unsafe fn BotFreeCharacter2(handle: c_int) {
     botcharacters[handle as usize] = null_mut();
 }
 
-pub(crate) unsafe extern "C" fn BotFreeCharacter(handle: c_int) {
+pub(crate) unsafe fn BotFreeCharacter(handle: c_int) {
     if LibVarGetValue(cs!("bot_reloadcharacters")) == 0.0 {
         return;
     }
@@ -390,7 +390,7 @@ pub(crate) unsafe fn BotInterpolateCharacters(handle1: c_int, handle2: c_int, de
     handle
 }
 
-pub(crate) unsafe extern "C" fn BotLoadCharacter(charfile: *mut c_char, mut skill: f32) -> c_int {
+pub(crate) unsafe fn BotLoadCharacter(charfile: *mut c_char, mut skill: f32) -> c_int {
     let firstskill;
     let secondskill;
 
@@ -458,7 +458,7 @@ pub(crate) unsafe fn CheckCharacteristicIndex(character: c_int, index: c_int) ->
     qtrue
 }
 
-pub(crate) unsafe extern "C" fn Characteristic_Float(character: c_int, index: c_int) -> f32 {
+pub(crate) unsafe fn Characteristic_Float(character: c_int, index: c_int) -> f32 {
     let ch = BotCharacterFromHandle(character);
     if ch.is_null() {
         return 0.0;
@@ -483,7 +483,7 @@ pub(crate) unsafe extern "C" fn Characteristic_Float(character: c_int, index: c_
     }
 }
 
-pub(crate) unsafe extern "C" fn Characteristic_BFloat(character: c_int, index: c_int, min: f32, max: f32) -> f32 {
+pub(crate) unsafe fn Characteristic_BFloat(character: c_int, index: c_int, min: f32, max: f32) -> f32 {
     let ch = BotCharacterFromHandle(character);
     if ch.is_null() {
         return 0.0;
@@ -502,7 +502,7 @@ pub(crate) unsafe extern "C" fn Characteristic_BFloat(character: c_int, index: c
     value
 }
 
-pub(crate) unsafe extern "C" fn Characteristic_Integer(character: c_int, index: c_int) -> c_int {
+pub(crate) unsafe fn Characteristic_Integer(character: c_int, index: c_int) -> c_int {
     let ch = BotCharacterFromHandle(character);
     if ch.is_null() {
         return 0;
@@ -525,7 +525,7 @@ pub(crate) unsafe extern "C" fn Characteristic_Integer(character: c_int, index: 
     }
 }
 
-pub(crate) unsafe extern "C" fn Characteristic_BInteger(character: c_int, index: c_int, min: c_int, max: c_int) -> c_int {
+pub(crate) unsafe fn Characteristic_BInteger(character: c_int, index: c_int, min: c_int, max: c_int) -> c_int {
     let ch = BotCharacterFromHandle(character);
     if ch.is_null() {
         return 0;
@@ -544,7 +544,7 @@ pub(crate) unsafe extern "C" fn Characteristic_BInteger(character: c_int, index:
     value
 }
 
-pub(crate) unsafe extern "C" fn Characteristic_String(character: c_int, index: c_int, buf: *mut c_char, size: c_int) {
+pub(crate) unsafe fn Characteristic_String(character: c_int, index: c_int, buf: *mut c_char, size: c_int) {
     let ch = BotCharacterFromHandle(character);
     if ch.is_null() {
         return;

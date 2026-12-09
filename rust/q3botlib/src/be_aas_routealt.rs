@@ -46,7 +46,7 @@ pub(crate) unsafe fn AAS_AltRoutingFloodCluster_r(areanum: c_int) {
     }
 }
 
-pub(crate) unsafe extern "C" fn AAS_AlternativeRouteGoals(
+pub(crate) unsafe fn AAS_AlternativeRouteGoals(
     start: *mut f32,
     startareanum: c_int,
     _goal: *mut f32,

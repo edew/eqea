@@ -38,7 +38,7 @@ pub(crate) unsafe fn AAS_Trace(
 }
 
 /// returns the contents at the given point
-pub(crate) unsafe extern "C" fn AAS_PointContents(point: *mut f32) -> c_int {
+pub(crate) unsafe fn AAS_PointContents(point: *mut f32) -> c_int {
     botimport().PointContents(point)
 }
 
@@ -83,7 +83,7 @@ pub(crate) fn AAS_BSPLinkEntity(
     null_mut()
 }
 
-pub(crate) unsafe extern "C" fn AAS_NextBSPEntity(mut ent: c_int) -> c_int {
+pub(crate) unsafe fn AAS_NextBSPEntity(mut ent: c_int) -> c_int {
     ent = ent.wrapping_add(1);
     if ent >= 1 && ent < bspworld.numentities {
         return ent;
@@ -99,7 +99,7 @@ pub(crate) unsafe fn AAS_BSPEntityInRange(ent: c_int) -> c_int {
     qtrue
 }
 
-pub(crate) unsafe extern "C" fn AAS_ValueForBSPEpairKey(ent: c_int, key: *mut c_char, value: *mut c_char, size: c_int) -> c_int {
+pub(crate) unsafe fn AAS_ValueForBSPEpairKey(ent: c_int, key: *mut c_char, value: *mut c_char, size: c_int) -> c_int {
     *value = 0;
     if AAS_BSPEntityInRange(ent) == 0 {
         return qfalse;
@@ -118,7 +118,7 @@ pub(crate) unsafe extern "C" fn AAS_ValueForBSPEpairKey(ent: c_int, key: *mut c_
     qfalse
 }
 
-pub(crate) unsafe extern "C" fn AAS_VectorForBSPEpairKey(ent: c_int, key: *mut c_char, v: *mut f32) -> c_int {
+pub(crate) unsafe fn AAS_VectorForBSPEpairKey(ent: c_int, key: *mut c_char, v: *mut f32) -> c_int {
     let mut buf = [0 as c_char; MAX_EPAIRKEY_U];
 
     VectorClear(v);
@@ -134,7 +134,7 @@ pub(crate) unsafe extern "C" fn AAS_VectorForBSPEpairKey(ent: c_int, key: *mut c
     qtrue
 }
 
-pub(crate) unsafe extern "C" fn AAS_FloatForBSPEpairKey(ent: c_int, key: *mut c_char, value: *mut f32) -> c_int {
+pub(crate) unsafe fn AAS_FloatForBSPEpairKey(ent: c_int, key: *mut c_char, value: *mut f32) -> c_int {
     let mut buf = [0 as c_char; MAX_EPAIRKEY_U];
 
     *value = 0.0;
@@ -145,7 +145,7 @@ pub(crate) unsafe extern "C" fn AAS_FloatForBSPEpairKey(ent: c_int, key: *mut c_
     qtrue
 }
 
-pub(crate) unsafe extern "C" fn AAS_IntForBSPEpairKey(ent: c_int, key: *mut c_char, value: *mut c_int) -> c_int {
+pub(crate) unsafe fn AAS_IntForBSPEpairKey(ent: c_int, key: *mut c_char, value: *mut c_int) -> c_int {
     let mut buf = [0 as c_char; MAX_EPAIRKEY_U];
 
     *value = 0;

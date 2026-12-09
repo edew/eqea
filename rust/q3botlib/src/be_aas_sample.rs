@@ -38,7 +38,7 @@ const CONTENTS_PLAYERCLIP: c_int = 0x10000;
 
 pub(crate) static mut numaaslinks: c_int = 0;
 
-pub(crate) unsafe extern "C" fn AAS_PresenceTypeBoundingBox(presencetype: c_int, mins: *mut f32, maxs: *mut f32) {
+pub(crate) unsafe fn AAS_PresenceTypeBoundingBox(presencetype: c_int, mins: *mut f32, maxs: *mut f32) {
     let index;
     //bounding box size for each presence type
     let boxmins: [vec3_t; 3] = [[0.0, 0.0, 0.0], [-15.0, -15.0, -24.0], [-15.0, -15.0, -24.0]];
@@ -149,7 +149,7 @@ pub(crate) unsafe fn AAS_FreeAASLinkedEntities() {
 }
 
 /// returns the AAS area the point is in
-pub(crate) unsafe extern "C" fn AAS_PointAreaNum(point: *mut f32) -> c_int {
+pub(crate) unsafe fn AAS_PointAreaNum(point: *mut f32) -> c_int {
     if aasworld.loaded == 0 {
         bprint!(PRT_ERROR, "AAS_PointAreaNum: aas not loaded\n");
         return 0;
@@ -173,7 +173,7 @@ pub(crate) unsafe extern "C" fn AAS_PointAreaNum(point: *mut f32) -> c_int {
     nodenum.wrapping_neg()
 }
 
-pub(crate) unsafe extern "C" fn AAS_PointReachabilityAreaIndex(origin: *mut f32) -> c_int {
+pub(crate) unsafe fn AAS_PointReachabilityAreaIndex(origin: *mut f32) -> c_int {
     if aasworld.initialized == 0 {
         return 0;
     }
@@ -497,7 +497,7 @@ pub(crate) unsafe fn AAS_TraceClientBBox(start: *mut f32, end: *mut f32, presenc
 }
 
 /// recursive subdivision of the line by the BSP tree.
-pub(crate) unsafe extern "C" fn AAS_TraceAreas(
+pub(crate) unsafe fn AAS_TraceAreas(
     start: *mut f32,
     end: *mut f32,
     areas: *mut c_int,
@@ -836,7 +836,7 @@ pub(crate) unsafe fn AAS_LinkEntityClientBBox(
     AAS_AASLinkEntity(newabsmins.as_mut_ptr(), newabsmaxs.as_mut_ptr(), entnum)
 }
 
-pub(crate) unsafe extern "C" fn AAS_BBoxAreas(absmins: *mut f32, absmaxs: *mut f32, areas: *mut c_int, maxareas: c_int) -> c_int {
+pub(crate) unsafe fn AAS_BBoxAreas(absmins: *mut f32, absmaxs: *mut f32, areas: *mut c_int, maxareas: c_int) -> c_int {
     let linkedareas = AAS_AASLinkEntity(absmins, absmaxs, -1);
     let mut num: c_int = 0;
     let mut link = linkedareas;
@@ -852,7 +852,7 @@ pub(crate) unsafe extern "C" fn AAS_BBoxAreas(absmins: *mut f32, absmaxs: *mut f
     num
 }
 
-pub(crate) unsafe extern "C" fn AAS_AreaInfo(areanum: c_int, info: *mut aas_areainfo_t) -> c_int {
+pub(crate) unsafe fn AAS_AreaInfo(areanum: c_int, info: *mut aas_areainfo_t) -> c_int {
     if info.is_null() {
         return 0;
     }

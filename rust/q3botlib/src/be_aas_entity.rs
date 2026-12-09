@@ -122,7 +122,7 @@ pub(crate) unsafe fn AAS_UpdateEntity(entnum: c_int, state: *mut bot_entitystate
     BLERR_NOERROR
 }
 
-pub(crate) unsafe extern "C" fn AAS_EntityInfo(entnum: c_int, info: *mut aas_entityinfo_t) {
+pub(crate) unsafe fn AAS_EntityInfo(entnum: c_int, info: *mut aas_entityinfo_t) {
     if aasworld.initialized == 0 {
         bprint!(PRT_FATAL, "AAS_EntityInfo: aasworld not initialized\n");
         memzero(info);

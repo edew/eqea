@@ -203,7 +203,7 @@ pub(crate) unsafe fn FreeConsoleMessage(message: *mut bot_consolemessage_t) {
     freeconsolemessages = message;
 }
 
-pub(crate) unsafe extern "C" fn BotRemoveConsoleMessage(chatstate: c_int, handle: c_int) {
+pub(crate) unsafe fn BotRemoveConsoleMessage(chatstate: c_int, handle: c_int) {
     let cs = BotChatStateFromHandle(chatstate);
     if cs.is_null() {
         return;
@@ -232,7 +232,7 @@ pub(crate) unsafe extern "C" fn BotRemoveConsoleMessage(chatstate: c_int, handle
     }
 }
 
-pub(crate) unsafe extern "C" fn BotQueueConsoleMessage(chatstate: c_int, type_: c_int, message: *mut c_char) {
+pub(crate) unsafe fn BotQueueConsoleMessage(chatstate: c_int, type_: c_int, message: *mut c_char) {
     let cs = BotChatStateFromHandle(chatstate);
     if cs.is_null() {
         return;
@@ -264,7 +264,7 @@ pub(crate) unsafe extern "C" fn BotQueueConsoleMessage(chatstate: c_int, type_: 
     (*cs).numconsolemessages = (*cs).numconsolemessages.wrapping_add(1);
 }
 
-pub(crate) unsafe extern "C" fn BotNextConsoleMessage(chatstate: c_int, cm: *mut bot_consolemessage_t) -> c_int {
+pub(crate) unsafe fn BotNextConsoleMessage(chatstate: c_int, cm: *mut bot_consolemessage_t) -> c_int {
     let cs = BotChatStateFromHandle(chatstate);
     if cs.is_null() {
         return 0;
@@ -284,7 +284,7 @@ pub(crate) unsafe extern "C" fn BotNextConsoleMessage(chatstate: c_int, cm: *mut
     0
 }
 
-pub(crate) unsafe extern "C" fn BotNumConsoleMessages(chatstate: c_int) -> c_int {
+pub(crate) unsafe fn BotNumConsoleMessages(chatstate: c_int) -> c_int {
     let cs = BotChatStateFromHandle(chatstate);
     if cs.is_null() {
         return 0;
@@ -333,7 +333,7 @@ pub(crate) unsafe fn BotRemoveTildes(message: *mut c_char) {
     }
 }
 
-pub(crate) unsafe extern "C" fn UnifyWhiteSpaces(string: *mut c_char) {
+pub(crate) unsafe fn UnifyWhiteSpaces(string: *mut c_char) {
     let mut ptr = string;
     let mut oldptr = string;
     while *ptr != 0 {
@@ -365,7 +365,7 @@ unsafe fn up(c: c_char) -> c_int {
     toupper(c as c_int)
 }
 
-pub(crate) unsafe extern "C" fn StringContains(mut str1: *mut c_char, str2: *mut c_char, casesensitive: c_int) -> c_int {
+pub(crate) unsafe fn StringContains(mut str1: *mut c_char, str2: *mut c_char, casesensitive: c_int) -> c_int {
     if str1.is_null() || str2.is_null() {
         return -1;
     }
@@ -630,7 +630,7 @@ pub(crate) unsafe fn BotLoadSynonyms(filename: *mut c_char) -> *mut bot_synonyml
 }
 
 /// replace all the synonyms in the string
-pub(crate) unsafe extern "C" fn BotReplaceSynonyms(string: *mut c_char, context: c_ulong) {
+pub(crate) unsafe fn BotReplaceSynonyms(string: *mut c_char, context: c_ulong) {
     let mut syn = synonyms;
     while !syn.is_null() {
         if (*syn).context & context != 0 {
@@ -1181,7 +1181,7 @@ pub(crate) unsafe fn StringsMatch(pieces: *mut bot_matchpiece_t, match_: *mut bo
     qfalse
 }
 
-pub(crate) unsafe extern "C" fn BotFindMatch(str_: *mut c_char, match_: *mut bot_match_t, context: c_ulong) -> c_int {
+pub(crate) unsafe fn BotFindMatch(str_: *mut c_char, match_: *mut bot_match_t, context: c_ulong) -> c_int {
     let s = (*match_).string.as_mut_ptr();
     strncpy(s, str_, MSG_SIZE);
     //remove any trailing enters
@@ -1208,7 +1208,7 @@ pub(crate) unsafe extern "C" fn BotFindMatch(str_: *mut c_char, match_: *mut bot
     qfalse
 }
 
-pub(crate) unsafe extern "C" fn BotMatchVariable(match_: *mut bot_match_t, variable: c_int, buf: *mut c_char, mut size: c_int) {
+pub(crate) unsafe fn BotMatchVariable(match_: *mut bot_match_t, variable: c_int, buf: *mut c_char, mut size: c_int) {
     if !(0..MAX_MATCHVARIABLES).contains(&variable) {
         bprint!(PRT_FATAL, "BotMatchVariable: variable out of range\n");
         *buf = 0;
@@ -1798,7 +1798,7 @@ unsafe fn chat_is_cached(chat: *mut bot_chat_t) -> bool {
     ichatdata.iter().any(|&d| !d.is_null() && (*d).chat == chat)
 }
 
-pub(crate) unsafe extern "C" fn BotLoadChatFile(chatstate: c_int, chatfile: *mut c_char, chatname: *mut c_char) -> c_int {
+pub(crate) unsafe fn BotLoadChatFile(chatstate: c_int, chatfile: *mut c_char, chatname: *mut c_char) -> c_int {
     let mut avail: c_int = 0;
 
     let cs = BotChatStateFromHandle(chatstate);
@@ -2050,7 +2050,7 @@ pub(crate) unsafe fn BotChooseInitialChatMessage(cs: *mut bot_chatstate_t, type_
     null_mut()
 }
 
-pub(crate) unsafe extern "C" fn BotNumInitialChats(chatstate: c_int, type_: *mut c_char) -> c_int {
+pub(crate) unsafe fn BotNumInitialChats(chatstate: c_int, type_: *mut c_char) -> c_int {
     let cs = BotChatStateFromHandle(chatstate);
     if cs.is_null() {
         return 0;
@@ -2087,7 +2087,7 @@ unsafe fn add_match_vars(match_: *mut bot_match_t, mut index: c_int, vars: [*mut
     }
 }
 
-pub(crate) unsafe extern "C" fn BotInitialChat(
+pub(crate) unsafe fn BotInitialChat(
     chatstate: c_int,
     type_: *mut c_char,
     mcontext: c_int,
@@ -2121,7 +2121,7 @@ pub(crate) unsafe extern "C" fn BotInitialChat(
     BotConstructChatMessage(cs, message, mcontext as c_long as c_ulong, &mut match_, 0, qfalse);
 }
 
-pub(crate) unsafe extern "C" fn BotReplyChat(
+pub(crate) unsafe fn BotReplyChat(
     chatstate: c_int,
     message: *mut c_char,
     mcontext: c_int,
@@ -2256,7 +2256,7 @@ pub(crate) unsafe extern "C" fn BotReplyChat(
     qfalse
 }
 
-pub(crate) unsafe extern "C" fn BotChatLength(chatstate: c_int) -> c_int {
+pub(crate) unsafe fn BotChatLength(chatstate: c_int) -> c_int {
     let cs = BotChatStateFromHandle(chatstate);
     if cs.is_null() {
         return 0;
@@ -2264,7 +2264,7 @@ pub(crate) unsafe extern "C" fn BotChatLength(chatstate: c_int) -> c_int {
     strlen((*cs).chatmessage.as_ptr()) as c_int
 }
 
-pub(crate) unsafe extern "C" fn BotEnterChat(chatstate: c_int, clientto: c_int, sendto: c_int) {
+pub(crate) unsafe fn BotEnterChat(chatstate: c_int, clientto: c_int, sendto: c_int) {
     let cs = BotChatStateFromHandle(chatstate);
     if cs.is_null() {
         return;
@@ -2289,7 +2289,7 @@ pub(crate) unsafe extern "C" fn BotEnterChat(chatstate: c_int, clientto: c_int, 
     }
 }
 
-pub(crate) unsafe extern "C" fn BotGetChatMessage(chatstate: c_int, buf: *mut c_char, size: c_int) {
+pub(crate) unsafe fn BotGetChatMessage(chatstate: c_int, buf: *mut c_char, size: c_int) {
     let cs = BotChatStateFromHandle(chatstate);
     if cs.is_null() {
         return;
@@ -2305,7 +2305,7 @@ pub(crate) unsafe extern "C" fn BotGetChatMessage(chatstate: c_int, buf: *mut c_
     (*cs).chatmessage[0] = 0;
 }
 
-pub(crate) unsafe extern "C" fn BotSetChatGender(chatstate: c_int, gender: c_int) {
+pub(crate) unsafe fn BotSetChatGender(chatstate: c_int, gender: c_int) {
     let cs = BotChatStateFromHandle(chatstate);
     if cs.is_null() {
         return;
@@ -2317,7 +2317,7 @@ pub(crate) unsafe extern "C" fn BotSetChatGender(chatstate: c_int, gender: c_int
     };
 }
 
-pub(crate) unsafe extern "C" fn BotSetChatName(chatstate: c_int, name: *mut c_char, client: c_int) {
+pub(crate) unsafe fn BotSetChatName(chatstate: c_int, name: *mut c_char, client: c_int) {
     let cs = BotChatStateFromHandle(chatstate);
     if cs.is_null() {
         return;
@@ -2328,7 +2328,7 @@ pub(crate) unsafe extern "C" fn BotSetChatName(chatstate: c_int, name: *mut c_ch
     (*cs).name[31] = 0;
 }
 
-pub(crate) unsafe extern "C" fn BotAllocChatState() -> c_int {
+pub(crate) unsafe fn BotAllocChatState() -> c_int {
     for i in 1..=MAX_CLIENTS {
         if botchatstates[i].is_null() {
             botchatstates[i] = GetClearedMemory(size_of::<bot_chatstate_t>() as c_ulong) as *mut bot_chatstate_t;
@@ -2338,7 +2338,7 @@ pub(crate) unsafe extern "C" fn BotAllocChatState() -> c_int {
     0
 }
 
-pub(crate) unsafe extern "C" fn BotFreeChatState(handle: c_int) {
+pub(crate) unsafe fn BotFreeChatState(handle: c_int) {
     let mut m: bot_consolemessage_t = zeroed();
 
     if handle <= 0 || handle > MAX_CLIENTS as c_int {

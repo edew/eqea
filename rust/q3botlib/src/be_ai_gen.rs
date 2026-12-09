@@ -54,7 +54,7 @@ pub(crate) unsafe fn GeneticSelection(numranks: c_int, rankings: *mut f32) -> c_
     0
 }
 
-pub(crate) unsafe extern "C" fn GeneticParentsAndChildSelection(
+pub(crate) unsafe fn GeneticParentsAndChildSelection(
     numranks: c_int,
     ranks: *mut f32,
     parent1: *mut c_int,

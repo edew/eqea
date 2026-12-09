@@ -511,7 +511,7 @@ pub(crate) unsafe fn AAS_FreeReachability(lreach: *mut aas_lreachability_t) {
 }
 
 // returns qtrue if the area has reachability links
-pub(crate) unsafe extern "C" fn AAS_AreaReachability(areanum: c_int) -> c_int {
+pub(crate) unsafe fn AAS_AreaReachability(areanum: c_int) -> c_int {
     if areanum < 0 || areanum >= aasworld.numareas {
         AAS_Error!(c"AAS_AreaReachability: areanum %d out of range".as_ptr(), areanum);
         return 0;

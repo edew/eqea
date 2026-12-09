@@ -889,7 +889,7 @@ pub(crate) unsafe fn PC_DefineFromString(string: *mut c_char) -> *mut define_t {
 }
 
 /// add a globals define that will be added to all opened sources
-pub unsafe extern "C" fn PC_AddGlobalDefine(string: *mut c_char) -> c_int {
+pub unsafe fn PC_AddGlobalDefine(string: *mut c_char) -> c_int {
     let define = PC_DefineFromString(string);
     if define.is_null() {
         return qfalse;
@@ -2089,7 +2089,7 @@ const MAX_SOURCEFILES: usize = 64;
 
 pub(crate) static mut sourceFiles: [*mut source_t; MAX_SOURCEFILES] = [null_mut(); MAX_SOURCEFILES];
 
-pub unsafe extern "C" fn PC_LoadSourceHandle(filename: *const c_char) -> c_int {
+pub unsafe fn PC_LoadSourceHandle(filename: *const c_char) -> c_int {
     let mut i = 1;
     while i < MAX_SOURCEFILES {
         if sourceFiles[i].is_null() {
@@ -2109,7 +2109,7 @@ pub unsafe extern "C" fn PC_LoadSourceHandle(filename: *const c_char) -> c_int {
     i as c_int
 }
 
-pub unsafe extern "C" fn PC_FreeSourceHandle(handle: c_int) -> c_int {
+pub unsafe fn PC_FreeSourceHandle(handle: c_int) -> c_int {
     if handle < 1 || handle >= MAX_SOURCEFILES as c_int {
         return qfalse;
     }
@@ -2121,7 +2121,7 @@ pub unsafe extern "C" fn PC_FreeSourceHandle(handle: c_int) -> c_int {
     qtrue
 }
 
-pub unsafe extern "C" fn PC_ReadTokenHandle(handle: c_int, pc_token: *mut pc_token_t) -> c_int {
+pub unsafe fn PC_ReadTokenHandle(handle: c_int, pc_token: *mut pc_token_t) -> c_int {
     let mut token: token_t = zeroed();
 
     if handle < 1 || handle >= MAX_SOURCEFILES as c_int {
@@ -2142,7 +2142,7 @@ pub unsafe extern "C" fn PC_ReadTokenHandle(handle: c_int, pc_token: *mut pc_tok
     ret
 }
 
-pub unsafe extern "C" fn PC_SourceFileAndLine(handle: c_int, filename: *mut c_char, line: *mut c_int) -> c_int {
+pub unsafe fn PC_SourceFileAndLine(handle: c_int, filename: *mut c_char, line: *mut c_int) -> c_int {
     if handle < 1 || handle >= MAX_SOURCEFILES as c_int {
         return qfalse;
     }

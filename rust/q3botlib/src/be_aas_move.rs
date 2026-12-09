@@ -186,7 +186,7 @@ pub(crate) unsafe fn AAS_OnGround(origin: *mut f32, presencetype: c_int, passent
 }
 
 /// returns qtrue if a bot at the given position is swimming
-pub(crate) unsafe extern "C" fn AAS_Swimming(origin: *mut f32) -> c_int {
+pub(crate) unsafe fn AAS_Swimming(origin: *mut f32) -> c_int {
     let mut testorg: vec3_t = [0.0; 3];
 
     VectorCopy(origin, testorg.as_mut_ptr());
@@ -809,7 +809,7 @@ pub(crate) unsafe fn AAS_ClientMovementPrediction(
     qtrue
 }
 
-pub(crate) unsafe extern "C" fn AAS_PredictClientMovement(
+pub(crate) unsafe fn AAS_PredictClientMovement(
     move_: *mut aas_clientmove_t,
     entnum: c_int,
     origin: *mut f32,
