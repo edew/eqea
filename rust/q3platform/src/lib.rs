@@ -23,7 +23,7 @@
 
 pub mod sys {
     //! The engine's C structs (bindgen, from code/game/q_shared.h and
-    //! code/qcommon/qcommon.h).
+    //! code/qcommon/qcommon.h as rust/q3headers writes them).
     #![allow(non_snake_case, non_upper_case_globals, non_camel_case_types, dead_code)]
     #![allow(clippy::all)]
     include!(concat!(env!("OUT_DIR"), "/sys.rs"));

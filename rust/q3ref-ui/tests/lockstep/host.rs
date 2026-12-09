@@ -94,7 +94,7 @@ pub fn ui_cmd_name(c: i32) -> &'static str {
 pub fn syscall_name(n: i32) -> String {
     static T: std::sync::OnceLock<HashMap<i32, String>> = std::sync::OnceLock::new();
     let t = T.get_or_init(|| {
-        let h = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../code/ui/ui_public.h"));
+        let h = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../upstream/code/ui/ui_public.h"));
         let body = &h[h.find("UI_ERROR,").unwrap()..h.find("} uiImport_t;").unwrap()];
         let mut m = HashMap::new();
         let mut v = 0;

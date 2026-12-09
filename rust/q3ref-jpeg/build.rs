@@ -5,10 +5,11 @@
 //
 // The C is id's copy of jpeg-6 from upstream/code/jpeg-6, copied into
 // OUT_DIR and patched with upstream-patches/jpeg/*.patch if there are any
-// (there are none: the tree's code/jpeg-6 is upstream's minus the files the
-// build leaves out). jerror.c and jmemnobs.c include ../renderer/tr_local.h
-// for `ri`; src/tr_local.h stands in for it, declaring `ri` from the real
-// tr_public.h. A patch that does not apply stops the build.
+// (there are none: the tree's code/jpeg-6, before rust/q3jpeg replaced it,
+// was upstream's minus the files the build leaves out). jerror.c and
+// jmemnobs.c include ../renderer/tr_local.h for `ri`; src/tr_local.h stands
+// in for it, declaring `ri` from the real tr_public.h. A patch that does
+// not apply stops the build.
 //
 // Built as the engine builds code/jpeg-6 (CMakeLists.txt): gnu90, -O2,
 // signed char, wrapping ints, common symbols.

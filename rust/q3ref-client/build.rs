@@ -6,8 +6,7 @@
 // patched with the general patches in upstream-patches/ whose files are all
 // copied here (q_shared.h, qcommon.h) and with upstream-patches/client/*.patch
 // (this tree's 64-bit changes to code/client). A patch that does not apply
-// stops the build. tests/compare_tree.rs in q3cl checks the patched copies
-// are byte-identical to the tree's files.
+// stops the build.
 //
 // Built as CMakeLists.txt builds the quake3 target: gnu99, -O2 -DNDEBUG,
 // signed char, wrapping ints, common symbols, USE_SDL. Each file is compiled
@@ -63,7 +62,7 @@ fn patches(dir: &Path) -> Vec<PathBuf> {
     v
 }
 
-fn oracle() -> (PathBuf, Vec<String>) {
+fn oracle() -> PathBuf {
     let root = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../..");
     let upstream = root.join("upstream/code");
     if !upstream.join("client/cl_main.c").exists() {
@@ -108,14 +107,11 @@ fn oracle() -> (PathBuf, Vec<String>) {
             panic!("{} does not apply to upstream/code", p.display());
         }
     }
-    (out.join("code"), files)
+    out.join("code")
 }
 
 fn main() {
-    let (code, files) = oracle();
-    // for the tree comparison test: the oracle's root and its file list
-    println!("cargo:rustc-env=Q3REF_CLIENT_ORACLE={}", code.display());
-    println!("cargo:rustc-env=Q3REF_CLIENT_FILES={}", files.join(","));
+    let code = oracle();
 
     let here = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let mut b = cc::Build::new();

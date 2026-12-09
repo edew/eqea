@@ -1,8 +1,8 @@
 #!/bin/bash
 # Regenerates src/rename.h: every global symbol the C client's objects
-# define, renamed ref_*. Build the objects without the rename, e.g. from the
-# repository root:
-#   d=$(mktemp -d); for f in code/client/*.c; do
+# define, renamed ref_*. Build the objects without the rename from the
+# patched copies build.rs leaves in OUT_DIR/oracle/code, e.g.:
+#   d=$(mktemp -d); for f in OUT_DIR/oracle/code/client/*.c; do
 #     gcc -c -std=gnu99 -fsigned-char -fwrapv -fcommon -w -DUSE_SDL "$f" -o "$d/$(basename "$f" .c).o"; done
 #   rust/q3ref-client/gen-rename.sh "$d"/*.o
 set -e

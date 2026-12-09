@@ -10,8 +10,8 @@ builds one configuration:
   OpenGL path: `r_glDriver` is always `vulkan`.
 - **Rust ports** of 13 engine files, in `rust/qcommon`: md4, huffman, msg,
   cvar, cmd, unzip (with its zlib 1.1.3 inflate), files, the five `cm_*`
-  collision files and `vm_interpreted`. They replace the C, which is no
-  longer in `code/`.
+  collision files and `vm_interpreted`. They replace the C: the tree keeps
+  none of id's C or headers (they are in `upstream/`).
 
 Each port is checked against the original C in two ways:
 
@@ -24,10 +24,9 @@ Each port is checked against the original C in two ways:
 
 | Path | What it is |
 | --- | --- |
-| `code/` | id's headers that the Rust still reads (bindgen, the layout tests); no C is left. |
 | `rust/` | Cargo workspace: `qcommon` (the ports), `q3vk` (the Vulkan backend), `q3client` and `q3server` (the executables quake3 and q3ded), the game module crates, `xtask` (`cargo xtask dist`), and `q3ref` (the original C, built only for the tests). |
 | `upstream/` | Git submodule: id's repository at `dbe4ddb` (its last commit). This is the C the ports replace, plus everything this fork removed (the tools, other platforms, the x86 JIT). Never edit it. |
-| `upstream-patches/` | The changes this fork made to the oracle's files before porting them: 64-bit fixes, the `files.c` download fix (CVE-2006-2082) and the `intptr_t` VM. `q3ref` applies them to the upstream copies. |
+| `upstream-patches/` | The changes this fork made to id's files before porting them: 64-bit fixes, the `files.c` download fix (CVE-2006-2082) and the `intptr_t` VM. The `q3ref*` oracles apply them to the upstream copies, and `rust/q3headers` to id's headers for the crates that run bindgen on them. |
 | `harness/` | Scripts that compare a build with id's 1.32c binaries. See `harness/README.md`. |
 
 ## Building

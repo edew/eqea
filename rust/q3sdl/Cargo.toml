@@ -27,3 +27,4 @@ proptest = "1"
 
 [build-dependencies]
 bindgen = "0.73"
+q3headers = { path = "../q3headers" }

@@ -1,8 +1,9 @@
 # Porting the C to Rust: conventions
 
-Every C file left in `code/` is being ported to Rust, so that no C remains
-outside `upstream/` (id's original, a submodule) and the test oracles. This
-file is the rulebook for every port, by hand or by an agent. The overall
+Every C file of the game is ported to Rust: no C remains outside
+`upstream/` (id's original, a submodule) and the test oracles, and the
+tree keeps no copy of id's C or headers (`code/` is gone). This file is the
+rulebook for every port, by hand or by an agent. The overall
 brief is `build/rust-port-brief.md` (not in git).
 
 ## What a port is
@@ -39,12 +40,15 @@ fields) so the C and the Rust can be compared.
   parameters). Globals the C reads are `#[no_mangle] pub static mut`.
 - **Structs** shared with C (or with a QVM, or on the wire, or in a file)
   are `#[repr(C)]` with the C's exact layout. Either generate them with
-  bindgen from the headers in `code/` at build time (see
-  `rust/qcommon/build.rs`) or write them by hand with a test that checks
-  `size_of`/`offset_of` against the C (`code/qcommon/q_struct_sizes.c`
-  lists the sizes that must not change). Headers in `code/` will be
-  deleted at the end, so hand-written structs (checked by tests against
-  the oracle's headers) are the long-term form.
+  bindgen from id's headers at build time, or write them by hand with a
+  test that checks `size_of`/`offset_of` against the C
+  (`rust/qcommon/src/struct_sizes.rs` asserts the sizes that must not
+  change). The headers come from `rust/q3headers`, a build-dependency:
+  `q3headers::headers(OUT_DIR)` writes every header of `upstream/code`
+  with the fork's header patches from `upstream-patches/` applied, and
+  bindgen's `-I` points there (see `rust/qcommon/build.rs`). Hand-written
+  structs (checked by tests against the oracle's headers) are the
+  long-term form.
 - **Calling C variadics** (`Com_Printf`, `Com_Error`, `va`, `Com_sprintf`)
   from Rust is ordinary: `Com_Printf(c"%s: %i\n".as_ptr(), name, n)`. Pass
   `c_int` for `%i`, `f64` for `%f`, `*const c_char` for `%s`. Never pass a
@@ -104,9 +108,11 @@ Each port is checked before it is committed:
    Compare return values, output buffers, global state and printed text.
    A new subsystem with lots of C may get its own oracle crate (e.g.
    `rust/q3ref-botlib`) built the same way, so ports don't collide in
-   `q3ref`. If the tree's C differs from upstream, add a patch to
-   `upstream-patches/` (`diff -u`, paths `a/code/..` and `b/code/..`) and
-   check the patched copy is byte-identical to the tree's file.
+   `q3ref`. The fork's changes to id's C and headers are patches in
+   `upstream-patches/` (`diff -u`, paths `a/code/..` and `b/code/..`),
+   applied by the oracles and `rust/q3headers`; a patch that does not
+   apply stops the build. `cargo run -p q3headers -- DIR --all` writes the
+   whole patched tree to `DIR/code` (the gen-types scripts read it).
 2. **Planted bugs**: change the port in small ways (an operator, a bound, a
    constant), one at a time, and show the tests catch each. Record caught
    out of planted, and explain any survivor (equivalent or not).

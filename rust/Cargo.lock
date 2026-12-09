@@ -426,7 +426,6 @@ dependencies = [
 name = "q3cgame"
 version = "0.1.0"
 dependencies = [
- "cc",
  "q3shared",
 ]
 
@@ -434,7 +433,6 @@ dependencies = [
 name = "q3cgame-mp"
 version = "0.1.0"
 dependencies = [
- "cc",
  "q3shared",
 ]
 
@@ -479,6 +477,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "q3headers"
+version = "0.1.0"
+
+[[package]]
 name = "q3jpeg"
 version = "0.1.0"
 dependencies = [
@@ -505,6 +507,7 @@ dependencies = [
  "bindgen",
  "libc",
  "proptest",
+ "q3headers",
  "q3ref-platform",
  "q3shared",
 ]
@@ -622,6 +625,7 @@ dependencies = [
  "bindgen",
  "libc",
  "proptest",
+ "q3headers",
  "q3platform",
  "q3ref-platform",
  "q3shared",
@@ -666,7 +670,6 @@ dependencies = [
 name = "q3ui-mp"
 version = "0.1.0"
 dependencies = [
- "cc",
  "q3shared",
 ]
 
@@ -684,6 +687,7 @@ dependencies = [
  "bindgen",
  "miniz_oxide",
  "proptest",
+ "q3headers",
  "q3ref",
  "q3shared",
 ]

@@ -10,10 +10,8 @@
 // - the layout tables (src/layout.c): sizeof and offsetof of every struct
 //   in the cgame headers, once without and once with MISSIONPACK.
 //
-// After the fork's patches every file the module is built from that the
-// tree still has (code/cgame, code/ui, code/game, ui/menudef.h) must be
-// byte for byte the tree's: the build fails otherwise. Then the oracle's own
-// fixes for undefined behaviour in id's C (ub-patches/) are applied.
+// After the fork's patches the oracle's own fixes for undefined behaviour
+// in id's C (ub-patches/) are applied.
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -95,39 +93,6 @@ fn oracle(out: &Path) -> PathBuf {
         .collect();
     list.extend(patches(&pdir.join("cgame")));
     apply(&o, &list);
-
-    // the patched upstream is the tree's C, byte for byte: every file the
-    // module is built from or includes, if the tree still has it (q_shared.c
-    // and q_math.c are ported)
-    let mut checked = 0;
-    let mut bad = Vec::new();
-    let mut files: Vec<String> = std::fs::read_dir(o.join("code/cgame"))
-        .unwrap()
-        .map(|e| format!("code/cgame/{}", e.unwrap().file_name().to_str().unwrap()))
-        .collect();
-    for f in ["ui_shared.c", "ui_shared.h", "keycodes.h"] {
-        files.push(format!("code/ui/{f}"));
-    }
-    for f in GAME.iter().chain(&["bg_public.h", "bg_local.h", "q_shared.h", "surfaceflags.h"]) {
-        files.push(format!("code/game/{f}"));
-    }
-    files.push("ui/menudef.h".into());
-    files.sort();
-    for rel in &files {
-        let t = root.join(rel);
-        if !t.exists() {
-            continue;
-        }
-        println!("cargo:rerun-if-changed={}", t.display());
-        checked += 1;
-        if std::fs::read(o.join(rel)).unwrap() != std::fs::read(&t).unwrap() {
-            bad.push(rel.clone());
-        }
-    }
-    assert!(bad.is_empty(), "the patched upstream differs from the tree in {bad:?}: update upstream-patches/");
-    // the headers still in the tree, once its C is gone (every module is Rust)
-    let headers = files.iter().filter(|f| f.ends_with(".h")).count();
-    assert!(checked >= headers.min(10), "only {checked} files compared with the tree");
 
     // the oracle's own fixes for undefined behaviour in id's C, each the
     // nearest defined behaviour the port also takes (see ub-patches/)

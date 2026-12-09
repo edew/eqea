@@ -12,18 +12,8 @@ fn main() {
         .map(|s| s.trim_end().to_string())
         .unwrap_or_else(|| "Jan  1 1970".to_string());
     println!("cargo:rustc-env=Q3_BUILD_DATE={date}");
-    let code = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../../code");
-    for h in [
-        "game/q_shared.h",
-        "qcommon/qcommon.h",
-        "game/surfaceflags.h",
-        "qcommon/qfiles.h",
-        "qcommon/cm_local.h",
-        "qcommon/cm_patch.h",
-        "qcommon/cm_polylib.h",
-    ] {
-        println!("cargo:rerun-if-changed={}", code.join(h).display());
-    }
+    // id's headers with the fork's patches (upstream/ + upstream-patches/)
+    let code = q3headers::headers(&std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap()));
     println!("cargo:rerun-if-changed=src/sys.h");
     let bindings = bindgen::Builder::default()
         .header("src/sys.h")

@@ -22,10 +22,13 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-# The C: code/unix/linux_qgl.c until it was removed; since then, give
-# upstream/code/unix/linux_qgl.c with upstream-patches/platform/04 applied
-# (the copy rust/q3ref-platform builds, under its OUT_DIR) as the argument.
-C = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / "../../code/unix/linux_qgl.c"
+# The C: upstream/code/unix/linux_qgl.c with upstream-patches/platform/04
+# applied, given as the argument: the copy rust/q3ref-platform builds, under
+# its OUT_DIR, or code/unix/linux_qgl.c in what `cargo run -p q3headers --
+# DIR --all` writes.
+if len(sys.argv) < 2:
+    sys.exit("usage: gen-qgl.py PATCHED_LINUX_QGL_C")
+C = Path(sys.argv[1])
 
 GL_TYPES = {
     "GLenum": "u32", "GLboolean": "u8", "GLbitfield": "u32", "GLbyte": "i8",

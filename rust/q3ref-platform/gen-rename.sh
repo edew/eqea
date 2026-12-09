@@ -1,12 +1,14 @@
 #!/bin/sh
 # Regenerates src/rename.h, src/rename_sdl.h and src/renamenull.h: the global
 # symbols the C reference's objects define, prefixed (ref_, refnull_) so the
-# C and the Rust port link into one test binary. Compiles the tree's C
-# (code/, byte-identical to upstream + upstream-patches) with gcc, as
+# C and the Rust port link into one test binary. Compiles id's C
+# (upstream/ + upstream-patches/, written out by rust/q3headers) with gcc, as
 # build.rs does, and lists the definitions with nm.
 # usage: sh gen-rename.sh   (from rust/q3ref-platform)
 set -e
-code=../../code
+out=$(cd ../.. && pwd)/build/gen-rename-platform
+(cd .. && cargo run --offline -q -j 6 -p q3headers -- "$out" --all)
+code=$out/code
 tmp=$(mktemp -d)
 flags="-std=gnu90 -fsigned-char -fcommon -fno-strict-aliasing -fwrapv -w -I$code"
 

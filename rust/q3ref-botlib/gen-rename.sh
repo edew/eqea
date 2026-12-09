@@ -2,10 +2,10 @@
 # Regenerates src/rename.h: every global symbol the C botlib's objects
 # define, renamed ref_*. The objects must be built without the rename
 # (comment out the -include in build.rs, or compile them yourself), e.g.:
-#   d=$(mktemp -d); for f in ../../upstream/code/botlib/*.c; do
-#     gcc -c -std=gnu90 -DBOTLIB -I../../code/game -I../../code/botlib "$f" -o "$d/$(basename "$f" .c).o"; done
+#   d=$(mktemp -d); for f in OUT_DIR/oracle/code/botlib/*.c; do
+#     gcc -c -std=gnu90 -DBOTLIB "$f" -o "$d/$(basename "$f" .c).o"; done
 #   ./gen-rename.sh "$d"/*.o
-# (Better from the patched copies build.rs leaves in OUT_DIR/botlib.)
+# (OUT_DIR/oracle/code: the patched copies build.rs leaves.)
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 {

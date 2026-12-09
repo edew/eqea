@@ -6,8 +6,7 @@
 // code/server before it was ported: the 64-bit syscall ABI and the
 // download refusal) and with those general patches in upstream-patches/
 // whose files are all copied here (q_shared.h, qcommon.h). A patch that
-// does not apply stops the build, and so does a patched file that is not
-// byte for byte the tree's code/ copy.
+// does not apply stops the build.
 //
 // Built as the engine builds code/server (CMakeLists.txt): gnu90, signed
 // char, wrapping ints, common symbols; NDEBUG as the Rust side has
@@ -84,7 +83,7 @@ fn oracle() -> PathBuf {
     list.extend(patches(&root.join("upstream-patches/server")));
     // the oracle's fixes for undefined behaviour in id's C, each the
     // defined behaviour the port takes (ub-patches/): applied after the
-    // comparison with the tree's C, which they are not part of
+    // fork's patches
     let ub: Vec<PathBuf> = patches(&Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("ub-patches"));
     for p in &list {
         println!("cargo:rerun-if-changed={}", p.display());
@@ -97,20 +96,6 @@ fn oracle() -> PathBuf {
             .unwrap_or_else(|e| panic!("running patch (install GNU patch): {e}"));
         if !st.success() {
             panic!("{} does not apply to upstream/code", p.display());
-        }
-    }
-    // the patched C must be the tree's C, byte for byte, where the tree
-    // still has it (code/server itself is gone: it is rust/q3sv)
-    for f in &files {
-        let tree = root.join("code").join(f);
-        println!("cargo:rerun-if-changed={}", tree.display());
-        if !tree.exists() {
-            continue;
-        }
-        let a = std::fs::read(out.join("code").join(f)).unwrap();
-        let b = std::fs::read(&tree).unwrap_or_else(|e| panic!("{}: {e}", tree.display()));
-        if a != b {
-            panic!("upstream/code/{f} patched is not code/{f}: a patch in upstream-patches/ is missing");
         }
     }
     for p in &ub {

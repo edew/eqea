@@ -22,8 +22,8 @@
 #![allow(non_snake_case, non_upper_case_globals, non_camel_case_types, clippy::missing_safety_doc)]
 
 pub mod sys {
-    //! The engine's C structs and constants (bindgen, from code/'s headers,
-    //! USE_SDL).
+    //! The engine's C structs and constants (bindgen, from id's headers as
+    //! rust/q3headers writes them, USE_SDL).
     #![allow(non_snake_case, non_upper_case_globals, non_camel_case_types, dead_code)]
     #![allow(clippy::all)]
     include!(concat!(env!("OUT_DIR"), "/sys.rs"));

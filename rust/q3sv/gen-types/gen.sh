@@ -1,11 +1,13 @@
 #!/bin/bash
 # Regenerates ../src/types.rs: the server's C structs and constants, by
-# bindgen, from code/server/server.h and code/game/botlib.h. Run from
-# anywhere:
+# bindgen, from id's code/server/server.h and code/game/botlib.h (upstream/
+# + upstream-patches/). Run from anywhere:
 #   harness/heavy.sh rust/q3sv/gen-types/gen.sh
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
-code=$(cd "$here/../../../code" && pwd)
+# id's C with this fork's upstream-patches/, written out by rust/q3headers
+code=$(cd "$here/../../.." && pwd)/build/gen-types-code-q3sv/code
+(cd "$here/../.." && cargo run --offline -q -j 6 -p q3headers -- "${code%/code}" --all)
 cd "$here"
 # the build goes under build/, outside the source tree (and git)
 export CARGO_TARGET_DIR=$(cd "$here/../../.." && pwd)/build/gen-types-q3sv

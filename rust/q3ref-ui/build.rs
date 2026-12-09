@@ -11,8 +11,8 @@
 // - OUT_DIR/ui_missionpack.so: missionpack's ui the same way (the 6 files
 //   of code/ui with MISSIONPACK, ui_syscalls.c, bg_misc.c, q_shared.c,
 //   q_math.c; upstream-patches/mpui), for the port in q3ui-mp;
-// - OUT_DIR/oracle: the patched sources (tests/sources.rs checks they equal
-//   the tree's).
+// - OUT_DIR/oracle: the patched sources (the lockstep reads the
+//   C there, to find the functions gcc folds into one).
 use std::path::{Path, PathBuf};
 use std::process::Command;
 

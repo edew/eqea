@@ -1,23 +1,11 @@
 // Bindings for the C structs and constants the SDL layer and linux_qgl.c
 // share with the renderer (glconfig_t, glstate_t, refimport_t), the client
 // (clientStatic_t, the key numbers) and the sound code (dma_t), from the
-// headers in code/, built as quake3 builds them (USE_SDL).
+// headers (q3headers: upstream/ + upstream-patches/), built as quake3
+// builds them (USE_SDL).
 fn main() {
-    let code = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../../code");
-    for h in [
-        "game/q_shared.h",
-        "qcommon/qcommon.h",
-        "renderer/tr_local.h",
-        "renderer/tr_public.h",
-        "renderer/qgl.h",
-        "cgame/tr_types.h",
-        "client/client.h",
-        "client/keys.h",
-        "client/snd_local.h",
-        "ui/keycodes.h",
-    ] {
-        println!("cargo:rerun-if-changed={}", code.join(h).display());
-    }
+    // id's headers with the fork's patches (upstream/ + upstream-patches/)
+    let code = q3headers::headers(&std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap()));
     println!("cargo:rerun-if-changed=src/sys.h");
     let bindings = bindgen::Builder::default()
         .header("src/sys.h")

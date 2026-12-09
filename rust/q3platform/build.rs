@@ -1,5 +1,5 @@
 // Bindings for the engine's C structs the platform layer shares (sysEvent_t,
-// netadr_t, msg_t, field_t, cvar_t), from the headers in code/, and
+// netadr_t, msg_t, field_t, cvar_t), from id's headers (q3headers), and
 // unix_main.c's __DATE__ and __TIME__ for Sys_PrintBinVersion.
 fn main() {
     let now = |fmt: &str, dflt: &str| {
@@ -16,10 +16,8 @@ fn main() {
     println!("cargo:rustc-env=Q3_BUILD_DATE={}", now("+%b %e %Y", "Jan  1 1970"));
     println!("cargo:rustc-env=Q3_BUILD_TIME={}", now("+%H:%M:%S", "00:00:00"));
 
-    let code = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../../code");
-    for h in ["game/q_shared.h", "qcommon/qcommon.h"] {
-        println!("cargo:rerun-if-changed={}", code.join(h).display());
-    }
+    // id's headers with the fork's patches (upstream/ + upstream-patches/)
+    let code = q3headers::headers(&std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap()));
     println!("cargo:rerun-if-changed=src/sys.h");
     let bindings = bindgen::Builder::default()
         .header("src/sys.h")

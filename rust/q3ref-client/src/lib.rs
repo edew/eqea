@@ -18,11 +18,6 @@ use std::ffi::{c_char, c_int, c_void};
 pub use q3shared;
 pub use qcommon;
 
-/// The patched oracle tree (OUT_DIR/oracle/code) and the files copied into
-/// it, relative to code/.
-pub const ORACLE_DIR: &str = env!("Q3REF_CLIENT_ORACLE");
-pub const ORACLE_FILES: &str = env!("Q3REF_CLIENT_FILES");
-
 extern "C" {
     pub fn shim_log(s: *const c_char);
     pub fn shim_log_length() -> c_int;
