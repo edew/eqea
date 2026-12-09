@@ -26,13 +26,12 @@
 typedef unsigned char byte;
 
 #ifdef JT_PORT
-/* The port (q3jpeg) is the encoder only: the port driver is SaveJPG */
+/* The port (q3jpeg) is what SaveJPG calls, nothing more: the port driver
+   is SaveJPG, and refuses (returns -1 from jt_save) the options it leaves
+   alone (jt_savejpg_only) */
 #define JT_API(X) \
-	X(jpeg_std_error) X(jpeg_create_compress) \
-	X(jpeg_set_defaults) X(jpeg_set_quality) X(jpeg_set_linear_quality) X(jpeg_set_colorspace) \
-	X(jpeg_simple_progression) X(jpeg_suppress_tables) X(jinit_compress_master) \
-	X(jpeg_finish_compress) X(jpeg_destroy_compress) X(jpeg_write_marker) X(jpeg_write_tables) \
-	X(jpeg_stdio_dest)
+	X(jpeg_std_error) X(jpeg_create_compress) X(jpeg_set_defaults) X(jpeg_set_quality) \
+	X(jpeg_suppress_tables) X(jinit_compress_master) X(jpeg_finish_compress) X(jpeg_destroy_compress)
 
 #define JT_MEMBER(f) __typeof__(&f) f;
 struct jt_api { JT_API(JT_MEMBER) };
@@ -44,16 +43,29 @@ const int jt_port_count = 0 JT_API(JT_COUNT);
 #define jpeg_create_compress (*jt_port.jpeg_create_compress)
 #define jpeg_set_defaults (*jt_port.jpeg_set_defaults)
 #define jpeg_set_quality (*jt_port.jpeg_set_quality)
-#define jpeg_set_linear_quality (*jt_port.jpeg_set_linear_quality)
-#define jpeg_set_colorspace (*jt_port.jpeg_set_colorspace)
-#define jpeg_simple_progression (*jt_port.jpeg_simple_progression)
 #define jpeg_suppress_tables (*jt_port.jpeg_suppress_tables)
 #define jinit_compress_master (*jt_port.jinit_compress_master)
 #define jpeg_finish_compress (*jt_port.jpeg_finish_compress)
 #define jpeg_destroy_compress (*jt_port.jpeg_destroy_compress)
-#define jpeg_write_marker (*jt_port.jpeg_write_marker)
-#define jpeg_write_tables (*jt_port.jpeg_write_tables)
-#define jpeg_stdio_dest (*jt_port.jpeg_stdio_dest)
+
+/* SaveJPG's parameters: RGBX in, jpeg_set_quality(q, TRUE), the rest left
+   at jpeg_set_defaults' values, an image (not tables), a memory
+   destination. The image's size, the quality, the trace level and the
+   driver's row order and rows per call may vary. */
+static int jt_savejpg_only( const jt_cparams *p ) {
+	int i;
+
+	for ( i = 0; i < 4; i++ ) {
+		if ( p->h_samp[i] || p->v_samp[i] ) return 0;
+	}
+	return p->input_components == 4 && p->in_color_space == JCS_RGB && p->quality >= 0 &&
+		p->force_baseline == 1 && p->linear_scale < 0 && p->jpeg_color_space < 0 &&
+		p->optimize_coding < 0 && p->smoothing_factor < 0 && p->restart_interval < 0 &&
+		p->restart_in_rows < 0 && !p->progressive && p->dct_method < 0 &&
+		p->write_JFIF_header < 0 && p->write_Adobe_marker < 0 && p->density_unit < 0 &&
+		p->X_density < 0 && p->Y_density < 0 && p->CCIR601_sampling < 0 && !p->comment &&
+		!p->tables_only && !p->suppress_tables && !p->stdio_dest;
+}
 
 #define JT(name) port_##name
 #else
@@ -536,6 +548,11 @@ int JT(jt_save)( const jt_cparams *p, const unsigned char *image, jt_cresult *r 
 	dump_t d;
 
 	memset( r, 0, sizeof( *r ) );
+#ifdef JT_PORT
+	if ( !jt_savejpg_only( p ) ) {
+		return -1;
+	}
+#endif
 	memset( &cinfo, 0, sizeof( cinfo ) );
 	/* msg_parm is only partly set by each message: no stack garbage */
 	memset( &jerr, 0, sizeof( jerr ) );
@@ -563,10 +580,13 @@ int JT(jt_save)( const jt_cparams *p, const unsigned char *image, jt_cresult *r 
 	}
 	jpeg_create_compress( &cinfo );
 
+#ifndef JT_PORT
 	if ( p->stdio_dest ) {
 		f = open_memstream( &mem, &memlen );
 		jpeg_stdio_dest( &cinfo, f );
-	} else {
+	} else
+#endif
+	{
 		out = malloc( p->out_size > 0 ? p->out_size : 1 );
 		memset( out, 0xcc, p->out_size > 0 ? p->out_size : 1 );
 		r->out = out;
@@ -578,9 +598,13 @@ int JT(jt_save)( const jt_cparams *p, const unsigned char *image, jt_cresult *r 
 	cinfo.input_components = p->input_components;
 	cinfo.in_color_space = p->in_color_space;
 	jpeg_set_defaults( &cinfo );
+#ifndef JT_PORT
 	if ( p->jpeg_color_space >= 0 ) jpeg_set_colorspace( &cinfo, p->jpeg_color_space );
+#endif
 	if ( p->quality >= 0 ) jpeg_set_quality( &cinfo, p->quality, p->force_baseline );
+#ifndef JT_PORT
 	if ( p->linear_scale >= 0 ) jpeg_set_linear_quality( &cinfo, p->linear_scale, p->force_baseline );
+#endif
 	if ( p->optimize_coding >= 0 ) cinfo.optimize_coding = p->optimize_coding;
 	if ( p->smoothing_factor >= 0 ) cinfo.smoothing_factor = p->smoothing_factor;
 	if ( p->restart_interval >= 0 ) cinfo.restart_interval = p->restart_interval;
@@ -596,19 +620,26 @@ int JT(jt_save)( const jt_cparams *p, const unsigned char *image, jt_cresult *r 
 		if ( p->h_samp[i] > 0 ) cinfo.comp_info[i].h_samp_factor = p->h_samp[i];
 		if ( p->v_samp[i] > 0 ) cinfo.comp_info[i].v_samp_factor = p->v_samp[i];
 	}
+#ifndef JT_PORT
 	if ( p->progressive ) jpeg_simple_progression( &cinfo );
+#endif
 	r->stage = 1;
 	dump_c( &d, &cinfo, 1 );
 
+#ifndef JT_PORT
 	if ( p->tables_only ) {
 		jpeg_write_tables( &cinfo );
 		r->stage = 4;
-	} else {
+	} else
+#endif
+	{
 		jt_start_compress( &cinfo, !p->suppress_tables );
 		r->stage = 2;
+#ifndef JT_PORT
 		if ( p->comment ) {
 			jpeg_write_marker( &cinfo, JPEG_COM, p->comment, p->comment_len );
 		}
+#endif
 
 		row_stride = p->width * p->input_components;
 		while ( cinfo.next_scanline < cinfo.image_height ) {

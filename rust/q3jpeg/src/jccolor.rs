@@ -179,192 +179,12 @@ unsafe extern "C" fn rgb_ycc_convert(
 
 /**************** Cases other than RGB -> YCbCr **************/
 
-/// Convert some rows of samples to the JPEG colorspace.
-/// This version handles RGB->grayscale conversion, which is the same
-/// as the RGB->Y portion of RGB->YCbCr.
-/// We assume rgb_ycc_start has been called (we only use the Y tables).
-unsafe extern "C" fn rgb_gray_convert(
-    cinfo: j_compress_ptr,
-    mut input_buf: JSAMPARRAY,
-    output_buf: JSAMPIMAGE,
-    mut output_row: JDIMENSION,
-    mut num_rows: c_int,
-) {
-    let cconvert = (*cinfo).cconvert as my_cconvert_ptr;
-    let mut r: c_int;
-    let mut g: c_int;
-    let mut b: c_int;
-    let ctab: *mut INT32 = (*cconvert).rgb_ycc_tab;
-    let mut inptr: JSAMPROW;
-    let mut outptr: JSAMPROW;
-    let mut col: JDIMENSION;
-    let num_cols: JDIMENSION = (*cinfo).image_width;
-    let c = |k: c_int| *ctab.offset(k as isize);
-
-    loop {
-        num_rows -= 1;
-        if num_rows < 0 {
-            break;
-        }
-        inptr = *input_buf;
-        input_buf = input_buf.add(1);
-        outptr = *(*output_buf.add(0)).add(output_row as usize);
-        output_row = output_row.wrapping_add(1);
-        col = 0;
-        while col < num_cols {
-            r = GETJSAMPLE(*inptr.add(RGB_RED as usize));
-            g = GETJSAMPLE(*inptr.add(RGB_GREEN as usize));
-            b = GETJSAMPLE(*inptr.add(RGB_BLUE as usize));
-            inptr = inptr.add(RGB_PIXELSIZE as usize);
-            /* Y */
-            *outptr.add(col as usize) =
-                ((c(r + R_Y_OFF) + c(g + G_Y_OFF) + c(b + B_Y_OFF)) >> SCALEBITS) as JSAMPLE;
-            col += 1;
-        }
-    }
-}
-
-/// Convert some rows of samples to the JPEG colorspace.
-/// This version handles Adobe-style CMYK->YCCK conversion,
-/// where we convert R=1-C, G=1-M, and B=1-Y to YCbCr using the same
-/// conversion as above, while passing K (black) unchanged.
-/// We assume rgb_ycc_start has been called.
-unsafe extern "C" fn cmyk_ycck_convert(
-    cinfo: j_compress_ptr,
-    mut input_buf: JSAMPARRAY,
-    output_buf: JSAMPIMAGE,
-    mut output_row: JDIMENSION,
-    mut num_rows: c_int,
-) {
-    let cconvert = (*cinfo).cconvert as my_cconvert_ptr;
-    let mut r: c_int;
-    let mut g: c_int;
-    let mut b: c_int;
-    let ctab: *mut INT32 = (*cconvert).rgb_ycc_tab;
-    let mut inptr: JSAMPROW;
-    let mut outptr0: JSAMPROW;
-    let mut outptr1: JSAMPROW;
-    let mut outptr2: JSAMPROW;
-    let mut outptr3: JSAMPROW;
-    let mut col: JDIMENSION;
-    let num_cols: JDIMENSION = (*cinfo).image_width;
-    let c = |k: c_int| *ctab.offset(k as isize);
-
-    loop {
-        num_rows -= 1;
-        if num_rows < 0 {
-            break;
-        }
-        inptr = *input_buf;
-        input_buf = input_buf.add(1);
-        outptr0 = *(*output_buf.add(0)).add(output_row as usize);
-        outptr1 = *(*output_buf.add(1)).add(output_row as usize);
-        outptr2 = *(*output_buf.add(2)).add(output_row as usize);
-        outptr3 = *(*output_buf.add(3)).add(output_row as usize);
-        output_row = output_row.wrapping_add(1);
-        col = 0;
-        while col < num_cols {
-            r = MAXJSAMPLE - GETJSAMPLE(*inptr.add(0));
-            g = MAXJSAMPLE - GETJSAMPLE(*inptr.add(1));
-            b = MAXJSAMPLE - GETJSAMPLE(*inptr.add(2));
-            /* K passes through as-is */
-            *outptr3.add(col as usize) = *inptr.add(3); /* don't need GETJSAMPLE here */
-            inptr = inptr.add(4);
-            /* Y */
-            *outptr0.add(col as usize) =
-                ((c(r + R_Y_OFF) + c(g + G_Y_OFF) + c(b + B_Y_OFF)) >> SCALEBITS) as JSAMPLE;
-            /* Cb */
-            *outptr1.add(col as usize) =
-                ((c(r + R_CB_OFF) + c(g + G_CB_OFF) + c(b + B_CB_OFF)) >> SCALEBITS) as JSAMPLE;
-            /* Cr */
-            *outptr2.add(col as usize) =
-                ((c(r + R_CR_OFF) + c(g + G_CR_OFF) + c(b + B_CR_OFF)) >> SCALEBITS) as JSAMPLE;
-            col += 1;
-        }
-    }
-}
-
-/// Convert some rows of samples to the JPEG colorspace.
-/// This version handles grayscale output with no conversion.
-/// The source can be either plain grayscale or YCbCr (since Y == gray).
-unsafe extern "C" fn grayscale_convert(
-    cinfo: j_compress_ptr,
-    mut input_buf: JSAMPARRAY,
-    output_buf: JSAMPIMAGE,
-    mut output_row: JDIMENSION,
-    mut num_rows: c_int,
-) {
-    let mut inptr: JSAMPROW;
-    let mut outptr: JSAMPROW;
-    let mut col: JDIMENSION;
-    let num_cols: JDIMENSION = (*cinfo).image_width;
-    let instride: c_int = (*cinfo).input_components;
-
-    loop {
-        num_rows -= 1;
-        if num_rows < 0 {
-            break;
-        }
-        inptr = *input_buf;
-        input_buf = input_buf.add(1);
-        outptr = *(*output_buf.add(0)).add(output_row as usize);
-        output_row = output_row.wrapping_add(1);
-        col = 0;
-        while col < num_cols {
-            *outptr.add(col as usize) = *inptr.add(0); /* don't need GETJSAMPLE() here */
-            inptr = inptr.offset(instride as isize);
-            col += 1;
-        }
-    }
-}
-
-/// Convert some rows of samples to the JPEG colorspace.
-/// This version handles multi-component colorspaces without conversion.
-/// We assume input_components == num_components.
-unsafe extern "C" fn null_convert(
-    cinfo: j_compress_ptr,
-    mut input_buf: JSAMPARRAY,
-    output_buf: JSAMPIMAGE,
-    mut output_row: JDIMENSION,
-    mut num_rows: c_int,
-) {
-    let mut inptr: JSAMPROW;
-    let mut outptr: JSAMPROW;
-    let mut col: JDIMENSION;
-    let mut ci: c_int;
-    let nc: c_int = (*cinfo).num_components;
-    let num_cols: JDIMENSION = (*cinfo).image_width;
-
-    loop {
-        num_rows -= 1;
-        if num_rows < 0 {
-            break;
-        }
-        /* It seems fastest to make a separate pass for each component. */
-        ci = 0;
-        while ci < nc {
-            inptr = *input_buf;
-            outptr = *(*output_buf.add(ci as usize)).add(output_row as usize);
-            col = 0;
-            while col < num_cols {
-                *outptr.add(col as usize) = *inptr.offset(ci as isize); /* don't need GETJSAMPLE() here */
-                inptr = inptr.offset(nc as isize);
-                col += 1;
-            }
-            ci += 1;
-        }
-        input_buf = input_buf.add(1);
-        output_row = output_row.wrapping_add(1);
-    }
-}
-
 /// Empty method for start_pass.
 unsafe extern "C" fn null_method(cinfo: j_compress_ptr) {
     /* no work needed */
 }
 
 /// Module initialization routine for input colorspace conversion.
-#[no_mangle]
 pub unsafe extern "C" fn jinit_color_converter(cinfo: j_compress_ptr) {
     let cconvert: my_cconvert_ptr;
 
@@ -377,108 +197,19 @@ pub unsafe extern "C" fn jinit_color_converter(cinfo: j_compress_ptr) {
     /* set start_pass to null method until we find out differently */
     (*cconvert).pub_.start_pass = Some(null_method);
 
+    /* RGB (RGBX: RGB_PIXELSIZE 4) to YCbCr, SaveJPG's, is the only
+     * conversion: the C's others are not compiled in */
+    if (*cinfo).in_color_space != JCS_RGB || (*cinfo).jpeg_color_space != JCS_YCbCr {
+        ERREXIT!(cinfo, JERR_NOT_COMPILED);
+    }
     /* Make sure input_components agrees with in_color_space */
-    match (*cinfo).in_color_space {
-        JCS_GRAYSCALE => {
-            if (*cinfo).input_components != 1 {
-                ERREXIT!(cinfo, JERR_BAD_IN_COLORSPACE);
-            }
-        }
-        JCS_RGB => {
-            /* RGB_PIXELSIZE != 3 */
-            if (*cinfo).input_components != RGB_PIXELSIZE {
-                ERREXIT!(cinfo, JERR_BAD_IN_COLORSPACE);
-            }
-        }
-        JCS_YCbCr => {
-            if (*cinfo).input_components != 3 {
-                ERREXIT!(cinfo, JERR_BAD_IN_COLORSPACE);
-            }
-        }
-        JCS_CMYK | JCS_YCCK => {
-            if (*cinfo).input_components != 4 {
-                ERREXIT!(cinfo, JERR_BAD_IN_COLORSPACE);
-            }
-        }
-        _ => {
-            /* JCS_UNKNOWN can be anything */
-            if (*cinfo).input_components < 1 {
-                ERREXIT!(cinfo, JERR_BAD_IN_COLORSPACE);
-            }
-        }
+    if (*cinfo).input_components != RGB_PIXELSIZE {
+        ERREXIT!(cinfo, JERR_BAD_IN_COLORSPACE);
     }
-
-    /* Check num_components, set conversion method based on requested space */
-    match (*cinfo).jpeg_color_space {
-        JCS_GRAYSCALE => {
-            if (*cinfo).num_components != 1 {
-                ERREXIT!(cinfo, JERR_BAD_J_COLORSPACE);
-            }
-            if (*cinfo).in_color_space == JCS_GRAYSCALE {
-                (*cconvert).pub_.color_convert = Some(grayscale_convert);
-            } else if (*cinfo).in_color_space == JCS_RGB {
-                (*cconvert).pub_.start_pass = Some(rgb_ycc_start);
-                (*cconvert).pub_.color_convert = Some(rgb_gray_convert);
-            } else if (*cinfo).in_color_space == JCS_YCbCr {
-                (*cconvert).pub_.color_convert = Some(grayscale_convert);
-            } else {
-                ERREXIT!(cinfo, JERR_CONVERSION_NOTIMPL);
-            }
-        }
-        JCS_RGB => {
-            if (*cinfo).num_components != 3 {
-                ERREXIT!(cinfo, JERR_BAD_J_COLORSPACE);
-            }
-            if (*cinfo).in_color_space == JCS_RGB && RGB_PIXELSIZE == 3 {
-                (*cconvert).pub_.color_convert = Some(null_convert);
-            } else {
-                ERREXIT!(cinfo, JERR_CONVERSION_NOTIMPL);
-            }
-        }
-        JCS_YCbCr => {
-            if (*cinfo).num_components != 3 {
-                ERREXIT!(cinfo, JERR_BAD_J_COLORSPACE);
-            }
-            if (*cinfo).in_color_space == JCS_RGB {
-                (*cconvert).pub_.start_pass = Some(rgb_ycc_start);
-                (*cconvert).pub_.color_convert = Some(rgb_ycc_convert);
-            } else if (*cinfo).in_color_space == JCS_YCbCr {
-                (*cconvert).pub_.color_convert = Some(null_convert);
-            } else {
-                ERREXIT!(cinfo, JERR_CONVERSION_NOTIMPL);
-            }
-        }
-        JCS_CMYK => {
-            if (*cinfo).num_components != 4 {
-                ERREXIT!(cinfo, JERR_BAD_J_COLORSPACE);
-            }
-            if (*cinfo).in_color_space == JCS_CMYK {
-                (*cconvert).pub_.color_convert = Some(null_convert);
-            } else {
-                ERREXIT!(cinfo, JERR_CONVERSION_NOTIMPL);
-            }
-        }
-        JCS_YCCK => {
-            if (*cinfo).num_components != 4 {
-                ERREXIT!(cinfo, JERR_BAD_J_COLORSPACE);
-            }
-            if (*cinfo).in_color_space == JCS_CMYK {
-                (*cconvert).pub_.start_pass = Some(rgb_ycc_start);
-                (*cconvert).pub_.color_convert = Some(cmyk_ycck_convert);
-            } else if (*cinfo).in_color_space == JCS_YCCK {
-                (*cconvert).pub_.color_convert = Some(null_convert);
-            } else {
-                ERREXIT!(cinfo, JERR_CONVERSION_NOTIMPL);
-            }
-        }
-        _ => {
-            /* allow null conversion of JCS_UNKNOWN */
-            if (*cinfo).jpeg_color_space != (*cinfo).in_color_space
-                || (*cinfo).num_components != (*cinfo).input_components
-            {
-                ERREXIT!(cinfo, JERR_CONVERSION_NOTIMPL);
-            }
-            (*cconvert).pub_.color_convert = Some(null_convert);
-        }
+    /* Check num_components, set conversion method */
+    if (*cinfo).num_components != 3 {
+        ERREXIT!(cinfo, JERR_BAD_J_COLORSPACE);
     }
+    (*cconvert).pub_.start_pass = Some(rgb_ycc_start);
+    (*cconvert).pub_.color_convert = Some(rgb_ycc_convert);
 }

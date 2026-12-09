@@ -395,35 +395,6 @@ unsafe fn emit_adobe_app14(cinfo: j_compress_ptr) {
     }
 }
 
-/// This routine is exported for possible use by applications.
-/// The intended use is to emit COM or APPn markers after calling
-/// jpeg_start_compress() and before the first jpeg_write_scanlines() call
-/// (hence, after write_file_header but before write_frame_header).
-/// Other uses are not guaranteed to produce desirable results.
-unsafe extern "C" fn write_any_marker(
-    cinfo: j_compress_ptr,
-    marker: c_int,
-    mut dataptr: *const JOCTET,
-    mut datalen: c_uint,
-) {
-    if datalen <= 65533 as c_uint {
-        /* safety check */
-        emit_marker(cinfo, marker as JPEG_MARKER);
-
-        emit_2bytes(cinfo, datalen.wrapping_add(2) as c_int); /* total length */
-
-        loop {
-            let d = datalen;
-            datalen = datalen.wrapping_sub(1);
-            if d == 0 {
-                break;
-            }
-            emit_byte(cinfo, *dataptr as c_int);
-            dataptr = dataptr.add(1);
-        }
-    }
-}
-
 /// Write datastream header.
 /// This consists of an SOI and optional APPn markers.
 /// We recommend use of the JFIF marker, but not the Adobe marker,
@@ -559,41 +530,7 @@ unsafe extern "C" fn write_file_trailer(cinfo: j_compress_ptr) {
     emit_marker(cinfo, M_EOI);
 }
 
-/// Write an abbreviated table-specification datastream.
-/// This consists of SOI, DQT and DHT tables, and EOI.
-/// Any table that is defined and not marked sent_table = TRUE will be
-/// emitted.  Note that all tables will be marked sent_table = TRUE at exit.
-unsafe extern "C" fn write_tables_only(cinfo: j_compress_ptr) {
-    let mut i: c_int;
-
-    emit_marker(cinfo, M_SOI);
-
-    i = 0;
-    while i < NUM_QUANT_TBLS {
-        if !(*cinfo).quant_tbl_ptrs[i as usize].is_null() {
-            let _ = emit_dqt(cinfo, i);
-        }
-        i += 1;
-    }
-
-    if (*cinfo).arith_code == 0 {
-        i = 0;
-        while i < NUM_HUFF_TBLS {
-            if !(*cinfo).dc_huff_tbl_ptrs[i as usize].is_null() {
-                emit_dht(cinfo, i, FALSE);
-            }
-            if !(*cinfo).ac_huff_tbl_ptrs[i as usize].is_null() {
-                emit_dht(cinfo, i, TRUE);
-            }
-            i += 1;
-        }
-    }
-
-    emit_marker(cinfo, M_EOI);
-}
-
 /// Initialize the marker writer module.
-#[no_mangle]
 pub unsafe extern "C" fn jinit_marker_writer(cinfo: j_compress_ptr) {
     /* Create the subobject */
     (*cinfo).marker = ((*(*cinfo).mem).alloc_small.unwrap())(
@@ -602,10 +539,12 @@ pub unsafe extern "C" fn jinit_marker_writer(cinfo: j_compress_ptr) {
         SIZEOF::<jpeg_marker_writer>(),
     ) as *mut jpeg_marker_writer;
     /* Initialize method pointers */
-    (*(*cinfo).marker).write_any_marker = Some(write_any_marker);
+    /* only jpeg_write_marker and jpeg_write_tables, which SaveJPG does not
+     * call, use these two: not compiled in */
+    (*(*cinfo).marker).write_any_marker = None;
     (*(*cinfo).marker).write_file_header = Some(write_file_header);
     (*(*cinfo).marker).write_frame_header = Some(write_frame_header);
     (*(*cinfo).marker).write_scan_header = Some(write_scan_header);
     (*(*cinfo).marker).write_file_trailer = Some(write_file_trailer);
-    (*(*cinfo).marker).write_tables_only = Some(write_tables_only);
+    (*(*cinfo).marker).write_tables_only = None;
 }

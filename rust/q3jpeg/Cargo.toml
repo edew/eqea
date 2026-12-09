@@ -1,7 +1,7 @@
 [package]
 name = "q3jpeg"
 version = "0.1.0"
-description = "The IJG jpeg-6 library as Quake III Arena builds it (code/jpeg-6), ported from C"
+description = "The IJG jpeg-6 compressor as Quake III Arena's screenshots (SaveJPG) use it (code/jpeg-6), ported from C"
 edition.workspace = true
 license.workspace = true
 publish = false

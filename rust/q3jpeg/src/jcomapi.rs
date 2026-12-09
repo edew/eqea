@@ -16,7 +16,6 @@ use crate::jpeglib::*;
 /// the permanent pool, so we will be able to close all temp files here.
 /// Closing a data source or destination, if necessary, is the application's
 /// responsibility.
-#[no_mangle]
 pub unsafe extern "C" fn jpeg_abort(cinfo: j_common_ptr) {
     let mut pool: c_int;
 
@@ -41,7 +40,6 @@ pub unsafe extern "C" fn jpeg_abort(cinfo: j_common_ptr) {
 /// (Often they are on the stack and so don't need to be freed anyway.)
 /// Closing a data source or destination, if necessary, is the application's
 /// responsibility.
-#[no_mangle]
 pub unsafe extern "C" fn jpeg_destroy(cinfo: j_common_ptr) {
     /* We need only tell the memory manager to release everything. */
     /* NB: mem pointer is NULL if memory mgr failed to initialize. */
@@ -54,7 +52,6 @@ pub unsafe extern "C" fn jpeg_destroy(cinfo: j_common_ptr) {
 
 /// Convenience routine for allocating quantization tables.
 /// (Would jutils.c be a more reasonable place to put this?)
-#[no_mangle]
 pub unsafe extern "C" fn jpeg_alloc_quant_table(cinfo: j_common_ptr) -> *mut JQUANT_TBL {
     let tbl: *mut JQUANT_TBL;
 
@@ -65,7 +62,6 @@ pub unsafe extern "C" fn jpeg_alloc_quant_table(cinfo: j_common_ptr) -> *mut JQU
 }
 
 /// Convenience routine for allocating Huffman tables.
-#[no_mangle]
 pub unsafe extern "C" fn jpeg_alloc_huff_table(cinfo: j_common_ptr) -> *mut JHUFF_TBL {
     let tbl: *mut JHUFF_TBL;
 

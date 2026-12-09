@@ -16,7 +16,6 @@ pub struct SyncPtr(pub *const c_char);
 unsafe impl Sync for SyncPtr {}
 
 /// The message string table: jerror.h's JMESSAGE list, then NULL
-#[no_mangle]
 pub static jpeg_std_message_table: [SyncPtr; JMSG_LASTMSGCODE as usize + 1] = [
     /* JMSG_NOMESSAGE */ SyncPtr(c"Bogus message code %d".as_ptr()),
     /* JERR_ARITH_NOTIMPL */ SyncPtr(c"Sorry, there are legal restrictions on arithmetic coding".as_ptr()),

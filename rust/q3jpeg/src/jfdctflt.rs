@@ -67,7 +67,6 @@ unsafe fn dct_1d(dataptr: *mut FAST_FLOAT, s: usize) {
 }
 
 /// Perform the forward DCT on one block of samples.
-#[no_mangle]
 pub unsafe extern "C" fn jpeg_fdct_float(data: *mut FAST_FLOAT) {
     let mut dataptr: *mut FAST_FLOAT;
     let mut ctr: i32;

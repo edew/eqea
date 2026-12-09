@@ -190,7 +190,6 @@ unsafe extern "C" fn forward_DCT_float(
 }
 
 /// Initialize FDCT manager.
-#[no_mangle]
 pub unsafe extern "C" fn jinit_forward_dct(cinfo: j_compress_ptr) {
     let fdct: my_fdct_ptr;
     let mut i: c_int;

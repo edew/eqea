@@ -25,21 +25,15 @@ pub fn init() {
     INIT.call_once(|| unsafe {
         use q3jpeg::*;
         cref::jt_init();
-        let f: [*const c_void; 14] = [
-            jerror::jpeg_std_error as *const c_void,
-            jcapimin::jpeg_create_compress as *const c_void,
-            jcparam::jpeg_set_defaults as *const c_void,
-            jcparam::jpeg_set_quality as *const c_void,
-            jcparam::jpeg_set_linear_quality as *const c_void,
-            jcparam::jpeg_set_colorspace as *const c_void,
-            jcparam::jpeg_simple_progression as *const c_void,
-            jcapimin::jpeg_suppress_tables as *const c_void,
-            jcinit::jinit_compress_master as *const c_void,
-            jcapimin::jpeg_finish_compress as *const c_void,
-            jcapimin::jpeg_destroy_compress as *const c_void,
-            jcapimin::jpeg_write_marker as *const c_void,
-            jcapimin::jpeg_write_tables as *const c_void,
-            jdatadst::jpeg_stdio_dest as *const c_void,
+        let f: [*const c_void; 8] = [
+            jpeg_std_error as *const c_void,
+            jpeg_create_compress as *const c_void,
+            jpeg_set_defaults as *const c_void,
+            jpeg_set_quality as *const c_void,
+            jpeg_suppress_tables as *const c_void,
+            jinit_compress_master as *const c_void,
+            jpeg_finish_compress as *const c_void,
+            jpeg_destroy_compress as *const c_void,
         ];
         assert_eq!(cref::jt_port_count as usize, f.len());
         let t = std::ptr::addr_of_mut!(cref::jt_port) as *mut *const c_void;

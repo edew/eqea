@@ -1,18 +1,21 @@
-//! The Independent JPEG Group's JPEG library, release 6, as Quake III Arena
-//! builds it (code/jpeg-6: the 36 files of CMakeLists.txt's JPEG set),
-//! ported from C file by file. Each module replaces one C file and exports
-//! the same functions under the same names with the same struct layouts
-//! (`jpeglib`), so tr_image.c (LoadJPG, SaveJPG and its own
-//! jpeg_start_compress and jpeg_write_scanlines) links against it unchanged.
+//! The compressor of the Independent JPEG Group's JPEG library, release
+//! 6, as Quake III Arena builds it (code/jpeg-6), ported from C file by
+//! file: what tr_image.c's SaveJPG (screenshots) calls, exported under the
+//! same C names with the same struct layouts (`jpeglib`), so SaveJPG (with
+//! its own jpeg_start_compress and jpeg_write_scanlines) links against it
+//! unchanged. JPEGs are decoded by the q3jpeg-dec crate.
 //!
-//! The configuration is the tree's (jconfig.h, jmorecfg.h): 8-bit samples,
-//! RGB_PIXELSIZE 4 (RGBX output), the float DCT only (JDCT_DEFAULT and
-//! JDCT_FASTEST are JDCT_FLOAT), no multi-scan or progressive decoding, no
-//! colour quantization, no IDCT scaling or merged upsampling; the encoder
-//! has multi-scan, progressive, entropy optimisation and input smoothing.
-//! Memory comes from the renderer's `ri.Malloc`/`ri.Free` (jmemnobs.c) and
-//! errors end in `ri.Error(ERR_FATAL, ..)` (jerror.c), so the library needs
-//! the `ri` the renderer defines.
+//! Only what SaveJPG reaches is here: RGBX input converted to YCbCr,
+//! 2x2/1x1/1x1 sampling, the float DCT, one sequential scan with the
+//! standard Huffman tables, written to the caller's destination manager.
+//! The library's other features (other colour spaces and sampling
+//! factors, input smoothing, optimized and progressive Huffman coding,
+//! multi-scan scripts, virtual arrays, transcoding, the stdio destination,
+//! jpeg_write_marker and jpeg_write_tables) end in JERR_NOT_COMPILED or are
+//! gone, as features jmorecfg.h leaves out are in the C. Memory comes from
+//! the renderer's `ri.Malloc`/`ri.Free` (jmemnobs.c) and errors end in
+//! `ri.Error(ERR_FATAL, ..)` (jerror.c), so the library needs the `ri` the
+//! renderer defines.
 //!
 //! This software is based in part on the work of the Independent JPEG
 //! Group: see README.IJG for the IJG's copyright and conditions, which this
@@ -101,14 +104,6 @@ pub const PRINT_ALL: c_int = 0;
 // (the standard one, jerror.c's, never returns).
 
 #[macro_export]
-#[doc(hidden)]
-macro_rules! __err_mgr {
-    ($cinfo:expr) => {
-        (*($cinfo as $crate::jpeglib::j_common_ptr)).err
-    };
-}
-
-#[macro_export]
 macro_rules! ERREXIT {
     ($cinfo:expr, $code:expr) => {{
         let cinfo_ = $cinfo as $crate::jpeglib::j_common_ptr;
@@ -139,161 +134,10 @@ macro_rules! ERREXIT2 {
 }
 
 #[macro_export]
-macro_rules! ERREXIT3 {
-    ($cinfo:expr, $code:expr, $p1:expr, $p2:expr, $p3:expr) => {{
-        let cinfo_ = $cinfo as $crate::jpeglib::j_common_ptr;
-        (*(*cinfo_).err).msg_code = $code as ::std::ffi::c_int;
-        (*(*cinfo_).err).msg_parm.i[0] = $p1 as ::std::ffi::c_int;
-        (*(*cinfo_).err).msg_parm.i[1] = $p2 as ::std::ffi::c_int;
-        (*(*cinfo_).err).msg_parm.i[2] = $p3 as ::std::ffi::c_int;
-        ((*(*cinfo_).err).error_exit.unwrap())(cinfo_);
-    }};
-}
-
-#[macro_export]
-macro_rules! ERREXIT4 {
-    ($cinfo:expr, $code:expr, $p1:expr, $p2:expr, $p3:expr, $p4:expr) => {{
-        let cinfo_ = $cinfo as $crate::jpeglib::j_common_ptr;
-        (*(*cinfo_).err).msg_code = $code as ::std::ffi::c_int;
-        (*(*cinfo_).err).msg_parm.i[0] = $p1 as ::std::ffi::c_int;
-        (*(*cinfo_).err).msg_parm.i[1] = $p2 as ::std::ffi::c_int;
-        (*(*cinfo_).err).msg_parm.i[2] = $p3 as ::std::ffi::c_int;
-        (*(*cinfo_).err).msg_parm.i[3] = $p4 as ::std::ffi::c_int;
-        ((*(*cinfo_).err).error_exit.unwrap())(cinfo_);
-    }};
-}
-
-#[macro_export]
-macro_rules! ERREXITS {
-    ($cinfo:expr, $code:expr, $str:expr) => {{
-        let cinfo_ = $cinfo as $crate::jpeglib::j_common_ptr;
-        (*(*cinfo_).err).msg_code = $code as ::std::ffi::c_int;
-        ::libc::strncpy(
-            (*(*cinfo_).err).msg_parm.s.as_mut_ptr(),
-            $str,
-            $crate::jpeglib::JMSG_STR_PARM_MAX as usize,
-        );
-        ((*(*cinfo_).err).error_exit.unwrap())(cinfo_);
-    }};
-}
-
-#[macro_export]
-macro_rules! WARNMS {
-    ($cinfo:expr, $code:expr) => {{
-        let cinfo_ = $cinfo as $crate::jpeglib::j_common_ptr;
-        (*(*cinfo_).err).msg_code = $code as ::std::ffi::c_int;
-        ((*(*cinfo_).err).emit_message.unwrap())(cinfo_, -1);
-    }};
-}
-
-#[macro_export]
-macro_rules! WARNMS1 {
-    ($cinfo:expr, $code:expr, $p1:expr) => {{
-        let cinfo_ = $cinfo as $crate::jpeglib::j_common_ptr;
-        (*(*cinfo_).err).msg_code = $code as ::std::ffi::c_int;
-        (*(*cinfo_).err).msg_parm.i[0] = $p1 as ::std::ffi::c_int;
-        ((*(*cinfo_).err).emit_message.unwrap())(cinfo_, -1);
-    }};
-}
-
-#[macro_export]
-macro_rules! WARNMS2 {
-    ($cinfo:expr, $code:expr, $p1:expr, $p2:expr) => {{
-        let cinfo_ = $cinfo as $crate::jpeglib::j_common_ptr;
-        (*(*cinfo_).err).msg_code = $code as ::std::ffi::c_int;
-        (*(*cinfo_).err).msg_parm.i[0] = $p1 as ::std::ffi::c_int;
-        (*(*cinfo_).err).msg_parm.i[1] = $p2 as ::std::ffi::c_int;
-        ((*(*cinfo_).err).emit_message.unwrap())(cinfo_, -1);
-    }};
-}
-
-#[macro_export]
 macro_rules! TRACEMS {
     ($cinfo:expr, $lvl:expr, $code:expr) => {{
         let cinfo_ = $cinfo as $crate::jpeglib::j_common_ptr;
         (*(*cinfo_).err).msg_code = $code as ::std::ffi::c_int;
-        ((*(*cinfo_).err).emit_message.unwrap())(cinfo_, $lvl);
-    }};
-}
-
-#[macro_export]
-macro_rules! TRACEMS1 {
-    ($cinfo:expr, $lvl:expr, $code:expr, $p1:expr) => {{
-        let cinfo_ = $cinfo as $crate::jpeglib::j_common_ptr;
-        (*(*cinfo_).err).msg_code = $code as ::std::ffi::c_int;
-        (*(*cinfo_).err).msg_parm.i[0] = $p1 as ::std::ffi::c_int;
-        ((*(*cinfo_).err).emit_message.unwrap())(cinfo_, $lvl);
-    }};
-}
-
-#[macro_export]
-macro_rules! TRACEMS2 {
-    ($cinfo:expr, $lvl:expr, $code:expr, $p1:expr, $p2:expr) => {{
-        let cinfo_ = $cinfo as $crate::jpeglib::j_common_ptr;
-        (*(*cinfo_).err).msg_code = $code as ::std::ffi::c_int;
-        (*(*cinfo_).err).msg_parm.i[0] = $p1 as ::std::ffi::c_int;
-        (*(*cinfo_).err).msg_parm.i[1] = $p2 as ::std::ffi::c_int;
-        ((*(*cinfo_).err).emit_message.unwrap())(cinfo_, $lvl);
-    }};
-}
-
-/// TRACEMS3..8 set the parameters before the code, as the C does
-#[macro_export]
-macro_rules! TRACEMS3 {
-    ($cinfo:expr, $lvl:expr, $code:expr, $p1:expr, $p2:expr, $p3:expr) => {{
-        let cinfo_ = $cinfo as $crate::jpeglib::j_common_ptr;
-        let mp_ = &mut (*(*cinfo_).err).msg_parm.i;
-        mp_[0] = $p1 as ::std::ffi::c_int;
-        mp_[1] = $p2 as ::std::ffi::c_int;
-        mp_[2] = $p3 as ::std::ffi::c_int;
-        (*(*cinfo_).err).msg_code = $code as ::std::ffi::c_int;
-        ((*(*cinfo_).err).emit_message.unwrap())(cinfo_, $lvl);
-    }};
-}
-
-#[macro_export]
-macro_rules! TRACEMS4 {
-    ($cinfo:expr, $lvl:expr, $code:expr, $p1:expr, $p2:expr, $p3:expr, $p4:expr) => {{
-        let cinfo_ = $cinfo as $crate::jpeglib::j_common_ptr;
-        let mp_ = &mut (*(*cinfo_).err).msg_parm.i;
-        mp_[0] = $p1 as ::std::ffi::c_int;
-        mp_[1] = $p2 as ::std::ffi::c_int;
-        mp_[2] = $p3 as ::std::ffi::c_int;
-        mp_[3] = $p4 as ::std::ffi::c_int;
-        (*(*cinfo_).err).msg_code = $code as ::std::ffi::c_int;
-        ((*(*cinfo_).err).emit_message.unwrap())(cinfo_, $lvl);
-    }};
-}
-
-#[macro_export]
-macro_rules! TRACEMS8 {
-    ($cinfo:expr, $lvl:expr, $code:expr, $p1:expr, $p2:expr, $p3:expr, $p4:expr,
-     $p5:expr, $p6:expr, $p7:expr, $p8:expr) => {{
-        let cinfo_ = $cinfo as $crate::jpeglib::j_common_ptr;
-        let mp_ = &mut (*(*cinfo_).err).msg_parm.i;
-        mp_[0] = $p1 as ::std::ffi::c_int;
-        mp_[1] = $p2 as ::std::ffi::c_int;
-        mp_[2] = $p3 as ::std::ffi::c_int;
-        mp_[3] = $p4 as ::std::ffi::c_int;
-        mp_[4] = $p5 as ::std::ffi::c_int;
-        mp_[5] = $p6 as ::std::ffi::c_int;
-        mp_[6] = $p7 as ::std::ffi::c_int;
-        mp_[7] = $p8 as ::std::ffi::c_int;
-        (*(*cinfo_).err).msg_code = $code as ::std::ffi::c_int;
-        ((*(*cinfo_).err).emit_message.unwrap())(cinfo_, $lvl);
-    }};
-}
-
-#[macro_export]
-macro_rules! TRACEMSS {
-    ($cinfo:expr, $lvl:expr, $code:expr, $str:expr) => {{
-        let cinfo_ = $cinfo as $crate::jpeglib::j_common_ptr;
-        (*(*cinfo_).err).msg_code = $code as ::std::ffi::c_int;
-        ::libc::strncpy(
-            (*(*cinfo_).err).msg_parm.s.as_mut_ptr(),
-            $str,
-            $crate::jpeglib::JMSG_STR_PARM_MAX as usize,
-        );
         ((*(*cinfo_).err).emit_message.unwrap())(cinfo_, $lvl);
     }};
 }
@@ -325,24 +169,11 @@ pub fn GETJSAMPLE(v: JSAMPLE) -> c_int {
     v as c_int
 }
 
-/// GETJOCTET
-#[inline(always)]
-pub fn GETJOCTET(v: JOCTET) -> JOCTET {
-    v
-}
-
 /// jpegint.h's RIGHT_SHIFT: an arithmetic shift (RIGHT_SHIFT_IS_UNSIGNED is
 /// not defined)
 #[inline(always)]
 pub fn RIGHT_SHIFT(x: INT32, shft: c_int) -> INT32 {
     x >> shft
-}
-
-/// jdct.h's ONE and DESCALE, in INT32 (long)
-pub const ONE: INT32 = 1;
-#[inline(always)]
-pub fn DESCALE(x: INT32, n: c_int) -> INT32 {
-    RIGHT_SHIFT(x.wrapping_add(ONE << (n - 1)), n)
 }
 
 /// jpegint.h's MAX and MIN
@@ -387,25 +218,30 @@ pub fn c_dtol(d: f64) -> c_long {
 // The modules, one per C file
 
 // common
-pub mod jcomapi;
-pub mod jerror;
-pub mod jmemmgr;
-pub mod jmemnobs;
-pub mod jutils;
+mod jcomapi;
+mod jerror;
+mod jmemmgr;
+mod jmemnobs;
+mod jutils;
 
 // compression
-pub mod jcapimin;
-pub mod jccoefct;
-pub mod jccolor;
-pub mod jcdctmgr;
-pub mod jchuff;
-pub mod jcinit;
-pub mod jcmainct;
-pub mod jcmarker;
-pub mod jcmaster;
-pub mod jcparam;
-pub mod jcphuff;
-pub mod jcprepct;
-pub mod jcsample;
-pub mod jdatadst;
-pub mod jfdctflt;
+mod jcapimin;
+mod jccoefct;
+mod jccolor;
+mod jcdctmgr;
+mod jchuff;
+mod jcinit;
+mod jcmainct;
+mod jcmarker;
+mod jcmaster;
+mod jcparam;
+mod jcprepct;
+mod jcsample;
+mod jfdctflt;
+
+/// What tr_image.c's SaveJPG calls (with its own jpeg_start_compress and
+/// jpeg_write_scanlines), exported under the C names
+pub use jcapimin::{jpeg_create_compress, jpeg_destroy_compress, jpeg_finish_compress, jpeg_suppress_tables};
+pub use jcinit::jinit_compress_master;
+pub use jcparam::{jpeg_set_defaults, jpeg_set_quality};
+pub use jerror::jpeg_std_error;

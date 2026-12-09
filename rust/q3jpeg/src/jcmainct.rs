@@ -112,7 +112,6 @@ unsafe extern "C" fn process_data_simple_main(
 }
 
 /// Initialize main buffer controller.
-#[no_mangle]
 pub unsafe extern "C" fn jinit_c_main_controller(cinfo: j_compress_ptr, need_full_buffer: boolean) {
     let jmain: my_main_ptr;
     let mut ci: c_int;

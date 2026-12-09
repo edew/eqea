@@ -34,7 +34,6 @@ use crate::*;
 /// a scale factor (given as a percentage).
 /// If force_baseline is TRUE, the computed quantization table entries
 /// are limited to 1..255 for JPEG baseline compatibility.
-#[no_mangle]
 pub unsafe extern "C" fn jpeg_add_quant_table(
     cinfo: j_compress_ptr,
     which_tbl: c_int,
@@ -108,7 +107,6 @@ static std_chrominance_quant_tbl: [c_uint; DCTSIZE2 as usize] = [
 /// and a straight percentage-scaling quality scale.  In most cases it's better
 /// to use jpeg_set_quality (below); this entry point is provided for
 /// applications that insist on a linear percentage scaling.
-#[no_mangle]
 pub unsafe extern "C" fn jpeg_set_linear_quality(
     cinfo: j_compress_ptr,
     scale_factor: c_int,
@@ -122,7 +120,6 @@ pub unsafe extern "C" fn jpeg_set_linear_quality(
 /// Convert a user-specified quality rating to a percentage scaling factor
 /// for an underlying quantization table, using our recommended scaling curve.
 /// The input 'quality' factor should be 0 (terrible) to 100 (very good).
-#[no_mangle]
 pub unsafe extern "C" fn jpeg_quality_scaling(mut quality: c_int) -> c_int {
     /* Safety limit on quality factor.  Convert 0 to 1 to avoid zero divide. */
     if quality <= 0 {
@@ -349,15 +346,14 @@ pub unsafe extern "C" fn jpeg_set_defaults(cinfo: j_compress_ptr) {
 }
 
 /// Select an appropriate JPEG colorspace for in_color_space.
-#[no_mangle]
 pub unsafe extern "C" fn jpeg_default_colorspace(cinfo: j_compress_ptr) {
     match (*cinfo).in_color_space {
-        JCS_GRAYSCALE => jpeg_set_colorspace(cinfo, JCS_GRAYSCALE),
         JCS_RGB => jpeg_set_colorspace(cinfo, JCS_YCbCr),
-        JCS_YCbCr => jpeg_set_colorspace(cinfo, JCS_YCbCr),
-        JCS_CMYK => jpeg_set_colorspace(cinfo, JCS_CMYK), /* By default, no translation */
-        JCS_YCCK => jpeg_set_colorspace(cinfo, JCS_YCCK),
-        JCS_UNKNOWN => jpeg_set_colorspace(cinfo, JCS_UNKNOWN),
+        /* the C's other colour spaces are not compiled in (SaveJPG's input
+         * is RGB) */
+        JCS_GRAYSCALE | JCS_YCbCr | JCS_CMYK | JCS_YCCK | JCS_UNKNOWN => {
+            ERREXIT!(cinfo, JERR_NOT_COMPILED);
+        }
         _ => {
             ERREXIT!(cinfo, JERR_BAD_IN_COLORSPACE);
         }
@@ -365,11 +361,8 @@ pub unsafe extern "C" fn jpeg_default_colorspace(cinfo: j_compress_ptr) {
 }
 
 /// Set the JPEG colorspace, and choose colorspace-dependent default values.
-#[no_mangle]
 pub unsafe extern "C" fn jpeg_set_colorspace(cinfo: j_compress_ptr, colorspace: J_COLOR_SPACE) {
     let mut compptr: *mut jpeg_component_info;
-    let mut ci: c_int;
-
     macro_rules! SET_COMP {
         ($index:expr, $id:expr, $hsamp:expr, $vsamp:expr, $quant:expr, $dctbl:expr, $actbl:expr) => {{
             compptr = (*cinfo).comp_info.offset(($index) as isize);
@@ -397,19 +390,6 @@ pub unsafe extern "C" fn jpeg_set_colorspace(cinfo: j_compress_ptr, colorspace: 
     (*cinfo).write_Adobe_marker = FALSE; /* write no Adobe marker by default */
 
     match colorspace {
-        JCS_GRAYSCALE => {
-            (*cinfo).write_JFIF_header = TRUE; /* Write a JFIF marker */
-            (*cinfo).num_components = 1;
-            /* JFIF specifies component ID 1 */
-            SET_COMP!(0, 1, 1, 1, 0, 0, 0);
-        }
-        JCS_RGB => {
-            (*cinfo).write_Adobe_marker = TRUE; /* write Adobe marker to flag RGB */
-            (*cinfo).num_components = 3;
-            SET_COMP!(0, 0x52 /* 'R' */, 1, 1, 0, 0, 0);
-            SET_COMP!(1, 0x47 /* 'G' */, 1, 1, 0, 0, 0);
-            SET_COMP!(2, 0x42 /* 'B' */, 1, 1, 0, 0, 0);
-        }
         JCS_YCbCr => {
             (*cinfo).write_JFIF_header = TRUE; /* Write a JFIF marker */
             (*cinfo).num_components = 3;
@@ -419,32 +399,9 @@ pub unsafe extern "C" fn jpeg_set_colorspace(cinfo: j_compress_ptr, colorspace: 
             SET_COMP!(1, 2, 1, 1, 1, 1, 1);
             SET_COMP!(2, 3, 1, 1, 1, 1, 1);
         }
-        JCS_CMYK => {
-            (*cinfo).write_Adobe_marker = TRUE; /* write Adobe marker to flag CMYK */
-            (*cinfo).num_components = 4;
-            SET_COMP!(0, 0x43 /* 'C' */, 1, 1, 0, 0, 0);
-            SET_COMP!(1, 0x4D /* 'M' */, 1, 1, 0, 0, 0);
-            SET_COMP!(2, 0x59 /* 'Y' */, 1, 1, 0, 0, 0);
-            SET_COMP!(3, 0x4B /* 'K' */, 1, 1, 0, 0, 0);
-        }
-        JCS_YCCK => {
-            (*cinfo).write_Adobe_marker = TRUE; /* write Adobe marker to flag YCCK */
-            (*cinfo).num_components = 4;
-            SET_COMP!(0, 1, 2, 2, 0, 0, 0);
-            SET_COMP!(1, 2, 1, 1, 1, 1, 1);
-            SET_COMP!(2, 3, 1, 1, 1, 1, 1);
-            SET_COMP!(3, 4, 2, 2, 0, 0, 0);
-        }
-        JCS_UNKNOWN => {
-            (*cinfo).num_components = (*cinfo).input_components;
-            if (*cinfo).num_components < 1 || (*cinfo).num_components > MAX_COMPONENTS {
-                ERREXIT2!(cinfo, JERR_COMPONENT_COUNT, (*cinfo).num_components, MAX_COMPONENTS);
-            }
-            ci = 0;
-            while ci < (*cinfo).num_components {
-                SET_COMP!(ci, ci, 1, 1, 0, 0, 0);
-                ci += 1;
-            }
+        /* the C's other JPEG colour spaces are not compiled in */
+        JCS_GRAYSCALE | JCS_RGB | JCS_CMYK | JCS_YCCK | JCS_UNKNOWN => {
+            ERREXIT!(cinfo, JERR_NOT_COMPILED);
         }
         _ => {
             ERREXIT!(cinfo, JERR_BAD_J_COLORSPACE);
@@ -453,141 +410,3 @@ pub unsafe extern "C" fn jpeg_set_colorspace(cinfo: j_compress_ptr, colorspace: 
 }
 
 /* C_PROGRESSIVE_SUPPORTED */
-
-/// Support routine: generate one scan for specified component
-unsafe fn fill_a_scan(
-    mut scanptr: *mut jpeg_scan_info,
-    ci: c_int,
-    Ss: c_int,
-    Se: c_int,
-    Ah: c_int,
-    Al: c_int,
-) -> *mut jpeg_scan_info {
-    (*scanptr).comps_in_scan = 1;
-    (*scanptr).component_index[0] = ci;
-    (*scanptr).Ss = Ss;
-    (*scanptr).Se = Se;
-    (*scanptr).Ah = Ah;
-    (*scanptr).Al = Al;
-    scanptr = scanptr.add(1);
-    scanptr
-}
-
-/// Support routine: generate one scan for each component
-unsafe fn fill_scans(
-    mut scanptr: *mut jpeg_scan_info,
-    ncomps: c_int,
-    Ss: c_int,
-    Se: c_int,
-    Ah: c_int,
-    Al: c_int,
-) -> *mut jpeg_scan_info {
-    let mut ci: c_int;
-
-    ci = 0;
-    while ci < ncomps {
-        (*scanptr).comps_in_scan = 1;
-        (*scanptr).component_index[0] = ci;
-        (*scanptr).Ss = Ss;
-        (*scanptr).Se = Se;
-        (*scanptr).Ah = Ah;
-        (*scanptr).Al = Al;
-        scanptr = scanptr.add(1);
-        ci += 1;
-    }
-    scanptr
-}
-
-/// Support routine: generate interleaved DC scan if possible, else N scans
-unsafe fn fill_dc_scans(mut scanptr: *mut jpeg_scan_info, ncomps: c_int, Ah: c_int, Al: c_int) -> *mut jpeg_scan_info {
-    let mut ci: c_int;
-
-    if ncomps <= MAX_COMPS_IN_SCAN {
-        /* Single interleaved DC scan */
-        (*scanptr).comps_in_scan = ncomps;
-        ci = 0;
-        while ci < ncomps {
-            (*scanptr).component_index[ci as usize] = ci;
-            ci += 1;
-        }
-        (*scanptr).Se = 0;
-        (*scanptr).Ss = 0;
-        (*scanptr).Ah = Ah;
-        (*scanptr).Al = Al;
-        scanptr = scanptr.add(1);
-    } else {
-        /* Noninterleaved DC scan for each component */
-        scanptr = fill_scans(scanptr, ncomps, 0, 0, Ah, Al);
-    }
-    scanptr
-}
-
-/// Create a recommended progressive-JPEG script.
-/// cinfo->num_components and cinfo->jpeg_color_space must be correct.
-#[no_mangle]
-pub unsafe extern "C" fn jpeg_simple_progression(cinfo: j_compress_ptr) {
-    let ncomps: c_int = (*cinfo).num_components;
-    let nscans: c_int;
-    let mut scanptr: *mut jpeg_scan_info;
-
-    /* Safety check to ensure start_compress not called yet. */
-    if (*cinfo).global_state != CSTATE_START {
-        ERREXIT1!(cinfo, JERR_BAD_STATE, (*cinfo).global_state);
-    }
-
-    /* Figure space needed for script.  Calculation must match code below! */
-    if ncomps == 3 && (*cinfo).jpeg_color_space == JCS_YCbCr {
-        /* Custom script for YCbCr color images. */
-        nscans = 10;
-    } else {
-        /* All-purpose script for other color spaces. */
-        if ncomps > MAX_COMPS_IN_SCAN {
-            nscans = 6 * ncomps; /* 2 DC + 4 AC scans per component */
-        } else {
-            nscans = 2 + 4 * ncomps; /* 2 DC scans; 4 AC scans per component */
-        }
-    }
-
-    /* Allocate space for script. */
-    /* We use permanent pool just in case application re-uses script. */
-    scanptr = ((*(*cinfo).mem).alloc_small.unwrap())(
-        cinfo as j_common_ptr,
-        JPOOL_PERMANENT,
-        (nscans as usize).wrapping_mul(SIZEOF::<jpeg_scan_info>()),
-    ) as *mut jpeg_scan_info;
-    (*cinfo).scan_info = scanptr;
-    (*cinfo).num_scans = nscans;
-
-    if ncomps == 3 && (*cinfo).jpeg_color_space == JCS_YCbCr {
-        /* Custom script for YCbCr color images. */
-        /* Initial DC scan */
-        scanptr = fill_dc_scans(scanptr, ncomps, 0, 1);
-        /* Initial AC scan: get some luma data out in a hurry */
-        scanptr = fill_a_scan(scanptr, 0, 1, 5, 0, 2);
-        /* Chroma data is too small to be worth expending many scans on */
-        scanptr = fill_a_scan(scanptr, 2, 1, 63, 0, 1);
-        scanptr = fill_a_scan(scanptr, 1, 1, 63, 0, 1);
-        /* Complete spectral selection for luma AC */
-        scanptr = fill_a_scan(scanptr, 0, 6, 63, 0, 2);
-        /* Refine next bit of luma AC */
-        scanptr = fill_a_scan(scanptr, 0, 1, 63, 2, 1);
-        /* Finish DC successive approximation */
-        scanptr = fill_dc_scans(scanptr, ncomps, 1, 0);
-        /* Finish AC successive approximation */
-        scanptr = fill_a_scan(scanptr, 2, 1, 63, 1, 0);
-        scanptr = fill_a_scan(scanptr, 1, 1, 63, 1, 0);
-        /* Luma bottom bit comes last since it's usually largest scan */
-        let _ = fill_a_scan(scanptr, 0, 1, 63, 1, 0);
-    } else {
-        /* All-purpose script for other color spaces. */
-        /* Successive approximation first pass */
-        scanptr = fill_dc_scans(scanptr, ncomps, 0, 1);
-        scanptr = fill_scans(scanptr, ncomps, 1, 5, 0, 2);
-        scanptr = fill_scans(scanptr, ncomps, 6, 63, 0, 2);
-        /* Successive approximation second pass */
-        scanptr = fill_scans(scanptr, ncomps, 1, 63, 2, 1);
-        /* Successive approximation final pass */
-        scanptr = fill_dc_scans(scanptr, ncomps, 1, 0);
-        let _ = fill_scans(scanptr, ncomps, 1, 63, 1, 0);
-    }
-}

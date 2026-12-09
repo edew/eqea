@@ -6,7 +6,7 @@
 //! Copyright (C) 1994-1995, Thomas G. Lane. This file is part of the
 //! Independent JPEG Group's software; see README.IJG.
 
-use std::ffi::{c_int, c_long, c_uint};
+use std::ffi::{c_int, c_long};
 
 use crate::*;
 
@@ -58,13 +58,6 @@ pub unsafe extern "C" fn jpeg_create_compress(cinfo: j_compress_ptr) {
 #[no_mangle]
 pub unsafe extern "C" fn jpeg_destroy_compress(cinfo: j_compress_ptr) {
     crate::jcomapi::jpeg_destroy(cinfo as j_common_ptr); /* use common routine */
-}
-
-/// Abort processing of a JPEG compression operation,
-/// but don't destroy the object itself.
-#[no_mangle]
-pub unsafe extern "C" fn jpeg_abort_compress(cinfo: j_compress_ptr) {
-    crate::jcomapi::jpeg_abort(cinfo as j_common_ptr); /* use common routine */
 }
 
 /// Forcibly suppress or un-suppress all quantization and Huffman tables.
@@ -146,64 +139,5 @@ pub unsafe extern "C" fn jpeg_finish_compress(cinfo: j_compress_ptr) {
     ((*(*cinfo).marker).write_file_trailer.unwrap())(cinfo);
     ((*(*cinfo).dest).term_destination.unwrap())(cinfo);
     /* We can use jpeg_abort to release memory and reset global_state */
-    crate::jcomapi::jpeg_abort(cinfo as j_common_ptr);
-}
-
-/// Write a special marker.
-/// This is only recommended for writing COM or APPn markers.
-/// Must be called after jpeg_start_compress() and before
-/// first call to jpeg_write_scanlines() or jpeg_write_raw_data().
-#[no_mangle]
-pub unsafe extern "C" fn jpeg_write_marker(
-    cinfo: j_compress_ptr,
-    marker: c_int,
-    dataptr: *const JOCTET,
-    datalen: c_uint,
-) {
-    if (*cinfo).next_scanline != 0
-        || ((*cinfo).global_state != CSTATE_SCANNING
-            && (*cinfo).global_state != CSTATE_RAW_OK
-            && (*cinfo).global_state != CSTATE_WRCOEFS)
-    {
-        ERREXIT1!(cinfo, JERR_BAD_STATE, (*cinfo).global_state);
-    }
-
-    ((*(*cinfo).marker).write_any_marker.unwrap())(cinfo, marker, dataptr, datalen);
-}
-
-/// Alternate compression function: just write an abbreviated table file.
-/// Before calling this, all parameters and a data destination must be set up.
-///
-/// To produce a pair of files containing abbreviated tables and abbreviated
-/// image data, one would proceed as follows:
-///
-///     initialize JPEG object
-///     set JPEG parameters
-///     set destination to table file
-///     jpeg_write_tables(cinfo);
-///     set destination to image file
-///     jpeg_start_compress(cinfo, FALSE);
-///     write data...
-///     jpeg_finish_compress(cinfo);
-///
-/// jpeg_write_tables has the side effect of marking all tables written
-/// (same as jpeg_suppress_tables(..., TRUE)).  Thus a subsequent start_compress
-/// will not re-emit the tables unless it is passed write_all_tables=TRUE.
-#[no_mangle]
-pub unsafe extern "C" fn jpeg_write_tables(cinfo: j_compress_ptr) {
-    if (*cinfo).global_state != CSTATE_START {
-        ERREXIT1!(cinfo, JERR_BAD_STATE, (*cinfo).global_state);
-    }
-
-    /* (Re)initialize error mgr and destination modules */
-    ((*(*cinfo).err).reset_error_mgr.unwrap())(cinfo as j_common_ptr);
-    ((*(*cinfo).dest).init_destination.unwrap())(cinfo);
-    /* Initialize the marker writer ... bit of a crock to do it here. */
-    crate::jcmarker::jinit_marker_writer(cinfo);
-    /* Write them tables! */
-    ((*(*cinfo).marker).write_tables_only.unwrap())(cinfo);
-    /* And clean up. */
-    ((*(*cinfo).dest).term_destination.unwrap())(cinfo);
-    /* We can use jpeg_abort to release memory. */
     crate::jcomapi::jpeg_abort(cinfo as j_common_ptr);
 }

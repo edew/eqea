@@ -1,7 +1,9 @@
 //! jmemmgr.c: the JPEG system-independent memory management routines:
-//! small and large objects in pools freed all at once, sample and
-//! coefficient-block arrays, and virtual arrays (whose backing store
-//! jmemnobs never needs).
+//! small and large objects in pools freed all at once, and sample and
+//! coefficient-block arrays. The C's virtual arrays (and their backing
+//! store) are not here: only the multi-pass modes, which SaveJPG does not
+//! use, request them. The manager object keeps the C's size (its virtual
+//! array lists stay, empty), so the allocations are the C's.
 //!
 //! Copyright (C) 1991-1995, Thomas G. Lane. This file is part of the
 //! Independent JPEG Group's software; see README.IJG.
@@ -12,7 +14,6 @@
 use std::ffi::{c_char, c_int, c_long, c_void};
 
 use crate::jmemnobs::*;
-use crate::jutils::jzero_far;
 use crate::*;
 
 /// ALIGN_TYPE (double)
@@ -47,13 +48,10 @@ struct my_memory_mgr {
     small_list: [small_pool_ptr; JPOOL_NUMPOOLS as usize],
     large_list: [large_pool_ptr; JPOOL_NUMPOOLS as usize],
 
-    /* Since we only have one lifetime class of virtual arrays, only one
-     * linked list is necessary (for each datatype).  Note that the virtual
-     * array control blocks being linked together are actually stored somewhere
-     * in the small-pool list.
-     */
-    virt_sarray_list: *mut jvirt_sarray_control_,
-    virt_barray_list: *mut jvirt_barray_control_,
+    /* The C's virtual array lists: always empty here (no virtual arrays),
+     * kept so the object has the C's size */
+    virt_sarray_list: *mut c_void,
+    virt_barray_list: *mut c_void,
 
     /* This counts total space obtained from jpeg_get_small/large */
     total_space_allocated: c_long,
@@ -65,42 +63,6 @@ struct my_memory_mgr {
 }
 
 type my_mem_ptr = *mut my_memory_mgr;
-
-/// struct jvirt_sarray_control (jpeglib.h has it opaque)
-#[repr(C)]
-pub struct jvirt_sarray_control_ {
-    mem_buffer: JSAMPARRAY,       /* => the in-memory buffer */
-    rows_in_array: JDIMENSION,    /* total virtual array height */
-    samplesperrow: JDIMENSION,    /* width of array (and of memory buffer) */
-    maxaccess: JDIMENSION,        /* max rows accessed by access_virt_sarray */
-    rows_in_mem: JDIMENSION,      /* height of memory buffer */
-    rowsperchunk: JDIMENSION,     /* allocation chunk size in mem_buffer */
-    cur_start_row: JDIMENSION,    /* first logical row # in the buffer */
-    first_undef_row: JDIMENSION,  /* row # of first uninitialized row */
-    pre_zero: boolean,            /* pre-zero mode requested? */
-    dirty: boolean,               /* do current buffer contents need written? */
-    b_s_open: boolean,            /* is backing-store data valid? */
-    next: *mut jvirt_sarray_control_, /* link to next virtual sarray control block */
-    b_s_info: backing_store_info, /* System-dependent control info */
-}
-
-/// struct jvirt_barray_control
-#[repr(C)]
-pub struct jvirt_barray_control_ {
-    mem_buffer: JBLOCKARRAY,      /* => the in-memory buffer */
-    rows_in_array: JDIMENSION,    /* total virtual array height */
-    blocksperrow: JDIMENSION,     /* width of array (and of memory buffer) */
-    maxaccess: JDIMENSION,        /* max rows accessed by access_virt_barray */
-    rows_in_mem: JDIMENSION,      /* height of memory buffer */
-    rowsperchunk: JDIMENSION,     /* allocation chunk size in mem_buffer */
-    cur_start_row: JDIMENSION,    /* first logical row # in the buffer */
-    first_undef_row: JDIMENSION,  /* row # of first uninitialized row */
-    pre_zero: boolean,            /* pre-zero mode requested? */
-    dirty: boolean,               /* do current buffer contents need written? */
-    b_s_open: boolean,            /* is backing-store data valid? */
-    next: *mut jvirt_barray_control_, /* link to next virtual barray control block */
-    b_s_info: backing_store_info, /* System-dependent control info */
-}
 
 /// Report an out-of-memory error and stop execution
 /// If we compiled MEM_STATS support, report alloc requests before dying
@@ -436,475 +398,6 @@ unsafe extern "C" fn alloc_barray(
  * but it doesn't handle bufferload overlaps very efficiently.
  */
 
-/// Request a virtual 2-D sample array
-unsafe extern "C" fn request_virt_sarray(
-    cinfo: j_common_ptr,
-    pool_id: c_int,
-    pre_zero: boolean,
-    samplesperrow: JDIMENSION,
-    numrows: JDIMENSION,
-    maxaccess: JDIMENSION,
-) -> jvirt_sarray_ptr {
-    let mem = (*cinfo).mem as my_mem_ptr;
-    let result: *mut jvirt_sarray_control_;
-
-    /* Only IMAGE-lifetime virtual arrays are currently supported */
-    if pool_id != JPOOL_IMAGE {
-        ERREXIT1!(cinfo, JERR_BAD_POOL_ID, pool_id); /* safety check */
-    }
-
-    /* get control block */
-    result = alloc_small(cinfo, pool_id, SIZEOF::<jvirt_sarray_control_>()) as *mut jvirt_sarray_control_;
-
-    (*result).mem_buffer = std::ptr::null_mut(); /* marks array not yet realized */
-    (*result).rows_in_array = numrows;
-    (*result).samplesperrow = samplesperrow;
-    (*result).maxaccess = maxaccess;
-    (*result).pre_zero = pre_zero;
-    (*result).b_s_open = FALSE; /* no associated backing-store object */
-    (*result).next = (*mem).virt_sarray_list; /* add to list of virtual arrays */
-    (*mem).virt_sarray_list = result;
-
-    result as jvirt_sarray_ptr
-}
-
-/// Request a virtual 2-D coefficient-block array
-unsafe extern "C" fn request_virt_barray(
-    cinfo: j_common_ptr,
-    pool_id: c_int,
-    pre_zero: boolean,
-    blocksperrow: JDIMENSION,
-    numrows: JDIMENSION,
-    maxaccess: JDIMENSION,
-) -> jvirt_barray_ptr {
-    let mem = (*cinfo).mem as my_mem_ptr;
-    let result: *mut jvirt_barray_control_;
-
-    /* Only IMAGE-lifetime virtual arrays are currently supported */
-    if pool_id != JPOOL_IMAGE {
-        ERREXIT1!(cinfo, JERR_BAD_POOL_ID, pool_id); /* safety check */
-    }
-
-    /* get control block */
-    result = alloc_small(cinfo, pool_id, SIZEOF::<jvirt_barray_control_>()) as *mut jvirt_barray_control_;
-
-    (*result).mem_buffer = std::ptr::null_mut(); /* marks array not yet realized */
-    (*result).rows_in_array = numrows;
-    (*result).blocksperrow = blocksperrow;
-    (*result).maxaccess = maxaccess;
-    (*result).pre_zero = pre_zero;
-    (*result).b_s_open = FALSE; /* no associated backing-store object */
-    (*result).next = (*mem).virt_barray_list; /* add to list of virtual arrays */
-    (*mem).virt_barray_list = result;
-
-    result as jvirt_barray_ptr
-}
-
-/// Allocate the in-memory buffers for any unrealized virtual arrays
-unsafe extern "C" fn realize_virt_arrays(cinfo: j_common_ptr) {
-    let mem = (*cinfo).mem as my_mem_ptr;
-    let mut space_per_minheight: c_long;
-    let mut maximum_space: c_long;
-    let avail_mem: c_long;
-    let mut minheights: c_long;
-    let max_minheights: c_long;
-    let mut sptr: *mut jvirt_sarray_control_;
-    let mut bptr: *mut jvirt_barray_control_;
-
-    /* Compute the minimum space needed (maxaccess rows in each buffer)
-     * and the maximum space needed (full image height in each buffer).
-     * These may be of use to the system-dependent jpeg_mem_available routine.
-     */
-    space_per_minheight = 0;
-    maximum_space = 0;
-    sptr = (*mem).virt_sarray_list;
-    while !sptr.is_null() {
-        if (*sptr).mem_buffer.is_null() {
-            /* if not realized yet */
-            space_per_minheight = space_per_minheight.wrapping_add(
-                ((*sptr).maxaccess as c_long).wrapping_mul((*sptr).samplesperrow as c_long)
-                    .wrapping_mul(SIZEOF::<JSAMPLE>() as c_long),
-            );
-            maximum_space = maximum_space.wrapping_add(
-                ((*sptr).rows_in_array as c_long).wrapping_mul((*sptr).samplesperrow as c_long)
-                    .wrapping_mul(SIZEOF::<JSAMPLE>() as c_long),
-            );
-        }
-        sptr = (*sptr).next;
-    }
-    bptr = (*mem).virt_barray_list;
-    while !bptr.is_null() {
-        if (*bptr).mem_buffer.is_null() {
-            /* if not realized yet */
-            space_per_minheight = space_per_minheight.wrapping_add(
-                ((*bptr).maxaccess as c_long).wrapping_mul((*bptr).blocksperrow as c_long)
-                    .wrapping_mul(SIZEOF::<JBLOCK>() as c_long),
-            );
-            maximum_space = maximum_space.wrapping_add(
-                ((*bptr).rows_in_array as c_long).wrapping_mul((*bptr).blocksperrow as c_long)
-                    .wrapping_mul(SIZEOF::<JBLOCK>() as c_long),
-            );
-        }
-        bptr = (*bptr).next;
-    }
-
-    if space_per_minheight <= 0 {
-        return; /* no unrealized arrays, no work */
-    }
-
-    /* Determine amount of memory to actually use; this is system-dependent. */
-    avail_mem = jpeg_mem_available(cinfo, space_per_minheight, maximum_space, (*mem).total_space_allocated);
-
-    /* If the maximum space needed is available, make all the buffers full
-     * height; otherwise parcel it out with the same number of minheights
-     * in each buffer.
-     */
-    if avail_mem >= maximum_space {
-        max_minheights = 1000000000;
-    } else {
-        let mut m = avail_mem / space_per_minheight;
-        /* If there doesn't seem to be enough space, try to get the minimum
-         * anyway.  This allows a "stub" implementation of jpeg_mem_available().
-         */
-        if m <= 0 {
-            m = 1;
-        }
-        max_minheights = m;
-    }
-
-    /* Allocate the in-memory buffers and initialize backing store as needed. */
-
-    sptr = (*mem).virt_sarray_list;
-    while !sptr.is_null() {
-        if (*sptr).mem_buffer.is_null() {
-            /* if not realized yet */
-            minheights = ((*sptr).rows_in_array as c_long - 1) / (*sptr).maxaccess as c_long + 1;
-            if minheights <= max_minheights {
-                /* This buffer fits in memory */
-                (*sptr).rows_in_mem = (*sptr).rows_in_array;
-            } else {
-                /* It doesn't fit in memory, create backing store. */
-                (*sptr).rows_in_mem = max_minheights.wrapping_mul((*sptr).maxaccess as c_long) as JDIMENSION;
-                jpeg_open_backing_store(
-                    cinfo,
-                    &mut (*sptr).b_s_info,
-                    ((*sptr).rows_in_array as c_long)
-                        .wrapping_mul((*sptr).samplesperrow as c_long)
-                        .wrapping_mul(SIZEOF::<JSAMPLE>() as c_long),
-                );
-                (*sptr).b_s_open = TRUE;
-            }
-            (*sptr).mem_buffer = alloc_sarray(cinfo, JPOOL_IMAGE, (*sptr).samplesperrow, (*sptr).rows_in_mem);
-            (*sptr).rowsperchunk = (*mem).last_rowsperchunk;
-            (*sptr).cur_start_row = 0;
-            (*sptr).first_undef_row = 0;
-            (*sptr).dirty = FALSE;
-        }
-        sptr = (*sptr).next;
-    }
-
-    bptr = (*mem).virt_barray_list;
-    while !bptr.is_null() {
-        if (*bptr).mem_buffer.is_null() {
-            /* if not realized yet */
-            minheights = ((*bptr).rows_in_array as c_long - 1) / (*bptr).maxaccess as c_long + 1;
-            if minheights <= max_minheights {
-                /* This buffer fits in memory */
-                (*bptr).rows_in_mem = (*bptr).rows_in_array;
-            } else {
-                /* It doesn't fit in memory, create backing store. */
-                (*bptr).rows_in_mem = max_minheights.wrapping_mul((*bptr).maxaccess as c_long) as JDIMENSION;
-                jpeg_open_backing_store(
-                    cinfo,
-                    &mut (*bptr).b_s_info,
-                    ((*bptr).rows_in_array as c_long)
-                        .wrapping_mul((*bptr).blocksperrow as c_long)
-                        .wrapping_mul(SIZEOF::<JBLOCK>() as c_long),
-                );
-                (*bptr).b_s_open = TRUE;
-            }
-            (*bptr).mem_buffer = alloc_barray(cinfo, JPOOL_IMAGE, (*bptr).blocksperrow, (*bptr).rows_in_mem);
-            (*bptr).rowsperchunk = (*mem).last_rowsperchunk;
-            (*bptr).cur_start_row = 0;
-            (*bptr).first_undef_row = 0;
-            (*bptr).dirty = FALSE;
-        }
-        bptr = (*bptr).next;
-    }
-}
-
-/// Do backing store read or write of a virtual sample array
-unsafe fn do_sarray_io(cinfo: j_common_ptr, ptr: *mut jvirt_sarray_control_, writing: boolean) {
-    let bytesperrow: c_long;
-    let mut file_offset: c_long;
-    let mut byte_count: c_long;
-    let mut rows: c_long;
-    let mut thisrow: c_long;
-    let mut i: c_long;
-
-    bytesperrow = (*ptr).samplesperrow as c_long * SIZEOF::<JSAMPLE>() as c_long;
-    file_offset = (*ptr).cur_start_row as c_long * bytesperrow;
-    /* Loop to read or write each allocation chunk in mem_buffer */
-    i = 0;
-    while i < (*ptr).rows_in_mem as c_long {
-        /* One chunk, but check for short chunk at end of buffer */
-        rows = MIN((*ptr).rowsperchunk as c_long, (*ptr).rows_in_mem as c_long - i);
-        /* Transfer no more than is currently defined */
-        thisrow = (*ptr).cur_start_row as c_long + i;
-        rows = MIN(rows, (*ptr).first_undef_row as c_long - thisrow);
-        /* Transfer no more than fits in file */
-        rows = MIN(rows, (*ptr).rows_in_array as c_long - thisrow);
-        if rows <= 0 {
-            /* this chunk might be past end of file! */
-            break;
-        }
-        byte_count = rows * bytesperrow;
-        if writing != 0 {
-            ((*ptr).b_s_info.write_backing_store.unwrap())(
-                cinfo,
-                &mut (*ptr).b_s_info,
-                *(*ptr).mem_buffer.offset(i as isize) as *mut c_void,
-                file_offset,
-                byte_count,
-            );
-        } else {
-            ((*ptr).b_s_info.read_backing_store.unwrap())(
-                cinfo,
-                &mut (*ptr).b_s_info,
-                *(*ptr).mem_buffer.offset(i as isize) as *mut c_void,
-                file_offset,
-                byte_count,
-            );
-        }
-        file_offset += byte_count;
-        i += (*ptr).rowsperchunk as c_long;
-    }
-}
-
-/// Do backing store read or write of a virtual coefficient-block array
-unsafe fn do_barray_io(cinfo: j_common_ptr, ptr: *mut jvirt_barray_control_, writing: boolean) {
-    let bytesperrow: c_long;
-    let mut file_offset: c_long;
-    let mut byte_count: c_long;
-    let mut rows: c_long;
-    let mut thisrow: c_long;
-    let mut i: c_long;
-
-    bytesperrow = (*ptr).blocksperrow as c_long * SIZEOF::<JBLOCK>() as c_long;
-    file_offset = (*ptr).cur_start_row as c_long * bytesperrow;
-    /* Loop to read or write each allocation chunk in mem_buffer */
-    i = 0;
-    while i < (*ptr).rows_in_mem as c_long {
-        /* One chunk, but check for short chunk at end of buffer */
-        rows = MIN((*ptr).rowsperchunk as c_long, (*ptr).rows_in_mem as c_long - i);
-        /* Transfer no more than is currently defined */
-        thisrow = (*ptr).cur_start_row as c_long + i;
-        rows = MIN(rows, (*ptr).first_undef_row as c_long - thisrow);
-        /* Transfer no more than fits in file */
-        rows = MIN(rows, (*ptr).rows_in_array as c_long - thisrow);
-        if rows <= 0 {
-            /* this chunk might be past end of file! */
-            break;
-        }
-        byte_count = rows * bytesperrow;
-        if writing != 0 {
-            ((*ptr).b_s_info.write_backing_store.unwrap())(
-                cinfo,
-                &mut (*ptr).b_s_info,
-                *(*ptr).mem_buffer.offset(i as isize) as *mut c_void,
-                file_offset,
-                byte_count,
-            );
-        } else {
-            ((*ptr).b_s_info.read_backing_store.unwrap())(
-                cinfo,
-                &mut (*ptr).b_s_info,
-                *(*ptr).mem_buffer.offset(i as isize) as *mut c_void,
-                file_offset,
-                byte_count,
-            );
-        }
-        file_offset += byte_count;
-        i += (*ptr).rowsperchunk as c_long;
-    }
-}
-
-/// Access the part of a virtual sample array starting at start_row
-/// and extending for num_rows rows.  writable is true if
-/// caller intends to modify the accessed area.
-unsafe extern "C" fn access_virt_sarray(
-    cinfo: j_common_ptr,
-    ptr_: jvirt_sarray_ptr,
-    start_row: JDIMENSION,
-    num_rows: JDIMENSION,
-    writable: boolean,
-) -> JSAMPARRAY {
-    let ptr = ptr_ as *mut jvirt_sarray_control_;
-    let mut end_row: JDIMENSION = start_row.wrapping_add(num_rows);
-    let mut undef_row: JDIMENSION;
-
-    /* debugging check */
-    if end_row > (*ptr).rows_in_array || num_rows > (*ptr).maxaccess || (*ptr).mem_buffer.is_null() {
-        ERREXIT!(cinfo, JERR_BAD_VIRTUAL_ACCESS);
-    }
-
-    /* Make the desired part of the virtual array accessible */
-    if start_row < (*ptr).cur_start_row || end_row > (*ptr).cur_start_row.wrapping_add((*ptr).rows_in_mem) {
-        if (*ptr).b_s_open == 0 {
-            ERREXIT!(cinfo, JERR_VIRTUAL_BUG);
-        }
-        /* Flush old buffer contents if necessary */
-        if (*ptr).dirty != 0 {
-            do_sarray_io(cinfo, ptr, TRUE);
-            (*ptr).dirty = FALSE;
-        }
-        /* Decide what part of virtual array to access.
-         * Algorithm: if target address > current window, assume forward scan,
-         * load starting at target address.  If target address < current window,
-         * assume backward scan, load so that target area is top of window.
-         * Note that when switching from forward write to forward read, will have
-         * start_row = 0, so the limiting case applies and we load from 0 anyway.
-         */
-        if start_row > (*ptr).cur_start_row {
-            (*ptr).cur_start_row = start_row;
-        } else {
-            /* use long arithmetic here to avoid overflow & unsigned problems */
-            let mut ltemp: c_long;
-
-            ltemp = end_row as c_long - (*ptr).rows_in_mem as c_long;
-            if ltemp < 0 {
-                ltemp = 0; /* don't fall off front end of file */
-            }
-            (*ptr).cur_start_row = ltemp as JDIMENSION;
-        }
-        /* Read in the selected part of the array.
-         * During the initial write pass, we will do no actual read
-         * because the selected part is all undefined.
-         */
-        do_sarray_io(cinfo, ptr, FALSE);
-    }
-    /* Ensure the accessed part of the array is defined; prezero if needed.
-     * To improve locality of access, we only prezero the part of the array
-     * that the caller is about to access, not the entire in-memory array.
-     */
-    if (*ptr).first_undef_row < end_row {
-        if (*ptr).first_undef_row < start_row {
-            if writable != 0 {
-                /* writer skipped over a section of array */
-                ERREXIT!(cinfo, JERR_BAD_VIRTUAL_ACCESS);
-            }
-            undef_row = start_row; /* but reader is allowed to read ahead */
-        } else {
-            undef_row = (*ptr).first_undef_row;
-        }
-        if writable != 0 {
-            (*ptr).first_undef_row = end_row;
-        }
-        if (*ptr).pre_zero != 0 {
-            let bytesperrow: usize = (*ptr).samplesperrow as usize * SIZEOF::<JSAMPLE>();
-            undef_row = undef_row.wrapping_sub((*ptr).cur_start_row); /* make indexes relative to buffer */
-            end_row = end_row.wrapping_sub((*ptr).cur_start_row);
-            while undef_row < end_row {
-                jzero_far(*(*ptr).mem_buffer.add(undef_row as usize) as *mut c_void, bytesperrow);
-                undef_row += 1;
-            }
-        } else {
-            if writable == 0 {
-                /* reader looking at undefined data */
-                ERREXIT!(cinfo, JERR_BAD_VIRTUAL_ACCESS);
-            }
-        }
-    }
-    /* Flag the buffer dirty if caller will write in it */
-    if writable != 0 {
-        (*ptr).dirty = TRUE;
-    }
-    /* Return address of proper part of the buffer */
-    (*ptr).mem_buffer.add(start_row.wrapping_sub((*ptr).cur_start_row) as usize)
-}
-
-/// Access the part of a virtual block array starting at start_row
-/// and extending for num_rows rows.  writable is true if
-/// caller intends to modify the accessed area.
-unsafe extern "C" fn access_virt_barray(
-    cinfo: j_common_ptr,
-    ptr_: jvirt_barray_ptr,
-    start_row: JDIMENSION,
-    num_rows: JDIMENSION,
-    writable: boolean,
-) -> JBLOCKARRAY {
-    let ptr = ptr_ as *mut jvirt_barray_control_;
-    let mut end_row: JDIMENSION = start_row.wrapping_add(num_rows);
-    let mut undef_row: JDIMENSION;
-
-    /* debugging check */
-    if end_row > (*ptr).rows_in_array || num_rows > (*ptr).maxaccess || (*ptr).mem_buffer.is_null() {
-        ERREXIT!(cinfo, JERR_BAD_VIRTUAL_ACCESS);
-    }
-
-    /* Make the desired part of the virtual array accessible */
-    if start_row < (*ptr).cur_start_row || end_row > (*ptr).cur_start_row.wrapping_add((*ptr).rows_in_mem) {
-        if (*ptr).b_s_open == 0 {
-            ERREXIT!(cinfo, JERR_VIRTUAL_BUG);
-        }
-        /* Flush old buffer contents if necessary */
-        if (*ptr).dirty != 0 {
-            do_barray_io(cinfo, ptr, TRUE);
-            (*ptr).dirty = FALSE;
-        }
-        /* Decide what part of virtual array to access. */
-        if start_row > (*ptr).cur_start_row {
-            (*ptr).cur_start_row = start_row;
-        } else {
-            /* use long arithmetic here to avoid overflow & unsigned problems */
-            let mut ltemp: c_long;
-
-            ltemp = end_row as c_long - (*ptr).rows_in_mem as c_long;
-            if ltemp < 0 {
-                ltemp = 0; /* don't fall off front end of file */
-            }
-            (*ptr).cur_start_row = ltemp as JDIMENSION;
-        }
-        /* Read in the selected part of the array. */
-        do_barray_io(cinfo, ptr, FALSE);
-    }
-    /* Ensure the accessed part of the array is defined; prezero if needed. */
-    if (*ptr).first_undef_row < end_row {
-        if (*ptr).first_undef_row < start_row {
-            if writable != 0 {
-                /* writer skipped over a section of array */
-                ERREXIT!(cinfo, JERR_BAD_VIRTUAL_ACCESS);
-            }
-            undef_row = start_row; /* but reader is allowed to read ahead */
-        } else {
-            undef_row = (*ptr).first_undef_row;
-        }
-        if writable != 0 {
-            (*ptr).first_undef_row = end_row;
-        }
-        if (*ptr).pre_zero != 0 {
-            let bytesperrow: usize = (*ptr).blocksperrow as usize * SIZEOF::<JBLOCK>();
-            undef_row = undef_row.wrapping_sub((*ptr).cur_start_row); /* make indexes relative to buffer */
-            end_row = end_row.wrapping_sub((*ptr).cur_start_row);
-            while undef_row < end_row {
-                jzero_far(*(*ptr).mem_buffer.add(undef_row as usize) as *mut c_void, bytesperrow);
-                undef_row += 1;
-            }
-        } else {
-            if writable == 0 {
-                /* reader looking at undefined data */
-                ERREXIT!(cinfo, JERR_BAD_VIRTUAL_ACCESS);
-            }
-        }
-    }
-    /* Flag the buffer dirty if caller will write in it */
-    if writable != 0 {
-        (*ptr).dirty = TRUE;
-    }
-    /* Return address of proper part of the buffer */
-    (*ptr).mem_buffer.add(start_row.wrapping_sub((*ptr).cur_start_row) as usize)
-}
-
 /// Release all objects belonging to a specified pool.
 unsafe extern "C" fn free_pool(cinfo: j_common_ptr, pool_id: c_int) {
     let mem = (*cinfo).mem as my_mem_ptr;
@@ -914,33 +407,6 @@ unsafe extern "C" fn free_pool(cinfo: j_common_ptr, pool_id: c_int) {
 
     if pool_id < 0 || pool_id >= JPOOL_NUMPOOLS {
         ERREXIT1!(cinfo, JERR_BAD_POOL_ID, pool_id); /* safety check */
-    }
-
-    /* If freeing IMAGE pool, close any virtual arrays first */
-    if pool_id == JPOOL_IMAGE {
-        let mut sptr: *mut jvirt_sarray_control_;
-        let mut bptr: *mut jvirt_barray_control_;
-
-        sptr = (*mem).virt_sarray_list;
-        while !sptr.is_null() {
-            if (*sptr).b_s_open != 0 {
-                /* there may be no backing store */
-                (*sptr).b_s_open = FALSE; /* prevent recursive close if error */
-                ((*sptr).b_s_info.close_backing_store.unwrap())(cinfo, &mut (*sptr).b_s_info);
-            }
-            sptr = (*sptr).next;
-        }
-        (*mem).virt_sarray_list = std::ptr::null_mut();
-        bptr = (*mem).virt_barray_list;
-        while !bptr.is_null() {
-            if (*bptr).b_s_open != 0 {
-                /* there may be no backing store */
-                (*bptr).b_s_open = FALSE; /* prevent recursive close if error */
-                ((*bptr).b_s_info.close_backing_store.unwrap())(cinfo, &mut (*bptr).b_s_info);
-            }
-            bptr = (*bptr).next;
-        }
-        (*mem).virt_barray_list = std::ptr::null_mut();
     }
 
     /* Release large objects */
@@ -1000,7 +466,6 @@ unsafe extern "C" fn self_destruct(cinfo: j_common_ptr) {
 
 /// Memory manager initialization.
 /// When this is called, only the error manager pointer is valid in cinfo!
-#[no_mangle]
 pub unsafe extern "C" fn jinit_memory_mgr(cinfo: j_common_ptr) {
     let mem: my_mem_ptr;
     let mut max_to_use: c_long;
@@ -1044,11 +509,11 @@ pub unsafe extern "C" fn jinit_memory_mgr(cinfo: j_common_ptr) {
     (*mem).pub_.alloc_large = Some(alloc_large);
     (*mem).pub_.alloc_sarray = Some(alloc_sarray);
     (*mem).pub_.alloc_barray = Some(alloc_barray);
-    (*mem).pub_.request_virt_sarray = Some(request_virt_sarray);
-    (*mem).pub_.request_virt_barray = Some(request_virt_barray);
-    (*mem).pub_.realize_virt_arrays = Some(realize_virt_arrays);
-    (*mem).pub_.access_virt_sarray = Some(access_virt_sarray);
-    (*mem).pub_.access_virt_barray = Some(access_virt_barray);
+    (*mem).pub_.request_virt_sarray = None; /* no virtual arrays */
+    (*mem).pub_.request_virt_barray = None; /* no virtual arrays */
+    (*mem).pub_.realize_virt_arrays = None; /* no virtual arrays */
+    (*mem).pub_.access_virt_sarray = None; /* no virtual arrays */
+    (*mem).pub_.access_virt_barray = None; /* no virtual arrays */
     (*mem).pub_.free_pool = Some(free_pool);
     (*mem).pub_.self_destruct = Some(self_destruct);
 

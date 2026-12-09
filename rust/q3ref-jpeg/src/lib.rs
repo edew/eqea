@@ -197,7 +197,7 @@ extern "C" {
     // driver.c, against the port
     pub fn port_jt_save(p: *const jt_cparams, image: *const u8, r: *mut jt_cresult) -> c_int;
     /// the port's functions the port driver calls, in driver.c's JT_API order
-    pub static mut jt_port: [*const c_void; 14];
+    pub static mut jt_port: [*const c_void; 8];
     pub static jt_port_count: c_int;
 
     // layout.c
@@ -205,21 +205,15 @@ extern "C" {
 }
 
 /// The names of jt_port's entries, in order (driver.c's JT_API)
-pub const JT_PORT_NAMES: [&str; 14] = [
+pub const JT_PORT_NAMES: [&str; 8] = [
     "jpeg_std_error",
     "jpeg_create_compress",
     "jpeg_set_defaults",
     "jpeg_set_quality",
-    "jpeg_set_linear_quality",
-    "jpeg_set_colorspace",
-    "jpeg_simple_progression",
     "jpeg_suppress_tables",
     "jinit_compress_master",
     "jpeg_finish_compress",
     "jpeg_destroy_compress",
-    "jpeg_write_marker",
-    "jpeg_write_tables",
-    "jpeg_stdio_dest",
 ];
 
 /// The log since the last call (prints, errors, allocations)

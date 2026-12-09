@@ -10,7 +10,6 @@ use crate::*;
 
 /// jpeg_zigzag_order[i] is the zigzag-order position of the i'th element
 /// of a DCT block read in natural order (left to right, top to bottom).
-#[no_mangle]
 pub static jpeg_zigzag_order: [c_int; DCTSIZE2 as usize] = [
     0, 1, 5, 6, 14, 15, 27, 28, //
     2, 4, 7, 13, 16, 26, 29, 42, //
@@ -33,7 +32,6 @@ pub static jpeg_zigzag_order: [c_int; DCTSIZE2 as usize] = [
 /// to be stored in location 63 of the block, not somewhere random.
 /// The worst case would be a run-length of 15, which means we need 16
 /// fake entries.
-#[no_mangle]
 pub static jpeg_natural_order: [c_int; DCTSIZE2 as usize + 16] = [
     0, 1, 8, 16, 9, 2, 3, 10, //
     17, 24, 32, 25, 18, 11, 4, 5, //
@@ -53,24 +51,14 @@ pub static jpeg_natural_order: [c_int; DCTSIZE2 as usize + 16] = [
 
 /// Compute a/b rounded up to next integer, ie, ceil(a/b).
 /// Assumes a >= 0, b > 0
-#[no_mangle]
 pub unsafe extern "C" fn jdiv_round_up(a: c_long, b: c_long) -> c_long {
     (a + b - 1) / b
-}
-
-/// Compute a rounded up to next multiple of b, ie, ceil(a/b)*b.
-/// Assumes a >= 0, b > 0
-#[no_mangle]
-pub unsafe extern "C" fn jround_up(mut a: c_long, b: c_long) -> c_long {
-    a += b - 1;
-    a - (a % b)
 }
 
 /// Copy some rows of samples from one place to another.
 /// num_rows rows are copied from input_array[source_row++]
 /// to output_array[dest_row++]; these areas may overlap for duplication.
 /// The source and destination arrays must be at least as wide as num_cols.
-#[no_mangle]
 pub unsafe extern "C" fn jcopy_sample_rows(
     mut input_array: JSAMPARRAY,
     source_row: c_int,
@@ -98,19 +86,8 @@ pub unsafe extern "C" fn jcopy_sample_rows(
     }
 }
 
-/// Copy a row of coefficient blocks from one place to another.
-#[no_mangle]
-pub unsafe extern "C" fn jcopy_block_row(input_row: JBLOCKROW, output_row: JBLOCKROW, num_blocks: JDIMENSION) {
-    MEMCOPY(
-        output_row as *mut c_void,
-        input_row as *const c_void,
-        (num_blocks as usize) * (DCTSIZE2 as usize * SIZEOF::<JCOEF>()),
-    );
-}
-
 /// Zero out a chunk of FAR memory.
 /// This might be sample-array data, block-array data, or alloc_large data.
-#[no_mangle]
 pub unsafe extern "C" fn jzero_far(target: *mut c_void, bytestozero: usize) {
     MEMZERO(target, bytestozero);
 }

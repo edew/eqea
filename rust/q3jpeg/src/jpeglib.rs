@@ -68,7 +68,6 @@ pub const DSTATE_STOPPING: c_int = 210;
 pub const IFAST_SCALE_BITS: c_int = 2;
 pub const RANGE_MASK: c_int = 1023;
 pub const MAX_ALLOC_CHUNK: c_long = 1000000000;
-pub const TEMP_NAME_LENGTH: c_int = 64;
 pub type boolean = c_uchar;
 pub type JSAMPLE = c_uchar;
 pub type JCOEF = c_short;
@@ -617,34 +616,6 @@ pub type float_DCT_method_ptr = Option<unsafe extern "C" fn(data: *mut f32)>;
 pub type ISLOW_MULT_TYPE = c_int;
 pub type IFAST_MULT_TYPE = c_int;
 pub type FLOAT_MULT_TYPE = f32;
-pub type backing_store_ptr = *mut backing_store_struct;
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct backing_store_struct {
-    pub read_backing_store: Option<
-        unsafe extern "C" fn(
-            cinfo: j_common_ptr,
-            info: backing_store_ptr,
-            buffer_address: *mut c_void,
-            file_offset: c_long,
-            byte_count: c_long,
-        ),
-    >,
-    pub write_backing_store: Option<
-        unsafe extern "C" fn(
-            cinfo: j_common_ptr,
-            info: backing_store_ptr,
-            buffer_address: *mut c_void,
-            file_offset: c_long,
-            byte_count: c_long,
-        ),
-    >,
-    pub close_backing_store:
-        Option<unsafe extern "C" fn(cinfo: j_common_ptr, info: backing_store_ptr)>,
-    pub temp_file: *mut FILE,
-    pub temp_name: [c_char; 64],
-}
-pub type backing_store_info = backing_store_struct;
 
 /* jdct.h */
 pub type FAST_FLOAT = f32;
