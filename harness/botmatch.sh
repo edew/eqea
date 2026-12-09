@@ -75,10 +75,16 @@ done
 # by firing: keep the client firing all match. (A cfg, because '+' splits
 # the command line.) In a team match it also asks for the red team: a
 # command the server ignores once it is on red (and, at the intermission,
-# turns into chat).
+# turns into chat). It asks once per eight shots (560 frames, about 3 s
+# on Xvfb): sv_floodProtect drops a client command that comes within a
+# second of the one before and starts the second again, so asking once a
+# shot (70 frames, under 0.4 s) was dropped every time, and the client got
+# onto red only after a frame hitch of a second (an ASan build's, now and
+# then).
 mkdir -p "$O/client/$Q3H_GAME"
 cat >"$O/client/$Q3H_GAME/harness-fire.cfg" <<CFG
-set harness_fire "${TEAM}+attack; wait 10; -attack; wait 60; vstr harness_fire"
+set harness_shot "+attack; wait 10; -attack; wait 60"
+set harness_fire "${TEAM}vstr harness_shot; vstr harness_shot; vstr harness_shot; vstr harness_shot; vstr harness_shot; vstr harness_shot; vstr harness_shot; vstr harness_shot; vstr harness_fire"
 vstr harness_fire
 CFG
 q3h_client "$B"
