@@ -53,7 +53,9 @@ const SB_NAME_X: c_int = SB_SCORELINE_X + 22 * BIGCHAR_WIDTH; // width 15
 static mut localClient: qboolean = qfalse;
 
 unsafe fn clientinfo(n: c_int) -> *mut clientInfo_t {
-    (addr_of_mut!(cgs.clientinfo) as *mut clientInfo_t).offset(n as isize)
+    // wrapping: CG_BreathPuffs forms &cgs.clientinfo[65] for a corpse and
+    // never reads it (the C's pointer; .offset() past the array is UB in Rust)
+    (addr_of_mut!(cgs.clientinfo) as *mut clientInfo_t).wrapping_offset(n as isize)
 }
 
 unsafe fn CG_DrawClientScore(y: c_int, score: *mut score_t, color: *mut f32, fade: f32, largeFormat: qboolean) {

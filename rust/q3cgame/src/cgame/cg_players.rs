@@ -47,7 +47,9 @@ pub static mut cg_customSoundNames: [*mut c_char; MAX_CUSTOM_SOUNDS as usize] = 
 /// `&cgs.clientinfo[n]`, unchecked as in C
 #[inline(always)]
 unsafe fn clientinfo(n: c_int) -> *mut clientInfo_t {
-    (addr_of_mut!(cgs.clientinfo) as *mut clientInfo_t).offset(n as isize)
+    // wrapping: CG_BreathPuffs forms &cgs.clientinfo[65] for a corpse and
+    // never reads it (the C's pointer; .offset() past the array is UB in Rust)
+    (addr_of_mut!(cgs.clientinfo) as *mut clientInfo_t).wrapping_offset(n as isize)
 }
 
 /// `&cg_entities[n]`
