@@ -775,12 +775,6 @@ extern "C" {
     pub static mut r_lodCurveError: *mut cvar_t;
 }
 extern "C" {
-    pub static mut r_smp: *mut cvar_t;
-}
-extern "C" {
-    pub static mut r_showSmp: *mut cvar_t;
-}
-extern "C" {
     pub static mut r_skipBackEnd: *mut cvar_t;
 }
 extern "C" {
@@ -1373,16 +1367,7 @@ extern "C" {
     pub fn jpeg_create_compress(cinfo: j_compress_ptr);
 }
 extern "C" {
-    pub fn jpeg_create_decompress(cinfo: j_decompress_ptr);
-}
-extern "C" {
     pub fn jpeg_destroy_compress(cinfo: j_compress_ptr);
-}
-extern "C" {
-    pub fn jpeg_destroy_decompress(cinfo: j_decompress_ptr);
-}
-extern "C" {
-    pub fn jpeg_stdio_src(cinfo: j_decompress_ptr, infile: *mut ::std::ffi::c_uchar);
 }
 extern "C" {
     pub fn jpeg_set_defaults(cinfo: j_compress_ptr);
@@ -1399,27 +1384,4 @@ extern "C" {
 }
 extern "C" {
     pub fn jpeg_finish_compress(cinfo: j_compress_ptr);
-}
-extern "C" {
-    pub fn jpeg_write_raw_data(
-        cinfo: j_compress_ptr,
-        data: JSAMPIMAGE,
-        num_lines: JDIMENSION,
-    ) -> JDIMENSION;
-}
-extern "C" {
-    pub fn jpeg_read_header(cinfo: j_decompress_ptr, require_image: boolean) -> ::std::ffi::c_int;
-}
-extern "C" {
-    pub fn jpeg_start_decompress(cinfo: j_decompress_ptr) -> boolean;
-}
-extern "C" {
-    pub fn jpeg_read_scanlines(
-        cinfo: j_decompress_ptr,
-        scanlines: JSAMPARRAY,
-        max_lines: JDIMENSION,
-    ) -> JDIMENSION;
-}
-extern "C" {
-    pub fn jpeg_finish_decompress(cinfo: j_decompress_ptr) -> boolean;
 }

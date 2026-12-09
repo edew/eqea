@@ -36,7 +36,6 @@ pub const ERR_FATAL: c_int = 0;
 pub const ERR_DROP: c_int = 1;
 pub const ERR_SERVERDISCONNECT: c_int = 2;
 pub const ERR_DISCONNECT: c_int = 3;
-pub const ERR_NEED_CD: c_int = 4;
 
 pub const RAND_MAX: c_int = 0x7fffffff;
 pub const M_PI: f64 = std::f64::consts::PI;
