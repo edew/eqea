@@ -80,7 +80,7 @@ fields) so the C and the Rust can be compared.
 
 From `rust/`:
 
-    cargo build --release                  # every crate, into rust/target
+    cargo build --release                  # every crate but q3ref*, into rust/target
     cargo xtask dist x64-vk                # the game, laid out in build/x64-vk
     cargo xtask dist x64-vk-asan --asan    # AddressSanitizer
     cargo xtask dist x64-vk-debug --debug  # dev profile, Khronos validation on

@@ -55,7 +55,8 @@ Clone with the submodule, then build with cargo:
 
 In an existing clone, run `git submodule update --init` first.
 
-`cargo build --release` builds every crate (the executables are the bins
+`cargo build --release` builds every crate but the test oracles
+(`rust/q3ref*`, id's C; `--workspace` builds them too) (the executables are the bins
 of `q3client` and `q3server`, the game modules the cdylibs of `q3game`,
 `q3cgame`, `q3ui` and their `-mp` twins). `cargo xtask dist DIR` (the
 alias is in `rust/.cargo/config.toml`, the task in `rust/xtask`) builds the
