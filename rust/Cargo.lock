@@ -496,6 +496,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "q3jpeg-dec"
+version = "0.1.0"
+dependencies = [
+ "miniz_oxide",
+ "proptest",
+ "q3ref-jpeg",
+]
+
+[[package]]
 name = "q3null"
 version = "0.1.0"
 dependencies = [
