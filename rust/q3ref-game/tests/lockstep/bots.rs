@@ -16,6 +16,10 @@ extern "C" {
     fn q3rg_botimport_print(type_: c_int, fmt: *mut c_char, ...);
 }
 
+/// The botlib's own types for the import and export tables (the game
+/// module does not use them, so q3game has no copy).
+use lockstep_botlib::q3botlib::types as bl;
+
 pub const BOTLIB_API_VERSION: c_int = 2;
 pub const PRT_MESSAGE: c_int = 1;
 pub const PRT_WARNING: c_int = 2;
@@ -99,18 +103,18 @@ unsafe fn bsp_trace_from(b: *mut g::bsp_trace_s, t: &g::trace_t) {
 }
 
 /// BotImport_Trace: SV_Trace
-unsafe extern "C" fn bi_trace(bt: *mut g::bsp_trace_s, start: *mut f32, mins: *mut f32, maxs: *mut f32, end: *mut f32, passent: c_int, contentmask: c_int) {
+unsafe extern "C" fn bi_trace(bt: *mut bl::bsp_trace_t, start: *mut f32, mins: *mut f32, maxs: *mut f32, end: *mut f32, passent: c_int, contentmask: c_int) {
     let h = cur();
     h.counts.traces += 1;
     let t = h.sv_trace(start, mins, maxs, end, passent, contentmask, 0);
-    bsp_trace_from(bt, &t);
+    bsp_trace_from(bt as *mut g::bsp_trace_s, &t);
 }
 
 /// BotImport_EntityTrace: SV_ClipToEntity
-unsafe extern "C" fn bi_entity_trace(bt: *mut g::bsp_trace_s, start: *mut f32, mins: *mut f32, maxs: *mut f32, end: *mut f32, entnum: c_int, contentmask: c_int) {
+unsafe extern "C" fn bi_entity_trace(bt: *mut bl::bsp_trace_t, start: *mut f32, mins: *mut f32, maxs: *mut f32, end: *mut f32, entnum: c_int, contentmask: c_int) {
     let h = cur();
     let t = h.clip_to_entity(start, mins, maxs, end, entnum, contentmask, 0);
-    bsp_trace_from(bt, &t);
+    bsp_trace_from(bt as *mut g::bsp_trace_s, &t);
 }
 
 unsafe extern "C" fn bi_point_contents(p: *mut f32) -> c_int {
@@ -199,8 +203,8 @@ unsafe extern "C" fn bi_hunk_alloc(size: c_int) -> *mut c_void {
     p
 }
 
-unsafe extern "C" fn bi_fs_fopen_file(qpath: *const c_char, f: *mut c_int, mode: c_int) -> c_int {
-    qcommon::files::FS_FOpenFileByMode(qpath, f, mode)
+unsafe extern "C" fn bi_fs_fopen_file(qpath: *const c_char, f: *mut c_int, mode: bl::fsMode_t) -> c_int {
+    qcommon::files::FS_FOpenFileByMode(qpath, f, mode as c_int)
 }
 unsafe extern "C" fn bi_fs_read(buffer: *mut c_void, len: c_int, f: c_int) -> c_int {
     qcommon::files::FS_Read2(buffer, len, f)
@@ -271,7 +275,7 @@ impl Host {
         q3rg_botimport_set_print(bi_print);
         // sv_bot.c's debugpolygons: bot_maxdebugpolys (2) of them
         self.debug_polys = vec![false; 2];
-        let im = &mut *(&mut *self.botlib_import as *mut g::botlib_import_s);
+        let im = &mut *(&mut *self.botlib_import as *mut bl::botlib_import_s);
         im.Print = Some(q3rg_botimport_print);
         im.Trace = Some(bi_trace);
         im.EntityTrace = Some(bi_entity_trace);
@@ -298,7 +302,7 @@ impl Host {
         // GetBotLibAPI may print (through the import): make the host current
         let was = CURRENT;
         CURRENT = self as *mut Host;
-        self.botlib_export = get_api(BOTLIB_API_VERSION, im as *mut g::botlib_import_s as *mut c_void) as *mut g::botlib_export_s;
+        self.botlib_export = get_api(BOTLIB_API_VERSION, im as *mut bl::botlib_import_s as *mut c_void) as *mut bl::botlib_export_s;
         CURRENT = was;
         assert!(!self.botlib_export.is_null(), "GetBotLibAPI failed");
     }

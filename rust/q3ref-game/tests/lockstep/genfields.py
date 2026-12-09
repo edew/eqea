@@ -17,7 +17,6 @@ want = ["gentity_s", "entityState_s", "entityShared_t", "trajectory_t", "gclient
         "sharedEntity_t", "trace_t", "cplane_s", "vmCvar_t", "qtime_s", "gitem_s",
         # the bots: their state (ai_main.h) and what the botlib calls pass
         "bot_state_s", "bot_settings_s", "bot_goal_s", "bot_activategoal_s", "bot_waypoint_s",
-        "botlib_export_s", "aas_export_s", "ea_export_s", "ai_export_s", "botlib_import_s",
         "bot_entitystate_s", "bot_initmove_s", "bot_moveresult_s", "aas_entityinfo_s", "aas_areainfo_s",
         "bot_input_s", "bot_consolemessage_s", "bot_match_s", "bot_matchvariable_s", "weaponinfo_s",
         "projectileinfo_s", "pc_token_s", "aas_predictroute_s", "aas_clientmove_s", "aas_trace_s", "aas_altroutegoal_s",

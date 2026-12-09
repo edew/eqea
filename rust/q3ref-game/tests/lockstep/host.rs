@@ -554,8 +554,8 @@ pub struct Host {
     /// CM_LoadMap's checksum of the map (sv_mapChecksum)
     pub map_checksum: i32,
     /// this host's copy of the botlib (sv_bot.c's botlib_export)
-    pub botlib_export: *mut g::botlib_export_s,
-    pub botlib_import: Box<g::botlib_import_s>,
+    pub botlib_export: *mut bl::botlib_export_s,
+    pub botlib_import: Box<bl::botlib_import_s>,
     pub botlib_handle: *mut c_void,
     /// the botlib's zone memory (BotImport_GetMemory)
     pub zone: std::collections::HashSet<usize>,
