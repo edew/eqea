@@ -206,7 +206,7 @@ unsafe extern "C" fn bi_hunk_alloc(size: c_int) -> *mut c_void {
 }
 
 unsafe extern "C" fn bi_fs_fopen_file(qpath: *const c_char, f: *mut c_int, mode: bl::fsMode_t) -> c_int {
-    qcommon::files::FS_FOpenFileByMode(qpath, f, mode as c_int)
+    qcommon::files::FS_FOpenFileByMode(qpath, f, mode)
 }
 unsafe extern "C" fn bi_fs_read(buffer: *mut c_void, len: c_int, f: c_int) -> c_int {
     qcommon::files::FS_Read2(buffer, len, f)

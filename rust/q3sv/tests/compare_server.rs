@@ -2201,14 +2201,15 @@ fn bot_imports_directed() {
 }
 
 /// q3cl's cgame and ui system calls reach the botlib's PC_* functions
-/// through sv_bot.c's `botlib_export` by name: the table q3sv keeps for
-/// them goes to the server's botlib (here support.c's fake, which logs
-/// each call with its arguments).
+/// through the server (q3host's Server): q3sv's goes to the server's
+/// botlib (here support.c's fake, which logs each call with its
+/// arguments).
 #[test]
-fn client_botlib_table() {
+fn client_botlib_calls() {
+    use qcommon::host::Server;
     let _g = setup();
     unsafe {
-        let t = &*q3sv::sv_bot::client_botlib_export;
+        let t = &q3sv::host::SERVER;
         let def = cs("CLIENT 1");
         let file = cs("ui/menus.txt");
         let mut token: pc_token_t = zeroed();
@@ -2216,11 +2217,11 @@ fn client_botlib_table() {
         let mut line: c_int = 0;
         take_output();
         let r = [
-            t.PC_AddGlobalDefine.unwrap()(def.as_ptr() as *mut c_char),
-            t.PC_LoadSourceHandle.unwrap()(file.as_ptr()),
-            t.PC_FreeSourceHandle.unwrap()(3),
-            t.PC_ReadTokenHandle.unwrap()(4, &mut token),
-            t.PC_SourceFileAndLine.unwrap()(5, name.as_mut_ptr(), &mut line),
+            t.pc_add_global_define(def.as_ptr() as *mut c_char),
+            t.pc_load_source_handle(file.as_ptr()),
+            t.pc_free_source_handle(3),
+            t.pc_read_token_handle(4, &mut token),
+            t.pc_source_file_and_line(5, name.as_mut_ptr(), &mut line),
         ];
         let out = take_output();
         for (slot, args) in [

@@ -145,12 +145,6 @@ pub unsafe fn glConfig() -> *mut glconfig_t {
     renderer().glconfig()
 }
 
-extern "C" {
-    /// sv_bot.c's, resolved by name until the botlib boundary is a Rust
-    /// interface
-    pub static mut botlib_export: *mut botlib_export_t;
-}
-
 /// A C string literal as `*mut c_char`, for the C's `char *` parameters.
 #[macro_export]
 macro_rules! cs {

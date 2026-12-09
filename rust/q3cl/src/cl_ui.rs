@@ -771,7 +771,7 @@ pub unsafe extern "C" fn CL_UISystemCalls(args: *mut isize) -> isize {
             0
         }
 
-        UI_FS_FOPENFILE => FS_FOpenFileByMode(vms(1), out(2, INT) as _, a(3) as c_int) as isize,
+        UI_FS_FOPENFILE => FS_FOpenFileByMode(vms(1), out(2, INT) as _, a(3) as fsMode_t) as isize,
 
         UI_FS_READ => {
             FS_Read2(out(1, len(2)), a(2) as c_int, a(3) as fileHandle_t);
@@ -1039,10 +1039,10 @@ pub unsafe extern "C" fn CL_UISystemCalls(args: *mut isize) -> isize {
 
         UI_CEIL => FloatAsInt(ceil_as_gcc(vmf(1))) as isize,
 
-        UI_PC_ADD_GLOBAL_DEFINE => (*botlib_export).PC_AddGlobalDefine.unwrap()(vms(1)) as isize,
-        UI_PC_LOAD_SOURCE => (*botlib_export).PC_LoadSourceHandle.unwrap()(vms(1)) as isize,
-        UI_PC_FREE_SOURCE => (*botlib_export).PC_FreeSourceHandle.unwrap()(a(1) as c_int) as isize,
-        UI_PC_READ_TOKEN => (*botlib_export).PC_ReadTokenHandle.unwrap()(a(1) as c_int, out(2, size_of::<pc_token_t>()) as _) as isize,
+        UI_PC_ADD_GLOBAL_DEFINE => qcommon::host::server().pc_add_global_define(vms(1)) as isize,
+        UI_PC_LOAD_SOURCE => qcommon::host::server().pc_load_source_handle(vms(1)) as isize,
+        UI_PC_FREE_SOURCE => qcommon::host::server().pc_free_source_handle(a(1) as c_int) as isize,
+        UI_PC_READ_TOKEN => qcommon::host::server().pc_read_token_handle(a(1) as c_int, out(2, size_of::<pc_token_t>()) as _) as isize,
         UI_PC_SOURCE_FILE_AND_LINE => pc_source_file_and_line(args),
 
         UI_S_STOPBACKGROUNDTRACK => {
@@ -1123,7 +1123,7 @@ pub unsafe fn CL_InitUI() {
     } else {
         interpret = c_ftou(Cvar_VariableValue(c!("vm_ui")));
     }
-    uivm = VM_Create(c!("ui"), Some(CL_UISystemCalls), interpret as c_int);
+    uivm = VM_Create(c!("ui"), CL_UISystemCalls, interpret);
     if uivm.is_null() {
         Com_Error(ERR_FATAL as c_int, c!("VM_Create on UI failed"));
     }

@@ -335,7 +335,7 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) {
 
     // allocate the snapshot entities on the hunk
     svs.snapshotEntities =
-        Hunk_Alloc((size_of::<entityState_t>() as c_int).wrapping_mul(svs.numSnapshotEntities), h_high as c_int)
+        Hunk_Alloc((size_of::<entityState_t>() as c_int).wrapping_mul(svs.numSnapshotEntities), h_high)
             as *mut entityState_t;
     svs.nextSnapshotEntities = 0;
 

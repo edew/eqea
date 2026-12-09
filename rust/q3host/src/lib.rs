@@ -26,7 +26,7 @@ use std::ffi::{c_char, c_int, c_uint, c_void};
 use std::ptr::null_mut;
 use std::sync::atomic::{AtomicPtr, Ordering};
 
-use q3types::{fileHandle_t, glconfig_t, msg_t, netadr_t, refexport_t, refimport_t, sysEvent_t};
+use q3types::{fileHandle_t, glconfig_t, msg_t, netadr_t, pc_token_t, refexport_t, refimport_t, sysEvent_t};
 
 /// A native module's vmMain, `intptr_t vmMain(int command, ...)` (vm_t's
 /// entryPoint)
@@ -177,6 +177,19 @@ pub trait Server: Sync {
     unsafe fn game_command(&self) -> bool;
     /// BotDrawDebugPolygons (sv_bot.c), for CM_DrawDebugSurface
     unsafe fn bot_draw_debug_polygons(&self, draw_poly: DrawPoly, value: c_int);
+
+    // The server's botlib's script parser (botlib_export->PC_*), which the
+    // client's cgame and ui system calls use
+    /// PC_AddGlobalDefine
+    unsafe fn pc_add_global_define(&self, string: *mut c_char) -> c_int;
+    /// PC_LoadSourceHandle
+    unsafe fn pc_load_source_handle(&self, filename: *const c_char) -> c_int;
+    /// PC_FreeSourceHandle
+    unsafe fn pc_free_source_handle(&self, handle: c_int) -> c_int;
+    /// PC_ReadTokenHandle
+    unsafe fn pc_read_token_handle(&self, handle: c_int, pc_token: *mut pc_token_t) -> c_int;
+    /// PC_SourceFileAndLine
+    unsafe fn pc_source_file_and_line(&self, handle: c_int, filename: *mut c_char, line: *mut c_int) -> c_int;
 }
 
 /// The client's devices: input (sdl_input.c), the window's shutdown

@@ -46,7 +46,10 @@ use q3shared::libc::*;
 use q3shared::q_shared::{com_sprintf as Com_sprintf, va_ as va, Q_stricmp, Q_strncpyz};
 use crate::common::{Com_DPrintf, Com_Error, Com_Printf, CopyString, Z_Free, ERR_DROP, ERR_FATAL};
 use crate::cmd::{Cmd_AddCommand, Cmd_Argc, Cmd_Argv};
-use crate::sys::{cvar_t, unz_file_info, unz_global_info, unz_s};
+use crate::sys::{
+    cvar_t, fsMode_t, qboolean, qfalse, qtrue, unz_file_info, unz_global_info, unz_s, FS_APPEND, FS_APPEND_SYNC, FS_READ,
+    FS_WRITE,
+};
 use crate::unzip::*;
 
 type FileHandle = c_int;
@@ -70,10 +73,6 @@ const FS_UI_REF: c_int = 0x02;
 const FS_CGAME_REF: c_int = 0x04;
 const FS_QAGAME_REF: c_int = 0x08;
 
-const FS_READ: c_int = 0;
-const FS_WRITE: c_int = 1;
-const FS_APPEND: c_int = 2;
-const FS_APPEND_SYNC: c_int = 3;
 
 const FS_SEEK_CUR: c_int = 0;
 const FS_SEEK_END: c_int = 1;
@@ -424,14 +423,14 @@ unsafe fn FS_Remove(path: *const c_char) {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn FS_FileExists(file: *const c_char) -> c_int {
+pub unsafe extern "C" fn FS_FileExists(file: *const c_char) -> qboolean {
     let testpath = FS_BuildOSPath((*fs_homepath).string, fs_gamedir.as_ptr(), file);
     let f = fopen(testpath, c!("rb"));
     if !f.is_null() {
         fclose(f);
-        return 1;
+        return qtrue;
     }
-    0
+    qfalse
 }
 
 /// The OS path of a file under the home path, with no trailing slash.
@@ -2053,7 +2052,7 @@ pub unsafe extern "C" fn FS_ConditionalRestart(checksum_feed: c_int) -> c_int {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn FS_FOpenFileByMode(qpath: *const c_char, f: *mut FileHandle, mode: c_int) -> c_int {
+pub unsafe extern "C" fn FS_FOpenFileByMode(qpath: *const c_char, f: *mut FileHandle, mode: fsMode_t) -> c_int {
     let mut sync = 0;
     let r = match mode {
         FS_READ => FS_FOpenFileRead(qpath, f, 1),

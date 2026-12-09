@@ -610,7 +610,7 @@ impl Ctx {
                     },
                     || {
                         let mut h = 0;
-                        (FS_FOpenFileByMode(n.as_ptr(), &mut h, *mode), h)
+                        (FS_FOpenFileByMode(n.as_ptr(), &mut h, *mode as qcommon::sys::fsMode_t), h)
                     },
                 )?;
                 let zip = files::handle_for_tests(h)[0] != 0;
@@ -734,7 +734,7 @@ impl Ctx {
             }
             Op::FileExists(n) => {
                 let n = cs(n);
-                self.both("file exists", || ref_FS_FileExists(n.as_ptr()), || FS_FileExists(n.as_ptr()))?;
+                self.both("file exists", || ref_FS_FileExists(n.as_ptr()), || FS_FileExists(n.as_ptr()) as c_int)?;
             }
             Op::SvFileExists(n) => {
                 let n = cs(n);

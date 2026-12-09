@@ -389,7 +389,7 @@ pub unsafe extern "C" fn SV_GameSystemCalls(args: *mut isize) -> isize {
             0
         }
 
-        G_FS_FOPEN_FILE => FS_FOpenFileByMode(vms(1), out(2, INT) as _, a(3) as _) as isize,
+        G_FS_FOPEN_FILE => FS_FOpenFileByMode(vms(1), out(2, INT) as _, a(3) as fsMode_t) as isize,
         G_FS_READ => {
             FS_Read2(out(1, len(2)), a(2) as c_int, a(3) as _);
             0
@@ -1080,7 +1080,7 @@ pub(crate) unsafe fn SV_InitGameProgs() {
     }
 
     // load the dll or bytecode
-    gvm = VM_Create(c!("qagame"), Some(SV_GameSystemCalls), c_ftoi(Cvar_VariableValue(c!("vm_game"))));
+    gvm = VM_Create(c!("qagame"), SV_GameSystemCalls, c_ftoi(Cvar_VariableValue(c!("vm_game"))) as vmInterpret_t);
     if gvm.is_null() {
         Com_Error(ERR_FATAL as c_int, c!("VM_Create on game failed"));
     }

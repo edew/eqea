@@ -65,20 +65,14 @@
 #![allow(clippy::missing_safety_doc)]
 
 use std::cell::RefCell;
-use std::ffi::{c_char, c_int, c_void};
+use std::ffi::{c_char, c_int};
 use std::sync::{Arc, Mutex};
 
-use crate::common::{Com_Error, Com_Printf, ERR_DROP, ERR_FATAL};
+use crate::common::{Com_Error, Com_Printf, Hunk_Alloc, ERR_DROP, ERR_FATAL};
 use q3shared::c;
-use crate::sys::{vmHeader_t, vm_t};
+use crate::sys::{h_high as H_HIGH, vmHeader_t, vm_t};
+use crate::vm::{VM_Debug, VM_ValueToSymbol};
 
-extern "C" {
-    fn Hunk_Alloc(size: c_int, preference: c_int) -> *mut c_void;
-    fn VM_ValueToSymbol(vm: *mut vm_t, value: c_int) -> *const c_char;
-    fn VM_Debug(level: c_int);
-}
-
-const H_HIGH: c_int = 0;
 
 const OP_BREAK: c_int = 2;
 const OP_ENTER: c_int = 3;

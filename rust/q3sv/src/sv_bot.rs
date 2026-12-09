@@ -28,7 +28,7 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
 use std::ffi::{c_char, c_int, c_long, c_void, CStr};
-use std::ptr::{addr_of_mut, null_mut};
+use std::ptr::null_mut;
 
 use q3botlib::be_interface::BotImport;
 use q3shared::c;
@@ -270,7 +270,7 @@ pub(crate) unsafe fn BotImport_HunkAlloc(size: c_int) -> *mut c_void {
     if Hunk_CheckMark() != 0 {
         Com_Error(ERR_DROP as c_int, c!("SV_Bot_HunkAlloc: Alloc with marks already set\n"));
     }
-    Hunk_Alloc(size, h_high as c_int)
+    Hunk_Alloc(size, h_high)
 }
 
 pub(crate) unsafe fn BotImport_DebugPolygonCreate(color: c_int, numPoints: c_int, points: *mut vec3_t) -> c_int {
@@ -547,7 +547,7 @@ impl BotImport for SvBotImport {
 
     // file system access
     unsafe fn FS_FOpenFile(&self, qpath: *const c_char, file: *mut fileHandle_t, mode: fsMode_t) -> c_int {
-        FS_FOpenFileByMode(qpath, file, mode as _)
+        FS_FOpenFileByMode(qpath, file, mode)
     }
     unsafe fn FS_Read(&self, buffer: *mut c_void, len: c_int, f: fileHandle_t) -> c_int {
         FS_Read2(buffer, len, f)
@@ -595,50 +595,6 @@ pub(crate) unsafe fn SV_BotInitBotLib() {
         // assert(botlib_export); 	// bk001129 - somehow we end up with a zero import.
         std::process::abort();
     }
-    client_botlib_init();
-}
-
-/// sv_bot.c's `botlib_export` as the C table, for the client: q3cl's
-/// cgame and ui system calls reach the botlib's PC_* functions through it
-/// by name (q3cl's shared.rs). Only those slots are filled, over the
-/// server's botlib. Goes when q3cl calls the botlib by Rust path.
-#[export_name = "botlib_export"]
-pub static mut client_botlib_export: *mut botlib_export_t = null_mut();
-
-static mut CLIENT_BOTLIB_TABLE: botlib_export_t = unsafe { std::mem::zeroed() };
-
-/// The PC_* slots of `client_botlib_export`
-mod client_pc {
-    use super::*;
-    pub(super) unsafe extern "C" fn PC_AddGlobalDefine(string: *mut c_char) -> c_int {
-        botlib().PC_AddGlobalDefine(string)
-    }
-    pub(super) unsafe extern "C" fn PC_LoadSourceHandle(filename: *const c_char) -> c_int {
-        botlib().PC_LoadSourceHandle(filename)
-    }
-    pub(super) unsafe extern "C" fn PC_FreeSourceHandle(handle: c_int) -> c_int {
-        botlib().PC_FreeSourceHandle(handle)
-    }
-    pub(super) unsafe extern "C" fn PC_ReadTokenHandle(handle: c_int, pc_token: *mut pc_token_t) -> c_int {
-        botlib().PC_ReadTokenHandle(handle, pc_token)
-    }
-    pub(super) unsafe extern "C" fn PC_SourceFileAndLine(handle: c_int, filename: *mut c_char, line: *mut c_int) -> c_int {
-        botlib().PC_SourceFileAndLine(handle, filename, line)
-    }
-}
-
-unsafe fn client_botlib_init() {
-    if botlib_export.is_none() {
-        client_botlib_export = null_mut();
-        return;
-    }
-    let t = &mut *addr_of_mut!(CLIENT_BOTLIB_TABLE);
-    t.PC_AddGlobalDefine = Some(client_pc::PC_AddGlobalDefine);
-    t.PC_LoadSourceHandle = Some(client_pc::PC_LoadSourceHandle);
-    t.PC_FreeSourceHandle = Some(client_pc::PC_FreeSourceHandle);
-    t.PC_ReadTokenHandle = Some(client_pc::PC_ReadTokenHandle);
-    t.PC_SourceFileAndLine = Some(client_pc::PC_SourceFileAndLine);
-    client_botlib_export = t;
 }
 
 //

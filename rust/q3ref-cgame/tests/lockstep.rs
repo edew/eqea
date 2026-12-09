@@ -196,7 +196,7 @@ unsafe fn load_map(name: &[u8]) -> bool {
 // ------------------------------------------------------------ botlib
 
 unsafe extern "C" fn bi_fopen(qpath: *const c_char, f: *mut c_int, mode: c_int) -> c_int {
-    qcommon::files::FS_FOpenFileByMode(qpath, f, mode)
+    qcommon::files::FS_FOpenFileByMode(qpath, f, mode as qcommon::sys::fsMode_t)
 }
 unsafe extern "C" fn bi_read(buf: *mut c_void, len: c_int, f: c_int) -> c_int {
     qcommon::files::FS_Read2(buf, len, f)

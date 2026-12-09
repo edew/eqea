@@ -2333,16 +2333,6 @@ pub unsafe extern "C" fn CL_RefMalloc(size: c_int) -> *mut c_void {
     Z_TagMalloc(size, TAG_RENDERER as c_int)
 }
 
-/// Hunk_Alloc with the table's type (qcommon's takes the ha_pref as an int)
-unsafe extern "C" fn CL_RefHunkAlloc(size: c_int, preference: ha_pref) -> *mut c_void {
-    Hunk_Alloc(size, preference as c_int)
-}
-
-/// FS_FileExists with the table's type (qcommon's returns the qboolean as
-/// an int)
-unsafe extern "C" fn CL_RefFileExists(file: *const c_char) -> qboolean {
-    FS_FileExists(file) as qboolean
-}
 
 pub unsafe extern "C" fn CL_ScaledMilliseconds() -> c_int {
     c_ftoi(Sys_Milliseconds() as f32 * cv(com_timescale).value)
@@ -2375,7 +2365,7 @@ pub unsafe fn CL_InitRef() {
     ri.Milliseconds = Some(CL_ScaledMilliseconds);
     ri.Malloc = Some(CL_RefMalloc);
     ri.Free = Some(Z_Free);
-    ri.Hunk_Alloc = Some(CL_RefHunkAlloc);
+    ri.Hunk_Alloc = Some(Hunk_Alloc);
     ri.Hunk_AllocateTempMemory = Some(Hunk_AllocateTempMemory);
     ri.Hunk_FreeTempMemory = Some(Hunk_FreeTempMemory);
     ri.CM_DrawDebugSurface = Some(CM_DrawDebugSurface);
@@ -2385,7 +2375,7 @@ pub unsafe fn CL_InitRef() {
     ri.FS_FreeFileList = Some(FS_FreeFileList);
     ri.FS_ListFiles = Some(FS_ListFiles);
     ri.FS_FileIsInPAK = Some(FS_FileIsInPAK);
-    ri.FS_FileExists = Some(CL_RefFileExists);
+    ri.FS_FileExists = Some(FS_FileExists);
     ri.Cvar_Get = Some(Cvar_Get);
     ri.Cvar_Set = Some(Cvar_Set);
 

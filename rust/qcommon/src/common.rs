@@ -40,7 +40,7 @@ use crate::cvar::*;
 use crate::files::*;
 use crate::host::{self, client, platform, server};
 use crate::msg::MSG_Init;
-use crate::sys::{cvar_t, field_t, msg_t, netadr_t, qtime_t, sysEvent_t};
+use crate::sys::{cvar_t, field_t, h_dontcare, h_high, h_low, ha_pref, msg_t, netadr_t, qtime_t, sysEvent_t};
 
 type FileHandle = c_int;
 
@@ -66,10 +66,6 @@ pub const TAG_RENDERER: c_int = 3;
 pub const TAG_SMALL: c_int = 4;
 pub const TAG_STATIC: c_int = 5;
 
-// ha_pref, in the C's order: h_high, h_low, h_dontcare
-const H_HIGH: c_int = 0;
-const H_LOW: c_int = 1;
-const H_DONTCARE: c_int = 2;
 
 const SE_NONE: c_int = 0;
 const SE_KEY: c_int = 1;
@@ -1387,16 +1383,16 @@ unsafe fn hunk_swap_banks() {
 
 /// Allocate permanent (until the hunk is cleared) memory
 #[no_mangle]
-pub unsafe extern "C" fn Hunk_Alloc(mut size: c_int, preference: c_int) -> *mut c_void {
+pub unsafe extern "C" fn Hunk_Alloc(mut size: c_int, preference: ha_pref) -> *mut c_void {
     if s_hunkData.is_null() {
         Com_Error(ERR_FATAL, c!("Hunk_Alloc: Hunk memory system not initialized"));
     }
 
     // can't do preference if there is any temp allocated
-    if preference == H_DONTCARE || (*hunk_temp).temp != (*hunk_temp).permanent {
+    if preference == h_dontcare || (*hunk_temp).temp != (*hunk_temp).permanent {
         hunk_swap_banks();
-    } else if (preference == H_LOW && hunk_permanent != addr_of_mut!(hunk_low))
-        || (preference == H_HIGH && hunk_permanent != addr_of_mut!(hunk_high))
+    } else if (preference == h_low && hunk_permanent != addr_of_mut!(hunk_low))
+        || (preference == h_high && hunk_permanent != addr_of_mut!(hunk_high))
     {
         hunk_swap_banks();
     }

@@ -879,7 +879,7 @@ impl Host {
                 let mut h: c_int = 0;
                 let p = cstr(&path);
                 let fp: *mut c_int = if a(2) == 0 { null_mut() } else { &mut h };
-                let l = qcommon::files::FS_FOpenFileByMode(p.as_ptr() as *const c_char, fp, ai(3));
+                let l = qcommon::files::FS_FOpenFileByMode(p.as_ptr() as *const c_char, fp, ai(3) as qcommon::sys::fsMode_t);
                 if a(2) != 0 {
                     let local = if h != 0 {
                         self.fs_handles.push(h);

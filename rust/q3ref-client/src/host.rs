@@ -9,9 +9,10 @@
 use std::ffi::{c_char, c_int, c_void};
 
 use qcommon::host::{Client, Devices, DrawPoly, Host, Platform, Renderer, Server, SyscallFn, VmMainFn};
-use qcommon::sys::{glconfig_t, msg_t, netadr_t, refexport_t, refimport_t, sysEvent_t};
+use qcommon::sys::{botlib_export_t, glconfig_t, msg_t, netadr_t, pc_token_t, refexport_t, refimport_t, sysEvent_t};
 
 extern "C" {
+    static mut botlib_export: *mut botlib_export_t;
     fn Sys_Milliseconds() -> c_int;
     fn Sys_Print(msg: *const c_char);
     fn Sys_Error(error: *const c_char, ...) -> !;
@@ -173,6 +174,22 @@ impl Server for Shim {
     }
     unsafe fn bot_draw_debug_polygons(&self, _draw_poly: DrawPoly, _value: c_int) {
         unimplemented!("BotDrawDebugPolygons in q3cl's tests")
+    }
+    // shim.c's botlib stand-in, which the C oracle reaches by name
+    unsafe fn pc_add_global_define(&self, string: *mut c_char) -> c_int {
+        (*botlib_export).PC_AddGlobalDefine.unwrap()(string)
+    }
+    unsafe fn pc_load_source_handle(&self, filename: *const c_char) -> c_int {
+        (*botlib_export).PC_LoadSourceHandle.unwrap()(filename)
+    }
+    unsafe fn pc_free_source_handle(&self, handle: c_int) -> c_int {
+        (*botlib_export).PC_FreeSourceHandle.unwrap()(handle)
+    }
+    unsafe fn pc_read_token_handle(&self, handle: c_int, pc_token: *mut pc_token_t) -> c_int {
+        (*botlib_export).PC_ReadTokenHandle.unwrap()(handle, pc_token)
+    }
+    unsafe fn pc_source_file_and_line(&self, handle: c_int, filename: *mut c_char, line: *mut c_int) -> c_int {
+        (*botlib_export).PC_SourceFileAndLine.unwrap()(handle, filename, line)
     }
 }
 

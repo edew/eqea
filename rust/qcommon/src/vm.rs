@@ -32,7 +32,7 @@ use crate::common::{
 use crate::cvar::{Cvar_Get, Cvar_VariableValue};
 use crate::cmd::Cmd_AddCommand;
 use crate::files::{FS_FreeFile, FS_ReadFile};
-use crate::sys::{vmHeader_t, vmSymbol_s, vm_t};
+use crate::sys::{h_high, vmHeader_t, vmSymbol_s, vm_t};
 use crate::vm_interpreted::{VM_CallInterpreted, VM_PrepareInterpreter};
 
 type vmSymbol_t = vmSymbol_s;
@@ -41,18 +41,16 @@ const MAX_QPATH: usize = 64;
 const MAX_TOKEN_CHARS: usize = 1024;
 const VM_MAGIC: c_int = 0x12721444;
 const CVAR_ARCHIVE: c_int = 1;
-const h_high: c_int = 0;
 
-pub const VMI_NATIVE: c_int = 0;
-pub const VMI_BYTECODE: c_int = 1;
-pub const VMI_COMPILED: c_int = 2;
+pub use crate::sys::{vmInterpret_t, VMI_BYTECODE, VMI_COMPILED, VMI_NATIVE};
 
 /// The most arguments a syscall takes (including the call number) and the
 /// most vmMain takes (likewise).
 const MAX_VMSYSCALL_ARGS: usize = 16;
 const MAX_VMMAIN_ARGS: usize = 13;
 
-type SystemCalls = Option<unsafe extern "C" fn(*mut isize) -> isize>;
+/// A module's syscall handler (vm.c's `systemCalls`)
+pub type SystemCalls = unsafe extern "C" fn(*mut isize) -> isize;
 
 extern "C" {
     fn qsort(base: *mut c_void, n: usize, size: usize, cmp: unsafe extern "C" fn(*const c_void, *const c_void) -> c_int);
@@ -314,7 +312,7 @@ pub unsafe extern "C" fn VM_Restart(mut vm: *mut vm_t) -> *mut vm_t {
     // DLL's can't be restarted in place
     if !(*vm).dllHandle.is_null() {
         let mut name = [0 as c_char; MAX_QPATH];
-        let system_call = (*vm).systemCall;
+        let system_call = (*vm).systemCall.expect("VM_Restart: a vm without its syscalls");
         Q_strncpyz(name.as_mut_ptr(), (*vm).name.as_ptr(), MAX_QPATH as c_int);
 
         VM_Free(vm);
@@ -365,11 +363,11 @@ const STACK_SIZE: c_int = 0x20000;
 /// If image ends in .qvm it will be interpreted, otherwise it will attempt
 /// to load as a system dll
 #[no_mangle]
-pub unsafe extern "C" fn VM_Create(module: *const c_char, systemCalls: SystemCalls, mut interpret: c_int) -> *mut vm_t {
+pub unsafe extern "C" fn VM_Create(module: *const c_char, systemCalls: SystemCalls, mut interpret: vmInterpret_t) -> *mut vm_t {
     let mut filename = [0 as c_char; MAX_QPATH];
     let mut header: *mut vmHeader_t = null_mut();
 
-    if module.is_null() || *module == 0 || systemCalls.is_none() {
+    if module.is_null() || *module == 0 {
         Com_Error(ERR_FATAL, c!("VM_Create: bad parms"));
     }
 
@@ -398,7 +396,7 @@ pub unsafe extern "C" fn VM_Create(module: *const c_char, systemCalls: SystemCal
     let vm = table(i);
 
     Q_strncpyz((*vm).name.as_mut_ptr(), module, MAX_QPATH as c_int);
-    (*vm).systemCall = systemCalls;
+    (*vm).systemCall = Some(systemCalls);
 
     // never allow dll loading with a demo
     if interpret == VMI_NATIVE && Cvar_VariableValue(c!("fs_restrict")) != 0.0 {

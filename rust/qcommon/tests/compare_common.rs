@@ -468,7 +468,7 @@ unsafe fn hunk_bases() -> (*mut u8, *mut u8) {
     cref_Hunk_Clear();
     com::Hunk_Clear();
     let c = cref_Hunk_Alloc(32, H_LOW) as *mut u8;
-    let r = com::Hunk_Alloc(32, H_LOW) as *mut u8;
+    let r = com::Hunk_Alloc(32, H_LOW as qcommon::sys::ha_pref) as *mut u8;
     cref_Hunk_Clear();
     com::Hunk_Clear();
     (c, r)
@@ -500,7 +500,7 @@ proptest! {
                         let _ = take_output();
                         let c = cref_Hunk_Alloc(*size, *pref) as *mut u8;
                         let oc = take_output();
-                        let r = com::Hunk_Alloc(*size, *pref) as *mut u8;
+                        let r = com::Hunk_Alloc(*size, *pref as qcommon::sys::ha_pref) as *mut u8;
                         let or = take_output();
                         same!(format!("{what} output"), lossy(&oc), lossy(&or));
                         same!(format!("{what} offset"), c.offset_from(cb), r.offset_from(rb));
@@ -1381,7 +1381,7 @@ proptest! {
                         // three is all vmTable has (a fourth is ERR_FATAL)
                         let c = cref_VM_Create(name.as_ptr() as *const c_char, Some(syscall), *interp) as *mut vm_t;
                         let oc = take_output();
-                        let r = vm::VM_Create(name.as_ptr() as *const c_char, Some(syscall), *interp);
+                        let r = vm::VM_Create(name.as_ptr() as *const c_char, syscall, *interp as vm::vmInterpret_t);
                         let or = take_output();
                         same!(format!("{what} output"), fix_loaded(&oc, code_lens[*m]), lossy(&or));
                         same!(format!("{what} created"), c.is_null(), r.is_null());

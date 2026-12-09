@@ -78,7 +78,7 @@ pub const CAPSULE_MODEL_HANDLE: c_int = 254;
 pub const SURFACE_CLIP_EPSILON: f64 = 0.125;
 pub const CONTENTS_BODY: c_int = 0x2000000;
 /// ha_pref h_high
-pub const H_HIGH: c_int = 0;
+pub use crate::sys::h_high as H_HIGH;
 
 pub use crate::host::DrawPoly;
 

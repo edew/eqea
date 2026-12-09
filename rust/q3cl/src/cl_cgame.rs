@@ -497,7 +497,7 @@ pub fn ceil_as_gcc(x: f32) -> f32 {
 /// against the segment and copied in; a native module gets the call as it
 /// was.
 pub(crate) unsafe fn pc_source_file_and_line(args: *mut isize) -> isize {
-    let f = (*botlib_export).PC_SourceFileAndLine.unwrap();
+    let f = |h, n, l| qcommon::host::server().pc_source_file_and_line(h, n, l);
     if VM_ArgRoom(args, 2).is_none() {
         return f(*args.add(1) as c_int, VM_ArgPtr(*args.add(2)) as _, VM_ArgPtr(*args.add(3)) as _) as isize;
     }
@@ -571,7 +571,7 @@ pub unsafe extern "C" fn CL_CgameSystemCalls(args: *mut isize) -> isize {
             Cmd_ArgsBuffer(vma(1) as _, cnt(1, 2, 1));
             0
         }
-        CG_FS_FOPENFILE => FS_FOpenFileByMode(vms(1), out(2, INT) as _, a(3) as c_int) as isize,
+        CG_FS_FOPENFILE => FS_FOpenFileByMode(vms(1), out(2, INT) as _, a(3) as fsMode_t) as isize,
         CG_FS_READ => {
             FS_Read2(out(1, len(2)), a(2) as c_int, a(3) as fileHandle_t);
             0
@@ -851,10 +851,10 @@ pub unsafe extern "C" fn CL_CgameSystemCalls(args: *mut isize) -> isize {
         CG_CEIL => FloatAsInt(ceil_as_gcc(vmf(1))) as isize,
         CG_ACOS => FloatAsInt(Q_acos(vmf(1))) as isize,
 
-        CG_PC_ADD_GLOBAL_DEFINE => (*botlib_export).PC_AddGlobalDefine.unwrap()(vms(1)) as isize,
-        CG_PC_LOAD_SOURCE => (*botlib_export).PC_LoadSourceHandle.unwrap()(vms(1)) as isize,
-        CG_PC_FREE_SOURCE => (*botlib_export).PC_FreeSourceHandle.unwrap()(a(1) as c_int) as isize,
-        CG_PC_READ_TOKEN => (*botlib_export).PC_ReadTokenHandle.unwrap()(a(1) as c_int, out(2, size_of::<pc_token_t>()) as _) as isize,
+        CG_PC_ADD_GLOBAL_DEFINE => qcommon::host::server().pc_add_global_define(vms(1)) as isize,
+        CG_PC_LOAD_SOURCE => qcommon::host::server().pc_load_source_handle(vms(1)) as isize,
+        CG_PC_FREE_SOURCE => qcommon::host::server().pc_free_source_handle(a(1) as c_int) as isize,
+        CG_PC_READ_TOKEN => qcommon::host::server().pc_read_token_handle(a(1) as c_int, out(2, size_of::<pc_token_t>()) as _) as isize,
         CG_PC_SOURCE_FILE_AND_LINE => pc_source_file_and_line(args),
 
         CG_S_STOPBACKGROUNDTRACK => {
@@ -943,7 +943,7 @@ pub unsafe fn CL_InitCGame() {
     } else {
         interpret = c_ftou(Cvar_VariableValue(c!("vm_cgame")));
     }
-    cgvm = VM_Create(c!("cgame"), Some(CL_CgameSystemCalls), interpret as c_int);
+    cgvm = VM_Create(c!("cgame"), CL_CgameSystemCalls, interpret);
     if cgvm.is_null() {
         Com_Error(ERR_DROP as c_int, c!("VM_Create on cgame failed"));
     }

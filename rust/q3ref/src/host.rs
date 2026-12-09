@@ -242,6 +242,21 @@ impl Server for TestHost {
     unsafe fn bot_draw_debug_polygons(&self, draw_poly: DrawPoly, value: c_int) {
         BotDrawDebugPolygons(draw_poly, value)
     }
+    unsafe fn pc_add_global_define(&self, _string: *mut c_char) -> c_int {
+        unimplemented!("in qcommon's tests: PC_AddGlobalDefine")
+    }
+    unsafe fn pc_load_source_handle(&self, _filename: *const c_char) -> c_int {
+        unimplemented!("in qcommon's tests: PC_LoadSourceHandle")
+    }
+    unsafe fn pc_free_source_handle(&self, _handle: c_int) -> c_int {
+        unimplemented!("in qcommon's tests: PC_FreeSourceHandle")
+    }
+    unsafe fn pc_read_token_handle(&self, _handle: c_int, _pc_token: *mut q3types::pc_token_t) -> c_int {
+        unimplemented!("in qcommon's tests: PC_ReadTokenHandle")
+    }
+    unsafe fn pc_source_file_and_line(&self, _handle: c_int, _filename: *mut c_char, _line: *mut c_int) -> c_int {
+        unimplemented!("in qcommon's tests: PC_SourceFileAndLine")
+    }
 }
 
 impl Devices for TestHost {

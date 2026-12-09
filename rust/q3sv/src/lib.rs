@@ -1,8 +1,7 @@
 //! Quake III Arena's server (code/server), ported from C one file per
-//! module, under the C's names. What the engine calls by name (qcommon's and
-//! q3cl's link-time declarations: `SV_Init`, `SV_Frame`, `SV_PacketEvent`,
-//! `SV_Shutdown`, `SV_ShutdownGameProgs`, `SV_GameCommand`,
-//! `BotDrawDebugPolygons`, and q3cl's `botlib_export`) is `#[no_mangle]`;
+//! module, under the C's names. The engine (qcommon, the client) calls the
+//! server through q3host's Server, which [`host`] implements (including the
+//! botlib's PC_* parser calls the client's cgame and ui make);
 //! functions the engine or the VM hold as C function pointers (commands,
 //! the game's system calls) are `extern "C"`; the rest is Rust. The botlib
 //! is q3botlib's Rust interface: sv_bot.rs implements its imports. Items

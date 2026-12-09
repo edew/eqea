@@ -186,6 +186,21 @@ impl q3host::Server for TestHost {
     unsafe fn bot_draw_debug_polygons(&self, _draw_poly: q3host::DrawPoly, _value: c_int) {
         unreachable!("not called by the platform layer: bot_draw_debug_polygons")
     }
+    unsafe fn pc_add_global_define(&self, _string: *mut c_char) -> c_int {
+        unreachable!("not called by the platform layer: PC_AddGlobalDefine")
+    }
+    unsafe fn pc_load_source_handle(&self, _filename: *const c_char) -> c_int {
+        unreachable!("not called by the platform layer: PC_LoadSourceHandle")
+    }
+    unsafe fn pc_free_source_handle(&self, _handle: c_int) -> c_int {
+        unreachable!("not called by the platform layer: PC_FreeSourceHandle")
+    }
+    unsafe fn pc_read_token_handle(&self, _handle: c_int, _pc_token: *mut q3types::pc_token_t) -> c_int {
+        unreachable!("not called by the platform layer: PC_ReadTokenHandle")
+    }
+    unsafe fn pc_source_file_and_line(&self, _handle: c_int, _filename: *mut c_char, _line: *mut c_int) -> c_int {
+        unreachable!("not called by the platform layer: PC_SourceFileAndLine")
+    }
 }
 
 impl q3host::Devices for TestHost {
