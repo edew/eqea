@@ -609,6 +609,10 @@ pub unsafe extern "C" fn SV_SendClientGameState(client: *mut client_t) {
     // gamestate message was not just sent, forcing a retransmit
     (*client).gamestateMessageNum = (*client).netchan.outgoingSequence;
 
+    // zeroed for each gamestate: a message ending on a byte boundary sends
+    // one byte nothing wrote (MSG_WriteBits' cursize is (bit >> 3) + 1),
+    // which in the C was whatever the stack held (q3ref-server ub-patch 03)
+    std::ptr::write_bytes(std::ptr::addr_of_mut!(gamestate_msgBuffer), 0, 1);
     MSG_Init(&mut msg, std::ptr::addr_of_mut!(gamestate_msgBuffer) as *mut u8, MAX_MSGLEN);
 
     // NOTE, MRE: all server->client messages now acknowledge
