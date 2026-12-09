@@ -112,7 +112,6 @@ macro_rules! vm_cvars {
     ($($(#[$m:meta])* $name:ident),* $(,)?) => {
         $(
             $(#[$m])*
-            #[no_mangle]
             pub static mut $name: vmCvar_t = unsafe { std::mem::zeroed() };
         )*
     };
@@ -206,13 +205,13 @@ vm_cvars! {
     cg_teamChatsOnly,
     cg_noVoiceChats,
     cg_noVoiceText,
+    #[cfg(missionpack)]
     cg_hudFiles,
     cg_scorePlum,
     cg_smoothClients,
     pmove_fixed,
     //vmCvar_t	cg_pmove_fixed;
     pmove_msec,
-    cg_pmove_msec,
     cg_cameraMode,
     cg_cameraOrbit,
     cg_cameraOrbitDelay,
@@ -357,7 +356,6 @@ static mut cvarTable: [cvarTable_t; CVAR_TABLE_SIZE] = [
 ];
 
 /// CG_RegisterCvars
-#[no_mangle]
 pub unsafe extern "C" fn CG_RegisterCvars() {
     let mut var = [0 as c_char; MAX_TOKEN_CHARS as usize];
 
@@ -390,7 +388,6 @@ unsafe fn CG_ForceModelChange() {
 }
 
 /// CG_UpdateCvars
-#[no_mangle]
 pub unsafe extern "C" fn CG_UpdateCvars() {
     for cv in cvarTable.iter() {
         trap_Cvar_Update(cv.vmCvar);
@@ -419,7 +416,6 @@ pub unsafe extern "C" fn CG_UpdateCvars() {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_CrosshairPlayer() -> c_int {
     if cg.time > cg.crosshairClientTime.wrapping_add(1000) {
         return -1;
@@ -427,7 +423,6 @@ pub unsafe extern "C" fn CG_CrosshairPlayer() -> c_int {
     cg.crosshairClientNum
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_LastAttacker() -> c_int {
     if cg.attackerTime == 0 {
         return -1;
@@ -479,7 +474,6 @@ mod def {
 }
 
 /// CG_Argv
-#[no_mangle]
 pub unsafe extern "C" fn CG_Argv(arg: c_int) -> *const c_char {
     // named as the C's static, which the lockstep sees passed to trap_Argv
     static mut buffer: [c_char; MAX_STRING_CHARS as usize] = [0; MAX_STRING_CHARS as usize];
@@ -1101,7 +1095,6 @@ unsafe fn CG_RegisterGraphics() {
 }
 
 /// CG_BuildSpectatorString
-#[no_mangle]
 pub unsafe extern "C" fn CG_BuildSpectatorString() {
     cg.spectatorList[0] = 0;
     for i in 0..MAX_CLIENTS as usize {
@@ -1143,7 +1136,6 @@ unsafe fn CG_RegisterClients() {
 //===========================================================================
 
 /// CG_ConfigString
-#[no_mangle]
 pub unsafe extern "C" fn CG_ConfigString(index: c_int) -> *const c_char {
     if index < 0 || index >= MAX_CONFIGSTRINGS as c_int {
         CG_Error(c!("CG_ConfigString: bad index: %i"), index);
@@ -1155,7 +1147,6 @@ pub unsafe extern "C" fn CG_ConfigString(index: c_int) -> *const c_char {
 //==================================================================
 
 /// CG_StartMusic
-#[no_mangle]
 pub unsafe extern "C" fn CG_StartMusic() {
     let mut parm1 = [0 as c_char; MAX_QPATH as usize];
     let mut parm2 = [0 as c_char; MAX_QPATH as usize];
@@ -1175,42 +1166,11 @@ pub use mp::*;
 mod mp {
     use super::*;
 
-    static mut CG_GetMenuBuffer_buf: [c_char; MAX_MENUFILE as usize] = [0; MAX_MENUFILE as usize];
-
-    #[no_mangle]
-    pub unsafe extern "C" fn CG_GetMenuBuffer(filename: *const c_char) -> *mut c_char {
-        let mut f: fileHandle_t = 0;
-        let buf = addr_of_mut!(CG_GetMenuBuffer_buf) as *mut c_char;
-
-        let len = trap_FS_FOpenFile(filename, &mut f, FS_READ);
-        if f == 0 {
-            trap_Print(va(c!("^1menu file not found: %s, using default\n"), filename));
-            return null_mut();
-        }
-        if len >= MAX_MENUFILE as c_int {
-            trap_Print(va(
-                c!("^1menu file too large: %s is %i, max allowed is %i"),
-                filename,
-                len,
-                MAX_MENUFILE as c_int,
-            ));
-            trap_FS_FCloseFile(f);
-            return null_mut();
-        }
-
-        trap_FS_Read(buf as *mut c_void, len, f);
-        *buf.offset(len as isize) = 0;
-        trap_FS_FCloseFile(f);
-
-        buf
-    }
-
     //
     // ==============================
     // new hud stuff ( mission pack )
     // ==============================
     //
-    #[no_mangle]
     pub unsafe extern "C" fn CG_Asset_Parse(handle: c_int) -> qboolean {
         let mut token: pc_token_t = std::mem::zeroed();
         let mut tempStr: *const c_char = null();
@@ -1360,7 +1320,6 @@ mod mp {
         }
     }
 
-    #[no_mangle]
     pub unsafe extern "C" fn CG_ParseMenu(menuFile: *const c_char) {
         let mut token: pc_token_t = std::mem::zeroed();
 
@@ -1407,7 +1366,6 @@ mod mp {
         trap_PC_FreeSource(handle);
     }
 
-    #[no_mangle]
     pub unsafe extern "C" fn CG_Load_Menu(p: *mut *mut c_char) -> qboolean {
         let mut token = COM_ParseExt(p, qtrue as c_int);
 
@@ -1432,7 +1390,6 @@ mod mp {
 
     static mut CG_LoadMenus_buf: [c_char; MAX_MENUDEFFILE as usize] = [0; MAX_MENUDEFFILE as usize];
 
-    #[no_mangle]
     pub unsafe extern "C" fn CG_LoadMenus(menuFile: *const c_char) {
         let mut f: fileHandle_t = 0;
         let buf = addr_of_mut!(CG_LoadMenus_buf) as *mut c_char;
@@ -1533,7 +1490,6 @@ mod mp {
         count
     }
 
-    #[no_mangle]
     pub unsafe extern "C" fn CG_SetScoreSelection(p: *mut c_void) {
         let menu = p as *mut menuDef_t;
         let ps = addr_of_mut!((*cg.snap).ps);
@@ -1697,7 +1653,6 @@ mod mp {
         atof(buff.as_ptr()) as f32
     }
 
-    #[no_mangle]
     pub unsafe extern "C" fn CG_Text_PaintWithCursor(
         x: f32,
         y: f32,
@@ -1741,7 +1696,6 @@ mod mp {
     }
 
     /// CG_LoadHudMenu
-    #[no_mangle]
     pub unsafe extern "C" fn CG_LoadHudMenu() {
         let mut buff = [0 as c_char; 1024];
 
@@ -1809,7 +1763,6 @@ mod mp {
     }
 
     /// CG_AssetCache
-    #[no_mangle]
     pub unsafe extern "C" fn CG_AssetCache() {
         //if (Assets.textFont == NULL) {
         //  trap_R_RegisterFont("fonts/arial.ttf", 72, &Assets.textFont);
@@ -1838,7 +1791,6 @@ mod mp {
 
 /// CG_Init: called after every level change or subsystem restart. Will
 /// perform callbacks to make the loading info screen update.
-#[no_mangle]
 pub unsafe extern "C" fn CG_Init(serverMessageNum: c_int, serverCommandSequence: c_int, clientNum: c_int) {
     // not in id's C: the QVM's rand() seed is 0 whenever the engine loads
     // it; a native module may stay loaded, so start the sequence again
@@ -1947,7 +1899,6 @@ pub unsafe extern "C" fn CG_Init(serverMessageNum: c_int, serverCommandSequence:
 }
 
 /// CG_Shutdown: called before every level change or subsystem restart
-#[no_mangle]
 pub unsafe extern "C" fn CG_Shutdown() {
     // some mods may need to do cleanup work here,
     // like closing files or archiving session data
@@ -1958,13 +1909,10 @@ pub unsafe extern "C" fn CG_Shutdown() {
 //       1 - team menu
 //       2 - hud editor
 #[cfg(not(missionpack))]
-#[no_mangle]
 pub unsafe extern "C" fn CG_EventHandling(_type_: c_int) {}
 
 #[cfg(not(missionpack))]
-#[no_mangle]
 pub unsafe extern "C" fn CG_KeyEvent(_key: c_int, _down: qboolean) {}
 
 #[cfg(not(missionpack))]
-#[no_mangle]
 pub unsafe extern "C" fn CG_MouseEvent(_x: c_int, _y: c_int) {}

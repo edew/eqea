@@ -49,35 +49,8 @@ mod variadics {
 #[no_mangle]
 pub static mut newUI: qboolean = qfalse;
 
-/*
-=================
-UI_ClampCvar
-=================
-*/
-#[no_mangle]
-pub unsafe extern "C" fn UI_ClampCvar(min: f32, max: f32, value: f32) -> f32 {
-    if value < min {
-        return min;
-    }
-    if value > max {
-        return max;
-    }
-    value
-}
-
-/*
-=================
-UI_StartDemoLoop
-=================
-*/
-#[no_mangle]
-pub unsafe extern "C" fn UI_StartDemoLoop() {
-    trap_Cmd_ExecuteText(EXEC_APPEND, c!("d1\n"));
-}
-
 // NeedCDAction, NeedCDKeyAction: #ifndef MISSIONPACK
 
-#[no_mangle]
 pub unsafe extern "C" fn UI_Argv(arg: c_int) -> *mut c_char {
     static mut buffer: [c_char; MAX_STRING_CHARS as usize] = [0; MAX_STRING_CHARS as usize];
 
@@ -86,7 +59,6 @@ pub unsafe extern "C" fn UI_Argv(arg: c_int) -> *mut c_char {
     buffer.as_mut_ptr()
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn UI_Cvar_VariableString(var_name: *const c_char) -> *mut c_char {
     static mut buffer: [c_char; MAX_STRING_CHARS as usize] = [0; MAX_STRING_CHARS as usize];
 
@@ -95,7 +67,6 @@ pub unsafe extern "C" fn UI_Cvar_VariableString(var_name: *const c_char) -> *mut
     buffer.as_mut_ptr()
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn UI_SetBestScores(newInfo: *mut postGameInfo_t, postGame: qboolean) {
     let n = &*newInfo;
     trap_Cvar_Set(c!("ui_scoreAccuracy"), va(c!("%i%%"), n.accuracy));
@@ -132,7 +103,6 @@ pub unsafe extern "C" fn UI_SetBestScores(newInfo: *mut postGameInfo_t, postGame
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn UI_LoadBestScores(map: *const c_char, game: c_int) {
     let mut fileName = [0 as c_char; MAX_QPATH as usize];
     let mut f: fileHandle_t = 0;
@@ -169,7 +139,6 @@ pub unsafe extern "C" fn UI_LoadBestScores(map: *const c_char, game: c_int) {
 UI_ClearScores
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_ClearScores() {
     let mut gameList = [0 as c_char; 4096];
     let mut gameFile: *mut c_char;
@@ -326,7 +295,6 @@ unsafe fn UI_CalcPostGameStats() {
 UI_ConsoleCommand
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_ConsoleCommand(realTime: c_int) -> qboolean {
     let cmd: *mut c_char;
 
@@ -387,21 +355,12 @@ pub unsafe extern "C" fn UI_ConsoleCommand(realTime: c_int) -> qboolean {
 }
 
 /*
-=================
-UI_Shutdown
-=================
-*/
-#[no_mangle]
-pub unsafe extern "C" fn UI_Shutdown() {}
-
-/*
 ================
 UI_AdjustFrom640
 
 Adjusted for resolution and screen aspect ratio
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_AdjustFrom640(x: *mut f32, y: *mut f32, w: *mut f32, h: *mut f32) {
     // expect valid pointers
     // (#if 0: the scale and bias of q3_ui)
@@ -412,16 +371,6 @@ pub unsafe extern "C" fn UI_AdjustFrom640(x: *mut f32, y: *mut f32, w: *mut f32,
     *h *= uiInfo.uiDC.yscale;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn UI_DrawNamedPic(mut x: f32, mut y: f32, mut width: f32, mut height: f32, picname: *const c_char) {
-    let hShader: qhandle_t;
-
-    hShader = trap_R_RegisterShaderNoMip(picname);
-    UI_AdjustFrom640(&mut x, &mut y, &mut width, &mut height);
-    trap_R_DrawStretchPic(x, y, width, height, 0.0, 0.0, 1.0, 1.0, hShader);
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn UI_DrawHandlePic(mut x: f32, mut y: f32, mut w: f32, mut h: f32, hShader: qhandle_t) {
     let s0: f32;
     let s1: f32;
@@ -459,7 +408,6 @@ UI_FillRect
 Coordinates are 640*480 virtual values
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_FillRect(mut x: f32, mut y: f32, mut width: f32, mut height: f32, color: *const f32) {
     trap_R_SetColor(color);
 
@@ -469,74 +417,6 @@ pub unsafe extern "C" fn UI_FillRect(mut x: f32, mut y: f32, mut width: f32, mut
     trap_R_SetColor(null());
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn UI_DrawSides(mut x: f32, mut y: f32, mut w: f32, mut h: f32) {
-    UI_AdjustFrom640(&mut x, &mut y, &mut w, &mut h);
-    trap_R_DrawStretchPic(x, y, 1.0, h, 0.0, 0.0, 0.0, 0.0, uiInfo.uiDC.whiteShader);
-    trap_R_DrawStretchPic(x + w - 1.0, y, 1.0, h, 0.0, 0.0, 0.0, 0.0, uiInfo.uiDC.whiteShader);
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn UI_DrawTopBottom(mut x: f32, mut y: f32, mut w: f32, mut h: f32) {
-    UI_AdjustFrom640(&mut x, &mut y, &mut w, &mut h);
-    trap_R_DrawStretchPic(x, y, w, 1.0, 0.0, 0.0, 0.0, 0.0, uiInfo.uiDC.whiteShader);
-    trap_R_DrawStretchPic(x, y + h - 1.0, w, 1.0, 0.0, 0.0, 0.0, 0.0, uiInfo.uiDC.whiteShader);
-}
-
-/*
-================
-UI_DrawRect
-
-Coordinates are 640*480 virtual values
-=================
-*/
-#[no_mangle]
-pub unsafe extern "C" fn UI_DrawRect(x: f32, y: f32, width: f32, height: f32, color: *const f32) {
-    trap_R_SetColor(color);
-
-    UI_DrawTopBottom(x, y, width, height);
-    UI_DrawSides(x, y, width, height);
-
-    trap_R_SetColor(null());
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn UI_SetColor(rgba: *const f32) {
     trap_R_SetColor(rgba);
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn UI_UpdateScreen() {
-    trap_UpdateScreen();
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn UI_DrawTextBox(x: c_int, y: c_int, width: c_int, lines: c_int) {
-    UI_FillRect(
-        x.wrapping_add(BIGCHAR_WIDTH / 2) as f32,
-        y.wrapping_add(BIGCHAR_HEIGHT / 2) as f32,
-        width.wrapping_add(1).wrapping_mul(BIGCHAR_WIDTH) as f32,
-        lines.wrapping_add(1).wrapping_mul(BIGCHAR_HEIGHT) as f32,
-        colorBlack.as_ptr(),
-    );
-    UI_DrawRect(
-        x.wrapping_add(BIGCHAR_WIDTH / 2) as f32,
-        y.wrapping_add(BIGCHAR_HEIGHT / 2) as f32,
-        width.wrapping_add(1).wrapping_mul(BIGCHAR_WIDTH) as f32,
-        lines.wrapping_add(1).wrapping_mul(BIGCHAR_HEIGHT) as f32,
-        colorWhite.as_ptr(),
-    );
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn UI_CursorInRect(x: c_int, y: c_int, width: c_int, height: c_int) -> qboolean {
-    if uiInfo.uiDC.cursorx < x
-        || uiInfo.uiDC.cursory < y
-        || uiInfo.uiDC.cursorx > x.wrapping_add(width)
-        || uiInfo.uiDC.cursory > y.wrapping_add(height)
-    {
-        return qfalse;
-    }
-
-    qtrue
 }

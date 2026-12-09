@@ -127,7 +127,6 @@ unsafe extern "C" fn UI_SPSkillMenu_Key(key: c_int) -> sfxHandle_t {
 UI_SPSkillMenu_Cache
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_SPSkillMenu_Cache() {
     trap_R_RegisterShaderNoMip(ART_FRAME);
     trap_R_RegisterShaderNoMip(ART_BACK);
@@ -241,7 +240,6 @@ unsafe fn UI_SPSkillMenu_Init() {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn UI_SPSkillMenu(arenaInfo: *const c_char) {
     UI_SPSkillMenu_Init();
     skillMenuInfo.arenaInfo = arenaInfo;

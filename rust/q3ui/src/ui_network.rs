@@ -215,7 +215,6 @@ unsafe fn UI_NetworkOptionsMenu_Init() {
 UI_NetworkOptionsMenu_Cache
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_NetworkOptionsMenu_Cache() {
     trap_R_RegisterShaderNoMip(ART_FRAMEL);
     trap_R_RegisterShaderNoMip(ART_FRAMER);
@@ -228,7 +227,6 @@ pub unsafe extern "C" fn UI_NetworkOptionsMenu_Cache() {
 UI_NetworkOptionsMenu
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_NetworkOptionsMenu() {
     UI_NetworkOptionsMenu_Init();
     UI_PushMenu(&mut networkOptionsInfo.menu);

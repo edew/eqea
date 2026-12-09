@@ -5,7 +5,6 @@
 
 use super::*;
 
-#[no_mangle]
 pub unsafe extern "C" fn UI_SPArena_Start(arenaInfo: *const c_char) {
     let map: *mut c_char;
     let mut level: c_int;

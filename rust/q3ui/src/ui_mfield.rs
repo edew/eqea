@@ -13,7 +13,6 @@ Handles horizontal scrolling and cursor blinking
 x, y, are in pixels
 ===================
 */
-#[no_mangle]
 pub unsafe extern "C" fn MField_Draw(edit: *mut mfield_t, mut x: c_int, y: c_int, mut style: c_int, color: *mut vec_t) {
     let mut len: c_int;
     let charw: c_int;
@@ -93,7 +92,6 @@ pub unsafe extern "C" fn MField_Draw(edit: *mut mfield_t, mut x: c_int, y: c_int
 MField_Paste
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn MField_Paste(edit: *mut mfield_t) {
     let mut pasteBuffer = [0 as c_char; 64];
     let pasteLen: c_int;
@@ -117,7 +115,6 @@ in-game talk, and menu fields
 Key events are used for non-printable characters, others are gotten from char events.
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn MField_KeyDownEvent(edit: *mut mfield_t, key: c_int) {
     let len: c_int;
     let buf = (*edit).buffer.as_mut_ptr();
@@ -186,7 +183,6 @@ pub unsafe extern "C" fn MField_KeyDownEvent(edit: *mut mfield_t, key: c_int) {
 MField_CharEvent
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn MField_CharEvent(edit: *mut mfield_t, ch: c_int) {
     let len: c_int;
     let buf = (*edit).buffer.as_mut_ptr();
@@ -280,7 +276,6 @@ pub unsafe extern "C" fn MField_CharEvent(edit: *mut mfield_t, ch: c_int) {
 MField_Clear
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn MField_Clear(edit: *mut mfield_t) {
     (*edit).buffer[0] = 0;
     (*edit).cursor = 0;
@@ -292,7 +287,6 @@ pub unsafe extern "C" fn MField_Clear(edit: *mut mfield_t) {
 MenuField_Init
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn MenuField_Init(m: *mut menufield_s) {
     let l: c_int;
     let w: c_int;
@@ -325,7 +319,6 @@ pub unsafe extern "C" fn MenuField_Init(m: *mut menufield_s) {
 MenuField_Draw
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn MenuField_Draw(f: *mut menufield_s) {
     let x: c_int;
     let y: c_int;
@@ -384,7 +377,6 @@ pub unsafe extern "C" fn MenuField_Draw(f: *mut menufield_s) {
 MenuField_Key
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn MenuField_Key(m: *mut menufield_s, key: *mut c_int) -> sfxHandle_t {
     let mut keycode: c_int;
 

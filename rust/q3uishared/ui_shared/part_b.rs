@@ -32,7 +32,6 @@ unsafe fn part_b_menus(i: c_int) -> *mut menuDef_t {
     (addr_of_mut!(Menus) as *mut menuDef_t).offset(i as isize)
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_EnableShowViaCvar(item: *mut itemDef_t, flag: c_int) -> qboolean {
     let mut script: [c_char; 1024] = [0; 1024];
     let mut p: *mut c_char;
@@ -76,7 +75,6 @@ pub unsafe extern "C" fn Item_EnableShowViaCvar(item: *mut itemDef_t, flag: c_in
 }
 
 // will optionaly set focus to this item
-#[no_mangle]
 pub unsafe extern "C" fn Item_SetFocus(item: *mut itemDef_t, x: f32, y: f32) -> qboolean {
     let oldFocus: *mut itemDef_t;
     let mut sfx: *mut sfxHandle_t = addr_of_mut!((*DC).Assets.itemFocusSound);
@@ -150,7 +148,6 @@ pub unsafe extern "C" fn Item_SetFocus(item: *mut itemDef_t, x: f32, y: f32) -> 
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_ListBox_MaxScroll(item: *mut itemDef_t) -> c_int {
     let listPtr = (*item).typeData as *mut listBoxDef_t;
     let count: c_int = (*DC).feederCount.unwrap()((*item).special);
@@ -167,7 +164,6 @@ pub unsafe extern "C" fn Item_ListBox_MaxScroll(item: *mut itemDef_t) -> c_int {
     max
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_ListBox_ThumbPosition(item: *mut itemDef_t) -> c_int {
     let max: f32;
     let mut pos: f32;
@@ -196,7 +192,6 @@ pub unsafe extern "C" fn Item_ListBox_ThumbPosition(item: *mut itemDef_t) -> c_i
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_ListBox_ThumbDrawPosition(item: *mut itemDef_t) -> c_int {
     let min: c_int;
     let max: c_int;
@@ -228,7 +223,6 @@ pub unsafe extern "C" fn Item_ListBox_ThumbDrawPosition(item: *mut itemDef_t) ->
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_Slider_ThumbPosition(item: *mut itemDef_t) -> f32 {
     let mut value: f32;
     let range: f32;
@@ -269,7 +263,6 @@ pub unsafe extern "C" fn Item_Slider_ThumbPosition(item: *mut itemDef_t) -> f32 
     x
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_Slider_OverSlider(item: *mut itemDef_t, x: f32, y: f32) -> c_int {
     let mut r = rectDef_t { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
 
@@ -284,7 +277,6 @@ pub unsafe extern "C" fn Item_Slider_OverSlider(item: *mut itemDef_t, x: f32, y:
     0
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_ListBox_OverLB(item: *mut itemDef_t, x: f32, y: f32) -> c_int {
     let mut r = rectDef_t { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
     let thumbstart: c_int;
@@ -352,7 +344,6 @@ pub unsafe extern "C" fn Item_ListBox_OverLB(item: *mut itemDef_t, x: f32, y: f3
     0
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_ListBox_MouseEnter(item: *mut itemDef_t, x: f32, y: f32) {
     let mut r = rectDef_t { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
     let listPtr = (*item).typeData as *mut listBoxDef_t;
@@ -401,7 +392,6 @@ pub unsafe extern "C" fn Item_ListBox_MouseEnter(item: *mut itemDef_t, x: f32, y
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_MouseEnter(item: *mut itemDef_t, x: f32, y: f32) {
     if !item.is_null() {
         let mut r: rectDef_t = (*item).textRect;
@@ -445,7 +435,6 @@ pub unsafe extern "C" fn Item_MouseEnter(item: *mut itemDef_t, x: f32, y: f32) {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_MouseLeave(item: *mut itemDef_t) {
     if !item.is_null() {
         if (*item).window.flags & WINDOW_MOUSEOVERTEXT != 0 {
@@ -457,20 +446,6 @@ pub unsafe extern "C" fn Item_MouseLeave(item: *mut itemDef_t) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Menu_HitTest(menu: *mut menuDef_t, x: f32, y: f32) -> *mut itemDef_t {
-    let mut i: c_int = 0;
-    while i < (*menu).itemCount {
-        let it = part_b_menu_item(menu, i);
-        if Rect_ContainsPoint(addr_of_mut!((*it).window.rect), x, y) != 0 {
-            return it;
-        }
-        i += 1;
-    }
-    null_mut()
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn Item_SetMouseOver(item: *mut itemDef_t, focus: qboolean) {
     if !item.is_null() {
         if focus != 0 {
@@ -481,7 +456,6 @@ pub unsafe extern "C" fn Item_SetMouseOver(item: *mut itemDef_t, focus: qboolean
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_OwnerDraw_HandleKey(item: *mut itemDef_t, key: c_int) -> qboolean {
     if !item.is_null() {
         if let Some(ownerDrawHandleKey) = (*DC).ownerDrawHandleKey {
@@ -496,7 +470,6 @@ pub unsafe extern "C" fn Item_OwnerDraw_HandleKey(item: *mut itemDef_t, key: c_i
     qfalse
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_ListBox_HandleKey(
     item: *mut itemDef_t,
     key: c_int,
@@ -710,7 +683,6 @@ pub unsafe extern "C" fn Item_ListBox_HandleKey(
     qfalse
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_YesNo_HandleKey(item: *mut itemDef_t, key: c_int) -> qboolean {
     if Rect_ContainsPoint(addr_of_mut!((*item).window.rect), (*DC).cursorx as f32, (*DC).cursory as f32) != 0
         && (*item).window.flags & WINDOW_HASFOCUS != 0
@@ -728,7 +700,6 @@ pub unsafe extern "C" fn Item_YesNo_HandleKey(item: *mut itemDef_t, key: c_int) 
     qfalse
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_Multi_CountSettings(item: *mut itemDef_t) -> c_int {
     let multiPtr = (*item).typeData as *mut multiDef_t;
     if multiPtr.is_null() {
@@ -737,7 +708,6 @@ pub unsafe extern "C" fn Item_Multi_CountSettings(item: *mut itemDef_t) -> c_int
     (*multiPtr).count
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_Multi_FindCvarByValue(item: *mut itemDef_t) -> c_int {
     let mut buff: [c_char; 1024] = [0; 1024];
     let mut value: f32 = 0.0;
@@ -764,7 +734,6 @@ pub unsafe extern "C" fn Item_Multi_FindCvarByValue(item: *mut itemDef_t) -> c_i
     0
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_Multi_Setting(item: *mut itemDef_t) -> *const c_char {
     let mut buff: [c_char; 1024] = [0; 1024];
     let mut value: f32 = 0.0;
@@ -791,7 +760,6 @@ pub unsafe extern "C" fn Item_Multi_Setting(item: *mut itemDef_t) -> *const c_ch
     c"".as_ptr()
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_Multi_HandleKey(item: *mut itemDef_t, key: c_int) -> qboolean {
     let multiPtr = (*item).typeData as *mut multiDef_t;
     if !multiPtr.is_null() {
@@ -825,7 +793,6 @@ pub unsafe extern "C" fn Item_Multi_HandleKey(item: *mut itemDef_t, key: c_int) 
     qfalse
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_TextField_HandleKey(item: *mut itemDef_t, mut key: c_int) -> qboolean {
     let mut buff: [c_char; 1024] = [0; 1024];
     let mut len: c_int;
@@ -1112,7 +1079,6 @@ unsafe fn Scroll_Slider_ThumbFunc(p: *mut c_void) {
     (*DC).setCVar.unwrap()((*(*si).item).cvar, va(c"%f".as_ptr(), value as f64));
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_StartCapture(item: *mut itemDef_t, key: c_int) {
     let flags: c_int;
     match (*item).type_ {
@@ -1155,10 +1121,8 @@ pub unsafe extern "C" fn Item_StartCapture(item: *mut itemDef_t, key: c_int) {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_StopCapture(_item: *mut itemDef_t) {}
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_Slider_HandleKey(item: *mut itemDef_t, key: c_int, _down: qboolean) -> qboolean {
     let x: f32;
     let mut value: f32;
@@ -1205,7 +1169,6 @@ pub unsafe extern "C" fn Item_Slider_HandleKey(item: *mut itemDef_t, key: c_int,
     qfalse
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_HandleKey(item: *mut itemDef_t, key: c_int, down: qboolean) -> qboolean {
     if !itemCapture.is_null() {
         Item_StopCapture(itemCapture);
@@ -1247,14 +1210,12 @@ pub unsafe extern "C" fn Item_HandleKey(item: *mut itemDef_t, key: c_int, down: 
     //return qfalse;
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_Action(item: *mut itemDef_t) {
     if !item.is_null() {
         Item_RunScript(item, (*item).action);
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Menu_SetPrevCursorItem(menu: *mut menuDef_t) -> *mut itemDef_t {
     let mut wrapped: qboolean = qfalse;
     let oldCursor: c_int = (*menu).cursorItem;
@@ -1286,7 +1247,6 @@ pub unsafe extern "C" fn Menu_SetPrevCursorItem(menu: *mut menuDef_t) -> *mut it
     null_mut()
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Menu_SetNextCursorItem(menu: *mut menuDef_t) -> *mut itemDef_t {
     let mut wrapped: qboolean = qfalse;
     let oldCursor: c_int = (*menu).cursorItem;
@@ -1349,7 +1309,6 @@ unsafe fn Display_CloseCinematics() {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Menus_Activate(menu: *mut menuDef_t) {
     (*menu).window.flags |= WINDOW_HASFOCUS | WINDOW_VISIBLE;
     if !(*menu).onOpen.is_null() {
@@ -1368,7 +1327,6 @@ pub unsafe extern "C" fn Menus_Activate(menu: *mut menuDef_t) {
     Display_CloseCinematics();
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Display_VisibleMenuCount() -> c_int {
     let mut i: c_int = 0;
     let mut count: c_int = 0;
@@ -1381,7 +1339,6 @@ pub unsafe extern "C" fn Display_VisibleMenuCount() -> c_int {
     count
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Menus_HandleOOBClick(menu: *mut menuDef_t, key: c_int, down: qboolean) {
     if !menu.is_null() {
         let mut i: c_int;
@@ -1426,7 +1383,6 @@ unsafe fn Item_CorrectedTextRect(item: *mut itemDef_t) -> *mut rectDef_t {
     addr_of_mut!(rect)
 }
 
-#[no_mangle]
 #[allow(unused_assignments)]
 pub unsafe extern "C" fn Menu_HandleKey(menu: *mut menuDef_t, key: c_int, down: qboolean) {
     let mut i: c_int;
@@ -1578,7 +1534,6 @@ pub unsafe extern "C" fn Menu_HandleKey(menu: *mut menuDef_t, key: c_int, down: 
     inHandler = qfalse;
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ToWindowCoords(x: *mut f32, y: *mut f32, window: *mut windowDef_t) {
     if (*window).border != 0 {
         *x += (*window).borderSize;
@@ -1588,12 +1543,6 @@ pub unsafe extern "C" fn ToWindowCoords(x: *mut f32, y: *mut f32, window: *mut w
     *y += (*window).rect.y;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Rect_ToWindowCoords(rect: *mut rectDef_t, window: *mut windowDef_t) {
-    ToWindowCoords(addr_of_mut!((*rect).x), addr_of_mut!((*rect).y), window);
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn Item_SetTextExtents(
     item: *mut itemDef_t,
     width: *mut c_int,
@@ -1647,7 +1596,6 @@ pub unsafe extern "C" fn Item_SetTextExtents(
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_TextColor(item: *mut itemDef_t, newColor: *mut vec4_t) {
     let mut lowLight: vec4_t = [0.0; 4];
     let parent = (*item).parent as *mut menuDef_t;
@@ -1700,7 +1648,6 @@ pub unsafe extern "C" fn Item_TextColor(item: *mut itemDef_t, newColor: *mut vec
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_Text_AutoWrapped_Paint(item: *mut itemDef_t) {
     let mut text: [c_char; 1024] = [0; 1024];
     let mut p: *const c_char;

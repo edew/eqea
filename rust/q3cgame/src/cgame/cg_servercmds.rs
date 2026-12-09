@@ -31,6 +31,7 @@
 
 use super::*;
 
+#[cfg(missionpack)]
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct orderTask_t {
@@ -143,7 +144,6 @@ unsafe fn CG_ParseTeamInfo() {
 /// CG_ParseServerinfo: this is called explicitly when the gamestate is
 /// first received, and whenever the server updates any serverinfo flagged
 /// cvars
-#[no_mangle]
 pub unsafe extern "C" fn CG_ParseServerinfo() {
     let info = CG_ConfigString(CS_SERVERINFO as c_int);
     cgs.gametype = atoi(Info_ValueForKey(info, c!("g_gametype"))) as gametype_t;
@@ -186,7 +186,6 @@ unsafe fn CG_ParseWarmup() {
 
 /// CG_SetConfigValues: called on load to set the initial values from
 /// configure strings
-#[no_mangle]
 pub unsafe extern "C" fn CG_SetConfigValues() {
     cgs.scores1 = atoi(CG_ConfigString(CS_SCORES1 as c_int));
     cgs.scores2 = atoi(CG_ConfigString(CS_SCORES2 as c_int));
@@ -214,7 +213,6 @@ unsafe fn copy_part(dest: *mut c_char, size: usize, src: *const c_char, len: isi
 }
 
 /// CG_ShaderStateChanged
-#[no_mangle]
 pub unsafe extern "C" fn CG_ShaderStateChanged() {
     let mut originalShader = [0 as c_char; MAX_QPATH as usize];
     let mut newShader = [0 as c_char; MAX_QPATH as usize];
@@ -463,13 +461,19 @@ unsafe fn CG_MapRestart() {
     trap_Cvar_Set(c!("cg_thirdPerson"), c!("0"));
 }
 
+#[cfg(missionpack)]
 pub const MAX_VOICEFILESIZE: usize = 16384;
+#[cfg(missionpack)]
 pub const MAX_VOICEFILES: usize = 8;
+#[cfg(missionpack)]
 pub const MAX_VOICECHATS: usize = 64;
+#[cfg(missionpack)]
 pub const MAX_VOICESOUNDS: usize = 64;
+#[cfg(missionpack)]
 pub const MAX_CHATSIZE: usize = 64;
 pub const MAX_HEADMODELS: usize = 64;
 
+#[cfg(missionpack)]
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct voiceChat_t {
@@ -479,6 +483,7 @@ pub struct voiceChat_t {
     pub chats: [[c_char; MAX_CHATSIZE]; MAX_VOICESOUNDS],
 }
 
+#[cfg(missionpack)]
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct voiceChatList_t {
@@ -495,13 +500,13 @@ pub struct headModelVoiceChat_t {
     pub voiceChatNum: c_int,
 }
 
-#[no_mangle]
+#[cfg(missionpack)]
 pub static mut voiceChatLists: [voiceChatList_t; MAX_VOICEFILES] = unsafe { std::mem::zeroed() };
 #[no_mangle]
 pub static mut headModelVoiceChat: [headModelVoiceChat_t; MAX_HEADMODELS] = unsafe { std::mem::zeroed() };
 
+#[cfg(missionpack)]
 /// CG_ParseVoiceChats
-#[no_mangle]
 pub unsafe extern "C" fn CG_ParseVoiceChats(
     filename: *const c_char,
     voiceChatList: *mut voiceChatList_t,
@@ -603,8 +608,8 @@ pub unsafe extern "C" fn CG_ParseVoiceChats(
     }
 }
 
+#[cfg(missionpack)]
 /// CG_LoadVoiceChats
-#[no_mangle]
 pub unsafe extern "C" fn CG_LoadVoiceChats() {
     let size = trap_MemoryRemaining();
     let lists = addr_of_mut!(voiceChatLists) as *mut voiceChatList_t;
@@ -624,8 +629,8 @@ pub unsafe extern "C" fn CG_LoadVoiceChats() {
     CG_Printf(c!("voice chat memory size = %d\n"), size.wrapping_sub(trap_MemoryRemaining()));
 }
 
+#[cfg(missionpack)]
 /// CG_HeadModelVoiceChats
-#[no_mangle]
 pub unsafe extern "C" fn CG_HeadModelVoiceChats(filename: *mut c_char) -> c_int {
     let mut f: fileHandle_t = 0;
     let mut buf = [0 as c_char; MAX_VOICEFILESIZE];
@@ -668,8 +673,8 @@ pub unsafe extern "C" fn CG_HeadModelVoiceChats(filename: *mut c_char) -> c_int 
     -1
 }
 
+#[cfg(missionpack)]
 /// CG_GetVoiceChat
-#[no_mangle]
 pub unsafe extern "C" fn CG_GetVoiceChat(
     voiceChatList: *mut voiceChatList_t,
     id: *const c_char,
@@ -694,8 +699,8 @@ pub unsafe extern "C" fn CG_GetVoiceChat(
     qfalse as c_int
 }
 
+#[cfg(missionpack)]
 /// CG_VoiceChatListForClient
-#[no_mangle]
 pub unsafe extern "C" fn CG_VoiceChatListForClient(mut clientNum: c_int) -> *mut voiceChatList_t {
     let mut filename = [0 as c_char; MAX_QPATH as usize];
     let mut headModelName = [0 as c_char; MAX_QPATH as usize];
@@ -822,8 +827,8 @@ pub struct bufferedVoiceChat_t {
 #[no_mangle]
 pub static mut voiceChatBuffer: [bufferedVoiceChat_t; MAX_VOICECHATBUFFER as usize] = unsafe { std::mem::zeroed() };
 
+#[cfg(missionpack)]
 /// CG_PlayVoiceChat
-#[no_mangle]
 pub unsafe extern "C" fn CG_PlayVoiceChat(vchat: *mut bufferedVoiceChat_t) {
     #[cfg(missionpack)]
     {
@@ -852,12 +857,9 @@ pub unsafe extern "C" fn CG_PlayVoiceChat(vchat: *mut bufferedVoiceChat_t) {
         }
         voiceChatBuffer[cg.voiceChatBufferOut as usize].snd = 0;
     }
-    #[cfg(not(missionpack))]
-    let _ = vchat;
 }
 
 /// CG_PlayBufferedVoiceChats
-#[no_mangle]
 pub unsafe extern "C" fn CG_PlayBufferedVoiceChats() {
     #[cfg(missionpack)]
     {
@@ -875,8 +877,8 @@ pub unsafe extern "C" fn CG_PlayBufferedVoiceChats() {
     }
 }
 
+#[cfg(missionpack)]
 /// CG_AddBufferedVoiceChat
-#[no_mangle]
 pub unsafe extern "C" fn CG_AddBufferedVoiceChat(vchat: *mut bufferedVoiceChat_t) {
     #[cfg(missionpack)]
     {
@@ -893,12 +895,10 @@ pub unsafe extern "C" fn CG_AddBufferedVoiceChat(vchat: *mut bufferedVoiceChat_t
             cg.voiceChatBufferOut = (cg.voiceChatBufferOut + 1) % MAX_VOICECHATBUFFER;
         }
     }
-    #[cfg(not(missionpack))]
-    let _ = vchat;
 }
 
+#[cfg(missionpack)]
 /// CG_VoiceChatLocal
-#[no_mangle]
 pub unsafe extern "C" fn CG_VoiceChatLocal(
     mode: c_int,
     voiceOnly: qboolean,
@@ -954,12 +954,9 @@ pub unsafe extern "C" fn CG_VoiceChatLocal(
             }
         }
     }
-    #[cfg(not(missionpack))]
-    let _ = (mode, voiceOnly, clientNum, color, cmd);
 }
 
 /// CG_VoiceChat
-#[no_mangle]
 pub unsafe extern "C" fn CG_VoiceChat(mode: c_int) {
     #[cfg(missionpack)]
     {
@@ -1117,7 +1114,6 @@ unsafe fn CG_ServerCommand() {
 
 /// CG_ExecuteNewServerCommands: execute all of the server commands that
 /// were received along with this this snapshot.
-#[no_mangle]
 pub unsafe extern "C" fn CG_ExecuteNewServerCommands(latestSequence: c_int) {
     while cgs.serverCommandSequence < latestSequence {
         cgs.serverCommandSequence = cgs.serverCommandSequence.wrapping_add(1);

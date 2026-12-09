@@ -256,7 +256,6 @@ const RADIUS: f32 = 4.0;
 const ROTATION: c_int = 1;
 const SPACING: c_int = 5;
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_RailTrail(ci: *mut clientInfo_t, start: *mut vec_t, end: *mut vec_t) {
     let mut axis: [vec3_t; 36] = [[0.0; 3]; 36];
     let mut move_: vec3_t = [0.0; 3];
@@ -601,7 +600,6 @@ unsafe extern "C" fn CG_PlasmaTrail(cent: *mut centity_t, wi: *const weaponInfo_
     (*le).angles.trDelta[2] = 0.0;
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_GrappleTrail(ent: *mut centity_t, _wi: *const weaponInfo_t) {
     let mut origin: vec3_t = [0.0; 3];
     let es: *mut entityState_t;
@@ -647,7 +645,6 @@ unsafe extern "C" fn CG_GrenadeTrail(ent: *mut centity_t, wi: *const weaponInfo_
 }
 
 /// The server says this item is used on this level
-#[no_mangle]
 pub unsafe extern "C" fn CG_RegisterWeapon(weaponNum: c_int) {
     let weaponInfo: *mut weaponInfo_t;
     let mut item: *mut gitem_t;
@@ -877,7 +874,6 @@ pub unsafe extern "C" fn CG_RegisterWeapon(weaponNum: c_int) {
 }
 
 /// The server says this item is used on this level
-#[no_mangle]
 pub unsafe extern "C" fn CG_RegisterItemVisuals(itemNum: c_int) {
     let itemInfo: *mut itemInfo_t;
     let item: *mut gitem_t;
@@ -1173,7 +1169,6 @@ unsafe fn CG_AddWeaponWithPowerups(gun: *mut refEntity_t, powerups: c_int) {
 /// Used for both the view weapon (ps is valid) and the world modelother character models (ps is NULL)
 /// The main player will have this called for BOTH cases, so effects like light and
 /// sound should only be done on the world model case.
-#[no_mangle]
 pub unsafe extern "C" fn CG_AddPlayerWeapon(
     parent: *mut refEntity_t, ps: *mut playerState_t, cent: *mut centity_t, _team: c_int,
 ) {
@@ -1339,7 +1334,6 @@ pub unsafe extern "C" fn CG_AddPlayerWeapon(
 }
 
 /// Add the weapon, and flash for the player's view
-#[no_mangle]
 pub unsafe extern "C" fn CG_AddViewWeapon(ps: *mut playerState_t) {
     let mut hand: refEntity_t;
     let cent: *mut centity_t;
@@ -1431,7 +1425,6 @@ WEAPON SELECTION
 ==============================================================================
 */
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_DrawWeaponSelect() {
     let mut i: c_int;
     let bits: c_int;
@@ -1520,7 +1513,6 @@ unsafe fn CG_WeaponSelectable(i: c_int) -> qboolean {
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_NextWeapon_f() {
     let mut i: c_int;
     let original: c_int;
@@ -1555,7 +1547,6 @@ pub unsafe extern "C" fn CG_NextWeapon_f() {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_PrevWeapon_f() {
     let mut i: c_int;
     let original: c_int;
@@ -1590,7 +1581,6 @@ pub unsafe extern "C" fn CG_PrevWeapon_f() {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_Weapon_f() {
     let num: c_int;
 
@@ -1617,7 +1607,6 @@ pub unsafe extern "C" fn CG_Weapon_f() {
 }
 
 /// The current weapon has just run out of ammo
-#[no_mangle]
 pub unsafe extern "C" fn CG_OutOfAmmoChange() {
     let mut i: c_int;
 
@@ -1642,7 +1631,6 @@ WEAPON EVENTS
 */
 
 /// Caused by an EV_FIRE_WEAPON event
-#[no_mangle]
 pub unsafe extern "C" fn CG_FireWeapon(cent: *mut centity_t) {
     let ent: *mut entityState_t;
     let mut c: c_int;
@@ -1713,7 +1701,6 @@ unsafe fn lightning_hit() -> (sfxHandle_t, qhandle_t, f32) {
 }
 
 /// Caused by an EV_MISSILE_MISS event, or directly by local bullet tracing
-#[no_mangle]
 #[allow(unused_assignments)]
 #[cfg_attr(not(missionpack), allow(unused_variables))]
 pub unsafe extern "C" fn CG_MissileHitWall(
@@ -1928,7 +1915,6 @@ pub unsafe extern "C" fn CG_MissileHitWall(
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_MissileHitPlayer(weapon: c_int, origin: *mut vec_t, dir: *mut vec_t, entityNum: c_int) {
     CG_Bleed(origin, entityNum);
 
@@ -2031,7 +2017,6 @@ unsafe fn CG_ShotgunPattern(origin: *mut vec_t, origin2: *mut vec_t, mut seed: c
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_ShotgunFire(es: *mut entityState_t) {
     let mut v: vec3_t = [0.0; 3];
     let contents: c_int;
@@ -2074,7 +2059,6 @@ BULLETS
 ============================================================================
 */
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_Tracer(source: *mut vec_t, dest: *mut vec_t) {
     let mut forward: vec3_t = [0.0; 3];
     let mut right: vec3_t = [0.0; 3];
@@ -2186,7 +2170,6 @@ unsafe fn CG_CalcMuzzlePoint(entityNum: c_int, muzzle: *mut vec_t) -> qboolean {
 }
 
 /// Renders bullet effects.
-#[no_mangle]
 pub unsafe extern "C" fn CG_Bullet(
     end: *mut vec_t, sourceEntityNum: c_int, normal: *mut vec_t, flesh: qboolean, fleshEntityNum: c_int,
 ) {

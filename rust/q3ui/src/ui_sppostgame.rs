@@ -380,7 +380,6 @@ unsafe extern "C" fn UI_SPPostgameMenu_MenuDraw() {
 UI_SPPostgameMenu_Cache
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_SPPostgameMenu_Cache() {
     let buildscript: qboolean = c_ftoi(trap_Cvar_VariableValue(c!("com_buildscript")));
 
@@ -481,7 +480,6 @@ unsafe fn Prepname(index: c_int) {
 UI_SPPostgameMenu_f
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_SPPostgameMenu_f() {
     let mut awardValues = [0 as c_int; 6];
     let mut map = [0 as c_char; MAX_QPATH as usize];

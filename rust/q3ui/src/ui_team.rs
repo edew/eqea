@@ -77,7 +77,6 @@ unsafe fn TeamMain_Item(t: *mut menutext_s, id: c_int, y: c_int, string: *const 
 TeamMain_MenuInit
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn TeamMain_MenuInit() {
     let mut y: c_int;
     let gametype: c_int;
@@ -136,7 +135,6 @@ pub unsafe extern "C" fn TeamMain_MenuInit() {
 TeamMain_Cache
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn TeamMain_Cache() {
     trap_R_RegisterShaderNoMip(TEAMMAIN_FRAME);
 }
@@ -146,7 +144,6 @@ pub unsafe extern "C" fn TeamMain_Cache() {
 UI_TeamMainMenu
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_TeamMainMenu() {
     TeamMain_MenuInit();
     UI_PushMenu(&mut s_teammain.menu);

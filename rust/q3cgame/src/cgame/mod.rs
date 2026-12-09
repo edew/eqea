@@ -67,12 +67,6 @@ pub mod ui_shared_h;
 pub mod ui_shared;
 #[cfg(missionpack)]
 pub use ui_shared::*;
-// C int division for ui_shared.c
-#[cfg(missionpack)]
-#[path = "../../../q3uishared/c_div.rs"]
-mod c_div;
-#[cfg(missionpack)]
-pub use c_div::{c_div, c_rem};
 
 pub use bg_local_h::*;
 pub use bg_public_h::*;
@@ -100,12 +94,18 @@ pub mod bg_lib;
 pub use bg_lib::{cos_qvm, crandom_qvm, rand, srand};
 
 // ---- bg_*.c: the ports in rust/q3bg ----
+// q3bg's, shared with q3game: what this module leaves unused is q3bg's to judge
+#[allow(dead_code)]
 #[path = "../../../q3bg/bg_misc.rs"]
 pub mod bg_misc;
 pub use bg_misc::*;
+// q3bg's, shared with q3game: what this module leaves unused is q3bg's to judge
+#[allow(dead_code)]
 #[path = "../../../q3bg/bg_pmove.rs"]
 pub mod bg_pmove;
 pub use bg_pmove::*;
+// q3bg's, shared with q3game: what this module leaves unused is q3bg's to judge
+#[allow(dead_code)]
 #[path = "../../../q3bg/bg_slidemove.rs"]
 pub mod bg_slidemove;
 pub use bg_slidemove::*;
@@ -147,6 +147,9 @@ pub mod cg_servercmds;
 pub use cg_servercmds::*;
 pub mod cg_snapshot;
 pub use cg_snapshot::*;
+// The engine's whole call table, as the C has it; what this build doesn't
+// call stays (the native modules become pure Rust in a later step).
+#[allow(dead_code)]
 pub mod cg_syscalls;
 pub use cg_syscalls::*;
 pub mod cg_view;

@@ -63,7 +63,6 @@ unsafe extern "C" fn MainMenu_ExitAction(result: qboolean) {
 Main_MenuEvent
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Main_MenuEvent(ptr: *mut c_void, event: c_int) {
     if event != QM_ACTIVATED {
         return;
@@ -97,12 +96,10 @@ pub unsafe extern "C" fn Main_MenuEvent(ptr: *mut c_void, event: c_int) {
 MainMenu_Cache
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn MainMenu_Cache() {
     s_main.bannerModel = trap_R_RegisterModel(MAIN_BANNER_MODEL);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ErrorMessage_Key(_key: c_int) -> sfxHandle_t {
     trap_Cvar_Set(c!("com_errorMessage"), c!(""));
     UI_MainMenu();
@@ -262,7 +259,6 @@ so make sure that the attract loop server is down
 and that local cinematics are killed
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_MainMenu() {
     let mut y: c_int;
     let mut teamArena = false;

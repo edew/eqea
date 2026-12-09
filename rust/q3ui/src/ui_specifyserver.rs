@@ -89,7 +89,6 @@ unsafe extern "C" fn SpecifyServer_Event(ptr: *mut c_void, event: c_int) {
 SpecifyServer_MenuInit
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn SpecifyServer_MenuInit() {
     // zero set all our globals
     s_specifyserver = std::mem::zeroed();
@@ -177,7 +176,6 @@ pub unsafe extern "C" fn SpecifyServer_MenuInit() {
 SpecifyServer_Cache
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn SpecifyServer_Cache() {
     // touch all our pics
     let mut i = 0;
@@ -192,7 +190,6 @@ pub unsafe extern "C" fn SpecifyServer_Cache() {
 UI_SpecifyServerMenu
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_SpecifyServerMenu() {
     SpecifyServer_MenuInit();
     UI_PushMenu(&mut s_specifyserver.menu);

@@ -108,7 +108,6 @@ unsafe extern "C" fn UI_CreditMenu_Draw() {
 UI_CreditMenu
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_CreditMenu() {
     s_credits = std::mem::zeroed();
 

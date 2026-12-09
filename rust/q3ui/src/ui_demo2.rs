@@ -245,7 +245,6 @@ unsafe fn Demos_MenuInit() {
 Demos_Cache
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Demos_Cache() {
     trap_R_RegisterShaderNoMip(ART_BACK0);
     trap_R_RegisterShaderNoMip(ART_BACK1);
@@ -263,7 +262,6 @@ pub unsafe extern "C" fn Demos_Cache() {
 UI_DemosMenu
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_DemosMenu() {
     Demos_MenuInit();
     UI_PushMenu(&mut s_demos.menu);

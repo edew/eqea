@@ -11,7 +11,6 @@ const ART_ACCEPT1: *const c_char = c!("menu/art/accept_1");
 const ART_BACK0: *const c_char = c!("menu/art/back_0");
 const ART_BACK1: *const c_char = c!("menu/art/back_1");
 
-const ID_CDKEY: c_int = 10;
 const ID_ACCEPT: c_int = 11;
 const ID_BACK: c_int = 12;
 
@@ -229,7 +228,6 @@ unsafe fn UI_CDKeyMenu_Init() {
 UI_CDKeyMenu_Cache
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_CDKeyMenu_Cache() {
     trap_R_RegisterShaderNoMip(ART_ACCEPT0);
     trap_R_RegisterShaderNoMip(ART_ACCEPT1);
@@ -243,7 +241,6 @@ pub unsafe extern "C" fn UI_CDKeyMenu_Cache() {
 UI_CDKeyMenu
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_CDKeyMenu() {
     UI_CDKeyMenu_Init();
     UI_PushMenu(&mut cdkeyMenuInfo.menu);
@@ -254,7 +251,6 @@ pub unsafe extern "C" fn UI_CDKeyMenu() {
 UI_CDKeyMenu_f
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_CDKeyMenu_f() {
     UI_CDKeyMenu();
 }

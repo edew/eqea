@@ -1,15 +1,15 @@
 // ui_shared.c lines 1-1298: the file-scope globals and #defines, the menu
 // memory pool (UI_Alloc, UI_InitMemory, UI_OutOfMemory), the string pool
 // (hashForString, String_Alloc, String_Report, String_Init), the source
-// warning/error printers, LerpColor, the parsers (Float_Parse ...
+// error printer (PC_SourceWarning has no caller), LerpColor, the parsers (Float_Parse ...
 // PC_Script_Parse), Init_Display, GradientBar_Paint, Window_Init, Fade,
 // Window_Paint, item/menu positions, the Menu/Item lookups, the Script_*
 // commands, commandList[] and scriptCommandCount, the Menus_* show/close
 // functions, and Item_RunScript.
 //
 // Found in the C (the nearest defined behaviour is ported instead):
-// - PC_SourceWarning / PC_SourceError vsprintf into a 4096-byte static with
-//   no bound: vsnprintf stops at 4096.
+// - PC_SourceError vsprintfs into a 4096-byte static with no bound:
+//   vsnprintf stops at 4096.
 // - String_Alloc stores through UI_Alloc's result without checking it for
 //   NULL (memory pool full): the string is returned without being hashed.
 // - Window_Paint reads w->rect (and in debugMode draws it) before checking
@@ -101,7 +101,6 @@ static mut outOfMemory: c_int = 0;
 UI_Alloc
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_Alloc(size: c_int) -> *mut c_void {
     let p: *mut c_char;
 
@@ -126,13 +125,12 @@ pub unsafe extern "C" fn UI_Alloc(size: c_int) -> *mut c_void {
 UI_InitMemory
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_InitMemory() {
     allocPoint = 0;
     outOfMemory = qfalse;
 }
 
-#[no_mangle]
+#[allow(dead_code)] // the ui's (q3ui-mp); the missionpack cgame does not call it
 pub unsafe extern "C" fn UI_OutOfMemory() -> qboolean {
     outOfMemory
 }
@@ -174,7 +172,6 @@ static mut strPool: [c_char; STRING_POOL_SIZE as usize] = [0; STRING_POOL_SIZE a
 static mut strHandleCount: c_int = 0;
 static mut strHandle: [*mut stringDef_t; HASH_TABLE_SIZE as usize] = [null_mut(); HASH_TABLE_SIZE as usize];
 
-#[no_mangle]
 pub unsafe extern "C" fn String_Alloc(p: *const c_char) -> *const c_char {
     let len: c_int;
     let hash: c_long;
@@ -234,7 +231,7 @@ pub unsafe extern "C" fn String_Alloc(p: *const c_char) -> *const c_char {
     null()
 }
 
-#[no_mangle]
+#[allow(dead_code)] // the ui's (q3ui-mp); the missionpack cgame does not call it
 pub unsafe extern "C" fn String_Report() {
     let mut f: f32;
     Com_Printf(c!("Memory/String Pool Info\n"));
@@ -264,7 +261,6 @@ pub unsafe extern "C" fn String_Report() {
 String_Init
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn String_Init() {
     let mut i: c_int = 0;
     while i < HASH_TABLE_SIZE {
@@ -281,31 +277,6 @@ pub unsafe extern "C" fn String_Init() {
     if !DC.is_null() && (*DC).getBindingBuf.is_some() {
         Controls_GetConfig();
     }
-}
-
-/*
-=================
-PC_SourceWarning
-=================
-*/
-unsafe extern "C" fn pc_source_warning_v(handle: c_int, format: *const c_char, argptr: VaList) {
-    let mut line: c_int;
-    let mut filename = [0 as c_char; 128];
-    static mut string: [c_char; 4096] = [0; 4096];
-
-    // Found in the C: vsprintf, unbounded
-    vsnprintf(addr_of_mut!(string) as *mut c_char, 4096, format, argptr);
-
-    filename[0] = 0;
-    line = 0;
-    trap_PC_SourceFileAndLine(handle, filename.as_mut_ptr(), &mut line);
-
-    Com_Printf(
-        c!("^3WARNING: %s, line %d: %s\n"),
-        filename.as_ptr(),
-        line,
-        addr_of!(string) as *const c_char,
-    );
 }
 
 /*
@@ -333,16 +304,14 @@ unsafe extern "C" fn pc_source_error_v(handle: c_int, format: *const c_char, arg
     );
 }
 
-// The variadic entry points (C: `void PC_SourceWarning(int handle, char
-// *format, ...)`), in a submodule so their Rust names stay free for the
-// declarations below, through which the Rust callers call them.
+// The variadic entry point (C: `void PC_SourceError(int handle, char
+// *format, ...)`), in a submodule so its Rust name stays free for the
+// declaration below, through which the Rust callers call them.
 mod ui_shared_variadics {
-    q3shared::variadic!(PC_SourceWarning / 2 => super::pc_source_warning_v);
     q3shared::variadic!(PC_SourceError / 2 => super::pc_source_error_v);
 }
 
 unsafe extern "C" {
-    pub fn PC_SourceWarning(handle: c_int, format: *const c_char, ...);
     pub fn PC_SourceError(handle: c_int, format: *const c_char, ...);
 }
 
@@ -351,7 +320,6 @@ unsafe extern "C" {
 LerpColor
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn LerpColor(a: *mut vec_t, b: *mut vec_t, c: *mut vec_t, t: f32) {
     let mut i: isize;
 
@@ -373,7 +341,6 @@ pub unsafe extern "C" fn LerpColor(a: *mut vec_t, b: *mut vec_t, c: *mut vec_t, 
 Float_Parse
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Float_Parse(p: *mut *mut c_char, f: *mut f32) -> qboolean {
     let token: *mut c_char;
     token = COM_ParseExt(p, qfalse);
@@ -390,7 +357,6 @@ pub unsafe extern "C" fn Float_Parse(p: *mut *mut c_char, f: *mut f32) -> qboole
 PC_Float_Parse
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn PC_Float_Parse(handle: c_int, f: *mut f32) -> qboolean {
     let mut token: pc_token_t = std::mem::zeroed();
     let mut negative: c_int = qfalse;
@@ -421,7 +387,6 @@ pub unsafe extern "C" fn PC_Float_Parse(handle: c_int, f: *mut f32) -> qboolean 
 Color_Parse
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Color_Parse(p: *mut *mut c_char, c: *mut vec4_t) -> qboolean {
     let mut i: usize;
     let mut f: f32 = 0.0;
@@ -442,7 +407,6 @@ pub unsafe extern "C" fn Color_Parse(p: *mut *mut c_char, c: *mut vec4_t) -> qbo
 PC_Color_Parse
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn PC_Color_Parse(handle: c_int, c: *mut vec4_t) -> qboolean {
     let mut i: usize;
     let mut f: f32 = 0.0;
@@ -463,7 +427,6 @@ pub unsafe extern "C" fn PC_Color_Parse(handle: c_int, c: *mut vec4_t) -> qboole
 Int_Parse
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Int_Parse(p: *mut *mut c_char, i: *mut c_int) -> qboolean {
     let token: *mut c_char;
     token = COM_ParseExt(p, qfalse);
@@ -481,7 +444,6 @@ pub unsafe extern "C" fn Int_Parse(p: *mut *mut c_char, i: *mut c_int) -> qboole
 PC_Int_Parse
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn PC_Int_Parse(handle: c_int, i: *mut c_int) -> qboolean {
     let mut token: pc_token_t = std::mem::zeroed();
     let mut negative: c_int = qfalse;
@@ -511,7 +473,6 @@ pub unsafe extern "C" fn PC_Int_Parse(handle: c_int, i: *mut c_int) -> qboolean 
 Rect_Parse
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Rect_Parse(p: *mut *mut c_char, r: *mut rectDef_t) -> qboolean {
     if Float_Parse(p, addr_of_mut!((*r).x)) != 0 {
         if Float_Parse(p, addr_of_mut!((*r).y)) != 0 {
@@ -530,7 +491,6 @@ pub unsafe extern "C" fn Rect_Parse(p: *mut *mut c_char, r: *mut rectDef_t) -> q
 PC_Rect_Parse
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn PC_Rect_Parse(handle: c_int, r: *mut rectDef_t) -> qboolean {
     if PC_Float_Parse(handle, addr_of_mut!((*r).x)) != 0 {
         if PC_Float_Parse(handle, addr_of_mut!((*r).y)) != 0 {
@@ -549,7 +509,6 @@ pub unsafe extern "C" fn PC_Rect_Parse(handle: c_int, r: *mut rectDef_t) -> qboo
 String_Parse
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn String_Parse(p: *mut *mut c_char, out: *mut *const c_char) -> qboolean {
     let token: *mut c_char;
 
@@ -566,7 +525,6 @@ pub unsafe extern "C" fn String_Parse(p: *mut *mut c_char, out: *mut *const c_ch
 PC_String_Parse
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn PC_String_Parse(handle: c_int, out: *mut *const c_char) -> qboolean {
     let mut token: pc_token_t = std::mem::zeroed();
 
@@ -583,7 +541,6 @@ pub unsafe extern "C" fn PC_String_Parse(handle: c_int, out: *mut *const c_char)
 PC_Script_Parse
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn PC_Script_Parse(handle: c_int, out: *mut *const c_char) -> qboolean {
     let mut script = [0 as c_char; 1024];
     let mut token: pc_token_t = std::mem::zeroed();
@@ -628,14 +585,12 @@ Init_Display
 Initializes the display with a structure to all the drawing routines
  ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Init_Display(dc: *mut displayContextDef_t) {
     DC = dc;
 }
 
 // type and style painting
 
-#[no_mangle]
 pub unsafe extern "C" fn GradientBar_Paint(rect: *mut rectDef_t, color: *mut vec_t) {
     // gradient bar takes two paints
     (*DC).setColor.unwrap()(color);
@@ -651,7 +606,6 @@ Initializes a window structure ( windowDef_t ) with defaults
 
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Window_Init(w: *mut Window) {
     memset(w as *mut c_void, 0, std::mem::size_of::<windowDef_t>());
     (*w).borderSize = 1.0;
@@ -662,7 +616,6 @@ pub unsafe extern "C" fn Window_Init(w: *mut Window) {
     (*w).cinematic = -1;
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Fade(
     flags: *mut c_int,
     f: *mut f32,
@@ -693,7 +646,6 @@ pub unsafe extern "C" fn Fade(
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Window_Paint(w: *mut Window, fadeAmount: f32, fadeClamp: f32, fadeCycle: f32) {
     //float bordersize = 0;
     // Found in the C: color is read uninitialised for a team-colour window
@@ -817,7 +769,6 @@ pub unsafe extern "C" fn Window_Paint(w: *mut Window, fadeAmount: f32, fadeClamp
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_SetScreenCoords(item: *mut itemDef_t, mut x: f32, mut y: f32) {
     if item.is_null() {
         return;
@@ -839,7 +790,6 @@ pub unsafe extern "C" fn Item_SetScreenCoords(item: *mut itemDef_t, mut x: f32, 
 }
 
 // FIXME: consolidate this with nearby stuff
-#[no_mangle]
 pub unsafe extern "C" fn Item_UpdatePosition(item: *mut itemDef_t) {
     let mut x: f32;
     let mut y: f32;
@@ -863,7 +813,6 @@ pub unsafe extern "C" fn Item_UpdatePosition(item: *mut itemDef_t) {
 }
 
 // menus
-#[no_mangle]
 pub unsafe extern "C" fn Menu_UpdatePosition(menu: *mut menuDef_t) {
     let mut i: c_int;
     let mut x: f32;
@@ -887,7 +836,6 @@ pub unsafe extern "C" fn Menu_UpdatePosition(menu: *mut menuDef_t) {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Menu_PostParse(menu: *mut menuDef_t) {
     if menu.is_null() {
         return;
@@ -901,7 +849,6 @@ pub unsafe extern "C" fn Menu_PostParse(menu: *mut menuDef_t) {
     Menu_UpdatePosition(menu);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Menu_ClearFocus(menu: *mut menuDef_t) -> *mut itemDef_t {
     let mut i: c_int;
     let mut ret: *mut itemDef_t = null_mut();
@@ -926,12 +873,10 @@ pub unsafe extern "C" fn Menu_ClearFocus(menu: *mut menuDef_t) -> *mut itemDef_t
     ret
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn IsVisible(flags: c_int) -> qboolean {
     (flags & WINDOW_VISIBLE != 0 && flags & WINDOW_FADINGOUT == 0) as qboolean
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Rect_ContainsPoint(rect: *mut rectDef_t, x: f32, y: f32) -> qboolean {
     if !rect.is_null() {
         if x > (*rect).x && x < (*rect).x + (*rect).w && y > (*rect).y && y < (*rect).y + (*rect).h {
@@ -941,7 +886,6 @@ pub unsafe extern "C" fn Rect_ContainsPoint(rect: *mut rectDef_t, x: f32, y: f32
     qfalse
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Menu_ItemsMatchingGroup(menu: *mut menuDef_t, name: *const c_char) -> c_int {
     let mut i: c_int;
     let mut count: c_int = 0;
@@ -958,7 +902,6 @@ pub unsafe extern "C" fn Menu_ItemsMatchingGroup(menu: *mut menuDef_t, name: *co
     count
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Menu_GetMatchingItemByNumber(
     menu: *mut menuDef_t,
     index: c_int,
@@ -982,7 +925,6 @@ pub unsafe extern "C" fn Menu_GetMatchingItemByNumber(
     null_mut()
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Script_SetColor(item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut name: *const c_char = null();
     let mut i: usize;
@@ -1014,7 +956,6 @@ pub unsafe extern "C" fn Script_SetColor(item: *mut itemDef_t, args: *mut *mut c
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Script_SetAsset(item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut name: *const c_char = null();
     // expecting name to set asset to
@@ -1024,7 +965,6 @@ pub unsafe extern "C" fn Script_SetAsset(item: *mut itemDef_t, args: *mut *mut c
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Script_SetBackground(item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut name: *const c_char = null();
     // expecting name to set asset to
@@ -1033,7 +973,6 @@ pub unsafe extern "C" fn Script_SetBackground(item: *mut itemDef_t, args: *mut *
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Menu_FindItemByName(menu: *mut menuDef_t, p: *const c_char) -> *mut itemDef_t {
     let mut i: c_int;
     if menu.is_null() || p.is_null() {
@@ -1051,7 +990,6 @@ pub unsafe extern "C" fn Menu_FindItemByName(menu: *mut menuDef_t, p: *const c_c
     null_mut()
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Script_SetTeamColor(item: *mut itemDef_t, _args: *mut *mut c_char) {
     if (*DC).getTeamColor.is_some() {
         let mut i: usize;
@@ -1065,7 +1003,6 @@ pub unsafe extern "C" fn Script_SetTeamColor(item: *mut itemDef_t, _args: *mut *
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Script_SetItemColor(item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut itemname: *const c_char = null();
     let mut name: *const c_char = null();
@@ -1109,7 +1046,6 @@ pub unsafe extern "C" fn Script_SetItemColor(item: *mut itemDef_t, args: *mut *m
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Menu_ShowItemByName(menu: *mut menuDef_t, p: *const c_char, bShow: qboolean) {
     let mut item: *mut itemDef_t;
     let mut i: c_int;
@@ -1133,7 +1069,6 @@ pub unsafe extern "C" fn Menu_ShowItemByName(menu: *mut menuDef_t, p: *const c_c
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Menu_FadeItemByName(menu: *mut menuDef_t, p: *const c_char, fadeOut: qboolean) {
     let mut item: *mut itemDef_t;
     let mut i: c_int;
@@ -1154,7 +1089,6 @@ pub unsafe extern "C" fn Menu_FadeItemByName(menu: *mut menuDef_t, p: *const c_c
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Menus_FindByName(p: *const c_char) -> *mut menuDef_t {
     let mut i: c_int;
     i = 0;
@@ -1167,15 +1101,6 @@ pub unsafe extern "C" fn Menus_FindByName(p: *const c_char) -> *mut menuDef_t {
     null_mut()
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Menus_ShowByName(p: *const c_char) {
-    let menu: *mut menuDef_t = Menus_FindByName(p);
-    if !menu.is_null() {
-        Menus_Activate(menu);
-    }
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn Menus_OpenByName(p: *const c_char) {
     Menus_ActivateByName(p);
 }
@@ -1190,7 +1115,6 @@ unsafe fn Menu_RunCloseScript(menu: *mut menuDef_t) {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Menus_CloseByName(p: *const c_char) {
     let menu: *mut menuDef_t = Menus_FindByName(p);
     if !menu.is_null() {
@@ -1199,7 +1123,7 @@ pub unsafe extern "C" fn Menus_CloseByName(p: *const c_char) {
     }
 }
 
-#[no_mangle]
+#[allow(dead_code)] // the ui's (q3ui-mp); the missionpack cgame does not call it
 pub unsafe extern "C" fn Menus_CloseAll() {
     let mut i: c_int;
     i = 0;
@@ -1210,7 +1134,6 @@ pub unsafe extern "C" fn Menus_CloseAll() {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Script_Show(item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut name: *const c_char = null();
     if String_Parse(args, &mut name) != 0 {
@@ -1218,7 +1141,6 @@ pub unsafe extern "C" fn Script_Show(item: *mut itemDef_t, args: *mut *mut c_cha
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Script_Hide(item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut name: *const c_char = null();
     if String_Parse(args, &mut name) != 0 {
@@ -1226,7 +1148,6 @@ pub unsafe extern "C" fn Script_Hide(item: *mut itemDef_t, args: *mut *mut c_cha
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Script_FadeIn(item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut name: *const c_char = null();
     if String_Parse(args, &mut name) != 0 {
@@ -1234,7 +1155,6 @@ pub unsafe extern "C" fn Script_FadeIn(item: *mut itemDef_t, args: *mut *mut c_c
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Script_FadeOut(item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut name: *const c_char = null();
     if String_Parse(args, &mut name) != 0 {
@@ -1242,7 +1162,6 @@ pub unsafe extern "C" fn Script_FadeOut(item: *mut itemDef_t, args: *mut *mut c_
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Script_Open(_item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut name: *const c_char = null();
     if String_Parse(args, &mut name) != 0 {
@@ -1250,7 +1169,6 @@ pub unsafe extern "C" fn Script_Open(_item: *mut itemDef_t, args: *mut *mut c_ch
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Script_ConditionalOpen(_item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut cvar: *const c_char = null();
     let mut name1: *const c_char = null();
@@ -1270,7 +1188,6 @@ pub unsafe extern "C" fn Script_ConditionalOpen(_item: *mut itemDef_t, args: *mu
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Script_Close(_item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut name: *const c_char = null();
     if String_Parse(args, &mut name) != 0 {
@@ -1278,7 +1195,6 @@ pub unsafe extern "C" fn Script_Close(_item: *mut itemDef_t, args: *mut *mut c_c
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Menu_TransitionItemByName(
     menu: *mut menuDef_t,
     p: *const c_char,
@@ -1310,7 +1226,6 @@ pub unsafe extern "C" fn Menu_TransitionItemByName(
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Script_Transition(item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut name: *const c_char = null();
     let mut rectFrom: rectDef_t = rectDef_t { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
@@ -1329,7 +1244,6 @@ pub unsafe extern "C" fn Script_Transition(item: *mut itemDef_t, args: *mut *mut
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Menu_OrbitItemByName(
     menu: *mut menuDef_t,
     p: *const c_char,
@@ -1358,7 +1272,6 @@ pub unsafe extern "C" fn Menu_OrbitItemByName(
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Script_Orbit(item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut name: *const c_char = null();
     let mut cx: f32 = 0.0;
@@ -1379,7 +1292,6 @@ pub unsafe extern "C" fn Script_Orbit(item: *mut itemDef_t, args: *mut *mut c_ch
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Script_SetFocus(item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut name: *const c_char = null();
     let focusItem: *mut itemDef_t;
@@ -1402,7 +1314,6 @@ pub unsafe extern "C" fn Script_SetFocus(item: *mut itemDef_t, args: *mut *mut c
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Script_SetPlayerModel(_item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut name: *const c_char = null();
     if String_Parse(args, &mut name) != 0 {
@@ -1410,7 +1321,6 @@ pub unsafe extern "C" fn Script_SetPlayerModel(_item: *mut itemDef_t, args: *mut
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Script_SetPlayerHead(_item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut name: *const c_char = null();
     if String_Parse(args, &mut name) != 0 {
@@ -1418,7 +1328,6 @@ pub unsafe extern "C" fn Script_SetPlayerHead(_item: *mut itemDef_t, args: *mut 
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Script_SetCvar(_item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut cvar: *const c_char = null();
     let mut val: *const c_char = null();
@@ -1427,7 +1336,6 @@ pub unsafe extern "C" fn Script_SetCvar(_item: *mut itemDef_t, args: *mut *mut c
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Script_Exec(_item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut val: *const c_char = null();
     if String_Parse(args, &mut val) != 0 {
@@ -1435,7 +1343,6 @@ pub unsafe extern "C" fn Script_Exec(_item: *mut itemDef_t, args: *mut *mut c_ch
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Script_Play(_item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut val: *const c_char = null();
     if String_Parse(args, &mut val) != 0 {
@@ -1443,7 +1350,6 @@ pub unsafe extern "C" fn Script_Play(_item: *mut itemDef_t, args: *mut *mut c_ch
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Script_playLooped(_item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut val: *const c_char = null();
     if String_Parse(args, &mut val) != 0 {
@@ -1481,7 +1387,6 @@ pub static mut commandList: [commandDef_t; 21] = [
 pub static mut scriptCommandCount: c_int =
     (std::mem::size_of::<[commandDef_t; 21]>() / std::mem::size_of::<commandDef_t>()) as c_int;
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_RunScript(item: *mut itemDef_t, s: *const c_char) {
     let mut script = [0 as c_char; 1024];
     let mut p: *mut c_char;

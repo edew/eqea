@@ -44,7 +44,6 @@ CG_InitMarkPolys
 This is called at startup and for tournement restarts
 ===================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_InitMarkPolys() {
     memset(addr_of_mut!(cg_markPolys) as *mut c_void, 0, size_of::<[markPoly_t; MAX_MARK_POLYS as usize]>());
 
@@ -61,7 +60,6 @@ pub unsafe extern "C" fn CG_InitMarkPolys() {
 CG_FreeMarkPoly
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_FreeMarkPoly(le: *mut markPoly_t) {
     if (*le).prevMark.is_null() {
         CG_Error(c!("CG_FreeLocalEntity: not active"));
@@ -83,7 +81,6 @@ CG_AllocMark
 Will allways succeed, even if it requires freeing an old active mark
 ===================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_AllocMark() -> *mut markPoly_t {
     let le: *mut markPoly_t;
     let time: c_int;
@@ -124,7 +121,6 @@ passed to the renderer.
 const MAX_MARK_FRAGMENTS: usize = 128;
 const MAX_MARK_POINTS: usize = 384;
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_ImpactMark(
     markShader: qhandle_t, origin: *const vec_t, dir: *const vec_t, orientation: f32, red: f32, green: f32,
     blue: f32, alpha: f32, alphaFade: qboolean, radius: f32, temporary: qboolean,
@@ -250,7 +246,6 @@ CG_AddMarks
 const MARK_TOTAL_TIME: c_int = 10000;
 const MARK_FADE_TIME: c_int = 1000;
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_AddMarks() {
     let mut mp: *mut markPoly_t;
     let mut next: *mut markPoly_t;
@@ -386,20 +381,13 @@ static mut numShaderAnims: c_int = 0;
 
 const MAX_PARTICLES: usize = 1024;
 
-#[no_mangle]
 pub static mut active_particles: *mut cparticle_t = null_mut();
-#[no_mangle]
 pub static mut free_particles: *mut cparticle_t = null_mut();
-#[no_mangle]
 pub static mut particles: [cparticle_t; MAX_PARTICLES] = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut cl_numparticles: c_int = MAX_PARTICLES as c_int;
 
-#[no_mangle]
 pub static mut initparticles: qboolean = qfalse;
-#[no_mangle]
 pub static mut pvright: vec3_t = [0.0; 3];
-#[no_mangle]
 pub static mut pvup: vec3_t = [0.0; 3];
 
 /// The pointer of a global vector.
@@ -414,7 +402,6 @@ macro_rules! gv {
 CL_ClearParticles
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_ClearParticles() {
     let mut i: c_int;
 
@@ -461,7 +448,6 @@ unsafe fn pvert(v: &mut polyVert_t, point: &vec3_t, s: f32, t: f32, m: [byte; 4]
 CG_AddParticleToScene
 =====================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_AddParticleToScene(p: *mut cparticle_t, org: *mut vec_t, _alpha: f32) {
     let mut verts: [polyVert_t; 4] = std::mem::zeroed();
     let width: f32;
@@ -573,7 +559,6 @@ unsafe fn free_particle(p: *mut cparticle_t) {
 CG_AddParticles
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_AddParticles() {
     let mut p: *mut cparticle_t;
     let mut next: *mut cparticle_t;
@@ -662,7 +647,6 @@ unsafe fn take_particle() -> Option<*mut cparticle_t> {
 CG_ParticleExplosion
 ======================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_ParticleExplosion(
     animStr: *mut c_char, origin: *mut vec_t, vel: *mut vec_t, mut duration: c_int, sizeStart: c_int,
     sizeEnd: c_int,

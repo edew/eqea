@@ -13,7 +13,6 @@
 
 use super::*;
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_TargetCommand_f() {
     let mut test = [0 as c_char; 4];
 
@@ -423,7 +422,6 @@ fn commands() -> impl Iterator<Item = &'static consoleCommand_t> {
 
 /// CG_ConsoleCommand: the string has been tokenized and can be retrieved
 /// with Cmd_Argc() / Cmd_Argv()
-#[no_mangle]
 pub unsafe extern "C" fn CG_ConsoleCommand() -> qboolean {
     let cmd = CG_Argv(0);
 
@@ -439,7 +437,6 @@ pub unsafe extern "C" fn CG_ConsoleCommand() -> qboolean {
 
 /// CG_InitConsoleCommands: let the client system know about all of our
 /// commands so it can perform tab completion
-#[no_mangle]
 pub unsafe extern "C" fn CG_InitConsoleCommands() {
     for c in commands() {
         trap_AddCommand(c.cmd.as_ptr() as *const c_char);

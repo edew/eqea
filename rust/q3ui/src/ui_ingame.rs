@@ -72,7 +72,6 @@ unsafe extern "C" fn InGame_QuitAction(result: qboolean) {
 InGame_Event
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn InGame_Event(ptr: *mut c_void, notification: c_int) {
     if notification != QM_ACTIVATED {
         return;
@@ -127,7 +126,6 @@ unsafe fn InGame_NoBots() -> bool {
 InGame_MenuInit
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn InGame_MenuInit() {
     let mut y: c_int;
     let mut cs: uiClientState_t = std::mem::zeroed();
@@ -218,7 +216,6 @@ pub unsafe extern "C" fn InGame_MenuInit() {
 InGame_Cache
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn InGame_Cache() {
     trap_R_RegisterShaderNoMip(INGAME_FRAME);
 }
@@ -228,7 +225,6 @@ pub unsafe extern "C" fn InGame_Cache() {
 UI_InGameMenu
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_InGameMenu() {
     // force as top level menu
     uis.menusp = 0;

@@ -190,7 +190,6 @@ This will also be overlaid on the cgame info screen during loading
 to prevent it from blinking away too rapidly on local or lan games.
 ========================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_DrawConnectScreen(overlay: qboolean) {
     let s: *const c_char;
     let mut cstate: uiClientState_t = std::mem::zeroed();
@@ -280,16 +279,4 @@ pub unsafe extern "C" fn UI_DrawConnectScreen(overlay: qboolean) {
     UI_DrawProportionalString(320, 128, s, UI_CENTER | UI_SMALLFONT | UI_DROPSHADOW, color_white.as_mut_ptr());
 
     // password required / connection rejected information goes here
-}
-
-/*
-===================
-UI_KeyConnect
-===================
-*/
-#[no_mangle]
-pub unsafe extern "C" fn UI_KeyConnect(key: c_int) {
-    if key == K_ESCAPE {
-        trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c!("disconnect\n"));
-    }
 }

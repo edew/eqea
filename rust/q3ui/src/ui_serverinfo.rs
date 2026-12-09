@@ -39,7 +39,6 @@ Favorites_Add
 Add current server to favorites
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Favorites_Add() {
     let mut adrstr = [0 as c_char; 128];
     let mut serverbuff = [0 as c_char; 128];
@@ -152,7 +151,6 @@ unsafe extern "C" fn ServerInfo_MenuKey(key: c_int) -> sfxHandle_t {
 ServerInfo_Cache
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn ServerInfo_Cache() {
     // touch all our pics
     let mut i = 0;
@@ -167,7 +165,6 @@ pub unsafe extern "C" fn ServerInfo_Cache() {
 UI_ServerInfoMenu
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_ServerInfoMenu() {
     let mut s: *const c_char;
     let mut key = [0 as c_char; MAX_INFO_KEY as usize];

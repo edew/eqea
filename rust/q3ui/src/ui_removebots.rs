@@ -178,7 +178,6 @@ unsafe fn UI_RemoveBotsMenu_GetBots() {
 UI_RemoveBots_Cache
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_RemoveBots_Cache() {
     trap_R_RegisterShaderNoMip(ART_BACKGROUND);
     trap_R_RegisterShaderNoMip(ART_BACK0);
@@ -305,7 +304,6 @@ unsafe fn UI_RemoveBotsMenu_Init() {
 UI_RemoveBotsMenu
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_RemoveBotsMenu() {
     UI_RemoveBotsMenu_Init();
     UI_PushMenu(addr_of_mut!(removeBotsMenuInfo.menu));

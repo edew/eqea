@@ -206,7 +206,6 @@ unsafe fn UI_DisplayOptionsMenu_Init() {
 UI_DisplayOptionsMenu_Cache
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_DisplayOptionsMenu_Cache() {
     trap_R_RegisterShaderNoMip(ART_FRAMEL);
     trap_R_RegisterShaderNoMip(ART_FRAMER);
@@ -219,7 +218,6 @@ pub unsafe extern "C" fn UI_DisplayOptionsMenu_Cache() {
 UI_DisplayOptionsMenu
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_DisplayOptionsMenu() {
     UI_DisplayOptionsMenu_Init();
     UI_PushMenu(&mut displayOptionsInfo.menu);

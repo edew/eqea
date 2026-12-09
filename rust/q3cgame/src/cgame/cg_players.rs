@@ -25,7 +25,6 @@
 
 use super::*;
 
-#[no_mangle]
 pub static mut cg_customSoundNames: [*mut c_char; MAX_CUSTOM_SOUNDS as usize] = {
     let mut a: [*mut c_char; MAX_CUSTOM_SOUNDS as usize] = [null_mut(); MAX_CUSTOM_SOUNDS as usize];
     a[0] = c!("*death1.wav") as *mut c_char;
@@ -65,7 +64,6 @@ macro_rules! v {
     };
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_CustomSound(mut clientNum: c_int, soundName: *const c_char) -> sfxHandle_t {
     let ci: *mut clientInfo_t;
     let mut i: c_int;
@@ -1034,7 +1032,6 @@ unsafe fn CG_SetDeferredClientInfo(ci: *mut clientInfo_t) {
     CG_LoadClientInfo(ci);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_NewClientInfo(clientNum: c_int) {
     let ci: *mut clientInfo_t;
     let mut newInfo: clientInfo_t;
@@ -1232,7 +1229,6 @@ pub unsafe extern "C" fn CG_NewClientInfo(clientNum: c_int) {
 /// Called each frame when a player is dead
 /// and the scoreboard is up
 /// so deferred players can be loaded
-#[no_mangle]
 pub unsafe extern "C" fn CG_LoadDeferredPlayers() {
     let mut i: c_int;
     let mut ci: *mut clientInfo_t;
@@ -2301,7 +2297,6 @@ unsafe fn CG_PlayerSplash(cent: *mut centity_t) {
 
 /// Adds a piece with modifications or duplications for powerups
 /// Also called by CG_Missile for quad rockets, but nobody can tell...
-#[no_mangle]
 pub unsafe extern "C" fn CG_AddRefEntityWithPowerups(ent: *mut refEntity_t, state: *mut entityState_t, team: c_int) {
     if (*state).powerups & (1 << PW_INVIS) != 0 {
         (*ent).customShader = cgs.media.invisShader;
@@ -2340,58 +2335,6 @@ pub unsafe extern "C" fn CG_AddRefEntityWithPowerups(ent: *mut refEntity_t, stat
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CG_LightVerts(normal: *mut vec_t, numVerts: c_int, verts: *mut polyVert_t) -> c_int {
-    let mut i: c_int;
-    let mut j: c_int;
-    let mut incoming: f32;
-    let mut ambientLight: vec3_t = [0.0; 3];
-    let mut lightDir: vec3_t = [0.0; 3];
-    let mut directedLight: vec3_t = [0.0; 3];
-
-    trap_R_LightForPoint(
-        v!((*verts).xyz),
-        ambientLight.as_mut_ptr(),
-        directedLight.as_mut_ptr(),
-        lightDir.as_mut_ptr(),
-    );
-
-    i = 0;
-    while i < numVerts {
-        let vert = verts.offset(i as isize);
-        i += 1;
-        incoming = DotProduct(normal, lightDir.as_ptr());
-        if incoming <= 0.0 {
-            (*vert).modulate[0] = c_ftoi(ambientLight[0]) as byte;
-            (*vert).modulate[1] = c_ftoi(ambientLight[1]) as byte;
-            (*vert).modulate[2] = c_ftoi(ambientLight[2]) as byte;
-            (*vert).modulate[3] = 255;
-            continue;
-        }
-        j = c_ftoi(ambientLight[0] + incoming * directedLight[0]);
-        if j > 255 {
-            j = 255;
-        }
-        (*vert).modulate[0] = j as byte;
-
-        j = c_ftoi(ambientLight[1] + incoming * directedLight[1]);
-        if j > 255 {
-            j = 255;
-        }
-        (*vert).modulate[1] = j as byte;
-
-        j = c_ftoi(ambientLight[2] + incoming * directedLight[2]);
-        if j > 255 {
-            j = 255;
-        }
-        (*vert).modulate[2] = j as byte;
-
-        (*vert).modulate[3] = 255;
-    }
-    qtrue
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn CG_Player(cent: *mut centity_t) {
     let ci: *mut clientInfo_t;
     let mut legs: refEntity_t;
@@ -2759,7 +2702,6 @@ pub unsafe extern "C" fn CG_Player(cent: *mut centity_t) {
 //=====================================================================
 
 /// A player just came into view or teleported, so reset all animation info
-#[no_mangle]
 pub unsafe extern "C" fn CG_ResetPlayerEntity(cent: *mut centity_t) {
     (*cent).errorTime = -99999; // guarantee no error decay added
     (*cent).extrapolated = qfalse;

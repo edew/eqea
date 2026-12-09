@@ -212,14 +212,11 @@ static mut teamArenaGameNames: [*const c_char; 9] = [
     c!("Team Tournament"),
 ];
 
-const numTeamArenaGameNames: c_int = 9;
-
 const numServerFilters: c_int = 7;
 
 #[used]
 static mut sortKeys: [*const c_char; 5] =
     [c!("Server Name"), c!("Map Name"), c!("Open Player Spots"), c!("Game Type"), c!("Ping Time")];
-const numSortKeys: c_int = 5;
 
 #[used]
 static mut netnames: [*mut c_char; 4] =
@@ -319,7 +316,6 @@ pub unsafe extern "C" fn vmMain(
 // defines it too)
 const NUM_CROSSHAIRS: c_int = 10;
 
-#[no_mangle]
 pub unsafe extern "C" fn AssetCache() {
     let mut n: c_int;
     //if (Assets.textFont == NULL) {
@@ -357,7 +353,6 @@ pub unsafe extern "C" fn AssetCache() {
     uiInfo.newHighScoreSound = trap_S_RegisterSound(c"sound/feedback/voc_newhighscore.wav".as_ptr(), qfalse);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn _UI_DrawSides(mut x: f32, mut y: f32, mut w: f32, mut h: f32, mut size: f32) {
     UI_AdjustFrom640(&mut x, &mut y, &mut w, &mut h);
     size *= uiInfo.uiDC.xscale;
@@ -365,7 +360,6 @@ pub unsafe extern "C" fn _UI_DrawSides(mut x: f32, mut y: f32, mut w: f32, mut h
     trap_R_DrawStretchPic(x + w - size, y, size, h, 0.0, 0.0, 0.0, 0.0, uiInfo.uiDC.whiteShader);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn _UI_DrawTopBottom(mut x: f32, mut y: f32, mut w: f32, mut h: f32, mut size: f32) {
     UI_AdjustFrom640(&mut x, &mut y, &mut w, &mut h);
     size *= uiInfo.uiDC.yscale;
@@ -379,7 +373,6 @@ UI_DrawRect
 Coordinates are 640*480 virtual values
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn _UI_DrawRect(x: f32, y: f32, width: f32, height: f32, size: f32, color: *const f32) {
     trap_R_SetColor(color);
 
@@ -400,7 +393,6 @@ unsafe fn UI_GlyphFor(font: *mut fontInfo_t, c: c_char, noGlyph: *mut glyphInfo_
     addr_of_mut!((*font).glyphs[c as c_int as usize])
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Text_Width(text: *const c_char, scale: f32, limit: c_int) -> c_int {
     let mut count: c_int;
     let mut len: c_int;
@@ -438,7 +430,6 @@ pub unsafe extern "C" fn Text_Width(text: *const c_char, scale: f32, limit: c_in
     c_ftoi(out * useScale)
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Text_Height(text: *const c_char, scale: f32, limit: c_int) -> c_int {
     let mut len: c_int;
     let mut count: c_int;
@@ -478,7 +469,6 @@ pub unsafe extern "C" fn Text_Height(text: *const c_char, scale: f32, limit: c_i
     c_ftoi(max * useScale)
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Text_PaintChar(
     mut x: f32,
     mut y: f32,
@@ -499,7 +489,6 @@ pub unsafe extern "C" fn Text_PaintChar(
     trap_R_DrawStretchPic(x, y, w, h, s, t, s2, t2, hShader);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Text_Paint(
     mut x: f32,
     y: f32,
@@ -589,7 +578,6 @@ pub unsafe extern "C" fn Text_Paint(
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Text_PaintWithCursor(
     mut x: f32,
     y: f32,
@@ -789,7 +777,6 @@ unsafe fn Text_Paint_Limit(
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn UI_ShowPostGame(newHigh: qboolean) {
     trap_Cvar_Set(c"cg_cameraOrbit".as_ptr(), c"0".as_ptr());
     trap_Cvar_Set(c"cg_thirdPerson".as_ptr(), c"0".as_ptr());
@@ -804,21 +791,11 @@ _UI_Refresh
 */
 
 #[no_mangle]
-pub unsafe extern "C" fn UI_DrawCenteredPic(image: qhandle_t, w: c_int, h: c_int) {
-    let x: c_int;
-    let y: c_int;
-    x = SCREEN_WIDTH.wrapping_sub(w) / 2;
-    y = SCREEN_HEIGHT.wrapping_sub(h) / 2;
-    UI_DrawHandlePic(x as f32, y as f32, w as f32, h as f32, image);
-}
-
-#[no_mangle]
 pub static mut frameCount: c_int = 0;
 #[no_mangle]
 pub static mut startTime: c_int = 0;
 
 const UI_FPS_FRAMES: c_int = 4;
-#[no_mangle]
 pub unsafe extern "C" fn _UI_Refresh(realtime: c_int) {
     static mut index: c_int = 0;
     static mut previousTimes: [c_int; UI_FPS_FRAMES as usize] = [0; UI_FPS_FRAMES as usize];
@@ -882,7 +859,6 @@ pub unsafe extern "C" fn _UI_Refresh(realtime: c_int) {
 _UI_Shutdown
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn _UI_Shutdown() {
     trap_LAN_SaveCachedServers();
 }
@@ -890,7 +866,6 @@ pub unsafe extern "C" fn _UI_Shutdown() {
 #[no_mangle]
 pub static mut defaultMenu: *mut c_char = null_mut();
 
-#[no_mangle]
 pub unsafe extern "C" fn GetMenuBuffer(filename: *const c_char) -> *mut c_char {
     let len: c_int;
     let mut f: fileHandle_t = 0;
@@ -914,7 +889,6 @@ pub unsafe extern "C" fn GetMenuBuffer(filename: *const c_char) -> *mut c_char {
     buf.as_mut_ptr()
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Asset_Parse(handle: c_int) -> qboolean {
     let mut token: pc_token_t = std::mem::zeroed();
     let mut tempStr: *const c_char = null();
@@ -1064,25 +1038,11 @@ pub unsafe extern "C" fn Asset_Parse(handle: c_int) -> qboolean {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Font_Report() {
-    let mut i: c_int;
-    Com_Printf(c"Font Info\n".as_ptr());
-    Com_Printf(c"=========\n".as_ptr());
-    i = 32;
-    while i < 96 {
-        Com_Printf(c"Glyph handle %i: %i\n".as_ptr(), i, uiInfo.uiDC.Assets.textFont.glyphs[i as usize].glyph);
-        i += 1;
-    }
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn UI_Report() {
     String_Report();
     //Font_Report();
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn UI_ParseMenu(menuFile: *const c_char) {
     let handle: c_int;
     let mut token: pc_token_t = std::mem::zeroed();
@@ -1130,7 +1090,6 @@ pub unsafe extern "C" fn UI_ParseMenu(menuFile: *const c_char) {
     trap_PC_FreeSource(handle);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Load_Menu(handle: c_int) -> qboolean {
     let mut token: pc_token_t = std::mem::zeroed();
 
@@ -1158,7 +1117,6 @@ pub unsafe extern "C" fn Load_Menu(handle: c_int) -> qboolean {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn UI_LoadMenus(menuFile: *const c_char, reset: qboolean) {
     let mut token: pc_token_t = std::mem::zeroed();
     let mut handle: c_int;
@@ -1207,7 +1165,6 @@ pub unsafe extern "C" fn UI_LoadMenus(menuFile: *const c_char, reset: qboolean) 
     trap_PC_FreeSource(handle);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn UI_Load() {
     // zeroed: the C leaves it uninitialised when no menu has the focus (see
     // the module doc)
@@ -3359,7 +3316,6 @@ unsafe extern "C" fn UI_ServersQsortCompare(arg1: *const c_void, arg2: *const c_
 UI_ServersSort
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_ServersSort(column: c_int, force: qboolean) {
     if force == 0 {
         if uiInfo.serverStatus.sortKey == column {
@@ -4363,7 +4319,6 @@ unsafe fn UI_MapCountByGameType(singlePlayer: qboolean) -> c_int {
     c
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn UI_hasSkinForBase(base: *const c_char, team: *const c_char) -> qboolean {
     let mut test = [0 as c_char; 1024];
 
@@ -6097,7 +6052,6 @@ unsafe fn UI_BuildQ3Model_List() {
 UI_Init
 =================
 */
-#[no_mangle]
 #[allow(unused_variables, unused_assignments)]
 pub unsafe extern "C" fn _UI_Init(inGameLoad: qboolean) {
     let mut menuSet: *const c_char;
@@ -6248,7 +6202,6 @@ pub unsafe extern "C" fn _UI_Init(inGameLoad: qboolean) {
 UI_KeyEvent
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn _UI_KeyEvent(key: c_int, down: qboolean) {
     if Menu_Count() > 0 {
         let menu: *mut menuDef_t = Menu_GetFocused();
@@ -6275,7 +6228,6 @@ pub unsafe extern "C" fn _UI_KeyEvent(key: c_int, down: qboolean) {
 UI_MouseEvent
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn _UI_MouseEvent(dx: c_int, dy: c_int) {
     // update mouse screen position
     uiInfo.uiDC.cursorx = uiInfo.uiDC.cursorx.wrapping_add(dx);
@@ -6299,7 +6251,6 @@ pub unsafe extern "C" fn _UI_MouseEvent(dx: c_int, dy: c_int) {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn UI_LoadNonIngame() {
     let mut menuSet: *const c_char = UI_Cvar_VariableString(c!("ui_menuFiles"));
     if menuSet.is_null() || *menuSet == 0 {
@@ -6309,7 +6260,6 @@ pub unsafe extern "C" fn UI_LoadNonIngame() {
     uiInfo.inGameLoad = qfalse;
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn _UI_SetActiveMenu(menu: uiMenuCommand_t) {
     let mut buf = [0 as c_char; 256];
 
@@ -6393,7 +6343,6 @@ pub unsafe extern "C" fn _UI_SetActiveMenu(menu: uiMenuCommand_t) {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn _UI_IsFullscreen() -> qboolean {
     Menus_AnyFullScreenVisible()
 }
@@ -6446,14 +6395,12 @@ unsafe fn UI_PrintTime(buf: *mut c_char, bufsize: c_int, mut time: c_int) {
     }
 }
 
-#[no_mangle]
 #[allow(unused_variables, unused_assignments)]
 pub unsafe extern "C" fn Text_PaintCenter(x: f32, y: f32, scale: f32, color: *mut vec_t, text: *const c_char, adjust: f32) {
     let len: c_int = Text_Width(text, scale, 0);
     Text_Paint(x - (len / 2) as f32, y, scale, color, text, 0.0, 0, ITEM_TEXTSTYLE_SHADOWEDMORE);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Text_PaintCenter_AutoWrapped(
     x: f32,
     mut y: f32,
@@ -6646,7 +6593,6 @@ This will also be overlaid on the cgame info screen during loading
 to prevent it from blinking away too rapidly on local or lan games.
 ========================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_DrawConnectScreen(overlay: qboolean) {
     let s: *const c_char;
     let mut cstate: uiClientState_t = std::mem::zeroed();
@@ -7138,7 +7084,6 @@ static mut cvarTableSize: c_int = (std::mem::size_of::<[cvarTable_t; 110]>() / s
 UI_RegisterCvars
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_RegisterCvars() {
     let mut i: c_int = 0;
     let mut cv: *mut cvarTable_t = addr_of_mut!(cvarTable) as *mut cvarTable_t;
@@ -7154,7 +7099,6 @@ pub unsafe extern "C" fn UI_RegisterCvars() {
 UI_UpdateCvars
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_UpdateCvars() {
     let mut i: c_int = 0;
     let mut cv: *mut cvarTable_t = addr_of_mut!(cvarTable) as *mut cvarTable_t;

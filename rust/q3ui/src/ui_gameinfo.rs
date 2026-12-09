@@ -32,7 +32,6 @@ static mut outOfMemory: c_int = 0;
 UI_Alloc
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_Alloc(size: c_int) -> *mut c_void {
     if allocPoint.wrapping_add(size) > POOLSIZE {
         outOfMemory = qtrue;
@@ -51,7 +50,6 @@ pub unsafe extern "C" fn UI_Alloc(size: c_int) -> *mut c_void {
 UI_InitMemory
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_InitMemory() {
     allocPoint = 0;
     outOfMemory = qfalse;
@@ -62,7 +60,6 @@ pub unsafe extern "C" fn UI_InitMemory() {
 UI_ParseInfos
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_ParseInfos(mut buf: *mut c_char, max: c_int, infos: *mut *mut c_char) -> c_int {
     let mut key = [0 as c_char; MAX_TOKEN_CHARS as usize];
     let mut info = [0 as c_char; MAX_INFO_STRING as usize];
@@ -247,7 +244,6 @@ unsafe fn UI_LoadArenas() {
 UI_GetArenaInfoByNumber
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_GetArenaInfoByNumber(num: c_int) -> *const c_char {
     if num < 0 || num >= ui_numArenas {
         trap_Print(va(c!("^1Invalid arena number: %i\n"), num));
@@ -269,7 +265,6 @@ pub unsafe extern "C" fn UI_GetArenaInfoByNumber(num: c_int) -> *const c_char {
 UI_GetArenaInfoByNumber
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_GetArenaInfoByMap(map: *const c_char) -> *const c_char {
     for n in 0..ui_numArenas as usize {
         if Q_stricmp(Info_ValueForKey(ui_arenaInfos[n], c!("map")), map) == 0 {
@@ -285,7 +280,6 @@ pub unsafe extern "C" fn UI_GetArenaInfoByMap(map: *const c_char) -> *const c_ch
 UI_GetSpecialArenaInfo
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_GetSpecialArenaInfo(tag: *const c_char) -> *const c_char {
     for n in 0..ui_numArenas as usize {
         if Q_stricmp(Info_ValueForKey(ui_arenaInfos[n], c!("special")), tag) == 0 {
@@ -363,7 +357,6 @@ unsafe fn UI_LoadBots() {
 UI_GetBotInfoByNumber
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_GetBotInfoByNumber(num: c_int) -> *mut c_char {
     if num < 0 || num >= ui_numBots {
         trap_Print(va(c!("^1Invalid bot number: %i\n"), num));
@@ -377,7 +370,6 @@ pub unsafe extern "C" fn UI_GetBotInfoByNumber(num: c_int) -> *mut c_char {
 UI_GetBotInfoByName
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_GetBotInfoByName(name: *const c_char) -> *mut c_char {
     for n in 0..ui_numBots as usize {
         let value = Info_ValueForKey(ui_botInfos[n], c!("name"));
@@ -400,7 +392,6 @@ UI_GetBestScore
 Returns the player's best finish on a given level, 0 if the have not played the level
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_GetBestScore(level: c_int, score: *mut c_int, skill: *mut c_int) {
     let mut arenaKey = [0 as c_char; 16];
     let mut scores = [0 as c_char; MAX_INFO_VALUE as usize];
@@ -443,7 +434,6 @@ UI_SetBestScore
 Set the player's best finish for a level
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_SetBestScore(level: c_int, score: c_int) {
     let mut arenaKey = [0 as c_char; 16];
     let mut scores = [0 as c_char; MAX_INFO_VALUE as usize];
@@ -479,7 +469,6 @@ pub unsafe extern "C" fn UI_SetBestScore(level: c_int, score: c_int) {
 UI_LogAwardData
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_LogAwardData(award: c_int, data: c_int) {
     let mut key = [0 as c_char; 16];
     let mut awardData = [0 as c_char; MAX_INFO_VALUE as usize];
@@ -507,7 +496,6 @@ pub unsafe extern "C" fn UI_LogAwardData(award: c_int, data: c_int) {
 UI_GetAwardLevel
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_GetAwardLevel(award: c_int) -> c_int {
     let mut key = [0 as c_char; 16];
     let mut awardData = [0 as c_char; MAX_INFO_VALUE as usize];
@@ -523,7 +511,6 @@ pub unsafe extern "C" fn UI_GetAwardLevel(award: c_int) -> c_int {
 UI_TierCompleted
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_TierCompleted(levelWon: c_int) -> c_int {
     // the C leaves them unset when UI_GetBestScore rejects the level
     let mut score: c_int = 0;
@@ -559,7 +546,6 @@ pub unsafe extern "C" fn UI_TierCompleted(levelWon: c_int) -> c_int {
 UI_ShowTierVideo
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_ShowTierVideo(tier: c_int) -> qboolean {
     let mut key = [0 as c_char; 16];
     let mut videos = [0 as c_char; MAX_INFO_VALUE as usize];
@@ -586,7 +572,6 @@ pub unsafe extern "C" fn UI_ShowTierVideo(tier: c_int) -> qboolean {
 UI_CanShowTierVideo
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_CanShowTierVideo(tier: c_int) -> qboolean {
     let mut key = [0 as c_char; 16];
     let mut videos = [0 as c_char; MAX_INFO_VALUE as usize];
@@ -616,7 +601,6 @@ UI_GetCurrentGame
 Returns the next level the player has not won
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_GetCurrentGame() -> c_int {
     // the C leaves them unset when UI_GetBestScore rejects the level
     let mut rank: c_int = 0;
@@ -652,7 +636,6 @@ UI_NewGame
 Clears the scores and sets the difficutly level
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_NewGame() {
     trap_Cvar_Set(c!("g_spScores1"), c!(""));
     trap_Cvar_Set(c!("g_spScores2"), c!(""));
@@ -668,7 +651,6 @@ pub unsafe extern "C" fn UI_NewGame() {
 UI_GetNumArenas
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_GetNumArenas() -> c_int {
     ui_numArenas
 }
@@ -678,7 +660,6 @@ pub unsafe extern "C" fn UI_GetNumArenas() -> c_int {
 UI_GetNumSPArenas
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_GetNumSPArenas() -> c_int {
     ui_numSinglePlayerArenas
 }
@@ -688,7 +669,6 @@ pub unsafe extern "C" fn UI_GetNumSPArenas() -> c_int {
 UI_GetNumSPTiers
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_GetNumSPTiers() -> c_int {
     ui_numSinglePlayerArenas / ARENAS_PER_TIER
 }
@@ -698,7 +678,6 @@ pub unsafe extern "C" fn UI_GetNumSPTiers() -> c_int {
 UI_GetNumBots
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_GetNumBots() -> c_int {
     ui_numBots
 }
@@ -708,7 +687,6 @@ pub unsafe extern "C" fn UI_GetNumBots() -> c_int {
 UI_SPUnlock_f
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_SPUnlock_f() {
     let mut arenaKey = [0 as c_char; 16];
     let mut scores = [0 as c_char; MAX_INFO_VALUE as usize];
@@ -738,7 +716,6 @@ pub unsafe extern "C" fn UI_SPUnlock_f() {
 UI_SPUnlockMedals_f
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_SPUnlockMedals_f() {
     let mut key = [0 as c_char; 16];
     let mut awardData = [0 as c_char; MAX_INFO_VALUE as usize];
@@ -760,7 +737,6 @@ pub unsafe extern "C" fn UI_SPUnlockMedals_f() {
 UI_InitGameinfo
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_InitGameinfo() {
     UI_InitMemory();
     UI_LoadArenas();

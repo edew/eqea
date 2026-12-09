@@ -23,7 +23,6 @@ Modifies the entities position and axis by the given
 tag location
 ======================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_PositionEntityOnTag(
     entity: *mut refEntity_t, parent: *const refEntity_t, parentModel: qhandle_t, tagName: *mut c_char,
 ) {
@@ -63,7 +62,6 @@ Modifies the entities position and axis by the given
 tag location
 ======================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_PositionRotatedEntityOnTag(
     entity: *mut refEntity_t, parent: *const refEntity_t, parentModel: qhandle_t, tagName: *mut c_char,
 ) {
@@ -112,7 +110,6 @@ CG_SetEntitySoundPosition
 Also called by event processing code
 ======================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_SetEntitySoundPosition(cent: *mut centity_t) {
     if (*cent).currentState.solid == SOLID_BMODEL {
         let mut origin: vec3_t = [0.0; 3];
@@ -610,7 +607,6 @@ CG_Beam
 Also called as an event
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_Beam(cent: *mut centity_t) {
     let mut ent: refEntity_t;
     let s1: *mut entityState_t;
@@ -669,7 +665,6 @@ CG_AdjustPositionForMover
 Also called by client movement prediction code
 =========================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_AdjustPositionForMover(
     in_: *const vec_t, moverNum: c_int, fromTime: c_int, toTime: c_int, out: *mut vec_t,
 ) {
@@ -986,7 +981,6 @@ CG_AddPacketEntities
 
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_AddPacketEntities() {
     let mut cent: *mut centity_t;
     let ps: *mut playerState_t;

@@ -311,7 +311,6 @@ unsafe fn Preferences_MenuInit() {
 Preferences_Cache
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn Preferences_Cache() {
     trap_R_RegisterShaderNoMip(ART_FRAMEL);
     trap_R_RegisterShaderNoMip(ART_FRAMER);
@@ -328,7 +327,6 @@ pub unsafe extern "C" fn Preferences_Cache() {
 UI_PreferencesMenu
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_PreferencesMenu() {
     Preferences_MenuInit();
     UI_PushMenu(&mut s_preferences.menu);

@@ -30,7 +30,6 @@ unsafe fn entity(num: c_int) -> *mut centity_t {
 /// CG_BuildSolidList: when a new cg.snap has been set, this function
 /// builds a sublist of the entities that are actually solid, to make for
 /// more efficient collision detection
-#[no_mangle]
 pub unsafe extern "C" fn CG_BuildSolidList() {
     cg_numSolidEntities = 0;
     cg_numTriggerEntities = 0;
@@ -140,7 +139,6 @@ unsafe fn CG_ClipMoveToEntities(
 }
 
 /// CG_Trace
-#[no_mangle]
 pub unsafe extern "C" fn CG_Trace(
     result: *mut trace_t,
     start: *const vec_t,
@@ -161,7 +159,6 @@ pub unsafe extern "C" fn CG_Trace(
 }
 
 /// CG_PointContents
-#[no_mangle]
 pub unsafe extern "C" fn CG_PointContents(point: *const vec_t, passEntityNum: c_int) -> c_int {
     let mut contents = trap_CM_PointContents(point, 0);
 
@@ -392,7 +389,6 @@ unsafe fn CG_TouchTriggerPrediction() {
 ///
 /// We detect prediction errors and allow them to be decayed off over
 /// several frames to ease the jerk.
-#[no_mangle]
 pub unsafe extern "C" fn CG_PredictPlayerState() {
     let mut oldestCmd: usercmd_t = std::mem::zeroed();
     let mut latestCmd: usercmd_t = std::mem::zeroed();

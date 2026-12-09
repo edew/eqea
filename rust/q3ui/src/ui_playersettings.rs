@@ -491,7 +491,6 @@ unsafe fn PlayerSettings_MenuInit() {
 PlayerSettings_Cache
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn PlayerSettings_Cache() {
     trap_R_RegisterShaderNoMip(ART_FRAMEL);
     trap_R_RegisterShaderNoMip(ART_FRAMER);
@@ -515,7 +514,6 @@ pub unsafe extern "C" fn PlayerSettings_Cache() {
 UI_PlayerSettingsMenu
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_PlayerSettingsMenu() {
     PlayerSettings_MenuInit();
     UI_PushMenu(addr_of_mut!(s_playersettings.menu));

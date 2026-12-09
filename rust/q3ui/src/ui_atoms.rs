@@ -39,7 +39,6 @@ mod variadics {
 UI_ClampCvar
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_ClampCvar(min: f32, max: f32, value: f32) -> f32 {
     if value < min {
         return min;
@@ -52,20 +51,9 @@ pub unsafe extern "C" fn UI_ClampCvar(min: f32, max: f32, value: f32) -> f32 {
 
 /*
 =================
-UI_StartDemoLoop
-=================
-*/
-#[no_mangle]
-pub unsafe extern "C" fn UI_StartDemoLoop() {
-    trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c!("d1\n"));
-}
-
-/*
-=================
 UI_PushMenu
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_PushMenu(menu: *mut menuframework_s) {
     let mut i: c_int;
     let mut item: *mut menucommon_s;
@@ -119,7 +107,6 @@ pub unsafe extern "C" fn UI_PushMenu(menu: *mut menuframework_s) {
 UI_PopMenu
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_PopMenu() {
     trap_S_StartLocalSound(menu_out_sound, CHAN_LOCAL_SOUND as c_int);
 
@@ -137,7 +124,6 @@ pub unsafe extern "C" fn UI_PopMenu() {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn UI_ForceMenuOff() {
     uis.menusp = 0;
     uis.activemenu = null_mut();
@@ -152,7 +138,6 @@ pub unsafe extern "C" fn UI_ForceMenuOff() {
 UI_LerpColor
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_LerpColor(a: *mut vec_t, b: *mut vec_t, c: *mut vec_t, t: f32) {
     // lerp and clamp each component
     for i in 0..4 {
@@ -556,7 +541,6 @@ pub unsafe extern "C" fn UI_DrawProportionalString(mut x: c_int, y: c_int, str_:
 UI_DrawProportionalString_Wrapped
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_DrawProportionalString_AutoWrapped(
     x: c_int,
     mut y: c_int,
@@ -701,7 +685,6 @@ unsafe fn UI_DrawString2(x: c_int, y: c_int, str_: *const c_char, color: *mut ve
 UI_DrawString
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_DrawString(mut x: c_int, y: c_int, str_: *const c_char, style: c_int, color: *mut vec_t) {
     let len: c_int;
     let charw: c_int;
@@ -780,7 +763,6 @@ pub unsafe extern "C" fn UI_DrawString(mut x: c_int, y: c_int, str_: *const c_ch
 UI_DrawChar
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_DrawChar(x: c_int, y: c_int, ch: c_int, style: c_int, color: *mut vec_t) {
     let mut buff = [0 as c_char; 2];
 
@@ -790,7 +772,6 @@ pub unsafe extern "C" fn UI_DrawChar(x: c_int, y: c_int, ch: c_int, style: c_int
     UI_DrawString(x, y, buff.as_ptr(), style, color);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn UI_IsFullscreen() -> qboolean {
     if !uis.activemenu.is_null() && (trap_Key_GetCatcher() & KEYCATCH_UI) != 0 {
         return (*uis.activemenu).fullscreen;
@@ -811,7 +792,6 @@ unsafe extern "C" fn NeedCDKeyAction(result: qboolean) {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn UI_SetActiveMenu(menu: uiMenuCommand_t) {
     // this should be the ONLY way the menu system is brought up
     // enusure minumum menu data is cached
@@ -852,7 +832,6 @@ pub unsafe extern "C" fn UI_SetActiveMenu(menu: uiMenuCommand_t) {
 UI_KeyEvent
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_KeyEvent(key: c_int, down: c_int) {
     let s: sfxHandle_t;
 
@@ -880,7 +859,6 @@ pub unsafe extern "C" fn UI_KeyEvent(key: c_int, down: c_int) {
 UI_MouseEvent
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_MouseEvent(dx: c_int, dy: c_int) {
     let mut m: *mut menucommon_s;
 
@@ -942,7 +920,6 @@ pub unsafe extern "C" fn UI_MouseEvent(dx: c_int, dy: c_int) {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn UI_Argv(arg: c_int) -> *mut c_char {
     static mut buffer: [c_char; MAX_STRING_CHARS as usize] = [0; MAX_STRING_CHARS as usize];
 
@@ -951,7 +928,6 @@ pub unsafe extern "C" fn UI_Argv(arg: c_int) -> *mut c_char {
     buffer.as_mut_ptr()
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn UI_Cvar_VariableString(var_name: *const c_char) -> *mut c_char {
     static mut buffer: [c_char; MAX_STRING_CHARS as usize] = [0; MAX_STRING_CHARS as usize];
 
@@ -965,7 +941,6 @@ pub unsafe extern "C" fn UI_Cvar_VariableString(var_name: *const c_char) -> *mut
 UI_Cache
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_Cache_f() {
     MainMenu_Cache();
     InGame_Cache();
@@ -1005,7 +980,6 @@ pub unsafe extern "C" fn UI_Cache_f() {
 UI_ConsoleCommand
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_ConsoleCommand(_realTime: c_int) -> qboolean {
     let cmd: *mut c_char;
 
@@ -1062,7 +1036,6 @@ pub unsafe extern "C" fn UI_ConsoleCommand(_realTime: c_int) -> qboolean {
 UI_Shutdown
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_Shutdown() {}
 
 /*
@@ -1070,7 +1043,6 @@ pub unsafe extern "C" fn UI_Shutdown() {}
 UI_Init
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_Init() {
     UI_RegisterCvars();
 
@@ -1103,7 +1075,6 @@ UI_AdjustFrom640
 Adjusted for resolution and screen aspect ratio
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_AdjustFrom640(x: *mut f32, y: *mut f32, w: *mut f32, h: *mut f32) {
     // expect valid pointers
     *x = *x * uis.scale + uis.bias;
@@ -1112,7 +1083,6 @@ pub unsafe extern "C" fn UI_AdjustFrom640(x: *mut f32, y: *mut f32, w: *mut f32,
     *h *= uis.scale;
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn UI_DrawNamedPic(mut x: f32, mut y: f32, mut width: f32, mut height: f32, picname: *const c_char) {
     let hShader: qhandle_t;
 
@@ -1121,7 +1091,6 @@ pub unsafe extern "C" fn UI_DrawNamedPic(mut x: f32, mut y: f32, mut width: f32,
     trap_R_DrawStretchPic(x, y, width, height, 0.0, 0.0, 1.0, 1.0, hShader);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn UI_DrawHandlePic(mut x: f32, mut y: f32, mut w: f32, mut h: f32, hShader: qhandle_t) {
     let s0: f32;
     let s1: f32;
@@ -1159,7 +1128,6 @@ UI_FillRect
 Coordinates are 640*480 virtual values
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_FillRect(mut x: f32, mut y: f32, mut width: f32, mut height: f32, color: *const f32) {
     trap_R_SetColor(color);
 
@@ -1169,35 +1137,8 @@ pub unsafe extern "C" fn UI_FillRect(mut x: f32, mut y: f32, mut width: f32, mut
     trap_R_SetColor(null());
 }
 
-/*
-================
-UI_DrawRect
-
-Coordinates are 640*480 virtual values
-=================
-*/
-#[no_mangle]
-pub unsafe extern "C" fn UI_DrawRect(mut x: f32, mut y: f32, mut width: f32, mut height: f32, color: *const f32) {
-    trap_R_SetColor(color);
-
-    UI_AdjustFrom640(&mut x, &mut y, &mut width, &mut height);
-
-    trap_R_DrawStretchPic(x, y, width, 1.0, 0.0, 0.0, 0.0, 0.0, uis.whiteShader);
-    trap_R_DrawStretchPic(x, y, 1.0, height, 0.0, 0.0, 0.0, 0.0, uis.whiteShader);
-    trap_R_DrawStretchPic(x, y + height - 1.0, width, 1.0, 0.0, 0.0, 0.0, 0.0, uis.whiteShader);
-    trap_R_DrawStretchPic(x + width - 1.0, y, 1.0, height, 0.0, 0.0, 0.0, 0.0, uis.whiteShader);
-
-    trap_R_SetColor(null());
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn UI_SetColor(rgba: *const f32) {
     trap_R_SetColor(rgba);
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn UI_UpdateScreen() {
-    trap_UpdateScreen();
 }
 
 /*
@@ -1205,7 +1146,6 @@ pub unsafe extern "C" fn UI_UpdateScreen() {
 UI_Refresh
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_Refresh(realtime: c_int) {
     uis.frametime = realtime.wrapping_sub(uis.realtime);
     uis.realtime = realtime;
@@ -1253,25 +1193,6 @@ pub unsafe extern "C" fn UI_Refresh(realtime: c_int) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn UI_DrawTextBox(x: c_int, y: c_int, width: c_int, lines: c_int) {
-    UI_FillRect(
-        (x + BIGCHAR_WIDTH / 2) as f32,
-        (y + BIGCHAR_HEIGHT / 2) as f32,
-        ((width + 1) * BIGCHAR_WIDTH) as f32,
-        ((lines + 1) * BIGCHAR_HEIGHT) as f32,
-        colorBlack.as_ptr(),
-    );
-    UI_DrawRect(
-        (x + BIGCHAR_WIDTH / 2) as f32,
-        (y + BIGCHAR_HEIGHT / 2) as f32,
-        ((width + 1) * BIGCHAR_WIDTH) as f32,
-        ((lines + 1) * BIGCHAR_HEIGHT) as f32,
-        colorWhite.as_ptr(),
-    );
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn UI_CursorInRect(x: c_int, y: c_int, width: c_int, height: c_int) -> qboolean {
     if uis.cursorx < x || uis.cursory < y || uis.cursorx > x + width || uis.cursory > y + height {
         return qfalse;

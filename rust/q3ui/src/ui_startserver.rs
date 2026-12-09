@@ -32,8 +32,6 @@ const MAX_MAPROWS: c_int = 2;
 const MAX_MAPCOLS: c_int = 2;
 const MAX_MAPSPERPAGE: c_int = 4;
 
-const MAX_SERVERSTEXT: c_int = 8192;
-
 const MAX_SERVERMAPS: usize = 64;
 const MAX_NAMELENGTH: c_int = 16;
 
@@ -541,7 +539,6 @@ unsafe fn StartServer_MenuInit() {
 StartServer_Cache
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn StartServer_Cache() {
     let mut picname: [c_char; 64] = [0; 64];
 
@@ -584,7 +581,6 @@ pub unsafe extern "C" fn StartServer_Cache() {
 UI_StartServerMenu
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_StartServerMenu(multiplayer: qboolean) {
     StartServer_MenuInit();
     s_startserver.multiplayer = multiplayer;
@@ -1438,7 +1434,6 @@ unsafe fn ServerOptions_MenuInit(multiplayer: qboolean) {
 ServerOptions_Cache
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn ServerOptions_Cache() {
     trap_R_RegisterShaderNoMip(GAMESERVER_BACK0);
     trap_R_RegisterShaderNoMip(GAMESERVER_BACK1);
@@ -1768,7 +1763,6 @@ unsafe extern "C" fn UI_BotSelectMenu_SelectEvent(_ptr: *mut c_void, event: c_in
 UI_BotSelectMenu_Cache
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_BotSelectMenu_Cache() {
     trap_R_RegisterShaderNoMip(BOTSELECT_BACK0);
     trap_R_RegisterShaderNoMip(BOTSELECT_BACK1);
@@ -1914,7 +1908,6 @@ unsafe fn UI_BotSelectMenu_Init(bot: *mut c_char) {
 UI_BotSelectMenu
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_BotSelectMenu(bot: *mut c_char) {
     UI_BotSelectMenu_Init(bot);
     UI_PushMenu(addr_of_mut!(botSelectInfo.menu));

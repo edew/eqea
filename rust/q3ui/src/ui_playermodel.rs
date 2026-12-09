@@ -646,7 +646,6 @@ unsafe fn PlayerModel_MenuInit() {
 PlayerModel_Cache
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn PlayerModel_Cache() {
     let mut i = 0;
     while !playermodel_artlist[i].is_null() {
@@ -660,7 +659,6 @@ pub unsafe extern "C" fn PlayerModel_Cache() {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn UI_PlayerModelMenu() {
     PlayerModel_MenuInit();
 

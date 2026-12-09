@@ -622,7 +622,6 @@ unsafe extern "C" fn UI_SPLevelMenu_MenuDraw() {
 UI_SPLevelMenu_Cache
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_SPLevelMenu_Cache() {
     let l = &mut *addr_of_mut!(levelMenuInfo);
 
@@ -851,7 +850,6 @@ unsafe fn UI_SPLevelMenu_Init() {
 UI_SPLevelMenu
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_SPLevelMenu() {
     let trainingLevel;
 
@@ -902,7 +900,6 @@ pub unsafe extern "C" fn UI_SPLevelMenu() {
 UI_SPLevelMenu_f
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_SPLevelMenu_f() {
     trap_Key_SetCatcher(KEYCATCH_UI);
     uis.menusp = 0;
@@ -914,7 +911,6 @@ pub unsafe extern "C" fn UI_SPLevelMenu_f() {
 UI_SPLevelMenu_ReInit
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_SPLevelMenu_ReInit() {
     levelMenuInfo.reinit = qtrue;
 }

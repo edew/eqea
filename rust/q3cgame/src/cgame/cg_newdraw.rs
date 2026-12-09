@@ -63,36 +63,12 @@ unsafe fn centity(n: c_int) -> *mut centity_t {
     (addr_of_mut!(cg_entities) as *mut centity_t).wrapping_offset(n as isize)
 }
 
-/// strcpy into a `size`-byte buffer, stopping at its end (see the module
-/// doc); the bytes after the terminator are left as they were, as strcpy
-/// leaves them.
-unsafe fn strcpy_bounded(dst: *mut c_char, size: usize, src: *const c_char) {
-    let mut i = 0;
-    while i + 1 < size && *src.add(i) != 0 {
-        *dst.add(i) = *src.add(i);
-        i += 1;
-    }
-    *dst.add(i) = 0;
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn CG_InitTeamChat() {
     teamChat1 = [0; 256];
     teamChat2 = [0; 256];
     systemChat = [0; 256];
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CG_SetPrintString(type_: c_int, p: *const c_char) {
-    if type_ == SYSTEM_PRINT {
-        strcpy_bounded(addr_of_mut!(systemChat) as *mut c_char, 256, p);
-    } else {
-        strcpy_bounded(addr_of_mut!(teamChat2) as *mut c_char, 256, addr_of!(teamChat1) as *const c_char);
-        strcpy_bounded(addr_of_mut!(teamChat1) as *mut c_char, 256, p);
-    }
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn CG_CheckOrderPending() {
     if cgs.gametype < GT_CTF {
         return;
@@ -180,7 +156,6 @@ unsafe fn CG_SetSelectedPlayerName() {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_GetSelectedPlayer() -> c_int {
     if cg_currentSelectedPlayer.integer < 0 || cg_currentSelectedPlayer.integer >= numSortedTeamPlayers {
         cg_currentSelectedPlayer.integer = 0;
@@ -188,7 +163,6 @@ pub unsafe extern "C" fn CG_GetSelectedPlayer() -> c_int {
     cg_currentSelectedPlayer.integer
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_SelectNextPlayer() {
     CG_CheckOrderPending();
     if cg_currentSelectedPlayer.integer >= 0 && cg_currentSelectedPlayer.integer < numSortedTeamPlayers {
@@ -199,7 +173,6 @@ pub unsafe extern "C" fn CG_SelectNextPlayer() {
     CG_SetSelectedPlayerName();
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_SelectPrevPlayer() {
     CG_CheckOrderPending();
     if cg_currentSelectedPlayer.integer > 0 && cg_currentSelectedPlayer.integer < numSortedTeamPlayers {
@@ -444,7 +417,6 @@ unsafe fn CG_DrawSelectedPlayerArmor(rect: *mut rectDef_t, scale: f32, color: *m
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_StatusHandle(task: c_int) -> qhandle_t {
     #[allow(unused_assignments)]
     let mut h: qhandle_t = cgs.media.assaultShader;
@@ -1037,7 +1009,6 @@ unsafe fn CG_DrawAreaPowerUp(rect: *mut rectDef_t, align: c_int, special: f32, s
     trap_R_SetColor(null());
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_GetValue(ownerDraw: c_int) -> f32 {
     let ci: *mut clientInfo_t;
 
@@ -1079,7 +1050,6 @@ pub unsafe extern "C" fn CG_GetValue(ownerDraw: c_int) -> f32 {
     -1.0
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_OtherTeamHasFlag() -> qboolean {
     if cgs.gametype == GT_CTF || cgs.gametype == GT_1FCTF {
         let team = (*cg.snap).ps.persistant[PERS_TEAM as usize];
@@ -1104,7 +1074,6 @@ pub unsafe extern "C" fn CG_OtherTeamHasFlag() -> qboolean {
     qfalse
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_YourTeamHasFlag() -> qboolean {
     if cgs.gametype == GT_CTF || cgs.gametype == GT_1FCTF {
         let team = (*cg.snap).ps.persistant[PERS_TEAM as usize];
@@ -1131,7 +1100,6 @@ pub unsafe extern "C" fn CG_YourTeamHasFlag() -> qboolean {
 
 // THINKABOUTME: should these be exclusive or inclusive..
 //
-#[no_mangle]
 pub unsafe extern "C" fn CG_OwnerDrawVisible(flags: c_int) -> qboolean {
     if flags & CG_SHOW_TEAMINFO != 0 {
         return (cg_currentSelectedPlayer.integer == numSortedTeamPlayers) as qboolean;
@@ -1263,7 +1231,6 @@ unsafe fn CG_DrawAreaChat(rect: *mut rectDef_t, scale: f32, color: *mut vec_t, _
     CG_Text_Paint((*rect).x, (*rect).y + (*rect).h, scale, color, addr_of!(teamChat2) as *const c_char, 0.0, 0, 0);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_GetKillerText() -> *const c_char {
     let mut s: *const c_char = c!("");
     if cg.killerName[0] != 0 {
@@ -1306,7 +1273,6 @@ unsafe fn CG_Draw2ndPlace(rect: *mut rectDef_t, scale: f32, color: *mut vec_t, _
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_GetGameStatusText() -> *const c_char {
     let mut s: *const c_char = c!("");
     if cgs.gametype < GT_TEAM {
@@ -1333,7 +1299,6 @@ unsafe fn CG_DrawGameStatus(rect: *mut rectDef_t, scale: f32, color: *mut vec_t,
     CG_Text_Paint((*rect).x, (*rect).y + (*rect).h, scale, color, CG_GetGameStatusText(), 0.0, 0, textStyle);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_GameTypeString() -> *const c_char {
     if cgs.gametype == GT_FFA {
         return c!("Free For All");
@@ -1429,7 +1394,6 @@ unsafe fn CG_Text_Paint_Limit(
 
 const PIC_WIDTH: c_int = 12;
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_DrawNewTeamInfo(
     rect: *mut rectDef_t,
     _text_x: f32,
@@ -1556,7 +1520,6 @@ pub unsafe extern "C" fn CG_DrawNewTeamInfo(
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_DrawTeamSpectators(rect: *mut rectDef_t, scale: f32, color: *mut vec_t, _shader: qhandle_t) {
     if cg.spectatorLen != 0 {
         let mut maxX: f32;
@@ -1635,7 +1598,6 @@ pub unsafe extern "C" fn CG_DrawTeamSpectators(rect: *mut rectDef_t, scale: f32,
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_DrawMedal(ownerDraw: c_int, rect: *mut rectDef_t, scale: f32, color: *mut vec_t, shader: qhandle_t) {
     let score: *mut score_t = (addr_of_mut!(cg.scores) as *mut score_t).wrapping_offset(cg.selectedScore as isize);
     let mut value: f32 = 0.0;
@@ -1710,7 +1672,6 @@ pub unsafe extern "C" fn CG_DrawMedal(ownerDraw: c_int, rect: *mut rectDef_t, sc
 }
 
 //
-#[no_mangle]
 pub unsafe extern "C" fn CG_OwnerDraw(
     x: f32,
     y: f32,
@@ -1800,7 +1761,6 @@ pub unsafe extern "C" fn CG_OwnerDraw(
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_MouseEvent(x: c_int, y: c_int) {
     if (cg.predictedPlayerState.pm_type == PM_NORMAL || cg.predictedPlayerState.pm_type == PM_SPECTATOR)
         && cg.showScores == qfalse
@@ -1844,21 +1804,9 @@ CG_HideTeamMenus
 ==================
 
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_HideTeamMenu() {
     Menus_CloseByName(c!("teamMenu"));
     Menus_CloseByName(c!("getMenu"));
-}
-
-/*
-==================
-CG_ShowTeamMenus
-==================
-
-*/
-#[no_mangle]
-pub unsafe extern "C" fn CG_ShowTeamMenu() {
-    Menus_OpenByName(c!("teamMenu"));
 }
 
 /*
@@ -1870,7 +1818,6 @@ CG_EventHandling
       2 - hud editor
 
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_EventHandling(type_: c_int) {
     cgs.eventHandling = type_;
     if type_ == CGAME_EVENT_NONE {
@@ -1881,7 +1828,6 @@ pub unsafe extern "C" fn CG_EventHandling(type_: c_int) {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_KeyEvent(key: c_int, down: qboolean) {
     if down == 0 {
         return;
@@ -1912,30 +1858,14 @@ pub unsafe extern "C" fn CG_KeyEvent(key: c_int, down: qboolean) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CG_ClientNumFromName(p: *const c_char) -> c_int {
-    let mut i = 0;
-    while i < cgs.maxclients {
-        let ci = clientinfo(i);
-        if (*ci).infoValid != 0 && Q_stricmp((*ci).name.as_ptr(), p) == 0 {
-            return i;
-        }
-        i += 1;
-    }
-    -1
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn CG_ShowResponseHead() {
     Menus_OpenByName(c!("voiceMenu"));
     trap_Cvar_Set(c!("cl_conXOffset"), c!("72"));
     cg.voiceTime = cg.time;
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_RunMenuScript(_args: *mut *mut c_char) {}
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_GetTeamColor(color: *mut vec4_t) {
     if (*cg.snap).ps.persistant[PERS_TEAM as usize] == TEAM_RED {
         (*color)[0] = 1.0;

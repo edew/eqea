@@ -9,7 +9,7 @@
 //! COM_ParseExt, ...), Com_Printf, and the trap_* syscalls ui_shared.c
 //! calls (trap_PC_ReadToken, trap_PC_SourceFileAndLine, trap_Cvar_SetValue,
 //! trap_Cvar_VariableValue, trap_Cvar_VariableStringBuffer, trap_Key_IsDown,
-//! trap_Cmd_ExecuteText, trap_Print), and c_div / c_rem (c_div.rs, next to this file).
+//! trap_Cmd_ExecuteText, trap_Print).
 //!
 //! Built as both native C modules built ui_shared.c: MISSIONPACK defined,
 //! CGAME not (the C oracles do the same), so the cgame's memory pool is

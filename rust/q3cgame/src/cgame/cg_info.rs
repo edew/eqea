@@ -36,7 +36,6 @@ unsafe fn CG_DrawLoadingIcons() {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_LoadingString(s: *const c_char) {
     Q_strncpyz(cg.infoScreenText.as_mut_ptr(), s, size_of_val(&cg.infoScreenText) as c_int);
 

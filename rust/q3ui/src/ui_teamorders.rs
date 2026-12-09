@@ -123,7 +123,6 @@ unsafe fn UI_TeamOrdersMenu_SetList(id: c_int) {
 UI_TeamOrdersMenu_Key
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_TeamOrdersMenu_Key(key: c_int) -> sfxHandle_t {
     let l = Menu_ItemAtCursor(addr_of_mut!(teamOrdersMenuInfo.menu)) as *mut menulist_s;
     if l != addr_of_mut!(teamOrdersMenuInfo.list) {
@@ -363,7 +362,6 @@ unsafe fn UI_TeamOrdersMenu_Init() {
 UI_TeamOrdersMenu_Cache
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_TeamOrdersMenu_Cache() {
     trap_R_RegisterShaderNoMip(ART_FRAME);
     trap_R_RegisterShaderNoMip(ART_BACK0);
@@ -375,7 +373,6 @@ pub unsafe extern "C" fn UI_TeamOrdersMenu_Cache() {
 UI_TeamOrdersMenu
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_TeamOrdersMenu() {
     UI_TeamOrdersMenu_Init();
     UI_PushMenu(addr_of_mut!(teamOrdersMenuInfo.menu));
@@ -386,7 +383,6 @@ pub unsafe extern "C" fn UI_TeamOrdersMenu() {
 UI_TeamOrdersMenu_f
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_TeamOrdersMenu_f() {
     let mut cs: uiClientState_t = std::mem::zeroed();
     let mut info = [0 as c_char; MAX_INFO_STRING as usize];

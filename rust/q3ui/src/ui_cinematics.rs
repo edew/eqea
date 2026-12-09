@@ -208,7 +208,6 @@ unsafe fn UI_CinematicsMenu_Init() {
 UI_CinematicsMenu_Cache
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_CinematicsMenu_Cache() {
     trap_R_RegisterShaderNoMip(ART_BACK0);
     trap_R_RegisterShaderNoMip(ART_BACK1);
@@ -221,7 +220,6 @@ pub unsafe extern "C" fn UI_CinematicsMenu_Cache() {
 UI_CinematicsMenu
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_CinematicsMenu() {
     UI_CinematicsMenu_Init();
     UI_PushMenu(&mut cinematicsMenuInfo.menu);
@@ -232,7 +230,6 @@ pub unsafe extern "C" fn UI_CinematicsMenu() {
 UI_CinematicsMenu_f
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_CinematicsMenu_f() {
     let n: c_int;
 

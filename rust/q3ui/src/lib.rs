@@ -23,7 +23,7 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals, static_mut_refs)]
-#![allow(dead_code, unused_imports, unused_unsafe, clippy::all)]
+#![allow(unused_imports, unused_unsafe, clippy::all)]
 
 pub use std::ffi::{c_char, c_double, c_float, c_int, c_long, c_schar, c_short, c_uchar, c_uint, c_ulong, c_ushort, c_void};
 pub use std::ptr::{addr_of, addr_of_mut, null, null_mut};
@@ -67,44 +67,49 @@ pub use q_shared_h::{
 pub use ui_local_h::UI_API_VERSION;
 
 // ---- the C files ----
+// q3bg's, shared with q3game: what this module leaves unused is q3bg's to judge
+#[allow(dead_code)]
 #[path = "../../q3bg/bg_misc.rs"]
-pub mod bg_misc;
-pub use bg_misc::*;
-pub mod ui_main;
-pub use ui_main::*;
-pub mod ui_syscalls;
-pub use ui_syscalls::*;
-pub mod ui_atoms;
-pub use ui_atoms::*;
-pub mod ui_qmenu;
-pub use ui_qmenu::*;
+mod bg_misc;
+use bg_misc::*;
+mod ui_main;
+use ui_main::*;
+// The engine's whole call table, as the C has it; what this build doesn't
+// call stays (the native modules become pure Rust in a later step).
+#[allow(dead_code)]
+mod ui_syscalls;
+use ui_syscalls::*;
+mod ui_atoms;
+use ui_atoms::*;
+mod ui_qmenu;
+use ui_qmenu::*;
 
 // ---- C integer division as x86-64 does it ----
 #[path = "../../q3uishared/c_div.rs"]
 mod c_div;
 pub use c_div::{c_div, c_rem};
-pub mod ui_mfield;
-pub use ui_mfield::*;
-pub mod ui_menu;
-pub use ui_menu::*;
-pub mod ui_confirm;
-pub use ui_confirm::*;
-pub mod ui_credits;
-pub use ui_credits::*;
-pub mod ui_sparena;
-pub use ui_sparena::*;
-pub mod ui_cdkey;
-pub use ui_cdkey::*;
-pub mod ui_demo2;
-pub use ui_demo2::*;
-pub mod ui_cinematics;
-pub use ui_cinematics::*;
-pub mod ui_ingame;
-pub use ui_ingame::*;
-pub mod ui_setup;
-pub use ui_setup::*;
-pub mod ui_connect;
-pub use ui_connect::*;
+mod ui_mfield;
+use ui_mfield::*;
+mod ui_menu;
+use ui_menu::*;
+mod ui_confirm;
+use ui_confirm::*;
+mod ui_credits;
+use ui_credits::*;
+mod ui_sparena;
+use ui_sparena::*;
+mod ui_cdkey;
+use ui_cdkey::*;
+mod ui_demo2;
+use ui_demo2::*;
+mod ui_cinematics;
+use ui_cinematics::*;
+mod ui_ingame;
+use ui_ingame::*;
+mod ui_setup;
+use ui_setup::*;
+mod ui_connect;
+use ui_connect::*;
 
 // ---- libc's qsort, which the C calls: same algorithm, same order of ties ----
 
@@ -116,55 +121,55 @@ extern "C" {
         compar: Option<unsafe extern "C" fn(*const c_void, *const c_void) -> c_int>,
     );
 }
-pub mod ui_display;
-pub use ui_display::*;
-pub mod ui_sound;
-pub use ui_sound::*;
-pub mod ui_network;
-pub use ui_network::*;
-pub mod ui_preferences;
-pub use ui_preferences::*;
-pub mod ui_team;
-pub use ui_team::*;
-pub mod ui_specifyserver;
-pub use ui_specifyserver::*;
-pub mod ui_serverinfo;
-pub use ui_serverinfo::*;
-pub mod ui_mods;
-pub use ui_mods::*;
-pub mod ui_spskill;
-pub use ui_spskill::*;
-pub mod ui_removebots;
-pub use ui_removebots::*;
-pub mod ui_addbots;
-pub use ui_addbots::*;
-pub mod ui_teamorders;
-pub use ui_teamorders::*;
-pub mod ui_playersettings;
-pub use ui_playersettings::*;
-pub mod ui_spreset;
-pub use ui_spreset::*;
-pub mod ui_saveconfig;
-pub use ui_saveconfig::*;
-pub mod ui_loadconfig;
-pub use ui_loadconfig::*;
-pub mod ui_options;
-pub use ui_options::*;
-pub mod ui_sppostgame;
-pub use ui_sppostgame::*;
-pub mod ui_gameinfo;
-pub use ui_gameinfo::*;
-pub mod ui_playermodel;
-pub use ui_playermodel::*;
-pub mod ui_splevel;
-pub use ui_splevel::*;
-pub mod ui_video;
-pub use ui_video::*;
-pub mod ui_players;
-pub use ui_players::*;
-pub mod ui_servers2;
-pub use ui_servers2::*;
-pub mod ui_controls2;
-pub use ui_controls2::*;
-pub mod ui_startserver;
-pub use ui_startserver::*;
+mod ui_display;
+use ui_display::*;
+mod ui_sound;
+use ui_sound::*;
+mod ui_network;
+use ui_network::*;
+mod ui_preferences;
+use ui_preferences::*;
+mod ui_team;
+use ui_team::*;
+mod ui_specifyserver;
+use ui_specifyserver::*;
+mod ui_serverinfo;
+use ui_serverinfo::*;
+mod ui_mods;
+use ui_mods::*;
+mod ui_spskill;
+use ui_spskill::*;
+mod ui_removebots;
+use ui_removebots::*;
+mod ui_addbots;
+use ui_addbots::*;
+mod ui_teamorders;
+use ui_teamorders::*;
+mod ui_playersettings;
+use ui_playersettings::*;
+mod ui_spreset;
+use ui_spreset::*;
+mod ui_saveconfig;
+use ui_saveconfig::*;
+mod ui_loadconfig;
+use ui_loadconfig::*;
+mod ui_options;
+use ui_options::*;
+mod ui_sppostgame;
+use ui_sppostgame::*;
+mod ui_gameinfo;
+use ui_gameinfo::*;
+mod ui_playermodel;
+use ui_playermodel::*;
+mod ui_splevel;
+use ui_splevel::*;
+mod ui_video;
+use ui_video::*;
+mod ui_players;
+use ui_players::*;
+mod ui_servers2;
+use ui_servers2::*;
+mod ui_controls2;
+use ui_controls2::*;
+mod ui_startserver;
+use ui_startserver::*;

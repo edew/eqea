@@ -17,7 +17,6 @@ CG_BubbleTrail
 Bullets shot underwater
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_BubbleTrail(start: *mut vec_t, end: *mut vec_t, spacing: f32) {
     let mut move_: vec3_t = [0.0; 3];
     let mut vec: vec3_t = [0.0; 3];
@@ -83,7 +82,6 @@ CG_SmokePuff
 Adds a smoke puff or blood trail localEntity.
 =====================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_SmokePuff(
     p: *const vec_t, vel: *const vec_t, radius: f32, r: f32, g: f32, b: f32, a: f32, duration: f32,
     startTime: c_int, fadeInTime: c_int, leFlags: c_int, hShader: qhandle_t,
@@ -151,7 +149,6 @@ CG_SpawnEffect
 Player teleporting in or out
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_SpawnEffect(org: *mut vec_t) {
     let le: *mut localEntity_t;
     let re: *mut refEntity_t;
@@ -194,7 +191,6 @@ CG_LightningBoltBeam
 ===============
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn CG_LightningBoltBeam(start: *mut vec_t, end: *mut vec_t) {
     let le: *mut localEntity_t;
     let beam: *mut refEntity_t;
@@ -221,7 +217,6 @@ CG_KamikazeEffect
 ==================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn CG_KamikazeEffect(org: *mut vec_t) {
     let le: *mut localEntity_t;
     let re: *mut refEntity_t;
@@ -253,7 +248,6 @@ CG_ObeliskExplode
 ==================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn CG_ObeliskExplode(org: *mut vec_t, _entityNum: c_int) {
     let le: *mut localEntity_t;
     let mut origin: vec3_t = [0.0; 3];
@@ -281,7 +275,6 @@ CG_ObeliskPain
 ==================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn CG_ObeliskPain(org: *mut vec_t) {
     let r: f32;
     let sfx: sfxHandle_t;
@@ -304,7 +297,6 @@ CG_InvulnerabilityImpact
 ==================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn CG_InvulnerabilityImpact(org: *mut vec_t, angles: *mut vec_t) {
     let le: *mut localEntity_t;
     let re: *mut refEntity_t;
@@ -347,7 +339,6 @@ CG_InvulnerabilityJuiced
 ==================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn CG_InvulnerabilityJuiced(org: *mut vec_t) {
     let le: *mut localEntity_t;
     let re: *mut refEntity_t;
@@ -381,7 +372,6 @@ pub unsafe extern "C" fn CG_InvulnerabilityJuiced(org: *mut vec_t) {
 CG_ScorePlum
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_ScorePlum(client: c_int, org: *mut vec_t, score: c_int) {
     let le: *mut localEntity_t;
     let re: *mut refEntity_t;
@@ -425,7 +415,6 @@ pub unsafe extern "C" fn CG_ScorePlum(client: c_int, org: *mut vec_t, score: c_i
 CG_MakeExplosion
 ====================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_MakeExplosion(
     origin: *mut vec_t, dir: *mut vec_t, hModel: qhandle_t, shader: qhandle_t, msec: c_int, isSprite: qboolean,
 ) -> *mut localEntity_t {
@@ -491,7 +480,6 @@ CG_Bleed
 This is the spurt of blood when a character gets hit
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_Bleed(origin: *mut vec_t, entityNum: c_int) {
     let ex: *mut localEntity_t;
 
@@ -523,7 +511,6 @@ pub unsafe extern "C" fn CG_Bleed(origin: *mut vec_t, entityNum: c_int) {
 CG_LaunchGib
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_LaunchGib(origin: *mut vec_t, velocity: *mut vec_t, hModel: qhandle_t) {
     let le: *mut localEntity_t;
     let re: *mut refEntity_t;
@@ -567,7 +554,6 @@ unsafe fn gib_velocity(velocity: &mut vec3_t) {
     velocity[2] = (GIB_JUMP + crandom() * GIB_VELOCITY) as f32;
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_GibPlayer(playerOrigin: *mut vec_t) {
     let mut origin: vec3_t = [0.0; 3];
     let mut velocity: vec3_t = [0.0; 3];
@@ -611,35 +597,7 @@ pub unsafe extern "C" fn CG_GibPlayer(playerOrigin: *mut vec_t) {
 CG_LaunchGib
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CG_LaunchExplode(origin: *mut vec_t, velocity: *mut vec_t, hModel: qhandle_t) {
-    let le: *mut localEntity_t;
-    let re: *mut refEntity_t;
 
-    le = CG_AllocLocalEntity();
-    re = &mut (*le).refEntity;
-
-    (*le).leType = LE_FRAGMENT;
-    (*le).startTime = cg.time;
-    (*le).endTime = c_ftoi((*le).startTime.wrapping_add(10000) as f32 + random() * 6000.0);
-
-    VectorCopy(origin, (*re).origin.as_mut_ptr());
-    AxisCopy(addr_of!(axisDefault) as *const _, (*re).axis.as_mut_ptr());
-    (*re).hModel = hModel;
-
-    (*le).pos.trType = TR_GRAVITY;
-    VectorCopy(origin, (*le).pos.trBase.as_mut_ptr());
-    VectorCopy(velocity, (*le).pos.trDelta.as_mut_ptr());
-    (*le).pos.trTime = cg.time;
-
-    (*le).bounceFactor = 0.1f32;
-
-    (*le).leBounceSoundType = LEBS_BRASS;
-    (*le).leMarkType = LEMT_NONE;
-}
-
-const EXP_VELOCITY: f64 = 100.0;
-const EXP_JUMP: f64 = 150.0;
 /*
 ===================
 CG_GibPlayer
@@ -647,30 +605,3 @@ CG_GibPlayer
 Generated a bunch of gibs launching out from the bodies location
 ===================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CG_BigExplode(playerOrigin: *mut vec_t) {
-    let mut origin: vec3_t = [0.0; 3];
-    let mut velocity: vec3_t = [0.0; 3];
-
-    if cg_blood.integer == 0 {
-        return;
-    }
-
-    // the horizontal scale of each of the five: crandom()*EXP_VELOCITY,
-    // then *1.5, *2.0, *2.5
-    for k in [None, None, Some(1.5), Some(2.0), Some(2.5)] {
-        VectorCopy(playerOrigin, origin.as_mut_ptr());
-        match k {
-            None => {
-                velocity[0] = (crandom() * EXP_VELOCITY) as f32;
-                velocity[1] = (crandom() * EXP_VELOCITY) as f32;
-            }
-            Some(s) => {
-                velocity[0] = (crandom() * EXP_VELOCITY * s) as f32;
-                velocity[1] = (crandom() * EXP_VELOCITY * s) as f32;
-            }
-        }
-        velocity[2] = (EXP_JUMP + crandom() * EXP_VELOCITY) as f32;
-        CG_LaunchExplode(origin.as_mut_ptr(), velocity.as_mut_ptr(), cgs.media.smoke2);
-    }
-}

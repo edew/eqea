@@ -347,7 +347,6 @@ unsafe fn UI_AddBotsMenu_Init() {
 UI_AddBots_Cache
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_AddBots_Cache() {
     trap_R_RegisterShaderNoMip(ART_BACK0);
     trap_R_RegisterShaderNoMip(ART_BACK1);
@@ -364,7 +363,6 @@ pub unsafe extern "C" fn UI_AddBots_Cache() {
 UI_AddBotsMenu
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_AddBotsMenu() {
     UI_AddBotsMenu_Init();
     UI_PushMenu(addr_of_mut!(addBotsMenuInfo.menu));

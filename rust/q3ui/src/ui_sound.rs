@@ -243,7 +243,6 @@ unsafe fn UI_SoundOptionsMenu_Init() {
 UI_SoundOptionsMenu_Cache
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_SoundOptionsMenu_Cache() {
     trap_R_RegisterShaderNoMip(ART_FRAMEL);
     trap_R_RegisterShaderNoMip(ART_FRAMER);
@@ -256,7 +255,6 @@ pub unsafe extern "C" fn UI_SoundOptionsMenu_Cache() {
 UI_SoundOptionsMenu
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_SoundOptionsMenu() {
     UI_SoundOptionsMenu_Init();
     UI_PushMenu(&mut soundOptionsInfo.menu);

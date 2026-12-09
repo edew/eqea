@@ -1,6 +1,5 @@
 //! C `int` division as x86-64 does it, for the ui modules and ui_shared.c:
-//! one copy, included by `#[path]` in q3ui, q3ui-mp and (for ui_shared)
-//! the missionpack cgame.
+//! one copy, included by `#[path]` in q3ui and q3ui-mp.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 

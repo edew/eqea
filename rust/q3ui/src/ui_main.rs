@@ -255,7 +255,6 @@ static mut cvarTableSize: c_int = (std::mem::size_of::<[cvarTable_t; 47]>() / st
 UI_RegisterCvars
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_RegisterCvars() {
     let mut i: c_int = 0;
     let mut cv: *mut cvarTable_t = addr_of_mut!(cvarTable) as *mut cvarTable_t;
@@ -271,7 +270,6 @@ pub unsafe extern "C" fn UI_RegisterCvars() {
 UI_UpdateCvars
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_UpdateCvars() {
     let mut i: c_int = 0;
     let mut cv: *mut cvarTable_t = addr_of_mut!(cvarTable) as *mut cvarTable_t;

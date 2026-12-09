@@ -33,7 +33,6 @@ static mut ui_arenaInfos: [*mut c_char; MAX_ARENAS as usize] = [null_mut(); MAX_
 UI_ParseInfos
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_ParseInfos(mut buf: *mut c_char, max: c_int, infos: *mut *mut c_char) -> c_int {
     let mut token: *mut c_char;
     let mut count: c_int;
@@ -124,7 +123,6 @@ unsafe fn UI_LoadArenasFromFile(filename: *const c_char) {
 UI_LoadArenas
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_LoadArenas() {
     let numdirs: c_int;
     let mut arenasFile: vmCvar_t = std::mem::zeroed();
@@ -252,7 +250,6 @@ unsafe fn UI_LoadBotsFromFile(filename: *const c_char) {
 UI_LoadBots
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_LoadBots() {
     let mut botsFile: vmCvar_t = std::mem::zeroed();
     let numdirs: c_int;
@@ -296,7 +293,6 @@ pub unsafe extern "C" fn UI_LoadBots() {
 UI_GetBotInfoByNumber
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_GetBotInfoByNumber(num: c_int) -> *mut c_char {
     if num < 0 || num >= ui_numBots {
         trap_Print(va(c!("^1Invalid bot number: %i\n"), num));
@@ -305,34 +301,10 @@ pub unsafe extern "C" fn UI_GetBotInfoByNumber(num: c_int) -> *mut c_char {
     ui_botInfos[num as usize]
 }
 
-/*
-===============
-UI_GetBotInfoByName
-===============
-*/
-#[no_mangle]
-pub unsafe extern "C" fn UI_GetBotInfoByName(name: *const c_char) -> *mut c_char {
-    let mut n: c_int;
-    let mut value: *mut c_char;
-
-    n = 0;
-    while n < ui_numBots {
-        value = Info_ValueForKey(ui_botInfos[n as usize], c!("name"));
-        if Q_stricmp(value, name) == 0 {
-            return ui_botInfos[n as usize];
-        }
-        n += 1;
-    }
-
-    null_mut()
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn UI_GetNumBots() -> c_int {
     ui_numBots
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn UI_GetBotNameByNumber(num: c_int) -> *mut c_char {
     let info: *mut c_char = UI_GetBotInfoByNumber(num);
     if !info.is_null() {

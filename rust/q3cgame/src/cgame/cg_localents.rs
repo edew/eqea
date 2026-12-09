@@ -54,7 +54,6 @@ CG_InitLocalEntities
 This is called at startup and for tournement restarts
 ===================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_InitLocalEntities() {
     memset(addr_of_mut!(cg_localEntities) as *mut c_void, 0, size_of::<[localEntity_t; MAX_LOCAL_ENTITIES]>());
     cg_activeLocalEntities.next = addr_of_mut!(cg_activeLocalEntities);
@@ -70,7 +69,6 @@ pub unsafe extern "C" fn CG_InitLocalEntities() {
 CG_FreeLocalEntity
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_FreeLocalEntity(le: *mut localEntity_t) {
     if (*le).prev.is_null() {
         CG_Error(c!("CG_FreeLocalEntity: not active"));
@@ -92,7 +90,6 @@ CG_AllocLocalEntity
 Will allways succeed, even if it requires freeing an old active entity
 ===================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_AllocLocalEntity() -> *mut localEntity_t {
     let le: *mut localEntity_t;
 
@@ -133,7 +130,6 @@ CG_BloodTrail
 Leave expanding blood puffs behind gibs
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_BloodTrail(le: *mut localEntity_t) {
     let mut t: c_int;
     let t2: c_int;
@@ -175,7 +171,6 @@ pub unsafe extern "C" fn CG_BloodTrail(le: *mut localEntity_t) {
 CG_FragmentBounceMark
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_FragmentBounceMark(le: *mut localEntity_t, trace: *mut trace_t) {
     let radius: c_int;
 
@@ -221,7 +216,6 @@ pub unsafe extern "C" fn CG_FragmentBounceMark(le: *mut localEntity_t, trace: *m
 CG_FragmentBounceSound
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_FragmentBounceSound(le: *mut localEntity_t, trace: *mut trace_t) {
     if (*le).leBounceSoundType == LEBS_BLOOD {
         // half the gibs will make splat sounds
@@ -251,7 +245,6 @@ pub unsafe extern "C" fn CG_FragmentBounceSound(le: *mut localEntity_t, trace: *
 CG_ReflectVelocity
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_ReflectVelocity(le: *mut localEntity_t, trace: *mut trace_t) {
     let mut velocity: vec3_t = [0.0; 3];
     let dot: f32;
@@ -284,7 +277,6 @@ pub unsafe extern "C" fn CG_ReflectVelocity(le: *mut localEntity_t, trace: *mut 
 CG_AddFragment
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_AddFragment(le: *mut localEntity_t) {
     let mut newOrigin: vec3_t = [0.0; 3];
     let mut trace: trace_t = std::mem::zeroed();
@@ -374,7 +366,6 @@ These only do simple scaling or modulation before passing to the renderer
 CG_AddFadeRGB
 ====================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_AddFadeRGB(le: *mut localEntity_t) {
     let re: *mut refEntity_t;
     let mut c: f32;
@@ -595,7 +586,6 @@ CG_AddKamikaze
 ====================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn CG_AddKamikaze(le: *mut localEntity_t) {
     let re: *mut refEntity_t;
     let mut shockwave: refEntity_t;
@@ -718,7 +708,6 @@ CG_AddInvulnerabilityImpact
 ===================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn CG_AddInvulnerabilityImpact(le: *mut localEntity_t) {
     trap_R_AddRefEntityToScene(&(*le).refEntity);
 }
@@ -729,7 +718,6 @@ CG_AddInvulnerabilityJuiced
 ===================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn CG_AddInvulnerabilityJuiced(le: *mut localEntity_t) {
     let t: c_int;
 
@@ -753,7 +741,6 @@ CG_AddRefEntity
 ===================
 */
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn CG_AddRefEntity(le: *mut localEntity_t) {
     if (*le).endTime < cg.time {
         CG_FreeLocalEntity(le);
@@ -769,7 +756,6 @@ CG_AddScorePlum
 */
 const NUMBER_SIZE: c_int = 8;
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_AddScorePlum(le: *mut localEntity_t) {
     let re: *mut refEntity_t;
     let mut origin: vec3_t = [0.0; 3];
@@ -881,7 +867,6 @@ CG_AddLocalEntities
 
 ===================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_AddLocalEntities() {
     let mut le: *mut localEntity_t;
     let mut next: *mut localEntity_t;

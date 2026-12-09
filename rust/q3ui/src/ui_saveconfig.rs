@@ -165,7 +165,6 @@ unsafe fn UI_SaveConfigMenu_Init() {
 UI_SaveConfigMenu_Cache
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_SaveConfigMenu_Cache() {
     trap_R_RegisterShaderNoMip(ART_BACK0);
     trap_R_RegisterShaderNoMip(ART_BACK1);

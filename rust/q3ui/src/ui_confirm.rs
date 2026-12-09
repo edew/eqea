@@ -125,7 +125,6 @@ unsafe extern "C" fn ConfirmMenu_Draw() {
 ConfirmMenu_Cache
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn ConfirmMenu_Cache() {
     trap_R_RegisterShaderNoMip(ART_CONFIRM_FRAME);
 }
@@ -148,7 +147,6 @@ unsafe fn ConfirmMenu_Button(t: *mut menutext_s, id: c_int, x: c_int, y: c_int, 
 UI_ConfirmMenu_Stlye
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_ConfirmMenu_Style(
     question: *const c_char,
     style: c_int,
@@ -209,7 +207,6 @@ pub unsafe extern "C" fn UI_ConfirmMenu_Style(
 UI_ConfirmMenu
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_ConfirmMenu(
     question: *const c_char,
     draw: Option<unsafe extern "C" fn()>,
@@ -224,7 +221,6 @@ UI_Message
 hacked over from Confirm stuff
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_Message(lines: *mut *const c_char) {
     let mut cstate: uiClientState_t = std::mem::zeroed();
     let n1: c_int;

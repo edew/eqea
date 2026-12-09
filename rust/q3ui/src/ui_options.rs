@@ -62,7 +62,6 @@ unsafe extern "C" fn Options_Event(ptr: *mut c_void, event: c_int) {
 SystemConfig_Cache
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn SystemConfig_Cache() {
     trap_R_RegisterShaderNoMip(ART_FRAMEL);
     trap_R_RegisterShaderNoMip(ART_FRAMER);
@@ -88,7 +87,6 @@ unsafe fn Options_Item(t: *mut menutext_s, id: c_int, y: c_int, string: *const c
 Options_MenuInit
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn Options_MenuInit() {
     let mut cstate: uiClientState_t = std::mem::zeroed();
 

@@ -41,11 +41,6 @@ struct configcvar_t {
     value: f32,
 }
 
-const SAVE_NOOP: c_int = 0;
-const SAVE_YES: c_int = 1;
-const SAVE_NO: c_int = 2;
-const SAVE_CANCEL: c_int = 3;
-
 // control sections
 const C_MOVEMENT: c_int = 0;
 const C_LOOKING: c_int = 1;
@@ -1400,7 +1395,6 @@ unsafe fn Controls_MenuInit() {
 Controls_Cache
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Controls_Cache() {
     trap_R_RegisterShaderNoMip(ART_BACK0);
     trap_R_RegisterShaderNoMip(ART_BACK1);
@@ -1413,7 +1407,6 @@ pub unsafe extern "C" fn Controls_Cache() {
 UI_ControlsMenu
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_ControlsMenu() {
     Controls_MenuInit();
     UI_PushMenu(addr_of_mut!(s_controls.menu));

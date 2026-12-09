@@ -40,7 +40,6 @@ pub struct keywordHash_s {
 }
 pub type keywordHash_t = keywordHash_s;
 
-#[no_mangle]
 pub unsafe extern "C" fn KeywordHash_Key(keyword: *mut c_char) -> c_int {
     let mut hash: c_int;
     let mut i: c_int;
@@ -60,7 +59,6 @@ pub unsafe extern "C" fn KeywordHash_Key(keyword: *mut c_char) -> c_int {
     hash
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn KeywordHash_Add(table: *mut *mut keywordHash_t, key: *mut keywordHash_t) {
     let hash: c_int;
 
@@ -74,7 +72,6 @@ pub unsafe extern "C" fn KeywordHash_Add(table: *mut *mut keywordHash_t, key: *m
     *table.offset(hash as isize) = key;
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn KeywordHash_Find(table: *mut *mut keywordHash_t, keyword: *mut c_char) -> *mut keywordHash_t {
     let mut key: *mut keywordHash_t;
     let hash: c_int;
@@ -110,7 +107,6 @@ Item Keyword Parse functions
 */
 
 // name <string>
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_name(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_String_Parse(handle, addr_of_mut!((*item).window.name)) == 0 {
         return qfalse;
@@ -119,7 +115,6 @@ pub unsafe extern "C" fn ItemParse_name(item: *mut itemDef_t, handle: c_int) -> 
 }
 
 // name <string>
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_focusSound(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut temp: *const c_char = null();
     if PC_String_Parse(handle, &mut temp) == 0 {
@@ -130,7 +125,6 @@ pub unsafe extern "C" fn ItemParse_focusSound(item: *mut itemDef_t, handle: c_in
 }
 
 // text <string>
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_text(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_String_Parse(handle, addr_of_mut!((*item).text)) == 0 {
         return qfalse;
@@ -139,7 +133,6 @@ pub unsafe extern "C" fn ItemParse_text(item: *mut itemDef_t, handle: c_int) -> 
 }
 
 // group <string>
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_group(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_String_Parse(handle, addr_of_mut!((*item).window.group)) == 0 {
         return qfalse;
@@ -148,7 +141,6 @@ pub unsafe extern "C" fn ItemParse_group(item: *mut itemDef_t, handle: c_int) ->
 }
 
 // asset_model <string>
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_asset_model(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut temp: *const c_char = null();
     let modelPtr: *mut modelDef_t;
@@ -168,7 +160,6 @@ pub unsafe extern "C" fn ItemParse_asset_model(item: *mut itemDef_t, handle: c_i
 }
 
 // asset_shader <string>
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_asset_shader(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut temp: *const c_char = null();
 
@@ -180,7 +171,6 @@ pub unsafe extern "C" fn ItemParse_asset_shader(item: *mut itemDef_t, handle: c_
 }
 
 // model_origin <number> <number> <number>
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_model_origin(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let modelPtr: *mut modelDef_t;
     Item_ValidateTypeData(item);
@@ -201,7 +191,6 @@ pub unsafe extern "C" fn ItemParse_model_origin(item: *mut itemDef_t, handle: c_
 }
 
 // model_fovx <number>
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_model_fovx(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let modelPtr: *mut modelDef_t;
     Item_ValidateTypeData(item);
@@ -218,7 +207,6 @@ pub unsafe extern "C" fn ItemParse_model_fovx(item: *mut itemDef_t, handle: c_in
 }
 
 // model_fovy <number>
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_model_fovy(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let modelPtr: *mut modelDef_t;
     Item_ValidateTypeData(item);
@@ -235,7 +223,6 @@ pub unsafe extern "C" fn ItemParse_model_fovy(item: *mut itemDef_t, handle: c_in
 }
 
 // model_rotation <integer>
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_model_rotation(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let modelPtr: *mut modelDef_t;
     Item_ValidateTypeData(item);
@@ -252,7 +239,6 @@ pub unsafe extern "C" fn ItemParse_model_rotation(item: *mut itemDef_t, handle: 
 }
 
 // model_angle <integer>
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_model_angle(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let modelPtr: *mut modelDef_t;
     Item_ValidateTypeData(item);
@@ -269,7 +255,6 @@ pub unsafe extern "C" fn ItemParse_model_angle(item: *mut itemDef_t, handle: c_i
 }
 
 // rect <rectangle>
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_rect(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Rect_Parse(handle, addr_of_mut!((*item).window.rectClient)) == 0 {
         return qfalse;
@@ -278,7 +263,6 @@ pub unsafe extern "C" fn ItemParse_rect(item: *mut itemDef_t, handle: c_int) -> 
 }
 
 // style <integer>
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_style(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Int_Parse(handle, addr_of_mut!((*item).window.style)) == 0 {
         return qfalse;
@@ -287,7 +271,6 @@ pub unsafe extern "C" fn ItemParse_style(item: *mut itemDef_t, handle: c_int) ->
 }
 
 // decoration
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_decoration(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let _ = handle;
     (*item).window.flags |= WINDOW_DECORATION;
@@ -295,7 +278,6 @@ pub unsafe extern "C" fn ItemParse_decoration(item: *mut itemDef_t, handle: c_in
 }
 
 // notselectable
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_notselectable(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let _ = handle;
     let listPtr: *mut listBoxDef_t;
@@ -308,7 +290,6 @@ pub unsafe extern "C" fn ItemParse_notselectable(item: *mut itemDef_t, handle: c
 }
 
 // manually wrapped
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_wrapped(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let _ = handle;
     (*item).window.flags |= WINDOW_WRAPPED;
@@ -316,7 +297,6 @@ pub unsafe extern "C" fn ItemParse_wrapped(item: *mut itemDef_t, handle: c_int) 
 }
 
 // auto wrapped
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_autowrapped(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let _ = handle;
     (*item).window.flags |= WINDOW_AUTOWRAPPED;
@@ -324,7 +304,6 @@ pub unsafe extern "C" fn ItemParse_autowrapped(item: *mut itemDef_t, handle: c_i
 }
 
 // horizontalscroll
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_horizontalscroll(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let _ = handle;
     (*item).window.flags |= WINDOW_HORIZONTAL;
@@ -332,7 +311,6 @@ pub unsafe extern "C" fn ItemParse_horizontalscroll(item: *mut itemDef_t, handle
 }
 
 // type <integer>
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_type(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Int_Parse(handle, addr_of_mut!((*item).type_)) == 0 {
         return qfalse;
@@ -343,7 +321,6 @@ pub unsafe extern "C" fn ItemParse_type(item: *mut itemDef_t, handle: c_int) -> 
 
 // elementwidth, used for listbox image elements
 // uses textalignx for storage
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_elementwidth(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let listPtr: *mut listBoxDef_t;
 
@@ -361,7 +338,6 @@ pub unsafe extern "C" fn ItemParse_elementwidth(item: *mut itemDef_t, handle: c_
 
 // elementheight, used for listbox image elements
 // uses textaligny for storage
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_elementheight(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let listPtr: *mut listBoxDef_t;
 
@@ -378,7 +354,6 @@ pub unsafe extern "C" fn ItemParse_elementheight(item: *mut itemDef_t, handle: c
 }
 
 // feeder <float>
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_feeder(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Float_Parse(handle, addr_of_mut!((*item).special)) == 0 {
         return qfalse;
@@ -388,7 +363,6 @@ pub unsafe extern "C" fn ItemParse_feeder(item: *mut itemDef_t, handle: c_int) -
 
 // elementtype, used to specify what type of elements a listbox contains
 // uses textstyle for storage
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_elementtype(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let listPtr: *mut listBoxDef_t;
 
@@ -404,7 +378,6 @@ pub unsafe extern "C" fn ItemParse_elementtype(item: *mut itemDef_t, handle: c_i
 }
 
 // columns sets a number of columns and an x pos and width per..
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_columns(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut num: c_int = 0;
     let mut i: c_int;
@@ -454,7 +427,6 @@ pub unsafe extern "C" fn ItemParse_columns(item: *mut itemDef_t, handle: c_int) 
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_border(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Int_Parse(handle, addr_of_mut!((*item).window.border)) == 0 {
         return qfalse;
@@ -462,7 +434,6 @@ pub unsafe extern "C" fn ItemParse_border(item: *mut itemDef_t, handle: c_int) -
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_bordersize(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Float_Parse(handle, addr_of_mut!((*item).window.borderSize)) == 0 {
         return qfalse;
@@ -470,7 +441,6 @@ pub unsafe extern "C" fn ItemParse_bordersize(item: *mut itemDef_t, handle: c_in
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_visible(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut i: c_int = 0;
 
@@ -483,7 +453,6 @@ pub unsafe extern "C" fn ItemParse_visible(item: *mut itemDef_t, handle: c_int) 
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_ownerdraw(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Int_Parse(handle, addr_of_mut!((*item).window.ownerDraw)) == 0 {
         return qfalse;
@@ -492,7 +461,6 @@ pub unsafe extern "C" fn ItemParse_ownerdraw(item: *mut itemDef_t, handle: c_int
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_align(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Int_Parse(handle, addr_of_mut!((*item).alignment)) == 0 {
         return qfalse;
@@ -500,7 +468,6 @@ pub unsafe extern "C" fn ItemParse_align(item: *mut itemDef_t, handle: c_int) ->
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_textalign(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Int_Parse(handle, addr_of_mut!((*item).textalignment)) == 0 {
         return qfalse;
@@ -508,7 +475,6 @@ pub unsafe extern "C" fn ItemParse_textalign(item: *mut itemDef_t, handle: c_int
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_textalignx(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Float_Parse(handle, addr_of_mut!((*item).textalignx)) == 0 {
         return qfalse;
@@ -516,7 +482,6 @@ pub unsafe extern "C" fn ItemParse_textalignx(item: *mut itemDef_t, handle: c_in
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_textaligny(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Float_Parse(handle, addr_of_mut!((*item).textaligny)) == 0 {
         return qfalse;
@@ -524,7 +489,6 @@ pub unsafe extern "C" fn ItemParse_textaligny(item: *mut itemDef_t, handle: c_in
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_textscale(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Float_Parse(handle, addr_of_mut!((*item).textscale)) == 0 {
         return qfalse;
@@ -532,7 +496,6 @@ pub unsafe extern "C" fn ItemParse_textscale(item: *mut itemDef_t, handle: c_int
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_textstyle(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Int_Parse(handle, addr_of_mut!((*item).textStyle)) == 0 {
         return qfalse;
@@ -540,7 +503,6 @@ pub unsafe extern "C" fn ItemParse_textstyle(item: *mut itemDef_t, handle: c_int
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_backcolor(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut i: c_int;
     let mut f: f32 = 0.0;
@@ -556,7 +518,6 @@ pub unsafe extern "C" fn ItemParse_backcolor(item: *mut itemDef_t, handle: c_int
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_forecolor(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut i: c_int;
     let mut f: f32 = 0.0;
@@ -573,7 +534,6 @@ pub unsafe extern "C" fn ItemParse_forecolor(item: *mut itemDef_t, handle: c_int
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_bordercolor(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut i: c_int;
     let mut f: f32 = 0.0;
@@ -589,7 +549,6 @@ pub unsafe extern "C" fn ItemParse_bordercolor(item: *mut itemDef_t, handle: c_i
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_outlinecolor(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Color_Parse(handle, addr_of_mut!((*item).window.outlineColor)) == 0 {
         return qfalse;
@@ -597,7 +556,6 @@ pub unsafe extern "C" fn ItemParse_outlinecolor(item: *mut itemDef_t, handle: c_
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_background(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut temp: *const c_char = null();
 
@@ -608,7 +566,6 @@ pub unsafe extern "C" fn ItemParse_background(item: *mut itemDef_t, handle: c_in
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_cinematic(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_String_Parse(handle, addr_of_mut!((*item).window.cinematicName)) == 0 {
         return qfalse;
@@ -616,7 +573,6 @@ pub unsafe extern "C" fn ItemParse_cinematic(item: *mut itemDef_t, handle: c_int
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_doubleClick(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let listPtr: *mut listBoxDef_t;
 
@@ -638,7 +594,6 @@ pub unsafe extern "C" fn ItemParse_doubleClick(item: *mut itemDef_t, handle: c_i
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_onFocus(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Script_Parse(handle, addr_of_mut!((*item).onFocus)) == 0 {
         return qfalse;
@@ -646,7 +601,6 @@ pub unsafe extern "C" fn ItemParse_onFocus(item: *mut itemDef_t, handle: c_int) 
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_leaveFocus(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Script_Parse(handle, addr_of_mut!((*item).leaveFocus)) == 0 {
         return qfalse;
@@ -654,7 +608,6 @@ pub unsafe extern "C" fn ItemParse_leaveFocus(item: *mut itemDef_t, handle: c_in
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_mouseEnter(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Script_Parse(handle, addr_of_mut!((*item).mouseEnter)) == 0 {
         return qfalse;
@@ -662,7 +615,6 @@ pub unsafe extern "C" fn ItemParse_mouseEnter(item: *mut itemDef_t, handle: c_in
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_mouseExit(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Script_Parse(handle, addr_of_mut!((*item).mouseExit)) == 0 {
         return qfalse;
@@ -670,7 +622,6 @@ pub unsafe extern "C" fn ItemParse_mouseExit(item: *mut itemDef_t, handle: c_int
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_mouseEnterText(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Script_Parse(handle, addr_of_mut!((*item).mouseEnterText)) == 0 {
         return qfalse;
@@ -678,7 +629,6 @@ pub unsafe extern "C" fn ItemParse_mouseEnterText(item: *mut itemDef_t, handle: 
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_mouseExitText(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Script_Parse(handle, addr_of_mut!((*item).mouseExitText)) == 0 {
         return qfalse;
@@ -686,7 +636,6 @@ pub unsafe extern "C" fn ItemParse_mouseExitText(item: *mut itemDef_t, handle: c
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_action(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Script_Parse(handle, addr_of_mut!((*item).action)) == 0 {
         return qfalse;
@@ -694,7 +643,6 @@ pub unsafe extern "C" fn ItemParse_action(item: *mut itemDef_t, handle: c_int) -
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_special(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Float_Parse(handle, addr_of_mut!((*item).special)) == 0 {
         return qfalse;
@@ -702,7 +650,6 @@ pub unsafe extern "C" fn ItemParse_special(item: *mut itemDef_t, handle: c_int) 
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_cvarTest(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_String_Parse(handle, addr_of_mut!((*item).cvarTest)) == 0 {
         return qfalse;
@@ -710,7 +657,6 @@ pub unsafe extern "C" fn ItemParse_cvarTest(item: *mut itemDef_t, handle: c_int)
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_cvar(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let editPtr: *mut editFieldDef_t;
 
@@ -727,7 +673,6 @@ pub unsafe extern "C" fn ItemParse_cvar(item: *mut itemDef_t, handle: c_int) -> 
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_maxChars(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let editPtr: *mut editFieldDef_t;
     let mut maxChars: c_int = 0;
@@ -745,7 +690,6 @@ pub unsafe extern "C" fn ItemParse_maxChars(item: *mut itemDef_t, handle: c_int)
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_maxPaintChars(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let editPtr: *mut editFieldDef_t;
     let mut maxChars: c_int = 0;
@@ -763,7 +707,6 @@ pub unsafe extern "C" fn ItemParse_maxPaintChars(item: *mut itemDef_t, handle: c
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_cvarFloat(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let editPtr: *mut editFieldDef_t;
 
@@ -782,7 +725,6 @@ pub unsafe extern "C" fn ItemParse_cvarFloat(item: *mut itemDef_t, handle: c_int
     qfalse
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_cvarStrList(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut token: pc_token_t = core::mem::zeroed();
     let multiPtr: *mut multiDef_t;
@@ -849,7 +791,6 @@ pub unsafe extern "C" fn ItemParse_cvarStrList(item: *mut itemDef_t, handle: c_i
     qfalse // bk001205 - LCC missing return value
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_cvarFloatList(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut token: pc_token_t = core::mem::zeroed();
     let multiPtr: *mut multiDef_t;
@@ -912,7 +853,6 @@ pub unsafe extern "C" fn ItemParse_cvarFloatList(item: *mut itemDef_t, handle: c
     qfalse // bk001205 - LCC missing return value
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_addColorRange(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut color: colorRangeDef_t = core::mem::zeroed();
 
@@ -933,7 +873,6 @@ pub unsafe extern "C" fn ItemParse_addColorRange(item: *mut itemDef_t, handle: c
     qfalse
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_ownerdrawFlag(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut i: c_int = 0;
     if PC_Int_Parse(handle, &mut i) == 0 {
@@ -943,7 +882,6 @@ pub unsafe extern "C" fn ItemParse_ownerdrawFlag(item: *mut itemDef_t, handle: c
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_enableCvar(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Script_Parse(handle, addr_of_mut!((*item).enableCvar)) != 0 {
         (*item).cvarFlags = CVAR_ENABLE;
@@ -952,7 +890,6 @@ pub unsafe extern "C" fn ItemParse_enableCvar(item: *mut itemDef_t, handle: c_in
     qfalse
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_disableCvar(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Script_Parse(handle, addr_of_mut!((*item).enableCvar)) != 0 {
         (*item).cvarFlags = CVAR_DISABLE;
@@ -961,7 +898,6 @@ pub unsafe extern "C" fn ItemParse_disableCvar(item: *mut itemDef_t, handle: c_i
     qfalse
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_showCvar(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Script_Parse(handle, addr_of_mut!((*item).enableCvar)) != 0 {
         (*item).cvarFlags = CVAR_SHOW;
@@ -970,7 +906,6 @@ pub unsafe extern "C" fn ItemParse_showCvar(item: *mut itemDef_t, handle: c_int)
     qfalse
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ItemParse_hideCvar(item: *mut itemDef_t, handle: c_int) -> qboolean {
     if PC_Script_Parse(handle, addr_of_mut!((*item).enableCvar)) != 0 {
         (*item).cvarFlags = CVAR_HIDE;
@@ -1063,7 +998,6 @@ pub static mut itemParseKeywordHash: [*mut keywordHash_t; KEYWORDHASH_SIZE as us
 Item_SetupKeywordHash
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn Item_SetupKeywordHash() {
     let mut i: usize;
     let keywords = addr_of_mut!(itemParseKeywords) as *mut keywordHash_t;
@@ -1085,7 +1019,6 @@ pub unsafe extern "C" fn Item_SetupKeywordHash() {
 Item_Parse
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn Item_Parse(handle: c_int, item: *mut itemDef_t) -> qboolean {
     let mut token: pc_token_t = core::mem::zeroed();
     let mut key: *mut keywordHash_t;
@@ -1122,7 +1055,6 @@ pub unsafe extern "C" fn Item_Parse(handle: c_int, item: *mut itemDef_t) -> qboo
 
 // Item_InitControls
 // init's special control types
-#[no_mangle]
 pub unsafe extern "C" fn Item_InitControls(item: *mut itemDef_t) {
     if item.is_null() {
         return;
@@ -1145,7 +1077,6 @@ Menu Keyword Parse functions
 ===============
 */
 
-#[no_mangle]
 pub unsafe extern "C" fn MenuParse_font(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let menu = item as *mut menuDef_t;
     if PC_String_Parse(handle, addr_of_mut!((*menu).font)) == 0 {
@@ -1158,7 +1089,6 @@ pub unsafe extern "C" fn MenuParse_font(item: *mut itemDef_t, handle: c_int) -> 
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn MenuParse_name(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let menu = item as *mut menuDef_t;
     if PC_String_Parse(handle, addr_of_mut!((*menu).window.name)) == 0 {
@@ -1171,7 +1101,6 @@ pub unsafe extern "C" fn MenuParse_name(item: *mut itemDef_t, handle: c_int) -> 
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn MenuParse_fullscreen(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let menu = item as *mut menuDef_t;
     if PC_Int_Parse(handle, addr_of_mut!((*menu).fullScreen) as *mut c_int) == 0 {
@@ -1181,7 +1110,6 @@ pub unsafe extern "C" fn MenuParse_fullscreen(item: *mut itemDef_t, handle: c_in
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn MenuParse_rect(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let menu = item as *mut menuDef_t;
     if PC_Rect_Parse(handle, addr_of_mut!((*menu).window.rect)) == 0 {
@@ -1190,7 +1118,6 @@ pub unsafe extern "C" fn MenuParse_rect(item: *mut itemDef_t, handle: c_int) -> 
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn MenuParse_style(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let menu = item as *mut menuDef_t;
     if PC_Int_Parse(handle, addr_of_mut!((*menu).window.style)) == 0 {
@@ -1199,7 +1126,6 @@ pub unsafe extern "C" fn MenuParse_style(item: *mut itemDef_t, handle: c_int) ->
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn MenuParse_visible(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut i: c_int = 0;
     let menu = item as *mut menuDef_t;
@@ -1213,7 +1139,6 @@ pub unsafe extern "C" fn MenuParse_visible(item: *mut itemDef_t, handle: c_int) 
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn MenuParse_onOpen(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let menu = item as *mut menuDef_t;
     if PC_Script_Parse(handle, addr_of_mut!((*menu).onOpen)) == 0 {
@@ -1222,7 +1147,6 @@ pub unsafe extern "C" fn MenuParse_onOpen(item: *mut itemDef_t, handle: c_int) -
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn MenuParse_onClose(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let menu = item as *mut menuDef_t;
     if PC_Script_Parse(handle, addr_of_mut!((*menu).onClose)) == 0 {
@@ -1231,7 +1155,6 @@ pub unsafe extern "C" fn MenuParse_onClose(item: *mut itemDef_t, handle: c_int) 
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn MenuParse_onESC(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let menu = item as *mut menuDef_t;
     if PC_Script_Parse(handle, addr_of_mut!((*menu).onESC)) == 0 {
@@ -1240,7 +1163,6 @@ pub unsafe extern "C" fn MenuParse_onESC(item: *mut itemDef_t, handle: c_int) ->
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn MenuParse_border(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let menu = item as *mut menuDef_t;
     if PC_Int_Parse(handle, addr_of_mut!((*menu).window.border)) == 0 {
@@ -1249,7 +1171,6 @@ pub unsafe extern "C" fn MenuParse_border(item: *mut itemDef_t, handle: c_int) -
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn MenuParse_borderSize(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let menu = item as *mut menuDef_t;
     if PC_Float_Parse(handle, addr_of_mut!((*menu).window.borderSize)) == 0 {
@@ -1258,7 +1179,6 @@ pub unsafe extern "C" fn MenuParse_borderSize(item: *mut itemDef_t, handle: c_in
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn MenuParse_backcolor(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut i: c_int;
     let mut f: f32 = 0.0;
@@ -1275,7 +1195,6 @@ pub unsafe extern "C" fn MenuParse_backcolor(item: *mut itemDef_t, handle: c_int
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn MenuParse_forecolor(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut i: c_int;
     let mut f: f32 = 0.0;
@@ -1293,7 +1212,6 @@ pub unsafe extern "C" fn MenuParse_forecolor(item: *mut itemDef_t, handle: c_int
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn MenuParse_bordercolor(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut i: c_int;
     let mut f: f32 = 0.0;
@@ -1310,7 +1228,6 @@ pub unsafe extern "C" fn MenuParse_bordercolor(item: *mut itemDef_t, handle: c_i
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn MenuParse_focuscolor(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut i: c_int;
     let mut f: f32 = 0.0;
@@ -1327,7 +1244,6 @@ pub unsafe extern "C" fn MenuParse_focuscolor(item: *mut itemDef_t, handle: c_in
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn MenuParse_disablecolor(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut i: c_int;
     let mut f: f32 = 0.0;
@@ -1343,7 +1259,6 @@ pub unsafe extern "C" fn MenuParse_disablecolor(item: *mut itemDef_t, handle: c_
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn MenuParse_outlinecolor(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let menu = item as *mut menuDef_t;
     if PC_Color_Parse(handle, addr_of_mut!((*menu).window.outlineColor)) == 0 {
@@ -1352,7 +1267,6 @@ pub unsafe extern "C" fn MenuParse_outlinecolor(item: *mut itemDef_t, handle: c_
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn MenuParse_background(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut buff: *const c_char = null();
     let menu = item as *mut menuDef_t;
@@ -1364,7 +1278,6 @@ pub unsafe extern "C" fn MenuParse_background(item: *mut itemDef_t, handle: c_in
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn MenuParse_cinematic(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let menu = item as *mut menuDef_t;
 
@@ -1374,7 +1287,6 @@ pub unsafe extern "C" fn MenuParse_cinematic(item: *mut itemDef_t, handle: c_int
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn MenuParse_ownerdrawFlag(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let mut i: c_int = 0;
     let menu = item as *mut menuDef_t;
@@ -1386,7 +1298,6 @@ pub unsafe extern "C" fn MenuParse_ownerdrawFlag(item: *mut itemDef_t, handle: c
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn MenuParse_ownerdraw(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let menu = item as *mut menuDef_t;
 
@@ -1397,7 +1308,6 @@ pub unsafe extern "C" fn MenuParse_ownerdraw(item: *mut itemDef_t, handle: c_int
 }
 
 // decoration
-#[no_mangle]
 pub unsafe extern "C" fn MenuParse_popup(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let _ = handle;
     let menu = item as *mut menuDef_t;
@@ -1405,7 +1315,6 @@ pub unsafe extern "C" fn MenuParse_popup(item: *mut itemDef_t, handle: c_int) ->
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn MenuParse_outOfBounds(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let _ = handle;
     let menu = item as *mut menuDef_t;
@@ -1414,7 +1323,6 @@ pub unsafe extern "C" fn MenuParse_outOfBounds(item: *mut itemDef_t, handle: c_i
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn MenuParse_soundLoop(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let menu = item as *mut menuDef_t;
 
@@ -1424,7 +1332,6 @@ pub unsafe extern "C" fn MenuParse_soundLoop(item: *mut itemDef_t, handle: c_int
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn MenuParse_fadeClamp(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let menu = item as *mut menuDef_t;
 
@@ -1434,7 +1341,6 @@ pub unsafe extern "C" fn MenuParse_fadeClamp(item: *mut itemDef_t, handle: c_int
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn MenuParse_fadeAmount(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let menu = item as *mut menuDef_t;
 
@@ -1444,7 +1350,6 @@ pub unsafe extern "C" fn MenuParse_fadeAmount(item: *mut itemDef_t, handle: c_in
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn MenuParse_fadeCycle(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let menu = item as *mut menuDef_t;
 
@@ -1454,7 +1359,6 @@ pub unsafe extern "C" fn MenuParse_fadeCycle(item: *mut itemDef_t, handle: c_int
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn MenuParse_itemDef(item: *mut itemDef_t, handle: c_int) -> qboolean {
     let menu = item as *mut menuDef_t;
     if (*menu).itemCount < MAX_MENUITEMS {
@@ -1518,7 +1422,6 @@ pub static mut menuParseKeywordHash: [*mut keywordHash_t; KEYWORDHASH_SIZE as us
 Menu_SetupKeywordHash
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn Menu_SetupKeywordHash() {
     let mut i: usize;
     let keywords = addr_of_mut!(menuParseKeywords) as *mut keywordHash_t;
@@ -1540,7 +1443,6 @@ pub unsafe extern "C" fn Menu_SetupKeywordHash() {
 Menu_Parse
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn Menu_Parse(handle: c_int, menu: *mut menuDef_t) -> qboolean {
     let mut token: pc_token_t = core::mem::zeroed();
     let mut key: *mut keywordHash_t;
@@ -1582,7 +1484,6 @@ pub unsafe extern "C" fn Menu_Parse(handle: c_int, menu: *mut menuDef_t) -> qboo
 Menu_New
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn Menu_New(handle: c_int) {
     // &Menus[menuCount]: only used when menuCount < MAX_MENUS
     let menu = (addr_of_mut!(Menus) as *mut menuDef_t).wrapping_offset(menuCount as isize);
@@ -1596,12 +1497,10 @@ pub unsafe extern "C" fn Menu_New(handle: c_int) {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Menu_Count() -> c_int {
     menuCount
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Menu_PaintAll() {
     let mut i: c_int;
     if let Some(f) = captureFunc {
@@ -1620,17 +1519,11 @@ pub unsafe extern "C" fn Menu_PaintAll() {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Menu_Reset() {
     menuCount = 0;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Display_GetContext() -> *mut displayContextDef_t {
-    DC
-}
-
-#[no_mangle]
+#[allow(dead_code)] // the missionpack cgame's; the ui (q3ui-mp) does not call it
 pub unsafe extern "C" fn Display_CaptureItem(x: c_int, y: c_int) -> *mut c_void {
     let mut i: c_int;
 
@@ -1647,7 +1540,6 @@ pub unsafe extern "C" fn Display_CaptureItem(x: c_int, y: c_int) -> *mut c_void 
 }
 
 // FIXME:
-#[no_mangle]
 pub unsafe extern "C" fn Display_MouseMove(p: *mut c_void, x: c_int, y: c_int) -> qboolean {
     let mut i: c_int;
     let mut menu = p as *mut menuDef_t;
@@ -1673,7 +1565,7 @@ pub unsafe extern "C" fn Display_MouseMove(p: *mut c_void, x: c_int, y: c_int) -
     qtrue
 }
 
-#[no_mangle]
+#[allow(dead_code)] // the missionpack cgame's; the ui (q3ui-mp) does not call it
 pub unsafe extern "C" fn Display_CursorType(x: c_int, y: c_int) -> c_int {
     let mut i: c_int;
     i = 0;
@@ -1691,7 +1583,7 @@ pub unsafe extern "C" fn Display_CursorType(x: c_int, y: c_int) -> c_int {
     CURSOR_ARROW
 }
 
-#[no_mangle]
+#[allow(dead_code)] // the missionpack cgame's; the ui (q3ui-mp) does not call it
 pub unsafe extern "C" fn Display_HandleKey(key: c_int, down: qboolean, x: c_int, y: c_int) {
     let mut menu = Display_CaptureItem(x, y) as *mut menuDef_t;
     if menu.is_null() {
@@ -1702,6 +1594,7 @@ pub unsafe extern "C" fn Display_HandleKey(key: c_int, down: qboolean, x: c_int,
     }
 }
 
+#[allow(dead_code)] // the ui's (q3ui-mp); the missionpack cgame does not call it
 unsafe fn Window_CacheContents(window: *mut windowDef_t) {
     if !window.is_null() {
         if !(*window).cinematicName.is_null() {
@@ -1711,12 +1604,14 @@ unsafe fn Window_CacheContents(window: *mut windowDef_t) {
     }
 }
 
+#[allow(dead_code)] // the ui's (q3ui-mp); the missionpack cgame does not call it
 unsafe fn Item_CacheContents(item: *mut itemDef_t) {
     if !item.is_null() {
         Window_CacheContents(addr_of_mut!((*item).window));
     }
 }
 
+#[allow(dead_code)] // the ui's (q3ui-mp); the missionpack cgame does not call it
 unsafe fn Menu_CacheContents(menu: *mut menuDef_t) {
     if !menu.is_null() {
         let mut i: c_int;
@@ -1733,7 +1628,7 @@ unsafe fn Menu_CacheContents(menu: *mut menuDef_t) {
     }
 }
 
-#[no_mangle]
+#[allow(dead_code)] // the ui's (q3ui-mp); the missionpack cgame does not call it
 pub unsafe extern "C" fn Display_CacheAll() {
     let mut i: c_int;
     i = 0;

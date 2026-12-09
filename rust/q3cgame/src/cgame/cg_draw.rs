@@ -77,7 +77,6 @@ unsafe fn glyph_of(font: *mut fontInfo_t, s: *const c_char) -> *mut glyphInfo_t 
 }
 
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn CG_Text_Width(text: *const c_char, scale: f32, limit: c_int) -> c_int {
     // FIXME: see ui_main.c, same problem
     //	const unsigned char *s = text;
@@ -107,7 +106,6 @@ pub unsafe extern "C" fn CG_Text_Width(text: *const c_char, scale: f32, limit: c
 }
 
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn CG_Text_Height(text: *const c_char, scale: f32, limit: c_int) -> c_int {
     // TTimo: FIXME
     //	const unsigned char *s = text;
@@ -139,7 +137,6 @@ pub unsafe extern "C" fn CG_Text_Height(text: *const c_char, scale: f32, limit: 
 }
 
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn CG_Text_PaintChar(
     mut x: f32,
     mut y: f32,
@@ -159,7 +156,6 @@ pub unsafe extern "C" fn CG_Text_PaintChar(
 }
 
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn CG_Text_Paint(
     mut x: f32,
     y: f32,
@@ -296,7 +292,6 @@ unsafe fn CG_DrawField(mut x: c_int, y: c_int, mut width: c_int, mut value: c_in
 }
 
 /// CG_Draw3DModel
-#[no_mangle]
 pub unsafe extern "C" fn CG_Draw3DModel(
     mut x: f32,
     mut y: f32,
@@ -342,7 +337,6 @@ pub unsafe extern "C" fn CG_Draw3DModel(
 }
 
 /// CG_DrawHead: used for both the status bar and the scoreboard
-#[no_mangle]
 pub unsafe extern "C" fn CG_DrawHead(x: f32, y: f32, w: f32, h: f32, clientNum: c_int, headAngles: *mut vec_t) {
     let mut origin: vec3_t = [0.0; 3];
     let mut mins: vec3_t = [0.0; 3];
@@ -386,7 +380,6 @@ unsafe fn item_index(item: *const gitem_t) -> usize {
 }
 
 /// CG_DrawFlagModel: used for both the status bar and the scoreboard
-#[no_mangle]
 pub unsafe extern "C" fn CG_DrawFlagModel(x: f32, y: f32, w: f32, h: f32, team: c_int, force2D: qboolean) {
     let mut origin: vec3_t = [0.0; 3];
     let mut angles: vec3_t = [0.0; 3];
@@ -508,7 +501,6 @@ unsafe fn CG_DrawStatusBarFlag(x: f32, team: c_int) {
 }
 
 /// CG_DrawTeamBackground
-#[no_mangle]
 pub unsafe extern "C" fn CG_DrawTeamBackground(x: c_int, y: c_int, w: c_int, h: c_int, alpha: f32, team: c_int) {
     let mut hcolor: vec4_t = [0.0; 4];
 
@@ -1472,7 +1464,6 @@ pub static mut lagometer: lagometer_t = unsafe { std::mem::zeroed() };
 
 /// CG_AddLagometerFrameInfo: adds the current interpolate / extrapolate
 /// bar for this frame
-#[no_mangle]
 pub unsafe extern "C" fn CG_AddLagometerFrameInfo() {
     let offset = cg.time.wrapping_sub(cg.latestSnapshotTime);
     lagometer.frameSamples[(lagometer.frameCount & (LAG_SAMPLES - 1)) as usize] = offset;
@@ -1483,7 +1474,6 @@ pub unsafe extern "C" fn CG_AddLagometerFrameInfo() {
 /// ping time and the number of snapshots that were dropped before it.
 ///
 /// Pass NULL for a dropped packet.
-#[no_mangle]
 pub unsafe extern "C" fn CG_AddLagometerSnapshotInfo(snap: *mut snapshot_t) {
     let k = (lagometer.snapshotCount & (LAG_SAMPLES - 1)) as usize;
     // dropped packet
@@ -1663,7 +1653,6 @@ pub const CENTERPRINT_Y: c_int = 143;
 
 /// CG_CenterPrint: called for important messages that should stay in the
 /// center of the screen for a few moments
-#[no_mangle]
 pub unsafe extern "C" fn CG_CenterPrint(str_: *const c_char, y: c_int, charWidth: c_int) {
     Q_strncpyz(cg.centerPrint.as_mut_ptr(), str_, cg.centerPrint.len() as c_int);
 
@@ -2310,7 +2299,6 @@ unsafe fn CG_DrawWarmup() {
 
 /// CG_DrawTimedMenus
 #[cfg(missionpack)]
-#[no_mangle]
 pub unsafe extern "C" fn CG_DrawTimedMenus() {
     if cg.voiceTime != 0 {
         let t = cg.time.wrapping_sub(cg.voiceTime);
@@ -2412,7 +2400,6 @@ unsafe fn CG_DrawTourneyScoreboard() {
 }
 
 /// CG_DrawActive: perform all drawing needed to completely fill the screen
-#[no_mangle]
 pub unsafe extern "C" fn CG_DrawActive(stereoView: stereoFrame_t) {
     // optionally draw the info screen instead
     if cg.snap.is_null() {

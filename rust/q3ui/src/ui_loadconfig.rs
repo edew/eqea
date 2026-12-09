@@ -225,7 +225,6 @@ unsafe fn LoadConfig_MenuInit() {
 UI_LoadConfig_Cache
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_LoadConfig_Cache() {
     trap_R_RegisterShaderNoMip(ART_BACK0);
     trap_R_RegisterShaderNoMip(ART_BACK1);

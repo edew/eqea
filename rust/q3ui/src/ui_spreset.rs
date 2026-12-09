@@ -27,7 +27,6 @@ static mut s_reset: resetMenu_t = unsafe { std::mem::zeroed() };
 Reset_MenuEvent
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Reset_MenuEvent(ptr: *mut c_void, event: c_int) {
     if event != QM_ACTIVATED {
         return;
@@ -93,7 +92,6 @@ unsafe extern "C" fn Reset_MenuDraw() {
 Reset_Cache
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Reset_Cache() {
     trap_R_RegisterShaderNoMip(ART_FRAME);
 }

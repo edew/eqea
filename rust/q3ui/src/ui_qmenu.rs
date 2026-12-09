@@ -211,7 +211,6 @@ unsafe fn PText_Draw(t: *mut menutext_s) {
 Bitmap_Init
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Bitmap_Init(b: *mut menubitmap_s) {
     let mut x: c_int;
     let y: c_int;
@@ -249,7 +248,6 @@ pub unsafe extern "C" fn Bitmap_Init(b: *mut menubitmap_s) {
 Bitmap_Draw
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Bitmap_Draw(b: *mut menubitmap_s) {
     let mut x: f32;
     let y: f32;
@@ -790,7 +788,6 @@ unsafe fn ScrollList_Init(l: *mut menulist_s) {
 ScrollList_Key
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn ScrollList_Key(l: *mut menulist_s, mut key: c_int) -> sfxHandle_t {
     let mut x: c_int;
     let y: c_int;
@@ -1045,7 +1042,6 @@ pub unsafe extern "C" fn ScrollList_Key(l: *mut menulist_s, mut key: c_int) -> s
 ScrollList_Draw
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn ScrollList_Draw(l: *mut menulist_s) {
     let mut x: c_int;
     let mut u: c_int;
@@ -1111,7 +1107,6 @@ pub unsafe extern "C" fn ScrollList_Draw(l: *mut menulist_s) {
 Menu_AddItem
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Menu_AddItem(menu: *mut menuframework_s, item: *mut c_void) {
     let itemptr: *mut menucommon_s;
 
@@ -1161,7 +1156,6 @@ pub unsafe extern "C" fn Menu_AddItem(menu: *mut menuframework_s, item: *mut c_v
 Menu_CursorMoved
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Menu_CursorMoved(m: *mut menuframework_s) {
     if (*m).cursor_prev == (*m).cursor {
         return;
@@ -1187,7 +1181,6 @@ pub unsafe extern "C" fn Menu_CursorMoved(m: *mut menuframework_s) {
 Menu_SetCursor
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Menu_SetCursor(m: *mut menuframework_s, cursor: c_int) {
     if (*((*m).items[cursor as usize] as *mut menucommon_s)).flags & (QMF_GRAYED | QMF_INACTIVE) != 0 {
         // cursor can't go there
@@ -1205,7 +1198,6 @@ pub unsafe extern "C" fn Menu_SetCursor(m: *mut menuframework_s, cursor: c_int) 
 Menu_SetCursorToItem
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Menu_SetCursorToItem(m: *mut menuframework_s, ptr: *mut c_void) {
     for i in 0..(*m).nitems {
         if (*m).items[i as usize] == ptr {
@@ -1222,7 +1214,6 @@ pub unsafe extern "C" fn Menu_SetCursorToItem(m: *mut menuframework_s, ptr: *mut
 ** to adjust the menu's cursor so that it's at the next available
 ** slot.
 */
-#[no_mangle]
 pub unsafe extern "C" fn Menu_AdjustCursor(m: *mut menuframework_s, dir: c_int) {
     let mut item: *mut menucommon_s;
     let mut wrapped = false;
@@ -1272,7 +1263,6 @@ pub unsafe extern "C" fn Menu_AdjustCursor(m: *mut menuframework_s, dir: c_int) 
 Menu_Draw
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Menu_Draw(menu: *mut menuframework_s) {
     let mut itemptr: *mut menucommon_s;
 
@@ -1328,7 +1318,6 @@ pub unsafe extern "C" fn Menu_Draw(menu: *mut menuframework_s) {
 Menu_ItemAtCursor
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Menu_ItemAtCursor(m: *mut menuframework_s) -> *mut c_void {
     if (*m).cursor < 0 || (*m).cursor >= (*m).nitems {
         return null_mut();
@@ -1342,7 +1331,6 @@ pub unsafe extern "C" fn Menu_ItemAtCursor(m: *mut menuframework_s) -> *mut c_vo
 Menu_ActivateItem
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Menu_ActivateItem(_s: *mut menuframework_s, item: *mut menucommon_s) -> sfxHandle_t {
     if callback(item, QM_ACTIVATED) {
         if (*item).flags & QMF_SILENT == 0 {
@@ -1358,7 +1346,6 @@ pub unsafe extern "C" fn Menu_ActivateItem(_s: *mut menuframework_s, item: *mut 
 Menu_DefaultKey
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Menu_DefaultKey(m: *mut menuframework_s, mut key: c_int) -> sfxHandle_t {
     let mut sound: sfxHandle_t = 0;
     let item: *mut menucommon_s;
@@ -1450,7 +1437,6 @@ pub unsafe extern "C" fn Menu_DefaultKey(m: *mut menuframework_s, mut key: c_int
 Menu_Cache
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Menu_Cache() {
     uis.charset = trap_R_RegisterShaderNoMip(c!("gfx/2d/bigchars"));
     uis.charsetProp = trap_R_RegisterShaderNoMip(c!("menu/art/font1_prop.tga"));

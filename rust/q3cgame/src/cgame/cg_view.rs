@@ -55,7 +55,6 @@ Creates an entity in front of the current position, which
 can then be moved around
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_TestModel_f() {
     let mut angles: vec3_t = [0.0; 3];
 
@@ -99,20 +98,17 @@ CG_TestGun_f
 Replaces the current view weapon with the given model
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_TestGun_f() {
     CG_TestModel_f();
     cg.testGun = qtrue;
     cg.testModelEntity.renderfx = RF_MINLIGHT | RF_DEPTHHACK | RF_FIRST_PERSON;
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_TestModelNextFrame_f() {
     cg.testModelEntity.frame = cg.testModelEntity.frame.wrapping_add(1);
     CG_Printf(c!("frame %i\n"), cg.testModelEntity.frame);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_TestModelPrevFrame_f() {
     cg.testModelEntity.frame = cg.testModelEntity.frame.wrapping_sub(1);
     if cg.testModelEntity.frame < 0 {
@@ -121,13 +117,11 @@ pub unsafe extern "C" fn CG_TestModelPrevFrame_f() {
     CG_Printf(c!("frame %i\n"), cg.testModelEntity.frame);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_TestModelNextSkin_f() {
     cg.testModelEntity.skinNum = cg.testModelEntity.skinNum.wrapping_add(1);
     CG_Printf(c!("skin %i\n"), cg.testModelEntity.skinNum);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_TestModelPrevSkin_f() {
     cg.testModelEntity.skinNum = cg.testModelEntity.skinNum.wrapping_sub(1);
     if cg.testModelEntity.skinNum < 0 {
@@ -434,7 +428,6 @@ unsafe fn CG_OffsetFirstPersonView() {
 
 //======================================================================
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_ZoomDown_f() {
     if cg.zoomed != 0 {
         return;
@@ -443,7 +436,6 @@ pub unsafe extern "C" fn CG_ZoomDown_f() {
     cg.zoomTime = cg.time;
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_ZoomUp_f() {
     if cg.zoomed == 0 {
         return;
@@ -696,7 +688,6 @@ unsafe fn CG_PowerupTimerSounds() {
 CG_AddBufferedSound
 =====================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_AddBufferedSound(sfx: sfxHandle_t) {
     if sfx == 0 {
         return;
@@ -733,7 +724,6 @@ CG_DrawActiveFrame
 Generates and draws a game scene and status information at the given time.
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_DrawActiveFrame(serverTime: c_int, stereoView: stereoFrame_t, demoPlayback: qboolean) {
     let inwater: c_int;
 

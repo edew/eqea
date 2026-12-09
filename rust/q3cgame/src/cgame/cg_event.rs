@@ -23,7 +23,6 @@ CG_PlaceString
 Also called by scoreboard drawing
 ===================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_PlaceString(mut rank: c_int) -> *const c_char {
     static mut str: [c_char; 64] = [0; 64];
     let s: *const c_char;
@@ -380,7 +379,6 @@ CG_PainEvent
 Also called by playerstate transition
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_PainEvent(cent: *mut centity_t, health: c_int) {
     let snd: *const c_char;
 
@@ -432,7 +430,6 @@ unsafe fn taunt(es: *mut entityState_t, cmd: &[u8]) {
     CG_VoiceChatLocal(SAY_TEAM, qfalse, (*es).number, COLOR_CYAN as c_int, cmd.as_ptr() as *const c_char);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_EntityEvent(cent: *mut centity_t, position: *mut vec_t) {
     let es: *mut entityState_t;
     let event: c_int;
@@ -1193,7 +1190,6 @@ CG_CheckEvents
 
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn CG_CheckEvents(cent: *mut centity_t) {
     // check for event-only entities
     if (*cent).currentState.eType > ET_EVENTS {

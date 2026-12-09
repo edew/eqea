@@ -15,7 +15,6 @@ const PREDICTED_EVENT_MASK: c_int = MAX_PREDICTED_EVENTS - 1;
 
 /// CG_CheckAmmo: if the ammo has gone low enough to generate the warning,
 /// play a sound
-#[no_mangle]
 pub unsafe extern "C" fn CG_CheckAmmo() {
     // see about how many seconds of ammo we have remaining
     let weapons = (*cg.snap).ps.stats[STAT_WEAPONS as usize];
@@ -57,7 +56,6 @@ pub unsafe extern "C" fn CG_CheckAmmo() {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_DamageFeedback(yawByte: c_int, pitchByte: c_int, damage: c_int) {
     let mut dir: vec3_t = [0.0; 3];
     let mut angles: vec3_t = [0.0; 3];
@@ -143,7 +141,6 @@ pub unsafe extern "C" fn CG_DamageFeedback(yawByte: c_int, pitchByte: c_int, dam
 }
 
 /// CG_Respawn: a respawn happened this snapshot
-#[no_mangle]
 pub unsafe extern "C" fn CG_Respawn() {
     // no error decay on player movement
     cg.thisFrameTeleport = qtrue;
@@ -155,7 +152,6 @@ pub unsafe extern "C" fn CG_Respawn() {
     cg.weaponSelect = (*cg.snap).ps.weapon;
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_CheckPlayerstateEvents(ps: *mut playerState_t, ops: *mut playerState_t) {
     let ps = &*ps;
     let ops = &*ops;
@@ -191,40 +187,6 @@ pub unsafe extern "C" fn CG_CheckPlayerstateEvents(ps: *mut playerState_t, ops: 
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CG_CheckChangedPredictableEvents(ps: *mut playerState_t) {
-    let ps = &*ps;
-
-    let cent = addr_of_mut!(cg.predictedPlayerEntity);
-    let mut i = ps.eventSequence.wrapping_sub(MAX_PS_EVENTS);
-    while i < ps.eventSequence {
-        let k = (i & PS_EVENT_MASK) as usize;
-        let kp = (i & PREDICTED_EVENT_MASK) as usize;
-        //
-        if i >= cg.eventSequence {
-            i += 1;
-            continue;
-        }
-        // if this event is not further back in than the maximum predictable events we remember
-        if i > cg.eventSequence.wrapping_sub(MAX_PREDICTED_EVENTS) {
-            // if the new playerstate event is different from a previously predicted one
-            if ps.events[k] != cg.predictableEvents[kp] {
-                let event = ps.events[k];
-                (*cent).currentState.event = event;
-                (*cent).currentState.eventParm = ps.eventParms[k];
-                CG_EntityEvent(cent, (*cent).lerpOrigin.as_mut_ptr());
-
-                cg.predictableEvents[kp] = event;
-
-                if cg_showmiss.integer != 0 {
-                    CG_Printf(c!("WARNING: changed predicted event\n"));
-                }
-            }
-        }
-        i += 1;
-    }
-}
-
 unsafe fn pushReward(sfx: sfxHandle_t, shader: qhandle_t, rewardCount: c_int) {
     if cg.rewardStack < (MAX_REWARDSTACK - 1) {
         cg.rewardStack += 1;
@@ -234,7 +196,6 @@ unsafe fn pushReward(sfx: sfxHandle_t, shader: qhandle_t, rewardCount: c_int) {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_CheckLocalSounds(ps: *mut playerState_t, ops: *mut playerState_t) {
     let ps = &*ps;
     let ops = &*ops;
@@ -402,7 +363,6 @@ pub unsafe extern "C" fn CG_CheckLocalSounds(ps: *mut playerState_t, ops: *mut p
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CG_TransitionPlayerState(ps: *mut playerState_t, ops: *mut playerState_t) {
     // check for changing follow mode
     if (*ps).clientNum != (*ops).clientNum {

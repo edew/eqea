@@ -26,7 +26,7 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals, static_mut_refs)]
-#![allow(dead_code, unused_imports, unused_unsafe, clippy::all)]
+#![allow(unused_imports, unused_unsafe, clippy::all)]
 
 pub use std::ffi::{c_char, c_double, c_float, c_int, c_long, c_schar, c_short, c_uchar, c_uint, c_ulong, c_ushort, c_void};
 pub use std::ptr::{addr_of, addr_of_mut, null, null_mut};
@@ -75,23 +75,28 @@ pub use q_shared_h::{
 };
 
 // ---- the C files ----
+// q3bg's, shared with q3game: what this module leaves unused is q3bg's to judge
+#[allow(dead_code)]
 #[path = "../../q3bg/bg_misc.rs"]
-pub mod bg_misc;
-pub use bg_misc::*;
+mod bg_misc;
+use bg_misc::*;
+// The engine's whole call table, as the C has it; what this build doesn't
+// call stays (the native modules become pure Rust in a later step).
+#[allow(dead_code)]
 #[path = "../../q3ui/src/ui_syscalls.rs"]
-pub mod ui_syscalls;
-pub use ui_syscalls::*;
-pub mod ui_main;
-pub use ui_main::*;
+mod ui_syscalls;
+use ui_syscalls::*;
+mod ui_main;
+use ui_main::*;
 #[path = "../../q3uishared/ui_shared.rs"]
-pub mod ui_shared;
-pub use ui_shared::*;
-pub mod ui_atoms;
-pub use ui_atoms::*;
-pub mod ui_gameinfo;
-pub use ui_gameinfo::*;
-pub mod ui_players;
-pub use ui_players::*;
+mod ui_shared;
+use ui_shared::*;
+mod ui_atoms;
+use ui_atoms::*;
+mod ui_gameinfo;
+use ui_gameinfo::*;
+mod ui_players;
+use ui_players::*;
 
 // ---- C integer division as x86-64 does it ----
 #[path = "../../q3uishared/c_div.rs"]

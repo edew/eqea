@@ -109,7 +109,6 @@ unsafe extern "C" fn DriverInfo_MenuDraw() {
 DriverInfo_Cache
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn DriverInfo_Cache() {
     // touch all our pics
     let mut i = 0;
@@ -565,7 +564,6 @@ unsafe extern "C" fn GraphicsOptions_TQEvent(_ptr: *mut c_void, event: c_int) {
 GraphicsOptions_MenuDraw
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn GraphicsOptions_MenuDraw() {
     //APSFIX - rework this
     GraphicsOptions_UpdateMenuItems();
@@ -659,7 +657,6 @@ unsafe fn GraphicsOptions_Tab(t: &mut menutext_s, flags: c_uint, id: c_int, y: c
 GraphicsOptions_MenuInit
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn GraphicsOptions_MenuInit() {
     #[used]
     static mut s_driver_names: [*const c_char; 3] = [c!("Default"), c!("Voodoo"), null()];
@@ -865,7 +862,6 @@ pub unsafe extern "C" fn GraphicsOptions_MenuInit() {
 GraphicsOptions_Cache
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn GraphicsOptions_Cache() {
     trap_R_RegisterShaderNoMip(GRAPHICSOPTIONS_FRAMEL);
     trap_R_RegisterShaderNoMip(GRAPHICSOPTIONS_FRAMER);
@@ -880,7 +876,6 @@ pub unsafe extern "C" fn GraphicsOptions_Cache() {
 UI_GraphicsOptionsMenu
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_GraphicsOptionsMenu() {
     GraphicsOptions_MenuInit();
     UI_PushMenu(addr_of_mut!(s_graphicsoptions.menu));

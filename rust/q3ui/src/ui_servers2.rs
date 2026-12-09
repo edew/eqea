@@ -21,7 +21,6 @@ const MAX_MAPNAMELENGTH: c_int = 16;
 const MAX_LISTBOXITEMS: usize = 128;
 const MAX_LOCALSERVERS: usize = 128;
 const MAX_STATUSLENGTH: c_int = 64;
-const MAX_LEAGUELENGTH: c_int = 28;
 const MAX_LISTBOXWIDTH: c_int = 68;
 
 const ART_BACK0: *const c_char = c!("menu/art/back_0");
@@ -57,9 +56,6 @@ const ID_CREATE: c_int = 21;
 const ID_CONNECT: c_int = 22;
 const ID_REMOVE: c_int = 23;
 const ID_PUNKBUSTER: c_int = 24;
-
-const GR_LOGO: c_int = 30;
-const GR_LETTERS: c_int = 31;
 
 const AS_LOCAL: c_int = 0;
 const AS_MPLAYER: c_int = 1;
@@ -693,7 +689,6 @@ ArenaServers_InsertFavorites
 Insert nonresponsive address book entries into display lists.
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn ArenaServers_InsertFavorites() {
     let mut info: [c_char; MAX_INFO_STRING as usize] = [0; MAX_INFO_STRING as usize];
 
@@ -734,7 +729,6 @@ ArenaServers_LoadFavorites
 Load cvar address book entries into local lists.
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn ArenaServers_LoadFavorites() {
     // (the C's emptyinfo is set and never read)
     let mut adrstr: [c_char; MAX_ADDRESSLENGTH as usize] = [0; MAX_ADDRESSLENGTH as usize];
@@ -1081,7 +1075,6 @@ unsafe fn ArenaServers_StartRefresh() {
 ArenaServers_SaveChanges
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn ArenaServers_SaveChanges() {
     let mut i: c_int = 0;
     while i < g_arenaservers.numfavoriteaddresses {
@@ -1100,7 +1093,6 @@ pub unsafe extern "C" fn ArenaServers_SaveChanges() {
 ArenaServers_Sort
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn ArenaServers_Sort(type_: c_int) {
     if g_sortkey == type_ {
         return;
@@ -1115,7 +1107,6 @@ pub unsafe extern "C" fn ArenaServers_Sort(type_: c_int) {
 ArenaServers_SetType
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn ArenaServers_SetType(type_: c_int) {
     let g = &mut *addr_of_mut!(g_arenaservers);
 
@@ -1572,7 +1563,6 @@ unsafe fn ArenaServers_MenuInit() {
 ArenaServers_Cache
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn ArenaServers_Cache() {
     trap_R_RegisterShaderNoMip(ART_BACK0);
     trap_R_RegisterShaderNoMip(ART_BACK1);
@@ -1596,7 +1586,6 @@ pub unsafe extern "C" fn ArenaServers_Cache() {
 UI_ArenaServersMenu
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_ArenaServersMenu() {
     ArenaServers_MenuInit();
     UI_PushMenu(addr_of_mut!(g_arenaservers.menu));

@@ -17,8 +17,6 @@ const ID_CUSTOMIZECONTROLS: c_int = 11;
 const ID_SYSTEMCONFIG: c_int = 12;
 const ID_GAME: c_int = 13;
 const ID_CDKEY: c_int = 14;
-const ID_LOAD: c_int = 15;
-const ID_SAVE: c_int = 16;
 const ID_DEFAULTS: c_int = 17;
 const ID_BACK: c_int = 18;
 
@@ -216,7 +214,6 @@ unsafe fn UI_SetupMenu_Init() {
 UI_SetupMenu_Cache
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_SetupMenu_Cache() {
     trap_R_RegisterShaderNoMip(ART_BACK0);
     trap_R_RegisterShaderNoMip(ART_BACK1);
@@ -229,7 +226,6 @@ pub unsafe extern "C" fn UI_SetupMenu_Cache() {
 UI_SetupMenu
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_SetupMenu() {
     UI_SetupMenu_Init();
     UI_PushMenu(&mut setupMenuInfo.menu);

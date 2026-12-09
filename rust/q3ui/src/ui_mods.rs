@@ -212,7 +212,6 @@ unsafe fn UI_Mods_MenuInit() {
 UI_Mods_Cache
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_ModsMenu_Cache() {
     trap_R_RegisterShaderNoMip(ART_BACK0);
     trap_R_RegisterShaderNoMip(ART_BACK1);
@@ -227,7 +226,6 @@ pub unsafe extern "C" fn UI_ModsMenu_Cache() {
 UI_ModsMenu
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn UI_ModsMenu() {
     UI_Mods_MenuInit();
     UI_PushMenu(&mut s_mods.menu);

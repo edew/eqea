@@ -52,7 +52,6 @@ unsafe fn CG_TransitionEntity(cent: *mut centity_t) {
 /// CG_TransitionSnapshot instead.
 ///
 /// FIXME: Also called by map_restart?
-#[no_mangle]
 pub unsafe extern "C" fn CG_SetInitialSnapshot(snap: *mut snapshot_t) {
     cg.snap = snap;
 
@@ -250,7 +249,6 @@ unsafe fn CG_ReadNextSnapshot() -> *mut snapshot_t {
 /// Even if cg.snap is valid, cg.nextSnap may not be, if the snapshot
 /// hasn't arrived yet (it becomes an extrapolating situation instead of an
 /// interpolating one)
-#[no_mangle]
 pub unsafe extern "C" fn CG_ProcessSnapshots() {
     let mut n: c_int = 0;
 

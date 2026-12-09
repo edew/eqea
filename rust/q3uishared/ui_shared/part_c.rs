@@ -21,7 +21,6 @@
 //   pointer UI_Alloc returns, which is NULL once the pool is used up. The
 //   port skips those writes and leaves typeData NULL.
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_Text_Wrapped_Paint(item: *mut itemDef_t) {
     let mut text = [0 as c_char; 1024];
     let mut p: *const c_char;
@@ -72,7 +71,6 @@ pub unsafe extern "C" fn Item_Text_Wrapped_Paint(item: *mut itemDef_t) {
     (*DC).drawText.unwrap()(x, y, (*item).textscale, color.as_mut_ptr(), start, 0.0, 0, (*item).textStyle);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_Text_Paint(item: *mut itemDef_t) {
     let mut text = [0 as c_char; 1024];
     let textPtr: *const c_char;
@@ -127,7 +125,6 @@ pub unsafe extern "C" fn Item_Text_Paint(item: *mut itemDef_t) {
 //float			trap_Cvar_VariableValue( const char *var_name );
 //void			trap_Cvar_VariableStringBuffer( const char *var_name, char *buffer, int bufsize );
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_TextField_Paint(item: *mut itemDef_t) {
     let mut buff = [0 as c_char; 1024];
     let mut newColor: vec4_t = [0.0; 4];
@@ -189,7 +186,6 @@ pub unsafe extern "C" fn Item_TextField_Paint(item: *mut itemDef_t) {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_YesNo_Paint(item: *mut itemDef_t) {
     let mut newColor: vec4_t = [0.0; 4];
     let mut lowLight: vec4_t = [0.0; 4];
@@ -231,7 +227,6 @@ pub unsafe extern "C" fn Item_YesNo_Paint(item: *mut itemDef_t) {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_Multi_Paint(item: *mut itemDef_t) {
     let mut newColor: vec4_t = [0.0; 4];
     let mut lowLight: vec4_t = [0.0; 4];
@@ -392,7 +387,6 @@ unsafe fn Controls_GetKeyAssignment(command: *mut c_char, twokeys: *mut c_int) {
 Controls_GetConfig
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Controls_GetConfig() {
     let mut twokeys: [c_int; 2] = [0; 2];
 
@@ -419,7 +413,6 @@ pub unsafe extern "C" fn Controls_GetConfig() {
 Controls_SetConfig
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Controls_SetConfig(_restart: qboolean) {
     // iterate each command, get its numeric binding
     for i in 0..g_bindCount {
@@ -443,7 +436,7 @@ pub unsafe extern "C" fn Controls_SetConfig(_restart: qboolean) {
 Controls_SetDefaults
 =================
 */
-#[no_mangle]
+#[allow(dead_code)] // the ui's (q3ui-mp); the missionpack cgame does not call it
 pub unsafe extern "C" fn Controls_SetDefaults() {
     // iterate each command, set its default binding
     for i in 0..g_bindCount {
@@ -455,7 +448,6 @@ pub unsafe extern "C" fn Controls_SetDefaults() {
     // (the C resets the mouse/joystick settings here, commented out)
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn BindingIDFromName(name: *const c_char) -> c_int {
     for i in 0..g_bindCount {
         if Q_stricmp(name, (*g_binding(i)).command) == 0 {
@@ -470,7 +462,6 @@ pub static mut g_nameBind1: [c_char; 32] = [0; 32];
 #[no_mangle]
 pub static mut g_nameBind2: [c_char; 32] = [0; 32];
 
-#[no_mangle]
 pub unsafe extern "C" fn BindingFromName(cvar: *const c_char) {
     let nameBind1 = addr_of_mut!(g_nameBind1) as *mut c_char;
     let nameBind2 = addr_of_mut!(g_nameBind2) as *mut c_char;
@@ -513,7 +504,6 @@ pub unsafe extern "C" fn BindingFromName(cvar: *const c_char) {
     strcpy(nameBind1, c!("???"));
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_Slider_Paint(item: *mut itemDef_t) {
     let mut newColor: vec4_t = [0.0; 4];
     let mut lowLight: vec4_t = [0.0; 4];
@@ -558,7 +548,6 @@ pub unsafe extern "C" fn Item_Slider_Paint(item: *mut itemDef_t) {
     );
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_Bind_Paint(item: *mut itemDef_t) {
     let mut newColor: vec4_t = [0.0; 4];
     let mut lowLight: vec4_t = [0.0; 4];
@@ -621,12 +610,11 @@ pub unsafe extern "C" fn Item_Bind_Paint(item: *mut itemDef_t) {
     }
 }
 
-#[no_mangle]
+#[allow(dead_code)] // the ui's (q3ui-mp); the missionpack cgame does not call it
 pub unsafe extern "C" fn Display_KeyBindPending() -> qboolean {
     g_waitingForKey
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_Bind_HandleKey(item: *mut itemDef_t, key: c_int, down: qboolean) -> qboolean {
     let id: c_int;
 
@@ -718,7 +706,6 @@ pub unsafe extern "C" fn Item_Bind_HandleKey(item: *mut itemDef_t, key: c_int, d
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn AdjustFrom640(x: *mut f32, y: *mut f32, w: *mut f32, h: *mut f32) {
     //*x = *x * DC->scale + DC->bias;
     *x *= (*DC).xscale;
@@ -727,7 +714,6 @@ pub unsafe extern "C" fn AdjustFrom640(x: *mut f32, y: *mut f32, w: *mut f32, h:
     *h *= (*DC).yscale;
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_Model_Paint(item: *mut itemDef_t) {
     let mut x: f32;
     let mut y: f32;
@@ -812,21 +798,6 @@ pub unsafe extern "C" fn Item_Model_Paint(item: *mut itemDef_t) {
     (*DC).renderScene.unwrap()(&refdef);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Item_Image_Paint(item: *mut itemDef_t) {
-    if item.is_null() {
-        return;
-    }
-    (*DC).drawHandlePic.unwrap()(
-        (*item).window.rect.x + 1.0,
-        (*item).window.rect.y + 1.0,
-        (*item).window.rect.w - 2.0,
-        (*item).window.rect.h - 2.0,
-        (*item).asset,
-    );
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn Item_ListBox_Paint(item: *mut itemDef_t) {
     let mut x: f32;
     let mut y: f32;
@@ -1050,7 +1021,6 @@ pub unsafe extern "C" fn Item_ListBox_Paint(item: *mut itemDef_t) {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_OwnerDraw_Paint(item: *mut itemDef_t) {
     if item.is_null() {
         return;
@@ -1172,7 +1142,6 @@ pub unsafe extern "C" fn Item_OwnerDraw_Paint(item: *mut itemDef_t) {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_Paint(item: *mut itemDef_t) {
     let mut red: vec4_t = [0.0; 4];
     // Found in the C: item->parent is read before the NULL test below;
@@ -1350,7 +1319,6 @@ pub unsafe extern "C" fn Item_Paint(item: *mut itemDef_t) {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Menu_Init(menu: *mut menuDef_t) {
     core::ptr::write_bytes(menu as *mut u8, 0, core::mem::size_of::<menuDef_t>());
     (*menu).cursorItem = -1;
@@ -1360,21 +1328,6 @@ pub unsafe extern "C" fn Menu_Init(menu: *mut menuDef_t) {
     Window_Init(addr_of_mut!((*menu).window));
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Menu_GetFocusedItem(menu: *mut menuDef_t) -> *mut itemDef_t {
-    if !menu.is_null() {
-        let mut i: c_int = 0;
-        while i < (*menu).itemCount {
-            if (*(*menu).items[i as usize]).window.flags & WINDOW_HASFOCUS != 0 {
-                return (*menu).items[i as usize];
-            }
-            i += 1;
-        }
-    }
-    null_mut()
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn Menu_GetFocused() -> *mut menuDef_t {
     let menus = addr_of_mut!(Menus) as *mut menuDef_t;
     let mut i: c_int = 0;
@@ -1388,7 +1341,7 @@ pub unsafe extern "C" fn Menu_GetFocused() -> *mut menuDef_t {
     null_mut()
 }
 
-#[no_mangle]
+#[allow(dead_code)] // the missionpack cgame's; the ui (q3ui-mp) does not call it
 pub unsafe extern "C" fn Menu_ScrollFeeder(menu: *mut menuDef_t, feeder: c_int, down: qboolean) {
     if !menu.is_null() {
         let mut i: c_int = 0;
@@ -1402,7 +1355,6 @@ pub unsafe extern "C" fn Menu_ScrollFeeder(menu: *mut menuDef_t, feeder: c_int, 
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Menu_SetFeederSelection(mut menu: *mut menuDef_t, feeder: c_int, index: c_int, name: *const c_char) {
     if menu.is_null() {
         if name.is_null() {
@@ -1431,7 +1383,7 @@ pub unsafe extern "C" fn Menu_SetFeederSelection(mut menu: *mut menuDef_t, feede
     }
 }
 
-#[no_mangle]
+#[allow(dead_code)] // the ui's (q3ui-mp); the missionpack cgame does not call it
 pub unsafe extern "C" fn Menus_AnyFullScreenVisible() -> qboolean {
     let menus = addr_of_mut!(Menus) as *mut menuDef_t;
     let mut i: c_int = 0;
@@ -1445,7 +1397,6 @@ pub unsafe extern "C" fn Menus_AnyFullScreenVisible() -> qboolean {
     qfalse
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Menus_ActivateByName(p: *const c_char) -> *mut menuDef_t {
     let menus = addr_of_mut!(Menus) as *mut menuDef_t;
     let mut m: *mut menuDef_t = null_mut();
@@ -1469,14 +1420,12 @@ pub unsafe extern "C" fn Menus_ActivateByName(p: *const c_char) -> *mut menuDef_
     m
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Item_Init(item: *mut itemDef_t) {
     core::ptr::write_bytes(item as *mut u8, 0, core::mem::size_of::<itemDef_t>());
     (*item).textscale = 0.55f32;
     Window_Init(addr_of_mut!((*item).window));
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Menu_HandleMouseMove(menu: *mut menuDef_t, x: f32, y: f32) {
     let mut focusSet: qboolean = qfalse;
 
@@ -1549,7 +1498,6 @@ pub unsafe extern "C" fn Menu_HandleMouseMove(menu: *mut menuDef_t, x: f32, y: f
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Menu_Paint(menu: *mut menuDef_t, forcePaint: qboolean) {
     if menu.is_null() {
         return;
@@ -1611,7 +1559,6 @@ pub unsafe extern "C" fn Menu_Paint(menu: *mut menuDef_t, forcePaint: qboolean) 
 Item_ValidateTypeData
 ===============
 */
-#[no_mangle]
 pub unsafe extern "C" fn Item_ValidateTypeData(item: *mut itemDef_t) {
     if !(*item).typeData.is_null() {
         return;
