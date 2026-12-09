@@ -584,6 +584,7 @@ dependencies = [
  "cc",
  "miniz_oxide",
  "q3shared",
+ "q3testkit",
 ]
 
 [[package]]
@@ -658,6 +659,10 @@ dependencies = [
  "q3shared",
  "qcommon",
 ]
+
+[[package]]
+name = "q3testkit"
+version = "0.1.0"
 
 [[package]]
 name = "q3ui"

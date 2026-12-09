@@ -10,6 +10,7 @@ build = "build.rs"
 [dependencies]
 q3shared = { path = "../q3shared" }
 miniz_oxide = "0.8"
+q3testkit = { path = "../q3testkit" }
 
 [build-dependencies]
 cc = "1"

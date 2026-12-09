@@ -1,0 +1,9 @@
+[package]
+name = "q3testkit"
+version = "0.1.0"
+description = "Shared plumbing for the differential and lockstep tests: where id's paks are, and whether a test may skip without them"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]

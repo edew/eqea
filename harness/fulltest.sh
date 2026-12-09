@@ -4,6 +4,10 @@
 # integration and once after any batch of landings: a test binary that
 # only land.sh's per-crate run would reach can otherwise fail unnoticed
 # (qcommon's compare_cmd did, from 1a163ec to bf4c84f).
+# With Q3H_REQUIRE_PAKS=1, a test that needs id's paks fails when it finds
+# none instead of skipping (q3testkit::paks), so a machine without them
+# cannot pass the suite with most of the map, botlib, renderer and
+# lockstep coverage gone.
 # usage: harness/fulltest.sh [NAME]   (from any directory of a checkout)
 # Writes build/harness-out/fulltest[-NAME].log, and one line to
 # build/harness-out/fulltest[-NAME].txt:
@@ -18,7 +22,7 @@ tag=fulltest${1:+-$1}
 log=$out/$tag.log
 commit=$(git -C "$top" describe --always --dirty)
 t0=$(date +%s)
-(cd "$top/rust" && Q3H_LANE=long "$H/heavy.sh" env RUST_TEST_THREADS=4 \
+(cd "$top/rust" && Q3H_LANE=long "$H/heavy.sh" env RUST_TEST_THREADS=4 Q3H_REQUIRE_PAKS=1 \
 	cargo test -j 6 --release --workspace --no-fail-fast) > "$log" 2>&1
 rc=$?
 secs=$(($(date +%s) - t0))

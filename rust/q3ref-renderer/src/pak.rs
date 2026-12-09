@@ -3,9 +3,9 @@
 //! inflated on demand. Lookups go as the engine's FS does: later paks first,
 //! case-insensitive, `\` as `/`.
 //!
-//! Where the paks are: `$Q3H_PAKS` (a directory), else
-//! build/reference/game/baseq3 in the repository, else the Steam install
-//! (the snap's or ~/.steam's). Nothing here ever writes there.
+//! Where the paks are: q3testkit::paks::baseq3 (`$Q3H_PAKS`, else the
+//! reference install in build/reference/game, else the Steam install).
+//! Nothing here ever writes there.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use std::collections::HashMap;
@@ -32,21 +32,10 @@ pub struct Paks {
     by_name: HashMap<String, usize>,
 }
 
-/// The directory with pak0.pk3, if there is one.
+/// The directory with pak0.pk3, if there is one (q3testkit::paks: with
+/// Q3H_REQUIRE_PAKS=1, none is a panic).
 pub fn pak_dir() -> Option<PathBuf> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let mut dirs: Vec<PathBuf> = Vec::new();
-    if let Some(d) = std::env::var_os("Q3H_PAKS") {
-        dirs.push(PathBuf::from(d));
-    }
-    dirs.push(root.join("build/reference/game/baseq3"));
-    if let Some(h) = std::env::var_os("HOME") {
-        let h = PathBuf::from(h);
-        dirs.push(h.join("snap/steam/common/.local/share/Steam/steamapps/common/Quake 3 Arena/baseq3"));
-        dirs.push(h.join(".steam/steam/steamapps/common/Quake 3 Arena/baseq3"));
-        dirs.push(h.join(".local/share/Steam/steamapps/common/Quake 3 Arena/baseq3"));
-    }
-    dirs.into_iter().find(|d| d.join("pak0.pk3").is_file())
+    q3testkit::paks::baseq3()
 }
 
 fn u16le(b: &[u8], o: usize) -> u16 {
