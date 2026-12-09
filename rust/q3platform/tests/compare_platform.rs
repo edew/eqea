@@ -1179,6 +1179,20 @@ fn signals() {
     }
 }
 
+/// tty_FlushIn reads stdin until nothing is left: until EAGAIN on an open
+/// pipe, and until end of file on a closed one (where id's looped for ever;
+/// an alarm turns that into SIGALRM)
+#[test]
+fn tty_flush_in() {
+    for input in [&b""[..], b"abc\n", &[b'k'; 5000][..]] {
+        for eof in ["0", "1"] {
+            let (c, _) = both("flushin", &[("Q3PLT_INPUT", &hex(input)), ("Q3PLT_EOF", eof)], plain);
+            assert_eq!((c.status, c.signal), (Some(0), None), "{c:?}");
+            assert!(c.text().contains("[flushed, then 0 bytes]"), "{c:?}");
+        }
+    }
+}
+
 /// Sys_ConsoleInputInit on a pseudo-terminal, then line editing on it
 #[test]
 fn console_init_pty() {
@@ -1387,6 +1401,28 @@ unsafe fn run_child(scenario: &str, c: bool) {
             }
             let p = if c { cref::ref_Sys_DefaultHomePath() } else { us::Sys_DefaultHomePath() };
             say(&format!("[{}]\n", cstr(p)));
+        }
+        "flushin" => {
+            let input = unhex(&std::env::var("Q3PLT_INPUT").unwrap());
+            let mut fds = [0; 2];
+            assert_eq!(libc::pipe(fds.as_mut_ptr()), 0);
+            assert_eq!(libc::write(fds[1], input.as_ptr() as *const c_void, input.len()), input.len() as isize);
+            libc::dup2(fds[0], 0);
+            libc::close(fds[0]);
+            if std::env::var("Q3PLT_EOF").unwrap() == "1" {
+                libc::close(fds[1]);
+            }
+            libc::fcntl(0, libc::F_SETFL, libc::fcntl(0, libc::F_GETFL, 0) | libc::O_NONBLOCK);
+            libc::alarm(10);
+            if c {
+                cref::ref_tty_FlushIn();
+            } else {
+                um::tty_FlushIn();
+            }
+            libc::alarm(0);
+            let mut b = [0u8; 16];
+            let n = libc::read(0, b.as_mut_ptr() as *mut c_void, b.len()).max(0);
+            say(&format!("[flushed, then {n} bytes]\n"));
         }
         "segv" => {
             if c {
