@@ -30,33 +30,12 @@ fn rd<T: Copy>(b: &[u8], off: usize) -> T {
     unsafe { std::ptr::read_unaligned(b.as_ptr().add(off) as *const T) }
 }
 
-/// The last path component of a legacy-mangled Rust name
-/// (`_ZN6q3game4game7g_mover10Blocked_Door17h0123456789abcdefE` ->
-/// `Blocked_Door`); other names unchanged.
+/// The last path component of a mangled Rust name: legacy
+/// (`_ZN6q3game4game7g_mover12Blocked_Door17h0123456789abcdefE` ->
+/// `Blocked_Door`) or v0 (see [`v0_last`]); other names unchanged.
 pub fn demangle(name: &str) -> String {
-    // v0 mangling (`_RNvNtNtCs..._6q3game4game8g_target22target_location_linkup`):
-    // the name ends with its last identifier, `<len><ident>`
     if name.starts_with("_R") {
-        // LLVM's suffixes: ".llvm.<hash>" on promoted local symbols,
-        // ".<n>" on the parts of a global it split (v0 names have no dots)
-        let name = name.split('.').next().unwrap();
-        let b = name.as_bytes();
-        for i in 2..b.len() {
-            if !b[i].is_ascii_digit() || b[i - 1].is_ascii_digit() {
-                continue;
-            }
-            let mut j = i;
-            let mut n = 0usize;
-            while j < b.len() && b[j].is_ascii_digit() {
-                n = n.saturating_mul(10).saturating_add((b[j] - b'0') as usize);
-                j += 1;
-            }
-            let start = if j < b.len() && b[j] == b'_' { j + 1 } else { j };
-            if n > 0 && start + n == b.len() {
-                return name[start..].to_string();
-            }
-        }
-        return name.to_string();
+        return v0_last(name).unwrap_or_else(|| name.to_string());
     }
     let Some(rest) = name.strip_prefix("_ZN") else { return name.to_string() };
     let b = rest.as_bytes();
@@ -80,6 +59,70 @@ pub fn demangle(name: &str) -> String {
         }
     }
     parts.last().map(|s| s.to_string()).unwrap_or_else(|| name.to_string())
+}
+
+/// The last identifier of a v0-mangled plain path, parsed as one
+/// (`_RNvNtNtCs<hash>_6q3game4game8g_target22target_location_linkup` ->
+/// `target_location_linkup`): `N<namespace>` tags, the crate root
+/// `C[s<base62>_]<ident>`, then one `[s<base62>_]<len>[_]<ident>` per tag,
+/// so neither a digit in the crate hash nor an identifier ending in a
+/// digit (`7ai_dmq315botai_waypoints`) is read as a length. LLVM's
+/// suffixes (".llvm.<hash>", ".<n>") are dropped first. None for anything
+/// that is not a plain path (generics, impls, back references).
+pub fn v0_last(name: &str) -> Option<String> {
+    let s = name.strip_prefix("_R")?.split('.').next().unwrap();
+    let b = s.as_bytes();
+    let mut i = 0;
+    let mut tags = 0;
+    while b.get(i) == Some(&b'N') {
+        i += 2; // N and the namespace
+        tags += 1;
+    }
+    if b.get(i) != Some(&b'C') {
+        return None;
+    }
+    i += 1;
+    let mut last = None;
+    for _ in 0..=tags {
+        // [s<base62>_] <decimal> [_] <bytes>
+        if b.get(i) == Some(&b's') {
+            i += b[i..].iter().position(|&c| c == b'_')? + 1;
+        }
+        let st = i;
+        let mut n = 0usize;
+        while i < b.len() && b[i].is_ascii_digit() {
+            n = n.checked_mul(10)?.checked_add((b[i] - b'0') as usize)?;
+            i += 1;
+        }
+        if i == st {
+            return None;
+        }
+        if b.get(i) == Some(&b'_') {
+            i += 1;
+        }
+        last = Some(s.get(i..i.checked_add(n)?)?.to_string());
+        i += n;
+    }
+    last
+}
+
+#[test]
+fn demangle_v0() {
+    // a crate hash with digits in it (6358982's cg_teamChatHeight)
+    assert_eq!(
+        demangle("_RNvNtNtCsbrxbmW2pS_10q3cgame_mp5cgame7cg_main17cg_teamChatHeight"),
+        "cg_teamChatHeight"
+    );
+    // an identifier ending in a digit before the last one (9e0c504's)
+    assert_eq!(demangle("_RNvNtCs1a2b3c_6q3game7ai_dmq315botai_waypoints.llvm.123"), "botai_waypoints");
+    // a disambiguated function-local static, and a split global's ".N"
+    assert_eq!(demangle("_RNvNvNtCs9_4q3cg5cg_ui4draws0_3buf.2"), "buf");
+    // an identifier starting with a digit or '_' has a '_' after its length
+    assert_eq!(demangle("_RNvCs0_4q3cg5__name"), "_name");
+    assert_eq!(demangle("_ZN6q3game4game7g_mover12Blocked_Door17h0123456789abcdefE"), "Blocked_Door");
+    assert_eq!(demangle("cg_entities"), "cg_entities");
+    // not a plain path: unchanged
+    assert_eq!(demangle("_RNvMNtCs0_4q3cg2abNtB2_1S3new"), "_RNvMNtCs0_4q3cg2abNtB2_1S3new");
 }
 
 impl Symtab {
