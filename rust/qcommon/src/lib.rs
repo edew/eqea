@@ -19,7 +19,6 @@ mod inflate;
 pub mod md4;
 pub mod msg;
 pub mod net_chan;
-pub mod struct_sizes;
 pub mod sys;
 pub mod unzip;
 pub mod vm;

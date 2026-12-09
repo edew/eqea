@@ -717,13 +717,12 @@ dependencies = [
 name = "qcommon"
 version = "0.1.0"
 dependencies = [
- "bindgen",
  "miniz_oxide",
  "proptest",
- "q3headers",
  "q3ref",
  "q3shared",
  "q3testkit",
+ "q3types",
  "qcommon",
 ]
 

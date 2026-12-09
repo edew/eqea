@@ -8,6 +8,7 @@ publish = false
 
 [dependencies]
 q3shared = { path = "../q3shared" }
+q3types = { path = "../q3types" }
 miniz_oxide = "0.8"
 
 [features]
@@ -19,7 +20,3 @@ qcommon = { path = ".", features = ["test-hooks"] }
 q3ref = { path = "../q3ref" }
 q3testkit = { path = "../q3testkit" }
 proptest = "1"
-
-[build-dependencies]
-bindgen = "0.73"
-q3headers = { path = "../q3headers" }
