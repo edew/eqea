@@ -1,6 +1,10 @@
 //! cvar.rs against the original cvar.c (crate q3ref): the same sequence of
-//! calls must leave the same table, return the same values and print the
-//! same console output.
+//! calls must return the same values, print the same console output and
+//! leave every cvar_t a caller holds and every vmCvar_t the same; at the end
+//! the same cvars must read back the same through the API and `cvarlist`.
+//!
+//! With `Q3H_STATE=1` (q3testkit::state) the whole table is compared after
+//! every op as well: count, list head, hash chains, as indexes.
 
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::mem::{size_of, zeroed};
@@ -168,22 +172,46 @@ unsafe fn opt_str(p: *const c_char) -> Option<Vec<u8>> {
 #[derive(Debug, PartialEq)]
 enum Ret {
     None,
-    Index(Option<isize>),
+    /// which of the cvars returned so far (a new one is the next number)
+    Handle(Option<usize>),
     Int(c_int),
     Str(Option<Vec<u8>>),
 }
 
 struct Side {
+    /// the table, for the state comparison (and, on the C side, to keep
+    /// out inputs where the C calls Com_Error)
     base: *mut cvar_t,
+    /// the distinct cvar_t pointers the API has returned, in order
+    held: Vec<*const cvar_t>,
 }
 
 impl Side {
     unsafe fn index(&self, p: *const c_void) -> Option<isize> {
         (!p.is_null()).then(|| (p as *const cvar_t).offset_from(self.base))
     }
+
+    /// Which returned cvar p is: the same number for the same cvar_t on
+    /// both sides when they return the same cvars.
+    fn handle(&mut self, p: *const c_void) -> Option<usize> {
+        let p = p as *const cvar_t;
+        if p.is_null() {
+            return None;
+        }
+        Some(self.held.iter().position(|&h| h == p).unwrap_or_else(|| {
+            self.held.push(p);
+            self.held.len() - 1
+        }))
+    }
+
+    /// What a caller holding each returned cvar_t reads from it.
+    unsafe fn held(&self) -> Vec<Snap> {
+        self.held.iter().map(|&p| snap(&*p, None)).collect()
+    }
 }
 
-/// A cvar_t with pointers as indexes and strings as their contents.
+/// A cvar_t's fields with strings as their contents (and, in the table
+/// snapshot, the links as indexes).
 #[derive(Debug, PartialEq)]
 struct Snap {
     name: Option<Vec<u8>>,
@@ -199,27 +227,27 @@ struct Snap {
     hash_next: Option<isize>,
 }
 
+unsafe fn snap(v: &cvar_t, links: Option<&Side>) -> Snap {
+    // a cvar cleared by cvar_restart has a NULL name and freed strings
+    let live = !v.name.is_null();
+    Snap {
+        name: opt_str(v.name),
+        string: if live { opt_str(v.string) } else { None },
+        reset: if live { opt_str(v.resetString) } else { None },
+        latched: if live { opt_str(v.latchedString) } else { None },
+        flags: v.flags,
+        modified: v.modified,
+        count: v.modificationCount,
+        value: v.value.to_bits(),
+        integer: v.integer,
+        next: links.and_then(|s| s.index(v.next as *const c_void)),
+        hash_next: links.and_then(|s| s.index(v.hashNext as *const c_void)),
+    }
+}
+
+/// The whole table, links as indexes (state comparison only).
 unsafe fn snapshot(side: &Side, n: c_int) -> Vec<Snap> {
-    (0..n as usize)
-        .map(|i| {
-            let v = &*side.base.add(i);
-            // a cvar cleared by cvar_restart has a NULL name and freed strings
-            let live = !v.name.is_null();
-            Snap {
-                name: opt_str(v.name),
-                string: if live { opt_str(v.string) } else { None },
-                reset: if live { opt_str(v.resetString) } else { None },
-                latched: if live { opt_str(v.latchedString) } else { None },
-                flags: v.flags,
-                modified: v.modified,
-                count: v.modificationCount,
-                value: v.value.to_bits(),
-                integer: v.integer,
-                next: side.index(v.next as *const c_void),
-                hash_next: side.index(v.hashNext as *const c_void),
-            }
-        })
-        .collect()
+    (0..n as usize).map(|i| snap(&*side.base.add(i), Some(side))).collect()
 }
 
 unsafe extern "C" fn completion_cb(name: *const c_char) {
@@ -234,7 +262,7 @@ struct Vms {
 
 /// Run one op on the C, then on the Rust; returns (C result and output,
 /// Rust result and output).
-unsafe fn run(op: &Op, c: &Side, r: &Side, vms: &mut Vms) -> ((Ret, Vec<u8>), (Ret, Vec<u8>)) {
+unsafe fn run(op: &Op, c: &mut Side, r: &mut Side, vms: &mut Vms) -> ((Ret, Vec<u8>), (Ret, Vec<u8>)) {
     macro_rules! both {
         ($cexpr:expr, $rexpr:expr) => {{
             let a = $cexpr;
@@ -249,8 +277,8 @@ unsafe fn run(op: &Op, c: &Side, r: &Side, vms: &mut Vms) -> ((Ret, Vec<u8>), (R
         Op::Get(n, v, f) => {
             let (n, v) = (cs(n), cs(v));
             both!(
-                Ret::Index(c.index(ref_Cvar_Get(n.as_ptr(), v.as_ptr(), *f))),
-                Ret::Index(r.index(Cvar_Get(n.as_ptr(), v.as_ptr(), *f) as *const c_void))
+                Ret::Handle(c.handle(ref_Cvar_Get(n.as_ptr(), v.as_ptr(), *f))),
+                Ret::Handle(r.handle(Cvar_Get(n.as_ptr(), v.as_ptr(), *f) as *const c_void))
             )
         }
         Op::Set2(n, v, force) => {
@@ -258,8 +286,8 @@ unsafe fn run(op: &Op, c: &Side, r: &Side, vms: &mut Vms) -> ((Ret, Vec<u8>), (R
             let v = v.as_ref().map(|v| cs(v));
             let vp = v.as_ref().map_or(nul, |v| v.as_ptr());
             both!(
-                Ret::Index(c.index(ref_Cvar_Set2(n.as_ptr(), vp, *force as c_int))),
-                Ret::Index(r.index(Cvar_Set2(n.as_ptr(), vp, *force as u32) as *const c_void))
+                Ret::Handle(c.handle(ref_Cvar_Set2(n.as_ptr(), vp, *force as c_int))),
+                Ret::Handle(r.handle(Cvar_Set2(n.as_ptr(), vp, *force as u32) as *const c_void))
             )
         }
         Op::Set(n, v) => {
@@ -515,14 +543,18 @@ fn check(ops: &[Op]) -> Result<(), TestCaseError> {
     if let Ok(p) = std::env::var("CVAR_TRACE") {
         std::fs::write(p, format!("{ops:#?}")).unwrap();
     }
+    let state = q3testkit::state::enabled();
     unsafe {
         common::fs_reset();
         ref_cvar_reset();
         ref_cmd_reset();
         cvar::reset_for_tests();
         qcommon::cmd::reset_for_tests();
-        let c = Side { base: ref_cvar_indexes_base() as *mut cvar_t };
-        let r = Side { base: addr_of_mut!(cvar_indexes) as *mut cvar_t };
+        let mut c = Side { base: ref_cvar_indexes_base() as *mut cvar_t, held: Vec::new() };
+        let mut r = Side {
+            base: if state { addr_of_mut!(cvar_indexes) as *mut cvar_t } else { std::ptr::null_mut() },
+            held: Vec::new(),
+        };
         ref_Cvar_Init();
         Cvar_Init();
         common::fs_start("cvar", &[]);
@@ -533,22 +565,48 @@ fn check(ops: &[Op]) -> Result<(), TestCaseError> {
             if trace {
                 eprintln!("op {i}");
             }
-            let ((cr, co), (rr, ro)) = run(op, &c, &r, &mut vms);
+            let ((cr, co), (rr, ro)) = run(op, &mut c, &mut r, &mut vms);
             prop_assert_eq!(&cr, &rr, "op {} {:?}: return", i, op);
             prop_assert_eq!(String::from_utf8_lossy(&co), String::from_utf8_lossy(&ro), "op {} {:?}: output", i, op);
-            prop_assert_eq!(ref_cvar_numIndexes, cvar_numIndexes, "op {}: count", i);
+            // what the rest of the engine reads: the cvar_t pointers it
+            // holds, cvar_modifiedFlags, the VMs' vmCvar_t copies
+            prop_assert_eq!(c.held(), r.held(), "op {} {:?}: the cvars returned so far", i, op);
             prop_assert_eq!(ref_cvar_modified_flags(), cvar_modifiedFlags, "op {}: modified flags", i);
-            prop_assert_eq!(c.index(ref_cvar_list()), r.index(cvar_vars as *const c_void), "op {}: list head", i);
-            let (cs_, rs) = (snapshot(&c, ref_cvar_numIndexes), snapshot(&r, cvar_numIndexes));
-            prop_assert_eq!(cs_, rs, "op {} {:?}: table", i, op);
             for s in 0..SLOTS {
                 let a = std::slice::from_raw_parts(&vms.c[s] as *const vmCvar_t as *const u8, size_of::<vmCvar_t>());
                 let b = std::slice::from_raw_parts(&vms.r[s] as *const vmCvar_t as *const u8, size_of::<vmCvar_t>());
                 prop_assert_eq!(a, b, "op {}: vmCvar {}", i, s);
             }
+            if state {
+                prop_assert_eq!(ref_cvar_numIndexes, cvar_numIndexes, "op {}: count", i);
+                prop_assert_eq!(c.index(ref_cvar_list()), r.index(cvar_vars as *const c_void), "op {}: list head", i);
+                let (cs_, rs) = (snapshot(&c, ref_cvar_numIndexes), snapshot(&r, cvar_numIndexes));
+                prop_assert_eq!(cs_, rs, "op {} {:?}: table", i, op);
+            }
         }
+        // the table through the API: every name the ops used, then cvarlist
+        // (each cvar's flags and value, and the count)
+        let mut names: Vec<&[u8]> = ops.iter().filter_map(op_name).collect();
+        names.extend([&b"sv_cheats"[..], b"BADNAME"]);
+        for n in names {
+            let (cq, rq) = run(&Op::Query(n.to_vec(), 1024), &mut c, &mut r, &mut vms);
+            prop_assert_eq!(cq, rq, "read back {:?}", String::from_utf8_lossy(n));
+        }
+        let (cl, rl) = run(&Op::List(vec![b"cvarlist".to_vec()]), &mut c, &mut r, &mut vms);
+        prop_assert_eq!(String::from_utf8_lossy(&cl.1), String::from_utf8_lossy(&rl.1), "cvarlist at the end");
     }
     Ok(())
+}
+
+/// The cvar an op names, if it names one.
+fn op_name(op: &Op) -> Option<&[u8]> {
+    match op {
+        Op::Get(n, ..) | Op::Set2(n, ..) | Op::Set(n, _) | Op::SetLatched(n, _) | Op::SetValue(n, _) => Some(n),
+        Op::Reset(n) | Op::Register(_, n, ..) | Op::Query(n, _) => Some(n),
+        Op::Command(a) => a.first().map(|v| &v[..]),
+        Op::Toggle(a) | Op::SetF(a) | Op::SetU(a) | Op::SetS(a) | Op::SetA(a) | Op::ResetF(a) => a.get(1).map(|v| &v[..]),
+        _ => None,
+    }
 }
 
 proptest! {
