@@ -29,12 +29,20 @@
 //! - CL_InitCGame converts Cvar_VariableValue("vm_cgame") (a float) to the
 //!   vmInterpret_t enum (unsigned): negative or huge values are undefined;
 //!   the port converts as x86-64 does (c_ftou).
-//! - The trap pointers and lengths come from the module unchecked
-//!   (CG_MEMSET, CG_MEMCPY, CG_STRNCPY, CG_FS_READ, the buffers of
-//!   CG_ARGV/CG_ARGS/CG_CVAR_VARIABLESTRINGBUFFER ...). VM_ArgPtr only
-//!   masks the start of a bytecode module's pointer; neither the C nor the
-//!   port knows the module's buffer sizes, so the port passes them on as
-//!   the C does.
+//! - The trap pointers and lengths come from the module unchecked: the C
+//!   masks the start of a bytecode module's pointer into its data segment,
+//!   then reads or writes as many bytes as the call says, past the
+//!   segment's end if the module asks (1.32's hole; ioq3 later checked).
+//!   The port stops at the end (qcommon's VM_ArgBlock, VM_ArgString,
+//!   VM_ArgCount): a block (CG_MEMSET/MEMCPY/STRNCPY as ioq3, a negative
+//!   size being a huge one; CG_FS_READ/WRITE; the polys and mark fragment
+//!   points read), every struct or vector written (glconfig, gamestate,
+//!   snapshot, usercmd, trace, font, tag, vmCvar_t ...) or a C string read
+//!   that crosses it is ERR_DROP; a (buffer, size) output (CG_ARGV,
+//!   CG_ARGS, CG_CVAR_VARIABLESTRINGBUFFER, CG_GET_ENTITY_TOKEN, the mark
+//!   fragment buffers) is cut to what fits. Fixed-size inputs the engine
+//!   only reads (vectors, refEntity_t, refdef_t) are masked as before. A
+//!   native module's pointers are unchecked, as in the C.
 //! - The entity numbers of the CG_S_* traps go to snd_dma unchecked: see
 //!   that module for where it stops.
 //! - CG_R_REGISTERFONT has no `return`, so it falls through into
@@ -67,6 +75,7 @@ use crate::cl_parse::{cl_connectedToPureServer, CL_SystemInfoChanged};
 use crate::cl_scrn::SCR_UpdateScreen;
 use crate::cl_ui::{Key_GetCatcher, Key_SetCatcher};
 use crate::shared::*;
+use qcommon::vm::{VM_ArgBlock, VM_ArgCount, VM_ArgRoom, VM_ArgString};
 use crate::snd_dma::{
     S_AddLoopingSound, S_AddRealLoopingSound, S_ClearLoopingSounds, S_RegisterSound, S_Respatialize,
     S_StartBackgroundTrack, S_StartLocalSound, S_StartSound, S_StopBackgroundTrack, S_StopLoopingSound,
@@ -485,6 +494,27 @@ pub fn ceil_as_gcc(x: f32) -> f32 {
     }
 }
 
+/// PC_SourceFileAndLine for CG_/UI_PC_SOURCE_FILE_AND_LINE. For a bytecode
+/// module the name goes through a buffer of the botlib's size (its source
+/// filename[1024]), and only what it wrote (up to the NUL) is checked
+/// against the segment and copied in; a native module gets the call as it
+/// was.
+pub(crate) unsafe fn pc_source_file_and_line(args: *mut isize) -> isize {
+    let f = (*botlib_export).PC_SourceFileAndLine.unwrap();
+    if VM_ArgRoom(args, 2).is_none() {
+        return f(*args.add(1) as c_int, VM_ArgPtr(*args.add(2)) as _, VM_ArgPtr(*args.add(3)) as _) as isize;
+    }
+    let mut name = [0 as c_char; 1024];
+    let mut line: c_int = 0;
+    let r = f(*args.add(1) as c_int, name.as_mut_ptr(), &mut line);
+    if r != 0 {
+        let n = strlen(name.as_ptr()) + 1;
+        Com_Memcpy(VM_ArgBlock(args, 2, n), name.as_ptr() as *const c_void, n);
+        *(VM_ArgBlock(args, 3, size_of::<c_int>()) as *mut c_int) = line;
+    }
+    r as isize
+}
+
 /*
 ====================
 CL_CgameSystemCalls
@@ -496,6 +526,14 @@ pub unsafe extern "C" fn CL_CgameSystemCalls(args: *mut isize) -> isize {
     // args[x]; VMA(x) = VM_ArgPtr(args[x]); VMF(x) = the float in args[x]'s low 32 bits
     let a = |x: usize| *args.add(x);
     let vma = |x: usize| VM_ArgPtr(*args.add(x));
+    // checked pointers (see the module doc): a C string, a block of len
+    // bytes, the count args[k] of size-byte elements cut to what fits
+    let vms = |x: usize| VM_ArgString(args, x, usize::MAX);
+    let out = |x: usize, len: usize| VM_ArgBlock(args, x, len);
+    let cnt = |x: usize, k: usize, size: usize| VM_ArgCount(args, x, *args.add(k) as c_int, size);
+    let len = |k: usize| (*args.add(k) as c_int).max(0) as usize;
+    const VEC3: usize = size_of::<vec3_t>();
+    const INT: usize = size_of::<c_int>();
     let vmf = |x: usize| f32::from_bits(*args.add(x) as i32 as u32);
 
     // switch on the whole intptr_t: anything outside the enum is the default
@@ -504,45 +542,45 @@ pub unsafe extern "C" fn CL_CgameSystemCalls(args: *mut isize) -> isize {
 
     match n {
         CG_PRINT => {
-            Com_Printf(c!("%s"), vma(1));
+            Com_Printf(c!("%s"), vms(1));
             0
         }
         CG_ERROR => {
-            Com_Error(ERR_DROP as c_int, c!("%s"), vma(1));
+            Com_Error(ERR_DROP as c_int, c!("%s"), vms(1));
         }
         CG_MILLISECONDS => Sys_Milliseconds() as isize,
         CG_CVAR_REGISTER => {
-            Cvar_Register(vma(1) as _, vma(2) as _, vma(3) as _, a(4) as c_int);
+            Cvar_Register(out(1, size_of::<vmCvar_t>()) as _, vms(2), vms(3), a(4) as c_int);
             0
         }
         CG_CVAR_UPDATE => {
-            Cvar_Update(vma(1) as _);
+            Cvar_Update(out(1, size_of::<vmCvar_t>()) as _);
             0
         }
         CG_CVAR_SET => {
-            Cvar_Set(vma(1) as _, vma(2) as _);
+            Cvar_Set(vms(1), vms(2));
             0
         }
         CG_CVAR_VARIABLESTRINGBUFFER => {
-            Cvar_VariableStringBuffer(vma(1) as _, vma(2) as _, a(3) as c_int);
+            Cvar_VariableStringBuffer(vms(1), vma(2) as _, cnt(2, 3, 1));
             0
         }
         CG_ARGC => Cmd_Argc() as isize,
         CG_ARGV => {
-            Cmd_ArgvBuffer(a(1) as c_int, vma(2) as _, a(3) as c_int);
+            Cmd_ArgvBuffer(a(1) as c_int, vma(2) as _, cnt(2, 3, 1));
             0
         }
         CG_ARGS => {
-            Cmd_ArgsBuffer(vma(1) as _, a(2) as c_int);
+            Cmd_ArgsBuffer(vma(1) as _, cnt(1, 2, 1));
             0
         }
-        CG_FS_FOPENFILE => FS_FOpenFileByMode(vma(1) as _, vma(2) as _, a(3) as fsMode_t) as isize,
+        CG_FS_FOPENFILE => FS_FOpenFileByMode(vms(1), out(2, INT) as _, a(3) as fsMode_t) as isize,
         CG_FS_READ => {
-            FS_Read2(vma(1), a(2) as c_int, a(3) as fileHandle_t);
+            FS_Read2(out(1, len(2)), a(2) as c_int, a(3) as fileHandle_t);
             0
         }
         CG_FS_WRITE => {
-            FS_Write(vma(1), a(2) as c_int, a(3) as fileHandle_t);
+            FS_Write(out(1, len(2)), a(2) as c_int, a(3) as fileHandle_t);
             0
         }
         CG_FS_FCLOSEFILE => {
@@ -551,19 +589,19 @@ pub unsafe extern "C" fn CL_CgameSystemCalls(args: *mut isize) -> isize {
         }
         CG_FS_SEEK => FS_Seek(a(1) as fileHandle_t, a(2) as c_long, a(3) as c_int) as isize,
         CG_SENDCONSOLECOMMAND => {
-            Cbuf_AddText(vma(1) as _);
+            Cbuf_AddText(vms(1));
             0
         }
         CG_ADDCOMMAND => {
-            CL_AddCgameCommand(vma(1) as _);
+            CL_AddCgameCommand(vms(1));
             0
         }
         CG_REMOVECOMMAND => {
-            Cmd_RemoveCommand(vma(1) as _);
+            Cmd_RemoveCommand(vms(1));
             0
         }
         CG_SENDCLIENTCOMMAND => {
-            CL_AddReliableCommand(vma(1) as _);
+            CL_AddReliableCommand(vms(1));
             0
         }
         CG_UPDATESCREEN => {
@@ -576,7 +614,7 @@ pub unsafe extern "C" fn CL_CgameSystemCalls(args: *mut isize) -> isize {
             0
         }
         CG_CM_LOADMAP => {
-            CL_CM_LoadMap(vma(1) as _);
+            CL_CM_LoadMap(vms(1));
             0
         }
         CG_CM_NUMINLINEMODELS => CM_NumInlineModels() as isize,
@@ -589,7 +627,7 @@ pub unsafe extern "C" fn CL_CgameSystemCalls(args: *mut isize) -> isize {
         }
         CG_CM_BOXTRACE => {
             CM_BoxTrace(
-                vma(1) as _,
+                out(1, size_of::<trace_t>()) as _,
                 vma(2) as _,
                 vma(3) as _,
                 vma(4) as _,
@@ -602,7 +640,7 @@ pub unsafe extern "C" fn CL_CgameSystemCalls(args: *mut isize) -> isize {
         }
         CG_CM_CAPSULETRACE => {
             CM_BoxTrace(
-                vma(1) as _,
+                out(1, size_of::<trace_t>()) as _,
                 vma(2) as _,
                 vma(3) as _,
                 vma(4) as _,
@@ -615,7 +653,7 @@ pub unsafe extern "C" fn CL_CgameSystemCalls(args: *mut isize) -> isize {
         }
         CG_CM_TRANSFORMEDBOXTRACE => {
             CM_TransformedBoxTrace(
-                vma(1) as _,
+                out(1, size_of::<trace_t>()) as _,
                 vma(2) as _,
                 vma(3) as _,
                 vma(4) as _,
@@ -630,7 +668,7 @@ pub unsafe extern "C" fn CL_CgameSystemCalls(args: *mut isize) -> isize {
         }
         CG_CM_TRANSFORMEDCAPSULETRACE => {
             CM_TransformedBoxTrace(
-                vma(1) as _,
+                out(1, size_of::<trace_t>()) as _,
                 vma(2) as _,
                 vma(3) as _,
                 vma(4) as _,
@@ -645,11 +683,11 @@ pub unsafe extern "C" fn CL_CgameSystemCalls(args: *mut isize) -> isize {
         }
         CG_CM_MARKFRAGMENTS => re.MarkFragments.unwrap()(
             a(1) as c_int,
-            vma(2) as _,
+            out(2, len(1) * VEC3) as _,
             vma(3) as _,
-            a(4) as c_int,
+            cnt(5, 4, VEC3),
             vma(5) as _,
-            a(6) as c_int,
+            cnt(7, 6, size_of::<markFragment_t>()),
             vma(7) as _,
         ) as isize,
         CG_S_STARTSOUND => {
@@ -684,22 +722,22 @@ pub unsafe extern "C" fn CL_CgameSystemCalls(args: *mut isize) -> isize {
             S_Respatialize(a(1) as _, vma(2) as _, vma(3) as _, a(4) as _);
             0
         }
-        CG_S_REGISTERSOUND => S_RegisterSound(vma(1) as _, a(2) as _) as isize,
+        CG_S_REGISTERSOUND => S_RegisterSound(vms(1), a(2) as _) as isize,
         CG_S_STARTBACKGROUNDTRACK => {
-            S_StartBackgroundTrack(vma(1) as _, vma(2) as _);
+            S_StartBackgroundTrack(vms(1), vms(2));
             0
         }
         CG_R_LOADWORLDMAP => {
-            re.LoadWorld.unwrap()(vma(1) as _);
+            re.LoadWorld.unwrap()(vms(1));
             0
         }
-        CG_R_REGISTERMODEL => re.RegisterModel.unwrap()(vma(1) as _) as isize,
-        CG_R_REGISTERSKIN => re.RegisterSkin.unwrap()(vma(1) as _) as isize,
-        CG_R_REGISTERSHADER => re.RegisterShader.unwrap()(vma(1) as _) as isize,
-        CG_R_REGISTERSHADERNOMIP => re.RegisterShaderNoMip.unwrap()(vma(1) as _) as isize,
+        CG_R_REGISTERMODEL => re.RegisterModel.unwrap()(vms(1)) as isize,
+        CG_R_REGISTERSKIN => re.RegisterSkin.unwrap()(vms(1)) as isize,
+        CG_R_REGISTERSHADER => re.RegisterShader.unwrap()(vms(1)) as isize,
+        CG_R_REGISTERSHADERNOMIP => re.RegisterShaderNoMip.unwrap()(vms(1)) as isize,
         CG_R_REGISTERFONT | CG_R_CLEARSCENE => {
             if n == CG_R_REGISTERFONT {
-                re.RegisterFont.unwrap()(vma(1) as _, a(2) as c_int, vma(3) as _);
+                re.RegisterFont.unwrap()(vms(1), a(2) as c_int, out(3, size_of::<fontInfo_t>()) as _);
                 // no return: falls through to CG_R_CLEARSCENE
             }
             re.ClearScene.unwrap()();
@@ -710,15 +748,20 @@ pub unsafe extern "C" fn CL_CgameSystemCalls(args: *mut isize) -> isize {
             0
         }
         CG_R_ADDPOLYTOSCENE => {
-            re.AddPolyToScene.unwrap()(a(1) as qhandle_t, a(2) as c_int, vma(3) as _, 1);
+            re.AddPolyToScene.unwrap()(a(1) as qhandle_t, a(2) as c_int, out(3, len(2) * size_of::<polyVert_t>()) as _, 1);
             0
         }
         CG_R_ADDPOLYSTOSCENE => {
-            re.AddPolyToScene.unwrap()(a(1) as qhandle_t, a(2) as c_int, vma(3) as _, a(4) as c_int);
+            re.AddPolyToScene.unwrap()(
+                a(1) as qhandle_t,
+                a(2) as c_int,
+                out(3, len(2) * len(4) * size_of::<polyVert_t>()) as _,
+                a(4) as c_int,
+            );
             0
         }
         CG_R_LIGHTFORPOINT => {
-            re.LightForPoint.unwrap()(vma(1) as _, vma(2) as _, vma(3) as _, vma(4) as _) as isize
+            re.LightForPoint.unwrap()(vma(1) as _, out(2, VEC3) as _, out(3, VEC3) as _, out(4, VEC3) as _) as isize
         }
         CG_R_ADDLIGHTTOSCENE => {
             re.AddLightToScene.unwrap()(vma(1) as _, vmf(2), vmf(3), vmf(4), vmf(5));
@@ -751,33 +794,33 @@ pub unsafe extern "C" fn CL_CgameSystemCalls(args: *mut isize) -> isize {
             0
         }
         CG_R_MODELBOUNDS => {
-            re.ModelBounds.unwrap()(a(1) as qhandle_t, vma(2) as _, vma(3) as _);
+            re.ModelBounds.unwrap()(a(1) as qhandle_t, out(2, VEC3) as _, out(3, VEC3) as _);
             0
         }
         CG_R_LERPTAG => re.LerpTag.unwrap()(
-            vma(1) as _,
+            out(1, size_of::<orientation_t>()) as _,
             a(2) as qhandle_t,
             a(3) as c_int,
             a(4) as c_int,
             vmf(5),
-            vma(6) as _,
+            vms(6),
         ) as isize,
         CG_GETGLCONFIG => {
-            CL_GetGlconfig(vma(1) as _);
+            CL_GetGlconfig(out(1, size_of::<glconfig_t>()) as _);
             0
         }
         CG_GETGAMESTATE => {
-            CL_GetGameState(vma(1) as _);
+            CL_GetGameState(out(1, size_of::<gameState_t>()) as _);
             0
         }
         CG_GETCURRENTSNAPSHOTNUMBER => {
-            CL_GetCurrentSnapshotNumber(vma(1) as _, vma(2) as _);
+            CL_GetCurrentSnapshotNumber(out(1, INT) as _, out(2, INT) as _);
             0
         }
-        CG_GETSNAPSHOT => CL_GetSnapshot(a(1) as c_int, vma(2) as _) as isize,
+        CG_GETSNAPSHOT => CL_GetSnapshot(a(1) as c_int, out(2, size_of::<snapshot_t>()) as _) as isize,
         CG_GETSERVERCOMMAND => CL_GetServerCommand(a(1) as c_int) as isize,
         CG_GETCURRENTCMDNUMBER => CL_GetCurrentCmdNumber() as isize,
-        CG_GETUSERCMD => CL_GetUserCmd(a(1) as c_int, vma(2) as _) as isize,
+        CG_GETUSERCMD => CL_GetUserCmd(a(1) as c_int, out(2, size_of::<usercmd_t>()) as _) as isize,
         CG_SETUSERCMDVALUE => {
             CL_SetUserCmdValue(a(1) as c_int, vmf(2));
             0
@@ -789,18 +832,18 @@ pub unsafe extern "C" fn CL_CgameSystemCalls(args: *mut isize) -> isize {
             Key_SetCatcher(a(1) as c_int);
             0
         }
-        CG_KEY_GETKEY => Key_GetKey(vma(1) as _) as isize,
+        CG_KEY_GETKEY => Key_GetKey(vms(1)) as isize,
 
         CG_MEMSET => {
-            Com_Memset(vma(1), a(2) as c_int, a(3) as usize);
+            Com_Memset(out(1, a(3) as usize), a(2) as c_int, a(3) as usize);
             0
         }
         CG_MEMCPY => {
-            Com_Memcpy(vma(1), vma(2), a(3) as usize);
+            Com_Memcpy(out(1, a(3) as usize), out(2, a(3) as usize), a(3) as usize);
             0
         }
         CG_STRNCPY => {
-            strncpy(vma(1) as _, vma(2) as _, a(3) as usize);
+            strncpy(out(1, a(3) as usize) as _, VM_ArgString(args, 2, a(3) as usize), a(3) as usize);
             a(1)
         }
         CG_SIN => FloatAsInt((vmf(1) as f64).sin() as f32) as isize,
@@ -811,27 +854,25 @@ pub unsafe extern "C" fn CL_CgameSystemCalls(args: *mut isize) -> isize {
         CG_CEIL => FloatAsInt(ceil_as_gcc(vmf(1))) as isize,
         CG_ACOS => FloatAsInt(Q_acos(vmf(1))) as isize,
 
-        CG_PC_ADD_GLOBAL_DEFINE => (*botlib_export).PC_AddGlobalDefine.unwrap()(vma(1) as _) as isize,
-        CG_PC_LOAD_SOURCE => (*botlib_export).PC_LoadSourceHandle.unwrap()(vma(1) as _) as isize,
+        CG_PC_ADD_GLOBAL_DEFINE => (*botlib_export).PC_AddGlobalDefine.unwrap()(vms(1)) as isize,
+        CG_PC_LOAD_SOURCE => (*botlib_export).PC_LoadSourceHandle.unwrap()(vms(1)) as isize,
         CG_PC_FREE_SOURCE => (*botlib_export).PC_FreeSourceHandle.unwrap()(a(1) as c_int) as isize,
-        CG_PC_READ_TOKEN => (*botlib_export).PC_ReadTokenHandle.unwrap()(a(1) as c_int, vma(2) as _) as isize,
-        CG_PC_SOURCE_FILE_AND_LINE => {
-            (*botlib_export).PC_SourceFileAndLine.unwrap()(a(1) as c_int, vma(2) as _, vma(3) as _) as isize
-        }
+        CG_PC_READ_TOKEN => (*botlib_export).PC_ReadTokenHandle.unwrap()(a(1) as c_int, out(2, size_of::<pc_token_t>()) as _) as isize,
+        CG_PC_SOURCE_FILE_AND_LINE => pc_source_file_and_line(args),
 
         CG_S_STOPBACKGROUNDTRACK => {
             S_StopBackgroundTrack();
             0
         }
 
-        CG_REAL_TIME => Com_RealTime(vma(1) as _) as isize,
+        CG_REAL_TIME => Com_RealTime(out(1, size_of::<qtime_t>()) as _) as isize,
         CG_SNAPVECTOR => {
-            Sys_SnapVector(vma(1) as _);
+            Sys_SnapVector(out(1, VEC3) as _);
             0
         }
 
         CG_CIN_PLAYCINEMATIC => {
-            CIN_PlayCinematic(vma(1) as _, a(2) as _, a(3) as _, a(4) as _, a(5) as _, a(6) as _) as isize
+            CIN_PlayCinematic(vms(1), a(2) as _, a(3) as _, a(4) as _, a(5) as _, a(6) as _) as isize
         }
 
         CG_CIN_STOPCINEMATIC => CIN_StopCinematic(a(1) as _) as isize,
@@ -849,7 +890,7 @@ pub unsafe extern "C" fn CL_CgameSystemCalls(args: *mut isize) -> isize {
         }
 
         CG_R_REMAP_SHADER => {
-            re.RemapShader.unwrap()(vma(1) as _, vma(2) as _, vma(3) as _);
+            re.RemapShader.unwrap()(vms(1), vms(2), vms(3));
             0
         }
 
@@ -864,7 +905,7 @@ pub unsafe extern "C" fn CL_CgameSystemCalls(args: *mut isize) -> isize {
         case CG_GETCAMERAINFO:
             return getCameraInfo(args[1], VMA(2), VMA(3));
         */
-        CG_GET_ENTITY_TOKEN => re.GetEntityToken.unwrap()(vma(1) as _, a(2) as c_int) as isize,
+        CG_GET_ENTITY_TOKEN => re.GetEntityToken.unwrap()(vma(1) as _, cnt(1, 2, 1)) as isize,
         CG_R_INPVS => re.inPVS.unwrap()(vma(1) as _, vma(2) as _) as isize,
 
         _ => {

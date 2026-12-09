@@ -18,12 +18,15 @@
 //! - CLUI_SetCDKey copies 16 bytes from the module's buffer whatever the
 //!   string's length (reading past a shorter string, inside the module's
 //!   memory). Kept.
-//! - The trap pointers and lengths come from the module unchecked (UI_MEMSET,
-//!   UI_MEMCPY, UI_STRNCPY, UI_FS_READ, the buffers of UI_ARGV, the LAN_*
-//!   buffers ...). VM_ArgPtr only masks the start of a bytecode module's
-//!   pointer; neither the C nor the port knows the module's buffer sizes,
-//!   so the port passes them on as the C does (the string copies are
-//!   Q_strncpyz bounded by the module's own buflen).
+//! - The trap pointers and lengths come from the module unchecked: the C
+//!   masks the start of a bytecode module's pointer into its data segment,
+//!   then reads or writes as many bytes as the call says, past the
+//!   segment's end if the module asks. The port stops at the end, as in
+//!   cl_cgame.rs: UI_MEMSET/MEMCPY/STRNCPY, UI_FS_READ/WRITE, the structs
+//!   written (glconfig, the client state, font, tag, vmCvar_t ...), the cd
+//!   key read (16 bytes), the poly read and C strings that cross it are
+//!   ERR_DROP; the (buffer, size) outputs (UI_ARGV, the cvar, key, LAN,
+//!   clipboard, configstring and cd key buffers) are cut to what fits.
 //! - CL_InitUI converts Cvar_VariableValue("vm_ui") (a float) to the
 //!   vmInterpret_t enum (unsigned): negative or huge values are undefined;
 //!   the port converts as x86-64 does (c_ftou).
@@ -37,7 +40,7 @@
 use std::ffi::{c_char, c_int, c_long, c_void};
 use std::mem::{size_of, size_of_val};
 
-use crate::cl_cgame::{ceil_as_gcc, floor_as_gcc, FloatAsInt};
+use crate::cl_cgame::{ceil_as_gcc, floor_as_gcc, pc_source_file_and_line, FloatAsInt};
 use crate::cl_cin::{CIN_DrawCinematic, CIN_PlayCinematic, CIN_RunCinematic, CIN_SetExtents, CIN_StopCinematic};
 use crate::cl_keys::{
     Key_ClearStates, Key_GetBinding, Key_GetOverstrikeMode, Key_IsDown, Key_KeynumToString, Key_SetBinding,
@@ -50,6 +53,7 @@ use crate::cl_main::{
 use crate::cl_parse::cl_connectedToPureServer;
 use crate::cl_scrn::SCR_UpdateScreen;
 use crate::shared::*;
+use qcommon::vm::{VM_ArgBlock, VM_ArgCount, VM_ArgString};
 use crate::snd_dma::{S_RegisterSound, S_StartBackgroundTrack, S_StartLocalSound, S_StopBackgroundTrack};
 
 pub static mut uivm: *mut vm_t = null_mut();
@@ -696,6 +700,14 @@ pub unsafe extern "C" fn CL_UISystemCalls(args: *mut isize) -> isize {
     // args[x]; VMA(x) = VM_ArgPtr(args[x]); VMF(x) = the float in args[x]'s low 32 bits
     let a = |x: usize| *args.add(x);
     let vma = |x: usize| VM_ArgPtr(*args.add(x));
+    // checked pointers (see the module doc): a C string, a block of len
+    // bytes, the count args[k] of size-byte elements cut to what fits
+    let vms = |x: usize| VM_ArgString(args, x, usize::MAX);
+    let out = |x: usize, len: usize| VM_ArgBlock(args, x, len);
+    let cnt = |x: usize, k: usize, size: usize| VM_ArgCount(args, x, *args.add(k) as c_int, size);
+    let len = |k: usize| (*args.add(k) as c_int).max(0) as usize;
+    const VEC3: usize = size_of::<vec3_t>();
+    const INT: usize = size_of::<c_int>();
     let vmf = |x: usize| f32::from_bits(*args.add(x) as i32 as u32);
 
     // switch on the whole intptr_t: anything outside the enum is the default
@@ -704,79 +716,79 @@ pub unsafe extern "C" fn CL_UISystemCalls(args: *mut isize) -> isize {
 
     match n {
         UI_ERROR => {
-            Com_Error(ERR_DROP as c_int, c!("%s"), vma(1));
+            Com_Error(ERR_DROP as c_int, c!("%s"), vms(1));
         }
 
         UI_PRINT => {
-            Com_Printf(c!("%s"), vma(1));
+            Com_Printf(c!("%s"), vms(1));
             0
         }
 
         UI_MILLISECONDS => Sys_Milliseconds() as isize,
 
         UI_CVAR_REGISTER => {
-            Cvar_Register(vma(1) as _, vma(2) as _, vma(3) as _, a(4) as c_int);
+            Cvar_Register(out(1, size_of::<vmCvar_t>()) as _, vms(2), vms(3), a(4) as c_int);
             0
         }
 
         UI_CVAR_UPDATE => {
-            Cvar_Update(vma(1) as _);
+            Cvar_Update(out(1, size_of::<vmCvar_t>()) as _);
             0
         }
 
         UI_CVAR_SET => {
-            Cvar_Set(vma(1) as _, vma(2) as _);
+            Cvar_Set(vms(1), vms(2));
             0
         }
 
-        UI_CVAR_VARIABLEVALUE => FloatAsInt(Cvar_VariableValue(vma(1) as _)) as isize,
+        UI_CVAR_VARIABLEVALUE => FloatAsInt(Cvar_VariableValue(vms(1))) as isize,
 
         UI_CVAR_VARIABLESTRINGBUFFER => {
-            Cvar_VariableStringBuffer(vma(1) as _, vma(2) as _, a(3) as c_int);
+            Cvar_VariableStringBuffer(vms(1), vma(2) as _, cnt(2, 3, 1));
             0
         }
 
         UI_CVAR_SETVALUE => {
-            Cvar_SetValue(vma(1) as _, vmf(2));
+            Cvar_SetValue(vms(1), vmf(2));
             0
         }
 
         UI_CVAR_RESET => {
-            Cvar_Reset(vma(1) as _);
+            Cvar_Reset(vms(1));
             0
         }
 
         UI_CVAR_CREATE => {
-            Cvar_Get(vma(1) as _, vma(2) as _, a(3) as c_int);
+            Cvar_Get(vms(1), vms(2), a(3) as c_int);
             0
         }
 
         UI_CVAR_INFOSTRINGBUFFER => {
-            Cvar_InfoStringBuffer(a(1) as c_int, vma(2) as _, a(3) as c_int);
+            Cvar_InfoStringBuffer(a(1) as c_int, vma(2) as _, cnt(2, 3, 1));
             0
         }
 
         UI_ARGC => Cmd_Argc() as isize,
 
         UI_ARGV => {
-            Cmd_ArgvBuffer(a(1) as c_int, vma(2) as _, a(3) as c_int);
+            Cmd_ArgvBuffer(a(1) as c_int, vma(2) as _, cnt(2, 3, 1));
             0
         }
 
         UI_CMD_EXECUTETEXT => {
-            Cbuf_ExecuteText(a(1) as c_int, vma(2) as _);
+            Cbuf_ExecuteText(a(1) as c_int, vms(2));
             0
         }
 
-        UI_FS_FOPENFILE => FS_FOpenFileByMode(vma(1) as _, vma(2) as _, a(3) as fsMode_t) as isize,
+        UI_FS_FOPENFILE => FS_FOpenFileByMode(vms(1), out(2, INT) as _, a(3) as fsMode_t) as isize,
 
         UI_FS_READ => {
-            FS_Read2(vma(1), a(2) as c_int, a(3) as fileHandle_t);
+            FS_Read2(out(1, len(2)), a(2) as c_int, a(3) as fileHandle_t);
             0
         }
 
         UI_FS_WRITE => {
-            FS_Write(vma(1), a(2) as c_int, a(3) as fileHandle_t);
+            FS_Write(out(1, len(2)), a(2) as c_int, a(3) as fileHandle_t);
             0
         }
 
@@ -785,15 +797,15 @@ pub unsafe extern "C" fn CL_UISystemCalls(args: *mut isize) -> isize {
             0
         }
 
-        UI_FS_GETFILELIST => FS_GetFileList(vma(1) as _, vma(2) as _, vma(3) as _, a(4) as c_int) as isize,
+        UI_FS_GETFILELIST => FS_GetFileList(vms(1), vms(2), vma(3) as _, cnt(3, 4, 1)) as isize,
 
         UI_FS_SEEK => FS_Seek(a(1) as fileHandle_t, a(2) as c_long, a(3) as c_int) as isize,
 
-        UI_R_REGISTERMODEL => re.RegisterModel.unwrap()(vma(1) as _) as isize,
+        UI_R_REGISTERMODEL => re.RegisterModel.unwrap()(vms(1)) as isize,
 
-        UI_R_REGISTERSKIN => re.RegisterSkin.unwrap()(vma(1) as _) as isize,
+        UI_R_REGISTERSKIN => re.RegisterSkin.unwrap()(vms(1)) as isize,
 
-        UI_R_REGISTERSHADERNOMIP => re.RegisterShaderNoMip.unwrap()(vma(1) as _) as isize,
+        UI_R_REGISTERSHADERNOMIP => re.RegisterShaderNoMip.unwrap()(vms(1)) as isize,
 
         UI_R_CLEARSCENE => {
             re.ClearScene.unwrap()();
@@ -806,7 +818,7 @@ pub unsafe extern "C" fn CL_UISystemCalls(args: *mut isize) -> isize {
         }
 
         UI_R_ADDPOLYTOSCENE => {
-            re.AddPolyToScene.unwrap()(a(1) as qhandle_t, a(2) as c_int, vma(3) as _, 1);
+            re.AddPolyToScene.unwrap()(a(1) as qhandle_t, a(2) as c_int, out(3, len(2) * size_of::<polyVert_t>()) as _, 1);
             0
         }
 
@@ -841,7 +853,7 @@ pub unsafe extern "C" fn CL_UISystemCalls(args: *mut isize) -> isize {
         }
 
         UI_R_MODELBOUNDS => {
-            re.ModelBounds.unwrap()(a(1) as qhandle_t, vma(2) as _, vma(3) as _);
+            re.ModelBounds.unwrap()(a(1) as qhandle_t, out(2, VEC3) as _, out(3, VEC3) as _);
             0
         }
 
@@ -851,11 +863,18 @@ pub unsafe extern "C" fn CL_UISystemCalls(args: *mut isize) -> isize {
         }
 
         UI_CM_LERPTAG => {
-            re.LerpTag.unwrap()(vma(1) as _, a(2) as qhandle_t, a(3) as c_int, a(4) as c_int, vmf(5), vma(6) as _);
+            re.LerpTag.unwrap()(
+                out(1, size_of::<orientation_t>()) as _,
+                a(2) as qhandle_t,
+                a(3) as c_int,
+                a(4) as c_int,
+                vmf(5),
+                vms(6),
+            );
             0
         }
 
-        UI_S_REGISTERSOUND => S_RegisterSound(vma(1) as _, a(2) as _) as isize,
+        UI_S_REGISTERSOUND => S_RegisterSound(vms(1), a(2) as _) as isize,
 
         UI_S_STARTLOCALSOUND => {
             S_StartLocalSound(a(1) as _, a(2) as _);
@@ -863,17 +882,17 @@ pub unsafe extern "C" fn CL_UISystemCalls(args: *mut isize) -> isize {
         }
 
         UI_KEY_KEYNUMTOSTRINGBUF => {
-            Key_KeynumToStringBuf(a(1) as c_int, vma(2) as _, a(3) as c_int);
+            Key_KeynumToStringBuf(a(1) as c_int, vma(2) as _, cnt(2, 3, 1));
             0
         }
 
         UI_KEY_GETBINDINGBUF => {
-            Key_GetBindingBuf(a(1) as c_int, vma(2) as _, a(3) as c_int);
+            Key_GetBindingBuf(a(1) as c_int, vma(2) as _, cnt(2, 3, 1));
             0
         }
 
         UI_KEY_SETBINDING => {
-            Key_SetBinding(a(1) as _, vma(2) as _);
+            Key_SetBinding(a(1) as _, vms(2));
             0
         }
 
@@ -899,21 +918,21 @@ pub unsafe extern "C" fn CL_UISystemCalls(args: *mut isize) -> isize {
         }
 
         UI_GETCLIPBOARDDATA => {
-            GetClipboardData(vma(1) as _, a(2) as c_int);
+            GetClipboardData(vma(1) as _, cnt(1, 2, 1));
             0
         }
 
         UI_GETCLIENTSTATE => {
-            GetClientState(vma(1) as _);
+            GetClientState(out(1, size_of::<uiClientState_t>()) as _);
             0
         }
 
         UI_GETGLCONFIG => {
-            CL_GetGlconfig(vma(1) as _);
+            CL_GetGlconfig(out(1, size_of::<glconfig_t>()) as _);
             0
         }
 
-        UI_GETCONFIGSTRING => GetConfigString(a(1) as c_int, vma(2) as _, a(3) as c_int) as isize,
+        UI_GETCONFIGSTRING => GetConfigString(a(1) as c_int, vma(2) as _, cnt(2, 3, 1)) as isize,
 
         UI_LAN_LOADCACHEDSERVERS => {
             LAN_LoadCachedServers();
@@ -925,10 +944,10 @@ pub unsafe extern "C" fn CL_UISystemCalls(args: *mut isize) -> isize {
             0
         }
 
-        UI_LAN_ADDSERVER => LAN_AddServer(a(1) as c_int, vma(2) as _, vma(3) as _) as isize,
+        UI_LAN_ADDSERVER => LAN_AddServer(a(1) as c_int, vms(2), vms(3)) as isize,
 
         UI_LAN_REMOVESERVER => {
-            LAN_RemoveServer(a(1) as c_int, vma(2) as _);
+            LAN_RemoveServer(a(1) as c_int, vms(2));
             0
         }
 
@@ -940,24 +959,24 @@ pub unsafe extern "C" fn CL_UISystemCalls(args: *mut isize) -> isize {
         }
 
         UI_LAN_GETPING => {
-            LAN_GetPing(a(1) as c_int, vma(2) as _, a(3) as c_int, vma(4) as _);
+            LAN_GetPing(a(1) as c_int, vma(2) as _, cnt(2, 3, 1), out(4, INT) as _);
             0
         }
 
         UI_LAN_GETPINGINFO => {
-            LAN_GetPingInfo(a(1) as c_int, vma(2) as _, a(3) as c_int);
+            LAN_GetPingInfo(a(1) as c_int, vma(2) as _, cnt(2, 3, 1));
             0
         }
 
         UI_LAN_GETSERVERCOUNT => LAN_GetServerCount(a(1) as c_int) as isize,
 
         UI_LAN_GETSERVERADDRESSSTRING => {
-            LAN_GetServerAddressString(a(1) as c_int, a(2) as c_int, vma(3) as _, a(4) as c_int);
+            LAN_GetServerAddressString(a(1) as c_int, a(2) as c_int, vma(3) as _, cnt(3, 4, 1));
             0
         }
 
         UI_LAN_GETSERVERINFO => {
-            LAN_GetServerInfo(a(1) as c_int, a(2) as c_int, vma(3) as _, a(4) as c_int);
+            LAN_GetServerInfo(a(1) as c_int, a(2) as c_int, vma(3) as _, cnt(3, 4, 1));
             0
         }
 
@@ -977,7 +996,7 @@ pub unsafe extern "C" fn CL_UISystemCalls(args: *mut isize) -> isize {
             0
         }
 
-        UI_LAN_SERVERSTATUS => LAN_GetServerStatus(vma(1) as _, vma(2) as _, a(3) as c_int) as isize,
+        UI_LAN_SERVERSTATUS => LAN_GetServerStatus(vms(1), vma(2) as _, cnt(2, 3, 1)) as isize,
 
         UI_LAN_COMPARESERVERS => {
             LAN_CompareServers(a(1) as c_int, a(2) as c_int, a(3) as c_int, a(4) as c_int, a(5) as c_int) as isize
@@ -986,34 +1005,34 @@ pub unsafe extern "C" fn CL_UISystemCalls(args: *mut isize) -> isize {
         UI_MEMORY_REMAINING => Hunk_MemoryRemaining() as isize,
 
         UI_GET_CDKEY => {
-            CLUI_GetCDKey(vma(1) as _, a(2) as c_int);
+            CLUI_GetCDKey(vma(1) as _, cnt(1, 2, 1));
             0
         }
 
         UI_SET_CDKEY => {
-            CLUI_SetCDKey(vma(1) as _);
+            CLUI_SetCDKey(out(1, 16) as _);
             0
         }
 
         UI_SET_PBCLSTATUS => 0,
 
         UI_R_REGISTERFONT => {
-            re.RegisterFont.unwrap()(vma(1) as _, a(2) as c_int, vma(3) as _);
+            re.RegisterFont.unwrap()(vms(1), a(2) as c_int, out(3, size_of::<fontInfo_t>()) as _);
             0
         }
 
         UI_MEMSET => {
-            Com_Memset(vma(1), a(2) as c_int, a(3) as usize);
+            Com_Memset(out(1, a(3) as usize), a(2) as c_int, a(3) as usize);
             0
         }
 
         UI_MEMCPY => {
-            Com_Memcpy(vma(1), vma(2), a(3) as usize);
+            Com_Memcpy(out(1, a(3) as usize), out(2, a(3) as usize), a(3) as usize);
             0
         }
 
         UI_STRNCPY => {
-            strncpy(vma(1) as _, vma(2) as _, a(3) as usize);
+            strncpy(out(1, a(3) as usize) as _, VM_ArgString(args, 2, a(3) as usize), a(3) as usize);
             a(1)
         }
 
@@ -1029,28 +1048,26 @@ pub unsafe extern "C" fn CL_UISystemCalls(args: *mut isize) -> isize {
 
         UI_CEIL => FloatAsInt(ceil_as_gcc(vmf(1))) as isize,
 
-        UI_PC_ADD_GLOBAL_DEFINE => (*botlib_export).PC_AddGlobalDefine.unwrap()(vma(1) as _) as isize,
-        UI_PC_LOAD_SOURCE => (*botlib_export).PC_LoadSourceHandle.unwrap()(vma(1) as _) as isize,
+        UI_PC_ADD_GLOBAL_DEFINE => (*botlib_export).PC_AddGlobalDefine.unwrap()(vms(1)) as isize,
+        UI_PC_LOAD_SOURCE => (*botlib_export).PC_LoadSourceHandle.unwrap()(vms(1)) as isize,
         UI_PC_FREE_SOURCE => (*botlib_export).PC_FreeSourceHandle.unwrap()(a(1) as c_int) as isize,
-        UI_PC_READ_TOKEN => (*botlib_export).PC_ReadTokenHandle.unwrap()(a(1) as c_int, vma(2) as _) as isize,
-        UI_PC_SOURCE_FILE_AND_LINE => {
-            (*botlib_export).PC_SourceFileAndLine.unwrap()(a(1) as c_int, vma(2) as _, vma(3) as _) as isize
-        }
+        UI_PC_READ_TOKEN => (*botlib_export).PC_ReadTokenHandle.unwrap()(a(1) as c_int, out(2, size_of::<pc_token_t>()) as _) as isize,
+        UI_PC_SOURCE_FILE_AND_LINE => pc_source_file_and_line(args),
 
         UI_S_STOPBACKGROUNDTRACK => {
             S_StopBackgroundTrack();
             0
         }
         UI_S_STARTBACKGROUNDTRACK => {
-            S_StartBackgroundTrack(vma(1) as _, vma(2) as _);
+            S_StartBackgroundTrack(vms(1), vms(2));
             0
         }
 
-        UI_REAL_TIME => Com_RealTime(vma(1) as _) as isize,
+        UI_REAL_TIME => Com_RealTime(out(1, size_of::<qtime_t>()) as _) as isize,
 
         UI_CIN_PLAYCINEMATIC => {
             Com_DPrintf(c!("UI_CIN_PlayCinematic\n"));
-            CIN_PlayCinematic(vma(1) as _, a(2) as _, a(3) as _, a(4) as _, a(5) as _, a(6) as _) as isize
+            CIN_PlayCinematic(vms(1), a(2) as _, a(3) as _, a(4) as _, a(5) as _, a(6) as _) as isize
         }
 
         UI_CIN_STOPCINEMATIC => CIN_StopCinematic(a(1) as _) as isize,
@@ -1068,11 +1085,11 @@ pub unsafe extern "C" fn CL_UISystemCalls(args: *mut isize) -> isize {
         }
 
         UI_R_REMAP_SHADER => {
-            re.RemapShader.unwrap()(vma(1) as _, vma(2) as _, vma(3) as _);
+            re.RemapShader.unwrap()(vms(1), vms(2), vms(3));
             0
         }
 
-        UI_VERIFY_CDKEY => CL_CDKeyValidate(vma(1) as _, vma(2) as _) as isize,
+        UI_VERIFY_CDKEY => CL_CDKeyValidate(vms(1), vms(2)) as isize,
 
         _ => {
             Com_Error(ERR_DROP as c_int, c!("Bad UI system trap: %i"), num as c_int);
