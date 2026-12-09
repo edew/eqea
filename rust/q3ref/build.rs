@@ -166,6 +166,7 @@ fn main() {
 
     println!("cargo:rerun-if-changed=src/rename.h");
     println!("cargo:rerun-if-changed=src/shim.c");
+    println!("cargo:rerun-if-changed=src/listfiles.c");
     println!("cargo:rerun-if-changed=src/cvar_ref.c");
     println!("cargo:rerun-if-changed=src/cmd_ref.c");
     println!("cargo:rerun-if-changed=src/fs_ref.c");

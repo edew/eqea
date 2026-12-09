@@ -476,3 +476,5 @@
 #define va ref_va
 #define vec3_origin ref_vec3_origin
 #define vectoangles ref_vectoangles
+#define Sys_ListFiles ref_Sys_ListFiles
+#define Sys_FreeFileList ref_Sys_FreeFileList

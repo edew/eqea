@@ -77,13 +77,20 @@ static mut CMD_FUNCTIONS: *mut CmdFunction = null_mut();
 static mut CMD_ARGS: [c_char; MAX_STRING_CHARS] = [0; MAX_STRING_CHARS];
 static mut CMD_ARGS_FROM: [c_char; BIG_INFO_STRING] = [0; BIG_INFO_STRING];
 
-/// Forget every command and the buffer, for tests (the memory leaks).
+/// Forget every command and the buffer, for tests.
 #[doc(hidden)]
 pub unsafe fn reset_for_tests() {
     cmd_wait = 0;
     cmd_text = CmdText { data: null_mut(), maxsize: 0, cursize: 0 };
     CMD_ARGC = 0;
-    CMD_FUNCTIONS = null_mut();
+    // the commands go back to the small zone: thousands of resets would
+    // exhaust it otherwise
+    while !CMD_FUNCTIONS.is_null() {
+        let cmd = CMD_FUNCTIONS;
+        CMD_FUNCTIONS = (*cmd).next;
+        Z_Free((*cmd).name as *mut c_void);
+        Z_Free(cmd as *mut c_void);
+    }
 }
 
 /// Set argv directly: `count` NUL-terminated strings packed one after

@@ -50,9 +50,19 @@ pub static mut cvar_numIndexes: c_int = 0;
 
 static mut HASH_TABLE: [*mut cvar_t; FILE_HASH_SIZE as usize] = [null_mut(); FILE_HASH_SIZE as usize];
 
-/// Forget every cvar, for tests that need a fresh table (the strings leak).
+/// Forget every cvar, for tests that need a fresh table. The strings go
+/// back to the small zone: thousands of resets would exhaust it otherwise.
 #[doc(hidden)]
 pub unsafe fn reset_for_tests() {
+    let mut v = cvar_vars;
+    while !v.is_null() {
+        for s in [(*v).name, (*v).string, (*v).resetString, (*v).latchedString] {
+            if !s.is_null() {
+                Z_Free(s as *mut c_void);
+            }
+        }
+        v = (*v).next;
+    }
     cvar_vars = null_mut();
     cvar_cheats = null_mut();
     cvar_modifiedFlags = 0;
