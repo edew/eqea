@@ -496,8 +496,17 @@ pub unsafe extern "C" fn SV_ClipMoveToEntities(clip: *mut moveclip_t) {
 
     let num = SV_AreaEntities(clip.boxmins.as_ptr(), clip.boxmaxs.as_ptr(), touchlist.as_mut_ptr(), MAX_GENTITIES);
 
+    // Found in the C: botlib traces with passEntityNum -1 (BotInitLevelItems,
+    // through BotImport_Trace), and the C reads SV_GentityNum(-1)'s ownerNum,
+    // one gentity before the game's array (inside a QVM's memory; with a
+    // native module, whatever global precedes g_entities). The port stops at
+    // the bound: a pass entity outside the array has no owner.
     let mut passOwnerNum;
-    if clip.passEntityNum != ENTITYNUM_NONE {
+    if clip.passEntityNum != ENTITYNUM_NONE
+        && (clip.passEntityNum < 0 || clip.passEntityNum >= MAX_GENTITIES as c_int)
+    {
+        passOwnerNum = -1;
+    } else if clip.passEntityNum != ENTITYNUM_NONE {
         passOwnerNum = (*SV_GentityNum(clip.passEntityNum)).r.ownerNum;
         if passOwnerNum == ENTITYNUM_NONE {
             passOwnerNum = -1;
