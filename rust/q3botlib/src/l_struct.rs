@@ -12,8 +12,7 @@ use crate::shared::*;
 
 const MAX_STRINGFIELD: usize = 80;
 
-#[no_mangle]
-pub unsafe extern "C" fn FindField(defs: *mut fielddef_t, name: *mut c_char) -> *mut fielddef_t {
+pub(crate) unsafe fn FindField(defs: *mut fielddef_t, name: *mut c_char) -> *mut fielddef_t {
     let mut i = 0usize;
     while !(*defs.add(i)).name.is_null() {
         if strcmp((*defs.add(i)).name, name) == 0 {
@@ -35,8 +34,7 @@ fn minimum_lf(x: c_long, y: f32) -> c_long {
     c_ftol(if xf < y { xf } else { y })
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn ReadNumber(source: *mut source_t, fd: *mut fielddef_t, p: *mut std::ffi::c_void) -> qboolean {
+pub(crate) unsafe fn ReadNumber(source: *mut source_t, fd: *mut fielddef_t, p: *mut std::ffi::c_void) -> qboolean {
     let mut token: token_t = std::mem::zeroed();
     let mut negative = false;
     let mut intmin: c_long = 0;
@@ -143,8 +141,7 @@ pub unsafe extern "C" fn ReadNumber(source: *mut source_t, fd: *mut fielddef_t, 
     1
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn ReadChar(source: *mut source_t, fd: *mut fielddef_t, p: *mut std::ffi::c_void) -> qboolean {
+pub(crate) unsafe fn ReadChar(source: *mut source_t, fd: *mut fielddef_t, p: *mut std::ffi::c_void) -> qboolean {
     let mut token: token_t = std::mem::zeroed();
 
     if PC_ExpectAnyToken(source, &mut token) == 0 {
@@ -163,8 +160,7 @@ pub unsafe extern "C" fn ReadChar(source: *mut source_t, fd: *mut fielddef_t, p:
     1
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn ReadString(source: *mut source_t, _fd: *mut fielddef_t, p: *mut std::ffi::c_void) -> c_int {
+pub(crate) unsafe fn ReadString(source: *mut source_t, _fd: *mut fielddef_t, p: *mut std::ffi::c_void) -> c_int {
     let mut token: token_t = std::mem::zeroed();
 
     if PC_ExpectTokenType(source, TT_STRING, 0, &mut token) == 0 {
@@ -179,8 +175,7 @@ pub unsafe extern "C" fn ReadString(source: *mut source_t, _fd: *mut fielddef_t,
     1
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn ReadStructure(source: *mut source_t, def: *mut structdef_t, structure: *mut c_char) -> c_int {
+pub unsafe fn ReadStructure(source: *mut source_t, def: *mut structdef_t, structure: *mut c_char) -> c_int {
     let mut token: token_t = std::mem::zeroed();
 
     if PC_ExpectTokenString(source, cs!("{")) == 0 {

@@ -113,8 +113,7 @@ pub unsafe fn SV_Netchan_Decode(client: *mut client_t, msg: *mut msg_t) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_Netchan_TransmitNextFragment(client: *mut client_t) {
+pub unsafe fn SV_Netchan_TransmitNextFragment(client: *mut client_t) {
     let client = &mut *client;
     Netchan_TransmitNextFragment(&mut client.netchan);
     if client.netchan.unsentFragments == 0 {
@@ -149,8 +148,7 @@ pub unsafe extern "C" fn SV_Netchan_TransmitNextFragment(client: *mut client_t) 
 /// if there are some unsent fragments (which may happen if the snapshots
 /// and the gamestate are fragmenting, and collide on send for instance)
 /// then buffer them and make sure they get sent in correct order
-#[no_mangle]
-pub unsafe extern "C" fn SV_Netchan_Transmit(client: *mut client_t, msg: *mut msg_t) {
+pub unsafe fn SV_Netchan_Transmit(client: *mut client_t, msg: *mut msg_t) {
     //int length, const byte *data ) {
     MSG_WriteByte(msg, svc_EOF as c_int);
     if (*client).netchan.unsentFragments != 0 {
@@ -170,8 +168,7 @@ pub unsafe extern "C" fn SV_Netchan_Transmit(client: *mut client_t, msg: *mut ms
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_Netchan_Process(client: *mut client_t, msg: *mut msg_t) -> c_int {
+pub unsafe fn SV_Netchan_Process(client: *mut client_t, msg: *mut msg_t) -> c_int {
     let ret = Netchan_Process(&mut (*client).netchan, msg);
     if ret == 0 {
         return 0;

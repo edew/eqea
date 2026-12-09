@@ -24,8 +24,7 @@ const MAX_INVENTORYVALUE: c_int = 999999;
 const MAX_WEIGHT_FILES: usize = 128;
 const BOTFILESBASEFOLDER: *mut c_char = cs!("botfiles");
 
-#[no_mangle]
-pub static mut weightFileList: [*mut weightconfig_t; MAX_WEIGHT_FILES] = [null_mut(); MAX_WEIGHT_FILES];
+pub(crate) static mut weightFileList: [*mut weightconfig_t; MAX_WEIGHT_FILES] = [null_mut(); MAX_WEIGHT_FILES];
 
 /// q_shared.h's `random()`: `((rand () & 0x7fff) / ((float)0x7fff))`
 #[inline]
@@ -44,8 +43,7 @@ unsafe fn streq(a: *const c_char, b: &std::ffi::CStr) -> bool {
     strcmp(a, b.as_ptr()) == 0
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn ReadValue(source: *mut source_t, value: *mut f32) -> c_int {
+pub(crate) unsafe fn ReadValue(source: *mut source_t, value: *mut f32) -> c_int {
     let mut token: token_t = std::mem::zeroed();
 
     if PC_ExpectAnyToken(source, &mut token) == 0 {
@@ -65,8 +63,7 @@ pub unsafe extern "C" fn ReadValue(source: *mut source_t, value: *mut f32) -> c_
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn ReadFuzzyWeight(source: *mut source_t, fs: *mut fuzzyseperator_t) -> c_int {
+pub(crate) unsafe fn ReadFuzzyWeight(source: *mut source_t, fs: *mut fuzzyseperator_t) -> c_int {
     if PC_CheckTokenString(source, cs!("balance")) != 0 {
         (*fs).type_ = WT_BALANCE;
         if PC_ExpectTokenString(source, cs!("(")) == 0 {
@@ -104,8 +101,7 @@ pub unsafe extern "C" fn ReadFuzzyWeight(source: *mut source_t, fs: *mut fuzzyse
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn FreeFuzzySeperators_r(fs: *mut fuzzyseperator_t) {
+pub(crate) unsafe fn FreeFuzzySeperators_r(fs: *mut fuzzyseperator_t) {
     if fs.is_null() {
         return;
     }
@@ -118,8 +114,7 @@ pub unsafe extern "C" fn FreeFuzzySeperators_r(fs: *mut fuzzyseperator_t) {
     FreeMemory(fs as _);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn FreeWeightConfig2(config: *mut weightconfig_t) {
+pub(crate) unsafe fn FreeWeightConfig2(config: *mut weightconfig_t) {
     for i in 0..(*config).numweights.max(0) as usize {
         FreeFuzzySeperators_r((*config).weights[i].firstseperator);
         if !(*config).weights[i].name.is_null() {
@@ -129,16 +124,14 @@ pub unsafe extern "C" fn FreeWeightConfig2(config: *mut weightconfig_t) {
     FreeMemory(config as _);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn FreeWeightConfig(config: *mut weightconfig_t) {
+pub(crate) unsafe fn FreeWeightConfig(config: *mut weightconfig_t) {
     if LibVarGetValue(cs!("bot_reloadcharacters")) == 0.0 {
         return;
     }
     FreeWeightConfig2(config);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn ReadFuzzySeperators_r(source: *mut source_t) -> *mut fuzzyseperator_t {
+pub(crate) unsafe fn ReadFuzzySeperators_r(source: *mut source_t) -> *mut fuzzyseperator_t {
     let mut token: token_t = std::mem::zeroed();
     let mut fs: *mut fuzzyseperator_t;
     let mut founddefault = qfalse;
@@ -250,8 +243,7 @@ pub unsafe extern "C" fn ReadFuzzySeperators_r(source: *mut source_t) -> *mut fu
     firstfs
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn ReadWeightConfig(filename: *mut c_char) -> *mut weightconfig_t {
+pub(crate) unsafe fn ReadWeightConfig(filename: *mut c_char) -> *mut weightconfig_t {
     let mut avail: c_int = 0;
     let mut token: token_t = std::mem::zeroed();
     let mut config: *mut weightconfig_t;
@@ -370,8 +362,7 @@ pub unsafe extern "C" fn ReadWeightConfig(filename: *mut c_char) -> *mut weightc
     config
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn FindFuzzyWeight(wc: *mut weightconfig_t, name: *mut c_char) -> c_int {
+pub(crate) unsafe fn FindFuzzyWeight(wc: *mut weightconfig_t, name: *mut c_char) -> c_int {
     for i in 0..(*wc).numweights.max(0) {
         if strcmp((*wc).weights[i as usize].name, name) == 0 {
             return i;
@@ -385,8 +376,7 @@ unsafe fn inv(inventory: *mut c_int, index: c_int) -> c_int {
     *inventory.offset(index as isize)
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn FuzzyWeight_r(inventory: *mut c_int, fs: *mut fuzzyseperator_t) -> f32 {
+pub(crate) unsafe fn FuzzyWeight_r(inventory: *mut c_int, fs: *mut fuzzyseperator_t) -> f32 {
     if inv(inventory, (*fs).index) < (*fs).value {
         if !(*fs).child.is_null() {
             return FuzzyWeight_r(inventory, (*fs).child);
@@ -412,8 +402,7 @@ pub unsafe extern "C" fn FuzzyWeight_r(inventory: *mut c_int, fs: *mut fuzzysepe
     (*fs).weight
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn FuzzyWeightUndecided_r(inventory: *mut c_int, fs: *mut fuzzyseperator_t) -> f32 {
+pub(crate) unsafe fn FuzzyWeightUndecided_r(inventory: *mut c_int, fs: *mut fuzzyseperator_t) -> f32 {
     if inv(inventory, (*fs).index) < (*fs).value {
         if !(*fs).child.is_null() {
             return FuzzyWeightUndecided_r(inventory, (*fs).child);
@@ -453,18 +442,15 @@ unsafe fn weight(wc: *mut weightconfig_t, weightnum: c_int) -> *mut weight_t {
     (std::ptr::addr_of_mut!((*wc).weights) as *mut weight_t).offset(weightnum as isize)
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn FuzzyWeight(inventory: *mut c_int, wc: *mut weightconfig_t, weightnum: c_int) -> f32 {
+pub(crate) unsafe fn FuzzyWeight(inventory: *mut c_int, wc: *mut weightconfig_t, weightnum: c_int) -> f32 {
     FuzzyWeight_r(inventory, (*weight(wc, weightnum)).firstseperator)
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn FuzzyWeightUndecided(inventory: *mut c_int, wc: *mut weightconfig_t, weightnum: c_int) -> f32 {
+pub(crate) unsafe fn FuzzyWeightUndecided(inventory: *mut c_int, wc: *mut weightconfig_t, weightnum: c_int) -> f32 {
     FuzzyWeightUndecided_r(inventory, (*weight(wc, weightnum)).firstseperator)
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn EvolveFuzzySeperator_r(fs: *mut fuzzyseperator_t) {
+pub(crate) unsafe fn EvolveFuzzySeperator_r(fs: *mut fuzzyseperator_t) {
     if !(*fs).child.is_null() {
         EvolveFuzzySeperator_r((*fs).child);
     } else if (*fs).type_ == WT_BALANCE {
@@ -486,15 +472,13 @@ pub unsafe extern "C" fn EvolveFuzzySeperator_r(fs: *mut fuzzyseperator_t) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn EvolveWeightConfig(config: *mut weightconfig_t) {
+pub(crate) unsafe fn EvolveWeightConfig(config: *mut weightconfig_t) {
     for i in 0..(*config).numweights.max(0) as usize {
         EvolveFuzzySeperator_r((*config).weights[i].firstseperator);
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn InterbreedFuzzySeperator_r(
+pub(crate) unsafe fn InterbreedFuzzySeperator_r(
     fs1: *mut fuzzyseperator_t,
     fs2: *mut fuzzyseperator_t,
     fsout: *mut fuzzyseperator_t,
@@ -533,8 +517,7 @@ pub unsafe extern "C" fn InterbreedFuzzySeperator_r(
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn InterbreedWeightConfigs(
+pub(crate) unsafe fn InterbreedWeightConfigs(
     config1: *mut weightconfig_t,
     config2: *mut weightconfig_t,
     configout: *mut weightconfig_t,
@@ -552,8 +535,7 @@ pub unsafe extern "C" fn InterbreedWeightConfigs(
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotShutdownWeights() {
+pub(crate) unsafe fn BotShutdownWeights() {
     for i in 0..MAX_WEIGHT_FILES {
         if !weightFileList[i].is_null() {
             FreeWeightConfig2(weightFileList[i]);

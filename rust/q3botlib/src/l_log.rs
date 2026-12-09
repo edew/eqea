@@ -22,8 +22,7 @@ struct LogFile {
 
 static mut logfile: LogFile = LogFile { filename: [0; MAX_LOGFILENAMESIZE], fp: null_mut(), numwrites: 0 };
 
-#[no_mangle]
-pub unsafe extern "C" fn Log_Open(filename: *mut c_char) {
+pub unsafe fn Log_Open(filename: *mut c_char) {
     if LibVarValue(cs!("log"), cs!("0")) == 0.0 {
         return;
     }
@@ -45,8 +44,7 @@ pub unsafe extern "C" fn Log_Open(filename: *mut c_char) {
     bprint!(PRT_MESSAGE, "Opened log %s\n", logfile.filename.as_ptr());
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Log_Close() {
+pub unsafe fn Log_Close() {
     if logfile.fp.is_null() {
         return;
     }
@@ -58,8 +56,7 @@ pub unsafe extern "C" fn Log_Close() {
     bprint!(PRT_MESSAGE, "Closed log %s\n", logfile.filename.as_ptr());
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Log_Shutdown() {
+pub unsafe fn Log_Shutdown() {
     if !logfile.fp.is_null() {
         Log_Close();
     }

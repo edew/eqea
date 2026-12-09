@@ -49,8 +49,7 @@ macro_rules! punc {
 }
 
 /// longer punctuations first
-#[no_mangle]
-pub static mut default_punctuations: [punctuation_t; 53] = punc![
+pub(crate) static mut default_punctuations: [punctuation_t; 53] = punc![
     //binary operators
     ">>=" => P_RSHIFT_ASSIGN, "<<=" => P_LSHIFT_ASSIGN,
     "..." => P_PARMS,
@@ -93,8 +92,7 @@ pub static mut default_punctuations: [punctuation_t; 53] = punc![
     "$" => P_DOLLAR,
 ];
 
-#[no_mangle]
-pub static mut basefolder: [c_char; MAX_QPATH] = [0; MAX_QPATH];
+pub(crate) static mut basefolder: [c_char; MAX_QPATH] = [0; MAX_QPATH];
 
 const MAX_TOKEN_U: usize = MAX_TOKEN as usize;
 
@@ -114,8 +112,7 @@ fn slot(c: c_char) -> Option<usize> {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PS_CreatePunctuationTable(script: *mut script_t, punctuations: *mut punctuation_t) {
+pub(crate) unsafe fn PS_CreatePunctuationTable(script: *mut script_t, punctuations: *mut punctuation_t) {
     //get memory for the table
     if (*script).punctuationtable.is_null() {
         (*script).punctuationtable = GetMemory((256 * size_of::<*mut punctuation_t>()) as c_ulong) as *mut *mut punctuation_t;
@@ -171,8 +168,7 @@ pub(crate) unsafe fn script_warning(script: *mut script_t, text: *const c_char) 
     bprint!(PRT_WARNING, "file %s, line %d: %s\n", (*script).filename.as_ptr(), (*script).line, text);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SetScriptPunctuations(script: *mut script_t, p: *mut punctuation_t) {
+pub(crate) unsafe fn SetScriptPunctuations(script: *mut script_t, p: *mut punctuation_t) {
     if !p.is_null() {
         PS_CreatePunctuationTable(script, p);
     } else {
@@ -187,8 +183,7 @@ pub unsafe extern "C" fn SetScriptPunctuations(script: *mut script_t, p: *mut pu
 
 /// Reads spaces, tabs, C-like comments etc. When a newline character is
 /// found the scripts line counter is increased.
-#[no_mangle]
-pub unsafe extern "C" fn PS_ReadWhiteSpace(script: *mut script_t) -> c_int {
+pub(crate) unsafe fn PS_ReadWhiteSpace(script: *mut script_t) -> c_int {
     let s = &mut *script;
     loop {
         //skip white space
@@ -254,8 +249,7 @@ pub unsafe extern "C" fn PS_ReadWhiteSpace(script: *mut script_t) -> c_int {
 }
 
 /// Reads an escape character.
-#[no_mangle]
-pub unsafe extern "C" fn PS_ReadEscapeCharacter(script: *mut script_t, chp: *mut c_char) -> c_int {
+pub(crate) unsafe fn PS_ReadEscapeCharacter(script: *mut script_t, chp: *mut c_char) -> c_int {
     let s = &mut *script;
     let mut c: c_int;
     //step over the leading '\\'
@@ -332,8 +326,7 @@ pub unsafe extern "C" fn PS_ReadEscapeCharacter(script: *mut script_t, chp: *mut
 /// Reads C-like string. Escape characters are interpretted. Quotes are
 /// included with the string. Reads two strings with a white space between
 /// them as one string.
-#[no_mangle]
-pub unsafe extern "C" fn PS_ReadString(script: *mut script_t, token: *mut token_t, quote: c_int) -> c_int {
+pub(crate) unsafe fn PS_ReadString(script: *mut script_t, token: *mut token_t, quote: c_int) -> c_int {
     let t = &mut *token;
     if quote == b'"' as c_int {
         t.type_ = TT_STRING;
@@ -411,8 +404,7 @@ pub unsafe extern "C" fn PS_ReadString(script: *mut script_t, token: *mut token_
     1
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PS_ReadName(script: *mut script_t, token: *mut token_t) -> c_int {
+pub(crate) unsafe fn PS_ReadName(script: *mut script_t, token: *mut token_t) -> c_int {
     let t = &mut *token;
     let mut len: usize = 0;
     t.type_ = TT_NAME;
@@ -435,8 +427,7 @@ pub unsafe extern "C" fn PS_ReadName(script: *mut script_t, token: *mut token_t)
     1
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn NumberValue(
+pub(crate) unsafe fn NumberValue(
     mut string: *mut c_char,
     subtype: c_int,
     intvalue: *mut c_ulong,
@@ -511,8 +502,7 @@ pub unsafe extern "C" fn NumberValue(
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PS_ReadNumber(script: *mut script_t, token: *mut token_t) -> c_int {
+pub(crate) unsafe fn PS_ReadNumber(script: *mut script_t, token: *mut token_t) -> c_int {
     let t = &mut *token;
     let mut len: usize = 0;
     let mut c: c_char;
@@ -609,8 +599,7 @@ pub unsafe extern "C" fn PS_ReadNumber(script: *mut script_t, token: *mut token_
     1
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PS_ReadPunctuation(script: *mut script_t, token: *mut token_t) -> c_int {
+pub(crate) unsafe fn PS_ReadPunctuation(script: *mut script_t, token: *mut token_t) -> c_int {
     let Some(s) = slot(*(*script).script_p) else { return 0 };
     let mut punc = *(*script).punctuationtable.add(s);
     while !punc.is_null() {
@@ -633,8 +622,7 @@ pub unsafe extern "C" fn PS_ReadPunctuation(script: *mut script_t, token: *mut t
     0
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PS_ReadPrimitive(script: *mut script_t, token: *mut token_t) -> c_int {
+pub(crate) unsafe fn PS_ReadPrimitive(script: *mut script_t, token: *mut token_t) -> c_int {
     let mut len: usize = 0;
     while *(*script).script_p > ch(b' ') && *(*script).script_p != ch(b';') {
         if len >= MAX_TOKEN_U {
@@ -654,8 +642,7 @@ pub unsafe extern "C" fn PS_ReadPrimitive(script: *mut script_t, token: *mut tok
     1
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PS_ReadToken(script: *mut script_t, token: *mut token_t) -> c_int {
+pub unsafe fn PS_ReadToken(script: *mut script_t, token: *mut token_t) -> c_int {
     //if there is a token available (from UnreadToken)
     if (*script).tokenavailable != 0 {
         (*script).tokenavailable = 0;
@@ -724,8 +711,7 @@ pub unsafe extern "C" fn PS_ReadToken(script: *mut script_t, token: *mut token_t
     1
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PS_ExpectTokenType(script: *mut script_t, type_: c_int, subtype: c_int, token: *mut token_t) -> c_int {
+pub unsafe fn PS_ExpectTokenType(script: *mut script_t, type_: c_int, subtype: c_int, token: *mut token_t) -> c_int {
     let mut str_ = [0 as c_char; MAX_TOKEN_U];
     let s = str_.as_mut_ptr();
 
@@ -799,8 +785,7 @@ pub unsafe extern "C" fn PS_ExpectTokenType(script: *mut script_t, type_: c_int,
     1
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn StripDoubleQuotes(string: *mut c_char) {
+pub(crate) unsafe fn StripDoubleQuotes(string: *mut c_char) {
     if *string == ch(b'"') {
         std::ptr::copy(string.add(1), string, strlen(string));
     }
@@ -811,8 +796,7 @@ pub unsafe extern "C" fn StripDoubleQuotes(string: *mut c_char) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn StripSingleQuotes(string: *mut c_char) {
+pub(crate) unsafe fn StripSingleQuotes(string: *mut c_char) {
     if *string == ch(b'\'') {
         std::ptr::copy(string.add(1), string, strlen(string));
     }
@@ -823,14 +807,12 @@ pub unsafe extern "C" fn StripSingleQuotes(string: *mut c_char) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SetScriptFlags(script: *mut script_t, flags: c_int) {
+pub unsafe fn SetScriptFlags(script: *mut script_t, flags: c_int) {
     (*script).flags = flags;
 }
 
 /// returns true if at the end of the script
-#[no_mangle]
-pub unsafe extern "C" fn EndOfScript(script: *mut script_t) -> c_int {
+pub unsafe fn EndOfScript(script: *mut script_t) -> c_int {
     ((*script).script_p >= (*script).end_p) as c_int
 }
 
@@ -857,8 +839,7 @@ unsafe fn new_script(name: *const c_char, length: c_int) -> *mut script_t {
     script
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn LoadScriptFile(filename: *const c_char) -> *mut script_t {
+pub unsafe fn LoadScriptFile(filename: *const c_char) -> *mut script_t {
     let mut fp: fileHandle_t = 0;
     let mut pathname = [0 as c_char; MAX_QPATH];
 
@@ -879,22 +860,19 @@ pub unsafe extern "C" fn LoadScriptFile(filename: *const c_char) -> *mut script_
     script
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn LoadScriptMemory(ptr: *mut c_char, length: c_int, name: *mut c_char) -> *mut script_t {
+pub unsafe fn LoadScriptMemory(ptr: *mut c_char, length: c_int, name: *mut c_char) -> *mut script_t {
     let script = new_script(name, length);
     std::ptr::copy_nonoverlapping(ptr, (*script).buffer, length as usize);
     script
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn FreeScript(script: *mut script_t) {
+pub unsafe fn FreeScript(script: *mut script_t) {
     if !(*script).punctuationtable.is_null() {
         FreeMemory((*script).punctuationtable as _);
     }
     FreeMemory(script as _);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PS_SetBaseFolder(path: *mut c_char) {
+pub unsafe fn PS_SetBaseFolder(path: *mut c_char) {
     Com_sprintf(basefolder.as_mut_ptr(), MAX_QPATH as c_int, c"%s".as_ptr(), path);
 }

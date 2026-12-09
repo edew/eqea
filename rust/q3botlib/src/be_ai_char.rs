@@ -34,8 +34,7 @@ const DEFAULT_CHARACTER: *mut c_char = cs!("bots/default_c.c");
 const BOTFILESBASEFOLDER: *mut c_char = cs!("botfiles");
 const MAX_CLIENTS: c_int = 64;
 
-#[no_mangle]
-pub static mut botcharacters: [*mut bot_character_t; MAX_CLIENTS as usize + 1] =
+pub(crate) static mut botcharacters: [*mut bot_character_t; MAX_CLIENTS as usize + 1] =
     [null_mut(); MAX_CLIENTS as usize + 1];
 
 /// `&ch->c[i]` (the array runs past the struct, into its allocation)
@@ -44,8 +43,7 @@ unsafe fn cc(ch: *mut bot_character_t, i: c_int) -> *mut bot_characteristic_t {
     (std::ptr::addr_of_mut!((*ch).c) as *mut bot_characteristic_t).offset(i as isize)
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotCharacterFromHandle(handle: c_int) -> *mut bot_character_t {
+pub(crate) unsafe fn BotCharacterFromHandle(handle: c_int) -> *mut bot_character_t {
     if handle <= 0 || handle > MAX_CLIENTS {
         bprint!(PRT_FATAL, "character handle %d out of range\n", handle);
         return null_mut();
@@ -57,8 +55,7 @@ pub unsafe extern "C" fn BotCharacterFromHandle(handle: c_int) -> *mut bot_chara
     botcharacters[handle as usize]
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotDumpCharacter(ch: *mut bot_character_t) {
+pub(crate) unsafe fn BotDumpCharacter(ch: *mut bot_character_t) {
     Log_Write!(c"%s".as_ptr(), (*ch).filename.as_ptr());
     Log_Write!(c"skill %d\n".as_ptr(), c_ftoi((*ch).skill));
     Log_Write!(c"{\n".as_ptr());
@@ -74,8 +71,7 @@ pub unsafe extern "C" fn BotDumpCharacter(ch: *mut bot_character_t) {
     Log_Write!(c"}\n".as_ptr());
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotFreeCharacterStrings(ch: *mut bot_character_t) {
+pub(crate) unsafe fn BotFreeCharacterStrings(ch: *mut bot_character_t) {
     for i in 0..MAX_CHARACTERISTICS {
         let c = cc(ch, i);
         if (*c).type_ == CT_STRING {
@@ -84,8 +80,7 @@ pub unsafe extern "C" fn BotFreeCharacterStrings(ch: *mut bot_character_t) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotFreeCharacter2(handle: c_int) {
+pub(crate) unsafe fn BotFreeCharacter2(handle: c_int) {
     if handle <= 0 || handle > MAX_CLIENTS {
         bprint!(PRT_FATAL, "character handle %d out of range\n", handle);
         return;
@@ -99,16 +94,14 @@ pub unsafe extern "C" fn BotFreeCharacter2(handle: c_int) {
     botcharacters[handle as usize] = null_mut();
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotFreeCharacter(handle: c_int) {
+pub(crate) unsafe extern "C" fn BotFreeCharacter(handle: c_int) {
     if LibVarGetValue(cs!("bot_reloadcharacters")) == 0.0 {
         return;
     }
     BotFreeCharacter2(handle);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotDefaultCharacteristics(ch: *mut bot_character_t, defaultch: *mut bot_character_t) {
+pub(crate) unsafe fn BotDefaultCharacteristics(ch: *mut bot_character_t, defaultch: *mut bot_character_t) {
     for i in 0..MAX_CHARACTERISTICS {
         let c = cc(ch, i);
         let d = cc(defaultch, i);
@@ -141,8 +134,7 @@ unsafe fn fail(source: *mut source_t, ch: *mut bot_character_t) -> *mut bot_char
     null_mut()
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotLoadCharacterFromFile(charfile: *mut c_char, skill: c_int) -> *mut bot_character_t {
+pub(crate) unsafe fn BotLoadCharacterFromFile(charfile: *mut c_char, skill: c_int) -> *mut bot_character_t {
     let mut token: token_t = std::mem::zeroed();
     let mut foundcharacter = qfalse;
 
@@ -235,8 +227,7 @@ pub unsafe extern "C" fn BotLoadCharacterFromFile(charfile: *mut c_char, skill: 
     ch
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotFindCachedCharacter(charfile: *mut c_char, skill: f32) -> c_int {
+pub(crate) unsafe fn BotFindCachedCharacter(charfile: *mut c_char, skill: f32) -> c_int {
     for handle in 1..=MAX_CLIENTS {
         let c = botcharacters[handle as usize];
         if c.is_null() {
@@ -249,8 +240,7 @@ pub unsafe extern "C" fn BotFindCachedCharacter(charfile: *mut c_char, skill: f3
     0
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotLoadCachedCharacter(charfile: *mut c_char, skill: f32, reload: c_int) -> c_int {
+pub(crate) unsafe fn BotLoadCachedCharacter(charfile: *mut c_char, skill: f32, reload: c_int) -> c_int {
     let mut cachedhandle;
 
     //find a free spot for a character
@@ -348,8 +338,7 @@ pub unsafe extern "C" fn BotLoadCachedCharacter(charfile: *mut c_char, skill: f3
     0
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotLoadCharacterSkill(charfile: *mut c_char, skill: f32) -> c_int {
+pub(crate) unsafe fn BotLoadCharacterSkill(charfile: *mut c_char, skill: f32) -> c_int {
     let defaultch = BotLoadCachedCharacter(DEFAULT_CHARACTER, skill, qfalse);
     let ch = BotLoadCachedCharacter(charfile, skill, c_ftoi(LibVarGetValue(cs!("bot_reloadcharacters"))));
 
@@ -360,8 +349,7 @@ pub unsafe extern "C" fn BotLoadCharacterSkill(charfile: *mut c_char, skill: f32
     ch
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotInterpolateCharacters(handle1: c_int, handle2: c_int, desiredskill: f32) -> c_int {
+pub(crate) unsafe fn BotInterpolateCharacters(handle1: c_int, handle2: c_int, desiredskill: f32) -> c_int {
     let ch1 = BotCharacterFromHandle(handle1);
     let ch2 = BotCharacterFromHandle(handle2);
     if ch1.is_null() || ch2.is_null() {
@@ -402,8 +390,7 @@ pub unsafe extern "C" fn BotInterpolateCharacters(handle1: c_int, handle2: c_int
     handle
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotLoadCharacter(charfile: *mut c_char, mut skill: f32) -> c_int {
+pub(crate) unsafe extern "C" fn BotLoadCharacter(charfile: *mut c_char, mut skill: f32) -> c_int {
     let firstskill;
     let secondskill;
 
@@ -455,8 +442,7 @@ pub unsafe extern "C" fn BotLoadCharacter(charfile: *mut c_char, mut skill: f32)
     handle
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CheckCharacteristicIndex(character: c_int, index: c_int) -> c_int {
+pub(crate) unsafe fn CheckCharacteristicIndex(character: c_int, index: c_int) -> c_int {
     let ch = BotCharacterFromHandle(character);
     if ch.is_null() {
         return qfalse;
@@ -472,8 +458,7 @@ pub unsafe extern "C" fn CheckCharacteristicIndex(character: c_int, index: c_int
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Characteristic_Float(character: c_int, index: c_int) -> f32 {
+pub(crate) unsafe extern "C" fn Characteristic_Float(character: c_int, index: c_int) -> f32 {
     let ch = BotCharacterFromHandle(character);
     if ch.is_null() {
         return 0.0;
@@ -498,8 +483,7 @@ pub unsafe extern "C" fn Characteristic_Float(character: c_int, index: c_int) ->
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Characteristic_BFloat(character: c_int, index: c_int, min: f32, max: f32) -> f32 {
+pub(crate) unsafe extern "C" fn Characteristic_BFloat(character: c_int, index: c_int, min: f32, max: f32) -> f32 {
     let ch = BotCharacterFromHandle(character);
     if ch.is_null() {
         return 0.0;
@@ -518,8 +502,7 @@ pub unsafe extern "C" fn Characteristic_BFloat(character: c_int, index: c_int, m
     value
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Characteristic_Integer(character: c_int, index: c_int) -> c_int {
+pub(crate) unsafe extern "C" fn Characteristic_Integer(character: c_int, index: c_int) -> c_int {
     let ch = BotCharacterFromHandle(character);
     if ch.is_null() {
         return 0;
@@ -542,8 +525,7 @@ pub unsafe extern "C" fn Characteristic_Integer(character: c_int, index: c_int) 
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Characteristic_BInteger(character: c_int, index: c_int, min: c_int, max: c_int) -> c_int {
+pub(crate) unsafe extern "C" fn Characteristic_BInteger(character: c_int, index: c_int, min: c_int, max: c_int) -> c_int {
     let ch = BotCharacterFromHandle(character);
     if ch.is_null() {
         return 0;
@@ -562,8 +544,7 @@ pub unsafe extern "C" fn Characteristic_BInteger(character: c_int, index: c_int,
     value
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Characteristic_String(character: c_int, index: c_int, buf: *mut c_char, size: c_int) {
+pub(crate) unsafe extern "C" fn Characteristic_String(character: c_int, index: c_int, buf: *mut c_char, size: c_int) {
     let ch = BotCharacterFromHandle(character);
     if ch.is_null() {
         return;
@@ -585,8 +566,7 @@ pub unsafe extern "C" fn Characteristic_String(character: c_int, index: c_int, b
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotShutdownCharacters() {
+pub(crate) unsafe fn BotShutdownCharacters() {
     for handle in 1..=MAX_CLIENTS {
         if !botcharacters[handle as usize].is_null() {
             BotFreeCharacter2(handle);

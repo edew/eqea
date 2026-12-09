@@ -3420,12 +3420,6 @@ impl Default for aas_s {
     }
 }
 pub type aas_t = aas_s;
-unsafe extern "C" {
-    pub static mut aasworld: aas_t;
-}
-unsafe extern "C" {
-    pub static mut aassettings: aas_settings_t;
-}
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct fuzzyseperator_s {
@@ -3543,15 +3537,6 @@ const _: () = {
         [::std::mem::offset_of!(botlib_globals_s, time) - 12usize];
 };
 pub type botlib_globals_t = botlib_globals_s;
-unsafe extern "C" {
-    pub static mut botlibglobals: botlib_globals_t;
-}
-unsafe extern "C" {
-    pub static mut botimport: botlib_import_t;
-}
-unsafe extern "C" {
-    pub static mut bot_developer: ::std::ffi::c_int;
-}
 
 // ---- defined in be_aas_bspq3.c
 

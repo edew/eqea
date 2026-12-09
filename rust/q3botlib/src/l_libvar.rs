@@ -15,11 +15,9 @@ use crate::l_memory::{FreeMemory, GetMemory};
 use crate::shared::*;
 
 /// list with library variables
-#[no_mangle]
-pub static mut libvarlist: *mut libvar_t = null_mut();
+pub(crate) static mut libvarlist: *mut libvar_t = null_mut();
 
-#[no_mangle]
-pub unsafe extern "C" fn LibVarStringValue(mut string: *mut c_char) -> f32 {
+pub unsafe fn LibVarStringValue(mut string: *mut c_char) -> f32 {
     let mut dotfound: c_int = 0;
     let mut value: f32 = 0.0;
 
@@ -47,8 +45,7 @@ pub unsafe extern "C" fn LibVarStringValue(mut string: *mut c_char) -> f32 {
     value
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn LibVarAlloc(var_name: *mut c_char) -> *mut libvar_t {
+pub(crate) unsafe fn LibVarAlloc(var_name: *mut c_char) -> *mut libvar_t {
     let v = GetMemory((std::mem::size_of::<libvar_t>() + strlen(var_name) + 1) as _) as *mut libvar_t;
     memzero(v);
     (*v).name = (v as *mut c_char).add(std::mem::size_of::<libvar_t>());
@@ -59,16 +56,14 @@ pub unsafe extern "C" fn LibVarAlloc(var_name: *mut c_char) -> *mut libvar_t {
     v
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn LibVarDeAlloc(v: *mut libvar_t) {
+pub(crate) unsafe fn LibVarDeAlloc(v: *mut libvar_t) {
     if !(*v).string.is_null() {
         FreeMemory((*v).string as _);
     }
     FreeMemory(v as _);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn LibVarDeAllocAll() {
+pub unsafe fn LibVarDeAllocAll() {
     let mut v = libvarlist;
     while !v.is_null() {
         libvarlist = (*libvarlist).next;
@@ -78,8 +73,7 @@ pub unsafe extern "C" fn LibVarDeAllocAll() {
     libvarlist = null_mut();
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn LibVarGet(var_name: *mut c_char) -> *mut libvar_t {
+pub unsafe fn LibVarGet(var_name: *mut c_char) -> *mut libvar_t {
     let mut v = libvarlist;
     while !v.is_null() {
         if Q_stricmp((*v).name, var_name) == 0 {
@@ -90,8 +84,7 @@ pub unsafe extern "C" fn LibVarGet(var_name: *mut c_char) -> *mut libvar_t {
     null_mut()
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn LibVarGetString(var_name: *mut c_char) -> *mut c_char {
+pub unsafe fn LibVarGetString(var_name: *mut c_char) -> *mut c_char {
     let v = LibVarGet(var_name);
     if !v.is_null() {
         (*v).string
@@ -100,8 +93,7 @@ pub unsafe extern "C" fn LibVarGetString(var_name: *mut c_char) -> *mut c_char {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn LibVarGetValue(var_name: *mut c_char) -> f32 {
+pub unsafe fn LibVarGetValue(var_name: *mut c_char) -> f32 {
     let v = LibVarGet(var_name);
     if !v.is_null() {
         (*v).value
@@ -110,8 +102,7 @@ pub unsafe extern "C" fn LibVarGetValue(var_name: *mut c_char) -> f32 {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn LibVar(var_name: *mut c_char, value: *mut c_char) -> *mut libvar_t {
+pub unsafe fn LibVar(var_name: *mut c_char, value: *mut c_char) -> *mut libvar_t {
     let mut v = LibVarGet(var_name);
     if !v.is_null() {
         return v;
@@ -128,20 +119,17 @@ pub unsafe extern "C" fn LibVar(var_name: *mut c_char, value: *mut c_char) -> *m
     v
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn LibVarString(var_name: *mut c_char, value: *mut c_char) -> *mut c_char {
+pub unsafe fn LibVarString(var_name: *mut c_char, value: *mut c_char) -> *mut c_char {
     let v = LibVar(var_name, value);
     (*v).string
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn LibVarValue(var_name: *mut c_char, value: *mut c_char) -> f32 {
+pub unsafe fn LibVarValue(var_name: *mut c_char, value: *mut c_char) -> f32 {
     let v = LibVar(var_name, value);
     (*v).value
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn LibVarSet(var_name: *mut c_char, value: *mut c_char) {
+pub unsafe fn LibVarSet(var_name: *mut c_char, value: *mut c_char) {
     let mut v = LibVarGet(var_name);
     if !v.is_null() {
         FreeMemory((*v).string as _);

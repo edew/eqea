@@ -18,13 +18,11 @@ unsafe fn alloc<T>(n: c_int) -> *mut T {
     GetClearedMemory((n as i64 as u64).wrapping_mul(size_of::<T>() as u64) as _) as *mut T
 }
 
-#[no_mangle]
-pub extern "C" fn AAS_KeepEdge(_edge: *mut aas_edge_t) -> c_int {
+pub(crate) fn AAS_KeepEdge(_edge: *mut aas_edge_t) -> c_int {
     1
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_OptimizeEdge(optimized: *mut optimized_t, edgenum: c_int) -> c_int {
+pub(crate) unsafe fn AAS_OptimizeEdge(optimized: *mut optimized_t, edgenum: c_int) -> c_int {
     let optimized = &mut *optimized;
     let edge = &*aasworld.edges.offset(edgenum.wrapping_abs() as isize);
     if AAS_KeepEdge(edge as *const _ as *mut _) == 0 {
@@ -64,8 +62,7 @@ pub unsafe extern "C" fn AAS_OptimizeEdge(optimized: *mut optimized_t, edgenum: 
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_KeepFace(face: *mut aas_face_t) -> c_int {
+pub(crate) unsafe fn AAS_KeepFace(face: *mut aas_face_t) -> c_int {
     if (*face).faceflags & FACE_LADDER == 0 {
         0
     } else {
@@ -73,8 +70,7 @@ pub unsafe extern "C" fn AAS_KeepFace(face: *mut aas_face_t) -> c_int {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_OptimizeFace(optimized: *mut optimized_t, facenum: c_int) -> c_int {
+pub(crate) unsafe fn AAS_OptimizeFace(optimized: *mut optimized_t, facenum: c_int) -> c_int {
     let face = aasworld.faces.offset(facenum.wrapping_abs() as isize);
     if AAS_KeepFace(face) == 0 {
         return 0;
@@ -113,8 +109,7 @@ pub unsafe extern "C" fn AAS_OptimizeFace(optimized: *mut optimized_t, facenum: 
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_OptimizeArea(optimized: *mut optimized_t, areanum: c_int) {
+pub(crate) unsafe fn AAS_OptimizeArea(optimized: *mut optimized_t, areanum: c_int) {
     let area = aasworld.areas.offset(areanum as isize);
     let optarea = (*optimized).areas.offset(areanum as isize);
     *optarea = *area;
@@ -134,8 +129,7 @@ pub unsafe extern "C" fn AAS_OptimizeArea(optimized: *mut optimized_t, areanum: 
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_OptimizeAlloc(optimized: *mut optimized_t) {
+pub(crate) unsafe fn AAS_OptimizeAlloc(optimized: *mut optimized_t) {
     let o = &mut *optimized;
     o.vertexes = alloc::<aas_vertex_t>(aasworld.numvertexes);
     o.numvertexes = 0;
@@ -155,8 +149,7 @@ pub unsafe extern "C" fn AAS_OptimizeAlloc(optimized: *mut optimized_t) {
     o.faceoptimizeindex = alloc::<c_int>(aasworld.numfaces);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_OptimizeStore(optimized: *mut optimized_t) {
+pub(crate) unsafe fn AAS_OptimizeStore(optimized: *mut optimized_t) {
     let o = &mut *optimized;
     macro_rules! store {
         ($p:ident, $n:ident) => {
@@ -185,8 +178,7 @@ pub unsafe extern "C" fn AAS_OptimizeStore(optimized: *mut optimized_t) {
     FreeMemory(o.faceoptimizeindex as *mut c_void);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_Optimize() {
+pub(crate) unsafe fn AAS_Optimize() {
     let mut optimized: optimized_t = std::mem::zeroed();
 
     AAS_OptimizeAlloc(&mut optimized);

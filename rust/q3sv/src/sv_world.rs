@@ -28,8 +28,7 @@ use crate::types::*;
 /// Returns a headnode that can be used for testing or clipping to a given
 /// entity. If the entity is a bsp model, the headnode will be returned,
 /// otherwise a custom box tree will be constructed.
-#[no_mangle]
-pub unsafe extern "C" fn SV_ClipHandleForEntity(ent: *const sharedEntity_t) -> clipHandle_t {
+pub(crate) unsafe fn SV_ClipHandleForEntity(ent: *const sharedEntity_t) -> clipHandle_t {
     let ent = &*ent;
     if ent.r.bmodel != 0 {
         // explicit hulls in the BSP model
@@ -67,15 +66,12 @@ pub struct worldSector_t {
     pub entities: *mut svEntity_t,
 }
 
-pub const AREA_DEPTH: c_int = 4;
-pub const AREA_NODES: usize = 64;
+pub(crate) const AREA_DEPTH: c_int = 4;
+pub(crate) const AREA_NODES: usize = 64;
 
-#[no_mangle]
 pub static mut sv_worldSectors: [worldSector_t; AREA_NODES] = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static mut sv_numworldSectors: c_int = 0;
 
-#[no_mangle]
 pub unsafe extern "C" fn SV_SectorList_f() {
     for i in 0..AREA_NODES {
         let sec = addr_of_mut!(sv_worldSectors[i]);
@@ -91,8 +87,7 @@ pub unsafe extern "C" fn SV_SectorList_f() {
 }
 
 /// Builds a uniformly subdivided tree for the given world size
-#[no_mangle]
-pub unsafe extern "C" fn SV_CreateworldSector(depth: c_int, mins: *mut f32, maxs: *mut f32) -> *mut worldSector_t {
+pub(crate) unsafe fn SV_CreateworldSector(depth: c_int, mins: *mut f32, maxs: *mut f32) -> *mut worldSector_t {
     let anode = addr_of_mut!(sv_worldSectors).cast::<worldSector_t>().add(sv_numworldSectors as usize);
     sv_numworldSectors += 1;
 
@@ -127,8 +122,7 @@ pub unsafe extern "C" fn SV_CreateworldSector(depth: c_int, mins: *mut f32, maxs
     anode
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_ClearWorld() {
+pub unsafe fn SV_ClearWorld() {
     let mut mins = [0f32; 3];
     let mut maxs = [0f32; 3];
 
@@ -141,8 +135,7 @@ pub unsafe extern "C" fn SV_ClearWorld() {
     SV_CreateworldSector(0, mins.as_mut_ptr(), maxs.as_mut_ptr());
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_UnlinkEntity(gEnt: *mut sharedEntity_t) {
+pub unsafe fn SV_UnlinkEntity(gEnt: *mut sharedEntity_t) {
     let ent = SV_SvEntityForGentity(gEnt);
 
     (*gEnt).r.linked = 0;
@@ -172,8 +165,7 @@ pub unsafe extern "C" fn SV_UnlinkEntity(gEnt: *mut sharedEntity_t) {
 
 const MAX_TOTAL_ENT_LEAFS: usize = 128;
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_LinkEntity(gEnt: *mut sharedEntity_t) {
+pub unsafe fn SV_LinkEntity(gEnt: *mut sharedEntity_t) {
     let mut leafs = [0 as c_int; MAX_TOTAL_ENT_LEAFS];
     let mut lastLeaf: c_int = 0;
 
@@ -359,8 +351,7 @@ pub struct areaParms_t {
     pub maxcount: c_int,
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_AreaEntities_r(node: *mut worldSector_t, ap: *mut areaParms_t) {
+pub(crate) unsafe fn SV_AreaEntities_r(node: *mut worldSector_t, ap: *mut areaParms_t) {
     let ap = &mut *ap;
     let amins = &*(ap.mins as *const [f32; 3]);
     let amaxs = &*(ap.maxs as *const [f32; 3]);
@@ -406,8 +397,7 @@ pub unsafe extern "C" fn SV_AreaEntities_r(node: *mut worldSector_t, ap: *mut ar
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_AreaEntities(
+pub unsafe fn SV_AreaEntities(
     mins: *const f32,
     maxs: *const f32,
     entityList: *mut c_int,
@@ -438,8 +428,7 @@ pub struct moveclip_t {
     pub capsule: c_int,
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_ClipToEntity(
+pub(crate) unsafe fn SV_ClipToEntity(
     trace: *mut trace_t,
     start: *const f32,
     mins: *const f32,
@@ -488,8 +477,7 @@ pub unsafe extern "C" fn SV_ClipToEntity(
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_ClipMoveToEntities(clip: *mut moveclip_t) {
+pub(crate) unsafe fn SV_ClipMoveToEntities(clip: *mut moveclip_t) {
     let clip = &mut *clip;
     let mut touchlist = [0 as c_int; MAX_GENTITIES as usize];
     let mut trace: trace_t = std::mem::zeroed();
@@ -585,8 +573,7 @@ pub unsafe extern "C" fn SV_ClipMoveToEntities(clip: *mut moveclip_t) {
 /// Moves the given mins/maxs volume through the world from start to end.
 /// passEntityNum and entities owned by passEntityNum are explicitly not
 /// checked.
-#[no_mangle]
-pub unsafe extern "C" fn SV_Trace(
+pub unsafe fn SV_Trace(
     results: *mut trace_t,
     start: *const f32,
     mut mins: *mut f32,
@@ -646,8 +633,7 @@ pub unsafe extern "C" fn SV_Trace(
     *results = clip.trace;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_PointContents(p: *const f32, passEntityNum: c_int) -> c_int {
+pub unsafe fn SV_PointContents(p: *const f32, passEntityNum: c_int) -> c_int {
     let mut touch = [0 as c_int; MAX_GENTITIES as usize];
 
     // get base contents from world

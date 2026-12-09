@@ -129,8 +129,7 @@ static mut projectileinfo_struct: structdef_t = structdef_t {
 static mut botweaponstates: [*mut bot_weaponstate_t; MAX_CLIENTS + 1] = [null_mut(); MAX_CLIENTS + 1];
 static mut weaponconfig: *mut weaponconfig_t = null_mut();
 
-#[no_mangle]
-pub unsafe extern "C" fn BotValidWeaponNumber(weaponnum: c_int) -> c_int {
+pub(crate) unsafe fn BotValidWeaponNumber(weaponnum: c_int) -> c_int {
     // no config: the C reads through NULL (module doc)
     if weaponconfig.is_null() || weaponnum <= 0 || weaponnum > (*weaponconfig).numweapons {
         bprint!(PRT_ERROR, "weapon number out of range\n");
@@ -139,8 +138,7 @@ pub unsafe extern "C" fn BotValidWeaponNumber(weaponnum: c_int) -> c_int {
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotWeaponStateFromHandle(handle: c_int) -> *mut bot_weaponstate_t {
+pub(crate) unsafe fn BotWeaponStateFromHandle(handle: c_int) -> *mut bot_weaponstate_t {
     if handle <= 0 || handle > MAX_CLIENTS as c_int {
         bprint!(PRT_FATAL, "move state handle %d out of range\n", handle);
         return null_mut();
@@ -152,8 +150,7 @@ pub unsafe extern "C" fn BotWeaponStateFromHandle(handle: c_int) -> *mut bot_wea
     botweaponstates[handle as usize]
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn LoadWeaponConfig(filename: *mut c_char) -> *mut weaponconfig_t {
+pub(crate) unsafe fn LoadWeaponConfig(filename: *mut c_char) -> *mut weaponconfig_t {
     let mut token: token_t = std::mem::zeroed();
     let mut path = [0 as c_char; MAX_PATH as usize];
     let mut weaponinfo: weaponinfo_t = std::mem::zeroed();
@@ -271,8 +268,7 @@ pub unsafe extern "C" fn LoadWeaponConfig(filename: *mut c_char) -> *mut weaponc
     wc
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn WeaponWeightIndex(wwc: *mut weightconfig_t, wc: *mut weaponconfig_t) -> *mut c_int {
+pub(crate) unsafe fn WeaponWeightIndex(wwc: *mut weightconfig_t, wc: *mut weaponconfig_t) -> *mut c_int {
     //initialize item weight index
     let index = GetClearedMemory((size_of::<c_int>() as u64).wrapping_mul((*wc).numweapons as i64 as u64) as _) as *mut c_int;
 
@@ -282,8 +278,7 @@ pub unsafe extern "C" fn WeaponWeightIndex(wwc: *mut weightconfig_t, wc: *mut we
     index
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotFreeWeaponWeights(weaponstate: c_int) {
+pub(crate) unsafe fn BotFreeWeaponWeights(weaponstate: c_int) {
     let ws = BotWeaponStateFromHandle(weaponstate);
     if ws.is_null() {
         return;
@@ -298,8 +293,7 @@ pub unsafe extern "C" fn BotFreeWeaponWeights(weaponstate: c_int) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotLoadWeaponWeights(weaponstate: c_int, filename: *mut c_char) -> c_int {
+pub(crate) unsafe extern "C" fn BotLoadWeaponWeights(weaponstate: c_int, filename: *mut c_char) -> c_int {
     let ws = BotWeaponStateFromHandle(weaponstate);
     if ws.is_null() {
         return BLERR_CANNOTLOADWEAPONWEIGHTS;
@@ -318,8 +312,7 @@ pub unsafe extern "C" fn BotLoadWeaponWeights(weaponstate: c_int, filename: *mut
     BLERR_NOERROR
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotGetWeaponInfo(weaponstate: c_int, weapon: c_int, weaponinfo: *mut weaponinfo_t) {
+pub(crate) unsafe extern "C" fn BotGetWeaponInfo(weaponstate: c_int, weapon: c_int, weaponinfo: *mut weaponinfo_t) {
     if BotValidWeaponNumber(weapon) == 0 {
         return;
     }
@@ -333,8 +326,7 @@ pub unsafe extern "C" fn BotGetWeaponInfo(weaponstate: c_int, weapon: c_int, wea
     std::ptr::copy((*weaponconfig).weaponinfo.offset(weapon as isize), weaponinfo, 1);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotChooseBestFightWeapon(weaponstate: c_int, inventory: *mut c_int) -> c_int {
+pub(crate) unsafe extern "C" fn BotChooseBestFightWeapon(weaponstate: c_int, inventory: *mut c_int) -> c_int {
     let ws = BotWeaponStateFromHandle(weaponstate);
     if ws.is_null() {
         return 0;
@@ -368,8 +360,7 @@ pub unsafe extern "C" fn BotChooseBestFightWeapon(weaponstate: c_int, inventory:
     bestweapon
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotResetWeaponState(weaponstate: c_int) {
+pub(crate) unsafe extern "C" fn BotResetWeaponState(weaponstate: c_int) {
     let ws = BotWeaponStateFromHandle(weaponstate);
     if ws.is_null() {
         return;
@@ -382,8 +373,7 @@ pub unsafe extern "C" fn BotResetWeaponState(weaponstate: c_int) {
     (*ws).weaponweightindex = weaponweightindex;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotAllocWeaponState() -> c_int {
+pub(crate) unsafe extern "C" fn BotAllocWeaponState() -> c_int {
     for i in 1..=MAX_CLIENTS {
         if botweaponstates[i].is_null() {
             botweaponstates[i] = GetClearedMemory(size_of::<bot_weaponstate_t>() as _) as *mut bot_weaponstate_t;
@@ -393,8 +383,7 @@ pub unsafe extern "C" fn BotAllocWeaponState() -> c_int {
     0
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotFreeWeaponState(handle: c_int) {
+pub(crate) unsafe extern "C" fn BotFreeWeaponState(handle: c_int) {
     if handle <= 0 || handle > MAX_CLIENTS as c_int {
         bprint!(PRT_FATAL, "move state handle %d out of range\n", handle);
         return;
@@ -408,8 +397,7 @@ pub unsafe extern "C" fn BotFreeWeaponState(handle: c_int) {
     botweaponstates[handle as usize] = null_mut();
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotSetupWeaponAI() -> c_int {
+pub(crate) unsafe fn BotSetupWeaponAI() -> c_int {
     let file = LibVarString(cs!("weaponconfig"), cs!("weapons.c"));
     weaponconfig = LoadWeaponConfig(file);
     if weaponconfig.is_null() {
@@ -420,8 +408,7 @@ pub unsafe extern "C" fn BotSetupWeaponAI() -> c_int {
     BLERR_NOERROR
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotShutdownWeaponAI() {
+pub(crate) unsafe fn BotShutdownWeaponAI() {
     if !weaponconfig.is_null() {
         FreeMemory(weaponconfig as _);
     }

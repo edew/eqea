@@ -18,7 +18,7 @@ use std::ffi::{c_char, c_int};
 use std::ptr::{addr_of_mut, null_mut};
 
 use q3shared::c;
-use q3shared::libc::{sscanf, strcmp, strcpy, strlen, strncmp, strstr};
+use q3shared::libc::{strcmp, strcpy, strlen, strncmp, strstr};
 use q3shared::q_shared::{Info_SetValueForKey, Info_ValueForKey, Q_stricmp, Q_strcat, Q_strncmp, Q_strncpyz, ShortSwap};
 use qcommon::cmd::{Cbuf_AddText, Cmd_Argv, Cmd_Cmd, Cmd_ExecuteString, Cmd_TokenizeString};
 use qcommon::common::{
@@ -41,64 +41,36 @@ use crate::sv_net_chan::SV_Netchan_Process;
 use crate::sv_snapshot::SV_SendClientMessages;
 use crate::types::*;
 
-#[no_mangle]
 pub static mut svs: serverStatic_t = unsafe { std::mem::zeroed() }; // persistant server info
-#[no_mangle]
 pub static mut sv: server_t = unsafe { std::mem::zeroed() }; // local server
-#[no_mangle]
 pub static mut gvm: *mut vm_t = null_mut(); // game virtual machine // bk001212 init
 
-#[no_mangle]
-pub static mut sv_fps: *mut cvar_t = null_mut(); // time rate for running non-clients
-#[no_mangle]
-pub static mut sv_timeout: *mut cvar_t = null_mut(); // seconds without any message
-#[no_mangle]
-pub static mut sv_zombietime: *mut cvar_t = null_mut(); // seconds to sink messages after disconnect
-#[no_mangle]
-pub static mut sv_rconPassword: *mut cvar_t = null_mut(); // password for remote server commands
-#[no_mangle]
-pub static mut sv_privatePassword: *mut cvar_t = null_mut(); // password for the privateClient slots
-#[no_mangle]
-pub static mut sv_allowDownload: *mut cvar_t = null_mut();
-#[no_mangle]
+pub(crate) static mut sv_fps: *mut cvar_t = null_mut(); // time rate for running non-clients
+pub(crate) static mut sv_timeout: *mut cvar_t = null_mut(); // seconds without any message
+pub(crate) static mut sv_zombietime: *mut cvar_t = null_mut(); // seconds to sink messages after disconnect
+pub(crate) static mut sv_rconPassword: *mut cvar_t = null_mut(); // password for remote server commands
+pub(crate) static mut sv_privatePassword: *mut cvar_t = null_mut(); // password for the privateClient slots
+pub(crate) static mut sv_allowDownload: *mut cvar_t = null_mut();
 pub static mut sv_maxclients: *mut cvar_t = null_mut();
 
-#[no_mangle]
-pub static mut sv_privateClients: *mut cvar_t = null_mut(); // number of clients reserved for password
-#[no_mangle]
-pub static mut sv_hostname: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut sv_master: [*mut cvar_t; MAX_MASTER_SERVERS as usize] = [null_mut(); MAX_MASTER_SERVERS as usize]; // master server ip address
-#[no_mangle]
-pub static mut sv_reconnectlimit: *mut cvar_t = null_mut(); // minimum seconds between connect messages
-#[no_mangle]
-pub static mut sv_showloss: *mut cvar_t = null_mut(); // report when usercmds are lost
-#[no_mangle]
-pub static mut sv_padPackets: *mut cvar_t = null_mut(); // add nop bytes to messages
-#[no_mangle]
-pub static mut sv_killserver: *mut cvar_t = null_mut(); // menu system can set to 1 to shut server down
-#[no_mangle]
-pub static mut sv_mapname: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut sv_mapChecksum: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut sv_serverid: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut sv_maxRate: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut sv_minPing: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut sv_maxPing: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut sv_gametype: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut sv_pure: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut sv_floodProtect: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut sv_lanForceRate: *mut cvar_t = null_mut(); // dedicated 1 (LAN) server forces local client rates to 99999 (bug #491)
-#[no_mangle]
-pub static mut sv_strictAuth: *mut cvar_t = null_mut();
+pub(crate) static mut sv_privateClients: *mut cvar_t = null_mut(); // number of clients reserved for password
+pub(crate) static mut sv_hostname: *mut cvar_t = null_mut();
+pub(crate) static mut sv_master: [*mut cvar_t; MAX_MASTER_SERVERS as usize] = [null_mut(); MAX_MASTER_SERVERS as usize]; // master server ip address
+pub(crate) static mut sv_reconnectlimit: *mut cvar_t = null_mut(); // minimum seconds between connect messages
+pub(crate) static mut sv_showloss: *mut cvar_t = null_mut(); // report when usercmds are lost
+pub(crate) static mut sv_padPackets: *mut cvar_t = null_mut(); // add nop bytes to messages
+pub(crate) static mut sv_killserver: *mut cvar_t = null_mut(); // menu system can set to 1 to shut server down
+pub(crate) static mut sv_mapname: *mut cvar_t = null_mut();
+pub(crate) static mut sv_mapChecksum: *mut cvar_t = null_mut();
+pub(crate) static mut sv_serverid: *mut cvar_t = null_mut();
+pub(crate) static mut sv_maxRate: *mut cvar_t = null_mut();
+pub(crate) static mut sv_minPing: *mut cvar_t = null_mut();
+pub(crate) static mut sv_maxPing: *mut cvar_t = null_mut();
+pub(crate) static mut sv_gametype: *mut cvar_t = null_mut();
+pub(crate) static mut sv_pure: *mut cvar_t = null_mut();
+pub(crate) static mut sv_floodProtect: *mut cvar_t = null_mut();
+pub(crate) static mut sv_lanForceRate: *mut cvar_t = null_mut(); // dedicated 1 (LAN) server forces local client rates to 99999 (bug #491)
+pub(crate) static mut sv_strictAuth: *mut cvar_t = null_mut();
 
 /*
 =============================================================================
@@ -111,8 +83,7 @@ EVENT MESSAGES
 static mut expand_string: [c_char; 1024] = [0; 1024];
 
 /// Converts newlines to "\n" so a line prints nicer
-#[no_mangle]
-pub unsafe extern "C" fn SV_ExpandNewlines(mut in_: *mut c_char) -> *mut c_char {
+pub unsafe fn SV_ExpandNewlines(mut in_: *mut c_char) -> *mut c_char {
     let string = addr_of_mut!(expand_string) as *mut c_char;
     let mut l: usize = 0;
     while *in_ != 0 && l < 1024 - 3 {
@@ -132,34 +103,9 @@ pub unsafe extern "C" fn SV_ExpandNewlines(mut in_: *mut c_char) -> *mut c_char 
     string
 }
 
-/// This is ugly
-#[no_mangle]
-pub unsafe extern "C" fn SV_ReplacePendingServerCommands(client: *mut client_t, cmd: *const c_char) -> c_int {
-    let client = &mut *client;
-    let mut csnum1: c_int = 0;
-    let mut csnum2: c_int = 0;
-
-    let mut i = client.reliableSent.wrapping_add(1);
-    while i <= client.reliableSequence {
-        let index = (i & (MAX_RELIABLE_COMMANDS - 1)) as usize;
-        //
-        if Q_strncmp(cmd, client.reliableCommands[index].as_ptr(), 2 /* strlen("cs") */) == 0 {
-            sscanf(cmd, c!("cs %i"), &mut csnum1 as *mut c_int);
-            sscanf(client.reliableCommands[index].as_ptr(), c!("cs %i"), &mut csnum2 as *mut c_int);
-            if csnum1 == csnum2 {
-                Q_strncpyz(client.reliableCommands[index].as_mut_ptr(), cmd, MAX_STRING_CHARS);
-                return 1;
-            }
-        }
-        i = i.wrapping_add(1);
-    }
-    0
-}
-
 /// The given command will be transmitted to the client, and is guaranteed to
 /// not have future snapshot_t executed before it is executed
-#[no_mangle]
-pub unsafe extern "C" fn SV_AddServerCommand(client: *mut client_t, cmd: *const c_char) {
+pub(crate) unsafe fn SV_AddServerCommand(client: *mut client_t, cmd: *const c_char) {
     // this is very ugly but it's also a waste to for instance send multiple config string updates
     // for the same config string index in one snapshot
     //	if ( SV_ReplacePendingServerCommands( client, cmd ) ) {
@@ -196,7 +142,7 @@ pub unsafe extern "C" fn SV_AddServerCommand(client: *mut client_t, cmd: *const 
 ///
 /// This is the C's function after its `vsnprintf`: `SV_SendServerCommand!`
 /// (lib.rs) formats the command and calls it.
-pub unsafe fn sv_send_server_command(cl: *mut client_t, message: *mut c_char) {
+pub(crate) unsafe fn sv_send_server_command(cl: *mut client_t, message: *mut c_char) {
     if !cl.is_null() {
         SV_AddServerCommand(cl, message);
         return;
@@ -225,19 +171,18 @@ MASTER SERVER FUNCTIONS
 ==============================================================================
 */
 
-pub const HEARTBEAT_MSEC: c_int = 300 * 1000;
-pub const HEARTBEAT_GAME: *const c_char = c!("QuakeArena-1");
+pub(crate) const HEARTBEAT_MSEC: c_int = 300 * 1000;
+pub(crate) const HEARTBEAT_GAME: *const c_char = c!("QuakeArena-1");
 
 /// SV_MasterHeartbeat's `static netadr_t adr[MAX_MASTER_SERVERS]`.
-pub static mut SV_MasterHeartbeat_adr: [netadr_t; MAX_MASTER_SERVERS as usize] = unsafe { std::mem::zeroed() };
+pub(crate) static mut SV_MasterHeartbeat_adr: [netadr_t; MAX_MASTER_SERVERS as usize] = unsafe { std::mem::zeroed() };
 
 /// Send a message to the masters every few minutes to
 /// let it know we are alive, and log information.
 /// We will also have a heartbeat sent when a server
 /// changes from empty to non-empty, and full to non-full,
 /// but not on every player enter or exit.
-#[no_mangle]
-pub unsafe extern "C" fn SV_MasterHeartbeat() {
+pub(crate) unsafe fn SV_MasterHeartbeat() {
     let adr = addr_of_mut!(SV_MasterHeartbeat_adr) as *mut netadr_t;
 
     // "dedicated 1" is for lan play, "dedicated 2" is for inet public play
@@ -296,8 +241,7 @@ pub unsafe extern "C" fn SV_MasterHeartbeat() {
 }
 
 /// Informs all masters that this server is going down
-#[no_mangle]
-pub unsafe extern "C" fn SV_MasterShutdown() {
+pub(crate) unsafe fn SV_MasterShutdown() {
     // send a hearbeat right now
     svs.nextHeartbeatTime = -9999;
     SV_MasterHeartbeat();
@@ -321,8 +265,7 @@ CONNECTIONLESS COMMANDS
 /// Responds with all the info that qplug or qspy can see about the server
 /// and all connected players.  Used for getting detailed information after
 /// the simple info query.
-#[no_mangle]
-pub unsafe extern "C" fn SVC_Status(from: netadr_t) {
+pub(crate) unsafe fn SVC_Status(from: netadr_t) {
     let mut player = [0 as c_char; 1024];
     let mut status = [0 as c_char; MAX_MSGLEN as usize];
     let mut infostring = [0 as c_char; MAX_INFO_STRING as usize];
@@ -380,8 +323,7 @@ pub unsafe extern "C" fn SVC_Status(from: netadr_t) {
 
 /// Responds with a short info message that should be enough to determine
 /// if a user is interested in a server to do a full status
-#[no_mangle]
-pub unsafe extern "C" fn SVC_Info(from: netadr_t) {
+pub(crate) unsafe fn SVC_Info(from: netadr_t) {
     let mut infostring = [0 as c_char; MAX_INFO_STRING as usize];
 
     // ignore if we are in single player
@@ -434,17 +376,16 @@ pub unsafe extern "C" fn SVC_Info(from: netadr_t) {
     NET_OutOfBandPrint(NS_SERVER, from, c!("infoResponse\n%s"), s);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_FlushRedirect(outputbuf: *mut c_char) {
+pub(crate) unsafe extern "C" fn SV_FlushRedirect(outputbuf: *mut c_char) {
     NET_OutOfBandPrint(NS_SERVER, svs.redirectAddress, c!("print\n%s"), outputbuf);
 }
 
 /// SVC_RemoteCommand's `static unsigned int lasttime`.
-pub static mut SVC_RemoteCommand_lasttime: u32 = 0;
+pub(crate) static mut SVC_RemoteCommand_lasttime: u32 = 0;
 
 // TTimo - scaled down to accumulate, but not overflow anything network wise, print wise etc.
 // (OOB messages are the bottleneck here)
-pub const SV_OUTPUTBUF_LENGTH: usize = 1024 - 16;
+pub(crate) const SV_OUTPUTBUF_LENGTH: usize = 1024 - 16;
 
 /// The redirect buffer: a local in the C, live only for the call.
 static mut sv_outputbuf: [c_char; SV_OUTPUTBUF_LENGTH] = [0; SV_OUTPUTBUF_LENGTH];
@@ -452,8 +393,7 @@ static mut sv_outputbuf: [c_char; SV_OUTPUTBUF_LENGTH] = [0; SV_OUTPUTBUF_LENGTH
 /// An rcon packet arrived from the network.
 /// Shift down the remaining args
 /// Redirect all printfs
-#[no_mangle]
-pub unsafe extern "C" fn SVC_RemoteCommand(from: netadr_t, _msg: *mut msg_t) {
+pub(crate) unsafe fn SVC_RemoteCommand(from: netadr_t, _msg: *mut msg_t) {
     let valid: bool;
     let mut remaining = [0 as c_char; 1024];
 
@@ -512,8 +452,7 @@ pub unsafe extern "C" fn SVC_RemoteCommand(from: netadr_t, _msg: *mut msg_t) {
 /// characters to distinguish it from a game channel.
 /// Clients that are in the game can still send
 /// connectionless packets.
-#[no_mangle]
-pub unsafe extern "C" fn SV_ConnectionlessPacket(from: netadr_t, msg: *mut msg_t) {
+pub(crate) unsafe fn SV_ConnectionlessPacket(from: netadr_t, msg: *mut msg_t) {
     MSG_BeginReadingOOB(msg);
     MSG_ReadLong(msg); // skip the -1 marker
 
@@ -608,8 +547,7 @@ pub unsafe extern "C" fn SV_PacketEvent(from: netadr_t, msg: *mut msg_t) {
 }
 
 /// Updates the cl->ping variables
-#[no_mangle]
-pub unsafe extern "C" fn SV_CalcPings() {
+pub(crate) unsafe fn SV_CalcPings() {
     for i in 0..(*sv_maxclients).integer {
         let cl = &mut *svs.clients.offset(i as isize);
         if cl.state != CS_ACTIVE {
@@ -657,8 +595,7 @@ pub unsafe extern "C" fn SV_CalcPings() {
 /// When a client is normally dropped, the client_t goes into a zombie state
 /// for a few seconds to make sure any final reliable message gets resent
 /// if necessary
-#[no_mangle]
-pub unsafe extern "C" fn SV_CheckTimeouts() {
+pub(crate) unsafe fn SV_CheckTimeouts() {
     let droppoint = svs.time.wrapping_sub(1000i32.wrapping_mul((*sv_timeout).integer));
     let zombiepoint = svs.time.wrapping_sub(1000i32.wrapping_mul((*sv_zombietime).integer));
 
@@ -691,8 +628,7 @@ pub unsafe extern "C" fn SV_CheckTimeouts() {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_CheckPaused() -> c_int {
+pub(crate) unsafe fn SV_CheckPaused() -> c_int {
     if (*cl_paused).integer == 0 {
         return 0;
     }

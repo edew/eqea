@@ -46,12 +46,10 @@ const MAX_PATH: usize = MAX_QPATH;
 const MAX_TOKEN_U: usize = MAX_TOKEN as usize;
 const PATHSEPERATOR_CHAR: c_char = b'/' as c_char;
 
-#[no_mangle]
-pub static mut numtokens: c_int = 0;
+pub(crate) static mut numtokens: c_int = 0;
 
 /// list with global defines added to every source loaded
-#[no_mangle]
-pub static mut globaldefines: *mut define_t = null_mut();
+pub(crate) static mut globaldefines: *mut define_t = null_mut();
 
 extern "C" {
     fn time(t: *mut c_long) -> c_long;
@@ -94,8 +92,7 @@ unsafe fn strcat_bounded(dest: *mut c_char, src: *const c_char, size: usize) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_PushIndent(source: *mut source_t, type_: c_int, skip: c_int) {
+pub(crate) unsafe fn PC_PushIndent(source: *mut source_t, type_: c_int, skip: c_int) {
     let indent = GetMemory(size_of::<indent_t>() as c_ulong) as *mut indent_t;
     (*indent).type_ = type_;
     (*indent).script = (*source).scriptstack;
@@ -105,8 +102,7 @@ pub unsafe extern "C" fn PC_PushIndent(source: *mut source_t, type_: c_int, skip
     (*source).indentstack = indent;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_PopIndent(source: *mut source_t, type_: *mut c_int, skip: *mut c_int) {
+pub(crate) unsafe fn PC_PopIndent(source: *mut source_t, type_: *mut c_int, skip: *mut c_int) {
     *type_ = 0;
     *skip = 0;
 
@@ -125,8 +121,7 @@ pub unsafe extern "C" fn PC_PopIndent(source: *mut source_t, type_: *mut c_int, 
     FreeMemory(indent as _);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_PushScript(source: *mut source_t, script: *mut script_t) {
+pub(crate) unsafe fn PC_PushScript(source: *mut source_t, script: *mut script_t) {
     let mut s = (*source).scriptstack;
     while !s.is_null() {
         if Q_stricmp((*s).filename.as_ptr(), (*script).filename.as_ptr()) == 0 {
@@ -140,11 +135,9 @@ pub unsafe extern "C" fn PC_PushScript(source: *mut source_t, script: *mut scrip
     (*source).scriptstack = script;
 }
 
-#[no_mangle]
-pub extern "C" fn PC_InitTokenHeap() {}
+pub(crate) fn PC_InitTokenHeap() {}
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_CopyToken(token: *mut token_t) -> *mut token_t {
+pub(crate) unsafe fn PC_CopyToken(token: *mut token_t) -> *mut token_t {
     let t = GetMemory(size_of::<token_t>() as c_ulong) as *mut token_t;
     if t.is_null() {
         crate::shared::com_error(ERR_FATAL, c"out of token space\n".as_ptr());
@@ -155,14 +148,12 @@ pub unsafe extern "C" fn PC_CopyToken(token: *mut token_t) -> *mut token_t {
     t
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_FreeToken(token: *mut token_t) {
+pub(crate) unsafe fn PC_FreeToken(token: *mut token_t) {
     FreeMemory(token as _);
     numtokens = numtokens.wrapping_sub(1);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_ReadSourceToken(source: *mut source_t, token: *mut token_t) -> c_int {
+pub(crate) unsafe fn PC_ReadSourceToken(source: *mut source_t, token: *mut token_t) -> c_int {
     let mut type_: c_int = 0;
     let mut skip: c_int = 0;
 
@@ -198,16 +189,14 @@ pub unsafe extern "C" fn PC_ReadSourceToken(source: *mut source_t, token: *mut t
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_UnreadSourceToken(source: *mut source_t, token: *mut token_t) -> c_int {
+pub(crate) unsafe fn PC_UnreadSourceToken(source: *mut source_t, token: *mut token_t) -> c_int {
     let t = PC_CopyToken(token);
     (*t).next = (*source).tokens;
     (*source).tokens = t;
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_ReadDefineParms(
+pub(crate) unsafe fn PC_ReadDefineParms(
     source: *mut source_t,
     define: *mut define_t,
     parms: *mut *mut token_t,
@@ -290,8 +279,7 @@ pub unsafe extern "C" fn PC_ReadDefineParms(
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_StringizeTokens(tokens: *mut token_t, token: *mut token_t) -> c_int {
+pub(crate) unsafe fn PC_StringizeTokens(tokens: *mut token_t, token: *mut token_t) -> c_int {
     (*token).type_ = TT_STRING;
     (*token).whitespace_p = null_mut();
     (*token).endwhitespace_p = null_mut();
@@ -307,8 +295,7 @@ pub unsafe extern "C" fn PC_StringizeTokens(tokens: *mut token_t, token: *mut to
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_MergeTokens(t1: *mut token_t, t2: *mut token_t) -> c_int {
+pub(crate) unsafe fn PC_MergeTokens(t1: *mut token_t, t2: *mut token_t) -> c_int {
     //merging of a name with a name or number
     if (*t1).type_ == TT_NAME && ((*t2).type_ == TT_NAME || (*t2).type_ == TT_NUMBER) {
         strcat_bounded((*t1).string.as_mut_ptr(), (*t2).string.as_ptr(), MAX_TOKEN_U);
@@ -327,8 +314,7 @@ pub unsafe extern "C" fn PC_MergeTokens(t1: *mut token_t, t2: *mut token_t) -> c
     qfalse
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_NameHash(name: *mut c_char) -> c_int {
+pub(crate) unsafe fn PC_NameHash(name: *mut c_char) -> c_int {
     let mut hash: c_int = 0;
     let mut i: c_int = 0;
     while *name.add(i as usize) != 0 {
@@ -338,15 +324,13 @@ pub unsafe extern "C" fn PC_NameHash(name: *mut c_char) -> c_int {
     (hash ^ (hash >> 10) ^ (hash >> 20)) & (DEFINEHASHSIZE as c_int - 1)
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_AddDefineToHash(define: *mut define_t, definehash: *mut *mut define_t) {
+pub(crate) unsafe fn PC_AddDefineToHash(define: *mut define_t, definehash: *mut *mut define_t) {
     let hash = PC_NameHash((*define).name) as usize;
     (*define).hashnext = *definehash.add(hash);
     *definehash.add(hash) = define;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_FindHashedDefine(definehash: *mut *mut define_t, name: *mut c_char) -> *mut define_t {
+pub(crate) unsafe fn PC_FindHashedDefine(definehash: *mut *mut define_t, name: *mut c_char) -> *mut define_t {
     let hash = PC_NameHash(name) as usize;
     let mut d = *definehash.add(hash);
     while !d.is_null() {
@@ -359,8 +343,7 @@ pub unsafe extern "C" fn PC_FindHashedDefine(definehash: *mut *mut define_t, nam
 }
 
 /// if no parm found with the given name -1 is returned
-#[no_mangle]
-pub unsafe extern "C" fn PC_FindDefineParm(define: *mut define_t, name: *mut c_char) -> c_int {
+pub(crate) unsafe fn PC_FindDefineParm(define: *mut define_t, name: *mut c_char) -> c_int {
     let mut i = 0;
     let mut p = (*define).parms;
     while !p.is_null() {
@@ -373,8 +356,7 @@ pub unsafe extern "C" fn PC_FindDefineParm(define: *mut define_t, name: *mut c_c
     -1
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_FreeDefine(define: *mut define_t) {
+pub(crate) unsafe fn PC_FreeDefine(define: *mut define_t) {
     //free the define parameters
     let mut t = (*define).parms;
     while !t.is_null() {
@@ -403,8 +385,7 @@ unsafe fn alloc_define(name: *const c_char) -> *mut define_t {
     define
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_ExpandBuiltinDefine(
+pub(crate) unsafe fn PC_ExpandBuiltinDefine(
     source: *mut source_t,
     deftoken: *mut token_t,
     define: *mut define_t,
@@ -461,8 +442,7 @@ pub unsafe extern "C" fn PC_ExpandBuiltinDefine(
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_ExpandDefine(
+pub(crate) unsafe fn PC_ExpandDefine(
     source: *mut source_t,
     deftoken: *mut token_t,
     define: *mut define_t,
@@ -589,8 +569,7 @@ pub unsafe extern "C" fn PC_ExpandDefine(
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_ExpandDefineIntoSource(source: *mut source_t, deftoken: *mut token_t, define: *mut define_t) -> c_int {
+pub(crate) unsafe fn PC_ExpandDefineIntoSource(source: *mut source_t, deftoken: *mut token_t, define: *mut define_t) -> c_int {
     let mut firsttoken: *mut token_t = null_mut();
     let mut lasttoken: *mut token_t = null_mut();
 
@@ -605,8 +584,7 @@ pub unsafe extern "C" fn PC_ExpandDefineIntoSource(source: *mut source_t, deftok
     qfalse
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_ConvertPath(path: *mut c_char) {
+pub(crate) unsafe fn PC_ConvertPath(path: *mut c_char) {
     //remove double path seperators
     let mut ptr = path;
     while *ptr != 0 {
@@ -626,8 +604,7 @@ pub unsafe extern "C" fn PC_ConvertPath(path: *mut c_char) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_Directive_include(source: *mut source_t) -> c_int {
+pub(crate) unsafe extern "C" fn PC_Directive_include(source: *mut source_t) -> c_int {
     let mut token: token_t = zeroed();
     let mut path = [0 as c_char; MAX_PATH];
     let script;
@@ -688,8 +665,7 @@ pub unsafe extern "C" fn PC_Directive_include(source: *mut source_t) -> c_int {
 
 /// reads a token from the current line, continues reading on the next
 /// line only if a backslash '\' is encountered.
-#[no_mangle]
-pub unsafe extern "C" fn PC_ReadLine(source: *mut source_t, token: *mut token_t) -> c_int {
+pub(crate) unsafe fn PC_ReadLine(source: *mut source_t, token: *mut token_t) -> c_int {
     let mut crossline = 0;
     loop {
         if PC_ReadSourceToken(source, token) == 0 {
@@ -707,20 +683,17 @@ pub unsafe extern "C" fn PC_ReadLine(source: *mut source_t, token: *mut token_t)
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_WhiteSpaceBeforeToken(token: *mut token_t) -> c_int {
+pub(crate) unsafe fn PC_WhiteSpaceBeforeToken(token: *mut token_t) -> c_int {
     ((*token).endwhitespace_p.offset_from((*token).whitespace_p) > 0) as c_int
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_ClearTokenWhiteSpace(token: *mut token_t) {
+pub(crate) unsafe fn PC_ClearTokenWhiteSpace(token: *mut token_t) {
     (*token).whitespace_p = null_mut();
     (*token).endwhitespace_p = null_mut();
     (*token).linescrossed = 0;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_Directive_undef(source: *mut source_t) -> c_int {
+pub(crate) unsafe extern "C" fn PC_Directive_undef(source: *mut source_t) -> c_int {
     let mut token: token_t = zeroed();
 
     if (*source).skip > 0 {
@@ -758,8 +731,7 @@ pub unsafe extern "C" fn PC_Directive_undef(source: *mut source_t) -> c_int {
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_Directive_define(source: *mut source_t) -> c_int {
+pub(crate) unsafe extern "C" fn PC_Directive_define(source: *mut source_t) -> c_int {
     let mut token: token_t = zeroed();
 
     if (*source).skip > 0 {
@@ -877,8 +849,7 @@ pub unsafe extern "C" fn PC_Directive_define(source: *mut source_t) -> c_int {
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_DefineFromString(string: *mut c_char) -> *mut define_t {
+pub(crate) unsafe fn PC_DefineFromString(string: *mut c_char) -> *mut define_t {
     let mut src: source_t = zeroed();
 
     PC_InitTokenHeap();
@@ -918,7 +889,6 @@ pub unsafe extern "C" fn PC_DefineFromString(string: *mut c_char) -> *mut define
 }
 
 /// add a globals define that will be added to all opened sources
-#[no_mangle]
 pub unsafe extern "C" fn PC_AddGlobalDefine(string: *mut c_char) -> c_int {
     let define = PC_DefineFromString(string);
     if define.is_null() {
@@ -930,8 +900,7 @@ pub unsafe extern "C" fn PC_AddGlobalDefine(string: *mut c_char) -> c_int {
 }
 
 /// remove all globals defines
-#[no_mangle]
-pub unsafe extern "C" fn PC_RemoveAllGlobalDefines() {
+pub unsafe fn PC_RemoveAllGlobalDefines() {
     let mut define = globaldefines;
     while !define.is_null() {
         globaldefines = (*globaldefines).next;
@@ -940,8 +909,7 @@ pub unsafe extern "C" fn PC_RemoveAllGlobalDefines() {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_CopyDefine(_source: *mut source_t, define: *mut define_t) -> *mut define_t {
+pub(crate) unsafe fn PC_CopyDefine(_source: *mut source_t, define: *mut define_t) -> *mut define_t {
     let newdefine = GetMemory((size_of::<define_t>() + strlen((*define).name) + 1) as c_ulong) as *mut define_t;
     //copy the define name
     (*newdefine).name = (newdefine as *mut c_char).add(size_of::<define_t>());
@@ -985,8 +953,7 @@ pub unsafe extern "C" fn PC_CopyDefine(_source: *mut source_t, define: *mut defi
     newdefine
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_AddGlobalDefinesToSource(source: *mut source_t) {
+pub(crate) unsafe fn PC_AddGlobalDefinesToSource(source: *mut source_t) {
     let mut define = globaldefines;
     while !define.is_null() {
         let newdefine = PC_CopyDefine(source, define);
@@ -995,8 +962,7 @@ pub unsafe extern "C" fn PC_AddGlobalDefinesToSource(source: *mut source_t) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_Directive_if_def(source: *mut source_t, type_: c_int) -> c_int {
+pub(crate) unsafe fn PC_Directive_if_def(source: *mut source_t, type_: c_int) -> c_int {
     let mut token: token_t = zeroed();
 
     if PC_ReadLine(source, &mut token) == 0 {
@@ -1014,18 +980,15 @@ pub unsafe extern "C" fn PC_Directive_if_def(source: *mut source_t, type_: c_int
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_Directive_ifdef(source: *mut source_t) -> c_int {
+pub(crate) unsafe extern "C" fn PC_Directive_ifdef(source: *mut source_t) -> c_int {
     PC_Directive_if_def(source, INDENT_IFDEF)
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_Directive_ifndef(source: *mut source_t) -> c_int {
+pub(crate) unsafe extern "C" fn PC_Directive_ifndef(source: *mut source_t) -> c_int {
     PC_Directive_if_def(source, INDENT_IFNDEF)
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_Directive_else(source: *mut source_t) -> c_int {
+pub(crate) unsafe extern "C" fn PC_Directive_else(source: *mut source_t) -> c_int {
     let mut type_: c_int = 0;
     let mut skip: c_int = 0;
 
@@ -1042,8 +1005,7 @@ pub unsafe extern "C" fn PC_Directive_else(source: *mut source_t) -> c_int {
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_Directive_endif(source: *mut source_t) -> c_int {
+pub(crate) unsafe extern "C" fn PC_Directive_endif(source: *mut source_t) -> c_int {
     let mut type_: c_int = 0;
     let mut skip: c_int = 0;
 
@@ -1055,8 +1017,7 @@ pub unsafe extern "C" fn PC_Directive_endif(source: *mut source_t) -> c_int {
     qtrue
 }
 
-#[no_mangle]
-pub extern "C" fn PC_OperatorPriority(op: c_int) -> c_int {
+pub(crate) fn PC_OperatorPriority(op: c_int) -> c_int {
     match op {
         P_MUL => 15,
         P_DIV => 15,
@@ -1087,8 +1048,7 @@ pub extern "C" fn PC_OperatorPriority(op: c_int) -> c_int {
 const MAX_VALUES: usize = 64;
 const MAX_OPERATORS: usize = 64;
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_EvaluateTokens(
+pub(crate) unsafe fn PC_EvaluateTokens(
     source: *mut source_t,
     tokens: *mut token_t,
     intvalue: *mut c_long,
@@ -1545,8 +1505,7 @@ unsafe fn free_list(mut t: *mut token_t) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_Evaluate(source: *mut source_t, intvalue: *mut c_long, floatvalue: *mut f64, integer: c_int) -> c_int {
+pub(crate) unsafe fn PC_Evaluate(source: *mut source_t, intvalue: *mut c_long, floatvalue: *mut f64, integer: c_int) -> c_int {
     let mut token: token_t = zeroed();
     let mut defined = qfalse;
 
@@ -1602,8 +1561,7 @@ pub unsafe extern "C" fn PC_Evaluate(source: *mut source_t, intvalue: *mut c_lon
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_DollarEvaluate(source: *mut source_t, intvalue: *mut c_long, floatvalue: *mut f64, integer: c_int) -> c_int {
+pub(crate) unsafe fn PC_DollarEvaluate(source: *mut source_t, intvalue: *mut c_long, floatvalue: *mut f64, integer: c_int) -> c_int {
     let mut defined = qfalse;
     let mut token: token_t = zeroed();
 
@@ -1672,8 +1630,7 @@ pub unsafe extern "C" fn PC_DollarEvaluate(source: *mut source_t, intvalue: *mut
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_Directive_elif(source: *mut source_t) -> c_int {
+pub(crate) unsafe extern "C" fn PC_Directive_elif(source: *mut source_t) -> c_int {
     let mut value: c_long = 0;
     let mut type_: c_int = 0;
     let mut skip: c_int = 0;
@@ -1691,8 +1648,7 @@ pub unsafe extern "C" fn PC_Directive_elif(source: *mut source_t) -> c_int {
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_Directive_if(source: *mut source_t) -> c_int {
+pub(crate) unsafe extern "C" fn PC_Directive_if(source: *mut source_t) -> c_int {
     let mut value: c_long = 0;
 
     if PC_Evaluate(source, &mut value, null_mut(), qtrue) == 0 {
@@ -1703,14 +1659,12 @@ pub unsafe extern "C" fn PC_Directive_if(source: *mut source_t) -> c_int {
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_Directive_line(source: *mut source_t) -> c_int {
+pub(crate) unsafe extern "C" fn PC_Directive_line(source: *mut source_t) -> c_int {
     SourceError!(source, c"#line directive not supported".as_ptr());
     qfalse
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_Directive_error(source: *mut source_t) -> c_int {
+pub(crate) unsafe extern "C" fn PC_Directive_error(source: *mut source_t) -> c_int {
     let mut token: token_t = zeroed();
 
     token.string[0] = 0;
@@ -1719,8 +1673,7 @@ pub unsafe extern "C" fn PC_Directive_error(source: *mut source_t) -> c_int {
     qfalse
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_Directive_pragma(source: *mut source_t) -> c_int {
+pub(crate) unsafe extern "C" fn PC_Directive_pragma(source: *mut source_t) -> c_int {
     let mut token: token_t = zeroed();
 
     SourceWarning!(source, c"#pragma directive not supported".as_ptr());
@@ -1728,8 +1681,7 @@ pub unsafe extern "C" fn PC_Directive_pragma(source: *mut source_t) -> c_int {
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn UnreadSignToken(source: *mut source_t) {
+pub(crate) unsafe fn UnreadSignToken(source: *mut source_t) {
     let mut token: token_t = zeroed();
 
     token.line = (*(*source).scriptstack).line;
@@ -1753,8 +1705,7 @@ unsafe fn result_token(source: *mut source_t) -> token_t {
     token
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_Directive_eval(source: *mut source_t) -> c_int {
+pub(crate) unsafe extern "C" fn PC_Directive_eval(source: *mut source_t) -> c_int {
     let mut value: c_long = 0;
 
     if PC_Evaluate(source, &mut value, null_mut(), qtrue) == 0 {
@@ -1771,8 +1722,7 @@ pub unsafe extern "C" fn PC_Directive_eval(source: *mut source_t) -> c_int {
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_Directive_evalfloat(source: *mut source_t) -> c_int {
+pub(crate) unsafe extern "C" fn PC_Directive_evalfloat(source: *mut source_t) -> c_int {
     let mut value: f64 = 0.0;
 
     if PC_Evaluate(source, null_mut(), &mut value, qfalse) == 0 {
@@ -1808,8 +1758,7 @@ static DIRECTIVES: [(&std::ffi::CStr, Directive); 14] = [
     (c"evalfloat", PC_Directive_evalfloat),
 ];
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_ReadDirective(source: *mut source_t) -> c_int {
+pub(crate) unsafe fn PC_ReadDirective(source: *mut source_t) -> c_int {
     let mut token: token_t = zeroed();
 
     //read the directive name
@@ -1836,8 +1785,7 @@ pub unsafe extern "C" fn PC_ReadDirective(source: *mut source_t) -> c_int {
     qfalse
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_DollarDirective_evalint(source: *mut source_t) -> c_int {
+pub(crate) unsafe extern "C" fn PC_DollarDirective_evalint(source: *mut source_t) -> c_int {
     let mut value: c_long = 0;
 
     if PC_DollarEvaluate(source, &mut value, null_mut(), qtrue) == 0 {
@@ -1856,8 +1804,7 @@ pub unsafe extern "C" fn PC_DollarDirective_evalint(source: *mut source_t) -> c_
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_DollarDirective_evalfloat(source: *mut source_t) -> c_int {
+pub(crate) unsafe extern "C" fn PC_DollarDirective_evalfloat(source: *mut source_t) -> c_int {
     let mut value: f64 = 0.0;
 
     if PC_DollarEvaluate(source, null_mut(), &mut value, qfalse) == 0 {
@@ -1879,8 +1826,7 @@ pub unsafe extern "C" fn PC_DollarDirective_evalfloat(source: *mut source_t) -> 
 static DOLLARDIRECTIVES: [(&std::ffi::CStr, Directive); 2] =
     [(c"evalint", PC_DollarDirective_evalint), (c"evalfloat", PC_DollarDirective_evalfloat)];
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_ReadDollarDirective(source: *mut source_t) -> c_int {
+pub(crate) unsafe fn PC_ReadDollarDirective(source: *mut source_t) -> c_int {
     let mut token: token_t = zeroed();
 
     //read the directive name
@@ -1908,8 +1854,7 @@ pub unsafe extern "C" fn PC_ReadDollarDirective(source: *mut source_t) -> c_int 
     qfalse
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_ReadToken(source: *mut source_t, token: *mut token_t) -> c_int {
+pub unsafe fn PC_ReadToken(source: *mut source_t, token: *mut token_t) -> c_int {
     loop {
         if PC_ReadSourceToken(source, token) == 0 {
             return qfalse;
@@ -1970,8 +1915,7 @@ pub unsafe extern "C" fn PC_ReadToken(source: *mut source_t, token: *mut token_t
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_ExpectTokenString(source: *mut source_t, string: *mut c_char) -> c_int {
+pub unsafe fn PC_ExpectTokenString(source: *mut source_t, string: *mut c_char) -> c_int {
     let mut token: token_t = zeroed();
 
     if PC_ReadToken(source, &mut token) == 0 {
@@ -1985,8 +1929,7 @@ pub unsafe extern "C" fn PC_ExpectTokenString(source: *mut source_t, string: *mu
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_ExpectTokenType(source: *mut source_t, type_: c_int, subtype: c_int, token: *mut token_t) -> c_int {
+pub unsafe fn PC_ExpectTokenType(source: *mut source_t, type_: c_int, subtype: c_int, token: *mut token_t) -> c_int {
     let mut str_ = [0 as c_char; MAX_TOKEN_U];
     let s = str_.as_mut_ptr();
 
@@ -2050,8 +1993,7 @@ pub unsafe extern "C" fn PC_ExpectTokenType(source: *mut source_t, type_: c_int,
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_ExpectAnyToken(source: *mut source_t, token: *mut token_t) -> c_int {
+pub unsafe fn PC_ExpectAnyToken(source: *mut source_t, token: *mut token_t) -> c_int {
     if PC_ReadToken(source, token) == 0 {
         SourceError!(source, c"couldn't read expected token".as_ptr());
         qfalse
@@ -2060,8 +2002,7 @@ pub unsafe extern "C" fn PC_ExpectAnyToken(source: *mut source_t, token: *mut to
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_CheckTokenString(source: *mut source_t, string: *mut c_char) -> c_int {
+pub unsafe fn PC_CheckTokenString(source: *mut source_t, string: *mut c_char) -> c_int {
     let mut tok: token_t = zeroed();
 
     if PC_ReadToken(source, &mut tok) == 0 {
@@ -2075,13 +2016,11 @@ pub unsafe extern "C" fn PC_CheckTokenString(source: *mut source_t, string: *mut
     qfalse
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_UnreadLastToken(source: *mut source_t) {
+pub unsafe fn PC_UnreadLastToken(source: *mut source_t) {
     PC_UnreadSourceToken(source, addr_of_mut!((*source).token));
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_UnreadToken(source: *mut source_t, token: *mut token_t) {
+pub(crate) unsafe fn PC_UnreadToken(source: *mut source_t, token: *mut token_t) {
     PC_UnreadSourceToken(source, token);
 }
 
@@ -2103,8 +2042,7 @@ unsafe fn new_source(script: *mut script_t, name: *const c_char) -> *mut source_
     source
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn LoadSourceFile(filename: *const c_char) -> *mut source_t {
+pub unsafe fn LoadSourceFile(filename: *const c_char) -> *mut source_t {
     PC_InitTokenHeap();
 
     let script = LoadScriptFile(filename);
@@ -2114,8 +2052,7 @@ pub unsafe extern "C" fn LoadSourceFile(filename: *const c_char) -> *mut source_
     new_source(script, filename)
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn FreeSource(source: *mut source_t) {
+pub unsafe fn FreeSource(source: *mut source_t) {
     //free all the scripts
     while !(*source).scriptstack.is_null() {
         let script = (*source).scriptstack;
@@ -2150,10 +2087,8 @@ pub unsafe extern "C" fn FreeSource(source: *mut source_t) {
 
 const MAX_SOURCEFILES: usize = 64;
 
-#[no_mangle]
-pub static mut sourceFiles: [*mut source_t; MAX_SOURCEFILES] = [null_mut(); MAX_SOURCEFILES];
+pub(crate) static mut sourceFiles: [*mut source_t; MAX_SOURCEFILES] = [null_mut(); MAX_SOURCEFILES];
 
-#[no_mangle]
 pub unsafe extern "C" fn PC_LoadSourceHandle(filename: *const c_char) -> c_int {
     let mut i = 1;
     while i < MAX_SOURCEFILES {
@@ -2174,7 +2109,6 @@ pub unsafe extern "C" fn PC_LoadSourceHandle(filename: *const c_char) -> c_int {
     i as c_int
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn PC_FreeSourceHandle(handle: c_int) -> c_int {
     if handle < 1 || handle >= MAX_SOURCEFILES as c_int {
         return qfalse;
@@ -2187,7 +2121,6 @@ pub unsafe extern "C" fn PC_FreeSourceHandle(handle: c_int) -> c_int {
     qtrue
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn PC_ReadTokenHandle(handle: c_int, pc_token: *mut pc_token_t) -> c_int {
     let mut token: token_t = zeroed();
 
@@ -2209,7 +2142,6 @@ pub unsafe extern "C" fn PC_ReadTokenHandle(handle: c_int, pc_token: *mut pc_tok
     ret
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn PC_SourceFileAndLine(handle: c_int, filename: *mut c_char, line: *mut c_int) -> c_int {
     if handle < 1 || handle >= MAX_SOURCEFILES as c_int {
         return qfalse;
@@ -2227,13 +2159,11 @@ pub unsafe extern "C" fn PC_SourceFileAndLine(handle: c_int, filename: *mut c_ch
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_SetBaseFolder(path: *mut c_char) {
+pub unsafe fn PC_SetBaseFolder(path: *mut c_char) {
     PS_SetBaseFolder(path);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PC_CheckOpenSourceHandles() {
+pub unsafe fn PC_CheckOpenSourceHandles() {
     for i in 1..MAX_SOURCEFILES {
         if !sourceFiles[i].is_null() {
             bprint!(PRT_ERROR, "file %s still open in precompiler\n", (*(*sourceFiles[i]).scriptstack).filename.as_ptr());

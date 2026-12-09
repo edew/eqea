@@ -36,11 +36,9 @@ const TRACEPLANE_EPSILON: f64 = 0.125;
 const CONTENTS_SOLID: c_int = 1;
 const CONTENTS_PLAYERCLIP: c_int = 0x10000;
 
-#[no_mangle]
-pub static mut numaaslinks: c_int = 0;
+pub(crate) static mut numaaslinks: c_int = 0;
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_PresenceTypeBoundingBox(presencetype: c_int, mins: *mut f32, maxs: *mut f32) {
+pub(crate) unsafe extern "C" fn AAS_PresenceTypeBoundingBox(presencetype: c_int, mins: *mut f32, maxs: *mut f32) {
     let index;
     //bounding box size for each presence type
     let boxmins: [vec3_t; 3] = [[0.0, 0.0, 0.0], [-15.0, -15.0, -24.0], [-15.0, -15.0, -24.0]];
@@ -58,8 +56,7 @@ pub unsafe extern "C" fn AAS_PresenceTypeBoundingBox(presencetype: c_int, mins: 
     VectorCopy(boxmaxs[index].as_ptr(), maxs);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_InitAASLinkHeap() {
+pub(crate) unsafe fn AAS_InitAASLinkHeap() {
     let mut max_aaslinks = aasworld.linkheapsize;
     //if there's no link heap present
     if aasworld.linkheap.is_null() {
@@ -94,8 +91,7 @@ pub unsafe extern "C" fn AAS_InitAASLinkHeap() {
     numaaslinks = max_aaslinks;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_FreeAASLinkHeap() {
+pub(crate) unsafe fn AAS_FreeAASLinkHeap() {
     if !aasworld.linkheap.is_null() {
         FreeMemory(aasworld.linkheap as _);
     }
@@ -103,8 +99,7 @@ pub unsafe extern "C" fn AAS_FreeAASLinkHeap() {
     aasworld.linkheapsize = 0;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_AllocAASLink() -> *mut aas_link_t {
+pub(crate) unsafe fn AAS_AllocAASLink() -> *mut aas_link_t {
     let link = aasworld.freelinks;
     if link.is_null() {
         if bot_developer != 0 {
@@ -122,8 +117,7 @@ pub unsafe extern "C" fn AAS_AllocAASLink() -> *mut aas_link_t {
     link
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_DeAllocAASLink(link: *mut aas_link_t) {
+pub(crate) unsafe fn AAS_DeAllocAASLink(link: *mut aas_link_t) {
     if !aasworld.freelinks.is_null() {
         (*aasworld.freelinks).prev_ent = link;
     }
@@ -135,8 +129,7 @@ pub unsafe extern "C" fn AAS_DeAllocAASLink(link: *mut aas_link_t) {
     numaaslinks = numaaslinks.wrapping_add(1);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_InitAASLinkedEntities() {
+pub(crate) unsafe fn AAS_InitAASLinkedEntities() {
     if aasworld.loaded == 0 {
         return;
     }
@@ -148,8 +141,7 @@ pub unsafe extern "C" fn AAS_InitAASLinkedEntities() {
     ) as *mut *mut aas_link_t;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_FreeAASLinkedEntities() {
+pub(crate) unsafe fn AAS_FreeAASLinkedEntities() {
     if !aasworld.arealinkedentities.is_null() {
         FreeMemory(aasworld.arealinkedentities as _);
     }
@@ -157,8 +149,7 @@ pub unsafe extern "C" fn AAS_FreeAASLinkedEntities() {
 }
 
 /// returns the AAS area the point is in
-#[no_mangle]
-pub unsafe extern "C" fn AAS_PointAreaNum(point: *mut f32) -> c_int {
+pub(crate) unsafe extern "C" fn AAS_PointAreaNum(point: *mut f32) -> c_int {
     if aasworld.loaded == 0 {
         bprint!(PRT_ERROR, "AAS_PointAreaNum: aas not loaded\n");
         return 0;
@@ -182,8 +173,7 @@ pub unsafe extern "C" fn AAS_PointAreaNum(point: *mut f32) -> c_int {
     nodenum.wrapping_neg()
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_PointReachabilityAreaIndex(origin: *mut f32) -> c_int {
+pub(crate) unsafe extern "C" fn AAS_PointReachabilityAreaIndex(origin: *mut f32) -> c_int {
     if aasworld.initialized == 0 {
         return 0;
     }
@@ -219,8 +209,7 @@ pub unsafe extern "C" fn AAS_PointReachabilityAreaIndex(origin: *mut f32) -> c_i
 }
 
 /// returns the presence types of the given area
-#[no_mangle]
-pub unsafe extern "C" fn AAS_AreaPresenceType(areanum: c_int) -> c_int {
+pub(crate) unsafe fn AAS_AreaPresenceType(areanum: c_int) -> c_int {
     if aasworld.loaded == 0 {
         return 0;
     }
@@ -232,8 +221,7 @@ pub unsafe extern "C" fn AAS_AreaPresenceType(areanum: c_int) -> c_int {
 }
 
 /// returns the presence type at the given point
-#[no_mangle]
-pub unsafe extern "C" fn AAS_PointPresenceType(point: *mut f32) -> c_int {
+pub(crate) unsafe fn AAS_PointPresenceType(point: *mut f32) -> c_int {
     if aasworld.loaded == 0 {
         return 0;
     }
@@ -245,8 +233,7 @@ pub unsafe extern "C" fn AAS_PointPresenceType(point: *mut f32) -> c_int {
     (*aasworld.areasettings.offset(areanum as isize)).presencetype
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_AreaEntityCollision(
+pub(crate) unsafe fn AAS_AreaEntityCollision(
     areanum: c_int,
     start: *mut f32,
     end: *mut f32,
@@ -296,8 +283,7 @@ pub unsafe extern "C" fn AAS_AreaEntityCollision(
 const TRACESTACK: usize = 127;
 
 /// recursive subdivision of the line by the BSP tree.
-#[no_mangle]
-pub unsafe extern "C" fn AAS_TraceClientBBox(start: *mut f32, end: *mut f32, presencetype: c_int, passent: c_int) -> aas_trace_t {
+pub(crate) unsafe fn AAS_TraceClientBBox(start: *mut f32, end: *mut f32, presencetype: c_int, passent: c_int) -> aas_trace_t {
     let mut front: f32;
     let mut back: f32;
     let mut frac: f32;
@@ -511,8 +497,7 @@ pub unsafe extern "C" fn AAS_TraceClientBBox(start: *mut f32, end: *mut f32, pre
 }
 
 /// recursive subdivision of the line by the BSP tree.
-#[no_mangle]
-pub unsafe extern "C" fn AAS_TraceAreas(
+pub(crate) unsafe extern "C" fn AAS_TraceAreas(
     start: *mut f32,
     end: *mut f32,
     areas: *mut c_int,
@@ -654,8 +639,7 @@ pub unsafe extern "C" fn AAS_TraceAreas(
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_PointInsideFace(facenum: c_int, point: *mut f32, epsilon: f32) -> qboolean {
+pub(crate) unsafe fn AAS_PointInsideFace(facenum: c_int, point: *mut f32, epsilon: f32) -> qboolean {
     let mut edgevec: vec3_t = [0.0; 3];
     let mut pointvec: vec3_t = [0.0; 3];
     let mut sepnormal: vec3_t = [0.0; 3];
@@ -688,8 +672,7 @@ pub unsafe extern "C" fn AAS_PointInsideFace(facenum: c_int, point: *mut f32, ep
     qtrue as qboolean
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_BoxOnPlaneSide2(absmins: *mut f32, absmaxs: *mut f32, p: *mut aas_plane_t) -> c_int {
+pub(crate) unsafe fn AAS_BoxOnPlaneSide2(absmins: *mut f32, absmaxs: *mut f32, p: *mut aas_plane_t) -> c_int {
     let mut corners: [vec3_t; 2] = [[0.0; 3]; 2];
 
     for i in 0..3 {
@@ -715,8 +698,7 @@ pub unsafe extern "C" fn AAS_BoxOnPlaneSide2(absmins: *mut f32, absmaxs: *mut f3
 }
 
 /// remove the links to this entity from all areas
-#[no_mangle]
-pub unsafe extern "C" fn AAS_UnlinkFromAreas(areas: *mut aas_link_t) {
+pub(crate) unsafe fn AAS_UnlinkFromAreas(areas: *mut aas_link_t) {
     let mut link = areas;
     while !link.is_null() {
         //next area the entity is linked in
@@ -739,8 +721,7 @@ pub unsafe extern "C" fn AAS_UnlinkFromAreas(areas: *mut aas_link_t) {
 /// link the entity to the areas the bounding box is totally or partly
 /// situated in. This is done with recursion down the tree using the
 /// bounding box to test for plane sides
-#[no_mangle]
-pub unsafe extern "C" fn AAS_AASLinkEntity(absmins: *mut f32, absmaxs: *mut f32, entnum: c_int) -> *mut aas_link_t {
+pub(crate) unsafe fn AAS_AASLinkEntity(absmins: *mut f32, absmaxs: *mut f32, entnum: c_int) -> *mut aas_link_t {
     let mut linkstack: [aas_linkstack_t; 128] = std::mem::zeroed();
 
     if aasworld.loaded == 0 {
@@ -837,8 +818,7 @@ pub unsafe extern "C" fn AAS_AASLinkEntity(absmins: *mut f32, absmaxs: *mut f32,
     areas
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_LinkEntityClientBBox(
+pub(crate) unsafe fn AAS_LinkEntityClientBBox(
     absmins: *mut f32,
     absmaxs: *mut f32,
     entnum: c_int,
@@ -856,8 +836,7 @@ pub unsafe extern "C" fn AAS_LinkEntityClientBBox(
     AAS_AASLinkEntity(newabsmins.as_mut_ptr(), newabsmaxs.as_mut_ptr(), entnum)
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_BBoxAreas(absmins: *mut f32, absmaxs: *mut f32, areas: *mut c_int, maxareas: c_int) -> c_int {
+pub(crate) unsafe extern "C" fn AAS_BBoxAreas(absmins: *mut f32, absmaxs: *mut f32, areas: *mut c_int, maxareas: c_int) -> c_int {
     let linkedareas = AAS_AASLinkEntity(absmins, absmaxs, -1);
     let mut num: c_int = 0;
     let mut link = linkedareas;
@@ -873,8 +852,7 @@ pub unsafe extern "C" fn AAS_BBoxAreas(absmins: *mut f32, absmaxs: *mut f32, are
     num
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_AreaInfo(areanum: c_int, info: *mut aas_areainfo_t) -> c_int {
+pub(crate) unsafe extern "C" fn AAS_AreaInfo(areanum: c_int, info: *mut aas_areainfo_t) -> c_int {
     if info.is_null() {
         return 0;
     }
@@ -894,8 +872,7 @@ pub unsafe extern "C" fn AAS_AreaInfo(areanum: c_int, info: *mut aas_areainfo_t)
     size_of::<aas_areainfo_t>() as c_int
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_PlaneFromNum(planenum: c_int) -> *mut aas_plane_t {
+pub(crate) unsafe fn AAS_PlaneFromNum(planenum: c_int) -> *mut aas_plane_t {
     if aasworld.loaded == 0 {
         return null_mut();
     }

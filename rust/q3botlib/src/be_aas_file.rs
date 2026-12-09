@@ -30,12 +30,10 @@ use crate::be_aas_main::{aasworld};
 
 /// LittleLong & co. are empty macros on Linux: every assignment of the C's
 /// is `x = x`.
-#[no_mangle]
-pub extern "C" fn AAS_SwapAASData() {}
+pub(crate) fn AAS_SwapAASData() {}
 
 /// dump the current loaded aas file
-#[no_mangle]
-pub unsafe extern "C" fn AAS_DumpAASData() {
+pub(crate) unsafe fn AAS_DumpAASData() {
     macro_rules! dump {
         ($n:ident, $p:ident) => {
             aasworld.$n = 0;
@@ -67,8 +65,7 @@ pub unsafe extern "C" fn AAS_DumpAASData() {
 }
 
 /// allocate memory and read a lump of a AAS file
-#[no_mangle]
-pub unsafe extern "C" fn AAS_LoadAASLump(
+pub(crate) unsafe fn AAS_LoadAASLump(
     fp: fileHandle_t,
     offset: c_int,
     length: c_int,
@@ -100,8 +97,7 @@ pub unsafe extern "C" fn AAS_LoadAASLump(
     buf
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_DData(data: *mut c_uchar, size: c_int) {
+pub(crate) unsafe fn AAS_DData(data: *mut c_uchar, size: c_int) {
     for i in 0..size.max(0) {
         *data.add(i as usize) ^= ((i as c_uchar) as c_int).wrapping_mul(119) as c_uchar;
     }
@@ -114,8 +110,7 @@ fn count(length: c_int, size: usize) -> c_int {
 }
 
 /// load an aas file
-#[no_mangle]
-pub unsafe extern "C" fn AAS_LoadAASFile(filename: *mut c_char) -> c_int {
+pub(crate) unsafe fn AAS_LoadAASFile(filename: *mut c_char) -> c_int {
     let mut fp: fileHandle_t = 0;
     let mut header: aas_header_t = std::mem::zeroed();
 
@@ -208,8 +203,7 @@ pub unsafe extern "C" fn AAS_LoadAASFile(filename: *mut c_char) -> c_int {
 
 static mut AAS_WriteAASLump_offset: c_int = 0;
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_WriteAASLump(
+pub(crate) unsafe fn AAS_WriteAASLump(
     fp: fileHandle_t,
     h: *mut aas_header_t,
     lumpnum: c_int,
@@ -231,8 +225,7 @@ pub unsafe extern "C" fn AAS_WriteAASLump(
 }
 
 /// aas data is useless after writing to file because it is byte swapped
-#[no_mangle]
-pub unsafe extern "C" fn AAS_WriteAASFile(filename: *mut c_char) -> qboolean {
+pub(crate) unsafe fn AAS_WriteAASFile(filename: *mut c_char) -> qboolean {
     let mut header: aas_header_t = std::mem::zeroed();
     let mut fp: fileHandle_t = 0;
 

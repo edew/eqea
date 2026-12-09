@@ -39,11 +39,9 @@ const PITCH: usize = 0;
 const YAW: usize = 1;
 const ROLL: usize = 2;
 
-#[no_mangle]
-pub static mut aassettings: aas_settings_t = unsafe { std::mem::zeroed() };
+pub(crate) static mut aassettings: aas_settings_t = unsafe { std::mem::zeroed() };
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_DropToFloor(origin: *mut f32, mins: *mut f32, maxs: *mut f32) -> c_int {
+pub(crate) unsafe fn AAS_DropToFloor(origin: *mut f32, mins: *mut f32, maxs: *mut f32) -> c_int {
     let mut end: vec3_t = [0.0; 3];
 
     VectorCopy(origin, end.as_mut_ptr());
@@ -56,8 +54,7 @@ pub unsafe extern "C" fn AAS_DropToFloor(origin: *mut f32, mins: *mut f32, maxs:
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_InitSettings() {
+pub(crate) unsafe fn AAS_InitSettings() {
     let s = &mut *std::ptr::addr_of_mut!(aassettings);
     s.phys_gravitydirection[0] = 0.0;
     s.phys_gravitydirection[1] = 0.0;
@@ -101,8 +98,7 @@ pub unsafe extern "C" fn AAS_InitSettings() {
 }
 
 /// returns qtrue if the bot is against a ladder
-#[no_mangle]
-pub unsafe extern "C" fn AAS_AgainstLadder(origin: *mut f32) -> c_int {
+pub(crate) unsafe fn AAS_AgainstLadder(origin: *mut f32) -> c_int {
     let mut org: vec3_t = [0.0; 3];
 
     VectorCopy(origin, org.as_mut_ptr());
@@ -159,8 +155,7 @@ pub unsafe extern "C" fn AAS_AgainstLadder(origin: *mut f32) -> c_int {
 }
 
 /// returns qtrue if the bot is on the ground
-#[no_mangle]
-pub unsafe extern "C" fn AAS_OnGround(origin: *mut f32, presencetype: c_int, passent: c_int) -> c_int {
+pub(crate) unsafe fn AAS_OnGround(origin: *mut f32, presencetype: c_int, passent: c_int) -> c_int {
     let mut end: vec3_t = [0.0; 3];
     let up: vec3_t = [0.0, 0.0, 1.0];
 
@@ -191,8 +186,7 @@ pub unsafe extern "C" fn AAS_OnGround(origin: *mut f32, presencetype: c_int, pas
 }
 
 /// returns qtrue if a bot at the given position is swimming
-#[no_mangle]
-pub unsafe extern "C" fn AAS_Swimming(origin: *mut f32) -> c_int {
+pub(crate) unsafe extern "C" fn AAS_Swimming(origin: *mut f32) -> c_int {
     let mut testorg: vec3_t = [0.0; 3];
 
     VectorCopy(origin, testorg.as_mut_ptr());
@@ -203,8 +197,7 @@ pub unsafe extern "C" fn AAS_Swimming(origin: *mut f32) -> c_int {
     qfalse
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_JumpReachRunStart(reach: *mut aas_reachability_t, runstart: *mut f32) {
+pub(crate) unsafe fn AAS_JumpReachRunStart(reach: *mut aas_reachability_t, runstart: *mut f32) {
     let mut hordir: vec3_t = [0.0; 3];
     let mut start: vec3_t = [0.0; 3];
     let mut cmdmove: vec3_t = [0.0; 3];
@@ -244,8 +237,7 @@ pub unsafe extern "C" fn AAS_JumpReachRunStart(reach: *mut aas_reachability_t, r
 }
 
 /// returns the Z velocity when rocket jumping at the origin
-#[no_mangle]
-pub unsafe extern "C" fn AAS_WeaponJumpZVelocity(origin: *mut f32, radiusdamage: f32) -> f32 {
+pub(crate) unsafe fn AAS_WeaponJumpZVelocity(origin: *mut f32, radiusdamage: f32) -> f32 {
     let mut kvel: vec3_t = [0.0; 3];
     let mut v: vec3_t = [0.0; 3];
     let mut start: vec3_t = [0.0; 3];
@@ -297,21 +289,18 @@ pub unsafe extern "C" fn AAS_WeaponJumpZVelocity(origin: *mut f32, radiusdamage:
     kvel[2] + aassettings.phys_jumpvel
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_RocketJumpZVelocity(origin: *mut f32) -> f32 {
+pub(crate) unsafe fn AAS_RocketJumpZVelocity(origin: *mut f32) -> f32 {
     //rocket radius damage is 120 (p_weapon.c: Weapon_RocketLauncher_Fire)
     AAS_WeaponJumpZVelocity(origin, 120.0)
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_BFGJumpZVelocity(origin: *mut f32) -> f32 {
+pub(crate) unsafe fn AAS_BFGJumpZVelocity(origin: *mut f32) -> f32 {
     //bfg radius damage is 1000 (p_weapon.c: weapon_bfg_fire)
     AAS_WeaponJumpZVelocity(origin, 120.0)
 }
 
 /// applies ground friction to the given velocity
-#[no_mangle]
-pub unsafe extern "C" fn AAS_Accelerate(velocity: *mut f32, frametime: f32, wishdir: *mut f32, wishspeed: f32, accel: f32) {
+pub(crate) unsafe fn AAS_Accelerate(velocity: *mut f32, frametime: f32, wishdir: *mut f32, wishspeed: f32, accel: f32) {
     // q2 style
     let currentspeed = DotProduct(velocity, wishdir);
     let addspeed = wishspeed - currentspeed;
@@ -329,8 +318,7 @@ pub unsafe extern "C" fn AAS_Accelerate(velocity: *mut f32, frametime: f32, wish
 }
 
 /// applies ground friction to the given velocity
-#[no_mangle]
-pub unsafe extern "C" fn AAS_ApplyFriction(vel: *mut f32, friction: f32, stopspeed: f32, frametime: f32) {
+pub(crate) unsafe fn AAS_ApplyFriction(vel: *mut f32, friction: f32, stopspeed: f32, frametime: f32) {
     //horizontal speed
     let speed: f32 = ((*vel * *vel + *vel.add(1) * *vel.add(1)) as f64).sqrt() as f32;
     if speed != 0.0 {
@@ -347,8 +335,7 @@ pub unsafe extern "C" fn AAS_ApplyFriction(vel: *mut f32, friction: f32, stopspe
 
 // mid[i] = planedist: a store the C never reads, kept
 #[allow(unused_assignments)]
-#[no_mangle]
-pub unsafe extern "C" fn AAS_ClipToBBox(
+pub(crate) unsafe fn AAS_ClipToBBox(
     trace: *mut aas_trace_t,
     start: *mut f32,
     end: *mut f32,
@@ -457,8 +444,7 @@ unsafe fn stop_move(
 /// assumes regular bounding box sizes
 /// NOTE: out of water jumping is not included
 /// NOTE: grappling hook is not included
-#[no_mangle]
-pub unsafe extern "C" fn AAS_ClientMovementPrediction(
+pub(crate) unsafe fn AAS_ClientMovementPrediction(
     move_: *mut aas_clientmove_t,
     entnum: c_int,
     origin: *mut f32,
@@ -823,8 +809,7 @@ pub unsafe extern "C" fn AAS_ClientMovementPrediction(
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_PredictClientMovement(
+pub(crate) unsafe extern "C" fn AAS_PredictClientMovement(
     move_: *mut aas_clientmove_t,
     entnum: c_int,
     origin: *mut f32,
@@ -861,8 +846,7 @@ pub unsafe extern "C" fn AAS_PredictClientMovement(
     )
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_ClientMovementHitBBox(
+pub(crate) unsafe fn AAS_ClientMovementHitBBox(
     move_: *mut aas_clientmove_t,
     entnum: c_int,
     origin: *mut f32,
@@ -898,8 +882,7 @@ pub unsafe extern "C" fn AAS_ClientMovementHitBBox(
 
 /// calculates the horizontal velocity needed to perform a jump from start
 /// to end
-#[no_mangle]
-pub unsafe extern "C" fn AAS_HorizontalVelocityForJump(zvel: f32, start: *mut f32, end: *mut f32, velocity: *mut f32) -> c_int {
+pub(crate) unsafe fn AAS_HorizontalVelocityForJump(zvel: f32, start: *mut f32, end: *mut f32, velocity: *mut f32) -> c_int {
     let mut dir: vec3_t = [0.0; 3];
 
     let phys_gravity = aassettings.phys_gravity;

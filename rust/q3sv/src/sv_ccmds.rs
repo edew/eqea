@@ -41,7 +41,7 @@ These commands can only be entered from stdin or by a remote operator datagram
 */
 
 /// Returns the player with name from Cmd_Argv(1)
-pub unsafe fn SV_GetPlayerByName() -> *mut client_t {
+pub(crate) unsafe fn SV_GetPlayerByName() -> *mut client_t {
     let mut cleanName = [0 as c_char; 64];
 
     // make sure server is running
@@ -81,7 +81,7 @@ pub unsafe fn SV_GetPlayerByName() -> *mut client_t {
 }
 
 /// Returns the player with idnum from Cmd_Argv(1)
-pub unsafe fn SV_GetPlayerByNum() -> *mut client_t {
+pub(crate) unsafe fn SV_GetPlayerByNum() -> *mut client_t {
     // make sure server is running
     if (*com_sv_running).integer == 0 {
         return null_mut();
@@ -539,7 +539,6 @@ pub unsafe extern "C" fn SV_ConSay_f() {
 }
 
 /// Also called by SV_DropClient, SV_DirectConnect, and SV_SpawnServer
-#[no_mangle]
 pub unsafe extern "C" fn SV_Heartbeat_f() {
     svs.nextHeartbeatTime = -9999999;
 }
@@ -586,10 +585,9 @@ pub unsafe extern "C" fn SV_KillServer_f() {
 //===========================================================
 
 /// SV_AddOperatorCommands' `static qboolean initialized`.
-pub static mut SV_AddOperatorCommands_initialized: c_int = 0;
+pub(crate) static mut SV_AddOperatorCommands_initialized: c_int = 0;
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_AddOperatorCommands() {
+pub(crate) unsafe fn SV_AddOperatorCommands() {
     if SV_AddOperatorCommands_initialized != 0 {
         return;
     }
@@ -617,7 +615,6 @@ pub unsafe extern "C" fn SV_AddOperatorCommands() {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_RemoveOperatorCommands() {
+pub(crate) unsafe fn SV_RemoveOperatorCommands() {
     // #if 0 in the C: removing these won't let the server start again
 }

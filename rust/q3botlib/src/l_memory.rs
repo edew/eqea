@@ -15,8 +15,7 @@ const MEM_ID: c_ulong = 0x12345678;
 const HUNK_ID: c_ulong = 0x87654321;
 const MEM_HEADER_SIZE: usize = std::mem::size_of::<memheader_t>();
 
-#[no_mangle]
-pub unsafe extern "C" fn GetMemory(size: c_ulong) -> *mut c_void {
+pub unsafe fn GetMemory(size: c_ulong) -> *mut c_void {
     let ptr = (botimport.GetMemory.unwrap())((size as usize + MEM_HEADER_SIZE) as c_int);
     if ptr.is_null() {
         return null_mut();
@@ -26,15 +25,13 @@ pub unsafe extern "C" fn GetMemory(size: c_ulong) -> *mut c_void {
     (ptr as *mut u8).add(MEM_HEADER_SIZE) as *mut c_void
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn GetClearedMemory(size: c_ulong) -> *mut c_void {
+pub unsafe fn GetClearedMemory(size: c_ulong) -> *mut c_void {
     let ptr = GetMemory(size);
     std::ptr::write_bytes(ptr as *mut u8, 0, size as usize);
     ptr
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn GetHunkMemory(size: c_ulong) -> *mut c_void {
+pub unsafe fn GetHunkMemory(size: c_ulong) -> *mut c_void {
     let ptr = (botimport.HunkAlloc.unwrap())((size as usize + MEM_HEADER_SIZE) as c_int);
     if ptr.is_null() {
         return null_mut();
@@ -44,28 +41,23 @@ pub unsafe extern "C" fn GetHunkMemory(size: c_ulong) -> *mut c_void {
     (ptr as *mut u8).add(MEM_HEADER_SIZE) as *mut c_void
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn GetClearedHunkMemory(size: c_ulong) -> *mut c_void {
+pub unsafe fn GetClearedHunkMemory(size: c_ulong) -> *mut c_void {
     let ptr = GetHunkMemory(size);
     std::ptr::write_bytes(ptr as *mut u8, 0, size as usize);
     ptr
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn FreeMemory(ptr: *mut c_void) {
+pub unsafe fn FreeMemory(ptr: *mut c_void) {
     let memid = (ptr as *mut u8).sub(MEM_HEADER_SIZE) as *mut c_ulong;
     if *memid == MEM_ID {
         (botimport.FreeMemory.unwrap())(memid as *mut c_void);
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AvailableMemory() -> c_int {
+pub unsafe fn AvailableMemory() -> c_int {
     (botimport.AvailableMemory.unwrap())()
 }
 
-#[no_mangle]
-pub extern "C" fn PrintUsedMemorySize() {}
+pub(crate) fn PrintUsedMemorySize() {}
 
-#[no_mangle]
-pub extern "C" fn PrintMemoryLabels() {}
+pub(crate) fn PrintMemoryLabels() {}

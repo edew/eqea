@@ -32,35 +32,29 @@ use crate::be_aas_route::{AAS_FreeRoutingCaches, AAS_InitRouting, AAS_RoutingInf
 use crate::be_aas_routealt::{AAS_InitAlternativeRouting, AAS_ShutdownAlternativeRouting};
 use crate::be_aas_sample::{AAS_FreeAASLinkHeap, AAS_FreeAASLinkedEntities, AAS_InitAASLinkHeap, AAS_InitAASLinkedEntities};
 
-#[no_mangle]
 pub static mut aasworld: aas_t = unsafe { std::mem::zeroed() };
 
-#[no_mangle]
-pub static mut saveroutingcache: *mut libvar_t = null_mut();
+pub(crate) static mut saveroutingcache: *mut libvar_t = null_mut();
 
 /// `AAS_Error`'s print, of the text `AAS_Error!` formatted
 pub(crate) unsafe fn aas_error(text: *const c_char) {
     bprint!(PRT_FATAL, "%s", text);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_Loaded() -> c_int {
+pub(crate) unsafe fn AAS_Loaded() -> c_int {
     aasworld.loaded
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_Initialized() -> c_int {
+pub(crate) unsafe extern "C" fn AAS_Initialized() -> c_int {
     aasworld.initialized
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_SetInitialized() {
+pub(crate) unsafe fn AAS_SetInitialized() {
     aasworld.initialized = qtrue;
     bprint!(PRT_MESSAGE, "AAS initialized.\n");
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_ContinueInit(time: f32) {
+pub(crate) unsafe fn AAS_ContinueInit(time: f32) {
     //if no AAS file loaded
     if aasworld.loaded == 0 {
         return;
@@ -96,8 +90,7 @@ pub unsafe extern "C" fn AAS_ContinueInit(time: f32) {
 }
 
 /// called at the start of every frame
-#[no_mangle]
-pub unsafe extern "C" fn AAS_StartFrame(time: f32) -> c_int {
+pub(crate) unsafe fn AAS_StartFrame(time: f32) -> c_int {
     aasworld.time = time;
     //unlink all entities that were not updated last frame
     AAS_UnlinkInvalidEntities();
@@ -132,13 +125,11 @@ pub unsafe extern "C" fn AAS_StartFrame(time: f32) -> c_int {
     BLERR_NOERROR
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_Time() -> f32 {
+pub(crate) unsafe extern "C" fn AAS_Time() -> f32 {
     aasworld.time
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_ProjectPointOntoVector(point: *mut f32, vStart: *mut f32, vEnd: *mut f32, vProj: *mut f32) {
+pub(crate) unsafe fn AAS_ProjectPointOntoVector(point: *mut f32, vStart: *mut f32, vEnd: *mut f32, vProj: *mut f32) {
     let mut pVec = [0f32; 3];
     let mut vec = [0f32; 3];
 
@@ -149,8 +140,7 @@ pub unsafe extern "C" fn AAS_ProjectPointOntoVector(point: *mut f32, vStart: *mu
     VectorMA(vStart, DotProduct(pVec.as_ptr(), vec.as_ptr()), vec.as_ptr(), vProj);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_LoadFiles(mapname: *const c_char) -> c_int {
+pub(crate) unsafe fn AAS_LoadFiles(mapname: *const c_char) -> c_int {
     let mut aasfile = [0 as c_char; MAX_PATH];
 
     strcpy_bounded(aasworld.mapname.as_mut_ptr(), mapname, aasworld.mapname.len());
@@ -174,8 +164,7 @@ pub unsafe extern "C" fn AAS_LoadFiles(mapname: *const c_char) -> c_int {
 }
 
 /// called everytime a map changes
-#[no_mangle]
-pub unsafe extern "C" fn AAS_LoadMap(mapname: *const c_char) -> c_int {
+pub(crate) unsafe fn AAS_LoadMap(mapname: *const c_char) -> c_int {
     //if no mapname is provided then the string indexes are updated
     if mapname.is_null() {
         return 0;
@@ -207,8 +196,7 @@ pub unsafe extern "C" fn AAS_LoadMap(mapname: *const c_char) -> c_int {
 }
 
 /// called when the library is first loaded
-#[no_mangle]
-pub unsafe extern "C" fn AAS_Setup() -> c_int {
+pub(crate) unsafe fn AAS_Setup() -> c_int {
     aasworld.maxclients = c_ftoi(LibVarValue(cs!("maxclients"), cs!("128")));
     aasworld.maxentities = c_ftoi(LibVarValue(cs!("maxentities"), cs!("1024")));
     // as soon as it's set to 1 the routing cache will be saved
@@ -226,8 +214,7 @@ pub unsafe extern "C" fn AAS_Setup() -> c_int {
     BLERR_NOERROR
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_Shutdown() {
+pub(crate) unsafe fn AAS_Shutdown() {
     AAS_ShutdownAlternativeRouting();
     //
     AAS_DumpBSPData();

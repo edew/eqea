@@ -90,8 +90,7 @@ fn win(block: c_int) -> usize {
 ///
 /// When an authorizeip is returned, a challenge response will be
 /// sent to that ip.
-#[no_mangle]
-pub unsafe extern "C" fn SV_GetChallenge(from: netadr_t) {
+pub(crate) unsafe fn SV_GetChallenge(from: netadr_t) {
     // ignore if we are in single player
     if Cvar_VariableValue(c!("g_gametype")) == GT_SINGLE_PLAYER as f32
         || Cvar_VariableValue(c!("ui_singlePlayerActive")) != 0.0
@@ -216,8 +215,7 @@ unsafe fn oob_print_as_format(adr: netadr_t, ret: *const c_char) {
 /// A packet has been returned from the authorize server.
 /// If we have a challenge adr for that ip, send the
 /// challengeResponse to it
-#[no_mangle]
-pub unsafe extern "C" fn SV_AuthorizeIpPacket(from: netadr_t) {
+pub(crate) unsafe fn SV_AuthorizeIpPacket(from: netadr_t) {
     let mut ret = [0 as c_char; 1024];
 
     if NET_CompareBaseAdr(from, svs.authorizeAddress) == 0 {
@@ -284,11 +282,8 @@ pub unsafe extern "C" fn SV_AuthorizeIpPacket(from: netadr_t) {
     write_bytes(&mut svs.challenges[i], 0, 1);
 }
 
-pub const PB_MESSAGE: &[u8] = b"PunkBuster Anti-Cheat software must be installed and Enabled in order to join this server. An updated game patch can be downloaded from www.idsoftware.com\0";
-
 /// A "connect" OOB command has been received
-#[no_mangle]
-pub unsafe extern "C" fn SV_DirectConnect(from: netadr_t) {
+pub(crate) unsafe fn SV_DirectConnect(from: netadr_t) {
     let mut userinfo = [0 as c_char; MAX_INFO_STRING as usize];
     let ui = userinfo.as_mut_ptr();
     let mut cl: *mut client_t;
@@ -524,8 +519,7 @@ pub unsafe extern "C" fn SV_DirectConnect(from: netadr_t) {
 /// Called when the player is totally leaving the server, either willingly
 /// or unwillingly.  This is NOT called if the entire server is quiting
 /// or crashing -- SV_FinalMessage() will handle that
-#[no_mangle]
-pub unsafe extern "C" fn SV_DropClient(drop: *mut client_t, reason: *const c_char) {
+pub(crate) unsafe fn SV_DropClient(drop: *mut client_t, reason: *const c_char) {
     if (*drop).state == CS_ZOMBIE {
         return; // already dropped
     }
@@ -593,8 +587,7 @@ static mut gamestate_msgBuffer: [u8; MAX_MSGLEN as usize] = [0; MAX_MSGLEN as us
 ///
 /// It will be resent if the client acknowledges a later message but has
 /// the wrong gamestate.
-#[no_mangle]
-pub unsafe extern "C" fn SV_SendClientGameState(client: *mut client_t) {
+pub(crate) unsafe fn SV_SendClientGameState(client: *mut client_t) {
     let mut nullstate: entityState_t = std::mem::zeroed();
     let mut msg: msg_t = std::mem::zeroed();
 
@@ -659,8 +652,7 @@ pub unsafe extern "C" fn SV_SendClientGameState(client: *mut client_t) {
     SV_SendMessageToClient(&mut msg, client);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_ClientEnterWorld(client: *mut client_t, cmd: *mut usercmd_t) {
+pub(crate) unsafe fn SV_ClientEnterWorld(client: *mut client_t, cmd: *mut usercmd_t) {
     Com_DPrintf(c!("Going from CS_PRIMED to CS_ACTIVE for %s\n"), (*client).name.as_ptr());
     (*client).state = CS_ACTIVE;
 
@@ -687,7 +679,7 @@ CLIENT COMMAND EXECUTION
 */
 
 /// clear/free any download vars
-pub unsafe fn SV_CloseDownload(cl: *mut client_t) {
+pub(crate) unsafe fn SV_CloseDownload(cl: *mut client_t) {
     let cl = &mut *cl;
     // EOF
     if cl.download != 0 {
@@ -706,8 +698,7 @@ pub unsafe fn SV_CloseDownload(cl: *mut client_t) {
 }
 
 /// Abort a download if in progress
-#[no_mangle]
-pub unsafe extern "C" fn SV_StopDownload_f(cl: *mut client_t) {
+pub(crate) unsafe fn SV_StopDownload_f(cl: *mut client_t) {
     if (*cl).downloadName[0] != 0 {
         Com_DPrintf(c!("clientDownload: %d : file \"%s\" aborted\n"), client_num(cl), (*cl).downloadName.as_ptr());
     }
@@ -716,8 +707,7 @@ pub unsafe extern "C" fn SV_StopDownload_f(cl: *mut client_t) {
 }
 
 /// Downloads are finished
-#[no_mangle]
-pub unsafe extern "C" fn SV_DoneDownload_f(cl: *mut client_t) {
+pub(crate) unsafe fn SV_DoneDownload_f(cl: *mut client_t) {
     Com_DPrintf(c!("clientDownload: %s Done\n"), (*cl).name.as_ptr());
     // resend the game state to update any clients that entered during the download
     SV_SendClientGameState(cl);
@@ -725,8 +715,7 @@ pub unsafe extern "C" fn SV_DoneDownload_f(cl: *mut client_t) {
 
 /// The argument will be the last acknowledged block from the client, it should be
 /// the same as cl->downloadClientBlock
-#[no_mangle]
-pub unsafe extern "C" fn SV_NextDownload_f(cl: *mut client_t) {
+pub(crate) unsafe fn SV_NextDownload_f(cl: *mut client_t) {
     let block = atoi(Cmd_Argv(1));
 
     if block == (*cl).downloadClientBlock {
@@ -749,8 +738,7 @@ pub unsafe extern "C" fn SV_NextDownload_f(cl: *mut client_t) {
     SV_DropClient(cl, c!("broken download"));
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_BeginDownload_f(cl: *mut client_t) {
+pub(crate) unsafe fn SV_BeginDownload_f(cl: *mut client_t) {
     // Kill any existing download
     SV_CloseDownload(cl);
 
@@ -798,8 +786,7 @@ pub unsafe fn SV_IsDownloadablePak(name: *const c_char) -> c_int {
 
 /// Check to see if the client wants a file, open it if needed and start pumping the client
 /// Fill up msg with data
-#[no_mangle]
-pub unsafe extern "C" fn SV_WriteDownloadToClient(cl: *mut client_t, msg: *mut msg_t) {
+pub(crate) unsafe fn SV_WriteDownloadToClient(cl: *mut client_t, msg: *mut msg_t) {
     let mut errorMessage = [0 as c_char; 1024];
     let mut pakName = [0 as c_char; MAX_QPATH as usize];
     let em = errorMessage.as_mut_ptr();
@@ -1023,7 +1010,7 @@ pub unsafe extern "C" fn SV_WriteDownloadToClient(cl: *mut client_t, msg: *mut m
 }
 
 /// The client is going to disconnect, so remove the connection immediately  FIXME: move to game?
-pub unsafe fn SV_Disconnect_f(cl: *mut client_t) {
+pub(crate) unsafe fn SV_Disconnect_f(cl: *mut client_t) {
     SV_DropClient(cl, c!("disconnected"));
 }
 
@@ -1037,7 +1024,7 @@ static mut nServerChkSum: [c_int; 1024] = [0; 1024];
 /// 2. there are no any additional checksums that we do not have
 ///
 /// This routine would be a bit simpler with a goto but i abstained
-pub unsafe fn SV_VerifyPaks_f(cl: *mut client_t) {
+pub(crate) unsafe fn SV_VerifyPaks_f(cl: *mut client_t) {
     let mut nChkSum1: c_int;
     let mut nChkSum2: c_int;
     let mut nClientPaks: c_int;
@@ -1196,15 +1183,14 @@ pub unsafe fn SV_VerifyPaks_f(cl: *mut client_t) {
     }
 }
 
-pub unsafe fn SV_ResetPureClient_f(cl: *mut client_t) {
+pub(crate) unsafe fn SV_ResetPureClient_f(cl: *mut client_t) {
     (*cl).pureAuthentic = 0;
     (*cl).gotCP = 0;
 }
 
 /// Pull specific info from a newly changed userinfo string
 /// into a more C friendly form.
-#[no_mangle]
-pub unsafe extern "C" fn SV_UserinfoChanged(cl: *mut client_t) {
+pub(crate) unsafe fn SV_UserinfoChanged(cl: *mut client_t) {
     let cl = &mut *cl;
     let ui = cl.userinfo.as_mut_ptr();
 
@@ -1269,7 +1255,7 @@ pub unsafe extern "C" fn SV_UserinfoChanged(cl: *mut client_t) {
     }
 }
 
-pub unsafe fn SV_UpdateUserinfo_f(cl: *mut client_t) {
+pub(crate) unsafe fn SV_UpdateUserinfo_f(cl: *mut client_t) {
     Q_strncpyz((*cl).userinfo.as_mut_ptr(), Cmd_Argv(1), MAX_INFO_STRING);
 
     SV_UserinfoChanged(cl);
@@ -1282,7 +1268,7 @@ pub struct ucmd_t {
     pub func: unsafe fn(*mut client_t),
 }
 
-pub static ucmds: [ucmd_t; 8] = [
+pub(crate) static ucmds: [ucmd_t; 8] = [
     ucmd_t { name: c!("userinfo"), func: SV_UpdateUserinfo_f },
     ucmd_t { name: c!("disconnect"), func: SV_Disconnect_f },
     ucmd_t { name: c!("cp"), func: SV_VerifyPaks_f },
@@ -1309,8 +1295,7 @@ unsafe fn sv_done_download(cl: *mut client_t) {
 unsafe impl Sync for ucmd_t {}
 
 /// Also called by bot code
-#[no_mangle]
-pub unsafe extern "C" fn SV_ExecuteClientCommand(cl: *mut client_t, s: *const c_char, clientOK: c_int) {
+pub(crate) unsafe fn SV_ExecuteClientCommand(cl: *mut client_t, s: *const c_char, clientOK: c_int) {
     let mut bProcessed = false;
     let mut found = false;
 
@@ -1336,7 +1321,7 @@ pub unsafe extern "C" fn SV_ExecuteClientCommand(cl: *mut client_t, s: *const c_
     }
 }
 
-pub unsafe fn SV_ClientCommand(cl: *mut client_t, msg: *mut msg_t) -> c_int {
+pub(crate) unsafe fn SV_ClientCommand(cl: *mut client_t, msg: *mut msg_t) -> c_int {
     let mut clientOk = 1;
 
     let seq = MSG_ReadLong(msg);
@@ -1391,8 +1376,7 @@ pub unsafe fn SV_ClientCommand(cl: *mut client_t, msg: *mut msg_t) -> c_int {
 //==================================================================================
 
 /// Also called by bot code
-#[no_mangle]
-pub unsafe extern "C" fn SV_ClientThink(cl: *mut client_t, cmd: *mut usercmd_t) {
+pub(crate) unsafe fn SV_ClientThink(cl: *mut client_t, cmd: *mut usercmd_t) {
     (*cl).lastUsercmd = *cmd;
 
     if (*cl).state != CS_ACTIVE {
@@ -1408,7 +1392,7 @@ pub unsafe extern "C" fn SV_ClientThink(cl: *mut client_t, cmd: *mut usercmd_t) 
 ///
 /// On very fast clients, there may be multiple usercmd packed into
 /// each of the backup packets.
-pub unsafe fn SV_UserMove(cl: *mut client_t, msg: *mut msg_t, delta: c_int) {
+pub(crate) unsafe fn SV_UserMove(cl: *mut client_t, msg: *mut msg_t, delta: c_int) {
     let mut nullcmd: usercmd_t = std::mem::zeroed();
     let mut cmds: [usercmd_t; MAX_PACKET_USERCMDS as usize] = std::mem::zeroed();
 
@@ -1515,8 +1499,7 @@ USER CMD EXECUTION
 */
 
 /// Parse a client packet
-#[no_mangle]
-pub unsafe extern "C" fn SV_ExecuteClientMessage(cl: *mut client_t, msg: *mut msg_t) {
+pub(crate) unsafe fn SV_ExecuteClientMessage(cl: *mut client_t, msg: *mut msg_t) {
     let mut c: c_int;
 
     MSG_Bitstream(msg);

@@ -1,9 +1,11 @@
 //! Quake III Arena's server (code/server), ported from C one file per
-//! module. Each module replaces one C file and exports the same functions
-//! and globals under the same names (`#[no_mangle]`), so the C that remains
-//! (the client, the botlib, the game modules through the syscall ABI) links
-//! against it unchanged. Functions the C made `static` are plain `pub`
-//! Rust functions here, for the tests.
+//! module, under the C's names. What the engine calls by name (qcommon's and
+//! q3cl's link-time declarations: `SV_Init`, `SV_Frame`, `SV_PacketEvent`,
+//! `SV_Shutdown`, `SV_ShutdownGameProgs`, `SV_GameCommand`,
+//! `BotDrawDebugPolygons`, `botlib_export`) is `#[no_mangle]`; functions
+//! the engine, the VM or the botlib hold as C function pointers (commands,
+//! the game's system calls, the botlib imports) are `extern "C"`; the rest
+//! is Rust. Items the tests call are `pub`, the others `pub(crate)`.
 //!
 //! The structs the server shares with C are in [`types`] (bindgen once,
 //! from code/server/server.h and code/game/botlib.h, kept as source); the

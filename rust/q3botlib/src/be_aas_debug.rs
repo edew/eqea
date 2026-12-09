@@ -12,15 +12,11 @@ use crate::shared::*;
 
 const MAX_DEBUGLINES: usize = 1024;
 
-#[no_mangle]
-pub static mut debuglines: [c_int; MAX_DEBUGLINES] = [0; MAX_DEBUGLINES];
-#[no_mangle]
-pub static mut debuglinevisible: [c_int; MAX_DEBUGLINES] = [0; MAX_DEBUGLINES];
-#[no_mangle]
-pub static mut numdebuglines: c_int = 0;
+pub(crate) static mut debuglines: [c_int; MAX_DEBUGLINES] = [0; MAX_DEBUGLINES];
+pub(crate) static mut debuglinevisible: [c_int; MAX_DEBUGLINES] = [0; MAX_DEBUGLINES];
+pub(crate) static mut numdebuglines: c_int = 0;
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_DebugLine(start: *mut f32, end: *mut f32, color: c_int) {
+pub(crate) unsafe fn AAS_DebugLine(start: *mut f32, end: *mut f32, color: c_int) {
     for line in 0..MAX_DEBUGLINES {
         if debuglines[line] == 0 {
             debuglines[line] = (botimport.DebugLineCreate.unwrap())();
@@ -35,8 +31,7 @@ pub unsafe extern "C" fn AAS_DebugLine(start: *mut f32, end: *mut f32, color: c_
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_PermanentLine(start: *mut f32, end: *mut f32, color: c_int) {
+pub(crate) unsafe fn AAS_PermanentLine(start: *mut f32, end: *mut f32, color: c_int) {
     let line = (botimport.DebugLineCreate.unwrap())();
     (botimport.DebugLineShow.unwrap())(line, start, end, color);
 }

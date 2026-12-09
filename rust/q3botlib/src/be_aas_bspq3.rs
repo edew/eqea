@@ -21,12 +21,10 @@ const MAX_BSPENTITIES: c_int = 2048;
 const MAX_EPAIRKEY_U: usize = MAX_EPAIRKEY as usize;
 
 //global bsp
-#[no_mangle]
-pub static mut bspworld: bsp_t = unsafe { std::mem::zeroed() };
+pub(crate) static mut bspworld: bsp_t = unsafe { std::mem::zeroed() };
 
 /// traces axial boxes of any size through the world
-#[no_mangle]
-pub unsafe extern "C" fn AAS_Trace(
+pub(crate) unsafe fn AAS_Trace(
     start: *mut f32,
     mins: *mut f32,
     maxs: *mut f32,
@@ -40,13 +38,11 @@ pub unsafe extern "C" fn AAS_Trace(
 }
 
 /// returns the contents at the given point
-#[no_mangle]
-pub unsafe extern "C" fn AAS_PointContents(point: *mut f32) -> c_int {
+pub(crate) unsafe extern "C" fn AAS_PointContents(point: *mut f32) -> c_int {
     (botimport.PointContents.unwrap())(point)
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_EntityCollision(
+pub(crate) unsafe fn AAS_EntityCollision(
     entnum: c_int,
     start: *mut f32,
     boxmins: *mut f32,
@@ -65,8 +61,7 @@ pub unsafe extern "C" fn AAS_EntityCollision(
     qfalse as qboolean
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_BSPModelMinsMaxsOrigin(
+pub(crate) unsafe fn AAS_BSPModelMinsMaxsOrigin(
     modelnum: c_int,
     angles: *mut f32,
     mins: *mut f32,
@@ -77,11 +72,9 @@ pub unsafe extern "C" fn AAS_BSPModelMinsMaxsOrigin(
 }
 
 /// unlinks the entity from all leaves
-#[no_mangle]
-pub extern "C" fn AAS_UnlinkFromBSPLeaves(_leaves: *mut bsp_link_t) {}
+pub(crate) fn AAS_UnlinkFromBSPLeaves(_leaves: *mut bsp_link_t) {}
 
-#[no_mangle]
-pub extern "C" fn AAS_BSPLinkEntity(
+pub(crate) fn AAS_BSPLinkEntity(
     _absmins: *mut f32,
     _absmaxs: *mut f32,
     _entnum: c_int,
@@ -90,8 +83,7 @@ pub extern "C" fn AAS_BSPLinkEntity(
     null_mut()
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_NextBSPEntity(mut ent: c_int) -> c_int {
+pub(crate) unsafe extern "C" fn AAS_NextBSPEntity(mut ent: c_int) -> c_int {
     ent = ent.wrapping_add(1);
     if ent >= 1 && ent < bspworld.numentities {
         return ent;
@@ -99,8 +91,7 @@ pub unsafe extern "C" fn AAS_NextBSPEntity(mut ent: c_int) -> c_int {
     0
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_BSPEntityInRange(ent: c_int) -> c_int {
+pub(crate) unsafe fn AAS_BSPEntityInRange(ent: c_int) -> c_int {
     if ent <= 0 || ent >= bspworld.numentities {
         bprint!(PRT_MESSAGE, "bsp entity out of range\n");
         return qfalse;
@@ -108,8 +99,7 @@ pub unsafe extern "C" fn AAS_BSPEntityInRange(ent: c_int) -> c_int {
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_ValueForBSPEpairKey(ent: c_int, key: *mut c_char, value: *mut c_char, size: c_int) -> c_int {
+pub(crate) unsafe extern "C" fn AAS_ValueForBSPEpairKey(ent: c_int, key: *mut c_char, value: *mut c_char, size: c_int) -> c_int {
     *value = 0;
     if AAS_BSPEntityInRange(ent) == 0 {
         return qfalse;
@@ -128,8 +118,7 @@ pub unsafe extern "C" fn AAS_ValueForBSPEpairKey(ent: c_int, key: *mut c_char, v
     qfalse
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_VectorForBSPEpairKey(ent: c_int, key: *mut c_char, v: *mut f32) -> c_int {
+pub(crate) unsafe extern "C" fn AAS_VectorForBSPEpairKey(ent: c_int, key: *mut c_char, v: *mut f32) -> c_int {
     let mut buf = [0 as c_char; MAX_EPAIRKEY_U];
 
     VectorClear(v);
@@ -145,8 +134,7 @@ pub unsafe extern "C" fn AAS_VectorForBSPEpairKey(ent: c_int, key: *mut c_char, 
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_FloatForBSPEpairKey(ent: c_int, key: *mut c_char, value: *mut f32) -> c_int {
+pub(crate) unsafe extern "C" fn AAS_FloatForBSPEpairKey(ent: c_int, key: *mut c_char, value: *mut f32) -> c_int {
     let mut buf = [0 as c_char; MAX_EPAIRKEY_U];
 
     *value = 0.0;
@@ -157,8 +145,7 @@ pub unsafe extern "C" fn AAS_FloatForBSPEpairKey(ent: c_int, key: *mut c_char, v
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_IntForBSPEpairKey(ent: c_int, key: *mut c_char, value: *mut c_int) -> c_int {
+pub(crate) unsafe extern "C" fn AAS_IntForBSPEpairKey(ent: c_int, key: *mut c_char, value: *mut c_int) -> c_int {
     let mut buf = [0 as c_char; MAX_EPAIRKEY_U];
 
     *value = 0;
@@ -169,8 +156,7 @@ pub unsafe extern "C" fn AAS_IntForBSPEpairKey(ent: c_int, key: *mut c_char, val
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_FreeBSPEntities() {
+pub(crate) unsafe fn AAS_FreeBSPEntities() {
     for i in 1..bspworld.numentities.max(1) {
         let ent = &mut bspworld.entities[i as usize];
         let mut epair = ent.epairs;
@@ -190,8 +176,7 @@ pub unsafe extern "C" fn AAS_FreeBSPEntities() {
     bspworld.numentities = 0;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_ParseBSPEntities() {
+pub(crate) unsafe fn AAS_ParseBSPEntities() {
     let mut token: token_t = std::mem::zeroed();
 
     let script = LoadScriptMemory(bspworld.dentdata, bspworld.entdatasize, cs!("entdata"));
@@ -248,8 +233,7 @@ pub unsafe extern "C" fn AAS_ParseBSPEntities() {
     FreeScript(script);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_DumpBSPData() {
+pub(crate) unsafe fn AAS_DumpBSPData() {
     AAS_FreeBSPEntities();
 
     if !bspworld.dentdata.is_null() {
@@ -263,8 +247,7 @@ pub unsafe extern "C" fn AAS_DumpBSPData() {
 }
 
 /// load an bsp file
-#[no_mangle]
-pub unsafe extern "C" fn AAS_LoadBSPFile() -> c_int {
+pub(crate) unsafe fn AAS_LoadBSPFile() -> c_int {
     AAS_DumpBSPData();
     bspworld.entdatasize = (strlen((botimport.BSPEntityData.unwrap())()) + 1) as c_int;
     bspworld.dentdata = GetClearedHunkMemory(bspworld.entdatasize as i64 as _) as *mut c_char;

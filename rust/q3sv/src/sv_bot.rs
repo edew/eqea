@@ -57,14 +57,11 @@ pub struct bot_debugpoly_t {
 }
 
 pub static mut debugpolygons: *mut bot_debugpoly_t = null_mut();
-#[no_mangle]
 pub static mut bot_maxdebugpolys: c_int = 0;
 
-#[no_mangle]
-pub static mut bot_enable: c_int = 0;
+pub(crate) static mut bot_enable: c_int = 0;
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_BotAllocateClient() -> c_int {
+pub unsafe fn SV_BotAllocateClient() -> c_int {
     // find a client slot
     let mut i = 0;
     let mut cl = svs.clients;
@@ -90,8 +87,7 @@ pub unsafe extern "C" fn SV_BotAllocateClient() -> c_int {
     i
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_BotFreeClient(clientNum: c_int) {
+pub unsafe fn SV_BotFreeClient(clientNum: c_int) {
     if clientNum < 0 || clientNum >= (*sv_maxclients).integer {
         Com_Error(ERR_DROP as c_int, c!("SV_BotFreeClient: bad clientNum: %i"), clientNum);
     }
@@ -104,7 +100,7 @@ pub unsafe extern "C" fn SV_BotFreeClient(clientNum: c_int) {
 }
 
 /// BotDrawDebugPolygons' static cvars.
-pub static mut BotDrawDebugPolygons_cvars: [*mut cvar_t; 4] = [null_mut(); 4];
+pub(crate) static mut BotDrawDebugPolygons_cvars: [*mut cvar_t; 4] = [null_mut(); 4];
 
 #[no_mangle]
 pub unsafe extern "C" fn BotDrawDebugPolygons(
@@ -198,10 +194,6 @@ pub mod entry {
     q3shared::variadic!(BotImport_Print / 2 => super::bot_import_print_v);
 }
 
-extern "C" {
-    pub fn BotImport_Print(type_: c_int, fmt: *mut c_char, ...);
-}
-
 /// Copies a trace_t into the botlib's bsp_trace_t, as both BotImport
 /// traces do.
 unsafe fn copy_trace(bsptrace: *mut bsp_trace_t, trace: &trace_t) {
@@ -222,8 +214,7 @@ unsafe fn copy_trace(bsptrace: *mut bsp_trace_t, trace: &trace_t) {
     b.contents = 0;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotImport_Trace(
+pub(crate) unsafe extern "C" fn BotImport_Trace(
     bsptrace: *mut bsp_trace_t,
     start: *mut f32,
     mins: *mut f32,
@@ -238,8 +229,7 @@ pub unsafe extern "C" fn BotImport_Trace(
     copy_trace(bsptrace, &trace);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotImport_EntityTrace(
+pub(crate) unsafe extern "C" fn BotImport_EntityTrace(
     bsptrace: *mut bsp_trace_t,
     start: *mut f32,
     mins: *mut f32,
@@ -254,23 +244,19 @@ pub unsafe extern "C" fn BotImport_EntityTrace(
     copy_trace(bsptrace, &trace);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotImport_PointContents(point: *mut f32) -> c_int {
+pub(crate) unsafe extern "C" fn BotImport_PointContents(point: *mut f32) -> c_int {
     SV_PointContents(point, -1)
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotImport_inPVS(p1: *mut f32, p2: *mut f32) -> c_int {
+pub(crate) unsafe extern "C" fn BotImport_inPVS(p1: *mut f32, p2: *mut f32) -> c_int {
     SV_inPVS(p1, p2)
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotImport_BSPEntityData() -> *mut c_char {
+pub(crate) unsafe extern "C" fn BotImport_BSPEntityData() -> *mut c_char {
     CM_EntityString()
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotImport_BSPModelMinsMaxsOrigin(
+pub(crate) unsafe extern "C" fn BotImport_BSPModelMinsMaxsOrigin(
     modelnum: c_int,
     angles: *mut f32,
     outmins: *mut f32,
@@ -303,26 +289,22 @@ pub unsafe extern "C" fn BotImport_BSPModelMinsMaxsOrigin(
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotImport_GetMemory(size: c_int) -> *mut c_void {
+pub(crate) unsafe extern "C" fn BotImport_GetMemory(size: c_int) -> *mut c_void {
     Z_TagMalloc(size, TAG_BOTLIB as c_int)
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotImport_FreeMemory(ptr: *mut c_void) {
+pub(crate) unsafe extern "C" fn BotImport_FreeMemory(ptr: *mut c_void) {
     Z_Free(ptr);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotImport_HunkAlloc(size: c_int) -> *mut c_void {
+pub(crate) unsafe extern "C" fn BotImport_HunkAlloc(size: c_int) -> *mut c_void {
     if Hunk_CheckMark() != 0 {
         Com_Error(ERR_DROP as c_int, c!("SV_Bot_HunkAlloc: Alloc with marks already set\n"));
     }
     Hunk_Alloc(size, h_high as c_int)
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotImport_DebugPolygonCreate(color: c_int, numPoints: c_int, points: *mut vec3_t) -> c_int {
+pub(crate) unsafe extern "C" fn BotImport_DebugPolygonCreate(color: c_int, numPoints: c_int, points: *mut vec3_t) -> c_int {
     if debugpolygons.is_null() {
         return 0;
     }
@@ -349,8 +331,7 @@ pub unsafe extern "C" fn BotImport_DebugPolygonCreate(color: c_int, numPoints: c
     i
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotImport_DebugPolygonShow(id: c_int, color: c_int, numPoints: c_int, points: *mut vec3_t) {
+pub unsafe fn BotImport_DebugPolygonShow(id: c_int, color: c_int, numPoints: c_int, points: *mut vec3_t) {
     if debugpolygons.is_null() {
         return;
     }
@@ -364,8 +345,7 @@ pub unsafe extern "C" fn BotImport_DebugPolygonShow(id: c_int, color: c_int, num
     std::ptr::copy_nonoverlapping(points as *const vec3_t, poly.points.as_mut_ptr(), numPoints as usize);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotImport_DebugPolygonDelete(id: c_int) {
+pub(crate) unsafe extern "C" fn BotImport_DebugPolygonDelete(id: c_int) {
     if debugpolygons.is_null() {
         return;
     }
@@ -375,19 +355,16 @@ pub unsafe extern "C" fn BotImport_DebugPolygonDelete(id: c_int) {
     (*debugpolygons.offset(id as isize)).inuse = 0;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotImport_DebugLineCreate() -> c_int {
+pub(crate) unsafe extern "C" fn BotImport_DebugLineCreate() -> c_int {
     let mut points: [vec3_t; 1] = [[0.0; 3]; 1];
     BotImport_DebugPolygonCreate(0, 0, points.as_mut_ptr())
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotImport_DebugLineDelete(line: c_int) {
+pub(crate) unsafe extern "C" fn BotImport_DebugLineDelete(line: c_int) {
     BotImport_DebugPolygonDelete(line);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotImport_DebugLineShow(line: c_int, start: *mut f32, end: *mut f32, color: c_int) {
+pub(crate) unsafe extern "C" fn BotImport_DebugLineShow(line: c_int, start: *mut f32, end: *mut f32, color: c_int) {
     let mut points: [vec3_t; 4] = [[0.0; 3]; 4];
     let mut dir: vec3_t = [0.0; 3];
     let mut cross: vec3_t = [0.0; 3];
@@ -430,16 +407,14 @@ pub unsafe extern "C" fn BotImport_DebugLineShow(line: c_int, start: *mut f32, e
     BotImport_DebugPolygonShow(line, color, 4, points.as_mut_ptr());
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotClientCommand(client: c_int, command: *mut c_char) {
+pub(crate) unsafe extern "C" fn BotClientCommand(client: c_int, command: *mut c_char) {
     if client < 0 || client >= (*sv_maxclients).integer {
         return; // see the module doc
     }
     SV_ExecuteClientCommand(svs.clients.offset(client as isize), command, 1);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_BotFrame(time: c_int) {
+pub(crate) unsafe fn SV_BotFrame(time: c_int) {
     if bot_enable == 0 {
         return;
     }
@@ -450,8 +425,7 @@ pub unsafe extern "C" fn SV_BotFrame(time: c_int) {
     VM_Call(gvm, BOTAI_START_FRAME as c_int, time);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_BotLibSetup() -> c_int {
+pub(crate) unsafe fn SV_BotLibSetup() -> c_int {
     if bot_enable == 0 {
         return 0;
     }
@@ -466,8 +440,7 @@ pub unsafe extern "C" fn SV_BotLibSetup() -> c_int {
 
 /// Called when either the entire server is being killed, or
 /// it is changing to a different game directory.
-#[no_mangle]
-pub unsafe extern "C" fn SV_BotLibShutdown() -> c_int {
+pub(crate) unsafe fn SV_BotLibShutdown() -> c_int {
     if botlib_export.is_null() {
         return -1;
     }
@@ -475,8 +448,7 @@ pub unsafe extern "C" fn SV_BotLibShutdown() -> c_int {
     ((*botlib_export).BotLibShutdown.unwrap())()
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_BotInitCvars() {
+pub(crate) unsafe fn SV_BotInitCvars() {
     Cvar_Get(c!("bot_enable"), c!("1"), 0); //enable the bot
     Cvar_Get(c!("bot_developer"), c!("0"), CVAR_CHEAT); //bot developer mode
     Cvar_Get(c!("bot_debug"), c!("0"), CVAR_CHEAT); //enable bot debugging
@@ -518,8 +490,7 @@ macro_rules! fp {
     };
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_BotInitBotLib() {
+pub(crate) unsafe fn SV_BotInitBotLib() {
     let mut botlib_import: botlib_import_t = std::mem::zeroed();
 
     if Cvar_VariableValue(c!("fs_restrict")) == 0.0 && Sys_CheckCD() == 0 {
@@ -575,8 +546,7 @@ pub unsafe extern "C" fn SV_BotInitBotLib() {
 //  * * * BOT AI CODE IS BELOW THIS POINT * * *
 //
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_BotGetConsoleMessage(client: c_int, buf: *mut c_char, size: c_int) -> c_int {
+pub unsafe fn SV_BotGetConsoleMessage(client: c_int, buf: *mut c_char, size: c_int) -> c_int {
     if client < 0 || client >= (*sv_maxclients).integer {
         return 0; // see the module doc
     }
@@ -598,8 +568,7 @@ pub unsafe extern "C" fn SV_BotGetConsoleMessage(client: c_int, buf: *mut c_char
     1
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_BotGetSnapshotEntity(client: c_int, sequence: c_int) -> c_int {
+pub unsafe fn SV_BotGetSnapshotEntity(client: c_int, sequence: c_int) -> c_int {
     if client < 0 || client >= (*sv_maxclients).integer {
         return -1; // see the module doc
     }

@@ -21,8 +21,7 @@ unsafe fn random() -> f32 {
     (rand() & 0x7fff) as f32 / 0x7fff as f32
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn GeneticSelection(numranks: c_int, rankings: *mut f32) -> c_int {
+pub(crate) unsafe fn GeneticSelection(numranks: c_int, rankings: *mut f32) -> c_int {
     let mut sum: f32 = 0.0;
     for i in 0..numranks.max(0) as usize {
         if *rankings.add(i) < 0.0 {
@@ -55,8 +54,7 @@ pub unsafe extern "C" fn GeneticSelection(numranks: c_int, rankings: *mut f32) -
     0
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn GeneticParentsAndChildSelection(
+pub(crate) unsafe extern "C" fn GeneticParentsAndChildSelection(
     numranks: c_int,
     ranks: *mut f32,
     parent1: *mut c_int,

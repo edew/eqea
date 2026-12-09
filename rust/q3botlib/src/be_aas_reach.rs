@@ -60,48 +60,28 @@ const AREA_WEAPONJUMP: c_int = 8192; //valid area to weapon jump to
 const MAX_EPAIRKEY_U: usize = MAX_EPAIRKEY as usize;
 
 //number of reachabilities of each type
-#[no_mangle]
-pub static mut reach_swim: c_int = 0; //swim
-#[no_mangle]
-pub static mut reach_equalfloor: c_int = 0; //walk on floors with equal height
-#[no_mangle]
-pub static mut reach_step: c_int = 0; //step up
-#[no_mangle]
-pub static mut reach_walk: c_int = 0; //walk of step
-#[no_mangle]
-pub static mut reach_barrier: c_int = 0; //jump up to a barrier
-#[no_mangle]
-pub static mut reach_waterjump: c_int = 0; //jump out of water
-#[no_mangle]
-pub static mut reach_walkoffledge: c_int = 0; //walk of a ledge
-#[no_mangle]
-pub static mut reach_jump: c_int = 0; //jump
-#[no_mangle]
-pub static mut reach_ladder: c_int = 0; //climb or descent a ladder
-#[no_mangle]
-pub static mut reach_teleport: c_int = 0; //teleport
-#[no_mangle]
-pub static mut reach_elevator: c_int = 0; //use an elevator
-#[no_mangle]
-pub static mut reach_funcbob: c_int = 0; //use a func bob
-#[no_mangle]
-pub static mut reach_grapple: c_int = 0; //grapple hook
-#[no_mangle]
-pub static mut reach_rocketjump: c_int = 0; //rocket jump
-#[no_mangle]
-pub static mut reach_jumppad: c_int = 0; //jump pads
+pub(crate) static mut reach_swim: c_int = 0; //swim
+pub(crate) static mut reach_equalfloor: c_int = 0; //walk on floors with equal height
+pub(crate) static mut reach_step: c_int = 0; //step up
+pub(crate) static mut reach_walk: c_int = 0; //walk of step
+pub(crate) static mut reach_barrier: c_int = 0; //jump up to a barrier
+pub(crate) static mut reach_waterjump: c_int = 0; //jump out of water
+pub(crate) static mut reach_walkoffledge: c_int = 0; //walk of a ledge
+pub(crate) static mut reach_jump: c_int = 0; //jump
+pub(crate) static mut reach_ladder: c_int = 0; //climb or descent a ladder
+pub(crate) static mut reach_teleport: c_int = 0; //teleport
+pub(crate) static mut reach_elevator: c_int = 0; //use an elevator
+pub(crate) static mut reach_funcbob: c_int = 0; //use a func bob
+pub(crate) static mut reach_grapple: c_int = 0; //grapple hook
+pub(crate) static mut reach_rocketjump: c_int = 0; //rocket jump
+pub(crate) static mut reach_jumppad: c_int = 0; //jump pads
 //if true grapple reachabilities are skipped
-#[no_mangle]
-pub static mut calcgrapplereach: c_int = 0;
+pub(crate) static mut calcgrapplereach: c_int = 0;
 //temporary reachabilities
-#[no_mangle]
-pub static mut reachabilityheap: *mut aas_lreachability_t = null_mut(); //heap with reachabilities
-#[no_mangle]
-pub static mut nextreachability: *mut aas_lreachability_t = null_mut(); //next free reachability from the heap
-#[no_mangle]
-pub static mut areareachability: *mut *mut aas_lreachability_t = null_mut(); //reachability links for every area
-#[no_mangle]
-pub static mut numlreachabilities: c_int = 0;
+pub(crate) static mut reachabilityheap: *mut aas_lreachability_t = null_mut(); //heap with reachabilities
+pub(crate) static mut nextreachability: *mut aas_lreachability_t = null_mut(); //next free reachability from the heap
+pub(crate) static mut areareachability: *mut *mut aas_lreachability_t = null_mut(); //reachability links for every area
+pub(crate) static mut numlreachabilities: c_int = 0;
 
 // AAS_ContinueInitReachability's statics
 static mut framereachability: f32 = 0.0;
@@ -167,8 +147,7 @@ fn us_add_f(t: c_ushort, f: f32) -> c_ushort {
 // ---------------------------------------------------------------------------
 
 // returns the surface area of the given face
-#[no_mangle]
-pub unsafe extern "C" fn AAS_FaceArea(face: *mut aas_face_t) -> f32 {
+pub(crate) unsafe fn AAS_FaceArea(face: *mut aas_face_t) -> f32 {
     let mut d1 = [0f32; 3];
     let mut d2 = [0f32; 3];
     let mut cross = [0f32; 3];
@@ -194,8 +173,7 @@ pub unsafe extern "C" fn AAS_FaceArea(face: *mut aas_face_t) -> f32 {
 }
 
 // returns the volume of an area
-#[no_mangle]
-pub unsafe extern "C" fn AAS_AreaVolume(areanum: c_int) -> f32 {
+pub(crate) unsafe fn AAS_AreaVolume(areanum: c_int) -> f32 {
     let mut corner = [0f32; 3];
 
     let area = area_at(areanum);
@@ -222,8 +200,7 @@ pub unsafe extern "C" fn AAS_AreaVolume(areanum: c_int) -> f32 {
     volume
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_BestReachableLinkArea(areas: *mut aas_link_t) -> c_int {
+pub(crate) unsafe fn AAS_BestReachableLinkArea(areas: *mut aas_link_t) -> c_int {
     let mut link = areas;
     while !link.is_null() {
         if AAS_AreaGrounded((*link).areanum) != 0 || AAS_AreaSwim((*link).areanum) != 0 {
@@ -247,8 +224,7 @@ pub unsafe extern "C" fn AAS_BestReachableLinkArea(areas: *mut aas_link_t) -> c_
     0
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_GetJumpPadInfo(
+pub(crate) unsafe fn AAS_GetJumpPadInfo(
     ent: c_int,
     areastart: *mut f32,
     absmins: *mut f32,
@@ -333,8 +309,7 @@ pub unsafe extern "C" fn AAS_GetJumpPadInfo(
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_BestReachableFromJumpPadArea(origin: *mut f32, mins: *mut f32, maxs: *mut f32) -> c_int {
+pub(crate) unsafe fn AAS_BestReachableFromJumpPadArea(origin: *mut f32, mins: *mut f32, maxs: *mut f32) -> c_int {
     let mut areastart = [0f32; 3];
     let mut cmdmove = [0f32; 3];
     let mut bboxmins = [0f32; 3];
@@ -417,8 +392,7 @@ pub unsafe extern "C" fn AAS_BestReachableFromJumpPadArea(origin: *mut f32, mins
     0
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_BestReachableArea(origin: *mut f32, mins: *mut f32, maxs: *mut f32, goalorigin: *mut f32) -> c_int {
+pub(crate) unsafe fn AAS_BestReachableArea(origin: *mut f32, mins: *mut f32, maxs: *mut f32, goalorigin: *mut f32) -> c_int {
     let mut absmins = [0f32; 3];
     let mut absmaxs = [0f32; 3];
     let mut start = [0f32; 3];
@@ -495,8 +469,7 @@ pub unsafe extern "C" fn AAS_BestReachableArea(origin: *mut f32, mins: *mut f32,
     areanum
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_SetupReachabilityHeap() {
+pub(crate) unsafe fn AAS_SetupReachabilityHeap() {
     reachabilityheap =
         GetClearedMemory((AAS_MAX_REACHABILITYSIZE * std::mem::size_of::<aas_lreachability_t>()) as _) as *mut aas_lreachability_t;
     for i in 0..AAS_MAX_REACHABILITYSIZE - 1 {
@@ -507,15 +480,13 @@ pub unsafe extern "C" fn AAS_SetupReachabilityHeap() {
     numlreachabilities = 0;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_ShutDownReachabilityHeap() {
+pub(crate) unsafe fn AAS_ShutDownReachabilityHeap() {
     FreeMemory(reachabilityheap as _);
     numlreachabilities = 0;
 }
 
 // returns a reachability link
-#[no_mangle]
-pub unsafe extern "C" fn AAS_AllocReachability() -> *mut aas_lreachability_t {
+pub(crate) unsafe fn AAS_AllocReachability() -> *mut aas_lreachability_t {
     if nextreachability.is_null() {
         return null_mut();
     }
@@ -531,8 +502,7 @@ pub unsafe extern "C" fn AAS_AllocReachability() -> *mut aas_lreachability_t {
 }
 
 // frees a reachability link
-#[no_mangle]
-pub unsafe extern "C" fn AAS_FreeReachability(lreach: *mut aas_lreachability_t) {
+pub(crate) unsafe fn AAS_FreeReachability(lreach: *mut aas_lreachability_t) {
     memzero(lreach);
 
     (*lreach).next = nextreachability;
@@ -541,8 +511,7 @@ pub unsafe extern "C" fn AAS_FreeReachability(lreach: *mut aas_lreachability_t) 
 }
 
 // returns qtrue if the area has reachability links
-#[no_mangle]
-pub unsafe extern "C" fn AAS_AreaReachability(areanum: c_int) -> c_int {
+pub(crate) unsafe extern "C" fn AAS_AreaReachability(areanum: c_int) -> c_int {
     if areanum < 0 || areanum >= aasworld.numareas {
         AAS_Error!(c"AAS_AreaReachability: areanum %d out of range".as_ptr(), areanum);
         return 0;
@@ -551,8 +520,7 @@ pub unsafe extern "C" fn AAS_AreaReachability(areanum: c_int) -> c_int {
 }
 
 // returns the center of a face
-#[no_mangle]
-pub unsafe extern "C" fn AAS_FaceCenter(facenum: c_int, center: *mut f32) {
+pub(crate) unsafe fn AAS_FaceCenter(facenum: c_int, center: *mut f32) {
     let face = face_at(facenum);
 
     VectorClear(center);
@@ -567,8 +535,7 @@ pub unsafe extern "C" fn AAS_FaceCenter(facenum: c_int, center: *mut f32) {
 
 // returns the maximum distance a player can fall before being damaged
 // damage = deltavelocity*deltavelocity  * 0.0001
-#[no_mangle]
-pub unsafe extern "C" fn AAS_FallDamageDistance() -> c_int {
+pub(crate) unsafe fn AAS_FallDamageDistance() -> c_int {
     let maxzvelocity = (30.0f64 * 10000.0).sqrt() as f32;
     let gravity = aassettings.phys_gravity;
     let t = maxzvelocity / gravity;
@@ -578,24 +545,21 @@ pub unsafe extern "C" fn AAS_FallDamageDistance() -> c_int {
 // distance = 0.5 * gravity * t * t
 // vel = t * gravity
 // damage = vel * vel * 0.0001
-#[no_mangle]
-pub unsafe extern "C" fn AAS_FallDelta(distance: f32) -> f32 {
+pub(crate) unsafe fn AAS_FallDelta(distance: f32) -> f32 {
     let gravity = aassettings.phys_gravity;
     let t = ((distance as f64).abs() * 2.0 / gravity as f64).sqrt() as f32;
     let delta = t * gravity;
     ((delta * delta) as f64 * 0.0001) as f32
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_MaxJumpHeight(phys_jumpvel: f32) -> f32 {
+pub(crate) unsafe fn AAS_MaxJumpHeight(phys_jumpvel: f32) -> f32 {
     let phys_gravity = aassettings.phys_gravity;
     //maximum height a player can jump with the given initial z velocity
     (0.5 * phys_gravity as f64 * (phys_jumpvel / phys_gravity) as f64 * (phys_jumpvel / phys_gravity) as f64) as f32
 }
 
 // returns true if a player can only crouch in the area
-#[no_mangle]
-pub unsafe extern "C" fn AAS_MaxJumpDistance(phys_jumpvel: f32) -> f32 {
+pub(crate) unsafe fn AAS_MaxJumpDistance(phys_jumpvel: f32) -> f32 {
     let phys_gravity = aassettings.phys_gravity;
     let phys_maxvelocity = aassettings.phys_maxvelocity;
     //time a player takes to fall the height
@@ -605,8 +569,7 @@ pub unsafe extern "C" fn AAS_MaxJumpDistance(phys_jumpvel: f32) -> f32 {
 }
 
 // returns true if a player can only crouch in the area
-#[no_mangle]
-pub unsafe extern "C" fn AAS_AreaCrouch(areanum: c_int) -> c_int {
+pub(crate) unsafe fn AAS_AreaCrouch(areanum: c_int) -> c_int {
     if (*settings_at(areanum)).presencetype & PRESENCE_NORMAL == 0 {
         qtrue
     } else {
@@ -615,8 +578,7 @@ pub unsafe extern "C" fn AAS_AreaCrouch(areanum: c_int) -> c_int {
 }
 
 // returns qtrue if it is possible to swim in the area
-#[no_mangle]
-pub unsafe extern "C" fn AAS_AreaSwim(areanum: c_int) -> c_int {
+pub(crate) unsafe fn AAS_AreaSwim(areanum: c_int) -> c_int {
     if (*settings_at(areanum)).areaflags & AREA_LIQUID != 0 {
         qtrue
     } else {
@@ -625,40 +587,33 @@ pub unsafe extern "C" fn AAS_AreaSwim(areanum: c_int) -> c_int {
 }
 
 // returns qtrue if the area contains ground faces
-#[no_mangle]
-pub unsafe extern "C" fn AAS_AreaGrounded(areanum: c_int) -> c_int {
+pub(crate) unsafe fn AAS_AreaGrounded(areanum: c_int) -> c_int {
     (*settings_at(areanum)).areaflags & AREA_GROUNDED
 }
 
 // returns true if the area contains ladder faces
-#[no_mangle]
-pub unsafe extern "C" fn AAS_AreaLadder(areanum: c_int) -> c_int {
+pub(crate) unsafe fn AAS_AreaLadder(areanum: c_int) -> c_int {
     (*settings_at(areanum)).areaflags & AREA_LADDER
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_AreaJumpPad(areanum: c_int) -> c_int {
+pub(crate) unsafe fn AAS_AreaJumpPad(areanum: c_int) -> c_int {
     (*settings_at(areanum)).contents & AREACONTENTS_JUMPPAD
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_AreaTeleporter(areanum: c_int) -> c_int {
+pub(crate) unsafe fn AAS_AreaTeleporter(areanum: c_int) -> c_int {
     (*settings_at(areanum)).contents & AREACONTENTS_TELEPORTER
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_AreaClusterPortal(areanum: c_int) -> c_int {
+pub(crate) unsafe fn AAS_AreaClusterPortal(areanum: c_int) -> c_int {
     (*settings_at(areanum)).contents & AREACONTENTS_CLUSTERPORTAL
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_AreaDoNotEnter(areanum: c_int) -> c_int {
+pub(crate) unsafe fn AAS_AreaDoNotEnter(areanum: c_int) -> c_int {
     (*settings_at(areanum)).contents & AREACONTENTS_DONOTENTER
 }
 
 // returns true if there already exists a reachability from area1 to area2
-#[no_mangle]
-pub unsafe extern "C" fn AAS_ReachabilityExists(area1num: c_int, area2num: c_int) -> qboolean {
+pub(crate) unsafe fn AAS_ReachabilityExists(area1num: c_int, area2num: c_int) -> qboolean {
     let mut r = *areach(area1num);
     while !r.is_null() {
         if (*r).areanum == area2num {
@@ -677,8 +632,7 @@ unsafe fn link_reach(areanum: c_int, lreach: *mut aas_lreachability_t) {
 }
 
 // searches for swim reachabilities between adjacent areas
-#[no_mangle]
-pub unsafe extern "C" fn AAS_Reachability_Swim(area1num: c_int, area2num: c_int) -> c_int {
+pub(crate) unsafe fn AAS_Reachability_Swim(area1num: c_int, area2num: c_int) -> c_int {
     let mut start = [0f32; 3];
 
     if AAS_AreaSwim(area1num) == 0 || AAS_AreaSwim(area2num) == 0 {
@@ -746,8 +700,7 @@ pub unsafe extern "C" fn AAS_Reachability_Swim(area1num: c_int, area2num: c_int)
 
 // searches for reachabilities between adjacent areas with equal floor
 // heights
-#[no_mangle]
-pub unsafe extern "C" fn AAS_Reachability_EqualFloorHeight(area1num: c_int, area2num: c_int) -> c_int {
+pub(crate) unsafe fn AAS_Reachability_EqualFloorHeight(area1num: c_int, area2num: c_int) -> c_int {
     let mut dir = [0f32; 3];
     let mut start = [0f32; 3];
     let mut end = [0f32; 3];
@@ -874,8 +827,7 @@ pub unsafe extern "C" fn AAS_Reachability_EqualFloorHeight(area1num: c_int, area
 }
 
 // searches step, barrier, waterjump and walk off ledge reachabilities
-#[no_mangle]
-pub unsafe extern "C" fn AAS_Reachability_Step_Barrier_WaterJump_WalkOffLedge(area1num: c_int, area2num: c_int) -> c_int {
+pub(crate) unsafe fn AAS_Reachability_Step_Barrier_WaterJump_WalkOffLedge(area1num: c_int, area2num: c_int) -> c_int {
     let mut areas = [0 as c_int; 10];
     let mut dist: f32;
     let mut dist1: f32;
@@ -1362,16 +1314,14 @@ pub unsafe extern "C" fn AAS_Reachability_Step_Barrier_WaterJump_WalkOffLedge(ar
 }
 
 // returns the distance between the two vectors
-#[no_mangle]
-pub unsafe extern "C" fn VectorDistance(v1: *mut f32, v2: *mut f32) -> f32 {
+pub(crate) unsafe fn VectorDistance(v1: *mut f32, v2: *mut f32) -> f32 {
     let mut dir = [0f32; 3];
     VectorSubtract(v2, v1, dir.as_mut_ptr());
     VectorLength(dir.as_ptr())
 }
 
 // returns true if the first vector is between the last two vectors
-#[no_mangle]
-pub unsafe extern "C" fn VectorBetweenVectors(v: *mut f32, v1: *mut f32, v2: *mut f32) -> c_int {
+pub(crate) unsafe fn VectorBetweenVectors(v: *mut f32, v1: *mut f32, v2: *mut f32) -> c_int {
     let mut dir1 = [0f32; 3];
     let mut dir2 = [0f32; 3];
     VectorSubtract(v, v1, dir1.as_mut_ptr());
@@ -1380,8 +1330,7 @@ pub unsafe extern "C" fn VectorBetweenVectors(v: *mut f32, v1: *mut f32, v2: *mu
 }
 
 // returns the mid point between the two vectors
-#[no_mangle]
-pub unsafe extern "C" fn VectorMiddle(v1: *mut f32, v2: *mut f32, middle: *mut f32) {
+pub(crate) unsafe fn VectorMiddle(v1: *mut f32, v2: *mut f32, middle: *mut f32) {
     VectorAdd(v1, v2, middle);
     VectorScale_d(middle, 0.5, middle);
 }
@@ -1448,8 +1397,7 @@ unsafe fn closest_vertex_case(
 }
 
 // calculate a range of points closest to each other on both edges
-#[no_mangle]
-pub unsafe extern "C" fn AAS_ClosestEdgePoints(
+pub(crate) unsafe fn AAS_ClosestEdgePoints(
     v1: *mut f32,
     v2: *mut f32,
     v3: *mut f32,
@@ -1569,8 +1517,7 @@ pub unsafe extern "C" fn AAS_ClosestEdgePoints(
 // is selected.
 // Between these two points there must be one or more gaps.
 // If the gaps exist a potential jump is predicted.
-#[no_mangle]
-pub unsafe extern "C" fn AAS_Reachability_Jump(area1num: c_int, area2num: c_int) -> c_int {
+pub(crate) unsafe fn AAS_Reachability_Jump(area1num: c_int, area2num: c_int) -> c_int {
     let traveltype;
     let mut areas = [0 as c_int; 10];
     let mut speed: f32 = 0.0;
@@ -1879,8 +1826,7 @@ fn int_abs_lt(f: f32, limit: f64) -> bool {
 }
 
 // create a possible ladder reachability from area1 to area2
-#[no_mangle]
-pub unsafe extern "C" fn AAS_Reachability_Ladder(area1num: c_int, mut area2num: c_int) -> c_int {
+pub(crate) unsafe fn AAS_Reachability_Ladder(area1num: c_int, mut area2num: c_int) -> c_int {
     let mut area1point = [0f32; 3];
     let mut area2point = [0f32; 3];
     let mut v1 = [0f32; 3];
@@ -2163,8 +2109,7 @@ pub unsafe extern "C" fn AAS_Reachability_Ladder(area1num: c_int, mut area2num: 
     qfalse
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_TravelFlagsForTeam(ent: c_int) -> c_int {
+pub(crate) unsafe fn AAS_TravelFlagsForTeam(ent: c_int) -> c_int {
     let mut notteam: c_int = 0;
 
     if AAS_IntForBSPEpairKey(ent, cs!("bot_notteam"), &mut notteam) == 0 {
@@ -2188,8 +2133,7 @@ pub unsafe extern "C" fn AAS_TravelFlagsForTeam(ent: c_int) -> c_int {
 // target = "t2"
 // classname = misc_teleporter_dest
 // targetname = "t2"
-#[no_mangle]
-pub unsafe extern "C" fn AAS_Reachability_Teleport() {
+pub(crate) unsafe fn AAS_Reachability_Teleport() {
     let mut area2num;
     let mut target = [0 as c_char; MAX_EPAIRKEY_U];
     let mut targetname = [0 as c_char; MAX_EPAIRKEY_U];
@@ -2401,8 +2345,7 @@ pub unsafe extern "C" fn AAS_Reachability_Teleport() {
 
 // create possible elevator (func_plat) reachabilities
 // this is very game dependent.... :(
-#[no_mangle]
-pub unsafe extern "C" fn AAS_Reachability_Elevator() {
+pub(crate) unsafe fn AAS_Reachability_Elevator() {
     let mut lip: f32 = 0.0;
     let mut height: f32 = 0.0;
     let mut speed: f32 = 0.0;
@@ -2653,8 +2596,7 @@ pub unsafe extern "C" fn AAS_Reachability_Elevator() {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_FindFaceReachabilities(
+pub(crate) unsafe fn AAS_FindFaceReachabilities(
     facepoints: *mut vec3_t,
     numpoints: c_int,
     plane: *mut aas_plane_t,
@@ -2797,8 +2739,7 @@ pub unsafe extern "C" fn AAS_FindFaceReachabilities(
     lreachabilities
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_Reachability_FuncBobbing() {
+pub(crate) unsafe fn AAS_Reachability_FuncBobbing() {
     let mut spawnflags: c_int = 0;
     let mut areas = [0 as c_int; 10];
     let mut classname = [0 as c_char; MAX_EPAIRKEY_U];
@@ -3041,8 +2982,7 @@ pub unsafe extern "C" fn AAS_Reachability_FuncBobbing() {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_Reachability_JumpPad() {
+pub(crate) unsafe fn AAS_Reachability_JumpPad() {
     let mut speed: f32 = 0.0;
     let mut areastart = [0f32; 3];
     let mut facecenter = [0f32; 3];
@@ -3288,8 +3228,7 @@ pub unsafe extern "C" fn AAS_Reachability_JumpPad() {
 
 // never point at ground faces
 // always a higher and pretty far area
-#[no_mangle]
-pub unsafe extern "C" fn AAS_Reachability_Grapple(area1num: c_int, area2num: c_int) -> c_int {
+pub(crate) unsafe fn AAS_Reachability_Grapple(area1num: c_int, area2num: c_int) -> c_int {
     let mut areas = [0 as c_int; 20];
     let mut areastart = [0f32; 3];
     let mut facecenter = [0f32; 3];
@@ -3467,8 +3406,7 @@ pub unsafe extern "C" fn AAS_Reachability_Grapple(area1num: c_int, area2num: c_i
     qfalse
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_SetWeaponJumpAreaFlags() {
+pub(crate) unsafe fn AAS_SetWeaponJumpAreaFlags() {
     let mut mins: [f32; 3] = [-15.0, -15.0, -15.0];
     let mut maxs: [f32; 3] = [15.0, 15.0, 15.0];
     let mut origin = [0f32; 3];
@@ -3532,8 +3470,7 @@ pub unsafe extern "C" fn AAS_SetWeaponJumpAreaFlags() {
 // check if there's a cool item in the second area
 // check if area1 is lower than area2
 // check if the bot can rocketjump from area1 to area2
-#[no_mangle]
-pub unsafe extern "C" fn AAS_Reachability_WeaponJump(area1num: c_int, area2num: c_int) -> c_int {
+pub(crate) unsafe fn AAS_Reachability_WeaponJump(area1num: c_int, area2num: c_int) -> c_int {
     let mut speed: f32 = 0.0;
     let mut areastart = [0f32; 3];
     let mut facecenter = [0f32; 3];
@@ -3674,8 +3611,7 @@ pub unsafe extern "C" fn AAS_Reachability_WeaponJump(area1num: c_int, area2num: 
 }
 
 // calculates additional walk off ledge reachabilities for the given area
-#[no_mangle]
-pub unsafe extern "C" fn AAS_Reachability_WalkOffLedge(areanum: c_int) {
+pub(crate) unsafe fn AAS_Reachability_WalkOffLedge(areanum: c_int) {
     let mut areas = [0 as c_int; 10];
     let mut sharededgevec = [0f32; 3];
     let mut mid = [0f32; 3];
@@ -3849,8 +3785,7 @@ pub unsafe extern "C" fn AAS_Reachability_WalkOffLedge(areanum: c_int) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_StoreReachability() {
+pub(crate) unsafe fn AAS_StoreReachability() {
     if !aasworld.reachability.is_null() {
         FreeMemory(aasworld.reachability as _);
     }
@@ -3900,8 +3835,7 @@ pub unsafe extern "C" fn AAS_StoreReachability() {
 // TRAVEL_BFGJUMP				  0%	(currently disabled)
 // TRAVEL_JUMPPAD				100%
 // TRAVEL_FUNCBOB				100%
-#[no_mangle]
-pub unsafe extern "C" fn AAS_ContinueInitReachability(_time: f32) -> c_int {
+pub(crate) unsafe fn AAS_ContinueInitReachability(_time: f32) -> c_int {
     if aasworld.loaded == 0 {
         return qfalse;
     }
@@ -4038,8 +3972,7 @@ pub unsafe extern "C" fn AAS_ContinueInitReachability(_time: f32) -> c_int {
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_InitReachability() {
+pub(crate) unsafe fn AAS_InitReachability() {
     if aasworld.loaded == 0 {
         return;
     }

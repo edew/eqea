@@ -21,8 +21,7 @@ use crate::be_aas_bspq3::{AAS_BSPLinkEntity, AAS_BSPModelMinsMaxsOrigin, AAS_Unl
 use crate::be_aas_main::{AAS_Time, aasworld};
 use crate::be_aas_sample::{AAS_LinkEntityClientBBox, AAS_UnlinkFromAreas};
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_UpdateEntity(entnum: c_int, state: *mut bot_entitystate_t) -> c_int {
+pub(crate) unsafe fn AAS_UpdateEntity(entnum: c_int, state: *mut bot_entitystate_t) -> c_int {
     let mut absmins = [0f32; 3];
     let mut absmaxs = [0f32; 3];
 
@@ -123,8 +122,7 @@ pub unsafe extern "C" fn AAS_UpdateEntity(entnum: c_int, state: *mut bot_entitys
     BLERR_NOERROR
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_EntityInfo(entnum: c_int, info: *mut aas_entityinfo_t) {
+pub(crate) unsafe extern "C" fn AAS_EntityInfo(entnum: c_int, info: *mut aas_entityinfo_t) {
     if aasworld.initialized == 0 {
         bprint!(PRT_FATAL, "AAS_EntityInfo: aasworld not initialized\n");
         memzero(info);
@@ -140,8 +138,7 @@ pub unsafe extern "C" fn AAS_EntityInfo(entnum: c_int, info: *mut aas_entityinfo
     *info = (*aasworld.entities.add(entnum as usize)).i;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_EntityModelindex(entnum: c_int) -> c_int {
+pub(crate) unsafe fn AAS_EntityModelindex(entnum: c_int) -> c_int {
     if entnum < 0 || entnum >= aasworld.maxentities {
         bprint!(PRT_FATAL, "AAS_EntityModelindex: entnum %d out of range\n", entnum);
         return 0;
@@ -149,8 +146,7 @@ pub unsafe extern "C" fn AAS_EntityModelindex(entnum: c_int) -> c_int {
     (*aasworld.entities.add(entnum as usize)).i.modelindex
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_EntityType(entnum: c_int) -> c_int {
+pub(crate) unsafe fn AAS_EntityType(entnum: c_int) -> c_int {
     if aasworld.initialized == 0 {
         return 0;
     }
@@ -162,8 +158,7 @@ pub unsafe extern "C" fn AAS_EntityType(entnum: c_int) -> c_int {
     (*aasworld.entities.add(entnum as usize)).i.type_
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_EntityModelNum(entnum: c_int) -> c_int {
+pub(crate) unsafe fn AAS_EntityModelNum(entnum: c_int) -> c_int {
     if aasworld.initialized == 0 {
         return 0;
     }
@@ -175,8 +170,7 @@ pub unsafe extern "C" fn AAS_EntityModelNum(entnum: c_int) -> c_int {
     (*aasworld.entities.add(entnum as usize)).i.modelindex
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_OriginOfMoverWithModelNum(modelnum: c_int, origin: *mut f32) -> c_int {
+pub(crate) unsafe fn AAS_OriginOfMoverWithModelNum(modelnum: c_int, origin: *mut f32) -> c_int {
     for i in 0..aasworld.maxentities.max(0) {
         let ent = &*aasworld.entities.add(i as usize);
         if ent.i.type_ == ET_MOVER && ent.i.modelindex == modelnum {
@@ -187,24 +181,21 @@ pub unsafe extern "C" fn AAS_OriginOfMoverWithModelNum(modelnum: c_int, origin: 
     qfalse
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_ResetEntityLinks() {
+pub(crate) unsafe fn AAS_ResetEntityLinks() {
     for i in 0..aasworld.maxentities.max(0) as usize {
         (*aasworld.entities.add(i)).areas = null_mut();
         (*aasworld.entities.add(i)).leaves = null_mut();
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_InvalidateEntities() {
+pub(crate) unsafe fn AAS_InvalidateEntities() {
     for i in 0..aasworld.maxentities.max(0) {
         (*aasworld.entities.add(i as usize)).i.valid = qfalse;
         (*aasworld.entities.add(i as usize)).i.number = i;
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_UnlinkInvalidEntities() {
+pub(crate) unsafe fn AAS_UnlinkInvalidEntities() {
     for i in 0..aasworld.maxentities.max(0) as usize {
         let ent = aasworld.entities.add(i);
         if (*ent).i.valid == 0 {
@@ -216,8 +207,7 @@ pub unsafe extern "C" fn AAS_UnlinkInvalidEntities() {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_NextEntity(mut entnum: c_int) -> c_int {
+pub(crate) unsafe fn AAS_NextEntity(mut entnum: c_int) -> c_int {
     if aasworld.loaded == 0 {
         return 0;
     }

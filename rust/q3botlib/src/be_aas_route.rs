@@ -41,15 +41,11 @@ const DISTANCEFACTOR_CROUCH: f32 = 1.3; //crouch speed = 100
 const DISTANCEFACTOR_SWIM: c_int = 1; //should be 0.66, swim speed = 150
 const DISTANCEFACTOR_WALK: f32 = 0.33; //walk speed = 300
 
-#[no_mangle]
-pub static mut numareacacheupdates: c_int = 0;
-#[no_mangle]
-pub static mut numportalcacheupdates: c_int = 0;
+pub(crate) static mut numareacacheupdates: c_int = 0;
+pub(crate) static mut numportalcacheupdates: c_int = 0;
 
-#[no_mangle]
-pub static mut routingcachesize: c_int = 0;
-#[no_mangle]
-pub static mut max_routingcachesize: c_int = 0;
+pub(crate) static mut routingcachesize: c_int = 0;
+pub(crate) static mut max_routingcachesize: c_int = 0;
 
 #[inline]
 unsafe fn settings(i: c_int) -> *mut aas_areasettings_t {
@@ -96,8 +92,7 @@ fn f2us(f: f32) -> c_ushort {
     c_ftoi(f) as c_ushort
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_RoutingInfo() {
+pub(crate) unsafe fn AAS_RoutingInfo() {
     bprint!(PRT_MESSAGE, "%d area cache updates\n", numareacacheupdates);
     bprint!(PRT_MESSAGE, "%d portal cache updates\n", numportalcacheupdates);
     bprint!(PRT_MESSAGE, "%d bytes routing cache\n", routingcachesize);
@@ -105,8 +100,7 @@ pub unsafe extern "C" fn AAS_RoutingInfo() {
 
 /// returns the number of the area in the cluster
 /// assumes the given area is in the given cluster or a portal of the cluster
-#[no_mangle]
-pub unsafe extern "C" fn AAS_ClusterAreaNum(cluster: c_int, areanum: c_int) -> c_int {
+pub(crate) unsafe fn AAS_ClusterAreaNum(cluster: c_int, areanum: c_int) -> c_int {
     let areacluster = (*settings(areanum)).cluster;
     if areacluster > 0 {
         (*settings(areanum)).clusterareanum
@@ -117,8 +111,7 @@ pub unsafe extern "C" fn AAS_ClusterAreaNum(cluster: c_int, areanum: c_int) -> c
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_InitTravelFlagFromType() {
+pub(crate) unsafe fn AAS_InitTravelFlagFromType() {
     for i in 0..MAX_TRAVELTYPES as usize {
         aasworld.travelflagfortype[i] = TFL_INVALID;
     }
@@ -144,8 +137,7 @@ pub unsafe extern "C" fn AAS_InitTravelFlagFromType() {
     t[TRAVEL_FUNCBOB as usize] = TFL_FUNCBOB;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_TravelFlagForType_inline(mut traveltype: c_int) -> c_int {
+pub(crate) unsafe fn AAS_TravelFlagForType_inline(mut traveltype: c_int) -> c_int {
     let mut tfl: c_int = 0;
     if tfl & TRAVELFLAG_NOTTEAM1 != 0 {
         tfl |= TFL_NOTTEAM1;
@@ -161,13 +153,11 @@ pub unsafe extern "C" fn AAS_TravelFlagForType_inline(mut traveltype: c_int) -> 
     tfl
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_TravelFlagForType(traveltype: c_int) -> c_int {
+pub(crate) unsafe fn AAS_TravelFlagForType(traveltype: c_int) -> c_int {
     AAS_TravelFlagForType_inline(traveltype)
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_UnlinkCache(cache: *mut aas_routingcache_t) {
+pub(crate) unsafe fn AAS_UnlinkCache(cache: *mut aas_routingcache_t) {
     if !(*cache).time_next.is_null() {
         (*(*cache).time_next).time_prev = (*cache).time_prev;
     } else {
@@ -182,8 +172,7 @@ pub unsafe extern "C" fn AAS_UnlinkCache(cache: *mut aas_routingcache_t) {
     (*cache).time_prev = null_mut();
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_LinkCache(cache: *mut aas_routingcache_t) {
+pub(crate) unsafe fn AAS_LinkCache(cache: *mut aas_routingcache_t) {
     if !aasworld.newestcache.is_null() {
         (*aasworld.newestcache).time_next = cache;
         (*cache).time_prev = aasworld.newestcache;
@@ -195,15 +184,13 @@ pub unsafe extern "C" fn AAS_LinkCache(cache: *mut aas_routingcache_t) {
     aasworld.newestcache = cache;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_FreeRoutingCache(cache: *mut aas_routingcache_t) {
+pub(crate) unsafe fn AAS_FreeRoutingCache(cache: *mut aas_routingcache_t) {
     AAS_UnlinkCache(cache);
     routingcachesize = routingcachesize.wrapping_sub((*cache).size);
     FreeMemory(cache as *mut c_void);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_RemoveRoutingCacheInCluster(clusternum: c_int) {
+pub(crate) unsafe fn AAS_RemoveRoutingCacheInCluster(clusternum: c_int) {
     if aasworld.clusterareacache.is_null() {
         return;
     }
@@ -219,8 +206,7 @@ pub unsafe extern "C" fn AAS_RemoveRoutingCacheInCluster(clusternum: c_int) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_RemoveRoutingCacheUsingArea(areanum: c_int) {
+pub(crate) unsafe fn AAS_RemoveRoutingCacheUsingArea(areanum: c_int) {
     let clusternum = (*settings(areanum)).cluster;
     if clusternum > 0 {
         //remove all the cache in the cluster the area is in
@@ -243,8 +229,7 @@ pub unsafe extern "C" fn AAS_RemoveRoutingCacheUsingArea(areanum: c_int) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_EnableRoutingArea(areanum: c_int, enable: c_int) -> c_int {
+pub(crate) unsafe extern "C" fn AAS_EnableRoutingArea(areanum: c_int, enable: c_int) -> c_int {
     if areanum <= 0 || areanum >= aasworld.numareas {
         if bot_developer != 0 {
             bprint!(PRT_ERROR, "AAS_EnableRoutingArea: areanum %d out of range\n", areanum);
@@ -269,13 +254,11 @@ pub unsafe extern "C" fn AAS_EnableRoutingArea(areanum: c_int, enable: c_int) ->
     (flags == 0) as c_int
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_RoutingTime() -> f32 {
+pub(crate) unsafe fn AAS_RoutingTime() -> f32 {
     AAS_Time()
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_GetAreaContentsTravelFlags(areanum: c_int) -> c_int {
+pub(crate) unsafe fn AAS_GetAreaContentsTravelFlags(areanum: c_int) -> c_int {
     let contents = (*settings(areanum)).contents;
     let mut tfl: c_int = 0;
     if contents & AREACONTENTS_WATER != 0 {
@@ -302,18 +285,15 @@ pub unsafe extern "C" fn AAS_GetAreaContentsTravelFlags(areanum: c_int) -> c_int
     tfl
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_AreaContentsTravelFlags_inline(areanum: c_int) -> c_int {
+pub(crate) unsafe fn AAS_AreaContentsTravelFlags_inline(areanum: c_int) -> c_int {
     *aasworld.areacontentstravelflags.offset(areanum as isize)
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_AreaContentsTravelFlags(areanum: c_int) -> c_int {
+pub(crate) unsafe fn AAS_AreaContentsTravelFlags(areanum: c_int) -> c_int {
     *aasworld.areacontentstravelflags.offset(areanum as isize)
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_InitAreaContentsTravelFlags() {
+pub(crate) unsafe fn AAS_InitAreaContentsTravelFlags() {
     if !aasworld.areacontentstravelflags.is_null() {
         FreeMemory(aasworld.areacontentstravelflags as *mut c_void);
     }
@@ -325,8 +305,7 @@ pub unsafe extern "C" fn AAS_InitAreaContentsTravelFlags() {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_CreateReversedReachability() {
+pub(crate) unsafe fn AAS_CreateReversedReachability() {
     //free reversed links that have already been created
     if !aasworld.reversedreachability.is_null() {
         FreeMemory(aasworld.reversedreachability as *mut c_void);
@@ -370,8 +349,7 @@ pub unsafe extern "C" fn AAS_CreateReversedReachability() {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_AreaTravelTime(areanum: c_int, start: *mut f32, end: *mut f32) -> c_ushort {
+pub(crate) unsafe fn AAS_AreaTravelTime(areanum: c_int, start: *mut f32, end: *mut f32) -> c_ushort {
     let mut dir = [0f32; 3];
 
     VectorSubtract(start, end, dir.as_mut_ptr());
@@ -403,8 +381,7 @@ fn pad(base: usize, alignment: usize) -> usize {
     base.wrapping_add(alignment - 1) & !(alignment - 1)
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_CalculateAreaTravelTimes() {
+pub(crate) unsafe fn AAS_CalculateAreaTravelTimes() {
     let mut end = [0f32; 3];
 
     let _starttime = Sys_MilliSeconds();
@@ -464,8 +441,7 @@ pub unsafe extern "C" fn AAS_CalculateAreaTravelTimes() {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_PortalMaxTravelTime(portalnum: c_int) -> c_int {
+pub(crate) unsafe fn AAS_PortalMaxTravelTime(portalnum: c_int) -> c_int {
     let portal = portal_at(portalnum);
     //reversed reachabilities of this portal area
     let revreach = aasworld.reversedreachability.offset((*portal).areanum as isize);
@@ -488,8 +464,7 @@ pub unsafe extern "C" fn AAS_PortalMaxTravelTime(portalnum: c_int) -> c_int {
     maxt
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_InitPortalMaxTravelTimes() {
+pub(crate) unsafe fn AAS_InitPortalMaxTravelTimes() {
     if !aasworld.portalmaxtraveltimes.is_null() {
         FreeMemory(aasworld.portalmaxtraveltimes as *mut c_void);
     }
@@ -502,8 +477,7 @@ pub unsafe extern "C" fn AAS_InitPortalMaxTravelTimes() {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_FreeOldestCache() -> c_int {
+pub(crate) unsafe fn AAS_FreeOldestCache() -> c_int {
     let mut cache = aasworld.oldestcache;
     while !cache.is_null() {
         // never free area cache leading towards a portal
@@ -544,8 +518,7 @@ pub unsafe extern "C" fn AAS_FreeOldestCache() -> c_int {
     qfalse
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_AllocRoutingCache(numtraveltimes: c_int) -> *mut aas_routingcache_t {
+pub(crate) unsafe fn AAS_AllocRoutingCache(numtraveltimes: c_int) -> *mut aas_routingcache_t {
     //
     let size = size_of::<aas_routingcache_t>()
         .wrapping_add((numtraveltimes as usize).wrapping_mul(size_of::<c_ushort>()))
@@ -561,8 +534,7 @@ pub unsafe extern "C" fn AAS_AllocRoutingCache(numtraveltimes: c_int) -> *mut aa
     cache
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_FreeAllClusterAreaCache() {
+pub(crate) unsafe fn AAS_FreeAllClusterAreaCache() {
     //free all cluster cache if existing
     if aasworld.clusterareacache.is_null() {
         return;
@@ -585,8 +557,7 @@ pub unsafe extern "C" fn AAS_FreeAllClusterAreaCache() {
     aasworld.clusterareacache = null_mut();
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_InitClusterAreaCache() {
+pub(crate) unsafe fn AAS_InitClusterAreaCache() {
     //
     let mut size: c_int = 0;
     for i in 0..aasworld.numclusters {
@@ -607,8 +578,7 @@ pub unsafe extern "C" fn AAS_InitClusterAreaCache() {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_FreeAllPortalCache() {
+pub(crate) unsafe fn AAS_FreeAllPortalCache() {
     //free all portal cache if existing
     if aasworld.portalcache.is_null() {
         return;
@@ -627,16 +597,14 @@ pub unsafe extern "C" fn AAS_FreeAllPortalCache() {
     aasworld.portalcache = null_mut();
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_InitPortalCache() {
+pub(crate) unsafe fn AAS_InitPortalCache() {
     //
     aasworld.portalcache = GetClearedMemory(
         (aasworld.numareas as usize).wrapping_mul(size_of::<*mut aas_routingcache_t>()) as c_ulong,
     ) as *mut *mut aas_routingcache_t;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_InitRoutingUpdate() {
+pub(crate) unsafe fn AAS_InitRoutingUpdate() {
     //free routing update fields if already existing
     if !aasworld.areaupdate.is_null() {
         FreeMemory(aasworld.areaupdate as *mut c_void);
@@ -665,8 +633,7 @@ pub unsafe extern "C" fn AAS_InitRoutingUpdate() {
 const RCID: c_int = ((b'C' as c_int) << 24) + ((b'R' as c_int) << 16) + ((b'E' as c_int) << 8) + b'M' as c_int;
 const RCVERSION: c_int = 2;
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_WriteRouteCache() {
+pub(crate) unsafe fn AAS_WriteRouteCache() {
     let mut fp: fileHandle_t = 0;
     let mut filename = [0 as c_char; MAX_QPATH];
     let mut routecacheheader: routecacheheader_t = std::mem::zeroed();
@@ -748,8 +715,7 @@ pub unsafe extern "C" fn AAS_WriteRouteCache() {
 
 const MAX_REACHABILITYPASSAREAS: c_int = 32;
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_InitReachabilityAreas() {
+pub(crate) unsafe fn AAS_InitReachabilityAreas() {
     let mut areas = [0 as c_int; MAX_REACHABILITYPASSAREAS as usize];
     let mut start = [0f32; 3];
     let mut end = [0f32; 3];
@@ -817,8 +783,7 @@ pub unsafe extern "C" fn AAS_InitReachabilityAreas() {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_InitRouting() {
+pub(crate) unsafe fn AAS_InitRouting() {
     AAS_InitTravelFlagFromType();
     //
     AAS_InitAreaContentsTravelFlags();
@@ -844,8 +809,7 @@ pub unsafe extern "C" fn AAS_InitRouting() {
     max_routingcachesize = 1024i32.wrapping_mul(c_ftoi(LibVarValue(cs!("max_routingcache"), cs!("4096"))));
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_FreeRoutingCaches() {
+pub(crate) unsafe fn AAS_FreeRoutingCaches() {
     // free all the existing cluster area cache
     AAS_FreeAllClusterAreaCache();
     // free all the existing portal cache
@@ -892,8 +856,7 @@ pub unsafe extern "C" fn AAS_FreeRoutingCaches() {
 }
 
 /// update the given routing cache
-#[no_mangle]
-pub unsafe extern "C" fn AAS_UpdateAreaRoutingCache(areacache: *mut aas_routingcache_t) {
+pub(crate) unsafe fn AAS_UpdateAreaRoutingCache(areacache: *mut aas_routingcache_t) {
     //NOTE: not more than 128 reachabilities per area allowed
     let mut startareatraveltimes = [0 as c_ushort; 128];
 
@@ -1010,8 +973,7 @@ pub unsafe extern "C" fn AAS_UpdateAreaRoutingCache(areacache: *mut aas_routingc
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_GetAreaRoutingCache(clusternum: c_int, areanum: c_int, travelflags: c_int) -> *mut aas_routingcache_t {
+pub(crate) unsafe fn AAS_GetAreaRoutingCache(clusternum: c_int, areanum: c_int, travelflags: c_int) -> *mut aas_routingcache_t {
     //number of the area in the cluster
     let clusterareanum = AAS_ClusterAreaNum(clusternum, areanum);
     //pointer to the cache for the area in the cluster
@@ -1050,8 +1012,7 @@ pub unsafe extern "C" fn AAS_GetAreaRoutingCache(clusternum: c_int, areanum: c_i
     cache
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_UpdatePortalRoutingCache(portalcache_: *mut aas_routingcache_t) {
+pub(crate) unsafe fn AAS_UpdatePortalRoutingCache(portalcache_: *mut aas_routingcache_t) {
     numportalcacheupdates = numportalcacheupdates.wrapping_add(1);
     //
     let mut curupdate = aasworld.portalupdate.offset(aasworld.numportals as isize);
@@ -1135,8 +1096,7 @@ pub unsafe extern "C" fn AAS_UpdatePortalRoutingCache(portalcache_: *mut aas_rou
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_GetPortalRoutingCache(clusternum: c_int, areanum: c_int, travelflags: c_int) -> *mut aas_routingcache_t {
+pub(crate) unsafe fn AAS_GetPortalRoutingCache(clusternum: c_int, areanum: c_int, travelflags: c_int) -> *mut aas_routingcache_t {
     //find the cached portal routing if existing
     let mut cache = *portalcache(areanum);
     while !cache.is_null() {
@@ -1172,8 +1132,7 @@ pub unsafe extern "C" fn AAS_GetPortalRoutingCache(clusternum: c_int, areanum: c
     cache
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_AreaRouteToGoalArea(
+pub(crate) unsafe fn AAS_AreaRouteToGoalArea(
     areanum: c_int,
     origin: *mut f32,
     goalareanum: c_int,
@@ -1335,8 +1294,7 @@ pub unsafe extern "C" fn AAS_AreaRouteToGoalArea(
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_AreaTravelTimeToGoalArea(areanum: c_int, origin: *mut f32, goalareanum: c_int, travelflags: c_int) -> c_int {
+pub(crate) unsafe extern "C" fn AAS_AreaTravelTimeToGoalArea(areanum: c_int, origin: *mut f32, goalareanum: c_int, travelflags: c_int) -> c_int {
     let mut traveltime: c_int = 0;
     let mut reachnum: c_int = 0;
 
@@ -1346,8 +1304,7 @@ pub unsafe extern "C" fn AAS_AreaTravelTimeToGoalArea(areanum: c_int, origin: *m
     0
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_AreaReachabilityToGoalArea(areanum: c_int, origin: *mut f32, goalareanum: c_int, travelflags: c_int) -> c_int {
+pub(crate) unsafe fn AAS_AreaReachabilityToGoalArea(areanum: c_int, origin: *mut f32, goalareanum: c_int, travelflags: c_int) -> c_int {
     let mut traveltime: c_int = 0;
     let mut reachnum: c_int = 0;
 
@@ -1358,8 +1315,7 @@ pub unsafe extern "C" fn AAS_AreaReachabilityToGoalArea(areanum: c_int, origin: 
 }
 
 /// predict the route and stop on one of the stop events
-#[no_mangle]
-pub unsafe extern "C" fn AAS_PredictRoute(
+pub(crate) unsafe extern "C" fn AAS_PredictRoute(
     route: *mut aas_predictroute_s,
     areanum: c_int,
     origin: *mut f32,
@@ -1462,8 +1418,7 @@ pub unsafe extern "C" fn AAS_PredictRoute(
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_ReachabilityFromNum(num: c_int, reach: *mut aas_reachability_s) {
+pub(crate) unsafe fn AAS_ReachabilityFromNum(num: c_int, reach: *mut aas_reachability_s) {
     if aasworld.initialized == 0 {
         memzero(reach);
         return;
@@ -1475,8 +1430,7 @@ pub unsafe extern "C" fn AAS_ReachabilityFromNum(num: c_int, reach: *mut aas_rea
     std::ptr::copy(reach_at(num), reach, 1);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_NextAreaReachability(areanum: c_int, mut reachnum: c_int) -> c_int {
+pub(crate) unsafe fn AAS_NextAreaReachability(areanum: c_int, mut reachnum: c_int) -> c_int {
     if aasworld.initialized == 0 {
         return 0;
     }
@@ -1501,8 +1455,7 @@ pub unsafe extern "C" fn AAS_NextAreaReachability(areanum: c_int, mut reachnum: 
     reachnum
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_NextModelReachability(mut num: c_int, modelnum: c_int) -> c_int {
+pub(crate) unsafe fn AAS_NextModelReachability(mut num: c_int, modelnum: c_int) -> c_int {
     if num <= 0 {
         num = 1;
     } else if num >= aasworld.reachabilitysize {

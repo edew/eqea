@@ -87,8 +87,7 @@ const fn fd(name: &'static CStr, offset: usize, type_: c_int, maxarray: c_int) -
     }
 }
 
-#[no_mangle]
-pub static mut iteminfo_fields: [fielddef_t; 9] = [
+pub(crate) static mut iteminfo_fields: [fielddef_t; 9] = [
     fd(c"name", offset_of!(iteminfo_t, name), FT_STRING, 0),
     fd(c"model", offset_of!(iteminfo_t, model), FT_STRING, 0),
     fd(c"modelindex", offset_of!(iteminfo_t, modelindex), FT_INT, 0),
@@ -108,41 +107,29 @@ pub static mut iteminfo_fields: [fielddef_t; 9] = [
     },
 ];
 
-#[no_mangle]
-pub static mut iteminfo_struct: structdef_t = structdef_t {
+pub(crate) static mut iteminfo_struct: structdef_t = structdef_t {
     size: size_of::<iteminfo_t>() as c_int,
     fields: std::ptr::addr_of_mut!(iteminfo_fields) as *mut fielddef_t,
 };
 
-#[no_mangle]
-pub static mut botgoalstates: [*mut bot_goalstate_t; MAX_CLIENTS + 1] = [null_mut(); MAX_CLIENTS + 1];
+pub(crate) static mut botgoalstates: [*mut bot_goalstate_t; MAX_CLIENTS + 1] = [null_mut(); MAX_CLIENTS + 1];
 //item configuration
-#[no_mangle]
 pub static mut itemconfig: *mut itemconfig_t = null_mut();
 //level items
-#[no_mangle]
-pub static mut levelitemheap: *mut levelitem_t = null_mut();
-#[no_mangle]
-pub static mut freelevelitems: *mut levelitem_t = null_mut();
-#[no_mangle]
-pub static mut levelitems: *mut levelitem_t = null_mut();
-#[no_mangle]
-pub static mut numlevelitems: c_int = 0;
+pub(crate) static mut levelitemheap: *mut levelitem_t = null_mut();
+pub(crate) static mut freelevelitems: *mut levelitem_t = null_mut();
+pub(crate) static mut levelitems: *mut levelitem_t = null_mut();
+pub(crate) static mut numlevelitems: c_int = 0;
 //map locations
-#[no_mangle]
-pub static mut maplocations: *mut maplocation_t = null_mut();
+pub(crate) static mut maplocations: *mut maplocation_t = null_mut();
 //camp spots
-#[no_mangle]
-pub static mut campspots: *mut campspot_t = null_mut();
+pub(crate) static mut campspots: *mut campspot_t = null_mut();
 //the game type
-#[no_mangle]
-pub static mut g_gametype: c_int = 0;
+pub(crate) static mut g_gametype: c_int = 0;
 //additional dropped item weight
-#[no_mangle]
-pub static mut droppedweight: *mut libvar_t = null_mut();
+pub(crate) static mut droppedweight: *mut libvar_t = null_mut();
 
-#[no_mangle]
-pub unsafe extern "C" fn BotGoalStateFromHandle(handle: c_int) -> *mut bot_goalstate_t {
+pub(crate) unsafe fn BotGoalStateFromHandle(handle: c_int) -> *mut bot_goalstate_t {
     if handle <= 0 || handle > MAX_CLIENTS as c_int {
         bprint!(PRT_FATAL, "goal state handle %d out of range\n", handle);
         return null_mut();
@@ -154,8 +141,7 @@ pub unsafe extern "C" fn BotGoalStateFromHandle(handle: c_int) -> *mut bot_goals
     botgoalstates[handle as usize]
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotInterbreedGoalFuzzyLogic(parent1: c_int, parent2: c_int, child: c_int) {
+pub(crate) unsafe extern "C" fn BotInterbreedGoalFuzzyLogic(parent1: c_int, parent2: c_int, child: c_int) {
     let p1 = BotGoalStateFromHandle(parent1);
     let p2 = BotGoalStateFromHandle(parent2);
     let c = BotGoalStateFromHandle(child);
@@ -167,15 +153,13 @@ pub unsafe extern "C" fn BotInterbreedGoalFuzzyLogic(parent1: c_int, parent2: c_
     InterbreedWeightConfigs((*p1).itemweightconfig, (*p2).itemweightconfig, (*c).itemweightconfig);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotSaveGoalFuzzyLogic(goalstate: c_int, _filename: *mut c_char) {
+pub(crate) unsafe extern "C" fn BotSaveGoalFuzzyLogic(goalstate: c_int, _filename: *mut c_char) {
     let _gs = BotGoalStateFromHandle(goalstate);
 
     //WriteWeightConfig(filename, gs->itemweightconfig);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotMutateGoalFuzzyLogic(goalstate: c_int, _range: f32) {
+pub(crate) unsafe extern "C" fn BotMutateGoalFuzzyLogic(goalstate: c_int, _range: f32) {
     let gs = BotGoalStateFromHandle(goalstate);
     // unchecked in the C (module doc)
     if gs.is_null() {
@@ -185,8 +169,7 @@ pub unsafe extern "C" fn BotMutateGoalFuzzyLogic(goalstate: c_int, _range: f32) 
     EvolveWeightConfig((*gs).itemweightconfig);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn LoadItemConfig(filename: *mut c_char) -> *mut itemconfig_t {
+pub(crate) unsafe fn LoadItemConfig(filename: *mut c_char) -> *mut itemconfig_t {
     let mut token: token_t = std::mem::zeroed();
     let mut path = [0 as c_char; MAX_PATH as usize];
 
@@ -253,8 +236,7 @@ pub unsafe extern "C" fn LoadItemConfig(filename: *mut c_char) -> *mut itemconfi
     ic
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn ItemWeightIndex(iwc: *mut weightconfig_t, ic: *mut itemconfig_t) -> *mut c_int {
+pub(crate) unsafe fn ItemWeightIndex(iwc: *mut weightconfig_t, ic: *mut itemconfig_t) -> *mut c_int {
     //initialize item weight index
     let index =
         GetClearedMemory((size_of::<c_int>() as u64).wrapping_mul((*ic).numiteminfo as i64 as u64) as _) as *mut c_int;
@@ -269,8 +251,7 @@ pub unsafe extern "C" fn ItemWeightIndex(iwc: *mut weightconfig_t, ic: *mut item
     index
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn InitLevelItemHeap() {
+pub(crate) unsafe fn InitLevelItemHeap() {
     if !levelitemheap.is_null() {
         FreeMemory(levelitemheap as _);
     }
@@ -292,8 +273,7 @@ pub unsafe extern "C" fn InitLevelItemHeap() {
     freelevelitems = levelitemheap;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AllocLevelItem() -> *mut levelitem_t {
+pub(crate) unsafe fn AllocLevelItem() -> *mut levelitem_t {
     let li = freelevelitems;
     if li.is_null() {
         bprint!(PRT_FATAL, "out of level items\n");
@@ -305,14 +285,12 @@ pub unsafe extern "C" fn AllocLevelItem() -> *mut levelitem_t {
     li
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn FreeLevelItem(li: *mut levelitem_t) {
+pub(crate) unsafe fn FreeLevelItem(li: *mut levelitem_t) {
     (*li).next = freelevelitems;
     freelevelitems = li;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AddLevelItemToList(li: *mut levelitem_t) {
+pub(crate) unsafe fn AddLevelItemToList(li: *mut levelitem_t) {
     if !levelitems.is_null() {
         (*levelitems).prev = li;
     }
@@ -321,8 +299,7 @@ pub unsafe extern "C" fn AddLevelItemToList(li: *mut levelitem_t) {
     levelitems = li;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RemoveLevelItemFromList(li: *mut levelitem_t) {
+pub(crate) unsafe fn RemoveLevelItemFromList(li: *mut levelitem_t) {
     if !(*li).prev.is_null() {
         (*(*li).prev).next = (*li).next;
     } else {
@@ -333,8 +310,7 @@ pub unsafe extern "C" fn RemoveLevelItemFromList(li: *mut levelitem_t) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotFreeInfoEntities() {
+pub(crate) unsafe fn BotFreeInfoEntities() {
     let mut ml = maplocations;
     while !ml.is_null() {
         let nextml = (*ml).next;
@@ -351,8 +327,7 @@ pub unsafe extern "C" fn BotFreeInfoEntities() {
     campspots = null_mut();
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotInitInfoEntities() {
+pub(crate) unsafe fn BotInitInfoEntities() {
     let mut classname = [0 as c_char; MAX_EPAIRKEY as usize];
 
     BotFreeInfoEntities();
@@ -412,8 +387,7 @@ pub unsafe extern "C" fn BotInitInfoEntities() {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotInitLevelItems() {
+pub(crate) unsafe extern "C" fn BotInitLevelItems() {
     let mut spawnflags: c_int;
     let mut value: c_int = 0;
     let mut classname = [0 as c_char; MAX_EPAIRKEY as usize];
@@ -581,8 +555,7 @@ pub unsafe extern "C" fn BotInitLevelItems() {
     bprint!(PRT_MESSAGE, "found %d level items\n", numlevelitems);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotGoalName(number: c_int, name: *mut c_char, size: c_int) {
+pub(crate) unsafe extern "C" fn BotGoalName(number: c_int, name: *mut c_char, size: c_int) {
     if itemconfig.is_null() {
         return;
     }
@@ -602,8 +575,7 @@ pub unsafe extern "C" fn BotGoalName(number: c_int, name: *mut c_char, size: c_i
     *name = 0;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotResetAvoidGoals(goalstate: c_int) {
+pub(crate) unsafe extern "C" fn BotResetAvoidGoals(goalstate: c_int) {
     let gs = BotGoalStateFromHandle(goalstate);
     if gs.is_null() {
         return;
@@ -612,8 +584,7 @@ pub unsafe extern "C" fn BotResetAvoidGoals(goalstate: c_int) {
     (*gs).avoidgoaltimes = [0.0; MAX_AVOIDGOALS as usize];
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotDumpAvoidGoals(goalstate: c_int) {
+pub(crate) unsafe extern "C" fn BotDumpAvoidGoals(goalstate: c_int) {
     let mut name = [0 as c_char; 32];
 
     let gs = BotGoalStateFromHandle(goalstate);
@@ -633,8 +604,7 @@ pub unsafe extern "C" fn BotDumpAvoidGoals(goalstate: c_int) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotAddToAvoidGoals(gs: *mut bot_goalstate_t, number: c_int, avoidtime: f32) {
+pub(crate) unsafe fn BotAddToAvoidGoals(gs: *mut bot_goalstate_t, number: c_int, avoidtime: f32) {
     for i in 0..MAX_AVOIDGOALS as usize {
         //if the avoid goal is already stored
         if (*gs).avoidgoals[i] == number {
@@ -654,8 +624,7 @@ pub unsafe extern "C" fn BotAddToAvoidGoals(gs: *mut bot_goalstate_t, number: c_
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotRemoveFromAvoidGoals(goalstate: c_int, number: c_int) {
+pub(crate) unsafe extern "C" fn BotRemoveFromAvoidGoals(goalstate: c_int, number: c_int) {
     let gs = BotGoalStateFromHandle(goalstate);
     if gs.is_null() {
         return;
@@ -669,8 +638,7 @@ pub unsafe extern "C" fn BotRemoveFromAvoidGoals(goalstate: c_int, number: c_int
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotAvoidGoalTime(goalstate: c_int, number: c_int) -> f32 {
+pub(crate) unsafe extern "C" fn BotAvoidGoalTime(goalstate: c_int, number: c_int) -> f32 {
     let gs = BotGoalStateFromHandle(goalstate);
     if gs.is_null() {
         return 0.0;
@@ -684,8 +652,7 @@ pub unsafe extern "C" fn BotAvoidGoalTime(goalstate: c_int, number: c_int) -> f3
     0.0
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotSetAvoidGoalTime(goalstate: c_int, number: c_int, mut avoidtime: f32) {
+pub(crate) unsafe extern "C" fn BotSetAvoidGoalTime(goalstate: c_int, number: c_int, mut avoidtime: f32) {
     let gs = BotGoalStateFromHandle(goalstate);
     if gs.is_null() {
         return;
@@ -727,8 +694,7 @@ unsafe fn skip_for_gametype(li: *mut levelitem_t) -> bool {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotGetLevelItemGoal(index: c_int, name: *mut c_char, goal: *mut bot_goal_t) -> c_int {
+pub(crate) unsafe extern "C" fn BotGetLevelItemGoal(index: c_int, name: *mut c_char, goal: *mut bot_goal_t) -> c_int {
     if itemconfig.is_null() {
         return -1;
     }
@@ -772,8 +738,7 @@ pub unsafe extern "C" fn BotGetLevelItemGoal(index: c_int, name: *mut c_char, go
     -1
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotGetMapLocationGoal(name: *mut c_char, goal: *mut bot_goal_t) -> c_int {
+pub(crate) unsafe extern "C" fn BotGetMapLocationGoal(name: *mut c_char, goal: *mut bot_goal_t) -> c_int {
     let mins: vec3_t = [-8.0, -8.0, -8.0];
     let maxs: vec3_t = [8.0, 8.0, 8.0];
 
@@ -792,8 +757,7 @@ pub unsafe extern "C" fn BotGetMapLocationGoal(name: *mut c_char, goal: *mut bot
     qfalse
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotGetNextCampSpotGoal(mut num: c_int, goal: *mut bot_goal_t) -> c_int {
+pub(crate) unsafe extern "C" fn BotGetNextCampSpotGoal(mut num: c_int, goal: *mut bot_goal_t) -> c_int {
     let mins: vec3_t = [-8.0, -8.0, -8.0];
     let maxs: vec3_t = [8.0, 8.0, 8.0];
 
@@ -817,8 +781,7 @@ pub unsafe extern "C" fn BotGetNextCampSpotGoal(mut num: c_int, goal: *mut bot_g
     0
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotUpdateEntityItems() {
+pub(crate) unsafe extern "C" fn BotUpdateEntityItems() {
     let mut dir: vec3_t = [0.0; 3];
     let mut entinfo: aas_entityinfo_t = std::mem::zeroed();
 
@@ -987,8 +950,7 @@ pub unsafe extern "C" fn BotUpdateEntityItems() {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotDumpGoalStack(goalstate: c_int) {
+pub(crate) unsafe extern "C" fn BotDumpGoalStack(goalstate: c_int) {
     let mut name = [0 as c_char; 32];
 
     let gs = BotGoalStateFromHandle(goalstate);
@@ -1003,8 +965,7 @@ pub unsafe extern "C" fn BotDumpGoalStack(goalstate: c_int) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotPushGoal(goalstate: c_int, goal: *mut bot_goal_t) {
+pub(crate) unsafe extern "C" fn BotPushGoal(goalstate: c_int, goal: *mut bot_goal_t) {
     let gs = BotGoalStateFromHandle(goalstate);
     if gs.is_null() {
         return;
@@ -1018,8 +979,7 @@ pub unsafe extern "C" fn BotPushGoal(goalstate: c_int, goal: *mut bot_goal_t) {
     std::ptr::copy(goal, &mut (*gs).goalstack[(*gs).goalstacktop as usize], 1);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotPopGoal(goalstate: c_int) {
+pub(crate) unsafe extern "C" fn BotPopGoal(goalstate: c_int) {
     let gs = BotGoalStateFromHandle(goalstate);
     if gs.is_null() {
         return;
@@ -1029,8 +989,7 @@ pub unsafe extern "C" fn BotPopGoal(goalstate: c_int) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotEmptyGoalStack(goalstate: c_int) {
+pub(crate) unsafe extern "C" fn BotEmptyGoalStack(goalstate: c_int) {
     let gs = BotGoalStateFromHandle(goalstate);
     if gs.is_null() {
         return;
@@ -1038,8 +997,7 @@ pub unsafe extern "C" fn BotEmptyGoalStack(goalstate: c_int) {
     (*gs).goalstacktop = 0;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotGetTopGoal(goalstate: c_int, goal: *mut bot_goal_t) -> c_int {
+pub(crate) unsafe extern "C" fn BotGetTopGoal(goalstate: c_int, goal: *mut bot_goal_t) -> c_int {
     let gs = BotGoalStateFromHandle(goalstate);
     if gs.is_null() {
         return qfalse;
@@ -1051,8 +1009,7 @@ pub unsafe extern "C" fn BotGetTopGoal(goalstate: c_int, goal: *mut bot_goal_t) 
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotGetSecondGoal(goalstate: c_int, goal: *mut bot_goal_t) -> c_int {
+pub(crate) unsafe extern "C" fn BotGetSecondGoal(goalstate: c_int, goal: *mut bot_goal_t) -> c_int {
     let gs = BotGoalStateFromHandle(goalstate);
     if gs.is_null() {
         return qfalse;
@@ -1157,8 +1114,7 @@ unsafe fn goal_search_area(gs: *mut bot_goalstate_t, origin: *mut f32) -> c_int 
     areanum
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotChooseLTGItem(goalstate: c_int, origin: *mut f32, inventory: *mut c_int, travelflags: c_int) -> c_int {
+pub(crate) unsafe extern "C" fn BotChooseLTGItem(goalstate: c_int, origin: *mut f32, inventory: *mut c_int, travelflags: c_int) -> c_int {
     let gs = BotGoalStateFromHandle(goalstate);
     if gs.is_null() {
         return qfalse;
@@ -1217,8 +1173,7 @@ pub unsafe extern "C" fn BotChooseLTGItem(goalstate: c_int, origin: *mut f32, in
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotChooseNBGItem(
+pub(crate) unsafe extern "C" fn BotChooseNBGItem(
     goalstate: c_int,
     origin: *mut f32,
     inventory: *mut c_int,
@@ -1303,8 +1258,7 @@ pub unsafe extern "C" fn BotChooseNBGItem(
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotTouchingGoal(origin: *mut f32, goal: *mut bot_goal_t) -> c_int {
+pub(crate) unsafe extern "C" fn BotTouchingGoal(origin: *mut f32, goal: *mut bot_goal_t) -> c_int {
     let mut boxmins: vec3_t = [0.0; 3];
     let mut boxmaxs: vec3_t = [0.0; 3];
     let mut absmins: vec3_t = [0.0; 3];
@@ -1329,8 +1283,7 @@ pub unsafe extern "C" fn BotTouchingGoal(origin: *mut f32, goal: *mut bot_goal_t
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotItemGoalInVisButNotVisible(
+pub(crate) unsafe extern "C" fn BotItemGoalInVisButNotVisible(
     viewer: c_int,
     eye: *mut f32,
     _viewangles: *mut f32,
@@ -1368,8 +1321,7 @@ pub unsafe extern "C" fn BotItemGoalInVisButNotVisible(
     qfalse
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotResetGoalState(goalstate: c_int) {
+pub(crate) unsafe extern "C" fn BotResetGoalState(goalstate: c_int) {
     let gs = BotGoalStateFromHandle(goalstate);
     if gs.is_null() {
         return;
@@ -1379,8 +1331,7 @@ pub unsafe extern "C" fn BotResetGoalState(goalstate: c_int) {
     BotResetAvoidGoals(goalstate);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotLoadItemWeights(goalstate: c_int, filename: *mut c_char) -> c_int {
+pub(crate) unsafe extern "C" fn BotLoadItemWeights(goalstate: c_int, filename: *mut c_char) -> c_int {
     let gs = BotGoalStateFromHandle(goalstate);
     if gs.is_null() {
         return BLERR_CANNOTLOADITEMWEIGHTS;
@@ -1401,8 +1352,7 @@ pub unsafe extern "C" fn BotLoadItemWeights(goalstate: c_int, filename: *mut c_c
     BLERR_NOERROR
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotFreeItemWeights(goalstate: c_int) {
+pub(crate) unsafe extern "C" fn BotFreeItemWeights(goalstate: c_int) {
     let gs = BotGoalStateFromHandle(goalstate);
     if gs.is_null() {
         return;
@@ -1415,8 +1365,7 @@ pub unsafe extern "C" fn BotFreeItemWeights(goalstate: c_int) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotAllocGoalState(client: c_int) -> c_int {
+pub(crate) unsafe extern "C" fn BotAllocGoalState(client: c_int) -> c_int {
     for i in 1..=MAX_CLIENTS {
         if botgoalstates[i].is_null() {
             botgoalstates[i] = GetClearedMemory(size_of::<bot_goalstate_t>() as _) as *mut bot_goalstate_t;
@@ -1427,8 +1376,7 @@ pub unsafe extern "C" fn BotAllocGoalState(client: c_int) -> c_int {
     0
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotFreeGoalState(handle: c_int) {
+pub(crate) unsafe extern "C" fn BotFreeGoalState(handle: c_int) {
     if handle <= 0 || handle > MAX_CLIENTS as c_int {
         bprint!(PRT_FATAL, "goal state handle %d out of range\n", handle);
         return;
@@ -1442,8 +1390,7 @@ pub unsafe extern "C" fn BotFreeGoalState(handle: c_int) {
     botgoalstates[handle as usize] = null_mut();
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotSetupGoalAI() -> c_int {
+pub(crate) unsafe fn BotSetupGoalAI() -> c_int {
     //check if teamplay is on
     g_gametype = c_ftoi(LibVarValue(cs!("g_gametype"), cs!("0")));
     //item configuration file
@@ -1460,8 +1407,7 @@ pub unsafe extern "C" fn BotSetupGoalAI() -> c_int {
     BLERR_NOERROR
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotShutdownGoalAI() {
+pub(crate) unsafe fn BotShutdownGoalAI() {
     if !itemconfig.is_null() {
         FreeMemory(itemconfig as _);
     }

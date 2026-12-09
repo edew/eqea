@@ -1,7 +1,8 @@
-//! Quake III Arena's bot library (code/botlib), ported from C file by file.
-//! Each module replaces one C file and exports the same functions and
-//! globals under the same names, so the botlib C not yet ported, and the
-//! engine (which only calls `GetBotLibAPI`), link against it unchanged.
+//! Quake III Arena's bot library (code/botlib), ported from C file by file,
+//! under the C's names. The engine reaches it only through `GetBotLibAPI`
+//! (the one `#[no_mangle]` item); the functions in the export table it
+//! fills are `extern "C"`, the rest is Rust. Items the tests and the
+//! lockstep hosts call are `pub`, the others `pub(crate)`.
 //!
 //! Part of the GPL Quake III Arena source port: GNU General Public License,
 //! version 2 or later. The C it replaces is Copyright (C) 1999-2005 Id

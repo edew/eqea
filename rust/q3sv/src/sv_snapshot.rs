@@ -60,7 +60,7 @@ use crate::sv_net_chan::{SV_Netchan_Transmit, SV_Netchan_TransmitNextFragment};
 use crate::types::*;
 
 /// Writes a delta update of an entityState_t list to the message.
-pub unsafe fn SV_EmitPacketEntities(from: *mut clientSnapshot_t, to: *mut clientSnapshot_t, msg: *mut msg_t) {
+pub(crate) unsafe fn SV_EmitPacketEntities(from: *mut clientSnapshot_t, to: *mut clientSnapshot_t, msg: *mut msg_t) {
     let mut oldent: *mut entityState_t = null_mut();
     let mut newent: *mut entityState_t = null_mut();
     let mut oldnum: c_int;
@@ -114,7 +114,7 @@ pub unsafe fn SV_EmitPacketEntities(from: *mut clientSnapshot_t, to: *mut client
     MSG_WriteBits(msg, MAX_GENTITIES - 1, GENTITYNUM_BITS); // end of packetentities
 }
 
-pub unsafe fn SV_WriteSnapshotToClient(client: *mut client_t, msg: *mut msg_t) {
+pub(crate) unsafe fn SV_WriteSnapshotToClient(client: *mut client_t, msg: *mut msg_t) {
     let client = &mut *client;
     let oldframe: *mut clientSnapshot_t;
     let lastframe: c_int;
@@ -192,8 +192,7 @@ pub unsafe fn SV_WriteSnapshotToClient(client: *mut client_t, msg: *mut msg_t) {
 }
 
 /// (re)send all server commands the client hasn't acknowledged yet
-#[no_mangle]
-pub unsafe extern "C" fn SV_UpdateServerCommandsToClient(client: *mut client_t, msg: *mut msg_t) {
+pub(crate) unsafe fn SV_UpdateServerCommandsToClient(client: *mut client_t, msg: *mut msg_t) {
     let client = &mut *client;
     // write any unacknowledged serverCommands
     let mut i = client.reliableAcknowledge.wrapping_add(1);
@@ -214,7 +213,7 @@ Build a client snapshot structure
 =============================================================================
 */
 
-pub const MAX_SNAPSHOT_ENTITIES: usize = 1024;
+pub(crate) const MAX_SNAPSHOT_ENTITIES: usize = 1024;
 
 #[repr(C)]
 pub struct snapshotEntityNumbers_t {
@@ -222,7 +221,7 @@ pub struct snapshotEntityNumbers_t {
     pub snapshotEntities: [c_int; MAX_SNAPSHOT_ENTITIES],
 }
 
-pub unsafe fn SV_AddEntToSnapshot(svEnt: *mut svEntity_t, gEnt: *mut sharedEntity_t, eNums: *mut snapshotEntityNumbers_t) {
+pub(crate) unsafe fn SV_AddEntToSnapshot(svEnt: *mut svEntity_t, gEnt: *mut sharedEntity_t, eNums: *mut snapshotEntityNumbers_t) {
     // if we have already added this entity to this snapshot, don't add again
     if (*svEnt).snapshotCounter == sv.snapshotCounter {
         return;
@@ -238,7 +237,7 @@ pub unsafe fn SV_AddEntToSnapshot(svEnt: *mut svEntity_t, gEnt: *mut sharedEntit
     (*eNums).numSnapshotEntities += 1;
 }
 
-pub unsafe fn SV_AddEntitiesVisibleFromPoint(
+pub(crate) unsafe fn SV_AddEntitiesVisibleFromPoint(
     origin: *const f32,
     frame: *mut clientSnapshot_t,
     eNums: *mut snapshotEntityNumbers_t,
@@ -389,7 +388,7 @@ pub unsafe fn SV_AddEntitiesVisibleFromPoint(
 /// currently doesn't.
 ///
 /// For viewing through other player's eyes, clent can be something other than client->gentity
-pub unsafe fn SV_BuildClientSnapshot(client: *mut client_t) {
+pub(crate) unsafe fn SV_BuildClientSnapshot(client: *mut client_t) {
     let mut entityNumbers: snapshotEntityNumbers_t = std::mem::zeroed();
 
     // bump the counter used to prevent double adding
@@ -464,11 +463,11 @@ pub unsafe fn SV_BuildClientSnapshot(client: *mut client_t) {
     }
 }
 
-pub const HEADER_RATE_BYTES: c_int = 48; // include our header, IP header, and some overhead
+pub(crate) const HEADER_RATE_BYTES: c_int = 48; // include our header, IP header, and some overhead
 
 /// Return the number of msec a given size message is supposed
 /// to take to clear, based on the current rate
-pub unsafe fn SV_RateMsec(client: *mut client_t, mut messageSize: c_int) -> c_int {
+pub(crate) unsafe fn SV_RateMsec(client: *mut client_t, mut messageSize: c_int) -> c_int {
     // individual messages will never be larger than fragment size
     if messageSize > 1500 {
         messageSize = 1500;
@@ -489,8 +488,7 @@ pub unsafe fn SV_RateMsec(client: *mut client_t, mut messageSize: c_int) -> c_in
 }
 
 /// Called by SV_SendClientSnapshot and SV_SendClientGameState
-#[no_mangle]
-pub unsafe extern "C" fn SV_SendMessageToClient(msg: *mut msg_t, client: *mut client_t) {
+pub(crate) unsafe fn SV_SendMessageToClient(msg: *mut msg_t, client: *mut client_t) {
     // record information about the message
     let idx = ((*client).netchan.outgoingSequence & PACKET_MASK) as usize;
     (*client).frames[idx].messageSize = (*msg).cursize;
@@ -539,8 +537,7 @@ pub unsafe extern "C" fn SV_SendMessageToClient(msg: *mut msg_t, client: *mut cl
 }
 
 /// Also called by SV_FinalMessage
-#[no_mangle]
-pub unsafe extern "C" fn SV_SendClientSnapshot(client: *mut client_t) {
+pub(crate) unsafe fn SV_SendClientSnapshot(client: *mut client_t) {
     let mut msg_buf = [0u8; MAX_MSGLEN as usize];
     let mut msg: msg_t = std::mem::zeroed();
 
@@ -579,8 +576,7 @@ pub unsafe extern "C" fn SV_SendClientSnapshot(client: *mut client_t) {
     SV_SendMessageToClient(&mut msg, client);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_SendClientMessages() {
+pub(crate) unsafe fn SV_SendClientMessages() {
     // send a message to each connected client
     let mut c = svs.clients;
     for _i in 0..(*sv_maxclients).integer {

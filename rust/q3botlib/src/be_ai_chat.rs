@@ -92,28 +92,20 @@ const CHATMESSAGE_RECENTTIME: c_int = 20;
 const MSG_SIZE: usize = MAX_MESSAGE_SIZE as usize;
 const MAXVARS: usize = MAX_MATCHVARIABLES as usize;
 
-#[no_mangle]
-pub static mut ichatdata: [*mut bot_ichatdata_t; MAX_CLIENTS] = [null_mut(); MAX_CLIENTS];
+pub(crate) static mut ichatdata: [*mut bot_ichatdata_t; MAX_CLIENTS] = [null_mut(); MAX_CLIENTS];
 
-#[no_mangle]
-pub static mut botchatstates: [*mut bot_chatstate_t; MAX_CLIENTS + 1] = [null_mut(); MAX_CLIENTS + 1];
+pub(crate) static mut botchatstates: [*mut bot_chatstate_t; MAX_CLIENTS + 1] = [null_mut(); MAX_CLIENTS + 1];
 //console message heap
-#[no_mangle]
-pub static mut consolemessageheap: *mut bot_consolemessage_t = null_mut();
-#[no_mangle]
-pub static mut freeconsolemessages: *mut bot_consolemessage_t = null_mut();
+pub(crate) static mut consolemessageheap: *mut bot_consolemessage_t = null_mut();
+pub(crate) static mut freeconsolemessages: *mut bot_consolemessage_t = null_mut();
 //list with match strings
-#[no_mangle]
-pub static mut matchtemplates: *mut bot_matchtemplate_t = null_mut();
+pub(crate) static mut matchtemplates: *mut bot_matchtemplate_t = null_mut();
 //list with synonyms
-#[no_mangle]
-pub static mut synonyms: *mut bot_synonymlist_t = null_mut();
+pub(crate) static mut synonyms: *mut bot_synonymlist_t = null_mut();
 //list with random strings
-#[no_mangle]
-pub static mut randomstrings: *mut bot_randomlist_t = null_mut();
+pub(crate) static mut randomstrings: *mut bot_randomlist_t = null_mut();
 //reply chats
-#[no_mangle]
-pub static mut replychats: *mut bot_replychat_t = null_mut();
+pub(crate) static mut replychats: *mut bot_replychat_t = null_mut();
 
 /// q_shared.h's `random()`: `((rand () & 0x7fff) / ((float)0x7fff))`
 #[inline]
@@ -146,8 +138,7 @@ unsafe fn strcat_match(dest: *mut c_char, src: *const c_char) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotChatStateFromHandle(handle: c_int) -> *mut bot_chatstate_t {
+pub(crate) unsafe fn BotChatStateFromHandle(handle: c_int) -> *mut bot_chatstate_t {
     if handle <= 0 || handle > MAX_CLIENTS as c_int {
         bprint!(PRT_FATAL, "chat state handle %d out of range\n", handle);
         return null_mut();
@@ -160,8 +151,7 @@ pub unsafe extern "C" fn BotChatStateFromHandle(handle: c_int) -> *mut bot_chats
 }
 
 /// initialize the heap with unused console messages
-#[no_mangle]
-pub unsafe extern "C" fn InitConsoleMessageHeap() {
+pub(crate) unsafe fn InitConsoleMessageHeap() {
     if !consolemessageheap.is_null() {
         FreeMemory(consolemessageheap as *mut c_void);
     }
@@ -189,8 +179,7 @@ pub unsafe extern "C" fn InitConsoleMessageHeap() {
 }
 
 /// allocate one console message from the heap
-#[no_mangle]
-pub unsafe extern "C" fn AllocConsoleMessage() -> *mut bot_consolemessage_t {
+pub(crate) unsafe fn AllocConsoleMessage() -> *mut bot_consolemessage_t {
     let message = freeconsolemessages;
     if !freeconsolemessages.is_null() {
         freeconsolemessages = (*freeconsolemessages).next;
@@ -202,8 +191,7 @@ pub unsafe extern "C" fn AllocConsoleMessage() -> *mut bot_consolemessage_t {
 }
 
 /// deallocate one console message from the heap
-#[no_mangle]
-pub unsafe extern "C" fn FreeConsoleMessage(message: *mut bot_consolemessage_t) {
+pub(crate) unsafe fn FreeConsoleMessage(message: *mut bot_consolemessage_t) {
     if !freeconsolemessages.is_null() {
         (*freeconsolemessages).prev = message;
     }
@@ -212,8 +200,7 @@ pub unsafe extern "C" fn FreeConsoleMessage(message: *mut bot_consolemessage_t) 
     freeconsolemessages = message;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotRemoveConsoleMessage(chatstate: c_int, handle: c_int) {
+pub(crate) unsafe extern "C" fn BotRemoveConsoleMessage(chatstate: c_int, handle: c_int) {
     let cs = BotChatStateFromHandle(chatstate);
     if cs.is_null() {
         return;
@@ -242,8 +229,7 @@ pub unsafe extern "C" fn BotRemoveConsoleMessage(chatstate: c_int, handle: c_int
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotQueueConsoleMessage(chatstate: c_int, type_: c_int, message: *mut c_char) {
+pub(crate) unsafe extern "C" fn BotQueueConsoleMessage(chatstate: c_int, type_: c_int, message: *mut c_char) {
     let cs = BotChatStateFromHandle(chatstate);
     if cs.is_null() {
         return;
@@ -275,8 +261,7 @@ pub unsafe extern "C" fn BotQueueConsoleMessage(chatstate: c_int, type_: c_int, 
     (*cs).numconsolemessages = (*cs).numconsolemessages.wrapping_add(1);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotNextConsoleMessage(chatstate: c_int, cm: *mut bot_consolemessage_t) -> c_int {
+pub(crate) unsafe extern "C" fn BotNextConsoleMessage(chatstate: c_int, cm: *mut bot_consolemessage_t) -> c_int {
     let cs = BotChatStateFromHandle(chatstate);
     if cs.is_null() {
         return 0;
@@ -296,8 +281,7 @@ pub unsafe extern "C" fn BotNextConsoleMessage(chatstate: c_int, cm: *mut bot_co
     0
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotNumConsoleMessages(chatstate: c_int) -> c_int {
+pub(crate) unsafe extern "C" fn BotNumConsoleMessages(chatstate: c_int) -> c_int {
     let cs = BotChatStateFromHandle(chatstate);
     if cs.is_null() {
         return 0;
@@ -305,8 +289,7 @@ pub unsafe extern "C" fn BotNumConsoleMessages(chatstate: c_int) -> c_int {
     (*cs).numconsolemessages
 }
 
-#[no_mangle]
-pub extern "C" fn IsWhiteSpace(c: c_char) -> c_int {
+pub(crate) fn IsWhiteSpace(c: c_char) -> c_int {
     let c = c as u8 as i8 as i32;
     let is = |x: u8| c == x as i32;
     if (c >= b'a' as i32 && c <= b'z' as i32)
@@ -332,8 +315,7 @@ pub extern "C" fn IsWhiteSpace(c: c_char) -> c_int {
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotRemoveTildes(message: *mut c_char) {
+pub(crate) unsafe fn BotRemoveTildes(message: *mut c_char) {
     //remove all tildes from the chat message
     let mut i = 0usize;
     while *message.add(i) != 0 {
@@ -348,8 +330,7 @@ pub unsafe extern "C" fn BotRemoveTildes(message: *mut c_char) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn UnifyWhiteSpaces(string: *mut c_char) {
+pub(crate) unsafe extern "C" fn UnifyWhiteSpaces(string: *mut c_char) {
     let mut ptr = string;
     let mut oldptr = string;
     while *ptr != 0 {
@@ -381,8 +362,7 @@ unsafe fn up(c: c_char) -> c_int {
     toupper(c as c_int)
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn StringContains(mut str1: *mut c_char, str2: *mut c_char, casesensitive: c_int) -> c_int {
+pub(crate) unsafe extern "C" fn StringContains(mut str1: *mut c_char, str2: *mut c_char, casesensitive: c_int) -> c_int {
     if str1.is_null() || str2.is_null() {
         return -1;
     }
@@ -417,8 +397,7 @@ fn word_end(c: c_char) -> bool {
     c == 0 || c == ch(b' ') || c == ch(b'.') || c == ch(b',') || c == ch(b'!')
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn StringContainsWord(mut str1: *mut c_char, str2: *mut c_char, casesensitive: c_int) -> *mut c_char {
+pub(crate) unsafe fn StringContainsWord(mut str1: *mut c_char, str2: *mut c_char, casesensitive: c_int) -> *mut c_char {
     let len = strlen(str1).wrapping_sub(strlen(str2)) as c_int;
     let mut i = 0;
     while i <= len {
@@ -462,8 +441,7 @@ pub unsafe extern "C" fn StringContainsWord(mut str1: *mut c_char, str2: *mut c_
     null_mut()
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn StringReplaceWords(string: *mut c_char, synonym: *mut c_char, replacement: *mut c_char) {
+pub(crate) unsafe fn StringReplaceWords(string: *mut c_char, synonym: *mut c_char, replacement: *mut c_char) {
     //find the synonym in the string
     let mut str_ = StringContainsWord(string, synonym, qfalse);
     //if the synonym occured in the string
@@ -491,8 +469,7 @@ pub unsafe extern "C" fn StringReplaceWords(string: *mut c_char, synonym: *mut c
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotLoadSynonyms(filename: *mut c_char) -> *mut bot_synonymlist_t {
+pub(crate) unsafe fn BotLoadSynonyms(filename: *mut c_char) -> *mut bot_synonymlist_t {
     let mut contextlevel: c_int;
     let mut numsynonyms: c_int;
     let mut context: c_ulong;
@@ -646,8 +623,7 @@ pub unsafe extern "C" fn BotLoadSynonyms(filename: *mut c_char) -> *mut bot_syno
 }
 
 /// replace all the synonyms in the string
-#[no_mangle]
-pub unsafe extern "C" fn BotReplaceSynonyms(string: *mut c_char, context: c_ulong) {
+pub(crate) unsafe extern "C" fn BotReplaceSynonyms(string: *mut c_char, context: c_ulong) {
     let mut syn = synonyms;
     while !syn.is_null() {
         if (*syn).context & context != 0 {
@@ -661,8 +637,7 @@ pub unsafe extern "C" fn BotReplaceSynonyms(string: *mut c_char, context: c_ulon
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotReplaceWeightedSynonyms(string: *mut c_char, context: c_ulong) {
+pub(crate) unsafe fn BotReplaceWeightedSynonyms(string: *mut c_char, context: c_ulong) {
     let mut syn = synonyms;
     while !syn.is_null() {
         'next: {
@@ -699,8 +674,7 @@ pub unsafe extern "C" fn BotReplaceWeightedSynonyms(string: *mut c_char, context
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotReplaceReplySynonyms(string: *mut c_char, context: c_ulong) {
+pub(crate) unsafe fn BotReplaceReplySynonyms(string: *mut c_char, context: c_ulong) {
     let mut str1 = string;
     while *str1 != 0 {
         //go to the start of the next word
@@ -760,8 +734,7 @@ pub unsafe extern "C" fn BotReplaceReplySynonyms(string: *mut c_char, context: c
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotLoadChatMessage(source: *mut source_t, chatmessagestring: *mut c_char) -> c_int {
+pub(crate) unsafe fn BotLoadChatMessage(source: *mut source_t, chatmessagestring: *mut c_char) -> c_int {
     let mut token: token_t = zeroed();
 
     let ptr = chatmessagestring;
@@ -822,8 +795,7 @@ pub unsafe extern "C" fn BotLoadChatMessage(source: *mut source_t, chatmessagest
     qtrue
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotLoadRandomStrings(filename: *mut c_char) -> *mut bot_randomlist_t {
+pub(crate) unsafe fn BotLoadRandomStrings(filename: *mut c_char) -> *mut bot_randomlist_t {
     let mut ptr: *mut c_char = null_mut();
     let mut chatmessagestring = [0 as c_char; MSG_SIZE];
     let mut source: *mut source_t;
@@ -907,8 +879,7 @@ pub unsafe extern "C" fn BotLoadRandomStrings(filename: *mut c_char) -> *mut bot
     randomlist
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn RandomString(name: *mut c_char) -> *mut c_char {
+pub(crate) unsafe fn RandomString(name: *mut c_char) -> *mut c_char {
     let mut random = randomstrings;
     while !random.is_null() {
         if strcmp((*random).string, name) == 0 {
@@ -930,8 +901,7 @@ pub unsafe extern "C" fn RandomString(name: *mut c_char) -> *mut c_char {
     null_mut()
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotFreeMatchPieces(matchpieces: *mut bot_matchpiece_t) {
+pub(crate) unsafe fn BotFreeMatchPieces(matchpieces: *mut bot_matchpiece_t) {
     let mut mp = matchpieces;
     while !mp.is_null() {
         let nextmp = (*mp).next;
@@ -948,8 +918,7 @@ pub unsafe extern "C" fn BotFreeMatchPieces(matchpieces: *mut bot_matchpiece_t) 
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotLoadMatchPieces(source: *mut source_t, endtoken: *mut c_char) -> *mut bot_matchpiece_t {
+pub(crate) unsafe fn BotLoadMatchPieces(source: *mut source_t, endtoken: *mut c_char) -> *mut bot_matchpiece_t {
     let mut token: token_t = zeroed();
     let mut matchpiece: *mut bot_matchpiece_t;
     let mut firstpiece: *mut bot_matchpiece_t = null_mut();
@@ -1052,8 +1021,7 @@ pub unsafe extern "C" fn BotLoadMatchPieces(source: *mut source_t, endtoken: *mu
     firstpiece
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotFreeMatchTemplates(mut mt: *mut bot_matchtemplate_t) {
+pub(crate) unsafe fn BotFreeMatchTemplates(mut mt: *mut bot_matchtemplate_t) {
     while !mt.is_null() {
         let nextmt = (*mt).next;
         BotFreeMatchPieces((*mt).first);
@@ -1062,8 +1030,7 @@ pub unsafe extern "C" fn BotFreeMatchTemplates(mut mt: *mut bot_matchtemplate_t)
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotLoadMatchTemplates(matchfile: *mut c_char) -> *mut bot_matchtemplate_t {
+pub(crate) unsafe fn BotLoadMatchTemplates(matchfile: *mut c_char) -> *mut bot_matchtemplate_t {
     let mut token: token_t = zeroed();
 
     PC_SetBaseFolder(BOTFILESBASEFOLDER.as_ptr() as *mut c_char);
@@ -1149,8 +1116,7 @@ pub unsafe extern "C" fn BotLoadMatchTemplates(matchfile: *mut c_char) -> *mut b
     matches
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn StringsMatch(pieces: *mut bot_matchpiece_t, match_: *mut bot_match_t) -> c_int {
+pub(crate) unsafe fn StringsMatch(pieces: *mut bot_matchpiece_t, match_: *mut bot_match_t) -> c_int {
     let base = (*match_).string.as_mut_ptr();
     //no last variable
     let mut lastvariable: c_int = -1;
@@ -1208,8 +1174,7 @@ pub unsafe extern "C" fn StringsMatch(pieces: *mut bot_matchpiece_t, match_: *mu
     qfalse
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotFindMatch(str_: *mut c_char, match_: *mut bot_match_t, context: c_ulong) -> c_int {
+pub(crate) unsafe extern "C" fn BotFindMatch(str_: *mut c_char, match_: *mut bot_match_t, context: c_ulong) -> c_int {
     let s = (*match_).string.as_mut_ptr();
     strncpy(s, str_, MSG_SIZE);
     //remove any trailing enters
@@ -1236,8 +1201,7 @@ pub unsafe extern "C" fn BotFindMatch(str_: *mut c_char, match_: *mut bot_match_
     qfalse
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotMatchVariable(match_: *mut bot_match_t, variable: c_int, buf: *mut c_char, mut size: c_int) {
+pub(crate) unsafe extern "C" fn BotMatchVariable(match_: *mut bot_match_t, variable: c_int, buf: *mut c_char, mut size: c_int) {
     if !(0..MAX_MATCHVARIABLES).contains(&variable) {
         bprint!(PRT_FATAL, "BotMatchVariable: variable out of range\n");
         *buf = 0;
@@ -1260,8 +1224,7 @@ pub unsafe extern "C" fn BotMatchVariable(match_: *mut bot_match_t, variable: c_
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotFindStringInList(list: *mut bot_stringlist_t, string: *mut c_char) -> *mut bot_stringlist_t {
+pub(crate) unsafe fn BotFindStringInList(list: *mut bot_stringlist_t, string: *mut c_char) -> *mut bot_stringlist_t {
     let mut s = list;
     while !s.is_null() {
         if strcmp((*s).string, string) == 0 {
@@ -1272,8 +1235,7 @@ pub unsafe extern "C" fn BotFindStringInList(list: *mut bot_stringlist_t, string
     null_mut()
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotCheckChatMessageIntegrety(
+pub(crate) unsafe fn BotCheckChatMessageIntegrety(
     message: *mut c_char,
     mut stringlist: *mut bot_stringlist_t,
 ) -> *mut bot_stringlist_t {
@@ -1352,8 +1314,7 @@ unsafe fn free_stringlist(stringlist: *mut bot_stringlist_t) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotCheckInitialChatIntegrety(chat: *mut bot_chat_t) {
+pub(crate) unsafe fn BotCheckInitialChatIntegrety(chat: *mut bot_chat_t) {
     let mut stringlist: *mut bot_stringlist_t = null_mut();
     let mut t = (*chat).types;
     while !t.is_null() {
@@ -1367,8 +1328,7 @@ pub unsafe extern "C" fn BotCheckInitialChatIntegrety(chat: *mut bot_chat_t) {
     free_stringlist(stringlist);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotCheckReplyChatIntegrety(replychat: *mut bot_replychat_t) {
+pub(crate) unsafe fn BotCheckReplyChatIntegrety(replychat: *mut bot_replychat_t) {
     let mut stringlist: *mut bot_stringlist_t = null_mut();
     let mut rp = replychat;
     while !rp.is_null() {
@@ -1382,8 +1342,7 @@ pub unsafe extern "C" fn BotCheckReplyChatIntegrety(replychat: *mut bot_replycha
     free_stringlist(stringlist);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotFreeReplyChat(replychat: *mut bot_replychat_t) {
+pub(crate) unsafe fn BotFreeReplyChat(replychat: *mut bot_replychat_t) {
     let mut rp = replychat;
     while !rp.is_null() {
         let nextrp = (*rp).next;
@@ -1410,8 +1369,7 @@ pub unsafe extern "C" fn BotFreeReplyChat(replychat: *mut bot_replychat_t) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotCheckValidReplyChatKeySet(source: *mut source_t, keys: *mut bot_replychatkey_t) {
+pub(crate) unsafe fn BotCheckValidReplyChatKeySet(source: *mut source_t, keys: *mut bot_replychatkey_t) {
     let mut m: *mut bot_matchpiece_t;
     let mut ms: *mut bot_matchstring_t;
 
@@ -1518,8 +1476,7 @@ pub unsafe extern "C" fn BotCheckValidReplyChatKeySet(source: *mut source_t, key
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotLoadReplyChat(filename: *mut c_char) -> *mut bot_replychat_t {
+pub(crate) unsafe fn BotLoadReplyChat(filename: *mut c_char) -> *mut bot_replychat_t {
     let mut chatmessagestring = [0 as c_char; MSG_SIZE];
     let mut namebuffer = [0 as c_char; MSG_SIZE];
     let mut token: token_t = zeroed();
@@ -1673,8 +1630,7 @@ pub unsafe extern "C" fn BotLoadReplyChat(filename: *mut c_char) -> *mut bot_rep
     replychatlist
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotLoadInitialChat(chatfile: *mut c_char, chatname: *mut c_char) -> *mut bot_chat_t {
+pub(crate) unsafe fn BotLoadInitialChat(chatfile: *mut c_char, chatname: *mut c_char) -> *mut bot_chat_t {
     let mut ptr: *mut c_char = null_mut();
     let mut chatmessagestring = [0 as c_char; MSG_SIZE];
     let mut source: *mut source_t;
@@ -1818,8 +1774,7 @@ pub unsafe extern "C" fn BotLoadInitialChat(chatfile: *mut c_char, chatname: *mu
     chat
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotFreeChatFile(chatstate: c_int) {
+pub(crate) unsafe fn BotFreeChatFile(chatstate: c_int) {
     let cs = BotChatStateFromHandle(chatstate);
     if cs.is_null() {
         return;
@@ -1836,8 +1791,7 @@ unsafe fn chat_is_cached(chat: *mut bot_chat_t) -> bool {
     ichatdata.iter().any(|&d| !d.is_null() && (*d).chat == chat)
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotLoadChatFile(chatstate: c_int, chatfile: *mut c_char, chatname: *mut c_char) -> c_int {
+pub(crate) unsafe extern "C" fn BotLoadChatFile(chatstate: c_int, chatfile: *mut c_char, chatname: *mut c_char) -> c_int {
     let mut avail: c_int = 0;
 
     let cs = BotChatStateFromHandle(chatstate);
@@ -1888,8 +1842,7 @@ pub unsafe extern "C" fn BotLoadChatFile(chatstate: c_int, chatfile: *mut c_char
     BLERR_NOERROR
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotExpandChatMessage(
+pub(crate) unsafe fn BotExpandChatMessage(
     outmessage: *mut c_char,
     message: *mut c_char,
     mcontext: c_ulong,
@@ -2009,8 +1962,7 @@ pub unsafe extern "C" fn BotExpandChatMessage(
     expansion
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotConstructChatMessage(
+pub(crate) unsafe fn BotConstructChatMessage(
     chatstate: *mut bot_chatstate_t,
     message: *mut c_char,
     mcontext: c_ulong,
@@ -2039,8 +1991,7 @@ pub unsafe extern "C" fn BotConstructChatMessage(
 }
 
 /// randomly chooses one of the chat message of the given type
-#[no_mangle]
-pub unsafe extern "C" fn BotChooseInitialChatMessage(cs: *mut bot_chatstate_t, type_: *mut c_char) -> *mut c_char {
+pub(crate) unsafe fn BotChooseInitialChatMessage(cs: *mut bot_chatstate_t, type_: *mut c_char) -> *mut c_char {
     let chat = (*cs).chat;
     let mut t = (*chat).types;
     while !t.is_null() {
@@ -2092,8 +2043,7 @@ pub unsafe extern "C" fn BotChooseInitialChatMessage(cs: *mut bot_chatstate_t, t
     null_mut()
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotNumInitialChats(chatstate: c_int, type_: *mut c_char) -> c_int {
+pub(crate) unsafe extern "C" fn BotNumInitialChats(chatstate: c_int, type_: *mut c_char) -> c_int {
     let cs = BotChatStateFromHandle(chatstate);
     if cs.is_null() {
         return 0;
@@ -2130,8 +2080,7 @@ unsafe fn add_match_vars(match_: *mut bot_match_t, mut index: c_int, vars: [*mut
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotInitialChat(
+pub(crate) unsafe extern "C" fn BotInitialChat(
     chatstate: c_int,
     type_: *mut c_char,
     mcontext: c_int,
@@ -2165,8 +2114,7 @@ pub unsafe extern "C" fn BotInitialChat(
     BotConstructChatMessage(cs, message, mcontext as c_long as c_ulong, &mut match_, 0, qfalse);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotReplyChat(
+pub(crate) unsafe extern "C" fn BotReplyChat(
     chatstate: c_int,
     message: *mut c_char,
     mcontext: c_int,
@@ -2301,8 +2249,7 @@ pub unsafe extern "C" fn BotReplyChat(
     qfalse
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotChatLength(chatstate: c_int) -> c_int {
+pub(crate) unsafe extern "C" fn BotChatLength(chatstate: c_int) -> c_int {
     let cs = BotChatStateFromHandle(chatstate);
     if cs.is_null() {
         return 0;
@@ -2310,8 +2257,7 @@ pub unsafe extern "C" fn BotChatLength(chatstate: c_int) -> c_int {
     strlen((*cs).chatmessage.as_ptr()) as c_int
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotEnterChat(chatstate: c_int, clientto: c_int, sendto: c_int) {
+pub(crate) unsafe extern "C" fn BotEnterChat(chatstate: c_int, clientto: c_int, sendto: c_int) {
     let cs = BotChatStateFromHandle(chatstate);
     if cs.is_null() {
         return;
@@ -2336,8 +2282,7 @@ pub unsafe extern "C" fn BotEnterChat(chatstate: c_int, clientto: c_int, sendto:
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotGetChatMessage(chatstate: c_int, buf: *mut c_char, size: c_int) {
+pub(crate) unsafe extern "C" fn BotGetChatMessage(chatstate: c_int, buf: *mut c_char, size: c_int) {
     let cs = BotChatStateFromHandle(chatstate);
     if cs.is_null() {
         return;
@@ -2353,8 +2298,7 @@ pub unsafe extern "C" fn BotGetChatMessage(chatstate: c_int, buf: *mut c_char, s
     (*cs).chatmessage[0] = 0;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotSetChatGender(chatstate: c_int, gender: c_int) {
+pub(crate) unsafe extern "C" fn BotSetChatGender(chatstate: c_int, gender: c_int) {
     let cs = BotChatStateFromHandle(chatstate);
     if cs.is_null() {
         return;
@@ -2366,8 +2310,7 @@ pub unsafe extern "C" fn BotSetChatGender(chatstate: c_int, gender: c_int) {
     };
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotSetChatName(chatstate: c_int, name: *mut c_char, client: c_int) {
+pub(crate) unsafe extern "C" fn BotSetChatName(chatstate: c_int, name: *mut c_char, client: c_int) {
     let cs = BotChatStateFromHandle(chatstate);
     if cs.is_null() {
         return;
@@ -2378,8 +2321,7 @@ pub unsafe extern "C" fn BotSetChatName(chatstate: c_int, name: *mut c_char, cli
     (*cs).name[31] = 0;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotAllocChatState() -> c_int {
+pub(crate) unsafe extern "C" fn BotAllocChatState() -> c_int {
     for i in 1..=MAX_CLIENTS {
         if botchatstates[i].is_null() {
             botchatstates[i] = GetClearedMemory(size_of::<bot_chatstate_t>() as c_ulong) as *mut bot_chatstate_t;
@@ -2389,8 +2331,7 @@ pub unsafe extern "C" fn BotAllocChatState() -> c_int {
     0
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotFreeChatState(handle: c_int) {
+pub(crate) unsafe extern "C" fn BotFreeChatState(handle: c_int) {
     let mut m: bot_consolemessage_t = zeroed();
 
     if handle <= 0 || handle > MAX_CLIENTS as c_int {
@@ -2415,8 +2356,7 @@ pub unsafe extern "C" fn BotFreeChatState(handle: c_int) {
     botchatstates[handle as usize] = null_mut();
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotSetupChatAI() -> c_int {
+pub(crate) unsafe fn BotSetupChatAI() -> c_int {
     let mut file = LibVarString(cs!("synfile"), cs!("syn.c"));
     synonyms = BotLoadSynonyms(file);
     file = LibVarString(cs!("rndfile"), cs!("rnd.c"));
@@ -2434,8 +2374,7 @@ pub unsafe extern "C" fn BotSetupChatAI() -> c_int {
     BLERR_NOERROR
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn BotShutdownChatAI() {
+pub(crate) unsafe fn BotShutdownChatAI() {
     //free all remaining chat states
     for i in 0..MAX_CLIENTS {
         if !botchatstates[i].is_null() {

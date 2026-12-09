@@ -15,15 +15,11 @@ use crate::be_aas_main::{aasworld};
 use crate::be_aas_reach::{AAS_AreaReachability};
 use crate::be_aas_route::{AAS_AreaTravelTimeToGoalArea};
 
-#[no_mangle]
-pub static mut midrangeareas: *mut midrangearea_t = null_mut();
-#[no_mangle]
-pub static mut clusterareas: *mut c_int = null_mut();
-#[no_mangle]
-pub static mut numclusterareas: c_int = 0;
+pub(crate) static mut midrangeareas: *mut midrangearea_t = null_mut();
+pub(crate) static mut clusterareas: *mut c_int = null_mut();
+pub(crate) static mut numclusterareas: c_int = 0;
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_AltRoutingFloodCluster_r(areanum: c_int) {
+pub(crate) unsafe fn AAS_AltRoutingFloodCluster_r(areanum: c_int) {
     //add the current area to the areas of the current cluster
     *clusterareas.offset(numclusterareas as isize) = areanum;
     numclusterareas += 1;
@@ -50,8 +46,7 @@ pub unsafe extern "C" fn AAS_AltRoutingFloodCluster_r(areanum: c_int) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_AlternativeRouteGoals(
+pub(crate) unsafe extern "C" fn AAS_AlternativeRouteGoals(
     start: *mut f32,
     startareanum: c_int,
     _goal: *mut f32,
@@ -171,8 +166,7 @@ pub unsafe extern "C" fn AAS_AlternativeRouteGoals(
     numaltroutegoals
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_InitAlternativeRouting() {
+pub(crate) unsafe fn AAS_InitAlternativeRouting() {
     if !midrangeareas.is_null() {
         FreeMemory(midrangeareas as *mut c_void);
     }
@@ -186,8 +180,7 @@ pub unsafe extern "C" fn AAS_InitAlternativeRouting() {
         GetMemory((aasworld.numareas as i64 as u64).wrapping_mul(size_of::<c_int>() as u64) as _) as *mut c_int;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn AAS_ShutdownAlternativeRouting() {
+pub(crate) unsafe fn AAS_ShutdownAlternativeRouting() {
     if !midrangeareas.is_null() {
         FreeMemory(midrangeareas as *mut c_void);
     }

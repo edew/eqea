@@ -49,8 +49,7 @@ use crate::sv_snapshot::SV_SendClientSnapshot;
 use crate::sv_world::SV_ClearWorld;
 use crate::types::*;
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_SetConfigstring(index: c_int, mut val: *const c_char) {
+pub(crate) unsafe fn SV_SetConfigstring(index: c_int, mut val: *const c_char) {
     let maxChunkSize: c_int = MAX_STRING_CHARS - 24;
 
     if index < 0 || index >= MAX_CONFIGSTRINGS {
@@ -115,8 +114,7 @@ pub unsafe extern "C" fn SV_SetConfigstring(index: c_int, mut val: *const c_char
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_GetConfigstring(index: c_int, buffer: *mut c_char, bufferSize: c_int) {
+pub(crate) unsafe fn SV_GetConfigstring(index: c_int, buffer: *mut c_char, bufferSize: c_int) {
     if bufferSize < 1 {
         Com_Error(ERR_DROP as c_int, c!("SV_GetConfigstring: bufferSize == %i"), bufferSize);
     }
@@ -131,8 +129,7 @@ pub unsafe extern "C" fn SV_GetConfigstring(index: c_int, buffer: *mut c_char, b
     Q_strncpyz(buffer, sv.configstrings[index as usize], bufferSize);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_SetUserinfo(index: c_int, mut val: *const c_char) {
+pub(crate) unsafe fn SV_SetUserinfo(index: c_int, mut val: *const c_char) {
     if index < 0 || index >= (*sv_maxclients).integer {
         Com_Error(ERR_DROP as c_int, c!("SV_SetUserinfo: bad index %i\n"), index);
     }
@@ -146,8 +143,7 @@ pub unsafe extern "C" fn SV_SetUserinfo(index: c_int, mut val: *const c_char) {
     Q_strncpyz(cl.name.as_mut_ptr(), Info_ValueForKey(val, c!("name")), MAX_NAME_LENGTH);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_GetUserinfo(index: c_int, buffer: *mut c_char, bufferSize: c_int) {
+pub(crate) unsafe fn SV_GetUserinfo(index: c_int, buffer: *mut c_char, bufferSize: c_int) {
     if bufferSize < 1 {
         Com_Error(ERR_DROP as c_int, c!("SV_GetUserinfo: bufferSize == %i"), bufferSize);
     }
@@ -160,8 +156,7 @@ pub unsafe extern "C" fn SV_GetUserinfo(index: c_int, buffer: *mut c_char, buffe
 /// Entity baselines are used to compress non-delta messages
 /// to the clients -- only the fields that differ from the
 /// baseline will be transmitted
-#[no_mangle]
-pub unsafe extern "C" fn SV_CreateBaseline() {
+pub(crate) unsafe fn SV_CreateBaseline() {
     let mut entnum = 1;
     while entnum < sv.num_entities {
         let svent = SV_GentityNum(entnum);
@@ -177,8 +172,7 @@ pub unsafe extern "C" fn SV_CreateBaseline() {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_BoundMaxClients(minimum: c_int) {
+pub(crate) unsafe fn SV_BoundMaxClients(minimum: c_int) {
     // get the current maxclients value
     Cvar_Get(c!("sv_maxclients"), c!("8"), 0);
 
@@ -205,8 +199,7 @@ unsafe fn num_snapshot_entities() -> c_int {
 /// one before.  Successive map or map_restart commands will
 /// NOT cause this to be called, unless the game is exited to
 /// the menu system first.
-#[no_mangle]
-pub unsafe extern "C" fn SV_Startup() {
+pub(crate) unsafe fn SV_Startup() {
     if svs.initialized != 0 {
         Com_Error(ERR_FATAL as c_int, c!("SV_Startup: svs.initialized"));
     }
@@ -219,8 +212,7 @@ pub unsafe extern "C" fn SV_Startup() {
     Cvar_Set(c!("sv_running"), c!("1"));
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_ChangeMaxClients() {
+pub(crate) unsafe fn SV_ChangeMaxClients() {
     // get the highest client number in use
     let mut count: c_int = 0;
     for i in 0..(*sv_maxclients).integer {
@@ -277,8 +269,7 @@ pub unsafe extern "C" fn SV_ChangeMaxClients() {
     svs.numSnapshotEntities = num_snapshot_entities();
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_ClearServer() {
+pub(crate) unsafe fn SV_ClearServer() {
     for i in 0..MAX_CONFIGSTRINGS as usize {
         if !sv.configstrings[i].is_null() {
             Z_Free(sv.configstrings[i] as *mut c_void);
@@ -288,8 +279,7 @@ pub unsafe extern "C" fn SV_ClearServer() {
 }
 
 /// touch the cgame.vm so that a pure client can load it if it's in a seperate pk3
-#[no_mangle]
-pub unsafe extern "C" fn SV_TouchCGame() {
+pub(crate) unsafe fn SV_TouchCGame() {
     let mut f: fileHandle_t = 0;
     let mut filename = [0 as c_char; MAX_QPATH as usize];
 
@@ -307,8 +297,7 @@ static mut systemInfo: [c_char; 16384] = [0; 16384];
 /// Change the server to a new map, taking all connected
 /// clients along with it.
 /// This is NOT called for map_restart
-#[no_mangle]
-pub unsafe extern "C" fn SV_SpawnServer(server: *mut c_char, killBots: c_int) {
+pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) {
     let mut checksum: c_int = 0;
     let mut isBot: c_int;
 
@@ -570,8 +559,7 @@ pub unsafe extern "C" fn SV_Init() {
 /// connected clients before the server goes down.  The messages are sent immediately,
 /// not just stuck on the outgoing message list, because the server is going
 /// to totally exit after returning from this function.
-#[no_mangle]
-pub unsafe extern "C" fn SV_FinalMessage(message: *mut c_char) {
+pub(crate) unsafe fn SV_FinalMessage(message: *mut c_char) {
     // send it twice, ignoring rate
     for _j in 0..2 {
         let mut cl = svs.clients;

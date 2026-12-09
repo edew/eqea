@@ -56,33 +56,28 @@ pub static mut botlib_export: *mut botlib_export_t = null_mut();
 
 // these functions must be used instead of pointer arithmetic, because
 // the game allocates gentities with private information after the server shared part
-#[no_mangle]
-pub unsafe extern "C" fn SV_GentityNum(num: c_int) -> *mut sharedEntity_t {
+pub(crate) unsafe fn SV_GentityNum(num: c_int) -> *mut sharedEntity_t {
     (sv.gentities as *mut u8).wrapping_offset(sv.gentitySize.wrapping_mul(num) as isize) as *mut sharedEntity_t
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_GameClientNum(num: c_int) -> *mut playerState_t {
+pub(crate) unsafe fn SV_GameClientNum(num: c_int) -> *mut playerState_t {
     (sv.gameClients as *mut u8).wrapping_offset(sv.gameClientSize.wrapping_mul(num) as isize) as *mut playerState_t
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_SvEntityForGentity(gEnt: *mut sharedEntity_t) -> *mut svEntity_t {
+pub(crate) unsafe fn SV_SvEntityForGentity(gEnt: *mut sharedEntity_t) -> *mut svEntity_t {
     if gEnt.is_null() || (*gEnt).s.number < 0 || (*gEnt).s.number >= MAX_GENTITIES {
         Com_Error(ERR_DROP as c_int, c!("SV_SvEntityForGentity: bad gEnt"));
     }
     &mut sv.svEntities[(*gEnt).s.number as usize]
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_GEntityForSvEntity(svEnt: *mut svEntity_t) -> *mut sharedEntity_t {
+pub(crate) unsafe fn SV_GEntityForSvEntity(svEnt: *mut svEntity_t) -> *mut sharedEntity_t {
     let num = svEnt.offset_from(sv.svEntities.as_ptr()) as c_int;
     SV_GentityNum(num)
 }
 
 /// Sends a command string to a client
-#[no_mangle]
-pub unsafe extern "C" fn SV_GameSendServerCommand(clientNum: c_int, text: *const c_char) {
+pub(crate) unsafe fn SV_GameSendServerCommand(clientNum: c_int, text: *const c_char) {
     if clientNum == -1 {
         SV_SendServerCommand!(null_mut(), c!("%s"), text);
     } else {
@@ -94,8 +89,7 @@ pub unsafe extern "C" fn SV_GameSendServerCommand(clientNum: c_int, text: *const
 }
 
 /// Disconnects the client with a message
-#[no_mangle]
-pub unsafe extern "C" fn SV_GameDropClient(clientNum: c_int, reason: *const c_char) {
+pub(crate) unsafe fn SV_GameDropClient(clientNum: c_int, reason: *const c_char) {
     if clientNum < 0 || clientNum >= (*sv_maxclients).integer {
         return;
     }
@@ -103,8 +97,7 @@ pub unsafe extern "C" fn SV_GameDropClient(clientNum: c_int, reason: *const c_ch
 }
 
 /// sets mins and maxs for inline bmodels
-#[no_mangle]
-pub unsafe extern "C" fn SV_SetBrushModel(ent: *mut sharedEntity_t, name: *const c_char) {
+pub(crate) unsafe fn SV_SetBrushModel(ent: *mut sharedEntity_t, name: *const c_char) {
     let mut mins: vec3_t = [0.0; 3];
     let mut maxs: vec3_t = [0.0; 3];
 
@@ -140,8 +133,7 @@ unsafe fn pvs_bit(mask: *const byte, cluster: c_int) -> bool {
 }
 
 /// Also checks portalareas so that doors block sight
-#[no_mangle]
-pub unsafe extern "C" fn SV_inPVS(p1: *const f32, p2: *const f32) -> c_int {
+pub(crate) unsafe fn SV_inPVS(p1: *const f32, p2: *const f32) -> c_int {
     let mut leafnum = CM_PointLeafnum(p1);
     let mut cluster = CM_LeafCluster(leafnum);
     let area1 = CM_LeafArea(leafnum);
@@ -160,8 +152,7 @@ pub unsafe extern "C" fn SV_inPVS(p1: *const f32, p2: *const f32) -> c_int {
 }
 
 /// Does NOT check portalareas
-#[no_mangle]
-pub unsafe extern "C" fn SV_inPVSIgnorePortals(p1: *const f32, p2: *const f32) -> c_int {
+pub(crate) unsafe fn SV_inPVSIgnorePortals(p1: *const f32, p2: *const f32) -> c_int {
     let mut leafnum = CM_PointLeafnum(p1);
     let mut cluster = CM_LeafCluster(leafnum);
     let _area1 = CM_LeafArea(leafnum);
@@ -178,8 +169,7 @@ pub unsafe extern "C" fn SV_inPVSIgnorePortals(p1: *const f32, p2: *const f32) -
     1
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_AdjustAreaPortalState(ent: *mut sharedEntity_t, open: c_int) {
+pub(crate) unsafe fn SV_AdjustAreaPortalState(ent: *mut sharedEntity_t, open: c_int) {
     let svEnt = SV_SvEntityForGentity(ent);
     if (*svEnt).areanum2 == -1 {
         return;
@@ -187,8 +177,7 @@ pub unsafe extern "C" fn SV_AdjustAreaPortalState(ent: *mut sharedEntity_t, open
     CM_AdjustAreaPortalState((*svEnt).areanum, (*svEnt).areanum2, open);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_EntityContact(mins: *mut f32, maxs: *mut f32, gEnt: *const sharedEntity_t, capsule: c_int) -> c_int {
+pub(crate) unsafe fn SV_EntityContact(mins: *mut f32, maxs: *mut f32, gEnt: *const sharedEntity_t, capsule: c_int) -> c_int {
     let mut trace: trace_t = std::mem::zeroed();
 
     // check for exact collision
@@ -201,16 +190,14 @@ pub unsafe extern "C" fn SV_EntityContact(mins: *mut f32, maxs: *mut f32, gEnt: 
     trace.startsolid as c_int
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_GetServerinfo(buffer: *mut c_char, bufferSize: c_int) {
+pub(crate) unsafe fn SV_GetServerinfo(buffer: *mut c_char, bufferSize: c_int) {
     if bufferSize < 1 {
         Com_Error(ERR_DROP as c_int, c!("SV_GetServerinfo: bufferSize == %i"), bufferSize);
     }
     Q_strncpyz(buffer, Cvar_InfoString(CVAR_SERVERINFO), bufferSize);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_LocateGameData(
+pub unsafe fn SV_LocateGameData(
     gEnts: *mut sharedEntity_t,
     numGEntities: c_int,
     sizeofGEntity_t: c_int,
@@ -225,8 +212,7 @@ pub unsafe extern "C" fn SV_LocateGameData(
     sv.gameClientSize = sizeofGameClient;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SV_GetUsercmd(clientNum: c_int, cmd: *mut usercmd_t) {
+pub(crate) unsafe fn SV_GetUsercmd(clientNum: c_int, cmd: *mut usercmd_t) {
     if clientNum < 0 || clientNum >= (*sv_maxclients).integer {
         Com_Error(ERR_DROP as c_int, c!("SV_GetUsercmd: bad clientNum:%i"), clientNum);
     }
@@ -254,7 +240,6 @@ macro_rules! bl {
 }
 
 /// The module is making a system call
-#[no_mangle]
 pub unsafe extern "C" fn SV_GameSystemCalls(args: *mut isize) -> isize {
     let a = |i: usize| *args.add(i);
     let vma = |i: usize| VM_ArgPtr(*args.add(i));
@@ -914,7 +899,7 @@ pub unsafe extern "C" fn SV_ShutdownGameProgs() {
 }
 
 /// Called for both a full init and a restart
-pub unsafe fn SV_InitGameVM(restart: c_int) {
+pub(crate) unsafe fn SV_InitGameVM(restart: c_int) {
     // start the entity parsing at the beginning
     sv.entityParsePoint = CM_EntityString();
 
@@ -932,8 +917,7 @@ pub unsafe fn SV_InitGameVM(restart: c_int) {
 }
 
 /// Called on a map_restart, but not on a normal map change
-#[no_mangle]
-pub unsafe extern "C" fn SV_RestartGameProgs() {
+pub(crate) unsafe fn SV_RestartGameProgs() {
     if gvm.is_null() {
         return;
     }
@@ -950,8 +934,7 @@ pub unsafe extern "C" fn SV_RestartGameProgs() {
 }
 
 /// Called on a normal map change, not on a map_restart
-#[no_mangle]
-pub unsafe extern "C" fn SV_InitGameProgs() {
+pub(crate) unsafe fn SV_InitGameProgs() {
     //FIXME these are temp while I make bots run in vm
     let var = Cvar_Get(c!("bot_enable"), c!("1"), CVAR_LATCH);
     if !var.is_null() {

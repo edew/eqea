@@ -14,10 +14,10 @@ use std::arch::asm;
 pub struct LongDouble(pub [u8; 16]);
 
 impl LongDouble {
-    pub const ZERO: LongDouble = LongDouble([0; 16]);
+    pub(crate) const ZERO: LongDouble = LongDouble([0; 16]);
 
     /// (long double) of an `unsigned long`: exact, as gcc's conversion is.
-    pub fn from_u64(v: u64) -> LongDouble {
+    pub(crate) fn from_u64(v: u64) -> LongDouble {
         let mut r = LongDouble::ZERO;
         let two64: f32 = 18446744073709551616.0;
         unsafe {
@@ -40,7 +40,7 @@ impl LongDouble {
     }
 
     /// (long double) of a signed long (or int, widened first)
-    pub fn from_i64(v: i64) -> LongDouble {
+    pub(crate) fn from_i64(v: i64) -> LongDouble {
         let mut r = LongDouble::ZERO;
         unsafe {
             asm!(
@@ -57,7 +57,7 @@ impl LongDouble {
     }
 
     /// (long double) of a double: exact
-    pub fn from_f64(v: f64) -> LongDouble {
+    pub(crate) fn from_f64(v: f64) -> LongDouble {
         let mut r = LongDouble::ZERO;
         unsafe {
             asm!(
@@ -74,7 +74,7 @@ impl LongDouble {
     }
 
     /// (float) of a long double: one rounding, as the C's store does
-    pub fn to_f32(self) -> f32 {
+    pub(crate) fn to_f32(self) -> f32 {
         let mut r: f32 = 0.0;
         unsafe {
             asm!(
@@ -91,7 +91,7 @@ impl LongDouble {
     }
 
     /// (double) of a long double
-    pub fn to_f64(self) -> f64 {
+    pub(crate) fn to_f64(self) -> f64 {
         let mut r: f64 = 0.0;
         unsafe {
             asm!(
@@ -109,7 +109,7 @@ impl LongDouble {
 
     /// (long) of a long double, truncating; out of range gives LONG_MIN,
     /// as the x87 conversion does.
-    pub fn to_i64(self) -> i64 {
+    pub(crate) fn to_i64(self) -> i64 {
         let mut r: i64 = 0;
         unsafe {
             asm!(
@@ -128,7 +128,7 @@ impl LongDouble {
     /// (unsigned long) of a long double, as gcc converts it: values from
     /// 2^63 up go through x - 2^63; the rest (negative ones included, which
     /// the C leaves undefined) are converted as a signed long.
-    pub fn to_u64(self) -> u64 {
+    pub(crate) fn to_u64(self) -> u64 {
         let two63 = LongDouble::from_u64(1 << 63);
         if self.ge(two63) {
             (self.sub(two63).to_i64() as u64) ^ (1 << 63)
@@ -187,24 +187,24 @@ impl LongDouble {
     }
 
     /// self + b
-    pub fn add(self, b: LongDouble) -> LongDouble {
+    pub(crate) fn add(self, b: LongDouble) -> LongDouble {
         self.op(b, 0)
     }
     /// self - b
-    pub fn sub(self, b: LongDouble) -> LongDouble {
+    pub(crate) fn sub(self, b: LongDouble) -> LongDouble {
         self.op(b, 1)
     }
     /// self * b
-    pub fn mul(self, b: LongDouble) -> LongDouble {
+    pub(crate) fn mul(self, b: LongDouble) -> LongDouble {
         self.op(b, 2)
     }
     /// self / b
-    pub fn div(self, b: LongDouble) -> LongDouble {
+    pub(crate) fn div(self, b: LongDouble) -> LongDouble {
         self.op(b, 3)
     }
 
     /// self >= b (false if either is a NaN)
-    pub fn ge(self, b: LongDouble) -> bool {
+    pub(crate) fn ge(self, b: LongDouble) -> bool {
         let r: u8;
         unsafe {
             asm!(
@@ -223,7 +223,7 @@ impl LongDouble {
         r != 0 && !self.is_nan() && !b.is_nan()
     }
 
-    pub fn is_nan(self) -> bool {
+    pub(crate) fn is_nan(self) -> bool {
         let exp = u16::from_le_bytes([self.0[8], self.0[9]]) & 0x7fff;
         let mant = u64::from_le_bytes(self.0[..8].try_into().unwrap());
         exp == 0x7fff && (mant << 1) != 0
