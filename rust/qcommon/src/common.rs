@@ -2445,11 +2445,12 @@ pub unsafe extern "C" fn Field_CompleteCommand(field: *mut field_t) {
 const _: (&str, &str) = (Q3_VERSION, CPUSTRING);
 
 //==============================================================================
-// For the differential tests (q3ref's shim_rust.c calls these): the zones
-// and the hunk without the cvars and commands Com_Init* register, so the
+// For the differential tests (q3ref's shim_rust.c calls these; built with
+// the test-hooks feature): the zones and the hunk without the cvars and commands Com_Init* register, so the
 // tests' cvar and command lists stay as the C reference's.
 
 /// Allocates the main and small zones and a hunk of the given sizes, once.
+#[cfg(any(test, feature = "test-hooks"))]
 #[no_mangle]
 pub unsafe extern "C" fn Com_InitMemoryForTests(zone_bytes: c_int, small_zone_bytes: c_int, hunk_bytes: c_int) {
     if !mainzone.is_null() {
@@ -2470,6 +2471,7 @@ pub unsafe extern "C" fn Com_InitMemoryForTests(zone_bytes: c_int, small_zone_by
 /// Hunk_Clear without the module shutdowns and the message, and with the
 /// high bank permanent (as after a bank swap), so h_high allocations come
 /// from the top down as in the C reference's test hunk.
+#[cfg(any(test, feature = "test-hooks"))]
 #[no_mangle]
 pub unsafe extern "C" fn Hunk_ClearForTests() {
     hunk_low = HUNK_USED_ZERO;

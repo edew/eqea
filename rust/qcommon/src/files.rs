@@ -2127,7 +2127,7 @@ pub unsafe extern "C" fn FS_Flush(f: FileHandle) {
 }
 
 /// Back to nothing loaded and no handles, for the differential tests.
-#[doc(hidden)]
+#[cfg(any(test, feature = "test-hooks"))]
 pub unsafe fn reset_for_tests() {
     if !fs_searchpaths.is_null() {
         FS_Shutdown(0);
@@ -2171,7 +2171,7 @@ pub unsafe fn reset_for_tests() {
 }
 
 /// fs_readCount, fs_loadCount, fs_loadStack, fs_packFiles, fs_fakeChkSum.
-#[doc(hidden)]
+#[cfg(any(test, feature = "test-hooks"))]
 pub unsafe fn counts_for_tests(which: c_int) -> c_int {
     match which {
         0 => fs_readCount,
@@ -2184,13 +2184,13 @@ pub unsafe fn counts_for_tests(which: c_int) -> c_int {
 
 /// fsh[h] as [zipFile, unique, handleSync, baseOffset, fileSize, streamed,
 /// open, zipFilePos].
-#[doc(hidden)]
+#[cfg(any(test, feature = "test-hooks"))]
 pub unsafe fn handle_for_tests(h: c_int) -> [c_int; 8] {
     let f = &fsh[h as usize];
     [f.zip_file, f.unique, f.handle_sync, f.base_offset, f.file_size, f.streamed, !f.file.is_null() as c_int, f.zip_file_pos]
 }
 
-#[doc(hidden)]
+#[cfg(any(test, feature = "test-hooks"))]
 pub unsafe fn handle_name_for_tests(h: c_int) -> *const c_char {
     fsh[h as usize].name.as_ptr()
 }

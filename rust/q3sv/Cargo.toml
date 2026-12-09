@@ -15,6 +15,7 @@ qcommon = { path = "../qcommon" }
 
 [dev-dependencies]
 q3ref-server = { path = "../q3ref-server" }
+qcommon = { path = "../qcommon", features = ["test-hooks"] }
 proptest = "1"
 # where id's paks are (pak0's maps)
 q3testkit = { path = "../q3testkit" }

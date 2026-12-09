@@ -14,7 +14,7 @@ q3game = { path = "../q3game" }
 q3game-mp = { path = "../q3game-mp" }
 lockstep-botlib = { path = "botlib-so" }
 q3botlib = { path = "../q3botlib" }
-qcommon = { path = "../qcommon" }
+qcommon = { path = "../qcommon", features = ["test-hooks"] }
 q3ref = { path = "../q3ref" }
 q3testkit = { path = "../q3testkit" }
 proptest = "1"

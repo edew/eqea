@@ -56,7 +56,7 @@ static mut HASH_TABLE: [*mut cvar_t; FILE_HASH_SIZE as usize] = [null_mut(); FIL
 
 /// Forget every cvar, for tests that need a fresh table. The strings go
 /// back to the small zone: thousands of resets would exhaust it otherwise.
-#[doc(hidden)]
+#[cfg(any(test, feature = "test-hooks"))]
 pub unsafe fn reset_for_tests() {
     let mut v = cvar_vars;
     while !v.is_null() {

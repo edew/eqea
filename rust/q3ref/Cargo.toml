@@ -9,6 +9,8 @@ build = "build.rs"
 
 # No tests of its own (the crates that use it test against it); a lib test
 # binary would link shim_rust.c without the port it calls into.
+# shim_rust.c calls qcommon's Com_InitMemoryForTests and Hunk_ClearForTests,
+# so a crate that tests against q3ref enables qcommon's test-hooks feature.
 [lib]
 test = false
 doctest = false

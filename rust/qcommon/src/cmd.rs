@@ -83,7 +83,7 @@ static mut CMD_ARGS: [c_char; MAX_STRING_CHARS] = [0; MAX_STRING_CHARS];
 static mut CMD_ARGS_FROM: [c_char; BIG_INFO_STRING] = [0; BIG_INFO_STRING];
 
 /// Forget every command and the buffer, for tests.
-#[doc(hidden)]
+#[cfg(any(test, feature = "test-hooks"))]
 pub unsafe fn reset_for_tests() {
     cmd_wait = 0;
     cmd_text = CmdText { data: null_mut(), maxsize: 0, cursize: 0 };
@@ -100,7 +100,7 @@ pub unsafe fn reset_for_tests() {
 
 /// Set argv directly: `count` NUL-terminated strings packed one after
 /// another, as the tokenizer leaves them. For tests.
-#[doc(hidden)]
+#[cfg(any(test, feature = "test-hooks"))]
 pub unsafe fn set_args_for_tests(packed: &[u8], count: usize) {
     let out = &mut *addr_of_mut!(CMD_TOKENIZED);
     for (d, &b) in out.iter_mut().zip(packed) {

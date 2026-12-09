@@ -13,7 +13,7 @@ build = "build.rs"
 q3ui = { path = "../q3ui" }
 q3ui-mp = { path = "../q3ui-mp" }
 q3botlib = { path = "../q3botlib" }
-qcommon = { path = "../qcommon" }
+qcommon = { path = "../qcommon", features = ["test-hooks"] }
 q3ref = { path = "../q3ref" }
 q3testkit = { path = "../q3testkit" }
 gimli = { version = "0.31", default-features = false, features = ["read", "std"] }

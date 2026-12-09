@@ -16,7 +16,7 @@ q3shared = { path = "../q3shared" }
 q3ref-botlib = { path = "../q3ref-botlib" }
 # the collision map for the tests' world (compare_api's `world`), and the
 # engine support qcommon's test binaries link
-qcommon = { path = "../qcommon" }
+qcommon = { path = "../qcommon", features = ["test-hooks"] }
 q3ref = { path = "../q3ref" }
 miniz_oxide = "0.8"
 proptest = "1"

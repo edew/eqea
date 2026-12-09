@@ -16,4 +16,5 @@ qcommon = { path = "../qcommon" }
 [dev-dependencies]
 q3ref-client = { path = "../q3ref-client" }
 q3testkit = { path = "../q3testkit" }
+qcommon = { path = "../qcommon", features = ["test-hooks"] }
 proptest = "1"
