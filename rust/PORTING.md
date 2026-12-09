@@ -82,7 +82,7 @@ From `rust/`:
 
     cargo build --release                  # every crate, into rust/target
     cargo xtask dist x64-vk                # the game, laid out in build/x64-vk
-    cargo xtask dist x64-vk-asan --asan    # AddressSanitizer (+ UBSan for the C)
+    cargo xtask dist x64-vk-asan --asan    # AddressSanitizer
     cargo xtask dist x64-vk-debug --debug  # dev profile, Khronos validation on
 
 `rust/xtask` lists what ships (`OUTPUTS`): `quake3` and `q3ded` (the bins
@@ -91,10 +91,8 @@ with `#[no_mangle]`, so the bins are `#![no_main]` and the libraries have
 no test harness) and the six game modules (the cdylibs of `q3game`,
 `q3cgame`, `q3ui` and their `-mp` twins, copied to `baseq3/` and
 `missionpack/` as `qagamex86_64.so`, `cgamex86_64.so`, `uix86_64.so`).
-A module crate that still has C compiles it in its
-`build.rs` with `cc`; `--asan` passes `-fsanitize=address,undefined` to
-that C through `CFLAGS_x86_64_unknown_linux_gnu`. Run the dist through
-`harness/heavy.sh` like any build. (CMake built the tree until every
+No shipped crate compiles C: only the `q3ref*` oracles do, for the
+tests. Run the dist through `harness/heavy.sh` like any build. (CMake built the tree until every
 module was all Rust; it is gone.)
 
 ## Checks
@@ -136,10 +134,12 @@ Each port is checked before it is committed:
   `/home/ed/projects/Quake-III-Arena/harness/heavy.sh` (a git worktree's
   own copy may be stale). It has two lanes, so quick jobs never queue
   behind long ones:
-  - quick (the default): 2 slots, for `cargo check`, builds, differential
-    tests and unit tests. Builds in `rust/target` or `rust/target-b`.
-  - `Q3H_LANE=long`: 1 slot, for planted-bug runs, `gate.sh`, bot matches
-    and lockstep game runs. Builds in `rust/target-long`. A long job is
+  - quick (the default): 3 slots, for `cargo check`, builds, differential
+    tests and unit tests. Builds in `rust/target`, `rust/target-b` or
+    `rust/target-c`.
+  - `Q3H_LANE=long`: 2 slots (long and long-b), for planted-bug runs,
+    `gate.sh`, bot matches and lockstep game runs. Builds in
+    `rust/target-long` or `rust/target-long-b`. A long job is
     cut off at 60 minutes: split anything bigger.
   Each job is capped at 8 GB with no swap, all of them together at 18 GB
   in `q3heavy.slice`, and a global OOM kills heavy jobs first. Each slot

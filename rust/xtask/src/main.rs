@@ -21,13 +21,9 @@
 //!   rustc's unstable flag (RUSTC_BOOTSTRAP=1, -Zsanitizer=address), debug
 //!   assertions, overflow checks and frame pointers, for an explicit
 //!   `--target` so build scripts and proc-macros stay uninstrumented (std is
-//!   not rebuilt; its allocations still go through ASan's malloc). The C the
-//!   modules still compile (cc, in their build.rs) gets
-//!   `-fsanitize=address,undefined`. Executables and modules link GCC's
-//!   ASan and UBSan runtimes (libasan.so first, then libubsan.so;
-//!   `-Zexternal-clangrt` so rustc does not add its own), as CMake's
-//!   `-fsanitize=address,undefined` link did: one runtime for the Rust and
-//!   the C.
+//!   not rebuilt; its allocations still go through ASan's malloc).
+//!   Executables and modules link GCC's ASan runtime (libasan.so, first;
+//!   `-Zexternal-clangrt` so rustc does not add its own).
 //! - `--sdl-bundled` (Q3_SDL_BUNDLED): SDL3 built from source and linked
 //!   statically (sdl3-sys's build-from-source-static), instead of the
 //!   system's libSDL3.
@@ -120,21 +116,16 @@ fn dist(args: Vec<String>) {
         artifacts.push(ASAN_TRIPLE);
         cmd.env("RUSTC_BOOTSTRAP", "1");
         let mut flags = std::env::var("RUSTFLAGS").unwrap_or_default();
-        // GCC's runtimes, as `gcc -fsanitize=address,undefined` links them
-        // (rustc passes -nodefaultlibs, so the driver flag alone adds
-        // nothing): libasan first of the shared libraries, since ASan
-        // checks that it is loaded first, and libubsan for the C.
+        // GCC's runtime, as `gcc -fsanitize=address` links it (rustc passes
+        // -nodefaultlibs, so the driver flag alone adds nothing): libasan
+        // first of the shared libraries, since ASan checks that it is
+        // loaded first.
         flags.push_str(
             " -Zsanitizer=address -Zexternal-clangrt -Cdebug-assertions -Coverflow-checks \
              -Cforce-frame-pointers=yes \
-             -Zpre-link-arg=-Wl,--push-state,--no-as-needed,-lasan,--pop-state \
-             -Clink-arg=-Wl,--push-state,--no-as-needed,-lubsan,--pop-state",
+             -Zpre-link-arg=-Wl,--push-state,--no-as-needed,-lasan,--pop-state",
         );
         cmd.env("RUSTFLAGS", flags.trim());
-        let cflags_var = format!("CFLAGS_{}", ASAN_TRIPLE.replace('-', "_"));
-        let mut cflags = std::env::var(&cflags_var).unwrap_or_default();
-        cflags.push_str(" -fsanitize=address,undefined -fno-omit-frame-pointer -g");
-        cmd.env(cflags_var, cflags.trim());
     }
     artifacts.push(if debug { "debug" } else { "release" });
     cmd.args(&extra);
