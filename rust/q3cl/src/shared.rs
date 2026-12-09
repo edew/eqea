@@ -210,9 +210,6 @@ extern "C" {
     pub fn Sys_LowPhysicalMemory() -> c_int;
     pub fn Sys_ShowIP();
     pub fn Sys_BeginProfiling();
-    pub fn Sys_BeginStreamedFile(f: fileHandle_t, readahead: c_int);
-    pub fn Sys_EndStreamedFile(f: fileHandle_t);
-    pub fn Sys_StreamedRead(buffer: *mut c_void, size: c_int, count: c_int, f: fileHandle_t) -> c_int;
     pub fn Snd_Memset(dest: *mut c_void, val: c_int, count: usize);
     pub fn SNDDMA_Init() -> c_int;
     pub fn SNDDMA_GetDMAPos() -> c_int;

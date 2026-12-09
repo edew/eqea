@@ -28,7 +28,6 @@ extern "C" {
     pub fn Cvar_Get(name: *const c_char, value: *const c_char, flags: c_int) -> *mut cvar_t;
     pub fn Cvar_Set(name: *const c_char, value: *const c_char);
     pub static mut com_developer: *mut cvar_t;
-    pub static mut com_journal: *mut cvar_t;
     pub static mut ref_re: refexport_t;
 }
 
@@ -40,8 +39,6 @@ pub fn setup() -> MutexGuard<'static, ()> {
     INIT.call_once(|| unsafe {
         Com_InitMemoryForTests(64 << 20, 4 << 20, 256 << 20);
         com_developer = Cvar_Get(c"developer".as_ptr(), c"1".as_ptr(), 0);
-        // Com_Milliseconds runs the event loop, which reads journal
-        com_journal = Cvar_Get(c"journal".as_ptr(), c"0".as_ptr(), 0);
         q3ref_client::shim_init_botlib();
         q3ref_client::shim_get_re(std::ptr::addr_of_mut!(ref_re) as *mut c_void);
         set_port_re();

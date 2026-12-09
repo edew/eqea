@@ -145,17 +145,12 @@ void *Sys_LoadDll( const char *name, char *fqpath, intptr_t ( **entryPoint )( in
 }
 void Sys_UnloadDll( void *dllHandle ) { }
 
-void Sys_BeginStreamedFile( fileHandle_t f, int readAhead ) {
-	shim_logf( "[Sys_BeginStreamedFile %d %d]\n", f, readAhead );
-}
-void Sys_EndStreamedFile( fileHandle_t f ) {
-	shim_logf( "[Sys_EndStreamedFile %d]\n", f );
-}
+/* the C's stream calls (cl_cin.c, snd_dma.c), as on Unix: no-ops and
+   FS_Read; the port calls FS_Read itself */
+void Sys_BeginStreamedFile( fileHandle_t f, int readAhead ) { }
+void Sys_EndStreamedFile( fileHandle_t f ) { }
 int Sys_StreamedRead( void *buffer, int size, int count, fileHandle_t f ) {
 	return FS_Read( buffer, size * count, f );
-}
-void Sys_StreamSeek( fileHandle_t f, int offset, int origin ) {
-	FS_Seek( f, offset, origin );
 }
 
 char shim_clipboard[256];
@@ -202,9 +197,6 @@ void Sys_Mkdir( const char *path ) {
 	}
 }
 char shim_basepath[256] = "/nonexistent";
-char *Sys_DefaultCDPath( void ) {
-	return "";
-}
 char *Sys_DefaultInstallPath( void ) {
 	return shim_basepath;
 }

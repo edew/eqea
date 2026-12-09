@@ -763,12 +763,10 @@ pub unsafe fn RoQReset() {
     }
     let c = cur();
 
-    Sys_EndStreamedFile((*c).iFile);
     FS_FCloseFile((*c).iFile);
     FS_FOpenFileRead((*c).fileName.as_ptr(), addr_of_mut!((*c).iFile), QTRUE);
-    // let the background thread start reading ahead
-    Sys_BeginStreamedFile((*c).iFile, 0x10000);
-    Sys_StreamedRead(addr_of_mut!(cin.file) as *mut c_void, 16, 1, (*c).iFile);
+    // (id's Sys_StreamedRead, which on Unix is this FS_Read)
+    FS_Read(addr_of_mut!(cin.file) as *mut c_void, 16, (*c).iFile);
     RoQ_init();
     (*c).status = FMV_LOOPED;
 }
@@ -803,7 +801,7 @@ pub unsafe fn RoQInterrupt() {
 
     // the frame and the next chunk's header, at most sizeof(cin.file)
     let want = ((*c).RoQFrameSize as usize + 8).min(FILE_SIZE);
-    Sys_StreamedRead(file as *mut c_void, want as c_int, 1, (*c).iFile);
+    FS_Read(file as *mut c_void, want as c_int, (*c).iFile);
     if RoQ_atEnd(c) {
         return;
     }
@@ -988,7 +986,6 @@ pub unsafe fn RoQShutdown() {
     (*c).status = FMV_IDLE;
 
     if (*c).iFile != 0 {
-        Sys_EndStreamedFile((*c).iFile);
         FS_FCloseFile((*c).iFile);
         (*c).iFile = 0;
     }
@@ -1178,8 +1175,6 @@ pub unsafe extern "C" fn CIN_PlayCinematic(
     RoQID = (cin.file[0] as c_int + cin.file[1] as c_int * 256) as u16;
     if RoQID == 0x1084 {
         RoQ_init();
-        // let the background thread start reading ahead
-        Sys_BeginStreamedFile((*c).iFile, 0x10000);
 
         (*c).status = FMV_PLAY;
         Com_DPrintf(c!("trFMV::play(), playing %s\n"), arg);

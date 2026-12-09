@@ -189,18 +189,6 @@ unsafe fn format_without_conversions(mut s: *const c_char) -> bool {
 }
 
 /*
-===============
-CL_CDDialog
-
-Called by Com_Error when a cd is needed
-===============
-*/
-#[no_mangle]
-pub unsafe extern "C" fn CL_CDDialog() {
-    cls.cddialog = qtrue; // start it next frame
-}
-
-/*
 =======================================================================
 
 CLIENT RELIABLE COMMAND COMMUNICATION
@@ -2173,11 +2161,7 @@ pub unsafe extern "C" fn CL_Frame(mut msec: c_int) {
         return;
     }
 
-    if cls.cddialog != 0 {
-        // bring up the cd error dialog if needed
-        cls.cddialog = qfalse;
-        VM_Call(uivm, UI_SET_ACTIVE_MENU as c_int, UIMENU_NEED_CD as c_int);
-    } else if cls.state == CA_DISCONNECTED && (cls.keyCatchers & KEYCATCH_UI) == 0 && cv(com_sv_running).integer == 0
+    if cls.state == CA_DISCONNECTED && (cls.keyCatchers & KEYCATCH_UI) == 0 && cv(com_sv_running).integer == 0
     {
         // if disconnected, bring up the menu
         S_StopAllSounds();
@@ -2709,11 +2693,6 @@ pub unsafe fn CL_ServerInfoPacket(from: netadr_t, msg: *mut msg_t) {
                     1
                 }
 
-                NA_IPX | NA_BROADCAST_IPX => {
-                    // str = "ipx";
-                    2
-                }
-
                 _ => {
                     // str = "???";
                     0
@@ -3011,9 +2990,6 @@ pub unsafe extern "C" fn CL_LocalServers_f() {
             to.port = BigShort((PORT_SERVER + j) as i16) as u16;
 
             to.type_ = NA_BROADCAST;
-            NET_SendPacket(NS_CLIENT, strlen(message) as c_int, message as *const c_void, to);
-
-            to.type_ = NA_BROADCAST_IPX;
             NET_SendPacket(NS_CLIENT, strlen(message) as c_int, message as *const c_void, to);
         }
     }

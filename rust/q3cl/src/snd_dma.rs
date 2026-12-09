@@ -1290,7 +1290,6 @@ pub unsafe fn S_StopBackgroundTrack() {
     if s_backgroundFile == 0 {
         return;
     }
-    Sys_EndStreamedFile(s_backgroundFile);
     FS_FCloseFile(s_backgroundFile);
     s_backgroundFile = 0;
     s_rawend = 0;
@@ -1320,7 +1319,6 @@ pub unsafe fn S_StartBackgroundTrack(mut intro: *const c_char, mut loop_: *const
     // close the background track, but DON'T reset s_rawend
     // if restarting the same back ground track
     if s_backgroundFile != 0 {
-        Sys_EndStreamedFile(s_backgroundFile);
         FS_FCloseFile(s_backgroundFile);
         s_backgroundFile = 0;
     }
@@ -1377,11 +1375,6 @@ pub unsafe fn S_StartBackgroundTrack(mut intro: *const c_char, mut loop_: *const
     s_backgroundInfo.samples = len / frame;
 
     s_backgroundSamples = s_backgroundInfo.samples;
-
-    //
-    // start the background streaming
-    //
-    Sys_BeginStreamedFile(s_backgroundFile, 0x10000);
 }
 
 pub static mut musicVolume: f32 = 0.5;
@@ -1429,7 +1422,8 @@ pub unsafe fn S_UpdateBackgroundTrack() {
             fileSamples = fileBytes / frame;
         }
 
-        r = Sys_StreamedRead(raw.as_mut_ptr() as *mut c_void, 1, fileBytes, s_backgroundFile);
+        // (id's Sys_StreamedRead, which on Unix is this FS_Read)
+        r = FS_Read(raw.as_mut_ptr() as *mut c_void, fileBytes, s_backgroundFile);
         if r != fileBytes {
             Com_Printf(c!("StreamedRead failure on music track\n"));
             S_StopBackgroundTrack();
@@ -1453,7 +1447,6 @@ pub unsafe fn S_UpdateBackgroundTrack() {
         if s_backgroundSamples == 0 {
             // loop
             if s_backgroundLoop[0] != 0 {
-                Sys_EndStreamedFile(s_backgroundFile);
                 FS_FCloseFile(s_backgroundFile);
                 s_backgroundFile = 0;
                 S_StartBackgroundTrack(
