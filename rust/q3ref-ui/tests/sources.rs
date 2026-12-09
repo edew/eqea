@@ -26,6 +26,10 @@ fn patched_upstream_equals_tree() {
         "game/bg_public.h", "game/bg_misc.c", "game/surfaceflags.h",
         "cgame/tr_types.h",
     ] {
+        // a .c of the tree's is gone once every module that built it is Rust
+        if f.ends_with(".c") && !tree.join(f).exists() {
+            continue;
+        }
         files.push(f.to_string());
     }
     let mut bad = Vec::new();
@@ -46,17 +50,21 @@ fn patched_upstream_equals_tree_missionpack() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let oracle = q3ref_ui::oracle_dir();
     let mut files: Vec<String> = Vec::new();
+    // code/ui's C is gone since missionpack ui and cgame are all Rust
+    // (rust/q3ui-mp, rust/q3uishared); its headers are still compared
     for e in std::fs::read_dir(root.join("code/ui")).unwrap() {
         let n = e.unwrap().file_name().into_string().unwrap();
         if n.ends_with(".c") || n.ends_with(".h") {
             files.push(format!("code/ui/{n}"));
         }
     }
-    assert_eq!(files.iter().filter(|f| f.ends_with(".c")).count(), 7);
     for f in [
         "code/game/q_shared.h", "code/game/bg_public.h", "code/game/bg_misc.c", "code/game/surfaceflags.h",
         "code/cgame/tr_types.h", "ui/menudef.h",
     ] {
+        if f.ends_with(".c") && !root.join(f).exists() {
+            continue;
+        }
         files.push(f.to_string());
     }
     // the oracle also has ub-patches/ (its fixes for undefined behaviour

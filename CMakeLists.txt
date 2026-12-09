@@ -157,14 +157,6 @@ set(Q3_RUST_SYSLIBS dl gcc_s util rt pthread m)
 # the renderer front end (code/renderer) is rust/q3renderer and jpeg-6 is
 # rust/q3jpeg, both linked in through q3client
 
-function(q3_sources out)
-	set(l)
-	foreach(f ${ARGN})
-		list(APPEND l ${C}/${f})
-	endforeach()
-	set(${out} ${l} PARENT_SCOPE)
-endfunction()
-
 # quake3 is all Rust now (q3client); CMake needs one source for the link
 file(WRITE ${CMAKE_BINARY_DIR}/quake3_empty.c "")
 add_executable(quake3 ${CMAKE_BINARY_DIR}/quake3_empty.c)
@@ -187,30 +179,10 @@ target_link_libraries(q3ded PRIVATE q3server ${Q3_RUST_SYSLIBS})
 
 # --- game modules (native alternatives to the shipped .qvm files) ---------
 
-# q_shared.c and q_math.c: rust/q3shared, linked in as q3modshared
-set(BG game/bg_misc.c game/bg_pmove.c game/bg_slidemove.c)
-q3_rust_lib(q3modshared)
-set(CGAME
-	cg_consolecmds cg_draw cg_drawtools cg_effects cg_ents cg_event cg_info
-	cg_localents cg_main cg_marks cg_players cg_playerstate cg_predict
-	cg_scoreboard cg_servercmds cg_snapshot cg_syscalls cg_view cg_weapons)
-list(TRANSFORM CGAME PREPEND cgame/)
-list(TRANSFORM CGAME APPEND .c)
-
-function(q3_module name dir)
-	q3_sources(src ${ARGN})
-	add_library(${name}_${dir} MODULE ${src})
-	set_target_properties(${name}_${dir} PROPERTIES PREFIX "" OUTPUT_NAME ${name}${Q3_ARCH}
-		LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/${dir}
-		POSITION_INDEPENDENT_CODE ON)
-	target_link_libraries(${name}_${dir} PRIVATE q3modshared ${Q3_RUST_SYSLIBS} m)
-	if(dir STREQUAL missionpack)
-		target_compile_definitions(${name}_${dir} PRIVATE MISSIONPACK)
-	endif()
-endfunction()
+# Every module is all Rust; q_shared.c and q_math.c are rust/q3shared.
 
 # q3_rust_module(CRATE NAME DIR): a game module that is all Rust: cargo
-# builds CRATE's cdylib, installed as DIR/NAMEx86_64.so like q3_module's.
+# builds CRATE's cdylib, installed as DIR/NAMEx86_64.so.
 function(q3_rust_module crate name dir)
 	string(REPLACE "-" "_" libname ${crate})
 	set(lib ${Q3_CARGO_OUT}/lib${libname}.so)
@@ -227,8 +199,8 @@ function(q3_rust_module crate name dir)
 endfunction()
 
 q3_rust_module(q3game qagame baseq3)
-q3_module(cgame baseq3 ${CGAME} ${BG})
+q3_rust_module(q3cgame cgame baseq3)
 q3_rust_module(q3ui ui baseq3)
 q3_rust_module(q3game-mp qagame missionpack)
-q3_module(cgame missionpack ${CGAME} cgame/cg_newdraw.c ui/ui_shared.c ${BG})
+q3_rust_module(q3cgame-mp cgame missionpack)
 q3_rust_module(q3ui-mp ui missionpack)

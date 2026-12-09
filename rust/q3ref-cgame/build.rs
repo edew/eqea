@@ -125,7 +125,9 @@ fn oracle(out: &Path) -> PathBuf {
         }
     }
     assert!(bad.is_empty(), "the patched upstream differs from the tree in {bad:?}: update upstream-patches/");
-    assert!(checked > 25, "only {checked} files compared with the tree");
+    // the headers still in the tree, once its C is gone (every module is Rust)
+    let headers = files.iter().filter(|f| f.ends_with(".h")).count();
+    assert!(checked >= headers.min(10), "only {checked} files compared with the tree");
 
     // the oracle's own fixes for undefined behaviour in id's C, each the
     // nearest defined behaviour the port also takes (see ub-patches/)
