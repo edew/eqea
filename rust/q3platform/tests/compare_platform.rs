@@ -21,8 +21,6 @@ extern "C" {
     // the Rust side's C variadics (q3shared::variadic! defines them)
     #[link_name = "Sys_Error"]
     fn rs_Sys_Error(error: *const c_char, ...) -> !;
-    #[link_name = "Sys_Warn"]
-    fn rs_Sys_Warn(warning: *const c_char, ...);
 }
 
 // The client side unix_main.c and linux_signals.c call (q3sdl or q3null
@@ -569,20 +567,6 @@ proptest! {
     }
 
     #[test]
-    fn strlwr(s in proptest::collection::vec(1u8..=255, 0..300)) {
-        let _g = lock();
-        let mut c = s.clone();
-        c.push(0);
-        let mut r = c.clone();
-        unsafe {
-            let cp = cref::ref_strlwr(c.as_mut_ptr() as *mut c_char);
-            let rp = us::strlwr(r.as_mut_ptr() as *mut c_char);
-            prop_assert_eq!(cp.offset_from(c.as_ptr() as *const c_char), rp.offset_from(r.as_ptr() as *const c_char));
-        }
-        prop_assert_eq!(c, r);
-    }
-
-    #[test]
     fn memcpy_memset(src in proptest::collection::vec(any::<u8>(), 0..600), val in any::<c_int>(), at in any::<usize>(), n in any::<usize>()) {
         let _g = lock();
         let len = src.len();
@@ -748,9 +732,6 @@ fn paths_and_stubs() {
             cref::ref_Sys_SetDefaultCDPath(s.as_ptr());
             us::Sys_SetDefaultCDPath(s.as_ptr());
             assert_eq!(cbytes(cref::ref_Sys_DefaultCDPath()), cbytes(us::Sys_DefaultCDPath()));
-            cref::ref_Sys_SetDefaultInstallPath(s.as_ptr());
-            us::Sys_SetDefaultInstallPath(s.as_ptr());
-            assert_eq!(cbytes(cref::ref_Sys_DefaultInstallPath()), cbytes(us::Sys_DefaultInstallPath()));
             if !p.is_empty() {
                 // (empty: it would make $HOME/.q3a; a child process does that)
                 cref::ref_Sys_SetDefaultHomePath(s.as_ptr());
@@ -758,34 +739,16 @@ fn paths_and_stubs() {
                 assert_eq!(cbytes(cref::ref_Sys_DefaultHomePath()), cbytes(us::Sys_DefaultHomePath()));
             }
         }
-        // install path falls back to the CD path when empty
-        let e = cs("");
-        let cd = cs("/cd/path");
-        cref::ref_Sys_SetDefaultInstallPath(e.as_ptr());
-        us::Sys_SetDefaultInstallPath(e.as_ptr());
-        cref::ref_Sys_SetDefaultCDPath(cd.as_ptr());
-        us::Sys_SetDefaultCDPath(cd.as_ptr());
+        // the install path: never set (nothing calls Sys_SetDefaultInstallPath)
         assert_eq!(cbytes(cref::ref_Sys_DefaultInstallPath()), cbytes(us::Sys_DefaultInstallPath()));
 
         assert_eq!(cstr(cref::ref_Sys_Cwd()), cstr(us::Sys_Cwd()));
         assert_eq!(cstr(cref::ref_Sys_GetCurrentUser()), cstr(us::Sys_GetCurrentUser()));
-        assert_eq!(cref::ref_Sys_ProcessorCount(), us::Sys_ProcessorCount());
-        assert_eq!(cref::ref_Sys_GetProcessorId(), us::Sys_GetProcessorId());
         cref::ref_Sys_ShowConsole(1, 1);
         us::Sys_ShowConsole(1, 1);
 
-        // the file time
-        let dir = scratch("ftime");
-        let f = dir.join("file");
-        std::fs::write(&f, "x").unwrap();
-        for p in [f.clone(), dir.join("missing"), dir.clone()] {
-            let s = cs(p.to_str().unwrap());
-            assert_eq!(
-                cref::ref_Sys_FileTime(s.as_ptr() as *mut c_char),
-                um::Sys_FileTime(s.as_ptr() as *mut c_char)
-            );
-        }
         // Sys_Mkdir
+        let dir = scratch("mkdir");
         let m1 = cs(dir.join("m1").to_str().unwrap());
         let m2 = cs(dir.join("m2").to_str().unwrap());
         cref::ref_Sys_Mkdir(m1.as_ptr());
@@ -795,21 +758,10 @@ fn paths_and_stubs() {
 
         // the stubs of unix_main.c
         assert_eq!(cref::ref_Sys_LowPhysicalMemory(), um::Sys_LowPhysicalMemory());
-        assert_eq!(cref::ref_Sys_FunctionCmp(null_mut(), null_mut()), um::Sys_FunctionCmp(null_mut(), null_mut()));
-        assert_eq!(cref::ref_Sys_FunctionCheckSum(null_mut()), um::Sys_FunctionCheckSum(null_mut()));
-        assert_eq!(cref::ref_Sys_MonkeyShouldBeSpanked(), um::Sys_MonkeyShouldBeSpanked());
         assert_eq!(cref::ref_Sys_CheckCD(), um::Sys_CheckCD());
         assert_eq!(cref::ref_Sys_GetClipboardData(), um::Sys_GetClipboardData());
         cref::ref_Sys_BeginProfiling();
         um::Sys_BeginProfiling();
-        cref::ref_Sys_AppActivate();
-        um::Sys_AppActivate();
-        cref::ref_Sys_ConfigureFPU();
-        um::Sys_ConfigureFPU();
-        cref::ref_Sys_InitStreamThread();
-        um::Sys_InitStreamThread();
-        cref::ref_Sys_ShutdownStreamThread();
-        um::Sys_ShutdownStreamThread();
         cref::ref_Sys_BeginStreamedFile(3, 4);
         um::Sys_BeginStreamedFile(3, 4);
         cref::ref_Sys_EndStreamedFile(3);
@@ -1071,7 +1023,6 @@ fn dedicated_console() {
 fn errors_and_exits() {
     both("error", &[], no_assert);
     both("error_tty", &[], no_assert);
-    both("warn", &[], plain);
     both("print", &[], plain);
     both("quit", &[], plain);
     let (c, _) = both("exit0", &[], plain);
@@ -1330,17 +1281,6 @@ unsafe fn run_child(scenario: &str, c: bool) {
                 rs_Sys_Error(c"%s".as_ptr(), long.as_ptr());
             }
         }
-        "warn" => {
-            tty_on(c, "typing");
-            let long = cs(&"z".repeat(1000));
-            if c {
-                cref::ref_Sys_Warn(c"careful %d\n".as_ptr(), 7 as c_int);
-                cref::ref_Sys_Warn(c"%s|".as_ptr(), long.as_ptr());
-            } else {
-                rs_Sys_Warn(c"careful %d\n".as_ptr(), 7 as c_int);
-                rs_Sys_Warn(c"%s|".as_ptr(), long.as_ptr());
-            }
-        }
         "print" => {
             tty_on(c, "abc");
             if c {
@@ -1504,21 +1444,6 @@ unsafe fn run_child(scenario: &str, c: bool) {
             libc::sigaction(libc::SIGTTIN, null_mut(), &mut sa);
             say(&format!("[SIGTTIN ignored {}]\n", sa.sa_sigaction == libc::SIG_IGN));
         }
-        "fpe" => {
-            if c {
-                cref::ref_floating_point_exception_handler(0);
-            } else {
-                um::floating_point_exception_handler(0);
-            }
-            let mut sa: libc::sigaction = std::mem::zeroed();
-            libc::sigaction(libc::SIGFPE, null_mut(), &mut sa);
-            say(&format!("[SIGFPE handled {}]\n", sa.sa_sigaction != libc::SIG_DFL));
-        }
         s => panic!("unknown scenario {s}"),
     }
-}
-
-#[test]
-fn fpe_handler() {
-    both("fpe", &[], plain);
 }

@@ -5,7 +5,7 @@
 //!
 //! Part of the GPL Quake III Arena source port: GNU General Public License,
 //! version 2 or later. The C it replaces is Copyright (C) 1999-2005 Id
-//! Software, Inc., except snd_adpcm.c's coder (see that module).
+//! Software, Inc.
 #![allow(
     non_snake_case,
     non_upper_case_globals,
@@ -28,8 +28,6 @@ pub mod cl_net_chan;
 pub mod cl_parse;
 pub mod cl_scrn;
 pub mod cl_ui;
-pub mod snd_adpcm;
 pub mod snd_dma;
 pub mod snd_mem;
 pub mod snd_mix;
-pub mod snd_wavelet;

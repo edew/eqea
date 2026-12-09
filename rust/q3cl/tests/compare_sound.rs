@@ -1,53 +1,31 @@
-//! The sound code (snd_adpcm, snd_wavelet, snd_mem, snd_mix, snd_dma)
-//! against the C oracle on generated input: ADPCM and wavelet/mu-law
-//! coding, WAV parsing and resampling, the mixer (S_PaintChannels into the
+//! The sound code (snd_mem, snd_mix, snd_dma) against the C oracle on
+//! generated input: WAV parsing and resampling, the mixer (S_PaintChannels into the
 //! paint buffer and the DMA buffer, every DMA format), spatialization,
 //! looping sounds, raw samples and S_Update end to end. Buffers are
 //! compared byte for byte.
 //!
 //! Sound data the mixer only reads (sfx_t and their chunks) is built once
 //! and shared by both sides; each side has its own globals (dma, channels,
-//! paint buffer, scratch buffer, chunk allocator).
+//! paint buffer, chunk allocator). Sounds are 16-bit: the engine never
+//! makes compressed ones (the port has no ADPCM/wavelet/mu-law code).
 #![allow(non_snake_case, non_upper_case_globals, static_mut_refs, clippy::missing_safety_doc)]
 
 mod common;
 
-use std::ffi::{c_char, c_int, c_ulong, c_void, CString};
+use std::ffi::{c_char, c_int, c_void, CString};
 use std::ptr::{addr_of, addr_of_mut, null_mut};
 use std::sync::Once;
 
 use common::*;
 use proptest::prelude::*;
-use q3cl::{snd_adpcm as pa, snd_dma as pd, snd_mem as pm, snd_mix as px, snd_wavelet as pw};
+use q3cl::{snd_dma as pd, snd_mem as pm, snd_mix as px};
 
 extern "C" {
-    fn ref_S_AdpcmEncode(indata: *mut i16, outdata: *mut c_char, len: c_int, state: *mut adpcm_state);
-    fn ref_S_AdpcmDecode(indata: *const c_char, outdata: *mut i16, len: c_int, state: *mut adpcm_state);
-    fn ref_S_AdpcmMemoryNeeded(info: *const wavinfo_t) -> c_int;
-    fn ref_S_AdpcmGetSamples(chunk: *mut sndBuffer, to: *mut i16);
-    fn ref_S_AdpcmEncodeSound(sfx: *mut sfx_t, samples: *mut i16);
-
-    fn ref_MuLawEncode(s: i16) -> u8;
-    fn ref_MuLawDecode(u: u8) -> i16;
-    fn ref_daub4(b: *mut f32, n: c_ulong, isign: c_int);
-    fn ref_wt1(a: *mut f32, n: c_ulong, isign: c_int);
-    fn ref_encodeWavelet(sfx: *mut sfx_t, packets: *mut i16);
-    fn ref_decodeWavelet(chunk: *mut sndBuffer, to: *mut i16);
-    fn ref_encodeMuLaw(sfx: *mut sfx_t, packets: *mut i16);
-    fn ref_decodeMuLaw(chunk: *mut sndBuffer, to: *mut i16);
-    static mut ref_mulawToShort: [i16; 256];
-
     fn ref_SND_setup();
     fn ref_SND_free(v: *mut sndBuffer);
     fn ref_snd_mem_buffer() -> *mut *mut sndBuffer;
-    fn ref_snd_mem_inUse() -> *mut c_int;
-    fn ref_snd_mem_totalInUse() -> *mut c_int;
     fn ref_snd_GetWavinfo(name: *mut c_char, wav: *mut u8, wavlength: c_int) -> wavinfo_t;
     fn ref_snd_ResampleSfx(sfx: *mut sfx_t, inrate: c_int, inwidth: c_int, data: *mut u8, compressed: c_int);
-    fn ref_snd_ResampleSfxRaw(sfx: *mut i16, inrate: c_int, inwidth: c_int, samples: c_int, data: *mut u8) -> c_int;
-    static mut ref_sfxScratchBuffer: *mut i16;
-    static mut ref_sfxScratchPointer: *mut sfx_t;
-    static mut ref_sfxScratchIndex: c_int;
 
     fn ref_S_PaintChannels(endtime: c_int);
     fn ref_snd_paintbuffer() -> *mut portable_samplepair_t;
@@ -126,21 +104,11 @@ fn samples(seed: u64, n: usize, smooth: bool) -> Vec<i16> {
 
 static SND_INIT: Once = Once::new();
 
-/// Both sides' chunk allocators (SND_setup, 8 MB each) and mu-law tables.
+/// Both sides' chunk allocators (SND_setup, 8 MB each).
 fn snd_setup() {
     SND_INIT.call_once(|| unsafe {
         pm::SND_setup();
         ref_SND_setup();
-        // make each side's mulawToShort table
-        let mut s: sfx_t = std::mem::zeroed();
-        let mut d = [0i16; 16];
-        s.soundLength = 16;
-        pw::encodeMuLaw(&mut s, d.as_mut_ptr());
-        let mut s2: sfx_t = std::mem::zeroed();
-        s2.soundLength = 16;
-        ref_encodeMuLaw(&mut s2, d.as_mut_ptr());
-        free_chain_port(s.soundData);
-        free_chain_ref(s2.soundData);
     });
     take_log();
 }
@@ -162,8 +130,8 @@ unsafe fn free_chain_ref(mut c: *mut sndBuffer) {
 
 /// The chunks of a sound: (sndChunk bytes, size, adpcm state, offset of
 /// the chunk in its side's allocator). Only the first `used(k)` bytes of
-/// chunk k: past what the coder wrote, a chunk still holds what its last
-/// user left (the first 8 bytes are the allocator's free-list pointer,
+/// chunk k: past what the resampler wrote, a chunk still holds what its
+/// last user left (the first 8 bytes are the allocator's free-list pointer,
 /// which differs between the sides).
 unsafe fn chain(mut c: *mut sndBuffer, base: *mut sndBuffer, used: impl Fn(usize) -> usize) -> Vec<(Vec<u8>, c_int, i16, i8, isize)> {
     let mut v = vec![];
@@ -174,182 +142,6 @@ unsafe fn chain(mut c: *mut sndBuffer, base: *mut sndBuffer, used: impl Fn(usize
         c = (*c).next;
     }
     v
-}
-
-// ---------------------------------------------------------------- coders
-
-proptest! {
-    #![proptest_config(ProptestConfig { cases: 200, ..ProptestConfig::default() })]
-
-    #[test]
-    fn adpcm_encode_decode(seed in any::<u64>(), len in 0usize..2100, smooth in any::<bool>(),
-                           sample in any::<i16>(), index in 0i8..=88) {
-        let _g = setup();
-        let mut input = samples(seed, len, smooth);
-        let mut out_p = vec![0x55u8; len / 2 + 2];
-        let mut out_c = out_p.clone();
-        let mut sp = adpcm_state { sample, index };
-        let mut sc = sp;
-        unsafe {
-            pa::S_AdpcmEncode(input.as_mut_ptr(), out_p.as_mut_ptr() as *mut c_char, len as c_int, &mut sp);
-            ref_S_AdpcmEncode(input.as_mut_ptr(), out_c.as_mut_ptr() as *mut c_char, len as c_int, &mut sc);
-        }
-        prop_assert_eq!(&out_p, &out_c);
-        prop_assert_eq!((sp.sample, sp.index), (sc.sample, sc.index));
-
-        // decode generated (not only encoded) nibbles
-        let mut r = Rng(seed ^ 0x9e37);
-        let bytes: Vec<u8> = (0..len / 2 + 1).map(|_| r.next() as u8).collect();
-        let mut dp = vec![0i16; len];
-        let mut dc = vec![0i16; len];
-        let mut sp = adpcm_state { sample, index };
-        let mut sc = sp;
-        unsafe {
-            pa::S_AdpcmDecode(bytes.as_ptr() as *const c_char, dp.as_mut_ptr(), len as c_int, &mut sp);
-            ref_S_AdpcmDecode(bytes.as_ptr() as *const c_char, dc.as_mut_ptr(), len as c_int, &mut sc);
-        }
-        prop_assert_eq!(&dp, &dc);
-        prop_assert_eq!((sp.sample, sp.index), (sc.sample, sc.index));
-    }
-
-    #[test]
-    fn adpcm_memory_needed(rate in prop_oneof![Just(11025), Just(22050), Just(44100), 1..100000i32],
-                           samples in -10i32..2_000_000, speed in prop_oneof![Just(22050), Just(44100), 1..100000i32]) {
-        let _g = setup();
-        let info = wavinfo_t { format: 1, rate, width: 2, channels: 1, samples, dataofs: 44 };
-        unsafe {
-            pd::dma.speed = speed;
-            ref_dma.speed = speed;
-            prop_assert_eq!(pa::S_AdpcmMemoryNeeded(&info), ref_S_AdpcmMemoryNeeded(&info));
-        }
-    }
-
-    #[test]
-    fn adpcm_sound_chunks(seed in any::<u64>(), len in 1i32..9000, smooth in any::<bool>()) {
-        let _g = setup();
-        snd_setup();
-        let mut input = samples(seed, len as usize, smooth);
-        unsafe {
-            let mut a: sfx_t = std::mem::zeroed();
-            let mut b: sfx_t = std::mem::zeroed();
-            a.soundLength = len;
-            b.soundLength = len;
-            pa::S_AdpcmEncodeSound(&mut a, input.as_mut_ptr());
-            ref_S_AdpcmEncodeSound(&mut b, input.as_mut_ptr());
-            let used = |k: usize| ((len as usize - 4096 * k).min(4096) + 1) / 2;
-            let ca = chain(a.soundData, pm::buffer, used);
-            let cb = chain(b.soundData, *ref_snd_mem_buffer(), used);
-            prop_assert_eq!(ca.len(), cb.len());
-            for (x, y) in ca.iter().zip(cb.iter()) {
-                // size is not set by the ADPCM coder: compare the rest
-                prop_assert_eq!((&x.0, x.2, x.3, x.4), (&y.0, y.2, y.3, y.4));
-            }
-            // and decode each chunk
-            let (mut c1, mut c2) = (a.soundData, b.soundData);
-            let mut k = 0;
-            while !c1.is_null() {
-                let mut o1 = vec![0i16; 4096];
-                let mut o2 = vec![0i16; 4096];
-                pa::S_AdpcmGetSamples(c1, o1.as_mut_ptr());
-                ref_S_AdpcmGetSamples(c2, o2.as_mut_ptr());
-                // the samples the encoder wrote (the rest decodes stale bytes)
-                let n = (len as usize - 4096 * k).min(4096);
-                k += 1;
-                prop_assert_eq!(&o1[..n], &o2[..n]);
-                c1 = (*c1).next;
-                c2 = (*c2).next;
-            }
-            prop_assert_eq!(pm::inUse, *ref_snd_mem_inUse());
-            prop_assert_eq!(pm::totalInUse, *ref_snd_mem_totalInUse());
-            free_chain_port(a.soundData);
-            free_chain_ref(b.soundData);
-        }
-    }
-
-    #[test]
-    fn wavelet_and_mulaw(seed in any::<u64>(), len8 in 1i32..750, smooth in any::<bool>()) {
-        // multiples of 8 only: wt1 on a chunk of n samples runs daub4 on
-        // n, n/2 and n/4, and daub4 on an odd length reads an element of
-        // wksp it never wrote (stack garbage in the C; see snd_wavelet.rs)
-        let len = len8 * 8;
-        let _g = setup();
-        snd_setup();
-        // encodeWavelet pads a short last chunk to 4 by reading on
-        let mut input = samples(seed, len as usize + 4, smooth);
-        unsafe {
-            for (wavelet, enc_p, enc_c) in [
-                (true, pw::encodeWavelet as unsafe extern "C" fn(*mut sfx_t, *mut i16), ref_encodeWavelet as unsafe extern "C" fn(*mut sfx_t, *mut i16)),
-                (false, pw::encodeMuLaw, ref_encodeMuLaw),
-            ] {
-                let mut a: sfx_t = std::mem::zeroed();
-                let mut b: sfx_t = std::mem::zeroed();
-                a.soundLength = len;
-                b.soundLength = len;
-                enc_p(&mut a, input.as_mut_ptr());
-                enc_c(&mut b, input.as_mut_ptr());
-                let used = |k: usize| (len as usize - 2048 * k).min(2048).max(4);
-                let ca = chain(a.soundData, pm::buffer, used);
-                let cb = chain(b.soundData, *ref_snd_mem_buffer(), used);
-                prop_assert_eq!(&ca, &cb);
-                let (mut c1, mut c2) = (a.soundData, b.soundData);
-                while !c1.is_null() {
-                    let mut o1 = vec![0x1234i16; 2048];
-                    let mut o2 = vec![0x1234i16; 2048];
-                    if wavelet {
-                        pw::decodeWavelet(c1, o1.as_mut_ptr());
-                        ref_decodeWavelet(c2, o2.as_mut_ptr());
-                    } else {
-                        pw::decodeMuLaw(c1, o1.as_mut_ptr());
-                        ref_decodeMuLaw(c2, o2.as_mut_ptr());
-                    }
-                    prop_assert_eq!(&o1, &o2);
-                    c1 = (*c1).next;
-                    c2 = (*c2).next;
-                }
-                free_chain_port(a.soundData);
-                free_chain_ref(b.soundData);
-            }
-        }
-    }
-
-    #[test]
-    fn daub4_wt1(seed in any::<u64>(), n8 in 1u64..257, isign in prop_oneof![Just(1), Just(-1), Just(0)]) {
-        // even lengths for daub4, multiples of 8 for wt1 (an odd length
-        // leaves an element of wksp unwritten: see snd_wavelet.rs)
-        let n = n8 * 8;
-        let _g = setup();
-        let mut r = Rng(seed);
-        let v: Vec<f32> = (0..n).map(|_| (r.next() as i32 >> 12) as f32 * 0.37).collect();
-        let mut a = v.clone();
-        let mut b = v.clone();
-        unsafe {
-            pw::daub4(a.as_mut_ptr(), n as c_ulong, isign);
-            ref_daub4(b.as_mut_ptr(), n as c_ulong, isign);
-        }
-        prop_assert_eq!(a.iter().map(|f| f.to_bits()).collect::<Vec<_>>(), b.iter().map(|f| f.to_bits()).collect::<Vec<_>>());
-        let mut a = v.clone();
-        let mut b = v;
-        unsafe {
-            pw::wt1(a.as_mut_ptr(), n as c_ulong, isign);
-            ref_wt1(b.as_mut_ptr(), n as c_ulong, isign);
-        }
-        prop_assert_eq!(a.iter().map(|f| f.to_bits()).collect::<Vec<_>>(), b.iter().map(|f| f.to_bits()).collect::<Vec<_>>());
-    }
-}
-
-#[test]
-fn mulaw_all_values() {
-    let _g = setup();
-    snd_setup();
-    for s in i16::MIN..=i16::MAX {
-        assert_eq!(pw::MuLawEncode(s), unsafe { ref_MuLawEncode(s) }, "MuLawEncode({s})");
-    }
-    for u in 0..=255u8 {
-        assert_eq!(pw::MuLawDecode(u), unsafe { ref_MuLawDecode(u) }, "MuLawDecode({u})");
-    }
-    unsafe {
-        assert_eq!(pw::mulawToShort, ref_mulawToShort);
-    }
 }
 
 // ---------------------------------------------------------------- WAV loading
@@ -438,7 +230,7 @@ proptest! {
             let mut b: sfx_t = std::mem::zeroed();
             a.soundLength = nsamples;
             b.soundLength = nsamples;
-            pm::ResampleSfx(&mut a, inrate, width, data.as_mut_ptr(), 0);
+            pm::ResampleSfx(&mut a, inrate, width, data.as_mut_ptr());
             ref_snd_ResampleSfx(&mut b, inrate, width, data.as_mut_ptr(), 0);
             prop_assert_eq!(a.soundLength, b.soundLength);
             let out = a.soundLength.max(0) as usize;
@@ -452,16 +244,6 @@ proptest! {
             free_chain_port(a.soundData);
             free_chain_ref(b.soundData);
 
-            // the raw resampler, where the output fits (inrate >= speed/2)
-            if (inrate as f32 / speed as f32) >= 0.5 {
-                let cap = nsamples * 2;
-                let mut oa = vec![0i16; cap as usize + 1];
-                let mut ob = vec![0i16; cap as usize + 1];
-                let na = pm::ResampleSfxRaw(oa.as_mut_ptr(), inrate, width, nsamples, data.as_mut_ptr(), cap);
-                let nb = ref_snd_ResampleSfxRaw(ob.as_mut_ptr(), inrate, width, nsamples, data.as_mut_ptr());
-                prop_assert_eq!(na, nb);
-                prop_assert_eq!(&oa, &ob);
-            }
         }
     }
 }
@@ -505,21 +287,14 @@ struct Sound {
     _chunks: Vec<Box<sndBuffer>>,
 }
 
-/// A sound of `len` samples in `method` (0 16-bit, 1 ADPCM, 2 wavelet, 3
-/// mu-law), encoded with the port's coders into chunks it owns.
-unsafe fn make_sound(seed: u64, len: i32, method: i32) -> Sound {
+/// A 16-bit sound of `len` samples in chunks it owns.
+unsafe fn make_sound(seed: u64, len: i32) -> Sound {
     let mut sfx: Box<sfx_t> = Box::new(std::mem::zeroed());
     sfx.soundLength = len;
-    sfx.soundCompressionMethod = method;
     sfx.inMemory = 1;
     let mut chunks: Vec<Box<sndBuffer>> = vec![];
-    let mut input = samples(seed, len as usize + 8, seed & 1 == 0);
-    let per = match method {
-        0 => 1024,
-        1 => 4096,
-        _ => 2048,
-    };
-    let n = (len as usize).div_ceil(per).max(1);
+    let input = samples(seed, len as usize + 8, seed & 1 == 0);
+    let n = (len as usize).div_ceil(1024).max(1);
     for k in 0..n {
         let mut c: Box<sndBuffer> = Box::new(std::mem::zeroed());
         // stale bytes past the sound, which the doppler paths read
@@ -527,47 +302,12 @@ unsafe fn make_sound(seed: u64, len: i32, method: i32) -> Sound {
         for s in c.sndChunk.iter_mut() {
             *s = r.next() as i16;
         }
+        for i in 0..1024 {
+            if k * 1024 + i < len as usize {
+                c.sndChunk[i] = input[k * 1024 + i];
+            }
+        }
         chunks.push(c);
-    }
-    match method {
-        0 => {
-            for (k, c) in chunks.iter_mut().enumerate() {
-                for i in 0..1024 {
-                    if k * 1024 + i < len as usize {
-                        c.sndChunk[i] = input[k * 1024 + i];
-                    }
-                }
-            }
-        }
-        _ => {
-            // encode with the port into allocator chunks, then copy out
-            let mut tmp: sfx_t = std::mem::zeroed();
-            tmp.soundLength = len;
-            match method {
-                1 => pa::S_AdpcmEncodeSound(&mut tmp, input.as_mut_ptr()),
-                2 => pw::encodeWavelet(&mut tmp, input.as_mut_ptr()),
-                _ => pw::encodeMuLaw(&mut tmp, input.as_mut_ptr()),
-            }
-            let mut c = tmp.soundData;
-            let mut k = 0;
-            while !c.is_null() && k < chunks.len() {
-                let next = (*c).next;
-                let keep = std::ptr::read(c);
-                *chunks[k] = keep;
-                k += 1;
-                c = next;
-            }
-            free_chain_port(tmp.soundData);
-            // the same on the C side, so both allocators stay in step
-            let mut tmp2: sfx_t = std::mem::zeroed();
-            tmp2.soundLength = len;
-            match method {
-                1 => ref_S_AdpcmEncodeSound(&mut tmp2, input.as_mut_ptr()),
-                2 => ref_encodeWavelet(&mut tmp2, input.as_mut_ptr()),
-                _ => ref_encodeMuLaw(&mut tmp2, input.as_mut_ptr()),
-            }
-            free_chain_ref(tmp2.soundData);
-        }
     }
     for k in 0..chunks.len() {
         let next = if k + 1 < chunks.len() { &mut *chunks[k + 1] as *mut sndBuffer } else { null_mut() };
@@ -607,7 +347,7 @@ fn chan() -> impl Strategy<Value = Chan> {
 #[derive(Debug, Clone)]
 struct Mix {
     seed: u64,
-    lens: Vec<(i32, i32)>,
+    lens: Vec<i32>,
     chans: Vec<Chan>,
     loops: Vec<Chan>,
     painted: i32,
@@ -623,7 +363,7 @@ struct Mix {
 fn mix() -> impl Strategy<Value = Mix> {
     (
         any::<u64>(),
-        prop::collection::vec((1i32..9000, prop_oneof![4 => Just(0), 1 => Just(1), 1 => Just(2), 1 => Just(3)]), 8),
+        prop::collection::vec(1i32..9000, 8),
         prop::collection::vec(chan(), 0..8),
         prop::collection::vec(chan(), 0..4),
         0i32..200_000,
@@ -659,9 +399,7 @@ unsafe fn fill_channel(ch: &mut channel_t, c: &Chan, sounds: &[Sound], painted: 
     ch.rightvol = c.right;
     ch.master_vol = 127;
     ch.startSample = painted.wrapping_sub(c.back);
-    let method = s.sfx.soundCompressionMethod;
-    // the C dereferences NULL for an ADPCM doppler channel past its chunks
-    ch.doppler = (c.doppler && method != 1) as qboolean;
+    ch.doppler = c.doppler as qboolean;
     ch.dopplerScale = if c.doppler { c.scale } else { 1.0 };
     ch.oldDopplerScale = c.oldscale;
     if looping {
@@ -674,22 +412,7 @@ unsafe fn run_mix(m: &Mix) -> Result<(), TestCaseError> {
         .lens
         .iter()
         .enumerate()
-        .map(|(k, &(len, method))| {
-            // the C reads through NULL when a compressed sound plays to the
-            // end of a full last chunk (see snd_mix.rs): keep clear of that
-            let mut len = len;
-            if method == 1 && len % 4096 == 0 {
-                len += 1;
-            }
-            if method == 2 {
-                // multiples of 8 (see wavelet_and_mulaw), not a full last chunk
-                len = (len + 7) / 8 * 8;
-                if len % 2048 == 0 {
-                    len += 8;
-                }
-            }
-            make_sound(m.seed ^ (k as u64) << 8, len, method)
-        })
+        .map(|(k, &len)| make_sound(m.seed ^ (k as u64) << 8, len))
         .collect();
     let mut r = Rng(m.seed);
     let raw: Vec<portable_samplepair_t> = (0..16384)
@@ -747,14 +470,6 @@ unsafe fn run_mix(m: &Mix) -> Result<(), TestCaseError> {
         *p = portable_samplepair_t { left: i as i32, right: -(i as i32) };
         pb[i] = *p;
     }
-    pm::sfxScratchIndex = -1;
-    ref_sfxScratchIndex = -1;
-    // SND_setup mallocs the scratch buffer without clearing it, and only
-    // the ADPCM and wavelet paths write it: start both sides equal
-    std::ptr::write_bytes(pm::sfxScratchBuffer, 0, 4096);
-    std::ptr::write_bytes(ref_sfxScratchBuffer, 0, 4096);
-    pm::sfxScratchPointer = null_mut();
-    ref_sfxScratchPointer = null_mut();
 
     let endtime = m.painted + m.span;
     px::S_PaintChannels(endtime);
@@ -773,11 +488,6 @@ unsafe fn run_mix(m: &Mix) -> Result<(), TestCaseError> {
     if let Some(i) = (0..buf_p.len()).find(|&i| buf_p[i] != buf_c[i]) {
         prop_assert!(false, "dma buffer differs at byte {} of {}", i, buf_p.len());
     }
-    prop_assert_eq!(pm::sfxScratchIndex, ref_sfxScratchIndex);
-    prop_assert_eq!(pm::sfxScratchPointer, ref_sfxScratchPointer);
-    let sa = std::slice::from_raw_parts(pm::sfxScratchBuffer, 4096);
-    let sb = std::slice::from_raw_parts(ref_sfxScratchBuffer, 4096);
-    prop_assert_eq!(sa, sb);
     pd::dma.buffer = null_mut();
     ref_dma.buffer = null_mut();
     Ok(())
@@ -974,7 +684,7 @@ proptest! {
         let _g = setup();
         snd_setup();
         unsafe {
-            let sounds: Vec<Sound> = lens.iter().enumerate().map(|(k, &l)| make_sound(seed ^ k as u64, l, 0)).collect();
+            let sounds: Vec<Sound> = lens.iter().enumerate().map(|(k, &l)| make_sound(seed ^ k as u64, l)).collect();
             start_both(&sounds, show);
             let dsamples = 16384;
             let mut buf_p = vec![0u8; dsamples * 2];
@@ -1092,7 +802,7 @@ fn info_and_list() {
     let _g = setup();
     snd_setup();
     unsafe {
-        let sounds: Vec<Sound> = (0..3).map(|k| make_sound(k, 100 + k as i32 * 1000, 0)).collect();
+        let sounds: Vec<Sound> = (0..3).map(|k| make_sound(k, 100 + k as i32 * 1000)).collect();
         start_both(&sounds, "0");
         pd::dma = dma_t { channels: 2, samples: 16384, submission_chunk: 1, samplebits: 16, speed: 22050, buffer: 0x1234_5678_9abc as *mut u8 };
         ref_dma = pd::dma;

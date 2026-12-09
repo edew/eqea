@@ -14,87 +14,48 @@
 //!   channel.
 //! - A sound whose chunk chain is shorter than its soundLength (the paint
 //!   functions follow chunk->next past the end) reads through NULL; the
-//!   paint functions stop the channel there instead. The ADPCM painter
-//!   reaches that with doppler (sampleOffset*oldDopplerScale past the
-//!   sound) and the wavelet painter at a sound's last chunk; neither
-//!   compression is used by the engine (S_RegisterSound clears
-//!   `compressed`).
+//!   paint functions stop the channel there instead.
+//!
+//! Only 16-bit sounds are painted: id's ADPCM, wavelet and mu-law painters
+//! (snd_adpcm.c, snd_wavelet.c) served compressed sounds, which the engine
+//! never makes (S_RegisterSound clears `compressed`), and are not ported.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
 use std::ffi::{c_int, c_ulong};
 
 use crate::shared::*;
-use crate::snd_adpcm::S_AdpcmGetSamples;
 use crate::snd_dma::{dma, loop_channels, numLoopChannels, s_channels, s_paintedtime, s_rawend, s_rawsamples, s_testsound, s_volume};
-use crate::snd_mem::{sfxScratchBuffer, sfxScratchIndex, sfxScratchPointer};
-use crate::snd_wavelet::{decodeWavelet, mulawToShort};
 
 pub static mut paintbuffer: [portable_samplepair_t; PAINTBUFFER_SIZE as usize] =
     [portable_samplepair_t { left: 0, right: 0 }; PAINTBUFFER_SIZE as usize];
 pub static mut snd_vol: c_int = 0;
 
-// bk001119 - these not static, required by unix/snd_mixa.s
-#[no_mangle]
-pub static mut snd_p: *mut c_int = null_mut();
-#[no_mangle]
-pub static mut snd_linear_count: c_int = 0;
-#[no_mangle]
-pub static mut snd_out: *mut i16 = null_mut();
-
-#[no_mangle]
-pub unsafe extern "C" fn S_WriteLinearBlastStereo16() {
-    let mut i: c_int = 0;
-    let mut val: c_int;
-
-    while i < snd_linear_count {
-        val = *snd_p.offset(i as isize) >> 8;
-        *snd_out.offset(i as isize) = if val > 0x7fff {
-            0x7fff
-        } else if val < -32768 {
-            -32768
-        } else {
-            val as i16
-        };
-
-        val = *snd_p.offset(i as isize + 1) >> 8;
-        *snd_out.offset(i as isize + 1) = if val > 0x7fff {
-            0x7fff
-        } else if val < -32768 {
-            -32768
-        } else {
-            val as i16
-        };
-        i += 2;
-    }
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn S_TransferStereo16(pbuf: *mut c_ulong, endtime: c_int) {
-    let mut lpos: c_int;
-    let mut ls_paintedtime: c_int;
-
-    snd_p = addr_of_mut!(paintbuffer) as *mut c_int;
-    ls_paintedtime = s_paintedtime;
+/// The 16-bit stereo case of S_TransferPaintBuffer (id's
+/// S_TransferStereo16 and S_WriteLinearBlastStereo16, whose globals served
+/// an x86 asm version): the paint buffer from s_paintedtime to endtime,
+/// shifted to 16 bits and clamped, into the ring at its position.
+unsafe fn S_TransferStereo16(pbuf: *mut c_ulong, endtime: c_int) {
+    let mut src = addr_of_mut!(paintbuffer) as *const c_int;
+    let mut ls_paintedtime = s_paintedtime;
 
     while ls_paintedtime < endtime {
         // handle recirculating buffer issues
-        lpos = ls_paintedtime & ((dma.samples >> 1) - 1);
+        let lpos = ls_paintedtime & ((dma.samples >> 1) - 1);
+        let out = (pbuf as *mut i16).offset((lpos << 1) as isize);
 
-        snd_out = (pbuf as *mut i16).offset((lpos << 1) as isize);
-
-        snd_linear_count = (dma.samples >> 1) - lpos;
-        if ls_paintedtime.wrapping_add(snd_linear_count) > endtime {
-            snd_linear_count = endtime - ls_paintedtime;
+        let mut count = (dma.samples >> 1) - lpos;
+        if ls_paintedtime.wrapping_add(count) > endtime {
+            count = endtime - ls_paintedtime;
         }
 
-        snd_linear_count <<= 1;
-
         // write a linear blast of samples
-        S_WriteLinearBlastStereo16();
+        for i in 0..(count << 1).max(0) as isize {
+            *out.offset(i) = (*src.offset(i) >> 8).clamp(-32768, 0x7fff) as i16;
+        }
 
-        snd_p = snd_p.offset(snd_linear_count as isize);
-        ls_paintedtime += snd_linear_count >> 1;
+        src = src.offset((count << 1) as isize);
+        ls_paintedtime += count;
     }
 }
 
@@ -270,193 +231,6 @@ pub unsafe fn S_PaintChannelFrom16(
     }
 }
 
-pub unsafe fn S_PaintChannelFromWavelet(
-    ch: *mut channel_t,
-    sc: *mut sfx_t,
-    count: c_int,
-    mut sampleOffset: c_int,
-    bufferOffset: c_int,
-) {
-    let mut data: c_int;
-    let mut i: c_int;
-    let mut chunk: *mut sndBuffer;
-
-    let leftvol = (*ch).leftvol.wrapping_mul(snd_vol);
-    let rightvol = (*ch).rightvol.wrapping_mul(snd_vol);
-
-    i = 0;
-    let samp = (addr_of_mut!(paintbuffer) as *mut portable_samplepair_t).offset(bufferOffset as isize);
-    chunk = (*sc).soundData;
-    while sampleOffset >= SND_CHUNK_SIZE_FLOAT * 4 {
-        chunk = (*chunk).next;
-        sampleOffset -= SND_CHUNK_SIZE_FLOAT * 4;
-        i += 1;
-        // the C reads through NULL here (see the module doc)
-        if chunk.is_null() {
-            return;
-        }
-    }
-
-    if i != sfxScratchIndex || sfxScratchPointer != sc {
-        S_AdpcmGetSamples(chunk, sfxScratchBuffer);
-        sfxScratchIndex = i;
-        sfxScratchPointer = sc;
-    }
-
-    let samples = sfxScratchBuffer;
-
-    for i in 0..count {
-        data = *samples.offset(sampleOffset as isize) as c_int;
-        sampleOffset += 1;
-        let s = &mut *samp.offset(i as isize);
-        s.left = s.left.wrapping_add(data.wrapping_mul(leftvol) >> 8);
-        s.right = s.right.wrapping_add(data.wrapping_mul(rightvol) >> 8);
-        if sampleOffset == SND_CHUNK_SIZE * 2 {
-            chunk = (*chunk).next;
-            // the C reads through NULL here (see the module doc)
-            if chunk.is_null() {
-                break;
-            }
-            decodeWavelet(chunk, sfxScratchBuffer);
-            sfxScratchIndex += 1;
-            sampleOffset = 0;
-        }
-    }
-}
-
-pub unsafe fn S_PaintChannelFromADPCM(
-    ch: *mut channel_t,
-    sc: *mut sfx_t,
-    count: c_int,
-    mut sampleOffset: c_int,
-    bufferOffset: c_int,
-) {
-    let mut data: c_int;
-    let mut i: c_int;
-    let mut chunk: *mut sndBuffer;
-
-    let leftvol = (*ch).leftvol.wrapping_mul(snd_vol);
-    let rightvol = (*ch).rightvol.wrapping_mul(snd_vol);
-
-    i = 0;
-    let samp = (addr_of_mut!(paintbuffer) as *mut portable_samplepair_t).offset(bufferOffset as isize);
-    chunk = (*sc).soundData;
-
-    if (*ch).doppler != 0 {
-        sampleOffset = c_ftoi(sampleOffset as f32 * (*ch).oldDopplerScale);
-    }
-
-    while sampleOffset >= SND_CHUNK_SIZE * 4 {
-        chunk = (*chunk).next;
-        sampleOffset -= SND_CHUNK_SIZE * 4;
-        i += 1;
-        // the C reads through NULL here (see the module doc)
-        if chunk.is_null() {
-            return;
-        }
-    }
-
-    if i != sfxScratchIndex || sfxScratchPointer != sc {
-        S_AdpcmGetSamples(chunk, sfxScratchBuffer);
-        sfxScratchIndex = i;
-        sfxScratchPointer = sc;
-    }
-
-    let samples = sfxScratchBuffer;
-
-    for i in 0..count {
-        data = *samples.offset(sampleOffset as isize) as c_int;
-        sampleOffset += 1;
-        let s = &mut *samp.offset(i as isize);
-        s.left = s.left.wrapping_add(data.wrapping_mul(leftvol) >> 8);
-        s.right = s.right.wrapping_add(data.wrapping_mul(rightvol) >> 8);
-        if sampleOffset == SND_CHUNK_SIZE * 4 {
-            chunk = (*chunk).next;
-            // the C reads through NULL here (see the module doc)
-            if chunk.is_null() {
-                break;
-            }
-            S_AdpcmGetSamples(chunk, sfxScratchBuffer);
-            sampleOffset = 0;
-            sfxScratchIndex += 1;
-        }
-    }
-}
-
-pub unsafe fn S_PaintChannelFromMuLaw(
-    ch: *mut channel_t,
-    sc: *mut sfx_t,
-    count: c_int,
-    mut sampleOffset: c_int,
-    bufferOffset: c_int,
-) {
-    let mut data: c_int;
-    let mut chunk: *mut sndBuffer;
-    let mut samples: *mut u8;
-    let mut ooff: f32;
-
-    let leftvol = (*ch).leftvol.wrapping_mul(snd_vol);
-    let rightvol = (*ch).rightvol.wrapping_mul(snd_vol);
-    let samp = (addr_of_mut!(paintbuffer) as *mut portable_samplepair_t).offset(bufferOffset as isize);
-    chunk = (*sc).soundData;
-    while sampleOffset >= SND_CHUNK_SIZE * 2 {
-        chunk = (*chunk).next;
-        sampleOffset -= SND_CHUNK_SIZE * 2;
-        if chunk.is_null() {
-            chunk = (*sc).soundData;
-        }
-    }
-
-    if (*ch).doppler == 0 {
-        samples = (chunk as *mut u8).offset(sampleOffset as isize);
-        for i in 0..count {
-            data = mulawToShort[*samples as usize] as c_int;
-            let s = &mut *samp.offset(i as isize);
-            s.left = s.left.wrapping_add(data.wrapping_mul(leftvol) >> 8);
-            s.right = s.right.wrapping_add(data.wrapping_mul(rightvol) >> 8);
-            samples = samples.add(1);
-            if samples == (chunk as *mut u8).offset((SND_CHUNK_SIZE * 2) as isize) {
-                chunk = (*chunk).next;
-                // the C reads through NULL here (see the module doc)
-                if chunk.is_null() {
-                    break;
-                }
-                samples = chunk as *mut u8;
-            }
-        }
-    } else {
-        ooff = sampleOffset as f32;
-        samples = chunk as *mut u8;
-        for i in 0..count {
-            data = mulawToShort[*samples.offset(c_ftoi(ooff) as isize) as usize] as c_int;
-            ooff += (*ch).dopplerScale;
-            let s = &mut *samp.offset(i as isize);
-            s.left = s.left.wrapping_add(data.wrapping_mul(leftvol) >> 8);
-            s.right = s.right.wrapping_add(data.wrapping_mul(rightvol) >> 8);
-            if ooff >= (SND_CHUNK_SIZE * 2) as f32 {
-                chunk = (*chunk).next;
-                if chunk.is_null() {
-                    chunk = (*sc).soundData;
-                }
-                samples = chunk as *mut u8;
-                ooff = 0.0;
-            }
-        }
-    }
-}
-
-unsafe fn paint_channel(ch: *mut channel_t, sc: *mut sfx_t, count: c_int, sampleOffset: c_int, bufferOffset: c_int) {
-    if (*sc).soundCompressionMethod == 1 {
-        S_PaintChannelFromADPCM(ch, sc, count, sampleOffset, bufferOffset);
-    } else if (*sc).soundCompressionMethod == 2 {
-        S_PaintChannelFromWavelet(ch, sc, count, sampleOffset, bufferOffset);
-    } else if (*sc).soundCompressionMethod == 3 {
-        S_PaintChannelFromMuLaw(ch, sc, count, sampleOffset, bufferOffset);
-    } else {
-        S_PaintChannelFrom16(ch, sc, count, sampleOffset, bufferOffset);
-    }
-}
-
 #[no_mangle]
 pub unsafe extern "C" fn S_PaintChannels(endtime: c_int) {
     let mut end: c_int;
@@ -518,7 +292,7 @@ pub unsafe extern "C" fn S_PaintChannels(endtime: c_int) {
 
             // the C reads before the sound here (see the module doc)
             if count > 0 && sampleOffset >= 0 {
-                paint_channel(ch, sc, count, sampleOffset, ltime - s_paintedtime);
+                S_PaintChannelFrom16(ch, sc, count, sampleOffset, ltime - s_paintedtime);
             }
             ch = ch.add(1);
         }
@@ -550,7 +324,7 @@ pub unsafe extern "C" fn S_PaintChannels(endtime: c_int) {
                 }
 
                 if count > 0 && sampleOffset >= 0 {
-                    paint_channel(ch, sc, count, sampleOffset, ltime - s_paintedtime);
+                    S_PaintChannelFrom16(ch, sc, count, sampleOffset, ltime - s_paintedtime);
                     ltime += count;
                 } else if sampleOffset < 0 {
                     // the C reads before the sound (see the module doc)

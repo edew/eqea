@@ -8,7 +8,7 @@
 //! devices and sockets, which Sys_ListFiles and Sys_ListFilteredFiles
 //! therefore take for directories.
 
-use std::ffi::{c_char, c_int, c_long, c_uint, c_ulong, c_void};
+use std::ffi::{c_char, c_int, c_ulong, c_void};
 use std::ptr::{addr_of_mut, null_mut};
 
 use crate::engine::*;
@@ -24,9 +24,6 @@ extern "C" {
 
 // Used to determine CD Path
 pub static mut cdPath: [c_char; MAX_OSPATH] = [0; MAX_OSPATH];
-
-// Used to determine local installation path
-pub static mut installPath: [c_char; MAX_OSPATH] = [0; MAX_OSPATH];
 
 // Used to determine where to store user-specific files
 pub static mut homePath: [c_char; MAX_OSPATH] = [0; MAX_OSPATH];
@@ -79,23 +76,6 @@ pub unsafe extern "C" fn Sys_SnapVector(v: *mut f32) {
 #[no_mangle]
 pub unsafe extern "C" fn Sys_Mkdir(path: *const c_char) {
     libc::mkdir(path, 0o777);
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn strlwr(mut s: *mut c_char) -> *mut c_char {
-    if s.is_null() {
-        // bk001204 - paranoia
-        if cfg!(debug_assertions) {
-            eprintln!("Assertion `0' failed.");
-            libc::abort();
-        }
-        return s;
-    }
-    while *s != 0 {
-        *s = libc::tolower(*s as c_int) as c_char;
-        s = s.add(1);
-    }
-    s // bk001204 - duh
 }
 
 //============================================
@@ -315,17 +295,9 @@ pub unsafe extern "C" fn Sys_DefaultCDPath() -> *mut c_char {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn Sys_SetDefaultInstallPath(path: *const c_char) {
-    Q_strncpyz(addr_of_mut!(installPath) as *mut c_char, path, MAX_OSPATH as c_int);
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn Sys_DefaultInstallPath() -> *mut c_char {
-    if installPath[0] != 0 {
-        addr_of_mut!(installPath) as *mut c_char
-    } else {
-        Sys_Cwd()
-    }
+    // id's Sys_SetDefaultInstallPath, which nothing calls, could set another
+    Sys_Cwd()
 }
 
 #[no_mangle]
@@ -361,11 +333,6 @@ pub unsafe extern "C" fn Sys_DefaultHomePath() -> *mut c_char {
 //============================================
 
 #[no_mangle]
-pub extern "C" fn Sys_GetProcessorId() -> c_int {
-    CPUID_GENERIC as c_int
-}
-
-#[no_mangle]
 pub extern "C" fn Sys_ShowConsole(_visLevel: c_int, _quitOnClose: c_int) {}
 
 #[no_mangle]
@@ -377,9 +344,3 @@ pub unsafe extern "C" fn Sys_GetCurrentUser() -> *mut c_char {
     (*p).pw_name
 }
 
-/// TTimo
-/// sysconf() in libc, POSIX.1 compliant
-#[no_mangle]
-pub unsafe extern "C" fn Sys_ProcessorCount() -> c_uint {
-    libc::sysconf(libc::_SC_NPROCESSORS_ONLN) as c_long as c_uint
-}

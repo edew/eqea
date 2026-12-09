@@ -4,16 +4,16 @@
 //! - GetWavinfo and its chunk walk read the file's bytes with no check
 //!   against the end of the file (a chunk header or "WAVE" tag cut short,
 //!   a data chunk longer than the file). The port reads 0 for any byte at
-//!   or past the end of the file, and ResampleSfx/ResampleSfxRaw read 0
-//!   for samples past it.
+//!   or past the end of the file, and ResampleSfx reads 0 for samples
+//!   past it.
 //! - GetWavinfo divides by the width (bits / 8): a width of 0 (fewer than
 //!   8 bits) is a division by zero, -1 with a length of INT_MIN an
 //!   overflow; both crash the C. The port gives 0 samples.
-//! - S_LoadSound allocates info.samples*2 shorts for ResampleSfxRaw, which
-//!   writes samples/stepscale of them: a compressed sound at less than half
-//!   the mixing rate overruns the buffer. (S_RegisterSound always clears
-//!   `compressed`, so the C never takes that path.) The port stops at the
-//!   buffer's end: the sound's length is cut to what fits.
+//!
+//! Not ported: the ADPCM path of S_LoadSound (ResampleSfxRaw, a temporary
+//! buffer, S_AdpcmEncodeSound) and the scratch buffer the compressed
+//! painters decoded into. S_RegisterSound always clears `compressed`, so
+//! every sound is 16-bit.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
@@ -21,7 +21,6 @@ use std::ffi::{c_char, c_int, c_void};
 use std::mem::size_of;
 
 use crate::shared::*;
-use crate::snd_adpcm::S_AdpcmEncodeSound;
 use crate::snd_dma::{dma, S_FreeOldestSound};
 
 const DEF_COMSOUNDMEGS: *const c_char = c!("8");
@@ -38,13 +37,6 @@ pub static mut buffer: *mut sndBuffer = null_mut();
 pub static mut freelist: *mut sndBuffer = null_mut();
 pub static mut inUse: c_int = 0;
 pub static mut totalInUse: c_int = 0;
-
-#[no_mangle]
-pub static mut sfxScratchBuffer: *mut i16 = null_mut();
-#[no_mangle]
-pub static mut sfxScratchPointer: *mut sfx_t = null_mut();
-#[no_mangle]
-pub static mut sfxScratchIndex: c_int = 0;
 
 #[no_mangle]
 pub unsafe extern "C" fn SND_free(v: *mut sndBuffer) {
@@ -75,9 +67,6 @@ pub unsafe extern "C" fn SND_setup() {
     let scs: c_int = (*cv).integer.wrapping_mul(1536);
 
     buffer = malloc((scs as isize as usize).wrapping_mul(size_of::<sndBuffer>())) as *mut sndBuffer;
-    // allocate the stack based hunk allocator
-    sfxScratchBuffer = malloc(SND_CHUNK_SIZE as usize * size_of::<i16>() * 4) as *mut i16; //Hunk_Alloc(SND_CHUNK_SIZE * sizeof(short) * 4);
-    sfxScratchPointer = null_mut();
 
     inUse = (scs as usize).wrapping_mul(size_of::<sndBuffer>()) as c_int;
     let p = buffer;
@@ -255,7 +244,7 @@ unsafe fn source_sample(data: *mut u8, inwidth: c_int, srcsample: c_int) -> c_in
 }
 
 /// resample / decimate to the current source rate
-pub unsafe fn ResampleSfx(sfx: *mut sfx_t, inrate: c_int, inwidth: c_int, data: *mut u8, _compressed: c_int) {
+pub unsafe fn ResampleSfx(sfx: *mut sfx_t, inrate: c_int, inwidth: c_int, data: *mut u8) {
     let stepscale: f32 = inrate as f32 / dma.speed as f32; // this is usually 0.5, 1, or 2
 
     let outcount: c_int = c_ftoi((*sfx).soundLength as f32 / stepscale);
@@ -282,32 +271,6 @@ pub unsafe fn ResampleSfx(sfx: *mut sfx_t, inrate: c_int, inwidth: c_int, data: 
 
         (*chunk).sndChunk[part as usize] = sample as i16;
     }
-}
-
-/// resample / decimate to the current source rate, into `sfx` (`cap`
-/// shorts: see the module doc)
-pub unsafe fn ResampleSfxRaw(
-    sfx: *mut i16,
-    inrate: c_int,
-    inwidth: c_int,
-    samples: c_int,
-    data: *mut u8,
-    cap: c_int,
-) -> c_int {
-    let stepscale: f32 = inrate as f32 / dma.speed as f32; // this is usually 0.5, 1, or 2
-
-    // the C writes on past the buffer (see the module doc)
-    let outcount: c_int = c_ftoi(samples as f32 / stepscale).min(cap);
-
-    let mut samplefrac: c_int = 0;
-    let fracstep: c_int = c_ftoi(stepscale * 256.0);
-
-    for i in 0..outcount.max(0) {
-        let srcsample = samplefrac >> 8;
-        samplefrac = samplefrac.wrapping_add(fracstep);
-        *sfx.offset(i as isize) = source_sample(data, inwidth, srcsample) as i16;
-    }
-    outcount
 }
 
 //=============================================================================
@@ -344,31 +307,15 @@ pub unsafe extern "C" fn S_LoadSound(sfx: *mut sfx_t) -> c_int {
         Com_DPrintf(c!("^3WARNING: %s is not a 22kHz wav file\n"), (*sfx).soundName.as_ptr());
     }
 
-    let cap = (info.samples as usize).wrapping_mul(size_of::<i16>() * 2) as c_int;
-    let samples = Hunk_AllocateTempMemory(cap) as *mut i16;
-
     (*sfx).lastTimeUsed = Com_Milliseconds().wrapping_add(1);
 
-    // each of these compression schemes works just fine
-    // but the 16bit quality is much nicer and with a local
-    // install assured we can rely upon the sound memory
-    // manager to do the right thing for us and page
-    // sound in as needed
-
+    // 16-bit always (S_RegisterSound clears `compressed`: see the module doc)
     let src = data.wrapping_offset(info.dataofs as isize);
-    if (*sfx).soundCompressed == qtrue {
-        (*sfx).soundCompressionMethod = 1;
-        (*sfx).soundData = null_mut();
-        (*sfx).soundLength = ResampleSfxRaw(samples, info.rate, info.width, info.samples, src, cap / 2);
-        S_AdpcmEncodeSound(sfx, samples);
-    } else {
-        (*sfx).soundCompressionMethod = 0;
-        (*sfx).soundLength = info.samples;
-        (*sfx).soundData = null_mut();
-        ResampleSfx(sfx, info.rate, info.width, src, QFALSE);
-    }
+    (*sfx).soundCompressionMethod = 0;
+    (*sfx).soundLength = info.samples;
+    (*sfx).soundData = null_mut();
+    ResampleSfx(sfx, info.rate, info.width, src);
 
-    Hunk_FreeTempMemory(samples as *mut c_void);
     FS_FreeFile(data as *mut c_void);
 
     QTRUE

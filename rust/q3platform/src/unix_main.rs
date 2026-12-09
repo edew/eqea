@@ -22,7 +22,7 @@
 //!   line's length, reading `buffer[256]` when the line is 255 characters
 //!   long; here the byte past the buffer reads as 0, and the line's length
 //!   is taken with `strnlen(buffer, MAX_EDIT_LINE)`.
-//! - Sys_Error and Sys_Warn `vsprintf` into a 1024-byte buffer; here
+//! - Sys_Error `vsprintf`s into a 1024-byte buffer; here
 //!   `vsnprintf` truncates at 1023 characters.
 
 use std::ffi::{c_char, c_int, c_uint, c_void};
@@ -42,8 +42,6 @@ const FNDELAY: c_int = libc::O_NDELAY;
 #[no_mangle]
 pub static mut sys_frame_time: c_uint = 0;
 
-#[no_mangle]
-pub static mut saved_euid: libc::uid_t = 0;
 #[no_mangle]
 pub static mut stdin_active: c_int = 1;
 
@@ -85,21 +83,6 @@ pub static mut hist_count: c_int = 0;
 #[no_mangle]
 pub extern "C" fn Sys_LowPhysicalMemory() -> c_int {
     0 // bk001207 - FIXME
-}
-
-#[no_mangle]
-pub extern "C" fn Sys_FunctionCmp(_f1: *mut c_void, _f2: *mut c_void) -> c_int {
-    1
-}
-
-#[no_mangle]
-pub extern "C" fn Sys_FunctionCheckSum(_f1: *mut c_void) -> c_int {
-    0
-}
-
-#[no_mangle]
-pub extern "C" fn Sys_MonkeyShouldBeSpanked() -> c_int {
-    0
 }
 
 #[no_mangle]
@@ -309,39 +292,6 @@ unsafe extern "C" fn sys_error_v(error: *const c_char, ap: VaList) -> ! {
 }
 q3shared::variadic!(Sys_Error / 1 => sys_error_v);
 
-unsafe extern "C" fn sys_warn_v(warning: *const c_char, ap: VaList) {
-    let mut string = [0 as c_char; 1024];
-
-    q3shared::libc::vsnprintf(string.as_mut_ptr(), string.len(), warning, ap);
-
-    if ttycon_on != 0 {
-        tty_Hide();
-    }
-
-    libc::fprintf(stderr, c"Warning: %s".as_ptr(), string.as_ptr());
-
-    if ttycon_on != 0 {
-        tty_Show();
-    }
-}
-q3shared::variadic!(Sys_Warn / 1 => sys_warn_v);
-
-/// returns -1 if not present
-#[no_mangle]
-pub unsafe extern "C" fn Sys_FileTime(path: *mut c_char) -> c_int {
-    let mut buf: libc::stat = std::mem::zeroed();
-
-    if libc::stat(path, &mut buf) == -1 {
-        return -1;
-    }
-
-    buf.st_mtime as c_int
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn floating_point_exception_handler(_whatever: c_int) {
-    libc::signal(libc::SIGFPE, floating_point_exception_handler as *const () as libc::sighandler_t);
-}
 
 /// initialize the console input (tty mode if wanted and possible)
 #[no_mangle]
@@ -686,12 +636,6 @@ BACKGROUND FILE STREAMING
 */
 
 #[no_mangle]
-pub extern "C" fn Sys_InitStreamThread() {}
-
-#[no_mangle]
-pub extern "C" fn Sys_ShutdownStreamThread() {}
-
-#[no_mangle]
 pub extern "C" fn Sys_BeginStreamedFile(_f: c_int, _readAhead: c_int) {}
 
 #[no_mangle]
@@ -832,9 +776,6 @@ pub extern "C" fn Sys_CheckCD() -> c_int {
 }
 
 #[no_mangle]
-pub extern "C" fn Sys_AppActivate() {}
-
-#[no_mangle]
 pub extern "C" fn Sys_GetClipboardData() -> *mut c_char {
     null_mut()
 }
@@ -849,10 +790,6 @@ pub unsafe extern "C" fn Sys_Print(msg: *const c_char) {
         tty_Show();
     }
 }
-
-/// bk001213 - divide by zero: the C sets the x87 control word on i386 only
-#[no_mangle]
-pub extern "C" fn Sys_ConfigureFPU() {}
 
 #[no_mangle]
 pub unsafe extern "C" fn Sys_PrintBinVersion(name: *const c_char) {
@@ -883,10 +820,6 @@ pub unsafe extern "C" fn Sys_ParseArgs(argc: c_int, argv: *mut *mut c_char) {
 pub unsafe fn sys_main(argc: c_int, argv: *mut *mut c_char) -> ! {
     let mut len: usize;
     let mut i: c_int;
-
-    // go back to real user for config loads
-    saved_euid = libc::geteuid();
-    libc::seteuid(libc::getuid());
 
     Sys_ParseArgs(argc, argv); // bk010104 - added this for support
 
@@ -927,7 +860,6 @@ pub unsafe fn sys_main(argc: c_int, argv: *mut *mut c_char) -> ! {
     }
 
     loop {
-        Sys_ConfigureFPU();
         Com_Frame();
     }
 }

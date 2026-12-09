@@ -26,8 +26,6 @@ pub static mut net_local_adr: netadr_t = unsafe { std::mem::zeroed() };
 
 #[no_mangle]
 pub static mut ip_socket: c_int = 0;
-#[no_mangle]
-pub static mut ipx_socket: c_int = 0;
 
 pub const MAX_IPS: usize = 16;
 pub static mut numIP: c_int = 0;
@@ -125,58 +123,44 @@ pub unsafe extern "C" fn Sys_StringToAdr(s: *const c_char, a: *mut netadr_t) -> 
 
 #[no_mangle]
 pub unsafe extern "C" fn Sys_GetPacket(net_from: *mut netadr_t, net_message: *mut msg_t) -> c_int {
-    let mut ret: isize;
     // zeroed: the C reads it uninitialised when recvfrom fails
     let mut from: libc::sockaddr_in = std::mem::zeroed();
-    let mut fromlen: libc::socklen_t;
-    let mut net_socket: c_int;
-    let mut err: c_int;
 
-    for protocol in 0..2 {
-        if protocol == 0 {
-            net_socket = ip_socket;
-        } else {
-            net_socket = ipx_socket;
-        }
-
-        if net_socket == 0 {
-            continue;
-        }
-
-        fromlen = std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t;
-        ret = libc::recvfrom(
-            net_socket,
-            (*net_message).data as *mut c_void,
-            (*net_message).maxsize as usize,
-            0,
-            &mut from as *mut libc::sockaddr_in as *mut libc::sockaddr,
-            &mut fromlen,
-        );
-
-        SockadrToNetadr(&mut from, net_from);
-        // bk000305: was missing
-        (*net_message).readcount = 0;
-
-        if ret == -1 {
-            err = errno();
-
-            if err == libc::EWOULDBLOCK || err == libc::ECONNREFUSED {
-                continue;
-            }
-            Com_Printf(c"NET_GetPacket: %s from %s\n".as_ptr(), NET_ErrorString(), NET_AdrToString(*net_from));
-            continue;
-        }
-
-        if ret as c_int == (*net_message).maxsize {
-            Com_Printf(c"Oversize packet from %s\n".as_ptr(), NET_AdrToString(*net_from));
-            continue;
-        }
-
-        (*net_message).cursize = ret as c_int;
-        return 1;
+    // id's looped over the IP and the IPX socket; IPX was never opened
+    if ip_socket == 0 {
+        return 0;
     }
 
-    0
+    let mut fromlen = std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t;
+    let ret = libc::recvfrom(
+        ip_socket,
+        (*net_message).data as *mut c_void,
+        (*net_message).maxsize as usize,
+        0,
+        &mut from as *mut libc::sockaddr_in as *mut libc::sockaddr,
+        &mut fromlen,
+    );
+
+    SockadrToNetadr(&mut from, net_from);
+    // bk000305: was missing
+    (*net_message).readcount = 0;
+
+    if ret == -1 {
+        let err = errno();
+
+        if err != libc::EWOULDBLOCK && err != libc::ECONNREFUSED {
+            Com_Printf(c"NET_GetPacket: %s from %s\n".as_ptr(), NET_ErrorString(), NET_AdrToString(*net_from));
+        }
+        return 0;
+    }
+
+    if ret as c_int == (*net_message).maxsize {
+        Com_Printf(c"Oversize packet from %s\n".as_ptr(), NET_AdrToString(*net_from));
+        return 0;
+    }
+
+    (*net_message).cursize = ret as c_int;
+    1
 }
 
 //=============================================================================
@@ -191,10 +175,8 @@ pub unsafe extern "C" fn Sys_SendPacket(length: c_int, data: *const c_void, mut 
         net_socket = ip_socket;
     } else if to.type_ == netadrtype_t_NA_IP {
         net_socket = ip_socket;
-    } else if to.type_ == netadrtype_t_NA_IPX {
-        net_socket = ipx_socket;
-    } else if to.type_ == netadrtype_t_NA_BROADCAST_IPX {
-        net_socket = ipx_socket;
+    } else if to.type_ == netadrtype_t_NA_IPX || to.type_ == netadrtype_t_NA_BROADCAST_IPX {
+        return; // id's IPX socket was never opened
     } else {
         Com_Error(ERR_FATAL, c"NET_SendPacket: bad address type".as_ptr());
     }

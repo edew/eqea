@@ -37,7 +37,7 @@
 use std::ffi::{c_char, c_int, c_long, c_void};
 use std::mem::{size_of, size_of_val};
 
-use crate::cl_cgame::{ceil_as_gcc, floor_as_gcc};
+use crate::cl_cgame::{ceil_as_gcc, floor_as_gcc, FloatAsInt};
 use crate::cl_cin::{CIN_DrawCinematic, CIN_PlayCinematic, CIN_RunCinematic, CIN_SetExtents, CIN_StopCinematic};
 use crate::cl_keys::{
     Key_ClearStates, Key_GetBinding, Key_GetOverstrikeMode, Key_IsDown, Key_KeynumToString, Key_SetBinding,
@@ -690,16 +690,6 @@ pub unsafe fn GetConfigString(index: c_int, buf: *mut c_char, size: c_int) -> c_
     Q_strncpyz(buf, cl.gameState.stringData.as_ptr().offset(offset as isize), size);
 
     QTRUE
-}
-
-/*
-====================
-FloatAsInt
-====================
-*/
-#[inline]
-pub fn FloatAsInt(f: f32) -> c_int {
-    f.to_bits() as c_int
 }
 
 /*

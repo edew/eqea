@@ -34,8 +34,13 @@
 //!   stops decoding the frame at either end.
 //! - decodeCodeBook reads `two*6 + four*2` bytes of codebook (up to 2560)
 //!   with no check against `cin.file`'s end: the port refuses a codebook
-//!   that would run past it. With `samplesPerPixel == 1` it reads through
-//!   `gray`, which nothing ever sets (NULL): the port does nothing then.
+//!   that would run past it.
+//!
+//! Not ported: decodeCodeBook's paths for 1 and 2 bytes per pixel, half
+//! size and smoothed double height (with yuv_to_rgb and VQ2TO2). initRoQ
+//! sets `samplesPerPixel` to 4 and readQuadInfo clears `half` and
+//! `smootheddouble`, so id's engine decodes every RoQ through the 32-bit,
+//! normal-height path.
 //! - RoQInterrupt reads `RoQFrameSize + 8` bytes into the 64 KB `cin.file`;
 //!   RoQFrameSize may be 65536 (the check is `> 65536`), and RoQ_init does
 //!   not stop on a larger first chunk, so the read overruns into
@@ -552,54 +557,6 @@ unsafe fn VQ2TO4<T: Copy>(a: &mut *mut T, b: &mut *mut T, c: &mut *mut T, d: &mu
     *b = b.add(2);
 }
 
-/// The C's VQ2TO2 macro
-#[inline(always)]
-unsafe fn VQ2TO2<T: Copy>(a: &mut *mut T, b: &mut *mut T, c: &mut *mut T, d: &mut *mut T) {
-    let av = a.read_unaligned();
-    let bv = b.read_unaligned();
-    put(c, av);
-    put(d, av);
-    put(d, av);
-    put(c, bv);
-    put(d, bv);
-    put(d, bv);
-    put(d, av);
-    put(d, av);
-    put(d, bv);
-    put(d, bv);
-    *a = a.add(1);
-    *b = b.add(1);
-}
-
-pub unsafe fn yuv_to_rgb(y: c_long, u: c_long, v: c_long) -> u16 {
-    let YY: c_long = ROQ_YY_tab[y as usize];
-
-    let mut r = (YY + ROQ_VR_tab[v as usize]) >> 9;
-    let mut g = (YY + ROQ_UG_tab[u as usize] + ROQ_VG_tab[v as usize]) >> 8;
-    let mut b = (YY + ROQ_UB_tab[u as usize]) >> 9;
-
-    if r < 0 {
-        r = 0;
-    }
-    if g < 0 {
-        g = 0;
-    }
-    if b < 0 {
-        b = 0;
-    }
-    if r > 31 {
-        r = 31;
-    }
-    if g > 63 {
-        g = 63;
-    }
-    if b > 31 {
-        b = 31;
-    }
-
-    ((r << 11) + (g << 5) + b) as u16
-}
-
 pub unsafe fn yuv_to_rgb24(y: c_long, u: c_long, v: c_long) -> c_uint {
     let YY: c_long = ROQ_YY_tab[y as usize];
 
@@ -659,245 +616,25 @@ pub unsafe fn decodeCodeBook(input: *mut byte, roq_flags: u16) {
         v
     };
 
-    let c = cur();
-    let mut bptr: *mut u16 = addr_of_mut!(vq2) as *mut u16;
-    let mut aptr: *mut u16;
-    let mut cptr: *mut u16;
-    let mut dptr: *mut u16;
-    let mut iaptr: *mut c_uint;
-    let mut ibptr: *mut c_uint;
-    let mut icptr: *mut c_uint;
-    let mut idptr: *mut c_uint;
-    let mut baptr: *mut u8;
-    let mut bbptr: *mut u8;
-    let mut bcptr: *mut u8;
-    let mut bdptr: *mut u8;
-    let vq2u16 = addr_of_mut!(vq2) as *mut u16;
+    // 32 bits per pixel, normal height (see the module doc)
     let vq2u32 = addr_of_mut!(vq2) as *mut c_uint;
-    let vq2u8 = addr_of_mut!(vq2) as *mut u8;
-    let gray = (*c).gray;
-    let spp = (*c).samplesPerPixel;
-    if spp == 1 && gray.is_null() {
-        return;
+    let mut ibptr = vq2u32;
+    for _ in 0..two {
+        let (y0, y1, y2, y3, cr, cb) = (next(), next(), next(), next(), next(), next());
+        put(&mut ibptr, yuv_to_rgb24(y0, cr, cb));
+        put(&mut ibptr, yuv_to_rgb24(y1, cr, cb));
+        put(&mut ibptr, yuv_to_rgb24(y2, cr, cb));
+        put(&mut ibptr, yuv_to_rgb24(y3, cr, cb));
     }
 
-    if (*c).half == 0 {
-        if (*c).smootheddouble == 0 {
-            //
-            // normal height
-            //
-            if spp == 2 {
-                for _ in 0..two {
-                    let (y0, y1, y2, y3, cr, cb) = (next(), next(), next(), next(), next(), next());
-                    put(&mut bptr, yuv_to_rgb(y0, cr, cb));
-                    put(&mut bptr, yuv_to_rgb(y1, cr, cb));
-                    put(&mut bptr, yuv_to_rgb(y2, cr, cb));
-                    put(&mut bptr, yuv_to_rgb(y3, cr, cb));
-                }
+    let mut icptr = addr_of_mut!(vq4) as *mut c_uint;
+    let mut idptr = addr_of_mut!(vq8) as *mut c_uint;
 
-                cptr = addr_of_mut!(vq4) as *mut u16;
-                dptr = addr_of_mut!(vq8) as *mut u16;
-
-                for _ in 0..four {
-                    aptr = vq2u16.add(next() as usize * 4);
-                    bptr = vq2u16.add(next() as usize * 4);
-                    for _ in 0..2 {
-                        VQ2TO4(&mut aptr, &mut bptr, &mut cptr, &mut dptr);
-                    }
-                }
-            } else if spp == 4 {
-                ibptr = bptr as *mut c_uint;
-                for _ in 0..two {
-                    let (y0, y1, y2, y3, cr, cb) = (next(), next(), next(), next(), next(), next());
-                    put(&mut ibptr, yuv_to_rgb24(y0, cr, cb));
-                    put(&mut ibptr, yuv_to_rgb24(y1, cr, cb));
-                    put(&mut ibptr, yuv_to_rgb24(y2, cr, cb));
-                    put(&mut ibptr, yuv_to_rgb24(y3, cr, cb));
-                }
-
-                icptr = addr_of_mut!(vq4) as *mut c_uint;
-                idptr = addr_of_mut!(vq8) as *mut c_uint;
-
-                for _ in 0..four {
-                    iaptr = vq2u32.add(next() as usize * 4);
-                    ibptr = vq2u32.add(next() as usize * 4);
-                    for _ in 0..2 {
-                        VQ2TO4(&mut iaptr, &mut ibptr, &mut icptr, &mut idptr);
-                    }
-                }
-            } else if spp == 1 {
-                bbptr = bptr as *mut u8;
-                for _ in 0..two {
-                    put(&mut bbptr, *gray.add(next() as usize));
-                    put(&mut bbptr, *gray.add(next() as usize));
-                    put(&mut bbptr, *gray.add(next() as usize));
-                    put(&mut bbptr, *gray.add(next() as usize));
-                    next();
-                    next();
-                }
-
-                bcptr = addr_of_mut!(vq4) as *mut u8;
-                bdptr = addr_of_mut!(vq8) as *mut u8;
-
-                for _ in 0..four {
-                    baptr = vq2u8.add(next() as usize * 4);
-                    bbptr = vq2u8.add(next() as usize * 4);
-                    for _ in 0..2 {
-                        VQ2TO4(&mut baptr, &mut bbptr, &mut bcptr, &mut bdptr);
-                    }
-                }
-            }
-        } else {
-            //
-            // double height, smoothed
-            //
-            if spp == 2 {
-                for _ in 0..two {
-                    let (y0, y1, y2, y3, cr, cb) = (next(), next(), next(), next(), next(), next());
-                    put(&mut bptr, yuv_to_rgb(y0, cr, cb));
-                    put(&mut bptr, yuv_to_rgb(y1, cr, cb));
-                    put(&mut bptr, yuv_to_rgb(((y0 * 3) + y2) / 4, cr, cb));
-                    put(&mut bptr, yuv_to_rgb(((y1 * 3) + y3) / 4, cr, cb));
-                    put(&mut bptr, yuv_to_rgb((y0 + (y2 * 3)) / 4, cr, cb));
-                    put(&mut bptr, yuv_to_rgb((y1 + (y3 * 3)) / 4, cr, cb));
-                    put(&mut bptr, yuv_to_rgb(y2, cr, cb));
-                    put(&mut bptr, yuv_to_rgb(y3, cr, cb));
-                }
-
-                cptr = addr_of_mut!(vq4) as *mut u16;
-                dptr = addr_of_mut!(vq8) as *mut u16;
-
-                for _ in 0..four {
-                    aptr = vq2u16.add(next() as usize * 8);
-                    bptr = vq2u16.add(next() as usize * 8);
-                    for _ in 0..2 {
-                        VQ2TO4(&mut aptr, &mut bptr, &mut cptr, &mut dptr);
-                        VQ2TO4(&mut aptr, &mut bptr, &mut cptr, &mut dptr);
-                    }
-                }
-            } else if spp == 4 {
-                ibptr = bptr as *mut c_uint;
-                for _ in 0..two {
-                    let (y0, y1, y2, y3, cr, cb) = (next(), next(), next(), next(), next(), next());
-                    put(&mut ibptr, yuv_to_rgb24(y0, cr, cb));
-                    put(&mut ibptr, yuv_to_rgb24(y1, cr, cb));
-                    put(&mut ibptr, yuv_to_rgb24(((y0 * 3) + y2) / 4, cr, cb));
-                    put(&mut ibptr, yuv_to_rgb24(((y1 * 3) + y3) / 4, cr, cb));
-                    put(&mut ibptr, yuv_to_rgb24((y0 + (y2 * 3)) / 4, cr, cb));
-                    put(&mut ibptr, yuv_to_rgb24((y1 + (y3 * 3)) / 4, cr, cb));
-                    put(&mut ibptr, yuv_to_rgb24(y2, cr, cb));
-                    put(&mut ibptr, yuv_to_rgb24(y3, cr, cb));
-                }
-
-                icptr = addr_of_mut!(vq4) as *mut c_uint;
-                idptr = addr_of_mut!(vq8) as *mut c_uint;
-
-                for _ in 0..four {
-                    iaptr = vq2u32.add(next() as usize * 8);
-                    ibptr = vq2u32.add(next() as usize * 8);
-                    for _ in 0..2 {
-                        VQ2TO4(&mut iaptr, &mut ibptr, &mut icptr, &mut idptr);
-                        VQ2TO4(&mut iaptr, &mut ibptr, &mut icptr, &mut idptr);
-                    }
-                }
-            } else if spp == 1 {
-                bbptr = bptr as *mut u8;
-                for _ in 0..two {
-                    let (y0, y1, y2, y3) = (next(), next(), next(), next());
-                    next();
-                    next();
-                    put(&mut bbptr, *gray.add(y0 as usize));
-                    put(&mut bbptr, *gray.add(y1 as usize));
-                    put(&mut bbptr, *gray.add((((y0 * 3) + y2) / 4) as usize));
-                    put(&mut bbptr, *gray.add((((y1 * 3) + y3) / 4) as usize));
-                    put(&mut bbptr, *gray.add(((y0 + (y2 * 3)) / 4) as usize));
-                    put(&mut bbptr, *gray.add(((y1 + (y3 * 3)) / 4) as usize));
-                    put(&mut bbptr, *gray.add(y2 as usize));
-                    put(&mut bbptr, *gray.add(y3 as usize));
-                }
-
-                bcptr = addr_of_mut!(vq4) as *mut u8;
-                bdptr = addr_of_mut!(vq8) as *mut u8;
-
-                for _ in 0..four {
-                    baptr = vq2u8.add(next() as usize * 8);
-                    bbptr = vq2u8.add(next() as usize * 8);
-                    for _ in 0..2 {
-                        VQ2TO4(&mut baptr, &mut bbptr, &mut bcptr, &mut bdptr);
-                        VQ2TO4(&mut baptr, &mut bbptr, &mut bcptr, &mut bdptr);
-                    }
-                }
-            }
-        }
-    } else {
-        //
-        // 1/4 screen
-        //
-        if spp == 2 {
-            for _ in 0..two {
-                let y0 = next();
-                next();
-                let y2 = next();
-                next();
-                let (cr, cb) = (next(), next());
-                put(&mut bptr, yuv_to_rgb(y0, cr, cb));
-                put(&mut bptr, yuv_to_rgb(y2, cr, cb));
-            }
-
-            cptr = addr_of_mut!(vq4) as *mut u16;
-            dptr = addr_of_mut!(vq8) as *mut u16;
-
-            for _ in 0..four {
-                aptr = vq2u16.add(next() as usize * 2);
-                bptr = vq2u16.add(next() as usize * 2);
-                for _ in 0..2 {
-                    VQ2TO2(&mut aptr, &mut bptr, &mut cptr, &mut dptr);
-                }
-            }
-        } else if spp == 1 {
-            bbptr = bptr as *mut u8;
-
-            for _ in 0..two {
-                put(&mut bbptr, *gray.add(next() as usize));
-                next();
-                put(&mut bbptr, *gray.add(next() as usize));
-                next();
-                next();
-                next();
-            }
-
-            bcptr = addr_of_mut!(vq4) as *mut u8;
-            bdptr = addr_of_mut!(vq8) as *mut u8;
-
-            for _ in 0..four {
-                baptr = vq2u8.add(next() as usize * 2);
-                bbptr = vq2u8.add(next() as usize * 2);
-                for _ in 0..2 {
-                    VQ2TO2(&mut baptr, &mut bbptr, &mut bcptr, &mut bdptr);
-                }
-            }
-        } else if spp == 4 {
-            ibptr = bptr as *mut c_uint;
-            for _ in 0..two {
-                let y0 = next();
-                next();
-                let y2 = next();
-                next();
-                let (cr, cb) = (next(), next());
-                put(&mut ibptr, yuv_to_rgb24(y0, cr, cb));
-                put(&mut ibptr, yuv_to_rgb24(y2, cr, cb));
-            }
-
-            icptr = addr_of_mut!(vq4) as *mut c_uint;
-            idptr = addr_of_mut!(vq8) as *mut c_uint;
-
-            for _ in 0..four {
-                iaptr = vq2u32.add(next() as usize * 2);
-                ibptr = vq2u32.add(next() as usize * 2);
-                for _ in 0..2 {
-                    VQ2TO2(&mut iaptr, &mut ibptr, &mut icptr, &mut idptr);
-                }
-            }
+    for _ in 0..four {
+        let mut iaptr = vq2u32.add(next() as usize * 4);
+        let mut ibptr = vq2u32.add(next() as usize * 4);
+        for _ in 0..2 {
+            VQ2TO4(&mut iaptr, &mut ibptr, &mut icptr, &mut idptr);
         }
     }
 }

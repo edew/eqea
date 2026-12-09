@@ -1,5 +1,6 @@
 //! cl_cin.c against the C: the RLL sound decoders, the YUV tables, the
-//! codebook decoder (every half/smoothed/samplesPerPixel branch), the quad
+//! codebook decoder (its 32-bit normal-height path, the only one the
+//! engine takes and the port has), the quad
 //! layout (readQuadInfo/setupQuad), motion-compensation tables, VQ frame
 //! decoding (blitVQQuad32fs on frames from a small RoQ encoder below), and
 //! whole playbacks of generated RoQ files through the file system
@@ -48,7 +49,6 @@ extern "C" {
     fn ref_cin_RllSetupTable();
     fn ref_cin_blitVQQuad32fs(status: *mut *mut u8, data: *mut u8);
     fn ref_cin_ROQ_GenYUVTables();
-    fn ref_cin_yuv_to_rgb(y: c_long, u: c_long, v: c_long) -> u16;
     fn ref_cin_yuv_to_rgb24(y: c_long, u: c_long, v: c_long) -> c_uint;
     fn ref_cin_decodeCodeBook(input: *mut u8, roq_flags: u16);
     fn ref_cin_setupQuad(xOff: c_long, yOff: c_long);
@@ -107,7 +107,6 @@ struct Side {
     rll: [Rll; 4],
     rll_setup: unsafe fn(),
     gen_yuv: unsafe fn(),
-    yuv_to_rgb: unsafe fn(c_long, c_long, c_long) -> u16,
     yuv_to_rgb24: unsafe fn(c_long, c_long, c_long) -> c_uint,
     decode_book: unsafe fn(*mut u8, u16),
     read_quad_info: unsafe fn(*mut u8),
@@ -158,7 +157,6 @@ unsafe fn port_side() -> Side {
         ],
         rll_setup: port::RllSetupTable,
         gen_yuv: port::ROQ_GenYUVTables,
-        yuv_to_rgb: port::yuv_to_rgb,
         yuv_to_rgb24: port::yuv_to_rgb24,
         decode_book: port::decodeCodeBook,
         read_quad_info: port::readQuadInfo,
@@ -199,7 +197,6 @@ unsafe fn ref_side() -> Side {
         ],
         rll_setup: || unsafe { ref_cin_RllSetupTable() },
         gen_yuv: || unsafe { ref_cin_ROQ_GenYUVTables() },
-        yuv_to_rgb: |y, u, v| unsafe { ref_cin_yuv_to_rgb(y, u, v) },
         yuv_to_rgb24: |y, u, v| unsafe { ref_cin_yuv_to_rgb24(y, u, v) },
         decode_book: |p, f| unsafe { ref_cin_decodeCodeBook(p, f) },
         read_quad_info: |p| unsafe { ref_cin_readQuadInfo(p) },
@@ -922,13 +919,11 @@ fn yuv_tables_and_conversions() {
         for y in (0..256).step_by(3) {
             for u in (0..256).step_by(5) {
                 for v in (0..256).step_by(7) {
-                    assert_eq!((p.yuv_to_rgb)(y, u, v), (r.yuv_to_rgb)(y, u, v), "yuv_to_rgb {y} {u} {v}");
                     assert_eq!((p.yuv_to_rgb24)(y, u, v), (r.yuv_to_rgb24)(y, u, v), "yuv_to_rgb24 {y} {u} {v}");
                 }
             }
         }
         for (y, u, v) in [(0, 0, 0), (255, 255, 255), (0, 255, 0), (255, 0, 255), (128, 0, 255)] {
-            assert_eq!((p.yuv_to_rgb)(y, u, v), (r.yuv_to_rgb)(y, u, v));
             assert_eq!((p.yuv_to_rgb24)(y, u, v), (r.yuv_to_rgb24)(y, u, v));
         }
     }
@@ -965,16 +960,12 @@ proptest! {
         }
     }
 
-    /// decodeCodeBook on every branch (half, smoothed double, 1/2/4 bytes
-    /// per pixel, NULL gray), from a codebook anywhere in cin.file, onto
-    /// tables holding the same earlier contents
+    /// decodeCodeBook (4 bytes per pixel, normal height: what initRoQ and
+    /// readQuadInfo set), from a codebook anywhere in cin.file, onto tables
+    /// holding the same earlier contents
     #[test]
     fn codebooks(
         flags in prop_oneof![Just(0u16), any::<u16>()],
-        half in any::<bool>(),
-        smooth in any::<bool>(),
-        spp in prop::sample::select(vec![4 as c_long, 2, 1, 3]),
-        gray_null in prop::bool::weighted(0.2),
         handle in 0usize..16,
         at in any::<u16>(),
         seed in any::<u64>(),
@@ -983,7 +974,6 @@ proptest! {
         let need = book_size(flags);
         let at = at as usize % (65536 - need + 1);
         let book = Rng::new(seed).bytes(need);
-        let gray = Rng::new(seed ^ 1).bytes(256);
         let fill: Vec<Vec<u16>> = (0..3)
             .map(|i| {
                 let mut r = Rng::new(seed ^ (i + 2));
@@ -1000,24 +990,14 @@ proptest! {
                 }
                 *s.cur = handle as c_int;
                 let t = s.t(handle);
-                t.half = half as qboolean;
-                t.smootheddouble = smooth as qboolean;
-                t.samplesPerPixel = spp;
-                t.gray = if gray_null { std::ptr::null_mut() } else { gray.as_ptr() as *mut u8 };
+                t.half = 0;
+                t.smootheddouble = 0;
+                t.samplesPerPixel = 4;
                 s.c().file[at..at + need].copy_from_slice(&book);
-                // with 1 byte per pixel and no gray table the C reads
-                // through NULL; the port leaves the tables alone
-                if gray_null && spp == 1 && s.cin != p.cin {
-                    continue;
-                }
                 (s.decode_book)(s.c().file.as_mut_ptr().add(at), flags);
             }
             for i in 0..3 {
-                if gray_null && spp == 1 {
-                    prop_assert!(p.vq(i) == &fill[i][..], "vq{} changed with a NULL gray", [2, 4, 8][i]);
-                } else {
-                    prop_assert!(p.vq(i) == r.vq(i), "vq{} differs", [2, 4, 8][i]);
-                }
+                prop_assert!(p.vq(i) == r.vq(i), "vq{} differs", [2, 4, 8][i]);
             }
         }
     }
