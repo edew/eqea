@@ -25,7 +25,7 @@
 //! - Sys_Error `vsprintf`s into a 1024-byte buffer; here
 //!   `vsnprintf` truncates at 1023 characters.
 
-use std::ffi::{c_char, c_int, c_uint, c_void};
+use std::ffi::{c_char, c_int, c_void};
 use std::ptr::{addr_of, addr_of_mut, null, null_mut};
 
 use q3shared::variadic::VaList;
@@ -39,10 +39,6 @@ use crate::unix_shared::{Sys_Cwd, Sys_GetCurrentUser, Sys_Milliseconds, Sys_SetD
 /// `FNDELAY` (O_NDELAY, which is O_NONBLOCK on Linux)
 const FNDELAY: c_int = libc::O_NDELAY;
 
-#[no_mangle]
-pub static mut sys_frame_time: c_uint = 0;
-
-#[no_mangle]
 pub static mut stdin_active: c_int = 1;
 
 // =============================================================
@@ -89,7 +85,6 @@ pub extern "C" fn Sys_LowPhysicalMemory() -> c_int {
 pub extern "C" fn Sys_BeginProfiling() {}
 
 /// Restart the input subsystem
-#[no_mangle]
 pub unsafe extern "C" fn Sys_In_Restart_f() {
     IN_Shutdown();
     IN_Init();
@@ -106,8 +101,7 @@ pub unsafe extern "C" fn Sys_In_Restart_f() {
 /// Reads until nothing is left: -1 (EAGAIN, stdin is non-blocking) or 0
 /// (end of file). The C stopped only at -1, so a closed stdin looped for
 /// ever (upstream-patches/platform/01 gives the C reference the same fix).
-#[no_mangle]
-pub unsafe extern "C" fn tty_FlushIn() {
+pub unsafe fn tty_FlushIn() {
     let mut key: c_char = 0;
     while libc::read(0, addr_of_mut!(key) as *mut c_void, 1) > 0 {}
 }
@@ -115,8 +109,7 @@ pub unsafe extern "C" fn tty_FlushIn() {
 /// do a backspace
 /// TTimo NOTE: it seems on some terminals just sending '\b' is not enough
 ///   so for now, in any case we send "\b \b" .. yeah well ..
-#[no_mangle]
-pub unsafe extern "C" fn tty_Back() {
+pub unsafe fn tty_Back() {
     let mut key: c_char;
     key = b'\x08' as c_char;
     libc::write(1, addr_of!(key) as *const c_void, 1);
@@ -137,8 +130,7 @@ fn c_assert(e: bool, what: &str) {
 
 /// clear the display of the line currently edited
 /// bring cursor back to beginning of line
-#[no_mangle]
-pub unsafe extern "C" fn tty_Hide() {
+pub unsafe fn tty_Hide() {
     c_assert(ttycon_on != 0, "ttycon_on");
     if ttycon_hide != 0 {
         ttycon_hide += 1;
@@ -154,8 +146,7 @@ pub unsafe extern "C" fn tty_Hide() {
 
 /// show the current line
 /// FIXME TTimo need to position the cursor if needed??
-#[no_mangle]
-pub unsafe extern "C" fn tty_Show() {
+pub unsafe fn tty_Show() {
     c_assert(ttycon_on != 0, "ttycon_on");
     c_assert(ttycon_hide > 0, "ttycon_hide>0");
     ttycon_hide -= 1;
@@ -167,8 +158,7 @@ pub unsafe extern "C" fn tty_Show() {
 }
 
 /// never exit without calling this, or your terminal will be left in a pretty bad state
-#[no_mangle]
-pub unsafe extern "C" fn Sys_ConsoleInputShutdown() {
+pub unsafe fn Sys_ConsoleInputShutdown() {
     if ttycon_on != 0 {
         Com_Printf(c"Shutdown tty console\n".as_ptr());
         libc::tcsetattr(0, libc::TCSADRAIN, addr_of!(tty_tc));
@@ -190,8 +180,7 @@ unsafe fn hist_asserts() {
     c_assert(hist_current <= hist_count, "hist_current <= hist_count");
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Hist_Add(field: *mut field_t) {
+pub unsafe fn Hist_Add(field: *mut field_t) {
     hist_asserts();
     // make some room
     let mut i = TTY_HISTORY - 1;
@@ -206,8 +195,7 @@ pub unsafe extern "C" fn Hist_Add(field: *mut field_t) {
     hist_current = -1; // re-init
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Hist_Prev() -> *mut field_t {
+pub unsafe fn Hist_Prev() -> *mut field_t {
     hist_asserts();
     let hist_prev = hist_current + 1;
     if hist_prev >= hist_count {
@@ -217,8 +205,7 @@ pub unsafe extern "C" fn Hist_Prev() -> *mut field_t {
     addr_of_mut!(ttyEditLines[hist_current as usize])
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Hist_Next() -> *mut field_t {
+pub unsafe fn Hist_Next() -> *mut field_t {
     hist_asserts();
     if hist_current >= 0 {
         hist_current -= 1;
@@ -234,8 +221,7 @@ pub unsafe extern "C" fn Hist_Next() -> *mut field_t {
 // =============================================================
 
 /// single exit point (regular exit or in case of signal fault)
-#[no_mangle]
-pub unsafe extern "C" fn Sys_Exit(ex: c_int) -> ! {
+pub unsafe fn Sys_Exit(ex: c_int) -> ! {
     Sys_ConsoleInputShutdown();
 
     if !cfg!(debug_assertions) {
@@ -294,8 +280,7 @@ q3shared::variadic!(Sys_Error / 1 => sys_error_v);
 
 
 /// initialize the console input (tty mode if wanted and possible)
-#[no_mangle]
-pub unsafe extern "C" fn Sys_ConsoleInputInit() {
+pub unsafe fn Sys_ConsoleInputInit() {
     let mut tc: libc::termios;
 
     // TTimo
@@ -351,8 +336,7 @@ unsafe fn read_key(key: &mut c_char) -> isize {
     libc::read(0, key as *mut c_char as *mut c_void, 1)
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Sys_ConsoleInput() -> *mut c_char {
+pub unsafe fn Sys_ConsoleInput() -> *mut c_char {
     // we use this when sending back commands
     let text = addr_of_mut!(console_text) as *mut c_char;
     let mut avail: isize;
@@ -666,9 +650,7 @@ pub const MASK_QUED_EVENTS: c_int = MAX_QUED_EVENTS as c_int - 1;
 #[no_mangle]
 pub static mut eventQue: [sysEvent_t; MAX_QUED_EVENTS] = unsafe { std::mem::zeroed() };
 // bk000306: initialize
-#[no_mangle]
 pub static mut eventHead: c_int = 0;
-#[no_mangle]
 pub static mut eventTail: c_int = 0;
 #[no_mangle]
 pub static mut sys_packetReceived: [u8; MAX_MSGLEN as usize] = [0; MAX_MSGLEN as usize];
@@ -791,8 +773,7 @@ pub unsafe extern "C" fn Sys_Print(msg: *const c_char) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Sys_PrintBinVersion(name: *const c_char) {
+pub unsafe fn Sys_PrintBinVersion(name: *const c_char) {
     let date = concat!(env!("Q3_BUILD_DATE"), "\0").as_ptr() as *const c_char;
     let time = concat!(env!("Q3_BUILD_TIME"), "\0").as_ptr() as *const c_char;
     let sep = c"==============================================================".as_ptr();
@@ -806,8 +787,7 @@ pub unsafe extern "C" fn Sys_PrintBinVersion(name: *const c_char) {
     libc::fprintf(stdout, c"%s\n\n".as_ptr(), sep);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Sys_ParseArgs(argc: c_int, argv: *mut *mut c_char) {
+pub unsafe fn Sys_ParseArgs(argc: c_int, argv: *mut *mut c_char) {
     if argc == 2
         && (libc::strcmp(*argv.add(1), c"--version".as_ptr()) == 0 || libc::strcmp(*argv.add(1), c"-v".as_ptr()) == 0)
     {

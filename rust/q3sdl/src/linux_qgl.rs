@@ -218,8 +218,7 @@ pub static mut qglUnlockArraysEXT: Option<unsafe extern "C" fn()> = None;
 
 /// QGL_Shutdown: clears the core pointers (not the extensions', which
 /// QGL_Init clears, as in the C)
-#[no_mangle]
-pub unsafe extern "C" fn QGL_Shutdown() {
+pub unsafe fn QGL_Shutdown() {
     glw_state.OpenGLLib = std::ptr::null_mut();
     clear_all();
 }
@@ -232,8 +231,7 @@ unsafe fn GPA(a: *const c_char) -> *const c_void {
 
 /// QGL_Init: binds the qgl pointers to the Vulkan backend. `dllname` must
 /// be its name (r_glDriver "vulkan"): there is no OpenGL in this build.
-#[no_mangle]
-pub unsafe extern "C" fn QGL_Init(dllname: *const c_char) -> c_int {
+pub unsafe fn QGL_Init(dllname: *const c_char) -> c_int {
     // only the Vulkan backend (rust/q3vk), whose GL functions are in the
     // executable; the device comes later, with the window
     if Q_stricmp(dllname, QVK_DRIVER_NAME.as_ptr()) != 0 {
@@ -259,8 +257,7 @@ static mut isEnabled: c_int = 0; // init
 /// r_logFile: each call with `enable` counts r_logFile down by one frame
 /// while logging; at 0 (or with `enable` 0) logging stops. The first
 /// enable opens fs_basepath/gl.log.
-#[no_mangle]
-pub unsafe extern "C" fn QGL_EnableLogging(mut enable: c_int) {
+pub unsafe fn QGL_EnableLogging(mut enable: c_int) {
     // bk001205 - fixed for new countdown
 
     // return if we're already active

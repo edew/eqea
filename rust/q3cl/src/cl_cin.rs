@@ -206,31 +206,9 @@ pub unsafe fn RllSetupTable() {
     }
 }
 
-/// RllDecodeMonoToMono: decode mono source data into a mono buffer.
-/// `size` = number of bytes of input (= # of shorts of output); returns
-/// the number of samples placed in the output buffer.
-#[no_mangle]
-pub unsafe extern "C" fn RllDecodeMonoToMono(
-    from: *mut u8,
-    to: *mut c_short,
-    size: c_uint,
-    signedOutput: c_char,
-    flag: u16,
-) -> c_long {
-    let mut prev: c_int = if signedOutput != 0 { flag as c_int - 0x8000 } else { flag as c_int };
-
-    for z in 0..size as usize {
-        let v = prev.wrapping_add(cin.sqrTable[*from.add(z) as usize] as c_int) as c_short;
-        *to.add(z) = v;
-        prev = v as c_int;
-    }
-    size as c_long
-}
-
 /// RllDecodeMonoToStereo: decode mono source data into a stereo buffer.
 /// Output is 4 times the number of bytes in the input.
-#[no_mangle]
-pub unsafe extern "C" fn RllDecodeMonoToStereo(
+pub unsafe fn RllDecodeMonoToStereo(
     from: *mut u8,
     to: *mut c_short,
     size: c_uint,
@@ -250,8 +228,7 @@ pub unsafe extern "C" fn RllDecodeMonoToStereo(
 
 /// RllDecodeStereoToStereo: decode stereo source data into a stereo
 /// buffer. `size` = number of bytes of input (= 1/2 # of bytes of output).
-#[no_mangle]
-pub unsafe extern "C" fn RllDecodeStereoToStereo(
+pub unsafe fn RllDecodeStereoToStereo(
     from: *mut u8,
     to: *mut c_short,
     size: c_uint,
@@ -282,35 +259,6 @@ pub unsafe extern "C" fn RllDecodeStereoToStereo(
     }
 
     (size >> 1) as c_long
-}
-
-/// RllDecodeStereoToMono: decode stereo source data into a mono buffer.
-#[no_mangle]
-pub unsafe extern "C" fn RllDecodeStereoToMono(
-    from: *mut u8,
-    to: *mut c_short,
-    size: c_uint,
-    signedOutput: c_char,
-    flag: u16,
-) -> c_long {
-    let mut prevL: c_int;
-    let mut prevR: c_int;
-
-    if signedOutput != 0 {
-        prevL = (flag as c_int & 0xff00) - 0x8000;
-        prevR = ((flag as c_int & 0x00ff) << 8) - 0x8000;
-    } else {
-        prevL = flag as c_int & 0xff00;
-        prevR = (flag as c_int & 0x00ff) << 8;
-    }
-
-    for z in 0..size as usize {
-        prevL = prevL.wrapping_add(cin.sqrTable[*from.add(z * 2) as usize] as c_int);
-        prevR = prevR.wrapping_add(cin.sqrTable[*from.add(z * 2 + 1) as usize] as c_int);
-        *to.add(z) = (prevL.wrapping_add(prevR) / 2) as c_short;
-    }
-
-    size as c_long
 }
 
 // The block copies. `spl` is the line length in bytes; the C steps its
@@ -1063,8 +1011,7 @@ pub unsafe fn RoQShutdown() {
 }
 
 /// SCR_StopCinematic
-#[no_mangle]
-pub unsafe extern "C" fn CIN_StopCinematic(handle: c_int) -> e_status {
+pub unsafe fn CIN_StopCinematic(handle: c_int) -> e_status {
     if handle < 0 || handle >= MAX_VIDEO_HANDLES || cinTable[handle as usize].status == FMV_EOF {
         return FMV_EOF;
     }
@@ -1253,8 +1200,7 @@ pub unsafe extern "C" fn CIN_PlayCinematic(
     -1
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CIN_SetExtents(handle: c_int, x: c_int, y: c_int, w: c_int, h: c_int) {
+pub unsafe fn CIN_SetExtents(handle: c_int, x: c_int, y: c_int, w: c_int, h: c_int) {
     if handle < 0 || handle >= MAX_VIDEO_HANDLES || cinTable[handle as usize].status == FMV_EOF {
         return;
     }
@@ -1266,8 +1212,7 @@ pub unsafe extern "C" fn CIN_SetExtents(handle: c_int, x: c_int, y: c_int, w: c_
     c.dirty = QTRUE as qboolean;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CIN_SetLooping(handle: c_int, loop_: qboolean) {
+pub unsafe fn CIN_SetLooping(handle: c_int, loop_: qboolean) {
     if handle < 0 || handle >= MAX_VIDEO_HANDLES || cinTable[handle as usize].status == FMV_EOF {
         return;
     }
@@ -1286,8 +1231,7 @@ unsafe fn linbuf_u8(off: isize) -> c_int {
 }
 
 /// SCR_DrawCinematic
-#[no_mangle]
-pub unsafe extern "C" fn CIN_DrawCinematic(handle: c_int) {
+pub unsafe fn CIN_DrawCinematic(handle: c_int) {
     if handle < 0 || handle >= MAX_VIDEO_HANDLES || cinTable[handle as usize].status == FMV_EOF {
         return;
     }
@@ -1380,7 +1324,6 @@ pub unsafe extern "C" fn CIN_DrawCinematic(handle: c_int) {
     (*c).dirty = QFALSE as qboolean;
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CL_PlayCinematic_f() {
     let mut bits: c_int = CIN_system;
 
@@ -1421,22 +1364,19 @@ pub unsafe extern "C" fn CL_PlayCinematic_f() {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SCR_DrawCinematic() {
+pub unsafe fn SCR_DrawCinematic() {
     if CL_handle >= 0 && CL_handle < MAX_VIDEO_HANDLES {
         CIN_DrawCinematic(CL_handle);
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SCR_RunCinematic() {
+pub unsafe fn SCR_RunCinematic() {
     if CL_handle >= 0 && CL_handle < MAX_VIDEO_HANDLES {
         CIN_RunCinematic(CL_handle);
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SCR_StopCinematic() {
+pub unsafe fn SCR_StopCinematic() {
     if CL_handle >= 0 && CL_handle < MAX_VIDEO_HANDLES {
         CIN_StopCinematic(CL_handle);
         S_StopAllSounds();

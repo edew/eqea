@@ -56,10 +56,8 @@ extern "C" {
     fn ref_cin_RoQPrepMcomp(xoff: c_long, yoff: c_long);
     fn ref_cin_initRoQ();
 
-    fn ref_RllDecodeMonoToMono(from: *mut u8, to: *mut c_short, size: c_uint, s: c_char, flag: u16) -> c_long;
     fn ref_RllDecodeMonoToStereo(from: *mut u8, to: *mut c_short, size: c_uint, s: c_char, flag: u16) -> c_long;
     fn ref_RllDecodeStereoToStereo(from: *mut u8, to: *mut c_short, size: c_uint, s: c_char, flag: u16) -> c_long;
-    fn ref_RllDecodeStereoToMono(from: *mut u8, to: *mut c_short, size: c_uint, s: c_char, flag: u16) -> c_long;
 
     fn ref_CIN_PlayCinematic(arg: *const c_char, x: c_int, y: c_int, w: c_int, h: c_int, bits: c_int) -> c_int;
     fn ref_CIN_RunCinematic(handle: c_int) -> e_status;
@@ -92,7 +90,7 @@ const QSTATUS: usize = 32768;
 // ---------------------------------------------------------------------------
 // the two sides
 
-type Rll = unsafe extern "C" fn(*mut u8, *mut c_short, c_uint, c_char, u16) -> c_long;
+type Rll = unsafe fn(*mut u8, *mut c_short, c_uint, c_char, u16) -> c_long;
 
 struct Side {
     cin: *mut cinematics_t,
@@ -104,7 +102,7 @@ struct Side {
     cls: *mut clientStatic_t,
     s_rawend: *mut c_int,
 
-    rll: [Rll; 4],
+    rll: [Rll; 2],
     rll_setup: unsafe fn(),
     gen_yuv: unsafe fn(),
     yuv_to_rgb24: unsafe fn(c_long, c_long, c_long) -> c_uint,
@@ -117,16 +115,16 @@ struct Side {
 
     play: unsafe extern "C" fn(*const c_char, c_int, c_int, c_int, c_int, c_int) -> c_int,
     run: unsafe extern "C" fn(c_int) -> e_status,
-    stop: unsafe extern "C" fn(c_int) -> e_status,
-    draw: unsafe extern "C" fn(c_int),
+    stop: unsafe fn(c_int) -> e_status,
+    draw: unsafe fn(c_int),
     upload: unsafe extern "C" fn(c_int),
-    set_extents: unsafe extern "C" fn(c_int, c_int, c_int, c_int, c_int),
-    set_looping: unsafe extern "C" fn(c_int, qboolean),
+    set_extents: unsafe fn(c_int, c_int, c_int, c_int, c_int),
+    set_looping: unsafe fn(c_int, qboolean),
     close_all: unsafe extern "C" fn(),
     play_f: unsafe extern "C" fn(),
-    scr_run: unsafe extern "C" fn(),
-    scr_draw: unsafe extern "C" fn(),
-    scr_stop: unsafe extern "C" fn(),
+    scr_run: unsafe fn(),
+    scr_draw: unsafe fn(),
+    scr_stop: unsafe fn(),
 }
 
 unsafe fn port_side() -> Side {
@@ -150,10 +148,8 @@ unsafe fn port_side() -> Side {
         cls: addr_of_mut!(q3cl::cl_main::cls),
         s_rawend: addr_of_mut!(q3cl::snd_dma::s_rawend),
         rll: [
-            port::RllDecodeMonoToMono,
             port::RllDecodeMonoToStereo,
             port::RllDecodeStereoToStereo,
-            port::RllDecodeStereoToMono,
         ],
         rll_setup: port::RllSetupTable,
         gen_yuv: port::ROQ_GenYUVTables,
@@ -190,10 +186,8 @@ unsafe fn ref_side() -> Side {
         cls: addr_of_mut!(ref_cls),
         s_rawend: addr_of_mut!(ref_s_rawend),
         rll: [
-            ref_RllDecodeMonoToMono,
-            ref_RllDecodeMonoToStereo,
-            ref_RllDecodeStereoToStereo,
-            ref_RllDecodeStereoToMono,
+            |i, o, n, s, f| unsafe { ref_RllDecodeMonoToStereo(i, o, n, s, f) },
+            |i, o, n, s, f| unsafe { ref_RllDecodeStereoToStereo(i, o, n, s, f) },
         ],
         rll_setup: || unsafe { ref_cin_RllSetupTable() },
         gen_yuv: || unsafe { ref_cin_ROQ_GenYUVTables() },
@@ -206,16 +200,16 @@ unsafe fn ref_side() -> Side {
         blit: |s, d| unsafe { ref_cin_blitVQQuad32fs(s, d) },
         play: ref_CIN_PlayCinematic,
         run: ref_CIN_RunCinematic,
-        stop: ref_CIN_StopCinematic,
-        draw: ref_CIN_DrawCinematic,
+        stop: |h| unsafe { ref_CIN_StopCinematic(h) },
+        draw: |h| unsafe { ref_CIN_DrawCinematic(h) },
         upload: ref_CIN_UploadCinematic,
-        set_extents: ref_CIN_SetExtents,
-        set_looping: ref_CIN_SetLooping,
+        set_extents: |h, x, y, w, hh| unsafe { ref_CIN_SetExtents(h, x, y, w, hh) },
+        set_looping: |h, l| unsafe { ref_CIN_SetLooping(h, l) },
         close_all: ref_CIN_CloseAllVideos,
         play_f: ref_CL_PlayCinematic_f,
-        scr_run: ref_SCR_RunCinematic,
-        scr_draw: ref_SCR_DrawCinematic,
-        scr_stop: ref_SCR_StopCinematic,
+        scr_run: || unsafe { ref_SCR_RunCinematic() },
+        scr_draw: || unsafe { ref_SCR_DrawCinematic() },
+        scr_stop: || unsafe { ref_SCR_StopCinematic() },
     }
 }
 
@@ -932,7 +926,8 @@ fn yuv_tables_and_conversions() {
 proptest! {
     #![proptest_config(ProptestConfig { cases: 128, ..ProptestConfig::default() })]
 
-    /// The four RLL decoders, on the sqrTable RllSetupTable makes
+    /// The two RLL decoders RoQ playback uses, on the sqrTable
+    /// RllSetupTable makes
     #[test]
     fn rll_decoders(data in prop::collection::vec(any::<u8>(), 0..300), signed in any::<i8>(), flag in any::<u16>()) {
         let _g = cin_setup();
@@ -943,10 +938,10 @@ proptest! {
                 (s.rll_setup)();
             }
             let n = data.len();
-            for (k, name) in ["MonoToMono", "MonoToStereo", "StereoToStereo", "StereoToMono"].iter().enumerate() {
+            for (k, name) in ["MonoToStereo", "StereoToStereo"].iter().enumerate() {
                 // StereoToStereo reads and writes the size rounded up to
-                // even, StereoToMono reads 2 bytes per output
-                let size = if k == 3 { n / 2 } else { n };
+                // even
+                let size = n;
                 let mut outs = Vec::new();
                 for s in [&p, &r] {
                     let mut input = data.clone();

@@ -119,16 +119,6 @@ proptest! {
         prop_assert_eq!(cs_, rs_);
     }
 
-    #[test]
-    fn base_adr_to_string(a in netadr()) {
-        let _g = lock();
-        unsafe {
-            let c = cstr(cref::ref_NET_BaseAdrToString(a));
-            let r = cstr(un::NET_BaseAdrToString(rs_adr(a)));
-            prop_assert_eq!(c, r);
-        }
-    }
-
     /// numeric only (no resolver): inet_addr's forms, and junk after a digit
     #[test]
     fn string_to_adr(s in "[0-9][0-9.:xXa-fA-F ]{0,24}", a in netadr()) {

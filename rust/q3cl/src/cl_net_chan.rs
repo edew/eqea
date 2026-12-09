@@ -160,8 +160,7 @@ pub unsafe fn CL_Netchan_Decode(msg: *mut msg_t) {
 CL_Netchan_TransmitNextFragment
 =================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_Netchan_TransmitNextFragment(chan: *mut netchan_t) {
+pub unsafe fn CL_Netchan_TransmitNextFragment(chan: *mut netchan_t) {
     Netchan_TransmitNextFragment(chan);
 }
 
@@ -170,15 +169,13 @@ pub unsafe extern "C" fn CL_Netchan_TransmitNextFragment(chan: *mut netchan_t) {
 CL_Netchan_Transmit
 ================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_Netchan_Transmit(chan: *mut netchan_t, msg: *mut msg_t) {
+pub unsafe fn CL_Netchan_Transmit(chan: *mut netchan_t, msg: *mut msg_t) {
     MSG_WriteByte(msg, clc_EOF as c_int);
 
     CL_Netchan_Encode(msg);
     Netchan_Transmit(chan, (*msg).cursize, (*msg).data);
 }
 
-#[no_mangle]
 pub static mut newsize: c_int = 0;
 
 /*
@@ -186,8 +183,7 @@ pub static mut newsize: c_int = 0;
 CL_Netchan_Process
 =================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_Netchan_Process(chan: *mut netchan_t, msg: *mut msg_t) -> c_int {
+pub unsafe fn CL_Netchan_Process(chan: *mut netchan_t, msg: *mut msg_t) -> c_int {
     let ret: c_int;
 
     ret = Netchan_Process(chan, msg);

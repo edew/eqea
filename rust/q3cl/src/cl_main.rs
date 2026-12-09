@@ -85,83 +85,52 @@ extern "C" {
     fn printf(fmt: *const c_char, ...) -> c_int;
 }
 
-#[no_mangle]
 pub static mut cl_nodelta: *mut cvar_t = null_mut();
-#[no_mangle]
 pub static mut cl_debugMove: *mut cvar_t = null_mut();
 
-#[no_mangle]
 pub static mut cl_noprint: *mut cvar_t = null_mut();
-#[no_mangle]
 pub static mut cl_motd: *mut cvar_t = null_mut();
 
-#[no_mangle]
 pub static mut rcon_client_password: *mut cvar_t = null_mut();
-#[no_mangle]
 pub static mut rconAddress: *mut cvar_t = null_mut();
 
-#[no_mangle]
 pub static mut cl_timeout: *mut cvar_t = null_mut();
-#[no_mangle]
 pub static mut cl_maxpackets: *mut cvar_t = null_mut();
-#[no_mangle]
 pub static mut cl_packetdup: *mut cvar_t = null_mut();
-#[no_mangle]
 pub static mut cl_timeNudge: *mut cvar_t = null_mut();
-#[no_mangle]
 pub static mut cl_showTimeDelta: *mut cvar_t = null_mut();
-#[no_mangle]
 pub static mut cl_freezeDemo: *mut cvar_t = null_mut();
 
 #[no_mangle]
 pub static mut cl_shownet: *mut cvar_t = null_mut();
-#[no_mangle]
 pub static mut cl_showSend: *mut cvar_t = null_mut();
-#[no_mangle]
 pub static mut cl_timedemo: *mut cvar_t = null_mut();
 #[no_mangle]
 pub static mut cl_avidemo: *mut cvar_t = null_mut();
-#[no_mangle]
 pub static mut cl_forceavidemo: *mut cvar_t = null_mut();
 
-#[no_mangle]
 pub static mut cl_freelook: *mut cvar_t = null_mut();
-#[no_mangle]
 pub static mut cl_sensitivity: *mut cvar_t = null_mut();
 
-#[no_mangle]
 pub static mut cl_mouseAccel: *mut cvar_t = null_mut();
-#[no_mangle]
 pub static mut cl_showMouseRate: *mut cvar_t = null_mut();
 
-#[no_mangle]
 pub static mut m_pitch: *mut cvar_t = null_mut();
-#[no_mangle]
 pub static mut m_yaw: *mut cvar_t = null_mut();
-#[no_mangle]
 pub static mut m_forward: *mut cvar_t = null_mut();
-#[no_mangle]
 pub static mut m_side: *mut cvar_t = null_mut();
-#[no_mangle]
 pub static mut m_filter: *mut cvar_t = null_mut();
 
-#[no_mangle]
 pub static mut cl_activeAction: *mut cvar_t = null_mut();
 
-#[no_mangle]
 pub static mut cl_motdString: *mut cvar_t = null_mut();
 
 #[no_mangle]
 pub static mut cl_allowDownload: *mut cvar_t = null_mut();
-#[no_mangle]
 pub static mut cl_conXOffset: *mut cvar_t = null_mut();
-#[no_mangle]
 pub static mut cl_inGameVideo: *mut cvar_t = null_mut();
 
-#[no_mangle]
 pub static mut cl_serverStatusResendTime: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut cl_trn: *mut cvar_t = null_mut();
 
 #[no_mangle]
 pub static mut cl: clientActive_t = unsafe { zeroed() };
@@ -169,7 +138,6 @@ pub static mut cl: clientActive_t = unsafe { zeroed() };
 pub static mut clc: clientConnection_t = unsafe { zeroed() };
 #[no_mangle]
 pub static mut cls: clientStatic_t = unsafe { zeroed() };
-#[no_mangle]
 pub static mut cgvm: *mut vm_t = null_mut();
 
 // Structure containing functions exported from refresh DLL
@@ -182,7 +150,6 @@ pub static mut cl_pinglist: [ping_t; MAX_PINGREQUESTS as usize] = unsafe { zeroe
 // serverStatus_t: cl_main.c's own typedef, in types.rs
 #[no_mangle]
 pub static mut cl_serverStatusList: [serverStatus_t; MAX_SERVERSTATUSREQUESTS as usize] = unsafe { zeroed() };
-#[no_mangle]
 pub static mut serverStatusCount: c_int = 0;
 
 /// q_shared.h's `random()`: `((rand() & 0x7fff) / ((float)0x7fff))`
@@ -249,8 +216,7 @@ The given command will be transmitted to the server, and is gauranteed to
 not have future usercmd_t executed before it is executed
 ======================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_AddReliableCommand(cmd: *const c_char) {
+pub unsafe fn CL_AddReliableCommand(cmd: *const c_char) {
     // if we would be losing an old command that hasn't been acknowledged,
     // we must drop the connection
     if clc.reliableSequence.wrapping_sub(clc.reliableAcknowledge) > MAX_RELIABLE_COMMANDS {
@@ -270,8 +236,7 @@ pub unsafe extern "C" fn CL_AddReliableCommand(cmd: *const c_char) {
 CL_ChangeReliableCommand
 ======================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_ChangeReliableCommand() {
+pub unsafe fn CL_ChangeReliableCommand() {
     // r is unused, but its rand() call is the C's
     let _r = c_ftoi(clc.reliableSequence as f32 - (random() * 5.0));
     let index = (clc.reliableSequence & (MAX_RELIABLE_COMMANDS - 1)) as usize;
@@ -298,8 +263,7 @@ CL_WriteDemoMessage
 Dumps the current net message, prefixed by the length
 ====================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_WriteDemoMessage(msg: *mut msg_t, headerBytes: c_int) {
+pub unsafe fn CL_WriteDemoMessage(msg: *mut msg_t, headerBytes: c_int) {
     // write the packet sequence
     let mut len = clc.serverMessageSequence;
     let mut swlen = LittleLong(len);
@@ -319,7 +283,6 @@ CL_StopRecording_f
 stop recording a demo
 ====================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_StopRecord_f() {
     if clc.demorecording == 0 {
         Com_Printf(c!("Not recording a demo.\n"));
@@ -342,8 +305,7 @@ pub unsafe extern "C" fn CL_StopRecord_f() {
 CL_DemoFilename
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_DemoFilename(mut number: c_int, fileName: *mut c_char) {
+pub unsafe fn CL_DemoFilename(mut number: c_int, fileName: *mut c_char) {
     if !(0..=9999).contains(&number) {
         Com_sprintf(fileName, MAX_OSPATH, c!("demo9999.tga"));
         return;
@@ -524,8 +486,7 @@ CLIENT SIDE DEMO PLAYBACK
 CL_DemoCompleted
 =================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_DemoCompleted() {
+pub unsafe fn CL_DemoCompleted() {
     if !cl_timedemo.is_null() && cv(cl_timedemo).integer != 0 {
         let time = Sys_Milliseconds().wrapping_sub(clc.timeDemoStart);
         if time > 0 {
@@ -547,8 +508,7 @@ pub unsafe extern "C" fn CL_DemoCompleted() {
 CL_ReadDemoMessage
 =================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_ReadDemoMessage() {
+pub unsafe fn CL_ReadDemoMessage() {
     let mut buf: msg_t = zeroed();
     let mut bufData = [0u8; MAX_MSGLEN as usize];
     let mut s: c_int = 0;
@@ -636,7 +596,6 @@ demo <demoname>
 
 ====================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_PlayDemo_f() {
     let mut name = [0 as c_char; MAX_OSPATH as usize];
     let mut retry = [0 as c_char; MAX_OSPATH as usize];
@@ -716,8 +675,7 @@ CL_StartDemoLoop
 Closing the main menu will restart the demo loop
 ====================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_StartDemoLoop() {
+pub unsafe fn CL_StartDemoLoop() {
     // start the demo loop again
     Cbuf_AddText(c!("d1\n"));
     cls.keyCatchers = 0;
@@ -731,8 +689,7 @@ Called when a demo or cinematic finishes
 If the "nextdemo" cvar is set, that command will be issued
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_NextDemo() {
+pub unsafe fn CL_NextDemo() {
     let mut v = [0 as c_char; MAX_STRING_CHARS as usize];
 
     Q_strncpyz(
@@ -856,8 +813,7 @@ CL_ClearState
 Called before parsing a gamestate
 =====================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_ClearState() {
+pub unsafe fn CL_ClearState() {
     //	S_StopAllSounds();
 
     Com_Memset(addr_of_mut!(cl) as *mut c_void, 0, size_of::<clientActive_t>());
@@ -965,8 +921,7 @@ CL_RequestMotd
 
 ===================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_RequestMotd() {
+pub unsafe fn CL_RequestMotd() {
     let mut info = [0 as c_char; MAX_INFO_STRING as usize];
 
     if cv(cl_motd).integer == 0 {
@@ -1048,8 +1003,7 @@ If no response is received from the authorize server after two tries, the client
 in anyway.
 ===================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_RequestAuthorization() {
+pub unsafe fn CL_RequestAuthorization() {
     let mut nums = [0 as c_char; 64];
 
     if cls.authorizeServer.port == 0 {
@@ -1118,7 +1072,6 @@ CONSOLE COMMANDS
 CL_ForwardToServer_f
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_ForwardToServer_f() {
     if cls.state != CA_ACTIVE || clc.demoplaying != 0 {
         Com_Printf(c!("Not connected to a server.\n"));
@@ -1138,7 +1091,6 @@ CL_Setenv_f
 Mostly for controlling voodoo environment variables
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_Setenv_f() {
     let argc = Cmd_Argc();
 
@@ -1174,7 +1126,6 @@ pub unsafe extern "C" fn CL_Setenv_f() {
 CL_Disconnect_f
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_Disconnect_f() {
     SCR_StopCinematic();
     Cvar_Set(c!("ui_singlePlayerActive"), c!("0"));
@@ -1189,7 +1140,6 @@ CL_Reconnect_f
 
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_Reconnect_f() {
     if strlen(cls.servername.as_ptr()) == 0 || strcmp(cls.servername.as_ptr(), c!("localhost")) == 0 {
         Com_Printf(c!("Can't reconnect to localhost.\n"));
@@ -1205,7 +1155,6 @@ CL_Connect_f
 
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_Connect_f() {
     if Cmd_Argc() != 2 {
         Com_Printf(c!("usage: connect [server]\n"));
@@ -1282,7 +1231,6 @@ CL_Rcon_f
   an unconnected command.
 =====================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_Rcon_f() {
     let mut message = [0 as c_char; 1024];
     // uninitialised in the C when rconAddress doesn't resolve
@@ -1329,8 +1277,7 @@ pub unsafe extern "C" fn CL_Rcon_f() {
 CL_SendPureChecksums
 =================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_SendPureChecksums() {
+pub unsafe fn CL_SendPureChecksums() {
     let mut cMsg = [0 as c_char; MAX_INFO_VALUE as usize];
     let size = size_of::<[c_char; MAX_INFO_VALUE as usize]>() as c_int;
 
@@ -1353,8 +1300,7 @@ pub unsafe extern "C" fn CL_SendPureChecksums() {
 CL_ResetPureClientAtServer
 =================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_ResetPureClientAtServer() {
+pub unsafe fn CL_ResetPureClientAtServer() {
     CL_AddReliableCommand(va(c!("vdr")));
 }
 
@@ -1368,7 +1314,6 @@ we also have to reload the UI and CGame because the renderer
 doesn't know what graphics to reload
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_Vid_Restart_f() {
     // don't let them loop during the restart
     S_StopAllSounds();
@@ -1426,7 +1371,6 @@ The cgame and game must also be forced to restart because
 handles will be invalid
 =================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_Snd_Restart_f() {
     S_Shutdown();
     S_Init();
@@ -1439,7 +1383,6 @@ pub unsafe extern "C" fn CL_Snd_Restart_f() {
 CL_PK3List_f
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_OpenedPK3List_f() {
     Com_Printf(c!("Opened PK3 Names: %s\n"), FS_LoadedPakNames());
 }
@@ -1449,7 +1392,6 @@ pub unsafe extern "C" fn CL_OpenedPK3List_f() {
 CL_PureList_f
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_ReferencedPK3List_f() {
     Com_Printf(c!("Referenced PK3 Names: %s\n"), FS_ReferencedPakNames());
 }
@@ -1459,7 +1401,6 @@ pub unsafe extern "C" fn CL_ReferencedPK3List_f() {
 CL_Configstrings_f
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_Configstrings_f() {
     if cls.state != CA_ACTIVE {
         Com_Printf(c!("Not connected to a server.\n"));
@@ -1480,7 +1421,6 @@ pub unsafe extern "C" fn CL_Configstrings_f() {
 CL_Clientinfo_f
 ==============
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_Clientinfo_f() {
     Com_Printf(c!("--------- Client Information ---------\n"));
     Com_Printf(c!("state: %i\n"), cls.state as c_int);
@@ -1499,8 +1439,7 @@ CL_DownloadsComplete
 Called when all downloading has been completed
 =================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_DownloadsComplete() {
+pub unsafe fn CL_DownloadsComplete() {
     // if we downloaded files we need to restart the file system
     if clc.downloadRestart != 0 {
         clc.downloadRestart = qfalse;
@@ -1556,8 +1495,7 @@ Requests a file to download from the server.  Stores it in the current
 game directory.
 =================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_BeginDownload(localName: *const c_char, remoteName: *const c_char) {
+pub unsafe fn CL_BeginDownload(localName: *const c_char, remoteName: *const c_char) {
     Com_DPrintf(
         c!("***** CL_BeginDownload *****\nLocalname: %s\nRemotename: %s\n****************************\n"),
         localName,
@@ -1591,8 +1529,7 @@ CL_NextDownload
 A download completed or failed
 =================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_NextDownload() {
+pub unsafe fn CL_NextDownload() {
     // We are looking to start a download here
     if clc.downloadList[0] != 0 {
         let mut s = clc.downloadList.as_mut_ptr();
@@ -1643,8 +1580,7 @@ After receiving a valid game state, we valid the cgame and local zip files here
 and determine if we need to download them
 =================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_InitDownloads() {
+pub unsafe fn CL_InitDownloads() {
     let mut missingfiles = [0 as c_char; 1024];
 
     if cv(cl_allowDownload).integer == 0 {
@@ -1679,8 +1615,7 @@ CL_CheckForResend
 Resend a connect message if the last one has timed out
 =================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_CheckForResend() {
+pub unsafe fn CL_CheckForResend() {
     let mut info = [0 as c_char; MAX_INFO_STRING as usize];
     let mut data = [0 as c_char; MAX_INFO_STRING as usize];
 
@@ -1762,8 +1697,7 @@ to the server, the server will send out of band disconnect packets
 to the client so it doesn't have to wait for the full timeout period.
 ===================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_DisconnectPacket(from: netadr_t) {
+pub unsafe fn CL_DisconnectPacket(from: netadr_t) {
     if cls.state < CA_AUTHORIZING {
         return;
     }
@@ -1791,8 +1725,7 @@ CL_MotdPacket
 
 ===================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_MotdPacket(from: netadr_t) {
+pub unsafe fn CL_MotdPacket(from: netadr_t) {
     // if not from our server, ignore it
     if NET_CompareAdr(from, cls.updateServer) == 0 {
         return;
@@ -1821,8 +1754,7 @@ pub unsafe extern "C" fn CL_MotdPacket(from: netadr_t) {
 CL_InitServerInfo
 ===================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_InitServerInfo(server: *mut serverInfo_t, address: *mut serverAddress_t) {
+pub unsafe fn CL_InitServerInfo(server: *mut serverInfo_t, address: *mut serverAddress_t) {
     (*server).adr.type_ = NA_IP;
     (*server).adr.ip[0] = (*address).ip[0];
     (*server).adr.ip[1] = (*address).ip[1];
@@ -1848,8 +1780,7 @@ const MAX_SERVERSPERPACKET: usize = 256;
 CL_ServersResponsePacket
 ===================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_ServersResponsePacket(_from: netadr_t, msg: *mut msg_t) {
+pub unsafe fn CL_ServersResponsePacket(_from: netadr_t, msg: *mut msg_t) {
     let mut addresses = [serverAddress_t::default(); MAX_SERVERSPERPACKET];
     let total: c_int;
 
@@ -2008,8 +1939,7 @@ CL_ConnectionlessPacket
 Responses to broadcasts, etc
 =================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_ConnectionlessPacket(from: netadr_t, msg: *mut msg_t) {
+pub unsafe fn CL_ConnectionlessPacket(from: netadr_t, msg: *mut msg_t) {
     MSG_BeginReadingOOB(msg);
     MSG_ReadLong(msg); // skip the -1
 
@@ -2187,8 +2117,7 @@ CL_CheckTimeout
 
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_CheckTimeout() {
+pub unsafe fn CL_CheckTimeout() {
     //
     // check timeout
     //
@@ -2216,8 +2145,7 @@ CL_CheckUserinfo
 
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_CheckUserinfo() {
+pub unsafe fn CL_CheckUserinfo() {
     // don't add reliable commands when not yet connected
     if cls.state < CA_CHALLENGING {
         return;
@@ -2348,8 +2276,7 @@ unsafe extern "C" fn cl_ref_printf_v(print_level: c_int, fmt: *const c_char, arg
 CL_ShutdownRef
 ============
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_ShutdownRef() {
+pub unsafe fn CL_ShutdownRef() {
     let Some(shutdown) = re.Shutdown else {
         return;
     };
@@ -2362,8 +2289,7 @@ pub unsafe extern "C" fn CL_ShutdownRef() {
 CL_InitRenderer
 ============
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_InitRenderer() {
+pub unsafe fn CL_InitRenderer() {
     // this sets up the renderer and calls R_Init
     (re.BeginRegistration.unwrap())(&mut cls.glconfig);
 
@@ -2419,12 +2345,10 @@ pub unsafe extern "C" fn CL_StartHunkUsers() {
 CL_RefMalloc
 ============
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_RefMalloc(size: c_int) -> *mut c_void {
     Z_TagMalloc(size, TAG_RENDERER as c_int)
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CL_ScaledMilliseconds() -> c_int {
     c_ftoi(Sys_Milliseconds() as f32 * cv(com_timescale).value)
 }
@@ -2434,8 +2358,7 @@ pub unsafe extern "C" fn CL_ScaledMilliseconds() -> c_int {
 CL_InitRef
 ============
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_InitRef() {
+pub unsafe fn CL_InitRef() {
     let mut ri: refimport_t = zeroed();
 
     Com_Printf(c!("----- Initializing Renderer ----\n"));
@@ -2497,7 +2420,6 @@ pub unsafe extern "C" fn CL_InitRef() {
 
 //===========================================================================================
 
-#[no_mangle]
 pub unsafe extern "C" fn CL_SetModel_f() {
     let mut name = [0 as c_char; 256];
 
@@ -2752,8 +2674,7 @@ pub unsafe fn CL_SetServerInfoByAddress(from: netadr_t, info: *const c_char, pin
 CL_ServerInfoPacket
 ===================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_ServerInfoPacket(from: netadr_t, msg: *mut msg_t) {
+pub unsafe fn CL_ServerInfoPacket(from: netadr_t, msg: *mut msg_t) {
     // one byte more than the C's, for its strncat (see the module doc)
     let mut info = [0 as c_char; MAX_INFO_STRING as usize + 1];
 
@@ -2861,8 +2782,7 @@ pub unsafe extern "C" fn CL_ServerInfoPacket(from: netadr_t, msg: *mut msg_t) {
 CL_GetServerStatus
 ===================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_GetServerStatus(from: netadr_t) -> *mut serverStatus_t {
+pub unsafe fn CL_GetServerStatus(from: netadr_t) -> *mut serverStatus_t {
     for i in 0..MAX_SERVERSTATUSREQUESTS as usize {
         if NET_CompareAdr(from, cl_serverStatusList[i].address) != 0 {
             return &mut cl_serverStatusList[i];
@@ -2893,8 +2813,7 @@ pub unsafe extern "C" fn CL_GetServerStatus(from: netadr_t) -> *mut serverStatus
 CL_ServerStatus
 ===================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_ServerStatus(
+pub unsafe fn CL_ServerStatus(
     serverAddress: *mut c_char,
     serverStatusString: *mut c_char,
     maxLen: c_int,
@@ -2959,8 +2878,7 @@ pub unsafe extern "C" fn CL_ServerStatus(
 CL_ServerStatusResponse
 ===================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_ServerStatusResponse(from: netadr_t, msg: *mut msg_t) {
+pub unsafe fn CL_ServerStatusResponse(from: netadr_t, msg: *mut msg_t) {
     let mut info = [0 as c_char; MAX_INFO_STRING as usize];
     let mut score: c_int;
     let mut ping: c_int;
@@ -3064,7 +2982,6 @@ pub unsafe extern "C" fn CL_ServerStatusResponse(from: netadr_t, msg: *mut msg_t
 CL_LocalServers_f
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_LocalServers_f() {
     Com_Printf(c!("Scanning for servers on the local network...\n"));
 
@@ -3107,7 +3024,6 @@ pub unsafe extern "C" fn CL_LocalServers_f() {
 CL_GlobalServers_f
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_GlobalServers_f() {
     // uninitialised in the C where the master's name doesn't resolve
     let mut to: netadr_t = zeroed();
@@ -3167,8 +3083,7 @@ pub unsafe extern "C" fn CL_GlobalServers_f() {
 CL_GetPing
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_GetPing(n: c_int, buf: *mut c_char, buflen: c_int, pingtime: *mut c_int) {
+pub unsafe fn CL_GetPing(n: c_int, buf: *mut c_char, buflen: c_int, pingtime: *mut c_int) {
     // n is the UI's, unchecked in the C (see the module doc)
     if !(0..MAX_PINGREQUESTS).contains(&n) || cl_pinglist[n as usize].adr.port == 0 {
         // empty slot
@@ -3205,8 +3120,7 @@ pub unsafe extern "C" fn CL_GetPing(n: c_int, buf: *mut c_char, buflen: c_int, p
 CL_UpdateServerInfo
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_UpdateServerInfo(n: c_int) {
+pub unsafe fn CL_UpdateServerInfo(n: c_int) {
     // n unchecked in the C (see the module doc)
     if !(0..MAX_PINGREQUESTS).contains(&n) || cl_pinglist[n as usize].adr.port == 0 {
         return;
@@ -3221,8 +3135,7 @@ pub unsafe extern "C" fn CL_UpdateServerInfo(n: c_int) {
 CL_GetPingInfo
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_GetPingInfo(n: c_int, buf: *mut c_char, buflen: c_int) {
+pub unsafe fn CL_GetPingInfo(n: c_int, buf: *mut c_char, buflen: c_int) {
     // n unchecked in the C (see the module doc)
     if !(0..MAX_PINGREQUESTS).contains(&n) || cl_pinglist[n as usize].adr.port == 0 {
         // empty slot
@@ -3240,8 +3153,7 @@ pub unsafe extern "C" fn CL_GetPingInfo(n: c_int, buf: *mut c_char, buflen: c_in
 CL_ClearPing
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_ClearPing(n: c_int) {
+pub unsafe fn CL_ClearPing(n: c_int) {
     if n < 0 || n >= MAX_PINGREQUESTS {
         return;
     }
@@ -3254,8 +3166,7 @@ pub unsafe extern "C" fn CL_ClearPing(n: c_int) {
 CL_GetPingQueueCount
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_GetPingQueueCount() -> c_int {
+pub unsafe fn CL_GetPingQueueCount() -> c_int {
     let mut count = 0;
 
     for p in cl_pinglist.iter() {
@@ -3272,8 +3183,7 @@ pub unsafe extern "C" fn CL_GetPingQueueCount() -> c_int {
 CL_GetFreePing
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_GetFreePing() -> *mut ping_t {
+pub unsafe fn CL_GetFreePing() -> *mut ping_t {
     for i in 0..MAX_PINGREQUESTS as usize {
         let pingptr = &mut cl_pinglist[i];
         // find free ping slot
@@ -3314,7 +3224,6 @@ pub unsafe extern "C" fn CL_GetFreePing() -> *mut ping_t {
 CL_Ping_f
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_Ping_f() {
     let mut to: netadr_t = zeroed();
 
@@ -3347,8 +3256,7 @@ pub unsafe extern "C" fn CL_Ping_f() {
 CL_UpdateVisiblePings_f
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_UpdateVisiblePings_f(source: c_int) -> c_int {
+pub unsafe fn CL_UpdateVisiblePings_f(source: c_int) -> c_int {
     let mut buff = [0 as c_char; MAX_STRING_CHARS as usize];
     let mut pingTime: c_int = 0;
     let mut status = QFALSE;
@@ -3474,7 +3382,6 @@ pub unsafe extern "C" fn CL_UpdateVisiblePings_f(source: c_int) -> c_int {
 CL_ServerStatus_f
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_ServerStatus_f() {
     let mut to: netadr_t = zeroed();
     let server: *mut c_char;
@@ -3509,7 +3416,6 @@ pub unsafe extern "C" fn CL_ServerStatus_f() {
 CL_ShowIP_f
 ==================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_ShowIP_f() {
     Sys_ShowIP();
 }

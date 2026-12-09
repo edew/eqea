@@ -38,7 +38,7 @@ use std::ffi::{c_char, c_int, c_uint, c_void};
 use std::mem::size_of;
 
 use crate::shared::*;
-use crate::snd_mem::{SND_free, SND_malloc, SND_setup, S_DisplayFreeMemory, S_LoadSound};
+use crate::snd_mem::{SND_free, SND_setup, S_DisplayFreeMemory, S_LoadSound};
 use crate::snd_mix::S_PaintChannels;
 
 pub static mut s_backgroundFile: fileHandle_t = 0;
@@ -63,7 +63,6 @@ const ZERO_CHANNEL: channel_t = unsafe { std::mem::zeroed() };
 pub static mut s_channels: [channel_t; MAX_CHANNELS as usize] = [ZERO_CHANNEL; MAX_CHANNELS as usize];
 #[no_mangle]
 pub static mut loop_channels: [channel_t; MAX_CHANNELS as usize] = [ZERO_CHANNEL; MAX_CHANNELS as usize];
-#[no_mangle]
 pub static mut numLoopChannels: c_int = 0;
 
 pub static mut s_soundStarted: c_int = 0;
@@ -78,10 +77,8 @@ pub static mut listener_origin: vec3_t = [0.0; 3];
 pub static mut listener_axis: [vec3_t; 3] = [[0.0; 3]; 3];
 
 /// sample PAIRS
-#[no_mangle]
 pub static mut s_soundtime: c_int = 0;
 /// sample PAIRS
-#[no_mangle]
 pub static mut s_paintedtime: c_int = 0;
 
 // MAX_SFX may be larger than MAX_SOUNDS because
@@ -90,36 +87,25 @@ pub const MAX_SFX: usize = 4096;
 const ZERO_SFX: sfx_t = unsafe { std::mem::zeroed() };
 #[no_mangle]
 pub static mut s_knownSfx: [sfx_t; MAX_SFX] = [ZERO_SFX; MAX_SFX];
-#[no_mangle]
 pub static mut s_numSfx: c_int = 0;
 
 pub const LOOP_HASH: usize = 128;
 pub static mut sfxHash: [*mut sfx_t; LOOP_HASH] = [null_mut(); LOOP_HASH];
 
-#[no_mangle]
 pub static mut s_volume: *mut cvar_t = null_mut();
-#[no_mangle]
 pub static mut s_testsound: *mut cvar_t = null_mut();
-#[no_mangle]
 pub static mut s_khz: *mut cvar_t = null_mut();
-#[no_mangle]
 pub static mut s_show: *mut cvar_t = null_mut();
-#[no_mangle]
 pub static mut s_mixahead: *mut cvar_t = null_mut();
-#[no_mangle]
 pub static mut s_mixPreStep: *mut cvar_t = null_mut();
-#[no_mangle]
 pub static mut s_musicVolume: *mut cvar_t = null_mut();
-#[no_mangle]
 pub static mut s_separation: *mut cvar_t = null_mut();
-#[no_mangle]
 pub static mut s_doppler: *mut cvar_t = null_mut();
 
 const ZERO_LOOP: loopSound_t = unsafe { std::mem::zeroed() };
 pub static mut loopSounds: [loopSound_t; MAX_GENTITIES as usize] = [ZERO_LOOP; MAX_GENTITIES as usize];
 pub static mut freelist: *mut channel_t = null_mut();
 
-#[no_mangle]
 pub static mut s_rawend: c_int = 0;
 #[no_mangle]
 pub static mut s_rawsamples: [portable_samplepair_t; MAX_RAW_SAMPLES as usize] =
@@ -139,7 +125,6 @@ unsafe fn loop_sound(entityNum: c_int) -> Option<&'static mut loopSound_t> {
 // User-setable variables
 // ====================================================================
 
-#[no_mangle]
 pub unsafe extern "C" fn S_SoundInfo_f() {
     Com_Printf(c!("----- Sound Info -----\n"));
     if s_soundStarted == 0 {
@@ -164,8 +149,7 @@ pub unsafe extern "C" fn S_SoundInfo_f() {
     Com_Printf(c!("----------------------\n"));
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn S_Init() {
+pub unsafe fn S_Init() {
     Com_Printf(c!("\n------- sound initialization -------\n"));
 
     s_volume = Cvar_Get(c!("s_volume"), c!("0.8"), CVAR_ARCHIVE as c_int);
@@ -211,15 +195,13 @@ pub unsafe extern "C" fn S_Init() {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn S_ChannelFree(v: *mut channel_t) {
+pub unsafe fn S_ChannelFree(v: *mut channel_t) {
     (*v).thesfx = null_mut();
     *(v as *mut *mut channel_t) = freelist;
     freelist = v;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn S_ChannelMalloc() -> *mut channel_t {
+pub unsafe fn S_ChannelMalloc() -> *mut channel_t {
     if freelist.is_null() {
         return null_mut();
     }
@@ -229,8 +211,7 @@ pub unsafe extern "C" fn S_ChannelMalloc() -> *mut channel_t {
     v
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn S_ChannelSetup() {
+pub unsafe fn S_ChannelSetup() {
     // clear all the sounds so they don't
     Com_Memset(addr_of_mut!(s_channels) as *mut c_void, 0, size_of::<[channel_t; MAX_CHANNELS as usize]>());
 
@@ -253,8 +234,7 @@ pub unsafe extern "C" fn S_ChannelSetup() {
 // Shutdown sound engine
 // =======================================================================
 
-#[no_mangle]
-pub unsafe extern "C" fn S_Shutdown() {
+pub unsafe fn S_Shutdown() {
     if s_soundStarted == 0 {
         return;
     }
@@ -343,27 +323,14 @@ pub unsafe fn S_FindName(name: *const c_char) -> *mut sfx_t {
     sfx
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn S_DefaultSound(sfx: *mut sfx_t) {
-    (*sfx).soundLength = 512;
-    (*sfx).soundData = SND_malloc();
-    (*(*sfx).soundData).next = null_mut();
-
-    for i in 0..(*sfx).soundLength {
-        (*(*sfx).soundData).sndChunk[i as usize] = i as i16;
-    }
-}
-
 /// Disables sounds until the next S_BeginRegistration. This is called when
 /// the hunk is cleared and the sounds are no longer valid.
-#[no_mangle]
-pub unsafe extern "C" fn S_DisableSounds() {
+pub unsafe fn S_DisableSounds() {
     S_StopAllSounds();
     s_soundMuted = 1;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn S_BeginRegistration() {
+pub unsafe fn S_BeginRegistration() {
     s_soundMuted = 0; // we can play again
 
     if s_numSfx == 0 {
@@ -378,8 +345,7 @@ pub unsafe extern "C" fn S_BeginRegistration() {
 }
 
 /// Creates a default buzz sound if the file can't be loaded
-#[no_mangle]
-pub unsafe extern "C" fn S_RegisterSound(name: *const c_char, _compressed: c_int) -> sfxHandle_t {
+pub unsafe fn S_RegisterSound(name: *const c_char, _compressed: c_int) -> sfxHandle_t {
     // the C sets `compressed = qfalse` here and never reads it again
     if s_soundStarted == 0 {
         return 0;
@@ -412,8 +378,7 @@ pub unsafe extern "C" fn S_RegisterSound(name: *const c_char, _compressed: c_int
     sfx.offset_from(addr_of!(s_knownSfx) as *const sfx_t) as sfxHandle_t
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn S_memoryLoad(sfx: *mut sfx_t) {
+pub unsafe fn S_memoryLoad(sfx: *mut sfx_t) {
     // load the sound file
     if S_LoadSound(sfx) == 0 {
         //		Com_Printf( S_COLOR_YELLOW "WARNING: couldn't load sound: %s\n", sfx->soundName );
@@ -425,8 +390,7 @@ pub unsafe extern "C" fn S_memoryLoad(sfx: *mut sfx_t) {
 //=============================================================================
 
 /// Used for spatializing s_channels
-#[no_mangle]
-pub unsafe extern "C" fn S_SpatializeOrigin(
+pub unsafe fn S_SpatializeOrigin(
     origin: *mut f32,
     master_vol: c_int,
     left_vol: *mut c_int,
@@ -496,8 +460,7 @@ pub unsafe extern "C" fn S_SpatializeOrigin(
 /// Validates the parms and ques the sound up. if pos is NULL, the sound
 /// will be dynamically sourced from the entity. Entchannel 0 will never
 /// override a playing sound
-#[no_mangle]
-pub unsafe extern "C" fn S_StartSound(origin: *mut f32, entityNum: c_int, entchannel: c_int, sfxHandle: sfxHandle_t) {
+pub unsafe fn S_StartSound(origin: *mut f32, entityNum: c_int, entchannel: c_int, sfxHandle: sfxHandle_t) {
     let mut ch: *mut channel_t;
     let mut oldest: c_int;
     let mut chosen: c_int;
@@ -619,8 +582,7 @@ pub unsafe extern "C" fn S_StartSound(origin: *mut f32, entityNum: c_int, entcha
     (*ch).doppler = qfalse;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn S_StartLocalSound(sfxHandle: sfxHandle_t, channelNum: c_int) {
+pub unsafe fn S_StartLocalSound(sfxHandle: sfxHandle_t, channelNum: c_int) {
     if s_soundStarted == 0 || s_soundMuted != 0 {
         return;
     }
@@ -667,7 +629,6 @@ pub unsafe extern "C" fn S_ClearSoundBuffer() {
     SNDDMA_Submit();
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn S_StopAllSounds() {
     if s_soundStarted == 0 {
         return;
@@ -687,8 +648,7 @@ continuous looping sounds are added each frame
 ==============================================================
 */
 
-#[no_mangle]
-pub unsafe extern "C" fn S_StopLoopingSound(entityNum: c_int) {
+pub unsafe fn S_StopLoopingSound(entityNum: c_int) {
     // the C writes outside loopSounds here (see the module doc)
     let Some(l) = loop_sound(entityNum) else { return };
     l.active = qfalse;
@@ -696,8 +656,7 @@ pub unsafe extern "C" fn S_StopLoopingSound(entityNum: c_int) {
     l.kill = qfalse;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn S_ClearLoopingSounds(killall: c_int) {
+pub unsafe fn S_ClearLoopingSounds(killall: c_int) {
     for i in 0..MAX_GENTITIES as usize {
         if killall != 0
             || loopSounds[i].kill == qtrue
@@ -712,8 +671,7 @@ pub unsafe extern "C" fn S_ClearLoopingSounds(killall: c_int) {
 
 /// Called during entity generation for a frame. Include velocity in case I
 /// get around to doing doppler...
-#[no_mangle]
-pub unsafe extern "C" fn S_AddLoopingSound(
+pub unsafe fn S_AddLoopingSound(
     entityNum: c_int,
     origin: *const f32,
     velocity: *const f32,
@@ -775,8 +733,7 @@ pub unsafe extern "C" fn S_AddLoopingSound(
 
 /// Called during entity generation for a frame. Include velocity in case I
 /// get around to doing doppler...
-#[no_mangle]
-pub unsafe extern "C" fn S_AddRealLoopingSound(
+pub unsafe fn S_AddRealLoopingSound(
     entityNum: c_int,
     origin: *const f32,
     velocity: *const f32,
@@ -814,8 +771,7 @@ pub static mut loopFrame: c_int = 0;
 
 /// Spatialize all of the looping sounds. All sounds are on the same cycle,
 /// so any duplicates can just sum up the channel multipliers.
-#[no_mangle]
-pub unsafe extern "C" fn S_AddLoopSounds() {
+pub unsafe fn S_AddLoopSounds() {
     let mut left_total: c_int = 0;
     let mut right_total: c_int = 0;
     let mut left: c_int = 0;
@@ -894,8 +850,7 @@ pub unsafe extern "C" fn S_AddLoopSounds() {
 /// If raw data has been loaded in little endien binary form, this must be
 /// done. If raw data was calculated, as with ADPCM, this should not be
 /// called.
-#[no_mangle]
-pub unsafe extern "C" fn S_ByteSwapRawSamples(mut samples: c_int, width: c_int, s_channels_: c_int, data: *const u8) {
+pub unsafe fn S_ByteSwapRawSamples(mut samples: c_int, width: c_int, s_channels_: c_int, data: *const u8) {
     if width != 2 {
         return;
     }
@@ -912,14 +867,8 @@ pub unsafe extern "C" fn S_ByteSwapRawSamples(mut samples: c_int, width: c_int, 
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn S_GetRawSamplePointer() -> *mut portable_samplepair_t {
-    addr_of_mut!(s_rawsamples) as *mut portable_samplepair_t
-}
-
 /// Music streaming
-#[no_mangle]
-pub unsafe extern "C" fn S_RawSamples(
+pub unsafe fn S_RawSamples(
     samples: c_int,
     rate: c_int,
     width: c_int,
@@ -1025,8 +974,7 @@ pub unsafe extern "C" fn S_RawSamples(
 //=============================================================================
 
 /// let the sound system know where an entity currently is
-#[no_mangle]
-pub unsafe extern "C" fn S_UpdateEntityPosition(entityNum: c_int, origin: *const f32) {
+pub unsafe fn S_UpdateEntityPosition(entityNum: c_int, origin: *const f32) {
     if entityNum < 0 || entityNum > MAX_GENTITIES {
         Com_Error(ERR_DROP as c_int, c!("S_UpdateEntityPosition: bad entitynum %i"), entityNum);
     }
@@ -1037,8 +985,7 @@ pub unsafe extern "C" fn S_UpdateEntityPosition(entityNum: c_int, origin: *const
 
 /// Change the volumes of all the playing sounds for changes in their
 /// positions
-#[no_mangle]
-pub unsafe extern "C" fn S_Respatialize(entityNum: c_int, head: *const f32, axis: *mut vec3_t, _inwater: c_int) {
+pub unsafe fn S_Respatialize(entityNum: c_int, head: *const f32, axis: *mut vec3_t, _inwater: c_int) {
     let mut origin: vec3_t = [0.0; 3];
 
     if s_soundStarted == 0 || s_soundMuted != 0 {
@@ -1080,8 +1027,7 @@ pub unsafe extern "C" fn S_Respatialize(entityNum: c_int, head: *const f32, axis
 }
 
 /// Returns qtrue if any new sounds were started since the last mix
-#[no_mangle]
-pub unsafe extern "C" fn S_ScanChannelStarts() -> c_int {
+pub unsafe fn S_ScanChannelStarts() -> c_int {
     let mut newSamples: c_int = 0;
     let mut ch = addr_of_mut!(s_channels) as *mut channel_t;
 
@@ -1110,8 +1056,7 @@ pub unsafe extern "C" fn S_ScanChannelStarts() -> c_int {
 }
 
 /// Called once each time through the main loop
-#[no_mangle]
-pub unsafe extern "C" fn S_Update() {
+pub unsafe fn S_Update() {
     if s_soundStarted == 0 || s_soundMuted != 0 {
         Com_DPrintf(c!("not started or muted\n"));
         return;
@@ -1149,8 +1094,7 @@ pub unsafe extern "C" fn S_Update() {
 pub static mut buffers: c_int = 0;
 pub static mut oldsamplepos: c_int = 0;
 
-#[no_mangle]
-pub unsafe extern "C" fn S_GetSoundtime() {
+pub unsafe fn S_GetSoundtime() {
     let fullsamples: c_int = dma.samples / dma.channels;
 
     // it is possible to miscount buffers if it has wrapped twice between
@@ -1180,8 +1124,7 @@ pub unsafe extern "C" fn S_GetSoundtime() {
 pub static mut lastTime: f32 = 0.0;
 pub static mut ot: c_int = -1;
 
-#[no_mangle]
-pub unsafe extern "C" fn S_Update_() {
+pub unsafe fn S_Update_() {
     let mut endtime: c_uint;
     let mut ma: f32;
     let op: f32;
@@ -1248,7 +1191,6 @@ console functions
 ===============================================================================
 */
 
-#[no_mangle]
 pub unsafe extern "C" fn S_Play_f() {
     let mut name = [0 as c_char; 256];
 
@@ -1267,7 +1209,6 @@ pub unsafe extern "C" fn S_Play_f() {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn S_Music_f() {
     let c = Cmd_Argc();
 
@@ -1281,7 +1222,6 @@ pub unsafe extern "C" fn S_Music_f() {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn S_SoundList_f() {
     let types: [*const c_char; 4] = [c!("16bit"), c!("adpcm"), c!("daub4"), c!("mulaw")];
     let mem: [*const c_char; 2] = [c!("paged out"), c!("resident ")];
@@ -1311,23 +1251,20 @@ background music functions
 ===============================================================================
 */
 
-#[no_mangle]
-pub unsafe extern "C" fn FGetLittleLong(f: fileHandle_t) -> c_int {
+pub unsafe fn FGetLittleLong(f: fileHandle_t) -> c_int {
     let mut v: c_int = 0;
     FS_Read(addr_of_mut!(v) as *mut c_void, size_of::<c_int>() as c_int, f);
     LittleLong(v)
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn FGetLittleShort(f: fileHandle_t) -> c_int {
+pub unsafe fn FGetLittleShort(f: fileHandle_t) -> c_int {
     let mut v: i16 = 0;
     FS_Read(addr_of_mut!(v) as *mut c_void, size_of::<i16>() as c_int, f);
     LittleShort(v) as c_int
 }
 
 /// returns the length of the data in the chunk, or 0 if not found
-#[no_mangle]
-pub unsafe extern "C" fn S_FindWavChunk(f: fileHandle_t, chunk: *mut c_char) -> c_int {
+pub unsafe fn S_FindWavChunk(f: fileHandle_t, chunk: *mut c_char) -> c_int {
     let mut name = [0 as c_char; 5];
 
     name[4] = 0;
@@ -1349,8 +1286,7 @@ pub unsafe extern "C" fn S_FindWavChunk(f: fileHandle_t, chunk: *mut c_char) -> 
     len
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn S_StopBackgroundTrack() {
+pub unsafe fn S_StopBackgroundTrack() {
     if s_backgroundFile == 0 {
         return;
     }
@@ -1360,8 +1296,7 @@ pub unsafe extern "C" fn S_StopBackgroundTrack() {
     s_rawend = 0;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn S_StartBackgroundTrack(mut intro: *const c_char, mut loop_: *const c_char) {
+pub unsafe fn S_StartBackgroundTrack(mut intro: *const c_char, mut loop_: *const c_char) {
     let mut dump = [0 as c_char; 16];
     let mut name = [0 as c_char; MAX_QPATH as usize];
 
@@ -1451,8 +1386,7 @@ pub unsafe extern "C" fn S_StartBackgroundTrack(mut intro: *const c_char, mut lo
 
 pub static mut musicVolume: f32 = 0.5;
 
-#[no_mangle]
-pub unsafe extern "C" fn S_UpdateBackgroundTrack() {
+pub unsafe fn S_UpdateBackgroundTrack() {
     let mut bufferSamples: c_int;
     let mut fileSamples: c_int;
     let mut raw = [0u8; 30000]; // just enough to fit in a mac stack frame
@@ -1537,8 +1471,7 @@ pub unsafe extern "C" fn S_UpdateBackgroundTrack() {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn S_FreeOldestSound() {
+pub unsafe fn S_FreeOldestSound() {
     let mut oldest = Com_Milliseconds();
     let mut used: usize = 0;
 

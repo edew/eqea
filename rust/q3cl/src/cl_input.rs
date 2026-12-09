@@ -32,9 +32,7 @@ use crate::cl_scrn::SCR_DebugGraph;
 use crate::cl_ui::uivm;
 use crate::shared::*;
 
-#[no_mangle]
 pub static mut frame_msec: u32 = 0;
-#[no_mangle]
 pub static mut old_com_frameTime: c_int = 0;
 
 /*
@@ -59,43 +57,28 @@ at the same time.
 
 const ZERO_KBUTTON: kbutton_t = kbutton_t { down: [0; 2], downtime: 0, msec: 0, active: 0, wasPressed: 0 };
 
-#[no_mangle]
 pub static mut in_left: kbutton_t = ZERO_KBUTTON;
-#[no_mangle]
 pub static mut in_right: kbutton_t = ZERO_KBUTTON;
-#[no_mangle]
 pub static mut in_forward: kbutton_t = ZERO_KBUTTON;
-#[no_mangle]
 pub static mut in_back: kbutton_t = ZERO_KBUTTON;
-#[no_mangle]
 pub static mut in_lookup: kbutton_t = ZERO_KBUTTON;
-#[no_mangle]
 pub static mut in_lookdown: kbutton_t = ZERO_KBUTTON;
-#[no_mangle]
 pub static mut in_moveleft: kbutton_t = ZERO_KBUTTON;
-#[no_mangle]
 pub static mut in_moveright: kbutton_t = ZERO_KBUTTON;
-#[no_mangle]
 pub static mut in_strafe: kbutton_t = ZERO_KBUTTON;
-#[no_mangle]
 pub static mut in_speed: kbutton_t = ZERO_KBUTTON;
-#[no_mangle]
 pub static mut in_up: kbutton_t = ZERO_KBUTTON;
-#[no_mangle]
 pub static mut in_down: kbutton_t = ZERO_KBUTTON;
 
 #[no_mangle]
 pub static mut in_buttons: [kbutton_t; 16] = [ZERO_KBUTTON; 16];
 
-#[no_mangle]
 pub static mut in_mlooking: qboolean = 0;
 
-#[no_mangle]
 pub unsafe extern "C" fn IN_MLookDown() {
     in_mlooking = 1;
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn IN_MLookUp() {
     in_mlooking = 0;
     if cv(cl_freelook).integer == 0 {
@@ -103,8 +86,7 @@ pub unsafe extern "C" fn IN_MLookUp() {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn IN_KeyDown(b: *mut kbutton_t) {
+pub unsafe fn IN_KeyDown(b: *mut kbutton_t) {
     let k: c_int;
     let mut c: *mut c_char;
 
@@ -140,8 +122,7 @@ pub unsafe extern "C" fn IN_KeyDown(b: *mut kbutton_t) {
     (*b).wasPressed = 1;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn IN_KeyUp(b: *mut kbutton_t) {
+pub unsafe fn IN_KeyUp(b: *mut kbutton_t) {
     let k: c_int;
     let mut c: *mut c_char;
     let uptime: u32;
@@ -189,8 +170,7 @@ CL_KeyState
 Returns the fraction of the frame that the key was down
 ===============
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_KeyState(key: *mut kbutton_t) -> f32 {
+pub unsafe fn CL_KeyState(key: *mut kbutton_t) -> f32 {
     let mut val: f32;
     let mut msec: c_int;
 
@@ -268,29 +248,17 @@ button_commands! {
     IN_ButtonDown IN_ButtonUp => in_buttons[1];
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn IN_CenterView() {
     cl.viewangles[PITCH as usize] = -(cl.snap.ps.delta_angles[PITCH as usize] as f64 * (360.0 / 65536.0)) as f32;
 }
 
 //==========================================================================
 
-#[no_mangle]
-pub static mut cl_upspeed: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut cl_forwardspeed: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut cl_sidespeed: *mut cvar_t = null_mut();
-
-#[no_mangle]
 pub static mut cl_yawspeed: *mut cvar_t = null_mut();
-#[no_mangle]
 pub static mut cl_pitchspeed: *mut cvar_t = null_mut();
 
-#[no_mangle]
 pub static mut cl_run: *mut cvar_t = null_mut();
 
-#[no_mangle]
 pub static mut cl_anglespeedkey: *mut cvar_t = null_mut();
 
 /*
@@ -300,8 +268,7 @@ CL_AdjustAngles
 Moves the local angle positions
 ================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_AdjustAngles() {
+pub unsafe fn CL_AdjustAngles() {
     let speed: f32;
 
     if in_speed.active != 0 {
@@ -341,8 +308,7 @@ CL_KeyMove
 Sets the usercmd_t based on key states
 ================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_KeyMove(cmd: *mut usercmd_t) {
+pub unsafe fn CL_KeyMove(cmd: *mut usercmd_t) {
     let movespeed: c_int;
     let mut forward: c_int;
     let mut side: c_int;
@@ -421,8 +387,7 @@ pub unsafe extern "C" fn CL_JoystickEvent(axis: c_int, value: c_int, _time: c_in
 CL_JoystickMove
 =================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_JoystickMove(cmd: *mut usercmd_t) {
+pub unsafe fn CL_JoystickMove(cmd: *mut usercmd_t) {
     let _movespeed: c_int;
     let anglespeed: f32;
 
@@ -462,8 +427,7 @@ pub unsafe extern "C" fn CL_JoystickMove(cmd: *mut usercmd_t) {
 CL_MouseMove
 =================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_MouseMove(cmd: *mut usercmd_t) {
+pub unsafe fn CL_MouseMove(cmd: *mut usercmd_t) {
     let mut mx: f32;
     let mut my: f32;
     let mut accelSensitivity: f32;
@@ -517,8 +481,7 @@ pub unsafe extern "C" fn CL_MouseMove(cmd: *mut usercmd_t) {
 CL_CmdButtons
 ==============
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_CmdButtons(cmd: *mut usercmd_t) {
+pub unsafe fn CL_CmdButtons(cmd: *mut usercmd_t) {
     //
     // figure button bits
     // send a button bit even if the key was pressed and released in
@@ -547,8 +510,7 @@ pub unsafe extern "C" fn CL_CmdButtons(cmd: *mut usercmd_t) {
 CL_FinishMove
 ==============
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_FinishMove(cmd: *mut usercmd_t) {
+pub unsafe fn CL_FinishMove(cmd: *mut usercmd_t) {
     // copy the state that the cgame is currently sending
     (*cmd).weapon = cl.cgameUserCmdValue as u8;
 
@@ -567,8 +529,7 @@ pub unsafe extern "C" fn CL_FinishMove(cmd: *mut usercmd_t) {
 CL_CreateCmd
 =================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_CreateCmd() -> usercmd_t {
+pub unsafe fn CL_CreateCmd() -> usercmd_t {
     let mut cmd: usercmd_t = std::mem::zeroed();
     let mut oldAngles: vec3_t = [0.0; 3];
 
@@ -622,8 +583,7 @@ CL_CreateNewCommands
 Create a new usercmd_t structure for this frame
 =================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_CreateNewCommands() {
+pub unsafe fn CL_CreateNewCommands() {
     let cmdNum: c_int;
 
     // no need to create usercmds until we have a gamestate
@@ -657,8 +617,7 @@ delivered in the next packet, but saving a header and
 getting more delta compression will reduce total bandwidth.
 =================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_ReadyToSendPacket() -> c_int {
+pub unsafe fn CL_ReadyToSendPacket() -> c_int {
     let oldPacketNum: c_int;
     let delta: c_int;
 
@@ -729,8 +688,7 @@ During normal gameplay, a client packet will contain something like:
 
 ===================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_WritePacket() {
+pub unsafe fn CL_WritePacket() {
     let mut buf: msg_t = std::mem::zeroed();
     let mut data = [0u8; MAX_MSGLEN as usize];
     let mut i: c_int;
@@ -862,8 +820,7 @@ CL_SendCmd
 Called every frame to builds and sends a command packet to the server.
 =================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_SendCmd() {
+pub unsafe fn CL_SendCmd() {
     // don't send any message if not connected
     if cls.state < CA_CONNECTED {
         return;
@@ -893,8 +850,7 @@ pub unsafe extern "C" fn CL_SendCmd() {
 CL_InitInput
 ============
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_InitInput() {
+pub unsafe fn CL_InitInput() {
     Cmd_AddCommand(c!("centerview"), Some(IN_CenterView));
 
     Cmd_AddCommand(c!("+moveup"), Some(IN_UpDown));

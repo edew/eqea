@@ -32,14 +32,12 @@ pub static mut homePath: [c_char; MAX_OSPATH] = [0; MAX_OSPATH];
    timeval:tv_sec is an int:
    assuming this wraps every 0x7fffffff - ~68 years since the Epoch (1970) - we're safe till 2038
    using unsigned long data type to work right with Sys_XTimeToSysTime */
-#[no_mangle]
 pub static mut sys_timeBase: c_ulong = 0;
 /* current time in ms, using sys_timeBase as origin
    NOTE: sys_timeBase*1000 + curtime -> ms since the Epoch
      0x7fffffff ms - ~24 days
    although timeval:tv_usec is an int, I'm not sure wether it is actually used as an unsigned int
      (which would affect the wrap period) */
-#[no_mangle]
 pub static mut curtime: c_int = 0;
 
 #[no_mangle]
@@ -85,8 +83,7 @@ pub const MAX_FOUND_FILES: c_int = 0x1000;
 const S_IFDIR: libc::mode_t = libc::S_IFDIR;
 
 /// bk001129 - new in 1.26
-#[no_mangle]
-pub unsafe extern "C" fn Sys_ListFilteredFiles(
+pub unsafe fn Sys_ListFilteredFiles(
     basedir: *const c_char,
     subdirs: *mut c_char,
     filter: *mut c_char,

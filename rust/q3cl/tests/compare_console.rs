@@ -41,8 +41,8 @@ use q3cl::cl_keys::{
 use q3cl::cl_main::{cl as p_cl, cl_conXOffset as p_cl_conXOffset, clc as p_clc, cls as p_cls};
 use q3cl::cl_scrn::{
     cl_graphheight as p_cl_graphheight, current as p_graph_current, values as p_graph_values, SCR_AdjustFrom640,
-    SCR_DebugGraph, SCR_DrawBigString, SCR_DrawBigStringColor, SCR_DrawDebugGraph, SCR_DrawNamedPic, SCR_DrawPic,
-    SCR_DrawSmallChar, SCR_DrawSmallStringExt, SCR_DrawStringExt, SCR_FillRect, SCR_GetBigStringWidth, SCR_Init,
+    SCR_DebugGraph, SCR_DrawBigString, SCR_DrawDebugGraph, SCR_DrawNamedPic, SCR_DrawPic,
+    SCR_DrawSmallChar, SCR_DrawSmallStringExt, SCR_DrawStringExt, SCR_FillRect, SCR_Init,
     SCR_UpdateScreen,
 };
 use q3ref_client::qcommon::cmd::cmd_text;
@@ -109,11 +109,9 @@ extern "C" {
     fn ref_SCR_DrawStringExt(x: c_int, y: c_int, size: f32, s: *const c_char, setColor: *mut f32, forceColor: c_int);
     fn ref_SCR_DrawSmallStringExt(x: c_int, y: c_int, s: *const c_char, setColor: *mut f32, forceColor: c_int);
     fn ref_SCR_DrawBigString(x: c_int, y: c_int, s: *const c_char, alpha: f32);
-    fn ref_SCR_DrawBigStringColor(x: c_int, y: c_int, s: *const c_char, color: *mut f32);
     fn ref_SCR_FillRect(x: f32, y: f32, w: f32, h: f32, color: *const f32);
     fn ref_SCR_DrawPic(x: f32, y: f32, w: f32, h: f32, hShader: qhandle_t);
     fn ref_SCR_DrawNamedPic(x: f32, y: f32, w: f32, h: f32, name: *const c_char);
-    fn ref_SCR_GetBigStringWidth(s: *const c_char) -> c_int;
     fn ref_SCR_DebugGraph(value: f32, color: c_int);
     fn ref_SCR_DrawDebugGraph();
     fn ref_SCR_Init();
@@ -1283,7 +1281,6 @@ proptest! {
                 SCR_DrawSmallStringExt(x, y, s, ca.as_mut_ptr(), force as c_int);
                 SCR_DrawStringExt(x, y, size, s, ca.as_mut_ptr(), force as c_int);
                 SCR_DrawBigString(x, y, s, color[3]);
-                SCR_DrawBigStringColor(x, y, s, ca.as_mut_ptr());
                 SCR_DrawSmallChar(x, y, ch);
                 SCR_FillRect(rect[0], rect[1], rect[2], rect[3], color.as_ptr());
                 SCR_DrawPic(rect[0], rect[1], rect[2], rect[3], shader);
@@ -1293,14 +1290,12 @@ proptest! {
                 ref_SCR_DrawSmallStringExt(x, y, s, cb.as_mut_ptr(), force as c_int);
                 ref_SCR_DrawStringExt(x, y, size, s, cb.as_mut_ptr(), force as c_int);
                 ref_SCR_DrawBigString(x, y, s, color[3]);
-                ref_SCR_DrawBigStringColor(x, y, s, cb.as_mut_ptr());
                 ref_SCR_DrawSmallChar(x, y, ch);
                 ref_SCR_FillRect(rect[0], rect[1], rect[2], rect[3], color.as_ptr());
                 ref_SCR_DrawPic(rect[0], rect[1], rect[2], rect[3], shader);
                 ref_SCR_DrawNamedPic(rect[0], rect[1], rect[2], rect[3], n.as_ptr());
             });
             same_out("drawing", &p, &r);
-            prop_assert_eq!(SCR_GetBigStringWidth(s), ref_SCR_GetBigStringWidth(s));
         }
     }
 

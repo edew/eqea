@@ -85,9 +85,6 @@ extern "C" {
     static mut ref_in_down: kbutton_t;
     static mut ref_in_buttons: [kbutton_t; 16];
     static mut ref_in_mlooking: qboolean;
-    static mut ref_cl_upspeed: *mut cvar_t;
-    static mut ref_cl_forwardspeed: *mut cvar_t;
-    static mut ref_cl_sidespeed: *mut cvar_t;
     static mut ref_cl_yawspeed: *mut cvar_t;
     static mut ref_cl_pitchspeed: *mut cvar_t;
     static mut ref_cl_run: *mut cvar_t;
@@ -172,9 +169,6 @@ fn setup() -> MutexGuard<'static, ()> {
             )*};
         }
         bind! {
-            "cl_upspeed" "200" => pin::cl_upspeed, ref_cl_upspeed;
-            "cl_forwardspeed" "200" => pin::cl_forwardspeed, ref_cl_forwardspeed;
-            "cl_sidespeed" "200" => pin::cl_sidespeed, ref_cl_sidespeed;
             "cl_yawspeed" "140" => pin::cl_yawspeed, ref_cl_yawspeed;
             "cl_pitchspeed" "140" => pin::cl_pitchspeed, ref_cl_pitchspeed;
             "cl_run" "1" => pin::cl_run, ref_cl_run;

@@ -131,7 +131,6 @@ extern "C" {
     // ---- unix_net.c ----
     pub fn ref_NetadrToSockadr(a: *mut NetAdr, s: *mut c_void);
     pub fn ref_SockadrToNetadr(s: *mut c_void, a: *mut NetAdr);
-    pub fn ref_NET_BaseAdrToString(a: NetAdr) -> *mut c_char;
     pub fn ref_Sys_StringToSockaddr(s: *const c_char, sadr: *mut c_void) -> c_int;
     pub fn ref_Sys_StringToAdr(s: *const c_char, a: *mut NetAdr) -> c_int;
     pub fn ref_Sys_GetPacket(net_from: *mut NetAdr, net_message: *mut c_void) -> c_int;

@@ -38,15 +38,13 @@ pub static mut freelist: *mut sndBuffer = null_mut();
 pub static mut inUse: c_int = 0;
 pub static mut totalInUse: c_int = 0;
 
-#[no_mangle]
-pub unsafe extern "C" fn SND_free(v: *mut sndBuffer) {
+pub unsafe fn SND_free(v: *mut sndBuffer) {
     *(v as *mut *mut sndBuffer) = freelist;
     freelist = v;
     inUse = inUse.wrapping_add(size_of::<sndBuffer>() as c_int);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SND_malloc() -> *mut sndBuffer {
+pub unsafe fn SND_malloc() -> *mut sndBuffer {
     while freelist.is_null() {
         S_FreeOldestSound();
     }
@@ -60,8 +58,7 @@ pub unsafe extern "C" fn SND_malloc() -> *mut sndBuffer {
     v
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SND_setup() {
+pub unsafe fn SND_setup() {
     let cv = Cvar_Get(c!("com_soundMegs"), DEF_COMSOUNDMEGS, (CVAR_LATCH | CVAR_ARCHIVE) as c_int);
 
     let scs: c_int = (*cv).integer.wrapping_mul(1536);
@@ -277,8 +274,7 @@ pub unsafe fn ResampleSfx(sfx: *mut sfx_t, inrate: c_int, inwidth: c_int, data: 
 
 /// The filename may be different than sfx->name in the case of a forced
 /// fallback of a player specific sound
-#[no_mangle]
-pub unsafe extern "C" fn S_LoadSound(sfx: *mut sfx_t) -> c_int {
+pub unsafe fn S_LoadSound(sfx: *mut sfx_t) -> c_int {
     let mut data: *mut u8 = null_mut();
 
     // player specific sounds are never directly loaded
@@ -321,7 +317,6 @@ pub unsafe extern "C" fn S_LoadSound(sfx: *mut sfx_t) -> c_int {
     QTRUE
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn S_DisplayFreeMemory() {
+pub unsafe fn S_DisplayFreeMemory() {
     Com_Printf(c!("%d bytes free sound buffer memory, %d total used\n"), inUse, totalInUse);
 }

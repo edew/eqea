@@ -31,7 +31,6 @@ use crate::cl_main::{cgvm, cl, cl_conXOffset, cl_noprint, cls, re, CL_StartDemoL
 use crate::cl_scrn::{SCR_AdjustFrom640, SCR_DrawBigString, SCR_DrawPic, SCR_DrawSmallChar, SCR_FillRect};
 use crate::shared::*;
 
-#[no_mangle]
 pub static mut g_console_field_width: c_int = 78;
 
 pub const NUM_CON_TIMES: c_int = 4;
@@ -41,15 +40,10 @@ pub const CON_TEXTSIZE: c_int = 32768;
 #[no_mangle]
 pub static mut con: console_t = unsafe { std::mem::zeroed() };
 
-#[no_mangle]
 pub static mut con_conspeed: *mut cvar_t = null_mut();
-#[no_mangle]
 pub static mut con_notifytime: *mut cvar_t = null_mut();
 
 pub const DEFAULT_CONSOLE_WIDTH: c_int = 78;
-
-#[no_mangle]
-pub static mut console_color: vec4_t = [1.0, 1.0, 1.0, 1.0];
 
 /// q_shared.h's ColorIndex
 #[inline]
@@ -71,7 +65,6 @@ unsafe fn color_table(i: c_int) -> *const f32 {
 Con_ToggleConsole_f
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Con_ToggleConsole_f() {
     // closing a full screen console restarts the demo loop
     if cls.state == CA_DISCONNECTED && cls.keyCatchers == KEYCATCH_CONSOLE {
@@ -91,7 +84,6 @@ pub unsafe extern "C" fn Con_ToggleConsole_f() {
 Con_MessageMode_f
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Con_MessageMode_f() {
     chat_playerNum = -1;
     chat_team = QFALSE as qboolean;
@@ -106,7 +98,6 @@ pub unsafe extern "C" fn Con_MessageMode_f() {
 Con_MessageMode2_f
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Con_MessageMode2_f() {
     chat_playerNum = -1;
     chat_team = QTRUE as qboolean;
@@ -120,7 +111,6 @@ pub unsafe extern "C" fn Con_MessageMode2_f() {
 Con_MessageMode3_f
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Con_MessageMode3_f() {
     chat_playerNum = VM_Call(cgvm, CG_CROSSHAIR_PLAYER as c_int) as c_int;
     if chat_playerNum < 0 || chat_playerNum >= MAX_CLIENTS {
@@ -138,7 +128,6 @@ pub unsafe extern "C" fn Con_MessageMode3_f() {
 Con_MessageMode4_f
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Con_MessageMode4_f() {
     chat_playerNum = VM_Call(cgvm, CG_LAST_ATTACKER as c_int) as c_int;
     if chat_playerNum < 0 || chat_playerNum >= MAX_CLIENTS {
@@ -156,7 +145,6 @@ pub unsafe extern "C" fn Con_MessageMode4_f() {
 Con_Clear_f
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Con_Clear_f() {
     let mut i: c_int = 0;
 
@@ -175,7 +163,6 @@ Con_Dump_f
 Save the console contents out to a file
 ================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Con_Dump_f() {
     let mut l: c_int;
     let mut x: c_int;
@@ -251,8 +238,7 @@ pub unsafe extern "C" fn Con_Dump_f() {
 Con_ClearNotify
 ================
 */
-#[no_mangle]
-pub unsafe extern "C" fn Con_ClearNotify() {
+pub unsafe fn Con_ClearNotify() {
     let mut i: c_int = 0;
 
     while i < NUM_CON_TIMES {
@@ -268,8 +254,7 @@ Con_CheckResize
 If the line width has changed, reformat the buffer.
 ================
 */
-#[no_mangle]
-pub unsafe extern "C" fn Con_CheckResize() {
+pub unsafe fn Con_CheckResize() {
     let mut i: c_int;
     let mut j: c_int;
     let mut width: c_int;
@@ -351,8 +336,7 @@ pub unsafe extern "C" fn Con_CheckResize() {
 Con_Init
 ================
 */
-#[no_mangle]
-pub unsafe extern "C" fn Con_Init() {
+pub unsafe fn Con_Init() {
     let mut i: c_int;
 
     con_notifytime = Cvar_Get(c!("con_notifytime"), c!("3"), 0);
@@ -381,8 +365,7 @@ pub unsafe extern "C" fn Con_Init() {
 Con_Linefeed
 ===============
 */
-#[no_mangle]
-pub unsafe extern "C" fn Con_Linefeed(skipnotify: c_int) {
+pub unsafe fn Con_Linefeed(skipnotify: c_int) {
     let mut i: c_int;
 
     // mark time for transparent overlay
@@ -526,8 +509,7 @@ Con_DrawInput
 Draw the editline after a ] prompt
 ================
 */
-#[no_mangle]
-pub unsafe extern "C" fn Con_DrawInput() {
+pub unsafe fn Con_DrawInput() {
     let y: c_int;
 
     if cls.state != CA_DISCONNECTED && (cls.keyCatchers & KEYCATCH_CONSOLE) == 0 {
@@ -556,8 +538,7 @@ Con_DrawNotify
 Draws the last few lines of output transparently over the game top
 ================
 */
-#[no_mangle]
-pub unsafe extern "C" fn Con_DrawNotify() {
+pub unsafe fn Con_DrawNotify() {
     let mut x: c_int;
     let mut v: c_int;
     let mut text: *const c_short;
@@ -651,8 +632,7 @@ Con_DrawSolidConsole
 Draws the console with the solid background
 ================
 */
-#[no_mangle]
-pub unsafe extern "C" fn Con_DrawSolidConsole(frac: f32) {
+pub unsafe fn Con_DrawSolidConsole(frac: f32) {
     let mut i: c_int;
     let mut x: c_int;
     let mut y: c_int;
@@ -776,8 +756,7 @@ pub unsafe extern "C" fn Con_DrawSolidConsole(frac: f32) {
 Con_DrawConsole
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn Con_DrawConsole() {
+pub unsafe fn Con_DrawConsole() {
     // check for console width changes from a vid mode change
     Con_CheckResize();
 
@@ -808,8 +787,7 @@ Con_RunConsole
 Scroll it up or down
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn Con_RunConsole() {
+pub unsafe fn Con_RunConsole() {
     // decide on the destination height of the console
     if (cls.keyCatchers & KEYCATCH_CONSOLE) != 0 {
         con.finalFrac = 0.5; // half screen
@@ -833,37 +811,32 @@ pub unsafe extern "C" fn Con_RunConsole() {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Con_PageUp() {
+pub unsafe fn Con_PageUp() {
     con.display = con.display.wrapping_sub(2);
     if con.current.wrapping_sub(con.display) >= con.totallines {
         con.display = con.current.wrapping_sub(con.totallines).wrapping_add(1);
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Con_PageDown() {
+pub unsafe fn Con_PageDown() {
     con.display = con.display.wrapping_add(2);
     if con.display > con.current {
         con.display = con.current;
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Con_Top() {
+pub unsafe fn Con_Top() {
     con.display = con.totallines;
     if con.current.wrapping_sub(con.display) >= con.totallines {
         con.display = con.current.wrapping_sub(con.totallines).wrapping_add(1);
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Con_Bottom() {
+pub unsafe fn Con_Bottom() {
     con.display = con.current;
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Con_Close() {
+pub unsafe fn Con_Close() {
     if cv(com_cl_running).integer == 0 {
         return;
     }

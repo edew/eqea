@@ -32,18 +32,12 @@ use crate::shared::*;
 use crate::snd_dma::S_StopAllSounds;
 
 /// ready to draw
-#[no_mangle]
 pub static mut scr_initialized: qboolean = 0;
 
-#[no_mangle]
 pub static mut cl_timegraph: *mut cvar_t = null_mut();
-#[no_mangle]
 pub static mut cl_debuggraph: *mut cvar_t = null_mut();
-#[no_mangle]
 pub static mut cl_graphheight: *mut cvar_t = null_mut();
-#[no_mangle]
 pub static mut cl_graphscale: *mut cvar_t = null_mut();
-#[no_mangle]
 pub static mut cl_graphshift: *mut cvar_t = null_mut();
 
 /// `g_color_table[i]` as the C's `float *`
@@ -65,8 +59,7 @@ SCR_DrawNamedPic
 Coordinates are 640*480 virtual values
 =================
 */
-#[no_mangle]
-pub unsafe extern "C" fn SCR_DrawNamedPic(
+pub unsafe fn SCR_DrawNamedPic(
     mut x: f32,
     mut y: f32,
     mut width: f32,
@@ -89,8 +82,7 @@ SCR_AdjustFrom640
 Adjusted for resolution and screen aspect ratio
 ================
 */
-#[no_mangle]
-pub unsafe extern "C" fn SCR_AdjustFrom640(x: *mut f32, y: *mut f32, w: *mut f32, h: *mut f32) {
+pub unsafe fn SCR_AdjustFrom640(x: *mut f32, y: *mut f32, w: *mut f32, h: *mut f32) {
     let xscale: f32;
     let yscale: f32;
 
@@ -120,8 +112,7 @@ SCR_FillRect
 Coordinates are 640*480 virtual values
 =================
 */
-#[no_mangle]
-pub unsafe extern "C" fn SCR_FillRect(mut x: f32, mut y: f32, mut width: f32, mut height: f32, color: *const f32) {
+pub unsafe fn SCR_FillRect(mut x: f32, mut y: f32, mut width: f32, mut height: f32, color: *const f32) {
     (re.SetColor.unwrap())(color);
 
     SCR_AdjustFrom640(&mut x, &mut y, &mut width, &mut height);
@@ -137,8 +128,7 @@ SCR_DrawPic
 Coordinates are 640*480 virtual values
 =================
 */
-#[no_mangle]
-pub unsafe extern "C" fn SCR_DrawPic(mut x: f32, mut y: f32, mut width: f32, mut height: f32, hShader: qhandle_t) {
+pub unsafe fn SCR_DrawPic(mut x: f32, mut y: f32, mut width: f32, mut height: f32, hShader: qhandle_t) {
     SCR_AdjustFrom640(&mut x, &mut y, &mut width, &mut height);
     (re.DrawStretchPic.unwrap())(x, y, width, height, 0.0, 0.0, 1.0, 1.0, hShader);
 }
@@ -187,8 +177,7 @@ pub unsafe fn SCR_DrawChar(x: c_int, y: c_int, mut size: f32, mut ch: c_int) {
 ** SCR_DrawSmallChar
 ** small chars are drawn at native screen resolution
 */
-#[no_mangle]
-pub unsafe extern "C" fn SCR_DrawSmallChar(x: c_int, y: c_int, mut ch: c_int) {
+pub unsafe fn SCR_DrawSmallChar(x: c_int, y: c_int, mut ch: c_int) {
     let row: c_int;
     let col: c_int;
     let frow: f32;
@@ -235,8 +224,7 @@ to a fixed color.
 Coordinates are at 640 by 480 virtual resolution
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn SCR_DrawStringExt(
+pub unsafe fn SCR_DrawStringExt(
     x: c_int,
     y: c_int,
     size: f32,
@@ -291,8 +279,7 @@ pub unsafe extern "C" fn SCR_DrawStringExt(
     (re.SetColor.unwrap())(null());
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SCR_DrawBigString(x: c_int, y: c_int, s: *const c_char, alpha: f32) {
+pub unsafe fn SCR_DrawBigString(x: c_int, y: c_int, s: *const c_char, alpha: f32) {
     let mut color: [f32; 4] = [0.0; 4];
 
     color[2] = 1.0;
@@ -300,11 +287,6 @@ pub unsafe extern "C" fn SCR_DrawBigString(x: c_int, y: c_int, s: *const c_char,
     color[0] = color[1];
     color[3] = alpha;
     SCR_DrawStringExt(x, y, BIGCHAR_WIDTH as f32, s, color.as_mut_ptr(), QFALSE);
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn SCR_DrawBigStringColor(x: c_int, y: c_int, s: *const c_char, color: *mut f32) {
-    SCR_DrawStringExt(x, y, BIGCHAR_WIDTH as f32, s, color, QTRUE);
 }
 
 /*
@@ -317,8 +299,7 @@ to a fixed color.
 Coordinates are at 640 by 480 virtual resolution
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn SCR_DrawSmallStringExt(
+pub unsafe fn SCR_DrawSmallStringExt(
     x: c_int,
     y: c_int,
     string: *const c_char,
@@ -373,14 +354,6 @@ pub unsafe fn SCR_Strlen(str: *const c_char) -> c_int {
     count
 }
 
-/*
-** SCR_GetBigStringWidth
-*/
-#[no_mangle]
-pub unsafe extern "C" fn SCR_GetBigStringWidth(str: *const c_char) -> c_int {
-    SCR_Strlen(str).wrapping_mul(16)
-}
-
 //===============================================================================
 
 /*
@@ -388,8 +361,7 @@ pub unsafe extern "C" fn SCR_GetBigStringWidth(str: *const c_char) -> c_int {
 SCR_DrawDemoRecording
 =================
 */
-#[no_mangle]
-pub unsafe extern "C" fn SCR_DrawDemoRecording() {
+pub unsafe fn SCR_DrawDemoRecording() {
     let mut string: [c_char; 1024] = [0; 1024];
     let pos: c_int;
 
@@ -509,8 +481,7 @@ pub unsafe extern "C" fn SCR_DrawDebugGraph() {
 SCR_Init
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn SCR_Init() {
+pub unsafe fn SCR_Init() {
     cl_timegraph = Cvar_Get(c!("timegraph"), c!("0"), CVAR_CHEAT);
     cl_debuggraph = Cvar_Get(c!("debuggraph"), c!("0"), CVAR_CHEAT);
     cl_graphheight = Cvar_Get(c!("graphheight"), c!("32"), CVAR_CHEAT);
@@ -529,8 +500,7 @@ SCR_DrawScreenField
 This will be called twice if rendering in stereo mode
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn SCR_DrawScreenField(stereoFrame: stereoFrame_t) {
+pub unsafe fn SCR_DrawScreenField(stereoFrame: stereoFrame_t) {
     (re.BeginFrame.unwrap())(stereoFrame);
 
     // wide aspect ratio screens need to have the sides cleared
@@ -618,8 +588,7 @@ This is called every frame, and can also be called explicitly to flush
 text to the screen.
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn SCR_UpdateScreen() {
+pub unsafe fn SCR_UpdateScreen() {
     static mut recursive: c_int = 0;
 
     if scr_initialized == 0 {

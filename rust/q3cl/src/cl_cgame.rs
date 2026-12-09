@@ -78,8 +78,7 @@ use crate::snd_dma::{
 CL_GetGameState
 ====================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_GetGameState(gs: *mut gameState_t) {
+pub unsafe fn CL_GetGameState(gs: *mut gameState_t) {
     *gs = cl.gameState;
 }
 
@@ -98,8 +97,7 @@ pub unsafe extern "C" fn CL_GetGlconfig(glconfig: *mut glconfig_t) {
 CL_GetUserCmd
 ====================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_GetUserCmd(cmdNumber: c_int, ucmd: *mut usercmd_t) -> c_int {
+pub unsafe fn CL_GetUserCmd(cmdNumber: c_int, ucmd: *mut usercmd_t) -> c_int {
     // cmds[cmdNumber] is the last properly generated command
 
     // can't return anything that we haven't created yet
@@ -118,8 +116,7 @@ pub unsafe extern "C" fn CL_GetUserCmd(cmdNumber: c_int, ucmd: *mut usercmd_t) -
     QTRUE
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn CL_GetCurrentCmdNumber() -> c_int {
+pub unsafe fn CL_GetCurrentCmdNumber() -> c_int {
     cl.cmdNumber
 }
 
@@ -128,8 +125,7 @@ pub unsafe extern "C" fn CL_GetCurrentCmdNumber() -> c_int {
 CL_GetParseEntityState
 ====================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_GetParseEntityState(parseEntityNumber: c_int, state: *mut entityState_t) -> c_int {
+pub unsafe fn CL_GetParseEntityState(parseEntityNumber: c_int, state: *mut entityState_t) -> c_int {
     // can't return anything that hasn't been parsed yet
     if parseEntityNumber >= cl.parseEntitiesNum {
         Com_Error(
@@ -154,8 +150,7 @@ pub unsafe extern "C" fn CL_GetParseEntityState(parseEntityNumber: c_int, state:
 CL_GetCurrentSnapshotNumber
 ====================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_GetCurrentSnapshotNumber(snapshotNumber: *mut c_int, serverTime: *mut c_int) {
+pub unsafe fn CL_GetCurrentSnapshotNumber(snapshotNumber: *mut c_int, serverTime: *mut c_int) {
     *snapshotNumber = cl.snap.messageNum;
     *serverTime = cl.snap.serverTime;
 }
@@ -165,8 +160,7 @@ pub unsafe extern "C" fn CL_GetCurrentSnapshotNumber(snapshotNumber: *mut c_int,
 CL_GetSnapshot
 ====================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_GetSnapshot(snapshotNumber: c_int, snapshot: *mut snapshot_t) -> c_int {
+pub unsafe fn CL_GetSnapshot(snapshotNumber: c_int, snapshot: *mut snapshot_t) -> c_int {
     let clSnap: *mut clSnapshot_t;
     let mut count: c_int;
 
@@ -223,8 +217,7 @@ pub unsafe extern "C" fn CL_GetSnapshot(snapshotNumber: c_int, snapshot: *mut sn
 CL_SetUserCmdValue
 =====================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_SetUserCmdValue(userCmdValue: c_int, sensitivityScale: f32) {
+pub unsafe fn CL_SetUserCmdValue(userCmdValue: c_int, sensitivityScale: f32) {
     cl.cgameUserCmdValue = userCmdValue;
     cl.cgameSensitivity = sensitivityScale;
 }
@@ -234,8 +227,7 @@ pub unsafe extern "C" fn CL_SetUserCmdValue(userCmdValue: c_int, sensitivityScal
 CL_AddCgameCommand
 =====================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_AddCgameCommand(cmdName: *const c_char) {
+pub unsafe fn CL_AddCgameCommand(cmdName: *const c_char) {
     Cmd_AddCommand(cmdName, None);
 }
 
@@ -244,8 +236,7 @@ pub unsafe extern "C" fn CL_AddCgameCommand(cmdName: *const c_char) {
 CL_CgameError
 =====================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_CgameError(string: *const c_char) {
+pub unsafe fn CL_CgameError(string: *const c_char) {
     Com_Error(ERR_DROP as c_int, c!("%s"), string);
 }
 
@@ -254,8 +245,7 @@ pub unsafe extern "C" fn CL_CgameError(string: *const c_char) {
 CL_ConfigstringModified
 =====================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_ConfigstringModified() {
+pub unsafe fn CL_ConfigstringModified() {
     let old: *mut c_char;
     let s: *mut c_char;
     let index: c_int;
@@ -443,8 +433,7 @@ CL_CM_LoadMap
 Just adds default parameters that cgame doesn't need to know about
 ====================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_CM_LoadMap(mapname: *const c_char) {
+pub unsafe fn CL_CM_LoadMap(mapname: *const c_char) {
     let mut checksum: c_int = 0;
 
     CM_LoadMap(mapname, QTRUE, &mut checksum);
@@ -503,7 +492,6 @@ CL_CgameSystemCalls
 The cgame module is making a system call
 ====================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_CgameSystemCalls(args: *mut isize) -> isize {
     // args[x]; VMA(x) = VM_ArgPtr(args[x]); VMF(x) = the float in args[x]'s low 32 bits
     let a = |x: usize| *args.add(x);
@@ -971,8 +959,7 @@ pub unsafe extern "C" fn CL_GameCommand() -> c_int {
 CL_CGameRendering
 =====================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_CGameRendering(stereo: stereoFrame_t) {
+pub unsafe fn CL_CGameRendering(stereo: stereoFrame_t) {
     VM_Call(cgvm, CG_DRAW_ACTIVE_FRAME as c_int, cl.serverTime, stereo as c_int, clc.demoplaying as c_int);
     VM_Debug(0);
 }
@@ -999,8 +986,7 @@ or bursted delayed packets.
 
 const RESET_TIME: c_int = 500;
 
-#[no_mangle]
-pub unsafe extern "C" fn CL_AdjustTimeDelta() {
+pub unsafe fn CL_AdjustTimeDelta() {
     let _resetTime: c_int;
     let newDelta: c_int;
     let deltaDelta: c_int;
@@ -1062,8 +1048,7 @@ pub unsafe extern "C" fn CL_AdjustTimeDelta() {
 CL_FirstSnapshot
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_FirstSnapshot() {
+pub unsafe fn CL_FirstSnapshot() {
     // ignore snapshots that don't have entities
     if cl.snap.snapFlags & SNAPFLAG_NOT_ACTIVE != 0 {
         return;
@@ -1093,8 +1078,7 @@ pub unsafe extern "C" fn CL_FirstSnapshot() {
 CL_SetCGameTime
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_SetCGameTime() {
+pub unsafe fn CL_SetCGameTime() {
     // getting a valid frame message ends the connection process
     if cls.state != CA_ACTIVE {
         if cls.state != CA_PRIMED {

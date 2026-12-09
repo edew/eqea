@@ -54,26 +54,18 @@ const ZERO_FIELD: field_t = field_t { cursor: 0, scroll: 0, widthInChars: 0, buf
 pub static mut historyEditLines: [field_t; COMMAND_HISTORY as usize] = [ZERO_FIELD; COMMAND_HISTORY as usize];
 
 /// the last line in the history buffer, not masked
-#[no_mangle]
 pub static mut nextHistoryLine: c_int = 0;
 /// the line being displayed from history buffer will be <= nextHistoryLine
-#[no_mangle]
 pub static mut historyLine: c_int = 0;
 
-#[no_mangle]
 pub static mut g_consoleField: field_t = ZERO_FIELD;
-#[no_mangle]
 pub static mut chatField: field_t = ZERO_FIELD;
-#[no_mangle]
 pub static mut chat_team: qboolean = 0;
 
-#[no_mangle]
 pub static mut chat_playerNum: c_int = 0;
 
-#[no_mangle]
 pub static mut key_overstrikeMode: qboolean = 0;
 
-#[no_mangle]
 pub static mut anykeydown: qboolean = 0;
 #[no_mangle]
 pub static mut keys: [qkey_t; MAX_KEYS as usize] =
@@ -250,8 +242,7 @@ Handles horizontal scrolling and cursor blinking
 x, y, amd width are in pixels
 ===================
 */
-#[no_mangle]
-pub unsafe extern "C" fn Field_VariableSizeDraw(
+pub unsafe fn Field_VariableSizeDraw(
     edit: *mut field_t,
     x: c_int,
     y: c_int,
@@ -350,13 +341,11 @@ pub unsafe extern "C" fn Field_VariableSizeDraw(
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Field_Draw(edit: *mut field_t, x: c_int, y: c_int, width: c_int, showCursor: c_int) {
+pub unsafe fn Field_Draw(edit: *mut field_t, x: c_int, y: c_int, width: c_int, showCursor: c_int) {
     Field_VariableSizeDraw(edit, x, y, width, SMALLCHAR_WIDTH, showCursor);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Field_BigDraw(edit: *mut field_t, x: c_int, y: c_int, width: c_int, showCursor: c_int) {
+pub unsafe fn Field_BigDraw(edit: *mut field_t, x: c_int, y: c_int, width: c_int, showCursor: c_int) {
     Field_VariableSizeDraw(edit, x, y, width, BIGCHAR_WIDTH, showCursor);
 }
 
@@ -365,8 +354,7 @@ pub unsafe extern "C" fn Field_BigDraw(edit: *mut field_t, x: c_int, y: c_int, w
 Field_Paste
 ================
 */
-#[no_mangle]
-pub unsafe extern "C" fn Field_Paste(edit: *mut field_t) {
+pub unsafe fn Field_Paste(edit: *mut field_t) {
     let cbd: *mut c_char;
     let pasteLen: c_int;
     let mut i: c_int;
@@ -398,8 +386,7 @@ in-game talk, and menu fields
 Key events are used for non-printable characters, others are gotten from char events.
 =================
 */
-#[no_mangle]
-pub unsafe extern "C" fn Field_KeyDownEvent(edit: *mut field_t, key: c_int) {
+pub unsafe fn Field_KeyDownEvent(edit: *mut field_t, key: c_int) {
     let len: c_int;
 
     // shift-insert is paste
@@ -458,8 +445,7 @@ pub unsafe extern "C" fn Field_KeyDownEvent(edit: *mut field_t, key: c_int) {
 Field_CharEvent
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn Field_CharEvent(edit: *mut field_t, ch: c_int) {
+pub unsafe fn Field_CharEvent(edit: *mut field_t, ch: c_int) {
     let len: c_int;
 
     if ch == (b'v' - b'a' + 1) as c_int {
@@ -549,8 +535,7 @@ Console_Key
 Handles history and console scrollback
 ====================
 */
-#[no_mangle]
-pub unsafe extern "C" fn Console_Key(key: c_int) {
+pub unsafe fn Console_Key(key: c_int) {
     // ctrl-L clears screen
     if key == b'l' as c_int && key_down(K_CTRL) {
         Cbuf_AddText(c!("clear\n"));
@@ -695,8 +680,7 @@ Message_Key
 In game talk message
 ================
 */
-#[no_mangle]
-pub unsafe extern "C" fn Message_Key(key: c_int) {
+pub unsafe fn Message_Key(key: c_int) {
     let mut buffer: [c_char; MAX_STRING_CHARS as usize] = [0; MAX_STRING_CHARS as usize];
 
     if key == K_ESCAPE as c_int {
@@ -733,13 +717,11 @@ pub unsafe extern "C" fn Message_Key(key: c_int) {
 
 //============================================================================
 
-#[no_mangle]
-pub unsafe extern "C" fn Key_GetOverstrikeMode() -> c_int {
+pub unsafe fn Key_GetOverstrikeMode() -> c_int {
     key_overstrikeMode as c_int
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn Key_SetOverstrikeMode(state: c_int) {
+pub unsafe fn Key_SetOverstrikeMode(state: c_int) {
     key_overstrikeMode = state as qboolean;
 }
 
@@ -748,8 +730,7 @@ pub unsafe extern "C" fn Key_SetOverstrikeMode(state: c_int) {
 Key_IsDown
 ===================
 */
-#[no_mangle]
-pub unsafe extern "C" fn Key_IsDown(keynum: c_int) -> c_int {
+pub unsafe fn Key_IsDown(keynum: c_int) -> c_int {
     if keynum == -1 {
         return QFALSE;
     }
@@ -773,8 +754,7 @@ the K_* names are matched up.
 to be configured even if they don't have defined names.
 ===================
 */
-#[no_mangle]
-pub unsafe extern "C" fn Key_StringToKeynum(str: *mut c_char) -> c_int {
+pub unsafe fn Key_StringToKeynum(str: *mut c_char) -> c_int {
     let mut kn: *const keyname_t;
 
     if str.is_null() || *str == 0 {
@@ -880,8 +860,7 @@ pub unsafe extern "C" fn Key_KeynumToString(keynum: c_int) -> *mut c_char {
 Key_SetBinding
 ===================
 */
-#[no_mangle]
-pub unsafe extern "C" fn Key_SetBinding(keynum: c_int, binding: *const c_char) {
+pub unsafe fn Key_SetBinding(keynum: c_int, binding: *const c_char) {
     if keynum == -1 {
         return;
     }
@@ -908,8 +887,7 @@ pub unsafe extern "C" fn Key_SetBinding(keynum: c_int, binding: *const c_char) {
 Key_GetBinding
 ===================
 */
-#[no_mangle]
-pub unsafe extern "C" fn Key_GetBinding(keynum: c_int) -> *mut c_char {
+pub unsafe fn Key_GetBinding(keynum: c_int) -> *mut c_char {
     if keynum == -1 {
         return crate::cs!("");
     }
@@ -925,8 +903,7 @@ pub unsafe extern "C" fn Key_GetBinding(keynum: c_int) -> *mut c_char {
 Key_GetKey
 ===================
 */
-#[no_mangle]
-pub unsafe extern "C" fn Key_GetKey(binding: *const c_char) -> c_int {
+pub unsafe fn Key_GetKey(binding: *const c_char) -> c_int {
     let mut i: c_int;
 
     if !binding.is_null() {
@@ -946,7 +923,6 @@ pub unsafe extern "C" fn Key_GetKey(binding: *const c_char) -> c_int {
 Key_Unbind_f
 ===================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Key_Unbind_f() {
     let b: c_int;
 
@@ -969,7 +945,6 @@ pub unsafe extern "C" fn Key_Unbind_f() {
 Key_Unbindall_f
 ===================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Key_Unbindall_f() {
     let mut i: c_int = 0;
 
@@ -986,7 +961,6 @@ pub unsafe extern "C" fn Key_Unbindall_f() {
 Key_Bind_f
 ===================
 */
-#[no_mangle]
 pub unsafe extern "C" fn Key_Bind_f() {
     let mut i: c_int;
     let c: c_int;
@@ -1059,7 +1033,6 @@ Key_Bindlist_f
 
 ============
 */
-#[no_mangle]
 pub unsafe extern "C" fn Key_Bindlist_f() {
     let mut i: c_int = 0;
 
@@ -1090,8 +1063,7 @@ pub unsafe extern "C" fn CL_InitKeyCommands() {
 CL_AddKeyUpCommands
 ===================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_AddKeyUpCommands(key: c_int, kb: *mut c_char, time: c_uint) {
+pub unsafe fn CL_AddKeyUpCommands(key: c_int, kb: *mut c_char, time: c_uint) {
     let mut i: isize;
     let mut button: [c_char; 1024] = [0; 1024];
     let mut buttonPtr: usize;
@@ -1370,8 +1342,7 @@ pub unsafe extern "C" fn CL_CharEvent(key: c_int) {
 Key_ClearStates
 ===================
 */
-#[no_mangle]
-pub unsafe extern "C" fn Key_ClearStates() {
+pub unsafe fn Key_ClearStates() {
     let mut i: c_int;
 
     anykeydown = QFALSE as qboolean;

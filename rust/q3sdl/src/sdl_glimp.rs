@@ -49,10 +49,8 @@ pub struct glwstate_t {
     pub log_fp: *mut libc::FILE,
 }
 
-#[no_mangle]
 pub static mut glw_state: glwstate_t = glwstate_t { OpenGLLib: null_mut(), log_fp: null_mut() };
 
-#[no_mangle]
 pub static mut sdl_window: *mut SDL_Window = null_mut();
 
 pub static mut r_vkValidation: *mut cvar_t = null_mut();

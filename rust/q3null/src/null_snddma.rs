@@ -23,13 +23,11 @@ pub extern "C" fn SNDDMA_BeginPainting() {}
 pub extern "C" fn SNDDMA_Submit() {}
 
 // bk001119 - added boolean flag, match client/snd_public.h
-#[no_mangle]
-pub extern "C" fn S_RegisterSound(_name: *const c_char, _compressed: c_int) -> c_int {
+pub fn S_RegisterSound(_name: *const c_char, _compressed: c_int) -> c_int {
     0
 }
 
-#[no_mangle]
-pub extern "C" fn S_StartLocalSound(_sfxHandle: c_int, _channelNum: c_int) {}
+pub fn S_StartLocalSound(_sfxHandle: c_int, _channelNum: c_int) {}
 
 #[no_mangle]
 pub extern "C" fn S_ClearSoundBuffer() {}

@@ -21,10 +21,6 @@ use crate::unix_main::stdin_active;
 
 pub static mut noudp: *mut cvar_t = null_mut();
 
-#[no_mangle]
-pub static mut net_local_adr: netadr_t = unsafe { std::mem::zeroed() };
-
-#[no_mangle]
 pub static mut ip_socket: c_int = 0;
 
 pub const MAX_IPS: usize = 16;
@@ -33,8 +29,7 @@ pub static mut localIP: [[u8; 4]; MAX_IPS] = [[0; 4]; MAX_IPS];
 
 //=============================================================================
 
-#[no_mangle]
-pub unsafe extern "C" fn NetadrToSockadr(a: *mut netadr_t, s: *mut libc::sockaddr_in) {
+pub unsafe fn NetadrToSockadr(a: *mut netadr_t, s: *mut libc::sockaddr_in) {
     libc::memset(s as *mut c_void, 0, std::mem::size_of::<libc::sockaddr_in>());
 
     if (*a).type_ == netadrtype_t_NA_BROADCAST {
@@ -50,36 +45,15 @@ pub unsafe extern "C" fn NetadrToSockadr(a: *mut netadr_t, s: *mut libc::sockadd
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn SockadrToNetadr(s: *mut libc::sockaddr_in, a: *mut netadr_t) {
+pub unsafe fn SockadrToNetadr(s: *mut libc::sockaddr_in, a: *mut netadr_t) {
     *(addr_of_mut!((*a).ip) as *mut c_int) = *(addr_of_mut!((*s).sin_addr) as *mut c_int);
     (*a).port = (*s).sin_port;
     (*a).type_ = netadrtype_t_NA_IP;
 }
 
-static mut base_adr_string: [c_char; 64] = [0; 64];
-
-#[no_mangle]
-pub unsafe extern "C" fn NET_BaseAdrToString(a: netadr_t) -> *mut c_char {
-    let s = addr_of_mut!(base_adr_string) as *mut c_char;
-
-    Com_sprintf(
-        s,
-        64,
-        c"%i.%i.%i.%i".as_ptr(),
-        a.ip[0] as c_int,
-        a.ip[1] as c_int,
-        a.ip[2] as c_int,
-        a.ip[3] as c_int,
-    );
-
-    s
-}
-
 /// idnewt
 /// 192.246.40.70
-#[no_mangle]
-pub unsafe extern "C" fn Sys_StringToSockaddr(s: *const c_char, sadr: *mut libc::sockaddr) -> c_int {
+pub unsafe fn Sys_StringToSockaddr(s: *const c_char, sadr: *mut libc::sockaddr) -> c_int {
     let h: *mut hostent;
 
     libc::memset(sadr as *mut c_void, 0, std::mem::size_of::<libc::sockaddr>());
@@ -121,8 +95,7 @@ pub unsafe extern "C" fn Sys_StringToAdr(s: *const c_char, a: *mut netadr_t) -> 
 
 //=============================================================================
 
-#[no_mangle]
-pub unsafe extern "C" fn Sys_GetPacket(net_from: *mut netadr_t, net_message: *mut msg_t) -> c_int {
+pub unsafe fn Sys_GetPacket(net_from: *mut netadr_t, net_message: *mut msg_t) -> c_int {
     // zeroed: the C reads it uninitialised when recvfrom fails
     let mut from: libc::sockaddr_in = std::mem::zeroed();
 
@@ -271,8 +244,7 @@ pub unsafe extern "C" fn Sys_ShowIP() {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn NET_GetLocalAddress() {
+pub unsafe fn NET_GetLocalAddress() {
     let mut hostname = [0 as c_char; 256];
     let mut p: *mut c_char;
     let mut ip: c_int;
@@ -324,8 +296,7 @@ pub unsafe extern "C" fn NET_GetLocalAddress() {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn NET_OpenIP() {
+pub unsafe fn NET_OpenIP() {
     let ip = Cvar_Get(c"net_ip".as_ptr(), c"localhost".as_ptr(), 0);
 
     let port =
@@ -351,8 +322,7 @@ pub unsafe extern "C" fn NET_Init() {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn NET_IPSocket(net_interface: *mut c_char, port: c_int) -> c_int {
+pub unsafe fn NET_IPSocket(net_interface: *mut c_char, port: c_int) -> c_int {
     let newsocket: c_int;
     let mut address: libc::sockaddr_in = std::mem::zeroed();
     let mut _qtrue: c_int = 1;
@@ -425,8 +395,7 @@ pub unsafe extern "C" fn NET_Shutdown() {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn NET_ErrorString() -> *mut c_char {
+pub unsafe fn NET_ErrorString() -> *mut c_char {
     let code = errno();
     libc::strerror(code)
 }

@@ -59,8 +59,7 @@ unsafe fn S_TransferStereo16(pbuf: *mut c_ulong, endtime: c_int) {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn S_TransferPaintBuffer(endtime: c_int) {
+pub unsafe fn S_TransferPaintBuffer(endtime: c_int) {
     let mut out_idx: c_int;
     let mut count: c_int;
     let out_mask: c_int;
@@ -231,8 +230,7 @@ pub unsafe fn S_PaintChannelFrom16(
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn S_PaintChannels(endtime: c_int) {
+pub unsafe fn S_PaintChannels(endtime: c_int) {
     let mut end: c_int;
     let mut ch: *mut channel_t;
     let mut sc: *mut sfx_t;

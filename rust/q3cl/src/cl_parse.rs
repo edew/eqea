@@ -58,8 +58,7 @@ const fn svc_names() -> [*mut c_char; 256] {
 #[no_mangle]
 pub static mut svc_strings: [*mut c_char; 256] = svc_names();
 
-#[no_mangle]
-pub unsafe extern "C" fn SHOWNET(msg: *mut msg_t, s: *mut c_char) {
+pub unsafe fn SHOWNET(msg: *mut msg_t, s: *mut c_char) {
     if cv(cl_shownet).integer >= 2 {
         Com_Printf(c!("%3i:%s\n"), (*msg).readcount - 1, s);
     }
@@ -81,8 +80,7 @@ Parses deltas from the given base and adds the resulting entity
 to the current frame
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_DeltaEntity(
+pub unsafe fn CL_DeltaEntity(
     msg: *mut msg_t,
     frame: *mut clSnapshot_t,
     newnum: c_int,
@@ -128,8 +126,7 @@ CL_ParsePacketEntities
 
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_ParsePacketEntities(msg: *mut msg_t, oldframe: *mut clSnapshot_t, newframe: *mut clSnapshot_t) {
+pub unsafe fn CL_ParsePacketEntities(msg: *mut msg_t, oldframe: *mut clSnapshot_t, newframe: *mut clSnapshot_t) {
     let mut newnum: c_int;
     let mut oldstate: *mut entityState_t;
     let mut oldindex: c_int;
@@ -216,8 +213,7 @@ cl.snap and saved in cl.snapshots[].  If the snapshot is invalid
 for any reason, no changes to the state will be made at all.
 ================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_ParseSnapshot(msg: *mut msg_t) {
+pub unsafe fn CL_ParseSnapshot(msg: *mut msg_t) {
     let len: c_int;
     let old: *mut clSnapshot_t;
     let mut newSnap: clSnapshot_t = std::mem::zeroed();
@@ -340,7 +336,6 @@ pub unsafe extern "C" fn CL_ParseSnapshot(msg: *mut msg_t) {
 
 //=====================================================================
 
-#[no_mangle]
 pub static mut cl_connectedToPureServer: c_int = 0;
 
 /*
@@ -352,8 +347,7 @@ new information out of it.  This will happen at every
 gamestate, and possibly during gameplay.
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_SystemInfoChanged() {
+pub unsafe fn CL_SystemInfoChanged() {
     let systemInfo: *mut c_char;
     let mut s: *const c_char;
     let mut t: *const c_char;
@@ -418,8 +412,7 @@ pub unsafe extern "C" fn CL_SystemInfoChanged() {
 CL_ParseGamestate
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_ParseGamestate(msg: *mut msg_t) {
+pub unsafe fn CL_ParseGamestate(msg: *mut msg_t) {
     let mut i: c_int;
     let mut es: *mut entityState_t;
     let mut newnum: c_int;
@@ -508,8 +501,7 @@ CL_ParseDownload
 A download message has been received from the server
 =====================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_ParseDownload(msg: *mut msg_t) {
+pub unsafe fn CL_ParseDownload(msg: *mut msg_t) {
     let size: c_int;
     let mut data = [0u8; MAX_MSGLEN as usize];
     let block: c_int;
@@ -610,8 +602,7 @@ Command strings are just saved off until cgame asks for them
 when it transitions a snapshot
 =====================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_ParseCommandString(msg: *mut msg_t) {
+pub unsafe fn CL_ParseCommandString(msg: *mut msg_t) {
     let s: *mut c_char;
     let seq: c_int;
     let index: c_int;
@@ -638,8 +629,7 @@ pub unsafe extern "C" fn CL_ParseCommandString(msg: *mut msg_t) {
 CL_ParseServerMessage
 =====================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_ParseServerMessage(msg: *mut msg_t) {
+pub unsafe fn CL_ParseServerMessage(msg: *mut msg_t) {
     let mut cmd: c_int;
 
     if cv(cl_shownet).integer == 1 {

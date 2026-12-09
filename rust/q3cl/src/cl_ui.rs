@@ -52,7 +52,6 @@ use crate::cl_scrn::SCR_UpdateScreen;
 use crate::shared::*;
 use crate::snd_dma::{S_RegisterSound, S_StartBackgroundTrack, S_StartLocalSound, S_StopBackgroundTrack};
 
-#[no_mangle]
 pub static mut uivm: *mut vm_t = null_mut();
 
 /*
@@ -86,8 +85,7 @@ pub unsafe fn GetClientState(state: *mut uiClientState_t) {
 LAN_LoadCachedServers
 ====================
 */
-#[no_mangle]
-pub unsafe extern "C" fn LAN_LoadCachedServers() {
+pub unsafe fn LAN_LoadCachedServers() {
     let mut size: c_int = 0;
     let mut fileIn: fileHandle_t = 0;
     cls.numfavoriteservers = 0;
@@ -132,8 +130,7 @@ pub unsafe extern "C" fn LAN_LoadCachedServers() {
 LAN_SaveServersToCache
 ====================
 */
-#[no_mangle]
-pub unsafe extern "C" fn LAN_SaveServersToCache() {
+pub unsafe fn LAN_SaveServersToCache() {
     let size: c_int;
     let fileOut: fileHandle_t = FS_SV_FOpenFileWrite(c!("servercache.dat"));
     FS_Write(addr_of!(cls.numglobalservers) as *const c_void, size_of::<c_int>() as c_int, fileOut);
@@ -525,8 +522,7 @@ pub unsafe fn LAN_ServerIsVisible(source: c_int, n: c_int) -> c_int {
 LAN_UpdateVisiblePings
 =======================
 */
-#[no_mangle]
-pub unsafe extern "C" fn LAN_UpdateVisiblePings(source: c_int) -> c_int {
+pub unsafe fn LAN_UpdateVisiblePings(source: c_int) -> c_int {
     CL_UpdateVisiblePings_f(source as _) as c_int
 }
 
@@ -535,8 +531,7 @@ pub unsafe extern "C" fn LAN_UpdateVisiblePings(source: c_int) -> c_int {
 LAN_GetServerStatus
 ====================
 */
-#[no_mangle]
-pub unsafe extern "C" fn LAN_GetServerStatus(
+pub unsafe fn LAN_GetServerStatus(
     serverAddress: *mut c_char,
     serverStatus: *mut c_char,
     maxLen: c_int,
@@ -603,8 +598,7 @@ pub unsafe fn Key_GetBindingBuf(keynum: c_int, buf: *mut c_char, buflen: c_int) 
 Key_GetCatcher
 ====================
 */
-#[no_mangle]
-pub unsafe extern "C" fn Key_GetCatcher() -> c_int {
+pub unsafe fn Key_GetCatcher() -> c_int {
     cls.keyCatchers
 }
 
@@ -613,8 +607,7 @@ pub unsafe extern "C" fn Key_GetCatcher() -> c_int {
 Ket_SetCatcher
 ====================
 */
-#[no_mangle]
-pub unsafe extern "C" fn Key_SetCatcher(catcher: c_int) {
+pub unsafe fn Key_SetCatcher(catcher: c_int) {
     cls.keyCatchers = catcher;
 }
 
@@ -699,7 +692,6 @@ CL_UISystemCalls
 The ui module is making a system call
 ====================
 */
-#[no_mangle]
 pub unsafe extern "C" fn CL_UISystemCalls(args: *mut isize) -> isize {
     // args[x]; VMA(x) = VM_ArgPtr(args[x]); VMF(x) = the float in args[x]'s low 32 bits
     let a = |x: usize| *args.add(x);
@@ -1112,8 +1104,7 @@ CL_InitUI
 */
 const UI_OLD_API_VERSION: c_int = 4;
 
-#[no_mangle]
-pub unsafe extern "C" fn CL_InitUI() {
+pub unsafe fn CL_InitUI() {
     let v: c_int;
     let interpret: vmInterpret_t;
 
