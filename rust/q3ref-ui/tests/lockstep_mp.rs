@@ -405,12 +405,21 @@ unsafe fn botlib_setup() {
 
 /// The C variables the Rust module has no counterpart of (State's keys):
 /// q3shared's q_shared.c port, whose statics are its own (and com_token is
-/// a byte longer), bytedirs, which the C declares without a size, the C's
+/// a byte longer), bytedirs, which the C declares without a size, the
+/// q_math.c colour tables q3shared no longer has (nothing used them; they
+/// are constant), the C's
 /// ub_scratch (ub-patches), and the buffers of PC_SourceError /
 /// PC_SourceWarning, which the port keeps in their va_list halves
 /// (pc_source_*_v). `State::check_unmatched` fails when the list grows.
 const UNMATCHED: &[&str] = &[
     "bytedirs",
+    "colorBlue",
+    "colorCyan",
+    "colorDkGrey",
+    "colorGreen",
+    "colorLtGrey",
+    "colorMagenta",
+    "colorYellow",
     "q_shared::COM_ParseError::string",
     "q_shared::COM_ParseWarning::string",
     "q_shared::Info_ValueForKey::value",

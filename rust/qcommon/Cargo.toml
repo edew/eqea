@@ -16,7 +16,6 @@ test-hooks = []
 
 [dev-dependencies]
 qcommon = { path = ".", features = ["test-hooks"] }
-q3shared = { path = "../q3shared", features = ["test-hooks"] }
 q3ref = { path = "../q3ref" }
 q3testkit = { path = "../q3testkit" }
 proptest = "1"

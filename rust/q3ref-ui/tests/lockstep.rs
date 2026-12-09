@@ -170,10 +170,19 @@ unsafe fn engine_up(paks: &std::path::Path) {
 
 /// The C variables the Rust module has no counterpart of (State's keys):
 /// q3shared's q_shared.c port, whose statics are its own (and com_token is
-/// a byte longer), and bytedirs, which the C declares without a size.
+/// a byte longer), bytedirs, which the C declares without a size, and the
+/// q_math.c colour tables q3shared no longer has (nothing used them; they
+/// are constant).
 /// `State::check_unmatched` fails when the list grows.
 const UNMATCHED: &[&str] = &[
     "bytedirs",
+    "colorBlue",
+    "colorCyan",
+    "colorDkGrey",
+    "colorGreen",
+    "colorLtGrey",
+    "colorMagenta",
+    "colorYellow",
     "q_shared::COM_ParseError::string",
     "q_shared::COM_ParseWarning::string",
     "q_shared::Info_ValueForKey::value",

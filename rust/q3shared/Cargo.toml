@@ -8,7 +8,3 @@ publish = false
 
 [lib]
 path = "src/lib.rs"
-
-[features]
-# hooks the tests reach into the parser's state with
-test-hooks = []

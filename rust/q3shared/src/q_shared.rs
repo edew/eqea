@@ -153,14 +153,17 @@ unsafe fn token() -> *mut c_char {
 
 /// Starts the parse session the tests compare from: line 0, and the name
 /// COM_ParseError and COM_ParseWarning print. The engine never starts one.
-#[cfg(any(test, feature = "test-hooks"))]
+/// Not behind a feature: one on q3shared would change the hash of every
+/// crate built on it in a test run that enables it (the module lockstep
+/// tests read the modules' symbol names).
+#[doc(hidden)]
 pub unsafe fn COM_BeginParseSession(name: *const c_char) {
     com_lines = 0;
     com_sprintf(addr_of_mut!(com_parsename) as *mut c_char, MAX_TOKEN_CHARS as c_int, c!("%s"), name);
 }
 
 /// The parse session's line, for the tests.
-#[cfg(any(test, feature = "test-hooks"))]
+#[doc(hidden)]
 pub unsafe fn COM_GetCurrentParseLine() -> c_int {
     com_lines
 }
