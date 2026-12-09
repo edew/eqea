@@ -55,7 +55,7 @@ use qcommon::net_chan::{
     NET_AdrToString, NET_CompareAdr, NET_CompareBaseAdr, NET_IsLocalAddress, NET_OutOfBandPrint, NET_StringToAdr,
     Netchan_Setup, NA_BAD, NA_BOT, NS_SERVER,
 };
-use qcommon::vm::{VM_Call, VM_ExplicitArgPtr};
+use qcommon::vm::{VM_Call, VM_ExplicitArgString};
 
 use crate::engine::Sys_IsLANAddress;
 use crate::sv_bot::SV_BotFreeClient;
@@ -478,7 +478,7 @@ pub(crate) unsafe fn SV_DirectConnect(from: netadr_t) {
     Q_strncpyz((*newcl).userinfo.as_mut_ptr(), ui, MAX_INFO_STRING);
 
     // get the game a chance to reject this connection or modify the userinfo
-    let denied = VM_ExplicitArgPtr(gvm, VM_Call(gvm, GAME_CLIENT_CONNECT as c_int, clientNum, 1 as c_int, 0 as c_int)) as *mut c_char; // firstTime = qtrue
+    let denied = VM_ExplicitArgString(gvm, VM_Call(gvm, GAME_CLIENT_CONNECT as c_int, clientNum, 1 as c_int, 0 as c_int)); // firstTime = qtrue
     if !denied.is_null() {
         // we can't just use VM_ArgPtr, because that is only valid inside a VM_Call
         NET_OutOfBandPrint(NS_SERVER, from, c!("print\n%s\n"), denied);

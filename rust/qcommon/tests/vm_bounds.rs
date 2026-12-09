@@ -17,7 +17,7 @@ use std::ptr::{addr_of, addr_of_mut, null_mut};
 
 use qcommon::abortframe::{call_with_abortframe, longjmp_abortframe, JmpBuf};
 use qcommon::sys::vm_t;
-use qcommon::vm::{currentVM, VM_ArgBlock, VM_ArgCount, VM_ArgString, VM_BoundsHook};
+use qcommon::vm::{currentVM, VM_ArgBlock, VM_ArgCount, VM_ArgString, VM_BoundsHook, VM_ExplicitArgString};
 
 const SEG: usize = 4096;
 const CANARY: usize = 64;
@@ -159,6 +159,25 @@ fn string() {
     assert_eq!(caught(|| r = unsafe { VM_ArgString(args.as_ptr(), 1, usize::MAX) }), Some((CALL, 1)));
     assert_eq!(caught(|| r = unsafe { VM_ArgString(args.as_ptr(), 1, 5) }), Some((CALL, 1)));
     assert_eq!(caught(|| r = unsafe { VM_ArgString(args.as_ptr(), 1, 4) }), None);
+}
+
+#[test]
+fn explicit_string() {
+    let _g = lock();
+    let mut s = Seg::new();
+    let vm: *mut vm_t = &mut *s.vm;
+    s.mem[SEG - 4..SEG].copy_from_slice(b"abc\0");
+    let mut r: *mut c_char = null_mut();
+    assert_eq!(caught(|| r = unsafe { VM_ExplicitArgString(vm, (SEG - 4) as isize) }), None);
+    assert_eq!(r as *mut c_void, s.at(SEG - 4));
+    // a negative return (vmMain's int, sign-extended) masks the same way
+    assert_eq!(caught(|| r = unsafe { VM_ExplicitArgString(vm, -4) }), None);
+    assert_eq!(r as *mut c_void, s.at(SEG - 4));
+    s.mem[SEG - 1] = b'd';
+    assert_eq!(caught(|| r = unsafe { VM_ExplicitArgString(vm, (SEG - 4) as isize) }), Some((-1, 0)));
+    // NULL: allowed (the client is let in)
+    assert_eq!(caught(|| r = unsafe { VM_ExplicitArgString(vm, 0) }), None);
+    assert!(r.is_null());
 }
 
 // ---------------------------------------------------------------------------

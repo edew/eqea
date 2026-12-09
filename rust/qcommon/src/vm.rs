@@ -627,6 +627,25 @@ pub unsafe extern "C" fn VM_ExplicitArgPtr(vm: *mut vm_t, intValue: isize) -> *m
     }
 }
 
+/// VM_ExplicitArgPtr(vm, intValue) as a C string the engine reads (one
+/// vmMain returned, such as GAME_CLIENT_CONNECT's denial message): in a
+/// bytecode VM its NUL must come before the data segment's end, or
+/// ERR_DROP. (VM_BoundsHook gets call number -1 for it.)
+pub unsafe fn VM_ExplicitArgString(vm: *mut vm_t, intValue: isize) -> *mut c_char {
+    let s = VM_ExplicitArgPtr(vm, intValue) as *mut c_char;
+    if !s.is_null() && (*vm).entryPoint.is_none() {
+        let room = (*vm).dataMask as usize + 1 - (intValue & (*vm).dataMask as isize) as usize;
+        if !std::slice::from_raw_parts(s as *const u8, room).contains(&0) {
+            #[cfg(any(test, feature = "test-hooks"))]
+            if let Some(hook) = VM_BoundsHook {
+                hook(-1, 0);
+            }
+            Com_Error(ERR_DROP, c!("%s: a string the module returned is out of bounds"), (*vm).name.as_ptr());
+        }
+    }
+    s
+}
+
 //=================================================================
 
 unsafe extern "C" fn VM_ProfileSort(a: *const c_void, b: *const c_void) -> c_int {
