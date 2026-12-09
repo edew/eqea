@@ -530,6 +530,85 @@ pub unsafe extern "C" fn VM_ArgPtr(intValue: isize) -> *mut c_void {
     }
 }
 
+// The syscall dispatchers' checked arguments. VM_ArgPtr masks a bytecode
+// module's pointer into its data segment, but the engine then reads or
+// writes as many bytes there as the call says, which can run past the
+// segment's end (1.32's hole; ioq3 added VM_CheckBlock). These take the
+// syscall's whole argument array, so an error can name the call and the
+// argument, and stop at the segment's end. A native module's pointers, and
+// NULL, are passed on as VM_ArgPtr passes them, unchecked: there is no
+// segment to check them against.
+
+/// The bytes from VM_ArgPtr(intValue) to the end of the current bytecode
+/// VM's data segment; None when there is no bound (no VM, a native module,
+/// or NULL).
+unsafe fn arg_room(intValue: isize) -> Option<usize> {
+    let vm = currentVM;
+    if intValue == 0 || vm.is_null() || (*vm).entryPoint.is_some() {
+        return None;
+    }
+    let size = (*vm).dataMask as usize + 1;
+    Some(size - (intValue & (*vm).dataMask as isize) as usize)
+}
+
+/// Test builds: called (and never returns) where VM_ArgBlock and the others
+/// would raise their ERR_DROP, with the syscall number and the argument, so
+/// a test without the engine's abort frame can catch it.
+#[cfg(any(test, feature = "test-hooks"))]
+pub static mut VM_BoundsHook: Option<unsafe fn(isize, usize) -> !> = None;
+
+/// ERR_DROP for argument i of the syscall in args.
+unsafe fn out_of_bounds(args: *const isize, i: usize) -> ! {
+    #[cfg(any(test, feature = "test-hooks"))]
+    if let Some(hook) = VM_BoundsHook {
+        hook(*args, i);
+    }
+    let name = if currentVM.is_null() { c!("") } else { (*currentVM).name.as_ptr() };
+    Com_Error(ERR_DROP, c!("%s system call %i: argument %i out of bounds"), name, *args as c_int, i as c_int);
+}
+
+/// The bytes from VM_ArgPtr(args[i]) to the end of a bytecode VM's data
+/// segment; None when it is not checked (a native module, or NULL).
+pub unsafe fn VM_ArgRoom(args: *const isize, i: usize) -> Option<usize> {
+    arg_room(*args.add(i))
+}
+
+/// VM_ArgPtr(args[i]), for `len` bytes the engine reads or writes there:
+/// past the end of a bytecode VM's data segment is ERR_DROP.
+pub unsafe fn VM_ArgBlock(args: *const isize, i: usize, len: usize) -> *mut c_void {
+    let p = *args.add(i);
+    if let Some(room) = arg_room(p) {
+        if len > room {
+            out_of_bounds(args, i);
+        }
+    }
+    VM_ArgPtr(p)
+}
+
+/// VM_ArgPtr(args[i]) as a C string the engine reads up to its NUL, but at
+/// most `max` bytes (strncpy's source): a read that would run past the end
+/// of a bytecode VM's data segment is ERR_DROP.
+pub unsafe fn VM_ArgString(args: *const isize, i: usize, max: usize) -> *mut c_char {
+    let p = *args.add(i);
+    let s = VM_ArgPtr(p) as *mut c_char;
+    if let Some(room) = arg_room(p) {
+        if max > room && !std::slice::from_raw_parts(s as *const u8, room).contains(&0) {
+            out_of_bounds(args, i);
+        }
+    }
+    s
+}
+
+/// `count` elements of `size` bytes at args[i], cut to those that fit before
+/// the end of a bytecode VM's data segment (an output buffer and its size:
+/// the engine writes less). A count of 0 or less is passed on.
+pub unsafe fn VM_ArgCount(args: *const isize, i: usize, count: c_int, size: usize) -> c_int {
+    match arg_room(*args.add(i)) {
+        Some(room) if count > 0 && count as usize > room / size => (room / size) as c_int,
+        _ => count,
+    }
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn VM_ExplicitArgPtr(vm: *mut vm_t, intValue: isize) -> *mut c_void {
     if intValue == 0 {
