@@ -96,7 +96,11 @@ const VERSION_LINE: &str =
 const MAX_NUM_ARGVS: usize = 50;
 const MIN_DEDICATED_COMHUNKMEGS: c_int = 1;
 const MIN_COMHUNKMEGS: c_int = 56;
-const DEF_COMHUNKMEGS: *const c_char = c!("56");
+/// 128, not the C's 56: on 64-bit every module's pointers make it use more
+/// hunk (ui 3.42 vs 3.07 MB, cgame 10.75 vs 10.15 MB), and Team Arena's
+/// mpteam5 then fails Hunk_Alloc at 56 where 1.32c loads it. ioq3 uses 128
+/// for the same reason. The minimum stays 56; an archived com_hunkMegs wins.
+const DEF_COMHUNKMEGS: *const c_char = c!("128");
 const DEF_COMZONEMEGS: *const c_char = c!("16");
 
 extern "C" {
