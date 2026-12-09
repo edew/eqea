@@ -685,6 +685,14 @@ name = "q3testkit"
 version = "0.1.0"
 
 [[package]]
+name = "q3types"
+version = "0.1.0"
+dependencies = [
+ "q3headers",
+ "xtask",
+]
+
+[[package]]
 name = "q3ui"
 version = "0.1.0"
 dependencies = [
@@ -1001,3 +1009,10 @@ dependencies = [
 [[package]]
 name = "xtask"
 version = "0.1.0"
+dependencies = [
+ "bindgen",
+ "prettyplease",
+ "q3headers",
+ "quote",
+ "syn",
+]

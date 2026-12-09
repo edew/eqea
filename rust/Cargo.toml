@@ -1,6 +1,6 @@
 [workspace]
 members = ["q3vk", "qcommon", "q3ref", "q3client", "q3server", "q3shared", "q3game", "q3game-mp", "q3ref-game",
-    "q3botlib", "q3ref-botlib", "q3platform", "q3null", "q3ref-platform", "q3sdl", "q3cl", "q3ref-client", "q3renderer", "q3ref-renderer", "q3sv", "q3ref-server", "q3jpeg", "q3jpeg-dec", "q3ref-jpeg", "q3cgame", "q3cgame-mp", "q3ref-cgame", "q3ui", "q3ref-ui", "q3ui-mp", "q3headers", "q3testkit", "xtask"]
+    "q3botlib", "q3ref-botlib", "q3platform", "q3null", "q3ref-platform", "q3sdl", "q3cl", "q3ref-client", "q3renderer", "q3ref-renderer", "q3sv", "q3ref-server", "q3jpeg", "q3jpeg-dec", "q3ref-jpeg", "q3cgame", "q3cgame-mp", "q3ref-cgame", "q3ui", "q3ref-ui", "q3ui-mp", "q3headers", "q3testkit", "q3types", "xtask"]
 # Every member but the q3ref* oracles (and q3ref-game's lockstep-botlib),
 # so a plain `cargo build`/`cargo check` does not compile id's C: the
 # oracles build where something asks for them (`-p`, --workspace, a test
@@ -8,7 +8,7 @@ members = ["q3vk", "qcommon", "q3ref", "q3client", "q3server", "q3shared", "q3ga
 # both lists.
 default-members = ["q3vk", "qcommon", "q3client", "q3server", "q3shared", "q3game", "q3game-mp", "q3botlib",
     "q3platform", "q3null", "q3sdl", "q3cl", "q3renderer", "q3sv", "q3jpeg", "q3jpeg-dec", "q3cgame", "q3cgame-mp", "q3ui",
-    "q3ui-mp", "q3headers", "q3testkit", "xtask"]
+    "q3ui-mp", "q3headers", "q3testkit", "q3types", "xtask"]
 resolver = "2"
 
 [workspace.package]

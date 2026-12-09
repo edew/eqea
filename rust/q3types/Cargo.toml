@@ -1,0 +1,19 @@
+[package]
+name = "q3types"
+version = "0.1.0"
+description = "Every repr(C) type, constant and enum that crosses a crate boundary, generated once from id's headers by `cargo xtask gen-types` and checked in"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+# the headers' comments are not Rust examples
+doctest = false
+
+[dependencies]
+
+[dev-dependencies]
+# tests/layout.rs: id's headers for the C compiler; tests/generated.rs:
+# the generator's --check
+q3headers = { path = "../q3headers" }
+xtask = { path = "../xtask" }

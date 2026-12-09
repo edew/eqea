@@ -28,6 +28,9 @@
 //!   statically (sdl3-sys's build-from-source-static), instead of the
 //!   system's libSDL3.
 //!
+//! `cargo xtask gen-types [--check]` writes rust/q3types from id's headers
+//! (see src/gen_types.rs).
+//!
 //! Cargo's target directory is CARGO_TARGET_DIR, else rust/target, so a
 //! plain `cargo build --release` beforehand is reused. Arguments after `--`
 //! go to `cargo build` (e.g. `-- -j 6`).
@@ -55,6 +58,7 @@ const OUTPUTS: &[(&str, &str, &str)] = &[
 fn usage() -> ! {
     eprintln!(
         "usage: cargo xtask dist DIR [--debug] [--asan] [--sdl-bundled] [-- CARGO_BUILD_ARGS]\n\
+         \x20      cargo xtask gen-types [--check]\n\
          \n\
          Builds quake3, q3ded and the six game modules and copies them to build/DIR\n\
          (DIR with a '/' is a path) in the layout harness/ expects."
@@ -66,6 +70,7 @@ fn main() {
     let mut args = std::env::args().skip(1);
     match args.next().as_deref() {
         Some("dist") => dist(args.collect()),
+        Some("gen-types") => xtask::gen_types::main(args.collect()),
         _ => usage(),
     }
 }
