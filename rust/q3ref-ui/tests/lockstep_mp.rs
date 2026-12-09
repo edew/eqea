@@ -155,7 +155,7 @@ menuDef {
 	fadeClamp 1.0
 	fadeCycle 1
 	fadeAmount 0.075
-	onOpen { setfocus lsopen1 ; setbackground "menuback_a" ; setteamcolor 1 0 0 1 ; orbit lsmodel 320 240 200 100 2000 }
+	onOpen { setfocus lsopen1 ; setbackground "menuback_a" ; orbit lsmodel 320 240 200 100 2000 }
 	onClose { setcvar ui_lockstepClosed 1 }
 	onESC { conditionalopen ui_lockstepClosed joinserver createserver }
 
@@ -193,9 +193,8 @@ menuDef {
 		leaveFocus { setcvar ui_lockstepFocus 0 }
 		mouseEnterText { setcolor backcolor 1 0 0 1 }
 		mouseExitText { setcolor backcolor 0 0 1 1 }
-		doubleclick { setcvar ui_lockstepDouble 1 }
 		action { setplayermodel sarge ; setplayerhead sarge/blue ; setasset "menuback_a" ; setbackground "menuback_a" ;
-			setteamcolor 0 0 1 1 ; setcvar ui_lockstepClosed 0 ; setfocus lsslider ; orbit lsmodel 100 100 50 50 500 ;
+			setcvar ui_lockstepClosed 0 ; setfocus lsslider ; orbit lsmodel 100 100 50 50 500 ;
 			conditionalopen ui_lockstepFocus joinserver player }
 	}
 	itemDef {
@@ -245,6 +244,7 @@ menuDef {
 		elementwidth 40
 		elementheight 40
 		horizontalscroll
+		notselectable
 		rect 10 170 400 56
 		border 1
 		bordersize 1
@@ -258,12 +258,12 @@ menuDef {
 		elementwidth 120
 		elementheight 16
 		columns 2 2 100 20 110 60 10
-		notselectable
+		doubleclick { setcvar ui_lockstepDouble 1 ; conditionalopen ui_lockstepDouble player joinserver }
 		rect 420 170 210 100
 		textscale .2
 		visible 1
 	}
-	itemDef { name lsod0 type ITEM_TYPE_OWNERDRAW ownerdraw UI_NETSOURCE rect 10 280 100 34 textscale .2 forecolor 1 1 1 1 visible 1 }
+	itemDef { name lsod0 type ITEM_TYPE_OWNERDRAW ownerdraw UI_NETSOURCE addColorRange 0 1 1 0 0 1 addColorRange 1 10 0 0 1 1 rect 10 280 100 34 textscale .2 forecolor 1 1 1 1 visible 1 }
 	itemDef { name lsod1 type ITEM_TYPE_OWNERDRAW ownerdraw UI_NETFILTER rect 115 280 100 34 textscale .2 forecolor 1 1 1 1 visible 1 }
 	itemDef { name lsod2 type ITEM_TYPE_OWNERDRAW ownerdraw UI_NETGAMETYPE rect 220 280 100 34 textscale .2 forecolor 1 1 1 1 visible 1 }
 	itemDef { name lsod3 type ITEM_TYPE_OWNERDRAW ownerdraw UI_JOINGAMETYPE rect 325 280 100 34 textscale .2 forecolor 1 1 1 1 visible 1 }
@@ -898,6 +898,7 @@ unsafe fn next_act(rng: &mut Rng, st: &State, c: &Native, conn: i32, mouse_queue
         ("cl_downloadName", "maps/x.pk3"),
         ("cl_downloadSize", "100000"),
         ("cl_downloadCount", "5000"),
+        ("cl_downloadTime", "1"),
         ("com_errorMessage", "Server disconnected"),
         ("ui_menuFiles", "nosuch.txt"),
         ("ui_menuFiles", "ui/menus.txt"),
@@ -967,9 +968,65 @@ unsafe fn both(p: &mut Pair, st: &State, what: &str, check_state: bool, f: &dyn 
     if check_state {
         if let Some((field, x, y)) = st.compare(&p.c.part, &p.r.part) {
             let calls: Vec<String> = p.c.events.iter().filter(|e| matches!(e, Ev::Call(..))).map(|e| e.show()).collect();
-            panic!("{what}: the state differs after {}:\n  {field}\n  C:    {x}\n  Rust: {y}", calls.join(", "));
+            let at = pool_offset(&field).and_then(|o| pool_item(st, &p.c.part, o)).map(|w| format!("\n  that is {w}")).unwrap_or_default();
+            panic!("{what}: the state differs after {}:\n  {field}{at}\n  C:    {x}\n  Rust: {y}", calls.join(", "));
         }
     }
+}
+
+/// "ui_shared::memoryPool[N] ..." -> N
+fn pool_offset(field: &str) -> Option<u64> {
+    let r = field.strip_prefix("ui_shared::memoryPool[")?;
+    r[..r.find(']')?].parse().ok()
+}
+
+/// The menu item (and its field) or item type data the C module's pool
+/// offset o is in: "Menus[3] \"main\" item 5 \"lsimage\" .window.rect.x".
+unsafe fn pool_item(st: &State, c: &Native, o: u64) -> Option<String> {
+    let t = &st.types;
+    let pool = c.bias + t.var("ui_shared::memoryPool").addr as usize;
+    let addr = pool + o as usize;
+    let menus = t.var("Menus");
+    let n = *((c.bias + t.var("menuCount").addr as usize) as *const i32);
+    let mt = t.elem(menus.ty);
+    let msize = t.size(mt) as usize;
+    let (win, wt) = t.field(mt, "window");
+    let (name, _) = t.field(wt, "name");
+    let (ic, _) = t.field(mt, "itemCount");
+    let (its, itt) = t.field(mt, "items");
+    let it = t.pointee(t.elem(itt));
+    let isize = t.size(it) as usize;
+    let (td, _) = t.field(it, "typeData");
+    let s = |p: usize| if p != 0 && c.contains(p) { state::show_bytes(&read_cstr(p)) } else { "?".into() };
+    for i in 0..n.clamp(0, 64) as usize {
+        let m = c.bias + menus.addr as usize + i * msize;
+        let mname = s(*((m + (win + name) as usize) as *const usize));
+        let cnt = *((m + ic as usize) as *const i32);
+        for k in 0..cnt.clamp(0, 96) as usize {
+            let p = *((m + its as usize + k * 8) as *const usize);
+            if p == 0 {
+                continue;
+            }
+            let iname = s(*((p + (win + name) as usize) as *const usize));
+            if addr >= p && addr < p + isize {
+                let (path, _) = t.path_at(it, (addr - p) as u64);
+                return Some(format!("Menus[{i}] \"{mname}\" item {k} \"{iname}\" {path}"));
+            }
+            let d = *((p + td as usize) as *const usize);
+            if d != 0 && addr >= d && addr < d + 1024 {
+                return Some(format!("Menus[{i}] \"{mname}\" item {k} \"{iname}\" typeData+{}", addr - d));
+            }
+        }
+    }
+    None
+}
+
+unsafe fn read_cstr(p: usize) -> Vec<u8> {
+    let mut v = Vec::new();
+    while v.len() < 64 && *((p + v.len()) as *const u8) != 0 {
+        v.push(*((p + v.len()) as *const u8));
+    }
+    v
 }
 
 #[test]
