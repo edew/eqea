@@ -3,7 +3,7 @@
 //! definitely be a valid snapshot this frame. Also the configstring
 //! updates and the missionpack's voice chats.
 //!
-//! Found in the C (ub-patches/07 for the oracle, so it does the same):
+//! Found in the C (ub-patches/08 for the oracle, so it does the same):
 //! - CG_ParseTeamInfo stores a count and client numbers from the server
 //!   unchecked into sortedTeamPlayers[TEAM_MAXOVERLAY] and
 //!   cgs.clientinfo[MAX_CLIENTS]. The port clamps the count to

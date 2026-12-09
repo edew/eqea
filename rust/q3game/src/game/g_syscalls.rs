@@ -16,7 +16,7 @@
 //!   undefined (on x86-64 the engine reads whatever is in the integer
 //!   register; the 1.32 QVM passes the float's bits). The port passes
 //!   PASSFLOAT(range), as every other float argument; the oracle's
-//!   ub-patch 12 makes the C do the same. (The botlib does not use the
+//!   ub-patch 13 makes the C do the same. (The botlib does not use the
 //!   value.)
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
