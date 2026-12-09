@@ -7,14 +7,15 @@
 //! q3game's):
 //! - Every C file is one module with the C file's name; every C header is
 //!   one module named after it with `_h` (cg_local.h is `cg_local_h`). Each
-//!   module starts with `use super::*;`: this file re-exports every module,
-//!   so the C's global names resolve as they do in C.
-//! - A C function with external linkage is
-//!   `#[no_mangle] pub unsafe extern "C" fn` with the C's name and
-//!   signature; a `static` C function is a private `unsafe fn`. Globals
-//!   with external linkage are `#[no_mangle] pub static mut`. The engine
-//!   needs only dllEntry and vmMain; the rest are exported so the tests can
-//!   find them.
+//!   module starts with `use super::*;`: this file re-exports every module
+//!   (inside the crate; lib.rs exports only the headers' types), so the C's
+//!   global names resolve as they do in C.
+//! - A C function with external linkage is `pub unsafe extern "C" fn` with
+//!   the C's name and signature; a `static` C function is a private
+//!   `unsafe fn`. Globals with external linkage are `pub static mut`.
+//!   `#[no_mangle]` only on what is imported by name: dllEntry and vmMain
+//!   (the engine), the functions the unit tests call and the globals the
+//!   tests read (rust/q3ref-cgame), so rustc's dead-code lint sees the rest.
 //! - A variadic function defined here (CG_Printf, ...) is defined with
 //!   `q3shared::variadic!` inside a private submodule.
 //! - Vectors are raw pointers (`*mut vec_t`), as in C: the macros of

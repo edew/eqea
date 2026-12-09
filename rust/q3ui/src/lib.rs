@@ -5,15 +5,16 @@
 //! Conventions (as rust/q3game's; see rust/PORTING.md for the general rules):
 //! - Every C file is one module with the C file's name; every C header is
 //!   one module named after it with `_h` (ui_local.h is `ui_local_h`). Each
-//!   module starts with `use super::*;`: this file re-exports every module,
-//!   so the C's global names resolve as they do in C.
-//! - A C function with external linkage is
-//!   `#[no_mangle] pub unsafe extern "C" fn` with the C's name and
-//!   signature; a `static` C function is a private `unsafe fn`. Globals
-//!   with external linkage are `#[no_mangle] pub static mut`; a `static`
-//!   global is a private `static mut` with the C's name (the lockstep test
-//!   finds both by name in the symbol table). The engine needs only
-//!   dllEntry and vmMain; the rest are exported as the C exports them.
+//!   module starts with `use super::*;`: this file re-exports every module
+//!   inside the crate, so the C's global names resolve as they do in C.
+//! - A C function with external linkage is `pub unsafe extern "C" fn` with
+//!   the C's name and signature; a `static` C function is a private
+//!   `unsafe fn`. `#[no_mangle]` only on what is imported by name: dllEntry
+//!   and vmMain (the engine) and the menus the lockstep test opens directly
+//!   (UI_LoadConfigMenu ...), so rustc's dead-code lint sees the rest.
+//!   Globals with external linkage are `#[no_mangle] pub static mut`; a
+//!   `static` global is a private `static mut` with the C's name (the
+//!   lockstep test finds both by name in the symbol table).
 //! - A variadic function defined here (Com_Printf, ...) is defined with
 //!   `q3shared::variadic!` inside a private submodule, and Rust calls it
 //!   through the header's `extern "C"` declaration, which stays.
