@@ -3,7 +3,9 @@
 //! includes, jpeglib.h with JPEG_INTERNALS) as quake3 builds them
 //! (USE_SDL), and from the types each renderer .c file defines for itself.
 //! The layout tests compare each struct's size and field offsets with what
-//! the C compiler gave them. Enums are plain constants.
+//! the C compiler gave them. Enums are plain constants. Pruned by hand to
+//! what the renderer, protos.rs and the tests use (and what that uses);
+//! gen.sh would put the rest back.
 #![allow(
     non_camel_case_types,
     non_snake_case,
@@ -12,123 +14,32 @@
 )]
 #![allow(clippy::all)]
 
-pub const Q3_VERSION: &[u8; 9] = b"Q3 1.32b\0";
-pub const MAX_TEAMNAME: i32 = 32;
-pub const id386: i32 = 0;
-pub const idppc: i32 = 0;
-pub const idppc_altivec: i32 = 0;
-pub const CPUSTRING: &[u8; 13] = b"linux-x86_64\0";
 pub const PATH_SEP: u8 = 47u8;
-pub const MAX_QINT: i32 = 2147483647;
-pub const MIN_QINT: i32 = -2147483648;
-pub const PITCH: i32 = 0;
-pub const YAW: i32 = 1;
-pub const ROLL: i32 = 2;
-pub const MAX_STRING_CHARS: i32 = 1024;
-pub const MAX_STRING_TOKENS: i32 = 1024;
 pub const MAX_TOKEN_CHARS: i32 = 1024;
-pub const MAX_INFO_STRING: i32 = 1024;
-pub const MAX_INFO_KEY: i32 = 1024;
-pub const MAX_INFO_VALUE: i32 = 1024;
-pub const BIG_INFO_STRING: i32 = 8192;
-pub const BIG_INFO_KEY: i32 = 8192;
-pub const BIG_INFO_VALUE: i32 = 8192;
 pub const MAX_QPATH: i32 = 64;
 pub const MAX_OSPATH: i32 = 4096;
-pub const MAX_NAME_LENGTH: i32 = 32;
-pub const MAX_SAY_TEXT: i32 = 150;
 pub const MAX_MAP_AREA_BYTES: i32 = 32;
-pub const PROP_GAP_WIDTH: i32 = 3;
-pub const PROP_SPACE_WIDTH: i32 = 8;
-pub const PROP_HEIGHT: i32 = 27;
-pub const PROP_SMALL_SIZE_SCALE: f64 = 0.75;
-pub const BLINK_DIVISOR: i32 = 200;
-pub const PULSE_DIVISOR: i32 = 75;
-pub const UI_LEFT: i32 = 0;
-pub const UI_CENTER: i32 = 1;
-pub const UI_RIGHT: i32 = 2;
-pub const UI_FORMATMASK: i32 = 7;
-pub const UI_SMALLFONT: i32 = 16;
-pub const UI_BIGFONT: i32 = 32;
-pub const UI_GIANTFONT: i32 = 64;
-pub const UI_DROPSHADOW: i32 = 2048;
-pub const UI_BLINK: i32 = 4096;
-pub const UI_INVERSE: i32 = 8192;
-pub const UI_PULSE: i32 = 16384;
-pub const CIN_system: i32 = 1;
 pub const CIN_loop: i32 = 2;
-pub const CIN_hold: i32 = 4;
 pub const CIN_silent: i32 = 8;
 pub const CIN_shader: i32 = 16;
-pub const NUMVERTEXNORMALS: i32 = 162;
-pub const SCREEN_WIDTH: i32 = 640;
-pub const SCREEN_HEIGHT: i32 = 480;
-pub const SMALLCHAR_WIDTH: i32 = 8;
-pub const SMALLCHAR_HEIGHT: i32 = 16;
-pub const BIGCHAR_WIDTH: i32 = 16;
-pub const BIGCHAR_HEIGHT: i32 = 16;
-pub const GIANTCHAR_WIDTH: i32 = 32;
-pub const GIANTCHAR_HEIGHT: i32 = 48;
-pub const Q_COLOR_ESCAPE: u8 = 94u8;
-pub const COLOR_BLACK: u8 = 48u8;
-pub const COLOR_RED: u8 = 49u8;
-pub const COLOR_GREEN: u8 = 50u8;
-pub const COLOR_YELLOW: u8 = 51u8;
-pub const COLOR_BLUE: u8 = 52u8;
-pub const COLOR_CYAN: u8 = 53u8;
-pub const COLOR_MAGENTA: u8 = 54u8;
-pub const COLOR_WHITE: u8 = 55u8;
-pub const S_COLOR_BLACK: &[u8; 3] = b"^0\0";
-pub const S_COLOR_RED: &[u8; 3] = b"^1\0";
-pub const S_COLOR_GREEN: &[u8; 3] = b"^2\0";
-pub const S_COLOR_YELLOW: &[u8; 3] = b"^3\0";
-pub const S_COLOR_BLUE: &[u8; 3] = b"^4\0";
-pub const S_COLOR_CYAN: &[u8; 3] = b"^5\0";
-pub const S_COLOR_MAGENTA: &[u8; 3] = b"^6\0";
-pub const S_COLOR_WHITE: &[u8; 3] = b"^7\0";
-pub const nanmask: i32 = 2139095040;
-pub const MAX_TOKENLENGTH: i32 = 1024;
-pub const TT_STRING: i32 = 1;
-pub const TT_LITERAL: i32 = 2;
-pub const TT_NUMBER: i32 = 3;
-pub const TT_NAME: i32 = 4;
-pub const TT_PUNCTUATION: i32 = 5;
 pub const CVAR_ARCHIVE: i32 = 1;
-pub const CVAR_USERINFO: i32 = 2;
-pub const CVAR_SERVERINFO: i32 = 4;
-pub const CVAR_SYSTEMINFO: i32 = 8;
-pub const CVAR_INIT: i32 = 16;
 pub const CVAR_LATCH: i32 = 32;
-pub const CVAR_ROM: i32 = 64;
-pub const CVAR_USER_CREATED: i32 = 128;
 pub const CVAR_TEMP: i32 = 256;
 pub const CVAR_CHEAT: i32 = 512;
-pub const CVAR_NORESTART: i32 = 1024;
-pub const MAX_CVAR_VALUE_STRING: i32 = 256;
 pub const CONTENTS_SOLID: i32 = 1;
 pub const CONTENTS_LAVA: i32 = 8;
 pub const CONTENTS_SLIME: i32 = 16;
 pub const CONTENTS_WATER: i32 = 32;
 pub const CONTENTS_FOG: i32 = 64;
-pub const CONTENTS_NOTTEAM1: i32 = 128;
-pub const CONTENTS_NOTTEAM2: i32 = 256;
-pub const CONTENTS_NOBOTCLIP: i32 = 512;
 pub const CONTENTS_AREAPORTAL: i32 = 32768;
 pub const CONTENTS_PLAYERCLIP: i32 = 65536;
 pub const CONTENTS_MONSTERCLIP: i32 = 131072;
-pub const CONTENTS_TELEPORTER: i32 = 262144;
-pub const CONTENTS_JUMPPAD: i32 = 524288;
 pub const CONTENTS_CLUSTERPORTAL: i32 = 1048576;
 pub const CONTENTS_DONOTENTER: i32 = 2097152;
-pub const CONTENTS_BOTCLIP: i32 = 4194304;
-pub const CONTENTS_MOVER: i32 = 8388608;
 pub const CONTENTS_ORIGIN: i32 = 16777216;
-pub const CONTENTS_BODY: i32 = 33554432;
-pub const CONTENTS_CORPSE: i32 = 67108864;
 pub const CONTENTS_DETAIL: i32 = 134217728;
 pub const CONTENTS_STRUCTURAL: i32 = 268435456;
 pub const CONTENTS_TRANSLUCENT: i32 = 536870912;
-pub const CONTENTS_TRIGGER: i32 = 1073741824;
 pub const CONTENTS_NODROP: i64 = 2147483648;
 pub const SURF_NODAMAGE: i32 = 1;
 pub const SURF_SLICK: i32 = 2;
@@ -139,7 +50,6 @@ pub const SURF_NOMARKS: i32 = 32;
 pub const SURF_FLESH: i32 = 64;
 pub const SURF_NODRAW: i32 = 128;
 pub const SURF_HINT: i32 = 256;
-pub const SURF_SKIP: i32 = 512;
 pub const SURF_NOLIGHTMAP: i32 = 1024;
 pub const SURF_POINTLIGHT: i32 = 2048;
 pub const SURF_METALSTEPS: i32 = 4096;
@@ -153,116 +63,25 @@ pub const PLANE_X: i32 = 0;
 pub const PLANE_Y: i32 = 1;
 pub const PLANE_Z: i32 = 2;
 pub const PLANE_NON_AXIAL: i32 = 3;
-pub const KEYCATCH_CONSOLE: i32 = 1;
-pub const KEYCATCH_UI: i32 = 2;
-pub const KEYCATCH_MESSAGE: i32 = 4;
-pub const KEYCATCH_CGAME: i32 = 8;
-pub const SNAPFLAG_RATE_DELAYED: i32 = 1;
-pub const SNAPFLAG_NOT_ACTIVE: i32 = 2;
-pub const SNAPFLAG_SERVERCOUNT: i32 = 4;
-pub const MAX_CLIENTS: i32 = 64;
-pub const MAX_LOCATIONS: i32 = 64;
-pub const GENTITYNUM_BITS: i32 = 10;
-pub const MAX_GENTITIES: i32 = 1024;
-pub const ENTITYNUM_NONE: i32 = 1023;
 pub const ENTITYNUM_WORLD: i32 = 1022;
-pub const ENTITYNUM_MAX_NORMAL: i32 = 1022;
-pub const MAX_MODELS: i32 = 256;
-pub const MAX_SOUNDS: i32 = 256;
-pub const MAX_CONFIGSTRINGS: i32 = 1024;
-pub const CS_SERVERINFO: i32 = 0;
-pub const CS_SYSTEMINFO: i32 = 1;
-pub const RESERVED_CONFIGSTRINGS: i32 = 2;
-pub const MAX_GAMESTATE_CHARS: i32 = 16000;
-pub const MAX_STATS: i32 = 16;
-pub const MAX_PERSISTANT: i32 = 16;
-pub const MAX_POWERUPS: i32 = 16;
-pub const MAX_WEAPONS: i32 = 16;
-pub const MAX_PS_EVENTS: i32 = 2;
-pub const PS_PMOVEFRAMECOUNTBITS: i32 = 6;
-pub const BUTTON_ATTACK: i32 = 1;
-pub const BUTTON_TALK: i32 = 2;
-pub const BUTTON_USE_HOLDABLE: i32 = 4;
-pub const BUTTON_GESTURE: i32 = 8;
-pub const BUTTON_WALKING: i32 = 16;
-pub const BUTTON_AFFIRMATIVE: i32 = 32;
-pub const BUTTON_NEGATIVE: i32 = 64;
-pub const BUTTON_GETFLAG: i32 = 128;
-pub const BUTTON_GUARDBASE: i32 = 256;
-pub const BUTTON_PATROL: i32 = 512;
-pub const BUTTON_FOLLOWME: i32 = 1024;
-pub const BUTTON_ANY: i32 = 2048;
-pub const MOVE_RUN: i32 = 120;
-pub const SOLID_BMODEL: i32 = 16777215;
 pub const GLYPH_START: i32 = 0;
 pub const GLYPH_END: i32 = 255;
-pub const GLYPH_CHARSTART: i32 = 32;
-pub const GLYPH_CHAREND: i32 = 127;
 pub const GLYPHS_PER_FONT: i32 = 256;
-pub const AS_LOCAL: i32 = 0;
-pub const AS_MPLAYER: i32 = 1;
-pub const AS_GLOBAL: i32 = 2;
-pub const AS_FAVORITES: i32 = 3;
-pub const MAX_GLOBAL_SERVERS: i32 = 4096;
-pub const MAX_OTHER_SERVERS: i32 = 128;
-pub const MAX_PINGREQUESTS: i32 = 32;
-pub const MAX_SERVERSTATUSREQUESTS: i32 = 16;
-pub const SAY_ALL: i32 = 0;
-pub const SAY_TEAM: i32 = 1;
-pub const SAY_TELL: i32 = 2;
-pub const CDKEY_LEN: i32 = 16;
-pub const CDCHKSUM_LEN: i32 = 2;
 pub const SHADER_MAX_VERTEXES: i32 = 1000;
 pub const SHADER_MAX_INDEXES: i32 = 6000;
-pub const VM_MAGIC: i32 = 309466180;
 pub const MD3_VERSION: i32 = 15;
 pub const MD3_MAX_LODS: i32 = 3;
-pub const MD3_MAX_TRIANGLES: i32 = 8192;
-pub const MD3_MAX_VERTS: i32 = 4096;
-pub const MD3_MAX_SHADERS: i32 = 256;
-pub const MD3_MAX_FRAMES: i32 = 1024;
 pub const MD3_MAX_SURFACES: i32 = 32;
-pub const MD3_MAX_TAGS: i32 = 16;
 pub const MD3_XYZ_SCALE: f64 = 0.015625;
 pub const MD4_VERSION: i32 = 1;
 pub const MD4_MAX_BONES: i32 = 128;
 pub const BSP_VERSION: i32 = 46;
-pub const MAX_MAP_MODELS: i32 = 1024;
-pub const MAX_MAP_BRUSHES: i32 = 32768;
-pub const MAX_MAP_ENTITIES: i32 = 2048;
-pub const MAX_MAP_ENTSTRING: i32 = 262144;
-pub const MAX_MAP_SHADERS: i32 = 1024;
-pub const MAX_MAP_AREAS: i32 = 256;
-pub const MAX_MAP_FOGS: i32 = 256;
-pub const MAX_MAP_PLANES: i32 = 131072;
-pub const MAX_MAP_NODES: i32 = 131072;
-pub const MAX_MAP_BRUSHSIDES: i32 = 131072;
-pub const MAX_MAP_LEAFS: i32 = 131072;
-pub const MAX_MAP_LEAFFACES: i32 = 131072;
-pub const MAX_MAP_LEAFBRUSHES: i32 = 262144;
-pub const MAX_MAP_PORTALS: i32 = 131072;
-pub const MAX_MAP_LIGHTING: i32 = 8388608;
-pub const MAX_MAP_LIGHTGRID: i32 = 8388608;
-pub const MAX_MAP_VISIBILITY: i32 = 2097152;
-pub const MAX_MAP_DRAW_SURFS: i32 = 131072;
-pub const MAX_MAP_DRAW_VERTS: i32 = 524288;
-pub const MAX_MAP_DRAW_INDEXES: i32 = 524288;
-pub const MAX_KEY: i32 = 32;
-pub const MAX_VALUE: i32 = 1024;
-pub const ANGLE_UP: i32 = -1;
-pub const ANGLE_DOWN: i32 = -2;
-pub const LIGHTMAP_WIDTH: i32 = 128;
-pub const LIGHTMAP_HEIGHT: i32 = 128;
-pub const MAX_WORLD_COORD: i32 = 131072;
-pub const MIN_WORLD_COORD: i32 = -131072;
-pub const WORLD_SIZE: i32 = 262144;
 pub const LUMP_ENTITIES: i32 = 0;
 pub const LUMP_SHADERS: i32 = 1;
 pub const LUMP_PLANES: i32 = 2;
 pub const LUMP_NODES: i32 = 3;
 pub const LUMP_LEAFS: i32 = 4;
 pub const LUMP_LEAFSURFACES: i32 = 5;
-pub const LUMP_LEAFBRUSHES: i32 = 6;
 pub const LUMP_MODELS: i32 = 7;
 pub const LUMP_BRUSHES: i32 = 8;
 pub const LUMP_BRUSHSIDES: i32 = 9;
@@ -273,47 +92,7 @@ pub const LUMP_SURFACES: i32 = 13;
 pub const LUMP_LIGHTMAPS: i32 = 14;
 pub const LUMP_LIGHTGRID: i32 = 15;
 pub const LUMP_VISIBILITY: i32 = 16;
-pub const HEADER_LUMPS: i32 = 17;
-pub const PACKET_BACKUP: i32 = 32;
-pub const PACKET_MASK: i32 = 31;
-pub const MAX_PACKET_USERCMDS: i32 = 32;
-pub const PORT_ANY: i32 = -1;
-pub const MAX_RELIABLE_COMMANDS: i32 = 64;
-pub const MAX_MSGLEN: i32 = 16384;
-pub const MAX_DOWNLOAD_WINDOW: i32 = 8;
-pub const MAX_DOWNLOAD_BLKSIZE: i32 = 2048;
-pub const PROTOCOL_VERSION: i32 = 68;
-pub const UPDATE_SERVER_NAME: &[u8; 23] = b"update.quake3arena.com\0";
-pub const MASTER_SERVER_NAME: &[u8; 23] = b"master.quake3arena.com\0";
-pub const AUTHORIZE_SERVER_NAME: &[u8; 26] = b"authorize.quake3arena.com\0";
-pub const PORT_MASTER: i32 = 27950;
-pub const PORT_UPDATE: i32 = 27951;
-pub const PORT_AUTHORIZE: i32 = 27952;
-pub const PORT_SERVER: i32 = 27960;
-pub const NUM_SERVER_PORTS: i32 = 4;
-pub const FS_GENERAL_REF: i32 = 1;
-pub const FS_UI_REF: i32 = 2;
-pub const FS_CGAME_REF: i32 = 4;
-pub const FS_QAGAME_REF: i32 = 8;
-pub const NUM_ID_PAKS: i32 = 9;
-pub const MAX_FILE_HANDLES: i32 = 64;
-pub const BASEGAME: &[u8; 7] = b"baseq3\0";
-pub const MAX_EDIT_LINE: i32 = 256;
-pub const CPUID_GENERIC: i32 = 0;
-pub const CPUID_AXP: i32 = 16;
-pub const CPUID_INTEL_UNSUPPORTED: i32 = 32;
-pub const CPUID_INTEL_PENTIUM: i32 = 33;
-pub const CPUID_INTEL_MMX: i32 = 34;
-pub const CPUID_INTEL_KATMAI: i32 = 35;
-pub const CPUID_AMD_3DNOW: i32 = 48;
-pub const MAXPRINTMSG: i32 = 4096;
-pub const HMAX: i32 = 256;
-pub const SV_ENCODE_START: i32 = 4;
-pub const SV_DECODE_START: i32 = 12;
-pub const CL_ENCODE_START: i32 = 12;
-pub const CL_DECODE_START: i32 = 4;
 pub const MAX_DLIGHTS: i32 = 32;
-pub const MAX_ENTITIES: i32 = 1023;
 pub const RF_MINLIGHT: i32 = 1;
 pub const RF_THIRD_PERSON: i32 = 2;
 pub const RF_FIRST_PERSON: i32 = 4;
@@ -324,118 +103,27 @@ pub const RF_SHADOW_PLANE: i32 = 256;
 pub const RF_WRAP_FRAMES: i32 = 512;
 pub const RDF_NOWORLDMODEL: i32 = 1;
 pub const RDF_HYPERSPACE: i32 = 4;
-pub const MAX_RENDER_STRINGS: i32 = 8;
-pub const MAX_RENDER_STRING_LENGTH: i32 = 32;
-pub const _3DFX_DRIVER_NAME: &[u8; 19] = b"libMesaVoodooGL.so\0";
-pub const OPENGL_DRIVER_NAME: &[u8; 11] = b"libGL.so.1\0";
 pub const REF_API_VERSION: i32 = 8;
-pub const GL_VERSION_1_1: u32 = 1;
-pub const GL_VERSION_1_2: u32 = 1;
-pub const GL_VERSION_1_3: u32 = 1;
-pub const GL_ARB_imaging: u32 = 1;
 pub const GL_FALSE: u32 = 0;
 pub const GL_TRUE: u32 = 1;
-pub const GL_BYTE: u32 = 5120;
 pub const GL_UNSIGNED_BYTE: u32 = 5121;
-pub const GL_SHORT: u32 = 5122;
-pub const GL_UNSIGNED_SHORT: u32 = 5123;
-pub const GL_INT: u32 = 5124;
-pub const GL_UNSIGNED_INT: u32 = 5125;
 pub const GL_FLOAT: u32 = 5126;
-pub const GL_2_BYTES: u32 = 5127;
-pub const GL_3_BYTES: u32 = 5128;
-pub const GL_4_BYTES: u32 = 5129;
-pub const GL_DOUBLE: u32 = 5130;
-pub const GL_POINTS: u32 = 0;
 pub const GL_LINES: u32 = 1;
-pub const GL_LINE_LOOP: u32 = 2;
-pub const GL_LINE_STRIP: u32 = 3;
 pub const GL_TRIANGLES: u32 = 4;
 pub const GL_TRIANGLE_STRIP: u32 = 5;
-pub const GL_TRIANGLE_FAN: u32 = 6;
 pub const GL_QUADS: u32 = 7;
-pub const GL_QUAD_STRIP: u32 = 8;
 pub const GL_POLYGON: u32 = 9;
 pub const GL_VERTEX_ARRAY: u32 = 32884;
-pub const GL_NORMAL_ARRAY: u32 = 32885;
 pub const GL_COLOR_ARRAY: u32 = 32886;
-pub const GL_INDEX_ARRAY: u32 = 32887;
 pub const GL_TEXTURE_COORD_ARRAY: u32 = 32888;
-pub const GL_EDGE_FLAG_ARRAY: u32 = 32889;
-pub const GL_VERTEX_ARRAY_SIZE: u32 = 32890;
-pub const GL_VERTEX_ARRAY_TYPE: u32 = 32891;
-pub const GL_VERTEX_ARRAY_STRIDE: u32 = 32892;
-pub const GL_NORMAL_ARRAY_TYPE: u32 = 32894;
-pub const GL_NORMAL_ARRAY_STRIDE: u32 = 32895;
-pub const GL_COLOR_ARRAY_SIZE: u32 = 32897;
-pub const GL_COLOR_ARRAY_TYPE: u32 = 32898;
-pub const GL_COLOR_ARRAY_STRIDE: u32 = 32899;
-pub const GL_INDEX_ARRAY_TYPE: u32 = 32901;
-pub const GL_INDEX_ARRAY_STRIDE: u32 = 32902;
-pub const GL_TEXTURE_COORD_ARRAY_SIZE: u32 = 32904;
-pub const GL_TEXTURE_COORD_ARRAY_TYPE: u32 = 32905;
-pub const GL_TEXTURE_COORD_ARRAY_STRIDE: u32 = 32906;
-pub const GL_EDGE_FLAG_ARRAY_STRIDE: u32 = 32908;
-pub const GL_VERTEX_ARRAY_POINTER: u32 = 32910;
-pub const GL_NORMAL_ARRAY_POINTER: u32 = 32911;
-pub const GL_COLOR_ARRAY_POINTER: u32 = 32912;
-pub const GL_INDEX_ARRAY_POINTER: u32 = 32913;
-pub const GL_TEXTURE_COORD_ARRAY_POINTER: u32 = 32914;
-pub const GL_EDGE_FLAG_ARRAY_POINTER: u32 = 32915;
-pub const GL_V2F: u32 = 10784;
-pub const GL_V3F: u32 = 10785;
-pub const GL_C4UB_V2F: u32 = 10786;
-pub const GL_C4UB_V3F: u32 = 10787;
-pub const GL_C3F_V3F: u32 = 10788;
-pub const GL_N3F_V3F: u32 = 10789;
-pub const GL_C4F_N3F_V3F: u32 = 10790;
-pub const GL_T2F_V3F: u32 = 10791;
-pub const GL_T4F_V4F: u32 = 10792;
-pub const GL_T2F_C4UB_V3F: u32 = 10793;
-pub const GL_T2F_C3F_V3F: u32 = 10794;
-pub const GL_T2F_N3F_V3F: u32 = 10795;
-pub const GL_T2F_C4F_N3F_V3F: u32 = 10796;
-pub const GL_T4F_C4F_N3F_V4F: u32 = 10797;
-pub const GL_MATRIX_MODE: u32 = 2976;
 pub const GL_MODELVIEW: u32 = 5888;
 pub const GL_PROJECTION: u32 = 5889;
-pub const GL_TEXTURE: u32 = 5890;
-pub const GL_POINT_SMOOTH: u32 = 2832;
-pub const GL_POINT_SIZE: u32 = 2833;
-pub const GL_POINT_SIZE_GRANULARITY: u32 = 2835;
-pub const GL_POINT_SIZE_RANGE: u32 = 2834;
-pub const GL_LINE_SMOOTH: u32 = 2848;
-pub const GL_LINE_STIPPLE: u32 = 2852;
-pub const GL_LINE_STIPPLE_PATTERN: u32 = 2853;
-pub const GL_LINE_STIPPLE_REPEAT: u32 = 2854;
-pub const GL_LINE_WIDTH: u32 = 2849;
-pub const GL_LINE_WIDTH_GRANULARITY: u32 = 2851;
-pub const GL_LINE_WIDTH_RANGE: u32 = 2850;
-pub const GL_POINT: u32 = 6912;
 pub const GL_LINE: u32 = 6913;
 pub const GL_FILL: u32 = 6914;
-pub const GL_CW: u32 = 2304;
-pub const GL_CCW: u32 = 2305;
 pub const GL_FRONT: u32 = 1028;
 pub const GL_BACK: u32 = 1029;
-pub const GL_POLYGON_MODE: u32 = 2880;
-pub const GL_POLYGON_SMOOTH: u32 = 2881;
-pub const GL_POLYGON_STIPPLE: u32 = 2882;
-pub const GL_EDGE_FLAG: u32 = 2883;
 pub const GL_CULL_FACE: u32 = 2884;
-pub const GL_CULL_FACE_MODE: u32 = 2885;
-pub const GL_FRONT_FACE: u32 = 2886;
-pub const GL_POLYGON_OFFSET_FACTOR: u32 = 32824;
-pub const GL_POLYGON_OFFSET_UNITS: u32 = 10752;
-pub const GL_POLYGON_OFFSET_POINT: u32 = 10753;
-pub const GL_POLYGON_OFFSET_LINE: u32 = 10754;
 pub const GL_POLYGON_OFFSET_FILL: u32 = 32823;
-pub const GL_COMPILE: u32 = 4864;
-pub const GL_COMPILE_AND_EXECUTE: u32 = 4865;
-pub const GL_LIST_BASE: u32 = 2866;
-pub const GL_LIST_INDEX: u32 = 2867;
-pub const GL_LIST_MODE: u32 = 2864;
-pub const GL_NEVER: u32 = 512;
 pub const GL_LESS: u32 = 513;
 pub const GL_EQUAL: u32 = 514;
 pub const GL_LEQUAL: u32 = 515;
@@ -444,68 +132,13 @@ pub const GL_NOTEQUAL: u32 = 517;
 pub const GL_GEQUAL: u32 = 518;
 pub const GL_ALWAYS: u32 = 519;
 pub const GL_DEPTH_TEST: u32 = 2929;
-pub const GL_DEPTH_BITS: u32 = 3414;
-pub const GL_DEPTH_CLEAR_VALUE: u32 = 2931;
-pub const GL_DEPTH_FUNC: u32 = 2932;
-pub const GL_DEPTH_RANGE: u32 = 2928;
-pub const GL_DEPTH_WRITEMASK: u32 = 2930;
 pub const GL_DEPTH_COMPONENT: u32 = 6402;
-pub const GL_LIGHTING: u32 = 2896;
-pub const GL_LIGHT0: u32 = 16384;
-pub const GL_LIGHT1: u32 = 16385;
-pub const GL_LIGHT2: u32 = 16386;
-pub const GL_LIGHT3: u32 = 16387;
-pub const GL_LIGHT4: u32 = 16388;
-pub const GL_LIGHT5: u32 = 16389;
-pub const GL_LIGHT6: u32 = 16390;
-pub const GL_LIGHT7: u32 = 16391;
-pub const GL_SPOT_EXPONENT: u32 = 4613;
-pub const GL_SPOT_CUTOFF: u32 = 4614;
-pub const GL_CONSTANT_ATTENUATION: u32 = 4615;
-pub const GL_LINEAR_ATTENUATION: u32 = 4616;
-pub const GL_QUADRATIC_ATTENUATION: u32 = 4617;
-pub const GL_AMBIENT: u32 = 4608;
-pub const GL_DIFFUSE: u32 = 4609;
-pub const GL_SPECULAR: u32 = 4610;
-pub const GL_SHININESS: u32 = 5633;
-pub const GL_EMISSION: u32 = 5632;
-pub const GL_POSITION: u32 = 4611;
-pub const GL_SPOT_DIRECTION: u32 = 4612;
-pub const GL_AMBIENT_AND_DIFFUSE: u32 = 5634;
-pub const GL_COLOR_INDEXES: u32 = 5635;
-pub const GL_LIGHT_MODEL_TWO_SIDE: u32 = 2898;
-pub const GL_LIGHT_MODEL_LOCAL_VIEWER: u32 = 2897;
-pub const GL_LIGHT_MODEL_AMBIENT: u32 = 2899;
 pub const GL_FRONT_AND_BACK: u32 = 1032;
-pub const GL_SHADE_MODEL: u32 = 2900;
-pub const GL_FLAT: u32 = 7424;
 pub const GL_SMOOTH: u32 = 7425;
-pub const GL_COLOR_MATERIAL: u32 = 2903;
-pub const GL_COLOR_MATERIAL_FACE: u32 = 2901;
-pub const GL_COLOR_MATERIAL_PARAMETER: u32 = 2902;
-pub const GL_NORMALIZE: u32 = 2977;
 pub const GL_CLIP_PLANE0: u32 = 12288;
-pub const GL_CLIP_PLANE1: u32 = 12289;
-pub const GL_CLIP_PLANE2: u32 = 12290;
-pub const GL_CLIP_PLANE3: u32 = 12291;
-pub const GL_CLIP_PLANE4: u32 = 12292;
-pub const GL_CLIP_PLANE5: u32 = 12293;
-pub const GL_ACCUM_RED_BITS: u32 = 3416;
-pub const GL_ACCUM_GREEN_BITS: u32 = 3417;
-pub const GL_ACCUM_BLUE_BITS: u32 = 3418;
-pub const GL_ACCUM_ALPHA_BITS: u32 = 3419;
-pub const GL_ACCUM_CLEAR_VALUE: u32 = 2944;
-pub const GL_ACCUM: u32 = 256;
 pub const GL_ADD: u32 = 260;
-pub const GL_LOAD: u32 = 257;
-pub const GL_MULT: u32 = 259;
-pub const GL_RETURN: u32 = 258;
 pub const GL_ALPHA_TEST: u32 = 3008;
-pub const GL_ALPHA_TEST_REF: u32 = 3010;
-pub const GL_ALPHA_TEST_FUNC: u32 = 3009;
 pub const GL_BLEND: u32 = 3042;
-pub const GL_BLEND_SRC: u32 = 3041;
-pub const GL_BLEND_DST: u32 = 3040;
 pub const GL_ZERO: u32 = 0;
 pub const GL_ONE: u32 = 1;
 pub const GL_SRC_COLOR: u32 = 768;
@@ -517,276 +150,36 @@ pub const GL_ONE_MINUS_DST_ALPHA: u32 = 773;
 pub const GL_DST_COLOR: u32 = 774;
 pub const GL_ONE_MINUS_DST_COLOR: u32 = 775;
 pub const GL_SRC_ALPHA_SATURATE: u32 = 776;
-pub const GL_FEEDBACK: u32 = 7169;
-pub const GL_RENDER: u32 = 7168;
-pub const GL_SELECT: u32 = 7170;
-pub const GL_2D: u32 = 1536;
-pub const GL_3D: u32 = 1537;
-pub const GL_3D_COLOR: u32 = 1538;
-pub const GL_3D_COLOR_TEXTURE: u32 = 1539;
-pub const GL_4D_COLOR_TEXTURE: u32 = 1540;
-pub const GL_POINT_TOKEN: u32 = 1793;
-pub const GL_LINE_TOKEN: u32 = 1794;
-pub const GL_LINE_RESET_TOKEN: u32 = 1799;
-pub const GL_POLYGON_TOKEN: u32 = 1795;
-pub const GL_BITMAP_TOKEN: u32 = 1796;
-pub const GL_DRAW_PIXEL_TOKEN: u32 = 1797;
-pub const GL_COPY_PIXEL_TOKEN: u32 = 1798;
-pub const GL_PASS_THROUGH_TOKEN: u32 = 1792;
-pub const GL_FEEDBACK_BUFFER_POINTER: u32 = 3568;
-pub const GL_FEEDBACK_BUFFER_SIZE: u32 = 3569;
-pub const GL_FEEDBACK_BUFFER_TYPE: u32 = 3570;
-pub const GL_SELECTION_BUFFER_POINTER: u32 = 3571;
-pub const GL_SELECTION_BUFFER_SIZE: u32 = 3572;
-pub const GL_FOG: u32 = 2912;
-pub const GL_FOG_MODE: u32 = 2917;
-pub const GL_FOG_DENSITY: u32 = 2914;
-pub const GL_FOG_COLOR: u32 = 2918;
-pub const GL_FOG_INDEX: u32 = 2913;
-pub const GL_FOG_START: u32 = 2915;
-pub const GL_FOG_END: u32 = 2916;
 pub const GL_LINEAR: u32 = 9729;
-pub const GL_EXP: u32 = 2048;
-pub const GL_EXP2: u32 = 2049;
-pub const GL_LOGIC_OP: u32 = 3057;
-pub const GL_INDEX_LOGIC_OP: u32 = 3057;
-pub const GL_COLOR_LOGIC_OP: u32 = 3058;
-pub const GL_LOGIC_OP_MODE: u32 = 3056;
-pub const GL_CLEAR: u32 = 5376;
-pub const GL_SET: u32 = 5391;
-pub const GL_COPY: u32 = 5379;
-pub const GL_COPY_INVERTED: u32 = 5388;
-pub const GL_NOOP: u32 = 5381;
-pub const GL_INVERT: u32 = 5386;
-pub const GL_AND: u32 = 5377;
-pub const GL_NAND: u32 = 5390;
-pub const GL_OR: u32 = 5383;
-pub const GL_NOR: u32 = 5384;
-pub const GL_XOR: u32 = 5382;
-pub const GL_EQUIV: u32 = 5385;
-pub const GL_AND_REVERSE: u32 = 5378;
-pub const GL_AND_INVERTED: u32 = 5380;
-pub const GL_OR_REVERSE: u32 = 5387;
-pub const GL_OR_INVERTED: u32 = 5389;
-pub const GL_STENCIL_BITS: u32 = 3415;
 pub const GL_STENCIL_TEST: u32 = 2960;
-pub const GL_STENCIL_CLEAR_VALUE: u32 = 2961;
-pub const GL_STENCIL_FUNC: u32 = 2962;
-pub const GL_STENCIL_VALUE_MASK: u32 = 2963;
-pub const GL_STENCIL_FAIL: u32 = 2964;
-pub const GL_STENCIL_PASS_DEPTH_FAIL: u32 = 2965;
-pub const GL_STENCIL_PASS_DEPTH_PASS: u32 = 2966;
-pub const GL_STENCIL_REF: u32 = 2967;
-pub const GL_STENCIL_WRITEMASK: u32 = 2968;
 pub const GL_STENCIL_INDEX: u32 = 6401;
 pub const GL_KEEP: u32 = 7680;
 pub const GL_REPLACE: u32 = 7681;
 pub const GL_INCR: u32 = 7682;
 pub const GL_DECR: u32 = 7683;
-pub const GL_NONE: u32 = 0;
-pub const GL_LEFT: u32 = 1030;
-pub const GL_RIGHT: u32 = 1031;
-pub const GL_FRONT_LEFT: u32 = 1024;
-pub const GL_FRONT_RIGHT: u32 = 1025;
 pub const GL_BACK_LEFT: u32 = 1026;
 pub const GL_BACK_RIGHT: u32 = 1027;
-pub const GL_AUX0: u32 = 1033;
-pub const GL_AUX1: u32 = 1034;
-pub const GL_AUX2: u32 = 1035;
-pub const GL_AUX3: u32 = 1036;
-pub const GL_COLOR_INDEX: u32 = 6400;
-pub const GL_RED: u32 = 6403;
-pub const GL_GREEN: u32 = 6404;
-pub const GL_BLUE: u32 = 6405;
-pub const GL_ALPHA: u32 = 6406;
-pub const GL_LUMINANCE: u32 = 6409;
-pub const GL_LUMINANCE_ALPHA: u32 = 6410;
-pub const GL_ALPHA_BITS: u32 = 3413;
-pub const GL_RED_BITS: u32 = 3410;
-pub const GL_GREEN_BITS: u32 = 3411;
-pub const GL_BLUE_BITS: u32 = 3412;
-pub const GL_INDEX_BITS: u32 = 3409;
-pub const GL_SUBPIXEL_BITS: u32 = 3408;
-pub const GL_AUX_BUFFERS: u32 = 3072;
-pub const GL_READ_BUFFER: u32 = 3074;
-pub const GL_DRAW_BUFFER: u32 = 3073;
-pub const GL_DOUBLEBUFFER: u32 = 3122;
-pub const GL_STEREO: u32 = 3123;
-pub const GL_BITMAP: u32 = 6656;
-pub const GL_COLOR: u32 = 6144;
-pub const GL_DEPTH: u32 = 6145;
-pub const GL_STENCIL: u32 = 6146;
-pub const GL_DITHER: u32 = 3024;
 pub const GL_RGB: u32 = 6407;
 pub const GL_RGBA: u32 = 6408;
-pub const GL_MAX_LIST_NESTING: u32 = 2865;
-pub const GL_MAX_EVAL_ORDER: u32 = 3376;
-pub const GL_MAX_LIGHTS: u32 = 3377;
-pub const GL_MAX_CLIP_PLANES: u32 = 3378;
 pub const GL_MAX_TEXTURE_SIZE: u32 = 3379;
-pub const GL_MAX_PIXEL_MAP_TABLE: u32 = 3380;
-pub const GL_MAX_ATTRIB_STACK_DEPTH: u32 = 3381;
-pub const GL_MAX_MODELVIEW_STACK_DEPTH: u32 = 3382;
-pub const GL_MAX_NAME_STACK_DEPTH: u32 = 3383;
-pub const GL_MAX_PROJECTION_STACK_DEPTH: u32 = 3384;
-pub const GL_MAX_TEXTURE_STACK_DEPTH: u32 = 3385;
-pub const GL_MAX_VIEWPORT_DIMS: u32 = 3386;
-pub const GL_MAX_CLIENT_ATTRIB_STACK_DEPTH: u32 = 3387;
-pub const GL_ATTRIB_STACK_DEPTH: u32 = 2992;
-pub const GL_CLIENT_ATTRIB_STACK_DEPTH: u32 = 2993;
-pub const GL_COLOR_CLEAR_VALUE: u32 = 3106;
-pub const GL_COLOR_WRITEMASK: u32 = 3107;
-pub const GL_CURRENT_INDEX: u32 = 2817;
-pub const GL_CURRENT_COLOR: u32 = 2816;
-pub const GL_CURRENT_NORMAL: u32 = 2818;
-pub const GL_CURRENT_RASTER_COLOR: u32 = 2820;
-pub const GL_CURRENT_RASTER_DISTANCE: u32 = 2825;
-pub const GL_CURRENT_RASTER_INDEX: u32 = 2821;
-pub const GL_CURRENT_RASTER_POSITION: u32 = 2823;
-pub const GL_CURRENT_RASTER_TEXTURE_COORDS: u32 = 2822;
-pub const GL_CURRENT_RASTER_POSITION_VALID: u32 = 2824;
-pub const GL_CURRENT_TEXTURE_COORDS: u32 = 2819;
-pub const GL_INDEX_CLEAR_VALUE: u32 = 3104;
-pub const GL_INDEX_MODE: u32 = 3120;
-pub const GL_INDEX_WRITEMASK: u32 = 3105;
-pub const GL_MODELVIEW_MATRIX: u32 = 2982;
-pub const GL_MODELVIEW_STACK_DEPTH: u32 = 2979;
-pub const GL_NAME_STACK_DEPTH: u32 = 3440;
-pub const GL_PROJECTION_MATRIX: u32 = 2983;
-pub const GL_PROJECTION_STACK_DEPTH: u32 = 2980;
-pub const GL_RENDER_MODE: u32 = 3136;
-pub const GL_RGBA_MODE: u32 = 3121;
-pub const GL_TEXTURE_MATRIX: u32 = 2984;
-pub const GL_TEXTURE_STACK_DEPTH: u32 = 2981;
-pub const GL_VIEWPORT: u32 = 2978;
-pub const GL_AUTO_NORMAL: u32 = 3456;
-pub const GL_MAP1_COLOR_4: u32 = 3472;
-pub const GL_MAP1_INDEX: u32 = 3473;
-pub const GL_MAP1_NORMAL: u32 = 3474;
-pub const GL_MAP1_TEXTURE_COORD_1: u32 = 3475;
-pub const GL_MAP1_TEXTURE_COORD_2: u32 = 3476;
-pub const GL_MAP1_TEXTURE_COORD_3: u32 = 3477;
-pub const GL_MAP1_TEXTURE_COORD_4: u32 = 3478;
-pub const GL_MAP1_VERTEX_3: u32 = 3479;
-pub const GL_MAP1_VERTEX_4: u32 = 3480;
-pub const GL_MAP2_COLOR_4: u32 = 3504;
-pub const GL_MAP2_INDEX: u32 = 3505;
-pub const GL_MAP2_NORMAL: u32 = 3506;
-pub const GL_MAP2_TEXTURE_COORD_1: u32 = 3507;
-pub const GL_MAP2_TEXTURE_COORD_2: u32 = 3508;
-pub const GL_MAP2_TEXTURE_COORD_3: u32 = 3509;
-pub const GL_MAP2_TEXTURE_COORD_4: u32 = 3510;
-pub const GL_MAP2_VERTEX_3: u32 = 3511;
-pub const GL_MAP2_VERTEX_4: u32 = 3512;
-pub const GL_MAP1_GRID_DOMAIN: u32 = 3536;
-pub const GL_MAP1_GRID_SEGMENTS: u32 = 3537;
-pub const GL_MAP2_GRID_DOMAIN: u32 = 3538;
-pub const GL_MAP2_GRID_SEGMENTS: u32 = 3539;
-pub const GL_COEFF: u32 = 2560;
-pub const GL_ORDER: u32 = 2561;
-pub const GL_DOMAIN: u32 = 2562;
-pub const GL_PERSPECTIVE_CORRECTION_HINT: u32 = 3152;
-pub const GL_POINT_SMOOTH_HINT: u32 = 3153;
-pub const GL_LINE_SMOOTH_HINT: u32 = 3154;
-pub const GL_POLYGON_SMOOTH_HINT: u32 = 3155;
-pub const GL_FOG_HINT: u32 = 3156;
-pub const GL_DONT_CARE: u32 = 4352;
-pub const GL_FASTEST: u32 = 4353;
-pub const GL_NICEST: u32 = 4354;
-pub const GL_SCISSOR_BOX: u32 = 3088;
 pub const GL_SCISSOR_TEST: u32 = 3089;
-pub const GL_MAP_COLOR: u32 = 3344;
-pub const GL_MAP_STENCIL: u32 = 3345;
-pub const GL_INDEX_SHIFT: u32 = 3346;
-pub const GL_INDEX_OFFSET: u32 = 3347;
-pub const GL_RED_SCALE: u32 = 3348;
-pub const GL_RED_BIAS: u32 = 3349;
-pub const GL_GREEN_SCALE: u32 = 3352;
-pub const GL_GREEN_BIAS: u32 = 3353;
-pub const GL_BLUE_SCALE: u32 = 3354;
-pub const GL_BLUE_BIAS: u32 = 3355;
-pub const GL_ALPHA_SCALE: u32 = 3356;
-pub const GL_ALPHA_BIAS: u32 = 3357;
-pub const GL_DEPTH_SCALE: u32 = 3358;
-pub const GL_DEPTH_BIAS: u32 = 3359;
-pub const GL_PIXEL_MAP_S_TO_S_SIZE: u32 = 3249;
-pub const GL_PIXEL_MAP_I_TO_I_SIZE: u32 = 3248;
-pub const GL_PIXEL_MAP_I_TO_R_SIZE: u32 = 3250;
-pub const GL_PIXEL_MAP_I_TO_G_SIZE: u32 = 3251;
-pub const GL_PIXEL_MAP_I_TO_B_SIZE: u32 = 3252;
-pub const GL_PIXEL_MAP_I_TO_A_SIZE: u32 = 3253;
-pub const GL_PIXEL_MAP_R_TO_R_SIZE: u32 = 3254;
-pub const GL_PIXEL_MAP_G_TO_G_SIZE: u32 = 3255;
-pub const GL_PIXEL_MAP_B_TO_B_SIZE: u32 = 3256;
-pub const GL_PIXEL_MAP_A_TO_A_SIZE: u32 = 3257;
-pub const GL_PIXEL_MAP_S_TO_S: u32 = 3185;
-pub const GL_PIXEL_MAP_I_TO_I: u32 = 3184;
-pub const GL_PIXEL_MAP_I_TO_R: u32 = 3186;
-pub const GL_PIXEL_MAP_I_TO_G: u32 = 3187;
-pub const GL_PIXEL_MAP_I_TO_B: u32 = 3188;
-pub const GL_PIXEL_MAP_I_TO_A: u32 = 3189;
-pub const GL_PIXEL_MAP_R_TO_R: u32 = 3190;
-pub const GL_PIXEL_MAP_G_TO_G: u32 = 3191;
-pub const GL_PIXEL_MAP_B_TO_B: u32 = 3192;
-pub const GL_PIXEL_MAP_A_TO_A: u32 = 3193;
-pub const GL_PACK_ALIGNMENT: u32 = 3333;
-pub const GL_PACK_LSB_FIRST: u32 = 3329;
-pub const GL_PACK_ROW_LENGTH: u32 = 3330;
-pub const GL_PACK_SKIP_PIXELS: u32 = 3332;
-pub const GL_PACK_SKIP_ROWS: u32 = 3331;
-pub const GL_PACK_SWAP_BYTES: u32 = 3328;
-pub const GL_UNPACK_ALIGNMENT: u32 = 3317;
-pub const GL_UNPACK_LSB_FIRST: u32 = 3313;
-pub const GL_UNPACK_ROW_LENGTH: u32 = 3314;
-pub const GL_UNPACK_SKIP_PIXELS: u32 = 3316;
-pub const GL_UNPACK_SKIP_ROWS: u32 = 3315;
-pub const GL_UNPACK_SWAP_BYTES: u32 = 3312;
-pub const GL_ZOOM_X: u32 = 3350;
-pub const GL_ZOOM_Y: u32 = 3351;
 pub const GL_TEXTURE_ENV: u32 = 8960;
 pub const GL_TEXTURE_ENV_MODE: u32 = 8704;
-pub const GL_TEXTURE_1D: u32 = 3552;
 pub const GL_TEXTURE_2D: u32 = 3553;
 pub const GL_TEXTURE_WRAP_S: u32 = 10242;
 pub const GL_TEXTURE_WRAP_T: u32 = 10243;
 pub const GL_TEXTURE_MAG_FILTER: u32 = 10240;
 pub const GL_TEXTURE_MIN_FILTER: u32 = 10241;
-pub const GL_TEXTURE_ENV_COLOR: u32 = 8705;
-pub const GL_TEXTURE_GEN_S: u32 = 3168;
-pub const GL_TEXTURE_GEN_T: u32 = 3169;
-pub const GL_TEXTURE_GEN_R: u32 = 3170;
-pub const GL_TEXTURE_GEN_Q: u32 = 3171;
-pub const GL_TEXTURE_GEN_MODE: u32 = 9472;
 pub const GL_TEXTURE_BORDER_COLOR: u32 = 4100;
-pub const GL_TEXTURE_WIDTH: u32 = 4096;
-pub const GL_TEXTURE_HEIGHT: u32 = 4097;
-pub const GL_TEXTURE_BORDER: u32 = 4101;
-pub const GL_TEXTURE_COMPONENTS: u32 = 4099;
-pub const GL_TEXTURE_RED_SIZE: u32 = 32860;
-pub const GL_TEXTURE_GREEN_SIZE: u32 = 32861;
-pub const GL_TEXTURE_BLUE_SIZE: u32 = 32862;
-pub const GL_TEXTURE_ALPHA_SIZE: u32 = 32863;
-pub const GL_TEXTURE_LUMINANCE_SIZE: u32 = 32864;
-pub const GL_TEXTURE_INTENSITY_SIZE: u32 = 32865;
 pub const GL_NEAREST_MIPMAP_NEAREST: u32 = 9984;
 pub const GL_NEAREST_MIPMAP_LINEAR: u32 = 9986;
 pub const GL_LINEAR_MIPMAP_NEAREST: u32 = 9985;
 pub const GL_LINEAR_MIPMAP_LINEAR: u32 = 9987;
-pub const GL_OBJECT_LINEAR: u32 = 9217;
-pub const GL_OBJECT_PLANE: u32 = 9473;
-pub const GL_EYE_LINEAR: u32 = 9216;
-pub const GL_EYE_PLANE: u32 = 9474;
-pub const GL_SPHERE_MAP: u32 = 9218;
 pub const GL_DECAL: u32 = 8449;
 pub const GL_MODULATE: u32 = 8448;
 pub const GL_NEAREST: u32 = 9728;
 pub const GL_REPEAT: u32 = 10497;
 pub const GL_CLAMP: u32 = 10496;
-pub const GL_S: u32 = 8192;
-pub const GL_T: u32 = 8193;
-pub const GL_R: u32 = 8194;
-pub const GL_Q: u32 = 8195;
-pub const GL_VENDOR: u32 = 7936;
 pub const GL_RENDERER: u32 = 7937;
 pub const GL_VERSION: u32 = 7938;
 pub const GL_EXTENSIONS: u32 = 7939;
@@ -797,334 +190,18 @@ pub const GL_INVALID_OPERATION: u32 = 1282;
 pub const GL_STACK_OVERFLOW: u32 = 1283;
 pub const GL_STACK_UNDERFLOW: u32 = 1284;
 pub const GL_OUT_OF_MEMORY: u32 = 1285;
-pub const GL_CURRENT_BIT: u32 = 1;
-pub const GL_POINT_BIT: u32 = 2;
-pub const GL_LINE_BIT: u32 = 4;
-pub const GL_POLYGON_BIT: u32 = 8;
-pub const GL_POLYGON_STIPPLE_BIT: u32 = 16;
-pub const GL_PIXEL_MODE_BIT: u32 = 32;
-pub const GL_LIGHTING_BIT: u32 = 64;
-pub const GL_FOG_BIT: u32 = 128;
 pub const GL_DEPTH_BUFFER_BIT: u32 = 256;
-pub const GL_ACCUM_BUFFER_BIT: u32 = 512;
 pub const GL_STENCIL_BUFFER_BIT: u32 = 1024;
-pub const GL_VIEWPORT_BIT: u32 = 2048;
-pub const GL_TRANSFORM_BIT: u32 = 4096;
-pub const GL_ENABLE_BIT: u32 = 8192;
 pub const GL_COLOR_BUFFER_BIT: u32 = 16384;
-pub const GL_HINT_BIT: u32 = 32768;
-pub const GL_EVAL_BIT: u32 = 65536;
-pub const GL_LIST_BIT: u32 = 131072;
-pub const GL_TEXTURE_BIT: u32 = 262144;
-pub const GL_SCISSOR_BIT: u32 = 524288;
-pub const GL_ALL_ATTRIB_BITS: u32 = 4294967295;
-pub const GL_PROXY_TEXTURE_1D: u32 = 32867;
-pub const GL_PROXY_TEXTURE_2D: u32 = 32868;
-pub const GL_TEXTURE_PRIORITY: u32 = 32870;
-pub const GL_TEXTURE_RESIDENT: u32 = 32871;
-pub const GL_TEXTURE_BINDING_1D: u32 = 32872;
-pub const GL_TEXTURE_BINDING_2D: u32 = 32873;
-pub const GL_TEXTURE_INTERNAL_FORMAT: u32 = 4099;
-pub const GL_ALPHA4: u32 = 32827;
-pub const GL_ALPHA8: u32 = 32828;
-pub const GL_ALPHA12: u32 = 32829;
-pub const GL_ALPHA16: u32 = 32830;
-pub const GL_LUMINANCE4: u32 = 32831;
-pub const GL_LUMINANCE8: u32 = 32832;
-pub const GL_LUMINANCE12: u32 = 32833;
-pub const GL_LUMINANCE16: u32 = 32834;
-pub const GL_LUMINANCE4_ALPHA4: u32 = 32835;
-pub const GL_LUMINANCE6_ALPHA2: u32 = 32836;
-pub const GL_LUMINANCE8_ALPHA8: u32 = 32837;
-pub const GL_LUMINANCE12_ALPHA4: u32 = 32838;
-pub const GL_LUMINANCE12_ALPHA12: u32 = 32839;
-pub const GL_LUMINANCE16_ALPHA16: u32 = 32840;
-pub const GL_INTENSITY: u32 = 32841;
-pub const GL_INTENSITY4: u32 = 32842;
-pub const GL_INTENSITY8: u32 = 32843;
-pub const GL_INTENSITY12: u32 = 32844;
-pub const GL_INTENSITY16: u32 = 32845;
-pub const GL_R3_G3_B2: u32 = 10768;
-pub const GL_RGB4: u32 = 32847;
 pub const GL_RGB5: u32 = 32848;
 pub const GL_RGB8: u32 = 32849;
-pub const GL_RGB10: u32 = 32850;
-pub const GL_RGB12: u32 = 32851;
-pub const GL_RGB16: u32 = 32852;
-pub const GL_RGBA2: u32 = 32853;
 pub const GL_RGBA4: u32 = 32854;
-pub const GL_RGB5_A1: u32 = 32855;
 pub const GL_RGBA8: u32 = 32856;
-pub const GL_RGB10_A2: u32 = 32857;
-pub const GL_RGBA12: u32 = 32858;
-pub const GL_RGBA16: u32 = 32859;
-pub const GL_CLIENT_PIXEL_STORE_BIT: u32 = 1;
-pub const GL_CLIENT_VERTEX_ARRAY_BIT: u32 = 2;
-pub const GL_ALL_CLIENT_ATTRIB_BITS: u32 = 4294967295;
-pub const GL_CLIENT_ALL_ATTRIB_BITS: u32 = 4294967295;
-pub const GL_RESCALE_NORMAL: u32 = 32826;
-pub const GL_CLAMP_TO_EDGE: u32 = 33071;
-pub const GL_MAX_ELEMENTS_VERTICES: u32 = 33000;
-pub const GL_MAX_ELEMENTS_INDICES: u32 = 33001;
-pub const GL_BGR: u32 = 32992;
-pub const GL_BGRA: u32 = 32993;
-pub const GL_UNSIGNED_BYTE_3_3_2: u32 = 32818;
-pub const GL_UNSIGNED_BYTE_2_3_3_REV: u32 = 33634;
-pub const GL_UNSIGNED_SHORT_5_6_5: u32 = 33635;
-pub const GL_UNSIGNED_SHORT_5_6_5_REV: u32 = 33636;
-pub const GL_UNSIGNED_SHORT_4_4_4_4: u32 = 32819;
-pub const GL_UNSIGNED_SHORT_4_4_4_4_REV: u32 = 33637;
-pub const GL_UNSIGNED_SHORT_5_5_5_1: u32 = 32820;
-pub const GL_UNSIGNED_SHORT_1_5_5_5_REV: u32 = 33638;
-pub const GL_UNSIGNED_INT_8_8_8_8: u32 = 32821;
-pub const GL_UNSIGNED_INT_8_8_8_8_REV: u32 = 33639;
-pub const GL_UNSIGNED_INT_10_10_10_2: u32 = 32822;
-pub const GL_UNSIGNED_INT_2_10_10_10_REV: u32 = 33640;
-pub const GL_LIGHT_MODEL_COLOR_CONTROL: u32 = 33272;
-pub const GL_SINGLE_COLOR: u32 = 33273;
-pub const GL_SEPARATE_SPECULAR_COLOR: u32 = 33274;
-pub const GL_TEXTURE_MIN_LOD: u32 = 33082;
-pub const GL_TEXTURE_MAX_LOD: u32 = 33083;
-pub const GL_TEXTURE_BASE_LEVEL: u32 = 33084;
-pub const GL_TEXTURE_MAX_LEVEL: u32 = 33085;
-pub const GL_SMOOTH_POINT_SIZE_RANGE: u32 = 2834;
-pub const GL_SMOOTH_POINT_SIZE_GRANULARITY: u32 = 2835;
-pub const GL_SMOOTH_LINE_WIDTH_RANGE: u32 = 2850;
-pub const GL_SMOOTH_LINE_WIDTH_GRANULARITY: u32 = 2851;
-pub const GL_ALIASED_POINT_SIZE_RANGE: u32 = 33901;
-pub const GL_ALIASED_LINE_WIDTH_RANGE: u32 = 33902;
-pub const GL_PACK_SKIP_IMAGES: u32 = 32875;
-pub const GL_PACK_IMAGE_HEIGHT: u32 = 32876;
-pub const GL_UNPACK_SKIP_IMAGES: u32 = 32877;
-pub const GL_UNPACK_IMAGE_HEIGHT: u32 = 32878;
-pub const GL_TEXTURE_3D: u32 = 32879;
-pub const GL_PROXY_TEXTURE_3D: u32 = 32880;
-pub const GL_TEXTURE_DEPTH: u32 = 32881;
-pub const GL_TEXTURE_WRAP_R: u32 = 32882;
-pub const GL_MAX_3D_TEXTURE_SIZE: u32 = 32883;
-pub const GL_TEXTURE_BINDING_3D: u32 = 32874;
-pub const GL_CONSTANT_COLOR: u32 = 32769;
-pub const GL_ONE_MINUS_CONSTANT_COLOR: u32 = 32770;
-pub const GL_CONSTANT_ALPHA: u32 = 32771;
-pub const GL_ONE_MINUS_CONSTANT_ALPHA: u32 = 32772;
-pub const GL_COLOR_TABLE: u32 = 32976;
-pub const GL_POST_CONVOLUTION_COLOR_TABLE: u32 = 32977;
-pub const GL_POST_COLOR_MATRIX_COLOR_TABLE: u32 = 32978;
-pub const GL_PROXY_COLOR_TABLE: u32 = 32979;
-pub const GL_PROXY_POST_CONVOLUTION_COLOR_TABLE: u32 = 32980;
-pub const GL_PROXY_POST_COLOR_MATRIX_COLOR_TABLE: u32 = 32981;
-pub const GL_COLOR_TABLE_SCALE: u32 = 32982;
-pub const GL_COLOR_TABLE_BIAS: u32 = 32983;
-pub const GL_COLOR_TABLE_FORMAT: u32 = 32984;
-pub const GL_COLOR_TABLE_WIDTH: u32 = 32985;
-pub const GL_COLOR_TABLE_RED_SIZE: u32 = 32986;
-pub const GL_COLOR_TABLE_GREEN_SIZE: u32 = 32987;
-pub const GL_COLOR_TABLE_BLUE_SIZE: u32 = 32988;
-pub const GL_COLOR_TABLE_ALPHA_SIZE: u32 = 32989;
-pub const GL_COLOR_TABLE_LUMINANCE_SIZE: u32 = 32990;
-pub const GL_COLOR_TABLE_INTENSITY_SIZE: u32 = 32991;
-pub const GL_CONVOLUTION_1D: u32 = 32784;
-pub const GL_CONVOLUTION_2D: u32 = 32785;
-pub const GL_SEPARABLE_2D: u32 = 32786;
-pub const GL_CONVOLUTION_BORDER_MODE: u32 = 32787;
-pub const GL_CONVOLUTION_FILTER_SCALE: u32 = 32788;
-pub const GL_CONVOLUTION_FILTER_BIAS: u32 = 32789;
-pub const GL_REDUCE: u32 = 32790;
-pub const GL_CONVOLUTION_FORMAT: u32 = 32791;
-pub const GL_CONVOLUTION_WIDTH: u32 = 32792;
-pub const GL_CONVOLUTION_HEIGHT: u32 = 32793;
-pub const GL_MAX_CONVOLUTION_WIDTH: u32 = 32794;
-pub const GL_MAX_CONVOLUTION_HEIGHT: u32 = 32795;
-pub const GL_POST_CONVOLUTION_RED_SCALE: u32 = 32796;
-pub const GL_POST_CONVOLUTION_GREEN_SCALE: u32 = 32797;
-pub const GL_POST_CONVOLUTION_BLUE_SCALE: u32 = 32798;
-pub const GL_POST_CONVOLUTION_ALPHA_SCALE: u32 = 32799;
-pub const GL_POST_CONVOLUTION_RED_BIAS: u32 = 32800;
-pub const GL_POST_CONVOLUTION_GREEN_BIAS: u32 = 32801;
-pub const GL_POST_CONVOLUTION_BLUE_BIAS: u32 = 32802;
-pub const GL_POST_CONVOLUTION_ALPHA_BIAS: u32 = 32803;
-pub const GL_CONSTANT_BORDER: u32 = 33105;
-pub const GL_REPLICATE_BORDER: u32 = 33107;
-pub const GL_CONVOLUTION_BORDER_COLOR: u32 = 33108;
-pub const GL_COLOR_MATRIX: u32 = 32945;
-pub const GL_COLOR_MATRIX_STACK_DEPTH: u32 = 32946;
-pub const GL_MAX_COLOR_MATRIX_STACK_DEPTH: u32 = 32947;
-pub const GL_POST_COLOR_MATRIX_RED_SCALE: u32 = 32948;
-pub const GL_POST_COLOR_MATRIX_GREEN_SCALE: u32 = 32949;
-pub const GL_POST_COLOR_MATRIX_BLUE_SCALE: u32 = 32950;
-pub const GL_POST_COLOR_MATRIX_ALPHA_SCALE: u32 = 32951;
-pub const GL_POST_COLOR_MATRIX_RED_BIAS: u32 = 32952;
-pub const GL_POST_COLOR_MATRIX_GREEN_BIAS: u32 = 32953;
-pub const GL_POST_COLOR_MATRIX_BLUE_BIAS: u32 = 32954;
-pub const GL_POST_COLOR_MATRIX_ALPHA_BIAS: u32 = 32955;
-pub const GL_HISTOGRAM: u32 = 32804;
-pub const GL_PROXY_HISTOGRAM: u32 = 32805;
-pub const GL_HISTOGRAM_WIDTH: u32 = 32806;
-pub const GL_HISTOGRAM_FORMAT: u32 = 32807;
-pub const GL_HISTOGRAM_RED_SIZE: u32 = 32808;
-pub const GL_HISTOGRAM_GREEN_SIZE: u32 = 32809;
-pub const GL_HISTOGRAM_BLUE_SIZE: u32 = 32810;
-pub const GL_HISTOGRAM_ALPHA_SIZE: u32 = 32811;
-pub const GL_HISTOGRAM_LUMINANCE_SIZE: u32 = 32812;
-pub const GL_HISTOGRAM_SINK: u32 = 32813;
-pub const GL_MINMAX: u32 = 32814;
-pub const GL_MINMAX_FORMAT: u32 = 32815;
-pub const GL_MINMAX_SINK: u32 = 32816;
-pub const GL_TABLE_TOO_LARGE: u32 = 32817;
-pub const GL_BLEND_EQUATION: u32 = 32777;
-pub const GL_MIN: u32 = 32775;
-pub const GL_MAX: u32 = 32776;
-pub const GL_FUNC_ADD: u32 = 32774;
-pub const GL_FUNC_SUBTRACT: u32 = 32778;
-pub const GL_FUNC_REVERSE_SUBTRACT: u32 = 32779;
-pub const GL_BLEND_COLOR: u32 = 32773;
-pub const GL_TEXTURE0: u32 = 33984;
-pub const GL_TEXTURE1: u32 = 33985;
-pub const GL_TEXTURE2: u32 = 33986;
-pub const GL_TEXTURE3: u32 = 33987;
-pub const GL_TEXTURE4: u32 = 33988;
-pub const GL_TEXTURE5: u32 = 33989;
-pub const GL_TEXTURE6: u32 = 33990;
-pub const GL_TEXTURE7: u32 = 33991;
-pub const GL_TEXTURE8: u32 = 33992;
-pub const GL_TEXTURE9: u32 = 33993;
-pub const GL_TEXTURE10: u32 = 33994;
-pub const GL_TEXTURE11: u32 = 33995;
-pub const GL_TEXTURE12: u32 = 33996;
-pub const GL_TEXTURE13: u32 = 33997;
-pub const GL_TEXTURE14: u32 = 33998;
-pub const GL_TEXTURE15: u32 = 33999;
-pub const GL_TEXTURE16: u32 = 34000;
-pub const GL_TEXTURE17: u32 = 34001;
-pub const GL_TEXTURE18: u32 = 34002;
-pub const GL_TEXTURE19: u32 = 34003;
-pub const GL_TEXTURE20: u32 = 34004;
-pub const GL_TEXTURE21: u32 = 34005;
-pub const GL_TEXTURE22: u32 = 34006;
-pub const GL_TEXTURE23: u32 = 34007;
-pub const GL_TEXTURE24: u32 = 34008;
-pub const GL_TEXTURE25: u32 = 34009;
-pub const GL_TEXTURE26: u32 = 34010;
-pub const GL_TEXTURE27: u32 = 34011;
-pub const GL_TEXTURE28: u32 = 34012;
-pub const GL_TEXTURE29: u32 = 34013;
-pub const GL_TEXTURE30: u32 = 34014;
-pub const GL_TEXTURE31: u32 = 34015;
-pub const GL_ACTIVE_TEXTURE: u32 = 34016;
-pub const GL_CLIENT_ACTIVE_TEXTURE: u32 = 34017;
-pub const GL_MAX_TEXTURE_UNITS: u32 = 34018;
-pub const GL_NORMAL_MAP: u32 = 34065;
-pub const GL_REFLECTION_MAP: u32 = 34066;
-pub const GL_TEXTURE_CUBE_MAP: u32 = 34067;
-pub const GL_TEXTURE_BINDING_CUBE_MAP: u32 = 34068;
-pub const GL_TEXTURE_CUBE_MAP_POSITIVE_X: u32 = 34069;
-pub const GL_TEXTURE_CUBE_MAP_NEGATIVE_X: u32 = 34070;
-pub const GL_TEXTURE_CUBE_MAP_POSITIVE_Y: u32 = 34071;
-pub const GL_TEXTURE_CUBE_MAP_NEGATIVE_Y: u32 = 34072;
-pub const GL_TEXTURE_CUBE_MAP_POSITIVE_Z: u32 = 34073;
-pub const GL_TEXTURE_CUBE_MAP_NEGATIVE_Z: u32 = 34074;
-pub const GL_PROXY_TEXTURE_CUBE_MAP: u32 = 34075;
-pub const GL_MAX_CUBE_MAP_TEXTURE_SIZE: u32 = 34076;
-pub const GL_COMPRESSED_ALPHA: u32 = 34025;
-pub const GL_COMPRESSED_LUMINANCE: u32 = 34026;
-pub const GL_COMPRESSED_LUMINANCE_ALPHA: u32 = 34027;
-pub const GL_COMPRESSED_INTENSITY: u32 = 34028;
-pub const GL_COMPRESSED_RGB: u32 = 34029;
-pub const GL_COMPRESSED_RGBA: u32 = 34030;
-pub const GL_TEXTURE_COMPRESSION_HINT: u32 = 34031;
-pub const GL_TEXTURE_COMPRESSED_IMAGE_SIZE: u32 = 34464;
-pub const GL_TEXTURE_COMPRESSED: u32 = 34465;
-pub const GL_NUM_COMPRESSED_TEXTURE_FORMATS: u32 = 34466;
-pub const GL_COMPRESSED_TEXTURE_FORMATS: u32 = 34467;
-pub const GL_MULTISAMPLE: u32 = 32925;
-pub const GL_SAMPLE_ALPHA_TO_COVERAGE: u32 = 32926;
-pub const GL_SAMPLE_ALPHA_TO_ONE: u32 = 32927;
-pub const GL_SAMPLE_COVERAGE: u32 = 32928;
-pub const GL_SAMPLE_BUFFERS: u32 = 32936;
-pub const GL_SAMPLES: u32 = 32937;
-pub const GL_SAMPLE_COVERAGE_VALUE: u32 = 32938;
-pub const GL_SAMPLE_COVERAGE_INVERT: u32 = 32939;
-pub const GL_MULTISAMPLE_BIT: u32 = 536870912;
-pub const GL_TRANSPOSE_MODELVIEW_MATRIX: u32 = 34019;
-pub const GL_TRANSPOSE_PROJECTION_MATRIX: u32 = 34020;
-pub const GL_TRANSPOSE_TEXTURE_MATRIX: u32 = 34021;
-pub const GL_TRANSPOSE_COLOR_MATRIX: u32 = 34022;
-pub const GL_COMBINE: u32 = 34160;
-pub const GL_COMBINE_RGB: u32 = 34161;
-pub const GL_COMBINE_ALPHA: u32 = 34162;
-pub const GL_SOURCE0_RGB: u32 = 34176;
-pub const GL_SOURCE1_RGB: u32 = 34177;
-pub const GL_SOURCE2_RGB: u32 = 34178;
-pub const GL_SOURCE0_ALPHA: u32 = 34184;
-pub const GL_SOURCE1_ALPHA: u32 = 34185;
-pub const GL_SOURCE2_ALPHA: u32 = 34186;
-pub const GL_OPERAND0_RGB: u32 = 34192;
-pub const GL_OPERAND1_RGB: u32 = 34193;
-pub const GL_OPERAND2_RGB: u32 = 34194;
-pub const GL_OPERAND0_ALPHA: u32 = 34200;
-pub const GL_OPERAND1_ALPHA: u32 = 34201;
-pub const GL_OPERAND2_ALPHA: u32 = 34202;
-pub const GL_RGB_SCALE: u32 = 34163;
-pub const GL_ADD_SIGNED: u32 = 34164;
-pub const GL_INTERPOLATE: u32 = 34165;
-pub const GL_SUBTRACT: u32 = 34023;
-pub const GL_CONSTANT: u32 = 34166;
-pub const GL_PRIMARY_COLOR: u32 = 34167;
-pub const GL_PREVIOUS: u32 = 34168;
-pub const GL_DOT3_RGB: u32 = 34478;
-pub const GL_DOT3_RGBA: u32 = 34479;
-pub const GL_CLAMP_TO_BORDER: u32 = 33069;
-pub const GL_ARB_multitexture: u32 = 1;
 pub const GL_TEXTURE0_ARB: u32 = 33984;
 pub const GL_TEXTURE1_ARB: u32 = 33985;
-pub const GL_TEXTURE2_ARB: u32 = 33986;
-pub const GL_TEXTURE3_ARB: u32 = 33987;
-pub const GL_TEXTURE4_ARB: u32 = 33988;
-pub const GL_TEXTURE5_ARB: u32 = 33989;
-pub const GL_TEXTURE6_ARB: u32 = 33990;
-pub const GL_TEXTURE7_ARB: u32 = 33991;
-pub const GL_TEXTURE8_ARB: u32 = 33992;
-pub const GL_TEXTURE9_ARB: u32 = 33993;
-pub const GL_TEXTURE10_ARB: u32 = 33994;
-pub const GL_TEXTURE11_ARB: u32 = 33995;
-pub const GL_TEXTURE12_ARB: u32 = 33996;
-pub const GL_TEXTURE13_ARB: u32 = 33997;
-pub const GL_TEXTURE14_ARB: u32 = 33998;
-pub const GL_TEXTURE15_ARB: u32 = 33999;
-pub const GL_TEXTURE16_ARB: u32 = 34000;
-pub const GL_TEXTURE17_ARB: u32 = 34001;
-pub const GL_TEXTURE18_ARB: u32 = 34002;
-pub const GL_TEXTURE19_ARB: u32 = 34003;
-pub const GL_TEXTURE20_ARB: u32 = 34004;
-pub const GL_TEXTURE21_ARB: u32 = 34005;
-pub const GL_TEXTURE22_ARB: u32 = 34006;
-pub const GL_TEXTURE23_ARB: u32 = 34007;
-pub const GL_TEXTURE24_ARB: u32 = 34008;
-pub const GL_TEXTURE25_ARB: u32 = 34009;
-pub const GL_TEXTURE26_ARB: u32 = 34010;
-pub const GL_TEXTURE27_ARB: u32 = 34011;
-pub const GL_TEXTURE28_ARB: u32 = 34012;
-pub const GL_TEXTURE29_ARB: u32 = 34013;
-pub const GL_TEXTURE30_ARB: u32 = 34014;
-pub const GL_TEXTURE31_ARB: u32 = 34015;
-pub const GL_ACTIVE_TEXTURE_ARB: u32 = 34016;
-pub const GL_CLIENT_ACTIVE_TEXTURE_ARB: u32 = 34017;
-pub const GL_MAX_TEXTURE_UNITS_ARB: u32 = 34018;
-pub const GL_MESA_packed_depth_stencil: u32 = 1;
-pub const GL_DEPTH_STENCIL_MESA: u32 = 34640;
-pub const GL_UNSIGNED_INT_24_8_MESA: u32 = 34641;
-pub const GL_UNSIGNED_INT_8_24_REV_MESA: u32 = 34642;
-pub const GL_UNSIGNED_SHORT_15_1_MESA: u32 = 34643;
-pub const GL_UNSIGNED_SHORT_1_15_REV_MESA: u32 = 34644;
-pub const GL_ATI_blend_equation_separate: u32 = 1;
-pub const GL_ALPHA_BLEND_EQUATION_ATI: u32 = 34877;
-pub const GL_OES_EGL_image: u32 = 1;
 pub const GL_MAX_ACTIVE_TEXTURES_ARB: u32 = 34018;
 pub const GL_INDEX_TYPE: u32 = 5125;
-pub const SMP_FRAMES: i32 = 2;
 pub const MAX_SHADERS: i32 = 16384;
-pub const MAX_STATES_PER_SHADER: i32 = 32;
-pub const MAX_STATE_NAME: i32 = 32;
 pub const MAX_SHADER_STAGES: i32 = 8;
 pub const TR_MAX_TEXMODS: i32 = 4;
 pub const MAX_SHADER_DEFORMS: i32 = 3;
@@ -1189,95 +266,19 @@ pub const GLS_DEFAULT: u32 = 256;
 pub const MAX_RENDER_COMMANDS: i32 = 262144;
 pub const MAX_POLYS: i32 = 600;
 pub const MAX_POLYVERTS: i32 = 3000;
-pub const BITS_IN_JSAMPLE: i32 = 8;
-pub const MAX_COMPONENTS: i32 = 10;
-pub const MAXJSAMPLE: i32 = 255;
-pub const CENTERJSAMPLE: i32 = 128;
-pub const JPEG_MAX_DIMENSION: i32 = 65500;
 pub const FALSE: i32 = 0;
 pub const TRUE: i32 = 1;
-pub const RGB_RED: i32 = 0;
-pub const RGB_GREEN: i32 = 1;
-pub const RGB_BLUE: i32 = 2;
-pub const RGB_PIXELSIZE: i32 = 4;
-pub const JPEG_LIB_VERSION: i32 = 60;
-pub const DCTSIZE: i32 = 8;
-pub const DCTSIZE2: i32 = 64;
-pub const NUM_QUANT_TBLS: i32 = 4;
-pub const NUM_HUFF_TBLS: i32 = 4;
-pub const NUM_ARITH_TBLS: i32 = 16;
-pub const MAX_COMPS_IN_SCAN: i32 = 4;
-pub const MAX_SAMP_FACTOR: i32 = 4;
-pub const C_MAX_BLOCKS_IN_MCU: i32 = 10;
-pub const D_MAX_BLOCKS_IN_MCU: i32 = 10;
-pub const JMSG_LENGTH_MAX: i32 = 200;
-pub const JMSG_STR_PARM_MAX: i32 = 80;
 pub const JPOOL_PERMANENT: i32 = 0;
-pub const JPOOL_IMAGE: i32 = 1;
-pub const JPOOL_NUMPOOLS: i32 = 2;
-pub const JPEG_SUSPENDED: i32 = 0;
-pub const JPEG_HEADER_OK: i32 = 1;
-pub const JPEG_HEADER_TABLES_ONLY: i32 = 2;
-pub const JPEG_REACHED_SOS: i32 = 1;
-pub const JPEG_REACHED_EOI: i32 = 2;
-pub const JPEG_ROW_COMPLETED: i32 = 3;
-pub const JPEG_SCAN_COMPLETED: i32 = 4;
-pub const JPEG_RST0: i32 = 208;
-pub const JPEG_EOI: i32 = 217;
-pub const JPEG_APP0: i32 = 224;
-pub const JPEG_COM: i32 = 254;
 pub const CSTATE_START: i32 = 100;
 pub const CSTATE_SCANNING: i32 = 101;
 pub const CSTATE_RAW_OK: i32 = 102;
-pub const CSTATE_WRCOEFS: i32 = 103;
-pub const DSTATE_START: i32 = 200;
-pub const DSTATE_INHEADER: i32 = 201;
-pub const DSTATE_READY: i32 = 202;
-pub const DSTATE_PRELOAD: i32 = 203;
-pub const DSTATE_PRESCAN: i32 = 204;
-pub const DSTATE_SCANNING: i32 = 205;
-pub const DSTATE_RAW_OK: i32 = 206;
-pub const DSTATE_BUFIMAGE: i32 = 207;
-pub const DSTATE_BUFPOST: i32 = 208;
-pub const DSTATE_RDCOEFS: i32 = 209;
-pub const DSTATE_STOPPING: i32 = 210;
 pub type FILE = ::std::ffi::c_void;
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub union floatint_t {
-    pub f: f32,
-    pub i: ::std::ffi::c_int,
-    pub ui: ::std::ffi::c_uint,
-}
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of floatint_t"][::std::mem::size_of::<floatint_t>() - 4usize];
-    ["Alignment of floatint_t"][::std::mem::align_of::<floatint_t>() - 4usize];
-    ["Offset of field: floatint_t::f"][::std::mem::offset_of!(floatint_t, f) - 0usize];
-    ["Offset of field: floatint_t::i"][::std::mem::offset_of!(floatint_t, i) - 0usize];
-    ["Offset of field: floatint_t::ui"][::std::mem::offset_of!(floatint_t, ui) - 0usize];
-};
-impl Default for floatint_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
 pub type byte = ::std::ffi::c_uchar;
 pub const qfalse: qboolean = 0;
 pub const qtrue: qboolean = 1;
 pub type qboolean = ::std::ffi::c_uint;
 pub type qhandle_t = ::std::ffi::c_int;
-pub type sfxHandle_t = ::std::ffi::c_int;
 pub type fileHandle_t = ::std::ffi::c_int;
-pub type clipHandle_t = ::std::ffi::c_int;
-pub const EXEC_NOW: cbufExec_t = 0;
-pub const EXEC_INSERT: cbufExec_t = 1;
-pub const EXEC_APPEND: cbufExec_t = 2;
-pub type cbufExec_t = ::std::ffi::c_uint;
 pub const PRINT_ALL: printParm_t = 0;
 pub const PRINT_DEVELOPER: printParm_t = 1;
 pub const PRINT_WARNING: printParm_t = 2;
@@ -1289,83 +290,12 @@ pub const ERR_SERVERDISCONNECT: errorParm_t = 2;
 pub const ERR_DISCONNECT: errorParm_t = 3;
 pub const ERR_NEED_CD: errorParm_t = 4;
 pub type errorParm_t = ::std::ffi::c_uint;
-pub const h_high: ha_pref = 0;
 pub const h_low: ha_pref = 1;
-pub const h_dontcare: ha_pref = 2;
 pub type ha_pref = ::std::ffi::c_uint;
 pub type vec_t = f32;
 pub type vec2_t = [vec_t; 2usize];
 pub type vec3_t = [vec_t; 3usize];
 pub type vec4_t = [vec_t; 4usize];
-pub type vec5_t = [vec_t; 5usize];
-pub type fixed4_t = ::std::ffi::c_int;
-pub type fixed8_t = ::std::ffi::c_int;
-pub type fixed16_t = ::std::ffi::c_int;
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct pc_token_s {
-    pub type_: ::std::ffi::c_int,
-    pub subtype: ::std::ffi::c_int,
-    pub intvalue: ::std::ffi::c_int,
-    pub floatvalue: f32,
-    pub string: [::std::ffi::c_char; 1024usize],
-}
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of pc_token_s"][::std::mem::size_of::<pc_token_s>() - 1040usize];
-    ["Alignment of pc_token_s"][::std::mem::align_of::<pc_token_s>() - 4usize];
-    ["Offset of field: pc_token_s::type_"][::std::mem::offset_of!(pc_token_s, type_) - 0usize];
-    ["Offset of field: pc_token_s::subtype"][::std::mem::offset_of!(pc_token_s, subtype) - 4usize];
-    ["Offset of field: pc_token_s::intvalue"]
-        [::std::mem::offset_of!(pc_token_s, intvalue) - 8usize];
-    ["Offset of field: pc_token_s::floatvalue"]
-        [::std::mem::offset_of!(pc_token_s, floatvalue) - 12usize];
-    ["Offset of field: pc_token_s::string"][::std::mem::offset_of!(pc_token_s, string) - 16usize];
-};
-impl Default for pc_token_s {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-pub type pc_token_t = pc_token_s;
-pub const FS_READ: fsMode_t = 0;
-pub const FS_WRITE: fsMode_t = 1;
-pub const FS_APPEND: fsMode_t = 2;
-pub const FS_APPEND_SYNC: fsMode_t = 3;
-pub type fsMode_t = ::std::ffi::c_uint;
-pub const FS_SEEK_CUR: fsOrigin_t = 0;
-pub const FS_SEEK_END: fsOrigin_t = 1;
-pub const FS_SEEK_SET: fsOrigin_t = 2;
-pub type fsOrigin_t = ::std::ffi::c_uint;
-#[repr(C)]
-#[derive(Default, Copy, Clone)]
-pub struct qint64 {
-    pub b0: byte,
-    pub b1: byte,
-    pub b2: byte,
-    pub b3: byte,
-    pub b4: byte,
-    pub b5: byte,
-    pub b6: byte,
-    pub b7: byte,
-}
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of qint64"][::std::mem::size_of::<qint64>() - 8usize];
-    ["Alignment of qint64"][::std::mem::align_of::<qint64>() - 1usize];
-    ["Offset of field: qint64::b0"][::std::mem::offset_of!(qint64, b0) - 0usize];
-    ["Offset of field: qint64::b1"][::std::mem::offset_of!(qint64, b1) - 1usize];
-    ["Offset of field: qint64::b2"][::std::mem::offset_of!(qint64, b2) - 2usize];
-    ["Offset of field: qint64::b3"][::std::mem::offset_of!(qint64, b3) - 3usize];
-    ["Offset of field: qint64::b4"][::std::mem::offset_of!(qint64, b4) - 4usize];
-    ["Offset of field: qint64::b5"][::std::mem::offset_of!(qint64, b5) - 5usize];
-    ["Offset of field: qint64::b6"][::std::mem::offset_of!(qint64, b6) - 6usize];
-    ["Offset of field: qint64::b7"][::std::mem::offset_of!(qint64, b7) - 7usize];
-};
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct cvar_s {
@@ -1409,36 +339,6 @@ impl Default for cvar_s {
     }
 }
 pub type cvar_t = cvar_s;
-pub type cvarHandle_t = ::std::ffi::c_int;
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct vmCvar_t {
-    pub handle: cvarHandle_t,
-    pub modificationCount: ::std::ffi::c_int,
-    pub value: f32,
-    pub integer: ::std::ffi::c_int,
-    pub string: [::std::ffi::c_char; 256usize],
-}
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of vmCvar_t"][::std::mem::size_of::<vmCvar_t>() - 272usize];
-    ["Alignment of vmCvar_t"][::std::mem::align_of::<vmCvar_t>() - 4usize];
-    ["Offset of field: vmCvar_t::handle"][::std::mem::offset_of!(vmCvar_t, handle) - 0usize];
-    ["Offset of field: vmCvar_t::modificationCount"]
-        [::std::mem::offset_of!(vmCvar_t, modificationCount) - 4usize];
-    ["Offset of field: vmCvar_t::value"][::std::mem::offset_of!(vmCvar_t, value) - 8usize];
-    ["Offset of field: vmCvar_t::integer"][::std::mem::offset_of!(vmCvar_t, integer) - 12usize];
-    ["Offset of field: vmCvar_t::string"][::std::mem::offset_of!(vmCvar_t, string) - 16usize];
-};
-impl Default for vmCvar_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
 #[repr(C)]
 #[derive(Default, Copy, Clone)]
 pub struct cplane_s {
@@ -1459,41 +359,6 @@ const _: () = {
     ["Offset of field: cplane_s::pad"][::std::mem::offset_of!(cplane_s, pad) - 18usize];
 };
 pub type cplane_t = cplane_s;
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct trace_t {
-    pub allsolid: qboolean,
-    pub startsolid: qboolean,
-    pub fraction: f32,
-    pub endpos: vec3_t,
-    pub plane: cplane_t,
-    pub surfaceFlags: ::std::ffi::c_int,
-    pub contents: ::std::ffi::c_int,
-    pub entityNum: ::std::ffi::c_int,
-}
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of trace_t"][::std::mem::size_of::<trace_t>() - 56usize];
-    ["Alignment of trace_t"][::std::mem::align_of::<trace_t>() - 4usize];
-    ["Offset of field: trace_t::allsolid"][::std::mem::offset_of!(trace_t, allsolid) - 0usize];
-    ["Offset of field: trace_t::startsolid"][::std::mem::offset_of!(trace_t, startsolid) - 4usize];
-    ["Offset of field: trace_t::fraction"][::std::mem::offset_of!(trace_t, fraction) - 8usize];
-    ["Offset of field: trace_t::endpos"][::std::mem::offset_of!(trace_t, endpos) - 12usize];
-    ["Offset of field: trace_t::plane"][::std::mem::offset_of!(trace_t, plane) - 24usize];
-    ["Offset of field: trace_t::surfaceFlags"]
-        [::std::mem::offset_of!(trace_t, surfaceFlags) - 44usize];
-    ["Offset of field: trace_t::contents"][::std::mem::offset_of!(trace_t, contents) - 48usize];
-    ["Offset of field: trace_t::entityNum"][::std::mem::offset_of!(trace_t, entityNum) - 52usize];
-};
-impl Default for trace_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
 #[repr(C)]
 #[derive(Default, Copy, Clone)]
 pub struct markFragment_t {
@@ -1523,365 +388,6 @@ const _: () = {
         [::std::mem::offset_of!(orientation_t, origin) - 0usize];
     ["Offset of field: orientation_t::axis"][::std::mem::offset_of!(orientation_t, axis) - 12usize];
 };
-pub const CHAN_AUTO: soundChannel_t = 0;
-pub const CHAN_LOCAL: soundChannel_t = 1;
-pub const CHAN_WEAPON: soundChannel_t = 2;
-pub const CHAN_VOICE: soundChannel_t = 3;
-pub const CHAN_ITEM: soundChannel_t = 4;
-pub const CHAN_BODY: soundChannel_t = 5;
-pub const CHAN_LOCAL_SOUND: soundChannel_t = 6;
-pub const CHAN_ANNOUNCER: soundChannel_t = 7;
-pub type soundChannel_t = ::std::ffi::c_uint;
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct gameState_t {
-    pub stringOffsets: [::std::ffi::c_int; 1024usize],
-    pub stringData: [::std::ffi::c_char; 16000usize],
-    pub dataCount: ::std::ffi::c_int,
-}
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of gameState_t"][::std::mem::size_of::<gameState_t>() - 20100usize];
-    ["Alignment of gameState_t"][::std::mem::align_of::<gameState_t>() - 4usize];
-    ["Offset of field: gameState_t::stringOffsets"]
-        [::std::mem::offset_of!(gameState_t, stringOffsets) - 0usize];
-    ["Offset of field: gameState_t::stringData"]
-        [::std::mem::offset_of!(gameState_t, stringData) - 4096usize];
-    ["Offset of field: gameState_t::dataCount"]
-        [::std::mem::offset_of!(gameState_t, dataCount) - 20096usize];
-};
-impl Default for gameState_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-#[repr(C)]
-#[derive(Default, Copy, Clone)]
-pub struct playerState_s {
-    pub commandTime: ::std::ffi::c_int,
-    pub pm_type: ::std::ffi::c_int,
-    pub bobCycle: ::std::ffi::c_int,
-    pub pm_flags: ::std::ffi::c_int,
-    pub pm_time: ::std::ffi::c_int,
-    pub origin: vec3_t,
-    pub velocity: vec3_t,
-    pub weaponTime: ::std::ffi::c_int,
-    pub gravity: ::std::ffi::c_int,
-    pub speed: ::std::ffi::c_int,
-    pub delta_angles: [::std::ffi::c_int; 3usize],
-    pub groundEntityNum: ::std::ffi::c_int,
-    pub legsTimer: ::std::ffi::c_int,
-    pub legsAnim: ::std::ffi::c_int,
-    pub torsoTimer: ::std::ffi::c_int,
-    pub torsoAnim: ::std::ffi::c_int,
-    pub movementDir: ::std::ffi::c_int,
-    pub grapplePoint: vec3_t,
-    pub eFlags: ::std::ffi::c_int,
-    pub eventSequence: ::std::ffi::c_int,
-    pub events: [::std::ffi::c_int; 2usize],
-    pub eventParms: [::std::ffi::c_int; 2usize],
-    pub externalEvent: ::std::ffi::c_int,
-    pub externalEventParm: ::std::ffi::c_int,
-    pub externalEventTime: ::std::ffi::c_int,
-    pub clientNum: ::std::ffi::c_int,
-    pub weapon: ::std::ffi::c_int,
-    pub weaponstate: ::std::ffi::c_int,
-    pub viewangles: vec3_t,
-    pub viewheight: ::std::ffi::c_int,
-    pub damageEvent: ::std::ffi::c_int,
-    pub damageYaw: ::std::ffi::c_int,
-    pub damagePitch: ::std::ffi::c_int,
-    pub damageCount: ::std::ffi::c_int,
-    pub stats: [::std::ffi::c_int; 16usize],
-    pub persistant: [::std::ffi::c_int; 16usize],
-    pub powerups: [::std::ffi::c_int; 16usize],
-    pub ammo: [::std::ffi::c_int; 16usize],
-    pub generic1: ::std::ffi::c_int,
-    pub loopSound: ::std::ffi::c_int,
-    pub jumppad_ent: ::std::ffi::c_int,
-    pub ping: ::std::ffi::c_int,
-    pub pmove_framecount: ::std::ffi::c_int,
-    pub jumppad_frame: ::std::ffi::c_int,
-    pub entityEventSequence: ::std::ffi::c_int,
-}
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of playerState_s"][::std::mem::size_of::<playerState_s>() - 468usize];
-    ["Alignment of playerState_s"][::std::mem::align_of::<playerState_s>() - 4usize];
-    ["Offset of field: playerState_s::commandTime"]
-        [::std::mem::offset_of!(playerState_s, commandTime) - 0usize];
-    ["Offset of field: playerState_s::pm_type"]
-        [::std::mem::offset_of!(playerState_s, pm_type) - 4usize];
-    ["Offset of field: playerState_s::bobCycle"]
-        [::std::mem::offset_of!(playerState_s, bobCycle) - 8usize];
-    ["Offset of field: playerState_s::pm_flags"]
-        [::std::mem::offset_of!(playerState_s, pm_flags) - 12usize];
-    ["Offset of field: playerState_s::pm_time"]
-        [::std::mem::offset_of!(playerState_s, pm_time) - 16usize];
-    ["Offset of field: playerState_s::origin"]
-        [::std::mem::offset_of!(playerState_s, origin) - 20usize];
-    ["Offset of field: playerState_s::velocity"]
-        [::std::mem::offset_of!(playerState_s, velocity) - 32usize];
-    ["Offset of field: playerState_s::weaponTime"]
-        [::std::mem::offset_of!(playerState_s, weaponTime) - 44usize];
-    ["Offset of field: playerState_s::gravity"]
-        [::std::mem::offset_of!(playerState_s, gravity) - 48usize];
-    ["Offset of field: playerState_s::speed"]
-        [::std::mem::offset_of!(playerState_s, speed) - 52usize];
-    ["Offset of field: playerState_s::delta_angles"]
-        [::std::mem::offset_of!(playerState_s, delta_angles) - 56usize];
-    ["Offset of field: playerState_s::groundEntityNum"]
-        [::std::mem::offset_of!(playerState_s, groundEntityNum) - 68usize];
-    ["Offset of field: playerState_s::legsTimer"]
-        [::std::mem::offset_of!(playerState_s, legsTimer) - 72usize];
-    ["Offset of field: playerState_s::legsAnim"]
-        [::std::mem::offset_of!(playerState_s, legsAnim) - 76usize];
-    ["Offset of field: playerState_s::torsoTimer"]
-        [::std::mem::offset_of!(playerState_s, torsoTimer) - 80usize];
-    ["Offset of field: playerState_s::torsoAnim"]
-        [::std::mem::offset_of!(playerState_s, torsoAnim) - 84usize];
-    ["Offset of field: playerState_s::movementDir"]
-        [::std::mem::offset_of!(playerState_s, movementDir) - 88usize];
-    ["Offset of field: playerState_s::grapplePoint"]
-        [::std::mem::offset_of!(playerState_s, grapplePoint) - 92usize];
-    ["Offset of field: playerState_s::eFlags"]
-        [::std::mem::offset_of!(playerState_s, eFlags) - 104usize];
-    ["Offset of field: playerState_s::eventSequence"]
-        [::std::mem::offset_of!(playerState_s, eventSequence) - 108usize];
-    ["Offset of field: playerState_s::events"]
-        [::std::mem::offset_of!(playerState_s, events) - 112usize];
-    ["Offset of field: playerState_s::eventParms"]
-        [::std::mem::offset_of!(playerState_s, eventParms) - 120usize];
-    ["Offset of field: playerState_s::externalEvent"]
-        [::std::mem::offset_of!(playerState_s, externalEvent) - 128usize];
-    ["Offset of field: playerState_s::externalEventParm"]
-        [::std::mem::offset_of!(playerState_s, externalEventParm) - 132usize];
-    ["Offset of field: playerState_s::externalEventTime"]
-        [::std::mem::offset_of!(playerState_s, externalEventTime) - 136usize];
-    ["Offset of field: playerState_s::clientNum"]
-        [::std::mem::offset_of!(playerState_s, clientNum) - 140usize];
-    ["Offset of field: playerState_s::weapon"]
-        [::std::mem::offset_of!(playerState_s, weapon) - 144usize];
-    ["Offset of field: playerState_s::weaponstate"]
-        [::std::mem::offset_of!(playerState_s, weaponstate) - 148usize];
-    ["Offset of field: playerState_s::viewangles"]
-        [::std::mem::offset_of!(playerState_s, viewangles) - 152usize];
-    ["Offset of field: playerState_s::viewheight"]
-        [::std::mem::offset_of!(playerState_s, viewheight) - 164usize];
-    ["Offset of field: playerState_s::damageEvent"]
-        [::std::mem::offset_of!(playerState_s, damageEvent) - 168usize];
-    ["Offset of field: playerState_s::damageYaw"]
-        [::std::mem::offset_of!(playerState_s, damageYaw) - 172usize];
-    ["Offset of field: playerState_s::damagePitch"]
-        [::std::mem::offset_of!(playerState_s, damagePitch) - 176usize];
-    ["Offset of field: playerState_s::damageCount"]
-        [::std::mem::offset_of!(playerState_s, damageCount) - 180usize];
-    ["Offset of field: playerState_s::stats"]
-        [::std::mem::offset_of!(playerState_s, stats) - 184usize];
-    ["Offset of field: playerState_s::persistant"]
-        [::std::mem::offset_of!(playerState_s, persistant) - 248usize];
-    ["Offset of field: playerState_s::powerups"]
-        [::std::mem::offset_of!(playerState_s, powerups) - 312usize];
-    ["Offset of field: playerState_s::ammo"]
-        [::std::mem::offset_of!(playerState_s, ammo) - 376usize];
-    ["Offset of field: playerState_s::generic1"]
-        [::std::mem::offset_of!(playerState_s, generic1) - 440usize];
-    ["Offset of field: playerState_s::loopSound"]
-        [::std::mem::offset_of!(playerState_s, loopSound) - 444usize];
-    ["Offset of field: playerState_s::jumppad_ent"]
-        [::std::mem::offset_of!(playerState_s, jumppad_ent) - 448usize];
-    ["Offset of field: playerState_s::ping"]
-        [::std::mem::offset_of!(playerState_s, ping) - 452usize];
-    ["Offset of field: playerState_s::pmove_framecount"]
-        [::std::mem::offset_of!(playerState_s, pmove_framecount) - 456usize];
-    ["Offset of field: playerState_s::jumppad_frame"]
-        [::std::mem::offset_of!(playerState_s, jumppad_frame) - 460usize];
-    ["Offset of field: playerState_s::entityEventSequence"]
-        [::std::mem::offset_of!(playerState_s, entityEventSequence) - 464usize];
-};
-pub type playerState_t = playerState_s;
-#[repr(C)]
-#[derive(Default, Copy, Clone)]
-pub struct usercmd_s {
-    pub serverTime: ::std::ffi::c_int,
-    pub angles: [::std::ffi::c_int; 3usize],
-    pub buttons: ::std::ffi::c_int,
-    pub weapon: byte,
-    pub forwardmove: ::std::ffi::c_schar,
-    pub rightmove: ::std::ffi::c_schar,
-    pub upmove: ::std::ffi::c_schar,
-}
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of usercmd_s"][::std::mem::size_of::<usercmd_s>() - 24usize];
-    ["Alignment of usercmd_s"][::std::mem::align_of::<usercmd_s>() - 4usize];
-    ["Offset of field: usercmd_s::serverTime"]
-        [::std::mem::offset_of!(usercmd_s, serverTime) - 0usize];
-    ["Offset of field: usercmd_s::angles"][::std::mem::offset_of!(usercmd_s, angles) - 4usize];
-    ["Offset of field: usercmd_s::buttons"][::std::mem::offset_of!(usercmd_s, buttons) - 16usize];
-    ["Offset of field: usercmd_s::weapon"][::std::mem::offset_of!(usercmd_s, weapon) - 20usize];
-    ["Offset of field: usercmd_s::forwardmove"]
-        [::std::mem::offset_of!(usercmd_s, forwardmove) - 21usize];
-    ["Offset of field: usercmd_s::rightmove"]
-        [::std::mem::offset_of!(usercmd_s, rightmove) - 22usize];
-    ["Offset of field: usercmd_s::upmove"][::std::mem::offset_of!(usercmd_s, upmove) - 23usize];
-};
-pub type usercmd_t = usercmd_s;
-pub const TR_STATIONARY: trType_t = 0;
-pub const TR_INTERPOLATE: trType_t = 1;
-pub const TR_LINEAR: trType_t = 2;
-pub const TR_LINEAR_STOP: trType_t = 3;
-pub const TR_SINE: trType_t = 4;
-pub const TR_GRAVITY: trType_t = 5;
-pub type trType_t = ::std::ffi::c_uint;
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct trajectory_t {
-    pub trType: trType_t,
-    pub trTime: ::std::ffi::c_int,
-    pub trDuration: ::std::ffi::c_int,
-    pub trBase: vec3_t,
-    pub trDelta: vec3_t,
-}
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of trajectory_t"][::std::mem::size_of::<trajectory_t>() - 36usize];
-    ["Alignment of trajectory_t"][::std::mem::align_of::<trajectory_t>() - 4usize];
-    ["Offset of field: trajectory_t::trType"]
-        [::std::mem::offset_of!(trajectory_t, trType) - 0usize];
-    ["Offset of field: trajectory_t::trTime"]
-        [::std::mem::offset_of!(trajectory_t, trTime) - 4usize];
-    ["Offset of field: trajectory_t::trDuration"]
-        [::std::mem::offset_of!(trajectory_t, trDuration) - 8usize];
-    ["Offset of field: trajectory_t::trBase"]
-        [::std::mem::offset_of!(trajectory_t, trBase) - 12usize];
-    ["Offset of field: trajectory_t::trDelta"]
-        [::std::mem::offset_of!(trajectory_t, trDelta) - 24usize];
-};
-impl Default for trajectory_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct entityState_s {
-    pub number: ::std::ffi::c_int,
-    pub eType: ::std::ffi::c_int,
-    pub eFlags: ::std::ffi::c_int,
-    pub pos: trajectory_t,
-    pub apos: trajectory_t,
-    pub time: ::std::ffi::c_int,
-    pub time2: ::std::ffi::c_int,
-    pub origin: vec3_t,
-    pub origin2: vec3_t,
-    pub angles: vec3_t,
-    pub angles2: vec3_t,
-    pub otherEntityNum: ::std::ffi::c_int,
-    pub otherEntityNum2: ::std::ffi::c_int,
-    pub groundEntityNum: ::std::ffi::c_int,
-    pub constantLight: ::std::ffi::c_int,
-    pub loopSound: ::std::ffi::c_int,
-    pub modelindex: ::std::ffi::c_int,
-    pub modelindex2: ::std::ffi::c_int,
-    pub clientNum: ::std::ffi::c_int,
-    pub frame: ::std::ffi::c_int,
-    pub solid: ::std::ffi::c_int,
-    pub event: ::std::ffi::c_int,
-    pub eventParm: ::std::ffi::c_int,
-    pub powerups: ::std::ffi::c_int,
-    pub weapon: ::std::ffi::c_int,
-    pub legsAnim: ::std::ffi::c_int,
-    pub torsoAnim: ::std::ffi::c_int,
-    pub generic1: ::std::ffi::c_int,
-}
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of entityState_s"][::std::mem::size_of::<entityState_s>() - 208usize];
-    ["Alignment of entityState_s"][::std::mem::align_of::<entityState_s>() - 4usize];
-    ["Offset of field: entityState_s::number"]
-        [::std::mem::offset_of!(entityState_s, number) - 0usize];
-    ["Offset of field: entityState_s::eType"]
-        [::std::mem::offset_of!(entityState_s, eType) - 4usize];
-    ["Offset of field: entityState_s::eFlags"]
-        [::std::mem::offset_of!(entityState_s, eFlags) - 8usize];
-    ["Offset of field: entityState_s::pos"][::std::mem::offset_of!(entityState_s, pos) - 12usize];
-    ["Offset of field: entityState_s::apos"][::std::mem::offset_of!(entityState_s, apos) - 48usize];
-    ["Offset of field: entityState_s::time"][::std::mem::offset_of!(entityState_s, time) - 84usize];
-    ["Offset of field: entityState_s::time2"]
-        [::std::mem::offset_of!(entityState_s, time2) - 88usize];
-    ["Offset of field: entityState_s::origin"]
-        [::std::mem::offset_of!(entityState_s, origin) - 92usize];
-    ["Offset of field: entityState_s::origin2"]
-        [::std::mem::offset_of!(entityState_s, origin2) - 104usize];
-    ["Offset of field: entityState_s::angles"]
-        [::std::mem::offset_of!(entityState_s, angles) - 116usize];
-    ["Offset of field: entityState_s::angles2"]
-        [::std::mem::offset_of!(entityState_s, angles2) - 128usize];
-    ["Offset of field: entityState_s::otherEntityNum"]
-        [::std::mem::offset_of!(entityState_s, otherEntityNum) - 140usize];
-    ["Offset of field: entityState_s::otherEntityNum2"]
-        [::std::mem::offset_of!(entityState_s, otherEntityNum2) - 144usize];
-    ["Offset of field: entityState_s::groundEntityNum"]
-        [::std::mem::offset_of!(entityState_s, groundEntityNum) - 148usize];
-    ["Offset of field: entityState_s::constantLight"]
-        [::std::mem::offset_of!(entityState_s, constantLight) - 152usize];
-    ["Offset of field: entityState_s::loopSound"]
-        [::std::mem::offset_of!(entityState_s, loopSound) - 156usize];
-    ["Offset of field: entityState_s::modelindex"]
-        [::std::mem::offset_of!(entityState_s, modelindex) - 160usize];
-    ["Offset of field: entityState_s::modelindex2"]
-        [::std::mem::offset_of!(entityState_s, modelindex2) - 164usize];
-    ["Offset of field: entityState_s::clientNum"]
-        [::std::mem::offset_of!(entityState_s, clientNum) - 168usize];
-    ["Offset of field: entityState_s::frame"]
-        [::std::mem::offset_of!(entityState_s, frame) - 172usize];
-    ["Offset of field: entityState_s::solid"]
-        [::std::mem::offset_of!(entityState_s, solid) - 176usize];
-    ["Offset of field: entityState_s::event"]
-        [::std::mem::offset_of!(entityState_s, event) - 180usize];
-    ["Offset of field: entityState_s::eventParm"]
-        [::std::mem::offset_of!(entityState_s, eventParm) - 184usize];
-    ["Offset of field: entityState_s::powerups"]
-        [::std::mem::offset_of!(entityState_s, powerups) - 188usize];
-    ["Offset of field: entityState_s::weapon"]
-        [::std::mem::offset_of!(entityState_s, weapon) - 192usize];
-    ["Offset of field: entityState_s::legsAnim"]
-        [::std::mem::offset_of!(entityState_s, legsAnim) - 196usize];
-    ["Offset of field: entityState_s::torsoAnim"]
-        [::std::mem::offset_of!(entityState_s, torsoAnim) - 200usize];
-    ["Offset of field: entityState_s::generic1"]
-        [::std::mem::offset_of!(entityState_s, generic1) - 204usize];
-};
-impl Default for entityState_s {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-pub type entityState_t = entityState_s;
-pub const CA_UNINITIALIZED: connstate_t = 0;
-pub const CA_DISCONNECTED: connstate_t = 1;
-pub const CA_AUTHORIZING: connstate_t = 2;
-pub const CA_CONNECTING: connstate_t = 3;
-pub const CA_CHALLENGING: connstate_t = 4;
-pub const CA_CONNECTED: connstate_t = 5;
-pub const CA_LOADING: connstate_t = 6;
-pub const CA_PRIMED: connstate_t = 7;
-pub const CA_ACTIVE: connstate_t = 8;
-pub const CA_CINEMATIC: connstate_t = 9;
-pub type connstate_t = ::std::ffi::c_uint;
 #[repr(C)]
 #[derive(Default, Copy, Clone)]
 pub struct glyphInfo_t {
@@ -1945,81 +451,7 @@ impl Default for fontInfo_t {
         }
     }
 }
-#[repr(C)]
-#[derive(Default, Copy, Clone)]
-pub struct qtime_s {
-    pub tm_sec: ::std::ffi::c_int,
-    pub tm_min: ::std::ffi::c_int,
-    pub tm_hour: ::std::ffi::c_int,
-    pub tm_mday: ::std::ffi::c_int,
-    pub tm_mon: ::std::ffi::c_int,
-    pub tm_year: ::std::ffi::c_int,
-    pub tm_wday: ::std::ffi::c_int,
-    pub tm_yday: ::std::ffi::c_int,
-    pub tm_isdst: ::std::ffi::c_int,
-}
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of qtime_s"][::std::mem::size_of::<qtime_s>() - 36usize];
-    ["Alignment of qtime_s"][::std::mem::align_of::<qtime_s>() - 4usize];
-    ["Offset of field: qtime_s::tm_sec"][::std::mem::offset_of!(qtime_s, tm_sec) - 0usize];
-    ["Offset of field: qtime_s::tm_min"][::std::mem::offset_of!(qtime_s, tm_min) - 4usize];
-    ["Offset of field: qtime_s::tm_hour"][::std::mem::offset_of!(qtime_s, tm_hour) - 8usize];
-    ["Offset of field: qtime_s::tm_mday"][::std::mem::offset_of!(qtime_s, tm_mday) - 12usize];
-    ["Offset of field: qtime_s::tm_mon"][::std::mem::offset_of!(qtime_s, tm_mon) - 16usize];
-    ["Offset of field: qtime_s::tm_year"][::std::mem::offset_of!(qtime_s, tm_year) - 20usize];
-    ["Offset of field: qtime_s::tm_wday"][::std::mem::offset_of!(qtime_s, tm_wday) - 24usize];
-    ["Offset of field: qtime_s::tm_yday"][::std::mem::offset_of!(qtime_s, tm_yday) - 28usize];
-    ["Offset of field: qtime_s::tm_isdst"][::std::mem::offset_of!(qtime_s, tm_isdst) - 32usize];
-};
-pub type qtime_t = qtime_s;
-pub const FMV_IDLE: e_status = 0;
-pub const FMV_PLAY: e_status = 1;
-pub const FMV_EOF: e_status = 2;
-pub const FMV_ID_BLT: e_status = 3;
-pub const FMV_ID_IDLE: e_status = 4;
-pub const FMV_LOOPED: e_status = 5;
-pub const FMV_ID_WAIT: e_status = 6;
 pub type e_status = ::std::ffi::c_uint;
-pub const FLAG_ATBASE: _flag_status = 0;
-pub const FLAG_TAKEN: _flag_status = 1;
-pub const FLAG_TAKEN_RED: _flag_status = 2;
-pub const FLAG_TAKEN_BLUE: _flag_status = 3;
-pub const FLAG_DROPPED: _flag_status = 4;
-pub type _flag_status = ::std::ffi::c_uint;
-pub use self::_flag_status as flagStatus_t;
-#[repr(C)]
-#[derive(Default, Copy, Clone)]
-pub struct vmHeader_t {
-    pub vmMagic: ::std::ffi::c_int,
-    pub instructionCount: ::std::ffi::c_int,
-    pub codeOffset: ::std::ffi::c_int,
-    pub codeLength: ::std::ffi::c_int,
-    pub dataOffset: ::std::ffi::c_int,
-    pub dataLength: ::std::ffi::c_int,
-    pub litLength: ::std::ffi::c_int,
-    pub bssLength: ::std::ffi::c_int,
-}
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of vmHeader_t"][::std::mem::size_of::<vmHeader_t>() - 32usize];
-    ["Alignment of vmHeader_t"][::std::mem::align_of::<vmHeader_t>() - 4usize];
-    ["Offset of field: vmHeader_t::vmMagic"][::std::mem::offset_of!(vmHeader_t, vmMagic) - 0usize];
-    ["Offset of field: vmHeader_t::instructionCount"]
-        [::std::mem::offset_of!(vmHeader_t, instructionCount) - 4usize];
-    ["Offset of field: vmHeader_t::codeOffset"]
-        [::std::mem::offset_of!(vmHeader_t, codeOffset) - 8usize];
-    ["Offset of field: vmHeader_t::codeLength"]
-        [::std::mem::offset_of!(vmHeader_t, codeLength) - 12usize];
-    ["Offset of field: vmHeader_t::dataOffset"]
-        [::std::mem::offset_of!(vmHeader_t, dataOffset) - 16usize];
-    ["Offset of field: vmHeader_t::dataLength"]
-        [::std::mem::offset_of!(vmHeader_t, dataLength) - 20usize];
-    ["Offset of field: vmHeader_t::litLength"]
-        [::std::mem::offset_of!(vmHeader_t, litLength) - 24usize];
-    ["Offset of field: vmHeader_t::bssLength"]
-        [::std::mem::offset_of!(vmHeader_t, bssLength) - 28usize];
-};
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct pcx_t {
@@ -2728,7 +1160,6 @@ const _: () = {
     ["Offset of field: drawVert_t::normal"][::std::mem::offset_of!(drawVert_t, normal) - 28usize];
     ["Offset of field: drawVert_t::color"][::std::mem::offset_of!(drawVert_t, color) - 40usize];
 };
-pub const MST_BAD: mapSurfaceType_t = 0;
 pub const MST_PLANAR: mapSurfaceType_t = 1;
 pub const MST_PATCH: mapSurfaceType_t = 2;
 pub const MST_TRIANGLE_SOUP: mapSurfaceType_t = 3;
@@ -2790,352 +1221,7 @@ const _: () = {
     ["Offset of field: dsurface_t::patchHeight"]
         [::std::mem::offset_of!(dsurface_t, patchHeight) - 100usize];
 };
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct msg_t {
-    pub allowoverflow: qboolean,
-    pub overflowed: qboolean,
-    pub oob: qboolean,
-    pub data: *mut byte,
-    pub maxsize: ::std::ffi::c_int,
-    pub cursize: ::std::ffi::c_int,
-    pub readcount: ::std::ffi::c_int,
-    pub bit: ::std::ffi::c_int,
-}
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of msg_t"][::std::mem::size_of::<msg_t>() - 40usize];
-    ["Alignment of msg_t"][::std::mem::align_of::<msg_t>() - 8usize];
-    ["Offset of field: msg_t::allowoverflow"]
-        [::std::mem::offset_of!(msg_t, allowoverflow) - 0usize];
-    ["Offset of field: msg_t::overflowed"][::std::mem::offset_of!(msg_t, overflowed) - 4usize];
-    ["Offset of field: msg_t::oob"][::std::mem::offset_of!(msg_t, oob) - 8usize];
-    ["Offset of field: msg_t::data"][::std::mem::offset_of!(msg_t, data) - 16usize];
-    ["Offset of field: msg_t::maxsize"][::std::mem::offset_of!(msg_t, maxsize) - 24usize];
-    ["Offset of field: msg_t::cursize"][::std::mem::offset_of!(msg_t, cursize) - 28usize];
-    ["Offset of field: msg_t::readcount"][::std::mem::offset_of!(msg_t, readcount) - 32usize];
-    ["Offset of field: msg_t::bit"][::std::mem::offset_of!(msg_t, bit) - 36usize];
-};
-impl Default for msg_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-pub const NA_BOT: netadrtype_t = 0;
-pub const NA_BAD: netadrtype_t = 1;
-pub const NA_LOOPBACK: netadrtype_t = 2;
-pub const NA_BROADCAST: netadrtype_t = 3;
-pub const NA_IP: netadrtype_t = 4;
-pub const NA_IPX: netadrtype_t = 5;
-pub const NA_BROADCAST_IPX: netadrtype_t = 6;
-pub type netadrtype_t = ::std::ffi::c_uint;
-pub const NS_CLIENT: netsrc_t = 0;
-pub const NS_SERVER: netsrc_t = 1;
-pub type netsrc_t = ::std::ffi::c_uint;
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct netadr_t {
-    pub type_: netadrtype_t,
-    pub ip: [byte; 4usize],
-    pub ipx: [byte; 10usize],
-    pub port: ::std::ffi::c_ushort,
-}
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of netadr_t"][::std::mem::size_of::<netadr_t>() - 20usize];
-    ["Alignment of netadr_t"][::std::mem::align_of::<netadr_t>() - 4usize];
-    ["Offset of field: netadr_t::type_"][::std::mem::offset_of!(netadr_t, type_) - 0usize];
-    ["Offset of field: netadr_t::ip"][::std::mem::offset_of!(netadr_t, ip) - 4usize];
-    ["Offset of field: netadr_t::ipx"][::std::mem::offset_of!(netadr_t, ipx) - 8usize];
-    ["Offset of field: netadr_t::port"][::std::mem::offset_of!(netadr_t, port) - 18usize];
-};
-impl Default for netadr_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct netchan_t {
-    pub sock: netsrc_t,
-    pub dropped: ::std::ffi::c_int,
-    pub remoteAddress: netadr_t,
-    pub qport: ::std::ffi::c_int,
-    pub incomingSequence: ::std::ffi::c_int,
-    pub outgoingSequence: ::std::ffi::c_int,
-    pub fragmentSequence: ::std::ffi::c_int,
-    pub fragmentLength: ::std::ffi::c_int,
-    pub fragmentBuffer: [byte; 16384usize],
-    pub unsentFragments: qboolean,
-    pub unsentFragmentStart: ::std::ffi::c_int,
-    pub unsentLength: ::std::ffi::c_int,
-    pub unsentBuffer: [byte; 16384usize],
-}
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of netchan_t"][::std::mem::size_of::<netchan_t>() - 32828usize];
-    ["Alignment of netchan_t"][::std::mem::align_of::<netchan_t>() - 4usize];
-    ["Offset of field: netchan_t::sock"][::std::mem::offset_of!(netchan_t, sock) - 0usize];
-    ["Offset of field: netchan_t::dropped"][::std::mem::offset_of!(netchan_t, dropped) - 4usize];
-    ["Offset of field: netchan_t::remoteAddress"]
-        [::std::mem::offset_of!(netchan_t, remoteAddress) - 8usize];
-    ["Offset of field: netchan_t::qport"][::std::mem::offset_of!(netchan_t, qport) - 28usize];
-    ["Offset of field: netchan_t::incomingSequence"]
-        [::std::mem::offset_of!(netchan_t, incomingSequence) - 32usize];
-    ["Offset of field: netchan_t::outgoingSequence"]
-        [::std::mem::offset_of!(netchan_t, outgoingSequence) - 36usize];
-    ["Offset of field: netchan_t::fragmentSequence"]
-        [::std::mem::offset_of!(netchan_t, fragmentSequence) - 40usize];
-    ["Offset of field: netchan_t::fragmentLength"]
-        [::std::mem::offset_of!(netchan_t, fragmentLength) - 44usize];
-    ["Offset of field: netchan_t::fragmentBuffer"]
-        [::std::mem::offset_of!(netchan_t, fragmentBuffer) - 48usize];
-    ["Offset of field: netchan_t::unsentFragments"]
-        [::std::mem::offset_of!(netchan_t, unsentFragments) - 16432usize];
-    ["Offset of field: netchan_t::unsentFragmentStart"]
-        [::std::mem::offset_of!(netchan_t, unsentFragmentStart) - 16436usize];
-    ["Offset of field: netchan_t::unsentLength"]
-        [::std::mem::offset_of!(netchan_t, unsentLength) - 16440usize];
-    ["Offset of field: netchan_t::unsentBuffer"]
-        [::std::mem::offset_of!(netchan_t, unsentBuffer) - 16444usize];
-};
-impl Default for netchan_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-pub const svc_bad: svc_ops_e = 0;
-pub const svc_nop: svc_ops_e = 1;
-pub const svc_gamestate: svc_ops_e = 2;
-pub const svc_configstring: svc_ops_e = 3;
-pub const svc_baseline: svc_ops_e = 4;
-pub const svc_serverCommand: svc_ops_e = 5;
-pub const svc_download: svc_ops_e = 6;
-pub const svc_snapshot: svc_ops_e = 7;
-pub const svc_EOF: svc_ops_e = 8;
-pub type svc_ops_e = ::std::ffi::c_uint;
-pub const clc_bad: clc_ops_e = 0;
-pub const clc_nop: clc_ops_e = 1;
-pub const clc_move: clc_ops_e = 2;
-pub const clc_moveNoDelta: clc_ops_e = 3;
-pub const clc_clientCommand: clc_ops_e = 4;
-pub const clc_EOF: clc_ops_e = 5;
-pub type clc_ops_e = ::std::ffi::c_uint;
-#[repr(C)]
-#[derive(Debug)]
-pub struct vm_s {
-    _unused: [u8; 0],
-}
-pub type vm_t = vm_s;
-pub const VMI_NATIVE: vmInterpret_t = 0;
-pub const VMI_BYTECODE: vmInterpret_t = 1;
-pub const VMI_COMPILED: vmInterpret_t = 2;
-pub type vmInterpret_t = ::std::ffi::c_uint;
-pub const TRAP_MEMSET: sharedTraps_t = 100;
-pub const TRAP_MEMCPY: sharedTraps_t = 101;
-pub const TRAP_STRNCPY: sharedTraps_t = 102;
-pub const TRAP_SIN: sharedTraps_t = 103;
-pub const TRAP_COS: sharedTraps_t = 104;
-pub const TRAP_ATAN2: sharedTraps_t = 105;
-pub const TRAP_SQRT: sharedTraps_t = 106;
-pub const TRAP_MATRIXMULTIPLY: sharedTraps_t = 107;
-pub const TRAP_ANGLEVECTORS: sharedTraps_t = 108;
-pub const TRAP_PERPENDICULARVECTOR: sharedTraps_t = 109;
-pub const TRAP_FLOOR: sharedTraps_t = 110;
-pub const TRAP_CEIL: sharedTraps_t = 111;
-pub const TRAP_TESTPRINTINT: sharedTraps_t = 112;
-pub const TRAP_TESTPRINTFLOAT: sharedTraps_t = 113;
-pub type sharedTraps_t = ::std::ffi::c_uint;
 pub type xcommand_t = ::std::option::Option<unsafe extern "C" fn()>;
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct field_t {
-    pub cursor: ::std::ffi::c_int,
-    pub scroll: ::std::ffi::c_int,
-    pub widthInChars: ::std::ffi::c_int,
-    pub buffer: [::std::ffi::c_char; 256usize],
-}
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of field_t"][::std::mem::size_of::<field_t>() - 268usize];
-    ["Alignment of field_t"][::std::mem::align_of::<field_t>() - 4usize];
-    ["Offset of field: field_t::cursor"][::std::mem::offset_of!(field_t, cursor) - 0usize];
-    ["Offset of field: field_t::scroll"][::std::mem::offset_of!(field_t, scroll) - 4usize];
-    ["Offset of field: field_t::widthInChars"]
-        [::std::mem::offset_of!(field_t, widthInChars) - 8usize];
-    ["Offset of field: field_t::buffer"][::std::mem::offset_of!(field_t, buffer) - 12usize];
-};
-impl Default for field_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-pub const TAG_FREE: memtag_t = 0;
-pub const TAG_GENERAL: memtag_t = 1;
-pub const TAG_BOTLIB: memtag_t = 2;
-pub const TAG_RENDERER: memtag_t = 3;
-pub const TAG_SMALL: memtag_t = 4;
-pub const TAG_STATIC: memtag_t = 5;
-pub type memtag_t = ::std::ffi::c_uint;
-pub const AXIS_SIDE: joystickAxis_t = 0;
-pub const AXIS_FORWARD: joystickAxis_t = 1;
-pub const AXIS_UP: joystickAxis_t = 2;
-pub const AXIS_ROLL: joystickAxis_t = 3;
-pub const AXIS_YAW: joystickAxis_t = 4;
-pub const AXIS_PITCH: joystickAxis_t = 5;
-pub const MAX_JOYSTICK_AXIS: joystickAxis_t = 6;
-pub type joystickAxis_t = ::std::ffi::c_uint;
-pub const SE_NONE: sysEventType_t = 0;
-pub const SE_KEY: sysEventType_t = 1;
-pub const SE_CHAR: sysEventType_t = 2;
-pub const SE_MOUSE: sysEventType_t = 3;
-pub const SE_JOYSTICK_AXIS: sysEventType_t = 4;
-pub const SE_CONSOLE: sysEventType_t = 5;
-pub const SE_PACKET: sysEventType_t = 6;
-pub type sysEventType_t = ::std::ffi::c_uint;
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct sysEvent_t {
-    pub evTime: ::std::ffi::c_int,
-    pub evType: sysEventType_t,
-    pub evValue: ::std::ffi::c_int,
-    pub evValue2: ::std::ffi::c_int,
-    pub evPtrLength: ::std::ffi::c_int,
-    pub evPtr: *mut ::std::ffi::c_void,
-}
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of sysEvent_t"][::std::mem::size_of::<sysEvent_t>() - 32usize];
-    ["Alignment of sysEvent_t"][::std::mem::align_of::<sysEvent_t>() - 8usize];
-    ["Offset of field: sysEvent_t::evTime"][::std::mem::offset_of!(sysEvent_t, evTime) - 0usize];
-    ["Offset of field: sysEvent_t::evType"][::std::mem::offset_of!(sysEvent_t, evType) - 4usize];
-    ["Offset of field: sysEvent_t::evValue"][::std::mem::offset_of!(sysEvent_t, evValue) - 8usize];
-    ["Offset of field: sysEvent_t::evValue2"]
-        [::std::mem::offset_of!(sysEvent_t, evValue2) - 12usize];
-    ["Offset of field: sysEvent_t::evPtrLength"]
-        [::std::mem::offset_of!(sysEvent_t, evPtrLength) - 16usize];
-    ["Offset of field: sysEvent_t::evPtr"][::std::mem::offset_of!(sysEvent_t, evPtr) - 24usize];
-};
-impl Default for sysEvent_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct nodetype {
-    pub left: *mut nodetype,
-    pub right: *mut nodetype,
-    pub parent: *mut nodetype,
-    pub next: *mut nodetype,
-    pub prev: *mut nodetype,
-    pub head: *mut *mut nodetype,
-    pub weight: ::std::ffi::c_int,
-    pub symbol: ::std::ffi::c_int,
-}
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of nodetype"][::std::mem::size_of::<nodetype>() - 56usize];
-    ["Alignment of nodetype"][::std::mem::align_of::<nodetype>() - 8usize];
-    ["Offset of field: nodetype::left"][::std::mem::offset_of!(nodetype, left) - 0usize];
-    ["Offset of field: nodetype::right"][::std::mem::offset_of!(nodetype, right) - 8usize];
-    ["Offset of field: nodetype::parent"][::std::mem::offset_of!(nodetype, parent) - 16usize];
-    ["Offset of field: nodetype::next"][::std::mem::offset_of!(nodetype, next) - 24usize];
-    ["Offset of field: nodetype::prev"][::std::mem::offset_of!(nodetype, prev) - 32usize];
-    ["Offset of field: nodetype::head"][::std::mem::offset_of!(nodetype, head) - 40usize];
-    ["Offset of field: nodetype::weight"][::std::mem::offset_of!(nodetype, weight) - 48usize];
-    ["Offset of field: nodetype::symbol"][::std::mem::offset_of!(nodetype, symbol) - 52usize];
-};
-impl Default for nodetype {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-pub type node_t = nodetype;
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct huff_t {
-    pub blocNode: ::std::ffi::c_int,
-    pub blocPtrs: ::std::ffi::c_int,
-    pub tree: *mut node_t,
-    pub lhead: *mut node_t,
-    pub ltail: *mut node_t,
-    pub loc: [*mut node_t; 257usize],
-    pub freelist: *mut *mut node_t,
-    pub nodeList: [node_t; 768usize],
-    pub nodePtrs: [*mut node_t; 768usize],
-}
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of huff_t"][::std::mem::size_of::<huff_t>() - 51248usize];
-    ["Alignment of huff_t"][::std::mem::align_of::<huff_t>() - 8usize];
-    ["Offset of field: huff_t::blocNode"][::std::mem::offset_of!(huff_t, blocNode) - 0usize];
-    ["Offset of field: huff_t::blocPtrs"][::std::mem::offset_of!(huff_t, blocPtrs) - 4usize];
-    ["Offset of field: huff_t::tree"][::std::mem::offset_of!(huff_t, tree) - 8usize];
-    ["Offset of field: huff_t::lhead"][::std::mem::offset_of!(huff_t, lhead) - 16usize];
-    ["Offset of field: huff_t::ltail"][::std::mem::offset_of!(huff_t, ltail) - 24usize];
-    ["Offset of field: huff_t::loc"][::std::mem::offset_of!(huff_t, loc) - 32usize];
-    ["Offset of field: huff_t::freelist"][::std::mem::offset_of!(huff_t, freelist) - 2088usize];
-    ["Offset of field: huff_t::nodeList"][::std::mem::offset_of!(huff_t, nodeList) - 2096usize];
-    ["Offset of field: huff_t::nodePtrs"][::std::mem::offset_of!(huff_t, nodePtrs) - 45104usize];
-};
-impl Default for huff_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct huffman_t {
-    pub compressor: huff_t,
-    pub decompressor: huff_t,
-}
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of huffman_t"][::std::mem::size_of::<huffman_t>() - 102496usize];
-    ["Alignment of huffman_t"][::std::mem::align_of::<huffman_t>() - 8usize];
-    ["Offset of field: huffman_t::compressor"]
-        [::std::mem::offset_of!(huffman_t, compressor) - 0usize];
-    ["Offset of field: huffman_t::decompressor"]
-        [::std::mem::offset_of!(huffman_t, decompressor) - 51248usize];
-};
-impl Default for huffman_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
 #[repr(C)]
 #[derive(Default, Copy, Clone)]
 pub struct polyVert_t {
@@ -3152,33 +1238,7 @@ const _: () = {
     ["Offset of field: polyVert_t::modulate"]
         [::std::mem::offset_of!(polyVert_t, modulate) - 20usize];
 };
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct poly_s {
-    pub hShader: qhandle_t,
-    pub numVerts: ::std::ffi::c_int,
-    pub verts: *mut polyVert_t,
-}
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of poly_s"][::std::mem::size_of::<poly_s>() - 16usize];
-    ["Alignment of poly_s"][::std::mem::align_of::<poly_s>() - 8usize];
-    ["Offset of field: poly_s::hShader"][::std::mem::offset_of!(poly_s, hShader) - 0usize];
-    ["Offset of field: poly_s::numVerts"][::std::mem::offset_of!(poly_s, numVerts) - 4usize];
-    ["Offset of field: poly_s::verts"][::std::mem::offset_of!(poly_s, verts) - 8usize];
-};
-impl Default for poly_s {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-pub type poly_t = poly_s;
 pub const RT_MODEL: refEntityType_t = 0;
-pub const RT_POLY: refEntityType_t = 1;
 pub const RT_SPRITE: refEntityType_t = 2;
 pub const RT_BEAM: refEntityType_t = 3;
 pub const RT_RAIL_CORE: refEntityType_t = 4;
@@ -3300,15 +1360,7 @@ pub type stereoFrame_t = ::std::ffi::c_uint;
 pub const TC_NONE: textureCompression_t = 0;
 pub const TC_S3TC: textureCompression_t = 1;
 pub type textureCompression_t = ::std::ffi::c_uint;
-pub const GLDRV_ICD: glDriverType_t = 0;
-pub const GLDRV_STANDALONE: glDriverType_t = 1;
-pub const GLDRV_VOODOO: glDriverType_t = 2;
 pub type glDriverType_t = ::std::ffi::c_uint;
-pub const GLHW_GENERIC: glHardwareType_t = 0;
-pub const GLHW_3DFX_2D3D: glHardwareType_t = 1;
-pub const GLHW_RIVA128: glHardwareType_t = 2;
-pub const GLHW_RAGEPRO: glHardwareType_t = 3;
-pub const GLHW_PERMEDIA2: glHardwareType_t = 4;
 pub type glHardwareType_t = ::std::ffi::c_uint;
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -3743,228 +1795,14 @@ pub type GLenum = ::std::ffi::c_uint;
 pub type GLboolean = ::std::ffi::c_uchar;
 pub type GLbitfield = ::std::ffi::c_uint;
 pub type GLvoid = ::std::ffi::c_void;
-pub type GLbyte = ::std::ffi::c_schar;
-pub type GLshort = ::std::ffi::c_short;
 pub type GLint = ::std::ffi::c_int;
 pub type GLubyte = ::std::ffi::c_uchar;
-pub type GLushort = ::std::ffi::c_ushort;
 pub type GLuint = ::std::ffi::c_uint;
 pub type GLsizei = ::std::ffi::c_int;
 pub type GLfloat = f32;
 pub type GLclampf = f32;
 pub type GLdouble = f64;
 pub type GLclampd = f64;
-pub type PFNGLDRAWRANGEELEMENTSPROC = ::std::option::Option<
-    unsafe extern "C" fn(
-        mode: GLenum,
-        start: GLuint,
-        end: GLuint,
-        count: GLsizei,
-        type_: GLenum,
-        indices: *const GLvoid,
-    ),
->;
-pub type PFNGLTEXIMAGE3DPROC = ::std::option::Option<
-    unsafe extern "C" fn(
-        target: GLenum,
-        level: GLint,
-        internalformat: GLint,
-        width: GLsizei,
-        height: GLsizei,
-        depth: GLsizei,
-        border: GLint,
-        format: GLenum,
-        type_: GLenum,
-        pixels: *const GLvoid,
-    ),
->;
-pub type PFNGLTEXSUBIMAGE3DPROC = ::std::option::Option<
-    unsafe extern "C" fn(
-        target: GLenum,
-        level: GLint,
-        xoffset: GLint,
-        yoffset: GLint,
-        zoffset: GLint,
-        width: GLsizei,
-        height: GLsizei,
-        depth: GLsizei,
-        format: GLenum,
-        type_: GLenum,
-        pixels: *const GLvoid,
-    ),
->;
-pub type PFNGLCOPYTEXSUBIMAGE3DPROC = ::std::option::Option<
-    unsafe extern "C" fn(
-        target: GLenum,
-        level: GLint,
-        xoffset: GLint,
-        yoffset: GLint,
-        zoffset: GLint,
-        x: GLint,
-        y: GLint,
-        width: GLsizei,
-        height: GLsizei,
-    ),
->;
-pub type PFNGLACTIVETEXTUREPROC = ::std::option::Option<unsafe extern "C" fn(texture: GLenum)>;
-pub type PFNGLSAMPLECOVERAGEPROC =
-    ::std::option::Option<unsafe extern "C" fn(value: GLclampf, invert: GLboolean)>;
-pub type PFNGLCOMPRESSEDTEXIMAGE3DPROC = ::std::option::Option<
-    unsafe extern "C" fn(
-        target: GLenum,
-        level: GLint,
-        internalformat: GLenum,
-        width: GLsizei,
-        height: GLsizei,
-        depth: GLsizei,
-        border: GLint,
-        imageSize: GLsizei,
-        data: *const GLvoid,
-    ),
->;
-pub type PFNGLCOMPRESSEDTEXIMAGE2DPROC = ::std::option::Option<
-    unsafe extern "C" fn(
-        target: GLenum,
-        level: GLint,
-        internalformat: GLenum,
-        width: GLsizei,
-        height: GLsizei,
-        border: GLint,
-        imageSize: GLsizei,
-        data: *const GLvoid,
-    ),
->;
-pub type PFNGLCOMPRESSEDTEXIMAGE1DPROC = ::std::option::Option<
-    unsafe extern "C" fn(
-        target: GLenum,
-        level: GLint,
-        internalformat: GLenum,
-        width: GLsizei,
-        border: GLint,
-        imageSize: GLsizei,
-        data: *const GLvoid,
-    ),
->;
-pub type PFNGLCOMPRESSEDTEXSUBIMAGE3DPROC = ::std::option::Option<
-    unsafe extern "C" fn(
-        target: GLenum,
-        level: GLint,
-        xoffset: GLint,
-        yoffset: GLint,
-        zoffset: GLint,
-        width: GLsizei,
-        height: GLsizei,
-        depth: GLsizei,
-        format: GLenum,
-        imageSize: GLsizei,
-        data: *const GLvoid,
-    ),
->;
-pub type PFNGLCOMPRESSEDTEXSUBIMAGE2DPROC = ::std::option::Option<
-    unsafe extern "C" fn(
-        target: GLenum,
-        level: GLint,
-        xoffset: GLint,
-        yoffset: GLint,
-        width: GLsizei,
-        height: GLsizei,
-        format: GLenum,
-        imageSize: GLsizei,
-        data: *const GLvoid,
-    ),
->;
-pub type PFNGLCOMPRESSEDTEXSUBIMAGE1DPROC = ::std::option::Option<
-    unsafe extern "C" fn(
-        target: GLenum,
-        level: GLint,
-        xoffset: GLint,
-        width: GLsizei,
-        format: GLenum,
-        imageSize: GLsizei,
-        data: *const GLvoid,
-    ),
->;
-pub type PFNGLGETCOMPRESSEDTEXIMAGEPROC =
-    ::std::option::Option<unsafe extern "C" fn(target: GLenum, level: GLint, img: *mut GLvoid)>;
-pub type PFNGLACTIVETEXTUREARBPROC = ::std::option::Option<unsafe extern "C" fn(texture: GLenum)>;
-pub type PFNGLCLIENTACTIVETEXTUREARBPROC =
-    ::std::option::Option<unsafe extern "C" fn(texture: GLenum)>;
-pub type PFNGLMULTITEXCOORD1DARBPROC =
-    ::std::option::Option<unsafe extern "C" fn(target: GLenum, s: GLdouble)>;
-pub type PFNGLMULTITEXCOORD1DVARBPROC =
-    ::std::option::Option<unsafe extern "C" fn(target: GLenum, v: *const GLdouble)>;
-pub type PFNGLMULTITEXCOORD1FARBPROC =
-    ::std::option::Option<unsafe extern "C" fn(target: GLenum, s: GLfloat)>;
-pub type PFNGLMULTITEXCOORD1FVARBPROC =
-    ::std::option::Option<unsafe extern "C" fn(target: GLenum, v: *const GLfloat)>;
-pub type PFNGLMULTITEXCOORD1IARBPROC =
-    ::std::option::Option<unsafe extern "C" fn(target: GLenum, s: GLint)>;
-pub type PFNGLMULTITEXCOORD1IVARBPROC =
-    ::std::option::Option<unsafe extern "C" fn(target: GLenum, v: *const GLint)>;
-pub type PFNGLMULTITEXCOORD1SARBPROC =
-    ::std::option::Option<unsafe extern "C" fn(target: GLenum, s: GLshort)>;
-pub type PFNGLMULTITEXCOORD1SVARBPROC =
-    ::std::option::Option<unsafe extern "C" fn(target: GLenum, v: *const GLshort)>;
-pub type PFNGLMULTITEXCOORD2DARBPROC =
-    ::std::option::Option<unsafe extern "C" fn(target: GLenum, s: GLdouble, t: GLdouble)>;
-pub type PFNGLMULTITEXCOORD2DVARBPROC =
-    ::std::option::Option<unsafe extern "C" fn(target: GLenum, v: *const GLdouble)>;
-pub type PFNGLMULTITEXCOORD2FARBPROC =
-    ::std::option::Option<unsafe extern "C" fn(target: GLenum, s: GLfloat, t: GLfloat)>;
-pub type PFNGLMULTITEXCOORD2FVARBPROC =
-    ::std::option::Option<unsafe extern "C" fn(target: GLenum, v: *const GLfloat)>;
-pub type PFNGLMULTITEXCOORD2IARBPROC =
-    ::std::option::Option<unsafe extern "C" fn(target: GLenum, s: GLint, t: GLint)>;
-pub type PFNGLMULTITEXCOORD2IVARBPROC =
-    ::std::option::Option<unsafe extern "C" fn(target: GLenum, v: *const GLint)>;
-pub type PFNGLMULTITEXCOORD2SARBPROC =
-    ::std::option::Option<unsafe extern "C" fn(target: GLenum, s: GLshort, t: GLshort)>;
-pub type PFNGLMULTITEXCOORD2SVARBPROC =
-    ::std::option::Option<unsafe extern "C" fn(target: GLenum, v: *const GLshort)>;
-pub type PFNGLMULTITEXCOORD3DARBPROC = ::std::option::Option<
-    unsafe extern "C" fn(target: GLenum, s: GLdouble, t: GLdouble, r: GLdouble),
->;
-pub type PFNGLMULTITEXCOORD3DVARBPROC =
-    ::std::option::Option<unsafe extern "C" fn(target: GLenum, v: *const GLdouble)>;
-pub type PFNGLMULTITEXCOORD3FARBPROC =
-    ::std::option::Option<unsafe extern "C" fn(target: GLenum, s: GLfloat, t: GLfloat, r: GLfloat)>;
-pub type PFNGLMULTITEXCOORD3FVARBPROC =
-    ::std::option::Option<unsafe extern "C" fn(target: GLenum, v: *const GLfloat)>;
-pub type PFNGLMULTITEXCOORD3IARBPROC =
-    ::std::option::Option<unsafe extern "C" fn(target: GLenum, s: GLint, t: GLint, r: GLint)>;
-pub type PFNGLMULTITEXCOORD3IVARBPROC =
-    ::std::option::Option<unsafe extern "C" fn(target: GLenum, v: *const GLint)>;
-pub type PFNGLMULTITEXCOORD3SARBPROC =
-    ::std::option::Option<unsafe extern "C" fn(target: GLenum, s: GLshort, t: GLshort, r: GLshort)>;
-pub type PFNGLMULTITEXCOORD3SVARBPROC =
-    ::std::option::Option<unsafe extern "C" fn(target: GLenum, v: *const GLshort)>;
-pub type PFNGLMULTITEXCOORD4DARBPROC = ::std::option::Option<
-    unsafe extern "C" fn(target: GLenum, s: GLdouble, t: GLdouble, r: GLdouble, q: GLdouble),
->;
-pub type PFNGLMULTITEXCOORD4DVARBPROC =
-    ::std::option::Option<unsafe extern "C" fn(target: GLenum, v: *const GLdouble)>;
-pub type PFNGLMULTITEXCOORD4FARBPROC = ::std::option::Option<
-    unsafe extern "C" fn(target: GLenum, s: GLfloat, t: GLfloat, r: GLfloat, q: GLfloat),
->;
-pub type PFNGLMULTITEXCOORD4FVARBPROC =
-    ::std::option::Option<unsafe extern "C" fn(target: GLenum, v: *const GLfloat)>;
-pub type PFNGLMULTITEXCOORD4IARBPROC = ::std::option::Option<
-    unsafe extern "C" fn(target: GLenum, s: GLint, t: GLint, r: GLint, q: GLint),
->;
-pub type PFNGLMULTITEXCOORD4IVARBPROC =
-    ::std::option::Option<unsafe extern "C" fn(target: GLenum, v: *const GLint)>;
-pub type PFNGLMULTITEXCOORD4SARBPROC = ::std::option::Option<
-    unsafe extern "C" fn(target: GLenum, s: GLshort, t: GLshort, r: GLshort, q: GLshort),
->;
-pub type PFNGLMULTITEXCOORD4SVARBPROC =
-    ::std::option::Option<unsafe extern "C" fn(target: GLenum, v: *const GLshort)>;
-pub type GLeglImageOES = *mut ::std::ffi::c_void;
-pub type PFNGLBLENDEQUATIONSEPARATEATIPROC =
-    ::std::option::Option<unsafe extern "C" fn(modeRGB: GLenum, modeA: GLenum)>;
-pub type PFNGLEGLIMAGETARGETTEXTURE2DOESPROC =
-    ::std::option::Option<unsafe extern "C" fn(target: GLenum, image: GLeglImageOES)>;
-pub type PFNGLEGLIMAGETARGETRENDERBUFFERSTORAGEOESPROC =
-    ::std::option::Option<unsafe extern "C" fn(target: GLenum, image: GLeglImageOES)>;
 pub type glIndex_t = ::std::ffi::c_uint;
 #[repr(C)]
 #[derive(Default, Copy, Clone)]
@@ -4110,14 +1948,9 @@ pub const SS_FOG: shaderSort_t = 7;
 pub const SS_UNDERWATER: shaderSort_t = 8;
 pub const SS_BLEND0: shaderSort_t = 9;
 pub const SS_BLEND1: shaderSort_t = 10;
-pub const SS_BLEND2: shaderSort_t = 11;
-pub const SS_BLEND3: shaderSort_t = 12;
-pub const SS_BLEND6: shaderSort_t = 13;
 pub const SS_STENCIL_SHADOW: shaderSort_t = 14;
-pub const SS_ALMOST_NEAREST: shaderSort_t = 15;
 pub const SS_NEAREST: shaderSort_t = 16;
 pub type shaderSort_t = ::std::ffi::c_uint;
-pub const GF_NONE: genFunc_t = 0;
 pub const GF_SIN: genFunc_t = 1;
 pub const GF_SQUARE: genFunc_t = 2;
 pub const GF_TRIANGLE: genFunc_t = 3;
@@ -4396,7 +2229,6 @@ pub const CT_FRONT_SIDED: cullType_t = 0;
 pub const CT_BACK_SIDED: cullType_t = 1;
 pub const CT_TWO_SIDED: cullType_t = 2;
 pub type cullType_t = ::std::ffi::c_uint;
-pub const FP_NONE: fogPass_t = 0;
 pub const FP_EQUAL: fogPass_t = 1;
 pub const FP_LE: fogPass_t = 2;
 pub type fogPass_t = ::std::ffi::c_uint;
@@ -4563,39 +2395,6 @@ impl Default for shader_s {
     }
 }
 pub type shader_t = shader_s;
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct shaderState_s {
-    pub shaderName: [::std::ffi::c_char; 64usize],
-    pub name: [::std::ffi::c_char; 32usize],
-    pub stateShader: [::std::ffi::c_char; 64usize],
-    pub cycleTime: ::std::ffi::c_int,
-    pub shader: *mut shader_t,
-}
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of shaderState_s"][::std::mem::size_of::<shaderState_s>() - 176usize];
-    ["Alignment of shaderState_s"][::std::mem::align_of::<shaderState_s>() - 8usize];
-    ["Offset of field: shaderState_s::shaderName"]
-        [::std::mem::offset_of!(shaderState_s, shaderName) - 0usize];
-    ["Offset of field: shaderState_s::name"][::std::mem::offset_of!(shaderState_s, name) - 64usize];
-    ["Offset of field: shaderState_s::stateShader"]
-        [::std::mem::offset_of!(shaderState_s, stateShader) - 96usize];
-    ["Offset of field: shaderState_s::cycleTime"]
-        [::std::mem::offset_of!(shaderState_s, cycleTime) - 160usize];
-    ["Offset of field: shaderState_s::shader"]
-        [::std::mem::offset_of!(shaderState_s, shader) - 168usize];
-};
-impl Default for shaderState_s {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-pub type shaderState_t = shaderState_s;
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct trRefdef_t {
@@ -4829,7 +2628,6 @@ pub const SF_FLARE: surfaceType_t = 8;
 pub const SF_ENTITY: surfaceType_t = 9;
 pub const SF_DISPLAY_LIST: surfaceType_t = 10;
 pub const SF_NUM_SURFACE_TYPES: surfaceType_t = 11;
-pub const SF_MAX: surfaceType_t = 2147483647;
 pub type surfaceType_t = ::std::ffi::c_uint;
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -4884,31 +2682,6 @@ impl Default for srfPoly_s {
     }
 }
 pub type srfPoly_t = srfPoly_s;
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct srfDisplayList_s {
-    pub surfaceType: surfaceType_t,
-    pub listNum: ::std::ffi::c_int,
-}
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of srfDisplayList_s"][::std::mem::size_of::<srfDisplayList_s>() - 8usize];
-    ["Alignment of srfDisplayList_s"][::std::mem::align_of::<srfDisplayList_s>() - 4usize];
-    ["Offset of field: srfDisplayList_s::surfaceType"]
-        [::std::mem::offset_of!(srfDisplayList_s, surfaceType) - 0usize];
-    ["Offset of field: srfDisplayList_s::listNum"]
-        [::std::mem::offset_of!(srfDisplayList_s, listNum) - 4usize];
-};
-impl Default for srfDisplayList_s {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-pub type srfDisplayList_t = srfDisplayList_s;
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct srfFlare_s {
@@ -5824,39 +3597,6 @@ const _: () = {
         [::std::mem::offset_of!(drawBufferCommand_t, buffer) - 4usize];
 };
 #[repr(C)]
-#[derive(Copy, Clone)]
-pub struct subImageCommand_t {
-    pub commandId: ::std::ffi::c_int,
-    pub image: *mut image_t,
-    pub width: ::std::ffi::c_int,
-    pub height: ::std::ffi::c_int,
-    pub data: *mut ::std::ffi::c_void,
-}
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of subImageCommand_t"][::std::mem::size_of::<subImageCommand_t>() - 32usize];
-    ["Alignment of subImageCommand_t"][::std::mem::align_of::<subImageCommand_t>() - 8usize];
-    ["Offset of field: subImageCommand_t::commandId"]
-        [::std::mem::offset_of!(subImageCommand_t, commandId) - 0usize];
-    ["Offset of field: subImageCommand_t::image"]
-        [::std::mem::offset_of!(subImageCommand_t, image) - 8usize];
-    ["Offset of field: subImageCommand_t::width"]
-        [::std::mem::offset_of!(subImageCommand_t, width) - 16usize];
-    ["Offset of field: subImageCommand_t::height"]
-        [::std::mem::offset_of!(subImageCommand_t, height) - 20usize];
-    ["Offset of field: subImageCommand_t::data"]
-        [::std::mem::offset_of!(subImageCommand_t, data) - 24usize];
-};
-impl Default for subImageCommand_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-#[repr(C)]
 #[derive(Default, Copy, Clone)]
 pub struct swapBuffersCommand_t {
     pub commandId: ::std::ffi::c_int,
@@ -5867,21 +3607,6 @@ const _: () = {
     ["Alignment of swapBuffersCommand_t"][::std::mem::align_of::<swapBuffersCommand_t>() - 4usize];
     ["Offset of field: swapBuffersCommand_t::commandId"]
         [::std::mem::offset_of!(swapBuffersCommand_t, commandId) - 0usize];
-};
-#[repr(C)]
-#[derive(Default, Copy, Clone)]
-pub struct endFrameCommand_t {
-    pub commandId: ::std::ffi::c_int,
-    pub buffer: ::std::ffi::c_int,
-}
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of endFrameCommand_t"][::std::mem::size_of::<endFrameCommand_t>() - 8usize];
-    ["Alignment of endFrameCommand_t"][::std::mem::align_of::<endFrameCommand_t>() - 4usize];
-    ["Offset of field: endFrameCommand_t::commandId"]
-        [::std::mem::offset_of!(endFrameCommand_t, commandId) - 0usize];
-    ["Offset of field: endFrameCommand_t::buffer"]
-        [::std::mem::offset_of!(endFrameCommand_t, buffer) - 4usize];
 };
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -6053,8 +3778,6 @@ pub type JCOEF = ::std::ffi::c_short;
 pub type JOCTET = ::std::ffi::c_uchar;
 pub type UINT8 = ::std::ffi::c_uchar;
 pub type UINT16 = ::std::ffi::c_ushort;
-pub type INT32 = ::std::ffi::c_long;
-pub type INT16 = ::std::ffi::c_short;
 pub type JDIMENSION = ::std::ffi::c_uint;
 pub type JSAMPROW = *mut JSAMPLE;
 pub type JSAMPARRAY = *mut JSAMPROW;
@@ -6062,7 +3785,6 @@ pub type JSAMPIMAGE = *mut JSAMPARRAY;
 pub type JBLOCK = [JCOEF; 64usize];
 pub type JBLOCKROW = *mut JBLOCK;
 pub type JBLOCKARRAY = *mut JBLOCKROW;
-pub type JBLOCKIMAGE = *mut JBLOCKARRAY;
 pub type JCOEFPTR = *mut JCOEF;
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -6217,20 +3939,9 @@ const _: () = {
     ["Offset of field: jpeg_scan_info::Ah"][::std::mem::offset_of!(jpeg_scan_info, Ah) - 28usize];
     ["Offset of field: jpeg_scan_info::Al"][::std::mem::offset_of!(jpeg_scan_info, Al) - 32usize];
 };
-pub const JCS_UNKNOWN: J_COLOR_SPACE = 0;
-pub const JCS_GRAYSCALE: J_COLOR_SPACE = 1;
 pub const JCS_RGB: J_COLOR_SPACE = 2;
-pub const JCS_YCbCr: J_COLOR_SPACE = 3;
-pub const JCS_CMYK: J_COLOR_SPACE = 4;
-pub const JCS_YCCK: J_COLOR_SPACE = 5;
 pub type J_COLOR_SPACE = ::std::ffi::c_uint;
-pub const JDCT_ISLOW: J_DCT_METHOD = 0;
-pub const JDCT_IFAST: J_DCT_METHOD = 1;
-pub const JDCT_FLOAT: J_DCT_METHOD = 2;
 pub type J_DCT_METHOD = ::std::ffi::c_uint;
-pub const JDITHER_NONE: J_DITHER_MODE = 0;
-pub const JDITHER_ORDERED: J_DITHER_MODE = 1;
-pub const JDITHER_FS: J_DITHER_MODE = 2;
 pub type J_DITHER_MODE = ::std::ffi::c_uint;
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -7050,10 +4761,6 @@ const _: () = {
 };
 pub type jpeg_marker_parser_method =
     ::std::option::Option<unsafe extern "C" fn(cinfo: j_decompress_ptr) -> boolean>;
-pub const JBUF_PASS_THRU: J_BUF_MODE = 0;
-pub const JBUF_SAVE_SOURCE: J_BUF_MODE = 1;
-pub const JBUF_CRANK_DEST: J_BUF_MODE = 2;
-pub const JBUF_SAVE_AND_PASS: J_BUF_MODE = 3;
 pub type J_BUF_MODE = ::std::ffi::c_uint;
 #[repr(C)]
 #[derive(Default, Copy, Clone)]
@@ -7575,125 +5282,8 @@ const _: () = {
     ["Offset of field: jpeg_color_quantizer::new_color_map"]
         [::std::mem::offset_of!(jpeg_color_quantizer, new_color_map) - 24usize];
 };
-pub const JMSG_NOMESSAGE: J_MESSAGE_CODE = 0;
-pub const JERR_ARITH_NOTIMPL: J_MESSAGE_CODE = 1;
-pub const JERR_BAD_ALIGN_TYPE: J_MESSAGE_CODE = 2;
-pub const JERR_BAD_ALLOC_CHUNK: J_MESSAGE_CODE = 3;
-pub const JERR_BAD_BUFFER_MODE: J_MESSAGE_CODE = 4;
-pub const JERR_BAD_COMPONENT_ID: J_MESSAGE_CODE = 5;
-pub const JERR_BAD_DCTSIZE: J_MESSAGE_CODE = 6;
-pub const JERR_BAD_IN_COLORSPACE: J_MESSAGE_CODE = 7;
-pub const JERR_BAD_J_COLORSPACE: J_MESSAGE_CODE = 8;
-pub const JERR_BAD_LENGTH: J_MESSAGE_CODE = 9;
-pub const JERR_BAD_MCU_SIZE: J_MESSAGE_CODE = 10;
-pub const JERR_BAD_POOL_ID: J_MESSAGE_CODE = 11;
-pub const JERR_BAD_PRECISION: J_MESSAGE_CODE = 12;
-pub const JERR_BAD_PROGRESSION: J_MESSAGE_CODE = 13;
-pub const JERR_BAD_PROG_SCRIPT: J_MESSAGE_CODE = 14;
-pub const JERR_BAD_SAMPLING: J_MESSAGE_CODE = 15;
-pub const JERR_BAD_SCAN_SCRIPT: J_MESSAGE_CODE = 16;
 pub const JERR_BAD_STATE: J_MESSAGE_CODE = 17;
-pub const JERR_BAD_VIRTUAL_ACCESS: J_MESSAGE_CODE = 18;
-pub const JERR_BUFFER_SIZE: J_MESSAGE_CODE = 19;
-pub const JERR_CANT_SUSPEND: J_MESSAGE_CODE = 20;
-pub const JERR_CCIR601_NOTIMPL: J_MESSAGE_CODE = 21;
-pub const JERR_COMPONENT_COUNT: J_MESSAGE_CODE = 22;
-pub const JERR_CONVERSION_NOTIMPL: J_MESSAGE_CODE = 23;
-pub const JERR_DAC_INDEX: J_MESSAGE_CODE = 24;
-pub const JERR_DAC_VALUE: J_MESSAGE_CODE = 25;
-pub const JERR_DHT_COUNTS: J_MESSAGE_CODE = 26;
-pub const JERR_DHT_INDEX: J_MESSAGE_CODE = 27;
-pub const JERR_DQT_INDEX: J_MESSAGE_CODE = 28;
-pub const JERR_EMPTY_IMAGE: J_MESSAGE_CODE = 29;
-pub const JERR_EMS_READ: J_MESSAGE_CODE = 30;
-pub const JERR_EMS_WRITE: J_MESSAGE_CODE = 31;
-pub const JERR_EOI_EXPECTED: J_MESSAGE_CODE = 32;
-pub const JERR_FILE_READ: J_MESSAGE_CODE = 33;
-pub const JERR_FILE_WRITE: J_MESSAGE_CODE = 34;
-pub const JERR_FRACT_SAMPLE_NOTIMPL: J_MESSAGE_CODE = 35;
-pub const JERR_HUFF_CLEN_OVERFLOW: J_MESSAGE_CODE = 36;
-pub const JERR_HUFF_MISSING_CODE: J_MESSAGE_CODE = 37;
-pub const JERR_IMAGE_TOO_BIG: J_MESSAGE_CODE = 38;
-pub const JERR_INPUT_EMPTY: J_MESSAGE_CODE = 39;
-pub const JERR_INPUT_EOF: J_MESSAGE_CODE = 40;
-pub const JERR_MISMATCHED_QUANT_TABLE: J_MESSAGE_CODE = 41;
-pub const JERR_MISSING_DATA: J_MESSAGE_CODE = 42;
-pub const JERR_MODE_CHANGE: J_MESSAGE_CODE = 43;
-pub const JERR_NOTIMPL: J_MESSAGE_CODE = 44;
-pub const JERR_NOT_COMPILED: J_MESSAGE_CODE = 45;
-pub const JERR_NO_BACKING_STORE: J_MESSAGE_CODE = 46;
-pub const JERR_NO_HUFF_TABLE: J_MESSAGE_CODE = 47;
-pub const JERR_NO_IMAGE: J_MESSAGE_CODE = 48;
-pub const JERR_NO_QUANT_TABLE: J_MESSAGE_CODE = 49;
-pub const JERR_NO_SOI: J_MESSAGE_CODE = 50;
-pub const JERR_OUT_OF_MEMORY: J_MESSAGE_CODE = 51;
-pub const JERR_QUANT_COMPONENTS: J_MESSAGE_CODE = 52;
-pub const JERR_QUANT_FEW_COLORS: J_MESSAGE_CODE = 53;
-pub const JERR_QUANT_MANY_COLORS: J_MESSAGE_CODE = 54;
-pub const JERR_SOF_DUPLICATE: J_MESSAGE_CODE = 55;
-pub const JERR_SOF_NO_SOS: J_MESSAGE_CODE = 56;
-pub const JERR_SOF_UNSUPPORTED: J_MESSAGE_CODE = 57;
-pub const JERR_SOI_DUPLICATE: J_MESSAGE_CODE = 58;
-pub const JERR_SOS_NO_SOF: J_MESSAGE_CODE = 59;
-pub const JERR_TFILE_CREATE: J_MESSAGE_CODE = 60;
-pub const JERR_TFILE_READ: J_MESSAGE_CODE = 61;
-pub const JERR_TFILE_SEEK: J_MESSAGE_CODE = 62;
-pub const JERR_TFILE_WRITE: J_MESSAGE_CODE = 63;
-pub const JERR_TOO_LITTLE_DATA: J_MESSAGE_CODE = 64;
-pub const JERR_UNKNOWN_MARKER: J_MESSAGE_CODE = 65;
-pub const JERR_VIRTUAL_BUG: J_MESSAGE_CODE = 66;
-pub const JERR_WIDTH_OVERFLOW: J_MESSAGE_CODE = 67;
-pub const JERR_XMS_READ: J_MESSAGE_CODE = 68;
-pub const JERR_XMS_WRITE: J_MESSAGE_CODE = 69;
-pub const JMSG_COPYRIGHT: J_MESSAGE_CODE = 70;
-pub const JMSG_VERSION: J_MESSAGE_CODE = 71;
-pub const JTRC_16BIT_TABLES: J_MESSAGE_CODE = 72;
-pub const JTRC_ADOBE: J_MESSAGE_CODE = 73;
-pub const JTRC_APP0: J_MESSAGE_CODE = 74;
-pub const JTRC_APP14: J_MESSAGE_CODE = 75;
-pub const JTRC_DAC: J_MESSAGE_CODE = 76;
-pub const JTRC_DHT: J_MESSAGE_CODE = 77;
-pub const JTRC_DQT: J_MESSAGE_CODE = 78;
-pub const JTRC_DRI: J_MESSAGE_CODE = 79;
-pub const JTRC_EMS_CLOSE: J_MESSAGE_CODE = 80;
-pub const JTRC_EMS_OPEN: J_MESSAGE_CODE = 81;
-pub const JTRC_EOI: J_MESSAGE_CODE = 82;
-pub const JTRC_HUFFBITS: J_MESSAGE_CODE = 83;
-pub const JTRC_JFIF: J_MESSAGE_CODE = 84;
-pub const JTRC_JFIF_BADTHUMBNAILSIZE: J_MESSAGE_CODE = 85;
-pub const JTRC_JFIF_MINOR: J_MESSAGE_CODE = 86;
-pub const JTRC_JFIF_THUMBNAIL: J_MESSAGE_CODE = 87;
-pub const JTRC_MISC_MARKER: J_MESSAGE_CODE = 88;
-pub const JTRC_PARMLESS_MARKER: J_MESSAGE_CODE = 89;
-pub const JTRC_QUANTVALS: J_MESSAGE_CODE = 90;
-pub const JTRC_QUANT_3_NCOLORS: J_MESSAGE_CODE = 91;
-pub const JTRC_QUANT_NCOLORS: J_MESSAGE_CODE = 92;
-pub const JTRC_QUANT_SELECTED: J_MESSAGE_CODE = 93;
-pub const JTRC_RECOVERY_ACTION: J_MESSAGE_CODE = 94;
-pub const JTRC_RST: J_MESSAGE_CODE = 95;
-pub const JTRC_SMOOTH_NOTIMPL: J_MESSAGE_CODE = 96;
-pub const JTRC_SOF: J_MESSAGE_CODE = 97;
-pub const JTRC_SOF_COMPONENT: J_MESSAGE_CODE = 98;
-pub const JTRC_SOI: J_MESSAGE_CODE = 99;
-pub const JTRC_SOS: J_MESSAGE_CODE = 100;
-pub const JTRC_SOS_COMPONENT: J_MESSAGE_CODE = 101;
-pub const JTRC_SOS_PARAMS: J_MESSAGE_CODE = 102;
-pub const JTRC_TFILE_CLOSE: J_MESSAGE_CODE = 103;
-pub const JTRC_TFILE_OPEN: J_MESSAGE_CODE = 104;
-pub const JTRC_UNKNOWN_IDS: J_MESSAGE_CODE = 105;
-pub const JTRC_XMS_CLOSE: J_MESSAGE_CODE = 106;
-pub const JTRC_XMS_OPEN: J_MESSAGE_CODE = 107;
-pub const JWRN_ADOBE_XFORM: J_MESSAGE_CODE = 108;
-pub const JWRN_BOGUS_PROGRESSION: J_MESSAGE_CODE = 109;
-pub const JWRN_EXTRANEOUS_DATA: J_MESSAGE_CODE = 110;
-pub const JWRN_HIT_MARKER: J_MESSAGE_CODE = 111;
-pub const JWRN_HUFF_BAD_CODE: J_MESSAGE_CODE = 112;
-pub const JWRN_JFIF_MAJOR: J_MESSAGE_CODE = 113;
-pub const JWRN_JPEG_EOF: J_MESSAGE_CODE = 114;
-pub const JWRN_MUST_RESYNC: J_MESSAGE_CODE = 115;
-pub const JWRN_NOT_SEQUENTIAL: J_MESSAGE_CODE = 116;
 pub const JWRN_TOO_MUCH_DATA: J_MESSAGE_CODE = 117;
-pub const JMSG_LASTMSGCODE: J_MESSAGE_CODE = 118;
 pub type J_MESSAGE_CODE = ::std::ffi::c_uint;
 
 // ---- defined in tr_flares.c
