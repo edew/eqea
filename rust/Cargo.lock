@@ -540,6 +540,7 @@ dependencies = [
  "q3cgame-mp",
  "q3headers",
  "q3ref",
+ "q3testkit",
  "qcommon",
 ]
 
@@ -616,6 +617,7 @@ dependencies = [
  "q3botlib",
  "q3headers",
  "q3ref",
+ "q3testkit",
  "q3ui",
  "q3ui-mp",
  "qcommon",

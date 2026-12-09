@@ -13,8 +13,8 @@
 //! connect screens in every connection state, vid_restart (the module shut
 //! down, loaded fresh and started again), and the engine running the
 //! commands the ui sends (cvar commands, the server browser's localservers,
-//! globalservers and ping). The paks are the real ones (Q3H_PAKS, default
-//! the Steam install): the ui reads arenas, bots, player models, demos,
+//! globalservers and ping). The paks are the real ones (q3testkit::paks:
+//! Q3H_PAKS, the reference install or Steam's): the ui reads arenas, bots, player models, demos,
 //! mods and configs from them.
 //!
 //! After every module call the two modules' calls are compared: every
@@ -104,14 +104,10 @@ impl Rng {
 
 // -------------------------------------------------------------- engine
 
+/// baseq3's directory, from q3testkit::paks (Q3H_PAKS, the reference
+/// install, Steam's; with Q3H_REQUIRE_PAKS=1 none is a failure).
 fn paks_dir() -> Option<PathBuf> {
-    let p = std::env::var("Q3H_PAKS").map(PathBuf::from).unwrap_or_else(|_| {
-        PathBuf::from(format!(
-            "{}/snap/steam/common/.local/share/Steam/steamapps/common/Quake 3 Arena/baseq3",
-            std::env::var("HOME").unwrap_or_default()
-        ))
-    });
-    p.join("pak0.pk3").exists().then_some(p)
+    q3testkit::paks::baseq3()
 }
 
 /// The game tree: baseq3 with links to the paks, a home directory.

@@ -28,8 +28,8 @@
 //! Environment as lockstep.rs's: LOCKSTEP_SEED, LOCKSTEP_CASES (default 6,
 //! 2 in a debug build), LOCKSTEP_STEPS (default 2500, 300 in a debug
 //! build), LOCKSTEP_CASE, LOCKSTEP_STATE (call | step | off), LOCKSTEP_VERBOSE.
-//! Q3H_PAKS is the baseq3 directory; missionpack's pak0.pk3 is looked for
-//! next to it.
+//! The paks: q3testkit::paks (baseq3 and missionpack: Q3H_PAKS /
+//! Q3H_MP_PAKS, the reference install, Steam's).
 
 #![allow(static_mut_refs, clippy::missing_safety_doc, clippy::too_many_arguments)]
 
@@ -91,17 +91,11 @@ impl Rng {
 
 // -------------------------------------------------------------- engine
 
-/// The baseq3 directory (Q3H_PAKS, default the Steam install) and
-/// missionpack's next to it.
+/// The baseq3 and missionpack directories, from q3testkit::paks (Q3H_PAKS
+/// / Q3H_MP_PAKS, the reference install, Steam's; with Q3H_REQUIRE_PAKS=1
+/// a missing one is a failure).
 fn paks_dirs() -> Option<(PathBuf, PathBuf)> {
-    let p = std::env::var("Q3H_PAKS").map(PathBuf::from).unwrap_or_else(|_| {
-        PathBuf::from(format!(
-            "{}/snap/steam/common/.local/share/Steam/steamapps/common/Quake 3 Arena/baseq3",
-            std::env::var("HOME").unwrap_or_default()
-        ))
-    });
-    let mp = p.parent()?.join("missionpack");
-    (p.join("pak0.pk3").exists() && mp.join("pak0.pk3").exists()).then_some((p, mp))
+    Some((q3testkit::paks::baseq3()?, q3testkit::paks::missionpack()?))
 }
 
 /// A menu set of the test's own (home/missionpack/ui/lockstep.txt, the

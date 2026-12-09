@@ -38,8 +38,9 @@
 //! missionpack, both: default both), LOCKSTEP_CASE (run only that case
 //! index), LOCKSTEP_STATE (call: compare the state after every module
 //! call, the default; frame: after every frame only; off), LOCKSTEP_VERBOSE=1 (each action; 2: with all
-//! syscalls). The paks: Q3H_PAKS (baseq3, default the Steam install) and
-//! Q3H_MP_PAKS (missionpack, default build/reference/game/missionpack).
+//! syscalls). The paks: q3testkit::paks (Q3H_PAKS or the reference
+//! install or Steam's for baseq3, Q3H_MP_PAKS or the reference install for
+//! missionpack; Q3H_REQUIRE_PAKS=1 makes a missing pak a failure).
 //!
 //! Approximations of the engine (the same for both modules, so they cannot
 //! hide a difference between them): see tests/lockstep/host.rs (the
@@ -64,7 +65,7 @@ mod walk;
 
 use std::collections::HashMap;
 use std::ffi::{c_char, c_int, c_void, CString};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Instant;
 
 use host::*;
@@ -113,31 +114,10 @@ fn env_u64(name: &str, d: u64) -> u64 {
 
 // -------------------------------------------------------------- paks
 
-fn paks_dir() -> Option<PathBuf> {
-    let p = std::env::var("Q3H_PAKS").map(PathBuf::from).unwrap_or_else(|_| {
-        PathBuf::from(format!(
-            "{}/snap/steam/common/.local/share/Steam/steamapps/common/Quake 3 Arena/baseq3",
-            std::env::var("HOME").unwrap_or_default()
-        ))
-    });
-    p.join("pak0.pk3").exists().then_some(p)
-}
-
-fn mp_paks_dir() -> Option<PathBuf> {
-    if let Ok(p) = std::env::var("Q3H_MP_PAKS") {
-        let p = PathBuf::from(p);
-        return p.join("pak0.pk3").exists().then_some(p);
-    }
-    let mut d = Some(Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf());
-    while let Some(x) = d {
-        let c = x.join("build/reference/game/missionpack");
-        if c.join("pak0.pk3").exists() {
-            return Some(c);
-        }
-        d = x.parent().map(|p| p.to_path_buf());
-    }
-    None
-}
+// q3testkit::paks finds them (Q3H_PAKS, the reference install, Steam;
+// Q3H_MP_PAKS or the reference install for missionpack); with
+// Q3H_REQUIRE_PAKS=1 a missing pak fails the test instead of skipping it.
+use q3testkit::paks::{baseq3 as paks_dir, missionpack as mp_paks_dir};
 
 /// The game tree: baseq3 and missionpack with links to the paks, and a
 /// home directory for anything the cgame writes.
