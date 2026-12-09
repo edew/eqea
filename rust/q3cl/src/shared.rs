@@ -9,7 +9,7 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 #![allow(dead_code, clippy::missing_safety_doc)]
 
-use std::ffi::{c_char, c_int, c_long, c_void};
+use std::ffi::{c_char, c_int, c_void};
 
 pub use crate::types::*;
 pub use q3shared::libc::*;
@@ -25,189 +25,70 @@ pub use q3shared::q_shared::{
 pub use q3shared::{c, c_dtoi, c_ftoi, FloatAsInt};
 pub use std::ptr::{addr_of, addr_of_mut, null, null_mut};
 
-pub type xcommand_t = Option<unsafe extern "C" fn()>;
 /// The QVM system call handlers' type (VM_Create)
 pub type syscall_t = unsafe extern "C" fn(*mut isize) -> isize;
 
 pub const QTRUE: c_int = 1;
 pub const QFALSE: c_int = 0;
 
-extern "C" {
-    // ---- common.c (rust/qcommon) ----
-    pub fn Com_Printf(fmt: *const c_char, ...);
-    pub fn Com_DPrintf(fmt: *const c_char, ...);
-    pub fn Com_Error(level: c_int, fmt: *const c_char, ...) -> !;
-    pub fn Com_sprintf(dest: *mut c_char, size: c_int, fmt: *const c_char, ...);
-    pub fn va(format: *const c_char, ...) -> *mut c_char;
-    pub fn Com_Memset(dest: *mut c_void, val: c_int, count: usize);
-    pub fn Com_Memcpy(dest: *mut c_void, src: *const c_void, count: usize);
-    pub fn Com_Milliseconds() -> c_int;
-    pub fn Com_EventLoop() -> c_int;
-    pub fn Com_HashKey(string: *mut c_char, maxlen: c_int) -> c_int;
-    pub fn Com_RealTime(qtime: *mut qtime_t) -> c_int;
-    pub fn CopyString(in_: *const c_char) -> *mut c_char;
-    pub fn Info_Print(s: *const c_char);
-    pub fn Field_Clear(edit: *mut field_t);
-    pub fn Field_CompleteCommand(edit: *mut field_t);
-    pub fn Z_Malloc(size: c_int) -> *mut c_void;
-    pub fn Z_TagMalloc(size: c_int, tag: c_int) -> *mut c_void;
-    pub fn Z_Free(ptr: *mut c_void);
-    pub fn S_Malloc(size: c_int) -> *mut c_void;
-    pub fn Hunk_Alloc(size: c_int, preference: ha_pref) -> *mut c_void;
-    pub fn Hunk_AllocateTempMemory(size: c_int) -> *mut c_void;
-    pub fn Hunk_FreeTempMemory(buf: *mut c_void);
-    pub fn Hunk_Clear();
-    pub fn Hunk_ClearToMark();
-    pub fn Hunk_MemoryRemaining() -> c_int;
-    pub fn Hunk_CheckMark() -> c_int;
+// ---- qcommon (common.c, cmd.c, cvar.c, files.c, msg.c, net_chan.c, vm.c, cm_*.c)
+pub use qcommon::cm::load::{CM_ClearMap, CM_InlineModel, CM_LoadMap, CM_NumInlineModels, CM_TempBoxModel};
+pub use qcommon::cm::patch::CM_DrawDebugSurface;
+pub use qcommon::cm::test::{CM_PointContents, CM_TransformedPointContents};
+pub use qcommon::cm::trace::{CM_BoxTrace, CM_TransformedBoxTrace};
+pub use qcommon::cmd::{
+    Cbuf_AddText, Cbuf_Execute, Cbuf_ExecuteText, Cmd_AddCommand, Cmd_Argc, Cmd_Args, Cmd_ArgsBuffer, Cmd_ArgsFrom,
+    Cmd_Argv, Cmd_ArgvBuffer, Cmd_Cmd, Cmd_RemoveCommand, Cmd_TokenizeString,
+};
+pub use qcommon::common::{
+    cl_paused, com_cl_running, com_dedicated, com_developer, com_frameMsec, com_frameTime, com_speeds, com_sv_running,
+    com_timescale, com_version, demo_protocols, sv_paused, time_backend, time_frontend, Com_DPrintf, Com_Error,
+    Com_EventLoop, Com_HashKey, Com_Milliseconds, Com_Printf, Com_RealTime, CopyString, Field_Clear,
+    Field_CompleteCommand, Hunk_Alloc, Hunk_AllocateTempMemory, Hunk_CheckMark, Hunk_Clear, Hunk_ClearToMark,
+    Hunk_FreeTempMemory, Hunk_MemoryRemaining, Info_Print, S_Malloc, Z_Free, Z_Malloc, Z_TagMalloc,
+};
+pub use qcommon::cvar::{
+    cvar_modifiedFlags, Cvar_Get, Cvar_InfoString, Cvar_InfoStringBuffer, Cvar_Register, Cvar_Reset, Cvar_Set,
+    Cvar_SetCheatState, Cvar_SetValue, Cvar_Update, Cvar_VariableIntegerValue, Cvar_VariableString,
+    Cvar_VariableStringBuffer, Cvar_VariableValue,
+};
+pub use qcommon::files::{
+    fs_printf as FS_Printf, FS_ClearPakReferences, FS_ComparePaks, FS_ConditionalRestart, FS_FCloseFile, FS_FOpenFileByMode,
+    FS_FOpenFileRead, FS_FOpenFileWrite, FS_FTell, FS_FileExists, FS_FileIsInPAK, FS_FreeFile, FS_FreeFileList,
+    FS_GetFileList, FS_ListFiles, FS_LoadedPakNames, FS_PureServerSetLoadedPaks, FS_PureServerSetReferencedPaks,
+    FS_Read, FS_Read2, FS_ReadFile, FS_ReferencedPakNames, FS_ReferencedPakPureChecksums, FS_Restart,
+    FS_SV_FOpenFileRead, FS_SV_FOpenFileWrite, FS_SV_Rename, FS_Seek, FS_Write, FS_WriteFile,
+};
+pub use qcommon::msg::{
+    MSG_BeginReadingOOB, MSG_Bitstream, MSG_Init, MSG_ReadBigString, MSG_ReadBits, MSG_ReadByte, MSG_ReadData,
+    MSG_ReadDeltaEntity, MSG_ReadDeltaPlayerstate, MSG_ReadLong, MSG_ReadShort, MSG_ReadString, MSG_ReadStringLine,
+    MSG_WriteBigString, MSG_WriteByte, MSG_WriteDeltaEntity, MSG_WriteDeltaUsercmdKey, MSG_WriteLong, MSG_WriteShort,
+    MSG_WriteString,
+};
+pub use qcommon::net_chan::{
+    NET_AdrToString, NET_CompareAdr, NET_CompareBaseAdr, NET_IsLocalAddress, NET_OutOfBandData, NET_OutOfBandPrint,
+    NET_SendPacket, NET_StringToAdr, Netchan_Process, Netchan_Setup, Netchan_Transmit, Netchan_TransmitNextFragment,
+};
+pub use qcommon::vm::{VM_ArgPtr, VM_Call, VM_Create, VM_Debug, VM_Free};
+pub use q3shared::q_shared::{com_sprintf as Com_sprintf, va_ as va};
 
-    pub static mut com_cl_running: *mut cvar_t;
-    pub static mut com_sv_running: *mut cvar_t;
-    pub static mut com_speeds: *mut cvar_t;
-    pub static mut com_timescale: *mut cvar_t;
-    pub static mut com_version: *mut cvar_t;
-    pub static mut com_developer: *mut cvar_t;
-    pub static mut com_dedicated: *mut cvar_t;
-    pub static mut cl_paused: *mut cvar_t;
-    pub static mut sv_paused: *mut cvar_t;
-    pub static mut com_frameTime: c_int;
-    pub static mut com_frameMsec: c_int;
-    pub static mut time_frontend: c_int;
-    pub static mut time_backend: c_int;
-    pub static mut demo_protocols: [c_int; 0];
-    pub static mut cvar_modifiedFlags: c_int;
+// What the client calls outside the crates it depends on: resolved by
+// name at link time (the platform layer, the sound device, the server and
+// the renderer in quake3; q3ref-client's shim.c in the tests).
+extern "C" {
+    /// the CD key: q3client's (and q3server's) definition
     pub static mut cl_cdkey: [c_char; 34];
 
-    // ---- cmd.c ----
-    pub fn Cbuf_AddText(text: *const c_char);
-    pub fn Cbuf_Execute();
-    pub fn Cbuf_ExecuteText(exec_when: c_int, text: *const c_char);
-    pub fn Cmd_AddCommand(cmd_name: *const c_char, function: xcommand_t);
-    pub fn Cmd_RemoveCommand(cmd_name: *const c_char);
-    pub fn Cmd_Argc() -> c_int;
-    pub fn Cmd_Argv(arg: c_int) -> *mut c_char;
-    pub fn Cmd_ArgvBuffer(arg: c_int, buffer: *mut c_char, bufferLength: c_int);
-    pub fn Cmd_Args() -> *mut c_char;
-    pub fn Cmd_ArgsFrom(arg: c_int) -> *mut c_char;
-    pub fn Cmd_ArgsBuffer(buffer: *mut c_char, bufferLength: c_int);
-    pub fn Cmd_Cmd() -> *mut c_char;
-    pub fn Cmd_TokenizeString(text: *const c_char);
-
-    // ---- cvar.c ----
-    pub fn Cvar_Get(var_name: *const c_char, value: *const c_char, flags: c_int) -> *mut cvar_t;
-    pub fn Cvar_Set(var_name: *const c_char, value: *const c_char);
-    pub fn Cvar_SetValue(var_name: *const c_char, value: f32);
-    pub fn Cvar_Reset(var_name: *const c_char);
-    pub fn Cvar_VariableValue(var_name: *const c_char) -> f32;
-    pub fn Cvar_VariableIntegerValue(var_name: *const c_char) -> c_int;
-    pub fn Cvar_VariableString(var_name: *const c_char) -> *mut c_char;
-    pub fn Cvar_VariableStringBuffer(var_name: *const c_char, buffer: *mut c_char, bufsize: c_int);
-    pub fn Cvar_Register(vmCvar: *mut vmCvar_t, varName: *const c_char, defaultValue: *const c_char, flags: c_int);
-    pub fn Cvar_Update(vmCvar: *mut vmCvar_t);
-    pub fn Cvar_InfoString(bit: c_int) -> *mut c_char;
-    pub fn Cvar_InfoStringBuffer(bit: c_int, buff: *mut c_char, buffsize: c_int);
-    pub fn Cvar_SetCheatState();
-
-    // ---- files.c ----
-    pub fn FS_ReadFile(qpath: *const c_char, buffer: *mut *mut c_void) -> c_int;
-    pub fn FS_FreeFile(buffer: *mut c_void);
-    pub fn FS_WriteFile(qpath: *const c_char, buffer: *const c_void, size: c_int);
-    pub fn FS_FOpenFileRead(qpath: *const c_char, file: *mut fileHandle_t, uniqueFILE: c_int) -> c_int;
-    pub fn FS_FOpenFileWrite(qpath: *const c_char) -> fileHandle_t;
-    pub fn FS_FOpenFileByMode(qpath: *const c_char, f: *mut fileHandle_t, mode: fsMode_t) -> c_int;
-    pub fn FS_SV_FOpenFileRead(filename: *const c_char, fp: *mut fileHandle_t) -> c_int;
-    pub fn FS_SV_FOpenFileWrite(filename: *const c_char) -> fileHandle_t;
-    pub fn FS_SV_Rename(from: *const c_char, to: *const c_char);
-    pub fn FS_FCloseFile(f: fileHandle_t);
-    pub fn FS_Read(buffer: *mut c_void, len: c_int, f: fileHandle_t) -> c_int;
-    pub fn FS_Read2(buffer: *mut c_void, len: c_int, f: fileHandle_t) -> c_int;
-    pub fn FS_Write(buffer: *const c_void, len: c_int, f: fileHandle_t) -> c_int;
-    pub fn FS_Seek(f: fileHandle_t, offset: c_long, origin: c_int) -> c_int;
-    pub fn FS_FTell(f: fileHandle_t) -> c_int;
-    pub fn FS_Printf(f: fileHandle_t, fmt: *const c_char, ...);
-    pub fn FS_FileExists(file: *const c_char) -> c_int;
-    pub fn FS_FileIsInPAK(filename: *const c_char, pChecksum: *mut c_int) -> c_int;
-    pub fn FS_ListFiles(directory: *const c_char, extension: *const c_char, numfiles: *mut c_int) -> *mut *mut c_char;
-    pub fn FS_FreeFileList(list: *mut *mut c_char);
-    pub fn FS_GetFileList(path: *const c_char, extension: *const c_char, listbuf: *mut c_char, bufsize: c_int) -> c_int;
-    pub fn FS_ClearPakReferences(flags: c_int);
-    pub fn FS_ComparePaks(neededpaks: *mut c_char, len: c_int, dlstring: c_int) -> c_int;
-    pub fn FS_ConditionalRestart(checksumFeed: c_int) -> c_int;
-    pub fn FS_Restart(checksumFeed: c_int);
-    pub fn FS_LoadedPakNames() -> *const c_char;
-    pub fn FS_ReferencedPakNames() -> *const c_char;
-    pub fn FS_ReferencedPakPureChecksums() -> *const c_char;
-    pub fn FS_PureServerSetLoadedPaks(pakSums: *const c_char, pakNames: *const c_char);
-    pub fn FS_PureServerSetReferencedPaks(pakSums: *const c_char, pakNames: *const c_char);
-
-    // ---- msg.c ----
-    pub fn MSG_Init(buf: *mut msg_t, data: *mut u8, length: c_int);
-    pub fn MSG_Bitstream(buf: *mut msg_t);
-    pub fn MSG_BeginReadingOOB(sb: *mut msg_t);
-    pub fn MSG_ReadBits(msg: *mut msg_t, bits: c_int) -> c_int;
-    pub fn MSG_ReadByte(sb: *mut msg_t) -> c_int;
-    pub fn MSG_ReadShort(sb: *mut msg_t) -> c_int;
-    pub fn MSG_ReadLong(sb: *mut msg_t) -> c_int;
-    pub fn MSG_ReadString(sb: *mut msg_t) -> *mut c_char;
-    pub fn MSG_ReadBigString(sb: *mut msg_t) -> *mut c_char;
-    pub fn MSG_ReadStringLine(sb: *mut msg_t) -> *mut c_char;
-    pub fn MSG_ReadData(sb: *mut msg_t, buffer: *mut c_void, size: c_int);
-    pub fn MSG_ReadDeltaEntity(msg: *mut msg_t, from: *mut entityState_t, to: *mut entityState_t, number: c_int);
-    pub fn MSG_ReadDeltaPlayerstate(msg: *mut msg_t, from: *mut playerState_t, to: *mut playerState_t);
-    pub fn MSG_WriteByte(sb: *mut msg_t, c: c_int);
-    pub fn MSG_WriteShort(sb: *mut msg_t, c: c_int);
-    pub fn MSG_WriteLong(sb: *mut msg_t, c: c_int);
-    pub fn MSG_WriteString(sb: *mut msg_t, s: *const c_char);
-    pub fn MSG_WriteBigString(sb: *mut msg_t, s: *const c_char);
-    pub fn MSG_WriteDeltaEntity(msg: *mut msg_t, from: *mut entityState_t, to: *mut entityState_t, force: c_int);
-    pub fn MSG_WriteDeltaUsercmdKey(msg: *mut msg_t, key: c_int, from: *mut usercmd_t, to: *mut usercmd_t);
-
-    // ---- net_chan.c ----
-    pub fn Netchan_Setup(sock: netsrc_t, chan: *mut netchan_t, adr: netadr_t, qport: c_int);
-    pub fn Netchan_Transmit(chan: *mut netchan_t, length: c_int, data: *const u8);
-    pub fn Netchan_TransmitNextFragment(chan: *mut netchan_t);
-    pub fn Netchan_Process(chan: *mut netchan_t, msg: *mut msg_t) -> c_int;
-    pub fn NET_AdrToString(a: netadr_t) -> *const c_char;
-    pub fn NET_CompareAdr(a: netadr_t, b: netadr_t) -> c_int;
-    pub fn NET_CompareBaseAdr(a: netadr_t, b: netadr_t) -> c_int;
-    pub fn NET_IsLocalAddress(adr: netadr_t) -> c_int;
-    pub fn NET_StringToAdr(s: *const c_char, a: *mut netadr_t) -> c_int;
-    pub fn NET_SendPacket(sock: netsrc_t, length: c_int, data: *const c_void, to: netadr_t);
-    pub fn NET_OutOfBandPrint(net_socket: netsrc_t, adr: netadr_t, format: *const c_char, ...);
-    pub fn NET_OutOfBandData(sock: netsrc_t, adr: netadr_t, format: *mut u8, len: c_int);
-
-    // ---- vm.c ----
-    pub fn VM_Create(module: *const c_char, systemCalls: syscall_t, interpret: vmInterpret_t) -> *mut vm_t;
-    pub fn VM_Free(vm: *mut vm_t);
-    pub fn VM_Call(vm: *mut vm_t, callNum: c_int, ...) -> isize;
-    pub fn VM_ArgPtr(intValue: isize) -> *mut c_void;
-    pub fn VM_Debug(level: c_int);
-
-    // ---- cm_*.c ----
-    pub fn CM_LoadMap(name: *const c_char, clientload: c_int, checksum: *mut c_int);
-    pub fn CM_ClearMap();
-    pub fn CM_InlineModel(index: c_int) -> clipHandle_t;
-    pub fn CM_TempBoxModel(mins: *const f32, maxs: *const f32, capsule: c_int) -> clipHandle_t;
-    pub fn CM_NumInlineModels() -> c_int;
-    pub fn CM_PointContents(p: *const f32, model: clipHandle_t) -> c_int;
-    pub fn CM_TransformedPointContents(p: *const f32, model: clipHandle_t, origin: *const f32, angles: *const f32) -> c_int;
-    pub fn CM_BoxTrace(
-        results: *mut trace_t, start: *const f32, end: *const f32, mins: *mut f32, maxs: *mut f32,
-        model: clipHandle_t, brushmask: c_int, capsule: c_int,
-    );
-    pub fn CM_TransformedBoxTrace(
-        results: *mut trace_t, start: *const f32, end: *const f32, mins: *mut f32, maxs: *mut f32,
-        model: clipHandle_t, brushmask: c_int, origin: *const f32, angles: *const f32, capsule: c_int,
-    );
-    pub fn CM_DrawDebugSurface(drawPoly: Option<unsafe extern "C" fn(c_int, c_int, *mut f32)>);
-
-    // ---- the platform layer ----
+    // ---- the platform layer (unix_*.c, linux_common.c) ----
+    pub fn Com_Memset(dest: *mut c_void, val: c_int, count: usize);
+    pub fn Com_Memcpy(dest: *mut c_void, src: *const c_void, count: usize);
     pub fn Sys_Milliseconds() -> c_int;
     pub fn Sys_SnapVector(v: *mut f32);
     pub fn Sys_GetClipboardData() -> *mut c_char;
     pub fn Sys_IsLANAddress(adr: netadr_t) -> c_int;
     pub fn Sys_ShowIP();
     pub fn Sys_BeginProfiling();
+    // ---- the sound device (sdl_snd.c, or null_snddma.c) ----
     pub fn Snd_Memset(dest: *mut c_void, val: c_int, count: usize);
     pub fn SNDDMA_Init() -> c_int;
     pub fn SNDDMA_GetDMAPos() -> c_int;

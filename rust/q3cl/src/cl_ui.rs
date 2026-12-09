@@ -771,7 +771,7 @@ pub unsafe extern "C" fn CL_UISystemCalls(args: *mut isize) -> isize {
             0
         }
 
-        UI_FS_FOPENFILE => FS_FOpenFileByMode(vms(1), out(2, INT) as _, a(3) as fsMode_t) as isize,
+        UI_FS_FOPENFILE => FS_FOpenFileByMode(vms(1), out(2, INT) as _, a(3) as c_int) as isize,
 
         UI_FS_READ => {
             FS_Read2(out(1, len(2)), a(2) as c_int, a(3) as fileHandle_t);
@@ -1123,7 +1123,7 @@ pub unsafe fn CL_InitUI() {
     } else {
         interpret = c_ftou(Cvar_VariableValue(c!("vm_ui")));
     }
-    uivm = VM_Create(c!("ui"), CL_UISystemCalls, interpret);
+    uivm = VM_Create(c!("ui"), Some(CL_UISystemCalls), interpret as c_int);
     if uivm.is_null() {
         Com_Error(ERR_FATAL as c_int, c!("VM_Create on UI failed"));
     }

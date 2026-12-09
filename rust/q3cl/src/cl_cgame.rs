@@ -571,7 +571,7 @@ pub unsafe extern "C" fn CL_CgameSystemCalls(args: *mut isize) -> isize {
             Cmd_ArgsBuffer(vma(1) as _, cnt(1, 2, 1));
             0
         }
-        CG_FS_FOPENFILE => FS_FOpenFileByMode(vms(1), out(2, INT) as _, a(3) as fsMode_t) as isize,
+        CG_FS_FOPENFILE => FS_FOpenFileByMode(vms(1), out(2, INT) as _, a(3) as c_int) as isize,
         CG_FS_READ => {
             FS_Read2(out(1, len(2)), a(2) as c_int, a(3) as fileHandle_t);
             0
@@ -943,7 +943,7 @@ pub unsafe fn CL_InitCGame() {
     } else {
         interpret = c_ftou(Cvar_VariableValue(c!("vm_cgame")));
     }
-    cgvm = VM_Create(c!("cgame"), CL_CgameSystemCalls, interpret);
+    cgvm = VM_Create(c!("cgame"), Some(CL_CgameSystemCalls), interpret as c_int);
     if cgvm.is_null() {
         Com_Error(ERR_DROP as c_int, c!("VM_Create on cgame failed"));
     }
