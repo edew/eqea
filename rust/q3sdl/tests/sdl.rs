@@ -599,6 +599,38 @@ fn glimp_stubs() {
     }
 }
 
+/// GLimp_EndFrame checks r_logFile every frame, as linux_glimp.c's did
+/// (QGL_EnableLogging), so setting it starts gl.log
+#[test]
+fn end_frame_logging() {
+    let _g = lock();
+    unsafe {
+        assert_eq!(qgl::QGL_Init(c"vulkan".as_ptr()), qtrue);
+        let dir = std::env::current_exe().unwrap().parent().unwrap().join(format!("q3sdl-endframe-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        cvar(c"fs_basepath", dir.to_str().unwrap());
+        cvar(c"r_logFile", "0");
+        out();
+        gl::GLimp_EndFrame();
+        assert_eq!(out(), "");
+        cvar(c"r_logFile", "2");
+        gl::GLimp_EndFrame();
+        let o = out().replace(dir.to_str().unwrap(), "DIR");
+        assert_eq!(o, "[Cvar_Get fs_basepath  0]QGL_EnableLogging(2): writing DIR/gl.log\n");
+        gl::GLimp_EndFrame();
+        gl::GLimp_EndFrame();
+        gl::GLimp_EndFrame();
+        assert_eq!(out(), "[Cvar_Set r_logFile 1][Cvar_Set r_logFile 0]");
+        assert!(dir.join("gl.log").exists());
+        qgl::QGL_Shutdown();
+        // the log stays open for the process, as id's did; close it for the
+        // other tests
+        libc::fclose(gl::glw_state.log_fp);
+        gl::glw_state.log_fp = null_mut();
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
 // ---------------------------------------------------------------------------
 // linux_qgl.rs
 

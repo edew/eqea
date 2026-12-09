@@ -19,7 +19,7 @@ use std::ptr::{addr_of, addr_of_mut, null, null_mut};
 use sdl3_sys::everything::*;
 
 use crate::engine::*;
-use crate::linux_qgl::{qglGetIntegerv, qglGetString, QGL_Init, QGL_Shutdown};
+use crate::linux_qgl::{qglGetIntegerv, qglGetString, QGL_EnableLogging, QGL_Init, QGL_Shutdown};
 use crate::linux_qgl::{qglActiveTextureARB, qglClientActiveTextureARB, qglLockArraysEXT, qglMultiTexCoord2fARB, qglUnlockArraysEXT};
 use crate::sdl_input::IN_Shutdown;
 
@@ -390,6 +390,9 @@ pub unsafe extern "C" fn GLimp_EndFrame() {
             (*r_swapInterval).modified = qfalse as _;
         }
     }
+
+    // check logging
+    QGL_EnableLogging((*r_logFile).integer);
 }
 
 /// GLimp_SetGamma: q3vk applies the ramps from the next frame shown on.
