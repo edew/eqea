@@ -2,9 +2,9 @@
 //! the platform layer, the client (null_client.c in q3ded) and the botlib.
 //! They are resolved when the crate is linked into q3ded or quake3.
 
-use std::ffi::{c_int, c_void};
+use std::ffi::c_int;
 
-use q3types::{botlib_import_t, netadr_t};
+use q3types::{botlib_export_t, botlib_import_t, netadr_t};
 
 extern "C" {
     // the client: cl_main.c in quake3, null_client.c in q3ded
@@ -19,5 +19,5 @@ extern "C" {
     pub(crate) fn NET_Sleep(msec: c_int);
 
     // the botlib (be_interface.c)
-    pub(crate) fn GetBotLibAPI(apiVersion: c_int, import: *mut botlib_import_t) -> *mut c_void;
+    pub(crate) fn GetBotLibAPI(apiVersion: c_int, import: *mut botlib_import_t) -> *mut botlib_export_t;
 }

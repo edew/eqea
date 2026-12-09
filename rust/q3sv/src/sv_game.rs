@@ -1084,11 +1084,11 @@ pub(crate) unsafe fn SV_InitGameProgs() {
 
 /// See if the current console command is claimed by the game
 #[no_mangle]
-pub unsafe extern "C" fn SV_GameCommand() -> c_int {
+pub unsafe extern "C" fn SV_GameCommand() -> qboolean {
     if sv.state != SS_GAME {
-        return 0;
+        return qfalse;
     }
 
-    VM_Call(gvm, GAME_CONSOLE_COMMAND as c_int) as c_int
+    VM_Call(gvm, GAME_CONSOLE_COMMAND as c_int) as qboolean
 }
 

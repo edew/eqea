@@ -30,10 +30,13 @@ pub use q3types::*;
 
 use qcommon::abortframe::{call_with_abortframe, longjmp_abortframe, JmpBuf};
 
-extern "C" {
-    fn Com_InitMemoryForTests(zone: c_int, small_zone: c_int, hunk: c_int);
-    pub fn Hunk_ClearForTests();
+// (not every test binary uses them)
+#[allow(unused_imports)]
+use qcommon::common::Com_InitMemoryForTests;
+#[allow(unused_imports)]
+pub use qcommon::common::Hunk_ClearForTests;
 
+extern "C" {
     // the oracle (q3ref-server), with q3sv's types
     pub static mut ref_svs: serverStatic_t;
     pub static mut ref_sv: server_t;
@@ -50,7 +53,6 @@ extern "C" {
     pub fn ref_SV_Frame(msec: c_int);
     pub fn ref_SV_PacketEvent(from: netadr_t, msg: *mut msg_t);
     pub fn ref_SV_SpawnServer(server: *mut c_char, killBots: c_int);
-    pub fn ref_SV_GameCommand() -> c_int;
     pub fn ref_SV_SetConfigstring(index: c_int, val: *const c_char);
     pub fn ref_SV_GetConfigstring(index: c_int, buffer: *mut c_char, size: c_int);
     pub fn ref_SV_SetUserinfo(index: c_int, val: *const c_char);

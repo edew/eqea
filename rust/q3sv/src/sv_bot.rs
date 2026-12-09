@@ -532,7 +532,7 @@ pub(crate) unsafe fn SV_BotInitBotLib() {
     botlib_import.DebugPolygonCreate = Some(BotImport_DebugPolygonCreate);
     botlib_import.DebugPolygonDelete = Some(BotImport_DebugPolygonDelete);
 
-    botlib_export = GetBotLibAPI(BOTLIB_API_VERSION, &mut botlib_import) as *mut botlib_export_t;
+    botlib_export = GetBotLibAPI(BOTLIB_API_VERSION, &mut botlib_import);
     if cfg!(debug_assertions) && botlib_export.is_null() {
         // assert(botlib_export); 	// bk001129 - somehow we end up with a zero import.
         std::process::abort();
