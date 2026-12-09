@@ -1244,53 +1244,6 @@ pub unsafe extern "C" fn Com_Meminfo_f() {
     Com_Printf(c!("        %8i bytes in small Zone memory\n"), small_zone_bytes);
 }
 
-/// Touch all known used data to make sure it is paged in
-#[no_mangle]
-pub unsafe extern "C" fn Com_TouchMemory() {
-    Z_CheckHeap();
-
-    let start = Sys_Milliseconds();
-
-    let mut sum: c_int = 0;
-    let words = s_hunkData as *const c_int;
-
-    let mut j = hunk_low.permanent >> 2;
-    let mut i = 0;
-    while i < j {
-        // only need to touch each page
-        sum = sum.wrapping_add(words.add(i as usize).read_volatile());
-        i += 64;
-    }
-
-    i = (s_hunkTotal - hunk_high.permanent) >> 2;
-    j = hunk_high.permanent >> 2;
-    while i < j {
-        sum = sum.wrapping_add(words.add(i as usize).read_volatile());
-        i += 64;
-    }
-
-    let mut block = (*mainzone).blocklist.next;
-    loop {
-        if (*block).tag != 0 {
-            j = (*block).size >> 2;
-            i = 0;
-            while i < j {
-                sum = sum.wrapping_add((block as *const c_int).add(i as usize).read_volatile());
-                i += 64;
-            }
-        }
-        if (*block).next == addr_of_mut!((*mainzone).blocklist) {
-            break; // all blocks have been hit
-        }
-        block = (*block).next;
-    }
-    std::hint::black_box(sum);
-
-    let end = Sys_Milliseconds();
-
-    Com_Printf(c!("Com_TouchMemory: %i msec\n"), end - start);
-}
-
 pub unsafe fn Com_InitSmallZoneMemory() {
     s_smallZoneTotal = 512 * 1024;
     smallzone = calloc(s_smallZoneTotal as usize, 1) as *mut memzone_t;

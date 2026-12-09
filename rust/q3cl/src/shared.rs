@@ -45,7 +45,6 @@ extern "C" {
     pub fn Com_EventLoop() -> c_int;
     pub fn Com_HashKey(string: *mut c_char, maxlen: c_int) -> c_int;
     pub fn Com_RealTime(qtime: *mut qtime_t) -> c_int;
-    pub fn Com_TouchMemory();
     pub fn CopyString(in_: *const c_char) -> *mut c_char;
     pub fn Info_Print(s: *const c_char);
     pub fn Field_Clear(edit: *mut field_t);
@@ -207,7 +206,6 @@ extern "C" {
     pub fn Sys_SnapVector(v: *mut f32);
     pub fn Sys_GetClipboardData() -> *mut c_char;
     pub fn Sys_IsLANAddress(adr: netadr_t) -> c_int;
-    pub fn Sys_LowPhysicalMemory() -> c_int;
     pub fn Sys_ShowIP();
     pub fn Sys_BeginProfiling();
     pub fn Snd_Memset(dest: *mut c_void, val: c_int, count: usize);

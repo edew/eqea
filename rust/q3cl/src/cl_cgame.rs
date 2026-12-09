@@ -59,6 +59,11 @@
 //! - FloatAsInt type-puns through a pointer (an aliasing violation); the
 //!   port takes the float's bits.
 //!
+//! Departs from the C: CL_InitCGame does not call Com_TouchMemory (a read
+//! of every hunk and zone page "to make sure everything is paged in", and
+//! a print of how long that took), an optimisation for 1999's machines; the
+//! oracle drops it too (q3ref-client ub-patches/).
+//!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
 use std::ffi::{c_char, c_int, c_long, c_void};
@@ -966,11 +971,6 @@ pub unsafe fn CL_InitCGame() {
     // have the renderer touch all its images, so they are present
     // on the card even if the driver does deferred loading
     re.EndRegistration.unwrap()();
-
-    // make sure everything is paged in
-    if Sys_LowPhysicalMemory() == 0 {
-        Com_TouchMemory();
-    }
 
     // clear anything that got printed
     Con_ClearNotify();

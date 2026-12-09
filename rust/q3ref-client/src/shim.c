@@ -164,9 +164,6 @@ char *Sys_GetClipboardData( void ) {
 	return data;
 }
 
-qboolean Sys_LowPhysicalMemory( void ) {
-	return qfalse;
-}
 void Sys_BeginProfiling( void ) { }
 
 /* the C rounds with fistp (round to nearest even) */
