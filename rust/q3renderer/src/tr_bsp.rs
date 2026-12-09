@@ -674,7 +674,7 @@ pub(crate) unsafe fn R_FixSharedVertexLodError_r(start: c_int, grid1: *mut srfGr
         //
         let grid2 = (*s_worldData.surfaces.offset(jj as isize)).data as *mut srfGridMesh_t;
         // if this surface is not a grid
-        if (*grid2).surfaceType != SF_GRID {
+        if *(grid2 as *const surfaceType_t) != SF_GRID {
             continue;
         }
         // if the LOD errors are already fixed for this patch
@@ -806,7 +806,7 @@ pub(crate) unsafe fn R_FixSharedVertexLodError() {
         //
         let grid1 = (*s_worldData.surfaces.offset(i as isize)).data as *mut srfGridMesh_t;
         // if this surface is not a grid
-        if (*grid1).surfaceType != SF_GRID {
+        if *(grid1 as *const surfaceType_t) != SF_GRID {
             i += 1;
             continue;
         }
@@ -1002,7 +1002,7 @@ pub(crate) unsafe fn R_TryStitchingPatch(grid1num: c_int) -> c_int {
         //
         let grid2 = (*s_worldData.surfaces.offset(jj as isize)).data as *mut srfGridMesh_t;
         // if this surface is not a grid
-        if (*grid2).surfaceType != SF_GRID {
+        if *(grid2 as *const surfaceType_t) != SF_GRID {
             continue;
         }
         // grids in the same LOD group should have the exact same lod radius
@@ -1044,7 +1044,7 @@ pub(crate) unsafe fn R_StitchAllPatches() {
             //
             let grid1 = (*s_worldData.surfaces.offset(ii as isize)).data as *mut srfGridMesh_t;
             // if this surface is not a grid
-            if (*grid1).surfaceType != SF_GRID {
+            if *(grid1 as *const surfaceType_t) != SF_GRID {
                 continue;
             }
             //
@@ -1075,7 +1075,7 @@ pub(crate) unsafe fn R_MovePatchSurfacesToHunk() {
         //
         let grid = (*s_worldData.surfaces.offset(i as isize)).data as *mut srfGridMesh_t;
         // if this surface is not a grid
-        if (*grid).surfaceType != SF_GRID {
+        if *(grid as *const surfaceType_t) != SF_GRID {
             i += 1;
             continue;
         }
