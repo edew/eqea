@@ -42,6 +42,7 @@ pub(crate) unsafe fn item_index(item: *const gitem_t) -> c_int {
 }
 
 /// `&bg_itemlist[i]`
+#[cfg_attr(not(missionpack), allow(dead_code))] // used by MISSIONPACK code only
 #[inline(always)]
 pub(crate) unsafe fn bg_item(i: c_int) -> *mut gitem_t {
     (addr_of_mut!(bg_itemlist) as *mut gitem_t).offset(i as isize)

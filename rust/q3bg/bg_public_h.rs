@@ -11,6 +11,15 @@
 
 use super::*;
 
+// the configstring indices (the same with and without MISSIONPACK): q3types'
+// (its generator takes CS_[A-Z_]+, so CS_SCORES1/2 are still here)
+pub use q3types::bg_public_h::{
+    CS_BOTINFO, CS_FLAGSTATUS, CS_GAME_VERSION, CS_INTERMISSION, CS_ITEMS, CS_LEVEL_START_TIME, CS_LOCATIONS, CS_MAX,
+    CS_MESSAGE, CS_MODELS, CS_MOTD, CS_MUSIC, CS_PARTICLES, CS_PLAYERS, CS_SHADERSTATE, CS_SOUNDS, CS_TEAMVOTE_NO,
+    CS_TEAMVOTE_STRING, CS_TEAMVOTE_TIME, CS_TEAMVOTE_YES, CS_VOTE_NO, CS_VOTE_STRING, CS_VOTE_TIME, CS_VOTE_YES,
+    CS_WARMUP,
+};
+
 pub const GAME_VERSION: &[u8; 9] = b"baseq3-1\0";
 pub const DEFAULT_GRAVITY: i32 = 800;
 pub const GIB_HEALTH: i32 = -40;
@@ -27,33 +36,8 @@ pub const MINS_Z: i32 = -24;
 pub const DEFAULT_VIEWHEIGHT: i32 = 26;
 pub const CROUCH_VIEWHEIGHT: i32 = 12;
 pub const DEAD_VIEWHEIGHT: i32 = -16;
-pub const CS_MUSIC: i32 = 2;
-pub const CS_MESSAGE: i32 = 3;
-pub const CS_MOTD: i32 = 4;
-pub const CS_WARMUP: i32 = 5;
 pub const CS_SCORES1: i32 = 6;
 pub const CS_SCORES2: i32 = 7;
-pub const CS_VOTE_TIME: i32 = 8;
-pub const CS_VOTE_STRING: i32 = 9;
-pub const CS_VOTE_YES: i32 = 10;
-pub const CS_VOTE_NO: i32 = 11;
-pub const CS_TEAMVOTE_TIME: i32 = 12;
-pub const CS_TEAMVOTE_STRING: i32 = 14;
-pub const CS_TEAMVOTE_YES: i32 = 16;
-pub const CS_TEAMVOTE_NO: i32 = 18;
-pub const CS_GAME_VERSION: i32 = 20;
-pub const CS_LEVEL_START_TIME: i32 = 21;
-pub const CS_INTERMISSION: i32 = 22;
-pub const CS_FLAGSTATUS: i32 = 23;
-pub const CS_SHADERSTATE: i32 = 24;
-pub const CS_BOTINFO: i32 = 25;
-pub const CS_ITEMS: i32 = 27;
-pub const CS_MODELS: i32 = 32;
-pub const CS_SOUNDS: i32 = 288;
-pub const CS_PLAYERS: i32 = 544;
-pub const CS_LOCATIONS: i32 = 608;
-pub const CS_PARTICLES: i32 = 672;
-pub const CS_MAX: i32 = 736;
 pub const PMF_DUCKED: i32 = 1;
 pub const PMF_JUMP_HELD: i32 = 2;
 pub const PMF_BACKWARDS_JUMP: i32 = 8;
@@ -89,7 +73,6 @@ pub const EF_VOTED: i32 = 16384;
 pub const EF_AWARD_IMPRESSIVE: i32 = 32768;
 pub const EF_AWARD_DEFEND: i32 = 65536;
 pub const EF_AWARD_ASSIST: i32 = 131072;
-pub const EF_AWARD_DENIED: i32 = 262144;
 pub const EF_TEAMVOTED: i32 = 524288;
 pub const PLAYEREVENT_DENIEDREWARD: i32 = 1;
 pub const PLAYEREVENT_GAUNTLETREWARD: i32 = 2;
@@ -101,16 +84,12 @@ pub const EVENT_VALID_MSEC: i32 = 300;
 pub const ANIM_TOGGLEBIT: i32 = 128;
 pub const TEAM_LOCATION_UPDATE_TIME: i32 = 1000;
 pub const TEAM_MAXOVERLAY: i32 = 32;
-pub const MAX_ITEM_MODELS: i32 = 4;
 pub const DF_NO_FALLING: i32 = 8;
 pub const DF_FIXED_FOV: i32 = 16;
 pub const DF_NO_FOOTSTEPS: i32 = 32;
-pub const MASK_ALL: i32 = -1;
 pub const MASK_SOLID: i32 = 1;
 pub const MASK_PLAYERSOLID: i32 = 33619969;
-pub const MASK_DEADSOLID: i32 = 65537;
 pub const MASK_WATER: i32 = 56;
-pub const MASK_OPAQUE: i32 = 25;
 pub const MASK_SHOT: i32 = 100663297;
 pub const ARENAS_PER_TIER: i32 = 4;
 pub const MAX_ARENAS: i32 = 1024;
@@ -293,7 +272,6 @@ pub const PERS_CAPTURES: persEnum_t = 14;
 /// cleared on respawn
 /// NOTE: may not have more than 16
 pub type persEnum_t = c_int;
-pub const PW_NONE: powerup_t = 0;
 pub const PW_QUAD: powerup_t = 1;
 pub const PW_BATTLESUIT: powerup_t = 2;
 pub const PW_HASTE: powerup_t = 3;

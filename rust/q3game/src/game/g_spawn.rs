@@ -75,16 +75,8 @@ pub const F_INT: fieldtype_t = 0;
 pub const F_FLOAT: fieldtype_t = 1;
 /// string on disk, pointer in memory, TAG_LEVEL
 pub const F_LSTRING: fieldtype_t = 2;
-/// string on disk, pointer in memory, TAG_GAME
-pub const F_GSTRING: fieldtype_t = 3;
 pub const F_VECTOR: fieldtype_t = 4;
 pub const F_ANGLEHACK: fieldtype_t = 5;
-/// index on disk, pointer in memory
-pub const F_ENTITY: fieldtype_t = 6;
-/// index on disk, pointer in memory
-pub const F_ITEM: fieldtype_t = 7;
-/// index on disk, pointer in memory
-pub const F_CLIENT: fieldtype_t = 8;
 pub const F_IGNORE: fieldtype_t = 9;
 
 #[repr(C)]
