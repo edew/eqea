@@ -197,10 +197,6 @@ pub unsafe extern "C" fn trap_GetEntityToken(buffer: *mut c_char, bufferSize: c_
     syscall!(G_GET_ENTITY_TOKEN as isize, buffer as isize, bufferSize as isize) as c_int
 }
 
-pub unsafe extern "C" fn trap_DebugPolygonCreate(color: c_int, numPoints: c_int, points: *mut vec3_t) -> c_int {
-    syscall!(G_DEBUG_POLYGON_CREATE as isize, color as isize, numPoints as isize, points as isize) as c_int
-}
-
 pub unsafe extern "C" fn trap_SnapVector(v: *mut f32) {
     syscall!(G_SNAPVECTOR as isize, v as isize);
 }
@@ -266,10 +262,6 @@ pub unsafe extern "C" fn trap_AAS_PointAreaNum(point: *mut vec_t) -> c_int {
     syscall!(BOTLIB_AAS_POINT_AREA_NUM as isize, point as isize) as c_int
 }
 
-pub unsafe extern "C" fn trap_AAS_PointReachabilityAreaIndex(point: *mut vec_t) -> c_int {
-    syscall!(BOTLIB_AAS_POINT_REACHABILITY_AREA_INDEX as isize, point as isize) as c_int
-}
-
 pub unsafe extern "C" fn trap_AAS_TraceAreas(start: *mut vec_t, end: *mut vec_t, areas: *mut c_int, points: *mut vec3_t, maxareas: c_int) -> c_int {
     syscall!(BOTLIB_AAS_TRACE_AREAS as isize, start as isize, end as isize, areas as isize, points as isize, maxareas as isize) as c_int
 }
@@ -332,10 +324,6 @@ pub unsafe extern "C" fn trap_AAS_Swimming(origin: *mut vec_t) -> c_int {
 
 pub unsafe extern "C" fn trap_AAS_PredictClientMovement(move_: *mut c_void, entnum: c_int, origin: *mut vec_t, presencetype: c_int, onground: c_int, velocity: *mut vec_t, cmdmove: *mut vec_t, cmdframes: c_int, maxframes: c_int, frametime: f32, stopevent: c_int, stopareanum: c_int, visualize: c_int) -> c_int {
     syscall!(BOTLIB_AAS_PREDICT_CLIENT_MOVEMENT as isize, move_ as isize, entnum as isize, origin as isize, presencetype as isize, onground as isize, velocity as isize, cmdmove as isize, cmdframes as isize, maxframes as isize, PASSFLOAT(frametime) as isize, stopevent as isize, stopareanum as isize, visualize as isize) as c_int
-}
-
-pub unsafe extern "C" fn trap_EA_Say(client: c_int, str_: *mut c_char) {
-    syscall!(BOTLIB_EA_SAY as isize, client as isize, str_ as isize);
 }
 
 pub unsafe extern "C" fn trap_EA_SayTeam(client: c_int, str_: *mut c_char) {
@@ -447,10 +435,6 @@ pub unsafe extern "C" fn trap_BotReplyChat(chatstate: c_int, message: *mut c_cha
     syscall!(BOTLIB_AI_REPLY_CHAT as isize, chatstate as isize, message as isize, mcontext as isize, vcontext as isize, var0 as isize, var1 as isize, var2 as isize, var3 as isize, var4 as isize, var5 as isize, var6 as isize, var7 as isize) as c_int
 }
 
-pub unsafe extern "C" fn trap_BotChatLength(chatstate: c_int) -> c_int {
-    syscall!(BOTLIB_AI_CHAT_LENGTH as isize, chatstate as isize) as c_int
-}
-
 pub unsafe extern "C" fn trap_BotEnterChat(chatstate: c_int, client: c_int, sendto: c_int) {
     syscall!(BOTLIB_AI_ENTER_CHAT as isize, chatstate as isize, client as isize, sendto as isize);
 }
@@ -553,11 +537,6 @@ pub unsafe extern "C" fn trap_BotGetLevelItemGoal(index: c_int, classname: *mut 
 
 pub unsafe extern "C" fn trap_BotGetNextCampSpotGoal(num: c_int, goal: *mut c_void) -> c_int {
     syscall!(BOTLIB_AI_GET_NEXT_CAMP_SPOT_GOAL as isize, num as isize, goal as isize) as c_int
-}
-
-pub unsafe extern "C" fn trap_BotAvoidGoalTime(goalstate: c_int, number: c_int) -> f32 {
-    let temp: c_int = syscall!(BOTLIB_AI_AVOID_GOAL_TIME as isize, goalstate as isize, number as isize) as c_int;
-    f32::from_bits(temp as u32)
 }
 
 pub unsafe extern "C" fn trap_BotSetAvoidGoalTime(goalstate: c_int, number: c_int, avoidtime: f32) {

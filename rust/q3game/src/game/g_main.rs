@@ -788,28 +788,6 @@ pub unsafe extern "C" fn RemoveTournamentLoser() {
 
 /*
 =======================
-RemoveTournamentWinner
-=======================
-*/
-pub unsafe extern "C" fn RemoveTournamentWinner() {
-    let clientNum: c_int;
-
-    if level.numPlayingClients != 2 {
-        return;
-    }
-
-    clientNum = level.sortedClients[0];
-
-    if (*client_at(clientNum)).pers.connected != CON_CONNECTED {
-        return;
-    }
-
-    // make them a spectator
-    SetTeam(g_ent(clientNum), c!("s") as *mut c_char);
-}
-
-/*
-=======================
 AdjustTournamentScores
 =======================
 */

@@ -338,31 +338,6 @@ pub unsafe extern "C" fn EntityIsChatting(entinfo: *mut aas_entityinfo_t) -> qbo
 
 /*
 ==================
-EntityHasQuad
-==================
-*/
-pub unsafe extern "C" fn EntityHasQuad(entinfo: *mut aas_entityinfo_t) -> qboolean {
-    if (*entinfo).powerups & (1 << PW_QUAD) != 0 {
-        return qtrue;
-    }
-    qfalse
-}
-
-/*
-==================
-EntityHasKamikze
-==================
-*/
-#[cfg(missionpack)]
-pub unsafe extern "C" fn EntityHasKamikaze(entinfo: *mut aas_entityinfo_t) -> qboolean {
-    if (*entinfo).flags & EF_KAMIKAZE != 0 {
-        return qtrue;
-    }
-    qfalse
-}
-
-/*
-==================
 EntityCarriesCubes
 ==================
 */
@@ -5089,46 +5064,6 @@ pub unsafe extern "C" fn BotGoForActivateGoal(bs: *mut bot_state_t, activategoal
 
 /*
 ==================
-BotPrintActivateGoalInfo
-==================
-*/
-pub unsafe extern "C" fn BotPrintActivateGoalInfo(bs: *mut bot_state_t, activategoal: *mut bot_activategoal_t, bspent: c_int) {
-    let mut netname: [c_char; MAX_NETNAME as usize] = [0; MAX_NETNAME as usize];
-    let mut classname: [c_char; 128] = [0; 128];
-    let mut buf: [c_char; 128] = [0; 128];
-
-    ClientName((*bs).client, netname.as_mut_ptr(), size_of_val(&netname) as c_int);
-    trap_AAS_ValueForBSPEpairKey(bspent, c!("classname") as *mut c_char, classname.as_mut_ptr(), size_of_val(&classname) as c_int);
-    if (*activategoal).shoot != 0 {
-        Com_sprintf(
-            buf.as_mut_ptr(),
-            size_of_val(&buf) as c_int,
-            c!("%s: I have to shoot at a %s from %1.1f %1.1f %1.1f in area %d\n"),
-            netname.as_ptr(),
-            classname.as_ptr(),
-            (*activategoal).goal.origin[0] as f64,
-            (*activategoal).goal.origin[1] as f64,
-            (*activategoal).goal.origin[2] as f64,
-            (*activategoal).goal.areanum,
-        );
-    } else {
-        Com_sprintf(
-            buf.as_mut_ptr(),
-            size_of_val(&buf) as c_int,
-            c!("%s: I have to activate a %s at %1.1f %1.1f %1.1f in area %d\n"),
-            netname.as_ptr(),
-            classname.as_ptr(),
-            (*activategoal).goal.origin[0] as f64,
-            (*activategoal).goal.origin[1] as f64,
-            (*activategoal).goal.origin[2] as f64,
-            (*activategoal).goal.areanum,
-        );
-    }
-    trap_EA_Say((*bs).client, buf.as_mut_ptr());
-}
-
-/*
-==================
 BotRandomMove
 ==================
 */
@@ -6073,33 +6008,6 @@ pub unsafe extern "C" fn BotDeathmatchAI(bs: *mut bot_state_t, _thinktime: f32) 
 
 /*
 ==================
-BotSetEntityNumForGoalWithModel
-==================
-*/
-pub unsafe extern "C" fn BotSetEntityNumForGoalWithModel(goal: *mut bot_goal_t, eType: c_int, modelname: *mut c_char) {
-    let mut ent: *mut gentity_t;
-    let mut i: c_int;
-    let modelindex: c_int;
-    let mut dir: vec3_t = [0.0; 3];
-
-    modelindex = G_ModelIndex(modelname);
-    ent = addr_of_mut!(g_entities[0]);
-    i = 0;
-    while i < level.num_entities {
-        if (*ent).inuse != 0 && (eType == 0 || (*ent).s.eType == eType) && (*ent).s.modelindex == modelindex {
-            VectorSubtract((*goal).origin.as_ptr(), (*ent).s.origin.as_ptr(), dir.as_mut_ptr());
-            if VectorLengthSquared(dir.as_ptr()) < (10 * 10) as f32 {
-                (*goal).entitynum = i;
-                return;
-            }
-        }
-        i += 1;
-        ent = ent.add(1);
-    }
-}
-
-/*
-==================
 BotSetEntityNumForGoal
 ==================
 */
@@ -6122,48 +6030,6 @@ pub unsafe extern "C" fn BotSetEntityNumForGoal(goal: *mut bot_goal_t, classname
         i += 1;
         ent = ent.add(1);
     }
-}
-
-/*
-==================
-BotGoalForBSPEntity
-==================
-*/
-pub unsafe extern "C" fn BotGoalForBSPEntity(classname: *mut c_char, goal: *mut bot_goal_t) -> c_int {
-    let mut value: [c_char; MAX_INFO_STRING as usize] = [0; MAX_INFO_STRING as usize];
-    let mut origin: vec3_t = [0.0; 3];
-    let mut start: vec3_t = [0.0; 3];
-    let mut end: vec3_t = [0.0; 3];
-    let mut ent: c_int;
-    let numareas: c_int;
-    let mut areas: [c_int; 10] = [0; 10];
-
-    memset(goal as *mut c_void, 0, size_of::<bot_goal_t>());
-    ent = trap_AAS_NextBSPEntity(0);
-    while ent != 0 {
-        if trap_AAS_ValueForBSPEpairKey(ent, c!("classname") as *mut c_char, value.as_mut_ptr(), size_of_val(&value) as c_int) == 0 {
-            ent = trap_AAS_NextBSPEntity(ent);
-            continue;
-        }
-        if strcmp(value.as_ptr(), classname) == 0 {
-            if trap_AAS_VectorForBSPEpairKey(ent, c!("origin") as *mut c_char, origin.as_mut_ptr()) == 0 {
-                return qfalse;
-            }
-            VectorCopy(origin.as_ptr(), (*goal).origin.as_mut_ptr());
-            VectorCopy(origin.as_ptr(), start.as_mut_ptr());
-            start[2] -= 32.0;
-            VectorCopy(origin.as_ptr(), end.as_mut_ptr());
-            end[2] += 32.0;
-            numareas = trap_AAS_TraceAreas(start.as_mut_ptr(), end.as_mut_ptr(), areas.as_mut_ptr(), null_mut(), 10);
-            if numareas == 0 {
-                return qfalse;
-            }
-            (*goal).areanum = areas[0];
-            return qtrue;
-        }
-        ent = trap_AAS_NextBSPEntity(ent);
-    }
-    qfalse
 }
 
 /*
