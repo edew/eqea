@@ -621,9 +621,33 @@ enum Op {
 }
 
 fn frac3() -> impl Strategy<Value = [f32; 3]> {
-    prop::array::uniform3(
-        prop_oneof![8 => -0.05f32..1.05, 1 => Just(0.5f32), 1 => Just(0.0f32), 1 => Just(1.0f32)],
-    )
+    prop::array::uniform3(prop_oneof![8 => frac(), 1 => Just(0.5f32), 1 => Just(0.0f32), 1 => Just(1.0f32)])
+}
+
+/// -0.05 to 1.05, a little past each end of a box. Not `-0.05f32..1.05`:
+/// proptest 1.12's float sampler splits a range whose low end is the
+/// smaller in magnitude from the high end down, so its last step can land
+/// under `low` when `low` is not a whole number of steps from 0, and the
+/// debug assertion on that overshoot compares with the (negative) step,
+/// so it fails every time it happens (shipped_maps hit it about one run in
+/// four). A range symmetric about 0 is split from its low end in whole
+/// steps and cannot overshoot.
+fn frac() -> impl Strategy<Value = f32> {
+    (-0.55f32..0.55).prop_map(|x| x + 0.5)
+}
+
+/// frac() samples without tripping proptest's assertion: with this seed,
+/// `-0.05f32..1.05` failed at sample 2286794.
+#[test]
+fn frac_sampler() {
+    use proptest::strategy::ValueTree;
+    use proptest::test_runner::{RngAlgorithm, TestRng};
+    let mut runner = TestRunner::new_with_rng(Config::default(), TestRng::from_seed(RngAlgorithm::ChaCha, &[0; 32]));
+    let s = frac();
+    for _ in 0..2_500_000 {
+        let v = s.new_tree(&mut runner).unwrap().current();
+        assert!((-0.05..=1.05).contains(&v), "{v}");
+    }
 }
 
 fn pos() -> impl Strategy<Value = Pos> {

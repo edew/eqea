@@ -452,7 +452,10 @@ fn draw_state() -> impl Strategy<Value = DrawState> {
             prop_oneof![Just(CA_DISCONNECTED), Just(CA_CONNECTED), Just(CA_ACTIVE)],
             0..16i32,
             (prop_oneof![Just(640), 1..2600i32], prop_oneof![Just(480), 1..1700i32]),
-            prop_oneof![Just(0.0f32), Just(0.5f32), -0.2f32..1.3],
+            // -0.2 to 1.3, shifted from a range symmetric about 0 (proptest
+            // 1.12 trips its own debug assertion on `-0.2f32..1.3`: see
+            // qcommon's compare_cm, frac())
+            prop_oneof![Just(0.0f32), Just(0.5f32), (-0.75f32..0.75).prop_map(|x| x + 0.55)],
             -3i8..4,
             0..7i32,
             -20..20i32,

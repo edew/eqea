@@ -338,8 +338,14 @@ struct Chan {
     oldscale: f32,
 }
 
+/// scale 0.3 to 2.5, oldscale 0.3 to 1.0, each as a range symmetric about 0
+/// shifted: proptest 1.12's float sampler can overshoot the low end of
+/// `0.3f32..2.5` (not a whole number of steps from 0) and then fails its
+/// own debug assertion (qcommon's compare_cm, frac()).
 fn chan() -> impl Strategy<Value = Chan> {
-    (0usize..96, 0usize..8, -2i32..300, -2i32..300, 0i32..9000, any::<bool>(), 0.3f32..2.5, 0.3f32..1.0).prop_map(
+    let scale = (-1.1f32..1.1).prop_map(|x| x + 1.4);
+    let oldscale = (-0.35f32..0.35).prop_map(|x| x + 0.65);
+    (0usize..96, 0usize..8, -2i32..300, -2i32..300, 0i32..9000, any::<bool>(), scale, oldscale).prop_map(
         |(slot, sound, left, right, back, doppler, scale, oldscale)| Chan {
             slot,
             sound,
