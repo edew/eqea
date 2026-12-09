@@ -5,8 +5,8 @@
 //!
 //! The maps are small BSPs generated here (brushes with slanted cuts, patch
 //! meshes, inline models, areas, visibility), and the 31 maps in Quake III
-//! Arena's pak0.pk3 when it is installed (read where the harness finds it,
-//! $Q3H_PAKS or the Steam default; nothing is copied).
+//! Arena's pak0.pk3 when it is installed (found by q3testkit::paks,
+//! read in place; nothing is copied).
 //!
 //! Both sides load through their own files.c: one game tree in the temp
 //! directory, where generated maps are written, with a link to pak0.pk3.
@@ -64,7 +64,7 @@ unsafe fn fs_up() {
     qcommon::cvar::Cvar_Init();
     let r = common::root("cm");
     let _ = std::fs::remove_dir_all(&r);
-    if let Some(p) = pak0() {
+    if let Some(p) = q3testkit::paks::pak0() {
         std::fs::create_dir_all(r.join("baseq3")).unwrap();
         std::os::unix::fs::symlink(p, r.join("baseq3/pak0.pk3")).unwrap();
     }
@@ -1774,19 +1774,6 @@ proptest! {
 // ---------------------------------------------------------------------------
 // the shipped maps
 
-fn pak0() -> Option<std::path::PathBuf> {
-    let paks = std::env::var("Q3H_PAKS").unwrap_or_else(|_| {
-        let steam = std::env::var("Q3H_STEAM").unwrap_or_else(|_| {
-            format!(
-                "{}/snap/steam/common/.local/share/Steam/steamapps/common",
-                std::env::var("HOME").unwrap_or_default()
-            )
-        });
-        format!("{steam}/Quake 3 Arena/baseq3")
-    });
-    let p = std::path::Path::new(&paks).join("pak0.pk3");
-    p.exists().then_some(p)
-}
 
 /// The maps in pak0.pk3, read with the unzip port.
 fn read_maps(pak: &std::path::Path) -> Vec<(String, Vec<u8>)> {
@@ -1832,8 +1819,8 @@ fn read_maps(pak: &std::path::Path) -> Vec<(String, Vec<u8>)> {
 
 #[test]
 fn shipped_maps() {
-    let Some(pak) = pak0() else {
-        eprintln!("pak0.pk3 not found (set Q3H_PAKS); skipping the shipped maps");
+    let Some(pak) = q3testkit::paks::pak0() else {
+        eprintln!("pak0.pk3 not found (see q3testkit::paks); skipping");
         return;
     };
     let _g = lock();

@@ -745,8 +745,8 @@ proptest! {
 /// The .qvm files in pak0.pk3, through both VM_PrepareInterpreter.
 #[test]
 fn shipped_qvms() {
-    let Some(pak) = pak0() else {
-        eprintln!("pak0.pk3 not found (set Q3H_PAKS); skipping the shipped .qvm files");
+    let Some(pak) = q3testkit::paks::pak0() else {
+        eprintln!("pak0.pk3 not found (see q3testkit::paks); skipping");
         return;
     };
     let _g = lock();
@@ -763,16 +763,6 @@ fn shipped_qvms() {
     assert!(n > 0);
 }
 
-fn pak0() -> Option<std::path::PathBuf> {
-    let paks = std::env::var("Q3H_PAKS").unwrap_or_else(|_| {
-        let steam = std::env::var("Q3H_STEAM").unwrap_or_else(|_| {
-            format!("{}/snap/steam/common/.local/share/Steam/steamapps/common", std::env::var("HOME").unwrap_or_default())
-        });
-        format!("{steam}/Quake 3 Arena/baseq3")
-    });
-    let p = std::path::Path::new(&paks).join("pak0.pk3");
-    p.exists().then_some(p)
-}
 
 /// The vm/*.qvm entries of pak0.pk3, read with the unzip port.
 fn read_qvms(pak: &std::path::Path) -> Vec<(String, Vec<u8>)> {
