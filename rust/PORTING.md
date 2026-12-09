@@ -153,7 +153,14 @@ Each port is checked before it is committed:
   in 28100–28999, never the default 27960 and never 29600–29699. Put big scratch output
   (cargo targets, copies of the tree, mutant copies) under `build/`, not
   `/tmp`, which is RAM.
-  `harness/heavy.sh cargo test -j 6 -p q3shared` (from `rust/`).
+  `harness/heavy.sh cargo test -j 6 --profile quick -p q3shared` (from `rust/`).
+- Test in the `quick` profile (`--profile quick`): release optimisation
+  with debug assertions and overflow checks, the profile land.sh tests in,
+  so your runs and the landing share one build. The dev profile's tests
+  run 2-5x slower; fulltest.sh and dist builds use `--release`.
+- Keep one worktree for a whole task and land from it repeatedly
+  (`land.sh NAME` rebases it): a new worktree starts with cold target
+  directories and rebuilds the whole workspace.
 - Planted bugs: about 8 to 10 per step, not per file. Aim them at the
   risky code: bounds and lengths, parsing, byte and struct layouts,
   signedness and integer widths, float operation order. Run them once per
