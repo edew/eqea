@@ -12,7 +12,7 @@ set -eu
 
 Q3H_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 Q3H_OUT=${Q3H_OUT:-$Q3H_ROOT/build/harness-out}
-Q3H_STEAM=${Q3H_STEAM:-/home/ed/snap/steam/common/.local/share/Steam/steamapps/common}
+Q3H_STEAM=${Q3H_STEAM:-$HOME/snap/steam/common/.local/share/Steam/steamapps/common}
 Q3H_PAKS=${Q3H_PAKS:-$Q3H_STEAM/Quake 3 Arena/baseq3}
 Q3H_SNIPER=$Q3H_STEAM/SteamLinuxRuntime_sniper/run
 

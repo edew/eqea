@@ -17,7 +17,8 @@ The tree now builds only x64 with SDL3, Vulkan and the Rust ports. The
 tables below are history: their code is in `upstream/` (id's C, the
 submodule) and in this branch's history before the cleanup. The
 differential tests' C reference is built from `upstream/code` plus
-`upstream-patches/`, by `rust/q3ref/build.rs`.
+`upstream-patches/`, by each oracle crate's build.rs (`rust/q3ref*`, through
+`q3headers::oracle`).
 
 | Script | What it checks |
 | --- | --- |
