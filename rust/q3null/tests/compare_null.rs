@@ -21,7 +21,7 @@ fn client() {
         cref::refnull_CL_Init();
         let c = (cref::take_output(), cref::refnull_cl_shownet);
         nc::CL_Init();
-        let r = (cref::take_output(), nc::cl_shownet);
+        let r = (cref::take_output(), nc::cl_shownet as *mut c_void);
         assert_eq!(c, r);
         assert_eq!(c.0, "[Cvar_Get cl_shownet 0 256]");
         assert!(!c.1.is_null());
@@ -46,7 +46,7 @@ fn client() {
         }
         let adr = cref::NetAdr { type_: 4, ip: [1, 2, 3, 4], ipx: [9; 10], port: 1234 };
         cref::refnull_CL_PacketEvent(adr, null_mut());
-        nc::CL_PacketEvent(std::mem::transmute::<cref::NetAdr, nc::netadr_t>(adr), null_mut());
+        nc::CL_PacketEvent(std::mem::transmute::<cref::NetAdr, q3types::netadr_t>(adr), null_mut());
         cref::refnull_CL_Shutdown();
         nc::CL_Shutdown();
         cref::refnull_CL_MapLoading();

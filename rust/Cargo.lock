@@ -505,6 +505,7 @@ name = "q3null"
 version = "0.1.0"
 dependencies = [
  "q3ref-platform",
+ "q3types",
 ]
 
 [[package]]
