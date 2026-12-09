@@ -203,7 +203,7 @@ unsafe fn R_LoadLightmaps(l: *mut lump_t) {
     }
 
     // if we are in r_vertexLight mode, we don't need the lightmaps at all
-    if (*r_vertexLight).integer != 0 || glConfig.hardwareType == GLHW_PERMEDIA2 {
+    if (*r_vertexLight).integer != 0 {
         return;
     }
 
@@ -337,7 +337,7 @@ unsafe fn ShaderForShaderNum(mut shaderNum: c_int, mut lightmapNum: c_int) -> *m
     }
     let dsh = s_worldData.shaders.offset(shaderNum as isize);
 
-    if (*r_vertexLight).integer != 0 || glConfig.hardwareType == GLHW_PERMEDIA2 {
+    if (*r_vertexLight).integer != 0 {
         lightmapNum = LIGHTMAP_BY_VERTEX;
     }
 

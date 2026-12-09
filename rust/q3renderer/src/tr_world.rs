@@ -137,7 +137,7 @@ unsafe fn R_DlightFace(face: *mut srfSurfaceFace_t, mut dlightBits: c_int) -> c_
         tr.pc.c_dlightSurfacesCulled += 1;
     }
 
-    (*face).dlightBits[tr.smpFrame as usize] = dlightBits;
+    (*face).dlightBits[0] = dlightBits;
     dlightBits
 }
 
@@ -164,13 +164,13 @@ unsafe fn R_DlightGrid(grid: *mut srfGridMesh_t, mut dlightBits: c_int) -> c_int
         tr.pc.c_dlightSurfacesCulled += 1;
     }
 
-    (*grid).dlightBits[tr.smpFrame as usize] = dlightBits;
+    (*grid).dlightBits[0] = dlightBits;
     dlightBits
 }
 
 unsafe fn R_DlightTrisurf(surf: *mut srfTriangles_t, dlightBits: c_int) -> c_int {
     // FIXME: more dlight culling to trisurfs...
-    (*surf).dlightBits[tr.smpFrame as usize] = dlightBits;
+    (*surf).dlightBits[0] = dlightBits;
     dlightBits
 }
 

@@ -176,7 +176,7 @@ void test_gl_default( void ) {
 	test_gl_cfg.multitexture = 1;
 	test_gl_cfg.compiledVertexArrays = 1;
 	test_gl_cfg.textureEnvAdd = 1;
-	test_gl_cfg.deviceSupportsGamma = 0;
+	test_gl_cfg.deviceSupportsGamma = 1;	/* q3vk's ramp, as the game has */
 	test_gl_cfg.textureCompression = TC_NONE;
 	test_gl_cfg.driverType = GLDRV_ICD;
 	test_gl_cfg.hardwareType = GLHW_GENERIC;
@@ -649,44 +649,15 @@ void ref_GLimp_SetGamma( unsigned char red[256], unsigned char green[256], unsig
 	glimp_setgamma( red, green, blue );
 }
 
-/* the render thread: with test_smp 0 (the default) the spawn fails, as
-   with no thread support; with test_smp set it succeeds, and the "thread"
-   runs in the caller: GLimp_WakeRenderer queues the commands and the next
-   GLimp_FrontEndSleep runs the thread function over them (so the back end
-   draws one frame later, while the front end fills the other buffer, as
-   with a real thread) */
-int test_smp;
-static void ( *smpThread[2] )( void );
-static void *smpWork[2];
-static qboolean smp_spawn( int s, void ( *function )( void ) ) {
+/* the render thread (id's C with r_smp 1; no test sets it): the spawn
+   fails, as with no thread support */
+qboolean ref_GLimp_SpawnRenderThread( void ( *function )( void ) ) {
 	L( "GLimp_SpawnRenderThread" );
-	smpThread[s] = test_smp ? function : NULL;
-	smpWork[s] = NULL;
-	return test_smp ? qtrue : qfalse;
+	return qfalse;
 }
-static void *smp_sleep( int s ) {
-	void *d = smpWork[s];
-	smpWork[s] = NULL;
-	return d;
-}
-static void smp_frontsleep( int s ) {
-	L( "GLimp_FrontEndSleep%s", smpWork[s] ? " (running the queued commands)" : "" );
-	if ( smpWork[s] && smpThread[s] ) {
-		smpThread[s]();
-	}
-}
-static void smp_wake( int s, void *data ) {
-	L( "GLimp_WakeRenderer%s", data ? "" : " NULL" );
-	smpWork[s] = data;
-}
-qboolean GLimp_SpawnRenderThread( void ( *function )( void ) ) { return smp_spawn( 0, function ); }
-qboolean ref_GLimp_SpawnRenderThread( void ( *function )( void ) ) { return smp_spawn( 1, function ); }
-void *GLimp_RendererSleep( void ) { return smp_sleep( 0 ); }
-void *ref_GLimp_RendererSleep( void ) { return smp_sleep( 1 ); }
-void GLimp_FrontEndSleep( void ) { smp_frontsleep( 0 ); }
-void ref_GLimp_FrontEndSleep( void ) { smp_frontsleep( 1 ); }
-void GLimp_WakeRenderer( void *data ) { smp_wake( 0, data ); }
-void ref_GLimp_WakeRenderer( void *data ) { smp_wake( 1, data ); }
+void *ref_GLimp_RendererSleep( void ) { return NULL; }
+void ref_GLimp_FrontEndSleep( void ) { L( "GLimp_FrontEndSleep" ); }
+void ref_GLimp_WakeRenderer( void *data ) { L( "GLimp_WakeRenderer%s", data ? "" : " NULL" ); }
 
 /* ------------------------------------------------------------------ */
 /* errors */

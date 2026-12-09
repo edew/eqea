@@ -82,11 +82,11 @@ pub unsafe extern "C" fn R_DlightBmodel(bmodel: *mut bmodel_t) {
         let surf = (*bmodel).firstSurface.offset(i as isize);
 
         if *(*surf).data == SF_FACE {
-            (*((*surf).data as *mut srfSurfaceFace_t)).dlightBits[tr.smpFrame as usize] = mask;
+            (*((*surf).data as *mut srfSurfaceFace_t)).dlightBits[0] = mask;
         } else if *(*surf).data == SF_GRID {
-            (*((*surf).data as *mut srfGridMesh_t)).dlightBits[tr.smpFrame as usize] = mask;
+            (*((*surf).data as *mut srfGridMesh_t)).dlightBits[0] = mask;
         } else if *(*surf).data == SF_TRIANGLES {
-            (*((*surf).data as *mut srfTriangles_t)).dlightBits[tr.smpFrame as usize] = mask;
+            (*((*surf).data as *mut srfTriangles_t)).dlightBits[0] = mask;
         }
     }
 }

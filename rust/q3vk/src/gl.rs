@@ -366,7 +366,6 @@ pub struct Gl {
     vertices: Array,
     colors: Array,
     current_color: [f32; 4],
-    locked: Option<(i32, i32)>,
 
     // immediate mode
     begun: Option<u32>,
@@ -452,7 +451,6 @@ pub fn install(vk: Vk) {
         vertices: Array::new(4, GL_FLOAT),
         colors: Array::new(4, GL_FLOAT),
         current_color: [1.0; 4],
-        locked: None,
         begun: None,
         immediate: Vec::new(),
         fetched: Vec::new(),
@@ -1477,12 +1475,9 @@ extern "C" fn gl_client_active_texture_arb(texture: u32) {
 extern "C" fn gl_multi_tex_coord2f_arb(texture: u32, s: f32, t: f32) {
     with_gl!(g => if let Some(u) = g.unit_index(texture) { g.units[u].current_tc = [s, t]; });
 }
-extern "C" fn gl_lock_arrays_ext(first: i32, count: i32) {
-    with_gl!(g => g.locked = Some((first, count)));
-}
-extern "C" fn gl_unlock_arrays_ext() {
-    with_gl!(g => g.locked = None);
-}
+/// glLockArraysEXT: a hint; every draw reads the arrays anyway.
+extern "C" fn gl_lock_arrays_ext(_first: i32, _count: i32) {}
+extern "C" fn gl_unlock_arrays_ext() {}
 /// Everything else in GL 1.1: does nothing and returns 0.
 extern "C" fn gl_unimplemented() -> usize {
     0

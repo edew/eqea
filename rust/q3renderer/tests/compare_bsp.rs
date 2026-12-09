@@ -7,8 +7,8 @@
 //! bmodels, lightmap images, and `tr`); the entity tokens
 //! (R_GetEntityToken); and the cvars and hardware that change the load:
 //! r_vertexLight, r_fullbright, r_lightmap, r_singleShader,
-//! r_mapOverBrightBits, the hardware gamma (tr.overbrightBits), Permedia2
-//! and Riva128, and external vis data (RE_SetWorldVisData).
+//! r_mapOverBrightBits, overbright fullscreen (tr.overbrightBits), and
+//! external vis data (RE_SetWorldVisData).
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 mod common;
@@ -111,26 +111,13 @@ fn overbright() {
     variant(
         "overbright",
         &[("r_mapOverBrightBits", "3"), ("r_overBrightBits", "1"), ("r_fullscreen", "1")],
-        |g| {
-            g.deviceSupportsGamma = 1;
-            g.fullscreen = 1;
-        },
+        |g| g.fullscreen = 1,
     );
 }
 
 #[test]
 fn map_overbright_0() {
     variant("r_mapOverBrightBits 0", &[("r_mapOverBrightBits", "0")], |_| {});
-}
-
-#[test]
-fn permedia2() {
-    variant("permedia2", &[], |g| g.hardwareType = GLHW_PERMEDIA2 as i32);
-}
-
-#[test]
-fn riva128() {
-    variant("riva128", &[], |g| g.hardwareType = GLHW_RIVA128 as i32);
 }
 
 #[test]

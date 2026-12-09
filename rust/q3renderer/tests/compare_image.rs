@@ -8,7 +8,7 @@
 //! images; R_CreateImage at many sizes with mipmaps, picmip,
 //! r_roundImagesDown, r_texturebits, r_colorMipLevels, r_simpleMipMaps,
 //! small maxTextureSize, S3TC; R_LightScaleTexture and R_SetColorMappings
-//! (r_gamma, r_intensity, r_overBrightBits, hardware gamma); the image
+//! (r_gamma, r_intensity, r_overBrightBits, fullscreen); the image
 //! hash (names that collide, mixed parameters); GL_TextureMode; skins
 //! (every .skin of the paks and synthetic ones); SaveJPG. Each loader's
 //! output is compared directly (size and pixels), every upload through
@@ -509,10 +509,9 @@ fn upload_small_max_s3tc() {
 }
 
 #[test]
-fn upload_s3tc_ragepro_16bit() {
-    upload_set("S3TC, Rage Pro, 16-bit color", &[("r_ext_compressed_textures", "1"), ("r_texturebits", "0")], |g| {
+fn upload_s3tc_16bit() {
+    upload_set("S3TC, 16-bit color", &[("r_ext_compressed_textures", "1"), ("r_texturebits", "0")], |g| {
         g.textureCompression = TC_S3TC as i32;
-        g.hardwareType = GLHW_RAGEPRO as i32;
         g.colorBits = 16;
     });
 }
@@ -522,10 +521,7 @@ fn upload_overbright_intensity() {
     upload_set(
         "overbright, intensity, gamma",
         &[("r_overBrightBits", "2"), ("r_intensity", "1.7"), ("r_gamma", "1.6"), ("r_fullscreen", "1")],
-        |g| {
-            g.deviceSupportsGamma = 1;
-            g.fullscreen = 1;
-        },
+        |g| g.fullscreen = 1,
     );
 }
 
@@ -537,25 +533,24 @@ fn color_mappings_and_light_scale() {
     let Some(r) = start(&[], |_| {}) else { return };
     let mut rng = Rng(0x6a33a);
     let pic = rng.bytes(64 * 64 * 4);
-    for (gamma, intensity, ob, hw, full) in [
-        ("1", "1", "0", 0, 0),
-        ("0.3", "0.5", "1", 0, 0),
-        ("1.3", "1.5", "1", 1, 1),
-        ("2.9", "3", "2", 1, 1),
-        ("3.5", "1", "1", 1, 0),
-        ("1.8", "2.2", "3", 1, 1),
-        ("0.5", "0", "-1", 1, 1),
+    for (gamma, intensity, ob, full) in [
+        ("1", "1", "0", 0),
+        ("0.3", "0.5", "1", 0),
+        ("1.3", "1.5", "1", 1),
+        ("2.9", "3", "2", 1),
+        ("3.5", "1", "1", 0),
+        ("1.8", "2.2", "3", 1),
+        ("0.5", "0", "-1", 1),
     ] {
         cvar_set("r_gamma", gamma);
         cvar_set("r_intensity", intensity);
         cvar_set("r_overBrightBits", ob);
         unsafe {
             for g in [std::ptr::addr_of_mut!(oracle::ref_glConfig) as *mut glconfig_t, std::ptr::addr_of_mut!(q3renderer::tr_init::glConfig)] {
-                (*g).deviceSupportsGamma = hw;
                 (*g).isFullscreen = full;
             }
         }
-        r.each(&format!("R_SetColorMappings {gamma} {intensity} {ob} {hw} {full}"), |s| unsafe {
+        r.each(&format!("R_SetColorMappings {gamma} {intensity} {ob} {full}"), |s| unsafe {
             if s == SIDE_RUST {
                 R_SetColorMappings();
             } else {
@@ -595,8 +590,8 @@ fn color_mappings_and_light_scale() {
     r.shutdown(true);
 }
 
-/// id's fullscreen defaults with a hardware gamma ramp (what q3vk gives:
-/// r_overBrightBits 1, r_gamma 1): one overbright bit, so R_SetColorMappings'
+/// id's fullscreen defaults with the hardware gamma ramp q3vk gives
+/// (r_overBrightBits 1, r_gamma 1): one overbright bit, so R_SetColorMappings'
 /// ramp doubles and clamps, identityLight is 1/2, and GLimp_SetGamma (which
 /// q3vk applies at swap) gets the same ramp from both sides. In a window
 /// the ramp is the identity, so q3vk shows the frame as drawn.
@@ -606,10 +601,7 @@ fn hardware_gamma_ramp() {
     let cases: [(c_int, c_int, fn(usize) -> u8); 2] = [(1, 1, |i| (2 * i).min(255) as u8), (0, 0, |i| i as u8)];
     for (full, ob, want) in cases {
         let fs = full.to_string();
-        let Some(r) = start(&[("r_fullscreen", &fs)], |g| {
-            g.deviceSupportsGamma = 1;
-            g.fullscreen = full;
-        }) else {
+        let Some(r) = start(&[("r_fullscreen", &fs)], |g| g.fullscreen = full) else {
             return;
         };
         r.each("R_SetColorMappings", |s| unsafe {

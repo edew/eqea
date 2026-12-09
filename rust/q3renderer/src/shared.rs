@@ -41,21 +41,8 @@ pub const ERR_NEED_CD: c_int = 4;
 pub const RAND_MAX: c_int = 0x7fffffff;
 pub const M_PI: f64 = std::f64::consts::PI;
 
-// libc and libm calls the renderer makes that q3shared::libc lacks
+// libc and libm calls the renderer makes
 pub use q3shared::libc::*;
-extern "C" {
-    pub fn strtod(s: *const c_char, end: *mut *mut c_char) -> c_double;
-    pub fn fopen(path: *const c_char, mode: *const c_char) -> *mut c_void;
-    pub fn fclose(f: *mut c_void) -> c_int;
-    /// glibc's qsort (not stable): call it wherever the C does, so equal
-    /// keys end up in the same order
-    pub fn qsort(
-        base: *mut c_void,
-        n: usize,
-        size: usize,
-        cmp: Option<unsafe extern "C" fn(*const c_void, *const c_void) -> c_int>,
-    );
-}
 
 /// tr_local.h's myftol: `(int)(x)`, as x86-64 converts a float
 #[inline]

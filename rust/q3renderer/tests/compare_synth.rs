@@ -636,7 +636,6 @@ fn feature_shaders_overbright() {
     oracle::pak::overlay_add("scripts/ctest.shader", feature_script().into_bytes());
     let Some(r) = Renderers::init(&[("r_overBrightBits", "2"), ("r_mapOverBrightBits", "3")], |g| {
         g.fullscreen = 1;
-        g.deviceSupportsGamma = 1;
     }) else { return };
     let a = FeatureAssets { models: vec![r.register_model("models/players/sarge/upper.md3"), r.register_model("models/ammo/rocket/rocket.md3")] };
     assert!(!r.load_world("maps/q3dm17.bsp"));

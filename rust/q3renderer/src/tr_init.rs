@@ -43,10 +43,6 @@ pub static mut r_detailTextures: *mut cvar_t = null_mut();
 #[no_mangle]
 pub static mut r_znear: *mut cvar_t = null_mut();
 #[no_mangle]
-pub static mut r_smp: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut r_showSmp: *mut cvar_t = null_mut();
-#[no_mangle]
 pub static mut r_skipBackEnd: *mut cvar_t = null_mut();
 #[no_mangle]
 pub static mut r_ignorehwgamma: *mut cvar_t = null_mut();
@@ -287,9 +283,6 @@ unsafe fn InitOpenGL() {
         }
     }
 
-    // init command buffers and SMP
-    R_InitCommandBuffers();
-
     // print info
     GfxInfo_f();
 
@@ -472,7 +465,7 @@ pub unsafe extern "C" fn RB_TakeScreenshot(x: c_int, y: c_int, width: c_int, hei
     }
 
     // gamma correct
-    if (tr.overbrightBits > 0) && glConfig.deviceSupportsGamma != 0 {
+    if tr.overbrightBits > 0 {
         R_GammaCorrect(buffer.add(18), glConfig.vidWidth * glConfig.vidHeight * 3);
     }
 
@@ -504,7 +497,7 @@ pub unsafe extern "C" fn RB_TakeScreenshotJPEG(x: c_int, y: c_int, width: c_int,
     ));
 
     // gamma correct
-    if (tr.overbrightBits > 0) && glConfig.deviceSupportsGamma != 0 {
+    if tr.overbrightBits > 0 {
         R_GammaCorrect(buffer, glConfig.vidWidth * glConfig.vidHeight * 4);
     }
 
@@ -706,7 +699,7 @@ pub unsafe extern "C" fn R_LevelShot() {
     }
 
     // gamma correct
-    if (tr.overbrightBits > 0) && glConfig.deviceSupportsGamma != 0 {
+    if tr.overbrightBits > 0 {
         R_GammaCorrect(buffer.add(18), 128 * 128 * 3);
     }
 
@@ -925,11 +918,7 @@ unsafe extern "C" fn GfxInfo_f() {
     } else {
         ri_printf!(PRINT_ALL, "N/A\n");
     }
-    if glConfig.deviceSupportsGamma != 0 {
-        ri_printf!(PRINT_ALL, "GAMMA: hardware w/ %d overbright bits\n", tr.overbrightBits);
-    } else {
-        ri_printf!(PRINT_ALL, "GAMMA: software w/ %d overbright bits\n", tr.overbrightBits);
-    }
+    ri_printf!(PRINT_ALL, "GAMMA: hardware w/ %d overbright bits\n", tr.overbrightBits);
     ri_printf!(PRINT_ALL, "CPU: %s\n", (*sys_cpustring).string);
 
     // rendering primitives
@@ -964,17 +953,8 @@ unsafe extern "C" fn GfxInfo_f() {
     ri_printf!(PRINT_ALL, "compiled vertex arrays: %s\n", enablestrings[qglLockArraysEXT.is_some() as usize]);
     ri_printf!(PRINT_ALL, "texenv add: %s\n", enablestrings[(glConfig.textureEnvAddAvailable != 0) as usize]);
     ri_printf!(PRINT_ALL, "compressed textures: %s\n", enablestrings[(glConfig.textureCompression != TC_NONE) as usize]);
-    if (*r_vertexLight).integer != 0 || glConfig.hardwareType == GLHW_PERMEDIA2 {
+    if (*r_vertexLight).integer != 0 {
         ri_printf!(PRINT_ALL, "HACK: using vertex lightmap approximation\n");
-    }
-    if glConfig.hardwareType == GLHW_RAGEPRO {
-        ri_printf!(PRINT_ALL, "HACK: ragePro approximations\n");
-    }
-    if glConfig.hardwareType == GLHW_RIVA128 {
-        ri_printf!(PRINT_ALL, "HACK: riva128 approximations\n");
-    }
-    if glConfig.smpActive != 0 {
-        ri_printf!(PRINT_ALL, "Using dual processor acceleration\n");
     }
     if (*r_finish).integer != 0 {
         ri_printf!(PRINT_ALL, "Forcing glFinish\n");
@@ -1028,8 +1008,8 @@ pub unsafe extern "C" fn R_Register() {
     r_vertexLight = cvar_get(cs!("r_vertexLight"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH);
     r_uiFullScreen = cvar_get(cs!("r_uifullscreen"), cs!("0"), 0);
     r_subdivisions = cvar_get(cs!("r_subdivisions"), cs!("4"), CVAR_ARCHIVE | CVAR_LATCH);
-    // SMP is not defined in this build
-    r_smp = cvar_get(cs!("r_smp"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH);
+    // no render thread: registered for the configs that set it, unused
+    cvar_get(cs!("r_smp"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH);
     r_ignoreFastPath = cvar_get(cs!("r_ignoreFastPath"), cs!("1"), CVAR_ARCHIVE | CVAR_LATCH);
 
     //
@@ -1090,7 +1070,7 @@ pub unsafe extern "C" fn R_Register() {
     r_flareSize = cvar_get(cs!("r_flareSize"), cs!("40"), CVAR_CHEAT);
     r_flareFade = cvar_get(cs!("r_flareFade"), cs!("7"), CVAR_CHEAT);
 
-    r_showSmp = cvar_get(cs!("r_showSmp"), cs!("0"), CVAR_CHEAT);
+    cvar_get(cs!("r_showSmp"), cs!("0"), CVAR_CHEAT); // unused, as r_smp
     r_skipBackEnd = cvar_get(cs!("r_skipBackEnd"), cs!("0"), CVAR_CHEAT);
 
     r_measureOverdraw = cvar_get(cs!("r_measureOverdraw"), cs!("0"), CVAR_CHEAT);
@@ -1141,7 +1121,7 @@ R_Init
 pub unsafe extern "C" fn R_Init() {
     let err: c_int;
     let mut i: c_int;
-    let mut ptr: *mut byte;
+    let ptr: *mut byte;
 
     ri_printf!(PRINT_ALL, "----- R_Init -----\n");
 
@@ -1208,16 +1188,6 @@ pub unsafe extern "C" fn R_Init() {
     (*backEndData[0]).polyVerts = ptr
         .add(size_of::<backEndData_t>())
         .add(size_of::<srfPoly_t>().wrapping_mul(max_polys as usize)) as *mut polyVert_t;
-    if (*r_smp).integer != 0 {
-        ptr = ri!(Hunk_Alloc(size, h_low)) as *mut byte;
-        backEndData[1] = ptr as *mut backEndData_t;
-        (*backEndData[1]).polys = ptr.add(size_of::<backEndData_t>()) as *mut srfPoly_t;
-        (*backEndData[1]).polyVerts = ptr
-            .add(size_of::<backEndData_t>())
-            .add(size_of::<srfPoly_t>().wrapping_mul(max_polys as usize)) as *mut polyVert_t;
-    } else {
-        backEndData[1] = null_mut();
-    }
     R_ToggleSmpFrame();
 
     InitOpenGL();
@@ -1261,7 +1231,6 @@ pub unsafe extern "C" fn RE_Shutdown(destroyWindow: qboolean) {
 
     if tr.registered != 0 {
         R_SyncRenderThread();
-        R_ShutdownCommandBuffers();
         R_DeleteTextures();
     }
 

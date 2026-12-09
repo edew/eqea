@@ -208,13 +208,6 @@ pub unsafe extern "C" fn GL_TextureMode(string: *const c_char) {
         i += 1;
     }
 
-    // hack to prevent trilinear from being set on voodoo,
-    // because their driver freaks...
-    if i == 5 && glConfig.hardwareType == GLHW_3DFX_2D3D {
-        ri_printf!(PRINT_ALL, "Refusing to set trilinear on a voodoo.\n");
-        i = 3;
-    }
-
     if i == 6 {
         ri_printf!(PRINT_ALL, "bad filter name\n");
         return;
@@ -403,49 +396,24 @@ unsafe fn ResampleTexture(
 R_LightScaleTexture
 
 Scale up the pixel values in a texture to increase the
-lighting range
+lighting range. The gamma ramp is always the hardware's (q3vk's, at
+swap), so only r_intensity is applied here, and nothing for only_gamma.
 ================
 */
 #[no_mangle]
 pub unsafe extern "C" fn R_LightScaleTexture(in_: *mut c_uint, inwidth: c_int, inheight: c_int, only_gamma: qboolean) {
     if only_gamma != 0 {
-        if glConfig.deviceSupportsGamma == 0 {
-            let mut p = in_ as *mut byte;
-
-            let c = inwidth.wrapping_mul(inheight);
-            let mut i: c_int = 0;
-            while i < c {
-                *p = s_gammatable[*p as usize];
-                *p.add(1) = s_gammatable[*p.add(1) as usize];
-                *p.add(2) = s_gammatable[*p.add(2) as usize];
-                i += 1;
-                p = p.add(4);
-            }
-        }
-    } else {
-        let mut p = in_ as *mut byte;
-
-        let c = inwidth.wrapping_mul(inheight);
-
-        if glConfig.deviceSupportsGamma != 0 {
-            let mut i: c_int = 0;
-            while i < c {
-                *p = s_intensitytable[*p as usize];
-                *p.add(1) = s_intensitytable[*p.add(1) as usize];
-                *p.add(2) = s_intensitytable[*p.add(2) as usize];
-                i += 1;
-                p = p.add(4);
-            }
-        } else {
-            let mut i: c_int = 0;
-            while i < c {
-                *p = s_gammatable[s_intensitytable[*p as usize] as usize];
-                *p.add(1) = s_gammatable[s_intensitytable[*p.add(1) as usize] as usize];
-                *p.add(2) = s_gammatable[s_intensitytable[*p.add(2) as usize] as usize];
-                i += 1;
-                p = p.add(4);
-            }
-        }
+        return;
+    }
+    let mut p = in_ as *mut byte;
+    let c = inwidth.wrapping_mul(inheight);
+    let mut i: c_int = 0;
+    while i < c {
+        *p = s_intensitytable[*p as usize];
+        *p.add(1) = s_intensitytable[*p.add(1) as usize];
+        *p.add(2) = s_intensitytable[*p.add(2) as usize];
+        i += 1;
+        p = p.add(4);
     }
 }
 
@@ -2168,11 +2136,9 @@ R_SetColorMappings
 */
 #[no_mangle]
 pub unsafe extern "C" fn R_SetColorMappings() {
-    // setup the overbright lighting
+    // setup the overbright lighting (the gamma ramp is always the
+    // hardware's: q3vk applies it at swap)
     tr.overbrightBits = (*r_overBrightBits).integer;
-    if glConfig.deviceSupportsGamma == 0 {
-        tr.overbrightBits = 0; // need hardware gamma for overbright
-    }
 
     // never overbright in windowed mode
     if glConfig.isFullscreen == 0 {
@@ -2235,9 +2201,7 @@ pub unsafe extern "C" fn R_SetColorMappings() {
         s_intensitytable[i as usize] = j as u8;
     }
 
-    if glConfig.deviceSupportsGamma != 0 {
-        GLimp_SetGamma(s_gammatable.as_mut_ptr(), s_gammatable.as_mut_ptr(), s_gammatable.as_mut_ptr());
-    }
+    GLimp_SetGamma(s_gammatable.as_mut_ptr(), s_gammatable.as_mut_ptr(), s_gammatable.as_mut_ptr());
 }
 
 /*

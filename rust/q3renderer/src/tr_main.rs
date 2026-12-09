@@ -741,11 +741,6 @@ unsafe fn SurfIsOffscreen(drawSurf: *const drawSurf_t) -> qboolean {
     let mut pointOr: c_uint = 0;
     let mut pointAnd: c_uint = !0u32;
 
-    if glConfig.smpActive != 0 {
-        // FIXME!  we can't do RB_BeginSurface/RB_EndSurface stuff with smp!
-        return qfalse;
-    }
-
     R_RotateForViewer();
 
     R_DecomposeSort((*drawSurf).sort, &mut entityNum, &mut shader, &mut fogNum, &mut dlighted);

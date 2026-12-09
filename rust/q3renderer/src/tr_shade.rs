@@ -834,8 +834,8 @@ unsafe fn RB_IterateStagesGeneric(input: *mut shaderCommands_t) {
             // set state
             //
             if (*pStage).bundle[0].vertexLightmap != 0
-                && (((*r_vertexLight).integer != 0 && (*r_uiFullScreen).integer == 0)
-                    || glConfig.hardwareType == GLHW_PERMEDIA2)
+                && (*r_vertexLight).integer != 0
+                && (*r_uiFullScreen).integer == 0
                 && (*r_lightmap).integer != 0
             {
                 GL_Bind(tr.whiteImage);

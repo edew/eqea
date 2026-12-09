@@ -241,19 +241,6 @@ fn scripts_vertex_light() {
 }
 
 #[test]
-fn scripts_permedia2() {
-    scripts_with("permedia2", &[], |g| g.hardwareType = GLHW_PERMEDIA2 as i32);
-}
-
-#[test]
-fn scripts_ragepro_voodoo() {
-    scripts_with("ragepro voodoo", &[], |g| {
-        g.hardwareType = GLHW_RAGEPRO as i32;
-        g.driverType = GLDRV_VOODOO as i32;
-    });
-}
-
-#[test]
 fn scripts_no_multitexture() {
     scripts_with("no multitexture", &[("r_detailTextures", "0"), ("r_ignoreFastPath", "1")], |g| {
         g.multitexture = 0;
@@ -778,11 +765,7 @@ fn synth_script_default() {
 
 #[test]
 fn synth_script_vertex_light_no_multitexture() {
-    synth_script("vertex light", &[("r_vertexLight", "1")], |g| {
-        g.multitexture = 0;
-        g.hardwareType = GLHW_RAGEPRO as i32;
-        g.driverType = GLDRV_VOODOO as i32;
-    });
+    synth_script("vertex light", &[("r_vertexLight", "1")], |g| g.multitexture = 0);
 }
 
 #[test]

@@ -1,6 +1,5 @@
-//! The rest of the front end that the map runs don't reach: the SMP front
-//! end (a render "thread" that runs a frame late), r_speeds 1-6 and
-//! r_showSmp, r_debuglight, brush models (with dlights on them), lighting
+//! The rest of the front end that the map runs don't reach: r_speeds 1-6,
+//! r_debuglight, brush models (with dlights on them), lighting
 //! origins, degenerate entity axes, cvar range warnings, too few stencil
 //! bits for r_measureOverdraw, GL errors (GL_CheckErrors and RE_BeginFrame),
 //! screenshots with gamma correction and with every name taken, and
@@ -13,7 +12,6 @@ use common::*;
 use std::ffi::{c_float, c_int};
 
 extern "C" {
-    static mut renderThreadActive: c_int;
     fn R_GetModeInfo(width: *mut c_int, height: *mut c_int, aspect: *mut c_float, mode: c_int) -> qboolean;
     fn ref_R_GetModeInfo(width: *mut c_int, height: *mut c_int, aspect: *mut c_float, mode: c_int) -> c_int;
 }
@@ -25,15 +23,12 @@ fn model(h: qhandle_t, origin: [f32; 3], yaw: f32) -> refEntity_t {
     e
 }
 
-/// SMP, r_speeds, r_showSmp, r_debuglight, brush models and dlights,
-/// lighting origins, cvar range warnings, overdraw without stencil.
+/// r_speeds, r_debuglight, brush models and dlights, lighting origins,
+/// cvar range warnings, overdraw without stencil.
 #[test]
-fn smp_speeds_brush_models() {
+fn speeds_brush_models() {
     let _g = lock();
-    unsafe { oracle::test_smp = 1 };
     let cvars = [
-        ("r_smp", "1"),
-        ("r_showSmp", "1"),
         ("r_debuglight", "1"),
         ("r_measureOverdraw", "1"),
         ("r_dynamiclight", "1"),
@@ -42,7 +37,6 @@ fn smp_speeds_brush_models() {
         ("r_displayRefresh", "300"),
     ];
     let Some(r) = Renderers::init(&cvars, |g| g.stencilBits = 0) else {
-        unsafe { oracle::test_smp = 0 };
         return;
     };
     let map = "maps/q3dm7.bsp";
@@ -69,13 +63,6 @@ fn smp_speeds_brush_models() {
     let o = oracle::pak::entity_origins(map, "info_player_deathmatch");
     for (i, speeds) in (0..=6).chain([1, 0]).enumerate() {
         cvar_set("r_speeds", &speeds.to_string());
-        if i == 3 {
-            // the "thread" still busy: R_IssueRenderCommands counts a block on it
-            unsafe {
-                renderThreadActive = 1;
-                oracle::ref_renderThreadActive = 1;
-            }
-        }
         let (org, yaw) = o[i % o.len()];
         let eye = [org[0], org[1], org[2] + 26.0];
         r.frame(&format!("r_speeds {speeds} view {i}"), |re| unsafe {
@@ -122,16 +109,10 @@ fn smp_speeds_brush_models() {
             re.RenderScene.unwrap()(&fd);
         });
     }
-    unsafe {
-        renderThreadActive = 0;
-        oracle::ref_renderThreadActive = 0;
-    }
     cvar_set("r_speeds", "0");
-    // registration syncs with the "thread"; then a shutdown stops it
     r.register_shader("textures/base_wall/metalfloor_wall_9b");
     r.shutdown(true);
-    unsafe { oracle::test_smp = 0 };
-    eprintln!("smp: {} log lines equal", r.lines.get());
+    eprintln!("speeds: {} log lines equal", r.lines.get());
 }
 
 /// GL_CheckErrors after an upload, for each error code, and RE_BeginFrame's
@@ -168,7 +149,7 @@ fn gl_errors() {
     eprintln!("gl errors: {} log lines equal", r.lines.get());
 }
 
-/// Screenshots with hardware gamma and overbright bits (gamma-corrected),
+/// Screenshots fullscreen with overbright bits (gamma-corrected),
 /// with every shotNNNN name taken, and a levelshot.
 #[test]
 fn screenshots_gamma() {
@@ -176,7 +157,6 @@ fn screenshots_gamma() {
     let Some(r) = Renderers::init(&[("r_overBrightBits", "1"), ("r_gamma", "1.3")], |g| {
         g.fullscreen = 1;
         g.colorBits = 32;
-        g.deviceSupportsGamma = 1;
     }) else {
         return;
     };
@@ -233,14 +213,14 @@ fn quad(c: [f32; 3], s: f32) -> [polyVert_t; 4] {
 }
 
 /// The scene's guards and limits: polys with no shader, past r_maxpolys
-/// and r_maxpolyverts, with no world loaded, on a Rage Pro; too many
+/// and r_maxpolyverts, with no world loaded; too many
 /// entities, a bad reType, too many dlights, dlights of no intensity;
 /// RenderScene with no world, with r_norefresh, an areamask change; and
 /// every call after the renderer has shut down.
 #[test]
 fn scene_limits() {
     let _g = lock();
-    let Some(r) = Renderers::init(&[("r_maxpolys", "6"), ("r_maxpolyverts", "20")], |g| g.hardwareType = GLHW_RAGEPRO as c_int) else {
+    let Some(r) = Renderers::init(&[("r_maxpolys", "6"), ("r_maxpolyverts", "20")], |_| {}) else {
         return;
     };
     let sh = r.register_shader("sprites/plasma1");

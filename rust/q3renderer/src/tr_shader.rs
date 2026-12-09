@@ -1474,13 +1474,6 @@ unsafe fn CollapseMultitexture() -> qboolean {
         return qfalse;
     }
 
-    // on voodoo2, don't combine different tmus
-    if glConfig.driverType == GLDRV_VOODOO {
-        if (*stages[0].bundle[0].image[0]).TMU == (*stages[1].bundle[0].image[0]).TMU {
-            return qfalse;
-        }
-    }
-
     abits = stages[0].stateBits as c_int;
     bbits = stages[1].stateBits as c_int;
 
@@ -1577,8 +1570,8 @@ unsafe fn CollapseMultitexture() -> qboolean {
 /// to be rendered with bad shaders. To fix this, need to go through all render commands and fix
 /// sortedIndex.
 unsafe fn FixRenderCommandList(newShader: c_int) {
-    // &backEndData[tr.smpFrame]->commands, as the C computes it
-    let cmdList = (backEndData[tr.smpFrame as usize] as *mut u8)
+    // &backEndData[0]->commands, as the C computes it
+    let cmdList = (backEndData[0] as *mut u8)
         .wrapping_add(std::mem::offset_of!(backEndData_t, commands))
         as *mut renderCommandList_t;
 
@@ -1934,10 +1927,7 @@ unsafe fn FinishShader() -> *mut shader_t {
     //
     // if we are in r_vertexLight mode, never use a lightmap texture
     //
-    if stage > 1
-        && (((*r_vertexLight).integer != 0 && (*r_uiFullScreen).integer == 0)
-            || glConfig.hardwareType == GLHW_PERMEDIA2)
-    {
+    if stage > 1 && (*r_vertexLight).integer != 0 && (*r_uiFullScreen).integer == 0 {
         VertexLightingCollapse();
         stage = 1;
         hasLightmapStage = qfalse;
@@ -2195,12 +2185,6 @@ pub unsafe extern "C" fn R_FindShader(
         sh = (*sh).next;
     }
 
-    // make sure the render thread is stopped, because we are probably
-    // going to have to upload an image
-    if (*r_smp).integer != 0 {
-        R_SyncRenderThread();
-    }
-
     // clear the global shader
     memzero(addr_of_mut!(shader));
     memzero(addr_of_mut!(stages));
@@ -2287,12 +2271,6 @@ pub unsafe extern "C" fn RE_RegisterShaderFromImage(
             return (*sh).index;
         }
         sh = (*sh).next;
-    }
-
-    // make sure the render thread is stopped, because we are probably
-    // going to have to upload an image
-    if (*r_smp).integer != 0 {
-        R_SyncRenderThread();
     }
 
     // clear the global shader

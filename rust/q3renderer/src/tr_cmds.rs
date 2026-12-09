@@ -1,7 +1,8 @@
 //! tr_cmds.c: the front end's render command queue (R_GetCommandBuffer and
 //! the commands it fills: set color, stretch pic, draw surfs, draw buffer,
-//! swap buffers), issuing it to the back end (directly, or to the render
-//! thread with r_smp), and the r_speeds performance counters.
+//! swap buffers), issuing it to the back end, and the r_speeds
+//! performance counters. There is no render thread (r_smp is registered
+//! for configs that set it, and does nothing).
 //!
 //! As patched in this tree (upstream-patches/renderer/04): every command
 //! is padded to pointer alignment, and RB_ExecuteRenderCommands skips the
@@ -12,9 +13,6 @@ use crate::shared::*;
 
 #[no_mangle]
 pub static mut renderCommandList: *mut renderCommandList_t = null_mut();
-
-#[no_mangle]
-pub static mut renderThreadActive: qboolean = qfalse;
 
 /*
 =====================
@@ -95,88 +93,25 @@ pub unsafe extern "C" fn R_PerformanceCounters() {
 
 /*
 ====================
-R_InitCommandBuffers
-====================
-*/
-#[no_mangle]
-pub unsafe extern "C" fn R_InitCommandBuffers() {
-    glConfig.smpActive = qfalse;
-    if (*r_smp).integer != 0 {
-        ri_printf!(PRINT_ALL, "Trying SMP acceleration...\n");
-        if GLimp_SpawnRenderThread(Some(RB_RenderThread)) != 0 {
-            ri_printf!(PRINT_ALL, "...succeeded.\n");
-            glConfig.smpActive = qtrue;
-        } else {
-            ri_printf!(PRINT_ALL, "...failed.\n");
-        }
-    }
-}
-
-/*
-====================
-R_ShutdownCommandBuffers
-====================
-*/
-#[no_mangle]
-pub unsafe extern "C" fn R_ShutdownCommandBuffers() {
-    // kill the rendering thread
-    if glConfig.smpActive != 0 {
-        GLimp_WakeRenderer(null_mut());
-        glConfig.smpActive = qfalse;
-    }
-}
-
-/*
-====================
 R_IssueRenderCommands
 ====================
 */
 #[no_mangle]
-pub static mut c_blockedOnRender: c_int = 0;
-#[no_mangle]
-pub static mut c_blockedOnMain: c_int = 0;
-
-#[no_mangle]
 pub unsafe extern "C" fn R_IssueRenderCommands(runPerformanceCounters: qboolean) {
-    let cmdList: *mut renderCommandList_t = addr_of_mut!((*backEndData[tr.smpFrame as usize]).commands);
+    let cmdList: *mut renderCommandList_t = addr_of_mut!((*backEndData[0]).commands);
     // add an end-of-list command
     ((*cmdList).cmds.as_mut_ptr().add((*cmdList).used as usize) as *mut c_int).write_unaligned(RC_END_OF_LIST as c_int);
 
     // clear it out, in case this is a sync and not a buffer flip
     (*cmdList).used = 0;
 
-    if glConfig.smpActive != 0 {
-        // if the render thread is not idle, wait for it
-        if std::ptr::read_volatile(addr_of!(renderThreadActive)) != 0 {
-            c_blockedOnRender = c_blockedOnRender.wrapping_add(1);
-            if (*r_showSmp).integer != 0 {
-                ri_printf!(PRINT_ALL, "R");
-            }
-        } else {
-            c_blockedOnMain = c_blockedOnMain.wrapping_add(1);
-            if (*r_showSmp).integer != 0 {
-                ri_printf!(PRINT_ALL, ".");
-            }
-        }
-
-        // sleep until the renderer has completed
-        GLimp_FrontEndSleep();
-    }
-
-    // at this point, the back end thread is idle, so it is ok
-    // to look at it's performance counters
     if runPerformanceCounters != 0 {
         R_PerformanceCounters();
     }
 
     // actually start the commands going
     if (*r_skipBackEnd).integer == 0 {
-        // let it start on the new batch
-        if glConfig.smpActive == 0 {
-            RB_ExecuteRenderCommands((*cmdList).cmds.as_ptr() as *const c_void);
-        } else {
-            GLimp_WakeRenderer(cmdList as *mut c_void);
-        }
+        RB_ExecuteRenderCommands((*cmdList).cmds.as_ptr() as *const c_void);
     }
 }
 
@@ -184,10 +119,7 @@ pub unsafe extern "C" fn R_IssueRenderCommands(runPerformanceCounters: qboolean)
 ====================
 R_SyncRenderThread
 
-Issue any pending commands and wait for them to complete.
-After exiting, the render thread will have completed its work
-and will remain idle and the main thread is free to issue
-OpenGL calls until R_IssueRenderCommands is called.
+Issue any pending commands (there is no render thread to wait for).
 ====================
 */
 #[no_mangle]
@@ -196,11 +128,6 @@ pub unsafe extern "C" fn R_SyncRenderThread() {
         return;
     }
     R_IssueRenderCommands(qfalse);
-
-    if glConfig.smpActive == 0 {
-        return;
-    }
-    GLimp_FrontEndSleep();
 }
 
 // R_GetCommandBuffer pads relative to cmds, RB_ExecuteRenderCommands to an
@@ -216,13 +143,12 @@ const _: () = assert!(
 ============
 R_GetCommandBuffer
 
-make sure there is enough command space, waiting on the
-render thread if needed.
+make sure there is enough command space.
 ============
 */
 #[no_mangle]
 pub unsafe extern "C" fn R_GetCommandBuffer(mut bytes: c_int) -> *mut c_void {
-    let cmdList: *mut renderCommandList_t = addr_of_mut!((*backEndData[tr.smpFrame as usize]).commands);
+    let cmdList: *mut renderCommandList_t = addr_of_mut!((*backEndData[0]).commands);
     // Keep every command aligned for its pointers; RB_ExecuteRenderCommands
     // skips the same padding. This relies on cmds itself being aligned.
     bytes = PAD(bytes as usize, size_of::<*mut c_void>()) as c_int;
@@ -456,8 +382,6 @@ pub unsafe extern "C" fn RE_EndFrame(frontEndMsec: *mut c_int, backEndMsec: *mut
 
     R_IssueRenderCommands(qtrue);
 
-    // use the other buffers next frame, because another CPU
-    // may still be rendering into the current ones
     R_ToggleSmpFrame();
 
     if !frontEndMsec.is_null() {

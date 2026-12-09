@@ -187,7 +187,7 @@ pub unsafe extern "C" fn RB_SurfacePolychain(p: *mut srfPoly_t) {
 
 #[no_mangle]
 pub unsafe extern "C" fn RB_SurfaceTriangles(srf: *mut srfTriangles_t) {
-    let dlightBits = (*srf).dlightBits[backEnd.smpFrame as usize];
+    let dlightBits = (*srf).dlightBits[0];
     tess.dlightBits |= dlightBits;
 
     RB_CHECKOVERFLOW!((*srf).numVerts, (*srf).numIndexes);
@@ -656,7 +656,7 @@ pub unsafe extern "C" fn RB_SurfaceMesh(surface: *mut md3Surface_t) {
 pub unsafe extern "C" fn RB_SurfaceFace(surf: *mut srfSurfaceFace_t) {
     RB_CHECKOVERFLOW!((*surf).numPoints, (*surf).numIndices);
 
-    let dlightBits = (*surf).dlightBits[backEnd.smpFrame as usize];
+    let dlightBits = (*surf).dlightBits[0];
     tess.dlightBits |= dlightBits;
 
     let indices = (surf as *mut c_char).offset((*surf).ofsIndices as isize) as *const c_uint;
@@ -733,7 +733,7 @@ pub unsafe extern "C" fn RB_SurfaceGrid(cv: *mut srfGridMesh_t) {
     let mut widthTable = [0 as c_int; MAX_GRID_SIZE as usize];
     let mut heightTable = [0 as c_int; MAX_GRID_SIZE as usize];
 
-    let dlightBits = (*cv).dlightBits[backEnd.smpFrame as usize];
+    let dlightBits = (*cv).dlightBits[0];
     tess.dlightBits |= dlightBits;
 
     // determine the allowable discrepance
@@ -921,13 +921,6 @@ pub unsafe extern "C" fn RB_SurfaceBad(_surfType: *mut surfaceType_t) {
 pub unsafe extern "C" fn RB_SurfaceFlare(_surf: *mut srfFlare_t) {}
 
 #[no_mangle]
-pub unsafe extern "C" fn RB_SurfaceDisplayList(surf: *mut srfDisplayList_t) {
-    // all apropriate state must be set in RB_BeginSurface
-    // this isn't implemented yet...
-    qgl!(qglCallList((*surf).listNum as GLuint));
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn RB_SurfaceSkip(_surf: *mut c_void) {}
 
 type SurfFn = Option<unsafe extern "C" fn(*mut c_void)>;
@@ -951,5 +944,7 @@ pub static mut rb_surfaceTable: [SurfFn; SF_NUM_SURFACE_TYPES as usize] = [
     surf_fn!(RB_SurfaceAnim, *mut md4Surface_t),         // SF_MD4,
     surf_fn!(RB_SurfaceFlare, *mut srfFlare_t),          // SF_FLARE,
     surf_fn!(RB_SurfaceEntity, *mut surfaceType_t),      // SF_ENTITY
-    surf_fn!(RB_SurfaceDisplayList, *mut srfDisplayList_t), // SF_DISPLAY_LIST
+    // SF_DISPLAY_LIST: no loader makes one (RB_SurfaceDisplayList's
+    // glCallList was never reached in id's C either)
+    surf_fn!(RB_SurfaceBad, *mut surfaceType_t),
 ];

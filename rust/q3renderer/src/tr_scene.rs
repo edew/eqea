@@ -28,17 +28,11 @@ pub static mut r_firstScenePoly: c_int = 0;
 #[no_mangle]
 pub static mut r_numpolyverts: c_int = 0;
 
+/// Start the next frame's commands and scenes. (With no render thread
+/// there is one set of buffers: tr.smpFrame stays 0.)
 #[no_mangle]
 pub unsafe extern "C" fn R_ToggleSmpFrame() {
-    if (*r_smp).integer != 0 {
-        // use the other buffers next frame, because another CPU
-        // may still be rendering into the current ones
-        tr.smpFrame ^= 1;
-    } else {
-        tr.smpFrame = 0;
-    }
-
-    (*backEndData[tr.smpFrame as usize]).commands.used = 0;
+    (*backEndData[0]).commands.used = 0;
 
     r_firstSceneDrawSurf = 0;
 
@@ -108,7 +102,7 @@ pub unsafe extern "C" fn RE_AddPolyToScene(hShader: qhandle_t, numVerts: c_int, 
             return;
         }
 
-        let bed = backEndData[tr.smpFrame as usize];
+        let bed = backEndData[0];
         let poly = (*bed).polys.offset(r_numpolys as isize);
         (*poly).surfaceType = SF_POLY;
         (*poly).hShader = hShader;
@@ -121,12 +115,6 @@ pub unsafe extern "C" fn RE_AddPolyToScene(hShader: qhandle_t, numVerts: c_int, 
             numVerts as usize * size_of::<polyVert_t>(),
         );
 
-        if glConfig.hardwareType == GLHW_RAGEPRO {
-            (*(*poly).verts).modulate[0] = 255;
-            (*(*poly).verts).modulate[1] = 255;
-            (*(*poly).verts).modulate[2] = 255;
-            (*(*poly).verts).modulate[3] = 255;
-        }
         // done.
         r_numpolys += 1;
         r_numpolyverts += numVerts;
@@ -187,7 +175,7 @@ pub unsafe extern "C" fn RE_AddRefEntityToScene(ent: *const refEntity_t) {
         ri_error!(ERR_DROP, "RE_AddRefEntityToScene: bad reType %i", (*ent).reType as c_int);
     }
 
-    let e = addr_of_mut!((*backEndData[tr.smpFrame as usize]).entities[r_numentities as usize]);
+    let e = addr_of_mut!((*backEndData[0]).entities[r_numentities as usize]);
     (*e).e = *ent;
     (*e).lightingCalculated = qfalse;
 
@@ -212,11 +200,7 @@ pub unsafe extern "C" fn RE_AddDynamicLightToScene(
     if intensity <= 0.0 {
         return;
     }
-    // these cards don't have the correct blend mode
-    if glConfig.hardwareType == GLHW_RIVA128 || glConfig.hardwareType == GLHW_PERMEDIA2 {
-        return;
-    }
-    let dl = addr_of_mut!((*backEndData[tr.smpFrame as usize]).dlights[r_numdlights as usize]);
+    let dl = addr_of_mut!((*backEndData[0]).dlights[r_numdlights as usize]);
     r_numdlights += 1;
     VectorCopy(org, &mut (*dl).origin);
     (*dl).radius = intensity;
@@ -302,7 +286,7 @@ pub unsafe extern "C" fn RE_RenderScene(fd: *const refdef_t) {
 
     tr.refdef.floatTime = tr.refdef.time as f32 * 0.001f32;
 
-    let bed = backEndData[tr.smpFrame as usize];
+    let bed = backEndData[0];
     tr.refdef.numDrawSurfs = r_firstSceneDrawSurf;
     tr.refdef.drawSurfs = (*bed).drawSurfs.as_mut_ptr();
 
@@ -317,7 +301,7 @@ pub unsafe extern "C" fn RE_RenderScene(fd: *const refdef_t) {
 
     // turn off dynamic lighting globally by clearing all the
     // dlights if it needs to be disabled or if vertex lighting is enabled
-    if (*r_dynamiclight).integer == 0 || (*r_vertexLight).integer == 1 || glConfig.hardwareType == GLHW_PERMEDIA2 {
+    if (*r_dynamiclight).integer == 0 || (*r_vertexLight).integer == 1 {
         tr.refdef.num_dlights = 0;
     }
 

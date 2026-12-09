@@ -995,19 +995,13 @@ pub unsafe extern "C" fn RB_SwapBuffers(data: *const c_void) -> *const c_void {
 ====================
 RB_ExecuteRenderCommands
 
-This function will be called synchronously if running without
-smp extensions, or asynchronously by another thread.
+Called synchronously: there is no render thread (backEnd.smpFrame stays
+0).
 ====================
 */
 #[no_mangle]
 pub unsafe extern "C" fn RB_ExecuteRenderCommands(mut data: *const c_void) {
     let t1 = ri!(Milliseconds());
-
-    if (*r_smp).integer == 0 || data == (*backEndData[0]).commands.cmds.as_ptr() as *const c_void {
-        backEnd.smpFrame = 0;
-    } else {
-        backEnd.smpFrame = 1;
-    }
 
     loop {
         // see R_GetCommandBuffer
@@ -1020,8 +1014,7 @@ pub unsafe extern "C" fn RB_ExecuteRenderCommands(mut data: *const c_void) {
             RC_SWAP_BUFFERS => data = RB_SwapBuffers(data),
             RC_SCREENSHOT => data = RB_TakeScreenshotCmd(data),
             _ => {
-                // RC_END_OF_LIST and anything else:
-                // stop rendering on this thread
+                // RC_END_OF_LIST and anything else: done
                 let t2 = ri!(Milliseconds());
                 backEnd.pc.msec = t2.wrapping_sub(t1);
                 return;
@@ -1030,26 +1023,3 @@ pub unsafe extern "C" fn RB_ExecuteRenderCommands(mut data: *const c_void) {
     }
 }
 
-/*
-================
-RB_RenderThread
-================
-*/
-#[no_mangle]
-pub unsafe extern "C" fn RB_RenderThread() {
-    // wait for either a rendering command or a quit command
-    loop {
-        // sleep until we have work to do
-        let data = GLimp_RendererSleep() as *const c_void;
-
-        if data.is_null() {
-            return; // all done, renderer is shutting down
-        }
-
-        std::ptr::write_volatile(addr_of_mut!(renderThreadActive), qtrue);
-
-        RB_ExecuteRenderCommands(data);
-
-        std::ptr::write_volatile(addr_of_mut!(renderThreadActive), qfalse);
-    }
-}

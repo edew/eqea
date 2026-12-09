@@ -442,9 +442,7 @@ fn maps_shadows_planar_misc() {
         ],
         |g| {
             g.textureEnvAdd = 0;
-            g.deviceSupportsGamma = 0;
             g.textureCompression = 1;
-            g.hardwareType = 2;
         },
     );
 }
@@ -928,9 +926,9 @@ fn configurations() {
         ("no CVA", vec![("r_ignoreFastPath", "0")], |g| g.compiledVertexArrays = 0),
         ("no env add", vec![], |g| g.textureEnvAdd = 0),
         ("ext off", vec![("r_ext_multitexture", "0"), ("r_ext_compiled_vertex_array", "0"), ("r_ext_texture_env_add", "0")], |_| {}),
-        ("permedia2", vec![("r_lightmap", "1")], |g| g.hardwareType = GLHW_PERMEDIA2 as i32),
-        ("ragepro", vec![], |g| g.hardwareType = GLHW_RAGEPRO as i32),
-        ("overbright", vec![("r_overBrightBits", "2"), ("r_mapOverBrightBits", "3")], |g| g.deviceSupportsGamma = 1),
+        // what Permedia2 forced: vertex lighting, here with r_lightmap
+        ("vertex light, lightmap", vec![("r_vertexLight", "1"), ("r_lightmap", "1")], |_| {}),
+        ("overbright", vec![("r_overBrightBits", "2"), ("r_mapOverBrightBits", "3")], |g| g.fullscreen = 1),
         ("no stencil", vec![("cg_shadows", "2"), ("r_measureOverdraw", "1")], |g| g.stencilBits = 0),
         ("stencil shadows", vec![("cg_shadows", "2"), ("r_stencilbits", "8")], |g| g.stencilBits = 8),
         ("picmip", vec![("r_picmip", "2"), ("r_colorbits", "16"), ("r_texturebits", "16")], |_| {}),
