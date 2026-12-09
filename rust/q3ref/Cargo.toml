@@ -7,5 +7,11 @@ license.workspace = true
 publish = false
 build = "build.rs"
 
+# No tests of its own (the crates that use it test against it); a lib test
+# binary would link shim_rust.c without the port it calls into.
+[lib]
+test = false
+doctest = false
+
 [build-dependencies]
 cc = "1"
