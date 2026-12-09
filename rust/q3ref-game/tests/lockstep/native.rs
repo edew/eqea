@@ -37,8 +37,10 @@ pub fn demangle(name: &str) -> String {
         // LLVM's suffix on promoted local symbols
         let name = name.split(".llvm.").next().unwrap();
         let b = name.as_bytes();
+        // the leftmost length that ends exactly at the end; a digit before
+        // it can be the previous identifier's (`7ai_dmq315botai_waypoints`)
         for i in 2..b.len() {
-            if !b[i].is_ascii_digit() || b[i - 1].is_ascii_digit() {
+            if !b[i].is_ascii_digit() || b[i] == b'0' {
                 continue;
             }
             let mut j = i;
