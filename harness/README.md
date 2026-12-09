@@ -5,9 +5,9 @@ Linux binaries. Nothing here is game data: the scripts expect the 1.32c
 binaries in `build/reference/game/` and the Steam paks (see `common.sh`).
 Every run uses a fresh `fs_homepath` under `build/harness-out/`.
 
-Builds: `ref` (1.32c, client in Steam Linux Runtime sniper) and any CMake
-build of this tree in `build/<name>/`, normally `x64-vk` and `x64-vk-asan`
-(`-DQ3_SANITIZE=ON`). Our builds run on a basepath that holds only the paks,
+Builds: `ref` (1.32c, client in Steam Linux Runtime sniper) and any build of
+this tree in `build/<name>/` (`cargo xtask dist <name>` in `rust/`), normally
+`x64-vk` and `x64-vk-asan` (`--asan`). Our builds run on a basepath that holds only the paks,
 so every build runs the shipped 1.32 QVMs, and always render with the Vulkan
 backend: the harness turns Khronos validation on (lavapipe under Xvfb) and
 fails on any validation error. Timedemos run with validation off.
@@ -22,7 +22,7 @@ differential tests' C reference is built from `upstream/code` plus
 | Script | What it checks |
 | --- | --- |
 | `avidemo.sh BUILD RUN [FPS]` | Plays `four.dm_68` with `cl_avidemo 10`: 630 TGA frames at fixed 100 ms game-time steps. |
-| `compare.sh REFRUN RUN [DB]` | Per-frame PSNR (ImageMagick's `compare -metric PSNR` formula, in `tgacmp.c`) against the reference capture; every frame must be >= `threshold`. |
+| `compare.sh REFRUN RUN [DB]` | Per-frame PSNR (ImageMagick's `compare -metric PSNR` formula, in `tgacmp.rs`) against the reference capture; every frame must be >= `threshold`. |
 | `timedemo.sh BUILD RUN` | `timedemo 1`: must report 1260 frames. With `Q3H_DISPLAY=host`, timing on the GPU with `vblank_mode=0`. |
 | `maps.sh BUILD RUN [REFRUN]` | `+map` for each of the 36 shipped maps; the client must enter the game, and the warning/error lines must equal the reference's. |
 | `net.sh SERVER CLIENT RUN` | SERVER's `q3ded` with `sv_pure 1` on q3dm17 with a bot; CLIENT joins with `+connect localhost` and must enter the game. |

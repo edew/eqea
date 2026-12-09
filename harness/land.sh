@@ -11,7 +11,7 @@
 #     If the main checkout has uncommitted edits to files the branch
 #     changes, git refuses and nothing is landed.
 #
-# Shared files (rust/Cargo.toml members, rust/Cargo.lock, CMakeLists.txt)
+# Shared files (rust/Cargo.toml members, rust/Cargo.lock)
 # change only through a landing or by the integrating session.
 #
 # usage: harness/land.sh NAME [--no-test]

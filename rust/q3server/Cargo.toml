@@ -7,7 +7,7 @@ license.workspace = true
 publish = false
 
 [lib]
-crate-type = ["staticlib", "rlib"]
+crate-type = ["rlib"]
 path = "src/lib.rs"
 # main() is defined here (unix_main.c's), so no test harness
 test = false

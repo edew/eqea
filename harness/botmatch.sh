@@ -4,7 +4,7 @@
 # a client of the same build stays connected the whole time. Both must run
 # without an AddressSanitizer or UndefinedBehaviorSanitizer report.
 # usage: botmatch.sh BUILD RUNNAME [MINUTES] [MAP] [GAMETYPE]
-# Use the x64-vk-asan build (cmake -DQ3_SANITIZE=ON); the client runs on Xvfb.
+# Use the x64-vk-asan build (cargo xtask dist x64-vk-asan --asan); the client runs on Xvfb.
 # Under Q3H_GAME=missionpack it is a team match instead: GAMETYPE ctf
 # (default) or 1fctf on MAP (default mpteam1), capturelimit 8, two bots on
 # red with the client (which joins with "team red") and three on blue; the
@@ -116,8 +116,21 @@ nosan() { # FILE WHAT
 echo "bot match $B on $MAP${GT:+ (g_gametype $GT)}, $MIN minutes ($RUN):"
 check "$SL" 'harnessclient^7 entered the game' "server: client entered the game"
 check "$CL" 'harnessclient^7 entered the game' "client: entered the game"
+# A team match tied at the timelimit goes to sudden death (id's
+# CheckExitRules: ScoreIsTied() waits for the next capture), which logs
+# nothing and can outlast the harness's timeout: that counts as the end
+# when games.log's clock passed the timelimit, and the timeout's kill
+# (exit 124) is then expected.
+GL=$O/server/$Q3H_GAME/games.log
+last=$(grep -aoE '^ *[0-9]+:[0-9]+' "$GL" 2>/dev/null | tail -1 | tr -d ' ')
+secs=0
+case ${last:-} in *:*) secs=$((10#${last%%:*} * 60 + 10#${last##*:})) ;; esac
+sudden=0
 if grep -aqE "$ENDS" "$SL" 2>/dev/null; then
 	echo "  ok   server: match ran to the end ($(grep -aoE -m1 "$ENDS" "$SL"))"
+elif [ -n "$TEAM" ] && [ "${last:-}" ] && [ "$secs" -ge $((MIN * 60)) ]; then
+	echo "  ok   server: tied at the timelimit, sudden death until $last (id's rule)"
+	sudden=1
 else
 	echo "  FAIL server: match did not reach $ENDS"
 	ok=0
@@ -125,7 +138,9 @@ fi
 # the userinfo the server logs carries the team: t\1 is red
 [ -z "$TEAM" ] || check "$SL" 'ClientUserinfoChanged: [0-9]* n\\harnessclient\\t\\1\\' "server: client joined the red team"
 check "$SL" 'Kill: ' "server: bots fragged"
-[ "$src" = 0 ] && echo "  ok   server quit cleanly (exit 0)" || { echo "  FAIL server exit $src"; ok=0; }
+if [ "$src" = 0 ]; then echo "  ok   server quit cleanly (exit 0)"
+elif [ "$sudden" = 1 ] && [ "$src" = 124 ]; then echo "  ok   server stopped by the timeout in sudden death (exit 124)"
+else echo "  FAIL server exit $src"; ok=0; fi
 grep -aq 'harnessclient' "$SL" && ! grep -aq 'harnessclient.*\(timed out\|dropped\)' "$SL" &&
 	echo "  ok   client never dropped" || { echo "  FAIL client dropped"; ok=0; }
 # Q3H_NATIVE: each named module loaded as a dll and never as a QVM

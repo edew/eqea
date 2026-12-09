@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs a heavy job (cargo/ninja build, tests, mutant runs, gates, game runs)
+# Runs a heavy job (cargo build or xtask dist, tests, mutant runs, gates, game runs)
 # in one of two lanes, so quick jobs never queue behind long ones:
 #
 #   Q3H_LANE=quick (default): 3 slots, for cargo check/build, differential

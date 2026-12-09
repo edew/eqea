@@ -30,7 +30,7 @@ fields) so the C and the Rust can be compared.
   engine and every game module), the `variadic!` macro, `c_ftoi`/`c_dtoi`
   and the libc declarations (`q3shared::libc`). New subsystems get their
   own crate (`rust/q3botlib`, `rust/q3game`, ...) depending on `q3shared`.
-  Don't edit another port's crate or `CMakeLists.txt` unless your task
+  Don't edit another port's crate or the workspace's `Cargo.toml` unless your task
   says so; the integrating session wires crates into the build.
 - **Exports.** A function the remaining C calls is
   `#[no_mangle] pub unsafe extern "C" fn Name(..)` with the C's exact
@@ -90,8 +90,8 @@ no test harness) and the six game modules (the cdylibs of `q3game`,
 A module crate that still has C compiles it in its
 `build.rs` with `cc`; `--asan` passes `-fsanitize=address,undefined` to
 that C through `CFLAGS_x86_64_unknown_linux_gnu`. Run the dist through
-`harness/heavy.sh` like any build. `CMakeLists.txt` still builds the same
-tree, until every module is all Rust.
+`harness/heavy.sh` like any build. (CMake built the tree until every
+module was all Rust; it is gone.)
 
 ## Checks
 
@@ -116,7 +116,7 @@ Each port is checked before it is committed:
 
 ## Resources: the machine is the user's desktop
 
-- Run **every** heavy job (cargo build/test/clippy, ninja, game runs,
+- Run **every** heavy job (cargo build/test/clippy, `cargo xtask dist`, game runs,
   mutant runs) through the main tree's script by absolute path,
   `/home/ed/projects/Quake-III-Arena/harness/heavy.sh` (a git worktree's
   own copy may be stale). It has two lanes, so quick jobs never queue

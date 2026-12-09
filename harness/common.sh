@@ -3,7 +3,8 @@
 # A "build" names a client/server pair:
 #   ref    id's 1.32c Linux binaries in build/reference/game (client runs in
 #          Steam Linux Runtime sniper, which supplies 32-bit X11/GL)
-#   NAME   a CMake build of this source in build/NAME (x64-vk, x64-vk-asan...)
+#   NAME   a build of this source in build/NAME (cargo xtask dist NAME: x64-vk,
+#          x64-vk-asan...)
 # Every run gets a fresh fs_homepath under build/harness-out, so nothing is
 # written to the Steam install or ~/.q3a.
 
@@ -172,7 +173,7 @@ q3h_client() {
 		Q3H_CMD=("$Q3H_SNIPER" -- "$Q3H_BASE/quake3.x86")
 		;;
 	*)
-		# any CMake build directory under build/
+		# any build directory under build/ (cargo xtask dist)
 		q3h_basepath
 		q3h_native_basepath "$1"
 		Q3H_CMD=("$Q3H_ROOT/build/$1/quake3")
@@ -213,7 +214,7 @@ q3h_server() {
 		Q3H_CMD=("$Q3H_BASE/q3ded")
 		;;
 	*)
-		# any CMake build directory under build/
+		# any build directory under build/ (cargo xtask dist)
 		q3h_basepath
 		q3h_native_basepath "$1"
 		Q3H_CMD=("$Q3H_ROOT/build/$1/q3ded")
@@ -274,8 +275,8 @@ q3h_fresh_home() {
 
 q3h_tgacmp() {
 	local bin=$Q3H_OUT/tgacmp
-	if [ ! -x "$bin" ] || [ "$Q3H_ROOT/harness/tgacmp.c" -nt "$bin" ]; then
-		cc -O2 -Wall -o "$bin" "$Q3H_ROOT/harness/tgacmp.c" -lm
+	if [ ! -x "$bin" ] || [ "$Q3H_ROOT/harness/tgacmp.rs" -nt "$bin" ]; then
+		rustc -O --edition 2021 -o "$bin" "$Q3H_ROOT/harness/tgacmp.rs"
 	fi
 	"$bin" "$@"
 }

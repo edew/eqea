@@ -492,13 +492,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "q3modshared"
-version = "0.1.0"
-dependencies = [
- "q3shared",
-]
-
-[[package]]
 name = "q3null"
 version = "0.1.0"
 dependencies = [

@@ -24,29 +24,27 @@ Each port is checked against the original C in two ways:
 
 | Path | What it is |
 | --- | --- |
-| `code/` | The C still in the engine: client, server, renderer front end, botlib, jpeg-6, the Unix and SDL3 platform code, and the game, cgame and ui modules (built natively; the harness runs the shipped QVMs). |
-| `rust/` | Cargo workspace: `qcommon` (the ports), `q3vk` (the Vulkan backend), `q3client` and `q3server` (the executables quake3 and q3ded, and the static libraries the CMake build links them from), the game module crates, `xtask` (`cargo xtask dist`), and `q3ref` (the original C, built only for the tests). |
+| `code/` | id's headers that the Rust still reads (bindgen, the layout tests); no C is left. |
+| `rust/` | Cargo workspace: `qcommon` (the ports), `q3vk` (the Vulkan backend), `q3client` and `q3server` (the executables quake3 and q3ded), the game module crates, `xtask` (`cargo xtask dist`), and `q3ref` (the original C, built only for the tests). |
 | `upstream/` | Git submodule: id's repository at `dbe4ddb` (its last commit). This is the C the ports replace, plus everything this fork removed (the tools, other platforms, the x86 JIT). Never edit it. |
 | `upstream-patches/` | The changes this fork made to the oracle's files before porting them: 64-bit fixes, the `files.c` download fix (CVE-2006-2082) and the `intptr_t` VM. `q3ref` applies them to the upstream copies. |
 | `harness/` | Scripts that compare a build with id's 1.32c binaries. See `harness/README.md`. |
-| `cmake/fetch-sdl3.sh` | Fetches the SDL3 source when the system has no SDL3. |
 
 ## Building
 
 You need:
 
-- **Toolchain:** GCC and Rust (stable, with cargo). CMake 3.20 and Ninja
-  only for the CMake build or `--sdl-bundled`.
+- **Toolchain:** GCC and Rust (stable, with cargo). CMake only for
+  `--sdl-bundled`.
 - **Headers and libraries:** the Vulkan loader and headers, the OpenGL
   headers (for the GL types only), and libclang (bindgen uses it).
 - **Tools:** `glslc` (compiles q3vk's shaders) and GNU `patch` (for the
   tests).
-- **SDL3:** optional. Without a system SDL3, build with `--sdl-bundled`
-  (or let CMake build the source the `sdl3` crate fetches).
+- **SDL3:** optional. Without a system SDL3, build with `--sdl-bundled`.
 
 On Debian or Ubuntu:
 
-    sudo apt install cmake ninja-build gcc libvulkan-dev libgl-dev \
+    sudo apt install gcc libvulkan-dev libgl-dev \
         libclang-dev glslc patch libsdl3-dev
 
 Clone with the submodule, then build with cargo:
@@ -87,17 +85,6 @@ e.g. `-- -j 6`):
 - `--sdl-bundled`: build SDL3 from source (the version the `sdl3-sys`
   crate pins; needs CMake) and link it statically, instead of the system's
   libSDL3.
-
-The CMake build still works the same way, until every game module is all
-Rust:
-
-    cmake -S . -B build/x64-vk -G Ninja
-    ninja -C build/x64-vk
-
-(`-DQ3_SANITIZE=ON` for the sanitizers, `-DCMAKE_BUILD_TYPE=Debug` for the
-debug build, `-DQ3_SDL_BUNDLED=ON` for SDL3 from source.) It builds the
-game modules that are not all Rust yet from `code/` directly, where cargo
-builds each module's crate, which compiles its remaining C with `cc`.
 
 ## Running
 
