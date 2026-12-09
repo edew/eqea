@@ -25,7 +25,7 @@ Each port is checked against the original C in two ways:
 | Path | What it is |
 | --- | --- |
 | `code/` | The C still in the engine: client, server, renderer front end, botlib, jpeg-6, the Unix and SDL3 platform code, and the game, cgame and ui modules (built natively; the harness runs the shipped QVMs). |
-| `rust/` | Cargo workspace: `qcommon` (the ports), `q3vk` (the Vulkan backend), `q3client` and `q3server` (the static libraries linked into each executable), and `q3ref` (the original C, built only for the tests). |
+| `rust/` | Cargo workspace: `qcommon` (the ports), `q3vk` (the Vulkan backend), `q3client` and `q3server` (the executables quake3 and q3ded, and the static libraries the CMake build links them from), the game module crates, `xtask` (`cargo xtask dist`), and `q3ref` (the original C, built only for the tests). |
 | `upstream/` | Git submodule: id's repository at `dbe4ddb` (its last commit). This is the C the ports replace, plus everything this fork removed (the tools, other platforms, the x86 JIT). Never edit it. |
 | `upstream-patches/` | The changes this fork made to the oracle's files before porting them: 64-bit fixes, the `files.c` download fix (CVE-2006-2082) and the `intptr_t` VM. `q3ref` applies them to the upstream copies. |
 | `harness/` | Scripts that compare a build with id's 1.32c binaries. See `harness/README.md`. |
@@ -35,42 +35,69 @@ Each port is checked against the original C in two ways:
 
 You need:
 
-- **Toolchain:** CMake 3.20, Ninja, GCC, and Rust (stable, with cargo).
+- **Toolchain:** GCC and Rust (stable, with cargo). CMake 3.20 and Ninja
+  only for the CMake build or `--sdl-bundled`.
 - **Headers and libraries:** the Vulkan loader and headers, the OpenGL
   headers (for the GL types only), and libclang (bindgen uses it).
 - **Tools:** `glslc` (compiles q3vk's shaders) and GNU `patch` (for the
   tests).
-- **SDL3:** optional. Without a system SDL3, CMake builds the source the
-  `sdl3` crate fetches.
+- **SDL3:** optional. Without a system SDL3, build with `--sdl-bundled`
+  (or let CMake build the source the `sdl3` crate fetches).
 
 On Debian or Ubuntu:
 
     sudo apt install cmake ninja-build gcc libvulkan-dev libgl-dev \
         libclang-dev glslc patch libsdl3-dev
 
-Clone with the submodule, then build:
+Clone with the submodule, then build with cargo:
 
     git clone --recurse-submodules <this repository>
-    cmake -S . -B build/x64-vk -G Ninja
-    ninja -C build/x64-vk
+    cd rust
+    cargo build --release
+    cargo xtask dist x64-vk
 
 In an existing clone, run `git submodule update --init` first.
 
-The build produces:
+`cargo build --release` builds every crate (the executables are the bins
+of `q3client` and `q3server`, the game modules the cdylibs of `q3game`,
+`q3cgame`, `q3ui` and their `-mp` twins). `cargo xtask dist DIR` (the
+alias is in `rust/.cargo/config.toml`, the task in `rust/xtask`) builds the
+eight that ship and lays them out in `build/DIR` (a DIR with a `/` is a
+path), as `harness/` expects:
 
 - `build/x64-vk/quake3`, the client.
 - `build/x64-vk/q3ded`, the dedicated server.
 - Native game modules in `build/x64-vk/baseq3` and
-  `build/x64-vk/missionpack`.
+  `build/x64-vk/missionpack` (`qagamex86_64.so`, `cgamex86_64.so`,
+  `uix86_64.so`).
 
-For a build with AddressSanitizer and UndefinedBehaviorSanitizer:
+Options of `cargo xtask dist` (anything after `--` goes to `cargo build`,
+e.g. `-- -j 6`):
 
-    cmake -S . -B build/x64-vk-asan -G Ninja -DQ3_SANITIZE=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo
-    ninja -C build/x64-vk-asan
+- `--asan`: AddressSanitizer for the Rust (stable rustc's unstable
+  `-Zsanitizer=address`, through `RUSTC_BOOTSTRAP=1`, with debug
+  assertions and overflow checks) and AddressSanitizer plus
+  UndefinedBehaviorSanitizer for the C the modules still compile, all
+  linked against GCC's sanitizer runtimes:
 
-A Debug build also builds the Rust in debug, which turns on the Khronos
-validation layer by default. In any build, `+set r_vkValidation 1` turns it
-on.
+      cargo xtask dist x64-vk-asan --asan
+
+- `--debug`: the dev profile, which also turns on the Khronos validation
+  layer by default. In any build, `+set r_vkValidation 1` turns it on.
+- `--sdl-bundled`: build SDL3 from source (the version the `sdl3-sys`
+  crate pins; needs CMake) and link it statically, instead of the system's
+  libSDL3.
+
+The CMake build still works the same way, until every game module is all
+Rust:
+
+    cmake -S . -B build/x64-vk -G Ninja
+    ninja -C build/x64-vk
+
+(`-DQ3_SANITIZE=ON` for the sanitizers, `-DCMAKE_BUILD_TYPE=Debug` for the
+debug build, `-DQ3_SDL_BUNDLED=ON` for SDL3 from source.) It builds the
+game modules that are not all Rust yet from `code/` directly, where cargo
+builds each module's crate, which compiles its remaining C with `cc`.
 
 ## Running
 

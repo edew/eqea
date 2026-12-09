@@ -7,8 +7,16 @@ license.workspace = true
 publish = false
 
 [lib]
-crate-type = ["staticlib"]
+crate-type = ["staticlib", "rlib"]
 path = "src/lib.rs"
+
+[[bin]]
+name = "quake3"
+path = "src/main.rs"
+
+[features]
+# SDL3 from source, linked statically (q3sdl's sdl-bundled)
+sdl-bundled = ["q3sdl/sdl-bundled"]
 
 [dependencies]
 q3vk = { path = "../q3vk" }

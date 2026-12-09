@@ -1,0 +1,9 @@
+[package]
+name = "xtask"
+version = "0.1.0"
+description = "Build tasks: `cargo xtask dist DIR` builds the game and lays it out in build/DIR as the CMake build did"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]

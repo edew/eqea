@@ -9,6 +9,11 @@ publish = false
 [lib]
 path = "src/lib.rs"
 
+[features]
+# SDL3 built from source (the version sdl3-sys pins) and linked statically,
+# instead of the system's libSDL3 (CMakeLists.txt's Q3_SDL_BUNDLED)
+sdl-bundled = ["sdl3-sys/build-from-source-static"]
+
 [dependencies]
 q3shared = { path = "../q3shared" }
 q3vk = { path = "../q3vk" }

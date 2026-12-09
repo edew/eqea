@@ -7,8 +7,12 @@ license.workspace = true
 publish = false
 
 [lib]
-crate-type = ["staticlib"]
+crate-type = ["staticlib", "rlib"]
 path = "src/lib.rs"
+
+[[bin]]
+name = "q3ded"
+path = "src/main.rs"
 
 [dependencies]
 q3shared = { path = "../q3shared" }
