@@ -1518,7 +1518,7 @@ unsafe fn close_handles() {
     }
 }
 
-unsafe fn scenario_run(c: bool, rec: &mut Rec, s: &Scn, mapname: &str, sc: &mut Scratch) {
+unsafe fn scenario_run(c: bool, rec: &mut Rec, s: &Scn, mapname: &str, sc: &mut Scratch, b: ([f32; 3], [f32; 3])) {
     sc.reset();
     // the arguments G_ARGC/G_ARGV read are the last command tokenized,
     // which is shared (qcommon): none, for both sides
@@ -1545,7 +1545,6 @@ unsafe fn scenario_run(c: bool, rec: &mut Rec, s: &Scn, mapname: &str, sc: &mut 
     qcommon::common::com_frameTime = sup_msec;
     // ("say" is registered only on a dedicated server)
     register_commands(c);
-    let b = world_bounds();
     let name = cs(mapname);
     let mut errored = false;
     let failed = rec.step("spawn", || unsafe {
@@ -1925,7 +1924,12 @@ fn scenario(s: &Scn) {
             (*gent(i)).s.number = i as c_int;
         }
     }
-    both("scenario", |c, rec| unsafe { scenario_run(c, rec, s, &mapname, &mut sc) });
+    // the world's bounds before either side runs: a side's map change
+    // (SV_SpawnServer clears the collision map first) that fails leaves no
+    // map for the other side to read them from (Com_Error outside a test
+    // frame aborted the run; Q3SV_SEED=810012152670519 scenario_shipped)
+    let b = world_bounds();
+    both("scenario", |c, rec| unsafe { scenario_run(c, rec, s, &mapname, &mut sc, b) });
     unsafe { SHARED_RANGES.clear() };
 }
 
@@ -2030,6 +2034,10 @@ fn scripted(map: Option<MapSpec>, shipped: u8) -> Scn {
 #[test]
 fn scenario_generated() {
     let _g = setup();
+    scenario_generated_cases();
+}
+
+fn scenario_generated_cases() {
     let mut runner = prop_runner(1);
     runner
         .run(&map_spec(), |m| {
@@ -2045,6 +2053,38 @@ fn scenario_generated() {
         })
         .unwrap_or_else(|e| failed(e));
     print_cover("scenario_generated");
+}
+
+/// Base seeds (Q3SV_SEED) that failed once, rerun as their test ran them:
+/// the cases before the failing one matter (what one leaves behind is the
+/// next one's start), so the whole run is pinned, not its minimal case.
+const FAILED_SEEDS: &[(&str, u64)] = &[
+    // the port's shutdown in the C side's record of an ERR_FATAL (first:
+    // they need the port's master address unresolved, as at setup)
+    ("scenario_generated", 1790712769113759208),
+    ("scenario_generated", 751658328964468),
+    ("scenario_generated", 1344626348567222),
+    ("scenario_generated", 2290398605041608),
+    // the world's bounds read after the C side's failed map change had
+    // cleared the collision map (an abort: Com_Error outside a test frame)
+    ("scenario_shipped", 810012152670519),
+    ("scenario_generated", 2385453300648466),
+    ("scenario_generated", 2828630262350057),
+    // the C side's latched sv_maxclients left for the port's Cvar_Get
+    ("scenario_shipped", 175588771228283),
+];
+
+#[test]
+fn scenario_seeds() {
+    let _g = setup();
+    for &(test, seed) in FAILED_SEEDS {
+        SEED.with(|s| s.set(Some((seed, 0))));
+        match test {
+            "scenario_generated" => scenario_generated_cases(),
+            "scenario_shipped" => scenario_shipped_cases(),
+            _ => unreachable!("{test}"),
+        }
+    }
 }
 
 /// Cases that failed once, pinned (proptest keeps no failure file here).
@@ -2082,6 +2122,10 @@ fn scenario_regressions() {
 #[test]
 fn scenario_shipped() {
     let _g = setup();
+    scenario_shipped_cases();
+}
+
+fn scenario_shipped_cases() {
     if unsafe { !HAVE_PAK0 } {
         q3testkit::paks::missing("pak0.pk3 (the shipped maps)");
         return;

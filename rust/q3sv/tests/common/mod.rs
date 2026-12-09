@@ -433,6 +433,17 @@ pub fn save_shared() -> Shared {
     }
 }
 
+/// Sets a cvar's latched value (none: no latch).
+unsafe fn set_latched(v: *mut cvar_t, l: Option<&CStr>) {
+    if !(*v).latchedString.is_null() {
+        qcommon::common::Z_Free((*v).latchedString as *mut c_void);
+        (*v).latchedString = std::ptr::null_mut();
+    }
+    if let Some(l) = l {
+        (*v).latchedString = qcommon::common::CopyString(l.as_ptr());
+    }
+}
+
 pub fn restore_shared(s: &Shared) {
     unsafe {
         std::ptr::copy_nonoverlapping(s.gents.as_ptr(), gents_ptr(), gents_len());
@@ -447,6 +458,7 @@ pub fn restore_shared(s: &Shared) {
             let name = CStr::from_ptr((*v).name);
             if !s.cvars.iter().any(|c| c.name.as_c_str() == name) {
                 qcommon::cvar::Cvar_Set2((*v).name, (*v).resetString, 1);
+                set_latched(v, None);
                 (*v).flags = 0;
                 (*v).modified = 1;
                 (*v).modificationCount = 1;
@@ -458,9 +470,11 @@ pub fn restore_shared(s: &Shared) {
             if v.is_null() {
                 continue;
             }
-            if let Some(l) = &c.latched {
-                (*v).latchedString = qcommon::common::CopyString(l.as_ptr());
-            }
+            // the latched value as saved: Cvar_Set2 (as id's) returns before
+            // it drops a latched value when the string is unchanged, so a
+            // value one side latched (sv_maxclients) would reach the other
+            // side's next Cvar_Get
+            set_latched(v, c.latched.as_deref());
             // (a Cvar_Get/Cvar_Register on an existing cvar takes its
             // default as the reset string)
             if let Some(r) = &c.reset {
@@ -574,9 +588,14 @@ impl Rec {
     }
 }
 
-/// Up to the end of Com_Error's banner: after it, Com_Error calls the
-/// port's SV_Shutdown whichever side failed (qcommon is shared), so what
-/// follows is not the failing side's.
+/// Up to where Com_Error starts calling into "the server": the end of its
+/// banner (ERR_DROP), or its CL_Shutdown (ERR_FATAL, which has no banner:
+/// CL_Shutdown, SV_Shutdown, then Sys_Error). Com_Error calls the port's
+/// SV_Shutdown whichever side failed (qcommon is shared), so what follows
+/// is not the failing side's: on the C side it was the port's shutdown,
+/// with the port's own state (its master server address, resolved or not,
+/// which made a C-side ERR_FATAL send no heartbeat packets where the port's
+/// sent them).
 pub fn cut_at_error(s: &str) -> String {
     if let Some(i) = s.find("ERROR: ") {
         if let Some(j) = s[i..].find("********************\n") {
@@ -584,7 +603,7 @@ pub fn cut_at_error(s: &str) -> String {
         }
     }
     if let Some(i) = s.find("[Sys_Error ") {
-        return s[..i].to_string();
+        return s[..s[..i].rfind("[CL_Shutdown]\n").unwrap_or(i)].to_string();
     }
     s.to_string()
 }
