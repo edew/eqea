@@ -35,9 +35,12 @@
 //!   `strcpy` the message) into the 256-byte match string without a bound,
 //!   as `BotLoadReplyChat` does the bot names of a key into its 256-byte
 //!   name buffer; the port cuts them at 255 characters.
-//! - `StringReplaceWords` grows the string in place without knowing its
-//!   buffer's size, as the C does (the callers' buffers are not all
-//!   MAX_MESSAGE_SIZE); not guarded.
+//! - `StringReplaceWords` grows the string in place without a bound, past
+//!   the end of its buffer when the replacements add up. Every buffer it
+//!   gets is MAX_MESSAGE_SIZE (the chat code's, and the game's console
+//!   message through BotReplaceSynonyms; the engine cuts a QVM's further at
+//!   its data segment), so the port stops replacing where the result would
+//!   no longer fit in MAX_MESSAGE_SIZE with its terminator.
 //! - `InitConsoleMessageHeap` with "max_messages" below 1 writes outside the
 //!   heap; the port allocates one message then.
 //! - `BotNumInitialChats` dereferences a NULL chat when no chat file is
@@ -456,6 +459,10 @@ pub(crate) unsafe fn StringReplaceWords(string: *mut c_char, synonym: *mut c_cha
             str2 = StringContainsWord(str2.add(1), replacement, qfalse);
         }
         if str2.is_null() {
+            // not past the MAX_MESSAGE_SIZE buffer (see the module doc)
+            if strlen(string) - strlen(synonym) + strlen(replacement) >= MSG_SIZE {
+                break;
+            }
             memmove(
                 str_.add(strlen(replacement)) as *mut c_void,
                 str_.add(strlen(synonym)) as *const c_void,
@@ -2409,4 +2416,28 @@ pub(crate) unsafe fn BotShutdownChatAI() {
         BotFreeReplyChat(replychats);
     }
     replychats = null_mut();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A replacement that would take the string past MAX_MESSAGE_SIZE is not
+    /// made (the C writes past the buffer); the ones before it are.
+    #[test]
+    fn replace_words_stops_at_the_message_size() {
+        let mut buf = [0x55 as c_char; 2 * MSG_SIZE];
+        let words = "a ".repeat(100);
+        for (d, s) in buf.iter_mut().zip(words.bytes().chain([0])) {
+            *d = s as c_char;
+        }
+        let mut syn = b"a\0".map(|b| b as c_char);
+        let mut rep = b"abcd\0".map(|b| b as c_char);
+        unsafe { StringReplaceWords(buf.as_mut_ptr(), syn.as_mut_ptr(), rep.as_mut_ptr()) };
+        let len = unsafe { strlen(buf.as_ptr()) };
+        assert!(len < MSG_SIZE, "{len}");
+        // 100 words of 2 bytes, each 3 longer once replaced: 18 fit
+        assert_eq!(len, 200 + 3 * 18);
+        assert!(buf[MSG_SIZE..].iter().all(|&b| b == 0x55));
+    }
 }

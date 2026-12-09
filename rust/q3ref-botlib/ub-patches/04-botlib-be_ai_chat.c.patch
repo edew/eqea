@@ -1,0 +1,12 @@
+--- a/code/botlib/be_ai_chat.c	2026-12-09 17:29:26.003088482 +0000
++++ b/code/botlib/be_ai_chat.c	2026-12-09 17:29:26.014494054 +0000
+@@ -561,6 +561,9 @@
+ 		} //end while
+ 		if (!str2)
+ 		{
++			// ub-patch (q3botlib's bound): the string is in a
++			// MAX_MESSAGE_SIZE buffer; stop where it would no longer fit
++			if (strlen(string) - strlen(synonym) + strlen(replacement) >= MAX_MESSAGE_SIZE) break;
+ 			memmove(str + strlen(replacement), str+strlen(synonym), strlen(str+strlen(synonym))+1);
+ 			//append the synonum replacement
+ 			Com_Memcpy(str, replacement, strlen(replacement));
