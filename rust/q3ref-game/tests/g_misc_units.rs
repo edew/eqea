@@ -698,6 +698,10 @@ macro_rules! suite {
                             }
                             IpOp::Filter(a, ban) => {
                                 p.step(&mut state, &what, |m| unsafe {
+                                    // the C's m[4] was read uninitialised for a short
+                                    // address (ub-patches/15): leave garbage where its
+                                    // frame will be, so that shows every time
+                                    dirty_stack();
                                     (*cvar(m, "g_filterBan")).integer = *ban;
                                     let filter: unsafe extern "C" fn(*mut c_char) -> c_int = m.func("G_FilterPacket");
                                     let mut s = CString::new(a.clone()).unwrap().into_bytes_with_nul();
@@ -889,3 +893,11 @@ macro_rules! suite {
 
 suite!(baseq3, false, q3game);
 suite!(missionpack, true, q3game_mp);
+
+/// Fills the stack below the caller with non-zero bytes, so a C local read
+/// before it is written sees them rather than a lucky zero.
+#[inline(never)]
+fn dirty_stack() {
+    let junk = [0xa5u8; 16384];
+    std::hint::black_box(&junk);
+}
