@@ -1,12 +1,14 @@
 //! q3sdl: quake3's window, input and sound through SDL3, and the qgl
-//! function table the renderer calls, ported from C:
+//! function table the renderer calls. id's code had X11, GLX and OSS here
+//! (linux_glimp.c, linux_joystick.c, linux_snd.c); this fork wrote an SDL3
+//! layer in C and ported it the next day, and only the Rust is left:
 //!
-//! - [`sdl_glimp`]: code/sdl/sdl_glimp.c (the window, its Vulkan surface,
-//!   the q3vk device; GLimp_*)
-//! - [`sdl_input`]: code/sdl/sdl_input.c (keyboard, mouse, joystick;
-//!   IN_*, Sys_SendKeyEvents)
-//! - [`sdl_snd`]: code/sdl/sdl_snd.c (the sound ring through an SDL audio
-//!   stream; SNDDMA_*)
+//! - [`sdl_glimp`]: sdl_glimp.c (the window, its Vulkan surface, the q3vk
+//!   device; GLimp_*)
+//! - [`sdl_input`]: sdl_input.c (keyboard, mouse, joystick; IN_*,
+//!   Sys_SendKeyEvents)
+//! - [`sdl_snd`]: sdl_snd.c (the sound ring through an SDL audio stream;
+//!   SNDDMA_*)
 //! - [`linux_qgl`]: the qgl* pointers (code/unix/linux_qgl.c's role, cut
 //!   to the 69 GL functions rust/q3vk implements; QGL_Init binds them to
 //!   q3vk's entry points) and the r_logFile call log

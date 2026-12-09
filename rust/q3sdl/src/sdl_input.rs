@@ -203,9 +203,6 @@ pub unsafe extern "C" fn IN_Frame() {
     }
 }
 
-#[no_mangle]
-pub extern "C" fn IN_Activate() {}
-
 pub unsafe fn IN_KeyEvent(e: *const SDL_KeyboardEvent) {
     let key = IN_TranslateKey((*e).key);
 
@@ -348,8 +345,3 @@ pub unsafe extern "C" fn Sys_SendKeyEvents() {
     }
     IN_SendMouseMotion();
 }
-
-/// The joystick is read through events in Sys_SendKeyEvents; these keep the
-/// linux_local.h interface.
-#[no_mangle]
-pub extern "C" fn IN_JoyMove() {}

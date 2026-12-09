@@ -70,7 +70,6 @@ extern "C" {
 
     // q_shared.c (q3shared)
     pub fn Q_stricmp(s1: *const c_char, s2: *const c_char) -> c_int;
-    pub fn Q_stricmpn(s1: *const c_char, s2: *const c_char, n: c_int) -> c_int;
     pub fn Q_strncpyz(dest: *mut c_char, src: *const c_char, destsize: c_int);
     pub fn Q_strlwr(s1: *mut c_char) -> *mut c_char;
     pub fn Com_sprintf(dest: *mut c_char, size: c_int, fmt: *const c_char, ...);

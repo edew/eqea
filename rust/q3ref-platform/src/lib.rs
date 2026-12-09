@@ -1,7 +1,7 @@
 //! The original C platform layer, built from upstream/code with this
 //! branch's patches (upstream-patches/platform), every exported name
-//! prefixed `ref_` (`refnull_` for code/null), for the q3platform, q3null
-//! and q3sdl comparison tests. Not linked into the game.
+//! prefixed `ref_` (`refnull_` for code/null), for the q3platform and
+//! q3null comparison tests. Not linked into the game.
 //!
 //! Also the engine both sides of a test call (src/shim.c, unrenamed): the
 //! console output, cvars, the zone, files.c's path building, all logged to
@@ -16,8 +16,6 @@
 use std::ffi::{c_char, c_int, c_uint, c_ulong, c_void};
 
 pub use q3shared;
-#[cfg(feature = "sdl")]
-pub use q3vk;
 
 /// `netadr_t`
 #[repr(C)]
@@ -251,7 +249,15 @@ pub fn take_output() -> String {
     }
 }
 
-#[cfg(feature = "sdl")]
-mod sdl;
-#[cfg(feature = "sdl")]
-pub use sdl::*;
+#[cfg(feature = "sdl-engine")]
+extern "C" {
+    // ---- shim_sdl.c: the renderer, client and sound globals q3sdl uses ----
+    /// Sets ri (Printf, Error, Cvar_Get, Cvar_Set) and the r_* cvars.
+    pub fn plt_sdl_init();
+    pub fn plt_sizeof_glconfig_t() -> c_int;
+    pub fn plt_sizeof_glstate_t() -> c_int;
+    pub fn plt_sizeof_refimport_t() -> c_int;
+    pub fn plt_sizeof_clientStatic_t() -> c_int;
+    pub fn plt_offsetof_keyCatchers() -> c_int;
+    pub fn plt_sizeof_dma_t() -> c_int;
+}

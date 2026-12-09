@@ -186,40 +186,10 @@ unsafe fn GLW_LoadOpenGL(name: *const c_char) -> c_int {
     qtrue
 }
 
-/// Q_stristr: case-insensitive strstr, as linux_glimp.c had
-pub unsafe fn Q_stristr(mut s: *const c_char, mut find: *const c_char) -> *const c_char {
-    let mut c: c_char;
-    let mut sc: c_char;
-    let len: usize;
-
-    c = *find;
-    find = find.add(1);
-    if c != 0 {
-        if c >= b'a' as c_char && c <= b'z' as c_char {
-            c -= (b'a' - b'A') as c_char;
-        }
-        len = libc::strlen(find);
-        loop {
-            loop {
-                sc = *s;
-                s = s.add(1);
-                if sc == 0 {
-                    return null();
-                }
-                if sc >= b'a' as c_char && sc <= b'z' as c_char {
-                    sc -= (b'a' - b'A') as c_char;
-                }
-                if sc == c {
-                    break;
-                }
-            }
-            if Q_stricmpn(s, find, len as c_int) == 0 {
-                break;
-            }
-        }
-        s = s.sub(1);
-    }
-    s
+/// Whether `name` is in the extension string, ignoring ASCII case (what
+/// linux_glimp.c's Q_stristr checked)
+fn has_ext(ext: &[u8], name: &str) -> bool {
+    ext.windows(name.len()).any(|w| w.eq_ignore_ascii_case(name.as_bytes()))
 }
 
 unsafe fn GLW_GetProcAddress(name: *const c_char) -> *const c_void {
@@ -228,7 +198,7 @@ unsafe fn GLW_GetProcAddress(name: *const c_char) -> *const c_void {
 
 /// GLW_InitExtensions: the extensions linux_glimp.c used, chosen the same way.
 pub unsafe fn GLW_InitExtensions() {
-    let ext = addr_of_mut!(glConfig.extensions_string) as *const c_char;
+    let ext = std::ffi::CStr::from_ptr(addr_of!(glConfig.extensions_string) as *const c_char).to_bytes();
 
     if (*r_allowExtensions).integer == 0 {
         (ri.Printf.unwrap())(PRINT_ALL, c"*** IGNORING OPENGL EXTENSIONS ***\n".as_ptr());
@@ -239,7 +209,7 @@ pub unsafe fn GLW_InitExtensions() {
 
     // GL_S3_s3tc
     glConfig.textureCompression = TC_NONE;
-    if !Q_stristr(ext, c"GL_S3_s3tc".as_ptr()).is_null() {
+    if has_ext(ext, "GL_S3_s3tc") {
         if (*r_ext_compressed_textures).value != 0.0 {
             glConfig.textureCompression = TC_S3TC;
             (ri.Printf.unwrap())(PRINT_ALL, c"...using GL_S3_s3tc\n".as_ptr());
@@ -252,7 +222,7 @@ pub unsafe fn GLW_InitExtensions() {
 
     // GL_EXT_texture_env_add
     glConfig.textureEnvAddAvailable = qfalse as _;
-    if !Q_stristr(ext, c"EXT_texture_env_add".as_ptr()).is_null() {
+    if has_ext(ext, "EXT_texture_env_add") {
         if (*r_ext_texture_env_add).integer != 0 {
             glConfig.textureEnvAddAvailable = qtrue as _;
             (ri.Printf.unwrap())(PRINT_ALL, c"...using GL_EXT_texture_env_add\n".as_ptr());
@@ -267,7 +237,7 @@ pub unsafe fn GLW_InitExtensions() {
     qglMultiTexCoord2fARB = None;
     qglActiveTextureARB = None;
     qglClientActiveTextureARB = None;
-    if !Q_stristr(ext, c"GL_ARB_multitexture".as_ptr()).is_null() {
+    if has_ext(ext, "GL_ARB_multitexture") {
         if (*r_ext_multitexture).value != 0.0 {
             qglMultiTexCoord2fARB = std::mem::transmute(GLW_GetProcAddress(c"glMultiTexCoord2fARB".as_ptr()));
             qglActiveTextureARB = std::mem::transmute(GLW_GetProcAddress(c"glActiveTextureARB".as_ptr()));
@@ -291,7 +261,7 @@ pub unsafe fn GLW_InitExtensions() {
     }
 
     // GL_EXT_compiled_vertex_array
-    if !Q_stristr(ext, c"GL_EXT_compiled_vertex_array".as_ptr()).is_null() {
+    if has_ext(ext, "GL_EXT_compiled_vertex_array") {
         if (*r_ext_compiled_vertex_array).value != 0.0 {
             (ri.Printf.unwrap())(PRINT_ALL, c"...using GL_EXT_compiled_vertex_array\n".as_ptr());
             qglLockArraysEXT = std::mem::transmute(GLW_GetProcAddress(c"glLockArraysEXT".as_ptr()));

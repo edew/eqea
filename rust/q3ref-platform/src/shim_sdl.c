@@ -1,7 +1,6 @@
-/* The renderer, client and sound globals the SDL layer and linux_qgl.c use
-   (tr_init.c, cl_main.c, snd_dma.c), for the test binaries: one copy,
-   unrenamed, shared by the C reference and the Rust port. ri prints to the
-   shim's output buffer. Built with the sdl feature only.
+/* The renderer, client and sound globals q3sdl uses (tr_init.c,
+   cl_main.c, snd_dma.c), for its test binary. ri prints to the shim's
+   output buffer. Built with the sdl-engine feature only.
 
    Part of the GPL Quake III Arena source port, GPLv2 or later. */
 #include <stdarg.h>

@@ -22,7 +22,7 @@ libc = "0.2"
 
 [dev-dependencies]
 q3platform = { path = "../q3platform" }
-q3ref-platform = { path = "../q3ref-platform", features = ["sdl"] }
+q3ref-platform = { path = "../q3ref-platform", features = ["sdl-engine"] }
 proptest = "1"
 
 [build-dependencies]

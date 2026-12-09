@@ -584,7 +584,6 @@ dependencies = [
  "cc",
  "q3headers",
  "q3shared",
- "q3vk",
 ]
 
 [[package]]
