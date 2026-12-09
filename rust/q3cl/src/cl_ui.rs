@@ -40,7 +40,7 @@
 use std::ffi::{c_char, c_int, c_long, c_void};
 use std::mem::{size_of, size_of_val};
 
-use crate::cl_cgame::{ceil_as_gcc, floor_as_gcc, pc_source_file_and_line, FloatAsInt};
+use crate::cl_cgame::{ceil_as_gcc, floor_as_gcc, pc_source_file_and_line, CL_GetGlconfig, FloatAsInt};
 use crate::cl_cin::{CIN_DrawCinematic, CIN_PlayCinematic, CIN_RunCinematic, CIN_SetExtents, CIN_StopCinematic};
 use crate::cl_keys::{
     Key_ClearStates, Key_GetBinding, Key_GetOverstrikeMode, Key_IsDown, Key_KeynumToString, Key_SetBinding,
@@ -541,15 +541,6 @@ pub unsafe fn LAN_GetServerStatus(
     maxLen: c_int,
 ) -> c_int {
     CL_ServerStatus(serverAddress as _, serverStatus as _, maxLen as _) as c_int
-}
-
-/*
-====================
-CL_GetGlConfig
-====================
-*/
-pub unsafe fn CL_GetGlconfig(config: *mut glconfig_t) {
-    *config = cls.glconfig;
 }
 
 /*

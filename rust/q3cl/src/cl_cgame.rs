@@ -96,8 +96,7 @@ pub unsafe fn CL_GetGameState(gs: *mut gameState_t) {
 CL_GetGlconfig
 ====================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_GetGlconfig(glconfig: *mut glconfig_t) {
+pub unsafe fn CL_GetGlconfig(glconfig: *mut glconfig_t) {
     *glconfig = cls.glconfig;
 }
 
@@ -324,8 +323,7 @@ CL_GetServerCommand
 Set up argc/argv for the given command
 ===================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_GetServerCommand(serverCommandNumber: c_int) -> c_int {
+pub unsafe fn CL_GetServerCommand(serverCommandNumber: c_int) -> c_int {
     let mut s: *mut c_char;
     let mut cmd: *mut c_char;
     let mut argc: c_int;
@@ -922,8 +920,7 @@ CL_InitCGame
 Should only be called by CL_StartHunkUsers
 ====================
 */
-#[no_mangle]
-pub unsafe extern "C" fn CL_InitCGame() {
+pub unsafe fn CL_InitCGame() {
     let info: *const c_char;
     let mapname: *const c_char;
     let t1: c_int;
