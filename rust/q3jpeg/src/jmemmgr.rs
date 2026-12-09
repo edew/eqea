@@ -490,7 +490,7 @@ pub unsafe extern "C" fn jinit_memory_mgr(cinfo: j_common_ptr) {
      * But a "constant too large" warning means you need to fix MAX_ALLOC_CHUNK.
      */
     test_mac = MAX_ALLOC_CHUNK as usize;
-    if test_mac as c_long != MAX_ALLOC_CHUNK || (MAX_ALLOC_CHUNK as usize % SIZEOF::<ALIGN_TYPE>()) != 0 {
+    if test_mac as c_long != MAX_ALLOC_CHUNK || !(MAX_ALLOC_CHUNK as usize).is_multiple_of(SIZEOF::<ALIGN_TYPE>()) {
         ERREXIT!(cinfo, JERR_BAD_ALLOC_CHUNK);
     }
 

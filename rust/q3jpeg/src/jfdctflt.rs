@@ -13,6 +13,9 @@
 
 use crate::jpeglib::*;
 
+// the C's literal, not std's FRAC_1_SQRT_2 (clippy's approx_constant): the
+// two are different doubles, and the C's is the one the DCT multiplies by
+#[allow(clippy::approx_constant)]
 const C0_707106781: FAST_FLOAT = 0.707106781_f64 as FAST_FLOAT;
 const C0_382683433: FAST_FLOAT = 0.382683433_f64 as FAST_FLOAT;
 const C0_541196100: FAST_FLOAT = 0.541196100_f64 as FAST_FLOAT;

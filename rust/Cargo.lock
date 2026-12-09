@@ -487,6 +487,7 @@ dependencies = [
  "proptest",
  "q3ref-jpeg",
  "q3testkit",
+ "q3types",
 ]
 
 [[package]]
@@ -633,10 +634,12 @@ version = "0.1.0"
 dependencies = [
  "miniz_oxide",
  "proptest",
+ "q3jpeg",
  "q3jpeg-dec",
  "q3ref-renderer",
  "q3shared",
  "q3testkit",
+ "q3types",
 ]
 
 [[package]]

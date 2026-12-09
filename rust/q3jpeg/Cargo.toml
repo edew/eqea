@@ -15,6 +15,7 @@ doctest = false
 
 [dependencies]
 libc = "0.2"
+q3types = { path = "../q3types" }
 
 [dev-dependencies]
 q3testkit = { path = "../q3testkit" }

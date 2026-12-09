@@ -44,7 +44,7 @@
     unused_parens
 )]
 
-use std::ffi::{c_char, c_int, c_long, c_void};
+use std::ffi::{c_int, c_long, c_void};
 
 pub mod jpeglib;
 
@@ -54,48 +54,17 @@ use jpeglib::*;
 // The renderer's imports (code/renderer/tr_public.h): jerror.c and
 // jmemnobs.c call ri.Error, ri.Printf, ri.Malloc and ri.Free.
 
-pub type ri_fn = Option<unsafe extern "C" fn()>;
-
-/// refimport_t, as tr_public.h lays it out (the members the library does
-/// not call are untyped pointers of the same size)
-#[repr(C)]
-pub struct refimport_t {
-    pub Printf: Option<unsafe extern "C" fn(printLevel: c_int, fmt: *const c_char, ...)>,
-    pub Error: Option<unsafe extern "C" fn(errorLevel: c_int, fmt: *const c_char, ...)>,
-    pub Milliseconds: ri_fn,
-    pub Hunk_Alloc: ri_fn,
-    pub Hunk_AllocateTempMemory: ri_fn,
-    pub Hunk_FreeTempMemory: ri_fn,
-    pub Malloc: Option<unsafe extern "C" fn(bytes: c_int) -> *mut c_void>,
-    pub Free: Option<unsafe extern "C" fn(buf: *mut c_void)>,
-    pub Cvar_Get: ri_fn,
-    pub Cvar_Set: ri_fn,
-    pub Cmd_AddCommand: ri_fn,
-    pub Cmd_RemoveCommand: ri_fn,
-    pub Cmd_Argc: ri_fn,
-    pub Cmd_Argv: ri_fn,
-    pub Cmd_ExecuteText: ri_fn,
-    pub CM_DrawDebugSurface: ri_fn,
-    pub FS_FileIsInPAK: ri_fn,
-    pub FS_ReadFile: ri_fn,
-    pub FS_FreeFile: ri_fn,
-    pub FS_ListFiles: ri_fn,
-    pub FS_FreeFileList: ri_fn,
-    pub FS_WriteFile: ri_fn,
-    pub FS_FileExists: ri_fn,
-    pub CIN_UploadCinematic: ri_fn,
-    pub CIN_PlayCinematic: ri_fn,
-    pub CIN_RunCinematic: ri_fn,
-}
+pub use q3types::refimport_t;
 
 extern "C" {
     /// tr_init.c's (the tests' support defines one)
     pub static mut ri: refimport_t;
 }
 
-/// q_shared.h's errorParm_t and printParm_t values the library uses
-pub const ERR_FATAL: c_int = 0;
-pub const PRINT_ALL: c_int = 0;
+/// q_shared.h's errorParm_t and printParm_t values the library uses, as
+/// the ints ri.Error and ri.Printf take
+pub const ERR_FATAL: c_int = q3types::ERR_FATAL as c_int;
+pub const PRINT_ALL: c_int = q3types::PRINT_ALL as c_int;
 
 // ---------------------------------------------------------------------------
 // jerror.h's macros. The error_exit and emit_message methods are called
@@ -207,7 +176,9 @@ pub fn c_ftoi(f: f32) -> c_int {
 /// (long)d as x86-64 does it
 #[inline(always)]
 pub fn c_dtol(d: f64) -> c_long {
-    if d.is_nan() || d >= 9.223_372_036_854_775_808e18 || d < -9.223_372_036_854_775_808e18 {
+    // 2^63, exactly
+    const LIMIT: f64 = (1u64 << 63) as f64;
+    if d.is_nan() || d >= LIMIT || d < -LIMIT {
         c_long::MIN
     } else {
         d as c_long
