@@ -34,8 +34,22 @@ const DEFAULT_CHARACTER: *mut c_char = cs!("bots/default_c.c");
 const BOTFILESBASEFOLDER: *mut c_char = cs!("botfiles");
 const MAX_CLIENTS: c_int = 64;
 
-pub(crate) static mut botcharacters: [*mut bot_character_t; MAX_CLIENTS as usize + 1] =
-    [null_mut(); MAX_CLIENTS as usize + 1];
+/// be_ai_char.c's globals: the subsystem's state, taken from
+/// [`CHARAI`] by its entry points and passed down as the last parameter.
+pub struct CharState {
+    pub botcharacters: [*mut bot_character_t; MAX_CLIENTS as usize + 1],
+}
+
+impl CharState {
+    pub const fn new() -> Self {
+        CharState {
+            botcharacters: [null_mut(); MAX_CLIENTS as usize + 1],
+        }
+    }
+}
+
+pub static CHARAI: q3shared::global::Global<CharState> = q3shared::global::Global::new(CharState::new());
+
 
 /// `&ch->c[i]` (the array runs past the struct, into its allocation)
 #[inline]
@@ -43,16 +57,16 @@ unsafe fn cc(ch: *mut bot_character_t, i: c_int) -> *mut bot_characteristic_t {
     (std::ptr::addr_of_mut!((*ch).c) as *mut bot_characteristic_t).offset(i as isize)
 }
 
-pub(crate) unsafe fn BotCharacterFromHandle(handle: c_int) -> *mut bot_character_t {
+pub(crate) unsafe fn BotCharacterFromHandle(handle: c_int, charai: &mut CharState) -> *mut bot_character_t {
     if handle <= 0 || handle > MAX_CLIENTS {
         bprint!(PRT_FATAL, "character handle %d out of range\n", handle);
         return null_mut();
     }
-    if botcharacters[handle as usize].is_null() {
+    if charai.botcharacters[handle as usize].is_null() {
         bprint!(PRT_FATAL, "invalid character %d\n", handle);
         return null_mut();
     }
-    botcharacters[handle as usize]
+    charai.botcharacters[handle as usize]
 }
 
 pub(crate) unsafe fn BotDumpCharacter(ch: *mut bot_character_t) {
@@ -80,25 +94,30 @@ pub(crate) unsafe fn BotFreeCharacterStrings(ch: *mut bot_character_t) {
     }
 }
 
-pub(crate) unsafe fn BotFreeCharacter2(handle: c_int) {
+pub(crate) unsafe fn BotFreeCharacter2(handle: c_int, charai: &mut CharState) {
     if handle <= 0 || handle > MAX_CLIENTS {
         bprint!(PRT_FATAL, "character handle %d out of range\n", handle);
         return;
     }
-    if botcharacters[handle as usize].is_null() {
+    if charai.botcharacters[handle as usize].is_null() {
         bprint!(PRT_FATAL, "invalid character %d\n", handle);
         return;
     }
-    BotFreeCharacterStrings(botcharacters[handle as usize]);
-    FreeMemory(botcharacters[handle as usize] as _);
-    botcharacters[handle as usize] = null_mut();
+    BotFreeCharacterStrings(charai.botcharacters[handle as usize]);
+    FreeMemory(charai.botcharacters[handle as usize] as _);
+    charai.botcharacters[handle as usize] = null_mut();
 }
 
-pub(crate) unsafe fn BotFreeCharacter(handle: c_int) {
+pub(crate) unsafe fn bot_free_character(handle: c_int, charai: &mut CharState) {
     if LibVarGetValue(cs!("bot_reloadcharacters")) == 0.0 {
         return;
     }
-    BotFreeCharacter2(handle);
+    BotFreeCharacter2(handle, charai);
+}
+
+/// `bot_free_character` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotFreeCharacter(handle: c_int)  {
+    bot_free_character(handle, unsafe { crate::be_ai_char::CHARAI.get() })
 }
 
 pub(crate) unsafe fn BotDefaultCharacteristics(ch: *mut bot_character_t, defaultch: *mut bot_character_t) {
@@ -227,9 +246,9 @@ pub(crate) unsafe fn BotLoadCharacterFromFile(charfile: *mut c_char, skill: c_in
     ch
 }
 
-pub(crate) unsafe fn BotFindCachedCharacter(charfile: *mut c_char, skill: f32) -> c_int {
+pub(crate) unsafe fn BotFindCachedCharacter(charfile: *mut c_char, skill: f32, charai: &mut CharState) -> c_int {
     for handle in 1..=MAX_CLIENTS {
-        let c = botcharacters[handle as usize];
+        let c = charai.botcharacters[handle as usize];
         if c.is_null() {
             continue;
         }
@@ -240,13 +259,13 @@ pub(crate) unsafe fn BotFindCachedCharacter(charfile: *mut c_char, skill: f32) -
     0
 }
 
-pub(crate) unsafe fn BotLoadCachedCharacter(charfile: *mut c_char, skill: f32, reload: c_int) -> c_int {
+pub(crate) unsafe fn BotLoadCachedCharacter(charfile: *mut c_char, skill: f32, reload: c_int, charai: &mut CharState) -> c_int {
     let mut cachedhandle;
 
     //find a free spot for a character
     let mut handle = 1;
     while handle <= MAX_CLIENTS {
-        if botcharacters[handle as usize].is_null() {
+        if charai.botcharacters[handle as usize].is_null() {
             break;
         }
         handle += 1;
@@ -256,7 +275,7 @@ pub(crate) unsafe fn BotLoadCachedCharacter(charfile: *mut c_char, skill: f32, r
     }
     //try to load a cached character with the given skill
     if reload == 0 {
-        cachedhandle = BotFindCachedCharacter(charfile, skill);
+        cachedhandle = BotFindCachedCharacter(charfile, skill, charai);
         if cachedhandle != 0 {
             bprint!(PRT_MESSAGE, "loaded cached skill %f from %s\n", skill as f64, charfile);
             return cachedhandle;
@@ -267,7 +286,7 @@ pub(crate) unsafe fn BotLoadCachedCharacter(charfile: *mut c_char, skill: f32, r
     //try to load the character with the given skill
     let mut ch = BotLoadCharacterFromFile(charfile, intskill);
     if !ch.is_null() {
-        botcharacters[handle as usize] = ch;
+        charai.botcharacters[handle as usize] = ch;
         //
         bprint!(PRT_MESSAGE, "loaded skill %d from %s\n", intskill, charfile);
         return handle;
@@ -277,7 +296,7 @@ pub(crate) unsafe fn BotLoadCachedCharacter(charfile: *mut c_char, skill: f32, r
     //
     if reload == 0 {
         //try to load a cached default character with the given skill
-        cachedhandle = BotFindCachedCharacter(DEFAULT_CHARACTER, skill);
+        cachedhandle = BotFindCachedCharacter(DEFAULT_CHARACTER, skill, charai);
         if cachedhandle != 0 {
             bprint!(PRT_MESSAGE, "loaded cached default skill %d from %s\n", intskill, charfile);
             return cachedhandle;
@@ -286,19 +305,19 @@ pub(crate) unsafe fn BotLoadCachedCharacter(charfile: *mut c_char, skill: f32, r
     //try to load the default character with the given skill
     ch = BotLoadCharacterFromFile(DEFAULT_CHARACTER, intskill);
     if !ch.is_null() {
-        botcharacters[handle as usize] = ch;
+        charai.botcharacters[handle as usize] = ch;
         bprint!(PRT_MESSAGE, "loaded default skill %d from %s\n", intskill, charfile);
         return handle;
     }
     //
     if reload == 0 {
         //try to load a cached character with any skill
-        cachedhandle = BotFindCachedCharacter(charfile, -1.0);
+        cachedhandle = BotFindCachedCharacter(charfile, -1.0, charai);
         if cachedhandle != 0 {
             bprint!(
                 PRT_MESSAGE,
                 "loaded cached skill %f from %s\n",
-                (*botcharacters[cachedhandle as usize]).skill as f64,
+                (*charai.botcharacters[cachedhandle as usize]).skill as f64,
                 charfile
             );
             return cachedhandle;
@@ -307,19 +326,19 @@ pub(crate) unsafe fn BotLoadCachedCharacter(charfile: *mut c_char, skill: f32, r
     //try to load a character with any skill
     ch = BotLoadCharacterFromFile(charfile, -1);
     if !ch.is_null() {
-        botcharacters[handle as usize] = ch;
+        charai.botcharacters[handle as usize] = ch;
         bprint!(PRT_MESSAGE, "loaded skill %f from %s\n", (*ch).skill as f64, charfile);
         return handle;
     }
     //
     if reload == 0 {
         //try to load a cached character with any skill
-        cachedhandle = BotFindCachedCharacter(DEFAULT_CHARACTER, -1.0);
+        cachedhandle = BotFindCachedCharacter(DEFAULT_CHARACTER, -1.0, charai);
         if cachedhandle != 0 {
             bprint!(
                 PRT_MESSAGE,
                 "loaded cached default skill %f from %s\n",
-                (*botcharacters[cachedhandle as usize]).skill as f64,
+                (*charai.botcharacters[cachedhandle as usize]).skill as f64,
                 charfile
             );
             return cachedhandle;
@@ -328,7 +347,7 @@ pub(crate) unsafe fn BotLoadCachedCharacter(charfile: *mut c_char, skill: f32, r
     //try to load a character with any skill
     ch = BotLoadCharacterFromFile(DEFAULT_CHARACTER, -1);
     if !ch.is_null() {
-        botcharacters[handle as usize] = ch;
+        charai.botcharacters[handle as usize] = ch;
         bprint!(PRT_MESSAGE, "loaded default skill %f from %s\n", (*ch).skill as f64, charfile);
         return handle;
     }
@@ -338,27 +357,27 @@ pub(crate) unsafe fn BotLoadCachedCharacter(charfile: *mut c_char, skill: f32, r
     0
 }
 
-pub(crate) unsafe fn BotLoadCharacterSkill(charfile: *mut c_char, skill: f32) -> c_int {
-    let defaultch = BotLoadCachedCharacter(DEFAULT_CHARACTER, skill, qfalse);
-    let ch = BotLoadCachedCharacter(charfile, skill, c_ftoi(LibVarGetValue(cs!("bot_reloadcharacters"))));
+pub(crate) unsafe fn BotLoadCharacterSkill(charfile: *mut c_char, skill: f32, charai: &mut CharState) -> c_int {
+    let defaultch = BotLoadCachedCharacter(DEFAULT_CHARACTER, skill, qfalse, charai);
+    let ch = BotLoadCachedCharacter(charfile, skill, c_ftoi(LibVarGetValue(cs!("bot_reloadcharacters"))), charai);
 
     if defaultch != 0 && ch != 0 {
-        BotDefaultCharacteristics(botcharacters[ch as usize], botcharacters[defaultch as usize]);
+        BotDefaultCharacteristics(charai.botcharacters[ch as usize], charai.botcharacters[defaultch as usize]);
     }
 
     ch
 }
 
-pub(crate) unsafe fn BotInterpolateCharacters(handle1: c_int, handle2: c_int, desiredskill: f32) -> c_int {
-    let ch1 = BotCharacterFromHandle(handle1);
-    let ch2 = BotCharacterFromHandle(handle2);
+pub(crate) unsafe fn BotInterpolateCharacters(handle1: c_int, handle2: c_int, desiredskill: f32, charai: &mut CharState) -> c_int {
+    let ch1 = BotCharacterFromHandle(handle1, charai);
+    let ch2 = BotCharacterFromHandle(handle2, charai);
     if ch1.is_null() || ch2.is_null() {
         return 0;
     }
     //find a free spot for a character
     let mut handle = 1;
     while handle <= MAX_CLIENTS {
-        if botcharacters[handle as usize].is_null() {
+        if charai.botcharacters[handle as usize].is_null() {
             break;
         }
         handle += 1;
@@ -369,7 +388,7 @@ pub(crate) unsafe fn BotInterpolateCharacters(handle1: c_int, handle2: c_int, de
     let out = GetClearedMemory(CHARACTER_SIZE as _) as *mut bot_character_t;
     (*out).skill = desiredskill;
     strcpy((*out).filename.as_mut_ptr(), (*ch1).filename.as_ptr());
-    botcharacters[handle as usize] = out;
+    charai.botcharacters[handle as usize] = out;
 
     let scale: f32 = (desiredskill - (*ch1).skill) / ((*ch2).skill - (*ch1).skill);
     for i in 0..MAX_CHARACTERISTICS {
@@ -390,7 +409,7 @@ pub(crate) unsafe fn BotInterpolateCharacters(handle1: c_int, handle2: c_int, de
     handle
 }
 
-pub(crate) unsafe fn BotLoadCharacter(charfile: *mut c_char, mut skill: f32) -> c_int {
+pub(crate) unsafe fn bot_load_character(charfile: *mut c_char, mut skill: f32, charai: &mut CharState) -> c_int {
     let firstskill;
     let secondskill;
 
@@ -402,48 +421,53 @@ pub(crate) unsafe fn BotLoadCharacter(charfile: *mut c_char, mut skill: f32) -> 
     }
     //skill 1, 4 and 5 should be available in the character files
     if skill == 1.0 || skill == 4.0 || skill == 5.0 {
-        return BotLoadCharacterSkill(charfile, skill);
+        return BotLoadCharacterSkill(charfile, skill, charai);
     }
     //check if there's a cached skill
-    let mut handle = BotFindCachedCharacter(charfile, skill);
+    let mut handle = BotFindCachedCharacter(charfile, skill, charai);
     if handle != 0 {
         bprint!(PRT_MESSAGE, "loaded cached skill %f from %s\n", skill as f64, charfile);
         return handle;
     }
     if skill < 4.0 {
         //load skill 1 and 4
-        firstskill = BotLoadCharacterSkill(charfile, 1.0);
+        firstskill = BotLoadCharacterSkill(charfile, 1.0, charai);
         if firstskill == 0 {
             return 0;
         }
-        secondskill = BotLoadCharacterSkill(charfile, 4.0);
+        secondskill = BotLoadCharacterSkill(charfile, 4.0, charai);
         if secondskill == 0 {
             return firstskill;
         }
     } else {
         //load skill 4 and 5
-        firstskill = BotLoadCharacterSkill(charfile, 4.0);
+        firstskill = BotLoadCharacterSkill(charfile, 4.0, charai);
         if firstskill == 0 {
             return 0;
         }
-        secondskill = BotLoadCharacterSkill(charfile, 5.0);
+        secondskill = BotLoadCharacterSkill(charfile, 5.0, charai);
         if secondskill == 0 {
             return firstskill;
         }
     }
     //interpolate between the two skills
-    handle = BotInterpolateCharacters(firstskill, secondskill, skill);
+    handle = BotInterpolateCharacters(firstskill, secondskill, skill, charai);
     if handle == 0 {
         return 0;
     }
     //write the character to the log file
-    BotDumpCharacter(botcharacters[handle as usize]);
+    BotDumpCharacter(charai.botcharacters[handle as usize]);
     //
     handle
 }
 
-pub(crate) unsafe fn CheckCharacteristicIndex(character: c_int, index: c_int) -> c_int {
-    let ch = BotCharacterFromHandle(character);
+/// `bot_load_character` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotLoadCharacter(charfile: *mut c_char, skill: f32) -> c_int {
+    bot_load_character(charfile, skill, unsafe { crate::be_ai_char::CHARAI.get() })
+}
+
+pub(crate) unsafe fn CheckCharacteristicIndex(character: c_int, index: c_int, charai: &mut CharState) -> c_int {
+    let ch = BotCharacterFromHandle(character, charai);
     if ch.is_null() {
         return qfalse;
     }
@@ -458,13 +482,13 @@ pub(crate) unsafe fn CheckCharacteristicIndex(character: c_int, index: c_int) ->
     qtrue
 }
 
-pub(crate) unsafe fn Characteristic_Float(character: c_int, index: c_int) -> f32 {
-    let ch = BotCharacterFromHandle(character);
+pub(crate) unsafe fn characteristic_float(character: c_int, index: c_int, charai: &mut CharState) -> f32 {
+    let ch = BotCharacterFromHandle(character, charai);
     if ch.is_null() {
         return 0.0;
     }
     //check if the index is in range
-    if CheckCharacteristicIndex(character, index) == 0 {
+    if CheckCharacteristicIndex(character, index, charai) == 0 {
         return 0.0;
     }
     let c = cc(ch, index);
@@ -483,8 +507,13 @@ pub(crate) unsafe fn Characteristic_Float(character: c_int, index: c_int) -> f32
     }
 }
 
-pub(crate) unsafe fn Characteristic_BFloat(character: c_int, index: c_int, min: f32, max: f32) -> f32 {
-    let ch = BotCharacterFromHandle(character);
+/// `characteristic_float` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn Characteristic_Float(character: c_int, index: c_int) -> f32 {
+    characteristic_float(character, index, unsafe { crate::be_ai_char::CHARAI.get() })
+}
+
+pub(crate) unsafe fn characteristic_b_float(character: c_int, index: c_int, min: f32, max: f32, charai: &mut CharState) -> f32 {
+    let ch = BotCharacterFromHandle(character, charai);
     if ch.is_null() {
         return 0.0;
     }
@@ -492,7 +521,7 @@ pub(crate) unsafe fn Characteristic_BFloat(character: c_int, index: c_int, min: 
         bprint!(PRT_ERROR, "cannot bound characteristic %d between %f and %f\n", index, min as f64, max as f64);
         return 0.0;
     }
-    let value = Characteristic_Float(character, index);
+    let value = characteristic_float(character, index, charai);
     if value < min {
         return min;
     }
@@ -502,13 +531,18 @@ pub(crate) unsafe fn Characteristic_BFloat(character: c_int, index: c_int, min: 
     value
 }
 
-pub(crate) unsafe fn Characteristic_Integer(character: c_int, index: c_int) -> c_int {
-    let ch = BotCharacterFromHandle(character);
+/// `characteristic_b_float` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn Characteristic_BFloat(character: c_int, index: c_int, min: f32, max: f32) -> f32 {
+    characteristic_b_float(character, index, min, max, unsafe { crate::be_ai_char::CHARAI.get() })
+}
+
+pub(crate) unsafe fn characteristic_integer(character: c_int, index: c_int, charai: &mut CharState) -> c_int {
+    let ch = BotCharacterFromHandle(character, charai);
     if ch.is_null() {
         return 0;
     }
     //check if the index is in range
-    if CheckCharacteristicIndex(character, index) == 0 {
+    if CheckCharacteristicIndex(character, index, charai) == 0 {
         return 0;
     }
     let c = cc(ch, index);
@@ -525,8 +559,13 @@ pub(crate) unsafe fn Characteristic_Integer(character: c_int, index: c_int) -> c
     }
 }
 
-pub(crate) unsafe fn Characteristic_BInteger(character: c_int, index: c_int, min: c_int, max: c_int) -> c_int {
-    let ch = BotCharacterFromHandle(character);
+/// `characteristic_integer` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn Characteristic_Integer(character: c_int, index: c_int) -> c_int {
+    characteristic_integer(character, index, unsafe { crate::be_ai_char::CHARAI.get() })
+}
+
+pub(crate) unsafe fn characteristic_b_integer(character: c_int, index: c_int, min: c_int, max: c_int, charai: &mut CharState) -> c_int {
+    let ch = BotCharacterFromHandle(character, charai);
     if ch.is_null() {
         return 0;
     }
@@ -534,7 +573,7 @@ pub(crate) unsafe fn Characteristic_BInteger(character: c_int, index: c_int, min
         bprint!(PRT_ERROR, "cannot bound characteristic %d between %d and %d\n", index, min, max);
         return 0;
     }
-    let value = Characteristic_Integer(character, index);
+    let value = characteristic_integer(character, index, charai);
     if value < min {
         return min;
     }
@@ -544,13 +583,18 @@ pub(crate) unsafe fn Characteristic_BInteger(character: c_int, index: c_int, min
     value
 }
 
-pub(crate) unsafe fn Characteristic_String(character: c_int, index: c_int, buf: *mut c_char, size: c_int) {
-    let ch = BotCharacterFromHandle(character);
+/// `characteristic_b_integer` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn Characteristic_BInteger(character: c_int, index: c_int, min: c_int, max: c_int) -> c_int {
+    characteristic_b_integer(character, index, min, max, unsafe { crate::be_ai_char::CHARAI.get() })
+}
+
+pub(crate) unsafe fn characteristic_string(character: c_int, index: c_int, buf: *mut c_char, size: c_int, charai: &mut CharState) {
+    let ch = BotCharacterFromHandle(character, charai);
     if ch.is_null() {
         return;
     }
     //check if the index is in range
-    if CheckCharacteristicIndex(character, index) == 0 {
+    if CheckCharacteristicIndex(character, index, charai) == 0 {
         return;
     }
     let c = cc(ch, index);
@@ -566,10 +610,20 @@ pub(crate) unsafe fn Characteristic_String(character: c_int, index: c_int, buf: 
     }
 }
 
-pub(crate) unsafe fn BotShutdownCharacters() {
+/// `characteristic_string` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn Characteristic_String(character: c_int, index: c_int, buf: *mut c_char, size: c_int)  {
+    characteristic_string(character, index, buf, size, unsafe { crate::be_ai_char::CHARAI.get() })
+}
+
+pub(crate) unsafe fn bot_shutdown_characters(charai: &mut CharState) {
     for handle in 1..=MAX_CLIENTS {
-        if !botcharacters[handle as usize].is_null() {
-            BotFreeCharacter2(handle);
+        if !charai.botcharacters[handle as usize].is_null() {
+            BotFreeCharacter2(handle, charai);
         }
     }
+}
+
+/// `bot_shutdown_characters` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotShutdownCharacters()  {
+    bot_shutdown_characters(unsafe { crate::be_ai_char::CHARAI.get() })
 }

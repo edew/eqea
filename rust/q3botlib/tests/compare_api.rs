@@ -78,7 +78,7 @@ static mut ENTITIES: Vec<u8> = Vec::new();
 /// classname the item config (the port's or the C's, as loaded) knows, at
 /// their origin, with its model index.
 unsafe fn item_entities(port: bool) -> Vec<([f32; 3], c_int)> {
-    let ic = if port { q3botlib::be_ai_goal::itemconfig } else { ref_itemconfig };
+    let ic = if port { q3botlib::be_ai_goal::GOALAI.get().itemconfig } else { ref_itemconfig };
     if ic.is_null() {
         return Vec::new();
     }

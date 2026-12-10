@@ -24,7 +24,22 @@ const MAX_INVENTORYVALUE: c_int = 999999;
 const MAX_WEIGHT_FILES: usize = 128;
 const BOTFILESBASEFOLDER: *mut c_char = cs!("botfiles");
 
-pub(crate) static mut weightFileList: [*mut weightconfig_t; MAX_WEIGHT_FILES] = [null_mut(); MAX_WEIGHT_FILES];
+/// be_ai_weight.c's globals: the subsystem's state, taken from
+/// [`WEIGHTAI`] by its entry points and passed down as the last parameter.
+pub struct WeightState {
+    pub weightFileList: [*mut weightconfig_t; MAX_WEIGHT_FILES],
+}
+
+impl WeightState {
+    pub const fn new() -> Self {
+        WeightState {
+            weightFileList: [null_mut(); MAX_WEIGHT_FILES],
+        }
+    }
+}
+
+pub static WEIGHTAI: q3shared::global::Global<WeightState> = q3shared::global::Global::new(WeightState::new());
+
 
 /// q_shared.h's `random()`: `((rand () & 0x7fff) / ((float)0x7fff))`
 #[inline]
@@ -243,7 +258,7 @@ pub(crate) unsafe fn ReadFuzzySeperators_r(source: *mut source_t) -> *mut fuzzys
     firstfs
 }
 
-pub(crate) unsafe fn ReadWeightConfig(filename: *mut c_char) -> *mut weightconfig_t {
+pub(crate) unsafe fn read_weight_config(filename: *mut c_char, weightai: &mut WeightState) -> *mut weightconfig_t {
     let mut avail: c_int = 0;
     let mut token: token_t = std::mem::zeroed();
     let mut config: *mut weightconfig_t;
@@ -251,7 +266,7 @@ pub(crate) unsafe fn ReadWeightConfig(filename: *mut c_char) -> *mut weightconfi
     if LibVarGetValue(cs!("bot_reloadcharacters")) == 0.0 {
         avail = -1;
         for n in 0..MAX_WEIGHT_FILES {
-            config = weightFileList[n];
+            config = weightai.weightFileList[n];
             if config.is_null() {
                 if avail == -1 {
                     avail = n as c_int;
@@ -356,10 +371,15 @@ pub(crate) unsafe fn ReadWeightConfig(filename: *mut c_char) -> *mut weightconfi
     bprint!(PRT_MESSAGE, "loaded %s\n", filename);
     //
     if LibVarGetValue(cs!("bot_reloadcharacters")) == 0.0 {
-        weightFileList[avail as usize] = config;
+        weightai.weightFileList[avail as usize] = config;
     }
     //
     config
+}
+
+/// `read_weight_config` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn ReadWeightConfig(filename: *mut c_char) -> *mut weightconfig_t {
+    read_weight_config(filename, unsafe { crate::be_ai_weight::WEIGHTAI.get() })
 }
 
 pub(crate) unsafe fn FindFuzzyWeight(wc: *mut weightconfig_t, name: *mut c_char) -> c_int {
@@ -535,11 +555,16 @@ pub(crate) unsafe fn InterbreedWeightConfigs(
     }
 }
 
-pub(crate) unsafe fn BotShutdownWeights() {
+pub(crate) unsafe fn bot_shutdown_weights(weightai: &mut WeightState) {
     for i in 0..MAX_WEIGHT_FILES {
-        if !weightFileList[i].is_null() {
-            FreeWeightConfig2(weightFileList[i]);
-            weightFileList[i] = null_mut();
+        if !weightai.weightFileList[i].is_null() {
+            FreeWeightConfig2(weightai.weightFileList[i]);
+            weightai.weightFileList[i] = null_mut();
         }
     }
+}
+
+/// `bot_shutdown_weights` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotShutdownWeights()  {
+    bot_shutdown_weights(unsafe { crate::be_ai_weight::WEIGHTAI.get() })
 }

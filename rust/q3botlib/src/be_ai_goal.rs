@@ -32,6 +32,7 @@ use crate::l_precomp::*;
 use crate::l_script::StripDoubleQuotes;
 use crate::l_struct::ReadStructure;
 use crate::shared::*;
+use q3shared::global::Global;
 use q3shared::c_ftoi;
 
 // defined in other botlib files
@@ -87,7 +88,9 @@ const fn fd(name: &'static CStr, offset: usize, type_: c_int, maxarray: c_int) -
     }
 }
 
-pub(crate) static mut iteminfo_fields: [fielddef_t; 9] = [
+// The field tables are Globals only for their address (structdef_t points
+// to its fields): ReadStructure reads them, nothing writes them.
+pub(crate) static iteminfo_fields: Global<[fielddef_t; 9]> = Global::new([
     fd(c"name", offset_of!(iteminfo_t, name), FT_STRING, 0),
     fd(c"model", offset_of!(iteminfo_t, model), FT_STRING, 0),
     fd(c"modelindex", offset_of!(iteminfo_t, modelindex), FT_INT, 0),
@@ -105,46 +108,70 @@ pub(crate) static mut iteminfo_fields: [fielddef_t; 9] = [
         floatmax: 0.0,
         substruct: null_mut(),
     },
-];
+]);
 
-pub(crate) static mut iteminfo_struct: structdef_t = structdef_t {
+pub(crate) static iteminfo_struct: Global<structdef_t> = Global::new(structdef_t {
     size: size_of::<iteminfo_t>() as c_int,
-    fields: std::ptr::addr_of_mut!(iteminfo_fields) as *mut fielddef_t,
-};
+    fields: iteminfo_fields.as_ptr() as *mut fielddef_t,
+});
 
-pub(crate) static mut botgoalstates: [*mut bot_goalstate_t; MAX_CLIENTS + 1] = [null_mut(); MAX_CLIENTS + 1];
-//item configuration
-pub static mut itemconfig: *mut itemconfig_t = null_mut();
-//level items
-pub(crate) static mut levelitemheap: *mut levelitem_t = null_mut();
-pub(crate) static mut freelevelitems: *mut levelitem_t = null_mut();
-pub(crate) static mut levelitems: *mut levelitem_t = null_mut();
-pub(crate) static mut numlevelitems: c_int = 0;
-//map locations
-pub(crate) static mut maplocations: *mut maplocation_t = null_mut();
-//camp spots
-pub(crate) static mut campspots: *mut campspot_t = null_mut();
-//the game type
-pub(crate) static mut g_gametype: c_int = 0;
-//additional dropped item weight
-pub(crate) static mut droppedweight: *mut libvar_t = null_mut();
+/// be_ai_goal.c's globals: the subsystem's state, taken from
+/// [`GOALAI`] by its entry points and passed down as the last parameter.
+pub struct GoalState {
+    pub botgoalstates: [*mut bot_goalstate_t; MAX_CLIENTS + 1],
+    /// item configuration
+    pub itemconfig: *mut itemconfig_t,
+    /// level items
+    pub levelitemheap: *mut levelitem_t,
+    pub freelevelitems: *mut levelitem_t,
+    pub levelitems: *mut levelitem_t,
+    pub numlevelitems: c_int,
+    /// map locations
+    pub maplocations: *mut maplocation_t,
+    /// camp spots
+    pub campspots: *mut campspot_t,
+    /// the game type
+    pub g_gametype: c_int,
+    /// additional dropped item weight
+    pub droppedweight: *mut libvar_t,
+}
 
-pub(crate) unsafe fn BotGoalStateFromHandle(handle: c_int) -> *mut bot_goalstate_t {
+impl GoalState {
+    pub const fn new() -> Self {
+        GoalState {
+            botgoalstates: [null_mut(); MAX_CLIENTS + 1],
+            itemconfig: null_mut(),
+            levelitemheap: null_mut(),
+            freelevelitems: null_mut(),
+            levelitems: null_mut(),
+            numlevelitems: 0,
+            maplocations: null_mut(),
+            campspots: null_mut(),
+            g_gametype: 0,
+            droppedweight: null_mut(),
+        }
+    }
+}
+
+pub static GOALAI: q3shared::global::Global<GoalState> = q3shared::global::Global::new(GoalState::new());
+
+
+pub(crate) unsafe fn BotGoalStateFromHandle(handle: c_int, goalai: &mut GoalState) -> *mut bot_goalstate_t {
     if handle <= 0 || handle > MAX_CLIENTS as c_int {
         bprint!(PRT_FATAL, "goal state handle %d out of range\n", handle);
         return null_mut();
     }
-    if botgoalstates[handle as usize].is_null() {
+    if goalai.botgoalstates[handle as usize].is_null() {
         bprint!(PRT_FATAL, "invalid goal state %d\n", handle);
         return null_mut();
     }
-    botgoalstates[handle as usize]
+    goalai.botgoalstates[handle as usize]
 }
 
-pub(crate) unsafe fn BotInterbreedGoalFuzzyLogic(parent1: c_int, parent2: c_int, child: c_int) {
-    let p1 = BotGoalStateFromHandle(parent1);
-    let p2 = BotGoalStateFromHandle(parent2);
-    let c = BotGoalStateFromHandle(child);
+pub(crate) unsafe fn bot_interbreed_goal_fuzzy_logic(parent1: c_int, parent2: c_int, child: c_int, goalai: &mut GoalState) {
+    let p1 = BotGoalStateFromHandle(parent1, goalai);
+    let p2 = BotGoalStateFromHandle(parent2, goalai);
+    let c = BotGoalStateFromHandle(child, goalai);
     // unchecked in the C (module doc)
     if p1.is_null() || p2.is_null() || c.is_null() {
         return;
@@ -153,20 +180,35 @@ pub(crate) unsafe fn BotInterbreedGoalFuzzyLogic(parent1: c_int, parent2: c_int,
     InterbreedWeightConfigs((*p1).itemweightconfig, (*p2).itemweightconfig, (*c).itemweightconfig);
 }
 
-pub(crate) unsafe fn BotSaveGoalFuzzyLogic(goalstate: c_int, _filename: *mut c_char) {
-    let _gs = BotGoalStateFromHandle(goalstate);
+/// `bot_interbreed_goal_fuzzy_logic` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotInterbreedGoalFuzzyLogic(parent1: c_int, parent2: c_int, child: c_int)  {
+    bot_interbreed_goal_fuzzy_logic(parent1, parent2, child, unsafe { crate::be_ai_goal::GOALAI.get() })
+}
+
+pub(crate) unsafe fn bot_save_goal_fuzzy_logic(goalstate: c_int, _filename: *mut c_char, goalai: &mut GoalState) {
+    let _gs = BotGoalStateFromHandle(goalstate, goalai);
 
     //WriteWeightConfig(filename, gs->itemweightconfig);
 }
 
-pub(crate) unsafe fn BotMutateGoalFuzzyLogic(goalstate: c_int, _range: f32) {
-    let gs = BotGoalStateFromHandle(goalstate);
+/// `bot_save_goal_fuzzy_logic` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotSaveGoalFuzzyLogic(goalstate: c_int, _filename: *mut c_char)  {
+    bot_save_goal_fuzzy_logic(goalstate, _filename, unsafe { crate::be_ai_goal::GOALAI.get() })
+}
+
+pub(crate) unsafe fn bot_mutate_goal_fuzzy_logic(goalstate: c_int, _range: f32, goalai: &mut GoalState) {
+    let gs = BotGoalStateFromHandle(goalstate, goalai);
     // unchecked in the C (module doc)
     if gs.is_null() {
         return;
     }
 
     EvolveWeightConfig((*gs).itemweightconfig);
+}
+
+/// `bot_mutate_goal_fuzzy_logic` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotMutateGoalFuzzyLogic(goalstate: c_int, _range: f32)  {
+    bot_mutate_goal_fuzzy_logic(goalstate, _range, unsafe { crate::be_ai_goal::GOALAI.get() })
 }
 
 pub(crate) unsafe fn LoadItemConfig(filename: *mut c_char) -> *mut itemconfig_t {
@@ -213,7 +255,7 @@ pub(crate) unsafe fn LoadItemConfig(filename: *mut c_char) -> *mut itemconfig_t 
             }
             StripDoubleQuotes(token.string.as_mut_ptr());
             strncpy((*ii).classname.as_mut_ptr(), token.string.as_ptr(), (*ii).classname.len() - 1);
-            if ReadStructure(source, std::ptr::addr_of_mut!(iteminfo_struct), ii as *mut c_char) == 0 {
+            if ReadStructure(source, iteminfo_struct.as_ptr(), ii as *mut c_char) == 0 {
                 FreeMemory(ic as _);
                 FreeSource(source);
                 return null_mut();
@@ -251,86 +293,86 @@ pub(crate) unsafe fn ItemWeightIndex(iwc: *mut weightconfig_t, ic: *mut itemconf
     index
 }
 
-pub(crate) unsafe fn InitLevelItemHeap() {
-    if !levelitemheap.is_null() {
-        FreeMemory(levelitemheap as _);
+pub(crate) unsafe fn InitLevelItemHeap(goalai: &mut GoalState) {
+    if !goalai.levelitemheap.is_null() {
+        FreeMemory(goalai.levelitemheap as _);
     }
 
     let max_levelitems = c_ftoi(LibVarValue(cs!("max_levelitems"), cs!("256")));
-    levelitemheap = GetClearedMemory((max_levelitems as i64 as u64).wrapping_mul(size_of::<levelitem_t>() as u64) as _)
+    goalai.levelitemheap = GetClearedMemory((max_levelitems as i64 as u64).wrapping_mul(size_of::<levelitem_t>() as u64) as _)
         as *mut levelitem_t;
 
     // 0 or less: the C writes before the heap (module doc)
     if max_levelitems <= 0 {
-        freelevelitems = null_mut();
+        goalai.freelevelitems = null_mut();
         return;
     }
     for i in 0..(max_levelitems - 1) as usize {
-        (*levelitemheap.add(i)).next = levelitemheap.add(i + 1);
+        (*goalai.levelitemheap.add(i)).next = goalai.levelitemheap.add(i + 1);
     }
-    (*levelitemheap.add(max_levelitems as usize - 1)).next = null_mut();
+    (*goalai.levelitemheap.add(max_levelitems as usize - 1)).next = null_mut();
     //
-    freelevelitems = levelitemheap;
+    goalai.freelevelitems = goalai.levelitemheap;
 }
 
-pub(crate) unsafe fn AllocLevelItem() -> *mut levelitem_t {
-    let li = freelevelitems;
+pub(crate) unsafe fn AllocLevelItem(goalai: &mut GoalState) -> *mut levelitem_t {
+    let li = goalai.freelevelitems;
     if li.is_null() {
         bprint!(PRT_FATAL, "out of level items\n");
         return null_mut();
     }
     //
-    freelevelitems = (*freelevelitems).next;
+    goalai.freelevelitems = (*goalai.freelevelitems).next;
     memzero(li);
     li
 }
 
-pub(crate) unsafe fn FreeLevelItem(li: *mut levelitem_t) {
-    (*li).next = freelevelitems;
-    freelevelitems = li;
+pub(crate) unsafe fn FreeLevelItem(li: *mut levelitem_t, goalai: &mut GoalState) {
+    (*li).next = goalai.freelevelitems;
+    goalai.freelevelitems = li;
 }
 
-pub(crate) unsafe fn AddLevelItemToList(li: *mut levelitem_t) {
-    if !levelitems.is_null() {
-        (*levelitems).prev = li;
+pub(crate) unsafe fn AddLevelItemToList(li: *mut levelitem_t, goalai: &mut GoalState) {
+    if !goalai.levelitems.is_null() {
+        (*goalai.levelitems).prev = li;
     }
     (*li).prev = null_mut();
-    (*li).next = levelitems;
-    levelitems = li;
+    (*li).next = goalai.levelitems;
+    goalai.levelitems = li;
 }
 
-pub(crate) unsafe fn RemoveLevelItemFromList(li: *mut levelitem_t) {
+pub(crate) unsafe fn RemoveLevelItemFromList(li: *mut levelitem_t, goalai: &mut GoalState) {
     if !(*li).prev.is_null() {
         (*(*li).prev).next = (*li).next;
     } else {
-        levelitems = (*li).next;
+        goalai.levelitems = (*li).next;
     }
     if !(*li).next.is_null() {
         (*(*li).next).prev = (*li).prev;
     }
 }
 
-pub(crate) unsafe fn BotFreeInfoEntities() {
-    let mut ml = maplocations;
+pub(crate) unsafe fn BotFreeInfoEntities(goalai: &mut GoalState) {
+    let mut ml = goalai.maplocations;
     while !ml.is_null() {
         let nextml = (*ml).next;
         FreeMemory(ml as _);
         ml = nextml;
     }
-    maplocations = null_mut();
-    let mut cs = campspots;
+    goalai.maplocations = null_mut();
+    let mut cs = goalai.campspots;
     while !cs.is_null() {
         let nextcs = (*cs).next;
         FreeMemory(cs as _);
         cs = nextcs;
     }
-    campspots = null_mut();
+    goalai.campspots = null_mut();
 }
 
-pub(crate) unsafe fn BotInitInfoEntities() {
+pub(crate) unsafe fn BotInitInfoEntities(goalai: &mut GoalState) {
     let mut classname = [0 as c_char; MAX_EPAIRKEY as usize];
 
-    BotFreeInfoEntities();
+    BotFreeInfoEntities(goalai);
     //
     let mut numlocations = 0;
     let mut numcampspots = 0;
@@ -347,8 +389,8 @@ pub(crate) unsafe fn BotInitInfoEntities() {
             AAS_VectorForBSPEpairKey(ent, cs!("origin"), (*ml).origin.as_mut_ptr());
             AAS_ValueForBSPEpairKey(ent, cs!("message"), (*ml).name.as_mut_ptr(), (*ml).name.len() as c_int);
             (*ml).areanum = AAS_PointAreaNum((*ml).origin.as_mut_ptr());
-            (*ml).next = maplocations;
-            maplocations = ml;
+            (*ml).next = goalai.maplocations;
+            goalai.maplocations = ml;
             numlocations += 1;
         }
         //camp spots
@@ -374,8 +416,8 @@ pub(crate) unsafe fn BotInitInfoEntities() {
                 ent = AAS_NextBSPEntity(ent);
                 continue;
             }
-            (*cs).next = campspots;
-            campspots = cs;
+            (*cs).next = goalai.campspots;
+            goalai.campspots = cs;
             //AAS_DrawPermanentCross(cs->origin, 4, LINECOLOR_YELLOW);
             numcampspots += 1;
         }
@@ -387,7 +429,7 @@ pub(crate) unsafe fn BotInitInfoEntities() {
     }
 }
 
-pub(crate) unsafe fn BotInitLevelItems() {
+pub(crate) unsafe fn bot_init_level_items(goalai: &mut GoalState) {
     let mut spawnflags: c_int;
     let mut value: c_int = 0;
     let mut classname = [0 as c_char; MAX_EPAIRKEY as usize];
@@ -396,14 +438,14 @@ pub(crate) unsafe fn BotInitLevelItems() {
     let mut goalareanum: c_int;
 
     //initialize the map locations and camp spots
-    BotInitInfoEntities();
+    BotInitInfoEntities(goalai);
 
     //initialize the level item heap
-    InitLevelItemHeap();
-    levelitems = null_mut();
-    numlevelitems = 0;
+    InitLevelItemHeap(goalai);
+    goalai.levelitems = null_mut();
+    goalai.numlevelitems = 0;
     //
-    let ic = itemconfig;
+    let ic = goalai.itemconfig;
     if ic.is_null() {
         return;
     }
@@ -480,13 +522,13 @@ pub(crate) unsafe fn BotInitLevelItems() {
             }
         }
 
-        let li = AllocLevelItem();
+        let li = AllocLevelItem(goalai);
         if li.is_null() {
             return;
         }
         //
-        numlevelitems += 1;
-        (*li).number = numlevelitems;
+        goalai.numlevelitems += 1;
+        (*li).number = goalai.numlevelitems;
         (*li).timeout = 0.0;
         (*li).entitynum = 0;
         //
@@ -550,22 +592,27 @@ pub(crate) unsafe fn BotInitLevelItems() {
             }
         }
         //
-        AddLevelItemToList(li);
+        AddLevelItemToList(li, goalai);
     }
-    bprint!(PRT_MESSAGE, "found %d level items\n", numlevelitems);
+    bprint!(PRT_MESSAGE, "found %d level items\n", goalai.numlevelitems);
 }
 
-pub(crate) unsafe fn BotGoalName(number: c_int, name: *mut c_char, size: c_int) {
-    if itemconfig.is_null() {
+/// `bot_init_level_items` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotInitLevelItems()  {
+    bot_init_level_items(unsafe { crate::be_ai_goal::GOALAI.get() })
+}
+
+pub(crate) unsafe fn bot_goal_name(number: c_int, name: *mut c_char, size: c_int, goalai: &mut GoalState) {
+    if goalai.itemconfig.is_null() {
         return;
     }
     //
-    let mut li = levelitems;
+    let mut li = goalai.levelitems;
     while !li.is_null() {
         if (*li).number == number {
             // a size of 0 or less: the C writes before the buffer (module doc)
             if size > 0 {
-                strncpy(name, (*(*itemconfig).iteminfo.offset((*li).iteminfo as isize)).name.as_ptr(), (size - 1) as usize);
+                strncpy(name, (*(*goalai.itemconfig).iteminfo.offset((*li).iteminfo as isize)).name.as_ptr(), (size - 1) as usize);
                 *name.offset((size - 1) as isize) = 0;
             }
             return;
@@ -575,8 +622,13 @@ pub(crate) unsafe fn BotGoalName(number: c_int, name: *mut c_char, size: c_int) 
     *name = 0;
 }
 
-pub(crate) unsafe fn BotResetAvoidGoals(goalstate: c_int) {
-    let gs = BotGoalStateFromHandle(goalstate);
+/// `bot_goal_name` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotGoalName(number: c_int, name: *mut c_char, size: c_int)  {
+    bot_goal_name(number, name, size, unsafe { crate::be_ai_goal::GOALAI.get() })
+}
+
+pub(crate) unsafe fn bot_reset_avoid_goals(goalstate: c_int, goalai: &mut GoalState) {
+    let gs = BotGoalStateFromHandle(goalstate, goalai);
     if gs.is_null() {
         return;
     }
@@ -584,16 +636,21 @@ pub(crate) unsafe fn BotResetAvoidGoals(goalstate: c_int) {
     (*gs).avoidgoaltimes = [0.0; MAX_AVOIDGOALS as usize];
 }
 
-pub(crate) unsafe fn BotDumpAvoidGoals(goalstate: c_int) {
+/// `bot_reset_avoid_goals` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotResetAvoidGoals(goalstate: c_int)  {
+    bot_reset_avoid_goals(goalstate, unsafe { crate::be_ai_goal::GOALAI.get() })
+}
+
+pub(crate) unsafe fn bot_dump_avoid_goals(goalstate: c_int, goalai: &mut GoalState) {
     let mut name = [0 as c_char; 32];
 
-    let gs = BotGoalStateFromHandle(goalstate);
+    let gs = BotGoalStateFromHandle(goalstate, goalai);
     if gs.is_null() {
         return;
     }
     for i in 0..MAX_AVOIDGOALS as usize {
         if (*gs).avoidgoaltimes[i] >= AAS_Time() {
-            BotGoalName((*gs).avoidgoals[i], name.as_mut_ptr(), 32);
+            bot_goal_name((*gs).avoidgoals[i], name.as_mut_ptr(), 32, goalai);
             Log_Write!(
                 c"avoid goal %s, number %d for %f seconds".as_ptr(),
                 name.as_ptr(),
@@ -602,6 +659,11 @@ pub(crate) unsafe fn BotDumpAvoidGoals(goalstate: c_int) {
             );
         }
     }
+}
+
+/// `bot_dump_avoid_goals` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotDumpAvoidGoals(goalstate: c_int)  {
+    bot_dump_avoid_goals(goalstate, unsafe { crate::be_ai_goal::GOALAI.get() })
 }
 
 pub(crate) unsafe fn BotAddToAvoidGoals(gs: *mut bot_goalstate_t, number: c_int, avoidtime: f32) {
@@ -624,8 +686,8 @@ pub(crate) unsafe fn BotAddToAvoidGoals(gs: *mut bot_goalstate_t, number: c_int,
     }
 }
 
-pub(crate) unsafe fn BotRemoveFromAvoidGoals(goalstate: c_int, number: c_int) {
-    let gs = BotGoalStateFromHandle(goalstate);
+pub(crate) unsafe fn bot_remove_from_avoid_goals(goalstate: c_int, number: c_int, goalai: &mut GoalState) {
+    let gs = BotGoalStateFromHandle(goalstate, goalai);
     if gs.is_null() {
         return;
     }
@@ -638,8 +700,13 @@ pub(crate) unsafe fn BotRemoveFromAvoidGoals(goalstate: c_int, number: c_int) {
     }
 }
 
-pub(crate) unsafe fn BotAvoidGoalTime(goalstate: c_int, number: c_int) -> f32 {
-    let gs = BotGoalStateFromHandle(goalstate);
+/// `bot_remove_from_avoid_goals` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotRemoveFromAvoidGoals(goalstate: c_int, number: c_int)  {
+    bot_remove_from_avoid_goals(goalstate, number, unsafe { crate::be_ai_goal::GOALAI.get() })
+}
+
+pub(crate) unsafe fn bot_avoid_goal_time(goalstate: c_int, number: c_int, goalai: &mut GoalState) -> f32 {
+    let gs = BotGoalStateFromHandle(goalstate, goalai);
     if gs.is_null() {
         return 0.0;
     }
@@ -652,20 +719,25 @@ pub(crate) unsafe fn BotAvoidGoalTime(goalstate: c_int, number: c_int) -> f32 {
     0.0
 }
 
-pub(crate) unsafe fn BotSetAvoidGoalTime(goalstate: c_int, number: c_int, mut avoidtime: f32) {
-    let gs = BotGoalStateFromHandle(goalstate);
+/// `bot_avoid_goal_time` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotAvoidGoalTime(goalstate: c_int, number: c_int) -> f32 {
+    bot_avoid_goal_time(goalstate, number, unsafe { crate::be_ai_goal::GOALAI.get() })
+}
+
+pub(crate) unsafe fn bot_set_avoid_goal_time(goalstate: c_int, number: c_int, mut avoidtime: f32, goalai: &mut GoalState) {
+    let gs = BotGoalStateFromHandle(goalstate, goalai);
     if gs.is_null() {
         return;
     }
     if avoidtime < 0.0 {
-        if itemconfig.is_null() {
+        if goalai.itemconfig.is_null() {
             return;
         }
         //
-        let mut li = levelitems;
+        let mut li = goalai.levelitems;
         while !li.is_null() {
             if (*li).number == number {
-                avoidtime = (*(*itemconfig).iteminfo.offset((*li).iteminfo as isize)).respawntime;
+                avoidtime = (*(*goalai.itemconfig).iteminfo.offset((*li).iteminfo as isize)).respawntime;
                 if avoidtime == 0.0 {
                     avoidtime = AVOID_DEFAULT_TIME;
                 }
@@ -682,23 +754,28 @@ pub(crate) unsafe fn BotSetAvoidGoalTime(goalstate: c_int, number: c_int, mut av
     }
 }
 
+/// `bot_set_avoid_goal_time` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotSetAvoidGoalTime(goalstate: c_int, number: c_int, avoidtime: f32)  {
+    bot_set_avoid_goal_time(goalstate, number, avoidtime, unsafe { crate::be_ai_goal::GOALAI.get() })
+}
+
 /// The game type's item flag filter, as each goal search writes it.
 #[inline]
-unsafe fn skip_for_gametype(li: *mut levelitem_t) -> bool {
-    if g_gametype == GT_SINGLE_PLAYER {
+unsafe fn skip_for_gametype(li: *mut levelitem_t, goalai: &mut GoalState) -> bool {
+    if goalai.g_gametype == GT_SINGLE_PLAYER {
         (*li).flags & IFL_NOTSINGLE != 0
-    } else if g_gametype >= GT_TEAM {
+    } else if goalai.g_gametype >= GT_TEAM {
         (*li).flags & IFL_NOTTEAM != 0
     } else {
         (*li).flags & IFL_NOTFREE != 0
     }
 }
 
-pub(crate) unsafe fn BotGetLevelItemGoal(index: c_int, name: *mut c_char, goal: *mut bot_goal_t) -> c_int {
-    if itemconfig.is_null() {
+pub(crate) unsafe fn bot_get_level_item_goal(index: c_int, name: *mut c_char, goal: *mut bot_goal_t, goalai: &mut GoalState) -> c_int {
+    if goalai.itemconfig.is_null() {
         return -1;
     }
-    let mut li = levelitems;
+    let mut li = goalai.levelitems;
     if index >= 0 {
         while !li.is_null() {
             if (*li).number == index {
@@ -712,14 +789,14 @@ pub(crate) unsafe fn BotGetLevelItemGoal(index: c_int, name: *mut c_char, goal: 
         let cur = li;
         li = (*li).next;
         //
-        if skip_for_gametype(cur) {
+        if skip_for_gametype(cur, goalai) {
             continue;
         }
         if (*cur).flags & IFL_NOTBOT != 0 {
             continue;
         }
         //
-        let ii = (*itemconfig).iteminfo.offset((*cur).iteminfo as isize);
+        let ii = (*goalai.itemconfig).iteminfo.offset((*cur).iteminfo as isize);
         if Q_stricmp(name, (*ii).name.as_ptr()) == 0 {
             (*goal).areanum = (*cur).goalareanum;
             VectorCopy((*cur).goalorigin.as_ptr(), (*goal).origin.as_mut_ptr());
@@ -738,11 +815,16 @@ pub(crate) unsafe fn BotGetLevelItemGoal(index: c_int, name: *mut c_char, goal: 
     -1
 }
 
-pub(crate) unsafe fn BotGetMapLocationGoal(name: *mut c_char, goal: *mut bot_goal_t) -> c_int {
+/// `bot_get_level_item_goal` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotGetLevelItemGoal(index: c_int, name: *mut c_char, goal: *mut bot_goal_t) -> c_int {
+    bot_get_level_item_goal(index, name, goal, unsafe { crate::be_ai_goal::GOALAI.get() })
+}
+
+pub(crate) unsafe fn bot_get_map_location_goal(name: *mut c_char, goal: *mut bot_goal_t, goalai: &mut GoalState) -> c_int {
     let mins: vec3_t = [-8.0, -8.0, -8.0];
     let maxs: vec3_t = [8.0, 8.0, 8.0];
 
-    let mut ml = maplocations;
+    let mut ml = goalai.maplocations;
     while !ml.is_null() {
         if Q_stricmp((*ml).name.as_ptr(), name) == 0 {
             (*goal).areanum = (*ml).areanum;
@@ -757,7 +839,12 @@ pub(crate) unsafe fn BotGetMapLocationGoal(name: *mut c_char, goal: *mut bot_goa
     qfalse
 }
 
-pub(crate) unsafe fn BotGetNextCampSpotGoal(mut num: c_int, goal: *mut bot_goal_t) -> c_int {
+/// `bot_get_map_location_goal` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotGetMapLocationGoal(name: *mut c_char, goal: *mut bot_goal_t) -> c_int {
+    bot_get_map_location_goal(name, goal, unsafe { crate::be_ai_goal::GOALAI.get() })
+}
+
+pub(crate) unsafe fn bot_get_next_camp_spot_goal(mut num: c_int, goal: *mut bot_goal_t, goalai: &mut GoalState) -> c_int {
     let mins: vec3_t = [-8.0, -8.0, -8.0];
     let maxs: vec3_t = [8.0, 8.0, 8.0];
 
@@ -765,7 +852,7 @@ pub(crate) unsafe fn BotGetNextCampSpotGoal(mut num: c_int, goal: *mut bot_goal_
         num = 0;
     }
     let mut i = num;
-    let mut cs = campspots;
+    let mut cs = goalai.campspots;
     while !cs.is_null() {
         i -= 1;
         if i < 0 {
@@ -781,25 +868,30 @@ pub(crate) unsafe fn BotGetNextCampSpotGoal(mut num: c_int, goal: *mut bot_goal_
     0
 }
 
-pub(crate) unsafe fn BotUpdateEntityItems() {
+/// `bot_get_next_camp_spot_goal` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotGetNextCampSpotGoal(num: c_int, goal: *mut bot_goal_t) -> c_int {
+    bot_get_next_camp_spot_goal(num, goal, unsafe { crate::be_ai_goal::GOALAI.get() })
+}
+
+pub(crate) unsafe fn bot_update_entity_items(goalai: &mut GoalState) {
     let mut dir: vec3_t = [0.0; 3];
     let mut entinfo: aas_entityinfo_t = std::mem::zeroed();
 
     //timeout current entity items if necessary
-    let mut li = levelitems;
+    let mut li = goalai.levelitems;
     while !li.is_null() {
         let nextli = (*li).next;
         //if it is a item that will time out
         //timeout the item
         if (*li).timeout != 0.0 && (*li).timeout < AAS_Time() {
-            RemoveLevelItemFromList(li);
-            FreeLevelItem(li);
+            RemoveLevelItemFromList(li, goalai);
+            FreeLevelItem(li, goalai);
         }
         li = nextli;
     }
     //find new entity items
-    let ic = itemconfig;
-    if itemconfig.is_null() {
+    let ic = goalai.itemconfig;
+    if goalai.itemconfig.is_null() {
         return;
     }
     //
@@ -829,7 +921,7 @@ pub(crate) unsafe fn BotUpdateEntityItems() {
             continue;
         }
         //check if the entity is already stored as a level item
-        li = levelitems;
+        li = goalai.levelitems;
         while !li.is_null() {
             //if the level item is linked to an entity
             if (*li).entitynum != 0 && (*li).entitynum == this {
@@ -837,8 +929,8 @@ pub(crate) unsafe fn BotUpdateEntityItems() {
                 //the entity is re-used if the models are different
                 if (*ii).modelindex != modelindex {
                     //remove this level item
-                    RemoveLevelItemFromList(li);
-                    FreeLevelItem(li);
+                    RemoveLevelItemFromList(li, goalai);
+                    FreeLevelItem(li, goalai);
                     li = null_mut();
                     break;
                 } else {
@@ -864,10 +956,10 @@ pub(crate) unsafe fn BotUpdateEntityItems() {
             continue;
         }
         //try to link the entity to a level item
-        li = levelitems;
+        li = goalai.levelitems;
         while !li.is_null() {
             //if this level item is already linked
-            if (*li).entitynum != 0 || skip_for_gametype(li) {
+            if (*li).entitynum != 0 || skip_for_gametype(li, goalai) {
                 li = (*li).next;
                 continue;
             }
@@ -915,7 +1007,7 @@ pub(crate) unsafe fn BotUpdateEntityItems() {
             continue;
         }
         //allocate a new level item
-        li = AllocLevelItem();
+        li = AllocLevelItem(goalai);
         //
         if li.is_null() {
             continue;
@@ -924,7 +1016,7 @@ pub(crate) unsafe fn BotUpdateEntityItems() {
         //entity number of the level item
         (*li).entitynum = this;
         //number for the level item
-        (*li).number = numlevelitems.wrapping_add(this);
+        (*li).number = goalai.numlevelitems.wrapping_add(this);
         //set the item info index for the level item
         (*li).iteminfo = i;
         //origin of the item
@@ -938,49 +1030,64 @@ pub(crate) unsafe fn BotUpdateEntityItems() {
         );
         //never go for items dropped into jumppads
         if AAS_AreaJumpPad((*li).goalareanum) != 0 {
-            FreeLevelItem(li);
+            FreeLevelItem(li, goalai);
             continue;
         }
         //time this item out after 30 seconds
         //dropped items disappear after 30 seconds
         (*li).timeout = AAS_Time() + 30.0;
         //add the level item to the list
-        AddLevelItemToList(li);
+        AddLevelItemToList(li, goalai);
         //botimport.Print(PRT_MESSAGE, "found new level item %s\n", ic->iteminfo[i].classname);
     }
 }
 
-pub(crate) unsafe fn BotDumpGoalStack(goalstate: c_int) {
+/// `bot_update_entity_items` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotUpdateEntityItems()  {
+    bot_update_entity_items(unsafe { crate::be_ai_goal::GOALAI.get() })
+}
+
+pub(crate) unsafe fn bot_dump_goal_stack(goalstate: c_int, goalai: &mut GoalState) {
     let mut name = [0 as c_char; 32];
 
-    let gs = BotGoalStateFromHandle(goalstate);
+    let gs = BotGoalStateFromHandle(goalstate, goalai);
     if gs.is_null() {
         return;
     }
     let mut i = 1;
     while i <= (*gs).goalstacktop {
-        BotGoalName((*gs).goalstack[i as usize].number, name.as_mut_ptr(), 32);
+        bot_goal_name((*gs).goalstack[i as usize].number, name.as_mut_ptr(), 32, goalai);
         Log_Write!(c"%d: %s".as_ptr(), i, name.as_ptr());
         i += 1;
     }
 }
 
-pub(crate) unsafe fn BotPushGoal(goalstate: c_int, goal: *mut bot_goal_t) {
-    let gs = BotGoalStateFromHandle(goalstate);
+/// `bot_dump_goal_stack` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotDumpGoalStack(goalstate: c_int)  {
+    bot_dump_goal_stack(goalstate, unsafe { crate::be_ai_goal::GOALAI.get() })
+}
+
+pub(crate) unsafe fn bot_push_goal(goalstate: c_int, goal: *mut bot_goal_t, goalai: &mut GoalState) {
+    let gs = BotGoalStateFromHandle(goalstate, goalai);
     if gs.is_null() {
         return;
     }
     if (*gs).goalstacktop >= MAX_GOALSTACK - 1 {
         bprint!(PRT_ERROR, "goal heap overflow\n");
-        BotDumpGoalStack(goalstate);
+        bot_dump_goal_stack(goalstate, goalai);
         return;
     }
     (*gs).goalstacktop += 1;
     std::ptr::copy(goal, &mut (*gs).goalstack[(*gs).goalstacktop as usize], 1);
 }
 
-pub(crate) unsafe fn BotPopGoal(goalstate: c_int) {
-    let gs = BotGoalStateFromHandle(goalstate);
+/// `bot_push_goal` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotPushGoal(goalstate: c_int, goal: *mut bot_goal_t)  {
+    bot_push_goal(goalstate, goal, unsafe { crate::be_ai_goal::GOALAI.get() })
+}
+
+pub(crate) unsafe fn bot_pop_goal(goalstate: c_int, goalai: &mut GoalState) {
+    let gs = BotGoalStateFromHandle(goalstate, goalai);
     if gs.is_null() {
         return;
     }
@@ -989,16 +1096,26 @@ pub(crate) unsafe fn BotPopGoal(goalstate: c_int) {
     }
 }
 
-pub(crate) unsafe fn BotEmptyGoalStack(goalstate: c_int) {
-    let gs = BotGoalStateFromHandle(goalstate);
+/// `bot_pop_goal` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotPopGoal(goalstate: c_int)  {
+    bot_pop_goal(goalstate, unsafe { crate::be_ai_goal::GOALAI.get() })
+}
+
+pub(crate) unsafe fn bot_empty_goal_stack(goalstate: c_int, goalai: &mut GoalState) {
+    let gs = BotGoalStateFromHandle(goalstate, goalai);
     if gs.is_null() {
         return;
     }
     (*gs).goalstacktop = 0;
 }
 
-pub(crate) unsafe fn BotGetTopGoal(goalstate: c_int, goal: *mut bot_goal_t) -> c_int {
-    let gs = BotGoalStateFromHandle(goalstate);
+/// `bot_empty_goal_stack` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotEmptyGoalStack(goalstate: c_int)  {
+    bot_empty_goal_stack(goalstate, unsafe { crate::be_ai_goal::GOALAI.get() })
+}
+
+pub(crate) unsafe fn bot_get_top_goal(goalstate: c_int, goal: *mut bot_goal_t, goalai: &mut GoalState) -> c_int {
+    let gs = BotGoalStateFromHandle(goalstate, goalai);
     if gs.is_null() {
         return qfalse;
     }
@@ -1009,8 +1126,13 @@ pub(crate) unsafe fn BotGetTopGoal(goalstate: c_int, goal: *mut bot_goal_t) -> c
     qtrue
 }
 
-pub(crate) unsafe fn BotGetSecondGoal(goalstate: c_int, goal: *mut bot_goal_t) -> c_int {
-    let gs = BotGoalStateFromHandle(goalstate);
+/// `bot_get_top_goal` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotGetTopGoal(goalstate: c_int, goal: *mut bot_goal_t) -> c_int {
+    bot_get_top_goal(goalstate, goal, unsafe { crate::be_ai_goal::GOALAI.get() })
+}
+
+pub(crate) unsafe fn bot_get_second_goal(goalstate: c_int, goal: *mut bot_goal_t, goalai: &mut GoalState) -> c_int {
+    let gs = BotGoalStateFromHandle(goalstate, goalai);
     if gs.is_null() {
         return qfalse;
     }
@@ -1021,10 +1143,15 @@ pub(crate) unsafe fn BotGetSecondGoal(goalstate: c_int, goal: *mut bot_goal_t) -
     qtrue
 }
 
+/// `bot_get_second_goal` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotGetSecondGoal(goalstate: c_int, goal: *mut bot_goal_t) -> c_int {
+    bot_get_second_goal(goalstate, goal, unsafe { crate::be_ai_goal::GOALAI.get() })
+}
+
 /// The goal for the chosen level item, put on the goal stack and avoided
 /// for a while (the common end of `BotChooseLTGItem` and
 /// `BotChooseNBGItem`).
-unsafe fn push_item_goal(goalstate: c_int, gs: *mut bot_goalstate_t, ic: *mut itemconfig_t, bestitem: *mut levelitem_t) {
+unsafe fn push_item_goal(goalstate: c_int, gs: *mut bot_goalstate_t, ic: *mut itemconfig_t, bestitem: *mut levelitem_t, goalai: &mut GoalState) {
     let mut goal: bot_goal_t = std::mem::zeroed();
     let avoidtime: f32;
 
@@ -1060,13 +1187,13 @@ unsafe fn push_item_goal(goalstate: c_int, gs: *mut bot_goalstate_t, ic: *mut it
     //add the chosen goal to the goals to avoid for a while
     BotAddToAvoidGoals(gs, (*bestitem).number, avoidtime);
     //push the goal on the stack
-    BotPushGoal(goalstate, &mut goal);
+    bot_push_goal(goalstate, &mut goal, goalai);
 }
 
 /// The fuzzy weight of a level item for the goal searches: None when the
 /// item is skipped.
-unsafe fn item_weight(gs: *mut bot_goalstate_t, ic: *mut itemconfig_t, li: *mut levelitem_t, inventory: *mut c_int) -> Option<f32> {
-    if skip_for_gametype(li) {
+unsafe fn item_weight(gs: *mut bot_goalstate_t, ic: *mut itemconfig_t, li: *mut levelitem_t, inventory: *mut c_int, goalai: &mut GoalState) -> Option<f32> {
+    if skip_for_gametype(li, goalai) {
         return None;
     }
     if (*li).flags & IFL_NOTBOT != 0 {
@@ -1090,8 +1217,8 @@ unsafe fn item_weight(gs: *mut bot_goalstate_t, ic: *mut itemconfig_t, li: *mut 
     let mut weight = FuzzyWeightUndecided(inventory, (*gs).itemweightconfig, weightnum);
     //HACK: to make dropped items more attractive
     // (droppedweight is NULL before BotSetupGoalAI: module doc)
-    if (*li).timeout != 0.0 && !droppedweight.is_null() {
-        weight += (*droppedweight).value;
+    if (*li).timeout != 0.0 && !goalai.droppedweight.is_null() {
+        weight += (*goalai.droppedweight).value;
     }
     //use weight scale for item_botroam
     if (*li).flags & IFL_ROAM != 0 {
@@ -1114,8 +1241,8 @@ unsafe fn goal_search_area(gs: *mut bot_goalstate_t, origin: *mut f32) -> c_int 
     areanum
 }
 
-pub(crate) unsafe fn BotChooseLTGItem(goalstate: c_int, origin: *mut f32, inventory: *mut c_int, travelflags: c_int) -> c_int {
-    let gs = BotGoalStateFromHandle(goalstate);
+pub(crate) unsafe fn bot_choose_ltg_item(goalstate: c_int, origin: *mut f32, inventory: *mut c_int, travelflags: c_int, goalai: &mut GoalState) -> c_int {
+    let gs = BotGoalStateFromHandle(goalstate, goalai);
     if gs.is_null() {
         return qfalse;
     }
@@ -1128,19 +1255,19 @@ pub(crate) unsafe fn BotChooseLTGItem(goalstate: c_int, origin: *mut f32, invent
         return qfalse;
     }
     //the item configuration
-    let ic = itemconfig;
-    if itemconfig.is_null() {
+    let ic = goalai.itemconfig;
+    if goalai.itemconfig.is_null() {
         return qfalse;
     }
     //best weight and item so far
     let mut bestweight: f32 = 0.0;
     let mut bestitem: *mut levelitem_t = null_mut();
     //go through the items in the level
-    let mut li = levelitems;
+    let mut li = goalai.levelitems;
     while !li.is_null() {
         let cur = li;
         li = (*li).next;
-        let Some(mut weight) = item_weight(gs, ic, cur, inventory) else {
+        let Some(mut weight) = item_weight(gs, ic, cur, inventory, goalai) else {
             continue;
         };
         //
@@ -1150,7 +1277,7 @@ pub(crate) unsafe fn BotChooseLTGItem(goalstate: c_int, origin: *mut f32, invent
             //if the goal is reachable
             if t > 0 {
                 //if this item won't respawn before we get there
-                let avoidtime = BotAvoidGoalTime(goalstate, (*cur).number);
+                let avoidtime = bot_avoid_goal_time(goalstate, (*cur).number, goalai);
                 if avoidtime as f64 - t as f64 * 0.009 > 0.0 {
                     continue;
                 }
@@ -1168,20 +1295,25 @@ pub(crate) unsafe fn BotChooseLTGItem(goalstate: c_int, origin: *mut f32, invent
     if bestitem.is_null() {
         return qfalse;
     }
-    push_item_goal(goalstate, gs, ic, bestitem);
+    push_item_goal(goalstate, gs, ic, bestitem, goalai);
     //
     qtrue
 }
 
-pub(crate) unsafe fn BotChooseNBGItem(
+/// `bot_choose_ltg_item` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotChooseLTGItem(goalstate: c_int, origin: *mut f32, inventory: *mut c_int, travelflags: c_int) -> c_int {
+    bot_choose_ltg_item(goalstate, origin, inventory, travelflags, unsafe { crate::be_ai_goal::GOALAI.get() })
+}
+
+pub(crate) unsafe fn bot_choose_nbg_item(
     goalstate: c_int,
     origin: *mut f32,
     inventory: *mut c_int,
     travelflags: c_int,
     ltg: *mut bot_goal_t,
-    maxtime: f32,
+    maxtime: f32, goalai: &mut GoalState,
 ) -> c_int {
-    let gs = BotGoalStateFromHandle(goalstate);
+    let gs = BotGoalStateFromHandle(goalstate, goalai);
     if gs.is_null() {
         return qfalse;
     }
@@ -1200,19 +1332,19 @@ pub(crate) unsafe fn BotChooseNBGItem(
         99999
     };
     //the item configuration
-    let ic = itemconfig;
-    if itemconfig.is_null() {
+    let ic = goalai.itemconfig;
+    if goalai.itemconfig.is_null() {
         return qfalse;
     }
     //best weight and item so far
     let mut bestweight: f32 = 0.0;
     let mut bestitem: *mut levelitem_t = null_mut();
     //go through the items in the level
-    let mut li = levelitems;
+    let mut li = goalai.levelitems;
     while !li.is_null() {
         let cur = li;
         li = (*li).next;
-        let Some(mut weight) = item_weight(gs, ic, cur, inventory) else {
+        let Some(mut weight) = item_weight(gs, ic, cur, inventory, goalai) else {
             continue;
         };
         //
@@ -1222,7 +1354,7 @@ pub(crate) unsafe fn BotChooseNBGItem(
             //if the goal is reachable
             if t > 0 && (t as f32) < maxtime {
                 //if this item won't respawn before we get there
-                let avoidtime = BotAvoidGoalTime(goalstate, (*cur).number);
+                let avoidtime = bot_avoid_goal_time(goalstate, (*cur).number, goalai);
                 if avoidtime as f64 - t as f64 * 0.009 > 0.0 {
                     continue;
                 }
@@ -1253,9 +1385,19 @@ pub(crate) unsafe fn BotChooseNBGItem(
     if bestitem.is_null() {
         return qfalse;
     }
-    push_item_goal(goalstate, gs, ic, bestitem);
+    push_item_goal(goalstate, gs, ic, bestitem, goalai);
     //
     qtrue
+}
+
+/// `bot_choose_nbg_item` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotChooseNBGItem(goalstate: c_int,
+    origin: *mut f32,
+    inventory: *mut c_int,
+    travelflags: c_int,
+    ltg: *mut bot_goal_t,
+    maxtime: f32,) -> c_int {
+    bot_choose_nbg_item(goalstate, origin, inventory, travelflags, ltg, maxtime, unsafe { crate::be_ai_goal::GOALAI.get() })
 }
 
 pub(crate) unsafe fn BotTouchingGoal(origin: *mut f32, goal: *mut bot_goal_t) -> c_int {
@@ -1321,18 +1463,23 @@ pub(crate) unsafe fn BotItemGoalInVisButNotVisible(
     qfalse
 }
 
-pub(crate) unsafe fn BotResetGoalState(goalstate: c_int) {
-    let gs = BotGoalStateFromHandle(goalstate);
+pub(crate) unsafe fn bot_reset_goal_state(goalstate: c_int, goalai: &mut GoalState) {
+    let gs = BotGoalStateFromHandle(goalstate, goalai);
     if gs.is_null() {
         return;
     }
     memzero(std::ptr::addr_of_mut!((*gs).goalstack));
     (*gs).goalstacktop = 0;
-    BotResetAvoidGoals(goalstate);
+    bot_reset_avoid_goals(goalstate, goalai);
 }
 
-pub(crate) unsafe fn BotLoadItemWeights(goalstate: c_int, filename: *mut c_char) -> c_int {
-    let gs = BotGoalStateFromHandle(goalstate);
+/// `bot_reset_goal_state` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotResetGoalState(goalstate: c_int)  {
+    bot_reset_goal_state(goalstate, unsafe { crate::be_ai_goal::GOALAI.get() })
+}
+
+pub(crate) unsafe fn bot_load_item_weights(goalstate: c_int, filename: *mut c_char, goalai: &mut GoalState) -> c_int {
+    let gs = BotGoalStateFromHandle(goalstate, goalai);
     if gs.is_null() {
         return BLERR_CANNOTLOADITEMWEIGHTS;
     }
@@ -1343,17 +1490,22 @@ pub(crate) unsafe fn BotLoadItemWeights(goalstate: c_int, filename: *mut c_char)
         return BLERR_CANNOTLOADITEMWEIGHTS;
     }
     //if there's no item configuration
-    if itemconfig.is_null() {
+    if goalai.itemconfig.is_null() {
         return BLERR_CANNOTLOADITEMWEIGHTS;
     }
     //create the item weight index
-    (*gs).itemweightindex = ItemWeightIndex((*gs).itemweightconfig, itemconfig);
+    (*gs).itemweightindex = ItemWeightIndex((*gs).itemweightconfig, goalai.itemconfig);
     //everything went ok
     BLERR_NOERROR
 }
 
-pub(crate) unsafe fn BotFreeItemWeights(goalstate: c_int) {
-    let gs = BotGoalStateFromHandle(goalstate);
+/// `bot_load_item_weights` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotLoadItemWeights(goalstate: c_int, filename: *mut c_char) -> c_int {
+    bot_load_item_weights(goalstate, filename, unsafe { crate::be_ai_goal::GOALAI.get() })
+}
+
+pub(crate) unsafe fn bot_free_item_weights(goalstate: c_int, goalai: &mut GoalState) {
+    let gs = BotGoalStateFromHandle(goalstate, goalai);
     if gs.is_null() {
         return;
     }
@@ -1365,66 +1517,91 @@ pub(crate) unsafe fn BotFreeItemWeights(goalstate: c_int) {
     }
 }
 
-pub(crate) unsafe fn BotAllocGoalState(client: c_int) -> c_int {
+/// `bot_free_item_weights` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotFreeItemWeights(goalstate: c_int)  {
+    bot_free_item_weights(goalstate, unsafe { crate::be_ai_goal::GOALAI.get() })
+}
+
+pub(crate) unsafe fn bot_alloc_goal_state(client: c_int, goalai: &mut GoalState) -> c_int {
     for i in 1..=MAX_CLIENTS {
-        if botgoalstates[i].is_null() {
-            botgoalstates[i] = GetClearedMemory(size_of::<bot_goalstate_t>() as _) as *mut bot_goalstate_t;
-            (*botgoalstates[i]).client = client;
+        if goalai.botgoalstates[i].is_null() {
+            goalai.botgoalstates[i] = GetClearedMemory(size_of::<bot_goalstate_t>() as _) as *mut bot_goalstate_t;
+            (*goalai.botgoalstates[i]).client = client;
             return i as c_int;
         }
     }
     0
 }
 
-pub(crate) unsafe fn BotFreeGoalState(handle: c_int) {
+/// `bot_alloc_goal_state` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotAllocGoalState(client: c_int) -> c_int {
+    bot_alloc_goal_state(client, unsafe { crate::be_ai_goal::GOALAI.get() })
+}
+
+pub(crate) unsafe fn bot_free_goal_state(handle: c_int, goalai: &mut GoalState) {
     if handle <= 0 || handle > MAX_CLIENTS as c_int {
         bprint!(PRT_FATAL, "goal state handle %d out of range\n", handle);
         return;
     }
-    if botgoalstates[handle as usize].is_null() {
+    if goalai.botgoalstates[handle as usize].is_null() {
         bprint!(PRT_FATAL, "invalid goal state handle %d\n", handle);
         return;
     }
-    BotFreeItemWeights(handle);
-    FreeMemory(botgoalstates[handle as usize] as _);
-    botgoalstates[handle as usize] = null_mut();
+    bot_free_item_weights(handle, goalai);
+    FreeMemory(goalai.botgoalstates[handle as usize] as _);
+    goalai.botgoalstates[handle as usize] = null_mut();
 }
 
-pub(crate) unsafe fn BotSetupGoalAI() -> c_int {
+/// `bot_free_goal_state` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotFreeGoalState(handle: c_int)  {
+    bot_free_goal_state(handle, unsafe { crate::be_ai_goal::GOALAI.get() })
+}
+
+pub(crate) unsafe fn bot_setup_goal_ai(goalai: &mut GoalState) -> c_int {
     //check if teamplay is on
-    g_gametype = c_ftoi(LibVarValue(cs!("g_gametype"), cs!("0")));
+    goalai.g_gametype = c_ftoi(LibVarValue(cs!("g_gametype"), cs!("0")));
     //item configuration file
     let filename = LibVarString(cs!("itemconfig"), cs!("items.c"));
     //load the item configuration
-    itemconfig = LoadItemConfig(filename);
-    if itemconfig.is_null() {
+    goalai.itemconfig = LoadItemConfig(filename);
+    if goalai.itemconfig.is_null() {
         bprint!(PRT_FATAL, "couldn't load item config\n");
         return BLERR_CANNOTLOADITEMCONFIG;
     }
     //
-    droppedweight = LibVar(cs!("droppedweight"), cs!("1000"));
+    goalai.droppedweight = LibVar(cs!("droppedweight"), cs!("1000"));
     //everything went ok
     BLERR_NOERROR
 }
 
-pub(crate) unsafe fn BotShutdownGoalAI() {
-    if !itemconfig.is_null() {
-        FreeMemory(itemconfig as _);
-    }
-    itemconfig = null_mut();
-    if !levelitemheap.is_null() {
-        FreeMemory(levelitemheap as _);
-    }
-    levelitemheap = null_mut();
-    freelevelitems = null_mut();
-    levelitems = null_mut();
-    numlevelitems = 0;
+/// `bot_setup_goal_ai` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotSetupGoalAI() -> c_int {
+    bot_setup_goal_ai(unsafe { crate::be_ai_goal::GOALAI.get() })
+}
 
-    BotFreeInfoEntities();
+pub(crate) unsafe fn bot_shutdown_goal_ai(goalai: &mut GoalState) {
+    if !goalai.itemconfig.is_null() {
+        FreeMemory(goalai.itemconfig as _);
+    }
+    goalai.itemconfig = null_mut();
+    if !goalai.levelitemheap.is_null() {
+        FreeMemory(goalai.levelitemheap as _);
+    }
+    goalai.levelitemheap = null_mut();
+    goalai.freelevelitems = null_mut();
+    goalai.levelitems = null_mut();
+    goalai.numlevelitems = 0;
+
+    BotFreeInfoEntities(goalai);
 
     for i in 1..=MAX_CLIENTS {
-        if !botgoalstates[i].is_null() {
-            BotFreeGoalState(i as c_int);
+        if !goalai.botgoalstates[i].is_null() {
+            bot_free_goal_state(i as c_int, goalai);
         }
     }
+}
+
+/// `bot_shutdown_goal_ai` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotShutdownGoalAI()  {
+    bot_shutdown_goal_ai(unsafe { crate::be_ai_goal::GOALAI.get() })
 }

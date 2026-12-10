@@ -30,6 +30,7 @@ use crate::l_memory::{FreeMemory, GetClearedHunkMemory, GetClearedMemory};
 use crate::l_precomp::*;
 use crate::l_struct::ReadStructure;
 use crate::shared::*;
+use q3shared::global::Global;
 use q3shared::c_ftoi;
 
 // defined in other botlib files
@@ -71,8 +72,10 @@ macro_rules! pofs {
     };
 }
 
+// The field tables are Globals only for their address (structdef_t points
+// to its fields): ReadStructure reads them, nothing writes them.
 //weapon definition
-static mut weaponinfo_fields: [fielddef_t; 23] = [
+static weaponinfo_fields: Global<[fielddef_t; 23]> = Global::new([
     fd(c"number", wofs!(number), FT_INT, 0),                         //weapon number
     fd(c"name", wofs!(name), FT_STRING, 0),                          //name of the weapon
     fd(c"level", wofs!(level), FT_INT, 0),
@@ -96,10 +99,10 @@ static mut weaponinfo_fields: [fielddef_t; 23] = [
     fd(c"spinup", wofs!(spinup), FT_FLOAT, 0),                       //time it takes before first shot
     fd(c"spindown", wofs!(spindown), FT_FLOAT, 0),                   //time it takes before weapon stops firing
     FD_END,
-];
+]);
 
 //projectile definition
-static mut projectileinfo_fields: [fielddef_t; 15] = [
+static projectileinfo_fields: Global<[fielddef_t; 15]> = Global::new([
     fd(c"name", pofs!(name), FT_STRING, 0),              //name of the projectile
     fd(c"model", wofs!(model), FT_STRING, 0),            //model of the projectile (WEAPON_OFS, as the C)
     fd(c"flags", pofs!(flags), FT_INT, 0),               //special flags
@@ -115,39 +118,55 @@ static mut projectileinfo_fields: [fielddef_t; 15] = [
     fd(c"bouncefric", pofs!(bouncefric), FT_FLOAT, 0),   //amount the bounce decreases per bounce
     fd(c"bouncestop", pofs!(bouncestop), FT_FLOAT, 0),   //minimum bounce value before bouncing stops
     FD_END,
-];
+]);
 
-static mut weaponinfo_struct: structdef_t = structdef_t {
+static weaponinfo_struct: Global<structdef_t> = Global::new(structdef_t {
     size: size_of::<weaponinfo_t>() as c_int,
-    fields: std::ptr::addr_of_mut!(weaponinfo_fields) as *mut fielddef_t,
-};
-static mut projectileinfo_struct: structdef_t = structdef_t {
+    fields: weaponinfo_fields.as_ptr() as *mut fielddef_t,
+});
+static projectileinfo_struct: Global<structdef_t> = Global::new(structdef_t {
     size: size_of::<projectileinfo_t>() as c_int,
-    fields: std::ptr::addr_of_mut!(projectileinfo_fields) as *mut fielddef_t,
-};
+    fields: projectileinfo_fields.as_ptr() as *mut fielddef_t,
+});
 
-static mut botweaponstates: [*mut bot_weaponstate_t; MAX_CLIENTS + 1] = [null_mut(); MAX_CLIENTS + 1];
-static mut weaponconfig: *mut weaponconfig_t = null_mut();
+/// be_ai_weap.c's globals: the subsystem's state, taken from
+/// [`WEAPAI`] by its entry points and passed down as the last parameter.
+pub struct WeapState {
+    pub botweaponstates: [*mut bot_weaponstate_t; MAX_CLIENTS + 1],
+    pub weaponconfig: *mut weaponconfig_t,
+}
 
-pub(crate) unsafe fn BotValidWeaponNumber(weaponnum: c_int) -> c_int {
+impl WeapState {
+    pub const fn new() -> Self {
+        WeapState {
+            botweaponstates: [null_mut(); MAX_CLIENTS + 1],
+            weaponconfig: null_mut(),
+        }
+    }
+}
+
+pub static WEAPAI: q3shared::global::Global<WeapState> = q3shared::global::Global::new(WeapState::new());
+
+
+pub(crate) unsafe fn BotValidWeaponNumber(weaponnum: c_int, weapai: &mut WeapState) -> c_int {
     // no config: the C reads through NULL (module doc)
-    if weaponconfig.is_null() || weaponnum <= 0 || weaponnum > (*weaponconfig).numweapons {
+    if weapai.weaponconfig.is_null() || weaponnum <= 0 || weaponnum > (*weapai.weaponconfig).numweapons {
         bprint!(PRT_ERROR, "weapon number out of range\n");
         return qfalse;
     }
     qtrue
 }
 
-pub(crate) unsafe fn BotWeaponStateFromHandle(handle: c_int) -> *mut bot_weaponstate_t {
+pub(crate) unsafe fn BotWeaponStateFromHandle(handle: c_int, weapai: &mut WeapState) -> *mut bot_weaponstate_t {
     if handle <= 0 || handle > MAX_CLIENTS as c_int {
         bprint!(PRT_FATAL, "move state handle %d out of range\n", handle);
         return null_mut();
     }
-    if botweaponstates[handle as usize].is_null() {
+    if weapai.botweaponstates[handle as usize].is_null() {
         bprint!(PRT_FATAL, "invalid move state %d\n", handle);
         return null_mut();
     }
-    botweaponstates[handle as usize]
+    weapai.botweaponstates[handle as usize]
 }
 
 pub(crate) unsafe fn LoadWeaponConfig(filename: *mut c_char) -> *mut weaponconfig_t {
@@ -192,7 +211,7 @@ pub(crate) unsafe fn LoadWeaponConfig(filename: *mut c_char) -> *mut weaponconfi
     while PC_ReadToken(source, &mut token) != 0 {
         if strcmp(token.string.as_ptr(), c"weaponinfo".as_ptr()) == 0 {
             memzero(&mut weaponinfo);
-            if ReadStructure(source, std::ptr::addr_of_mut!(weaponinfo_struct), &mut weaponinfo as *mut _ as *mut c_char) == 0 {
+            if ReadStructure(source, weaponinfo_struct.as_ptr(), &mut weaponinfo as *mut _ as *mut c_char) == 0 {
                 FreeMemory(wc as _);
                 FreeSource(source);
                 return null_mut();
@@ -215,7 +234,7 @@ pub(crate) unsafe fn LoadWeaponConfig(filename: *mut c_char) -> *mut weaponconfi
             }
             let p = (*wc).projectileinfo.add((*wc).numprojectiles as usize);
             memzero(p);
-            if ReadStructure(source, std::ptr::addr_of_mut!(projectileinfo_struct), p as *mut c_char) == 0 {
+            if ReadStructure(source, projectileinfo_struct.as_ptr(), p as *mut c_char) == 0 {
                 FreeMemory(wc as _);
                 FreeSource(source);
                 return null_mut();
@@ -278,8 +297,8 @@ pub(crate) unsafe fn WeaponWeightIndex(wwc: *mut weightconfig_t, wc: *mut weapon
     index
 }
 
-pub(crate) unsafe fn BotFreeWeaponWeights(weaponstate: c_int) {
-    let ws = BotWeaponStateFromHandle(weaponstate);
+pub(crate) unsafe fn BotFreeWeaponWeights(weaponstate: c_int, weapai: &mut WeapState) {
+    let ws = BotWeaponStateFromHandle(weaponstate, weapai);
     if ws.is_null() {
         return;
     }
@@ -293,46 +312,56 @@ pub(crate) unsafe fn BotFreeWeaponWeights(weaponstate: c_int) {
     }
 }
 
-pub(crate) unsafe fn BotLoadWeaponWeights(weaponstate: c_int, filename: *mut c_char) -> c_int {
-    let ws = BotWeaponStateFromHandle(weaponstate);
+pub(crate) unsafe fn bot_load_weapon_weights(weaponstate: c_int, filename: *mut c_char, weapai: &mut WeapState) -> c_int {
+    let ws = BotWeaponStateFromHandle(weaponstate, weapai);
     if ws.is_null() {
         return BLERR_CANNOTLOADWEAPONWEIGHTS;
     }
-    BotFreeWeaponWeights(weaponstate);
+    BotFreeWeaponWeights(weaponstate, weapai);
     //
     (*ws).weaponweightconfig = ReadWeightConfig(filename);
     if (*ws).weaponweightconfig.is_null() {
         bprint!(PRT_FATAL, "couldn't load weapon config %s\n", filename);
         return BLERR_CANNOTLOADWEAPONWEIGHTS;
     }
-    if weaponconfig.is_null() {
+    if weapai.weaponconfig.is_null() {
         return BLERR_CANNOTLOADWEAPONCONFIG;
     }
-    (*ws).weaponweightindex = WeaponWeightIndex((*ws).weaponweightconfig, weaponconfig);
+    (*ws).weaponweightindex = WeaponWeightIndex((*ws).weaponweightconfig, weapai.weaponconfig);
     BLERR_NOERROR
 }
 
-pub(crate) unsafe fn BotGetWeaponInfo(weaponstate: c_int, weapon: c_int, weaponinfo: *mut weaponinfo_t) {
-    if BotValidWeaponNumber(weapon) == 0 {
+/// `bot_load_weapon_weights` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotLoadWeaponWeights(weaponstate: c_int, filename: *mut c_char) -> c_int {
+    bot_load_weapon_weights(weaponstate, filename, unsafe { crate::be_ai_weap::WEAPAI.get() })
+}
+
+pub(crate) unsafe fn bot_get_weapon_info(weaponstate: c_int, weapon: c_int, weaponinfo: *mut weaponinfo_t, weapai: &mut WeapState) {
+    if BotValidWeaponNumber(weapon, weapai) == 0 {
         return;
     }
-    let ws = BotWeaponStateFromHandle(weaponstate);
+    let ws = BotWeaponStateFromHandle(weaponstate, weapai);
     if ws.is_null() {
         return;
     }
-    if weaponconfig.is_null() {
+    if weapai.weaponconfig.is_null() {
         return;
     }
-    std::ptr::copy((*weaponconfig).weaponinfo.offset(weapon as isize), weaponinfo, 1);
+    std::ptr::copy((*weapai.weaponconfig).weaponinfo.offset(weapon as isize), weaponinfo, 1);
 }
 
-pub(crate) unsafe fn BotChooseBestFightWeapon(weaponstate: c_int, inventory: *mut c_int) -> c_int {
-    let ws = BotWeaponStateFromHandle(weaponstate);
+/// `bot_get_weapon_info` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotGetWeaponInfo(weaponstate: c_int, weapon: c_int, weaponinfo: *mut weaponinfo_t)  {
+    bot_get_weapon_info(weaponstate, weapon, weaponinfo, unsafe { crate::be_ai_weap::WEAPAI.get() })
+}
+
+pub(crate) unsafe fn bot_choose_best_fight_weapon(weaponstate: c_int, inventory: *mut c_int, weapai: &mut WeapState) -> c_int {
+    let ws = BotWeaponStateFromHandle(weaponstate, weapai);
     if ws.is_null() {
         return 0;
     }
-    let wc = weaponconfig;
-    if weaponconfig.is_null() {
+    let wc = weapai.weaponconfig;
+    if weapai.weaponconfig.is_null() {
         return 0;
     }
 
@@ -360,8 +389,13 @@ pub(crate) unsafe fn BotChooseBestFightWeapon(weaponstate: c_int, inventory: *mu
     bestweapon
 }
 
-pub(crate) unsafe fn BotResetWeaponState(weaponstate: c_int) {
-    let ws = BotWeaponStateFromHandle(weaponstate);
+/// `bot_choose_best_fight_weapon` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotChooseBestFightWeapon(weaponstate: c_int, inventory: *mut c_int) -> c_int {
+    bot_choose_best_fight_weapon(weaponstate, inventory, unsafe { crate::be_ai_weap::WEAPAI.get() })
+}
+
+pub(crate) unsafe fn bot_reset_weapon_state(weaponstate: c_int, weapai: &mut WeapState) {
+    let ws = BotWeaponStateFromHandle(weaponstate, weapai);
     if ws.is_null() {
         return;
     }
@@ -373,34 +407,49 @@ pub(crate) unsafe fn BotResetWeaponState(weaponstate: c_int) {
     (*ws).weaponweightindex = weaponweightindex;
 }
 
-pub(crate) unsafe fn BotAllocWeaponState() -> c_int {
+/// `bot_reset_weapon_state` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotResetWeaponState(weaponstate: c_int)  {
+    bot_reset_weapon_state(weaponstate, unsafe { crate::be_ai_weap::WEAPAI.get() })
+}
+
+pub(crate) unsafe fn bot_alloc_weapon_state(weapai: &mut WeapState) -> c_int {
     for i in 1..=MAX_CLIENTS {
-        if botweaponstates[i].is_null() {
-            botweaponstates[i] = GetClearedMemory(size_of::<bot_weaponstate_t>() as _) as *mut bot_weaponstate_t;
+        if weapai.botweaponstates[i].is_null() {
+            weapai.botweaponstates[i] = GetClearedMemory(size_of::<bot_weaponstate_t>() as _) as *mut bot_weaponstate_t;
             return i as c_int;
         }
     }
     0
 }
 
-pub(crate) unsafe fn BotFreeWeaponState(handle: c_int) {
+/// `bot_alloc_weapon_state` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotAllocWeaponState() -> c_int {
+    bot_alloc_weapon_state(unsafe { crate::be_ai_weap::WEAPAI.get() })
+}
+
+pub(crate) unsafe fn bot_free_weapon_state(handle: c_int, weapai: &mut WeapState) {
     if handle <= 0 || handle > MAX_CLIENTS as c_int {
         bprint!(PRT_FATAL, "move state handle %d out of range\n", handle);
         return;
     }
-    if botweaponstates[handle as usize].is_null() {
+    if weapai.botweaponstates[handle as usize].is_null() {
         bprint!(PRT_FATAL, "invalid move state %d\n", handle);
         return;
     }
-    BotFreeWeaponWeights(handle);
-    FreeMemory(botweaponstates[handle as usize] as _);
-    botweaponstates[handle as usize] = null_mut();
+    BotFreeWeaponWeights(handle, weapai);
+    FreeMemory(weapai.botweaponstates[handle as usize] as _);
+    weapai.botweaponstates[handle as usize] = null_mut();
 }
 
-pub(crate) unsafe fn BotSetupWeaponAI() -> c_int {
+/// `bot_free_weapon_state` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotFreeWeaponState(handle: c_int)  {
+    bot_free_weapon_state(handle, unsafe { crate::be_ai_weap::WEAPAI.get() })
+}
+
+pub(crate) unsafe fn bot_setup_weapon_ai(weapai: &mut WeapState) -> c_int {
     let file = LibVarString(cs!("weaponconfig"), cs!("weapons.c"));
-    weaponconfig = LoadWeaponConfig(file);
-    if weaponconfig.is_null() {
+    weapai.weaponconfig = LoadWeaponConfig(file);
+    if weapai.weaponconfig.is_null() {
         bprint!(PRT_FATAL, "couldn't load the weapon config\n");
         return BLERR_CANNOTLOADWEAPONCONFIG;
     }
@@ -408,15 +457,25 @@ pub(crate) unsafe fn BotSetupWeaponAI() -> c_int {
     BLERR_NOERROR
 }
 
-pub(crate) unsafe fn BotShutdownWeaponAI() {
-    if !weaponconfig.is_null() {
-        FreeMemory(weaponconfig as _);
+/// `bot_setup_weapon_ai` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotSetupWeaponAI() -> c_int {
+    bot_setup_weapon_ai(unsafe { crate::be_ai_weap::WEAPAI.get() })
+}
+
+pub(crate) unsafe fn bot_shutdown_weapon_ai(weapai: &mut WeapState) {
+    if !weapai.weaponconfig.is_null() {
+        FreeMemory(weapai.weaponconfig as _);
     }
-    weaponconfig = null_mut();
+    weapai.weaponconfig = null_mut();
 
     for i in 1..=MAX_CLIENTS {
-        if !botweaponstates[i].is_null() {
-            BotFreeWeaponState(i as c_int);
+        if !weapai.botweaponstates[i].is_null() {
+            bot_free_weapon_state(i as c_int, weapai);
         }
     }
+}
+
+/// `bot_shutdown_weapon_ai` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn BotShutdownWeaponAI()  {
+    bot_shutdown_weapon_ai(unsafe { crate::be_ai_weap::WEAPAI.get() })
 }
