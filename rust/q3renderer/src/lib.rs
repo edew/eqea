@@ -1,7 +1,7 @@
 //! Quake III Arena's renderer front end (code/renderer/tr_*.c), ported from
 //! C file by file. Each module replaces one C file; modules reach each
-//! other, q3shared (q_shared.c, q_math.c) and q3jpeg (the JPEG encoder
-//! SaveJPG uses) by Rust path. The client reaches the renderer through
+//! other, q3shared (q_shared.c, q_math.c) and q3jpeg (JPEG decoding and
+//! encoding) by Rust path. The client reaches the renderer through
 //! GetRefAPI's refexport_t/refimport_t tables, which stay C-ABI so id's C
 //! renderer plugs into the same tests. Items something names by symbol
 //! keep their C names and `#[no_mangle]`: GetRefAPI (the client), glConfig,
@@ -13,8 +13,8 @@
 //!
 //! The renderer draws through rust/q3vk's `Gl` trait (OpenGL 1.x on
 //! Vulkan; `platform::qgl()`), which the platform layer can swap for
-//! r_logFile's logger and the tests for their recorder. JPEGs are decoded by
-//! rust/q3jpeg-dec.
+//! r_logFile's logger and the tests for their recorder. JPEGs are decoded and
+//! encoded by rust/q3jpeg.
 //!
 //! Part of the GPL Quake III Arena source port: GNU General Public License,
 //! version 2 or later. The C it replaces is Copyright (C) 1999-2005 Id

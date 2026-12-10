@@ -156,14 +156,6 @@ dependencies = [
 [[package]]
 name = "q3jpeg"
 version = "0.1.0"
-dependencies = [
- "libc",
- "q3types",
-]
-
-[[package]]
-name = "q3jpeg-dec"
-version = "0.1.0"
 
 [[package]]
 name = "q3null"
@@ -189,7 +181,6 @@ name = "q3renderer"
 version = "0.1.0"
 dependencies = [
  "q3jpeg",
- "q3jpeg-dec",
  "q3shared",
  "q3types",
  "q3vk",

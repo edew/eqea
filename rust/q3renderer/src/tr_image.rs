@@ -1,10 +1,7 @@
 //! tr_image.c: image loading (TGA, JPG, BMP, PCX), resampling, mipmaps and
 //! the upload to GL, the built-in images, the gamma and intensity tables,
-//! skins, and the JPEG writer used for screenshots (with tr_image.c's own
-//! copies of jcapistd.c's jpeg_start_compress and jpeg_write_scanlines and
-//! its memory destination manager). JPEGs are decoded by q3jpeg-dec; the
-//! writer's other jpeg_* are calls into the JPEG library through their C
-//! names.
+//! skins, and the JPEG writer used for screenshots. JPEGs are decoded and
+//! encoded by q3jpeg.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 //!
@@ -41,17 +38,9 @@
 //!   s; the port returns 0 for an index outside the table.
 //! - LoadJPG sets every fourth byte of jpeg-6's output to 255 as if it
 //!   had 4 bytes a pixel: for a grayscale JPEG (1 byte a pixel) that
-//!   writes past the end of the picture. The port decodes with q3jpeg-dec,
+//!   writes past the end of the picture. The port decodes with q3jpeg,
 //!   which gives grayscale as gray, gray, gray, 255 (and refuses CMYK and
 //!   2-component JPEGs, which jpeg-6 decodes to 4 and 2 bytes a pixel).
-//! - SaveJPG's destination manager: empty_output_buffer returns TRUE
-//!   without resetting the buffer, so a JPEG bigger than the
-//!   width*height*4-byte buffer (a tiny image: the headers alone are
-//!   about 600 bytes) is written on past it, and term_destination's
-//!   count (size - free_in_buffer, wrapped) makes FS_WriteFile read it
-//!   back from there. The port sends the bytes past the buffer to a sink
-//!   and writes the buffer's size. (Screenshots, the only callers, are
-//!   far bigger than their JPEGs.)
 //! - CommaParse writes the terminator one past com_token for a quoted
 //!   token of MAX_TOKEN_CHARS or more characters; the port terminates at
 //!   the last byte.
@@ -86,10 +75,6 @@ use crate::tr_init::{
 };
 
 use crate::tr_shader::R_FindShader;
-use q3jpeg::{
-    jinit_compress_master, jpeg_create_compress, jpeg_destroy_compress, jpeg_finish_compress,
-    jpeg_set_defaults, jpeg_set_quality, jpeg_std_error, jpeg_suppress_tables,
-};
 use q3shared::q_shared::{Q_stricmp, Q_strlwr, Q_strncpyz};
 
 /// tr_image.c's file statics, in the [`Renderer`](crate::tr_main::Renderer).
@@ -1538,7 +1523,7 @@ unsafe fn LoadTGA(name: *const c_char, pic: *mut *mut byte, width: *mut c_int, h
     ri!(FS_FreeFile(buffer as *mut c_void));
 }
 
-/// LoadJPG: the file decoded by q3jpeg-dec (jpeg-6's decoding, pixel for
+/// LoadJPG: the file decoded by q3jpeg (jpeg-6's decoding, pixel for
 /// pixel, in safe Rust) into an ri.Malloc'd RGBA picture. jpeg-6's first
 /// warning is printed as its emit_message does (ri.Printf(PRINT_ALL)), its
 /// errors end in ri.Error(ERR_FATAL) as its error_exit does, with the file
@@ -1550,7 +1535,7 @@ unsafe fn LoadJPG(filename: *const c_char, pic: *mut *mut c_uchar, width: *mut c
         return;
     }
     let data = std::slice::from_raw_parts(fbuffer as *const u8, len.max(0) as usize);
-    let image = match q3jpeg_dec::decode(data) {
+    let image = match q3jpeg::decode(data) {
         Ok(image) => image,
         Err(e) => {
             // the message in a stack buffer (JMSG_LENGTH_MAX), and nothing
@@ -1575,156 +1560,8 @@ unsafe fn LoadJPG(filename: *const c_char, pic: *mut *mut c_uchar, width: *mut c
     ri!(FS_FreeFile(fbuffer as *mut c_void));
 }
 
-/*
- * Initialize destination --- called by jpeg_start_compress
- * before any data is actually written.
- */
-pub(crate) unsafe extern "C" fn init_destination(cinfo: j_compress_ptr) {
-    let dest = (*cinfo).dest as my_dest_ptr;
-
-    (*dest).pub_.next_output_byte = (*dest).outfile;
-    (*dest).pub_.free_in_buffer = (*dest).size as usize;
-}
-
-/*
- * Empty the output buffer --- called whenever buffer fills up.
- */
-
-pub(crate) unsafe extern "C" fn empty_output_buffer(cinfo: j_compress_ptr) -> boolean {
-    // The C returns TRUE and leaves next_output_byte and free_in_buffer
-    // (now 0) alone: the library goes on writing past the buffer, with
-    // free_in_buffer wrapped around. The port sends the rest to a sink.
-    let dest = (*cinfo).dest as my_dest_ptr;
-    (*dest).pub_.next_output_byte = (*dest).sink as *mut JOCTET;
-    (*dest).pub_.free_in_buffer = (*(*dest).sink).len();
-    TRUE as boolean
-}
-
-/// jerror.h's ERREXIT1
-unsafe fn ERREXIT1(cinfo: j_compress_ptr, code: J_MESSAGE_CODE, p1: c_int) {
-    (*(*cinfo).err).msg_code = code as c_int;
-    (*(*cinfo).err).msg_parm.i[0] = p1;
-    ((*(*cinfo).err).error_exit.unwrap())(cinfo as j_common_ptr);
-}
-
-/// jerror.h's WARNMS
-unsafe fn WARNMS(cinfo: j_compress_ptr, code: J_MESSAGE_CODE) {
-    (*(*cinfo).err).msg_code = code as c_int;
-    ((*(*cinfo).err).emit_message.unwrap())(cinfo as j_common_ptr, -1);
-}
-
-/*
- * Compression initialization.
- * Before calling this, all parameters and a data destination must be set up.
- */
-pub(crate) unsafe fn jpeg_start_compress(cinfo: j_compress_ptr, write_all_tables: boolean) {
-    if (*cinfo).global_state != CSTATE_START {
-        ERREXIT1(cinfo, JERR_BAD_STATE, (*cinfo).global_state);
-    }
-
-    if write_all_tables != 0 {
-        jpeg_suppress_tables(cinfo, FALSE as boolean); /* mark all tables to be written */
-    }
-
-    /* (Re)initialize error mgr and destination modules */
-    ((*(*cinfo).err).reset_error_mgr.unwrap())(cinfo as j_common_ptr);
-    ((*(*cinfo).dest).init_destination.unwrap())(cinfo);
-    /* Perform master selection of active modules */
-    jinit_compress_master(cinfo);
-    /* Set up for the first pass */
-    ((*(*cinfo).master).prepare_for_pass.unwrap())(cinfo);
-    /* Ready for application to drive first pass through jpeg_write_scanlines
-     * or jpeg_write_raw_data.
-     */
-    (*cinfo).next_scanline = 0;
-    (*cinfo).global_state = if (*cinfo).raw_data_in != 0 { CSTATE_RAW_OK } else { CSTATE_SCANNING };
-}
-
-/*
- * Write some scanlines of data to the JPEG compressor.
- */
-pub(crate) unsafe fn jpeg_write_scanlines(
-    cinfo: j_compress_ptr,
-    scanlines: JSAMPARRAY,
-    mut num_lines: JDIMENSION,
-) -> JDIMENSION {
-    if (*cinfo).global_state != CSTATE_SCANNING {
-        ERREXIT1(cinfo, JERR_BAD_STATE, (*cinfo).global_state);
-    }
-    if (*cinfo).next_scanline >= (*cinfo).image_height {
-        WARNMS(cinfo, JWRN_TOO_MUCH_DATA);
-    }
-
-    /* Call progress monitor hook if present */
-    if !(*cinfo).progress.is_null() {
-        (*(*cinfo).progress).pass_counter = (*cinfo).next_scanline as c_long;
-        (*(*cinfo).progress).pass_limit = (*cinfo).image_height as c_long;
-        ((*(*cinfo).progress).progress_monitor.unwrap())(cinfo as j_common_ptr);
-    }
-
-    /* Give master control module another chance if this is first call to
-     * jpeg_write_scanlines.
-     */
-    if (*(*cinfo).master).call_pass_startup != 0 {
-        ((*(*cinfo).master).pass_startup.unwrap())(cinfo);
-    }
-
-    /* Ignore any extra scanlines at bottom of image. */
-    let rows_left: JDIMENSION = (*cinfo).image_height.wrapping_sub((*cinfo).next_scanline);
-    if num_lines > rows_left {
-        num_lines = rows_left;
-    }
-
-    let mut row_ctr: JDIMENSION = 0;
-    ((*(*cinfo).main).process_data.unwrap())(cinfo, scanlines, &mut row_ctr, num_lines);
-    (*cinfo).next_scanline = (*cinfo).next_scanline.wrapping_add(row_ctr);
-    row_ctr
-}
-
-/*
- * Terminate destination --- called by jpeg_finish_compress
- * after all data has been written.  Usually needs to flush buffer.
- */
-
-pub(crate) unsafe extern "C" fn term_destination(cinfo: j_compress_ptr) {
-    let dest = (*cinfo).dest as my_dest_ptr;
-    let datacount: usize = if (*dest).pub_.next_output_byte >= (*dest).outfile
-        && (*dest).pub_.next_output_byte <= (*dest).outfile.add((*dest).size as usize)
-    {
-        ((*dest).size as usize).wrapping_sub((*dest).pub_.free_in_buffer)
-    } else {
-        // it overflowed into the sink: what fits (the C counts the bytes
-        // written past the buffer too, and FS_WriteFile reads them back
-        // from past it)
-        (*dest).size as usize
-    };
-    (*dest).written = datacount as c_int;
-}
-
-/*
- * Prepare for output to a stdio stream.
- * The caller must have already opened the stream, and is responsible
- * for closing it after finishing compression.
- */
-pub(crate) unsafe fn jpegDest(cinfo: j_compress_ptr, outfile: *mut byte, size: c_int, sink: *mut [u8; 4096]) {
-    if (*cinfo).dest.is_null() {
-        /* first time for this JPEG object? */
-        (*cinfo).dest = ((*(*cinfo).mem).alloc_small.unwrap())(
-            cinfo as j_common_ptr,
-            JPOOL_PERMANENT,
-            size_of::<my_destination_mgr>(),
-        ) as *mut jpeg_destination_mgr;
-    }
-
-    let dest = (*cinfo).dest as my_dest_ptr;
-    (*dest).pub_.init_destination = Some(init_destination);
-    (*dest).pub_.empty_output_buffer = Some(empty_output_buffer);
-    (*dest).pub_.term_destination = Some(term_destination);
-    (*dest).outfile = outfile;
-    (*dest).size = size;
-    (*dest).sink = sink;
-}
-
+/// SaveJPG: the picture (glReadPixels's RGBA, rows bottom to top) written
+/// to `filename` as a JPEG of the given quality by q3jpeg's encoder.
 pub unsafe extern "C" fn SaveJPG(
     filename: *mut c_char,
     quality: c_int,
@@ -1732,52 +1569,12 @@ pub unsafe extern "C" fn SaveJPG(
     image_height: c_int,
     image_buffer: *mut c_uchar,
 ) {
-    let mut cinfo: jpeg_compress_struct = zeroed();
-    let mut jerr: jpeg_error_mgr = zeroed();
-    let mut row_pointer: [JSAMPROW; 1] = [null_mut()];
-
-    /* Step 1: allocate and initialize JPEG compression object */
-    cinfo.err = jpeg_std_error(&mut jerr);
-    /* Now we can initialize the JPEG compression object. */
-    jpeg_create_compress(&mut cinfo);
-
-    /* Step 2: specify data destination (eg, a file) */
-    let out = ri!(Hunk_AllocateTempMemory(image_width.wrapping_mul(image_height).wrapping_mul(4))) as *mut c_uchar;
-    // where the bytes past the end of `out` go (see the module doc)
-    let mut sink = [0u8; 4096];
-    jpegDest(&mut cinfo, out, image_width.wrapping_mul(image_height).wrapping_mul(4), &mut sink);
-
-    /* Step 3: set parameters for compression */
-    cinfo.image_width = image_width as JDIMENSION; /* image width and height, in pixels */
-    cinfo.image_height = image_height as JDIMENSION;
-    cinfo.input_components = 4; /* # of color components per pixel */
-    cinfo.in_color_space = JCS_RGB; /* colorspace of input image */
-    jpeg_set_defaults(&mut cinfo);
-    jpeg_set_quality(&mut cinfo, quality, TRUE as boolean /* limit to baseline-JPEG values */);
-
-    /* Step 4: Start compressor */
-    jpeg_start_compress(&mut cinfo, TRUE as boolean);
-
-    /* Step 5: while (scan lines remain to be written) */
-    let row_stride = image_width.wrapping_mul(4); /* JSAMPLEs per row in image_buffer */
-
-    while cinfo.next_scanline < cinfo.image_height {
-        let idx: c_uint = (cinfo.image_height.wrapping_sub(1))
-            .wrapping_mul(row_stride as c_uint)
-            .wrapping_sub(cinfo.next_scanline.wrapping_mul(row_stride as c_uint));
-        row_pointer[0] = image_buffer.add(idx as usize);
-        jpeg_write_scanlines(&mut cinfo, row_pointer.as_mut_ptr(), 1);
-    }
-
-    /* Step 6: Finish compression */
-    jpeg_finish_compress(&mut cinfo);
-    /* After finish_compress, we can close the output file. */
-    ri!(FS_WriteFile(filename, out as *const c_void, (*(cinfo.dest as my_dest_ptr)).written));
-
-    ri!(Hunk_FreeTempMemory(out as *mut c_void));
-
-    /* Step 7: release JPEG compression object */
-    jpeg_destroy_compress(&mut cinfo);
+    let (w, h) = (image_width as usize, image_height as usize);
+    let stride = w * 4;
+    let pixels = std::slice::from_raw_parts(image_buffer, stride * h);
+    let rgba: Vec<u8> = pixels.chunks_exact(stride).rev().flatten().copied().collect();
+    let jpeg = q3jpeg::encode(&rgba, w as u32, h as u32, quality);
+    ri!(FS_WriteFile(filename, jpeg.as_ptr() as *const c_void, jpeg.len() as c_int));
 }
 
 //===================================================================

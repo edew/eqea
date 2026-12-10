@@ -2,8 +2,7 @@
 //!
 //! Those id's headers share with the rest of the engine (q_shared.h,
 //! qfiles.h, tr_types.h, tr_public.h, surfaceflags.h, glstate_t) come from
-//! q3types, the one copy of every type that crosses a crate boundary; the
-//! JPEG library's (jpeglib.h, for SaveJPG) from q3jpeg. What is defined
+//! q3types, the one copy of every type that crosses a crate boundary. What is defined
 //! here is the renderer's own: tr_local.h's types and constants, qgl.h's GL
 //! names, and the types some renderer .c files define for themselves.
 //! Enums are plain constants. Written by bindgen once, maintained by hand
@@ -50,17 +49,6 @@ pub use q3types::{
     textureCompression_t, vec2_t, vec3_t, vec4_t, vec_t, xcommand_t,
 };
 
-pub use q3jpeg::jpeglib::{
-    FALSE, JBLOCK, JBLOCKARRAY, JBLOCKROW, JCOEF, JCS_RGB, JDIMENSION, JERR_BAD_STATE,
-    JHUFF_TBL, JOCTET, JPOOL_PERMANENT, JQUANT_TBL, JSAMPARRAY, JSAMPIMAGE, JSAMPLE, JSAMPROW,
-    JWRN_TOO_MUCH_DATA, J_BUF_MODE, J_COLOR_SPACE, J_DCT_METHOD, J_MESSAGE_CODE, TRUE, UINT16,
-    UINT8, boolean, j_common_ptr, j_compress_ptr, jpeg_c_coef_controller,
-    jpeg_c_main_controller, jpeg_c_prep_controller, jpeg_color_converter, jpeg_common_struct,
-    jpeg_comp_master, jpeg_component_info, jpeg_compress_struct, jpeg_destination_mgr,
-    jpeg_downsampler, jpeg_entropy_encoder, jpeg_error_mgr, jpeg_forward_dct,
-    jpeg_marker_writer, jpeg_memory_mgr, jpeg_progress_mgr, jpeg_scan_info,
-    jvirt_barray_control, jvirt_barray_ptr, jvirt_sarray_control, jvirt_sarray_ptr,
-};
 
 pub const GL_FALSE: u32 = 0;
 pub const GL_TRUE: u32 = 1;
@@ -223,9 +211,6 @@ pub const GLS_DEFAULT: u32 = 256;
 pub const MAX_RENDER_COMMANDS: i32 = 262144;
 pub const MAX_POLYS: i32 = 600;
 pub const MAX_POLYVERTS: i32 = 3000;
-pub const CSTATE_START: i32 = 100;
-pub const CSTATE_SCANNING: i32 = 101;
-pub const CSTATE_RAW_OK: i32 = 102;
 pub type GLenum = ::std::ffi::c_uint;
 pub type GLboolean = ::std::ffi::c_uchar;
 pub type GLbitfield = ::std::ffi::c_uint;
@@ -2391,38 +2376,6 @@ impl Default for BMPHeader_t {
         }
     }
 }
-#[repr(C)]
-pub struct my_destination_mgr {
-    pub pub_: jpeg_destination_mgr,
-    pub outfile: *mut byte,
-    pub size: ::std::ffi::c_int,
-    /// term_destination's count of the bytes written (the C's static
-    /// hackSize)
-    pub written: ::std::ffi::c_int,
-    /// where the bytes past the end of `outfile` go (SaveJPG's)
-    pub sink: *mut [u8; 4096],
-}
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of my_destination_mgr"][::std::mem::size_of::<my_destination_mgr>() - 64usize];
-    ["Alignment of my_destination_mgr"][::std::mem::align_of::<my_destination_mgr>() - 8usize];
-    ["Offset of field: my_destination_mgr::pub_"]
-        [::std::mem::offset_of!(my_destination_mgr, pub_) - 0usize];
-    ["Offset of field: my_destination_mgr::outfile"]
-        [::std::mem::offset_of!(my_destination_mgr, outfile) - 40usize];
-    ["Offset of field: my_destination_mgr::size"]
-        [::std::mem::offset_of!(my_destination_mgr, size) - 48usize];
-};
-impl Default for my_destination_mgr {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-pub type my_dest_ptr = *mut my_destination_mgr;
 
 // ---- defined in tr_shadows.c
 

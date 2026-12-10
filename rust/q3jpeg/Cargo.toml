@@ -1,18 +1,10 @@
 [package]
 name = "q3jpeg"
 version = "0.1.0"
-description = "The IJG jpeg-6 compressor as Quake III Arena's screenshots (SaveJPG) use it (code/jpeg-6), ported from C"
+description = "The JPEGs of Quake III Arena's renderer: jpeg-6's baseline decoding for textures, pixel for pixel, and a baseline encoder for screenshots, in safe Rust"
 edition.workspace = true
 license.workspace = true
 publish = false
 
 [lib]
 path = "src/lib.rs"
-# The library calls the renderer's `ri` (refimport_t), which only the game
-# and the tests' support define: no unit tests or doctests in the lib.
-test = false
-doctest = false
-
-[dependencies]
-libc = "0.2"
-q3types = { path = "../q3types" }
