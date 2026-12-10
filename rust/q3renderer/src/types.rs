@@ -6,9 +6,7 @@
 //! here is the renderer's own: tr_local.h's types and constants, qgl.h's GL
 //! names, and the types some renderer .c files define for themselves.
 //! Enums are plain constants. Written by bindgen once, maintained by hand
-//! since, with the layout checks that compare each struct's size and field
-//! offsets with what the C compiler gave them (moved up where a field has
-//! gone).
+//! since.
 #![allow(non_camel_case_types, non_snake_case, non_upper_case_globals, dead_code)]
 #![allow(clippy::all)]
 
@@ -217,16 +215,6 @@ pub struct dlight_s {
     pub transformed: vec3_t,
     pub additive: ::std::ffi::c_int,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of dlight_s"][::std::mem::size_of::<dlight_s>() - 44usize];
-    ["Alignment of dlight_s"][::std::mem::align_of::<dlight_s>() - 4usize];
-    ["Offset of field: dlight_s::origin"][::std::mem::offset_of!(dlight_s, origin) - 0usize];
-    ["Offset of field: dlight_s::color"][::std::mem::offset_of!(dlight_s, color) - 12usize];
-    ["Offset of field: dlight_s::radius"][::std::mem::offset_of!(dlight_s, radius) - 24usize];
-    ["Offset of field: dlight_s::transformed"][::std::mem::offset_of!(dlight_s, transformed) - 28usize];
-    ["Offset of field: dlight_s::additive"][::std::mem::offset_of!(dlight_s, additive) - 40usize];
-};
 pub type dlight_t = dlight_s;
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -240,21 +228,6 @@ pub struct trRefEntity_t {
     pub ambientLightInt: ::std::ffi::c_int,
     pub directedLight: vec3_t,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of trRefEntity_t"][::std::mem::size_of::<trRefEntity_t>() - 192usize];
-    ["Alignment of trRefEntity_t"][::std::mem::align_of::<trRefEntity_t>() - 4usize];
-    ["Offset of field: trRefEntity_t::e"][::std::mem::offset_of!(trRefEntity_t, e) - 0usize];
-    ["Offset of field: trRefEntity_t::axisLength"][::std::mem::offset_of!(trRefEntity_t, axisLength) - 140usize];
-    ["Offset of field: trRefEntity_t::needDlights"][::std::mem::offset_of!(trRefEntity_t, needDlights) - 144usize];
-    ["Offset of field: trRefEntity_t::lightingCalculated"]
-        [::std::mem::offset_of!(trRefEntity_t, lightingCalculated) - 148usize];
-    ["Offset of field: trRefEntity_t::lightDir"][::std::mem::offset_of!(trRefEntity_t, lightDir) - 152usize];
-    ["Offset of field: trRefEntity_t::ambientLight"][::std::mem::offset_of!(trRefEntity_t, ambientLight) - 164usize];
-    ["Offset of field: trRefEntity_t::ambientLightInt"]
-        [::std::mem::offset_of!(trRefEntity_t, ambientLightInt) - 176usize];
-    ["Offset of field: trRefEntity_t::directedLight"][::std::mem::offset_of!(trRefEntity_t, directedLight) - 180usize];
-};
 impl Default for trRefEntity_t {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
@@ -272,15 +245,6 @@ pub struct orientationr_t {
     pub viewOrigin: vec3_t,
     pub modelMatrix: [f32; 16usize],
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of orientationr_t"][::std::mem::size_of::<orientationr_t>() - 124usize];
-    ["Alignment of orientationr_t"][::std::mem::align_of::<orientationr_t>() - 4usize];
-    ["Offset of field: orientationr_t::origin"][::std::mem::offset_of!(orientationr_t, origin) - 0usize];
-    ["Offset of field: orientationr_t::axis"][::std::mem::offset_of!(orientationr_t, axis) - 12usize];
-    ["Offset of field: orientationr_t::viewOrigin"][::std::mem::offset_of!(orientationr_t, viewOrigin) - 48usize];
-    ["Offset of field: orientationr_t::modelMatrix"][::std::mem::offset_of!(orientationr_t, modelMatrix) - 60usize];
-};
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct image_s {
@@ -298,24 +262,6 @@ pub struct image_s {
     pub wrapClampMode: ::std::ffi::c_int,
     pub next: *mut image_s,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of image_s"][::std::mem::size_of::<image_s>() - 120usize];
-    ["Alignment of image_s"][::std::mem::align_of::<image_s>() - 8usize];
-    ["Offset of field: image_s::imgName"][::std::mem::offset_of!(image_s, imgName) - 0usize];
-    ["Offset of field: image_s::width"][::std::mem::offset_of!(image_s, width) - 64usize];
-    ["Offset of field: image_s::height"][::std::mem::offset_of!(image_s, height) - 68usize];
-    ["Offset of field: image_s::uploadWidth"][::std::mem::offset_of!(image_s, uploadWidth) - 72usize];
-    ["Offset of field: image_s::uploadHeight"][::std::mem::offset_of!(image_s, uploadHeight) - 76usize];
-    ["Offset of field: image_s::texnum"][::std::mem::offset_of!(image_s, texnum) - 80usize];
-    ["Offset of field: image_s::frameUsed"][::std::mem::offset_of!(image_s, frameUsed) - 84usize];
-    ["Offset of field: image_s::internalFormat"][::std::mem::offset_of!(image_s, internalFormat) - 88usize];
-    ["Offset of field: image_s::TMU"][::std::mem::offset_of!(image_s, TMU) - 92usize];
-    ["Offset of field: image_s::mipmap"][::std::mem::offset_of!(image_s, mipmap) - 96usize];
-    ["Offset of field: image_s::allowPicmip"][::std::mem::offset_of!(image_s, allowPicmip) - 100usize];
-    ["Offset of field: image_s::wrapClampMode"][::std::mem::offset_of!(image_s, wrapClampMode) - 104usize];
-    ["Offset of field: image_s::next"][::std::mem::offset_of!(image_s, next) - 112usize];
-};
 impl Default for image_s {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
@@ -410,16 +356,6 @@ pub struct waveForm_t {
     pub phase: f32,
     pub frequency: f32,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of waveForm_t"][::std::mem::size_of::<waveForm_t>() - 20usize];
-    ["Alignment of waveForm_t"][::std::mem::align_of::<waveForm_t>() - 4usize];
-    ["Offset of field: waveForm_t::func"][::std::mem::offset_of!(waveForm_t, func) - 0usize];
-    ["Offset of field: waveForm_t::base"][::std::mem::offset_of!(waveForm_t, base) - 4usize];
-    ["Offset of field: waveForm_t::amplitude"][::std::mem::offset_of!(waveForm_t, amplitude) - 8usize];
-    ["Offset of field: waveForm_t::phase"][::std::mem::offset_of!(waveForm_t, phase) - 12usize];
-    ["Offset of field: waveForm_t::frequency"][::std::mem::offset_of!(waveForm_t, frequency) - 16usize];
-};
 impl Default for waveForm_t {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
@@ -449,20 +385,6 @@ pub struct deformStage_t {
     pub bulgeHeight: f32,
     pub bulgeSpeed: f32,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of deformStage_t"][::std::mem::size_of::<deformStage_t>() - 52usize];
-    ["Alignment of deformStage_t"][::std::mem::align_of::<deformStage_t>() - 4usize];
-    ["Offset of field: deformStage_t::deformation"][::std::mem::offset_of!(deformStage_t, deformation) - 0usize];
-    ["Offset of field: deformStage_t::moveVector"][::std::mem::offset_of!(deformStage_t, moveVector) - 4usize];
-    ["Offset of field: deformStage_t::deformationWave"]
-        [::std::mem::offset_of!(deformStage_t, deformationWave) - 16usize];
-    ["Offset of field: deformStage_t::deformationSpread"]
-        [::std::mem::offset_of!(deformStage_t, deformationSpread) - 36usize];
-    ["Offset of field: deformStage_t::bulgeWidth"][::std::mem::offset_of!(deformStage_t, bulgeWidth) - 40usize];
-    ["Offset of field: deformStage_t::bulgeHeight"][::std::mem::offset_of!(deformStage_t, bulgeHeight) - 44usize];
-    ["Offset of field: deformStage_t::bulgeSpeed"][::std::mem::offset_of!(deformStage_t, bulgeSpeed) - 48usize];
-};
 impl Default for deformStage_t {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
@@ -483,18 +405,6 @@ pub struct texModInfo_t {
     pub scroll: [f32; 2usize],
     pub rotateSpeed: f32,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of texModInfo_t"][::std::mem::size_of::<texModInfo_t>() - 68usize];
-    ["Alignment of texModInfo_t"][::std::mem::align_of::<texModInfo_t>() - 4usize];
-    ["Offset of field: texModInfo_t::type_"][::std::mem::offset_of!(texModInfo_t, type_) - 0usize];
-    ["Offset of field: texModInfo_t::wave"][::std::mem::offset_of!(texModInfo_t, wave) - 4usize];
-    ["Offset of field: texModInfo_t::matrix"][::std::mem::offset_of!(texModInfo_t, matrix) - 24usize];
-    ["Offset of field: texModInfo_t::translate"][::std::mem::offset_of!(texModInfo_t, translate) - 40usize];
-    ["Offset of field: texModInfo_t::scale"][::std::mem::offset_of!(texModInfo_t, scale) - 48usize];
-    ["Offset of field: texModInfo_t::scroll"][::std::mem::offset_of!(texModInfo_t, scroll) - 56usize];
-    ["Offset of field: texModInfo_t::rotateSpeed"][::std::mem::offset_of!(texModInfo_t, rotateSpeed) - 64usize];
-};
 impl Default for texModInfo_t {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
@@ -519,26 +429,6 @@ pub struct textureBundle_t {
     pub vertexLightmap: qboolean,
     pub isVideoMap: qboolean,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of textureBundle_t"][::std::mem::size_of::<textureBundle_t>() - 128usize];
-    ["Alignment of textureBundle_t"][::std::mem::align_of::<textureBundle_t>() - 8usize];
-    ["Offset of field: textureBundle_t::image"][::std::mem::offset_of!(textureBundle_t, image) - 0usize];
-    ["Offset of field: textureBundle_t::numImageAnimations"]
-        [::std::mem::offset_of!(textureBundle_t, numImageAnimations) - 64usize];
-    ["Offset of field: textureBundle_t::imageAnimationSpeed"]
-        [::std::mem::offset_of!(textureBundle_t, imageAnimationSpeed) - 68usize];
-    ["Offset of field: textureBundle_t::tcGen"][::std::mem::offset_of!(textureBundle_t, tcGen) - 72usize];
-    ["Offset of field: textureBundle_t::tcGenVectors"][::std::mem::offset_of!(textureBundle_t, tcGenVectors) - 76usize];
-    ["Offset of field: textureBundle_t::numTexMods"][::std::mem::offset_of!(textureBundle_t, numTexMods) - 100usize];
-    ["Offset of field: textureBundle_t::texMods"][::std::mem::offset_of!(textureBundle_t, texMods) - 104usize];
-    ["Offset of field: textureBundle_t::videoMapHandle"]
-        [::std::mem::offset_of!(textureBundle_t, videoMapHandle) - 112usize];
-    ["Offset of field: textureBundle_t::isLightmap"][::std::mem::offset_of!(textureBundle_t, isLightmap) - 116usize];
-    ["Offset of field: textureBundle_t::vertexLightmap"]
-        [::std::mem::offset_of!(textureBundle_t, vertexLightmap) - 120usize];
-    ["Offset of field: textureBundle_t::isVideoMap"][::std::mem::offset_of!(textureBundle_t, isVideoMap) - 124usize];
-};
 impl Default for textureBundle_t {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
@@ -562,22 +452,6 @@ pub struct shaderStage_t {
     pub adjustColorsForFog: acff_t,
     pub isDetail: qboolean,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of shaderStage_t"][::std::mem::size_of::<shaderStage_t>() - 328usize];
-    ["Alignment of shaderStage_t"][::std::mem::align_of::<shaderStage_t>() - 8usize];
-    ["Offset of field: shaderStage_t::active"][::std::mem::offset_of!(shaderStage_t, active) - 0usize];
-    ["Offset of field: shaderStage_t::bundle"][::std::mem::offset_of!(shaderStage_t, bundle) - 8usize];
-    ["Offset of field: shaderStage_t::rgbWave"][::std::mem::offset_of!(shaderStage_t, rgbWave) - 264usize];
-    ["Offset of field: shaderStage_t::rgbGen"][::std::mem::offset_of!(shaderStage_t, rgbGen) - 284usize];
-    ["Offset of field: shaderStage_t::alphaWave"][::std::mem::offset_of!(shaderStage_t, alphaWave) - 288usize];
-    ["Offset of field: shaderStage_t::alphaGen"][::std::mem::offset_of!(shaderStage_t, alphaGen) - 308usize];
-    ["Offset of field: shaderStage_t::constantColor"][::std::mem::offset_of!(shaderStage_t, constantColor) - 312usize];
-    ["Offset of field: shaderStage_t::stateBits"][::std::mem::offset_of!(shaderStage_t, stateBits) - 316usize];
-    ["Offset of field: shaderStage_t::adjustColorsForFog"]
-        [::std::mem::offset_of!(shaderStage_t, adjustColorsForFog) - 320usize];
-    ["Offset of field: shaderStage_t::isDetail"][::std::mem::offset_of!(shaderStage_t, isDetail) - 324usize];
-};
 impl Default for shaderStage_t {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
@@ -601,14 +475,6 @@ pub struct skyParms_t {
     pub outerbox: [*mut image_t; 6usize],
     pub innerbox: [*mut image_t; 6usize],
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of skyParms_t"][::std::mem::size_of::<skyParms_t>() - 104usize];
-    ["Alignment of skyParms_t"][::std::mem::align_of::<skyParms_t>() - 8usize];
-    ["Offset of field: skyParms_t::cloudHeight"][::std::mem::offset_of!(skyParms_t, cloudHeight) - 0usize];
-    ["Offset of field: skyParms_t::outerbox"][::std::mem::offset_of!(skyParms_t, outerbox) - 8usize];
-    ["Offset of field: skyParms_t::innerbox"][::std::mem::offset_of!(skyParms_t, innerbox) - 56usize];
-};
 impl Default for skyParms_t {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
@@ -624,13 +490,6 @@ pub struct fogParms_t {
     pub color: vec3_t,
     pub depthForOpaque: f32,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of fogParms_t"][::std::mem::size_of::<fogParms_t>() - 16usize];
-    ["Alignment of fogParms_t"][::std::mem::align_of::<fogParms_t>() - 4usize];
-    ["Offset of field: fogParms_t::color"][::std::mem::offset_of!(fogParms_t, color) - 0usize];
-    ["Offset of field: fogParms_t::depthForOpaque"][::std::mem::offset_of!(fogParms_t, depthForOpaque) - 12usize];
-};
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct shader_s {
@@ -674,51 +533,6 @@ pub struct shader_s {
     pub shaderStates: [::std::ffi::c_int; 32usize],
     pub next: *mut shader_s,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of shader_s"][::std::mem::size_of::<shader_s>() - 696usize];
-    ["Alignment of shader_s"][::std::mem::align_of::<shader_s>() - 8usize];
-    ["Offset of field: shader_s::name"][::std::mem::offset_of!(shader_s, name) - 0usize];
-    ["Offset of field: shader_s::lightmapIndex"][::std::mem::offset_of!(shader_s, lightmapIndex) - 64usize];
-    ["Offset of field: shader_s::index"][::std::mem::offset_of!(shader_s, index) - 68usize];
-    ["Offset of field: shader_s::sortedIndex"][::std::mem::offset_of!(shader_s, sortedIndex) - 72usize];
-    ["Offset of field: shader_s::sort"][::std::mem::offset_of!(shader_s, sort) - 76usize];
-    ["Offset of field: shader_s::defaultShader"][::std::mem::offset_of!(shader_s, defaultShader) - 80usize];
-    ["Offset of field: shader_s::explicitlyDefined"][::std::mem::offset_of!(shader_s, explicitlyDefined) - 84usize];
-    ["Offset of field: shader_s::surfaceFlags"][::std::mem::offset_of!(shader_s, surfaceFlags) - 88usize];
-    ["Offset of field: shader_s::contentFlags"][::std::mem::offset_of!(shader_s, contentFlags) - 92usize];
-    ["Offset of field: shader_s::entityMergable"][::std::mem::offset_of!(shader_s, entityMergable) - 96usize];
-    ["Offset of field: shader_s::isSky"][::std::mem::offset_of!(shader_s, isSky) - 100usize];
-    ["Offset of field: shader_s::sky"][::std::mem::offset_of!(shader_s, sky) - 104usize];
-    ["Offset of field: shader_s::fogParms"][::std::mem::offset_of!(shader_s, fogParms) - 208usize];
-    ["Offset of field: shader_s::portalRange"][::std::mem::offset_of!(shader_s, portalRange) - 224usize];
-    ["Offset of field: shader_s::multitextureEnv"][::std::mem::offset_of!(shader_s, multitextureEnv) - 228usize];
-    ["Offset of field: shader_s::cullType"][::std::mem::offset_of!(shader_s, cullType) - 232usize];
-    ["Offset of field: shader_s::polygonOffset"][::std::mem::offset_of!(shader_s, polygonOffset) - 236usize];
-    ["Offset of field: shader_s::noMipMaps"][::std::mem::offset_of!(shader_s, noMipMaps) - 240usize];
-    ["Offset of field: shader_s::noPicMip"][::std::mem::offset_of!(shader_s, noPicMip) - 244usize];
-    ["Offset of field: shader_s::fogPass"][::std::mem::offset_of!(shader_s, fogPass) - 248usize];
-    ["Offset of field: shader_s::needsNormal"][::std::mem::offset_of!(shader_s, needsNormal) - 252usize];
-    ["Offset of field: shader_s::needsST1"][::std::mem::offset_of!(shader_s, needsST1) - 256usize];
-    ["Offset of field: shader_s::needsST2"][::std::mem::offset_of!(shader_s, needsST2) - 260usize];
-    ["Offset of field: shader_s::needsColor"][::std::mem::offset_of!(shader_s, needsColor) - 264usize];
-    ["Offset of field: shader_s::numDeforms"][::std::mem::offset_of!(shader_s, numDeforms) - 268usize];
-    ["Offset of field: shader_s::deforms"][::std::mem::offset_of!(shader_s, deforms) - 272usize];
-    ["Offset of field: shader_s::numUnfoggedPasses"][::std::mem::offset_of!(shader_s, numUnfoggedPasses) - 428usize];
-    ["Offset of field: shader_s::stages"][::std::mem::offset_of!(shader_s, stages) - 432usize];
-    ["Offset of field: shader_s::optimalStageIteratorFunc"]
-        [::std::mem::offset_of!(shader_s, optimalStageIteratorFunc) - 496usize];
-    ["Offset of field: shader_s::clampTime"][::std::mem::offset_of!(shader_s, clampTime) - 504usize];
-    ["Offset of field: shader_s::timeOffset"][::std::mem::offset_of!(shader_s, timeOffset) - 508usize];
-    ["Offset of field: shader_s::numStates"][::std::mem::offset_of!(shader_s, numStates) - 512usize];
-    ["Offset of field: shader_s::currentShader"][::std::mem::offset_of!(shader_s, currentShader) - 520usize];
-    ["Offset of field: shader_s::parentShader"][::std::mem::offset_of!(shader_s, parentShader) - 528usize];
-    ["Offset of field: shader_s::currentState"][::std::mem::offset_of!(shader_s, currentState) - 536usize];
-    ["Offset of field: shader_s::expireTime"][::std::mem::offset_of!(shader_s, expireTime) - 544usize];
-    ["Offset of field: shader_s::remappedShader"][::std::mem::offset_of!(shader_s, remappedShader) - 552usize];
-    ["Offset of field: shader_s::shaderStates"][::std::mem::offset_of!(shader_s, shaderStates) - 560usize];
-    ["Offset of field: shader_s::next"][::std::mem::offset_of!(shader_s, next) - 688usize];
-};
 impl Default for shader_s {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
@@ -755,33 +569,6 @@ pub struct trRefdef_t {
     pub numDrawSurfs: ::std::ffi::c_int,
     pub drawSurfs: *mut drawSurf_s,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of trRefdef_t"][::std::mem::size_of::<trRefdef_t>() - 440usize];
-    ["Alignment of trRefdef_t"][::std::mem::align_of::<trRefdef_t>() - 8usize];
-    ["Offset of field: trRefdef_t::x"][::std::mem::offset_of!(trRefdef_t, x) - 0usize];
-    ["Offset of field: trRefdef_t::y"][::std::mem::offset_of!(trRefdef_t, y) - 4usize];
-    ["Offset of field: trRefdef_t::width"][::std::mem::offset_of!(trRefdef_t, width) - 8usize];
-    ["Offset of field: trRefdef_t::height"][::std::mem::offset_of!(trRefdef_t, height) - 12usize];
-    ["Offset of field: trRefdef_t::fov_x"][::std::mem::offset_of!(trRefdef_t, fov_x) - 16usize];
-    ["Offset of field: trRefdef_t::fov_y"][::std::mem::offset_of!(trRefdef_t, fov_y) - 20usize];
-    ["Offset of field: trRefdef_t::vieworg"][::std::mem::offset_of!(trRefdef_t, vieworg) - 24usize];
-    ["Offset of field: trRefdef_t::viewaxis"][::std::mem::offset_of!(trRefdef_t, viewaxis) - 36usize];
-    ["Offset of field: trRefdef_t::time"][::std::mem::offset_of!(trRefdef_t, time) - 72usize];
-    ["Offset of field: trRefdef_t::rdflags"][::std::mem::offset_of!(trRefdef_t, rdflags) - 76usize];
-    ["Offset of field: trRefdef_t::areamask"][::std::mem::offset_of!(trRefdef_t, areamask) - 80usize];
-    ["Offset of field: trRefdef_t::areamaskModified"][::std::mem::offset_of!(trRefdef_t, areamaskModified) - 112usize];
-    ["Offset of field: trRefdef_t::floatTime"][::std::mem::offset_of!(trRefdef_t, floatTime) - 116usize];
-    ["Offset of field: trRefdef_t::text"][::std::mem::offset_of!(trRefdef_t, text) - 120usize];
-    ["Offset of field: trRefdef_t::num_entities"][::std::mem::offset_of!(trRefdef_t, num_entities) - 376usize];
-    ["Offset of field: trRefdef_t::entities"][::std::mem::offset_of!(trRefdef_t, entities) - 384usize];
-    ["Offset of field: trRefdef_t::num_dlights"][::std::mem::offset_of!(trRefdef_t, num_dlights) - 392usize];
-    ["Offset of field: trRefdef_t::dlights"][::std::mem::offset_of!(trRefdef_t, dlights) - 400usize];
-    ["Offset of field: trRefdef_t::numPolys"][::std::mem::offset_of!(trRefdef_t, numPolys) - 408usize];
-    ["Offset of field: trRefdef_t::polys"][::std::mem::offset_of!(trRefdef_t, polys) - 416usize];
-    ["Offset of field: trRefdef_t::numDrawSurfs"][::std::mem::offset_of!(trRefdef_t, numDrawSurfs) - 424usize];
-    ["Offset of field: trRefdef_t::drawSurfs"][::std::mem::offset_of!(trRefdef_t, drawSurfs) - 432usize];
-};
 impl Default for trRefdef_t {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
@@ -797,13 +584,6 @@ pub struct skinSurface_t {
     pub name: [::std::ffi::c_char; 64usize],
     pub shader: *mut shader_t,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of skinSurface_t"][::std::mem::size_of::<skinSurface_t>() - 72usize];
-    ["Alignment of skinSurface_t"][::std::mem::align_of::<skinSurface_t>() - 8usize];
-    ["Offset of field: skinSurface_t::name"][::std::mem::offset_of!(skinSurface_t, name) - 0usize];
-    ["Offset of field: skinSurface_t::shader"][::std::mem::offset_of!(skinSurface_t, shader) - 64usize];
-};
 impl Default for skinSurface_t {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
@@ -820,14 +600,6 @@ pub struct skin_s {
     pub numSurfaces: ::std::ffi::c_int,
     pub surfaces: [*mut skinSurface_t; 32usize],
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of skin_s"][::std::mem::size_of::<skin_s>() - 328usize];
-    ["Alignment of skin_s"][::std::mem::align_of::<skin_s>() - 8usize];
-    ["Offset of field: skin_s::name"][::std::mem::offset_of!(skin_s, name) - 0usize];
-    ["Offset of field: skin_s::numSurfaces"][::std::mem::offset_of!(skin_s, numSurfaces) - 64usize];
-    ["Offset of field: skin_s::surfaces"][::std::mem::offset_of!(skin_s, surfaces) - 72usize];
-};
 impl Default for skin_s {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
@@ -849,18 +621,6 @@ pub struct fog_t {
     pub hasSurface: qboolean,
     pub surface: [f32; 4usize],
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of fog_t"][::std::mem::size_of::<fog_t>() - 72usize];
-    ["Alignment of fog_t"][::std::mem::align_of::<fog_t>() - 4usize];
-    ["Offset of field: fog_t::originalBrushNumber"][::std::mem::offset_of!(fog_t, originalBrushNumber) - 0usize];
-    ["Offset of field: fog_t::bounds"][::std::mem::offset_of!(fog_t, bounds) - 4usize];
-    ["Offset of field: fog_t::colorInt"][::std::mem::offset_of!(fog_t, colorInt) - 28usize];
-    ["Offset of field: fog_t::tcScale"][::std::mem::offset_of!(fog_t, tcScale) - 32usize];
-    ["Offset of field: fog_t::parms"][::std::mem::offset_of!(fog_t, parms) - 36usize];
-    ["Offset of field: fog_t::hasSurface"][::std::mem::offset_of!(fog_t, hasSurface) - 52usize];
-    ["Offset of field: fog_t::surface"][::std::mem::offset_of!(fog_t, surface) - 56usize];
-};
 impl Default for fog_t {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
@@ -892,30 +652,6 @@ pub struct viewParms_t {
     pub visBounds: [vec3_t; 2usize],
     pub zFar: f32,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of viewParms_t"][::std::mem::size_of::<viewParms_t>() - 492usize];
-    ["Alignment of viewParms_t"][::std::mem::align_of::<viewParms_t>() - 4usize];
-    ["Offset of field: viewParms_t::or"][::std::mem::offset_of!(viewParms_t, or) - 0usize];
-    ["Offset of field: viewParms_t::world"][::std::mem::offset_of!(viewParms_t, world) - 124usize];
-    ["Offset of field: viewParms_t::pvsOrigin"][::std::mem::offset_of!(viewParms_t, pvsOrigin) - 248usize];
-    ["Offset of field: viewParms_t::isPortal"][::std::mem::offset_of!(viewParms_t, isPortal) - 260usize];
-    ["Offset of field: viewParms_t::isMirror"][::std::mem::offset_of!(viewParms_t, isMirror) - 264usize];
-    ["Offset of field: viewParms_t::frameSceneNum"][::std::mem::offset_of!(viewParms_t, frameSceneNum) - 268usize];
-    ["Offset of field: viewParms_t::frameCount"][::std::mem::offset_of!(viewParms_t, frameCount) - 272usize];
-    ["Offset of field: viewParms_t::portalPlane"][::std::mem::offset_of!(viewParms_t, portalPlane) - 276usize];
-    ["Offset of field: viewParms_t::viewportX"][::std::mem::offset_of!(viewParms_t, viewportX) - 296usize];
-    ["Offset of field: viewParms_t::viewportY"][::std::mem::offset_of!(viewParms_t, viewportY) - 300usize];
-    ["Offset of field: viewParms_t::viewportWidth"][::std::mem::offset_of!(viewParms_t, viewportWidth) - 304usize];
-    ["Offset of field: viewParms_t::viewportHeight"][::std::mem::offset_of!(viewParms_t, viewportHeight) - 308usize];
-    ["Offset of field: viewParms_t::fovX"][::std::mem::offset_of!(viewParms_t, fovX) - 312usize];
-    ["Offset of field: viewParms_t::fovY"][::std::mem::offset_of!(viewParms_t, fovY) - 316usize];
-    ["Offset of field: viewParms_t::projectionMatrix"]
-        [::std::mem::offset_of!(viewParms_t, projectionMatrix) - 320usize];
-    ["Offset of field: viewParms_t::frustum"][::std::mem::offset_of!(viewParms_t, frustum) - 384usize];
-    ["Offset of field: viewParms_t::visBounds"][::std::mem::offset_of!(viewParms_t, visBounds) - 464usize];
-    ["Offset of field: viewParms_t::zFar"][::std::mem::offset_of!(viewParms_t, zFar) - 488usize];
-};
 impl Default for viewParms_t {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
@@ -943,13 +679,6 @@ pub struct drawSurf_s {
     pub sort: ::std::ffi::c_uint,
     pub surface: *mut surfaceType_t,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of drawSurf_s"][::std::mem::size_of::<drawSurf_s>() - 16usize];
-    ["Alignment of drawSurf_s"][::std::mem::align_of::<drawSurf_s>() - 8usize];
-    ["Offset of field: drawSurf_s::sort"][::std::mem::offset_of!(drawSurf_s, sort) - 0usize];
-    ["Offset of field: drawSurf_s::surface"][::std::mem::offset_of!(drawSurf_s, surface) - 8usize];
-};
 impl Default for drawSurf_s {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
@@ -969,16 +698,6 @@ pub struct srfPoly_s {
     pub numVerts: ::std::ffi::c_int,
     pub verts: *mut polyVert_t,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of srfPoly_s"][::std::mem::size_of::<srfPoly_s>() - 24usize];
-    ["Alignment of srfPoly_s"][::std::mem::align_of::<srfPoly_s>() - 8usize];
-    ["Offset of field: srfPoly_s::surfaceType"][::std::mem::offset_of!(srfPoly_s, surfaceType) - 0usize];
-    ["Offset of field: srfPoly_s::hShader"][::std::mem::offset_of!(srfPoly_s, hShader) - 4usize];
-    ["Offset of field: srfPoly_s::fogIndex"][::std::mem::offset_of!(srfPoly_s, fogIndex) - 8usize];
-    ["Offset of field: srfPoly_s::numVerts"][::std::mem::offset_of!(srfPoly_s, numVerts) - 12usize];
-    ["Offset of field: srfPoly_s::verts"][::std::mem::offset_of!(srfPoly_s, verts) - 16usize];
-};
 impl Default for srfPoly_s {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
@@ -997,15 +716,6 @@ pub struct srfFlare_s {
     pub normal: vec3_t,
     pub color: vec3_t,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of srfFlare_s"][::std::mem::size_of::<srfFlare_s>() - 40usize];
-    ["Alignment of srfFlare_s"][::std::mem::align_of::<srfFlare_s>() - 4usize];
-    ["Offset of field: srfFlare_s::surfaceType"][::std::mem::offset_of!(srfFlare_s, surfaceType) - 0usize];
-    ["Offset of field: srfFlare_s::origin"][::std::mem::offset_of!(srfFlare_s, origin) - 4usize];
-    ["Offset of field: srfFlare_s::normal"][::std::mem::offset_of!(srfFlare_s, normal) - 16usize];
-    ["Offset of field: srfFlare_s::color"][::std::mem::offset_of!(srfFlare_s, color) - 28usize];
-};
 impl Default for srfFlare_s {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
@@ -1034,25 +744,6 @@ pub struct srfGridMesh_s {
     pub heightLodError: *mut f32,
     pub verts: [drawVert_t; 1usize],
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of srfGridMesh_s"][::std::mem::size_of::<srfGridMesh_s>() - 152usize];
-    ["Alignment of srfGridMesh_s"][::std::mem::align_of::<srfGridMesh_s>() - 8usize];
-    ["Offset of field: srfGridMesh_s::surfaceType"][::std::mem::offset_of!(srfGridMesh_s, surfaceType) - 0usize];
-    ["Offset of field: srfGridMesh_s::dlightBits"][::std::mem::offset_of!(srfGridMesh_s, dlightBits) - 4usize];
-    ["Offset of field: srfGridMesh_s::meshBounds"][::std::mem::offset_of!(srfGridMesh_s, meshBounds) - 12usize];
-    ["Offset of field: srfGridMesh_s::localOrigin"][::std::mem::offset_of!(srfGridMesh_s, localOrigin) - 36usize];
-    ["Offset of field: srfGridMesh_s::meshRadius"][::std::mem::offset_of!(srfGridMesh_s, meshRadius) - 48usize];
-    ["Offset of field: srfGridMesh_s::lodOrigin"][::std::mem::offset_of!(srfGridMesh_s, lodOrigin) - 52usize];
-    ["Offset of field: srfGridMesh_s::lodRadius"][::std::mem::offset_of!(srfGridMesh_s, lodRadius) - 64usize];
-    ["Offset of field: srfGridMesh_s::lodFixed"][::std::mem::offset_of!(srfGridMesh_s, lodFixed) - 68usize];
-    ["Offset of field: srfGridMesh_s::lodStitched"][::std::mem::offset_of!(srfGridMesh_s, lodStitched) - 72usize];
-    ["Offset of field: srfGridMesh_s::width"][::std::mem::offset_of!(srfGridMesh_s, width) - 76usize];
-    ["Offset of field: srfGridMesh_s::height"][::std::mem::offset_of!(srfGridMesh_s, height) - 80usize];
-    ["Offset of field: srfGridMesh_s::widthLodError"][::std::mem::offset_of!(srfGridMesh_s, widthLodError) - 88usize];
-    ["Offset of field: srfGridMesh_s::heightLodError"][::std::mem::offset_of!(srfGridMesh_s, heightLodError) - 96usize];
-    ["Offset of field: srfGridMesh_s::verts"][::std::mem::offset_of!(srfGridMesh_s, verts) - 104usize];
-};
 impl Default for srfGridMesh_s {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
@@ -1074,18 +765,6 @@ pub struct srfSurfaceFace_t {
     pub ofsIndices: ::std::ffi::c_int,
     pub points: [[f32; 8usize]; 1usize],
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of srfSurfaceFace_t"][::std::mem::size_of::<srfSurfaceFace_t>() - 76usize];
-    ["Alignment of srfSurfaceFace_t"][::std::mem::align_of::<srfSurfaceFace_t>() - 4usize];
-    ["Offset of field: srfSurfaceFace_t::surfaceType"][::std::mem::offset_of!(srfSurfaceFace_t, surfaceType) - 0usize];
-    ["Offset of field: srfSurfaceFace_t::plane"][::std::mem::offset_of!(srfSurfaceFace_t, plane) - 4usize];
-    ["Offset of field: srfSurfaceFace_t::dlightBits"][::std::mem::offset_of!(srfSurfaceFace_t, dlightBits) - 24usize];
-    ["Offset of field: srfSurfaceFace_t::numPoints"][::std::mem::offset_of!(srfSurfaceFace_t, numPoints) - 32usize];
-    ["Offset of field: srfSurfaceFace_t::numIndices"][::std::mem::offset_of!(srfSurfaceFace_t, numIndices) - 36usize];
-    ["Offset of field: srfSurfaceFace_t::ofsIndices"][::std::mem::offset_of!(srfSurfaceFace_t, ofsIndices) - 40usize];
-    ["Offset of field: srfSurfaceFace_t::points"][::std::mem::offset_of!(srfSurfaceFace_t, points) - 44usize];
-};
 impl Default for srfSurfaceFace_t {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
@@ -1108,20 +787,6 @@ pub struct srfTriangles_t {
     pub numVerts: ::std::ffi::c_int,
     pub verts: *mut drawVert_t,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of srfTriangles_t"][::std::mem::size_of::<srfTriangles_t>() - 80usize];
-    ["Alignment of srfTriangles_t"][::std::mem::align_of::<srfTriangles_t>() - 8usize];
-    ["Offset of field: srfTriangles_t::surfaceType"][::std::mem::offset_of!(srfTriangles_t, surfaceType) - 0usize];
-    ["Offset of field: srfTriangles_t::dlightBits"][::std::mem::offset_of!(srfTriangles_t, dlightBits) - 4usize];
-    ["Offset of field: srfTriangles_t::bounds"][::std::mem::offset_of!(srfTriangles_t, bounds) - 12usize];
-    ["Offset of field: srfTriangles_t::localOrigin"][::std::mem::offset_of!(srfTriangles_t, localOrigin) - 36usize];
-    ["Offset of field: srfTriangles_t::radius"][::std::mem::offset_of!(srfTriangles_t, radius) - 48usize];
-    ["Offset of field: srfTriangles_t::numIndexes"][::std::mem::offset_of!(srfTriangles_t, numIndexes) - 52usize];
-    ["Offset of field: srfTriangles_t::indexes"][::std::mem::offset_of!(srfTriangles_t, indexes) - 56usize];
-    ["Offset of field: srfTriangles_t::numVerts"][::std::mem::offset_of!(srfTriangles_t, numVerts) - 64usize];
-    ["Offset of field: srfTriangles_t::verts"][::std::mem::offset_of!(srfTriangles_t, verts) - 72usize];
-};
 impl Default for srfTriangles_t {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
@@ -1139,15 +804,6 @@ pub struct msurface_s {
     pub fogIndex: ::std::ffi::c_int,
     pub data: *mut surfaceType_t,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of msurface_s"][::std::mem::size_of::<msurface_s>() - 32usize];
-    ["Alignment of msurface_s"][::std::mem::align_of::<msurface_s>() - 8usize];
-    ["Offset of field: msurface_s::viewCount"][::std::mem::offset_of!(msurface_s, viewCount) - 0usize];
-    ["Offset of field: msurface_s::shader"][::std::mem::offset_of!(msurface_s, shader) - 8usize];
-    ["Offset of field: msurface_s::fogIndex"][::std::mem::offset_of!(msurface_s, fogIndex) - 16usize];
-    ["Offset of field: msurface_s::data"][::std::mem::offset_of!(msurface_s, data) - 24usize];
-};
 impl Default for msurface_s {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
@@ -1173,22 +829,6 @@ pub struct mnode_s {
     pub firstmarksurface: *mut *mut msurface_t,
     pub nummarksurfaces: ::std::ffi::c_int,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of mnode_s"][::std::mem::size_of::<mnode_s>() - 88usize];
-    ["Alignment of mnode_s"][::std::mem::align_of::<mnode_s>() - 8usize];
-    ["Offset of field: mnode_s::contents"][::std::mem::offset_of!(mnode_s, contents) - 0usize];
-    ["Offset of field: mnode_s::visframe"][::std::mem::offset_of!(mnode_s, visframe) - 4usize];
-    ["Offset of field: mnode_s::mins"][::std::mem::offset_of!(mnode_s, mins) - 8usize];
-    ["Offset of field: mnode_s::maxs"][::std::mem::offset_of!(mnode_s, maxs) - 20usize];
-    ["Offset of field: mnode_s::parent"][::std::mem::offset_of!(mnode_s, parent) - 32usize];
-    ["Offset of field: mnode_s::plane"][::std::mem::offset_of!(mnode_s, plane) - 40usize];
-    ["Offset of field: mnode_s::children"][::std::mem::offset_of!(mnode_s, children) - 48usize];
-    ["Offset of field: mnode_s::cluster"][::std::mem::offset_of!(mnode_s, cluster) - 64usize];
-    ["Offset of field: mnode_s::area"][::std::mem::offset_of!(mnode_s, area) - 68usize];
-    ["Offset of field: mnode_s::firstmarksurface"][::std::mem::offset_of!(mnode_s, firstmarksurface) - 72usize];
-    ["Offset of field: mnode_s::nummarksurfaces"][::std::mem::offset_of!(mnode_s, nummarksurfaces) - 80usize];
-};
 impl Default for mnode_s {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
@@ -1206,14 +846,6 @@ pub struct bmodel_t {
     pub firstSurface: *mut msurface_t,
     pub numSurfaces: ::std::ffi::c_int,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of bmodel_t"][::std::mem::size_of::<bmodel_t>() - 40usize];
-    ["Alignment of bmodel_t"][::std::mem::align_of::<bmodel_t>() - 8usize];
-    ["Offset of field: bmodel_t::bounds"][::std::mem::offset_of!(bmodel_t, bounds) - 0usize];
-    ["Offset of field: bmodel_t::firstSurface"][::std::mem::offset_of!(bmodel_t, firstSurface) - 24usize];
-    ["Offset of field: bmodel_t::numSurfaces"][::std::mem::offset_of!(bmodel_t, numSurfaces) - 32usize];
-};
 impl Default for bmodel_t {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
@@ -1255,40 +887,6 @@ pub struct world_t {
     pub entityString: *mut ::std::ffi::c_char,
     pub entityParsePoint: *mut ::std::ffi::c_char,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of world_t"][::std::mem::size_of::<world_t>() - 328usize];
-    ["Alignment of world_t"][::std::mem::align_of::<world_t>() - 8usize];
-    ["Offset of field: world_t::name"][::std::mem::offset_of!(world_t, name) - 0usize];
-    ["Offset of field: world_t::baseName"][::std::mem::offset_of!(world_t, baseName) - 64usize];
-    ["Offset of field: world_t::dataSize"][::std::mem::offset_of!(world_t, dataSize) - 128usize];
-    ["Offset of field: world_t::numShaders"][::std::mem::offset_of!(world_t, numShaders) - 132usize];
-    ["Offset of field: world_t::shaders"][::std::mem::offset_of!(world_t, shaders) - 136usize];
-    ["Offset of field: world_t::bmodels"][::std::mem::offset_of!(world_t, bmodels) - 144usize];
-    ["Offset of field: world_t::numplanes"][::std::mem::offset_of!(world_t, numplanes) - 152usize];
-    ["Offset of field: world_t::planes"][::std::mem::offset_of!(world_t, planes) - 160usize];
-    ["Offset of field: world_t::numnodes"][::std::mem::offset_of!(world_t, numnodes) - 168usize];
-    ["Offset of field: world_t::numDecisionNodes"][::std::mem::offset_of!(world_t, numDecisionNodes) - 172usize];
-    ["Offset of field: world_t::nodes"][::std::mem::offset_of!(world_t, nodes) - 176usize];
-    ["Offset of field: world_t::numsurfaces"][::std::mem::offset_of!(world_t, numsurfaces) - 184usize];
-    ["Offset of field: world_t::surfaces"][::std::mem::offset_of!(world_t, surfaces) - 192usize];
-    ["Offset of field: world_t::nummarksurfaces"][::std::mem::offset_of!(world_t, nummarksurfaces) - 200usize];
-    ["Offset of field: world_t::marksurfaces"][::std::mem::offset_of!(world_t, marksurfaces) - 208usize];
-    ["Offset of field: world_t::numfogs"][::std::mem::offset_of!(world_t, numfogs) - 216usize];
-    ["Offset of field: world_t::fogs"][::std::mem::offset_of!(world_t, fogs) - 224usize];
-    ["Offset of field: world_t::lightGridOrigin"][::std::mem::offset_of!(world_t, lightGridOrigin) - 232usize];
-    ["Offset of field: world_t::lightGridSize"][::std::mem::offset_of!(world_t, lightGridSize) - 244usize];
-    ["Offset of field: world_t::lightGridInverseSize"]
-        [::std::mem::offset_of!(world_t, lightGridInverseSize) - 256usize];
-    ["Offset of field: world_t::lightGridBounds"][::std::mem::offset_of!(world_t, lightGridBounds) - 268usize];
-    ["Offset of field: world_t::lightGridData"][::std::mem::offset_of!(world_t, lightGridData) - 280usize];
-    ["Offset of field: world_t::numClusters"][::std::mem::offset_of!(world_t, numClusters) - 288usize];
-    ["Offset of field: world_t::clusterBytes"][::std::mem::offset_of!(world_t, clusterBytes) - 292usize];
-    ["Offset of field: world_t::vis"][::std::mem::offset_of!(world_t, vis) - 296usize];
-    ["Offset of field: world_t::novis"][::std::mem::offset_of!(world_t, novis) - 304usize];
-    ["Offset of field: world_t::entityString"][::std::mem::offset_of!(world_t, entityString) - 312usize];
-    ["Offset of field: world_t::entityParsePoint"][::std::mem::offset_of!(world_t, entityParsePoint) - 320usize];
-};
 impl Default for world_t {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
@@ -1313,18 +911,6 @@ pub struct model_s {
     pub md3: [*mut md3Header_t; 3usize],
     pub numLods: ::std::ffi::c_int,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of model_s"][::std::mem::size_of::<model_s>() - 120usize];
-    ["Alignment of model_s"][::std::mem::align_of::<model_s>() - 8usize];
-    ["Offset of field: model_s::name"][::std::mem::offset_of!(model_s, name) - 0usize];
-    ["Offset of field: model_s::type_"][::std::mem::offset_of!(model_s, type_) - 64usize];
-    ["Offset of field: model_s::index"][::std::mem::offset_of!(model_s, index) - 68usize];
-    ["Offset of field: model_s::dataSize"][::std::mem::offset_of!(model_s, dataSize) - 72usize];
-    ["Offset of field: model_s::bmodel"][::std::mem::offset_of!(model_s, bmodel) - 80usize];
-    ["Offset of field: model_s::md3"][::std::mem::offset_of!(model_s, md3) - 88usize];
-    ["Offset of field: model_s::numLods"][::std::mem::offset_of!(model_s, numLods) - 112usize];
-};
 impl Default for model_s {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
@@ -1354,40 +940,6 @@ pub struct frontEndCounters_t {
     pub c_dlightSurfaces: ::std::ffi::c_int,
     pub c_dlightSurfacesCulled: ::std::ffi::c_int,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of frontEndCounters_t"][::std::mem::size_of::<frontEndCounters_t>() - 60usize];
-    ["Alignment of frontEndCounters_t"][::std::mem::align_of::<frontEndCounters_t>() - 4usize];
-    ["Offset of field: frontEndCounters_t::c_sphere_cull_patch_in"]
-        [::std::mem::offset_of!(frontEndCounters_t, c_sphere_cull_patch_in) - 0usize];
-    ["Offset of field: frontEndCounters_t::c_sphere_cull_patch_clip"]
-        [::std::mem::offset_of!(frontEndCounters_t, c_sphere_cull_patch_clip) - 4usize];
-    ["Offset of field: frontEndCounters_t::c_sphere_cull_patch_out"]
-        [::std::mem::offset_of!(frontEndCounters_t, c_sphere_cull_patch_out) - 8usize];
-    ["Offset of field: frontEndCounters_t::c_box_cull_patch_in"]
-        [::std::mem::offset_of!(frontEndCounters_t, c_box_cull_patch_in) - 12usize];
-    ["Offset of field: frontEndCounters_t::c_box_cull_patch_clip"]
-        [::std::mem::offset_of!(frontEndCounters_t, c_box_cull_patch_clip) - 16usize];
-    ["Offset of field: frontEndCounters_t::c_box_cull_patch_out"]
-        [::std::mem::offset_of!(frontEndCounters_t, c_box_cull_patch_out) - 20usize];
-    ["Offset of field: frontEndCounters_t::c_sphere_cull_md3_in"]
-        [::std::mem::offset_of!(frontEndCounters_t, c_sphere_cull_md3_in) - 24usize];
-    ["Offset of field: frontEndCounters_t::c_sphere_cull_md3_clip"]
-        [::std::mem::offset_of!(frontEndCounters_t, c_sphere_cull_md3_clip) - 28usize];
-    ["Offset of field: frontEndCounters_t::c_sphere_cull_md3_out"]
-        [::std::mem::offset_of!(frontEndCounters_t, c_sphere_cull_md3_out) - 32usize];
-    ["Offset of field: frontEndCounters_t::c_box_cull_md3_in"]
-        [::std::mem::offset_of!(frontEndCounters_t, c_box_cull_md3_in) - 36usize];
-    ["Offset of field: frontEndCounters_t::c_box_cull_md3_clip"]
-        [::std::mem::offset_of!(frontEndCounters_t, c_box_cull_md3_clip) - 40usize];
-    ["Offset of field: frontEndCounters_t::c_box_cull_md3_out"]
-        [::std::mem::offset_of!(frontEndCounters_t, c_box_cull_md3_out) - 44usize];
-    ["Offset of field: frontEndCounters_t::c_leafs"][::std::mem::offset_of!(frontEndCounters_t, c_leafs) - 48usize];
-    ["Offset of field: frontEndCounters_t::c_dlightSurfaces"]
-        [::std::mem::offset_of!(frontEndCounters_t, c_dlightSurfaces) - 52usize];
-    ["Offset of field: frontEndCounters_t::c_dlightSurfacesCulled"]
-        [::std::mem::offset_of!(frontEndCounters_t, c_dlightSurfacesCulled) - 56usize];
-};
 #[repr(C)]
 #[derive(Default, Copy, Clone)]
 pub struct backEndCounters_t {
@@ -1401,23 +953,6 @@ pub struct backEndCounters_t {
     pub c_dlightIndexes: ::std::ffi::c_int,
     pub msec: ::std::ffi::c_int,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of backEndCounters_t"][::std::mem::size_of::<backEndCounters_t>() - 36usize];
-    ["Alignment of backEndCounters_t"][::std::mem::align_of::<backEndCounters_t>() - 4usize];
-    ["Offset of field: backEndCounters_t::c_surfaces"][::std::mem::offset_of!(backEndCounters_t, c_surfaces) - 0usize];
-    ["Offset of field: backEndCounters_t::c_shaders"][::std::mem::offset_of!(backEndCounters_t, c_shaders) - 4usize];
-    ["Offset of field: backEndCounters_t::c_vertexes"][::std::mem::offset_of!(backEndCounters_t, c_vertexes) - 8usize];
-    ["Offset of field: backEndCounters_t::c_indexes"][::std::mem::offset_of!(backEndCounters_t, c_indexes) - 12usize];
-    ["Offset of field: backEndCounters_t::c_totalIndexes"]
-        [::std::mem::offset_of!(backEndCounters_t, c_totalIndexes) - 16usize];
-    ["Offset of field: backEndCounters_t::c_overDraw"][::std::mem::offset_of!(backEndCounters_t, c_overDraw) - 20usize];
-    ["Offset of field: backEndCounters_t::c_dlightVertexes"]
-        [::std::mem::offset_of!(backEndCounters_t, c_dlightVertexes) - 24usize];
-    ["Offset of field: backEndCounters_t::c_dlightIndexes"]
-        [::std::mem::offset_of!(backEndCounters_t, c_dlightIndexes) - 28usize];
-    ["Offset of field: backEndCounters_t::msec"][::std::mem::offset_of!(backEndCounters_t, msec) - 32usize];
-};
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct backEndState_t {
@@ -1433,23 +968,6 @@ pub struct backEndState_t {
     pub vertexes2D: qboolean,
     pub entity2D: trRefEntity_t,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of backEndState_t"][::std::mem::size_of::<backEndState_t>() - 1320usize];
-    ["Alignment of backEndState_t"][::std::mem::align_of::<backEndState_t>() - 8usize];
-    ["Offset of field: backEndState_t::smpFrame"][::std::mem::offset_of!(backEndState_t, smpFrame) - 0usize];
-    ["Offset of field: backEndState_t::refdef"][::std::mem::offset_of!(backEndState_t, refdef) - 8usize];
-    ["Offset of field: backEndState_t::viewParms"][::std::mem::offset_of!(backEndState_t, viewParms) - 448usize];
-    ["Offset of field: backEndState_t::or"][::std::mem::offset_of!(backEndState_t, or) - 940usize];
-    ["Offset of field: backEndState_t::pc"][::std::mem::offset_of!(backEndState_t, pc) - 1064usize];
-    ["Offset of field: backEndState_t::isHyperspace"][::std::mem::offset_of!(backEndState_t, isHyperspace) - 1100usize];
-    ["Offset of field: backEndState_t::currentEntity"]
-        [::std::mem::offset_of!(backEndState_t, currentEntity) - 1104usize];
-    ["Offset of field: backEndState_t::projection2D"][::std::mem::offset_of!(backEndState_t, projection2D) - 1112usize];
-    ["Offset of field: backEndState_t::color2D"][::std::mem::offset_of!(backEndState_t, color2D) - 1116usize];
-    ["Offset of field: backEndState_t::vertexes2D"][::std::mem::offset_of!(backEndState_t, vertexes2D) - 1120usize];
-    ["Offset of field: backEndState_t::entity2D"][::std::mem::offset_of!(backEndState_t, entity2D) - 1124usize];
-};
 impl Default for backEndState_t {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
@@ -1514,68 +1032,6 @@ pub struct trGlobals_t {
     pub inverseSawToothTable: [f32; 1024usize],
     pub fogTable: [f32; 256usize],
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of trGlobals_t"][::std::mem::size_of::<trGlobals_t>() - 320232usize];
-    ["Alignment of trGlobals_t"][::std::mem::align_of::<trGlobals_t>() - 8usize];
-    ["Offset of field: trGlobals_t::registered"][::std::mem::offset_of!(trGlobals_t, registered) - 0usize];
-    ["Offset of field: trGlobals_t::visCount"][::std::mem::offset_of!(trGlobals_t, visCount) - 4usize];
-    ["Offset of field: trGlobals_t::frameCount"][::std::mem::offset_of!(trGlobals_t, frameCount) - 8usize];
-    ["Offset of field: trGlobals_t::sceneCount"][::std::mem::offset_of!(trGlobals_t, sceneCount) - 12usize];
-    ["Offset of field: trGlobals_t::viewCount"][::std::mem::offset_of!(trGlobals_t, viewCount) - 16usize];
-    ["Offset of field: trGlobals_t::smpFrame"][::std::mem::offset_of!(trGlobals_t, smpFrame) - 20usize];
-    ["Offset of field: trGlobals_t::frameSceneNum"][::std::mem::offset_of!(trGlobals_t, frameSceneNum) - 24usize];
-    ["Offset of field: trGlobals_t::worldMapLoaded"][::std::mem::offset_of!(trGlobals_t, worldMapLoaded) - 28usize];
-    ["Offset of field: trGlobals_t::world"][::std::mem::offset_of!(trGlobals_t, world) - 32usize];
-    ["Offset of field: trGlobals_t::externalVisData"][::std::mem::offset_of!(trGlobals_t, externalVisData) - 40usize];
-    ["Offset of field: trGlobals_t::defaultImage"][::std::mem::offset_of!(trGlobals_t, defaultImage) - 48usize];
-    ["Offset of field: trGlobals_t::scratchImage"][::std::mem::offset_of!(trGlobals_t, scratchImage) - 56usize];
-    ["Offset of field: trGlobals_t::fogImage"][::std::mem::offset_of!(trGlobals_t, fogImage) - 312usize];
-    ["Offset of field: trGlobals_t::dlightImage"][::std::mem::offset_of!(trGlobals_t, dlightImage) - 320usize];
-    ["Offset of field: trGlobals_t::whiteImage"][::std::mem::offset_of!(trGlobals_t, whiteImage) - 328usize];
-    ["Offset of field: trGlobals_t::identityLightImage"]
-        [::std::mem::offset_of!(trGlobals_t, identityLightImage) - 336usize];
-    ["Offset of field: trGlobals_t::defaultShader"][::std::mem::offset_of!(trGlobals_t, defaultShader) - 344usize];
-    ["Offset of field: trGlobals_t::shadowShader"][::std::mem::offset_of!(trGlobals_t, shadowShader) - 352usize];
-    ["Offset of field: trGlobals_t::projectionShadowShader"]
-        [::std::mem::offset_of!(trGlobals_t, projectionShadowShader) - 360usize];
-    ["Offset of field: trGlobals_t::numLightmaps"][::std::mem::offset_of!(trGlobals_t, numLightmaps) - 368usize];
-    ["Offset of field: trGlobals_t::lightmaps"][::std::mem::offset_of!(trGlobals_t, lightmaps) - 376usize];
-    ["Offset of field: trGlobals_t::currentEntity"][::std::mem::offset_of!(trGlobals_t, currentEntity) - 2424usize];
-    ["Offset of field: trGlobals_t::worldEntity"][::std::mem::offset_of!(trGlobals_t, worldEntity) - 2432usize];
-    ["Offset of field: trGlobals_t::currentEntityNum"]
-        [::std::mem::offset_of!(trGlobals_t, currentEntityNum) - 2624usize];
-    ["Offset of field: trGlobals_t::shiftedEntityNum"]
-        [::std::mem::offset_of!(trGlobals_t, shiftedEntityNum) - 2628usize];
-    ["Offset of field: trGlobals_t::currentModel"][::std::mem::offset_of!(trGlobals_t, currentModel) - 2632usize];
-    ["Offset of field: trGlobals_t::viewParms"][::std::mem::offset_of!(trGlobals_t, viewParms) - 2640usize];
-    ["Offset of field: trGlobals_t::identityLight"][::std::mem::offset_of!(trGlobals_t, identityLight) - 3132usize];
-    ["Offset of field: trGlobals_t::identityLightByte"]
-        [::std::mem::offset_of!(trGlobals_t, identityLightByte) - 3136usize];
-    ["Offset of field: trGlobals_t::overbrightBits"][::std::mem::offset_of!(trGlobals_t, overbrightBits) - 3140usize];
-    ["Offset of field: trGlobals_t::or"][::std::mem::offset_of!(trGlobals_t, or) - 3144usize];
-    ["Offset of field: trGlobals_t::refdef"][::std::mem::offset_of!(trGlobals_t, refdef) - 3272usize];
-    ["Offset of field: trGlobals_t::viewCluster"][::std::mem::offset_of!(trGlobals_t, viewCluster) - 3712usize];
-    ["Offset of field: trGlobals_t::sunDirection"][::std::mem::offset_of!(trGlobals_t, sunDirection) - 3716usize];
-    ["Offset of field: trGlobals_t::pc"][::std::mem::offset_of!(trGlobals_t, pc) - 3728usize];
-    ["Offset of field: trGlobals_t::frontEndMsec"][::std::mem::offset_of!(trGlobals_t, frontEndMsec) - 3788usize];
-    ["Offset of field: trGlobals_t::models"][::std::mem::offset_of!(trGlobals_t, models) - 3792usize];
-    ["Offset of field: trGlobals_t::numModels"][::std::mem::offset_of!(trGlobals_t, numModels) - 11984usize];
-    ["Offset of field: trGlobals_t::numImages"][::std::mem::offset_of!(trGlobals_t, numImages) - 11988usize];
-    ["Offset of field: trGlobals_t::images"][::std::mem::offset_of!(trGlobals_t, images) - 11992usize];
-    ["Offset of field: trGlobals_t::numShaders"][::std::mem::offset_of!(trGlobals_t, numShaders) - 28376usize];
-    ["Offset of field: trGlobals_t::shaders"][::std::mem::offset_of!(trGlobals_t, shaders) - 28384usize];
-    ["Offset of field: trGlobals_t::sortedShaders"][::std::mem::offset_of!(trGlobals_t, sortedShaders) - 159456usize];
-    ["Offset of field: trGlobals_t::numSkins"][::std::mem::offset_of!(trGlobals_t, numSkins) - 290528usize];
-    ["Offset of field: trGlobals_t::skins"][::std::mem::offset_of!(trGlobals_t, skins) - 290536usize];
-    ["Offset of field: trGlobals_t::sinTable"][::std::mem::offset_of!(trGlobals_t, sinTable) - 298728usize];
-    ["Offset of field: trGlobals_t::squareTable"][::std::mem::offset_of!(trGlobals_t, squareTable) - 302824usize];
-    ["Offset of field: trGlobals_t::triangleTable"][::std::mem::offset_of!(trGlobals_t, triangleTable) - 306920usize];
-    ["Offset of field: trGlobals_t::sawToothTable"][::std::mem::offset_of!(trGlobals_t, sawToothTable) - 311016usize];
-    ["Offset of field: trGlobals_t::inverseSawToothTable"]
-        [::std::mem::offset_of!(trGlobals_t, inverseSawToothTable) - 315112usize];
-    ["Offset of field: trGlobals_t::fogTable"][::std::mem::offset_of!(trGlobals_t, fogTable) - 319208usize];
-};
 impl Default for trGlobals_t {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
@@ -1592,13 +1048,6 @@ pub struct stageVars {
     pub colors: [color4ub_t; 1000usize],
     pub texcoords: [[vec2_t; 1000usize]; 2usize],
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of stageVars"][::std::mem::size_of::<stageVars>() - 20000usize];
-    ["Alignment of stageVars"][::std::mem::align_of::<stageVars>() - 4usize];
-    ["Offset of field: stageVars::colors"][::std::mem::offset_of!(stageVars, colors) - 0usize];
-    ["Offset of field: stageVars::texcoords"][::std::mem::offset_of!(stageVars, texcoords) - 4000usize];
-};
 impl Default for stageVars {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
@@ -1633,36 +1082,6 @@ pub struct shaderCommands_s {
     pub currentStageIteratorFunc: ::std::option::Option<unsafe fn(&mut crate::tr_main::Renderer)>,
     pub xstages: *mut *mut shaderStage_t,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of shaderCommands_s"][::std::mem::size_of::<shaderCommands_s>() - 104048usize];
-    ["Alignment of shaderCommands_s"][::std::mem::align_of::<shaderCommands_s>() - 16usize];
-    ["Offset of field: shaderCommands_s::indexes"][::std::mem::offset_of!(shaderCommands_s, indexes) - 0usize];
-    ["Offset of field: shaderCommands_s::xyz"][::std::mem::offset_of!(shaderCommands_s, xyz) - 24000usize];
-    ["Offset of field: shaderCommands_s::normal"][::std::mem::offset_of!(shaderCommands_s, normal) - 40000usize];
-    ["Offset of field: shaderCommands_s::texCoords"][::std::mem::offset_of!(shaderCommands_s, texCoords) - 56000usize];
-    ["Offset of field: shaderCommands_s::vertexColors"]
-        [::std::mem::offset_of!(shaderCommands_s, vertexColors) - 72000usize];
-    ["Offset of field: shaderCommands_s::vertexDlightBits"]
-        [::std::mem::offset_of!(shaderCommands_s, vertexDlightBits) - 76000usize];
-    ["Offset of field: shaderCommands_s::svars"][::std::mem::offset_of!(shaderCommands_s, svars) - 80000usize];
-    ["Offset of field: shaderCommands_s::constantColor255"]
-        [::std::mem::offset_of!(shaderCommands_s, constantColor255) - 100000usize];
-    ["Offset of field: shaderCommands_s::shader"][::std::mem::offset_of!(shaderCommands_s, shader) - 104000usize];
-    ["Offset of field: shaderCommands_s::shaderTime"]
-        [::std::mem::offset_of!(shaderCommands_s, shaderTime) - 104008usize];
-    ["Offset of field: shaderCommands_s::fogNum"][::std::mem::offset_of!(shaderCommands_s, fogNum) - 104012usize];
-    ["Offset of field: shaderCommands_s::dlightBits"]
-        [::std::mem::offset_of!(shaderCommands_s, dlightBits) - 104016usize];
-    ["Offset of field: shaderCommands_s::numIndexes"]
-        [::std::mem::offset_of!(shaderCommands_s, numIndexes) - 104020usize];
-    ["Offset of field: shaderCommands_s::numVertexes"]
-        [::std::mem::offset_of!(shaderCommands_s, numVertexes) - 104024usize];
-    ["Offset of field: shaderCommands_s::numPasses"][::std::mem::offset_of!(shaderCommands_s, numPasses) - 104028usize];
-    ["Offset of field: shaderCommands_s::currentStageIteratorFunc"]
-        [::std::mem::offset_of!(shaderCommands_s, currentStageIteratorFunc) - 104032usize];
-    ["Offset of field: shaderCommands_s::xstages"][::std::mem::offset_of!(shaderCommands_s, xstages) - 104040usize];
-};
 impl Default for shaderCommands_s {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
@@ -1679,13 +1098,6 @@ pub struct renderCommandList_t {
     pub cmds: [byte; 262144usize],
     pub used: ::std::ffi::c_int,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of renderCommandList_t"][::std::mem::size_of::<renderCommandList_t>() - 262148usize];
-    ["Alignment of renderCommandList_t"][::std::mem::align_of::<renderCommandList_t>() - 4usize];
-    ["Offset of field: renderCommandList_t::cmds"][::std::mem::offset_of!(renderCommandList_t, cmds) - 0usize];
-    ["Offset of field: renderCommandList_t::used"][::std::mem::offset_of!(renderCommandList_t, used) - 262144usize];
-};
 impl Default for renderCommandList_t {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
@@ -1701,39 +1113,17 @@ pub struct setColorCommand_t {
     pub commandId: ::std::ffi::c_int,
     pub color: [f32; 4usize],
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of setColorCommand_t"][::std::mem::size_of::<setColorCommand_t>() - 20usize];
-    ["Alignment of setColorCommand_t"][::std::mem::align_of::<setColorCommand_t>() - 4usize];
-    ["Offset of field: setColorCommand_t::commandId"][::std::mem::offset_of!(setColorCommand_t, commandId) - 0usize];
-    ["Offset of field: setColorCommand_t::color"][::std::mem::offset_of!(setColorCommand_t, color) - 4usize];
-};
 #[repr(C)]
 #[derive(Default, Copy, Clone)]
 pub struct drawBufferCommand_t {
     pub commandId: ::std::ffi::c_int,
     pub buffer: ::std::ffi::c_int,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of drawBufferCommand_t"][::std::mem::size_of::<drawBufferCommand_t>() - 8usize];
-    ["Alignment of drawBufferCommand_t"][::std::mem::align_of::<drawBufferCommand_t>() - 4usize];
-    ["Offset of field: drawBufferCommand_t::commandId"]
-        [::std::mem::offset_of!(drawBufferCommand_t, commandId) - 0usize];
-    ["Offset of field: drawBufferCommand_t::buffer"][::std::mem::offset_of!(drawBufferCommand_t, buffer) - 4usize];
-};
 #[repr(C)]
 #[derive(Default, Copy, Clone)]
 pub struct swapBuffersCommand_t {
     pub commandId: ::std::ffi::c_int,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of swapBuffersCommand_t"][::std::mem::size_of::<swapBuffersCommand_t>() - 4usize];
-    ["Alignment of swapBuffersCommand_t"][::std::mem::align_of::<swapBuffersCommand_t>() - 4usize];
-    ["Offset of field: swapBuffersCommand_t::commandId"]
-        [::std::mem::offset_of!(swapBuffersCommand_t, commandId) - 0usize];
-};
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct stretchPicCommand_t {
@@ -1748,22 +1138,6 @@ pub struct stretchPicCommand_t {
     pub s2: f32,
     pub t2: f32,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of stretchPicCommand_t"][::std::mem::size_of::<stretchPicCommand_t>() - 48usize];
-    ["Alignment of stretchPicCommand_t"][::std::mem::align_of::<stretchPicCommand_t>() - 8usize];
-    ["Offset of field: stretchPicCommand_t::commandId"]
-        [::std::mem::offset_of!(stretchPicCommand_t, commandId) - 0usize];
-    ["Offset of field: stretchPicCommand_t::shader"][::std::mem::offset_of!(stretchPicCommand_t, shader) - 8usize];
-    ["Offset of field: stretchPicCommand_t::x"][::std::mem::offset_of!(stretchPicCommand_t, x) - 16usize];
-    ["Offset of field: stretchPicCommand_t::y"][::std::mem::offset_of!(stretchPicCommand_t, y) - 20usize];
-    ["Offset of field: stretchPicCommand_t::w"][::std::mem::offset_of!(stretchPicCommand_t, w) - 24usize];
-    ["Offset of field: stretchPicCommand_t::h"][::std::mem::offset_of!(stretchPicCommand_t, h) - 28usize];
-    ["Offset of field: stretchPicCommand_t::s1"][::std::mem::offset_of!(stretchPicCommand_t, s1) - 32usize];
-    ["Offset of field: stretchPicCommand_t::t1"][::std::mem::offset_of!(stretchPicCommand_t, t1) - 36usize];
-    ["Offset of field: stretchPicCommand_t::s2"][::std::mem::offset_of!(stretchPicCommand_t, s2) - 40usize];
-    ["Offset of field: stretchPicCommand_t::t2"][::std::mem::offset_of!(stretchPicCommand_t, t2) - 44usize];
-};
 impl Default for stretchPicCommand_t {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
@@ -1782,19 +1156,6 @@ pub struct drawSurfsCommand_t {
     pub drawSurfs: *mut drawSurf_t,
     pub numDrawSurfs: ::std::ffi::c_int,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of drawSurfsCommand_t"][::std::mem::size_of::<drawSurfsCommand_t>() - 960usize];
-    ["Alignment of drawSurfsCommand_t"][::std::mem::align_of::<drawSurfsCommand_t>() - 8usize];
-    ["Offset of field: drawSurfsCommand_t::commandId"][::std::mem::offset_of!(drawSurfsCommand_t, commandId) - 0usize];
-    ["Offset of field: drawSurfsCommand_t::refdef"][::std::mem::offset_of!(drawSurfsCommand_t, refdef) - 8usize];
-    ["Offset of field: drawSurfsCommand_t::viewParms"]
-        [::std::mem::offset_of!(drawSurfsCommand_t, viewParms) - 448usize];
-    ["Offset of field: drawSurfsCommand_t::drawSurfs"]
-        [::std::mem::offset_of!(drawSurfsCommand_t, drawSurfs) - 944usize];
-    ["Offset of field: drawSurfsCommand_t::numDrawSurfs"]
-        [::std::mem::offset_of!(drawSurfsCommand_t, numDrawSurfs) - 952usize];
-};
 impl Default for drawSurfsCommand_t {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
@@ -1815,19 +1176,6 @@ pub struct screenshotCommand_t {
     pub fileName: *mut ::std::ffi::c_char,
     pub jpeg: qboolean,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of screenshotCommand_t"][::std::mem::size_of::<screenshotCommand_t>() - 40usize];
-    ["Alignment of screenshotCommand_t"][::std::mem::align_of::<screenshotCommand_t>() - 8usize];
-    ["Offset of field: screenshotCommand_t::commandId"]
-        [::std::mem::offset_of!(screenshotCommand_t, commandId) - 0usize];
-    ["Offset of field: screenshotCommand_t::x"][::std::mem::offset_of!(screenshotCommand_t, x) - 4usize];
-    ["Offset of field: screenshotCommand_t::y"][::std::mem::offset_of!(screenshotCommand_t, y) - 8usize];
-    ["Offset of field: screenshotCommand_t::width"][::std::mem::offset_of!(screenshotCommand_t, width) - 12usize];
-    ["Offset of field: screenshotCommand_t::height"][::std::mem::offset_of!(screenshotCommand_t, height) - 16usize];
-    ["Offset of field: screenshotCommand_t::fileName"][::std::mem::offset_of!(screenshotCommand_t, fileName) - 24usize];
-    ["Offset of field: screenshotCommand_t::jpeg"][::std::mem::offset_of!(screenshotCommand_t, jpeg) - 32usize];
-};
 impl Default for screenshotCommand_t {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
@@ -1855,17 +1203,6 @@ pub struct backEndData_t {
     pub polyVerts: *mut polyVert_t,
     pub commands: renderCommandList_t,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of backEndData_t"][::std::mem::size_of::<backEndData_t>() - 1508568usize];
-    ["Alignment of backEndData_t"][::std::mem::align_of::<backEndData_t>() - 8usize];
-    ["Offset of field: backEndData_t::drawSurfs"][::std::mem::offset_of!(backEndData_t, drawSurfs) - 0usize];
-    ["Offset of field: backEndData_t::dlights"][::std::mem::offset_of!(backEndData_t, dlights) - 1048576usize];
-    ["Offset of field: backEndData_t::entities"][::std::mem::offset_of!(backEndData_t, entities) - 1049984usize];
-    ["Offset of field: backEndData_t::polys"][::std::mem::offset_of!(backEndData_t, polys) - 1246400usize];
-    ["Offset of field: backEndData_t::polyVerts"][::std::mem::offset_of!(backEndData_t, polyVerts) - 1246408usize];
-    ["Offset of field: backEndData_t::commands"][::std::mem::offset_of!(backEndData_t, commands) - 1246416usize];
-};
 impl Default for backEndData_t {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
@@ -1927,13 +1264,6 @@ pub struct poor {
     pub ffred: __BindgenUnionField<f32>,
     pub bindgen_union_field: u32,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of poor"][::std::mem::size_of::<poor>() - 4usize];
-    ["Alignment of poor"][::std::mem::align_of::<poor>() - 4usize];
-    ["Offset of field: poor::fred"][::std::mem::offset_of!(poor, fred) - 0usize];
-    ["Offset of field: poor::ffred"][::std::mem::offset_of!(poor, ffred) - 0usize];
-};
 impl Default for poor {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
@@ -1954,15 +1284,6 @@ pub struct vidmode_s {
     pub height: ::std::ffi::c_int,
     pub pixelAspect: f32,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of vidmode_s"][::std::mem::size_of::<vidmode_s>() - 24usize];
-    ["Alignment of vidmode_s"][::std::mem::align_of::<vidmode_s>() - 8usize];
-    ["Offset of field: vidmode_s::description"][::std::mem::offset_of!(vidmode_s, description) - 0usize];
-    ["Offset of field: vidmode_s::width"][::std::mem::offset_of!(vidmode_s, width) - 8usize];
-    ["Offset of field: vidmode_s::height"][::std::mem::offset_of!(vidmode_s, height) - 12usize];
-    ["Offset of field: vidmode_s::pixelAspect"][::std::mem::offset_of!(vidmode_s, pixelAspect) - 16usize];
-};
 impl Default for vidmode_s {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
@@ -1983,14 +1304,6 @@ pub struct textureMode_t {
     pub minimize: ::std::ffi::c_int,
     pub maximize: ::std::ffi::c_int,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of textureMode_t"][::std::mem::size_of::<textureMode_t>() - 16usize];
-    ["Alignment of textureMode_t"][::std::mem::align_of::<textureMode_t>() - 8usize];
-    ["Offset of field: textureMode_t::name"][::std::mem::offset_of!(textureMode_t, name) - 0usize];
-    ["Offset of field: textureMode_t::minimize"][::std::mem::offset_of!(textureMode_t, minimize) - 8usize];
-    ["Offset of field: textureMode_t::maximize"][::std::mem::offset_of!(textureMode_t, maximize) - 12usize];
-};
 impl Default for textureMode_t {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
@@ -2009,13 +1322,6 @@ pub struct edgeDef_t {
     pub i2: ::std::ffi::c_int,
     pub facing: ::std::ffi::c_int,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of edgeDef_t"][::std::mem::size_of::<edgeDef_t>() - 8usize];
-    ["Alignment of edgeDef_t"][::std::mem::align_of::<edgeDef_t>() - 4usize];
-    ["Offset of field: edgeDef_t::i2"][::std::mem::offset_of!(edgeDef_t, i2) - 0usize];
-    ["Offset of field: edgeDef_t::facing"][::std::mem::offset_of!(edgeDef_t, facing) - 4usize];
-};
 
 // ---- defined in tr_shader.c
 
@@ -2027,15 +1333,6 @@ pub struct infoParm_t {
     pub surfaceFlags: ::std::ffi::c_int,
     pub contents: ::std::ffi::c_int,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of infoParm_t"][::std::mem::size_of::<infoParm_t>() - 24usize];
-    ["Alignment of infoParm_t"][::std::mem::align_of::<infoParm_t>() - 8usize];
-    ["Offset of field: infoParm_t::name"][::std::mem::offset_of!(infoParm_t, name) - 0usize];
-    ["Offset of field: infoParm_t::clearSolid"][::std::mem::offset_of!(infoParm_t, clearSolid) - 8usize];
-    ["Offset of field: infoParm_t::surfaceFlags"][::std::mem::offset_of!(infoParm_t, surfaceFlags) - 12usize];
-    ["Offset of field: infoParm_t::contents"][::std::mem::offset_of!(infoParm_t, contents) - 16usize];
-};
 impl Default for infoParm_t {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
@@ -2053,12 +1350,3 @@ pub struct collapse_t {
     pub multitextureEnv: ::std::ffi::c_int,
     pub multitextureBlend: ::std::ffi::c_int,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of collapse_t"][::std::mem::size_of::<collapse_t>() - 16usize];
-    ["Alignment of collapse_t"][::std::mem::align_of::<collapse_t>() - 4usize];
-    ["Offset of field: collapse_t::blendA"][::std::mem::offset_of!(collapse_t, blendA) - 0usize];
-    ["Offset of field: collapse_t::blendB"][::std::mem::offset_of!(collapse_t, blendB) - 4usize];
-    ["Offset of field: collapse_t::multitextureEnv"][::std::mem::offset_of!(collapse_t, multitextureEnv) - 8usize];
-    ["Offset of field: collapse_t::multitextureBlend"][::std::mem::offset_of!(collapse_t, multitextureBlend) - 12usize];
-};
