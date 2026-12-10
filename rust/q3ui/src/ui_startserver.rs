@@ -139,7 +139,7 @@ unsafe fn GametypeBits(string: *mut c_char) -> c_int {
 StartServer_Update
 =================
 */
-unsafe fn StartServer_Update() {
+unsafe fn StartServer_Update(_ui: &mut Ui) {
     static mut picname: [[c_char; 64]; MAX_MAPSPERPAGE as usize] = [[0; 64]; MAX_MAPSPERPAGE as usize];
     let s = &mut *addr_of_mut!(s_startserver);
 
@@ -204,7 +204,7 @@ unsafe fn StartServer_Update() {
 StartServer_MapEvent
 =================
 */
-unsafe extern "C" fn StartServer_MapEvent(ptr: *mut c_void, event: c_int) {
+unsafe fn StartServer_MapEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
     if event != QM_ACTIVATED {
         return;
     }
@@ -213,7 +213,7 @@ unsafe extern "C" fn StartServer_MapEvent(ptr: *mut c_void, event: c_int) {
         .page
         .wrapping_mul(MAX_MAPSPERPAGE)
         .wrapping_add((*(ptr as *mut menucommon_s)).id - ID_PICTURES);
-    StartServer_Update();
+    StartServer_Update(ui);
 }
 
 /*
@@ -221,14 +221,14 @@ unsafe extern "C" fn StartServer_MapEvent(ptr: *mut c_void, event: c_int) {
 StartServer_GametypeEvent
 =================
 */
-unsafe extern "C" fn StartServer_GametypeEvent(_ptr: *mut c_void, event: c_int) {
+unsafe fn StartServer_GametypeEvent(ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
     let s = &mut *addr_of_mut!(s_startserver);
 
     if event != QM_ACTIVATED {
         return;
     }
 
-    let count = UI_GetNumArenas();
+    let count = UI_GetNumArenas(ui);
     s.nummaps = 0;
     let remap = *gametype_remap.as_ptr().offset(s.gametype.curvalue as isize);
     let mut matchbits: c_int = 1 << remap;
@@ -236,7 +236,7 @@ unsafe extern "C" fn StartServer_GametypeEvent(_ptr: *mut c_void, event: c_int) 
         matchbits |= 1 << GT_SINGLE_PLAYER;
     }
     for i in 0..count {
-        let info = UI_GetArenaInfoByNumber(i);
+        let info = UI_GetArenaInfoByNumber(ui, i);
 
         let gamebits = GametypeBits(Info_ValueForKey(info, c!("type")));
         if gamebits & matchbits == 0 {
@@ -252,7 +252,7 @@ unsafe extern "C" fn StartServer_GametypeEvent(_ptr: *mut c_void, event: c_int) 
     s.page = 0;
     s.currentmap = 0;
 
-    StartServer_Update();
+    StartServer_Update(ui);
 }
 
 /*
@@ -260,7 +260,7 @@ unsafe extern "C" fn StartServer_GametypeEvent(_ptr: *mut c_void, event: c_int) 
 StartServer_MenuEvent
 =================
 */
-unsafe extern "C" fn StartServer_MenuEvent(ptr: *mut c_void, event: c_int) {
+unsafe fn StartServer_MenuEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
     let s = &mut *addr_of_mut!(s_startserver);
 
     if event != QM_ACTIVATED {
@@ -271,23 +271,23 @@ unsafe extern "C" fn StartServer_MenuEvent(ptr: *mut c_void, event: c_int) {
         ID_PREVPAGE => {
             if s.page > 0 {
                 s.page -= 1;
-                StartServer_Update();
+                StartServer_Update(ui);
             }
         }
 
         ID_NEXTPAGE => {
             if s.page < s.maxpages - 1 {
                 s.page += 1;
-                StartServer_Update();
+                StartServer_Update(ui);
             }
         }
 
         ID_STARTSERVERNEXT => {
             trap_Cvar_SetValue(c"g_gameType", *gametype_remap.as_ptr().offset(s.gametype.curvalue as isize) as f32);
-            UI_ServerOptionsMenu(s.multiplayer);
+            UI_ServerOptionsMenu(ui, s.multiplayer);
         }
 
-        ID_STARTSERVERBACK => UI_PopMenu(),
+        ID_STARTSERVERBACK => UI_PopMenu(ui),
         _ => {}
     }
 }
@@ -297,7 +297,7 @@ unsafe extern "C" fn StartServer_MenuEvent(ptr: *mut c_void, event: c_int) {
 StartServer_LevelshotDraw
 ===============
 */
-unsafe extern "C" fn StartServer_LevelshotDraw(self_: *mut c_void) {
+unsafe fn StartServer_LevelshotDraw(ui: &mut Ui, self_: *mut c_void) {
     let b = &mut *(self_ as *mut menubitmap_s);
 
     if b.generic.name.is_null() {
@@ -320,24 +320,24 @@ unsafe extern "C" fn StartServer_LevelshotDraw(self_: *mut c_void) {
     let mut w = b.width;
     let mut h = b.height;
     if b.shader != 0 {
-        UI_DrawHandlePic(x as f32, y as f32, w as f32, h as f32, b.shader);
+        UI_DrawHandlePic(ui, x as f32, y as f32, w as f32, h as f32, b.shader);
     }
 
     x = b.generic.x;
     y = b.generic.y + b.height;
-    UI_FillRect(x as f32, y as f32, b.width as f32, 28.0, colorBlack.as_ptr());
+    UI_FillRect(ui, x as f32, y as f32, b.width as f32, 28.0, colorBlack.as_ptr());
 
     x += b.width / 2;
     y += 4;
     let n = s_startserver.page * MAX_MAPSPERPAGE + b.generic.id - ID_PICTURES;
-    UI_DrawString(x, y, maplist(n), UI_CENTER | UI_SMALLFONT, color_orange.as_mut_ptr());
+    UI_DrawString(ui, x, y, maplist(n), UI_CENTER | UI_SMALLFONT, color_orange.as_mut_ptr());
 
     x = b.generic.x;
     y = b.generic.y;
     w = b.width;
     h = b.height + 28;
     if b.generic.flags & QMF_HIGHLIGHT != 0 {
-        UI_DrawHandlePic(x as f32, y as f32, w as f32, h as f32, b.focusshader);
+        UI_DrawHandlePic(ui, x as f32, y as f32, w as f32, h as f32, b.focusshader);
     }
 }
 
@@ -346,7 +346,7 @@ unsafe fn GameServer_Button(
     b: &mut menubitmap_s,
     name: *const c_char,
     flags: c_uint,
-    callback: unsafe extern "C" fn(*mut c_void, c_int),
+    callback: unsafe fn(&mut Ui, *mut c_void, c_int),
     id: c_int,
     x: c_int,
     y: c_int,
@@ -369,14 +369,14 @@ unsafe fn GameServer_Button(
 StartServer_MenuInit
 =================
 */
-unsafe fn StartServer_MenuInit() {
+unsafe fn StartServer_MenuInit(ui: &mut Ui) {
     static mut mapnamebuffer: [c_char; 64] = [0; 64];
 
     // zero set all our globals
     s_startserver = std::mem::zeroed();
     let s = &mut *addr_of_mut!(s_startserver);
 
-    StartServer_Cache();
+    StartServer_Cache(ui);
 
     s.menu.wrapAround = qtrue;
     s.menu.fullscreen = qtrue;
@@ -528,7 +528,7 @@ unsafe fn StartServer_MenuInit() {
     Menu_AddItem(&mut s.menu, addr_of_mut!(s.mapname) as *mut c_void);
     Menu_AddItem(&mut s.menu, addr_of_mut!(s.item_null) as *mut c_void);
 
-    StartServer_GametypeEvent(null_mut(), QM_ACTIVATED);
+    StartServer_GametypeEvent(ui, null_mut(), QM_ACTIVATED);
 }
 
 /*
@@ -536,7 +536,7 @@ unsafe fn StartServer_MenuInit() {
 StartServer_Cache
 =================
 */
-pub unsafe extern "C" fn StartServer_Cache() {
+pub unsafe fn StartServer_Cache(ui: &mut Ui) {
     let mut picname: [c_char; 64] = [0; 64];
 
     trap_R_RegisterShaderNoMip(cstr_ptr(GAMESERVER_BACK0));
@@ -554,10 +554,10 @@ pub unsafe extern "C" fn StartServer_Cache() {
 
     let precache: qboolean = c_ftoi(trap_Cvar_VariableValue(c"com_buildscript")) as qboolean;
 
-    s_startserver.nummaps = UI_GetNumArenas();
+    s_startserver.nummaps = UI_GetNumArenas(ui);
 
     for i in 0..s_startserver.nummaps {
-        let info = UI_GetArenaInfoByNumber(i);
+        let info = UI_GetArenaInfoByNumber(ui, i);
 
         Q_strncpyz(maplist(i), Info_ValueForKey(info, c!("map")), MAX_NAMELENGTH);
         Q_strupr(maplist(i));
@@ -578,10 +578,10 @@ pub unsafe extern "C" fn StartServer_Cache() {
 UI_StartServerMenu
 =================
 */
-pub unsafe extern "C" fn UI_StartServerMenu(multiplayer: qboolean) {
-    StartServer_MenuInit();
+pub unsafe fn UI_StartServerMenu(ui: &mut Ui, multiplayer: qboolean) {
+    StartServer_MenuInit(ui);
     s_startserver.multiplayer = multiplayer;
-    UI_PushMenu(addr_of_mut!(s_startserver.menu));
+    UI_PushMenu(ui, addr_of_mut!(s_startserver.menu));
 }
 
 /*
@@ -690,7 +690,7 @@ unsafe fn BotAlreadySelected(checkName: *const c_char) -> qboolean {
 ServerOptions_Start
 =================
 */
-unsafe fn ServerOptions_Start() {
+unsafe fn ServerOptions_Start(_ui: &mut Ui) {
     let s = &*addr_of!(s_serveroptions);
     let mut buf: [c_char; 64] = [0; 64];
 
@@ -896,7 +896,7 @@ unsafe fn ServerOptions_SetPlayerItems() {
 ServerOptions_Event
 =================
 */
-unsafe extern "C" fn ServerOptions_Event(ptr: *mut c_void, event: c_int) {
+unsafe fn ServerOptions_Event(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
     match (*(ptr as *mut menucommon_s)).id {
         //if( event != QM_ACTIVATED && event != QM_LOSTFOCUS) {
         //	return;
@@ -911,7 +911,7 @@ unsafe extern "C" fn ServerOptions_Event(ptr: *mut c_void, event: c_int) {
 
         ID_GO => {
             if event == QM_ACTIVATED {
-                ServerOptions_Start();
+                ServerOptions_Start(ui);
             }
         }
 
@@ -919,20 +919,20 @@ unsafe extern "C" fn ServerOptions_Event(ptr: *mut c_void, event: c_int) {
 
         ID_BACK => {
             if event == QM_ACTIVATED {
-                UI_PopMenu();
+                UI_PopMenu(ui);
             }
         }
         _ => {}
     }
 }
 
-unsafe extern "C" fn ServerOptions_PlayerNameEvent(ptr: *mut c_void, event: c_int) {
+unsafe fn ServerOptions_PlayerNameEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
     if event != QM_ACTIVATED {
         return;
     }
     let n = (*(ptr as *mut menutext_s)).generic.id;
     s_serveroptions.newBotIndex = n;
-    UI_BotSelectMenu(playerNameBuffer(n));
+    UI_BotSelectMenu(ui, playerNameBuffer(n));
 }
 
 /*
@@ -940,8 +940,8 @@ unsafe extern "C" fn ServerOptions_PlayerNameEvent(ptr: *mut c_void, event: c_in
 ServerOptions_StatusBar
 =================
 */
-unsafe extern "C" fn ServerOptions_StatusBar(_ptr: *mut c_void) {
-    UI_DrawString(320, 440, c!("0 = NO LIMIT"), UI_CENTER | UI_SMALLFONT, colorWhite.as_mut_ptr());
+unsafe fn ServerOptions_StatusBar(ui: &mut Ui, _ptr: *mut c_void) {
+    UI_DrawString(ui, 320, 440, c!("0 = NO LIMIT"), UI_CENTER | UI_SMALLFONT, colorWhite.as_mut_ptr());
 }
 
 /*
@@ -949,7 +949,7 @@ unsafe extern "C" fn ServerOptions_StatusBar(_ptr: *mut c_void) {
 ServerOptions_LevelshotDraw
 ===============
 */
-unsafe extern "C" fn ServerOptions_LevelshotDraw(self_: *mut c_void) {
+unsafe fn ServerOptions_LevelshotDraw(ui: &mut Ui, self_: *mut c_void) {
     let s = &mut *addr_of_mut!(s_serveroptions);
 
     // strange place for this, but it works
@@ -960,18 +960,18 @@ unsafe extern "C" fn ServerOptions_LevelshotDraw(self_: *mut c_void) {
 
     let b = &mut *(self_ as *mut menubitmap_s);
 
-    Bitmap_Draw(b);
+    Bitmap_Draw(ui, b);
 
     let mut x = b.generic.x;
     let mut y = b.generic.y + b.height;
-    UI_FillRect(x as f32, y as f32, b.width as f32, 40.0, colorBlack.as_ptr());
+    UI_FillRect(ui, x as f32, y as f32, b.width as f32, 40.0, colorBlack.as_ptr());
 
     x += b.width / 2;
     y += 4;
-    UI_DrawString(x, y, s.mapnamebuffer.as_ptr(), UI_CENTER | UI_SMALLFONT, color_orange.as_mut_ptr());
+    UI_DrawString(ui, x, y, s.mapnamebuffer.as_ptr(), UI_CENTER | UI_SMALLFONT, color_orange.as_mut_ptr());
 
     y += SMALLCHAR_HEIGHT;
-    UI_DrawString(
+    UI_DrawString(ui, 
         x,
         y,
         *gametype_items.as_ptr().offset(*gametype_remap2.as_ptr().offset(s.gametype as isize) as isize),
@@ -980,7 +980,7 @@ unsafe extern "C" fn ServerOptions_LevelshotDraw(self_: *mut c_void) {
     );
 }
 
-unsafe fn ServerOptions_InitBotNames() {
+unsafe fn ServerOptions_InitBotNames(ui: &mut Ui) {
     let s = &mut *addr_of_mut!(s_serveroptions);
     let mut bots: [c_char; MAX_INFO_STRING as usize] = [0; MAX_INFO_STRING as usize];
 
@@ -1012,7 +1012,7 @@ unsafe fn ServerOptions_InitBotNames() {
     let mut count: c_int = 1; // skip the first slot, reserved for a human
 
     // get info for this map
-    let arenaInfo = UI_GetArenaInfoByMap(s.mapnamebuffer.as_ptr());
+    let arenaInfo = UI_GetArenaInfoByMap(ui, s.mapnamebuffer.as_ptr());
 
     // get the bot info - we'll seed with them if any are listed
     Q_strncpyz(bots.as_mut_ptr(), Info_ValueForKey(arenaInfo, c!("bots")), bots.len() as c_int);
@@ -1036,7 +1036,7 @@ unsafe fn ServerOptions_InitBotNames() {
             p = p.add(1);
         }
 
-        let botInfo = UI_GetBotInfoByName(bot);
+        let botInfo = UI_GetBotInfoByName(ui, bot);
         bot = Info_ValueForKey(botInfo, c!("name"));
 
         Q_strncpyz(playerNameBuffer(count), bot, 16);
@@ -1068,7 +1068,7 @@ unsafe fn ServerOptions_InitBotNames() {
 ServerOptions_SetMenuItems
 =================
 */
-unsafe fn ServerOptions_SetMenuItems() {
+unsafe fn ServerOptions_SetMenuItems(ui: &mut Ui) {
     static mut picname: [c_char; 64] = [0; 64];
     let s = &mut *addr_of_mut!(s_serveroptions);
 
@@ -1126,7 +1126,7 @@ unsafe fn ServerOptions_SetMenuItems() {
     ServerOptions_SetPlayerItems();
 
     // seed bot names
-    ServerOptions_InitBotNames();
+    ServerOptions_InitBotNames(ui);
     ServerOptions_SetPlayerItems();
 }
 
@@ -1135,7 +1135,7 @@ unsafe fn ServerOptions_SetMenuItems() {
 PlayerName_Draw
 =================
 */
-unsafe extern "C" fn PlayerName_Draw(item: *mut c_void) {
+unsafe fn PlayerName_Draw(ui: &mut Ui, item: *mut c_void) {
     let s = &*(item as *mut menutext_s);
     let color: *mut f32;
 
@@ -1159,18 +1159,18 @@ unsafe extern "C" fn PlayerName_Draw(item: *mut c_void) {
 
     if focus {
         // draw cursor
-        UI_FillRect(
+        UI_FillRect(ui, 
             s.generic.left as f32,
             s.generic.top as f32,
             (s.generic.right - s.generic.left + 1) as f32,
             (s.generic.bottom - s.generic.top + 1) as f32,
             listbar_color.as_ptr(),
         );
-        UI_DrawChar(x, y, 13, UI_CENTER | UI_BLINK | UI_SMALLFONT, color);
+        UI_DrawChar(ui, x, y, 13, UI_CENTER | UI_BLINK | UI_SMALLFONT, color);
     }
 
-    UI_DrawString(x - SMALLCHAR_WIDTH, y, s.generic.name, style | UI_RIGHT, color);
-    UI_DrawString(x + SMALLCHAR_WIDTH, y, s.string, style | UI_LEFT, color);
+    UI_DrawString(ui, x - SMALLCHAR_WIDTH, y, s.generic.name, style | UI_RIGHT, color);
+    UI_DrawString(ui, x + SMALLCHAR_WIDTH, y, s.string, style | UI_LEFT, color);
 }
 
 /// A number field of the server options (frag, capture or time limit).
@@ -1192,7 +1192,7 @@ ServerOptions_MenuInit
 */
 const OPTIONS_X: c_int = 456;
 
-unsafe fn ServerOptions_MenuInit(multiplayer: qboolean) {
+unsafe fn ServerOptions_MenuInit(ui: &mut Ui, multiplayer: qboolean) {
     s_serveroptions = std::mem::zeroed();
     let s = &mut *addr_of_mut!(s_serveroptions);
     s.multiplayer = multiplayer;
@@ -1414,7 +1414,7 @@ unsafe fn ServerOptions_MenuInit(multiplayer: qboolean) {
 
     Menu_AddItem(&mut s.menu, addr_of_mut!(s.punkbuster) as *mut c_void);
 
-    ServerOptions_SetMenuItems();
+    ServerOptions_SetMenuItems(ui);
 }
 
 /*
@@ -1422,7 +1422,7 @@ unsafe fn ServerOptions_MenuInit(multiplayer: qboolean) {
 ServerOptions_Cache
 =================
 */
-pub unsafe extern "C" fn ServerOptions_Cache() {
+pub unsafe fn ServerOptions_Cache() {
     trap_R_RegisterShaderNoMip(cstr_ptr(GAMESERVER_BACK0));
     trap_R_RegisterShaderNoMip(cstr_ptr(GAMESERVER_BACK1));
     trap_R_RegisterShaderNoMip(cstr_ptr(GAMESERVER_FIGHT0));
@@ -1436,9 +1436,9 @@ pub unsafe extern "C" fn ServerOptions_Cache() {
 UI_ServerOptionsMenu
 =================
 */
-unsafe fn UI_ServerOptionsMenu(multiplayer: qboolean) {
-    ServerOptions_MenuInit(multiplayer);
-    UI_PushMenu(addr_of_mut!(s_serveroptions.menu));
+unsafe fn UI_ServerOptionsMenu(ui: &mut Ui, multiplayer: qboolean) {
+    ServerOptions_MenuInit(ui, multiplayer);
+    UI_PushMenu(ui, addr_of_mut!(s_serveroptions.menu));
 }
 
 /*
@@ -1496,12 +1496,14 @@ static mut botSelectInfo: botSelectInfo_t = unsafe { std::mem::zeroed() };
 UI_BotSelectMenu_SortCompare
 =================
 */
-unsafe extern "C" fn UI_BotSelectMenu_SortCompare(arg1: *const c_void, arg2: *const c_void) -> c_int {
+/// `gi`: the GameInfo
+unsafe extern "C" fn UI_BotSelectMenu_SortCompare(arg1: *const c_void, arg2: *const c_void, gi: *mut c_void) -> c_int {
+    let gi = &*(gi as *const GameInfo);
     let num1 = *(arg1 as *const c_int);
     let num2 = *(arg2 as *const c_int);
 
-    let info1 = UI_GetBotInfoByNumber(num1);
-    let info2 = UI_GetBotInfoByNumber(num2);
+    let info1 = gi.bot_info(num1);
+    let info2 = gi.bot_info(num2);
 
     let name1 = Info_ValueForKey(info1, c!("name"));
     let name2 = Info_ValueForKey(info2, c!("name"));
@@ -1514,11 +1516,11 @@ unsafe extern "C" fn UI_BotSelectMenu_SortCompare(arg1: *const c_void, arg2: *co
 UI_BotSelectMenu_BuildList
 =================
 */
-unsafe fn UI_BotSelectMenu_BuildList() {
+unsafe fn UI_BotSelectMenu_BuildList(ui: &mut Ui) {
     let b = &mut *addr_of_mut!(botSelectInfo);
 
     b.modelpage = 0;
-    b.numBots = UI_GetNumBots();
+    b.numBots = UI_GetNumBots(ui);
     b.numpages = b.numBots / MAX_MODELSPERPAGE;
     if b.numBots % MAX_MODELSPERPAGE != 0 {
         b.numpages += 1;
@@ -1530,11 +1532,12 @@ unsafe fn UI_BotSelectMenu_BuildList() {
     }
 
     // now sort it
-    qsort(
+    qsort_r(
         b.sortedBotNums.as_mut_ptr() as *mut c_void,
         b.numBots as usize,
         size_of::<c_int>(),
         Some(UI_BotSelectMenu_SortCompare),
+        &raw const ui.gi as *mut c_void,
     );
 }
 
@@ -1567,13 +1570,13 @@ unsafe fn ServerPlayerIcon(modelAndSkin: *const c_char, iconName: *mut c_char, i
 UI_BotSelectMenu_UpdateGrid
 =================
 */
-unsafe fn UI_BotSelectMenu_UpdateGrid() {
+unsafe fn UI_BotSelectMenu_UpdateGrid(ui: &mut Ui) {
     let b = &mut *addr_of_mut!(botSelectInfo);
 
     let mut j = b.modelpage.wrapping_mul(MAX_MODELSPERPAGE);
     for i in 0..(PLAYERGRID_ROWS * PLAYERGRID_COLS) as usize {
         if j < b.numBots {
-            let info = UI_GetBotInfoByNumber(*b.sortedBotNums.as_ptr().offset(j as isize));
+            let info = UI_GetBotInfoByNumber(ui, *b.sortedBotNums.as_ptr().offset(j as isize));
             ServerPlayerIcon(Info_ValueForKey(info, c!("model")), b.boticons[i].as_mut_ptr(), MAX_QPATH as c_int);
             Q_strncpyz(b.botnames[i].as_mut_ptr(), Info_ValueForKey(info, c!("name")), 16);
             Q_CleanStr(b.botnames[i].as_mut_ptr());
@@ -1626,12 +1629,12 @@ unsafe fn UI_BotSelectMenu_UpdateGrid() {
 UI_BotSelectMenu_Default
 =================
 */
-unsafe fn UI_BotSelectMenu_Default(bot: *mut c_char) {
+unsafe fn UI_BotSelectMenu_Default(ui: &mut Ui, bot: *mut c_char) {
     let b = &mut *addr_of_mut!(botSelectInfo);
 
     let mut n: c_int = 0;
     while n < b.numBots {
-        let botInfo = UI_GetBotInfoByNumber(n);
+        let botInfo = UI_GetBotInfoByNumber(ui, n);
         let test = Info_ValueForKey(botInfo, c!("name"));
         if Q_stricmp(bot, test) == 0 {
             break;
@@ -1663,14 +1666,14 @@ unsafe fn UI_BotSelectMenu_Default(bot: *mut c_char) {
 UI_BotSelectMenu_LeftEvent
 =================
 */
-unsafe extern "C" fn UI_BotSelectMenu_LeftEvent(_ptr: *mut c_void, event: c_int) {
+unsafe fn UI_BotSelectMenu_LeftEvent(ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
     if event != QM_ACTIVATED {
         return;
     }
     if botSelectInfo.modelpage > 0 {
         botSelectInfo.modelpage -= 1;
         botSelectInfo.selectedmodel = botSelectInfo.modelpage * MAX_MODELSPERPAGE;
-        UI_BotSelectMenu_UpdateGrid();
+        UI_BotSelectMenu_UpdateGrid(ui);
     }
 }
 
@@ -1679,14 +1682,14 @@ unsafe extern "C" fn UI_BotSelectMenu_LeftEvent(_ptr: *mut c_void, event: c_int)
 UI_BotSelectMenu_RightEvent
 =================
 */
-unsafe extern "C" fn UI_BotSelectMenu_RightEvent(_ptr: *mut c_void, event: c_int) {
+unsafe fn UI_BotSelectMenu_RightEvent(ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
     if event != QM_ACTIVATED {
         return;
     }
     if botSelectInfo.modelpage < botSelectInfo.numpages - 1 {
         botSelectInfo.modelpage += 1;
         botSelectInfo.selectedmodel = botSelectInfo.modelpage * MAX_MODELSPERPAGE;
-        UI_BotSelectMenu_UpdateGrid();
+        UI_BotSelectMenu_UpdateGrid(ui);
     }
 }
 
@@ -1695,7 +1698,7 @@ unsafe extern "C" fn UI_BotSelectMenu_RightEvent(_ptr: *mut c_void, event: c_int
 UI_BotSelectMenu_BotEvent
 =================
 */
-unsafe extern "C" fn UI_BotSelectMenu_BotEvent(ptr: *mut c_void, event: c_int) {
+unsafe fn UI_BotSelectMenu_BotEvent(_ui: &mut Ui, ptr: *mut c_void, event: c_int) {
     let b = &mut *addr_of_mut!(botSelectInfo);
 
     if event != QM_ACTIVATED {
@@ -1719,11 +1722,11 @@ unsafe extern "C" fn UI_BotSelectMenu_BotEvent(ptr: *mut c_void, event: c_int) {
 UI_BotSelectMenu_BackEvent
 =================
 */
-unsafe extern "C" fn UI_BotSelectMenu_BackEvent(_ptr: *mut c_void, event: c_int) {
+unsafe fn UI_BotSelectMenu_BackEvent(ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
     if event != QM_ACTIVATED {
         return;
     }
-    UI_PopMenu();
+    UI_PopMenu(ui);
 }
 
 /*
@@ -1731,11 +1734,11 @@ unsafe extern "C" fn UI_BotSelectMenu_BackEvent(_ptr: *mut c_void, event: c_int)
 UI_BotSelectMenu_SelectEvent
 =================
 */
-unsafe extern "C" fn UI_BotSelectMenu_SelectEvent(_ptr: *mut c_void, event: c_int) {
+unsafe fn UI_BotSelectMenu_SelectEvent(ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
     if event != QM_ACTIVATED {
         return;
     }
-    UI_PopMenu();
+    UI_PopMenu(ui);
 
     s_serveroptions.newBot = qtrue;
     Q_strncpyz(
@@ -1751,7 +1754,7 @@ unsafe extern "C" fn UI_BotSelectMenu_SelectEvent(_ptr: *mut c_void, event: c_in
 UI_BotSelectMenu_Cache
 =================
 */
-pub unsafe extern "C" fn UI_BotSelectMenu_Cache() {
+pub unsafe fn UI_BotSelectMenu_Cache() {
     trap_R_RegisterShaderNoMip(cstr_ptr(BOTSELECT_BACK0));
     trap_R_RegisterShaderNoMip(cstr_ptr(BOTSELECT_BACK1));
     trap_R_RegisterShaderNoMip(cstr_ptr(BOTSELECT_ACCEPT0));
@@ -1763,7 +1766,7 @@ pub unsafe extern "C" fn UI_BotSelectMenu_Cache() {
     trap_R_RegisterShaderNoMip(cstr_ptr(BOTSELECT_ARROWSR));
 }
 
-unsafe fn UI_BotSelectMenu_Init(bot: *mut c_char) {
+unsafe fn UI_BotSelectMenu_Init(ui: &mut Ui, bot: *mut c_char) {
     botSelectInfo = std::mem::zeroed();
     let b = &mut *addr_of_mut!(botSelectInfo);
     b.menu.wrapAround = qtrue;
@@ -1885,10 +1888,10 @@ unsafe fn UI_BotSelectMenu_Init(bot: *mut c_char) {
     Menu_AddItem(&mut b.menu, addr_of_mut!(b.back) as *mut c_void);
     Menu_AddItem(&mut b.menu, addr_of_mut!(b.go) as *mut c_void);
 
-    UI_BotSelectMenu_BuildList();
-    UI_BotSelectMenu_Default(bot);
+    UI_BotSelectMenu_BuildList(ui);
+    UI_BotSelectMenu_Default(ui, bot);
     b.modelpage = b.selectedmodel / MAX_MODELSPERPAGE;
-    UI_BotSelectMenu_UpdateGrid();
+    UI_BotSelectMenu_UpdateGrid(ui);
 }
 
 /*
@@ -1896,7 +1899,7 @@ unsafe fn UI_BotSelectMenu_Init(bot: *mut c_char) {
 UI_BotSelectMenu
 =================
 */
-pub unsafe extern "C" fn UI_BotSelectMenu(bot: *mut c_char) {
-    UI_BotSelectMenu_Init(bot);
-    UI_PushMenu(addr_of_mut!(botSelectInfo.menu));
+pub unsafe fn UI_BotSelectMenu(ui: &mut Ui, bot: *mut c_char) {
+    UI_BotSelectMenu_Init(ui, bot);
+    UI_PushMenu(ui, addr_of_mut!(botSelectInfo.menu));
 }

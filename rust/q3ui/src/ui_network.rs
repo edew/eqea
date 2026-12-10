@@ -46,25 +46,25 @@ static mut networkOptionsInfo: networkOptionsInfo_t = unsafe { std::mem::zeroed(
 UI_NetworkOptionsMenu_Event
 =================
 */
-unsafe extern "C" fn UI_NetworkOptionsMenu_Event(ptr: *mut c_void, event: c_int) {
+unsafe fn UI_NetworkOptionsMenu_Event(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
     if event != QM_ACTIVATED {
         return;
     }
 
     match (*(ptr as *mut menucommon_s)).id {
         ID_GRAPHICS => {
-            UI_PopMenu();
-            UI_GraphicsOptionsMenu();
+            UI_PopMenu(ui);
+            UI_GraphicsOptionsMenu(ui);
         }
 
         ID_DISPLAY => {
-            UI_PopMenu();
-            UI_DisplayOptionsMenu();
+            UI_PopMenu(ui);
+            UI_DisplayOptionsMenu(ui);
         }
 
         ID_SOUND => {
-            UI_PopMenu();
-            UI_SoundOptionsMenu();
+            UI_PopMenu(ui);
+            UI_SoundOptionsMenu(ui);
         }
 
         ID_NETWORK => {}
@@ -83,7 +83,7 @@ unsafe extern "C" fn UI_NetworkOptionsMenu_Event(ptr: *mut c_void, event: c_int)
             }
         }
 
-        ID_BACK => UI_PopMenu(),
+        ID_BACK => UI_PopMenu(ui),
         _ => {}
     }
 }
@@ -215,7 +215,7 @@ unsafe fn UI_NetworkOptionsMenu_Init() {
 UI_NetworkOptionsMenu_Cache
 ===============
 */
-pub unsafe extern "C" fn UI_NetworkOptionsMenu_Cache() {
+pub unsafe fn UI_NetworkOptionsMenu_Cache() {
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMEL));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMER));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK0));
@@ -227,8 +227,8 @@ pub unsafe extern "C" fn UI_NetworkOptionsMenu_Cache() {
 UI_NetworkOptionsMenu
 ===============
 */
-pub unsafe extern "C" fn UI_NetworkOptionsMenu() {
+pub unsafe fn UI_NetworkOptionsMenu(ui: &mut Ui) {
     UI_NetworkOptionsMenu_Init();
-    UI_PushMenu(&mut networkOptionsInfo.menu);
-    Menu_SetCursorToItem(&mut networkOptionsInfo.menu, addr_of_mut!(networkOptionsInfo.network) as *mut c_void);
+    UI_PushMenu(ui, &mut networkOptionsInfo.menu);
+    Menu_SetCursorToItem(ui, &mut networkOptionsInfo.menu, addr_of_mut!(networkOptionsInfo.network) as *mut c_void);
 }

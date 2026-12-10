@@ -45,27 +45,27 @@ static mut displayOptionsInfo: displayOptionsInfo_t = unsafe { std::mem::zeroed(
 UI_DisplayOptionsMenu_Event
 =================
 */
-unsafe extern "C" fn UI_DisplayOptionsMenu_Event(ptr: *mut c_void, event: c_int) {
+unsafe fn UI_DisplayOptionsMenu_Event(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
     if event != QM_ACTIVATED {
         return;
     }
 
     match (*(ptr as *mut menucommon_s)).id {
         ID_GRAPHICS => {
-            UI_PopMenu();
-            UI_GraphicsOptionsMenu();
+            UI_PopMenu(ui);
+            UI_GraphicsOptionsMenu(ui);
         }
 
         ID_DISPLAY => {}
 
         ID_SOUND => {
-            UI_PopMenu();
-            UI_SoundOptionsMenu();
+            UI_PopMenu(ui);
+            UI_SoundOptionsMenu(ui);
         }
 
         ID_NETWORK => {
-            UI_PopMenu();
-            UI_NetworkOptionsMenu();
+            UI_PopMenu(ui);
+            UI_NetworkOptionsMenu(ui);
         }
 
         ID_BRIGHTNESS => {
@@ -76,7 +76,7 @@ unsafe extern "C" fn UI_DisplayOptionsMenu_Event(ptr: *mut c_void, event: c_int)
             trap_Cvar_SetValue(c"cg_viewsize", displayOptionsInfo.screensize.curvalue * 10.0);
         }
 
-        ID_BACK => UI_PopMenu(),
+        ID_BACK => UI_PopMenu(ui),
         _ => {}
     }
 }
@@ -99,7 +99,7 @@ unsafe fn UI_DisplayOptionsMenu_Tab(t: *mut menutext_s, flags: c_uint, id: c_int
 UI_DisplayOptionsMenu_Init
 ===============
 */
-unsafe fn UI_DisplayOptionsMenu_Init() {
+unsafe fn UI_DisplayOptionsMenu_Init(ui: &mut Ui) {
     let mut y: c_int;
 
     displayOptionsInfo = std::mem::zeroed();
@@ -160,7 +160,7 @@ unsafe fn UI_DisplayOptionsMenu_Init() {
     m.brightness.generic.y = y;
     m.brightness.minvalue = 5.0;
     m.brightness.maxvalue = 20.0;
-    if uis.glconfig.deviceSupportsGamma == 0 {
+    if ui.uis.glconfig.deviceSupportsGamma == 0 {
         m.brightness.generic.flags |= QMF_GRAYED;
     }
 
@@ -206,7 +206,7 @@ unsafe fn UI_DisplayOptionsMenu_Init() {
 UI_DisplayOptionsMenu_Cache
 ===============
 */
-pub unsafe extern "C" fn UI_DisplayOptionsMenu_Cache() {
+pub unsafe fn UI_DisplayOptionsMenu_Cache() {
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMEL));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMER));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK0));
@@ -218,8 +218,8 @@ pub unsafe extern "C" fn UI_DisplayOptionsMenu_Cache() {
 UI_DisplayOptionsMenu
 ===============
 */
-pub unsafe extern "C" fn UI_DisplayOptionsMenu() {
-    UI_DisplayOptionsMenu_Init();
-    UI_PushMenu(&mut displayOptionsInfo.menu);
-    Menu_SetCursorToItem(&mut displayOptionsInfo.menu, addr_of_mut!(displayOptionsInfo.display) as *mut c_void);
+pub unsafe fn UI_DisplayOptionsMenu(ui: &mut Ui) {
+    UI_DisplayOptionsMenu_Init(ui);
+    UI_PushMenu(ui, &mut displayOptionsInfo.menu);
+    Menu_SetCursorToItem(ui, &mut displayOptionsInfo.menu, addr_of_mut!(displayOptionsInfo.display) as *mut c_void);
 }

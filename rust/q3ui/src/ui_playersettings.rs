@@ -90,7 +90,7 @@ static mut handicap_items: [*const c_char; 21] = [
 PlayerSettings_DrawName
 =================
 */
-unsafe extern "C" fn PlayerSettings_DrawName(self_: *mut c_void) {
+unsafe fn PlayerSettings_DrawName(ui: &mut Ui, self_: *mut c_void) {
     let mut name = [0 as c_char; 32];
 
     let f = &mut *(self_ as *mut menufield_s);
@@ -105,7 +105,7 @@ unsafe extern "C" fn PlayerSettings_DrawName(self_: *mut c_void) {
         color = text_color_highlight.as_mut_ptr();
     }
 
-    UI_DrawProportionalString(basex, y, c!("Name"), style, color);
+    UI_DrawProportionalString(ui, basex, y, c!("Name"), style, color);
 
     // draw the actual name
     basex += 64;
@@ -127,7 +127,7 @@ unsafe extern "C" fn PlayerSettings_DrawName(self_: *mut c_void) {
             txt = txt.add(2);
             continue;
         }
-        UI_DrawChar(x, y, c as c_int, style, color);
+        UI_DrawChar(ui, x, y, c as c_int, style, color);
         txt = txt.add(1);
         x += SMALLCHAR_WIDTH;
     }
@@ -139,13 +139,13 @@ unsafe extern "C" fn PlayerSettings_DrawName(self_: *mut c_void) {
         style &= !UI_PULSE;
         style |= UI_BLINK;
 
-        UI_DrawChar(basex + f.field.cursor * SMALLCHAR_WIDTH, y, c as c_int, style, color_white.as_mut_ptr());
+        UI_DrawChar(ui, basex + f.field.cursor * SMALLCHAR_WIDTH, y, c as c_int, style, color_white.as_mut_ptr());
     }
 
     // draw at bottom also using proportional font
     Q_strncpyz(name.as_mut_ptr(), f.field.buffer.as_ptr(), name.len() as c_int);
     Q_CleanStr(name.as_mut_ptr());
-    UI_DrawProportionalString(320, 440, name.as_ptr(), UI_CENTER | UI_BIGFONT, text_color_normal.as_mut_ptr());
+    UI_DrawProportionalString(ui, 320, 440, name.as_ptr(), UI_CENTER | UI_BIGFONT, text_color_normal.as_mut_ptr());
 }
 
 /*
@@ -153,7 +153,7 @@ unsafe extern "C" fn PlayerSettings_DrawName(self_: *mut c_void) {
 PlayerSettings_DrawHandicap
 =================
 */
-unsafe extern "C" fn PlayerSettings_DrawHandicap(self_: *mut c_void) {
+unsafe fn PlayerSettings_DrawHandicap(ui: &mut Ui, self_: *mut c_void) {
     let item = &mut *(self_ as *mut menulist_s);
     let focus = (*item.generic.parent).cursor == item.generic.menuPosition;
 
@@ -164,8 +164,8 @@ unsafe extern "C" fn PlayerSettings_DrawHandicap(self_: *mut c_void) {
         color = text_color_highlight.as_mut_ptr();
     }
 
-    UI_DrawProportionalString(item.generic.x, item.generic.y, c!("Handicap"), style, color);
-    UI_DrawProportionalString(
+    UI_DrawProportionalString(ui, item.generic.x, item.generic.y, c!("Handicap"), style, color);
+    UI_DrawProportionalString(ui, 
         item.generic.x + 64,
         item.generic.y + PROP_HEIGHT,
         *handicap_items.as_ptr().offset(item.curvalue as isize),
@@ -179,7 +179,7 @@ unsafe extern "C" fn PlayerSettings_DrawHandicap(self_: *mut c_void) {
 PlayerSettings_DrawEffects
 =================
 */
-unsafe extern "C" fn PlayerSettings_DrawEffects(self_: *mut c_void) {
+unsafe fn PlayerSettings_DrawEffects(ui: &mut Ui, self_: *mut c_void) {
     let item = &mut *(self_ as *mut menulist_s);
     let focus = (*item.generic.parent).cursor == item.generic.menuPosition;
 
@@ -190,16 +190,16 @@ unsafe extern "C" fn PlayerSettings_DrawEffects(self_: *mut c_void) {
         color = text_color_highlight.as_mut_ptr();
     }
 
-    UI_DrawProportionalString(item.generic.x, item.generic.y, c!("Effects"), style, color);
+    UI_DrawProportionalString(ui, item.generic.x, item.generic.y, c!("Effects"), style, color);
 
-    UI_DrawHandlePic(
+    UI_DrawHandlePic(ui, 
         (item.generic.x + 64) as f32,
         (item.generic.y + PROP_HEIGHT + 8) as f32,
         128.0,
         8.0,
         s_playersettings.fxBasePic,
     );
-    UI_DrawHandlePic(
+    UI_DrawHandlePic(ui, 
         item.generic.x.wrapping_add(64).wrapping_add(item.curvalue.wrapping_mul(16)).wrapping_add(8) as f32,
         (item.generic.y + PROP_HEIGHT + 6) as f32,
         16.0,
@@ -213,7 +213,7 @@ unsafe extern "C" fn PlayerSettings_DrawEffects(self_: *mut c_void) {
 PlayerSettings_DrawPlayer
 =================
 */
-unsafe extern "C" fn PlayerSettings_DrawPlayer(self_: *mut c_void) {
+unsafe fn PlayerSettings_DrawPlayer(ui: &mut Ui, self_: *mut c_void) {
     let mut viewangles: vec3_t = [0.0; 3];
     let mut buf = [0 as c_char; MAX_QPATH as usize];
     let s = &mut *addr_of_mut!(s_playersettings);
@@ -226,7 +226,7 @@ unsafe extern "C" fn PlayerSettings_DrawPlayer(self_: *mut c_void) {
         viewangles[YAW] = (180 - 30) as f32;
         viewangles[PITCH] = 0.0;
         viewangles[ROLL] = 0.0;
-        UI_PlayerInfo_SetInfo(
+        UI_PlayerInfo_SetInfo(ui, 
             &mut s.playerinfo,
             LEGS_IDLE as c_int,
             TORSO_STAND as c_int,
@@ -238,13 +238,13 @@ unsafe extern "C" fn PlayerSettings_DrawPlayer(self_: *mut c_void) {
     }
 
     let b = &mut *(self_ as *mut menubitmap_s);
-    UI_DrawPlayer(
+    UI_DrawPlayer(ui, 
         b.generic.x as f32,
         b.generic.y as f32,
         b.width as f32,
         b.height as f32,
         &mut s.playerinfo,
-        uis.realtime / 2,
+        ui.uis.realtime / 2,
     );
 }
 
@@ -271,11 +271,11 @@ unsafe fn PlayerSettings_SaveChanges() {
 PlayerSettings_MenuKey
 =================
 */
-unsafe extern "C" fn PlayerSettings_MenuKey(key: c_int) -> sfxHandle_t {
+unsafe fn PlayerSettings_MenuKey(ui: &mut Ui, key: c_int) -> sfxHandle_t {
     if key == K_MOUSE2 as c_int || key == K_ESCAPE as c_int {
         PlayerSettings_SaveChanges();
     }
-    Menu_DefaultKey(addr_of_mut!(s_playersettings.menu), key)
+    Menu_DefaultKey(ui, addr_of_mut!(s_playersettings.menu), key)
 }
 
 /*
@@ -283,7 +283,7 @@ unsafe extern "C" fn PlayerSettings_MenuKey(key: c_int) -> sfxHandle_t {
 PlayerSettings_SetMenuItems
 =================
 */
-unsafe fn PlayerSettings_SetMenuItems() {
+unsafe fn PlayerSettings_SetMenuItems(ui: &mut Ui) {
     let mut viewangles: vec3_t = [0.0; 3];
     let s = &mut *addr_of_mut!(s_playersettings);
 
@@ -309,7 +309,7 @@ unsafe fn PlayerSettings_SetMenuItems() {
     viewangles[ROLL] = 0.0;
 
     UI_PlayerInfo_SetModel(&mut s.playerinfo, UI_Cvar_VariableString(c!("model")));
-    UI_PlayerInfo_SetInfo(
+    UI_PlayerInfo_SetInfo(ui, 
         &mut s.playerinfo,
         LEGS_IDLE as c_int,
         TORSO_STAND as c_int,
@@ -329,7 +329,7 @@ unsafe fn PlayerSettings_SetMenuItems() {
 PlayerSettings_MenuEvent
 =================
 */
-unsafe extern "C" fn PlayerSettings_MenuEvent(ptr: *mut c_void, event: c_int) {
+unsafe fn PlayerSettings_MenuEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
     if event != QM_ACTIVATED {
         return;
     }
@@ -341,12 +341,12 @@ unsafe extern "C" fn PlayerSettings_MenuEvent(ptr: *mut c_void, event: c_int) {
 
         ID_MODEL => {
             PlayerSettings_SaveChanges();
-            UI_PlayerModelMenu();
+            UI_PlayerModelMenu(ui);
         }
 
         ID_BACK => {
             PlayerSettings_SaveChanges();
-            UI_PopMenu();
+            UI_PopMenu(ui);
         }
         _ => {}
     }
@@ -357,7 +357,7 @@ unsafe extern "C" fn PlayerSettings_MenuEvent(ptr: *mut c_void, event: c_int) {
 PlayerSettings_MenuInit
 =================
 */
-unsafe fn PlayerSettings_MenuInit() {
+unsafe fn PlayerSettings_MenuInit(ui: &mut Ui) {
     s_playersettings = std::mem::zeroed();
     let s = &mut *addr_of_mut!(s_playersettings);
 
@@ -480,7 +480,7 @@ unsafe fn PlayerSettings_MenuInit() {
 
     Menu_AddItem(&mut s.menu, addr_of_mut!(s.item_null) as *mut c_void);
 
-    PlayerSettings_SetMenuItems();
+    PlayerSettings_SetMenuItems(ui);
 }
 
 /*
@@ -488,7 +488,7 @@ unsafe fn PlayerSettings_MenuInit() {
 PlayerSettings_Cache
 =================
 */
-pub unsafe extern "C" fn PlayerSettings_Cache() {
+pub unsafe fn PlayerSettings_Cache() {
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMEL));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMER));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_MODEL0));
@@ -511,7 +511,7 @@ pub unsafe extern "C" fn PlayerSettings_Cache() {
 UI_PlayerSettingsMenu
 =================
 */
-pub unsafe extern "C" fn UI_PlayerSettingsMenu() {
-    PlayerSettings_MenuInit();
-    UI_PushMenu(addr_of_mut!(s_playersettings.menu));
+pub unsafe fn UI_PlayerSettingsMenu(ui: &mut Ui) {
+    PlayerSettings_MenuInit(ui);
+    UI_PushMenu(ui, addr_of_mut!(s_playersettings.menu));
 }

@@ -5,8 +5,46 @@
 
 use super::*;
 
-pub static mut uis: uiStatic_t = unsafe { std::mem::zeroed() };
-pub static mut m_entersound: qboolean = 0; // after a frame, so caching won't disrupt the sound
+/// The module's state: ui_atoms.c's `uis` and every other C global that
+/// outlives a menu (the menus' own are in their states, on the stack).
+pub struct Ui {
+    pub uis: uiStatic_t,
+    /// after a frame, so caching won't disrupt the sound
+    pub entersound: qboolean,
+    /// ui_qmenu.c's sounds and shaders
+    pub qm: QMenu,
+    /// ui_main.c's cvars
+    pub cv: UiCvars,
+    /// ui_gameinfo.c's arena and bot infos
+    pub gi: GameInfo,
+    /// ui_connect.c's
+    pub connect: ConnectState,
+    /// ui_players.c's
+    pub players: PlayersAnim,
+    /// ui_splevel.c's tiers and selection
+    pub sp: SpLevel,
+    /// ui_servers2.c's server lists and filters
+    pub servers: Servers,
+}
+
+impl Ui {
+    pub const fn new() -> Ui {
+        Ui {
+            uis: unsafe { std::mem::zeroed() },
+            entersound: qfalse,
+            qm: QMenu::new(),
+            cv: UiCvars::new(),
+            gi: GameInfo::new(),
+            connect: ConnectState::new(),
+            players: PlayersAnim::new(),
+            sp: SpLevel::new(),
+            servers: Servers::new(),
+        }
+    }
+}
+
+/// The module's state; vmMain is its one entry point.
+pub static UI: Global<Ui> = Global::new(Ui::new());
 
 // these are here so the functions in q_shared.c can link
 // (#ifndef UI_HARD_LINKED): q_shared.h's Com_Error and Com_Printf, which
@@ -39,7 +77,7 @@ pub unsafe fn Com_Printf_fmt(f: Fmt) {
 UI_ClampCvar
 =================
 */
-pub unsafe extern "C" fn UI_ClampCvar(min: f32, max: f32, value: f32) -> f32 {
+pub unsafe fn UI_ClampCvar(min: f32, max: f32, value: f32) -> f32 {
     if value < min {
         return min;
     }
@@ -54,36 +92,36 @@ pub unsafe extern "C" fn UI_ClampCvar(min: f32, max: f32, value: f32) -> f32 {
 UI_PushMenu
 =================
 */
-pub unsafe extern "C" fn UI_PushMenu(menu: *mut menuframework_s) {
+pub unsafe fn UI_PushMenu(ui: &mut Ui, menu: *mut menuframework_s) {
     let mut i: c_int;
     let mut item: *mut menucommon_s;
 
     // avoid stacking menus invoked by hotkeys
     i = 0;
-    while i < uis.menusp {
-        if uis.stack[i as usize] == menu {
-            uis.menusp = i;
+    while i < ui.uis.menusp {
+        if ui.uis.stack[i as usize] == menu {
+            ui.uis.menusp = i;
             break;
         }
         i += 1;
     }
 
-    if i == uis.menusp {
-        if uis.menusp >= MAX_MENUDEPTH {
+    if i == ui.uis.menusp {
+        if ui.uis.menusp >= MAX_MENUDEPTH {
             trap_Error(c"UI_PushMenu: menu stack overflow");
         }
 
-        uis.stack[uis.menusp as usize] = menu;
-        uis.menusp += 1;
+        ui.uis.stack[ui.uis.menusp as usize] = menu;
+        ui.uis.menusp += 1;
     }
 
-    uis.activemenu = menu;
+    ui.uis.activemenu = menu;
 
     // default cursor position
     (*menu).cursor = 0;
     (*menu).cursor_prev = 0;
 
-    m_entersound = qtrue;
+    ui.entersound = qtrue;
 
     trap_Key_SetCatcher(KEYCATCH_UI);
 
@@ -93,13 +131,13 @@ pub unsafe extern "C" fn UI_PushMenu(menu: *mut menuframework_s) {
         item = (*menu).items[i as usize] as *mut menucommon_s;
         if (*item).flags & (QMF_GRAYED | QMF_MOUSEONLY | QMF_INACTIVE) == 0 {
             (*menu).cursor_prev = -1;
-            Menu_SetCursor(menu, i);
+            Menu_SetCursor(ui, menu, i);
             break;
         }
         i += 1;
     }
 
-    uis.firstdraw = qtrue;
+    ui.uis.firstdraw = qtrue;
 }
 
 /*
@@ -107,26 +145,26 @@ pub unsafe extern "C" fn UI_PushMenu(menu: *mut menuframework_s) {
 UI_PopMenu
 =================
 */
-pub unsafe extern "C" fn UI_PopMenu() {
-    trap_S_StartLocalSound(menu_out_sound, CHAN_LOCAL_SOUND as c_int);
+pub unsafe fn UI_PopMenu(ui: &mut Ui) {
+    trap_S_StartLocalSound(ui.qm.menu_out_sound, CHAN_LOCAL_SOUND as c_int);
 
-    uis.menusp -= 1;
+    ui.uis.menusp -= 1;
 
-    if uis.menusp < 0 {
+    if ui.uis.menusp < 0 {
         trap_Error(c"UI_PopMenu: menu stack underflow");
     }
 
-    if uis.menusp != 0 {
-        uis.activemenu = uis.stack[(uis.menusp - 1) as usize];
-        uis.firstdraw = qtrue;
+    if ui.uis.menusp != 0 {
+        ui.uis.activemenu = ui.uis.stack[(ui.uis.menusp - 1) as usize];
+        ui.uis.firstdraw = qtrue;
     } else {
-        UI_ForceMenuOff();
+        UI_ForceMenuOff(ui);
     }
 }
 
-pub unsafe extern "C" fn UI_ForceMenuOff() {
-    uis.menusp = 0;
-    uis.activemenu = null_mut();
+pub unsafe fn UI_ForceMenuOff(ui: &mut Ui) {
+    ui.uis.menusp = 0;
+    ui.uis.activemenu = null_mut();
 
     trap_Key_SetCatcher(trap_Key_GetCatcher() & !KEYCATCH_UI);
     trap_Key_ClearStates();
@@ -138,7 +176,7 @@ pub unsafe extern "C" fn UI_ForceMenuOff() {
 UI_LerpColor
 =================
 */
-pub unsafe extern "C" fn UI_LerpColor(a: *mut vec_t, b: *mut vec_t, c: *mut vec_t, t: f32) {
+pub unsafe fn UI_LerpColor(a: *mut vec_t, b: *mut vec_t, c: *mut vec_t, t: f32) {
     // lerp and clamp each component
     for i in 0..4 {
         *c.add(i) = *a.add(i) + t * (*b.add(i) - *a.add(i));
@@ -310,7 +348,7 @@ const PROPB_HEIGHT: c_int = 36;
 UI_DrawBannerString
 =================
 */
-unsafe fn UI_DrawBannerString2(x: c_int, y: c_int, str_: *const c_char, color: *mut vec_t) {
+unsafe fn UI_DrawBannerString2(ui: &mut Ui, x: c_int, y: c_int, str_: *const c_char, color: *mut vec_t) {
     let mut s: *const c_char;
     let mut ch: c_uchar; // bk001204 - unsigned
     let mut ax: f32;
@@ -325,24 +363,24 @@ unsafe fn UI_DrawBannerString2(x: c_int, y: c_int, str_: *const c_char, color: *
     // draw the colored text
     trap_R_SetColor(v4(color));
 
-    ax = x as f32 * uis.scale + uis.bias;
-    ay = y as f32 * uis.scale;
+    ax = x as f32 * ui.uis.scale + ui.uis.bias;
+    ay = y as f32 * ui.uis.scale;
 
     s = str_;
     while *s != 0 {
         ch = (*s as c_int & 127) as c_uchar;
         if ch == b' ' {
-            ax += (PROPB_SPACE_WIDTH as f32 + PROPB_GAP_WIDTH as f32) * uis.scale;
+            ax += (PROPB_SPACE_WIDTH as f32 + PROPB_GAP_WIDTH as f32) * ui.uis.scale;
         } else if ch >= b'A' && ch <= b'Z' {
             ch -= b'A';
             fcol = propMapB[ch as usize][0] as f32 / 256.0f32;
             frow = propMapB[ch as usize][1] as f32 / 256.0f32;
             fwidth = propMapB[ch as usize][2] as f32 / 256.0f32;
             fheight = PROPB_HEIGHT as f32 / 256.0f32;
-            aw = propMapB[ch as usize][2] as f32 * uis.scale;
-            ah = PROPB_HEIGHT as f32 * uis.scale;
-            trap_R_DrawStretchPic(ax, ay, aw, ah, fcol, frow, fcol + fwidth, frow + fheight, uis.charsetPropB);
-            ax += aw + PROPB_GAP_WIDTH as f32 * uis.scale;
+            aw = propMapB[ch as usize][2] as f32 * ui.uis.scale;
+            ah = PROPB_HEIGHT as f32 * ui.uis.scale;
+            trap_R_DrawStretchPic(ax, ay, aw, ah, fcol, frow, fcol + fwidth, frow + fheight, ui.uis.charsetPropB);
+            ax += aw + PROPB_GAP_WIDTH as f32 * ui.uis.scale;
         }
         s = s.add(1);
     }
@@ -350,7 +388,7 @@ unsafe fn UI_DrawBannerString2(x: c_int, y: c_int, str_: *const c_char, color: *
     trap_R_SetColor(None);
 }
 
-pub unsafe extern "C" fn UI_DrawBannerString(mut x: c_int, y: c_int, str_: *const c_char, style: c_int, color: *mut vec_t) {
+pub unsafe fn UI_DrawBannerString(ui: &mut Ui, mut x: c_int, y: c_int, str_: *const c_char, style: c_int, color: *mut vec_t) {
     let mut s: *const c_char;
     let mut ch: c_int;
     let mut width: c_int;
@@ -383,13 +421,13 @@ pub unsafe extern "C" fn UI_DrawBannerString(mut x: c_int, y: c_int, str_: *cons
         drawcolor[1] = 0.0;
         drawcolor[2] = 0.0;
         drawcolor[3] = *color.add(3);
-        UI_DrawBannerString2(x + 2, y + 2, str_, drawcolor.as_mut_ptr());
+        UI_DrawBannerString2(ui, x + 2, y + 2, str_, drawcolor.as_mut_ptr());
     }
 
-    UI_DrawBannerString2(x, y, str_, color);
+    UI_DrawBannerString2(ui, x, y, str_, color);
 }
 
-pub unsafe extern "C" fn UI_ProportionalStringWidth(str_: *const c_char) -> c_int {
+pub unsafe fn UI_ProportionalStringWidth(str_: *const c_char) -> c_int {
     let mut s: *const c_char;
     let mut ch: c_int;
     let mut charWidth: c_int;
@@ -411,7 +449,7 @@ pub unsafe extern "C" fn UI_ProportionalStringWidth(str_: *const c_char) -> c_in
     width
 }
 
-unsafe fn UI_DrawProportionalString2(
+unsafe fn UI_DrawProportionalString2(ui: &mut Ui, 
     x: c_int,
     y: c_int,
     str_: *const c_char,
@@ -433,25 +471,25 @@ unsafe fn UI_DrawProportionalString2(
     // draw the colored text
     trap_R_SetColor(v4(color));
 
-    ax = x as f32 * uis.scale + uis.bias;
-    ay = y as f32 * uis.scale;
+    ax = x as f32 * ui.uis.scale + ui.uis.bias;
+    ay = y as f32 * ui.uis.scale;
 
     s = str_;
     while *s != 0 {
         ch = (*s as c_int & 127) as c_uchar;
         if ch == b' ' {
-            aw = PROP_SPACE_WIDTH as f32 * uis.scale * sizeScale;
+            aw = PROP_SPACE_WIDTH as f32 * ui.uis.scale * sizeScale;
         } else if propMap[ch as usize][2] != -1 {
             fcol = propMap[ch as usize][0] as f32 / 256.0f32;
             frow = propMap[ch as usize][1] as f32 / 256.0f32;
             fwidth = propMap[ch as usize][2] as f32 / 256.0f32;
             fheight = PROP_HEIGHT as f32 / 256.0f32;
-            aw = propMap[ch as usize][2] as f32 * uis.scale * sizeScale;
-            ah = PROP_HEIGHT as f32 * uis.scale * sizeScale;
+            aw = propMap[ch as usize][2] as f32 * ui.uis.scale * sizeScale;
+            ah = PROP_HEIGHT as f32 * ui.uis.scale * sizeScale;
             trap_R_DrawStretchPic(ax, ay, aw, ah, fcol, frow, fcol + fwidth, frow + fheight, charset);
         }
 
-        ax += aw + PROP_GAP_WIDTH as f32 * uis.scale * sizeScale;
+        ax += aw + PROP_GAP_WIDTH as f32 * ui.uis.scale * sizeScale;
         s = s.add(1);
     }
 
@@ -463,7 +501,7 @@ unsafe fn UI_DrawProportionalString2(
 UI_ProportionalSizeScale
 =================
 */
-pub unsafe extern "C" fn UI_ProportionalSizeScale(style: c_int) -> f32 {
+pub unsafe fn UI_ProportionalSizeScale(style: c_int) -> f32 {
     if style & UI_SMALLFONT != 0 {
         return PROP_SMALL_SIZE_SCALE as f32;
     }
@@ -476,7 +514,7 @@ pub unsafe extern "C" fn UI_ProportionalSizeScale(style: c_int) -> f32 {
 UI_DrawProportionalString
 =================
 */
-pub unsafe extern "C" fn UI_DrawProportionalString(mut x: c_int, y: c_int, str_: *const c_char, style: c_int, color: *mut vec_t) {
+pub unsafe fn UI_DrawProportionalString(ui: &mut Ui, mut x: c_int, y: c_int, str_: *const c_char, style: c_int, color: *mut vec_t) {
     let mut drawcolor: vec4_t = [0.0; 4];
     let width: c_int;
     let sizeScale: f32;
@@ -502,7 +540,7 @@ pub unsafe extern "C" fn UI_DrawProportionalString(mut x: c_int, y: c_int, str_:
         drawcolor[1] = 0.0;
         drawcolor[2] = 0.0;
         drawcolor[3] = *color.add(3);
-        UI_DrawProportionalString2(x + 2, y + 2, str_, drawcolor.as_mut_ptr(), sizeScale, uis.charsetProp);
+        UI_DrawProportionalString2(ui, x + 2, y + 2, str_, drawcolor.as_mut_ptr(), sizeScale, ui.uis.charsetProp);
     }
 
     if style & UI_INVERSE != 0 {
@@ -510,7 +548,7 @@ pub unsafe extern "C" fn UI_DrawProportionalString(mut x: c_int, y: c_int, str_:
         drawcolor[1] = (*color.add(1) as f64 * 0.7) as f32;
         drawcolor[2] = (*color.add(2) as f64 * 0.7) as f32;
         drawcolor[3] = *color.add(3);
-        UI_DrawProportionalString2(x, y, str_, drawcolor.as_mut_ptr(), sizeScale, uis.charsetProp);
+        UI_DrawProportionalString2(ui, x, y, str_, drawcolor.as_mut_ptr(), sizeScale, ui.uis.charsetProp);
         return;
     }
 
@@ -519,17 +557,17 @@ pub unsafe extern "C" fn UI_DrawProportionalString(mut x: c_int, y: c_int, str_:
         drawcolor[1] = (*color.add(1) as f64 * 0.7) as f32;
         drawcolor[2] = (*color.add(2) as f64 * 0.7) as f32;
         drawcolor[3] = *color.add(3);
-        UI_DrawProportionalString2(x, y, str_, color, sizeScale, uis.charsetProp);
+        UI_DrawProportionalString2(ui, x, y, str_, color, sizeScale, ui.uis.charsetProp);
 
         drawcolor[0] = *color.add(0);
         drawcolor[1] = *color.add(1);
         drawcolor[2] = *color.add(2);
-        drawcolor[3] = (0.5 + 0.5 * ((uis.realtime / PULSE_DIVISOR) as f64).sin()) as f32;
-        UI_DrawProportionalString2(x, y, str_, drawcolor.as_mut_ptr(), sizeScale, uis.charsetPropGlow);
+        drawcolor[3] = (0.5 + 0.5 * ((ui.uis.realtime / PULSE_DIVISOR) as f64).sin()) as f32;
+        UI_DrawProportionalString2(ui, x, y, str_, drawcolor.as_mut_ptr(), sizeScale, ui.uis.charsetPropGlow);
         return;
     }
 
-    UI_DrawProportionalString2(x, y, str_, color, sizeScale, uis.charsetProp);
+    UI_DrawProportionalString2(ui, x, y, str_, color, sizeScale, ui.uis.charsetProp);
 }
 
 /*
@@ -537,7 +575,7 @@ pub unsafe extern "C" fn UI_DrawProportionalString(mut x: c_int, y: c_int, str_:
 UI_DrawProportionalString_Wrapped
 =================
 */
-pub unsafe extern "C" fn UI_DrawProportionalString_AutoWrapped(
+pub unsafe fn UI_DrawProportionalString_AutoWrapped(ui: &mut Ui, 
     x: c_int,
     mut y: c_int,
     xmax: c_int,
@@ -582,7 +620,7 @@ pub unsafe extern "C" fn UI_DrawProportionalString_AutoWrapped(
                 s2 = s3;
             }
             *s2 = 0;
-            UI_DrawProportionalString(x, y, s1, style, color);
+            UI_DrawProportionalString(ui, x, y, s1, style, color);
             y += ystep;
             if c_bcp == 0 {
                 // that was the last word
@@ -592,7 +630,7 @@ pub unsafe extern "C" fn UI_DrawProportionalString_AutoWrapped(
                 s2 = s2.add(1);
                 if *s2 != 0 {
                     // if we are printing an overflowing line we have s2 == s3
-                    UI_DrawProportionalString(x, y, s2, style, color);
+                    UI_DrawProportionalString(ui, x, y, s2, style, color);
                 }
                 break;
             }
@@ -603,7 +641,7 @@ pub unsafe extern "C" fn UI_DrawProportionalString_AutoWrapped(
             s2 = s3;
             if c_bcp == 0 {
                 // we reached the end
-                UI_DrawProportionalString(x, y, s1, style, color);
+                UI_DrawProportionalString(ui, x, y, s1, style, color);
                 break;
             }
         }
@@ -615,7 +653,7 @@ pub unsafe extern "C" fn UI_DrawProportionalString_AutoWrapped(
 UI_DrawString2
 =================
 */
-unsafe fn UI_DrawString2(x: c_int, y: c_int, str_: *const c_char, color: *mut vec_t, charw: c_int, charh: c_int) {
+unsafe fn UI_DrawString2(ui: &mut Ui, x: c_int, y: c_int, str_: *const c_char, color: *mut vec_t, charw: c_int, charh: c_int) {
     let mut s: *const c_char;
     let mut ch: c_char;
     let forceColor: c_int = qfalse as c_int; //APSFIXME;
@@ -635,10 +673,10 @@ unsafe fn UI_DrawString2(x: c_int, y: c_int, str_: *const c_char, color: *mut ve
     // draw the colored text
     trap_R_SetColor(v4(color));
 
-    ax = x as f32 * uis.scale + uis.bias;
-    ay = y as f32 * uis.scale;
-    aw = charw as f32 * uis.scale;
-    ah = charh as f32 * uis.scale;
+    ax = x as f32 * ui.uis.scale + ui.uis.bias;
+    ay = y as f32 * ui.uis.scale;
+    aw = charw as f32 * ui.uis.scale;
+    ah = charh as f32 * ui.uis.scale;
 
     s = str_;
     while *s != 0 {
@@ -665,7 +703,7 @@ unsafe fn UI_DrawString2(x: c_int, y: c_int, str_: *const c_char, color: *mut ve
                 frow,
                 (fcol as f64 + 0.0625) as f32,
                 (frow as f64 + 0.0625) as f32,
-                uis.charset,
+                ui.uis.charset,
             );
         }
 
@@ -681,7 +719,7 @@ unsafe fn UI_DrawString2(x: c_int, y: c_int, str_: *const c_char, color: *mut ve
 UI_DrawString
 =================
 */
-pub unsafe extern "C" fn UI_DrawString(mut x: c_int, y: c_int, str_: *const c_char, style: c_int, color: *mut vec_t) {
+pub unsafe fn UI_DrawString(ui: &mut Ui, mut x: c_int, y: c_int, str_: *const c_char, style: c_int, color: *mut vec_t) {
     let len: c_int;
     let charw: c_int;
     let charh: c_int;
@@ -694,7 +732,7 @@ pub unsafe extern "C" fn UI_DrawString(mut x: c_int, y: c_int, str_: *const c_ch
         return;
     }
 
-    if (style & UI_BLINK) != 0 && ((uis.realtime / BLINK_DIVISOR) & 1) != 0 {
+    if (style & UI_BLINK) != 0 && ((ui.uis.realtime / BLINK_DIVISOR) & 1) != 0 {
         return;
     }
 
@@ -718,7 +756,7 @@ pub unsafe extern "C" fn UI_DrawString(mut x: c_int, y: c_int, str_: *const c_ch
             color,
             lowlight.as_mut_ptr(),
             newcolor.as_mut_ptr(),
-            (0.5 + 0.5 * ((uis.realtime / PULSE_DIVISOR) as f64).sin()) as f32,
+            (0.5 + 0.5 * ((ui.uis.realtime / PULSE_DIVISOR) as f64).sin()) as f32,
         );
         drawcolor = newcolor.as_mut_ptr();
     } else {
@@ -748,10 +786,10 @@ pub unsafe extern "C" fn UI_DrawString(mut x: c_int, y: c_int, str_: *const c_ch
         dropcolor[1] = 0.0;
         dropcolor[2] = 0.0;
         dropcolor[3] = *drawcolor.add(3);
-        UI_DrawString2(x + 2, y + 2, str_, dropcolor.as_mut_ptr(), charw, charh);
+        UI_DrawString2(ui, x + 2, y + 2, str_, dropcolor.as_mut_ptr(), charw, charh);
     }
 
-    UI_DrawString2(x, y, str_, drawcolor, charw, charh);
+    UI_DrawString2(ui, x, y, str_, drawcolor, charw, charh);
 }
 
 /*
@@ -759,52 +797,52 @@ pub unsafe extern "C" fn UI_DrawString(mut x: c_int, y: c_int, str_: *const c_ch
 UI_DrawChar
 =================
 */
-pub unsafe extern "C" fn UI_DrawChar(x: c_int, y: c_int, ch: c_int, style: c_int, color: *mut vec_t) {
+pub unsafe fn UI_DrawChar(ui: &mut Ui, x: c_int, y: c_int, ch: c_int, style: c_int, color: *mut vec_t) {
     let mut buff = [0 as c_char; 2];
 
     buff[0] = ch as c_char;
     buff[1] = 0;
 
-    UI_DrawString(x, y, buff.as_ptr(), style, color);
+    UI_DrawString(ui, x, y, buff.as_ptr(), style, color);
 }
 
-pub unsafe extern "C" fn UI_IsFullscreen() -> qboolean {
-    if !uis.activemenu.is_null() && (trap_Key_GetCatcher() & KEYCATCH_UI) != 0 {
-        return (*uis.activemenu).fullscreen;
+pub unsafe fn UI_IsFullscreen(ui: &mut Ui) -> qboolean {
+    if !ui.uis.activemenu.is_null() && (trap_Key_GetCatcher() & KEYCATCH_UI) != 0 {
+        return (*ui.uis.activemenu).fullscreen;
     }
 
     qfalse
 }
 
-unsafe extern "C" fn NeedCDAction(result: qboolean) {
+unsafe fn NeedCDAction(_ui: &mut Ui, result: qboolean) {
     if result == 0 {
         trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"quit\n");
     }
 }
 
-unsafe extern "C" fn NeedCDKeyAction(result: qboolean) {
+unsafe fn NeedCDKeyAction(_ui: &mut Ui, result: qboolean) {
     if result == 0 {
         trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"quit\n");
     }
 }
 
-pub unsafe extern "C" fn UI_SetActiveMenu(menu: uiMenuCommand_t) {
+pub unsafe fn UI_SetActiveMenu(ui: &mut Ui, menu: uiMenuCommand_t) {
     // this should be the ONLY way the menu system is brought up
     // enusure minumum menu data is cached
-    Menu_Cache();
+    Menu_Cache(ui);
 
     match menu {
         UIMENU_NONE => {
-            UI_ForceMenuOff();
+            UI_ForceMenuOff(ui);
         }
         UIMENU_MAIN => {
-            UI_MainMenu();
+            UI_MainMenu(ui);
         }
         UIMENU_NEED_CD => {
-            UI_ConfirmMenu(c!("Insert the CD"), None, Some(NeedCDAction));
+            UI_ConfirmMenu(ui, c!("Insert the CD"), None, Some(NeedCDAction));
         }
         UIMENU_BAD_CD_KEY => {
-            UI_ConfirmMenu(c!("Bad CD Key"), None, Some(NeedCDKeyAction));
+            UI_ConfirmMenu(ui, c!("Bad CD Key"), None, Some(NeedCDKeyAction));
         }
         UIMENU_INGAME => {
             /*
@@ -813,7 +851,7 @@ pub unsafe extern "C" fn UI_SetActiveMenu(menu: uiMenuCommand_t) {
             return;
             */
             trap_Cvar_Set(c"cl_paused", c"1");
-            UI_InGameMenu();
+            UI_InGameMenu(ui);
         }
 
         // bk001204
@@ -828,10 +866,10 @@ pub unsafe extern "C" fn UI_SetActiveMenu(menu: uiMenuCommand_t) {
 UI_KeyEvent
 =================
 */
-pub unsafe extern "C" fn UI_KeyEvent(key: c_int, down: c_int) {
+pub unsafe fn UI_KeyEvent(ui: &mut Ui, key: c_int, down: c_int) {
     let s: sfxHandle_t;
 
-    if uis.activemenu.is_null() {
+    if ui.uis.activemenu.is_null() {
         return;
     }
 
@@ -839,13 +877,13 @@ pub unsafe extern "C" fn UI_KeyEvent(key: c_int, down: c_int) {
         return;
     }
 
-    if let Some(k) = (*uis.activemenu).key {
-        s = k(key);
+    if let Some(k) = (*ui.uis.activemenu).key {
+        s = k(ui, key);
     } else {
-        s = Menu_DefaultKey(uis.activemenu, key);
+        s = Menu_DefaultKey(ui, ui.uis.activemenu, key);
     }
 
-    if (s > 0) && (s != menu_null_sound) {
+    if (s > 0) && (s != ui.qm.menu_null_sound) {
         trap_S_StartLocalSound(s, CHAN_LOCAL_SOUND as c_int);
     }
 }
@@ -855,68 +893,68 @@ pub unsafe extern "C" fn UI_KeyEvent(key: c_int, down: c_int) {
 UI_MouseEvent
 =================
 */
-pub unsafe extern "C" fn UI_MouseEvent(dx: c_int, dy: c_int) {
+pub unsafe fn UI_MouseEvent(ui: &mut Ui, dx: c_int, dy: c_int) {
     let mut m: *mut menucommon_s;
 
-    if uis.activemenu.is_null() {
+    if ui.uis.activemenu.is_null() {
         return;
     }
 
     // update mouse screen position
-    uis.cursorx += dx;
-    if uis.cursorx < 0 {
-        uis.cursorx = 0;
-    } else if uis.cursorx > SCREEN_WIDTH {
-        uis.cursorx = SCREEN_WIDTH;
+    ui.uis.cursorx += dx;
+    if ui.uis.cursorx < 0 {
+        ui.uis.cursorx = 0;
+    } else if ui.uis.cursorx > SCREEN_WIDTH {
+        ui.uis.cursorx = SCREEN_WIDTH;
     }
 
-    uis.cursory += dy;
-    if uis.cursory < 0 {
-        uis.cursory = 0;
-    } else if uis.cursory > SCREEN_HEIGHT {
-        uis.cursory = SCREEN_HEIGHT;
+    ui.uis.cursory += dy;
+    if ui.uis.cursory < 0 {
+        ui.uis.cursory = 0;
+    } else if ui.uis.cursory > SCREEN_HEIGHT {
+        ui.uis.cursory = SCREEN_HEIGHT;
     }
 
-    let menu = uis.activemenu;
+    let menu = ui.uis.activemenu;
     let item = |n: c_int| (*menu).items[n as usize] as *mut menucommon_s;
 
     // region test the active menu items
     let mut i: c_int = 0;
-    while i < (*uis.activemenu).nitems {
-        m = (*uis.activemenu).items[i as usize] as *mut menucommon_s;
+    while i < (*ui.uis.activemenu).nitems {
+        m = (*ui.uis.activemenu).items[i as usize] as *mut menucommon_s;
 
         if (*m).flags & (QMF_GRAYED | QMF_INACTIVE) != 0 {
             i += 1;
             continue;
         }
 
-        if (uis.cursorx < (*m).left) || (uis.cursorx > (*m).right) || (uis.cursory < (*m).top) || (uis.cursory > (*m).bottom) {
+        if (ui.uis.cursorx < (*m).left) || (ui.uis.cursorx > (*m).right) || (ui.uis.cursory < (*m).top) || (ui.uis.cursory > (*m).bottom) {
             // cursor out of item bounds
             i += 1;
             continue;
         }
 
         // set focus to item at cursor
-        if (*uis.activemenu).cursor != i {
-            Menu_SetCursor(uis.activemenu, i);
-            (*item((*uis.activemenu).cursor_prev)).flags &= !QMF_HASMOUSEFOCUS;
+        if (*ui.uis.activemenu).cursor != i {
+            Menu_SetCursor(ui, ui.uis.activemenu, i);
+            (*item((*ui.uis.activemenu).cursor_prev)).flags &= !QMF_HASMOUSEFOCUS;
 
-            if (*item((*uis.activemenu).cursor)).flags & QMF_SILENT == 0 {
-                trap_S_StartLocalSound(menu_move_sound, CHAN_LOCAL_SOUND as c_int);
+            if (*item((*ui.uis.activemenu).cursor)).flags & QMF_SILENT == 0 {
+                trap_S_StartLocalSound(ui.qm.menu_move_sound, CHAN_LOCAL_SOUND as c_int);
             }
         }
 
-        (*item((*uis.activemenu).cursor)).flags |= QMF_HASMOUSEFOCUS;
+        (*item((*ui.uis.activemenu).cursor)).flags |= QMF_HASMOUSEFOCUS;
         return;
     }
 
-    if (*uis.activemenu).nitems > 0 {
+    if (*ui.uis.activemenu).nitems > 0 {
         // out of any region
-        (*item((*uis.activemenu).cursor)).flags &= !QMF_HASMOUSEFOCUS;
+        (*item((*ui.uis.activemenu).cursor)).flags &= !QMF_HASMOUSEFOCUS;
     }
 }
 
-pub unsafe extern "C" fn UI_Argv(arg: c_int) -> *mut c_char {
+pub unsafe fn UI_Argv(arg: c_int) -> *mut c_char {
     static mut buffer: [c_char; MAX_STRING_CHARS as usize] = [0; MAX_STRING_CHARS as usize];
 
     trap_Argv(arg, &mut buffer);
@@ -924,7 +962,7 @@ pub unsafe extern "C" fn UI_Argv(arg: c_int) -> *mut c_char {
     buffer.as_mut_ptr()
 }
 
-pub unsafe extern "C" fn UI_Cvar_VariableString(var_name: *const c_char) -> *mut c_char {
+pub unsafe fn UI_Cvar_VariableString(var_name: *const c_char) -> *mut c_char {
     static mut buffer: [c_char; MAX_STRING_CHARS as usize] = [0; MAX_STRING_CHARS as usize];
 
     trap_Cvar_VariableStringBuffer(cstr_ptr(var_name), &mut buffer);
@@ -937,7 +975,7 @@ pub unsafe extern "C" fn UI_Cvar_VariableString(var_name: *const c_char) -> *mut
 UI_Cache
 =================
 */
-pub unsafe extern "C" fn UI_Cache_f() {
+pub unsafe fn UI_Cache_f(ui: &mut Ui) {
     MainMenu_Cache();
     InGame_Cache();
     ConfirmMenu_Cache();
@@ -950,7 +988,7 @@ pub unsafe extern "C" fn UI_Cache_f() {
     ServerInfo_Cache();
     SpecifyServer_Cache();
     ArenaServers_Cache();
-    StartServer_Cache();
+    StartServer_Cache(ui);
     ServerOptions_Cache();
     DriverInfo_Cache();
     GraphicsOptions_Cache();
@@ -976,41 +1014,41 @@ pub unsafe extern "C" fn UI_Cache_f() {
 UI_ConsoleCommand
 =================
 */
-pub unsafe extern "C" fn UI_ConsoleCommand(_realTime: c_int) -> qboolean {
+pub unsafe fn UI_ConsoleCommand(ui: &mut Ui, _realTime: c_int) -> qboolean {
     let cmd: *mut c_char;
 
     cmd = UI_Argv(0);
 
     // ensure minimum menu data is available
-    Menu_Cache();
+    Menu_Cache(ui);
 
     if Q_stricmp(cmd, c!("levelselect")) == 0 {
-        UI_SPLevelMenu_f();
+        UI_SPLevelMenu_f(ui);
         return qtrue;
     }
 
     if Q_stricmp(cmd, c!("postgame")) == 0 {
-        UI_SPPostgameMenu_f();
+        UI_SPPostgameMenu_f(ui);
         return qtrue;
     }
 
     if Q_stricmp(cmd, c!("ui_cache")) == 0 {
-        UI_Cache_f();
+        UI_Cache_f(ui);
         return qtrue;
     }
 
     if Q_stricmp(cmd, c!("ui_cinematics")) == 0 {
-        UI_CinematicsMenu_f();
+        UI_CinematicsMenu_f(ui);
         return qtrue;
     }
 
     if Q_stricmp(cmd, c!("ui_teamOrders")) == 0 {
-        UI_TeamOrdersMenu_f();
+        UI_TeamOrdersMenu_f(ui);
         return qtrue;
     }
 
     if Q_stricmp(cmd, c!("iamacheater")) == 0 {
-        UI_SPUnlock_f();
+        UI_SPUnlock_f(ui);
         return qtrue;
     }
 
@@ -1020,7 +1058,7 @@ pub unsafe extern "C" fn UI_ConsoleCommand(_realTime: c_int) -> qboolean {
     }
 
     if Q_stricmp(cmd, c!("ui_cdkey")) == 0 {
-        UI_CDKeyMenu_f();
+        UI_CDKeyMenu_f(ui);
         return qtrue;
     }
 
@@ -1032,36 +1070,38 @@ pub unsafe extern "C" fn UI_ConsoleCommand(_realTime: c_int) -> qboolean {
 UI_Shutdown
 =================
 */
-pub unsafe extern "C" fn UI_Shutdown() {}
+pub unsafe fn UI_Shutdown() {}
 
 /*
 =================
 UI_Init
 =================
 */
-pub unsafe extern "C" fn UI_Init() {
-    UI_RegisterCvars();
+pub unsafe fn UI_Init(ui: &mut Ui) {
+    ui.servers.alloc();
 
-    UI_InitGameinfo();
+    UI_RegisterCvars(ui);
+
+    UI_InitGameinfo(ui);
 
     // cache redundant calulations
-    trap_GetGlconfig(&mut uis.glconfig);
+    trap_GetGlconfig(&mut ui.uis.glconfig);
 
     // for 640x480 virtualized screen
-    uis.scale = (uis.glconfig.vidHeight as f64 * (1.0 / 480.0)) as f32;
-    if uis.glconfig.vidWidth * 480 > uis.glconfig.vidHeight * 640 {
+    ui.uis.scale = (ui.uis.glconfig.vidHeight as f64 * (1.0 / 480.0)) as f32;
+    if ui.uis.glconfig.vidWidth * 480 > ui.uis.glconfig.vidHeight * 640 {
         // wide screen
-        uis.bias = (0.5 * (uis.glconfig.vidWidth as f64 - (uis.glconfig.vidHeight as f64 * (640.0 / 480.0)))) as f32;
+        ui.uis.bias = (0.5 * (ui.uis.glconfig.vidWidth as f64 - (ui.uis.glconfig.vidHeight as f64 * (640.0 / 480.0)))) as f32;
     } else {
         // no wide screen
-        uis.bias = 0.0;
+        ui.uis.bias = 0.0;
     }
 
     // initialize the menu system
-    Menu_Cache();
+    Menu_Cache(ui);
 
-    uis.activemenu = null_mut();
-    uis.menusp = 0;
+    ui.uis.activemenu = null_mut();
+    ui.uis.menusp = 0;
 }
 
 /*
@@ -1071,23 +1111,23 @@ UI_AdjustFrom640
 Adjusted for resolution and screen aspect ratio
 ================
 */
-pub unsafe extern "C" fn UI_AdjustFrom640(x: *mut f32, y: *mut f32, w: *mut f32, h: *mut f32) {
+pub unsafe fn UI_AdjustFrom640(ui: &mut Ui, x: *mut f32, y: *mut f32, w: *mut f32, h: *mut f32) {
     // expect valid pointers
-    *x = *x * uis.scale + uis.bias;
-    *y *= uis.scale;
-    *w *= uis.scale;
-    *h *= uis.scale;
+    *x = *x * ui.uis.scale + ui.uis.bias;
+    *y *= ui.uis.scale;
+    *w *= ui.uis.scale;
+    *h *= ui.uis.scale;
 }
 
-pub unsafe extern "C" fn UI_DrawNamedPic(mut x: f32, mut y: f32, mut width: f32, mut height: f32, picname: *const c_char) {
+pub unsafe fn UI_DrawNamedPic(ui: &mut Ui, mut x: f32, mut y: f32, mut width: f32, mut height: f32, picname: *const c_char) {
     let hShader: qhandle_t;
 
     hShader = trap_R_RegisterShaderNoMip(cstr_ptr(picname));
-    UI_AdjustFrom640(&mut x, &mut y, &mut width, &mut height);
+    UI_AdjustFrom640(ui, &mut x, &mut y, &mut width, &mut height);
     trap_R_DrawStretchPic(x, y, width, height, 0.0, 0.0, 1.0, 1.0, hShader);
 }
 
-pub unsafe extern "C" fn UI_DrawHandlePic(mut x: f32, mut y: f32, mut w: f32, mut h: f32, hShader: qhandle_t) {
+pub unsafe fn UI_DrawHandlePic(ui: &mut Ui, mut x: f32, mut y: f32, mut w: f32, mut h: f32, hShader: qhandle_t) {
     let s0: f32;
     let s1: f32;
     let t0: f32;
@@ -1113,7 +1153,7 @@ pub unsafe extern "C" fn UI_DrawHandlePic(mut x: f32, mut y: f32, mut w: f32, mu
         t1 = 1.0;
     }
 
-    UI_AdjustFrom640(&mut x, &mut y, &mut w, &mut h);
+    UI_AdjustFrom640(ui, &mut x, &mut y, &mut w, &mut h);
     trap_R_DrawStretchPic(x, y, w, h, s0, t0, s1, t1, hShader);
 }
 
@@ -1124,16 +1164,16 @@ UI_FillRect
 Coordinates are 640*480 virtual values
 =================
 */
-pub unsafe extern "C" fn UI_FillRect(mut x: f32, mut y: f32, mut width: f32, mut height: f32, color: *const f32) {
+pub unsafe fn UI_FillRect(ui: &mut Ui, mut x: f32, mut y: f32, mut width: f32, mut height: f32, color: *const f32) {
     trap_R_SetColor(v4(color));
 
-    UI_AdjustFrom640(&mut x, &mut y, &mut width, &mut height);
-    trap_R_DrawStretchPic(x, y, width, height, 0.0, 0.0, 0.0, 0.0, uis.whiteShader);
+    UI_AdjustFrom640(ui, &mut x, &mut y, &mut width, &mut height);
+    trap_R_DrawStretchPic(x, y, width, height, 0.0, 0.0, 0.0, 0.0, ui.uis.whiteShader);
 
     trap_R_SetColor(None);
 }
 
-pub unsafe extern "C" fn UI_SetColor(rgba: *const f32) {
+pub unsafe fn UI_SetColor(rgba: *const f32) {
     trap_R_SetColor(v4(rgba));
 }
 
@@ -1142,55 +1182,55 @@ pub unsafe extern "C" fn UI_SetColor(rgba: *const f32) {
 UI_Refresh
 =================
 */
-pub unsafe extern "C" fn UI_Refresh(realtime: c_int) {
-    uis.frametime = realtime.wrapping_sub(uis.realtime);
-    uis.realtime = realtime;
+pub unsafe fn UI_Refresh(ui: &mut Ui, realtime: c_int) {
+    ui.uis.frametime = realtime.wrapping_sub(ui.uis.realtime);
+    ui.uis.realtime = realtime;
 
     if trap_Key_GetCatcher() & KEYCATCH_UI == 0 {
         return;
     }
 
-    UI_UpdateCvars();
+    UI_UpdateCvars(ui);
 
-    if !uis.activemenu.is_null() {
-        if (*uis.activemenu).fullscreen != 0 {
+    if !ui.uis.activemenu.is_null() {
+        if (*ui.uis.activemenu).fullscreen != 0 {
             // draw the background
-            if (*uis.activemenu).showlogo != 0 {
-                UI_DrawHandlePic(0.0, 0.0, SCREEN_WIDTH as f32, SCREEN_HEIGHT as f32, uis.menuBackShader);
+            if (*ui.uis.activemenu).showlogo != 0 {
+                UI_DrawHandlePic(ui, 0.0, 0.0, SCREEN_WIDTH as f32, SCREEN_HEIGHT as f32, ui.uis.menuBackShader);
             } else {
-                UI_DrawHandlePic(0.0, 0.0, SCREEN_WIDTH as f32, SCREEN_HEIGHT as f32, uis.menuBackNoLogoShader);
+                UI_DrawHandlePic(ui, 0.0, 0.0, SCREEN_WIDTH as f32, SCREEN_HEIGHT as f32, ui.uis.menuBackNoLogoShader);
             }
         }
 
-        if let Some(draw) = (*uis.activemenu).draw {
-            draw();
+        if let Some(draw) = (*ui.uis.activemenu).draw {
+            draw(ui);
         } else {
-            Menu_Draw(uis.activemenu);
+            Menu_Draw(ui, ui.uis.activemenu);
         }
 
-        if uis.firstdraw != 0 {
-            UI_MouseEvent(0, 0);
-            uis.firstdraw = qfalse;
+        if ui.uis.firstdraw != 0 {
+            UI_MouseEvent(ui, 0, 0);
+            ui.uis.firstdraw = qfalse;
         }
     }
 
     // draw cursor
     UI_SetColor(null());
-    UI_DrawHandlePic((uis.cursorx - 16) as f32, (uis.cursory - 16) as f32, 32.0, 32.0, uis.cursor);
+    UI_DrawHandlePic(ui, (ui.uis.cursorx - 16) as f32, (ui.uis.cursory - 16) as f32, 32.0, 32.0, ui.uis.cursor);
 
     // (#ifndef NDEBUG: the cursor coordinates when uis.debug)
 
     // delay playing the enter sound until after the
     // menu has been drawn, to avoid delay while
     // caching images
-    if m_entersound != 0 {
-        trap_S_StartLocalSound(menu_in_sound, CHAN_LOCAL_SOUND as c_int);
-        m_entersound = qfalse;
+    if ui.entersound != 0 {
+        trap_S_StartLocalSound(ui.qm.menu_in_sound, CHAN_LOCAL_SOUND as c_int);
+        ui.entersound = qfalse;
     }
 }
 
-pub unsafe extern "C" fn UI_CursorInRect(x: c_int, y: c_int, width: c_int, height: c_int) -> qboolean {
-    if uis.cursorx < x || uis.cursory < y || uis.cursorx > x + width || uis.cursory > y + height {
+pub unsafe fn UI_CursorInRect(ui: &mut Ui, x: c_int, y: c_int, width: c_int, height: c_int) -> qboolean {
+    if ui.uis.cursorx < x || ui.uis.cursory < y || ui.uis.cursorx > x + width || ui.uis.cursory > y + height {
         return qfalse;
     }
 

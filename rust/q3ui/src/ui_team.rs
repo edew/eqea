@@ -30,7 +30,7 @@ static mut s_teammain: teammain_t = unsafe { std::mem::zeroed() };
 TeamMain_MenuEvent
 ===============
 */
-unsafe extern "C" fn TeamMain_MenuEvent(ptr: *mut c_void, event: c_int) {
+unsafe fn TeamMain_MenuEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
     if event != QM_ACTIVATED {
         return;
     }
@@ -38,22 +38,22 @@ unsafe extern "C" fn TeamMain_MenuEvent(ptr: *mut c_void, event: c_int) {
     match (*(ptr as *mut menucommon_s)).id {
         ID_JOINRED => {
             trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"cmd team red\n");
-            UI_ForceMenuOff();
+            UI_ForceMenuOff(ui);
         }
 
         ID_JOINBLUE => {
             trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"cmd team blue\n");
-            UI_ForceMenuOff();
+            UI_ForceMenuOff(ui);
         }
 
         ID_JOINGAME => {
             trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"cmd team free\n");
-            UI_ForceMenuOff();
+            UI_ForceMenuOff(ui);
         }
 
         ID_SPECTATE => {
             trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"cmd team spectator\n");
-            UI_ForceMenuOff();
+            UI_ForceMenuOff(ui);
         }
         _ => {}
     }
@@ -77,7 +77,7 @@ unsafe fn TeamMain_Item(t: *mut menutext_s, id: c_int, y: c_int, string: *const 
 TeamMain_MenuInit
 ===============
 */
-pub unsafe extern "C" fn TeamMain_MenuInit() {
+pub unsafe fn TeamMain_MenuInit() {
     let mut y: c_int;
     let gametype: c_int;
     let mut info = [0 as c_char; MAX_INFO_STRING as usize];
@@ -135,7 +135,7 @@ pub unsafe extern "C" fn TeamMain_MenuInit() {
 TeamMain_Cache
 ===============
 */
-pub unsafe extern "C" fn TeamMain_Cache() {
+pub unsafe fn TeamMain_Cache() {
     trap_R_RegisterShaderNoMip(cstr_ptr(TEAMMAIN_FRAME));
 }
 
@@ -144,7 +144,7 @@ pub unsafe extern "C" fn TeamMain_Cache() {
 UI_TeamMainMenu
 ===============
 */
-pub unsafe extern "C" fn UI_TeamMainMenu() {
+pub unsafe fn UI_TeamMainMenu(ui: &mut Ui) {
     TeamMain_MenuInit();
-    UI_PushMenu(&mut s_teammain.menu);
+    UI_PushMenu(ui, &mut s_teammain.menu);
 }

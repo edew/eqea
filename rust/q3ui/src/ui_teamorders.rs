@@ -82,11 +82,11 @@ static mut teamMessages: [*const c_char; 7] = [
 UI_TeamOrdersMenu_BackEvent
 ===============
 */
-unsafe extern "C" fn UI_TeamOrdersMenu_BackEvent(_ptr: *mut c_void, event: c_int) {
+unsafe fn UI_TeamOrdersMenu_BackEvent(ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
     if event != QM_ACTIVATED {
         return;
     }
-    UI_PopMenu();
+    UI_PopMenu(ui);
 }
 
 /*
@@ -123,10 +123,10 @@ unsafe fn UI_TeamOrdersMenu_SetList(id: c_int) {
 UI_TeamOrdersMenu_Key
 =================
 */
-pub unsafe extern "C" fn UI_TeamOrdersMenu_Key(key: c_int) -> sfxHandle_t {
+pub unsafe fn UI_TeamOrdersMenu_Key(ui: &mut Ui, key: c_int) -> sfxHandle_t {
     let l = Menu_ItemAtCursor(addr_of_mut!(teamOrdersMenuInfo.menu)) as *mut menulist_s;
     if l != addr_of_mut!(teamOrdersMenuInfo.list) {
-        return Menu_DefaultKey(addr_of_mut!(teamOrdersMenuInfo.menu), key);
+        return Menu_DefaultKey(ui, addr_of_mut!(teamOrdersMenuInfo.menu), key);
     }
     let l = &mut *l;
 
@@ -134,17 +134,17 @@ pub unsafe extern "C" fn UI_TeamOrdersMenu_Key(key: c_int) -> sfxHandle_t {
         K_MOUSE1 => {
             let x = l.generic.left;
             let y = l.generic.top;
-            if UI_CursorInRect(x, y, l.generic.right - x, l.generic.bottom - y) != 0 {
-                let index = (uis.cursory - y) / PROP_HEIGHT;
+            if UI_CursorInRect(ui, x, y, l.generic.right - x, l.generic.bottom - y) != 0 {
+                let index = (ui.uis.cursory - y) / PROP_HEIGHT;
                 l.oldvalue = l.curvalue;
                 l.curvalue = index;
 
                 if let Some(cb) = l.generic.callback {
-                    cb(l as *mut menulist_s as *mut c_void, QM_ACTIVATED);
-                    return menu_move_sound;
+                    cb(ui, l as *mut menulist_s as *mut c_void, QM_ACTIVATED);
+                    return ui.qm.menu_move_sound;
                 }
             }
-            return menu_null_sound;
+            return ui.qm.menu_null_sound;
         }
 
         K_KP_UPARROW | K_UPARROW => {
@@ -155,7 +155,7 @@ pub unsafe extern "C" fn UI_TeamOrdersMenu_Key(key: c_int) -> sfxHandle_t {
             } else {
                 l.curvalue -= 1;
             }
-            return menu_move_sound;
+            return ui.qm.menu_move_sound;
         }
 
         K_KP_DOWNARROW | K_DOWNARROW => {
@@ -166,12 +166,12 @@ pub unsafe extern "C" fn UI_TeamOrdersMenu_Key(key: c_int) -> sfxHandle_t {
             } else {
                 l.curvalue += 1;
             }
-            return menu_move_sound;
+            return ui.qm.menu_move_sound;
         }
         _ => {}
     }
 
-    Menu_DefaultKey(addr_of_mut!(teamOrdersMenuInfo.menu), key)
+    Menu_DefaultKey(ui, addr_of_mut!(teamOrdersMenuInfo.menu), key)
 }
 
 /*
@@ -179,7 +179,7 @@ pub unsafe extern "C" fn UI_TeamOrdersMenu_Key(key: c_int) -> sfxHandle_t {
 UI_TeamOrdersMenu_ListDraw
 =================
 */
-unsafe extern "C" fn UI_TeamOrdersMenu_ListDraw(self_: *mut c_void) {
+unsafe fn UI_TeamOrdersMenu_ListDraw(ui: &mut Ui, self_: *mut c_void) {
     let l = &mut *(self_ as *mut menulist_s);
 
     let hasfocus = (*l.generic.parent).cursor == l.generic.menuPosition;
@@ -198,7 +198,7 @@ unsafe extern "C" fn UI_TeamOrdersMenu_ListDraw(self_: *mut c_void) {
             color = color_orange.as_mut_ptr();
         }
 
-        UI_DrawProportionalString(x, y, *l.itemnames.offset(i as isize), style, color);
+        UI_DrawProportionalString(ui, x, y, *l.itemnames.offset(i as isize), style, color);
         y += PROP_HEIGHT;
     }
 }
@@ -208,7 +208,7 @@ unsafe extern "C" fn UI_TeamOrdersMenu_ListDraw(self_: *mut c_void) {
 UI_TeamOrdersMenu_ListEvent
 ===============
 */
-unsafe extern "C" fn UI_TeamOrdersMenu_ListEvent(ptr: *mut c_void, event: c_int) {
+unsafe fn UI_TeamOrdersMenu_ListEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
     let mut message = [0 as c_char; 256];
 
     if event != QM_ACTIVATED {
@@ -238,7 +238,7 @@ unsafe extern "C" fn UI_TeamOrdersMenu_ListEvent(ptr: *mut c_void, event: c_int)
     }
 
     trap_Cmd_ExecuteText(EXEC_APPEND as c_int, cstr_ptr(va!(c!("say_team \"%s\"\n"), message.as_ptr())));
-    UI_PopMenu();
+    UI_PopMenu(ui);
 }
 
 /*
@@ -362,7 +362,7 @@ unsafe fn UI_TeamOrdersMenu_Init() {
 UI_TeamOrdersMenu_Cache
 =================
 */
-pub unsafe extern "C" fn UI_TeamOrdersMenu_Cache() {
+pub unsafe fn UI_TeamOrdersMenu_Cache() {
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAME));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK0));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK1));
@@ -373,9 +373,9 @@ pub unsafe extern "C" fn UI_TeamOrdersMenu_Cache() {
 UI_TeamOrdersMenu
 ===============
 */
-pub unsafe extern "C" fn UI_TeamOrdersMenu() {
+pub unsafe fn UI_TeamOrdersMenu(ui: &mut Ui) {
     UI_TeamOrdersMenu_Init();
-    UI_PushMenu(addr_of_mut!(teamOrdersMenuInfo.menu));
+    UI_PushMenu(ui, addr_of_mut!(teamOrdersMenuInfo.menu));
 }
 
 /*
@@ -383,7 +383,7 @@ pub unsafe extern "C" fn UI_TeamOrdersMenu() {
 UI_TeamOrdersMenu_f
 ===============
 */
-pub unsafe extern "C" fn UI_TeamOrdersMenu_f() {
+pub unsafe fn UI_TeamOrdersMenu_f(ui: &mut Ui) {
     let mut cs: uiClientState_t = std::mem::zeroed();
     let mut info = [0 as c_char; MAX_INFO_STRING as usize];
 
@@ -402,5 +402,5 @@ pub unsafe extern "C" fn UI_TeamOrdersMenu_f() {
         return;
     }
 
-    UI_TeamOrdersMenu();
+    UI_TeamOrdersMenu(ui);
 }

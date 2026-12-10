@@ -64,7 +64,7 @@ unsafe fn UI_RemoveBotsMenu_SetBotNames() {
 UI_RemoveBotsMenu_DeleteEvent
 =================
 */
-unsafe extern "C" fn UI_RemoveBotsMenu_DeleteEvent(_ptr: *mut c_void, event: c_int) {
+unsafe fn UI_RemoveBotsMenu_DeleteEvent(_ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
     if event != QM_ACTIVATED {
         return;
     }
@@ -78,7 +78,7 @@ unsafe extern "C" fn UI_RemoveBotsMenu_DeleteEvent(_ptr: *mut c_void, event: c_i
 UI_RemoveBotsMenu_BotEvent
 =================
 */
-unsafe extern "C" fn UI_RemoveBotsMenu_BotEvent(ptr: *mut c_void, event: c_int) {
+unsafe fn UI_RemoveBotsMenu_BotEvent(_ui: &mut Ui, ptr: *mut c_void, event: c_int) {
     if event != QM_ACTIVATED {
         return;
     }
@@ -94,11 +94,11 @@ unsafe extern "C" fn UI_RemoveBotsMenu_BotEvent(ptr: *mut c_void, event: c_int) 
 UI_RemoveAddBotsMenu_BackEvent
 =================
 */
-unsafe extern "C" fn UI_RemoveBotsMenu_BackEvent(_ptr: *mut c_void, event: c_int) {
+unsafe fn UI_RemoveBotsMenu_BackEvent(ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
     if event != QM_ACTIVATED {
         return;
     }
-    UI_PopMenu();
+    UI_PopMenu(ui);
 }
 
 /*
@@ -106,7 +106,7 @@ unsafe extern "C" fn UI_RemoveBotsMenu_BackEvent(_ptr: *mut c_void, event: c_int
 UI_RemoveBotsMenu_UpEvent
 =================
 */
-unsafe extern "C" fn UI_RemoveBotsMenu_UpEvent(_ptr: *mut c_void, event: c_int) {
+unsafe fn UI_RemoveBotsMenu_UpEvent(_ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
     if event != QM_ACTIVATED {
         return;
     }
@@ -122,7 +122,7 @@ unsafe extern "C" fn UI_RemoveBotsMenu_UpEvent(_ptr: *mut c_void, event: c_int) 
 UI_RemoveBotsMenu_DownEvent
 =================
 */
-unsafe extern "C" fn UI_RemoveBotsMenu_DownEvent(_ptr: *mut c_void, event: c_int) {
+unsafe fn UI_RemoveBotsMenu_DownEvent(_ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
     if event != QM_ACTIVATED {
         return;
     }
@@ -168,7 +168,7 @@ unsafe fn UI_RemoveBotsMenu_GetBots() {
 UI_RemoveBots_Cache
 =================
 */
-pub unsafe extern "C" fn UI_RemoveBots_Cache() {
+pub unsafe fn UI_RemoveBots_Cache() {
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACKGROUND));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK0));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK1));
@@ -294,7 +294,7 @@ unsafe fn UI_RemoveBotsMenu_Init() {
 UI_RemoveBotsMenu
 =================
 */
-pub unsafe extern "C" fn UI_RemoveBotsMenu() {
+pub unsafe fn UI_RemoveBotsMenu(ui: &mut Ui) {
     UI_RemoveBotsMenu_Init();
-    UI_PushMenu(addr_of_mut!(removeBotsMenuInfo.menu));
+    UI_PushMenu(ui, addr_of_mut!(removeBotsMenuInfo.menu));
 }

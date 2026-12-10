@@ -431,7 +431,7 @@ unsafe fn Controls_GetCvarValue(name: *const c_char) -> f32 {
 Controls_UpdateModel
 =================
 */
-unsafe fn Controls_UpdateModel(anim: c_int) {
+unsafe fn Controls_UpdateModel(ui: &mut Ui, anim: c_int) {
     let s = &mut *addr_of_mut!(s_controls);
 
     VectorClear(s.playerViewangles.as_mut_ptr());
@@ -507,7 +507,7 @@ unsafe fn Controls_UpdateModel(anim: c_int) {
         _ => {}
     }
 
-    UI_PlayerInfo_SetInfo(
+    UI_PlayerInfo_SetInfo(ui, 
         &mut s.playerinfo,
         s.playerLegs,
         s.playerTorso,
@@ -638,7 +638,7 @@ unsafe fn Controls_Update() {
 Controls_DrawKeyBinding
 =================
 */
-unsafe extern "C" fn Controls_DrawKeyBinding(self_: *mut c_void) {
+unsafe fn Controls_DrawKeyBinding(ui: &mut Ui, self_: *mut c_void) {
     let mut name: [c_char; 32] = [0; 32];
     let mut name2: [c_char; 32] = [0; 32];
 
@@ -668,7 +668,7 @@ unsafe extern "C" fn Controls_DrawKeyBinding(self_: *mut c_void) {
     }
 
     if c {
-        UI_FillRect(
+        UI_FillRect(ui, 
             a.generic.left as f32,
             a.generic.top as f32,
             (a.generic.right - a.generic.left + 1) as f32,
@@ -676,8 +676,8 @@ unsafe extern "C" fn Controls_DrawKeyBinding(self_: *mut c_void) {
             listbar_color.as_ptr(),
         );
 
-        UI_DrawString(x - SMALLCHAR_WIDTH, y, b.label, UI_RIGHT | UI_SMALLFONT, text_color_highlight.as_mut_ptr());
-        UI_DrawString(
+        UI_DrawString(ui, x - SMALLCHAR_WIDTH, y, b.label, UI_RIGHT | UI_SMALLFONT, text_color_highlight.as_mut_ptr());
+        UI_DrawString(ui, 
             x + SMALLCHAR_WIDTH,
             y,
             name.as_ptr(),
@@ -686,8 +686,8 @@ unsafe extern "C" fn Controls_DrawKeyBinding(self_: *mut c_void) {
         );
 
         if s_controls.waitingforkey != 0 {
-            UI_DrawChar(x, y, b'=' as c_int, UI_CENTER | UI_BLINK | UI_SMALLFONT, text_color_highlight.as_mut_ptr());
-            UI_DrawString(
+            UI_DrawChar(ui, x, y, b'=' as c_int, UI_CENTER | UI_BLINK | UI_SMALLFONT, text_color_highlight.as_mut_ptr());
+            UI_DrawString(ui, 
                 c_dtoi(SCREEN_WIDTH as f64 * 0.50),
                 c_dtoi(SCREEN_HEIGHT as f64 * 0.80),
                 c!("Waiting for new key ... ESCAPE to cancel"),
@@ -695,15 +695,15 @@ unsafe extern "C" fn Controls_DrawKeyBinding(self_: *mut c_void) {
                 colorWhite.as_mut_ptr(),
             );
         } else {
-            UI_DrawChar(x, y, 13, UI_CENTER | UI_BLINK | UI_SMALLFONT, text_color_highlight.as_mut_ptr());
-            UI_DrawString(
+            UI_DrawChar(ui, x, y, 13, UI_CENTER | UI_BLINK | UI_SMALLFONT, text_color_highlight.as_mut_ptr());
+            UI_DrawString(ui, 
                 c_dtoi(SCREEN_WIDTH as f64 * 0.50),
                 c_dtoi(SCREEN_HEIGHT as f64 * 0.78),
                 c!("Press ENTER or CLICK to change"),
                 UI_SMALLFONT | UI_CENTER,
                 colorWhite.as_mut_ptr(),
             );
-            UI_DrawString(
+            UI_DrawString(ui, 
                 c_dtoi(SCREEN_WIDTH as f64 * 0.50),
                 c_dtoi(SCREEN_HEIGHT as f64 * 0.82),
                 c!("Press BACKSPACE to clear"),
@@ -712,11 +712,11 @@ unsafe extern "C" fn Controls_DrawKeyBinding(self_: *mut c_void) {
             );
         }
     } else if a.generic.flags & QMF_GRAYED != 0 {
-        UI_DrawString(x - SMALLCHAR_WIDTH, y, b.label, UI_RIGHT | UI_SMALLFONT, text_color_disabled.as_mut_ptr());
-        UI_DrawString(x + SMALLCHAR_WIDTH, y, name.as_ptr(), UI_LEFT | UI_SMALLFONT, text_color_disabled.as_mut_ptr());
+        UI_DrawString(ui, x - SMALLCHAR_WIDTH, y, b.label, UI_RIGHT | UI_SMALLFONT, text_color_disabled.as_mut_ptr());
+        UI_DrawString(ui, x + SMALLCHAR_WIDTH, y, name.as_ptr(), UI_LEFT | UI_SMALLFONT, text_color_disabled.as_mut_ptr());
     } else {
-        UI_DrawString(x - SMALLCHAR_WIDTH, y, b.label, UI_RIGHT | UI_SMALLFONT, controls_binding_color.as_mut_ptr());
-        UI_DrawString(
+        UI_DrawString(ui, x - SMALLCHAR_WIDTH, y, b.label, UI_RIGHT | UI_SMALLFONT, controls_binding_color.as_mut_ptr());
+        UI_DrawString(ui, 
             x + SMALLCHAR_WIDTH,
             y,
             name.as_ptr(),
@@ -731,8 +731,8 @@ unsafe extern "C" fn Controls_DrawKeyBinding(self_: *mut c_void) {
 Controls_StatusBar
 =================
 */
-unsafe extern "C" fn Controls_StatusBar(_self: *mut c_void) {
-    UI_DrawString(
+unsafe fn Controls_StatusBar(ui: &mut Ui, _self: *mut c_void) {
+    UI_DrawString(ui, 
         c_dtoi(SCREEN_WIDTH as f64 * 0.50),
         c_dtoi(SCREEN_HEIGHT as f64 * 0.80),
         c!("Use Arrow Keys or CLICK to change"),
@@ -746,24 +746,24 @@ unsafe extern "C" fn Controls_StatusBar(_self: *mut c_void) {
 Controls_DrawPlayer
 =================
 */
-unsafe extern "C" fn Controls_DrawPlayer(self_: *mut c_void) {
+unsafe fn Controls_DrawPlayer(ui: &mut Ui, self_: *mut c_void) {
     let mut buf: [c_char; MAX_QPATH as usize] = [0; MAX_QPATH as usize];
 
     trap_Cvar_VariableStringBuffer(c"model", &mut buf);
     if strcmp(buf.as_ptr(), s_controls.playerModel.as_ptr()) != 0 {
         UI_PlayerInfo_SetModel(addr_of_mut!(s_controls.playerinfo), buf.as_ptr());
         strcpy(addr_of_mut!(s_controls.playerModel) as *mut c_char, buf.as_ptr());
-        Controls_UpdateModel(ANIM_IDLE);
+        Controls_UpdateModel(ui, ANIM_IDLE);
     }
 
     let b = &*(self_ as *mut menubitmap_s);
-    UI_DrawPlayer(
+    UI_DrawPlayer(ui, 
         b.generic.x as f32,
         b.generic.y as f32,
         b.width as f32,
         b.height as f32,
         addr_of_mut!(s_controls.playerinfo),
-        uis.realtime / 2,
+        ui.uis.realtime / 2,
     );
 }
 
@@ -912,7 +912,7 @@ unsafe fn Controls_SetDefaults() {
 Controls_MenuKey
 =================
 */
-unsafe extern "C" fn Controls_MenuKey(mut key: c_int) -> sfxHandle_t {
+unsafe fn Controls_MenuKey(ui: &mut Ui, mut key: c_int) -> sfxHandle_t {
     let s = &mut *addr_of_mut!(s_controls);
     let mut found = qfalse;
 
@@ -941,7 +941,7 @@ unsafe extern "C" fn Controls_MenuKey(mut key: c_int) -> sfxHandle_t {
                 K_ESCAPE => {
                     s.waitingforkey = qfalse;
                     Controls_Update();
-                    return menu_out_sound;
+                    return ui.qm.menu_out_sound;
                 }
 
                 0x60 /* '`' */ => break 'ignorekey,
@@ -1011,12 +1011,12 @@ unsafe extern "C" fn Controls_MenuKey(mut key: c_int) -> sfxHandle_t {
 
         if found != 0 {
             Controls_Update();
-            return menu_out_sound;
+            return ui.qm.menu_out_sound;
         }
     }
 
     // ignorekey:
-    Menu_DefaultKey(&mut s.menu, key)
+    Menu_DefaultKey(ui, &mut s.menu, key)
 }
 
 /*
@@ -1024,7 +1024,7 @@ unsafe extern "C" fn Controls_MenuKey(mut key: c_int) -> sfxHandle_t {
 Controls_ResetDefaults_Action
 =================
 */
-unsafe extern "C" fn Controls_ResetDefaults_Action(result: qboolean) {
+unsafe fn Controls_ResetDefaults_Action(_ui: &mut Ui, result: qboolean) {
     if result == 0 {
         return;
     }
@@ -1039,15 +1039,15 @@ unsafe extern "C" fn Controls_ResetDefaults_Action(result: qboolean) {
 Controls_ResetDefaults_Draw
 =================
 */
-unsafe extern "C" fn Controls_ResetDefaults_Draw() {
-    UI_DrawProportionalString(
+unsafe fn Controls_ResetDefaults_Draw(ui: &mut Ui) {
+    UI_DrawProportionalString(ui, 
         SCREEN_WIDTH / 2,
         356 + PROP_HEIGHT * 0,
         c!("WARNING: This will reset all"),
         UI_CENTER | UI_SMALLFONT,
         color_yellow.as_mut_ptr(),
     );
-    UI_DrawProportionalString(
+    UI_DrawProportionalString(ui, 
         SCREEN_WIDTH / 2,
         356 + PROP_HEIGHT * 1,
         c!("controls to their default values."),
@@ -1061,7 +1061,7 @@ unsafe extern "C" fn Controls_ResetDefaults_Draw() {
 Controls_MenuEvent
 =================
 */
-unsafe extern "C" fn Controls_MenuEvent(ptr: *mut c_void, event: c_int) {
+unsafe fn Controls_MenuEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
     let s = &mut *addr_of_mut!(s_controls);
 
     match (*(ptr as *mut menucommon_s)).id {
@@ -1095,7 +1095,7 @@ unsafe extern "C" fn Controls_MenuEvent(ptr: *mut c_void, event: c_int) {
 
         ID_DEFAULTS => {
             if event == QM_ACTIVATED {
-                UI_ConfirmMenu(
+                UI_ConfirmMenu(ui, 
                     c!("SET TO DEFAULTS?"),
                     Some(Controls_ResetDefaults_Draw),
                     Some(Controls_ResetDefaults_Action),
@@ -1108,20 +1108,20 @@ unsafe extern "C" fn Controls_MenuEvent(ptr: *mut c_void, event: c_int) {
                 if s.changesmade != 0 {
                     Controls_SetConfig();
                 }
-                UI_PopMenu();
+                UI_PopMenu(ui);
             }
         }
 
         ID_SAVEANDEXIT => {
             if event == QM_ACTIVATED {
                 Controls_SetConfig();
-                UI_PopMenu();
+                UI_PopMenu(ui);
             }
         }
 
         ID_EXIT => {
             if event == QM_ACTIVATED {
-                UI_PopMenu();
+                UI_PopMenu(ui);
             }
         }
 
@@ -1140,11 +1140,11 @@ unsafe extern "C" fn Controls_MenuEvent(ptr: *mut c_void, event: c_int) {
 Controls_ActionEvent
 =================
 */
-unsafe extern "C" fn Controls_ActionEvent(ptr: *mut c_void, event: c_int) {
+unsafe fn Controls_ActionEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
     if event == QM_LOSTFOCUS {
-        Controls_UpdateModel(ANIM_IDLE);
+        Controls_UpdateModel(ui, ANIM_IDLE);
     } else if event == QM_GOTFOCUS {
-        Controls_UpdateModel(
+        Controls_UpdateModel(ui, 
             (*(addr_of!(g_bindings) as *const bind_t).offset((*(ptr as *mut menucommon_s)).id as isize)).anim,
         );
     } else if event == QM_ACTIVATED && s_controls.waitingforkey == 0 {
@@ -1158,12 +1158,12 @@ unsafe extern "C" fn Controls_ActionEvent(ptr: *mut c_void, event: c_int) {
 Controls_InitModel
 =================
 */
-unsafe fn Controls_InitModel() {
+unsafe fn Controls_InitModel(ui: &mut Ui) {
     s_controls.playerinfo = std::mem::zeroed();
 
     UI_PlayerInfo_SetModel(addr_of_mut!(s_controls.playerinfo), UI_Cvar_VariableString(c!("model")));
 
-    Controls_UpdateModel(ANIM_IDLE);
+    Controls_UpdateModel(ui, ANIM_IDLE);
 }
 
 /*
@@ -1219,7 +1219,7 @@ unsafe fn Controls_Tab(t: &mut menutext_s, id: c_int, y: c_int, string: *const c
 Controls_MenuInit
 =================
 */
-unsafe fn Controls_MenuInit() {
+unsafe fn Controls_MenuInit(ui: &mut Ui) {
     static mut playername: [c_char; 32] = [0; 32];
 
     // zero set all our globals
@@ -1378,7 +1378,7 @@ unsafe fn Controls_MenuInit() {
     Controls_GetConfig();
 
     // intialize the model
-    Controls_InitModel();
+    Controls_InitModel(ui);
 
     // intialize the weapons
     Controls_InitWeapons();
@@ -1395,7 +1395,7 @@ unsafe fn Controls_MenuInit() {
 Controls_Cache
 =================
 */
-pub unsafe extern "C" fn Controls_Cache() {
+pub unsafe fn Controls_Cache() {
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK0));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK1));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMEL));
@@ -1407,7 +1407,7 @@ pub unsafe extern "C" fn Controls_Cache() {
 UI_ControlsMenu
 =================
 */
-pub unsafe extern "C" fn UI_ControlsMenu() {
-    Controls_MenuInit();
-    UI_PushMenu(addr_of_mut!(s_controls.menu));
+pub unsafe fn UI_ControlsMenu(ui: &mut Ui) {
+    Controls_MenuInit(ui);
+    UI_PushMenu(ui, addr_of_mut!(s_controls.menu));
 }

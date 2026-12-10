@@ -50,12 +50,12 @@ static mut s_errorMessage: errorMessage_t = unsafe { std::mem::zeroed() };
 MainMenu_ExitAction
 =================
 */
-unsafe extern "C" fn MainMenu_ExitAction(result: qboolean) {
+unsafe fn MainMenu_ExitAction(ui: &mut Ui, result: qboolean) {
     if result == 0 {
         return;
     }
-    UI_PopMenu();
-    UI_CreditMenu();
+    UI_PopMenu(ui);
+    UI_CreditMenu(ui);
 }
 
 /*
@@ -63,30 +63,30 @@ unsafe extern "C" fn MainMenu_ExitAction(result: qboolean) {
 Main_MenuEvent
 =================
 */
-pub unsafe extern "C" fn Main_MenuEvent(ptr: *mut c_void, event: c_int) {
+pub unsafe fn Main_MenuEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
     if event != QM_ACTIVATED {
         return;
     }
 
     match (*(ptr as *mut menucommon_s)).id {
-        ID_SINGLEPLAYER => UI_SPLevelMenu(),
+        ID_SINGLEPLAYER => UI_SPLevelMenu(ui),
 
-        ID_MULTIPLAYER => UI_ArenaServersMenu(),
+        ID_MULTIPLAYER => UI_ArenaServersMenu(ui),
 
-        ID_SETUP => UI_SetupMenu(),
+        ID_SETUP => UI_SetupMenu(ui),
 
-        ID_DEMOS => UI_DemosMenu(),
+        ID_DEMOS => UI_DemosMenu(ui),
 
-        ID_CINEMATICS => UI_CinematicsMenu(),
+        ID_CINEMATICS => UI_CinematicsMenu(ui),
 
-        ID_MODS => UI_ModsMenu(),
+        ID_MODS => UI_ModsMenu(ui),
 
         ID_TEAMARENA => {
             trap_Cvar_Set(c"fs_game", c"missionpack");
             trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"vid_restart;");
         }
 
-        ID_EXIT => UI_ConfirmMenu(c!("EXIT GAME?"), None, Some(MainMenu_ExitAction)),
+        ID_EXIT => UI_ConfirmMenu(ui, c!("EXIT GAME?"), None, Some(MainMenu_ExitAction)),
         _ => {}
     }
 }
@@ -96,14 +96,14 @@ pub unsafe extern "C" fn Main_MenuEvent(ptr: *mut c_void, event: c_int) {
 MainMenu_Cache
 ===============
 */
-pub unsafe extern "C" fn MainMenu_Cache() {
+pub unsafe fn MainMenu_Cache() {
     s_main.bannerModel = trap_R_RegisterModel(cstr_ptr(MAIN_BANNER_MODEL));
 }
 
-pub unsafe extern "C" fn ErrorMessage_Key(_key: c_int) -> sfxHandle_t {
+pub unsafe fn ErrorMessage_Key(ui: &mut Ui, _key: c_int) -> sfxHandle_t {
     trap_Cvar_Set(c"com_errorMessage", c"");
-    UI_MainMenu();
-    menu_null_sound
+    UI_MainMenu(ui);
+    ui.qm.menu_null_sound
 }
 
 /*
@@ -112,7 +112,7 @@ Main_MenuDraw
 TTimo: this function is common to the main menu and errorMessage menu
 ===============
 */
-unsafe extern "C" fn Main_MenuDraw() {
+unsafe fn Main_MenuDraw(ui: &mut Ui) {
     let mut refdef: refdef_t;
     let mut ent: refEntity_t;
     let mut origin: vec3_t = [0.0; 3];
@@ -136,7 +136,7 @@ unsafe extern "C" fn Main_MenuDraw() {
     y = 0.0;
     w = 640.0;
     h = 120.0;
-    UI_AdjustFrom640(&mut x, &mut y, &mut w, &mut h);
+    UI_AdjustFrom640(ui, &mut x, &mut y, &mut w, &mut h);
     refdef.x = c_ftoi(x);
     refdef.y = c_ftoi(y);
     refdef.width = c_ftoi(w);
@@ -146,7 +146,7 @@ unsafe extern "C" fn Main_MenuDraw() {
     refdef.fov_x = 60.0 + adjust;
     refdef.fov_y = (19.6875 + adjust as f64) as f32;
 
-    refdef.time = uis.realtime;
+    refdef.time = ui.uis.realtime;
 
     origin[0] = 300.0;
     origin[1] = 0.0;
@@ -158,7 +158,7 @@ unsafe extern "C" fn Main_MenuDraw() {
 
     ent = std::mem::zeroed();
 
-    adjust = (5.0 * ((uis.realtime as f32 / 5000.0) as f64).sin()) as f32;
+    adjust = (5.0 * ((ui.uis.realtime as f32 / 5000.0) as f64).sin()) as f32;
     VectorSet(angles.as_mut_ptr(), 0.0, 180.0 + adjust, 0.0);
     AnglesToAxis(angles.as_ptr(), ent.axis.as_mut_ptr());
     ent.hModel = s_main.bannerModel;
@@ -172,7 +172,7 @@ unsafe extern "C" fn Main_MenuDraw() {
     trap_R_RenderScene(&refdef);
 
     if strlen(s_errorMessage.errorMessage.as_ptr()) != 0 {
-        UI_DrawProportionalString_AutoWrapped(
+        UI_DrawProportionalString_AutoWrapped(ui, 
             320,
             192,
             600,
@@ -183,18 +183,18 @@ unsafe extern "C" fn Main_MenuDraw() {
         );
     } else {
         // standard menu drawing
-        Menu_Draw(&mut s_main.menu);
+        Menu_Draw(ui, &mut s_main.menu);
     }
 
-    if uis.demoversion != 0 {
-        UI_DrawProportionalString(
+    if ui.uis.demoversion != 0 {
+        UI_DrawProportionalString(ui, 
             320,
             372,
             c!("DEMO      FOR MATURE AUDIENCES      DEMO"),
             UI_CENTER | UI_SMALLFONT,
             color.as_mut_ptr(),
         );
-        UI_DrawString(
+        UI_DrawString(ui, 
             320,
             400,
             c!("Quake III Arena(c) 1999-2000, Id Software, Inc.  All Rights Reserved"),
@@ -202,7 +202,7 @@ unsafe extern "C" fn Main_MenuDraw() {
             color.as_mut_ptr(),
         );
     } else {
-        UI_DrawString(
+        UI_DrawString(ui, 
             320,
             450,
             c!("Quake III Arena(c) 1999-2000, Id Software, Inc.  All Rights Reserved"),
@@ -259,19 +259,19 @@ so make sure that the attract loop server is down
 and that local cinematics are killed
 ===============
 */
-pub unsafe extern "C" fn UI_MainMenu() {
+pub unsafe fn UI_MainMenu(ui: &mut Ui) {
     let mut y: c_int;
     let mut teamArena = false;
     let style: c_int = UI_CENTER | UI_DROPSHADOW;
 
     trap_Cvar_Set(c"sv_killserver", c"1");
 
-    if uis.demoversion == 0 && ui_cdkeychecked.integer == 0 {
+    if ui.uis.demoversion == 0 && ui.cv.ui_cdkeychecked.integer == 0 {
         let mut key = [0 as c_char; 17];
 
         trap_GetCDKey(&mut key);
         if !trap_VerifyCDKey(cstr(&key), None) {
-            UI_CDKeyMenu();
+            UI_CDKeyMenu(ui);
             return;
         }
     }
@@ -291,8 +291,8 @@ pub unsafe extern "C" fn UI_MainMenu() {
         s_errorMessage.menu.showlogo = qtrue;
 
         trap_Key_SetCatcher(KEYCATCH_UI);
-        uis.menusp = 0;
-        UI_PushMenu(&mut s_errorMessage.menu);
+        ui.uis.menusp = 0;
+        UI_PushMenu(ui, &mut s_errorMessage.menu);
 
         return;
     }
@@ -341,6 +341,6 @@ pub unsafe extern "C" fn UI_MainMenu() {
     Menu_AddItem(&mut s_main.menu, addr_of_mut!(s_main.exit) as *mut c_void);
 
     trap_Key_SetCatcher(KEYCATCH_UI);
-    uis.menusp = 0;
-    UI_PushMenu(&mut s_main.menu);
+    ui.uis.menusp = 0;
+    UI_PushMenu(ui, &mut s_main.menu);
 }

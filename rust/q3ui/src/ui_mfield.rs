@@ -13,7 +13,7 @@ Handles horizontal scrolling and cursor blinking
 x, y, are in pixels
 ===================
 */
-pub unsafe extern "C" fn MField_Draw(edit: *mut mfield_t, mut x: c_int, y: c_int, mut style: c_int, color: *mut vec_t) {
+pub unsafe fn MField_Draw(ui: &mut Ui, edit: *mut mfield_t, mut x: c_int, y: c_int, mut style: c_int, color: *mut vec_t) {
     let mut len: c_int;
     let charw: c_int;
     let mut drawLen: c_int;
@@ -52,7 +52,7 @@ pub unsafe extern "C" fn MField_Draw(edit: *mut mfield_t, mut x: c_int, y: c_int
     );
     str_[drawLen as usize] = 0;
 
-    UI_DrawString(x, y, str_.as_ptr(), style, color);
+    UI_DrawString(ui, x, y, str_.as_ptr(), style, color);
 
     // draw the cursor
     if style & UI_PULSE == 0 {
@@ -84,7 +84,7 @@ pub unsafe extern "C" fn MField_Draw(edit: *mut mfield_t, mut x: c_int, y: c_int
         x = x - len * charw;
     }
 
-    UI_DrawChar(x + ((*edit).cursor - prestep) * charw, y, cursorChar, style & !(UI_CENTER | UI_RIGHT), color);
+    UI_DrawChar(ui, x + ((*edit).cursor - prestep) * charw, y, cursorChar, style & !(UI_CENTER | UI_RIGHT), color);
 }
 
 /*
@@ -92,7 +92,7 @@ pub unsafe extern "C" fn MField_Draw(edit: *mut mfield_t, mut x: c_int, y: c_int
 MField_Paste
 ================
 */
-pub unsafe extern "C" fn MField_Paste(edit: *mut mfield_t) {
+pub unsafe fn MField_Paste(edit: *mut mfield_t) {
     let mut pasteBuffer = [0 as c_char; 64];
     let pasteLen: c_int;
 
@@ -115,7 +115,7 @@ in-game talk, and menu fields
 Key events are used for non-printable characters, others are gotten from char events.
 =================
 */
-pub unsafe extern "C" fn MField_KeyDownEvent(edit: *mut mfield_t, key: c_int) {
+pub unsafe fn MField_KeyDownEvent(edit: *mut mfield_t, key: c_int) {
     let len: c_int;
     let buf = (*edit).buffer.as_mut_ptr();
 
@@ -183,7 +183,7 @@ pub unsafe extern "C" fn MField_KeyDownEvent(edit: *mut mfield_t, key: c_int) {
 MField_CharEvent
 ==================
 */
-pub unsafe extern "C" fn MField_CharEvent(edit: *mut mfield_t, ch: c_int) {
+pub unsafe fn MField_CharEvent(edit: *mut mfield_t, ch: c_int) {
     let len: c_int;
     let buf = (*edit).buffer.as_mut_ptr();
 
@@ -276,7 +276,7 @@ pub unsafe extern "C" fn MField_CharEvent(edit: *mut mfield_t, ch: c_int) {
 MField_Clear
 ==================
 */
-pub unsafe extern "C" fn MField_Clear(edit: *mut mfield_t) {
+pub unsafe fn MField_Clear(edit: *mut mfield_t) {
     (*edit).buffer[0] = 0;
     (*edit).cursor = 0;
     (*edit).scroll = 0;
@@ -287,7 +287,7 @@ pub unsafe extern "C" fn MField_Clear(edit: *mut mfield_t) {
 MenuField_Init
 ==================
 */
-pub unsafe extern "C" fn MenuField_Init(m: *mut menufield_s) {
+pub unsafe fn MenuField_Init(m: *mut menufield_s) {
     let l: c_int;
     let w: c_int;
     let h: c_int;
@@ -319,7 +319,7 @@ pub unsafe extern "C" fn MenuField_Init(m: *mut menufield_s) {
 MenuField_Draw
 ==================
 */
-pub unsafe extern "C" fn MenuField_Draw(f: *mut menufield_s) {
+pub unsafe fn MenuField_Draw(ui: &mut Ui, f: *mut menufield_s) {
     let x: c_int;
     let y: c_int;
     let w: c_int;
@@ -355,21 +355,21 @@ pub unsafe extern "C" fn MenuField_Draw(f: *mut menufield_s) {
 
     if focus {
         // draw cursor
-        UI_FillRect(
+        UI_FillRect(ui, 
             (*f).generic.left as f32,
             (*f).generic.top as f32,
             ((*f).generic.right - (*f).generic.left + 1) as f32,
             ((*f).generic.bottom - (*f).generic.top + 1) as f32,
             listbar_color.as_ptr(),
         );
-        UI_DrawChar(x, y, 13, UI_CENTER | UI_BLINK | style, color);
+        UI_DrawChar(ui, x, y, 13, UI_CENTER | UI_BLINK | style, color);
     }
 
     if !(*f).generic.name.is_null() {
-        UI_DrawString(x - w, y, (*f).generic.name, style | UI_RIGHT, color);
+        UI_DrawString(ui, x - w, y, (*f).generic.name, style | UI_RIGHT, color);
     }
 
-    MField_Draw(&mut (*f).field, x + w, y, style, color);
+    MField_Draw(ui, &mut (*f).field, x + w, y, style, color);
 }
 
 /*
@@ -377,7 +377,7 @@ pub unsafe extern "C" fn MenuField_Draw(f: *mut menufield_s) {
 MenuField_Key
 ==================
 */
-pub unsafe extern "C" fn MenuField_Key(m: *mut menufield_s, key: *mut c_int) -> sfxHandle_t {
+pub unsafe fn MenuField_Key(ui: &mut Ui, m: *mut menufield_s, key: *mut c_int) -> sfxHandle_t {
     let mut keycode: c_int;
 
     keycode = *key;
@@ -399,7 +399,7 @@ pub unsafe extern "C" fn MenuField_Key(m: *mut menufield_s, key: *mut c_int) -> 
                 } else if ((*m).generic.flags & QMF_LOWERCASE) != 0 && Q_isupper(keycode) != 0 {
                     keycode -= b'A' as c_int - b'a' as c_int;
                 } else if ((*m).generic.flags & QMF_NUMBERSONLY) != 0 && Q_isalpha(keycode) != 0 {
-                    return menu_buzz_sound;
+                    return ui.qm.menu_buzz_sound;
                 }
 
                 MField_CharEvent(&mut (*m).field, keycode);

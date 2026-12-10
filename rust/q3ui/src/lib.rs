@@ -47,6 +47,8 @@ macro_rules! module {
 
 pub use std::ffi::{c_char, c_double, c_float, c_int, c_long, c_schar, c_short, c_uchar, c_uint, c_ulong, c_ushort, c_void};
 pub use std::ptr::{addr_of, addr_of_mut, null, null_mut};
+pub use std::ffi::CStr;
+pub use q3shared::global::Global;
 
 pub use q3shared::libc::*;
 pub use q3shared::q_math::*;
@@ -157,13 +159,16 @@ module!(ui_connect);
 use ui_connect::*;
 
 // ---- libc's qsort, which the C calls: same algorithm, same order of ties ----
+// (glibc's qsort is qsort_r with no argument; the comparators here take
+// what the C's read from globals as the argument)
 
 extern "C" {
-    pub fn qsort(
+    pub fn qsort_r(
         base: *mut c_void,
         nmemb: usize,
         size: usize,
-        compar: Option<unsafe extern "C" fn(*const c_void, *const c_void) -> c_int>,
+        compar: Option<unsafe extern "C" fn(*const c_void, *const c_void, *mut c_void) -> c_int>,
+        arg: *mut c_void,
     );
 }
 module!(ui_display);

@@ -20,8 +20,8 @@ struct confirmMenu_t {
 
     slashX: c_int,
     question: *const c_char,
-    draw: Option<unsafe extern "C" fn()>,
-    action: Option<unsafe extern "C" fn(result: qboolean)>,
+    draw: Option<unsafe fn(&mut Ui)>,
+    action: Option<unsafe fn(&mut Ui, result: qboolean)>,
 
     style: c_int,
     lines: *mut *const c_char,
@@ -34,14 +34,14 @@ static mut s_confirm: confirmMenu_t = unsafe { std::mem::zeroed() };
 ConfirmMenu_Event
 =================
 */
-unsafe extern "C" fn ConfirmMenu_Event(ptr: *mut c_void, event: c_int) {
+unsafe fn ConfirmMenu_Event(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
     let result: qboolean;
 
     if event != QM_ACTIVATED {
         return;
     }
 
-    UI_PopMenu();
+    UI_PopMenu(ui);
 
     if (*(ptr as *mut menucommon_s)).id == ID_CONFIRM_NO {
         result = qfalse;
@@ -50,7 +50,7 @@ unsafe extern "C" fn ConfirmMenu_Event(ptr: *mut c_void, event: c_int) {
     }
 
     if let Some(action) = s_confirm.action {
-        action(result);
+        action(ui, result);
     }
 }
 
@@ -59,23 +59,23 @@ unsafe extern "C" fn ConfirmMenu_Event(ptr: *mut c_void, event: c_int) {
 ConfirmMenu_Key
 =================
 */
-unsafe extern "C" fn ConfirmMenu_Key(mut key: c_int) -> sfxHandle_t {
+unsafe fn ConfirmMenu_Key(ui: &mut Ui, mut key: c_int) -> sfxHandle_t {
     match key as keyNum_t {
         K_KP_LEFTARROW | K_LEFTARROW | K_KP_RIGHTARROW | K_RIGHTARROW => {
             key = K_TAB as c_int;
         }
 
         0x6e /* 'n' */ | 0x4e /* 'N' */ => {
-            ConfirmMenu_Event(addr_of_mut!(s_confirm.no) as *mut c_void, QM_ACTIVATED);
+            ConfirmMenu_Event(ui, addr_of_mut!(s_confirm.no) as *mut c_void, QM_ACTIVATED);
         }
 
         0x79 /* 'y' */ | 0x59 /* 'Y' */ => {
-            ConfirmMenu_Event(addr_of_mut!(s_confirm.yes) as *mut c_void, QM_ACTIVATED);
+            ConfirmMenu_Event(ui, addr_of_mut!(s_confirm.yes) as *mut c_void, QM_ACTIVATED);
         }
         _ => {}
     }
 
-    Menu_DefaultKey(&mut s_confirm.menu, key)
+    Menu_DefaultKey(ui, &mut s_confirm.menu, key)
 }
 
 /*
@@ -83,23 +83,23 @@ unsafe extern "C" fn ConfirmMenu_Key(mut key: c_int) -> sfxHandle_t {
 MessaheMenu_Draw
 =================
 */
-unsafe extern "C" fn MessageMenu_Draw() {
+unsafe fn MessageMenu_Draw(ui: &mut Ui) {
     let mut y: c_int;
 
-    UI_DrawNamedPic(142.0, 118.0, 359.0, 256.0, ART_CONFIRM_FRAME);
+    UI_DrawNamedPic(ui, 142.0, 118.0, 359.0, 256.0, ART_CONFIRM_FRAME);
 
     y = 188;
     let mut i = 0;
     while !(*s_confirm.lines.add(i)).is_null() {
-        UI_DrawProportionalString(320, y, *s_confirm.lines.add(i), s_confirm.style, color_red.as_mut_ptr());
+        UI_DrawProportionalString(ui, 320, y, *s_confirm.lines.add(i), s_confirm.style, color_red.as_mut_ptr());
         y += 18;
         i += 1;
     }
 
-    Menu_Draw(&mut s_confirm.menu);
+    Menu_Draw(ui, &mut s_confirm.menu);
 
     if let Some(draw) = s_confirm.draw {
-        draw();
+        draw(ui);
     }
 }
 
@@ -108,15 +108,15 @@ unsafe extern "C" fn MessageMenu_Draw() {
 ConfirmMenu_Draw
 =================
 */
-unsafe extern "C" fn ConfirmMenu_Draw() {
-    UI_DrawNamedPic(142.0, 118.0, 359.0, 256.0, ART_CONFIRM_FRAME);
-    UI_DrawProportionalString(320, 204, s_confirm.question, s_confirm.style, color_red.as_mut_ptr());
-    UI_DrawProportionalString(s_confirm.slashX, 265, c!("/"), UI_LEFT | UI_INVERSE, color_red.as_mut_ptr());
+unsafe fn ConfirmMenu_Draw(ui: &mut Ui) {
+    UI_DrawNamedPic(ui, 142.0, 118.0, 359.0, 256.0, ART_CONFIRM_FRAME);
+    UI_DrawProportionalString(ui, 320, 204, s_confirm.question, s_confirm.style, color_red.as_mut_ptr());
+    UI_DrawProportionalString(ui, s_confirm.slashX, 265, c!("/"), UI_LEFT | UI_INVERSE, color_red.as_mut_ptr());
 
-    Menu_Draw(&mut s_confirm.menu);
+    Menu_Draw(ui, &mut s_confirm.menu);
 
     if let Some(draw) = s_confirm.draw {
-        draw();
+        draw(ui);
     }
 }
 
@@ -125,7 +125,7 @@ unsafe extern "C" fn ConfirmMenu_Draw() {
 ConfirmMenu_Cache
 =================
 */
-pub unsafe extern "C" fn ConfirmMenu_Cache() {
+pub unsafe fn ConfirmMenu_Cache() {
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_CONFIRM_FRAME));
 }
 
@@ -147,11 +147,11 @@ unsafe fn ConfirmMenu_Button(t: *mut menutext_s, id: c_int, x: c_int, y: c_int, 
 UI_ConfirmMenu_Stlye
 =================
 */
-pub unsafe extern "C" fn UI_ConfirmMenu_Style(
+pub unsafe fn UI_ConfirmMenu_Style(ui: &mut Ui, 
     question: *const c_char,
     style: c_int,
-    draw: Option<unsafe extern "C" fn()>,
-    action: Option<unsafe extern "C" fn(result: qboolean)>,
+    draw: Option<unsafe fn(&mut Ui)>,
+    action: Option<unsafe fn(&mut Ui, result: qboolean)>,
 ) {
     let mut cstate: uiClientState_t = std::mem::zeroed();
     let n1: c_int;
@@ -197,9 +197,9 @@ pub unsafe extern "C" fn UI_ConfirmMenu_Style(
     Menu_AddItem(&mut s_confirm.menu, addr_of_mut!(s_confirm.yes) as *mut c_void);
     Menu_AddItem(&mut s_confirm.menu, addr_of_mut!(s_confirm.no) as *mut c_void);
 
-    UI_PushMenu(&mut s_confirm.menu);
+    UI_PushMenu(ui, &mut s_confirm.menu);
 
-    Menu_SetCursorToItem(&mut s_confirm.menu, addr_of_mut!(s_confirm.no) as *mut c_void);
+    Menu_SetCursorToItem(ui, &mut s_confirm.menu, addr_of_mut!(s_confirm.no) as *mut c_void);
 }
 
 /*
@@ -207,12 +207,12 @@ pub unsafe extern "C" fn UI_ConfirmMenu_Style(
 UI_ConfirmMenu
 =================
 */
-pub unsafe extern "C" fn UI_ConfirmMenu(
+pub unsafe fn UI_ConfirmMenu(ui: &mut Ui, 
     question: *const c_char,
-    draw: Option<unsafe extern "C" fn()>,
-    action: Option<unsafe extern "C" fn(result: qboolean)>,
+    draw: Option<unsafe fn(&mut Ui)>,
+    action: Option<unsafe fn(&mut Ui, result: qboolean)>,
 ) {
-    UI_ConfirmMenu_Style(question, UI_CENTER | UI_INVERSE, draw, action);
+    UI_ConfirmMenu_Style(ui, question, UI_CENTER | UI_INVERSE, draw, action);
 }
 
 /*
@@ -221,7 +221,7 @@ UI_Message
 hacked over from Confirm stuff
 =================
 */
-pub unsafe extern "C" fn UI_Message(lines: *mut *const c_char) {
+pub unsafe fn UI_Message(ui: &mut Ui, lines: *mut *const c_char) {
     let mut cstate: uiClientState_t = std::mem::zeroed();
     let n1: c_int;
     let l1: c_int;
@@ -252,7 +252,7 @@ pub unsafe extern "C" fn UI_Message(lines: *mut *const c_char) {
 
     Menu_AddItem(&mut s_confirm.menu, addr_of_mut!(s_confirm.yes) as *mut c_void);
 
-    UI_PushMenu(&mut s_confirm.menu);
+    UI_PushMenu(ui, &mut s_confirm.menu);
 
-    Menu_SetCursorToItem(&mut s_confirm.menu, addr_of_mut!(s_confirm.yes) as *mut c_void);
+    Menu_SetCursorToItem(ui, &mut s_confirm.menu, addr_of_mut!(s_confirm.yes) as *mut c_void);
 }

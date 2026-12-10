@@ -50,7 +50,7 @@ static mut s_specifyserver: specifyserver_t = unsafe { std::mem::zeroed() };
 SpecifyServer_Event
 =================
 */
-unsafe extern "C" fn SpecifyServer_Event(ptr: *mut c_void, event: c_int) {
+unsafe fn SpecifyServer_Event(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
     let mut buff = [0 as c_char; 256];
 
     match (*(ptr as *mut menucommon_s)).id {
@@ -78,7 +78,7 @@ unsafe extern "C" fn SpecifyServer_Event(ptr: *mut c_void, event: c_int) {
                 return;
             }
 
-            UI_PopMenu();
+            UI_PopMenu(ui);
         }
         _ => {}
     }
@@ -89,7 +89,7 @@ unsafe extern "C" fn SpecifyServer_Event(ptr: *mut c_void, event: c_int) {
 SpecifyServer_MenuInit
 =================
 */
-pub unsafe extern "C" fn SpecifyServer_MenuInit() {
+pub unsafe fn SpecifyServer_MenuInit() {
     // zero set all our globals
     s_specifyserver = std::mem::zeroed();
 
@@ -176,7 +176,7 @@ pub unsafe extern "C" fn SpecifyServer_MenuInit() {
 SpecifyServer_Cache
 =================
 */
-pub unsafe extern "C" fn SpecifyServer_Cache() {
+pub unsafe fn SpecifyServer_Cache() {
     // touch all our pics
     let mut i = 0;
     while !specifyserver_artlist[i].is_null() {
@@ -190,7 +190,7 @@ pub unsafe extern "C" fn SpecifyServer_Cache() {
 UI_SpecifyServerMenu
 =================
 */
-pub unsafe extern "C" fn UI_SpecifyServerMenu() {
+pub unsafe fn UI_SpecifyServerMenu(ui: &mut Ui) {
     SpecifyServer_MenuInit();
-    UI_PushMenu(&mut s_specifyserver.menu);
+    UI_PushMenu(ui, &mut s_specifyserver.menu);
 }

@@ -51,7 +51,7 @@ static mut s_mods: mods_t = unsafe { std::mem::zeroed() };
 UI_Mods_MenuEvent
 ===============
 */
-unsafe extern "C" fn UI_Mods_MenuEvent(ptr: *mut c_void, event: c_int) {
+unsafe fn UI_Mods_MenuEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
     if event != QM_ACTIVATED {
         return;
     }
@@ -60,10 +60,10 @@ unsafe extern "C" fn UI_Mods_MenuEvent(ptr: *mut c_void, event: c_int) {
         ID_GO => {
             trap_Cvar_Set(c"fs_game", cstr_ptr(*s_mods.fs_gameList.as_ptr().offset(s_mods.list.curvalue as isize)));
             trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"vid_restart;");
-            UI_PopMenu();
+            UI_PopMenu(ui);
         }
 
-        ID_BACK => UI_PopMenu(),
+        ID_BACK => UI_PopMenu(ui),
         _ => {}
     }
 }
@@ -212,7 +212,7 @@ unsafe fn UI_Mods_MenuInit() {
 UI_Mods_Cache
 =================
 */
-pub unsafe extern "C" fn UI_ModsMenu_Cache() {
+pub unsafe fn UI_ModsMenu_Cache() {
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK0));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK1));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_FIGHT0));
@@ -226,7 +226,7 @@ pub unsafe extern "C" fn UI_ModsMenu_Cache() {
 UI_ModsMenu
 ===============
 */
-pub unsafe extern "C" fn UI_ModsMenu() {
+pub unsafe fn UI_ModsMenu(ui: &mut Ui) {
     UI_Mods_MenuInit();
-    UI_PushMenu(&mut s_mods.menu);
+    UI_PushMenu(ui, &mut s_mods.menu);
 }

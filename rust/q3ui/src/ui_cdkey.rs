@@ -35,7 +35,7 @@ static mut cdkeyMenuInfo: cdkeyMenuInfo_t = unsafe { std::mem::zeroed() };
 UI_CDKeyMenu_Event
 ===============
 */
-unsafe extern "C" fn UI_CDKeyMenu_Event(ptr: *mut c_void, event: c_int) {
+unsafe fn UI_CDKeyMenu_Event(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
     if event != QM_ACTIVATED {
         return;
     }
@@ -45,10 +45,10 @@ unsafe extern "C" fn UI_CDKeyMenu_Event(ptr: *mut c_void, event: c_int) {
             if cdkeyMenuInfo.cdkey.field.buffer[0] != 0 {
                 trap_SetCDKey(cstr(&cdkeyMenuInfo.cdkey.field.buffer));
             }
-            UI_PopMenu();
+            UI_PopMenu(ui);
         }
 
-        ID_BACK => UI_PopMenu(),
+        ID_BACK => UI_PopMenu(ui),
         _ => {}
     }
 }
@@ -86,7 +86,7 @@ unsafe fn UI_CDKeyMenu_PreValidateKey(mut key: *const c_char) -> c_int {
 UI_CDKeyMenu_DrawKey
 =================
 */
-unsafe extern "C" fn UI_CDKeyMenu_DrawKey(self_: *mut c_void) {
+unsafe fn UI_CDKeyMenu_DrawKey(ui: &mut Ui, self_: *mut c_void) {
     let f: *mut menufield_s;
     let focus: bool;
     let mut style: c_int;
@@ -109,8 +109,8 @@ unsafe extern "C" fn UI_CDKeyMenu_DrawKey(self_: *mut c_void) {
 
     x = 320 - 8 * BIGCHAR_WIDTH;
     y = 240 - BIGCHAR_HEIGHT / 2;
-    UI_FillRect(x as f32, y as f32, (16 * BIGCHAR_WIDTH) as f32, BIGCHAR_HEIGHT as f32, listbar_color.as_ptr());
-    UI_DrawString(x, y, (*f).field.buffer.as_ptr(), style, color);
+    UI_FillRect(ui, x as f32, y as f32, (16 * BIGCHAR_WIDTH) as f32, BIGCHAR_HEIGHT as f32, listbar_color.as_ptr());
+    UI_DrawString(ui, x, y, (*f).field.buffer.as_ptr(), style, color);
 
     // draw cursor if we have focus
     if focus {
@@ -123,12 +123,12 @@ unsafe extern "C" fn UI_CDKeyMenu_DrawKey(self_: *mut c_void) {
         style &= !UI_PULSE;
         style |= UI_BLINK;
 
-        UI_DrawChar(x + (*f).field.cursor * BIGCHAR_WIDTH, y, c as c_int, style, color_white.as_mut_ptr());
+        UI_DrawChar(ui, x + (*f).field.cursor * BIGCHAR_WIDTH, y, c as c_int, style, color_white.as_mut_ptr());
     }
 
     val = UI_CDKeyMenu_PreValidateKey((*f).field.buffer.as_ptr());
     if val == 1 {
-        UI_DrawProportionalString(
+        UI_DrawProportionalString(ui, 
             320,
             376,
             c!("Please enter your CD Key"),
@@ -136,7 +136,7 @@ unsafe extern "C" fn UI_CDKeyMenu_DrawKey(self_: *mut c_void) {
             color_yellow.as_mut_ptr(),
         );
     } else if val == 0 {
-        UI_DrawProportionalString(
+        UI_DrawProportionalString(ui, 
             320,
             376,
             c!("The CD Key appears to be valid, thank you"),
@@ -144,7 +144,7 @@ unsafe extern "C" fn UI_CDKeyMenu_DrawKey(self_: *mut c_void) {
             color_white.as_mut_ptr(),
         );
     } else {
-        UI_DrawProportionalString(320, 376, c!("The CD Key is not valid"), UI_CENTER | UI_SMALLFONT, color_red.as_mut_ptr());
+        UI_DrawProportionalString(ui, 320, 376, c!("The CD Key is not valid"), UI_CENTER | UI_SMALLFONT, color_red.as_mut_ptr());
     }
 }
 
@@ -153,7 +153,7 @@ unsafe extern "C" fn UI_CDKeyMenu_DrawKey(self_: *mut c_void) {
 UI_CDKeyMenu_Init
 ===============
 */
-unsafe fn UI_CDKeyMenu_Init() {
+unsafe fn UI_CDKeyMenu_Init(ui: &mut Ui) {
     trap_Cvar_Set(c"ui_cdkeychecked", c"1");
 
     UI_CDKeyMenu_Cache();
@@ -213,7 +213,7 @@ unsafe fn UI_CDKeyMenu_Init() {
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.frame) as *mut c_void);
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.cdkey) as *mut c_void);
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.accept) as *mut c_void);
-    if uis.menusp != 0 {
+    if ui.uis.menusp != 0 {
         Menu_AddItem(&mut m.menu, addr_of_mut!(m.back) as *mut c_void);
     }
 
@@ -228,7 +228,7 @@ unsafe fn UI_CDKeyMenu_Init() {
 UI_CDKeyMenu_Cache
 =================
 */
-pub unsafe extern "C" fn UI_CDKeyMenu_Cache() {
+pub unsafe fn UI_CDKeyMenu_Cache() {
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_ACCEPT0));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_ACCEPT1));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK0));
@@ -241,9 +241,9 @@ pub unsafe extern "C" fn UI_CDKeyMenu_Cache() {
 UI_CDKeyMenu
 ===============
 */
-pub unsafe extern "C" fn UI_CDKeyMenu() {
-    UI_CDKeyMenu_Init();
-    UI_PushMenu(&mut cdkeyMenuInfo.menu);
+pub unsafe fn UI_CDKeyMenu(ui: &mut Ui) {
+    UI_CDKeyMenu_Init(ui);
+    UI_PushMenu(ui, &mut cdkeyMenuInfo.menu);
 }
 
 /*
@@ -251,6 +251,6 @@ pub unsafe extern "C" fn UI_CDKeyMenu() {
 UI_CDKeyMenu_f
 ===============
 */
-pub unsafe extern "C" fn UI_CDKeyMenu_f() {
-    UI_CDKeyMenu();
+pub unsafe fn UI_CDKeyMenu_f(ui: &mut Ui) {
+    UI_CDKeyMenu(ui);
 }

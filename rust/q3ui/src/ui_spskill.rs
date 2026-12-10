@@ -62,7 +62,7 @@ unsafe fn SetSkillColor(skill: c_int, color: *mut f32) {
 UI_SPSkillMenu_SkillEvent
 =================
 */
-unsafe extern "C" fn UI_SPSkillMenu_SkillEvent(ptr: *mut c_void, notification: c_int) {
+unsafe fn UI_SPSkillMenu_SkillEvent(_ui: &mut Ui, ptr: *mut c_void, notification: c_int) {
     if notification != QM_ACTIVATED {
         return;
     }
@@ -88,12 +88,12 @@ unsafe extern "C" fn UI_SPSkillMenu_SkillEvent(ptr: *mut c_void, notification: c
 UI_SPSkillMenu_FightEvent
 =================
 */
-unsafe extern "C" fn UI_SPSkillMenu_FightEvent(_ptr: *mut c_void, notification: c_int) {
+unsafe fn UI_SPSkillMenu_FightEvent(ui: &mut Ui, _ptr: *mut c_void, notification: c_int) {
     if notification != QM_ACTIVATED {
         return;
     }
 
-    UI_SPArena_Start(skillMenuInfo.arenaInfo);
+    UI_SPArena_Start(ui, skillMenuInfo.arenaInfo);
 }
 
 /*
@@ -101,13 +101,13 @@ unsafe extern "C" fn UI_SPSkillMenu_FightEvent(_ptr: *mut c_void, notification: 
 UI_SPSkillMenu_BackEvent
 =================
 */
-unsafe extern "C" fn UI_SPSkillMenu_BackEvent(_ptr: *mut c_void, notification: c_int) {
+unsafe fn UI_SPSkillMenu_BackEvent(ui: &mut Ui, _ptr: *mut c_void, notification: c_int) {
     if notification != QM_ACTIVATED {
         return;
     }
 
     trap_S_StartLocalSound(skillMenuInfo.silenceSound, CHAN_ANNOUNCER as c_int);
-    UI_PopMenu();
+    UI_PopMenu(ui);
 }
 
 /*
@@ -115,11 +115,11 @@ unsafe extern "C" fn UI_SPSkillMenu_BackEvent(_ptr: *mut c_void, notification: c
 UI_SPSkillMenu_Key
 =================
 */
-unsafe extern "C" fn UI_SPSkillMenu_Key(key: c_int) -> sfxHandle_t {
+unsafe fn UI_SPSkillMenu_Key(ui: &mut Ui, key: c_int) -> sfxHandle_t {
     if key == K_MOUSE2 as c_int || key == K_ESCAPE as c_int {
         trap_S_StartLocalSound(skillMenuInfo.silenceSound, CHAN_ANNOUNCER as c_int);
     }
-    Menu_DefaultKey(addr_of_mut!(skillMenuInfo.menu), key)
+    Menu_DefaultKey(ui, addr_of_mut!(skillMenuInfo.menu), key)
 }
 
 /*
@@ -127,7 +127,7 @@ unsafe extern "C" fn UI_SPSkillMenu_Key(key: c_int) -> sfxHandle_t {
 UI_SPSkillMenu_Cache
 =================
 */
-pub unsafe extern "C" fn UI_SPSkillMenu_Cache() {
+pub unsafe fn UI_SPSkillMenu_Cache() {
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAME));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK_FOCUS));
@@ -240,9 +240,9 @@ unsafe fn UI_SPSkillMenu_Init() {
     }
 }
 
-pub unsafe extern "C" fn UI_SPSkillMenu(arenaInfo: *const c_char) {
+pub unsafe fn UI_SPSkillMenu(ui: &mut Ui, arenaInfo: *const c_char) {
     UI_SPSkillMenu_Init();
     skillMenuInfo.arenaInfo = arenaInfo;
-    UI_PushMenu(addr_of_mut!(skillMenuInfo.menu));
-    Menu_SetCursorToItem(addr_of_mut!(skillMenuInfo.menu), addr_of_mut!(skillMenuInfo.item_fight) as *mut c_void);
+    UI_PushMenu(ui, addr_of_mut!(skillMenuInfo.menu));
+    Menu_SetCursorToItem(ui, addr_of_mut!(skillMenuInfo.menu), addr_of_mut!(skillMenuInfo.item_fight) as *mut c_void);
 }

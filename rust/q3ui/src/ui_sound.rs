@@ -50,27 +50,27 @@ static mut soundOptionsInfo: soundOptionsInfo_t = unsafe { std::mem::zeroed() };
 UI_SoundOptionsMenu_Event
 =================
 */
-unsafe extern "C" fn UI_SoundOptionsMenu_Event(ptr: *mut c_void, event: c_int) {
+unsafe fn UI_SoundOptionsMenu_Event(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
     if event != QM_ACTIVATED {
         return;
     }
 
     match (*(ptr as *mut menucommon_s)).id {
         ID_GRAPHICS => {
-            UI_PopMenu();
-            UI_GraphicsOptionsMenu();
+            UI_PopMenu(ui);
+            UI_GraphicsOptionsMenu(ui);
         }
 
         ID_DISPLAY => {
-            UI_PopMenu();
-            UI_DisplayOptionsMenu();
+            UI_PopMenu(ui);
+            UI_DisplayOptionsMenu(ui);
         }
 
         ID_SOUND => {}
 
         ID_NETWORK => {
-            UI_PopMenu();
-            UI_NetworkOptionsMenu();
+            UI_PopMenu(ui);
+            UI_NetworkOptionsMenu(ui);
         }
 
         ID_EFFECTSVOLUME => {
@@ -89,12 +89,12 @@ unsafe extern "C" fn UI_SoundOptionsMenu_Event(ptr: *mut c_void, event: c_int) {
                 trap_Cvar_SetValue(c"s_khz", 11.0);
                 trap_Cvar_SetValue(c"s_compression", 1.0);
             }
-            UI_ForceMenuOff();
+            UI_ForceMenuOff(ui);
             trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"snd_restart\n");
         }
 
         // (case ID_A3D, commented out)
-        ID_BACK => UI_PopMenu(),
+        ID_BACK => UI_PopMenu(ui),
         _ => {}
     }
 }
@@ -243,7 +243,7 @@ unsafe fn UI_SoundOptionsMenu_Init() {
 UI_SoundOptionsMenu_Cache
 ===============
 */
-pub unsafe extern "C" fn UI_SoundOptionsMenu_Cache() {
+pub unsafe fn UI_SoundOptionsMenu_Cache() {
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMEL));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMER));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK0));
@@ -255,8 +255,8 @@ pub unsafe extern "C" fn UI_SoundOptionsMenu_Cache() {
 UI_SoundOptionsMenu
 ===============
 */
-pub unsafe extern "C" fn UI_SoundOptionsMenu() {
+pub unsafe fn UI_SoundOptionsMenu(ui: &mut Ui) {
     UI_SoundOptionsMenu_Init();
-    UI_PushMenu(&mut soundOptionsInfo.menu);
-    Menu_SetCursorToItem(&mut soundOptionsInfo.menu, addr_of_mut!(soundOptionsInfo.sound) as *mut c_void);
+    UI_PushMenu(ui, &mut soundOptionsInfo.menu);
+    Menu_SetCursorToItem(ui, &mut soundOptionsInfo.menu, addr_of_mut!(soundOptionsInfo.sound) as *mut c_void);
 }

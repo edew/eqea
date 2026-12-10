@@ -131,7 +131,7 @@ unsafe fn PlayerModel_UpdateGrid() {
 PlayerModel_UpdateModel
 =================
 */
-unsafe fn PlayerModel_UpdateModel() {
+unsafe fn PlayerModel_UpdateModel(ui: &mut Ui) {
     let mut viewangles: vec3_t = [0.0; 3];
     let mut moveangles: vec3_t; // set below, as the C
     let s = &mut *addr_of_mut!(s_playermodel);
@@ -144,7 +144,7 @@ unsafe fn PlayerModel_UpdateModel() {
     moveangles = [0.0; 3]; // VectorClear
 
     UI_PlayerInfo_SetModel(&mut s.playerinfo, s.modelskin.as_ptr());
-    UI_PlayerInfo_SetInfo(
+    UI_PlayerInfo_SetInfo(ui, 
         &mut s.playerinfo,
         LEGS_IDLE as c_int,
         TORSO_STAND as c_int,
@@ -173,7 +173,7 @@ unsafe fn PlayerModel_SaveChanges() {
 PlayerModel_MenuEvent
 =================
 */
-unsafe extern "C" fn PlayerModel_MenuEvent(ptr: *mut c_void, event: c_int) {
+unsafe fn PlayerModel_MenuEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
     if event != QM_ACTIVATED {
         return;
     }
@@ -196,7 +196,7 @@ unsafe extern "C" fn PlayerModel_MenuEvent(ptr: *mut c_void, event: c_int) {
 
         ID_BACK => {
             PlayerModel_SaveChanges();
-            UI_PopMenu();
+            UI_PopMenu(ui);
         }
         _ => {}
     }
@@ -207,7 +207,7 @@ unsafe extern "C" fn PlayerModel_MenuEvent(ptr: *mut c_void, event: c_int) {
 PlayerModel_MenuKey
 =================
 */
-unsafe extern "C" fn PlayerModel_MenuKey(key: c_int) -> sfxHandle_t {
+unsafe fn PlayerModel_MenuKey(ui: &mut Ui, key: c_int) -> sfxHandle_t {
     let s = &mut *addr_of_mut!(s_playermodel);
 
     match key as keyNum_t {
@@ -216,15 +216,15 @@ unsafe extern "C" fn PlayerModel_MenuKey(key: c_int) -> sfxHandle_t {
             let picnum = (*m).id - ID_PLAYERPIC0;
             if (0..=15).contains(&picnum) {
                 if picnum > 0 {
-                    Menu_SetCursor(&mut s.menu, s.menu.cursor - 1);
-                    return menu_move_sound;
+                    Menu_SetCursor(ui, &mut s.menu, s.menu.cursor - 1);
+                    return ui.qm.menu_move_sound;
                 } else if s.modelpage > 0 {
                     s.modelpage -= 1;
-                    Menu_SetCursor(&mut s.menu, s.menu.cursor + 15);
+                    Menu_SetCursor(ui, &mut s.menu, s.menu.cursor + 15);
                     PlayerModel_UpdateGrid();
-                    return menu_move_sound;
+                    return ui.qm.menu_move_sound;
                 } else {
-                    return menu_buzz_sound;
+                    return ui.qm.menu_buzz_sound;
                 }
             }
         }
@@ -234,15 +234,15 @@ unsafe extern "C" fn PlayerModel_MenuKey(key: c_int) -> sfxHandle_t {
             let picnum = (*m).id - ID_PLAYERPIC0;
             if (0..=15).contains(&picnum) {
                 if picnum < 15 && s.modelpage * MAX_MODELSPERPAGE + picnum + 1 < s.nummodels {
-                    Menu_SetCursor(&mut s.menu, s.menu.cursor + 1);
-                    return menu_move_sound;
+                    Menu_SetCursor(ui, &mut s.menu, s.menu.cursor + 1);
+                    return ui.qm.menu_move_sound;
                 } else if picnum == 15 && s.modelpage < s.numpages - 1 {
                     s.modelpage += 1;
-                    Menu_SetCursor(&mut s.menu, s.menu.cursor - 15);
+                    Menu_SetCursor(ui, &mut s.menu, s.menu.cursor - 15);
                     PlayerModel_UpdateGrid();
-                    return menu_move_sound;
+                    return ui.qm.menu_move_sound;
                 } else {
-                    return menu_buzz_sound;
+                    return ui.qm.menu_buzz_sound;
                 }
             }
         }
@@ -253,7 +253,7 @@ unsafe extern "C" fn PlayerModel_MenuKey(key: c_int) -> sfxHandle_t {
         _ => {}
     }
 
-    Menu_DefaultKey(&mut s.menu, key)
+    Menu_DefaultKey(ui, &mut s.menu, key)
 }
 
 /// Splits `models/players/<model>/icon_<skin>` at pdest (the "icon_"):
@@ -281,7 +281,7 @@ unsafe fn PlayerModel_SetNames(s: &mut playermodel_t, buffptr: *const c_char, pd
 PlayerModel_PicEvent
 =================
 */
-unsafe extern "C" fn PlayerModel_PicEvent(ptr: *mut c_void, event: c_int) {
+unsafe fn PlayerModel_PicEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
     if event != QM_ACTIVATED {
         return;
     }
@@ -312,7 +312,7 @@ unsafe extern "C" fn PlayerModel_PicEvent(ptr: *mut c_void, event: c_int) {
         s.selectedmodel = modelnum;
 
         if trap_MemoryRemaining() > LOW_MEMORY {
-            PlayerModel_UpdateModel();
+            PlayerModel_UpdateModel(ui);
         }
     }
 }
@@ -322,21 +322,21 @@ unsafe extern "C" fn PlayerModel_PicEvent(ptr: *mut c_void, event: c_int) {
 PlayerModel_DrawPlayer
 =================
 */
-unsafe extern "C" fn PlayerModel_DrawPlayer(self_: *mut c_void) {
+unsafe fn PlayerModel_DrawPlayer(ui: &mut Ui, self_: *mut c_void) {
     let b = &mut *(self_ as *mut menubitmap_s);
 
     if trap_MemoryRemaining() <= LOW_MEMORY {
-        UI_DrawProportionalString(b.generic.x, b.generic.y + b.height / 2, c!("LOW MEMORY"), UI_LEFT, color_red.as_mut_ptr());
+        UI_DrawProportionalString(ui, b.generic.x, b.generic.y + b.height / 2, c!("LOW MEMORY"), UI_LEFT, color_red.as_mut_ptr());
         return;
     }
 
-    UI_DrawPlayer(
+    UI_DrawPlayer(ui, 
         b.generic.x as f32,
         b.generic.y as f32,
         b.width as f32,
         b.height as f32,
         addr_of_mut!(s_playermodel.playerinfo),
-        uis.realtime / 2,
+        ui.uis.realtime / 2,
     );
 }
 
@@ -457,7 +457,7 @@ unsafe fn PlayerModel_SetMenuItems() {
 PlayerModel_MenuInit
 =================
 */
-unsafe fn PlayerModel_MenuInit() {
+unsafe fn PlayerModel_MenuInit(ui: &mut Ui) {
     static mut playername: [c_char; 32] = [0; 32];
     static mut modelname: [c_char; 32] = [0; 32];
     static mut skinname: [c_char; 32] = [0; 32];
@@ -638,7 +638,7 @@ unsafe fn PlayerModel_MenuInit() {
 
     // update user interface
     PlayerModel_UpdateGrid();
-    PlayerModel_UpdateModel();
+    PlayerModel_UpdateModel(ui);
 }
 
 /*
@@ -646,7 +646,7 @@ unsafe fn PlayerModel_MenuInit() {
 PlayerModel_Cache
 =================
 */
-pub unsafe extern "C" fn PlayerModel_Cache() {
+pub unsafe fn PlayerModel_Cache() {
     let mut i = 0;
     while !playermodel_artlist[i].is_null() {
         trap_R_RegisterShaderNoMip(cstr_ptr(playermodel_artlist[i]));
@@ -659,13 +659,13 @@ pub unsafe extern "C" fn PlayerModel_Cache() {
     }
 }
 
-pub unsafe extern "C" fn UI_PlayerModelMenu() {
-    PlayerModel_MenuInit();
+pub unsafe fn UI_PlayerModelMenu(ui: &mut Ui) {
+    PlayerModel_MenuInit(ui);
 
-    UI_PushMenu(addr_of_mut!(s_playermodel.menu));
+    UI_PushMenu(ui, addr_of_mut!(s_playermodel.menu));
 
     let sel = s_playermodel.selectedmodel % MAX_MODELSPERPAGE;
-    Menu_SetCursorToItem(
+    Menu_SetCursorToItem(ui, 
         addr_of_mut!(s_playermodel.menu),
         s_playermodel.pics.as_mut_ptr().offset(sel as isize) as *mut c_void,
     );

@@ -46,7 +46,7 @@ static mut setupMenuInfo: setupMenuInfo_t = unsafe { std::mem::zeroed() };
 Setup_ResetDefaults_Action
 =================
 */
-unsafe extern "C" fn Setup_ResetDefaults_Action(result: qboolean) {
+unsafe fn Setup_ResetDefaults_Action(_ui: &mut Ui, result: qboolean) {
     if result == 0 {
         return;
     }
@@ -60,15 +60,15 @@ unsafe extern "C" fn Setup_ResetDefaults_Action(result: qboolean) {
 Setup_ResetDefaults_Draw
 =================
 */
-unsafe extern "C" fn Setup_ResetDefaults_Draw() {
-    UI_DrawProportionalString(
+unsafe fn Setup_ResetDefaults_Draw(ui: &mut Ui) {
+    UI_DrawProportionalString(ui, 
         SCREEN_WIDTH / 2,
         356 + PROP_HEIGHT * 0,
         c!("WARNING: This will reset *ALL*"),
         UI_CENTER | UI_SMALLFONT,
         color_yellow.as_mut_ptr(),
     );
-    UI_DrawProportionalString(
+    UI_DrawProportionalString(ui, 
         SCREEN_WIDTH / 2,
         356 + PROP_HEIGHT * 1,
         c!("options to their default values."),
@@ -82,29 +82,29 @@ unsafe extern "C" fn Setup_ResetDefaults_Draw() {
 UI_SetupMenu_Event
 ===============
 */
-unsafe extern "C" fn UI_SetupMenu_Event(ptr: *mut c_void, event: c_int) {
+unsafe fn UI_SetupMenu_Event(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
     if event != QM_ACTIVATED {
         return;
     }
 
     match (*(ptr as *mut menucommon_s)).id {
-        ID_CUSTOMIZEPLAYER => UI_PlayerSettingsMenu(),
+        ID_CUSTOMIZEPLAYER => UI_PlayerSettingsMenu(ui),
 
-        ID_CUSTOMIZECONTROLS => UI_ControlsMenu(),
+        ID_CUSTOMIZECONTROLS => UI_ControlsMenu(ui),
 
-        ID_SYSTEMCONFIG => UI_GraphicsOptionsMenu(),
+        ID_SYSTEMCONFIG => UI_GraphicsOptionsMenu(ui),
 
-        ID_GAME => UI_PreferencesMenu(),
+        ID_GAME => UI_PreferencesMenu(ui),
 
-        ID_CDKEY => UI_CDKeyMenu(),
+        ID_CDKEY => UI_CDKeyMenu(ui),
 
         //	case ID_LOAD: UI_LoadConfigMenu();
         //	case ID_SAVE: UI_SaveConfigMenu();
         ID_DEFAULTS => {
-            UI_ConfirmMenu(c!("SET TO DEFAULTS?"), Some(Setup_ResetDefaults_Draw), Some(Setup_ResetDefaults_Action))
+            UI_ConfirmMenu(ui, c!("SET TO DEFAULTS?"), Some(Setup_ResetDefaults_Draw), Some(Setup_ResetDefaults_Action))
         }
 
-        ID_BACK => UI_PopMenu(),
+        ID_BACK => UI_PopMenu(ui),
         _ => {}
     }
 }
@@ -214,7 +214,7 @@ unsafe fn UI_SetupMenu_Init() {
 UI_SetupMenu_Cache
 =================
 */
-pub unsafe extern "C" fn UI_SetupMenu_Cache() {
+pub unsafe fn UI_SetupMenu_Cache() {
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK0));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK1));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMEL));
@@ -226,7 +226,7 @@ pub unsafe extern "C" fn UI_SetupMenu_Cache() {
 UI_SetupMenu
 ===============
 */
-pub unsafe extern "C" fn UI_SetupMenu() {
+pub unsafe fn UI_SetupMenu(ui: &mut Ui) {
     UI_SetupMenu_Init();
-    UI_PushMenu(&mut setupMenuInfo.menu);
+    UI_PushMenu(ui, &mut setupMenuInfo.menu);
 }

@@ -5,16 +5,34 @@
 
 use super::*;
 
-pub static mut menu_in_sound: sfxHandle_t = 0;
-pub static mut menu_move_sound: sfxHandle_t = 0;
-pub static mut menu_out_sound: sfxHandle_t = 0;
-pub static mut menu_buzz_sound: sfxHandle_t = 0;
-pub static mut menu_null_sound: sfxHandle_t = 0;
-pub static mut weaponChangeSound: sfxHandle_t = 0;
+/// The framework's sounds and slider shaders (Menu_Cache)
+pub struct QMenu {
+    pub menu_in_sound: sfxHandle_t,
+    pub menu_move_sound: sfxHandle_t,
+    pub menu_out_sound: sfxHandle_t,
+    pub menu_buzz_sound: sfxHandle_t,
+    pub menu_null_sound: sfxHandle_t,
+    pub weaponChangeSound: sfxHandle_t,
+    pub sliderBar: qhandle_t,
+    pub sliderButton_0: qhandle_t,
+    pub sliderButton_1: qhandle_t,
+}
 
-static mut sliderBar: qhandle_t = 0;
-static mut sliderButton_0: qhandle_t = 0;
-static mut sliderButton_1: qhandle_t = 0;
+impl QMenu {
+    pub const fn new() -> QMenu {
+        QMenu {
+            menu_in_sound: 0,
+            menu_move_sound: 0,
+            menu_out_sound: 0,
+            menu_buzz_sound: 0,
+            menu_null_sound: 0,
+            weaponChangeSound: 0,
+            sliderBar: 0,
+            sliderButton_0: 0,
+            sliderButton_1: 0,
+        }
+    }
+}
 
 pub static mut menu_text_color: vec4_t = [1.0, 1.0, 1.0, 1.0];
 pub static mut color_black: vec4_t = [0.00, 0.00, 0.00, 1.00];
@@ -31,10 +49,10 @@ pub static mut text_color_highlight: vec4_t = [1.00, 1.00, 0.00, 1.00]; // brigh
 pub static mut listbar_color: vec4_t = [1.00, 0.43, 0.00, 0.30]; // transluscent orange
 
 /// The callback of an item, called with the item (void *self).
-unsafe fn callback(g: *mut menucommon_s, notification: c_int) -> bool {
+unsafe fn callback(ui: &mut Ui, g: *mut menucommon_s, notification: c_int) -> bool {
     match (*g).callback {
         Some(cb) => {
-            cb(g as *mut c_void, notification);
+            cb(ui, g as *mut c_void, notification);
             true
         }
         None => false,
@@ -55,7 +73,7 @@ unsafe fn Text_Init(t: *mut menutext_s) {
 Text_Draw
 =================
 */
-unsafe fn Text_Draw(t: *mut menutext_s) {
+unsafe fn Text_Draw(ui: &mut Ui, t: *mut menutext_s) {
     let x: c_int;
     let y: c_int;
     let mut buff = [0 as c_char; 512];
@@ -82,7 +100,7 @@ unsafe fn Text_Draw(t: *mut menutext_s) {
         color = (*t).color;
     }
 
-    UI_DrawString(x, y, buff.as_ptr(), (*t).style, color);
+    UI_DrawString(ui, x, y, buff.as_ptr(), (*t).style, color);
 }
 
 /*
@@ -99,7 +117,7 @@ unsafe fn BText_Init(t: *mut menutext_s) {
 BText_Draw
 =================
 */
-unsafe fn BText_Draw(t: *mut menutext_s) {
+unsafe fn BText_Draw(ui: &mut Ui, t: *mut menutext_s) {
     let x: c_int;
     let y: c_int;
     let color: *mut f32;
@@ -113,7 +131,7 @@ unsafe fn BText_Draw(t: *mut menutext_s) {
         color = (*t).color;
     }
 
-    UI_DrawBannerString(x, y, (*t).string, (*t).style, color);
+    UI_DrawBannerString(ui, x, y, (*t).string, (*t).style, color);
 }
 
 /*
@@ -152,7 +170,7 @@ unsafe fn PText_Init(t: *mut menutext_s) {
 PText_Draw
 =================
 */
-unsafe fn PText_Draw(t: *mut menutext_s) {
+unsafe fn PText_Draw(ui: &mut Ui, t: *mut menutext_s) {
     let x: c_int;
     let y: c_int;
     let color: *mut f32;
@@ -176,7 +194,7 @@ unsafe fn PText_Draw(t: *mut menutext_s) {
         }
     }
 
-    UI_DrawProportionalString(x, y, (*t).string, style, color);
+    UI_DrawProportionalString(ui, x, y, (*t).string, style, color);
 }
 
 /*
@@ -184,7 +202,7 @@ unsafe fn PText_Draw(t: *mut menutext_s) {
 Bitmap_Init
 =================
 */
-pub unsafe extern "C" fn Bitmap_Init(b: *mut menubitmap_s) {
+pub unsafe fn Bitmap_Init(b: *mut menubitmap_s) {
     let mut x: c_int;
     let y: c_int;
     let mut w: c_int;
@@ -221,7 +239,7 @@ pub unsafe extern "C" fn Bitmap_Init(b: *mut menubitmap_s) {
 Bitmap_Draw
 =================
 */
-pub unsafe extern "C" fn Bitmap_Draw(b: *mut menubitmap_s) {
+pub unsafe fn Bitmap_Draw(ui: &mut Ui, b: *mut menubitmap_s) {
     let mut x: f32;
     let y: f32;
     let w: f32;
@@ -255,12 +273,12 @@ pub unsafe extern "C" fn Bitmap_Draw(b: *mut menubitmap_s) {
     if (*b).generic.flags & QMF_GRAYED != 0 {
         if (*b).shader != 0 {
             trap_R_SetColor(Some(&colorMdGrey));
-            UI_DrawHandlePic(x, y, w, h, (*b).shader);
+            UI_DrawHandlePic(ui, x, y, w, h, (*b).shader);
             trap_R_SetColor(None);
         }
     } else {
         if (*b).shader != 0 {
-            UI_DrawHandlePic(x, y, w, h, (*b).shader);
+            UI_DrawHandlePic(ui, x, y, w, h, (*b).shader);
         }
 
         // bk001204 - parentheses
@@ -275,20 +293,20 @@ pub unsafe extern "C" fn Bitmap_Draw(b: *mut menubitmap_s) {
             } else {
                 color = pulse_color.as_mut_ptr();
             }
-            *color.add(3) = (0.5 + 0.5 * ((uis.realtime / PULSE_DIVISOR) as f64).sin()) as f32;
+            *color.add(3) = (0.5 + 0.5 * ((ui.uis.realtime / PULSE_DIVISOR) as f64).sin()) as f32;
 
             trap_R_SetColor(v4(color));
-            UI_DrawHandlePic(x, y, w, h, (*b).focusshader);
+            UI_DrawHandlePic(ui, x, y, w, h, (*b).focusshader);
             trap_R_SetColor(None);
         } else if ((*b).generic.flags & QMF_HIGHLIGHT) != 0
             || (((*b).generic.flags & QMF_HIGHLIGHT_IF_FOCUS) != 0 && (Menu_ItemAtCursor((*b).generic.parent) == b as *mut c_void))
         {
             if !(*b).focuscolor.is_null() {
                 trap_R_SetColor(v4((*b).focuscolor));
-                UI_DrawHandlePic(x, y, w, h, (*b).focusshader);
+                UI_DrawHandlePic(ui, x, y, w, h, (*b).focusshader);
                 trap_R_SetColor(None);
             } else {
-                UI_DrawHandlePic(x, y, w, h, (*b).focusshader);
+                UI_DrawHandlePic(ui, x, y, w, h, (*b).focusshader);
             }
         }
     }
@@ -321,7 +339,7 @@ unsafe fn Action_Init(a: *mut menuaction_s) {
 Action_Draw
 =================
 */
-unsafe fn Action_Draw(a: *mut menuaction_s) {
+unsafe fn Action_Draw(ui: &mut Ui, a: *mut menuaction_s) {
     let x: c_int;
     let y: c_int;
     let mut style: c_int;
@@ -344,11 +362,11 @@ unsafe fn Action_Draw(a: *mut menuaction_s) {
     x = (*a).generic.x;
     y = (*a).generic.y;
 
-    UI_DrawString(x, y, (*a).generic.name, UI_LEFT | style, color);
+    UI_DrawString(ui, x, y, (*a).generic.name, UI_LEFT | style, color);
 
     if (*(*a).generic.parent).cursor == (*a).generic.menuPosition {
         // draw cursor
-        UI_DrawChar(x - BIGCHAR_WIDTH, y, 13, UI_LEFT | UI_BLINK, color);
+        UI_DrawChar(ui, x - BIGCHAR_WIDTH, y, 13, UI_LEFT | UI_BLINK, color);
     }
 }
 
@@ -378,7 +396,7 @@ unsafe fn RadioButton_Init(rb: *mut menuradiobutton_s) {
 RadioButton_Key
 =================
 */
-unsafe fn RadioButton_Key(rb: *mut menuradiobutton_s, key: c_int) -> sfxHandle_t {
+unsafe fn RadioButton_Key(ui: &mut Ui, rb: *mut menuradiobutton_s, key: c_int) -> sfxHandle_t {
     let toggle = match key as keyNum_t {
         K_MOUSE1 => (*rb).generic.flags & QMF_HASMOUSEFOCUS != 0,
 
@@ -389,9 +407,9 @@ unsafe fn RadioButton_Key(rb: *mut menuradiobutton_s, key: c_int) -> sfxHandle_t
     };
     if toggle {
         (*rb).curvalue = ((*rb).curvalue == 0) as c_int;
-        callback(&mut (*rb).generic, QM_ACTIVATED);
+        callback(ui, &mut (*rb).generic, QM_ACTIVATED);
 
-        return menu_move_sound;
+        return ui.qm.menu_move_sound;
     }
 
     // key not handled
@@ -403,7 +421,7 @@ unsafe fn RadioButton_Key(rb: *mut menuradiobutton_s, key: c_int) -> sfxHandle_t
 RadioButton_Draw
 =================
 */
-unsafe fn RadioButton_Draw(rb: *mut menuradiobutton_s) {
+unsafe fn RadioButton_Draw(ui: &mut Ui, rb: *mut menuradiobutton_s) {
     let x: c_int;
     let y: c_int;
     let color: *mut f32;
@@ -428,26 +446,26 @@ unsafe fn RadioButton_Draw(rb: *mut menuradiobutton_s) {
 
     if focus {
         // draw cursor
-        UI_FillRect(
+        UI_FillRect(ui, 
             (*rb).generic.left as f32,
             (*rb).generic.top as f32,
             ((*rb).generic.right - (*rb).generic.left + 1) as f32,
             ((*rb).generic.bottom - (*rb).generic.top + 1) as f32,
             listbar_color.as_ptr(),
         );
-        UI_DrawChar(x, y, 13, UI_CENTER | UI_BLINK | UI_SMALLFONT, color);
+        UI_DrawChar(ui, x, y, 13, UI_CENTER | UI_BLINK | UI_SMALLFONT, color);
     }
 
     if !(*rb).generic.name.is_null() {
-        UI_DrawString(x - SMALLCHAR_WIDTH, y, (*rb).generic.name, UI_RIGHT | UI_SMALLFONT, color);
+        UI_DrawString(ui, x - SMALLCHAR_WIDTH, y, (*rb).generic.name, UI_RIGHT | UI_SMALLFONT, color);
     }
 
     if (*rb).curvalue == 0 {
-        UI_DrawHandlePic((x + SMALLCHAR_WIDTH) as f32, (y + 2) as f32, 16.0, 16.0, uis.rb_off);
-        UI_DrawString(x + SMALLCHAR_WIDTH + 16, y, c!("off"), style, color);
+        UI_DrawHandlePic(ui, (x + SMALLCHAR_WIDTH) as f32, (y + 2) as f32, 16.0, 16.0, ui.uis.rb_off);
+        UI_DrawString(ui, x + SMALLCHAR_WIDTH + 16, y, c!("off"), style, color);
     } else {
-        UI_DrawHandlePic((x + SMALLCHAR_WIDTH) as f32, (y + 2) as f32, 16.0, 16.0, uis.rb_on);
-        UI_DrawString(x + SMALLCHAR_WIDTH + 16, y, c!("on"), style, color);
+        UI_DrawHandlePic(ui, (x + SMALLCHAR_WIDTH) as f32, (y + 2) as f32, 16.0, 16.0, ui.uis.rb_on);
+        UI_DrawString(ui, x + SMALLCHAR_WIDTH + 16, y, c!("on"), style, color);
     }
 }
 
@@ -477,14 +495,14 @@ unsafe fn Slider_Init(s: *mut menuslider_s) {
 Slider_Key
 =================
 */
-unsafe fn Slider_Key(s: *mut menuslider_s, key: c_int) -> sfxHandle_t {
+unsafe fn Slider_Key(ui: &mut Ui, s: *mut menuslider_s, key: c_int) -> sfxHandle_t {
     let sound: sfxHandle_t;
     let x: c_int;
     let oldvalue: c_int;
 
     match key as keyNum_t {
         K_MOUSE1 => {
-            x = uis.cursorx - (*s).generic.x - 2 * SMALLCHAR_WIDTH;
+            x = ui.uis.cursorx - (*s).generic.x - 2 * SMALLCHAR_WIDTH;
             oldvalue = c_ftoi((*s).curvalue);
             (*s).curvalue = (x as f32 / (SLIDER_RANGE * SMALLCHAR_WIDTH) as f32) * ((*s).maxvalue - (*s).minvalue) + (*s).minvalue;
 
@@ -494,7 +512,7 @@ unsafe fn Slider_Key(s: *mut menuslider_s, key: c_int) -> sfxHandle_t {
                 (*s).curvalue = (*s).maxvalue;
             }
             if (*s).curvalue != oldvalue as f32 {
-                sound = menu_move_sound;
+                sound = ui.qm.menu_move_sound;
             } else {
                 sound = 0;
             }
@@ -503,18 +521,18 @@ unsafe fn Slider_Key(s: *mut menuslider_s, key: c_int) -> sfxHandle_t {
         K_KP_LEFTARROW | K_LEFTARROW => {
             if (*s).curvalue > (*s).minvalue {
                 (*s).curvalue -= 1.0;
-                sound = menu_move_sound;
+                sound = ui.qm.menu_move_sound;
             } else {
-                sound = menu_buzz_sound;
+                sound = ui.qm.menu_buzz_sound;
             }
         }
 
         K_KP_RIGHTARROW | K_RIGHTARROW => {
             if (*s).curvalue < (*s).maxvalue {
                 (*s).curvalue += 1.0;
-                sound = menu_move_sound;
+                sound = ui.qm.menu_move_sound;
             } else {
-                sound = menu_buzz_sound;
+                sound = ui.qm.menu_buzz_sound;
             }
         }
 
@@ -525,7 +543,7 @@ unsafe fn Slider_Key(s: *mut menuslider_s, key: c_int) -> sfxHandle_t {
     }
 
     if sound != 0 {
-        callback(&mut (*s).generic, QM_ACTIVATED);
+        callback(ui, &mut (*s).generic, QM_ACTIVATED);
     }
 
     sound
@@ -536,7 +554,7 @@ unsafe fn Slider_Key(s: *mut menuslider_s, key: c_int) -> sfxHandle_t {
 Slider_Draw
 =================
 */
-unsafe fn Slider_Draw(s: *mut menuslider_s) {
+unsafe fn Slider_Draw(ui: &mut Ui, s: *mut menuslider_s) {
     let x: c_int;
     let y: c_int;
     let style: c_int;
@@ -560,11 +578,11 @@ unsafe fn Slider_Draw(s: *mut menuslider_s) {
     }
 
     // draw label
-    UI_DrawString(x - SMALLCHAR_WIDTH, y, (*s).generic.name, UI_RIGHT | style, color);
+    UI_DrawString(ui, x - SMALLCHAR_WIDTH, y, (*s).generic.name, UI_RIGHT | style, color);
 
     // draw slider
     UI_SetColor(color);
-    UI_DrawHandlePic((x + SMALLCHAR_WIDTH) as f32, y as f32, 96.0, 16.0, sliderBar);
+    UI_DrawHandlePic(ui, (x + SMALLCHAR_WIDTH) as f32, y as f32, 96.0, 16.0, ui.qm.sliderBar);
     UI_SetColor(null());
 
     // clamp thumb
@@ -581,12 +599,12 @@ unsafe fn Slider_Draw(s: *mut menuslider_s) {
 
     // draw thumb
     if style & UI_PULSE != 0 {
-        button = sliderButton_1;
+        button = ui.qm.sliderButton_1;
     } else {
-        button = sliderButton_0;
+        button = ui.qm.sliderButton_0;
     }
 
-    UI_DrawHandlePic(
+    UI_DrawHandlePic(ui, 
         (c_ftoi((x + 2 * SMALLCHAR_WIDTH) as f32 + ((SLIDER_RANGE - 1) * SMALLCHAR_WIDTH) as f32 * (*s).range) - 2) as f32,
         (y - 2) as f32,
         12.0,
@@ -638,7 +656,7 @@ unsafe fn SpinControl_Init(s: *mut menulist_s) {
 SpinControl_Key
 =================
 */
-unsafe fn SpinControl_Key(s: *mut menulist_s, key: c_int) -> sfxHandle_t {
+unsafe fn SpinControl_Key(ui: &mut Ui, s: *mut menulist_s, key: c_int) -> sfxHandle_t {
     let mut sound: sfxHandle_t;
 
     sound = 0;
@@ -648,31 +666,31 @@ unsafe fn SpinControl_Key(s: *mut menulist_s, key: c_int) -> sfxHandle_t {
             if (*s).curvalue >= (*s).numitems {
                 (*s).curvalue = 0;
             }
-            sound = menu_move_sound;
+            sound = ui.qm.menu_move_sound;
         }
 
         K_KP_LEFTARROW | K_LEFTARROW => {
             if (*s).curvalue > 0 {
                 (*s).curvalue -= 1;
-                sound = menu_move_sound;
+                sound = ui.qm.menu_move_sound;
             } else {
-                sound = menu_buzz_sound;
+                sound = ui.qm.menu_buzz_sound;
             }
         }
 
         K_KP_RIGHTARROW | K_RIGHTARROW => {
             if (*s).curvalue < (*s).numitems - 1 {
                 (*s).curvalue += 1;
-                sound = menu_move_sound;
+                sound = ui.qm.menu_move_sound;
             } else {
-                sound = menu_buzz_sound;
+                sound = ui.qm.menu_buzz_sound;
             }
         }
         _ => {}
     }
 
     if sound != 0 {
-        callback(&mut (*s).generic, QM_ACTIVATED);
+        callback(ui, &mut (*s).generic, QM_ACTIVATED);
     }
 
     sound
@@ -683,7 +701,7 @@ unsafe fn SpinControl_Key(s: *mut menulist_s, key: c_int) -> sfxHandle_t {
 SpinControl_Draw
 =================
 */
-unsafe fn SpinControl_Draw(s: *mut menulist_s) {
+unsafe fn SpinControl_Draw(ui: &mut Ui, s: *mut menulist_s) {
     let color: *mut f32;
     let x: c_int;
     let y: c_int;
@@ -710,18 +728,18 @@ unsafe fn SpinControl_Draw(s: *mut menulist_s) {
 
     if focus {
         // draw cursor
-        UI_FillRect(
+        UI_FillRect(ui, 
             (*s).generic.left as f32,
             (*s).generic.top as f32,
             ((*s).generic.right - (*s).generic.left + 1) as f32,
             ((*s).generic.bottom - (*s).generic.top + 1) as f32,
             listbar_color.as_ptr(),
         );
-        UI_DrawChar(x, y, 13, UI_CENTER | UI_BLINK | UI_SMALLFONT, color);
+        UI_DrawChar(ui, x, y, 13, UI_CENTER | UI_BLINK | UI_SMALLFONT, color);
     }
 
-    UI_DrawString(x - SMALLCHAR_WIDTH, y, (*s).generic.name, style | UI_RIGHT, color);
-    UI_DrawString(x + SMALLCHAR_WIDTH, y, *(*s).itemnames.offset((*s).curvalue as isize), style | UI_LEFT, color);
+    UI_DrawString(ui, x - SMALLCHAR_WIDTH, y, (*s).generic.name, style | UI_RIGHT, color);
+    UI_DrawString(ui, x + SMALLCHAR_WIDTH, y, *(*s).itemnames.offset((*s).curvalue as isize), style | UI_LEFT, color);
 }
 
 /*
@@ -761,7 +779,7 @@ unsafe fn ScrollList_Init(l: *mut menulist_s) {
 ScrollList_Key
 =================
 */
-pub unsafe extern "C" fn ScrollList_Key(l: *mut menulist_s, mut key: c_int) -> sfxHandle_t {
+pub unsafe fn ScrollList_Key(ui: &mut Ui, l: *mut menulist_s, mut key: c_int) -> sfxHandle_t {
     let mut x: c_int;
     let y: c_int;
     let w: c_int;
@@ -782,23 +800,23 @@ pub unsafe extern "C" fn ScrollList_Key(l: *mut menulist_s, mut key: c_int) -> s
                 if (*l).generic.flags & QMF_CENTER_JUSTIFY != 0 {
                     x -= w / 2;
                 }
-                if UI_CursorInRect(x, y, w, (*l).height * SMALLCHAR_HEIGHT) != 0 {
-                    cursorx = (uis.cursorx - x) / SMALLCHAR_WIDTH;
+                if UI_CursorInRect(ui, x, y, w, (*l).height * SMALLCHAR_HEIGHT) != 0 {
+                    cursorx = (ui.uis.cursorx - x) / SMALLCHAR_WIDTH;
                     column = cursorx / ((*l).width + (*l).seperation);
-                    cursory = (uis.cursory - y) / SMALLCHAR_HEIGHT;
+                    cursory = (ui.uis.cursory - y) / SMALLCHAR_HEIGHT;
                     index = column * (*l).height + cursory;
                     if (*l).top + index < (*l).numitems {
                         (*l).oldvalue = (*l).curvalue;
                         (*l).curvalue = (*l).top + index;
 
-                        if (*l).oldvalue != (*l).curvalue && callback(&mut (*l).generic, QM_GOTFOCUS) {
-                            return menu_move_sound;
+                        if (*l).oldvalue != (*l).curvalue && callback(ui, &mut (*l).generic, QM_GOTFOCUS) {
+                            return ui.qm.menu_move_sound;
                         }
                     }
                 }
 
                 // absorbed, silent sound effect
-                return menu_null_sound;
+                return ui.qm.menu_null_sound;
             }
         }
 
@@ -807,10 +825,10 @@ pub unsafe extern "C" fn ScrollList_Key(l: *mut menulist_s, mut key: c_int) -> s
             (*l).curvalue = 0;
             (*l).top = 0;
 
-            if (*l).oldvalue != (*l).curvalue && callback(&mut (*l).generic, QM_GOTFOCUS) {
-                return menu_move_sound;
+            if (*l).oldvalue != (*l).curvalue && callback(ui, &mut (*l).generic, QM_GOTFOCUS) {
+                return ui.qm.menu_move_sound;
             }
-            return menu_buzz_sound;
+            return ui.qm.menu_buzz_sound;
         }
 
         K_KP_END | K_END => {
@@ -826,15 +844,15 @@ pub unsafe extern "C" fn ScrollList_Key(l: *mut menulist_s, mut key: c_int) -> s
                 (*l).top = 0;
             }
 
-            if (*l).oldvalue != (*l).curvalue && callback(&mut (*l).generic, QM_GOTFOCUS) {
-                return menu_move_sound;
+            if (*l).oldvalue != (*l).curvalue && callback(ui, &mut (*l).generic, QM_GOTFOCUS) {
+                return ui.qm.menu_move_sound;
             }
-            return menu_buzz_sound;
+            return ui.qm.menu_buzz_sound;
         }
 
         K_PGUP | K_KP_PGUP => {
             if (*l).columns > 1 {
-                return menu_null_sound;
+                return ui.qm.menu_null_sound;
             }
 
             if (*l).curvalue > 0 {
@@ -848,16 +866,16 @@ pub unsafe extern "C" fn ScrollList_Key(l: *mut menulist_s, mut key: c_int) -> s
                     (*l).top = 0;
                 }
 
-                callback(&mut (*l).generic, QM_GOTFOCUS);
+                callback(ui, &mut (*l).generic, QM_GOTFOCUS);
 
-                return menu_move_sound;
+                return ui.qm.menu_move_sound;
             }
-            return menu_buzz_sound;
+            return ui.qm.menu_buzz_sound;
         }
 
         K_PGDN | K_KP_PGDN => {
             if (*l).columns > 1 {
-                return menu_null_sound;
+                return ui.qm.menu_null_sound;
             }
 
             if (*l).curvalue < (*l).numitems - 1 {
@@ -871,16 +889,16 @@ pub unsafe extern "C" fn ScrollList_Key(l: *mut menulist_s, mut key: c_int) -> s
                     (*l).top = 0;
                 }
 
-                callback(&mut (*l).generic, QM_GOTFOCUS);
+                callback(ui, &mut (*l).generic, QM_GOTFOCUS);
 
-                return menu_move_sound;
+                return ui.qm.menu_move_sound;
             }
-            return menu_buzz_sound;
+            return ui.qm.menu_buzz_sound;
         }
 
         K_KP_UPARROW | K_UPARROW => {
             if (*l).curvalue == 0 {
-                return menu_buzz_sound;
+                return ui.qm.menu_buzz_sound;
             }
 
             (*l).oldvalue = (*l).curvalue;
@@ -894,14 +912,14 @@ pub unsafe extern "C" fn ScrollList_Key(l: *mut menulist_s, mut key: c_int) -> s
                 }
             }
 
-            callback(&mut (*l).generic, QM_GOTFOCUS);
+            callback(ui, &mut (*l).generic, QM_GOTFOCUS);
 
-            return menu_move_sound;
+            return ui.qm.menu_move_sound;
         }
 
         K_KP_DOWNARROW | K_DOWNARROW => {
             if (*l).curvalue == (*l).numitems - 1 {
-                return menu_buzz_sound;
+                return ui.qm.menu_buzz_sound;
             }
 
             (*l).oldvalue = (*l).curvalue;
@@ -915,18 +933,18 @@ pub unsafe extern "C" fn ScrollList_Key(l: *mut menulist_s, mut key: c_int) -> s
                 }
             }
 
-            callback(&mut (*l).generic, QM_GOTFOCUS);
+            callback(ui, &mut (*l).generic, QM_GOTFOCUS);
 
-            return menu_move_sound;
+            return ui.qm.menu_move_sound;
         }
 
         K_KP_LEFTARROW | K_LEFTARROW => {
             if (*l).columns == 1 {
-                return menu_null_sound;
+                return ui.qm.menu_null_sound;
             }
 
             if (*l).curvalue < (*l).height {
-                return menu_buzz_sound;
+                return ui.qm.menu_buzz_sound;
             }
 
             (*l).oldvalue = (*l).curvalue;
@@ -936,20 +954,20 @@ pub unsafe extern "C" fn ScrollList_Key(l: *mut menulist_s, mut key: c_int) -> s
                 (*l).top -= (*l).height;
             }
 
-            callback(&mut (*l).generic, QM_GOTFOCUS);
+            callback(ui, &mut (*l).generic, QM_GOTFOCUS);
 
-            return menu_move_sound;
+            return ui.qm.menu_move_sound;
         }
 
         K_KP_RIGHTARROW | K_RIGHTARROW => {
             if (*l).columns == 1 {
-                return menu_null_sound;
+                return ui.qm.menu_null_sound;
             }
 
             c = (*l).curvalue + (*l).height;
 
             if c >= (*l).numitems {
-                return menu_buzz_sound;
+                return ui.qm.menu_buzz_sound;
             }
 
             (*l).oldvalue = (*l).curvalue;
@@ -959,9 +977,9 @@ pub unsafe extern "C" fn ScrollList_Key(l: *mut menulist_s, mut key: c_int) -> s
                 (*l).top += (*l).height;
             }
 
-            callback(&mut (*l).generic, QM_GOTFOCUS);
+            callback(ui, &mut (*l).generic, QM_GOTFOCUS);
 
-            return menu_move_sound;
+            return ui.qm.menu_move_sound;
         }
         _ => {}
     }
@@ -998,16 +1016,16 @@ pub unsafe extern "C" fn ScrollList_Key(l: *mut menulist_s, mut key: c_int) -> s
             if (*l).curvalue != j {
                 (*l).oldvalue = (*l).curvalue;
                 (*l).curvalue = j;
-                callback(&mut (*l).generic, QM_GOTFOCUS);
-                return menu_move_sound;
+                callback(ui, &mut (*l).generic, QM_GOTFOCUS);
+                return ui.qm.menu_move_sound;
             }
 
-            return menu_buzz_sound;
+            return ui.qm.menu_buzz_sound;
         }
         i += 1;
     }
 
-    menu_buzz_sound
+    ui.qm.menu_buzz_sound
 }
 
 /*
@@ -1015,7 +1033,7 @@ pub unsafe extern "C" fn ScrollList_Key(l: *mut menulist_s, mut key: c_int) -> s
 ScrollList_Draw
 =================
 */
-pub unsafe extern "C" fn ScrollList_Draw(l: *mut menulist_s) {
+pub unsafe fn ScrollList_Draw(ui: &mut Ui, l: *mut menulist_s) {
     let mut x: c_int;
     let mut u: c_int;
     let mut y: c_int;
@@ -1043,7 +1061,7 @@ pub unsafe extern "C" fn ScrollList_Draw(l: *mut menulist_s) {
                     u -= ((*l).width * SMALLCHAR_WIDTH) / 2 + 1;
                 }
 
-                UI_FillRect(
+                UI_FillRect(ui, 
                     u as f32,
                     y as f32,
                     ((*l).width * SMALLCHAR_WIDTH) as f32,
@@ -1065,7 +1083,7 @@ pub unsafe extern "C" fn ScrollList_Draw(l: *mut menulist_s) {
                 style |= UI_CENTER;
             }
 
-            UI_DrawString(x, y, *(*l).itemnames.offset(i as isize), style, color);
+            UI_DrawString(ui, x, y, *(*l).itemnames.offset(i as isize), style, color);
 
             y += SMALLCHAR_HEIGHT;
             i += 1;
@@ -1080,7 +1098,7 @@ pub unsafe extern "C" fn ScrollList_Draw(l: *mut menulist_s) {
 Menu_AddItem
 =================
 */
-pub unsafe extern "C" fn Menu_AddItem(menu: *mut menuframework_s, item: *mut c_void) {
+pub unsafe fn Menu_AddItem(menu: *mut menuframework_s, item: *mut c_void) {
     let itemptr: *mut menucommon_s;
 
     if (*menu).nitems >= MAX_MENUITEMS {
@@ -1129,7 +1147,7 @@ pub unsafe extern "C" fn Menu_AddItem(menu: *mut menuframework_s, item: *mut c_v
 Menu_CursorMoved
 =================
 */
-pub unsafe extern "C" fn Menu_CursorMoved(m: *mut menuframework_s) {
+pub unsafe fn Menu_CursorMoved(ui: &mut Ui, m: *mut menuframework_s) {
     if (*m).cursor_prev == (*m).cursor {
         return;
     }
@@ -1137,14 +1155,14 @@ pub unsafe extern "C" fn Menu_CursorMoved(m: *mut menuframework_s) {
     if (*m).cursor_prev >= 0 && (*m).cursor_prev < (*m).nitems {
         let it = (*m).items[(*m).cursor_prev as usize];
         if let Some(callback) = (*(it as *mut menucommon_s)).callback {
-            callback(it, QM_LOSTFOCUS);
+            callback(ui, it, QM_LOSTFOCUS);
         }
     }
 
     if (*m).cursor >= 0 && (*m).cursor < (*m).nitems {
         let it = (*m).items[(*m).cursor as usize];
         if let Some(callback) = (*(it as *mut menucommon_s)).callback {
-            callback(it, QM_GOTFOCUS);
+            callback(ui, it, QM_GOTFOCUS);
         }
     }
 }
@@ -1154,7 +1172,7 @@ pub unsafe extern "C" fn Menu_CursorMoved(m: *mut menuframework_s) {
 Menu_SetCursor
 =================
 */
-pub unsafe extern "C" fn Menu_SetCursor(m: *mut menuframework_s, cursor: c_int) {
+pub unsafe fn Menu_SetCursor(ui: &mut Ui, m: *mut menuframework_s, cursor: c_int) {
     if (*((*m).items[cursor as usize] as *mut menucommon_s)).flags & (QMF_GRAYED | QMF_INACTIVE) != 0 {
         // cursor can't go there
         return;
@@ -1163,7 +1181,7 @@ pub unsafe extern "C" fn Menu_SetCursor(m: *mut menuframework_s, cursor: c_int) 
     (*m).cursor_prev = (*m).cursor;
     (*m).cursor = cursor;
 
-    Menu_CursorMoved(m);
+    Menu_CursorMoved(ui, m);
 }
 
 /*
@@ -1171,10 +1189,10 @@ pub unsafe extern "C" fn Menu_SetCursor(m: *mut menuframework_s, cursor: c_int) 
 Menu_SetCursorToItem
 =================
 */
-pub unsafe extern "C" fn Menu_SetCursorToItem(m: *mut menuframework_s, ptr: *mut c_void) {
+pub unsafe fn Menu_SetCursorToItem(ui: &mut Ui, m: *mut menuframework_s, ptr: *mut c_void) {
     for i in 0..(*m).nitems {
         if (*m).items[i as usize] == ptr {
-            Menu_SetCursor(m, i);
+            Menu_SetCursor(ui, m, i);
             return;
         }
     }
@@ -1187,7 +1205,7 @@ pub unsafe extern "C" fn Menu_SetCursorToItem(m: *mut menuframework_s, ptr: *mut
 ** to adjust the menu's cursor so that it's at the next available
 ** slot.
 */
-pub unsafe extern "C" fn Menu_AdjustCursor(m: *mut menuframework_s, dir: c_int) {
+pub unsafe fn Menu_AdjustCursor(m: *mut menuframework_s, dir: c_int) {
     let mut item: *mut menucommon_s;
     let mut wrapped = false;
 
@@ -1236,7 +1254,7 @@ pub unsafe extern "C" fn Menu_AdjustCursor(m: *mut menuframework_s, dir: c_int) 
 Menu_Draw
 =================
 */
-pub unsafe extern "C" fn Menu_Draw(menu: *mut menuframework_s) {
+pub unsafe fn Menu_Draw(ui: &mut Ui, menu: *mut menuframework_s) {
     let mut itemptr: *mut menucommon_s;
 
     // draw menu
@@ -1249,28 +1267,28 @@ pub unsafe extern "C" fn Menu_Draw(menu: *mut menuframework_s) {
 
         if let Some(ownerdraw) = (*itemptr).ownerdraw {
             // total subclassing, owner draws everything
-            ownerdraw(itemptr as *mut c_void);
+            ownerdraw(ui, itemptr as *mut c_void);
         } else {
             match (*itemptr).type_ {
-                MTYPE_RADIOBUTTON => RadioButton_Draw(itemptr as *mut menuradiobutton_s),
+                MTYPE_RADIOBUTTON => RadioButton_Draw(ui, itemptr as *mut menuradiobutton_s),
 
-                MTYPE_FIELD => MenuField_Draw(itemptr as *mut menufield_s),
+                MTYPE_FIELD => MenuField_Draw(ui, itemptr as *mut menufield_s),
 
-                MTYPE_SLIDER => Slider_Draw(itemptr as *mut menuslider_s),
+                MTYPE_SLIDER => Slider_Draw(ui, itemptr as *mut menuslider_s),
 
-                MTYPE_SPINCONTROL => SpinControl_Draw(itemptr as *mut menulist_s),
+                MTYPE_SPINCONTROL => SpinControl_Draw(ui, itemptr as *mut menulist_s),
 
-                MTYPE_ACTION => Action_Draw(itemptr as *mut menuaction_s),
+                MTYPE_ACTION => Action_Draw(ui, itemptr as *mut menuaction_s),
 
-                MTYPE_BITMAP => Bitmap_Draw(itemptr as *mut menubitmap_s),
+                MTYPE_BITMAP => Bitmap_Draw(ui, itemptr as *mut menubitmap_s),
 
-                MTYPE_TEXT => Text_Draw(itemptr as *mut menutext_s),
+                MTYPE_TEXT => Text_Draw(ui, itemptr as *mut menutext_s),
 
-                MTYPE_SCROLLLIST => ScrollList_Draw(itemptr as *mut menulist_s),
+                MTYPE_SCROLLLIST => ScrollList_Draw(ui, itemptr as *mut menulist_s),
 
-                MTYPE_PTEXT => PText_Draw(itemptr as *mut menutext_s),
+                MTYPE_PTEXT => PText_Draw(ui, itemptr as *mut menutext_s),
 
-                MTYPE_BTEXT => BText_Draw(itemptr as *mut menutext_s),
+                MTYPE_BTEXT => BText_Draw(ui, itemptr as *mut menutext_s),
 
                 _ => trap_Error(cstr_ptr(va!(c!("Menu_Draw: unknown type %d"), (*itemptr).type_))),
             }
@@ -1281,7 +1299,7 @@ pub unsafe extern "C" fn Menu_Draw(menu: *mut menuframework_s) {
     itemptr = Menu_ItemAtCursor(menu) as *mut menucommon_s;
     if !itemptr.is_null() {
         if let Some(statusbar) = (*itemptr).statusbar {
-            statusbar(itemptr as *mut c_void);
+            statusbar(ui, itemptr as *mut c_void);
         }
     }
 }
@@ -1291,7 +1309,7 @@ pub unsafe extern "C" fn Menu_Draw(menu: *mut menuframework_s) {
 Menu_ItemAtCursor
 =================
 */
-pub unsafe extern "C" fn Menu_ItemAtCursor(m: *mut menuframework_s) -> *mut c_void {
+pub unsafe fn Menu_ItemAtCursor(m: *mut menuframework_s) -> *mut c_void {
     if (*m).cursor < 0 || (*m).cursor >= (*m).nitems {
         return null_mut();
     }
@@ -1304,10 +1322,10 @@ pub unsafe extern "C" fn Menu_ItemAtCursor(m: *mut menuframework_s) -> *mut c_vo
 Menu_ActivateItem
 =================
 */
-pub unsafe extern "C" fn Menu_ActivateItem(_s: *mut menuframework_s, item: *mut menucommon_s) -> sfxHandle_t {
-    if callback(item, QM_ACTIVATED) {
+pub unsafe fn Menu_ActivateItem(ui: &mut Ui, _s: *mut menuframework_s, item: *mut menucommon_s) -> sfxHandle_t {
+    if callback(ui, item, QM_ACTIVATED) {
         if (*item).flags & QMF_SILENT == 0 {
-            return menu_move_sound;
+            return ui.qm.menu_move_sound;
         }
     }
 
@@ -1319,7 +1337,7 @@ pub unsafe extern "C" fn Menu_ActivateItem(_s: *mut menuframework_s, item: *mut 
 Menu_DefaultKey
 =================
 */
-pub unsafe extern "C" fn Menu_DefaultKey(m: *mut menuframework_s, mut key: c_int) -> sfxHandle_t {
+pub unsafe fn Menu_DefaultKey(ui: &mut Ui, m: *mut menuframework_s, mut key: c_int) -> sfxHandle_t {
     let mut sound: sfxHandle_t = 0;
     let item: *mut menucommon_s;
     let cursor_prev: c_int;
@@ -1327,8 +1345,8 @@ pub unsafe extern "C" fn Menu_DefaultKey(m: *mut menuframework_s, mut key: c_int
     // menu system keys
     match key as keyNum_t {
         K_MOUSE2 | K_ESCAPE => {
-            UI_PopMenu();
-            return menu_out_sound;
+            UI_PopMenu(ui);
+            return ui.qm.menu_out_sound;
         }
         _ => {}
     }
@@ -1341,15 +1359,15 @@ pub unsafe extern "C" fn Menu_DefaultKey(m: *mut menuframework_s, mut key: c_int
     item = Menu_ItemAtCursor(m) as *mut menucommon_s;
     if !item.is_null() && (*item).flags & (QMF_GRAYED | QMF_INACTIVE) == 0 {
         match (*item).type_ {
-            MTYPE_SPINCONTROL => sound = SpinControl_Key(item as *mut menulist_s, key),
+            MTYPE_SPINCONTROL => sound = SpinControl_Key(ui, item as *mut menulist_s, key),
 
-            MTYPE_RADIOBUTTON => sound = RadioButton_Key(item as *mut menuradiobutton_s, key),
+            MTYPE_RADIOBUTTON => sound = RadioButton_Key(ui, item as *mut menuradiobutton_s, key),
 
-            MTYPE_SLIDER => sound = Slider_Key(item as *mut menuslider_s, key),
+            MTYPE_SLIDER => sound = Slider_Key(ui, item as *mut menuslider_s, key),
 
-            MTYPE_SCROLLLIST => sound = ScrollList_Key(item as *mut menulist_s, key),
+            MTYPE_SCROLLLIST => sound = ScrollList_Key(ui, item as *mut menulist_s, key),
 
-            MTYPE_FIELD => sound = MenuField_Key(item as *mut menufield_s, &mut key),
+            MTYPE_FIELD => sound = MenuField_Key(ui, item as *mut menufield_s, &mut key),
             _ => {}
         }
 
@@ -1368,8 +1386,8 @@ pub unsafe extern "C" fn Menu_DefaultKey(m: *mut menuframework_s, mut key: c_int
             (*m).cursor -= 1;
             Menu_AdjustCursor(m, -1);
             if cursor_prev != (*m).cursor {
-                Menu_CursorMoved(m);
-                sound = menu_move_sound;
+                Menu_CursorMoved(ui, m);
+                sound = ui.qm.menu_move_sound;
             }
         }
 
@@ -1379,8 +1397,8 @@ pub unsafe extern "C" fn Menu_DefaultKey(m: *mut menuframework_s, mut key: c_int
             (*m).cursor += 1;
             Menu_AdjustCursor(m, 1);
             if cursor_prev != (*m).cursor {
-                Menu_CursorMoved(m);
-                sound = menu_move_sound;
+                Menu_CursorMoved(ui, m);
+                sound = ui.qm.menu_move_sound;
             }
         }
 
@@ -1389,14 +1407,14 @@ pub unsafe extern "C" fn Menu_DefaultKey(m: *mut menuframework_s, mut key: c_int
                 && ((*item).flags & QMF_HASMOUSEFOCUS) != 0
                 && (*item).flags & (QMF_GRAYED | QMF_INACTIVE) == 0
             {
-                return Menu_ActivateItem(m, item);
+                return Menu_ActivateItem(ui, m, item);
             }
         }
 
         K_JOY1 | K_JOY2 | K_JOY3 | K_JOY4 | K_AUX1 | K_AUX2 | K_AUX3 | K_AUX4 | K_AUX5 | K_AUX6 | K_AUX7 | K_AUX8
         | K_AUX9 | K_AUX10 | K_AUX11 | K_AUX12 | K_AUX13 | K_AUX14 | K_AUX15 | K_AUX16 | K_KP_ENTER | K_ENTER => {
             if !item.is_null() && (*item).flags & (QMF_MOUSEONLY | QMF_GRAYED | QMF_INACTIVE) == 0 {
-                return Menu_ActivateItem(m, item);
+                return Menu_ActivateItem(ui, m, item);
             }
         }
         _ => {}
@@ -1410,34 +1428,34 @@ pub unsafe extern "C" fn Menu_DefaultKey(m: *mut menuframework_s, mut key: c_int
 Menu_Cache
 =================
 */
-pub unsafe extern "C" fn Menu_Cache() {
-    uis.charset = trap_R_RegisterShaderNoMip(c"gfx/2d/bigchars");
-    uis.charsetProp = trap_R_RegisterShaderNoMip(c"menu/art/font1_prop.tga");
-    uis.charsetPropGlow = trap_R_RegisterShaderNoMip(c"menu/art/font1_prop_glo.tga");
-    uis.charsetPropB = trap_R_RegisterShaderNoMip(c"menu/art/font2_prop.tga");
-    uis.cursor = trap_R_RegisterShaderNoMip(c"menu/art/3_cursor2");
-    uis.rb_on = trap_R_RegisterShaderNoMip(c"menu/art/switch_on");
-    uis.rb_off = trap_R_RegisterShaderNoMip(c"menu/art/switch_off");
+pub unsafe fn Menu_Cache(ui: &mut Ui) {
+    ui.uis.charset = trap_R_RegisterShaderNoMip(c"gfx/2d/bigchars");
+    ui.uis.charsetProp = trap_R_RegisterShaderNoMip(c"menu/art/font1_prop.tga");
+    ui.uis.charsetPropGlow = trap_R_RegisterShaderNoMip(c"menu/art/font1_prop_glo.tga");
+    ui.uis.charsetPropB = trap_R_RegisterShaderNoMip(c"menu/art/font2_prop.tga");
+    ui.uis.cursor = trap_R_RegisterShaderNoMip(c"menu/art/3_cursor2");
+    ui.uis.rb_on = trap_R_RegisterShaderNoMip(c"menu/art/switch_on");
+    ui.uis.rb_off = trap_R_RegisterShaderNoMip(c"menu/art/switch_off");
 
-    uis.whiteShader = trap_R_RegisterShaderNoMip(c"white");
-    if uis.glconfig.hardwareType == GLHW_RAGEPRO {
+    ui.uis.whiteShader = trap_R_RegisterShaderNoMip(c"white");
+    if ui.uis.glconfig.hardwareType == GLHW_RAGEPRO {
         // the blend effect turns to shit with the normal
-        uis.menuBackShader = trap_R_RegisterShaderNoMip(c"menubackRagePro");
+        ui.uis.menuBackShader = trap_R_RegisterShaderNoMip(c"menubackRagePro");
     } else {
-        uis.menuBackShader = trap_R_RegisterShaderNoMip(c"menuback");
+        ui.uis.menuBackShader = trap_R_RegisterShaderNoMip(c"menuback");
     }
-    uis.menuBackNoLogoShader = trap_R_RegisterShaderNoMip(c"menubacknologo");
+    ui.uis.menuBackNoLogoShader = trap_R_RegisterShaderNoMip(c"menubacknologo");
 
-    menu_in_sound = trap_S_RegisterSound(c"sound/misc/menu1.wav", false);
-    menu_move_sound = trap_S_RegisterSound(c"sound/misc/menu2.wav", false);
-    menu_out_sound = trap_S_RegisterSound(c"sound/misc/menu3.wav", false);
-    menu_buzz_sound = trap_S_RegisterSound(c"sound/misc/menu4.wav", false);
-    weaponChangeSound = trap_S_RegisterSound(c"sound/weapons/change.wav", false);
+    ui.qm.menu_in_sound = trap_S_RegisterSound(c"sound/misc/menu1.wav", false);
+    ui.qm.menu_move_sound = trap_S_RegisterSound(c"sound/misc/menu2.wav", false);
+    ui.qm.menu_out_sound = trap_S_RegisterSound(c"sound/misc/menu3.wav", false);
+    ui.qm.menu_buzz_sound = trap_S_RegisterSound(c"sound/misc/menu4.wav", false);
+    ui.qm.weaponChangeSound = trap_S_RegisterSound(c"sound/weapons/change.wav", false);
 
     // need a nonzero sound, make an empty sound for this
-    menu_null_sound = -1;
+    ui.qm.menu_null_sound = -1;
 
-    sliderBar = trap_R_RegisterShaderNoMip(c"menu/art/slider2");
-    sliderButton_0 = trap_R_RegisterShaderNoMip(c"menu/art/sliderbutt_0");
-    sliderButton_1 = trap_R_RegisterShaderNoMip(c"menu/art/sliderbutt_1");
+    ui.qm.sliderBar = trap_R_RegisterShaderNoMip(c"menu/art/slider2");
+    ui.qm.sliderButton_0 = trap_R_RegisterShaderNoMip(c"menu/art/sliderbutt_0");
+    ui.qm.sliderButton_1 = trap_R_RegisterShaderNoMip(c"menu/art/sliderbutt_1");
 }

@@ -77,16 +77,32 @@ struct levelMenuInfo_t {
 
 static mut levelMenuInfo: levelMenuInfo_t = unsafe { std::mem::zeroed() };
 
-static mut selectedArenaSet: c_int = 0;
-static mut selectedArena: c_int = 0;
-static mut currentSet: c_int = 0;
-static mut currentGame: c_int = 0;
-#[used] // else LLVM shrinks it (it only holds 0 and -1)
-static mut trainingTier: c_int = 0;
-static mut finalTier: c_int = 0;
-#[used] // likewise
-static mut minTier: c_int = 0;
-static mut maxTier: c_int = 0;
+/// The level menu's tiers and selection, kept between visits
+pub struct SpLevel {
+    selectedArenaSet: c_int,
+    selectedArena: c_int,
+    currentSet: c_int,
+    currentGame: c_int,
+    trainingTier: c_int,
+    finalTier: c_int,
+    minTier: c_int,
+    maxTier: c_int,
+}
+
+impl SpLevel {
+    pub const fn new() -> SpLevel {
+        SpLevel {
+            selectedArenaSet: 0,
+            selectedArena: 0,
+            currentSet: 0,
+            currentGame: 0,
+            trainingTier: 0,
+            finalTier: 0,
+            minTier: 0,
+            maxTier: 0,
+        }
+    }
+}
 
 /*
 =================
@@ -129,12 +145,12 @@ unsafe fn PlayerIconHandle(modelAndSkin: *const c_char) -> qhandle_t {
 UI_SPLevelMenu_SetBots
 =================
 */
-unsafe fn UI_SPLevelMenu_SetBots() {
+unsafe fn UI_SPLevelMenu_SetBots(ui: &mut Ui) {
     let mut bots = [0 as c_char; MAX_INFO_STRING as usize];
     let l = &mut *addr_of_mut!(levelMenuInfo);
 
     l.numBots = 0;
-    if selectedArenaSet > currentSet {
+    if ui.sp.selectedArenaSet > ui.sp.currentSet {
         return;
     }
 
@@ -161,7 +177,7 @@ unsafe fn UI_SPLevelMenu_SetBots() {
         }
 
         let nb = l.numBots as usize;
-        let botInfo = UI_GetBotInfoByName(bot);
+        let botInfo = UI_GetBotInfoByName(ui, bot);
         if !botInfo.is_null() {
             l.botPics[nb] = PlayerIconHandle(Info_ValueForKey(botInfo, c!("model")));
             Q_strncpyz(l.botNames[nb].as_mut_ptr(), Info_ValueForKey(botInfo, c!("name")), 10);
@@ -179,7 +195,7 @@ unsafe fn UI_SPLevelMenu_SetBots() {
 UI_SPLevelMenu_SetMenuItems
 =================
 */
-unsafe fn UI_SPLevelMenu_SetMenuArena(n: c_int, level: c_int, arenaInfo: *const c_char) {
+unsafe fn UI_SPLevelMenu_SetMenuArena(ui: &mut Ui, n: c_int, level: c_int, arenaInfo: *const c_char) {
     let mut map = [0 as c_char; MAX_QPATH as usize];
     let l = &mut *addr_of_mut!(levelMenuInfo);
     let n = n as usize;
@@ -189,7 +205,7 @@ unsafe fn UI_SPLevelMenu_SetMenuArena(n: c_int, level: c_int, arenaInfo: *const 
     Q_strncpyz(l.levelNames[n].as_mut_ptr(), map.as_ptr(), 16);
     Q_strupr(l.levelNames[n].as_mut_ptr());
 
-    UI_GetBestScore(level, &mut l.levelScores[n], &mut l.levelScoresSkill[n]);
+    UI_GetBestScore(ui, level, &mut l.levelScores[n], &mut l.levelScoresSkill[n]);
     if l.levelScores[n] > 8 {
         l.levelScores[n] = 8;
     }
@@ -199,7 +215,7 @@ unsafe fn UI_SPLevelMenu_SetMenuArena(n: c_int, level: c_int, arenaInfo: *const 
         strcpy(l.levelPicNames[n].as_mut_ptr(), ART_MAP_UNKNOWN);
     }
     l.item_maps[n].shader = 0;
-    if selectedArenaSet > currentSet {
+    if ui.sp.selectedArenaSet > ui.sp.currentSet {
         l.item_maps[n].generic.flags |= QMF_GRAYED;
     } else {
         l.item_maps[n].generic.flags &= !QMF_GRAYED;
@@ -209,12 +225,12 @@ unsafe fn UI_SPLevelMenu_SetMenuArena(n: c_int, level: c_int, arenaInfo: *const 
 }
 
 /// A special tier (training, final): one map, in the middle.
-unsafe fn UI_SPLevelMenu_SetSpecial(tag: *const c_char) {
+unsafe fn UI_SPLevelMenu_SetSpecial(ui: &mut Ui, tag: *const c_char) {
     let l = &mut *addr_of_mut!(levelMenuInfo);
 
-    let arenaInfo = UI_GetSpecialArenaInfo(tag);
+    let arenaInfo = UI_GetSpecialArenaInfo(ui, tag);
     let level = atoi(Info_ValueForKey(arenaInfo, c!("num")));
-    UI_SPLevelMenu_SetMenuArena(0, level, arenaInfo);
+    UI_SPLevelMenu_SetMenuArena(ui, 0, level, arenaInfo);
     l.selectedArenaInfo = arenaInfo;
 
     l.item_maps[0].generic.x = 256;
@@ -233,27 +249,27 @@ unsafe fn UI_SPLevelMenu_SetSpecial(tag: *const c_char) {
     l.item_maps[3].shader = 0;
 }
 
-unsafe fn UI_SPLevelMenu_SetMenuItems() {
+unsafe fn UI_SPLevelMenu_SetMenuItems(ui: &mut Ui) {
     let l = &mut *addr_of_mut!(levelMenuInfo);
 
-    if selectedArenaSet > currentSet {
-        selectedArena = -1;
-    } else if selectedArena == -1 {
-        selectedArena = 0;
+    if ui.sp.selectedArenaSet > ui.sp.currentSet {
+        ui.sp.selectedArena = -1;
+    } else if ui.sp.selectedArena == -1 {
+        ui.sp.selectedArena = 0;
     }
 
-    if selectedArenaSet == trainingTier || selectedArenaSet == finalTier {
-        selectedArena = 0;
+    if ui.sp.selectedArenaSet == ui.sp.trainingTier || ui.sp.selectedArenaSet == ui.sp.finalTier {
+        ui.sp.selectedArena = 0;
     }
 
-    if selectedArena != -1 {
-        trap_Cvar_SetValue(c"ui_spSelection", selectedArenaSet.wrapping_mul(ARENAS_PER_TIER).wrapping_add(selectedArena) as f32);
+    if ui.sp.selectedArena != -1 {
+        trap_Cvar_SetValue(c"ui_spSelection", ui.sp.selectedArenaSet.wrapping_mul(ARENAS_PER_TIER).wrapping_add(ui.sp.selectedArena) as f32);
     }
 
-    if selectedArenaSet == trainingTier {
-        UI_SPLevelMenu_SetSpecial(c!("training"));
-    } else if selectedArenaSet == finalTier {
-        UI_SPLevelMenu_SetSpecial(c!("final"));
+    if ui.sp.selectedArenaSet == ui.sp.trainingTier {
+        UI_SPLevelMenu_SetSpecial(ui, c!("training"));
+    } else if ui.sp.selectedArenaSet == ui.sp.finalTier {
+        UI_SPLevelMenu_SetSpecial(ui, c!("final"));
     } else {
         l.item_maps[0].generic.x = 46;
         Bitmap_Init(&mut l.item_maps[0]);
@@ -261,31 +277,31 @@ unsafe fn UI_SPLevelMenu_SetMenuItems() {
         l.numMaps = 4;
 
         for n in 0..4 {
-            let level = selectedArenaSet.wrapping_mul(ARENAS_PER_TIER).wrapping_add(n);
-            let arenaInfo = UI_GetArenaInfoByNumber(level);
-            UI_SPLevelMenu_SetMenuArena(n, level, arenaInfo);
+            let level = ui.sp.selectedArenaSet.wrapping_mul(ARENAS_PER_TIER).wrapping_add(n);
+            let arenaInfo = UI_GetArenaInfoByNumber(ui, level);
+            UI_SPLevelMenu_SetMenuArena(ui, n, level, arenaInfo);
         }
 
-        if selectedArena != -1 {
+        if ui.sp.selectedArena != -1 {
             l.selectedArenaInfo =
-                UI_GetArenaInfoByNumber(selectedArenaSet.wrapping_mul(ARENAS_PER_TIER).wrapping_add(selectedArena));
+                UI_GetArenaInfoByNumber(ui, ui.sp.selectedArenaSet.wrapping_mul(ARENAS_PER_TIER).wrapping_add(ui.sp.selectedArena));
         }
     }
 
     // enable/disable arrows when they are valid/invalid
-    if selectedArenaSet == minTier {
+    if ui.sp.selectedArenaSet == ui.sp.minTier {
         l.item_leftarrow.generic.flags |= QMF_INACTIVE | QMF_HIDDEN;
     } else {
         l.item_leftarrow.generic.flags &= !(QMF_INACTIVE | QMF_HIDDEN);
     }
 
-    if selectedArenaSet == maxTier {
+    if ui.sp.selectedArenaSet == ui.sp.maxTier {
         l.item_rightarrow.generic.flags |= QMF_INACTIVE | QMF_HIDDEN;
     } else {
         l.item_rightarrow.generic.flags &= !(QMF_INACTIVE | QMF_HIDDEN);
     }
 
-    UI_SPLevelMenu_SetBots();
+    UI_SPLevelMenu_SetBots(ui);
 }
 
 /*
@@ -293,15 +309,15 @@ unsafe fn UI_SPLevelMenu_SetMenuItems() {
 UI_SPLevelMenu_ResetEvent
 =================
 */
-unsafe extern "C" fn UI_SPLevelMenu_ResetDraw() {
+unsafe fn UI_SPLevelMenu_ResetDraw(ui: &mut Ui) {
     let y = color_yellow.as_mut_ptr();
-    UI_DrawProportionalString(SCREEN_WIDTH / 2, 356 + PROP_HEIGHT * 0, c!("WARNING: This resets all of the"), UI_CENTER | UI_SMALLFONT, y);
-    UI_DrawProportionalString(SCREEN_WIDTH / 2, 356 + PROP_HEIGHT * 1, c!("single player game variables."), UI_CENTER | UI_SMALLFONT, y);
-    UI_DrawProportionalString(SCREEN_WIDTH / 2, 356 + PROP_HEIGHT * 2, c!("Do this only if you want to"), UI_CENTER | UI_SMALLFONT, y);
-    UI_DrawProportionalString(SCREEN_WIDTH / 2, 356 + PROP_HEIGHT * 3, c!("start over from the beginning."), UI_CENTER | UI_SMALLFONT, y);
+    UI_DrawProportionalString(ui, SCREEN_WIDTH / 2, 356 + PROP_HEIGHT * 0, c!("WARNING: This resets all of the"), UI_CENTER | UI_SMALLFONT, y);
+    UI_DrawProportionalString(ui, SCREEN_WIDTH / 2, 356 + PROP_HEIGHT * 1, c!("single player game variables."), UI_CENTER | UI_SMALLFONT, y);
+    UI_DrawProportionalString(ui, SCREEN_WIDTH / 2, 356 + PROP_HEIGHT * 2, c!("Do this only if you want to"), UI_CENTER | UI_SMALLFONT, y);
+    UI_DrawProportionalString(ui, SCREEN_WIDTH / 2, 356 + PROP_HEIGHT * 3, c!("start over from the beginning."), UI_CENTER | UI_SMALLFONT, y);
 }
 
-unsafe extern "C" fn UI_SPLevelMenu_ResetAction(result: qboolean) {
+unsafe fn UI_SPLevelMenu_ResetAction(ui: &mut Ui, result: qboolean) {
     if result == 0 {
         return;
     }
@@ -311,16 +327,16 @@ unsafe extern "C" fn UI_SPLevelMenu_ResetAction(result: qboolean) {
     trap_Cvar_SetValue(c"ui_spSelection", -4.0);
 
     // make the level select menu re-initialize
-    UI_PopMenu();
-    UI_SPLevelMenu();
+    UI_PopMenu(ui);
+    UI_SPLevelMenu(ui);
 }
 
-unsafe extern "C" fn UI_SPLevelMenu_ResetEvent(_ptr: *mut c_void, event: c_int) {
+unsafe fn UI_SPLevelMenu_ResetEvent(ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
     if event != QM_ACTIVATED {
         return;
     }
 
-    UI_ConfirmMenu(c!("RESET GAME?"), Some(UI_SPLevelMenu_ResetDraw), Some(UI_SPLevelMenu_ResetAction));
+    UI_ConfirmMenu(ui, c!("RESET GAME?"), Some(UI_SPLevelMenu_ResetDraw), Some(UI_SPLevelMenu_ResetAction));
 }
 
 /*
@@ -328,21 +344,21 @@ unsafe extern "C" fn UI_SPLevelMenu_ResetEvent(_ptr: *mut c_void, event: c_int) 
 UI_SPLevelMenu_LevelEvent
 =================
 */
-unsafe extern "C" fn UI_SPLevelMenu_LevelEvent(ptr: *mut c_void, notification: c_int) {
+unsafe fn UI_SPLevelMenu_LevelEvent(ui: &mut Ui, ptr: *mut c_void, notification: c_int) {
     if notification != QM_ACTIVATED {
         return;
     }
 
-    if selectedArenaSet == trainingTier || selectedArenaSet == finalTier {
+    if ui.sp.selectedArenaSet == ui.sp.trainingTier || ui.sp.selectedArenaSet == ui.sp.finalTier {
         return;
     }
 
-    selectedArena = (*(ptr as *mut menucommon_s)).id - ID_PICTURE0;
+    ui.sp.selectedArena = (*(ptr as *mut menucommon_s)).id - ID_PICTURE0;
     levelMenuInfo.selectedArenaInfo =
-        UI_GetArenaInfoByNumber(selectedArenaSet.wrapping_mul(ARENAS_PER_TIER).wrapping_add(selectedArena));
-    UI_SPLevelMenu_SetBots();
+        UI_GetArenaInfoByNumber(ui, ui.sp.selectedArenaSet.wrapping_mul(ARENAS_PER_TIER).wrapping_add(ui.sp.selectedArena));
+    UI_SPLevelMenu_SetBots(ui);
 
-    trap_Cvar_SetValue(c"ui_spSelection", selectedArenaSet.wrapping_mul(ARENAS_PER_TIER).wrapping_add(selectedArena) as f32);
+    trap_Cvar_SetValue(c"ui_spSelection", ui.sp.selectedArenaSet.wrapping_mul(ARENAS_PER_TIER).wrapping_add(ui.sp.selectedArena) as f32);
 }
 
 /*
@@ -350,17 +366,17 @@ unsafe extern "C" fn UI_SPLevelMenu_LevelEvent(ptr: *mut c_void, notification: c
 UI_SPLevelMenu_LeftArrowEvent
 =================
 */
-unsafe extern "C" fn UI_SPLevelMenu_LeftArrowEvent(_ptr: *mut c_void, notification: c_int) {
+unsafe fn UI_SPLevelMenu_LeftArrowEvent(ui: &mut Ui, _ptr: *mut c_void, notification: c_int) {
     if notification != QM_ACTIVATED {
         return;
     }
 
-    if selectedArenaSet == minTier {
+    if ui.sp.selectedArenaSet == ui.sp.minTier {
         return;
     }
 
-    selectedArenaSet = selectedArenaSet.wrapping_sub(1);
-    UI_SPLevelMenu_SetMenuItems();
+    ui.sp.selectedArenaSet = ui.sp.selectedArenaSet.wrapping_sub(1);
+    UI_SPLevelMenu_SetMenuItems(ui);
 }
 
 /*
@@ -368,17 +384,17 @@ unsafe extern "C" fn UI_SPLevelMenu_LeftArrowEvent(_ptr: *mut c_void, notificati
 UI_SPLevelMenu_RightArrowEvent
 =================
 */
-unsafe extern "C" fn UI_SPLevelMenu_RightArrowEvent(_ptr: *mut c_void, notification: c_int) {
+unsafe fn UI_SPLevelMenu_RightArrowEvent(ui: &mut Ui, _ptr: *mut c_void, notification: c_int) {
     if notification != QM_ACTIVATED {
         return;
     }
 
-    if selectedArenaSet == maxTier {
+    if ui.sp.selectedArenaSet == ui.sp.maxTier {
         return;
     }
 
-    selectedArenaSet = selectedArenaSet.wrapping_add(1);
-    UI_SPLevelMenu_SetMenuItems();
+    ui.sp.selectedArenaSet = ui.sp.selectedArenaSet.wrapping_add(1);
+    UI_SPLevelMenu_SetMenuItems(ui);
 }
 
 /*
@@ -386,12 +402,12 @@ unsafe extern "C" fn UI_SPLevelMenu_RightArrowEvent(_ptr: *mut c_void, notificat
 UI_SPLevelMenu_PlayerEvent
 =================
 */
-unsafe extern "C" fn UI_SPLevelMenu_PlayerEvent(_ptr: *mut c_void, notification: c_int) {
+unsafe fn UI_SPLevelMenu_PlayerEvent(ui: &mut Ui, _ptr: *mut c_void, notification: c_int) {
     if notification != QM_ACTIVATED {
         return;
     }
 
-    UI_PlayerSettingsMenu();
+    UI_PlayerSettingsMenu(ui);
 }
 
 /*
@@ -399,7 +415,7 @@ unsafe extern "C" fn UI_SPLevelMenu_PlayerEvent(_ptr: *mut c_void, notification:
 UI_SPLevelMenu_AwardEvent
 =================
 */
-unsafe extern "C" fn UI_SPLevelMenu_AwardEvent(ptr: *mut c_void, notification: c_int) {
+unsafe fn UI_SPLevelMenu_AwardEvent(_ui: &mut Ui, ptr: *mut c_void, notification: c_int) {
     if notification != QM_ACTIVATED {
         return;
     }
@@ -413,20 +429,20 @@ unsafe extern "C" fn UI_SPLevelMenu_AwardEvent(ptr: *mut c_void, notification: c
 UI_SPLevelMenu_NextEvent
 =================
 */
-unsafe extern "C" fn UI_SPLevelMenu_NextEvent(_ptr: *mut c_void, notification: c_int) {
+unsafe fn UI_SPLevelMenu_NextEvent(ui: &mut Ui, _ptr: *mut c_void, notification: c_int) {
     if notification != QM_ACTIVATED {
         return;
     }
 
-    if selectedArenaSet > currentSet {
+    if ui.sp.selectedArenaSet > ui.sp.currentSet {
         return;
     }
 
-    if selectedArena == -1 {
-        selectedArena = 0;
+    if ui.sp.selectedArena == -1 {
+        ui.sp.selectedArena = 0;
     }
 
-    UI_SPSkillMenu(levelMenuInfo.selectedArenaInfo);
+    UI_SPSkillMenu(ui, levelMenuInfo.selectedArenaInfo);
 }
 
 /*
@@ -434,16 +450,16 @@ unsafe extern "C" fn UI_SPLevelMenu_NextEvent(_ptr: *mut c_void, notification: c
 UI_SPLevelMenu_BackEvent
 =================
 */
-unsafe extern "C" fn UI_SPLevelMenu_BackEvent(_ptr: *mut c_void, notification: c_int) {
+unsafe fn UI_SPLevelMenu_BackEvent(ui: &mut Ui, _ptr: *mut c_void, notification: c_int) {
     if notification != QM_ACTIVATED {
         return;
     }
 
-    if selectedArena == -1 {
-        selectedArena = 0;
+    if ui.sp.selectedArena == -1 {
+        ui.sp.selectedArena = 0;
     }
 
-    UI_PopMenu();
+    UI_PopMenu(ui);
 }
 
 /*
@@ -451,12 +467,12 @@ unsafe extern "C" fn UI_SPLevelMenu_BackEvent(_ptr: *mut c_void, notification: c
 UI_SPLevelMenu_CustomEvent
 =================
 */
-unsafe extern "C" fn UI_SPLevelMenu_CustomEvent(_ptr: *mut c_void, notification: c_int) {
+unsafe fn UI_SPLevelMenu_CustomEvent(ui: &mut Ui, _ptr: *mut c_void, notification: c_int) {
     if notification != QM_ACTIVATED {
         return;
     }
 
-    UI_StartServerMenu(qfalse);
+    UI_StartServerMenu(ui, qfalse);
 }
 
 /// The x of the count-th award: alternately right and left of the player.
@@ -473,22 +489,22 @@ fn award_x(count: c_int) -> c_int {
 UI_SPLevelMenu_MenuDraw
 =================
 */
-unsafe extern "C" fn UI_SPLevelMenu_MenuDraw() {
+unsafe fn UI_SPLevelMenu_MenuDraw(ui: &mut Ui) {
     let mut color: vec4_t;
     let mut buf = [0 as c_char; MAX_INFO_VALUE as usize];
     let mut string = [0 as c_char; 64];
     let l = &mut *addr_of_mut!(levelMenuInfo);
 
     if l.reinit != 0 {
-        UI_PopMenu();
-        UI_SPLevelMenu();
+        UI_PopMenu(ui);
+        UI_SPLevelMenu(ui);
         return;
     }
 
     // draw player name
     trap_Cvar_VariableStringBuffer(c"name", &mut string[..32]);
     Q_CleanStr(string.as_mut_ptr());
-    UI_DrawProportionalString(320, PLAYER_Y, string.as_ptr(), UI_CENTER | UI_SMALLFONT, color_orange.as_mut_ptr());
+    UI_DrawProportionalString(ui, 320, PLAYER_Y, string.as_ptr(), UI_CENTER | UI_SMALLFONT, color_orange.as_mut_ptr());
 
     // check for model changes
     trap_Cvar_VariableStringBuffer(c"model", &mut buf);
@@ -499,7 +515,7 @@ unsafe extern "C" fn UI_SPLevelMenu_MenuDraw() {
     }
 
     // standard menu drawing
-    Menu_Draw(&mut l.menu);
+    Menu_Draw(ui, &mut l.menu);
 
     // draw player award levels
     let mut y = AWARDS_Y;
@@ -522,14 +538,14 @@ unsafe extern "C" fn UI_SPLevelMenu_MenuDraw() {
                 com_sprintf!(string.as_mut_ptr(), string.len() as c_int, c!("%i"), level);
             }
 
-            UI_DrawString(x + 24, y + 48, string.as_ptr(), UI_CENTER, color_yellow.as_mut_ptr());
+            UI_DrawString(ui, x + 24, y + 48, string.as_ptr(), UI_CENTER, color_yellow.as_mut_ptr());
         }
     }
 
-    UI_DrawProportionalString(
+    UI_DrawProportionalString(ui, 
         18,
         38,
-        va!(c!("Tier %i"), selectedArenaSet.wrapping_add(1)),
+        va!(c!("Tier %i"), ui.sp.selectedArenaSet.wrapping_add(1)),
         UI_LEFT | UI_SMALLFONT,
         color_orange.as_mut_ptr(),
     );
@@ -537,26 +553,26 @@ unsafe extern "C" fn UI_SPLevelMenu_MenuDraw() {
     for n in 0..l.numMaps as usize {
         let x = l.item_maps[n].generic.x;
         let y = l.item_maps[n].generic.y;
-        UI_FillRect(x as f32, (y + 96) as f32, 128.0, 18.0, color_black.as_ptr());
+        UI_FillRect(ui, x as f32, (y + 96) as f32, 128.0, 18.0, color_black.as_ptr());
     }
 
-    if selectedArenaSet > currentSet {
-        UI_DrawProportionalString(320, 216, c!("ACCESS DENIED"), UI_CENTER | UI_BIGFONT, color_red.as_mut_ptr());
+    if ui.sp.selectedArenaSet > ui.sp.currentSet {
+        UI_DrawProportionalString(ui, 320, 216, c!("ACCESS DENIED"), UI_CENTER | UI_BIGFONT, color_red.as_mut_ptr());
         return;
     }
 
     // show levelshots for levels of current tier
     color = color_white; // Vector4Copy
-    color[3] = (0.5 + 0.5 * ((uis.realtime / PULSE_DIVISOR) as f64).sin()) as f32;
+    color[3] = (0.5 + 0.5 * ((ui.uis.realtime / PULSE_DIVISOR) as f64).sin()) as f32;
     for n in 0..l.numMaps {
         let nu = n as usize;
         let x = l.item_maps[nu].generic.x;
         let y = l.item_maps[nu].generic.y;
 
-        UI_DrawString(x + 64, y + 96, l.levelNames[nu].as_ptr(), UI_CENTER | UI_SMALLFONT, color_orange.as_mut_ptr());
+        UI_DrawString(ui, x + 64, y + 96, l.levelNames[nu].as_ptr(), UI_CENTER | UI_SMALLFONT, color_orange.as_mut_ptr());
 
         if l.levelScores[nu] == 1 {
-            UI_DrawHandlePic(
+            UI_DrawHandlePic(ui, 
                 x as f32,
                 y as f32,
                 128.0,
@@ -566,15 +582,15 @@ unsafe extern "C" fn UI_SPLevelMenu_MenuDraw() {
         }
 
         let at_cursor = Menu_ItemAtCursor(&mut l.menu) == addr_of_mut!(l.item_maps[nu]) as *mut c_void;
-        if n == selectedArena {
+        if n == ui.sp.selectedArena {
             if at_cursor {
                 trap_R_SetColor(Some(&color));
             }
-            UI_DrawHandlePic((x - 1) as f32, (y - 1) as f32, 130.0, (130 - 14) as f32, l.levelSelectedPic);
+            UI_DrawHandlePic(ui, (x - 1) as f32, (y - 1) as f32, 130.0, (130 - 14) as f32, l.levelSelectedPic);
             trap_R_SetColor(None);
         } else if at_cursor {
             trap_R_SetColor(Some(&color));
-            UI_DrawHandlePic((x - 31) as f32, (y - 30) as f32, 256.0, (256 - 27) as f32, l.levelFocusPic);
+            UI_DrawHandlePic(ui, (x - 31) as f32, (y - 30) as f32, 256.0, (256 - 27) as f32, l.levelFocusPic);
             trap_R_SetColor(None);
         }
     }
@@ -590,7 +606,7 @@ unsafe extern "C" fn UI_SPLevelMenu_MenuDraw() {
         buf.as_ptr(),
         Info_ValueForKey(l.selectedArenaInfo, c!("longname")),
     );
-    UI_DrawProportionalString(320, y, string.as_ptr(), UI_CENTER | UI_SMALLFONT, color_orange.as_mut_ptr());
+    UI_DrawProportionalString(ui, 320, y, string.as_ptr(), UI_CENTER | UI_SMALLFONT, color_orange.as_mut_ptr());
 
     //	fraglimit = atoi( Info_ValueForKey( levelMenuInfo.selectedArenaInfo, "fraglimit" ) );
     //	UI_DrawString( 18, 212, va("Frags %i", fraglimit) , UI_LEFT|UI_SMALLFONT, color_orange );
@@ -602,12 +618,12 @@ unsafe extern "C" fn UI_SPLevelMenu_MenuDraw() {
         let x = 18 + pad + (64 + 26) * n;
         let nu = n as usize;
         if l.botPics[nu] != 0 {
-            UI_DrawHandlePic(x as f32, y as f32, 64.0, 64.0, l.botPics[nu]);
+            UI_DrawHandlePic(ui, x as f32, y as f32, 64.0, 64.0, l.botPics[nu]);
         } else {
-            UI_FillRect(x as f32, y as f32, 64.0, 64.0, color_black.as_ptr());
-            UI_DrawProportionalString(x + 22, y + 18, c!("?"), UI_BIGFONT, color_orange.as_mut_ptr());
+            UI_FillRect(ui, x as f32, y as f32, 64.0, 64.0, color_black.as_ptr());
+            UI_DrawProportionalString(ui, x + 22, y + 18, c!("?"), UI_BIGFONT, color_orange.as_mut_ptr());
         }
-        UI_DrawString(x, y + 64, l.botNames[nu].as_ptr(), UI_SMALLFONT | UI_LEFT, color_orange.as_mut_ptr());
+        UI_DrawString(ui, x, y + 64, l.botNames[nu].as_ptr(), UI_SMALLFONT | UI_LEFT, color_orange.as_mut_ptr());
     }
 }
 
@@ -616,7 +632,7 @@ unsafe extern "C" fn UI_SPLevelMenu_MenuDraw() {
 UI_SPLevelMenu_Cache
 =================
 */
-pub unsafe extern "C" fn UI_SPLevelMenu_Cache() {
+pub unsafe fn UI_SPLevelMenu_Cache() {
     let l = &mut *addr_of_mut!(levelMenuInfo);
 
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_LEVELFRAME_FOCUS));
@@ -657,7 +673,7 @@ pub unsafe extern "C" fn UI_SPLevelMenu_Cache() {
 UI_SPLevelMenu_Init
 =================
 */
-unsafe fn UI_SPLevelMenu_Init() {
+unsafe fn UI_SPLevelMenu_Init(ui: &mut Ui) {
     let mut buf = [0 as c_char; MAX_QPATH as usize];
 
     let skill = c_ftoi(trap_Cvar_VariableValue(c"g_spSkill"));
@@ -829,14 +845,14 @@ unsafe fn UI_SPLevelMenu_Init() {
     trap_Cvar_VariableStringBuffer(c"ui_spSelection", &mut buf);
     if buf[0] != 0 {
         let n = atoi(buf.as_ptr());
-        selectedArenaSet = n / ARENAS_PER_TIER;
-        selectedArena = n % ARENAS_PER_TIER;
+        ui.sp.selectedArenaSet = n / ARENAS_PER_TIER;
+        ui.sp.selectedArena = n % ARENAS_PER_TIER;
     } else {
-        selectedArenaSet = currentSet;
-        selectedArena = currentGame;
+        ui.sp.selectedArenaSet = ui.sp.currentSet;
+        ui.sp.selectedArena = ui.sp.currentGame;
     }
 
-    UI_SPLevelMenu_SetMenuItems();
+    UI_SPLevelMenu_SetMenuItems(ui);
 }
 
 /*
@@ -844,49 +860,49 @@ unsafe fn UI_SPLevelMenu_Init() {
 UI_SPLevelMenu
 =================
 */
-pub unsafe extern "C" fn UI_SPLevelMenu() {
+pub unsafe fn UI_SPLevelMenu(ui: &mut Ui) {
     let trainingLevel;
 
-    trainingTier = -1;
-    let arenaInfo = UI_GetSpecialArenaInfo(c!("training"));
+    ui.sp.trainingTier = -1;
+    let arenaInfo = UI_GetSpecialArenaInfo(ui, c!("training"));
     if !arenaInfo.is_null() {
-        minTier = trainingTier;
+        ui.sp.minTier = ui.sp.trainingTier;
         trainingLevel = atoi(Info_ValueForKey(arenaInfo, c!("num")));
     } else {
-        minTier = 0;
+        ui.sp.minTier = 0;
         trainingLevel = -2;
     }
 
-    finalTier = UI_GetNumSPTiers();
-    let arenaInfo = UI_GetSpecialArenaInfo(c!("final"));
+    ui.sp.finalTier = UI_GetNumSPTiers(ui);
+    let arenaInfo = UI_GetSpecialArenaInfo(ui, c!("final"));
     if !arenaInfo.is_null() {
-        maxTier = finalTier;
+        ui.sp.maxTier = ui.sp.finalTier;
     } else {
-        maxTier = finalTier - 1;
-        if maxTier < minTier {
-            maxTier = minTier;
+        ui.sp.maxTier = ui.sp.finalTier - 1;
+        if ui.sp.maxTier < ui.sp.minTier {
+            ui.sp.maxTier = ui.sp.minTier;
         }
     }
 
-    let mut level = UI_GetCurrentGame();
+    let mut level = UI_GetCurrentGame(ui);
     if level == -1 {
-        level = UI_GetNumSPArenas() - 1;
-        if maxTier == finalTier {
+        level = UI_GetNumSPArenas(ui) - 1;
+        if ui.sp.maxTier == ui.sp.finalTier {
             level += 1;
         }
     }
 
     if level == trainingLevel {
-        currentSet = -1;
-        currentGame = 0;
+        ui.sp.currentSet = -1;
+        ui.sp.currentGame = 0;
     } else {
-        currentSet = level / ARENAS_PER_TIER;
-        currentGame = level % ARENAS_PER_TIER;
+        ui.sp.currentSet = level / ARENAS_PER_TIER;
+        ui.sp.currentGame = level % ARENAS_PER_TIER;
     }
 
-    UI_SPLevelMenu_Init();
-    UI_PushMenu(addr_of_mut!(levelMenuInfo.menu));
-    Menu_SetCursorToItem(addr_of_mut!(levelMenuInfo.menu), addr_of_mut!(levelMenuInfo.item_next) as *mut c_void);
+    UI_SPLevelMenu_Init(ui);
+    UI_PushMenu(ui, addr_of_mut!(levelMenuInfo.menu));
+    Menu_SetCursorToItem(ui, addr_of_mut!(levelMenuInfo.menu), addr_of_mut!(levelMenuInfo.item_next) as *mut c_void);
 }
 
 /*
@@ -894,10 +910,10 @@ pub unsafe extern "C" fn UI_SPLevelMenu() {
 UI_SPLevelMenu_f
 =================
 */
-pub unsafe extern "C" fn UI_SPLevelMenu_f() {
+pub unsafe fn UI_SPLevelMenu_f(ui: &mut Ui) {
     trap_Key_SetCatcher(KEYCATCH_UI);
-    uis.menusp = 0;
-    UI_SPLevelMenu();
+    ui.uis.menusp = 0;
+    UI_SPLevelMenu(ui);
 }
 
 /*
@@ -905,6 +921,6 @@ pub unsafe extern "C" fn UI_SPLevelMenu_f() {
 UI_SPLevelMenu_ReInit
 =================
 */
-pub unsafe extern "C" fn UI_SPLevelMenu_ReInit() {
+pub unsafe fn UI_SPLevelMenu_ReInit() {
     levelMenuInfo.reinit = qtrue;
 }

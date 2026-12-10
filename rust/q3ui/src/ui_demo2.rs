@@ -56,25 +56,25 @@ static mut s_demos: demos_t = unsafe { std::mem::zeroed() };
 Demos_MenuEvent
 ===============
 */
-unsafe extern "C" fn Demos_MenuEvent(ptr: *mut c_void, event: c_int) {
+unsafe fn Demos_MenuEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
     if event != QM_ACTIVATED {
         return;
     }
 
     match (*(ptr as *mut menucommon_s)).id {
         ID_GO => {
-            UI_ForceMenuOff();
+            UI_ForceMenuOff(ui);
             trap_Cmd_ExecuteText(EXEC_APPEND as c_int, cstr_ptr(va!(c!("demo %s\n"), *s_demos.list.itemnames.offset(s_demos.list.curvalue as isize))));
         }
 
-        ID_BACK => UI_PopMenu(),
+        ID_BACK => UI_PopMenu(ui),
 
         ID_LEFT => {
-            ScrollList_Key(&mut s_demos.list, K_LEFTARROW as c_int);
+            ScrollList_Key(ui, &mut s_demos.list, K_LEFTARROW as c_int);
         }
 
         ID_RIGHT => {
-            ScrollList_Key(&mut s_demos.list, K_RIGHTARROW as c_int);
+            ScrollList_Key(ui, &mut s_demos.list, K_RIGHTARROW as c_int);
         }
         _ => {}
     }
@@ -85,10 +85,10 @@ unsafe extern "C" fn Demos_MenuEvent(ptr: *mut c_void, event: c_int) {
 UI_DemosMenu_Key
 =================
 */
-unsafe extern "C" fn UI_DemosMenu_Key(key: c_int) -> sfxHandle_t {
+unsafe fn UI_DemosMenu_Key(ui: &mut Ui, key: c_int) -> sfxHandle_t {
     let _item = Menu_ItemAtCursor(&mut s_demos.menu) as *mut menucommon_s;
 
-    Menu_DefaultKey(&mut s_demos.menu, key)
+    Menu_DefaultKey(ui, &mut s_demos.menu, key)
 }
 
 /*
@@ -242,7 +242,7 @@ unsafe fn Demos_MenuInit() {
 Demos_Cache
 =================
 */
-pub unsafe extern "C" fn Demos_Cache() {
+pub unsafe fn Demos_Cache() {
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK0));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK1));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_GO0));
@@ -259,7 +259,7 @@ pub unsafe extern "C" fn Demos_Cache() {
 UI_DemosMenu
 ===============
 */
-pub unsafe extern "C" fn UI_DemosMenu() {
+pub unsafe fn UI_DemosMenu(ui: &mut Ui) {
     Demos_MenuInit();
-    UI_PushMenu(&mut s_demos.menu);
+    UI_PushMenu(ui, &mut s_demos.menu);
 }

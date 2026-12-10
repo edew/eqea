@@ -45,12 +45,12 @@ static mut s_ingame: ingamemenu_t = unsafe { std::mem::zeroed() };
 InGame_RestartAction
 =================
 */
-unsafe extern "C" fn InGame_RestartAction(result: qboolean) {
+unsafe fn InGame_RestartAction(ui: &mut Ui, result: qboolean) {
     if result == 0 {
         return;
     }
 
-    UI_PopMenu();
+    UI_PopMenu(ui);
     trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"map_restart 0\n");
 }
 
@@ -59,12 +59,12 @@ unsafe extern "C" fn InGame_RestartAction(result: qboolean) {
 InGame_QuitAction
 =================
 */
-unsafe extern "C" fn InGame_QuitAction(result: qboolean) {
+unsafe fn InGame_QuitAction(ui: &mut Ui, result: qboolean) {
     if result == 0 {
         return;
     }
-    UI_PopMenu();
-    UI_CreditMenu();
+    UI_PopMenu(ui);
+    UI_CreditMenu(ui);
 }
 
 /*
@@ -72,31 +72,31 @@ unsafe extern "C" fn InGame_QuitAction(result: qboolean) {
 InGame_Event
 =================
 */
-pub unsafe extern "C" fn InGame_Event(ptr: *mut c_void, notification: c_int) {
+pub unsafe fn InGame_Event(ui: &mut Ui, ptr: *mut c_void, notification: c_int) {
     if notification != QM_ACTIVATED {
         return;
     }
 
     match (*(ptr as *mut menucommon_s)).id {
-        ID_TEAM => UI_TeamMainMenu(),
+        ID_TEAM => UI_TeamMainMenu(ui),
 
-        ID_SETUP => UI_SetupMenu(),
+        ID_SETUP => UI_SetupMenu(ui),
 
         ID_LEAVEARENA => trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"disconnect\n"),
 
-        ID_RESTART => UI_ConfirmMenu(c!("RESTART ARENA?"), None, Some(InGame_RestartAction)),
+        ID_RESTART => UI_ConfirmMenu(ui, c!("RESTART ARENA?"), None, Some(InGame_RestartAction)),
 
-        ID_QUIT => UI_ConfirmMenu(c!("EXIT GAME?"), None, Some(InGame_QuitAction)),
+        ID_QUIT => UI_ConfirmMenu(ui, c!("EXIT GAME?"), None, Some(InGame_QuitAction)),
 
-        ID_SERVERINFO => UI_ServerInfoMenu(),
+        ID_SERVERINFO => UI_ServerInfoMenu(ui),
 
-        ID_ADDBOTS => UI_AddBotsMenu(),
+        ID_ADDBOTS => UI_AddBotsMenu(ui),
 
-        ID_REMOVEBOTS => UI_RemoveBotsMenu(),
+        ID_REMOVEBOTS => UI_RemoveBotsMenu(ui),
 
-        ID_TEAMORDERS => UI_TeamOrdersMenu(),
+        ID_TEAMORDERS => UI_TeamOrdersMenu(ui),
 
-        ID_RESUME => UI_PopMenu(),
+        ID_RESUME => UI_PopMenu(ui),
         _ => {}
     }
 }
@@ -126,7 +126,7 @@ unsafe fn InGame_NoBots() -> bool {
 InGame_MenuInit
 =================
 */
-pub unsafe extern "C" fn InGame_MenuInit() {
+pub unsafe fn InGame_MenuInit() {
     let mut y: c_int;
     let mut cs: uiClientState_t = std::mem::zeroed();
     let mut info = [0 as c_char; MAX_INFO_STRING as usize];
@@ -216,7 +216,7 @@ pub unsafe extern "C" fn InGame_MenuInit() {
 InGame_Cache
 =================
 */
-pub unsafe extern "C" fn InGame_Cache() {
+pub unsafe fn InGame_Cache() {
     trap_R_RegisterShaderNoMip(cstr_ptr(INGAME_FRAME));
 }
 
@@ -225,14 +225,14 @@ pub unsafe extern "C" fn InGame_Cache() {
 UI_InGameMenu
 =================
 */
-pub unsafe extern "C" fn UI_InGameMenu() {
+pub unsafe fn UI_InGameMenu(ui: &mut Ui) {
     // force as top level menu
-    uis.menusp = 0;
+    ui.uis.menusp = 0;
 
     // set menu cursor to a nice location
-    uis.cursorx = 319;
-    uis.cursory = 80;
+    ui.uis.cursorx = 319;
+    ui.uis.cursory = 80;
 
     InGame_MenuInit();
-    UI_PushMenu(&mut s_ingame.menu);
+    UI_PushMenu(ui, &mut s_ingame.menu);
 }

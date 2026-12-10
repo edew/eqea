@@ -65,11 +65,11 @@ static mut cinematics: [*const c_char; 10] = [
 UI_CinematicsMenu_BackEvent
 ===============
 */
-unsafe extern "C" fn UI_CinematicsMenu_BackEvent(_ptr: *mut c_void, event: c_int) {
+unsafe fn UI_CinematicsMenu_BackEvent(ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
     if event != QM_ACTIVATED {
         return;
     }
-    UI_PopMenu();
+    UI_PopMenu(ui);
 }
 
 /*
@@ -77,7 +77,7 @@ unsafe extern "C" fn UI_CinematicsMenu_BackEvent(_ptr: *mut c_void, event: c_int
 UI_CinematicsMenu_Event
 ===============
 */
-unsafe extern "C" fn UI_CinematicsMenu_Event(ptr: *mut c_void, event: c_int) {
+unsafe fn UI_CinematicsMenu_Event(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
     let n: c_int;
 
     if event != QM_ACTIVATED {
@@ -86,7 +86,7 @@ unsafe extern "C" fn UI_CinematicsMenu_Event(ptr: *mut c_void, event: c_int) {
 
     n = (*(ptr as *mut menucommon_s)).id - ID_CIN_IDLOGO;
     trap_Cvar_Set(c"nextmap", cstr_ptr(va!(c!("ui_cinematics %i"), n)));
-    if uis.demoversion != 0 && (*(ptr as *mut menucommon_s)).id == ID_CIN_END {
+    if ui.uis.demoversion != 0 && (*(ptr as *mut menucommon_s)).id == ID_CIN_END {
         trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"disconnect; cinematic demoEnd.RoQ 1\n");
     } else {
         trap_Cmd_ExecuteText(EXEC_APPEND as c_int, cstr_ptr(va!(c!("disconnect; cinematic %s.RoQ\n"), cinematics[n as usize])));
@@ -114,7 +114,7 @@ unsafe fn UI_CinematicsMenu_Item(t: *mut menutext_s, y: c_int, id: c_int, string
 UI_CinematicsMenu_Init
 ===============
 */
-unsafe fn UI_CinematicsMenu_Init() {
+unsafe fn UI_CinematicsMenu_Init(ui: &mut Ui) {
     let mut y: c_int;
 
     UI_CinematicsMenu_Cache();
@@ -150,31 +150,31 @@ unsafe fn UI_CinematicsMenu_Init() {
     UI_CinematicsMenu_Item(&mut m.cin_idlogo, y, ID_CIN_IDLOGO, c!("ID LOGO"), false);
 
     y += VERTICAL_SPACING;
-    UI_CinematicsMenu_Item(&mut m.cin_intro, y, ID_CIN_INTRO, c!("INTRO"), uis.demoversion != 0);
+    UI_CinematicsMenu_Item(&mut m.cin_intro, y, ID_CIN_INTRO, c!("INTRO"), ui.uis.demoversion != 0);
 
     y += VERTICAL_SPACING;
-    UI_CinematicsMenu_Item(&mut m.cin_tier1, y, ID_CIN_TIER1, c!("Tier 1"), UI_CanShowTierVideo(1) == 0);
+    UI_CinematicsMenu_Item(&mut m.cin_tier1, y, ID_CIN_TIER1, c!("Tier 1"), UI_CanShowTierVideo(ui, 1) == 0);
 
     y += VERTICAL_SPACING;
-    UI_CinematicsMenu_Item(&mut m.cin_tier2, y, ID_CIN_TIER2, c!("Tier 2"), UI_CanShowTierVideo(2) == 0);
+    UI_CinematicsMenu_Item(&mut m.cin_tier2, y, ID_CIN_TIER2, c!("Tier 2"), UI_CanShowTierVideo(ui, 2) == 0);
 
     y += VERTICAL_SPACING;
-    UI_CinematicsMenu_Item(&mut m.cin_tier3, y, ID_CIN_TIER3, c!("Tier 3"), UI_CanShowTierVideo(3) == 0);
+    UI_CinematicsMenu_Item(&mut m.cin_tier3, y, ID_CIN_TIER3, c!("Tier 3"), UI_CanShowTierVideo(ui, 3) == 0);
 
     y += VERTICAL_SPACING;
-    UI_CinematicsMenu_Item(&mut m.cin_tier4, y, ID_CIN_TIER4, c!("Tier 4"), UI_CanShowTierVideo(4) == 0);
+    UI_CinematicsMenu_Item(&mut m.cin_tier4, y, ID_CIN_TIER4, c!("Tier 4"), UI_CanShowTierVideo(ui, 4) == 0);
 
     y += VERTICAL_SPACING;
-    UI_CinematicsMenu_Item(&mut m.cin_tier5, y, ID_CIN_TIER5, c!("Tier 5"), UI_CanShowTierVideo(5) == 0);
+    UI_CinematicsMenu_Item(&mut m.cin_tier5, y, ID_CIN_TIER5, c!("Tier 5"), UI_CanShowTierVideo(ui, 5) == 0);
 
     y += VERTICAL_SPACING;
-    UI_CinematicsMenu_Item(&mut m.cin_tier6, y, ID_CIN_TIER6, c!("Tier 6"), UI_CanShowTierVideo(6) == 0);
+    UI_CinematicsMenu_Item(&mut m.cin_tier6, y, ID_CIN_TIER6, c!("Tier 6"), UI_CanShowTierVideo(ui, 6) == 0);
 
     y += VERTICAL_SPACING;
-    UI_CinematicsMenu_Item(&mut m.cin_tier7, y, ID_CIN_TIER7, c!("Tier 7"), UI_CanShowTierVideo(7) == 0);
+    UI_CinematicsMenu_Item(&mut m.cin_tier7, y, ID_CIN_TIER7, c!("Tier 7"), UI_CanShowTierVideo(ui, 7) == 0);
 
     y += VERTICAL_SPACING;
-    UI_CinematicsMenu_Item(&mut m.cin_end, y, ID_CIN_END, c!("END"), UI_CanShowTierVideo(8) == 0);
+    UI_CinematicsMenu_Item(&mut m.cin_end, y, ID_CIN_END, c!("END"), UI_CanShowTierVideo(ui, 8) == 0);
 
     m.back.generic.type_ = MTYPE_BITMAP;
     m.back.generic.name = ART_BACK0;
@@ -208,7 +208,7 @@ unsafe fn UI_CinematicsMenu_Init() {
 UI_CinematicsMenu_Cache
 =================
 */
-pub unsafe extern "C" fn UI_CinematicsMenu_Cache() {
+pub unsafe fn UI_CinematicsMenu_Cache() {
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK0));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK1));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMEL));
@@ -220,9 +220,9 @@ pub unsafe extern "C" fn UI_CinematicsMenu_Cache() {
 UI_CinematicsMenu
 ===============
 */
-pub unsafe extern "C" fn UI_CinematicsMenu() {
-    UI_CinematicsMenu_Init();
-    UI_PushMenu(&mut cinematicsMenuInfo.menu);
+pub unsafe fn UI_CinematicsMenu(ui: &mut Ui) {
+    UI_CinematicsMenu_Init(ui);
+    UI_PushMenu(ui, &mut cinematicsMenuInfo.menu);
 }
 
 /*
@@ -230,12 +230,12 @@ pub unsafe extern "C" fn UI_CinematicsMenu() {
 UI_CinematicsMenu_f
 ===============
 */
-pub unsafe extern "C" fn UI_CinematicsMenu_f() {
+pub unsafe fn UI_CinematicsMenu_f(ui: &mut Ui) {
     let n: c_int;
 
     n = atoi(UI_Argv(1));
-    UI_CinematicsMenu();
+    UI_CinematicsMenu(ui);
     // unchecked, as in C: n comes from the command line
     let item = *cinematicsMenuInfo.menu.items.as_ptr().offset(n as isize + 3);
-    Menu_SetCursorToItem(&mut cinematicsMenuInfo.menu, item);
+    Menu_SetCursorToItem(ui, &mut cinematicsMenuInfo.menu, item);
 }

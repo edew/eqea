@@ -54,7 +54,7 @@ pub const QM_GOTFOCUS: i32 = 1;
 pub const QM_LOSTFOCUS: i32 = 2;
 pub const QM_ACTIVATED: i32 = 3;
 pub const MAX_FAVORITESERVERS: i32 = 16;
-pub type voidfunc_f = Option<unsafe extern "C" fn()>;
+pub type voidfunc_f = Option<unsafe fn(&mut Ui)>;
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct _tag_menuframework {
@@ -62,8 +62,8 @@ pub struct _tag_menuframework {
     pub cursor_prev: c_int,
     pub nitems: c_int,
     pub items: [*mut c_void; 64usize],
-    pub draw: Option<unsafe extern "C" fn()>,
-    pub key: Option<unsafe extern "C" fn(key: c_int) -> sfxHandle_t>,
+    pub draw: Option<unsafe fn(&mut Ui)>,
+    pub key: Option<unsafe fn(&mut Ui, key: c_int) -> sfxHandle_t>,
     pub wrapAround: qboolean,
     pub fullscreen: qboolean,
     pub showlogo: qboolean,
@@ -85,10 +85,10 @@ pub struct menucommon_s {
     pub menuPosition: c_int,
     pub flags: c_uint,
     pub callback: Option<
-        unsafe extern "C" fn(self_: *mut c_void, event: c_int),
+        unsafe fn(&mut Ui, self_: *mut c_void, event: c_int),
     >,
-    pub statusbar: Option<unsafe extern "C" fn(self_: *mut c_void)>,
-    pub ownerdraw: Option<unsafe extern "C" fn(self_: *mut c_void)>,
+    pub statusbar: Option<unsafe fn(&mut Ui, self_: *mut c_void)>,
+    pub ownerdraw: Option<unsafe fn(&mut Ui, self_: *mut c_void)>,
 }
 #[repr(C)]
 #[derive(Copy, Clone)]

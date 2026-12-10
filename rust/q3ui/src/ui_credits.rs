@@ -18,7 +18,7 @@ static mut s_credits: creditsmenu_t = unsafe { std::mem::zeroed() };
 UI_CreditMenu_Key
 =================
 */
-unsafe extern "C" fn UI_CreditMenu_Key(key: c_int) -> sfxHandle_t {
+unsafe fn UI_CreditMenu_Key(_ui: &mut Ui, key: c_int) -> sfxHandle_t {
     if key & K_CHAR_FLAG != 0 {
         return 0;
     }
@@ -32,12 +32,12 @@ unsafe extern "C" fn UI_CreditMenu_Key(key: c_int) -> sfxHandle_t {
 UI_CreditMenu_Draw
 ===============
 */
-unsafe extern "C" fn UI_CreditMenu_Draw() {
+unsafe fn UI_CreditMenu_Draw(ui: &mut Ui) {
     let mut y: c_int;
     // y += k * PROP_HEIGHT * PROP_SMALL_SIZE_SCALE, in double
     let adv = |y: c_int, k: f64| c_dtoi(y as f64 + k * PROP_HEIGHT as f64 * PROP_SMALL_SIZE_SCALE);
-    let line = |y: c_int, s: *const c_char| {
-        UI_DrawProportionalString(320, y, s, UI_CENTER | UI_SMALLFONT, color_white.as_mut_ptr())
+    let mut line = |y: c_int, s: *const c_char| {
+        UI_DrawProportionalString(ui, 320, y, s, UI_CENTER | UI_SMALLFONT, color_white.as_mut_ptr())
     };
 
     y = 12;
@@ -86,7 +86,7 @@ unsafe extern "C" fn UI_CreditMenu_Draw() {
     line(y, c!("Eric Webb"));
 
     y = adv(y, 1.35);
-    UI_DrawString(
+    UI_DrawString(ui, 
         320,
         y,
         c!("To order: 1-800-idgames     www.quake3arena.com     www.idsoftware.com"),
@@ -94,7 +94,7 @@ unsafe extern "C" fn UI_CreditMenu_Draw() {
         color_red.as_mut_ptr(),
     );
     y += SMALLCHAR_HEIGHT;
-    UI_DrawString(
+    UI_DrawString(ui, 
         320,
         y,
         c!("Quake III Arena(c) 1999-2000, Id Software, Inc.  All Rights Reserved"),
@@ -108,11 +108,11 @@ unsafe extern "C" fn UI_CreditMenu_Draw() {
 UI_CreditMenu
 ===============
 */
-pub unsafe extern "C" fn UI_CreditMenu() {
+pub unsafe fn UI_CreditMenu(ui: &mut Ui) {
     s_credits = std::mem::zeroed();
 
     s_credits.menu.draw = Some(UI_CreditMenu_Draw);
     s_credits.menu.key = Some(UI_CreditMenu_Key);
     s_credits.menu.fullscreen = qtrue;
-    UI_PushMenu(&mut s_credits.menu);
+    UI_PushMenu(ui, &mut s_credits.menu);
 }

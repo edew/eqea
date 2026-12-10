@@ -49,13 +49,13 @@ static mut s_driverinfo: driverinfo_t = unsafe { std::mem::zeroed() };
 DriverInfo_Event
 =================
 */
-unsafe extern "C" fn DriverInfo_Event(ptr: *mut c_void, event: c_int) {
+unsafe fn DriverInfo_Event(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
     if event != QM_ACTIVATED {
         return;
     }
 
     if (*(ptr as *mut menucommon_s)).id == ID_DRIVERINFOBACK {
-        UI_PopMenu();
+        UI_PopMenu(ui);
     }
 }
 
@@ -64,21 +64,21 @@ unsafe extern "C" fn DriverInfo_Event(ptr: *mut c_void, event: c_int) {
 DriverInfo_MenuDraw
 =================
 */
-unsafe extern "C" fn DriverInfo_MenuDraw() {
+unsafe fn DriverInfo_MenuDraw(ui: &mut Ui) {
     let d = &mut *addr_of_mut!(s_driverinfo);
-    let g = &*addr_of!(uis.glconfig);
+    let g = &*addr_of!(ui.uis.glconfig);
     let normal = text_color_normal.as_mut_ptr();
 
-    Menu_Draw(&mut d.menu);
+    Menu_Draw(ui, &mut d.menu);
 
-    UI_DrawString(320, 80, c!("VENDOR"), UI_CENTER | UI_SMALLFONT, color_red.as_mut_ptr());
-    UI_DrawString(320, 152, c!("PIXELFORMAT"), UI_CENTER | UI_SMALLFONT, color_red.as_mut_ptr());
-    UI_DrawString(320, 192, c!("EXTENSIONS"), UI_CENTER | UI_SMALLFONT, color_red.as_mut_ptr());
+    UI_DrawString(ui, 320, 80, c!("VENDOR"), UI_CENTER | UI_SMALLFONT, color_red.as_mut_ptr());
+    UI_DrawString(ui, 320, 152, c!("PIXELFORMAT"), UI_CENTER | UI_SMALLFONT, color_red.as_mut_ptr());
+    UI_DrawString(ui, 320, 192, c!("EXTENSIONS"), UI_CENTER | UI_SMALLFONT, color_red.as_mut_ptr());
 
-    UI_DrawString(320, 80 + 16, g.vendor_string.as_ptr(), UI_CENTER | UI_SMALLFONT, normal);
-    UI_DrawString(320, 96 + 16, g.version_string.as_ptr(), UI_CENTER | UI_SMALLFONT, normal);
-    UI_DrawString(320, 112 + 16, g.renderer_string.as_ptr(), UI_CENTER | UI_SMALLFONT, normal);
-    UI_DrawString(
+    UI_DrawString(ui, 320, 80 + 16, g.vendor_string.as_ptr(), UI_CENTER | UI_SMALLFONT, normal);
+    UI_DrawString(ui, 320, 96 + 16, g.version_string.as_ptr(), UI_CENTER | UI_SMALLFONT, normal);
+    UI_DrawString(ui, 320, 112 + 16, g.renderer_string.as_ptr(), UI_CENTER | UI_SMALLFONT, normal);
+    UI_DrawString(ui, 
         320,
         152 + 16,
         va!(
@@ -94,13 +94,13 @@ unsafe extern "C" fn DriverInfo_MenuDraw() {
     // double column
     let mut y = 192 + 16;
     for i in 0..(d.numstrings / 2) as usize {
-        UI_DrawString(320 - 4, y, d.strings[i * 2], UI_RIGHT | UI_SMALLFONT, normal);
-        UI_DrawString(320 + 4, y, d.strings[i * 2 + 1], UI_LEFT | UI_SMALLFONT, normal);
+        UI_DrawString(ui, 320 - 4, y, d.strings[i * 2], UI_RIGHT | UI_SMALLFONT, normal);
+        UI_DrawString(ui, 320 + 4, y, d.strings[i * 2 + 1], UI_LEFT | UI_SMALLFONT, normal);
         y += SMALLCHAR_HEIGHT;
     }
 
     if d.numstrings & 1 != 0 {
-        UI_DrawString(320, y, d.strings[(d.numstrings - 1) as usize], UI_CENTER | UI_SMALLFONT, normal);
+        UI_DrawString(ui, 320, y, d.strings[(d.numstrings - 1) as usize], UI_CENTER | UI_SMALLFONT, normal);
     }
 }
 
@@ -109,7 +109,7 @@ unsafe extern "C" fn DriverInfo_MenuDraw() {
 DriverInfo_Cache
 =================
 */
-pub unsafe extern "C" fn DriverInfo_Cache() {
+pub unsafe fn DriverInfo_Cache() {
     // touch all our pics
     let mut i = 0;
     loop {
@@ -126,7 +126,7 @@ pub unsafe extern "C" fn DriverInfo_Cache() {
 UI_DriverInfo_Menu
 =================
 */
-unsafe fn UI_DriverInfo_Menu() {
+unsafe fn UI_DriverInfo_Menu(ui: &mut Ui) {
     // zero set all our globals
     s_driverinfo = std::mem::zeroed();
     let d = &mut *addr_of_mut!(s_driverinfo);
@@ -174,7 +174,7 @@ unsafe fn UI_DriverInfo_Menu() {
     // https://zerowing.idsoftware.com/bugzilla/show_bug.cgi?id=399
     // NOTE: could have pushed the size of stringbuff, but the list is already out of the screen
     // (no matter what your resolution)
-    Q_strncpyz(d.stringbuff.as_mut_ptr(), uis.glconfig.extensions_string.as_ptr(), 1024);
+    Q_strncpyz(d.stringbuff.as_mut_ptr(), ui.uis.glconfig.extensions_string.as_ptr(), 1024);
 
     // build null terminated extension strings
     let mut eptr = d.stringbuff.as_mut_ptr();
@@ -209,7 +209,7 @@ unsafe fn UI_DriverInfo_Menu() {
     Menu_AddItem(&mut d.menu, addr_of_mut!(d.framer) as *mut c_void);
     Menu_AddItem(&mut d.menu, addr_of_mut!(d.back) as *mut c_void);
 
-    UI_PushMenu(&mut d.menu);
+    UI_PushMenu(ui, &mut d.menu);
 }
 
 /*
@@ -290,7 +290,7 @@ struct InitialVideoOptions_s {
 static mut s_ivo: InitialVideoOptions_s = unsafe { std::mem::zeroed() };
 static mut s_graphicsoptions: graphicsoptions_t = unsafe { std::mem::zeroed() };
 
-const fn ivo(
+const fn ivo( 
     mode: c_int,
     fullscreen: qboolean,
     tq: c_int,
@@ -430,7 +430,7 @@ unsafe fn GraphicsOptions_UpdateMenuItems() {
 GraphicsOptions_ApplyChanges
 =================
 */
-unsafe extern "C" fn GraphicsOptions_ApplyChanges(_unused: *mut c_void, notification: c_int) {
+unsafe fn GraphicsOptions_ApplyChanges(_ui: &mut Ui, _unused: *mut c_void, notification: c_int) {
     if notification != QM_ACTIVATED {
         return;
     }
@@ -492,7 +492,7 @@ unsafe extern "C" fn GraphicsOptions_ApplyChanges(_unused: *mut c_void, notifica
 GraphicsOptions_Event
 =================
 */
-unsafe extern "C" fn GraphicsOptions_Event(ptr: *mut c_void, event: c_int) {
+unsafe fn GraphicsOptions_Event(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
     if event != QM_ACTIVATED {
         return;
     }
@@ -523,25 +523,25 @@ unsafe extern "C" fn GraphicsOptions_Event(ptr: *mut c_void, event: c_int) {
             g.fs.curvalue = ivo.fullscreen as c_int;
         }
 
-        ID_DRIVERINFO => UI_DriverInfo_Menu(),
+        ID_DRIVERINFO => UI_DriverInfo_Menu(ui),
 
-        ID_BACK2 => UI_PopMenu(),
+        ID_BACK2 => UI_PopMenu(ui),
 
         ID_GRAPHICS => {}
 
         ID_DISPLAY => {
-            UI_PopMenu();
-            UI_DisplayOptionsMenu();
+            UI_PopMenu(ui);
+            UI_DisplayOptionsMenu(ui);
         }
 
         ID_SOUND => {
-            UI_PopMenu();
-            UI_SoundOptionsMenu();
+            UI_PopMenu(ui);
+            UI_SoundOptionsMenu(ui);
         }
 
         ID_NETWORK => {
-            UI_PopMenu();
-            UI_NetworkOptionsMenu();
+            UI_PopMenu(ui);
+            UI_NetworkOptionsMenu(ui);
         }
         _ => {}
     }
@@ -552,7 +552,7 @@ unsafe extern "C" fn GraphicsOptions_Event(ptr: *mut c_void, event: c_int) {
 GraphicsOptions_TQEvent
 ================
 */
-unsafe extern "C" fn GraphicsOptions_TQEvent(_ptr: *mut c_void, event: c_int) {
+unsafe fn GraphicsOptions_TQEvent(_ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
     if event != QM_ACTIVATED {
         return;
     }
@@ -564,11 +564,11 @@ unsafe extern "C" fn GraphicsOptions_TQEvent(_ptr: *mut c_void, event: c_int) {
 GraphicsOptions_MenuDraw
 ================
 */
-pub unsafe extern "C" fn GraphicsOptions_MenuDraw() {
+pub unsafe fn GraphicsOptions_MenuDraw(ui: &mut Ui) {
     //APSFIX - rework this
     GraphicsOptions_UpdateMenuItems();
 
-    Menu_Draw(addr_of_mut!(s_graphicsoptions.menu));
+    Menu_Draw(ui, addr_of_mut!(s_graphicsoptions.menu));
 }
 
 /*
@@ -657,7 +657,7 @@ unsafe fn GraphicsOptions_Tab(t: &mut menutext_s, flags: c_uint, id: c_int, y: c
 GraphicsOptions_MenuInit
 ================
 */
-pub unsafe extern "C" fn GraphicsOptions_MenuInit() {
+pub unsafe fn GraphicsOptions_MenuInit(ui: &mut Ui) {
     #[used]
     static mut s_driver_names: [*const c_char; 3] = [c!("Default"), c!("Voodoo"), null()];
 
@@ -745,7 +745,7 @@ pub unsafe extern "C" fn GraphicsOptions_MenuInit() {
     y += 2 * (BIGCHAR_HEIGHT + 2);
 
     GraphicsOptions_Spin(&mut g.driver, c!("GL Driver:"), y, addr_of_mut!(s_driver_names) as _);
-    g.driver.curvalue = (uis.glconfig.driverType == GLDRV_VOODOO) as c_int;
+    g.driver.curvalue = (ui.uis.glconfig.driverType == GLDRV_VOODOO) as c_int;
     y += BIGCHAR_HEIGHT + 2;
 
     // references/modifies "r_allowExtensions"
@@ -852,7 +852,7 @@ pub unsafe extern "C" fn GraphicsOptions_MenuInit() {
     GraphicsOptions_SetMenuItems();
     GraphicsOptions_GetInitialVideo();
 
-    if uis.glconfig.driverType == GLDRV_ICD && uis.glconfig.hardwareType == GLHW_3DFX_2D3D {
+    if ui.uis.glconfig.driverType == GLDRV_ICD && ui.uis.glconfig.hardwareType == GLHW_3DFX_2D3D {
         g.driver.generic.flags |= QMF_HIDDEN | QMF_INACTIVE;
     }
 }
@@ -862,7 +862,7 @@ pub unsafe extern "C" fn GraphicsOptions_MenuInit() {
 GraphicsOptions_Cache
 =================
 */
-pub unsafe extern "C" fn GraphicsOptions_Cache() {
+pub unsafe fn GraphicsOptions_Cache() {
     trap_R_RegisterShaderNoMip(cstr_ptr(GRAPHICSOPTIONS_FRAMEL));
     trap_R_RegisterShaderNoMip(cstr_ptr(GRAPHICSOPTIONS_FRAMER));
     trap_R_RegisterShaderNoMip(cstr_ptr(GRAPHICSOPTIONS_BACK0));
@@ -876,8 +876,8 @@ pub unsafe extern "C" fn GraphicsOptions_Cache() {
 UI_GraphicsOptionsMenu
 =================
 */
-pub unsafe extern "C" fn UI_GraphicsOptionsMenu() {
-    GraphicsOptions_MenuInit();
-    UI_PushMenu(addr_of_mut!(s_graphicsoptions.menu));
-    Menu_SetCursorToItem(addr_of_mut!(s_graphicsoptions.menu), addr_of_mut!(s_graphicsoptions.graphics) as *mut c_void);
+pub unsafe fn UI_GraphicsOptionsMenu(ui: &mut Ui) {
+    GraphicsOptions_MenuInit(ui);
+    UI_PushMenu(ui, addr_of_mut!(s_graphicsoptions.menu));
+    Menu_SetCursorToItem(ui, addr_of_mut!(s_graphicsoptions.menu), addr_of_mut!(s_graphicsoptions.graphics) as *mut c_void);
 }

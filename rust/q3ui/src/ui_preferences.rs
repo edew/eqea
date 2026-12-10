@@ -73,7 +73,7 @@ unsafe fn Preferences_SetMenuItems() {
     p.allowdownload.curvalue = on(c!("cl_allowDownload"));
 }
 
-unsafe extern "C" fn Preferences_Event(ptr: *mut c_void, notification: c_int) {
+unsafe fn Preferences_Event(ui: &mut Ui, ptr: *mut c_void, notification: c_int) {
     if notification != QM_ACTIVATED {
         return;
     }
@@ -117,7 +117,7 @@ unsafe extern "C" fn Preferences_Event(ptr: *mut c_void, notification: c_int) {
             trap_Cvar_SetValue(c"sv_allowDownload", p.allowdownload.curvalue as f32);
         }
 
-        ID_BACK => UI_PopMenu(),
+        ID_BACK => UI_PopMenu(ui),
         _ => {}
     }
 }
@@ -127,7 +127,7 @@ unsafe extern "C" fn Preferences_Event(ptr: *mut c_void, notification: c_int) {
 Crosshair_Draw
 =================
 */
-unsafe extern "C" fn Crosshair_Draw(self_: *mut c_void) {
+unsafe fn Crosshair_Draw(ui: &mut Ui, self_: *mut c_void) {
     let s: *mut menulist_s;
     let color: *mut f32;
     let x: c_int;
@@ -156,22 +156,22 @@ unsafe extern "C" fn Crosshair_Draw(self_: *mut c_void) {
 
     if focus {
         // draw cursor
-        UI_FillRect(
+        UI_FillRect(ui, 
             (*s).generic.left as f32,
             (*s).generic.top as f32,
             ((*s).generic.right - (*s).generic.left + 1) as f32,
             ((*s).generic.bottom - (*s).generic.top + 1) as f32,
             listbar_color.as_ptr(),
         );
-        UI_DrawChar(x, y, 13, UI_CENTER | UI_BLINK | UI_SMALLFONT, color);
+        UI_DrawChar(ui, x, y, 13, UI_CENTER | UI_BLINK | UI_SMALLFONT, color);
     }
 
-    UI_DrawString(x - SMALLCHAR_WIDTH, y, (*s).generic.name, style | UI_RIGHT, color);
+    UI_DrawString(ui, x - SMALLCHAR_WIDTH, y, (*s).generic.name, style | UI_RIGHT, color);
     if (*s).curvalue == 0 {
         return;
     }
     // unchecked, as in C: cg_drawCrosshair can be negative
-    UI_DrawHandlePic(
+    UI_DrawHandlePic(ui, 
         (x + SMALLCHAR_WIDTH) as f32,
         (y - 4) as f32,
         24.0,
@@ -311,7 +311,7 @@ unsafe fn Preferences_MenuInit() {
 Preferences_Cache
 ===============
 */
-pub unsafe extern "C" fn Preferences_Cache() {
+pub unsafe fn Preferences_Cache() {
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMEL));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMER));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK0));
@@ -327,7 +327,7 @@ pub unsafe extern "C" fn Preferences_Cache() {
 UI_PreferencesMenu
 ===============
 */
-pub unsafe extern "C" fn UI_PreferencesMenu() {
+pub unsafe fn UI_PreferencesMenu(ui: &mut Ui) {
     Preferences_MenuInit();
-    UI_PushMenu(&mut s_preferences.menu);
+    UI_PushMenu(ui, &mut s_preferences.menu);
 }

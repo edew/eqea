@@ -39,7 +39,7 @@ Favorites_Add
 Add current server to favorites
 =================
 */
-pub unsafe extern "C" fn Favorites_Add() {
+pub unsafe fn Favorites_Add() {
     let mut adrstr = [0 as c_char; 128];
     let mut serverbuff = [0 as c_char; 128];
     let mut best: c_int;
@@ -73,7 +73,7 @@ pub unsafe extern "C" fn Favorites_Add() {
 ServerInfo_Event
 =================
 */
-unsafe extern "C" fn ServerInfo_Event(ptr: *mut c_void, event: c_int) {
+unsafe fn ServerInfo_Event(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
     match (*(ptr as *mut menucommon_s)).id {
         ID_ADD => {
             if event != QM_ACTIVATED {
@@ -81,7 +81,7 @@ unsafe extern "C" fn ServerInfo_Event(ptr: *mut c_void, event: c_int) {
             }
 
             Favorites_Add();
-            UI_PopMenu();
+            UI_PopMenu(ui);
         }
 
         ID_BACK => {
@@ -89,7 +89,7 @@ unsafe extern "C" fn ServerInfo_Event(ptr: *mut c_void, event: c_int) {
                 return;
             }
 
-            UI_PopMenu();
+            UI_PopMenu(ui);
         }
         _ => {}
     }
@@ -100,7 +100,7 @@ unsafe extern "C" fn ServerInfo_Event(ptr: *mut c_void, event: c_int) {
 ServerInfo_MenuDraw
 =================
 */
-unsafe extern "C" fn ServerInfo_MenuDraw() {
+unsafe fn ServerInfo_MenuDraw(ui: &mut Ui) {
     let mut s: *const c_char;
     let mut key = [0 as c_char; MAX_INFO_KEY as usize];
     let mut value = [0 as c_char; MAX_INFO_VALUE as usize];
@@ -116,14 +116,14 @@ unsafe extern "C" fn ServerInfo_MenuDraw() {
 
         Q_strcat(key.as_mut_ptr(), MAX_INFO_KEY as c_int, c!(":"));
 
-        UI_DrawString(
+        UI_DrawString(ui, 
             c_dtoi(SCREEN_WIDTH as f64 * 0.50 - 8.0),
             y,
             key.as_ptr(),
             UI_RIGHT | UI_SMALLFONT,
             color_red.as_mut_ptr(),
         );
-        UI_DrawString(
+        UI_DrawString(ui, 
             c_dtoi(SCREEN_WIDTH as f64 * 0.50 + 8.0),
             y,
             value.as_ptr(),
@@ -134,7 +134,7 @@ unsafe extern "C" fn ServerInfo_MenuDraw() {
         y += SMALLCHAR_HEIGHT;
     }
 
-    Menu_Draw(&mut s_serverinfo.menu);
+    Menu_Draw(ui, &mut s_serverinfo.menu);
 }
 
 /*
@@ -142,8 +142,8 @@ unsafe extern "C" fn ServerInfo_MenuDraw() {
 ServerInfo_MenuKey
 =================
 */
-unsafe extern "C" fn ServerInfo_MenuKey(key: c_int) -> sfxHandle_t {
-    Menu_DefaultKey(&mut s_serverinfo.menu, key)
+unsafe fn ServerInfo_MenuKey(ui: &mut Ui, key: c_int) -> sfxHandle_t {
+    Menu_DefaultKey(ui, &mut s_serverinfo.menu, key)
 }
 
 /*
@@ -151,7 +151,7 @@ unsafe extern "C" fn ServerInfo_MenuKey(key: c_int) -> sfxHandle_t {
 ServerInfo_Cache
 =================
 */
-pub unsafe extern "C" fn ServerInfo_Cache() {
+pub unsafe fn ServerInfo_Cache() {
     // touch all our pics
     let mut i = 0;
     while !serverinfo_artlist[i].is_null() {
@@ -165,7 +165,7 @@ pub unsafe extern "C" fn ServerInfo_Cache() {
 UI_ServerInfoMenu
 =================
 */
-pub unsafe extern "C" fn UI_ServerInfoMenu() {
+pub unsafe fn UI_ServerInfoMenu(ui: &mut Ui) {
     let mut s: *const c_char;
     let mut key = [0 as c_char; MAX_INFO_KEY as usize];
     let mut value = [0 as c_char; MAX_INFO_VALUE as usize];
@@ -250,5 +250,5 @@ pub unsafe extern "C" fn UI_ServerInfoMenu() {
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.add) as *mut c_void);
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.back) as *mut c_void);
 
-    UI_PushMenu(&mut m.menu);
+    UI_PushMenu(ui, &mut m.menu);
 }

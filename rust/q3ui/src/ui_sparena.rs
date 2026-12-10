@@ -5,7 +5,7 @@
 
 use super::*;
 
-pub unsafe extern "C" fn UI_SPArena_Start(arenaInfo: *const c_char) {
+pub unsafe fn UI_SPArena_Start(ui: &mut Ui, arenaInfo: *const c_char) {
     let map: *mut c_char;
     let mut level: c_int;
     let n: c_int;
@@ -22,7 +22,7 @@ pub unsafe extern "C" fn UI_SPArena_Start(arenaInfo: *const c_char) {
         if Q_stricmp(txt, c!("training")) == 0 {
             level = -4;
         } else if Q_stricmp(txt, c!("final")) == 0 {
-            level = UI_GetNumSPTiers() * ARENAS_PER_TIER;
+            level = UI_GetNumSPTiers(ui) * ARENAS_PER_TIER;
         }
     }
     trap_Cvar_SetValue(c"ui_spSelection", level as f32);
