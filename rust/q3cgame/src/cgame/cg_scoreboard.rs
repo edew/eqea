@@ -426,7 +426,7 @@ pub unsafe extern "C" fn CG_DrawOldTourneyScoreboard() {
     // request more scores regularly
     if cg.scoresRequestTime.wrapping_add(2000) < cg.time {
         cg.scoresRequestTime = cg.time;
-        trap_SendClientCommand(c!("score"));
+        trap_SendClientCommand(c"score");
     }
 
     // draw the dialog background

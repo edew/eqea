@@ -35,7 +35,7 @@ pub unsafe extern "C" fn CG_PositionEntityOnTag(
         (*parent).oldframe,
         (*parent).frame,
         (1.0 - (*parent).backlerp as f64) as f32,
-        tagName,
+        cstr(tagName),
     );
 
     // FIXME: allow origin offsets along tag?
@@ -76,7 +76,7 @@ pub unsafe extern "C" fn CG_PositionRotatedEntityOnTag(
         (*parent).oldframe,
         (*parent).frame,
         (1.0 - (*parent).backlerp as f64) as f32,
-        tagName,
+        cstr(tagName),
     );
 
     // FIXME: allow origin offsets along tag?
@@ -117,9 +117,9 @@ pub unsafe extern "C" fn CG_SetEntitySoundPosition(cent: *mut centity_t) {
 
         v = cgs.inlineModelMidpoints[(*cent).currentState.modelindex as usize].as_mut_ptr();
         VectorAdd((*cent).lerpOrigin.as_ptr(), v, origin.as_mut_ptr());
-        trap_S_UpdateEntityPosition((*cent).currentState.number, origin.as_ptr());
+        trap_S_UpdateEntityPosition((*cent).currentState.number, &origin);
     } else {
-        trap_S_UpdateEntityPosition((*cent).currentState.number, (*cent).lerpOrigin.as_ptr());
+        trap_S_UpdateEntityPosition((*cent).currentState.number, &(*cent).lerpOrigin);
     }
 }
 
@@ -139,15 +139,15 @@ unsafe fn CG_EntityEffects(cent: *mut centity_t) {
         if (*cent).currentState.eType != ET_SPEAKER {
             trap_S_AddLoopingSound(
                 (*cent).currentState.number,
-                (*cent).lerpOrigin.as_ptr(),
-                addr_of!(vec3_origin) as *const vec_t,
+                &(*cent).lerpOrigin,
+                &vec3_origin,
                 cgs.gameSounds[(*cent).currentState.loopSound as usize],
             );
         } else {
             trap_S_AddRealLoopingSound(
                 (*cent).currentState.number,
-                (*cent).lerpOrigin.as_ptr(),
-                addr_of!(vec3_origin) as *const vec_t,
+                &(*cent).lerpOrigin,
+                &vec3_origin,
                 cgs.gameSounds[(*cent).currentState.loopSound as usize],
             );
         }
@@ -166,7 +166,7 @@ unsafe fn CG_EntityEffects(cent: *mut centity_t) {
         g = (cl >> 8) & 255;
         b = (cl >> 16) & 255;
         i = ((cl >> 24) & 255) * 4;
-        trap_R_AddLightToScene((*cent).lerpOrigin.as_ptr(), i as f32, r as f32, g as f32, b as f32);
+        trap_R_AddLightToScene(&(*cent).lerpOrigin, i as f32, r as f32, g as f32, b as f32);
     }
 }
 
@@ -229,7 +229,7 @@ unsafe fn CG_Speaker(cent: *mut centity_t) {
     }
 
     trap_S_StartSound(
-        null_mut(),
+        None,
         (*cent).currentState.number,
         CHAN_ITEM as c_int,
         cgs.gameSounds[(*cent).currentState.eventParm as usize],
@@ -346,8 +346,8 @@ unsafe fn CG_Item(cent: *mut centity_t) {
         #[cfg(missionpack)]
         trap_S_AddLoopingSound(
             (*cent).currentState.number,
-            (*cent).lerpOrigin.as_ptr(),
-            addr_of!(vec3_origin) as *const vec_t,
+            &(*cent).lerpOrigin,
+            &vec3_origin,
             cgs.media.weaponHoverSound,
         );
     }
@@ -444,7 +444,7 @@ unsafe fn CG_Missile(cent: *mut centity_t) {
     // add dynamic light
     if (*weapon).missileDlight != 0.0 {
         trap_R_AddLightToScene(
-            (*cent).lerpOrigin.as_ptr(),
+            &(*cent).lerpOrigin,
             (*weapon).missileDlight,
             (*weapon).missileDlightColor[0],
             (*weapon).missileDlightColor[1],
@@ -460,8 +460,8 @@ unsafe fn CG_Missile(cent: *mut centity_t) {
 
         trap_S_AddLoopingSound(
             (*cent).currentState.number,
-            (*cent).lerpOrigin.as_ptr(),
-            velocity.as_ptr(),
+            &(*cent).lerpOrigin,
+            &velocity,
             (*weapon).missileSound,
         );
     }
@@ -878,7 +878,7 @@ unsafe fn CG_TeamBase_mp(cent: *mut centity_t) {
             if t > h {
                 if (*cent).muzzleFlashTime == 0 {
                     trap_S_StartSound(
-                        (*cent).lerpOrigin.as_mut_ptr(),
+                        Some(&(*cent).lerpOrigin),
                         ENTITYNUM_NONE,
                         CHAN_BODY as c_int,
                         cgs.media.obeliskRespawnSound,

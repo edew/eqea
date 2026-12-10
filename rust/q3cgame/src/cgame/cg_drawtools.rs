@@ -21,12 +21,12 @@ pub unsafe extern "C" fn CG_AdjustFrom640(x: *mut f32, y: *mut f32, w: *mut f32,
 
 /// CG_FillRect: coordinates are 640*480 virtual values
 pub unsafe extern "C" fn CG_FillRect(mut x: f32, mut y: f32, mut width: f32, mut height: f32, color: *const f32) {
-    trap_R_SetColor(color);
+    trap_R_SetColor(vec4_opt(color));
 
     CG_AdjustFrom640(&mut x, &mut y, &mut width, &mut height);
     trap_R_DrawStretchPic(x, y, width, height, 0.0, 0.0, 0.0, 0.0, cgs.media.whiteShader);
 
-    trap_R_SetColor(null());
+    trap_R_SetColor(None);
 }
 
 #[cfg_attr(not(missionpack), allow(dead_code))] // MISSIONPACK code uses it
@@ -49,12 +49,12 @@ pub unsafe extern "C" fn CG_DrawTopBottom(mut x: f32, mut y: f32, mut w: f32, mu
 #[cfg_attr(not(missionpack), allow(dead_code))] // MISSIONPACK code uses it
 /// CG_DrawRect: coordinates are 640*480 virtual values
 pub unsafe extern "C" fn CG_DrawRect(x: f32, y: f32, width: f32, height: f32, size: f32, color: *const f32) {
-    trap_R_SetColor(color);
+    trap_R_SetColor(vec4_opt(color));
 
     CG_DrawTopBottom(x, y, width, height, size);
     CG_DrawSides(x, y, width, height, size);
 
-    trap_R_SetColor(null());
+    trap_R_SetColor(None);
 }
 
 /// CG_DrawPic: coordinates are 640*480 virtual values
@@ -116,7 +116,7 @@ pub unsafe extern "C" fn CG_DrawStringExt(
         color[1] = 0.0;
         color[2] = 0.0;
         color[3] = *setColor.add(3);
-        trap_R_SetColor(color.as_ptr());
+        trap_R_SetColor(Some(&color));
         s = string;
         xx = x;
         cnt = 0;
@@ -136,14 +136,14 @@ pub unsafe extern "C" fn CG_DrawStringExt(
     s = string;
     xx = x;
     cnt = 0;
-    trap_R_SetColor(setColor);
+    trap_R_SetColor(vec4_opt(setColor));
     while *s != 0 && cnt < maxChars {
         if Q_IsColorString(s) {
             if forceColor == 0 {
                 let t = &*addr_of!(g_color_table);
                 color = t[ColorIndex(*s.add(1) as c_int) as usize];
                 color[3] = *setColor.add(3);
-                trap_R_SetColor(color.as_ptr());
+                trap_R_SetColor(Some(&color));
             }
             s = s.add(2);
             continue;
@@ -153,7 +153,7 @@ pub unsafe extern "C" fn CG_DrawStringExt(
         cnt += 1;
         s = s.add(1);
     }
-    trap_R_SetColor(null());
+    trap_R_SetColor(None);
 }
 
 pub unsafe extern "C" fn CG_DrawBigString(x: c_int, y: c_int, s: *const c_char, alpha: f32) {
@@ -421,7 +421,7 @@ pub unsafe extern "C" fn UI_ProportionalStringWidth(str_: *const c_char) -> c_in
 
 unsafe fn UI_DrawProportionalString2(x: c_int, y: c_int, str_: *const c_char, color: *mut vec_t, sizeScale: f32, charset: qhandle_t) {
     // draw the colored text
-    trap_R_SetColor(color);
+    trap_R_SetColor(vec4_opt(color));
 
     let mut ax = x as f32 * cgs.screenXScale + cgs.screenXBias;
     let ay = y as f32 * cgs.screenXScale;
@@ -448,7 +448,7 @@ unsafe fn UI_DrawProportionalString2(x: c_int, y: c_int, str_: *const c_char, co
         s = s.add(1);
     }
 
-    trap_R_SetColor(null());
+    trap_R_SetColor(None);
 }
 
 pub unsafe extern "C" fn UI_ProportionalSizeScale(style: c_int) -> f32 {

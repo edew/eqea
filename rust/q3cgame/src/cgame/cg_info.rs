@@ -46,7 +46,7 @@ pub unsafe extern "C" fn CG_LoadingItem(itemNum: c_int) {
     let item = (addr_of_mut!(bg_itemlist) as *mut gitem_t).offset(itemNum as isize);
 
     if !(*item).icon.is_null() && loadingItemIconCount < MAX_LOADING_ITEM_ICONS as c_int {
-        loadingItemIcons[loadingItemIconCount as usize] = trap_R_RegisterShaderNoMip((*item).icon);
+        loadingItemIcons[loadingItemIconCount as usize] = trap_R_RegisterShaderNoMip(cstr((*item).icon));
         loadingItemIconCount += 1;
     }
 
@@ -73,7 +73,7 @@ pub unsafe extern "C" fn CG_LoadingClient(clientNum: c_int) {
 
         com_sprintf!(iconName.as_mut_ptr(), MAX_QPATH as c_int, c!("models/players/%s/icon_%s.tga"), model.as_ptr(), skin);
 
-        loadingPlayerIcons[k] = trap_R_RegisterShaderNoMip(iconName.as_ptr());
+        loadingPlayerIcons[k] = trap_R_RegisterShaderNoMip(cstr(iconName.as_ptr()));
         if loadingPlayerIcons[k] == 0 {
             com_sprintf!(
                 iconName.as_mut_ptr(),
@@ -82,7 +82,7 @@ pub unsafe extern "C" fn CG_LoadingClient(clientNum: c_int) {
                 model.as_ptr(),
                 skin,
             );
-            loadingPlayerIcons[k] = trap_R_RegisterShaderNoMip(iconName.as_ptr());
+            loadingPlayerIcons[k] = trap_R_RegisterShaderNoMip(cstr(iconName.as_ptr()));
         }
         if loadingPlayerIcons[k] == 0 {
             com_sprintf!(
@@ -92,7 +92,7 @@ pub unsafe extern "C" fn CG_LoadingClient(clientNum: c_int) {
                 DEFAULT_MODEL.as_ptr() as *const c_char,
                 c!("default"),
             );
-            loadingPlayerIcons[k] = trap_R_RegisterShaderNoMip(iconName.as_ptr());
+            loadingPlayerIcons[k] = trap_R_RegisterShaderNoMip(cstr(iconName.as_ptr()));
         }
         if loadingPlayerIcons[k] != 0 {
             loadingPlayerIconCount += 1;
@@ -103,7 +103,7 @@ pub unsafe extern "C" fn CG_LoadingClient(clientNum: c_int) {
     Q_CleanStr(personality.as_mut_ptr());
 
     if cgs.gametype == GT_SINGLE_PLAYER {
-        trap_S_RegisterSound(va!(c!("sound/player/announce/%s.wav"), personality.as_ptr()), qtrue);
+        trap_S_RegisterSound(cstr(va!(c!("sound/player/announce/%s.wav"), personality.as_ptr())), true);
     }
 
     CG_LoadingString(personality.as_ptr());
@@ -122,15 +122,15 @@ pub unsafe extern "C" fn CG_DrawInformation() {
     let sysInfo = CG_ConfigString(CS_SYSTEMINFO as c_int);
 
     let mut s: *const c_char = Info_ValueForKey(info, c!("mapname"));
-    let mut levelshot = trap_R_RegisterShaderNoMip(va!(c!("levelshots/%s.tga"), s));
+    let mut levelshot = trap_R_RegisterShaderNoMip(cstr(va!(c!("levelshots/%s.tga"), s)));
     if levelshot == 0 {
-        levelshot = trap_R_RegisterShaderNoMip(c!("menu/art/unknownmap"));
+        levelshot = trap_R_RegisterShaderNoMip(c"menu/art/unknownmap");
     }
-    trap_R_SetColor(null());
+    trap_R_SetColor(None);
     CG_DrawPic(0.0, 0.0, SCREEN_WIDTH as f32, SCREEN_HEIGHT as f32, levelshot);
 
     // blend a detail texture over it
-    let detail = trap_R_RegisterShader(c!("levelShotDetail"));
+    let detail = trap_R_RegisterShader(c"levelShotDetail");
     trap_R_DrawStretchPic(0.0, 0.0, cgs.glconfig.vidWidth as f32, cgs.glconfig.vidHeight as f32, 0.0, 0.0, 2.5, 2.0, detail);
 
     // draw the icons of things as they are loaded
@@ -149,7 +149,7 @@ pub unsafe extern "C" fn CG_DrawInformation() {
     let mut y: c_int = 180 - 32;
 
     // don't print server lines if playing a local game
-    trap_Cvar_VariableStringBuffer(c!("sv_running"), buf.as_mut_ptr(), size_of_val(&buf) as c_int);
+    trap_Cvar_VariableStringBuffer(c"sv_running", &mut buf);
     if atoi(buf.as_ptr()) == 0 {
         // server hostname
         Q_strncpyz(buf.as_mut_ptr(), Info_ValueForKey(info, c!("sv_hostname")), 1024);

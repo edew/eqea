@@ -227,7 +227,7 @@ pub unsafe extern "C" fn CG_FragmentBounceSound(le: *mut localEntity_t, trace: *
             } else {
                 s = cgs.media.gibBounce3Sound;
             }
-            trap_S_StartSound((*trace).endpos.as_mut_ptr(), ENTITYNUM_WORLD, CHAN_AUTO as c_int, s);
+            trap_S_StartSound(Some(&(*trace).endpos), ENTITYNUM_WORLD, CHAN_AUTO as c_int, s);
         }
     } else if (*le).leBounceSoundType == LEBS_BRASS {
     }
@@ -332,7 +332,7 @@ pub unsafe extern "C" fn CG_AddFragment(le: *mut localEntity_t) {
     // if it is in a nodrop zone, remove it
     // this keeps gibs from waiting at the bottom of pits of death
     // and floating levels
-    if trap_CM_PointContents(trace.endpos.as_ptr(), 0) as u32 & CONTENTS_NODROP as u32 != 0 {
+    if trap_CM_PointContents(&trace.endpos, 0) as u32 & CONTENTS_NODROP as u32 != 0 {
         CG_FreeLocalEntity(le);
         return;
     }
@@ -377,7 +377,7 @@ pub unsafe extern "C" fn CG_AddFadeRGB(le: *mut localEntity_t) {
     (*re).shaderRGBA[2] = c_ftoi((*le).color[2] * c) as byte;
     (*re).shaderRGBA[3] = c_ftoi((*le).color[3] * c) as byte;
 
-    trap_R_AddRefEntityToScene(re);
+    trap_R_AddRefEntityToScene(&*re);
 }
 
 /*
@@ -420,7 +420,7 @@ unsafe fn CG_AddMoveScaleFade(le: *mut localEntity_t) {
         return;
     }
 
-    trap_R_AddRefEntityToScene(re);
+    trap_R_AddRefEntityToScene(&*re);
 }
 
 /*
@@ -455,7 +455,7 @@ unsafe fn CG_AddScaleFade(le: *mut localEntity_t) {
         return;
     }
 
-    trap_R_AddRefEntityToScene(re);
+    trap_R_AddRefEntityToScene(&*re);
 }
 
 /*
@@ -494,7 +494,7 @@ unsafe fn CG_AddFallScaleFade(le: *mut localEntity_t) {
         return;
     }
 
-    trap_R_AddRefEntityToScene(re);
+    trap_R_AddRefEntityToScene(&*re);
 }
 
 /// The dlight of an explosion: full for the first half of its life, then
@@ -522,13 +522,13 @@ unsafe fn CG_AddExplosion(ex: *mut localEntity_t) {
     ent = &mut (*ex).refEntity;
 
     // add the entity
-    trap_R_AddRefEntityToScene(ent);
+    trap_R_AddRefEntityToScene(&*ent);
 
     // add the dlight
     if (*ex).light != 0.0 {
         let light = explosion_light(ex);
         trap_R_AddLightToScene(
-            (*ent).origin.as_ptr(),
+            &(*ent).origin,
             light,
             (*ex).lightColor[0],
             (*ex).lightColor[1],
@@ -566,7 +566,7 @@ unsafe fn CG_AddSpriteExplosion(le: *mut localEntity_t) {
     // add the dlight
     if (*le).light != 0.0 {
         let light = explosion_light(le);
-        trap_R_AddLightToScene(re.origin.as_ptr(), light, (*le).lightColor[0], (*le).lightColor[1], (*le).lightColor[2]);
+        trap_R_AddLightToScene(&re.origin, light, (*le).lightColor[0], (*le).lightColor[1], (*le).lightColor[2]);
     }
 }
 
@@ -654,9 +654,9 @@ pub unsafe extern "C" fn CG_AddKamikaze(le: *mut localEntity_t) {
         VectorScale(axis[2].as_ptr(), s, (*re).axis[2].as_mut_ptr());
         (*re).nonNormalizedAxes = qtrue;
 
-        trap_R_AddRefEntityToScene(re);
+        trap_R_AddRefEntityToScene(&*re);
         // add the dlight
-        trap_R_AddLightToScene((*re).origin.as_ptr(), (c as f64 * 1000.0) as f32, 1.0, 1.0, c);
+        trap_R_AddLightToScene(&(*re).origin, (c as f64 * 1000.0) as f32, 1.0, 1.0, c);
     }
 
     if t > KAMI_SHOCKWAVE2_STARTTIME && t < KAMI_SHOCKWAVE2_ENDTIME {
@@ -852,7 +852,7 @@ pub unsafe extern "C" fn CG_AddScorePlum(le: *mut localEntity_t) {
             (*re).origin.as_mut_ptr(),
         );
         (*re).customShader = cgs.media.numberShaders[digits[numdigits - 1 - i] as usize];
-        trap_R_AddRefEntityToScene(re);
+        trap_R_AddRefEntityToScene(&*re);
     }
 }
 

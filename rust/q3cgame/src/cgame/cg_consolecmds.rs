@@ -21,18 +21,18 @@ pub unsafe extern "C" fn CG_TargetCommand_f() {
         return;
     }
 
-    trap_Argv(1, test.as_mut_ptr(), 4);
-    trap_SendConsoleCommand(va!(c!("gc %i %i"), targetNum, atoi(test.as_ptr())));
+    trap_Argv(1, &mut test[..4]);
+    trap_SendConsoleCommand(cstr(va!(c!("gc %i %i"), targetNum, atoi(test.as_ptr()))));
 }
 
 /// CG_SizeUp_f: keybinding command
 unsafe extern "C" fn CG_SizeUp_f() {
-    trap_Cvar_Set(c!("cg_viewsize"), va!(c!("%i"), cg_viewsize.integer.wrapping_add(10)));
+    trap_Cvar_Set(c"cg_viewsize", cstr(va!(c!("%i"), cg_viewsize.integer.wrapping_add(10))));
 }
 
 /// CG_SizeDown_f: keybinding command
 unsafe extern "C" fn CG_SizeDown_f() {
-    trap_Cvar_Set(c!("cg_viewsize"), va!(c!("%i"), cg_viewsize.integer.wrapping_sub(10)));
+    trap_Cvar_Set(c"cg_viewsize", cstr(va!(c!("%i"), cg_viewsize.integer.wrapping_sub(10))));
 }
 
 /// CG_Viewpos_f: debugging command to print the current position
@@ -53,7 +53,7 @@ unsafe extern "C" fn CG_ScoresDown_f() {
         // the scores are more than two seconds out of data,
         // so request new ones
         cg.scoresRequestTime = cg.time;
-        trap_SendClientCommand(c!("score"));
+        trap_SendClientCommand(c"score");
 
         // leave the current scores up if they were already
         // displayed, but if this is the first hit, clear them out
@@ -82,7 +82,7 @@ unsafe extern "C" fn CG_LoadHud_f() {
     String_Init();
     Menu_Reset();
 
-    trap_Cvar_VariableStringBuffer(c!("cg_hudFiles"), buff.as_mut_ptr(), size_of_val(&buff) as c_int);
+    trap_Cvar_VariableStringBuffer(c"cg_hudFiles", &mut buff);
     let mut hudSet: *const c_char = buff.as_ptr();
     if *hudSet == 0 {
         hudSet = c!("ui/hud.txt");
@@ -114,11 +114,11 @@ unsafe extern "C" fn CG_scrollScoresUp_f() {
 /// spWin and spLose: the single player camera orbit, a sound, a message
 #[cfg(missionpack)]
 unsafe fn sp_end(sound: sfxHandle_t, text: *const c_char) {
-    trap_Cvar_Set(c!("cg_cameraOrbit"), c!("2"));
-    trap_Cvar_Set(c!("cg_cameraOrbitDelay"), c!("35"));
-    trap_Cvar_Set(c!("cg_thirdPerson"), c!("1"));
-    trap_Cvar_Set(c!("cg_thirdPersonAngle"), c!("0"));
-    trap_Cvar_Set(c!("cg_thirdPersonRange"), c!("100"));
+    trap_Cvar_Set(c"cg_cameraOrbit", c"2");
+    trap_Cvar_Set(c"cg_cameraOrbitDelay", c"35");
+    trap_Cvar_Set(c"cg_thirdPerson", c"1");
+    trap_Cvar_Set(c"cg_thirdPersonAngle", c"0");
+    trap_Cvar_Set(c"cg_thirdPersonRange", c"100");
     CG_AddBufferedSound(sound);
     //trap_S_StartLocalSound(cgs.media.winnerSound, CHAN_ANNOUNCER);
     CG_CenterPrint(text, CENTERPRINT_Y, 0);
@@ -143,9 +143,9 @@ unsafe fn tell(clientNum: c_int, verb: *const c_char) {
         return;
     }
 
-    trap_Args(message.as_mut_ptr(), 128);
+    trap_Args(&mut message[..128]);
     com_sprintf!(command.as_mut_ptr(), 128, c!("%s %i %s"), verb, clientNum, message.as_ptr());
-    trap_SendClientCommand(command.as_ptr());
+    trap_SendClientCommand(cstr(command.as_ptr()));
 }
 
 unsafe extern "C" fn CG_TellTarget_f() {
@@ -218,18 +218,18 @@ unsafe extern "C" fn CG_NextOrder_f() {
 
 #[cfg(missionpack)]
 unsafe extern "C" fn CG_ConfirmOrder_f() {
-    trap_SendConsoleCommand(va!(c!("cmd vtell %d %s\n"), cgs.acceptLeader, VOICECHAT_YES.as_ptr()));
-    trap_SendConsoleCommand(c!("+button5; wait; -button5"));
+    trap_SendConsoleCommand(cstr(va!(c!("cmd vtell %d %s\n"), cgs.acceptLeader, VOICECHAT_YES.as_ptr())));
+    trap_SendConsoleCommand(c"+button5; wait; -button5");
     if cg.time < cgs.acceptOrderTime {
-        trap_SendClientCommand(va!(c!("teamtask %d\n"), cgs.acceptTask));
+        trap_SendClientCommand(cstr(va!(c!("teamtask %d\n"), cgs.acceptTask)));
         cgs.acceptOrderTime = 0;
     }
 }
 
 #[cfg(missionpack)]
 unsafe extern "C" fn CG_DenyOrder_f() {
-    trap_SendConsoleCommand(va!(c!("cmd vtell %d %s\n"), cgs.acceptLeader, VOICECHAT_NO.as_ptr()));
-    trap_SendConsoleCommand(c!("+button6; wait; -button6"));
+    trap_SendConsoleCommand(cstr(va!(c!("cmd vtell %d %s\n"), cgs.acceptLeader, VOICECHAT_NO.as_ptr())));
+    trap_SendConsoleCommand(c"+button6; wait; -button6");
     if cg.time < cgs.acceptOrderTime {
         cgs.acceptOrderTime = 0;
     }
@@ -238,9 +238,9 @@ unsafe extern "C" fn CG_DenyOrder_f() {
 /// "cmd vsay_team <chat>", then "teamtask <task>" unless task is negative
 #[cfg(missionpack)]
 unsafe fn task(chat: &[u8], task: c_int) {
-    trap_SendConsoleCommand(va!(c!("cmd vsay_team %s\n"), chat.as_ptr()));
+    trap_SendConsoleCommand(cstr(va!(c!("cmd vsay_team %s\n"), chat.as_ptr())));
     if task >= 0 {
-        trap_SendClientCommand(va!(c!("teamtask %d\n"), task));
+        trap_SendClientCommand(cstr(va!(c!("teamtask %d\n"), task)));
     }
 }
 
@@ -290,27 +290,27 @@ unsafe extern "C" fn CG_TaskOwnFlag_f() {
 
 #[cfg(missionpack)]
 unsafe extern "C" fn CG_TauntKillInsult_f() {
-    trap_SendConsoleCommand(c!("cmd vsay kill_insult\n"));
+    trap_SendConsoleCommand(c"cmd vsay kill_insult\n");
 }
 
 #[cfg(missionpack)]
 unsafe extern "C" fn CG_TauntPraise_f() {
-    trap_SendConsoleCommand(c!("cmd vsay praise\n"));
+    trap_SendConsoleCommand(c"cmd vsay praise\n");
 }
 
 #[cfg(missionpack)]
 unsafe extern "C" fn CG_TauntTaunt_f() {
-    trap_SendConsoleCommand(c!("cmd vtaunt\n"));
+    trap_SendConsoleCommand(c"cmd vtaunt\n");
 }
 
 #[cfg(missionpack)]
 unsafe extern "C" fn CG_TauntDeathInsult_f() {
-    trap_SendConsoleCommand(c!("cmd vsay death_insult\n"));
+    trap_SendConsoleCommand(c"cmd vsay death_insult\n");
 }
 
 #[cfg(missionpack)]
 unsafe extern "C" fn CG_TauntGauntlet_f() {
-    trap_SendConsoleCommand(c!("cmd vsay kill_guantlet\n"));
+    trap_SendConsoleCommand(c"cmd vsay kill_guantlet\n");
 }
 
 #[cfg(missionpack)]
@@ -323,24 +323,24 @@ unsafe extern "C" fn CG_TaskSuicide_f() {
     }
 
     com_sprintf!(command.as_mut_ptr(), 128, c!("tell %i suicide"), clientNum);
-    trap_SendClientCommand(command.as_ptr());
+    trap_SendClientCommand(cstr(command.as_ptr()));
 }
 
 unsafe extern "C" fn CG_StartOrbit_f() {
     let mut var = [0 as c_char; MAX_TOKEN_CHARS as usize];
 
-    trap_Cvar_VariableStringBuffer(c!("developer"), var.as_mut_ptr(), size_of_val(&var) as c_int);
+    trap_Cvar_VariableStringBuffer(c"developer", &mut var);
     if atoi(var.as_ptr()) == 0 {
         return;
     }
     if cg_cameraOrbit.value != 0.0 {
-        trap_Cvar_Set(c!("cg_cameraOrbit"), c!("0"));
-        trap_Cvar_Set(c!("cg_thirdPerson"), c!("0"));
+        trap_Cvar_Set(c"cg_cameraOrbit", c"0");
+        trap_Cvar_Set(c"cg_thirdPerson", c"0");
     } else {
-        trap_Cvar_Set(c!("cg_cameraOrbit"), c!("5"));
-        trap_Cvar_Set(c!("cg_thirdPerson"), c!("1"));
-        trap_Cvar_Set(c!("cg_thirdPersonAngle"), c!("0"));
-        trap_Cvar_Set(c!("cg_thirdPersonRange"), c!("100"));
+        trap_Cvar_Set(c"cg_cameraOrbit", c"5");
+        trap_Cvar_Set(c"cg_thirdPerson", c"1");
+        trap_Cvar_Set(c"cg_thirdPersonAngle", c"0");
+        trap_Cvar_Set(c"cg_thirdPersonRange", c"100");
     }
 }
 
@@ -439,7 +439,7 @@ pub unsafe extern "C" fn CG_ConsoleCommand() -> qboolean {
 /// commands so it can perform tab completion
 pub unsafe extern "C" fn CG_InitConsoleCommands() {
     for c in commands() {
-        trap_AddCommand(c.cmd.as_ptr() as *const c_char);
+        trap_AddCommand(cstr(c.cmd.as_ptr() as *const c_char));
     }
 
     //
@@ -475,6 +475,6 @@ pub unsafe extern "C" fn CG_InitConsoleCommands() {
         c!("teamtask"),
         c!("loaddefered"), // spelled wrong, but not changing for demo
     ] {
-        trap_AddCommand(name);
+        trap_AddCommand(cstr(name));
     }
 }

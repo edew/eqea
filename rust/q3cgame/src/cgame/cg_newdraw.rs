@@ -116,24 +116,24 @@ pub unsafe extern "C" fn CG_CheckOrderPending() {
         if cg_currentSelectedPlayer.integer == numSortedTeamPlayers {
             // to everyone
             // (p2 may be NULL here: glibc prints "(null)", see the module doc)
-            trap_SendConsoleCommand(va!(c!("cmd vsay_team %s\n"), p2));
+            trap_SendConsoleCommand(cstr(va!(c!("cmd vsay_team %s\n"), p2)));
         } else {
             // for the player self
             if sortedTeamPlayer(cg_currentSelectedPlayer.integer) == (*cg.snap).ps.clientNum && !p1.is_null() {
-                trap_SendConsoleCommand(va!(c!("teamtask %i\n"), cgs.currentOrder));
+                trap_SendConsoleCommand(cstr(va!(c!("teamtask %i\n"), cgs.currentOrder)));
                 //trap_SendConsoleCommand(va("cmd say_team %s\n", p2));
-                trap_SendConsoleCommand(va!(c!("cmd vsay_team %s\n"), p1));
+                trap_SendConsoleCommand(cstr(va!(c!("cmd vsay_team %s\n"), p1)));
             } else if !p2.is_null() {
                 //trap_SendConsoleCommand(va("cmd say_team %s, %s\n", ci->name,p));
-                trap_SendConsoleCommand(va!(
+                trap_SendConsoleCommand(cstr(va!(
                     c!("cmd vtell %d %s\n"),
                     sortedTeamPlayer(cg_currentSelectedPlayer.integer),
                     p2,
-                ));
+                )));
             }
         }
         if !b.is_null() {
-            trap_SendConsoleCommand(b);
+            trap_SendConsoleCommand(cstr(b));
         }
         cgs.orderPending = qfalse;
     }
@@ -143,15 +143,15 @@ unsafe fn CG_SetSelectedPlayerName() {
     if cg_currentSelectedPlayer.integer >= 0 && cg_currentSelectedPlayer.integer < numSortedTeamPlayers {
         let ci = clientinfo(sortedTeamPlayer(cg_currentSelectedPlayer.integer));
         if !ci.is_null() {
-            trap_Cvar_Set(c!("cg_selectedPlayerName"), (*ci).name.as_ptr());
+            trap_Cvar_Set(c"cg_selectedPlayerName", cstr((*ci).name.as_ptr()));
             trap_Cvar_Set(
-                c!("cg_selectedPlayer"),
-                va!(c!("%d"), sortedTeamPlayer(cg_currentSelectedPlayer.integer)),
+                c"cg_selectedPlayer",
+                cstr(va!(c!("%d"), sortedTeamPlayer(cg_currentSelectedPlayer.integer))),
             );
             cgs.currentOrder = (*ci).teamTask;
         }
     } else {
-        trap_Cvar_Set(c!("cg_selectedPlayerName"), c!("Everyone"));
+        trap_Cvar_Set(c"cg_selectedPlayerName", c"Everyone");
     }
 }
 
@@ -225,9 +225,9 @@ unsafe fn CG_DrawPlayerArmorValue(rect: *mut rectDef_t, scale: f32, color: *mut 
     let mut value = (*ps).stats[STAT_ARMOR as usize];
 
     if shader != 0 {
-        trap_R_SetColor(color);
+        trap_R_SetColor(vec4_opt(color));
         CG_DrawPic((*rect).x, (*rect).y, (*rect).w, (*rect).h, shader);
-        trap_R_SetColor(null());
+        trap_R_SetColor(None);
     } else {
         com_sprintf!(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("%i"), value);
         value = CG_Text_Width(num.as_ptr(), scale, 0);
@@ -288,9 +288,9 @@ unsafe fn CG_DrawPlayerAmmoValue(rect: *mut rectDef_t, scale: f32, color: *mut v
         let mut value = *(addr_of!((*ps).ammo) as *const c_int).wrapping_offset((*cent).currentState.weapon as isize);
         if value > -1 {
             if shader != 0 {
-                trap_R_SetColor(color);
+                trap_R_SetColor(vec4_opt(color));
                 CG_DrawPic((*rect).x, (*rect).y, (*rect).w, (*rect).h, shader);
-                trap_R_SetColor(null());
+                trap_R_SetColor(None);
             } else {
                 com_sprintf!(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("%i"), value);
                 value = CG_Text_Width(num.as_ptr(), scale, 0);
@@ -369,9 +369,9 @@ unsafe fn CG_DrawSelectedPlayerHealth(rect: *mut rectDef_t, scale: f32, color: *
     let ci = clientinfo(sortedTeamPlayer(CG_GetSelectedPlayer()));
     if !ci.is_null() {
         if shader != 0 {
-            trap_R_SetColor(color);
+            trap_R_SetColor(vec4_opt(color));
             CG_DrawPic((*rect).x, (*rect).y, (*rect).w, (*rect).h, shader);
-            trap_R_SetColor(null());
+            trap_R_SetColor(None);
         } else {
             com_sprintf!(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("%i"), (*ci).health);
             let value = CG_Text_Width(num.as_ptr(), scale, 0);
@@ -395,9 +395,9 @@ unsafe fn CG_DrawSelectedPlayerArmor(rect: *mut rectDef_t, scale: f32, color: *m
     if !ci.is_null() {
         if (*ci).armor > 0 {
             if shader != 0 {
-                trap_R_SetColor(color);
+                trap_R_SetColor(vec4_opt(color));
                 CG_DrawPic((*rect).x, (*rect).y, (*rect).w, (*rect).h, shader);
-                trap_R_SetColor(null());
+                trap_R_SetColor(None);
             } else {
                 com_sprintf!(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("%i"), (*ci).armor);
                 let value = CG_Text_Width(num.as_ptr(), scale, 0);
@@ -518,9 +518,9 @@ unsafe fn CG_DrawPlayerScore(rect: *mut rectDef_t, scale: f32, color: *mut vec_t
     let mut value = (*cg.snap).ps.persistant[PERS_SCORE as usize];
 
     if shader != 0 {
-        trap_R_SetColor(color);
+        trap_R_SetColor(vec4_opt(color));
         CG_DrawPic((*rect).x, (*rect).y, (*rect).w, (*rect).h, shader);
-        trap_R_SetColor(null());
+        trap_R_SetColor(None);
     } else {
         com_sprintf!(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("%i"), value);
         value = CG_Text_Width(num.as_ptr(), scale, 0);
@@ -578,7 +578,7 @@ unsafe fn CG_DrawSelectedPlayerPowerup(rect: *mut rectDef_t, _draw2D: qboolean) 
             if (*ci).powerups & (1 << j) != 0 {
                 let item = BG_FindItemForPowerup(j);
                 if !item.is_null() {
-                    CG_DrawPic(x, y, (*rect).w, (*rect).h, trap_R_RegisterShader((*item).icon));
+                    CG_DrawPic(x, y, (*rect).w, (*rect).h, trap_R_RegisterShader(cstr((*item).icon)));
                     x += 3.0;
                     y += 3.0;
                     let _ = (x, y);
@@ -605,7 +605,7 @@ unsafe fn CG_DrawSelectedPlayerHead(rect: *mut rectDef_t, _draw2D: qboolean, voi
             }
 
             // offset the origin y and z to center the head
-            trap_R_ModelBounds(cm, mins.as_mut_ptr(), maxs.as_mut_ptr());
+            trap_R_ModelBounds(cm, &mut mins, &mut maxs);
 
             origin[2] = (-0.5 * (mins[2] + maxs[2]) as f64) as f32;
             origin[1] = (0.5 * (mins[1] + maxs[1]) as f64) as f32;
@@ -651,9 +651,9 @@ unsafe fn CG_DrawPlayerHealth(rect: *mut rectDef_t, scale: f32, color: *mut vec_
     let mut value = (*ps).stats[STAT_HEALTH as usize];
 
     if shader != 0 {
-        trap_R_SetColor(color);
+        trap_R_SetColor(vec4_opt(color));
         CG_DrawPic((*rect).x, (*rect).y, (*rect).w, (*rect).h, shader);
-        trap_R_SetColor(null());
+        trap_R_SetColor(None);
     } else {
         com_sprintf!(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("%i"), value);
         value = CG_Text_Width(num.as_ptr(), scale, 0);
@@ -736,9 +736,9 @@ unsafe fn CG_DrawBlueFlagStatus(rect: *mut rectDef_t, shader: qhandle_t) {
     if cgs.gametype != GT_CTF && cgs.gametype != GT_1FCTF {
         if cgs.gametype == GT_HARVESTER {
             let color: vec4_t = [0.0, 0.0, 1.0, 1.0];
-            trap_R_SetColor(color.as_ptr());
+            trap_R_SetColor(Some(&color));
             CG_DrawPic((*rect).x, (*rect).y, (*rect).w, (*rect).h, cgs.media.blueCubeIcon);
-            trap_R_SetColor(null());
+            trap_R_SetColor(None);
         }
         return;
     }
@@ -748,13 +748,13 @@ unsafe fn CG_DrawBlueFlagStatus(rect: *mut rectDef_t, shader: qhandle_t) {
         let item = BG_FindItemForPowerup(PW_BLUEFLAG);
         if !item.is_null() {
             let color: vec4_t = [0.0, 0.0, 1.0, 1.0];
-            trap_R_SetColor(color.as_ptr());
+            trap_R_SetColor(Some(&color));
             if cgs.blueflag >= 0 && cgs.blueflag <= 2 {
                 CG_DrawPic((*rect).x, (*rect).y, (*rect).w, (*rect).h, cgs.media.flagShaders[cgs.blueflag as usize]);
             } else {
                 CG_DrawPic((*rect).x, (*rect).y, (*rect).w, (*rect).h, cgs.media.flagShaders[0]);
             }
-            trap_R_SetColor(null());
+            trap_R_SetColor(None);
         }
     }
 }
@@ -790,9 +790,9 @@ unsafe fn CG_DrawRedFlagStatus(rect: *mut rectDef_t, shader: qhandle_t) {
     if cgs.gametype != GT_CTF && cgs.gametype != GT_1FCTF {
         if cgs.gametype == GT_HARVESTER {
             let color: vec4_t = [1.0, 0.0, 0.0, 1.0];
-            trap_R_SetColor(color.as_ptr());
+            trap_R_SetColor(Some(&color));
             CG_DrawPic((*rect).x, (*rect).y, (*rect).w, (*rect).h, cgs.media.redCubeIcon);
-            trap_R_SetColor(null());
+            trap_R_SetColor(None);
         }
         return;
     }
@@ -802,13 +802,13 @@ unsafe fn CG_DrawRedFlagStatus(rect: *mut rectDef_t, shader: qhandle_t) {
         let item = BG_FindItemForPowerup(PW_REDFLAG);
         if !item.is_null() {
             let color: vec4_t = [1.0, 0.0, 0.0, 1.0];
-            trap_R_SetColor(color.as_ptr());
+            trap_R_SetColor(Some(&color));
             if cgs.redflag >= 0 && cgs.redflag <= 2 {
                 CG_DrawPic((*rect).x, (*rect).y, (*rect).w, (*rect).h, cgs.media.flagShaders[cgs.redflag as usize]);
             } else {
                 CG_DrawPic((*rect).x, (*rect).y, (*rect).w, (*rect).h, cgs.media.flagShaders[0]);
             }
-            trap_R_SetColor(null());
+            trap_R_SetColor(None);
         }
     }
 }
@@ -891,7 +891,7 @@ unsafe fn CG_OneFlagStatus(rect: *mut rectDef_t) {
                 } else if cgs.flagStatus == FLAG_DROPPED as c_int {
                     index = 2;
                 }
-                trap_R_SetColor(color.as_ptr());
+                trap_R_SetColor(Some(&color));
                 CG_DrawPic((*rect).x, (*rect).y, (*rect).w, (*rect).h, cgs.media.flagShaders[index]);
             }
         }
@@ -976,7 +976,7 @@ unsafe fn CG_DrawAreaPowerUp(rect: *mut rectDef_t, align: c_int, special: f32, s
         if !item.is_null() {
             t = (*ps).powerups[sorted[i as usize] as usize];
             if t.wrapping_sub(cg.time) >= POWERUP_BLINKS * POWERUP_BLINK_TIME {
-                trap_R_SetColor(null());
+                trap_R_SetColor(None);
             } else {
                 let mut modulate: vec4_t = [0.0; 4];
 
@@ -986,10 +986,10 @@ unsafe fn CG_DrawAreaPowerUp(rect: *mut rectDef_t, align: c_int, special: f32, s
                 modulate[2] = modulate[3];
                 modulate[1] = modulate[2];
                 modulate[0] = modulate[1];
-                trap_R_SetColor(modulate.as_ptr());
+                trap_R_SetColor(Some(&modulate));
             }
 
-            CG_DrawPic(r2.x, r2.y, (r2.w as f64 * 0.75) as f32, r2.h, trap_R_RegisterShader((*item).icon));
+            CG_DrawPic(r2.x, r2.y, (r2.w as f64 * 0.75) as f32, r2.h, trap_R_RegisterShader(cstr((*item).icon)));
 
             com_sprintf!(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("%i"), sortedTime[i as usize] / 1000);
             CG_Text_Paint(
@@ -1005,7 +1005,7 @@ unsafe fn CG_DrawAreaPowerUp(rect: *mut rectDef_t, align: c_int, special: f32, s
             *inc += r2.w + special;
         }
     }
-    trap_R_SetColor(null());
+    trap_R_SetColor(None);
 }
 
 pub unsafe extern "C" fn CG_GetValue(ownerDraw: c_int) -> f32 {
@@ -1346,7 +1346,7 @@ unsafe fn CG_Text_Paint_Limit(
             font = addr_of_mut!(cgDC.Assets.bigFont);
         }
         useScale = scale * (*font).glyphScale;
-        trap_R_SetColor(color);
+        trap_R_SetColor(vec4_opt(color));
         len = strlen(text) as c_int;
         if limit > 0 && len > limit {
             len = limit;
@@ -1360,7 +1360,7 @@ unsafe fn CG_Text_Paint_Limit(
                 let t = &*addr_of!(g_color_table);
                 newColor = t[ColorIndex(*s.add(1) as c_int) as usize];
                 newColor[3] = *color.add(3);
-                trap_R_SetColor(newColor.as_ptr());
+                trap_R_SetColor(Some(&newColor));
                 s = s.add(2);
                 continue;
             } else {
@@ -1387,7 +1387,7 @@ unsafe fn CG_Text_Paint_Limit(
                 s = s.add(1);
             }
         }
-        trap_R_SetColor(null());
+        trap_R_SetColor(None);
     }
 }
 
@@ -1456,7 +1456,7 @@ pub unsafe extern "C" fn CG_DrawNewTeamInfo(
                             y,
                             PIC_WIDTH as f32,
                             PIC_WIDTH as f32,
-                            trap_R_RegisterShader((*item).icon),
+                            trap_R_RegisterShader(cstr((*item).icon)),
                         );
                         xx = xx.wrapping_add(PIC_WIDTH);
                     }
@@ -1467,7 +1467,7 @@ pub unsafe extern "C" fn CG_DrawNewTeamInfo(
             xx = c_ftoi((*rect).x + (PIC_WIDTH * 3) as f32 + 2.0);
 
             CG_GetColorForHealth((*ci).health, (*ci).armor, hcolor.as_mut_ptr());
-            trap_R_SetColor(hcolor.as_ptr());
+            trap_R_SetColor(Some(&hcolor));
             CG_DrawPic(xx as f32, y + 1.0, (PIC_WIDTH - 2) as f32, (PIC_WIDTH - 2) as f32, cgs.media.heartShader);
 
             //Com_sprintf (st, sizeof(st), "%3i %3i", ci->health,	ci->armor);
@@ -1479,7 +1479,7 @@ pub unsafe extern "C" fn CG_DrawNewTeamInfo(
             // weapon used is not that useful, use the space for task
             // (#if 0 in the C: the selected weapon's icon, or the defer shader)
 
-            trap_R_SetColor(null());
+            trap_R_SetColor(None);
             if cgs.orderPending != 0 {
                 // blink the icon
                 if cg.time > cgs.orderTime.wrapping_sub(2500) && (cg.time >> 9) & 1 != 0 {
@@ -1651,7 +1651,7 @@ pub unsafe extern "C" fn CG_DrawMedal(ownerDraw: c_int, rect: *mut rectDef_t, sc
         }
     }
 
-    trap_R_SetColor(color);
+    trap_R_SetColor(vec4_opt(color));
     CG_DrawPic((*rect).x, (*rect).y, (*rect).w, (*rect).h, shader);
 
     if !text.is_null() {
@@ -1668,7 +1668,7 @@ pub unsafe extern "C" fn CG_DrawMedal(ownerDraw: c_int, rect: *mut rectDef_t, sc
             0,
         );
     }
-    trap_R_SetColor(null());
+    trap_R_SetColor(None);
 }
 
 //
@@ -1860,7 +1860,7 @@ pub unsafe extern "C" fn CG_KeyEvent(key: c_int, down: qboolean) {
 
 pub unsafe extern "C" fn CG_ShowResponseHead() {
     Menus_OpenByName(c!("voiceMenu"));
-    trap_Cvar_Set(c!("cl_conXOffset"), c!("72"));
+    trap_Cvar_Set(c"cl_conXOffset", c"72");
     cg.voiceTime = cg.time;
 }
 

@@ -681,10 +681,10 @@ pub unsafe extern "C" fn CG_RegisterWeapon(weaponNum: c_int) {
     CG_RegisterItemVisuals(item.offset_from(item_at(0)) as c_int);
 
     // load cmodel before model so filecache works
-    (*weaponInfo).weaponModel = trap_R_RegisterModel((*item).world_model[0]);
+    (*weaponInfo).weaponModel = trap_R_RegisterModel(cstr((*item).world_model[0]));
 
     // calc midpoint for rotation
-    trap_R_ModelBounds((*weaponInfo).weaponModel, mins.as_mut_ptr(), maxs.as_mut_ptr());
+    trap_R_ModelBounds((*weaponInfo).weaponModel, &mut mins, &mut maxs);
     i = 0;
     while i < 3 {
         let k = i as usize;
@@ -692,8 +692,8 @@ pub unsafe extern "C" fn CG_RegisterWeapon(weaponNum: c_int) {
         i += 1;
     }
 
-    (*weaponInfo).weaponIcon = trap_R_RegisterShader((*item).icon);
-    (*weaponInfo).ammoIcon = trap_R_RegisterShader((*item).icon);
+    (*weaponInfo).weaponIcon = trap_R_RegisterShader(cstr((*item).icon));
+    (*weaponInfo).ammoIcon = trap_R_RegisterShader(cstr((*item).icon));
 
     ammo = item_at(1);
     while !(*ammo).classname.is_null() {
@@ -703,26 +703,26 @@ pub unsafe extern "C" fn CG_RegisterWeapon(weaponNum: c_int) {
         ammo = ammo.add(1);
     }
     if !(*ammo).classname.is_null() && !(*ammo).world_model[0].is_null() {
-        (*weaponInfo).ammoModel = trap_R_RegisterModel((*ammo).world_model[0]);
+        (*weaponInfo).ammoModel = trap_R_RegisterModel(cstr((*ammo).world_model[0]));
     }
 
     strcpy(path.as_mut_ptr(), (*item).world_model[0]);
     COM_StripExtension(path.as_ptr(), path.as_mut_ptr());
     strcat(path.as_mut_ptr(), c!("_flash.md3"));
-    (*weaponInfo).flashModel = trap_R_RegisterModel(path.as_ptr());
+    (*weaponInfo).flashModel = trap_R_RegisterModel(cstr(path.as_ptr()));
 
     strcpy(path.as_mut_ptr(), (*item).world_model[0]);
     COM_StripExtension(path.as_ptr(), path.as_mut_ptr());
     strcat(path.as_mut_ptr(), c!("_barrel.md3"));
-    (*weaponInfo).barrelModel = trap_R_RegisterModel(path.as_ptr());
+    (*weaponInfo).barrelModel = trap_R_RegisterModel(cstr(path.as_ptr()));
 
     strcpy(path.as_mut_ptr(), (*item).world_model[0]);
     COM_StripExtension(path.as_ptr(), path.as_mut_ptr());
     strcat(path.as_mut_ptr(), c!("_hand.md3"));
-    (*weaponInfo).handsModel = trap_R_RegisterModel(path.as_ptr());
+    (*weaponInfo).handsModel = trap_R_RegisterModel(cstr(path.as_ptr()));
 
     if (*weaponInfo).handsModel == 0 {
-        (*weaponInfo).handsModel = trap_R_RegisterModel(c!("models/weapons2/shotgun/shotgun_hand.md3"));
+        (*weaponInfo).handsModel = trap_R_RegisterModel(c"models/weapons2/shotgun/shotgun_hand.md3");
     }
 
     (*weaponInfo).loopFireSound = qfalse;
@@ -732,67 +732,67 @@ pub unsafe extern "C" fn CG_RegisterWeapon(weaponNum: c_int) {
     match weaponNum {
         WP_GAUNTLET => {
             MAKERGB(flashColor, 0.6, 0.6, 1.0);
-            (*wi).firingSound = trap_S_RegisterSound(c!("sound/weapons/melee/fstrun.wav"), qfalse);
-            (*wi).flashSound[0] = trap_S_RegisterSound(c!("sound/weapons/melee/fstatck.wav"), qfalse);
+            (*wi).firingSound = trap_S_RegisterSound(c"sound/weapons/melee/fstrun.wav", false);
+            (*wi).flashSound[0] = trap_S_RegisterSound(c"sound/weapons/melee/fstatck.wav", false);
         }
 
         WP_LIGHTNING => {
             MAKERGB(flashColor, 0.6, 0.6, 1.0);
-            (*wi).readySound = trap_S_RegisterSound(c!("sound/weapons/melee/fsthum.wav"), qfalse);
-            (*wi).firingSound = trap_S_RegisterSound(c!("sound/weapons/lightning/lg_hum.wav"), qfalse);
+            (*wi).readySound = trap_S_RegisterSound(c"sound/weapons/melee/fsthum.wav", false);
+            (*wi).firingSound = trap_S_RegisterSound(c"sound/weapons/lightning/lg_hum.wav", false);
 
-            (*wi).flashSound[0] = trap_S_RegisterSound(c!("sound/weapons/lightning/lg_fire.wav"), qfalse);
-            cgs.media.lightningShader = trap_R_RegisterShader(c!("lightningBoltNew"));
-            cgs.media.lightningExplosionModel = trap_R_RegisterModel(c!("models/weaphits/crackle.md3"));
-            cgs.media.sfx_lghit1 = trap_S_RegisterSound(c!("sound/weapons/lightning/lg_hit.wav"), qfalse);
-            cgs.media.sfx_lghit2 = trap_S_RegisterSound(c!("sound/weapons/lightning/lg_hit2.wav"), qfalse);
-            cgs.media.sfx_lghit3 = trap_S_RegisterSound(c!("sound/weapons/lightning/lg_hit3.wav"), qfalse);
+            (*wi).flashSound[0] = trap_S_RegisterSound(c"sound/weapons/lightning/lg_fire.wav", false);
+            cgs.media.lightningShader = trap_R_RegisterShader(c"lightningBoltNew");
+            cgs.media.lightningExplosionModel = trap_R_RegisterModel(c"models/weaphits/crackle.md3");
+            cgs.media.sfx_lghit1 = trap_S_RegisterSound(c"sound/weapons/lightning/lg_hit.wav", false);
+            cgs.media.sfx_lghit2 = trap_S_RegisterSound(c"sound/weapons/lightning/lg_hit2.wav", false);
+            cgs.media.sfx_lghit3 = trap_S_RegisterSound(c"sound/weapons/lightning/lg_hit3.wav", false);
         }
 
         WP_GRAPPLING_HOOK => {
             MAKERGB(flashColor, 0.6, 0.6, 1.0);
-            (*wi).missileModel = trap_R_RegisterModel(c!("models/ammo/rocket/rocket.md3"));
+            (*wi).missileModel = trap_R_RegisterModel(c"models/ammo/rocket/rocket.md3");
             (*wi).missileTrailFunc = Some(CG_GrappleTrail);
             (*wi).missileDlight = 200.0;
             (*wi).wiTrailTime = 2000.0;
             (*wi).trailRadius = 64.0;
             MAKERGB(v!((*wi).missileDlightColor), 1.0, 0.75, 0.0);
-            (*wi).readySound = trap_S_RegisterSound(c!("sound/weapons/melee/fsthum.wav"), qfalse);
-            (*wi).firingSound = trap_S_RegisterSound(c!("sound/weapons/melee/fstrun.wav"), qfalse);
+            (*wi).readySound = trap_S_RegisterSound(c"sound/weapons/melee/fsthum.wav", false);
+            (*wi).firingSound = trap_S_RegisterSound(c"sound/weapons/melee/fstrun.wav", false);
         }
 
         #[cfg(missionpack)]
         WP_CHAINGUN => {
-            (*wi).firingSound = trap_S_RegisterSound(c!("sound/weapons/vulcan/wvulfire.wav"), qfalse);
+            (*wi).firingSound = trap_S_RegisterSound(c"sound/weapons/vulcan/wvulfire.wav", false);
             (*wi).loopFireSound = qtrue;
             MAKERGB(flashColor, 1.0, 1.0, 0.0);
-            (*wi).flashSound[0] = trap_S_RegisterSound(c!("sound/weapons/vulcan/vulcanf1b.wav"), qfalse);
-            (*wi).flashSound[1] = trap_S_RegisterSound(c!("sound/weapons/vulcan/vulcanf2b.wav"), qfalse);
-            (*wi).flashSound[2] = trap_S_RegisterSound(c!("sound/weapons/vulcan/vulcanf3b.wav"), qfalse);
-            (*wi).flashSound[3] = trap_S_RegisterSound(c!("sound/weapons/vulcan/vulcanf4b.wav"), qfalse);
+            (*wi).flashSound[0] = trap_S_RegisterSound(c"sound/weapons/vulcan/vulcanf1b.wav", false);
+            (*wi).flashSound[1] = trap_S_RegisterSound(c"sound/weapons/vulcan/vulcanf2b.wav", false);
+            (*wi).flashSound[2] = trap_S_RegisterSound(c"sound/weapons/vulcan/vulcanf3b.wav", false);
+            (*wi).flashSound[3] = trap_S_RegisterSound(c"sound/weapons/vulcan/vulcanf4b.wav", false);
             (*wi).ejectBrassFunc = Some(CG_MachineGunEjectBrass);
-            cgs.media.bulletExplosionShader = trap_R_RegisterShader(c!("bulletExplosion"));
+            cgs.media.bulletExplosionShader = trap_R_RegisterShader(c"bulletExplosion");
         }
 
         WP_MACHINEGUN => {
             MAKERGB(flashColor, 1.0, 1.0, 0.0);
-            (*wi).flashSound[0] = trap_S_RegisterSound(c!("sound/weapons/machinegun/machgf1b.wav"), qfalse);
-            (*wi).flashSound[1] = trap_S_RegisterSound(c!("sound/weapons/machinegun/machgf2b.wav"), qfalse);
-            (*wi).flashSound[2] = trap_S_RegisterSound(c!("sound/weapons/machinegun/machgf3b.wav"), qfalse);
-            (*wi).flashSound[3] = trap_S_RegisterSound(c!("sound/weapons/machinegun/machgf4b.wav"), qfalse);
+            (*wi).flashSound[0] = trap_S_RegisterSound(c"sound/weapons/machinegun/machgf1b.wav", false);
+            (*wi).flashSound[1] = trap_S_RegisterSound(c"sound/weapons/machinegun/machgf2b.wav", false);
+            (*wi).flashSound[2] = trap_S_RegisterSound(c"sound/weapons/machinegun/machgf3b.wav", false);
+            (*wi).flashSound[3] = trap_S_RegisterSound(c"sound/weapons/machinegun/machgf4b.wav", false);
             (*wi).ejectBrassFunc = Some(CG_MachineGunEjectBrass);
-            cgs.media.bulletExplosionShader = trap_R_RegisterShader(c!("bulletExplosion"));
+            cgs.media.bulletExplosionShader = trap_R_RegisterShader(c"bulletExplosion");
         }
 
         WP_SHOTGUN => {
             MAKERGB(flashColor, 1.0, 1.0, 0.0);
-            (*wi).flashSound[0] = trap_S_RegisterSound(c!("sound/weapons/shotgun/sshotf1b.wav"), qfalse);
+            (*wi).flashSound[0] = trap_S_RegisterSound(c"sound/weapons/shotgun/sshotf1b.wav", false);
             (*wi).ejectBrassFunc = Some(CG_ShotgunEjectBrass);
         }
 
         WP_ROCKET_LAUNCHER => {
-            (*wi).missileModel = trap_R_RegisterModel(c!("models/ammo/rocket/rocket.md3"));
-            (*wi).missileSound = trap_S_RegisterSound(c!("sound/weapons/rocket/rockfly.wav"), qfalse);
+            (*wi).missileModel = trap_R_RegisterModel(c"models/ammo/rocket/rocket.md3");
+            (*wi).missileSound = trap_S_RegisterSound(c"sound/weapons/rocket/rockfly.wav", false);
             (*wi).missileTrailFunc = Some(CG_RocketTrail);
             (*wi).missileDlight = 200.0;
             (*wi).wiTrailTime = 2000.0;
@@ -801,29 +801,29 @@ pub unsafe extern "C" fn CG_RegisterWeapon(weaponNum: c_int) {
             MAKERGB(v!((*wi).missileDlightColor), 1.0, 0.75, 0.0);
             MAKERGB(flashColor, 1.0, 0.75, 0.0);
 
-            (*wi).flashSound[0] = trap_S_RegisterSound(c!("sound/weapons/rocket/rocklf1a.wav"), qfalse);
-            cgs.media.rocketExplosionShader = trap_R_RegisterShader(c!("rocketExplosion"));
+            (*wi).flashSound[0] = trap_S_RegisterSound(c"sound/weapons/rocket/rocklf1a.wav", false);
+            cgs.media.rocketExplosionShader = trap_R_RegisterShader(c"rocketExplosion");
         }
 
         #[cfg(missionpack)]
         WP_PROX_LAUNCHER => {
-            (*wi).missileModel = trap_R_RegisterModel(c!("models/weaphits/proxmine.md3"));
+            (*wi).missileModel = trap_R_RegisterModel(c"models/weaphits/proxmine.md3");
             (*wi).missileTrailFunc = Some(CG_GrenadeTrail);
             (*wi).wiTrailTime = 700.0;
             (*wi).trailRadius = 32.0;
             MAKERGB(flashColor, 1.0, 0.70, 0.0);
-            (*wi).flashSound[0] = trap_S_RegisterSound(c!("sound/weapons/proxmine/wstbfire.wav"), qfalse);
-            cgs.media.grenadeExplosionShader = trap_R_RegisterShader(c!("grenadeExplosion"));
+            (*wi).flashSound[0] = trap_S_RegisterSound(c"sound/weapons/proxmine/wstbfire.wav", false);
+            cgs.media.grenadeExplosionShader = trap_R_RegisterShader(c"grenadeExplosion");
         }
 
         WP_GRENADE_LAUNCHER => {
-            (*wi).missileModel = trap_R_RegisterModel(c!("models/ammo/grenade1.md3"));
+            (*wi).missileModel = trap_R_RegisterModel(c"models/ammo/grenade1.md3");
             (*wi).missileTrailFunc = Some(CG_GrenadeTrail);
             (*wi).wiTrailTime = 700.0;
             (*wi).trailRadius = 32.0;
             MAKERGB(flashColor, 1.0, 0.70, 0.0);
-            (*wi).flashSound[0] = trap_S_RegisterSound(c!("sound/weapons/grenade/grenlf1a.wav"), qfalse);
-            cgs.media.grenadeExplosionShader = trap_R_RegisterShader(c!("grenadeExplosion"));
+            (*wi).flashSound[0] = trap_S_RegisterSound(c"sound/weapons/grenade/grenlf1a.wav", false);
+            cgs.media.grenadeExplosionShader = trap_R_RegisterShader(c"grenadeExplosion");
         }
 
         #[cfg(missionpack)]
@@ -833,42 +833,42 @@ pub unsafe extern "C" fn CG_RegisterWeapon(weaponNum: c_int) {
             //		weaponInfo->missileSound = trap_S_RegisterSound( "sound/weapons/nailgun/wnalflit.wav", qfalse );
             (*wi).trailRadius = 16.0;
             (*wi).wiTrailTime = 250.0;
-            (*wi).missileModel = trap_R_RegisterModel(c!("models/weaphits/nail.md3"));
+            (*wi).missileModel = trap_R_RegisterModel(c"models/weaphits/nail.md3");
             MAKERGB(flashColor, 1.0, 0.75, 0.0);
-            (*wi).flashSound[0] = trap_S_RegisterSound(c!("sound/weapons/nailgun/wnalfire.wav"), qfalse);
+            (*wi).flashSound[0] = trap_S_RegisterSound(c"sound/weapons/nailgun/wnalfire.wav", false);
         }
 
         WP_PLASMAGUN => {
             //		weaponInfo->missileModel = cgs.media.invulnerabilityPowerupModel;
             (*wi).missileTrailFunc = Some(CG_PlasmaTrail);
-            (*wi).missileSound = trap_S_RegisterSound(c!("sound/weapons/plasma/lasfly.wav"), qfalse);
+            (*wi).missileSound = trap_S_RegisterSound(c"sound/weapons/plasma/lasfly.wav", false);
             MAKERGB(flashColor, 0.6, 0.6, 1.0);
-            (*wi).flashSound[0] = trap_S_RegisterSound(c!("sound/weapons/plasma/hyprbf1a.wav"), qfalse);
-            cgs.media.plasmaExplosionShader = trap_R_RegisterShader(c!("plasmaExplosion"));
-            cgs.media.railRingsShader = trap_R_RegisterShader(c!("railDisc"));
+            (*wi).flashSound[0] = trap_S_RegisterSound(c"sound/weapons/plasma/hyprbf1a.wav", false);
+            cgs.media.plasmaExplosionShader = trap_R_RegisterShader(c"plasmaExplosion");
+            cgs.media.railRingsShader = trap_R_RegisterShader(c"railDisc");
         }
 
         WP_RAILGUN => {
-            (*wi).readySound = trap_S_RegisterSound(c!("sound/weapons/railgun/rg_hum.wav"), qfalse);
+            (*wi).readySound = trap_S_RegisterSound(c"sound/weapons/railgun/rg_hum.wav", false);
             MAKERGB(flashColor, 1.0, 0.5, 0.0);
-            (*wi).flashSound[0] = trap_S_RegisterSound(c!("sound/weapons/railgun/railgf1a.wav"), qfalse);
-            cgs.media.railExplosionShader = trap_R_RegisterShader(c!("railExplosion"));
-            cgs.media.railRingsShader = trap_R_RegisterShader(c!("railDisc"));
-            cgs.media.railCoreShader = trap_R_RegisterShader(c!("railCore"));
+            (*wi).flashSound[0] = trap_S_RegisterSound(c"sound/weapons/railgun/railgf1a.wav", false);
+            cgs.media.railExplosionShader = trap_R_RegisterShader(c"railExplosion");
+            cgs.media.railRingsShader = trap_R_RegisterShader(c"railDisc");
+            cgs.media.railCoreShader = trap_R_RegisterShader(c"railCore");
         }
 
         WP_BFG => {
-            (*wi).readySound = trap_S_RegisterSound(c!("sound/weapons/bfg/bfg_hum.wav"), qfalse);
+            (*wi).readySound = trap_S_RegisterSound(c"sound/weapons/bfg/bfg_hum.wav", false);
             MAKERGB(flashColor, 1.0, 0.7, 1.0);
-            (*wi).flashSound[0] = trap_S_RegisterSound(c!("sound/weapons/bfg/bfg_fire.wav"), qfalse);
-            cgs.media.bfgExplosionShader = trap_R_RegisterShader(c!("bfgExplosion"));
-            (*wi).missileModel = trap_R_RegisterModel(c!("models/weaphits/bfg.md3"));
-            (*wi).missileSound = trap_S_RegisterSound(c!("sound/weapons/rocket/rockfly.wav"), qfalse);
+            (*wi).flashSound[0] = trap_S_RegisterSound(c"sound/weapons/bfg/bfg_fire.wav", false);
+            cgs.media.bfgExplosionShader = trap_R_RegisterShader(c"bfgExplosion");
+            (*wi).missileModel = trap_R_RegisterModel(c"models/weaphits/bfg.md3");
+            (*wi).missileSound = trap_S_RegisterSound(c"sound/weapons/rocket/rockfly.wav", false);
         }
 
         _ => {
             MAKERGB(flashColor, 1.0, 1.0, 1.0);
-            (*wi).flashSound[0] = trap_S_RegisterSound(c!("sound/weapons/rocket/rocklf1a.wav"), qfalse);
+            (*wi).flashSound[0] = trap_S_RegisterSound(c"sound/weapons/rocket/rocklf1a.wav", false);
         }
     }
 }
@@ -897,9 +897,9 @@ pub unsafe extern "C" fn CG_RegisterItemVisuals(itemNum: c_int) {
     memset(itemInfo as *mut c_void, 0, size_of::<*mut *mut itemInfo_t>());
     (*itemInfo).registered = qtrue;
 
-    (*itemInfo).models[0] = trap_R_RegisterModel((*item).world_model[0]);
+    (*itemInfo).models[0] = trap_R_RegisterModel(cstr((*item).world_model[0]));
 
-    (*itemInfo).icon = trap_R_RegisterShader((*item).icon);
+    (*itemInfo).icon = trap_R_RegisterShader(cstr((*item).icon));
 
     if (*item).giType == IT_WEAPON {
         CG_RegisterWeapon((*item).giTag);
@@ -914,7 +914,7 @@ pub unsafe extern "C" fn CG_RegisterItemVisuals(itemNum: c_int) {
         || (*item).giType == IT_HOLDABLE
     {
         if !(*item).world_model[1].is_null() {
-            (*itemInfo).models[1] = trap_R_RegisterModel((*item).world_model[1]);
+            (*itemInfo).models[1] = trap_R_RegisterModel(cstr((*item).world_model[1]));
         }
     }
 }
@@ -1135,10 +1135,10 @@ unsafe fn CG_MachinegunSpinAngle(cent: *mut centity_t) -> f32 {
         {
             if (*cent).currentState.weapon == WP_CHAINGUN && (*cent).pe.barrelSpinning == 0 {
                 trap_S_StartSound(
-                    null_mut(),
+                    None,
                     (*cent).currentState.number,
                     CHAN_WEAPON as c_int,
-                    trap_S_RegisterSound(c!("sound/weapons/vulcan/wvulwind.wav"), qfalse),
+                    trap_S_RegisterSound(c"sound/weapons/vulcan/wvulwind.wav", false),
                 );
             }
         }
@@ -1151,17 +1151,17 @@ unsafe fn CG_AddWeaponWithPowerups(gun: *mut refEntity_t, powerups: c_int) {
     // add powerup effects
     if powerups & (1 << PW_INVIS) != 0 {
         (*gun).customShader = cgs.media.invisShader;
-        trap_R_AddRefEntityToScene(gun);
+        trap_R_AddRefEntityToScene(&*gun);
     } else {
-        trap_R_AddRefEntityToScene(gun);
+        trap_R_AddRefEntityToScene(&*gun);
 
         if powerups & (1 << PW_BATTLESUIT) != 0 {
             (*gun).customShader = cgs.media.battleWeaponShader;
-            trap_R_AddRefEntityToScene(gun);
+            trap_R_AddRefEntityToScene(&*gun);
         }
         if powerups & (1 << PW_QUAD) != 0 {
             (*gun).customShader = cgs.media.quadWeaponShader;
-            trap_R_AddRefEntityToScene(gun);
+            trap_R_AddRefEntityToScene(&*gun);
         }
     }
 }
@@ -1222,16 +1222,16 @@ pub unsafe extern "C" fn CG_AddPlayerWeapon(
             // lightning gun and guantlet make a different sound when fire is held down
             trap_S_AddLoopingSound(
                 (*cent).currentState.number,
-                v!((*cent).lerpOrigin),
-                addr_of!(vec3_origin) as *const vec_t,
+                &(*cent).lerpOrigin,
+                &vec3_origin,
                 (*weapon).firingSound,
             );
             (*cent).pe.lightningFiring = qtrue as c_int;
         } else if (*weapon).readySound != 0 {
             trap_S_AddLoopingSound(
                 (*cent).currentState.number,
-                v!((*cent).lerpOrigin),
-                addr_of!(vec3_origin) as *const vec_t,
+                &(*cent).lerpOrigin,
+                &vec3_origin,
                 (*weapon).readySound,
             );
         }
@@ -1323,7 +1323,7 @@ pub unsafe extern "C" fn CG_AddPlayerWeapon(
             || (*weapon).flashDlightColor[2] != 0.0
         {
             trap_R_AddLightToScene(
-                flash.origin.as_ptr(),
+                &flash.origin,
                 (300 + (rand() & 31)) as f32,
                 (*weapon).flashDlightColor[0],
                 (*weapon).flashDlightColor[1],
@@ -1444,7 +1444,7 @@ pub unsafe extern "C" fn CG_DrawWeaponSelect() {
     if color.is_null() {
         return;
     }
-    trap_R_SetColor(color);
+    trap_R_SetColor(vec4_opt(color));
 
     // showing weapon select clears pickup item display, but not the blend blob
     cg.itemPickupTime = 0;
@@ -1499,7 +1499,7 @@ pub unsafe extern "C" fn CG_DrawWeaponSelect() {
         }
     }
 
-    trap_R_SetColor(null());
+    trap_R_SetColor(None);
 }
 
 unsafe fn CG_WeaponSelectable(i: c_int) -> qboolean {
@@ -1659,7 +1659,7 @@ pub unsafe extern "C" fn CG_FireWeapon(cent: *mut centity_t) {
 
     // play quad sound if needed
     if (*cent).currentState.powerups & (1 << PW_QUAD) != 0 {
-        trap_S_StartSound(null_mut(), (*cent).currentState.number, CHAN_ITEM as c_int, cgs.media.quadSound);
+        trap_S_StartSound(None, (*cent).currentState.number, CHAN_ITEM as c_int, cgs.media.quadSound);
     }
 
     // play a sound
@@ -1673,7 +1673,7 @@ pub unsafe extern "C" fn CG_FireWeapon(cent: *mut centity_t) {
     if c > 0 {
         c = rand() % c;
         if (*weap).flashSound[c as usize] != 0 {
-            trap_S_StartSound(null_mut(), (*ent).number, CHAN_WEAPON as c_int, (*weap).flashSound[c as usize]);
+            trap_S_StartSound(None, (*ent).number, CHAN_WEAPON as c_int, (*weap).flashSound[c as usize]);
         }
     }
 
@@ -1872,7 +1872,7 @@ pub unsafe extern "C" fn CG_MissileHitWall(
     }
 
     if sfx != 0 {
-        trap_S_StartSound(origin, ENTITYNUM_WORLD, CHAN_AUTO as c_int, sfx);
+        trap_S_StartSound(vec3_opt(origin), ENTITYNUM_WORLD, CHAN_AUTO as c_int, sfx);
     }
 
     //
@@ -1947,8 +1947,8 @@ unsafe fn CG_ShotgunPellet(start: *mut vec_t, end: *mut vec_t, skipNum: c_int) {
 
     CG_Trace(&mut tr, start, null(), null(), end, skipNum, MASK_SHOT);
 
-    sourceContentType = trap_CM_PointContents(start, 0);
-    destContentType = trap_CM_PointContents(tr.endpos.as_ptr(), 0);
+    sourceContentType = trap_CM_PointContents(vec3(start), 0);
+    destContentType = trap_CM_PointContents(&tr.endpos, 0);
 
     // FIXME: should probably move this cruft into CG_BubbleTrail
     if sourceContentType == destContentType {
@@ -1958,12 +1958,12 @@ unsafe fn CG_ShotgunPellet(start: *mut vec_t, end: *mut vec_t, skipNum: c_int) {
     } else if sourceContentType & CONTENTS_WATER != 0 {
         let mut trace: trace_t = core::mem::zeroed();
 
-        trap_CM_BoxTrace(&mut trace, end, start, null(), null(), 0, CONTENTS_WATER);
+        trap_CM_BoxTrace(&mut trace, vec3(end), vec3(start), None, None, 0, CONTENTS_WATER);
         CG_BubbleTrail(start, trace.endpos.as_mut_ptr(), 32.0);
     } else if destContentType & CONTENTS_WATER != 0 {
         let mut trace: trace_t = core::mem::zeroed();
 
-        trap_CM_BoxTrace(&mut trace, start, end, null(), null(), 0, CONTENTS_WATER);
+        trap_CM_BoxTrace(&mut trace, vec3(start), vec3(end), None, None, 0, CONTENTS_WATER);
         CG_BubbleTrail(tr.endpos.as_mut_ptr(), trace.endpos.as_mut_ptr(), 32.0);
     }
 
@@ -2029,7 +2029,7 @@ pub unsafe extern "C" fn CG_ShotgunFire(es: *mut entityState_t) {
         // ragepro can't alpha fade, so don't even bother with smoke
         let mut up: vec3_t = [0.0; 3];
 
-        contents = trap_CM_PointContents(v!((*es).pos.trBase), 0);
+        contents = trap_CM_PointContents(&(*es).pos.trBase, 0);
         if contents & CONTENTS_WATER == 0 {
             VectorSet(up.as_mut_ptr(), 0.0, 0.0, 8.0);
             CG_SmokePuff(
@@ -2126,14 +2126,14 @@ pub unsafe extern "C" fn CG_Tracer(source: *mut vec_t, dest: *mut vec_t) {
     verts[3].modulate[2] = 255;
     verts[3].modulate[3] = 255;
 
-    trap_R_AddPolyToScene(cgs.media.tracerShader, 4, verts.as_ptr());
+    trap_R_AddPolyToScene(cgs.media.tracerShader, &verts);
 
     midpoint[0] = ((start[0] + finish[0]) as f64 * 0.5) as f32;
     midpoint[1] = ((start[1] + finish[1]) as f64 * 0.5) as f32;
     midpoint[2] = ((start[2] + finish[2]) as f64 * 0.5) as f32;
 
     // add the tracer sound
-    trap_S_StartSound(midpoint.as_mut_ptr(), ENTITYNUM_WORLD, CHAN_AUTO as c_int, cgs.media.tracerSound);
+    trap_S_StartSound(Some(&midpoint), ENTITYNUM_WORLD, CHAN_AUTO as c_int, cgs.media.tracerSound);
 }
 
 unsafe fn CG_CalcMuzzlePoint(entityNum: c_int, muzzle: *mut vec_t) -> qboolean {
@@ -2182,8 +2182,8 @@ pub unsafe extern "C" fn CG_Bullet(
     // do trail effects
     if sourceEntityNum >= 0 && cg_tracerChance.value > 0.0 {
         if CG_CalcMuzzlePoint(sourceEntityNum, start.as_mut_ptr()) != 0 {
-            sourceContentType = trap_CM_PointContents(start.as_ptr(), 0);
-            destContentType = trap_CM_PointContents(end, 0);
+            sourceContentType = trap_CM_PointContents(&start, 0);
+            destContentType = trap_CM_PointContents(vec3(end), 0);
 
             // do a complete bubble trail if necessary
             if (sourceContentType == destContentType) && (sourceContentType & CONTENTS_WATER) != 0 {
@@ -2191,12 +2191,12 @@ pub unsafe extern "C" fn CG_Bullet(
             }
             // bubble trail from water into air
             else if (sourceContentType & CONTENTS_WATER) != 0 {
-                trap_CM_BoxTrace(&mut trace, end, start.as_ptr(), null(), null(), 0, CONTENTS_WATER);
+                trap_CM_BoxTrace(&mut trace, vec3(end), &start, None, None, 0, CONTENTS_WATER);
                 CG_BubbleTrail(start.as_mut_ptr(), trace.endpos.as_mut_ptr(), 32.0);
             }
             // bubble trail from air into water
             else if (destContentType & CONTENTS_WATER) != 0 {
-                trap_CM_BoxTrace(&mut trace, start.as_ptr(), end, null(), null(), 0, CONTENTS_WATER);
+                trap_CM_BoxTrace(&mut trace, &start, vec3(end), None, None, 0, CONTENTS_WATER);
                 CG_BubbleTrail(trace.endpos.as_mut_ptr(), end, 32.0);
             }
 

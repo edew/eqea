@@ -211,12 +211,12 @@ unsafe fn CG_ReadNextSnapshot() -> *mut snapshot_t {
 
         // try to read the snapshot from the client system
         cgs.processedSnapshotNum += 1;
-        let r = trap_GetSnapshot(cgs.processedSnapshotNum, dest);
+        let r = trap_GetSnapshot(cgs.processedSnapshotNum, &mut *dest);
 
         // FIXME: why would trap_GetSnapshot return a snapshot with the same server time
 
         // if it succeeded, return
-        if r != 0 {
+        if r {
             CG_AddLagometerSnapshotInfo(dest);
             return dest;
         }

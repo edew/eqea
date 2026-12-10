@@ -64,7 +64,7 @@ pub unsafe extern "C" fn CG_TestModel_f() {
     }
 
     Q_strncpyz(cg.testModelName.as_mut_ptr(), CG_Argv(1), MAX_QPATH as c_int);
-    cg.testModelEntity.hModel = trap_R_RegisterModel(cg.testModelName.as_ptr());
+    cg.testModelEntity.hModel = trap_R_RegisterModel(cstr(cg.testModelName.as_ptr()));
 
     if trap_Argc() == 3 {
         cg.testModelEntity.backlerp = atof(CG_Argv(2)) as f32;
@@ -132,7 +132,7 @@ pub unsafe extern "C" fn CG_TestModelPrevSkin_f() {
 
 unsafe fn CG_AddTestModel() {
     // re-register the model, because the level may have changed
-    cg.testModelEntity.hModel = trap_R_RegisterModel(cg.testModelName.as_ptr());
+    cg.testModelEntity.hModel = trap_R_RegisterModel(cstr(cg.testModelName.as_ptr()));
     if cg.testModelEntity.hModel == 0 {
         cg_printf!(c!("Can't register model\n"));
         return;
@@ -153,7 +153,7 @@ unsafe fn CG_AddTestModel() {
         }
     }
 
-    trap_R_AddRefEntityToScene(addr_of!(cg.testModelEntity));
+    trap_R_AddRefEntityToScene(&cg.testModelEntity);
 }
 
 //============================================================================
@@ -174,10 +174,10 @@ unsafe fn CG_CalcVrect() {
     } else {
         // bound normal viewsize
         if cg_viewsize.integer < 30 {
-            trap_Cvar_Set(c!("cg_viewsize"), c!("30"));
+            trap_Cvar_Set(c"cg_viewsize", c"30");
             size = 30;
         } else if cg_viewsize.integer > 100 {
-            trap_Cvar_Set(c!("cg_viewsize"), c!("100"));
+            trap_Cvar_Set(c"cg_viewsize", c"100");
             size = 100;
         } else {
             size = cg_viewsize.integer;
@@ -678,7 +678,7 @@ unsafe fn CG_PowerupTimerSounds() {
             continue;
         }
         if t.wrapping_sub(cg.time) / POWERUP_BLINK_TIME != t.wrapping_sub(cg.oldTime) / POWERUP_BLINK_TIME {
-            trap_S_StartSound(null_mut(), (*cg.snap).ps.clientNum, CHAN_ITEM as c_int, cgs.media.wearOffSound);
+            trap_S_StartSound(None, (*cg.snap).ps.clientNum, CHAN_ITEM as c_int, cgs.media.wearOffSound);
         }
     }
 }
@@ -742,7 +742,7 @@ pub unsafe extern "C" fn CG_DrawActiveFrame(serverTime: c_int, stereoView: stere
 
     // any looped sounds will be respecified as entities
     // are added to the render list
-    trap_S_ClearLoopingSounds(qfalse);
+    trap_S_ClearLoopingSounds(false);
 
     // clear all the render lists
     trap_R_ClearScene();
@@ -808,7 +808,7 @@ pub unsafe extern "C" fn CG_DrawActiveFrame(serverTime: c_int, stereoView: stere
     CG_PowerupTimerSounds();
 
     // update audio positions
-    trap_S_Respatialize((*cg.snap).ps.clientNum, cg.refdef.vieworg.as_ptr(), cg.refdef.viewaxis.as_mut_ptr(), inwater);
+    trap_S_Respatialize((*cg.snap).ps.clientNum, &cg.refdef.vieworg, &cg.refdef.viewaxis, inwater);
 
     // make sure the lagometerSample and frame timing isn't done twice when in stereo
     if stereoView != STEREO_RIGHT {
@@ -832,7 +832,7 @@ pub unsafe extern "C" fn CG_DrawActiveFrame(serverTime: c_int, stereoView: stere
             }
         }
         if cg_timescaleFadeSpeed.value != 0.0 {
-            trap_Cvar_Set(c!("timescale"), va!(c!("%f"), cg_timescale.value as f64));
+            trap_Cvar_Set(c"timescale", cstr(va!(c!("%f"), cg_timescale.value as f64)));
         }
     }
 

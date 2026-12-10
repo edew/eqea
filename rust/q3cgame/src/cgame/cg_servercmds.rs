@@ -147,7 +147,7 @@ unsafe fn CG_ParseTeamInfo() {
 pub unsafe extern "C" fn CG_ParseServerinfo() {
     let info = CG_ConfigString(CS_SERVERINFO as c_int);
     cgs.gametype = atoi(Info_ValueForKey(info, c!("g_gametype"))) as gametype_t;
-    trap_Cvar_Set(c!("g_gametype"), va!(c!("%i"), cgs.gametype as c_int));
+    trap_Cvar_Set(c"g_gametype", cstr(va!(c!("%i"), cgs.gametype as c_int)));
     cgs.dmflags = atoi(Info_ValueForKey(info, c!("dmflags")));
     cgs.teamflags = atoi(Info_ValueForKey(info, c!("teamflags")));
     cgs.fraglimit = atoi(Info_ValueForKey(info, c!("fraglimit")));
@@ -157,9 +157,9 @@ pub unsafe extern "C" fn CG_ParseServerinfo() {
     let mapname = Info_ValueForKey(info, c!("mapname"));
     com_sprintf!(cgs.mapname.as_mut_ptr(), cgs.mapname.len() as c_int, c!("maps/%s.bsp"), mapname);
     Q_strncpyz(cgs.redTeam.as_mut_ptr(), Info_ValueForKey(info, c!("g_redTeam")), cgs.redTeam.len() as c_int);
-    trap_Cvar_Set(c!("g_redTeam"), cgs.redTeam.as_ptr());
+    trap_Cvar_Set(c"g_redTeam", cstr(cgs.redTeam.as_ptr()));
     Q_strncpyz(cgs.blueTeam.as_mut_ptr(), Info_ValueForKey(info, c!("g_blueTeam")), cgs.blueTeam.len() as c_int);
-    trap_Cvar_Set(c!("g_blueTeam"), cgs.blueTeam.as_ptr());
+    trap_Cvar_Set(c"g_blueTeam", cstr(cgs.blueTeam.as_ptr()));
 }
 
 /// CG_ParseWarmup
@@ -235,7 +235,7 @@ pub unsafe extern "C" fn CG_ShaderStateChanged() {
             if !o.is_null() {
                 copy_part(timeOffset.as_mut_ptr(), timeOffset.len(), t, o.offset_from(t));
                 o = o.add(1);
-                trap_R_RemapShader(originalShader.as_ptr(), newShader.as_ptr(), timeOffset.as_ptr());
+                trap_R_RemapShader(cstr(originalShader.as_ptr()), cstr(newShader.as_ptr()), cstr(timeOffset.as_ptr()));
             }
         } else {
             break;
@@ -249,7 +249,7 @@ unsafe fn CG_ConfigStringModified() {
 
     // get the gamestate from the client system, which will have the
     // new configstring already integrated
-    trap_GetGameState(addr_of_mut!(cgs.gameState));
+    trap_GetGameState(&mut cgs.gameState);
 
     // look up the individual string that was modified
     let str_ = CG_ConfigString(num);
@@ -307,11 +307,11 @@ unsafe fn CG_ConfigStringModified() {
     } else if num == CS_INTERMISSION as c_int {
         cg.intermissionStarted = atoi(str_) as qboolean;
     } else if num >= CS_MODELS as c_int && num < CS_MODELS as c_int + MAX_MODELS as c_int {
-        cgs.gameModels[(num - CS_MODELS as c_int) as usize] = trap_R_RegisterModel(str_);
+        cgs.gameModels[(num - CS_MODELS as c_int) as usize] = trap_R_RegisterModel(cstr(str_));
     } else if num >= CS_SOUNDS as c_int && num < CS_SOUNDS as c_int + MAX_MODELS as c_int {
         if *str_ != b'*' as c_char {
             // player specific sounds don't register here
-            cgs.gameSounds[(num - CS_SOUNDS as c_int) as usize] = trap_S_RegisterSound(str_, qfalse);
+            cgs.gameSounds[(num - CS_SOUNDS as c_int) as usize] = trap_S_RegisterSound(cstr(str_), false);
         }
     } else if num >= CS_PLAYERS as c_int && num < CS_PLAYERS as c_int + MAX_CLIENTS as c_int {
         CG_NewClientInfo(num - CS_PLAYERS as c_int);
@@ -435,7 +435,7 @@ unsafe fn CG_MapRestart() {
 
     CG_StartMusic();
 
-    trap_S_ClearLoopingSounds(qtrue);
+    trap_S_ClearLoopingSounds(true);
 
     // we really should clear more parts of cg here and stop sounds
 
@@ -449,16 +449,16 @@ unsafe fn CG_MapRestart() {
     #[cfg(missionpack)]
     {
         if cg_singlePlayerActive.integer != 0 {
-            trap_Cvar_Set(c!("ui_matchStartTime"), va!(c!("%i"), cg.time));
+            trap_Cvar_Set(c"ui_matchStartTime", cstr(va!(c!("%i"), cg.time)));
             if cg_recordSPDemo.integer != 0 && *cg_recordSPDemoName.string.as_ptr() != 0 {
-                trap_SendConsoleCommand(va!(
+                trap_SendConsoleCommand(cstr(va!(
                     c!("set g_synchronousclients 1 ; record %s \n"),
                     cg_recordSPDemoName.string.as_ptr(),
-                ));
+                )));
             }
         }
     }
-    trap_Cvar_Set(c!("cg_thirdPerson"), c!("0"));
+    trap_Cvar_Set(c"cg_thirdPerson", c"0");
 }
 
 #[cfg(missionpack)]
@@ -522,23 +522,23 @@ pub unsafe extern "C" fn CG_ParseVoiceChats(
         compress = qfalse;
     }
 
-    let len = trap_FS_FOpenFile(filename, &mut f, FS_READ);
+    let len = trap_FS_FOpenFile(cstr(filename), Some(&mut f), FS_READ);
     if f == 0 {
-        trap_Print(va!(c!("^1voice chat file not found: %s\n"), filename));
+        trap_Print(cstr(va!(c!("^1voice chat file not found: %s\n"), filename)));
         return qfalse as c_int;
     }
     if len >= MAX_VOICEFILESIZE as c_int {
-        trap_Print(va!(
+        trap_Print(cstr(va!(
             c!("^1voice chat file too large: %s is %i, max allowed is %i"),
             filename,
             len,
             MAX_VOICEFILESIZE as c_int,
-        ));
+        )));
         trap_FS_FCloseFile(f);
         return qfalse as c_int;
     }
 
-    trap_FS_Read(buf.as_mut_ptr() as *mut c_void, len, f);
+    trap_FS_Read(&mut buf[..len as usize], f);
     buf[len as usize] = 0;
     trap_FS_FCloseFile(f);
 
@@ -563,7 +563,7 @@ pub unsafe extern "C" fn CG_ParseVoiceChats(
     } else if Q_stricmp(token, c!("neuter")) == 0 {
         (*voiceChatList).gender = GENDER_NEUTER as c_int;
     } else {
-        trap_Print(va!(c!("^1expected gender not found in voice chat file: %s\n"), filename));
+        trap_Print(cstr(va!(c!("^1expected gender not found in voice chat file: %s\n"), filename)));
         return qfalse as c_int;
     }
 
@@ -577,7 +577,7 @@ pub unsafe extern "C" fn CG_ParseVoiceChats(
         com_sprintf!((*vc).id.as_mut_ptr(), (*vc).id.len() as c_int, c!("%s"), token);
         token = COM_ParseExt(p, qtrue);
         if Q_stricmp(token, c!("{")) != 0 {
-            trap_Print(va!(c!("^1expected { found %s in voice chat file: %s\n"), token, filename));
+            trap_Print(cstr(va!(c!("^1expected { found %s in voice chat file: %s\n"), token, filename)));
             return qfalse as c_int;
         }
         (*vc).numSounds = 0;
@@ -589,7 +589,7 @@ pub unsafe extern "C" fn CG_ParseVoiceChats(
             if Q_stricmp(token, c!("}")) == 0 {
                 break;
             }
-            let sound = trap_S_RegisterSound(token, compress);
+            let sound = trap_S_RegisterSound(cstr(token), compress != 0);
             (*vc).sounds[(*vc).numSounds as usize] = sound;
             token = COM_ParseExt(p, qtrue);
             if token.is_null() || *token == 0 {
@@ -637,23 +637,23 @@ pub unsafe extern "C" fn CG_HeadModelVoiceChats(filename: *mut c_char) -> c_int 
     let mut f: fileHandle_t = 0;
     let mut buf = [0 as c_char; MAX_VOICEFILESIZE];
 
-    let len = trap_FS_FOpenFile(filename, &mut f, FS_READ);
+    let len = trap_FS_FOpenFile(cstr(filename), Some(&mut f), FS_READ);
     if f == 0 {
         //trap_Print( va( "voice chat file not found: %s\n", filename ) );
         return -1;
     }
     if len >= MAX_VOICEFILESIZE as c_int {
-        trap_Print(va!(
+        trap_Print(cstr(va!(
             c!("^1voice chat file too large: %s is %i, max allowed is %i"),
             filename,
             len,
             MAX_VOICEFILESIZE as c_int,
-        ));
+        )));
         trap_FS_FCloseFile(f);
         return -1;
     }
 
-    trap_FS_Read(buf.as_mut_ptr() as *mut c_void, len, f);
+    trap_FS_Read(&mut buf[..len as usize], f);
     buf[len as usize] = 0;
     trap_FS_FCloseFile(f);
 
@@ -1095,7 +1095,7 @@ unsafe fn CG_ServerCommand() {
             let a1 = CG_Argv(1);
             let a2 = CG_Argv(2);
             let a3 = CG_Argv(3);
-            trap_R_RemapShader(a1, a2, a3);
+            trap_R_RemapShader(cstr(a1), cstr(a2), cstr(a3));
         }
     }
 
@@ -1121,7 +1121,7 @@ unsafe fn CG_ServerCommand() {
 pub unsafe extern "C" fn CG_ExecuteNewServerCommands(latestSequence: c_int) {
     while cgs.serverCommandSequence < latestSequence {
         cgs.serverCommandSequence = cgs.serverCommandSequence.wrapping_add(1);
-        if trap_GetServerCommand(cgs.serverCommandSequence) != 0 {
+        if trap_GetServerCommand(cgs.serverCommandSequence) {
             CG_ServerCommand();
         }
     }

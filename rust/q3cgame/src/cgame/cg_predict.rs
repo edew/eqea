@@ -109,21 +109,21 @@ unsafe fn CG_ClipMoveToEntities(
             bmins[2] = -zd as f32;
             bmaxs[2] = zu as f32;
 
-            cmodel = trap_CM_TempBoxModel(bmins.as_ptr(), bmaxs.as_ptr());
+            cmodel = trap_CM_TempBoxModel(&bmins, &bmaxs);
             VectorCopy(addr_of!(vec3_origin) as *const vec_t, angles.as_mut_ptr());
             VectorCopy((*cent).lerpOrigin.as_ptr(), origin.as_mut_ptr());
         }
 
         trap_CM_TransformedBoxTrace(
             &mut trace,
-            start,
-            end,
-            mins,
-            maxs,
+            vec3(start),
+            vec3(end),
+            vec3_opt(mins),
+            vec3_opt(maxs),
             cmodel,
             mask,
-            origin.as_ptr(),
-            angles.as_ptr(),
+            &origin,
+            &angles,
         );
 
         if trace.allsolid != 0 || trace.fraction < (*tr).fraction {
@@ -150,7 +150,7 @@ pub unsafe extern "C" fn CG_Trace(
 ) {
     let mut t: trace_t = std::mem::zeroed();
 
-    trap_CM_BoxTrace(&mut t, start, end, mins, maxs, 0, mask);
+    trap_CM_BoxTrace(&mut t, vec3(start), vec3(end), vec3_opt(mins), vec3_opt(maxs), 0, mask);
     t.entityNum = if t.fraction as f64 != 1.0 { ENTITYNUM_WORLD as c_int } else { ENTITYNUM_NONE as c_int };
     // check all other solid models
     CG_ClipMoveToEntities(start, mins, maxs, end, skipNumber, mask, &mut t);
@@ -160,7 +160,7 @@ pub unsafe extern "C" fn CG_Trace(
 
 /// CG_PointContents
 pub unsafe extern "C" fn CG_PointContents(point: *const vec_t, passEntityNum: c_int) -> c_int {
-    let mut contents = trap_CM_PointContents(point, 0);
+    let mut contents = trap_CM_PointContents(vec3(point), 0);
 
     let mut i: c_int = 0;
     while i < cg_numSolidEntities {
@@ -182,7 +182,7 @@ pub unsafe extern "C" fn CG_PointContents(point: *const vec_t, passEntityNum: c_
             continue;
         }
 
-        contents |= trap_CM_TransformedPointContents(point, cmodel, (*ent).origin.as_ptr(), (*ent).angles.as_ptr());
+        contents |= trap_CM_TransformedPointContents(vec3(point), cmodel, &(*ent).origin, &(*ent).angles);
     }
 
     contents
@@ -342,10 +342,10 @@ unsafe fn CG_TouchTriggerPrediction() {
 
         trap_CM_BoxTrace(
             &mut trace,
-            cg.predictedPlayerState.origin.as_ptr(),
-            cg.predictedPlayerState.origin.as_ptr(),
-            cg_pmove.mins.as_ptr(),
-            cg_pmove.maxs.as_ptr(),
+            &cg.predictedPlayerState.origin,
+            &cg.predictedPlayerState.origin,
+            Some(&cg_pmove.mins),
+            Some(&cg_pmove.maxs),
             cmodel,
             -1,
         );
@@ -463,9 +463,9 @@ pub unsafe extern "C" fn CG_PredictPlayerState() {
     }
 
     if pmove_msec.integer < 8 {
-        trap_Cvar_Set(c!("pmove_msec"), c!("8"));
+        trap_Cvar_Set(c"pmove_msec", c"8");
     } else if pmove_msec.integer > 33 {
-        trap_Cvar_Set(c!("pmove_msec"), c!("33"));
+        trap_Cvar_Set(c"pmove_msec", c"33");
     }
 
     cg_pmove.pmove_fixed = pmove_fixed.integer; // | cg_pmove_fixed.integer;

@@ -163,15 +163,7 @@ pub unsafe extern "C" fn CG_ImpactMark(
 
     // get the fragments
     VectorScale(dir, -20.0, projection.as_mut_ptr());
-    numFragments = trap_CM_MarkFragments(
-        4,
-        originalPoints.as_ptr(),
-        projection.as_ptr(),
-        MAX_MARK_POINTS as c_int,
-        markPoints[0].as_mut_ptr(),
-        MAX_MARK_FRAGMENTS as c_int,
-        markFragments.as_mut_ptr(),
-    );
+    numFragments = trap_CM_MarkFragments(&originalPoints, &projection, &mut markPoints, &mut markFragments);
 
     colors[0] = c_ftoi(red * 255.0) as byte;
     colors[1] = c_ftoi(green * 255.0) as byte;
@@ -208,7 +200,7 @@ pub unsafe extern "C" fn CG_ImpactMark(
 
         // if it is a temporary (shadow) mark, add it immediately and forget about it
         if temporary != 0 {
-            trap_R_AddPolyToScene(markShader, (*mf).numPoints, verts.as_ptr());
+            trap_R_AddPolyToScene(markShader, &verts[..(*mf).numPoints as usize]);
             i += 1;
             mf = mf.add(1);
             continue;
@@ -300,7 +292,7 @@ pub unsafe extern "C" fn CG_AddMarks() {
             }
         }
 
-        trap_R_AddPolyToScene((*mp).markShader, (*mp).poly.numVerts, (*mp).verts.as_ptr());
+        trap_R_AddPolyToScene((*mp).markShader, &(&(*mp).verts)[..(*mp).poly.numVerts as usize]);
         mp = next;
     }
 }
@@ -421,7 +413,7 @@ pub unsafe extern "C" fn CG_ClearParticles() {
     while !shaderAnimNames[i as usize].is_null() {
         for j in 0..shaderAnimCounts[i as usize] {
             shaderAnims[i as usize][j as usize] =
-                trap_R_RegisterShader(va!(c!("%s%i"), shaderAnimNames[i as usize], j + 1));
+                trap_R_RegisterShader(cstr(va!(c!("%s%i"), shaderAnimNames[i as usize], j + 1)));
         }
         i += 1;
     }
@@ -495,7 +487,7 @@ pub unsafe extern "C" fn CG_AddParticleToScene(p: *mut cparticle_t, org: *mut ve
         return;
     }
 
-    trap_R_AddPolyToScene((*p).pshader, 4, verts.as_ptr());
+    trap_R_AddPolyToScene((*p).pshader, &verts);
 }
 
 /// The quad of a P_ANIM particle: around org, along rr / ru when the

@@ -288,7 +288,7 @@ pub unsafe extern "C" fn CG_ObeliskPain(org: *mut vec_t) {
     } else {
         sfx = cgs.media.obeliskHitSound3;
     }
-    trap_S_StartSound(org, ENTITYNUM_NONE, CHAN_BODY as c_int, sfx);
+    trap_S_StartSound(vec3_opt(org), ENTITYNUM_NONE, CHAN_BODY as c_int, sfx);
 }
 
 /*
@@ -330,7 +330,7 @@ pub unsafe extern "C" fn CG_InvulnerabilityImpact(org: *mut vec_t, angles: *mut 
     } else {
         sfx = cgs.media.invulnerabilityImpactSound3;
     }
-    trap_S_StartSound(org, ENTITYNUM_NONE, CHAN_BODY as c_int, sfx);
+    trap_S_StartSound(vec3_opt(org), ENTITYNUM_NONE, CHAN_BODY as c_int, sfx);
 }
 
 /*
@@ -364,7 +364,7 @@ pub unsafe extern "C" fn CG_InvulnerabilityJuiced(org: *mut vec_t) {
     VectorClear(angles.as_mut_ptr());
     AnglesToAxis(angles.as_ptr(), (*re).axis.as_mut_ptr());
 
-    trap_S_StartSound(org, ENTITYNUM_NONE, CHAN_BODY as c_int, cgs.media.invulnerabilityJuicedSound);
+    trap_S_StartSound(vec3_opt(org), ENTITYNUM_NONE, CHAN_BODY as c_int, cgs.media.invulnerabilityJuicedSound);
 }
 
 /*

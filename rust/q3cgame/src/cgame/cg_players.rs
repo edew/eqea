@@ -69,7 +69,7 @@ pub unsafe extern "C" fn CG_CustomSound(mut clientNum: c_int, soundName: *const 
     let mut i: c_int;
 
     if *soundName != b'*' as c_char {
-        return trap_S_RegisterSound(soundName, qfalse);
+        return trap_S_RegisterSound(cstr(soundName), false);
     }
 
     if clientNum < 0 || clientNum >= MAX_CLIENTS {
@@ -115,7 +115,7 @@ unsafe fn CG_ParseAnimationFile(filename: *const c_char, ci: *mut clientInfo_t) 
     let anim = |n: c_int| animations.offset(n as isize);
 
     // load the file
-    len = trap_FS_FOpenFile(filename, &mut f, FS_READ);
+    len = trap_FS_FOpenFile(cstr(filename), Some(&mut f), FS_READ);
     if len <= 0 {
         return qfalse;
     }
@@ -123,7 +123,7 @@ unsafe fn CG_ParseAnimationFile(filename: *const c_char, ci: *mut clientInfo_t) 
         cg_printf!(c!("File %s too long\n"), filename);
         return qfalse;
     }
-    trap_FS_Read(text.as_mut_ptr() as *mut c_void, len, f);
+    trap_FS_Read(&mut text[..len as usize], f);
     text[len as usize] = 0;
     trap_FS_FCloseFile(f);
 
@@ -310,7 +310,7 @@ unsafe fn CG_ParseAnimationFile(filename: *const c_char, ci: *mut clientInfo_t) 
 unsafe fn CG_FileExists(filename: *const c_char) -> qboolean {
     let len: c_int;
 
-    len = trap_FS_FOpenFile(filename, null_mut(), FS_READ);
+    len = trap_FS_FOpenFile(cstr(filename), None, FS_READ);
     if len > 0 {
         return qtrue;
     }
@@ -579,14 +579,14 @@ unsafe fn CG_RegisterClientSkin(
     let size = size_of_val(&filename) as c_int;
 
     if CG_FindClientModelFile(filename.as_mut_ptr(), size, ci, teamName, modelName, skinName, c!("lower"), c!("skin")) != 0 {
-        (*ci).legsSkin = trap_R_RegisterSkin(filename.as_ptr());
+        (*ci).legsSkin = trap_R_RegisterSkin(cstr(filename.as_ptr()));
     }
     if (*ci).legsSkin == 0 {
         com_printf!(c!("Leg skin load failure: %s\n"), filename.as_ptr());
     }
 
     if CG_FindClientModelFile(filename.as_mut_ptr(), size, ci, teamName, modelName, skinName, c!("upper"), c!("skin")) != 0 {
-        (*ci).torsoSkin = trap_R_RegisterSkin(filename.as_ptr());
+        (*ci).torsoSkin = trap_R_RegisterSkin(cstr(filename.as_ptr()));
     }
     if (*ci).torsoSkin == 0 {
         com_printf!(c!("Torso skin load failure: %s\n"), filename.as_ptr());
@@ -603,7 +603,7 @@ unsafe fn CG_RegisterClientSkin(
         c!("skin"),
     ) != 0
     {
-        (*ci).headSkin = trap_R_RegisterSkin(filename.as_ptr());
+        (*ci).headSkin = trap_R_RegisterSkin(cstr(filename.as_ptr()));
     }
     if (*ci).headSkin == 0 {
         com_printf!(c!("Head skin load failure: %s\n"), filename.as_ptr());
@@ -632,10 +632,10 @@ unsafe fn CG_RegisterClientModelname(
         headName = headModelName;
     }
     com_sprintf!(fp, size, c!("models/players/%s/lower.md3"), modelName);
-    (*ci).legsModel = trap_R_RegisterModel(fp);
+    (*ci).legsModel = trap_R_RegisterModel(cstr(fp));
     if (*ci).legsModel == 0 {
         com_sprintf!(fp, size, c!("models/players/characters/%s/lower.md3"), modelName);
-        (*ci).legsModel = trap_R_RegisterModel(fp);
+        (*ci).legsModel = trap_R_RegisterModel(cstr(fp));
         if (*ci).legsModel == 0 {
             com_printf!(c!("Failed to load model file %s\n"), fp);
             return qfalse;
@@ -643,10 +643,10 @@ unsafe fn CG_RegisterClientModelname(
     }
 
     com_sprintf!(fp, size, c!("models/players/%s/upper.md3"), modelName);
-    (*ci).torsoModel = trap_R_RegisterModel(fp);
+    (*ci).torsoModel = trap_R_RegisterModel(cstr(fp));
     if (*ci).torsoModel == 0 {
         com_sprintf!(fp, size, c!("models/players/characters/%s/upper.md3"), modelName);
-        (*ci).torsoModel = trap_R_RegisterModel(fp);
+        (*ci).torsoModel = trap_R_RegisterModel(cstr(fp));
         if (*ci).torsoModel == 0 {
             com_printf!(c!("Failed to load model file %s\n"), fp);
             return qfalse;
@@ -658,11 +658,11 @@ unsafe fn CG_RegisterClientModelname(
     } else {
         com_sprintf!(fp, size, c!("models/players/%s/head.md3"), headName);
     }
-    (*ci).headModel = trap_R_RegisterModel(fp);
+    (*ci).headModel = trap_R_RegisterModel(cstr(fp));
     // if the head model could not be found and we didn't load from the heads folder try to load from there
     if (*ci).headModel == 0 && *headName != b'*' as c_char {
         com_sprintf!(fp, size, c!("models/players/heads/%s/%s.md3"), headModelName, headModelName);
-        (*ci).headModel = trap_R_RegisterModel(fp);
+        (*ci).headModel = trap_R_RegisterModel(cstr(fp));
     }
     if (*ci).headModel == 0 {
         com_printf!(c!("Failed to load model file %s\n"), fp);
@@ -723,9 +723,9 @@ unsafe fn CG_RegisterClientModelname(
     }
 
     if CG_FindClientHeadFile(fp, size, ci, teamName, headName, headSkinName, c!("icon"), c!("skin")) != 0 {
-        (*ci).modelIcon = trap_R_RegisterShaderNoMip(fp);
+        (*ci).modelIcon = trap_R_RegisterShaderNoMip(cstr(fp));
     } else if CG_FindClientHeadFile(fp, size, ci, teamName, headName, headSkinName, c!("icon"), c!("tga")) != 0 {
-        (*ci).modelIcon = trap_R_RegisterShaderNoMip(fp);
+        (*ci).modelIcon = trap_R_RegisterShaderNoMip(cstr(fp));
     }
 
     if (*ci).modelIcon == 0 {
@@ -853,7 +853,7 @@ unsafe fn CG_LoadClientInfo(ci: *mut clientInfo_t) {
     if (*ci).torsoModel != 0 {
         let mut tag: orientation_t = core::mem::zeroed();
         // if the torso model has the "tag_flag"
-        if trap_R_LerpTag(&mut tag, (*ci).torsoModel, 0, 0, 1.0, c!("tag_flag")) != 0 {
+        if trap_R_LerpTag(&mut tag, (*ci).torsoModel, 0, 0, 1.0, c"tag_flag") != 0 {
             (*ci).newAnims = qtrue;
         }
     }
@@ -875,10 +875,10 @@ unsafe fn CG_LoadClientInfo(ci: *mut clientInfo_t) {
         (*ci).sounds[i as usize] = 0;
         // if the model didn't load use the sounds of the default model
         if modelloaded != 0 {
-            (*ci).sounds[i as usize] = trap_S_RegisterSound(va!(c!("sound/player/%s/%s"), dir, s.add(1)), qfalse);
+            (*ci).sounds[i as usize] = trap_S_RegisterSound(cstr(va!(c!("sound/player/%s/%s"), dir, s.add(1))), false);
         }
         if (*ci).sounds[i as usize] == 0 {
-            (*ci).sounds[i as usize] = trap_S_RegisterSound(va!(c!("sound/player/%s/%s"), fallback, s.add(1)), qfalse);
+            (*ci).sounds[i as usize] = trap_S_RegisterSound(cstr(va!(c!("sound/player/%s/%s"), fallback, s.add(1))), false);
         }
         i += 1;
     }
@@ -1112,7 +1112,7 @@ pub unsafe extern "C" fn CG_NewClientInfo(clientNum: c_int) {
             );
             Q_strncpyz(newInfo.skinName.as_mut_ptr(), c!("default"), size_of_val(&newInfo.skinName) as c_int);
         } else {
-            trap_Cvar_VariableStringBuffer(c!("model"), modelStr.as_mut_ptr(), size_of_val(&modelStr) as c_int);
+            trap_Cvar_VariableStringBuffer(c"model", &mut modelStr);
             skin = strchr(modelStr.as_ptr(), b'/' as c_int);
             if skin.is_null() {
                 skin = c!("default") as *mut c_char;
@@ -1162,7 +1162,7 @@ pub unsafe extern "C" fn CG_NewClientInfo(clientNum: c_int) {
             );
             Q_strncpyz(newInfo.headSkinName.as_mut_ptr(), c!("default"), size_of_val(&newInfo.headSkinName) as c_int);
         } else {
-            trap_Cvar_VariableStringBuffer(c!("headmodel"), modelStr.as_mut_ptr(), size_of_val(&modelStr) as c_int);
+            trap_Cvar_VariableStringBuffer(c"headmodel", &mut modelStr);
             skin = strchr(modelStr.as_ptr(), b'/' as c_int);
             if skin.is_null() {
                 skin = c!("default") as *mut c_char;
@@ -1710,7 +1710,7 @@ unsafe fn CG_BreathPuffs(cent: *mut centity_t, head: *mut refEntity_t) {
     if (*cent).currentState.eFlags & EF_DEAD != 0 {
         return;
     }
-    contents = trap_CM_PointContents(v!((*head).origin), 0);
+    contents = trap_CM_PointContents(&(*head).origin, 0);
     if contents & (CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA) != 0 {
         return;
     }
@@ -2008,15 +2008,15 @@ unsafe fn CG_PlayerPowerups(cent: *mut centity_t, torso: *mut refEntity_t) {
 
     // quad gives a dlight
     if powerups & (1 << PW_QUAD) != 0 {
-        trap_R_AddLightToScene(v!((*cent).lerpOrigin), (200 + (rand() & 31)) as f32, 0.2f32, 0.2f32, 1.0);
+        trap_R_AddLightToScene(&(*cent).lerpOrigin, (200 + (rand() & 31)) as f32, 0.2f32, 0.2f32, 1.0);
     }
 
     // flight plays a looped sound
     if powerups & (1 << PW_FLIGHT) != 0 {
         trap_S_AddLoopingSound(
             (*cent).currentState.number,
-            v!((*cent).lerpOrigin),
-            addr_of!(vec3_origin) as *const vec_t,
+            &(*cent).lerpOrigin,
+            &vec3_origin,
             cgs.media.flightSound,
         );
     }
@@ -2029,7 +2029,7 @@ unsafe fn CG_PlayerPowerups(cent: *mut centity_t, torso: *mut refEntity_t) {
         } else {
             CG_TrailItem(cent, cgs.media.redFlagModel);
         }
-        trap_R_AddLightToScene(v!((*cent).lerpOrigin), (200 + (rand() & 31)) as f32, 1.0, 0.2f32, 0.2f32);
+        trap_R_AddLightToScene(&(*cent).lerpOrigin, (200 + (rand() & 31)) as f32, 1.0, 0.2f32, 0.2f32);
     }
 
     // blueflag
@@ -2039,7 +2039,7 @@ unsafe fn CG_PlayerPowerups(cent: *mut centity_t, torso: *mut refEntity_t) {
         } else {
             CG_TrailItem(cent, cgs.media.blueFlagModel);
         }
-        trap_R_AddLightToScene(v!((*cent).lerpOrigin), (200 + (rand() & 31)) as f32, 0.2f32, 0.2f32, 1.0);
+        trap_R_AddLightToScene(&(*cent).lerpOrigin, (200 + (rand() & 31)) as f32, 0.2f32, 0.2f32, 1.0);
     }
 
     // neutralflag
@@ -2049,7 +2049,7 @@ unsafe fn CG_PlayerPowerups(cent: *mut centity_t, torso: *mut refEntity_t) {
         } else {
             CG_TrailItem(cent, cgs.media.neutralFlagModel);
         }
-        trap_R_AddLightToScene(v!((*cent).lerpOrigin), (200 + (rand() & 31)) as f32, 1.0, 1.0, 1.0);
+        trap_R_AddLightToScene(&(*cent).lerpOrigin, (200 + (rand() & 31)) as f32, 1.0, 1.0, 1.0);
     }
 
     // haste leaves smoke trails
@@ -2166,7 +2166,7 @@ unsafe fn CG_PlayerShadow(cent: *mut centity_t, shadowPlane: *mut f32) -> qboole
     VectorCopy(v!((*cent).lerpOrigin), end.as_mut_ptr());
     end[2] -= SHADOW_DISTANCE;
 
-    trap_CM_BoxTrace(&mut trace, v!((*cent).lerpOrigin), end.as_ptr(), mins.as_ptr(), maxs.as_ptr(), 0, MASK_PLAYERSOLID);
+    trap_CM_BoxTrace(&mut trace, &(*cent).lerpOrigin, &end, Some(&mins), Some(&maxs), 0, MASK_PLAYERSOLID);
 
     // no shadow if too high
     if trace.fraction == 1.0 || trace.startsolid != 0 || trace.allsolid != 0 {
@@ -2222,7 +2222,7 @@ unsafe fn CG_PlayerSplash(cent: *mut centity_t) {
 
     // if the feet aren't in liquid, don't make a mark
     // this won't handle moving water brushes, but they wouldn't draw right anyway...
-    contents = trap_CM_PointContents(end.as_ptr(), 0);
+    contents = trap_CM_PointContents(&end, 0);
     if contents & (CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA) == 0 {
         return;
     }
@@ -2231,7 +2231,7 @@ unsafe fn CG_PlayerSplash(cent: *mut centity_t) {
     start[2] += 32.0;
 
     // if the head isn't out of liquid, don't make a mark
-    contents = trap_CM_PointContents(start.as_ptr(), 0);
+    contents = trap_CM_PointContents(&start, 0);
     if contents & (CONTENTS_SOLID | CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA) != 0 {
         return;
     }
@@ -2239,10 +2239,10 @@ unsafe fn CG_PlayerSplash(cent: *mut centity_t) {
     // trace down to find the surface
     trap_CM_BoxTrace(
         &mut trace,
-        start.as_ptr(),
-        end.as_ptr(),
-        null(),
-        null(),
+        &start,
+        &end,
+        None,
+        None,
         0,
         CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA,
     );
@@ -2292,7 +2292,7 @@ unsafe fn CG_PlayerSplash(cent: *mut centity_t) {
     verts[3].modulate[2] = 255;
     verts[3].modulate[3] = 255;
 
-    trap_R_AddPolyToScene(cgs.media.wakeMarkShader, 4, verts.as_ptr());
+    trap_R_AddPolyToScene(cgs.media.wakeMarkShader, &verts);
 }
 
 /// Adds a piece with modifications or duplications for powerups
@@ -2300,7 +2300,7 @@ unsafe fn CG_PlayerSplash(cent: *mut centity_t) {
 pub unsafe extern "C" fn CG_AddRefEntityWithPowerups(ent: *mut refEntity_t, state: *mut entityState_t, team: c_int) {
     if (*state).powerups & (1 << PW_INVIS) != 0 {
         (*ent).customShader = cgs.media.invisShader;
-        trap_R_AddRefEntityToScene(ent);
+        trap_R_AddRefEntityToScene(&*ent);
     } else {
         /*
         if ( state->eFlags & EF_KAMIKAZE ) {
@@ -2308,10 +2308,10 @@ pub unsafe extern "C" fn CG_AddRefEntityWithPowerups(ent: *mut refEntity_t, stat
                 ent->customShader = cgs.media.blueKamikazeShader;
             else
                 ent->customShader = cgs.media.redKamikazeShader;
-            trap_R_AddRefEntityToScene( ent );
+            trap_R_AddRefEntityToScene( &*ent );
         }
         else {*/
-        trap_R_AddRefEntityToScene(ent);
+        trap_R_AddRefEntityToScene(&*ent);
         //}
 
         if (*state).powerups & (1 << PW_QUAD) != 0 {
@@ -2320,17 +2320,17 @@ pub unsafe extern "C" fn CG_AddRefEntityWithPowerups(ent: *mut refEntity_t, stat
             } else {
                 (*ent).customShader = cgs.media.quadShader;
             }
-            trap_R_AddRefEntityToScene(ent);
+            trap_R_AddRefEntityToScene(&*ent);
         }
         if (*state).powerups & (1 << PW_REGEN) != 0 {
             if (cg.time / 100) % 10 == 1 {
                 (*ent).customShader = cgs.media.regenShader;
-                trap_R_AddRefEntityToScene(ent);
+                trap_R_AddRefEntityToScene(&*ent);
             }
         }
         if (*state).powerups & (1 << PW_BATTLESUIT) != 0 {
             (*ent).customShader = cgs.media.battleSuitShader;
-            trap_R_AddRefEntityToScene(ent);
+            trap_R_AddRefEntityToScene(&*ent);
         }
     }
 }
