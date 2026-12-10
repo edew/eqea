@@ -19,11 +19,8 @@
 //!   RllDecodeStereoToStereo 1 per byte (above 32768); both read the chunk
 //!   with no check against `s.cin.file`'s end. The port shortens the chunk
 //!   so neither buffer is overrun.
-//! - CIN_DrawCinematic's downsampling (Rage Pro / maxTextureSize <= 256)
-//!   reads fixed 512x512 or 512x256 strides from `buf`, past linbuf for
-//!   other sizes: the port reads 0 outside linbuf. Its other path, and
-//!   CIN_UploadCinematic, hand the renderer more than linbuf holds for a
-//!   picture larger than 512x512: the port draws nothing.
+//! - CIN_DrawCinematic and CIN_UploadCinematic hand the renderer more than
+//!   linbuf holds for a picture larger than 512x512: the port draws nothing.
 //! - When a video ends, CIN_RunCinematic calls RoQShutdown, which sets
 //!   `s.currentHandle = -1`, then returns `s.cinTable[s.currentHandle].status`,
 //!   i.e. `s.cinTable[-1]`. The port returns the handle's own status
@@ -94,8 +91,6 @@ pub struct cin_cache {
     /// the offset in the decoder's frames of the frame to draw: None until
     /// one is decoded
     pub buf: Option<usize>,
-    pub drawX: c_long,
-    pub drawY: c_long,
 }
 
 const NO_VIDEO: cin_cache = cin_cache {
@@ -129,8 +124,6 @@ const NO_VIDEO: cin_cache = cin_cache {
     roqFPS: 0,
     playonwalls: 0,
     buf: None,
-    drawX: 0,
-    drawY: 0,
 };
 
 /// cl_cin.c's statics: the decoder (s.cin), the video handles and the one
@@ -197,7 +190,7 @@ pub unsafe fn CIN_HandleForVideo(s: &mut Cinematics) -> c_int {
     com_error!(ERR_DROP as c_int, c!("CIN_HandleForVideo: none free"));
 }
 
-/// readQuadInfo: the picture's size, and the size drawn
+/// readQuadInfo: the picture's size
 unsafe fn readQuadInfo(s: &mut Cinematics, fo: usize) {
     if s.currentHandle < 0 {
         return;
@@ -209,17 +202,6 @@ unsafe fn readQuadInfo(s: &mut Cinematics, fo: usize) {
 
     c.CIN_WIDTH = s.roq.xsize as c_int;
     c.CIN_HEIGHT = s.roq.ysize as c_int;
-    c.drawX = c.CIN_WIDTH as c_long;
-    c.drawY = c.CIN_HEIGHT as c_long;
-
-    // rage pro is very slow at 512 wide textures, voodoo can't do it at all
-    if (*glConfig()).hardwareType == GLHW_RAGEPRO || (*glConfig()).maxTextureSize <= 256 {
-        c.drawX = c.drawX.min(256);
-        c.drawY = c.drawY.min(256);
-        if c.CIN_WIDTH != 256 || c.CIN_HEIGHT != 256 {
-            com_printf!(c!("HACK: approxmimating cinematic for Rage Pro or Voodoo\n"));
-        }
-    }
 }
 
 pub unsafe fn RoQReset(s: &mut Cinematics) {
@@ -679,73 +661,15 @@ unsafe fn draw_cinematic(s: &mut Cinematics, handle: c_int) {
     let mut h = (*c).height as f32;
     SCR_AdjustFrom640(&mut x, &mut y, &mut w, &mut h);
 
-    if (*c).dirty != 0 && ((*c).CIN_WIDTH as c_long != (*c).drawX || (*c).CIN_HEIGHT as c_long != (*c).drawY) {
-        let xm: c_int = (*c).CIN_WIDTH / 256;
-        let ym: c_int = (*c).CIN_HEIGHT / 256;
-        let mut ll: c_int = 8;
-        if (*c).CIN_WIDTH == 512 {
-            ll = 9;
-        }
-
-        // buf3 = (int *)buf: a byte of the frames, 0 outside them
-        let at = |o: c_int| s.roq.frames.get(buf.wrapping_add(o as usize)).map_or(0, |&b| b as c_int);
-        let buf2 = Hunk_AllocateTempMemory(256 * 256 * 4) as *mut c_int;
-        if xm == 2 && ym == 2 {
-            let mut bc2 = buf2 as *mut byte;
-            for iy in 0..256 {
-                let iiy: c_int = iy << 12;
-                let mut ix: c_int = 0;
-                while ix < 2048 {
-                    for ic in ix..(ix + 4) {
-                        *bc2 = ((at(iiy + ic) + at(iiy + 4 + ic) + at(iiy + 2048 + ic) + at(iiy + 2048 + 4 + ic)) >> 2)
-                            as byte;
-                        bc2 = bc2.add(1);
-                    }
-                    ix += 8;
-                }
-            }
-        } else if xm == 2 && ym == 1 {
-            let mut bc2 = buf2 as *mut byte;
-            for iy in 0..256 {
-                let iiy: c_int = iy << 11;
-                let mut ix: c_int = 0;
-                while ix < 2048 {
-                    for ic in ix..(ix + 4) {
-                        *bc2 = ((at(iiy + ic) + at(iiy + 4 + ic)) >> 1) as byte;
-                        bc2 = bc2.add(1);
-                    }
-                    ix += 8;
-                }
-            }
-        } else {
-            for iy in 0..256 as c_int {
-                for ix in 0..256 as c_int {
-                    let k = (iy.wrapping_mul(ym) << ll).wrapping_add(ix.wrapping_mul(xm)) as isize * 4;
-                    let mut v = [0u8; 4];
-                    for (n, b) in v.iter_mut().enumerate() {
-                        *b = at(k as c_int + n as c_int) as u8;
-                    }
-                    *buf2.add(((iy << 8) + ix) as usize) = c_int::from_ne_bytes(v);
-                }
-            }
-        }
-        if let Some(f) = client!().re.DrawStretchRaw {
-            f(c_ftoi(x), c_ftoi(y), c_ftoi(w), c_ftoi(h), 256, 256, buf2 as *const byte, handle, QTRUE as qboolean);
-        }
-        (*c).dirty = QFALSE as qboolean;
-        Hunk_FreeTempMemory(buf2 as *mut c_void);
-        return;
-    }
-
-    let len = ((*c).drawX as usize).wrapping_mul((*c).drawY as usize).wrapping_mul(4);
+    let len = ((*c).CIN_WIDTH as usize).wrapping_mul((*c).CIN_HEIGHT as usize).wrapping_mul(4);
     if let (Some(f), Some(pixels)) = (client!().re.DrawStretchRaw, frame_bytes(s, buf, len)) {
         f(
             c_ftoi(x),
             c_ftoi(y),
             c_ftoi(w),
             c_ftoi(h),
-            (*c).drawX as c_int,
-            (*c).drawY as c_int,
+            (*c).CIN_WIDTH,
+            (*c).CIN_HEIGHT,
             pixels.as_ptr(),
             handle,
             (*c).dirty,

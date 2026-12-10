@@ -132,10 +132,6 @@ pub unsafe fn SV_Shutdown(finalmsg: *mut c_char) {
 pub unsafe fn GetRefAPI(apiVersion: c_int, rimp: *mut refimport_t) -> *mut refexport_t {
     renderer().get_ref_api(apiVersion, rimp)
 }
-/// tr_init.c's glConfig, which cl_cin.c reads
-pub unsafe fn glConfig() -> *mut glconfig_t {
-    renderer().glconfig()
-}
 
 /// A C string literal as `*mut c_char`, for the C's `char *` parameters.
 #[macro_export]

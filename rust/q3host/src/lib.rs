@@ -27,7 +27,7 @@ use std::ffi::{c_char, c_int, c_uint, c_void};
 use std::ptr::null_mut;
 use std::sync::atomic::{AtomicPtr, Ordering};
 
-use q3types::{fileHandle_t, glconfig_t, msg_t, netadr_t, pc_token_t, refexport_t, refimport_t, sysEvent_t};
+use q3types::{fileHandle_t, msg_t, netadr_t, pc_token_t, refexport_t, refimport_t, sysEvent_t};
 
 /// The most arguments a system call takes, the call number included
 /// (vm_local.h's MAX_VMSYSCALL_ARGS)
@@ -211,13 +211,11 @@ pub trait Devices: Sync {
     unsafe fn snddma_submit(&self);
 }
 
-/// The renderer as the client loads it: its GetRefAPI, and its glConfig,
-/// which cl_cin.c reads. q3renderer in quake3; q3ded has none.
+/// The renderer as the client loads it: its GetRefAPI. q3renderer in
+/// quake3; q3ded has none.
 pub trait Renderer: Sync {
     /// GetRefAPI
     unsafe fn get_ref_api(&self, api_version: c_int, rimp: *mut refimport_t) -> *mut refexport_t;
-    /// tr_init.c's glConfig
-    unsafe fn glconfig(&self) -> *mut glconfig_t;
 }
 
 /// One executable's implementations.
