@@ -14,27 +14,21 @@
 
 use super::*;
 
-static mut g_numBots: c_int = 0;
-static mut g_botInfos: [*mut c_char; MAX_BOTS as usize] = [null_mut(); MAX_BOTS as usize];
 
-pub static mut g_numArenas: c_int = 0;
-static mut g_arenaInfos: [*mut c_char; MAX_ARENAS as usize] = [null_mut(); MAX_ARENAS as usize];
 
 const BOT_BEGIN_DELAY_BASE: c_int = 2000;
 const BOT_BEGIN_DELAY_INCREMENT: c_int = 1500;
 
-const BOT_SPAWN_QUEUE_DEPTH: usize = 16;
+pub const BOT_SPAWN_QUEUE_DEPTH: usize = 16;
 
 #[repr(C)]
 #[derive(Copy, Clone)]
-struct botSpawnQueue_t {
-    clientNum: c_int,
-    spawnTime: c_int,
+pub struct botSpawnQueue_t {
+    pub clientNum: c_int,
+    pub spawnTime: c_int,
 }
 
 //static int			botBeginDelay = 0;  // bk001206 - unused, init
-static mut botSpawnQueue: [botSpawnQueue_t; BOT_SPAWN_QUEUE_DEPTH] =
-    [botSpawnQueue_t { clientNum: 0, spawnTime: 0 }; BOT_SPAWN_QUEUE_DEPTH];
 
 pub static mut bot_minplayers: vmCvar_t = unsafe { core::mem::zeroed() };
 
@@ -50,7 +44,7 @@ pub unsafe extern "C" fn trap_Cvar_VariableValue(var_name: *const c_char) -> f32
 G_ParseInfos
 ===============
 */
-pub unsafe extern "C" fn G_ParseInfos(mut buf: *mut c_char, max: c_int, infos: *mut *mut c_char) -> c_int {
+pub unsafe fn G_ParseInfos(mut buf: *mut c_char, max: c_int, infos: *mut *mut c_char, g: &mut Game) -> c_int {
     let mut token: *mut c_char;
     let mut count: c_int;
     let mut key = [0 as c_char; MAX_TOKEN_CHARS as usize];
@@ -94,7 +88,7 @@ pub unsafe extern "C" fn G_ParseInfos(mut buf: *mut c_char, max: c_int, infos: *
         //NOTE: extra space for arena number
         let slot = infos.offset(count as isize);
         *slot = G_Alloc(
-            (strlen(info.as_ptr()) + strlen(c!("\\num\\")) + strlen(va!(c!("%d"), MAX_ARENAS)) + 1) as c_int,
+            (strlen(info.as_ptr()) + strlen(c!("\\num\\")) + strlen(va!(c!("%d"), MAX_ARENAS)) + 1) as c_int, g
         ) as *mut c_char;
         if !(*slot).is_null() {
             strcpy(*slot, info.as_ptr());
@@ -109,7 +103,7 @@ pub unsafe extern "C" fn G_ParseInfos(mut buf: *mut c_char, max: c_int, infos: *
 G_LoadArenasFromFile
 ===============
 */
-unsafe fn G_LoadArenasFromFile(filename: *mut c_char) {
+unsafe fn G_LoadArenasFromFile(filename: *mut c_char, g: &mut Game) {
     let len: c_int;
     let mut f: fileHandle_t = 0;
     let mut buf = [0 as c_char; MAX_ARENAS_TEXT as usize];
@@ -129,10 +123,10 @@ unsafe fn G_LoadArenasFromFile(filename: *mut c_char) {
     buf[len as usize] = 0;
     trap_FS_FCloseFile(f);
 
-    g_numArenas += G_ParseInfos(
+    g.g_numArenas += G_ParseInfos(
         buf.as_mut_ptr(),
-        MAX_ARENAS - g_numArenas,
-        (addr_of_mut!(g_arenaInfos) as *mut *mut c_char).offset(g_numArenas as isize),
+        MAX_ARENAS - g.g_numArenas,
+        (addr_of_mut!(g.g_arenaInfos) as *mut *mut c_char).offset(g.g_numArenas as isize), g
     );
 }
 
@@ -141,7 +135,7 @@ unsafe fn G_LoadArenasFromFile(filename: *mut c_char) {
 G_LoadArenas
 ===============
 */
-unsafe fn G_LoadArenas() {
+unsafe fn G_LoadArenas(g: &mut Game) {
     let numdirs: c_int;
     let mut arenasFile: vmCvar_t = core::mem::zeroed();
     let mut filename = [0 as c_char; 128];
@@ -151,13 +145,13 @@ unsafe fn G_LoadArenas() {
     let mut n: c_int;
     let mut dirlen: c_int;
 
-    g_numArenas = 0;
+    g.g_numArenas = 0;
 
     trap_Cvar_Register(Some(&mut arenasFile), c"g_arenasFile", c"", CVAR_INIT | CVAR_ROM);
     if arenasFile.string[0] != 0 {
-        G_LoadArenasFromFile(arenasFile.string.as_mut_ptr());
+        G_LoadArenasFromFile(arenasFile.string.as_mut_ptr(), g);
     } else {
-        G_LoadArenasFromFile(c!("scripts/arenas.txt") as *mut c_char);
+        G_LoadArenasFromFile(c!("scripts/arenas.txt") as *mut c_char, g);
     }
 
     // get all arenas from .arena files
@@ -169,15 +163,15 @@ unsafe fn G_LoadArenas() {
         strcpy(filename.as_mut_ptr(), c!("scripts/"));
         // strcat in the C (see the module doc)
         Q_strcat(filename.as_mut_ptr(), filename.len() as c_int, dirptr);
-        G_LoadArenasFromFile(filename.as_mut_ptr());
+        G_LoadArenasFromFile(filename.as_mut_ptr(), g);
         i += 1;
         dirptr = dirptr.offset(dirlen as isize + 1);
     }
-    trap_Printf(cs(va!(c!("%i arenas parsed\n"), g_numArenas)));
+    trap_Printf(cs(va!(c!("%i arenas parsed\n"), g.g_numArenas)));
 
     n = 0;
-    while n < g_numArenas {
-        Info_SetValueForKey(g_arenaInfos[n as usize], c!("num"), va!(c!("%i"), n));
+    while n < g.g_numArenas {
+        Info_SetValueForKey(g.g_arenaInfos[n as usize], c!("num"), va!(c!("%i"), n));
         n += 1;
     }
 }
@@ -187,13 +181,13 @@ unsafe fn G_LoadArenas() {
 G_GetArenaInfoByNumber
 ===============
 */
-pub unsafe extern "C" fn G_GetArenaInfoByMap(map: *const c_char) -> *const c_char {
+pub unsafe fn G_GetArenaInfoByMap(map: *const c_char, g: &mut Game) -> *const c_char {
     let mut n: c_int;
 
     n = 0;
-    while n < g_numArenas {
-        if Q_stricmp(Info_ValueForKey(g_arenaInfos[n as usize], c!("map")), map) == 0 {
-            return g_arenaInfos[n as usize];
+    while n < g.g_numArenas {
+        if Q_stricmp(Info_ValueForKey(g.g_arenaInfos[n as usize], c!("map")), map) == 0 {
+            return g.g_arenaInfos[n as usize];
         }
         n += 1;
     }
@@ -243,8 +237,8 @@ pub unsafe fn G_AddRandomBot(team: c_int, g: &mut Game) {
 
     num = 0;
     n = 0;
-    while n < g_numBots {
-        value = Info_ValueForKey(g_botInfos[n as usize], c!("name"));
+    while n < g.g_numBots {
+        value = Info_ValueForKey(g.g_botInfos[n as usize], c!("name"));
         //
         i = 0;
         while i < g_maxclients.integer {
@@ -273,8 +267,8 @@ pub unsafe fn G_AddRandomBot(team: c_int, g: &mut Game) {
     }
     num = c_ftoi(random() * num as f32);
     n = 0;
-    while n < g_numBots {
-        value = Info_ValueForKey(g_botInfos[n as usize], c!("name"));
+    while n < g.g_numBots {
+        value = Info_ValueForKey(g.g_botInfos[n as usize], c!("name"));
         //
         i = 0;
         while i < g_maxclients.integer {
@@ -409,7 +403,7 @@ pub unsafe fn G_CountBotPlayers(team: c_int, g: &mut Game) -> c_int {
     }
     n = 0;
     while n < BOT_SPAWN_QUEUE_DEPTH {
-        let q = botSpawnQueue[n];
+        let q = g.botSpawnQueue[n];
         n += 1;
         if q.spawnTime == 0 {
             continue;
@@ -427,7 +421,6 @@ pub unsafe fn G_CountBotPlayers(team: c_int, g: &mut Game) -> c_int {
 G_CheckMinimumPlayers
 ===============
 */
-static mut checkminimumplayers_time: c_int = 0;
 
 pub unsafe fn G_CheckMinimumPlayers(g: &mut Game) {
     let mut minplayers: c_int;
@@ -438,10 +431,10 @@ pub unsafe fn G_CheckMinimumPlayers(g: &mut Game) {
         return;
     }
     //only check once each 10 seconds
-    if checkminimumplayers_time > g.level.time.wrapping_sub(10000) {
+    if g.checkminimumplayers_time > g.level.time.wrapping_sub(10000) {
         return;
     }
-    checkminimumplayers_time = g.level.time;
+    g.checkminimumplayers_time = g.level.time;
     trap_Cvar_Update(&mut bot_minplayers);
     minplayers = bot_minplayers.integer;
     if minplayers <= 0 {
@@ -514,19 +507,19 @@ pub unsafe fn G_CheckBotSpawn(g: &mut Game) {
 
     n = 0;
     while n < BOT_SPAWN_QUEUE_DEPTH {
-        if botSpawnQueue[n].spawnTime == 0 {
+        if g.botSpawnQueue[n].spawnTime == 0 {
             n += 1;
             continue;
         }
-        if botSpawnQueue[n].spawnTime > g.level.time {
+        if g.botSpawnQueue[n].spawnTime > g.level.time {
             n += 1;
             continue;
         }
-        ClientBegin(botSpawnQueue[n].clientNum, g);
-        botSpawnQueue[n].spawnTime = 0;
+        ClientBegin(g.botSpawnQueue[n].clientNum, g);
+        g.botSpawnQueue[n].spawnTime = 0;
 
         if g_gametype.integer == GT_SINGLE_PLAYER {
-            trap_GetUserinfo(botSpawnQueue[n].clientNum, &mut userinfo);
+            trap_GetUserinfo(g.botSpawnQueue[n].clientNum, &mut userinfo);
             PlayerIntroSound(Info_ValueForKey(userinfo.as_ptr(), c!("model")));
         }
         n += 1;
@@ -543,9 +536,9 @@ unsafe fn AddBotToSpawnQueue(clientNum: c_int, delay: c_int, g: &mut Game) {
 
     n = 0;
     while n < BOT_SPAWN_QUEUE_DEPTH {
-        if botSpawnQueue[n].spawnTime == 0 {
-            botSpawnQueue[n].spawnTime = g.level.time.wrapping_add(delay);
-            botSpawnQueue[n].clientNum = clientNum;
+        if g.botSpawnQueue[n].spawnTime == 0 {
+            g.botSpawnQueue[n].spawnTime = g.level.time.wrapping_add(delay);
+            g.botSpawnQueue[n].clientNum = clientNum;
             return;
         }
         n += 1;
@@ -563,13 +556,13 @@ Called on client disconnect to make sure the delayed spawn
 doesn't happen on a freed index
 ===============
 */
-pub unsafe extern "C" fn G_RemoveQueuedBotBegin(clientNum: c_int) {
+pub unsafe fn G_RemoveQueuedBotBegin(clientNum: c_int, g: &mut Game) {
     let mut n: usize;
 
     n = 0;
     while n < BOT_SPAWN_QUEUE_DEPTH {
-        if botSpawnQueue[n].clientNum == clientNum {
-            botSpawnQueue[n].spawnTime = 0;
+        if g.botSpawnQueue[n].clientNum == clientNum {
+            g.botSpawnQueue[n].spawnTime = 0;
             return;
         }
         n += 1;
@@ -626,7 +619,7 @@ unsafe fn G_AddBot(name: *const c_char, skill: f32, mut team: *const c_char, del
     let ui = userinfo.as_mut_ptr();
 
     // get the botinfo from bots.txt
-    botinfo = G_GetBotInfoByName(name);
+    botinfo = G_GetBotInfoByName(name, g);
     if botinfo.is_null() {
         g_printf!(c!("^1Error: Bot '%s' not defined\n"), name);
         return;
@@ -806,7 +799,7 @@ pub unsafe fn Svcmd_AddBot_f(g: &mut Game) {
 Svcmd_BotList_f
 ===============
 */
-pub unsafe extern "C" fn Svcmd_BotList_f() {
+pub unsafe fn Svcmd_BotList_f(g: &mut Game) {
     let mut i: c_int;
     let mut name = [0 as c_char; MAX_TOKEN_CHARS as usize];
     let mut funname = [0 as c_char; MAX_TOKEN_CHARS as usize];
@@ -815,8 +808,8 @@ pub unsafe extern "C" fn Svcmd_BotList_f() {
 
     trap_Printf(c"^1name             model            aifile              funname\n");
     i = 0;
-    while i < g_numBots {
-        let bi = g_botInfos[i as usize];
+    while i < g.g_numBots {
+        let bi = g.g_botInfos[i as usize];
         strcpy(name.as_mut_ptr(), Info_ValueForKey(bi, c!("name")));
         if name[0] == 0 {
             strcpy(name.as_mut_ptr(), c!("UnnamedPlayer"));
@@ -849,16 +842,16 @@ pub unsafe extern "C" fn Svcmd_BotList_f() {
 G_SpawnBots
 ===============
 */
-unsafe fn G_SpawnBots(botList: *const c_char, baseDelay: c_int) {
+unsafe fn G_SpawnBots(botList: *const c_char, baseDelay: c_int, g: &mut Game) {
     let mut bot: *mut c_char;
     let mut p: *mut c_char;
     let mut skill: f32;
     let mut delay: c_int;
     let mut bots = [0 as c_char; MAX_INFO_VALUE as usize];
 
-    podium1 = null_mut();
-    podium2 = null_mut();
-    podium3 = null_mut();
+    g.podium1 = null_mut();
+    g.podium2 = null_mut();
+    g.podium3 = null_mut();
 
     skill = trap_Cvar_VariableValue(c!("g_spSkill"));
     if skill < 1.0 {
@@ -906,7 +899,7 @@ unsafe fn G_SpawnBots(botList: *const c_char, baseDelay: c_int) {
 G_LoadBotsFromFile
 ===============
 */
-unsafe fn G_LoadBotsFromFile(filename: *mut c_char) {
+unsafe fn G_LoadBotsFromFile(filename: *mut c_char, g: &mut Game) {
     let len: c_int;
     let mut f: fileHandle_t = 0;
     let mut buf = [0 as c_char; MAX_BOTS_TEXT as usize];
@@ -926,10 +919,10 @@ unsafe fn G_LoadBotsFromFile(filename: *mut c_char) {
     buf[len as usize] = 0;
     trap_FS_FCloseFile(f);
 
-    g_numBots += G_ParseInfos(
+    g.g_numBots += G_ParseInfos(
         buf.as_mut_ptr(),
-        MAX_BOTS - g_numBots,
-        (addr_of_mut!(g_botInfos) as *mut *mut c_char).offset(g_numBots as isize),
+        MAX_BOTS - g.g_numBots,
+        (addr_of_mut!(g.g_botInfos) as *mut *mut c_char).offset(g.g_numBots as isize), g
     );
 }
 
@@ -938,7 +931,7 @@ unsafe fn G_LoadBotsFromFile(filename: *mut c_char) {
 G_LoadBots
 ===============
 */
-unsafe fn G_LoadBots() {
+unsafe fn G_LoadBots(g: &mut Game) {
     let mut botsFile: vmCvar_t = core::mem::zeroed();
     let numdirs: c_int;
     let mut filename = [0 as c_char; 128];
@@ -951,13 +944,13 @@ unsafe fn G_LoadBots() {
         return;
     }
 
-    g_numBots = 0;
+    g.g_numBots = 0;
 
     trap_Cvar_Register(Some(&mut botsFile), c"g_botsFile", c"", CVAR_INIT | CVAR_ROM);
     if botsFile.string[0] != 0 {
-        G_LoadBotsFromFile(botsFile.string.as_mut_ptr());
+        G_LoadBotsFromFile(botsFile.string.as_mut_ptr(), g);
     } else {
-        G_LoadBotsFromFile(c!("scripts/bots.txt") as *mut c_char);
+        G_LoadBotsFromFile(c!("scripts/bots.txt") as *mut c_char, g);
     }
 
     // get all bots from .bot files
@@ -969,11 +962,11 @@ unsafe fn G_LoadBots() {
         strcpy(filename.as_mut_ptr(), c!("scripts/"));
         // strcat in the C (see the module doc)
         Q_strcat(filename.as_mut_ptr(), filename.len() as c_int, dirptr);
-        G_LoadBotsFromFile(filename.as_mut_ptr());
+        G_LoadBotsFromFile(filename.as_mut_ptr(), g);
         i += 1;
         dirptr = dirptr.offset(dirlen as isize + 1);
     }
-    trap_Printf(cs(va!(c!("%i bots parsed\n"), g_numBots)));
+    trap_Printf(cs(va!(c!("%i bots parsed\n"), g.g_numBots)));
 }
 
 /*
@@ -981,15 +974,15 @@ unsafe fn G_LoadBots() {
 G_GetBotInfoByName
 ===============
 */
-pub unsafe extern "C" fn G_GetBotInfoByName(name: *const c_char) -> *mut c_char {
+pub unsafe fn G_GetBotInfoByName(name: *const c_char, g: &mut Game) -> *mut c_char {
     let mut n: c_int;
     let mut value: *mut c_char;
 
     n = 0;
-    while n < g_numBots {
-        value = Info_ValueForKey(g_botInfos[n as usize], c!("name"));
+    while n < g.g_numBots {
+        value = Info_ValueForKey(g.g_botInfos[n as usize], c!("name"));
         if Q_stricmp(value, name) == 0 {
-            return g_botInfos[n as usize];
+            return g.g_botInfos[n as usize];
         }
         n += 1;
     }
@@ -1002,7 +995,7 @@ pub unsafe extern "C" fn G_GetBotInfoByName(name: *const c_char) -> *mut c_char 
 G_InitBots
 ===============
 */
-pub unsafe extern "C" fn G_InitBots(restart: qboolean) {
+pub unsafe fn G_InitBots(restart: qboolean, g: &mut Game) {
     let fragLimit: c_int;
     let timeLimit: c_int;
     let arenainfo: *const c_char;
@@ -1011,15 +1004,15 @@ pub unsafe extern "C" fn G_InitBots(restart: qboolean) {
     let mut map = [0 as c_char; MAX_QPATH as usize];
     let mut serverinfo = [0 as c_char; MAX_INFO_STRING as usize];
 
-    G_LoadBots();
-    G_LoadArenas();
+    G_LoadBots(g);
+    G_LoadArenas(g);
 
     trap_Cvar_Register(Some(&mut bot_minplayers), c"bot_minplayers", c"0", CVAR_SERVERINFO);
 
     if g_gametype.integer == GT_SINGLE_PLAYER {
         trap_GetServerinfo(&mut serverinfo);
         Q_strncpyz(map.as_mut_ptr(), Info_ValueForKey(serverinfo.as_ptr(), c!("mapname")), map.len() as c_int);
-        arenainfo = G_GetArenaInfoByMap(map.as_ptr());
+        arenainfo = G_GetArenaInfoByMap(map.as_ptr(), g);
         if arenainfo.is_null() {
             return;
         }
@@ -1052,7 +1045,7 @@ pub unsafe extern "C" fn G_InitBots(restart: qboolean) {
         }
 
         if restart == 0 {
-            G_SpawnBots(Info_ValueForKey(arenainfo, c!("bots")), basedelay);
+            G_SpawnBots(Info_ValueForKey(arenainfo, c!("bots")), basedelay, g);
         }
     }
 }

@@ -147,15 +147,14 @@ pub unsafe extern "C" fn CheatsOk(ent: *mut gentity_t) -> qboolean {
 ConcatArgs
 ==================
 */
-static mut line: [c_char; MAX_STRING_CHARS as usize] = [0; MAX_STRING_CHARS as usize];
 
-pub unsafe extern "C" fn ConcatArgs(start: c_int) -> *mut c_char {
+pub unsafe fn ConcatArgs(start: c_int, g: &mut Game) -> *mut c_char {
     let mut i: c_int;
     let c: c_int;
     let mut tlen: c_int;
     let mut len: c_int;
     let mut arg: [c_char; MAX_STRING_CHARS as usize] = [0; MAX_STRING_CHARS as usize];
-    let line_p = addr_of_mut!(line) as *mut c_char;
+    let line_p = addr_of_mut!(g.line) as *mut c_char;
 
     len = 0;
     c = trap_Argc();
@@ -277,7 +276,7 @@ pub unsafe fn Cmd_Give_f(ent: *mut gentity_t, g: &mut Game) {
         return;
     }
 
-    name = ConcatArgs(1);
+    name = ConcatArgs(1, g);
 
     if Q_stricmp(name, c!("all")) == 0 {
         give_all = qtrue;
@@ -981,9 +980,9 @@ unsafe fn Cmd_Say_f(ent: *mut gentity_t, mode: c_int, arg0: qboolean, g: &mut Ga
     }
 
     if arg0 != 0 {
-        p = ConcatArgs(0);
+        p = ConcatArgs(0, g);
     } else {
-        p = ConcatArgs(1);
+        p = ConcatArgs(1, g);
     }
 
     G_Say(ent, null_mut(), mode, p, g);
@@ -1015,7 +1014,7 @@ unsafe fn Cmd_Tell_f(ent: *mut gentity_t, g: &mut Game) {
         return;
     }
 
-    p = ConcatArgs(2);
+    p = ConcatArgs(2, g);
 
     g_logprintf!(g, 
         c!("tell: %s to %s: %s\n"),
@@ -1112,9 +1111,9 @@ unsafe fn Cmd_Voice_f(ent: *mut gentity_t, mode: c_int, arg0: qboolean, voiceonl
     }
 
     if arg0 != 0 {
-        p = ConcatArgs(0);
+        p = ConcatArgs(0, g);
     } else {
-        p = ConcatArgs(1);
+        p = ConcatArgs(1, g);
     }
 
     G_Voice(ent, null_mut(), mode, p, voiceonly, g);
@@ -1146,7 +1145,7 @@ unsafe fn Cmd_VoiceTell_f(ent: *mut gentity_t, voiceonly: qboolean, g: &mut Game
         return;
     }
 
-    id = ConcatArgs(2);
+    id = ConcatArgs(2, g);
 
     g_logprintf!(g, 
         c!("vtell: %s to %s: %s\n"),
@@ -1275,8 +1274,8 @@ pub unsafe fn Cmd_GameCommand_f(ent: *mut gentity_t, g: &mut Game) {
 Cmd_Where_f
 ==================
 */
-pub unsafe extern "C" fn Cmd_Where_f(ent: *mut gentity_t) {
-    trap_SendServerCommand(ent_num(ent), cs(va!(c!("print \"%s\n\""), vtos((*ent).s.origin.as_ptr()))));
+pub unsafe fn Cmd_Where_f(ent: *mut gentity_t, g: &mut Game) {
+    trap_SendServerCommand(ent_num(ent), cs(va!(c!("print \"%s\n\""), vtos((*ent).s.origin.as_ptr(), g))));
 }
 
 const gameNames: [*const c_char; 8] = [
@@ -1806,7 +1805,7 @@ pub unsafe fn ClientCommand(clientNum: c_int, g: &mut Game) {
     } else if Q_stricmp(cmd, c!("team")) == 0 {
         Cmd_Team_f(ent, g);
     } else if Q_stricmp(cmd, c!("where")) == 0 {
-        Cmd_Where_f(ent);
+        Cmd_Where_f(ent, g);
     } else if Q_stricmp(cmd, c!("callvote")) == 0 {
         Cmd_CallVote_f(ent, g);
     } else if Q_stricmp(cmd, c!("vote")) == 0 {

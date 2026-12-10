@@ -46,10 +46,7 @@ pub struct teamgame_s {
 }
 pub type teamgame_t = teamgame_s;
 
-pub static mut teamgame: teamgame_t = unsafe { core::mem::zeroed() };
 
-#[cfg_attr(not(missionpack), allow(dead_code))] // used by MISSIONPACK code only
-pub static mut neutralObelisk: *mut gentity_t = null_mut();
 
 /// FOFS(x): the offset of a gentity_t field
 macro_rules! FOFS {
@@ -67,20 +64,20 @@ extern "C" {
 // The C's message formats `"%s" S_COLOR_WHITE " ..."` are written below
 // with S_COLOR_WHITE spelled out: "%s^7 ...".
 
-pub unsafe extern "C" fn Team_InitGame() {
-    memset(addr_of_mut!(teamgame) as *mut c_void, 0, size_of::<teamgame_t>());
+pub unsafe fn Team_InitGame(g: &mut Game) {
+    memset(addr_of_mut!(g.teamgame) as *mut c_void, 0, size_of::<teamgame_t>());
 
     match g_gametype.integer {
         GT_CTF => {
-            teamgame.blueStatus = -1i32 as flagStatus_t; // Invalid to force update
-            teamgame.redStatus = teamgame.blueStatus;
-            Team_SetFlagStatus(TEAM_RED as c_int, FLAG_ATBASE);
-            Team_SetFlagStatus(TEAM_BLUE as c_int, FLAG_ATBASE);
+            g.teamgame.blueStatus = -1i32 as flagStatus_t; // Invalid to force update
+            g.teamgame.redStatus = g.teamgame.blueStatus;
+            Team_SetFlagStatus(TEAM_RED as c_int, FLAG_ATBASE, g);
+            Team_SetFlagStatus(TEAM_BLUE as c_int, FLAG_ATBASE, g);
         }
         #[cfg(missionpack)]
         GT_1FCTF => {
-            teamgame.flagStatus = -1i32 as flagStatus_t; // Invalid to force update
-            Team_SetFlagStatus(TEAM_FREE as c_int, FLAG_ATBASE);
+            g.teamgame.flagStatus = -1i32 as flagStatus_t; // Invalid to force update
+            Team_SetFlagStatus(TEAM_FREE as c_int, FLAG_ATBASE, g);
         }
         _ => {}
     }
@@ -202,30 +199,30 @@ fn flag_status_char(table: &[c_char; 5], status: flagStatus_t) -> c_char {
     }
 }
 
-pub unsafe extern "C" fn Team_SetFlagStatus(team: c_int, status: flagStatus_t) {
+pub unsafe fn Team_SetFlagStatus(team: c_int, status: flagStatus_t, g: &mut Game) {
     let mut modified: qboolean = qfalse;
 
     match team {
         TEAM_RED => {
             // CTF
-            if teamgame.redStatus != status {
-                teamgame.redStatus = status;
+            if g.teamgame.redStatus != status {
+                g.teamgame.redStatus = status;
                 modified = qtrue;
             }
         }
 
         TEAM_BLUE => {
             // CTF
-            if teamgame.blueStatus != status {
-                teamgame.blueStatus = status;
+            if g.teamgame.blueStatus != status {
+                g.teamgame.blueStatus = status;
                 modified = qtrue;
             }
         }
 
         TEAM_FREE => {
             // One Flag CTF
-            if teamgame.flagStatus != status {
-                teamgame.flagStatus = status;
+            if g.teamgame.flagStatus != status {
+                g.teamgame.flagStatus = status;
                 modified = qtrue;
             }
         }
@@ -236,12 +233,12 @@ pub unsafe extern "C" fn Team_SetFlagStatus(team: c_int, status: flagStatus_t) {
         let mut st = [0 as c_char; 4];
 
         if g_gametype.integer == GT_CTF as c_int {
-            st[0] = flag_status_char(&ctfFlagStatusRemap, teamgame.redStatus);
-            st[1] = flag_status_char(&ctfFlagStatusRemap, teamgame.blueStatus);
+            st[0] = flag_status_char(&ctfFlagStatusRemap, g.teamgame.redStatus);
+            st[1] = flag_status_char(&ctfFlagStatusRemap, g.teamgame.blueStatus);
             st[2] = 0;
         } else {
             // GT_1FCTF
-            st[0] = flag_status_char(&oneFlagStatusRemap, teamgame.flagStatus);
+            st[0] = flag_status_char(&oneFlagStatusRemap, g.teamgame.flagStatus);
             st[1] = 0;
         }
 
@@ -249,13 +246,13 @@ pub unsafe extern "C" fn Team_SetFlagStatus(team: c_int, status: flagStatus_t) {
     }
 }
 
-pub unsafe extern "C" fn Team_CheckDroppedItem(dropped: *mut gentity_t) {
+pub unsafe fn Team_CheckDroppedItem(dropped: *mut gentity_t, g: &mut Game) {
     if (*(*dropped).item).giTag == PW_REDFLAG as c_int {
-        Team_SetFlagStatus(TEAM_RED as c_int, FLAG_DROPPED);
+        Team_SetFlagStatus(TEAM_RED as c_int, FLAG_DROPPED, g);
     } else if (*(*dropped).item).giTag == PW_BLUEFLAG as c_int {
-        Team_SetFlagStatus(TEAM_BLUE as c_int, FLAG_DROPPED);
+        Team_SetFlagStatus(TEAM_BLUE as c_int, FLAG_DROPPED, g);
     } else if (*(*dropped).item).giTag == PW_NEUTRALFLAG as c_int {
-        Team_SetFlagStatus(TEAM_FREE as c_int, FLAG_DROPPED);
+        Team_SetFlagStatus(TEAM_FREE as c_int, FLAG_DROPPED, g);
     }
 }
 
@@ -594,7 +591,7 @@ pub unsafe fn Team_ResetFlag(team: c_int, g: &mut Game) -> *mut gentity_t {
         }
     }
 
-    Team_SetFlagStatus(team, FLAG_ATBASE);
+    Team_SetFlagStatus(team, FLAG_ATBASE, g);
 
     rent
 }
@@ -636,22 +633,22 @@ pub unsafe fn Team_TakeFlagSound(ent: *mut gentity_t, team: c_int, g: &mut Game)
     // or not picked up the last 10 seconds
     match team {
         TEAM_RED => {
-            if teamgame.blueStatus != FLAG_ATBASE {
-                if teamgame.blueTakenTime > g.level.time.wrapping_sub(10000) {
+            if g.teamgame.blueStatus != FLAG_ATBASE {
+                if g.teamgame.blueTakenTime > g.level.time.wrapping_sub(10000) {
                     return;
                 }
             }
-            teamgame.blueTakenTime = g.level.time;
+            g.teamgame.blueTakenTime = g.level.time;
         }
 
         TEAM_BLUE => {
             // CTF
-            if teamgame.redStatus != FLAG_ATBASE {
-                if teamgame.redTakenTime > g.level.time.wrapping_sub(10000) {
+            if g.teamgame.redStatus != FLAG_ATBASE {
+                if g.teamgame.redTakenTime > g.level.time.wrapping_sub(10000) {
                     return;
                 }
             }
-            teamgame.redTakenTime = g.level.time;
+            g.teamgame.redTakenTime = g.level.time;
         }
         _ => {}
     }
@@ -777,8 +774,8 @@ pub unsafe fn Team_TouchOurFlag(ent: *mut gentity_t, other: *mut gentity_t, team
 
     (*cl).ps.powerups[enemy_flag as usize] = 0;
 
-    teamgame.last_flag_capture = g.level.time as f32;
-    teamgame.last_capture_team = team;
+    g.teamgame.last_flag_capture = g.level.time as f32;
+    g.teamgame.last_capture_team = team;
 
     let ocl = (*other).client;
     // Increase the team's score
@@ -857,9 +854,9 @@ pub unsafe fn Team_TouchEnemyFlag(ent: *mut gentity_t, other: *mut gentity_t, te
         (*cl).ps.powerups[PW_NEUTRALFLAG as usize] = c_int::MAX; // flags never expire
 
         if team == TEAM_RED as c_int {
-            Team_SetFlagStatus(TEAM_FREE as c_int, FLAG_TAKEN_RED);
+            Team_SetFlagStatus(TEAM_FREE as c_int, FLAG_TAKEN_RED, g);
         } else {
-            Team_SetFlagStatus(TEAM_FREE as c_int, FLAG_TAKEN_BLUE);
+            Team_SetFlagStatus(TEAM_FREE as c_int, FLAG_TAKEN_BLUE, g);
         }
     } else {
         print_msg!(
@@ -875,7 +872,7 @@ pub unsafe fn Team_TouchEnemyFlag(ent: *mut gentity_t, other: *mut gentity_t, te
             (*cl).ps.powerups[PW_BLUEFLAG as usize] = c_int::MAX; // flags never expire
         }
 
-        Team_SetFlagStatus(team, FLAG_TAKEN);
+        Team_SetFlagStatus(team, FLAG_TAKEN, g);
     }
 
     AddScore(other, (*ent).r.currentOrigin.as_mut_ptr(), CTF_FLAG_BONUS, g);
@@ -1338,8 +1335,8 @@ unsafe fn ObeliskDie(
     let p = &mut (*acl).ps.persistant[PERS_CAPTURES as usize];
     *p = (*p).wrapping_add(1);
 
-    teamgame.redObeliskAttackedTime = 0;
-    teamgame.blueObeliskAttackedTime = 0;
+    g.teamgame.redObeliskAttackedTime = 0;
+    g.teamgame.blueObeliskAttackedTime = 0;
 }
 
 #[cfg(missionpack)]
@@ -1442,7 +1439,7 @@ pub unsafe fn SpawnObelisk(origin: *mut vec_t, team: c_int, spawnflags: c_int, g
         tr = trap_Trace(&(*ent).s.origin, Some(&(*ent).r.mins), Some(&(*ent).r.maxs), &dest, (*ent).s.number, MASK_SOLID);
         if tr.startsolid != 0 {
             (*ent).s.origin[2] -= 1.0;
-            g_printf!(c!("SpawnObelisk: %s startsolid at %s\n"), (*ent).classname, vtos((*ent).s.origin.as_ptr()));
+            g_printf!(c!("SpawnObelisk: %s startsolid at %s\n"), (*ent).classname, vtos((*ent).s.origin.as_ptr(), g));
 
             (*ent).s.groundEntityNum = ENTITYNUM_NONE;
             G_SetOrigin(ent, (*ent).s.origin.as_mut_ptr());
@@ -1522,8 +1519,8 @@ pub unsafe fn SP_team_neutralobelisk(ent: *mut gentity_t, g: &mut Game) {
     }
     (*ent).s.eType = ET_TEAM as c_int;
     if g_gametype.integer == GT_HARVESTER as c_int {
-        neutralObelisk = SpawnObelisk((*ent).s.origin.as_mut_ptr(), TEAM_FREE as c_int, (*ent).spawnflags, g);
-        (*neutralObelisk).spawnflags = TEAM_FREE as c_int;
+        g.neutralObelisk = SpawnObelisk((*ent).s.origin.as_mut_ptr(), TEAM_FREE as c_int, (*ent).spawnflags, g);
+        (*g.neutralObelisk).spawnflags = TEAM_FREE as c_int;
     }
     (*ent).s.modelindex = TEAM_FREE as c_int;
     trap_LinkEntity(&mut *ent);
@@ -1555,18 +1552,18 @@ pub unsafe fn CheckObeliskAttack(obelisk: *mut gentity_t, attacker: *mut gentity
 
     // if not played any sounds recently
     if ((*obelisk).spawnflags == TEAM_RED as c_int
-        && teamgame.redObeliskAttackedTime < g.level.time.wrapping_sub(OVERLOAD_ATTACK_BASE_SOUND_TIME))
+        && g.teamgame.redObeliskAttackedTime < g.level.time.wrapping_sub(OVERLOAD_ATTACK_BASE_SOUND_TIME))
         || ((*obelisk).spawnflags == TEAM_BLUE as c_int
-            && teamgame.blueObeliskAttackedTime < g.level.time.wrapping_sub(OVERLOAD_ATTACK_BASE_SOUND_TIME))
+            && g.teamgame.blueObeliskAttackedTime < g.level.time.wrapping_sub(OVERLOAD_ATTACK_BASE_SOUND_TIME))
     {
         // tell which obelisk is under attack
         let te = G_TempEntity((*obelisk).s.pos.trBase.as_mut_ptr(), EV_GLOBAL_TEAM_SOUND as c_int, g);
         if (*obelisk).spawnflags == TEAM_RED as c_int {
             (*te).s.eventParm = GTS_REDOBELISK_ATTACKED as c_int;
-            teamgame.redObeliskAttackedTime = g.level.time;
+            g.teamgame.redObeliskAttackedTime = g.level.time;
         } else {
             (*te).s.eventParm = GTS_BLUEOBELISK_ATTACKED as c_int;
-            teamgame.blueObeliskAttackedTime = g.level.time;
+            g.teamgame.blueObeliskAttackedTime = g.level.time;
         }
         (*te).r.svFlags |= SVF_BROADCAST;
     }

@@ -599,7 +599,7 @@ pub unsafe fn LaunchItem(item: *mut gitem_t, origin: *mut vec_t, velocity: *mut 
         // Special case for CTF flags
         (*dropped).think = Some(Team_DroppedFlagThink);
         (*dropped).nextthink = g.level.time.wrapping_add(30000);
-        Team_CheckDroppedItem(dropped);
+        Team_CheckDroppedItem(dropped, g);
     } else {
         // auto-remove after 30 seconds
         (*dropped).think = Some(G_FreeEntity);
@@ -684,7 +684,7 @@ pub unsafe fn FinishSpawningItem(ent: *mut gentity_t, g: &mut Game) {
             g_printf!(
                 c!("FinishSpawningItem: %s startsolid at %s\n"),
                 (*ent).classname as *const c_char,
-                vtos((*ent).s.origin.as_ptr()) as *const c_char,
+                vtos((*ent).s.origin.as_ptr(), g) as *const c_char,
             );
             G_FreeEntity(ent, g);
             return;
@@ -718,7 +718,6 @@ pub unsafe fn FinishSpawningItem(ent: *mut gentity_t, g: &mut Game) {
     trap_LinkEntity(&mut *ent);
 }
 
-pub static mut itemRegistered: [qboolean; MAX_ITEMS as usize] = [0; MAX_ITEMS as usize];
 
 /*
 ==================
@@ -727,18 +726,18 @@ G_CheckTeamItems
 */
 pub unsafe fn G_CheckTeamItems(g: &mut Game) {
     // Set up team stuff
-    Team_InitGame();
+    Team_InitGame(g);
 
     if g_gametype.integer == GT_CTF {
         let mut item: *mut gitem_t;
 
         // check for the two flags
         item = BG_FindItem(c!("Red Flag"));
-        if item.is_null() || itemRegistered[item_index(item) as usize] == 0 {
+        if item.is_null() || g.itemRegistered[item_index(item) as usize] == 0 {
             g_printf!(c!("^3WARNING: No team_CTF_redflag in map"));
         }
         item = BG_FindItem(c!("Blue Flag"));
-        if item.is_null() || itemRegistered[item_index(item) as usize] == 0 {
+        if item.is_null() || g.itemRegistered[item_index(item) as usize] == 0 {
             g_printf!(c!("^3WARNING: No team_CTF_blueflag in map"));
         }
     }
@@ -749,15 +748,15 @@ pub unsafe fn G_CheckTeamItems(g: &mut Game) {
 
             // check for all three flags
             item = BG_FindItem(c!("Red Flag"));
-            if item.is_null() || itemRegistered[item_index(item) as usize] == 0 {
+            if item.is_null() || g.itemRegistered[item_index(item) as usize] == 0 {
                 g_printf!(c!("^3WARNING: No team_CTF_redflag in map"));
             }
             item = BG_FindItem(c!("Blue Flag"));
-            if item.is_null() || itemRegistered[item_index(item) as usize] == 0 {
+            if item.is_null() || g.itemRegistered[item_index(item) as usize] == 0 {
                 g_printf!(c!("^3WARNING: No team_CTF_blueflag in map"));
             }
             item = BG_FindItem(c!("Neutral Flag"));
-            if item.is_null() || itemRegistered[item_index(item) as usize] == 0 {
+            if item.is_null() || g.itemRegistered[item_index(item) as usize] == 0 {
                 g_printf!(c!("^3WARNING: No team_CTF_neutralflag in map"));
             }
         }
@@ -810,17 +809,17 @@ pub unsafe fn G_CheckTeamItems(g: &mut Game) {
 ClearRegisteredItems
 ==============
 */
-pub unsafe extern "C" fn ClearRegisteredItems() {
-    itemRegistered = [0; MAX_ITEMS as usize];
+pub unsafe fn ClearRegisteredItems(g: &mut Game) {
+    g.itemRegistered = [0; MAX_ITEMS as usize];
 
     // players always start with the base weapon
-    RegisterItem(BG_FindItemForWeapon(WP_MACHINEGUN));
-    RegisterItem(BG_FindItemForWeapon(WP_GAUNTLET));
+    RegisterItem(BG_FindItemForWeapon(WP_MACHINEGUN), g);
+    RegisterItem(BG_FindItemForWeapon(WP_GAUNTLET), g);
     #[cfg(missionpack)]
     {
         if g_gametype.integer == GT_HARVESTER {
-            RegisterItem(BG_FindItem(c!("Red Cube")));
-            RegisterItem(BG_FindItem(c!("Blue Cube")));
+            RegisterItem(BG_FindItem(c!("Red Cube")), g);
+            RegisterItem(BG_FindItem(c!("Blue Cube")), g);
         }
     }
 }
@@ -832,11 +831,11 @@ RegisterItem
 The item will be added to the precache list
 ===============
 */
-pub unsafe extern "C" fn RegisterItem(item: *mut gitem_t) {
+pub unsafe fn RegisterItem(item: *mut gitem_t, g: &mut Game) {
     if item.is_null() {
         g_error!(c!("RegisterItem: NULL"));
     }
-    itemRegistered[item_index(item) as usize] = qtrue;
+    g.itemRegistered[item_index(item) as usize] = qtrue;
 }
 
 /*
@@ -847,7 +846,7 @@ Write the needed items to a config string
 so the client will know which ones to precache
 ===============
 */
-pub unsafe extern "C" fn SaveRegisteredItems() {
+pub unsafe fn SaveRegisteredItems(g: &mut Game) {
     let mut string: [c_char; MAX_ITEMS as usize + 1] = [0; MAX_ITEMS as usize + 1];
     let mut i: c_int;
     let mut count: c_int;
@@ -855,7 +854,7 @@ pub unsafe extern "C" fn SaveRegisteredItems() {
     count = 0;
     i = 0;
     while i < bg_numItems {
-        if itemRegistered[i as usize] != 0 {
+        if g.itemRegistered[i as usize] != 0 {
             count += 1;
             string[i as usize] = b'1' as c_char;
         } else {
@@ -895,7 +894,7 @@ pub unsafe fn G_SpawnItem(ent: *mut gentity_t, item: *mut gitem_t, g: &mut Game)
     G_SpawnFloat(c!("random"), c!("0"), &mut (*ent).random, g);
     G_SpawnFloat(c!("wait"), c!("0"), &mut (*ent).wait, g);
 
-    RegisterItem(item);
+    RegisterItem(item, g);
     if G_ItemDisabled(item) != 0 {
         return;
     }

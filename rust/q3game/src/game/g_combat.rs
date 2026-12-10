@@ -173,8 +173,8 @@ pub unsafe fn TossClientCubes(self_: *mut gentity_t, g: &mut Game) {
     VectorScale(velocity.as_ptr(), 150.0, velocity.as_mut_ptr());
     velocity[2] = (velocity[2] as f64 + (200.0 + crandom() * 50.0)) as f32;
 
-    if !neutralObelisk.is_null() {
-        VectorCopy((*neutralObelisk).s.pos.trBase.as_ptr(), origin.as_mut_ptr());
+    if !g.neutralObelisk.is_null() {
+        VectorCopy((*g.neutralObelisk).s.pos.trBase.as_ptr(), origin.as_mut_ptr());
         origin[2] += 44.0;
     } else {
         VectorClear(origin.as_mut_ptr());
@@ -692,9 +692,8 @@ pub unsafe fn player_die(
         GibEntity(self_, killer, g);
     } else {
         // normal death
-        static mut i: c_int = 0;
 
-        match i {
+        match g.player_die_i {
             0 => {
                 anim = BOTH_DEATH1;
             }
@@ -715,13 +714,13 @@ pub unsafe fn player_die(
         (*client).ps.legsAnim = (((*client).ps.legsAnim & ANIM_TOGGLEBIT) ^ ANIM_TOGGLEBIT) | anim;
         (*client).ps.torsoAnim = (((*client).ps.torsoAnim & ANIM_TOGGLEBIT) ^ ANIM_TOGGLEBIT) | anim;
 
-        G_AddEvent(self_, EV_DEATH1 + i, killer, g);
+        G_AddEvent(self_, EV_DEATH1 + g.player_die_i, killer, g);
 
         // the body can still be gibbed
         (*self_).die = Some(body_die);
 
         // globally cycle through the different death animations
-        i = (i + 1) % 3;
+        g.player_die_i = (g.player_die_i + 1) % 3;
 
         #[cfg(missionpack)]
         {

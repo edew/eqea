@@ -33,8 +33,6 @@ pub struct pushed_t {
     pub angles: vec3_t,
     pub deltayaw: f32,
 }
-pub static mut pushed: [pushed_t; MAX_GENTITIES as usize] = unsafe { core::mem::zeroed() };
-pub static mut pushed_p: *mut pushed_t = null_mut();
 
 /*
 ============
@@ -108,8 +106,8 @@ G_TryPushingEntity
 Returns qfalse if the move is blocked
 ==================
 */
-pub unsafe extern "C" fn G_TryPushingEntity(
-    check: *mut gentity_t, pusher: *mut gentity_t, move_: *mut vec_t, amove: *mut vec_t,
+pub unsafe fn G_TryPushingEntity(
+    check: *mut gentity_t, pusher: *mut gentity_t, move_: *mut vec_t, amove: *mut vec_t, g: &mut Game
 ) -> qboolean {
     let mut matrix: [vec3_t; 3] = [[0.0; 3]; 3];
     let mut transpose: [vec3_t; 3] = [[0.0; 3]; 3];
@@ -126,17 +124,17 @@ pub unsafe extern "C" fn G_TryPushingEntity(
 
     // save off the old position
     // (the C tests `>`, which lets one entry be written past the end)
-    if pushed_p >= (addr_of_mut!(pushed) as *mut pushed_t).add(MAX_GENTITIES as usize) {
+    if g.pushed_p >= (addr_of_mut!(g.pushed) as *mut pushed_t).add(MAX_GENTITIES as usize) {
         g_error!(c!("pushed_p > &pushed[MAX_GENTITIES]"));
     }
-    (*pushed_p).ent = check;
-    VectorCopy((*check).s.pos.trBase.as_ptr(), (*pushed_p).origin.as_mut_ptr());
-    VectorCopy((*check).s.apos.trBase.as_ptr(), (*pushed_p).angles.as_mut_ptr());
+    (*g.pushed_p).ent = check;
+    VectorCopy((*check).s.pos.trBase.as_ptr(), (*g.pushed_p).origin.as_mut_ptr());
+    VectorCopy((*check).s.apos.trBase.as_ptr(), (*g.pushed_p).angles.as_mut_ptr());
     if !(*check).client.is_null() {
-        (*pushed_p).deltayaw = (*(*check).client).ps.delta_angles[YAW] as f32;
-        VectorCopy((*(*check).client).ps.origin.as_ptr(), (*pushed_p).origin.as_mut_ptr());
+        (*g.pushed_p).deltayaw = (*(*check).client).ps.delta_angles[YAW] as f32;
+        VectorCopy((*(*check).client).ps.origin.as_ptr(), (*g.pushed_p).origin.as_mut_ptr());
     }
-    pushed_p = pushed_p.add(1);
+    g.pushed_p = g.pushed_p.add(1);
 
     // try moving the contacted entity
     // figure movement due to the pusher's amove
@@ -183,15 +181,15 @@ pub unsafe extern "C" fn G_TryPushingEntity(
     // if it is ok to leave in the old position, do it
     // this is only relevent for riding entities, not pushed
     // Sliding trapdoors can cause this.
-    VectorCopy((*pushed_p.sub(1)).origin.as_ptr(), (*check).s.pos.trBase.as_mut_ptr());
+    VectorCopy((*g.pushed_p.sub(1)).origin.as_ptr(), (*check).s.pos.trBase.as_mut_ptr());
     if !(*check).client.is_null() {
-        VectorCopy((*pushed_p.sub(1)).origin.as_ptr(), (*(*check).client).ps.origin.as_mut_ptr());
+        VectorCopy((*g.pushed_p.sub(1)).origin.as_ptr(), (*(*check).client).ps.origin.as_mut_ptr());
     }
-    VectorCopy((*pushed_p.sub(1)).angles.as_ptr(), (*check).s.apos.trBase.as_mut_ptr());
+    VectorCopy((*g.pushed_p.sub(1)).angles.as_ptr(), (*check).s.apos.trBase.as_mut_ptr());
     block = G_TestEntityPosition(check);
     if block.is_null() {
         (*check).s.groundEntityNum = -1;
-        pushed_p = pushed_p.sub(1);
+        g.pushed_p = g.pushed_p.sub(1);
         return qtrue;
     }
 
@@ -401,7 +399,7 @@ pub unsafe fn G_MoverPush(
         }
 
         // the entity needs to be pushed
-        if G_TryPushingEntity(check, pusher, move_, amove) != 0 {
+        if G_TryPushingEntity(check, pusher, move_, amove, g) != 0 {
             continue;
         }
 
@@ -419,8 +417,8 @@ pub unsafe fn G_MoverPush(
         // move back any entities we already moved
         // go backwards, so if the same entity was pushed
         // twice, it goes back to the original position
-        p = pushed_p;
-        while p > addr_of_mut!(pushed) as *mut pushed_t {
+        p = g.pushed_p;
+        while p > addr_of_mut!(g.pushed) as *mut pushed_t {
             p = p.sub(1);
             VectorCopy((*p).origin.as_ptr(), (*(*p).ent).s.pos.trBase.as_mut_ptr());
             VectorCopy((*p).angles.as_ptr(), (*(*p).ent).s.apos.trBase.as_mut_ptr());
@@ -454,7 +452,7 @@ pub unsafe fn G_MoverTeam(ent: *mut gentity_t, g: &mut Game) {
     // make sure all team slaves can move before commiting
     // any moves or calling any think functions
     // if the move is blocked, all moved objects will be backed out
-    pushed_p = addr_of_mut!(pushed) as *mut pushed_t;
+    g.pushed_p = addr_of_mut!(g.pushed) as *mut pushed_t;
     part = ent;
     while !part.is_null() {
         // get current position
@@ -1366,7 +1364,7 @@ pub unsafe fn Think_SetupTrainTargets(ent: *mut gentity_t, g: &mut Game) {
 
     (*ent).nextTrain = G_Find(null_mut(), core::mem::offset_of!(gentity_t, targetname) as c_int, (*ent).target, g);
     if (*ent).nextTrain.is_null() {
-        g_printf!(c!("func_train at %s with an unfound target\n"), vtos((*ent).r.absmin.as_ptr()));
+        g_printf!(c!("func_train at %s with an unfound target\n"), vtos((*ent).r.absmin.as_ptr(), g));
         return;
     }
 
@@ -1378,7 +1376,7 @@ pub unsafe fn Think_SetupTrainTargets(ent: *mut gentity_t, g: &mut Game) {
         }
 
         if (*path).target.is_null() {
-            g_printf!(c!("Train corner at %s without a target\n"), vtos((*path).s.origin.as_ptr()));
+            g_printf!(c!("Train corner at %s without a target\n"), vtos((*path).s.origin.as_ptr(), g));
             return;
         }
 
@@ -1389,7 +1387,7 @@ pub unsafe fn Think_SetupTrainTargets(ent: *mut gentity_t, g: &mut Game) {
         loop {
             next = G_Find(next, core::mem::offset_of!(gentity_t, targetname) as c_int, (*path).target, g);
             if next.is_null() {
-                g_printf!(c!("Train corner at %s without a target path_corner\n"), vtos((*path).s.origin.as_ptr()));
+                g_printf!(c!("Train corner at %s without a target path_corner\n"), vtos((*path).s.origin.as_ptr(), g));
                 return;
             }
             if strcmp((*next).classname, c!("path_corner")) == 0 {
@@ -1413,7 +1411,7 @@ Target: next path corner and other targets to fire
 */
 pub unsafe fn SP_path_corner(self_: *mut gentity_t, g: &mut Game) {
     if (*self_).targetname.is_null() {
-        g_printf!(c!("path_corner with no targetname at %s\n"), vtos((*self_).s.origin.as_ptr()));
+        g_printf!(c!("path_corner with no targetname at %s\n"), vtos((*self_).s.origin.as_ptr(), g));
         G_FreeEntity(self_, g);
         return;
     }
@@ -1446,7 +1444,7 @@ pub unsafe fn SP_func_train(self_: *mut gentity_t, g: &mut Game) {
     }
 
     if (*self_).target.is_null() {
-        g_printf!(c!("func_train without a target at %s\n"), vtos((*self_).r.absmin.as_ptr()));
+        g_printf!(c!("func_train without a target at %s\n"), vtos((*self_).r.absmin.as_ptr(), g));
         G_FreeEntity(self_, g);
         return;
     }

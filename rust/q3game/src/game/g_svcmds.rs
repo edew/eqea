@@ -54,15 +54,13 @@ still, you should rely on PB for banning instead
 
 #[repr(C)]
 #[derive(Copy, Clone)]
-struct ipFilter_t {
-    mask: c_uint,
-    compare: c_uint,
+pub struct ipFilter_t {
+    pub mask: c_uint,
+    pub compare: c_uint,
 }
 
-const MAX_IPFILTERS: c_int = 1024;
+pub const MAX_IPFILTERS: c_int = 1024;
 
-static mut ipFilters: [ipFilter_t; MAX_IPFILTERS as usize] = [ipFilter_t { mask: 0, compare: 0 }; MAX_IPFILTERS as usize];
-static mut numIPFilters: c_int = 0;
 
 #[inline(always)]
 unsafe fn is_digit(c: c_char) -> bool {
@@ -137,7 +135,7 @@ unsafe fn StringToFilter(mut s: *mut c_char, f: *mut ipFilter_t) -> qboolean {
 UpdateIPBans
 =================
 */
-unsafe fn UpdateIPBans() {
+unsafe fn UpdateIPBans(g: &mut Game) {
     let mut b: [byte; 4];
     let mut m: [byte; 4];
     let mut i: c_int;
@@ -147,14 +145,14 @@ unsafe fn UpdateIPBans() {
 
     iplist_final[0] = 0;
     i = 0;
-    while i < numIPFilters {
-        if ipFilters[i as usize].compare == 0xffffffff {
+    while i < g.numIPFilters {
+        if g.ipFilters[i as usize].compare == 0xffffffff {
             i += 1;
             continue;
         }
 
-        b = ipFilters[i as usize].compare.to_ne_bytes();
-        m = ipFilters[i as usize].mask.to_ne_bytes();
+        b = g.ipFilters[i as usize].compare.to_ne_bytes();
+        m = g.ipFilters[i as usize].mask.to_ne_bytes();
         ip[0] = 0;
         j = 0;
         while j < 4 {
@@ -183,7 +181,7 @@ unsafe fn UpdateIPBans() {
 G_FilterPacket
 =================
 */
-pub unsafe extern "C" fn G_FilterPacket(from: *mut c_char) -> qboolean {
+pub unsafe fn G_FilterPacket(from: *mut c_char, g: &mut Game) -> qboolean {
     let mut i: usize;
     let in_: c_uint;
     // uninitialised in the C (see the module doc)
@@ -208,8 +206,8 @@ pub unsafe extern "C" fn G_FilterPacket(from: *mut c_char) -> qboolean {
     in_ = c_uint::from_ne_bytes(m);
 
     i = 0;
-    while i < numIPFilters as usize {
-        if (in_ & ipFilters[i].mask) == ipFilters[i].compare {
+    while i < g.numIPFilters as usize {
+        if (in_ & g.ipFilters[i].mask) == g.ipFilters[i].compare {
             return (g_filterBan.integer != 0) as qboolean;
         }
         i += 1;
@@ -223,29 +221,29 @@ pub unsafe extern "C" fn G_FilterPacket(from: *mut c_char) -> qboolean {
 AddIP
 =================
 */
-unsafe fn AddIP(str: *mut c_char) {
+unsafe fn AddIP(str: *mut c_char, g: &mut Game) {
     let mut i: c_int;
 
     i = 0;
-    while i < numIPFilters {
-        if ipFilters[i as usize].compare == 0xffffffff {
+    while i < g.numIPFilters {
+        if g.ipFilters[i as usize].compare == 0xffffffff {
             break; // free spot
         }
         i += 1;
     }
-    if i == numIPFilters {
-        if numIPFilters == MAX_IPFILTERS {
+    if i == g.numIPFilters {
+        if g.numIPFilters == MAX_IPFILTERS {
             g_printf!(c!("IP filter list is full\n"));
             return;
         }
-        numIPFilters += 1;
+        g.numIPFilters += 1;
     }
 
-    if StringToFilter(str, addr_of_mut!(ipFilters[i as usize])) == 0 {
-        ipFilters[i as usize].compare = 0xffffffffu32;
+    if StringToFilter(str, addr_of_mut!(g.ipFilters[i as usize])) == 0 {
+        g.ipFilters[i as usize].compare = 0xffffffffu32;
     }
 
-    UpdateIPBans();
+    UpdateIPBans(g);
 }
 
 /*
@@ -253,7 +251,7 @@ unsafe fn AddIP(str: *mut c_char) {
 G_ProcessIPBans
 =================
 */
-pub unsafe extern "C" fn G_ProcessIPBans() {
+pub unsafe fn G_ProcessIPBans(g: &mut Game) {
     let mut s: *mut c_char;
     let mut t: *mut c_char;
     let mut str = [0 as c_char; MAX_CVAR_VALUE_STRING as usize];
@@ -272,7 +270,7 @@ pub unsafe extern "C" fn G_ProcessIPBans() {
             s = s.add(1);
         }
         if *t != 0 {
-            AddIP(t);
+            AddIP(t, g);
         }
         t = s;
     }
@@ -283,7 +281,7 @@ pub unsafe extern "C" fn G_ProcessIPBans() {
 Svcmd_AddIP_f
 =================
 */
-pub unsafe extern "C" fn Svcmd_AddIP_f() {
+pub unsafe fn Svcmd_AddIP_f(g: &mut Game) {
     let mut str = [0 as c_char; MAX_TOKEN_CHARS as usize];
 
     if trap_Argc() < 2 {
@@ -293,7 +291,7 @@ pub unsafe extern "C" fn Svcmd_AddIP_f() {
 
     trap_Argv(1, &mut str);
 
-    AddIP(str.as_mut_ptr());
+    AddIP(str.as_mut_ptr(), g);
 }
 
 /*
@@ -301,7 +299,7 @@ pub unsafe extern "C" fn Svcmd_AddIP_f() {
 Svcmd_RemoveIP_f
 =================
 */
-pub unsafe extern "C" fn Svcmd_RemoveIP_f() {
+pub unsafe fn Svcmd_RemoveIP_f(g: &mut Game) {
     let mut f = ipFilter_t { mask: 0, compare: 0 };
     let mut i: c_int;
     let mut str = [0 as c_char; MAX_TOKEN_CHARS as usize];
@@ -318,12 +316,12 @@ pub unsafe extern "C" fn Svcmd_RemoveIP_f() {
     }
 
     i = 0;
-    while i < numIPFilters {
-        if ipFilters[i as usize].mask == f.mask && ipFilters[i as usize].compare == f.compare {
-            ipFilters[i as usize].compare = 0xffffffffu32;
+    while i < g.numIPFilters {
+        if g.ipFilters[i as usize].mask == f.mask && g.ipFilters[i as usize].compare == f.compare {
+            g.ipFilters[i as usize].compare = 0xffffffffu32;
             g_printf!(c!("Removed.\n"));
 
-            UpdateIPBans();
+            UpdateIPBans(g);
             return;
         }
         i += 1;
@@ -463,7 +461,7 @@ pub unsafe fn ConsoleCommand(g: &mut Game) -> qboolean {
     }
 
     if Q_stricmp(cmd.as_ptr(), c!("game_memory")) == 0 {
-        Svcmd_GameMem_f();
+        Svcmd_GameMem_f(g);
         return qtrue;
     }
 
@@ -473,7 +471,7 @@ pub unsafe fn ConsoleCommand(g: &mut Game) -> qboolean {
     }
 
     if Q_stricmp(cmd.as_ptr(), c!("botlist")) == 0 {
-        Svcmd_BotList_f();
+        Svcmd_BotList_f(g);
         return qtrue;
     }
 
@@ -483,12 +481,12 @@ pub unsafe fn ConsoleCommand(g: &mut Game) -> qboolean {
     }
 
     if Q_stricmp(cmd.as_ptr(), c!("addip")) == 0 {
-        Svcmd_AddIP_f();
+        Svcmd_AddIP_f(g);
         return qtrue;
     }
 
     if Q_stricmp(cmd.as_ptr(), c!("removeip")) == 0 {
-        Svcmd_RemoveIP_f();
+        Svcmd_RemoveIP_f(g);
         return qtrue;
     }
 
@@ -499,11 +497,11 @@ pub unsafe fn ConsoleCommand(g: &mut Game) -> qboolean {
 
     if g_dedicated.integer != 0 {
         if Q_stricmp(cmd.as_ptr(), c!("say")) == 0 {
-            trap_SendServerCommand(-1, cs(va!(c!("print \"server: %s\""), ConcatArgs(1))));
+            trap_SendServerCommand(-1, cs(va!(c!("print \"server: %s\""), ConcatArgs(1, g))));
             return qtrue;
         }
         // everything else will also be printed as a say command
-        trap_SendServerCommand(-1, cs(va!(c!("print \"server: %s\""), ConcatArgs(0))));
+        trap_SendServerCommand(-1, cs(va!(c!("print \"server: %s\""), ConcatArgs(0, g))));
         return qtrue;
     }
 

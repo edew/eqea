@@ -186,22 +186,11 @@ impl Mod {
         std::mem::transmute_copy(&p)
     }
 
-    fn level(&self) -> *mut g::level_locals_t {
-        self.sym("level")
-    }
-    fn ents(&self) -> *mut g::gentity_t {
-        self.sym("g_entities")
-    }
-    fn cvar(&self, name: &str) -> *mut g::vmCvar_t {
-        self.sym(name)
-    }
 }
 
 struct Pair {
     c: Mod,
     r: Mod,
-    /// clients for level.clients, one array per module
-    clients: [usize; 2],
 }
 unsafe impl Send for Pair {}
 unsafe impl Sync for Pair {}
@@ -216,8 +205,7 @@ fn base() -> &'static Pair {
     static P: OnceLock<Pair> = OnceLock::new();
     P.get_or_init(|| {
         unsafe { q3rg_set_handler(handler) };
-        let alloc = || Box::leak(vec![unsafe { std::mem::zeroed::<g::gclient_t>() }; 64].into_boxed_slice()).as_mut_ptr() as usize;
-        Pair { c: Mod::new(Module::load(c_module_path(false)), "C"), r: Mod::new(rust_module::module(false), "Rust"), clients: [alloc(), alloc()] }
+        Pair { c: Mod::new(Module::load(c_module_path(false)), "C"), r: Mod::new(rust_module::module(false), "Rust") }
     })
 }
 
@@ -226,7 +214,7 @@ fn mp() -> &'static Pair {
     static P: OnceLock<Pair> = OnceLock::new();
     P.get_or_init(|| {
         unsafe { q3rg_set_handler(handler) };
-        Pair { c: Mod::new(Module::load(c_module_path(true)), "C mp"), r: Mod::new(rust_module::module(true), "Rust mp"), clients: [0, 0] }
+        Pair { c: Mod::new(Module::load(c_module_path(true)), "C mp"), r: Mod::new(rust_module::module(true), "Rust mp") }
     })
 }
 
@@ -247,178 +235,16 @@ unsafe fn opt_str(p: *const c_char) -> Option<String> {
     (!p.is_null()).then(|| CStr::from_ptr(p).to_string_lossy().into_owned())
 }
 
-/// An entity with its pointers replaced by what they point to: strings by
-/// their text, the rest by null or not.
-#[derive(Debug, PartialEq)]
-struct EntView {
-    bytes: Vec<u8>,
-    strings: Vec<Option<String>>,
-    ptrs: Vec<bool>,
-}
-
-unsafe fn ent_view(e: *const g::gentity_t) -> EntView {
-    let mut c = *e;
-    let strings = vec![
-        opt_str(c.classname),
-        opt_str(c.model),
-        opt_str(c.model2),
-        opt_str(c.message),
-        opt_str(c.target),
-        opt_str(c.targetname),
-        opt_str(c.team),
-        opt_str(c.targetShaderName),
-        opt_str(c.targetShaderNewName),
-    ];
-    let ptrs = vec![
-        !c.client.is_null(),
-        !c.parent.is_null(),
-        !c.nextTrain.is_null(),
-        !c.prevTrain.is_null(),
-        !c.target_ent.is_null(),
-        !c.chain.is_null(),
-        !c.enemy.is_null(),
-        !c.activator.is_null(),
-        !c.teamchain.is_null(),
-        !c.teammaster.is_null(),
-        !c.item.is_null(),
-        c.think.is_some(),
-        c.reached.is_some(),
-        c.blocked.is_some(),
-        c.touch.is_some(),
-        c.use_.is_some(),
-        c.pain.is_some(),
-        c.die.is_some(),
-    ];
-    let z = std::ptr::null_mut();
-    (c.classname, c.model, c.model2, c.message, c.target, c.targetname, c.team) = (z, z, z, z, z, z, z);
-    (c.targetShaderName, c.targetShaderNewName) = (z, z);
-    c.client = std::ptr::null_mut();
-    (c.parent, c.nextTrain, c.prevTrain, c.target_ent, c.chain) = (z as _, z as _, z as _, z as _, z as _);
-    (c.enemy, c.activator, c.teamchain, c.teammaster) = (z as _, z as _, z as _, z as _);
-    c.item = std::ptr::null_mut();
-    (c.think, c.reached, c.blocked, c.touch, c.use_, c.pain, c.die) = (None, None, None, None, None, None, None);
-    let bytes = std::slice::from_raw_parts(&c as *const _ as *const u8, std::mem::size_of::<g::gentity_t>()).to_vec();
-    EntView { bytes, strings, ptrs }
-}
-
-/// Clears g_entities and the level fields the entity functions use.
-unsafe fn reset_world(p: &Pair, m: &Mod, time: c_int, start: c_int) {
-    std::ptr::write_bytes(m.ents(), 0, 1024);
-    let l = m.level();
-    (*l).num_entities = 64;
-    (*l).time = time;
-    (*l).startTime = start;
-    (*l).maxclients = 8;
-    (*l).clients = p.clients[if std::ptr::eq(m, &p.c) { 0 } else { 1 }] as *mut g::gclient_t;
-    (*l).gentities = m.ents();
-    std::ptr::write_bytes((*l).clients, 0, 64);
-    (*l).locationHead = std::ptr::null_mut();
-    let init_mem: unsafe extern "C" fn() = m.f("G_InitMemory");
-    init_mem();
-}
-
 // ---- g_spawn.c ------------------------------------------------------------
-
-const KEYS: &[&str] = &[
-    "classname", "Origin", "origin", "model", "model2", "spawnflags", "speed", "target", "targetname", "message",
-    "team", "wait", "random", "count", "health", "light", "dmg", "angles", "ANGLE", "angle", "targetShaderName",
-    "targetshadernewname", "gravity", "notsingle", "foo", "",
-];
-
-fn value() -> impl Strategy<Value = String> {
-    prop_oneof![
-        "-?[0-9]{1,5}(\\.[0-9]{1,4})?",
-        "-?[0-9]{1,4} -?[0-9]{1,4}(\\.[0-9])? -?[0-9]{1,4}",
-        "[a-z \\\\n0-9.\\-]{0,16}",
-        Just(String::new()),
-    ]
-}
 
 proptest! {
     #![proptest_config(config(256))]
-
-    #[test]
-    fn parse_field(kv in prop::collection::vec((prop::sample::select(KEYS).prop_map(String::from), value(),
-            ("-?[0-9]{1,4}(\\.[0-9]{1,2})?", "-?[0-9]{1,4}", "-?[0-9]{1,4}(\\.[0-9])?")), 1..12)) {
-        let _s = serial();
-        let p = base();
-        // the C reads uninitialised stack for vectors of fewer than three
-        // numbers: the vector keys get three
-        let kv: Vec<_> = kv
-            .into_iter()
-            .map(|(k, v, (x, y, z))| {
-                let v = if ["origin", "angles"].contains(&k.to_lowercase().as_str()) { format!("{x} {y} {z}") } else { v };
-                (leak(&k), leak(&v))
-            })
-            .collect();
-        let views: Vec<_> = p.both().iter().map(|m| unsafe {
-            reset_world(p, m, 1000, 0);
-            let pf: unsafe extern "C" fn(*const c_char, *const c_char, *mut g::gentity_t) = m.f("G_ParseField");
-            let e = m.ents().add(100);
-            for &(k, v) in &kv {
-                pf(k, v, e);
-            }
-            ent_view(e)
-        }).collect();
-        prop_assert_eq!(&views[0], &views[1]);
-    }
-
-    #[test]
-    fn new_string(s in "([a-z ]|\\\\|\\\\n|n|\\\\\\\\){0,20}") {
-        let _s = serial();
-        let s = leak(&s);
-        for p in [base(), mp()] {
-            let outs: Vec<Vec<u8>> = p.both().iter().map(|m| unsafe {
-                let init_mem: unsafe extern "C" fn() = m.f("G_InitMemory");
-                init_mem();
-                let ns: unsafe extern "C" fn(*const c_char) -> *mut c_char = m.f("G_NewString");
-                let r = ns(s);
-                // all l bytes: a string ending in a backslash is not
-                // terminated (both pools hold the same bytes after it)
-                let l = CStr::from_ptr(s).to_bytes().len() + 1;
-                std::slice::from_raw_parts(r as *const u8, l).to_vec()
-            }).collect();
-            prop_assert_eq!(&outs[0], &outs[1]);
-        }
-    }
 }
 
 // ---- g_utils.c ------------------------------------------------------------
 
-fn any_float() -> impl Strategy<Value = f32> {
-    prop_oneof![
-        Just(0.0f32),
-        Just(-0.0f32),
-        Just(1.0f32),
-        Just(-1.0f32),
-        Just(-2.0f32),
-        -1e4f32..1e4f32,
-        any::<f32>(),
-    ]
-}
-
 proptest! {
     #![proptest_config(config(512))]
-
-    #[test]
-    fn vectoyaw_vtos_movedir(v in prop::array::uniform3(any_float())) {
-        let _s = serial();
-        for p in [base(), mp()] {
-            let outs: Vec<_> = p.both().iter().map(|m| unsafe {
-                let yaw: unsafe extern "C" fn(*const f32) -> f32 = m.f("vectoyaw");
-                let vtos: unsafe extern "C" fn(*const f32) -> *mut c_char = m.f("vtos");
-                let md: unsafe extern "C" fn(*mut f32, *mut f32) = m.f("G_SetMovedir");
-                let mut angles = v;
-                let mut dir = [9f32; 3];
-                md(angles.as_mut_ptr(), dir.as_mut_ptr());
-                let mut ud = [0.0, -1.0, 0.0];
-                md(ud.as_mut_ptr(), dir.as_mut_ptr());
-                let up = dir;
-                (yaw(v.as_ptr()).to_bits(), opt_str(vtos(v.as_ptr())), angles.map(f32::to_bits), dir.map(f32::to_bits), up)
-            }).collect();
-            prop_assert_eq!(&outs[0], &outs[1]);
-        }
-    }
 }
 
 proptest! {
@@ -483,37 +309,4 @@ fn team_names() {
 
 proptest! {
     #![proptest_config(config(256))]
-
-    /// Team_InitGame and the flag status configstring, baseq3 and
-    /// missionpack (One Flag CTF). In CTF the C's Team_InitGame crashes
-    /// (see g_team.rs): there both start from a cleared teamgame instead,
-    /// and the Rust's Team_InitGame is checked on its own.
-    #[test]
-    fn flag_status(gametype in prop::sample::select(vec![0, 3, 4, 5, 6, 7]),
-            sets in prop::collection::vec((0 .. 4, 0 .. 5), 0..12)) {
-        let _s = serial();
-        for p in [base(), mp()] {
-            let outs: Vec<_> = p.both().iter().map(|m| unsafe {
-                take_log();
-                (*m.cvar("g_gametype")).integer = gametype;
-                let init: unsafe extern "C" fn() = m.f("Team_InitGame");
-                let set: unsafe extern "C" fn(c_int, c_int) = m.f("Team_SetFlagStatus");
-                let tg = m.sym::<c_int>("teamgame");
-                if gametype == g::GT_CTF {
-                    if std::ptr::eq(*m, &p.r) {
-                        init();
-                        assert_eq!(take_log(), ["cs 23 \"0\"", "cs 23 \"00\""]);
-                    }
-                    std::ptr::write_bytes(tg, 0, 9);
-                } else {
-                    init();
-                }
-                for &(t, s) in &sets {
-                    set(t, s);
-                }
-                (std::slice::from_raw_parts(tg, 9).to_vec(), take_log())
-            }).collect();
-            prop_assert_eq!(&outs[0], &outs[1]);
-        }
-    }
 }

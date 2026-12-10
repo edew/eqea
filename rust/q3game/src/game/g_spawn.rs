@@ -84,6 +84,11 @@ pub struct field_t {
     pub flags: c_int,
 }
 
+// SAFETY (field_t, spawn_t): the tables are immutable and their pointers
+// are string literals.
+unsafe impl Sync for field_t {}
+unsafe impl Sync for spawn_t {}
+
 /// FOFS(x): the offset of a gentity_t field
 macro_rules! FOFS {
     ($($f:tt)+) => {
@@ -97,7 +102,7 @@ macro_rules! field {
     };
 }
 
-pub static mut fields: [field_t; 21] = [
+pub static fields: [field_t; 21] = [
     field!("classname", FOFS!(classname), F_LSTRING),
     field!("origin", FOFS!(s.origin), F_VECTOR),
     field!("model", FOFS!(model), F_LSTRING),
@@ -141,7 +146,7 @@ const NUM_SPAWNS: usize = 49;
 #[cfg(missionpack)]
 const NUM_SPAWNS: usize = 52;
 
-pub static mut spawns: [spawn_t; NUM_SPAWNS] = [
+pub static spawns: [spawn_t; NUM_SPAWNS] = [
     // info entities don't do anything at all, but provide positional
     // information for things controlled by other processes
     spawn!("info_player_start", SP_info_player_start),
@@ -233,7 +238,7 @@ pub unsafe fn G_CallSpawn(ent: *mut gentity_t, g: &mut Game) -> qboolean {
     }
 
     // check normal spawn functions
-    let mut s = addr_of_mut!(spawns) as *mut spawn_t;
+    let mut s = addr_of!(spawns) as *mut spawn_t;
     while !(*s).name.is_null() {
         if strcmp((*s).name, (*ent).classname) == 0 {
             // found it
@@ -256,10 +261,10 @@ Builds a copy of the string, translating \n to real linefeeds
 so message texts can be multi-line
 =============
 */
-pub unsafe extern "C" fn G_NewString(string: *const c_char) -> *mut c_char {
+pub unsafe fn G_NewString(string: *const c_char, g: &mut Game) -> *mut c_char {
     let l: c_int = (strlen(string) + 1) as c_int;
 
-    let newb = G_Alloc(l) as *mut c_char;
+    let newb = G_Alloc(l, g) as *mut c_char;
 
     let mut new_p = newb;
 
@@ -292,11 +297,11 @@ Takes a key/value pair and sets the binary values
 in a gentity
 ===============
 */
-pub unsafe extern "C" fn G_ParseField(key: *const c_char, value: *const c_char, ent: *mut gentity_t) {
+pub unsafe fn G_ParseField(key: *const c_char, value: *const c_char, ent: *mut gentity_t, g: &mut Game) {
     // the C leaves vec uninitialised (see the module doc)
     let mut vec: vec3_t = [0.0; 3];
 
-    let mut f = addr_of_mut!(fields) as *mut field_t;
+    let mut f = addr_of!(fields) as *mut field_t;
     while !(*f).name.is_null() {
         if Q_stricmp((*f).name, key) == 0 {
             // found it
@@ -304,7 +309,7 @@ pub unsafe extern "C" fn G_ParseField(key: *const c_char, value: *const c_char, 
 
             match (*f).type_ {
                 F_LSTRING => {
-                    *(b as *mut *mut c_char) = G_NewString(value);
+                    *(b as *mut *mut c_char) = G_NewString(value, g);
                 }
                 F_VECTOR => {
                     sscanf(value, c!("%f %f %f"), &mut vec[0] as *mut f32, &mut vec[1] as *mut f32, &mut vec[2] as *mut f32);
@@ -361,7 +366,7 @@ pub unsafe fn G_SpawnGEntityFromSpawnVars(g: &mut Game) {
 
     i = 0;
     while i < g.level.numSpawnVars {
-        G_ParseField(g.level.spawnVars[i as usize][0], g.level.spawnVars[i as usize][1], ent);
+        G_ParseField(g.level.spawnVars[i as usize][0], g.level.spawnVars[i as usize][1], ent, g);
         i += 1;
     }
 

@@ -41,8 +41,6 @@ pub struct shaderRemap_t {
 
 pub const MAX_SHADER_REMAPS: usize = 128;
 
-pub static mut remapCount: c_int = 0;
-pub static mut remappedShaders: [shaderRemap_t; MAX_SHADER_REMAPS] = unsafe { core::mem::zeroed() };
 
 /// strcpy into a MAX_QPATH field, cut at MAX_QPATH-1 characters (the C
 /// runs over the field; see the module doc).
@@ -50,11 +48,11 @@ unsafe fn remap_strcpy(dest: *mut c_char, src: *const c_char) {
     Q_strncpyz(dest, src, MAX_QPATH as c_int);
 }
 
-pub unsafe extern "C" fn AddRemap(oldShader: *const c_char, newShader: *const c_char, timeOffset: f32) {
-    let shaders = addr_of_mut!(remappedShaders) as *mut shaderRemap_t;
+pub unsafe fn AddRemap(oldShader: *const c_char, newShader: *const c_char, timeOffset: f32, g: &mut Game) {
+    let shaders = addr_of_mut!(g.remappedShaders) as *mut shaderRemap_t;
     let mut i: c_int = 0;
 
-    while i < remapCount {
+    while i < g.remapCount {
         let r = shaders.add(i as usize);
         if Q_stricmp(oldShader, (*r).oldShader.as_ptr()) == 0 {
             // found it, just update this one
@@ -64,25 +62,24 @@ pub unsafe extern "C" fn AddRemap(oldShader: *const c_char, newShader: *const c_
         }
         i += 1;
     }
-    if remapCount < MAX_SHADER_REMAPS as c_int {
-        let r = shaders.add(remapCount as usize);
+    if g.remapCount < MAX_SHADER_REMAPS as c_int {
+        let r = shaders.add(g.remapCount as usize);
         remap_strcpy((*r).newShader.as_mut_ptr(), newShader);
         remap_strcpy((*r).oldShader.as_mut_ptr(), oldShader);
         (*r).timeOffset = timeOffset;
-        remapCount += 1;
+        g.remapCount += 1;
     }
 }
 
-static mut BuildShaderStateConfig_buff: [c_char; MAX_STRING_CHARS as usize * 4] = [0; MAX_STRING_CHARS as usize * 4];
 
-pub unsafe extern "C" fn BuildShaderStateConfig() -> *const c_char {
-    let buff = addr_of_mut!(BuildShaderStateConfig_buff) as *mut c_char;
+pub unsafe fn BuildShaderStateConfig(g: &mut Game) -> *const c_char {
+    let buff = addr_of_mut!(g.BuildShaderStateConfig_buff) as *mut c_char;
     let mut out = [0 as c_char; (MAX_QPATH as usize * 2) + 5];
-    let shaders = addr_of_mut!(remappedShaders) as *mut shaderRemap_t;
+    let shaders = addr_of_mut!(g.remappedShaders) as *mut shaderRemap_t;
 
     memset(buff as *mut c_void, 0, MAX_STRING_CHARS as usize);
     let mut i: c_int = 0;
-    while i < remapCount {
+    while i < g.remapCount {
         let r = shaders.add(i as usize);
         com_sprintf!(
             out.as_mut_ptr(),
@@ -272,8 +269,8 @@ pub unsafe fn G_UseTargets(ent: *mut gentity_t, activator: *mut gentity_t, g: &m
 
     if !(*ent).targetShaderName.is_null() && !(*ent).targetShaderNewName.is_null() {
         let f: f32 = (g.level.time as f64 * 0.001) as f32;
-        AddRemap((*ent).targetShaderName, (*ent).targetShaderNewName, f);
-        trap_SetConfigstring(CS_SHADERSTATE as c_int, cs(BuildShaderStateConfig()));
+        AddRemap((*ent).targetShaderName, (*ent).targetShaderNewName, f, g);
+        trap_SetConfigstring(CS_SHADERSTATE as c_int, cs(BuildShaderStateConfig(g)));
     }
 
     if (*ent).target.is_null() {
@@ -306,13 +303,11 @@ This is just a convenience function
 for printing vectors
 =============
 */
-static mut vtos_index: c_int = 0;
-static mut vtos_str: [[c_char; 32]; 8] = [[0; 32]; 8];
 
-pub unsafe extern "C" fn vtos(v: *const vec_t) -> *mut c_char {
+pub unsafe fn vtos(v: *const vec_t, g: &mut Game) -> *mut c_char {
     // use an array so that multiple vtos won't collide
-    let s = (addr_of_mut!(vtos_str) as *mut [c_char; 32]).add(vtos_index as usize) as *mut c_char;
-    vtos_index = (vtos_index + 1) & 7;
+    let s = (addr_of_mut!(g.vtos_str) as *mut [c_char; 32]).add(g.vtos_index as usize) as *mut c_char;
+    g.vtos_index = (g.vtos_index + 1) & 7;
 
     com_sprintf!(s, 32, c!("(%i %i %i)"), c_ftoi(*v), c_ftoi(*v.add(1)), c_ftoi(*v.add(2)));
 

@@ -928,7 +928,7 @@ pub unsafe fn ClientConnect(clientNum: c_int, firstTime: qboolean, isBot: qboole
     // recommanding PB based IP / GUID banning, the builtin system is pretty limited
     // check to see if they are on the banned IP list
     value = Info_ValueForKey(userinfo.as_ptr(), c!("ip"));
-    if G_FilterPacket(value) != 0 {
+    if G_FilterPacket(value, g) != 0 {
         return c!("You are banned from this server.") as *mut c_char;
     }
 
@@ -1301,7 +1301,7 @@ pub unsafe fn ClientDisconnect(clientNum: c_int, g: &mut Game) {
 
     // cleanup if we are kicking a bot that
     // hasn't spawned yet
-    G_RemoveQueuedBotBegin(clientNum);
+    G_RemoveQueuedBotBegin(clientNum, g);
 
     ent = g_ent(clientNum);
     if (*ent).client.is_null() {

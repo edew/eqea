@@ -196,7 +196,7 @@ pub unsafe fn SP_target_speaker(ent: *mut gentity_t, g: &mut Game) {
     G_SpawnFloat(c!("random"), c!("0"), &mut (*ent).random, g);
 
     if G_SpawnString(c!("noise"), c!("NOSOUND"), &mut s, g) == 0 {
-        g_error!(c!("target_speaker without a noise key at %s"), vtos((*ent).s.origin.as_ptr()));
+        g_error!(c!("target_speaker without a noise key at %s"), vtos((*ent).s.origin.as_ptr(), g));
     }
 
     // force all client reletive sounds to be "activator" speakers that
@@ -317,7 +317,7 @@ pub unsafe fn target_laser_start(self_: *mut gentity_t, g: &mut Game) {
             g_printf!(
                 c!("%s at %s: %s is a bad target\n"),
                 (*self_).classname,
-                vtos((*self_).s.origin.as_ptr()),
+                vtos((*self_).s.origin.as_ptr(), g),
                 (*self_).target,
             );
         }
@@ -368,9 +368,9 @@ pub unsafe fn target_teleporter_use(
 /*QUAKED target_teleporter (1 0 0) (-8 -8 -8) (8 8 8)
 The activator will be teleported away.
 */
-pub unsafe fn SP_target_teleporter(self_: *mut gentity_t, _g: &mut Game) {
+pub unsafe fn SP_target_teleporter(self_: *mut gentity_t, g: &mut Game) {
     if (*self_).targetname.is_null() {
-        g_printf!(c!("untargeted %s at %s\n"), (*self_).classname, vtos((*self_).s.origin.as_ptr()));
+        g_printf!(c!("untargeted %s at %s\n"), (*self_).classname, vtos((*self_).s.origin.as_ptr(), g));
     }
 
     (*self_).use_ = Some(target_teleporter_use);

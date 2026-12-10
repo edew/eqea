@@ -11,9 +11,6 @@
 
 use super::*;
 
-pub static mut podium1: *mut gentity_t = null_mut();
-pub static mut podium2: *mut gentity_t = null_mut();
-pub static mut podium3: *mut gentity_t = null_mut();
 
 /*
 ==================
@@ -283,11 +280,11 @@ unsafe fn CelebrateStart(player: *mut gentity_t, g: &mut Game) {
 }
 
 #[cfg_attr(missionpack, allow(dead_code))]
-static mut offsetFirst: vec3_t = [0.0, 0.0, 74.0];
+static offsetFirst: vec3_t = [0.0, 0.0, 74.0];
 #[cfg_attr(missionpack, allow(dead_code))]
-static mut offsetSecond: vec3_t = [-10.0, 60.0, 54.0];
+static offsetSecond: vec3_t = [-10.0, 60.0, 54.0];
 #[cfg_attr(missionpack, allow(dead_code))]
-static mut offsetThird: vec3_t = [-19.0, -60.0, 45.0];
+static offsetThird: vec3_t = [-19.0, -60.0, 45.0];
 
 #[cfg_attr(missionpack, allow(dead_code))]
 /// The C's `VectorMA( level.intermission_origin,
@@ -336,16 +333,16 @@ unsafe fn PodiumPlacementThink(podium: *mut gentity_t, g: &mut Game) {
     G_SetOrigin(podium, origin.as_mut_ptr());
 
     // the C repeats this block for each of the three
-    if !podium1.is_null() {
-        place_on_podium(podium, podium1, addr_of!(offsetFirst) as *const vec_t, g);
+    if !g.podium1.is_null() {
+        place_on_podium(podium, g.podium1, addr_of!(offsetFirst) as *const vec_t, g);
     }
 
-    if !podium2.is_null() {
-        place_on_podium(podium, podium2, addr_of!(offsetSecond) as *const vec_t, g);
+    if !g.podium2.is_null() {
+        place_on_podium(podium, g.podium2, addr_of!(offsetSecond) as *const vec_t, g);
     }
 
-    if !podium3.is_null() {
-        place_on_podium(podium, podium3, addr_of!(offsetThird) as *const vec_t, g);
+    if !g.podium3.is_null() {
+        place_on_podium(podium, g.podium3, addr_of!(offsetThird) as *const vec_t, g);
     }
 }
 
@@ -395,43 +392,43 @@ pub unsafe fn SpawnModelsOnVictoryPads(g: &mut Game) {
         (*g.level.clients.offset(g.level.sortedClients[k] as isize)).ps.persistant[PERS_RANK as usize] & !RANK_TIED_FLAG
     };
 
-    podium1 = null_mut();
-    podium2 = null_mut();
-    podium3 = null_mut();
+    g.podium1 = null_mut();
+    g.podium2 = null_mut();
+    g.podium3 = null_mut();
 
     podium = SpawnPodium(g);
 
     player = SpawnModelOnVictoryPad(
         podium,
-        addr_of_mut!(offsetFirst) as *mut vec_t,
+        addr_of!(offsetFirst) as *mut vec_t,
         ents.offset(g.level.sortedClients[0] as isize),
         rank(g, 0), g
     );
     if !player.is_null() {
         (*player).nextthink = g.level.time.wrapping_add(2000);
         (*player).think = Some(CelebrateStart);
-        podium1 = player;
+        g.podium1 = player;
     }
 
     player = SpawnModelOnVictoryPad(
         podium,
-        addr_of_mut!(offsetSecond) as *mut vec_t,
+        addr_of!(offsetSecond) as *mut vec_t,
         ents.offset(g.level.sortedClients[1] as isize),
         rank(g, 1), g
     );
     if !player.is_null() {
-        podium2 = player;
+        g.podium2 = player;
     }
 
     if g.level.numNonSpectatorClients > 2 {
         player = SpawnModelOnVictoryPad(
             podium,
-            addr_of_mut!(offsetThird) as *mut vec_t,
+            addr_of!(offsetThird) as *mut vec_t,
             ents.offset(g.level.sortedClients[2] as isize),
             rank(g, 2), g
         );
         if !player.is_null() {
-            podium3 = player;
+            g.podium3 = player;
         }
     }
 }
@@ -446,8 +443,8 @@ pub unsafe fn Svcmd_AbortPodium_f(g: &mut Game) {
         return;
     }
 
-    if !podium1.is_null() {
-        (*podium1).nextthink = g.level.time;
-        (*podium1).think = Some(CelebrateStop);
+    if !g.podium1.is_null() {
+        (*g.podium1).nextthink = g.level.time;
+        (*g.podium1).think = Some(CelebrateStop);
     }
 }

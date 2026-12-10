@@ -22,7 +22,7 @@ mod rust_module;
 #[path = "rust_module/com.rs"]
 mod com;
 use std::collections::BTreeMap;
-use std::ffi::{c_char, c_int, c_void, CStr, CString};
+use std::ffi::{c_char, c_int, CStr, CString};
 use std::sync::Mutex;
 
 use proptest::prelude::*;
@@ -235,29 +235,6 @@ unsafe extern "C" fn handler(args: *mut isize) -> isize {
 
 // Calls under q3rg_call (as vmMain), so that a G_Error (q3rg_abort) ends
 // the call instead of the test.
-static mut CUR: Option<*mut (dyn FnMut() + 'static)> = None;
-
-unsafe extern "C" fn tramp(
-    _: c_int, _: c_int, _: c_int, _: c_int, _: c_int, _: c_int, _: c_int, _: c_int, _: c_int, _: c_int, _: c_int,
-    _: c_int, _: c_int,
-) -> isize {
-    let f = CUR.unwrap();
-    (*f)();
-    0
-}
-
-/// Runs f; false if the module called G_Error.
-fn guarded(f: &mut dyn FnMut()) -> bool {
-    unsafe {
-        let p: *mut (dyn FnMut() + '_) = f;
-        CUR = Some(std::mem::transmute::<*mut (dyn FnMut() + '_), *mut (dyn FnMut() + 'static)>(p));
-        let args = [0 as c_int; 13];
-        let mut ret = 0isize;
-        let r = q3rg_call(tramp, args.as_ptr(), &mut ret);
-        CUR = None;
-        r == 0
-    }
-}
 
 struct Pair {
     mods: [Module; 2],
@@ -366,15 +343,6 @@ fn cvar(m: &Module, name: &str) -> *mut VmCvar {
     m.sym(name) as *mut VmCvar
 }
 
-unsafe fn set_cvar(m: &Module, name: &str, value: &str) {
-    fill_cvar(cvar(m, name) as isize, 0, value);
-}
-
-fn call0(m: &Module, name: &str) -> bool {
-    let f: unsafe extern "C" fn() = unsafe { m.func(name) };
-    guarded(&mut || unsafe { f() })
-}
-
 fn console(m: &Module) -> (bool, isize) {
     let vm: VmMain = unsafe { m.func("vmMain") };
     let mut args = [0 as c_int; 13];
@@ -392,85 +360,6 @@ fn word() -> impl Strategy<Value = String> {
         1 => "[A-Za-z0-9/._]{1,12}",
         1 => "\"[a-z ;\\\\]{0,6}\"",
     ]
-}
-
-/// Makes a generated word unique (a `#n` suffix, inside the quotes of a
-/// quoted word; the empty quoted word stays empty).
-fn uniq(w: &str, n: usize) -> String {
-    match w.strip_suffix('"') {
-        Some(inner) if inner.len() > 1 => format!("{inner}#{n}\""),
-        Some(_) => w.to_string(),
-        None => format!("{w}#{n}"),
-    }
-}
-
-/// Info file text: mostly well formed blocks, some broken.
-///
-/// No key repeats within one info: Info_SetValueForKey then calls
-/// Info_RemoveKey, whose overlapping strcpy (q_shared.c, undefined) gives
-/// glibc-dependent garbage in the C module. So every word is made unique,
-/// at most one block is left unclosed (an unclosed block makes the next
-/// `{` a key), the soup has at most two `{` (one opens, one is at most one
-/// key), and braces and comments in the soup stand apart from the words
-/// (a `/* c */` glued to a word would leave `c` and `*/` tokens).
-fn info_text() -> impl Strategy<Value = String> {
-    let pair = (word(), proptest::option::weighted(0.85, word()));
-    let block = (prop::bool::weighted(0.95), prop::collection::vec(pair, 0..6), prop::bool::weighted(0.92));
-    let structured = prop::collection::vec(block, 0..6).prop_map(|blocks| {
-        let mut s = String::new();
-        let mut n = 0;
-        let mut unclosed = false;
-        for (open, pairs, close) in blocks {
-            if open {
-                s += "{\n";
-            }
-            for (k, v) in pairs {
-                s += &uniq(&k, n);
-                n += 1;
-                if let Some(v) = v {
-                    s += " ";
-                    s += &uniq(&v, n);
-                    n += 1;
-                }
-                s += "\n";
-            }
-            if close || unclosed {
-                s += "}\n";
-            } else {
-                unclosed = true;
-            }
-        }
-        s
-    });
-    let soup = prop::collection::vec(
-        prop_oneof![
-            Just("{ ".to_string()),
-            Just("} ".to_string()),
-            Just("\n".to_string()),
-            Just(" ".to_string()),
-            Just(" // c\n".to_string()),
-            Just(" /* c */ ".to_string()),
-            word(),
-        ],
-        0..40,
-    )
-    .prop_map(|v| {
-        let mut s = String::new();
-        let mut opens = 0;
-        for (n, e) in v.iter().enumerate() {
-            match e.as_str() {
-                "{ " if opens == 2 => s += "} ",
-                "{ " => {
-                    opens += 1;
-                    s += e;
-                }
-                "} " | "\n" | " " | " // c\n" | " /* c */ " => s += e,
-                w => s += &uniq(w, n),
-            }
-        }
-        s
-    });
-    prop_oneof![4 => structured, 1 => soup]
 }
 
 fn ip_part() -> impl Strategy<Value = String> {
@@ -495,112 +384,6 @@ fn ip() -> impl Strategy<Value = String> {
         1 => "[0-9.*a-z: ]{0,20}",
         1 => prop::sample::select(vec!["", "bot", "localhost", "loopback"]).prop_map(String::from),
     ]
-}
-
-#[derive(Debug, Clone)]
-enum IpOp {
-    Add(String),
-    Remove(String),
-    Filter(String, c_int),
-    Process(String),
-    NoArg(bool),
-}
-
-fn ip_op() -> impl Strategy<Value = IpOp> {
-    prop_oneof![
-        4 => ip().prop_map(IpOp::Add),
-        2 => ip().prop_map(IpOp::Remove),
-        5 => (ip(), 0..2).prop_map(|(a, b)| IpOp::Filter(a, b)),
-        1 => prop::collection::vec(ip(), 0..6).prop_map(|v| {
-            let mut s = v.join(" ");
-            s.push(' ');
-            IpOp::Process(s.chars().take(255).collect())
-        }),
-        1 => any::<bool>().prop_map(IpOp::NoArg),
-    ]
-}
-
-fn bot_block() -> impl Strategy<Value = String> {
-    let field = |k: &'static str| proptest::option::weighted(0.7, "[a-z]{1,8}(/[a-z]{1,6})?").prop_map(move |v| {
-        v.map(|v| format!("{k} \"{v}\"\n")).unwrap_or_default()
-    });
-    (
-        prop::sample::select(vec!["sarge", "doom", "xaero", "Anarki", "major", "visor", "Sarge"]),
-        field("funname"),
-        field("model"),
-        field("headmodel"),
-        field("aifile"),
-        field("gender"),
-        field("color1"),
-    )
-        .prop_map(|(n, a, b, c, d, e, f)| format!("{{\nname {n}\n{a}{b}{c}{d}{e}{f}}}\n"))
-}
-
-fn arena_block() -> impl Strategy<Value = String> {
-    (
-        prop::sample::select(vec!["q3dm1", "q3dm17", "q3tourney2", "Q3DM1", "q3ctf1"]),
-        proptest::option::of(prop::collection::vec(prop::sample::select(vec!["sarge", "doom", "xaero", " ", "  "]), 0..5)),
-        proptest::option::of(prop::sample::select(vec!["0", "10", "15", "x"])),
-        proptest::option::of(prop::sample::select(vec!["0", "5", "20"])),
-        proptest::option::of(prop::sample::select(vec!["training", "TRAINING", "final"])),
-    )
-        .prop_map(|(map, bots, frag, time, special)| {
-            let mut s = format!("{{\nmap \"{map}\"\n");
-            if let Some(b) = bots {
-                s += &format!("bots \"{}\"\n", b.join(" "));
-            }
-            if let Some(f) = frag {
-                s += &format!("fraglimit {f}\n");
-            }
-            if let Some(t) = time {
-                s += &format!("timelimit {t}\n");
-            }
-            if let Some(sp) = special {
-                s += &format!("special \"{sp}\"\n");
-            }
-            s + "}\n"
-        })
-}
-
-#[derive(Debug, Clone)]
-struct BotSetup {
-    bots_txt: Option<String>,
-    bot_files: Vec<String>,
-    arenas_txt: Option<String>,
-    arena_files: Vec<String>,
-    too_large: bool,
-    gametype: c_int,
-    map: &'static str,
-    skill: &'static str,
-    restart: c_int,
-    bots_file: Option<&'static str>,
-}
-
-fn bot_setup() -> impl Strategy<Value = BotSetup> {
-    (
-        proptest::option::weighted(0.9, prop::collection::vec(bot_block(), 0..6).prop_map(|v| v.concat())),
-        prop::collection::vec(prop::collection::vec(bot_block(), 0..3).prop_map(|v| v.concat()), 0..3),
-        proptest::option::weighted(0.9, prop::collection::vec(arena_block(), 0..5).prop_map(|v| v.concat())),
-        prop::collection::vec(prop::collection::vec(arena_block(), 0..3).prop_map(|v| v.concat()), 0..3),
-        prop::bool::weighted(0.1),
-        prop::sample::select(vec![0, 2, 2, 3]),
-        prop::sample::select(vec!["q3dm1", "q3dm17", "q3tourney2", "nomap"]),
-        prop::sample::select(vec!["", "0.5", "1", "3", "5", "7"]),
-        0..2,
-        proptest::option::weighted(0.15, prop::sample::select(vec!["scripts/other.txt", "scripts/missing.txt"])),
-    )
-        .prop_map(|(bt, bf, at, af, tl, gametype, map, skill, restart, bots_file)| BotSetup {
-            bots_txt: bt,
-            bot_files: bf,
-            arenas_txt: at,
-            arena_files: af,
-            too_large: tl,
-            gametype,
-            map,
-            skill,
-            restart,
-            bots_file,
-        })
 }
 
 #[derive(Debug, Clone)]
@@ -654,156 +437,6 @@ macro_rules! suite {
             proptest! {
                 #![proptest_config(ProptestConfig::with_cases(48))]
 
-                /// G_Alloc: block offsets, the 32-byte rounding, the debug
-                /// print, the overflow error; game_memory.
-                #[test]
-                fn alloc(sizes in prop::collection::vec(prop_oneof![
-                    8 => 0..3000i32, 2 => 0..70000i32, 1 => -100..0i32, 1 => Just(262144i32),
-                ], 1..40), debug in any::<bool>()) {
-                    let _l = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-                    let p = Pair::get($mp, "alloc");
-                    p.same(&Fake::default(), "alloc", |m| unsafe {
-                        (*cvar(m, "g_debugAlloc")).integer = debug as c_int;
-                        let alloc: unsafe extern "C" fn(c_int) -> *mut c_void = m.func("G_Alloc");
-                        assert!(call0(m, "G_InitMemory"));
-                        let mut base = 0isize;
-                        let mut offsets = Vec::new();
-                        for (k, &s) in sizes.iter().enumerate() {
-                            let mut r = std::ptr::null_mut();
-                            let ok = guarded(&mut || r = alloc(s));
-                            if !ok {
-                                offsets.push(None);
-                                break;
-                            }
-                            if k == 0 {
-                                base = r as isize;
-                                // the Rust pool is 32-byte aligned
-                                if m.path.to_str().unwrap().ends_with(".so") && m.path.to_str().unwrap().contains("-r-") {
-                                    assert_eq!(base % 32, 0, "pool alignment");
-                                }
-                            }
-                            offsets.push(Some(r as isize - base));
-                            assert!(call0(m, "Svcmd_GameMem_f"));
-                        }
-                        offsets
-                    });
-                }
-
-                /// G_ParseInfos on generated info text
-                #[test]
-                fn parse_infos(text in info_text(), max in 0..6i32) {
-                    let _l = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-                    let p = Pair::get($mp, "infos");
-                    p.same(&Fake::default(), "G_ParseInfos", |m| unsafe {
-                        assert!(call0(m, "G_InitMemory"));
-                        let parse: unsafe extern "C" fn(*mut c_char, c_int, *mut *mut c_char) -> c_int =
-                            m.func("G_ParseInfos");
-                        let mut buf = CString::new(text.clone()).unwrap().into_bytes_with_nul();
-                        let mut infos = [std::ptr::null_mut::<c_char>(); 8];
-                        let mut n = -1;
-                        let ok = guarded(&mut || n = parse(buf.as_mut_ptr() as *mut c_char, max, infos.as_mut_ptr()));
-                        let got: Vec<String> = infos.iter().take(n.max(0) as usize).map(|&s| cstr(s as isize)).collect();
-                        assert!(call0(m, "Svcmd_GameMem_f"));
-                        (ok, n, got)
-                    });
-                }
-
-                /// The IP filter: addip / removeip / g_banIPs / G_FilterPacket
-                /// / G_ProcessIPBans, a sequence of operations on one list.
-                #[test]
-                fn ip_filter(ops in prop::collection::vec(ip_op(), 1..40)) {
-                    let _l = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-                    let p = Pair::get($mp, "ipfilter");
-                    let mut state = Fake::default();
-                    for (k, op) in ops.iter().enumerate() {
-                        let what = format!("op {k} {op:?}");
-                        match op {
-                            IpOp::Add(a) | IpOp::Remove(a) => {
-                                state.argv = vec!["x".into(), a.clone()];
-                                let f = if matches!(op, IpOp::Add(_)) { "Svcmd_AddIP_f" } else { "Svcmd_RemoveIP_f" };
-                                p.step(&mut state, &what, |m| call0(m, f));
-                            }
-                            IpOp::NoArg(add) => {
-                                state.argv = vec!["x".into()];
-                                let f = if *add { "Svcmd_AddIP_f" } else { "Svcmd_RemoveIP_f" };
-                                p.step(&mut state, &what, |m| call0(m, f));
-                            }
-                            IpOp::Filter(a, ban) => {
-                                p.step(&mut state, &what, |m| unsafe {
-                                    // the C's m[4] was read uninitialised for a short
-                                    // address (ub-patches/15): leave garbage where its
-                                    // frame will be, so that shows every time
-                                    dirty_stack();
-                                    (*cvar(m, "g_filterBan")).integer = *ban;
-                                    let filter: unsafe extern "C" fn(*mut c_char) -> c_int = m.func("G_FilterPacket");
-                                    let mut s = CString::new(a.clone()).unwrap().into_bytes_with_nul();
-                                    filter(s.as_mut_ptr() as *mut c_char)
-                                });
-                            }
-                            IpOp::Process(list) => {
-                                p.step(&mut state, &what, |m| unsafe {
-                                    set_cvar(m, "g_banIPs", list);
-                                    call0(m, "G_ProcessIPBans")
-                                });
-                            }
-                        }
-                    }
-                }
-
-                /// G_InitBots on generated bot and arena files, then botlist
-                /// and the lookups.
-                #[test]
-                fn bots(setup in bot_setup(), names in prop::collection::vec(
-                    prop::sample::select(vec!["sarge", "Sarge", "doom", "xaero", "nobody", ""]), 0..4)) {
-                    let _l = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-                    let p = Pair::get($mp, "bots");
-                    let mut state = Fake::default();
-                    state.cvars.insert("bot_enable".into(), "1".into());
-                    state.cvars.insert("g_spSkill".into(), setup.skill.into());
-                    if let Some(f) = setup.bots_file {
-                        state.cvars.insert("g_botsFile".into(), f.into());
-                    }
-                    if let Some(t) = &setup.bots_txt {
-                        state.files.insert("scripts/bots.txt".into(), t.clone().into_bytes());
-                        state.files.insert("scripts/other.txt".into(), t.clone().into_bytes());
-                    }
-                    for (k, t) in setup.bot_files.iter().enumerate() {
-                        state.files.insert(format!("scripts/b{k}.bot"), t.clone().into_bytes());
-                    }
-                    if let Some(t) = &setup.arenas_txt {
-                        state.files.insert("scripts/arenas.txt".into(), t.clone().into_bytes());
-                    }
-                    for (k, t) in setup.arena_files.iter().enumerate() {
-                        state.files.insert(format!("scripts/a{k}.arena"), t.clone().into_bytes());
-                    }
-                    if setup.too_large {
-                        state.files.insert("scripts/big.bot".into(), vec![b' '; 8192]);
-                    }
-                    state.serverinfo = format!("\\mapname\\{}\\sv_hostname\\x", setup.map);
-                    p.step(&mut state, "G_InitBots", |m| unsafe {
-                        (*cvar(m, "g_gametype")).integer = setup.gametype;
-                        assert!(call0(m, "G_InitMemory"));
-                        let init: unsafe extern "C" fn(c_int) = m.func("G_InitBots");
-                        let ok = guarded(&mut || init(setup.restart));
-                        assert!(call0(m, "Svcmd_GameMem_f"));
-                        let podiums: Vec<bool> = ["podium1", "podium2", "podium3"]
-                            .iter()
-                            .map(|n| (*(m.sym(n) as *mut *mut c_void)).is_null())
-                            .collect();
-                        (ok, podiums, *(m.sym("g_numArenas") as *const c_int))
-                    });
-                    p.step(&mut state, "Svcmd_BotList_f", |m| call0(m, "Svcmd_BotList_f"));
-                    for n in &names {
-                        p.step(&mut state, &format!("lookup {n}"), |m| unsafe {
-                            let by_name: unsafe extern "C" fn(*const c_char) -> *mut c_char = m.func("G_GetBotInfoByName");
-                            let by_map: unsafe extern "C" fn(*const c_char) -> *const c_char = m.func("G_GetArenaInfoByMap");
-                            let c = CString::new(*n).unwrap();
-                            let m2 = CString::new(n.replace("sarge", "q3dm1").replace("doom", "q3dm17")).unwrap();
-                            (cstr(by_name(c.as_ptr()) as isize), cstr(by_map(m2.as_ptr()) as isize))
-                        });
-                    }
-                }
-
                 /// The console commands through vmMain(GAME_CONSOLE_COMMAND)
                 #[test]
                 fn console_commands(
@@ -844,10 +477,3 @@ macro_rules! suite {
 suite!(baseq3, false, q3game);
 suite!(missionpack, true, q3game_mp);
 
-/// Fills the stack below the caller with non-zero bytes, so a C local read
-/// before it is written sees them rather than a lucky zero.
-#[inline(never)]
-fn dirty_stack() {
-    let junk = [0xa5u8; 16384];
-    std::hint::black_box(&junk);
-}

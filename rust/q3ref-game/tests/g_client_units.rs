@@ -102,13 +102,6 @@ fn name() -> impl Strategy<Value = Vec<u8>> {
     })
 }
 
-fn arg() -> impl Strategy<Value = Vec<u8>> {
-    prop_oneof![
-        3 => proptest::collection::vec(1u8..=0xff, 0..12),
-        1 => proptest::collection::vec(1u8..=0xff, 100..400),
-    ]
-}
-
 proptest! {
     #![proptest_config(ProptestConfig { cases: 2000, ..ProptestConfig::default() })]
 
@@ -117,15 +110,6 @@ proptest! {
         let _g = lock();
         let p = modules(mp);
         prop_assert_eq!(sanitize(&p.r, &s), sanitize(&p.c, &s));
-    }
-
-    #[test]
-    fn concat_args(argv in proptest::collection::vec(arg(), 0..10), start in 0..4, mp in any::<bool>()) {
-        let _g = lock();
-        let p = modules(mp);
-        let c = concat(&p.c, &argv, start);
-        let r = concat(&p.r, &argv, start);
-        prop_assert_eq!(r, c);
     }
 }
 

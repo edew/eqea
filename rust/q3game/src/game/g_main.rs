@@ -44,6 +44,38 @@ pub struct Game {
     pub level: level_locals_t,
     /// the bots (ai_*.c)
     pub ai: Ai,
+    pub allocPoint: c_int,
+    pub ipFilters: [ipFilter_t; MAX_IPFILTERS as usize],
+    pub numIPFilters: c_int,
+    pub remapCount: c_int,
+    pub remappedShaders: [shaderRemap_t; MAX_SHADER_REMAPS],
+    pub BuildShaderStateConfig_buff: [c_char; MAX_STRING_CHARS as usize * 4],
+    pub vtos_index: c_int,
+    pub vtos_str: [[c_char; 32]; 8],
+    pub pushed: [pushed_t; MAX_GENTITIES as usize],
+    pub pushed_p: *mut pushed_t,
+    pub teamgame: teamgame_t,
+    #[cfg_attr(not(missionpack), allow(dead_code))] // used by MISSIONPACK code only
+    pub neutralObelisk: *mut gentity_t,
+    pub g_numBots: c_int,
+    pub g_botInfos: [*mut c_char; MAX_BOTS as usize],
+    pub g_numArenas: c_int,
+    pub g_arenaInfos: [*mut c_char; MAX_ARENAS as usize],
+    pub botSpawnQueue: [botSpawnQueue_t; BOT_SPAWN_QUEUE_DEPTH],
+    pub checkminimumplayers_time: c_int,
+    pub line: [c_char; MAX_STRING_CHARS as usize],
+    /// player_die's `static` i
+    pub player_die_i: c_int,
+    pub itemRegistered: [qboolean; MAX_ITEMS as usize],
+    pub podium1: *mut gentity_t,
+    pub podium2: *mut gentity_t,
+    pub podium3: *mut gentity_t,
+    pub lastMod: c_int,
+    pub s_quadFactor: f32,
+    pub wp_forward: vec3_t,
+    pub wp_right: vec3_t,
+    pub wp_up: vec3_t,
+    pub wp_muzzle: vec3_t,
 }
 
 impl Game {
@@ -51,6 +83,36 @@ impl Game {
         Game {
             level: unsafe { core::mem::zeroed() },
             ai: Ai::new(),
+            allocPoint: 0,
+            ipFilters: [ipFilter_t { mask: 0, compare: 0 }; MAX_IPFILTERS as usize],
+            numIPFilters: 0,
+            remapCount: 0,
+            remappedShaders: unsafe { core::mem::zeroed() },
+            BuildShaderStateConfig_buff: [0; MAX_STRING_CHARS as usize * 4],
+            vtos_index: 0,
+            vtos_str: [[0; 32]; 8],
+            pushed: unsafe { core::mem::zeroed() },
+            pushed_p: null_mut(),
+            teamgame: unsafe { core::mem::zeroed() },
+            neutralObelisk: null_mut(),
+            g_numBots: 0,
+            g_botInfos: [null_mut(); MAX_BOTS as usize],
+            g_numArenas: 0,
+            g_arenaInfos: [null_mut(); MAX_ARENAS as usize],
+            botSpawnQueue: [botSpawnQueue_t { clientNum: 0, spawnTime: 0 }; BOT_SPAWN_QUEUE_DEPTH],
+            checkminimumplayers_time: 0,
+            line: [0; MAX_STRING_CHARS as usize],
+            player_die_i: 0,
+            itemRegistered: [0; MAX_ITEMS as usize],
+            podium1: null_mut(),
+            podium2: null_mut(),
+            podium3: null_mut(),
+            lastMod: -1,
+            s_quadFactor: 0.0,
+            wp_forward: [0.0; 3],
+            wp_right: [0.0; 3],
+            wp_up: [0.0; 3],
+            wp_muzzle: [0.0; 3],
         }
     }
 }
@@ -495,12 +557,12 @@ pub unsafe fn G_RemapTeamShaders(g: &mut Game) {
         let mut string = [0 as c_char; 1024];
         let f: f32 = (g.level.time as f64 * 0.001) as f32;
         com_sprintf!(string.as_mut_ptr(), string.len() as c_int, c!("team_icon/%s_red"), g_redteam.string.as_ptr());
-        AddRemap(c!("textures/ctf2/redteam01"), string.as_ptr(), f);
-        AddRemap(c!("textures/ctf2/redteam02"), string.as_ptr(), f);
+        AddRemap(c!("textures/ctf2/redteam01"), string.as_ptr(), f, g);
+        AddRemap(c!("textures/ctf2/redteam02"), string.as_ptr(), f, g);
         com_sprintf!(string.as_mut_ptr(), string.len() as c_int, c!("team_icon/%s_blue"), g_blueteam.string.as_ptr());
-        AddRemap(c!("textures/ctf2/blueteam01"), string.as_ptr(), f);
-        AddRemap(c!("textures/ctf2/blueteam02"), string.as_ptr(), f);
-        trap_SetConfigstring(CS_SHADERSTATE, cs(BuildShaderStateConfig()));
+        AddRemap(c!("textures/ctf2/blueteam01"), string.as_ptr(), f, g);
+        AddRemap(c!("textures/ctf2/blueteam02"), string.as_ptr(), f, g);
+        trap_SetConfigstring(CS_SHADERSTATE, cs(BuildShaderStateConfig(g)));
     }
 }
 
@@ -596,9 +658,9 @@ pub unsafe fn G_InitGame(levelTime: c_int, randomSeed: c_int, restart: c_int, g:
 
     G_RegisterCvars(g);
 
-    G_ProcessIPBans();
+    G_ProcessIPBans(g);
 
-    G_InitMemory();
+    G_InitMemory(g);
 
     // set some level globals
     memset(addr_of_mut!(g.level) as *mut c_void, 0, size_of::<level_locals_t>());
@@ -666,7 +728,7 @@ pub unsafe fn G_InitGame(levelTime: c_int, randomSeed: c_int, restart: c_int, g:
     // reserve some spots for dead player bodies
     InitBodyQue(g);
 
-    ClearRegisteredItems();
+    ClearRegisteredItems(g);
 
     // parse the key/value pairs and spawn gentities
     G_SpawnEntitiesFromString(g);
@@ -679,7 +741,7 @@ pub unsafe fn G_InitGame(levelTime: c_int, randomSeed: c_int, restart: c_int, g:
         G_CheckTeamItems(g);
     }
 
-    SaveRegisteredItems();
+    SaveRegisteredItems(g);
 
     g_printf!(c!("-----------------------------------\n"));
 
@@ -692,7 +754,7 @@ pub unsafe fn G_InitGame(levelTime: c_int, randomSeed: c_int, restart: c_int, g:
     if trap_Cvar_VariableIntegerValue(c"bot_enable") != 0 {
         BotAISetup(restart, g);
         BotAILoadMap(restart, g);
-        G_InitBots(restart as qboolean);
+        G_InitBots(restart as qboolean, g);
     }
 
     G_RemapTeamShaders(g);
@@ -1836,11 +1898,10 @@ pub unsafe fn CheckTeamVote(team: c_int, g: &mut Game) {
 CheckCvars
 ==================
 */
-static mut lastMod: c_int = -1;
 
-pub unsafe extern "C" fn CheckCvars() {
-    if g_password.modificationCount != lastMod {
-        lastMod = g_password.modificationCount;
+pub unsafe fn CheckCvars(g: &mut Game) {
+    if g_password.modificationCount != g.lastMod {
+        g.lastMod = g_password.modificationCount;
         if g_password.string[0] != 0 && Q_stricmp(g_password.string.as_ptr(), c!("none")) != 0 {
             trap_Cvar_Set(c"g_needpass", c"1");
         } else {
@@ -2003,7 +2064,7 @@ pub unsafe fn G_RunFrame(levelTime: c_int, g: &mut Game) {
     CheckTeamVote(TEAM_BLUE, g);
 
     // for tracking changes
-    CheckCvars();
+    CheckCvars(g);
 
     if g_listEntity.integer != 0 {
         i = 0;

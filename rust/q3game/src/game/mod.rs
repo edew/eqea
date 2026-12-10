@@ -13,7 +13,11 @@
 //! - The module's state is g_main's [`g_main::Game`], in one static
 //!   (`GAME`) that vmMain borrows; every function that touches it takes it
 //!   as its last parameter, `g: &mut Game` (the callbacks in gentity_t
-//!   too). The globals not moved into it yet are `pub static mut`.
+//!   too). What stays outside it: g_entities and g_clients (the engine
+//!   reads and writes them where trap_LocateGameData put them), the
+//!   vmCvar_t globals and gameCvarTable (trap_Cvar_Update writes them),
+//!   g_mem's pool memory (pointed into from everywhere), and q3bg's
+//!   bg_itemlist (shared with cgame and ui).
 //!   Nothing is `#[no_mangle]`: the engine (qcommon's VM_Create) and the
 //!   comparison tests (rust/q3ref-game) link the module and take what they
 //!   use by path (dllEntry and vmMain from the crate root), so rustc's

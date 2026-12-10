@@ -265,7 +265,7 @@ pub unsafe fn InitShooter(ent: *mut gentity_t, weapon: c_int, g: &mut Game) {
     (*ent).use_ = Some(Use_Shooter);
     (*ent).s.weapon = weapon;
 
-    RegisterItem(BG_FindItemForWeapon(weapon));
+    RegisterItem(BG_FindItemForWeapon(weapon), g);
 
     G_SetMovedir((*ent).s.angles.as_mut_ptr(), (*ent).movedir.as_mut_ptr());
 

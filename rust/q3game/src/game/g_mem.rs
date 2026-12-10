@@ -22,36 +22,38 @@ const POOLSIZE: c_int = 256 * 1024;
 #[repr(C, align(32))]
 struct Pool([c_char; POOLSIZE as usize]);
 
-static mut memoryPool: Pool = Pool([0; POOLSIZE as usize]);
-static mut allocPoint: c_int = 0;
+/// The pool's memory: outside Game, as what it hands out (entity strings,
+/// bot states) is pointed to from everywhere; used through its address
+/// only. Its fill mark is Game's allocPoint.
+static memoryPool: Global<Pool> = Global::new(Pool([0; POOLSIZE as usize]));
 
-pub unsafe extern "C" fn G_Alloc(size: c_int) -> *mut c_void {
+pub unsafe fn G_Alloc(size: c_int, g: &mut Game) -> *mut c_void {
     let p: *mut c_char;
 
     if g_debugAlloc.integer != 0 {
         g_printf!(
             c!("G_Alloc of %i bytes (%i left)\n"),
             size,
-            POOLSIZE.wrapping_sub(allocPoint).wrapping_sub(size.wrapping_add(31) & !31),
+            POOLSIZE.wrapping_sub(g.allocPoint).wrapping_sub(size.wrapping_add(31) & !31),
         );
     }
 
-    if allocPoint.wrapping_add(size) > POOLSIZE {
+    if g.allocPoint.wrapping_add(size) > POOLSIZE {
         g_error!(c!("G_Alloc: failed on allocation of %i bytes\n"), size); // bk010103 - was %u, but is signed
         return null_mut();
     }
 
-    p = (addr_of_mut!(memoryPool.0) as *mut c_char).wrapping_offset(allocPoint as isize);
+    p = (memoryPool.as_ptr() as *mut c_char).wrapping_offset(g.allocPoint as isize);
 
-    allocPoint = allocPoint.wrapping_add(size.wrapping_add(31) & !31);
+    g.allocPoint = g.allocPoint.wrapping_add(size.wrapping_add(31) & !31);
 
     p as *mut c_void
 }
 
-pub unsafe extern "C" fn G_InitMemory() {
-    allocPoint = 0;
+pub unsafe fn G_InitMemory(g: &mut Game) {
+    g.allocPoint = 0;
 }
 
-pub unsafe extern "C" fn Svcmd_GameMem_f() {
-    g_printf!(c!("Game memory status: %i out of %i bytes allocated\n"), allocPoint, POOLSIZE);
+pub unsafe fn Svcmd_GameMem_f(g: &mut Game) {
+    g_printf!(c!("Game memory status: %i out of %i bytes allocated\n"), g.allocPoint, POOLSIZE);
 }

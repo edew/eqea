@@ -1202,7 +1202,7 @@ pub unsafe fn BotAISetupClient(client: c_int, settings: *mut bot_settings_s, res
     let mut errnum: c_int;
 
     if g.ai.botstates[client as usize].is_null() {
-        g.ai.botstates[client as usize] = G_Alloc(size_of::<bot_state_t>() as c_int) as *mut bot_state_t;
+        g.ai.botstates[client as usize] = G_Alloc(size_of::<bot_state_t>() as c_int, g) as *mut bot_state_t;
     }
     bs = g.ai.botstates[client as usize];
 

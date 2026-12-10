@@ -433,7 +433,7 @@ pub unsafe fn SP_func_timer(self_: *mut gentity_t, g: &mut Game) {
 
     if (*self_).random >= (*self_).wait {
         (*self_).random = (*self_).wait - FRAMETIME as f32;
-        g_printf!(c!("func_timer at %s has random >= wait\n"), vtos((*self_).s.origin.as_ptr()));
+        g_printf!(c!("func_timer at %s has random >= wait\n"), vtos((*self_).s.origin.as_ptr(), g));
     }
 
     if ((*self_).spawnflags & 1) != 0 {
