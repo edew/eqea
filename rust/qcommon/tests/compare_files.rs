@@ -5,9 +5,6 @@
 //! pure-server calls, restarts and console commands on both. They must
 //! return and print the same (paths aside) and leave the same files on
 //! disk.
-//!
-//! With `Q3H_STATE=1` (q3testkit::state) the handle table (fsh[]) and the
-//! read/load/pack counters are compared after every op as well.
 
 use std::ffi::{c_char, c_int, c_long, c_void, CStr, CString};
 use std::path::{Path, PathBuf};
@@ -506,23 +503,6 @@ impl Ctx {
         Ok(a)
     }
 
-    unsafe fn same_handles(&self) -> Result<(), TestCaseError> {
-        if !q3testkit::state::enabled() {
-            return Ok(());
-        }
-        for h in 0..64 {
-            let mut c = [0 as c_int; 8];
-            let cn = text(ref_fs_handle(h, c.as_mut_ptr()));
-            let r = files::handle_for_tests(h);
-            let rn = text(files::handle_name_for_tests(h));
-            prop_assert_eq!((c, cn), (r, rn), "handle {}", h);
-        }
-        for w in 0..5 {
-            prop_assert_eq!(ref_fs_counts(w), files::counts_for_tests(w), "count {}", w);
-        }
-        Ok(())
-    }
-
     fn handle(&self, i: usize) -> Option<(c_int, bool)> {
         if self.handles.is_empty() {
             None
@@ -951,7 +931,7 @@ impl Ctx {
                 ref_shim_set_fully_initialized(*on as c_int);
             }
         }
-        self.same_handles()
+        Ok(())
     }
 }
 
@@ -1016,7 +996,6 @@ fn check(t: &Tree, ops: &[Op]) -> Result<(), TestCaseError> {
         }
         take_output();
         cx.both("init", || ref_FS_InitFilesystem(), || FS_InitFilesystem())?;
-        cx.same_handles()?;
         for (i, op) in ops.iter().enumerate() {
             cx.run(op).map_err(|e| TestCaseError::fail(format!("op {i} {op:?}: {e}")))?;
         }

@@ -36,11 +36,13 @@
 //!
 //! This file is part of Quake III Arena source code, GPL version 2 or later.
 
-#![allow(non_snake_case, non_upper_case_globals, static_mut_refs)]
+#![allow(non_snake_case, non_upper_case_globals)]
 
 use q3shared::cvar::{CvarCell, CvarRef};
-use std::ffi::{c_char, c_int, c_long, c_uint, c_ulong, c_void};
-use std::ptr::{addr_of_mut, null_mut};
+use std::ffi::{c_char, c_int, c_long, c_uint, c_ulong, c_void, CStr, CString};
+use std::ptr::null_mut;
+
+use q3shared::global::Global;
 
 use q3shared::c;
 use q3shared::libc::*;
@@ -115,14 +117,13 @@ extern "C" {
     fn qsort(base: *mut c_void, n: usize, size: usize, cmp: unsafe extern "C" fn(*const c_void, *const c_void) -> c_int);
 }
 
-#[repr(C)]
+/// fileInPack_t: an entry's name (lowercased) and its position in the zip.
 struct FileInPack {
-    name: *mut c_char,
+    name: CString,
     pos: c_ulong,
-    next: *mut FileInPack,
 }
 
-#[repr(C)]
+/// pack_t, owned by its search path.
 struct Pack {
     pak_filename: [c_char; MAX_OSPATH],
     pak_basename: [c_char; MAX_OSPATH],
@@ -133,19 +134,44 @@ struct Pack {
     numfiles: c_int,
     referenced: c_int,
     hash_size: c_int,
-    hash_table: *mut *mut FileInPack,
-    build_buffer: *mut FileInPack,
+    /// the entries the central directory could read, in the zip's order
+    /// (the C's buildBuffer)
+    files: Vec<FileInPack>,
+    /// the hash chains, indexes into `files`, oldest first (the C's chains
+    /// run newest first)
+    hash_table: Vec<Vec<usize>>,
 }
 
-#[repr(C)]
+impl Pack {
+    /// The position of the entry named `filename` in bucket `hash`, the
+    /// first match as the C walks the chain (newest first).
+    unsafe fn find(&self, hash: c_long, filename: *const c_char) -> Option<c_ulong> {
+        let chain = &self.hash_table[hash as usize];
+        chain.iter().rev().map(|&i| &self.files[i]).find(|f| FS_FilenameCompare(f.name.as_ptr(), filename) == 0).map(|f| f.pos)
+    }
+
+    fn bucket_empty(&self, hash: c_long) -> bool {
+        self.hash_table[hash as usize].is_empty()
+    }
+}
+
+/// directory_t
 struct Directory {
     path: [c_char; MAX_OSPATH],
     gamedir: [c_char; MAX_OSPATH],
 }
 
-#[repr(C)]
+/// searchpath_t: a pk3 or a directory
 struct SearchPath {
-    next: *mut SearchPath,
+    pack: Option<Box<Pack>>,
+    dir: Option<Box<Directory>>,
+}
+
+/// A search path's pack and directory as the C's pointers (null for
+/// none), for code that calls out (Com_Printf can come back into the
+/// file system) while it uses them.
+#[derive(Clone, Copy)]
+struct SearchRef {
     pack: *mut Pack,
     dir: *mut Directory,
 }
@@ -177,13 +203,11 @@ const EMPTY_HANDLE: FileHandleData = FileHandleData {
     name: [0; MAX_ZPATH],
 };
 
-static mut fs_gamedir: [c_char; MAX_OSPATH] = [0; MAX_OSPATH];
-
 /// fs_gamedir: the game directory written to (fs_game's, else the base
 /// game's), which VM_Create picks a native module by as id's Sys_LoadDll
 /// did through FS_BuildOSPath
 pub(crate) fn game_dir() -> *const c_char {
-    (&raw const fs_gamedir) as *const c_char
+    st().gamedir.as_ptr()
 }
 static fs_debug: CvarCell = CvarCell::new();
 static fs_homepath: CvarCell = CvarCell::new();
@@ -191,29 +215,89 @@ static fs_basepath: CvarCell = CvarCell::new();
 static fs_basegame: CvarCell = CvarCell::new();
 static fs_gamedirvar: CvarCell = CvarCell::new();
 static fs_restrict: CvarCell = CvarCell::new();
-static mut fs_searchpaths: *mut SearchPath = null_mut();
-static mut fs_readCount: c_int = 0;
-static mut fs_loadCount: c_int = 0;
-static mut fs_loadStack: c_int = 0;
-static mut fs_packFiles: c_int = 0;
-static mut fs_fakeChkSum: c_int = 0;
-static mut fs_checksumFeed: c_int = 0;
 
-// one past MAX_FILE_HANDLES: FS_FileForHandle lets 64 through
-static mut fsh: [FileHandleData; MAX_FILE_HANDLES + 1] = [EMPTY_HANDLE; MAX_FILE_HANDLES + 1];
+/// files.c's state.
+struct FsState {
+    /// fs_gamedir
+    gamedir: [c_char; MAX_OSPATH],
+    /// fs_searchpaths, the first searched first; empty until FS_Startup
+    searchpaths: Vec<SearchPath>,
+    read_count: c_int,
+    load_count: c_int,
+    load_stack: c_int,
+    pack_files: c_int,
+    fake_chksum: c_int,
+    checksum_feed: c_int,
+    /// one past MAX_FILE_HANDLES: FS_FileForHandle lets 64 through
+    fsh: [FileHandleData; MAX_FILE_HANDLES + 1],
+    reordered: c_int,
+    /// the pure server's pak checksums (fs_serverPaks; the names the C
+    /// keeps with them are never read)
+    server_paks: Vec<c_int>,
+    /// the paks the server references, and their names (a checksum
+    /// without a name has none)
+    server_referenced_paks: Vec<c_int>,
+    server_referenced_pak_names: Vec<CString>,
+    /// lastValidBase, lastValidGame
+    last_valid_base: [c_char; MAX_OSPATH],
+    last_valid_game: [c_char; MAX_OSPATH],
+    /// FS_BuildOSPath's two results, alternating
+    ospath: [[c_char; MAX_OSPATH]; 2],
+    toggle: usize,
+    info_loaded_sums: [c_char; BIG_INFO_STRING],
+    info_loaded_names: [c_char; BIG_INFO_STRING],
+    info_loaded_pure: [c_char; BIG_INFO_STRING],
+    info_ref_sums: [c_char; BIG_INFO_STRING],
+    /// two bytes of room for the "@ " written past a full string
+    info_ref_pure: [c_char; BIG_INFO_STRING + 2],
+    info_ref_names: [c_char; BIG_INFO_STRING],
+}
 
-static mut fs_reordered: c_int = 0;
-static mut fs_numServerPaks: c_int = 0;
-static mut fs_serverPaks: [c_int; MAX_SEARCH_PATHS] = [0; MAX_SEARCH_PATHS];
-static mut fs_serverPakNames: [*mut c_char; MAX_SEARCH_PATHS] = [null_mut(); MAX_SEARCH_PATHS];
-static mut fs_numServerReferencedPaks: c_int = 0;
-static mut fs_serverReferencedPaks: [c_int; MAX_SEARCH_PATHS] = [0; MAX_SEARCH_PATHS];
-static mut fs_serverReferencedPakNames: [*mut c_char; MAX_SEARCH_PATHS] = [null_mut(); MAX_SEARCH_PATHS];
+static FS: Global<FsState> = Global::new(FsState {
+    gamedir: [0; MAX_OSPATH],
+    searchpaths: Vec::new(),
+    read_count: 0,
+    load_count: 0,
+    load_stack: 0,
+    pack_files: 0,
+    fake_chksum: 0,
+    checksum_feed: 0,
+    fsh: [EMPTY_HANDLE; MAX_FILE_HANDLES + 1],
+    reordered: 0,
+    server_paks: Vec::new(),
+    server_referenced_paks: Vec::new(),
+    server_referenced_pak_names: Vec::new(),
+    last_valid_base: [0; MAX_OSPATH],
+    last_valid_game: [0; MAX_OSPATH],
+    ospath: [[0; MAX_OSPATH]; 2],
+    toggle: 0,
+    info_loaded_sums: [0; BIG_INFO_STRING],
+    info_loaded_names: [0; BIG_INFO_STRING],
+    info_loaded_pure: [0; BIG_INFO_STRING],
+    info_ref_sums: [0; BIG_INFO_STRING],
+    info_ref_pure: [0; BIG_INFO_STRING + 2],
+    info_ref_names: [0; BIG_INFO_STRING],
+});
 
-#[no_mangle]
-pub static mut lastValidBase: [c_char; MAX_OSPATH] = [0; MAX_OSPATH];
-#[no_mangle]
-pub static mut lastValidGame: [c_char; MAX_OSPATH] = [0; MAX_OSPATH];
+/// The state, for one step. Nearly everything here can print, and
+/// Com_Printf writes qconsole.log through FS_Write, so a borrow never
+/// lasts across a call out: the packs and directories are reached through
+/// SearchRef's pointers (boxed, so they stay put) and handles through fh.
+#[inline(always)]
+fn st() -> &'static mut FsState {
+    // SAFETY: see above; the engine runs the file system on one thread
+    unsafe { FS.get() }
+}
+
+impl FsState {
+    fn search_path(&mut self, i: usize) -> SearchRef {
+        let s = &mut self.searchpaths[i];
+        SearchRef {
+            pack: s.pack.as_deref_mut().map_or(null_mut(), |p| p as *mut Pack),
+            dir: s.dir.as_deref_mut().map_or(null_mut(), |d| d as *mut Directory),
+        }
+    }
+}
 
 // productId: This file is copyright 1999 Id Software, and may not be
 // duplicated except during a licensed installation of the full commercial
@@ -231,7 +315,7 @@ static fs_scrambledProductId: [u8; 152] = [
 const NOT_INIT: *const c_char = c!("Filesystem call made without initialization\n");
 
 unsafe fn check_init() {
-    if fs_searchpaths.is_null() {
+    if st().searchpaths.is_empty() {
         com_error!(ERR_FATAL, NOT_INIT);
     }
 }
@@ -241,7 +325,7 @@ unsafe fn fh(f: FileHandle) -> *mut FileHandleData {
     if f < 0 || f as usize > MAX_FILE_HANDLES {
         com_error!(ERR_DROP, c!("FS: bad file handle %d\n"), f);
     }
-    addr_of_mut!(fsh[f as usize])
+    &mut st().fsh[f as usize]
 }
 
 /// Q_stricmp( s + l - strlen(ext), ext ) != 0, where a name shorter than
@@ -256,24 +340,20 @@ unsafe fn ext_differs(s: *const c_char, l: usize, ext: *const c_char) -> bool {
 
 #[no_mangle]
 pub unsafe extern "C" fn FS_Initialized() -> c_int {
-    !fs_searchpaths.is_null() as c_int
+    !st().searchpaths.is_empty() as c_int
 }
 
 unsafe fn FS_PakIsPure(pack: *mut Pack) -> c_int {
-    if fs_numServerPaks != 0 {
-        for i in 0..fs_numServerPaks as usize {
-            if (*pack).checksum == fs_serverPaks[i] {
-                return 1;
-            }
-        }
-        return 0;
+    let paks = &st().server_paks;
+    if !paks.is_empty() {
+        return paks.contains(&(*pack).checksum) as c_int;
     }
     1
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn FS_LoadStack() -> c_int {
-    fs_loadStack
+    st().load_stack
 }
 
 unsafe fn FS_HashFileName(fname: *const c_char, hash_size: c_int) -> c_long {
@@ -299,7 +379,7 @@ unsafe fn FS_HashFileName(fname: *const c_char, hash_size: c_int) -> c_long {
 
 unsafe fn FS_HandleForFile() -> FileHandle {
     for i in 1..MAX_FILE_HANDLES {
-        if fsh[i].file.is_null() {
+        if st().fsh[i].file.is_null() {
             return i as FileHandle;
         }
     }
@@ -346,20 +426,19 @@ unsafe fn FS_ReplaceSeparators(path: *mut c_char) {
     }
 }
 
-static mut ospath: [[c_char; MAX_OSPATH]; 2] = [[0; MAX_OSPATH]; 2];
-static mut toggle: usize = 0;
-
 #[no_mangle]
 pub unsafe extern "C" fn FS_BuildOSPath(base: *const c_char, mut game: *const c_char, qpath: *const c_char) -> *mut c_char {
     let mut temp = [0 as c_char; MAX_OSPATH];
-    toggle ^= 1;
+    let fs = st();
+    fs.toggle ^= 1;
     if game.is_null() || *game == 0 {
-        game = fs_gamedir.as_ptr();
+        game = fs.gamedir.as_ptr();
     }
     com_sprintf!(temp.as_mut_ptr(), MAX_OSPATH as c_int, c!("/%s/%s"), game, qpath);
     FS_ReplaceSeparators(temp.as_mut_ptr());
-    com_sprintf!(ospath[toggle].as_mut_ptr(), MAX_OSPATH as c_int, c!("%s%s"), base, temp.as_ptr());
-    ospath[toggle].as_mut_ptr()
+    let out = fs.ospath[fs.toggle].as_mut_ptr();
+    com_sprintf!(out, MAX_OSPATH as c_int, c!("%s%s"), base, temp.as_ptr());
+    out
 }
 
 /// Creates the directories above a file; nonzero if the path was refused.
@@ -414,7 +493,7 @@ unsafe fn FS_Remove(path: *const c_char) {
 
 #[no_mangle]
 pub unsafe extern "C" fn FS_FileExists(file: *const c_char) -> qboolean {
-    let testpath = FS_BuildOSPath(fs_homepath.get().string_ptr(), fs_gamedir.as_ptr(), file);
+    let testpath = FS_BuildOSPath(fs_homepath.get().string_ptr(), st().gamedir.as_ptr(), file);
     let f = fopen(testpath, c!("rb"));
     if !f.is_null() {
         fclose(f);
@@ -445,7 +524,7 @@ pub unsafe extern "C" fn FS_SV_FOpenFileWrite(filename: *const c_char) -> FileHa
     check_init();
     let os = sv_path(fs_homepath.get().string_ptr(), filename);
     let mut f = FS_HandleForFile();
-    fsh[f as usize].zip_file = 0;
+    st().fsh[f as usize].zip_file = 0;
     if fs_debug.get().integer() != 0 {
         com_printf!(c!("FS_SV_FOpenFileWrite: %s\n"), os as *const c_char);
     }
@@ -453,10 +532,10 @@ pub unsafe extern "C" fn FS_SV_FOpenFileWrite(filename: *const c_char) -> FileHa
         return 0;
     }
     com_dprintf!(c!("writing to: %s\n"), os as *const c_char);
-    fsh[f as usize].file = fopen(os, c!("wb"));
-    Q_strncpyz(fsh[f as usize].name.as_mut_ptr(), filename, MAX_ZPATH as c_int);
-    fsh[f as usize].handle_sync = 0;
-    if fsh[f as usize].file.is_null() {
+    st().fsh[f as usize].file = fopen(os, c!("wb"));
+    Q_strncpyz(st().fsh[f as usize].name.as_mut_ptr(), filename, MAX_ZPATH as c_int);
+    st().fsh[f as usize].handle_sync = 0;
+    if st().fsh[f as usize].file.is_null() {
         f = 0;
     }
     f
@@ -466,25 +545,25 @@ pub unsafe extern "C" fn FS_SV_FOpenFileWrite(filename: *const c_char) -> FileHa
 pub unsafe extern "C" fn FS_SV_FOpenFileRead(filename: *const c_char, fp: *mut FileHandle) -> c_int {
     check_init();
     let mut f = FS_HandleForFile();
-    fsh[f as usize].zip_file = 0;
-    Q_strncpyz(fsh[f as usize].name.as_mut_ptr(), filename, MAX_ZPATH as c_int);
+    st().fsh[f as usize].zip_file = 0;
+    Q_strncpyz(st().fsh[f as usize].name.as_mut_ptr(), filename, MAX_ZPATH as c_int);
     crate::host::client().clear_sound_buffer();
 
     let mut os = sv_path(fs_homepath.get().string_ptr(), filename);
     if fs_debug.get().integer() != 0 {
         com_printf!(c!("FS_SV_FOpenFileRead (fs_homepath): %s\n"), os as *const c_char);
     }
-    fsh[f as usize].file = fopen(os, c!("rb"));
-    fsh[f as usize].handle_sync = 0;
-    if fsh[f as usize].file.is_null() && Q_stricmp(fs_homepath.get().string_ptr(), fs_basepath.get().string_ptr()) != 0 {
+    st().fsh[f as usize].file = fopen(os, c!("rb"));
+    st().fsh[f as usize].handle_sync = 0;
+    if st().fsh[f as usize].file.is_null() && Q_stricmp(fs_homepath.get().string_ptr(), fs_basepath.get().string_ptr()) != 0 {
         os = sv_path(fs_basepath.get().string_ptr(), filename);
         if fs_debug.get().integer() != 0 {
             com_printf!(c!("FS_SV_FOpenFileRead (fs_basepath): %s\n"), os as *const c_char);
         }
-        fsh[f as usize].file = fopen(os, c!("rb"));
-        fsh[f as usize].handle_sync = 0;
+        st().fsh[f as usize].file = fopen(os, c!("rb"));
+        st().fsh[f as usize].handle_sync = 0;
     }
-    if fsh[f as usize].file.is_null() {
+    if st().fsh[f as usize].file.is_null() {
         f = 0;
     }
     *fp = f;
@@ -515,8 +594,8 @@ pub unsafe extern "C" fn FS_SV_Rename(from: *const c_char, to: *const c_char) {
 pub unsafe extern "C" fn FS_Rename(from: *const c_char, to: *const c_char) {
     check_init();
     crate::host::client().clear_sound_buffer();
-    let from_os = FS_BuildOSPath(fs_homepath.get().string_ptr(), fs_gamedir.as_ptr(), from);
-    let to_os = FS_BuildOSPath(fs_homepath.get().string_ptr(), fs_gamedir.as_ptr(), to);
+    let from_os = FS_BuildOSPath(fs_homepath.get().string_ptr(), st().gamedir.as_ptr(), from);
+    let to_os = FS_BuildOSPath(fs_homepath.get().string_ptr(), st().gamedir.as_ptr(), to);
     if fs_debug.get().integer() != 0 {
         com_printf!(c!("FS_Rename: %s --> %s\n"), from_os as *const c_char, to_os as *const c_char);
     }
@@ -548,18 +627,18 @@ pub unsafe extern "C" fn FS_FCloseFile(f: FileHandle) {
 pub unsafe extern "C" fn FS_FOpenFileWrite(filename: *const c_char) -> FileHandle {
     check_init();
     let mut f = FS_HandleForFile();
-    fsh[f as usize].zip_file = 0;
-    let os = FS_BuildOSPath(fs_homepath.get().string_ptr(), fs_gamedir.as_ptr(), filename);
+    st().fsh[f as usize].zip_file = 0;
+    let os = FS_BuildOSPath(fs_homepath.get().string_ptr(), st().gamedir.as_ptr(), filename);
     if fs_debug.get().integer() != 0 {
         com_printf!(c!("FS_FOpenFileWrite: %s\n"), os as *const c_char);
     }
     if FS_CreatePath(os) != 0 {
         return 0;
     }
-    fsh[f as usize].file = fopen(os, c!("wb"));
-    Q_strncpyz(fsh[f as usize].name.as_mut_ptr(), filename, MAX_ZPATH as c_int);
-    fsh[f as usize].handle_sync = 0;
-    if fsh[f as usize].file.is_null() {
+    st().fsh[f as usize].file = fopen(os, c!("wb"));
+    Q_strncpyz(st().fsh[f as usize].name.as_mut_ptr(), filename, MAX_ZPATH as c_int);
+    st().fsh[f as usize].handle_sync = 0;
+    if st().fsh[f as usize].file.is_null() {
         f = 0;
     }
     f
@@ -568,19 +647,19 @@ pub unsafe extern "C" fn FS_FOpenFileWrite(filename: *const c_char) -> FileHandl
 pub unsafe fn FS_FOpenFileAppend(filename: *const c_char) -> FileHandle {
     check_init();
     let mut f = FS_HandleForFile();
-    fsh[f as usize].zip_file = 0;
-    Q_strncpyz(fsh[f as usize].name.as_mut_ptr(), filename, MAX_ZPATH as c_int);
+    st().fsh[f as usize].zip_file = 0;
+    Q_strncpyz(st().fsh[f as usize].name.as_mut_ptr(), filename, MAX_ZPATH as c_int);
     crate::host::client().clear_sound_buffer();
-    let os = FS_BuildOSPath(fs_homepath.get().string_ptr(), fs_gamedir.as_ptr(), filename);
+    let os = FS_BuildOSPath(fs_homepath.get().string_ptr(), st().gamedir.as_ptr(), filename);
     if fs_debug.get().integer() != 0 {
         com_printf!(c!("FS_FOpenFileAppend: %s\n"), os as *const c_char);
     }
     if FS_CreatePath(os) != 0 {
         return 0;
     }
-    fsh[f as usize].file = fopen(os, c!("ab"));
-    fsh[f as usize].handle_sync = 0;
-    if fsh[f as usize].file.is_null() {
+    st().fsh[f as usize].file = fopen(os, c!("ab"));
+    st().fsh[f as usize].handle_sync = 0;
+    if st().fsh[f as usize].file.is_null() {
         f = 0;
     }
     f
@@ -650,23 +729,14 @@ pub unsafe extern "C" fn FS_FOpenFileRead(mut filename: *const c_char, file: *mu
 
     if file.is_null() {
         // just wants to see if file is there
-        let mut search = fs_searchpaths;
-        while !search.is_null() {
-            let s = &*search;
-            search = s.next;
+        for si in 0..st().searchpaths.len() {
+            let s = st().search_path(si);
             if !s.pack.is_null() {
                 hash = FS_HashFileName(filename, (*s.pack).hash_size);
             }
-            if !s.pack.is_null() && !(*(*s.pack).hash_table.add(hash as usize)).is_null() {
-                let mut pak_file = *(*s.pack).hash_table.add(hash as usize);
-                loop {
-                    if FS_FilenameCompare((*pak_file).name, filename) == 0 {
-                        return 1;
-                    }
-                    pak_file = (*pak_file).next;
-                    if pak_file.is_null() {
-                        break;
-                    }
+            if !s.pack.is_null() && !(*s.pack).bucket_empty(hash) {
+                if (*s.pack).find(hash, filename).is_some() {
+                    return 1;
                 }
             } else if !s.dir.is_null() {
                 let netpath = FS_BuildOSPath((*s.dir).path.as_ptr(), (*s.dir).gamedir.as_ptr(), filename);
@@ -700,24 +770,21 @@ pub unsafe extern "C" fn FS_FOpenFileRead(mut filename: *const c_char, file: *mu
     }
 
     *file = FS_HandleForFile();
-    let h = addr_of_mut!(fsh[*file as usize]);
+    let h = fh(*file);
     (*h).unique = unique_file;
 
-    let mut search = fs_searchpaths;
-    while !search.is_null() {
-        let s = &*search;
-        search = s.next;
+    for si in 0..st().searchpaths.len() {
+        let s = st().search_path(si);
         if !s.pack.is_null() {
             hash = FS_HashFileName(filename, (*s.pack).hash_size);
         }
-        if !s.pack.is_null() && !(*(*s.pack).hash_table.add(hash as usize)).is_null() {
+        if !s.pack.is_null() && !(*s.pack).bucket_empty(hash) {
             if FS_PakIsPure(s.pack) == 0 {
                 continue;
             }
             let pak = s.pack;
-            let mut pak_file = *(*pak).hash_table.add(hash as usize);
-            loop {
-                if FS_FilenameCompare((*pak_file).name, filename) == 0 {
+            if let Some(pos) = (*pak).find(hash, filename) {
+                {
                     let l = strlen(filename);
                     if (*pak).referenced & FS_GENERAL_REF == 0 && general_ref(filename, l) {
                         (*pak).referenced |= FS_GENERAL_REF;
@@ -745,7 +812,7 @@ pub unsafe extern "C" fn FS_FOpenFileRead(mut filename: *const c_char, file: *mu
                     (*h).zip_file = 1;
                     let zfi = (*h).file as *mut unz_s;
                     let temp = (*zfi).file;
-                    unzSetCurrentFileInfoPosition((*pak).handle, (*pak_file).pos);
+                    unzSetCurrentFileInfoPosition((*pak).handle, pos);
                     // the same struct when the file is not unique
                     std::ptr::copy((*pak).handle as *const unz_s, zfi, 1);
                     (*zfi).file = temp;
@@ -754,20 +821,16 @@ pub unsafe extern "C" fn FS_FOpenFileRead(mut filename: *const c_char, file: *mu
                         (*zfi).pfile_in_zip_read = null_mut();
                     }
                     unzOpenCurrentFile((*h).file);
-                    (*h).zip_file_pos = (*pak_file).pos as c_int;
+                    (*h).zip_file_pos = pos as c_int;
                     if fs_debug.get().integer() != 0 {
                         com_printf!(c!("FS_FOpenFileRead: %s (found in '%s')\n"), filename, (*pak).pak_filename.as_ptr());
                     }
                     return (*zfi).cur_file_info.uncompressed_size as c_int;
                 }
-                pak_file = (*pak_file).next;
-                if pak_file.is_null() {
-                    break;
-                }
             }
         } else if !s.dir.is_null() {
             let l = strlen(filename);
-            if (fs_restrict.get().integer() != 0 || fs_numServerPaks != 0) && not_dir_allowed(filename, l, demo_ext.as_ptr()) {
+            if (fs_restrict.get().integer() != 0 || !st().server_paks.is_empty()) && not_dir_allowed(filename, l, demo_ext.as_ptr()) {
                 continue;
             }
             let dir = s.dir;
@@ -778,7 +841,7 @@ pub unsafe extern "C" fn FS_FOpenFileRead(mut filename: *const c_char, file: *mu
             }
             if not_dir_allowed(filename, l, demo_ext.as_ptr()) {
                 // q_shared.h's random() macro, truncated to int
-                fs_fakeChkSum = ((rand() & 0x7fff) as f32 / 0x7fff as f32) as c_int;
+                st().fake_chksum = ((rand() & 0x7fff) as f32 / 0x7fff as f32) as c_int;
             }
             Q_strncpyz((*h).name.as_mut_ptr(), filename, MAX_ZPATH as c_int);
             (*h).zip_file = 0;
@@ -817,7 +880,7 @@ pub unsafe extern "C" fn FS_Read(buffer: *mut c_void, len: c_int, f: FileHandle)
     }
     let h = fh(f);
     let mut buf = buffer as *mut u8;
-    fs_readCount = fs_readCount.wrapping_add(len);
+    st().read_count = st().read_count.wrapping_add(len);
 
     if len < 0 {
         return 0;
@@ -869,7 +932,7 @@ pub unsafe extern "C" fn FS_Write(buffer: *const c_void, len: c_int, hnd: FileHa
         remaining -= written;
         buf = buf.add(written as usize);
     }
-    if fsh[hnd as usize].handle_sync != 0 {
+    if st().fsh[hnd as usize].handle_sync != 0 {
         fflush(f);
     }
     len
@@ -899,7 +962,7 @@ pub unsafe extern "C" fn FS_Seek(f: FileHandle, offset: c_long, origin: c_int) -
                 FS_Read(foo.as_mut_ptr() as *mut c_void, len, f)
             } else {
                 // a huge length to the C's FS_Read, past foo: read what fits
-                fs_readCount = fs_readCount.wrapping_add(len);
+                st().read_count = st().read_count.wrapping_add(len);
                 unzReadCurrentFile((*h).file, foo.as_mut_ptr() as *mut c_void, 65536)
             }
         } else {
@@ -930,30 +993,21 @@ pub unsafe extern "C" fn FS_FileIsInPAK(mut filename: *const c_char, p_checksum:
     if !strstr(filename, c!("..")).is_null() || !strstr(filename, c!("::")).is_null() {
         return -1;
     }
-    let mut search = fs_searchpaths;
-    while !search.is_null() {
-        let s = &*search;
-        search = s.next;
+    for si in 0..st().searchpaths.len() {
+        let s = st().search_path(si);
         if !s.pack.is_null() {
             hash = FS_HashFileName(filename, (*s.pack).hash_size);
         }
-        if !s.pack.is_null() && !(*(*s.pack).hash_table.add(hash as usize)).is_null() {
+        if !s.pack.is_null() && !(*s.pack).bucket_empty(hash) {
             if FS_PakIsPure(s.pack) == 0 {
                 continue;
             }
             let pak = s.pack;
-            let mut pak_file = *(*pak).hash_table.add(hash as usize);
-            loop {
-                if FS_FilenameCompare((*pak_file).name, filename) == 0 {
-                    if !p_checksum.is_null() {
-                        *p_checksum = (*pak).pure_checksum;
-                    }
-                    return 1;
+            if (*pak).find(hash, filename).is_some() {
+                if !p_checksum.is_null() {
+                    *p_checksum = (*pak).pure_checksum;
                 }
-                pak_file = (*pak_file).next;
-                if pak_file.is_null() {
-                    break;
-                }
+                return 1;
             }
         }
     }
@@ -980,8 +1034,8 @@ pub unsafe extern "C" fn FS_ReadFile(qpath: *const c_char, buffer: *mut *mut c_v
         return len;
     }
 
-    fs_loadCount += 1;
-    fs_loadStack += 1;
+    st().load_count += 1;
+    st().load_stack += 1;
     let buf = Hunk_AllocateTempMemory(len + 1) as *mut u8;
     *buffer = buf as *mut c_void;
     FS_Read(buf as *mut c_void, len, h);
@@ -996,9 +1050,9 @@ pub unsafe extern "C" fn FS_FreeFile(buffer: *mut c_void) {
     if buffer.is_null() {
         com_error!(ERR_FATAL, c!("FS_FreeFile( NULL )"));
     }
-    fs_loadStack -= 1;
+    st().load_stack -= 1;
     Hunk_FreeTempMemory(buffer);
-    if fs_loadStack == 0 {
+    if st().load_stack == 0 {
         Hunk_ClearTempMemory();
     }
 }
@@ -1026,33 +1080,19 @@ unsafe fn zip_name(uf: *mut c_void, info: *mut unz_file_info, name: &mut [c_char
     err
 }
 
-unsafe fn FS_LoadZipFile(zipfile: *const c_char, basename: *const c_char) -> *mut Pack {
+unsafe fn FS_LoadZipFile(zipfile: *const c_char, basename: *const c_char) -> Option<Box<Pack>> {
     let mut gi: unz_global_info = std::mem::zeroed();
     let mut file_info: unz_file_info = std::mem::zeroed();
     let mut filename_inzip = [0 as c_char; MAX_ZPATH + 1];
-    let mut fs_num_header_longs: c_int = 0;
 
     let uf = unzOpen(zipfile);
     let err = unzGetGlobalInfo(uf, &mut gi);
     if err != UNZ_OK {
-        return null_mut();
+        return None;
     }
-    fs_packFiles = fs_packFiles.wrapping_add(gi.number_entry as c_int);
+    st().pack_files = st().pack_files.wrapping_add(gi.number_entry as c_int);
 
-    let mut len: c_int = 0;
-    unzGoToFirstFile(uf);
-    for _ in 0..gi.number_entry {
-        if zip_name(uf, &mut file_info, &mut filename_inzip) != UNZ_OK {
-            break;
-        }
-        len += strlen(filename_inzip.as_ptr()) as c_int + 1;
-        unzGoToNextFile(uf);
-    }
-
-    let entry = std::mem::size_of::<FileInPack>() as c_ulong;
-    let build_buffer = Z_Malloc((gi.number_entry * entry).wrapping_add(len as c_ulong) as c_int) as *mut FileInPack;
-    let mut name_ptr = (build_buffer as *mut c_char).add((gi.number_entry * entry) as usize);
-    let fs_header_longs = Z_Malloc((gi.number_entry * 4) as c_int) as *mut c_int;
+    let mut fs_header_longs: Vec<c_int> = Vec::with_capacity(gi.number_entry as usize);
 
     let mut i: c_int = 1;
     while i <= MAX_FILEHASH_SIZE {
@@ -1062,51 +1102,50 @@ unsafe fn FS_LoadZipFile(zipfile: *const c_char, basename: *const c_char) -> *mu
         i <<= 1;
     }
 
-    let pack = Z_Malloc((std::mem::size_of::<Pack>() + i as usize * std::mem::size_of::<*mut FileInPack>()) as c_int) as *mut Pack;
-    (*pack).hash_size = i;
-    (*pack).hash_table = (pack as *mut u8).add(std::mem::size_of::<Pack>()) as *mut *mut FileInPack;
-    for j in 0..(*pack).hash_size as usize {
-        *(*pack).hash_table.add(j) = null_mut();
+    let mut pack = Box::new(Pack {
+        pak_filename: [0; MAX_OSPATH],
+        pak_basename: [0; MAX_OSPATH],
+        pak_gamename: [0; MAX_OSPATH],
+        handle: uf,
+        checksum: 0,
+        pure_checksum: 0,
+        numfiles: gi.number_entry as c_int,
+        referenced: 0,
+        hash_size: i,
+        files: Vec::with_capacity(gi.number_entry as usize),
+        hash_table: vec![Vec::new(); i as usize],
+    });
+
+    Q_strncpyz(pack.pak_filename.as_mut_ptr(), zipfile, MAX_OSPATH as c_int);
+    Q_strncpyz(pack.pak_basename.as_mut_ptr(), basename, MAX_OSPATH as c_int);
+    let bl = strlen(pack.pak_basename.as_ptr());
+    if bl > 4 && Q_stricmp(pack.pak_basename.as_ptr().add(bl - 4), c!(".pk3")) == 0 {
+        pack.pak_basename[bl - 4] = 0;
     }
 
-    Q_strncpyz((*pack).pak_filename.as_mut_ptr(), zipfile, MAX_OSPATH as c_int);
-    Q_strncpyz((*pack).pak_basename.as_mut_ptr(), basename, MAX_OSPATH as c_int);
-    let bl = strlen((*pack).pak_basename.as_ptr());
-    if bl > 4 && Q_stricmp((*pack).pak_basename.as_ptr().add(bl - 4), c!(".pk3")) == 0 {
-        (*pack).pak_basename[bl - 4] = 0;
-    }
-
-    (*pack).handle = uf;
-    (*pack).numfiles = gi.number_entry as c_int;
     unzGoToFirstFile(uf);
 
-    for i in 0..gi.number_entry as usize {
+    for _ in 0..gi.number_entry as usize {
         if zip_name(uf, &mut file_info, &mut filename_inzip) != UNZ_OK {
             break;
         }
         if file_info.uncompressed_size > 0 {
-            *fs_header_longs.add(fs_num_header_longs as usize) = file_info.crc as c_int;
-            fs_num_header_longs += 1;
+            fs_header_longs.push(file_info.crc as c_int);
         }
         Q_strlwr(filename_inzip.as_mut_ptr());
-        let hash = FS_HashFileName(filename_inzip.as_ptr(), (*pack).hash_size);
-        let b = build_buffer.add(i);
-        (*b).name = name_ptr;
-        strcpy(name_ptr, filename_inzip.as_ptr());
-        name_ptr = name_ptr.add(strlen(filename_inzip.as_ptr()) + 1);
-        unzGetCurrentFileInfoPosition(uf, &mut (*b).pos);
-        (*b).next = *(*pack).hash_table.add(hash as usize);
-        *(*pack).hash_table.add(hash as usize) = b;
+        let hash = FS_HashFileName(filename_inzip.as_ptr(), pack.hash_size);
+        let mut pos: c_ulong = 0;
+        unzGetCurrentFileInfoPosition(uf, &mut pos);
+        pack.hash_table[hash as usize].push(pack.files.len());
+        pack.files.push(FileInPack { name: CStr::from_ptr(filename_inzip.as_ptr()).into(), pos });
         unzGoToNextFile(uf);
     }
 
-    (*pack).checksum = Com_BlockChecksum(fs_header_longs as *const c_void, 4 * fs_num_header_longs) as c_int;
-    (*pack).pure_checksum =
-        Com_BlockChecksumKey(fs_header_longs as *mut c_void, 4 * fs_num_header_longs, fs_checksumFeed) as c_int;
-
-    Z_Free(fs_header_longs as *mut c_void);
-    (*pack).build_buffer = build_buffer;
-    pack
+    let n = fs_header_longs.len() as c_int;
+    pack.checksum = Com_BlockChecksum(fs_header_longs.as_ptr() as *const c_void, 4 * n) as c_int;
+    pack.pure_checksum =
+        Com_BlockChecksumKey(fs_header_longs.as_mut_ptr() as *mut c_void, 4 * n, st().checksum_feed) as c_int;
+    Some(pack)
 }
 
 unsafe fn FS_ReturnPath(zname: *const c_char, zpath: *mut c_char, depth: &mut c_int) -> c_int {
@@ -1178,21 +1217,16 @@ pub unsafe fn FS_ListFilteredFiles(
         at = at.add(1);
     }
 
-    let mut search = fs_searchpaths;
-    while !search.is_null() {
-        let s = &*search;
-        search = s.next;
+    for si in 0..st().searchpaths.len() {
+        let s = st().search_path(si);
         if !s.pack.is_null() {
             if FS_PakIsPure(s.pack) == 0 {
                 continue;
             }
             let pak = s.pack;
-            let build_buffer = (*pak).build_buffer;
-            for i in 0..(*pak).numfiles as usize {
-                let name = (*build_buffer.add(i)).name;
-                if name.is_null() {
-                    continue; // an entry the central directory could not read
-                }
+            // the entries the central directory could read
+            for i in 0..(&(*pak).files).len() {
+                let name = (&(*pak).files)[i].name.as_ptr() as *mut c_char;
                 if !filter.is_null() {
                     if Com_FilterPath(filter, name, 0) == 0 {
                         continue;
@@ -1219,7 +1253,7 @@ pub unsafe fn FS_ListFilteredFiles(
                 }
             }
         } else if !s.dir.is_null() {
-            if fs_restrict.get().integer() != 0 || fs_numServerPaks != 0 {
+            if fs_restrict.get().integer() != 0 || !st().server_paks.is_empty() {
                 continue;
             }
             let netpath = FS_BuildOSPath((*s.dir).path.as_ptr(), (*s.dir).gamedir.as_ptr(), path);
@@ -1488,12 +1522,12 @@ unsafe extern "C" fn FS_NewDir_f() {
 
 unsafe extern "C" fn FS_Path_f() {
     com_printf!(c!("Current search path:\n"));
-    let mut s = fs_searchpaths;
-    while !s.is_null() {
-        if !(*s).pack.is_null() {
-            let p = (*s).pack;
+    for si in 0..st().searchpaths.len() {
+        let s = st().search_path(si);
+        if !s.pack.is_null() {
+            let p = s.pack;
             com_printf!(c!("%s (%i files)\n"), (*p).pak_filename.as_ptr(), (*p).numfiles);
-            if fs_numServerPaks != 0 {
+            if !st().server_paks.is_empty() {
                 if FS_PakIsPure(p) == 0 {
                     com_printf!(c!("    not on the pure list\n"));
                 } else {
@@ -1501,14 +1535,14 @@ unsafe extern "C" fn FS_Path_f() {
                 }
             }
         } else {
-            com_printf!(c!("%s/%s\n"), (*(*s).dir).path.as_ptr(), (*(*s).dir).gamedir.as_ptr());
+            com_printf!(c!("%s/%s\n"), (*s.dir).path.as_ptr(), (*s.dir).gamedir.as_ptr());
         }
-        s = (*s).next;
     }
     com_printf!(c!("\n"));
     for i in 1..MAX_FILE_HANDLES {
-        if !fsh[i].file.is_null() {
-            com_printf!(c!("handle %i: %s\n"), i as c_int, fsh[i].name.as_ptr());
+        let h = &st().fsh[i];
+        if !h.file.is_null() {
+            com_printf!(c!("handle %i: %s\n"), i as c_int, h.name.as_ptr());
         }
     }
 }
@@ -1530,23 +1564,21 @@ unsafe extern "C" fn paksort(a: *const c_void, b: *const c_void) -> c_int {
 }
 
 unsafe fn FS_AddGameDirectory(path: *const c_char, dir: *const c_char) {
-    let mut sp = fs_searchpaths;
-    while !sp.is_null() {
-        let d = (*sp).dir;
-        if !d.is_null() && Q_stricmp((*d).path.as_ptr(), path) == 0 && Q_stricmp((*d).gamedir.as_ptr(), dir) == 0 {
-            return;
+    let fs = st();
+    for sp in &fs.searchpaths {
+        if let Some(d) = &sp.dir {
+            if Q_stricmp(d.path.as_ptr(), path) == 0 && Q_stricmp(d.gamedir.as_ptr(), dir) == 0 {
+                return;
+            }
         }
-        sp = (*sp).next;
     }
 
-    Q_strncpyz(fs_gamedir.as_mut_ptr(), dir, MAX_OSPATH as c_int);
+    Q_strncpyz(fs.gamedir.as_mut_ptr(), dir, MAX_OSPATH as c_int);
 
-    let search = Z_Malloc(std::mem::size_of::<SearchPath>() as c_int) as *mut SearchPath;
-    (*search).dir = Z_Malloc(std::mem::size_of::<Directory>() as c_int) as *mut Directory;
-    Q_strncpyz((*(*search).dir).path.as_mut_ptr(), path, MAX_OSPATH as c_int);
-    Q_strncpyz((*(*search).dir).gamedir.as_mut_ptr(), dir, MAX_OSPATH as c_int);
-    (*search).next = fs_searchpaths;
-    fs_searchpaths = search;
+    let mut d = Box::new(Directory { path: [0; MAX_OSPATH], gamedir: [0; MAX_OSPATH] });
+    Q_strncpyz(d.path.as_mut_ptr(), path, MAX_OSPATH as c_int);
+    Q_strncpyz(d.gamedir.as_mut_ptr(), dir, MAX_OSPATH as c_int);
+    fs.searchpaths.insert(0, SearchPath { pack: None, dir: Some(d) });
 
     let pakfile = FS_BuildOSPath(path, dir, c!(""));
     *pakfile.add(strlen(pakfile) - 1) = 0;
@@ -1562,15 +1594,11 @@ unsafe fn FS_AddGameDirectory(path: *const c_char, dir: *const c_char) {
 
     for &name in &sorted[..numfiles] {
         let pakfile = FS_BuildOSPath(path, dir, name);
-        let pak = FS_LoadZipFile(pakfile, name);
-        if pak.is_null() {
+        let Some(mut pak) = FS_LoadZipFile(pakfile, name) else {
             continue;
-        }
-        strcpy((*pak).pak_gamename.as_mut_ptr(), dir);
-        let search = Z_Malloc(std::mem::size_of::<SearchPath>() as c_int) as *mut SearchPath;
-        (*search).pack = pak;
-        (*search).next = fs_searchpaths;
-        fs_searchpaths = search;
+        };
+        strcpy(pak.pak_gamename.as_mut_ptr(), dir);
+        st().searchpaths.insert(0, SearchPath { pack: Some(pak), dir: None });
     }
     crate::host::platform().free_file_list(pakfiles);
 }
@@ -1587,12 +1615,13 @@ pub unsafe extern "C" fn FS_idPak(pak: *mut c_char, base: *mut c_char) -> c_int 
 
 #[no_mangle]
 pub unsafe extern "C" fn FS_ComparePaks(neededpaks: *mut c_char, len: c_int, dlstring: c_int) -> c_int {
-    if fs_numServerReferencedPaks == 0 {
+    if st().server_referenced_paks.is_empty() {
         return 0;
     }
     *neededpaks = 0;
-    for i in 0..fs_numServerReferencedPaks as usize {
-        let name = fs_serverReferencedPakNames[i];
+    for i in 0..st().server_referenced_paks.len() {
+        let sum = st().server_referenced_paks[i];
+        let name = st().server_referenced_pak_names.get_mut(i).map_or(null_mut(), |n| n.as_ptr() as *mut c_char);
         // more checksums than names leaves a NULL name, which the C passes
         // to FS_idPak and crashes on; here it is skipped as the C meant to
         if name.is_null() {
@@ -1601,15 +1630,7 @@ pub unsafe extern "C" fn FS_ComparePaks(neededpaks: *mut c_char, len: c_int, dls
         if FS_idPak(name, c!("baseq3") as *mut c_char) != 0 || FS_idPak(name, c!("missionpack") as *mut c_char) != 0 {
             continue;
         }
-        let mut havepak = false;
-        let mut sp = fs_searchpaths;
-        while !sp.is_null() {
-            if !(*sp).pack.is_null() && (*(*sp).pack).checksum == fs_serverReferencedPaks[i] {
-                havepak = true;
-                break;
-            }
-            sp = (*sp).next;
-        }
+        let havepak = st().searchpaths.iter().any(|sp| sp.pack.as_ref().is_some_and(|p| p.checksum == sum));
         if !havepak && !name.is_null() && *name != 0 {
             if dlstring != 0 {
                 Q_strcat(neededpaks, len, c!("@"));
@@ -1618,7 +1639,7 @@ pub unsafe extern "C" fn FS_ComparePaks(neededpaks: *mut c_char, len: c_int, dls
                 Q_strcat(neededpaks, len, c!("@"));
                 if FS_SV_FileExists(va!(c!("%s.pk3") as *mut c_char, name)) != 0 {
                     let mut st = [0 as c_char; MAX_ZPATH];
-                    com_sprintf!(st.as_mut_ptr(), MAX_ZPATH as c_int, c!("%s.%08x.pk3"), name, fs_serverReferencedPaks[i]);
+                    com_sprintf!(st.as_mut_ptr(), MAX_ZPATH as c_int, c!("%s.%08x.pk3"), name, sum);
                     Q_strcat(neededpaks, len, st.as_ptr());
                 } else {
                     Q_strcat(neededpaks, len, name);
@@ -1640,25 +1661,15 @@ pub unsafe extern "C" fn FS_ComparePaks(neededpaks: *mut c_char, len: c_int, dls
 #[no_mangle]
 pub unsafe extern "C" fn FS_Shutdown(_closemfp: c_int) {
     for i in 0..MAX_FILE_HANDLES {
-        if fsh[i].file_size != 0 {
+        if st().fsh[i].file_size != 0 {
             FS_FCloseFile(i as FileHandle);
         }
     }
-    let mut p = fs_searchpaths;
-    while !p.is_null() {
-        let next = (*p).next;
-        if !(*p).pack.is_null() {
-            unzClose((*(*p).pack).handle);
-            Z_Free((*(*p).pack).build_buffer as *mut c_void);
-            Z_Free((*p).pack as *mut c_void);
+    for sp in std::mem::take(&mut st().searchpaths) {
+        if let Some(pack) = sp.pack {
+            unzClose(pack.handle);
         }
-        if !(*p).dir.is_null() {
-            Z_Free((*p).dir as *mut c_void);
-        }
-        Z_Free(p as *mut c_void);
-        p = next;
     }
-    fs_searchpaths = null_mut();
     Cmd_RemoveCommand(c!("path"));
     Cmd_RemoveCommand(c!("dir"));
     Cmd_RemoveCommand(c!("fdir"));
@@ -1666,25 +1677,20 @@ pub unsafe extern "C" fn FS_Shutdown(_closemfp: c_int) {
 }
 
 unsafe fn FS_ReorderPurePaks() {
-    if fs_numServerPaks == 0 {
+    let fs = st();
+    if fs.server_paks.is_empty() {
         return;
     }
-    fs_reordered = 0;
-    let mut p_insert_index: *mut *mut SearchPath = addr_of_mut!(fs_searchpaths);
-    for i in 0..fs_numServerPaks as usize {
-        let mut p_previous = p_insert_index;
-        let mut s = *p_insert_index;
-        while !s.is_null() {
-            if !(*s).pack.is_null() && fs_serverPaks[i] == (*(*s).pack).checksum {
-                fs_reordered = 1;
-                *p_previous = (*s).next;
-                (*s).next = *p_insert_index;
-                *p_insert_index = s;
-                p_insert_index = addr_of_mut!((*s).next);
-                break;
-            }
-            p_previous = addr_of_mut!((*s).next);
-            s = (*s).next;
+    fs.reordered = 0;
+    // each pure pak in turn moves to the front, after the ones moved before
+    let mut insert = 0;
+    for &sum in &fs.server_paks {
+        let found = fs.searchpaths[insert..].iter().position(|s| s.pack.as_ref().is_some_and(|p| p.checksum == sum));
+        if let Some(k) = found {
+            fs.reordered = 1;
+            let s = fs.searchpaths.remove(insert + k);
+            fs.searchpaths.insert(insert, s);
+            insert += 1;
         }
     }
 }
@@ -1746,7 +1752,7 @@ unsafe fn FS_Startup(game_name: *const c_char) {
     FS_Path_f();
     fs_gamedirvar.get().set_modified(false);
     com_printf!(c!("----------------------\n"));
-    com_printf!(c!("%d files in pk3 files\n"), fs_packFiles);
+    com_printf!(c!("%d files in pk3 files\n"), st().pack_files);
 }
 
 unsafe fn FS_SetRestrictions() {
@@ -1776,65 +1782,52 @@ unsafe fn FS_SetRestrictions() {
     com_printf!(c!("\nRunning in restricted demo mode.\n\n"));
     FS_Shutdown(0);
     FS_Startup(DEMOGAME);
-    let mut path = fs_searchpaths;
-    while !path.is_null() {
-        if !(*path).pack.is_null() && ((*(*path).pack).checksum as c_uint ^ 0x02261994) != (DEMO_PAK_CHECKSUM ^ 0x02261994) {
-            com_error!(ERR_FATAL, c!("Corrupted pak0.pk3: %u"), (*(*path).pack).checksum as c_uint);
+    for si in 0..st().searchpaths.len() {
+        let path = st().search_path(si);
+        if !path.pack.is_null() && ((*path.pack).checksum as c_uint ^ 0x02261994) != (DEMO_PAK_CHECKSUM ^ 0x02261994) {
+            com_error!(ERR_FATAL, c!("Corrupted pak0.pk3: %u"), (*path.pack).checksum as c_uint);
         }
-        path = (*path).next;
     }
 }
-
-static mut info_loaded_sums: [c_char; BIG_INFO_STRING] = [0; BIG_INFO_STRING];
-static mut info_loaded_names: [c_char; BIG_INFO_STRING] = [0; BIG_INFO_STRING];
-static mut info_loaded_pure: [c_char; BIG_INFO_STRING] = [0; BIG_INFO_STRING];
-static mut info_ref_sums: [c_char; BIG_INFO_STRING] = [0; BIG_INFO_STRING];
-// two bytes of room for the "@ " written past a full string
-static mut info_ref_pure: [c_char; BIG_INFO_STRING + 2] = [0; BIG_INFO_STRING + 2];
-static mut info_ref_names: [c_char; BIG_INFO_STRING] = [0; BIG_INFO_STRING];
 
 /// Appends "%i " of each pack's value, for the four checksum lists.
 unsafe fn pak_sums(info: *mut c_char, size: usize, take: impl Fn(*mut Pack) -> Option<c_int>) -> *const c_char {
     *info = 0;
-    let mut search = fs_searchpaths;
-    while !search.is_null() {
-        let p = (*search).pack;
+    for si in 0..st().searchpaths.len() {
+        let p = st().search_path(si).pack;
         if !p.is_null() {
             if let Some(v) = take(p) {
                 Q_strcat(info, size as c_int, va!(c!("%i ") as *mut c_char, v));
             }
         }
-        search = (*search).next;
     }
     info
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn FS_LoadedPakChecksums() -> *const c_char {
-    pak_sums(info_loaded_sums.as_mut_ptr(), BIG_INFO_STRING, |p| Some((*p).checksum))
+    pak_sums(st().info_loaded_sums.as_mut_ptr(), BIG_INFO_STRING, |p| Some((*p).checksum))
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn FS_LoadedPakNames() -> *const c_char {
-    let info = info_loaded_names.as_mut_ptr();
+    let info = st().info_loaded_names.as_mut_ptr();
     *info = 0;
-    let mut search = fs_searchpaths;
-    while !search.is_null() {
-        let p = (*search).pack;
+    for si in 0..st().searchpaths.len() {
+        let p = st().search_path(si).pack;
         if !p.is_null() {
             if *info != 0 {
                 Q_strcat(info, BIG_INFO_STRING as c_int, c!(" "));
             }
             Q_strcat(info, BIG_INFO_STRING as c_int, (*p).pak_basename.as_ptr());
         }
-        search = (*search).next;
     }
     info
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn FS_LoadedPakPureChecksums() -> *const c_char {
-    pak_sums(info_loaded_pure.as_mut_ptr(), BIG_INFO_STRING, |p| Some((*p).pure_checksum))
+    pak_sums(st().info_loaded_pure.as_mut_ptr(), BIG_INFO_STRING, |p| Some((*p).pure_checksum))
 }
 
 unsafe fn not_basegame(p: *mut Pack) -> bool {
@@ -1843,16 +1836,16 @@ unsafe fn not_basegame(p: *mut Pack) -> bool {
 
 #[no_mangle]
 pub unsafe extern "C" fn FS_ReferencedPakChecksums() -> *const c_char {
-    pak_sums(info_ref_sums.as_mut_ptr(), BIG_INFO_STRING, |p| {
+    pak_sums(st().info_ref_sums.as_mut_ptr(), BIG_INFO_STRING, |p| {
         ((*p).referenced != 0 || not_basegame(p)).then_some((*p).checksum)
     })
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn FS_ReferencedPakPureChecksums() -> *const c_char {
-    let info = info_ref_pure.as_mut_ptr();
+    let info = st().info_ref_pure.as_mut_ptr();
     *info = 0;
-    let mut checksum = fs_checksumFeed;
+    let mut checksum = st().checksum_feed;
     let mut num_paks: c_int = 0;
     let mut n_flags = FS_CGAME_REF;
     while n_flags != 0 {
@@ -1864,9 +1857,8 @@ pub unsafe extern "C" fn FS_ReferencedPakPureChecksums() -> *const c_char {
             *info.add(l) = b'@' as c_char;
             *info.add(l + 1) = b' ' as c_char;
         }
-        let mut search = fs_searchpaths;
-        while !search.is_null() {
-            let p = (*search).pack;
+        for si in 0..st().searchpaths.len() {
+            let p = st().search_path(si).pack;
             if !p.is_null() && (*p).referenced & n_flags != 0 {
                 Q_strcat(info, BIG_INFO_STRING as c_int, va!(c!("%i ") as *mut c_char, (*p).pure_checksum));
                 if n_flags & (FS_CGAME_REF | FS_UI_REF) != 0 {
@@ -1875,10 +1867,9 @@ pub unsafe extern "C" fn FS_ReferencedPakPureChecksums() -> *const c_char {
                 checksum ^= (*p).pure_checksum;
                 num_paks += 1;
             }
-            search = (*search).next;
         }
-        if fs_fakeChkSum != 0 {
-            Q_strcat(info, BIG_INFO_STRING as c_int, va!(c!("%i ") as *mut c_char, fs_fakeChkSum));
+        if st().fake_chksum != 0 {
+            Q_strcat(info, BIG_INFO_STRING as c_int, va!(c!("%i ") as *mut c_char, st().fake_chksum));
         }
         n_flags >>= 1;
     }
@@ -1889,11 +1880,10 @@ pub unsafe extern "C" fn FS_ReferencedPakPureChecksums() -> *const c_char {
 
 #[no_mangle]
 pub unsafe extern "C" fn FS_ReferencedPakNames() -> *const c_char {
-    let info = info_ref_names.as_mut_ptr();
+    let info = st().info_ref_names.as_mut_ptr();
     *info = 0;
-    let mut search = fs_searchpaths;
-    while !search.is_null() {
-        let p = (*search).pack;
+    for si in 0..st().searchpaths.len() {
+        let p = st().search_path(si).pack;
         if !p.is_null() {
             if *info != 0 {
                 Q_strcat(info, BIG_INFO_STRING as c_int, c!(" "));
@@ -1904,7 +1894,6 @@ pub unsafe extern "C" fn FS_ReferencedPakNames() -> *const c_char {
                 Q_strcat(info, BIG_INFO_STRING as c_int, (*p).pak_basename.as_ptr());
             }
         }
-        search = (*search).next;
     }
     info
 }
@@ -1914,77 +1903,42 @@ pub unsafe extern "C" fn FS_ClearPakReferences(mut flags: c_int) {
     if flags == 0 {
         flags = -1;
     }
-    let mut search = fs_searchpaths;
-    while !search.is_null() {
-        if !(*search).pack.is_null() {
-            (*(*search).pack).referenced &= !flags;
+    for sp in &mut st().searchpaths {
+        if let Some(p) = &mut sp.pack {
+            p.referenced &= !flags;
         }
-        search = (*search).next;
     }
 }
 
-/// Tokenizes the checksums and names a server sent into a count, the
-/// checksums and a name list; shared by both setters.
-unsafe fn set_paks(
-    pak_sums: *const c_char,
-    pak_names: *const c_char,
-    count: *mut c_int,
-    sums: *mut [c_int; MAX_SEARCH_PATHS],
-    names: *mut [*mut c_char; MAX_SEARCH_PATHS],
-    loaded: bool,
-) {
+/// The checksums a server sent, tokenized.
+unsafe fn tokenize_sums(pak_sums: *const c_char) -> Vec<c_int> {
     Cmd_TokenizeString(pak_sums);
     let c = (Cmd_Argc() as usize).min(MAX_SEARCH_PATHS);
-    *count = c as c_int;
-    for i in 0..c {
-        (*sums)[i] = atoi(Cmd_Argv(i as c_int));
-    }
-    if loaded {
-        if fs_numServerPaks != 0 {
-            com_dprintf!(c!("Connected to a pure server.\n"));
-        } else if fs_reordered != 0 {
-            com_dprintf!(c!("FS search reorder is required\n"));
-            FS_Restart(fs_checksumFeed);
-            return;
-        }
-    }
-    for i in 0..c {
-        if !(*names)[i].is_null() {
-            Z_Free((*names)[i] as *mut c_void);
-        }
-        (*names)[i] = null_mut();
-    }
-    if !pak_names.is_null() && *pak_names != 0 {
-        Cmd_TokenizeString(pak_names);
-        let d = (Cmd_Argc() as usize).min(MAX_SEARCH_PATHS);
-        for i in 0..d {
-            (*names)[i] = CopyString(Cmd_Argv(i as c_int));
-        }
-    }
+    (0..c).map(|i| atoi(Cmd_Argv(i as c_int))).collect()
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn FS_PureServerSetLoadedPaks(pak_sums: *const c_char, pak_names: *const c_char) {
-    set_paks(
-        pak_sums,
-        pak_names,
-        addr_of_mut!(fs_numServerPaks),
-        addr_of_mut!(fs_serverPaks),
-        addr_of_mut!(fs_serverPakNames),
-        true,
-    );
+pub unsafe extern "C" fn FS_PureServerSetLoadedPaks(pak_sums: *const c_char, _pak_names: *const c_char) {
+    st().server_paks = tokenize_sums(pak_sums);
+    if !st().server_paks.is_empty() {
+        com_dprintf!(c!("Connected to a pure server.\n"));
+    } else if st().reordered != 0 {
+        com_dprintf!(c!("FS search reorder is required\n"));
+        FS_Restart(st().checksum_feed);
+    }
+    // the C keeps the names too, and never reads them
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn FS_PureServerSetReferencedPaks(pak_sums: *const c_char, pak_names: *const c_char) {
-    set_paks(
-        pak_sums,
-        pak_names,
-        addr_of_mut!(fs_numServerReferencedPaks),
-        addr_of_mut!(fs_serverReferencedPaks),
-        addr_of_mut!(fs_serverReferencedPakNames),
-        false,
-    );
+    st().server_referenced_paks = tokenize_sums(pak_sums);
+    let mut names = Vec::new();
+    if !pak_names.is_null() && *pak_names != 0 {
+        Cmd_TokenizeString(pak_names);
+        let d = (Cmd_Argc() as usize).min(MAX_SEARCH_PATHS);
+        names = (0..d).map(|i| CStr::from_ptr(Cmd_Argv(i as c_int)).to_owned()).collect();
+    }
+    st().server_referenced_pak_names = names;
 }
 
 #[no_mangle]
@@ -1999,25 +1953,25 @@ pub unsafe extern "C" fn FS_InitFilesystem() {
     if FS_ReadFile(c!("default.cfg"), null_mut()) <= 0 {
         com_error!(ERR_FATAL, c!("Couldn't load default.cfg"));
     }
-    Q_strncpyz(lastValidBase.as_mut_ptr(), fs_basepath.get().string_ptr(), MAX_OSPATH as c_int);
-    Q_strncpyz(lastValidGame.as_mut_ptr(), fs_gamedirvar.get().string_ptr(), MAX_OSPATH as c_int);
+    Q_strncpyz(st().last_valid_base.as_mut_ptr(), fs_basepath.get().string_ptr(), MAX_OSPATH as c_int);
+    Q_strncpyz(st().last_valid_game.as_mut_ptr(), fs_gamedirvar.get().string_ptr(), MAX_OSPATH as c_int);
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn FS_Restart(checksum_feed: c_int) {
     FS_Shutdown(0);
-    fs_checksumFeed = checksum_feed;
+    st().checksum_feed = checksum_feed;
     FS_ClearPakReferences(0);
     FS_Startup(BASEGAME);
     FS_SetRestrictions();
 
     if FS_ReadFile(c!("default.cfg"), null_mut()) <= 0 {
-        if lastValidBase[0] != 0 {
+        if st().last_valid_base[0] != 0 {
             FS_PureServerSetLoadedPaks(c!(""), c!(""));
-            Cvar_Set(c!("fs_basepath"), lastValidBase.as_ptr());
-            Cvar_Set(c!("fs_gamedirvar"), lastValidGame.as_ptr());
-            lastValidBase[0] = 0;
-            lastValidGame[0] = 0;
+            Cvar_Set(c!("fs_basepath"), st().last_valid_base.as_ptr());
+            Cvar_Set(c!("fs_gamedirvar"), st().last_valid_game.as_ptr());
+            st().last_valid_base[0] = 0;
+            st().last_valid_game[0] = 0;
             Cvar_Set(c!("fs_restrict"), c!("0"));
             FS_Restart(checksum_feed);
             com_error!(ERR_DROP, c!("Invalid game folder\n"));
@@ -2025,16 +1979,16 @@ pub unsafe extern "C" fn FS_Restart(checksum_feed: c_int) {
         com_error!(ERR_FATAL, c!("Couldn't load default.cfg"));
     }
 
-    if Q_stricmp(fs_gamedirvar.get().string_ptr(), lastValidGame.as_ptr()) != 0 && Com_SafeMode() == 0 {
+    if Q_stricmp(fs_gamedirvar.get().string_ptr(), st().last_valid_game.as_ptr()) != 0 && Com_SafeMode() == 0 {
         Cbuf_AddText(c!("exec q3config.cfg\n"));
     }
-    Q_strncpyz(lastValidBase.as_mut_ptr(), fs_basepath.get().string_ptr(), MAX_OSPATH as c_int);
-    Q_strncpyz(lastValidGame.as_mut_ptr(), fs_gamedirvar.get().string_ptr(), MAX_OSPATH as c_int);
+    Q_strncpyz(st().last_valid_base.as_mut_ptr(), fs_basepath.get().string_ptr(), MAX_OSPATH as c_int);
+    Q_strncpyz(st().last_valid_game.as_mut_ptr(), fs_gamedirvar.get().string_ptr(), MAX_OSPATH as c_int);
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn FS_ConditionalRestart(checksum_feed: c_int) -> c_int {
-    if fs_gamedirvar.get().modified() || checksum_feed != fs_checksumFeed {
+    if fs_gamedirvar.get().modified() || checksum_feed != st().checksum_feed {
         FS_Restart(checksum_feed);
         return 1;
     }
@@ -2105,70 +2059,43 @@ pub unsafe extern "C" fn FS_Flush(f: FileHandle) {
 /// Back to nothing loaded and no handles, for the differential tests.
 #[cfg(any(test, feature = "test-hooks"))]
 pub unsafe fn reset_for_tests() {
-    if !fs_searchpaths.is_null() {
+    if !st().searchpaths.is_empty() {
         FS_Shutdown(0);
     }
-    for h in fsh.iter() {
+    let fs = st();
+    for h in fs.fsh.iter() {
         if !h.file.is_null() && h.zip_file == 0 {
             fclose(h.file);
         }
     }
-    fsh = [EMPTY_HANDLE; MAX_FILE_HANDLES + 1];
-    for i in 0..MAX_SEARCH_PATHS {
-        if !fs_serverPakNames[i].is_null() {
-            Z_Free(fs_serverPakNames[i] as *mut c_void);
-        }
-        if !fs_serverReferencedPakNames[i].is_null() {
-            Z_Free(fs_serverReferencedPakNames[i] as *mut c_void);
-        }
-    }
-    fs_serverPakNames = [null_mut(); MAX_SEARCH_PATHS];
-    fs_serverReferencedPakNames = [null_mut(); MAX_SEARCH_PATHS];
-    fs_serverPaks = [0; MAX_SEARCH_PATHS];
-    fs_serverReferencedPaks = [0; MAX_SEARCH_PATHS];
-    fs_numServerPaks = 0;
-    fs_numServerReferencedPaks = 0;
-    fs_reordered = 0;
-    fs_gamedir[0] = 0;
+    fs.fsh = [EMPTY_HANDLE; MAX_FILE_HANDLES + 1];
+    fs.server_paks = Vec::new();
+    fs.server_referenced_paks = Vec::new();
+    fs.server_referenced_pak_names = Vec::new();
+    fs.reordered = 0;
+    fs.gamedir[0] = 0;
     fs_debug.set(None);
     fs_homepath.set(None);
     fs_basepath.set(None);
     fs_basegame.set(None);
     fs_gamedirvar.set(None);
     fs_restrict.set(None);
-    fs_readCount = 0;
-    fs_loadCount = 0;
-    fs_loadStack = 0;
-    fs_packFiles = 0;
-    fs_fakeChkSum = 0;
-    fs_checksumFeed = 0;
-    lastValidBase[0] = 0;
-    lastValidGame[0] = 0;
-}
-
-/// fs_readCount, fs_loadCount, fs_loadStack, fs_packFiles, fs_fakeChkSum.
-#[cfg(any(test, feature = "test-hooks"))]
-pub unsafe fn counts_for_tests(which: c_int) -> c_int {
-    match which {
-        0 => fs_readCount,
-        1 => fs_loadCount,
-        2 => fs_loadStack,
-        3 => fs_packFiles,
-        _ => fs_fakeChkSum,
-    }
+    st().read_count = 0;
+    st().load_count = 0;
+    st().load_stack = 0;
+    st().pack_files = 0;
+    st().fake_chksum = 0;
+    st().checksum_feed = 0;
+    st().last_valid_base[0] = 0;
+    st().last_valid_game[0] = 0;
 }
 
 /// fsh[h] as [zipFile, unique, handleSync, baseOffset, fileSize, streamed,
 /// open, zipFilePos].
 #[cfg(any(test, feature = "test-hooks"))]
 pub unsafe fn handle_for_tests(h: c_int) -> [c_int; 8] {
-    let f = &fsh[h as usize];
+    let f = &st().fsh[h as usize];
     [f.zip_file, f.unique, f.handle_sync, f.base_offset, f.file_size, f.streamed, !f.file.is_null() as c_int, f.zip_file_pos]
-}
-
-#[cfg(any(test, feature = "test-hooks"))]
-pub unsafe fn handle_name_for_tests(h: c_int) -> *const c_char {
-    fsh[h as usize].name.as_ptr()
 }
 
 /// FS_Printf (fs_printf!; was fs_printf.c, a C variadic): formats into a
