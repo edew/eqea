@@ -175,19 +175,19 @@ unsafe fn zero<T>(p: *mut T) {
 
 /// Both sides' cl, clc and cls zeroed
 unsafe fn reset_client() {
-    zero(addr_of_mut!(pmain::cl));
+    zero(addr_of_mut!((*q3cl::cl_main::CLIENT.as_ptr()).cl));
     zero(addr_of_mut!(ref_cl));
-    zero(addr_of_mut!(pmain::clc));
+    zero(addr_of_mut!((*q3cl::cl_main::CLIENT.as_ptr()).clc));
     zero(addr_of_mut!(ref_clc));
-    zero(addr_of_mut!(pmain::cls));
+    zero(addr_of_mut!((*q3cl::cl_main::CLIENT.as_ptr()).cls));
     zero(addr_of_mut!(ref_cls));
 }
 
 /// The port's cl, clc and cls copied to the C's
 unsafe fn copy_client() {
-    std::ptr::copy_nonoverlapping(addr_of!(pmain::cl), addr_of_mut!(ref_cl), 1);
-    std::ptr::copy_nonoverlapping(addr_of!(pmain::clc), addr_of_mut!(ref_clc), 1);
-    std::ptr::copy_nonoverlapping(addr_of!(pmain::cls), addr_of_mut!(ref_cls), 1);
+    std::ptr::copy_nonoverlapping(addr_of!((*q3cl::cl_main::CLIENT.as_ptr()).cl), addr_of_mut!(ref_cl), 1);
+    std::ptr::copy_nonoverlapping(addr_of!((*q3cl::cl_main::CLIENT.as_ptr()).clc), addr_of_mut!(ref_clc), 1);
+    std::ptr::copy_nonoverlapping(addr_of!((*q3cl::cl_main::CLIENT.as_ptr()).cls), addr_of_mut!(ref_cls), 1);
 }
 
 /// What the ui and cgame see of both sides' client (common::client_view);
@@ -195,9 +195,9 @@ unsafe fn copy_client() {
 unsafe fn same_client(what: &str) {
     same_view(what, true);
     if state() {
-        same_bytes(&format!("{what}: cl"), &*addr_of!(pmain::cl), &*addr_of!(ref_cl));
-        same_bytes(&format!("{what}: clc"), &*addr_of!(pmain::clc), &*addr_of!(ref_clc));
-        same_bytes(&format!("{what}: cls"), &*addr_of!(pmain::cls), &*addr_of!(ref_cls));
+        same_bytes(&format!("{what}: cl"), &*addr_of!((*q3cl::cl_main::CLIENT.as_ptr()).cl), &*addr_of!(ref_cl));
+        same_bytes(&format!("{what}: clc"), &*addr_of!((*q3cl::cl_main::CLIENT.as_ptr()).clc), &*addr_of!(ref_clc));
+        same_bytes(&format!("{what}: cls"), &*addr_of!((*q3cl::cl_main::CLIENT.as_ptr()).cls), &*addr_of!(ref_cls));
     }
 }
 
@@ -527,14 +527,14 @@ proptest! {
                       ops in prop::collection::vec((0usize..8, 0i32..80, any::<i32>()), 1..24)) {
         let _g = setup();
         unsafe {
-            fill(addr_of_mut!(pmain::cl), seed);
-            fill(addr_of_mut!(pmain::cls), seed ^ 0x5555);
-            zero(addr_of_mut!(pmain::clc));
-            pmain::cl.cmdNumber = cmdNumber;
-            pmain::cl.snap.messageNum = messageNum;
-            pmain::cl.parseEntitiesNum = pen;
+            fill(addr_of_mut!((*q3cl::cl_main::CLIENT.as_ptr()).cl), seed);
+            fill(addr_of_mut!((*q3cl::cl_main::CLIENT.as_ptr()).cls), seed ^ 0x5555);
+            zero(addr_of_mut!((*q3cl::cl_main::CLIENT.as_ptr()).clc));
+            (*q3cl::cl_main::CLIENT.as_ptr()).cl.cmdNumber = cmdNumber;
+            (*q3cl::cl_main::CLIENT.as_ptr()).cl.snap.messageNum = messageNum;
+            (*q3cl::cl_main::CLIENT.as_ptr()).cl.parseEntitiesNum = pen;
             for i in 0..PACKET_BACKUP as usize {
-                let s = &mut pmain::cl.snapshots[i];
+                let s = &mut (*q3cl::cl_main::CLIENT.as_ptr()).cl.snapshots[i];
                 s.valid = (i % 3 != 0) as qboolean;
                 s.parseEntitiesNum = pen.wrapping_sub((i as i32 * 97) % 3000);
                 s.numEntities = ((s.numEntities as u32) % 300) as i32 - 5;
@@ -675,7 +675,7 @@ proptest! {
                     }
                 }
                 Lan::Set(s, n, c, p, g, m) => unsafe {
-                    for cls in [addr_of_mut!(pmain::cls), addr_of_mut!(ref_cls)] {
+                    for cls in [addr_of_mut!((*q3cl::cl_main::CLIENT.as_ptr()).cls), addr_of_mut!(ref_cls)] {
                         if let Some(arr) = lan_arr(cls, *s) {
                             let e = &mut arr[*n as usize];
                             e.clients = *c;
@@ -689,7 +689,7 @@ proptest! {
             }
             unsafe {
                 prop_assert_eq!(
-                    (pmain::cls.numlocalservers, pmain::cls.nummplayerservers, pmain::cls.numglobalservers, pmain::cls.numfavoriteservers),
+                    ((*q3cl::cl_main::CLIENT.as_ptr()).cls.numlocalservers, (*q3cl::cl_main::CLIENT.as_ptr()).cls.nummplayerservers, (*q3cl::cl_main::CLIENT.as_ptr()).cls.numglobalservers, (*q3cl::cl_main::CLIENT.as_ptr()).cls.numfavoriteservers),
                     (ref_cls.numlocalservers, ref_cls.nummplayerservers, ref_cls.numglobalservers, ref_cls.numfavoriteservers),
                     "{}", what
                 );
@@ -732,13 +732,13 @@ proptest! {
         let _g = setup();
         unsafe {
             reset_client();
-            put_str(&mut pmain::cls.servername, &servername);
-            put_str(&mut pmain::cls.updateInfoString, &upd);
-            put_str(&mut pmain::clc.serverMessage, &msg);
-            pmain::clc.connectPacketCount = cpc;
-            pmain::cls.state = state;
-            pmain::cl.snap.ps.clientNum = clientNum;
-            let gs = &mut pmain::cl.gameState;
+            put_str(&mut (*q3cl::cl_main::CLIENT.as_ptr()).cls.servername, &servername);
+            put_str(&mut (*q3cl::cl_main::CLIENT.as_ptr()).cls.updateInfoString, &upd);
+            put_str(&mut (*q3cl::cl_main::CLIENT.as_ptr()).clc.serverMessage, &msg);
+            (*q3cl::cl_main::CLIENT.as_ptr()).clc.connectPacketCount = cpc;
+            (*q3cl::cl_main::CLIENT.as_ptr()).cls.state = state;
+            (*q3cl::cl_main::CLIENT.as_ptr()).cl.snap.ps.clientNum = clientNum;
+            let gs = &mut (*q3cl::cl_main::CLIENT.as_ptr()).cl.gameState;
             gs.dataCount = 1;
             for (idx, s) in &cs {
                 if s.is_empty() {
@@ -847,19 +847,19 @@ proptest! {
             set_cvar("sv_paused", if svp { "1" } else { "0" });
             set_cvar("cl_paused", if clp { "1" } else { "0" });
             reset_client();
-            pmain::cls.state = state;
-            pmain::cls.realtime = realtime;
-            pmain::clc.demoplaying = demo_ok as qboolean;
-            pmain::clc.firstDemoFrameSkipped = skipped as qboolean;
-            pmain::cl.newSnapshots = newSnaps as qboolean;
-            pmain::cl.snap.valid = qtrue;
-            pmain::cl.snap.snapFlags = flags;
-            pmain::cl.snap.serverTime = snapTime;
-            pmain::cl.oldFrameServerTime = snapTime - back;
-            pmain::cl.serverTimeDelta = delta;
-            pmain::cl.oldServerTime = oldServerTime;
-            pmain::cl.serverTime = if demo_ok { snapTime - 1 - back } else { oldServerTime };
-            pmain::cl.extrapolatedSnapshot = extrap as qboolean;
+            (*q3cl::cl_main::CLIENT.as_ptr()).cls.state = state;
+            (*q3cl::cl_main::CLIENT.as_ptr()).cls.realtime = realtime;
+            (*q3cl::cl_main::CLIENT.as_ptr()).clc.demoplaying = demo_ok as qboolean;
+            (*q3cl::cl_main::CLIENT.as_ptr()).clc.firstDemoFrameSkipped = skipped as qboolean;
+            (*q3cl::cl_main::CLIENT.as_ptr()).cl.newSnapshots = newSnaps as qboolean;
+            (*q3cl::cl_main::CLIENT.as_ptr()).cl.snap.valid = qtrue;
+            (*q3cl::cl_main::CLIENT.as_ptr()).cl.snap.snapFlags = flags;
+            (*q3cl::cl_main::CLIENT.as_ptr()).cl.snap.serverTime = snapTime;
+            (*q3cl::cl_main::CLIENT.as_ptr()).cl.oldFrameServerTime = snapTime - back;
+            (*q3cl::cl_main::CLIENT.as_ptr()).cl.serverTimeDelta = delta;
+            (*q3cl::cl_main::CLIENT.as_ptr()).cl.oldServerTime = oldServerTime;
+            (*q3cl::cl_main::CLIENT.as_ptr()).cl.serverTime = if demo_ok { snapTime - 1 - back } else { oldServerTime };
+            (*q3cl::cl_main::CLIENT.as_ptr()).cl.extrapolatedSnapshot = extrap as qboolean;
             copy_client();
             take_log();
             if direct { pcg::CL_AdjustTimeDelta() } else { pcg::CL_SetCGameTime() }
@@ -917,7 +917,7 @@ proptest! {
             client_cvars();
             set_cvar("sv_running", "0");
             reset_client();
-            fill(addr_of_mut!(pmain::cl.cmds), seed);
+            fill(addr_of_mut!((*q3cl::cl_main::CLIENT.as_ptr()).cl.cmds), seed);
             copy_client();
         }
         let mut seq = base;
@@ -944,7 +944,7 @@ proptest! {
             };
             unsafe {
                 let demo = matches!(op, Cmd::OldInDemo(_)) as qboolean;
-                for clc in [addr_of_mut!(pmain::clc), addr_of_mut!(ref_clc)] {
+                for clc in [addr_of_mut!((*q3cl::cl_main::CLIENT.as_ptr()).clc), addr_of_mut!(ref_clc)] {
                     let clc = &mut *clc;
                     clc.demoplaying = demo;
                     clc.serverCommandSequence = seq;
@@ -977,14 +977,14 @@ fn no_vm() {
     let _g = setup();
     unsafe {
         reset_client();
-        pmain::cgvm = null_mut();
+        (*q3cl::cl_main::CLIENT.as_ptr()).cgvm = null_mut();
         ref_cgvm = null_mut();
-        pui::uivm = null_mut();
+        (*q3cl::cl_main::CLIENT.as_ptr()).uivm = null_mut();
         ref_uivm = null_mut();
         for kc in [0, KEYCATCH_CGAME | KEYCATCH_UI | KEYCATCH_CONSOLE, -1] {
-            pmain::cls.keyCatchers = kc;
-            pmain::cls.cgameStarted = qtrue;
-            pmain::cls.uiStarted = qtrue;
+            (*q3cl::cl_main::CLIENT.as_ptr()).cls.keyCatchers = kc;
+            (*q3cl::cl_main::CLIENT.as_ptr()).cls.cgameStarted = qtrue;
+            (*q3cl::cl_main::CLIENT.as_ptr()).cls.uiStarted = qtrue;
             copy_client();
             pcg::CL_ShutdownCGame();
             ref_CL_ShutdownCGame();
@@ -1294,9 +1294,9 @@ proptest! {
         set_cvar("cl_maxPing", &maxping.to_string());
         unsafe {
             reset_client();
-            pmain::cls.realtime = realtime;
+            (*q3cl::cl_main::CLIENT.as_ptr()).cls.realtime = realtime;
             for (i, (used, ip, port, start, time, info)) in entries.iter().enumerate() {
-                let p = &mut pmain::cl_pinglist[i];
+                let p = &mut (*q3cl::cl_main::CLIENT.as_ptr()).cl_pinglist[i];
                 *p = std::mem::zeroed();
                 if *used {
                     p.adr.type_ = NA_IP;
@@ -1307,7 +1307,7 @@ proptest! {
                 p.time = *time;
                 put_str(&mut p.info, info);
             }
-            std::ptr::copy_nonoverlapping(addr_of!(pmain::cl_pinglist), addr_of_mut!(ref_cl_pinglist), 1);
+            std::ptr::copy_nonoverlapping(addr_of!((*q3cl::cl_main::CLIENT.as_ptr()).cl_pinglist), addr_of_mut!(ref_cl_pinglist), 1);
             copy_client();
         }
         for (i, (op, n, len)) in ops.into_iter().enumerate() {
@@ -1328,7 +1328,7 @@ proptest! {
             }
             unsafe {
                 if state() {
-                    same_bytes(&what, &*addr_of!(pmain::cl_pinglist), &*addr_of!(ref_cl_pinglist));
+                    same_bytes(&what, &*addr_of!((*q3cl::cl_main::CLIENT.as_ptr()).cl_pinglist), &*addr_of!(ref_cl_pinglist));
                 }
                 same_client(&what);
             }

@@ -37,26 +37,19 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
+use crate::cl_main::{client, Client, CLIENT};
 use std::ffi::{c_char, c_int, c_long, c_void};
 use std::mem::{size_of, size_of_val};
 
 use crate::cl_cgame::{ceil_as_gcc, floor_as_gcc, pc_source_file_and_line, CL_GetGlconfig};
 use crate::cl_cin::{CIN_DrawCinematic, CIN_PlayCinematic, CIN_RunCinematic, CIN_SetExtents, CIN_StopCinematic};
-use crate::cl_keys::{
-    Key_ClearStates, Key_GetBinding, Key_GetOverstrikeMode, Key_IsDown, Key_KeynumToString, Key_SetBinding,
-    Key_SetOverstrikeMode,
-};
-use crate::cl_main::{
-    cl, clc, cls, re, CL_CDKeyValidate, CL_ClearPing, CL_GetPing, CL_GetPingInfo, CL_GetPingQueueCount,
-    CL_ServerStatus, CL_UpdateVisiblePings_f,
-};
-use crate::cl_parse::cl_connectedToPureServer;
+use crate::cl_keys::{Key_ClearStates, Key_GetBinding, Key_GetOverstrikeMode, Key_IsDown, Key_KeynumToString, Key_SetBinding, Key_SetOverstrikeMode};
+use crate::cl_main::{clear_ping, get_ping_info, get_ping_queue_count, server_status, CL_CDKeyValidate, CL_GetPing, CL_UpdateVisiblePings_f};
 use crate::cl_scrn::SCR_UpdateScreen;
 use crate::shared::*;
 use qcommon::vm::{vm_create, vm_free, SyscallArgs, Syscalls, Vm};
 use crate::snd_dma::{S_RegisterSound, S_StartBackgroundTrack, S_StartLocalSound, S_StopBackgroundTrack};
 
-pub static mut uivm: *mut Vm = null_mut();
 
 /*
 ====================
@@ -64,24 +57,28 @@ GetClientState
 ====================
 */
 pub unsafe fn GetClientState(state: *mut uiClientState_t) {
-    (*state).connectPacketCount = clc.connectPacketCount;
-    (*state).connState = cls.state;
+    get_client_state(CLIENT.get(), state)
+}
+
+pub unsafe fn get_client_state(ctx: &mut Client, state: *mut uiClientState_t) {
+    (*state).connectPacketCount = ctx.clc.connectPacketCount;
+    (*state).connState = ctx.cls.state;
     Q_strncpyz(
         (*state).servername.as_mut_ptr(),
-        cls.servername.as_ptr(),
+        ctx.cls.servername.as_ptr(),
         size_of_val(&(*state).servername) as c_int,
     );
     Q_strncpyz(
         (*state).updateInfoString.as_mut_ptr(),
-        cls.updateInfoString.as_ptr(),
+        ctx.cls.updateInfoString.as_ptr(),
         size_of_val(&(*state).updateInfoString) as c_int,
     );
     Q_strncpyz(
         (*state).messageString.as_mut_ptr(),
-        clc.serverMessage.as_ptr(),
+        ctx.clc.serverMessage.as_ptr(),
         size_of_val(&(*state).messageString) as c_int,
     );
-    (*state).clientNum = cl.snap.ps.clientNum;
+    (*state).clientNum = ctx.cl.snap.ps.clientNum;
 }
 
 /*
@@ -90,40 +87,44 @@ LAN_LoadCachedServers
 ====================
 */
 pub unsafe fn LAN_LoadCachedServers() {
+    lan_load_cached_servers(CLIENT.get())
+}
+
+pub unsafe fn lan_load_cached_servers(ctx: &mut Client) {
     let mut size: c_int = 0;
     let mut fileIn: fileHandle_t = 0;
-    cls.numfavoriteservers = 0;
-    cls.nummplayerservers = 0;
-    cls.numglobalservers = 0;
-    cls.numGlobalServerAddresses = 0;
+    ctx.cls.numfavoriteservers = 0;
+    ctx.cls.nummplayerservers = 0;
+    ctx.cls.numglobalservers = 0;
+    ctx.cls.numGlobalServerAddresses = 0;
     if FS_SV_FOpenFileRead(c!("servercache.dat"), &mut fileIn) != 0 {
-        FS_Read(addr_of_mut!(cls.numglobalservers) as *mut c_void, size_of::<c_int>() as c_int, fileIn);
-        FS_Read(addr_of_mut!(cls.nummplayerservers) as *mut c_void, size_of::<c_int>() as c_int, fileIn);
-        FS_Read(addr_of_mut!(cls.numfavoriteservers) as *mut c_void, size_of::<c_int>() as c_int, fileIn);
+        FS_Read(addr_of_mut!(ctx.cls.numglobalservers) as *mut c_void, size_of::<c_int>() as c_int, fileIn);
+        FS_Read(addr_of_mut!(ctx.cls.nummplayerservers) as *mut c_void, size_of::<c_int>() as c_int, fileIn);
+        FS_Read(addr_of_mut!(ctx.cls.numfavoriteservers) as *mut c_void, size_of::<c_int>() as c_int, fileIn);
         FS_Read(addr_of_mut!(size) as *mut c_void, size_of::<c_int>() as c_int, fileIn);
         if size as usize
-            == size_of_val(&cls.globalServers) + size_of_val(&cls.favoriteServers) + size_of_val(&cls.mplayerServers)
+            == size_of_val(&ctx.cls.globalServers) + size_of_val(&ctx.cls.favoriteServers) + size_of_val(&ctx.cls.mplayerServers)
         {
             FS_Read(
-                addr_of_mut!(cls.globalServers) as *mut c_void,
-                size_of_val(&cls.globalServers) as c_int,
+                addr_of_mut!(ctx.cls.globalServers) as *mut c_void,
+                size_of_val(&ctx.cls.globalServers) as c_int,
                 fileIn,
             );
             FS_Read(
-                addr_of_mut!(cls.mplayerServers) as *mut c_void,
-                size_of_val(&cls.mplayerServers) as c_int,
+                addr_of_mut!(ctx.cls.mplayerServers) as *mut c_void,
+                size_of_val(&ctx.cls.mplayerServers) as c_int,
                 fileIn,
             );
             FS_Read(
-                addr_of_mut!(cls.favoriteServers) as *mut c_void,
-                size_of_val(&cls.favoriteServers) as c_int,
+                addr_of_mut!(ctx.cls.favoriteServers) as *mut c_void,
+                size_of_val(&ctx.cls.favoriteServers) as c_int,
                 fileIn,
             );
         } else {
-            cls.numfavoriteservers = 0;
-            cls.nummplayerservers = 0;
-            cls.numglobalservers = 0;
-            cls.numGlobalServerAddresses = 0;
+            ctx.cls.numfavoriteservers = 0;
+            ctx.cls.nummplayerservers = 0;
+            ctx.cls.numglobalservers = 0;
+            ctx.cls.numGlobalServerAddresses = 0;
         }
         FS_FCloseFile(fileIn);
     }
@@ -135,17 +136,21 @@ LAN_SaveServersToCache
 ====================
 */
 pub unsafe fn LAN_SaveServersToCache() {
+    lan_save_servers_to_cache(CLIENT.get())
+}
+
+pub unsafe fn lan_save_servers_to_cache(ctx: &mut Client) {
     let size: c_int;
     let fileOut: fileHandle_t = FS_SV_FOpenFileWrite(c!("servercache.dat"));
-    FS_Write(addr_of!(cls.numglobalservers) as *const c_void, size_of::<c_int>() as c_int, fileOut);
-    FS_Write(addr_of!(cls.nummplayerservers) as *const c_void, size_of::<c_int>() as c_int, fileOut);
-    FS_Write(addr_of!(cls.numfavoriteservers) as *const c_void, size_of::<c_int>() as c_int, fileOut);
-    size = (size_of_val(&cls.globalServers) + size_of_val(&cls.favoriteServers) + size_of_val(&cls.mplayerServers))
+    FS_Write(addr_of!(ctx.cls.numglobalservers) as *const c_void, size_of::<c_int>() as c_int, fileOut);
+    FS_Write(addr_of!(ctx.cls.nummplayerservers) as *const c_void, size_of::<c_int>() as c_int, fileOut);
+    FS_Write(addr_of!(ctx.cls.numfavoriteservers) as *const c_void, size_of::<c_int>() as c_int, fileOut);
+    size = (size_of_val(&ctx.cls.globalServers) + size_of_val(&ctx.cls.favoriteServers) + size_of_val(&ctx.cls.mplayerServers))
         as c_int;
     FS_Write(addr_of!(size) as *const c_void, size_of::<c_int>() as c_int, fileOut);
-    FS_Write(addr_of!(cls.globalServers) as *const c_void, size_of_val(&cls.globalServers) as c_int, fileOut);
-    FS_Write(addr_of!(cls.mplayerServers) as *const c_void, size_of_val(&cls.mplayerServers) as c_int, fileOut);
-    FS_Write(addr_of!(cls.favoriteServers) as *const c_void, size_of_val(&cls.favoriteServers) as c_int, fileOut);
+    FS_Write(addr_of!(ctx.cls.globalServers) as *const c_void, size_of_val(&ctx.cls.globalServers) as c_int, fileOut);
+    FS_Write(addr_of!(ctx.cls.mplayerServers) as *const c_void, size_of_val(&ctx.cls.mplayerServers) as c_int, fileOut);
+    FS_Write(addr_of!(ctx.cls.favoriteServers) as *const c_void, size_of_val(&ctx.cls.favoriteServers) as c_int, fileOut);
     FS_FCloseFile(fileOut);
 }
 
@@ -155,25 +160,29 @@ LAN_ResetPings
 ====================
 */
 pub unsafe fn LAN_ResetPings(source: c_int) {
+    lan_reset_pings(CLIENT.get(), source)
+}
+
+pub unsafe fn lan_reset_pings(ctx: &mut Client, source: c_int) {
     let mut count: c_int;
     let mut servers: *mut serverInfo_t = null_mut();
     count = 0;
 
     match source {
         AS_LOCAL => {
-            servers = addr_of_mut!(cls.localServers) as *mut serverInfo_t;
+            servers = addr_of_mut!(ctx.cls.localServers) as *mut serverInfo_t;
             count = MAX_OTHER_SERVERS;
         }
         AS_MPLAYER => {
-            servers = addr_of_mut!(cls.mplayerServers) as *mut serverInfo_t;
+            servers = addr_of_mut!(ctx.cls.mplayerServers) as *mut serverInfo_t;
             count = MAX_OTHER_SERVERS;
         }
         AS_GLOBAL => {
-            servers = addr_of_mut!(cls.globalServers) as *mut serverInfo_t;
+            servers = addr_of_mut!(ctx.cls.globalServers) as *mut serverInfo_t;
             count = MAX_GLOBAL_SERVERS;
         }
         AS_FAVORITES => {
-            servers = addr_of_mut!(cls.favoriteServers) as *mut serverInfo_t;
+            servers = addr_of_mut!(ctx.cls.favoriteServers) as *mut serverInfo_t;
             count = MAX_OTHER_SERVERS;
         }
         _ => {}
@@ -187,13 +196,13 @@ pub unsafe fn LAN_ResetPings(source: c_int) {
 
 /// The server list and its count for a source (the C's switch of
 /// LAN_AddServer and LAN_RemoveServer); NULLs for an unknown source.
-unsafe fn lan_list(source: c_int) -> (*mut c_int, *mut serverInfo_t) {
+unsafe fn lan_list(ctx: &mut Client, source: c_int) -> (*mut c_int, *mut serverInfo_t) {
     match source {
-        AS_LOCAL => (addr_of_mut!(cls.numlocalservers), addr_of_mut!(cls.localServers) as *mut serverInfo_t),
-        AS_MPLAYER => (addr_of_mut!(cls.nummplayerservers), addr_of_mut!(cls.mplayerServers) as *mut serverInfo_t),
-        AS_GLOBAL => (addr_of_mut!(cls.numglobalservers), addr_of_mut!(cls.globalServers) as *mut serverInfo_t),
+        AS_LOCAL => (addr_of_mut!(ctx.cls.numlocalservers), addr_of_mut!(ctx.cls.localServers) as *mut serverInfo_t),
+        AS_MPLAYER => (addr_of_mut!(ctx.cls.nummplayerservers), addr_of_mut!(ctx.cls.mplayerServers) as *mut serverInfo_t),
+        AS_GLOBAL => (addr_of_mut!(ctx.cls.numglobalservers), addr_of_mut!(ctx.cls.globalServers) as *mut serverInfo_t),
         AS_FAVORITES => {
-            (addr_of_mut!(cls.numfavoriteservers), addr_of_mut!(cls.favoriteServers) as *mut serverInfo_t)
+            (addr_of_mut!(ctx.cls.numfavoriteservers), addr_of_mut!(ctx.cls.favoriteServers) as *mut serverInfo_t)
         }
         _ => (null_mut(), null_mut()),
     }
@@ -205,11 +214,15 @@ LAN_AddServer
 ====================
 */
 pub unsafe fn LAN_AddServer(source: c_int, name: *const c_char, address: *const c_char) -> c_int {
+    lan_add_server(CLIENT.get(), source, name, address)
+}
+
+pub unsafe fn lan_add_server(ctx: &mut Client, source: c_int, name: *const c_char, address: *const c_char) -> c_int {
     let mut max: c_int;
     let mut adr: netadr_t = std::mem::zeroed();
     max = MAX_OTHER_SERVERS;
 
-    let (count, servers) = lan_list(source);
+    let (count, servers) = lan_list(ctx, source);
     if source == AS_GLOBAL {
         max = MAX_GLOBAL_SERVERS;
     }
@@ -241,7 +254,11 @@ LAN_RemoveServer
 ====================
 */
 pub unsafe fn LAN_RemoveServer(source: c_int, addr: *const c_char) {
-    let (count, servers) = lan_list(source);
+    lan_remove_server(CLIENT.get(), source, addr)
+}
+
+pub unsafe fn lan_remove_server(ctx: &mut Client, source: c_int, addr: *const c_char) {
+    let (count, servers) = lan_list(ctx, source);
     if !servers.is_null() {
         let mut comp: netadr_t = std::mem::zeroed();
         NET_StringToAdr(addr, &mut comp);
@@ -269,37 +286,41 @@ LAN_GetServerCount
 ====================
 */
 pub unsafe fn LAN_GetServerCount(source: c_int) -> c_int {
+    lan_get_server_count(CLIENT.get(), source)
+}
+
+pub unsafe fn lan_get_server_count(ctx: &mut Client, source: c_int) -> c_int {
     match source {
-        AS_LOCAL => cls.numlocalservers,
-        AS_MPLAYER => cls.nummplayerservers,
-        AS_GLOBAL => cls.numglobalservers,
-        AS_FAVORITES => cls.numfavoriteservers,
+        AS_LOCAL => ctx.cls.numlocalservers,
+        AS_MPLAYER => ctx.cls.nummplayerservers,
+        AS_GLOBAL => ctx.cls.numglobalservers,
+        AS_FAVORITES => ctx.cls.numfavoriteservers,
         _ => 0,
     }
 }
 
 /// The server `n` of a source when n is inside its array (the C's
 /// repeated `if (n >= 0 && n < MAX_..._SERVERS)` switch), else NULL.
-unsafe fn lan_server(source: c_int, n: c_int) -> *mut serverInfo_t {
+unsafe fn lan_server(ctx: &mut Client, source: c_int, n: c_int) -> *mut serverInfo_t {
     match source {
         AS_LOCAL => {
             if (0..MAX_OTHER_SERVERS).contains(&n) {
-                return addr_of_mut!(cls.localServers[n as usize]);
+                return addr_of_mut!(ctx.cls.localServers[n as usize]);
             }
         }
         AS_MPLAYER => {
             if (0..MAX_OTHER_SERVERS).contains(&n) {
-                return addr_of_mut!(cls.mplayerServers[n as usize]);
+                return addr_of_mut!(ctx.cls.mplayerServers[n as usize]);
             }
         }
         AS_GLOBAL => {
             if (0..MAX_GLOBAL_SERVERS).contains(&n) {
-                return addr_of_mut!(cls.globalServers[n as usize]);
+                return addr_of_mut!(ctx.cls.globalServers[n as usize]);
             }
         }
         AS_FAVORITES => {
             if (0..MAX_OTHER_SERVERS).contains(&n) {
-                return addr_of_mut!(cls.favoriteServers[n as usize]);
+                return addr_of_mut!(ctx.cls.favoriteServers[n as usize]);
             }
         }
         _ => {}
@@ -313,7 +334,11 @@ LAN_GetLocalServerAddressString
 ====================
 */
 pub unsafe fn LAN_GetServerAddressString(source: c_int, n: c_int, buf: *mut c_char, buflen: c_int) {
-    let server = lan_server(source, n);
+    lan_get_server_address_string(CLIENT.get(), source, n, buf, buflen)
+}
+
+pub unsafe fn lan_get_server_address_string(ctx: &mut Client, source: c_int, n: c_int, buf: *mut c_char, buflen: c_int) {
+    let server = lan_server(ctx, source, n);
     if !server.is_null() {
         Q_strncpyz(buf, NET_AdrToString((*server).adr), buflen);
         return;
@@ -327,8 +352,12 @@ LAN_GetServerInfo
 ====================
 */
 pub unsafe fn LAN_GetServerInfo(source: c_int, n: c_int, buf: *mut c_char, buflen: c_int) {
+    lan_get_server_info(CLIENT.get(), source, n, buf, buflen)
+}
+
+pub unsafe fn lan_get_server_info(ctx: &mut Client, source: c_int, n: c_int, buf: *mut c_char, buflen: c_int) {
     let mut info = [0 as c_char; MAX_STRING_CHARS as usize];
-    let server: *mut serverInfo_t = lan_server(source, n);
+    let server: *mut serverInfo_t = lan_server(ctx, source, n);
     info[0] = 0;
     let info_p = info.as_mut_ptr();
     if !server.is_null() && !buf.is_null() {
@@ -358,7 +387,11 @@ LAN_GetServerPing
 ====================
 */
 pub unsafe fn LAN_GetServerPing(source: c_int, n: c_int) -> c_int {
-    let server = lan_server(source, n);
+    lan_get_server_ping(CLIENT.get(), source, n)
+}
+
+pub unsafe fn lan_get_server_ping(ctx: &mut Client, source: c_int, n: c_int) -> c_int {
+    let server = lan_server(ctx, source, n);
     if !server.is_null() {
         return (*server).ping;
     }
@@ -370,8 +403,8 @@ pub unsafe fn LAN_GetServerPing(source: c_int, n: c_int) -> c_int {
 LAN_GetServerPtr
 ====================
 */
-pub unsafe fn LAN_GetServerPtr(source: c_int, n: c_int) -> *mut serverInfo_t {
-    lan_server(source, n)
+pub unsafe fn LAN_GetServerPtr(ctx: &mut Client, source: c_int, n: c_int) -> *mut serverInfo_t {
+    lan_server(ctx, source, n)
 }
 
 /// The C's three-way compare of two ints
@@ -392,10 +425,14 @@ LAN_CompareServers
 ====================
 */
 pub unsafe fn LAN_CompareServers(source: c_int, sortKey: c_int, sortDir: c_int, s1: c_int, s2: c_int) -> c_int {
+    lan_compare_servers(CLIENT.get(), source, sortKey, sortDir, s1, s2)
+}
+
+pub unsafe fn lan_compare_servers(ctx: &mut Client, source: c_int, sortKey: c_int, sortDir: c_int, s1: c_int, s2: c_int) -> c_int {
     let mut res: c_int;
 
-    let server1 = LAN_GetServerPtr(source, s1);
-    let server2 = LAN_GetServerPtr(source, s2);
+    let server1 = LAN_GetServerPtr(ctx, source, s1);
+    let server2 = LAN_GetServerPtr(ctx, source, s2);
     if server1.is_null() || server2.is_null() {
         return 0;
     }
@@ -440,7 +477,11 @@ LAN_GetPingQueueCount
 ====================
 */
 pub unsafe fn LAN_GetPingQueueCount() -> c_int {
-    CL_GetPingQueueCount() as c_int
+    lan_get_ping_queue_count(CLIENT.get())
+}
+
+pub unsafe fn lan_get_ping_queue_count(ctx: &mut Client) -> c_int {
+    get_ping_queue_count(ctx) as c_int
 }
 
 /*
@@ -449,7 +490,11 @@ LAN_ClearPing
 ====================
 */
 pub unsafe fn LAN_ClearPing(n: c_int) {
-    CL_ClearPing(n as _);
+    lan_clear_ping(CLIENT.get(), n)
+}
+
+pub unsafe fn lan_clear_ping(ctx: &mut Client, n: c_int) {
+    clear_ping(ctx, n as _);
 }
 
 /*
@@ -467,7 +512,11 @@ LAN_GetPingInfo
 ====================
 */
 pub unsafe fn LAN_GetPingInfo(n: c_int, buf: *mut c_char, buflen: c_int) {
-    CL_GetPingInfo(n as _, buf as _, buflen as _);
+    lan_get_ping_info(CLIENT.get(), n, buf, buflen)
+}
+
+pub unsafe fn lan_get_ping_info(ctx: &mut Client, n: c_int, buf: *mut c_char, buflen: c_int) {
+    get_ping_info(ctx, n as _, buf as _, buflen as _);
 }
 
 /*
@@ -476,22 +525,26 @@ LAN_MarkServerVisible
 ====================
 */
 pub unsafe fn LAN_MarkServerVisible(source: c_int, n: c_int, visible: qboolean) {
+    lan_mark_server_visible(CLIENT.get(), source, n, visible)
+}
+
+pub unsafe fn lan_mark_server_visible(ctx: &mut Client, source: c_int, n: c_int, visible: qboolean) {
     if n == -1 {
         let mut count: c_int = MAX_OTHER_SERVERS;
         let mut server: *mut serverInfo_t = null_mut();
         match source {
             AS_LOCAL => {
-                server = addr_of_mut!(cls.localServers) as *mut serverInfo_t;
+                server = addr_of_mut!(ctx.cls.localServers) as *mut serverInfo_t;
             }
             AS_MPLAYER => {
-                server = addr_of_mut!(cls.mplayerServers) as *mut serverInfo_t;
+                server = addr_of_mut!(ctx.cls.mplayerServers) as *mut serverInfo_t;
             }
             AS_GLOBAL => {
-                server = addr_of_mut!(cls.globalServers) as *mut serverInfo_t;
+                server = addr_of_mut!(ctx.cls.globalServers) as *mut serverInfo_t;
                 count = MAX_GLOBAL_SERVERS;
             }
             AS_FAVORITES => {
-                server = addr_of_mut!(cls.favoriteServers) as *mut serverInfo_t;
+                server = addr_of_mut!(ctx.cls.favoriteServers) as *mut serverInfo_t;
             }
             _ => {}
         }
@@ -501,7 +554,7 @@ pub unsafe fn LAN_MarkServerVisible(source: c_int, n: c_int, visible: qboolean) 
             }
         }
     } else {
-        let server = lan_server(source, n);
+        let server = lan_server(ctx, source, n);
         if !server.is_null() {
             (*server).visible = visible;
         }
@@ -514,7 +567,11 @@ LAN_ServerIsVisible
 =======================
 */
 pub unsafe fn LAN_ServerIsVisible(source: c_int, n: c_int) -> c_int {
-    let server = lan_server(source, n);
+    lan_server_is_visible(CLIENT.get(), source, n)
+}
+
+pub unsafe fn lan_server_is_visible(ctx: &mut Client, source: c_int, n: c_int) -> c_int {
+    let server = lan_server(ctx, source, n);
     if !server.is_null() {
         return (*server).visible as c_int;
     }
@@ -540,7 +597,16 @@ pub unsafe fn LAN_GetServerStatus(
     serverStatus: *mut c_char,
     maxLen: c_int,
 ) -> c_int {
-    CL_ServerStatus(serverAddress as _, serverStatus as _, maxLen as _) as c_int
+    lan_get_server_status(CLIENT.get(), serverAddress, serverStatus, maxLen)
+}
+
+pub unsafe fn lan_get_server_status(
+    ctx: &mut Client,
+    serverAddress: *mut c_char,
+    serverStatus: *mut c_char,
+    maxLen: c_int,
+) -> c_int {
+    server_status(ctx, serverAddress as _, serverStatus as _, maxLen as _) as c_int
 }
 
 /*
@@ -594,7 +660,11 @@ Key_GetCatcher
 ====================
 */
 pub unsafe fn Key_GetCatcher() -> c_int {
-    cls.keyCatchers
+    key_get_catcher(CLIENT.get())
+}
+
+pub unsafe fn key_get_catcher(ctx: &mut Client) -> c_int {
+    ctx.cls.keyCatchers
 }
 
 /*
@@ -603,7 +673,11 @@ Ket_SetCatcher
 ====================
 */
 pub unsafe fn Key_SetCatcher(catcher: c_int) {
-    cls.keyCatchers = catcher;
+    key_set_catcher(CLIENT.get(), catcher)
+}
+
+pub unsafe fn key_set_catcher(ctx: &mut Client, catcher: c_int) {
+    ctx.cls.keyCatchers = catcher;
 }
 
 /// The C's `Com_Memcpy(buf, key, 16); buf[16] = 0;`, cut to buflen when
@@ -661,13 +735,17 @@ GetConfigString
 ====================
 */
 pub unsafe fn GetConfigString(index: c_int, buf: *mut c_char, size: c_int) -> c_int {
+    get_config_string(CLIENT.get(), index, buf, size)
+}
+
+pub unsafe fn get_config_string(ctx: &mut Client, index: c_int, buf: *mut c_char, size: c_int) -> c_int {
     let offset: c_int;
 
     if !(0..MAX_CONFIGSTRINGS).contains(&index) {
         return QFALSE;
     }
 
-    offset = cl.gameState.stringOffsets[index as usize];
+    offset = ctx.cl.gameState.stringOffsets[index as usize];
     if offset == 0 {
         if size != 0 {
             *buf = 0;
@@ -675,7 +753,7 @@ pub unsafe fn GetConfigString(index: c_int, buf: *mut c_char, size: c_int) -> c_
         return QFALSE;
     }
 
-    Q_strncpyz(buf, cl.gameState.stringData.as_ptr().offset(offset as isize), size);
+    Q_strncpyz(buf, ctx.cl.gameState.stringData.as_ptr().offset(offset as isize), size);
 
     QTRUE
 }
@@ -796,44 +874,44 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
 
         UI_FS_SEEK => FS_Seek(a(1) as fileHandle_t, a(2) as c_long, a(3) as c_int) as isize,
 
-        UI_R_REGISTERMODEL => re.RegisterModel.unwrap()(vms(1)) as isize,
+        UI_R_REGISTERMODEL => client!().re.RegisterModel.unwrap()(vms(1)) as isize,
 
-        UI_R_REGISTERSKIN => re.RegisterSkin.unwrap()(vms(1)) as isize,
+        UI_R_REGISTERSKIN => client!().re.RegisterSkin.unwrap()(vms(1)) as isize,
 
-        UI_R_REGISTERSHADERNOMIP => re.RegisterShaderNoMip.unwrap()(vms(1)) as isize,
+        UI_R_REGISTERSHADERNOMIP => client!().re.RegisterShaderNoMip.unwrap()(vms(1)) as isize,
 
         UI_R_CLEARSCENE => {
-            re.ClearScene.unwrap()();
+            client!().re.ClearScene.unwrap()();
             0
         }
 
         UI_R_ADDREFENTITYTOSCENE => {
-            re.AddRefEntityToScene.unwrap()(vm.arg_ptr::<refEntity_t>(args, 1));
+            client!().re.AddRefEntityToScene.unwrap()(vm.arg_ptr::<refEntity_t>(args, 1));
             0
         }
 
         UI_R_ADDPOLYTOSCENE => {
-            re.AddPolyToScene.unwrap()(a(1) as qhandle_t, a(2) as c_int, out(3, len(2) * size_of::<polyVert_t>()) as _, 1);
+            client!().re.AddPolyToScene.unwrap()(a(1) as qhandle_t, a(2) as c_int, out(3, len(2) * size_of::<polyVert_t>()) as _, 1);
             0
         }
 
         UI_R_ADDLIGHTTOSCENE => {
-            re.AddLightToScene.unwrap()(v3(1) as _, vmf(2), vmf(3), vmf(4), vmf(5));
+            client!().re.AddLightToScene.unwrap()(v3(1) as _, vmf(2), vmf(3), vmf(4), vmf(5));
             0
         }
 
         UI_R_RENDERSCENE => {
-            re.RenderScene.unwrap()(vm.arg_ptr::<refdef_t>(args, 1));
+            client!().re.RenderScene.unwrap()(vm.arg_ptr::<refdef_t>(args, 1));
             0
         }
 
         UI_R_SETCOLOR => {
-            re.SetColor.unwrap()(vm.arg_ptr::<[f32; 4]>(args, 1) as _);
+            client!().re.SetColor.unwrap()(vm.arg_ptr::<[f32; 4]>(args, 1) as _);
             0
         }
 
         UI_R_DRAWSTRETCHPIC => {
-            re.DrawStretchPic.unwrap()(
+            client!().re.DrawStretchPic.unwrap()(
                 vmf(1),
                 vmf(2),
                 vmf(3),
@@ -848,7 +926,7 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         }
 
         UI_R_MODELBOUNDS => {
-            re.ModelBounds.unwrap()(a(1) as qhandle_t, out(2, VEC3) as _, out(3, VEC3) as _);
+            client!().re.ModelBounds.unwrap()(a(1) as qhandle_t, out(2, VEC3) as _, out(3, VEC3) as _);
             0
         }
 
@@ -858,7 +936,7 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         }
 
         UI_CM_LERPTAG => {
-            re.LerpTag.unwrap()(
+            client!().re.LerpTag.unwrap()(
                 out(1, size_of::<orientation_t>()) as _,
                 a(2) as qhandle_t,
                 a(3) as c_int,
@@ -1012,7 +1090,7 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         UI_SET_PBCLSTATUS => 0,
 
         UI_R_REGISTERFONT => {
-            re.RegisterFont.unwrap()(vms(1), a(2) as c_int, out(3, size_of::<fontInfo_t>()) as _);
+            client!().re.RegisterFont.unwrap()(vms(1), a(2) as c_int, out(3, size_of::<fontInfo_t>()) as _);
             0
         }
 
@@ -1080,7 +1158,7 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         }
 
         UI_R_REMAP_SHADER => {
-            re.RemapShader.unwrap()(vms(1), vms(2), vms(3));
+            client!().re.RemapShader.unwrap()(vms(1), vms(2), vms(3));
             0
         }
 
@@ -1098,14 +1176,14 @@ CL_ShutdownUI
 ====================
 */
 pub unsafe extern "C" fn CL_ShutdownUI() {
-    cls.keyCatchers &= !KEYCATCH_UI;
-    cls.uiStarted = qfalse;
-    if uivm.is_null() {
+    client!().cls.keyCatchers &= !KEYCATCH_UI;
+    client!().cls.uiStarted = qfalse;
+    if client!().uivm.is_null() {
         return;
     }
-    vm_call(uivm, UI_SHUTDOWN as c_int, &[]);
-    vm_free(uivm);
-    uivm = null_mut();
+    vm_call(client!().uivm, UI_SHUTDOWN as c_int, &[]);
+    vm_free(client!().uivm);
+    client!().uivm = null_mut();
 }
 
 /*
@@ -1120,35 +1198,35 @@ pub unsafe fn CL_InitUI() {
     let interpret: vmInterpret_t;
 
     // load the dll or bytecode
-    if cl_connectedToPureServer != 0 {
+    if client!().cl_connectedToPureServer != 0 {
         // if sv_pure is set we only allow qvms to be loaded
         interpret = VMI_COMPILED;
     } else {
         interpret = c_ftou(Cvar_VariableValue(c!("vm_ui")));
     }
-    uivm = vm_create(c!("ui"), Syscalls::Rust(CL_UISystemCalls), interpret);
-    if uivm.is_null() {
+    client!().uivm = vm_create(c!("ui"), Syscalls::Rust(CL_UISystemCalls), interpret);
+    if client!().uivm.is_null() {
         com_error!(ERR_FATAL as c_int, c!("VM_Create on UI failed"));
     }
 
     // sanity check
-    v = vm_call(uivm, UI_GETAPIVERSION as c_int, &[]) as c_int;
+    v = vm_call(client!().uivm, UI_GETAPIVERSION as c_int, &[]) as c_int;
     if v == UI_OLD_API_VERSION {
         //		Com_Printf(S_COLOR_YELLOW "WARNING: loading old Quake III Arena User Interface version %d\n", v );
         // init for this gamestate
-        vm_call(uivm, UI_INIT as c_int, &[(cls.state >= CA_AUTHORIZING && cls.state < CA_ACTIVE) as c_int]);
+        vm_call(client!().uivm, UI_INIT as c_int, &[(client!().cls.state >= CA_AUTHORIZING && client!().cls.state < CA_ACTIVE) as c_int]);
     } else if v != UI_API_VERSION {
         com_error!(ERR_DROP as c_int, c!("User Interface is version %d, expected %d"), v, UI_API_VERSION);
         // cls.uiStarted = qfalse; (after the Com_Error: never reached)
     } else {
         // init for this gamestate
-        vm_call(uivm, UI_INIT as c_int, &[(cls.state >= CA_AUTHORIZING && cls.state < CA_ACTIVE) as c_int]);
+        vm_call(client!().uivm, UI_INIT as c_int, &[(client!().cls.state >= CA_AUTHORIZING && client!().cls.state < CA_ACTIVE) as c_int]);
     }
 }
 
 pub unsafe extern "C" fn UI_usesUniqueCDKey() -> c_int {
-    if !uivm.is_null() {
-        (vm_call(uivm, UI_HASUNIQUECDKEY as c_int, &[]) == qtrue as isize) as c_int
+    if !client!().uivm.is_null() {
+        (vm_call(client!().uivm, UI_HASUNIQUECDKEY as c_int, &[]) == qtrue as isize) as c_int
     } else {
         QFALSE
     }
@@ -1162,9 +1240,9 @@ See if the current console command is claimed by the ui
 ====================
 */
 pub unsafe extern "C" fn UI_GameCommand() -> c_int {
-    if uivm.is_null() {
+    if client!().uivm.is_null() {
         return QFALSE;
     }
 
-    vm_call(uivm, UI_CONSOLE_COMMAND as c_int, &[cls.realtime]) as c_int
+    vm_call(client!().uivm, UI_CONSOLE_COMMAND as c_int, &[client!().cls.realtime]) as c_int
 }

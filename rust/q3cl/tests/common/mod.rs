@@ -58,7 +58,7 @@ pub fn setup() -> MutexGuard<'static, ()> {
 
 /// The logging renderer in the port's `re` (cl_main.rs).
 pub fn set_port_re() {
-    unsafe { q3ref_client::shim_get_re(std::ptr::addr_of_mut!(q3cl::cl_main::re) as *mut c_void) }
+    unsafe { q3ref_client::shim_get_re(std::ptr::addr_of_mut!((*q3cl::cl_main::CLIENT.as_ptr()).re) as *mut c_void) }
 }
 
 /// Clears the hunk (both sides allocate from rust/qcommon's).
@@ -289,7 +289,7 @@ pub unsafe fn net_view(clc: &clientConnection_t) -> String {
 pub fn same_net(what: &str) {
     unsafe {
         assert_eq!(
-            net_view(&*std::ptr::addr_of!(q3cl::cl_main::clc)),
+            net_view(&*std::ptr::addr_of!((*q3cl::cl_main::CLIENT.as_ptr()).clc)),
             net_view(&*std::ptr::addr_of!(ref_clc)),
             "{what}: net_view (port left, C right)"
         );

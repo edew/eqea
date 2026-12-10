@@ -75,12 +75,12 @@
 //! Copyright (C) 1999-2005 Id Software, Inc.
 #![allow(clippy::too_many_arguments, clippy::needless_range_loop)]
 
+use crate::cl_main::{client};
 use std::ffi::{c_char, c_int, c_long, c_short, c_uint, c_void};
 
 use crate::cl_console::Con_Close;
-use crate::cl_main::{cl_inGameVideo, cls, re, CL_ScaledMilliseconds};
+use crate::cl_main::{cl_inGameVideo, CL_ScaledMilliseconds};
 use crate::cl_scrn::SCR_AdjustFrom640;
-use crate::cl_ui::uivm;
 use crate::shared::*;
 use crate::snd_dma::{S_RawSamples, S_RawSamplesStartNow, S_StopAllSounds, S_Update};
 
@@ -1018,7 +1018,7 @@ pub unsafe fn RoQShutdown(s: &mut Cinematics) {
     }
 
     if (*c).alterGameState != 0 {
-        cls.state = CA_DISCONNECTED;
+        client!().cls.state = CA_DISCONNECTED;
         // we can't just do a vstr nextmap, because
         // if we are aborting the intro cinematic with
         // a devmap command, nextmap would be valid by
@@ -1052,7 +1052,7 @@ unsafe fn stop_cinematic(s: &mut Cinematics, handle: c_int) -> e_status {
         return FMV_EOF;
     }
 
-    if (*c).alterGameState != 0 && cls.state != CA_CINEMATIC {
+    if (*c).alterGameState != 0 && client!().cls.state != CA_CINEMATIC {
         return (*c).status;
     }
     (*c).status = FMV_EOF;
@@ -1089,7 +1089,7 @@ unsafe fn run_cinematic(s: &mut Cinematics, handle: c_int) -> e_status {
     s.currentHandle = handle;
     let c = cur(s);
 
-    if (*c).alterGameState != 0 && cls.state != CA_CINEMATIC {
+    if (*c).alterGameState != 0 && client!().cls.state != CA_CINEMATIC {
         return (*c).status;
     }
 
@@ -1195,8 +1195,8 @@ pub unsafe extern "C" fn CIN_PlayCinematic(
 
     if (*c).alterGameState != 0 {
         // close the menu: the UI can call back into the cinematics
-        if !uivm.is_null() {
-            vm_call(uivm, UI_SET_ACTIVE_MENU as c_int, &[UIMENU_NONE as c_int]);
+        if !client!().uivm.is_null() {
+            vm_call(client!().uivm, UI_SET_ACTIVE_MENU as c_int, &[UIMENU_NONE as c_int]);
         }
         s = CIN.get();
         c = cur(s);
@@ -1216,7 +1216,7 @@ pub unsafe extern "C" fn CIN_PlayCinematic(
         com_dprintf!(c!("trFMV::play(), playing %s\n"), arg);
 
         if (*c).alterGameState != 0 {
-            cls.state = CA_CINEMATIC;
+            client!().cls.state = CA_CINEMATIC;
         }
 
         Con_Close();
@@ -1343,7 +1343,7 @@ unsafe fn draw_cinematic(s: &mut Cinematics, handle: c_int) {
                 }
             }
         }
-        if let Some(f) = re.DrawStretchRaw {
+        if let Some(f) = client!().re.DrawStretchRaw {
             f(c_ftoi(x), c_ftoi(y), c_ftoi(w), c_ftoi(h), 256, 256, buf2 as *const byte, handle, QTRUE as qboolean);
         }
         (*c).dirty = QFALSE as qboolean;
@@ -1351,7 +1351,7 @@ unsafe fn draw_cinematic(s: &mut Cinematics, handle: c_int) {
         return;
     }
 
-    if let Some(f) = re.DrawStretchRaw {
+    if let Some(f) = client!().re.DrawStretchRaw {
         f(
             c_ftoi(x),
             c_ftoi(y),
@@ -1371,7 +1371,7 @@ pub unsafe extern "C" fn CL_PlayCinematic_f() {
     let mut bits: c_int = CIN_system;
 
     com_dprintf!(c!("CL_PlayCinematic_f\n"));
-    if cls.state == CA_CINEMATIC {
+    if client!().cls.state == CA_CINEMATIC {
         SCR_StopCinematic();
     }
 
@@ -1451,7 +1451,7 @@ pub unsafe extern "C" fn CIN_UploadCinematic(handle: c_int) {
                 (*c).dirty = QFALSE as qboolean;
             }
         }
-        if let Some(f) = re.UploadCinematic {
+        if let Some(f) = client!().re.UploadCinematic {
             f(256, 256, 256, 256, (*c).buf, handle, (*c).dirty);
         }
         if cl_inGameVideo.get().integer() == 0 && (*c).playonwalls == 1 {

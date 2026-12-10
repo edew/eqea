@@ -127,12 +127,12 @@ struct Side {
 
 unsafe fn port_side() -> Side {
     Side {
-        cls: addr_of_mut!(pm::cls),
-        clc: addr_of_mut!(pm::clc),
-        cl: addr_of_mut!(pm::cl),
-        ping: addr_of_mut!(pm::cl_pinglist) as *mut ping_t,
-        status: addr_of_mut!(pm::cl_serverStatusList) as *mut serverStatus_t,
-        status_count: addr_of_mut!(pm::serverStatusCount),
+        cls: addr_of_mut!((*q3cl::cl_main::CLIENT.as_ptr()).cls),
+        clc: addr_of_mut!((*q3cl::cl_main::CLIENT.as_ptr()).clc),
+        cl: addr_of_mut!((*q3cl::cl_main::CLIENT.as_ptr()).cl),
+        ping: addr_of_mut!((*q3cl::cl_main::CLIENT.as_ptr()).cl_pinglist) as *mut ping_t,
+        status: addr_of_mut!((*q3cl::cl_main::CLIENT.as_ptr()).cl_serverStatusList) as *mut serverStatus_t,
+        status_count: addr_of_mut!((*q3cl::cl_main::CLIENT.as_ptr()).serverStatusCount),
     }
 }
 
@@ -238,18 +238,18 @@ unsafe fn compare(what: &str, logs: (String, String), with_cl: bool) {
     if !state() {
         return;
     }
-    assert_same(&format!("{what}: cls"), &*addr_of!(pm::cls), &*addr_of!(ref_cls));
-    assert_same(&format!("{what}: clc"), &*addr_of!(pm::clc), &*addr_of!(ref_clc));
+    assert_same(&format!("{what}: cls"), &*addr_of!((*q3cl::cl_main::CLIENT.as_ptr()).cls), &*addr_of!(ref_cls));
+    assert_same(&format!("{what}: clc"), &*addr_of!((*q3cl::cl_main::CLIENT.as_ptr()).clc), &*addr_of!(ref_clc));
     if with_cl {
-        assert_same(&format!("{what}: cl"), &*addr_of!(pm::cl), &*addr_of!(ref_cl));
+        assert_same(&format!("{what}: cl"), &*addr_of!((*q3cl::cl_main::CLIENT.as_ptr()).cl), &*addr_of!(ref_cl));
     }
-    assert_same(&format!("{what}: cl_pinglist"), &*addr_of!(pm::cl_pinglist), &*addr_of!(ref_cl_pinglist));
+    assert_same(&format!("{what}: cl_pinglist"), &*addr_of!((*q3cl::cl_main::CLIENT.as_ptr()).cl_pinglist), &*addr_of!(ref_cl_pinglist));
     assert_same(
         &format!("{what}: cl_serverStatusList"),
-        &*addr_of!(pm::cl_serverStatusList),
+        &*addr_of!((*q3cl::cl_main::CLIENT.as_ptr()).cl_serverStatusList),
         &*addr_of!(ref_cl_serverStatusList),
     );
-    assert_eq!(pm::serverStatusCount, ref_serverStatusCount, "{what}: serverStatusCount");
+    assert_eq!((*q3cl::cl_main::CLIENT.as_ptr()).serverStatusCount, ref_serverStatusCount, "{what}: serverStatusCount");
 }
 
 fn tokenize(s: &str) {
@@ -391,7 +391,7 @@ proptest! {
                         pm::CL_AddReliableCommand(c.as_ptr());
                     }
                     if change {
-                        pm::CL_ChangeReliableCommand();
+                        pm::CL_ChangeReliableCommand(pm::CLIENT.get());
                     }
                 },
                 || {
@@ -407,7 +407,7 @@ proptest! {
             // both took the same number of rand() calls
             srand(seed);
             if change {
-                pm::CL_ChangeReliableCommand();
+                pm::CL_ChangeReliableCommand(pm::CLIENT.get());
             }
             let p = rand();
             srand(seed);
@@ -725,17 +725,17 @@ fn servers_response_address_overflow() {
             body.extend_from_slice(&[10, 0, (k >> 8) as u8, k as u8, 0x6d, 0x38]);
         }
         body.extend_from_slice(b"\\EOT");
-        pm::cls.masterNum = 0;
-        pm::cls.numglobalservers = MAX_GLOBAL_SERVERS;
-        pm::cls.numGlobalServerAddresses = MAX_GLOBAL_SERVERS - 6;
-        pm::cls.numfavoriteservers = 77;
+        (*q3cl::cl_main::CLIENT.as_ptr()).cls.masterNum = 0;
+        (*q3cl::cl_main::CLIENT.as_ptr()).cls.numglobalservers = MAX_GLOBAL_SERVERS;
+        (*q3cl::cl_main::CLIENT.as_ptr()).cls.numGlobalServerAddresses = MAX_GLOBAL_SERVERS - 6;
+        (*q3cl::cl_main::CLIENT.as_ptr()).cls.numfavoriteservers = 77;
         let mut m = Msg::new(&oob(&body));
         take_log();
         pm::CL_ConnectionlessPacket(adr(0), &mut *m.ptr());
         let log = take_log();
-        assert_eq!(pm::cls.numGlobalServerAddresses, MAX_GLOBAL_SERVERS);
-        assert_eq!(pm::cls.numfavoriteservers, 77);
-        assert_eq!(pm::cls.globalServerAddresses[MAX_GLOBAL_SERVERS as usize - 1].ip, [10, 0, 0, 5]);
+        assert_eq!((*q3cl::cl_main::CLIENT.as_ptr()).cls.numGlobalServerAddresses, MAX_GLOBAL_SERVERS);
+        assert_eq!((*q3cl::cl_main::CLIENT.as_ptr()).cls.numfavoriteservers, 77);
+        assert_eq!((*q3cl::cl_main::CLIENT.as_ptr()).cls.globalServerAddresses[MAX_GLOBAL_SERVERS as usize - 1].ip, [10, 0, 0, 5]);
         assert!(log.ends_with("256 servers parsed (total 8192)\n"), "{log}");
     }
 }
@@ -957,13 +957,13 @@ proptest! {
                         PingOp::Clear(n) => pm::CL_ClearPing(n),
                         PingOp::Count => rp = pm::CL_GetPingQueueCount() as isize,
                         PingOp::Free => {
-                            rp = (pm::CL_GetFreePing() as isize - addr_of!(pm::cl_pinglist) as isize)
+                            rp = (pm::CL_GetFreePing() as isize - addr_of!((*q3cl::cl_main::CLIENT.as_ptr()).cl_pinglist) as isize)
                                 / size_of::<ping_t>() as isize
                         }
-                        PingOp::UpdateServerInfo(n) => pm::CL_UpdateServerInfo(n),
+                        PingOp::UpdateServerInfo(n) => pm::CL_UpdateServerInfo(pm::CLIENT.get(), n),
                         PingOp::Visible(src) => rp = pm::CL_UpdateVisiblePings_f(src) as isize,
                         PingOp::Ping(_) => pm::CL_Ping_f(),
-                        PingOp::Advance(ms) => pm::cls.realtime += ms,
+                        PingOp::Advance(ms) => (*q3cl::cl_main::CLIENT.as_ptr()).cls.realtime += ms,
                     },
                     || match *op {
                         PingOp::GetPing(n) => ref_CL_GetPing(n, bo.as_mut_ptr(), 64, &mut to),
@@ -1171,9 +1171,9 @@ fn check_for_resend_long_userinfo() {
         Cvar_Get(c"name".as_ptr(), n.as_ptr(), CVAR_USERINFO);
         Cvar_Set(c"name".as_ptr(), n.as_ptr());
         Cvar_Get(c"zlong".as_ptr(), c"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy".as_ptr(), CVAR_USERINFO);
-        pm::cls.state = CA_CHALLENGING;
-        pm::cls.realtime = 100000;
-        pm::clc.serverAddress = adr(0);
+        (*q3cl::cl_main::CLIENT.as_ptr()).cls.state = CA_CHALLENGING;
+        (*q3cl::cl_main::CLIENT.as_ptr()).cls.realtime = 100000;
+        (*q3cl::cl_main::CLIENT.as_ptr()).clc.serverAddress = adr(0);
         take_log();
         pm::CL_CheckForResend();
         let log = take_log();
@@ -1414,7 +1414,7 @@ proptest! {
             };
             let logs = run(&shared, || pm::CL_CheckTimeout(), || ref_CL_CheckTimeout());
             compare("CL_CheckTimeout", logs, false);
-            prop_assert_eq!(pm::cl.timeoutcount, ref_cl.timeoutcount);
+            prop_assert_eq!((*q3cl::cl_main::CLIENT.as_ptr()).cl.timeoutcount, ref_cl.timeoutcount);
             let mut fp = 0;
             let logs = run(
                 &shared,
@@ -1533,7 +1533,7 @@ proptest! {
                 set_str(&mut s.clc().downloadTempName, &name);
                 s.cl().serverTime = 1234;
             });
-            q3cl::cl_parse::cl_connectedToPureServer = 1;
+            (*q3cl::cl_main::CLIENT.as_ptr()).cl_connectedToPureServer = 1;
             ref_cl_connectedToPureServer = 1;
             let logs = run(
                 || {},
@@ -1541,7 +1541,7 @@ proptest! {
                 || ref_CL_Disconnect(menu as c_int),
             );
             compare("CL_Disconnect", logs, true);
-            prop_assert_eq!(q3cl::cl_parse::cl_connectedToPureServer, ref_cl_connectedToPureServer);
+            prop_assert_eq!((*q3cl::cl_main::CLIENT.as_ptr()).cl_connectedToPureServer, ref_cl_connectedToPureServer);
             set_cvar("cl_running", "0");
         }
     }
@@ -1620,7 +1620,7 @@ proptest! {
             let (mut rp, mut ro) = (0isize, 0isize);
             let logs = run(
                 || {},
-                || rp = (pm::CL_GetFreePing() as isize - addr_of!(pm::cl_pinglist) as isize) / size_of::<ping_t>() as isize,
+                || rp = (pm::CL_GetFreePing() as isize - addr_of!((*q3cl::cl_main::CLIENT.as_ptr()).cl_pinglist) as isize) / size_of::<ping_t>() as isize,
                 || ro = (ref_CL_GetFreePing() as isize - addr_of!(ref_cl_pinglist) as isize) / size_of::<ping_t>() as isize,
             );
             compare("CL_GetFreePing", logs, false);

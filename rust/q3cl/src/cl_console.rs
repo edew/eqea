@@ -19,6 +19,7 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
+use crate::cl_main::{client};
 use q3shared::cvar::{CvarCell, CvarRef};
 use std::ffi::{c_char, c_int, c_short};
 
@@ -26,7 +27,7 @@ use q3shared::q_math::g_color_table;
 use q3shared::q_shared::Q_IsColorString;
 
 use crate::cl_keys::{Field_BigDraw, Field_Draw, KEYS};
-use crate::cl_main::{cgvm, cl, cl_conXOffset, cl_noprint, cls, re, CL_StartDemoLoop};
+use crate::cl_main::{cl_conXOffset, cl_noprint, CL_StartDemoLoop};
 use crate::cl_scrn::{SCR_AdjustFrom640, SCR_DrawBigString, SCR_DrawPic, SCR_DrawSmallChar, SCR_FillRect};
 use crate::shared::*;
 
@@ -75,7 +76,7 @@ Con_ToggleConsole_f
 */
 pub unsafe extern "C" fn Con_ToggleConsole_f() {
     // closing a full screen console restarts the demo loop
-    if cls.state == CA_DISCONNECTED && cls.keyCatchers == KEYCATCH_CONSOLE {
+    if client!().cls.state == CA_DISCONNECTED && client!().cls.keyCatchers == KEYCATCH_CONSOLE {
         CL_StartDemoLoop();
         return;
     }
@@ -86,7 +87,7 @@ pub unsafe extern "C" fn Con_ToggleConsole_f() {
     k.g_consoleField.widthInChars = c.g_console_field_width;
 
     Con_ClearNotify(&mut c.con);
-    cls.keyCatchers ^= KEYCATCH_CONSOLE;
+    client!().cls.keyCatchers ^= KEYCATCH_CONSOLE;
 }
 
 /*
@@ -101,7 +102,7 @@ pub unsafe extern "C" fn Con_MessageMode_f() {
     Field_Clear(&mut k.chatField);
     k.chatField.widthInChars = 30;
 
-    cls.keyCatchers ^= KEYCATCH_MESSAGE;
+    client!().cls.keyCatchers ^= KEYCATCH_MESSAGE;
 }
 
 /*
@@ -115,7 +116,7 @@ pub unsafe extern "C" fn Con_MessageMode2_f() {
     k.chat_team = QTRUE as qboolean;
     Field_Clear(&mut k.chatField);
     k.chatField.widthInChars = 25;
-    cls.keyCatchers ^= KEYCATCH_MESSAGE;
+    client!().cls.keyCatchers ^= KEYCATCH_MESSAGE;
 }
 
 /*
@@ -124,7 +125,7 @@ Con_MessageMode3_f
 ================
 */
 pub unsafe extern "C" fn Con_MessageMode3_f() {
-    let player = vm_call(cgvm, CG_CROSSHAIR_PLAYER as c_int, &[]) as c_int;
+    let player = vm_call(client!().cgvm, CG_CROSSHAIR_PLAYER as c_int, &[]) as c_int;
     let k = KEYS.get();
     k.chat_playerNum = player;
     if k.chat_playerNum < 0 || k.chat_playerNum >= MAX_CLIENTS {
@@ -134,7 +135,7 @@ pub unsafe extern "C" fn Con_MessageMode3_f() {
     k.chat_team = QFALSE as qboolean;
     Field_Clear(&mut k.chatField);
     k.chatField.widthInChars = 30;
-    cls.keyCatchers ^= KEYCATCH_MESSAGE;
+    client!().cls.keyCatchers ^= KEYCATCH_MESSAGE;
 }
 
 /*
@@ -143,7 +144,7 @@ Con_MessageMode4_f
 ================
 */
 pub unsafe extern "C" fn Con_MessageMode4_f() {
-    let player = vm_call(cgvm, CG_LAST_ATTACKER as c_int, &[]) as c_int;
+    let player = vm_call(client!().cgvm, CG_LAST_ATTACKER as c_int, &[]) as c_int;
     let k = KEYS.get();
     k.chat_playerNum = player;
     if k.chat_playerNum < 0 || k.chat_playerNum >= MAX_CLIENTS {
@@ -153,7 +154,7 @@ pub unsafe extern "C" fn Con_MessageMode4_f() {
     k.chat_team = QFALSE as qboolean;
     Field_Clear(&mut k.chatField);
     k.chatField.widthInChars = 30;
-    cls.keyCatchers ^= KEYCATCH_MESSAGE;
+    client!().cls.keyCatchers ^= KEYCATCH_MESSAGE;
 }
 
 /*
@@ -435,7 +436,7 @@ pub unsafe extern "C" fn CL_ConsolePrint(mut txt: *mut c_char) {
 
     let con = &mut CON.get().con;
     // a read of cls, not a borrow: this runs inside any client code
-    let realtime = (*addr_of!(cls)).realtime;
+    let realtime = (*addr_of!(client!().cls)).realtime;
     if con.initialized == 0 {
         con.color[3] = 1.0f32;
         con.color[2] = con.color[3];
@@ -529,13 +530,13 @@ Draw the editline after a ] prompt
 pub unsafe fn Con_DrawInput(con: &mut console_t) {
     let y: c_int;
 
-    if cls.state != CA_DISCONNECTED && (cls.keyCatchers & KEYCATCH_CONSOLE) == 0 {
+    if client!().cls.state != CA_DISCONNECTED && (client!().cls.keyCatchers & KEYCATCH_CONSOLE) == 0 {
         return;
     }
 
     y = con.vislines.wrapping_sub(SMALLCHAR_HEIGHT * 2);
 
-    (re.SetColor.unwrap())(con.color.as_ptr());
+    (client!().re.SetColor.unwrap())(con.color.as_ptr());
 
     SCR_DrawSmallChar(c_ftoi(con.xadjust + (1 * SMALLCHAR_WIDTH) as f32), y, b']' as c_int);
 
@@ -567,7 +568,7 @@ pub unsafe fn Con_DrawNotify(con: &mut console_t) {
     let mut currentColor: c_int;
 
     currentColor = 7;
-    (re.SetColor.unwrap())(color_table(currentColor));
+    (client!().re.SetColor.unwrap())(color_table(currentColor));
 
     v = 0;
     i = con.current.wrapping_sub(NUM_CON_TIMES).wrapping_add(1);
@@ -580,13 +581,13 @@ pub unsafe fn Con_DrawNotify(con: &mut console_t) {
             if time == 0 {
                 break 'line;
             }
-            time = cls.realtime.wrapping_sub(time);
+            time = client!().cls.realtime.wrapping_sub(time);
             if time as f32 > con_notifytime.get().value() * 1000.0 {
                 break 'line;
             }
             text = con.text.as_ptr().offset(((i % con.totallines) * con.linewidth) as isize);
 
-            if cl.snap.ps.pm_type != PM_INTERMISSION as c_int && (cls.keyCatchers & (KEYCATCH_UI | KEYCATCH_CGAME)) != 0
+            if client!().cl.snap.ps.pm_type != PM_INTERMISSION as c_int && (client!().cls.keyCatchers & (KEYCATCH_UI | KEYCATCH_CGAME)) != 0
             {
                 break 'line;
             }
@@ -600,7 +601,7 @@ pub unsafe fn Con_DrawNotify(con: &mut console_t) {
                 }
                 if ((t >> 8) & 7) != currentColor {
                     currentColor = (t >> 8) & 7;
-                    (re.SetColor.unwrap())(color_table(currentColor));
+                    (client!().re.SetColor.unwrap())(color_table(currentColor));
                 }
                 SCR_DrawSmallChar(
                     c_ftoi(cl_conXOffset.get().integer() as f32 + con.xadjust + ((x + 1) * SMALLCHAR_WIDTH) as f32),
@@ -615,14 +616,14 @@ pub unsafe fn Con_DrawNotify(con: &mut console_t) {
         i = i.wrapping_add(1);
     }
 
-    (re.SetColor.unwrap())(null());
+    (client!().re.SetColor.unwrap())(null());
 
-    if (cls.keyCatchers & (KEYCATCH_UI | KEYCATCH_CGAME)) != 0 {
+    if (client!().cls.keyCatchers & (KEYCATCH_UI | KEYCATCH_CGAME)) != 0 {
         return;
     }
 
     // draw the chat line
-    if (cls.keyCatchers & KEYCATCH_MESSAGE) != 0 {
+    if (client!().cls.keyCatchers & KEYCATCH_MESSAGE) != 0 {
         let k = KEYS.get();
         if k.chat_team != 0 {
             SCR_DrawBigString(8, v, c!("say_team:"), 1.0f32);
@@ -665,13 +666,13 @@ pub unsafe fn Con_DrawSolidConsole(con: &mut console_t, frac: f32) {
     let mut currentColor: c_int;
     let mut color: vec4_t = [0.0; 4];
 
-    lines = c_ftoi(cls.glconfig.vidHeight as f32 * frac);
+    lines = c_ftoi(client!().cls.glconfig.vidHeight as f32 * frac);
     if lines <= 0 {
         return;
     }
 
-    if lines > cls.glconfig.vidHeight {
-        lines = cls.glconfig.vidHeight;
+    if lines > client!().cls.glconfig.vidHeight {
+        lines = client!().cls.glconfig.vidHeight;
     }
 
     // on wide screens, we will center the text
@@ -683,7 +684,7 @@ pub unsafe fn Con_DrawSolidConsole(con: &mut console_t, frac: f32) {
     if y < 1 {
         y = 0;
     } else {
-        SCR_DrawPic(0.0, 0.0, SCREEN_WIDTH as f32, y as f32, cls.consoleShader);
+        SCR_DrawPic(0.0, 0.0, SCREEN_WIDTH as f32, y as f32, client!().cls.consoleShader);
     }
 
     color[0] = 1.0;
@@ -694,14 +695,14 @@ pub unsafe fn Con_DrawSolidConsole(con: &mut console_t, frac: f32) {
 
     // draw the version number
 
-    (re.SetColor.unwrap())(color_table(ColorIndex(COLOR_RED as c_int)));
+    (client!().re.SetColor.unwrap())(color_table(ColorIndex(COLOR_RED as c_int)));
 
     i = strlen(Q3_VERSION.as_ptr() as *const c_char) as c_int;
 
     x = 0;
     while x < i {
         SCR_DrawSmallChar(
-            cls.glconfig.vidWidth.wrapping_sub((i - x) * SMALLCHAR_WIDTH),
+            client!().cls.glconfig.vidWidth.wrapping_sub((i - x) * SMALLCHAR_WIDTH),
             lines.wrapping_sub(SMALLCHAR_HEIGHT + SMALLCHAR_HEIGHT / 2),
             Q3_VERSION[x as usize] as c_char as c_int,
         );
@@ -717,7 +718,7 @@ pub unsafe fn Con_DrawSolidConsole(con: &mut console_t, frac: f32) {
     // draw from the bottom up
     if con.display != con.current {
         // draw arrows to show the buffer is backscrolled
-        (re.SetColor.unwrap())(color_table(ColorIndex(COLOR_RED as c_int)));
+        (client!().re.SetColor.unwrap())(color_table(ColorIndex(COLOR_RED as c_int)));
         x = 0;
         while x < con.linewidth {
             SCR_DrawSmallChar(c_ftoi(con.xadjust + ((x + 1) * SMALLCHAR_WIDTH) as f32), y, b'^' as c_int);
@@ -734,7 +735,7 @@ pub unsafe fn Con_DrawSolidConsole(con: &mut console_t, frac: f32) {
     }
 
     currentColor = 7;
-    (re.SetColor.unwrap())(color_table(currentColor));
+    (client!().re.SetColor.unwrap())(color_table(currentColor));
 
     i = 0;
     while i < rows {
@@ -755,7 +756,7 @@ pub unsafe fn Con_DrawSolidConsole(con: &mut console_t, frac: f32) {
 
                 if ((t >> 8) & 7) != currentColor {
                     currentColor = (t >> 8) & 7;
-                    (re.SetColor.unwrap())(color_table(currentColor));
+                    (client!().re.SetColor.unwrap())(color_table(currentColor));
                 }
                 SCR_DrawSmallChar(c_ftoi(con.xadjust + ((x + 1) * SMALLCHAR_WIDTH) as f32), y, t & 0xff);
                 x += 1;
@@ -769,7 +770,7 @@ pub unsafe fn Con_DrawSolidConsole(con: &mut console_t, frac: f32) {
     // draw the input prompt, user text, and cursor if desired
     Con_DrawInput(con);
 
-    (re.SetColor.unwrap())(null());
+    (client!().re.SetColor.unwrap())(null());
 }
 
 /*
@@ -783,8 +784,8 @@ pub unsafe fn Con_DrawConsole() {
     Con_CheckResize(con);
 
     // if disconnected, render console full screen
-    if cls.state == CA_DISCONNECTED {
-        if (cls.keyCatchers & (KEYCATCH_UI | KEYCATCH_CGAME)) == 0 {
+    if client!().cls.state == CA_DISCONNECTED {
+        if (client!().cls.keyCatchers & (KEYCATCH_UI | KEYCATCH_CGAME)) == 0 {
             Con_DrawSolidConsole(con, 1.0);
             return;
         }
@@ -794,7 +795,7 @@ pub unsafe fn Con_DrawConsole() {
         Con_DrawSolidConsole(con, con.displayFrac);
     } else {
         // draw notify lines
-        if cls.state == CA_ACTIVE {
+        if client!().cls.state == CA_ACTIVE {
             Con_DrawNotify(con);
         }
     }
@@ -812,7 +813,7 @@ Scroll it up or down
 pub unsafe fn Con_RunConsole() {
     let con = &mut CON.get().con;
     // decide on the destination height of the console
-    if (cls.keyCatchers & KEYCATCH_CONSOLE) != 0 {
+    if (client!().cls.keyCatchers & KEYCATCH_CONSOLE) != 0 {
         con.finalFrac = 0.5; // half screen
     } else {
         con.finalFrac = 0.0; // none visible
@@ -821,13 +822,13 @@ pub unsafe fn Con_RunConsole() {
     // scroll towards the destination height
     if con.finalFrac < con.displayFrac {
         con.displayFrac =
-            (con.displayFrac as f64 - (con_conspeed.get().value() * cls.realFrametime as f32) as f64 * 0.001) as f32;
+            (con.displayFrac as f64 - (con_conspeed.get().value() * client!().cls.realFrametime as f32) as f64 * 0.001) as f32;
         if con.finalFrac > con.displayFrac {
             con.displayFrac = con.finalFrac;
         }
     } else if con.finalFrac > con.displayFrac {
         con.displayFrac =
-            (con.displayFrac as f64 + (con_conspeed.get().value() * cls.realFrametime as f32) as f64 * 0.001) as f32;
+            (con.displayFrac as f64 + (con_conspeed.get().value() * client!().cls.realFrametime as f32) as f64 * 0.001) as f32;
         if con.finalFrac < con.displayFrac {
             con.displayFrac = con.finalFrac;
         }
@@ -866,7 +867,7 @@ pub unsafe fn Con_Close() {
     let con = &mut CON.get().con;
     Field_Clear(&mut KEYS.get().g_consoleField);
     Con_ClearNotify(con);
-    cls.keyCatchers &= !KEYCATCH_CONSOLE;
+    client!().cls.keyCatchers &= !KEYCATCH_CONSOLE;
     con.finalFrac = 0.0; // none visible
     con.displayFrac = 0.0;
 }

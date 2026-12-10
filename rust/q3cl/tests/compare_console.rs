@@ -41,7 +41,7 @@ use q3cl::cl_keys::{
 };
 use q3cl::cl_main::cl_conXOffset as p_cl_conXOffset;
 use q3cl::cl_scrn::{
-    cl_graphheight as p_cl_graphheight, current as p_graph_current, values as p_graph_values, SCR_AdjustFrom640,
+    cl_graphheight as p_cl_graphheight, SCR_AdjustFrom640,
     SCR_DebugGraph, SCR_DrawBigString, SCR_DrawDebugGraph, SCR_DrawNamedPic, SCR_DrawPic,
     SCR_DrawSmallChar, SCR_DrawSmallStringExt, SCR_DrawStringExt, SCR_FillRect, SCR_Init,
     SCR_UpdateScreen,
@@ -140,9 +140,9 @@ macro_rules! p_chat_playerNum { () => { (*q3cl::cl_keys::KEYS.as_ptr()).chat_pla
 macro_rules! p_historyEditLines { () => { (*q3cl::cl_keys::KEYS.as_ptr()).historyEditLines } }
 macro_rules! p_historyLine { () => { (*q3cl::cl_keys::KEYS.as_ptr()).historyLine } }
 macro_rules! p_nextHistoryLine { () => { (*q3cl::cl_keys::KEYS.as_ptr()).nextHistoryLine } }
-macro_rules! p_cls { () => { q3cl::cl_main::cls } }
-macro_rules! p_cl { () => { q3cl::cl_main::cl } }
-macro_rules! p_clc { () => { q3cl::cl_main::clc } }
+macro_rules! p_cls { () => { (*q3cl::cl_main::CLIENT.as_ptr()).cls } }
+macro_rules! p_cl { () => { (*q3cl::cl_main::CLIENT.as_ptr()).cl } }
+macro_rules! p_clc { () => { (*q3cl::cl_main::CLIENT.as_ptr()).clc } }
 
 fn cfg(cases: u32) -> ProptestConfig {
     ProptestConfig { cases, failure_persistence: None, ..ProptestConfig::default() }
@@ -1353,12 +1353,12 @@ proptest! {
             let n = CString::new(name).unwrap();
             let p = side(|| {
                 SCR_DrawSmallStringExt(x, y, s, ca.as_mut_ptr(), force as c_int);
-                SCR_DrawStringExt(x, y, size, s, ca.as_mut_ptr(), force as c_int);
+                SCR_DrawStringExt(q3cl::cl_main::CLIENT.get(), x, y, size, s, ca.as_mut_ptr(), force as c_int);
                 SCR_DrawBigString(x, y, s, color[3]);
                 SCR_DrawSmallChar(x, y, ch);
                 SCR_FillRect(rect[0], rect[1], rect[2], rect[3], color.as_ptr());
                 SCR_DrawPic(rect[0], rect[1], rect[2], rect[3], shader);
-                SCR_DrawNamedPic(rect[0], rect[1], rect[2], rect[3], n.as_ptr());
+                SCR_DrawNamedPic(q3cl::cl_main::CLIENT.get(), rect[0], rect[1], rect[2], rect[3], n.as_ptr());
             });
             let r = side(|| {
                 ref_SCR_DrawSmallStringExt(x, y, s, cb.as_mut_ptr(), force as c_int);
@@ -1383,11 +1383,11 @@ proptest! {
                 SCR_DebugGraph(*v, *c);
                 ref_SCR_DebugGraph(*v, *c);
             }
-            prop_assert_eq!(p_graph_current, *ref_scr_graph_current());
+            prop_assert_eq!((*q3cl::cl_main::CLIENT.as_ptr()).graphCurrent, *ref_scr_graph_current());
             let rv = std::slice::from_raw_parts(ref_scr_graph_values(), 1024);
             for i in 0..1024 {
-                prop_assert_eq!(p_graph_values[i].value.to_bits(), rv[i].value.to_bits(), "values[{}].value", i);
-                prop_assert_eq!(p_graph_values[i].color, rv[i].color, "values[{}].color", i);
+                prop_assert_eq!((*q3cl::cl_main::CLIENT.as_ptr()).graphValues[i].value.to_bits(), rv[i].value.to_bits(), "values[{}].value", i);
+                prop_assert_eq!((*q3cl::cl_main::CLIENT.as_ptr()).graphValues[i].color, rv[i].color, "values[{}].color", i);
             }
             prop_assert!(p_cl_graphheight.as_ptr() == ref_cl_graphheight);
             set_cvar("graphheight", &height.to_string());
@@ -1432,7 +1432,7 @@ fn graph_accessors_reach_the_c() {
         ref_SCR_DebugGraph(1.5, 3);
         assert_eq!(*ref_scr_graph_current(), before.wrapping_add(1));
         SCR_DebugGraph(1.5, 3);
-        assert_eq!(p_graph_current, *ref_scr_graph_current());
-        let _ = addr_of!(p_graph_values);
+        assert_eq!((*q3cl::cl_main::CLIENT.as_ptr()).graphCurrent, *ref_scr_graph_current());
+        let _ = addr_of!((*q3cl::cl_main::CLIENT.as_ptr()).graphValues);
     }
 }

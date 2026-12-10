@@ -210,29 +210,29 @@ fn cvar_string(name: &str) -> String {
 /// Both sides' `cl` cleared, then the port's copied to the C's after `f`
 /// set it up.
 unsafe fn load_cl(f: impl FnOnce(&mut clientActive_t)) {
-    write_bytes(addr_of_mut!(pmain::cl), 0, 1);
-    f(&mut *addr_of_mut!(pmain::cl));
-    copy_nonoverlapping(addr_of!(pmain::cl), addr_of_mut!(ref_cl), 1);
+    write_bytes(addr_of_mut!((*q3cl::cl_main::CLIENT.as_ptr()).cl), 0, 1);
+    f(&mut *addr_of_mut!((*q3cl::cl_main::CLIENT.as_ptr()).cl));
+    copy_nonoverlapping(addr_of!((*q3cl::cl_main::CLIENT.as_ptr()).cl), addr_of_mut!(ref_cl), 1);
 }
 
 /// The same for `clc`.
 unsafe fn load_clc(f: impl FnOnce(&mut clientConnection_t)) {
-    write_bytes(addr_of_mut!(pmain::clc), 0, 1);
-    f(&mut *addr_of_mut!(pmain::clc));
-    copy_nonoverlapping(addr_of!(pmain::clc), addr_of_mut!(ref_clc), 1);
+    write_bytes(addr_of_mut!((*q3cl::cl_main::CLIENT.as_ptr()).clc), 0, 1);
+    f(&mut *addr_of_mut!((*q3cl::cl_main::CLIENT.as_ptr()).clc));
+    copy_nonoverlapping(addr_of!((*q3cl::cl_main::CLIENT.as_ptr()).clc), addr_of_mut!(ref_clc), 1);
 }
 
 /// What the ui and cgame see of the client (common::client_view: the
 /// usercmds, snapshots, gamestate ...); cl byte for byte in state mode.
 unsafe fn same_cl(what: &str) {
     same_view(what, true);
-    assert_state(&format!("{what}: cl"), &*addr_of!(pmain::cl), &*addr_of!(ref_cl));
+    assert_state(&format!("{what}: cl"), &*addr_of!((*q3cl::cl_main::CLIENT.as_ptr()).cl), &*addr_of!(ref_cl));
 }
 /// What the next packets carry and the server commands (common::net_view);
 /// clc byte for byte in state mode.
 unsafe fn same_clc(what: &str) {
     same_net(what);
-    assert_state(&format!("{what}: clc"), &*addr_of!(pmain::clc), &*addr_of!(ref_clc));
+    assert_state(&format!("{what}: clc"), &*addr_of!((*q3cl::cl_main::CLIENT.as_ptr()).clc), &*addr_of!(ref_clc));
 }
 
 /// Every kbutton_t, port and C.
@@ -384,7 +384,7 @@ proptest! {
                     }
                 }
                 same_buttons(&what);
-                let (pv, rv) = (pmain::cl.viewangles, ref_cl.viewangles);
+                let (pv, rv) = ((*q3cl::cl_main::CLIENT.as_ptr()).cl.viewangles, ref_cl.viewangles);
                 prop_assert_eq!(pv.map(f32::to_bits), rv.map(f32::to_bits), "{}: viewangles", what);
             }
         }
@@ -532,11 +532,11 @@ unsafe fn load_input(c: &InputCase) {
         cl.cmdNumber = c.server_time & 0xff;
     });
     load_buttons(&c.buttons);
-    pmain::cls.state = c.state;
+    (*q3cl::cl_main::CLIENT.as_ptr()).cls.state = c.state;
     ref_cls.state = c.state;
-    pmain::cls.keyCatchers = c.catchers;
+    (*q3cl::cl_main::CLIENT.as_ptr()).cls.keyCatchers = c.catchers;
     ref_cls.keyCatchers = c.catchers;
-    pmain::cls.frametime = c.frametime;
+    (*q3cl::cl_main::CLIENT.as_ptr()).cls.frametime = c.frametime;
     ref_cls.frametime = c.frametime;
     pi!().old_com_frameTime = c.frame_time - c.since;
     ref_old_com_frameTime = c.frame_time - c.since;
@@ -770,7 +770,7 @@ unsafe fn load_send(c: &SendCase) {
         clc.checksumFeed = c.checksum_feed;
     });
     load_buttons(&[]);
-    for s in [addr_of_mut!(pmain::cls), addr_of_mut!(ref_cls)] {
+    for s in [addr_of_mut!((*q3cl::cl_main::CLIENT.as_ptr()).cls), addr_of_mut!(ref_cls)] {
         (*s).state = c.state;
         (*s).keyCatchers = 0;
         (*s).frametime = c.frame.1;
@@ -944,13 +944,13 @@ proptest! {
 
             let mut p = src.copy();
             let mut r = src.copy();
-            let (lp, lr) = both(&|| {}, || pnet::CL_Netchan_Encode(&mut p.msg), || ref_CL_Netchan_Encode_acc(&mut r.msg));
+            let (lp, lr) = both(&|| {}, || pnet::CL_Netchan_Encode(pmain::CLIENT.get(), &mut p.msg), || ref_CL_Netchan_Encode_acc(&mut r.msg));
             prop_assert_eq!(lp, lr, "log (Encode)");
             same_msg("CL_Netchan_Encode", &p, &r);
 
             let mut p = src.copy();
             let mut r = src.copy();
-            let (lp, lr) = both(&|| {}, || pnet::CL_Netchan_Decode(&mut p.msg), || ref_CL_Netchan_Decode_acc(&mut r.msg));
+            let (lp, lr) = both(&|| {}, || pnet::CL_Netchan_Decode(pmain::CLIENT.get(), &mut p.msg), || ref_CL_Netchan_Decode_acc(&mut r.msg));
             prop_assert_eq!(lp, lr, "log (Decode)");
             same_msg("CL_Netchan_Decode", &p, &r);
             same_clc("encode/decode");
@@ -972,7 +972,7 @@ proptest! {
             let mut rchan = pchan.clone();
             let mut p = src.copy();
             let mut r = src.copy();
-            pnet::newsize = 0;
+            (*q3cl::cl_main::CLIENT.as_ptr()).newsize = 0;
             ref_newsize = 0;
             let mut pret = 0;
             let mut rret = 0;
@@ -984,7 +984,7 @@ proptest! {
             );
             prop_assert_eq!(lp, lr, "log");
             prop_assert_eq!(pret, rret, "return");
-            let (pn, rn) = (pnet::newsize, ref_newsize);
+            let (pn, rn) = ((*q3cl::cl_main::CLIENT.as_ptr()).newsize, ref_newsize);
             prop_assert_eq!(pn, rn, "newsize");
             same_msg("CL_Netchan_Process", &p, &r);
             assert_state("CL_Netchan_Process: chan", &*pchan, &*rchan);
@@ -1260,7 +1260,7 @@ unsafe fn load_parse(c: &ParseCase) {
         clc.netchan.outgoingSequence = c.outgoing;
         clc.demowaiting = 1;
     });
-    pmain::cls.realtime = c.realtime;
+    (*q3cl::cl_main::CLIENT.as_ptr()).cls.realtime = c.realtime;
     ref_cls.realtime = c.realtime;
 }
 
@@ -1300,7 +1300,7 @@ fn svc_names() {
     let _g = setup();
     unsafe {
         for i in 0..256 {
-            assert_eq!(cstr(pparse::svc_strings[i]), cstr(ref_svc_strings[i]), "svc_strings[{i}]");
+            assert_eq!(cstr(pparse::svc_strings[i].map_or(std::ptr::null_mut(), |s| s.as_ptr() as *mut c_char)), cstr(ref_svc_strings[i]), "svc_strings[{i}]");
         }
     }
 }
@@ -1350,7 +1350,7 @@ proptest! {
             };
             let mut pv = Vec::new();
             let mut rv = Vec::new();
-            pparse::cl_connectedToPureServer = -1;
+            (*q3cl::cl_main::CLIENT.as_ptr()).cl_connectedToPureServer = -1;
             ref_cl_connectedToPureServer = -1;
             let (lp, lr) = both(
                 &prep,
@@ -1359,7 +1359,7 @@ proptest! {
             );
             prop_assert_eq!(lp, lr, "log");
             prop_assert_eq!(pv, rv, "cvars after");
-            let (pc, rc) = (pparse::cl_connectedToPureServer, ref_cl_connectedToPureServer);
+            let (pc, rc) = ((*q3cl::cl_main::CLIENT.as_ptr()).cl_connectedToPureServer, ref_cl_connectedToPureServer);
             prop_assert_eq!(pc, rc, "cl_connectedToPureServer");
             same_cl("CL_SystemInfoChanged");
         }

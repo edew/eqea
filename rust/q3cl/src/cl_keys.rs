@@ -39,12 +39,12 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
+use crate::cl_main::{client};
 use std::ffi::{c_char, c_int, c_uint, c_void, CStr};
 
 use crate::cl_console::{CON, Con_Bottom, Con_PageDown, Con_PageUp, Con_ToggleConsole_f, Con_Top};
-use crate::cl_main::{cgvm, clc, cls, CL_AddReliableCommand, CL_Disconnect_f};
+use crate::cl_main::{CL_AddReliableCommand, CL_Disconnect_f};
 use crate::cl_scrn::{SCR_DrawBigString, SCR_DrawSmallChar, SCR_DrawSmallStringExt, SCR_UpdateScreen};
-use crate::cl_ui::uivm;
 use crate::shared::*;
 use crate::snd_dma::S_StopAllSounds;
 
@@ -331,7 +331,7 @@ pub unsafe fn Field_VariableSizeDraw(
         return;
     }
 
-    if ((cls.realtime >> 8) & 1) != 0 {
+    if ((client!().cls.realtime >> 8) & 1) != 0 {
         return; // off blink
     }
 
@@ -570,7 +570,7 @@ pub unsafe fn Console_Key(key: c_int) {
     // enter finishes the line
     if key == K_ENTER as c_int || key == K_KP_ENTER as c_int {
         // if not in the game explicitly prepent a slash if needed
-        if cls.state != CA_ACTIVE
+        if client!().cls.state != CA_ACTIVE
             && k.g_consoleField.buffer[0] != b'\\' as c_char
             && k.g_consoleField.buffer[0] != b'/' as c_char
         {
@@ -607,7 +607,7 @@ pub unsafe fn Console_Key(key: c_int) {
 
         k.g_consoleField.widthInChars = CON.get().g_console_field_width;
 
-        if cls.state == CA_DISCONNECTED {
+        if client!().cls.state == CA_DISCONNECTED {
             SCR_UpdateScreen(); // force an update, because the command
         } // may take some time
         return;
@@ -710,13 +710,13 @@ pub unsafe fn Message_Key(key: c_int) {
     let mut buffer: [c_char; MAX_STRING_CHARS as usize] = [0; MAX_STRING_CHARS as usize];
 
     if key == K_ESCAPE as c_int {
-        cls.keyCatchers &= !KEYCATCH_MESSAGE;
+        client!().cls.keyCatchers &= !KEYCATCH_MESSAGE;
         Field_Clear(&mut k.chatField);
         return;
     }
 
     if key == K_ENTER as c_int || key == K_KP_ENTER as c_int {
-        if k.chatField.buffer[0] != 0 && cls.state == CA_ACTIVE {
+        if k.chatField.buffer[0] != 0 && client!().cls.state == CA_ACTIVE {
             if k.chat_playerNum != -1 {
                 com_sprintf!(
                     buffer.as_mut_ptr(),
@@ -733,7 +733,7 @@ pub unsafe fn Message_Key(key: c_int) {
 
             CL_AddReliableCommand(buffer.as_ptr());
         }
-        cls.keyCatchers &= !KEYCATCH_MESSAGE;
+        client!().cls.keyCatchers &= !KEYCATCH_MESSAGE;
         Field_Clear(&mut k.chatField);
         return;
     }
@@ -1211,8 +1211,8 @@ pub unsafe extern "C" fn CL_KeyEvent(mut key: c_int, down: c_int, time: c_uint) 
     // k.keys can still be used for bound actions
     if down != 0
         && (key < 128 || key == K_MOUSE1 as c_int)
-        && (clc.demoplaying != 0 || cls.state == CA_CINEMATIC)
-        && cls.keyCatchers == 0
+        && (client!().clc.demoplaying != 0 || client!().cls.state == CA_CINEMATIC)
+        && client!().cls.keyCatchers == 0
     {
         if Cvar_VariableValue(c!("com_cameraMode")) == 0.0 {
             Cvar_Set(c!("nextdemo"), c!(""));
@@ -1222,31 +1222,31 @@ pub unsafe extern "C" fn CL_KeyEvent(mut key: c_int, down: c_int, time: c_uint) 
 
     // escape is always handled special
     if key == K_ESCAPE as c_int && down != 0 {
-        if (cls.keyCatchers & KEYCATCH_MESSAGE) != 0 {
+        if (client!().cls.keyCatchers & KEYCATCH_MESSAGE) != 0 {
             // clear message mode
             Message_Key(key);
             return;
         }
 
         // escape always gets out of CGAME stuff
-        if (cls.keyCatchers & KEYCATCH_CGAME) != 0 {
-            cls.keyCatchers &= !KEYCATCH_CGAME;
-            vm_call(cgvm, CG_EVENT_HANDLING as c_int, &[CGAME_EVENT_NONE as c_int]);
+        if (client!().cls.keyCatchers & KEYCATCH_CGAME) != 0 {
+            client!().cls.keyCatchers &= !KEYCATCH_CGAME;
+            vm_call(client!().cgvm, CG_EVENT_HANDLING as c_int, &[CGAME_EVENT_NONE as c_int]);
             return;
         }
 
-        if (cls.keyCatchers & KEYCATCH_UI) == 0 {
-            if cls.state == CA_ACTIVE && clc.demoplaying == 0 {
-                vm_call(uivm, UI_SET_ACTIVE_MENU as c_int, &[UIMENU_INGAME as c_int]);
+        if (client!().cls.keyCatchers & KEYCATCH_UI) == 0 {
+            if client!().cls.state == CA_ACTIVE && client!().clc.demoplaying == 0 {
+                vm_call(client!().uivm, UI_SET_ACTIVE_MENU as c_int, &[UIMENU_INGAME as c_int]);
             } else {
                 CL_Disconnect_f();
                 S_StopAllSounds();
-                vm_call(uivm, UI_SET_ACTIVE_MENU as c_int, &[UIMENU_MAIN as c_int]);
+                vm_call(client!().uivm, UI_SET_ACTIVE_MENU as c_int, &[UIMENU_MAIN as c_int]);
             }
             return;
         }
 
-        vm_call(uivm, UI_KEY_EVENT as c_int, &[key, down]);
+        vm_call(client!().uivm, UI_KEY_EVENT as c_int, &[key, down]);
         return;
     }
 
@@ -1261,29 +1261,29 @@ pub unsafe extern "C" fn CL_KeyEvent(mut key: c_int, down: c_int, time: c_uint) 
 
         CL_AddKeyUpCommands(key, kb, time);
 
-        if (cls.keyCatchers & KEYCATCH_UI) != 0 && !uivm.is_null() {
-            vm_call(uivm, UI_KEY_EVENT as c_int, &[key, down]);
-        } else if (cls.keyCatchers & KEYCATCH_CGAME) != 0 && !cgvm.is_null() {
-            vm_call(cgvm, CG_KEY_EVENT as c_int, &[key, down]);
+        if (client!().cls.keyCatchers & KEYCATCH_UI) != 0 && !client!().uivm.is_null() {
+            vm_call(client!().uivm, UI_KEY_EVENT as c_int, &[key, down]);
+        } else if (client!().cls.keyCatchers & KEYCATCH_CGAME) != 0 && !client!().cgvm.is_null() {
+            vm_call(client!().cgvm, CG_KEY_EVENT as c_int, &[key, down]);
         }
 
         return;
     }
 
     // distribute the key down event to the apropriate handler
-    if (cls.keyCatchers & KEYCATCH_CONSOLE) != 0 {
+    if (client!().cls.keyCatchers & KEYCATCH_CONSOLE) != 0 {
         Console_Key(key);
-    } else if (cls.keyCatchers & KEYCATCH_UI) != 0 {
-        if !uivm.is_null() {
-            vm_call(uivm, UI_KEY_EVENT as c_int, &[key, down]);
+    } else if (client!().cls.keyCatchers & KEYCATCH_UI) != 0 {
+        if !client!().uivm.is_null() {
+            vm_call(client!().uivm, UI_KEY_EVENT as c_int, &[key, down]);
         }
-    } else if (cls.keyCatchers & KEYCATCH_CGAME) != 0 {
-        if !cgvm.is_null() {
-            vm_call(cgvm, CG_KEY_EVENT as c_int, &[key, down]);
+    } else if (client!().cls.keyCatchers & KEYCATCH_CGAME) != 0 {
+        if !client!().cgvm.is_null() {
+            vm_call(client!().cgvm, CG_KEY_EVENT as c_int, &[key, down]);
         }
-    } else if (cls.keyCatchers & KEYCATCH_MESSAGE) != 0 {
+    } else if (client!().cls.keyCatchers & KEYCATCH_MESSAGE) != 0 {
         Message_Key(key);
-    } else if cls.state == CA_DISCONNECTED {
+    } else if client!().cls.state == CA_DISCONNECTED {
         Console_Key(key);
     } else {
         // send the bound action
@@ -1356,13 +1356,13 @@ pub unsafe extern "C" fn CL_CharEvent(key: c_int) {
     }
 
     // distribute the key down event to the apropriate handler
-    if (cls.keyCatchers & KEYCATCH_CONSOLE) != 0 {
+    if (client!().cls.keyCatchers & KEYCATCH_CONSOLE) != 0 {
         Field_CharEvent(&mut k.g_consoleField, k.key_overstrikeMode, key);
-    } else if (cls.keyCatchers & KEYCATCH_UI) != 0 {
-        vm_call(uivm, UI_KEY_EVENT as c_int, &[key | K_CHAR_FLAG, QTRUE]);
-    } else if (cls.keyCatchers & KEYCATCH_MESSAGE) != 0 {
+    } else if (client!().cls.keyCatchers & KEYCATCH_UI) != 0 {
+        vm_call(client!().uivm, UI_KEY_EVENT as c_int, &[key | K_CHAR_FLAG, QTRUE]);
+    } else if (client!().cls.keyCatchers & KEYCATCH_MESSAGE) != 0 {
         Field_CharEvent(&mut k.chatField, k.key_overstrikeMode, key);
-    } else if cls.state == CA_DISCONNECTED {
+    } else if client!().cls.state == CA_DISCONNECTED {
         Field_CharEvent(&mut k.g_consoleField, k.key_overstrikeMode, key);
     }
 }

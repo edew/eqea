@@ -21,16 +21,16 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C is
 //! Copyright (C) 1999-2005 Id Software, Inc.
 
+use crate::cl_main::{Client, CLIENT};
 use std::ffi::c_int;
 
-use crate::cl_main::clc;
 use crate::shared::*;
 
 /// The first byte of `clc.serverCommands[i]` / `clc.reliableCommands[i]`
 /// as a pointer with the provenance of all of `clc`, so a walk past the
 /// slot (see the module notes) stays a read inside `clc`.
-unsafe fn clc_bytes_at(offset: usize) -> *const u8 {
-    (addr_of!(clc) as *const u8).add(offset)
+unsafe fn clc_bytes_at(ctx: &mut Client, offset: usize) -> *const u8 {
+    (addr_of!(ctx.clc) as *const u8).add(offset)
 }
 
 /*
@@ -44,7 +44,7 @@ CL_Netchan_Encode
 
 ==============
 */
-pub unsafe fn CL_Netchan_Encode(msg: &mut msg_t) {
+pub unsafe fn CL_Netchan_Encode(ctx: &mut Client, msg: &mut msg_t) {
     let serverId: c_int;
     let messageAcknowledge: c_int;
     let reliableAcknowledge: c_int;
@@ -75,13 +75,13 @@ pub unsafe fn CL_Netchan_Encode(msg: &mut msg_t) {
     (*msg).bit = sbit;
     (*msg).readcount = srdc;
 
-    string = clc_bytes_at(
+    string = clc_bytes_at(ctx, 
         std::mem::offset_of!(clientConnection_t, serverCommands)
             + (reliableAcknowledge & (MAX_RELIABLE_COMMANDS - 1)) as usize * MAX_STRING_CHARS as usize,
     );
     index = 0;
     //
-    key = (clc.challenge ^ serverId ^ messageAcknowledge) as u8;
+    key = (ctx.clc.challenge ^ serverId ^ messageAcknowledge) as u8;
     let mut i = CL_ENCODE_START;
     while i < (*msg).cursize {
         // modify the key with the last received now acknowledged server command
@@ -109,7 +109,7 @@ CL_Netchan_Decode
 
 ==============
 */
-pub unsafe fn CL_Netchan_Decode(msg: &mut msg_t) {
+pub unsafe fn CL_Netchan_Decode(ctx: &mut Client, msg: &mut msg_t) {
     let reliableAcknowledge: i64;
     let mut index: usize;
     let mut key: u8;
@@ -130,13 +130,13 @@ pub unsafe fn CL_Netchan_Decode(msg: &mut msg_t) {
     (*msg).bit = sbit;
     (*msg).readcount = srdc;
 
-    string = clc_bytes_at(
+    string = clc_bytes_at(ctx, 
         std::mem::offset_of!(clientConnection_t, reliableCommands)
             + (reliableAcknowledge & (MAX_RELIABLE_COMMANDS as i64 - 1)) as usize * MAX_STRING_CHARS as usize,
     );
     index = 0;
     // xor the client challenge with the netchan sequence number (need something that changes every message)
-    key = (clc.challenge ^ LittleLong(((*msg).data as *const u32).read_unaligned() as c_int)) as u8;
+    key = (ctx.clc.challenge ^ LittleLong(((*msg).data as *const u32).read_unaligned() as c_int)) as u8;
     let mut i: i64 = (*msg).readcount as i64 + CL_DECODE_START as i64;
     while i < (*msg).cursize as i64 {
         // modify the key with the last sent and with this message acknowledged client command
@@ -170,13 +170,16 @@ CL_Netchan_Transmit
 ================
 */
 pub unsafe fn CL_Netchan_Transmit(chan: *mut netchan_t, msg: &mut msg_t) {
+    netchan_transmit(CLIENT.get(), chan, msg)
+}
+
+pub unsafe fn netchan_transmit(ctx: &mut Client, chan: *mut netchan_t, msg: &mut msg_t) {
     MSG_WriteByte(msg, clc_EOF as c_int);
 
-    CL_Netchan_Encode(msg);
+    CL_Netchan_Encode(ctx, msg);
     Netchan_Transmit(chan, (*msg).cursize, (*msg).data);
 }
 
-pub static mut newsize: c_int = 0;
 
 /*
 =================
@@ -184,13 +187,17 @@ CL_Netchan_Process
 =================
 */
 pub unsafe fn CL_Netchan_Process(chan: *mut netchan_t, msg: &mut msg_t) -> c_int {
+    netchan_process(CLIENT.get(), chan, msg)
+}
+
+pub unsafe fn netchan_process(ctx: &mut Client, chan: *mut netchan_t, msg: &mut msg_t) -> c_int {
     let ret: c_int;
 
     ret = Netchan_Process(chan, msg);
     if ret == 0 {
         return QFALSE;
     }
-    CL_Netchan_Decode(msg);
-    newsize = newsize.wrapping_add((*msg).cursize);
+    CL_Netchan_Decode(ctx, msg);
+    ctx.newsize = ctx.newsize.wrapping_add((*msg).cursize);
     QTRUE
 }

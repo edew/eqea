@@ -829,7 +829,7 @@ unsafe fn add_looping_sound(snd: &mut Sound,
         lena = DistanceSquared(&lo, &l.origin);
         VectorAdd(&l.origin, &l.velocity, &mut out);
         lenb = DistanceSquared(&lo, &out);
-        if l.framenum.wrapping_add(1) != crate::cl_main::cls.framecount {
+        if l.framenum.wrapping_add(1) != (*crate::cl_main::CLIENT.as_ptr()).cls.framecount {
             l.oldDopplerScale = 1.0;
         } else {
             l.oldDopplerScale = l.dopplerScale;
@@ -840,7 +840,7 @@ unsafe fn add_looping_sound(snd: &mut Sound,
         }
     }
 
-    l.framenum = crate::cl_main::cls.framecount;
+    l.framenum = (*crate::cl_main::CLIENT.as_ptr()).cls.framecount;
 }
 
 /// Called during entity generation for a frame. Include velocity in case I

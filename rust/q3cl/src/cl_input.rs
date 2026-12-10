@@ -21,16 +21,13 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C is
 //! Copyright (C) 1999-2005 Id Software, Inc.
 
+use crate::cl_main::{client, Client, CLIENT};
 use q3shared::cvar::{CvarCell, CvarRef};
 use std::ffi::{c_char, c_int, CStr};
 
-use crate::cl_main::{
-    cgvm, cl, cl_debugMove, cl_freelook, cl_maxpackets, cl_mouseAccel, cl_nodelta, cl_packetdup, cl_sensitivity,
-    cl_showMouseRate, cl_showSend, clc, cls, m_filter, m_forward, m_pitch, m_side, m_yaw,
-};
+use crate::cl_main::{cl_debugMove, cl_freelook, cl_maxpackets, cl_mouseAccel, cl_nodelta, cl_packetdup, cl_sensitivity, cl_showMouseRate, cl_showSend, m_filter, m_forward, m_pitch, m_side, m_yaw};
 use crate::cl_net_chan::{CL_Netchan_Transmit, CL_Netchan_TransmitNextFragment};
 use crate::cl_scrn::SCR_DebugGraph;
-use crate::cl_ui::uivm;
 use crate::shared::*;
 
 /*
@@ -100,9 +97,13 @@ pub unsafe extern "C" fn IN_MLookDown() {
 }
 
 pub unsafe extern "C" fn IN_MLookUp() {
+    in_mlook_up(CLIENT.get())
+}
+
+pub unsafe fn in_mlook_up(ctx: &mut Client) {
     INPUT.get().in_mlooking = 0;
     if cl_freelook.get().integer() == 0 {
-        IN_CenterView();
+        in_center_view(ctx);
     }
 }
 
@@ -269,7 +270,11 @@ button_commands! {
 }
 
 pub unsafe extern "C" fn IN_CenterView() {
-    cl.viewangles[PITCH as usize] = -(cl.snap.ps.delta_angles[PITCH as usize] as f64 * (360.0 / 65536.0)) as f32;
+    in_center_view(CLIENT.get())
+}
+
+pub unsafe fn in_center_view(ctx: &mut Client) {
+    ctx.cl.viewangles[PITCH as usize] = -(ctx.cl.snap.ps.delta_angles[PITCH as usize] as f64 * (360.0 / 65536.0)) as f32;
 }
 
 //==========================================================================
@@ -289,25 +294,29 @@ Moves the local angle positions
 ================
 */
 pub unsafe fn CL_AdjustAngles(inp: &mut Input) {
+    adjust_angles(CLIENT.get(), inp)
+}
+
+pub unsafe fn adjust_angles(ctx: &mut Client, inp: &mut Input) {
     let speed: f32;
 
     if inp.in_speed.active != 0 {
-        speed = (0.001 * cls.frametime as f64 * cl_anglespeedkey.get().value() as f64) as f32;
+        speed = (0.001 * ctx.cls.frametime as f64 * cl_anglespeedkey.get().value() as f64) as f32;
     } else {
-        speed = (0.001 * cls.frametime as f64) as f32;
+        speed = (0.001 * ctx.cls.frametime as f64) as f32;
     }
 
     if inp.in_strafe.active == 0 {
         let ks = CL_KeyState(&mut inp.in_right, inp.frame_msec);
-        cl.viewangles[YAW as usize] -= speed * cl_yawspeed.get().value() * ks;
+        ctx.cl.viewangles[YAW as usize] -= speed * cl_yawspeed.get().value() * ks;
         let ks = CL_KeyState(&mut inp.in_left, inp.frame_msec);
-        cl.viewangles[YAW as usize] += speed * cl_yawspeed.get().value() * ks;
+        ctx.cl.viewangles[YAW as usize] += speed * cl_yawspeed.get().value() * ks;
     }
 
     let ks = CL_KeyState(&mut inp.in_lookup, inp.frame_msec);
-    cl.viewangles[PITCH as usize] -= speed * cl_pitchspeed.get().value() * ks;
+    ctx.cl.viewangles[PITCH as usize] -= speed * cl_pitchspeed.get().value() * ks;
     let ks = CL_KeyState(&mut inp.in_lookdown, inp.frame_msec);
-    cl.viewangles[PITCH as usize] += speed * cl_pitchspeed.get().value() * ks;
+    ctx.cl.viewangles[PITCH as usize] += speed * cl_pitchspeed.get().value() * ks;
 }
 
 /// `n += movespeed * CL_KeyState(b)` / `n -= ...`: int plus float in
@@ -375,14 +384,14 @@ CL_MouseEvent
 =================
 */
 pub unsafe extern "C" fn CL_MouseEvent(dx: c_int, dy: c_int, _time: c_int) {
-    if cls.keyCatchers & KEYCATCH_UI != 0 {
-        vm_call(uivm, UI_MOUSE_EVENT as c_int, &[dx, dy]);
-    } else if cls.keyCatchers & KEYCATCH_CGAME != 0 {
-        vm_call(cgvm, CG_MOUSE_EVENT as c_int, &[dx, dy]);
+    if client!().cls.keyCatchers & KEYCATCH_UI != 0 {
+        vm_call(client!().uivm, UI_MOUSE_EVENT as c_int, &[dx, dy]);
+    } else if client!().cls.keyCatchers & KEYCATCH_CGAME != 0 {
+        vm_call(client!().cgvm, CG_MOUSE_EVENT as c_int, &[dx, dy]);
     } else {
-        let mi = cl.mouseIndex as usize;
-        cl.mouseDx[mi] = cl.mouseDx[mi].wrapping_add(dx);
-        cl.mouseDy[mi] = cl.mouseDy[mi].wrapping_add(dy);
+        let mi = client!().cl.mouseIndex as usize;
+        client!().cl.mouseDx[mi] = client!().cl.mouseDx[mi].wrapping_add(dx);
+        client!().cl.mouseDy[mi] = client!().cl.mouseDy[mi].wrapping_add(dy);
     }
 }
 
@@ -397,7 +406,7 @@ pub unsafe extern "C" fn CL_JoystickEvent(axis: c_int, value: c_int, _time: c_in
     if axis < 0 || axis >= MAX_JOYSTICK_AXIS as c_int {
         com_error!(ERR_DROP as c_int, c!("CL_JoystickEvent: bad axis %i"), axis);
     }
-    cl.joystickAxis[axis as usize] = value;
+    client!().cl.joystickAxis[axis as usize] = value;
 }
 
 /*
@@ -406,6 +415,10 @@ CL_JoystickMove
 =================
 */
 pub unsafe fn CL_JoystickMove(inp: &mut Input, cmd: &mut usercmd_t) {
+    joystick_move(CLIENT.get(), inp, cmd)
+}
+
+pub unsafe fn joystick_move(ctx: &mut Client, inp: &mut Input, cmd: &mut usercmd_t) {
     let _movespeed: c_int;
     let anglespeed: f32;
 
@@ -417,27 +430,27 @@ pub unsafe fn CL_JoystickMove(inp: &mut Input, cmd: &mut usercmd_t) {
     }
 
     if inp.in_speed.active != 0 {
-        anglespeed = (0.001 * cls.frametime as f64 * cl_anglespeedkey.get().value() as f64) as f32;
+        anglespeed = (0.001 * ctx.cls.frametime as f64 * cl_anglespeedkey.get().value() as f64) as f32;
     } else {
-        anglespeed = (0.001 * cls.frametime as f64) as f32;
+        anglespeed = (0.001 * ctx.cls.frametime as f64) as f32;
     }
 
     if inp.in_strafe.active == 0 {
-        cl.viewangles[YAW as usize] +=
-            anglespeed * cl_yawspeed.get().value() * cl.joystickAxis[AXIS_SIDE as usize] as f32;
+        ctx.cl.viewangles[YAW as usize] +=
+            anglespeed * cl_yawspeed.get().value() * ctx.cl.joystickAxis[AXIS_SIDE as usize] as f32;
     } else {
-        cmd.rightmove = ClampChar((cmd.rightmove as c_int).wrapping_add(cl.joystickAxis[AXIS_SIDE as usize]));
+        cmd.rightmove = ClampChar((cmd.rightmove as c_int).wrapping_add(ctx.cl.joystickAxis[AXIS_SIDE as usize]));
     }
 
     if inp.in_mlooking != 0 {
-        cl.viewangles[PITCH as usize] +=
-            anglespeed * cl_pitchspeed.get().value() * cl.joystickAxis[AXIS_FORWARD as usize] as f32;
+        ctx.cl.viewangles[PITCH as usize] +=
+            anglespeed * cl_pitchspeed.get().value() * ctx.cl.joystickAxis[AXIS_FORWARD as usize] as f32;
     } else {
         cmd.forwardmove =
-            ClampChar((cmd.forwardmove as c_int).wrapping_add(cl.joystickAxis[AXIS_FORWARD as usize]));
+            ClampChar((cmd.forwardmove as c_int).wrapping_add(ctx.cl.joystickAxis[AXIS_FORWARD as usize]));
     }
 
-    cmd.upmove = ClampChar((cmd.upmove as c_int).wrapping_add(cl.joystickAxis[AXIS_UP as usize]));
+    cmd.upmove = ClampChar((cmd.upmove as c_int).wrapping_add(ctx.cl.joystickAxis[AXIS_UP as usize]));
 }
 
 /*
@@ -453,21 +466,21 @@ pub unsafe fn CL_MouseMove(inp: &mut Input, cmd: &mut usercmd_t) {
 
     // allow mouse smoothing
     if m_filter.get().integer() != 0 {
-        mx = (cl.mouseDx[0].wrapping_add(cl.mouseDx[1]) as f64 * 0.5) as f32;
-        my = (cl.mouseDy[0].wrapping_add(cl.mouseDy[1]) as f64 * 0.5) as f32;
+        mx = (client!().cl.mouseDx[0].wrapping_add(client!().cl.mouseDx[1]) as f64 * 0.5) as f32;
+        my = (client!().cl.mouseDy[0].wrapping_add(client!().cl.mouseDy[1]) as f64 * 0.5) as f32;
     } else {
-        mx = cl.mouseDx[cl.mouseIndex as usize] as f32;
-        my = cl.mouseDy[cl.mouseIndex as usize] as f32;
+        mx = client!().cl.mouseDx[client!().cl.mouseIndex as usize] as f32;
+        my = client!().cl.mouseDy[client!().cl.mouseIndex as usize] as f32;
     }
-    cl.mouseIndex ^= 1;
-    cl.mouseDx[cl.mouseIndex as usize] = 0;
-    cl.mouseDy[cl.mouseIndex as usize] = 0;
+    client!().cl.mouseIndex ^= 1;
+    client!().cl.mouseDx[client!().cl.mouseIndex as usize] = 0;
+    client!().cl.mouseDy[client!().cl.mouseIndex as usize] = 0;
 
     rate = (((mx * mx + my * my) as f64).sqrt() / inp.frame_msec as f32 as f64) as f32;
     accelSensitivity = cl_sensitivity.get().value() + rate * cl_mouseAccel.get().value();
 
     // scale by FOV
-    accelSensitivity *= cl.cgameSensitivity;
+    accelSensitivity *= client!().cl.cgameSensitivity;
 
     if rate != 0.0 && cl_showMouseRate.get().integer() != 0 {
         com_printf!(c!("%f : %f\n"), rate as f64, accelSensitivity as f64);
@@ -484,11 +497,11 @@ pub unsafe fn CL_MouseMove(inp: &mut Input, cmd: &mut usercmd_t) {
     if inp.in_strafe.active != 0 {
         cmd.rightmove = ClampChar(c_ftoi(cmd.rightmove as f32 + m_side.get().value() * mx));
     } else {
-        cl.viewangles[YAW as usize] -= m_yaw.get().value() * mx;
+        client!().cl.viewangles[YAW as usize] -= m_yaw.get().value() * mx;
     }
 
     if (inp.in_mlooking != 0 || cl_freelook.get().integer() != 0) && inp.in_strafe.active == 0 {
-        cl.viewangles[PITCH as usize] += m_pitch.get().value() * my;
+        client!().cl.viewangles[PITCH as usize] += m_pitch.get().value() * my;
     } else {
         cmd.forwardmove = ClampChar(c_ftoi(cmd.forwardmove as f32 - m_forward.get().value() * my));
     }
@@ -500,6 +513,10 @@ CL_CmdButtons
 ==============
 */
 pub unsafe fn CL_CmdButtons(inp: &mut Input, cmd: &mut usercmd_t) {
+    cmd_buttons(CLIENT.get(), inp, cmd)
+}
+
+pub unsafe fn cmd_buttons(ctx: &mut Client, inp: &mut Input, cmd: &mut usercmd_t) {
     //
     // figure button bits
     // send a button bit even if the key was pressed and released in
@@ -512,13 +529,13 @@ pub unsafe fn CL_CmdButtons(inp: &mut Input, cmd: &mut usercmd_t) {
         inp.in_buttons[i].wasPressed = 0;
     }
 
-    if cls.keyCatchers != 0 {
+    if ctx.cls.keyCatchers != 0 {
         cmd.buttons |= BUTTON_TALK;
     }
 
     // allow the game to know if any key at all is
     // currently pressed, even if it isn't bound to anything
-    if crate::cl_keys::KEYS.get().anykeydown != 0 && cls.keyCatchers == 0 {
+    if crate::cl_keys::KEYS.get().anykeydown != 0 && ctx.cls.keyCatchers == 0 {
         cmd.buttons |= BUTTON_ANY;
     }
 }
@@ -529,16 +546,20 @@ CL_FinishMove
 ==============
 */
 pub unsafe fn CL_FinishMove(cmd: &mut usercmd_t) {
+    finish_move(CLIENT.get(), cmd)
+}
+
+pub unsafe fn finish_move(ctx: &mut Client, cmd: &mut usercmd_t) {
     // copy the state that the cgame is currently sending
-    cmd.weapon = cl.cgameUserCmdValue as u8;
+    cmd.weapon = ctx.cl.cgameUserCmdValue as u8;
 
     // send the current server time so the amount of movement
     // can be determined without allowing cheating
-    cmd.serverTime = cl.serverTime;
+    cmd.serverTime = ctx.cl.serverTime;
 
     for i in 0..3 {
         // ANGLE2SHORT
-        cmd.angles[i] = c_ftoi(cl.viewangles[i] * 65536.0 / 360.0) & 65535;
+        cmd.angles[i] = c_ftoi(ctx.cl.viewangles[i] * 65536.0 / 360.0) & 65535;
     }
 }
 
@@ -551,7 +572,7 @@ pub unsafe fn CL_CreateCmd(inp: &mut Input) -> usercmd_t {
     let mut cmd: usercmd_t = std::mem::zeroed();
     let mut oldAngles: vec3_t = [0.0; 3];
 
-    VectorCopy(&cl.viewangles, &mut oldAngles);
+    VectorCopy(&client!().cl.viewangles, &mut oldAngles);
 
     // keyboard angle adjustment
     CL_AdjustAngles(inp);
@@ -571,10 +592,10 @@ pub unsafe fn CL_CreateCmd(inp: &mut Input) -> usercmd_t {
 
     // check to make sure the angles haven't wrapped
     let p = PITCH as usize;
-    if cl.viewangles[p] - oldAngles[p] > 90.0 {
-        cl.viewangles[p] = oldAngles[p] + 90.0;
-    } else if oldAngles[p] - cl.viewangles[p] > 90.0 {
-        cl.viewangles[p] = oldAngles[p] - 90.0;
+    if client!().cl.viewangles[p] - oldAngles[p] > 90.0 {
+        client!().cl.viewangles[p] = oldAngles[p] + 90.0;
+    } else if oldAngles[p] - client!().cl.viewangles[p] > 90.0 {
+        client!().cl.viewangles[p] = oldAngles[p] - 90.0;
     }
 
     // store out the final values
@@ -584,10 +605,10 @@ pub unsafe fn CL_CreateCmd(inp: &mut Input) -> usercmd_t {
     if cl_debugMove.get().integer() != 0 {
         if cl_debugMove.get().integer() == 1 {
             let y = YAW as usize;
-            SCR_DebugGraph(c_ftoi(cl.viewangles[y] - oldAngles[y]).wrapping_abs() as f32, 0);
+            SCR_DebugGraph(c_ftoi(client!().cl.viewangles[y] - oldAngles[y]).wrapping_abs() as f32, 0);
         }
         if cl_debugMove.get().integer() == 2 {
-            SCR_DebugGraph(c_ftoi(cl.viewangles[p] - oldAngles[p]).wrapping_abs() as f32, 0);
+            SCR_DebugGraph(c_ftoi(client!().cl.viewangles[p] - oldAngles[p]).wrapping_abs() as f32, 0);
         }
     }
 
@@ -605,7 +626,7 @@ pub unsafe fn CL_CreateNewCommands(inp: &mut Input) {
     let cmdNum: c_int;
 
     // no need to create usercmds until we have a gamestate
-    if cls.state < CA_PRIMED {
+    if client!().cls.state < CA_PRIMED {
         return;
     }
 
@@ -619,9 +640,9 @@ pub unsafe fn CL_CreateNewCommands(inp: &mut Input) {
     inp.old_com_frameTime = com_frameTime;
 
     // generate a command for this frame
-    cl.cmdNumber = cl.cmdNumber.wrapping_add(1);
-    cmdNum = cl.cmdNumber & CMD_MASK;
-    cl.cmds[cmdNum as usize] = CL_CreateCmd(inp);
+    client!().cl.cmdNumber = client!().cl.cmdNumber.wrapping_add(1);
+    cmdNum = client!().cl.cmdNumber & CMD_MASK;
+    client!().cl.cmds[cmdNum as usize] = CL_CreateCmd(inp);
 }
 
 /*
@@ -640,32 +661,32 @@ pub unsafe fn CL_ReadyToSendPacket() -> c_int {
     let delta: c_int;
 
     // don't send anything if playing back a demo
-    if clc.demoplaying != 0 || cls.state == CA_CINEMATIC {
+    if client!().clc.demoplaying != 0 || client!().cls.state == CA_CINEMATIC {
         return QFALSE;
     }
 
     // If we are downloading, we send no less than 50ms between packets
-    if clc.downloadTempName[0] != 0 && cls.realtime.wrapping_sub(clc.lastPacketSentTime) < 50 {
+    if client!().clc.downloadTempName[0] != 0 && client!().cls.realtime.wrapping_sub(client!().clc.lastPacketSentTime) < 50 {
         return QFALSE;
     }
 
     // if we don't have a valid gamestate yet, only send
     // one packet a second
-    if cls.state != CA_ACTIVE
-        && cls.state != CA_PRIMED
-        && clc.downloadTempName[0] == 0
-        && cls.realtime.wrapping_sub(clc.lastPacketSentTime) < 1000
+    if client!().cls.state != CA_ACTIVE
+        && client!().cls.state != CA_PRIMED
+        && client!().clc.downloadTempName[0] == 0
+        && client!().cls.realtime.wrapping_sub(client!().clc.lastPacketSentTime) < 1000
     {
         return QFALSE;
     }
 
     // send every frame for loopbacks
-    if clc.netchan.remoteAddress.type_ == NA_LOOPBACK {
+    if client!().clc.netchan.remoteAddress.type_ == NA_LOOPBACK {
         return QTRUE;
     }
 
     // send every frame for LAN
-    if Sys_IsLANAddress(clc.netchan.remoteAddress) != 0 {
+    if Sys_IsLANAddress(client!().clc.netchan.remoteAddress) != 0 {
         return QTRUE;
     }
 
@@ -675,8 +696,8 @@ pub unsafe fn CL_ReadyToSendPacket() -> c_int {
     } else if cl_maxpackets.get().integer() > 125 {
         Cvar_Set(c!("cl_maxpackets"), c!("125"));
     }
-    oldPacketNum = clc.netchan.outgoingSequence.wrapping_sub(1) & PACKET_MASK;
-    delta = cls.realtime.wrapping_sub(cl.outPackets[oldPacketNum as usize].p_realtime);
+    oldPacketNum = client!().clc.netchan.outgoingSequence.wrapping_sub(1) & PACKET_MASK;
+    delta = client!().cls.realtime.wrapping_sub(client!().cl.outPackets[oldPacketNum as usize].p_realtime);
     if delta < 1000 / cl_maxpackets.get().integer() {
         // the accumulated commands will go out in the next packet
         return QFALSE;
@@ -720,7 +741,7 @@ pub unsafe fn CL_WritePacket() {
     let mut key: c_int;
 
     // don't send anything if playing back a demo
-    if clc.demoplaying != 0 || cls.state == CA_CINEMATIC {
+    if client!().clc.demoplaying != 0 || client!().cls.state == CA_CINEMATIC {
         return;
     }
 
@@ -732,22 +753,22 @@ pub unsafe fn CL_WritePacket() {
     MSG_Bitstream(&mut buf);
     // write the current serverId so the server
     // can tell if this is from the current gameState
-    MSG_WriteLong(&mut buf, cl.serverId);
+    MSG_WriteLong(&mut buf, client!().cl.serverId);
 
     // write the last message we received, which can
     // be used for delta compression, and is also used
     // to tell if we dropped a gamestate
-    MSG_WriteLong(&mut buf, clc.serverMessageSequence);
+    MSG_WriteLong(&mut buf, client!().clc.serverMessageSequence);
 
     // write the last reliable message we received
-    MSG_WriteLong(&mut buf, clc.serverCommandSequence);
+    MSG_WriteLong(&mut buf, client!().clc.serverCommandSequence);
 
     // write any unacknowledged clientCommands
-    i = clc.reliableAcknowledge.wrapping_add(1);
-    while i <= clc.reliableSequence {
+    i = client!().clc.reliableAcknowledge.wrapping_add(1);
+    while i <= client!().clc.reliableSequence {
         MSG_WriteByte(&mut buf, clc_clientCommand as c_int);
         MSG_WriteLong(&mut buf, i);
-        MSG_WriteString(&mut buf, CStr::from_ptr(clc.reliableCommands[(i & (MAX_RELIABLE_COMMANDS - 1)) as usize].as_ptr()));
+        MSG_WriteString(&mut buf, CStr::from_ptr(client!().clc.reliableCommands[(i & (MAX_RELIABLE_COMMANDS - 1)) as usize].as_ptr()));
         i += 1;
     }
 
@@ -759,8 +780,8 @@ pub unsafe fn CL_WritePacket() {
     } else if cl_packetdup.get().integer() > 5 {
         Cvar_Set(c!("cl_packetdup"), c!("5"));
     }
-    oldPacketNum = clc.netchan.outgoingSequence.wrapping_sub(1).wrapping_sub(cl_packetdup.get().integer()) & PACKET_MASK;
-    count = cl.cmdNumber.wrapping_sub(cl.outPackets[oldPacketNum as usize].p_cmdNumber);
+    oldPacketNum = client!().clc.netchan.outgoingSequence.wrapping_sub(1).wrapping_sub(cl_packetdup.get().integer()) & PACKET_MASK;
+    count = client!().cl.cmdNumber.wrapping_sub(client!().cl.outPackets[oldPacketNum as usize].p_cmdNumber);
     if count > MAX_PACKET_USERCMDS {
         count = MAX_PACKET_USERCMDS;
         com_printf!(c!("MAX_PACKET_USERCMDS\n"));
@@ -772,9 +793,9 @@ pub unsafe fn CL_WritePacket() {
 
         // begin a client move command
         if cl_nodelta.get().integer() != 0
-            || cl.snap.valid == 0
-            || clc.demowaiting != 0
-            || clc.serverMessageSequence != cl.snap.messageNum
+            || client!().cl.snap.valid == 0
+            || client!().clc.demowaiting != 0
+            || client!().clc.serverMessageSequence != client!().cl.snap.messageNum
         {
             MSG_WriteByte(&mut buf, clc_moveNoDelta as c_int);
         } else {
@@ -785,20 +806,20 @@ pub unsafe fn CL_WritePacket() {
         MSG_WriteByte(&mut buf, count);
 
         // use the checksum feed in the key
-        key = clc.checksumFeed;
+        key = client!().clc.checksumFeed;
         // also use the message acknowledge
-        key ^= clc.serverMessageSequence;
+        key ^= client!().clc.serverMessageSequence;
         // also use the last acknowledged server command in the key
         key ^= Com_HashKey(
-            clc.serverCommands[(clc.serverCommandSequence & (MAX_RELIABLE_COMMANDS - 1)) as usize].as_mut_ptr(),
+            client!().clc.serverCommands[(client!().clc.serverCommandSequence & (MAX_RELIABLE_COMMANDS - 1)) as usize].as_mut_ptr(),
             32,
         );
 
         // write all the commands, including the predicted command
         i = 0;
         while i < count {
-            j = cl.cmdNumber.wrapping_sub(count).wrapping_add(i).wrapping_add(1) & CMD_MASK;
-            cmd = addr_of_mut!(cl.cmds[j as usize]);
+            j = client!().cl.cmdNumber.wrapping_sub(count).wrapping_add(i).wrapping_add(1) & CMD_MASK;
+            cmd = addr_of_mut!(client!().cl.cmds[j as usize]);
             MSG_WriteDeltaUsercmdKey(&mut buf, key, &*oldcmd, &*cmd);
             oldcmd = cmd;
             i += 1;
@@ -808,26 +829,26 @@ pub unsafe fn CL_WritePacket() {
     //
     // deliver the message
     //
-    packetNum = clc.netchan.outgoingSequence & PACKET_MASK;
-    cl.outPackets[packetNum as usize].p_realtime = cls.realtime;
-    cl.outPackets[packetNum as usize].p_serverTime = (*oldcmd).serverTime;
-    cl.outPackets[packetNum as usize].p_cmdNumber = cl.cmdNumber;
-    clc.lastPacketSentTime = cls.realtime;
+    packetNum = client!().clc.netchan.outgoingSequence & PACKET_MASK;
+    client!().cl.outPackets[packetNum as usize].p_realtime = client!().cls.realtime;
+    client!().cl.outPackets[packetNum as usize].p_serverTime = (*oldcmd).serverTime;
+    client!().cl.outPackets[packetNum as usize].p_cmdNumber = client!().cl.cmdNumber;
+    client!().clc.lastPacketSentTime = client!().cls.realtime;
 
     if cl_showSend.get().integer() != 0 {
         com_printf!(c!("%i "), buf.cursize);
     }
 
-    CL_Netchan_Transmit(addr_of_mut!(clc.netchan), &mut buf);
+    CL_Netchan_Transmit(addr_of_mut!(client!().clc.netchan), &mut buf);
 
     // clients never really should have messages large enough
     // to fragment, but in case they do, fire them all off
     // at once
     // TTimo: this causes a packet burst, which is bad karma for winsock
     // added a WARNING message, we'll see if there are legit situations where this happens
-    while clc.netchan.unsentFragments != 0 {
+    while client!().clc.netchan.unsentFragments != 0 {
         com_dprintf!(c!("WARNING: #462 unsent fragments (not supposed to happen!)\n"));
-        CL_Netchan_TransmitNextFragment(addr_of_mut!(clc.netchan));
+        CL_Netchan_TransmitNextFragment(addr_of_mut!(client!().clc.netchan));
     }
 }
 
@@ -840,7 +861,7 @@ Called every frame to builds and sends a command packet to the server.
 */
 pub unsafe fn CL_SendCmd() {
     // don't send any message if not connected
-    if cls.state < CA_CONNECTED {
+    if client!().cls.state < CA_CONNECTED {
         return;
     }
 

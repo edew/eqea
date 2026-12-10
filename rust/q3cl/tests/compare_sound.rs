@@ -794,7 +794,7 @@ proptest! {
                         prop_assert!(buf_p == buf_c, "DMA buffer after S_Update");
                     }
                     Op::Frame => {
-                        q3cl::cl_main::cls.framecount += 1;
+                        (*q3cl::cl_main::CLIENT.as_ptr()).cls.framecount += 1;
                         ref_cls.framecount += 1;
                     }
                 }

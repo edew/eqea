@@ -148,7 +148,7 @@ unsafe fn port_side() -> Side {
             addr_of_mut!((*port::CIN.as_ptr()).ROQ_VG_tab) as *mut c_long,
             addr_of_mut!((*port::CIN.as_ptr()).ROQ_VR_tab) as *mut c_long,
         ],
-        cls: addr_of_mut!(q3cl::cl_main::cls),
+        cls: addr_of_mut!((*q3cl::cl_main::CLIENT.as_ptr()).cls),
         s_rawend: addr_of_mut!((*q3cl::snd_dma::SOUND.as_ptr()).s_rawend),
         s_rawsamples: addr_of!((*q3cl::snd_dma::SOUND.as_ptr()).s_rawsamples),
         rll: [
