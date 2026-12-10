@@ -13,15 +13,14 @@ use q3shared::cvar::{CvarCell, CvarRef};
 use q3shared::error::ComResult;
 use q3shared::global::Global;
 use std::ffi::c_int;
-use std::mem::size_of;
-use std::ptr::{addr_of_mut, copy_nonoverlapping, null, write_bytes};
+use std::ptr::{addr_of_mut, null, write_bytes};
 
 use super::load::cm_playerCurveClip;
 use super::polylib::*;
 use super::*;
 use crate::common::{ERR_DROP, ERR_FATAL};
 use crate::cvar::Cvar_Get;
-use crate::sys::{cGrid_t, facet_t, patchCollide_s, patchCollide_t, patchPlane_t, traceWork_t, vec3_t};
+use crate::sys::{cGrid_t, facet_t, patchPlane_t, traceWork_t, vec3_t};
 use q3shared::c;
 
 const MAX_FACETS: c_int = 1024;
@@ -42,6 +41,14 @@ const EN_TOP: usize = 0;
 const EN_RIGHT: usize = 1;
 const EN_BOTTOM: usize = 2;
 const EN_LEFT: usize = 3;
+
+/// cm_patch.h's patchCollide_t: a patch's bounds and the planes and
+/// facets it is collided as.
+pub struct patchCollide_t {
+    pub bounds: [vec3_t; 2],
+    pub planes: Vec<patchPlane_t>,
+    pub facets: Vec<facet_t>,
+}
 
 /// cm_patch.c's working state: the planes and facets of the patch being
 /// built, its grid, the per-plane arrays of a point trace, and what
@@ -824,7 +831,7 @@ unsafe fn finish_facet(facet: *mut facet_t) -> ComResult<()> {
     Ok(())
 }
 
-unsafe fn patch_collide_from_grid(grid: &cGrid_t, pf: *mut patchCollide_t) -> ComResult<()> {
+unsafe fn patch_collide_from_grid(grid: &cGrid_t, pf: &mut patchCollide_t) -> ComResult<()> {
     let gp = &mut ps().grid_planes;
     let pts = &grid.points;
     let (w, h) = (grid.width as usize, grid.height as usize);
@@ -948,14 +955,8 @@ unsafe fn patch_collide_from_grid(grid: &cGrid_t, pf: *mut patchCollide_t) -> Co
     }
 
     // copy the results out
-    (*pf).numPlanes = ps().num_planes;
-    (*pf).numFacets = ps().num_facets;
-    let fsize = (ps().num_facets as usize) * size_of::<facet_t>();
-    (*pf).facets = Hunk_Alloc(fsize as c_int, H_HIGH)? as *mut facet_t;
-    copy_nonoverlapping(ps().facets.as_ptr(), (*pf).facets, ps().num_facets as usize);
-    let psize = (ps().num_planes as usize) * size_of::<patchPlane_t>();
-    (*pf).planes = Hunk_Alloc(psize as c_int, H_HIGH)? as *mut patchPlane_t;
-    copy_nonoverlapping(ps().planes.as_ptr(), (*pf).planes, ps().num_planes as usize);
+    pf.facets = ps().facets[..ps().num_facets as usize].to_vec();
+    pf.planes = ps().planes[..ps().num_planes as usize].to_vec();
     Ok(())
 }
 
@@ -967,7 +968,7 @@ pub unsafe fn CM_GeneratePatchCollide(
     width: c_int,
     height: c_int,
     points: *mut vec3_t,
-) -> ComResult<*mut patchCollide_s> {
+) -> ComResult<patchCollide_t> {
     if width <= 2 || height <= 2 || points.is_null() {
         return com_err!(ERR_DROP, c!("CM_GeneratePatchFacets: bad parameters: (%i, %i, %p)"), width, height, points,);
     }
@@ -1006,27 +1007,27 @@ pub unsafe fn CM_GeneratePatchCollide(
     // we now have a grid of points exactly on the curve
     // the aproximate surface defined by these points will be
     // collided against
-    let pf = Hunk_Alloc(size_of::<patchCollide_t>() as c_int, H_HIGH)? as *mut patchCollide_t;
-    ClearBounds((*pf).bounds[0].as_mut_ptr(), (*pf).bounds[1].as_mut_ptr());
+    let mut pf = patchCollide_t { bounds: [[0.0; 3]; 2], planes: Vec::new(), facets: Vec::new() };
+    ClearBounds(pf.bounds[0].as_mut_ptr(), pf.bounds[1].as_mut_ptr());
     for i in 0..grid.width as usize {
         for j in 0..grid.height as usize {
-            AddPointToBounds(grid.points[i][j].as_ptr(), (*pf).bounds[0].as_mut_ptr(), (*pf).bounds[1].as_mut_ptr());
+            AddPointToBounds(grid.points[i][j].as_ptr(), pf.bounds[0].as_mut_ptr(), pf.bounds[1].as_mut_ptr());
         }
     }
 
     cms().c_total_patch_blocks = cms().c_total_patch_blocks.wrapping_add((grid.width - 1) * (grid.height - 1));
 
     // generate a bsp tree for the surface
-    patch_collide_from_grid(grid, pf)?;
+    patch_collide_from_grid(grid, &mut pf)?;
 
     // expand by one unit for epsilon purposes
-    (*pf).bounds[0][0] -= 1.0;
-    (*pf).bounds[0][1] -= 1.0;
-    (*pf).bounds[0][2] -= 1.0;
+    pf.bounds[0][0] -= 1.0;
+    pf.bounds[0][1] -= 1.0;
+    pf.bounds[0][2] -= 1.0;
 
-    (*pf).bounds[1][0] += 1.0;
-    (*pf).bounds[1][1] += 1.0;
-    (*pf).bounds[1][2] += 1.0;
+    pf.bounds[1][0] += 1.0;
+    pf.bounds[1][1] += 1.0;
+    pf.bounds[1][2] += 1.0;
 
     Ok(pf)
 }
@@ -1034,7 +1035,7 @@ pub unsafe fn CM_GeneratePatchCollide(
 // TRACE TESTING
 
 /// special case for point traces because the patch collide "brushes" have no volume
-pub unsafe fn CM_TracePointThroughPatchCollide(tw: *mut traceWork_t, pc: *const patchCollide_s) -> ComResult<()> {
+pub unsafe fn CM_TracePointThroughPatchCollide(tw: *mut traceWork_t, pc: *const patchCollide_t) -> ComResult<()> {
     let tw = &mut *tw;
     if cm_playerCurveClip.get().integer() == 0 || tw.isPoint == 0 {
         return Ok(());
@@ -1044,8 +1045,8 @@ pub unsafe fn CM_TracePointThroughPatchCollide(tw: *mut traceWork_t, pc: *const 
     let intersection = &mut ps().intersection;
 
     // determine the trace's relationship to all planes
-    for i in 0..(*pc).numPlanes as usize {
-        let planes = &*(*pc).planes.add(i);
+    for i in 0..(*pc).planes.len() {
+        let planes = &*(*pc).planes.as_ptr().add(i);
         let offset = dot(&tw.offsets[planes.signbits as usize], &planes.plane);
         let d1 = dot(&tw.start, &planes.plane) - planes.plane[3] + offset;
         let d2 = dot(&tw.end, &planes.plane) - planes.plane[3] + offset;
@@ -1062,8 +1063,8 @@ pub unsafe fn CM_TracePointThroughPatchCollide(tw: *mut traceWork_t, pc: *const 
     }
 
     // see if any of the surface planes are intersected
-    for i in 0..(*pc).numFacets as usize {
-        let facet = (*pc).facets.add(i);
+    for i in 0..(*pc).facets.len() {
+        let facet = (*pc).facets.as_ptr().cast_mut().add(i);
         let sp = (*facet).surfacePlane as usize;
         if !front_facing[sp] {
             continue;
@@ -1097,7 +1098,7 @@ pub unsafe fn CM_TracePointThroughPatchCollide(tw: *mut traceWork_t, pc: *const 
                 ps().debug_patch_collide = pc;
                 ps().debug_facet = facet;
             }
-            let planes = &*(*pc).planes.add(sp);
+            let planes = &*(*pc).planes.as_ptr().add(sp);
 
             // calculate intersection with a slight pushoff
             let offset = dot(&tw.offsets[planes.signbits as usize], &planes.plane);
@@ -1167,8 +1168,8 @@ pub unsafe fn CM_CheckFacetPlane(
 
 /// The plane of a facet border, facing out of the facet.
 #[inline]
-unsafe fn border_plane(pc: *const patchCollide_s, facet: *mut facet_t, j: c_int) -> (*const patchPlane_t, [f32; 4]) {
-    let planes = (*pc).planes.add(*border_planes(facet).add(j as usize) as usize);
+unsafe fn border_plane(pc: *const patchCollide_t, facet: *mut facet_t, j: c_int) -> (*const patchPlane_t, [f32; 4]) {
+    let planes = (*pc).planes.as_ptr().add(*border_planes(facet).add(j as usize) as usize);
     let p = &(*planes).plane;
     let plane = if *border_inward(facet).add(j as usize) != 0 {
         let n = neg(p);
@@ -1179,7 +1180,7 @@ unsafe fn border_plane(pc: *const patchCollide_s, facet: *mut facet_t, j: c_int)
     (planes, plane)
 }
 
-pub unsafe fn CM_TraceThroughPatchCollide(tw: *mut traceWork_t, pc: *const patchCollide_s) -> ComResult<()> {
+pub unsafe fn CM_TraceThroughPatchCollide(tw: *mut traceWork_t, pc: *const patchCollide_t) -> ComResult<()> {
     if (*tw).isPoint != 0 {
         CM_TracePointThroughPatchCollide(tw, pc)?;
         return Ok(());
@@ -1187,14 +1188,14 @@ pub unsafe fn CM_TraceThroughPatchCollide(tw: *mut traceWork_t, pc: *const patch
     let tw = &mut *tw;
 
     let mut bestplane = [0f32; 4];
-    for i in 0..(*pc).numFacets as usize {
-        let facet = (*pc).facets.add(i);
+    for i in 0..(*pc).facets.len() {
+        let facet = (*pc).facets.as_ptr().cast_mut().add(i);
         let mut enter_frac: f32 = -1.0;
         let mut leave_frac: f32 = 1.0;
         let mut hitnum: c_int = -1;
         let mut hit: c_int = 0;
         //
-        let planes = &*(*pc).planes.add((*facet).surfacePlane as usize);
+        let planes = &*(*pc).planes.as_ptr().add((*facet).surfacePlane as usize);
         let mut plane = planes.plane;
         let (mut startp, mut endp);
         if tw.sphere.use_ != 0 {
@@ -1304,15 +1305,15 @@ pub unsafe fn CM_TraceThroughPatchCollide(tw: *mut traceWork_t, pc: *const patch
 
 // POSITION TEST
 
-pub unsafe fn CM_PositionTestInPatchCollide(tw: *mut traceWork_t, pc: *const patchCollide_s) -> c_int {
+pub unsafe fn CM_PositionTestInPatchCollide(tw: *mut traceWork_t, pc: *const patchCollide_t) -> c_int {
     let tw = &mut *tw;
     if tw.isPoint != 0 {
         return 0;
     }
     //
-    for i in 0..(*pc).numFacets as usize {
-        let facet = (*pc).facets.add(i);
-        let planes = &*(*pc).planes.add((*facet).surfacePlane as usize);
+    for i in 0..(*pc).facets.len() {
+        let facet = (*pc).facets.as_ptr().cast_mut().add(i);
+        let planes = &*(*pc).planes.as_ptr().add((*facet).surfacePlane as usize);
         let mut plane = planes.plane;
         let startp;
         if tw.sphere.use_ != 0 {
@@ -1404,8 +1405,8 @@ pub unsafe fn CM_DrawDebugSurface(draw_poly: DrawPoly) -> ComResult<()> {
         plane[3] = (plane[3] as f64 + sign * (dot(&v1, &v2) as f64).abs()) as f32;
     };
 
-    for i in 0..(*pc).numFacets as usize {
-        let facet = (*pc).facets.add(i);
+    for i in 0..(*pc).facets.len() {
+        let facet = (*pc).facets.as_ptr().cast_mut().add(i);
 
         for k in 0..(*facet).numBorders + 1 {
             let (planenum, inward) = if k < (*facet).numBorders {
@@ -1414,7 +1415,7 @@ pub unsafe fn CM_DrawDebugSurface(draw_poly: DrawPoly) -> ComResult<()> {
                 ((*facet).surfacePlane, 0)
             };
 
-            let mut plane = (*(*pc).planes.add(planenum as usize)).plane;
+            let mut plane = (*(*pc).planes.as_ptr().add(planenum as usize)).plane;
             if inward != 0 {
                 outward(&mut plane);
             }
@@ -1437,7 +1438,7 @@ pub unsafe fn CM_DrawDebugSurface(draw_poly: DrawPoly) -> ComResult<()> {
                     continue;
                 }
 
-                plane = (*(*pc).planes.add(curplanenum as usize)).plane;
+                plane = (*(*pc).planes.as_ptr().add(curplanenum as usize)).plane;
                 if curinward == 0 {
                     outward(&mut plane);
                 }

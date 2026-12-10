@@ -52,7 +52,7 @@ use q3shared::libc::{atoi, memcpy, memset, strlen, strncpy};
 use q3shared::q_math::{vec3_origin, AngleVectors, MatrixMultiply, PerpendicularVector};
 use q3shared::q_shared::{COM_Parse, Q_strncpyz};
 use q3shared::{c_ftoi, FloatAsInt};
-use qcommon::cm::load::{cm, CM_EntityString, CM_InlineModel, CM_ModelBounds};
+use qcommon::cm::load::{CM_EntityString, CM_InlineModel, CM_ModelBounds};
 use qcommon::cm::load::{CM_LeafArea, CM_LeafCluster};
 use qcommon::cm::test::{CM_AdjustAreaPortalState, CM_AreasConnected, CM_ClusterPVS, CM_PointLeafnum};
 use qcommon::cm::trace::CM_TransformedBoxTrace;
@@ -163,7 +163,7 @@ pub(crate) unsafe fn SV_SetBrushModel(ent: *mut sharedEntity_t, name: *const c_c
 /// where it is inside cm.visibility (see the module doc).
 unsafe fn pvs_bit(mask: *const byte, cluster: c_int) -> bool {
     let index = (cluster >> 3) as isize;
-    if index < 0 && (mask as usize) < (cm.visibility as usize).wrapping_add((-index) as usize) {
+    if index < 0 && (mask as usize) < (CM_ClusterPVS(-1) as usize).wrapping_add((-index) as usize) {
         return false;
     }
     (*mask.offset(index) as c_int) & (1 << (cluster & 7)) != 0

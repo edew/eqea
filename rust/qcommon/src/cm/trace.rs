@@ -5,12 +5,12 @@ use q3shared::error::ComResult;
 use std::ffi::c_int;
 use std::ptr::null_mut;
 
-use super::load::{cm, cm_noCurves, cms, CM_ClipHandleToModel, CM_ModelBounds, CM_TempBoxModel};
+use super::load::{cPatch_t, cm, cm_noCurves, cms, CM_ClipHandleToModel, CM_ModelBounds, CM_TempBoxModel};
 use super::patch::{CM_PositionTestInPatchCollide, CM_TraceThroughPatchCollide};
 use super::test::{CM_BoxLeafnums_r, CM_StoreLeafs};
 use super::*;
 use crate::sys::{
-    cLeaf_t, cPatch_t, cbrush_t, cbrushside_t, cplane_t, leafList_t, sphere_t, traceWork_t, trace_t, vec3_t,
+    cLeaf_t, cbrush_t, cbrushside_t, cplane_t, leafList_t, sphere_t, traceWork_t, trace_t, vec3_t,
 };
 
 const RADIUS_EPSILON: f32 = 1.0;
@@ -155,18 +155,19 @@ pub unsafe fn CM_TestBoxInBrush(tw: *mut traceWork_t, brush: *mut cbrush_t) {
     tw.trace.contents = (*brush).contents;
 }
 
-/// cm.leafbrushes[leaf->firstLeafBrush + k]: a submodel's firstLeafBrush
-/// points at its own hunk block.
+/// cm.brushes[cm.leafbrushes[leaf->firstLeafBrush + k]]
 #[inline]
 pub(crate) unsafe fn leaf_brush(leaf: *const cLeaf_t, k: c_int) -> *mut cbrush_t {
-    let brushnum = *cm.leafbrushes.wrapping_offset((*leaf).firstLeafBrush.wrapping_add(k) as isize);
-    cm.brushes.offset(brushnum as isize)
+    let brushnum = cm.leafbrushes[((*leaf).firstLeafBrush + k) as usize];
+    &mut cm.brushes[brushnum as usize]
 }
 
+/// The patch at cm.leafsurfaces[leaf->firstLeafSurface + k], or null for
+/// another kind of surface.
 #[inline]
 pub(crate) unsafe fn leaf_patch(leaf: *const cLeaf_t, k: c_int) -> *mut cPatch_t {
-    let surfnum = *cm.leafsurfaces.wrapping_offset((*leaf).firstLeafSurface.wrapping_add(k) as isize);
-    *cm.surfaces.offset(surfnum as isize)
+    let surfnum = cm.leafsurfaces[((*leaf).firstLeafSurface + k) as usize];
+    cm.surfaces[surfnum as usize].as_mut().map_or(null_mut(), |p| p)
 }
 
 pub unsafe fn CM_TestInLeaf(tw: *mut traceWork_t, leaf: *mut cLeaf_t) {
@@ -204,7 +205,7 @@ pub unsafe fn CM_TestInLeaf(tw: *mut traceWork_t, leaf: *mut cLeaf_t) {
                 continue;
             }
 
-            if CM_PositionTestInPatchCollide(tw, (*patch).pc) != 0 {
+            if CM_PositionTestInPatchCollide(tw, &(*patch).pc) != 0 {
                 (*tw).trace.startsolid = 1;
                 (*tw).trace.allsolid = 1;
                 (*tw).trace.fraction = 0.0;
@@ -346,7 +347,7 @@ pub unsafe fn CM_PositionTest(tw: *mut traceWork_t) {
 
     // test the contents of the leafs
     for i in 0..ll.count as usize {
-        CM_TestInLeaf(tw, cm.leafs.offset(leafs[i] as isize));
+        CM_TestInLeaf(tw, &mut cm.leafs[leafs[i] as usize]);
         if (*tw).trace.allsolid != 0 {
             break;
         }
@@ -360,7 +361,7 @@ pub unsafe fn CM_TraceThroughPatch(tw: *mut traceWork_t, patch: *mut cPatch_t) -
 
     let old_frac = (*tw).trace.fraction;
 
-    CM_TraceThroughPatchCollide(tw, (*patch).pc)?;
+    CM_TraceThroughPatchCollide(tw, &(*patch).pc)?;
 
     if (*tw).trace.fraction < old_frac {
         (*tw).trace.surfaceFlags = (*patch).surfaceFlags;
@@ -754,14 +755,14 @@ unsafe fn trace_through_tree(
 
     // if < 0, we are in a leaf node
     if num < 0 {
-        CM_TraceThroughLeaf(tw, cm.leafs.offset((-1 - num) as isize))?;
+        CM_TraceThroughLeaf(tw, &mut cm.leafs[(-1 - num) as usize])?;
         return Ok(());
     }
 
     // find the point distances to the seperating plane
     // and the offset for the size of the box
-    let node = cm.nodes.add(num as usize);
-    let plane = &*(*node).plane;
+    let node = &cm.nodes[num as usize];
+    let plane = &*node.plane;
 
     // adjust the plane distance apropriately for mins/maxs
     let (t1, t2, offset);
@@ -777,11 +778,11 @@ unsafe fn trace_through_tree(
 
     // see which sides we need to consider
     if t1 >= offset + 1.0 && t2 >= offset + 1.0 {
-        trace_through_tree(tw, (*node).children[0], p1f, p2f, p1, p2)?;
+        trace_through_tree(tw, node.children[0], p1f, p2f, p1, p2)?;
         return Ok(());
     }
     if t1 < -offset - 1.0 && t2 < -offset - 1.0 {
-        trace_through_tree(tw, (*node).children[1], p1f, p2f, p1, p2)?;
+        trace_through_tree(tw, node.children[1], p1f, p2f, p1, p2)?;
         return Ok(());
     }
 
@@ -816,7 +817,7 @@ unsafe fn trace_through_tree(
     let midf = p1f + (p2f - p1f) * frac;
     let mid = [p1[0] + frac * (p2[0] - p1[0]), p1[1] + frac * (p2[1] - p1[1]), p1[2] + frac * (p2[2] - p1[2])];
 
-    trace_through_tree(tw, (*node).children[side], p1f, midf, p1, mid)?;
+    trace_through_tree(tw, node.children[side], p1f, midf, p1, mid)?;
 
     // go past the node
     if frac2 < 0.0 {
@@ -829,7 +830,7 @@ unsafe fn trace_through_tree(
     let midf = p1f + (p2f - p1f) * frac2;
     let mid = [p1[0] + frac2 * (p2[0] - p1[0]), p1[1] + frac2 * (p2[1] - p1[1]), p1[2] + frac2 * (p2[2] - p1[2])];
 
-    trace_through_tree(tw, (*node).children[side ^ 1], midf, p2f, mid, p2)?;
+    trace_through_tree(tw, node.children[side ^ 1], midf, p2f, mid, p2)?;
     Ok(())
 }
 
@@ -856,7 +857,7 @@ pub unsafe fn CM_Trace(
     tw.trace.fraction = 1.0; // assume it goes the entire distance until shown otherwise
     tw.modelOrigin = *v3(origin);
 
-    if cm.numNodes == 0 {
+    if cm.nodes.is_empty() {
         *results = tw.trace;
         return Ok(()); // map not loaded, shouldn't happen
     }

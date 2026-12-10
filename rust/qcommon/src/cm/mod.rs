@@ -1,12 +1,12 @@
 //! cm_load.c, cm_patch.c, cm_polylib.c, cm_test.c and cm_trace.c: the
 //! collision map. A BSP's planes, nodes, leafs, brushes and patch meshes
-//! are loaded onto the hunk and boxes, capsules and points are traced
+//! are loaded into `Vec`s and boxes, capsules and points are traced
 //! through them.
 //!
-//! Every struct keeps the C layout, from bindgen (cm_local.h, cm_patch.h,
-//! cm_polylib.h, qfiles.h), and every allocation is the same Hunk_Alloc or
-//! Z_Malloc call in the same order, so the hunk is laid out as before.
-//! Every non-static C name, functions and globals, is exported unchanged.
+//! The structs keep the C layout, from bindgen (cm_local.h, cm_patch.h,
+//! cm_polylib.h, qfiles.h), but for clipMap_t, cPatch_t and patchCollide_t,
+//! which own their arrays. Every non-static C name, functions and globals,
+//! is exported unchanged.
 //! The q_math.c functions (VectorNormalize, AngleVectors, BoxOnPlaneSide,
 //! ...) are q3shared's.
 //!
@@ -18,9 +18,6 @@
 //! its baseline, so nothing is fused on either side.
 //!
 //! The C's quirks are kept:
-//! - A submodel's leaf indexes are allocated on their own and its
-//!   firstLeafBrush / firstLeafSurface are pointer differences from
-//!   cm.leafbrushes / cm.leafsurfaces, truncated to int.
 //! - Handle 254 (CAPSULE_MODEL_HANDLE) only works when the map has more
 //!   than 254 submodels (CM_ClipHandleToModel rejects it otherwise), and
 //!   then it is a real submodel's bounds that make the capsule.
@@ -37,8 +34,6 @@
 //! - ChopWindingInPlace writes past the winding it allocated before it
 //!   reports "points exceeded estimate"; here the error is raised at the
 //!   first write that would overflow. Windings are not zone allocations.
-//! - A visibility lump shorter than its 8-byte header makes the C memcpy
-//!   a negative length; here nothing is copied.
 //! - Lump offsets, plane, side, vertex and shader numbers are trusted as in
 //!   the C (out-of-range ones are wild pointers there and here).
 //! - The assert at the end of CM_Trace is compiled out of the engine
@@ -47,7 +42,7 @@
 
 #![allow(clippy::missing_safety_doc)] // the C callers' pointers, as in cm_*.c
 #![allow(static_mut_refs)]
-#![allow(non_upper_case_globals, non_snake_case)]
+#![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 // the C's own shapes, kept so the port reads against it line for line
 // (index loops over vec3_t, late-assigned locals, !(a > b) for NaN,
 // x & 31, the clamp of frac in two ifs, pointer ==)
@@ -74,12 +69,9 @@ pub const CAPSULE_MODEL_HANDLE: c_int = 254;
 /// A double in the C: `(0.125)`.
 pub const SURFACE_CLIP_EPSILON: f64 = 0.125;
 pub const CONTENTS_BODY: c_int = 0x2000000;
-/// ha_pref h_high
-pub use crate::sys::h_high as H_HIGH;
 
 pub use crate::host::DrawPoly;
 
-pub use crate::common::{Hunk_Alloc, Z_Malloc};
 pub use crate::files::{FS_FreeFile, FS_ReadFile};
 pub use q3shared::q_math::{
     AddPointToBounds, AngleVectors, BoxOnPlaneSide, ClearBounds, SetPlaneSignbits, VectorNormalize, VectorNormalize2,

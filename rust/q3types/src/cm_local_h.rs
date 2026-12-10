@@ -90,72 +90,10 @@ impl Default for cbrush_t {
     }
 }
 #[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct cPatch_t {
-    pub checkcount: ::core::ffi::c_int,
-    pub surfaceFlags: ::core::ffi::c_int,
-    pub contents: ::core::ffi::c_int,
-    pub pc: *mut patchCollide_s,
-}
-impl Default for cPatch_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-#[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct cArea_t {
     pub floodnum: ::core::ffi::c_int,
     pub floodvalid: ::core::ffi::c_int,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct clipMap_t {
-    pub name: [::core::ffi::c_char; 64usize],
-    pub numShaders: ::core::ffi::c_int,
-    pub shaders: *mut dshader_t,
-    pub numBrushSides: ::core::ffi::c_int,
-    pub brushsides: *mut cbrushside_t,
-    pub numPlanes: ::core::ffi::c_int,
-    pub planes: *mut cplane_t,
-    pub numNodes: ::core::ffi::c_int,
-    pub nodes: *mut cNode_t,
-    pub numLeafs: ::core::ffi::c_int,
-    pub leafs: *mut cLeaf_t,
-    pub numLeafBrushes: ::core::ffi::c_int,
-    pub leafbrushes: *mut ::core::ffi::c_int,
-    pub numLeafSurfaces: ::core::ffi::c_int,
-    pub leafsurfaces: *mut ::core::ffi::c_int,
-    pub numSubModels: ::core::ffi::c_int,
-    pub cmodels: *mut cmodel_t,
-    pub numBrushes: ::core::ffi::c_int,
-    pub brushes: *mut cbrush_t,
-    pub numClusters: ::core::ffi::c_int,
-    pub clusterBytes: ::core::ffi::c_int,
-    pub visibility: *mut byte,
-    pub vised: qboolean,
-    pub numEntityChars: ::core::ffi::c_int,
-    pub entityString: *mut ::core::ffi::c_char,
-    pub numAreas: ::core::ffi::c_int,
-    pub areas: *mut cArea_t,
-    pub areaPortals: *mut ::core::ffi::c_int,
-    pub numSurfaces: ::core::ffi::c_int,
-    pub surfaces: *mut *mut cPatch_t,
-    pub floodvalid: ::core::ffi::c_int,
-    pub checkcount: ::core::ffi::c_int,
-}
-impl Default for clipMap_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -245,25 +183,6 @@ impl Default for facet_t {
         }
     }
 }
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct patchCollide_s {
-    pub bounds: [vec3_t; 2usize],
-    pub numPlanes: ::core::ffi::c_int,
-    pub planes: *mut patchPlane_t,
-    pub numFacets: ::core::ffi::c_int,
-    pub facets: *mut facet_t,
-}
-impl Default for patchCollide_s {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-pub type patchCollide_t = patchCollide_s;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct cGrid_t {
