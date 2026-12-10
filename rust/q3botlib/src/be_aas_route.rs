@@ -233,7 +233,7 @@ pub(crate) unsafe fn AAS_RemoveRoutingCacheUsingArea(areanum: c_int, aasworld: &
 
 pub(crate) unsafe fn aas_enable_routing_area(areanum: c_int, enable: c_int, aasworld: &mut AasWorld) -> c_int {
     if areanum <= 0 || areanum >= aasworld.numareas {
-        if bot_developer != 0 {
+        if bot_developer() != 0 {
             bprint!(PRT_ERROR, "AAS_EnableRoutingArea: areanum %d out of range\n", areanum);
         }
         return 0;
@@ -1113,13 +1113,13 @@ pub(crate) unsafe fn AAS_AreaRouteToGoalArea(
     }
     //
     if areanum <= 0 || areanum >= aasworld.numareas {
-        if bot_developer != 0 {
+        if bot_developer() != 0 {
             bprint!(PRT_ERROR, "AAS_AreaTravelTimeToGoalArea: areanum %d out of range\n", areanum);
         }
         return qfalse;
     }
     if goalareanum <= 0 || goalareanum >= aasworld.numareas {
-        if bot_developer != 0 {
+        if bot_developer() != 0 {
             bprint!(PRT_ERROR, "AAS_AreaTravelTimeToGoalArea: goalareanum %d out of range\n", goalareanum);
         }
         return qfalse;
@@ -1422,7 +1422,7 @@ pub(crate) unsafe fn aas_reachability_from_num(num: c_int, reach: *mut aas_reach
 }
 
 /// `aas_reachability_from_num` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn AAS_ReachabilityFromNum(num: c_int, reach: *mut aas_reachability_s)  {
+pub(crate) unsafe fn AAS_ReachabilityFromNum(num: c_int, reach: *mut aas_reachability_s) {
     aas_reachability_from_num(num, reach, unsafe { crate::be_aas_main::AASWORLD.get() })
 }
 

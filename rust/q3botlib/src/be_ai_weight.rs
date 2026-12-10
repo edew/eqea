@@ -565,6 +565,6 @@ pub(crate) unsafe fn bot_shutdown_weights(weightai: &mut WeightState) {
 }
 
 /// `bot_shutdown_weights` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn BotShutdownWeights()  {
+pub(crate) unsafe fn BotShutdownWeights() {
     bot_shutdown_weights(unsafe { crate::be_ai_weight::WEIGHTAI.get() })
 }

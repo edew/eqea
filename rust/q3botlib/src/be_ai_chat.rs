@@ -255,7 +255,7 @@ pub(crate) unsafe fn bot_remove_console_message(chatstate: c_int, handle: c_int,
 }
 
 /// `bot_remove_console_message` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn BotRemoveConsoleMessage(chatstate: c_int, handle: c_int)  {
+pub(crate) unsafe fn BotRemoveConsoleMessage(chatstate: c_int, handle: c_int) {
     bot_remove_console_message(chatstate, handle, unsafe { crate::be_ai_chat::CHATAI.get() })
 }
 
@@ -292,7 +292,7 @@ pub(crate) unsafe fn bot_queue_console_message(chatstate: c_int, type_: c_int, m
 }
 
 /// `bot_queue_console_message` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn BotQueueConsoleMessage(chatstate: c_int, type_: c_int, message: *mut c_char)  {
+pub(crate) unsafe fn BotQueueConsoleMessage(chatstate: c_int, type_: c_int, message: *mut c_char) {
     bot_queue_console_message(chatstate, type_, message, unsafe { crate::be_ai_chat::CHATAI.get() })
 }
 
@@ -687,7 +687,7 @@ pub(crate) unsafe fn bot_replace_synonyms(string: *mut c_char, context: c_ulong,
 }
 
 /// `bot_replace_synonyms` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn BotReplaceSynonyms(string: *mut c_char, context: c_ulong)  {
+pub(crate) unsafe fn BotReplaceSynonyms(string: *mut c_char, context: c_ulong) {
     bot_replace_synonyms(string, context, unsafe { crate::be_ai_chat::CHATAI.get() })
 }
 
@@ -1678,7 +1678,7 @@ pub(crate) unsafe fn BotLoadReplyChat(filename: *mut c_char, chatai: &mut ChatSt
     FreeSource(source);
     bprint!(PRT_MESSAGE, "loaded %s\n", filename);
     //
-    if bot_developer != 0 {
+    if bot_developer() != 0 {
         BotCheckReplyChatIntegrety(replychatlist, chatai);
     }
     //
@@ -1826,7 +1826,7 @@ pub(crate) unsafe fn BotLoadInitialChat(chatfile: *mut c_char, chatname: *mut c_
     //
     bprint!(PRT_MESSAGE, "loaded %s from %s\n", chatname, chatfile);
     //
-    if bot_developer != 0 {
+    if bot_developer() != 0 {
         BotCheckInitialChatIntegrety(chat, chatai);
     }
     //character was read succesfully
@@ -2388,7 +2388,7 @@ pub(crate) unsafe fn bot_enter_chat(chatstate: c_int, clientto: c_int, sendto: c
 }
 
 /// `bot_enter_chat` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn BotEnterChat(chatstate: c_int, clientto: c_int, sendto: c_int)  {
+pub(crate) unsafe fn BotEnterChat(chatstate: c_int, clientto: c_int, sendto: c_int) {
     bot_enter_chat(chatstate, clientto, sendto, unsafe { crate::be_ai_chat::CHATAI.get() })
 }
 
@@ -2409,7 +2409,7 @@ pub(crate) unsafe fn bot_get_chat_message(chatstate: c_int, buf: *mut c_char, si
 }
 
 /// `bot_get_chat_message` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn BotGetChatMessage(chatstate: c_int, buf: *mut c_char, size: c_int)  {
+pub(crate) unsafe fn BotGetChatMessage(chatstate: c_int, buf: *mut c_char, size: c_int) {
     bot_get_chat_message(chatstate, buf, size, unsafe { crate::be_ai_chat::CHATAI.get() })
 }
 
@@ -2426,7 +2426,7 @@ pub(crate) unsafe fn bot_set_chat_gender(chatstate: c_int, gender: c_int, chatai
 }
 
 /// `bot_set_chat_gender` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn BotSetChatGender(chatstate: c_int, gender: c_int)  {
+pub(crate) unsafe fn BotSetChatGender(chatstate: c_int, gender: c_int) {
     bot_set_chat_gender(chatstate, gender, unsafe { crate::be_ai_chat::CHATAI.get() })
 }
 
@@ -2442,7 +2442,7 @@ pub(crate) unsafe fn bot_set_chat_name(chatstate: c_int, name: *mut c_char, clie
 }
 
 /// `bot_set_chat_name` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn BotSetChatName(chatstate: c_int, name: *mut c_char, client: c_int)  {
+pub(crate) unsafe fn BotSetChatName(chatstate: c_int, name: *mut c_char, client: c_int) {
     bot_set_chat_name(chatstate, name, client, unsafe { crate::be_ai_chat::CHATAI.get() })
 }
 
@@ -2487,7 +2487,7 @@ pub(crate) unsafe fn bot_free_chat_state(handle: c_int, chatai: &mut ChatState) 
 }
 
 /// `bot_free_chat_state` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn BotFreeChatState(handle: c_int)  {
+pub(crate) unsafe fn BotFreeChatState(handle: c_int) {
     bot_free_chat_state(handle, unsafe { crate::be_ai_chat::CHATAI.get() })
 }
 
@@ -2552,7 +2552,7 @@ pub(crate) unsafe fn bot_shutdown_chat_ai(chatai: &mut ChatState) {
 }
 
 /// `bot_shutdown_chat_ai` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn BotShutdownChatAI()  {
+pub(crate) unsafe fn BotShutdownChatAI() {
     bot_shutdown_chat_ai(unsafe { crate::be_ai_chat::CHATAI.get() })
 }
 

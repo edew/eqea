@@ -116,7 +116,7 @@ pub(crate) unsafe fn bot_free_character(handle: c_int, charai: &mut CharState) {
 }
 
 /// `bot_free_character` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn BotFreeCharacter(handle: c_int)  {
+pub(crate) unsafe fn BotFreeCharacter(handle: c_int) {
     bot_free_character(handle, unsafe { crate::be_ai_char::CHARAI.get() })
 }
 
@@ -611,7 +611,7 @@ pub(crate) unsafe fn characteristic_string(character: c_int, index: c_int, buf: 
 }
 
 /// `characteristic_string` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn Characteristic_String(character: c_int, index: c_int, buf: *mut c_char, size: c_int)  {
+pub(crate) unsafe fn Characteristic_String(character: c_int, index: c_int, buf: *mut c_char, size: c_int) {
     characteristic_string(character, index, buf, size, unsafe { crate::be_ai_char::CHARAI.get() })
 }
 
@@ -624,6 +624,6 @@ pub(crate) unsafe fn bot_shutdown_characters(charai: &mut CharState) {
 }
 
 /// `bot_shutdown_characters` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn BotShutdownCharacters()  {
+pub(crate) unsafe fn BotShutdownCharacters() {
     bot_shutdown_characters(unsafe { crate::be_ai_char::CHARAI.get() })
 }

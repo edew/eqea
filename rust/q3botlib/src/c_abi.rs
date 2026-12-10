@@ -14,7 +14,7 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
 use std::ffi::{c_char, c_int, c_long, c_ulong, c_void, CStr};
-use std::ptr::addr_of_mut;
+use q3shared::global::Global;
 
 use crate::be_interface::{botlib_exports, BotImport, BotLib, Botlib};
 use crate::types::*;
@@ -165,14 +165,15 @@ botlib_exports!(c_tables);
 /// # Safety
 /// `import` points to a complete import table.
 pub unsafe fn GetBotLibAPI(apiVersion: c_int, import: *const botlib_import_t) -> *mut botlib_export_t {
-    static mut EXPORT: botlib_export_t = unsafe { std::mem::zeroed() };
+    // its address goes to the C
+    static EXPORT: Global<botlib_export_t> = Global::new(unsafe { std::mem::zeroed() });
     // one per call: the botlib keeps it as long as it runs
     let import: &'static CImport = Box::leak(Box::new(CImport(*import)));
-    EXPORT = botlib_export_t::default();
+    *EXPORT.get() = botlib_export_t::default();
     match crate::be_interface::GetBotLibAPI(apiVersion, import) {
         Some(_) => {
-            EXPORT = export_table();
-            addr_of_mut!(EXPORT)
+            *EXPORT.get() = export_table();
+            EXPORT.as_ptr()
         }
         None => std::ptr::null_mut(),
     }

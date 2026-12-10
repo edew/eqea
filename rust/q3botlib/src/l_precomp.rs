@@ -46,10 +46,25 @@ const MAX_PATH: usize = MAX_QPATH;
 const MAX_TOKEN_U: usize = MAX_TOKEN as usize;
 const PATHSEPERATOR_CHAR: c_char = b'/' as c_char;
 
-pub(crate) static mut numtokens: c_int = 0;
+/// l_precomp.c's globals: the subsystem's state, taken from
+/// [`PRECOMP`] by its entry points and passed down as the last parameter.
+pub struct Precomp {
+    /// list with global defines added to every source loaded
+    pub globaldefines: *mut define_t,
+    pub sourceFiles: [*mut source_t; MAX_SOURCEFILES],
+}
 
-/// list with global defines added to every source loaded
-pub(crate) static mut globaldefines: *mut define_t = null_mut();
+impl Precomp {
+    pub const fn new() -> Self {
+        Precomp {
+            globaldefines: null_mut(),
+            sourceFiles: [null_mut(); MAX_SOURCEFILES],
+        }
+    }
+}
+
+pub static PRECOMP: q3shared::global::Global<Precomp> = q3shared::global::Global::new(Precomp::new());
+
 
 extern "C" {
     fn time(t: *mut c_long) -> c_long;
@@ -144,13 +159,11 @@ pub(crate) unsafe fn PC_CopyToken(token: *mut token_t) -> *mut token_t {
     }
     *t = *token;
     (*t).next = null_mut();
-    numtokens = numtokens.wrapping_add(1);
     t
 }
 
 pub(crate) unsafe fn PC_FreeToken(token: *mut token_t) {
     FreeMemory(token as _);
-    numtokens = numtokens.wrapping_sub(1);
 }
 
 pub(crate) unsafe fn PC_ReadSourceToken(source: *mut source_t, token: *mut token_t) -> c_int {
@@ -889,24 +902,34 @@ pub(crate) unsafe fn PC_DefineFromString(string: *mut c_char) -> *mut define_t {
 }
 
 /// add a globals define that will be added to all opened sources
-pub unsafe fn PC_AddGlobalDefine(string: *mut c_char) -> c_int {
+pub(crate) unsafe fn pc_add_global_define(string: *mut c_char, precomp: &mut Precomp) -> c_int {
     let define = PC_DefineFromString(string);
     if define.is_null() {
         return qfalse;
     }
-    (*define).next = globaldefines;
-    globaldefines = define;
+    (*define).next = precomp.globaldefines;
+    precomp.globaldefines = define;
     qtrue
 }
 
+/// `pc_add_global_define` with the state from the Global: an entry to the subsystem
+pub unsafe fn PC_AddGlobalDefine(string: *mut c_char) -> c_int {
+    pc_add_global_define(string, unsafe { crate::l_precomp::PRECOMP.get() })
+}
+
 /// remove all globals defines
-pub unsafe fn PC_RemoveAllGlobalDefines() {
-    let mut define = globaldefines;
+pub(crate) unsafe fn pc_remove_all_global_defines(precomp: &mut Precomp) {
+    let mut define = precomp.globaldefines;
     while !define.is_null() {
-        globaldefines = (*globaldefines).next;
+        precomp.globaldefines = (*precomp.globaldefines).next;
         PC_FreeDefine(define);
-        define = globaldefines;
+        define = precomp.globaldefines;
     }
+}
+
+/// `pc_remove_all_global_defines` with the state from the Global: an entry to the subsystem
+pub unsafe fn PC_RemoveAllGlobalDefines() {
+    pc_remove_all_global_defines(unsafe { crate::l_precomp::PRECOMP.get() })
 }
 
 pub(crate) unsafe fn PC_CopyDefine(_source: *mut source_t, define: *mut define_t) -> *mut define_t {
@@ -953,8 +976,8 @@ pub(crate) unsafe fn PC_CopyDefine(_source: *mut source_t, define: *mut define_t
     newdefine
 }
 
-pub(crate) unsafe fn PC_AddGlobalDefinesToSource(source: *mut source_t) {
-    let mut define = globaldefines;
+pub(crate) unsafe fn PC_AddGlobalDefinesToSource(source: *mut source_t, precomp: &mut Precomp) {
+    let mut define = precomp.globaldefines;
     while !define.is_null() {
         let newdefine = PC_CopyDefine(source, define);
         PC_AddDefineToHash(newdefine, (*source).definehash);
@@ -2025,7 +2048,7 @@ pub(crate) unsafe fn PC_UnreadToken(source: *mut source_t, token: *mut token_t) 
 }
 
 /// A source over script, as LoadSourceFile makes it.
-unsafe fn new_source(script: *mut script_t, name: *const c_char) -> *mut source_t {
+unsafe fn new_source(script: *mut script_t, name: *const c_char, precomp: &mut Precomp) -> *mut source_t {
     (*script).next = null_mut();
 
     let source = GetMemory(size_of::<source_t>() as c_ulong) as *mut source_t;
@@ -2038,18 +2061,23 @@ unsafe fn new_source(script: *mut script_t, name: *const c_char) -> *mut source_
     (*source).indentstack = null_mut();
     (*source).skip = 0;
     (*source).definehash = GetClearedMemory((DEFINEHASHSIZE * size_of::<*mut define_t>()) as c_ulong) as *mut *mut define_t;
-    PC_AddGlobalDefinesToSource(source);
+    PC_AddGlobalDefinesToSource(source, precomp);
     source
 }
 
-pub unsafe fn LoadSourceFile(filename: *const c_char) -> *mut source_t {
+pub(crate) unsafe fn load_source_file(filename: *const c_char, precomp: &mut Precomp) -> *mut source_t {
     PC_InitTokenHeap();
 
     let script = LoadScriptFile(filename);
     if script.is_null() {
         return null_mut();
     }
-    new_source(script, filename)
+    new_source(script, filename, precomp)
+}
+
+/// `load_source_file` with the state from the Global: an entry to the subsystem
+pub unsafe fn LoadSourceFile(filename: *const c_char) -> *mut source_t {
+    load_source_file(filename, unsafe { crate::l_precomp::PRECOMP.get() })
 }
 
 pub unsafe fn FreeSource(source: *mut source_t) {
@@ -2087,12 +2115,11 @@ pub unsafe fn FreeSource(source: *mut source_t) {
 
 const MAX_SOURCEFILES: usize = 64;
 
-pub(crate) static mut sourceFiles: [*mut source_t; MAX_SOURCEFILES] = [null_mut(); MAX_SOURCEFILES];
 
-pub unsafe fn PC_LoadSourceHandle(filename: *const c_char) -> c_int {
+pub(crate) unsafe fn pc_load_source_handle(filename: *const c_char, precomp: &mut Precomp) -> c_int {
     let mut i = 1;
     while i < MAX_SOURCEFILES {
-        if sourceFiles[i].is_null() {
+        if precomp.sourceFiles[i].is_null() {
             break;
         }
         i += 1;
@@ -2101,36 +2128,46 @@ pub unsafe fn PC_LoadSourceHandle(filename: *const c_char) -> c_int {
         return 0;
     }
     PS_SetBaseFolder(cs!(""));
-    let source = LoadSourceFile(filename);
+    let source = load_source_file(filename, precomp);
     if source.is_null() {
         return 0;
     }
-    sourceFiles[i] = source;
+    precomp.sourceFiles[i] = source;
     i as c_int
 }
 
-pub unsafe fn PC_FreeSourceHandle(handle: c_int) -> c_int {
+/// `pc_load_source_handle` with the state from the Global: an entry to the subsystem
+pub unsafe fn PC_LoadSourceHandle(filename: *const c_char) -> c_int {
+    pc_load_source_handle(filename, unsafe { crate::l_precomp::PRECOMP.get() })
+}
+
+pub(crate) unsafe fn pc_free_source_handle(handle: c_int, precomp: &mut Precomp) -> c_int {
     if handle < 1 || handle >= MAX_SOURCEFILES as c_int {
         return qfalse;
     }
-    if sourceFiles[handle as usize].is_null() {
+    if precomp.sourceFiles[handle as usize].is_null() {
         return qfalse;
     }
-    FreeSource(sourceFiles[handle as usize]);
-    sourceFiles[handle as usize] = null_mut();
+    FreeSource(precomp.sourceFiles[handle as usize]);
+    precomp.sourceFiles[handle as usize] = null_mut();
     qtrue
 }
 
-pub unsafe fn PC_ReadTokenHandle(handle: c_int, pc_token: *mut pc_token_t) -> c_int {
+/// `pc_free_source_handle` with the state from the Global: an entry to the subsystem
+pub unsafe fn PC_FreeSourceHandle(handle: c_int) -> c_int {
+    pc_free_source_handle(handle, unsafe { crate::l_precomp::PRECOMP.get() })
+}
+
+pub(crate) unsafe fn pc_read_token_handle(handle: c_int, pc_token: *mut pc_token_t, precomp: &mut Precomp) -> c_int {
     let mut token: token_t = zeroed();
 
     if handle < 1 || handle >= MAX_SOURCEFILES as c_int {
         return 0;
     }
-    if sourceFiles[handle as usize].is_null() {
+    if precomp.sourceFiles[handle as usize].is_null() {
         return 0;
     }
-    let ret = PC_ReadToken(sourceFiles[handle as usize], &mut token);
+    let ret = PC_ReadToken(precomp.sourceFiles[handle as usize], &mut token);
     strcpy((*pc_token).string.as_mut_ptr(), token.string.as_ptr());
     (*pc_token).type_ = token.type_;
     (*pc_token).subtype = token.subtype;
@@ -2142,14 +2179,19 @@ pub unsafe fn PC_ReadTokenHandle(handle: c_int, pc_token: *mut pc_token_t) -> c_
     ret
 }
 
-pub unsafe fn PC_SourceFileAndLine(handle: c_int, filename: *mut c_char, line: *mut c_int) -> c_int {
+/// `pc_read_token_handle` with the state from the Global: an entry to the subsystem
+pub unsafe fn PC_ReadTokenHandle(handle: c_int, pc_token: *mut pc_token_t) -> c_int {
+    pc_read_token_handle(handle, pc_token, unsafe { crate::l_precomp::PRECOMP.get() })
+}
+
+pub(crate) unsafe fn pc_source_file_and_line(handle: c_int, filename: *mut c_char, line: *mut c_int, precomp: &mut Precomp) -> c_int {
     if handle < 1 || handle >= MAX_SOURCEFILES as c_int {
         return qfalse;
     }
-    if sourceFiles[handle as usize].is_null() {
+    if precomp.sourceFiles[handle as usize].is_null() {
         return qfalse;
     }
-    let source = sourceFiles[handle as usize];
+    let source = precomp.sourceFiles[handle as usize];
     strcpy(filename, (*source).filename.as_ptr());
     if !(*source).scriptstack.is_null() {
         *line = (*(*source).scriptstack).line;
@@ -2159,14 +2201,24 @@ pub unsafe fn PC_SourceFileAndLine(handle: c_int, filename: *mut c_char, line: *
     qtrue
 }
 
+/// `pc_source_file_and_line` with the state from the Global: an entry to the subsystem
+pub unsafe fn PC_SourceFileAndLine(handle: c_int, filename: *mut c_char, line: *mut c_int) -> c_int {
+    pc_source_file_and_line(handle, filename, line, unsafe { crate::l_precomp::PRECOMP.get() })
+}
+
 pub unsafe fn PC_SetBaseFolder(path: *mut c_char) {
     PS_SetBaseFolder(path);
 }
 
-pub unsafe fn PC_CheckOpenSourceHandles() {
+pub(crate) unsafe fn pc_check_open_source_handles(precomp: &mut Precomp) {
     for i in 1..MAX_SOURCEFILES {
-        if !sourceFiles[i].is_null() {
-            bprint!(PRT_ERROR, "file %s still open in precompiler\n", (*(*sourceFiles[i]).scriptstack).filename.as_ptr());
+        if !precomp.sourceFiles[i].is_null() {
+            bprint!(PRT_ERROR, "file %s still open in precompiler\n", (*(*precomp.sourceFiles[i]).scriptstack).filename.as_ptr());
         }
     }
+}
+
+/// `pc_check_open_source_handles` with the state from the Global: an entry to the subsystem
+pub unsafe fn PC_CheckOpenSourceHandles() {
+    pc_check_open_source_handles(unsafe { crate::l_precomp::PRECOMP.get() })
 }

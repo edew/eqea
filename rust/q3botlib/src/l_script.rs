@@ -48,8 +48,18 @@ macro_rules! punc {
     };
 }
 
-/// longer punctuations first
-pub(crate) static mut default_punctuations: [punctuation_t; 53] = punc![
+/// l_script.c's globals: the subsystem's state, taken from
+/// [`SCRIPTS`] by its entry points and passed down as the last parameter.
+pub struct ScriptState {
+    /// longer punctuations first
+    pub default_punctuations: [punctuation_t; 53],
+    pub basefolder: [c_char; MAX_QPATH],
+}
+
+impl ScriptState {
+    pub const fn new() -> Self {
+        ScriptState {
+            default_punctuations: punc![
     //binary operators
     ">>=" => P_RSHIFT_ASSIGN, "<<=" => P_LSHIFT_ASSIGN,
     "..." => P_PARMS,
@@ -90,9 +100,15 @@ pub(crate) static mut default_punctuations: [punctuation_t; 53] = punc![
     //precompiler operator
     "#" => P_PRECOMP,
     "$" => P_DOLLAR,
-];
+],
+            basefolder: [0; MAX_QPATH],
+        }
+    }
+}
 
-pub(crate) static mut basefolder: [c_char; MAX_QPATH] = [0; MAX_QPATH];
+pub static SCRIPTS: q3shared::global::Global<ScriptState> = q3shared::global::Global::new(ScriptState::new());
+
+
 
 const MAX_TOKEN_U: usize = MAX_TOKEN as usize;
 
@@ -168,16 +184,16 @@ pub(crate) unsafe fn script_warning(script: *mut script_t, text: *const c_char) 
     bprint!(PRT_WARNING, "file %s, line %d: %s\n", (*script).filename.as_ptr(), (*script).line, text);
 }
 
-pub(crate) unsafe fn SetScriptPunctuations(script: *mut script_t, p: *mut punctuation_t) {
+pub(crate) unsafe fn SetScriptPunctuations(script: *mut script_t, p: *mut punctuation_t, scripts: &mut ScriptState) {
     if !p.is_null() {
         PS_CreatePunctuationTable(script, p);
     } else {
-        PS_CreatePunctuationTable(script, addr_of_mut!(default_punctuations) as *mut punctuation_t);
+        PS_CreatePunctuationTable(script, addr_of_mut!(scripts.default_punctuations) as *mut punctuation_t);
     }
     if !p.is_null() {
         (*script).punctuations = p;
     } else {
-        (*script).punctuations = addr_of_mut!(default_punctuations) as *mut punctuation_t;
+        (*script).punctuations = addr_of_mut!(scripts.default_punctuations) as *mut punctuation_t;
     }
 }
 
@@ -817,7 +833,7 @@ pub unsafe fn EndOfScript(script: *mut script_t) -> c_int {
 }
 
 /// A new script_t with its text after it in one cleared block.
-unsafe fn new_script(name: *const c_char, length: c_int) -> *mut script_t {
+unsafe fn new_script(name: *const c_char, length: c_int, scripts: &mut ScriptState) -> *mut script_t {
     let buffer = GetClearedMemory((size_of::<script_t>() as c_long + length as c_long + 1) as c_ulong);
     let script = buffer as *mut script_t;
     memzero(script);
@@ -835,16 +851,16 @@ unsafe fn new_script(name: *const c_char, length: c_int) -> *mut script_t {
     (*script).tokenavailable = 0;
     (*script).line = 1;
     (*script).lastline = 1;
-    SetScriptPunctuations(script, null_mut());
+    SetScriptPunctuations(script, null_mut(), scripts);
     script
 }
 
-pub unsafe fn LoadScriptFile(filename: *const c_char) -> *mut script_t {
+pub(crate) unsafe fn load_script_file(filename: *const c_char, scripts: &mut ScriptState) -> *mut script_t {
     let mut fp: fileHandle_t = 0;
     let mut pathname = [0 as c_char; MAX_QPATH];
 
-    if strlen(basefolder.as_ptr()) != 0 {
-        com_sprintf!(pathname.as_mut_ptr(), MAX_QPATH as c_int, c"%s/%s".as_ptr(), basefolder.as_ptr(), filename);
+    if strlen(scripts.basefolder.as_ptr()) != 0 {
+        com_sprintf!(pathname.as_mut_ptr(), MAX_QPATH as c_int, c"%s/%s".as_ptr(), scripts.basefolder.as_ptr(), filename);
     } else {
         com_sprintf!(pathname.as_mut_ptr(), MAX_QPATH as c_int, c"%s".as_ptr(), filename);
     }
@@ -853,17 +869,27 @@ pub unsafe fn LoadScriptFile(filename: *const c_char) -> *mut script_t {
         return null_mut();
     }
 
-    let script = new_script(filename, length);
+    let script = new_script(filename, length, scripts);
     botimport().FS_Read((*script).buffer as _, length, fp);
     botimport().FS_FCloseFile(fp);
     (*script).length = COM_Compress((*script).buffer);
     script
 }
 
-pub unsafe fn LoadScriptMemory(ptr: *mut c_char, length: c_int, name: *mut c_char) -> *mut script_t {
-    let script = new_script(name, length);
+/// `load_script_file` with the state from the Global: an entry to the subsystem
+pub unsafe fn LoadScriptFile(filename: *const c_char) -> *mut script_t {
+    load_script_file(filename, unsafe { crate::l_script::SCRIPTS.get() })
+}
+
+pub(crate) unsafe fn load_script_memory(ptr: *mut c_char, length: c_int, name: *mut c_char, scripts: &mut ScriptState) -> *mut script_t {
+    let script = new_script(name, length, scripts);
     std::ptr::copy_nonoverlapping(ptr, (*script).buffer, length as usize);
     script
+}
+
+/// `load_script_memory` with the state from the Global: an entry to the subsystem
+pub unsafe fn LoadScriptMemory(ptr: *mut c_char, length: c_int, name: *mut c_char) -> *mut script_t {
+    load_script_memory(ptr, length, name, unsafe { crate::l_script::SCRIPTS.get() })
 }
 
 pub unsafe fn FreeScript(script: *mut script_t) {
@@ -873,6 +899,11 @@ pub unsafe fn FreeScript(script: *mut script_t) {
     FreeMemory(script as _);
 }
 
+pub(crate) unsafe fn ps_set_base_folder(path: *mut c_char, scripts: &mut ScriptState) {
+    com_sprintf!(scripts.basefolder.as_mut_ptr(), MAX_QPATH as c_int, c"%s".as_ptr(), path);
+}
+
+/// `ps_set_base_folder` with the state from the Global: an entry to the subsystem
 pub unsafe fn PS_SetBaseFolder(path: *mut c_char) {
-    com_sprintf!(basefolder.as_mut_ptr(), MAX_QPATH as c_int, c"%s".as_ptr(), path);
+    ps_set_base_folder(path, unsafe { crate::l_script::SCRIPTS.get() })
 }

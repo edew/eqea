@@ -402,7 +402,7 @@ pub(crate) unsafe fn aas_start_frame(time: f32, aasworld: &mut AasWorld) -> c_in
     //
     aasworld.frameroutingupdates = 0;
     //
-    if bot_developer != 0 {
+    if bot_developer() != 0 {
         if LibVarGetValue(cs!("showcacheupdates")) != 0.0 {
             AAS_RoutingInfo(aasworld);
             LibVarSet(cs!("showcacheupdates"), cs!("0"));
@@ -554,6 +554,6 @@ pub(crate) unsafe fn aas_shutdown(aasworld: &mut AasWorld) {
 }
 
 /// `aas_shutdown` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn AAS_Shutdown()  {
+pub(crate) unsafe fn AAS_Shutdown() {
     aas_shutdown(unsafe { crate::be_aas_main::AASWORLD.get() })
 }

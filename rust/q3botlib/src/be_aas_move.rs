@@ -246,7 +246,7 @@ pub(crate) unsafe fn aas_jump_reach_run_start(reach: *mut aas_reachability_t, ru
 }
 
 /// `aas_jump_reach_run_start` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn AAS_JumpReachRunStart(reach: *mut aas_reachability_t, runstart: *mut f32)  {
+pub(crate) unsafe fn AAS_JumpReachRunStart(reach: *mut aas_reachability_t, runstart: *mut f32) {
     aas_jump_reach_run_start(reach, runstart, unsafe { crate::be_aas_main::AASWORLD.get() })
 }
 

@@ -11,6 +11,9 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
 use std::ffi::{c_char, c_int, c_long, c_ulong, c_void, CStr};
+use std::sync::atomic::{AtomicI32, Ordering::Relaxed};
+
+use q3shared::global::Global;
 
 use crate::be_aas_bspq3::*;
 use crate::be_aas_entity::*;
@@ -33,12 +36,33 @@ use crate::l_log::*;
 use crate::l_precomp::*;
 use crate::shared::*;
 
-/// library globals in a structure
-pub(crate) static mut botlibglobals: botlib_globals_t = unsafe { std::mem::zeroed() };
+/// be_interface.c's library globals (`botlibglobals`, a botlib_globals_t
+/// whose `time` nothing uses): set by BotLibSetup and BotLibShutdown and
+/// read from everywhere below them, so atomics rather than a state passed
+/// down. (The C's separate `botlibsetup` is only ever written: gone.)
+pub(crate) struct BotLibGlobals {
+    /// qtrue if the library is setup
+    pub botlibsetup: AtomicI32,
+    pub maxentities: AtomicI32,
+    pub maxclients: AtomicI32,
+}
 
-pub(crate) static mut bot_developer: c_int = 0;
-/// qtrue if the library is setup
-pub(crate) static mut botlibsetup: c_int = 0;
+impl BotLibGlobals {
+    pub(crate) fn maxclients(&self) -> c_int {
+        self.maxclients.load(Relaxed)
+    }
+}
+
+pub(crate) static botlibglobals: BotLibGlobals =
+    BotLibGlobals { botlibsetup: AtomicI32::new(0), maxentities: AtomicI32::new(0), maxclients: AtomicI32::new(0) };
+
+static BOT_DEVELOPER: AtomicI32 = AtomicI32::new(0);
+
+/// be_interface.c's `bot_developer`
+#[inline]
+pub(crate) fn bot_developer() -> c_int {
+    BOT_DEVELOPER.load(Relaxed)
+}
 
 extern "C" {
     fn clock() -> c_long;
@@ -50,15 +74,16 @@ pub(crate) unsafe fn Sys_MilliSeconds() -> c_int {
 }
 
 pub(crate) unsafe fn ValidEntityNumber(num: c_int, str_: *mut c_char) -> qboolean {
-    if num < 0 || num > botlibglobals.maxentities {
-        bprint!(PRT_ERROR, "%s: invalid entity number %d, [0, %d]\n", str_, num, botlibglobals.maxentities);
+    let maxentities = botlibglobals.maxentities.load(Relaxed);
+    if num < 0 || num > maxentities {
+        bprint!(PRT_ERROR, "%s: invalid entity number %d, [0, %d]\n", str_, num, maxentities);
         return 0;
     }
     1
 }
 
 pub(crate) unsafe fn BotLibSetup(str_: *mut c_char) -> qboolean {
-    if botlibglobals.botlibsetup == 0 {
+    if botlibglobals.botlibsetup.load(Relaxed) == 0 {
         bprint!(PRT_ERROR, "%s: bot library used before being setup\n", str_);
         return 0;
     }
@@ -66,12 +91,12 @@ pub(crate) unsafe fn BotLibSetup(str_: *mut c_char) -> qboolean {
 }
 
 pub(crate) unsafe fn Export_BotLibSetup() -> c_int {
-    bot_developer = LibVarGetValue(cs!("bot_developer")) as c_int;
-    std::ptr::write_bytes(std::ptr::addr_of_mut!(botlibglobals), 0, 1);
+    BOT_DEVELOPER.store(LibVarGetValue(cs!("bot_developer")) as c_int, Relaxed);
+    botlibglobals.botlibsetup.store(0, Relaxed);
     Log_Open(cs!("botlib.log"));
     bprint!(PRT_MESSAGE, "------- BotLib Initialization -------\n");
-    botlibglobals.maxclients = q3shared::c_ftoi(LibVarValue(cs!("maxclients"), cs!("128")));
-    botlibglobals.maxentities = q3shared::c_ftoi(LibVarValue(cs!("maxentities"), cs!("1024")));
+    botlibglobals.maxclients.store(q3shared::c_ftoi(LibVarValue(cs!("maxclients"), cs!("128"))), Relaxed);
+    botlibglobals.maxentities.store(q3shared::c_ftoi(LibVarValue(cs!("maxentities"), cs!("1024"))), Relaxed);
 
     let mut errnum = AAS_Setup(); //be_aas_main.c
     if errnum != BLERR_NOERROR {
@@ -97,8 +122,7 @@ pub(crate) unsafe fn Export_BotLibSetup() -> c_int {
     if errnum != BLERR_NOERROR {
         return errnum;
     }
-    botlibsetup = 1;
-    botlibglobals.botlibsetup = 1;
+    botlibglobals.botlibsetup.store(1, Relaxed);
     BLERR_NOERROR
 }
 
@@ -122,8 +146,7 @@ pub(crate) unsafe fn Export_BotLibShutdown() -> c_int {
     PC_RemoveAllGlobalDefines();
     //shut down library log file
     Log_Shutdown();
-    botlibsetup = 0;
-    botlibglobals.botlibsetup = 0;
+    botlibglobals.botlibsetup.store(0, Relaxed);
     // print any files still open
     PC_CheckOpenSourceHandles();
     BLERR_NOERROR
@@ -246,13 +269,14 @@ pub trait BotImport: Sync {
     unsafe fn DebugPolygonDelete(&self, id: c_int);
 }
 
-/// The engine's imports, from GetBotLibAPI on.
-static mut IMPORT: Option<&'static dyn BotImport> = None;
+/// The engine's imports, from GetBotLibAPI on (which alone writes it).
+static IMPORT: Global<Option<&'static dyn BotImport>> = Global::new(None);
 
 /// The engine's imports (the C's `botimport`).
 #[inline]
 pub(crate) fn botimport() -> &'static dyn BotImport {
-    match unsafe { IMPORT } {
+    // SAFETY: a copy of the reference; only GetBotLibAPI writes IMPORT
+    match unsafe { *IMPORT.as_ptr() } {
         Some(i) => i,
         None => panic!("the botlib used before GetBotLibAPI"),
     }
@@ -481,7 +505,7 @@ botlib_exports!(botlib_trait);
 /// The engine's entry point: the engine's imports in, the botlib out (None
 /// for another API version).
 pub unsafe fn GetBotLibAPI(apiVersion: c_int, import: &'static dyn BotImport) -> Option<&'static dyn BotLib> {
-    IMPORT = Some(import);
+    *IMPORT.get() = Some(import);
     if apiVersion != BOTLIB_API_VERSION {
         bprint!(PRT_ERROR, "Mismatched BOTLIB_API_VERSION: expected %i, got %i\n", BOTLIB_API_VERSION, apiVersion);
         return None;

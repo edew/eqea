@@ -96,7 +96,7 @@ pub(crate) unsafe fn AAS_FreeAASLinkHeap(aasworld: &mut AasWorld) {
 pub(crate) unsafe fn AAS_AllocAASLink(aasworld: &mut AasWorld) -> *mut aas_link_t {
     let link = aasworld.freelinks;
     if link.is_null() {
-        if bot_developer != 0 {
+        if bot_developer() != 0 {
             bprint!(PRT_FATAL, "empty aas link heap\n");
         }
         return null_mut();

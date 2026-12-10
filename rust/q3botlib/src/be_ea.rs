@@ -50,7 +50,7 @@ pub(crate) unsafe fn ea_gesture(client: c_int, eastate: &mut EaState) {
 }
 
 /// `ea_gesture` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn EA_Gesture(client: c_int)  {
+pub(crate) unsafe fn EA_Gesture(client: c_int) {
     ea_gesture(client, unsafe { crate::be_ea::EASTATE.get() })
 }
 
@@ -63,7 +63,7 @@ pub(crate) unsafe fn ea_select_weapon(client: c_int, weapon: c_int, eastate: &mu
 }
 
 /// `ea_select_weapon` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn EA_SelectWeapon(client: c_int, weapon: c_int)  {
+pub(crate) unsafe fn EA_SelectWeapon(client: c_int, weapon: c_int) {
     ea_select_weapon(client, weapon, unsafe { crate::be_ea::EASTATE.get() })
 }
 
@@ -72,7 +72,7 @@ pub(crate) unsafe fn ea_attack(client: c_int, eastate: &mut EaState) {
 }
 
 /// `ea_attack` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn EA_Attack(client: c_int)  {
+pub(crate) unsafe fn EA_Attack(client: c_int) {
     ea_attack(client, unsafe { crate::be_ea::EASTATE.get() })
 }
 
@@ -81,7 +81,7 @@ pub(crate) unsafe fn ea_talk(client: c_int, eastate: &mut EaState) {
 }
 
 /// `ea_talk` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn EA_Talk(client: c_int)  {
+pub(crate) unsafe fn EA_Talk(client: c_int) {
     ea_talk(client, unsafe { crate::be_ea::EASTATE.get() })
 }
 
@@ -90,7 +90,7 @@ pub(crate) unsafe fn ea_use(client: c_int, eastate: &mut EaState) {
 }
 
 /// `ea_use` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn EA_Use(client: c_int)  {
+pub(crate) unsafe fn EA_Use(client: c_int) {
     ea_use(client, unsafe { crate::be_ea::EASTATE.get() })
 }
 
@@ -99,7 +99,7 @@ pub(crate) unsafe fn ea_respawn(client: c_int, eastate: &mut EaState) {
 }
 
 /// `ea_respawn` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn EA_Respawn(client: c_int)  {
+pub(crate) unsafe fn EA_Respawn(client: c_int) {
     ea_respawn(client, unsafe { crate::be_ea::EASTATE.get() })
 }
 
@@ -113,7 +113,7 @@ pub(crate) unsafe fn ea_jump(client: c_int, eastate: &mut EaState) {
 }
 
 /// `ea_jump` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn EA_Jump(client: c_int)  {
+pub(crate) unsafe fn EA_Jump(client: c_int) {
     ea_jump(client, unsafe { crate::be_ea::EASTATE.get() })
 }
 
@@ -127,7 +127,7 @@ pub(crate) unsafe fn ea_delayed_jump(client: c_int, eastate: &mut EaState) {
 }
 
 /// `ea_delayed_jump` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn EA_DelayedJump(client: c_int)  {
+pub(crate) unsafe fn EA_DelayedJump(client: c_int) {
     ea_delayed_jump(client, unsafe { crate::be_ea::EASTATE.get() })
 }
 
@@ -136,7 +136,7 @@ pub(crate) unsafe fn ea_crouch(client: c_int, eastate: &mut EaState) {
 }
 
 /// `ea_crouch` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn EA_Crouch(client: c_int)  {
+pub(crate) unsafe fn EA_Crouch(client: c_int) {
     ea_crouch(client, unsafe { crate::be_ea::EASTATE.get() })
 }
 
@@ -145,7 +145,7 @@ pub(crate) unsafe fn ea_walk(client: c_int, eastate: &mut EaState) {
 }
 
 /// `ea_walk` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn EA_Walk(client: c_int)  {
+pub(crate) unsafe fn EA_Walk(client: c_int) {
     ea_walk(client, unsafe { crate::be_ea::EASTATE.get() })
 }
 
@@ -154,7 +154,7 @@ pub(crate) unsafe fn ea_action(client: c_int, action: c_int, eastate: &mut EaSta
 }
 
 /// `ea_action` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn EA_Action(client: c_int, action: c_int)  {
+pub(crate) unsafe fn EA_Action(client: c_int, action: c_int) {
     ea_action(client, action, unsafe { crate::be_ea::EASTATE.get() })
 }
 
@@ -163,7 +163,7 @@ pub(crate) unsafe fn ea_move_up(client: c_int, eastate: &mut EaState) {
 }
 
 /// `ea_move_up` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn EA_MoveUp(client: c_int)  {
+pub(crate) unsafe fn EA_MoveUp(client: c_int) {
     ea_move_up(client, unsafe { crate::be_ea::EASTATE.get() })
 }
 
@@ -172,7 +172,7 @@ pub(crate) unsafe fn ea_move_down(client: c_int, eastate: &mut EaState) {
 }
 
 /// `ea_move_down` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn EA_MoveDown(client: c_int)  {
+pub(crate) unsafe fn EA_MoveDown(client: c_int) {
     ea_move_down(client, unsafe { crate::be_ea::EASTATE.get() })
 }
 
@@ -181,7 +181,7 @@ pub(crate) unsafe fn ea_move_forward(client: c_int, eastate: &mut EaState) {
 }
 
 /// `ea_move_forward` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn EA_MoveForward(client: c_int)  {
+pub(crate) unsafe fn EA_MoveForward(client: c_int) {
     ea_move_forward(client, unsafe { crate::be_ea::EASTATE.get() })
 }
 
@@ -190,7 +190,7 @@ pub(crate) unsafe fn ea_move_back(client: c_int, eastate: &mut EaState) {
 }
 
 /// `ea_move_back` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn EA_MoveBack(client: c_int)  {
+pub(crate) unsafe fn EA_MoveBack(client: c_int) {
     ea_move_back(client, unsafe { crate::be_ea::EASTATE.get() })
 }
 
@@ -199,7 +199,7 @@ pub(crate) unsafe fn ea_move_left(client: c_int, eastate: &mut EaState) {
 }
 
 /// `ea_move_left` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn EA_MoveLeft(client: c_int)  {
+pub(crate) unsafe fn EA_MoveLeft(client: c_int) {
     ea_move_left(client, unsafe { crate::be_ea::EASTATE.get() })
 }
 
@@ -208,7 +208,7 @@ pub(crate) unsafe fn ea_move_right(client: c_int, eastate: &mut EaState) {
 }
 
 /// `ea_move_right` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn EA_MoveRight(client: c_int)  {
+pub(crate) unsafe fn EA_MoveRight(client: c_int) {
     ea_move_right(client, unsafe { crate::be_ea::EASTATE.get() })
 }
 
@@ -225,7 +225,7 @@ pub(crate) unsafe fn ea_move(client: c_int, dir: *mut f32, mut speed: f32, easta
 }
 
 /// `ea_move` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn EA_Move(client: c_int, dir: *mut f32, speed: f32)  {
+pub(crate) unsafe fn EA_Move(client: c_int, dir: *mut f32, speed: f32) {
     ea_move(client, dir, speed, unsafe { crate::be_ea::EASTATE.get() })
 }
 
@@ -234,7 +234,7 @@ pub(crate) unsafe fn ea_view(client: c_int, viewangles: *mut f32, eastate: &mut 
 }
 
 /// `ea_view` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn EA_View(client: c_int, viewangles: *mut f32)  {
+pub(crate) unsafe fn EA_View(client: c_int, viewangles: *mut f32) {
     ea_view(client, viewangles, unsafe { crate::be_ea::EASTATE.get() })
 }
 
@@ -247,7 +247,7 @@ pub(crate) unsafe fn ea_get_input(client: c_int, thinktime: f32, input: *mut bot
 }
 
 /// `ea_get_input` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn EA_GetInput(client: c_int, thinktime: f32, input: *mut bot_input_t)  {
+pub(crate) unsafe fn EA_GetInput(client: c_int, thinktime: f32, input: *mut bot_input_t) {
     ea_get_input(client, thinktime, input, unsafe { crate::be_ea::EASTATE.get() })
 }
 
@@ -266,14 +266,14 @@ pub(crate) unsafe fn ea_reset_input(client: c_int, eastate: &mut EaState) {
 }
 
 /// `ea_reset_input` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn EA_ResetInput(client: c_int)  {
+pub(crate) unsafe fn EA_ResetInput(client: c_int) {
     ea_reset_input(client, unsafe { crate::be_ea::EASTATE.get() })
 }
 
 pub(crate) unsafe fn ea_setup(eastate: &mut EaState) -> c_int {
     //initialize the bot inputs
     eastate.botinputs = GetClearedHunkMemory(
-        (botlibglobals.maxclients as usize).wrapping_mul(std::mem::size_of::<bot_input_t>()) as _,
+        (botlibglobals.maxclients() as usize).wrapping_mul(std::mem::size_of::<bot_input_t>()) as _,
     ) as *mut bot_input_t;
     BLERR_NOERROR
 }
@@ -289,6 +289,6 @@ pub(crate) unsafe fn ea_shutdown(eastate: &mut EaState) {
 }
 
 /// `ea_shutdown` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn EA_Shutdown()  {
+pub(crate) unsafe fn EA_Shutdown() {
     ea_shutdown(unsafe { crate::be_ea::EASTATE.get() })
 }

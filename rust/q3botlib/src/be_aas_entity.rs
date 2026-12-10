@@ -145,7 +145,7 @@ pub(crate) unsafe fn aas_entity_info(entnum: c_int, info: *mut aas_entityinfo_t,
 }
 
 /// `aas_entity_info` with the state from the Global: an entry to the subsystem
-pub(crate) unsafe fn AAS_EntityInfo(entnum: c_int, info: *mut aas_entityinfo_t)  {
+pub(crate) unsafe fn AAS_EntityInfo(entnum: c_int, info: *mut aas_entityinfo_t) {
     aas_entity_info(entnum, info, unsafe { crate::be_aas_main::AASWORLD.get() })
 }
 
