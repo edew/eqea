@@ -127,7 +127,6 @@ pub static r_ext_compiled_vertex_array: CvarCell = CvarCell::new();
 pub static r_ext_texture_env_add: CvarCell = CvarCell::new();
 pub(crate) static r_ignoreGLErrors: CvarCell = CvarCell::new();
 #[no_mangle]
-pub static r_logFile: CvarCell = CvarCell::new();
 pub(crate) static r_stencilbits: CvarCell = CvarCell::new();
 pub(crate) static r_depthbits: CvarCell = CvarCell::new();
 pub(crate) static r_colorbits: CvarCell = CvarCell::new();
@@ -1045,7 +1044,6 @@ pub(crate) unsafe fn R_Register() {
     r_showcluster.set(cvar_get(cs!("r_showcluster"), cs!("0"), CVAR_CHEAT));
     r_speeds.set(cvar_get(cs!("r_speeds"), cs!("0"), CVAR_CHEAT));
     r_verbose.set(cvar_get(cs!("r_verbose"), cs!("0"), CVAR_CHEAT));
-    r_logFile.set(cvar_get(cs!("r_logFile"), cs!("0"), CVAR_CHEAT));
     r_debugSurface.set(cvar_get(cs!("r_debugSurface"), cs!("0"), CVAR_CHEAT));
     r_nobind.set(cvar_get(cs!("r_nobind"), cs!("0"), CVAR_CHEAT));
     r_showtris.set(cvar_get(cs!("r_showtris"), cs!("0"), CVAR_CHEAT));

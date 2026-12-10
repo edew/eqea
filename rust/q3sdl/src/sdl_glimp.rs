@@ -20,7 +20,7 @@ use std::ptr::{addr_of, addr_of_mut, null, null_mut};
 use sdl3_sys::everything::*;
 
 use crate::engine::*;
-use crate::linux_qgl::{QGL_EnableLogging, QGL_Init, QGL_Shutdown};
+use crate::linux_qgl::{QGL_Init, QGL_Shutdown};
 use q3vk::Gl;
 use crate::sdl_input::IN_Shutdown;
 
@@ -47,24 +47,20 @@ use rserr_t::*;
 #[repr(C)]
 pub struct glwstate_t {
     pub OpenGLLib: *mut c_void, // instance of OpenGL library
-    pub log_fp: *mut libc::FILE,
 }
 
 /// The platform's window and GL-layer state: unix_glw.h's glw_state, the
-/// SDL window, whether q3vk is up, and linux_qgl.c's logging flag
+/// SDL window and whether q3vk is up
 pub struct Window {
     pub glw_state: glwstate_t,
     pub sdl_window: *mut SDL_Window,
     pub vk_up: c_int,
-    /// QGL_EnableLogging's isEnabled
-    pub logEnabled: c_int,
 }
 
 pub static WINDOW: Global<Window> = Global::new(Window {
-    glw_state: glwstate_t { OpenGLLib: null_mut(), log_fp: null_mut() },
+    glw_state: glwstate_t { OpenGLLib: null_mut() },
     sdl_window: null_mut(),
     vk_up: 0,
-    logEnabled: 0,
 });
 
 /// WINDOW as a place: the GL layer is reached from the renderer, q3vk's
@@ -402,20 +398,10 @@ pub unsafe extern "C" fn GLimp_EndFrame() {
             r_swapInterval.get().set_modified(false);
         }
     }
-
-    // check logging
-    QGL_EnableLogging(r_logFile.get().integer());
 }
 
 /// GLimp_SetGamma: q3vk applies the ramps from the next frame shown on.
 #[no_mangle]
 pub unsafe extern "C" fn GLimp_SetGamma(red: *mut u8, green: *mut u8, blue: *mut u8) {
     q3vk::qvk_set_gamma(red, green, blue);
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn GLimp_LogComment(comment: *mut c_char) {
-    if !win!().glw_state.log_fp.is_null() {
-        libc::fprintf(win!().glw_state.log_fp, c"%s".as_ptr(), comment);
-    }
 }

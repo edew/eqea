@@ -234,7 +234,6 @@ pub(crate) unsafe fn RE_RenderScene(r: &mut Renderer, fd: *const refdef_t) {
     if r.tr.registered == 0 {
         return;
     }
-    GLimp_LogComment(cs!("====== RE_RenderScene =====\n") as *mut c_char);
 
     if r_norefresh.get().integer() != 0 {
         return;

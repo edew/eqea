@@ -9,9 +9,8 @@
 //!   Sys_SendKeyEvents)
 //! - [`sdl_snd`]: sdl_snd.c (the sound ring through an SDL audio stream;
 //!   SNDDMA_*)
-//! - [`linux_qgl`]: code/unix/linux_qgl.c's role: QGL_Init picks q3vk's
-//!   [`q3vk::Gl`], which the renderer calls directly, and the r_logFile
-//!   call log (a logging `Gl`)
+//! - [`linux_qgl`]: code/unix/linux_qgl.c's role: QGL_Init accepts only
+//!   q3vk's [`q3vk::Gl`], which the renderer calls directly
 //!
 //! SDL is called through sdl3-sys (the raw bindings), linked against the
 //! system SDL3: each SDL call the C makes, in the same order. The safe sdl3

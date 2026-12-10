@@ -74,14 +74,10 @@ pub(crate) unsafe fn GL_SelectTexture(unit: c_int) {
 
     if unit == 0 {
         qgl().ActiveTextureARB(GL_TEXTURE0_ARB);
-        GLimp_LogComment(cs!("glActiveTextureARB( GL_TEXTURE0_ARB )\n") as *mut c_char);
         qgl().ClientActiveTextureARB(GL_TEXTURE0_ARB);
-        GLimp_LogComment(cs!("glClientActiveTextureARB( GL_TEXTURE0_ARB )\n") as *mut c_char);
     } else if unit == 1 {
         qgl().ActiveTextureARB(GL_TEXTURE1_ARB);
-        GLimp_LogComment(cs!("glActiveTextureARB( GL_TEXTURE1_ARB )\n") as *mut c_char);
         qgl().ClientActiveTextureARB(GL_TEXTURE1_ARB);
-        GLimp_LogComment(cs!("glClientActiveTextureARB( GL_TEXTURE1_ARB )\n") as *mut c_char);
     } else {
         ri_error!(ERR_DROP, "GL_SelectTexture: unit = %i", unit);
     }
@@ -943,7 +939,6 @@ pub(crate) unsafe fn RB_SwapBuffers(r: &mut Renderer, data: *const c_void) -> *c
         qgl().Finish();
     }
 
-    GLimp_LogComment(cs!("***************** RB_SwapBuffers *****************\n\n\n") as *mut c_char);
 
     GLimp_EndFrame();
 

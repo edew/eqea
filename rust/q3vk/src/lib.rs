@@ -2,12 +2,11 @@
 //!
 //! The renderer is written against OpenGL 1.x. This library provides the
 //! subset of GL it calls, the [`Gl`] trait, implemented on Vulkan with ash
-//! ([`Vulkan`]). The renderer calls whatever [`gl`] returns: [`VULKAN`], or
-//! what [`set_gl`] put there (the platform layer's r_logFile logger, the
-//! tests' recorder). The platform layer (rust/q3sdl) calls [`qvk_init`]
-//! once it has a window, says which extensions the renderer may use with
-//! [`set_extensions`], sets the gamma ramp with [`qvk_set_gamma`], and
-//! calls [`qvk_swap_buffers`] at the end of each frame.
+//! ([`Vulkan`]), which [`gl`] returns. The platform layer (rust/q3sdl)
+//! calls [`qvk_init`] once it has a window, says which extensions the
+//! renderer may use with [`set_extensions`], sets the gamma ramp with
+//! [`qvk_set_gamma`], and calls [`qvk_swap_buffers`] at the end of each
+//! frame.
 //!
 //! Part of the GPL Quake III Arena source port.
 //! Licensed under the GNU General Public License, version 2 or later.
@@ -15,7 +14,6 @@
 // GL entry points have the arity GL gives them
 #![allow(clippy::too_many_arguments)]
 
-use std::cell::UnsafeCell;
 use std::ffi::{c_char, c_int, c_void, CString};
 use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU32, Ordering};
 
@@ -216,20 +214,10 @@ pub fn set_extensions(multitexture: bool, compiled_vertex_arrays: bool) {
     COMPILED_VERTEX_ARRAYS.store(compiled_vertex_arrays, Ordering::Relaxed);
 }
 
-struct Current(UnsafeCell<&'static dyn Gl>);
-// SAFETY: only the renderer's thread draws and switches the GL.
-unsafe impl Sync for Current {}
-static CURRENT: Current = Current(UnsafeCell::new(&VULKAN));
-
 /// The GL the renderer calls
 #[inline]
-pub fn gl() -> &'static dyn Gl {
-    unsafe { *CURRENT.0.get() }
-}
-
-/// Makes `g` the GL the renderer calls (from the renderer's thread)
-pub fn set_gl(g: &'static dyn Gl) {
-    unsafe { *CURRENT.0.get() = g }
+pub fn gl() -> &'static Vulkan {
+    &VULKAN
 }
 
 pub use gl::get_string;

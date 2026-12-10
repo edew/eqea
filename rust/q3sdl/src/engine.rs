@@ -40,7 +40,6 @@ unsafe extern "C" {
     pub safe static r_ext_texture_env_add: CvarCell;
     pub safe static r_glDriver: CvarCell;
     pub safe static r_swapInterval: CvarCell;
-    pub safe static r_logFile: CvarCell;
 }
 
 // What the SDL layer calls in crates that depend on it or are linked

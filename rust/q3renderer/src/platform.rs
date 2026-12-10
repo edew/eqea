@@ -9,10 +9,9 @@
 #![allow(non_snake_case, non_upper_case_globals, clippy::all)]
 
 use crate::types::*;
-use std::ffi::{c_char, c_int, c_uchar};
+use std::ffi::{c_int, c_uchar};
 
-/// The GL the renderer draws with (rust/q3vk's, or what was put in its
-/// place with [`q3vk::set_gl`]: r_logFile's logger, the tests' recorder)
+/// The GL the renderer draws with: rust/q3vk's
 pub use q3vk::{gl as qgl, Gl};
 
 extern "C" {
@@ -21,7 +20,6 @@ extern "C" {
     pub fn GLimp_Init();
     pub fn GLimp_Shutdown();
     pub fn GLimp_EndFrame();
-    pub fn GLimp_LogComment(comment: *mut c_char);
     pub fn GLimp_SetGamma(
         red: *mut c_uchar,
         green: *mut c_uchar,

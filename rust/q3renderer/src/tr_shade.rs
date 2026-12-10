@@ -12,7 +12,7 @@ use crate::shared::*;
 use crate::tr_main::Renderer;
 use crate::tr_backend::{GL_Bind, GL_Cull, GL_SelectTexture, GL_State, GL_TexEnv};
 use crate::tr_init::{
-    glState, r_debugSort, r_lightmap, r_logFile, r_offsetFactor, r_offsetUnits, r_primitives,
+    glState, r_debugSort, r_lightmap, r_offsetFactor, r_offsetUnits, r_primitives,
     r_shownormals, r_showtris, r_uiFullScreen, r_vertexLight,
 };
 
@@ -278,14 +278,12 @@ unsafe fn DrawTris(r: &mut Renderer, input: *mut shaderCommands_t) {
 
     if qgl().compiled_vertex_arrays() {
         qgl().LockArraysEXT(0, (*input).numVertexes);
-        GLimp_LogComment(cs!("glLockArraysEXT\n") as *mut c_char);
     }
 
     R_DrawElements(r, (*input).numIndexes, (*input).indexes.as_ptr());
 
     if qgl().compiled_vertex_arrays() {
         qgl().UnlockArraysEXT();
-        GLimp_LogComment(cs!("glUnlockArraysEXT\n") as *mut c_char);
     }
     qgl().DepthRange(0.0, 1.0);
 }
@@ -895,18 +893,6 @@ pub unsafe fn RB_StageIteratorGeneric(r: &mut Renderer) {
     RB_DeformTessGeometry(r);
 
     //
-    // log this call
-    //
-    if r_logFile.get().integer() != 0 {
-        // don't just call LogComment, or we will get
-        // a call to va() every frame!
-        GLimp_LogComment(va!(
-            cs!("--- RB_StageIteratorGeneric( %s ) ---\n") as *mut c_char,
-            (*r.tess.shader).name.as_ptr(),
-        ));
-    }
-
-    //
     // set face culling appropriately
     //
     GL_Cull(r, (*(*input).shader).cullType as c_int);
@@ -943,7 +929,6 @@ pub unsafe fn RB_StageIteratorGeneric(r: &mut Renderer) {
     qgl().VertexPointer(3, GL_FLOAT, 16, (*input).xyz.as_ptr() as *const c_void); // padded for SIMD
     if qgl().compiled_vertex_arrays() {
         qgl().LockArraysEXT(0, (*input).numVertexes);
-        GLimp_LogComment(cs!("glLockArraysEXT\n") as *mut c_char);
     }
 
     //
@@ -981,7 +966,6 @@ pub unsafe fn RB_StageIteratorGeneric(r: &mut Renderer) {
     //
     if qgl().compiled_vertex_arrays() {
         qgl().UnlockArraysEXT();
-        GLimp_LogComment(cs!("glUnlockArraysEXT\n") as *mut c_char);
     }
 
     //
@@ -1007,18 +991,6 @@ pub unsafe fn RB_StageIteratorVertexLitTexture(r: &mut Renderer) {
     RB_CalcDiffuseColor(r, colors);
 
     //
-    // log this call
-    //
-    if r_logFile.get().integer() != 0 {
-        // don't just call LogComment, or we will get
-        // a call to va() every frame!
-        GLimp_LogComment(va!(
-            cs!("--- RB_StageIteratorVertexLitTexturedUnfogged( %s ) ---\n") as *mut c_char,
-            (*r.tess.shader).name.as_ptr(),
-        ));
-    }
-
-    //
     // set face culling appropriately
     //
     GL_Cull(r, (*(*input).shader).cullType as c_int);
@@ -1035,7 +1007,6 @@ pub unsafe fn RB_StageIteratorVertexLitTexture(r: &mut Renderer) {
 
     if qgl().compiled_vertex_arrays() {
         qgl().LockArraysEXT(0, (*input).numVertexes);
-        GLimp_LogComment(cs!("glLockArraysEXT\n") as *mut c_char);
     }
 
     //
@@ -1065,7 +1036,6 @@ pub unsafe fn RB_StageIteratorVertexLitTexture(r: &mut Renderer) {
     //
     if qgl().compiled_vertex_arrays() {
         qgl().UnlockArraysEXT();
-        GLimp_LogComment(cs!("glUnlockArraysEXT\n") as *mut c_char);
     }
     let _ = shader;
 }
@@ -1075,17 +1045,6 @@ pub unsafe fn RB_StageIteratorVertexLitTexture(r: &mut Renderer) {
 pub unsafe fn RB_StageIteratorLightmappedMultitexture(r: &mut Renderer) {
     let input: *mut shaderCommands_t = addr_of_mut!(r.tess);
 
-    //
-    // log this call
-    //
-    if r_logFile.get().integer() != 0 {
-        // don't just call LogComment, or we will get
-        // a call to va() every frame!
-        GLimp_LogComment(va!(
-            cs!("--- RB_StageIteratorLightmappedMultitexture( %s ) ---\n") as *mut c_char,
-            (*r.tess.shader).name.as_ptr(),
-        ));
-    }
 
     //
     // set face culling appropriately
@@ -1131,7 +1090,6 @@ pub unsafe fn RB_StageIteratorLightmappedMultitexture(r: &mut Renderer) {
     //
     if qgl().compiled_vertex_arrays() {
         qgl().LockArraysEXT(0, (*input).numVertexes);
-        GLimp_LogComment(cs!("glLockArraysEXT\n") as *mut c_char);
     }
 
     R_DrawElements(r, (*input).numIndexes, (*input).indexes.as_ptr());
@@ -1163,7 +1121,6 @@ pub unsafe fn RB_StageIteratorLightmappedMultitexture(r: &mut Renderer) {
     //
     if qgl().compiled_vertex_arrays() {
         qgl().UnlockArraysEXT();
-        GLimp_LogComment(cs!("glUnlockArraysEXT\n") as *mut c_char);
     }
 }
 
@@ -1219,5 +1176,4 @@ pub(crate) unsafe fn RB_EndSurface(r: &mut Renderer) {
     // clear shader so we can tell we don't have any unclosed surfaces
     r.tess.numIndexes = 0;
 
-    GLimp_LogComment(cs!("----------\n") as *mut c_char);
 }

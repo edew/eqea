@@ -12,8 +12,7 @@
 //! table and the commands) take it once and pass `&mut Renderer` down.
 //!
 //! The renderer draws through rust/q3vk's `Gl` trait (OpenGL 1.x on
-//! Vulkan; `platform::qgl()`), which the platform layer can swap for
-//! r_logFile's logger and the tests for their recorder. JPEGs are decoded and
+//! Vulkan; `platform::qgl()`). JPEGs are decoded and
 //! encoded by rust/q3jpeg.
 //!
 //! Part of the GPL Quake III Arena source port: GNU General Public License,
