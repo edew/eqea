@@ -1,7 +1,6 @@
 //! linux_signals.c: InitSig and its handler.
 //!
-//! Two kinds of signal, handled differently (upstream-patches/platform/
-//! 11-unix-linux_signals.c.patch gives the C reference the same change):
+//! Two kinds of signal, handled differently (this fork's change):
 //!
 //! - A request to stop (SIGHUP, SIGQUIT, SIGTERM): as id's handler, print,
 //!   shut the window down (GLimp_Shutdown, in the client only:

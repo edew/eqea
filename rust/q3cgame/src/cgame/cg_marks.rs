@@ -14,8 +14,8 @@
 //! Found in the C:
 //! - CG_AddParticleToScene's P_ANIM frame, `floor(ratio * count)`, is
 //!   negative when the particle's time is ahead of cg.time, and then
-//!   indexes shaderAnims before its start. The port, and the oracle
-//!   (ub-patches/06-cgame-cg_marks.c.patch), stop at frame 0.
+//!   indexes shaderAnims before its start. The port stops
+//!   at frame 0.
 
 use super::*;
 

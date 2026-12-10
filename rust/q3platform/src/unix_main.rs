@@ -128,7 +128,7 @@ pub unsafe extern "C" fn Sys_In_Restart_f() {
 ///
 /// Reads until nothing is left: -1 (EAGAIN, stdin is non-blocking) or 0
 /// (end of file). The C stopped only at -1, so a closed stdin looped for
-/// ever (upstream-patches/platform/01 gives the C reference the same fix).
+/// ever.
 pub unsafe fn tty_FlushIn() {
     let mut key: c_char = 0;
     while libc::read(0, addr_of_mut!(key) as *mut c_void, 1) > 0 {}

@@ -7,12 +7,6 @@
 //!
 //! bg_public.h is not here: it differs between baseq3 and Team Arena
 //! (MISSIONPACK), so its types stay in q3bg.
-//!
-//! Generated: do not edit. Change rust/xtask/src/gen_types.rs and rerun
-//! `cargo xtask gen-types`; `cargo xtask gen-types --check` (and this
-//! crate's tests) fail when the files are not what the generator writes.
-//! tests/layout.rs checks every struct's size and alignment and its fields'
-//! offsets and sizes against the C compiler.
 #![no_std]
 #![allow(
     non_camel_case_types,

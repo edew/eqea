@@ -8,16 +8,14 @@
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 //!
 //! Found in the C:
-//! - (ub-patches/02-cgame-cg_players.c.patch, applied to the oracle too)
-//!   CG_ResetPlayerEntity prints the float yaw with `%i`, which reads a
-//!   register the call did not set; the patched C and the port cast it to
-//!   int.
-//! - (ub-patches/10-cgame-cg_players.c.patch) CG_LoadClientInfo takes the
+//! - CG_ResetPlayerEntity prints the float yaw with `%i`, which reads a
+//!   register the call did not set; the port casts it to int.
+//! - CG_LoadClientInfo takes the
 //!   client number as `ci - cgs.clientinfo`, but CG_NewClientInfo passes it
 //!   its `newInfo` on the stack (through CG_SetDeferredClientInfo too), for
 //!   which the difference is undefined: in practice a garbage number that no
-//!   entity's clientNum is, so that no entity is reset. The patched C and
-//!   the port reset no entity for a ci outside cgs.clientinfo.
+//!   entity's clientNum is, so that no entity is reset. The port
+//!   resets no entity for a ci outside cgs.clientinfo.
 //! - The medkit usage fade in CG_Player (missionpack) puts `0xff - c` with c
 //!   from -1530 to -1275 in a byte: out of range, undefined; gcc converts it
 //!   through int (cvttss2si) and keeps the low byte, as `c_ftoi(..) as byte`
@@ -939,7 +937,7 @@ unsafe fn CG_LoadClientInfo(cx: Cx, ci: *mut clientInfo_t) {
 
     // reset any existing players and bodies, because they might be in bad
     // frames for this new model
-    // (ub-patch 10: ci may be CG_NewClientInfo's newInfo, outside
+    // (ci may be CG_NewClientInfo's newInfo, outside
     // cgs.clientinfo, which no entity is reset for)
     if (ci as usize).wrapping_sub(addr_of!(cx.cgs.clientinfo) as usize)
         >= size_of::<[clientInfo_t; MAX_CLIENTS as usize]>()
@@ -2815,7 +2813,7 @@ pub unsafe extern "C" fn CG_ResetPlayerEntity(cx: Cx, cent: *mut centity_t) {
     (*cent).pe.torso.pitching = qfalse;
 
     if cx.cv.cg_debugPosition.integer != 0 {
-        // ub-patch 02: the yaw cast to int (see the module's doc)
+        // the yaw cast to int (see the module's doc)
         cg_printf!(
             c!("%i ResetPlayerEntity yaw=%i\n"),
             (*cent).currentState.number,

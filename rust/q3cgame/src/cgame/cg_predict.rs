@@ -6,8 +6,8 @@
 //! Found in the C: with pmove_fixed set, CG_PredictPlayerState divides by
 //! pmove_msec.integer, which is 0 for the frame after `pmove_msec 0` (the
 //! clamp to 8 is a cvar set, seen only at the next CG_UpdateCvars). The
-//! port raises CG_Error there, as q3game's ClientThink_real does
-//! (ub-patches/07 for the oracle), and the rounding wraps.
+//! port raises CG_Error there, as q3game's ClientThink_real does,
+//! and the rounding wraps.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.

@@ -51,9 +51,7 @@
 //! UI_SelectedPlayer_HandleKey); _UI_Refresh's previousTimes[index % 4]
 //! once index wraps negative. Outside the array a read here sees an
 //! all-zero entry (a NULL string, which Text_Paint skips and va prints as
-//! "(null)"; handle 0; count 0) and a write is dropped. The oracle
-//! (rust/q3ref-ui/ub-patches/02-ui-ui_main.c.patch, UI_AT) does the same at
-//! the ones the lockstep reaches.
+//! "(null)"; handle 0; count 0) and a write is dropped.
 //! - UI_DrawPlayerModel and UI_DrawOpponent strcpy cvar strings (up to 1023
 //! chars from UI_Cvar_VariableString) into 64- and 256-byte buffers:
 //! Q_strncpyz here, truncating.
@@ -62,7 +60,7 @@
 //! up.
 //! - UI_GetTeamColor is empty, so ui_shared's Script_SetTeamColor
 //! ("setteamcolor") copies its uninitialised vec4_t into the item's
-//! backColor: here it writes zeros (ub-patch 02 too).
+//! backColor: here it writes zeros.
 //! - UI_DrawGLInfo's splitting loop never advances y, so it stores every
 //! extension word in lines[64] and overruns it past 64 words: words past
 //! 64 are not stored here.

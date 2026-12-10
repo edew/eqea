@@ -8,8 +8,7 @@
 //!   past it.
 //! - GetWavinfo divides by the width (bits / 8): a width of 0 (fewer than
 //!   8 bits) is a division by zero, -1 with a length of INT_MIN an
-//!   overflow; both crash the C. The port gives 0 samples, and so does the
-//!   C oracle (q3ref-client's ub-patch).
+//!   overflow; both crash the C. The port gives 0 samples.
 //!
 //! Not ported: the ADPCM path of S_LoadSound (ResampleSfxRaw, a temporary
 //! buffer, S_AdpcmEncodeSound) and the scratch buffer the compressed

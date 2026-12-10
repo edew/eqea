@@ -6,7 +6,7 @@
 //! Found in the C:
 //! - CG_NextOrder_f indexes sortedTeamPlayers[TEAM_MAXOVERLAY] with the
 //!   cvar cg_currentSelectedPlayer unchecked. Out of range it is taken as
-//!   no player here (and in the oracle: ub-patches/05).
+//!   no player here.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.

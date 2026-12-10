@@ -11,8 +11,6 @@
 //! botai_initial_chat! (the variables as a slice), defined in mod.rs.
 //!
 //! Found in the C:
-//! (The oracle's ub-patches 10 in rust/q3ref-game/ub-patches make
-//! id's C do what the port does at the undefined reads and writes below.)
 //! - BotAI_Print formats with vsprintf into a 2048-byte buffer, which a
 //!   longer message overruns. Here it formats with vsnprintf, so a longer
 //!   message is cut to fit.

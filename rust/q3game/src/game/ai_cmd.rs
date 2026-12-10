@@ -8,8 +8,6 @@
 //! module's build does not define: it is not here either.
 //!
 //! Found in the C:
-//! (The oracle's ub-patches 08 in rust/q3ref-game/ub-patches make
-//! id's C do what the port does at the undefined reads and writes below.)
 //! - BotMatch_StartTeamLeaderShip writes the terminator at
 //!   teamleader[sizeof(teamleader)], one past the array: GCC stores the
 //!   zero byte in the next field, the low byte of askteamleader_time. Here

@@ -45,7 +45,7 @@ unsafe extern "C" {
 
 // What the SDL layer calls in crates that depend on it or are linked
 // beside it, resolved by name at link time (the renderer, the client and
-// qcommon in quake3; q3ref-platform's shim and shim_sdl.c in the tests).
+// qcommon in quake3).
 extern "C" {
     // the renderer (tr_init.c)
     pub static mut glConfig: glconfig_t;

@@ -11,7 +11,7 @@
 //! - add_huff_table copies SIZEOF(huffval) = 256 bytes from each of
 //!   std_huff_tables's val_* arrays, which hold 12 (DC) or 162 (AC) bytes:
 //!   it reads past the end of each array, into whatever the compiler put
-//!   after it (for the oracle, gcc's .rodata: the neighbouring tables and
+//!   after it (with gcc, .rodata: the neighbouring tables and
 //!   padding). Only the first sum(bits[]) entries of huffval are ever used
 //!   as codes or written to a file. The port stops at the bound: it copies
 //!   the array's own bytes and leaves huffval's remaining entries as they

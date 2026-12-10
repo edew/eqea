@@ -6,7 +6,7 @@
 //! private module `def`; Rust code calls them through the `extern "C"`
 //! declarations below.
 //!
-//! Found in the C (ub-patches/03 for the oracle, so it does the same):
+//! Found in the C:
 //! - CG_Printf, CG_Error, Com_Error and Com_Printf vsprintf into a
 //!   1024-byte buffer, which a longer message overruns (a server command
 //!   can be 1023 characters, and "Unknown client game command: %s" adds

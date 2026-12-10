@@ -62,8 +62,7 @@
 //!
 //! Departs from the C: CL_InitCGame does not call Com_TouchMemory (a read
 //! of every hunk and zone page "to make sure everything is paged in", and
-//! a print of how long that took), an optimisation for 1999's machines; the
-//! oracle drops it too (q3ref-client ub-patches/).
+//! a print of how long that took), an optimisation for 1999's machines.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
@@ -79,7 +78,7 @@ use crate::cl_parse::{CL_SystemInfoChanged};
 use crate::cl_scrn::SCR_UpdateScreen;
 use crate::cl_ui::{Key_GetCatcher, Key_SetCatcher};
 use crate::shared::*;
-use qcommon::vm::{vm_create, vm_free, SyscallArgs, Syscalls, Vm};
+use qcommon::vm::{vm_create, vm_free, SyscallArgs, Vm};
 use crate::snd_dma::{
     S_AddLoopingSound, S_AddRealLoopingSound, S_ClearLoopingSounds, S_RegisterSound, S_Respatialize,
     S_StartBackgroundTrack, S_StartLocalSound, S_StartSound, S_StopBackgroundTrack, S_StopLoopingSound,
@@ -963,7 +962,7 @@ pub unsafe fn CL_InitCGame() {
     } else {
         interpret = c_ftou(Cvar_VariableValue(c!("vm_cgame")));
     }
-    client!().cgvm = vm_create(c!("cgame"), Syscalls::Rust(CL_CgameSystemCalls), interpret);
+    client!().cgvm = vm_create(c!("cgame"), CL_CgameSystemCalls, interpret);
     if client!().cgvm.is_null() {
         com_error!(ERR_DROP as c_int, c!("VM_Create on cgame failed"));
     }

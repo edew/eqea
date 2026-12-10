@@ -5,7 +5,7 @@
 //! the random fallback in `GeneticSelection` can pick index `numranks`, one
 //! past the rankings; from `GeneticParentsAndChildSelection` that reads
 //! (and then writes -1 to) `rankings[numranks]` of its 256-float array,
-//! uninitialised (zero in the oracle's build), and past the array when
+//! uninitialised, and past the array when
 //! `numranks` is 256. The port's array has a 257th, zeroed float, so every
 //! such read stays inside it.
 //!

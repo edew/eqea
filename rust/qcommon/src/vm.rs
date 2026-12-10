@@ -19,16 +19,11 @@
 //! - in VM_Restart, the new image must fit the data the VM was created
 //!   with (the C clears and copies past the hunk block).
 //!
-//! The C names the C oracles (q3ref-server, q3ref-client) call vm.c by stay
-//! as `extern "C"` entries: VM_Create (with a C handler), VM_Call,
-//! VM_Restart, VM_Free, VM_ArgPtr, VM_ExplicitArgPtr and VM_Debug. A vm_t*
-//! is opaque to that C. VM_Call is a C variadic (q3shared::variadic!) for
-//! the C oracles only (feature c-variadics): Rust calls vm_call. A native
-//! module's dllEntry gets a Rust system call function (q3host's SyscallFn,
+//! A native module's dllEntry gets a Rust system call function (q3host's SyscallFn,
 //! the arguments as an array) where id's got the C variadic VM_DllSyscall.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
-// a Vm is opaque to the C oracles (their vm_t *)
+// a Vm is opaque behind the `extern "C"` entries' pointers (id's vm_t *)
 #![allow(non_snake_case, non_upper_case_globals, improper_ctypes_definitions, clippy::missing_safety_doc)]
 
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
@@ -68,26 +63,6 @@ pub type SyscallArgs = [isize; MAX_VMSYSCALL_ARGS];
 /// its pointer arguments, and the arguments.
 pub type SystemCalls = unsafe fn(&Vm, &SyscallArgs) -> isize;
 
-/// A syscall handler of id's C (the oracles' `intptr_t (*)(intptr_t *)`),
-/// which reads its pointers through VM_ArgPtr.
-pub type CSystemCalls = unsafe extern "C" fn(*mut isize) -> isize;
-
-/// Who answers a VM's system calls.
-#[derive(Clone, Copy)]
-pub enum Syscalls {
-    Rust(SystemCalls),
-    C(CSystemCalls),
-}
-
-impl Syscalls {
-    unsafe fn call(self, vm: &Vm, args: &mut SyscallArgs) -> isize {
-        match self {
-            Syscalls::Rust(f) => f(vm, args),
-            Syscalls::C(f) => f(args.as_mut_ptr()),
-        }
-    }
-}
-
 /// A symbol of a module's .map: a code offset and its name.
 struct Symbol {
     profile_count: c_int,
@@ -114,7 +89,7 @@ pub(crate) enum VmKind {
 /// id's vm_t: a loaded game module.
 pub struct Vm {
     name: [c_char; MAX_QPATH],
-    syscalls: Option<Syscalls>,
+    syscalls: Option<SystemCalls>,
     pub(crate) kind: VmKind,
     symbols: Vec<Symbol>,
     // the interpreter's registers between calls, as the C keeps them
@@ -172,7 +147,7 @@ impl Vm {
         currently_interpreting: false,
     };
 
-    fn named(name: &CStr, syscalls: Syscalls) -> Vm {
+    fn named(name: &CStr, syscalls: SystemCalls) -> Vm {
         let mut vm = Vm::EMPTY;
         for (d, &s) in vm.name[..MAX_QPATH - 1].iter_mut().zip(name.to_bytes()) {
             *d = s as c_char;
@@ -182,7 +157,7 @@ impl Vm {
     }
 
     /// A native module: vmMain is `entry`.
-    pub fn native(name: &CStr, syscalls: Syscalls, entry: ModuleMainFn) -> Vm {
+    pub fn native(name: &CStr, syscalls: SystemCalls, entry: ModuleMainFn) -> Vm {
         Vm { kind: VmKind::Native(entry), ..Vm::named(name, syscalls) }
     }
 
@@ -190,7 +165,7 @@ impl Vm {
     /// data image `image` (the caller's, a power of two in size, alive as
     /// long as the VM; nothing is copied into it). The program stack starts
     /// at its top. A malformed `file` is ERR_FATAL, as VM_Create.
-    pub unsafe fn interpreted(name: &CStr, syscalls: Syscalls, image: *mut [u8], file: &[u8]) -> Vm {
+    pub unsafe fn interpreted(name: &CStr, syscalls: SystemCalls, image: *mut [u8], file: &[u8]) -> Vm {
         assert!(image.len().is_power_of_two() && image.len() <= 1 << 30, "the image must be a power of two");
         let prepared = Arc::new(Prepared::new(file));
         let code_length = header(file).codeLength;
@@ -241,7 +216,7 @@ impl Vm {
 
     pub(crate) unsafe fn syscall(&self, args: &mut SyscallArgs) -> isize {
         match self.syscalls {
-            Some(s) => s.call(self, args),
+            Some(s) => s(self, args),
             None => com_error!(ERR_DROP, c!("%s"), c!("VM has no systemCall")),
         }
     }
@@ -614,7 +589,7 @@ const STACK_SIZE: c_int = 0x20000;
 
 /// If image ends in .qvm it will be interpreted, otherwise it will attempt
 /// to load as a system dll
-pub unsafe fn vm_create(module: *const c_char, syscalls: Syscalls, mut interpret: vmInterpret_t) -> *mut Vm {
+pub unsafe fn vm_create(module: *const c_char, syscalls: SystemCalls, mut interpret: vmInterpret_t) -> *mut Vm {
     let mut filename = [0 as c_char; MAX_QPATH];
 
     if module.is_null() || *module == 0 {
@@ -746,37 +721,10 @@ pub unsafe fn VM_Clear() {
 }
 
 // ---------------------------------------------------------------------
-// vm.c's C entries, for the C oracles that call them by name
-
-/// VM_Create with a C handler.
-pub unsafe extern "C" fn VM_Create(module: *const c_char, systemCalls: CSystemCalls, interpret: vmInterpret_t) -> *mut Vm {
-    vm_create(module, Syscalls::C(systemCalls), interpret)
-}
-
-pub unsafe extern "C" fn VM_Restart(vm: *mut Vm) -> *mut Vm {
-    vm_restart(vm)
-}
+// vm.c's entries
 
 pub unsafe extern "C" fn VM_Free(vm: *mut Vm) {
     vm_free(vm)
-}
-
-/// The pointer argument of the VM the current vm_call runs (NULL when
-/// none).
-pub unsafe extern "C" fn VM_ArgPtr(intValue: isize) -> *mut c_void {
-    // bk001220 - currentVM is missing on reconnect
-    if currentVM.is_null() {
-        return null_mut();
-    }
-    (*currentVM).arg_raw(intValue)
-}
-
-pub unsafe extern "C" fn VM_ExplicitArgPtr(vm: *mut Vm, intValue: isize) -> *mut c_void {
-    // bk010124 - currentVM is missing on reconnect here as well?
-    if currentVM.is_null() {
-        return null_mut();
-    }
-    (*vm).arg_raw(intValue)
 }
 
 //=================================================================

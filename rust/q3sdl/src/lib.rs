@@ -43,7 +43,7 @@ macro_rules! ri_error {
 
 pub mod sys {
     //! The engine's C structs and constants: q3types' (generated once from
-    //! id's headers by `cargo xtask gen-types`), and the GL enums the
+    //! id's headers by bindgen, maintained by hand since), and the GL enums the
     //! window code passes to glGetString/glGetIntegerv (gl.h's values).
     pub use q3types::*;
 

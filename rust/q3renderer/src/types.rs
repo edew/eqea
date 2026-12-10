@@ -7,8 +7,8 @@
 //! here is the renderer's own: tr_local.h's types and constants, qgl.h's GL
 //! names, and the types some renderer .c files define for themselves.
 //! Enums are plain constants. Written by bindgen once, maintained by hand
-//! since; the layout tests (tests/, against q3ref-renderer's layout.c)
-//! compare each struct's size and field offsets with the C compiler's.
+//! since, with the layout checks that compare each struct's size and field
+//! offsets with what the C compiler gave them.
 #![allow(
     non_camel_case_types,
     non_snake_case,

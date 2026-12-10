@@ -3,7 +3,7 @@
 //! definitely be a valid snapshot this frame. Also the configstring
 //! updates and the missionpack's voice chats.
 //!
-//! Found in the C (ub-patches/08 for the oracle, so it does the same):
+//! Found in the C:
 //! - CG_ParseTeamInfo stores a count and client numbers from the server
 //!   unchecked into sortedTeamPlayers[TEAM_MAXOVERLAY] and
 //!   cgs.clientinfo[MAX_CLIENTS]. The port clamps the count to
@@ -24,7 +24,7 @@
 //! - CG_ServerCommand passes three CG_Argv calls to trap_R_RemapShader,
 //!   which all return CG_Argv's one buffer: what it holds depends on the
 //!   order the compiler evaluates the arguments (unspecified). The port
-//!   and the patched C evaluate left to right.
+//!   evaluates left to right.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.

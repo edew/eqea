@@ -18,9 +18,8 @@
 //!   vmCvar_t globals and gameCvarTable (trap_Cvar_Update writes them),
 //!   g_mem's pool memory (pointed into from everywhere), and q3bg's
 //!   bg_itemlist (shared with cgame and ui).
-//!   Nothing is `#[no_mangle]`: the engine (qcommon's VM_Create) and the
-//!   comparison tests (rust/q3ref-game) link the module and take what they
-//!   use by path (dllEntry and vmMain from the crate root), so rustc's
+//!   Nothing is `#[no_mangle]`: the engine (qcommon's VM_Create) links
+//!   the module and takes what it uses by path (dllEntry and vmMain from the crate root), so rustc's
 //!   dead-code lint sees the rest.
 //! - A C variadic defined here (G_Printf, ...) is a call-site macro
 //!   (g_printf! ...) that formats with libc's snprintf into the buffer of

@@ -60,7 +60,7 @@ use qcommon::common::{Com_Milliseconds, Com_RealTime};
 use qcommon::cvar::{Cvar_Get, Cvar_InfoString, Cvar_Register, Cvar_Set, Cvar_Update, Cvar_VariableIntegerValue, Cvar_VariableStringBuffer, Cvar_VariableValue};
 use qcommon::files::{FS_FCloseFile, FS_FOpenFileByMode, FS_GetFileList, FS_Read2, FS_Seek, FS_Write};
 use qcommon::vm::{
-    vm_call, vm_create, vm_free, vm_restart, SyscallArgs, Syscalls, Vm,
+    vm_call, vm_create, vm_free, vm_restart, SyscallArgs, Vm,
 };
 
 use crate::engine::{Sys_Milliseconds, Sys_SnapVector};
@@ -1089,7 +1089,7 @@ pub(crate) unsafe fn SV_InitGameProgs() {
     BOT.get().bot_enable = if !var.is_null() { (*var).integer } else { 0 };
 
     // load the dll or bytecode
-    let gvm = vm_create(c!("qagame"), Syscalls::Rust(SV_GameSystemCalls), c_ftoi(Cvar_VariableValue(c!("vm_game"))) as vmInterpret_t);
+    let gvm = vm_create(c!("qagame"), SV_GameSystemCalls, c_ftoi(Cvar_VariableValue(c!("vm_game"))) as vmInterpret_t);
     state().gvm = gvm;
     if gvm.is_null() {
         com_error!(ERR_FATAL as c_int, c!("VM_Create on game failed"));

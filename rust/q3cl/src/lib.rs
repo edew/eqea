@@ -3,8 +3,7 @@
 //! q3host's Client, which [`host`] implements, and the client calls the
 //! platform layer, the sound device, the server and the renderer through
 //! q3host's traits too (shared.rs). What keeps its C name (`#[no_mangle]`)
-//! is the globals: q3sdl reads `cls` and `dma` by name, and the tests share
-//! the others with the C oracle.
+//! is the globals q3sdl reads by name, `cls` and `dma`.
 //!
 //! Part of the GPL Quake III Arena source port: GNU General Public License,
 //! version 2 or later. The C it replaces is Copyright (C) 1999-2005 Id

@@ -18,8 +18,7 @@
 //! - Several locals are read uninitialised on paths the data does not
 //!   reach in practice (the best start/end points when no ground faces are
 //!   found, `lowestpoint` when a ladder face has no edge below 99999); the
-//!   port zeroes them (the oracle is built with
-//!   -ftrivial-auto-var-init=zero to match).
+//!   port zeroes them.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 

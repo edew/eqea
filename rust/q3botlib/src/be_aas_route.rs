@@ -13,7 +13,7 @@
 //!   first field, the `type` byte (and padding): the size read is 0 or 1
 //!   and the C then writes and reads past the block it allocates. A route
 //!   cache the botlib wrote never loads, so the port does not read the
-//!   file (the oracle is patched the same way, q3ref-botlib/ub-patches).
+//!   file.
 //! - `AAS_UpdateAreaRoutingCache` keeps the start area's travel times in a
 //!   128-entry local array and indexes it by the number of reversed links
 //!   into the area, which can be more than 128; the port reads 0 (what the
@@ -1194,7 +1194,6 @@ pub(crate) unsafe fn AAS_AreaRouteToGoalArea(
     // routing cache for cluster 0, filed under cluster 0's first area: with
     // no areas in cluster 0 that slot is cluster 1's first, so cluster 1's
     // routes then read travel times past the end of that one-entry cache.
-    // The oracle has the same check (q3ref-botlib ub-patches/03).
     if goalclusternum == 0 {
         return qfalse;
     }

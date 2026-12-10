@@ -47,7 +47,7 @@ use crate::cl_keys::{Key_ClearStates, Key_GetBinding, Key_GetOverstrikeMode, Key
 use crate::cl_main::{clear_ping, get_ping_info, get_ping_queue_count, server_status, CL_CDKeyValidate, CL_GetPing, CL_UpdateVisiblePings_f};
 use crate::cl_scrn::SCR_UpdateScreen;
 use crate::shared::*;
-use qcommon::vm::{vm_create, vm_free, SyscallArgs, Syscalls, Vm};
+use qcommon::vm::{vm_create, vm_free, SyscallArgs, Vm};
 use crate::snd_dma::{S_RegisterSound, S_StartBackgroundTrack, S_StartLocalSound, S_StopBackgroundTrack};
 
 
@@ -1204,7 +1204,7 @@ pub unsafe fn CL_InitUI() {
     } else {
         interpret = c_ftou(Cvar_VariableValue(c!("vm_ui")));
     }
-    client!().uivm = vm_create(c!("ui"), Syscalls::Rust(CL_UISystemCalls), interpret);
+    client!().uivm = vm_create(c!("ui"), CL_UISystemCalls, interpret);
     if client!().uivm.is_null() {
         com_error!(ERR_FATAL as c_int, c!("VM_Create on UI failed"));
     }

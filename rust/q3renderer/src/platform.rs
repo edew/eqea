@@ -4,11 +4,7 @@
 //! calls directly, Com_Printf and CM_ClusterPVS (qcommon) and
 //! Sys_LowPhysicalMemory (q3platform). (GL itself is a Rust call: [`qgl`].)
 //!
-//! They stay link-by-name because the comparison tests put their own
-//! behind the same names (q3ref-renderer's support.c: GLimp_* filling
-//! glConfig, Com_Printf into the log, a fixed PVS), shared
-//! by the Rust and the C renderer in one test binary. The engine's three
-//! are upward calls (qcommon and the platform layer are the renderer's
+//! The engine's three are upward calls (qcommon and the platform layer are the renderer's
 //! host); they go when the host interface does.
 #![allow(non_snake_case, non_upper_case_globals, clippy::all)]
 

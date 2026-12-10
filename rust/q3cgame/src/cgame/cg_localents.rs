@@ -8,15 +8,13 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 //!
-//! Found in the C (ub-patches/04-cgame-cg_localents.c.patch, applied to
-//! the oracle too): CG_AddScorePlum writes the digits of the score into
+//! Found in the C: CG_AddScorePlum writes the digits of the score into
 //! `digits[10]`, which a negative score of ten digits overflows (the minus
 //! sign is the eleventh), and negates the score in int, which leaves
 //! INT_MIN negative (with -fwrapv; undefined without) so that its digits
 //! are negative and index `numberShaders` before its start. A score of
 //! 2^31 or more becomes INT_MIN too, through the float `radius` it is kept
-//! in. The port, like the patched C, has eleven digits and takes the
-//! magnitude in unsigned.
+//! in. The port has eleven digits and takes the magnitude in unsigned.
 
 use super::*;
 

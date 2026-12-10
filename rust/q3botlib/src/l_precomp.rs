@@ -24,8 +24,7 @@
 //!   wraps. Shifts use the count modulo 64, as the x86 instruction does.
 //! - `#eval` and `$evalint` print `abs(value)` of a `long` through `int`
 //!   (as the C, truncating), and leave the fields of the token they unread
-//!   that they do not set uninitialised; the port zeroes them (the oracle
-//!   is built with -ftrivial-auto-var-init=zero to match).
+//!   that they do not set uninitialised; the port zeroes them.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 

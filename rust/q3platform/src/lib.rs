@@ -30,7 +30,8 @@
 extern crate q3shared;
 
 /// The engine's C structs and constants the platform layer uses: q3types'
-/// (generated once from id's headers by `cargo xtask gen-types`). Named
+/// (generated once from id's headers by bindgen, maintained by hand
+/// since). Named
 /// one by one: engine.rs declares the C's enums as the ints the C passes,
 /// and a glob of q3types would make those names ambiguous.
 pub mod sys {

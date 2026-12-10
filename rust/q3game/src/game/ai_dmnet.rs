@@ -11,8 +11,6 @@
 //! air goals, and clearing proximity mines and kamikaze bodies on the path.
 //!
 //! Found in the C:
-//! (The oracle's ub-patches 07 and 11 in rust/q3ref-game/ub-patches make
-//! id's C do what the port does at the undefined reads and writes below.)
 //! - BotDumpNodeSwitches hands each recorded switch to BotAI_Print as the
 //!   format; the text holds the bot's name and the node strings, so a '%'
 //!   in a name would be read as a conversion. Here they are printed with
@@ -41,7 +39,7 @@
 //!   trap_BotMovementViewTarget then finds no target the C turns the bot
 //!   to vectoangles(moveresult.movedir) of stack leftovers (the bot
 //!   lockstep met it in AINode_Seek_NBG: the C's view angles changed from
-//!   run to run). Here moveresult starts zeroed (ub-patch 11).
+//!   run to run). Here moveresult starts zeroed.
 //!   (This may change after the gameplay comparison with the 1.32 QVM.)
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it

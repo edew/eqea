@@ -15,9 +15,8 @@
 //!   `unsafe fn`. The C's globals and function statics are fields of one
 //!   `CgState` (cg_state.rs), which functions reach through a `Cx`, their
 //!   first parameter (`cg.time` is `cx.cg.time`, a cvar `cx.cv.cg_fov`).
-//!   Nothing is `#[no_mangle]`: the engine (qcommon's VM_Create) and the
-//!   comparison tests (rust/q3ref-cgame) link the module and take what they
-//!   call by path (dllEntry and vmMain from the crate root), so rustc's
+//!   Nothing is `#[no_mangle]`: the engine (qcommon's VM_Create) links
+//!   the module and takes what it calls by path (dllEntry and vmMain from the crate root), so rustc's
 //!   dead-code lint sees the rest.
 //! - A C variadic defined here (CG_Printf, ...) is a call-site macro
 //!   (cg_printf! ...) that formats with libc's snprintf into the buffer of
@@ -30,8 +29,7 @@
 //! - Where a native build of the C draws differently from 1.32's
 //!   cgame.qvm, the module does what the QVM does: bg_lib.c's rand()
 //!   (bg_lib.rs), the y that q3lcc folded `SCREEN_HEIGHT * 0.30` to
-//!   (CENTERPRINT_Y), and the status bar head computed in float. The C
-//!   oracle does the same (q3ref-cgame/ub-patches/12-cgame-qvm.patch).
+//!   (CENTERPRINT_Y), and the status bar head computed in float.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.

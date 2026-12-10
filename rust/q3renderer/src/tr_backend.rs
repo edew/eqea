@@ -3,9 +3,8 @@
 //! of a view, 2D (stretch pics, cinematics, RB_ShowImages), buffer swaps,
 //! and the loop that executes the render command queue.
 //!
-//! As patched in this tree (upstream-patches/renderer/02):
-//! RB_ExecuteRenderCommands skips the pointer-alignment padding
-//! R_GetCommandBuffer puts before each command.
+//! This fork's change: RB_ExecuteRenderCommands skips the pointer-alignment
+//! padding R_GetCommandBuffer puts before each command.
 //!
 //! Found in the C:
 //! - GL_Bind with a NULL image warns and binds tr.defaultImage's texture,

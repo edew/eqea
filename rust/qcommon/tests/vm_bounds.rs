@@ -15,7 +15,7 @@ use std::ffi::{c_char, c_int, c_void};
 use std::ptr::{addr_of, addr_of_mut, null_mut};
 
 use qcommon::abortframe::{call_with_abortframe, longjmp_abortframe, JmpBuf};
-use qcommon::vm::{currentVM, SyscallArgs, Syscalls, Vm, VM_BoundsHook};
+use qcommon::vm::{currentVM, SyscallArgs, Vm, VM_BoundsHook};
 
 const SEG: usize = 4096;
 const CANARY: usize = 64;
@@ -47,7 +47,7 @@ impl Seg {
         let mut mem = vec![0u8; SEG + CANARY];
         mem[SEG..].fill(0xcc);
         let image = std::ptr::slice_from_raw_parts_mut(mem.as_mut_ptr(), SEG);
-        let vm = Box::new(unsafe { Vm::interpreted(c"qagame", Syscalls::Rust(no_calls), image, &[]) });
+        let vm = Box::new(unsafe { Vm::interpreted(c"qagame", no_calls, image, &[]) });
         let mut s = Seg { mem, vm };
         unsafe { currentVM = &mut *s.vm };
         s
@@ -130,7 +130,7 @@ fn native_unchecked() {
     ) -> isize {
         0
     }
-    *s.vm = Vm::native(c"qagame", Syscalls::Rust(no_calls), entry);
+    *s.vm = Vm::native(c"qagame", no_calls, entry);
     let args = mk(&[CALL, 0x1234_5678]);
     let mut r = null_mut();
     assert_eq!(caught(|| r = unsafe { s.vm.arg_block(&args, 1, 1 << 40) }), None);

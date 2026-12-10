@@ -33,7 +33,7 @@
 //!   it is libc's time() (from <time.h>), so the C prints the low 32 bits
 //!   of that function's address, and IN_KeyUp's subframe correction gets
 //!   garbage. Fixed: it gets the key event's time, as the key-down command
-//!   does (the C reference has the same fix, q3ref-client's ub-patches/).
+//!   does.
 //! - anykeydown is a qboolean (unsigned), so CL_KeyEvent's `anykeydown < 0`
 //!   never holds: a key up without a down wraps it to 0xffffffff. Kept.
 //!

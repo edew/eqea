@@ -7,8 +7,7 @@ use std::ffi::{c_char, c_int, c_uint};
 
 use q3types::{cvar_t, fileHandle_t, msg_t, netadr_t, CVAR_TEMP};
 
-// qcommon's, resolved by name at link time (q3null's tests run on
-// q3ref-platform's shim of it)
+// qcommon's, resolved by name at link time
 extern "C" {
     fn Cvar_Get(var_name: *const c_char, value: *const c_char, flags: c_int) -> *mut cvar_t;
 }

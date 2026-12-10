@@ -3,8 +3,7 @@
 //! configures them (8-bit samples, RGB_PIXELSIZE 4, the float DCT only, no
 //! multi-scan or progressive decoding, no quantization). Generated once by
 //! bindgen from upstream/code/jpeg-6 (with JPEG_INTERNALS) and kept by hand:
-//! the C headers go when the C does. tests/layout.rs checks every struct's
-//! size and every field's offset against the oracle's compiler.
+//! the C headers go when the C does.
 //!
 //! Note `INT32` is `long`: 64 bits here, as in the C on x86-64.
 #![allow(non_camel_case_types, non_upper_case_globals, non_snake_case)]

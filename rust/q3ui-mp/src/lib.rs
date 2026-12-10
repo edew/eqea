@@ -31,18 +31,6 @@
 #[macro_use]
 extern crate q3shared;
 
-/// A module of the port: `pub` with feature test-api, for the comparison
-/// tests (rust/q3ref-ui), which link the crate and read its globals by
-/// their C layout. Private ones would be internal to the crate, and LLVM
-/// shrinks or splits an internal global (a qboolean only ever 0 or 1 to a
-/// byte).
-macro_rules! module {
-    ($(#[$a:meta])* $m:ident) => {
-        $(#[$a])*
-        mod $m;
-    };
-}
-
 pub use std::ffi::{c_char, c_double, c_float, c_int, c_long, c_schar, c_short, c_uchar, c_uint, c_ulong, c_ushort, c_void};
 pub use std::ptr::{addr_of, addr_of_mut, null, null_mut};
 
@@ -109,39 +97,31 @@ pub use q_shared_h::{
 
 // ---- the C files ----
 // q3bg's, shared with q3game: what this module leaves unused is q3bg's to judge
-module! {
-    #[allow(dead_code)]
-    #[path = "../../q3bg/bg_misc.rs"]
-    bg_misc
-}
+#[allow(dead_code)]
+#[path = "../../q3bg/bg_misc.rs"]
+mod bg_misc;
 use bg_misc::*;
 // The engine's whole call table, as the C has it; what this build doesn't
 // call stays (the native modules become pure Rust in a later step).
-module! {
-    #[allow(dead_code)]
-    #[path = "../../q3ui/src/ui_syscalls.rs"]
-    ui_syscalls
-}
+#[allow(dead_code)]
+#[path = "../../q3ui/src/ui_syscalls.rs"]
+mod ui_syscalls;
 use ui_syscalls::*;
-module!(ui_main);
+mod ui_main;
 use ui_main::*;
-module! {
-    #[path = "../../q3uishared/ui_shared.rs"]
-    ui_shared
-}
+#[path = "../../q3uishared/ui_shared.rs"]
+mod ui_shared;
 use ui_shared::*;
-module!(ui_atoms);
+mod ui_atoms;
 use ui_atoms::*;
-module!(ui_gameinfo);
+mod ui_gameinfo;
 use ui_gameinfo::*;
-module!(ui_players);
+mod ui_players;
 use ui_players::*;
 
 // ---- C integer division as x86-64 does it ----
-module! {
-    #[path = "../../q3uishared/c_div.rs"]
-    c_div
-}
+#[path = "../../q3uishared/c_div.rs"]
+mod c_div;
 pub use c_div::{c_div, c_rem};
 
 // The entry points: the engine links the module and calls these (qcommon's

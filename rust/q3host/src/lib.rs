@@ -14,9 +14,7 @@
 //!
 //! The traits live in their own crate rather than in qcommon so that the
 //! platform layer (q3platform, q3sdl, q3null) can implement them without
-//! linking qcommon: their differential tests run the C oracle and the port
-//! against one logging shim of qcommon's functions, which would clash with
-//! the real ones. qcommon re-exports this crate as `qcommon::host`.
+//! linking qcommon. qcommon re-exports this crate as `qcommon::host`.
 //!
 //! Every method is `unsafe`: the implementations are the engine's, which
 //! work on raw pointers and global state, and the caller keeps the C's

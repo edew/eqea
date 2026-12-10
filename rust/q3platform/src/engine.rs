@@ -10,10 +10,8 @@ use crate::sys::{cvar_t, field_t, msg_t, netadr_t, xcommand_t};
 // q_shared.c (q3shared)
 pub use q3shared::q_shared::{Q_strcat, Q_stricmp, Q_strncpyz};
 
-// qcommon, resolved by name at link time: q3platform's tests run the C
-// oracle and the port against one logging shim of these functions
-// (q3ref-platform's shim.c), which the C calls by name and which would
-// clash with the real ones if q3platform linked qcommon.
+// qcommon, resolved by name at link time (q3platform does not link
+// qcommon).
 extern "C" {
     // common.c
     pub fn Com_Init(commandLine: *mut c_char);
@@ -76,7 +74,7 @@ pub const ERR_FATAL: c_int = 0;
 /// common.c's `com_dedicated` (a `cvar_t *`: CvarCell is transparent over
 /// one), empty until Com_Init registers it.
 pub fn com_dedicated() -> &'static CvarCell {
-    // SAFETY: a static the engine (or the tests' shim.c) defines; its
+    // SAFETY: a static the engine defines; its
     // contents are an atomic pointer
     unsafe { &COM_DEDICATED }
 }

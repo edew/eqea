@@ -1,6 +1,5 @@
 //! The client as qcommon calls it: q3host's Client, implemented by the
-//! client's functions. quake3 installs [`CLIENT`]; q3cl's tests install it
-//! too, beside the shim's platform and server.
+//! client's functions. quake3 installs [`CLIENT`].
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 

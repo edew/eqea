@@ -18,9 +18,8 @@
 //!   SSE register) where the engine reads an intptr_t (VMF(2)), which is
 //!   undefined (on x86-64 the engine reads whatever is in the integer
 //!   register; the 1.32 QVM passes the float's bits). The port passes
-//!   PASSFLOAT(range), as every other float argument; the oracle's
-//!   ub-patch 13 makes the C do the same. (The botlib does not use the
-//!   value.)
+//!   PASSFLOAT(range), as every other float argument. (The botlib does
+//!   not use the value.)
 //!
 //! The trap_ functions are the module's typed, safe interface to the
 //! engine, and the only code that knows the int encoding: strings in are

@@ -9,8 +9,7 @@
 //!   `vsprintf`; the port uses `snprintf`, cutting a longer message.
 //! - `PS_ExpectTokenType` prints its `str` buffer without having written
 //!   it when the expected type or number subtype is none of the ones it
-//!   names; the port starts it empty (the oracle is built with
-//!   -ftrivial-auto-var-init=zero to match). For a punctuation it passes a
+//!   names; the port starts it empty. For a punctuation it passes a
 //!   `punctuation_t` struct by value to "%s"; the port passes its string.
 //!   Nothing in the botlib expects a punctuation this way.
 //! - `PS_ReadPrimitive` writes the terminator one past `token->string`

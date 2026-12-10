@@ -12,7 +12,7 @@
 //! trap_Cmd_ExecuteText, trap_Print).
 //!
 //! Built as both native C modules built ui_shared.c: MISSIONPACK defined,
-//! CGAME not (the C oracles do the same), so the cgame's memory pool is
+//! CGAME not, so the cgame's memory pool is
 //! the ui's 1 MB too. id's QVM build of the cgame defines CGAME.
 //!
 //! The port is written in the parts under ui_shared/ (the C file in four

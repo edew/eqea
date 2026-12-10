@@ -34,8 +34,7 @@
 //! `#ifndef NDEBUG`: here when debug assertions are on (the CMake Release
 //! build defines NDEBUG, the Debug build does not).
 //!
-//! SV_IsDownloadablePak is this tree's fix for CVE-2006-2082 (see
-//! upstream-patches/server/01-server-sv_client.c.patch).
+//! SV_IsDownloadablePak is this fork's fix for CVE-2006-2082.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
@@ -605,7 +604,7 @@ pub(crate) unsafe fn SV_SendClientGameState(st: &mut ServerState, cl: usize) {
     let mut msg: msg_t = std::mem::zeroed();
     // zeroed for each gamestate: a message ending on a byte boundary sends
     // one byte nothing wrote (MSG_WriteBits' cursize is (bit >> 3) + 1),
-    // which in the C was whatever the stack held (q3ref-server ub-patch 03)
+    // which in the C was whatever the stack held
     let mut msgBuffer = [0u8; MAX_MSGLEN as usize];
 
     let ServerState { svs, sv, .. } = st;

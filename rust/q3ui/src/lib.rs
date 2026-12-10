@@ -30,18 +30,6 @@
 #[macro_use]
 extern crate q3shared;
 
-/// A module of the port: `pub` with feature test-api, for the comparison
-/// tests (rust/q3ref-ui), which link the crate and read its globals by
-/// their C layout. Private ones would be internal to the crate, and LLVM
-/// shrinks or splits an internal global (a qboolean only ever 0 or 1 to a
-/// byte).
-macro_rules! module {
-    ($(#[$a:meta])* $m:ident) => {
-        $(#[$a])*
-        mod $m;
-    };
-}
-
 pub use std::ffi::{c_char, c_double, c_float, c_int, c_long, c_schar, c_short, c_uchar, c_uint, c_ulong, c_ushort, c_void};
 pub use std::ptr::{addr_of, addr_of_mut, null, null_mut};
 pub use std::ffi::CStr;
@@ -118,53 +106,47 @@ pub use ui_local_h::UI_API_VERSION;
 
 // ---- the C files ----
 // q3bg's, shared with q3game: what this module leaves unused is q3bg's to judge
-module! {
-    #[allow(dead_code)]
-    #[path = "../../q3bg/bg_misc.rs"]
-    bg_misc
-}
+#[allow(dead_code)]
+#[path = "../../q3bg/bg_misc.rs"]
+mod bg_misc;
 use bg_misc::*;
-module!(ui_main);
+mod ui_main;
 use ui_main::*;
 // The engine's whole call table, as the C has it; what this build doesn't
 // call stays (the native modules become pure Rust in a later step).
-module! {
-    #[allow(dead_code)]
-    ui_syscalls
-}
+#[allow(dead_code)]
+mod ui_syscalls;
 use ui_syscalls::*;
-module!(ui_atoms);
+mod ui_atoms;
 use ui_atoms::*;
-module!(ui_qmenu);
+mod ui_qmenu;
 use ui_qmenu::*;
 
 // ---- C integer division as x86-64 does it ----
-module! {
-    #[path = "../../q3uishared/c_div.rs"]
-    c_div
-}
+#[path = "../../q3uishared/c_div.rs"]
+mod c_div;
 pub use c_div::{c_div, c_rem};
-module!(ui_mfield);
+mod ui_mfield;
 use ui_mfield::*;
-module!(ui_menu);
+mod ui_menu;
 use ui_menu::*;
-module!(ui_confirm);
+mod ui_confirm;
 use ui_confirm::*;
-module!(ui_credits);
+mod ui_credits;
 use ui_credits::*;
-module!(ui_sparena);
+mod ui_sparena;
 use ui_sparena::*;
-module!(ui_cdkey);
+mod ui_cdkey;
 use ui_cdkey::*;
-module!(ui_demo2);
+mod ui_demo2;
 use ui_demo2::*;
-module!(ui_cinematics);
+mod ui_cinematics;
 use ui_cinematics::*;
-module!(ui_ingame);
+mod ui_ingame;
 use ui_ingame::*;
-module!(ui_setup);
+mod ui_setup;
 use ui_setup::*;
-module!(ui_connect);
+mod ui_connect;
 use ui_connect::*;
 
 // ---- libc's qsort, which the C calls: same algorithm, same order of ties ----
@@ -180,52 +162,52 @@ extern "C" {
         arg: *mut c_void,
     );
 }
-module!(ui_display);
+mod ui_display;
 use ui_display::*;
-module!(ui_sound);
+mod ui_sound;
 use ui_sound::*;
-module!(ui_network);
+mod ui_network;
 use ui_network::*;
-module!(ui_preferences);
+mod ui_preferences;
 use ui_preferences::*;
-module!(ui_team);
+mod ui_team;
 use ui_team::*;
-module!(ui_specifyserver);
+mod ui_specifyserver;
 use ui_specifyserver::*;
-module!(ui_serverinfo);
+mod ui_serverinfo;
 use ui_serverinfo::*;
-module!(ui_mods);
+mod ui_mods;
 use ui_mods::*;
-module!(ui_spskill);
+mod ui_spskill;
 use ui_spskill::*;
-module!(ui_removebots);
+mod ui_removebots;
 use ui_removebots::*;
-module!(ui_addbots);
+mod ui_addbots;
 use ui_addbots::*;
-module!(ui_teamorders);
+mod ui_teamorders;
 use ui_teamorders::*;
-module!(ui_playersettings);
+mod ui_playersettings;
 use ui_playersettings::*;
 // not ported: ui_spreset.c, ui_saveconfig.c, ui_loadconfig.c and
 // ui_options.c, menus nothing in q3_ui brings up (their ports were deleted
 // as dead code)
-module!(ui_sppostgame);
+mod ui_sppostgame;
 use ui_sppostgame::*;
-module!(ui_gameinfo);
+mod ui_gameinfo;
 use ui_gameinfo::*;
-module!(ui_playermodel);
+mod ui_playermodel;
 use ui_playermodel::*;
-module!(ui_splevel);
+mod ui_splevel;
 use ui_splevel::*;
-module!(ui_video);
+mod ui_video;
 use ui_video::*;
-module!(ui_players);
+mod ui_players;
 use ui_players::*;
-module!(ui_servers2);
+mod ui_servers2;
 use ui_servers2::*;
-module!(ui_controls2);
+mod ui_controls2;
 use ui_controls2::*;
-module!(ui_startserver);
+mod ui_startserver;
 use ui_startserver::*;
 
 // The entry points: the engine links the module and calls these (qcommon's

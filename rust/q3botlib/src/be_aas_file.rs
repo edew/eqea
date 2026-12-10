@@ -10,8 +10,7 @@
 //!   a negative length is converted to an unsigned long first and the
 //!   quotient cut back to an int. The port computes the same.
 //! - A header shorter than `aas_header_t` leaves the rest of the local
-//!   uninitialised; the port's header is zeroed (the oracle is built with
-//!   -ftrivial-auto-var-init=zero to match).
+//!   uninitialised; the port's header is zeroed.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 

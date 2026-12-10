@@ -5,11 +5,11 @@
 //! 3D view and the 2D on top. The missionpack's CG_Text_* (the fonts of
 //! cgDC) are here too.
 //!
-//! Found in the C (ub-patches/11 for the oracle, so it does the same):
+//! Found in the C:
 //! - CG_Text_Width, CG_Text_Height and CG_Text_Paint index
 //!   `font->glyphs[(int)*s]` with a signed char, so a byte of 0x80 or more
-//!   indexes before the array. The port, like the patched C, takes the
-//!   char as unsigned, as later id code and ioquake3 do.
+//!   indexes before the array. The port takes the char as
+//!   unsigned, as later id code and ioquake3 do.
 //! - CG_DrawTeamOverlay indexes cg_weapons[MAX_WEAPONS] with the curWeapon
 //!   a tinfo command gives, unchecked: one out of range draws the
 //!   deferShader, as a weapon without an icon does.

@@ -106,8 +106,7 @@ const DEF_COMHUNKMEGS: *const c_char = c!("128");
 const DEF_COMZONEMEGS: *const c_char = c!("16");
 
 /// The CD key: 32 spaces in quake3, "123456789" in q3ded (Com_Init sets
-/// that, the C's `#ifdef DEDICATED` initialiser). `#[no_mangle]`: the
-/// client's C oracle (q3ref-client) reads and writes it by name.
+/// that, the C's `#ifdef DEDICATED` initialiser).
 pub static mut cl_cdkey: [c_char; 34] = {
     let mut k = [b' ' as c_char; 34];
     k[32] = 0;
@@ -2264,8 +2263,3 @@ pub unsafe extern "C" fn Field_CompleteCommand(field: *mut field_t) {
 
 #[allow(dead_code)]
 const _: (&str, &str) = (Q3_VERSION, CPUSTRING);
-
-//==============================================================================
-// For the differential tests (q3ref's shim_rust.c calls these; built with
-// the test-hooks feature): the zones and the hunk without the cvars and commands Com_Init* register, so the
-// tests' cvar and command lists stay as the C reference's.

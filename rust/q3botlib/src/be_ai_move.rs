@@ -15,8 +15,7 @@
 //! - `BotTravel_BFGJump` compares `result.ideal_viewangles` before setting
 //!   it (BotClearMoveResult leaves the angles, `movedir` and `weapon`
 //!   unset, and several travel functions return them so). The port's
-//!   results start zeroed (the oracle is built with
-//!   -ftrivial-auto-var-init=zero to match), as do
+//!   results start zeroed, as do
 //!   `BotPredictVisiblePosition`'s avoid times and tries, which the C leaves
 //!   uninitialised (never read: its avoid numbers are all 0).
 //! - Kept as the C has them: `BotTravel_Elevator` takes `abs()` of a float
@@ -1252,8 +1251,8 @@ pub(crate) unsafe fn BotClearMoveResult(moveresult: *mut bot_moveresult_t) {
     (*moveresult).flags = 0;
 }
 
-/// A result as the C's travel functions start one: zeroed (the oracle's
-/// zero-initialised locals), then BotClearMoveResult.
+/// A result as the C's travel functions start one: zeroed, then
+/// BotClearMoveResult.
 #[inline]
 unsafe fn new_result() -> bot_moveresult_t {
     let mut result: bot_moveresult_t = zeroed();

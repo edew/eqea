@@ -1,8 +1,8 @@
 //! The client's C types and constants. Everything that crosses a crate
 //! boundary (q_shared.h, qcommon.h, client.h, snd_local.h, the module and
 //! renderer interfaces, botlib.h ...) is q3types'; what is left here is
-//! what the client's own .c files define for themselves (from gen-types'
-//! last run, now hand-maintained), with the layout checks that compare each
+//! what the client's own .c files define for themselves (generated once
+//! by bindgen, now hand-maintained), with the layout checks that compare each
 //! struct's size and field offsets with what the C compiler gave them.
 #![allow(non_camel_case_types, non_snake_case, non_upper_case_globals, dead_code)]
 #![allow(clippy::all)]

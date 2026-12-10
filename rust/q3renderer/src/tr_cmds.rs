@@ -4,9 +4,8 @@
 //! performance counters. There is no render thread (r_smp is registered
 //! for configs that set it, and does nothing).
 //!
-//! As patched in this tree (upstream-patches/renderer/04): every command
-//! is padded to pointer alignment, and RB_ExecuteRenderCommands skips the
-//! same padding.
+//! This fork's change: every command is padded to pointer alignment, and
+//! RB_ExecuteRenderCommands skips the same padding.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
