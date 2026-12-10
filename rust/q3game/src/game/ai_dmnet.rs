@@ -421,7 +421,6 @@ pub unsafe fn BotGetLongTermGoal(
     let croucher: f32;
     let mut entinfo: aas_entityinfo_t = core::mem::zeroed();
     let mut botinfo: aas_entityinfo_t = core::mem::zeroed();
-    let mut wp: *mut bot_waypoint_t;
 
     if (*bs).ltgtype == LTG_TEAMHELP && retreat == 0 {
         //check for bot typing status message
@@ -826,14 +825,14 @@ pub unsafe fn BotGetLongTermGoal(
         //check for bot typing status message
         if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime(g) {
             strcpy(buf.as_mut_ptr(), c!(""));
-            wp = (*bs).patrolpoints;
-            while !wp.is_null() {
+            let mut wp = (*bs).patrolpoints;
+            while wp.is_some() {
                 // strcat in the C, unbounded (see the module comment)
-                Q_strcat(buf.as_mut_ptr(), size_of_val(&buf) as c_int, (*wp).name.as_ptr());
-                if !(*wp).next.is_null() {
+                Q_strcat(buf.as_mut_ptr(), size_of_val(&buf) as c_int, waypoint(wp, g).name.as_ptr());
+                if waypoint(wp, g).next.is_some() {
                     Q_strcat(buf.as_mut_ptr(), size_of_val(&buf) as c_int, c!(" to "));
                 }
-                wp = (*wp).next;
+                wp = waypoint(wp, g).next;
             }
             botai_initial_chat!(g, bs, s!("patrol_start"), buf.as_ptr(), null_mut::<c_char>());
             trap_BotEnterChat((*bs).cs, (*bs).decisionmaker, CHAT_TELL);
@@ -842,24 +841,25 @@ pub unsafe fn BotGetLongTermGoal(
             (*bs).teammessage_time = 0.0;
         }
         //
-        if (*bs).curpatrolpoint.is_null() {
+        if (*bs).curpatrolpoint.is_none() {
             (*bs).ltgtype = 0;
             return qfalse as c_int;
         }
         //if the bot touches the current goal
-        if trap_BotTouchingGoal(&(*bs).origin, &(*(*bs).curpatrolpoint).goal) != 0 {
+        let cur = *waypoint((*bs).curpatrolpoint, g);
+        if trap_BotTouchingGoal(&(*bs).origin, &cur.goal) != 0 {
             if (*bs).patrolflags & PATROL_BACK != 0 {
-                if !(*(*bs).curpatrolpoint).prev.is_null() {
-                    (*bs).curpatrolpoint = (*(*bs).curpatrolpoint).prev;
+                if cur.prev.is_some() {
+                    (*bs).curpatrolpoint = cur.prev;
                 } else {
-                    (*bs).curpatrolpoint = (*(*bs).curpatrolpoint).next;
+                    (*bs).curpatrolpoint = cur.next;
                     (*bs).patrolflags &= !PATROL_BACK;
                 }
             } else {
-                if !(*(*bs).curpatrolpoint).next.is_null() {
-                    (*bs).curpatrolpoint = (*(*bs).curpatrolpoint).next;
+                if cur.next.is_some() {
+                    (*bs).curpatrolpoint = cur.next;
                 } else {
-                    (*bs).curpatrolpoint = (*(*bs).curpatrolpoint).prev;
+                    (*bs).curpatrolpoint = cur.prev;
                     (*bs).patrolflags |= PATROL_BACK;
                 }
             }
@@ -870,11 +870,11 @@ pub unsafe fn BotGetLongTermGoal(
             trap_BotEnterChat((*bs).cs, (*bs).decisionmaker, CHAT_TELL);
             (*bs).ltgtype = 0;
         }
-        if (*bs).curpatrolpoint.is_null() {
+        if (*bs).curpatrolpoint.is_none() {
             (*bs).ltgtype = 0;
             return qfalse as c_int;
         }
-        *goal = (*(*bs).curpatrolpoint).goal;
+        *goal = waypoint((*bs).curpatrolpoint, g).goal;
         return qtrue as c_int;
     }
     // #ifdef CTF (ai_main.h defines it)
@@ -1692,24 +1692,24 @@ pub unsafe fn AINode_Seek_ActivateEntity(bs: *mut bot_state_t, g: &mut Game) -> 
     // no enemy
     (*bs).enemy = -1;
     // if the bot has no activate goal
-    if (*bs).activatestack.is_null() {
+    if (*bs).activatestack.is_none() {
         BotClearActivateGoalStack(bs, g);
         AIEnter_Seek_NBG(bs, s!("activate entity: no goal"), g);
         return qfalse as c_int;
     }
     //
-    goal = addr_of_mut!((*(*bs).activatestack).goal);
+    goal = addr_of_mut!((*activate_top(bs)).goal);
     // initialize target being visible to false
     targetvisible = qfalse as c_int;
     // if the bot has to shoot at a target to activate something
-    if (*(*bs).activatestack).shoot != 0 {
+    if (*activate_top(bs)).shoot != 0 {
         //
         BotAI_Trace(
             &mut bsptrace,
             (*bs).eye.as_mut_ptr(),
             null_mut(),
             null_mut(),
-            (*(*bs).activatestack).target.as_mut_ptr(),
+            (*activate_top(bs)).target.as_mut_ptr(),
             (*bs).entitynum,
             MASK_SHOT,
         );
@@ -1717,8 +1717,8 @@ pub unsafe fn AINode_Seek_ActivateEntity(bs: *mut bot_state_t, g: &mut Game) -> 
         if bsptrace.fraction >= 1.0 || bsptrace.ent == (*goal).entitynum {
             targetvisible = qtrue as c_int;
             // if holding the right weapon
-            if (*bs).cur_ps.weapon == (*(*bs).activatestack).weapon {
-                VectorSubtract((*(*bs).activatestack).target.as_ptr(), (*bs).eye.as_ptr(), dir.as_mut_ptr());
+            if (*bs).cur_ps.weapon == (*activate_top(bs)).weapon {
+                VectorSubtract((*activate_top(bs)).target.as_ptr(), (*bs).eye.as_ptr(), dir.as_mut_ptr());
                 vectoangles(dir.as_ptr(), ideal_viewangles.as_mut_ptr());
                 // if the bot is pretty close with it's aim
                 if InFieldOfVision((*bs).viewangles.as_mut_ptr(), 20.0, ideal_viewangles.as_mut_ptr()) != 0 {
@@ -1732,15 +1732,15 @@ pub unsafe fn AINode_Seek_ActivateEntity(bs: *mut bot_state_t, g: &mut Game) -> 
         // get the entity info of the entity the bot is shooting at
         BotEntityInfo((*goal).entitynum, &mut entinfo);
         // if the entity the bot shoots at moved
-        if VectorCompare((*(*bs).activatestack).origin.as_ptr(), entinfo.origin.as_ptr()) == 0 {
-            (*(*bs).activatestack).time = 0.0;
+        if VectorCompare((*activate_top(bs)).origin.as_ptr(), entinfo.origin.as_ptr()) == 0 {
+            (*activate_top(bs)).time = 0.0;
         }
         // if the activate goal has been activated or the bot takes too long
-        if (*(*bs).activatestack).time < FloatTime(g) {
+        if (*activate_top(bs)).time < FloatTime(g) {
             BotPopFromActivateGoalStack(bs, g);
             // if there are more activate goals on the stack
-            if !(*bs).activatestack.is_null() {
-                (*(*bs).activatestack).time = FloatTime(g) + 10.0;
+            if (*bs).activatestack.is_some() {
+                (*activate_top(bs)).time = FloatTime(g) + 10.0;
                 return qfalse as c_int;
             }
             AIEnter_Seek_NBG(bs, s!("activate entity: time out"), g);
@@ -1750,21 +1750,21 @@ pub unsafe fn AINode_Seek_ActivateEntity(bs: *mut bot_state_t, g: &mut Game) -> 
     } else {
         // if the bot has no goal
         if goal.is_null() {
-            (*(*bs).activatestack).time = 0.0;
+            (*activate_top(bs)).time = 0.0;
         }
         // if the bot does not have a shoot goal
-        else if (*(*bs).activatestack).shoot == 0 {
+        else if (*activate_top(bs)).shoot == 0 {
             //if the bot touches the current goal
             if trap_BotTouchingGoal(&(*bs).origin, &*goal) != 0 {
-                (*(*bs).activatestack).time = 0.0;
+                (*activate_top(bs)).time = 0.0;
             }
         }
         // if the activate goal has been activated or the bot takes too long
-        if (*(*bs).activatestack).time < FloatTime(g) {
+        if (*activate_top(bs)).time < FloatTime(g) {
             BotPopFromActivateGoalStack(bs, g);
             // if there are more activate goals on the stack
-            if !(*bs).activatestack.is_null() {
-                (*(*bs).activatestack).time = FloatTime(g) + 10.0;
+            if (*bs).activatestack.is_some() {
+                (*activate_top(bs)).time = FloatTime(g) + 10.0;
                 return qfalse as c_int;
             }
             AIEnter_Seek_NBG(bs, s!("activate entity: activated"), g);
@@ -1783,7 +1783,7 @@ pub unsafe fn AINode_Seek_ActivateEntity(bs: *mut bot_state_t, g: &mut Game) -> 
             //reset the avoid reach, otherwise bot is stuck in current area
             trap_BotResetAvoidReach((*bs).ms);
             //
-            (*(*bs).activatestack).time = 0.0;
+            (*activate_top(bs)).time = 0.0;
         }
         //check if the bot is blocked
         BotAIBlocked(bs, &mut moveresult, qtrue as c_int, g);
@@ -1791,10 +1791,10 @@ pub unsafe fn AINode_Seek_ActivateEntity(bs: *mut bot_state_t, g: &mut Game) -> 
     //
     BotClearPath(bs, &mut moveresult, g);
     // if the bot has to shoot to activate
-    if (*(*bs).activatestack).shoot != 0 {
+    if (*activate_top(bs)).shoot != 0 {
         // if the view angles aren't yet used for the movement
         if moveresult.flags & MOVERESULT_MOVEMENTVIEW == 0 {
-            VectorSubtract((*(*bs).activatestack).target.as_ptr(), (*bs).eye.as_ptr(), dir.as_mut_ptr());
+            VectorSubtract((*activate_top(bs)).target.as_ptr(), (*bs).eye.as_ptr(), dir.as_mut_ptr());
             vectoangles(dir.as_ptr(), moveresult.ideal_viewangles.as_mut_ptr());
             moveresult.flags |= MOVERESULT_MOVEMENTVIEW;
         }
@@ -1802,12 +1802,12 @@ pub unsafe fn AINode_Seek_ActivateEntity(bs: *mut bot_state_t, g: &mut Game) -> 
         if moveresult.flags & MOVERESULT_MOVEMENTWEAPON == 0 {
             moveresult.flags |= MOVERESULT_MOVEMENTWEAPON;
             //
-            (*(*bs).activatestack).weapon = BotSelectActivateWeapon(bs);
-            if (*(*bs).activatestack).weapon == -1 {
+            (*activate_top(bs)).weapon = BotSelectActivateWeapon(bs);
+            if (*activate_top(bs)).weapon == -1 {
                 //FIXME: find a decent weapon first
-                (*(*bs).activatestack).weapon = 0;
+                (*activate_top(bs)).weapon = 0;
             }
-            moveresult.weapon = (*(*bs).activatestack).weapon;
+            moveresult.weapon = (*activate_top(bs)).weapon;
         }
     }
     // if the ideal view angles are set for movement

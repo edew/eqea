@@ -28,7 +28,7 @@ PUSHMOVE
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct pushed_t {
-    pub ent: *mut gentity_t,
+    pub ent: EntIdx,
     pub origin: vec3_t,
     pub angles: vec3_t,
     pub deltayaw: f32,
@@ -146,8 +146,12 @@ pub unsafe fn G_TryPushingEntity(
         g_error!(c!("pushed_p > &pushed[MAX_GENTITIES]"));
     }
     // (deltayaw is read for clients only, as it is set)
-    let mut saved =
-        pushed_t { ent: check, origin: (*check).s.pos.trBase, angles: (*check).s.apos.trBase, deltayaw: 0.0 };
+    let mut saved = pushed_t {
+        ent: EntIdx::of(check),
+        origin: (*check).s.pos.trBase,
+        angles: (*check).s.apos.trBase,
+        deltayaw: 0.0,
+    };
     if !(*check).client.is_null() {
         saved.deltayaw = (*(*check).client).ps.delta_angles[YAW] as f32;
         saved.origin = (*(*check).client).ps.origin;
@@ -443,13 +447,14 @@ pub unsafe fn G_MoverPush(
         // go backwards, so if the same entity was pushed
         // twice, it goes back to the original position
         for p in g.pushed.iter().rev() {
-            (*p.ent).s.pos.trBase = p.origin;
-            (*p.ent).s.apos.trBase = p.angles;
-            if !(*p.ent).client.is_null() {
-                (*(*p.ent).client).ps.delta_angles[YAW] = c_ftoi(p.deltayaw);
-                (*(*p.ent).client).ps.origin = p.origin;
+            let e = p.ent.ptr();
+            (*e).s.pos.trBase = p.origin;
+            (*e).s.apos.trBase = p.angles;
+            if !(*e).client.is_null() {
+                (*(*e).client).ps.delta_angles[YAW] = c_ftoi(p.deltayaw);
+                (*(*e).client).ps.origin = p.origin;
             }
-            trap_LinkEntity(&mut *p.ent);
+            trap_LinkEntity(&mut *e);
         }
         return qfalse;
     }

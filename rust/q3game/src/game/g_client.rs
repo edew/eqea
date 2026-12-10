@@ -302,7 +302,7 @@ pub unsafe fn InitBodyQue(g: &mut Game) {
         ent = G_Spawn(g);
         (*ent).classname = c!("bodyque") as *mut c_char;
         (*ent).neverFree = qtrue;
-        g.level.bodyQue[i as usize] = ent;
+        g.level.bodyQue[i as usize] = EntIdx::of(ent);
         i += 1;
     }
 }
@@ -350,7 +350,7 @@ pub unsafe fn CopyToBodyQue(ent: *mut gentity_t, g: &mut Game) {
     }
 
     // grab a body que and cycle to the next one
-    body = g.level.bodyQue[g.level.bodyQueIndex as usize];
+    body = g.level.bodyQue[g.level.bodyQueIndex as usize].ptr();
     g.level.bodyQueIndex = (g.level.bodyQueIndex + 1) % BODY_QUEUE_SIZE;
 
     trap_UnlinkEntity(&mut *body);

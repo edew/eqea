@@ -86,20 +86,19 @@ pub unsafe extern "C-unwind" fn BotGetItemTeamGoal(goalname: *mut c_char, goal: 
 BotGetMessageTeamGoal
 ==================
 */
-pub unsafe extern "C-unwind" fn BotGetMessageTeamGoal(
+pub unsafe fn BotGetMessageTeamGoal(
     bs: *mut bot_state_t,
     goalname: *mut c_char,
     goal: *mut bot_goal_t,
+    g: &mut Game,
 ) -> c_int {
-    let cp: *mut bot_waypoint_t;
-
     if BotGetItemTeamGoal(goalname, goal) != 0 {
         return qtrue as c_int;
     }
 
-    cp = BotFindWayPoint((*bs).checkpoints, goalname);
-    if !cp.is_null() {
-        *goal = (*cp).goal;
+    let cp = BotFindWayPoint((*bs).checkpoints, goalname, g);
+    if cp.is_some() {
+        *goal = waypoint(cp, g).goal;
         return qtrue as c_int;
     }
     qfalse as c_int
@@ -252,13 +251,13 @@ TeamPlayIsOn
 pub unsafe fn BotGetPatrolWaypoints(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &mut Game) -> c_int {
     let mut keyarea = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut patrolflags: c_int;
-    let mut wp: *mut bot_waypoint_t;
-    let mut newwp: *mut bot_waypoint_t;
-    let mut newpatrolpoints: *mut bot_waypoint_t;
+    let mut wp: Idx;
+    let mut newwp: Idx;
+    let mut newpatrolpoints: Idx;
     let mut keyareamatch: bot_match_t = core::mem::zeroed();
     let mut goal: bot_goal_t = core::mem::zeroed();
 
-    newpatrolpoints = null_mut();
+    newpatrolpoints = Idx::NONE;
     patrolflags = 0;
     //
     trap_BotMatchVariable(&mut *match_, KEYAREA, &mut keyarea);
@@ -267,34 +266,34 @@ pub unsafe fn BotGetPatrolWaypoints(bs: *mut bot_state_t, match_: *mut bot_match
         if trap_BotFindMatch(cs(keyarea.as_mut_ptr()), &mut keyareamatch, MTCONTEXT_PATROLKEYAREA as c_ulong) == 0 {
             trap_EA_SayTeam((*bs).client, cs(s!("what do you say?")));
             BotFreeWaypoints(newpatrolpoints, g);
-            (*bs).patrolpoints = null_mut();
+            (*bs).patrolpoints = Idx::NONE;
             return qfalse as c_int;
         }
         trap_BotMatchVariable(&mut keyareamatch, KEYAREA, &mut keyarea);
-        if BotGetMessageTeamGoal(bs, keyarea.as_mut_ptr(), &mut goal) == 0 {
+        if BotGetMessageTeamGoal(bs, keyarea.as_mut_ptr(), &mut goal, g) == 0 {
             //BotAI_BotInitialChat(bs, "cannotfind", keyarea, NULL);
             //trap_BotEnterChat(bs->cs, 0, CHAT_TEAM);
             BotFreeWaypoints(newpatrolpoints, g);
-            (*bs).patrolpoints = null_mut();
+            (*bs).patrolpoints = Idx::NONE;
             return qfalse as c_int;
         }
         //create a new waypoint
         newwp = BotCreateWayPoint(keyarea.as_mut_ptr(), goal.origin.as_mut_ptr(), goal.areanum, g);
-        if newwp.is_null() {
+        if newwp.is_none() {
             break;
         }
         //add the waypoint to the patrol points
-        (*newwp).next = null_mut();
+        waypoint(newwp, g).next = Idx::NONE;
         wp = newpatrolpoints;
-        while !wp.is_null() && !(*wp).next.is_null() {
-            wp = (*wp).next;
+        while wp.is_some() && waypoint(wp, g).next.is_some() {
+            wp = waypoint(wp, g).next;
         }
-        if wp.is_null() {
+        if wp.is_none() {
             newpatrolpoints = newwp;
-            (*newwp).prev = null_mut();
+            waypoint(newwp, g).prev = Idx::NONE;
         } else {
-            (*wp).next = newwp;
-            (*newwp).prev = wp;
+            waypoint(wp, g).next = newwp;
+            waypoint(newwp, g).prev = wp;
         }
         //
         if keyareamatch.subtype & ST_BACK != 0 {
@@ -310,7 +309,7 @@ pub unsafe fn BotGetPatrolWaypoints(bs: *mut bot_state_t, match_: *mut bot_match
         }
     }
     //
-    if newpatrolpoints.is_null() || (*newpatrolpoints).next.is_null() {
+    if newpatrolpoints.is_none() || waypoint(newpatrolpoints, g).next.is_none() {
         trap_EA_SayTeam((*bs).client, cs(s!("I need more key points to patrol\n")));
         BotFreeWaypoints(newpatrolpoints, g);
         return qfalse as c_int;
@@ -481,7 +480,7 @@ pub unsafe fn BotMatch_HelpAccompany(bs: *mut bot_state_t, match_: *mut bot_matc
             //get the match variable
             trap_BotMatchVariable(&mut *m, ITEM, &mut itemname);
             //
-            if BotGetMessageTeamGoal(bs, itemname.as_mut_ptr(), &mut (*bs).teamgoal) == 0 {
+            if BotGetMessageTeamGoal(bs, itemname.as_mut_ptr(), &mut (*bs).teamgoal, g) == 0 {
                 //BotAI_BotInitialChat(bs, "cannotfind", itemname, NULL);
                 //trap_BotEnterChat(bs->cs, bs->client, CHAT_TEAM);
                 return;
@@ -556,7 +555,7 @@ pub unsafe fn BotMatch_DefendKeyArea(bs: *mut bot_state_t, match_: *mut bot_matc
     //get the match variable
     trap_BotMatchVariable(&mut *m, KEYAREA, &mut itemname);
     //
-    if BotGetMessageTeamGoal(bs, itemname.as_mut_ptr(), &mut (*bs).teamgoal) == 0 {
+    if BotGetMessageTeamGoal(bs, itemname.as_mut_ptr(), &mut (*bs).teamgoal, g) == 0 {
         //BotAI_BotInitialChat(bs, "cannotfind", itemname, NULL);
         //trap_BotEnterChat(bs->cs, bs->client, CHAT_TEAM);
         return;
@@ -608,7 +607,7 @@ pub unsafe fn BotMatch_GetItem(bs: *mut bot_state_t, match_: *mut bot_match_t, g
     //get the match variable
     trap_BotMatchVariable(&mut *m, ITEM, &mut itemname);
     //
-    if BotGetMessageTeamGoal(bs, itemname.as_mut_ptr(), &mut (*bs).teamgoal) == 0 {
+    if BotGetMessageTeamGoal(bs, itemname.as_mut_ptr(), &mut (*bs).teamgoal, g) == 0 {
         //BotAI_BotInitialChat(bs, "cannotfind", itemname, NULL);
         //trap_BotEnterChat(bs->cs, bs->client, CHAT_TEAM);
         return;
@@ -699,7 +698,7 @@ pub unsafe fn BotMatch_Camp(bs: *mut bot_state_t, match_: *mut bot_match_t, g: &
             trap_BotEnterChat((*bs).cs, client, CHAT_TELL);
             return;
         }
-    } else if BotGetMessageTeamGoal(bs, itemname.as_mut_ptr(), &mut (*bs).teamgoal) == 0 {
+    } else if BotGetMessageTeamGoal(bs, itemname.as_mut_ptr(), &mut (*bs).teamgoal, g) == 0 {
         //BotAI_BotInitialChat(bs, "cannotfind", itemname, NULL);
         //client = ClientFromName(netname);
         //trap_BotEnterChat(bs->cs, client, CHAT_TELL);
@@ -1135,7 +1134,7 @@ pub unsafe fn BotMatch_CheckPoint(bs: *mut bot_state_t, match_: *mut bot_match_t
     let mut buf = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut position: vec3_t = [0.0; 3];
-    let mut cp: *mut bot_waypoint_t;
+    let mut cp: Idx;
     let m = match_;
 
     if TeamPlayIsOn(g) == 0 {
@@ -1167,46 +1166,48 @@ pub unsafe fn BotMatch_CheckPoint(bs: *mut bot_state_t, match_: *mut bot_match_t
     //
     trap_BotMatchVariable(&mut *m, NAME, &mut buf);
     //check if there already exists a checkpoint with this name
-    cp = BotFindWayPoint((*bs).checkpoints, buf.as_mut_ptr());
-    if !cp.is_null() {
-        if !(*cp).next.is_null() {
-            (*(*cp).next).prev = (*cp).prev;
+    cp = BotFindWayPoint((*bs).checkpoints, buf.as_mut_ptr(), g);
+    if cp.is_some() {
+        let (next, prev) = (waypoint(cp, g).next, waypoint(cp, g).prev);
+        if next.is_some() {
+            waypoint(next, g).prev = prev;
         }
-        if !(*cp).prev.is_null() {
-            (*(*cp).prev).next = (*cp).next;
+        if prev.is_some() {
+            waypoint(prev, g).next = next;
         } else {
-            (*bs).checkpoints = (*cp).next;
+            (*bs).checkpoints = next;
         }
-        (*cp).inuse = qfalse as c_int;
+        waypoint(cp, g).inuse = qfalse as c_int;
     }
     //create a new check point
     cp = BotCreateWayPoint(buf.as_mut_ptr(), position.as_mut_ptr(), areanum, g);
-    if cp.is_null() {
+    if cp.is_none() {
         // the C dereferences NULL here (out of waypoints)
         return;
     }
     //add the check point to the bot's known chech points
-    (*cp).next = (*bs).checkpoints;
-    if !(*bs).checkpoints.is_null() {
-        (*(*bs).checkpoints).prev = cp;
+    waypoint(cp, g).next = (*bs).checkpoints;
+    if (*bs).checkpoints.is_some() {
+        waypoint((*bs).checkpoints, g).prev = cp;
     }
     (*bs).checkpoints = cp;
     //
     if BotAddressedToBot(bs, match_, g) != 0 {
+        let mut cp = *waypoint(cp, g);
         com_sprintf!(
             buf.as_mut_ptr(),
             buf.len() as c_int,
             c!("%1.0f %1.0f %1.0f"),
-            (*cp).goal.origin[0] as f64,
-            (*cp).goal.origin[1] as f64,
-            (*cp).goal.origin[2] as f64,
+            cp.goal.origin[0] as f64,
+            cp.goal.origin[1] as f64,
+            cp.goal.origin[2] as f64,
         );
 
         botai_initial_chat!(
             g,
             bs,
             s!("checkpoint_confirm"),
-            (*cp).name.as_mut_ptr(),
+            cp.name.as_mut_ptr(),
             buf.as_mut_ptr(),
             null_mut::<c_char>(),
         );

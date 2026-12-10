@@ -66,8 +66,9 @@ pub struct bot_waypoint_s {
     pub inuse: c_int,
     pub name: [c_char; 32usize],
     pub goal: bot_goal_t,
-    pub next: *mut bot_waypoint_s,
-    pub prev: *mut bot_waypoint_s,
+    /// the neighbours in its list, in the game's botai_waypoints
+    pub next: Idx,
+    pub prev: Idx,
 }
 ///check points
 pub type bot_waypoint_t = bot_waypoint_s;
@@ -98,7 +99,8 @@ pub struct bot_activategoal_s {
     ///true if the areas are disabled for the routing
     pub areasdisabled: c_int,
     ///next activate goal on stack
-    pub next: *mut bot_activategoal_s,
+    /// the next goal down the stack, in the bot's activategoalheap
+    pub next: Idx,
 }
 pub type bot_activategoal_t = bot_activategoal_s;
 ///bot state
@@ -377,15 +379,16 @@ pub struct bot_state_s {
     ///formation goal
     pub formation_goal: bot_goal_t,
     ///first activate goal on the stack
-    pub activatestack: *mut bot_activategoal_t,
+    /// the top of the stack, in activategoalheap
+    pub activatestack: Idx,
     ///activate goal heap
     pub activategoalheap: [bot_activategoal_t; 8usize],
     ///check points
-    pub checkpoints: *mut bot_waypoint_t,
+    pub checkpoints: Idx,
     ///patrol points
-    pub patrolpoints: *mut bot_waypoint_t,
+    pub patrolpoints: Idx,
     ///current patrol point the bot is going for
-    pub curpatrolpoint: *mut bot_waypoint_t,
+    pub curpatrolpoint: Idx,
     ///patrol flags
     pub patrolflags: c_int,
 }

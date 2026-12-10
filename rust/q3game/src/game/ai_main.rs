@@ -41,7 +41,8 @@ pub struct Ai {
     /// BotAIStartFrame's `static` lastbotthink_time
     pub BotAIStartFrame_lastbotthink_time: c_int,
     pub botai_waypoints: [bot_waypoint_t; MAX_WAYPOINTS],
-    pub botai_freewaypoints: *mut bot_waypoint_t,
+    /// the free list of botai_waypoints
+    pub botai_freewaypoints: Idx,
     pub gametype: c_int,
     pub maxclients: c_int,
     pub lastteleport_origin: vec3_t,
@@ -117,7 +118,7 @@ impl Ai {
             BotAIStartFrame_botlib_residual: 0,
             BotAIStartFrame_lastbotthink_time: 0,
             botai_waypoints: unsafe { core::mem::zeroed() },
-            botai_freewaypoints: null_mut(),
+            botai_freewaypoints: Idx::NONE,
             gametype: 0,
             maxclients: 0,
             lastteleport_origin: [0.0; 3],

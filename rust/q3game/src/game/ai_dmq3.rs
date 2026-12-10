@@ -2249,31 +2249,30 @@ pub unsafe extern "C-unwind" fn BotInLavaOrSlime(bs: *mut bot_state_t) -> qboole
 BotCreateWayPoint
 ==================
 */
-pub unsafe fn BotCreateWayPoint(
-    name: *mut c_char,
-    origin: *mut vec_t,
-    areanum: c_int,
-    g: &mut Game,
-) -> *mut bot_waypoint_t {
-    let wp: *mut bot_waypoint_t;
+pub unsafe fn BotCreateWayPoint(name: *mut c_char, origin: *mut vec_t, areanum: c_int, g: &mut Game) -> Idx {
     let waypointmins: vec3_t = [-8.0, -8.0, -8.0];
     let waypointmaxs: vec3_t = [8.0, 8.0, 8.0];
 
-    wp = g.ai.botai_freewaypoints;
-    if wp.is_null() {
+    let Some(i) = g.ai.botai_freewaypoints.get() else {
         botai_print!(PRT_WARNING, c!("BotCreateWayPoint: Out of waypoints\n") as *mut c_char);
-        return null_mut();
-    }
-    g.ai.botai_freewaypoints = (*g.ai.botai_freewaypoints).next;
+        return Idx::NONE;
+    };
+    let wp = &mut g.ai.botai_waypoints[i];
+    g.ai.botai_freewaypoints = wp.next;
 
-    Q_strncpyz((*wp).name.as_mut_ptr(), name, size_of_val(&(*wp).name) as c_int);
-    VectorCopy(origin, (*wp).goal.origin.as_mut_ptr());
-    VectorCopy(waypointmins.as_ptr(), (*wp).goal.mins.as_mut_ptr());
-    VectorCopy(waypointmaxs.as_ptr(), (*wp).goal.maxs.as_mut_ptr());
-    (*wp).goal.areanum = areanum;
-    (*wp).next = null_mut();
-    (*wp).prev = null_mut();
-    wp
+    Q_strncpyz(wp.name.as_mut_ptr(), name, size_of_val(&wp.name) as c_int);
+    VectorCopy(origin, wp.goal.origin.as_mut_ptr());
+    VectorCopy(waypointmins.as_ptr(), wp.goal.mins.as_mut_ptr());
+    VectorCopy(waypointmaxs.as_ptr(), wp.goal.maxs.as_mut_ptr());
+    wp.goal.areanum = areanum;
+    wp.next = Idx::NONE;
+    wp.prev = Idx::NONE;
+    Idx::some(i)
+}
+
+/// Waypoint `i` of the game's botai_waypoints.
+pub fn waypoint(i: Idx, g: &mut Game) -> &mut bot_waypoint_t {
+    &mut g.ai.botai_waypoints[i.get().expect("a NULL waypoint")]
 }
 
 /*
@@ -2281,20 +2280,15 @@ pub unsafe fn BotCreateWayPoint(
 BotFindWayPoint
 ==================
 */
-pub unsafe extern "C-unwind" fn BotFindWayPoint(
-    waypoints: *mut bot_waypoint_t,
-    name: *mut c_char,
-) -> *mut bot_waypoint_t {
-    let mut wp: *mut bot_waypoint_t;
-
-    wp = waypoints;
-    while !wp.is_null() {
-        if Q_stricmp((*wp).name.as_ptr(), name) == 0 {
+pub unsafe fn BotFindWayPoint(waypoints: Idx, name: *mut c_char, g: &mut Game) -> Idx {
+    let mut wp = waypoints;
+    while wp.is_some() {
+        if Q_stricmp(waypoint(wp, g).name.as_ptr(), name) == 0 {
             return wp;
         }
-        wp = (*wp).next;
+        wp = waypoint(wp, g).next;
     }
-    null_mut()
+    Idx::NONE
 }
 
 /*
@@ -2302,12 +2296,10 @@ pub unsafe extern "C-unwind" fn BotFindWayPoint(
 BotFreeWaypoints
 ==================
 */
-pub unsafe fn BotFreeWaypoints(mut wp: *mut bot_waypoint_t, g: &mut Game) {
-    let mut nextwp: *mut bot_waypoint_t;
-
-    while !wp.is_null() {
-        nextwp = (*wp).next;
-        (*wp).next = g.ai.botai_freewaypoints;
+pub fn BotFreeWaypoints(mut wp: Idx, g: &mut Game) {
+    while wp.is_some() {
+        let nextwp = waypoint(wp, g).next;
+        waypoint(wp, g).next = g.ai.botai_freewaypoints;
         g.ai.botai_freewaypoints = wp;
         wp = nextwp;
     }
@@ -2318,15 +2310,11 @@ pub unsafe fn BotFreeWaypoints(mut wp: *mut bot_waypoint_t, g: &mut Game) {
 BotInitWaypoints
 ==================
 */
-pub unsafe fn BotInitWaypoints(g: &mut Game) {
-    let mut i: usize;
-
-    g.ai.botai_freewaypoints = null_mut();
-    i = 0;
-    while i < MAX_WAYPOINTS {
+pub fn BotInitWaypoints(g: &mut Game) {
+    g.ai.botai_freewaypoints = Idx::NONE;
+    for i in 0..MAX_WAYPOINTS {
         g.ai.botai_waypoints[i].next = g.ai.botai_freewaypoints;
-        g.ai.botai_freewaypoints = addr_of_mut!(g.ai.botai_waypoints[i]);
-        i += 1;
+        g.ai.botai_freewaypoints = Idx::some(i);
     }
 }
 
@@ -4729,13 +4717,13 @@ BotPopFromActivateGoalStack
 ==================
 */
 pub unsafe fn BotPopFromActivateGoalStack(bs: *mut bot_state_t, g: &mut Game) -> c_int {
-    if (*bs).activatestack.is_null() {
+    if (*bs).activatestack.is_none() {
         return qfalse as c_int;
     }
-    BotEnableActivateGoalAreas((*bs).activatestack, qtrue as c_int);
-    (*(*bs).activatestack).inuse = qfalse as c_int;
-    (*(*bs).activatestack).justused_time = FloatTime(g);
-    (*bs).activatestack = (*(*bs).activatestack).next;
+    BotEnableActivateGoalAreas(activate_top(bs), qtrue as c_int);
+    (*activate_top(bs)).inuse = qfalse as c_int;
+    (*activate_top(bs)).justused_time = FloatTime(g);
+    (*bs).activatestack = (*activate_top(bs)).next;
     qtrue as c_int
 }
 
@@ -4771,10 +4759,23 @@ pub unsafe fn BotPushOntoActivateGoalStack(
         (*bs).activategoalheap[b] = *activategoal;
         (*bs).activategoalheap[b].inuse = qtrue as c_int;
         (*bs).activategoalheap[b].next = (*bs).activatestack;
-        (*bs).activatestack = addr_of_mut!((*bs).activategoalheap[b]);
+        (*bs).activatestack = Idx::some(b);
         return qtrue as c_int;
     }
     qfalse as c_int
+}
+
+/// Goal `i` of the bot's activategoalheap (NULL for none).
+pub unsafe fn activate_at(bs: *mut bot_state_t, i: Idx) -> *mut bot_activategoal_t {
+    match i.get() {
+        Some(i) => addr_of_mut!((*bs).activategoalheap[i]),
+        None => null_mut(),
+    }
+}
+
+/// The top of the bot's activate goal stack (NULL when empty).
+pub unsafe fn activate_top(bs: *mut bot_state_t) -> *mut bot_activategoal_t {
+    activate_at(bs, (*bs).activatestack)
 }
 
 /*
@@ -4783,7 +4784,7 @@ BotClearActivateGoalStack
 ==================
 */
 pub unsafe fn BotClearActivateGoalStack(bs: *mut bot_state_t, g: &mut Game) {
-    while !(*bs).activatestack.is_null() {
+    while (*bs).activatestack.is_some() {
         BotPopFromActivateGoalStack(bs, g);
     }
 }
@@ -4816,16 +4817,16 @@ pub unsafe fn BotIsGoingToActivateEntity(bs: *mut bot_state_t, entitynum: c_int,
     let mut a: *mut bot_activategoal_t;
     let mut i: usize;
 
-    a = (*bs).activatestack;
+    a = activate_top(bs);
     while !a.is_null() {
         if (*a).time < FloatTime(g) {
-            a = (*a).next;
+            a = activate_at(bs, (*a).next);
             continue;
         }
         if (*a).goal.entitynum == entitynum {
             return qtrue as c_int;
         }
-        a = (*a).next;
+        a = activate_at(bs, (*a).next);
     }
     i = 0;
     while i < MAX_ACTIVATESTACK as usize {
@@ -5035,11 +5036,11 @@ pub unsafe fn BotGetActivateGoal(
                 continue;
             }
             // if the bot tries to activate this button already
-            if !(*bs).activatestack.is_null()
-                && (*(*bs).activatestack).inuse != 0
-                && (*(*bs).activatestack).goal.entitynum == (*activategoal).goal.entitynum
-                && (*(*bs).activatestack).time > FloatTime(g)
-                && (*(*bs).activatestack).start_time < FloatTime(g) - 2.0
+            if (*bs).activatestack.is_some()
+                && (*activate_top(bs)).inuse != 0
+                && (*activate_top(bs)).goal.entitynum == (*activategoal).goal.entitynum
+                && (*activate_top(bs)).time > FloatTime(g)
+                && (*activate_top(bs)).start_time < FloatTime(g) - 2.0
             {
                 continue;
             }
@@ -5069,11 +5070,11 @@ pub unsafe fn BotGetActivateGoal(
                 continue;
             }
             // if the bot tries to activate this trigger already
-            if !(*bs).activatestack.is_null()
-                && (*(*bs).activatestack).inuse != 0
-                && (*(*bs).activatestack).goal.entitynum == (*activategoal).goal.entitynum
-                && (*(*bs).activatestack).time > FloatTime(g)
-                && (*(*bs).activatestack).start_time < FloatTime(g) - 2.0
+            if (*bs).activatestack.is_some()
+                && (*activate_top(bs)).inuse != 0
+                && (*activate_top(bs)).goal.entitynum == (*activategoal).goal.entitynum
+                && (*activate_top(bs)).time > FloatTime(g)
+                && (*activate_top(bs)).start_time < FloatTime(g) - 2.0
             {
                 continue;
             }
@@ -5224,8 +5225,8 @@ pub unsafe fn BotAIBlocked(bs: *mut bot_state_t, moveresult: *mut bot_moveresult
         bspent = BotGetActivateGoal(bs, entinfo.number, &mut activategoal, g);
         if bspent != 0 {
             //
-            if !(*bs).activatestack.is_null() && (*(*bs).activatestack).inuse == 0 {
-                (*bs).activatestack = null_mut();
+            if (*bs).activatestack.is_some() && (*activate_top(bs)).inuse == 0 {
+                (*bs).activatestack = Idx::NONE;
             }
             // if not already trying to activate this entity
             if BotIsGoingToActivateEntity(bs, activategoal.goal.entitynum, g) == 0 {
@@ -5353,8 +5354,8 @@ pub unsafe fn BotAIPredictObstacles(bs: *mut bot_state_t, goal: *mut bot_goal_t,
                     bspent = BotGetActivateGoal(bs, entitynum, &mut activategoal, g);
                     if bspent != 0 {
                         //
-                        if !(*bs).activatestack.is_null() && (*(*bs).activatestack).inuse == 0 {
-                            (*bs).activatestack = null_mut();
+                        if (*bs).activatestack.is_some() && (*activate_top(bs)).inuse == 0 {
+                            (*bs).activatestack = Idx::NONE;
                         }
                         // if not already trying to activate this entity
                         if BotIsGoingToActivateEntity(bs, activategoal.goal.entitynum, g) == 0 {

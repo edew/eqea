@@ -431,7 +431,7 @@ pub struct level_locals_t {
     pub locationHead: EntIdx,
     /// dead bodies
     pub bodyQueIndex: c_int,
-    pub bodyQue: [*mut gentity_t; 8usize],
+    pub bodyQue: [EntIdx; 8usize],
     #[cfg(missionpack)]
     pub portalSequence: c_int,
 }
