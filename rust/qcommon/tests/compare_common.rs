@@ -3,23 +3,31 @@
 //!
 //! - The zone: each side's mainzone and smallzone pointed at a fresh
 //!   buffer of the same size, the same random sequence of allocations and
-//!   frees on both, compared as offsets from the zone, available memory,
-//!   printed text and the zone's bytes (pointers inside it as offsets).
+//!   frees on both, compared as available memory, printed text and the
+//!   contents of every live allocation (each written by the caller).
 //! - The hunk: both initialised by Com_InitHunkMemory with com_hunkMegs on
 //!   each side's own cvars (as a dedicated server, so it can be small);
 //!   each case clears both and runs the same allocations, temp
-//!   allocations, frees, marks and clears, compared as offsets, remaining
-//!   memory and the whole hunk's bytes.
+//!   allocations, frees, marks and clears, compared as remaining memory,
+//!   Hunk_Alloc's zero fill and the contents of the live allocations.
 //! - Com_Filter, Com_FilterPath, Com_StringContains, Com_HashKey,
 //!   Info_Print, the command line (Com_ParseCommandLine, Com_SafeMode,
 //!   Com_StartupVariable, Com_AddStartupCommands), Field_CompleteCommand.
 //! - net_chan: the address routines, and a client and a server channel
 //!   on each side exchanging generated messages over loopback with the
 //!   packets dropped, duplicated and reordered; the channels, the
-//!   loopback buffers, msg_t and the packets sent (printed) compared.
+//!   msg_t, the packets sent (printed and delivered) and the channel
+//!   fields the client and server read (sequences, dropped, unsent
+//!   fragments) compared.
 //! - vm: ParseHex, the symbol lookups on generated symbol lists, and
 //!   VM_Create of a generated .qvm and .map in a test file system, then
-//!   VM_Call, VM_Restart, VM_VmInfo_f, VM_VmProfile_f, VM_Free.
+//!   VM_Call, VM_Restart, VM_VmInfo_f, VM_VmProfile_f, VM_Free; returns,
+//!   syscalls, output and the module memory the programs use compared.
+//!
+//! With `Q3H_STATE=1` (q3testkit::state) the internal state is compared as
+//! well: where each zone and hunk allocation is (offsets), the zones' and
+//! the hunk's bytes, temp block headers, the whole netchan_t and loopback
+//! buffers, and the vm_t, its whole data image, code and jump table.
 //!
 //! Inputs where the C overruns a buffer (and the port stops at the bound
 //! by design, see the modules' doc comments) are kept out, each where it
@@ -385,7 +393,9 @@ proptest! {
                     }
                 }
                 if let Some((c, r, tag, size)) = new {
-                    same!(format!("op {i} {op:?} where"), at(c, cmp, csp, msize, ssize), at(r, rmp, rsp, msize, ssize));
+                    if q3testkit::state::enabled() {
+                        same!(format!("op {i} {op:?} where"), at(c, cmp, csp, msize, ssize), at(r, rmp, rsp, msize, ssize));
+                    }
                     // the same contents on both, written by the caller
                     for j in 0..size {
                         let b = (i * 7 + j * 13) as u8;
@@ -396,10 +406,18 @@ proptest! {
                 }
                 let oc = take_output();
                 same!(format!("op {i} output"), lossy(&oc), String::new());
-                let lc: Vec<_> = live.iter().map(|e| (e.0, e.3)).collect();
-                let lr: Vec<_> = live.iter().map(|e| (e.1, e.3)).collect();
-                same!(format!("op {i} {op:?} main zone"), zone_image(cmp, msize, &lc), zone_image(rmp, msize, &lr));
-                same!(format!("op {i} {op:?} small zone"), zone_image(csp, ssize, &lc), zone_image(rsp, ssize, &lr));
+                // what the callers wrote is still there
+                for (k, &(c, r, _, size)) in live.iter().enumerate() {
+                    if std::slice::from_raw_parts(c as *const u8, size) != std::slice::from_raw_parts(r as *const u8, size) {
+                        prop_assert!(false, "op {} {:?}: live allocation {} ({} bytes) differs", i, op, k, size);
+                    }
+                }
+                if q3testkit::state::enabled() {
+                    let lc: Vec<_> = live.iter().map(|e| (e.0, e.3)).collect();
+                    let lr: Vec<_> = live.iter().map(|e| (e.1, e.3)).collect();
+                    same!(format!("op {i} {op:?} main zone"), zone_image(cmp, msize, &lc), zone_image(rmp, msize, &lr));
+                    same!(format!("op {i} {op:?} small zone"), zone_image(csp, ssize, &lc), zone_image(rsp, ssize, &lr));
+                }
             }
 
             // meminfo over these zones, the hunk cleared so both hunks
@@ -490,6 +508,10 @@ proptest! {
             std::ptr::write_bytes(rb, 0, total);
             // (C, port, requested size) of the temp blocks still in use
             let mut temps: Vec<(*mut u8, *mut u8, usize)> = vec![];
+            // (C, port, size, allocated after the mark) of the live
+            // Hunk_Allocs: ClearToMark frees those after the mark
+            let mut perm: Vec<(*mut u8, *mut u8, usize, bool)> = vec![];
+            let state = q3testkit::state::enabled();
             for (i, op) in ops.iter().enumerate() {
                 let remaining = com::Hunk_MemoryRemaining() as i64;
                 let what = format!("op {i} {op:?}");
@@ -503,17 +525,25 @@ proptest! {
                         let r = com::Hunk_Alloc(*size, *pref as qcommon::sys::ha_pref) as *mut u8;
                         let or = take_output();
                         same!(format!("{what} output"), lossy(&oc), lossy(&or));
-                        same!(format!("{what} offset"), c.offset_from(cb), r.offset_from(rb));
-                        std::ptr::write_bytes(c, (i * 11) as u8 ^ 0xa3, *size as usize);
-                        std::ptr::write_bytes(r, (i * 11) as u8 ^ 0xa3, *size as usize);
+                        if state {
+                            same!(format!("{what} offset"), c.offset_from(cb), r.offset_from(rb));
+                        }
+                        let n = *size as usize;
+                        prop_assert!(std::slice::from_raw_parts(c, n).iter().all(|&b| b == 0), "{} C not zero-filled", what);
+                        prop_assert!(std::slice::from_raw_parts(r, n).iter().all(|&b| b == 0), "{} not zero-filled", what);
+                        std::ptr::write_bytes(c, (i * 11) as u8 ^ 0xa3, n);
+                        std::ptr::write_bytes(r, (i * 11) as u8 ^ 0xa3, n);
+                        perm.push((c, r, n, true));
                     }
                     HOp::Temp(size) => {
                         if pad(*size as i64, 8) + 8 > remaining { continue; }
                         let _ = take_output();
                         let c = cref_Hunk_AllocateTempMemory(*size) as *mut u8;
                         let r = com::Hunk_AllocateTempMemory(*size) as *mut u8;
-                        same!(format!("{what} offset"), c.offset_from(cb), r.offset_from(rb));
-                        same!(format!("{what} header"), std::slice::from_raw_parts(c.sub(8), 8).to_vec(), std::slice::from_raw_parts(r.sub(8), 8).to_vec());
+                        if state {
+                            same!(format!("{what} offset"), c.offset_from(cb), r.offset_from(rb));
+                            same!(format!("{what} header"), std::slice::from_raw_parts(c.sub(8), 8).to_vec(), std::slice::from_raw_parts(r.sub(8), 8).to_vec());
+                        }
                         std::ptr::write_bytes(c, (i * 5) as u8 ^ 0x5c, *size as usize);
                         std::ptr::write_bytes(r, (i * 5) as u8 ^ 0x5c, *size as usize);
                         temps.push((c, r, *size as usize));
@@ -527,17 +557,30 @@ proptest! {
                         both!(&what, cref_Hunk_ClearTempMemory(), com::Hunk_ClearTempMemory());
                         temps.clear();
                     }
-                    HOp::SetMark => { both!(&what, cref_Hunk_SetMark(), com::Hunk_SetMark()); }
+                    HOp::SetMark => {
+                        both!(&what, cref_Hunk_SetMark(), com::Hunk_SetMark());
+                        for p in perm.iter_mut() { p.3 = false; }
+                    }
                     HOp::ClearToMark => {
                         both!(&what, cref_Hunk_ClearToMark(), com::Hunk_ClearToMark());
                         temps.clear();
+                        perm.retain(|p| !p.3);
                     }
                     HOp::CheckMark => { both!(&what, cref_Hunk_CheckMark(), com::Hunk_CheckMark()); }
                     HOp::Remaining => {}
                 }
                 same!(format!("{what} Hunk_MemoryRemaining"), cref_Hunk_MemoryRemaining(), com::Hunk_MemoryRemaining());
             }
-            same!("the hunk", std::slice::from_raw_parts(cb, total).to_vec(), std::slice::from_raw_parts(rb, total).to_vec());
+            // what the callers wrote is still there
+            for (k, &(c, r, n, _)) in perm.iter().enumerate() {
+                prop_assert!(std::slice::from_raw_parts(c, n) == std::slice::from_raw_parts(r, n), "Hunk_Alloc {} ({} bytes) differs", k, n);
+            }
+            for (k, &(c, r, n)) in temps.iter().enumerate() {
+                prop_assert!(std::slice::from_raw_parts(c, n) == std::slice::from_raw_parts(r, n), "temp block {} ({} bytes) differs", k, n);
+            }
+            if state {
+                same!("the hunk", std::slice::from_raw_parts(cb, total).to_vec(), std::slice::from_raw_parts(rb, total).to_vec());
+            }
             both!("Hunk_Clear", cref_Hunk_Clear(), com::Hunk_Clear());
         }
     }
@@ -861,6 +904,14 @@ unsafe fn chan_bytes(c: &netchan_t) -> Vec<u8> {
     std::slice::from_raw_parts(c as *const netchan_t as *const u8, size_of::<netchan_t>()).to_vec()
 }
 
+/// What the client and server read of a channel.
+fn chan_seen(c: &netchan_t) -> String {
+    format!(
+        "sock {} dropped {} remote {:?} qport {} in {} out {} unsent {}",
+        c.sock, c.dropped, c.remoteAddress, c.qport, c.incomingSequence, c.outgoingSequence, c.unsentFragments
+    )
+}
+
 unsafe fn loop_bytes(c_side: bool) -> Vec<u8> {
     if c_side {
         cref_loopbacks.to_vec()
@@ -1018,9 +1069,20 @@ proptest! {
                     same!(format!("{what} message"), a, b);
                 }
                 for s in 0..2 {
-                    same!(format!("{what} chan {s}"), chan_bytes(&c.chans[s]), chan_bytes(&r.chans[s]));
+                    same!(format!("{what} chan {s} fields"), chan_seen(&c.chans[s]), chan_seen(&r.chans[s]));
+                    if q3testkit::state::enabled() {
+                        same!(format!("{what} chan {s}"), chan_bytes(&c.chans[s]), chan_bytes(&r.chans[s]));
+                    }
                 }
-                same!(format!("{what} loopbacks"), loop_bytes(true), loop_bytes(false));
+                if q3testkit::state::enabled() {
+                    same!(format!("{what} loopbacks"), loop_bytes(true), loop_bytes(false));
+                }
+            }
+            // the packets still in the loopbacks
+            for s in [NS_CLIENT, NS_SERVER] {
+                drain(true, &mut c, s);
+                drain(false, &mut r, s);
+                same!(format!("queue {s} at the end"), &c.queues[s as usize], &r.queues[s as usize]);
             }
         }
     }
@@ -1268,6 +1330,16 @@ unsafe fn vm_state(v: *mut vm_t) -> String {
     )
 }
 
+/// The module memory the programs load and store (statements' addresses
+/// are below 0x4000) and the data segment, as the engine reads it.
+unsafe fn vm_memory(v: *mut vm_t) -> Vec<u8> {
+    let v = &*v;
+    if v.dataBase.is_null() {
+        return vec![];
+    }
+    std::slice::from_raw_parts(v.dataBase, (v.dataMask as usize + 1).min(0x4004)).to_vec()
+}
+
 unsafe fn vm_image(v: *mut vm_t) -> Vec<u8> {
     let v = &*v;
     if v.dataBase.is_null() {
@@ -1455,9 +1527,12 @@ proptest! {
                 }
                 for (m, &(c, r)) in vms.iter().enumerate() {
                     if c.is_null() { continue; }
-                    same!(format!("{what} vm {m} state"), vm_state(c), vm_state(r));
-                    same!(format!("{what} vm {m} image"), vm_image(c), vm_image(r));
-                    same!(format!("{what} vm {m} code"), vm_code(c), vm_code(r));
+                    same!(format!("{what} vm {m} memory"), vm_memory(c), vm_memory(r));
+                    if q3testkit::state::enabled() {
+                        same!(format!("{what} vm {m} state"), vm_state(c), vm_state(r));
+                        same!(format!("{what} vm {m} image"), vm_image(c), vm_image(r));
+                        same!(format!("{what} vm {m} code"), vm_code(c), vm_code(r));
+                    }
                 }
             }
             both!("Hunk_Clear", cref_Hunk_Clear(), com::Hunk_Clear());
