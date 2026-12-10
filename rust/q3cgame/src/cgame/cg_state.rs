@@ -103,24 +103,30 @@ pub struct CgState {
     pub headModelVoiceChat: [headModelVoiceChat_t; MAX_HEADMODELS],
     #[cfg(missionpack)]
     pub voiceChatBuffer: [bufferedVoiceChat_t; MAX_VOICECHATBUFFER as usize],
+    /// set by [`CgState::load`]
+    loaded: qboolean,
 }
 
 impl CgState {
-    const fn new() -> CgState {
-        // SAFETY: every field is plain data (integers, floats, arrays, raw
-        // pointers, Option<fn>), valid all zero, as the C's .bss was
-        let mut s: CgState = unsafe { std::mem::zeroed() };
-        s.drawTeamOverlayModificationCount = -1;
+    /// The fields whose C globals start non-zero, set at the module's first
+    /// entry after a load: the state itself starts all zero, so it stays in
+    /// .bss (several MB), and the module reset zeroes it as it did the C's.
+    fn load(&mut self) {
+        self.loaded = qtrue;
+        self.drawTeamOverlayModificationCount = -1;
         #[cfg(missionpack)]
-        { s.firstTime = qtrue; }
-        s.CG_SmokePuff_seed = 0x92;
-        s.forceModelModificationCount = -1;
-        s.cl_numparticles = MAX_PARTICLES as c_int;
-        s
+        {
+            self.firstTime = qtrue;
+        }
+        self.CG_SmokePuff_seed = 0x92;
+        self.forceModelModificationCount = -1;
+        self.cl_numparticles = MAX_PARTICLES as c_int;
     }
 }
 
-static CG: Global<CgState> = Global::new(CgState::new());
+// SAFETY: every field is plain data (integers, floats, arrays, raw pointers,
+// Option<fn>), valid all zero, as the C's .bss was
+static CG: Global<CgState> = Global::new(unsafe { std::mem::zeroed() });
 
 /// The module's state, as the functions below vmMain get it: a pointer to
 /// [`CG`] (see the module doc for why not a `&mut`).
@@ -139,7 +145,11 @@ impl Cx {
     /// a use of another, nor across a call that takes a `Cx`.
     #[inline(always)]
     pub unsafe fn entry() -> Cx {
-        Cx(CG.as_ptr())
+        let s = CG.get();
+        if s.loaded == 0 {
+            s.load();
+        }
+        Cx(s)
     }
 }
 
