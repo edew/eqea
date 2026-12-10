@@ -218,11 +218,17 @@ unsafe fn load_clc(f: impl FnOnce(&mut clientConnection_t)) {
     copy_nonoverlapping(addr_of!(pmain::clc), addr_of_mut!(ref_clc), 1);
 }
 
+/// What the ui and cgame see of the client (common::client_view: the
+/// usercmds, snapshots, gamestate ...); cl byte for byte in state mode.
 unsafe fn same_cl(what: &str) {
-    assert_same(&format!("{what}: cl"), &*addr_of!(pmain::cl), &*addr_of!(ref_cl));
+    same_view(what, true);
+    assert_state(&format!("{what}: cl"), &*addr_of!(pmain::cl), &*addr_of!(ref_cl));
 }
+/// What the next packets carry and the server commands (common::net_view);
+/// clc byte for byte in state mode.
 unsafe fn same_clc(what: &str) {
-    assert_same(&format!("{what}: clc"), &*addr_of!(pmain::clc), &*addr_of!(ref_clc));
+    same_net(what);
+    assert_state(&format!("{what}: clc"), &*addr_of!(pmain::clc), &*addr_of!(ref_clc));
 }
 
 /// Every kbutton_t, port and C.
@@ -247,7 +253,12 @@ unsafe fn buttons() -> Vec<(*mut kbutton_t, *mut kbutton_t)> {
     v
 }
 
+/// The kbutton_t's and the input timing state: state mode only (what they
+/// do shows in CL_KeyState, the usercmds and the view angles)
 unsafe fn same_buttons(what: &str) {
+    if !state() {
+        return;
+    }
     for (i, (p, r)) in buttons().into_iter().enumerate() {
         assert_same(&format!("{what}: button {i}"), &*p, &*r);
     }
@@ -972,7 +983,7 @@ proptest! {
             let (pn, rn) = (pnet::newsize, ref_newsize);
             prop_assert_eq!(pn, rn, "newsize");
             same_msg("CL_Netchan_Process", &p, &r);
-            assert_same("CL_Netchan_Process: chan", &*pchan, &*rchan);
+            assert_state("CL_Netchan_Process: chan", &*pchan, &*rchan);
         }
     }
 
@@ -1000,7 +1011,19 @@ proptest! {
             );
             prop_assert_eq!(lp, lr, "log (packets)");
             same_msg("CL_Netchan_Transmit", &p, &r);
-            assert_same("CL_Netchan_Transmit: chan", &*pchan, &*rchan);
+            assert_state("CL_Netchan_Transmit: chan", &*pchan, &*rchan);
+            // the fragments still to send, sent: what the channel kept
+            // shows in them
+            for k in 0..8 {
+                if pchan.unsentFragments == 0 && rchan.unsentFragments == 0 {
+                    break;
+                }
+                take_log();
+                qcommon::net_chan::Netchan_TransmitNextFragment(&mut *pchan);
+                let lp = take_log();
+                qcommon::net_chan::Netchan_TransmitNextFragment(&mut *rchan);
+                prop_assert_eq!(lp, take_log(), "fragment {}", k);
+            }
         }
     }
 }

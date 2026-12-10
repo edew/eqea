@@ -9,7 +9,10 @@
 //! case puts the same generated state in both sides' cls/clc/cl/ping and
 //! status lists, runs one side then the other (the shared state they read:
 //! the tokenizer, cvars, the clock, rand, put back between them), and
-//! compares the state and the log (prints, packets sent).
+//! compares the log (prints, packets sent), what the ui and cgame see of
+//! the client (common::client_view) and what its next packets carry
+//! (net_view); with `Q3H_STATE=1` also cls/clc/cl and the ping and status
+//! lists byte for byte.
 //!
 //! Not exercised here (they need a file system, a renderer that starts, a
 //! VM, the server or a demo file): demo recording/playback, CL_Init and
@@ -226,9 +229,16 @@ unsafe fn run(shared: impl Fn(), p: impl FnOnce(), o: impl FnOnce()) -> (String,
     (lp, lo)
 }
 
-/// Compares the logs and both sides' state (cl too when `with_cl`).
+/// Compares the logs, what the ui and cgame see (common::client_view, with
+/// the snapshots and usercmds when `with_cl`) and net_view; in state mode
+/// both sides' state too (cl when `with_cl`).
 unsafe fn compare(what: &str, logs: (String, String), with_cl: bool) {
     assert_eq!(logs.0, logs.1, "{what}: log");
+    same_view(what, with_cl);
+    same_net(what);
+    if !state() {
+        return;
+    }
     assert_same(&format!("{what}: cls"), &*addr_of!(pm::cls), &*addr_of!(ref_cls));
     assert_same(&format!("{what}: clc"), &*addr_of!(pm::clc), &*addr_of!(ref_clc));
     if with_cl {

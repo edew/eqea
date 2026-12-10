@@ -490,15 +490,19 @@ unsafe fn run_mix(m: &Mix) -> Result<(), TestCaseError> {
     px::S_PaintChannels(endtime);
     ref_S_PaintChannels(endtime);
 
-    prop_assert_eq!(pd::s_paintedtime, ref_s_paintedtime);
-    prop_assert_eq!(px::snd_vol, *ref_snd_vol());
-    for i in 0..4096 {
-        prop_assert_eq!(
-            (px::paintbuffer[i].left, px::paintbuffer[i].right),
-            (pb[i].left, pb[i].right),
-            "paintbuffer[{}]",
-            i
-        );
+    // the mixer's own state (state mode only): what it mixed shows in the
+    // DMA buffer
+    if state() {
+        prop_assert_eq!(pd::s_paintedtime, ref_s_paintedtime);
+        prop_assert_eq!(px::snd_vol, *ref_snd_vol());
+        for i in 0..4096 {
+            prop_assert_eq!(
+                (px::paintbuffer[i].left, px::paintbuffer[i].right),
+                (pb[i].left, pb[i].right),
+                "paintbuffer[{}]",
+                i
+            );
+        }
     }
     if let Some(i) = (0..buf_p.len()).find(|&i| buf_p[i] != buf_c[i]) {
         prop_assert!(false, "dma buffer differs at byte {} of {}", i, buf_p.len());
@@ -651,7 +655,13 @@ fn op() -> impl Strategy<Value = Op> {
     ]
 }
 
+/// The sound system's state (channels, loop sounds, raw samples, the paint
+/// buffer): state mode only; by default sound_system compares what is
+/// heard, the DMA buffer after every S_Update and after a last one.
 unsafe fn compare_system(sounds_len: usize) -> Result<(), TestCaseError> {
+    if !state() {
+        return Ok(());
+    }
     let (pb_, cb_) = (addr_of!(pd::s_channels) as *const channel_t, addr_of!(ref_s_channels) as *const channel_t);
     prop_assert_eq!(
         channels_of(&pd::s_channels, addr_of!(pd::s_knownSfx) as *const sfx_t, pb_),
@@ -774,6 +784,7 @@ proptest! {
                         let la = take_log();
                         ref_S_Update();
                         prop_assert_eq!(la, take_log());
+                        prop_assert!(buf_p == buf_c, "DMA buffer after S_Update");
                     }
                     Op::Frame => {
                         q3cl::cl_main::cls.framecount += 1;
@@ -782,6 +793,13 @@ proptest! {
                 }
                 compare_system(sounds.len())?;
             }
+            // what the last ops left, heard
+            set_msec(msec + 150);
+            q3ref_client::shim_dma_pos = (dmapos + 3000 * ch) % dsamples as i32;
+            pd::S_Update();
+            let la = take_log();
+            ref_S_Update();
+            prop_assert_eq!(la, take_log());
             prop_assert_eq!(&buf_p, &buf_c);
             pd::dma.buffer = null_mut();
             ref_dma.buffer = null_mut();

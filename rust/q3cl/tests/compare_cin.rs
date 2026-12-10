@@ -75,6 +75,7 @@ extern "C" {
     static mut ref_cls: clientStatic_t;
     static mut ref_cl_inGameVideo: *mut cvar_t;
     static mut ref_s_rawend: c_int;
+    static mut ref_s_rawsamples: [portable_samplepair_t; 16384];
 
     static mut com_timescale: *mut cvar_t;
     static mut com_cl_running: *mut cvar_t;
@@ -101,6 +102,7 @@ struct Side {
     tabs: [*mut c_long; 5],
     cls: *mut clientStatic_t,
     s_rawend: *mut c_int,
+    s_rawsamples: *const [portable_samplepair_t; 16384],
 
     rll: [Rll; 2],
     rll_setup: unsafe fn(),
@@ -147,6 +149,7 @@ unsafe fn port_side() -> Side {
         ],
         cls: addr_of_mut!(q3cl::cl_main::cls),
         s_rawend: addr_of_mut!(q3cl::snd_dma::s_rawend),
+        s_rawsamples: addr_of!(q3cl::snd_dma::s_rawsamples),
         rll: [
             port::RllDecodeMonoToStereo,
             port::RllDecodeStereoToStereo,
@@ -185,6 +188,7 @@ unsafe fn ref_side() -> Side {
         tabs: [ref_cin_yuv_tab(0), ref_cin_yuv_tab(1), ref_cin_yuv_tab(2), ref_cin_yuv_tab(3), ref_cin_yuv_tab(4)],
         cls: addr_of_mut!(ref_cls),
         s_rawend: addr_of_mut!(ref_s_rawend),
+        s_rawsamples: addr_of!(ref_s_rawsamples),
         rll: [
             |i, o, n, s, f| unsafe { ref_RllDecodeMonoToStereo(i, o, n, s, f) },
             |i, o, n, s, f| unsafe { ref_RllDecodeStereoToStereo(i, o, n, s, f) },
@@ -352,8 +356,22 @@ impl Side {
         )
     }
 
-    /// The whole observable state, for the playback comparisons
+    /// The state after each playback step: by default only the client's
+    /// state, the sound queued for the mixer and the nextmap cvar (what a
+    /// playback shows is in the log: the frames drawn and uploaded); in
+    /// state mode the cinematics' own state too (the cache entries, cin,
+    /// the handles).
     unsafe fn view(&self, handles: &[c_int], lin: usize) -> String {
+        if !state() {
+            // the sound handed to the mixer: the raw samples queued
+            return format!(
+                "cls.state={} s_rawend={} raw={:016x} nextmap={:?}\n",
+                (*self.cls).state,
+                *self.s_rawend,
+                fnv(bytes_of(&*self.s_rawsamples)),
+                cstr(Cvar_VariableString(c"nextmap".as_ptr()))
+            );
+        }
         let mut s = String::new();
         for &h in handles {
             if (0..16).contains(&h) {

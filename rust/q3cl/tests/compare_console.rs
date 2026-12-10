@@ -6,10 +6,13 @@
 //! the screen helpers (640x480 scaling, strings, the debug graph,
 //! SCR_UpdateScreen without a UI).
 //!
-//! Both sides run on the same generated state; afterwards their globals
-//! are compared byte for byte, and the shim's log (renderer calls, printed
-//! text) and qcommon's command buffer (shared, emptied between sides) must
-//! be the same.
+//! Both sides run on the same generated state; afterwards the shim's log
+//! (renderer calls, printed text) and qcommon's command buffer (shared,
+//! emptied between sides) must be the same, and so must what the console
+//! and the edit fields show when drawn (con_view, field_view), the
+//! bindings (Key_GetBinding) and the keys down (Key_IsDown). With
+//! `Q3H_STATE=1` (q3testkit::state) the globals are compared byte for byte
+//! too (con, the fields, the history lines, keys[]).
 //!
 //! Kept away from (Com_Error or VM_Call on a NULL vm, which only exist with
 //! a running engine): escape without message mode, the UI key catcher,
@@ -215,8 +218,56 @@ unsafe fn reset_console() {
     std::ptr::write_bytes(addr_of_mut!(ref_con), 0, 1);
 }
 
+/// What the console shows (con_view); con byte for byte in state mode.
 unsafe fn same_con(what: &str) {
-    assert_same(&format!("{what}: con"), &p_con, &ref_con);
+    con_view(what);
+    assert_state(&format!("{what}: con"), &p_con, &ref_con);
+}
+
+/// What the console shows, both sides: drawn at 640x480 down to the
+/// bottom of the screen (the text from the line on display up, the
+/// scroll-back arrows, the version), then the notify lines as in game.
+/// The state is put back after (the drawing resizes the console to the
+/// screen).
+unsafe fn con_view(what: &str) {
+    let saved = (std::ptr::read(addr_of!(p_con)), std::ptr::read(addr_of!(ref_con)));
+    let cls_saved = (std::ptr::read(addr_of!(p_cls)), std::ptr::read(addr_of!(ref_cls)));
+    both!(p_cls, ref_cls.glconfig.vidWidth = 640);
+    both!(p_cls, ref_cls.glconfig.vidHeight = 480);
+    both!(p_cls, ref_cls.charSetShader = 7);
+    both!(p_cls, ref_cls.whiteShader = 8);
+    both!(p_cls, ref_cls.consoleShader = 9);
+    both!(p_cls, ref_cls.keyCatchers = 0);
+    both!(p_cls, ref_cls.state = CA_ACTIVE);
+    for frac in [1.0f32, 0.0] {
+        both!(p_con, ref_con.displayFrac = frac);
+        let p = side(|| Con_DrawConsole());
+        let c = side(|| ref_Con_DrawConsole());
+        same_out(&format!("{what}: console drawn at {frac}"), &p, &c);
+    }
+    std::ptr::write(addr_of_mut!(p_con), saved.0);
+    std::ptr::write(addr_of_mut!(ref_con), saved.1);
+    std::ptr::write(addr_of_mut!(p_cls), cls_saved.0);
+    std::ptr::write(addr_of_mut!(ref_cls), cls_saved.1);
+}
+
+/// What the console's input line and the chat line show, drawn (the
+/// fields byte for byte in state mode).
+unsafe fn field_view(what: &str) {
+    let fields = [
+        ("g_consoleField", addr_of_mut!(p_g_consoleField), addr_of_mut!(ref_g_consoleField)),
+        ("chatField", addr_of_mut!(p_chatField), addr_of_mut!(ref_chatField)),
+    ];
+    for (name, pf, rf) in fields {
+        assert_state(&format!("{what}: {name}"), &*pf, &*rf);
+        let (dp, dr) = (field_drawable(&*pf), field_drawable(&*rf));
+        assert_eq!(dp, dr, "{what}: {name} drawable");
+        if dp {
+            let p = side(|| Field_Draw(pf, 8, 400, 600, 1));
+            let c = side(|| ref_Field_Draw(rf, 8, 400, 600, 1));
+            same_out(&format!("{what}: {name} drawn"), &p, &c);
+        }
+    }
 }
 
 /// console text: words (short and longer than a line), blanks, line ends,
@@ -559,8 +610,7 @@ proptest! {
             let c = side(|| ref_Con_DrawConsole());
             same_out("Con_DrawConsole", &p, &c);
             same_con("Con_DrawConsole");
-            assert_same("chatField", &p_chatField, &ref_chatField);
-            assert_same("g_consoleField", &p_g_consoleField, &ref_g_consoleField);
+            field_view("Con_DrawConsole");
             set_cvar("cl_conXOffset", "0");
             set_cvar("con_notifytime", "3");
         }
@@ -589,8 +639,7 @@ proptest! {
                 same_con(&what);
                 assert_eq!(p_cls.keyCatchers, ref_cls.keyCatchers, "{what}: keyCatchers");
                 assert_eq!(p_cls.state, ref_cls.state, "{what}: state");
-                assert_same(&format!("{what}: g_consoleField"), &p_g_consoleField, &ref_g_consoleField);
-                assert_same(&format!("{what}: chatField"), &p_chatField, &ref_chatField);
+                field_view(&what);
                 assert_eq!(p_chat_team, ref_chat_team, "{what}: chat_team");
                 assert_eq!(p_chat_playerNum, ref_chat_playerNum, "{what}: chat_playerNum");
             }
@@ -787,8 +836,9 @@ unsafe fn clear_bindings() {
 
 unsafe fn same_bindings(what: &str) {
     for k in 0..256 {
-        assert_eq!(p_keys[k].binding.is_null(), ref_keys[k].binding.is_null(), "{what}: key {k} bound");
-        assert_eq!(str_of(p_keys[k].binding), str_of(ref_keys[k].binding), "{what}: binding of key {k}");
+        let (p, r) = (Key_GetBinding(k), ref_Key_GetBinding(k));
+        assert_eq!(p.is_null(), r.is_null(), "{what}: key {k} bound");
+        assert_eq!(str_of(p), str_of(r), "{what}: binding of key {k}");
     }
 }
 
@@ -924,17 +974,20 @@ unsafe fn reset_keys_and_fields() {
 
 unsafe fn same_key_state(what: &str) {
     for k in 0..256 {
-        assert_eq!(p_keys[k].down, ref_keys[k].down, "{what}: keys[{k}].down");
-        assert_eq!(p_keys[k].repeats, ref_keys[k].repeats, "{what}: keys[{k}].repeats");
+        assert_eq!(Key_IsDown(k), ref_Key_IsDown(k), "{what}: Key_IsDown({k})");
     }
-    assert_eq!(p_anykeydown, ref_anykeydown, "{what}: anykeydown");
+    if state() {
+        for k in 0..256 {
+            assert_eq!(p_keys[k].repeats, ref_keys[k].repeats, "{what}: keys[{k}].repeats");
+        }
+        assert_eq!(p_anykeydown, ref_anykeydown, "{what}: anykeydown");
+        assert_same(&format!("{what}: historyEditLines"), &p_historyEditLines, &ref_historyEditLines);
+        assert_eq!(p_nextHistoryLine, ref_nextHistoryLine, "{what}: nextHistoryLine");
+        assert_eq!(p_historyLine, ref_historyLine, "{what}: historyLine");
+    }
     assert_eq!(p_cls.keyCatchers, ref_cls.keyCatchers, "{what}: keyCatchers");
     assert_eq!(p_cls.state, ref_cls.state, "{what}: state");
-    assert_same(&format!("{what}: g_consoleField"), &p_g_consoleField, &ref_g_consoleField);
-    assert_same(&format!("{what}: chatField"), &p_chatField, &ref_chatField);
-    assert_same(&format!("{what}: historyEditLines"), &p_historyEditLines, &ref_historyEditLines);
-    assert_eq!(p_nextHistoryLine, ref_nextHistoryLine, "{what}: nextHistoryLine");
-    assert_eq!(p_historyLine, ref_historyLine, "{what}: historyLine");
+    field_view(what);
     assert_eq!(p_key_overstrikeMode, ref_key_overstrikeMode, "{what}: key_overstrikeMode");
     assert_eq!(p_chat_team, ref_chat_team, "{what}: chat_team");
     assert_eq!(p_chat_playerNum, ref_chat_playerNum, "{what}: chat_playerNum");

@@ -82,24 +82,6 @@ fn cfg(cases: u32) -> ProptestConfig {
 // ---------------------------------------------------------------------------
 // helpers
 
-unsafe extern "C" fn fake_entry() -> isize {
-    0
-}
-
-/// A vm_t with an entry point (a "native" module) and dataBase NULL in
-/// currentVM: VM_ArgPtr(p) is then p.
-fn fake_vm() {
-    unsafe {
-        if !qcommon::vm::currentVM.is_null() {
-            return;
-        }
-        let mut vm: Box<qcommon::sys::vm_t> = Box::new(std::mem::zeroed());
-        vm.entryPoint = std::mem::transmute::<Option<unsafe extern "C" fn() -> isize>, _>(Some(fake_entry));
-        vm.dataBase = null_mut();
-        qcommon::vm::currentVM = Box::into_raw(vm);
-    }
-}
-
 /// A trap's argument array (the C's syscall callers hand 16)
 fn args(v: &[isize]) -> [isize; 16] {
     let mut a = [0isize; 16];
@@ -207,10 +189,15 @@ unsafe fn copy_client() {
     std::ptr::copy_nonoverlapping(addr_of!(pmain::cls), addr_of_mut!(ref_cls), 1);
 }
 
+/// What the ui and cgame see of both sides' client (common::client_view);
+/// in state mode cl, clc and cls byte for byte too.
 unsafe fn same_client(what: &str) {
-    same_bytes(&format!("{what}: cl"), &*addr_of!(pmain::cl), &*addr_of!(ref_cl));
-    same_bytes(&format!("{what}: clc"), &*addr_of!(pmain::clc), &*addr_of!(ref_clc));
-    same_bytes(&format!("{what}: cls"), &*addr_of!(pmain::cls), &*addr_of!(ref_cls));
+    same_view(what, true);
+    if state() {
+        same_bytes(&format!("{what}: cl"), &*addr_of!(pmain::cl), &*addr_of!(ref_cl));
+        same_bytes(&format!("{what}: clc"), &*addr_of!(pmain::clc), &*addr_of!(ref_clc));
+        same_bytes(&format!("{what}: cls"), &*addr_of!(pmain::cls), &*addr_of!(ref_cls));
+    }
 }
 
 /// Pseudo-random bytes over a value
@@ -1025,6 +1012,8 @@ extern "C" {
     fn ref_snd_channel_freelist() -> *mut *mut channel_t;
     fn ref_snd_FindName(name: *const c_char) -> *mut sfx_t;
     fn ref_S_ChannelSetup();
+    fn ref_S_Update();
+    static mut ref_s_soundtime: c_int;
     static mut ref_dma: dma_t;
     static mut ref_s_channels: [channel_t; 96];
     static mut ref_loop_channels: [channel_t; 96];
@@ -1044,7 +1033,9 @@ extern "C" {
 use q3cl::snd_dma as pd;
 
 const SND_NAMES: usize = 6;
-static mut SND_DUMMY: [u64; 8] = [0; 8];
+/// The sounds' data (two chunks, the longest sound's), shared by both
+/// sides
+static mut SND_DUMMY: [sndBuffer; 2] = unsafe { std::mem::zeroed() };
 
 /// Both sides' sound system started, channels set up, the sounds
 /// sound/cgui{k}.wav registered (S_FindName) as in memory, with a
@@ -1078,6 +1069,15 @@ unsafe fn snd_start(show: &str) -> Vec<c_int> {
     ref_dma = pd::dma;
     pd::s_paintedtime = 0;
     ref_s_paintedtime = 0;
+    pd::s_soundtime = 0;
+    ref_s_soundtime = 0;
+    for (k, b) in SND_DUMMY.iter_mut().enumerate() {
+        for (i, v) in b.sndChunk.iter_mut().enumerate() {
+            *v = ((i * 37 + k * 11) % 4000) as i16 - 2000;
+        }
+    }
+    SND_DUMMY[0].next = addr_of_mut!(SND_DUMMY[1]);
+    SND_DUMMY[1].next = null_mut();
     pd::S_ChannelSetup();
     ref_S_ChannelSetup();
     for i in 0..1024 {
@@ -1097,7 +1097,7 @@ unsafe fn snd_start(show: &str) -> Vec<c_int> {
         for s in [p, c] {
             (*s).inMemory = qtrue;
             (*s).soundLength = 1000 + 37 * k as c_int;
-            (*s).soundData = addr_of_mut!(SND_DUMMY) as *mut sndBuffer;
+            (*s).soundData = addr_of_mut!(SND_DUMMY[0]);
             (*s).lastTimeUsed = 0;
         }
         handles.push(hp);
@@ -1126,8 +1126,11 @@ unsafe fn channels_of(chs: &[channel_t], known: *const sfx_t, base: *const chann
 }
 
 /// Both sides' sound state, as compare_sound.rs's compare_system (less the
-/// mixing)
+/// mixing): state mode only (sound_traps hears the result instead, mix)
 unsafe fn same_sound(what: &str, handles: &[c_int]) -> Result<(), TestCaseError> {
+    if !state() {
+        return Ok(());
+    }
     let (pk, ck) = (addr_of!(pd::s_knownSfx) as *const sfx_t, addr_of!(ref_s_knownSfx) as *const sfx_t);
     let (pb, cb) = (addr_of!(pd::s_channels) as *const channel_t, addr_of!(ref_s_channels) as *const channel_t);
     prop_assert_eq!(channels_of(&pd::s_channels, pk, pb), channels_of(&ref_s_channels, ck, cb), "{}: s_channels", what);
@@ -1159,6 +1162,29 @@ unsafe fn same_sound(what: &str, handles: &[c_int]) -> Result<(), TestCaseError>
     for &h in handles {
         prop_assert_eq!(pd::s_knownSfx[h as usize].lastTimeUsed, ref_s_knownSfx[h as usize].lastTimeUsed, "{}: lastTimeUsed", what);
     }
+    Ok(())
+}
+
+/// What the sound traps left, heard: two S_Updates mixing into each
+/// side's DMA buffer, the buffers and the logs compared.
+unsafe fn mix(mut msec: c_int) -> Result<(), TestCaseError> {
+    let mut bp = vec![0u8; 16384 * 2];
+    let mut bc = vec![0u8; 16384 * 2];
+    pd::dma.buffer = bp.as_mut_ptr();
+    ref_dma.buffer = bc.as_mut_ptr();
+    for pos in [4000, 9000] {
+        msec += 60;
+        set_msec(msec);
+        q3ref_client::shim_dma_pos = pos;
+        take_log();
+        pd::S_Update();
+        let lp = take_log();
+        ref_S_Update();
+        prop_assert_eq!(lp, take_log(), "S_Update log");
+        prop_assert!(bp == bc, "S_Update to {}: the DMA buffers differ", pos);
+    }
+    pd::dma.buffer = null_mut();
+    ref_dma.buffer = null_mut();
     Ok(())
 }
 
@@ -1246,6 +1272,7 @@ proptest! {
             unsafe { same_sound(&what, &handles)? };
         }
         unsafe {
+            mix(msec)?;
             pd::s_soundStarted = 0;
             *ref_snd_started() = 0;
         }
@@ -1299,7 +1326,9 @@ proptest! {
                 }
             }
             unsafe {
-                same_bytes(&what, &*addr_of!(pmain::cl_pinglist), &*addr_of!(ref_cl_pinglist));
+                if state() {
+                    same_bytes(&what, &*addr_of!(pmain::cl_pinglist), &*addr_of!(ref_cl_pinglist));
+                }
                 same_client(&what);
             }
         }
