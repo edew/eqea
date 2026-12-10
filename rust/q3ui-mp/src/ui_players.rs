@@ -35,9 +35,6 @@ const SWINGSPEED: f32 = 0.3;
 const SPIN_SPEED: f32 = 0.9;
 const COAST_TIME: c_int = 1000;
 
-static mut dp_realtime: c_int = 0;
-static mut jumpHeight: f32 = 0.0;
-pub static mut weaponChangeSound: sfxHandle_t = 0;
 
 /// `MAKERGB(v, r, g, b)`
 #[inline(always)]
@@ -235,7 +232,7 @@ unsafe fn UI_LegsSequencing(pi: *mut playerInfo_t) {
 
     if (*pi).legsAnimationTimer > 0 {
         if currentAnim == LEGS_JUMP {
-            jumpHeight = (JUMP_HEIGHT as f64
+            ui().jumpHeight = (JUMP_HEIGHT as f64
                 * (M_PI * UI_TIMER_JUMP.wrapping_sub((*pi).legsAnimationTimer) as f64 / UI_TIMER_JUMP as f64).sin())
                 as f32;
         }
@@ -245,7 +242,7 @@ unsafe fn UI_LegsSequencing(pi: *mut playerInfo_t) {
     if currentAnim == LEGS_JUMP {
         UI_ForceLegsAnim(pi, LEGS_LAND);
         (*pi).legsAnimationTimer = UI_TIMER_LAND;
-        jumpHeight = 0.0;
+        ui().jumpHeight = 0.0;
         return;
     }
 
@@ -354,13 +351,13 @@ unsafe fn UI_RunLerpFrame(ci: *mut playerInfo_t, lf: *mut lerpFrame_t, newAnimat
 
     // if we have passed the current frame, move it to
     // oldFrame and calculate a new frame
-    if dp_realtime >= lf.frameTime {
+    if ui().dp_realtime >= lf.frameTime {
         lf.oldFrame = lf.frame;
         lf.oldFrameTime = lf.frameTime;
 
         // get the next frame based on the animation
         let anim = &*lf.animation;
-        if dp_realtime < lf.animationTime {
+        if ui().dp_realtime < lf.animationTime {
             lf.frameTime = lf.animationTime; // initial lerp
         } else {
             lf.frameTime = lf.oldFrameTime.wrapping_add(anim.frameLerp);
@@ -375,28 +372,28 @@ unsafe fn UI_RunLerpFrame(ci: *mut playerInfo_t, lf: *mut lerpFrame_t, newAnimat
                 f = anim.numFrames.wrapping_sub(1);
                 // the animation is stuck at the end, so it
                 // can immediately transition to another sequence
-                lf.frameTime = dp_realtime;
+                lf.frameTime = ui().dp_realtime;
             }
         }
         lf.frame = anim.firstFrame.wrapping_add(f);
-        if dp_realtime > lf.frameTime {
-            lf.frameTime = dp_realtime;
+        if ui().dp_realtime > lf.frameTime {
+            lf.frameTime = ui().dp_realtime;
         }
     }
 
-    if lf.frameTime > dp_realtime.wrapping_add(200) {
-        lf.frameTime = dp_realtime;
+    if lf.frameTime > ui().dp_realtime.wrapping_add(200) {
+        lf.frameTime = ui().dp_realtime;
     }
 
-    if lf.oldFrameTime > dp_realtime {
-        lf.oldFrameTime = dp_realtime;
+    if lf.oldFrameTime > ui().dp_realtime {
+        lf.oldFrameTime = ui().dp_realtime;
     }
     // calculate current lerp value
     if lf.frameTime == lf.oldFrameTime {
         lf.backlerp = 0.0;
     } else {
         lf.backlerp = (1.0
-            - (dp_realtime.wrapping_sub(lf.oldFrameTime) as f32
+            - (ui().dp_realtime.wrapping_sub(lf.oldFrameTime) as f32
                 / lf.frameTime.wrapping_sub(lf.oldFrameTime) as f32) as f64) as f32;
     }
 }
@@ -416,7 +413,7 @@ unsafe fn UI_PlayerAnimation(
     torsoBackLerp: *mut f32,
 ) {
     // legs animation
-    (*pi).legsAnimationTimer = (*pi).legsAnimationTimer.wrapping_sub(uiInfo.uiDC.frameTime);
+    (*pi).legsAnimationTimer = (*pi).legsAnimationTimer.wrapping_sub(ui().uiInfo.uiDC.frameTime);
     if (*pi).legsAnimationTimer < 0 {
         (*pi).legsAnimationTimer = 0;
     }
@@ -433,7 +430,7 @@ unsafe fn UI_PlayerAnimation(
     *legsBackLerp = (*pi).legs.backlerp;
 
     // torso animation
-    (*pi).torsoAnimationTimer = (*pi).torsoAnimationTimer.wrapping_sub(uiInfo.uiDC.frameTime);
+    (*pi).torsoAnimationTimer = (*pi).torsoAnimationTimer.wrapping_sub(ui().uiInfo.uiDC.frameTime);
     if (*pi).torsoAnimationTimer < 0 {
         (*pi).torsoAnimationTimer = 0;
     }
@@ -489,14 +486,14 @@ unsafe fn UI_SwingAngles(
 
     // swing towards the destination angle
     if swing >= 0.0 {
-        move_ = uiInfo.uiDC.frameTime as f32 * scale * speed;
+        move_ = ui().uiInfo.uiDC.frameTime as f32 * scale * speed;
         if move_ >= swing {
             move_ = swing;
             *swinging = qfalse;
         }
         *angle = AngleMod(*angle + move_);
     } else if swing < 0.0 {
-        move_ = uiInfo.uiDC.frameTime as f32 * scale * -speed;
+        move_ = ui().uiInfo.uiDC.frameTime as f32 * scale * -speed;
         if move_ <= swing {
             move_ = swing;
             *swinging = qfalse;
@@ -639,7 +636,7 @@ pub unsafe extern "C" fn UI_MachinegunSpinAngle(pi: *mut playerInfo_t) -> f32 {
     let pi = &mut *pi;
     let angle: f32;
 
-    let mut delta = dp_realtime.wrapping_sub(pi.barrelTime);
+    let mut delta = ui().dp_realtime.wrapping_sub(pi.barrelTime);
     if pi.barrelSpinning != 0 {
         angle = pi.barrelAngle + delta as f32 * SPIN_SPEED;
     } else {
@@ -657,7 +654,7 @@ pub unsafe extern "C" fn UI_MachinegunSpinAngle(pi: *mut playerInfo_t) -> f32 {
         torsoAnim = TORSO_ATTACK;
     }
     if pi.barrelSpinning == (torsoAnim != TORSO_ATTACK) as qboolean {
-        pi.barrelTime = dp_realtime;
+        pi.barrelTime = ui().dp_realtime;
         pi.barrelAngle = AngleMod(angle);
         pi.barrelSpinning = (torsoAnim == TORSO_ATTACK) as qboolean;
     }
@@ -691,21 +688,21 @@ pub unsafe extern "C" fn UI_DrawPlayer(
         return;
     }
 
-    dp_realtime = time;
+    ui().dp_realtime = time;
 
-    if (*pi).pendingWeapon != -1 && dp_realtime > (*pi).weaponTimer {
+    if (*pi).pendingWeapon != -1 && ui().dp_realtime > (*pi).weaponTimer {
         (*pi).weapon = (*pi).pendingWeapon;
         (*pi).lastWeapon = (*pi).pendingWeapon;
         (*pi).pendingWeapon = -1;
         (*pi).weaponTimer = 0;
         if (*pi).currentWeapon != (*pi).weapon {
-            trap_S_StartLocalSound(weaponChangeSound, CHAN_LOCAL as c_int);
+            trap_S_StartLocalSound(ui().weaponChangeSound, CHAN_LOCAL as c_int);
         }
     }
 
     UI_AdjustFrom640(&mut x, &mut y, &mut w, &mut h);
 
-    y -= jumpHeight;
+    y -= ui().jumpHeight;
 
     let mut refdef: refdef_t = std::mem::zeroed();
     let mut legs: refEntity_t = std::mem::zeroed();
@@ -736,7 +733,7 @@ pub unsafe extern "C" fn UI_DrawPlayer(
     origin[1] = (0.5 * (mins[1] + maxs[1]) as f64) as f32;
     origin[2] = (-0.5 * (mins[2] + maxs[2]) as f64) as f32;
 
-    refdef.time = dp_realtime;
+    refdef.time = ui().dp_realtime;
 
     trap_R_ClearScene();
 
@@ -849,7 +846,7 @@ pub unsafe extern "C" fn UI_DrawPlayer(
     //
     // add muzzle flash
     //
-    if dp_realtime <= (*pi).muzzleFlashTime {
+    if ui().dp_realtime <= (*pi).muzzleFlashTime {
         if (*pi).flashModel != 0 {
             flash = std::mem::zeroed();
             flash.hModel = (*pi).flashModel;
@@ -1381,7 +1378,7 @@ pub unsafe extern "C" fn UI_PlayerInfo_SetInfo(
     if (*pi).newModel != 0 {
         (*pi).newModel = qfalse;
 
-        jumpHeight = 0.0;
+        ui().jumpHeight = 0.0;
         (*pi).pendingLegsAnim = 0;
         UI_ForceLegsAnim(pi, legsAnim);
         (*pi).legs.yawAngle = *viewAngles.add(YAW);
@@ -1410,7 +1407,7 @@ pub unsafe extern "C" fn UI_PlayerInfo_SetInfo(
         (*pi).weaponTimer = 0;
     } else if weaponNumber != WP_NONE {
         (*pi).pendingWeapon = weaponNumber;
-        (*pi).weaponTimer = dp_realtime.wrapping_add(UI_TIMER_WEAPON_DELAY);
+        (*pi).weaponTimer = ui().dp_realtime.wrapping_add(UI_TIMER_WEAPON_DELAY);
     }
     let weaponNum = (*pi).lastWeapon;
     (*pi).weapon = weaponNum;
@@ -1422,7 +1419,7 @@ pub unsafe extern "C" fn UI_PlayerInfo_SetInfo(
         (*pi).weapon = (*pi).currentWeapon;
         UI_PlayerInfo_SetWeapon(pi, (*pi).weapon);
 
-        jumpHeight = 0.0;
+        ui().jumpHeight = 0.0;
         (*pi).pendingLegsAnim = 0;
         UI_ForceLegsAnim(pi, legsAnim);
 
@@ -1437,7 +1434,7 @@ pub unsafe extern "C" fn UI_PlayerInfo_SetInfo(
     if legsAnim != LEGS_JUMP && (currentAnim == LEGS_JUMP || currentAnim == LEGS_LAND) {
         (*pi).pendingLegsAnim = legsAnim;
     } else if legsAnim != currentAnim {
-        jumpHeight = 0.0;
+        ui().jumpHeight = 0.0;
         (*pi).pendingLegsAnim = 0;
         UI_ForceLegsAnim(pi, legsAnim);
     }
@@ -1457,7 +1454,7 @@ pub unsafe extern "C" fn UI_PlayerInfo_SetInfo(
         } else {
             torsoAnim = TORSO_ATTACK;
         }
-        (*pi).muzzleFlashTime = dp_realtime.wrapping_add(UI_TIMER_MUZZLE_FLASH);
+        (*pi).muzzleFlashTime = ui().dp_realtime.wrapping_add(UI_TIMER_MUZZLE_FLASH);
         //FIXME play firing sound here
     }
 

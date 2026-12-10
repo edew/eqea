@@ -19,11 +19,7 @@ use super::*;
 // arena and bot info
 //
 
-pub static mut ui_numBots: c_int = 0;
-static mut ui_botInfos: [*mut c_char; MAX_BOTS as usize] = [null_mut(); MAX_BOTS as usize];
 
-static mut ui_numArenas: c_int = 0;
-static mut ui_arenaInfos: [*mut c_char; MAX_ARENAS as usize] = [null_mut(); MAX_ARENAS as usize];
 
 // ui_numSinglePlayerArenas, ui_numSpecialSinglePlayerArenas: #ifndef MISSIONPACK
 
@@ -110,10 +106,10 @@ unsafe fn UI_LoadArenasFromFile(filename: *const c_char) {
     *buf.as_mut_ptr().offset(len as isize) = 0;
     trap_FS_FCloseFile(f);
 
-    ui_numArenas += UI_ParseInfos(
+    ui().ui_numArenas += UI_ParseInfos(
         buf.as_mut_ptr(),
-        MAX_ARENAS - ui_numArenas,
-        ui_arenaInfos.as_mut_ptr().offset(ui_numArenas as isize),
+        MAX_ARENAS - ui().ui_numArenas,
+        ui().ui_arenaInfos.as_mut_ptr().offset(ui().ui_numArenas as isize),
     );
 }
 
@@ -133,8 +129,8 @@ pub unsafe extern "C" fn UI_LoadArenas() {
     let mut dirlen: c_int;
     let mut type_: *mut c_char;
 
-    ui_numArenas = 0;
-    uiInfo.mapCount = 0;
+    ui().ui_numArenas = 0;
+    ui().uiInfo.mapCount = 0;
 
     trap_Cvar_Register(Some(&mut arenasFile), c"g_arenasFile", c"", CVAR_INIT | CVAR_ROM);
     if arenasFile.string[0] != 0 {
@@ -160,24 +156,26 @@ pub unsafe extern "C" fn UI_LoadArenas() {
         i += 1;
         dirptr = dirptr.offset(dirlen as isize + 1);
     }
-    trap_Print(cstr_ptr(va!(c!("%i arenas parsed\n"), ui_numArenas)));
+    trap_Print(cstr_ptr(va!(c!("%i arenas parsed\n"), ui().ui_numArenas)));
     if UI_OutOfMemory() != 0 {
         trap_Print(c"^3WARNING: not anough memory in pool to load all arenas\n");
     }
 
     n = 0;
-    while n < ui_numArenas {
+    while n < ui().ui_numArenas {
         // determine type
-        let m = &mut uiInfo.mapList[uiInfo.mapCount as usize];
+        let arena = ui().ui_arenaInfos[n as usize];
+        let st = ui();
+        let m = &mut st.uiInfo.mapList[st.uiInfo.mapCount as usize];
 
         m.cinematic = -1;
-        m.mapLoadName = String_Alloc(Info_ValueForKey(ui_arenaInfos[n as usize], c!("map")));
-        m.mapName = String_Alloc(Info_ValueForKey(ui_arenaInfos[n as usize], c!("longname")));
+        m.mapLoadName = String_Alloc(Info_ValueForKey(arena, c!("map")));
+        m.mapName = String_Alloc(Info_ValueForKey(arena, c!("longname")));
         m.levelShot = -1;
         m.imageName = String_Alloc(va!(c!("levelshots/%s"), m.mapLoadName));
         m.typeBits = 0;
 
-        type_ = Info_ValueForKey(ui_arenaInfos[n as usize], c!("type"));
+        type_ = Info_ValueForKey(arena, c!("type"));
         // if no type specified, it will be treated as "ffa"
         if *type_ != 0 {
             if !strstr(type_, c!("ffa")).is_null() {
@@ -202,8 +200,8 @@ pub unsafe extern "C" fn UI_LoadArenas() {
             m.typeBits |= 1 << GT_FFA;
         }
 
-        uiInfo.mapCount += 1;
-        if uiInfo.mapCount >= MAX_MAPS {
+        ui().uiInfo.mapCount += 1;
+        if ui().uiInfo.mapCount >= MAX_MAPS {
             break;
         }
         n += 1;
@@ -237,10 +235,10 @@ unsafe fn UI_LoadBotsFromFile(filename: *const c_char) {
 
     COM_Compress(buf.as_mut_ptr());
 
-    ui_numBots += UI_ParseInfos(
+    ui().ui_numBots += UI_ParseInfos(
         buf.as_mut_ptr(),
-        MAX_BOTS - ui_numBots,
-        ui_botInfos.as_mut_ptr().offset(ui_numBots as isize),
+        MAX_BOTS - ui().ui_numBots,
+        ui().ui_botInfos.as_mut_ptr().offset(ui().ui_numBots as isize),
     );
 }
 
@@ -258,7 +256,7 @@ pub unsafe extern "C" fn UI_LoadBots() {
     let mut i: c_int;
     let mut dirlen: c_int;
 
-    ui_numBots = 0;
+    ui().ui_numBots = 0;
 
     trap_Cvar_Register(Some(&mut botsFile), c"g_botsFile", c"", CVAR_INIT | CVAR_ROM);
     if botsFile.string[0] != 0 {
@@ -284,7 +282,7 @@ pub unsafe extern "C" fn UI_LoadBots() {
         i += 1;
         dirptr = dirptr.offset(dirlen as isize + 1);
     }
-    trap_Print(cstr_ptr(va!(c!("%i bots parsed\n"), ui_numBots)));
+    trap_Print(cstr_ptr(va!(c!("%i bots parsed\n"), ui().ui_numBots)));
 }
 
 /*
@@ -293,15 +291,15 @@ UI_GetBotInfoByNumber
 ===============
 */
 pub unsafe extern "C" fn UI_GetBotInfoByNumber(num: c_int) -> *mut c_char {
-    if num < 0 || num >= ui_numBots {
+    if num < 0 || num >= ui().ui_numBots {
         trap_Print(cstr_ptr(va!(c!("^1Invalid bot number: %i\n"), num)));
         return null_mut();
     }
-    ui_botInfos[num as usize]
+    ui().ui_botInfos[num as usize]
 }
 
 pub unsafe extern "C" fn UI_GetNumBots() -> c_int {
-    ui_numBots
+    ui().ui_numBots
 }
 
 pub unsafe extern "C" fn UI_GetBotNameByNumber(num: c_int) -> *mut c_char {

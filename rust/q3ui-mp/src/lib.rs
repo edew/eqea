@@ -10,11 +10,10 @@
 //! - A C function with external linkage is `pub unsafe extern "C" fn` with
 //!   the C's name and signature (nothing `#[no_mangle]`: the engine calls
 //!   dllEntry and vmMain by path, so rustc's dead-code lint sees the
-//!   rest); a `static` C function is a private `unsafe fn`. Globals
-//!   with external linkage are `pub static mut`; a `static`
-//!   global is a private `static mut` with the C's name, a function's
-//!   static stays inside the function (the lockstep test finds them by
-//!   their path, `<file>::<name>` / `<file>::<function>::<name>`).
+//!   rest); a `static` C function is a private `unsafe fn`. The C's
+//!   globals and statics (uiInfo, the cvars, the functions' statics) are
+//!   one owned state, ui_main's `UiState` (`ui()`), and ui_shared.c's are
+//!   its `UiShared`; the C's constant tables are immutable statics.
 //! - A variadic function defined here (Com_Printf, ...) is defined with
 //!   `q3shared::variadic!`'s const form inside a private submodule: a
 //!   constant C function pointer, no C symbol.

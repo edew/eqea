@@ -58,19 +58,17 @@ pub unsafe extern "C" fn Com_Printf(msg: *const c_char) {
 // NeedCDAction, NeedCDKeyAction: #ifndef MISSIONPACK
 
 pub unsafe extern "C" fn UI_Argv(arg: c_int) -> *mut c_char {
-    static mut buffer: [c_char; MAX_STRING_CHARS as usize] = [0; MAX_STRING_CHARS as usize];
 
-    trap_Argv(arg, &mut buffer);
+    trap_Argv(arg, &mut ui().argvBuffer);
 
-    buffer.as_mut_ptr()
+    ui().argvBuffer.as_mut_ptr()
 }
 
 pub unsafe extern "C" fn UI_Cvar_VariableString(var_name: *const c_char) -> *mut c_char {
-    static mut buffer: [c_char; MAX_STRING_CHARS as usize] = [0; MAX_STRING_CHARS as usize];
 
-    trap_Cvar_VariableStringBuffer(cstr_ptr(var_name), &mut buffer);
+    trap_Cvar_VariableStringBuffer(cstr_ptr(var_name), &mut ui().cvarBuffer);
 
-    buffer.as_mut_ptr()
+    ui().cvarBuffer.as_mut_ptr()
 }
 
 pub unsafe extern "C" fn UI_SetBestScores(newInfo: *mut postGameInfo_t, postGame: qboolean) {
@@ -133,9 +131,9 @@ pub unsafe extern "C" fn UI_LoadBestScores(map: *const c_char, game: c_int) {
         game,
         c_ftoi(trap_Cvar_VariableValue(c"protocol")),
     );
-    uiInfo.demoAvailable = qfalse;
+    ui().uiInfo.demoAvailable = qfalse;
     if trap_FS_FOpenFile(cstr(&fileName), Some(&mut f), FS_READ) >= 0 {
-        uiInfo.demoAvailable = qtrue;
+        ui().uiInfo.demoAvailable = qtrue;
         trap_FS_FCloseFile(f);
     }
 }
@@ -237,15 +235,15 @@ unsafe fn UI_CalcPostGameStats() {
 
     newInfo.time = c_ftoi((time as f32 - trap_Cvar_VariableValue(c"ui_matchStartTime")) / 1000.0);
     // unchecked in the C (see the module doc)
-    if ui_currentMap.integer < 0 || ui_currentMap.integer >= MAX_MAPS || game < 0 || game >= MAX_GAMETYPES {
+    if ui().cv.ui_currentMap.integer < 0 || ui().cv.ui_currentMap.integer >= MAX_MAPS || game < 0 || game >= MAX_GAMETYPES {
         com_error!(
             ERR_DROP as c_int,
             c!("UI_CalcPostGameStats: map %i, game type %i out of range"),
-            ui_currentMap.integer,
+            ui().cv.ui_currentMap.integer,
             game,
         );
     }
-    adjustedTime = uiInfo.mapList[ui_currentMap.integer as usize].timeToBeat[game as usize];
+    adjustedTime = ui().uiInfo.mapList[ui().cv.ui_currentMap.integer as usize].timeToBeat[game as usize];
     if newInfo.time < adjustedTime {
         newInfo.timeBonus = adjustedTime.wrapping_sub(newInfo.time).wrapping_mul(10);
     } else {
@@ -270,7 +268,7 @@ unsafe fn UI_CalcPostGameStats() {
 
     if newHigh != 0 {
         // if so write out the new one
-        uiInfo.newHighScoreTime = uiInfo.uiDC.realTime.wrapping_add(20000);
+        ui().uiInfo.newHighScoreTime = ui().uiInfo.uiDC.realTime.wrapping_add(20000);
         if trap_FS_FOpenFile(cstr(&fileName), Some(&mut f), FS_WRITE) >= 0 {
             size = size_of::<postGameInfo_t>() as c_int;
             trap_FS_Write(pod_bytes_mut(&mut size), f);
@@ -280,7 +278,7 @@ unsafe fn UI_CalcPostGameStats() {
     }
 
     if newInfo.time < oldInfo.time {
-        uiInfo.newBestTime = uiInfo.uiDC.realTime.wrapping_add(20000);
+        ui().uiInfo.newBestTime = ui().uiInfo.uiDC.realTime.wrapping_add(20000);
     }
 
     // put back all the ui overrides
@@ -304,8 +302,8 @@ UI_ConsoleCommand
 pub unsafe extern "C" fn UI_ConsoleCommand(realTime: c_int) -> qboolean {
     let cmd: *mut c_char;
 
-    uiInfo.uiDC.frameTime = realTime.wrapping_sub(uiInfo.uiDC.realTime);
-    uiInfo.uiDC.realTime = realTime;
+    ui().uiInfo.uiDC.frameTime = realTime.wrapping_sub(ui().uiInfo.uiDC.realTime);
+    ui().uiInfo.uiDC.realTime = realTime;
 
     cmd = UI_Argv(0);
 
@@ -371,10 +369,10 @@ pub unsafe extern "C" fn UI_AdjustFrom640(x: *mut f32, y: *mut f32, w: *mut f32,
     // expect valid pointers
     // (#if 0: the scale and bias of q3_ui)
 
-    *x *= uiInfo.uiDC.xscale;
-    *y *= uiInfo.uiDC.yscale;
-    *w *= uiInfo.uiDC.xscale;
-    *h *= uiInfo.uiDC.yscale;
+    *x *= ui().uiInfo.uiDC.xscale;
+    *y *= ui().uiInfo.uiDC.yscale;
+    *w *= ui().uiInfo.uiDC.xscale;
+    *h *= ui().uiInfo.uiDC.yscale;
 }
 
 pub unsafe extern "C" fn UI_DrawHandlePic(mut x: f32, mut y: f32, mut w: f32, mut h: f32, hShader: qhandle_t) {
@@ -418,7 +416,7 @@ pub unsafe extern "C" fn UI_FillRect(mut x: f32, mut y: f32, mut width: f32, mut
     trap_R_SetColor(v4(color));
 
     UI_AdjustFrom640(&mut x, &mut y, &mut width, &mut height);
-    trap_R_DrawStretchPic(x, y, width, height, 0.0, 0.0, 0.0, 0.0, uiInfo.uiDC.whiteShader);
+    trap_R_DrawStretchPic(x, y, width, height, 0.0, 0.0, 0.0, 0.0, ui().uiInfo.uiDC.whiteShader);
 
     trap_R_SetColor(None);
 }
