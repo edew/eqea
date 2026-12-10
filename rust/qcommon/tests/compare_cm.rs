@@ -1,7 +1,11 @@
 //! cm/*.rs against the original cm_*.c (crate q3ref): the same maps must
-//! load into the same clipMap_t (pointers compared as indexes), and the
-//! same queries must return the same bits, print the same console output,
-//! bump the same counters and leave the same state.
+//! load with the same output and checksum, and the same queries must return
+//! the same bits and print the same console output.
+//!
+//! With `Q3H_STATE=1` (q3testkit::state) the internal state is compared as
+//! well: the clipMap_t after load and after the queries (pointers compared
+//! as indexes), the trace, patch and winding counters, and where in the
+//! visibility data CM_ClusterPVS points.
 //!
 //! The maps are small BSPs generated here (brushes with slanted cuts, patch
 //! meshes, inline models, areas, visibility), and the 31 maps in Quake III
@@ -370,6 +374,9 @@ unsafe fn snapshot(s: &Side, vis_len: usize) -> Vec<(&'static str, Vec<u8>)> {
 }
 
 fn compare_state(vis_len: usize) -> Result<(), TestCaseError> {
+    if !q3testkit::state::enabled() {
+        return Ok(());
+    }
     let (a, b) = unsafe { (snapshot(&c_side(), vis_len), snapshot(&r_side(), vis_len)) };
     same!("sections", a.len(), b.len());
     for (i, ((name, x), (_, y))) in a.iter().zip(b.iter()).enumerate() {
@@ -1096,10 +1103,11 @@ unsafe fn run(m: &MapInfo, op: &Op, c: bool) -> Outcome {
                 cmtest::CM_ClusterPVS(cluster)
             };
             let cm = &*s.cm;
-            r.extend(index_of(p, cm.visibility).to_le_bytes());
-            if cluster >= 0 && cluster < cm.numClusters && cm.vised != 0 {
-                r.extend(raw(p as _, cm.clusterBytes.max(0) as usize));
+            if q3testkit::state::enabled() {
+                r.extend(index_of(p, cm.visibility).to_le_bytes());
             }
+            // the cluster's bits (for no cluster or no vis, every bit set)
+            r.extend(raw(p as _, cm.clusterBytes.max(0) as usize));
         }
         Op::Leaf(l) => {
             let l = (l % m.num_leafs as u32) as c_int;
@@ -1215,7 +1223,9 @@ fn check_ops(m: &MapInfo, ops: &[Op], loaded: &Loaded) -> Result<(), TestCaseErr
                     String::from_utf8_lossy(&b.1)
                 )));
             }
-            same!(format!("counters after op {i}"), counters_c(), counters_r());
+            if q3testkit::state::enabled() {
+                same!(format!("counters after op {i}"), counters_c(), counters_r());
+            }
         }
         stat(4, load::c_patch_traces.wrapping_sub(patch0) as u64);
     }
@@ -1990,6 +2000,9 @@ fn check_patch(w: i32, h: i32, pts: &[[f32; 3]]) -> Result<(), TestCaseError> {
                 bytes_of(&*y.facets.add(i))
             );
         }
+        if !q3testkit::state::enabled() {
+            return Ok(());
+        }
         same!(
             "c_totalPatchBlocks",
             ref_c_totalPatchBlocks,
@@ -2239,6 +2252,9 @@ fn check_polylib(
             out.extend(take_output());
         }
         same!("polylib", res[0], res[1]);
+        if !q3testkit::state::enabled() {
+            return Ok(());
+        }
         same!(
             "winding counters",
             [
