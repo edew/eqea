@@ -53,10 +53,10 @@ use crate::cl_main::{
 use crate::cl_parse::cl_connectedToPureServer;
 use crate::cl_scrn::SCR_UpdateScreen;
 use crate::shared::*;
-use qcommon::vm::{VM_ArgBlock, VM_ArgCount, VM_ArgString};
+use qcommon::vm::{vm_create, vm_free, SyscallArgs, Syscalls, Vm};
 use crate::snd_dma::{S_RegisterSound, S_StartBackgroundTrack, S_StartLocalSound, S_StopBackgroundTrack};
 
-pub static mut uivm: *mut vm_t = null_mut();
+pub static mut uivm: *mut Vm = null_mut();
 
 /*
 ====================
@@ -687,22 +687,22 @@ CL_UISystemCalls
 The ui module is making a system call
 ====================
 */
-pub unsafe extern "C" fn CL_UISystemCalls(args: *mut isize) -> isize {
-    // args[x]; VMA(x) = VM_ArgPtr(args[x]); VMF(x) = the float in args[x]'s low 32 bits
-    let a = |x: usize| *args.add(x);
-    let vma = |x: usize| VM_ArgPtr(*args.add(x));
+pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
+    // args[x]; VMA(x) = vm.arg_raw(args[x]); VMF(x) = the float in args[x]'s low 32 bits
+    let a = |x: usize| args[x];
+    let vma = |x: usize| vm.arg_raw(args[x]);
     // checked pointers (see the module doc): a C string, a block of len
     // bytes, the count args[k] of size-byte elements cut to what fits
-    let vms = |x: usize| VM_ArgString(args, x, usize::MAX);
-    let out = |x: usize, len: usize| VM_ArgBlock(args, x, len);
-    let cnt = |x: usize, k: usize, size: usize| VM_ArgCount(args, x, *args.add(k) as c_int, size);
-    let len = |k: usize| (*args.add(k) as c_int).max(0) as usize;
+    let vms = |x: usize| vm.arg_string(args, x, usize::MAX);
+    let out = |x: usize, len: usize| vm.arg_block(args, x, len);
+    let cnt = |x: usize, k: usize, size: usize| vm.arg_count(args, x, args[k] as c_int, size);
+    let len = |k: usize| (args[k] as c_int).max(0) as usize;
     const VEC3: usize = size_of::<vec3_t>();
     const INT: usize = size_of::<c_int>();
-    let vmf = |x: usize| f32::from_bits(*args.add(x) as i32 as u32);
+    let vmf = |x: usize| f32::from_bits(args[x] as i32 as u32);
 
     // switch on the whole intptr_t: anything outside the enum is the default
-    let num = *args;
+    let num = args[0];
     let n: uiImport_t = if (0..=c_int::MAX as isize).contains(&num) { num as uiImport_t } else { u32::MAX };
 
     match n {
@@ -1023,7 +1023,7 @@ pub unsafe extern "C" fn CL_UISystemCalls(args: *mut isize) -> isize {
         }
 
         UI_STRNCPY => {
-            strncpy(out(1, a(3) as usize) as _, VM_ArgString(args, 2, a(3) as usize), a(3) as usize);
+            strncpy(out(1, a(3) as usize) as _, vm.arg_string(args, 2, a(3) as usize), a(3) as usize);
             a(1)
         }
 
@@ -1043,7 +1043,7 @@ pub unsafe extern "C" fn CL_UISystemCalls(args: *mut isize) -> isize {
         UI_PC_LOAD_SOURCE => qcommon::host::server().pc_load_source_handle(vms(1)) as isize,
         UI_PC_FREE_SOURCE => qcommon::host::server().pc_free_source_handle(a(1) as c_int) as isize,
         UI_PC_READ_TOKEN => qcommon::host::server().pc_read_token_handle(a(1) as c_int, out(2, size_of::<pc_token_t>()) as _) as isize,
-        UI_PC_SOURCE_FILE_AND_LINE => pc_source_file_and_line(args),
+        UI_PC_SOURCE_FILE_AND_LINE => pc_source_file_and_line(vm, args),
 
         UI_S_STOPBACKGROUNDTRACK => {
             S_StopBackgroundTrack();
@@ -1100,7 +1100,7 @@ pub unsafe extern "C" fn CL_ShutdownUI() {
         return;
     }
     vm_call(uivm, UI_SHUTDOWN as c_int, &[]);
-    VM_Free(uivm);
+    vm_free(uivm);
     uivm = null_mut();
 }
 
@@ -1122,7 +1122,7 @@ pub unsafe fn CL_InitUI() {
     } else {
         interpret = c_ftou(Cvar_VariableValue(c!("vm_ui")));
     }
-    uivm = VM_Create(c!("ui"), CL_UISystemCalls, interpret);
+    uivm = vm_create(c!("ui"), Syscalls::Rust(CL_UISystemCalls), interpret);
     if uivm.is_null() {
         Com_Error(ERR_FATAL as c_int, c!("VM_Create on UI failed"));
     }

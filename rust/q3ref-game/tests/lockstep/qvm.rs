@@ -14,7 +14,8 @@ use std::ffi::{c_char, c_int, c_void, CString};
 
 use crate::host::{Host, Participant, A};
 use crate::native::CallEnd;
-use qcommon::sys::{vmHeader_t, vm_t};
+use qcommon::sys::vmHeader_t;
+use qcommon::vm::{Syscalls, Vm};
 
 extern "C" {
     fn AngleVectors(angles: *const f32, forward: *mut f32, right: *mut f32, up: *mut f32);
@@ -96,11 +97,9 @@ pub unsafe fn trap(h: &mut Host, num: i32, args: *mut isize, rargs: &mut Vec<A>,
 /// The interpreted QVM.
 pub struct Qvm {
     pub label: String,
-    vm: Box<vm_t>,
+    vm: Box<Vm>,
     image: Vec<u8>,
     header: Vec<u8>,
-    /// the jump table VM_PrepareInterpreter fills
-    pointers: Vec<c_int>,
 }
 
 static mut QVM_CUR: *mut Qvm = std::ptr::null_mut();
@@ -116,9 +115,9 @@ unsafe extern "C" fn qvm_main(
     a0: c_int, a1: c_int, a2: c_int, a3: c_int, a4: c_int, a5: c_int, a6: c_int, a7: c_int, a8: c_int, a9: c_int,
     a10: c_int, a11: c_int, a12: c_int,
 ) -> isize {
-    let mut args = [a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, 0, 0, 0];
+    let args = [a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12];
     let q = &mut *QVM_CUR;
-    qcommon::vm_interpreted::VM_CallInterpreted(&mut *q.vm, args.as_mut_ptr()) as isize
+    qcommon::vm_interpreted::VM_CallInterpreted(&mut *q.vm, &args) as isize
 }
 
 impl Qvm {
@@ -132,7 +131,7 @@ impl Qvm {
         }
         let file = std::slice::from_raw_parts(buf as *const u8, len as usize).to_vec();
         qcommon::files::FS_FreeFile(buf);
-        let mut q = Qvm { label: label.to_string(), vm: Box::new(std::mem::zeroed()), image: Vec::new(), header: file, pointers: Vec::new() };
+        let mut q = Qvm { label: label.to_string(), vm: Box::new(Vm::EMPTY), image: Vec::new(), header: file };
         q.prepare();
         Some(q)
     }
@@ -154,23 +153,17 @@ impl Qvm {
         self.image = vec![0u8; total + 256];
         let src = self.header.as_ptr().add(hdr.dataOffset as usize);
         std::ptr::copy_nonoverlapping(src, self.image.as_mut_ptr(), (hdr.dataLength + hdr.litLength) as usize);
-        let vm = &mut *self.vm;
-        *vm = std::mem::zeroed();
-        vm.dataBase = self.image.as_mut_ptr();
-        vm.dataMask = (total - 1) as c_int;
-        vm.systemCall = Some(qvm_syscall);
-        let n = std::ffi::CString::new("qagame").unwrap();
-        let nb = n.as_bytes_with_nul();
-        for (i, &b) in nb.iter().enumerate().take(vm.name.len() - 1) {
-            vm.name[i] = b as c_char;
-        }
-        vm.programStack = total as c_int;
-        vm.stackBottom = vm.programStack - stack as c_int;
-        self.pointers = vec![0; hdr.instructionCount.max(0) as usize];
-        vm.instructionPointers = self.pointers.as_mut_ptr();
-        vm.instructionPointersLength = hdr.instructionCount * 4;
-        vm.codeLength = hdr.codeLength;
-        qcommon::vm_interpreted::VM_PrepareInterpreter(vm, self.header.as_mut_ptr() as *mut vmHeader_t);
+        let slice = std::ptr::slice_from_raw_parts_mut(self.image.as_mut_ptr(), total);
+        *self.vm = Vm::interpreted(c"qagame", Syscalls::C(qvm_syscall), slice, &self.header);
+        self.vm.program_stack = total as c_int;
+        self.vm.stack_bottom = self.vm.program_stack - stack as c_int;
+    }
+}
+
+impl Qvm {
+    /// the image's size (a power of two; zeros follow it)
+    fn image_len(&self) -> usize {
+        self.vm.image().map_or(0, |i| i.len())
     }
 }
 
@@ -185,7 +178,7 @@ impl Participant for Qvm {
             self.image.iter_mut().for_each(|b| *b = 0);
             let src = self.header.as_ptr().add(hdr.dataOffset as usize);
             std::ptr::copy_nonoverlapping(src, self.image.as_mut_ptr(), (hdr.dataLength + hdr.litLength) as usize);
-            self.vm.programStack = self.vm.dataMask + 1;
+            self.vm.program_stack = self.image_len() as c_int;
         }
     }
     fn call(&mut self, args: &[c_int; 13]) -> CallEnd {
@@ -196,7 +189,7 @@ impl Participant for Qvm {
                 0 => CallEnd::Returned(ret as i32 as isize),
                 1 => {
                     // the interpreter's stack is left as it was: reset it
-                    self.vm.programStack = self.vm.dataMask + 1;
+                    self.vm.program_stack = self.image_len() as c_int;
                     CallEnd::Aborted
                 }
                 _ => panic!("nested too deep"),
@@ -204,7 +197,7 @@ impl Participant for Qvm {
         }
     }
     fn mem(&self, a: isize) -> *mut u8 {
-        unsafe { self.vm.dataBase.add((a as i32 & self.vm.dataMask) as usize) }
+        unsafe { self.image.as_ptr().add(a as i32 as usize & (self.image_len() - 1)) as *mut u8 }
     }
     fn name_of(&self, a: isize) -> Option<String> {
         Some(format!("vm:{:#x}", a as i32))

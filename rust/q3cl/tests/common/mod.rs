@@ -14,7 +14,6 @@
 extern crate q3ref_client;
 
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
-use std::ptr::null_mut;
 use std::sync::{Mutex, MutexGuard, Once};
 
 pub use q3cl::types::*;
@@ -118,21 +117,22 @@ pub fn assert_state<T>(what: &str, port: &T, oracle: &T) {
     }
 }
 
-unsafe extern "C" fn fake_entry() -> isize {
+unsafe extern "C" fn fake_entry(
+    _: c_int, _: c_int, _: c_int, _: c_int, _: c_int, _: c_int, _: c_int, _: c_int, _: c_int, _: c_int, _: c_int,
+    _: c_int, _: c_int,
+) -> isize {
     0
 }
 
-/// A vm_t with an entry point (a "native" module) and dataBase NULL in
-/// currentVM: VM_ArgPtr(p) is then p.
+/// A native module's Vm in currentVM: VM_ArgPtr(p), and the Vm's own
+/// pointer arguments, are then p.
 pub fn fake_vm() {
     unsafe {
         if !qcommon::vm::currentVM.is_null() {
             return;
         }
-        let mut vm: Box<qcommon::sys::vm_t> = Box::new(std::mem::zeroed());
-        vm.entryPoint = std::mem::transmute::<Option<unsafe extern "C" fn() -> isize>, _>(Some(fake_entry));
-        vm.dataBase = null_mut();
-        qcommon::vm::currentVM = Box::into_raw(vm);
+        let vm = qcommon::vm::Vm::native(c"fake", qcommon::vm::Syscalls::Rust(q3cl::cl_ui::CL_UISystemCalls), fake_entry);
+        qcommon::vm::currentVM = Box::into_raw(Box::new(vm));
     }
 }
 
@@ -142,8 +142,8 @@ unsafe fn trap(port: bool, cg: bool, a: &[isize]) -> isize {
     let mut args = [0isize; 16];
     args[..a.len()].copy_from_slice(a);
     match (port, cg) {
-        (true, false) => q3cl::cl_ui::CL_UISystemCalls(args.as_mut_ptr()),
-        (true, true) => q3cl::cl_cgame::CL_CgameSystemCalls(args.as_mut_ptr()),
+        (true, false) => q3cl::cl_ui::CL_UISystemCalls(&*qcommon::vm::currentVM, &args),
+        (true, true) => q3cl::cl_cgame::CL_CgameSystemCalls(&*qcommon::vm::currentVM, &args),
         (false, false) => ref_CL_UISystemCalls(args.as_mut_ptr()),
         (false, true) => ref_CL_CgameSystemCalls(args.as_mut_ptr()),
     }

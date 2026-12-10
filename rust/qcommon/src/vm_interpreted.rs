@@ -28,15 +28,13 @@
 //!   the end are copied as 0.
 //! - Integer division or remainder by 0, or of INT_MIN by -1, traps in the
 //!   C (SIGFPE); here it is "VM integer divide fault" (ERR_DROP).
-//! - VM_PrepareInterpreter: the C writes one int past codeBase when an
-//!   instruction starts exactly at codeLength, and reads past the code and
-//!   instructionPointers for a malformed header or branch target. Here
-//!   those are "VM_PrepareInterpreter: pc > header->codeLength" and
+//! - VM_PrepareInterpreter (Prepared::new): the C writes one int past
+//!   codeBase when an instruction starts exactly at codeLength, and reads
+//!   past the code and instructionPointers for a malformed header or branch
+//!   target, or past the file for a header whose code is not inside it.
+//!   Here those are "VM_PrepareInterpreter: pc > header->codeLength" and
 //!   "VM_PrepareInterpreter: branch target out of range" (ERR_FATAL, as the
 //!   C's own check is).
-//! - VM_Indent with a negative call level points past its string in the C;
-//!   here it returns the empty end of it.
-//! - VM_StackTrace stops at a frame outside the image.
 //! - OP_ADDF and OP_MULF with two NaN operands give opStack[-1]'s NaN, as
 //!   the engine's -O2 build of the C does (the C's operand order there is
 //!   the compiler's choice: gcc -O0 gives opStack[0]'s).
@@ -56,23 +54,19 @@
 //! OP_JUMP and OP_CALL targets against the jump table, and return
 //! addresses (at the next segment). Branch targets are checked when the
 //! code is prepared, as before. Memory safety does not rest on the
-//! analysis: the operand stack and the copy of the code are indexed
-//! through masks. The code must not change after VM_PrepareInterpreter
-//! (nothing in the engine writes it); the interpreter runs from the copy.
+//! analysis: the operand stack and the code are indexed through masks.
 //!
 //! This file is part of Quake III Arena source code, GPL version 2 or later.
 
 #![allow(clippy::missing_safety_doc)]
 
 use std::cell::RefCell;
-use std::ffi::{c_char, c_int};
-use std::sync::{Arc, Mutex};
+use std::ffi::c_int;
+use std::sync::Arc;
 
-use crate::common::{Com_Error, Com_Printf, Hunk_Alloc, ERR_DROP, ERR_FATAL};
+use crate::common::{Com_Error, ERR_DROP, ERR_FATAL};
+use crate::vm::{header, Vm, VmKind, VM_Debug, MAX_VMSYSCALL_ARGS};
 use q3shared::c;
-use crate::sys::{h_high as H_HIGH, vmHeader_t, vm_t};
-use crate::vm::{VM_Debug, VM_ValueToSymbol};
-
 
 const OP_BREAK: c_int = 2;
 const OP_ENTER: c_int = 3;
@@ -140,7 +134,6 @@ const STACK_MASK: usize = 511;
 const SEGMENT_DEPTH: isize = 64;
 /// Prepared::room for a segment that must run checked: no sp passes it.
 const CHECKED: [u8; 2] = [255, 255];
-const MAX_VMSYSCALL_ARGS: usize = 16;
 
 /// The ops whose operand is 4 bytes.
 fn has_word_operand(op: c_int) -> bool {
@@ -161,117 +154,6 @@ fn nan_first(a: f32, b: f32, r: f32) -> f32 {
     }
 }
 
-pub unsafe fn VM_Indent(vm: *mut vm_t) -> *mut c_char {
-    static STRING: &[u8; 41] = b"                                        \0";
-    let base = STRING.as_ptr() as *mut c_char;
-    let level = (*vm).callLevel;
-    if level > 20 {
-        return base;
-    }
-    // a negative level points past the string in the C
-    base.add((2 * (20 - level as i64)).min(40) as usize)
-}
-
-/// Reads the int at addr in the image, if all of it is inside.
-unsafe fn image_word(vm: *mut vm_t, addr: c_int) -> Option<c_int> {
-    let len = (*vm).dataMask as i64 + 1;
-    if addr < 0 || addr as i64 + 4 > len {
-        return None;
-    }
-    Some(((*vm).dataBase.add(addr as usize) as *const c_int).read_unaligned())
-}
-
-pub unsafe fn VM_StackTrace(vm: *mut vm_t, mut program_counter: c_int, mut program_stack: c_int) {
-    let mut count = 0;
-    loop {
-        Com_Printf(c!("%s\n"), VM_ValueToSymbol(vm, program_counter));
-        let Some(s) = image_word(vm, program_stack.wrapping_add(4)) else { return };
-        program_stack = s;
-        let Some(pc) = image_word(vm, program_stack) else { return };
-        program_counter = pc;
-        count += 1;
-        if program_counter == -1 || count >= 32 {
-            break;
-        }
-    }
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn VM_PrepareInterpreter(vm: *mut vm_t, header: *mut vmHeader_t) {
-    (*vm).codeBase = Hunk_Alloc((*vm).codeLength.wrapping_mul(4), H_HIGH) as *mut u8;
-    let code_ints = (*vm).codeLength.max(0) as usize;
-    let code = (header as *mut u8).add((*header).codeOffset as usize);
-    let code_bytes = (*header).codeLength;
-    let code_base = (*vm).codeBase as *mut c_int;
-    let n_pointers = ((*vm).instructionPointersLength / 4).max(0) as usize;
-    let count = (*header).instructionCount;
-
-    let out_of_range = || -> ! {
-        Com_Error(ERR_FATAL, c!("%s"), c!("VM_PrepareInterpreter: pc > header->codeLength"))
-    };
-    // the code bytes the C reads, which must lie inside the code
-    let byte = |pc: c_int| -> u8 {
-        if pc < 0 || pc >= code_bytes {
-            out_of_range()
-        }
-        *code.add(pc as usize)
-    };
-    let put = |pc: c_int, v: c_int| {
-        if pc < 0 || pc as usize >= code_ints {
-            out_of_range()
-        }
-        *code_base.add(pc as usize) = v;
-    };
-
-    let mut pc: c_int = 0;
-    let mut instruction: c_int = 0;
-    while instruction < count {
-        if instruction as usize >= n_pointers {
-            out_of_range()
-        }
-        *(*vm).instructionPointers.add(instruction as usize) = pc;
-        instruction += 1;
-        let op = byte(pc) as c_int;
-        put(pc, op);
-        if pc > code_bytes {
-            out_of_range()
-        }
-        pc += 1;
-        if has_word_operand(op) {
-            let w = c_int::from_le_bytes([byte(pc), byte(pc + 1), byte(pc + 2), byte(pc + 3)]);
-            put(pc, w);
-            pc += 4;
-        } else if op == OP_ARG {
-            put(pc, byte(pc) as c_int);
-            pc += 1;
-        }
-    }
-
-    // branch targets become code offsets
-    pc = 0;
-    instruction = 0;
-    while instruction < count {
-        let op = *code.add(pc as usize) as c_int;
-        instruction += 1;
-        pc += 1;
-        if has_word_operand(op) {
-            if (OP_EQ..=OP_GEF).contains(&op) {
-                let target = *code_base.add(pc as usize);
-                if target < 0 || target as usize >= n_pointers {
-                    Com_Error(ERR_FATAL, c!("%s"), c!("VM_PrepareInterpreter: branch target out of range"));
-                }
-                *code_base.add(pc as usize) = *(*vm).instructionPointers.add(target as usize);
-            }
-            pc += 4;
-        } else if op == OP_ARG {
-            pc += 1;
-        }
-    }
-
-    // what the interpreter works out once (Prepared)
-    prepared(vm, true);
-}
-
 /// What the interpreter needs of a VM's code, worked out once when it is
 /// prepared.
 ///
@@ -287,15 +169,14 @@ pub unsafe extern "C" fn VM_PrepareInterpreter(vm: *mut vm_t, header: *mut vmHea
 /// below and above where it was, over the starts of the segment's
 /// instructions. A segment that reads past the end of the code or moves
 /// the stack more than SEGMENT_DEPTH gets CHECKED.
-struct Prepared {
-    /// vm, codeBase, codeLength, instructionPointers,
-    /// instructionPointersLength: a changed one means a new prepare
-    key: (usize, usize, c_int, usize, c_int),
-    /// codeBase, then zeros up to a power of two, so that a masked index
-    /// stays inside whatever it is
+pub(crate) struct Prepared {
+    /// the C's codeBase: an int per byte of code, the opcode or operand of
+    /// the instruction starting there (branch targets as code offsets),
+    /// then zeros up to a power of two, so that a masked index stays
+    /// inside whatever it is
     code: Box<[c_int]>,
     code_len: c_int,
-    /// instructionPointers
+    /// the C's instructionPointers: each instruction's code offset
     targets: Box<[c_int]>,
     room: Box<[[u8; 2]]>,
 }
@@ -321,18 +202,61 @@ fn shape(op: c_int) -> (bool, usize, isize, bool) {
 }
 
 impl Prepared {
-    unsafe fn new(vm: *mut vm_t) -> Prepared {
-        let key = vm_key(vm);
-        let n = (*vm).codeLength.max(0) as usize;
+    /// VM_PrepareInterpreter: the code of the .qvm `file` translated, and
+    /// its segments worked out.
+    pub(crate) fn new(file: &[u8]) -> Prepared {
+        let h = header(file);
+        let count = h.instructionCount.max(0) as usize;
+        let n = h.codeLength.max(0) as usize;
+
+        let out_of_range = || -> ! {
+            // SAFETY: the engine's error exit
+            unsafe { Com_Error(ERR_FATAL, c!("%s"), c!("VM_PrepareInterpreter: pc > header->codeLength")) }
+        };
+        // the code bytes, which must lie inside the file
+        let bytes = usize::try_from(h.codeOffset)
+            .ok()
+            .and_then(|o| file.get(o..))
+            .and_then(|c| c.get(..n))
+            .unwrap_or_else(|| out_of_range());
+        let byte = |pc: usize| -> c_int { *bytes.get(pc).unwrap_or_else(|| out_of_range()) as c_int };
+
         let mut code = vec![0 as c_int; n.max(1).next_power_of_two()].into_boxed_slice();
-        if n > 0 && !(*vm).codeBase.is_null() {
-            std::ptr::copy_nonoverlapping((*vm).codeBase as *const c_int, code.as_mut_ptr(), n);
-        }
-        let count = ((*vm).instructionPointersLength / 4).max(0) as usize;
         let mut targets = vec![0 as c_int; count].into_boxed_slice();
-        if count > 0 && !(*vm).instructionPointers.is_null() {
-            std::ptr::copy_nonoverlapping((*vm).instructionPointers, targets.as_mut_ptr(), count);
+        let mut pc = 0;
+        for t in targets.iter_mut() {
+            *t = pc as c_int;
+            let op = byte(pc);
+            code[pc] = op;
+            pc += 1;
+            if has_word_operand(op) {
+                code[pc] = c_int::from_le_bytes([0, 1, 2, 3].map(|i| byte(pc + i) as u8));
+                pc += 4;
+            } else if op == OP_ARG {
+                code[pc] = byte(pc);
+                pc += 1;
+            }
         }
+
+        // branch targets become code offsets
+        let mut pc = 0;
+        for _ in 0..count {
+            let op = bytes[pc] as c_int;
+            pc += 1;
+            if has_word_operand(op) {
+                if (OP_EQ..=OP_GEF).contains(&op) {
+                    let Some(&t) = usize::try_from(code[pc]).ok().and_then(|i| targets.get(i)) else {
+                        // SAFETY: the engine's error exit
+                        unsafe { Com_Error(ERR_FATAL, c!("%s"), c!("VM_PrepareInterpreter: branch target out of range")) }
+                    };
+                    code[pc] = t;
+                }
+                pc += 4;
+            } else if op == OP_ARG {
+                pc += 1;
+            }
+        }
+
         // from the end back: a segment is its first instruction and, unless
         // that ends it, the segment that follows
         let mut room = vec![CHECKED; n].into_boxed_slice();
@@ -355,23 +279,19 @@ impl Prepared {
                 room[p] = [fall as u8, rise as u8];
             }
         }
-        Prepared { key, code, code_len: n as c_int, targets, room }
+        Prepared { code, code_len: n as c_int, targets, room }
+    }
+
+    /// The translated code (codeLength ints).
+    pub(crate) fn code(&self) -> &[c_int] {
+        &self.code[..self.code_len as usize]
+    }
+
+    /// The jump table (instructionCount ints).
+    pub(crate) fn targets(&self) -> &[c_int] {
+        &self.targets
     }
 }
-
-unsafe fn vm_key(vm: *mut vm_t) -> (usize, usize, c_int, usize, c_int) {
-    (
-        vm as usize,
-        (*vm).codeBase as usize,
-        (*vm).codeLength,
-        (*vm).instructionPointers as usize,
-        (*vm).instructionPointersLength,
-    )
-}
-
-/// The prepared code of the VMs, most recent last. The engine has three
-/// VMs; a few more are kept for tests that make many.
-static PREPARED: Mutex<Vec<Arc<Prepared>>> = Mutex::new(Vec::new());
 
 thread_local! {
     /// The prepared code of this thread's interpreter runs in progress, each
@@ -379,8 +299,8 @@ thread_local! {
     /// raw pointers into its entry, because a Com_Error in it longjmps past
     /// its frame without running destructors; longjmp_abortframe drops the
     /// entries of the runs it skips (forget_runs_below). The entry keeps the
-    /// code alive while the run lasts, even if the VM is prepared again
-    /// meanwhile (a syscall can restart it).
+    /// code alive while the run lasts, even if the VM is freed meanwhile (a
+    /// syscall can free it).
     static RUNNING: RefCell<Vec<(usize, Arc<Prepared>)>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -392,34 +312,6 @@ pub(crate) fn forget_runs_below(sp: usize) {
         runs.split_off(keep)
     });
     drop(gone);
-}
-
-/// vm's prepared code: made again when `again` or when vm's code is not
-/// the one prepared (nothing changes the code in between).
-unsafe fn prepared(vm: *mut vm_t, again: bool) -> Arc<Prepared> {
-    let key = vm_key(vm);
-    let mut all = PREPARED.lock().unwrap_or_else(|e| e.into_inner());
-    if !again {
-        if let Some(p) = all.iter().find(|p| p.key == key) {
-            return p.clone();
-        }
-    }
-    let p = Arc::new(Prepared::new(vm));
-    all.retain(|q| q.key.0 != vm as usize);
-    if all.len() >= 8 {
-        all.remove(0);
-    }
-    all.push(p.clone());
-    p
-}
-
-/// How many hold vm's prepared code: the cache, and each interpreter run
-/// in progress that runs it.
-#[cfg(any(test, feature = "test-hooks"))]
-pub unsafe fn prepared_holders(vm: *mut vm_t) -> usize {
-    let key = vm_key(vm);
-    let all = PREPARED.lock().unwrap_or_else(|e| e.into_inner());
-    all.iter().find(|p| p.key == key).map_or(0, Arc::strong_count)
 }
 
 /// (int)f as the C compiles it on x86-64: cvttss2si, which gives INT_MIN
@@ -449,9 +341,8 @@ struct Machine {
     n_pointers: c_int,
     /// Prepared::room
     room: *const [u8; 2],
+    /// image_len - 1 (the length is a power of two)
     mask: c_int,
-    /// mask + 1 is a power of two: an address in 0..=mask masks to itself
-    mask_is_whole: bool,
 }
 
 impl Machine {
@@ -536,7 +427,9 @@ impl Machine {
     }
 }
 
-pub unsafe fn VM_CallInterpreted(vm: *mut vm_t, args: *mut c_int) -> c_int {
+/// vmMain(args[0..10]) of an interpreted VM. A raw pointer: a syscall can
+/// enter the VM again, or free it.
+pub unsafe fn VM_CallInterpreted(vm: *mut Vm, args: &[c_int]) -> c_int {
     // stack[s] is the C's stack[s - 1]: the C keeps one spare int below its
     // operand stack, and s = 0 is that spare. Slack above the top takes
     // the one write past it that the overflow check then catches. Every
@@ -544,38 +437,41 @@ pub unsafe fn VM_CallInterpreted(vm: *mut vm_t, args: *mut c_int) -> c_int {
     let mut stack = [0 as c_int; STACK_MASK + 1];
     let mut sp: isize = 1; // the C's opStack = stack
 
-    (*vm).currentlyInterpreting = 1;
+    let (image, held) = match &(*vm).kind {
+        VmKind::Interpreted(i) => (i.image, i.prepared.clone()),
+        _ => Com_Error(ERR_FATAL, c!("%s"), c!("VM_CallInterpreted on a native vm")),
+    };
+
+    (*vm).currently_interpreting = true;
 
     // we might be called recursively, so this might not be the very top
-    let stack_on_entry = (*vm).programStack;
+    let stack_on_entry = (*vm).program_stack;
     let mut program_stack = stack_on_entry;
 
     // RUNNING owns the run's prepared code; the frame holds a pointer
-    let held = prepared(vm, false);
     let prepared: *const Prepared = Arc::as_ptr(&held);
     RUNNING.with_borrow_mut(|runs| runs.push((stack.as_ptr() as usize, held)));
     let prepared = &*prepared;
     let m = Machine {
-        image: (*vm).dataBase,
-        image_len: (*vm).dataMask as i64 + 1,
+        image: image as *mut u8,
+        image_len: image.len() as i64,
         code: prepared.code.as_ptr(),
         code_mask: prepared.code.len() - 1,
         code_len: prepared.code_len,
         pointers: prepared.targets.as_ptr(),
         n_pointers: prepared.targets.len() as c_int,
         room: prepared.room.as_ptr(),
-        mask: (*vm).dataMask,
-        mask_is_whole: (*vm).dataMask >= 0 && ((*vm).dataMask as u32).wrapping_add(1) & (*vm).dataMask as u32 == 0,
+        mask: (image.len() - 1) as c_int,
     };
 
     program_stack = program_stack.wrapping_sub(48);
     for i in (0..10).rev() {
-        m.set(program_stack.wrapping_add(8 + 4 * i as c_int), *args.add(i));
+        m.set(program_stack.wrapping_add(8 + 4 * i as c_int), args[i]);
     }
     m.set(program_stack.wrapping_add(4), 0); // return stack
     m.set(program_stack, -1); // will terminate the loop on return
 
-    (*vm).callLevel = 0;
+    (*vm).call_level = 0;
     VM_Debug(0);
 
     let mut pc: c_int = 0;
@@ -633,7 +529,7 @@ pub unsafe fn VM_CallInterpreted(vm: *mut vm_t, args: *mut c_int) -> c_int {
         ($opcode:expr, $fetch:ident, $seg:lifetime, $run:lifetime) => {
             match $opcode {
                 OP_BREAK => {
-                    (*vm).breakCount += 1;
+                    (*vm).break_count += 1;
                 }
                 OP_CONST => {
                     sp += 1;
@@ -705,14 +601,14 @@ pub unsafe fn VM_CallInterpreted(vm: *mut vm_t, args: *mut c_int) -> c_int {
                     sp -= 1;
                     if pc < 0 {
                         // system call: save the stack to allow recursive VM entry
-                        let temp = (*vm).callLevel;
-                        (*vm).programStack = program_stack.wrapping_sub(4);
+                        let temp = (*vm).call_level;
+                        (*vm).program_stack = program_stack.wrapping_sub(4);
                         m.set(program_stack.wrapping_add(4), -1 - pc);
                         // the arguments on the VM stack are 32-bit; the syscall
                         // handlers take intptr_t, sign-extended
                         let mut syscall_args = [0isize; MAX_VMSYSCALL_ARGS];
                         let first = program_stack.wrapping_add(4);
-                        if m.mask_is_whole && first >= 0 && first as i64 + 4 * MAX_VMSYSCALL_ARGS as i64 <= m.image_len {
+                        if first >= 0 && first as i64 + 4 * MAX_VMSYSCALL_ARGS as i64 <= m.image_len {
                             // all inside the image, where masking changes nothing
                             let words = m.image.add(first as usize) as *const c_int;
                             for (i, a) in syscall_args.iter_mut().enumerate() {
@@ -724,15 +620,12 @@ pub unsafe fn VM_CallInterpreted(vm: *mut vm_t, args: *mut c_int) -> c_int {
                                 *a = m.load(addr, 4) as c_int as isize;
                             }
                         }
-                        let r = match (*vm).systemCall {
-                            Some(f) => f(syscall_args.as_mut_ptr()),
-                            None => Com_Error(ERR_DROP, c!("%s"), c!("VM has no systemCall")),
-                        };
+                        let r = (*vm).syscall(&mut syscall_args);
                         // save return value
                         sp += 1;
                         at!(sp) = r as c_int;
                         pc = m.get(program_stack);
-                        (*vm).callLevel = temp;
+                        (*vm).call_level = temp;
                     } else {
                         pc = m.target(pc);
                     }
@@ -889,7 +782,7 @@ pub unsafe fn VM_CallInterpreted(vm: *mut vm_t, args: *mut c_int) -> c_int {
         }
     }
 
-    (*vm).currentlyInterpreting = 0;
+    (*vm).currently_interpreting = false;
     // the code is no longer run: the run's entry, the innermost
     drop(RUNNING.with_borrow_mut(Vec::pop));
 
@@ -897,7 +790,7 @@ pub unsafe fn VM_CallInterpreted(vm: *mut vm_t, args: *mut c_int) -> c_int {
         Com_Error(ERR_DROP, c!("Interpreter error: opStack = %i"), sp as c_int - 1);
     }
 
-    (*vm).programStack = stack_on_entry;
+    (*vm).program_stack = stack_on_entry;
 
     // return the result
     at!(sp)

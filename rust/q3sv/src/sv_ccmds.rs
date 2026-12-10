@@ -22,7 +22,7 @@ use qcommon::common::{com_dedicated, com_frameTime, com_sv_running, Com_Printf, 
 use qcommon::cvar::{Cvar_Get, Cvar_InfoString, Cvar_Set, Cvar_SetLatched, Cvar_SetValue, Cvar_VariableString, Cvar_VariableValue};
 use qcommon::files::FS_ReadFile;
 use qcommon::net_chan::{NET_AdrToString, NET_OutOfBandPrint, NET_StringToAdr, NA_BAD, NA_BOT, NA_LOOPBACK, NS_SERVER};
-use qcommon::vm::{vm_call, VM_ExplicitArgString};
+use qcommon::vm::vm_call;
 
 use crate::sv_client::{SV_ClientEnterWorld, SV_DropClient};
 use crate::sv_game::{SV_GameClientNum, SV_RestartGameProgs};
@@ -260,7 +260,7 @@ pub unsafe extern "C" fn SV_MapRestart_f() {
         SV_AddServerCommand(client, c!("map_restart\n"));
 
         // connect the client again, without the firstTime flag
-        let denied = VM_ExplicitArgString(gvm, vm_call(gvm, GAME_CLIENT_CONNECT as c_int, &[i, 0 as c_int, isBot]));
+        let denied = { let r = vm_call(gvm, GAME_CLIENT_CONNECT as c_int, &[i, 0 as c_int, isBot]); (*gvm).explicit_arg_string(r) };
         if !denied.is_null() {
             // this generally shouldn't happen, because the client
             // was connected before the level change

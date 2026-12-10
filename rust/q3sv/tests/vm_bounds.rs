@@ -13,34 +13,33 @@
 
 mod common;
 
-use std::ffi::{c_char, c_int};
+use std::ffi::c_char;
 use std::mem::size_of;
 
 use common::*;
 use q3sv::sv_game::SV_GameSystemCalls;
+use qcommon::vm::{Syscalls, Vm};
 
 const SEG: usize = 1 << 20;
 const CANARY: usize = 4096;
 
-/// A bytecode VM (no entry point) as currentVM, its data segment the first
-/// SEG bytes of `mem`, the CANARY bytes after it 0xcc.
+/// A bytecode VM as currentVM, its data segment the first SEG bytes of
+/// `mem`, the CANARY bytes after it 0xcc.
 struct Seg {
     mem: Vec<u8>,
-    vm: Box<vm_t>,
-    old: *mut qcommon::sys::vm_t,
+    vm: Box<Vm>,
+    old: *mut Vm,
 }
 
 impl Seg {
     fn new() -> Seg {
         let mut mem = vec![0u8; SEG + CANARY];
         mem[SEG..].fill(0xcc);
-        let mut vm: Box<vm_t> = Box::new(unsafe { std::mem::zeroed() });
-        vm.name[..6].copy_from_slice(&b"qagame".map(|b| b as c_char));
-        vm.dataBase = mem.as_mut_ptr();
-        vm.dataMask = SEG as c_int - 1;
+        let image = std::ptr::slice_from_raw_parts_mut(mem.as_mut_ptr(), SEG);
+        let vm = Box::new(unsafe { Vm::interpreted(c"qagame", Syscalls::Rust(SV_GameSystemCalls), image, &[]) });
         let old = unsafe { qcommon::vm::currentVM };
         let mut s = Seg { mem, vm, old };
-        unsafe { qcommon::vm::currentVM = &mut *s.vm as *mut vm_t as *mut qcommon::sys::vm_t };
+        unsafe { qcommon::vm::currentVM = &mut *s.vm };
         s
     }
     fn put(&mut self, off: usize, b: &[u8]) {
@@ -63,7 +62,7 @@ fn call(args: &[isize]) -> (bool, isize) {
     a[..args.len()].copy_from_slice(args);
     let mut r = 0;
     unsafe { sup_msec = next_clock() };
-    let e = guarded(|| r = unsafe { SV_GameSystemCalls(a.as_mut_ptr()) });
+    let e = guarded(|| r = unsafe { SV_GameSystemCalls(&*qcommon::vm::currentVM, &a) });
     take_output();
     (e, r)
 }

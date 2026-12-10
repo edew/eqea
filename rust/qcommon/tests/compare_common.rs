@@ -35,7 +35,7 @@
 
 #![allow(static_mut_refs, clippy::missing_safety_doc)]
 
-use std::ffi::{c_char, c_int, c_void, CStr};
+use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::mem::{size_of, zeroed};
 use std::ptr::{addr_of_mut, null, null_mut};
 
@@ -1142,8 +1142,11 @@ proptest! {
             let mut v: vm_t = zeroed();
             v.symbols = head;
             let vp = &mut v as *mut vm_t;
+            let names: Vec<CString> = list.iter().map(|(_, n)| CString::new(n.clone()).unwrap()).collect();
+            let mut r = vm::Vm::EMPTY;
+            r.set_symbols(&list.iter().zip(&names).map(|((v, _), n)| (*v, n.as_c_str())).collect::<Vec<_>>());
             for &x in &probes {
-                same!(format!("VM_ValueToSymbol {x}"), cstr(cref_VM_ValueToSymbol(vp as *mut c_void, x)), cstr(vm::VM_ValueToSymbol(vp, x)));
+                same!(format!("VM_ValueToSymbol {x}"), cstr(cref_VM_ValueToSymbol(vp as *mut c_void, x)), cstr(r.value_to_symbol(x)));
             }
         }
     }
@@ -1330,6 +1333,41 @@ unsafe fn vm_state(v: *mut vm_t) -> String {
     )
 }
 
+/// vm_state of the port's Vm.
+unsafe fn vm_state_port(v: *mut vm::Vm) -> String {
+    let v = &*v;
+    let (ipl, mask) = match (v.prepared_code(), v.image()) {
+        (Some((_, t)), Some(i)) => (t.len() as c_int * 4, i.len() as c_int - 1),
+        _ => (0, 0),
+    };
+    let syms = v.symbols_state();
+    format!(
+        "name {:?} programStack {} codeLength {} ipl {} dataMask {} stackBottom {} numSymbols {} compiled {} interp {} callLevel {} dll {} entry {} syms {:?}",
+        lossy(&cstr(v.name())), v.program_stack, v.code_length(), ipl, mask, v.stack_bottom,
+        syms.len(), 0, v.currently_interpreting as c_int, v.call_level, v.is_native(), v.is_native(), syms
+    )
+}
+
+/// The port's image, its first `n` bytes at most.
+unsafe fn vm_image_port(v: *mut vm::Vm, n: usize) -> Vec<u8> {
+    match (*v).image() {
+        Some(i) => (&*i)[..i.len().min(n)].to_vec(),
+        None => vec![],
+    }
+}
+
+unsafe fn vm_code_port(v: *mut vm::Vm) -> (Vec<c_int>, Vec<c_int>) {
+    match (*v).prepared_code() {
+        Some((c, t)) => (c.to_vec(), t.to_vec()),
+        None => (vec![], vec![]),
+    }
+}
+
+/// The port's image base (NULL for none).
+unsafe fn vm_base_port(v: *mut vm::Vm) -> *mut u8 {
+    (*v).image().map_or(null_mut(), |i| i as *mut u8)
+}
+
 /// The module memory the programs load and store (statements' addresses
 /// are below 0x4000) and the data segment, as the engine reads it.
 unsafe fn vm_memory(v: *mut vm_t) -> Vec<u8> {
@@ -1437,7 +1475,7 @@ proptest! {
             let _ = std::fs::remove_file(root.join("baseq3/vm/qvmmissing.qvm"));
             ref_shim_hunk_clear();
             both!("Hunk_Clear", cref_Hunk_Clear(), com::Hunk_Clear());
-            let mut vms: [(*mut vm_t, *mut vm_t); 3] = [(null_mut(), null_mut()); 3];
+            let mut vms: [(*mut vm_t, *mut vm::Vm); 3] = [(null_mut(), null_mut()); 3];
             for (i, op) in ops.iter().enumerate() {
                 let what = format!("op {i} {op:?}");
                 let _ = take_output();
@@ -1506,8 +1544,8 @@ proptest! {
                         let (c, r) = vms[*m];
                         if c.is_null() { continue; }
                         // values in the code's range, as offsets do
-                        let x = if (*r).codeLength > 0 { v.rem_euclid((*r).codeLength + 10) - 5 } else { *v };
-                        same!(format!("{what} VM_ValueToSymbol"), cstr(cref_VM_ValueToSymbol(c as *mut c_void, x)), cstr(vm::VM_ValueToSymbol(r, x)));
+                        let x = if (*r).code_length() > 0 { v.rem_euclid((*r).code_length() + 10) - 5 } else { *v };
+                        same!(format!("{what} VM_ValueToSymbol"), cstr(cref_VM_ValueToSymbol(c as *mut c_void, x)), cstr((*r).value_to_symbol(x)));
                     }
                     VOp::ArgPtr(m, v) => {
                         let (c, r) = vms[*m];
@@ -1515,11 +1553,11 @@ proptest! {
                         let rel = |q: *mut c_void, base: *mut u8| if q.is_null() { None } else { Some(q as isize - base as isize) };
                         same!(format!("{what} VM_ExplicitArgPtr"),
                             rel(cref_VM_ExplicitArgPtr(c as *mut c_void, *v as isize), (*c).dataBase),
-                            rel(vm::VM_ExplicitArgPtr(r, *v as isize), (*r).dataBase));
+                            rel(vm::VM_ExplicitArgPtr(r, *v as isize), vm_base_port(r)));
                         let cc = cref_currentVM as *mut vm_t;
                         let rcur = vm::currentVM;
                         if !cc.is_null() && !rcur.is_null() {
-                            same!(format!("{what} VM_ArgPtr"), rel(cref_VM_ArgPtr(*v as isize), (*cc).dataBase), rel(vm::VM_ArgPtr(*v as isize), (*rcur).dataBase));
+                            same!(format!("{what} VM_ArgPtr"), rel(cref_VM_ArgPtr(*v as isize), (*cc).dataBase), rel(vm::VM_ArgPtr(*v as isize), vm_base_port(rcur)));
                         } else {
                             same!(format!("{what} VM_ArgPtr NULL"), cref_VM_ArgPtr(*v as isize).is_null(), vm::VM_ArgPtr(*v as isize).is_null());
                         }
@@ -1527,11 +1565,11 @@ proptest! {
                 }
                 for (m, &(c, r)) in vms.iter().enumerate() {
                     if c.is_null() { continue; }
-                    same!(format!("{what} vm {m} memory"), vm_memory(c), vm_memory(r));
+                    same!(format!("{what} vm {m} memory"), vm_memory(c), vm_image_port(r, 0x4004));
                     if q3testkit::state::enabled() {
-                        same!(format!("{what} vm {m} state"), vm_state(c), vm_state(r));
-                        same!(format!("{what} vm {m} image"), vm_image(c), vm_image(r));
-                        same!(format!("{what} vm {m} code"), vm_code(c), vm_code(r));
+                        same!(format!("{what} vm {m} state"), vm_state(c), vm_state_port(r));
+                        same!(format!("{what} vm {m} image"), vm_image(c), vm_image_port(r, usize::MAX));
+                        same!(format!("{what} vm {m} code"), vm_code(c), vm_code_port(r));
                     }
                 }
             }

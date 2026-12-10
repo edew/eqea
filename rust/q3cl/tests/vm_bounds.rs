@@ -14,12 +14,13 @@
 
 mod common;
 
-use std::ffi::{c_char, c_int, c_void};
+use std::ffi::{c_char, c_void};
 use std::ptr::{addr_of, addr_of_mut};
 
 use common::*;
 use q3cl::cl_cgame::CL_CgameSystemCalls;
 use q3cl::cl_ui::CL_UISystemCalls;
+use qcommon::vm::{SystemCalls, Syscalls, Vm};
 use qcommon::abortframe::{call_with_abortframe, longjmp_abortframe, JmpBuf};
 
 const SEG: usize = 1 << 16;
@@ -30,24 +31,21 @@ extern "C" {
     fn Cmd_TokenizeString(text: *const c_char);
 }
 
-/// A bytecode VM (no entry point) as currentVM, its data segment the first
-/// SEG bytes of `mem`, the CANARY bytes after it 0xcc.
+/// A bytecode VM as currentVM, its data segment the first SEG bytes of
+/// `mem`, the CANARY bytes after it 0xcc.
 struct Seg {
     mem: Vec<u8>,
-    vm: Box<qcommon::sys::vm_t>,
-    old: *mut qcommon::sys::vm_t,
+    vm: Box<Vm>,
+    old: *mut Vm,
 }
 
 impl Seg {
     fn new(name: &str) -> Seg {
         let mut mem = vec![0u8; SEG + CANARY];
         mem[SEG..].fill(0xcc);
-        let mut vm: Box<qcommon::sys::vm_t> = Box::new(unsafe { std::mem::zeroed() });
-        for (d, s) in vm.name.iter_mut().zip(name.bytes()) {
-            *d = s as c_char;
-        }
-        vm.dataBase = mem.as_mut_ptr();
-        vm.dataMask = SEG as c_int - 1;
+        let image = std::ptr::slice_from_raw_parts_mut(mem.as_mut_ptr(), SEG);
+        let name = std::ffi::CString::new(name).unwrap();
+        let vm = Box::new(unsafe { Vm::interpreted(&name, Syscalls::Rust(CL_UISystemCalls), image, &[]) });
         let old = unsafe { qcommon::vm::currentVM };
         let mut s = Seg { mem, vm, old };
         unsafe { qcommon::vm::currentVM = &mut *s.vm };
@@ -81,11 +79,11 @@ unsafe extern "C" fn trampoline(f: *mut c_void) {
 
 /// Runs a system call through `calls`; the (call, argument) of the
 /// out-of-bounds error it ended in, if any.
-fn call(calls: unsafe extern "C" fn(*mut isize) -> isize, args: &[isize]) -> Option<(isize, usize)> {
+fn call(calls: SystemCalls, args: &[isize]) -> Option<(isize, usize)> {
     let mut a = [0isize; 16];
     a[..args.len()].copy_from_slice(args);
     let mut f = || unsafe {
-        calls(a.as_mut_ptr());
+        calls(&*qcommon::vm::currentVM, &a);
     };
     unsafe {
         CAUGHT = None;
@@ -102,7 +100,7 @@ fn call(calls: unsafe extern "C" fn(*mut isize) -> isize, args: &[isize]) -> Opt
 fn cgame() {
     let _g = setup();
     let mut s = Seg::new("cgame");
-    let cg = CL_CgameSystemCalls;
+    let cg: SystemCalls = CL_CgameSystemCalls;
     s.put(0x100, b"a string\0");
     for (what, args, arg) in [
         ("CG_MEMSET", vec![CG_MEMSET as isize, END, 0x55, 64], 1),
@@ -139,7 +137,7 @@ fn cgame() {
 fn ui() {
     let _g = setup();
     let mut s = Seg::new("ui");
-    let ui = CL_UISystemCalls;
+    let ui: SystemCalls = CL_UISystemCalls;
     s.put(0x100, b"a string\0");
     for (what, args, arg) in [
         ("UI_MEMSET", vec![UI_MEMSET as isize, END, 0x55, 64], 1),

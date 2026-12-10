@@ -40,7 +40,9 @@ extern "C" {
     // the oracle (q3ref-server), with q3sv's types
     pub static mut ref_svs: serverStatic_t;
     pub static mut ref_sv: server_t;
-    pub static mut ref_gvm: *mut vm_t;
+    /// a vm_t * of qcommon's VM_Create (opaque to the C)
+    #[allow(improper_ctypes)]
+    pub static mut ref_gvm: *mut qcommon::vm::Vm;
     pub static mut ref_botlib_export: *mut botlib_export_t;
     pub static mut ref_sv_worldSectors: [u8; 0];
     pub static mut ref_sv_numworldSectors: c_int;
@@ -882,7 +884,7 @@ pub unsafe fn sv_of(c: bool) -> *mut server_t {
     }
 }
 
-pub unsafe fn gvm_of(c: bool) -> *mut *mut vm_t {
+pub unsafe fn gvm_of(c: bool) -> *mut *mut qcommon::vm::Vm {
     if c {
         addr_of_mut!(ref_gvm)
     } else {
@@ -1152,4 +1154,15 @@ pub fn ip(a: u8, b: u8, c: u8, d: u8, port: u16) -> netadr_t {
     n.ip = [a, b, c, d];
     n.port = port.to_be();
     n
+}
+
+/// SV_GameSystemCalls on the port's side, as the C oracle's runs: its
+/// pointers through the VM the last vm_call entered (qcommon's currentVM,
+/// the native stand-in), or none (NULL pointers), as VM_ArgPtr.
+pub unsafe fn port_game_syscalls(args: &[isize]) -> isize {
+    let mut a = [0isize; 16];
+    a[..args.len()].copy_from_slice(args);
+    let empty = qcommon::vm::Vm::EMPTY;
+    let vm = qcommon::vm::currentVM;
+    q3sv::sv_game::SV_GameSystemCalls(if vm.is_null() { &empty } else { &*vm }, &a)
 }

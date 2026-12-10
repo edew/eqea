@@ -138,7 +138,7 @@ pub static mut cl: clientActive_t = unsafe { zeroed() };
 pub static mut clc: clientConnection_t = unsafe { zeroed() };
 #[no_mangle]
 pub static mut cls: clientStatic_t = unsafe { zeroed() };
-pub static mut cgvm: *mut vm_t = null_mut();
+pub static mut cgvm: *mut qcommon::vm::Vm = null_mut();
 
 // Structure containing functions exported from refresh DLL
 #[no_mangle]

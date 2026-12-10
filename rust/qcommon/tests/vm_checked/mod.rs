@@ -38,23 +38,19 @@
 //!   those are "VM_PrepareInterpreter: pc > header->codeLength" and
 //!   "VM_PrepareInterpreter: branch target out of range" (ERR_FATAL, as the
 //!   C's own check is).
-//! - VM_Indent with a negative call level points past its string in the C;
-//!   here it returns the empty end of it.
-//! - VM_StackTrace stops at a frame outside the image.
 //!
 //! This file is part of Quake III Arena source code, GPL version 2 or later.
 
 #![allow(clippy::missing_safety_doc, dead_code, non_snake_case)]
 
-use std::ffi::{c_char, c_int, c_void};
+use std::ffi::{c_int, c_void};
 
 use q3shared::{c, c_ftoi};
-use qcommon::common::{Com_Error, Com_Printf, ERR_DROP, ERR_FATAL};
+use qcommon::common::{Com_Error, ERR_DROP, ERR_FATAL};
 use qcommon::sys::{vmHeader_t, vm_t};
 
 extern "C" {
     fn Hunk_Alloc(size: c_int, preference: c_int) -> *mut c_void;
-    fn VM_ValueToSymbol(vm: *mut vm_t, value: c_int) -> *const c_char;
     fn VM_Debug(level: c_int);
 }
 
@@ -125,41 +121,6 @@ const MAX_VMSYSCALL_ARGS: usize = 16;
 /// The ops whose operand is 4 bytes.
 fn has_word_operand(op: c_int) -> bool {
     matches!(op, OP_ENTER | OP_CONST | OP_LOCAL | OP_LEAVE | OP_BLOCK_COPY) || (OP_EQ..=OP_GEF).contains(&op)
-}
-
-pub unsafe extern "C" fn VM_Indent(vm: *mut vm_t) -> *mut c_char {
-    static STRING: &[u8; 41] = b"                                        \0";
-    let base = STRING.as_ptr() as *mut c_char;
-    let level = (*vm).callLevel;
-    if level > 20 {
-        return base;
-    }
-    // a negative level points past the string in the C
-    base.add((2 * (20 - level as i64)).min(40) as usize)
-}
-
-/// Reads the int at addr in the image, if all of it is inside.
-unsafe fn image_word(vm: *mut vm_t, addr: c_int) -> Option<c_int> {
-    let len = (*vm).dataMask as i64 + 1;
-    if addr < 0 || addr as i64 + 4 > len {
-        return None;
-    }
-    Some(((*vm).dataBase.add(addr as usize) as *const c_int).read_unaligned())
-}
-
-pub unsafe extern "C" fn VM_StackTrace(vm: *mut vm_t, mut program_counter: c_int, mut program_stack: c_int) {
-    let mut count = 0;
-    loop {
-        Com_Printf(c!("%s\n"), VM_ValueToSymbol(vm, program_counter));
-        let Some(s) = image_word(vm, program_stack.wrapping_add(4)) else { return };
-        program_stack = s;
-        let Some(pc) = image_word(vm, program_stack) else { return };
-        program_counter = pc;
-        count += 1;
-        if program_counter == -1 || count >= 32 {
-            break;
-        }
-    }
 }
 
 pub unsafe extern "C" fn VM_PrepareInterpreter(vm: *mut vm_t, header: *mut vmHeader_t) {

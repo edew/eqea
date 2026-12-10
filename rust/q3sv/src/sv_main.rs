@@ -43,7 +43,7 @@ use q3types::*;
 
 pub static mut svs: serverStatic_t = unsafe { std::mem::zeroed() }; // persistant server info
 pub static mut sv: server_t = unsafe { std::mem::zeroed() }; // local server
-pub static mut gvm: *mut vm_t = null_mut(); // game virtual machine // bk001212 init
+pub static mut gvm: *mut qcommon::vm::Vm = null_mut(); // game virtual machine // bk001212 init
 
 pub(crate) static mut sv_fps: *mut cvar_t = null_mut(); // time rate for running non-clients
 pub(crate) static mut sv_timeout: *mut cvar_t = null_mut(); // seconds without any message

@@ -6,7 +6,7 @@
 //! key, server commands and configstrings, and the client's view of server
 //! time (CL_SetCGameTime, CL_AdjustTimeDelta).
 //!
-//! A fake vm_t with an entry point and dataBase NULL is put in currentVM,
+//! A fake native Vm is put in currentVM (the C's VM_ArgPtr reads it),
 //! so VM_ArgPtr hands the tests' own pointers through unchanged.
 //!
 //! What the traps reach outside these two files is each side's own (keys,
@@ -134,15 +134,15 @@ fn same_trap(what: &str, cg: bool, bufs: &[Vec<u8>], mk: impl Fn(&[isize]) -> Ve
     let mut cb = Bufs::new(bufs);
     let pp = pb.ptrs();
     let cp = cb.ptrs();
-    let mut pa = args(&mk(&pp));
+    let pa = args(&mk(&pp));
     let mut ca = args(&mk(&cp));
     unsafe {
         take_log();
         q3ref_client::shim_register_next = 1;
         let rp = if cg {
-            pcg::CL_CgameSystemCalls(pa.as_mut_ptr())
+            pcg::CL_CgameSystemCalls(&*qcommon::vm::currentVM, &pa)
         } else {
-            pui::CL_UISystemCalls(pa.as_mut_ptr())
+            pui::CL_UISystemCalls(&*qcommon::vm::currentVM, &pa)
         };
         let lp = take_log();
         q3ref_client::shim_register_next = 1;
@@ -417,8 +417,8 @@ proptest! {
                 fake_vm();
                 unsafe {
                     take_log();
-                    let mut a = args(&mk(&pp));
-                    let rp = if cgw { pcg::CL_CgameSystemCalls(a.as_mut_ptr()) } else { pui::CL_UISystemCalls(a.as_mut_ptr()) };
+                    let a = args(&mk(&pp));
+                    let rp = if cgw { pcg::CL_CgameSystemCalls(&*qcommon::vm::currentVM, &a) } else { pui::CL_UISystemCalls(&*qcommon::vm::currentVM, &a) };
                     let (sp, lp) = (after(), take_log());
                     restore();
                     take_log();
@@ -786,8 +786,8 @@ proptest! {
         unsafe {
             fake_vm();
             cvar_modifiedFlags = flags;
-            let mut a = args(&[UI_SET_CDKEY as isize, nk.as_ptr() as isize]);
-            pui::CL_UISystemCalls(a.as_mut_ptr());
+            let a = args(&[UI_SET_CDKEY as isize, nk.as_ptr() as isize]);
+            pui::CL_UISystemCalls(&*qcommon::vm::currentVM, &a);
             let sp = state();
             cl_cdkey = saved;
             cvar_modifiedFlags = flags;

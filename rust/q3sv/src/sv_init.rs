@@ -37,7 +37,7 @@ use qcommon::files::{
     FS_ReferencedPakChecksums, FS_ReferencedPakNames, FS_Restart,
 };
 use qcommon::net_chan::{NA_BOT, NA_LOOPBACK};
-use qcommon::vm::{vm_call, VM_ExplicitArgString};
+use qcommon::vm::vm_call;
 
 use crate::engine::{CL_Disconnect, CL_MapLoading, CL_ShutdownAll};
 use crate::sv_bot::{SV_BotFrame, SV_BotInitBotLib, SV_BotInitCvars};
@@ -416,7 +416,7 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) {
             }
 
             // connect the client again
-            let denied = VM_ExplicitArgString(gvm, vm_call(gvm, GAME_CLIENT_CONNECT as c_int, &[i, 0 as c_int, isBot])); // firstTime = qfalse
+            let denied = { let r = vm_call(gvm, GAME_CLIENT_CONNECT as c_int, &[i, 0 as c_int, isBot]); (*gvm).explicit_arg_string(r) }; // firstTime = qfalse
             if !denied.is_null() {
                 // this generally shouldn't happen, because the client
                 // was connected before the level change

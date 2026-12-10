@@ -57,7 +57,7 @@ use qcommon::common::{Com_Error, Com_Milliseconds, Com_Printf, Com_RealTime};
 use qcommon::cvar::{Cvar_Get, Cvar_InfoString, Cvar_Register, Cvar_Set, Cvar_Update, Cvar_VariableIntegerValue, Cvar_VariableStringBuffer, Cvar_VariableValue};
 use qcommon::files::{FS_FCloseFile, FS_FOpenFileByMode, FS_GetFileList, FS_Read2, FS_Seek, FS_Write};
 use qcommon::vm::{
-    VM_ArgBlock, VM_ArgCount, VM_ArgPtr, VM_ArgRoom, VM_ArgString, vm_call, VM_Create, VM_Free, VM_Restart,
+    vm_call, vm_create, vm_free, vm_restart, SyscallArgs, Syscalls, Vm,
 };
 
 use crate::engine::{Sys_Milliseconds, Sys_SnapVector};
@@ -291,19 +291,19 @@ mod botlib_sizes {
 /// buffer of the botlib's size (its source filename[1024]), and only what
 /// it wrote (up to the NUL) is checked against the segment and copied in.
 /// A native module gets the call as it was.
-unsafe fn pc_source_file_and_line(args: *mut isize) -> isize {
+unsafe fn pc_source_file_and_line(vm: &Vm, args: &SyscallArgs) -> isize {
     let b = botlib();
-    if VM_ArgRoom(args, 2).is_none() {
-        return b.PC_SourceFileAndLine(*args.add(1) as c_int, VM_ArgPtr(*args.add(2)) as _, VM_ArgPtr(*args.add(3)) as _)
+    if vm.arg_room(args, 2).is_none() {
+        return b.PC_SourceFileAndLine(args[1] as c_int, vm.arg_raw(args[2]) as _, vm.arg_raw(args[3]) as _)
             as isize;
     }
     let mut name = [0 as c_char; 1024];
     let mut line: c_int = 0;
-    let r = b.PC_SourceFileAndLine(*args.add(1) as c_int, name.as_mut_ptr(), &mut line);
+    let r = b.PC_SourceFileAndLine(args[1] as c_int, name.as_mut_ptr(), &mut line);
     if r != 0 {
         let n = strlen(name.as_ptr()) + 1;
-        memcpy(VM_ArgBlock(args, 2, n), name.as_ptr() as *const c_void, n);
-        *(VM_ArgBlock(args, 3, size_of::<c_int>()) as *mut c_int) = line;
+        memcpy(vm.arg_block(args, 2, n), name.as_ptr() as *const c_void, n);
+        *(vm.arg_block(args, 3, size_of::<c_int>()) as *mut c_int) = line;
     }
     r as isize
 }
@@ -312,19 +312,19 @@ unsafe fn pc_source_file_and_line(args: *mut isize) -> isize {
 /// bytes with its terminator. For a bytecode module with less than that
 /// left before its segment's end, it works in a buffer of that size, and
 /// what fits is copied back, cut and terminated at the end.
-unsafe fn replace_synonyms(args: *mut isize) {
+unsafe fn replace_synonyms(vm: &Vm, args: &SyscallArgs) {
     let b = botlib();
-    let s = VM_ArgString(args, 1, usize::MAX);
-    match VM_ArgRoom(args, 1) {
+    let s = vm.arg_string(args, 1, usize::MAX);
+    match vm.arg_room(args, 1) {
         Some(room) if room < botlib_sizes::MESSAGE => {
             let mut buf = [0 as c_char; botlib_sizes::MESSAGE];
             memcpy(buf.as_mut_ptr() as *mut c_void, s as *const c_void, strlen(s) + 1);
-            b.BotReplaceSynonyms(buf.as_mut_ptr(), *args.add(2) as _);
+            b.BotReplaceSynonyms(buf.as_mut_ptr(), args[2] as _);
             let n = (strlen(buf.as_ptr()) + 1).min(room);
             memcpy(s as *mut c_void, buf.as_ptr() as *const c_void, n);
             *s.add(n - 1) = 0;
         }
-        _ => b.BotReplaceSynonyms(s, *args.add(2) as _),
+        _ => b.BotReplaceSynonyms(s, args[2] as _),
     }
 }
 
@@ -336,16 +336,16 @@ unsafe fn replace_synonyms(args: *mut isize) {
 /// explicit length): past the end of a bytecode module's data segment
 /// these are ERR_DROP. `cnt(i, k, size)` is the count args[k] of `size`
 /// byte elements of the output buffer args[i], cut to what fits.
-pub unsafe extern "C" fn SV_GameSystemCalls(args: *mut isize) -> isize {
+pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
     use botlib_sizes::*;
-    let a = |i: usize| *args.add(i);
-    let vma = |i: usize| VM_ArgPtr(*args.add(i));
-    let vms = |i: usize| VM_ArgString(args, i, usize::MAX);
-    let out = |i: usize, len: usize| VM_ArgBlock(args, i, len);
-    let cnt = |i: usize, k: usize, size: usize| VM_ArgCount(args, i, *args.add(k) as c_int, size);
+    let a = |i: usize| args[i];
+    let vma = |i: usize| vm.arg_raw(args[i]);
+    let vms = |i: usize| vm.arg_string(args, i, usize::MAX);
+    let out = |i: usize, len: usize| vm.arg_block(args, i, len);
+    let cnt = |i: usize, k: usize, size: usize| vm.arg_count(args, i, args[k] as c_int, size);
     // a length argument, as the bytes it covers (none if negative)
-    let len = |k: usize| (*args.add(k) as c_int).max(0) as usize;
-    let vmf_ = |i: usize| vmf(*args.add(i));
+    let len = |k: usize| (args[k] as c_int).max(0) as usize;
+    let vmf_ = |i: usize| vmf(args[i]);
     const VEC3: usize = size_of::<vec3_t>();
     const INT: usize = size_of::<c_int>();
 
@@ -528,7 +528,7 @@ pub unsafe extern "C" fn SV_GameSystemCalls(args: *mut isize) -> isize {
         BOTLIB_PC_LOAD_SOURCE => bl!(PC_LoadSourceHandle, vms(1)) as isize,
         BOTLIB_PC_FREE_SOURCE => bl!(PC_FreeSourceHandle, a(1)) as isize,
         BOTLIB_PC_READ_TOKEN => bl!(PC_ReadTokenHandle, a(1), out(2, size_of::<pc_token_t>())) as isize,
-        BOTLIB_PC_SOURCE_FILE_AND_LINE => pc_source_file_and_line(args),
+        BOTLIB_PC_SOURCE_FILE_AND_LINE => pc_source_file_and_line(vm, args),
 
         BOTLIB_START_FRAME => bl!(BotLibStartFrame, vmf_(1)) as isize,
         BOTLIB_LOAD_MAP => bl!(BotLibLoadMap, vms(1)) as isize,
@@ -810,7 +810,7 @@ pub unsafe extern "C" fn SV_GameSystemCalls(args: *mut isize) -> isize {
             0
         }
         BOTLIB_AI_REPLACE_SYNONYMS => {
-            replace_synonyms(args);
+            replace_synonyms(vm, args);
             0
         }
         BOTLIB_AI_LOAD_CHAT_FILE => bl!(BotLoadChatFile, a(1), vms(2), vms(3)) as isize,
@@ -984,7 +984,7 @@ pub unsafe extern "C" fn SV_GameSystemCalls(args: *mut isize) -> isize {
 
         TRAP_STRNCPY => {
             if a(3) >= 0 {
-                strncpy(out(1, len(3)) as *mut c_char, VM_ArgString(args, 2, len(3)), len(3));
+                strncpy(out(1, len(3)) as *mut c_char, vm.arg_string(args, 2, len(3)), len(3));
             }
             a(1)
         }
@@ -1029,7 +1029,7 @@ pub unsafe extern "C" fn SV_ShutdownGameProgs() {
         return;
     }
     vm_call(gvm, GAME_SHUTDOWN as c_int, &[0 as c_int]);
-    VM_Free(gvm);
+    vm_free(gvm);
     gvm = null_mut();
 }
 
@@ -1059,7 +1059,7 @@ pub(crate) unsafe fn SV_RestartGameProgs() {
     vm_call(gvm, GAME_SHUTDOWN as c_int, &[1 as c_int]);
 
     // do a restart instead of a free
-    gvm = VM_Restart(gvm);
+    gvm = vm_restart(gvm);
     if gvm.is_null() {
         // bk001212 - as done below
         Com_Error(ERR_FATAL as c_int, c!("VM_Restart on game failed"));
@@ -1079,7 +1079,7 @@ pub(crate) unsafe fn SV_InitGameProgs() {
     }
 
     // load the dll or bytecode
-    gvm = VM_Create(c!("qagame"), SV_GameSystemCalls, c_ftoi(Cvar_VariableValue(c!("vm_game"))) as vmInterpret_t);
+    gvm = vm_create(c!("qagame"), Syscalls::Rust(SV_GameSystemCalls), c_ftoi(Cvar_VariableValue(c!("vm_game"))) as vmInterpret_t);
     if gvm.is_null() {
         Com_Error(ERR_FATAL as c_int, c!("VM_Create on game failed"));
     }

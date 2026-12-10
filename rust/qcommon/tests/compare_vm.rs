@@ -30,6 +30,7 @@ use std::mem::zeroed;
 use proptest::prelude::*;
 use q3ref::*;
 use qcommon::sys::{vmHeader_t, vm_t};
+use qcommon::vm::{Syscalls, Vm};
 use qcommon::vm_interpreted as port;
 
 #[path = "vm_checked/mod.rs"]
@@ -395,6 +396,7 @@ struct Syscall {
 
 static mut LOG: Vec<Syscall> = Vec::new();
 static mut SIDE_VM: *mut vm_t = std::ptr::null_mut();
+static mut SIDE_PORT_VM: *mut Vm = std::ptr::null_mut();
 /// Which interpreter a syscall enters again: the C, the port, or the
 /// port as it was with every instruction checked (vm_checked).
 static mut SIDE: u8 = SIDE_REF;
@@ -421,7 +423,7 @@ unsafe extern "C" fn syscall(args: *mut isize) -> isize {
         }
         ret = match SIDE {
             SIDE_REF => ref_VM_CallInterpreted(SIDE_VM as *mut c_void, margs.as_mut_ptr()),
-            SIDE_PORT => port::VM_CallInterpreted(SIDE_VM, margs.as_mut_ptr()),
+            SIDE_PORT => port::VM_CallInterpreted(SIDE_PORT_VM, &margs),
             _ => checked::VM_CallInterpreted(SIDE_VM, margs.as_mut_ptr()),
         } as isize;
         REENTERED -= 1;
@@ -442,9 +444,6 @@ struct Side {
     pointers: Vec<c_int>,
 }
 
-static mut ONE_SYMBOL: qcommon::sys::vmSymbol_s =
-    qcommon::sys::vmSymbol_s { next: std::ptr::null_mut(), symValue: 0, profileCount: 0, symName: [0] };
-
 impl Side {
     fn new(image: &[u8], ninstr: i32, code_len: i32) -> Side {
         // zeros past the image: a load masked to its last bytes, and a
@@ -462,9 +461,6 @@ impl Side {
         vm.instructionPointers = s.pointers.as_mut_ptr();
         vm.instructionPointersLength = ninstr * 4;
         vm.codeLength = code_len;
-        // one symbol, "" at 0, so VM_ValueToSymbol (vm.c, real on both
-        // sides) prints each value as "+value"
-        vm.symbols = std::ptr::addr_of_mut!(ONE_SYMBOL);
         s
     }
 
@@ -478,6 +474,31 @@ impl Side {
 
     unsafe fn code(&self) -> &[c_int] {
         std::slice::from_raw_parts(self.vm.codeBase as *const c_int, self.vm.codeLength as usize)
+    }
+}
+
+/// The port's VM, on its own image (with the same zeros past it).
+struct PortSide {
+    vm: Box<Vm>,
+    image: Vec<u8>,
+}
+
+impl PortSide {
+    /// Prepares the .qvm `file` (Com_Error for a malformed one).
+    unsafe fn new(image: &[u8], file: &[u8]) -> PortSide {
+        let mut image = image.to_vec();
+        image.extend_from_slice(&[0; 256]);
+        let slice = std::ptr::slice_from_raw_parts_mut(image.as_mut_ptr(), IMAGE);
+        let vm = Box::new(Vm::interpreted(c"", Syscalls::C(syscall), slice, file));
+        PortSide { vm, image }
+    }
+
+    fn state(&self) -> String {
+        let v = &*self.vm;
+        format!(
+            "programStack {} currentlyInterpreting {} callLevel {} breakCount {} codeLength {}",
+            v.program_stack, v.currently_interpreting as c_int, v.call_level, v.break_count, v.code_length()
+        )
     }
 }
 
@@ -495,16 +516,16 @@ fn scale_cases(n: u32) -> u32 {
 }
 
 /// Prepares both from one .qvm; returns them.
-unsafe fn prepare(file: &mut [u8], image: &[u8]) -> Result<(Side, Side), TestCaseError> {
+unsafe fn prepare(file: &mut [u8], image: &[u8]) -> Result<(Side, PortSide), TestCaseError> {
     let h = std::ptr::read_unaligned(file.as_ptr() as *const vmHeader_t);
     let mut c = Side::new(image, h.instructionCount, h.codeLength);
-    let mut r = Side::new(image, h.instructionCount, h.codeLength);
     ref_shim_hunk_clear();
     ref_VM_PrepareInterpreter(&mut *c.vm as *mut vm_t as *mut c_void, file.as_mut_ptr() as *mut c_void);
-    port::VM_PrepareInterpreter(&mut *r.vm, file.as_mut_ptr() as *mut vmHeader_t);
+    let r = PortSide::new(image, file);
     if q3testkit::state::enabled() {
-        same!("code", c.code().to_vec(), r.code().to_vec());
-        same!("instructionPointers", c.pointers.clone(), r.pointers.clone());
+        let (code, targets) = r.vm.prepared_code().unwrap();
+        same!("code", c.code().to_vec(), code.to_vec());
+        same!("instructionPointers", c.pointers.clone(), targets.to_vec());
     }
     Ok((c, r))
 }
@@ -534,7 +555,7 @@ fn run_case(ch: &[u32], image_seed: u64, args: [i32; 13]) -> Result<(), TestCase
         take_output();
         let (mut c, mut r) = prepare(&mut file, &image)?;
         let mut a1 = args;
-        let mut a2 = args;
+        let a2 = args;
         LOG.clear();
         SIDE = SIDE_REF;
         SIDE_VM = &mut *c.vm;
@@ -542,8 +563,8 @@ fn run_case(ch: &[u32], image_seed: u64, args: [i32; 13]) -> Result<(), TestCase
         let log_c = std::mem::take(&mut LOG);
         let out_c = take_output();
         SIDE = SIDE_PORT;
-        SIDE_VM = &mut *r.vm;
-        let rr = port::VM_CallInterpreted(&mut *r.vm, a2.as_mut_ptr());
+        SIDE_PORT_VM = &mut *r.vm;
+        let rr = port::VM_CallInterpreted(&mut *r.vm, &a2);
         let log_r = std::mem::take(&mut LOG);
         let out_r = take_output();
         if std::env::var("VM_STATS").is_ok() {
@@ -674,7 +695,7 @@ fn bench() {
                 let v = if side == 0 {
                     ref_VM_CallInterpreted(&mut *c.vm as *mut vm_t as *mut c_void, args.as_mut_ptr())
                 } else {
-                    port::VM_CallInterpreted(&mut *r.vm, args.as_mut_ptr())
+                    port::VM_CallInterpreted(&mut *r.vm, &args)
                 };
                 *best = best.min(t.elapsed().as_secs_f64());
                 std::hint::black_box(v);
@@ -702,56 +723,8 @@ proptest! {
         }
         r?;
     }
-
-    #[test]
-    fn indent(level in -30 as c_int..40) {
-        let _g = lock();
-        unsafe {
-            let mut c: vm_t = zeroed();
-            let mut r: vm_t = zeroed();
-            c.callLevel = level;
-            r.callLevel = level;
-            let a = std::ffi::CStr::from_ptr(ref_VM_Indent(&mut c as *mut vm_t as *mut c_void)).to_bytes().to_vec();
-            let b = std::ffi::CStr::from_ptr(port::VM_Indent(&mut r)).to_bytes().to_vec();
-            // a negative level is past the C's string (undefined): the port
-            // gives the empty end of it
-            if level >= 0 {
-                prop_assert_eq!(a, b);
-            } else {
-                prop_assert!(b.is_empty());
-            }
-        }
-    }
-
-    #[test]
-    fn stack_trace(frames in proptest::collection::vec((any::<c_int>(), 0usize..300), 1..40), pc in any::<c_int>()) {
-        // a chain of frames inside the image, ending with a -1 return
-        let _g = lock();
-        let mut image = vec![0u8; IMAGE];
-        let mut at = IMAGE as c_int - 64;
-        let start = at;
-        let n = frames.len();
-        for (i, (ret, gap)) in frames.iter().enumerate() {
-            let next = at - 8 - 4 * *gap as c_int;
-            let ret = if i + 1 == n { -1 } else if *ret == -1 { 0 } else { *ret };
-            image[(at + 4) as usize..(at + 8) as usize].copy_from_slice(&next.to_le_bytes());
-            image[next as usize..(next + 4) as usize].copy_from_slice(&ret.to_le_bytes());
-            at = next;
-        }
-        unsafe {
-            take_output();
-            let mut c = Side::new(&image, 0, 0);
-            let mut r = Side::new(&image, 0, 0);
-            ref_VM_StackTrace(&mut *c.vm as *mut vm_t as *mut c_void, pc, start);
-            let a = take_output();
-            port::VM_StackTrace(&mut *r.vm, pc, start);
-            let b = take_output();
-            prop_assert_eq!(String::from_utf8_lossy(&a), String::from_utf8_lossy(&b));
-        }
-    }
 }
 
-/// The .qvm files in pak0.pk3, through both VM_PrepareInterpreter.
 #[test]
 fn shipped_qvms() {
     let Some(pak) = q3testkit::paks::pak0() else {
@@ -772,7 +745,7 @@ fn shipped_qvms() {
             take_output();
             REENTERED = 2;
             let mut a1 = [-1000 as c_int; 13];
-            let mut a2 = a1;
+            let a2 = a1;
             LOG.clear();
             SIDE = SIDE_REF;
             SIDE_VM = &mut *c.vm;
@@ -780,8 +753,8 @@ fn shipped_qvms() {
             let log_c = std::mem::take(&mut LOG);
             let out_c = take_output();
             SIDE = SIDE_PORT;
-            SIDE_VM = &mut *r.vm;
-            let rr = port::VM_CallInterpreted(&mut *r.vm, a2.as_mut_ptr());
+            SIDE_PORT_VM = &mut *r.vm;
+            let rr = port::VM_CallInterpreted(&mut *r.vm, &a2);
             let log_r = std::mem::take(&mut LOG);
             let out_r = take_output();
             REENTERED = 0;
@@ -921,22 +894,25 @@ fn malformed_child() {
     unsafe {
         PRINT_SYSCALLS = true;
         let h = std::ptr::read_unaligned(file.as_ptr() as *const vmHeader_t);
-        let mut s = Side::new(&image, h.instructionCount, h.codeLength);
         ref_shim_hunk_clear();
-        SIDE_VM = &mut *s.vm;
-        let rc = if side == "port" {
+        let (rc, image, state) = if side == "port" {
             SIDE = SIDE_PORT;
-            port::VM_PrepareInterpreter(&mut *s.vm, file.as_mut_ptr() as *mut vmHeader_t);
-            port::VM_CallInterpreted(&mut *s.vm, args.as_mut_ptr())
+            let mut s = PortSide::new(&image, &file);
+            SIDE_PORT_VM = &mut *s.vm;
+            let rc = port::VM_CallInterpreted(&mut *s.vm, &args);
+            (rc, s.image.clone(), s.state())
         } else {
             SIDE = SIDE_CHECKED;
+            let mut s = Side::new(&image, h.instructionCount, h.codeLength);
+            SIDE_VM = &mut *s.vm;
             checked::VM_PrepareInterpreter(&mut *s.vm, file.as_mut_ptr() as *mut vmHeader_t);
-            checked::VM_CallInterpreted(&mut *s.vm, args.as_mut_ptr())
+            let rc = checked::VM_CallInterpreted(&mut *s.vm, args.as_mut_ptr());
+            (rc, s.image.clone(), s.state())
         };
         use std::hash::{Hash, Hasher};
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        s.image.hash(&mut hasher);
-        let state = if q3testkit::state::enabled() { s.state() } else { String::new() };
+        image.hash(&mut hasher);
+        let state = if q3testkit::state::enabled() { state } else { String::new() };
         eprintln!("returns {rc}, {state}, image {:x}", hasher.finish());
     }
 }
@@ -1188,8 +1164,8 @@ unsafe extern "C" fn erring_syscall(_args: *mut isize) -> isize {
 }
 
 unsafe extern "C" fn run_erring(vm: *mut c_void) {
-    let mut args = [0 as c_int; 13];
-    port::VM_CallInterpreted(vm as *mut vm_t, args.as_mut_ptr());
+    let args = [0 as c_int; 13];
+    port::VM_CallInterpreted(vm as *mut Vm, &args);
 }
 
 #[test]
@@ -1201,21 +1177,18 @@ fn error_in_a_run_keeps_nothing_alive() {
         a.op(OP_CALL);
         a.op4(OP_LEAVE, FRAME);
     });
-    let mut file = qvm(&Program { code, ninstr });
+    let file = qvm(&Program { code, ninstr });
     let image = image_for(1);
     unsafe {
-        let h = std::ptr::read_unaligned(file.as_ptr() as *const vmHeader_t);
-        let mut s = Side::new(&image, h.instructionCount, h.codeLength);
-        ref_shim_hunk_clear();
-        port::VM_PrepareInterpreter(&mut *s.vm, file.as_mut_ptr() as *mut vmHeader_t);
-        s.vm.systemCall = Some(erring_syscall);
-        let vm: *mut vm_t = &mut *s.vm;
-        assert_eq!(port::prepared_holders(vm), 1, "held before the runs");
+        let mut s = PortSide::new(&image, &file);
+        *s.vm = Vm::interpreted(c"", Syscalls::C(erring_syscall), std::ptr::slice_from_raw_parts_mut(s.image.as_mut_ptr(), IMAGE), &file);
+        let vm: *mut Vm = &mut *s.vm;
+        assert_eq!((*vm).prepared_holders(), 1, "held before the runs");
         for _ in 0..3 {
             let jumped =
                 qcommon::abortframe::call_with_abortframe(std::ptr::addr_of_mut!(ESCAPE), run_erring, vm as *mut c_void);
             assert_eq!(jumped, 1, "the syscall left by the abort frame");
         }
-        assert_eq!(port::prepared_holders(vm), 1, "held after three runs ended in an error");
+        assert_eq!((*vm).prepared_holders(), 1, "held after three runs ended in an error");
     }
 }

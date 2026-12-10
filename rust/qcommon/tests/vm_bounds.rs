@@ -1,6 +1,6 @@
-//! The syscall dispatchers' checked arguments (vm.rs: VM_ArgBlock,
-//! VM_ArgString, VM_ArgCount) on a real data segment with a canary after
-//! it: inside the segment they are VM_ArgPtr; a block, a string read or an
+//! The syscall dispatchers' checked arguments (vm.rs: Vm::arg_block,
+//! arg_string, arg_count) on a real data segment with a canary after it:
+//! inside the segment they are VM_ArgPtr; a block, a string read or an
 //! output count that would cross its end is stopped there (ERR_DROP, or the
 //! count cut); a native module's pointers and NULL pass unchecked.
 //!
@@ -16,8 +16,7 @@ use std::ffi::{c_char, c_int, c_void};
 use std::ptr::{addr_of, addr_of_mut, null_mut};
 
 use qcommon::abortframe::{call_with_abortframe, longjmp_abortframe, JmpBuf};
-use qcommon::sys::vm_t;
-use qcommon::vm::{currentVM, VM_ArgBlock, VM_ArgCount, VM_ArgString, VM_BoundsHook, VM_ExplicitArgString};
+use qcommon::vm::{currentVM, SyscallArgs, Syscalls, Vm, VM_BoundsHook};
 
 const SEG: usize = 4096;
 const CANARY: usize = 64;
@@ -25,21 +24,31 @@ const CALL: isize = 100;
 
 static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-/// A bytecode VM (no entry point) named qagame whose data segment is the
-/// first SEG bytes of `mem`; the CANARY bytes after it are 0xcc.
+unsafe fn no_calls(_: &Vm, _: &SyscallArgs) -> isize {
+    0
+}
+
+/// A syscall's argument array.
+fn mk(v: &[isize]) -> SyscallArgs {
+    let mut a = [0isize; 16];
+    a[..v.len()].copy_from_slice(v);
+    a
+}
+
+/// A bytecode VM named qagame whose data segment is the first SEG bytes of
+/// `mem`; the CANARY bytes after it are 0xcc. (currentVM, which
+/// explicit_arg_string wants set, as after a vm_call.)
 struct Seg {
     mem: Vec<u8>,
-    vm: Box<vm_t>,
+    vm: Box<Vm>,
 }
 
 impl Seg {
     fn new() -> Seg {
         let mut mem = vec![0u8; SEG + CANARY];
         mem[SEG..].fill(0xcc);
-        let mut vm: Box<vm_t> = Box::new(unsafe { std::mem::zeroed() });
-        vm.name[..6].copy_from_slice(&b"qagame".map(|b| b as c_char));
-        vm.dataBase = mem.as_mut_ptr();
-        vm.dataMask = SEG as c_int - 1;
+        let image = std::ptr::slice_from_raw_parts_mut(mem.as_mut_ptr(), SEG);
+        let vm = Box::new(unsafe { Vm::interpreted(c"qagame", Syscalls::Rust(no_calls), image, &[]) });
         let mut s = Seg { mem, vm };
         unsafe { currentVM = &mut *s.vm };
         s
@@ -93,21 +102,21 @@ fn block() {
     let mut r = null_mut();
     // the last 16 bytes; a pointer with bits above the mask is masked first
     for p in [SEG - 16, 3 * SEG + SEG - 16] {
-        let args = [CALL, p as isize];
-        assert_eq!(caught(|| r = unsafe { VM_ArgBlock(args.as_ptr(), 1, 16) }), None);
+        let args = mk(&[CALL, p as isize]);
+        assert_eq!(caught(|| r = unsafe { s.vm.arg_block(&args, 1, 16) }), None);
         assert_eq!(r, s.at(SEG - 16));
     }
     // one byte more: stopped
-    let args = [CALL, 0, (SEG - 16) as isize];
-    assert_eq!(caught(|| unsafe { (VM_ArgBlock(args.as_ptr(), 2, 17) as *mut u8).write_bytes(1, 17) }), Some((CALL, 2)));
+    let args = mk(&[CALL, 0, (SEG - 16) as isize]);
+    assert_eq!(caught(|| unsafe { (s.vm.arg_block(&args, 2, 17) as *mut u8).write_bytes(1, 17) }), Some((CALL, 2)));
     // a negative pointer (the VM's 32-bit int, sign-extended) masks to the end
-    let args = [CALL, -8];
-    assert_eq!(caught(|| r = unsafe { VM_ArgBlock(args.as_ptr(), 1, 8) }), None);
+    let args = mk(&[CALL, -8]);
+    assert_eq!(caught(|| r = unsafe { s.vm.arg_block(&args, 1, 8) }), None);
     assert_eq!(r, s.at(SEG - 8));
-    assert_eq!(caught(|| unsafe { (VM_ArgBlock(args.as_ptr(), 1, 9) as *mut u8).write_bytes(1, 9) }), Some((CALL, 1)));
+    assert_eq!(caught(|| unsafe { (s.vm.arg_block(&args, 1, 9) as *mut u8).write_bytes(1, 9) }), Some((CALL, 1)));
     // NULL passes (VM_ArgPtr's NULL), whatever the length
-    let args = [CALL, 0];
-    assert_eq!(caught(|| r = unsafe { VM_ArgBlock(args.as_ptr(), 1, 1 << 40) }), None);
+    let args = mk(&[CALL, 0]);
+    assert_eq!(caught(|| r = unsafe { s.vm.arg_block(&args, 1, 1 << 40) }), None);
     assert!(r.is_null());
     assert!(s.canary_intact());
 }
@@ -116,23 +125,25 @@ fn block() {
 fn native_unchecked() {
     let _g = lock();
     let mut s = Seg::new();
-    unsafe extern "C" fn entry() -> isize {
+    unsafe extern "C" fn entry(
+        _: c_int, _: c_int, _: c_int, _: c_int, _: c_int, _: c_int, _: c_int, _: c_int, _: c_int, _: c_int, _: c_int,
+        _: c_int, _: c_int,
+    ) -> isize {
         0
     }
-    s.vm.entryPoint = unsafe { std::mem::transmute::<Option<unsafe extern "C" fn() -> isize>, _>(Some(entry)) };
-    s.vm.dataBase = null_mut();
-    let args = [CALL, 0x1234_5678];
+    *s.vm = Vm::native(c"qagame", Syscalls::Rust(no_calls), entry);
+    let args = mk(&[CALL, 0x1234_5678]);
     let mut r = null_mut();
-    assert_eq!(caught(|| r = unsafe { VM_ArgBlock(args.as_ptr(), 1, 1 << 40) }), None);
+    assert_eq!(caught(|| r = unsafe { s.vm.arg_block(&args, 1, 1 << 40) }), None);
     assert_eq!(r as usize, 0x1234_5678);
-    assert_eq!(unsafe { VM_ArgCount(args.as_ptr(), 1, 1 << 30, 4) }, 1 << 30);
+    assert_eq!(s.vm.arg_count(&args, 1, 1 << 30, 4), 1 << 30);
 }
 
 #[test]
 fn count() {
     let _g = lock();
-    let _s = Seg::new();
-    let n = |p: isize, count: c_int, size: usize| unsafe { VM_ArgCount([CALL, p].as_ptr(), 1, count, size) };
+    let s = Seg::new();
+    let n = |p: isize, count: c_int, size: usize| { s.vm.arg_count(&mk(&[CALL, p]), 1, count, size) };
     let p = (SEG - 10) as isize;
     assert_eq!(n(p, 100, 1), 10);
     assert_eq!(n(p, 10, 1), 10);
@@ -151,32 +162,32 @@ fn string() {
     let mut s = Seg::new();
     s.mem[SEG - 4..SEG].copy_from_slice(b"abc\0");
     let mut r: *mut c_char = null_mut();
-    let args = [CALL, (SEG - 4) as isize];
-    assert_eq!(caught(|| r = unsafe { VM_ArgString(args.as_ptr(), 1, usize::MAX) }), None);
+    let args = mk(&[CALL, (SEG - 4) as isize]);
+    assert_eq!(caught(|| r = unsafe { s.vm.arg_string(&args, 1, usize::MAX) }), None);
     assert_eq!(r as *mut c_void, s.at(SEG - 4));
     // no NUL before the end: stopped, unless at most what is left is read
     s.mem[SEG - 1] = b'd';
-    assert_eq!(caught(|| r = unsafe { VM_ArgString(args.as_ptr(), 1, usize::MAX) }), Some((CALL, 1)));
-    assert_eq!(caught(|| r = unsafe { VM_ArgString(args.as_ptr(), 1, 5) }), Some((CALL, 1)));
-    assert_eq!(caught(|| r = unsafe { VM_ArgString(args.as_ptr(), 1, 4) }), None);
+    assert_eq!(caught(|| r = unsafe { s.vm.arg_string(&args, 1, usize::MAX) }), Some((CALL, 1)));
+    assert_eq!(caught(|| r = unsafe { s.vm.arg_string(&args, 1, 5) }), Some((CALL, 1)));
+    assert_eq!(caught(|| r = unsafe { s.vm.arg_string(&args, 1, 4) }), None);
 }
 
 #[test]
 fn explicit_string() {
     let _g = lock();
     let mut s = Seg::new();
-    let vm: *mut vm_t = &mut *s.vm;
+    let vm: *const Vm = &*s.vm;
     s.mem[SEG - 4..SEG].copy_from_slice(b"abc\0");
     let mut r: *mut c_char = null_mut();
-    assert_eq!(caught(|| r = unsafe { VM_ExplicitArgString(vm, (SEG - 4) as isize) }), None);
+    assert_eq!(caught(|| r = unsafe { (*vm).explicit_arg_string((SEG - 4) as isize) }), None);
     assert_eq!(r as *mut c_void, s.at(SEG - 4));
     // a negative return (vmMain's int, sign-extended) masks the same way
-    assert_eq!(caught(|| r = unsafe { VM_ExplicitArgString(vm, -4) }), None);
+    assert_eq!(caught(|| r = unsafe { (*vm).explicit_arg_string(-4) }), None);
     assert_eq!(r as *mut c_void, s.at(SEG - 4));
     s.mem[SEG - 1] = b'd';
-    assert_eq!(caught(|| r = unsafe { VM_ExplicitArgString(vm, (SEG - 4) as isize) }), Some((-1, 0)));
+    assert_eq!(caught(|| r = unsafe { (*vm).explicit_arg_string((SEG - 4) as isize) }), Some((-1, 0)));
     // NULL: allowed (the client is let in)
-    assert_eq!(caught(|| r = unsafe { VM_ExplicitArgString(vm, 0) }), None);
+    assert_eq!(caught(|| r = unsafe { (*vm).explicit_arg_string(0) }), None);
     assert!(r.is_null());
 }
 
@@ -189,9 +200,9 @@ fn error_child() {
     if std::env::var_os("VM_BOUNDS_CHILD").is_none() {
         return;
     }
-    let _s = Seg::new();
-    let args = [CALL, 0, 0, (SEG - 4) as isize];
-    unsafe { VM_ArgBlock(args.as_ptr(), 3, 5) };
+    let s = Seg::new();
+    let args = mk(&[CALL, 0, 0, (SEG - 4) as isize]);
+    unsafe { s.vm.arg_block(&args, 3, 5) };
     eprintln!("returned");
 }
 

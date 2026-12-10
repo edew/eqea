@@ -69,7 +69,7 @@ pub use qcommon::net_chan::{
     NET_AdrToString, NET_CompareAdr, NET_CompareBaseAdr, NET_IsLocalAddress, NET_OutOfBandData, NET_OutOfBandPrint,
     NET_SendPacket, NET_StringToAdr, Netchan_Process, Netchan_Setup, Netchan_Transmit, Netchan_TransmitNextFragment,
 };
-pub use qcommon::vm::{VM_ArgPtr, vm_call, VM_Create, VM_Debug, VM_Free};
+pub use qcommon::vm::{vm_call, VM_Debug};
 pub use q3shared::q_shared::{com_sprintf as Com_sprintf, va_ as va};
 
 // What the client calls above it (the platform layer, the sound device,

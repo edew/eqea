@@ -1594,7 +1594,7 @@ unsafe fn server_view(c: bool) -> String {
         buf[0] = 0;
         let mut args = [call as isize, i as isize, buf.as_mut_ptr() as isize, buf.len() as isize, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
         guarded(|| unsafe {
-            side!(c, ref_SV_GameSystemCalls, q3sv::sv_game::SV_GameSystemCalls, (args.as_mut_ptr()));
+            (if c { ref_SV_GameSystemCalls(args.as_mut_ptr()) } else { port_game_syscalls(&args) });
         });
         if buf[0] != 0 {
             *v += &format!("{what} {i}: {}\n", cbuf(&buf));
@@ -1792,7 +1792,7 @@ unsafe fn scenario_run(c: bool, rec: &mut Rec, s: &Scn, mapname: &str, sc: &mut 
                 let (mut args, _sig) = syscall_args(sc, *which, a, &b, fh);
                 let mut r = 0isize;
                 let e = mirrored(c, || out_fn(rec, &label, &mut || unsafe {
-                    r = side!(c, ref_SV_GameSystemCalls, q3sv::sv_game::SV_GameSystemCalls, (args.as_mut_ptr()))
+                    r = if c { ref_SV_GameSystemCalls(args.as_mut_ptr()) } else { port_game_syscalls(&args) }
                 }));
                 if !e {
                     // the game marks a bot's entity (g_bot.c): a bot slot
@@ -1842,7 +1842,7 @@ unsafe fn scenario_run(c: bool, rec: &mut Rec, s: &Scn, mapname: &str, sc: &mut 
                 }
                 let mut args = [if *link { G_LINKENTITY } else { G_UNLINKENTITY } as isize, gent(n) as isize, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
                 out_fn(rec, &label, &mut || unsafe {
-                    side!(c, ref_SV_GameSystemCalls, q3sv::sv_game::SV_GameSystemCalls, (args.as_mut_ptr()));
+                    (if c { ref_SV_GameSystemCalls(args.as_mut_ptr()) } else { port_game_syscalls(&args) });
                 })
             }
             Step::Cvar(v, x) => {
@@ -1889,7 +1889,7 @@ unsafe fn scenario_run(c: bool, rec: &mut Rec, s: &Scn, mapname: &str, sc: &mut 
         for (e, open) in portals.into_iter().rev() {
             let mut args = [G_ADJUST_AREA_PORTAL_STATE as isize, gent(e) as isize, (open == 0) as isize, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
             guarded(|| unsafe {
-                side!(c, ref_SV_GameSystemCalls, q3sv::sv_game::SV_GameSystemCalls, (args.as_mut_ptr()));
+                (if c { ref_SV_GameSystemCalls(args.as_mut_ptr()) } else { port_game_syscalls(&args) });
             });
         }
         take_output();
