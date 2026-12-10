@@ -59,7 +59,7 @@ const fn svc_names() -> [*mut c_char; 256] {
 pub static mut svc_strings: [*mut c_char; 256] = svc_names();
 
 pub unsafe fn SHOWNET(msg: &mut msg_t, s: *mut c_char) {
-    if cv(cl_shownet).integer >= 2 {
+    if cl_shownet.get().integer() >= 2 {
         com_printf!(c!("%3i:%s\n"), (*msg).readcount - 1, s);
     }
 }
@@ -160,7 +160,7 @@ pub unsafe fn CL_ParsePacketEntities(msg: &mut msg_t, oldframe: *mut clSnapshot_
 
         while oldnum < newnum {
             // one or more entities from the old packet are unchanged
-            if cv(cl_shownet).integer == 3 {
+            if cl_shownet.get().integer() == 3 {
                 com_printf!(c!("%3i:  unchanged: %i\n"), (*msg).readcount, oldnum);
             }
             CL_DeltaEntity(msg, newframe, oldnum, oldstate, 1);
@@ -171,7 +171,7 @@ pub unsafe fn CL_ParsePacketEntities(msg: &mut msg_t, oldframe: *mut clSnapshot_
         }
         if oldnum == newnum {
             // delta from previous state
-            if cv(cl_shownet).integer == 3 {
+            if cl_shownet.get().integer() == 3 {
                 com_printf!(c!("%3i:  delta: %i\n"), (*msg).readcount, newnum);
             }
             CL_DeltaEntity(msg, newframe, newnum, oldstate, 0);
@@ -184,7 +184,7 @@ pub unsafe fn CL_ParsePacketEntities(msg: &mut msg_t, oldframe: *mut clSnapshot_
 
         if oldnum > newnum {
             // delta from baseline
-            if cv(cl_shownet).integer == 3 {
+            if cl_shownet.get().integer() == 3 {
                 com_printf!(c!("%3i:  baseline: %i\n"), (*msg).readcount, newnum);
             }
             CL_DeltaEntity(msg, newframe, newnum, addr_of_mut!(cl.entityBaselines[newnum as usize]), 0);
@@ -195,7 +195,7 @@ pub unsafe fn CL_ParsePacketEntities(msg: &mut msg_t, oldframe: *mut clSnapshot_
     // any remaining entities in the old frame are copied over
     while oldnum != 99999 {
         // one or more entities from the old packet are unchanged
-        if cv(cl_shownet).integer == 3 {
+        if cl_shownet.get().integer() == 3 {
             com_printf!(c!("%3i:  unchanged: %i\n"), (*msg).readcount, oldnum);
         }
         CL_DeltaEntity(msg, newframe, oldnum, oldstate, 1);
@@ -329,7 +329,7 @@ pub unsafe fn CL_ParseSnapshot(msg: &mut msg_t) {
     // save the frame off in the backup array for later delta comparisons
     cl.snapshots[(cl.snap.messageNum & PACKET_MASK) as usize] = cl.snap;
 
-    if cv(cl_shownet).integer == 3 {
+    if cl_shownet.get().integer() == 3 {
         com_printf!(c!("   snapshot:%i  delta:%i  ping:%i\n"), cl.snap.messageNum, cl.snap.deltaNum, cl.snap.ping);
     }
 
@@ -634,9 +634,9 @@ CL_ParseServerMessage
 pub unsafe fn CL_ParseServerMessage(msg: &mut msg_t) {
     let mut cmd: c_int;
 
-    if cv(cl_shownet).integer == 1 {
+    if cl_shownet.get().integer() == 1 {
         com_printf!(c!("%i "), (*msg).cursize);
-    } else if cv(cl_shownet).integer >= 2 {
+    } else if cl_shownet.get().integer() >= 2 {
         com_printf!(c!("------------------\n"));
     }
 
@@ -664,7 +664,7 @@ pub unsafe fn CL_ParseServerMessage(msg: &mut msg_t) {
             break;
         }
 
-        if cv(cl_shownet).integer >= 2 {
+        if cl_shownet.get().integer() >= 2 {
             // svc_strings[-1] in the C when the message ran out (see the module notes)
             if !(0..256).contains(&cmd) || svc_strings[cmd as usize].is_null() {
                 com_printf!(c!("%3i:BAD CMD %i\n"), (*msg).readcount - 1, cmd);

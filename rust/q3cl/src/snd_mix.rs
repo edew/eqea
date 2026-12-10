@@ -69,7 +69,7 @@ pub unsafe fn S_TransferPaintBuffer(endtime: c_int) {
 
     let pbuf = dma.buffer as *mut c_ulong;
 
-    if (*s_testsound).integer != 0 {
+    if s_testsound.get().integer() != 0 {
         // write a fixed sine wave
         let count = endtime - s_paintedtime;
         for i in 0..count.max(0) {
@@ -238,7 +238,7 @@ pub unsafe fn S_PaintChannels(endtime: c_int) {
     let mut count: c_int;
     let mut sampleOffset: c_int;
 
-    snd_vol = c_ftoi((*s_volume).value * 255.0);
+    snd_vol = c_ftoi(s_volume.get().value() * 255.0);
 
     while s_paintedtime < endtime {
         // if paintbuffer is smaller than DMA buffer

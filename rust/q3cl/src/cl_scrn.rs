@@ -18,6 +18,7 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
+use q3shared::cvar::{CvarCell, CvarRef};
 use std::ffi::{c_char, c_int};
 
 use q3shared::q_math::g_color_table;
@@ -34,11 +35,11 @@ use crate::snd_dma::S_StopAllSounds;
 /// ready to draw
 pub static mut scr_initialized: qboolean = 0;
 
-pub static mut cl_timegraph: *mut cvar_t = null_mut();
-pub static mut cl_debuggraph: *mut cvar_t = null_mut();
-pub static mut cl_graphheight: *mut cvar_t = null_mut();
-pub static mut cl_graphscale: *mut cvar_t = null_mut();
-pub static mut cl_graphshift: *mut cvar_t = null_mut();
+pub static cl_timegraph: CvarCell = CvarCell::new();
+pub static cl_debuggraph: CvarCell = CvarCell::new();
+pub static cl_graphheight: CvarCell = CvarCell::new();
+pub static cl_graphscale: CvarCell = CvarCell::new();
+pub static cl_graphshift: CvarCell = CvarCell::new();
 
 /// `g_color_table[i]` as the C's `float *`
 #[inline]
@@ -423,7 +424,7 @@ pub unsafe extern "C" fn SCR_DrawDebugGraph() {
     let mut h: c_int;
     let mut v: f32;
     let mut _color: c_int;
-    let height = cv(cl_graphheight).integer;
+    let height = cl_graphheight.get().integer();
 
     //
     // draw the graph
@@ -450,7 +451,7 @@ pub unsafe extern "C" fn SCR_DrawDebugGraph() {
         i = current.wrapping_sub(1).wrapping_sub(a).wrapping_add(1024) & 1023;
         v = values[i as usize].value;
         _color = values[i as usize].color;
-        v = v * cv(cl_graphscale).integer as f32 + cv(cl_graphshift).integer as f32;
+        v = v * cl_graphscale.get().integer() as f32 + cl_graphshift.get().integer() as f32;
 
         if v < 0.0 {
             v += height.wrapping_mul(1i32.wrapping_add(c_ftoi(-v / height as f32))) as f32;
@@ -480,11 +481,11 @@ SCR_Init
 ==================
 */
 pub unsafe fn SCR_Init() {
-    cl_timegraph = Cvar_Get(c!("timegraph"), c!("0"), CVAR_CHEAT);
-    cl_debuggraph = Cvar_Get(c!("debuggraph"), c!("0"), CVAR_CHEAT);
-    cl_graphheight = Cvar_Get(c!("graphheight"), c!("32"), CVAR_CHEAT);
-    cl_graphscale = Cvar_Get(c!("graphscale"), c!("1"), CVAR_CHEAT);
-    cl_graphshift = Cvar_Get(c!("graphshift"), c!("0"), CVAR_CHEAT);
+    cl_timegraph.set(CvarRef::from_ptr(Cvar_Get(c!("timegraph"), c!("0"), CVAR_CHEAT)));
+    cl_debuggraph.set(CvarRef::from_ptr(Cvar_Get(c!("debuggraph"), c!("0"), CVAR_CHEAT)));
+    cl_graphheight.set(CvarRef::from_ptr(Cvar_Get(c!("graphheight"), c!("32"), CVAR_CHEAT)));
+    cl_graphscale.set(CvarRef::from_ptr(Cvar_Get(c!("graphscale"), c!("1"), CVAR_CHEAT)));
+    cl_graphshift.set(CvarRef::from_ptr(Cvar_Get(c!("graphshift"), c!("0"), CVAR_CHEAT)));
 
     scr_initialized = QTRUE as qboolean;
 }
@@ -573,7 +574,7 @@ pub unsafe fn SCR_DrawScreenField(stereoFrame: stereoFrame_t) {
     Con_DrawConsole();
 
     // debug graph can be drawn on top of anything
-    if cv(cl_debuggraph).integer != 0 || cv(cl_timegraph).integer != 0 || cv(cl_debugMove).integer != 0 {
+    if cl_debuggraph.get().integer() != 0 || cl_timegraph.get().integer() != 0 || cl_debugMove.get().integer() != 0 {
         SCR_DrawDebugGraph();
     }
 }

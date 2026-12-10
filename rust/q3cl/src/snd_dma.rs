@@ -34,6 +34,7 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
+use q3shared::cvar::{CvarCell, CvarRef};
 use std::ffi::{c_char, c_int, c_uint, c_void};
 use std::mem::size_of;
 
@@ -92,15 +93,15 @@ pub static mut s_numSfx: c_int = 0;
 pub const LOOP_HASH: usize = 128;
 pub static mut sfxHash: [*mut sfx_t; LOOP_HASH] = [null_mut(); LOOP_HASH];
 
-pub static mut s_volume: *mut cvar_t = null_mut();
-pub static mut s_testsound: *mut cvar_t = null_mut();
-pub static mut s_khz: *mut cvar_t = null_mut();
-pub static mut s_show: *mut cvar_t = null_mut();
-pub static mut s_mixahead: *mut cvar_t = null_mut();
-pub static mut s_mixPreStep: *mut cvar_t = null_mut();
-pub static mut s_musicVolume: *mut cvar_t = null_mut();
-pub static mut s_separation: *mut cvar_t = null_mut();
-pub static mut s_doppler: *mut cvar_t = null_mut();
+pub static s_volume: CvarCell = CvarCell::new();
+pub static s_testsound: CvarCell = CvarCell::new();
+pub static s_khz: CvarCell = CvarCell::new();
+pub static s_show: CvarCell = CvarCell::new();
+pub static s_mixahead: CvarCell = CvarCell::new();
+pub static s_mixPreStep: CvarCell = CvarCell::new();
+pub static s_musicVolume: CvarCell = CvarCell::new();
+pub static s_separation: CvarCell = CvarCell::new();
+pub static s_doppler: CvarCell = CvarCell::new();
 
 const ZERO_LOOP: loopSound_t = unsafe { std::mem::zeroed() };
 pub static mut loopSounds: [loopSound_t; MAX_GENTITIES as usize] = [ZERO_LOOP; MAX_GENTITIES as usize];
@@ -152,16 +153,16 @@ pub unsafe extern "C" fn S_SoundInfo_f() {
 pub unsafe fn S_Init() {
     com_printf!(c!("\n------- sound initialization -------\n"));
 
-    s_volume = Cvar_Get(c!("s_volume"), c!("0.8"), CVAR_ARCHIVE as c_int);
-    s_musicVolume = Cvar_Get(c!("s_musicvolume"), c!("0.25"), CVAR_ARCHIVE as c_int);
-    s_separation = Cvar_Get(c!("s_separation"), c!("0.5"), CVAR_ARCHIVE as c_int);
-    s_doppler = Cvar_Get(c!("s_doppler"), c!("1"), CVAR_ARCHIVE as c_int);
-    s_khz = Cvar_Get(c!("s_khz"), c!("22"), CVAR_ARCHIVE as c_int);
-    s_mixahead = Cvar_Get(c!("s_mixahead"), c!("0.2"), CVAR_ARCHIVE as c_int);
+    s_volume.set(CvarRef::from_ptr(Cvar_Get(c!("s_volume"), c!("0.8"), CVAR_ARCHIVE as c_int)));
+    s_musicVolume.set(CvarRef::from_ptr(Cvar_Get(c!("s_musicvolume"), c!("0.25"), CVAR_ARCHIVE as c_int)));
+    s_separation.set(CvarRef::from_ptr(Cvar_Get(c!("s_separation"), c!("0.5"), CVAR_ARCHIVE as c_int)));
+    s_doppler.set(CvarRef::from_ptr(Cvar_Get(c!("s_doppler"), c!("1"), CVAR_ARCHIVE as c_int)));
+    s_khz.set(CvarRef::from_ptr(Cvar_Get(c!("s_khz"), c!("22"), CVAR_ARCHIVE as c_int)));
+    s_mixahead.set(CvarRef::from_ptr(Cvar_Get(c!("s_mixahead"), c!("0.2"), CVAR_ARCHIVE as c_int)));
 
-    s_mixPreStep = Cvar_Get(c!("s_mixPreStep"), c!("0.05"), CVAR_ARCHIVE as c_int);
-    s_show = Cvar_Get(c!("s_show"), c!("0"), CVAR_CHEAT as c_int);
-    s_testsound = Cvar_Get(c!("s_testsound"), c!("0"), CVAR_CHEAT as c_int);
+    s_mixPreStep.set(CvarRef::from_ptr(Cvar_Get(c!("s_mixPreStep"), c!("0.05"), CVAR_ARCHIVE as c_int)));
+    s_show.set(CvarRef::from_ptr(Cvar_Get(c!("s_show"), c!("0"), CVAR_CHEAT as c_int)));
+    s_testsound.set(CvarRef::from_ptr(Cvar_Get(c!("s_testsound"), c!("0"), CVAR_CHEAT as c_int)));
 
     let cv = Cvar_Get(c!("s_initsound"), c!("1"), 0);
     if (*cv).integer == 0 {
@@ -484,7 +485,7 @@ pub unsafe fn S_StartSound(origin: *mut f32, entityNum: c_int, entchannel: c_int
         S_memoryLoad(sfx);
     }
 
-    if (*s_show).integer == 1 {
+    if s_show.get().integer() == 1 {
         com_printf!(c!("%i : %s\n"), s_paintedtime, (*sfx).soundName.as_ptr());
     }
 
@@ -706,7 +707,7 @@ pub unsafe fn S_AddLoopingSound(
     l.dopplerScale = 1.0;
     l.sfx = sfx;
 
-    if (*s_doppler).integer != 0 && VectorLengthSquared(&*(velocity as *const vec3_t)) as f64 > 0.0 {
+    if s_doppler.get().integer() != 0 && VectorLengthSquared(&*(velocity as *const vec3_t)) as f64 > 0.0 {
         let mut out: vec3_t = [0.0; 3];
         let lena: f32;
         let lenb: f32;
@@ -1064,7 +1065,7 @@ pub unsafe fn S_Update() {
     //
     // debugging output
     //
-    if (*s_show).integer == 2 {
+    if s_show.get().integer() == 2 {
         let mut total: c_int = 0;
         for i in 0..MAX_CHANNELS as usize {
             let ch = &s_channels[i];
@@ -1114,7 +1115,7 @@ pub unsafe fn S_GetSoundtime() {
     s_soundtime = buffers.wrapping_mul(fullsamples).wrapping_add(samplepos / dma.channels);
 
     if dma.submission_chunk < 256 {
-        s_paintedtime = c_ftoi(s_soundtime as f32 + (*s_mixPreStep).value * dma.speed as f32);
+        s_paintedtime = c_ftoi(s_soundtime as f32 + s_mixPreStep.get().value() * dma.speed as f32);
     } else {
         s_paintedtime = s_soundtime.wrapping_add(dma.submission_chunk);
     }
@@ -1153,8 +1154,8 @@ pub unsafe fn S_Update_() {
         sane = 11.0; // 85hz
     }
 
-    ma = (*s_mixahead).value * dma.speed as f32;
-    op = ((*s_mixPreStep).value as f64 + (sane * dma.speed as f32) as f64 * 0.01) as f32;
+    ma = s_mixahead.get().value() * dma.speed as f32;
+    op = (s_mixPreStep.get().value() as f64 + (sane * dma.speed as f32) as f64 * 0.01) as f32;
 
     if op < ma {
         ma = op;
@@ -1390,7 +1391,7 @@ pub unsafe fn S_UpdateBackgroundTrack() {
     }
 
     // graeme see if this is OK
-    musicVolume = (musicVolume + (*s_musicVolume).value * 2.0) / 4.0;
+    musicVolume = (musicVolume + s_musicVolume.get().value() * 2.0) / 4.0;
 
     // don't bother playing anything if musicvolume is 0
     if musicVolume <= 0.0 {

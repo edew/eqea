@@ -21,6 +21,7 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C is
 //! Copyright (C) 1999-2005 Id Software, Inc.
 
+use q3shared::cvar::{CvarCell, CvarRef};
 use std::ffi::{c_char, c_int, CStr};
 
 use crate::cl_main::{
@@ -81,7 +82,7 @@ pub unsafe extern "C" fn IN_MLookDown() {
 
 pub unsafe extern "C" fn IN_MLookUp() {
     in_mlooking = 0;
-    if cv(cl_freelook).integer == 0 {
+    if cl_freelook.get().integer() == 0 {
         IN_CenterView();
     }
 }
@@ -254,12 +255,12 @@ pub unsafe extern "C" fn IN_CenterView() {
 
 //==========================================================================
 
-pub static mut cl_yawspeed: *mut cvar_t = null_mut();
-pub static mut cl_pitchspeed: *mut cvar_t = null_mut();
+pub static cl_yawspeed: CvarCell = CvarCell::new();
+pub static cl_pitchspeed: CvarCell = CvarCell::new();
 
-pub static mut cl_run: *mut cvar_t = null_mut();
+pub static cl_run: CvarCell = CvarCell::new();
 
-pub static mut cl_anglespeedkey: *mut cvar_t = null_mut();
+pub static cl_anglespeedkey: CvarCell = CvarCell::new();
 
 /*
 ================
@@ -272,22 +273,22 @@ pub unsafe fn CL_AdjustAngles() {
     let speed: f32;
 
     if in_speed.active != 0 {
-        speed = (0.001 * cls.frametime as f64 * cv(cl_anglespeedkey).value as f64) as f32;
+        speed = (0.001 * cls.frametime as f64 * cl_anglespeedkey.get().value() as f64) as f32;
     } else {
         speed = (0.001 * cls.frametime as f64) as f32;
     }
 
     if in_strafe.active == 0 {
         let ks = CL_KeyState(addr_of_mut!(in_right));
-        cl.viewangles[YAW as usize] -= speed * cv(cl_yawspeed).value * ks;
+        cl.viewangles[YAW as usize] -= speed * cl_yawspeed.get().value() * ks;
         let ks = CL_KeyState(addr_of_mut!(in_left));
-        cl.viewangles[YAW as usize] += speed * cv(cl_yawspeed).value * ks;
+        cl.viewangles[YAW as usize] += speed * cl_yawspeed.get().value() * ks;
     }
 
     let ks = CL_KeyState(addr_of_mut!(in_lookup));
-    cl.viewangles[PITCH as usize] -= speed * cv(cl_pitchspeed).value * ks;
+    cl.viewangles[PITCH as usize] -= speed * cl_pitchspeed.get().value() * ks;
     let ks = CL_KeyState(addr_of_mut!(in_lookdown));
-    cl.viewangles[PITCH as usize] += speed * cv(cl_pitchspeed).value * ks;
+    cl.viewangles[PITCH as usize] += speed * cl_pitchspeed.get().value() * ks;
 }
 
 /// `n += movespeed * CL_KeyState(b)` / `n -= ...`: int plus float in
@@ -319,7 +320,7 @@ pub unsafe fn CL_KeyMove(cmd: *mut usercmd_t) {
     // the walking flag is to keep animations consistant
     // even during acceleration and develeration
     //
-    if (in_speed.active ^ cv(cl_run).integer as u32) != 0 {
+    if (in_speed.active ^ cl_run.get().integer() as u32) != 0 {
         movespeed = 127;
         (*cmd).buttons &= !BUTTON_WALKING;
     } else {
@@ -389,7 +390,7 @@ pub unsafe fn CL_JoystickMove(cmd: *mut usercmd_t) {
     let _movespeed: c_int;
     let anglespeed: f32;
 
-    if (in_speed.active ^ cv(cl_run).integer as u32) != 0 {
+    if (in_speed.active ^ cl_run.get().integer() as u32) != 0 {
         _movespeed = 2;
     } else {
         _movespeed = 1;
@@ -397,21 +398,21 @@ pub unsafe fn CL_JoystickMove(cmd: *mut usercmd_t) {
     }
 
     if in_speed.active != 0 {
-        anglespeed = (0.001 * cls.frametime as f64 * cv(cl_anglespeedkey).value as f64) as f32;
+        anglespeed = (0.001 * cls.frametime as f64 * cl_anglespeedkey.get().value() as f64) as f32;
     } else {
         anglespeed = (0.001 * cls.frametime as f64) as f32;
     }
 
     if in_strafe.active == 0 {
         cl.viewangles[YAW as usize] +=
-            anglespeed * cv(cl_yawspeed).value * cl.joystickAxis[AXIS_SIDE as usize] as f32;
+            anglespeed * cl_yawspeed.get().value() * cl.joystickAxis[AXIS_SIDE as usize] as f32;
     } else {
         (*cmd).rightmove = ClampChar(((*cmd).rightmove as c_int).wrapping_add(cl.joystickAxis[AXIS_SIDE as usize]));
     }
 
     if in_mlooking != 0 {
         cl.viewangles[PITCH as usize] +=
-            anglespeed * cv(cl_pitchspeed).value * cl.joystickAxis[AXIS_FORWARD as usize] as f32;
+            anglespeed * cl_pitchspeed.get().value() * cl.joystickAxis[AXIS_FORWARD as usize] as f32;
     } else {
         (*cmd).forwardmove =
             ClampChar(((*cmd).forwardmove as c_int).wrapping_add(cl.joystickAxis[AXIS_FORWARD as usize]));
@@ -432,7 +433,7 @@ pub unsafe fn CL_MouseMove(cmd: *mut usercmd_t) {
     let rate: f32;
 
     // allow mouse smoothing
-    if cv(m_filter).integer != 0 {
+    if m_filter.get().integer() != 0 {
         mx = (cl.mouseDx[0].wrapping_add(cl.mouseDx[1]) as f64 * 0.5) as f32;
         my = (cl.mouseDy[0].wrapping_add(cl.mouseDy[1]) as f64 * 0.5) as f32;
     } else {
@@ -444,12 +445,12 @@ pub unsafe fn CL_MouseMove(cmd: *mut usercmd_t) {
     cl.mouseDy[cl.mouseIndex as usize] = 0;
 
     rate = (((mx * mx + my * my) as f64).sqrt() / frame_msec as f32 as f64) as f32;
-    accelSensitivity = cv(cl_sensitivity).value + rate * cv(cl_mouseAccel).value;
+    accelSensitivity = cl_sensitivity.get().value() + rate * cl_mouseAccel.get().value();
 
     // scale by FOV
     accelSensitivity *= cl.cgameSensitivity;
 
-    if rate != 0.0 && cv(cl_showMouseRate).integer != 0 {
+    if rate != 0.0 && cl_showMouseRate.get().integer() != 0 {
         com_printf!(c!("%f : %f\n"), rate as f64, accelSensitivity as f64);
     }
 
@@ -462,15 +463,15 @@ pub unsafe fn CL_MouseMove(cmd: *mut usercmd_t) {
 
     // add mouse X/Y movement to cmd
     if in_strafe.active != 0 {
-        (*cmd).rightmove = ClampChar(c_ftoi((*cmd).rightmove as f32 + cv(m_side).value * mx));
+        (*cmd).rightmove = ClampChar(c_ftoi((*cmd).rightmove as f32 + m_side.get().value() * mx));
     } else {
-        cl.viewangles[YAW as usize] -= cv(m_yaw).value * mx;
+        cl.viewangles[YAW as usize] -= m_yaw.get().value() * mx;
     }
 
-    if (in_mlooking != 0 || cv(cl_freelook).integer != 0) && in_strafe.active == 0 {
-        cl.viewangles[PITCH as usize] += cv(m_pitch).value * my;
+    if (in_mlooking != 0 || cl_freelook.get().integer() != 0) && in_strafe.active == 0 {
+        cl.viewangles[PITCH as usize] += m_pitch.get().value() * my;
     } else {
-        (*cmd).forwardmove = ClampChar(c_ftoi((*cmd).forwardmove as f32 - cv(m_forward).value * my));
+        (*cmd).forwardmove = ClampChar(c_ftoi((*cmd).forwardmove as f32 - m_forward.get().value() * my));
     }
 }
 
@@ -561,12 +562,12 @@ pub unsafe fn CL_CreateCmd() -> usercmd_t {
     CL_FinishMove(&mut cmd);
 
     // draw debug graphs of turning for mouse testing
-    if cv(cl_debugMove).integer != 0 {
-        if cv(cl_debugMove).integer == 1 {
+    if cl_debugMove.get().integer() != 0 {
+        if cl_debugMove.get().integer() == 1 {
             let y = YAW as usize;
             SCR_DebugGraph(c_ftoi(cl.viewangles[y] - oldAngles[y]).wrapping_abs() as f32, 0);
         }
-        if cv(cl_debugMove).integer == 2 {
+        if cl_debugMove.get().integer() == 2 {
             SCR_DebugGraph(c_ftoi(cl.viewangles[p] - oldAngles[p]).wrapping_abs() as f32, 0);
         }
     }
@@ -650,14 +651,14 @@ pub unsafe fn CL_ReadyToSendPacket() -> c_int {
     }
 
     // check for exceeding cl_maxpackets
-    if cv(cl_maxpackets).integer < 15 {
+    if cl_maxpackets.get().integer() < 15 {
         Cvar_Set(c!("cl_maxpackets"), c!("15"));
-    } else if cv(cl_maxpackets).integer > 125 {
+    } else if cl_maxpackets.get().integer() > 125 {
         Cvar_Set(c!("cl_maxpackets"), c!("125"));
     }
     oldPacketNum = clc.netchan.outgoingSequence.wrapping_sub(1) & PACKET_MASK;
     delta = cls.realtime.wrapping_sub(cl.outPackets[oldPacketNum as usize].p_realtime);
-    if delta < 1000 / cv(cl_maxpackets).integer {
+    if delta < 1000 / cl_maxpackets.get().integer() {
         // the accumulated commands will go out in the next packet
         return QFALSE;
     }
@@ -734,24 +735,24 @@ pub unsafe fn CL_WritePacket() {
     // we want to send all the usercmds that were generated in the last
     // few packet, so even if a couple packets are dropped in a row,
     // all the cmds will make it to the server
-    if cv(cl_packetdup).integer < 0 {
+    if cl_packetdup.get().integer() < 0 {
         Cvar_Set(c!("cl_packetdup"), c!("0"));
-    } else if cv(cl_packetdup).integer > 5 {
+    } else if cl_packetdup.get().integer() > 5 {
         Cvar_Set(c!("cl_packetdup"), c!("5"));
     }
-    oldPacketNum = clc.netchan.outgoingSequence.wrapping_sub(1).wrapping_sub(cv(cl_packetdup).integer) & PACKET_MASK;
+    oldPacketNum = clc.netchan.outgoingSequence.wrapping_sub(1).wrapping_sub(cl_packetdup.get().integer()) & PACKET_MASK;
     count = cl.cmdNumber.wrapping_sub(cl.outPackets[oldPacketNum as usize].p_cmdNumber);
     if count > MAX_PACKET_USERCMDS {
         count = MAX_PACKET_USERCMDS;
         com_printf!(c!("MAX_PACKET_USERCMDS\n"));
     }
     if count >= 1 {
-        if cv(cl_showSend).integer != 0 {
+        if cl_showSend.get().integer() != 0 {
             com_printf!(c!("(%i)"), count);
         }
 
         // begin a client move command
-        if cv(cl_nodelta).integer != 0
+        if cl_nodelta.get().integer() != 0
             || cl.snap.valid == 0
             || clc.demowaiting != 0
             || clc.serverMessageSequence != cl.snap.messageNum
@@ -794,7 +795,7 @@ pub unsafe fn CL_WritePacket() {
     cl.outPackets[packetNum as usize].p_cmdNumber = cl.cmdNumber;
     clc.lastPacketSentTime = cls.realtime;
 
-    if cv(cl_showSend).integer != 0 {
+    if cl_showSend.get().integer() != 0 {
         com_printf!(c!("%i "), buf.cursize);
     }
 
@@ -834,7 +835,7 @@ pub unsafe fn CL_SendCmd() {
 
     // don't send a packet if the last packet was sent too recently
     if CL_ReadyToSendPacket() == 0 {
-        if cv(cl_showSend).integer != 0 {
+        if cl_showSend.get().integer() != 0 {
             com_printf!(c!(". "));
         }
         return;
@@ -910,6 +911,6 @@ pub unsafe fn CL_InitInput() {
     Cmd_AddCommand(c!("+mlook"), Some(IN_MLookDown));
     Cmd_AddCommand(c!("-mlook"), Some(IN_MLookUp));
 
-    cl_nodelta = Cvar_Get(c!("cl_nodelta"), c!("0"), 0);
-    cl_debugMove = Cvar_Get(c!("cl_debugMove"), c!("0"), 0);
+    cl_nodelta.set(CvarRef::from_ptr(Cvar_Get(c!("cl_nodelta"), c!("0"), 0)));
+    cl_debugMove.set(CvarRef::from_ptr(Cvar_Get(c!("cl_debugMove"), c!("0"), 0)));
 }

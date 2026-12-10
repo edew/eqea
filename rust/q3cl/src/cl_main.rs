@@ -60,6 +60,7 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
+use q3shared::cvar::{CvarCell, CvarRef};
 use std::ffi::{c_char, c_int, c_void, CStr};
 use std::mem::{size_of, zeroed};
 
@@ -85,52 +86,52 @@ extern "C" {
     fn printf(fmt: *const c_char, ...) -> c_int;
 }
 
-pub static mut cl_nodelta: *mut cvar_t = null_mut();
-pub static mut cl_debugMove: *mut cvar_t = null_mut();
+pub static cl_nodelta: CvarCell = CvarCell::new();
+pub static cl_debugMove: CvarCell = CvarCell::new();
 
-pub static mut cl_noprint: *mut cvar_t = null_mut();
-pub static mut cl_motd: *mut cvar_t = null_mut();
+pub static cl_noprint: CvarCell = CvarCell::new();
+pub static cl_motd: CvarCell = CvarCell::new();
 
-pub static mut rcon_client_password: *mut cvar_t = null_mut();
-pub static mut rconAddress: *mut cvar_t = null_mut();
+pub static rcon_client_password: CvarCell = CvarCell::new();
+pub static rconAddress: CvarCell = CvarCell::new();
 
-pub static mut cl_timeout: *mut cvar_t = null_mut();
-pub static mut cl_maxpackets: *mut cvar_t = null_mut();
-pub static mut cl_packetdup: *mut cvar_t = null_mut();
-pub static mut cl_timeNudge: *mut cvar_t = null_mut();
-pub static mut cl_showTimeDelta: *mut cvar_t = null_mut();
-pub static mut cl_freezeDemo: *mut cvar_t = null_mut();
-
-#[no_mangle]
-pub static mut cl_shownet: *mut cvar_t = null_mut();
-pub static mut cl_showSend: *mut cvar_t = null_mut();
-pub static mut cl_timedemo: *mut cvar_t = null_mut();
-#[no_mangle]
-pub static mut cl_avidemo: *mut cvar_t = null_mut();
-pub static mut cl_forceavidemo: *mut cvar_t = null_mut();
-
-pub static mut cl_freelook: *mut cvar_t = null_mut();
-pub static mut cl_sensitivity: *mut cvar_t = null_mut();
-
-pub static mut cl_mouseAccel: *mut cvar_t = null_mut();
-pub static mut cl_showMouseRate: *mut cvar_t = null_mut();
-
-pub static mut m_pitch: *mut cvar_t = null_mut();
-pub static mut m_yaw: *mut cvar_t = null_mut();
-pub static mut m_forward: *mut cvar_t = null_mut();
-pub static mut m_side: *mut cvar_t = null_mut();
-pub static mut m_filter: *mut cvar_t = null_mut();
-
-pub static mut cl_activeAction: *mut cvar_t = null_mut();
-
-pub static mut cl_motdString: *mut cvar_t = null_mut();
+pub static cl_timeout: CvarCell = CvarCell::new();
+pub static cl_maxpackets: CvarCell = CvarCell::new();
+pub static cl_packetdup: CvarCell = CvarCell::new();
+pub static cl_timeNudge: CvarCell = CvarCell::new();
+pub static cl_showTimeDelta: CvarCell = CvarCell::new();
+pub static cl_freezeDemo: CvarCell = CvarCell::new();
 
 #[no_mangle]
-pub static mut cl_allowDownload: *mut cvar_t = null_mut();
-pub static mut cl_conXOffset: *mut cvar_t = null_mut();
-pub static mut cl_inGameVideo: *mut cvar_t = null_mut();
+pub static cl_shownet: CvarCell = CvarCell::new();
+pub static cl_showSend: CvarCell = CvarCell::new();
+pub static cl_timedemo: CvarCell = CvarCell::new();
+#[no_mangle]
+pub static cl_avidemo: CvarCell = CvarCell::new();
+pub static cl_forceavidemo: CvarCell = CvarCell::new();
 
-pub static mut cl_serverStatusResendTime: *mut cvar_t = null_mut();
+pub static cl_freelook: CvarCell = CvarCell::new();
+pub static cl_sensitivity: CvarCell = CvarCell::new();
+
+pub static cl_mouseAccel: CvarCell = CvarCell::new();
+pub static cl_showMouseRate: CvarCell = CvarCell::new();
+
+pub static m_pitch: CvarCell = CvarCell::new();
+pub static m_yaw: CvarCell = CvarCell::new();
+pub static m_forward: CvarCell = CvarCell::new();
+pub static m_side: CvarCell = CvarCell::new();
+pub static m_filter: CvarCell = CvarCell::new();
+
+pub static cl_activeAction: CvarCell = CvarCell::new();
+
+pub static cl_motdString: CvarCell = CvarCell::new();
+
+#[no_mangle]
+pub static cl_allowDownload: CvarCell = CvarCell::new();
+pub static cl_conXOffset: CvarCell = CvarCell::new();
+pub static cl_inGameVideo: CvarCell = CvarCell::new();
+
+pub static cl_serverStatusResendTime: CvarCell = CvarCell::new();
 
 #[no_mangle]
 pub static mut cl: clientActive_t = unsafe { zeroed() };
@@ -474,7 +475,7 @@ CL_DemoCompleted
 =================
 */
 pub unsafe fn CL_DemoCompleted() {
-    if !cl_timedemo.is_null() && cv(cl_timedemo).integer != 0 {
+    if cl_timedemo.try_get().is_some_and(|c| c.integer() != 0) {
         let time = Sys_Milliseconds().wrapping_sub(clc.timeDemoStart);
         if time > 0 {
             com_printf!(
@@ -906,7 +907,7 @@ CL_RequestMotd
 pub unsafe fn CL_RequestMotd() {
     let mut info = [0 as c_char; MAX_INFO_STRING as usize];
 
-    if cv(cl_motd).integer == 0 {
+    if cl_motd.get().integer() == 0 {
         return;
     }
     com_printf!(c!("Resolving %s\n"), UPDATE_SERVER_NAME.as_ptr());
@@ -1218,7 +1219,7 @@ pub unsafe extern "C" fn CL_Rcon_f() {
     // uninitialised in the C when rconAddress doesn't resolve
     let mut to: netadr_t = zeroed();
 
-    if cv(rcon_client_password).string.is_null() {
+    if rcon_client_password.get().string_ptr().is_null() {
         com_printf!(c!("You must set 'rconpassword' before\nissuing an rcon command.\n"));
         return;
     }
@@ -1231,7 +1232,7 @@ pub unsafe extern "C" fn CL_Rcon_f() {
 
     strcat_bounded(message.as_mut_ptr(), c!("rcon "), 1024);
 
-    strcat_bounded(message.as_mut_ptr(), cv(rcon_client_password).string, 1024);
+    strcat_bounded(message.as_mut_ptr(), rcon_client_password.get().string_ptr(), 1024);
     strcat_bounded(message.as_mut_ptr(), c!(" "), 1024);
 
     // https://zerowing.idsoftware.com/bugzilla/show_bug.cgi?id=543
@@ -1240,12 +1241,12 @@ pub unsafe extern "C" fn CL_Rcon_f() {
     if cls.state >= CA_CONNECTED {
         to = clc.netchan.remoteAddress;
     } else {
-        if strlen(cv(rconAddress).string) == 0 {
+        if rconAddress.get().string_eq(c"") {
             com_printf!(c!("You must either be connected,\nor set the 'rconAddress' cvar\nto issue rcon commands\n"));
 
             return;
         }
-        NET_StringToAdr(cv(rconAddress).string, &mut to);
+        NET_StringToAdr(rconAddress.get().string_ptr(), &mut to);
         if to.port == 0 {
             to.port = BigShort(PORT_SERVER as i16) as u16;
         }
@@ -1565,7 +1566,7 @@ and determine if we need to download them
 pub unsafe fn CL_InitDownloads() {
     let mut missingfiles = [0 as c_char; 1024];
 
-    if cv(cl_allowDownload).integer == 0 {
+    if cl_allowDownload.get().integer() == 0 {
         // autodownload is disabled on the client
         // but it's possible that some referenced files on the server are missing
         if FS_ComparePaks(missingfiles.as_mut_ptr(), size_of::<[c_char; 1024]>() as c_int, QFALSE) != 0 {
@@ -2106,7 +2107,7 @@ pub unsafe fn CL_CheckTimeout() {
     if (cv(cl_paused).integer == 0 || cv(sv_paused).integer == 0)
         && cls.state >= CA_CONNECTED
         && cls.state != CA_CINEMATIC
-        && cls.realtime.wrapping_sub(clc.lastPacketTime) as f32 > cv(cl_timeout).value * 1000.0
+        && cls.realtime.wrapping_sub(clc.lastPacketTime) as f32 > cl_timeout.get().value() * 1000.0
     {
         cl.timeoutcount = cl.timeoutcount.wrapping_add(1);
         if cl.timeoutcount > 5 {
@@ -2162,13 +2163,13 @@ pub unsafe extern "C" fn CL_Frame(mut msec: c_int) {
     }
 
     // if recording an avi, lock to a fixed fps
-    if cv(cl_avidemo).integer != 0 && msec != 0 {
+    if cl_avidemo.get().integer() != 0 && msec != 0 {
         // save the current screen
-        if cls.state == CA_ACTIVE || cv(cl_forceavidemo).integer != 0 {
+        if cls.state == CA_ACTIVE || cl_forceavidemo.get().integer() != 0 {
             Cbuf_ExecuteText(EXEC_NOW as c_int, c!("screenshot silent\n"));
         }
         // fixed time for next frame'
-        msec = c_ftoi((1000 / cv(cl_avidemo).integer) as f32 * cv(com_timescale).value);
+        msec = c_ftoi((1000 / cl_avidemo.get().integer()) as f32 * cv(com_timescale).value);
         if msec == 0 {
             msec = 1;
         }
@@ -2182,7 +2183,7 @@ pub unsafe extern "C" fn CL_Frame(mut msec: c_int) {
 
     cls.realtime = cls.realtime.wrapping_add(cls.frametime);
 
-    if cv(cl_timegraph).integer != 0 {
+    if cl_timegraph.get().integer() != 0 {
         SCR_DebugGraph((cls.realFrametime as f64 * 0.25) as f32, 0);
     }
 
@@ -2416,59 +2417,59 @@ pub unsafe extern "C" fn CL_Init() {
     //
     // register our variables
     //
-    cl_noprint = Cvar_Get(c!("cl_noprint"), c!("0"), 0);
-    cl_motd = Cvar_Get(c!("cl_motd"), c!("1"), 0);
+    cl_noprint.set(CvarRef::from_ptr(Cvar_Get(c!("cl_noprint"), c!("0"), 0)));
+    cl_motd.set(CvarRef::from_ptr(Cvar_Get(c!("cl_motd"), c!("1"), 0)));
 
-    cl_timeout = Cvar_Get(c!("cl_timeout"), c!("200"), 0);
+    cl_timeout.set(CvarRef::from_ptr(Cvar_Get(c!("cl_timeout"), c!("200"), 0)));
 
-    cl_timeNudge = Cvar_Get(c!("cl_timeNudge"), c!("0"), CVAR_TEMP);
-    cl_shownet = Cvar_Get(c!("cl_shownet"), c!("0"), CVAR_TEMP);
-    cl_showSend = Cvar_Get(c!("cl_showSend"), c!("0"), CVAR_TEMP);
-    cl_showTimeDelta = Cvar_Get(c!("cl_showTimeDelta"), c!("0"), CVAR_TEMP);
-    cl_freezeDemo = Cvar_Get(c!("cl_freezeDemo"), c!("0"), CVAR_TEMP);
-    rcon_client_password = Cvar_Get(c!("rconPassword"), c!(""), CVAR_TEMP);
-    cl_activeAction = Cvar_Get(c!("activeAction"), c!(""), CVAR_TEMP);
+    cl_timeNudge.set(CvarRef::from_ptr(Cvar_Get(c!("cl_timeNudge"), c!("0"), CVAR_TEMP)));
+    cl_shownet.set(CvarRef::from_ptr(Cvar_Get(c!("cl_shownet"), c!("0"), CVAR_TEMP)));
+    cl_showSend.set(CvarRef::from_ptr(Cvar_Get(c!("cl_showSend"), c!("0"), CVAR_TEMP)));
+    cl_showTimeDelta.set(CvarRef::from_ptr(Cvar_Get(c!("cl_showTimeDelta"), c!("0"), CVAR_TEMP)));
+    cl_freezeDemo.set(CvarRef::from_ptr(Cvar_Get(c!("cl_freezeDemo"), c!("0"), CVAR_TEMP)));
+    rcon_client_password.set(CvarRef::from_ptr(Cvar_Get(c!("rconPassword"), c!(""), CVAR_TEMP)));
+    cl_activeAction.set(CvarRef::from_ptr(Cvar_Get(c!("activeAction"), c!(""), CVAR_TEMP)));
 
-    cl_timedemo = Cvar_Get(c!("timedemo"), c!("0"), 0);
-    cl_avidemo = Cvar_Get(c!("cl_avidemo"), c!("0"), 0);
-    cl_forceavidemo = Cvar_Get(c!("cl_forceavidemo"), c!("0"), 0);
+    cl_timedemo.set(CvarRef::from_ptr(Cvar_Get(c!("timedemo"), c!("0"), 0)));
+    cl_avidemo.set(CvarRef::from_ptr(Cvar_Get(c!("cl_avidemo"), c!("0"), 0)));
+    cl_forceavidemo.set(CvarRef::from_ptr(Cvar_Get(c!("cl_forceavidemo"), c!("0"), 0)));
 
-    rconAddress = Cvar_Get(c!("rconAddress"), c!(""), 0);
+    rconAddress.set(CvarRef::from_ptr(Cvar_Get(c!("rconAddress"), c!(""), 0)));
 
-    cl_yawspeed = Cvar_Get(c!("cl_yawspeed"), c!("140"), CVAR_ARCHIVE);
-    cl_pitchspeed = Cvar_Get(c!("cl_pitchspeed"), c!("140"), CVAR_ARCHIVE);
-    cl_anglespeedkey = Cvar_Get(c!("cl_anglespeedkey"), c!("1.5"), 0);
+    cl_yawspeed.set(CvarRef::from_ptr(Cvar_Get(c!("cl_yawspeed"), c!("140"), CVAR_ARCHIVE)));
+    cl_pitchspeed.set(CvarRef::from_ptr(Cvar_Get(c!("cl_pitchspeed"), c!("140"), CVAR_ARCHIVE)));
+    cl_anglespeedkey.set(CvarRef::from_ptr(Cvar_Get(c!("cl_anglespeedkey"), c!("1.5"), 0)));
 
-    cl_maxpackets = Cvar_Get(c!("cl_maxpackets"), c!("30"), CVAR_ARCHIVE);
-    cl_packetdup = Cvar_Get(c!("cl_packetdup"), c!("1"), CVAR_ARCHIVE);
+    cl_maxpackets.set(CvarRef::from_ptr(Cvar_Get(c!("cl_maxpackets"), c!("30"), CVAR_ARCHIVE)));
+    cl_packetdup.set(CvarRef::from_ptr(Cvar_Get(c!("cl_packetdup"), c!("1"), CVAR_ARCHIVE)));
 
-    cl_run = Cvar_Get(c!("cl_run"), c!("1"), CVAR_ARCHIVE);
-    cl_sensitivity = Cvar_Get(c!("sensitivity"), c!("5"), CVAR_ARCHIVE);
-    cl_mouseAccel = Cvar_Get(c!("cl_mouseAccel"), c!("0"), CVAR_ARCHIVE);
-    cl_freelook = Cvar_Get(c!("cl_freelook"), c!("1"), CVAR_ARCHIVE);
+    cl_run.set(CvarRef::from_ptr(Cvar_Get(c!("cl_run"), c!("1"), CVAR_ARCHIVE)));
+    cl_sensitivity.set(CvarRef::from_ptr(Cvar_Get(c!("sensitivity"), c!("5"), CVAR_ARCHIVE)));
+    cl_mouseAccel.set(CvarRef::from_ptr(Cvar_Get(c!("cl_mouseAccel"), c!("0"), CVAR_ARCHIVE)));
+    cl_freelook.set(CvarRef::from_ptr(Cvar_Get(c!("cl_freelook"), c!("1"), CVAR_ARCHIVE)));
 
-    cl_showMouseRate = Cvar_Get(c!("cl_showmouserate"), c!("0"), 0);
+    cl_showMouseRate.set(CvarRef::from_ptr(Cvar_Get(c!("cl_showmouserate"), c!("0"), 0)));
 
-    cl_allowDownload = Cvar_Get(c!("cl_allowDownload"), c!("0"), CVAR_ARCHIVE);
+    cl_allowDownload.set(CvarRef::from_ptr(Cvar_Get(c!("cl_allowDownload"), c!("0"), CVAR_ARCHIVE)));
 
-    cl_conXOffset = Cvar_Get(c!("cl_conXOffset"), c!("0"), 0);
+    cl_conXOffset.set(CvarRef::from_ptr(Cvar_Get(c!("cl_conXOffset"), c!("0"), 0)));
     // (MACOS_X: r_inGameVideo "0")
-    cl_inGameVideo = Cvar_Get(c!("r_inGameVideo"), c!("1"), CVAR_ARCHIVE);
+    cl_inGameVideo.set(CvarRef::from_ptr(Cvar_Get(c!("r_inGameVideo"), c!("1"), CVAR_ARCHIVE)));
 
-    cl_serverStatusResendTime = Cvar_Get(c!("cl_serverStatusResendTime"), c!("750"), 0);
+    cl_serverStatusResendTime.set(CvarRef::from_ptr(Cvar_Get(c!("cl_serverStatusResendTime"), c!("750"), 0)));
 
     // init autoswitch so the ui will have it correctly even
     // if the cgame hasn't been started
     Cvar_Get(c!("cg_autoswitch"), c!("1"), CVAR_ARCHIVE);
 
-    m_pitch = Cvar_Get(c!("m_pitch"), c!("0.022"), CVAR_ARCHIVE);
-    m_yaw = Cvar_Get(c!("m_yaw"), c!("0.022"), CVAR_ARCHIVE);
-    m_forward = Cvar_Get(c!("m_forward"), c!("0.25"), CVAR_ARCHIVE);
-    m_side = Cvar_Get(c!("m_side"), c!("0.25"), CVAR_ARCHIVE);
+    m_pitch.set(CvarRef::from_ptr(Cvar_Get(c!("m_pitch"), c!("0.022"), CVAR_ARCHIVE)));
+    m_yaw.set(CvarRef::from_ptr(Cvar_Get(c!("m_yaw"), c!("0.022"), CVAR_ARCHIVE)));
+    m_forward.set(CvarRef::from_ptr(Cvar_Get(c!("m_forward"), c!("0.25"), CVAR_ARCHIVE)));
+    m_side.set(CvarRef::from_ptr(Cvar_Get(c!("m_side"), c!("0.25"), CVAR_ARCHIVE)));
     // (MACOS_X: m_filter "1")
-    m_filter = Cvar_Get(c!("m_filter"), c!("0"), CVAR_ARCHIVE);
+    m_filter.set(CvarRef::from_ptr(Cvar_Get(c!("m_filter"), c!("0"), CVAR_ARCHIVE)));
 
-    cl_motdString = Cvar_Get(c!("cl_motdString"), c!(""), CVAR_ROM);
+    cl_motdString.set(CvarRef::from_ptr(Cvar_Get(c!("cl_motdString"), c!(""), CVAR_ROM)));
 
     Cvar_Get(c!("cl_maxPing"), c!("800"), CVAR_ARCHIVE);
 
@@ -2804,7 +2805,7 @@ pub unsafe fn CL_ServerStatus(
             return QTRUE;
         }
         // resend the request regularly
-        else if (*serverStatus).startTime < Com_Milliseconds().wrapping_sub(cv(cl_serverStatusResendTime).integer) {
+        else if (*serverStatus).startTime < Com_Milliseconds().wrapping_sub(cl_serverStatusResendTime.get().integer()) {
             (*serverStatus).print = qfalse;
             (*serverStatus).pending = qtrue;
             (*serverStatus).retrieved = qfalse;

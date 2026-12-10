@@ -25,6 +25,7 @@
 
 mod common;
 
+use q3shared::cvar::CvarRef;
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::mem::size_of;
 use std::ptr::{addr_of, addr_of_mut, null_mut};
@@ -227,16 +228,16 @@ fn cvar(name: &CStr, value: &CStr) -> *mut cvar_t {
 
 /// The cvars cl_cgame.c reads, the same cvar_t on both sides
 unsafe fn client_cvars() {
-    pmain::cl_timeNudge = cvar(c"cl_timeNudge", c"0");
-    ref_cl_timeNudge = pmain::cl_timeNudge;
-    pmain::cl_showTimeDelta = cvar(c"cl_showTimeDelta", c"0");
-    ref_cl_showTimeDelta = pmain::cl_showTimeDelta;
-    pmain::cl_freezeDemo = cvar(c"cl_freezeDemo", c"0");
-    ref_cl_freezeDemo = pmain::cl_freezeDemo;
-    pmain::cl_timedemo = cvar(c"timedemo", c"0");
-    ref_cl_timedemo = pmain::cl_timedemo;
-    pmain::cl_activeAction = cvar(c"activeAction", c"");
-    ref_cl_activeAction = pmain::cl_activeAction;
+    pmain::cl_timeNudge.set(CvarRef::from_ptr(cvar(c"cl_timeNudge", c"0")));
+    ref_cl_timeNudge = pmain::cl_timeNudge.as_ptr();
+    pmain::cl_showTimeDelta.set(CvarRef::from_ptr(cvar(c"cl_showTimeDelta", c"0")));
+    ref_cl_showTimeDelta = pmain::cl_showTimeDelta.as_ptr();
+    pmain::cl_freezeDemo.set(CvarRef::from_ptr(cvar(c"cl_freezeDemo", c"0")));
+    ref_cl_freezeDemo = pmain::cl_freezeDemo.as_ptr();
+    pmain::cl_timedemo.set(CvarRef::from_ptr(cvar(c"timedemo", c"0")));
+    ref_cl_timedemo = pmain::cl_timedemo.as_ptr();
+    pmain::cl_activeAction.set(CvarRef::from_ptr(cvar(c"activeAction", c"")));
+    ref_cl_activeAction = pmain::cl_activeAction.as_ptr();
     com_sv_running = cvar(c"sv_running", c"0");
     com_timescale = cvar(c"timescale", c"1");
     sv_paused = cvar(c"sv_paused", c"0");
@@ -1047,20 +1048,20 @@ unsafe fn snd_start(show: &str) -> Vec<c_int> {
     set_cvar("s_mixahead", "0.2");
     set_cvar("s_mixPreStep", "0.05");
     set_cvar("s_musicvolume", "0.25");
-    pd::s_show = cvar(c"s_show", c"0");
-    ref_s_show = pd::s_show;
-    pd::s_doppler = cvar(c"s_doppler", c"0");
-    ref_s_doppler = pd::s_doppler;
-    pd::s_mixahead = cvar(c"s_mixahead", c"0");
-    ref_s_mixahead = pd::s_mixahead;
-    pd::s_mixPreStep = cvar(c"s_mixPreStep", c"0");
-    ref_s_mixPreStep = pd::s_mixPreStep;
-    pd::s_musicVolume = cvar(c"s_musicvolume", c"0");
-    ref_s_musicVolume = pd::s_musicVolume;
-    pd::s_volume = cvar(c"s_volume", c"0.8");
-    ref_s_volume = pd::s_volume;
-    pd::s_testsound = cvar(c"s_testsound", c"0");
-    ref_s_testsound = pd::s_testsound;
+    pd::s_show.set(CvarRef::from_ptr(cvar(c"s_show", c"0")));
+    ref_s_show = pd::s_show.as_ptr();
+    pd::s_doppler.set(CvarRef::from_ptr(cvar(c"s_doppler", c"0")));
+    ref_s_doppler = pd::s_doppler.as_ptr();
+    pd::s_mixahead.set(CvarRef::from_ptr(cvar(c"s_mixahead", c"0")));
+    ref_s_mixahead = pd::s_mixahead.as_ptr();
+    pd::s_mixPreStep.set(CvarRef::from_ptr(cvar(c"s_mixPreStep", c"0")));
+    ref_s_mixPreStep = pd::s_mixPreStep.as_ptr();
+    pd::s_musicVolume.set(CvarRef::from_ptr(cvar(c"s_musicvolume", c"0")));
+    ref_s_musicVolume = pd::s_musicVolume.as_ptr();
+    pd::s_volume.set(CvarRef::from_ptr(cvar(c"s_volume", c"0.8")));
+    ref_s_volume = pd::s_volume.as_ptr();
+    pd::s_testsound.set(CvarRef::from_ptr(cvar(c"s_testsound", c"0")));
+    ref_s_testsound = pd::s_testsound.as_ptr();
     pd::s_soundStarted = 1;
     *ref_snd_started() = 1;
     pd::s_soundMuted = 0;

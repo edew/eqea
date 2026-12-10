@@ -27,6 +27,7 @@
 
 mod common;
 
+use q3shared::cvar::CvarRef;
 use std::ffi::{c_char, c_int, c_long, c_short, c_uint, CString};
 use std::io::{Read, Seek, SeekFrom};
 use std::mem::{offset_of, size_of};
@@ -446,7 +447,7 @@ fn cin_setup() -> MutexGuard<'static, ()> {
         com_timescale = Cvar_Get(c"timescale".as_ptr(), c"1".as_ptr(), 0);
         com_cl_running = Cvar_Get(c"cl_running".as_ptr(), c"0".as_ptr(), 0);
         let v = Cvar_Get(c"r_inGameVideo".as_ptr(), c"1".as_ptr(), 0);
-        q3cl::cl_main::cl_inGameVideo = v;
+        q3cl::cl_main::cl_inGameVideo.set(CvarRef::from_ptr(v));
         ref_cl_inGameVideo = v;
         Cvar_Get(c"nextmap".as_ptr(), c"".as_ptr(), 0);
 

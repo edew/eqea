@@ -16,6 +16,7 @@
 
 mod common;
 
+use q3shared::cvar::CvarRef;
 use std::ffi::{c_char, c_int, CString};
 use std::ptr::{addr_of, addr_of_mut, copy_nonoverlapping, write_bytes};
 use std::sync::{MutexGuard, Once};
@@ -160,7 +161,7 @@ fn setup() -> MutexGuard<'static, ()> {
             ($($name:literal $def:literal => $port:expr, $oracle:ident;)*) => {$(
                 let v = Cvar_Get(concat!($name, "\0").as_ptr() as *const c_char,
                                  concat!($def, "\0").as_ptr() as *const c_char, 0);
-                $port = v;
+                $port.set(CvarRef::from_ptr(v));
                 $oracle = v;
             )*};
         }

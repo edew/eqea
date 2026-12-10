@@ -1047,12 +1047,12 @@ pub unsafe fn CL_AdjustTimeDelta() {
         cl.serverTimeDelta = newDelta;
         cl.oldServerTime = cl.snap.serverTime; // FIXME: is this a problem for cgame?
         cl.serverTime = cl.snap.serverTime;
-        if (*cl_showTimeDelta).integer != 0 {
+        if cl_showTimeDelta.get().integer() != 0 {
             com_printf!(c!("<RESET> "));
         }
     } else if deltaDelta > 100 {
         // fast adjust, cut the difference in half
-        if (*cl_showTimeDelta).integer != 0 {
+        if cl_showTimeDelta.get().integer() != 0 {
             com_printf!(c!("<FAST> "));
         }
         cl.serverTimeDelta = cl.serverTimeDelta.wrapping_add(newDelta) >> 1;
@@ -1073,7 +1073,7 @@ pub unsafe fn CL_AdjustTimeDelta() {
         }
     }
 
-    if (*cl_showTimeDelta).integer != 0 {
+    if cl_showTimeDelta.get().integer() != 0 {
         com_printf!(c!("%i "), cl.serverTimeDelta);
     }
 }
@@ -1100,8 +1100,8 @@ pub unsafe fn CL_FirstSnapshot() {
     // execute the contents of activeAction now
     // this is to allow scripting a timedemo to start right
     // after loading
-    if *(*cl_activeAction).string != 0 {
-        Cbuf_AddText((*cl_activeAction).string);
+    if !cl_activeAction.get().string_eq(c"") {
+        Cbuf_AddText(cl_activeAction.get().string_ptr());
         Cvar_Set(c!("activeAction"), c!(""));
     }
 
@@ -1155,7 +1155,7 @@ pub unsafe fn CL_SetCGameTime() {
 
     // get our current view of time
 
-    if clc.demoplaying != 0 && (*cl_freezeDemo).integer != 0 {
+    if clc.demoplaying != 0 && cl_freezeDemo.get().integer() != 0 {
         // cl_freezeDemo is used to lock a demo in place for single frame advances
     } else {
         // cl_timeNudge is a user adjustable cvar that allows more
@@ -1163,7 +1163,7 @@ pub unsafe fn CL_SetCGameTime() {
         // smoothness or better responsiveness.
         let mut tn: c_int;
 
-        tn = (*cl_timeNudge).integer;
+        tn = cl_timeNudge.get().integer();
         if tn < -30 {
             tn = -30;
         } else if tn > 30 {
@@ -1205,7 +1205,7 @@ pub unsafe fn CL_SetCGameTime() {
     // no matter what speed machine it is run on,
     // while a normal demo may have different time samples
     // each time it is played back
-    if (*cl_timedemo).integer != 0 {
+    if cl_timedemo.get().integer() != 0 {
         if clc.timeDemoStart == 0 {
             clc.timeDemoStart = Sys_Milliseconds();
         }

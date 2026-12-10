@@ -1162,7 +1162,7 @@ pub unsafe extern "C" fn CIN_PlayCinematic(
             vm_call(uivm, UI_SET_ACTIVE_MENU as c_int, &[UIMENU_NONE as c_int]);
         }
     } else {
-        (*c).playonwalls = (*cl_inGameVideo).integer;
+        (*c).playonwalls = cl_inGameVideo.get().integer();
     }
 
     initRoQ();
@@ -1394,7 +1394,7 @@ pub unsafe extern "C" fn CIN_UploadCinematic(handle: c_int) {
         if let Some(f) = re.UploadCinematic {
             f(256, 256, 256, 256, (*c).buf, handle, (*c).dirty);
         }
-        if (*cl_inGameVideo).integer == 0 && (*c).playonwalls == 1 {
+        if cl_inGameVideo.get().integer() == 0 && (*c).playonwalls == 1 {
             (*c).playonwalls -= 1;
         }
     }

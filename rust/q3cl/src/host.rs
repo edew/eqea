@@ -94,11 +94,6 @@ impl qcommon::host::Client for Cl {
         snd_dma::S_ClearSoundBuffer()
     }
     unsafe fn shownet(&self) -> c_int {
-        let c = cl_main::cl_shownet;
-        if c.is_null() {
-            0
-        } else {
-            (*c).integer
-        }
+        cl_main::cl_shownet.try_get().map_or(0, |c| c.integer())
     }
 }

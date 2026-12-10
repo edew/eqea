@@ -12,6 +12,7 @@
 
 mod common;
 
+use q3shared::cvar::CvarRef;
 use std::ffi::{c_char, c_int, c_void, CString};
 use std::ptr::{addr_of, addr_of_mut, null_mut};
 use std::sync::Once;
@@ -443,9 +444,9 @@ unsafe fn run_mix(m: &Mix) -> Result<(), TestCaseError> {
     set_cvar("s_testsound", if m.testsound { "1" } else { "0" });
     let vol = Cvar_Get(c"s_volume".as_ptr(), c"0.8".as_ptr(), 0);
     let ts = Cvar_Get(c"s_testsound".as_ptr(), c"0".as_ptr(), 0);
-    pd::s_volume = vol;
+    pd::s_volume.set(CvarRef::from_ptr(vol));
     ref_s_volume = vol;
-    pd::s_testsound = ts;
+    pd::s_testsound.set(CvarRef::from_ptr(ts));
     ref_s_testsound = ts;
 
     let d = |buf: &mut Vec<u8>| dma_t {
@@ -565,20 +566,20 @@ unsafe fn start_both(sounds: &[Sound], show: &str) {
     set_cvar("s_mixPreStep", "0.05");
     set_cvar("s_musicvolume", "0.25");
     let get = |n: &std::ffi::CStr| Cvar_Get(n.as_ptr(), c"0".as_ptr(), 0);
-    pd::s_show = get(c"s_show");
-    ref_s_show = pd::s_show;
-    pd::s_doppler = get(c"s_doppler");
-    ref_s_doppler = pd::s_doppler;
-    pd::s_mixahead = get(c"s_mixahead");
-    ref_s_mixahead = pd::s_mixahead;
-    pd::s_mixPreStep = get(c"s_mixPreStep");
-    ref_s_mixPreStep = pd::s_mixPreStep;
-    pd::s_musicVolume = get(c"s_musicvolume");
-    ref_s_musicVolume = pd::s_musicVolume;
-    pd::s_volume = get(c"s_volume");
-    ref_s_volume = pd::s_volume;
-    pd::s_testsound = get(c"s_testsound");
-    ref_s_testsound = pd::s_testsound;
+    pd::s_show.set(CvarRef::from_ptr(get(c"s_show")));
+    ref_s_show = pd::s_show.as_ptr();
+    pd::s_doppler.set(CvarRef::from_ptr(get(c"s_doppler")));
+    ref_s_doppler = pd::s_doppler.as_ptr();
+    pd::s_mixahead.set(CvarRef::from_ptr(get(c"s_mixahead")));
+    ref_s_mixahead = pd::s_mixahead.as_ptr();
+    pd::s_mixPreStep.set(CvarRef::from_ptr(get(c"s_mixPreStep")));
+    ref_s_mixPreStep = pd::s_mixPreStep.as_ptr();
+    pd::s_musicVolume.set(CvarRef::from_ptr(get(c"s_musicvolume")));
+    ref_s_musicVolume = pd::s_musicVolume.as_ptr();
+    pd::s_volume.set(CvarRef::from_ptr(get(c"s_volume")));
+    ref_s_volume = pd::s_volume.as_ptr();
+    pd::s_testsound.set(CvarRef::from_ptr(get(c"s_testsound")));
+    ref_s_testsound = pd::s_testsound.as_ptr();
     pd::s_soundStarted = 1;
     *ref_snd_started() = 1;
     pd::s_soundMuted = 0;

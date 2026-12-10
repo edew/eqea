@@ -19,6 +19,7 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
+use q3shared::cvar::{CvarCell, CvarRef};
 use std::ffi::{c_char, c_int, c_short};
 
 use q3shared::q_math::g_color_table;
@@ -40,8 +41,8 @@ pub const CON_TEXTSIZE: c_int = 32768;
 #[no_mangle]
 pub static mut con: console_t = unsafe { std::mem::zeroed() };
 
-pub static mut con_conspeed: *mut cvar_t = null_mut();
-pub static mut con_notifytime: *mut cvar_t = null_mut();
+pub static con_conspeed: CvarCell = CvarCell::new();
+pub static con_notifytime: CvarCell = CvarCell::new();
 
 pub const DEFAULT_CONSOLE_WIDTH: c_int = 78;
 
@@ -339,8 +340,8 @@ Con_Init
 pub unsafe fn Con_Init() {
     let mut i: c_int;
 
-    con_notifytime = Cvar_Get(c!("con_notifytime"), c!("3"), 0);
-    con_conspeed = Cvar_Get(c!("scr_conspeed"), c!("3"), 0);
+    con_notifytime.set(CvarRef::from_ptr(Cvar_Get(c!("con_notifytime"), c!("3"), 0)));
+    con_conspeed.set(CvarRef::from_ptr(Cvar_Get(c!("scr_conspeed"), c!("3"), 0)));
 
     Field_Clear(addr_of_mut!(g_consoleField));
     g_consoleField.widthInChars = g_console_field_width;
@@ -414,7 +415,7 @@ pub unsafe extern "C" fn CL_ConsolePrint(mut txt: *mut c_char) {
     }
 
     // for some demos we don't want to ever show anything on the console
-    if !cl_noprint.is_null() && cv(cl_noprint).integer != 0 {
+    if cl_noprint.try_get().is_some_and(|c| c.integer() != 0) {
         return;
     }
 
@@ -561,7 +562,7 @@ pub unsafe fn Con_DrawNotify() {
                 break 'line;
             }
             time = cls.realtime.wrapping_sub(time);
-            if time as f32 > cv(con_notifytime).value * 1000.0 {
+            if time as f32 > con_notifytime.get().value() * 1000.0 {
                 break 'line;
             }
             text = con.text.as_ptr().offset(((i % con.totallines) * con.linewidth) as isize);
@@ -583,7 +584,7 @@ pub unsafe fn Con_DrawNotify() {
                     (re.SetColor.unwrap())(color_table(currentColor));
                 }
                 SCR_DrawSmallChar(
-                    c_ftoi(cv(cl_conXOffset).integer as f32 + con.xadjust + ((x + 1) * SMALLCHAR_WIDTH) as f32),
+                    c_ftoi(cl_conXOffset.get().integer() as f32 + con.xadjust + ((x + 1) * SMALLCHAR_WIDTH) as f32),
                     v,
                     t & 0xff,
                 );
@@ -797,13 +798,13 @@ pub unsafe fn Con_RunConsole() {
     // scroll towards the destination height
     if con.finalFrac < con.displayFrac {
         con.displayFrac =
-            (con.displayFrac as f64 - (cv(con_conspeed).value * cls.realFrametime as f32) as f64 * 0.001) as f32;
+            (con.displayFrac as f64 - (con_conspeed.get().value() * cls.realFrametime as f32) as f64 * 0.001) as f32;
         if con.finalFrac > con.displayFrac {
             con.displayFrac = con.finalFrac;
         }
     } else if con.finalFrac > con.displayFrac {
         con.displayFrac =
-            (con.displayFrac as f64 + (cv(con_conspeed).value * cls.realFrametime as f32) as f64 * 0.001) as f32;
+            (con.displayFrac as f64 + (con_conspeed.get().value() * cls.realFrametime as f32) as f64 * 0.001) as f32;
         if con.finalFrac < con.displayFrac {
             con.displayFrac = con.finalFrac;
         }

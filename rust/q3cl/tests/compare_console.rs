@@ -22,6 +22,7 @@
 
 mod common;
 
+use q3shared::cvar::CvarRef;
 use std::ffi::{c_char, c_int, c_uint, c_void, CString};
 use std::ptr::{addr_of, addr_of_mut, null_mut};
 use std::sync::{MutexGuard, Once};
@@ -159,11 +160,14 @@ fn init() -> MutexGuard<'static, ()> {
         com_cl_running = Cvar_Get(c"cl_running".as_ptr(), c"1".as_ptr(), 0);
         com_speeds = Cvar_Get(c"com_speeds".as_ptr(), c"0".as_ptr(), 0);
         let x = Cvar_Get(c"cl_conXOffset".as_ptr(), c"0".as_ptr(), 0);
-        both!(p_cl_conXOffset, ref_cl_conXOffset = x);
+        p_cl_conXOffset.set(CvarRef::from_ptr(x));
+        ref_cl_conXOffset = x;
         let n = Cvar_Get(c"con_notifytime".as_ptr(), c"3".as_ptr(), 0);
-        both!(p_con_notifytime, ref_con_notifytime = n);
+        p_con_notifytime.set(CvarRef::from_ptr(n));
+        ref_con_notifytime = n;
         let s = Cvar_Get(c"scr_conspeed".as_ptr(), c"3".as_ptr(), 0);
-        both!(p_con_conspeed, ref_con_conspeed = s);
+        p_con_conspeed.set(CvarRef::from_ptr(s));
+        ref_con_conspeed = s;
         SCR_Init();
         ref_SCR_Init();
         set_port_re();
@@ -1371,7 +1375,7 @@ proptest! {
                 prop_assert_eq!(p_graph_values[i].value.to_bits(), rv[i].value.to_bits(), "values[{}].value", i);
                 prop_assert_eq!(p_graph_values[i].color, rv[i].color, "values[{}].color", i);
             }
-            prop_assert!(p_cl_graphheight == ref_cl_graphheight);
+            prop_assert!(p_cl_graphheight.as_ptr() == ref_cl_graphheight);
             set_cvar("graphheight", &height.to_string());
             set_cvar("graphscale", &scale.to_string());
             set_cvar("graphshift", &shift.to_string());

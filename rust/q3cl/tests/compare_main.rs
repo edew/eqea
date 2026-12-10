@@ -25,6 +25,7 @@
 
 mod common;
 
+use q3shared::cvar::CvarRef;
 use std::ffi::{c_char, c_int, CString};
 use std::mem::{size_of, zeroed};
 use std::ptr::{addr_of, addr_of_mut, null, null_mut};
@@ -196,19 +197,19 @@ unsafe fn reset() {
     sv_paused = cvar("sv_paused", "0");
     showpackets = cvar("showpackets", "0");
     let motd = cvar("cl_motd", "0");
-    pm::cl_motd = motd;
+    pm::cl_motd.set(CvarRef::from_ptr(motd));
     ref_cl_motd = motd;
     let pw = cvar("rconPassword", "");
-    pm::rcon_client_password = pw;
+    pm::rcon_client_password.set(CvarRef::from_ptr(pw));
     ref_rcon_client_password = pw;
     let ra = cvar("rconAddress", "");
-    pm::rconAddress = ra;
+    pm::rconAddress.set(CvarRef::from_ptr(ra));
     ref_rconAddress = ra;
     let to = cvar("cl_timeout", "200");
-    pm::cl_timeout = to;
+    pm::cl_timeout.set(CvarRef::from_ptr(to));
     ref_cl_timeout = to;
     let rs = cvar("cl_serverStatusResendTime", "750");
-    pm::cl_serverStatusResendTime = rs;
+    pm::cl_serverStatusResendTime.set(CvarRef::from_ptr(rs));
     ref_cl_serverStatusResendTime = rs;
     q3ref_client::shim_lan_address = 1;
 }
