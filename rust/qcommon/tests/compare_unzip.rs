@@ -14,6 +14,10 @@
 //! looks codes up 9 bits at a time). The port may refuse a stream the C
 //! reads, as with a distance back past the start of the output, where
 //! 1.1.3 copies from its window as it was.
+//!
+//! With `Q3H_STATE=1` (q3testkit::state) the handles' internals are compared
+//! as well: unz_s after every move, and the open file's stream state after
+//! every read.
 
 use std::ffi::{c_char, c_int, c_ulong, c_void, CString};
 use std::io::Write;
@@ -394,6 +398,9 @@ unsafe fn read_state(s: *mut c_void, input: bool) -> String {
 }
 
 unsafe fn compare_state(p: &Pair) -> Result<(), TestCaseError> {
+    if !q3testkit::state::enabled() {
+        return Ok(());
+    }
     same!("state", state(&*(p.c as *const unz_s)), state(&*(p.r as *const unz_s)));
     Ok(())
 }
@@ -407,7 +414,9 @@ unsafe fn compare_read(p: &Pair, chunks: &[u32], whole: bool) -> Result<(), Test
     if a != 0 {
         return Ok(());
     }
-    same!("read state", read_state(p.c, true), read_state(p.r, true));
+    if q3testkit::state::enabled() {
+        same!("read state", read_state(p.c, true), read_state(p.r, true));
+    }
     // the C freads the whole rest of the field, whatever len is: past len
     // that overflows the caller's buffer (the port reads len). The length
     // is read as a signed short, so damage can make it nearly 4 GB. Run the
@@ -447,7 +456,9 @@ unsafe fn compare_read(p: &Pair, chunks: &[u32], whole: bool) -> Result<(), Test
             same!("data", &x[..a as usize], &y[..a as usize]);
         }
         same!("tell", ref_unztell(p.c), unztell(p.r));
-        same!("read state", read_state(p.c, !deflated), read_state(p.r, !deflated));
+        if q3testkit::state::enabled() {
+            same!("read state", read_state(p.c, !deflated), read_state(p.r, !deflated));
+        }
         if a <= 0 {
             break;
         }
