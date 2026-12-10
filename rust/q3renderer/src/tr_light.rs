@@ -197,8 +197,8 @@ unsafe fn R_SetupEntityLightingGrid(ent: *mut trRefEntity_t) {
         VectorScale((*ent).directedLight.as_mut_ptr(), totalFactor, (*ent).directedLight.as_mut_ptr());
     }
 
-    VectorScale((*ent).ambientLight.as_mut_ptr(), (*r_ambientScale).value, (*ent).ambientLight.as_mut_ptr());
-    VectorScale((*ent).directedLight.as_mut_ptr(), (*r_directedScale).value, (*ent).directedLight.as_mut_ptr());
+    VectorScale((*ent).ambientLight.as_mut_ptr(), r_ambientScale.get().value(), (*ent).ambientLight.as_mut_ptr());
+    VectorScale((*ent).directedLight.as_mut_ptr(), r_directedScale.get().value(), (*ent).directedLight.as_mut_ptr());
 
     VectorNormalize2(direction.as_ptr(), (*ent).lightDir.as_mut_ptr());
 }
@@ -302,7 +302,7 @@ pub(crate) unsafe fn R_SetupEntityLighting(refdef: *const trRefdef_t, ent: *mut 
         }
     }
 
-    if (*r_debugLight).integer != 0 {
+    if r_debugLight.get().integer() != 0 {
         LogLight(ent);
     }
 

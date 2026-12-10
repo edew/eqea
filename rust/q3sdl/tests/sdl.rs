@@ -176,11 +176,11 @@ unsafe fn take_events() -> Vec<Ev> {
 }
 
 unsafe fn input_cvars(debug: &str, threshold: &str) {
-    inp::in_mouse = cvar(c"in_mouse", "1");
-    inp::in_nograb = cvar(c"in_nograb", "0");
-    inp::in_joystick = cvar(c"in_joystick", "0");
-    inp::in_joystickDebug = cvar(c"in_debugjoystick", debug);
-    inp::joy_threshold = cvar(c"joy_threshold", threshold);
+    inp::in_mouse.set(q3shared::cvar::CvarRef::from_ptr(cvar(c"in_mouse", "1")));
+    inp::in_nograb.set(q3shared::cvar::CvarRef::from_ptr(cvar(c"in_nograb", "0")));
+    inp::in_joystick.set(q3shared::cvar::CvarRef::from_ptr(cvar(c"in_joystick", "0")));
+    inp::in_joystickDebug.set(q3shared::cvar::CvarRef::from_ptr(cvar(c"in_debugjoystick", debug)));
+    inp::joy_threshold.set(q3shared::cvar::CvarRef::from_ptr(cvar(c"joy_threshold", threshold)));
 }
 
 fn key_event(key: u32, mods: u16, down: bool, repeat: bool) -> SDL_KeyboardEvent {

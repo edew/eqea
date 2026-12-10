@@ -53,7 +53,7 @@ pub(crate) unsafe fn GL_Bind(image: *mut image_t) {
         texnum = (*image).texnum as c_int;
     }
 
-    if (*r_nobind).integer != 0 && !tr.dlightImage.is_null() {
+    if r_nobind.get().integer() != 0 && !tr.dlightImage.is_null() {
         // performance evaluation option
         texnum = (*tr.dlightImage).texnum as c_int;
     }
@@ -322,11 +322,11 @@ to actually render the visible surfaces for this view
 */
 pub(crate) unsafe fn RB_BeginDrawingView() {
     // sync with gl if needed
-    if (*r_finish).integer == 1 && glState.finishCalled == 0 {
+    if r_finish.get().integer() == 1 && glState.finishCalled == 0 {
         qgl().Finish();
         glState.finishCalled = qtrue;
     }
-    if (*r_finish).integer == 0 {
+    if r_finish.get().integer() == 0 {
         glState.finishCalled = qtrue;
     }
 
@@ -344,10 +344,10 @@ pub(crate) unsafe fn RB_BeginDrawingView() {
     // clear relevant buffers
     let mut clearBits: GLbitfield = GL_DEPTH_BUFFER_BIT;
 
-    if (*r_measureOverdraw).integer != 0 || (*r_shadows).integer == 2 {
+    if r_measureOverdraw.get().integer() != 0 || r_shadows.get().integer() == 2 {
         clearBits |= GL_STENCIL_BUFFER_BIT;
     }
-    if (*r_fastsky).integer != 0 && (backEnd.refdef.rdflags & RDF_NOWORLDMODEL) == 0 {
+    if r_fastsky.get().integer() != 0 && (backEnd.refdef.rdflags & RDF_NOWORLDMODEL) == 0 {
         clearBits |= GL_COLOR_BUFFER_BIT; // FIXME: only if sky shaders have been used
         qgl().ClearColor(0.0f32, 0.0f32, 0.0f32, 1.0f32); // FIXME: get color of sky
     }
@@ -654,7 +654,7 @@ pub(crate) unsafe extern "C" fn RE_StretchRaw(
 
     end = 0;
     start = end;
-    if (*r_speeds).integer != 0 {
+    if r_speeds.get().integer() != 0 {
         start = ri!(Milliseconds());
     }
 
@@ -676,7 +676,7 @@ pub(crate) unsafe extern "C" fn RE_StretchRaw(
 
     upload_scratch(cols, rows, data, client, dirty);
 
-    if (*r_speeds).integer != 0 {
+    if r_speeds.get().integer() != 0 {
         end = ri!(Milliseconds());
         ri_printf!(PRINT_ALL, "qglTexSubImage2D %i, %i: %i msec\n", cols, rows, end.wrapping_sub(start));
     }
@@ -836,7 +836,7 @@ pub(crate) unsafe fn RB_DrawBuffer(data: *const c_void) -> *const c_void {
     qgl().DrawBuffer((*cmd).buffer as GLenum);
 
     // clear screen for debugging
-    if (*r_clear).integer != 0 {
+    if r_clear.get().integer() != 0 {
         qgl().ClearColor(1.0, 0.0, 0.5, 1.0);
         qgl().Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     }
@@ -874,7 +874,7 @@ pub(crate) unsafe fn RB_ShowImages() {
         let y = (i / 20) as f32 * h;
 
         // show in proportional size in mode 2
-        if (*r_showImages).integer == 2 {
+        if r_showImages.get().integer() == 2 {
             w *= (*image).uploadWidth as f32 / 512.0f32;
             h *= (*image).uploadHeight as f32 / 512.0f32;
         }
@@ -911,7 +911,7 @@ pub(crate) unsafe fn RB_SwapBuffers(data: *const c_void) -> *const c_void {
     }
 
     // texture swapping test
-    if (*r_showImages).integer != 0 {
+    if r_showImages.get().integer() != 0 {
         RB_ShowImages();
     }
 
@@ -919,7 +919,7 @@ pub(crate) unsafe fn RB_SwapBuffers(data: *const c_void) -> *const c_void {
 
     // we measure overdraw by reading back the stencil buffer and
     // counting up the number of increments that have happened
-    if (*r_measureOverdraw).integer != 0 {
+    if r_measureOverdraw.get().integer() != 0 {
         let mut sum: c_long = 0;
 
         let n = glConfig.vidWidth.wrapping_mul(glConfig.vidHeight);

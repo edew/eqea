@@ -154,7 +154,7 @@ R_ColorShiftLightingBytes
 */
 unsafe fn R_ColorShiftLightingBytes(in_: *const byte, out: *mut byte) {
     // shift the color data based on overbright range
-    let shift = (*r_mapOverBrightBits).integer.wrapping_sub(tr.overbrightBits);
+    let shift = r_mapOverBrightBits.get().integer().wrapping_sub(tr.overbrightBits);
 
     // shift the data based on overbright range
     let mut r = (*in_ as c_int).wrapping_shl(shift as u32);
@@ -211,7 +211,7 @@ unsafe fn R_LoadLightmaps(l: *mut lump_t) {
     }
 
     // if we are in r_vertexLight mode, we don't need the lightmaps at all
-    if (*r_vertexLight).integer != 0 {
+    if r_vertexLight.get().integer() != 0 {
         return;
     }
 
@@ -230,7 +230,7 @@ unsafe fn R_LoadLightmaps(l: *mut lump_t) {
             buf_p = tail.as_mut_ptr();
         }
 
-        if (*r_lightmap).integer == 2 {
+        if r_lightmap.get().integer() == 2 {
             // color code by intensity as development tool	(FIXME: check range)
             for j in 0..LIGHTMAP_SIZE * LIGHTMAP_SIZE {
                 let r = *buf_p.add(j * 3) as f32;
@@ -279,7 +279,7 @@ unsafe fn R_LoadLightmaps(l: *mut lump_t) {
     }
     let _ = sumIntensity;
 
-    if (*r_lightmap).integer == 2 {
+    if r_lightmap.get().integer() == 2 {
         ri_printf!(PRINT_ALL, "Brightest lightmap value: %d\n", c_ftoi(maxIntensity * 255.0));
     }
 }
@@ -344,11 +344,11 @@ unsafe fn ShaderForShaderNum(mut shaderNum: c_int, mut lightmapNum: c_int) -> *m
     }
     let dsh = s_worldData.shaders.offset(shaderNum as isize);
 
-    if (*r_vertexLight).integer != 0 {
+    if r_vertexLight.get().integer() != 0 {
         lightmapNum = LIGHTMAP_BY_VERTEX;
     }
 
-    if (*r_fullbright).integer != 0 {
+    if r_fullbright.get().integer() != 0 {
         lightmapNum = LIGHTMAP_WHITEIMAGE;
     }
 
@@ -375,7 +375,7 @@ unsafe fn ParseFace(ds: *mut dsurface_t, mut verts: *mut drawVert_t, surf: *mut 
 
     // get shader value
     (*surf).shader = ShaderForShaderNum((*ds).shaderNum, lightmapNum);
-    if (*r_singleShader).integer != 0 && (*(*surf).shader).isSky == 0 {
+    if r_singleShader.get().integer() != 0 && (*(*surf).shader).isSky == 0 {
         (*surf).shader = tr.defaultShader;
     }
 
@@ -457,7 +457,7 @@ unsafe fn ParseMesh(ds: *mut dsurface_t, mut verts: *mut drawVert_t, surf: *mut 
 
     // get shader value
     (*surf).shader = ShaderForShaderNum((*ds).shaderNum, lightmapNum);
-    if (*r_singleShader).integer != 0 && (*(*surf).shader).isSky == 0 {
+    if r_singleShader.get().integer() != 0 && (*(*surf).shader).isSky == 0 {
         (*surf).shader = tr.defaultShader;
     }
 
@@ -516,7 +516,7 @@ unsafe fn ParseTriSurf(ds: *mut dsurface_t, mut verts: *mut drawVert_t, surf: *m
 
     // get shader
     (*surf).shader = ShaderForShaderNum((*ds).shaderNum, LIGHTMAP_BY_VERTEX);
-    if (*r_singleShader).integer != 0 && (*(*surf).shader).isSky == 0 {
+    if r_singleShader.get().integer() != 0 && (*(*surf).shader).isSky == 0 {
         (*surf).shader = tr.defaultShader;
     }
 
@@ -577,7 +577,7 @@ unsafe fn ParseFlare(ds: *mut dsurface_t, _verts: *mut drawVert_t, surf: *mut ms
 
     // get shader
     (*surf).shader = ShaderForShaderNum((*ds).shaderNum, LIGHTMAP_BY_VERTEX);
-    if (*r_singleShader).integer != 0 && (*(*surf).shader).isSky == 0 {
+    if r_singleShader.get().integer() != 0 && (*(*surf).shader).isSky == 0 {
         (*surf).shader = tr.defaultShader;
     }
 
@@ -1652,7 +1652,7 @@ pub(crate) unsafe fn R_LoadEntities(l: *mut lump_t) {
             }
             *s = 0;
             s = s.add(1);
-            if (*r_vertexLight).integer != 0 {
+            if r_vertexLight.get().integer() != 0 {
                 R_RemapShader(value.as_ptr(), s, cs!("0"));
             }
             continue;

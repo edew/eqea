@@ -45,7 +45,7 @@ unsafe fn R_CullGrid(cv: *mut srfGridMesh_t) -> qboolean {
     let sphereCull: c_int;
     let boxCull: c_int;
 
-    if (*r_nocurves).integer != 0 {
+    if r_nocurves.get().integer() != 0 {
         return qtrue;
     }
 
@@ -85,7 +85,7 @@ unsafe fn R_CullGrid(cv: *mut srfGridMesh_t) -> qboolean {
 /// or added to the sorting list. This will also allow mirrors on both
 /// sides of a model without recursion.
 unsafe fn R_CullSurface(surface: *mut surfaceType_t, shader: *mut shader_t) -> qboolean {
-    if (*r_nocull).integer != 0 {
+    if r_nocull.get().integer() != 0 {
         return qfalse;
     }
 
@@ -106,7 +106,7 @@ unsafe fn R_CullSurface(surface: *mut surfaceType_t, shader: *mut shader_t) -> q
     }
 
     // face culling
-    if (*r_facePlaneCull).integer == 0 {
+    if r_facePlaneCull.get().integer() == 0 {
         return qfalse;
     }
 
@@ -271,7 +271,7 @@ unsafe fn R_RecursiveWorldNode(mut node: *mut mnode_t, mut planeBits: c_int, mut
         // if the bounding volume is outside the frustum, nothing
         // inside can be visible OPTIMIZE: don't do this all the way to leafs?
 
-        if (*r_nocull).integer == 0 {
+        if r_nocull.get().integer() == 0 {
             for (bit, f) in [(1, 0usize), (2, 1), (4, 2), (8, 3)] {
                 if planeBits & bit != 0 {
                     let r = BoxOnPlaneSide(
@@ -413,7 +413,7 @@ pub(crate) unsafe extern "C" fn R_inPVS(p1: *const vec_t, p2: *const vec_t) -> q
 unsafe fn R_MarkLeaves() {
     // lockpvs lets designers walk around to determine the
     // extent of the current pvs
-    if (*r_lockpvs).integer != 0 {
+    if r_lockpvs.get().integer() != 0 {
         return;
     }
 
@@ -425,13 +425,13 @@ unsafe fn R_MarkLeaves() {
     // hasn't changed, we don't need to mark everything again
 
     // if r_showcluster was just turned on, remark everything
-    if tr.viewCluster == cluster && tr.refdef.areamaskModified == 0 && (*r_showcluster).modified == 0 {
+    if tr.viewCluster == cluster && tr.refdef.areamaskModified == 0 && !r_showcluster.get().modified() {
         return;
     }
 
-    if (*r_showcluster).modified != 0 || (*r_showcluster).integer != 0 {
-        (*r_showcluster).modified = qfalse;
-        if (*r_showcluster).integer != 0 {
+    if r_showcluster.get().modified() || r_showcluster.get().integer() != 0 {
+        r_showcluster.get().set_modified(false);
+        if r_showcluster.get().integer() != 0 {
             ri_printf!(PRINT_ALL, "cluster:%i  area:%i\n", cluster, (*leaf).area);
         }
     }
@@ -439,7 +439,7 @@ unsafe fn R_MarkLeaves() {
     tr.visCount += 1;
     tr.viewCluster = cluster;
 
-    if (*r_novis).integer != 0 || tr.viewCluster == -1 {
+    if r_novis.get().integer() != 0 || tr.viewCluster == -1 {
         for i in 0..(*tr.world).numnodes {
             let n = (*tr.world).nodes.offset(i as isize);
             if (*n).contents != CONTENTS_SOLID {
@@ -488,7 +488,7 @@ unsafe fn R_MarkLeaves() {
 }
 
 pub(crate) unsafe fn R_AddWorldSurfaces() {
-    if (*r_drawworld).integer == 0 {
+    if r_drawworld.get().integer() == 0 {
         return;
     }
 

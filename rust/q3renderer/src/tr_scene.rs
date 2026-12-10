@@ -222,7 +222,7 @@ pub(crate) unsafe extern "C" fn RE_RenderScene(fd: *const refdef_t) {
     }
     GLimp_LogComment(cs!("====== RE_RenderScene =====\n") as *mut c_char);
 
-    if (*r_norefresh).integer != 0 {
+    if r_norefresh.get().integer() != 0 {
         return;
     }
 
@@ -291,7 +291,7 @@ pub(crate) unsafe extern "C" fn RE_RenderScene(fd: *const refdef_t) {
 
     // turn off dynamic lighting globally by clearing all the
     // dlights if it needs to be disabled or if vertex lighting is enabled
-    if (*r_dynamiclight).integer == 0 || (*r_vertexLight).integer == 1 {
+    if r_dynamiclight.get().integer() == 0 || r_vertexLight.get().integer() == 1 {
         tr.refdef.num_dlights = 0;
     }
 

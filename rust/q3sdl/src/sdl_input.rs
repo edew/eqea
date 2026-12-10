@@ -17,11 +17,11 @@ use sdl3_sys::everything::*;
 use crate::engine::*;
 use crate::sdl_glimp::sdl_window;
 
-pub static mut in_mouse: *mut cvar_t = null_mut();
-pub static mut in_nograb: *mut cvar_t = null_mut(); // developer feature: don't grab the pointer
-pub static mut in_joystick: *mut cvar_t = null_mut();
-pub static mut in_joystickDebug: *mut cvar_t = null_mut();
-pub static mut joy_threshold: *mut cvar_t = null_mut();
+pub static in_mouse: CvarCell = CvarCell::new();
+pub static in_nograb: CvarCell = CvarCell::new(); // developer feature: don't grab the pointer
+pub static in_joystick: CvarCell = CvarCell::new();
+pub static in_joystickDebug: CvarCell = CvarCell::new();
+pub static joy_threshold: CvarCell = CvarCell::new();
 
 pub static mut mouse_active: c_int = 0;
 pub static mut mouse_dx: f32 = 0.0; // motion not yet sent, SDL3 reports floats
@@ -104,10 +104,10 @@ pub fn IN_TranslateKey(key: SDL_Keycode) -> c_int {
 }
 
 pub unsafe fn IN_ActivateMouse() {
-    if in_mouse.is_null() || (*in_mouse).integer == 0 || sdl_window.is_null() || mouse_active != 0 {
+    if in_mouse.try_get().is_none() || in_mouse.get().integer() == 0 || sdl_window.is_null() || mouse_active != 0 {
         return;
     }
-    if (*in_nograb).integer == 0 {
+    if in_nograb.get().integer() == 0 {
         SDL_SetWindowRelativeMouseMode(sdl_window, true);
     }
     mouse_dy = 0.0;
@@ -129,7 +129,7 @@ unsafe fn IN_InitJoystick() {
     let ids: *mut SDL_JoystickID;
     let mut count: c_int = 0;
 
-    if (*in_joystick).integer == 0 {
+    if in_joystick.get().integer() == 0 {
         return;
     }
     if !(SDL_WasInit(SDL_INIT_JOYSTICK).0 != 0) && !SDL_InitSubSystem(SDL_INIT_JOYSTICK) {
@@ -165,13 +165,13 @@ unsafe fn IN_ShutdownJoystick() {
 
 pub unsafe extern "C" fn IN_Init() {
     com_printf!(c"\n------- Input Initialization -------\n".as_ptr());
-    in_mouse = Cvar_Get(c"in_mouse".as_ptr(), c"1".as_ptr(), CVAR_ARCHIVE as c_int);
+    in_mouse.set(CvarRef::from_ptr(Cvar_Get(c"in_mouse".as_ptr(), c"1".as_ptr(), CVAR_ARCHIVE as c_int)));
     // the X11 code's DGA mouse: kept so configs that set it still work
     Cvar_Get(c"in_dgamouse".as_ptr(), c"1".as_ptr(), CVAR_ARCHIVE as c_int);
-    in_nograb = Cvar_Get(c"in_nograb".as_ptr(), c"0".as_ptr(), 0);
-    in_joystick = Cvar_Get(c"in_joystick".as_ptr(), c"0".as_ptr(), (CVAR_ARCHIVE | CVAR_LATCH) as c_int);
-    in_joystickDebug = Cvar_Get(c"in_debugjoystick".as_ptr(), c"0".as_ptr(), CVAR_TEMP as c_int);
-    joy_threshold = Cvar_Get(c"joy_threshold".as_ptr(), c"0.15".as_ptr(), CVAR_ARCHIVE as c_int);
+    in_nograb.set(CvarRef::from_ptr(Cvar_Get(c"in_nograb".as_ptr(), c"0".as_ptr(), 0)));
+    in_joystick.set(CvarRef::from_ptr(Cvar_Get(c"in_joystick".as_ptr(), c"0".as_ptr(), (CVAR_ARCHIVE | CVAR_LATCH) as c_int)));
+    in_joystickDebug.set(CvarRef::from_ptr(Cvar_Get(c"in_debugjoystick".as_ptr(), c"0".as_ptr(), CVAR_TEMP as c_int)));
+    joy_threshold.set(CvarRef::from_ptr(Cvar_Get(c"joy_threshold".as_ptr(), c"0.15".as_ptr(), CVAR_ARCHIVE as c_int)));
     IN_InitJoystick();
     com_printf!(c"------------------------------------\n".as_ptr());
 }
@@ -273,11 +273,11 @@ pub unsafe fn IN_JoyAxis(axis: c_int, mut value: Sint16) {
     if axis >= MAX_JOYSTICK_AXIS as c_int {
         return;
     }
-    if (*in_joystickDebug).integer != 0 {
+    if in_joystickDebug.get().integer() != 0 {
         com_printf!(c"joystick axis %d: %d\n".as_ptr(), axis, value as c_int);
     }
     // a dead zone of joy_threshold, then the -127..127 range cl_input uses
-    if ((value as c_int).abs() as f32) < (*joy_threshold).value * 32767.0 {
+    if ((value as c_int).abs() as f32) < joy_threshold.get().value() * 32767.0 {
         value = 0;
     }
     Sys_QueEvent(0, SE_JOYSTICK_AXIS, axis, value as c_int / 256, 0, null_mut());

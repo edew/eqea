@@ -27,14 +27,14 @@ R_PerformanceCounters
 =====================
 */
 pub(crate) unsafe fn R_PerformanceCounters() {
-    if (*r_speeds).integer == 0 {
+    if r_speeds.get().integer() == 0 {
         // clear the counters even if we aren't printing
         Com_Memset(addr_of_mut!(tr.pc) as *mut c_void, 0, size_of::<frontEndCounters_t>());
         Com_Memset(addr_of_mut!(backEnd.pc) as *mut c_void, 0, size_of::<backEndCounters_t>());
         return;
     }
 
-    if (*r_speeds).integer == 1 {
+    if r_speeds.get().integer() == 1 {
         ri_printf!(
             PRINT_ALL,
             "%i/%i shaders/surfs %i leafs %i verts %i/%i tris %.2f mtex %.2f dc\n",
@@ -47,7 +47,7 @@ pub(crate) unsafe fn R_PerformanceCounters() {
             (R_SumOfUsedImages() as f32 / 1000000.0f32) as f64,
             (backEnd.pc.c_overDraw / glConfig.vidWidth.wrapping_mul(glConfig.vidHeight) as f32) as f64
         );
-    } else if (*r_speeds).integer == 2 {
+    } else if r_speeds.get().integer() == 2 {
         ri_printf!(
             PRINT_ALL,
             "(patch) %i sin %i sclip  %i sout %i bin %i bclip %i bout\n",
@@ -68,9 +68,9 @@ pub(crate) unsafe fn R_PerformanceCounters() {
             tr.pc.c_box_cull_md3_clip,
             tr.pc.c_box_cull_md3_out
         );
-    } else if (*r_speeds).integer == 3 {
+    } else if r_speeds.get().integer() == 3 {
         ri_printf!(PRINT_ALL, "viewcluster: %i\n", tr.viewCluster);
-    } else if (*r_speeds).integer == 4 {
+    } else if r_speeds.get().integer() == 4 {
         if backEnd.pc.c_dlightVertexes != 0 {
             ri_printf!(
                 PRINT_ALL,
@@ -81,9 +81,9 @@ pub(crate) unsafe fn R_PerformanceCounters() {
                 backEnd.pc.c_dlightIndexes / 3
             );
         }
-    } else if (*r_speeds).integer == 5 {
+    } else if r_speeds.get().integer() == 5 {
         ri_printf!(PRINT_ALL, "zFar: %.0f\n", tr.viewParms.zFar as f64);
-    } else if (*r_speeds).integer == 6 {
+    } else if r_speeds.get().integer() == 6 {
         ri_printf!(
             PRINT_ALL,
             "flare adds:%i tests:%i renders:%i\n",
@@ -115,7 +115,7 @@ pub(crate) unsafe fn R_IssueRenderCommands(runPerformanceCounters: qboolean) {
     }
 
     // actually start the commands going
-    if (*r_skipBackEnd).integer == 0 {
+    if r_skipBackEnd.get().integer() == 0 {
         RB_ExecuteRenderCommands((*cmdList).cmds.as_ptr() as *const c_void);
     }
 }
@@ -273,7 +273,7 @@ pub(crate) unsafe extern "C" fn RE_BeginFrame(stereoFrame: stereoFrame_t) {
     //
     // do overdraw measurement
     //
-    if (*r_measureOverdraw).integer != 0 {
+    if r_measureOverdraw.get().integer() != 0 {
         if glConfig.stencilBits < 4 {
             ri_printf!(
                 PRINT_ALL,
@@ -281,11 +281,11 @@ pub(crate) unsafe extern "C" fn RE_BeginFrame(stereoFrame: stereoFrame_t) {
                 glConfig.stencilBits
             );
             ri!(Cvar_Set(cs!("r_measureOverdraw"), cs!("0")));
-            (*r_measureOverdraw).modified = qfalse;
-        } else if (*r_shadows).integer == 2 {
+            r_measureOverdraw.get().set_modified(false);
+        } else if r_shadows.get().integer() == 2 {
             ri_printf!(PRINT_ALL, "Warning: stencil shadows and overdraw measurement are mutually exclusive\n");
             ri!(Cvar_Set(cs!("r_measureOverdraw"), cs!("0")));
-            (*r_measureOverdraw).modified = qfalse;
+            r_measureOverdraw.get().set_modified(false);
         } else {
             R_SyncRenderThread();
             qgl().Enable(GL_STENCIL_TEST);
@@ -294,37 +294,37 @@ pub(crate) unsafe extern "C" fn RE_BeginFrame(stereoFrame: stereoFrame_t) {
             qgl().StencilFunc(GL_ALWAYS, 0, !0u32);
             qgl().StencilOp(GL_KEEP, GL_INCR, GL_INCR);
         }
-        (*r_measureOverdraw).modified = qfalse;
+        r_measureOverdraw.get().set_modified(false);
     } else {
         // this is only reached if it was on and is now off
-        if (*r_measureOverdraw).modified != 0 {
+        if r_measureOverdraw.get().modified() {
             R_SyncRenderThread();
             qgl().Disable(GL_STENCIL_TEST);
         }
-        (*r_measureOverdraw).modified = qfalse;
+        r_measureOverdraw.get().set_modified(false);
     }
 
     //
     // texturemode stuff
     //
-    if (*r_textureMode).modified != 0 {
+    if r_textureMode.get().modified() {
         R_SyncRenderThread();
-        GL_TextureMode((*r_textureMode).string);
-        (*r_textureMode).modified = qfalse;
+        GL_TextureMode(r_textureMode.get().string_ptr());
+        r_textureMode.get().set_modified(false);
     }
 
     //
     // gamma stuff
     //
-    if (*r_gamma).modified != 0 {
-        (*r_gamma).modified = qfalse;
+    if r_gamma.get().modified() {
+        r_gamma.get().set_modified(false);
 
         R_SyncRenderThread();
         R_SetColorMappings();
     }
 
     // check for errors
-    if (*r_ignoreGLErrors).integer == 0 {
+    if r_ignoreGLErrors.get().integer() == 0 {
         R_SyncRenderThread();
         let err = qgl().GetError();
         if err != GL_NO_ERROR {
@@ -353,7 +353,7 @@ pub(crate) unsafe extern "C" fn RE_BeginFrame(stereoFrame: stereoFrame_t) {
         if stereoFrame != STEREO_CENTER {
             ri_error!(ERR_FATAL, "RE_BeginFrame: Stereo is disabled, but stereoFrame was %i", stereoFrame);
         }
-        if Q_stricmp((*r_drawBuffer).string, cs!("GL_FRONT")) == 0 {
+        if Q_stricmp(r_drawBuffer.get().string_ptr(), cs!("GL_FRONT")) == 0 {
             (*cmd).buffer = GL_FRONT as c_int;
         } else {
             (*cmd).buffer = GL_BACK as c_int;

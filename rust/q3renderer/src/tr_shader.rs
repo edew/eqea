@@ -1385,7 +1385,7 @@ unsafe fn ComputeStageIteratorFunc() {
         return;
     }
 
-    if (*r_ignoreFastPath).integer != 0 {
+    if r_ignoreFastPath.get().integer() != 0 {
         return;
     }
 
@@ -1854,7 +1854,7 @@ unsafe fn FinishShader() -> *mut shader_t {
         //
         // ditch this stage if it's detail and detail textures are disabled
         //
-        if (*pStage).isDetail != 0 && (*r_detailTextures).integer == 0 {
+        if (*pStage).isDetail != 0 && r_detailTextures.get().integer() == 0 {
             if stage < (MAX_SHADER_STAGES - 1) {
                 std::ptr::copy(pStage.add(1), pStage, (MAX_SHADER_STAGES - stage - 1) as usize);
                 memzero(pStage.add(1));
@@ -1937,7 +1937,7 @@ unsafe fn FinishShader() -> *mut shader_t {
     //
     // if we are in r_vertexLight mode, never use a lightmap texture
     //
-    if stage > 1 && (*r_vertexLight).integer != 0 && (*r_uiFullScreen).integer == 0 {
+    if stage > 1 && r_vertexLight.get().integer() != 0 && r_uiFullScreen.get().integer() == 0 {
         VertexLightingCollapse();
         stage = 1;
         hasLightmapStage = qfalse;
@@ -2215,7 +2215,7 @@ pub unsafe extern "C" fn R_FindShader(
     if !shaderText.is_null() {
         // enable this when building a pak file to get a global list
         // of all explicit shaders
-        if (*r_printShaders).integer != 0 {
+        if r_printShaders.get().integer() != 0 {
             ri_printf!(PRINT_ALL, "*SHADER* %s\n", name);
         }
 

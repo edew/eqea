@@ -17,10 +17,10 @@ use sdl3_sys::everything::*;
 
 use crate::engine::*;
 
-pub static mut sndbits: *mut cvar_t = null_mut();
-pub static mut sndspeed: *mut cvar_t = null_mut();
-pub static mut sndchannels: *mut cvar_t = null_mut();
-pub static mut sndsamples: *mut cvar_t = null_mut();
+pub static sndbits: CvarCell = CvarCell::new();
+pub static sndspeed: CvarCell = CvarCell::new();
+pub static sndchannels: CvarCell = CvarCell::new();
+pub static sndsamples: CvarCell = CvarCell::new();
 
 pub static mut stream: *mut SDL_AudioStream = null_mut();
 pub static mut dmapos: c_int = 0; // play position in the ring, in mono samples
@@ -59,10 +59,10 @@ pub unsafe extern "C" fn SNDDMA_Init() -> c_int {
     let mut spec: SDL_AudioSpec;
     let mut samples: c_int;
 
-    sndbits = Cvar_Get(c"sndbits".as_ptr(), c"16".as_ptr(), CVAR_ARCHIVE as c_int);
-    sndspeed = Cvar_Get(c"sndspeed".as_ptr(), c"0".as_ptr(), CVAR_ARCHIVE as c_int);
-    sndchannels = Cvar_Get(c"sndchannels".as_ptr(), c"2".as_ptr(), CVAR_ARCHIVE as c_int);
-    sndsamples = Cvar_Get(c"sndsamples".as_ptr(), c"0".as_ptr(), CVAR_ARCHIVE as c_int);
+    sndbits.set(CvarRef::from_ptr(Cvar_Get(c"sndbits".as_ptr(), c"16".as_ptr(), CVAR_ARCHIVE as c_int)));
+    sndspeed.set(CvarRef::from_ptr(Cvar_Get(c"sndspeed".as_ptr(), c"0".as_ptr(), CVAR_ARCHIVE as c_int)));
+    sndchannels.set(CvarRef::from_ptr(Cvar_Get(c"sndchannels".as_ptr(), c"2".as_ptr(), CVAR_ARCHIVE as c_int)));
+    sndsamples.set(CvarRef::from_ptr(Cvar_Get(c"sndsamples".as_ptr(), c"0".as_ptr(), CVAR_ARCHIVE as c_int)));
 
     if !(SDL_WasInit(SDL_INIT_AUDIO).0 != 0) && !SDL_InitSubSystem(SDL_INIT_AUDIO) {
         com_printf!(c"SDL_Init(SDL_INIT_AUDIO) failed: %s\n".as_ptr(), SDL_GetError());
@@ -70,10 +70,10 @@ pub unsafe extern "C" fn SNDDMA_Init() -> c_int {
     }
 
     spec = std::mem::zeroed();
-    spec.format = if (*sndbits).integer == 8 { SDL_AUDIO_U8 } else { SDL_AUDIO_S16 };
+    spec.format = if sndbits.get().integer() == 8 { SDL_AUDIO_U8 } else { SDL_AUDIO_S16 };
     // 22050 Hz, as linux_snd.c tried first
-    spec.freq = if (*sndspeed).integer != 0 { (*sndspeed).integer } else { 22050 };
-    spec.channels = if (*sndchannels).integer == 1 { 1 } else { 2 };
+    spec.freq = if sndspeed.get().integer() != 0 { sndspeed.get().integer() } else { 22050 };
+    spec.channels = if sndchannels.get().integer() == 1 { 1 } else { 2 };
 
     stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, Some(SNDDMA_Callback), null_mut());
     if stream.is_null() {
@@ -87,7 +87,7 @@ pub unsafe extern "C" fn SNDDMA_Init() -> c_int {
     dma.channels = spec.channels;
     // The mixer masks ring positions, so the size is a power of two: about
     // half a second, or sndsamples.
-    samples = (*sndsamples).integer;
+    samples = sndsamples.get().integer();
     if samples <= 0 {
         samples = 1;
         while samples < dma.speed * dma.channels / 2 {

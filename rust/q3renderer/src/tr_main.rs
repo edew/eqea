@@ -49,7 +49,7 @@ pub(crate) unsafe fn R_CullLocalBox(bounds: *mut vec3_t) -> c_int {
     let mut dists = [0f32; 8];
     let mut v = [0f32; 3];
 
-    if (*r_nocull).integer != 0 {
+    if r_nocull.get().integer() != 0 {
         return CULL_CLIP;
     }
 
@@ -108,7 +108,7 @@ pub(crate) unsafe fn R_CullLocalPointAndRadius(pt: *mut vec_t, radius: f32) -> c
 pub(crate) unsafe fn R_CullPointAndRadius(pt: *mut vec_t, radius: f32) -> c_int {
     let mut mightBeClipped = qfalse;
 
-    if (*r_nocull).integer != 0 {
+    if r_nocull.get().integer() != 0 {
         return CULL_CLIP;
     }
 
@@ -358,7 +358,7 @@ pub(crate) unsafe fn R_SetupProjection() {
     //
     // set up projection matrix
     //
-    let zNear = (*r_znear).value;
+    let zNear = r_znear.get().value();
     let zFar = tr.viewParms.zFar;
 
     let ymax = (zNear as f64 * (tr.refdef.fov_y as f64 * M_PI / 360.0f32 as f64).tan()) as f32;
@@ -820,7 +820,7 @@ pub(crate) unsafe fn R_MirrorViewBySurface(drawSurf: *mut drawSurf_t, entityNum:
         return qfalse;
     }
 
-    if (*r_noportals).integer != 0 || (*r_fastsky).integer == 1 {
+    if r_noportals.get().integer() != 0 || r_fastsky.get().integer() == 1 {
         return qfalse;
     }
 
@@ -1177,7 +1177,7 @@ pub(crate) unsafe fn R_SortDrawSurfs(drawSurfs: *mut drawSurf_t, mut numDrawSurf
         // if the mirror was completely clipped away, we may need to check another surface
         if R_MirrorViewBySurface(drawSurfs.offset(i as isize), entityNum) != 0 {
             // this is a debug option to see exactly what is being mirrored
-            if (*r_portalOnly).integer != 0 {
+            if r_portalOnly.get().integer() != 0 {
                 return;
             }
             break; // only one mirror view at a time
@@ -1188,7 +1188,7 @@ pub(crate) unsafe fn R_SortDrawSurfs(drawSurfs: *mut drawSurf_t, mut numDrawSurf
 }
 
 pub(crate) unsafe fn R_AddEntitySurfaces() {
-    if (*r_drawentities).integer == 0 {
+    if r_drawentities.get().integer() == 0 {
         return;
     }
 
@@ -1301,7 +1301,7 @@ pub(crate) unsafe extern "C" fn R_DebugPolygon(color: c_int, numPoints: c_int, p
 
 /// R_DebugGraphics: visualization aid for movement clipping debugging
 pub(crate) unsafe fn R_DebugGraphics() {
-    if (*r_debugSurface).integer == 0 {
+    if r_debugSurface.get().integer() == 0 {
         return;
     }
 

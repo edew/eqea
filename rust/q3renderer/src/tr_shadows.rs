@@ -192,7 +192,7 @@ pub(crate) unsafe fn RB_ShadowTessEnd() {
 /// to delay this until everything has been shadowed, because otherwise
 /// shadows from different body parts would overlap and double darken.
 pub(crate) unsafe fn RB_ShadowFinish() {
-    if (*r_shadows).integer != 2 {
+    if r_shadows.get().integer() != 2 {
         return;
     }
     if glConfig.stencilBits < 4 {

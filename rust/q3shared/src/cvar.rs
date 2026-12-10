@@ -114,6 +114,8 @@ impl CvarRef {
 /// A `static` holding a [`CvarRef`], set once at registration:
 /// `static R_FOO: CvarCell = CvarCell::new();` then
 /// `R_FOO.set(ri.Cvar_Get(..))` and `R_FOO.get().integer()`.
+/// Laid out as a `cvar_t *`, so a C file or an `extern` block can name it.
+#[repr(transparent)]
 pub struct CvarCell(AtomicPtr<cvar_t>);
 
 impl CvarCell {

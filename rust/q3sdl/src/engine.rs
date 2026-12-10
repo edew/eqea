@@ -5,6 +5,7 @@
 use std::ffi::{c_char, c_int};
 
 pub use crate::sys::*;
+pub use q3shared::cvar::{CvarCell, CvarRef};
 
 // the C's enums as the ints the C passes
 pub const PRINT_ALL: c_int = crate::sys::PRINT_ALL as c_int;
@@ -27,6 +28,21 @@ pub use q3platform::unix_main::Sys_QueEvent;
 // q_shared.c (q3shared)
 pub use q3shared::q_shared::{Q_stricmp, Q_strlwr, Q_strncpyz};
 
+// The renderer's cvars (tr_init.c's `cvar_t *r_mode` ...): a CvarCell has
+// the layout of a `cvar_t *`, and only Cvar_Get's result is stored there.
+unsafe extern "C" {
+    pub safe static r_mode: CvarCell;
+    pub safe static r_fullscreen: CvarCell;
+    pub safe static r_allowExtensions: CvarCell;
+    pub safe static r_ext_compressed_textures: CvarCell;
+    pub safe static r_ext_multitexture: CvarCell;
+    pub safe static r_ext_compiled_vertex_array: CvarCell;
+    pub safe static r_ext_texture_env_add: CvarCell;
+    pub safe static r_glDriver: CvarCell;
+    pub safe static r_swapInterval: CvarCell;
+    pub safe static r_logFile: CvarCell;
+}
+
 // What the SDL layer calls in crates that depend on it or are linked
 // beside it, resolved by name at link time (the renderer, the client and
 // qcommon in quake3; q3ref-platform's shim and shim_sdl.c in the tests).
@@ -35,16 +51,6 @@ extern "C" {
     pub static mut glConfig: glconfig_t;
     pub static mut glState: glstate_t;
     pub static mut ri: refimport_t;
-    pub static mut r_mode: *mut cvar_t;
-    pub static mut r_fullscreen: *mut cvar_t;
-    pub static mut r_allowExtensions: *mut cvar_t;
-    pub static mut r_ext_compressed_textures: *mut cvar_t;
-    pub static mut r_ext_multitexture: *mut cvar_t;
-    pub static mut r_ext_compiled_vertex_array: *mut cvar_t;
-    pub static mut r_ext_texture_env_add: *mut cvar_t;
-    pub static mut r_glDriver: *mut cvar_t;
-    pub static mut r_swapInterval: *mut cvar_t;
-    pub static mut r_logFile: *mut cvar_t;
     pub fn R_GetModeInfo(width: *mut c_int, height: *mut c_int, windowAspect: *mut f32, mode: c_int) -> c_int;
 
     // the client (cl_main.c) and sound (snd_dma.c)

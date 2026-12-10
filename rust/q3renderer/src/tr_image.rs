@@ -490,7 +490,7 @@ Operates in place, quartering the size of the texture
 ================
 */
 unsafe fn R_MipMap(mut in_: *mut byte, mut width: c_int, mut height: c_int) {
-    if (*r_simpleMipMaps).integer == 0 {
+    if r_simpleMipMaps.get().integer() == 0 {
         R_MipMap2(in_ as *mut c_uint, width, height);
         return;
     }
@@ -622,10 +622,10 @@ unsafe fn Upload32(
     while scaled_height < height {
         scaled_height <<= 1;
     }
-    if (*r_roundImagesDown).integer != 0 && scaled_width > width {
+    if r_roundImagesDown.get().integer() != 0 && scaled_width > width {
         scaled_width >>= 1;
     }
-    if (*r_roundImagesDown).integer != 0 && scaled_height > height {
+    if r_roundImagesDown.get().integer() != 0 && scaled_height > height {
         scaled_height >>= 1;
     }
 
@@ -642,8 +642,8 @@ unsafe fn Upload32(
     // perform optional picmip operation
     //
     if picmip != 0 {
-        scaled_width >>= (*r_picmip).integer;
-        scaled_height >>= (*r_picmip).integer;
+        scaled_width >>= r_picmip.get().integer();
+        scaled_height >>= r_picmip.get().integer();
     }
 
     //
@@ -707,17 +707,17 @@ unsafe fn Upload32(
         if samples == 3 {
             if glConfig.textureCompression == TC_S3TC {
                 internalFormat = GL_RGB4_S3TC;
-            } else if (*r_texturebits).integer == 16 {
+            } else if r_texturebits.get().integer() == 16 {
                 internalFormat = GL_RGB5;
-            } else if (*r_texturebits).integer == 32 {
+            } else if r_texturebits.get().integer() == 32 {
                 internalFormat = GL_RGB8;
             } else {
                 internalFormat = 3;
             }
         } else if samples == 4 {
-            if (*r_texturebits).integer == 16 {
+            if r_texturebits.get().integer() == 16 {
                 internalFormat = GL_RGBA4;
-            } else if (*r_texturebits).integer == 32 {
+            } else if r_texturebits.get().integer() == 32 {
                 internalFormat = GL_RGBA8;
             } else {
                 internalFormat = 4;
@@ -807,7 +807,7 @@ unsafe fn Upload32(
                 miplevel += 1;
 
                 // mipBlendColors has 16 entries (see the module notes)
-                if (*r_colorMipLevels).integer != 0 && (miplevel as usize) < mipBlendColors.len() {
+                if r_colorMipLevels.get().integer() != 0 && (miplevel as usize) < mipBlendColors.len() {
                     R_BlendOverTexture(
                         scaledBuffer as *mut byte,
                         scaled_width * scaled_height,
@@ -2098,7 +2098,7 @@ R_SetColorMappings
 pub unsafe extern "C" fn R_SetColorMappings() {
     // setup the overbright lighting (the gamma ramp is always the
     // hardware's: q3vk applies it at swap)
-    tr.overbrightBits = (*r_overBrightBits).integer;
+    tr.overbrightBits = r_overBrightBits.get().integer();
 
     // never overbright in windowed mode
     if glConfig.isFullscreen == 0 {
@@ -2122,17 +2122,17 @@ pub unsafe extern "C" fn R_SetColorMappings() {
     tr.identityLight = 1.0f32 / (1i32 << tr.overbrightBits) as f32;
     tr.identityLightByte = c_ftoi(255 as f32 * tr.identityLight);
 
-    if (*r_intensity).value <= 1.0 {
+    if r_intensity.get().value() <= 1.0 {
         ri!(Cvar_Set(cs!("r_intensity"), cs!("1")));
     }
 
-    if (*r_gamma).value < 0.5f32 {
+    if r_gamma.get().value() < 0.5f32 {
         ri!(Cvar_Set(cs!("r_gamma"), cs!("0.5")));
-    } else if (*r_gamma).value > 3.0f32 {
+    } else if r_gamma.get().value() > 3.0f32 {
         ri!(Cvar_Set(cs!("r_gamma"), cs!("3.0")));
     }
 
-    let g = (*r_gamma).value;
+    let g = r_gamma.get().value();
 
     let shift = tr.overbrightBits;
 
@@ -2154,7 +2154,7 @@ pub unsafe extern "C" fn R_SetColorMappings() {
     }
 
     for i in 0..256 {
-        let mut j = c_ftoi(i as f32 * (*r_intensity).value);
+        let mut j = c_ftoi(i as f32 * r_intensity.get().value());
         if j > 255 {
             j = 255;
         }

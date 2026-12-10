@@ -137,8 +137,8 @@ pub unsafe fn QGL_EnableLogging(mut enable: c_int) {
     // return if we're already active
     if isEnabled != 0 && enable != 0 {
         // decrement log counter and stop if it has reached 0
-        (ri.Cvar_Set.unwrap())(c"r_logFile".as_ptr(), va!(c"%d".as_ptr(), (*r_logFile).integer.wrapping_sub(1)));
-        if (*r_logFile).integer != 0 {
+        (ri.Cvar_Set.unwrap())(c"r_logFile".as_ptr(), va!(c"%d".as_ptr(), r_logFile.get().integer().wrapping_sub(1)));
+        if r_logFile.get().integer() != 0 {
             return;
         }
         enable = qfalse;
@@ -163,7 +163,7 @@ pub unsafe fn QGL_EnableLogging(mut enable: c_int) {
         com_sprintf!(buffer.as_mut_ptr(), 1024, c"%s/gl.log".as_ptr(), (*basedir).string);
         glw_state.log_fp = libc::fopen(buffer.as_ptr(), c"wt".as_ptr());
         c_assert(!glw_state.log_fp.is_null(), "glw_state.log_fp");
-        ri_printf!(PRINT_ALL, c"QGL_EnableLogging(%d): writing %s\n".as_ptr(), (*r_logFile).integer, buffer.as_ptr());
+        ri_printf!(PRINT_ALL, c"QGL_EnableLogging(%d): writing %s\n".as_ptr(), r_logFile.get().integer(), buffer.as_ptr());
 
         libc::fprintf(glw_state.log_fp, c"%s\n".as_ptr(), asctime(newtime));
     }

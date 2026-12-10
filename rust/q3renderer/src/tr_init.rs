@@ -42,6 +42,7 @@ use crate::tr_shader::{
     RE_RegisterShader, RE_RegisterShaderNoMip, R_InitShaders, R_RemapShader, R_ShaderList_f,
 };
 use crate::tr_world::R_inPVS;
+use q3shared::cvar::{CvarCell, CvarRef};
 use q3shared::q_shared::{Q_strlwr, Q_strncpyz};
 
 #[no_mangle]
@@ -49,142 +50,142 @@ pub static mut glConfig: glconfig_t = unsafe { zeroed() };
 #[no_mangle]
 pub static mut glState: glstate_t = unsafe { zeroed() };
 
-pub(crate) static mut r_flareSize: *mut cvar_t = null_mut();
-pub(crate) static mut r_flareFade: *mut cvar_t = null_mut();
-pub(crate) static mut r_railWidth: *mut cvar_t = null_mut();
-pub(crate) static mut r_railCoreWidth: *mut cvar_t = null_mut();
-pub(crate) static mut r_railSegmentLength: *mut cvar_t = null_mut();
-pub(crate) static mut r_ignoreFastPath: *mut cvar_t = null_mut();
-pub(crate) static mut r_verbose: *mut cvar_t = null_mut();
-pub(crate) static mut r_ignore: *mut cvar_t = null_mut();
-pub(crate) static mut r_displayRefresh: *mut cvar_t = null_mut();
-pub(crate) static mut r_detailTextures: *mut cvar_t = null_mut();
-pub(crate) static mut r_znear: *mut cvar_t = null_mut();
-pub(crate) static mut r_skipBackEnd: *mut cvar_t = null_mut();
-pub(crate) static mut r_ignorehwgamma: *mut cvar_t = null_mut();
-pub(crate) static mut r_measureOverdraw: *mut cvar_t = null_mut();
-pub(crate) static mut r_inGameVideo: *mut cvar_t = null_mut();
-pub(crate) static mut r_fastsky: *mut cvar_t = null_mut();
-pub(crate) static mut r_drawSun: *mut cvar_t = null_mut();
-pub(crate) static mut r_dynamiclight: *mut cvar_t = null_mut();
-pub(crate) static mut r_dlightBacks: *mut cvar_t = null_mut();
-pub(crate) static mut r_lodbias: *mut cvar_t = null_mut();
-pub(crate) static mut r_lodscale: *mut cvar_t = null_mut();
-pub(crate) static mut r_norefresh: *mut cvar_t = null_mut();
-pub(crate) static mut r_drawentities: *mut cvar_t = null_mut();
-pub(crate) static mut r_drawworld: *mut cvar_t = null_mut();
-pub(crate) static mut r_speeds: *mut cvar_t = null_mut();
-pub(crate) static mut r_fullbright: *mut cvar_t = null_mut();
-pub(crate) static mut r_novis: *mut cvar_t = null_mut();
-pub(crate) static mut r_nocull: *mut cvar_t = null_mut();
-pub(crate) static mut r_facePlaneCull: *mut cvar_t = null_mut();
-pub(crate) static mut r_showcluster: *mut cvar_t = null_mut();
-pub(crate) static mut r_nocurves: *mut cvar_t = null_mut();
+pub(crate) static r_flareSize: CvarCell = CvarCell::new();
+pub(crate) static r_flareFade: CvarCell = CvarCell::new();
+pub(crate) static r_railWidth: CvarCell = CvarCell::new();
+pub(crate) static r_railCoreWidth: CvarCell = CvarCell::new();
+pub(crate) static r_railSegmentLength: CvarCell = CvarCell::new();
+pub(crate) static r_ignoreFastPath: CvarCell = CvarCell::new();
+pub(crate) static r_verbose: CvarCell = CvarCell::new();
+pub(crate) static r_ignore: CvarCell = CvarCell::new();
+pub(crate) static r_displayRefresh: CvarCell = CvarCell::new();
+pub(crate) static r_detailTextures: CvarCell = CvarCell::new();
+pub(crate) static r_znear: CvarCell = CvarCell::new();
+pub(crate) static r_skipBackEnd: CvarCell = CvarCell::new();
+pub(crate) static r_ignorehwgamma: CvarCell = CvarCell::new();
+pub(crate) static r_measureOverdraw: CvarCell = CvarCell::new();
+pub(crate) static r_inGameVideo: CvarCell = CvarCell::new();
+pub(crate) static r_fastsky: CvarCell = CvarCell::new();
+pub(crate) static r_drawSun: CvarCell = CvarCell::new();
+pub(crate) static r_dynamiclight: CvarCell = CvarCell::new();
+pub(crate) static r_dlightBacks: CvarCell = CvarCell::new();
+pub(crate) static r_lodbias: CvarCell = CvarCell::new();
+pub(crate) static r_lodscale: CvarCell = CvarCell::new();
+pub(crate) static r_norefresh: CvarCell = CvarCell::new();
+pub(crate) static r_drawentities: CvarCell = CvarCell::new();
+pub(crate) static r_drawworld: CvarCell = CvarCell::new();
+pub(crate) static r_speeds: CvarCell = CvarCell::new();
+pub(crate) static r_fullbright: CvarCell = CvarCell::new();
+pub(crate) static r_novis: CvarCell = CvarCell::new();
+pub(crate) static r_nocull: CvarCell = CvarCell::new();
+pub(crate) static r_facePlaneCull: CvarCell = CvarCell::new();
+pub(crate) static r_showcluster: CvarCell = CvarCell::new();
+pub(crate) static r_nocurves: CvarCell = CvarCell::new();
 #[no_mangle]
-pub static mut r_allowExtensions: *mut cvar_t = null_mut();
+pub static r_allowExtensions: CvarCell = CvarCell::new();
 #[no_mangle]
-pub static mut r_ext_compressed_textures: *mut cvar_t = null_mut();
-pub(crate) static mut r_ext_gamma_control: *mut cvar_t = null_mut();
+pub static r_ext_compressed_textures: CvarCell = CvarCell::new();
+pub(crate) static r_ext_gamma_control: CvarCell = CvarCell::new();
 #[no_mangle]
-pub static mut r_ext_multitexture: *mut cvar_t = null_mut();
+pub static r_ext_multitexture: CvarCell = CvarCell::new();
 #[no_mangle]
-pub static mut r_ext_compiled_vertex_array: *mut cvar_t = null_mut();
+pub static r_ext_compiled_vertex_array: CvarCell = CvarCell::new();
 #[no_mangle]
-pub static mut r_ext_texture_env_add: *mut cvar_t = null_mut();
-pub(crate) static mut r_ignoreGLErrors: *mut cvar_t = null_mut();
+pub static r_ext_texture_env_add: CvarCell = CvarCell::new();
+pub(crate) static r_ignoreGLErrors: CvarCell = CvarCell::new();
 #[no_mangle]
-pub static mut r_logFile: *mut cvar_t = null_mut();
-pub(crate) static mut r_stencilbits: *mut cvar_t = null_mut();
-pub(crate) static mut r_depthbits: *mut cvar_t = null_mut();
-pub(crate) static mut r_colorbits: *mut cvar_t = null_mut();
-pub(crate) static mut r_stereo: *mut cvar_t = null_mut();
-pub(crate) static mut r_primitives: *mut cvar_t = null_mut();
-pub(crate) static mut r_texturebits: *mut cvar_t = null_mut();
-pub(crate) static mut r_drawBuffer: *mut cvar_t = null_mut();
+pub static r_logFile: CvarCell = CvarCell::new();
+pub(crate) static r_stencilbits: CvarCell = CvarCell::new();
+pub(crate) static r_depthbits: CvarCell = CvarCell::new();
+pub(crate) static r_colorbits: CvarCell = CvarCell::new();
+pub(crate) static r_stereo: CvarCell = CvarCell::new();
+pub(crate) static r_primitives: CvarCell = CvarCell::new();
+pub(crate) static r_texturebits: CvarCell = CvarCell::new();
+pub(crate) static r_drawBuffer: CvarCell = CvarCell::new();
 #[no_mangle]
-pub static mut r_glDriver: *mut cvar_t = null_mut();
-pub(crate) static mut r_lightmap: *mut cvar_t = null_mut();
-pub(crate) static mut r_vertexLight: *mut cvar_t = null_mut();
-pub(crate) static mut r_uiFullScreen: *mut cvar_t = null_mut();
-pub(crate) static mut r_shadows: *mut cvar_t = null_mut();
-pub(crate) static mut r_flares: *mut cvar_t = null_mut();
+pub static r_glDriver: CvarCell = CvarCell::new();
+pub(crate) static r_lightmap: CvarCell = CvarCell::new();
+pub(crate) static r_vertexLight: CvarCell = CvarCell::new();
+pub(crate) static r_uiFullScreen: CvarCell = CvarCell::new();
+pub(crate) static r_shadows: CvarCell = CvarCell::new();
+pub(crate) static r_flares: CvarCell = CvarCell::new();
 #[no_mangle]
-pub static mut r_mode: *mut cvar_t = null_mut();
-pub(crate) static mut r_nobind: *mut cvar_t = null_mut();
-pub(crate) static mut r_singleShader: *mut cvar_t = null_mut();
-pub(crate) static mut r_roundImagesDown: *mut cvar_t = null_mut();
-pub(crate) static mut r_colorMipLevels: *mut cvar_t = null_mut();
-pub(crate) static mut r_picmip: *mut cvar_t = null_mut();
-pub(crate) static mut r_showtris: *mut cvar_t = null_mut();
-pub(crate) static mut r_showsky: *mut cvar_t = null_mut();
-pub(crate) static mut r_shownormals: *mut cvar_t = null_mut();
-pub(crate) static mut r_finish: *mut cvar_t = null_mut();
-pub(crate) static mut r_clear: *mut cvar_t = null_mut();
+pub static r_mode: CvarCell = CvarCell::new();
+pub(crate) static r_nobind: CvarCell = CvarCell::new();
+pub(crate) static r_singleShader: CvarCell = CvarCell::new();
+pub(crate) static r_roundImagesDown: CvarCell = CvarCell::new();
+pub(crate) static r_colorMipLevels: CvarCell = CvarCell::new();
+pub(crate) static r_picmip: CvarCell = CvarCell::new();
+pub(crate) static r_showtris: CvarCell = CvarCell::new();
+pub(crate) static r_showsky: CvarCell = CvarCell::new();
+pub(crate) static r_shownormals: CvarCell = CvarCell::new();
+pub(crate) static r_finish: CvarCell = CvarCell::new();
+pub(crate) static r_clear: CvarCell = CvarCell::new();
 #[no_mangle]
-pub static mut r_swapInterval: *mut cvar_t = null_mut();
-pub(crate) static mut r_textureMode: *mut cvar_t = null_mut();
-pub(crate) static mut r_offsetFactor: *mut cvar_t = null_mut();
-pub(crate) static mut r_offsetUnits: *mut cvar_t = null_mut();
-pub(crate) static mut r_gamma: *mut cvar_t = null_mut();
-pub(crate) static mut r_intensity: *mut cvar_t = null_mut();
-pub(crate) static mut r_lockpvs: *mut cvar_t = null_mut();
-pub(crate) static mut r_noportals: *mut cvar_t = null_mut();
-pub(crate) static mut r_portalOnly: *mut cvar_t = null_mut();
-pub(crate) static mut r_subdivisions: *mut cvar_t = null_mut();
-pub(crate) static mut r_lodCurveError: *mut cvar_t = null_mut();
+pub static r_swapInterval: CvarCell = CvarCell::new();
+pub(crate) static r_textureMode: CvarCell = CvarCell::new();
+pub(crate) static r_offsetFactor: CvarCell = CvarCell::new();
+pub(crate) static r_offsetUnits: CvarCell = CvarCell::new();
+pub(crate) static r_gamma: CvarCell = CvarCell::new();
+pub(crate) static r_intensity: CvarCell = CvarCell::new();
+pub(crate) static r_lockpvs: CvarCell = CvarCell::new();
+pub(crate) static r_noportals: CvarCell = CvarCell::new();
+pub(crate) static r_portalOnly: CvarCell = CvarCell::new();
+pub(crate) static r_subdivisions: CvarCell = CvarCell::new();
+pub(crate) static r_lodCurveError: CvarCell = CvarCell::new();
 #[no_mangle]
-pub static mut r_fullscreen: *mut cvar_t = null_mut();
-pub(crate) static mut r_customwidth: *mut cvar_t = null_mut();
-pub(crate) static mut r_customheight: *mut cvar_t = null_mut();
-pub(crate) static mut r_customaspect: *mut cvar_t = null_mut();
-pub(crate) static mut r_overBrightBits: *mut cvar_t = null_mut();
-pub(crate) static mut r_mapOverBrightBits: *mut cvar_t = null_mut();
-pub(crate) static mut r_debugSurface: *mut cvar_t = null_mut();
-pub(crate) static mut r_simpleMipMaps: *mut cvar_t = null_mut();
-pub(crate) static mut r_showImages: *mut cvar_t = null_mut();
-pub(crate) static mut r_ambientScale: *mut cvar_t = null_mut();
-pub(crate) static mut r_directedScale: *mut cvar_t = null_mut();
-pub(crate) static mut r_debugLight: *mut cvar_t = null_mut();
-pub(crate) static mut r_debugSort: *mut cvar_t = null_mut();
-pub(crate) static mut r_printShaders: *mut cvar_t = null_mut();
-pub(crate) static mut r_saveFontData: *mut cvar_t = null_mut();
-pub(crate) static mut r_maxpolys: *mut cvar_t = null_mut();
-pub(crate) static mut r_maxpolyverts: *mut cvar_t = null_mut();
+pub static r_fullscreen: CvarCell = CvarCell::new();
+pub(crate) static r_customwidth: CvarCell = CvarCell::new();
+pub(crate) static r_customheight: CvarCell = CvarCell::new();
+pub(crate) static r_customaspect: CvarCell = CvarCell::new();
+pub(crate) static r_overBrightBits: CvarCell = CvarCell::new();
+pub(crate) static r_mapOverBrightBits: CvarCell = CvarCell::new();
+pub(crate) static r_debugSurface: CvarCell = CvarCell::new();
+pub(crate) static r_simpleMipMaps: CvarCell = CvarCell::new();
+pub(crate) static r_showImages: CvarCell = CvarCell::new();
+pub(crate) static r_ambientScale: CvarCell = CvarCell::new();
+pub(crate) static r_directedScale: CvarCell = CvarCell::new();
+pub(crate) static r_debugLight: CvarCell = CvarCell::new();
+pub(crate) static r_debugSort: CvarCell = CvarCell::new();
+pub(crate) static r_printShaders: CvarCell = CvarCell::new();
+pub(crate) static r_saveFontData: CvarCell = CvarCell::new();
+pub(crate) static r_maxpolys: CvarCell = CvarCell::new();
+pub(crate) static r_maxpolyverts: CvarCell = CvarCell::new();
 
 pub(crate) static mut max_polys: c_int = 0;
 pub(crate) static mut max_polyverts: c_int = 0;
 
-unsafe fn AssertCvarRange(cv: *mut cvar_t, minVal: f32, maxVal: f32, shouldBeIntegral: qboolean) {
+unsafe fn AssertCvarRange(cv: CvarRef, minVal: f32, maxVal: f32, shouldBeIntegral: qboolean) {
     if shouldBeIntegral != 0 {
-        if c_ftoi((*cv).value) != (*cv).integer {
+        if c_ftoi(cv.value()) != cv.integer() {
             ri_printf!(
                 PRINT_WARNING,
                 "WARNING: cvar '%s' must be integral (%f)\n",
-                (*cv).name,
-                (*cv).value as f64
+                cv.name().as_ptr(),
+                cv.value() as f64
             );
-            ri!(Cvar_Set((*cv).name, va!(cs!("%d") as *mut c_char, (*cv).integer)));
+            ri!(Cvar_Set(cv.name().as_ptr(), va!(cs!("%d") as *mut c_char, cv.integer())));
         }
     }
 
-    if (*cv).value < minVal {
+    if cv.value() < minVal {
         ri_printf!(
             PRINT_WARNING,
             "WARNING: cvar '%s' out of range (%f < %f)\n",
-            (*cv).name,
-            (*cv).value as f64,
+            cv.name().as_ptr(),
+            cv.value() as f64,
             minVal as f64
         );
-        ri!(Cvar_Set((*cv).name, va!(cs!("%f") as *mut c_char, minVal as f64)));
-    } else if (*cv).value > maxVal {
+        ri!(Cvar_Set(cv.name().as_ptr(), va!(cs!("%f") as *mut c_char, minVal as f64)));
+    } else if cv.value() > maxVal {
         ri_printf!(
             PRINT_WARNING,
             "WARNING: cvar '%s' out of range (%f > %f)\n",
-            (*cv).name,
-            (*cv).value as f64,
+            cv.name().as_ptr(),
+            cv.value() as f64,
             maxVal as f64
         );
-        ri!(Cvar_Set((*cv).name, va!(cs!("%f") as *mut c_char, maxVal as f64)));
+        ri!(Cvar_Set(cv.name().as_ptr(), va!(cs!("%f") as *mut c_char, maxVal as f64)));
     }
 }
 
@@ -249,7 +250,7 @@ pub(crate) unsafe fn GL_CheckErrors() {
     if err == GL_NO_ERROR as c_int {
         return;
     }
-    if (*r_ignoreGLErrors).integer != 0 {
+    if r_ignoreGLErrors.get().integer() != 0 {
         return;
     }
     match err as u32 {
@@ -315,9 +316,9 @@ pub unsafe extern "C" fn R_GetModeInfo(
     }
 
     if mode == -1 {
-        *width = (*r_customwidth).integer;
-        *height = (*r_customheight).integer;
-        *windowAspect = (*r_customaspect).value;
+        *width = r_customwidth.get().integer();
+        *height = r_customheight.get().integer();
+        *windowAspect = r_customaspect.get().value();
         return qtrue;
     }
 
@@ -786,14 +787,14 @@ pub(crate) unsafe fn GL_SetDefaultState() {
     // in a multitexture environment
     if qgl().multitexture() {
         GL_SelectTexture(1);
-        GL_TextureMode((*r_textureMode).string);
+        GL_TextureMode(r_textureMode.get().string_ptr());
         GL_TexEnv(GL_MODULATE as c_int);
         qgl().Disable(GL_TEXTURE_2D as GLenum);
         GL_SelectTexture(0);
     }
 
     qgl().Enable(GL_TEXTURE_2D as GLenum);
-    GL_TextureMode((*r_textureMode).string);
+    GL_TextureMode(r_textureMode.get().string_ptr());
     GL_TexEnv(GL_MODULATE as c_int);
 
     qgl().ShadeModel(GL_SMOOTH as GLenum);
@@ -842,10 +843,10 @@ unsafe extern "C" fn GfxInfo_f() {
     ri_printf!(
         PRINT_ALL,
         "MODE: %d, %d x %d %s hz:",
-        (*r_mode).integer,
+        r_mode.get().integer(),
         glConfig.vidWidth,
         glConfig.vidHeight,
-        fsstrings[((*r_fullscreen).integer == 1) as usize]
+        fsstrings[(r_fullscreen.get().integer() == 1) as usize]
     );
     if glConfig.displayFrequency != 0 {
         ri_printf!(PRINT_ALL, "%d\n", glConfig.displayFrequency);
@@ -861,7 +862,7 @@ unsafe extern "C" fn GfxInfo_f() {
 
         // default is to use triangles if compiled vertex arrays are present
         ri_printf!(PRINT_ALL, "rendering primitives: ");
-        primitives = (*r_primitives).integer;
+        primitives = r_primitives.get().integer();
         if primitives == 0 {
             if qgl().compiled_vertex_arrays() {
                 primitives = 2;
@@ -880,24 +881,24 @@ unsafe extern "C" fn GfxInfo_f() {
         }
     }
 
-    ri_printf!(PRINT_ALL, "texturemode: %s\n", (*r_textureMode).string);
-    ri_printf!(PRINT_ALL, "picmip: %d\n", (*r_picmip).integer);
-    ri_printf!(PRINT_ALL, "texture bits: %d\n", (*r_texturebits).integer);
+    ri_printf!(PRINT_ALL, "texturemode: %s\n", r_textureMode.get().string_ptr());
+    ri_printf!(PRINT_ALL, "picmip: %d\n", r_picmip.get().integer());
+    ri_printf!(PRINT_ALL, "texture bits: %d\n", r_texturebits.get().integer());
     ri_printf!(PRINT_ALL, "multitexture: %s\n", enablestrings[qgl().multitexture() as usize]);
     ri_printf!(PRINT_ALL, "compiled vertex arrays: %s\n", enablestrings[qgl().compiled_vertex_arrays() as usize]);
     ri_printf!(PRINT_ALL, "texenv add: %s\n", enablestrings[(glConfig.textureEnvAddAvailable != 0) as usize]);
     ri_printf!(PRINT_ALL, "compressed textures: %s\n", enablestrings[(glConfig.textureCompression != TC_NONE) as usize]);
-    if (*r_vertexLight).integer != 0 {
+    if r_vertexLight.get().integer() != 0 {
         ri_printf!(PRINT_ALL, "HACK: using vertex lightmap approximation\n");
     }
-    if (*r_finish).integer != 0 {
+    if r_finish.get().integer() != 0 {
         ri_printf!(PRINT_ALL, "Forcing glFinish\n");
     }
 }
 
 /// `ri.Cvar_Get( name, value, flags )`
-unsafe fn cvar_get(name: *const c_char, value: *const c_char, flags: i32) -> *mut cvar_t {
-    ri!(Cvar_Get(name, value, flags as c_int))
+unsafe fn cvar_get(name: *const c_char, value: *const c_char, flags: i32) -> Option<CvarRef> {
+    CvarRef::from_ptr(ri!(Cvar_Get(name, value, flags as c_int)))
 }
 
 /*
@@ -910,128 +911,128 @@ pub(crate) unsafe fn R_Register() {
     // latched and archived variables
     //
     // the Vulkan backend (rust/q3vk) is the only driver; see sdl_glimp.c
-    r_glDriver = cvar_get(cs!("r_glDriver"), cs!("vulkan"), CVAR_ARCHIVE | CVAR_LATCH);
-    r_allowExtensions = cvar_get(cs!("r_allowExtensions"), cs!("1"), CVAR_ARCHIVE | CVAR_LATCH);
-    r_ext_compressed_textures = cvar_get(cs!("r_ext_compressed_textures"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH);
-    r_ext_gamma_control = cvar_get(cs!("r_ext_gamma_control"), cs!("1"), CVAR_ARCHIVE | CVAR_LATCH);
-    r_ext_multitexture = cvar_get(cs!("r_ext_multitexture"), cs!("1"), CVAR_ARCHIVE | CVAR_LATCH);
-    r_ext_compiled_vertex_array = cvar_get(cs!("r_ext_compiled_vertex_array"), cs!("1"), CVAR_ARCHIVE | CVAR_LATCH);
+    r_glDriver.set(cvar_get(cs!("r_glDriver"), cs!("vulkan"), CVAR_ARCHIVE | CVAR_LATCH));
+    r_allowExtensions.set(cvar_get(cs!("r_allowExtensions"), cs!("1"), CVAR_ARCHIVE | CVAR_LATCH));
+    r_ext_compressed_textures.set(cvar_get(cs!("r_ext_compressed_textures"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH));
+    r_ext_gamma_control.set(cvar_get(cs!("r_ext_gamma_control"), cs!("1"), CVAR_ARCHIVE | CVAR_LATCH));
+    r_ext_multitexture.set(cvar_get(cs!("r_ext_multitexture"), cs!("1"), CVAR_ARCHIVE | CVAR_LATCH));
+    r_ext_compiled_vertex_array.set(cvar_get(cs!("r_ext_compiled_vertex_array"), cs!("1"), CVAR_ARCHIVE | CVAR_LATCH));
     // __linux__: broken on linux
-    r_ext_texture_env_add = cvar_get(cs!("r_ext_texture_env_add"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH);
+    r_ext_texture_env_add.set(cvar_get(cs!("r_ext_texture_env_add"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH));
 
-    r_picmip = cvar_get(cs!("r_picmip"), cs!("1"), CVAR_ARCHIVE | CVAR_LATCH);
-    r_roundImagesDown = cvar_get(cs!("r_roundImagesDown"), cs!("1"), CVAR_ARCHIVE | CVAR_LATCH);
-    r_colorMipLevels = cvar_get(cs!("r_colorMipLevels"), cs!("0"), CVAR_LATCH);
-    AssertCvarRange(r_picmip, 0.0, 16.0, qtrue);
-    r_detailTextures = cvar_get(cs!("r_detailtextures"), cs!("1"), CVAR_ARCHIVE | CVAR_LATCH);
-    r_texturebits = cvar_get(cs!("r_texturebits"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH);
-    r_colorbits = cvar_get(cs!("r_colorbits"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH);
-    r_stereo = cvar_get(cs!("r_stereo"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH);
+    r_picmip.set(cvar_get(cs!("r_picmip"), cs!("1"), CVAR_ARCHIVE | CVAR_LATCH));
+    r_roundImagesDown.set(cvar_get(cs!("r_roundImagesDown"), cs!("1"), CVAR_ARCHIVE | CVAR_LATCH));
+    r_colorMipLevels.set(cvar_get(cs!("r_colorMipLevels"), cs!("0"), CVAR_LATCH));
+    AssertCvarRange(r_picmip.get(), 0.0, 16.0, qtrue);
+    r_detailTextures.set(cvar_get(cs!("r_detailtextures"), cs!("1"), CVAR_ARCHIVE | CVAR_LATCH));
+    r_texturebits.set(cvar_get(cs!("r_texturebits"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH));
+    r_colorbits.set(cvar_get(cs!("r_colorbits"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH));
+    r_stereo.set(cvar_get(cs!("r_stereo"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH));
     // __linux__
-    r_stencilbits = cvar_get(cs!("r_stencilbits"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH);
-    r_depthbits = cvar_get(cs!("r_depthbits"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH);
-    r_overBrightBits = cvar_get(cs!("r_overBrightBits"), cs!("1"), CVAR_ARCHIVE | CVAR_LATCH);
-    r_ignorehwgamma = cvar_get(cs!("r_ignorehwgamma"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH);
-    r_mode = cvar_get(cs!("r_mode"), cs!("3"), CVAR_ARCHIVE | CVAR_LATCH);
-    r_fullscreen = cvar_get(cs!("r_fullscreen"), cs!("1"), CVAR_ARCHIVE | CVAR_LATCH);
-    r_customwidth = cvar_get(cs!("r_customwidth"), cs!("1600"), CVAR_ARCHIVE | CVAR_LATCH);
-    r_customheight = cvar_get(cs!("r_customheight"), cs!("1024"), CVAR_ARCHIVE | CVAR_LATCH);
-    r_customaspect = cvar_get(cs!("r_customaspect"), cs!("1"), CVAR_ARCHIVE | CVAR_LATCH);
-    r_simpleMipMaps = cvar_get(cs!("r_simpleMipMaps"), cs!("1"), CVAR_ARCHIVE | CVAR_LATCH);
-    r_vertexLight = cvar_get(cs!("r_vertexLight"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH);
-    r_uiFullScreen = cvar_get(cs!("r_uifullscreen"), cs!("0"), 0);
-    r_subdivisions = cvar_get(cs!("r_subdivisions"), cs!("4"), CVAR_ARCHIVE | CVAR_LATCH);
+    r_stencilbits.set(cvar_get(cs!("r_stencilbits"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH));
+    r_depthbits.set(cvar_get(cs!("r_depthbits"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH));
+    r_overBrightBits.set(cvar_get(cs!("r_overBrightBits"), cs!("1"), CVAR_ARCHIVE | CVAR_LATCH));
+    r_ignorehwgamma.set(cvar_get(cs!("r_ignorehwgamma"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH));
+    r_mode.set(cvar_get(cs!("r_mode"), cs!("3"), CVAR_ARCHIVE | CVAR_LATCH));
+    r_fullscreen.set(cvar_get(cs!("r_fullscreen"), cs!("1"), CVAR_ARCHIVE | CVAR_LATCH));
+    r_customwidth.set(cvar_get(cs!("r_customwidth"), cs!("1600"), CVAR_ARCHIVE | CVAR_LATCH));
+    r_customheight.set(cvar_get(cs!("r_customheight"), cs!("1024"), CVAR_ARCHIVE | CVAR_LATCH));
+    r_customaspect.set(cvar_get(cs!("r_customaspect"), cs!("1"), CVAR_ARCHIVE | CVAR_LATCH));
+    r_simpleMipMaps.set(cvar_get(cs!("r_simpleMipMaps"), cs!("1"), CVAR_ARCHIVE | CVAR_LATCH));
+    r_vertexLight.set(cvar_get(cs!("r_vertexLight"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH));
+    r_uiFullScreen.set(cvar_get(cs!("r_uifullscreen"), cs!("0"), 0));
+    r_subdivisions.set(cvar_get(cs!("r_subdivisions"), cs!("4"), CVAR_ARCHIVE | CVAR_LATCH));
     // no render thread: registered for the configs that set it, unused
     cvar_get(cs!("r_smp"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH);
-    r_ignoreFastPath = cvar_get(cs!("r_ignoreFastPath"), cs!("1"), CVAR_ARCHIVE | CVAR_LATCH);
+    r_ignoreFastPath.set(cvar_get(cs!("r_ignoreFastPath"), cs!("1"), CVAR_ARCHIVE | CVAR_LATCH));
 
     //
     // temporary latched variables that can only change over a restart
     //
-    r_displayRefresh = cvar_get(cs!("r_displayRefresh"), cs!("0"), CVAR_LATCH);
-    AssertCvarRange(r_displayRefresh, 0.0, 200.0, qtrue);
-    r_fullbright = cvar_get(cs!("r_fullbright"), cs!("0"), CVAR_LATCH | CVAR_CHEAT);
-    r_mapOverBrightBits = cvar_get(cs!("r_mapOverBrightBits"), cs!("2"), CVAR_LATCH);
-    r_intensity = cvar_get(cs!("r_intensity"), cs!("1"), CVAR_LATCH);
-    r_singleShader = cvar_get(cs!("r_singleShader"), cs!("0"), CVAR_CHEAT | CVAR_LATCH);
+    r_displayRefresh.set(cvar_get(cs!("r_displayRefresh"), cs!("0"), CVAR_LATCH));
+    AssertCvarRange(r_displayRefresh.get(), 0.0, 200.0, qtrue);
+    r_fullbright.set(cvar_get(cs!("r_fullbright"), cs!("0"), CVAR_LATCH | CVAR_CHEAT));
+    r_mapOverBrightBits.set(cvar_get(cs!("r_mapOverBrightBits"), cs!("2"), CVAR_LATCH));
+    r_intensity.set(cvar_get(cs!("r_intensity"), cs!("1"), CVAR_LATCH));
+    r_singleShader.set(cvar_get(cs!("r_singleShader"), cs!("0"), CVAR_CHEAT | CVAR_LATCH));
 
     //
     // archived variables that can change at any time
     //
-    r_lodCurveError = cvar_get(cs!("r_lodCurveError"), cs!("250"), CVAR_ARCHIVE | CVAR_CHEAT);
-    r_lodbias = cvar_get(cs!("r_lodbias"), cs!("0"), CVAR_ARCHIVE);
-    r_flares = cvar_get(cs!("r_flares"), cs!("0"), CVAR_ARCHIVE);
-    r_znear = cvar_get(cs!("r_znear"), cs!("4"), CVAR_CHEAT);
-    AssertCvarRange(r_znear, 0.001f32, 200.0, qtrue);
-    r_ignoreGLErrors = cvar_get(cs!("r_ignoreGLErrors"), cs!("1"), CVAR_ARCHIVE);
-    r_fastsky = cvar_get(cs!("r_fastsky"), cs!("0"), CVAR_ARCHIVE);
-    r_inGameVideo = cvar_get(cs!("r_inGameVideo"), cs!("1"), CVAR_ARCHIVE);
-    r_drawSun = cvar_get(cs!("r_drawSun"), cs!("0"), CVAR_ARCHIVE);
-    r_dynamiclight = cvar_get(cs!("r_dynamiclight"), cs!("1"), CVAR_ARCHIVE);
-    r_dlightBacks = cvar_get(cs!("r_dlightBacks"), cs!("1"), CVAR_ARCHIVE);
-    r_finish = cvar_get(cs!("r_finish"), cs!("0"), CVAR_ARCHIVE);
-    r_textureMode = cvar_get(cs!("r_textureMode"), cs!("GL_LINEAR_MIPMAP_NEAREST"), CVAR_ARCHIVE);
-    r_swapInterval = cvar_get(cs!("r_swapInterval"), cs!("0"), CVAR_ARCHIVE);
+    r_lodCurveError.set(cvar_get(cs!("r_lodCurveError"), cs!("250"), CVAR_ARCHIVE | CVAR_CHEAT));
+    r_lodbias.set(cvar_get(cs!("r_lodbias"), cs!("0"), CVAR_ARCHIVE));
+    r_flares.set(cvar_get(cs!("r_flares"), cs!("0"), CVAR_ARCHIVE));
+    r_znear.set(cvar_get(cs!("r_znear"), cs!("4"), CVAR_CHEAT));
+    AssertCvarRange(r_znear.get(), 0.001f32, 200.0, qtrue);
+    r_ignoreGLErrors.set(cvar_get(cs!("r_ignoreGLErrors"), cs!("1"), CVAR_ARCHIVE));
+    r_fastsky.set(cvar_get(cs!("r_fastsky"), cs!("0"), CVAR_ARCHIVE));
+    r_inGameVideo.set(cvar_get(cs!("r_inGameVideo"), cs!("1"), CVAR_ARCHIVE));
+    r_drawSun.set(cvar_get(cs!("r_drawSun"), cs!("0"), CVAR_ARCHIVE));
+    r_dynamiclight.set(cvar_get(cs!("r_dynamiclight"), cs!("1"), CVAR_ARCHIVE));
+    r_dlightBacks.set(cvar_get(cs!("r_dlightBacks"), cs!("1"), CVAR_ARCHIVE));
+    r_finish.set(cvar_get(cs!("r_finish"), cs!("0"), CVAR_ARCHIVE));
+    r_textureMode.set(cvar_get(cs!("r_textureMode"), cs!("GL_LINEAR_MIPMAP_NEAREST"), CVAR_ARCHIVE));
+    r_swapInterval.set(cvar_get(cs!("r_swapInterval"), cs!("0"), CVAR_ARCHIVE));
     // not __MACOS__
-    r_gamma = cvar_get(cs!("r_gamma"), cs!("1"), CVAR_ARCHIVE);
-    r_facePlaneCull = cvar_get(cs!("r_facePlaneCull"), cs!("1"), CVAR_ARCHIVE);
+    r_gamma.set(cvar_get(cs!("r_gamma"), cs!("1"), CVAR_ARCHIVE));
+    r_facePlaneCull.set(cvar_get(cs!("r_facePlaneCull"), cs!("1"), CVAR_ARCHIVE));
 
-    r_railWidth = cvar_get(cs!("r_railWidth"), cs!("16"), CVAR_ARCHIVE);
-    r_railCoreWidth = cvar_get(cs!("r_railCoreWidth"), cs!("6"), CVAR_ARCHIVE);
-    r_railSegmentLength = cvar_get(cs!("r_railSegmentLength"), cs!("32"), CVAR_ARCHIVE);
+    r_railWidth.set(cvar_get(cs!("r_railWidth"), cs!("16"), CVAR_ARCHIVE));
+    r_railCoreWidth.set(cvar_get(cs!("r_railCoreWidth"), cs!("6"), CVAR_ARCHIVE));
+    r_railSegmentLength.set(cvar_get(cs!("r_railSegmentLength"), cs!("32"), CVAR_ARCHIVE));
 
-    r_primitives = cvar_get(cs!("r_primitives"), cs!("0"), CVAR_ARCHIVE);
+    r_primitives.set(cvar_get(cs!("r_primitives"), cs!("0"), CVAR_ARCHIVE));
 
-    r_ambientScale = cvar_get(cs!("r_ambientScale"), cs!("0.6"), CVAR_CHEAT);
-    r_directedScale = cvar_get(cs!("r_directedScale"), cs!("1"), CVAR_CHEAT);
+    r_ambientScale.set(cvar_get(cs!("r_ambientScale"), cs!("0.6"), CVAR_CHEAT));
+    r_directedScale.set(cvar_get(cs!("r_directedScale"), cs!("1"), CVAR_CHEAT));
 
     //
     // temporary variables that can change at any time
     //
-    r_showImages = cvar_get(cs!("r_showImages"), cs!("0"), CVAR_TEMP);
+    r_showImages.set(cvar_get(cs!("r_showImages"), cs!("0"), CVAR_TEMP));
 
-    r_debugLight = cvar_get(cs!("r_debuglight"), cs!("0"), CVAR_TEMP);
-    r_debugSort = cvar_get(cs!("r_debugSort"), cs!("0"), CVAR_CHEAT);
-    r_printShaders = cvar_get(cs!("r_printShaders"), cs!("0"), 0);
-    r_saveFontData = cvar_get(cs!("r_saveFontData"), cs!("0"), 0);
+    r_debugLight.set(cvar_get(cs!("r_debuglight"), cs!("0"), CVAR_TEMP));
+    r_debugSort.set(cvar_get(cs!("r_debugSort"), cs!("0"), CVAR_CHEAT));
+    r_printShaders.set(cvar_get(cs!("r_printShaders"), cs!("0"), 0));
+    r_saveFontData.set(cvar_get(cs!("r_saveFontData"), cs!("0"), 0));
 
-    r_nocurves = cvar_get(cs!("r_nocurves"), cs!("0"), CVAR_CHEAT);
-    r_drawworld = cvar_get(cs!("r_drawworld"), cs!("1"), CVAR_CHEAT);
-    r_lightmap = cvar_get(cs!("r_lightmap"), cs!("0"), 0);
-    r_portalOnly = cvar_get(cs!("r_portalOnly"), cs!("0"), CVAR_CHEAT);
+    r_nocurves.set(cvar_get(cs!("r_nocurves"), cs!("0"), CVAR_CHEAT));
+    r_drawworld.set(cvar_get(cs!("r_drawworld"), cs!("1"), CVAR_CHEAT));
+    r_lightmap.set(cvar_get(cs!("r_lightmap"), cs!("0"), 0));
+    r_portalOnly.set(cvar_get(cs!("r_portalOnly"), cs!("0"), CVAR_CHEAT));
 
-    r_flareSize = cvar_get(cs!("r_flareSize"), cs!("40"), CVAR_CHEAT);
-    r_flareFade = cvar_get(cs!("r_flareFade"), cs!("7"), CVAR_CHEAT);
+    r_flareSize.set(cvar_get(cs!("r_flareSize"), cs!("40"), CVAR_CHEAT));
+    r_flareFade.set(cvar_get(cs!("r_flareFade"), cs!("7"), CVAR_CHEAT));
 
     cvar_get(cs!("r_showSmp"), cs!("0"), CVAR_CHEAT); // unused, as r_smp
-    r_skipBackEnd = cvar_get(cs!("r_skipBackEnd"), cs!("0"), CVAR_CHEAT);
+    r_skipBackEnd.set(cvar_get(cs!("r_skipBackEnd"), cs!("0"), CVAR_CHEAT));
 
-    r_measureOverdraw = cvar_get(cs!("r_measureOverdraw"), cs!("0"), CVAR_CHEAT);
-    r_lodscale = cvar_get(cs!("r_lodscale"), cs!("5"), CVAR_CHEAT);
-    r_norefresh = cvar_get(cs!("r_norefresh"), cs!("0"), CVAR_CHEAT);
-    r_drawentities = cvar_get(cs!("r_drawentities"), cs!("1"), CVAR_CHEAT);
-    r_ignore = cvar_get(cs!("r_ignore"), cs!("1"), CVAR_CHEAT);
-    r_nocull = cvar_get(cs!("r_nocull"), cs!("0"), CVAR_CHEAT);
-    r_novis = cvar_get(cs!("r_novis"), cs!("0"), CVAR_CHEAT);
-    r_showcluster = cvar_get(cs!("r_showcluster"), cs!("0"), CVAR_CHEAT);
-    r_speeds = cvar_get(cs!("r_speeds"), cs!("0"), CVAR_CHEAT);
-    r_verbose = cvar_get(cs!("r_verbose"), cs!("0"), CVAR_CHEAT);
-    r_logFile = cvar_get(cs!("r_logFile"), cs!("0"), CVAR_CHEAT);
-    r_debugSurface = cvar_get(cs!("r_debugSurface"), cs!("0"), CVAR_CHEAT);
-    r_nobind = cvar_get(cs!("r_nobind"), cs!("0"), CVAR_CHEAT);
-    r_showtris = cvar_get(cs!("r_showtris"), cs!("0"), CVAR_CHEAT);
-    r_showsky = cvar_get(cs!("r_showsky"), cs!("0"), CVAR_CHEAT);
-    r_shownormals = cvar_get(cs!("r_shownormals"), cs!("0"), CVAR_CHEAT);
-    r_clear = cvar_get(cs!("r_clear"), cs!("0"), CVAR_CHEAT);
-    r_offsetFactor = cvar_get(cs!("r_offsetfactor"), cs!("-1"), CVAR_CHEAT);
-    r_offsetUnits = cvar_get(cs!("r_offsetunits"), cs!("-2"), CVAR_CHEAT);
-    r_drawBuffer = cvar_get(cs!("r_drawBuffer"), cs!("GL_BACK"), CVAR_CHEAT);
-    r_lockpvs = cvar_get(cs!("r_lockpvs"), cs!("0"), CVAR_CHEAT);
-    r_noportals = cvar_get(cs!("r_noportals"), cs!("0"), CVAR_CHEAT);
-    r_shadows = cvar_get(cs!("cg_shadows"), cs!("1"), 0);
+    r_measureOverdraw.set(cvar_get(cs!("r_measureOverdraw"), cs!("0"), CVAR_CHEAT));
+    r_lodscale.set(cvar_get(cs!("r_lodscale"), cs!("5"), CVAR_CHEAT));
+    r_norefresh.set(cvar_get(cs!("r_norefresh"), cs!("0"), CVAR_CHEAT));
+    r_drawentities.set(cvar_get(cs!("r_drawentities"), cs!("1"), CVAR_CHEAT));
+    r_ignore.set(cvar_get(cs!("r_ignore"), cs!("1"), CVAR_CHEAT));
+    r_nocull.set(cvar_get(cs!("r_nocull"), cs!("0"), CVAR_CHEAT));
+    r_novis.set(cvar_get(cs!("r_novis"), cs!("0"), CVAR_CHEAT));
+    r_showcluster.set(cvar_get(cs!("r_showcluster"), cs!("0"), CVAR_CHEAT));
+    r_speeds.set(cvar_get(cs!("r_speeds"), cs!("0"), CVAR_CHEAT));
+    r_verbose.set(cvar_get(cs!("r_verbose"), cs!("0"), CVAR_CHEAT));
+    r_logFile.set(cvar_get(cs!("r_logFile"), cs!("0"), CVAR_CHEAT));
+    r_debugSurface.set(cvar_get(cs!("r_debugSurface"), cs!("0"), CVAR_CHEAT));
+    r_nobind.set(cvar_get(cs!("r_nobind"), cs!("0"), CVAR_CHEAT));
+    r_showtris.set(cvar_get(cs!("r_showtris"), cs!("0"), CVAR_CHEAT));
+    r_showsky.set(cvar_get(cs!("r_showsky"), cs!("0"), CVAR_CHEAT));
+    r_shownormals.set(cvar_get(cs!("r_shownormals"), cs!("0"), CVAR_CHEAT));
+    r_clear.set(cvar_get(cs!("r_clear"), cs!("0"), CVAR_CHEAT));
+    r_offsetFactor.set(cvar_get(cs!("r_offsetfactor"), cs!("-1"), CVAR_CHEAT));
+    r_offsetUnits.set(cvar_get(cs!("r_offsetunits"), cs!("-2"), CVAR_CHEAT));
+    r_drawBuffer.set(cvar_get(cs!("r_drawBuffer"), cs!("GL_BACK"), CVAR_CHEAT));
+    r_lockpvs.set(cvar_get(cs!("r_lockpvs"), cs!("0"), CVAR_CHEAT));
+    r_noportals.set(cvar_get(cs!("r_noportals"), cs!("0"), CVAR_CHEAT));
+    r_shadows.set(cvar_get(cs!("cg_shadows"), cs!("1"), 0));
 
-    r_maxpolys = cvar_get(cs!("r_maxpolys"), va!(cs!("%d") as *mut c_char, MAX_POLYS), 0);
-    r_maxpolyverts = cvar_get(cs!("r_maxpolyverts"), va!(cs!("%d") as *mut c_char, MAX_POLYVERTS), 0);
+    r_maxpolys.set(cvar_get(cs!("r_maxpolys"), va!(cs!("%d") as *mut c_char, MAX_POLYS), 0));
+    r_maxpolyverts.set(cvar_get(cs!("r_maxpolyverts"), va!(cs!("%d") as *mut c_char, MAX_POLYVERTS), 0));
 
     // make sure all the commands added here are also
     // removed in R_Shutdown
@@ -1100,12 +1101,12 @@ pub(crate) unsafe fn R_Init() {
 
     R_Register();
 
-    max_polys = (*r_maxpolys).integer;
+    max_polys = r_maxpolys.get().integer();
     if max_polys < MAX_POLYS {
         max_polys = MAX_POLYS;
     }
 
-    max_polyverts = (*r_maxpolyverts).integer;
+    max_polyverts = r_maxpolyverts.get().integer();
     if max_polyverts < MAX_POLYVERTS {
         max_polyverts = MAX_POLYVERTS;
     }

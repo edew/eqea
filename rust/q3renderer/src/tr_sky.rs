@@ -636,7 +636,7 @@ pub(crate) unsafe fn R_InitSkyTexCoords(heightCloud: f32) {
 /// RB_StageIteratorSky: all of the visible sky triangles are in tess.
 /// Other things could be stuck in here, like birds in the sky, etc
 pub unsafe extern "C" fn RB_StageIteratorSky() {
-    if (*r_fastsky).integer != 0 {
+    if r_fastsky.get().integer() != 0 {
         return;
     }
 
@@ -648,7 +648,7 @@ pub unsafe extern "C" fn RB_StageIteratorSky() {
     // r_showsky will let all the sky blocks be drawn in
     // front of everything to allow developers to see how
     // much sky is getting sucked in
-    if (*r_showsky).integer != 0 {
+    if r_showsky.get().integer() != 0 {
         qgl().DepthRange(0.0, 0.0);
     } else {
         qgl().DepthRange(1.0, 1.0);

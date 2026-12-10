@@ -431,7 +431,7 @@ pub(crate) unsafe fn R_SubdividePatchToGrid(
                 continue; // can't subdivide any more
             }
 
-            if maxLen <= (*r_subdivisions).value {
+            if maxLen <= r_subdivisions.get().value() {
                 errorTable[dir][ju + 1] = 1.0f32 / maxLen;
                 j += 2;
                 continue; // didn't need subdivision

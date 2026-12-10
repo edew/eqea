@@ -171,7 +171,7 @@ without compiled vertex arrays.
 ==================
 */
 unsafe fn R_DrawElements(numIndexes: c_int, indexes: *const glIndex_t) {
-    let mut primitives = (*r_primitives).integer;
+    let mut primitives = r_primitives.get().integer();
 
     // default is to use triangles if compiled vertex arrays are present
     if primitives == 0 {
@@ -367,7 +367,7 @@ unsafe fn DrawMultitextured(input: *mut shaderCommands_t, stage: c_int) {
     qgl().Enable(GL_TEXTURE_2D);
     qgl().EnableClientState(GL_TEXTURE_COORD_ARRAY);
 
-    if (*r_lightmap).integer != 0 {
+    if r_lightmap.get().integer() != 0 {
         GL_TexEnv(GL_REPLACE as c_int);
     } else {
         GL_TexEnv((*tess.shader).multitextureEnv);
@@ -847,9 +847,9 @@ unsafe fn RB_IterateStagesGeneric(input: *mut shaderCommands_t) {
             // set state
             //
             if (*pStage).bundle[0].vertexLightmap != 0
-                && (*r_vertexLight).integer != 0
-                && (*r_uiFullScreen).integer == 0
-                && (*r_lightmap).integer != 0
+                && r_vertexLight.get().integer() != 0
+                && r_uiFullScreen.get().integer() == 0
+                && r_lightmap.get().integer() != 0
             {
                 GL_Bind(tr.whiteImage);
             } else {
@@ -864,7 +864,7 @@ unsafe fn RB_IterateStagesGeneric(input: *mut shaderCommands_t) {
             R_DrawElements((*input).numIndexes, (*input).indexes.as_ptr());
         }
         // allow skipping out to show just lightmaps during development
-        if (*r_lightmap).integer != 0
+        if r_lightmap.get().integer() != 0
             && ((*pStage).bundle[0].isLightmap != 0
                 || (*pStage).bundle[1].isLightmap != 0
                 || (*pStage).bundle[0].vertexLightmap != 0)
@@ -885,7 +885,7 @@ pub unsafe extern "C" fn RB_StageIteratorGeneric() {
     //
     // log this call
     //
-    if (*r_logFile).integer != 0 {
+    if r_logFile.get().integer() != 0 {
         // don't just call LogComment, or we will get
         // a call to va() every frame!
         GLimp_LogComment(va!(
@@ -902,7 +902,7 @@ pub unsafe extern "C" fn RB_StageIteratorGeneric() {
     // set polygon offset if necessary
     if (*(*input).shader).polygonOffset != 0 {
         qgl().Enable(GL_POLYGON_OFFSET_FILL);
-        qgl().PolygonOffset((*r_offsetFactor).value, (*r_offsetUnits).value);
+        qgl().PolygonOffset(r_offsetFactor.get().value(), r_offsetUnits.get().value());
     }
 
     //
@@ -996,7 +996,7 @@ pub unsafe extern "C" fn RB_StageIteratorVertexLitTexture() {
     //
     // log this call
     //
-    if (*r_logFile).integer != 0 {
+    if r_logFile.get().integer() != 0 {
         // don't just call LogComment, or we will get
         // a call to va() every frame!
         GLimp_LogComment(va!(
@@ -1064,7 +1064,7 @@ pub unsafe extern "C" fn RB_StageIteratorLightmappedMultitexture() {
     //
     // log this call
     //
-    if (*r_logFile).integer != 0 {
+    if r_logFile.get().integer() != 0 {
         // don't just call LogComment, or we will get
         // a call to va() every frame!
         GLimp_LogComment(va!(
@@ -1101,7 +1101,7 @@ pub unsafe extern "C" fn RB_StageIteratorLightmappedMultitexture() {
     //
     GL_SelectTexture(1);
     qgl().Enable(GL_TEXTURE_2D);
-    if (*r_lightmap).integer != 0 {
+    if r_lightmap.get().integer() != 0 {
         GL_TexEnv(GL_REPLACE as c_int);
     } else {
         GL_TexEnv(GL_MODULATE as c_int);
@@ -1174,7 +1174,7 @@ pub(crate) unsafe fn RB_EndSurface() {
     }
 
     // for debugging of sort order issues, stop rendering after a given sort value
-    if (*r_debugSort).integer != 0 && ((*r_debugSort).integer as f32) < (*tess.shader).sort {
+    if r_debugSort.get().integer() != 0 && (r_debugSort.get().integer() as f32) < (*tess.shader).sort {
         return;
     }
 
@@ -1194,10 +1194,10 @@ pub(crate) unsafe fn RB_EndSurface() {
     //
     // draw debugging stuff
     //
-    if (*r_showtris).integer != 0 {
+    if r_showtris.get().integer() != 0 {
         DrawTris(input);
     }
-    if (*r_shownormals).integer != 0 {
+    if r_shownormals.get().integer() != 0 {
         DrawNormals(input);
     }
     // clear shader so we can tell we don't have any unclosed surfaces

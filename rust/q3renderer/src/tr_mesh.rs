@@ -156,7 +156,7 @@ pub(crate) unsafe fn R_ComputeLOD(ent: *mut trRefEntity_t) -> c_int {
 
         projectedRadius = ProjectRadius(radius, (*ent).e.origin.as_mut_ptr());
         if projectedRadius != 0.0 {
-            lodscale = (*r_lodscale).value;
+            lodscale = r_lodscale.get().value();
             if lodscale > 20.0 {
                 lodscale = 20.0;
             }
@@ -176,7 +176,7 @@ pub(crate) unsafe fn R_ComputeLOD(ent: *mut trRefEntity_t) -> c_int {
         }
     }
 
-    lod = lod.wrapping_add((*r_lodbias).integer);
+    lod = lod.wrapping_add(r_lodbias.get().integer());
 
     if lod >= (*model).numLods {
         lod = (*model).numLods - 1;
@@ -268,7 +268,7 @@ pub(crate) unsafe fn R_AddMD3Surfaces(ent: *mut trRefEntity_t) {
     //
     // set up lighting now that we know we aren't culled
     //
-    if !personalModel || (*r_shadows).integer > 1 {
+    if !personalModel || r_shadows.get().integer() > 1 {
         R_SetupEntityLighting(addr_of!(tr.refdef), ent);
     }
 
@@ -329,7 +329,7 @@ pub(crate) unsafe fn R_AddMD3Surfaces(ent: *mut trRefEntity_t) {
 
         // stencil shadows can't do personal models unless I polyhedron clip
         if !personalModel
-            && (*r_shadows).integer == 2
+            && r_shadows.get().integer() == 2
             && fogNum == 0
             && ((*ent).e.renderfx & (RF_NOSHADOW | RF_DEPTHHACK)) == 0
             && (*shader).sort == SS_OPAQUE as f32
@@ -338,7 +338,7 @@ pub(crate) unsafe fn R_AddMD3Surfaces(ent: *mut trRefEntity_t) {
         }
 
         // projection shadows work fine with personal models
-        if (*r_shadows).integer == 3
+        if r_shadows.get().integer() == 3
             && fogNum == 0
             && ((*ent).e.renderfx & RF_SHADOW_PLANE) != 0
             && (*shader).sort == SS_OPAQUE as f32

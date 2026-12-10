@@ -53,7 +53,7 @@ pub static mut glw_state: glwstate_t = glwstate_t { OpenGLLib: null_mut(), log_f
 
 pub static mut sdl_window: *mut SDL_Window = null_mut();
 
-pub static mut r_vkValidation: *mut cvar_t = null_mut();
+pub static r_vkValidation: CvarCell = CvarCell::new();
 pub static mut vk_up: c_int = 0;
 
 extern "C" fn GLW_VkPrint(msg: *const c_char) {
@@ -110,8 +110,8 @@ unsafe fn GLW_SetModeVulkan(fullscreen: c_int) -> rserr_t {
         num_instance_extensions: count,
         width: glConfig.vidWidth,
         height: glConfig.vidHeight,
-        validation: (*r_vkValidation).integer,
-        swap_interval: (*r_swapInterval).integer,
+        validation: r_vkValidation.get().integer(),
+        swap_interval: r_swapInterval.get().integer(),
     };
     if init.instance_extensions.is_null() || qvk_init(&init) == 0 {
         ri_printf!(PRINT_ALL, c"Couldn't start Vulkan\n".as_ptr());
@@ -120,7 +120,7 @@ unsafe fn GLW_SetModeVulkan(fullscreen: c_int) -> rserr_t {
         return RSERR_INVALID_MODE;
     }
     vk_up = qtrue;
-    (*r_swapInterval).modified = qfalse as _;
+    r_swapInterval.get().set_modified(false);
     ri_printf!(PRINT_ALL, c"Using 8/8/8 Color bits, 24 depth, 8 stencil display.\n".as_ptr());
     glConfig.colorBits = 24;
     glConfig.depthBits = 24;
@@ -152,7 +152,7 @@ unsafe fn GLW_StartDriverAndSetMode(mode: c_int, mut fullscreen: c_int) -> c_int
     if fullscreen != 0 && (*(ri.Cvar_Get.unwrap())(c"in_nograb".as_ptr(), c"0".as_ptr(), 0)).integer != 0 {
         ri_printf!(PRINT_ALL, c"Fullscreen not allowed with in_nograb 1\n".as_ptr());
         (ri.Cvar_Set.unwrap())(c"r_fullscreen".as_ptr(), c"0".as_ptr());
-        (*r_fullscreen).modified = qfalse as _;
+        r_fullscreen.get().set_modified(false);
         fullscreen = qfalse;
     }
 
@@ -178,9 +178,9 @@ unsafe fn GLW_LoadOpenGL(name: *const c_char) -> c_int {
         QGL_Shutdown();
         return qfalse;
     }
-    let fullscreen = (*r_fullscreen).integer;
-    if GLW_StartDriverAndSetMode((*r_mode).integer, fullscreen) == 0
-        && ((*r_mode).integer == 3 || GLW_StartDriverAndSetMode(3, fullscreen) == 0)
+    let fullscreen = r_fullscreen.get().integer();
+    if GLW_StartDriverAndSetMode(r_mode.get().integer(), fullscreen) == 0
+        && (r_mode.get().integer() == 3 || GLW_StartDriverAndSetMode(3, fullscreen) == 0)
     {
         GLimp_Shutdown();
         return qfalse;
@@ -198,7 +198,7 @@ fn has_ext(ext: &[u8], name: &str) -> bool {
 pub unsafe fn GLW_InitExtensions() {
     let ext = std::ffi::CStr::from_ptr(addr_of!(glConfig.extensions_string) as *const c_char).to_bytes();
 
-    if (*r_allowExtensions).integer == 0 {
+    if r_allowExtensions.get().integer() == 0 {
         ri_printf!(PRINT_ALL, c"*** IGNORING OPENGL EXTENSIONS ***\n".as_ptr());
         return;
     }
@@ -208,7 +208,7 @@ pub unsafe fn GLW_InitExtensions() {
     // GL_S3_s3tc
     glConfig.textureCompression = TC_NONE;
     if has_ext(ext, "GL_S3_s3tc") {
-        if (*r_ext_compressed_textures).value != 0.0 {
+        if r_ext_compressed_textures.get().value() != 0.0 {
             glConfig.textureCompression = TC_S3TC;
             ri_printf!(PRINT_ALL, c"...using GL_S3_s3tc\n".as_ptr());
         } else {
@@ -221,7 +221,7 @@ pub unsafe fn GLW_InitExtensions() {
     // GL_EXT_texture_env_add
     glConfig.textureEnvAddAvailable = qfalse as _;
     if has_ext(ext, "EXT_texture_env_add") {
-        if (*r_ext_texture_env_add).integer != 0 {
+        if r_ext_texture_env_add.get().integer() != 0 {
             glConfig.textureEnvAddAvailable = qtrue as _;
             ri_printf!(PRINT_ALL, c"...using GL_EXT_texture_env_add\n".as_ptr());
         } else {
@@ -235,7 +235,7 @@ pub unsafe fn GLW_InitExtensions() {
     // texture units decide)
     let mut multitexture = false;
     if has_ext(ext, "GL_ARB_multitexture") {
-        if (*r_ext_multitexture).value != 0.0 {
+        if r_ext_multitexture.get().value() != 0.0 {
             q3vk::VULKAN.GetIntegerv(GL_MAX_ACTIVE_TEXTURES_ARB, addr_of_mut!(glConfig.maxActiveTextures));
             if glConfig.maxActiveTextures > 1 {
                 multitexture = true;
@@ -253,7 +253,7 @@ pub unsafe fn GLW_InitExtensions() {
     // GL_EXT_compiled_vertex_array
     let mut compiled_vertex_arrays = false;
     if has_ext(ext, "GL_EXT_compiled_vertex_array") {
-        if (*r_ext_compiled_vertex_array).value != 0.0 {
+        if r_ext_compiled_vertex_array.get().value() != 0.0 {
             ri_printf!(PRINT_ALL, c"...using GL_EXT_compiled_vertex_array\n".as_ptr());
             compiled_vertex_arrays = true;
         } else {
@@ -281,17 +281,17 @@ pub unsafe extern "C" fn GLimp_Init() {
     );
 
     // -1: on when q3vk is a debug build
-    r_vkValidation = (ri.Cvar_Get.unwrap())(c"r_vkValidation".as_ptr(), c"-1".as_ptr(), (CVAR_ARCHIVE | CVAR_LATCH) as c_int);
+    r_vkValidation.set(CvarRef::from_ptr((ri.Cvar_Get.unwrap())(c"r_vkValidation".as_ptr(), c"-1".as_ptr(), (CVAR_ARCHIVE | CVAR_LATCH) as c_int)));
 
     InitSig();
 
     // the Vulkan backend is the only driver; a config or the UI may still
     // name an OpenGL library, which is ignored
-    if Q_stricmp((*r_glDriver).string, QVK_DRIVER_NAME.as_ptr()) != 0 {
+    if Q_stricmp(r_glDriver.get().string_ptr(), QVK_DRIVER_NAME.as_ptr()) != 0 {
         ri_printf!(
             PRINT_ALL,
             c"r_glDriver %s ignored: no OpenGL in this build, using %s\n".as_ptr(),
-            (*r_glDriver).string,
+            r_glDriver.get().string_ptr(),
             QVK_DRIVER_NAME.as_ptr(),
         );
     }
@@ -375,14 +375,14 @@ pub unsafe extern "C" fn GLimp_Shutdown() {
 pub unsafe extern "C" fn GLimp_EndFrame() {
     if vk_up != 0 {
         qvk_swap_buffers();
-        if (*r_swapInterval).modified != 0 {
-            qvk_set_swap_interval((*r_swapInterval).integer);
-            (*r_swapInterval).modified = qfalse as _;
+        if r_swapInterval.get().modified() {
+            qvk_set_swap_interval(r_swapInterval.get().integer());
+            r_swapInterval.get().set_modified(false);
         }
     }
 
     // check logging
-    QGL_EnableLogging((*r_logFile).integer);
+    QGL_EnableLogging(r_logFile.get().integer());
 }
 
 /// GLimp_SetGamma: q3vk applies the ramps from the next frame shown on.

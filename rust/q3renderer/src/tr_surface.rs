@@ -367,7 +367,7 @@ unsafe fn DoRailCore(start: *const f32, end: *const f32, up: *const f32, len: f3
 unsafe fn DoRailDiscs(mut numSegs: c_int, start: *const f32, dir: *const f32, right: *const f32, up: *const f32) {
     let mut pos = [[0f32; 3]; 4];
     let mut v = [0f32; 3];
-    let spanWidth = (*r_railWidth).integer;
+    let spanWidth = r_railWidth.get().integer();
 
     if numSegs > 1 {
         numSegs -= 1;
@@ -435,12 +435,12 @@ pub(crate) unsafe fn RB_SurfaceRailRings() {
     VectorSubtract(&end, &start, &mut vec);
     let len = c_ftoi(VectorNormalize(vec.as_mut_ptr()));
     MakeNormalVectors(vec.as_ptr(), right.as_mut_ptr(), up.as_mut_ptr());
-    let mut numSegs = c_ftoi(len as f32 / (*r_railSegmentLength).value);
+    let mut numSegs = c_ftoi(len as f32 / r_railSegmentLength.get().value());
     if numSegs <= 0 {
         numSegs = 1;
     }
 
-    VectorScale(addr_of_mut!(vec), (*r_railSegmentLength).value, addr_of_mut!(vec));
+    VectorScale(addr_of_mut!(vec), r_railSegmentLength.get().value(), addr_of_mut!(vec));
 
     DoRailDiscs(numSegs, start.as_ptr(), vec.as_ptr(), right.as_ptr(), up.as_ptr());
 }
@@ -469,7 +469,7 @@ pub(crate) unsafe fn RB_SurfaceRailCore() {
     CrossProduct(&v1, &v2, &mut right);
     VectorNormalize(right.as_mut_ptr());
 
-    DoRailCore(start.as_ptr(), end.as_ptr(), right.as_ptr(), len as f32, (*r_railCoreWidth).integer as f32);
+    DoRailCore(start.as_ptr(), end.as_ptr(), right.as_ptr(), len as f32, r_railCoreWidth.get().integer() as f32);
 }
 
 pub(crate) unsafe fn RB_SurfaceLightningBolt() {
@@ -698,7 +698,7 @@ unsafe fn LodErrorForVolume(local: *const f32, radius: f32) -> f32 {
     let mut world = [0f32; 3];
 
     // never let it go negative
-    if (*r_lodCurveError).value < 0.0 {
+    if r_lodCurveError.get().value() < 0.0 {
         return 0.0;
     }
 
@@ -719,7 +719,7 @@ unsafe fn LodErrorForVolume(local: *const f32, radius: f32) -> f32 {
         d = 1.0;
     }
 
-    (*r_lodCurveError).value / d
+    r_lodCurveError.get().value() / d
 }
 
 /// RB_SurfaceGrid: just copy the grid of points and triangulate

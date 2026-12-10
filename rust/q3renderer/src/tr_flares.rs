@@ -186,7 +186,7 @@ pub unsafe extern "C" fn RB_AddDlightFlares() {
     let mut k: usize;
     let mut fog: *mut fog_t;
 
-    if (*r_flares).integer == 0 {
+    if r_flares.get().integer() == 0 {
         return;
     }
 
@@ -271,13 +271,13 @@ pub(crate) unsafe fn RB_TestFlare(f: *mut flare_t) {
             (*f).visible = qtrue;
             (*f).fadeTime = backEnd.refdef.time.wrapping_sub(1);
         }
-        fade = (backEnd.refdef.time.wrapping_sub((*f).fadeTime) as f32 / 1000.0f32) * (*r_flareFade).value;
+        fade = (backEnd.refdef.time.wrapping_sub((*f).fadeTime) as f32 / 1000.0f32) * r_flareFade.get().value();
     } else {
         if (*f).visible != 0 {
             (*f).visible = qfalse;
             (*f).fadeTime = backEnd.refdef.time.wrapping_sub(1);
         }
-        fade = 1.0f32 - (backEnd.refdef.time.wrapping_sub((*f).fadeTime) as f32 / 1000.0f32) * (*r_flareFade).value;
+        fade = 1.0f32 - (backEnd.refdef.time.wrapping_sub((*f).fadeTime) as f32 / 1000.0f32) * r_flareFade.get().value();
     }
 
     if fade < 0.0 {
@@ -307,7 +307,7 @@ pub(crate) unsafe fn RB_RenderFlare(f: *mut flare_t) {
     iColor[1] = c_ftoi(color[1] * 255.0);
     iColor[2] = c_ftoi(color[2] * 255.0);
 
-    size = backEnd.viewParms.viewportWidth as f32 * ((*r_flareSize).value / 640.0f32 + 8.0 / -(*f).eyeZ);
+    size = backEnd.viewParms.viewportWidth as f32 * (r_flareSize.get().value() / 640.0f32 + 8.0 / -(*f).eyeZ);
 
     RB_BeginSurface(tr.flareShader, (*f).fogNum);
 
@@ -361,7 +361,7 @@ pub unsafe extern "C" fn RB_RenderFlares() {
     let mut prev: *mut *mut flare_t;
     let mut draw: qboolean;
 
-    if (*r_flares).integer == 0 {
+    if r_flares.get().integer() == 0 {
         return;
     }
 
