@@ -37,22 +37,22 @@ unsafe extern "C" fn TeamMain_MenuEvent(ptr: *mut c_void, event: c_int) {
 
     match (*(ptr as *mut menucommon_s)).id {
         ID_JOINRED => {
-            trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c!("cmd team red\n"));
+            trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"cmd team red\n");
             UI_ForceMenuOff();
         }
 
         ID_JOINBLUE => {
-            trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c!("cmd team blue\n"));
+            trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"cmd team blue\n");
             UI_ForceMenuOff();
         }
 
         ID_JOINGAME => {
-            trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c!("cmd team free\n"));
+            trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"cmd team free\n");
             UI_ForceMenuOff();
         }
 
         ID_SPECTATE => {
-            trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c!("cmd team spectator\n"));
+            trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"cmd team spectator\n");
             UI_ForceMenuOff();
         }
         _ => {}
@@ -107,7 +107,7 @@ pub unsafe extern "C" fn TeamMain_MenuInit() {
     y += 20;
     TeamMain_Item(&mut m.spectate, ID_SPECTATE, y, c!("SPECTATE"));
 
-    trap_GetConfigString(CS_SERVERINFO as c_int, info.as_mut_ptr(), MAX_INFO_STRING as c_int);
+    trap_GetConfigString(CS_SERVERINFO as c_int, &mut info[..MAX_INFO_STRING as usize]);
     gametype = atoi(Info_ValueForKey(info.as_ptr(), c!("g_gametype")));
 
     // set initial states
@@ -136,7 +136,7 @@ TeamMain_Cache
 ===============
 */
 pub unsafe extern "C" fn TeamMain_Cache() {
-    trap_R_RegisterShaderNoMip(TEAMMAIN_FRAME);
+    trap_R_RegisterShaderNoMip(cstr_ptr(TEAMMAIN_FRAME));
 }
 
 /*

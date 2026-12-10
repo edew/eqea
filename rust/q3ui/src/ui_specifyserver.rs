@@ -69,7 +69,7 @@ unsafe extern "C" fn SpecifyServer_Event(ptr: *mut c_void, event: c_int) {
                         s_specifyserver.port.field.buffer.as_ptr(),
                     );
                 }
-                trap_Cmd_ExecuteText(EXEC_APPEND as c_int, va!(c!("connect %s\n"), buff.as_ptr()));
+                trap_Cmd_ExecuteText(EXEC_APPEND as c_int, cstr_ptr(va!(c!("connect %s\n"), buff.as_ptr())));
             }
         }
 
@@ -180,7 +180,7 @@ pub unsafe extern "C" fn SpecifyServer_Cache() {
     // touch all our pics
     let mut i = 0;
     while !specifyserver_artlist[i].is_null() {
-        trap_R_RegisterShaderNoMip(specifyserver_artlist[i]);
+        trap_R_RegisterShaderNoMip(cstr_ptr(specifyserver_artlist[i]));
         i += 1;
     }
 }

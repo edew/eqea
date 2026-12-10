@@ -11,9 +11,9 @@ pub unsafe extern "C" fn UI_SPArena_Start(arenaInfo: *const c_char) {
     let n: c_int;
     let txt: *mut c_char;
 
-    n = c_ftoi(trap_Cvar_VariableValue(c!("sv_maxclients")));
+    n = c_ftoi(trap_Cvar_VariableValue(c"sv_maxclients"));
     if n < 8 {
-        trap_Cvar_SetValue(c!("sv_maxclients"), 8.0);
+        trap_Cvar_SetValue(c"sv_maxclients", 8.0);
     }
 
     level = atoi(Info_ValueForKey(arenaInfo, c!("num")));
@@ -25,8 +25,8 @@ pub unsafe extern "C" fn UI_SPArena_Start(arenaInfo: *const c_char) {
             level = UI_GetNumSPTiers() * ARENAS_PER_TIER;
         }
     }
-    trap_Cvar_SetValue(c!("ui_spSelection"), level as f32);
+    trap_Cvar_SetValue(c"ui_spSelection", level as f32);
 
     map = Info_ValueForKey(arenaInfo, c!("map"));
-    trap_Cmd_ExecuteText(EXEC_APPEND as c_int, va!(c!("spmap %s\n"), map));
+    trap_Cmd_ExecuteText(EXEC_APPEND as c_int, cstr_ptr(va!(c!("spmap %s\n"), map)));
 }

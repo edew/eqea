@@ -283,10 +283,7 @@ unsafe extern "C" fn StartServer_MenuEvent(ptr: *mut c_void, event: c_int) {
         }
 
         ID_STARTSERVERNEXT => {
-            trap_Cvar_SetValue(
-                c!("g_gameType"),
-                *gametype_remap.as_ptr().offset(s.gametype.curvalue as isize) as f32,
-            );
+            trap_Cvar_SetValue(c"g_gameType", *gametype_remap.as_ptr().offset(s.gametype.curvalue as isize) as f32);
             UI_ServerOptionsMenu(s.multiplayer);
         }
 
@@ -308,14 +305,14 @@ unsafe extern "C" fn StartServer_LevelshotDraw(self_: *mut c_void) {
     }
 
     if !b.generic.name.is_null() && b.shader == 0 {
-        b.shader = trap_R_RegisterShaderNoMip(b.generic.name);
+        b.shader = trap_R_RegisterShaderNoMip(cstr_ptr(b.generic.name));
         if b.shader == 0 && !b.errorpic.is_null() {
-            b.shader = trap_R_RegisterShaderNoMip(b.errorpic);
+            b.shader = trap_R_RegisterShaderNoMip(cstr_ptr(b.errorpic));
         }
     }
 
     if !b.focuspic.is_null() && b.focusshader == 0 {
-        b.focusshader = trap_R_RegisterShaderNoMip(b.focuspic);
+        b.focusshader = trap_R_RegisterShaderNoMip(cstr_ptr(b.focuspic));
     }
 
     let mut x = b.generic.x;
@@ -542,20 +539,20 @@ StartServer_Cache
 pub unsafe extern "C" fn StartServer_Cache() {
     let mut picname: [c_char; 64] = [0; 64];
 
-    trap_R_RegisterShaderNoMip(GAMESERVER_BACK0);
-    trap_R_RegisterShaderNoMip(GAMESERVER_BACK1);
-    trap_R_RegisterShaderNoMip(GAMESERVER_NEXT0);
-    trap_R_RegisterShaderNoMip(GAMESERVER_NEXT1);
-    trap_R_RegisterShaderNoMip(GAMESERVER_FRAMEL);
-    trap_R_RegisterShaderNoMip(GAMESERVER_FRAMER);
-    trap_R_RegisterShaderNoMip(GAMESERVER_SELECT);
-    trap_R_RegisterShaderNoMip(GAMESERVER_SELECTED);
-    trap_R_RegisterShaderNoMip(GAMESERVER_UNKNOWNMAP);
-    trap_R_RegisterShaderNoMip(GAMESERVER_ARROWS);
-    trap_R_RegisterShaderNoMip(GAMESERVER_ARROWSL);
-    trap_R_RegisterShaderNoMip(GAMESERVER_ARROWSR);
+    trap_R_RegisterShaderNoMip(cstr_ptr(GAMESERVER_BACK0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(GAMESERVER_BACK1));
+    trap_R_RegisterShaderNoMip(cstr_ptr(GAMESERVER_NEXT0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(GAMESERVER_NEXT1));
+    trap_R_RegisterShaderNoMip(cstr_ptr(GAMESERVER_FRAMEL));
+    trap_R_RegisterShaderNoMip(cstr_ptr(GAMESERVER_FRAMER));
+    trap_R_RegisterShaderNoMip(cstr_ptr(GAMESERVER_SELECT));
+    trap_R_RegisterShaderNoMip(cstr_ptr(GAMESERVER_SELECTED));
+    trap_R_RegisterShaderNoMip(cstr_ptr(GAMESERVER_UNKNOWNMAP));
+    trap_R_RegisterShaderNoMip(cstr_ptr(GAMESERVER_ARROWS));
+    trap_R_RegisterShaderNoMip(cstr_ptr(GAMESERVER_ARROWSL));
+    trap_R_RegisterShaderNoMip(cstr_ptr(GAMESERVER_ARROWSR));
 
-    let precache: qboolean = c_ftoi(trap_Cvar_VariableValue(c!("com_buildscript"))) as qboolean;
+    let precache: qboolean = c_ftoi(trap_Cvar_VariableValue(c"com_buildscript")) as qboolean;
 
     s_startserver.nummaps = UI_GetNumArenas();
 
@@ -569,7 +566,7 @@ pub unsafe extern "C" fn StartServer_Cache() {
 
         if precache != 0 {
             com_sprintf!(picname.as_mut_ptr(), 64, c!("levelshots/%s"), maplist(i));
-            trap_R_RegisterShaderNoMip(picname.as_ptr());
+            trap_R_RegisterShaderNoMip(cstr(&picname));
         }
     }
 
@@ -719,48 +716,45 @@ unsafe fn ServerOptions_Start() {
 
     match s.gametype {
         GT_TOURNAMENT => {
-            trap_Cvar_SetValue(c!("ui_tourney_fraglimit"), fraglimit as f32);
-            trap_Cvar_SetValue(c!("ui_tourney_timelimit"), timelimit as f32);
+            trap_Cvar_SetValue(c"ui_tourney_fraglimit", fraglimit as f32);
+            trap_Cvar_SetValue(c"ui_tourney_timelimit", timelimit as f32);
         }
 
         GT_TEAM => {
-            trap_Cvar_SetValue(c!("ui_team_fraglimit"), fraglimit as f32);
-            trap_Cvar_SetValue(c!("ui_team_timelimit"), timelimit as f32);
-            trap_Cvar_SetValue(c!("ui_team_friendlt"), friendlyfire as f32);
+            trap_Cvar_SetValue(c"ui_team_fraglimit", fraglimit as f32);
+            trap_Cvar_SetValue(c"ui_team_timelimit", timelimit as f32);
+            trap_Cvar_SetValue(c"ui_team_friendlt", friendlyfire as f32);
         }
 
         GT_CTF => {
-            trap_Cvar_SetValue(c!("ui_ctf_fraglimit"), fraglimit as f32);
-            trap_Cvar_SetValue(c!("ui_ctf_timelimit"), timelimit as f32);
-            trap_Cvar_SetValue(c!("ui_ctf_friendlt"), friendlyfire as f32);
+            trap_Cvar_SetValue(c"ui_ctf_fraglimit", fraglimit as f32);
+            trap_Cvar_SetValue(c"ui_ctf_timelimit", timelimit as f32);
+            trap_Cvar_SetValue(c"ui_ctf_friendlt", friendlyfire as f32);
         }
 
         // GT_FFA and default
         _ => {
-            trap_Cvar_SetValue(c!("ui_ffa_fraglimit"), fraglimit as f32);
-            trap_Cvar_SetValue(c!("ui_ffa_timelimit"), timelimit as f32);
+            trap_Cvar_SetValue(c"ui_ffa_fraglimit", fraglimit as f32);
+            trap_Cvar_SetValue(c"ui_ffa_timelimit", timelimit as f32);
         }
     }
 
-    trap_Cvar_SetValue(c!("sv_maxclients"), Com_Clamp(0.0, 12.0, maxclients as f32));
-    trap_Cvar_SetValue(c!("dedicated"), Com_Clamp(0.0, 2.0, dedicated as f32));
-    trap_Cvar_SetValue(c!("timelimit"), Com_Clamp(0.0, timelimit as f32, timelimit as f32));
-    trap_Cvar_SetValue(c!("fraglimit"), Com_Clamp(0.0, fraglimit as f32, fraglimit as f32));
-    trap_Cvar_SetValue(c!("capturelimit"), Com_Clamp(0.0, flaglimit as f32, flaglimit as f32));
-    trap_Cvar_SetValue(c!("g_friendlyfire"), friendlyfire as f32);
-    trap_Cvar_SetValue(c!("sv_pure"), pure as f32);
-    trap_Cvar_Set(c!("sv_hostname"), s.hostname.field.buffer.as_ptr());
+    trap_Cvar_SetValue(c"sv_maxclients", Com_Clamp(0.0, 12.0, maxclients as f32));
+    trap_Cvar_SetValue(c"dedicated", Com_Clamp(0.0, 2.0, dedicated as f32));
+    trap_Cvar_SetValue(c"timelimit", Com_Clamp(0.0, timelimit as f32, timelimit as f32));
+    trap_Cvar_SetValue(c"fraglimit", Com_Clamp(0.0, fraglimit as f32, fraglimit as f32));
+    trap_Cvar_SetValue(c"capturelimit", Com_Clamp(0.0, flaglimit as f32, flaglimit as f32));
+    trap_Cvar_SetValue(c"g_friendlyfire", friendlyfire as f32);
+    trap_Cvar_SetValue(c"sv_pure", pure as f32);
+    trap_Cvar_Set(c"sv_hostname", cstr(&s.hostname.field.buffer));
 
-    trap_Cvar_SetValue(c!("sv_punkbuster"), s.punkbuster.curvalue as f32);
+    trap_Cvar_SetValue(c"sv_punkbuster", s.punkbuster.curvalue as f32);
 
     // the wait commands will allow the dedicated to take effect
-    trap_Cmd_ExecuteText(
-        EXEC_APPEND as c_int,
-        va!(c!("wait ; wait ; map %s\n"), maplist(s_startserver.currentmap)),
-    );
+    trap_Cmd_ExecuteText(EXEC_APPEND as c_int, cstr_ptr(va!(c!("wait ; wait ; map %s\n"), maplist(s_startserver.currentmap))));
 
     // add bots
-    trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c!("wait 3\n"));
+    trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"wait 3\n");
     for n in 1..PLAYER_SLOTS as usize {
         if s.playerType[n].curvalue != 1 {
             continue;
@@ -789,18 +783,12 @@ unsafe fn ServerOptions_Start() {
                 skill,
             );
         }
-        trap_Cmd_ExecuteText(EXEC_APPEND as c_int, buf.as_ptr());
+        trap_Cmd_ExecuteText(EXEC_APPEND as c_int, cstr(&buf));
     }
 
     // set player's team
     if dedicated == 0 && s.gametype >= GT_TEAM {
-        trap_Cmd_ExecuteText(
-            EXEC_APPEND as c_int,
-            va!(
-                c!("wait 5; team %s\n"),
-                *playerTeam_list.as_ptr().offset(s.playerTeam[0].curvalue as isize),
-            ),
-        );
+        trap_Cmd_ExecuteText(EXEC_APPEND as c_int, cstr_ptr(va!( c!("wait 5; team %s\n"), *playerTeam_list.as_ptr().offset(s.playerTeam[0].curvalue as isize), )));
     }
 }
 
@@ -834,7 +822,7 @@ unsafe fn ServerOptions_InitPlayerItems() {
         // human
         s.playerType[0].generic.flags |= QMF_INACTIVE;
         s.playerType[0].curvalue = 0;
-        trap_Cvar_VariableStringBuffer(c!("name"), s.playerNameBuffers[0].as_mut_ptr(), 16);
+        trap_Cvar_VariableStringBuffer(c"name", &mut s.playerNameBuffers[0][..16]);
         Q_CleanStr(s.playerNameBuffers[0].as_mut_ptr());
     }
 
@@ -1085,7 +1073,7 @@ unsafe fn ServerOptions_SetMenuItems() {
     let s = &mut *addr_of_mut!(s_serveroptions);
 
     unsafe fn limit(buffer: *mut c_char, max: f32, cvar: *const c_char) {
-        com_sprintf!(buffer, 4, c!("%i"), c_ftoi(Com_Clamp(0.0, max, trap_Cvar_VariableValue(cvar))));
+        com_sprintf!(buffer, 4, c!("%i"), c_ftoi(Com_Clamp(0.0, max, trap_Cvar_VariableValue(cstr_ptr(cvar)))));
     }
 
     match s.gametype {
@@ -1097,13 +1085,13 @@ unsafe fn ServerOptions_SetMenuItems() {
         GT_TEAM => {
             limit(s.fraglimit.field.buffer.as_mut_ptr(), 999.0, c!("ui_team_fraglimit"));
             limit(s.timelimit.field.buffer.as_mut_ptr(), 999.0, c!("ui_team_timelimit"));
-            s.friendlyfire.curvalue = c_ftoi(Com_Clamp(0.0, 1.0, trap_Cvar_VariableValue(c!("ui_team_friendly"))));
+            s.friendlyfire.curvalue = c_ftoi(Com_Clamp(0.0, 1.0, trap_Cvar_VariableValue(c"ui_team_friendly")));
         }
 
         GT_CTF => {
             limit(s.flaglimit.field.buffer.as_mut_ptr(), 100.0, c!("ui_ctf_capturelimit"));
             limit(s.timelimit.field.buffer.as_mut_ptr(), 999.0, c!("ui_ctf_timelimit"));
-            s.friendlyfire.curvalue = c_ftoi(Com_Clamp(0.0, 1.0, trap_Cvar_VariableValue(c!("ui_ctf_friendly"))));
+            s.friendlyfire.curvalue = c_ftoi(Com_Clamp(0.0, 1.0, trap_Cvar_VariableValue(c"ui_ctf_friendly")));
         }
 
         // GT_FFA and default
@@ -1118,7 +1106,7 @@ unsafe fn ServerOptions_SetMenuItems() {
         UI_Cvar_VariableString(c!("sv_hostname")),
         s.hostname.field.buffer.len() as c_int,
     );
-    s.pure.curvalue = c_ftoi(Com_Clamp(0.0, 1.0, trap_Cvar_VariableValue(c!("sv_pure"))));
+    s.pure.curvalue = c_ftoi(Com_Clamp(0.0, 1.0, trap_Cvar_VariableValue(c"sv_pure")));
 
     // set the map pic
     com_sprintf!(
@@ -1208,8 +1196,8 @@ unsafe fn ServerOptions_MenuInit(multiplayer: qboolean) {
     s_serveroptions = std::mem::zeroed();
     let s = &mut *addr_of_mut!(s_serveroptions);
     s.multiplayer = multiplayer;
-    s.gametype = c_ftoi(Com_Clamp(0.0, 5.0, trap_Cvar_VariableValue(c!("g_gameType"))));
-    s.punkbuster.curvalue = c_ftoi(Com_Clamp(0.0, 1.0, trap_Cvar_VariableValue(c!("sv_punkbuster"))));
+    s.gametype = c_ftoi(Com_Clamp(0.0, 5.0, trap_Cvar_VariableValue(c"g_gameType")));
+    s.punkbuster.curvalue = c_ftoi(Com_Clamp(0.0, 1.0, trap_Cvar_VariableValue(c"sv_punkbuster")));
 
     ServerOptions_Cache();
 
@@ -1435,12 +1423,12 @@ ServerOptions_Cache
 =================
 */
 pub unsafe extern "C" fn ServerOptions_Cache() {
-    trap_R_RegisterShaderNoMip(GAMESERVER_BACK0);
-    trap_R_RegisterShaderNoMip(GAMESERVER_BACK1);
-    trap_R_RegisterShaderNoMip(GAMESERVER_FIGHT0);
-    trap_R_RegisterShaderNoMip(GAMESERVER_FIGHT1);
-    trap_R_RegisterShaderNoMip(GAMESERVER_SELECT);
-    trap_R_RegisterShaderNoMip(GAMESERVER_UNKNOWNMAP);
+    trap_R_RegisterShaderNoMip(cstr_ptr(GAMESERVER_BACK0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(GAMESERVER_BACK1));
+    trap_R_RegisterShaderNoMip(cstr_ptr(GAMESERVER_FIGHT0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(GAMESERVER_FIGHT1));
+    trap_R_RegisterShaderNoMip(cstr_ptr(GAMESERVER_SELECT));
+    trap_R_RegisterShaderNoMip(cstr_ptr(GAMESERVER_UNKNOWNMAP));
 }
 
 /*
@@ -1569,7 +1557,7 @@ unsafe fn ServerPlayerIcon(modelAndSkin: *const c_char, iconName: *mut c_char, i
 
     com_sprintf!(iconName, iconNameMaxSize, c!("models/players/%s/icon_%s.tga"), model.as_ptr(), skin);
 
-    if trap_R_RegisterShaderNoMip(iconName) == 0 && Q_stricmp(skin, c!("default")) != 0 {
+    if trap_R_RegisterShaderNoMip(cstr_ptr(iconName)) == 0 && Q_stricmp(skin, c!("default")) != 0 {
         com_sprintf!(iconName, iconNameMaxSize, c!("models/players/%s/icon_default.tga"), model.as_ptr());
     }
 }
@@ -1764,15 +1752,15 @@ UI_BotSelectMenu_Cache
 =================
 */
 pub unsafe extern "C" fn UI_BotSelectMenu_Cache() {
-    trap_R_RegisterShaderNoMip(BOTSELECT_BACK0);
-    trap_R_RegisterShaderNoMip(BOTSELECT_BACK1);
-    trap_R_RegisterShaderNoMip(BOTSELECT_ACCEPT0);
-    trap_R_RegisterShaderNoMip(BOTSELECT_ACCEPT1);
-    trap_R_RegisterShaderNoMip(BOTSELECT_SELECT);
-    trap_R_RegisterShaderNoMip(BOTSELECT_SELECTED);
-    trap_R_RegisterShaderNoMip(BOTSELECT_ARROWS);
-    trap_R_RegisterShaderNoMip(BOTSELECT_ARROWSL);
-    trap_R_RegisterShaderNoMip(BOTSELECT_ARROWSR);
+    trap_R_RegisterShaderNoMip(cstr_ptr(BOTSELECT_BACK0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(BOTSELECT_BACK1));
+    trap_R_RegisterShaderNoMip(cstr_ptr(BOTSELECT_ACCEPT0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(BOTSELECT_ACCEPT1));
+    trap_R_RegisterShaderNoMip(cstr_ptr(BOTSELECT_SELECT));
+    trap_R_RegisterShaderNoMip(cstr_ptr(BOTSELECT_SELECTED));
+    trap_R_RegisterShaderNoMip(cstr_ptr(BOTSELECT_ARROWS));
+    trap_R_RegisterShaderNoMip(cstr_ptr(BOTSELECT_ARROWSL));
+    trap_R_RegisterShaderNoMip(cstr_ptr(BOTSELECT_ARROWSR));
 }
 
 unsafe fn UI_BotSelectMenu_Init(bot: *mut c_char) {

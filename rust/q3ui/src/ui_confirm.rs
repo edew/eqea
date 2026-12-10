@@ -126,7 +126,7 @@ ConfirmMenu_Cache
 =================
 */
 pub unsafe extern "C" fn ConfirmMenu_Cache() {
-    trap_R_RegisterShaderNoMip(ART_CONFIRM_FRAME);
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_CONFIRM_FRAME));
 }
 
 /// The YES / NO / OK button.

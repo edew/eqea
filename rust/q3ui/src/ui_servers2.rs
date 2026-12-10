@@ -242,7 +242,7 @@ ArenaServers_MaxPing
 =================
 */
 unsafe fn ArenaServers_MaxPing() -> c_int {
-    let mut maxPing = c_ftoi(trap_Cvar_VariableValue(c!("cl_maxPing")));
+    let mut maxPing = c_ftoi(trap_Cvar_VariableValue(c"cl_maxPing"));
     if maxPing < 100 {
         maxPing = 100;
     }
@@ -326,7 +326,7 @@ ArenaServers_Go
 unsafe fn ArenaServers_Go() {
     let servernode = (*g_arenaservers.table.as_ptr().offset(g_arenaservers.list.curvalue as isize)).servernode;
     if !servernode.is_null() {
-        trap_Cmd_ExecuteText(EXEC_APPEND as c_int, va!(c!("connect %s\n"), (*servernode).adrstr.as_ptr()));
+        trap_Cmd_ExecuteText(EXEC_APPEND as c_int, cstr_ptr(va!(c!("connect %s\n"), (*servernode).adrstr.as_ptr())));
     }
 }
 
@@ -742,7 +742,7 @@ pub unsafe extern "C" fn ArenaServers_LoadFavorites() {
 
     // resync existing results with new or deleted cvars
     for i in 0..MAX_FAVORITESERVERS {
-        trap_Cvar_VariableStringBuffer(va!(c!("server%d"), i + 1), adrstr.as_mut_ptr(), MAX_ADDRESSLENGTH);
+        trap_Cvar_VariableStringBuffer(cstr_ptr(va!(c!("server%d"), i + 1)), &mut adrstr[..MAX_ADDRESSLENGTH as usize]);
         if adrstr[0] == 0 {
             continue;
         }
@@ -862,7 +862,7 @@ unsafe fn ArenaServers_DoRefresh() {
     // process ping results
     let maxPing = ArenaServers_MaxPing();
     for i in 0..MAX_PINGREQUESTS {
-        trap_LAN_GetPing(i, adrstr.as_mut_ptr(), MAX_ADDRESSLENGTH, &mut time);
+        trap_LAN_GetPing(i, &mut adrstr[..MAX_ADDRESSLENGTH as usize], &mut time);
         if adrstr[0] == 0 {
             // ignore empty or pending pings
             continue;
@@ -892,7 +892,7 @@ unsafe fn ArenaServers_DoRefresh() {
                 info[0] = 0;
                 time = maxPing;
             } else {
-                trap_LAN_GetPingInfo(i, info.as_mut_ptr(), MAX_INFO_STRING as c_int);
+                trap_LAN_GetPingInfo(i, &mut info[..MAX_INFO_STRING as usize]);
             }
 
             // insert ping results
@@ -947,13 +947,13 @@ unsafe fn ArenaServers_DoRefresh() {
                 (*g.favoriteaddresses.as_ptr().offset(g.currentping as isize)).as_ptr(),
             );
         } else {
-            trap_LAN_GetServerAddressString(g_servertype, g.currentping, adrstr.as_mut_ptr(), MAX_ADDRESSLENGTH);
+            trap_LAN_GetServerAddressString(g_servertype, g.currentping, &mut adrstr[..MAX_ADDRESSLENGTH as usize]);
         }
 
         strcpy(g.pinglist[j as usize].adrstr.as_mut_ptr(), adrstr.as_ptr());
         g.pinglist[j as usize].start = uis.realtime;
 
-        trap_Cmd_ExecuteText(EXEC_NOW as c_int, va!(c!("ping %s\n"), adrstr.as_ptr()));
+        trap_Cmd_ExecuteText(EXEC_NOW as c_int, cstr_ptr(va!(c!("ping %s\n"), adrstr.as_ptr())));
 
         // advance to next server
         g.currentping += 1;
@@ -1005,7 +1005,7 @@ unsafe fn ArenaServers_StartRefresh() {
     ArenaServers_UpdateMenu();
 
     if g_servertype == AS_LOCAL {
-        trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c!("localservers\n"));
+        trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"localservers\n");
         return;
     }
 
@@ -1048,22 +1048,11 @@ unsafe fn ArenaServers_StartRefresh() {
         }
 
         protocol[0] = 0;
-        trap_Cvar_VariableStringBuffer(c!("debug_protocol"), protocol.as_mut_ptr(), protocol.len() as c_int);
+        trap_Cvar_VariableStringBuffer(c"debug_protocol", &mut protocol);
         if strlen(protocol.as_ptr()) != 0 {
-            trap_Cmd_ExecuteText(
-                EXEC_APPEND as c_int,
-                va!(c!("globalservers %d %s%s\n"), i, protocol.as_ptr(), myargs.as_ptr()),
-            );
+            trap_Cmd_ExecuteText(EXEC_APPEND as c_int, cstr_ptr(va!(c!("globalservers %d %s%s\n"), i, protocol.as_ptr(), myargs.as_ptr())));
         } else {
-            trap_Cmd_ExecuteText(
-                EXEC_APPEND as c_int,
-                va!(
-                    c!("globalservers %d %d%s\n"),
-                    i,
-                    c_ftoi(trap_Cvar_VariableValue(c!("protocol"))),
-                    myargs.as_ptr(),
-                ),
-            );
+            trap_Cmd_ExecuteText(EXEC_APPEND as c_int, cstr_ptr(va!( c!("globalservers %d %d%s\n"), i, c_ftoi(trap_Cvar_VariableValue(c"protocol")), myargs.as_ptr(), )));
         }
     }
 }
@@ -1076,12 +1065,12 @@ ArenaServers_SaveChanges
 pub unsafe extern "C" fn ArenaServers_SaveChanges() {
     let mut i: c_int = 0;
     while i < g_arenaservers.numfavoriteaddresses {
-        trap_Cvar_Set(va!(c!("server%d"), i + 1), g_arenaservers.favoriteaddresses[i as usize].as_ptr());
+        trap_Cvar_Set(cstr_ptr(va!(c!("server%d"), i + 1)), cstr_ptr(g_arenaservers.favoriteaddresses[i as usize].as_ptr()));
         i += 1;
     }
 
     while i < MAX_FAVORITESERVERS {
-        trap_Cvar_Set(va!(c!("server%d"), i + 1), c!(""));
+        trap_Cvar_Set(cstr_ptr(va!(c!("server%d"), i + 1)), c"");
         i += 1;
     }
 }
@@ -1165,7 +1154,7 @@ unsafe extern "C" fn Punkbuster_ConfirmEnable(result: qboolean) {
     if result != 0 {
         trap_SetPbClStatus(1);
     }
-    g_arenaservers.punkbuster.curvalue = c_ftoi(Com_Clamp(0.0, 1.0, trap_Cvar_VariableValue(c!("cl_punkbuster"))));
+    g_arenaservers.punkbuster.curvalue = c_ftoi(Com_Clamp(0.0, 1.0, trap_Cvar_VariableValue(c"cl_punkbuster")));
 }
 
 unsafe extern "C" fn Punkbuster_ConfirmDisable(result: qboolean) {
@@ -1173,7 +1162,7 @@ unsafe extern "C" fn Punkbuster_ConfirmDisable(result: qboolean) {
         trap_SetPbClStatus(0);
         UI_Message(addr_of_mut!(punkbuster_msg) as *mut *const c_char);
     }
-    g_arenaservers.punkbuster.curvalue = c_ftoi(Com_Clamp(0.0, 1.0, trap_Cvar_VariableValue(c!("cl_punkbuster"))));
+    g_arenaservers.punkbuster.curvalue = c_ftoi(Com_Clamp(0.0, 1.0, trap_Cvar_VariableValue(c"cl_punkbuster")));
 }
 
 /*
@@ -1195,30 +1184,30 @@ unsafe extern "C" fn ArenaServers_Event(ptr: *mut c_void, event: c_int) {
             if value >= 1 {
                 value += 1;
             }
-            trap_Cvar_SetValue(c!("ui_browserMaster"), value as f32);
+            trap_Cvar_SetValue(c"ui_browserMaster", value as f32);
             ArenaServers_SetType(value);
         }
 
         ID_GAMETYPE => {
-            trap_Cvar_SetValue(c!("ui_browserGameType"), g.gametype.curvalue as f32);
+            trap_Cvar_SetValue(c"ui_browserGameType", g.gametype.curvalue as f32);
             g_gametype = g.gametype.curvalue;
             ArenaServers_UpdateMenu();
         }
 
         ID_SORTKEY => {
-            trap_Cvar_SetValue(c!("ui_browserSortKey"), g.sortkey.curvalue as f32);
+            trap_Cvar_SetValue(c"ui_browserSortKey", g.sortkey.curvalue as f32);
             ArenaServers_Sort(g.sortkey.curvalue);
             ArenaServers_UpdateMenu();
         }
 
         ID_SHOW_FULL => {
-            trap_Cvar_SetValue(c!("ui_browserShowFull"), g.showfull.curvalue as f32);
+            trap_Cvar_SetValue(c"ui_browserShowFull", g.showfull.curvalue as f32);
             g_fullservers = g.showfull.curvalue;
             ArenaServers_UpdateMenu();
         }
 
         ID_SHOW_EMPTY => {
-            trap_Cvar_SetValue(c!("ui_browserShowEmpty"), g.showempty.curvalue as f32);
+            trap_Cvar_SetValue(c"ui_browserShowEmpty", g.showempty.curvalue as f32);
             g_emptyservers = g.showempty.curvalue;
             ArenaServers_UpdateMenu();
         }
@@ -1546,14 +1535,14 @@ unsafe fn ArenaServers_MenuInit() {
     g_emptyservers = c_ftoi(Com_Clamp(0.0, 1.0, ui_browserShowEmpty.integer as f32));
     g.showempty.curvalue = g_emptyservers;
 
-    g.punkbuster.curvalue = c_ftoi(Com_Clamp(0.0, 1.0, trap_Cvar_VariableValue(c!("cl_punkbuster"))));
+    g.punkbuster.curvalue = c_ftoi(Com_Clamp(0.0, 1.0, trap_Cvar_VariableValue(c"cl_punkbuster")));
 
     // force to initial state and refresh
     let type_ = g_servertype;
     g_servertype = -1;
     ArenaServers_SetType(type_);
 
-    trap_Cvar_Register(null_mut(), c!("debug_protocol"), c!(""), 0);
+    trap_Cvar_Register(None, c"debug_protocol", c"", 0);
 }
 
 /*
@@ -1562,21 +1551,21 @@ ArenaServers_Cache
 =================
 */
 pub unsafe extern "C" fn ArenaServers_Cache() {
-    trap_R_RegisterShaderNoMip(ART_BACK0);
-    trap_R_RegisterShaderNoMip(ART_BACK1);
-    trap_R_RegisterShaderNoMip(ART_CREATE0);
-    trap_R_RegisterShaderNoMip(ART_CREATE1);
-    trap_R_RegisterShaderNoMip(ART_SPECIFY0);
-    trap_R_RegisterShaderNoMip(ART_SPECIFY1);
-    trap_R_RegisterShaderNoMip(ART_REFRESH0);
-    trap_R_RegisterShaderNoMip(ART_REFRESH1);
-    trap_R_RegisterShaderNoMip(ART_CONNECT0);
-    trap_R_RegisterShaderNoMip(ART_CONNECT1);
-    trap_R_RegisterShaderNoMip(ART_ARROWS0);
-    trap_R_RegisterShaderNoMip(ART_ARROWS_UP);
-    trap_R_RegisterShaderNoMip(ART_ARROWS_DOWN);
-    trap_R_RegisterShaderNoMip(ART_UNKNOWNMAP);
-    trap_R_RegisterShaderNoMip(ART_PUNKBUSTER);
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK1));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_CREATE0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_CREATE1));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_SPECIFY0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_SPECIFY1));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_REFRESH0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_REFRESH1));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_CONNECT0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_CONNECT1));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_ARROWS0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_ARROWS_UP));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_ARROWS_DOWN));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_UNKNOWNMAP));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_PUNKBUSTER));
 }
 
 /*

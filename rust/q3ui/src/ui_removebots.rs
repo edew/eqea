@@ -52,11 +52,7 @@ unsafe fn UI_RemoveBotsMenu_SetBotNames() {
 
     let mut n = 0;
     while n < 7 && r.baseBotNum + n < r.numBots {
-        trap_GetConfigString(
-            CS_PLAYERS + *r.botClientNums.as_ptr().offset((r.baseBotNum + n) as isize),
-            info.as_mut_ptr(),
-            MAX_INFO_STRING as c_int,
-        );
+        trap_GetConfigString(CS_PLAYERS + *r.botClientNums.as_ptr().offset((r.baseBotNum + n) as isize), &mut info[..MAX_INFO_STRING as usize]);
         Q_strncpyz(r.botnames[n as usize].as_mut_ptr(), Info_ValueForKey(info.as_ptr(), c!("n")), 32);
         Q_CleanStr(r.botnames[n as usize].as_mut_ptr());
         n += 1;
@@ -74,13 +70,7 @@ unsafe extern "C" fn UI_RemoveBotsMenu_DeleteEvent(_ptr: *mut c_void, event: c_i
     }
 
     let r = &*addr_of!(removeBotsMenuInfo);
-    trap_Cmd_ExecuteText(
-        EXEC_APPEND as c_int,
-        va!(
-            c!("clientkick %i\n"),
-            *r.botClientNums.as_ptr().offset((r.baseBotNum + r.selectedBotNum) as isize),
-        ),
-    );
+    trap_Cmd_ExecuteText(EXEC_APPEND as c_int, cstr_ptr(va!( c!("clientkick %i\n"), *r.botClientNums.as_ptr().offset((r.baseBotNum + r.selectedBotNum) as isize), )));
 }
 
 /*
@@ -152,13 +142,13 @@ unsafe fn UI_RemoveBotsMenu_GetBots() {
     let mut info = [0 as c_char; MAX_INFO_STRING as usize];
     let r = &mut *addr_of_mut!(removeBotsMenuInfo);
 
-    trap_GetConfigString(CS_SERVERINFO, info.as_mut_ptr(), info.len() as c_int);
+    trap_GetConfigString(CS_SERVERINFO, &mut info);
     let numPlayers = atoi(Info_ValueForKey(info.as_ptr(), c!("sv_maxclients")));
     r.numBots = 0;
 
     let mut n = 0;
     while n < numPlayers {
-        trap_GetConfigString(CS_PLAYERS.wrapping_add(n), info.as_mut_ptr(), MAX_INFO_STRING as c_int);
+        trap_GetConfigString(CS_PLAYERS.wrapping_add(n), &mut info[..MAX_INFO_STRING as usize]);
 
         let isBot = atoi(Info_ValueForKey(info.as_ptr(), c!("skill")));
         if isBot == 0 {
@@ -179,11 +169,11 @@ UI_RemoveBots_Cache
 =================
 */
 pub unsafe extern "C" fn UI_RemoveBots_Cache() {
-    trap_R_RegisterShaderNoMip(ART_BACKGROUND);
-    trap_R_RegisterShaderNoMip(ART_BACK0);
-    trap_R_RegisterShaderNoMip(ART_BACK1);
-    trap_R_RegisterShaderNoMip(ART_DELETE0);
-    trap_R_RegisterShaderNoMip(ART_DELETE1);
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACKGROUND));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK1));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_DELETE0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_DELETE1));
 }
 
 /*

@@ -59,17 +59,17 @@ static mut teamoverlay_names: [*const c_char; 5] =
 
 unsafe fn Preferences_SetMenuItems() {
     let p = &mut s_preferences;
-    let on = |name: *const c_char| (trap_Cvar_VariableValue(name) != 0.0) as c_int;
-    p.crosshair.curvalue = c_ftoi(trap_Cvar_VariableValue(c!("cg_drawCrosshair"))) % NUM_CROSSHAIRS;
+    let on = |name: *const c_char| (trap_Cvar_VariableValue(cstr_ptr(name)) != 0.0) as c_int;
+    p.crosshair.curvalue = c_ftoi(trap_Cvar_VariableValue(c"cg_drawCrosshair")) % NUM_CROSSHAIRS;
     p.simpleitems.curvalue = on(c!("cg_simpleItems"));
     p.brass.curvalue = on(c!("cg_brassTime"));
     p.wallmarks.curvalue = on(c!("cg_marks"));
     p.identifytarget.curvalue = on(c!("cg_drawCrosshairNames"));
     p.dynamiclights.curvalue = on(c!("r_dynamiclight"));
-    p.highqualitysky.curvalue = (trap_Cvar_VariableValue(c!("r_fastsky")) == 0.0) as c_int;
+    p.highqualitysky.curvalue = (trap_Cvar_VariableValue(c"r_fastsky") == 0.0) as c_int;
     p.synceveryframe.curvalue = on(c!("r_finish"));
     p.forcemodel.curvalue = on(c!("cg_forcemodel"));
-    p.drawteamoverlay.curvalue = c_ftoi(Com_Clamp(0.0, 3.0, trap_Cvar_VariableValue(c!("cg_drawTeamOverlay"))));
+    p.drawteamoverlay.curvalue = c_ftoi(Com_Clamp(0.0, 3.0, trap_Cvar_VariableValue(c"cg_drawTeamOverlay")));
     p.allowdownload.curvalue = on(c!("cl_allowDownload"));
 }
 
@@ -85,36 +85,36 @@ unsafe extern "C" fn Preferences_Event(ptr: *mut c_void, notification: c_int) {
             if p.crosshair.curvalue == NUM_CROSSHAIRS {
                 p.crosshair.curvalue = 0;
             }
-            trap_Cvar_SetValue(c!("cg_drawCrosshair"), p.crosshair.curvalue as f32);
+            trap_Cvar_SetValue(c"cg_drawCrosshair", p.crosshair.curvalue as f32);
         }
 
-        ID_SIMPLEITEMS => trap_Cvar_SetValue(c!("cg_simpleItems"), p.simpleitems.curvalue as f32),
+        ID_SIMPLEITEMS => trap_Cvar_SetValue(c"cg_simpleItems", p.simpleitems.curvalue as f32),
 
-        ID_HIGHQUALITYSKY => trap_Cvar_SetValue(c!("r_fastsky"), (p.highqualitysky.curvalue == 0) as c_int as f32),
+        ID_HIGHQUALITYSKY => trap_Cvar_SetValue(c"r_fastsky", (p.highqualitysky.curvalue == 0) as c_int as f32),
 
         ID_EJECTINGBRASS => {
             if p.brass.curvalue != 0 {
-                trap_Cvar_Reset(c!("cg_brassTime"));
+                trap_Cvar_Reset(c"cg_brassTime");
             } else {
-                trap_Cvar_SetValue(c!("cg_brassTime"), 0.0);
+                trap_Cvar_SetValue(c"cg_brassTime", 0.0);
             }
         }
 
-        ID_WALLMARKS => trap_Cvar_SetValue(c!("cg_marks"), p.wallmarks.curvalue as f32),
+        ID_WALLMARKS => trap_Cvar_SetValue(c"cg_marks", p.wallmarks.curvalue as f32),
 
-        ID_DYNAMICLIGHTS => trap_Cvar_SetValue(c!("r_dynamiclight"), p.dynamiclights.curvalue as f32),
+        ID_DYNAMICLIGHTS => trap_Cvar_SetValue(c"r_dynamiclight", p.dynamiclights.curvalue as f32),
 
-        ID_IDENTIFYTARGET => trap_Cvar_SetValue(c!("cg_drawCrosshairNames"), p.identifytarget.curvalue as f32),
+        ID_IDENTIFYTARGET => trap_Cvar_SetValue(c"cg_drawCrosshairNames", p.identifytarget.curvalue as f32),
 
-        ID_SYNCEVERYFRAME => trap_Cvar_SetValue(c!("r_finish"), p.synceveryframe.curvalue as f32),
+        ID_SYNCEVERYFRAME => trap_Cvar_SetValue(c"r_finish", p.synceveryframe.curvalue as f32),
 
-        ID_FORCEMODEL => trap_Cvar_SetValue(c!("cg_forcemodel"), p.forcemodel.curvalue as f32),
+        ID_FORCEMODEL => trap_Cvar_SetValue(c"cg_forcemodel", p.forcemodel.curvalue as f32),
 
-        ID_DRAWTEAMOVERLAY => trap_Cvar_SetValue(c!("cg_drawTeamOverlay"), p.drawteamoverlay.curvalue as f32),
+        ID_DRAWTEAMOVERLAY => trap_Cvar_SetValue(c"cg_drawTeamOverlay", p.drawteamoverlay.curvalue as f32),
 
         ID_ALLOWDOWNLOAD => {
-            trap_Cvar_SetValue(c!("cl_allowDownload"), p.allowdownload.curvalue as f32);
-            trap_Cvar_SetValue(c!("sv_allowDownload"), p.allowdownload.curvalue as f32);
+            trap_Cvar_SetValue(c"cl_allowDownload", p.allowdownload.curvalue as f32);
+            trap_Cvar_SetValue(c"sv_allowDownload", p.allowdownload.curvalue as f32);
         }
 
         ID_BACK => UI_PopMenu(),
@@ -312,13 +312,13 @@ Preferences_Cache
 ===============
 */
 pub unsafe extern "C" fn Preferences_Cache() {
-    trap_R_RegisterShaderNoMip(ART_FRAMEL);
-    trap_R_RegisterShaderNoMip(ART_FRAMER);
-    trap_R_RegisterShaderNoMip(ART_BACK0);
-    trap_R_RegisterShaderNoMip(ART_BACK1);
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMEL));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMER));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK1));
     for n in 0..NUM_CROSSHAIRS {
         s_preferences.crosshairShader[n as usize] =
-            trap_R_RegisterShaderNoMip(va!(c!("gfx/2d/crosshair%c"), b'a' as c_int + n));
+            trap_R_RegisterShaderNoMip(cstr_ptr(va!(c!("gfx/2d/crosshair%c"), b'a' as c_int + n)));
     }
 }
 

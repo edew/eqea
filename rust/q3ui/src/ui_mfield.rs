@@ -43,7 +43,7 @@ pub unsafe extern "C" fn MField_Draw(edit: *mut mfield_t, mut x: c_int, y: c_int
 
     // extract <drawLen> characters from the field at <prestep>
     if drawLen >= MAX_STRING_CHARS {
-        trap_Error(c!("drawLen >= MAX_STRING_CHARS"));
+        trap_Error(c"drawLen >= MAX_STRING_CHARS");
     }
     memcpy(
         str_.as_mut_ptr() as *mut c_void,
@@ -59,7 +59,7 @@ pub unsafe extern "C" fn MField_Draw(edit: *mut mfield_t, mut x: c_int, y: c_int
         return;
     }
 
-    if trap_Key_GetOverstrikeMode() != 0 {
+    if trap_Key_GetOverstrikeMode() {
         cursorChar = 11;
     } else {
         cursorChar = 10;
@@ -96,7 +96,7 @@ pub unsafe extern "C" fn MField_Paste(edit: *mut mfield_t) {
     let mut pasteBuffer = [0 as c_char; 64];
     let pasteLen: c_int;
 
-    trap_GetClipboardData(pasteBuffer.as_mut_ptr(), 64);
+    trap_GetClipboardData(&mut pasteBuffer[..64]);
 
     // send as if typed, so insert / overstrike works properly
     pasteLen = strlen(pasteBuffer.as_ptr()) as c_int;
@@ -120,7 +120,7 @@ pub unsafe extern "C" fn MField_KeyDownEvent(edit: *mut mfield_t, key: c_int) {
     let buf = (*edit).buffer.as_mut_ptr();
 
     // shift-insert is paste
-    if ((key == K_INS as c_int) || (key == K_KP_INS as c_int)) && trap_Key_IsDown(K_SHIFT as c_int) != 0 {
+    if ((key == K_INS as c_int) || (key == K_KP_INS as c_int)) && trap_Key_IsDown(K_SHIFT as c_int) {
         MField_Paste(edit);
         return;
     }
@@ -158,13 +158,13 @@ pub unsafe extern "C" fn MField_KeyDownEvent(edit: *mut mfield_t, key: c_int) {
         return;
     }
 
-    if key == K_HOME as c_int || key == K_KP_HOME as c_int || (tolower(key) == b'a' as c_int && trap_Key_IsDown(K_CTRL as c_int) != 0) {
+    if key == K_HOME as c_int || key == K_KP_HOME as c_int || (tolower(key) == b'a' as c_int && trap_Key_IsDown(K_CTRL as c_int)) {
         (*edit).cursor = 0;
         (*edit).scroll = 0;
         return;
     }
 
-    if key == K_END as c_int || key == K_KP_END as c_int || (tolower(key) == b'e' as c_int && trap_Key_IsDown(K_CTRL as c_int) != 0) {
+    if key == K_END as c_int || key == K_KP_END as c_int || (tolower(key) == b'e' as c_int && trap_Key_IsDown(K_CTRL as c_int)) {
         (*edit).cursor = len;
         (*edit).scroll = len - (*edit).widthInChars + 1;
         if (*edit).scroll < 0 {
@@ -174,7 +174,7 @@ pub unsafe extern "C" fn MField_KeyDownEvent(edit: *mut mfield_t, key: c_int) {
     }
 
     if key == K_INS as c_int || key == K_KP_INS as c_int {
-        trap_Key_SetOverstrikeMode((trap_Key_GetOverstrikeMode() == 0) as qboolean);
+        trap_Key_SetOverstrikeMode(!trap_Key_GetOverstrikeMode());
     }
 }
 
@@ -241,7 +241,7 @@ pub unsafe extern "C" fn MField_CharEvent(edit: *mut mfield_t, ch: c_int) {
         return;
     }
 
-    if trap_Key_GetOverstrikeMode() == 0 {
+    if !trap_Key_GetOverstrikeMode() {
         if ((*edit).cursor == MAX_EDIT_LINE - 1) || ((*edit).maxchars != 0 && (*edit).cursor >= (*edit).maxchars) {
             return;
         }

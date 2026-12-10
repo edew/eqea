@@ -69,11 +69,11 @@ unsafe extern "C" fn UI_DisplayOptionsMenu_Event(ptr: *mut c_void, event: c_int)
         }
 
         ID_BRIGHTNESS => {
-            trap_Cvar_SetValue(c!("r_gamma"), displayOptionsInfo.brightness.curvalue / 10.0f32);
+            trap_Cvar_SetValue(c"r_gamma", displayOptionsInfo.brightness.curvalue / 10.0f32);
         }
 
         ID_SCREENSIZE => {
-            trap_Cvar_SetValue(c!("cg_viewsize"), displayOptionsInfo.screensize.curvalue * 10.0);
+            trap_Cvar_SetValue(c"cg_viewsize", displayOptionsInfo.screensize.curvalue * 10.0);
         }
 
         ID_BACK => UI_PopMenu(),
@@ -197,8 +197,8 @@ unsafe fn UI_DisplayOptionsMenu_Init() {
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.screensize) as *mut c_void);
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.back) as *mut c_void);
 
-    m.brightness.curvalue = trap_Cvar_VariableValue(c!("r_gamma")) * 10.0;
-    m.screensize.curvalue = trap_Cvar_VariableValue(c!("cg_viewsize")) / 10.0;
+    m.brightness.curvalue = trap_Cvar_VariableValue(c"r_gamma") * 10.0;
+    m.screensize.curvalue = trap_Cvar_VariableValue(c"cg_viewsize") / 10.0;
 }
 
 /*
@@ -207,10 +207,10 @@ UI_DisplayOptionsMenu_Cache
 ===============
 */
 pub unsafe extern "C" fn UI_DisplayOptionsMenu_Cache() {
-    trap_R_RegisterShaderNoMip(ART_FRAMEL);
-    trap_R_RegisterShaderNoMip(ART_FRAMER);
-    trap_R_RegisterShaderNoMip(ART_BACK0);
-    trap_R_RegisterShaderNoMip(ART_BACK1);
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMEL));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMER));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK1));
 }
 
 /*

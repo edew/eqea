@@ -93,7 +93,7 @@ unsafe extern "C" fn UI_SPPostgameMenu_AgainEvent(_ptr: *mut c_void, event: c_in
         return;
     }
     UI_PopMenu();
-    trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c!("map_restart 0\n"));
+    trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"map_restart 0\n");
 }
 
 /*
@@ -142,7 +142,7 @@ unsafe extern "C" fn UI_SPPostgameMenu_MenuEvent(_ptr: *mut c_void, event: c_int
         return;
     }
     UI_PopMenu();
-    trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c!("disconnect; levelselect\n"));
+    trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"disconnect; levelselect\n");
 }
 
 /*
@@ -158,7 +158,7 @@ unsafe extern "C" fn UI_SPPostgameMenu_MenuKey(key: c_int) -> sfxHandle_t {
     }
 
     if p.phase == 1 {
-        trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c!("abort_podium\n"));
+        trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"abort_podium\n");
         p.phase = 2;
         p.starttime = uis.realtime;
         p.ignoreKeysTime = uis.realtime.wrapping_add(250);
@@ -227,7 +227,7 @@ unsafe fn UI_SPPostgameMenu_DrawAwardsPresentation(timer: c_int) {
     if *played == 0 {
         *played = qtrue;
         trap_S_StartLocalSound(
-            trap_S_RegisterSound(*ui_medalSounds.as_ptr().offset(earned as isize), qfalse),
+            trap_S_RegisterSound(cstr_ptr(*ui_medalSounds.as_ptr().offset(earned as isize)), false),
             CHAN_ANNOUNCER as c_int,
         );
     }
@@ -256,11 +256,7 @@ unsafe fn UI_SPPostgameMenu_MenuDrawScoreLine(mut n: c_int, y: c_int) {
         UI_DrawString(640 - 31 * SMALLCHAR_WIDTH, y, c!("(tie)"), UI_LEFT | UI_SMALLFONT, color_white.as_mut_ptr());
         rank &= !RANK_TIED_FLAG;
     }
-    trap_GetConfigString(
-        CS_PLAYERS.wrapping_add(*p.clientNums.as_ptr().offset(n as isize)),
-        info.as_mut_ptr(),
-        MAX_INFO_STRING as c_int,
-    );
+    trap_GetConfigString(CS_PLAYERS.wrapping_add(*p.clientNums.as_ptr().offset(n as isize)), &mut info[..MAX_INFO_STRING as usize]);
     Q_strncpyz(name.as_mut_ptr(), Info_ValueForKey(info.as_ptr(), c!("n")), name.len() as c_int);
     Q_CleanStr(name.as_mut_ptr());
 
@@ -282,7 +278,7 @@ unsafe extern "C" fn UI_SPPostgameMenu_MenuDraw() {
     let mut info = [0 as c_char; MAX_INFO_STRING as usize];
     let p = &mut *addr_of_mut!(postgameMenuInfo);
 
-    trap_GetConfigString(CS_SYSTEMINFO, info.as_mut_ptr(), info.len() as c_int);
+    trap_GetConfigString(CS_SYSTEMINFO, &mut info);
     let serverId = atoi(Info_ValueForKey(info.as_ptr(), c!("sv_serverid")));
     if serverId != p.serverId {
         UI_PopMenu();
@@ -330,23 +326,20 @@ unsafe extern "C" fn UI_SPPostgameMenu_MenuDraw() {
     if p.phase == 3 {
         if uis.demoversion != 0 {
             if p.won == 1 && UI_ShowTierVideo(8) != 0 {
-                trap_Cvar_Set(c!("nextmap"), c!(""));
-                trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c!("disconnect; cinematic demoEnd.RoQ\n"));
+                trap_Cvar_Set(c"nextmap", c"");
+                trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"disconnect; cinematic demoEnd.RoQ\n");
                 return;
             }
         } else if p.won > -1 && UI_ShowTierVideo(p.won.wrapping_add(1)) != 0 {
             if p.won == p.lastTier {
-                trap_Cvar_Set(c!("nextmap"), c!(""));
-                trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c!("disconnect; cinematic end.RoQ\n"));
+                trap_Cvar_Set(c"nextmap", c"");
+                trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"disconnect; cinematic end.RoQ\n");
                 return;
             }
 
-            trap_Cvar_SetValue(c!("ui_spSelection"), p.won.wrapping_mul(ARENAS_PER_TIER) as f32);
-            trap_Cvar_Set(c!("nextmap"), c!("levelselect"));
-            trap_Cmd_ExecuteText(
-                EXEC_APPEND as c_int,
-                va!(c!("disconnect; cinematic tier%i.RoQ\n"), p.won.wrapping_add(1)),
-            );
+            trap_Cvar_SetValue(c"ui_spSelection", p.won.wrapping_mul(ARENAS_PER_TIER) as f32);
+            trap_Cvar_Set(c"nextmap", c"levelselect");
+            trap_Cmd_ExecuteText(EXEC_APPEND as c_int, cstr_ptr(va!(c!("disconnect; cinematic tier%i.RoQ\n"), p.won.wrapping_add(1))));
             return;
         }
 
@@ -360,7 +353,7 @@ unsafe extern "C" fn UI_SPPostgameMenu_MenuDraw() {
     }
 
     // draw the scoreboard
-    if trap_Cvar_VariableValue(c!("ui_spScoreboard")) == 0.0 {
+    if trap_Cvar_VariableValue(c"ui_spScoreboard") == 0.0 {
         return;
     }
 
@@ -378,23 +371,23 @@ UI_SPPostgameMenu_Cache
 =================
 */
 pub unsafe extern "C" fn UI_SPPostgameMenu_Cache() {
-    let buildscript: qboolean = c_ftoi(trap_Cvar_VariableValue(c!("com_buildscript"))) as qboolean;
+    let buildscript: qboolean = c_ftoi(trap_Cvar_VariableValue(c"com_buildscript")) as qboolean;
 
-    trap_R_RegisterShaderNoMip(ART_MENU0);
-    trap_R_RegisterShaderNoMip(ART_MENU1);
-    trap_R_RegisterShaderNoMip(ART_REPLAY0);
-    trap_R_RegisterShaderNoMip(ART_REPLAY1);
-    trap_R_RegisterShaderNoMip(ART_NEXT0);
-    trap_R_RegisterShaderNoMip(ART_NEXT1);
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_MENU0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_MENU1));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_REPLAY0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_REPLAY1));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_NEXT0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_NEXT1));
     for n in 0..6 {
-        trap_R_RegisterShaderNoMip(ui_medalPicNames[n]);
-        trap_S_RegisterSound(ui_medalSounds[n], qfalse);
+        trap_R_RegisterShaderNoMip(cstr_ptr(ui_medalPicNames[n]));
+        trap_S_RegisterSound(cstr_ptr(ui_medalSounds[n]), false);
     }
 
     if buildscript != 0 {
-        trap_S_RegisterSound(c!("music/loss.wav"), qfalse);
-        trap_S_RegisterSound(c!("music/win.wav"), qfalse);
-        trap_S_RegisterSound(c!("sound/player/announce/youwin.wav"), qfalse);
+        trap_S_RegisterSound(c"music/loss.wav", false);
+        trap_S_RegisterSound(c"music/win.wav", false);
+        trap_S_RegisterSound(c"sound/player/announce/youwin.wav", false);
     }
 }
 
@@ -455,11 +448,7 @@ unsafe fn Prepname(index: c_int) {
     let mut info = [0 as c_char; MAX_INFO_STRING as usize];
     let p = &mut *addr_of_mut!(postgameMenuInfo);
 
-    trap_GetConfigString(
-        CS_PLAYERS.wrapping_add(p.clientNums[index as usize]),
-        info.as_mut_ptr(),
-        MAX_INFO_STRING as c_int,
-    );
+    trap_GetConfigString(CS_PLAYERS.wrapping_add(p.clientNums[index as usize]), &mut info[..MAX_INFO_STRING as usize]);
     Q_strncpyz(name.as_mut_ptr(), Info_ValueForKey(info.as_ptr(), c!("n")), name.len() as c_int);
     Q_CleanStr(name.as_mut_ptr());
     let mut len = strlen(name.as_ptr());
@@ -485,10 +474,10 @@ pub unsafe extern "C" fn UI_SPPostgameMenu_f() {
     postgameMenuInfo = std::mem::zeroed();
     let p = &mut *addr_of_mut!(postgameMenuInfo);
 
-    trap_GetConfigString(CS_SYSTEMINFO, info.as_mut_ptr(), info.len() as c_int);
+    trap_GetConfigString(CS_SYSTEMINFO, &mut info);
     p.serverId = atoi(Info_ValueForKey(info.as_ptr(), c!("sv_serverid")));
 
-    trap_GetConfigString(CS_SERVERINFO, info.as_mut_ptr(), info.len() as c_int);
+    trap_GetConfigString(CS_SERVERINFO, &mut info);
     Q_strncpyz(map.as_mut_ptr(), Info_ValueForKey(info.as_ptr(), c!("mapname")), map.len() as c_int);
     let arena = UI_GetArenaInfoByMap(map.as_ptr());
     if arena.is_null() {
@@ -594,11 +583,11 @@ pub unsafe extern "C" fn UI_SPPostgameMenu_f() {
 
     if playerGameRank != 1 {
         p.winnerSound =
-            trap_S_RegisterSound(va!(c!("sound/player/announce/%s_wins.wav"), p.placeNames[0].as_ptr()), qfalse);
-        trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c!("music music/loss\n"));
+            trap_S_RegisterSound(cstr_ptr(va!(c!("sound/player/announce/%s_wins.wav"), p.placeNames[0].as_ptr())), false);
+        trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"music music/loss\n");
     } else {
-        p.winnerSound = trap_S_RegisterSound(c!("sound/player/announce/youwin.wav"), qfalse);
-        trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c!("music music/win\n"));
+        p.winnerSound = trap_S_RegisterSound(c"sound/player/announce/youwin.wav", false);
+        trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"music music/win\n");
     }
 
     p.phase = 1;

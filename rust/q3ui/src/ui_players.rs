@@ -67,7 +67,7 @@ unsafe fn UI_PlayerInfo_SetWeapon(pi: *mut playerInfo_t, mut weaponNum: weapon_t
         }
 
         if !(*item).classname.is_null() {
-            pi.weaponModel = trap_R_RegisterModel((*item).world_model[0]);
+            pi.weaponModel = trap_R_RegisterModel(cstr_ptr((*item).world_model[0]));
         }
 
         if pi.weaponModel == 0 {
@@ -85,13 +85,13 @@ unsafe fn UI_PlayerInfo_SetWeapon(pi: *mut playerInfo_t, mut weaponNum: weapon_t
         strcpy(path.as_mut_ptr(), (*item).world_model[0]);
         COM_StripExtension(path.as_ptr(), path.as_mut_ptr());
         strcat(path.as_mut_ptr(), c!("_barrel.md3"));
-        pi.barrelModel = trap_R_RegisterModel(path.as_ptr());
+        pi.barrelModel = trap_R_RegisterModel(cstr(&path));
     }
 
     strcpy(path.as_mut_ptr(), (*item).world_model[0]);
     COM_StripExtension(path.as_ptr(), path.as_mut_ptr());
     strcat(path.as_mut_ptr(), c!("_flash.md3"));
-    pi.flashModel = trap_R_RegisterModel(path.as_ptr());
+    pi.flashModel = trap_R_RegisterModel(cstr(&path));
 
     let c = &mut pi.flashDlightColor;
     match weaponNum {
@@ -254,14 +254,7 @@ unsafe fn UI_PositionEntityOnTag(
     let mut lerped: orientation_t = std::mem::zeroed();
 
     // lerp the tag
-    trap_CM_LerpTag(
-        &mut lerped,
-        parentModel,
-        (*parent).oldframe,
-        (*parent).frame,
-        (1.0 - (*parent).backlerp as f64) as f32,
-        tagName,
-    );
+    trap_CM_LerpTag(&mut lerped, parentModel, (*parent).oldframe, (*parent).frame, (1.0 - (*parent).backlerp as f64) as f32, cstr_ptr(tagName));
 
     // FIXME: allow origin offsets along tag?
     VectorCopy((*parent).origin.as_ptr(), (*entity).origin.as_mut_ptr());
@@ -294,14 +287,7 @@ unsafe fn UI_PositionRotatedEntityOnTag(
     let mut tempAxis: [vec3_t; 3] = [[0.0; 3]; 3];
 
     // lerp the tag
-    trap_CM_LerpTag(
-        &mut lerped,
-        parentModel,
-        (*parent).oldframe,
-        (*parent).frame,
-        (1.0 - (*parent).backlerp as f64) as f32,
-        tagName,
-    );
+    trap_CM_LerpTag(&mut lerped, parentModel, (*parent).oldframe, (*parent).frame, (1.0 - (*parent).backlerp as f64) as f32, cstr_ptr(tagName));
 
     // FIXME: allow origin offsets along tag?
     VectorCopy((*parent).origin.as_ptr(), (*entity).origin.as_mut_ptr());
@@ -329,7 +315,7 @@ unsafe fn UI_SetLerpFrameAnimation(ci: *mut playerInfo_t, lf: *mut lerpFrame_t, 
     newAnimation &= !ANIM_TOGGLEBIT;
 
     if newAnimation < 0 || newAnimation >= MAX_ANIMATIONS {
-        trap_Error(va!(c!("Bad animation number: %i"), newAnimation));
+        trap_Error(cstr_ptr(va!(c!("Bad animation number: %i"), newAnimation)));
     }
 
     let anim = (*ci).animations.as_mut_ptr().offset(newAnimation as isize);
@@ -855,13 +841,7 @@ pub unsafe extern "C" fn UI_DrawPlayer(
 
         // make a dlight for the flash
         if (*pi).flashDlightColor[0] != 0.0 || (*pi).flashDlightColor[1] != 0.0 || (*pi).flashDlightColor[2] != 0.0 {
-            trap_R_AddLightToScene(
-                flash.origin.as_ptr(),
-                (200 + (rand() & 31)) as f32,
-                (*pi).flashDlightColor[0],
-                (*pi).flashDlightColor[1],
-                (*pi).flashDlightColor[2],
-            );
+            trap_R_AddLightToScene(&flash.origin, (200 + (rand() & 31)) as f32, (*pi).flashDlightColor[0], (*pi).flashDlightColor[1], (*pi).flashDlightColor[2]);
         }
     }
 
@@ -869,7 +849,7 @@ pub unsafe extern "C" fn UI_DrawPlayer(
     // add the chat icon
     //
     if (*pi).chat != 0 {
-        UI_PlayerFloatSprite(pi, origin.as_ptr(), trap_R_RegisterShaderNoMip(c!("sprites/balloon3")));
+        UI_PlayerFloatSprite(pi, origin.as_ptr(), trap_R_RegisterShaderNoMip(c"sprites/balloon3"));
     }
 
     //
@@ -878,12 +858,12 @@ pub unsafe extern "C" fn UI_DrawPlayer(
     origin[0] -= 100.0; // + = behind, - = in front
     origin[1] += 100.0; // + = left, - = right
     origin[2] += 100.0; // + = above, - = below
-    trap_R_AddLightToScene(origin.as_ptr(), 500.0, 1.0, 1.0, 1.0);
+    trap_R_AddLightToScene(&origin, 500.0, 1.0, 1.0, 1.0);
 
     origin[0] -= 100.0;
     origin[1] -= 100.0;
     origin[2] -= 100.0;
-    trap_R_AddLightToScene(origin.as_ptr(), 500.0, 1.0, 0.0, 0.0);
+    trap_R_AddLightToScene(&origin, 500.0, 1.0, 0.0, 0.0);
 
     trap_R_RenderScene(&refdef);
 }
@@ -899,13 +879,13 @@ unsafe fn UI_RegisterClientSkin(pi: *mut playerInfo_t, modelName: *const c_char,
     let size = filename.len() as c_int;
 
     com_sprintf!(filename.as_mut_ptr(), size, c!("models/players/%s/lower_%s.skin"), modelName, skinName);
-    pi.legsSkin = trap_R_RegisterSkin(filename.as_ptr());
+    pi.legsSkin = trap_R_RegisterSkin(cstr(&filename));
 
     com_sprintf!(filename.as_mut_ptr(), size, c!("models/players/%s/upper_%s.skin"), modelName, skinName);
-    pi.torsoSkin = trap_R_RegisterSkin(filename.as_ptr());
+    pi.torsoSkin = trap_R_RegisterSkin(cstr(&filename));
 
     com_sprintf!(filename.as_mut_ptr(), size, c!("models/players/%s/head_%s.skin"), modelName, skinName);
-    pi.headSkin = trap_R_RegisterSkin(filename.as_ptr());
+    pi.headSkin = trap_R_RegisterSkin(cstr(&filename));
 
     if pi.legsSkin == 0 || pi.torsoSkin == 0 || pi.headSkin == 0 {
         return qfalse;
@@ -931,7 +911,7 @@ unsafe fn UI_ParseAnimationFile(filename: *const c_char, animations: *mut animat
     std::ptr::write_bytes(animations, 0, MAX_ANIMATIONS as usize);
 
     // load the file
-    let len = trap_FS_FOpenFile(filename, &mut f, FS_READ);
+    let len = trap_FS_FOpenFile(cstr_ptr(filename), Some(&mut f), FS_READ);
     if len <= 0 {
         return qfalse;
     }
@@ -939,7 +919,7 @@ unsafe fn UI_ParseAnimationFile(filename: *const c_char, animations: *mut animat
         com_printf!(c!("File %s too long\n"), filename);
         return qfalse;
     }
-    trap_FS_Read(text.as_mut_ptr() as *mut c_void, len, f);
+    trap_FS_Read(cbytes_mut(&mut text[..len as usize]), f);
     text[len as usize] = 0;
     trap_FS_FCloseFile(f);
 
@@ -1071,21 +1051,21 @@ pub unsafe extern "C" fn UI_RegisterClientModelname(pi: *mut playerInfo_t, model
     // load cmodels before models so filecache works
 
     com_sprintf!(filename.as_mut_ptr(), size, c!("models/players/%s/lower.md3"), modelName.as_ptr());
-    (*pi).legsModel = trap_R_RegisterModel(filename.as_ptr());
+    (*pi).legsModel = trap_R_RegisterModel(cstr(&filename));
     if (*pi).legsModel == 0 {
         com_printf!(c!("Failed to load model file %s\n"), filename.as_ptr());
         return qfalse;
     }
 
     com_sprintf!(filename.as_mut_ptr(), size, c!("models/players/%s/upper.md3"), modelName.as_ptr());
-    (*pi).torsoModel = trap_R_RegisterModel(filename.as_ptr());
+    (*pi).torsoModel = trap_R_RegisterModel(cstr(&filename));
     if (*pi).torsoModel == 0 {
         com_printf!(c!("Failed to load model file %s\n"), filename.as_ptr());
         return qfalse;
     }
 
     com_sprintf!(filename.as_mut_ptr(), size, c!("models/players/%s/head.md3"), modelName.as_ptr());
-    (*pi).headModel = trap_R_RegisterModel(filename.as_ptr());
+    (*pi).headModel = trap_R_RegisterModel(cstr(&filename));
     if (*pi).headModel == 0 {
         com_printf!(c!("Failed to load model file %s\n"), filename.as_ptr());
         return qfalse;

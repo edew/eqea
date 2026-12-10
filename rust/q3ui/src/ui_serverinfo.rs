@@ -44,14 +44,14 @@ pub unsafe extern "C" fn Favorites_Add() {
     let mut serverbuff = [0 as c_char; 128];
     let mut best: c_int;
 
-    trap_Cvar_VariableStringBuffer(c!("cl_currentServerAddress"), serverbuff.as_mut_ptr(), serverbuff.len() as c_int);
+    trap_Cvar_VariableStringBuffer(c"cl_currentServerAddress", &mut serverbuff);
     if serverbuff[0] == 0 {
         return;
     }
 
     best = 0;
     for i in 0..MAX_FAVORITESERVERS {
-        trap_Cvar_VariableStringBuffer(va!(c!("server%d"), i + 1), adrstr.as_mut_ptr(), adrstr.len() as c_int);
+        trap_Cvar_VariableStringBuffer(cstr_ptr(va!(c!("server%d"), i + 1)), &mut adrstr);
         if Q_stricmp(serverbuff.as_ptr(), adrstr.as_ptr()) == 0 {
             // already in list
             return;
@@ -64,7 +64,7 @@ pub unsafe extern "C" fn Favorites_Add() {
     }
 
     if best != 0 {
-        trap_Cvar_Set(va!(c!("server%d"), best), serverbuff.as_ptr());
+        trap_Cvar_Set(cstr_ptr(va!(c!("server%d"), best)), cstr(&serverbuff));
     }
 }
 
@@ -155,7 +155,7 @@ pub unsafe extern "C" fn ServerInfo_Cache() {
     // touch all our pics
     let mut i = 0;
     while !serverinfo_artlist[i].is_null() {
-        trap_R_RegisterShaderNoMip(serverinfo_artlist[i]);
+        trap_R_RegisterShaderNoMip(cstr_ptr(serverinfo_artlist[i]));
         i += 1;
     }
 }
@@ -213,7 +213,7 @@ pub unsafe extern "C" fn UI_ServerInfoMenu() {
     m.add.string = c!("ADD TO FAVORITES") as *mut c_char;
     m.add.style = UI_CENTER | UI_SMALLFONT;
     m.add.color = color_red.as_mut_ptr();
-    if trap_Cvar_VariableValue(c!("sv_running")) != 0.0 {
+    if trap_Cvar_VariableValue(c"sv_running") != 0.0 {
         m.add.generic.flags |= QMF_GRAYED;
     }
 
@@ -228,7 +228,7 @@ pub unsafe extern "C" fn UI_ServerInfoMenu() {
     m.back.height = 64;
     m.back.focuspic = SERVERINFO_BACK1 as *mut c_char;
 
-    trap_GetConfigString(CS_SERVERINFO as c_int, m.info.as_mut_ptr(), MAX_INFO_STRING as c_int);
+    trap_GetConfigString(CS_SERVERINFO as c_int, &mut m.info[..MAX_INFO_STRING as usize]);
 
     m.numlines = 0;
     s = m.info.as_ptr();

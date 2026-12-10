@@ -119,18 +119,18 @@ unsafe fn UI_LoadArenasFromFile(filename: *const c_char) {
     let mut f: fileHandle_t = 0;
     let mut buf = [0 as c_char; MAX_ARENAS_TEXT as usize];
 
-    let len = trap_FS_FOpenFile(filename, &mut f, FS_READ);
+    let len = trap_FS_FOpenFile(cstr_ptr(filename), Some(&mut f), FS_READ);
     if f == 0 {
-        trap_Print(va!(c!("^1file not found: %s\n"), filename));
+        trap_Print(cstr_ptr(va!(c!("^1file not found: %s\n"), filename)));
         return;
     }
     if len >= MAX_ARENAS_TEXT {
-        trap_Print(va!(c!("^1file too large: %s is %i, max allowed is %i"), filename, len, MAX_ARENAS_TEXT));
+        trap_Print(cstr_ptr(va!(c!("^1file too large: %s is %i, max allowed is %i"), filename, len, MAX_ARENAS_TEXT)));
         trap_FS_FCloseFile(f);
         return;
     }
 
-    trap_FS_Read(buf.as_mut_ptr() as *mut c_void, len, f);
+    trap_FS_Read(cbytes_mut(&mut buf[..len as usize]), f);
     *buf.as_mut_ptr().offset(len as isize) = 0;
     trap_FS_FCloseFile(f);
 
@@ -153,7 +153,7 @@ unsafe fn UI_LoadArenas() {
 
     ui_numArenas = 0;
 
-    trap_Cvar_Register(&mut arenasFile, c!("g_arenasFile"), c!(""), CVAR_INIT | CVAR_ROM);
+    trap_Cvar_Register(Some(&mut arenasFile), c"g_arenasFile", c"", CVAR_INIT | CVAR_ROM);
     if arenasFile.string[0] != 0 {
         UI_LoadArenasFromFile(arenasFile.string.as_ptr());
     } else {
@@ -161,7 +161,7 @@ unsafe fn UI_LoadArenas() {
     }
 
     // get all arenas from .arena files
-    let numdirs = trap_FS_GetFileList(c!("scripts"), c!(".arena"), dirlist.as_mut_ptr(), 1024);
+    let numdirs = trap_FS_GetFileList(c"scripts", c".arena", &mut dirlist[..1024]);
     let mut dirptr = dirlist.as_mut_ptr();
     for _ in 0..numdirs {
         let dirlen = strlen(dirptr);
@@ -170,9 +170,9 @@ unsafe fn UI_LoadArenas() {
         UI_LoadArenasFromFile(filename.as_ptr());
         dirptr = dirptr.add(dirlen + 1);
     }
-    trap_Print(va!(c!("%i arenas parsed\n"), ui_numArenas));
+    trap_Print(cstr_ptr(va!(c!("%i arenas parsed\n"), ui_numArenas)));
     if outOfMemory != 0 {
-        trap_Print(c!("^3WARNING: not anough memory in pool to load all arenas\n"));
+        trap_Print(c"^3WARNING: not anough memory in pool to load all arenas\n");
     }
 
     // set initial numbers
@@ -207,7 +207,7 @@ unsafe fn UI_LoadArenas() {
     let n = ui_numSinglePlayerArenas % ARENAS_PER_TIER;
     if n != 0 {
         ui_numSinglePlayerArenas -= n;
-        trap_Print(va!(c!("%i arenas ignored to make count divisible by %i\n"), n, ARENAS_PER_TIER));
+        trap_Print(cstr_ptr(va!(c!("%i arenas ignored to make count divisible by %i\n"), n, ARENAS_PER_TIER)));
     }
 
     // go through once more and assign number to the levels
@@ -245,7 +245,7 @@ UI_GetArenaInfoByNumber
 */
 pub unsafe extern "C" fn UI_GetArenaInfoByNumber(num: c_int) -> *const c_char {
     if num < 0 || num >= ui_numArenas {
-        trap_Print(va!(c!("^1Invalid arena number: %i\n"), num));
+        trap_Print(cstr_ptr(va!(c!("^1Invalid arena number: %i\n"), num)));
         return null();
     }
 
@@ -298,24 +298,24 @@ unsafe fn UI_LoadBotsFromFile(filename: *const c_char) {
     let mut f: fileHandle_t = 0;
     let mut buf = [0 as c_char; MAX_BOTS_TEXT as usize];
 
-    let len = trap_FS_FOpenFile(filename, &mut f, FS_READ);
+    let len = trap_FS_FOpenFile(cstr_ptr(filename), Some(&mut f), FS_READ);
     if f == 0 {
-        trap_Print(va!(c!("^1file not found: %s\n"), filename));
+        trap_Print(cstr_ptr(va!(c!("^1file not found: %s\n"), filename)));
         return;
     }
     if len >= MAX_BOTS_TEXT {
-        trap_Print(va!(c!("^1file too large: %s is %i, max allowed is %i"), filename, len, MAX_BOTS_TEXT));
+        trap_Print(cstr_ptr(va!(c!("^1file too large: %s is %i, max allowed is %i"), filename, len, MAX_BOTS_TEXT)));
         trap_FS_FCloseFile(f);
         return;
     }
 
-    trap_FS_Read(buf.as_mut_ptr() as *mut c_void, len, f);
+    trap_FS_Read(cbytes_mut(&mut buf[..len as usize]), f);
     *buf.as_mut_ptr().offset(len as isize) = 0;
     trap_FS_FCloseFile(f);
 
     ui_numBots += UI_ParseInfos(buf.as_mut_ptr(), MAX_BOTS - ui_numBots, ui_botInfos.as_mut_ptr().offset(ui_numBots as isize));
     if outOfMemory != 0 {
-        trap_Print(c!("^3WARNING: not anough memory in pool to load all bots\n"));
+        trap_Print(c"^3WARNING: not anough memory in pool to load all bots\n");
     }
 }
 
@@ -331,7 +331,7 @@ unsafe fn UI_LoadBots() {
 
     ui_numBots = 0;
 
-    trap_Cvar_Register(&mut botsFile, c!("g_botsFile"), c!(""), CVAR_INIT | CVAR_ROM);
+    trap_Cvar_Register(Some(&mut botsFile), c"g_botsFile", c"", CVAR_INIT | CVAR_ROM);
     if botsFile.string[0] != 0 {
         UI_LoadBotsFromFile(botsFile.string.as_ptr());
     } else {
@@ -339,7 +339,7 @@ unsafe fn UI_LoadBots() {
     }
 
     // get all bots from .bot files
-    let numdirs = trap_FS_GetFileList(c!("scripts"), c!(".bot"), dirlist.as_mut_ptr(), 1024);
+    let numdirs = trap_FS_GetFileList(c"scripts", c".bot", &mut dirlist[..1024]);
     let mut dirptr = dirlist.as_mut_ptr();
     for _ in 0..numdirs {
         let dirlen = strlen(dirptr);
@@ -348,7 +348,7 @@ unsafe fn UI_LoadBots() {
         UI_LoadBotsFromFile(filename.as_ptr());
         dirptr = dirptr.add(dirlen + 1);
     }
-    trap_Print(va!(c!("%i bots parsed\n"), ui_numBots));
+    trap_Print(cstr_ptr(va!(c!("%i bots parsed\n"), ui_numBots)));
 }
 
 /*
@@ -358,7 +358,7 @@ UI_GetBotInfoByNumber
 */
 pub unsafe extern "C" fn UI_GetBotInfoByNumber(num: c_int) -> *mut c_char {
     if num < 0 || num >= ui_numBots {
-        trap_Print(va!(c!("^1Invalid bot number: %i\n"), num));
+        trap_Print(cstr_ptr(va!(c!("^1Invalid bot number: %i\n"), num)));
         return null_mut();
     }
     ui_botInfos[num as usize]
@@ -407,7 +407,7 @@ pub unsafe extern "C" fn UI_GetBestScore(level: c_int, score: *mut c_int, skill:
     let mut bestScoreSkill = 0;
 
     for n in 1..=5 {
-        trap_Cvar_VariableStringBuffer(va!(c!("g_spScores%i"), n), scores.as_mut_ptr(), MAX_INFO_VALUE as c_int);
+        trap_Cvar_VariableStringBuffer(cstr_ptr(va!(c!("g_spScores%i"), n)), &mut scores[..MAX_INFO_VALUE as usize]);
 
         com_sprintf!(arenaKey.as_mut_ptr(), arenaKey.len() as c_int, c!("l%i"), level);
         let skillScore = atoi(Info_ValueForKey(scores.as_ptr(), arenaKey.as_ptr()));
@@ -443,13 +443,13 @@ pub unsafe extern "C" fn UI_SetBestScore(level: c_int, score: c_int) {
     }
 
     // validate skill
-    let skill = c_ftoi(trap_Cvar_VariableValue(c!("g_spSkill")));
+    let skill = c_ftoi(trap_Cvar_VariableValue(c"g_spSkill"));
     if !(1..=5).contains(&skill) {
         return;
     }
 
     // get scores
-    trap_Cvar_VariableStringBuffer(va!(c!("g_spScores%i"), skill), scores.as_mut_ptr(), MAX_INFO_VALUE as c_int);
+    trap_Cvar_VariableStringBuffer(cstr_ptr(va!(c!("g_spScores%i"), skill)), &mut scores[..MAX_INFO_VALUE as usize]);
 
     // see if this is better
     com_sprintf!(arenaKey.as_mut_ptr(), arenaKey.len() as c_int, c!("l%i"), level);
@@ -460,7 +460,7 @@ pub unsafe extern "C" fn UI_SetBestScore(level: c_int, score: c_int) {
 
     // update scores
     Info_SetValueForKey(scores.as_mut_ptr(), arenaKey.as_ptr(), va!(c!("%i"), score));
-    trap_Cvar_Set(va!(c!("g_spScores%i"), skill), scores.as_ptr());
+    trap_Cvar_Set(cstr_ptr(va!(c!("g_spScores%i"), skill)), cstr(&scores));
 }
 
 /*
@@ -477,17 +477,17 @@ pub unsafe extern "C" fn UI_LogAwardData(award: c_int, data: c_int) {
     }
 
     if award > AWARD_PERFECT as c_int {
-        trap_Print(va!(c!("^1Bad award %i in UI_LogAwardData\n"), award));
+        trap_Print(cstr_ptr(va!(c!("^1Bad award %i in UI_LogAwardData\n"), award)));
         return;
     }
 
-    trap_Cvar_VariableStringBuffer(c!("g_spAwards"), awardData.as_mut_ptr(), awardData.len() as c_int);
+    trap_Cvar_VariableStringBuffer(c"g_spAwards", &mut awardData);
 
     com_sprintf!(key.as_mut_ptr(), key.len() as c_int, c!("a%i"), award);
     let oldValue = atoi(Info_ValueForKey(awardData.as_ptr(), key.as_ptr()));
 
     Info_SetValueForKey(awardData.as_mut_ptr(), key.as_ptr(), va!(c!("%i"), oldValue.wrapping_add(data)));
-    trap_Cvar_Set(c!("g_spAwards"), awardData.as_ptr());
+    trap_Cvar_Set(c"g_spAwards", cstr(&awardData));
 }
 
 /*
@@ -499,7 +499,7 @@ pub unsafe extern "C" fn UI_GetAwardLevel(award: c_int) -> c_int {
     let mut key = [0 as c_char; 16];
     let mut awardData = [0 as c_char; MAX_INFO_VALUE as usize];
 
-    trap_Cvar_VariableStringBuffer(c!("g_spAwards"), awardData.as_mut_ptr(), awardData.len() as c_int);
+    trap_Cvar_VariableStringBuffer(c"g_spAwards", &mut awardData);
 
     com_sprintf!(key.as_mut_ptr(), key.len() as c_int, c!("a%i"), award);
     atoi(Info_ValueForKey(awardData.as_ptr(), key.as_ptr()))
@@ -553,7 +553,7 @@ pub unsafe extern "C" fn UI_ShowTierVideo(tier: c_int) -> qboolean {
         return qfalse;
     }
 
-    trap_Cvar_VariableStringBuffer(c!("g_spVideos"), videos.as_mut_ptr(), videos.len() as c_int);
+    trap_Cvar_VariableStringBuffer(c"g_spVideos", &mut videos);
 
     com_sprintf!(key.as_mut_ptr(), key.len() as c_int, c!("tier%i"), tier);
     if atoi(Info_ValueForKey(videos.as_ptr(), key.as_ptr())) != 0 {
@@ -561,7 +561,7 @@ pub unsafe extern "C" fn UI_ShowTierVideo(tier: c_int) -> qboolean {
     }
 
     Info_SetValueForKey(videos.as_mut_ptr(), key.as_ptr(), va!(c!("%i"), 1));
-    trap_Cvar_Set(c!("g_spVideos"), videos.as_ptr());
+    trap_Cvar_Set(c"g_spVideos", cstr(&videos));
 
     qtrue
 }
@@ -583,7 +583,7 @@ pub unsafe extern "C" fn UI_CanShowTierVideo(tier: c_int) -> qboolean {
         return qfalse;
     }
 
-    trap_Cvar_VariableStringBuffer(c!("g_spVideos"), videos.as_mut_ptr(), videos.len() as c_int);
+    trap_Cvar_VariableStringBuffer(c"g_spVideos", &mut videos);
 
     com_sprintf!(key.as_mut_ptr(), key.len() as c_int, c!("tier%i"), tier);
     if atoi(Info_ValueForKey(videos.as_ptr(), key.as_ptr())) != 0 {
@@ -636,13 +636,13 @@ Clears the scores and sets the difficutly level
 ===============
 */
 pub unsafe extern "C" fn UI_NewGame() {
-    trap_Cvar_Set(c!("g_spScores1"), c!(""));
-    trap_Cvar_Set(c!("g_spScores2"), c!(""));
-    trap_Cvar_Set(c!("g_spScores3"), c!(""));
-    trap_Cvar_Set(c!("g_spScores4"), c!(""));
-    trap_Cvar_Set(c!("g_spScores5"), c!(""));
-    trap_Cvar_Set(c!("g_spAwards"), c!(""));
-    trap_Cvar_Set(c!("g_spVideos"), c!(""));
+    trap_Cvar_Set(c"g_spScores1", c"");
+    trap_Cvar_Set(c"g_spScores2", c"");
+    trap_Cvar_Set(c"g_spScores3", c"");
+    trap_Cvar_Set(c"g_spScores4", c"");
+    trap_Cvar_Set(c"g_spScores5", c"");
+    trap_Cvar_Set(c"g_spAwards", c"");
+    trap_Cvar_Set(c"g_spVideos", c"");
 }
 
 /*
@@ -691,21 +691,21 @@ pub unsafe extern "C" fn UI_SPUnlock_f() {
     let mut scores = [0 as c_char; MAX_INFO_VALUE as usize];
 
     // get scores for skill 1
-    trap_Cvar_VariableStringBuffer(c!("g_spScores1"), scores.as_mut_ptr(), MAX_INFO_VALUE as c_int);
+    trap_Cvar_VariableStringBuffer(c"g_spScores1", &mut scores[..MAX_INFO_VALUE as usize]);
 
     // update scores
     for level in 0..ui_numSinglePlayerArenas + ui_numSpecialSinglePlayerArenas {
         com_sprintf!(arenaKey.as_mut_ptr(), arenaKey.len() as c_int, c!("l%i"), level);
         Info_SetValueForKey(scores.as_mut_ptr(), arenaKey.as_ptr(), c!("1"));
     }
-    trap_Cvar_Set(c!("g_spScores1"), scores.as_ptr());
+    trap_Cvar_Set(c"g_spScores1", cstr(&scores));
 
     // unlock cinematics
     for tier in 1..=8 {
         UI_ShowTierVideo(tier);
     }
 
-    trap_Print(c!("All levels unlocked at skill level 1\n"));
+    trap_Print(c"All levels unlocked at skill level 1\n");
 
     UI_SPLevelMenu_ReInit();
 }
@@ -719,16 +719,16 @@ pub unsafe extern "C" fn UI_SPUnlockMedals_f() {
     let mut key = [0 as c_char; 16];
     let mut awardData = [0 as c_char; MAX_INFO_VALUE as usize];
 
-    trap_Cvar_VariableStringBuffer(c!("g_spAwards"), awardData.as_mut_ptr(), MAX_INFO_VALUE as c_int);
+    trap_Cvar_VariableStringBuffer(c"g_spAwards", &mut awardData[..MAX_INFO_VALUE as usize]);
 
     for n in 0..6 {
         com_sprintf!(key.as_mut_ptr(), key.len() as c_int, c!("a%i"), n);
         Info_SetValueForKey(awardData.as_mut_ptr(), key.as_ptr(), c!("100"));
     }
 
-    trap_Cvar_Set(c!("g_spAwards"), awardData.as_ptr());
+    trap_Cvar_Set(c"g_spAwards", cstr(&awardData));
 
-    trap_Print(c!("All levels unlocked at 100\n"));
+    trap_Print(c"All levels unlocked at 100\n");
 }
 
 /*
@@ -741,7 +741,7 @@ pub unsafe extern "C" fn UI_InitGameinfo() {
     UI_LoadArenas();
     UI_LoadBots();
 
-    if trap_Cvar_VariableValue(c!("fs_restrict")) != 0.0
+    if trap_Cvar_VariableValue(c"fs_restrict") != 0.0
         || (ui_numSpecialSinglePlayerArenas == 0 && ui_numSinglePlayerArenas == 4)
     {
         uis.demoversion = qtrue;

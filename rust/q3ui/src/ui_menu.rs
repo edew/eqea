@@ -82,8 +82,8 @@ pub unsafe extern "C" fn Main_MenuEvent(ptr: *mut c_void, event: c_int) {
         ID_MODS => UI_ModsMenu(),
 
         ID_TEAMARENA => {
-            trap_Cvar_Set(c!("fs_game"), c!("missionpack"));
-            trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c!("vid_restart;"));
+            trap_Cvar_Set(c"fs_game", c"missionpack");
+            trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"vid_restart;");
         }
 
         ID_EXIT => UI_ConfirmMenu(c!("EXIT GAME?"), None, Some(MainMenu_ExitAction)),
@@ -97,11 +97,11 @@ MainMenu_Cache
 ===============
 */
 pub unsafe extern "C" fn MainMenu_Cache() {
-    s_main.bannerModel = trap_R_RegisterModel(MAIN_BANNER_MODEL);
+    s_main.bannerModel = trap_R_RegisterModel(cstr_ptr(MAIN_BANNER_MODEL));
 }
 
 pub unsafe extern "C" fn ErrorMessage_Key(_key: c_int) -> sfxHandle_t {
-    trap_Cvar_Set(c!("com_errorMessage"), c!(""));
+    trap_Cvar_Set(c"com_errorMessage", c"");
     UI_MainMenu();
     menu_null_sound
 }
@@ -224,7 +224,7 @@ unsafe fn UI_TeamArenaExists() -> bool {
     let mut descptr: *mut c_char;
     let mut dirlen: c_int;
 
-    numdirs = trap_FS_GetFileList(c!("$modlist"), c!(""), dirlist.as_mut_ptr(), dirlist.len() as c_int);
+    numdirs = trap_FS_GetFileList(c"$modlist", c"", &mut dirlist);
     dirptr = dirlist.as_mut_ptr();
     for _ in 0..numdirs {
         dirlen = strlen(dirptr) as c_int + 1;
@@ -264,13 +264,13 @@ pub unsafe extern "C" fn UI_MainMenu() {
     let mut teamArena = false;
     let style: c_int = UI_CENTER | UI_DROPSHADOW;
 
-    trap_Cvar_Set(c!("sv_killserver"), c!("1"));
+    trap_Cvar_Set(c"sv_killserver", c"1");
 
     if uis.demoversion == 0 && ui_cdkeychecked.integer == 0 {
         let mut key = [0 as c_char; 17];
 
-        trap_GetCDKey(key.as_mut_ptr(), key.len() as c_int);
-        if trap_VerifyCDKey(key.as_ptr(), null()) == qfalse {
+        trap_GetCDKey(&mut key);
+        if !trap_VerifyCDKey(cstr(&key), None) {
             UI_CDKeyMenu();
             return;
         }
@@ -282,11 +282,7 @@ pub unsafe extern "C" fn UI_MainMenu() {
     // com_errorMessage would need that too
     MainMenu_Cache();
 
-    trap_Cvar_VariableStringBuffer(
-        c!("com_errorMessage"),
-        s_errorMessage.errorMessage.as_mut_ptr(),
-        s_errorMessage.errorMessage.len() as c_int,
-    );
+    trap_Cvar_VariableStringBuffer(c"com_errorMessage", &mut s_errorMessage.errorMessage);
     if strlen(s_errorMessage.errorMessage.as_ptr()) != 0 {
         s_errorMessage.menu.draw = Some(Main_MenuDraw);
         s_errorMessage.menu.key = Some(ErrorMessage_Key);

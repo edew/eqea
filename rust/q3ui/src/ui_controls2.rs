@@ -372,14 +372,14 @@ unsafe fn Controls_InitCvars() {
         }
 
         // get current value
-        c.value = trap_Cvar_VariableValue(c.name);
+        c.value = trap_Cvar_VariableValue(cstr_ptr(c.name));
 
         // get default value
-        trap_Cvar_Reset(c.name);
-        c.defaultvalue = trap_Cvar_VariableValue(c.name);
+        trap_Cvar_Reset(cstr_ptr(c.name));
+        c.defaultvalue = trap_Cvar_VariableValue(cstr_ptr(c.name));
 
         // restore current value
-        trap_Cvar_SetValue(c.name, c.value);
+        trap_Cvar_SetValue(cstr_ptr(c.name), c.value);
         cvarptr = cvarptr.add(1);
     }
 }
@@ -654,12 +654,12 @@ unsafe extern "C" fn Controls_DrawKeyBinding(self_: *mut c_void) {
     if b1 == -1 {
         strcpy(name.as_mut_ptr(), c!("???"));
     } else {
-        trap_Key_KeynumToStringBuf(b1, name.as_mut_ptr(), 32);
+        trap_Key_KeynumToStringBuf(b1, &mut name[..32]);
         Q_strupr(name.as_mut_ptr());
 
         let b2 = b.bind2;
         if b2 != -1 {
-            trap_Key_KeynumToStringBuf(b2, name2.as_mut_ptr(), 32);
+            trap_Key_KeynumToStringBuf(b2, &mut name2[..32]);
             Q_strupr(name2.as_mut_ptr());
 
             strcat(name.as_mut_ptr(), c!(" or "));
@@ -749,7 +749,7 @@ Controls_DrawPlayer
 unsafe extern "C" fn Controls_DrawPlayer(self_: *mut c_void) {
     let mut buf: [c_char; MAX_QPATH as usize] = [0; MAX_QPATH as usize];
 
-    trap_Cvar_VariableStringBuffer(c!("model"), buf.as_mut_ptr(), buf.len() as c_int);
+    trap_Cvar_VariableStringBuffer(c"model", &mut buf);
     if strcmp(buf.as_ptr(), s_controls.playerModel.as_ptr()) != 0 {
         UI_PlayerInfo_SetModel(addr_of_mut!(s_controls.playerinfo), buf.as_ptr());
         strcpy(addr_of_mut!(s_controls.playerModel) as *mut c_char, buf.as_ptr());
@@ -780,7 +780,7 @@ unsafe fn Controls_GetKeyAssignment(command: *const c_char, twokeys: *mut c_int)
     let mut count: c_int = 0;
 
     for j in 0..256 {
-        trap_Key_GetBindingBuf(j, b.as_mut_ptr(), 256);
+        trap_Key_GetBindingBuf(j, &mut b[..256]);
         if b[0] == 0 {
             continue;
         }
@@ -849,29 +849,29 @@ unsafe fn Controls_SetConfig() {
         }
 
         if b.bind1 != -1 {
-            trap_Key_SetBinding(b.bind1, b.command);
+            trap_Key_SetBinding(b.bind1, cstr_ptr(b.command));
 
             if b.bind2 != -1 {
-                trap_Key_SetBinding(b.bind2, b.command);
+                trap_Key_SetBinding(b.bind2, cstr_ptr(b.command));
             }
         }
         bindptr = bindptr.add(1);
     }
 
     if s.invertmouse.curvalue != 0 {
-        trap_Cvar_SetValue(c!("m_pitch"), -((trap_Cvar_VariableValue(c!("m_pitch")) as f64).abs()) as f32);
+        trap_Cvar_SetValue(c"m_pitch", -((trap_Cvar_VariableValue(c"m_pitch") as f64).abs()) as f32);
     } else {
-        trap_Cvar_SetValue(c!("m_pitch"), (trap_Cvar_VariableValue(c!("m_pitch")) as f64).abs() as f32);
+        trap_Cvar_SetValue(c"m_pitch", (trap_Cvar_VariableValue(c"m_pitch") as f64).abs() as f32);
     }
 
-    trap_Cvar_SetValue(c!("m_filter"), s.smoothmouse.curvalue as f32);
-    trap_Cvar_SetValue(c!("cl_run"), s.alwaysrun.curvalue as f32);
-    trap_Cvar_SetValue(c!("cg_autoswitch"), s.autoswitch.curvalue as f32);
-    trap_Cvar_SetValue(c!("sensitivity"), s.sensitivity.curvalue);
-    trap_Cvar_SetValue(c!("in_joystick"), s.joyenable.curvalue as f32);
-    trap_Cvar_SetValue(c!("joy_threshold"), s.joythreshold.curvalue);
-    trap_Cvar_SetValue(c!("cl_freelook"), s.freelook.curvalue as f32);
-    trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c!("in_restart\n"));
+    trap_Cvar_SetValue(c"m_filter", s.smoothmouse.curvalue as f32);
+    trap_Cvar_SetValue(c"cl_run", s.alwaysrun.curvalue as f32);
+    trap_Cvar_SetValue(c"cg_autoswitch", s.autoswitch.curvalue as f32);
+    trap_Cvar_SetValue(c"sensitivity", s.sensitivity.curvalue);
+    trap_Cvar_SetValue(c"in_joystick", s.joyenable.curvalue as f32);
+    trap_Cvar_SetValue(c"joy_threshold", s.joythreshold.curvalue);
+    trap_Cvar_SetValue(c"cl_freelook", s.freelook.curvalue as f32);
+    trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"in_restart\n");
 }
 
 /*
@@ -985,11 +985,11 @@ unsafe extern "C" fn Controls_MenuKey(mut key: c_int) -> sfxHandle_t {
                 found = qtrue;
                 if key == -1 {
                     if b.bind1 != -1 {
-                        trap_Key_SetBinding(b.bind1, c!(""));
+                        trap_Key_SetBinding(b.bind1, c"");
                         b.bind1 = -1;
                     }
                     if b.bind2 != -1 {
-                        trap_Key_SetBinding(b.bind2, c!(""));
+                        trap_Key_SetBinding(b.bind2, c"");
                         b.bind2 = -1;
                     }
                 } else if b.bind1 == -1 {
@@ -997,8 +997,8 @@ unsafe extern "C" fn Controls_MenuKey(mut key: c_int) -> sfxHandle_t {
                 } else if b.bind1 != key && b.bind2 == -1 {
                     b.bind2 = key;
                 } else {
-                    trap_Key_SetBinding(b.bind1, c!(""));
-                    trap_Key_SetBinding(b.bind2, c!(""));
+                    trap_Key_SetBinding(b.bind1, c"");
+                    trap_Key_SetBinding(b.bind2, c"");
                     b.bind1 = key;
                     b.bind2 = -1;
                 }
@@ -1175,7 +1175,7 @@ unsafe fn Controls_InitWeapons() {
     let mut item = addr_of_mut!(bg_itemlist).cast::<gitem_t>().add(1);
     while !(*item).classname.is_null() {
         if (*item).giType == IT_WEAPON {
-            trap_R_RegisterModel((*item).world_model[0]);
+            trap_R_RegisterModel(cstr_ptr((*item).world_model[0]));
         }
         item = item.add(1);
     }
@@ -1368,7 +1368,7 @@ unsafe fn Controls_MenuInit() {
 
     add!(back);
 
-    trap_Cvar_VariableStringBuffer(c!("name"), s.name.string, 16);
+    trap_Cvar_VariableStringBuffer(c"name", cbuf(s.name.string, 16));
     Q_CleanStr(s.name.string);
 
     // initialize the configurable cvars
@@ -1396,10 +1396,10 @@ Controls_Cache
 =================
 */
 pub unsafe extern "C" fn Controls_Cache() {
-    trap_R_RegisterShaderNoMip(ART_BACK0);
-    trap_R_RegisterShaderNoMip(ART_BACK1);
-    trap_R_RegisterShaderNoMip(ART_FRAMEL);
-    trap_R_RegisterShaderNoMip(ART_FRAMER);
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK1));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMEL));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMER));
 }
 
 /*

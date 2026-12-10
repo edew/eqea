@@ -21,7 +21,7 @@ pub unsafe fn Com_Error_fmt(_level: c_int, f: Fmt) -> ! {
 
     f(text.as_mut_ptr(), text.len());
 
-    trap_Error(va!(c!("%s"), text.as_ptr()));
+    trap_Error(cstr_ptr(va!(c!("%s"), text.as_ptr())));
     std::process::abort()
 }
 
@@ -31,7 +31,7 @@ pub unsafe fn Com_Printf_fmt(f: Fmt) {
 
     f(text.as_mut_ptr(), text.len());
 
-    trap_Print(va!(c!("%s"), text.as_ptr()));
+    trap_Print(cstr_ptr(va!(c!("%s"), text.as_ptr())));
 }
 
 /*
@@ -70,7 +70,7 @@ pub unsafe extern "C" fn UI_PushMenu(menu: *mut menuframework_s) {
 
     if i == uis.menusp {
         if uis.menusp >= MAX_MENUDEPTH {
-            trap_Error(c!("UI_PushMenu: menu stack overflow"));
+            trap_Error(c"UI_PushMenu: menu stack overflow");
         }
 
         uis.stack[uis.menusp as usize] = menu;
@@ -113,7 +113,7 @@ pub unsafe extern "C" fn UI_PopMenu() {
     uis.menusp -= 1;
 
     if uis.menusp < 0 {
-        trap_Error(c!("UI_PopMenu: menu stack underflow"));
+        trap_Error(c"UI_PopMenu: menu stack underflow");
     }
 
     if uis.menusp != 0 {
@@ -130,7 +130,7 @@ pub unsafe extern "C" fn UI_ForceMenuOff() {
 
     trap_Key_SetCatcher(trap_Key_GetCatcher() & !KEYCATCH_UI);
     trap_Key_ClearStates();
-    trap_Cvar_Set(c!("cl_paused"), c!("0"));
+    trap_Cvar_Set(c"cl_paused", c"0");
 }
 
 /*
@@ -323,7 +323,7 @@ unsafe fn UI_DrawBannerString2(x: c_int, y: c_int, str_: *const c_char, color: *
     let mut fheight: f32;
 
     // draw the colored text
-    trap_R_SetColor(color);
+    trap_R_SetColor(v4(color));
 
     ax = x as f32 * uis.scale + uis.bias;
     ay = y as f32 * uis.scale;
@@ -347,7 +347,7 @@ unsafe fn UI_DrawBannerString2(x: c_int, y: c_int, str_: *const c_char, color: *
         s = s.add(1);
     }
 
-    trap_R_SetColor(null());
+    trap_R_SetColor(None);
 }
 
 pub unsafe extern "C" fn UI_DrawBannerString(mut x: c_int, y: c_int, str_: *const c_char, style: c_int, color: *mut vec_t) {
@@ -431,7 +431,7 @@ unsafe fn UI_DrawProportionalString2(
     let mut fheight: f32;
 
     // draw the colored text
-    trap_R_SetColor(color);
+    trap_R_SetColor(v4(color));
 
     ax = x as f32 * uis.scale + uis.bias;
     ay = y as f32 * uis.scale;
@@ -455,7 +455,7 @@ unsafe fn UI_DrawProportionalString2(
         s = s.add(1);
     }
 
-    trap_R_SetColor(null());
+    trap_R_SetColor(None);
 }
 
 /*
@@ -633,7 +633,7 @@ unsafe fn UI_DrawString2(x: c_int, y: c_int, str_: *const c_char, color: *mut ve
     }
 
     // draw the colored text
-    trap_R_SetColor(color);
+    trap_R_SetColor(v4(color));
 
     ax = x as f32 * uis.scale + uis.bias;
     ay = y as f32 * uis.scale;
@@ -646,7 +646,7 @@ unsafe fn UI_DrawString2(x: c_int, y: c_int, str_: *const c_char, color: *mut ve
             if forceColor == 0 {
                 tempcolor = g_color_table[ColorIndex(*s.add(1) as c_int) as usize];
                 tempcolor[3] = *color.add(3);
-                trap_R_SetColor(tempcolor.as_ptr());
+                trap_R_SetColor(Some(&tempcolor));
             }
             s = s.add(2);
             continue;
@@ -673,7 +673,7 @@ unsafe fn UI_DrawString2(x: c_int, y: c_int, str_: *const c_char, color: *mut ve
         s = s.add(1);
     }
 
-    trap_R_SetColor(null());
+    trap_R_SetColor(None);
 }
 
 /*
@@ -778,13 +778,13 @@ pub unsafe extern "C" fn UI_IsFullscreen() -> qboolean {
 
 unsafe extern "C" fn NeedCDAction(result: qboolean) {
     if result == 0 {
-        trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c!("quit\n"));
+        trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"quit\n");
     }
 }
 
 unsafe extern "C" fn NeedCDKeyAction(result: qboolean) {
     if result == 0 {
-        trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c!("quit\n"));
+        trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"quit\n");
     }
 }
 
@@ -812,7 +812,7 @@ pub unsafe extern "C" fn UI_SetActiveMenu(menu: uiMenuCommand_t) {
             UI_RankingsMenu();
             return;
             */
-            trap_Cvar_Set(c!("cl_paused"), c!("1"));
+            trap_Cvar_Set(c"cl_paused", c"1");
             UI_InGameMenu();
         }
 
@@ -919,7 +919,7 @@ pub unsafe extern "C" fn UI_MouseEvent(dx: c_int, dy: c_int) {
 pub unsafe extern "C" fn UI_Argv(arg: c_int) -> *mut c_char {
     static mut buffer: [c_char; MAX_STRING_CHARS as usize] = [0; MAX_STRING_CHARS as usize];
 
-    trap_Argv(arg, buffer.as_mut_ptr(), buffer.len() as c_int);
+    trap_Argv(arg, &mut buffer);
 
     buffer.as_mut_ptr()
 }
@@ -927,7 +927,7 @@ pub unsafe extern "C" fn UI_Argv(arg: c_int) -> *mut c_char {
 pub unsafe extern "C" fn UI_Cvar_VariableString(var_name: *const c_char) -> *mut c_char {
     static mut buffer: [c_char; MAX_STRING_CHARS as usize] = [0; MAX_STRING_CHARS as usize];
 
-    trap_Cvar_VariableStringBuffer(var_name, buffer.as_mut_ptr(), buffer.len() as c_int);
+    trap_Cvar_VariableStringBuffer(cstr_ptr(var_name), &mut buffer);
 
     buffer.as_mut_ptr()
 }
@@ -1045,7 +1045,7 @@ pub unsafe extern "C" fn UI_Init() {
     UI_InitGameinfo();
 
     // cache redundant calulations
-    trap_GetGlconfig(addr_of_mut!(uis.glconfig));
+    trap_GetGlconfig(&mut uis.glconfig);
 
     // for 640x480 virtualized screen
     uis.scale = (uis.glconfig.vidHeight as f64 * (1.0 / 480.0)) as f32;
@@ -1082,7 +1082,7 @@ pub unsafe extern "C" fn UI_AdjustFrom640(x: *mut f32, y: *mut f32, w: *mut f32,
 pub unsafe extern "C" fn UI_DrawNamedPic(mut x: f32, mut y: f32, mut width: f32, mut height: f32, picname: *const c_char) {
     let hShader: qhandle_t;
 
-    hShader = trap_R_RegisterShaderNoMip(picname);
+    hShader = trap_R_RegisterShaderNoMip(cstr_ptr(picname));
     UI_AdjustFrom640(&mut x, &mut y, &mut width, &mut height);
     trap_R_DrawStretchPic(x, y, width, height, 0.0, 0.0, 1.0, 1.0, hShader);
 }
@@ -1125,16 +1125,16 @@ Coordinates are 640*480 virtual values
 =================
 */
 pub unsafe extern "C" fn UI_FillRect(mut x: f32, mut y: f32, mut width: f32, mut height: f32, color: *const f32) {
-    trap_R_SetColor(color);
+    trap_R_SetColor(v4(color));
 
     UI_AdjustFrom640(&mut x, &mut y, &mut width, &mut height);
     trap_R_DrawStretchPic(x, y, width, height, 0.0, 0.0, 0.0, 0.0, uis.whiteShader);
 
-    trap_R_SetColor(null());
+    trap_R_SetColor(None);
 }
 
 pub unsafe extern "C" fn UI_SetColor(rgba: *const f32) {
-    trap_R_SetColor(rgba);
+    trap_R_SetColor(v4(rgba));
 }
 
 /*

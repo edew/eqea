@@ -43,7 +43,7 @@ unsafe extern "C" fn UI_CDKeyMenu_Event(ptr: *mut c_void, event: c_int) {
     match (*(ptr as *mut menucommon_s)).id {
         ID_ACCEPT => {
             if cdkeyMenuInfo.cdkey.field.buffer[0] != 0 {
-                trap_SetCDKey(cdkeyMenuInfo.cdkey.field.buffer.as_mut_ptr());
+                trap_SetCDKey(cstr(&cdkeyMenuInfo.cdkey.field.buffer));
             }
             UI_PopMenu();
         }
@@ -114,7 +114,7 @@ unsafe extern "C" fn UI_CDKeyMenu_DrawKey(self_: *mut c_void) {
 
     // draw cursor if we have focus
     if focus {
-        if trap_Key_GetOverstrikeMode() != 0 {
+        if trap_Key_GetOverstrikeMode() {
             c = 11;
         } else {
             c = 10;
@@ -154,7 +154,7 @@ UI_CDKeyMenu_Init
 ===============
 */
 unsafe fn UI_CDKeyMenu_Init() {
-    trap_Cvar_Set(c!("ui_cdkeychecked"), c!("1"));
+    trap_Cvar_Set(c"ui_cdkeychecked", c"1");
 
     UI_CDKeyMenu_Cache();
 
@@ -217,8 +217,8 @@ unsafe fn UI_CDKeyMenu_Init() {
         Menu_AddItem(&mut m.menu, addr_of_mut!(m.back) as *mut c_void);
     }
 
-    trap_GetCDKey(m.cdkey.field.buffer.as_mut_ptr(), m.cdkey.field.maxchars + 1);
-    if trap_VerifyCDKey(m.cdkey.field.buffer.as_ptr(), null()) == qfalse {
+    trap_GetCDKey(&mut m.cdkey.field.buffer[..(m.cdkey.field.maxchars + 1) as usize]);
+    if !trap_VerifyCDKey(cstr(&m.cdkey.field.buffer), None) {
         m.cdkey.field.buffer[0] = 0;
     }
 }
@@ -229,11 +229,11 @@ UI_CDKeyMenu_Cache
 =================
 */
 pub unsafe extern "C" fn UI_CDKeyMenu_Cache() {
-    trap_R_RegisterShaderNoMip(ART_ACCEPT0);
-    trap_R_RegisterShaderNoMip(ART_ACCEPT1);
-    trap_R_RegisterShaderNoMip(ART_BACK0);
-    trap_R_RegisterShaderNoMip(ART_BACK1);
-    trap_R_RegisterShaderNoMip(ART_FRAME);
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_ACCEPT0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_ACCEPT1));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK1));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAME));
 }
 
 /*

@@ -95,18 +95,18 @@ unsafe fn UI_LoadArenasFromFile(filename: *const c_char) {
     let mut f: fileHandle_t = 0;
     let mut buf = [0 as c_char; MAX_ARENAS_TEXT as usize];
 
-    len = trap_FS_FOpenFile(filename, &mut f, FS_READ);
+    len = trap_FS_FOpenFile(cstr_ptr(filename), Some(&mut f), FS_READ);
     if f == 0 {
-        trap_Print(va!(c!("^1file not found: %s\n"), filename));
+        trap_Print(cstr_ptr(va!(c!("^1file not found: %s\n"), filename)));
         return;
     }
     if len >= MAX_ARENAS_TEXT {
-        trap_Print(va!(c!("^1file too large: %s is %i, max allowed is %i"), filename, len, MAX_ARENAS_TEXT));
+        trap_Print(cstr_ptr(va!(c!("^1file too large: %s is %i, max allowed is %i"), filename, len, MAX_ARENAS_TEXT)));
         trap_FS_FCloseFile(f);
         return;
     }
 
-    trap_FS_Read(buf.as_mut_ptr() as *mut c_void, len, f);
+    trap_FS_Read(cbytes_mut(&mut buf[..len as usize]), f);
     *buf.as_mut_ptr().offset(len as isize) = 0;
     trap_FS_FCloseFile(f);
 
@@ -136,7 +136,7 @@ pub unsafe extern "C" fn UI_LoadArenas() {
     ui_numArenas = 0;
     uiInfo.mapCount = 0;
 
-    trap_Cvar_Register(&mut arenasFile, c!("g_arenasFile"), c!(""), CVAR_INIT | CVAR_ROM);
+    trap_Cvar_Register(Some(&mut arenasFile), c"g_arenasFile", c"", CVAR_INIT | CVAR_ROM);
     if arenasFile.string[0] != 0 {
         UI_LoadArenasFromFile(arenasFile.string.as_ptr());
     } else {
@@ -144,7 +144,7 @@ pub unsafe extern "C" fn UI_LoadArenas() {
     }
 
     // get all arenas from .arena files
-    numdirs = trap_FS_GetFileList(c!("scripts"), c!(".arena"), dirlist.as_mut_ptr(), 1024);
+    numdirs = trap_FS_GetFileList(c"scripts", c".arena", &mut dirlist[..1024]);
     dirptr = dirlist.as_mut_ptr();
     i = 0;
     while i < numdirs {
@@ -160,9 +160,9 @@ pub unsafe extern "C" fn UI_LoadArenas() {
         i += 1;
         dirptr = dirptr.offset(dirlen as isize + 1);
     }
-    trap_Print(va!(c!("%i arenas parsed\n"), ui_numArenas));
+    trap_Print(cstr_ptr(va!(c!("%i arenas parsed\n"), ui_numArenas)));
     if UI_OutOfMemory() != 0 {
-        trap_Print(c!("^3WARNING: not anough memory in pool to load all arenas\n"));
+        trap_Print(c"^3WARNING: not anough memory in pool to load all arenas\n");
     }
 
     n = 0;
@@ -220,18 +220,18 @@ unsafe fn UI_LoadBotsFromFile(filename: *const c_char) {
     let mut f: fileHandle_t = 0;
     let mut buf = [0 as c_char; MAX_BOTS_TEXT as usize];
 
-    len = trap_FS_FOpenFile(filename, &mut f, FS_READ);
+    len = trap_FS_FOpenFile(cstr_ptr(filename), Some(&mut f), FS_READ);
     if f == 0 {
-        trap_Print(va!(c!("^1file not found: %s\n"), filename));
+        trap_Print(cstr_ptr(va!(c!("^1file not found: %s\n"), filename)));
         return;
     }
     if len >= MAX_BOTS_TEXT {
-        trap_Print(va!(c!("^1file too large: %s is %i, max allowed is %i"), filename, len, MAX_BOTS_TEXT));
+        trap_Print(cstr_ptr(va!(c!("^1file too large: %s is %i, max allowed is %i"), filename, len, MAX_BOTS_TEXT)));
         trap_FS_FCloseFile(f);
         return;
     }
 
-    trap_FS_Read(buf.as_mut_ptr() as *mut c_void, len, f);
+    trap_FS_Read(cbytes_mut(&mut buf[..len as usize]), f);
     *buf.as_mut_ptr().offset(len as isize) = 0;
     trap_FS_FCloseFile(f);
 
@@ -260,7 +260,7 @@ pub unsafe extern "C" fn UI_LoadBots() {
 
     ui_numBots = 0;
 
-    trap_Cvar_Register(&mut botsFile, c!("g_botsFile"), c!(""), CVAR_INIT | CVAR_ROM);
+    trap_Cvar_Register(Some(&mut botsFile), c"g_botsFile", c"", CVAR_INIT | CVAR_ROM);
     if botsFile.string[0] != 0 {
         UI_LoadBotsFromFile(botsFile.string.as_ptr());
     } else {
@@ -268,7 +268,7 @@ pub unsafe extern "C" fn UI_LoadBots() {
     }
 
     // get all bots from .bot files
-    numdirs = trap_FS_GetFileList(c!("scripts"), c!(".bot"), dirlist.as_mut_ptr(), 1024);
+    numdirs = trap_FS_GetFileList(c"scripts", c".bot", &mut dirlist[..1024]);
     dirptr = dirlist.as_mut_ptr();
     i = 0;
     while i < numdirs {
@@ -284,7 +284,7 @@ pub unsafe extern "C" fn UI_LoadBots() {
         i += 1;
         dirptr = dirptr.offset(dirlen as isize + 1);
     }
-    trap_Print(va!(c!("%i bots parsed\n"), ui_numBots));
+    trap_Print(cstr_ptr(va!(c!("%i bots parsed\n"), ui_numBots)));
 }
 
 /*
@@ -294,7 +294,7 @@ UI_GetBotInfoByNumber
 */
 pub unsafe extern "C" fn UI_GetBotInfoByNumber(num: c_int) -> *mut c_char {
     if num < 0 || num >= ui_numBots {
-        trap_Print(va!(c!("^1Invalid bot number: %i\n"), num));
+        trap_Print(cstr_ptr(va!(c!("^1Invalid bot number: %i\n"), num)));
         return null_mut();
     }
     ui_botInfos[num as usize]

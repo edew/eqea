@@ -74,23 +74,23 @@ unsafe extern "C" fn UI_SoundOptionsMenu_Event(ptr: *mut c_void, event: c_int) {
         }
 
         ID_EFFECTSVOLUME => {
-            trap_Cvar_SetValue(c!("s_volume"), soundOptionsInfo.sfxvolume.curvalue / 10.0);
+            trap_Cvar_SetValue(c"s_volume", soundOptionsInfo.sfxvolume.curvalue / 10.0);
         }
 
         ID_MUSICVOLUME => {
-            trap_Cvar_SetValue(c!("s_musicvolume"), soundOptionsInfo.musicvolume.curvalue / 10.0);
+            trap_Cvar_SetValue(c"s_musicvolume", soundOptionsInfo.musicvolume.curvalue / 10.0);
         }
 
         ID_QUALITY => {
             if soundOptionsInfo.quality.curvalue != 0 {
-                trap_Cvar_SetValue(c!("s_khz"), 22.0);
-                trap_Cvar_SetValue(c!("s_compression"), 0.0);
+                trap_Cvar_SetValue(c"s_khz", 22.0);
+                trap_Cvar_SetValue(c"s_compression", 0.0);
             } else {
-                trap_Cvar_SetValue(c!("s_khz"), 11.0);
-                trap_Cvar_SetValue(c!("s_compression"), 1.0);
+                trap_Cvar_SetValue(c"s_khz", 11.0);
+                trap_Cvar_SetValue(c"s_compression", 1.0);
             }
             UI_ForceMenuOff();
-            trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c!("snd_restart\n"));
+            trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"snd_restart\n");
         }
 
         // (case ID_A3D, commented out)
@@ -232,9 +232,9 @@ unsafe fn UI_SoundOptionsMenu_Init() {
     //	Menu_AddItem( &soundOptionsInfo.menu, ( void * ) &soundOptionsInfo.a3d );
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.back) as *mut c_void);
 
-    m.sfxvolume.curvalue = trap_Cvar_VariableValue(c!("s_volume")) * 10.0;
-    m.musicvolume.curvalue = trap_Cvar_VariableValue(c!("s_musicvolume")) * 10.0;
-    m.quality.curvalue = (trap_Cvar_VariableValue(c!("s_compression")) == 0.0) as c_int;
+    m.sfxvolume.curvalue = trap_Cvar_VariableValue(c"s_volume") * 10.0;
+    m.musicvolume.curvalue = trap_Cvar_VariableValue(c"s_musicvolume") * 10.0;
+    m.quality.curvalue = (trap_Cvar_VariableValue(c"s_compression") == 0.0) as c_int;
     //	soundOptionsInfo.a3d.curvalue = (int)trap_Cvar_VariableValue( "s_usingA3D" );
 }
 
@@ -244,10 +244,10 @@ UI_SoundOptionsMenu_Cache
 ===============
 */
 pub unsafe extern "C" fn UI_SoundOptionsMenu_Cache() {
-    trap_R_RegisterShaderNoMip(ART_FRAMEL);
-    trap_R_RegisterShaderNoMip(ART_FRAMER);
-    trap_R_RegisterShaderNoMip(ART_BACK0);
-    trap_R_RegisterShaderNoMip(ART_BACK1);
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMEL));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMER));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK1));
 }
 
 /*

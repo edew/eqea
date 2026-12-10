@@ -242,21 +242,21 @@ pub unsafe extern "C" fn Bitmap_Draw(b: *mut menubitmap_s) {
 
     // used to refresh shader
     if !(*b).generic.name.is_null() && (*b).shader == 0 {
-        (*b).shader = trap_R_RegisterShaderNoMip((*b).generic.name);
+        (*b).shader = trap_R_RegisterShaderNoMip(cstr_ptr((*b).generic.name));
         if (*b).shader == 0 && !(*b).errorpic.is_null() {
-            (*b).shader = trap_R_RegisterShaderNoMip((*b).errorpic);
+            (*b).shader = trap_R_RegisterShaderNoMip(cstr_ptr((*b).errorpic));
         }
     }
 
     if !(*b).focuspic.is_null() && (*b).focusshader == 0 {
-        (*b).focusshader = trap_R_RegisterShaderNoMip((*b).focuspic);
+        (*b).focusshader = trap_R_RegisterShaderNoMip(cstr_ptr((*b).focuspic));
     }
 
     if (*b).generic.flags & QMF_GRAYED != 0 {
         if (*b).shader != 0 {
-            trap_R_SetColor(colorMdGrey.as_ptr());
+            trap_R_SetColor(Some(&colorMdGrey));
             UI_DrawHandlePic(x, y, w, h, (*b).shader);
-            trap_R_SetColor(null());
+            trap_R_SetColor(None);
         }
     } else {
         if (*b).shader != 0 {
@@ -277,16 +277,16 @@ pub unsafe extern "C" fn Bitmap_Draw(b: *mut menubitmap_s) {
             }
             *color.add(3) = (0.5 + 0.5 * ((uis.realtime / PULSE_DIVISOR) as f64).sin()) as f32;
 
-            trap_R_SetColor(color);
+            trap_R_SetColor(v4(color));
             UI_DrawHandlePic(x, y, w, h, (*b).focusshader);
-            trap_R_SetColor(null());
+            trap_R_SetColor(None);
         } else if ((*b).generic.flags & QMF_HIGHLIGHT) != 0
             || (((*b).generic.flags & QMF_HIGHLIGHT_IF_FOCUS) != 0 && (Menu_ItemAtCursor((*b).generic.parent) == b as *mut c_void))
         {
             if !(*b).focuscolor.is_null() {
-                trap_R_SetColor((*b).focuscolor);
+                trap_R_SetColor(v4((*b).focuscolor));
                 UI_DrawHandlePic(x, y, w, h, (*b).focusshader);
-                trap_R_SetColor(null());
+                trap_R_SetColor(None);
             } else {
                 UI_DrawHandlePic(x, y, w, h, (*b).focusshader);
             }
@@ -1084,7 +1084,7 @@ pub unsafe extern "C" fn Menu_AddItem(menu: *mut menuframework_s, item: *mut c_v
     let itemptr: *mut menucommon_s;
 
     if (*menu).nitems >= MAX_MENUITEMS {
-        trap_Error(c!("Menu_AddItem: excessive items"));
+        trap_Error(c"Menu_AddItem: excessive items");
     }
 
     (*menu).items[(*menu).nitems as usize] = item;
@@ -1117,7 +1117,7 @@ pub unsafe extern "C" fn Menu_AddItem(menu: *mut menuframework_s, item: *mut c_v
 
             MTYPE_BTEXT => BText_Init(item as *mut menutext_s),
 
-            _ => trap_Error(va!(c!("Menu_Init: unknown type %d"), (*itemptr).type_)),
+            _ => trap_Error(cstr_ptr(va!(c!("Menu_Init: unknown type %d"), (*itemptr).type_))),
         }
     }
 
@@ -1272,7 +1272,7 @@ pub unsafe extern "C" fn Menu_Draw(menu: *mut menuframework_s) {
 
                 MTYPE_BTEXT => BText_Draw(itemptr as *mut menutext_s),
 
-                _ => trap_Error(va!(c!("Menu_Draw: unknown type %d"), (*itemptr).type_)),
+                _ => trap_Error(cstr_ptr(va!(c!("Menu_Draw: unknown type %d"), (*itemptr).type_))),
             }
         }
         // (#ifndef NDEBUG: the item rectangles when uis.debug)
@@ -1411,33 +1411,33 @@ Menu_Cache
 =================
 */
 pub unsafe extern "C" fn Menu_Cache() {
-    uis.charset = trap_R_RegisterShaderNoMip(c!("gfx/2d/bigchars"));
-    uis.charsetProp = trap_R_RegisterShaderNoMip(c!("menu/art/font1_prop.tga"));
-    uis.charsetPropGlow = trap_R_RegisterShaderNoMip(c!("menu/art/font1_prop_glo.tga"));
-    uis.charsetPropB = trap_R_RegisterShaderNoMip(c!("menu/art/font2_prop.tga"));
-    uis.cursor = trap_R_RegisterShaderNoMip(c!("menu/art/3_cursor2"));
-    uis.rb_on = trap_R_RegisterShaderNoMip(c!("menu/art/switch_on"));
-    uis.rb_off = trap_R_RegisterShaderNoMip(c!("menu/art/switch_off"));
+    uis.charset = trap_R_RegisterShaderNoMip(c"gfx/2d/bigchars");
+    uis.charsetProp = trap_R_RegisterShaderNoMip(c"menu/art/font1_prop.tga");
+    uis.charsetPropGlow = trap_R_RegisterShaderNoMip(c"menu/art/font1_prop_glo.tga");
+    uis.charsetPropB = trap_R_RegisterShaderNoMip(c"menu/art/font2_prop.tga");
+    uis.cursor = trap_R_RegisterShaderNoMip(c"menu/art/3_cursor2");
+    uis.rb_on = trap_R_RegisterShaderNoMip(c"menu/art/switch_on");
+    uis.rb_off = trap_R_RegisterShaderNoMip(c"menu/art/switch_off");
 
-    uis.whiteShader = trap_R_RegisterShaderNoMip(c!("white"));
+    uis.whiteShader = trap_R_RegisterShaderNoMip(c"white");
     if uis.glconfig.hardwareType == GLHW_RAGEPRO {
         // the blend effect turns to shit with the normal
-        uis.menuBackShader = trap_R_RegisterShaderNoMip(c!("menubackRagePro"));
+        uis.menuBackShader = trap_R_RegisterShaderNoMip(c"menubackRagePro");
     } else {
-        uis.menuBackShader = trap_R_RegisterShaderNoMip(c!("menuback"));
+        uis.menuBackShader = trap_R_RegisterShaderNoMip(c"menuback");
     }
-    uis.menuBackNoLogoShader = trap_R_RegisterShaderNoMip(c!("menubacknologo"));
+    uis.menuBackNoLogoShader = trap_R_RegisterShaderNoMip(c"menubacknologo");
 
-    menu_in_sound = trap_S_RegisterSound(c!("sound/misc/menu1.wav"), qfalse);
-    menu_move_sound = trap_S_RegisterSound(c!("sound/misc/menu2.wav"), qfalse);
-    menu_out_sound = trap_S_RegisterSound(c!("sound/misc/menu3.wav"), qfalse);
-    menu_buzz_sound = trap_S_RegisterSound(c!("sound/misc/menu4.wav"), qfalse);
-    weaponChangeSound = trap_S_RegisterSound(c!("sound/weapons/change.wav"), qfalse);
+    menu_in_sound = trap_S_RegisterSound(c"sound/misc/menu1.wav", false);
+    menu_move_sound = trap_S_RegisterSound(c"sound/misc/menu2.wav", false);
+    menu_out_sound = trap_S_RegisterSound(c"sound/misc/menu3.wav", false);
+    menu_buzz_sound = trap_S_RegisterSound(c"sound/misc/menu4.wav", false);
+    weaponChangeSound = trap_S_RegisterSound(c"sound/weapons/change.wav", false);
 
     // need a nonzero sound, make an empty sound for this
     menu_null_sound = -1;
 
-    sliderBar = trap_R_RegisterShaderNoMip(c!("menu/art/slider2"));
-    sliderButton_0 = trap_R_RegisterShaderNoMip(c!("menu/art/sliderbutt_0"));
-    sliderButton_1 = trap_R_RegisterShaderNoMip(c!("menu/art/sliderbutt_1"));
+    sliderBar = trap_R_RegisterShaderNoMip(c"menu/art/slider2");
+    sliderButton_0 = trap_R_RegisterShaderNoMip(c"menu/art/sliderbutt_0");
+    sliderButton_1 = trap_R_RegisterShaderNoMip(c"menu/art/sliderbutt_1");
 }

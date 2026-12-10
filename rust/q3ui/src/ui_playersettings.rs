@@ -134,7 +134,7 @@ unsafe extern "C" fn PlayerSettings_DrawName(self_: *mut c_void) {
 
     // draw cursor if we have focus
     if focus {
-        let c: c_char = if trap_Key_GetOverstrikeMode() != 0 { 11 } else { 10 };
+        let c: c_char = if trap_Key_GetOverstrikeMode() { 11 } else { 10 };
 
         style &= !UI_PULSE;
         style |= UI_BLINK;
@@ -218,7 +218,7 @@ unsafe extern "C" fn PlayerSettings_DrawPlayer(self_: *mut c_void) {
     let mut buf = [0 as c_char; MAX_QPATH as usize];
     let s = &mut *addr_of_mut!(s_playersettings);
 
-    trap_Cvar_VariableStringBuffer(c!("model"), buf.as_mut_ptr(), buf.len() as c_int);
+    trap_Cvar_VariableStringBuffer(c"model", &mut buf);
     if strcmp(buf.as_ptr(), s.playerModel.as_ptr()) != 0 {
         UI_PlayerInfo_SetModel(&mut s.playerinfo, buf.as_ptr());
         strcpy(s.playerModel.as_mut_ptr(), buf.as_ptr());
@@ -257,13 +257,13 @@ unsafe fn PlayerSettings_SaveChanges() {
     let s = &mut *addr_of_mut!(s_playersettings);
 
     // name
-    trap_Cvar_Set(c!("name"), s.name.field.buffer.as_ptr());
+    trap_Cvar_Set(c"name", cstr(&s.name.field.buffer));
 
     // handicap
-    trap_Cvar_SetValue(c!("handicap"), 100i32.wrapping_sub(s.handicap.curvalue.wrapping_mul(5)) as f32);
+    trap_Cvar_SetValue(c"handicap", 100i32.wrapping_sub(s.handicap.curvalue.wrapping_mul(5)) as f32);
 
     // effects color
-    trap_Cvar_SetValue(c!("color1"), *uitogamecode.as_ptr().offset(s.effects.curvalue as isize) as f32);
+    trap_Cvar_SetValue(c"color1", *uitogamecode.as_ptr().offset(s.effects.curvalue as isize) as f32);
 }
 
 /*
@@ -295,7 +295,7 @@ unsafe fn PlayerSettings_SetMenuItems() {
     );
 
     // effects color
-    let mut c = c_ftoi(trap_Cvar_VariableValue(c!("color1")) - 1.0);
+    let mut c = c_ftoi(trap_Cvar_VariableValue(c"color1") - 1.0);
     if !(0..=6).contains(&c) {
         c = 6;
     }
@@ -320,7 +320,7 @@ unsafe fn PlayerSettings_SetMenuItems() {
     );
 
     // handicap
-    let h = c_ftoi(Com_Clamp(5.0, 100.0, trap_Cvar_VariableValue(c!("handicap"))));
+    let h = c_ftoi(Com_Clamp(5.0, 100.0, trap_Cvar_VariableValue(c"handicap")));
     s.handicap.curvalue = 20i32.wrapping_sub(h / 5);
 }
 
@@ -336,10 +336,7 @@ unsafe extern "C" fn PlayerSettings_MenuEvent(ptr: *mut c_void, event: c_int) {
 
     match (*(ptr as *mut menucommon_s)).id {
         ID_HANDICAP => {
-            trap_Cvar_Set(
-                c!("handicap"),
-                va!(c!("%i"), 100i32.wrapping_sub(25i32.wrapping_mul(s_playersettings.handicap.curvalue))),
-            );
+            trap_Cvar_Set(c"handicap", cstr_ptr(va!(c!("%i"), 100i32.wrapping_sub(25i32.wrapping_mul(s_playersettings.handicap.curvalue)))));
         }
 
         ID_MODEL => {
@@ -492,21 +489,21 @@ PlayerSettings_Cache
 =================
 */
 pub unsafe extern "C" fn PlayerSettings_Cache() {
-    trap_R_RegisterShaderNoMip(ART_FRAMEL);
-    trap_R_RegisterShaderNoMip(ART_FRAMER);
-    trap_R_RegisterShaderNoMip(ART_MODEL0);
-    trap_R_RegisterShaderNoMip(ART_MODEL1);
-    trap_R_RegisterShaderNoMip(ART_BACK0);
-    trap_R_RegisterShaderNoMip(ART_BACK1);
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMEL));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMER));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_MODEL0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_MODEL1));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK1));
 
-    s_playersettings.fxBasePic = trap_R_RegisterShaderNoMip(ART_FX_BASE);
-    s_playersettings.fxPic[0] = trap_R_RegisterShaderNoMip(ART_FX_RED);
-    s_playersettings.fxPic[1] = trap_R_RegisterShaderNoMip(ART_FX_YELLOW);
-    s_playersettings.fxPic[2] = trap_R_RegisterShaderNoMip(ART_FX_GREEN);
-    s_playersettings.fxPic[3] = trap_R_RegisterShaderNoMip(ART_FX_TEAL);
-    s_playersettings.fxPic[4] = trap_R_RegisterShaderNoMip(ART_FX_BLUE);
-    s_playersettings.fxPic[5] = trap_R_RegisterShaderNoMip(ART_FX_CYAN);
-    s_playersettings.fxPic[6] = trap_R_RegisterShaderNoMip(ART_FX_WHITE);
+    s_playersettings.fxBasePic = trap_R_RegisterShaderNoMip(cstr_ptr(ART_FX_BASE));
+    s_playersettings.fxPic[0] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_FX_RED));
+    s_playersettings.fxPic[1] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_FX_YELLOW));
+    s_playersettings.fxPic[2] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_FX_GREEN));
+    s_playersettings.fxPic[3] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_FX_TEAL));
+    s_playersettings.fxPic[4] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_FX_BLUE));
+    s_playersettings.fxPic[5] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_FX_CYAN));
+    s_playersettings.fxPic[6] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_FX_WHITE));
 }
 
 /*

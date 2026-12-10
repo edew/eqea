@@ -74,9 +74,9 @@ unsafe fn UI_DisplayDownloadInfo(downloadName: *const c_char) {
     let eta = etaText.as_ptr() as *const c_char;
     let xfer = xferText.as_ptr() as *const c_char;
 
-    downloadSize = c_ftoi(trap_Cvar_VariableValue(c!("cl_downloadSize")));
-    downloadCount = c_ftoi(trap_Cvar_VariableValue(c!("cl_downloadCount")));
-    downloadTime = c_ftoi(trap_Cvar_VariableValue(c!("cl_downloadTime")));
+    downloadSize = c_ftoi(trap_Cvar_VariableValue(c"cl_downloadSize"));
+    downloadCount = c_ftoi(trap_Cvar_VariableValue(c"cl_downloadCount"));
+    downloadTime = c_ftoi(trap_Cvar_VariableValue(c"cl_downloadTime"));
 
     // (#if 0 bk010104: the values to stderr)
 
@@ -202,7 +202,7 @@ pub unsafe extern "C" fn UI_DrawConnectScreen(overlay: qboolean) {
     trap_GetClientState(&mut cstate);
 
     info[0] = 0;
-    if trap_GetConfigString(CS_SERVERINFO as c_int, info.as_mut_ptr(), info.len() as c_int) != 0 {
+    if trap_GetConfigString(CS_SERVERINFO as c_int, &mut info) != 0 {
         UI_DrawProportionalString(
             320,
             16,
@@ -262,7 +262,7 @@ pub unsafe extern "C" fn UI_DrawConnectScreen(overlay: qboolean) {
         CA_CONNECTED => {
             let mut downloadName = [0 as c_char; MAX_INFO_VALUE as usize];
 
-            trap_Cvar_VariableStringBuffer(c!("cl_downloadName"), downloadName.as_mut_ptr(), downloadName.len() as c_int);
+            trap_Cvar_VariableStringBuffer(c"cl_downloadName", &mut downloadName);
             if downloadName[0] != 0 {
                 UI_DisplayDownloadInfo(downloadName.as_ptr());
                 return;

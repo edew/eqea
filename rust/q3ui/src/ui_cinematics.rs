@@ -85,11 +85,11 @@ unsafe extern "C" fn UI_CinematicsMenu_Event(ptr: *mut c_void, event: c_int) {
     }
 
     n = (*(ptr as *mut menucommon_s)).id - ID_CIN_IDLOGO;
-    trap_Cvar_Set(c!("nextmap"), va!(c!("ui_cinematics %i"), n));
+    trap_Cvar_Set(c"nextmap", cstr_ptr(va!(c!("ui_cinematics %i"), n)));
     if uis.demoversion != 0 && (*(ptr as *mut menucommon_s)).id == ID_CIN_END {
-        trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c!("disconnect; cinematic demoEnd.RoQ 1\n"));
+        trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"disconnect; cinematic demoEnd.RoQ 1\n");
     } else {
-        trap_Cmd_ExecuteText(EXEC_APPEND as c_int, va!(c!("disconnect; cinematic %s.RoQ\n"), cinematics[n as usize]));
+        trap_Cmd_ExecuteText(EXEC_APPEND as c_int, cstr_ptr(va!(c!("disconnect; cinematic %s.RoQ\n"), cinematics[n as usize])));
     }
 }
 
@@ -209,10 +209,10 @@ UI_CinematicsMenu_Cache
 =================
 */
 pub unsafe extern "C" fn UI_CinematicsMenu_Cache() {
-    trap_R_RegisterShaderNoMip(ART_BACK0);
-    trap_R_RegisterShaderNoMip(ART_BACK1);
-    trap_R_RegisterShaderNoMip(ART_FRAMEL);
-    trap_R_RegisterShaderNoMip(ART_FRAMER);
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK1));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMEL));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMER));
 }
 
 /*

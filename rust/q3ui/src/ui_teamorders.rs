@@ -237,7 +237,7 @@ unsafe extern "C" fn UI_TeamOrdersMenu_ListEvent(ptr: *mut c_void, event: c_int)
         com_sprintf!(message.as_mut_ptr(), message.len() as c_int, *teamMessages.as_ptr().offset(selection as isize), name);
     }
 
-    trap_Cmd_ExecuteText(EXEC_APPEND as c_int, va!(c!("say_team \"%s\"\n"), message.as_ptr()));
+    trap_Cmd_ExecuteText(EXEC_APPEND as c_int, cstr_ptr(va!(c!("say_team \"%s\"\n"), message.as_ptr())));
     UI_PopMenu();
 }
 
@@ -260,13 +260,13 @@ unsafe fn UI_TeamOrdersMenu_BuildBotList() {
     Q_strncpyz(t.botNames[0].as_mut_ptr(), c!("Everyone"), 16);
     t.numBots = 1;
 
-    trap_GetConfigString(CS_SERVERINFO, info.as_mut_ptr(), info.len() as c_int);
+    trap_GetConfigString(CS_SERVERINFO, &mut info);
     let numPlayers = atoi(Info_ValueForKey(info.as_ptr(), c!("sv_maxclients")));
     t.gametype = atoi(Info_ValueForKey(info.as_ptr(), c!("g_gametype")));
 
     let mut n: c_int = 0;
     while n < numPlayers && t.numBots < 9 {
-        trap_GetConfigString(CS_PLAYERS.wrapping_add(n), info.as_mut_ptr(), MAX_INFO_STRING as c_int);
+        trap_GetConfigString(CS_PLAYERS.wrapping_add(n), &mut info[..MAX_INFO_STRING as usize]);
 
         // reset every pass, as id's C does: no bot's team byte equals it
         let mut playerTeam = TEAM_SPECTATOR as c_char; // bk001204 = possible uninit use
@@ -363,9 +363,9 @@ UI_TeamOrdersMenu_Cache
 =================
 */
 pub unsafe extern "C" fn UI_TeamOrdersMenu_Cache() {
-    trap_R_RegisterShaderNoMip(ART_FRAME);
-    trap_R_RegisterShaderNoMip(ART_BACK0);
-    trap_R_RegisterShaderNoMip(ART_BACK1);
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAME));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK1));
 }
 
 /*
@@ -388,7 +388,7 @@ pub unsafe extern "C" fn UI_TeamOrdersMenu_f() {
     let mut info = [0 as c_char; MAX_INFO_STRING as usize];
 
     // make sure it's a team game
-    trap_GetConfigString(CS_SERVERINFO, info.as_mut_ptr(), info.len() as c_int);
+    trap_GetConfigString(CS_SERVERINFO, &mut info);
     teamOrdersMenuInfo.gametype = atoi(Info_ValueForKey(info.as_ptr(), c!("g_gametype")));
     if teamOrdersMenuInfo.gametype < GT_TEAM as c_int {
         return;
@@ -396,7 +396,7 @@ pub unsafe extern "C" fn UI_TeamOrdersMenu_f() {
 
     // not available to spectators
     trap_GetClientState(&mut cs);
-    trap_GetConfigString(CS_PLAYERS.wrapping_add(cs.clientNum), info.as_mut_ptr(), MAX_INFO_STRING as c_int);
+    trap_GetConfigString(CS_PLAYERS.wrapping_add(cs.clientNum), &mut info[..MAX_INFO_STRING as usize]);
     let team = atoi(Info_ValueForKey(info.as_ptr(), c!("t")));
     if team == TEAM_SPECTATOR as c_int {
         return;

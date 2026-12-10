@@ -67,11 +67,11 @@ unsafe extern "C" fn UI_SPSkillMenu_SkillEvent(ptr: *mut c_void, notification: c
         return;
     }
 
-    SetSkillColor(c_ftoi(trap_Cvar_VariableValue(c!("g_spSkill"))), color_red.as_mut_ptr());
+    SetSkillColor(c_ftoi(trap_Cvar_VariableValue(c"g_spSkill")), color_red.as_mut_ptr());
 
     let id = (*(ptr as *mut menucommon_s)).id;
     let skill = id - ID_BABY + 1;
-    trap_Cvar_SetValue(c!("g_spSkill"), skill as f32);
+    trap_Cvar_SetValue(c"g_spSkill", skill as f32);
 
     SetSkillColor(skill, color_white.as_mut_ptr());
     skillMenuInfo.art_skillPic.shader = skillMenuInfo.skillpics[(skill - 1) as usize];
@@ -128,19 +128,19 @@ UI_SPSkillMenu_Cache
 =================
 */
 pub unsafe extern "C" fn UI_SPSkillMenu_Cache() {
-    trap_R_RegisterShaderNoMip(ART_FRAME);
-    trap_R_RegisterShaderNoMip(ART_BACK);
-    trap_R_RegisterShaderNoMip(ART_BACK_FOCUS);
-    trap_R_RegisterShaderNoMip(ART_FIGHT);
-    trap_R_RegisterShaderNoMip(ART_FIGHT_FOCUS);
-    skillMenuInfo.skillpics[0] = trap_R_RegisterShaderNoMip(ART_MAP_COMPLETE1);
-    skillMenuInfo.skillpics[1] = trap_R_RegisterShaderNoMip(ART_MAP_COMPLETE2);
-    skillMenuInfo.skillpics[2] = trap_R_RegisterShaderNoMip(ART_MAP_COMPLETE3);
-    skillMenuInfo.skillpics[3] = trap_R_RegisterShaderNoMip(ART_MAP_COMPLETE4);
-    skillMenuInfo.skillpics[4] = trap_R_RegisterShaderNoMip(ART_MAP_COMPLETE5);
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAME));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK_FOCUS));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_FIGHT));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_FIGHT_FOCUS));
+    skillMenuInfo.skillpics[0] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_MAP_COMPLETE1));
+    skillMenuInfo.skillpics[1] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_MAP_COMPLETE2));
+    skillMenuInfo.skillpics[2] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_MAP_COMPLETE3));
+    skillMenuInfo.skillpics[3] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_MAP_COMPLETE4));
+    skillMenuInfo.skillpics[4] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_MAP_COMPLETE5));
 
-    skillMenuInfo.nightmareSound = trap_S_RegisterSound(c!("sound/misc/nightmare.wav"), qfalse);
-    skillMenuInfo.silenceSound = trap_S_RegisterSound(c!("sound/misc/silence.wav"), qfalse);
+    skillMenuInfo.nightmareSound = trap_S_RegisterSound(c"sound/misc/nightmare.wav", false);
+    skillMenuInfo.silenceSound = trap_S_RegisterSound(c"sound/misc/silence.wav", false);
 }
 
 /// A difficulty entry.
@@ -231,7 +231,7 @@ unsafe fn UI_SPSkillMenu_Init() {
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.item_back) as *mut c_void);
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.item_fight) as *mut c_void);
 
-    let skill = c_ftoi(Com_Clamp(1.0, 5.0, trap_Cvar_VariableValue(c!("g_spSkill"))));
+    let skill = c_ftoi(Com_Clamp(1.0, 5.0, trap_Cvar_VariableValue(c"g_spSkill")));
     SetSkillColor(skill, color_white.as_mut_ptr());
     // g_spSkill "nan" passes Com_Clamp; C reads out of bounds then.
     m.art_skillPic.shader = *m.skillpics.as_ptr().offset(skill.wrapping_sub(1) as isize);

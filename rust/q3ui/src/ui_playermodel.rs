@@ -162,10 +162,10 @@ PlayerModel_SaveChanges
 */
 unsafe fn PlayerModel_SaveChanges() {
     let skin = s_playermodel.modelskin.as_ptr();
-    trap_Cvar_Set(c!("model"), skin);
-    trap_Cvar_Set(c!("headmodel"), skin);
-    trap_Cvar_Set(c!("team_model"), skin);
-    trap_Cvar_Set(c!("team_headmodel"), skin);
+    trap_Cvar_Set(c"model", cstr_ptr(skin));
+    trap_Cvar_Set(c"headmodel", cstr_ptr(skin));
+    trap_Cvar_Set(c"team_model", cstr_ptr(skin));
+    trap_Cvar_Set(c"team_headmodel", cstr_ptr(skin));
 }
 
 /*
@@ -351,13 +351,13 @@ unsafe fn PlayerModel_BuildList() {
     let mut skinname = [0 as c_char; 64];
     let s = &mut *addr_of_mut!(s_playermodel);
 
-    let precache: qboolean = c_ftoi(trap_Cvar_VariableValue(c!("com_buildscript"))) as qboolean;
+    let precache: qboolean = c_ftoi(trap_Cvar_VariableValue(c"com_buildscript")) as qboolean;
 
     s.modelpage = 0;
     s.nummodels = 0;
 
     // iterate directory of all player models
-    let numdirs = trap_FS_GetFileList(c!("models/players"), c!("/"), dirlist.as_mut_ptr(), 2048);
+    let numdirs = trap_FS_GetFileList(c"models/players", c"/", &mut dirlist[..2048]);
     let mut dirptr = dirlist.as_mut_ptr();
     let mut i = 0;
     while i < numdirs && s.nummodels < MAX_PLAYERMODELS {
@@ -369,7 +369,7 @@ unsafe fn PlayerModel_BuildList() {
 
         if strcmp(dirptr, c!(".")) != 0 && strcmp(dirptr, c!("..")) != 0 {
             // iterate all skin files in directory
-            let numfiles = trap_FS_GetFileList(va!(c!("models/players/%s"), dirptr), c!("tga"), filelist.as_mut_ptr(), 2048);
+            let numfiles = trap_FS_GetFileList(cstr_ptr(va!(c!("models/players/%s"), dirptr)), c"tga", &mut filelist[..2048]);
             let mut fileptr = filelist.as_mut_ptr();
             let mut j = 0;
             while j < numfiles && s.nummodels < MAX_PLAYERMODELS {
@@ -393,7 +393,7 @@ unsafe fn PlayerModel_BuildList() {
                 }
 
                 if precache != 0 {
-                    trap_S_RegisterSound(va!(c!("sound/player/announce/%s_wins.wav"), skinname.as_ptr()), qfalse);
+                    trap_S_RegisterSound(cstr_ptr(va!(c!("sound/player/announce/%s_wins.wav"), skinname.as_ptr())), false);
                 }
 
                 j += 1;
@@ -423,11 +423,11 @@ unsafe fn PlayerModel_SetMenuItems() {
     let s = &mut *addr_of_mut!(s_playermodel);
 
     // name
-    trap_Cvar_VariableStringBuffer(c!("name"), s.playername.string, 16);
+    trap_Cvar_VariableStringBuffer(c"name", cbuf(s.playername.string, 16));
     Q_CleanStr(s.playername.string);
 
     // model
-    trap_Cvar_VariableStringBuffer(c!("model"), s.modelskin.as_mut_ptr(), 64);
+    trap_Cvar_VariableStringBuffer(c"model", &mut s.modelskin[..64]);
 
     // find model in our list
     for i in 0..s.nummodels {
@@ -649,13 +649,13 @@ PlayerModel_Cache
 pub unsafe extern "C" fn PlayerModel_Cache() {
     let mut i = 0;
     while !playermodel_artlist[i].is_null() {
-        trap_R_RegisterShaderNoMip(playermodel_artlist[i]);
+        trap_R_RegisterShaderNoMip(cstr_ptr(playermodel_artlist[i]));
         i += 1;
     }
 
     PlayerModel_BuildList();
     for i in 0..s_playermodel.nummodels as usize {
-        trap_R_RegisterShaderNoMip(s_playermodel.modelnames[i].as_ptr());
+        trap_R_RegisterShaderNoMip(cstr(&s_playermodel.modelnames[i]));
     }
 }
 

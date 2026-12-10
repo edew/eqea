@@ -212,7 +212,7 @@ pub unsafe extern "C" fn UI_RegisterCvars() {
     let mut i: c_int = 0;
     let mut cv: *mut cvarTable_t = addr_of_mut!(cvarTable) as *mut cvarTable_t;
     while i < cvarTableSize {
-        trap_Cvar_Register((*cv).vmCvar, (*cv).cvarName, (*cv).defaultString, (*cv).cvarFlags);
+        trap_Cvar_Register((*cv).vmCvar.as_mut(), cstr_ptr((*cv).cvarName), cstr_ptr((*cv).defaultString), (*cv).cvarFlags);
         i += 1;
         cv = cv.add(1);
     }
@@ -227,7 +227,7 @@ pub unsafe extern "C" fn UI_UpdateCvars() {
     let mut i: c_int = 0;
     let mut cv: *mut cvarTable_t = addr_of_mut!(cvarTable) as *mut cvarTable_t;
     while i < cvarTableSize {
-        trap_Cvar_Update((*cv).vmCvar);
+        trap_Cvar_Update(&mut *((*cv).vmCvar));
         i += 1;
         cv = cv.add(1);
     }

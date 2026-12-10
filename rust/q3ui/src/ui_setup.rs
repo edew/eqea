@@ -50,9 +50,9 @@ unsafe extern "C" fn Setup_ResetDefaults_Action(result: qboolean) {
     if result == 0 {
         return;
     }
-    trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c!("exec default.cfg\n"));
-    trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c!("cvar_restart\n"));
-    trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c!("vid_restart\n"));
+    trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"exec default.cfg\n");
+    trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"cvar_restart\n");
+    trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"vid_restart\n");
 }
 
 /*
@@ -175,7 +175,7 @@ unsafe fn UI_SetupMenu_Init() {
     y += SETUP_MENU_VERTICAL_SPACING;
     UI_SetupMenu_Item(&mut m.cdkey, y, ID_CDKEY, c!("CD Key"));
 
-    if trap_Cvar_VariableValue(c!("cl_paused")) == 0.0 {
+    if trap_Cvar_VariableValue(c"cl_paused") == 0.0 {
         // (#if 0: LOAD and SAVE)
 
         y += SETUP_MENU_VERTICAL_SPACING;
@@ -203,7 +203,7 @@ unsafe fn UI_SetupMenu_Init() {
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.cdkey) as *mut c_void);
     //	Menu_AddItem( &setupMenuInfo.menu, &setupMenuInfo.load );
     //	Menu_AddItem( &setupMenuInfo.menu, &setupMenuInfo.save );
-    if trap_Cvar_VariableValue(c!("cl_paused")) == 0.0 {
+    if trap_Cvar_VariableValue(c"cl_paused") == 0.0 {
         Menu_AddItem(&mut m.menu, addr_of_mut!(m.defaults) as *mut c_void);
     }
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.back) as *mut c_void);
@@ -215,10 +215,10 @@ UI_SetupMenu_Cache
 =================
 */
 pub unsafe extern "C" fn UI_SetupMenu_Cache() {
-    trap_R_RegisterShaderNoMip(ART_BACK0);
-    trap_R_RegisterShaderNoMip(ART_BACK1);
-    trap_R_RegisterShaderNoMip(ART_FRAMEL);
-    trap_R_RegisterShaderNoMip(ART_FRAMER);
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK1));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMEL));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMER));
 }
 
 /*

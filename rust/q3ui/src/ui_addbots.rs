@@ -59,16 +59,7 @@ unsafe extern "C" fn UI_AddBotsMenu_FightEvent(_ptr: *mut c_void, event: c_int) 
     let team = *a.team.itemnames.offset(a.team.curvalue as isize);
     let skill = a.skill.curvalue.wrapping_add(1);
 
-    trap_Cmd_ExecuteText(
-        EXEC_APPEND as c_int,
-        va!(
-            c!("addbot %s %i %s %i\n"),
-            a.botnames.as_ptr().offset(a.selectedBotNum as isize) as *const c_char,
-            skill,
-            team,
-            a.delay,
-        ),
-    );
+    trap_Cmd_ExecuteText(EXEC_APPEND as c_int, cstr_ptr(va!( c!("addbot %s %i %s %i\n"), a.botnames.as_ptr().offset(a.selectedBotNum as isize) as *const c_char, skill, team, a.delay, )));
 
     a.delay = a.delay.wrapping_add(1500);
 }
@@ -218,7 +209,7 @@ static mut teamNames2: [*const c_char; 3] = [c!("Red"), c!("Blue"), null()];
 unsafe fn UI_AddBotsMenu_Init() {
     let mut info = [0 as c_char; MAX_INFO_STRING as usize];
 
-    trap_GetConfigString(CS_SERVERINFO, info.as_mut_ptr(), MAX_INFO_STRING as c_int);
+    trap_GetConfigString(CS_SERVERINFO, &mut info[..MAX_INFO_STRING as usize]);
     let gametype = atoi(Info_ValueForKey(info.as_ptr(), c!("g_gametype")));
 
     addBotsMenuInfo = std::mem::zeroed();
@@ -285,7 +276,7 @@ unsafe fn UI_AddBotsMenu_Init() {
     a.skill.generic.id = ID_SKILL;
     a.skill.itemnames = skillNames.as_mut_ptr();
     a.skill.curvalue =
-        c_ftoi(Com_Clamp(0.0, 4.0, c_ftoi(trap_Cvar_VariableValue(c!("g_spSkill"))).wrapping_sub(1) as f32));
+        c_ftoi(Com_Clamp(0.0, 4.0, c_ftoi(trap_Cvar_VariableValue(c"g_spSkill")).wrapping_sub(1) as f32));
 
     y += SMALLCHAR_HEIGHT;
     a.team.generic.type_ = MTYPE_SPINCONTROL;
@@ -348,14 +339,14 @@ UI_AddBots_Cache
 =================
 */
 pub unsafe extern "C" fn UI_AddBots_Cache() {
-    trap_R_RegisterShaderNoMip(ART_BACK0);
-    trap_R_RegisterShaderNoMip(ART_BACK1);
-    trap_R_RegisterShaderNoMip(ART_FIGHT0);
-    trap_R_RegisterShaderNoMip(ART_FIGHT1);
-    trap_R_RegisterShaderNoMip(ART_BACKGROUND);
-    trap_R_RegisterShaderNoMip(ART_ARROWS);
-    trap_R_RegisterShaderNoMip(ART_ARROWUP);
-    trap_R_RegisterShaderNoMip(ART_ARROWDOWN);
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK1));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_FIGHT0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_FIGHT1));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACKGROUND));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_ARROWS));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_ARROWUP));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_ARROWDOWN));
 }
 
 /*

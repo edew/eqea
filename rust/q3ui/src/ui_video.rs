@@ -116,7 +116,7 @@ pub unsafe extern "C" fn DriverInfo_Cache() {
         if driverinfo_artlist[i].is_null() {
             break;
         }
-        trap_R_RegisterShaderNoMip(driverinfo_artlist[i]);
+        trap_R_RegisterShaderNoMip(cstr_ptr(driverinfo_artlist[i]));
         i += 1;
     }
 }
@@ -438,53 +438,53 @@ unsafe extern "C" fn GraphicsOptions_ApplyChanges(_unused: *mut c_void, notifica
     let g = &*addr_of!(s_graphicsoptions);
 
     match g.texturebits.curvalue {
-        0 => trap_Cvar_SetValue(c!("r_texturebits"), 0.0),
-        1 => trap_Cvar_SetValue(c!("r_texturebits"), 16.0),
-        2 => trap_Cvar_SetValue(c!("r_texturebits"), 32.0),
+        0 => trap_Cvar_SetValue(c"r_texturebits", 0.0),
+        1 => trap_Cvar_SetValue(c"r_texturebits", 16.0),
+        2 => trap_Cvar_SetValue(c"r_texturebits", 32.0),
         _ => {}
     }
-    trap_Cvar_SetValue(c!("r_picmip"), 3.0 - g.tq.curvalue);
-    trap_Cvar_SetValue(c!("r_allowExtensions"), g.allow_extensions.curvalue as f32);
-    trap_Cvar_SetValue(c!("r_mode"), g.mode.curvalue as f32);
-    trap_Cvar_SetValue(c!("r_fullscreen"), g.fs.curvalue as f32);
-    trap_Cvar_Set(c!("r_glDriver"), *s_drivers.as_ptr().offset(g.driver.curvalue as isize));
+    trap_Cvar_SetValue(c"r_picmip", 3.0 - g.tq.curvalue);
+    trap_Cvar_SetValue(c"r_allowExtensions", g.allow_extensions.curvalue as f32);
+    trap_Cvar_SetValue(c"r_mode", g.mode.curvalue as f32);
+    trap_Cvar_SetValue(c"r_fullscreen", g.fs.curvalue as f32);
+    trap_Cvar_Set(c"r_glDriver", cstr_ptr(*s_drivers.as_ptr().offset(g.driver.curvalue as isize)));
     match g.colordepth.curvalue {
         0 => {
-            trap_Cvar_SetValue(c!("r_colorbits"), 0.0);
-            trap_Cvar_SetValue(c!("r_depthbits"), 0.0);
-            trap_Cvar_SetValue(c!("r_stencilbits"), 0.0);
+            trap_Cvar_SetValue(c"r_colorbits", 0.0);
+            trap_Cvar_SetValue(c"r_depthbits", 0.0);
+            trap_Cvar_SetValue(c"r_stencilbits", 0.0);
         }
         1 => {
-            trap_Cvar_SetValue(c!("r_colorbits"), 16.0);
-            trap_Cvar_SetValue(c!("r_depthbits"), 16.0);
-            trap_Cvar_SetValue(c!("r_stencilbits"), 0.0);
+            trap_Cvar_SetValue(c"r_colorbits", 16.0);
+            trap_Cvar_SetValue(c"r_depthbits", 16.0);
+            trap_Cvar_SetValue(c"r_stencilbits", 0.0);
         }
         2 => {
-            trap_Cvar_SetValue(c!("r_colorbits"), 32.0);
-            trap_Cvar_SetValue(c!("r_depthbits"), 24.0);
+            trap_Cvar_SetValue(c"r_colorbits", 32.0);
+            trap_Cvar_SetValue(c"r_depthbits", 24.0);
         }
         _ => {}
     }
-    trap_Cvar_SetValue(c!("r_vertexLight"), g.lighting.curvalue as f32);
+    trap_Cvar_SetValue(c"r_vertexLight", g.lighting.curvalue as f32);
 
     if g.geometry.curvalue == 2 {
-        trap_Cvar_SetValue(c!("r_lodBias"), 0.0);
-        trap_Cvar_SetValue(c!("r_subdivisions"), 4.0);
+        trap_Cvar_SetValue(c"r_lodBias", 0.0);
+        trap_Cvar_SetValue(c"r_subdivisions", 4.0);
     } else if g.geometry.curvalue == 1 {
-        trap_Cvar_SetValue(c!("r_lodBias"), 1.0);
-        trap_Cvar_SetValue(c!("r_subdivisions"), 12.0);
+        trap_Cvar_SetValue(c"r_lodBias", 1.0);
+        trap_Cvar_SetValue(c"r_subdivisions", 12.0);
     } else {
-        trap_Cvar_SetValue(c!("r_lodBias"), 1.0);
-        trap_Cvar_SetValue(c!("r_subdivisions"), 20.0);
+        trap_Cvar_SetValue(c"r_lodBias", 1.0);
+        trap_Cvar_SetValue(c"r_subdivisions", 20.0);
     }
 
     if g.filter.curvalue != 0 {
-        trap_Cvar_Set(c!("r_textureMode"), c!("GL_LINEAR_MIPMAP_LINEAR"));
+        trap_Cvar_Set(c"r_textureMode", c"GL_LINEAR_MIPMAP_LINEAR");
     } else {
-        trap_Cvar_Set(c!("r_textureMode"), c!("GL_LINEAR_MIPMAP_NEAREST"));
+        trap_Cvar_Set(c"r_textureMode", c"GL_LINEAR_MIPMAP_NEAREST");
     }
 
-    trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c!("vid_restart\n"));
+    trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"vid_restart\n");
 }
 
 /*
@@ -579,21 +579,21 @@ GraphicsOptions_SetMenuItems
 unsafe fn GraphicsOptions_SetMenuItems() {
     let g = &mut *addr_of_mut!(s_graphicsoptions);
 
-    g.mode.curvalue = c_ftoi(trap_Cvar_VariableValue(c!("r_mode")));
+    g.mode.curvalue = c_ftoi(trap_Cvar_VariableValue(c"r_mode"));
     if g.mode.curvalue < 0 {
         g.mode.curvalue = 3;
     }
-    g.fs.curvalue = c_ftoi(trap_Cvar_VariableValue(c!("r_fullscreen")));
-    g.allow_extensions.curvalue = c_ftoi(trap_Cvar_VariableValue(c!("r_allowExtensions")));
-    g.tq.curvalue = 3.0 - trap_Cvar_VariableValue(c!("r_picmip"));
+    g.fs.curvalue = c_ftoi(trap_Cvar_VariableValue(c"r_fullscreen"));
+    g.allow_extensions.curvalue = c_ftoi(trap_Cvar_VariableValue(c"r_allowExtensions"));
+    g.tq.curvalue = 3.0 - trap_Cvar_VariableValue(c"r_picmip");
     if g.tq.curvalue < 0.0 {
         g.tq.curvalue = 0.0;
     } else if g.tq.curvalue > 3.0 {
         g.tq.curvalue = 3.0;
     }
 
-    g.lighting.curvalue = (trap_Cvar_VariableValue(c!("r_vertexLight")) != 0.0) as c_int;
-    g.texturebits.curvalue = match c_ftoi(trap_Cvar_VariableValue(c!("r_texturebits"))) {
+    g.lighting.curvalue = (trap_Cvar_VariableValue(c"r_vertexLight") != 0.0) as c_int;
+    g.texturebits.curvalue = match c_ftoi(trap_Cvar_VariableValue(c"r_texturebits")) {
         16 => 1,
         32 => 2,
         _ => 0,
@@ -605,8 +605,8 @@ unsafe fn GraphicsOptions_SetMenuItems() {
         g.filter.curvalue = 1;
     }
 
-    if trap_Cvar_VariableValue(c!("r_lodBias")) > 0.0 {
-        if trap_Cvar_VariableValue(c!("r_subdivisions")) >= 20.0 {
+    if trap_Cvar_VariableValue(c"r_lodBias") > 0.0 {
+        if trap_Cvar_VariableValue(c"r_subdivisions") >= 20.0 {
             g.geometry.curvalue = 0;
         } else {
             g.geometry.curvalue = 1;
@@ -615,7 +615,7 @@ unsafe fn GraphicsOptions_SetMenuItems() {
         g.geometry.curvalue = 2;
     }
 
-    g.colordepth.curvalue = match c_ftoi(trap_Cvar_VariableValue(c!("r_colorbits"))) {
+    g.colordepth.curvalue = match c_ftoi(trap_Cvar_VariableValue(c"r_colorbits")) {
         16 => 1,
         32 => 2,
         _ => 0,
@@ -863,12 +863,12 @@ GraphicsOptions_Cache
 =================
 */
 pub unsafe extern "C" fn GraphicsOptions_Cache() {
-    trap_R_RegisterShaderNoMip(GRAPHICSOPTIONS_FRAMEL);
-    trap_R_RegisterShaderNoMip(GRAPHICSOPTIONS_FRAMER);
-    trap_R_RegisterShaderNoMip(GRAPHICSOPTIONS_BACK0);
-    trap_R_RegisterShaderNoMip(GRAPHICSOPTIONS_BACK1);
-    trap_R_RegisterShaderNoMip(GRAPHICSOPTIONS_ACCEPT0);
-    trap_R_RegisterShaderNoMip(GRAPHICSOPTIONS_ACCEPT1);
+    trap_R_RegisterShaderNoMip(cstr_ptr(GRAPHICSOPTIONS_FRAMEL));
+    trap_R_RegisterShaderNoMip(cstr_ptr(GRAPHICSOPTIONS_FRAMER));
+    trap_R_RegisterShaderNoMip(cstr_ptr(GRAPHICSOPTIONS_BACK0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(GRAPHICSOPTIONS_BACK1));
+    trap_R_RegisterShaderNoMip(cstr_ptr(GRAPHICSOPTIONS_ACCEPT0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(GRAPHICSOPTIONS_ACCEPT1));
 }
 
 /*

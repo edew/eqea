@@ -58,8 +58,8 @@ unsafe extern "C" fn UI_Mods_MenuEvent(ptr: *mut c_void, event: c_int) {
 
     match (*(ptr as *mut menucommon_s)).id {
         ID_GO => {
-            trap_Cvar_Set(c!("fs_game"), *s_mods.fs_gameList.as_ptr().offset(s_mods.list.curvalue as isize));
-            trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c!("vid_restart;"));
+            trap_Cvar_Set(c"fs_game", cstr_ptr(*s_mods.fs_gameList.as_ptr().offset(s_mods.list.curvalue as isize)));
+            trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"vid_restart;");
             UI_PopMenu();
         }
 
@@ -113,7 +113,7 @@ unsafe fn UI_Mods_LoadMods() {
     *s_mods.list.itemnames = s_mods.descriptionList[0];
     s_mods.fs_gameList[0] = c!("") as *mut c_char;
 
-    numdirs = trap_FS_GetFileList(c!("$modlist"), c!(""), dirlist.as_mut_ptr(), dirlist.len() as c_int);
+    numdirs = trap_FS_GetFileList(c"$modlist", c"", &mut dirlist);
     dirptr = dirlist.as_mut_ptr();
     for _ in 0..numdirs {
         dirlen = strlen(dirptr) as c_int + 1;
@@ -122,7 +122,7 @@ unsafe fn UI_Mods_LoadMods() {
         dirptr = dirptr.offset((dirlen + strlen(descptr) as c_int + 1) as isize);
     }
 
-    trap_Print(va!(c!("%i mods parsed\n"), s_mods.list.numitems));
+    trap_Print(cstr_ptr(va!(c!("%i mods parsed\n"), s_mods.list.numitems)));
     if s_mods.list.numitems > MAX_MODS {
         s_mods.list.numitems = MAX_MODS;
     }
@@ -213,12 +213,12 @@ UI_Mods_Cache
 =================
 */
 pub unsafe extern "C" fn UI_ModsMenu_Cache() {
-    trap_R_RegisterShaderNoMip(ART_BACK0);
-    trap_R_RegisterShaderNoMip(ART_BACK1);
-    trap_R_RegisterShaderNoMip(ART_FIGHT0);
-    trap_R_RegisterShaderNoMip(ART_FIGHT1);
-    trap_R_RegisterShaderNoMip(ART_FRAMEL);
-    trap_R_RegisterShaderNoMip(ART_FRAMER);
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK1));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_FIGHT0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_FIGHT1));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMEL));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMER));
 }
 
 /*

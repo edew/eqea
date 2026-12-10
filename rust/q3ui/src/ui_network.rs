@@ -71,15 +71,15 @@ unsafe extern "C" fn UI_NetworkOptionsMenu_Event(ptr: *mut c_void, event: c_int)
 
         ID_RATE => {
             if networkOptionsInfo.rate.curvalue == 0 {
-                trap_Cvar_SetValue(c!("rate"), 2500.0);
+                trap_Cvar_SetValue(c"rate", 2500.0);
             } else if networkOptionsInfo.rate.curvalue == 1 {
-                trap_Cvar_SetValue(c!("rate"), 3000.0);
+                trap_Cvar_SetValue(c"rate", 3000.0);
             } else if networkOptionsInfo.rate.curvalue == 2 {
-                trap_Cvar_SetValue(c!("rate"), 4000.0);
+                trap_Cvar_SetValue(c"rate", 4000.0);
             } else if networkOptionsInfo.rate.curvalue == 3 {
-                trap_Cvar_SetValue(c!("rate"), 5000.0);
+                trap_Cvar_SetValue(c"rate", 5000.0);
             } else if networkOptionsInfo.rate.curvalue == 4 {
-                trap_Cvar_SetValue(c!("rate"), 25000.0);
+                trap_Cvar_SetValue(c"rate", 25000.0);
             }
         }
 
@@ -196,7 +196,7 @@ unsafe fn UI_NetworkOptionsMenu_Init() {
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.rate) as *mut c_void);
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.back) as *mut c_void);
 
-    rate = c_ftoi(trap_Cvar_VariableValue(c!("rate")));
+    rate = c_ftoi(trap_Cvar_VariableValue(c"rate"));
     if rate <= 2500 {
         m.rate.curvalue = 0;
     } else if rate <= 3000 {
@@ -216,10 +216,10 @@ UI_NetworkOptionsMenu_Cache
 ===============
 */
 pub unsafe extern "C" fn UI_NetworkOptionsMenu_Cache() {
-    trap_R_RegisterShaderNoMip(ART_FRAMEL);
-    trap_R_RegisterShaderNoMip(ART_FRAMER);
-    trap_R_RegisterShaderNoMip(ART_BACK0);
-    trap_R_RegisterShaderNoMip(ART_BACK1);
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMEL));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMER));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK1));
 }
 
 /*

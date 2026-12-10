@@ -107,7 +107,7 @@ unsafe fn PlayerIcon(modelAndSkin: *const c_char, iconName: *mut c_char, iconNam
 
     com_sprintf!(iconName, iconNameMaxSize, c!("models/players/%s/icon_%s.tga"), model.as_ptr(), skin);
 
-    if trap_R_RegisterShaderNoMip(iconName) == 0 && Q_stricmp(skin, c!("default")) != 0 {
+    if trap_R_RegisterShaderNoMip(cstr_ptr(iconName)) == 0 && Q_stricmp(skin, c!("default")) != 0 {
         com_sprintf!(iconName, iconNameMaxSize, c!("models/players/%s/icon_default.tga"), model.as_ptr());
     }
 }
@@ -121,7 +121,7 @@ unsafe fn PlayerIconHandle(modelAndSkin: *const c_char) -> qhandle_t {
     let mut iconName = [0 as c_char; MAX_QPATH as usize];
 
     PlayerIcon(modelAndSkin, iconName.as_mut_ptr(), iconName.len() as c_int);
-    trap_R_RegisterShaderNoMip(iconName.as_ptr())
+    trap_R_RegisterShaderNoMip(cstr(&iconName))
 }
 
 /*
@@ -195,7 +195,7 @@ unsafe fn UI_SPLevelMenu_SetMenuArena(n: c_int, level: c_int, arenaInfo: *const 
     }
 
     strcpy(l.levelPicNames[n].as_mut_ptr(), va!(c!("levelshots/%s.tga"), map.as_ptr()));
-    if trap_R_RegisterShaderNoMip(l.levelPicNames[n].as_ptr()) == 0 {
+    if trap_R_RegisterShaderNoMip(cstr(&l.levelPicNames[n])) == 0 {
         strcpy(l.levelPicNames[n].as_mut_ptr(), ART_MAP_UNKNOWN);
     }
     l.item_maps[n].shader = 0;
@@ -247,10 +247,7 @@ unsafe fn UI_SPLevelMenu_SetMenuItems() {
     }
 
     if selectedArena != -1 {
-        trap_Cvar_SetValue(
-            c!("ui_spSelection"),
-            selectedArenaSet.wrapping_mul(ARENAS_PER_TIER).wrapping_add(selectedArena) as f32,
-        );
+        trap_Cvar_SetValue(c"ui_spSelection", selectedArenaSet.wrapping_mul(ARENAS_PER_TIER).wrapping_add(selectedArena) as f32);
     }
 
     if selectedArenaSet == trainingTier {
@@ -311,7 +308,7 @@ unsafe extern "C" fn UI_SPLevelMenu_ResetAction(result: qboolean) {
 
     // clear game variables
     UI_NewGame();
-    trap_Cvar_SetValue(c!("ui_spSelection"), -4.0);
+    trap_Cvar_SetValue(c"ui_spSelection", -4.0);
 
     // make the level select menu re-initialize
     UI_PopMenu();
@@ -345,10 +342,7 @@ unsafe extern "C" fn UI_SPLevelMenu_LevelEvent(ptr: *mut c_void, notification: c
         UI_GetArenaInfoByNumber(selectedArenaSet.wrapping_mul(ARENAS_PER_TIER).wrapping_add(selectedArena));
     UI_SPLevelMenu_SetBots();
 
-    trap_Cvar_SetValue(
-        c!("ui_spSelection"),
-        selectedArenaSet.wrapping_mul(ARENAS_PER_TIER).wrapping_add(selectedArena) as f32,
-    );
+    trap_Cvar_SetValue(c"ui_spSelection", selectedArenaSet.wrapping_mul(ARENAS_PER_TIER).wrapping_add(selectedArena) as f32);
 }
 
 /*
@@ -492,12 +486,12 @@ unsafe extern "C" fn UI_SPLevelMenu_MenuDraw() {
     }
 
     // draw player name
-    trap_Cvar_VariableStringBuffer(c!("name"), string.as_mut_ptr(), 32);
+    trap_Cvar_VariableStringBuffer(c"name", &mut string[..32]);
     Q_CleanStr(string.as_mut_ptr());
     UI_DrawProportionalString(320, PLAYER_Y, string.as_ptr(), UI_CENTER | UI_SMALLFONT, color_orange.as_mut_ptr());
 
     // check for model changes
-    trap_Cvar_VariableStringBuffer(c!("model"), buf.as_mut_ptr(), buf.len() as c_int);
+    trap_Cvar_VariableStringBuffer(c"model", &mut buf);
     if Q_stricmp(buf.as_ptr(), l.playerModel.as_ptr()) != 0 {
         Q_strncpyz(l.playerModel.as_mut_ptr(), buf.as_ptr(), l.playerModel.len() as c_int);
         PlayerIcon(l.playerModel.as_ptr(), l.playerPicName.as_mut_ptr(), l.playerPicName.len() as c_int);
@@ -574,14 +568,14 @@ unsafe extern "C" fn UI_SPLevelMenu_MenuDraw() {
         let at_cursor = Menu_ItemAtCursor(&mut l.menu) == addr_of_mut!(l.item_maps[nu]) as *mut c_void;
         if n == selectedArena {
             if at_cursor {
-                trap_R_SetColor(color.as_ptr());
+                trap_R_SetColor(Some(&color));
             }
             UI_DrawHandlePic((x - 1) as f32, (y - 1) as f32, 130.0, (130 - 14) as f32, l.levelSelectedPic);
-            trap_R_SetColor(null());
+            trap_R_SetColor(None);
         } else if at_cursor {
-            trap_R_SetColor(color.as_ptr());
+            trap_R_SetColor(Some(&color));
             UI_DrawHandlePic((x - 31) as f32, (y - 30) as f32, 256.0, (256 - 27) as f32, l.levelFocusPic);
-            trap_R_SetColor(null());
+            trap_R_SetColor(None);
         }
     }
 
@@ -625,37 +619,37 @@ UI_SPLevelMenu_Cache
 pub unsafe extern "C" fn UI_SPLevelMenu_Cache() {
     let l = &mut *addr_of_mut!(levelMenuInfo);
 
-    trap_R_RegisterShaderNoMip(ART_LEVELFRAME_FOCUS);
-    trap_R_RegisterShaderNoMip(ART_LEVELFRAME_SELECTED);
-    trap_R_RegisterShaderNoMip(ART_ARROW);
-    trap_R_RegisterShaderNoMip(ART_ARROW_FOCUS);
-    trap_R_RegisterShaderNoMip(ART_MAP_UNKNOWN);
-    trap_R_RegisterShaderNoMip(ART_MAP_COMPLETE1);
-    trap_R_RegisterShaderNoMip(ART_MAP_COMPLETE2);
-    trap_R_RegisterShaderNoMip(ART_MAP_COMPLETE3);
-    trap_R_RegisterShaderNoMip(ART_MAP_COMPLETE4);
-    trap_R_RegisterShaderNoMip(ART_MAP_COMPLETE5);
-    trap_R_RegisterShaderNoMip(ART_BACK0);
-    trap_R_RegisterShaderNoMip(ART_BACK1);
-    trap_R_RegisterShaderNoMip(ART_FIGHT0);
-    trap_R_RegisterShaderNoMip(ART_FIGHT1);
-    trap_R_RegisterShaderNoMip(ART_RESET0);
-    trap_R_RegisterShaderNoMip(ART_RESET1);
-    trap_R_RegisterShaderNoMip(ART_CUSTOM0);
-    trap_R_RegisterShaderNoMip(ART_CUSTOM1);
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_LEVELFRAME_FOCUS));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_LEVELFRAME_SELECTED));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_ARROW));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_ARROW_FOCUS));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_MAP_UNKNOWN));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_MAP_COMPLETE1));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_MAP_COMPLETE2));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_MAP_COMPLETE3));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_MAP_COMPLETE4));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_MAP_COMPLETE5));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK1));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_FIGHT0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_FIGHT1));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_RESET0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_RESET1));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_CUSTOM0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_CUSTOM1));
 
     for n in 0..6 {
-        trap_R_RegisterShaderNoMip(ui_medalPicNames[n]);
-        l.awardSounds[n] = trap_S_RegisterSound(ui_medalSounds[n], qfalse);
+        trap_R_RegisterShaderNoMip(cstr_ptr(ui_medalPicNames[n]));
+        l.awardSounds[n] = trap_S_RegisterSound(cstr_ptr(ui_medalSounds[n]), false);
     }
 
-    l.levelSelectedPic = trap_R_RegisterShaderNoMip(ART_LEVELFRAME_SELECTED);
-    l.levelFocusPic = trap_R_RegisterShaderNoMip(ART_LEVELFRAME_FOCUS);
-    l.levelCompletePic[0] = trap_R_RegisterShaderNoMip(ART_MAP_COMPLETE1);
-    l.levelCompletePic[1] = trap_R_RegisterShaderNoMip(ART_MAP_COMPLETE2);
-    l.levelCompletePic[2] = trap_R_RegisterShaderNoMip(ART_MAP_COMPLETE3);
-    l.levelCompletePic[3] = trap_R_RegisterShaderNoMip(ART_MAP_COMPLETE4);
-    l.levelCompletePic[4] = trap_R_RegisterShaderNoMip(ART_MAP_COMPLETE5);
+    l.levelSelectedPic = trap_R_RegisterShaderNoMip(cstr_ptr(ART_LEVELFRAME_SELECTED));
+    l.levelFocusPic = trap_R_RegisterShaderNoMip(cstr_ptr(ART_LEVELFRAME_FOCUS));
+    l.levelCompletePic[0] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_MAP_COMPLETE1));
+    l.levelCompletePic[1] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_MAP_COMPLETE2));
+    l.levelCompletePic[2] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_MAP_COMPLETE3));
+    l.levelCompletePic[3] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_MAP_COMPLETE4));
+    l.levelCompletePic[4] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_MAP_COMPLETE5));
 }
 
 /*
@@ -666,9 +660,9 @@ UI_SPLevelMenu_Init
 unsafe fn UI_SPLevelMenu_Init() {
     let mut buf = [0 as c_char; MAX_QPATH as usize];
 
-    let skill = c_ftoi(trap_Cvar_VariableValue(c!("g_spSkill")));
+    let skill = c_ftoi(trap_Cvar_VariableValue(c"g_spSkill"));
     if !(1..=5).contains(&skill) {
-        trap_Cvar_Set(c!("g_spSkill"), c!("2"));
+        trap_Cvar_Set(c"g_spSkill", c"2");
     }
 
     levelMenuInfo = std::mem::zeroed();
@@ -721,7 +715,7 @@ unsafe fn UI_SPLevelMenu_Init() {
     l.item_rightarrow.height = 114;
     l.item_rightarrow.focuspic = ART_ARROW_FOCUS as *mut c_char;
 
-    trap_Cvar_VariableStringBuffer(c!("model"), l.playerModel.as_mut_ptr(), l.playerModel.len() as c_int);
+    trap_Cvar_VariableStringBuffer(c"model", &mut l.playerModel);
     PlayerIcon(l.playerModel.as_ptr(), l.playerPicName.as_mut_ptr(), l.playerPicName.len() as c_int);
     l.item_player.generic.type_ = MTYPE_BITMAP;
     l.item_player.generic.name = l.playerPicName.as_mut_ptr();
@@ -832,7 +826,7 @@ unsafe fn UI_SPLevelMenu_Init() {
     Menu_AddItem(&mut l.menu, addr_of_mut!(l.item_next) as *mut c_void);
     Menu_AddItem(&mut l.menu, addr_of_mut!(l.item_null) as *mut c_void);
 
-    trap_Cvar_VariableStringBuffer(c!("ui_spSelection"), buf.as_mut_ptr(), buf.len() as c_int);
+    trap_Cvar_VariableStringBuffer(c"ui_spSelection", &mut buf);
     if buf[0] != 0 {
         let n = atoi(buf.as_ptr());
         selectedArenaSet = n / ARENAS_PER_TIER;

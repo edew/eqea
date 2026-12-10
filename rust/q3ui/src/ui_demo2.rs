@@ -64,10 +64,7 @@ unsafe extern "C" fn Demos_MenuEvent(ptr: *mut c_void, event: c_int) {
     match (*(ptr as *mut menucommon_s)).id {
         ID_GO => {
             UI_ForceMenuOff();
-            trap_Cmd_ExecuteText(
-                EXEC_APPEND as c_int,
-                va!(c!("demo %s\n"), *s_demos.list.itemnames.offset(s_demos.list.curvalue as isize)),
-            );
+            trap_Cmd_ExecuteText(EXEC_APPEND as c_int, cstr_ptr(va!(c!("demo %s\n"), *s_demos.list.itemnames.offset(s_demos.list.curvalue as isize))));
         }
 
         ID_BACK => UI_PopMenu(),
@@ -198,9 +195,9 @@ unsafe fn Demos_MenuInit() {
         extension.as_mut_ptr(),
         extension.len() as c_int,
         c!("dm_%d"),
-        c_ftoi(trap_Cvar_VariableValue(c!("protocol"))),
+        c_ftoi(trap_Cvar_VariableValue(c"protocol")),
     );
-    m.list.numitems = trap_FS_GetFileList(c!("demos"), extension.as_ptr(), m.names.as_mut_ptr(), NAMEBUFSIZE);
+    m.list.numitems = trap_FS_GetFileList(c"demos", cstr(&extension), &mut m.names[..NAMEBUFSIZE as usize]);
     m.list.itemnames = m.demolist.as_mut_ptr() as *mut *const c_char;
     m.list.columns = 3;
 
@@ -246,15 +243,15 @@ Demos_Cache
 =================
 */
 pub unsafe extern "C" fn Demos_Cache() {
-    trap_R_RegisterShaderNoMip(ART_BACK0);
-    trap_R_RegisterShaderNoMip(ART_BACK1);
-    trap_R_RegisterShaderNoMip(ART_GO0);
-    trap_R_RegisterShaderNoMip(ART_GO1);
-    trap_R_RegisterShaderNoMip(ART_FRAMEL);
-    trap_R_RegisterShaderNoMip(ART_FRAMER);
-    trap_R_RegisterShaderNoMip(ART_ARROWS);
-    trap_R_RegisterShaderNoMip(ART_ARROWLEFT);
-    trap_R_RegisterShaderNoMip(ART_ARROWRIGHT);
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK1));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_GO0));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_GO1));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMEL));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMER));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_ARROWS));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_ARROWLEFT));
+    trap_R_RegisterShaderNoMip(cstr_ptr(ART_ARROWRIGHT));
 }
 
 /*

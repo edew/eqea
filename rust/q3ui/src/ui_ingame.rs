@@ -51,7 +51,7 @@ unsafe extern "C" fn InGame_RestartAction(result: qboolean) {
     }
 
     UI_PopMenu();
-    trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c!("map_restart 0\n"));
+    trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"map_restart 0\n");
 }
 
 /*
@@ -82,7 +82,7 @@ pub unsafe extern "C" fn InGame_Event(ptr: *mut c_void, notification: c_int) {
 
         ID_SETUP => UI_SetupMenu(),
 
-        ID_LEAVEARENA => trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c!("disconnect\n")),
+        ID_LEAVEARENA => trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"disconnect\n"),
 
         ID_RESTART => UI_ConfirmMenu(c!("RESTART ARENA?"), None, Some(InGame_RestartAction)),
 
@@ -116,9 +116,9 @@ unsafe fn InGame_Item(t: *mut menutext_s, y: c_int, id: c_int, string: *const c_
 
 /// !sv_running || !bot_enable || g_gametype == GT_SINGLE_PLAYER
 unsafe fn InGame_NoBots() -> bool {
-    trap_Cvar_VariableValue(c!("sv_running")) == 0.0
-        || trap_Cvar_VariableValue(c!("bot_enable")) == 0.0
-        || (trap_Cvar_VariableValue(c!("g_gametype")) == GT_SINGLE_PLAYER as f32)
+    trap_Cvar_VariableValue(c"sv_running") == 0.0
+        || trap_Cvar_VariableValue(c"bot_enable") == 0.0
+        || (trap_Cvar_VariableValue(c"g_gametype") == GT_SINGLE_PLAYER as f32)
 }
 
 /*
@@ -166,11 +166,11 @@ pub unsafe extern "C" fn InGame_MenuInit() {
 
     y += INGAME_MENU_VERTICAL_SPACING;
     InGame_Item(&mut m.teamorders, y, ID_TEAMORDERS, c!("TEAM ORDERS"));
-    if !(trap_Cvar_VariableValue(c!("g_gametype")) >= GT_TEAM as f32) {
+    if !(trap_Cvar_VariableValue(c"g_gametype") >= GT_TEAM as f32) {
         m.teamorders.generic.flags |= QMF_GRAYED;
     } else {
         trap_GetClientState(&mut cs);
-        trap_GetConfigString(CS_PLAYERS as c_int + cs.clientNum, info.as_mut_ptr(), MAX_INFO_STRING as c_int);
+        trap_GetConfigString(CS_PLAYERS as c_int + cs.clientNum, &mut info[..MAX_INFO_STRING as usize]);
         team = atoi(Info_ValueForKey(info.as_ptr(), c!("t")));
         if team == TEAM_SPECTATOR as c_int {
             m.teamorders.generic.flags |= QMF_GRAYED;
@@ -185,7 +185,7 @@ pub unsafe extern "C" fn InGame_MenuInit() {
 
     y += INGAME_MENU_VERTICAL_SPACING;
     InGame_Item(&mut m.restart, y, ID_RESTART, c!("RESTART ARENA"));
-    if trap_Cvar_VariableValue(c!("sv_running")) == 0.0 {
+    if trap_Cvar_VariableValue(c"sv_running") == 0.0 {
         m.restart.generic.flags |= QMF_GRAYED;
     }
 
@@ -217,7 +217,7 @@ InGame_Cache
 =================
 */
 pub unsafe extern "C" fn InGame_Cache() {
-    trap_R_RegisterShaderNoMip(INGAME_FRAME);
+    trap_R_RegisterShaderNoMip(cstr_ptr(INGAME_FRAME));
 }
 
 /*

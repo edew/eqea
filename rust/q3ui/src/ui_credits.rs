@@ -23,7 +23,7 @@ unsafe extern "C" fn UI_CreditMenu_Key(key: c_int) -> sfxHandle_t {
         return 0;
     }
 
-    trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c!("quit\n"));
+    trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"quit\n");
     0
 }
 
