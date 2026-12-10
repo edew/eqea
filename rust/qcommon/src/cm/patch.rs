@@ -19,7 +19,7 @@ use super::polylib::*;
 use super::*;
 use crate::common::{ERR_DROP, ERR_FATAL};
 use crate::cvar::Cvar_Get;
-use crate::sys::{cGrid_t, facet_t, patchCollide_s, patchCollide_t, patchPlane_t, traceWork_t, vec3_t, winding_t};
+use crate::sys::{cGrid_t, facet_t, patchCollide_s, patchCollide_t, patchPlane_t, traceWork_t, vec3_t};
 use q3shared::c;
 
 const MAX_FACETS: c_int = 1024;
@@ -592,30 +592,25 @@ unsafe fn validate_facet(facet: *mut facet_t) -> bool {
     }
 
     let mut plane = ps().planes[(*facet).surfacePlane as usize].plane;
-    let mut w = BaseWindingForPlane(plane.as_mut_ptr(), plane[3]);
-    let mut j = 0;
-    while j < (*facet).numBorders && !w.is_null() {
-        let bp = *border_planes(facet).add(j as usize);
+    let mut w = base_winding_for_plane(&plane, plane[3]);
+    for j in 0..(*facet).numBorders as usize {
+        let bp = *border_planes(facet).add(j);
         if bp == -1 {
-            // the C leaks the winding here
             return false;
         }
         plane = ps().planes[bp as usize].plane;
-        if *border_inward(facet).add(j as usize) == 0 {
+        if *border_inward(facet).add(j) == 0 {
             outward(&mut plane);
         }
-        ChopWindingInPlace(&mut w, plane.as_mut_ptr(), plane[3], 0.1f32);
-        j += 1;
-    }
-
-    if w.is_null() {
-        return false; // winding was completely chopped away
+        match chop_winding(&w, &plane, plane[3], 0.1f32) {
+            Some(c) => w = c,
+            None => return false, // winding was completely chopped away
+        }
     }
 
     // see if the facet is unreasonably large
-    let mut bounds = [[0f32; 3]; 2];
-    WindingBounds(w, bounds[0].as_mut_ptr(), bounds[1].as_mut_ptr());
-    FreeWinding(w);
+    let (mins, maxs) = winding_bounds(&w);
+    let bounds = [mins, maxs];
 
     for j in 0..3 {
         if bounds[1][j] - bounds[0][j] > MAX_MAP_BOUNDS {
@@ -646,27 +641,23 @@ pub unsafe extern "C" fn CM_AddFacetBevels(facet: *mut facet_t) {
     let mut flipped: c_int = 0;
     let mut plane = ps().planes[(*facet).surfacePlane as usize].plane;
 
-    let mut w = BaseWindingForPlane(plane.as_mut_ptr(), plane[3]);
-    let mut j = 0;
-    while j < (*facet).numBorders && !w.is_null() {
-        let bp = *border_planes(facet).add(j as usize);
-        j += 1;
+    let mut w = base_winding_for_plane(&plane, plane[3]);
+    for j in 0..(*facet).numBorders as usize {
+        let bp = *border_planes(facet).add(j);
         if bp == (*facet).surfacePlane {
             continue;
         }
         plane = ps().planes[bp as usize].plane;
-        if *border_inward(facet).add(j as usize - 1) == 0 {
+        if *border_inward(facet).add(j) == 0 {
             outward(&mut plane);
         }
-        ChopWindingInPlace(&mut w, plane.as_mut_ptr(), plane[3], 0.1f32);
-    }
-    if w.is_null() {
-        return;
+        match chop_winding(&w, &plane, plane[3], 0.1f32) {
+            Some(c) => w = c,
+            None => return,
+        }
     }
 
-    let mut mins = [0f32; 3];
-    let mut maxs = [0f32; 3];
-    WindingBounds(w, mins.as_mut_ptr(), maxs.as_mut_ptr());
+    let (mins, maxs) = winding_bounds(&w);
 
     // add the axial planes
     for axis in 0..3 {
@@ -710,9 +701,10 @@ pub unsafe extern "C" fn CM_AddFacetBevels(facet: *mut facet_t) {
     // add the edge bevels
     //
     // test the non-axial plane edges
-    for j in 0..(*w).numpoints {
-        let k = (j + 1) % (*w).numpoints;
-        let mut vec = sub(&*wp(w, j), &*wp(w, k));
+    let wpts = w.points();
+    for j in 0..wpts.len() {
+        let k = (j + 1) % wpts.len();
+        let mut vec = sub(&wpts[j], &wpts[k]);
         // if it's a degenerate edge
         if (VectorNormalize(vec.as_mut_ptr()) as f64) < 0.5 {
             continue;
@@ -741,19 +733,12 @@ pub unsafe extern "C" fn CM_AddFacetBevels(facet: *mut facet_t) {
                     dir += 2;
                     continue;
                 }
-                plane[3] = dot(&*wp(w, j), &plane);
+                plane[3] = dot(&wpts[j], &plane);
 
                 // if all the points of the facet winding are
                 // behind this plane, it is a proper edge bevel
-                let mut l = 0;
-                while l < (*w).numpoints {
-                    let d = dot(&*wp(w, l), &plane) - plane[3];
-                    if d as f64 > 0.1 {
-                        break; // point in front
-                    }
-                    l += 1;
-                }
-                if l < (*w).numpoints {
+                if wpts.iter().any(|p| (dot(p, &plane) - plane[3]) as f64 > 0.1) {
+                    // a point in front
                     dir += 2;
                     continue;
                 }
@@ -787,19 +772,15 @@ pub unsafe extern "C" fn CM_AddFacetBevels(facet: *mut facet_t) {
                     *border_no_adjust(facet).add(n) = 0;
                     *border_inward(facet).add(n) = flipped;
                     //
-                    let mut w2 = CopyWinding(w);
                     let mut newplane = ps().planes[*border_planes(facet).add(n) as usize].plane;
                     if *border_inward(facet).add(n) == 0 {
                         let ng = neg(&newplane);
                         newplane = [ng[0], ng[1], ng[2], -newplane[3]];
                     }
-                    ChopWindingInPlace(&mut w2, newplane.as_mut_ptr(), newplane[3], 0.1f32);
-                    if w2.is_null() {
+                    if chop_winding(&w, &newplane, newplane[3], 0.1f32).is_none() {
                         com_dprintf!(c!("WARNING: CM_AddFacetBevels... invalid bevel\n"));
                         dir += 2;
                         continue;
-                    } else {
-                        FreeWinding(w2);
                     }
                     //
                     (*facet).numBorders += 1;
@@ -810,7 +791,6 @@ pub unsafe extern "C" fn CM_AddFacetBevels(facet: *mut facet_t) {
             }
         }
     }
-    FreeWinding(w);
 
     // add opposite plane
     let n = (*facet).numBorders as usize;
@@ -1429,10 +1409,10 @@ pub unsafe extern "C" fn CM_DrawDebugSurface(draw_poly: DrawPoly) {
             plane[3] += CV_DEBUG_SIZE.get().value();
             push(&mut plane, 1.0);
 
-            let mut w: *mut winding_t = BaseWindingForPlane(plane.as_mut_ptr(), plane[3]);
+            let mut w = Some(base_winding_for_plane(&plane, plane[3]));
 
             let mut j = 0;
-            while j < (*facet).numBorders + 1 && !w.is_null() {
+            while j < (*facet).numBorders + 1 && w.is_some() {
                 let (curplanenum, curinward) = if j < (*facet).numBorders {
                     (*border_planes(facet).add(j as usize), *border_inward(facet).add(j as usize))
                 } else {
@@ -1451,15 +1431,12 @@ pub unsafe extern "C" fn CM_DrawDebugSurface(draw_poly: DrawPoly) {
                 plane[3] -= CV_DEBUG_SIZE.get().value();
                 push(&mut plane, -1.0);
 
-                ChopWindingInPlace(&mut w, plane.as_mut_ptr(), plane[3], 0.1f32);
+                w = chop_winding(w.as_ref().unwrap(), &plane, plane[3], 0.1f32);
             }
-            if !w.is_null() {
-                if facet as *const facet_t == ps().debug_facet {
-                    draw(4, (*w).numpoints, (*wp(w, 0)).as_mut_ptr());
-                } else {
-                    draw(1, (*w).numpoints, (*wp(w, 0)).as_mut_ptr());
-                }
-                FreeWinding(w);
+            if let Some(mut w) = w {
+                let color = if facet as *const facet_t == ps().debug_facet { 4 } else { 1 };
+                let pts = w.points_mut();
+                draw(color, pts.len() as c_int, pts[0].as_mut_ptr());
             } else {
                 com_printf!(c!("winding chopped away by border planes\n"));
             }

@@ -63,11 +63,6 @@ pub(crate) struct CmState {
     pub(crate) c_patch_traces: c_int,
     /// cm_patch.c's c_totalPatchBlocks
     pub(crate) c_total_patch_blocks: c_int,
-    /// cm_polylib.c's winding counters
-    pub(crate) c_active_windings: c_int,
-    pub(crate) c_peak_windings: c_int,
-    pub(crate) c_winding_allocs: c_int,
-    pub(crate) c_winding_points: c_int,
     /// the BSP being loaded
     cmod_base: *mut byte,
     /// the box hull: its model, and its planes and brush past the map's
@@ -84,10 +79,6 @@ static CMS: Global<CmState> = Global::new(CmState {
     c_brush_traces: 0,
     c_patch_traces: 0,
     c_total_patch_blocks: 0,
-    c_active_windings: 0,
-    c_peak_windings: 0,
-    c_winding_allocs: 0,
-    c_winding_points: 0,
     cmod_base: null_mut(),
     // SAFETY: cmodel_t is a C struct of floats and ints
     box_model: unsafe { std::mem::zeroed() },

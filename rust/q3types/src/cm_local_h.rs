@@ -22,12 +22,6 @@ pub const SUBDIVIDE_DISTANCE: i32 = 16;
 pub const PLANE_TRI_EPSILON: f64 = 0.1;
 pub const WRAP_POINT_EPSILON: f64 = 0.1;
 #[repr(C)]
-#[derive(Debug, Default, Copy, Clone)]
-pub struct winding_t {
-    pub numpoints: ::core::ffi::c_int,
-    pub p: [vec3_t; 4usize],
-}
-#[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct cNode_t {
     pub plane: *mut cplane_t,

@@ -28,17 +28,15 @@
 //!   past borderPlanes into borderInward (and borderNoAdjust, and the next
 //!   facet), all inside the static facets array; here too, through raw
 //!   pointers into that array, so it is defined behaviour.
-//! - FreeWinding marks a freed winding 0xdeaddead and the next free of it
-//!   is an error.
 //!
 //! Differences, none reachable with a well-formed map:
 //! - CM_EdgePlaneNum reads planes[-1] (memory before the static plane
 //!   array) when both triangles of a grid cell are degenerate; the C
 //!   prints "WARNING: CM_GridPlane unresolvable" first. Here that plane
 //!   reads as all zero.
-//! - ClipWindingEpsilon and ChopWindingInPlace write past the winding they
-//!   allocated before they report "points exceeded estimate"; here the
-//!   error is raised at the first write that would overflow.
+//! - ChopWindingInPlace writes past the winding it allocated before it
+//!   reports "points exceeded estimate"; here the error is raised at the
+//!   first write that would overflow. Windings are not zone allocations.
 //! - A visibility lump shorter than its 8-byte header makes the C memcpy
 //!   a negative length; here nothing is copied.
 //! - Lump offsets, plane, side, vertex and shader numbers are trusted as in
