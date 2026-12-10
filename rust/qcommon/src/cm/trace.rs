@@ -5,7 +5,7 @@ use std::ffi::c_int;
 use std::ptr::null_mut;
 
 use super::load::{
-    c_brush_traces, c_patch_traces, c_traces, cm, cm_noCurves, CM_ClipHandleToModel,
+    cm, cm_noCurves, cms, CM_ClipHandleToModel,
     CM_ModelBounds, CM_TempBoxModel,
 };
 use super::patch::{CM_PositionTestInPatchCollide, CM_TraceThroughPatchCollide};
@@ -384,7 +384,7 @@ pub unsafe fn CM_PositionTest(tw: *mut traceWork_t) {
 // TRACING
 
 pub unsafe fn CM_TraceThroughPatch(tw: *mut traceWork_t, patch: *mut cPatch_t) {
-    c_patch_traces = c_patch_traces.wrapping_add(1);
+    cms().c_patch_traces = cms().c_patch_traces.wrapping_add(1);
 
     let old_frac = (*tw).trace.fraction;
 
@@ -406,7 +406,7 @@ pub unsafe fn CM_TraceThroughBrush(tw: *mut traceWork_t, brush: *mut cbrush_t) {
         return;
     }
 
-    c_brush_traces = c_brush_traces.wrapping_add(1);
+    cms().c_brush_traces = cms().c_brush_traces.wrapping_add(1);
 
     let mut getout = false;
     let mut startout = false;
@@ -919,7 +919,7 @@ pub unsafe extern "C" fn CM_Trace(
 
     cm.checkcount = cm.checkcount.wrapping_add(1); // for multi-check avoidance
 
-    c_traces = c_traces.wrapping_add(1); // for statistics, may be zeroed
+    cms().c_traces = cms().c_traces.wrapping_add(1); // for statistics, may be zeroed
 
     // fill in a default trace
     let mut tw: traceWork_t = std::mem::zeroed();

@@ -2232,18 +2232,14 @@ unsafe fn com_frame_body() {
     // trace optimization tracking
     //
     if com_showtrace.get().integer() != 0 {
-        use crate::cm::load::{c_brush_traces, c_patch_traces, c_pointcontents, c_traces};
-        com_printf!(
-            c!("%4i traces  (%ib %ip) %4i points\n"),
-            c_traces,
-            c_brush_traces,
-            c_patch_traces,
-            c_pointcontents,
-        );
-        c_traces = 0;
-        c_brush_traces = 0;
-        c_patch_traces = 0;
-        c_pointcontents = 0;
+        let c = crate::cm::load::cms();
+        let counts = (c.c_traces, c.c_brush_traces, c.c_patch_traces, c.c_pointcontents);
+        com_printf!(c!("%4i traces  (%ib %ip) %4i points\n"), counts.0, counts.1, counts.2, counts.3);
+        let c = crate::cm::load::cms();
+        c.c_traces = 0;
+        c.c_brush_traces = 0;
+        c.c_patch_traces = 0;
+        c.c_pointcontents = 0;
     }
 
     st().frame_number += 1;

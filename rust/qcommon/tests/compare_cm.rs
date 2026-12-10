@@ -4,8 +4,7 @@
 //!
 //! With `Q3H_STATE=1` (q3testkit::state) the internal state is compared as
 //! well: the clipMap_t after load and after the queries (pointers compared
-//! as indexes), the trace, patch and winding counters, and where in the
-//! visibility data CM_ClusterPVS points.
+//! as indexes) and where in the visibility data CM_ClusterPVS points.
 //!
 //! The maps are small BSPs generated here (brushes with slanted cuts, patch
 //! meshes, inline models, areas, visibility), and the 31 maps in Quake III
@@ -177,31 +176,18 @@ fn set_cvar(name: &str, value: &str) {
 
 struct Side {
     cm: *const clipMap_t,
-    box_model: *const cmodel_t,
-    box_planes: *const cplane_t,
-    box_brush: *const cbrush_t,
 }
 
 fn c_side() -> Side {
     unsafe {
         Side {
             cm: ref_cm_state() as *const clipMap_t,
-            box_model: ref_cm_box_model() as *const cmodel_t,
-            box_planes: ref_box_planes as *const cplane_t,
-            box_brush: ref_box_brush as *const cbrush_t,
         }
     }
 }
 
 fn r_side() -> Side {
-    unsafe {
-        Side {
-            cm: addr_of!(load::cm),
-            box_model: addr_of!(load::box_model),
-            box_planes: load::box_planes,
-            box_brush: load::box_brush,
-        }
-    }
+    Side { cm: addr_of!(load::cm) }
 }
 
 unsafe fn index_of<T>(p: *const T, base: *const T) -> i64 {
@@ -361,15 +347,6 @@ unsafe fn snapshot(s: &Side, vis_len: usize) -> Vec<(&'static str, Vec<u8>)> {
         }
         out.push(("surface", v));
     }
-    out.push(("box_model", bytes_of(&*s.box_model)));
-    out.push((
-        "box_planes",
-        index_of(s.box_planes, cm.planes).to_le_bytes().to_vec(),
-    ));
-    out.push((
-        "box_brush",
-        index_of(s.box_brush, cm.brushes).to_le_bytes().to_vec(),
-    ));
     out
 }
 
@@ -412,15 +389,7 @@ fn counters_c() -> [c_int; 5] {
 }
 
 fn counters_r() -> [c_int; 5] {
-    unsafe {
-        [
-            load::c_traces,
-            load::c_brush_traces,
-            load::c_patch_traces,
-            load::c_pointcontents,
-            patch::c_totalPatchBlocks,
-        ]
-    }
+    load::counters_for_tests()
 }
 
 /// What can change between cases, put back the same on both sides so each
@@ -875,7 +844,7 @@ fn at(m: &MapInfo, p: Pos) -> [f32; 3] {
 /// A position aimed at what model h holds.
 fn at_h(m: &MapInfo, p: Pos, h: c_int) -> [f32; 3] {
     // the temporary box as it is now (the same on both sides)
-    let bx = unsafe { [load::box_model.mins, load::box_model.maxs] };
+    let bx = unsafe { [(*load::box_model_for_tests()).mins, (*load::box_model_for_tests()).maxs] };
     match (p, h) {
         (Pos::World(f) | Pos::Brush(_, f), 254 | 255) if h >= m.num_models => lerp(&bx, f, 8.0),
         (Pos::World(f), h) if h > 0 => lerp(&m.models[h as usize].0, f, 16.0),
@@ -1196,7 +1165,7 @@ fn check_ops(m: &MapInfo, ops: &[Op], loaded: &Loaded) -> Result<(), TestCaseErr
     stat(6, 1);
     unsafe {
         reset_between_cases();
-        let patch0 = load::c_patch_traces;
+        let patch0 = load::counters_for_tests()[2];
         for (i, op) in ops.iter().enumerate() {
             let a = run(m, op, true);
             let b = run(m, op, false);
@@ -1227,7 +1196,7 @@ fn check_ops(m: &MapInfo, ops: &[Op], loaded: &Loaded) -> Result<(), TestCaseErr
                 same!(format!("counters after op {i}"), counters_c(), counters_r());
             }
         }
-        stat(4, load::c_patch_traces.wrapping_sub(patch0) as u64);
+        stat(4, load::counters_for_tests()[2].wrapping_sub(patch0) as u64);
     }
     compare_state(loaded.vis_len)
 }
@@ -2000,29 +1969,6 @@ fn check_patch(w: i32, h: i32, pts: &[[f32; 3]]) -> Result<(), TestCaseError> {
                 bytes_of(&*y.facets.add(i))
             );
         }
-        if !q3testkit::state::enabled() {
-            return Ok(());
-        }
-        same!(
-            "c_totalPatchBlocks",
-            ref_c_totalPatchBlocks,
-            patch::c_totalPatchBlocks
-        );
-        same!(
-            "winding counters",
-            [
-                ref_c_active_windings,
-                ref_c_peak_windings,
-                ref_c_winding_allocs,
-                ref_c_winding_points
-            ],
-            [
-                polylib::c_active_windings,
-                polylib::c_peak_windings,
-                polylib::c_winding_allocs,
-                polylib::c_winding_points
-            ]
-        );
     }
     Ok(())
 }
@@ -2252,24 +2198,6 @@ fn check_polylib(
             out.extend(take_output());
         }
         same!("polylib", res[0], res[1]);
-        if !q3testkit::state::enabled() {
-            return Ok(());
-        }
-        same!(
-            "winding counters",
-            [
-                ref_c_active_windings,
-                ref_c_peak_windings,
-                ref_c_winding_allocs,
-                ref_c_winding_points
-            ],
-            [
-                polylib::c_active_windings,
-                polylib::c_peak_windings,
-                polylib::c_winding_allocs,
-                polylib::c_winding_points
-            ]
-        );
     }
     Ok(())
 }

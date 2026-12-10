@@ -7,6 +7,8 @@
 //! planes) is static, as in the C (the grid and grid planes are stack
 //! arrays there; nothing reads a cell the current patch has not written).
 
+use q3shared::global::Global;
+use super::load::cms;
 use q3shared::cvar::{CvarCell, CvarRef};
 use std::ffi::c_int;
 use std::mem::size_of;
@@ -42,31 +44,53 @@ const EN_RIGHT: usize = 1;
 const EN_BOTTOM: usize = 2;
 const EN_LEFT: usize = 3;
 
-#[no_mangle]
-pub static mut c_totalPatchBlocks: c_int = 0;
-
-static mut DEBUG_PATCH_COLLIDE: *const patchCollide_t = null();
-static mut DEBUG_FACET: *const facet_t = null();
-static mut DEBUG_BLOCK: bool = false;
-static mut DEBUG_BLOCK_POINTS: [vec3_t; 4] = [[0.0; 3]; 4];
-
-static mut NUM_PLANES: c_int = 0;
-static mut PLANES: [patchPlane_t; MAX_PATCH_PLANES as usize] = [patchPlane_t {
-    plane: [0.0; 4],
-    signbits: 0,
-}; MAX_PATCH_PLANES as usize];
-static mut NUM_FACETS: c_int = 0;
-// maybe MAX_FACETS ??
-static mut FACETS: [facet_t; MAX_PATCH_PLANES as usize] = unsafe { std::mem::zeroed() };
+/// cm_patch.c's working state: the planes and facets of the patch being
+/// built, its grid, the per-plane arrays of a point trace, and what
+/// CM_DrawDebugSurface shows.
+struct PatchState {
+    num_planes: c_int,
+    planes: [patchPlane_t; MAX_PATCH_PLANES as usize],
+    num_facets: c_int,
+    // maybe MAX_FACETS ??
+    facets: [facet_t; MAX_PATCH_PLANES as usize],
+    grid_planes: GridPlanes,
+    grid: cGrid_t,
+    /// CM_TracePointThroughPatchCollide's per-plane arrays, stack arrays
+    /// in the C; only the entries of the current patch's planes are read
+    front_facing: [bool; MAX_PATCH_PLANES as usize],
+    intersection: [f32; MAX_PATCH_PLANES as usize],
+    debug_patch_collide: *const patchCollide_t,
+    debug_facet: *const facet_t,
+    debug_block: bool,
+    debug_block_points: [vec3_t; 4],
+}
 
 type GridPlanes = [[[c_int; 2]; MAX_GRID_SIZE as usize]; MAX_GRID_SIZE as usize];
-static mut GRID_PLANES: GridPlanes = [[[0; 2]; MAX_GRID_SIZE as usize]; MAX_GRID_SIZE as usize];
-static mut GRID: cGrid_t = unsafe { std::mem::zeroed() };
 
-/// CM_TracePointThroughPatchCollide's per-plane arrays, stack arrays in
-/// the C; only the entries of the current patch's planes are read.
-static mut FRONT_FACING: [bool; MAX_PATCH_PLANES as usize] = [false; MAX_PATCH_PLANES as usize];
-static mut INTERSECTION: [f32; MAX_PATCH_PLANES as usize] = [0.0; MAX_PATCH_PLANES as usize];
+static PATCH: Global<PatchState> = Global::new(PatchState {
+    num_planes: 0,
+    planes: [patchPlane_t { plane: [0.0; 4], signbits: 0 }; MAX_PATCH_PLANES as usize],
+    num_facets: 0,
+    // SAFETY: C structs of ints and floats
+    facets: unsafe { std::mem::zeroed() },
+    grid_planes: [[[0; 2]; MAX_GRID_SIZE as usize]; MAX_GRID_SIZE as usize],
+    grid: unsafe { std::mem::zeroed() },
+    front_facing: [false; MAX_PATCH_PLANES as usize],
+    intersection: [0.0; MAX_PATCH_PLANES as usize],
+    debug_patch_collide: null(),
+    debug_facet: null(),
+    debug_block: false,
+    debug_block_points: [[0.0; 3]; 4],
+});
+
+/// The state. Patch building and tracing call nothing that comes back
+/// here (Com_Error longjmps out), so the borrows, which the C's statics
+/// were, never meet a second entry.
+#[inline(always)]
+fn ps() -> &'static mut PatchState {
+    // SAFETY: see above
+    unsafe { PATCH.get() }
+}
 
 static CV_TRACE_POINT: CvarCell = CvarCell::new();
 static CV_TRACE: CvarCell = CvarCell::new();
@@ -91,7 +115,7 @@ unsafe fn border_no_adjust(f: *mut facet_t) -> *mut c_int {
 
 #[inline]
 unsafe fn plane_of(p: c_int) -> *mut patchPlane_t {
-    addr_of_mut!(PLANES[p as usize])
+    ps().planes.as_mut_ptr().add(p as usize)
 }
 
 /// planes[p].plane for CM_EdgePlaneNum, where p is -1 when CM_GridPlane
@@ -101,13 +125,13 @@ unsafe fn edge_up_plane(p: c_int) -> [f32; 4] {
     if p < 0 {
         [0.0; 4]
     } else {
-        PLANES[p as usize].plane
+        ps().planes[p as usize].plane
     }
 }
 
 pub unsafe fn CM_ClearLevelPatches() {
-    DEBUG_PATCH_COLLIDE = null();
-    DEBUG_FACET = null();
+    ps().debug_patch_collide = null();
+    ps().debug_facet = null();
 }
 
 fn signbits_for_normal(normal: &[f32]) -> c_int {
@@ -396,19 +420,19 @@ pub unsafe fn CM_SnapVector(normal: *mut f32) {
 }
 
 unsafe fn add_plane(plane: &[f32]) -> c_int {
-    if NUM_PLANES == MAX_PATCH_PLANES {
+    if ps().num_planes == MAX_PATCH_PLANES {
         com_error!(ERR_DROP, c!("MAX_PATCH_PLANES"));
     }
-    let p = &mut PLANES[NUM_PLANES as usize];
+    let p = &mut ps().planes[ps().num_planes as usize];
     p.plane.copy_from_slice(&plane[..4]);
     p.signbits = signbits_for_normal(plane);
-    NUM_PLANES += 1;
-    NUM_PLANES - 1
+    ps().num_planes += 1;
+    ps().num_planes - 1
 }
 
 pub unsafe fn CM_FindPlane2(plane: *mut f32, flipped: *mut c_int) -> c_int {
     // see if the points are close enough to an existing plane
-    for i in 0..NUM_PLANES {
+    for i in 0..ps().num_planes {
         if CM_PlaneEqual(plane_of(i), plane, flipped) != 0 {
             return i;
         }
@@ -427,8 +451,8 @@ unsafe fn find_plane(p1: &[f32; 3], p2: &[f32; 3], p3: &[f32; 3]) -> c_int {
     }
 
     // see if the points are close enough to an existing plane
-    'planes: for i in 0..NUM_PLANES as usize {
-        let pp = &PLANES[i].plane;
+    'planes: for i in 0..ps().num_planes as usize {
+        let pp = &ps().planes[i].plane;
         if dot(&plane, pp) < 0.0 {
             continue; // allow backwards planes?
         }
@@ -450,7 +474,7 @@ unsafe fn point_on_plane_side(p: &[f32; 3], plane_num: c_int) -> c_int {
     if plane_num == -1 {
         return SIDE_ON;
     }
-    let plane = &PLANES[plane_num as usize].plane;
+    let plane = &ps().planes[plane_num as usize].plane;
 
     let d = dot(p, plane) - plane[3];
 
@@ -557,12 +581,12 @@ unsafe fn set_border_inward(facet: *mut facet_t, grid: &cGrid_t, i: usize, j: us
             // bisecting side border
             com_dprintf!(c!("WARNING: CM_SetBorderInward: mixed plane sides\n"));
             *border_inward(facet).add(k) = 0;
-            if !DEBUG_BLOCK {
-                DEBUG_BLOCK = true;
-                DEBUG_BLOCK_POINTS[0] = pts[i][j];
-                DEBUG_BLOCK_POINTS[1] = pts[i + 1][j];
-                DEBUG_BLOCK_POINTS[2] = pts[i + 1][j + 1];
-                DEBUG_BLOCK_POINTS[3] = pts[i][j + 1];
+            if !ps().debug_block {
+                ps().debug_block = true;
+                ps().debug_block_points[0] = pts[i][j];
+                ps().debug_block_points[1] = pts[i + 1][j];
+                ps().debug_block_points[2] = pts[i + 1][j + 1];
+                ps().debug_block_points[3] = pts[i][j + 1];
             }
         }
     }
@@ -584,7 +608,7 @@ unsafe fn validate_facet(facet: *mut facet_t) -> bool {
         return false;
     }
 
-    let mut plane = PLANES[(*facet).surfacePlane as usize].plane;
+    let mut plane = ps().planes[(*facet).surfacePlane as usize].plane;
     let mut w = BaseWindingForPlane(plane.as_mut_ptr(), plane[3]);
     let mut j = 0;
     while j < (*facet).numBorders && !w.is_null() {
@@ -593,7 +617,7 @@ unsafe fn validate_facet(facet: *mut facet_t) -> bool {
             // the C leaks the winding here
             return false;
         }
-        plane = PLANES[bp as usize].plane;
+        plane = ps().planes[bp as usize].plane;
         if *border_inward(facet).add(j as usize) == 0 {
             outward(&mut plane);
         }
@@ -638,7 +662,7 @@ unsafe fn push_border(facet: *mut facet_t, plane: *mut f32, flipped: &mut c_int)
 #[no_mangle]
 pub unsafe extern "C" fn CM_AddFacetBevels(facet: *mut facet_t) {
     let mut flipped: c_int = 0;
-    let mut plane = PLANES[(*facet).surfacePlane as usize].plane;
+    let mut plane = ps().planes[(*facet).surfacePlane as usize].plane;
 
     let mut w = BaseWindingForPlane(plane.as_mut_ptr(), plane[3]);
     let mut j = 0;
@@ -648,7 +672,7 @@ pub unsafe extern "C" fn CM_AddFacetBevels(facet: *mut facet_t) {
         if bp == (*facet).surfacePlane {
             continue;
         }
-        plane = PLANES[bp as usize].plane;
+        plane = ps().planes[bp as usize].plane;
         if *border_inward(facet).add(j as usize - 1) == 0 {
             outward(&mut plane);
         }
@@ -799,7 +823,7 @@ pub unsafe extern "C" fn CM_AddFacetBevels(facet: *mut facet_t) {
                     *border_inward(facet).add(n) = flipped;
                     //
                     let mut w2 = CopyWinding(w);
-                    let mut newplane = PLANES[*border_planes(facet).add(n) as usize].plane;
+                    let mut newplane = ps().planes[*border_planes(facet).add(n) as usize].plane;
                     if *border_inward(facet).add(n) == 0 {
                         let ng = neg(&newplane);
                         newplane = [ng[0], ng[1], ng[2], -newplane[3]];
@@ -833,10 +857,11 @@ pub unsafe extern "C" fn CM_AddFacetBevels(facet: *mut facet_t) {
 
 /// A new facet at facets[numFacets], cleared.
 unsafe fn next_facet() -> *mut facet_t {
-    if NUM_FACETS == MAX_FACETS {
+    if ps().num_facets == MAX_FACETS {
         com_error!(ERR_DROP, c!("MAX_FACETS"));
     }
-    let facet = addr_of_mut!(FACETS[NUM_FACETS as usize]);
+    // from the array's start: CM_AddFacetBevels writes on past a facet
+    let facet = ps().facets.as_mut_ptr().add(ps().num_facets as usize);
     write_bytes(facet, 0, 1);
     facet
 }
@@ -844,17 +869,17 @@ unsafe fn next_facet() -> *mut facet_t {
 unsafe fn finish_facet(facet: *mut facet_t) {
     if validate_facet(facet) {
         CM_AddFacetBevels(facet);
-        NUM_FACETS += 1;
+        ps().num_facets += 1;
     }
 }
 
 unsafe fn patch_collide_from_grid(grid: &cGrid_t, pf: *mut patchCollide_t) {
-    let gp = &mut GRID_PLANES;
+    let gp = &mut ps().grid_planes;
     let pts = &grid.points;
     let (w, h) = (grid.width as usize, grid.height as usize);
 
-    NUM_PLANES = 0;
-    NUM_FACETS = 0;
+    ps().num_planes = 0;
+    ps().num_facets = 0;
 
     // find the planes for each triangle of the grid
     for i in 0..w.saturating_sub(1) {
@@ -972,14 +997,14 @@ unsafe fn patch_collide_from_grid(grid: &cGrid_t, pf: *mut patchCollide_t) {
     }
 
     // copy the results out
-    (*pf).numPlanes = NUM_PLANES;
-    (*pf).numFacets = NUM_FACETS;
-    let fsize = (NUM_FACETS as usize) * size_of::<facet_t>();
+    (*pf).numPlanes = ps().num_planes;
+    (*pf).numFacets = ps().num_facets;
+    let fsize = (ps().num_facets as usize) * size_of::<facet_t>();
     (*pf).facets = Hunk_Alloc(fsize as c_int, H_HIGH) as *mut facet_t;
-    copy_nonoverlapping(FACETS.as_ptr(), (*pf).facets, NUM_FACETS as usize);
-    let psize = (NUM_PLANES as usize) * size_of::<patchPlane_t>();
+    copy_nonoverlapping(ps().facets.as_ptr(), (*pf).facets, ps().num_facets as usize);
+    let psize = (ps().num_planes as usize) * size_of::<patchPlane_t>();
     (*pf).planes = Hunk_Alloc(psize as c_int, H_HIGH) as *mut patchPlane_t;
-    copy_nonoverlapping(PLANES.as_ptr(), (*pf).planes, NUM_PLANES as usize);
+    copy_nonoverlapping(ps().planes.as_ptr(), (*pf).planes, ps().num_planes as usize);
 }
 
 /// Creates an internal structure that will be used to perform
@@ -1016,7 +1041,7 @@ pub unsafe fn CM_GeneratePatchCollide(
     }
 
     // build a grid
-    let grid = &mut GRID;
+    let grid = &mut ps().grid;
     grid.width = width;
     grid.height = height;
     grid.wrapWidth = 0;
@@ -1053,7 +1078,7 @@ pub unsafe fn CM_GeneratePatchCollide(
         }
     }
 
-    c_totalPatchBlocks = c_totalPatchBlocks.wrapping_add((grid.width - 1) * (grid.height - 1));
+    cms().c_total_patch_blocks = cms().c_total_patch_blocks.wrapping_add((grid.width - 1) * (grid.height - 1));
 
     // generate a bsp tree for the surface
     patch_collide_from_grid(grid, pf);
@@ -1082,8 +1107,8 @@ pub unsafe fn CM_TracePointThroughPatchCollide(
         return;
     }
 
-    let front_facing = &mut FRONT_FACING;
-    let intersection = &mut INTERSECTION;
+    let front_facing = &mut ps().front_facing;
+    let intersection = &mut ps().intersection;
 
     // determine the trace's relationship to all planes
     for i in 0..(*pc).numPlanes as usize {
@@ -1136,8 +1161,8 @@ pub unsafe fn CM_TracePointThroughPatchCollide(
                 CV_TRACE_POINT.set(CvarRef::from_ptr(Cvar_Get(c!("r_debugSurfaceUpdate"), c!("1"), 0)));
             }
             if CV_TRACE_POINT.get().integer() != 0 {
-                DEBUG_PATCH_COLLIDE = pc;
-                DEBUG_FACET = facet;
+                ps().debug_patch_collide = pc;
+                ps().debug_facet = facet;
             }
             let planes = &*(*pc).planes.add(sp);
 
@@ -1340,8 +1365,8 @@ pub unsafe fn CM_TraceThroughPatchCollide(
                 CV_TRACE.set(CvarRef::from_ptr(Cvar_Get(c!("r_debugSurfaceUpdate"), c!("1"), 0)));
             }
             if CV_TRACE.try_get().is_some_and(|c| c.integer() != 0) {
-                DEBUG_PATCH_COLLIDE = pc;
-                DEBUG_FACET = facet;
+                ps().debug_patch_collide = pc;
+                ps().debug_facet = facet;
             }
 
             tw.trace.fraction = enter_frac;
@@ -1441,7 +1466,7 @@ pub unsafe extern "C" fn CM_DrawDebugSurface(draw_poly: DrawPoly) {
         return;
     }
 
-    if DEBUG_PATCH_COLLIDE.is_null() {
+    if ps().debug_patch_collide.is_null() {
         return;
     }
 
@@ -1449,7 +1474,7 @@ pub unsafe extern "C" fn CM_DrawDebugSurface(draw_poly: DrawPoly) {
         CV_DEBUG_SIZE.set(CvarRef::from_ptr(Cvar_Get(c!("cm_debugSize"), c!("2"), 0)));
     }
     let draw = draw_poly.unwrap();
-    let pc = DEBUG_PATCH_COLLIDE;
+    let pc = ps().debug_patch_collide;
 
     // the corner of the box on the plane's front, pushed onto the plane
     let push = |plane: &mut [f32; 4], sign: f64| {
@@ -1510,7 +1535,7 @@ pub unsafe extern "C" fn CM_DrawDebugSurface(draw_poly: DrawPoly) {
                 ChopWindingInPlace(&mut w, plane.as_mut_ptr(), plane[3], 0.1f32);
             }
             if !w.is_null() {
-                if facet as *const facet_t == DEBUG_FACET {
+                if facet as *const facet_t == ps().debug_facet {
                     draw(4, (*w).numpoints, (*wp(w, 0)).as_mut_ptr());
                 } else {
                     draw(1, (*w).numpoints, (*wp(w, 0)).as_mut_ptr());
@@ -1524,16 +1549,16 @@ pub unsafe extern "C" fn CM_DrawDebugSurface(draw_poly: DrawPoly) {
 
     // draw the debug block
     let mut v: [vec3_t; 3] = [
-        DEBUG_BLOCK_POINTS[0],
-        DEBUG_BLOCK_POINTS[1],
-        DEBUG_BLOCK_POINTS[2],
+        ps().debug_block_points[0],
+        ps().debug_block_points[1],
+        ps().debug_block_points[2],
     ];
     draw(2, 3, v[0].as_mut_ptr());
 
     v = [
-        DEBUG_BLOCK_POINTS[2],
-        DEBUG_BLOCK_POINTS[3],
-        DEBUG_BLOCK_POINTS[0],
+        ps().debug_block_points[2],
+        ps().debug_block_points[3],
+        ps().debug_block_points[0],
     ];
     draw(2, 3, v[0].as_mut_ptr());
 }

@@ -6,6 +6,8 @@ use std::ffi::{c_char, c_int, c_uint, c_void};
 use std::mem::size_of;
 use std::ptr::{addr_of_mut, copy_nonoverlapping, null_mut, write_bytes};
 
+use q3shared::global::Global;
+
 use super::patch::{CM_ClearLevelPatches, CM_GeneratePatchCollide};
 use super::test::CM_FloodAreaConnections;
 use super::*;
@@ -50,27 +52,76 @@ const MAX_PATCH_VERTS: usize = 1024;
 
 #[no_mangle]
 pub static mut cm: clipMap_t = unsafe { std::mem::zeroed() };
-pub static mut c_pointcontents: c_int = 0;
-pub static mut c_traces: c_int = 0;
-pub static mut c_brush_traces: c_int = 0;
-pub static mut c_patch_traces: c_int = 0;
-pub static mut cmod_base: *mut byte = null_mut();
 #[no_mangle]
 pub static cm_noAreas: CvarCell = CvarCell::new();
 #[no_mangle]
 pub static cm_noCurves: CvarCell = CvarCell::new();
 #[no_mangle]
 pub static cm_playerCurveClip: CvarCell = CvarCell::new();
-#[no_mangle]
-pub static mut box_model: cmodel_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
-pub static mut box_planes: *mut cplane_t = null_mut();
-#[no_mangle]
-pub static mut box_brush: *mut cbrush_t = null_mut();
 
-static mut LAST_CHECKSUM: c_uint = 0;
-/// CMod_LoadPatches' points, a stack array in the C
-static mut PATCH_POINTS: [vec3_t; MAX_PATCH_VERTS] = [[0.0; 3]; MAX_PATCH_VERTS];
+/// The collision code's state other than the clip map: the trace
+/// counters (com_showtrace's), the box hull and the load's bookkeeping.
+pub(crate) struct CmState {
+    pub(crate) c_pointcontents: c_int,
+    pub(crate) c_traces: c_int,
+    pub(crate) c_brush_traces: c_int,
+    pub(crate) c_patch_traces: c_int,
+    /// cm_patch.c's c_totalPatchBlocks
+    pub(crate) c_total_patch_blocks: c_int,
+    /// cm_polylib.c's winding counters
+    pub(crate) c_active_windings: c_int,
+    pub(crate) c_peak_windings: c_int,
+    pub(crate) c_winding_allocs: c_int,
+    pub(crate) c_winding_points: c_int,
+    /// the BSP being loaded
+    cmod_base: *mut byte,
+    /// the box hull: its model, and its planes and brush past the map's
+    /// own in cm's arrays
+    box_model: cmodel_t,
+    box_planes: *mut cplane_t,
+    box_brush: *mut cbrush_t,
+    last_checksum: c_uint,
+}
+
+static CMS: Global<CmState> = Global::new(CmState {
+    c_pointcontents: 0,
+    c_traces: 0,
+    c_brush_traces: 0,
+    c_patch_traces: 0,
+    c_total_patch_blocks: 0,
+    c_active_windings: 0,
+    c_peak_windings: 0,
+    c_winding_allocs: 0,
+    c_winding_points: 0,
+    cmod_base: null_mut(),
+    // SAFETY: cmodel_t is a C struct of floats and ints
+    box_model: unsafe { std::mem::zeroed() },
+    box_planes: null_mut(),
+    box_brush: null_mut(),
+    last_checksum: 0,
+});
+
+/// The state, for one step (the collision code calls nothing that comes
+/// back here but Com_Error).
+#[inline(always)]
+pub(crate) fn cms() -> &'static mut CmState {
+    // SAFETY: short borrows on the engine's one thread
+    unsafe { CMS.get() }
+}
+
+/// c_traces, c_brush_traces, c_patch_traces, c_pointcontents and
+/// c_totalPatchBlocks, for tests.
+#[cfg(any(test, feature = "test-hooks"))]
+pub fn counters_for_tests() -> [c_int; 5] {
+    let c = cms();
+    [c.c_traces, c.c_brush_traces, c.c_patch_traces, c.c_pointcontents, c.c_total_patch_blocks]
+}
+
+/// The box hull's model (box_model), for tests.
+#[cfg(any(test, feature = "test-hooks"))]
+pub fn box_model_for_tests() -> *const cmodel_t {
+    &cms().box_model
+}
 
 /// `l->filelen % sizeof(*in)` and `l->filelen / sizeof(*in)`: the int
 /// length is converted to size_t, the count back to int.
@@ -91,7 +142,7 @@ fn hunk_size(count: c_int, size: usize) -> c_int {
 
 #[inline]
 unsafe fn lump_base(l: *const lump_t) -> *mut byte {
-    cmod_base.wrapping_offset((*l).fileofs as isize)
+    cms().cmod_base.wrapping_offset((*l).fileofs as isize)
 }
 
 pub unsafe fn CMod_LoadShaders(l: *mut lump_t) {
@@ -384,6 +435,8 @@ pub unsafe fn CMod_LoadPatches(surfs: *mut lump_t, verts: *mut lump_t) {
         Hunk_Alloc(hunk_size(count, size_of::<*mut cPatch_t>()), H_HIGH) as *mut *mut cPatch_t;
 
     let dv = lump_base(verts) as *const drawVert_t;
+    // the C's stack array
+    let mut points = [[0.0f32; 3]; MAX_PATCH_VERTS];
     lump_count(
         verts,
         size_of::<drawVert_t>(),
@@ -414,7 +467,7 @@ pub unsafe fn CMod_LoadPatches(surfs: *mut lump_t, verts: *mut lump_t) {
         let mut dv_p = dv.wrapping_offset(d.firstVert as isize);
         for j in 0..c.max(0) as usize {
             let v = dv_p.read_unaligned();
-            PATCH_POINTS[j] = v.xyz;
+            points[j] = v.xyz;
             dv_p = dv_p.add(1);
         }
 
@@ -424,7 +477,7 @@ pub unsafe fn CMod_LoadPatches(surfs: *mut lump_t, verts: *mut lump_t) {
 
         // create the internal facet structure
         (*patch).pc =
-            CM_GeneratePatchCollide(width, height, addr_of_mut!(PATCH_POINTS) as *mut vec3_t);
+            CM_GeneratePatchCollide(width, height, points.as_mut_ptr());
     }
 }
 
@@ -441,7 +494,7 @@ pub unsafe extern "C" fn CM_LoadMap(name: *const c_char, clientload: c_int, chec
     com_dprintf!(c!("CM_LoadMap( %s, %i )\n"), name, clientload);
 
     if strcmp(cm.name.as_ptr(), name) == 0 && clientload != 0 {
-        *checksum = LAST_CHECKSUM as c_int;
+        *checksum = cms().last_checksum as c_int;
         return;
     }
 
@@ -467,8 +520,8 @@ pub unsafe extern "C" fn CM_LoadMap(name: *const c_char, clientload: c_int, chec
         com_error!(ERR_DROP, c!("Couldn't load %s"), name);
     }
 
-    LAST_CHECKSUM = Com_BlockChecksum(buf, length);
-    *checksum = LAST_CHECKSUM as c_int;
+    cms().last_checksum = Com_BlockChecksum(buf, length);
+    *checksum = cms().last_checksum as c_int;
 
     let mut header = (buf as *const dheader_t).read_unaligned();
 
@@ -482,7 +535,7 @@ pub unsafe extern "C" fn CM_LoadMap(name: *const c_char, clientload: c_int, chec
         );
     }
 
-    cmod_base = buf as *mut byte;
+    cms().cmod_base = buf as *mut byte;
 
     // load into heap
     let l = header.lumps.as_mut_ptr();
@@ -526,7 +579,7 @@ pub unsafe fn CM_ClipHandleToModel(handle: c_int) -> *mut cmodel_t {
         return cm.cmodels.add(handle as usize);
     }
     if handle == BOX_MODEL_HANDLE {
-        return addr_of_mut!(box_model);
+        return &mut cms().box_model;
     }
     if handle < MAX_SUBMODELS {
         com_error!(
@@ -581,9 +634,13 @@ pub unsafe extern "C" fn CM_LeafArea(leafnum: c_int) -> c_int {
 /// Set up the planes and nodes so that the six floats of a bounding box
 /// can just be stored out and get a proper clipping hull structure.
 pub unsafe fn CM_InitBoxHull() {
-    box_planes = cm.planes.wrapping_offset(cm.numPlanes as isize);
+    let c = cms();
+    c.box_planes = cm.planes.wrapping_offset(cm.numPlanes as isize);
+    let box_planes = c.box_planes;
 
-    box_brush = cm.brushes.wrapping_offset(cm.numBrushes as isize);
+    c.box_brush = cm.brushes.wrapping_offset(cm.numBrushes as isize);
+    let box_brush = c.box_brush;
+    let box_model = &mut c.box_model;
     (*box_brush).numsides = 6;
     (*box_brush).sides = cm.brushsides.wrapping_offset(cm.numBrushSides as isize);
     (*box_brush).contents = CONTENTS_BODY;
@@ -632,6 +689,8 @@ pub unsafe extern "C" fn CM_TempBoxModel(
 ) -> c_int {
     let mins = *v3(mins);
     let maxs = *v3(maxs);
+    let c = cms();
+    let (box_planes, box_brush, box_model) = (c.box_planes, c.box_brush, &mut c.box_model);
     box_model.mins = mins;
     box_model.maxs = maxs;
 

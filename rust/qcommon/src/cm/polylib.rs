@@ -20,10 +20,6 @@ pub const CLIP_EPSILON: f32 = 0.1;
 pub const MAX_MAP_BOUNDS: f32 = 65535.0;
 pub const ON_EPSILON: f32 = 0.1;
 
-pub static mut c_active_windings: c_int = 0;
-pub static mut c_peak_windings: c_int = 0;
-pub static mut c_winding_allocs: c_int = 0;
-pub static mut c_winding_points: c_int = 0;
 
 /// w->p[i], keeping the whole allocation's provenance (p is variable-sized).
 #[inline]
@@ -45,11 +41,12 @@ pub unsafe extern "C" fn pw(w: *mut winding_t) {
 }
 
 pub unsafe fn AllocWinding(points: c_int) -> *mut winding_t {
-    c_winding_allocs = c_winding_allocs.wrapping_add(1);
-    c_winding_points = c_winding_points.wrapping_add(points);
-    c_active_windings = c_active_windings.wrapping_add(1);
-    if c_active_windings > c_peak_windings {
-        c_peak_windings = c_active_windings;
+    let c = super::load::cms();
+    c.c_winding_allocs = c.c_winding_allocs.wrapping_add(1);
+    c.c_winding_points = c.c_winding_points.wrapping_add(points);
+    c.c_active_windings = c.c_active_windings.wrapping_add(1);
+    if c.c_active_windings > c.c_peak_windings {
+        c.c_peak_windings = c.c_active_windings;
     }
     // sizeof(vec_t)*3*points + sizeof(int), in size_t, stored in an int
     let s = (size_of::<vec_t>() * 3)
@@ -65,7 +62,8 @@ pub unsafe fn FreeWinding(w: *mut winding_t) {
         com_error!(ERR_FATAL, c!("FreeWinding: freed a freed winding"));
     }
     *(w as *mut u32) = 0xdeaddead;
-    c_active_windings = c_active_windings.wrapping_sub(1);
+    let c = super::load::cms();
+    c.c_active_windings = c.c_active_windings.wrapping_sub(1);
     Z_Free(w as *mut _);
 }
 

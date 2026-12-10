@@ -4,7 +4,7 @@
 use std::ffi::{c_int, c_void};
 use std::ptr::write_bytes;
 
-use super::load::{c_pointcontents, cm, cm_noAreas, CM_ClipHandleToModel};
+use super::load::{cm, cm_noAreas, cms, CM_ClipHandleToModel};
 use super::*;
 use q3shared::c;
 use crate::common::ERR_DROP;
@@ -28,7 +28,7 @@ pub unsafe fn CM_PointLeafnum_r(p: *const f32, mut num: c_int) -> c_int {
         };
     }
 
-    c_pointcontents = c_pointcontents.wrapping_add(1); // optimize counter
+    cms().c_pointcontents = cms().c_pointcontents.wrapping_add(1); // optimize counter
 
     -1 - num
 }
