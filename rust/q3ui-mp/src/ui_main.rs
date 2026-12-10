@@ -6106,8 +6106,8 @@ pub unsafe extern "C" fn _UI_Init(inGameLoad: qboolean) {
     uiInfo.uiDC.getBindingBuf = Some(trap_Key_GetBindingBuf);
     uiInfo.uiDC.keynumToStringBuf = Some(trap_Key_KeynumToStringBuf);
     uiInfo.uiDC.executeText = Some(trap_Cmd_ExecuteText);
-    uiInfo.uiDC.Error = Some(DC_Error);
-    uiInfo.uiDC.Print = Some(DC_Print);
+    uiInfo.uiDC.Error = Some(Com_Error);
+    uiInfo.uiDC.Print = Some(Com_Printf);
     uiInfo.uiDC.Pause = Some(UI_Pause);
     uiInfo.uiDC.ownerDrawWidth = Some(UI_OwnerDrawWidth);
     uiInfo.uiDC.registerSound = Some(trap_S_RegisterSound);

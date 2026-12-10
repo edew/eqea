@@ -45,12 +45,13 @@ pub unsafe fn Com_Printf_fmt(f: Fmt) {
     trap_Print(va!(c!("%s"), text.as_ptr()));
 }
 
-/// uiDC.Error and uiDC.Print, the C's Com_Error and Com_Printf: with the
+/// uiDC.Error and uiDC.Print, the C's Com_Error and Com_Printf (named so
+/// for the lockstep test): with the
 /// message formatted (ui_shared_h.rs)
-pub unsafe extern "C" fn DC_Error(level: c_int, msg: *const c_char) {
+pub unsafe extern "C" fn Com_Error(level: c_int, msg: *const c_char) {
     com_error!(level, c!("%s"), msg)
 }
-pub unsafe extern "C" fn DC_Print(msg: *const c_char) {
+pub unsafe extern "C" fn Com_Printf(msg: *const c_char) {
     com_printf!(c!("%s"), msg)
 }
 

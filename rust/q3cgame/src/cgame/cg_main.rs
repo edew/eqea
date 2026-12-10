@@ -464,14 +464,15 @@ pub unsafe fn Com_Printf_fmt(f: Fmt) {
     cg_printf!(c!("%s"), text.as_ptr());
 }
 
-/// cgDC.Error and cgDC.Print, the C's Com_Error and Com_Printf: with the
+/// cgDC.Error and cgDC.Print, the C's Com_Error and Com_Printf (named so
+/// for the lockstep test): with the
 /// message formatted (ui_shared_h.rs)
 #[cfg(missionpack)]
-unsafe extern "C" fn DC_Error(level: c_int, msg: *const c_char) {
+unsafe extern "C" fn Com_Error(level: c_int, msg: *const c_char) {
     com_error!(level, c!("%s"), msg)
 }
 #[cfg(missionpack)]
-unsafe extern "C" fn DC_Print(msg: *const c_char) {
+unsafe extern "C" fn Com_Printf(msg: *const c_char) {
     com_printf!(c!("%s"), msg)
 }
 
@@ -1739,8 +1740,8 @@ mod mp {
         //cgDC.getBindingBuf = &trap_Key_GetBindingBuf;
         //cgDC.keynumToStringBuf = &trap_Key_KeynumToStringBuf;
         //cgDC.executeText = &trap_Cmd_ExecuteText;
-        cgDC.Error = Some(DC_Error);
-        cgDC.Print = Some(DC_Print);
+        cgDC.Error = Some(Com_Error);
+        cgDC.Print = Some(Com_Printf);
         cgDC.ownerDrawWidth = Some(CG_OwnerDrawWidth);
         //cgDC.Pause = &CG_Pause;
         cgDC.registerSound = Some(trap_S_RegisterSound);
