@@ -33,12 +33,13 @@ extern crate qcommon;
 #[macro_use]
 extern crate q3shared;
 
-/// sv_main.c's `SV_SendServerCommand(cl, fmt, ...)`: the command formatted
+/// sv_main.c's `SV_SendServerCommand(cl, fmt, ...)` (the client a slot
+/// number, `None` for the C's NULL: all of them): the command formatted
 /// with libc's `snprintf` into MAX_MSGLEN bytes (the C's `vsnprintf`), then
 /// sent by `sv_main::sv_send_server_command`.
 macro_rules! SV_SendServerCommand {
     ($cl:expr, $fmt:expr $(, $a:expr)* $(,)?) => {{
-        let cl: *mut ::q3types::client_t = $cl;
+        let cl: Option<usize> = $cl;
         let mut message = [0 as std::ffi::c_char; ::q3types::MAX_MSGLEN as usize];
         q3shared::libc::snprintf(message.as_mut_ptr(), message.len(), $fmt $(, $a)*);
         $crate::sv_main::sv_send_server_command(cl, message.as_mut_ptr())
@@ -47,6 +48,7 @@ macro_rules! SV_SendServerCommand {
 
 pub mod engine;
 pub mod host;
+pub mod state;
 pub mod sv_bot;
 pub mod sv_ccmds;
 pub mod sv_client;

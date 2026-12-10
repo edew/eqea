@@ -22,6 +22,11 @@
 //!   `svs.clients[0].gentity->r` without checking it; with no gentity the
 //!   botlib Test call is skipped here.
 //!
+//! The debug polygons (a `Vec`, bot_maxdebugpolys long, for the C's
+//! Z_Malloc'd array) and `bot_enable` are [`BotState`], in the [`BOT`]
+//! Global: the botlib's imports reach it from inside botlib calls, which
+//! the game makes, so it is apart from the server's state.
+//!
 //! `assert(botlib_export)` in SV_BotInitBotLib aborts only without
 //! NDEBUG: here only with debug assertions.
 //!
@@ -30,22 +35,25 @@
 use std::ffi::{c_char, c_int, c_long, c_void, CStr};
 use std::ptr::null_mut;
 
+use q3shared::global::Global;
+
 use q3botlib::be_interface::BotImport;
 use q3shared::c;
 use q3shared::cvar::{CvarCell, CvarRef};
 use q3shared::q_math::{RadiusFromBounds, VectorNormalize};
 use q3shared::q_shared::Q_strncpyz;
 use qcommon::cm::load::{CM_EntityString, CM_InlineModel, CM_ModelBounds};
-use qcommon::common::{Hunk_Alloc, Hunk_CheckMark, Z_AvailableMemory, Z_Free, Z_Malloc, Z_TagMalloc};
+use qcommon::common::{Hunk_Alloc, Hunk_CheckMark, Z_AvailableMemory, Z_Free, Z_TagMalloc};
 use qcommon::cvar::{Cvar_Get, Cvar_VariableIntegerValue};
 use qcommon::files::{FS_FCloseFile, FS_FOpenFileByMode, FS_Read2, FS_Seek, FS_Write};
 use qcommon::net_chan::NA_BOT;
 use qcommon::vm::vm_call;
 
+use crate::state::state;
 use crate::sv_client::SV_ExecuteClientCommand;
-use crate::sv_game::{botlib, botlib_export, SV_GentityNum, SV_inPVS};
+use crate::sv_game::{botlib, SV_GentityNum, SV_inPVS, BOTLIB};
 use crate::sv_main::*;
-use crate::sv_world::{SV_ClipToEntity, SV_PointContents, SV_Trace};
+use crate::sv_world::{point_contents, trace, SV_ClipToEntity};
 use q3types::*;
 
 #[repr(C)]
@@ -57,33 +65,40 @@ pub struct bot_debugpoly_t {
     pub points: [vec3_t; 128],
 }
 
-pub static mut debugpolygons: *mut bot_debugpoly_t = null_mut();
-pub static mut bot_maxdebugpolys: c_int = 0;
+/// The bots' state.
+pub struct BotState {
+    /// bot_maxdebugpolys of them, from SV_BotInitBotLib on (None before:
+    /// the C's NULL)
+    pub debugpolygons: Option<Vec<bot_debugpoly_t>>,
+    pub bot_enable: c_int,
+}
 
-pub(crate) static mut bot_enable: c_int = 0;
+pub static BOT: Global<BotState> = Global::new(BotState { debugpolygons: None, bot_enable: 0 });
 
 pub unsafe fn SV_BotAllocateClient() -> c_int {
+    let st = state();
     // find a client slot
     let mut i = 0;
-    let mut cl = svs.clients;
     while i < sv_maxclients.get().integer() {
-        if (*cl).state == CS_FREE {
+        if st.svs.clients[i as usize].state == CS_FREE {
             break;
         }
         i += 1;
-        cl = cl.add(1);
     }
 
     if i == sv_maxclients.get().integer() {
         return -1;
     }
 
-    (*cl).gentity = SV_GentityNum(i);
-    (*(*cl).gentity).s.number = i;
-    (*cl).state = CS_ACTIVE;
-    (*cl).lastPacketTime = svs.time;
-    (*cl).netchan.remoteAddress.type_ = NA_BOT;
-    (*cl).rate = 16384;
+    let time = st.svs.time;
+    let gent = SV_GentityNum(&st.sv, i);
+    let cl = &mut st.svs.clients[i as usize];
+    cl.gentity = gent;
+    (*cl.gentity).s.number = i;
+    cl.state = CS_ACTIVE;
+    cl.lastPacketTime = time;
+    cl.netchan.remoteAddress.type_ = NA_BOT;
+    cl.rate = 16384;
 
     i
 }
@@ -92,7 +107,7 @@ pub unsafe fn SV_BotFreeClient(clientNum: c_int) {
     if clientNum < 0 || clientNum >= sv_maxclients.get().integer() {
         com_error!(ERR_DROP as c_int, c!("SV_BotFreeClient: bad clientNum: %i"), clientNum);
     }
-    let cl = &mut *svs.clients.offset(clientNum as isize);
+    let cl = &mut state().svs.clients[clientNum as usize];
     cl.state = CS_FREE;
     cl.name[0] = 0;
     if !cl.gentity.is_null() {
@@ -109,7 +124,7 @@ pub unsafe extern "C" fn BotDrawDebugPolygons(
 ) {
     let [bot_debug, bot_groundonly, bot_reachability, bot_highlightarea] = &BotDrawDebugPolygons_cvars;
 
-    if debugpolygons.is_null() {
+    if BOT.get().debugpolygons.is_none() {
         return;
     }
     //bot debugging
@@ -117,7 +132,7 @@ pub unsafe extern "C" fn BotDrawDebugPolygons(
         bot_debug.set(CvarRef::from_ptr(Cvar_Get(c!("bot_debug"), c!("0"), 0)));
     }
     //
-    if bot_enable != 0 && bot_debug.get().integer() != 0 {
+    if BOT.get().bot_enable != 0 && bot_debug.get().integer() != 0 {
         //show reachabilities
         if bot_reachability.try_get().is_none() {
             bot_reachability.set(CvarRef::from_ptr(Cvar_Get(c!("bot_reachability"), c!("0"), 0)));
@@ -131,8 +146,10 @@ pub unsafe extern "C" fn BotDrawDebugPolygons(
             bot_highlightarea.set(CvarRef::from_ptr(Cvar_Get(c!("bot_highlightarea"), c!("0"), 0)));
         }
         //
+        let client0 = &state().svs.clients[0];
+        let (buttons, gent) = (client0.lastUsercmd.buttons, client0.gentity);
         let mut parm0 = 0;
-        if (*svs.clients).lastUsercmd.buttons & BUTTON_ATTACK != 0 {
+        if buttons & BUTTON_ATTACK != 0 {
             parm0 |= 1;
         }
         if bot_reachability.get().integer() != 0 {
@@ -142,7 +159,6 @@ pub unsafe extern "C" fn BotDrawDebugPolygons(
             parm0 |= 4;
         }
         botlib().BotLibVarSet(c!("bot_highlightarea") as *mut c_char, bot_highlightarea.get().string_ptr() as *mut c_char);
-        let gent = (*svs.clients).gentity;
         if !gent.is_null() {
             botlib().Test(
                 parm0,
@@ -153,8 +169,7 @@ pub unsafe extern "C" fn BotDrawDebugPolygons(
         }
     } //end if
     //draw all debug polys
-    for i in 0..bot_maxdebugpolys {
-        let poly = &mut *debugpolygons.offset(i as isize);
+    for poly in BOT.get().debugpolygons.iter_mut().flatten() {
         if poly.inuse == 0 {
             continue;
         }
@@ -192,10 +207,10 @@ pub(crate) unsafe fn BotImport_Trace(
     passent: c_int,
     contentmask: c_int,
 ) {
-    let mut trace: trace_t = std::mem::zeroed();
+    let mut tr: trace_t = std::mem::zeroed();
 
-    SV_Trace(&mut trace, start, mins, maxs, end, passent, contentmask, 0);
-    copy_trace(bsptrace, &trace);
+    trace(state(), &mut tr, start, mins, maxs, end, passent, contentmask, 0);
+    copy_trace(bsptrace, &tr);
 }
 
 pub(crate) unsafe fn BotImport_EntityTrace(
@@ -209,12 +224,12 @@ pub(crate) unsafe fn BotImport_EntityTrace(
 ) {
     let mut trace: trace_t = std::mem::zeroed();
 
-    SV_ClipToEntity(&mut trace, start, mins, maxs, end, entnum, contentmask, 0);
+    SV_ClipToEntity(state(), &mut trace, start, mins, maxs, end, entnum, contentmask, 0);
     copy_trace(bsptrace, &trace);
 }
 
 pub(crate) unsafe fn BotImport_PointContents(point: *mut f32) -> c_int {
-    SV_PointContents(point, -1)
+    point_contents(state(), point, -1)
 }
 
 pub(crate) unsafe fn BotImport_inPVS(p1: *mut f32, p2: *mut f32) -> c_int {
@@ -274,40 +289,33 @@ pub(crate) unsafe fn BotImport_HunkAlloc(size: c_int) -> *mut c_void {
 }
 
 pub(crate) unsafe fn BotImport_DebugPolygonCreate(color: c_int, numPoints: c_int, points: *mut vec3_t) -> c_int {
-    if debugpolygons.is_null() {
+    let Some(polys) = &mut BOT.get().debugpolygons else {
         return 0;
-    }
+    };
 
-    let mut i = 1;
-    while i < bot_maxdebugpolys {
-        if (*debugpolygons.offset(i as isize)).inuse == 0 {
-            break;
-        }
-        i += 1;
-    }
-    if i >= bot_maxdebugpolys {
+    let Some(i) = (1..polys.len()).find(|&i| polys[i].inuse == 0) else {
         return 0;
-    }
+    };
     if !(0..=128).contains(&numPoints) {
         return 0; // the C overruns points[128]: see the module doc
     }
-    let poly = &mut *debugpolygons.offset(i as isize);
+    let poly = &mut polys[i];
     poly.inuse = 1;
     poly.color = color;
     poly.numPoints = numPoints;
     std::ptr::copy_nonoverlapping(points as *const vec3_t, poly.points.as_mut_ptr(), numPoints as usize);
     //
-    i
+    i as c_int
 }
 
 pub unsafe fn BotImport_DebugPolygonShow(id: c_int, color: c_int, numPoints: c_int, points: *mut vec3_t) {
-    if debugpolygons.is_null() {
+    let Some(polys) = &mut BOT.get().debugpolygons else {
         return;
-    }
-    if id < 0 || id >= bot_maxdebugpolys || !(0..=128).contains(&numPoints) {
+    };
+    if id < 0 || id as usize >= polys.len() || !(0..=128).contains(&numPoints) {
         return; // see the module doc
     }
-    let poly = &mut *debugpolygons.offset(id as isize);
+    let poly = &mut polys[id as usize];
     poly.inuse = 1;
     poly.color = color;
     poly.numPoints = numPoints;
@@ -315,13 +323,13 @@ pub unsafe fn BotImport_DebugPolygonShow(id: c_int, color: c_int, numPoints: c_i
 }
 
 pub(crate) unsafe fn BotImport_DebugPolygonDelete(id: c_int) {
-    if debugpolygons.is_null() {
+    let Some(polys) = &mut BOT.get().debugpolygons else {
         return;
-    }
-    if id < 0 || id >= bot_maxdebugpolys {
+    };
+    if id < 0 || id as usize >= polys.len() {
         return; // see the module doc
     }
-    (*debugpolygons.offset(id as isize)).inuse = 0;
+    polys[id as usize].inuse = 0;
 }
 
 pub(crate) unsafe fn BotImport_DebugLineCreate() -> c_int {
@@ -380,14 +388,15 @@ pub(crate) unsafe fn BotClientCommand(client: c_int, command: *mut c_char) {
     if client < 0 || client >= sv_maxclients.get().integer() {
         return; // see the module doc
     }
-    SV_ExecuteClientCommand(svs.clients.offset(client as isize), command, 1);
+    SV_ExecuteClientCommand(client as usize, command, 1);
 }
 
 pub(crate) unsafe fn SV_BotFrame(time: c_int) {
-    if bot_enable == 0 {
+    if BOT.get().bot_enable == 0 {
         return;
     }
     //NOTE: maybe the game is already shutdown
+    let gvm = state().gvm;
     if gvm.is_null() {
         return;
     }
@@ -395,11 +404,11 @@ pub(crate) unsafe fn SV_BotFrame(time: c_int) {
 }
 
 pub(crate) unsafe fn SV_BotLibSetup() -> c_int {
-    if bot_enable == 0 {
+    if BOT.get().bot_enable == 0 {
         return 0;
     }
 
-    if botlib_export.is_none() {
+    if BOTLIB.get().is_none() {
         com_printf!(c!("^1Error: SV_BotLibSetup without SV_BotInitBotLib\n"));
         return -1;
     }
@@ -410,7 +419,7 @@ pub(crate) unsafe fn SV_BotLibSetup() -> c_int {
 /// Called when either the entire server is being killed, or
 /// it is changing to a different game directory.
 pub(crate) unsafe fn SV_BotLibShutdown() -> c_int {
-    if botlib_export.is_none() {
+    if BOTLIB.get().is_none() {
         return -1;
     }
 
@@ -583,15 +592,13 @@ impl BotImport for SvBotImport {
 }
 
 pub(crate) unsafe fn SV_BotInitBotLib() {
-    if !debugpolygons.is_null() {
-        Z_Free(debugpolygons as *mut c_void);
-    }
-    bot_maxdebugpolys = Cvar_VariableIntegerValue(c!("bot_maxdebugpolys"));
-    debugpolygons =
-        Z_Malloc((std::mem::size_of::<bot_debugpoly_t>() as c_int).wrapping_mul(bot_maxdebugpolys)) as *mut bot_debugpoly_t;
+    // (Z_Malloc'd in the C: zeroed)
+    let n = Cvar_VariableIntegerValue(c!("bot_maxdebugpolys")).max(0) as usize;
+    BOT.get().debugpolygons = Some(vec![std::mem::zeroed(); n]);
 
-    botlib_export = q3botlib::be_interface::GetBotLibAPI(BOTLIB_API_VERSION, &SV_BOT_IMPORT);
-    if cfg!(debug_assertions) && botlib_export.is_none() {
+    let export = q3botlib::be_interface::GetBotLibAPI(BOTLIB_API_VERSION, &SV_BOT_IMPORT);
+    *BOTLIB.get() = export;
+    if cfg!(debug_assertions) && export.is_none() {
         // assert(botlib_export); 	// bk001129 - somehow we end up with a zero import.
         std::process::abort();
     }
@@ -605,8 +612,10 @@ pub unsafe fn SV_BotGetConsoleMessage(client: c_int, buf: *mut c_char, size: c_i
     if client < 0 || client >= sv_maxclients.get().integer() {
         return 0; // see the module doc
     }
-    let cl = &mut *svs.clients.offset(client as isize);
-    cl.lastPacketTime = svs.time;
+    let st = state();
+    let time = st.svs.time;
+    let cl = &mut st.svs.clients[client as usize];
+    cl.lastPacketTime = time;
 
     if cl.reliableAcknowledge == cl.reliableSequence {
         return 0;
@@ -627,10 +636,11 @@ pub unsafe fn SV_BotGetSnapshotEntity(client: c_int, sequence: c_int) -> c_int {
     if client < 0 || client >= sv_maxclients.get().integer() {
         return -1; // see the module doc
     }
-    let cl = &*svs.clients.offset(client as isize);
+    let svs = &state().svs;
+    let cl = &svs.clients[client as usize];
     let frame = &cl.frames[(cl.netchan.outgoingSequence & PACKET_MASK) as usize];
     if sequence < 0 || sequence >= frame.num_entities {
         return -1;
     }
-    (*svs.snapshotEntities.offset((frame.first_entity.wrapping_add(sequence) % svs.numSnapshotEntities) as isize)).number
+    svs.snapshot_entity(frame.first_entity.wrapping_add(sequence)).number
 }

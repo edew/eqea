@@ -7,7 +7,7 @@
 //!   "console: " in `char text[1024]`; the text is cut at 1023 bytes here.
 //!
 //! `SV_AddOperatorCommands`' `static qboolean initialized` is
-//! [`SV_AddOperatorCommands_initialized`] (public for the tests).
+//! `ServerState::operator_commands`.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
@@ -24,6 +24,7 @@ use qcommon::files::FS_ReadFile;
 use qcommon::net_chan::{NET_AdrToString, NET_StringToAdr, NA_BAD, NA_BOT, NA_LOOPBACK, NS_SERVER};
 use qcommon::vm::vm_call;
 
+use crate::state::{state, ServerState, SvState};
 use crate::sv_client::{SV_ClientEnterWorld, SV_DropClient};
 use crate::sv_game::{SV_GameClientNum, SV_RestartGameProgs};
 use crate::sv_init::{SV_SetConfigstring, SV_Shutdown, SV_SpawnServer};
@@ -41,55 +42,52 @@ These commands can only be entered from stdin or by a remote operator datagram
 */
 
 /// Returns the player with name from Cmd_Argv(1)
-pub(crate) unsafe fn SV_GetPlayerByName() -> *mut client_t {
+pub(crate) unsafe fn SV_GetPlayerByName(st: &ServerState) -> Option<usize> {
     let mut cleanName = [0 as c_char; 64];
 
     // make sure server is running
     if com_sv_running.get().integer() == 0 {
-        return null_mut();
+        return None;
     }
 
     if Cmd_Argc() < 2 {
         com_printf!(c!("No player specified.\n"));
-        return null_mut();
+        return None;
     }
 
     let s = Cmd_Argv(1);
 
     // check for a name match
-    let mut cl = svs.clients;
-    for _i in 0..sv_maxclients.get().integer() {
-        let c = cl;
-        cl = cl.add(1);
-        if (*c).state == 0 {
+    for (i, c) in st.svs.clients.iter().enumerate().take(maxclients()) {
+        if c.state == 0 {
             continue;
         }
-        if Q_stricmp((*c).name.as_ptr(), s) == 0 {
-            return c;
+        if Q_stricmp(c.name.as_ptr(), s) == 0 {
+            return Some(i);
         }
 
-        Q_strncpyz(cleanName.as_mut_ptr(), (*c).name.as_ptr(), cleanName.len() as c_int);
+        Q_strncpyz(cleanName.as_mut_ptr(), c.name.as_ptr(), cleanName.len() as c_int);
         Q_CleanStr(cleanName.as_mut_ptr());
         if Q_stricmp(cleanName.as_ptr(), s) == 0 {
-            return c;
+            return Some(i);
         }
     }
 
     com_printf!(c!("Player %s is not on the server\n"), s);
 
-    null_mut()
+    None
 }
 
 /// Returns the player with idnum from Cmd_Argv(1)
-pub(crate) unsafe fn SV_GetPlayerByNum() -> *mut client_t {
+pub(crate) unsafe fn SV_GetPlayerByNum(st: &ServerState) -> Option<usize> {
     // make sure server is running
     if com_sv_running.get().integer() == 0 {
-        return null_mut();
+        return None;
     }
 
     if Cmd_Argc() < 2 {
         com_printf!(c!("No player specified.\n"));
-        return null_mut();
+        return None;
     }
 
     let s = Cmd_Argv(1);
@@ -98,22 +96,21 @@ pub(crate) unsafe fn SV_GetPlayerByNum() -> *mut client_t {
     while *s.add(i) != 0 {
         if *s.add(i) < b'0' as c_char || *s.add(i) > b'9' as c_char {
             com_printf!(c!("Bad slot number: %s\n"), s);
-            return null_mut();
+            return None;
         }
         i += 1;
     }
     let idnum = atoi(s);
     if idnum < 0 || idnum >= sv_maxclients.get().integer() {
         com_printf!(c!("Bad client slot: %i\n"), idnum);
-        return null_mut();
+        return None;
     }
 
-    let cl = svs.clients.offset(idnum as isize);
-    if (*cl).state == 0 {
+    if st.svs.clients[idnum as usize].state == 0 {
         com_printf!(c!("Client %i is not active\n"), idnum);
-        return null_mut();
+        return None;
     }
-    cl
+    Some(idnum as usize)
 }
 
 //=========================================================
@@ -184,8 +181,9 @@ pub unsafe extern "C" fn SV_Map_f() {
 /// Completely restarts a level, but doesn't send a new gamestate to the clients.
 /// This allows fair starts with variable load times.
 pub unsafe extern "C" fn SV_MapRestart_f() {
+    let st = state();
     // make sure we aren't restarting twice in the same frame
-    if com_frameTime == sv.serverId {
+    if com_frameTime == st.sv.serverId {
         return;
     }
 
@@ -195,14 +193,14 @@ pub unsafe extern "C" fn SV_MapRestart_f() {
         return;
     }
 
-    if sv.restartTime != 0 {
+    if st.sv.restartTime != 0 {
         return;
     }
 
     let delay = if Cmd_Argc() > 1 { atoi(Cmd_Argv(1)) } else { 5 };
     if delay != 0 && Cvar_VariableValue(c!("g_doWarmup")) == 0.0 {
-        sv.restartTime = svs.time.wrapping_add(delay.wrapping_mul(1000));
-        SV_SetConfigstring(CS_WARMUP, va!(c!("%i"), sv.restartTime));
+        st.sv.restartTime = st.svs.time.wrapping_add(delay.wrapping_mul(1000));
+        SV_SetConfigstring(CS_WARMUP, va!(c!("%i"), st.sv.restartTime));
         return;
     }
 
@@ -221,62 +219,70 @@ pub unsafe extern "C" fn SV_MapRestart_f() {
 
     // toggle the server bit so clients can detect that a
     // map_restart has happened
-    svs.snapFlagServerBit ^= SNAPFLAG_SERVERCOUNT;
+    st.svs.snapFlagServerBit ^= SNAPFLAG_SERVERCOUNT;
 
     // generate a new serverid
     // TTimo - don't update restartedserverId there, otherwise we won't deal correctly with multiple map_restart
-    sv.serverId = com_frameTime;
-    Cvar_Set(c!("sv_serverid"), va!(c!("%i"), sv.serverId));
+    st.sv.serverId = com_frameTime;
+    Cvar_Set(c!("sv_serverid"), va!(c!("%i"), st.sv.serverId));
 
     // reset all the vm data in place without changing memory allocation
     // note that we do NOT set sv.state = SS_LOADING, so configstrings that
     // had been changed from their default values will generate broadcast updates
-    sv.state = SS_LOADING;
-    sv.restarting = 1;
+    st.sv.state = SvState::Loading;
+    st.sv.restarting = true;
 
     SV_RestartGameProgs();
 
     // run a few frames to allow everything to settle
     for _i in 0..3 {
-        vm_call(gvm, GAME_RUN_FRAME as c_int, &[svs.time]);
-        svs.time = svs.time.wrapping_add(100);
+        let st = state();
+        vm_call(st.gvm, GAME_RUN_FRAME as c_int, &[st.svs.time]);
+        let st = state();
+        st.svs.time = st.svs.time.wrapping_add(100);
     }
 
-    sv.state = SS_GAME;
-    sv.restarting = 0;
+    let st = state();
+    st.sv.state = SvState::Game;
+    st.sv.restarting = false;
 
     // connect and begin all the clients
-    for i in 0..sv_maxclients.get().integer() {
-        let client = svs.clients.offset(i as isize);
+    for i in 0..maxclients() {
+        let client = &state().svs.clients[i];
 
         // send the new gamestate to all connected clients
-        if (*client).state < CS_CONNECTED {
+        if client.state < CS_CONNECTED {
             continue;
         }
 
-        let isBot: c_int = ((*client).netchan.remoteAddress.type_ == NA_BOT) as c_int;
+        let isBot: c_int = (client.netchan.remoteAddress.type_ == NA_BOT) as c_int;
 
         // add the map_restart command
-        SV_AddServerCommand(client, c!("map_restart\n"));
+        SV_AddServerCommand(i, c!("map_restart\n"));
 
         // connect the client again, without the firstTime flag
-        let denied = { let r = vm_call(gvm, GAME_CLIENT_CONNECT as c_int, &[i, 0 as c_int, isBot]); (*gvm).explicit_arg_string(r) };
+        let gvm = state().gvm;
+        let denied = { let r = vm_call(gvm, GAME_CLIENT_CONNECT as c_int, &[i as c_int, 0 as c_int, isBot]); (*gvm).explicit_arg_string(r) };
         if !denied.is_null() {
             // this generally shouldn't happen, because the client
             // was connected before the level change
-            SV_DropClient(client, denied);
-            com_printf!(c!("SV_MapRestart_f(%d): dropped client %i - denied!\n"), delay, i); // bk010125
+            SV_DropClient(i, denied);
+            com_printf!(c!("SV_MapRestart_f(%d): dropped client %i - denied!\n"), delay, i as c_int); // bk010125
             continue;
         }
 
-        (*client).state = CS_ACTIVE;
+        let client = &mut state().svs.clients[i];
+        client.state = CS_ACTIVE;
 
-        SV_ClientEnterWorld(client, &mut (*client).lastUsercmd);
+        let cmd = client.lastUsercmd;
+        SV_ClientEnterWorld(i, &cmd);
     }
 
     // run another frame to allow things to look at all the players
-    vm_call(gvm, GAME_RUN_FRAME as c_int, &[svs.time]);
-    svs.time = svs.time.wrapping_add(100);
+    let st = state();
+    vm_call(st.gvm, GAME_RUN_FRAME as c_int, &[st.svs.time]);
+    let st = state();
+    st.svs.time = st.svs.time.wrapping_add(100);
 }
 
 //===============================================================
@@ -294,51 +300,53 @@ pub unsafe extern "C" fn SV_Kick_f() {
         return;
     }
 
-    let cl = SV_GetPlayerByName();
-    if cl.is_null() {
+    let Some(cl) = SV_GetPlayerByName(state()) else {
         if Q_stricmp(Cmd_Argv(1), c!("all")) == 0 {
-            let mut c = svs.clients;
-            for _i in 0..sv_maxclients.get().integer() {
-                let cl = c;
-                c = c.add(1);
-                if (*cl).state == 0 {
+            for i in 0..maxclients() {
+                let cl = &state().svs.clients[i];
+                if cl.state == 0 {
                     continue;
                 }
-                if (*cl).netchan.remoteAddress.type_ == NA_LOOPBACK {
+                if cl.netchan.remoteAddress.type_ == NA_LOOPBACK {
                     continue;
                 }
-                SV_DropClient(cl, c!("was kicked"));
-                (*cl).lastPacketTime = svs.time; // in case there is a funny zombie
+                SV_DropClient(i, c!("was kicked"));
+                kicked(i); // in case there is a funny zombie
             }
         } else if Q_stricmp(Cmd_Argv(1), c!("allbots")) == 0 {
-            let mut c = svs.clients;
-            for _i in 0..sv_maxclients.get().integer() {
-                let cl = c;
-                c = c.add(1);
-                if (*cl).state == 0 {
+            for i in 0..maxclients() {
+                let cl = &state().svs.clients[i];
+                if cl.state == 0 {
                     continue;
                 }
-                if (*cl).netchan.remoteAddress.type_ != NA_BOT {
+                if cl.netchan.remoteAddress.type_ != NA_BOT {
                     continue;
                 }
-                SV_DropClient(cl, c!("was kicked"));
-                (*cl).lastPacketTime = svs.time; // in case there is a funny zombie
+                SV_DropClient(i, c!("was kicked"));
+                kicked(i); // in case there is a funny zombie
             }
         }
         return;
-    }
-    if (*cl).netchan.remoteAddress.type_ == NA_LOOPBACK {
-        SV_SendServerCommand!(null_mut(), c!("print \"%s\""), c!("Cannot kick host player\n"));
+    };
+    if state().svs.clients[cl].netchan.remoteAddress.type_ == NA_LOOPBACK {
+        SV_SendServerCommand!(None, c!("print \"%s\""), c!("Cannot kick host player\n"));
         return;
     }
 
     SV_DropClient(cl, c!("was kicked"));
-    (*cl).lastPacketTime = svs.time; // in case there is a funny zombie
+    kicked(cl); // in case there is a funny zombie
+}
+
+/// `cl->lastPacketTime = svs.time` after a kick.
+unsafe fn kicked(cl: usize) {
+    let st = state();
+    st.svs.clients[cl].lastPacketTime = st.svs.time;
 }
 
 /// Resolve the authorize server once and send it "banUser <ip>" for cl:
 /// the shared tail of SV_Ban_f and SV_BanNum_f.
-unsafe fn ban_through_authorize_server(cl: *mut client_t) {
+unsafe fn ban_through_authorize_server(st: &mut ServerState, cl: usize) {
+    let svs = &mut st.svs;
     // look up the authorize server's IP
     if svs.authorizeAddress.ip[0] == 0 && svs.authorizeAddress.type_ != NA_BAD {
         com_printf!(c!("Resolving %s\n"), AUTHORIZE_SERVER_NAME.as_ptr());
@@ -360,7 +368,8 @@ unsafe fn ban_through_authorize_server(cl: *mut client_t) {
 
     // otherwise send their ip to the authorize server
     if svs.authorizeAddress.type_ != NA_BAD {
-        let ip = (*cl).netchan.remoteAddress.ip;
+        let cl = &svs.clients[cl];
+        let ip = cl.netchan.remoteAddress.ip;
         net_out_of_band_print!(
             NS_SERVER,
             svs.authorizeAddress,
@@ -370,7 +379,7 @@ unsafe fn ban_through_authorize_server(cl: *mut client_t) {
             ip[2] as c_int,
             ip[3] as c_int,
         );
-        com_printf!(c!("%s was banned from coming back\n"), (*cl).name.as_ptr());
+        com_printf!(c!("%s was banned from coming back\n"), cl.name.as_ptr());
     }
 }
 
@@ -388,18 +397,16 @@ pub unsafe extern "C" fn SV_Ban_f() {
         return;
     }
 
-    let cl = SV_GetPlayerByName();
+    let Some(cl) = SV_GetPlayerByName(state()) else {
+        return;
+    };
 
-    if cl.is_null() {
+    if state().svs.clients[cl].netchan.remoteAddress.type_ == NA_LOOPBACK {
+        SV_SendServerCommand!(None, c!("print \"%s\""), c!("Cannot kick host player\n"));
         return;
     }
 
-    if (*cl).netchan.remoteAddress.type_ == NA_LOOPBACK {
-        SV_SendServerCommand!(null_mut(), c!("print \"%s\""), c!("Cannot kick host player\n"));
-        return;
-    }
-
-    ban_through_authorize_server(cl);
+    ban_through_authorize_server(state(), cl);
 }
 
 /// Ban a user from being able to play on this server through the auth
@@ -416,16 +423,15 @@ pub unsafe extern "C" fn SV_BanNum_f() {
         return;
     }
 
-    let cl = SV_GetPlayerByNum();
-    if cl.is_null() {
+    let Some(cl) = SV_GetPlayerByNum(state()) else {
         return;
-    }
-    if (*cl).netchan.remoteAddress.type_ == NA_LOOPBACK {
-        SV_SendServerCommand!(null_mut(), c!("print \"%s\""), c!("Cannot kick host player\n"));
+    };
+    if state().svs.clients[cl].netchan.remoteAddress.type_ == NA_LOOPBACK {
+        SV_SendServerCommand!(None, c!("print \"%s\""), c!("Cannot kick host player\n"));
         return;
     }
 
-    ban_through_authorize_server(cl);
+    ban_through_authorize_server(state(), cl);
 }
 
 /// Kick a user off of the server  FIXME: move to game
@@ -441,17 +447,16 @@ pub unsafe extern "C" fn SV_KickNum_f() {
         return;
     }
 
-    let cl = SV_GetPlayerByNum();
-    if cl.is_null() {
+    let Some(cl) = SV_GetPlayerByNum(state()) else {
         return;
-    }
-    if (*cl).netchan.remoteAddress.type_ == NA_LOOPBACK {
-        SV_SendServerCommand!(null_mut(), c!("print \"%s\""), c!("Cannot kick host player\n"));
+    };
+    if state().svs.clients[cl].netchan.remoteAddress.type_ == NA_LOOPBACK {
+        SV_SendServerCommand!(None, c!("print \"%s\""), c!("Cannot kick host player\n"));
         return;
     }
 
     SV_DropClient(cl, c!("was kicked"));
-    (*cl).lastPacketTime = svs.time; // in case there is a funny zombie
+    kicked(cl); // in case there is a funny zombie
 }
 
 pub unsafe extern "C" fn SV_Status_f() {
@@ -465,15 +470,14 @@ pub unsafe extern "C" fn SV_Status_f() {
 
     com_printf!(c!("num score ping name            lastmsg address               qport rate\n"));
     com_printf!(c!("--- ----- ---- --------------- ------- --------------------- ----- -----\n"));
-    let mut c = svs.clients;
-    for i in 0..sv_maxclients.get().integer() {
-        let cl = &*c;
-        c = c.add(1);
+    let st = state();
+    for (i, cl) in st.svs.clients.iter().enumerate().take(maxclients()) {
+        let i = i as c_int;
         if cl.state == 0 {
             continue;
         }
         com_printf!(c!("%3i "), i);
-        let ps = SV_GameClientNum(i);
+        let ps = SV_GameClientNum(&st.sv, i);
         com_printf!(c!("%5i "), (*ps).persistant[PERS_SCORE as usize]);
 
         if cl.state == CS_CONNECTED {
@@ -494,7 +498,7 @@ pub unsafe extern "C" fn SV_Status_f() {
             com_printf!(c!(" "));
         }
 
-        com_printf!(c!("%7i "), svs.time.wrapping_sub(cl.lastPacketTime));
+        com_printf!(c!("%7i "), st.svs.time.wrapping_sub(cl.lastPacketTime));
 
         let s = NET_AdrToString(cl.netchan.remoteAddress);
         com_printf!(c!("%s"), s);
@@ -535,12 +539,12 @@ pub unsafe extern "C" fn SV_ConSay_f() {
 
     Q_strcat(text.as_mut_ptr(), text.len() as c_int, p);
 
-    SV_SendServerCommand!(null_mut(), c!("chat \"%s\n\""), text.as_ptr());
+    SV_SendServerCommand!(None, c!("chat \"%s\n\""), text.as_ptr());
 }
 
 /// Also called by SV_DropClient, SV_DirectConnect, and SV_SpawnServer
 pub unsafe extern "C" fn SV_Heartbeat_f() {
-    svs.nextHeartbeatTime = -9999999;
+    state().svs.nextHeartbeatTime = -9999999;
 }
 
 /// Examine the serverinfo string
@@ -568,14 +572,14 @@ pub unsafe extern "C" fn SV_DumpUser_f() {
         return;
     }
 
-    let cl = SV_GetPlayerByName();
-    if cl.is_null() {
+    let st = state();
+    let Some(cl) = SV_GetPlayerByName(st) else {
         return;
-    }
+    };
 
     com_printf!(c!("userinfo\n"));
     com_printf!(c!("--------\n"));
-    Info_Print((*cl).userinfo.as_ptr());
+    Info_Print(st.svs.clients[cl].userinfo.as_ptr());
 }
 
 pub unsafe extern "C" fn SV_KillServer_f() {
@@ -584,14 +588,12 @@ pub unsafe extern "C" fn SV_KillServer_f() {
 
 //===========================================================
 
-/// SV_AddOperatorCommands' `static qboolean initialized`.
-pub(crate) static mut SV_AddOperatorCommands_initialized: c_int = 0;
-
 pub(crate) unsafe fn SV_AddOperatorCommands() {
-    if SV_AddOperatorCommands_initialized != 0 {
+    let st = state();
+    if st.operator_commands {
         return;
     }
-    SV_AddOperatorCommands_initialized = 1;
+    st.operator_commands = true;
 
     Cmd_AddCommand(c!("heartbeat"), Some(SV_Heartbeat_f));
     Cmd_AddCommand(c!("kick"), Some(SV_Kick_f));

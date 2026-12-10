@@ -1,7 +1,14 @@
 //! sv_world.c: world query functions. The entities are kept in an evenly
-//! spaced, axially aligned tree of world sectors (`sv_worldSectors`) so
-//! that area queries, traces and point contents only look at the entities
-//! near them; the clipping itself is the collision map's (qcommon::cm).
+//! spaced, axially aligned tree of world sectors (`ServerState::world`)
+//! so that area queries, traces and point contents only look at the
+//! entities near them; the clipping itself is the collision map's
+//! (qcommon::cm).
+//!
+//! The tree and each sector's chain of entities are indices (a sector's
+//! children, its first entity, an entity's next one: see crate::state)
+//! where the C has pointers. The public functions under the C's names are
+//! entry points (the game's system calls, the tests); the server's own
+//! code calls the ones that take the state.
 //!
 //! Ported line for line; nothing here is undefined in the C for the inputs
 //! it gets (an entity's number is checked by SV_SvEntityForGentity, and the
@@ -10,7 +17,7 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
 use std::ffi::c_int;
-use std::ptr::{addr_of_mut, null_mut, write_bytes};
+use std::ptr::{addr_of_mut, write_bytes};
 
 use q3shared::c;
 use q3shared::c_ftoi;
@@ -20,8 +27,8 @@ use qcommon::cm::load::{CM_LeafArea, CM_LeafCluster};
 use qcommon::cm::test::{CM_BoxLeafnums, CM_PointContents, CM_TransformedPointContents};
 use qcommon::cm::trace::{CM_BoxTrace, CM_TransformedBoxTrace};
 
-use crate::sv_game::{SV_GEntityForSvEntity, SV_GentityNum, SV_SvEntityForGentity};
-use crate::sv_main::sv;
+use crate::state::{state, ServerState, SvState, WorldSector};
+use crate::sv_game::{sv_entity_num, SV_GentityNum};
 use q3types::*;
 
 /// Returns a headnode that can be used for testing or clipping to a given
@@ -55,108 +62,98 @@ them, which prevents having to deal with multiple fragments of a single entity.
 ===============================================================================
 */
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct worldSector_t {
-    /// -1 = leaf node
-    pub axis: c_int,
-    pub dist: f32,
-    pub children: [*mut worldSector_t; 2],
-    pub entities: *mut svEntity_t,
-}
-
 pub(crate) const AREA_DEPTH: c_int = 4;
 pub(crate) const AREA_NODES: usize = 64;
 
-pub static mut sv_worldSectors: [worldSector_t; AREA_NODES] = unsafe { std::mem::zeroed() };
-pub static mut sv_numworldSectors: c_int = 0;
-
 pub unsafe extern "C" fn SV_SectorList_f() {
+    let st = state();
     for i in 0..AREA_NODES {
-        let sec = addr_of_mut!(sv_worldSectors[i]);
-
+        // (sectors past the tree are the C's zeroed ones: no entities)
         let mut c: c_int = 0;
-        let mut ent = (*sec).entities;
-        while !ent.is_null() {
+        let mut ent = st.world.get(i).and_then(|s| s.entities);
+        while let Some(e) = ent {
             c += 1;
-            ent = (*ent).nextEntityInWorldSector;
+            ent = st.sv.svEntities[e].nextEntityInWorldSector;
         }
         com_printf!(c!("sector %i: %i entities\n"), i as c_int, c);
     }
 }
 
 /// Builds a uniformly subdivided tree for the given world size
-pub(crate) unsafe fn SV_CreateworldSector(depth: c_int, mins: *mut f32, maxs: *mut f32) -> *mut worldSector_t {
-    let anode = addr_of_mut!(sv_worldSectors).cast::<worldSector_t>().add(sv_numworldSectors as usize);
-    sv_numworldSectors += 1;
+pub(crate) fn SV_CreateworldSector(world: &mut Vec<WorldSector>, depth: c_int, mins: &[f32; 3], maxs: &[f32; 3]) -> usize {
+    let anode = world.len();
+    world.push(WorldSector::default());
 
     if depth == AREA_DEPTH {
-        (*anode).axis = -1;
-        (*anode).children = [null_mut(); 2];
+        world[anode].axis = -1;
         return anode;
     }
 
-    let mins = &*(mins as *const [f32; 3]);
-    let maxs = &*(maxs as *const [f32; 3]);
     let size = [maxs[0] - mins[0], maxs[1] - mins[1], maxs[2] - mins[2]];
-    if size[0] > size[1] {
-        (*anode).axis = 0;
-    } else {
-        (*anode).axis = 1;
-    }
+    let axis = if size[0] > size[1] { 0 } else { 1 };
+    let dist = (0.5 * (maxs[axis] + mins[axis]) as f64) as f32;
+    world[anode].axis = axis as c_int;
+    world[anode].dist = dist;
 
-    let axis = (*anode).axis as usize;
-    (*anode).dist = (0.5 * (maxs[axis] + mins[axis]) as f64) as f32;
-    let mut mins1 = *mins;
+    let mins1 = *mins;
     let mut mins2 = *mins;
     let mut maxs1 = *maxs;
-    let mut maxs2 = *maxs;
+    let maxs2 = *maxs;
 
-    maxs1[axis] = (*anode).dist;
-    mins2[axis] = (*anode).dist;
+    maxs1[axis] = dist;
+    mins2[axis] = dist;
 
-    (*anode).children[0] = SV_CreateworldSector(depth + 1, mins2.as_mut_ptr(), maxs2.as_mut_ptr());
-    (*anode).children[1] = SV_CreateworldSector(depth + 1, mins1.as_mut_ptr(), maxs1.as_mut_ptr());
+    let c0 = SV_CreateworldSector(world, depth + 1, &mins2, &maxs2);
+    let c1 = SV_CreateworldSector(world, depth + 1, &mins1, &maxs1);
+    world[anode].children = [c0, c1];
 
     anode
 }
 
 pub unsafe fn SV_ClearWorld() {
+    clear_world(state())
+}
+
+pub(crate) unsafe fn clear_world(st: &mut ServerState) {
     let mut mins = [0f32; 3];
     let mut maxs = [0f32; 3];
 
-    write_bytes(addr_of_mut!(sv_worldSectors), 0, 1);
-    sv_numworldSectors = 0;
+    st.world.clear();
 
     // get world map bounds
     let h = CM_InlineModel(0);
     CM_ModelBounds(h, mins.as_mut_ptr(), maxs.as_mut_ptr());
-    SV_CreateworldSector(0, mins.as_mut_ptr(), maxs.as_mut_ptr());
+    SV_CreateworldSector(&mut st.world, 0, &mins, &maxs);
 }
 
 pub unsafe fn SV_UnlinkEntity(gEnt: *mut sharedEntity_t) {
-    let ent = SV_SvEntityForGentity(gEnt);
+    unlink_entity(state(), gEnt)
+}
+
+pub(crate) unsafe fn unlink_entity(st: &mut ServerState, gEnt: *mut sharedEntity_t) {
+    let ent = sv_entity_num(gEnt);
+    let ServerState { sv, world, .. } = st;
+    let ents = &mut sv.svEntities;
 
     (*gEnt).r.linked = 0;
 
-    let ws = (*ent).worldSector as *mut worldSector_t;
-    if ws.is_null() {
+    let Some(ws) = ents[ent].worldSector else {
         return; // not linked in anywhere
-    }
-    (*ent).worldSector = null_mut();
+    };
+    ents[ent].worldSector = None;
 
-    if (*ws).entities == ent {
-        (*ws).entities = (*ent).nextEntityInWorldSector;
+    if world[ws].entities == Some(ent) {
+        world[ws].entities = ents[ent].nextEntityInWorldSector;
         return;
     }
 
-    let mut scan = (*ws).entities;
-    while !scan.is_null() {
-        if (*scan).nextEntityInWorldSector == ent {
-            (*scan).nextEntityInWorldSector = (*ent).nextEntityInWorldSector;
+    let mut scan = world[ws].entities;
+    while let Some(s) = scan {
+        if ents[s].nextEntityInWorldSector == Some(ent) {
+            ents[s].nextEntityInWorldSector = ents[ent].nextEntityInWorldSector;
             return;
         }
-        scan = (*scan).nextEntityInWorldSector;
+        scan = ents[s].nextEntityInWorldSector;
     }
 
     com_printf!(c!("WARNING: SV_UnlinkEntity: not found in worldSector\n"));
@@ -165,15 +162,22 @@ pub unsafe fn SV_UnlinkEntity(gEnt: *mut sharedEntity_t) {
 const MAX_TOTAL_ENT_LEAFS: usize = 128;
 
 pub unsafe fn SV_LinkEntity(gEnt: *mut sharedEntity_t) {
+    link_entity(state(), gEnt)
+}
+
+pub(crate) unsafe fn link_entity(st: &mut ServerState, gEnt: *mut sharedEntity_t) {
     let mut leafs = [0 as c_int; MAX_TOTAL_ENT_LEAFS];
     let mut lastLeaf: c_int = 0;
 
-    let ent = SV_SvEntityForGentity(gEnt);
+    let num = sv_entity_num(gEnt);
 
-    if !(*ent).worldSector.is_null() {
-        SV_UnlinkEntity(gEnt); // unlink from old position
+    if st.sv.svEntities[num].worldSector.is_some() {
+        unlink_entity(st, gEnt); // unlink from old position
     }
 
+    let loading = st.sv.state == SvState::Loading;
+    let ServerState { sv, world, .. } = st;
+    let ent = &mut sv.svEntities[num];
     let g = &mut *gEnt;
 
     // encode the size into the entityState_t for client prediction
@@ -181,31 +185,13 @@ pub unsafe fn SV_LinkEntity(gEnt: *mut sharedEntity_t) {
         g.s.solid = SOLID_BMODEL; // a solid_box will never create this value
     } else if g.r.contents & (CONTENTS_SOLID | CONTENTS_BODY) != 0 {
         // assume that x/y are equal and symetric
-        let mut i = c_ftoi(g.r.maxs[0]);
-        if i < 1 {
-            i = 1;
-        }
-        if i > 255 {
-            i = 255;
-        }
+        let i = c_ftoi(g.r.maxs[0]).clamp(1, 255);
 
         // z is not symetric
-        let mut j = c_ftoi(-g.r.mins[2]);
-        if j < 1 {
-            j = 1;
-        }
-        if j > 255 {
-            j = 255;
-        }
+        let j = c_ftoi(-g.r.mins[2]).clamp(1, 255);
 
         // and z maxs can be negative...
-        let mut k = c_ftoi(g.r.maxs[2] + 32.0);
-        if k < 1 {
-            k = 1;
-        }
-        if k > 255 {
-            k = 255;
-        }
+        let k = c_ftoi(g.r.maxs[2] + 32.0).clamp(1, 255);
 
         g.s.solid = (k << 16) | (j << 8) | i;
     } else {
@@ -242,10 +228,10 @@ pub unsafe fn SV_LinkEntity(gEnt: *mut sharedEntity_t) {
     g.r.absmax[2] += 1.0;
 
     // link to PVS leafs
-    (*ent).numClusters = 0;
-    (*ent).lastCluster = 0;
-    (*ent).areanum = -1;
-    (*ent).areanum2 = -1;
+    ent.numClusters = 0;
+    ent.lastCluster = 0;
+    ent.areanum = -1;
+    ent.areanum2 = -1;
 
     //get all leafs, including solids
     let num_leafs = CM_BoxLeafnums(
@@ -263,13 +249,13 @@ pub unsafe fn SV_LinkEntity(gEnt: *mut sharedEntity_t) {
     }
 
     // set areas, even from clusters that don't fit in the entity array
-    for i in 0..num_leafs as usize {
-        let area = CM_LeafArea(leafs[i]);
+    for &leaf in &leafs[..num_leafs as usize] {
+        let area = CM_LeafArea(leaf);
         if area != -1 {
             // doors may legally straggle two areas,
             // but nothing should evern need more than that
-            if (*ent).areanum != -1 && (*ent).areanum != area {
-                if (*ent).areanum2 != -1 && (*ent).areanum2 != area && sv.state == SS_LOADING {
+            if ent.areanum != -1 && ent.areanum != area {
+                if ent.areanum2 != -1 && ent.areanum2 != area && loading {
                     com_dprintf!(
                         c!("Object %i touching 3 areas at %f %f %f\n"),
                         g.s.number,
@@ -278,22 +264,22 @@ pub unsafe fn SV_LinkEntity(gEnt: *mut sharedEntity_t) {
                         g.r.absmin[2] as f64,
                     );
                 }
-                (*ent).areanum2 = area;
+                ent.areanum2 = area;
             } else {
-                (*ent).areanum = area;
+                ent.areanum = area;
             }
         }
     }
 
     // store as many explicit clusters as we can
-    (*ent).numClusters = 0;
+    ent.numClusters = 0;
     let mut i = 0;
     while i < num_leafs {
         let cluster = CM_LeafCluster(leafs[i as usize]);
         if cluster != -1 {
-            (*ent).clusternums[(*ent).numClusters as usize] = cluster;
-            (*ent).numClusters += 1;
-            if (*ent).numClusters == MAX_ENT_CLUSTERS {
+            ent.clusternums[ent.numClusters as usize] = cluster;
+            ent.numClusters += 1;
+            if ent.numClusters == MAX_ENT_CLUSTERS {
                 break;
             }
         }
@@ -302,31 +288,32 @@ pub unsafe fn SV_LinkEntity(gEnt: *mut sharedEntity_t) {
 
     // store off a last cluster if we need to
     if i != num_leafs {
-        (*ent).lastCluster = CM_LeafCluster(lastLeaf);
+        ent.lastCluster = CM_LeafCluster(lastLeaf);
     }
 
     g.r.linkcount = g.r.linkcount.wrapping_add(1);
 
     // find the first world sector node that the ent's box crosses
-    let mut node = addr_of_mut!(sv_worldSectors).cast::<worldSector_t>();
+    let mut node = 0;
     loop {
-        if (*node).axis == -1 {
+        let n = &world[node];
+        if n.axis == -1 {
             break;
         }
-        let axis = (*node).axis as usize;
-        if g.r.absmin[axis] > (*node).dist {
-            node = (*node).children[0];
-        } else if g.r.absmax[axis] < (*node).dist {
-            node = (*node).children[1];
+        let axis = n.axis as usize;
+        if g.r.absmin[axis] > n.dist {
+            node = n.children[0];
+        } else if g.r.absmax[axis] < n.dist {
+            node = n.children[1];
         } else {
             break; // crosses the node
         }
     }
 
     // link it in
-    (*ent).worldSector = node as *mut worldSector_s;
-    (*ent).nextEntityInWorldSector = (*node).entities;
-    (*node).entities = ent;
+    ent.worldSector = Some(node);
+    ent.nextEntityInWorldSector = world[node].entities;
+    world[node].entities = Some(num);
 
     g.r.linked = 1;
 }
@@ -341,25 +328,24 @@ bounds.  This does NOT mean that they actually touch in the case of bmodels.
 ============================================================================
 */
 
-#[repr(C)]
-pub struct areaParms_t {
-    pub mins: *const f32,
-    pub maxs: *const f32,
+pub struct areaParms_t<'a> {
+    pub mins: &'a [f32; 3],
+    pub maxs: &'a [f32; 3],
     pub list: *mut c_int,
     pub count: c_int,
     pub maxcount: c_int,
 }
 
-pub(crate) unsafe fn SV_AreaEntities_r(node: *mut worldSector_t, ap: *mut areaParms_t) {
-    let ap = &mut *ap;
-    let amins = &*(ap.mins as *const [f32; 3]);
-    let amaxs = &*(ap.maxs as *const [f32; 3]);
+pub(crate) unsafe fn SV_AreaEntities_r(st: &ServerState, node: usize, ap: &mut areaParms_t) {
+    let amins = ap.mins;
+    let amaxs = ap.maxs;
+    let n = &st.world[node];
 
-    let mut check = (*node).entities;
-    while !check.is_null() {
-        let next = (*check).nextEntityInWorldSector;
+    let mut check = n.entities;
+    while let Some(e) = check {
+        let next = st.sv.svEntities[e].nextEntityInWorldSector;
 
-        let gcheck = &*SV_GEntityForSvEntity(check);
+        let gcheck = &*SV_GentityNum(&st.sv, e as c_int);
 
         if gcheck.r.absmin[0] > amaxs[0]
             || gcheck.r.absmin[1] > amaxs[1]
@@ -377,34 +363,45 @@ pub(crate) unsafe fn SV_AreaEntities_r(node: *mut worldSector_t, ap: *mut areaPa
             return;
         }
 
-        *ap.list.add(ap.count as usize) = check.offset_from(addr_of_mut!(sv.svEntities).cast::<svEntity_t>()) as c_int;
+        *ap.list.add(ap.count as usize) = e as c_int;
         ap.count += 1;
         check = next;
     }
 
-    if (*node).axis == -1 {
+    if n.axis == -1 {
         return; // terminal node
     }
 
     // recurse down both sides
-    let axis = (*node).axis as usize;
-    if amaxs[axis] > (*node).dist {
-        SV_AreaEntities_r((*node).children[0], ap);
+    let axis = n.axis as usize;
+    if amaxs[axis] > n.dist {
+        SV_AreaEntities_r(st, n.children[0], ap);
     }
-    if amins[axis] < (*node).dist {
-        SV_AreaEntities_r((*node).children[1], ap);
+    if amins[axis] < n.dist {
+        SV_AreaEntities_r(st, n.children[1], ap);
     }
 }
 
-pub unsafe fn SV_AreaEntities(
+pub unsafe fn SV_AreaEntities(mins: *const f32, maxs: *const f32, entityList: *mut c_int, maxcount: c_int) -> c_int {
+    area_entities(state(), mins, maxs, entityList, maxcount)
+}
+
+pub(crate) unsafe fn area_entities(
+    st: &ServerState,
     mins: *const f32,
     maxs: *const f32,
     entityList: *mut c_int,
     maxcount: c_int,
 ) -> c_int {
-    let mut ap = areaParms_t { mins, maxs, list: entityList, count: 0, maxcount };
+    let mut ap = areaParms_t {
+        mins: &*(mins as *const [f32; 3]),
+        maxs: &*(maxs as *const [f32; 3]),
+        list: entityList,
+        count: 0,
+        maxcount,
+    };
 
-    SV_AreaEntities_r(addr_of_mut!(sv_worldSectors).cast(), &mut ap);
+    SV_AreaEntities_r(st, 0, &mut ap);
 
     ap.count
 }
@@ -428,6 +425,7 @@ pub struct moveclip_t {
 }
 
 pub(crate) unsafe fn SV_ClipToEntity(
+    st: &ServerState,
     trace: *mut trace_t,
     start: *const f32,
     mins: *const f32,
@@ -437,7 +435,7 @@ pub(crate) unsafe fn SV_ClipToEntity(
     contentmask: c_int,
     capsule: c_int,
 ) {
-    let touch = SV_GentityNum(entityNum);
+    let touch = SV_GentityNum(&st.sv, entityNum);
 
     write_bytes(trace, 0, 1);
 
@@ -476,12 +474,11 @@ pub(crate) unsafe fn SV_ClipToEntity(
     }
 }
 
-pub(crate) unsafe fn SV_ClipMoveToEntities(clip: *mut moveclip_t) {
-    let clip = &mut *clip;
+pub(crate) unsafe fn SV_ClipMoveToEntities(st: &ServerState, clip: &mut moveclip_t) {
     let mut touchlist = [0 as c_int; MAX_GENTITIES as usize];
     let mut trace: trace_t = std::mem::zeroed();
 
-    let num = SV_AreaEntities(clip.boxmins.as_ptr(), clip.boxmaxs.as_ptr(), touchlist.as_mut_ptr(), MAX_GENTITIES);
+    let num = area_entities(st, clip.boxmins.as_ptr(), clip.boxmaxs.as_ptr(), touchlist.as_mut_ptr(), MAX_GENTITIES);
 
     // Found in the C: botlib traces with passEntityNum -1 (BotInitLevelItems,
     // through BotImport_Trace), and the C reads SV_GentityNum(-1)'s ownerNum,
@@ -494,7 +491,7 @@ pub(crate) unsafe fn SV_ClipMoveToEntities(clip: *mut moveclip_t) {
     {
         passOwnerNum = -1;
     } else if clip.passEntityNum != ENTITYNUM_NONE {
-        passOwnerNum = (*SV_GentityNum(clip.passEntityNum)).r.ownerNum;
+        passOwnerNum = (*SV_GentityNum(&st.sv, clip.passEntityNum)).r.ownerNum;
         if passOwnerNum == ENTITYNUM_NONE {
             passOwnerNum = -1;
         }
@@ -502,15 +499,15 @@ pub(crate) unsafe fn SV_ClipMoveToEntities(clip: *mut moveclip_t) {
         passOwnerNum = -1;
     }
 
-    for i in 0..num as usize {
+    for &t in &touchlist[..num as usize] {
         if clip.trace.allsolid != 0 {
             return;
         }
-        let touch = SV_GentityNum(touchlist[i]);
+        let touch = SV_GentityNum(&st.sv, t);
 
         // see if we should ignore this entity
         if clip.passEntityNum != ENTITYNUM_NONE {
-            if touchlist[i] == clip.passEntityNum {
+            if t == clip.passEntityNum {
                 continue; // don't clip against the pass entity
             }
             if (*touch).r.ownerNum == clip.passEntityNum {
@@ -575,6 +572,20 @@ pub(crate) unsafe fn SV_ClipMoveToEntities(clip: *mut moveclip_t) {
 pub unsafe fn SV_Trace(
     results: *mut trace_t,
     start: *const f32,
+    mins: *mut f32,
+    maxs: *mut f32,
+    end: *const f32,
+    passEntityNum: c_int,
+    contentmask: c_int,
+    capsule: c_int,
+) {
+    trace(state(), results, start, mins, maxs, end, passEntityNum, contentmask, capsule)
+}
+
+pub(crate) unsafe fn trace(
+    st: &ServerState,
+    results: *mut trace_t,
+    start: *const f32,
     mut mins: *mut f32,
     mut maxs: *mut f32,
     end: *const f32,
@@ -627,25 +638,29 @@ pub unsafe fn SV_Trace(
     }
 
     // clip to other solid entities
-    SV_ClipMoveToEntities(&mut clip);
+    SV_ClipMoveToEntities(st, &mut clip);
 
     *results = clip.trace;
 }
 
 pub unsafe fn SV_PointContents(p: *const f32, passEntityNum: c_int) -> c_int {
+    point_contents(state(), p, passEntityNum)
+}
+
+pub(crate) unsafe fn point_contents(st: &ServerState, p: *const f32, passEntityNum: c_int) -> c_int {
     let mut touch = [0 as c_int; MAX_GENTITIES as usize];
 
     // get base contents from world
     let mut contents = CM_PointContents(p, 0);
 
     // or in contents from all the other entities
-    let num = SV_AreaEntities(p, p, touch.as_mut_ptr(), MAX_GENTITIES);
+    let num = area_entities(st, p, p, touch.as_mut_ptr(), MAX_GENTITIES);
 
-    for i in 0..num as usize {
-        if touch[i] == passEntityNum {
+    for &t in &touch[..num as usize] {
+        if t == passEntityNum {
             continue;
         }
-        let hit = SV_GentityNum(touch[i]);
+        let hit = SV_GentityNum(&st.sv, t);
         // might intersect, so do an exact clip
         let clipHandle = SV_ClipHandleForEntity(hit);
         // (the C picks angles here, vec3_origin for boxes, then passes

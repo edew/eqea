@@ -44,6 +44,8 @@ use std::ffi::{c_char, c_int, c_void};
 use std::mem::size_of;
 use std::ptr::null_mut;
 
+use q3shared::global::Global;
+
 use q3shared::c;
 use q3shared::{c_ftoi, FloatAsInt};
 use q3shared::libc::{atoi, memcpy, memset, strlen, strncpy};
@@ -62,24 +64,25 @@ use qcommon::vm::{
 };
 
 use crate::engine::{Sys_Milliseconds, Sys_SnapVector};
+use crate::state::{state, Server, SvState};
 use crate::sv_bot::{
-    bot_enable, BotImport_DebugPolygonCreate, BotImport_DebugPolygonDelete, SV_BotAllocateClient, SV_BotFreeClient,
-    SV_BotGetConsoleMessage, SV_BotGetSnapshotEntity, SV_BotLibSetup, SV_BotLibShutdown,
+    BotImport_DebugPolygonCreate, BotImport_DebugPolygonDelete, SV_BotAllocateClient, SV_BotFreeClient,
+    SV_BotGetConsoleMessage, SV_BotGetSnapshotEntity, SV_BotLibSetup, SV_BotLibShutdown, BOT,
 };
 use crate::sv_client::{SV_ClientThink, SV_DropClient};
 use crate::sv_init::{SV_GetConfigstring, SV_GetUserinfo, SV_SetConfigstring, SV_SetUserinfo};
-use crate::sv_main::{gvm, sv, sv_maxclients, svs};
-use crate::sv_world::{SV_AreaEntities, SV_ClipHandleForEntity, SV_LinkEntity, SV_PointContents, SV_Trace, SV_UnlinkEntity};
+use crate::sv_main::sv_maxclients;
+use crate::sv_world::{link_entity, SV_AreaEntities, SV_ClipHandleForEntity, SV_LinkEntity, SV_PointContents, SV_Trace, SV_UnlinkEntity};
 use q3botlib::be_interface::BotLib;
 use q3types::*;
 
 /// The botlib (sv_bot.c's `botlib_export`), from SV_BotInitBotLib on.
-pub static mut botlib_export: Option<&'static dyn BotLib> = None;
+pub static BOTLIB: Global<Option<&'static dyn BotLib>> = Global::new(None);
 
 /// The botlib, once SV_BotInitBotLib has loaded it (the C dereferences a
 /// NULL `botlib_export` before).
 pub(crate) fn botlib() -> &'static dyn BotLib {
-    match unsafe { botlib_export } {
+    match unsafe { *BOTLIB.get() } {
         Some(b) => b,
         None => panic!("the botlib before SV_BotInitBotLib"),
     }
@@ -87,35 +90,31 @@ pub(crate) fn botlib() -> &'static dyn BotLib {
 
 // these functions must be used instead of pointer arithmetic, because
 // the game allocates gentities with private information after the server shared part
-pub(crate) unsafe fn SV_GentityNum(num: c_int) -> *mut sharedEntity_t {
+pub(crate) fn SV_GentityNum(sv: &Server, num: c_int) -> *mut sharedEntity_t {
     (sv.gentities as *mut u8).wrapping_offset(sv.gentitySize.wrapping_mul(num) as isize) as *mut sharedEntity_t
 }
 
-pub(crate) unsafe fn SV_GameClientNum(num: c_int) -> *mut playerState_t {
+pub(crate) fn SV_GameClientNum(sv: &Server, num: c_int) -> *mut playerState_t {
     (sv.gameClients as *mut u8).wrapping_offset(sv.gameClientSize.wrapping_mul(num) as isize) as *mut playerState_t
 }
 
-pub(crate) unsafe fn SV_SvEntityForGentity(gEnt: *mut sharedEntity_t) -> *mut svEntity_t {
+/// SV_SvEntityForGentity, as the svEntities index.
+pub(crate) unsafe fn sv_entity_num(gEnt: *mut sharedEntity_t) -> usize {
     if gEnt.is_null() || (*gEnt).s.number < 0 || (*gEnt).s.number >= MAX_GENTITIES {
         com_error!(ERR_DROP as c_int, c!("SV_SvEntityForGentity: bad gEnt"));
     }
-    &mut sv.svEntities[(*gEnt).s.number as usize]
-}
-
-pub(crate) unsafe fn SV_GEntityForSvEntity(svEnt: *mut svEntity_t) -> *mut sharedEntity_t {
-    let num = svEnt.offset_from(sv.svEntities.as_ptr()) as c_int;
-    SV_GentityNum(num)
+    (*gEnt).s.number as usize
 }
 
 /// Sends a command string to a client
 pub(crate) unsafe fn SV_GameSendServerCommand(clientNum: c_int, text: *const c_char) {
     if clientNum == -1 {
-        SV_SendServerCommand!(null_mut(), c!("%s"), text);
+        SV_SendServerCommand!(None, c!("%s"), text);
     } else {
         if clientNum < 0 || clientNum >= sv_maxclients.get().integer() {
             return;
         }
-        SV_SendServerCommand!(svs.clients.offset(clientNum as isize), c!("%s"), text);
+        SV_SendServerCommand!(Some(clientNum as usize), c!("%s"), text);
     }
 }
 
@@ -124,7 +123,7 @@ pub(crate) unsafe fn SV_GameDropClient(clientNum: c_int, reason: *const c_char) 
     if clientNum < 0 || clientNum >= sv_maxclients.get().integer() {
         return;
     }
-    SV_DropClient(svs.clients.offset(clientNum as isize), reason);
+    SV_DropClient(clientNum as usize, reason);
 }
 
 /// sets mins and maxs for inline bmodels
@@ -150,7 +149,7 @@ pub(crate) unsafe fn SV_SetBrushModel(ent: *mut sharedEntity_t, name: *const c_c
 
     (*ent).r.contents = -1; // we don't know exactly what is in the brushes
 
-    SV_LinkEntity(ent); // FIXME: remove
+    link_entity(state(), ent); // FIXME: remove
 }
 
 /// `mask[cluster >> 3] & (1 << (cluster & 7))`, with `mask[-1]` read only
@@ -201,11 +200,11 @@ pub(crate) unsafe fn SV_inPVSIgnorePortals(p1: *const f32, p2: *const f32) -> c_
 }
 
 pub(crate) unsafe fn SV_AdjustAreaPortalState(ent: *mut sharedEntity_t, open: c_int) {
-    let svEnt = SV_SvEntityForGentity(ent);
-    if (*svEnt).areanum2 == -1 {
+    let svEnt = &state().sv.svEntities[sv_entity_num(ent)];
+    if svEnt.areanum2 == -1 {
         return;
     }
-    CM_AdjustAreaPortalState((*svEnt).areanum, (*svEnt).areanum2, open);
+    CM_AdjustAreaPortalState(svEnt.areanum, svEnt.areanum2, open);
 }
 
 pub(crate) unsafe fn SV_EntityContact(mins: *mut f32, maxs: *mut f32, gEnt: *const sharedEntity_t, capsule: c_int) -> c_int {
@@ -235,6 +234,7 @@ pub unsafe fn SV_LocateGameData(
     clients: *mut playerState_t,
     sizeofGameClient: c_int,
 ) {
+    let sv = &mut state().sv;
     sv.gentities = gEnts;
     sv.gentitySize = sizeofGEntity_t;
     sv.num_entities = numGEntities;
@@ -247,7 +247,7 @@ pub(crate) unsafe fn SV_GetUsercmd(clientNum: c_int, cmd: *mut usercmd_t) {
     if clientNum < 0 || clientNum >= sv_maxclients.get().integer() {
         com_error!(ERR_DROP as c_int, c!("SV_GetUsercmd: bad clientNum:%i"), clientNum);
     }
-    *cmd = (*svs.clients.offset(clientNum as isize)).lastUsercmd;
+    *cmd = state().svs.clients[clientNum as usize].lastUsercmd;
 }
 
 //==============================================
@@ -504,6 +504,7 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             0
         }
         G_GET_ENTITY_TOKEN => {
+            let sv = &mut state().sv;
             let s = COM_Parse(&mut sv.entityParsePoint);
             Q_strncpyz(vbuf(1) as _, s, cnt(1, 2, 1));
             if sv.entityParsePoint.is_null() && *s == 0 {
@@ -548,7 +549,7 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         BOTLIB_USER_COMMAND => {
             let clientNum = a(1) as c_int;
             if clientNum >= 0 && clientNum < sv_maxclients.get().integer() {
-                SV_ClientThink(svs.clients.offset(clientNum as isize), vm.arg_ptr::<usercmd_t>(args, 2));
+                SV_ClientThink(clientNum as usize, vm.arg_ptr::<usercmd_t>(args, 2));
             }
             0
         }
@@ -1033,41 +1034,46 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
 
 /// Called every time a map changes
 pub unsafe extern "C" fn SV_ShutdownGameProgs() {
+    let gvm = state().gvm;
     if gvm.is_null() {
         return;
     }
     vm_call(gvm, GAME_SHUTDOWN as c_int, &[0 as c_int]);
     vm_free(gvm);
-    gvm = null_mut();
+    state().gvm = null_mut();
 }
 
 /// Called for both a full init and a restart
 pub(crate) unsafe fn SV_InitGameVM(restart: c_int) {
+    let st = state();
     // start the entity parsing at the beginning
-    sv.entityParsePoint = CM_EntityString();
+    st.sv.entityParsePoint = CM_EntityString();
 
     // clear all gentity pointers that might still be set from
     // a previous level
     // https://zerowing.idsoftware.com/bugzilla/show_bug.cgi?id=522
     //   now done before GAME_INIT call
-    for i in 0..sv_maxclients.get().integer() {
-        (*svs.clients.offset(i as isize)).gentity = null_mut();
+    for cl in st.svs.clients.iter_mut().take(sv_maxclients.get().integer().max(0) as usize) {
+        cl.gentity = null_mut();
     }
 
     // use the current msec count for a random seed
     // init for this gamestate
-    vm_call(gvm, GAME_INIT as c_int, &[svs.time, Com_Milliseconds(), restart]);
+    let (gvm, time) = (st.gvm, st.svs.time);
+    vm_call(gvm, GAME_INIT as c_int, &[time, Com_Milliseconds(), restart]);
 }
 
 /// Called on a map_restart, but not on a normal map change
 pub(crate) unsafe fn SV_RestartGameProgs() {
+    let gvm = state().gvm;
     if gvm.is_null() {
         return;
     }
     vm_call(gvm, GAME_SHUTDOWN as c_int, &[1 as c_int]);
 
     // do a restart instead of a free
-    gvm = vm_restart(gvm);
+    let gvm = vm_restart(state().gvm);
+    state().gvm = gvm;
     if gvm.is_null() {
         // bk001212 - as done below
         com_error!(ERR_FATAL as c_int, c!("VM_Restart on game failed"));
@@ -1080,14 +1086,11 @@ pub(crate) unsafe fn SV_RestartGameProgs() {
 pub(crate) unsafe fn SV_InitGameProgs() {
     //FIXME these are temp while I make bots run in vm
     let var = Cvar_Get(c!("bot_enable"), c!("1"), CVAR_LATCH);
-    if !var.is_null() {
-        bot_enable = (*var).integer;
-    } else {
-        bot_enable = 0;
-    }
+    BOT.get().bot_enable = if !var.is_null() { (*var).integer } else { 0 };
 
     // load the dll or bytecode
-    gvm = vm_create(c!("qagame"), Syscalls::Rust(SV_GameSystemCalls), c_ftoi(Cvar_VariableValue(c!("vm_game"))) as vmInterpret_t);
+    let gvm = vm_create(c!("qagame"), Syscalls::Rust(SV_GameSystemCalls), c_ftoi(Cvar_VariableValue(c!("vm_game"))) as vmInterpret_t);
+    state().gvm = gvm;
     if gvm.is_null() {
         com_error!(ERR_FATAL as c_int, c!("VM_Create on game failed"));
     }
@@ -1097,10 +1100,11 @@ pub(crate) unsafe fn SV_InitGameProgs() {
 
 /// See if the current console command is claimed by the game
 pub unsafe extern "C" fn SV_GameCommand() -> qboolean {
-    if sv.state != SS_GAME {
+    let st = state();
+    if st.sv.state != SvState::Game {
         return qfalse;
     }
 
+    let gvm = st.gvm;
     vm_call(gvm, GAME_CONSOLE_COMMAND as c_int, &[]) as qboolean
 }
-

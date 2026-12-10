@@ -112,19 +112,7 @@ fn layout() {
     for (n, v) in &port {
         assert_eq!(c.get(n), Some(v), "{n}");
     }
-    use q3sv::sv_world::worldSector_t;
-    let w = unsafe { ref_w_worldSector_layout };
-    assert_eq!(
-        w,
-        [
-            size_of::<worldSector_t>(),
-            offset_of!(worldSector_t, axis),
-            offset_of!(worldSector_t, dist),
-            offset_of!(worldSector_t, children),
-            offset_of!(worldSector_t, entities)
-        ]
-    );
-    eprintln!("layout: {} entries", port.len() + 5);
+    eprintln!("layout: {} entries", port.len());
 }
 
 // ---------------------------------------------------------------- helpers
@@ -338,8 +326,11 @@ unsafe fn place_ents(ents: &[EntSpec], b: &([f32; 3], [f32; 3]), nsub: i32) {
 }
 
 unsafe fn world_run(c: bool, rec: &mut Rec, n: usize, ops: &[WorldOp], b: &([f32; 3], [f32; 3])) {
-    let sv = sv_of(c);
-    std::ptr::write_bytes(std::ptr::addr_of_mut!((*sv).svEntities) as *mut u8, 0, size_of::<[svEntity_t; 1024]>());
+    if c {
+        std::ptr::write_bytes(std::ptr::addr_of_mut!(ref_sv.svEntities) as *mut u8, 0, size_of::<[svEntity_t; 1024]>());
+    } else {
+        q3sv::state::state().sv.svEntities = vec![Default::default(); MAX_GENTITIES as usize];
+    }
     side!(c, ref_SV_LocateGameData, q3sv::sv_game::SV_LocateGameData, (
         gent(0),
         n as c_int,
@@ -348,7 +339,6 @@ unsafe fn world_run(c: bool, rec: &mut Rec, n: usize, ops: &[WorldOp], b: &([f32
         sup_client_size
     ));
     rec.step("clear world", || unsafe { side!(c, ref_SV_ClearWorld, q3sv::sv_world::SV_ClearWorld, ()) });
-    rec.state("sectors", || dump_sectors(c));
     for (k, op) in ops.iter().enumerate() {
         let label = format!("op {k} {op:?}");
         match op {
@@ -416,10 +406,6 @@ unsafe fn world_run(c: bool, rec: &mut Rec, n: usize, ops: &[WorldOp], b: &([f32
             break;
         }
     }
-    rec.state("sectors", || dump_sectors(c));
-    for i in 0..n {
-        rec.state(format!("svEntity {i}"), || dump_sventity(c, i));
-    }
     // what is linked where, as the game sees it: every entity in the
     // world's box (with the game entities' r.linked/absmin/absmax compared
     // after the case)
@@ -430,8 +416,10 @@ unsafe fn world_run(c: bool, rec: &mut Rec, n: usize, ops: &[WorldOp], b: &([f32
     });
     rec.push("all entities result", format!("{got} {:?}", &list[..got.clamp(0, 1024) as usize]));
     rec.step("sectorlist", || unsafe { side!(c, ref_SV_SectorList_f, q3sv::sv_world::SV_SectorList_f, ()) });
-    // the pointers into this side's sectors and entities must not outlive it
-    std::ptr::write_bytes(std::ptr::addr_of_mut!((*sv).svEntities) as *mut u8, 0, size_of::<[svEntity_t; 1024]>());
+    // the C's pointers into its sectors and entities must not outlive it
+    if c {
+        std::ptr::write_bytes(std::ptr::addr_of_mut!(ref_sv.svEntities) as *mut u8, 0, size_of::<[svEntity_t; 1024]>());
+    }
 }
 
 fn world_case(ents: &[EntSpec], ops: &[WorldOp]) {
@@ -542,7 +530,10 @@ unsafe fn msg_with(buf: &mut [u8], data: &[u8]) -> msg_t {
 }
 
 unsafe fn netchan_run(c: bool, rec: &mut Rec, nc: &NetClient, ops: &[NetOp]) {
-    let mut cl: Box<client_t> = Box::new(zeroed());
+    // the port's client is a q3sv::state::Client (its queue a VecDeque),
+    // the C's the client_t in it
+    let mut cl: Box<q3sv::state::Client> = Box::default();
+    cl.netchan_queue_ready = true;
     cl.challenge = nc.challenge;
     qcommon::net_chan::Netchan_Setup(qcommon::net_chan::NS_SERVER, &mut cl.netchan, ip(10, 0, 0, 7, 27961), 1234);
     cl.netchan.outgoingSequence = nc.out_seq;
@@ -551,8 +542,11 @@ unsafe fn netchan_run(c: bool, rec: &mut Rec, nc: &NetClient, ops: &[NetOp]) {
         fill(&mut cl.reliableCommands[i * 9 % 64], r);
     }
     cl.netchan_start_queue = null_mut();
-    cl.netchan_end_queue = &mut cl.netchan_start_queue;
-    let clp: *mut client_t = &mut *cl;
+    cl.netchan_end_queue = &mut cl.cl.netchan_start_queue;
+    let pcp: *mut q3sv::state::Client = &mut *cl;
+    let clp: *mut client_t = &mut (*pcp).cl;
+    // nothing queued on the side
+    let queue_empty = |cl: &q3sv::state::Client| if c { cl.netchan_start_queue.is_null() } else { cl.netchan_queue.is_empty() };
     let mut buf = vec![0u8; MAX_MSGLEN as usize];
     for (k, op) in ops.iter().enumerate() {
         let label = format!("op {k}");
@@ -562,17 +556,19 @@ unsafe fn netchan_run(c: bool, rec: &mut Rec, nc: &NetClient, ops: &[NetOp]) {
                 MSG_Init(&mut m, buf.as_mut_ptr(), buf.len() as c_int);
                 MSG_WriteData(&mut m, d);
                 rec.step(&label, || unsafe {
-                    side!(c, ref_SV_Netchan_Transmit, q3sv::sv_net_chan::SV_Netchan_Transmit, (clp, &mut m))
+                    if c {
+                        ref_SV_Netchan_Transmit(clp, &mut m)
+                    } else {
+                        q3sv::sv_net_chan::SV_Netchan_Transmit(&mut *pcp, &mut m)
+                    }
                 });
                 rec.push(format!("{label} msg"), hex(&buf[..m.cursize as usize]));
             }
             NetOp::Next => {
-                if cl.netchan.unsentFragments == 0 && cl.netchan_start_queue.is_null() {
+                if cl.netchan.unsentFragments == 0 && queue_empty(&cl) {
                     continue;
                 }
-                rec.step(&label, || unsafe {
-                    side!(c, ref_SV_Netchan_TransmitNextFragment, q3sv::sv_net_chan::SV_Netchan_TransmitNextFragment, (clp))
-                });
+                rec.step(&label, || unsafe { next_fragment(c, pcp) });
             }
             NetOp::Process { seq, frag, data } => {
                 let mut p = Vec::new();
@@ -588,7 +584,11 @@ unsafe fn netchan_run(c: bool, rec: &mut Rec, nc: &NetClient, ops: &[NetOp]) {
                 let mut m = msg_with(&mut buf, &p);
                 let mut r = 0;
                 rec.step(&label, || unsafe {
-                    r = side!(c, ref_SV_Netchan_Process, q3sv::sv_net_chan::SV_Netchan_Process, (clp, &mut m))
+                    r = if c {
+                        ref_SV_Netchan_Process(clp, &mut m)
+                    } else {
+                        q3sv::sv_net_chan::SV_Netchan_Process(&mut *pcp, &mut m)
+                    }
                 });
                 rec.push(
                     format!("{label} result"),
@@ -602,7 +602,7 @@ unsafe fn netchan_run(c: bool, rec: &mut Rec, nc: &NetClient, ops: &[NetOp]) {
                 if c {
                     ref_w_SV_Netchan_Encode(clp, &mut m)
                 } else {
-                    q3sv::sv_net_chan::SV_Netchan_Encode(clp, &mut m)
+                    q3sv::sv_net_chan::SV_Netchan_Encode(&*clp, &mut m)
                 }
                 rec.push(format!("{label} encoded"), format!("{} {} {}", m.readcount, m.bit, hex(&buf[..d.len()])));
             }
@@ -613,22 +613,19 @@ unsafe fn netchan_run(c: bool, rec: &mut Rec, nc: &NetClient, ops: &[NetOp]) {
                 if c {
                     ref_w_SV_Netchan_Decode(clp, &mut m)
                 } else {
-                    q3sv::sv_net_chan::SV_Netchan_Decode(clp, &mut m)
+                    q3sv::sv_net_chan::SV_Netchan_Decode(&*clp, &mut m)
                 }
                 rec.push(format!("{label} decoded"), format!("{} {} {}", m.readcount, m.bit, hex(&buf[..d.len()])));
             }
         }
-        rec.state(format!("{label} client"), || dump_client(clp));
     }
     // what is still queued, sent: the queue's contents are seen only when
     // they go out
     for k in 0..64 {
-        if cl.netchan.unsentFragments == 0 && cl.netchan_start_queue.is_null() {
+        if cl.netchan.unsentFragments == 0 && queue_empty(&cl) {
             break;
         }
-        rec.step(&format!("drain {k}"), || unsafe {
-            side!(c, ref_SV_Netchan_TransmitNextFragment, q3sv::sv_net_chan::SV_Netchan_TransmitNextFragment, (clp))
-        });
+        rec.step(&format!("drain {k}"), || unsafe { next_fragment(c, pcp) });
     }
     // free what is still queued
     let mut q = cl.netchan_start_queue;
@@ -636,6 +633,15 @@ unsafe fn netchan_run(c: bool, rec: &mut Rec, nc: &NetClient, ops: &[NetOp]) {
         let n = (*q).next;
         qcommon::common::Z_Free(q as *mut c_void);
         q = n;
+    }
+}
+
+/// SV_Netchan_TransmitNextFragment on the side's client.
+unsafe fn next_fragment(c: bool, cl: *mut q3sv::state::Client) {
+    if c {
+        ref_SV_Netchan_TransmitNextFragment(&mut (*cl).cl)
+    } else {
+        q3sv::sv_net_chan::SV_Netchan_TransmitNextFragment(&mut *cl)
     }
 }
 
@@ -664,7 +670,7 @@ fn small() {
                 // SV_ExpandNewlines (a static buffer of 1024)
                 let t = cs(&String::from_utf8_lossy(&text));
                 let a = cstr(ref_SV_ExpandNewlines(t.as_ptr() as *mut c_char));
-                let b = cstr(q3sv::sv_main::SV_ExpandNewlines(t.as_ptr() as *mut c_char));
+                let b = cstr(q3sv::sv_main::SV_ExpandNewlines(t.as_ptr() as *mut c_char).as_ptr());
                 prop_assert_eq!(a, b);
                 prop_assert_eq!(ref_w_FloatAsInt(f), q3shared::FloatAsInt(f));
                 // SV_IsDownloadablePak, on the paks the file system has
@@ -862,7 +868,7 @@ unsafe fn imports_run(c: bool, rec: &mut Rec, ops: &[ImpOp], b: &([f32; 3], [f32
             }
             ImpOp::PolyShow(id, color, n) => {
                 let mut pts: Vec<[f32; 3]> = (0..*n).map(|i| [-(i as f32), 3.0, i as f32 * 0.5]).collect();
-                let id = (*id as c_int).min(q3sv::sv_bot::bot_maxdebugpolys - 1);
+                let id = (*id as c_int).min(maxdebugpolys() - 1);
                 if c {
                     q3ref_server_poly_show(id, *color, *n as c_int, pts.as_mut_ptr());
                 } else {
@@ -871,7 +877,7 @@ unsafe fn imports_run(c: bool, rec: &mut Rec, ops: &[ImpOp], b: &([f32; 3], [f32
                 rec.out(label.clone());
             }
             ImpOp::PolyDelete(id) => {
-                let id = (*id as c_int).min(q3sv::sv_bot::bot_maxdebugpolys - 1);
+                let id = (*id as c_int).min(maxdebugpolys() - 1);
                 imp.DebugPolygonDelete(id);
                 rec.out(label.clone());
             }
@@ -897,9 +903,9 @@ unsafe fn imports_run(c: bool, rec: &mut Rec, ops: &[ImpOp], b: &([f32; 3], [f32
             }
             ImpOp::Draw(v) => {
                 // the C reads client 0's entity unchecked
-                let svs = &mut *svs_of(c);
-                if (*svs.clients).gentity.is_null() {
-                    (*svs.clients).gentity = gent(0);
+                let cl0 = client_of(c, 0);
+                if (*cl0).gentity.is_null() {
+                    (*cl0).gentity = gent(0);
                 }
                 set_cvar("bot_debug", "1");
                 set_cvar("bot_highlightarea", &format!("{v}"));
@@ -922,8 +928,7 @@ unsafe fn imports_run(c: bool, rec: &mut Rec, ops: &[ImpOp], b: &([f32; 3], [f32
             }
             ImpOp::Console(cl, n) => {
                 let cln = (*cl as c_int).min(sv_maxclients_of() as c_int - 1);
-                let svs = &mut *svs_of(c);
-                let clp = &mut *svs.clients.add(cln as usize);
+                let clp = &mut *client_of(c, cln as usize);
                 // a few reliable commands for it to hand out
                 clp.reliableSequence = clp.reliableAcknowledge + (*n as c_int % 5);
                 for i in 0..5 {
@@ -974,11 +979,11 @@ unsafe fn imports_run(c: bool, rec: &mut Rec, ops: &[ImpOp], b: &([f32; 3], [f32
     for p in mem {
         imp.FreeMemory(p);
     }
-    rec.state("svs", || dump_svs(c));
-    // the C's debug polygons, the port's (both bot_maxdebugpolys of them)
-    let polys = if c { ref_w_debugpolygons() as *const u8 } else { q3sv::sv_bot::debugpolygons as *const u8 };
-    let n = q3sv::sv_bot::bot_maxdebugpolys.max(0) as usize * size_of::<q3sv::sv_bot::bot_debugpoly_t>();
-    rec.state("debug polygons", || hex(std::slice::from_raw_parts(polys, n)));
+}
+
+/// bot_maxdebugpolys: how many debug polygons the port's botlib set up.
+unsafe fn maxdebugpolys() -> c_int {
+    q3sv::sv_bot::BOT.get().debugpolygons.as_ref().map_or(0, |v| v.len()) as c_int
 }
 
 /// The C's BotImport_DebugPolygonShow (it is in the import table only
@@ -1371,7 +1376,7 @@ unsafe fn syscall_args(sc: &mut Scratch, which: u16, a: &[u8; 8], b: &([f32; 3],
             'k' => sc.at((STRINGS.len() + r as usize % CVARS.len()) * 0x100),
             'n' => r % 70,
             'q' => r % 9,
-            'd' => r % (q3sv::sv_bot::bot_maxdebugpolys.max(1) as isize),
+            'd' => r % (maxdebugpolys().max(1) as isize),
             'f' => ((r as f32 - 128.0) * 0.37).to_bits() as isize,
             'g' => {
                 if r % 13 == 0 {
@@ -1443,12 +1448,12 @@ unsafe fn oob_packet(c: bool, from: netadr_t, text: &[u8], compress: bool) {
 /// What client slot k's other end sends: the CL_WritePacket layout,
 /// encoded as CL_Netchan_Encode does, after the netchan header.
 unsafe fn client_packet(c: bool, peer: &mut Peer, k: usize, m: &ClientMsg) -> Option<(netadr_t, Vec<u8>)> {
-    let svs = &*svs_of(c);
-    let sv = &*sv_of(c);
-    if svs.clients.is_null() {
+    let svs = view(c);
+    let sv = &svs;
+    if svs.no_clients() {
         return None;
     }
-    let cl = &*svs.clients.add(k);
+    let cl = &*svs.client(k);
     let mut data = vec![0u8; MAX_MSGLEN as usize];
     let mut msg: msg_t = zeroed();
     MSG_Init(&mut msg, data.as_mut_ptr(), data.len() as c_int);
@@ -1544,12 +1549,11 @@ unsafe fn client_packet(c: bool, peer: &mut Peer, k: usize, m: &ClientMsg) -> Op
 /// puts it, &netchan_start_queue. Anywhere else it changes nothing (an
 /// empty queue's end pointer is already that).
 unsafe fn repair_c_queues() {
-    let svs = &*svs_of(true);
-    if svs.clients.is_null() {
+    if ref_svs.clients.is_null() {
         return;
     }
     for i in 0..sv_maxclients_of() {
-        let cl = svs.clients.add(i);
+        let cl = ref_svs.clients.add(i);
         if !(*cl).netchan_end_queue.is_null() && (*cl).netchan_start_queue.is_null() {
             (*cl).netchan_end_queue = std::ptr::addr_of_mut!((*cl).netchan_start_queue);
         }
@@ -1561,8 +1565,7 @@ unsafe fn shutdown_side(c: bool) {
     if c {
         repair_c_queues();
     }
-    let svs = &*svs_of(c);
-    if svs.initialized != 0 {
+    if view(c).initialized {
         qcommon::cvar::Cvar_Set2(cs("sv_running").as_ptr(), cs("1").as_ptr(), 1);
         let m = cs("test over\n");
         guarded(|| unsafe { side!(c, ref_SV_Shutdown, q3sv::sv_init::SV_Shutdown, (m.as_ptr() as *mut c_char)) });
@@ -1582,8 +1585,8 @@ unsafe fn close_handles() {
 /// and each client's userinfo. Empty while no server and game are up.
 unsafe fn server_view(c: bool) -> String {
     take_output();
-    let svs = &*svs_of(c);
-    if qcommon::common::com_sv_running.get().integer() == 0 || svs.clients.is_null() || (*gvm_of(c)).is_null() {
+    let svs = view(c);
+    if qcommon::common::com_sv_running.get().integer() == 0 || svs.no_clients() || svs.gvm.is_null() {
         return String::new();
     }
     let mut v = String::new();
@@ -1645,8 +1648,6 @@ unsafe fn scenario_run(c: bool, rec: &mut Rec, s: &Scn, mapname: &str, sc: &mut 
     if failed {
         errored = true;
     } else {
-        rec.state("svs after spawn", || dump_svs(c));
-        rec.state("sv after spawn", || dump_sv(c));
         rec.push("view after spawn", server_view(c));
     }
     let mut peers = [Peer::default(); MAX_CLIENTS as usize];
@@ -1673,10 +1674,10 @@ unsafe fn scenario_run(c: bool, rec: &mut Rec, s: &Scn, mapname: &str, sc: &mut 
         // hands packets to SV_PacketEvent only while sv_running is set, and
         // the game makes system calls only while it is loaded (the C
         // indexes the freed svs.clients otherwise)
-        let running = qcommon::common::com_sv_running.get().integer() != 0 && !(*svs_of(c)).clients.is_null();
+        let running = qcommon::common::com_sv_running.get().integer() != 0 && !view(c).no_clients();
         match st {
             Step::Oob(..) | Step::Msg(..) if !running => continue,
-            Step::Sys(..) | Step::Ent(..) if !running || (*gvm_of(c)).is_null() => continue,
+            Step::Sys(..) | Step::Ent(..) if !running || view(c).gvm.is_null() => continue,
             _ => {}
         }
         let out_fn = |rec: &mut Rec, label: &str, f: &mut dyn FnMut()| -> bool {
@@ -1700,7 +1701,7 @@ unsafe fn scenario_run(c: bool, rec: &mut Rec, s: &Scn, mapname: &str, sc: &mut 
             }
             Step::Oob(a, o) => {
                 let from = addr(*a);
-                let svs = &*svs_of(c);
+                let svs = view(c);
                 let (text, compress) = match o {
                     Oob::GetStatus => ("getstatus xyz".to_string(), false),
                     Oob::GetInfo => ("getinfo abc".into(), false),
@@ -1758,11 +1759,11 @@ unsafe fn scenario_run(c: bool, rec: &mut Rec, s: &Scn, mapname: &str, sc: &mut 
             }
             Step::Msg(kk, m) => {
                 let n = (*kk as usize).min(sv_maxclients_of().saturating_sub(1));
-                let svs = &*svs_of(c);
-                if svs.clients.is_null() || (*svs.clients.add(n)).state < CS_CONNECTED {
+                let svs = view(c);
+                if svs.no_clients() || (*svs.client(n)).state < CS_CONNECTED {
                     continue;
                 }
-                let cl = &*svs.clients.add(n);
+                let cl = &*svs.client(n);
                 if cl.netchan.remoteAddress.type_ != qcommon::net_chan::NA_IP {
                     continue;
                 }
@@ -1821,9 +1822,9 @@ unsafe fn scenario_run(c: bool, rec: &mut Rec, s: &Scn, mapname: &str, sc: &mut 
                 g.r.contents = if f & 1 != 0 { CONTENTS_BODY } else { 0 };
                 g.r.svFlags = [0, SVF_NOCLIENT, SVF_BROADCAST, SVF_SINGLECLIENT, SVF_PORTAL, SVF_BOT, 0, 0][(f >> 1) as usize & 7];
                 // (a bot slot's entity stays a bot's, as above)
-                let svs = &*svs_of(c);
-                if n < sv_maxclients_of() && !svs.clients.is_null() {
-                    let cl = &*svs.clients.add(n);
+                let svs = view(c);
+                if n < sv_maxclients_of() && !svs.no_clients() {
+                    let cl = &*svs.client(n);
                     if cl.state != 0 && cl.netchan.remoteAddress.type_ == qcommon::net_chan::NA_BOT {
                         g.r.svFlags |= SVF_BOT;
                     }
@@ -1867,8 +1868,6 @@ unsafe fn scenario_run(c: bool, rec: &mut Rec, s: &Scn, mapname: &str, sc: &mut 
         if !c {
             cover_state(c);
         }
-        rec.state(format!("{label} svs"), || dump_svs(c));
-        rec.state(format!("{label} sv"), || dump_sv(c));
         rec.push(format!("{label} view"), server_view(c));
     }
     rec.push("scratch", hex(&sc.buf));
@@ -1896,8 +1895,7 @@ unsafe fn scenario_run(c: bool, rec: &mut Rec, s: &Scn, mapname: &str, sc: &mut 
         if c {
             repair_c_queues();
         }
-        let svs = &*svs_of(c);
-        if svs.initialized != 0 && qcommon::common::com_sv_running.get().integer() != 0 {
+        if view(c).initialized && qcommon::common::com_sv_running.get().integer() != 0 {
             let m = cs("test over\n");
             let e = guarded(|| unsafe { side!(c, ref_SV_Shutdown, q3sv::sv_init::SV_Shutdown, (m.as_ptr() as *mut c_char)) });
             let o = norm_output(&take_output());
@@ -1908,7 +1906,7 @@ unsafe fn scenario_run(c: bool, rec: &mut Rec, s: &Scn, mapname: &str, sc: &mut 
     close_handles();
     take_output();
     // the side's state, back to none
-    *gvm_of(c) = null_mut();
+    set_gvm(c, null_mut());
     qcommon::vm::VM_Clear();
     take_output();
 }
@@ -1924,16 +1922,22 @@ fn mirrored<T>(c: bool, f: impl FnOnce() -> T) -> T {
         return f();
     }
     unsafe {
-        let g = q3sv::sv_main::gvm;
-        let st = q3sv::sv_main::sv.state;
-        q3sv::sv_main::gvm = ref_gvm;
-        q3sv::sv_main::sv.state = ref_sv.state;
+        use q3sv::state::{state, SvState};
+        let port = state();
+        let (g, st) = (port.gvm, port.sv.state);
+        port.gvm = ref_gvm;
+        port.sv.state = match ref_sv.state {
+            SS_DEAD => SvState::Dead,
+            SS_LOADING => SvState::Loading,
+            _ => SvState::Game,
+        };
         let r = f();
-        if q3sv::sv_main::gvm.is_null() {
+        let port = state();
+        if port.gvm.is_null() {
             ref_gvm = null_mut();
         }
-        q3sv::sv_main::gvm = g;
-        q3sv::sv_main::sv.state = st;
+        port.gvm = g;
+        port.sv.state = st;
         r
     }
 }
@@ -1960,12 +1964,12 @@ unsafe fn cover(rec: &Rec) {
 }
 
 unsafe fn cover_state(c: bool) {
-    let svs = &*svs_of(c);
-    if svs.clients.is_null() {
+    let svs = view(c);
+    if svs.no_clients() {
         return;
     }
     for i in 0..sv_maxclients_of() {
-        let cl = &*svs.clients.add(i);
+        let cl = &*svs.client(i);
         if cl.state == CS_ACTIVE {
             COVER[3] += 1;
         }
@@ -2321,7 +2325,7 @@ fn bot_imports_with(mut runner: TestRunner, ops: impl Strategy<Value = Vec<ImpOp
                 imports_run(c, rec, &ops, &b);
                 shutdown_side(c);
                 take_output();
-                *gvm_of(c) = null_mut();
+                set_gvm(c, null_mut());
                 qcommon::vm::VM_Clear();
                 take_output();
             });

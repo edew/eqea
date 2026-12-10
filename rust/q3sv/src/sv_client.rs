@@ -25,6 +25,11 @@
 //! - `((rand() << 16) ^ rand())` in SV_GetChallenge: see sv_init.rs (left
 //!   call first, the shift wraps).
 //!
+//! A client is its slot number (`cl - svs.clients` in the C). The
+//! functions that can call into the game (dropping, connecting, client
+//! commands, moves) take the server's state in pieces between those calls
+//! (crate::state); the others take it from their caller.
+//!
 //! `SV_ExecuteClientMessage` drops a client for an illegible message only
 //! `#ifndef NDEBUG`: here when debug assertions are on (the CMake Release
 //! build defines NDEBUG, the Debug build does not).
@@ -35,7 +40,7 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
 use std::ffi::{c_char, c_int, c_void, CStr};
-use std::ptr::{null_mut, write_bytes};
+use std::ptr::null_mut;
 
 use q3shared::c;
 use q3shared::libc::{atoi, rand, snprintf, strchr, strcmp, strlen, strstr};
@@ -55,6 +60,7 @@ use qcommon::net_chan::{NET_AdrToString, NET_CompareAdr, NET_CompareBaseAdr, NET
 use qcommon::vm::vm_call;
 
 use crate::engine::Sys_IsLANAddress;
+use crate::state::{state, Client, ServerState, SvState};
 use crate::sv_bot::SV_BotFreeClient;
 use crate::sv_ccmds::SV_Heartbeat_f;
 use crate::sv_game::SV_GentityNum;
@@ -62,12 +68,6 @@ use crate::sv_init::SV_SetUserinfo;
 use crate::sv_main::*;
 use crate::sv_snapshot::{SV_SendClientSnapshot, SV_SendMessageToClient, SV_UpdateServerCommandsToClient};
 use q3types::*;
-
-/// `cl - svs.clients`
-#[inline]
-unsafe fn client_num(cl: *const client_t) -> c_int {
-    cl.offset_from(svs.clients) as c_int
-}
 
 /// The download window slot of a block number (see the module doc).
 #[inline]
@@ -87,7 +87,8 @@ fn win(block: c_int) -> usize {
 ///
 /// When an authorizeip is returned, a challenge response will be
 /// sent to that ip.
-pub(crate) unsafe fn SV_GetChallenge(from: netadr_t) {
+pub(crate) unsafe fn SV_GetChallenge(st: &mut ServerState, from: netadr_t) {
+    let svs = &mut st.svs;
     // ignore if we are in single player
     if Cvar_VariableValue(c!("g_gametype")) == GT_SINGLE_PLAYER as f32
         || Cvar_VariableValue(c!("ui_singlePlayerActive")) != 0.0
@@ -212,8 +213,9 @@ unsafe fn oob_print_as_format(adr: netadr_t, ret: *const c_char) {
 /// A packet has been returned from the authorize server.
 /// If we have a challenge adr for that ip, send the
 /// challengeResponse to it
-pub(crate) unsafe fn SV_AuthorizeIpPacket(from: netadr_t) {
+pub(crate) unsafe fn SV_AuthorizeIpPacket(st: &mut ServerState, from: netadr_t) {
     let mut ret = [0 as c_char; 1024];
+    let svs = &mut st.svs;
 
     if NET_CompareBaseAdr(from, svs.authorizeAddress) == 0 {
         com_printf!(c!("SV_AuthorizeIpPacket: not from authorize server\n"));
@@ -248,7 +250,7 @@ pub(crate) unsafe fn SV_AuthorizeIpPacket(from: netadr_t) {
         // they are a demo client trying to connect to a real server
         net_out_of_band_print!(NS_SERVER, svs.challenges[i].adr, c!("print\nServer is not a demo server\n"));
         // clear the challenge record so it won't timeout and let them through
-        write_bytes(&mut svs.challenges[i], 0, 1);
+        svs.challenges[i] = std::mem::zeroed();
         return;
     }
     if Q_stricmp(s, c!("accept")) == 0 {
@@ -263,7 +265,7 @@ pub(crate) unsafe fn SV_AuthorizeIpPacket(from: netadr_t) {
             oob_print_as_format(svs.challenges[i].adr, ret.as_ptr());
         }
         // clear the challenge record so it won't timeout and let them through
-        write_bytes(&mut svs.challenges[i], 0, 1);
+        svs.challenges[i] = std::mem::zeroed();
         return;
     }
 
@@ -276,15 +278,13 @@ pub(crate) unsafe fn SV_AuthorizeIpPacket(from: netadr_t) {
     }
 
     // clear the challenge record so it won't timeout and let them through
-    write_bytes(&mut svs.challenges[i], 0, 1);
+    svs.challenges[i] = std::mem::zeroed();
 }
 
 /// A "connect" OOB command has been received
 pub(crate) unsafe fn SV_DirectConnect(from: netadr_t) {
     let mut userinfo = [0 as c_char; MAX_INFO_STRING as usize];
     let ui = userinfo.as_mut_ptr();
-    let mut cl: *mut client_t;
-    let mut newcl: *mut client_t;
     let mut i: c_int;
     let mut count: c_int;
 
@@ -302,22 +302,26 @@ pub(crate) unsafe fn SV_DirectConnect(from: netadr_t) {
     let challenge = atoi(Info_ValueForKey(ui, c!("challenge")));
     let qport = atoi(Info_ValueForKey(ui, c!("qport")));
 
+    let st = state();
+    let svs = &mut st.svs;
+    let maxclients = sv_maxclients.get().integer();
+    // the client from `from`: the same address (without the port) and the
+    // same qport or port
+    let same = |cl: &Client| {
+        cl.state != CS_FREE
+            && NET_CompareBaseAdr(from, cl.netchan.remoteAddress) != 0
+            && (cl.netchan.qport == qport || from.port == cl.netchan.remoteAddress.port)
+    };
+
     // quick reject
-    i = 0;
-    cl = svs.clients;
-    while i < sv_maxclients.get().integer() {
-        if (*cl).state != CS_FREE
-            && NET_CompareBaseAdr(from, (*cl).netchan.remoteAddress) != 0
-            && ((*cl).netchan.qport == qport || from.port == (*cl).netchan.remoteAddress.port)
-        {
-            if svs.time.wrapping_sub((*cl).lastConnectTime) < sv_reconnectlimit.get().integer().wrapping_mul(1000) {
+    for cl in svs.clients.iter().take(maxclients.max(0) as usize) {
+        if same(cl) {
+            if svs.time.wrapping_sub(cl.lastConnectTime) < sv_reconnectlimit.get().integer().wrapping_mul(1000) {
                 com_dprintf!(c!("%s:reconnect rejected : too soon\n"), NET_AdrToString(from));
                 return;
             }
             break;
         }
-        i += 1;
-        cl = cl.add(1);
     }
 
     // see if the challenge is valid (LAN clients don't need to challenge)
@@ -333,13 +337,14 @@ pub(crate) unsafe fn SV_DirectConnect(from: netadr_t) {
             net_out_of_band_print!(NS_SERVER, from, c!("print\nNo or bad challenge for address.\n"));
             return;
         }
-        let ch = &mut svs.challenges[i as usize] as *mut challenge_t;
+        let time = svs.time;
+        let ch = &mut svs.challenges[i as usize];
         // force the IP key/value pair so the game can filter based on ip
         Info_SetValueForKey(ui, c!("ip"), NET_AdrToString(from));
 
-        let ping = svs.time.wrapping_sub((*ch).pingTime);
+        let ping = time.wrapping_sub(ch.pingTime);
         com_printf!(c!("Client %i connecting with %i challenge ping\n"), i, ping);
-        (*ch).connected = 1;
+        ch.connected = 1;
 
         // never reject a LAN client based on ping
         if Sys_IsLANAddress(from) == 0 {
@@ -349,7 +354,7 @@ pub(crate) unsafe fn SV_DirectConnect(from: netadr_t) {
                 com_dprintf!(c!("Client %i rejected on a too low ping\n"), i);
                 // reset the address otherwise their ping will keep increasing
                 // with each connect message and they'd eventually be able to connect
-                (*ch).adr.port = 0;
+                ch.adr.port = 0;
                 return;
             }
             if sv_maxPing.get().value() != 0.0 && (ping as f32) > sv_maxPing.get().value() {
@@ -363,20 +368,12 @@ pub(crate) unsafe fn SV_DirectConnect(from: netadr_t) {
         Info_SetValueForKey(ui, c!("ip"), c!("localhost"));
     }
 
-    // newcl = &temp (zeroed): the slot found below is overwritten with it
-    newcl = null_mut();
-    let mut reused = false;
-
     // if there is already a slot for this ip, reuse it
-    i = 0;
-    cl = svs.clients;
-    while i < sv_maxclients.get().integer() {
-        if (*cl).state != CS_FREE
-            && NET_CompareBaseAdr(from, (*cl).netchan.remoteAddress) != 0
-            && ((*cl).netchan.qport == qport || from.port == (*cl).netchan.remoteAddress.port)
-        {
+    let mut newcl = None;
+    for (i, cl) in svs.clients.iter().enumerate().take(maxclients.max(0) as usize) {
+        if same(cl) {
             com_printf!(c!("%s:reconnect\n"), NET_AdrToString(from));
-            newcl = cl;
+            newcl = Some(i);
 
             // this doesn't work because it nukes the players userinfo
 
@@ -384,97 +381,109 @@ pub(crate) unsafe fn SV_DirectConnect(from: netadr_t) {
             //			// player might have are dropped
             //			VM_Call( gvm, GAME_CLIENT_DISCONNECT, newcl - svs.clients );
             //
-            reused = true; // goto gotnewcl
-            break;
+            break; // goto gotnewcl
         }
-        i += 1;
-        cl = cl.add(1);
     }
 
-    if !reused {
-        // find a client slot
-        // if "sv_privateClients" is set > 0, then that number
-        // of client slots will be reserved for connections that
-        // have "password" set to the value of "sv_privatePassword"
-        // Info requests will report the maxclients as if the private
-        // slots didn't exist, to prevent people from trying to connect
-        // to a full server.
-        // This is to allow us to reserve a couple slots here on our
-        // servers so we can play without having to kick people.
+    let newcl = match newcl {
+        Some(n) => n,
+        None => {
+            // find a client slot
+            // if "sv_privateClients" is set > 0, then that number
+            // of client slots will be reserved for connections that
+            // have "password" set to the value of "sv_privatePassword"
+            // Info requests will report the maxclients as if the private
+            // slots didn't exist, to prevent people from trying to connect
+            // to a full server.
+            // This is to allow us to reserve a couple slots here on our
+            // servers so we can play without having to kick people.
 
-        // check for privateClient password
-        let password = Info_ValueForKey(ui, c!("password"));
-        let startIndex = if strcmp(password, sv_privatePassword.get().string_ptr()) == 0 {
-            0
-        } else {
-            // skip past the reserved slots
-            sv_privateClients.get().integer()
-        };
-
-        newcl = null_mut();
-        i = startIndex;
-        while i < sv_maxclients.get().integer() {
-            cl = svs.clients.offset(i as isize);
-            if (*cl).state == CS_FREE {
-                newcl = cl;
-                break;
-            }
-            i += 1;
-        }
-
-        if newcl.is_null() {
-            if NET_IsLocalAddress(from) != 0 {
-                count = 0;
-                i = startIndex;
-                while i < sv_maxclients.get().integer() {
-                    cl = svs.clients.offset(i as isize);
-                    if (*cl).netchan.remoteAddress.type_ == NA_BOT {
-                        count += 1;
-                    }
-                    i += 1;
-                }
-                // if they're all bots
-                if count >= sv_maxclients.get().integer().wrapping_sub(startIndex) {
-                    SV_DropClient(svs.clients.offset((sv_maxclients.get().integer() - 1) as isize), c!("only bots on server"));
-                    newcl = svs.clients.offset((sv_maxclients.get().integer() - 1) as isize);
-                } else {
-                    com_error!(ERR_FATAL as c_int, c!("server is full on local connect\n"));
-                }
+            // check for privateClient password
+            let password = Info_ValueForKey(ui, c!("password"));
+            let startIndex = if strcmp(password, sv_privatePassword.get().string_ptr()) == 0 {
+                0
             } else {
-                net_out_of_band_print!(NS_SERVER, from, c!("print\nServer is full.\n"));
-                com_dprintf!(c!("Rejected a connection.\n"));
-                return;
+                // skip past the reserved slots
+                sv_privateClients.get().integer()
+            };
+
+            let mut newcl = None;
+            i = startIndex;
+            while i < maxclients {
+                if svs.clients[i as usize].state == CS_FREE {
+                    newcl = Some(i as usize);
+                    break;
+                }
+                i += 1;
+            }
+
+            match newcl {
+                Some(n) => {
+                    // we got a newcl, so reset the reliableSequence and reliableAcknowledge
+                    // (the C does it through the loop's last cl: see the module doc)
+                    let cl = &mut svs.clients[n];
+                    cl.reliableAcknowledge = 0;
+                    cl.reliableSequence = 0;
+                    n
+                }
+                None if NET_IsLocalAddress(from) != 0 => {
+                    count = 0;
+                    i = startIndex;
+                    while i < maxclients {
+                        if svs.clients[i as usize].netchan.remoteAddress.type_ == NA_BOT {
+                            count += 1;
+                        }
+                        i += 1;
+                    }
+                    // if they're all bots
+                    if count >= maxclients.wrapping_sub(startIndex) {
+                        let last = (maxclients - 1) as usize;
+                        SV_DropClient(last, c!("only bots on server"));
+                        // the loop's last cl was this slot (or, with
+                        // startIndex past the slots, one past the end)
+                        if startIndex < maxclients {
+                            let cl = &mut state().svs.clients[last];
+                            cl.reliableAcknowledge = 0;
+                            cl.reliableSequence = 0;
+                        }
+                        last
+                    } else {
+                        com_error!(ERR_FATAL as c_int, c!("server is full on local connect\n"));
+                    }
+                }
+                None => {
+                    net_out_of_band_print!(NS_SERVER, from, c!("print\nServer is full.\n"));
+                    com_dprintf!(c!("Rejected a connection.\n"));
+                    return;
+                }
             }
         }
-
-        // we got a newcl, so reset the reliableSequence and reliableAcknowledge
-        if (cl as usize) < (svs.clients.offset(sv_maxclients.get().integer() as isize) as usize) {
-            (*cl).reliableAcknowledge = 0;
-            (*cl).reliableSequence = 0;
-        }
-    }
+    };
 
     // gotnewcl:
     // build a new connection
     // accept the new client
     // this is the only place a client_t is ever initialized
-    write_bytes(newcl, 0, 1); // *newcl = temp;
-    let clientNum = client_num(newcl);
-    let ent = SV_GentityNum(clientNum);
-    (*newcl).gentity = ent;
+    let st = state();
+    let clientNum = newcl as c_int;
+    let ent = SV_GentityNum(&st.sv, clientNum);
+    let cl = &mut st.svs.clients[newcl];
+    *cl = Client::default(); // *newcl = temp;
+    cl.gentity = ent;
 
     // save the challenge
-    (*newcl).challenge = challenge;
+    cl.challenge = challenge;
 
     // save the address
-    Netchan_Setup(NS_SERVER, &mut (*newcl).netchan, from, qport);
+    Netchan_Setup(NS_SERVER, &mut cl.netchan, from, qport);
     // init the netchan queue
-    (*newcl).netchan_end_queue = &mut (*newcl).netchan_start_queue;
+    cl.netchan_queue_ready = true;
 
     // save the userinfo
-    Q_strncpyz((*newcl).userinfo.as_mut_ptr(), ui, MAX_INFO_STRING);
+    Q_strncpyz(cl.userinfo.as_mut_ptr(), ui, MAX_INFO_STRING);
 
     // get the game a chance to reject this connection or modify the userinfo
+    let gvm = st.gvm;
     let denied = { let r = vm_call(gvm, GAME_CLIENT_CONNECT as c_int, &[clientNum, 1 as c_int, 0 as c_int]); (*gvm).explicit_arg_string(r) }; // firstTime = qtrue
     if !denied.is_null() {
         // we can't just use VM_ArgPtr, because that is only valid inside a VM_Call
@@ -483,32 +492,35 @@ pub(crate) unsafe fn SV_DirectConnect(from: netadr_t) {
         return;
     }
 
-    SV_UserinfoChanged(newcl);
+    let st = state();
+    let time = st.svs.time;
+    let cl = &mut st.svs.clients[newcl];
+    SV_UserinfoChanged(cl);
 
     // send the connect packet to the client
     net_out_of_band_print!(NS_SERVER, from, c!("connectResponse"));
 
-    com_dprintf!(c!("Going from CS_FREE to CS_CONNECTED for %s\n"), (*newcl).name.as_ptr());
+    com_dprintf!(c!("Going from CS_FREE to CS_CONNECTED for %s\n"), cl.name.as_ptr());
 
-    (*newcl).state = CS_CONNECTED;
-    (*newcl).nextSnapshotTime = svs.time;
-    (*newcl).lastPacketTime = svs.time;
-    (*newcl).lastConnectTime = svs.time;
+    cl.state = CS_CONNECTED;
+    cl.nextSnapshotTime = time;
+    cl.lastPacketTime = time;
+    cl.lastConnectTime = time;
 
     // when we receive the first packet from the client, we will
     // notice that it is from a different serverid and that the
     // gamestate message was not just sent, forcing a retransmit
-    (*newcl).gamestateMessageNum = -1;
+    cl.gamestateMessageNum = -1;
 
     // if this was the first client on the server, or the last client
     // the server can hold, send a heartbeat to the master.
     count = 0;
-    for i in 0..sv_maxclients.get().integer() {
-        if (*svs.clients.offset(i as isize)).state >= CS_CONNECTED {
+    for cl in st.svs.clients.iter().take(maxclients.max(0) as usize) {
+        if cl.state >= CS_CONNECTED {
             count += 1;
         }
     }
-    if count == 1 || count == sv_maxclients.get().integer() {
+    if count == 1 || count == maxclients {
         SV_Heartbeat_f();
     }
 }
@@ -516,16 +528,19 @@ pub(crate) unsafe fn SV_DirectConnect(from: netadr_t) {
 /// Called when the player is totally leaving the server, either willingly
 /// or unwillingly.  This is NOT called if the entire server is quiting
 /// or crashing -- SV_FinalMessage() will handle that
-pub(crate) unsafe fn SV_DropClient(drop: *mut client_t, reason: *const c_char) {
-    if (*drop).state == CS_ZOMBIE {
+pub(crate) unsafe fn SV_DropClient(drop: usize, reason: *const c_char) {
+    let st = state();
+    let svs = &mut st.svs;
+    let cl = &mut svs.clients[drop];
+    if cl.state == CS_ZOMBIE {
         return; // already dropped
     }
 
-    if (*drop).gentity.is_null() || ((*(*drop).gentity).r.svFlags & SVF_BOT) == 0 {
+    if cl.gentity.is_null() || ((*cl.gentity).r.svFlags & SVF_BOT) == 0 {
         // see if we already have a challenge for this ip
-        for i in 0..MAX_CHALLENGES as usize {
-            let challenge = &mut svs.challenges[i];
-            if NET_CompareAdr((*drop).netchan.remoteAddress, challenge.adr) != 0 {
+        let adr = cl.netchan.remoteAddress;
+        for challenge in svs.challenges.iter_mut() {
+            if NET_CompareAdr(adr, challenge.adr) != 0 {
                 challenge.connected = 0;
                 break;
             }
@@ -533,40 +548,44 @@ pub(crate) unsafe fn SV_DropClient(drop: *mut client_t, reason: *const c_char) {
     }
 
     // Kill any download
-    SV_CloseDownload(drop);
+    let cl = &mut svs.clients[drop];
+    SV_CloseDownload(cl);
 
     // tell everyone why they got dropped
-    SV_SendServerCommand!(null_mut(), c!("print \"%s^7 %s\n\""), (*drop).name.as_ptr(), reason);
+    SV_SendServerCommand!(None, c!("print \"%s^7 %s\n\""), cl.name.as_ptr(), reason);
 
-    com_dprintf!(c!("Going to CS_ZOMBIE for %s\n"), (*drop).name.as_ptr());
-    (*drop).state = CS_ZOMBIE; // become free in a few seconds
+    let st = state();
+    let cl = &mut st.svs.clients[drop];
+    com_dprintf!(c!("Going to CS_ZOMBIE for %s\n"), cl.name.as_ptr());
+    cl.state = CS_ZOMBIE; // become free in a few seconds
 
-    if (*drop).download != 0 {
-        FS_FCloseFile((*drop).download);
-        (*drop).download = 0;
+    if cl.download != 0 {
+        FS_FCloseFile(cl.download);
+        cl.download = 0;
     }
 
     // call the prog function for removing a client
     // this will remove the body, among other things
-    vm_call(gvm, GAME_CLIENT_DISCONNECT as c_int, &[client_num(drop)]);
+    vm_call(st.gvm, GAME_CLIENT_DISCONNECT as c_int, &[drop as c_int]);
 
     // add the disconnect command
-    SV_SendServerCommand!(drop, c!("disconnect \"%s\""), reason);
+    SV_SendServerCommand!(Some(drop), c!("disconnect \"%s\""), reason);
 
-    if (*drop).netchan.remoteAddress.type_ == NA_BOT {
-        SV_BotFreeClient(client_num(drop));
+    if state().svs.clients[drop].netchan.remoteAddress.type_ == NA_BOT {
+        SV_BotFreeClient(drop as c_int);
     }
 
     // nuke user info
-    SV_SetUserinfo(client_num(drop), c!(""));
+    SV_SetUserinfo(drop as c_int, c!(""));
 
     // if this was the last client on the server, send a heartbeat
     // to the master so it is known the server is empty
     // send a heartbeat now so the master will get up to date info
     // if there is already a slot for this ip, reuse it
+    let st = state();
     let mut i = 0;
     while i < sv_maxclients.get().integer() {
-        if (*svs.clients.offset(i as isize)).state >= CS_CONNECTED {
+        if st.svs.clients[i as usize].state >= CS_CONNECTED {
             break;
         }
         i += 1;
@@ -576,38 +595,37 @@ pub(crate) unsafe fn SV_DropClient(drop: *mut client_t, reason: *const c_char) {
     }
 }
 
-/// SV_SendClientGameState's message buffer: a local in the C.
-static mut gamestate_msgBuffer: [u8; MAX_MSGLEN as usize] = [0; MAX_MSGLEN as usize];
-
 /// Sends the first message from the server to a connected client.
 /// This will be sent on the initial connection and upon each new map load.
 ///
 /// It will be resent if the client acknowledges a later message but has
 /// the wrong gamestate.
-pub(crate) unsafe fn SV_SendClientGameState(client: *mut client_t) {
+pub(crate) unsafe fn SV_SendClientGameState(st: &mut ServerState, cl: usize) {
     let nullstate: entityState_t = std::mem::zeroed();
     let mut msg: msg_t = std::mem::zeroed();
+    // zeroed for each gamestate: a message ending on a byte boundary sends
+    // one byte nothing wrote (MSG_WriteBits' cursize is (bit >> 3) + 1),
+    // which in the C was whatever the stack held (q3ref-server ub-patch 03)
+    let mut msgBuffer = [0u8; MAX_MSGLEN as usize];
 
-    com_dprintf!(c!("SV_SendClientGameState() for %s\n"), (*client).name.as_ptr());
-    com_dprintf!(c!("Going from CS_CONNECTED to CS_PRIMED for %s\n"), (*client).name.as_ptr());
-    (*client).state = CS_PRIMED;
-    (*client).pureAuthentic = 0;
-    (*client).gotCP = 0;
+    let ServerState { svs, sv, .. } = st;
+    let client = &mut svs.clients[cl];
+    com_dprintf!(c!("SV_SendClientGameState() for %s\n"), client.name.as_ptr());
+    com_dprintf!(c!("Going from CS_CONNECTED to CS_PRIMED for %s\n"), client.name.as_ptr());
+    client.state = CS_PRIMED;
+    client.pureAuthentic = 0;
+    client.gotCP = 0;
 
     // when we receive the first packet from the client, we will
     // notice that it is from a different serverid and that the
     // gamestate message was not just sent, forcing a retransmit
-    (*client).gamestateMessageNum = (*client).netchan.outgoingSequence;
+    client.gamestateMessageNum = client.netchan.outgoingSequence;
 
-    // zeroed for each gamestate: a message ending on a byte boundary sends
-    // one byte nothing wrote (MSG_WriteBits' cursize is (bit >> 3) + 1),
-    // which in the C was whatever the stack held (q3ref-server ub-patch 03)
-    std::ptr::write_bytes(std::ptr::addr_of_mut!(gamestate_msgBuffer), 0, 1);
-    MSG_Init(&mut msg, std::ptr::addr_of_mut!(gamestate_msgBuffer) as *mut u8, MAX_MSGLEN);
+    MSG_Init(&mut msg, msgBuffer.as_mut_ptr(), MAX_MSGLEN);
 
     // NOTE, MRE: all server->client messages now acknowledge
     // let the client know which reliable clientCommands we have received
-    MSG_WriteLong(&mut msg, (*client).lastClientCommand);
+    MSG_WriteLong(&mut msg, client.lastClientCommand);
 
     // send any server commands waiting to be sent first.
     // we have to do this cause we send the client->reliableSequence
@@ -617,54 +635,58 @@ pub(crate) unsafe fn SV_SendClientGameState(client: *mut client_t) {
 
     // send the gamestate
     MSG_WriteByte(&mut msg, svc_gamestate as c_int);
-    MSG_WriteLong(&mut msg, (*client).reliableSequence);
+    MSG_WriteLong(&mut msg, client.reliableSequence);
 
     // write the configstrings
     for start in 0..MAX_CONFIGSTRINGS {
-        if *sv.configstrings[start as usize] != 0 {
+        let cs = sv.configstring(start as usize);
+        if !cs.is_empty() {
             MSG_WriteByte(&mut msg, svc_configstring as c_int);
             MSG_WriteShort(&mut msg, start);
-            MSG_WriteBigString(&mut msg, CStr::from_ptr(sv.configstrings[start as usize]));
+            MSG_WriteBigString(&mut msg, cs);
         }
     }
 
     // write the baselines
-    for start in 0..MAX_GENTITIES as usize {
-        let base = &mut sv.svEntities[start].baseline as *mut entityState_t;
-        if (*base).number == 0 {
+    for e in &sv.svEntities {
+        let base = &e.baseline;
+        if base.number == 0 {
             continue;
         }
         MSG_WriteByte(&mut msg, svc_baseline as c_int);
-        MSG_WriteDeltaEntity(&mut msg, Some(&nullstate), Some(&*base), true);
+        MSG_WriteDeltaEntity(&mut msg, Some(&nullstate), Some(base), true);
     }
 
     MSG_WriteByte(&mut msg, svc_EOF as c_int);
 
-    MSG_WriteLong(&mut msg, client_num(client));
+    MSG_WriteLong(&mut msg, cl as c_int);
 
     // write the checksum feed
     MSG_WriteLong(&mut msg, sv.checksumFeed);
 
     // deliver this to the client
-    SV_SendMessageToClient(&mut msg, client);
+    SV_SendMessageToClient(&mut msg, svs.time, client);
 }
 
-pub(crate) unsafe fn SV_ClientEnterWorld(client: *mut client_t, cmd: *mut usercmd_t) {
-    com_dprintf!(c!("Going from CS_PRIMED to CS_ACTIVE for %s\n"), (*client).name.as_ptr());
-    (*client).state = CS_ACTIVE;
+pub(crate) unsafe fn SV_ClientEnterWorld(cl: usize, cmd: &usercmd_t) {
+    let st = state();
+    let time = st.svs.time;
+    let clientNum = cl as c_int;
+    let ent = SV_GentityNum(&st.sv, clientNum);
+    let client = &mut st.svs.clients[cl];
+    com_dprintf!(c!("Going from CS_PRIMED to CS_ACTIVE for %s\n"), client.name.as_ptr());
+    client.state = CS_ACTIVE;
 
     // set up the entity for the client
-    let clientNum = client_num(client);
-    let ent = SV_GentityNum(clientNum);
     (*ent).s.number = clientNum;
-    (*client).gentity = ent;
+    client.gentity = ent;
 
-    (*client).deltaMessage = -1;
-    (*client).nextSnapshotTime = svs.time; // generate a snapshot immediately
-    (*client).lastUsercmd = *cmd;
+    client.deltaMessage = -1;
+    client.nextSnapshotTime = time; // generate a snapshot immediately
+    client.lastUsercmd = *cmd;
 
     // call the game begin function
-    vm_call(gvm, GAME_CLIENT_BEGIN as c_int, &[client_num(client)]);
+    vm_call(st.gvm, GAME_CLIENT_BEGIN as c_int, &[clientNum]);
 }
 
 /*
@@ -676,8 +698,7 @@ CLIENT COMMAND EXECUTION
 */
 
 /// clear/free any download vars
-pub(crate) unsafe fn SV_CloseDownload(cl: *mut client_t) {
-    let cl = &mut *cl;
+pub(crate) unsafe fn SV_CloseDownload(cl: &mut client_t) {
     // EOF
     if cl.download != 0 {
         FS_FCloseFile(cl.download);
@@ -686,47 +707,52 @@ pub(crate) unsafe fn SV_CloseDownload(cl: *mut client_t) {
     cl.downloadName[0] = 0;
 
     // Free the temporary buffer space
-    for i in 0..MAX_DOWNLOAD_WINDOW as usize {
-        if !cl.downloadBlocks[i].is_null() {
-            Z_Free(cl.downloadBlocks[i] as *mut c_void);
-            cl.downloadBlocks[i] = null_mut();
+    for b in cl.downloadBlocks.iter_mut() {
+        if !b.is_null() {
+            Z_Free(*b as *mut c_void);
+            *b = null_mut();
         }
     }
 }
 
 /// Abort a download if in progress
-pub(crate) unsafe fn SV_StopDownload_f(cl: *mut client_t) {
-    if (*cl).downloadName[0] != 0 {
-        com_dprintf!(c!("clientDownload: %d : file \"%s\" aborted\n"), client_num(cl), (*cl).downloadName.as_ptr());
+pub(crate) unsafe fn SV_StopDownload_f(cl: usize) {
+    let client = &mut state().svs.clients[cl];
+    if client.downloadName[0] != 0 {
+        com_dprintf!(c!("clientDownload: %d : file \"%s\" aborted\n"), cl as c_int, client.downloadName.as_ptr());
     }
 
-    SV_CloseDownload(cl);
+    SV_CloseDownload(client);
 }
 
 /// Downloads are finished
-pub(crate) unsafe fn SV_DoneDownload_f(cl: *mut client_t) {
-    com_dprintf!(c!("clientDownload: %s Done\n"), (*cl).name.as_ptr());
+pub(crate) unsafe fn SV_DoneDownload_f(cl: usize) {
+    let st = state();
+    com_dprintf!(c!("clientDownload: %s Done\n"), st.svs.clients[cl].name.as_ptr());
     // resend the game state to update any clients that entered during the download
-    SV_SendClientGameState(cl);
+    SV_SendClientGameState(st, cl);
 }
 
 /// The argument will be the last acknowledged block from the client, it should be
 /// the same as cl->downloadClientBlock
-pub(crate) unsafe fn SV_NextDownload_f(cl: *mut client_t) {
+pub(crate) unsafe fn SV_NextDownload_f(cl: usize) {
     let block = atoi(Cmd_Argv(1));
+    let st = state();
+    let time = st.svs.time;
+    let client = &mut st.svs.clients[cl];
 
-    if block == (*cl).downloadClientBlock {
-        com_dprintf!(c!("clientDownload: %d : client acknowledge of block %d\n"), client_num(cl), block);
+    if block == client.downloadClientBlock {
+        com_dprintf!(c!("clientDownload: %d : client acknowledge of block %d\n"), cl as c_int, block);
 
         // Find out if we are done.  A zero-length block indicates EOF
-        if (*cl).downloadBlockSize[win((*cl).downloadClientBlock)] == 0 {
-            com_printf!(c!("clientDownload: %d : file \"%s\" completed\n"), client_num(cl), (*cl).downloadName.as_ptr());
-            SV_CloseDownload(cl);
+        if client.downloadBlockSize[win(client.downloadClientBlock)] == 0 {
+            com_printf!(c!("clientDownload: %d : file \"%s\" completed\n"), cl as c_int, client.downloadName.as_ptr());
+            SV_CloseDownload(client);
             return;
         }
 
-        (*cl).downloadSendTime = svs.time;
-        (*cl).downloadClientBlock = (*cl).downloadClientBlock.wrapping_add(1);
+        client.downloadSendTime = time;
+        client.downloadClientBlock = client.downloadClientBlock.wrapping_add(1);
         return;
     }
     // We aren't getting an acknowledge for the correct block, drop the client
@@ -735,13 +761,14 @@ pub(crate) unsafe fn SV_NextDownload_f(cl: *mut client_t) {
     SV_DropClient(cl, c!("broken download"));
 }
 
-pub(crate) unsafe fn SV_BeginDownload_f(cl: *mut client_t) {
+pub(crate) unsafe fn SV_BeginDownload_f(cl: usize) {
+    let client = &mut state().svs.clients[cl];
     // Kill any existing download
-    SV_CloseDownload(cl);
+    SV_CloseDownload(client);
 
     // cl->downloadName is non-zero now, SV_WriteDownloadToClient will see this and open
     // the file itself
-    Q_strncpyz((*cl).downloadName.as_mut_ptr(), Cmd_Argv(1), MAX_QPATH);
+    Q_strncpyz(client.downloadName.as_mut_ptr(), Cmd_Argv(1), MAX_QPATH);
 }
 
 /// Whether name is a .pk3 the server references (FS_ReferencedPakNames, the
@@ -783,23 +810,23 @@ pub unsafe fn SV_IsDownloadablePak(name: *const c_char) -> c_int {
 
 /// Check to see if the client wants a file, open it if needed and start pumping the client
 /// Fill up msg with data
-pub(crate) unsafe fn SV_WriteDownloadToClient(cl: *mut client_t, msg: &mut msg_t) {
+pub(crate) unsafe fn SV_WriteDownloadToClient(time: c_int, clientNum: c_int, cl: &mut client_t, msg: &mut msg_t) {
     let mut errorMessage = [0 as c_char; 1024];
     let mut pakName = [0 as c_char; MAX_QPATH as usize];
     let em = errorMessage.as_mut_ptr();
     let emsize = errorMessage.len() as c_int;
 
-    if (*cl).downloadName[0] == 0 {
+    if cl.downloadName[0] == 0 {
         return; // Nothing being downloaded
     }
 
-    if (*cl).download == 0 {
+    if cl.download == 0 {
         // We open the file here
 
-        com_printf!(c!("clientDownload: %d : begining \"%s\"\n"), client_num(cl), (*cl).downloadName.as_ptr());
+        com_printf!(c!("clientDownload: %d : begining \"%s\"\n"), clientNum, cl.downloadName.as_ptr());
 
         // FS_idPak compares names without the extension
-        Q_strncpyz(pakName.as_mut_ptr(), (*cl).downloadName.as_ptr(), MAX_QPATH);
+        Q_strncpyz(pakName.as_mut_ptr(), cl.downloadName.as_ptr(), MAX_QPATH);
         let len = strlen(pakName.as_ptr()) as c_int;
         if len > 4 && Q_stricmp(pakName.as_ptr().offset((len - 4) as isize), c!(".pk3")) == 0 {
             pakName[(len - 4) as usize] = 0;
@@ -810,71 +837,71 @@ pub(crate) unsafe fn SV_WriteDownloadToClient(cl: *mut client_t, msg: &mut msg_t
 
         let refuse = sv_allowDownload.get().integer() == 0
             || idPack != 0
-            || SV_IsDownloadablePak((*cl).downloadName.as_ptr()) == 0
+            || SV_IsDownloadablePak(cl.downloadName.as_ptr()) == 0
             || {
-                (*cl).downloadSize = FS_SV_FOpenFileRead((*cl).downloadName.as_ptr(), &mut (*cl).download);
-                (*cl).downloadSize <= 0
+                cl.downloadSize = FS_SV_FOpenFileRead(cl.downloadName.as_ptr(), &mut cl.download);
+                cl.downloadSize <= 0
             };
         if refuse {
             // cannot auto-download file
             if idPack != 0 {
                 com_printf!(
                     c!("clientDownload: %d : \"%s\" cannot download id pk3 files\n"),
-                    client_num(cl),
-                    (*cl).downloadName.as_ptr(),
+                    clientNum,
+                    cl.downloadName.as_ptr(),
                 );
                 if missionPack != 0 {
                     com_sprintf!(
                         em,
                         emsize,
                         c!("Cannot autodownload Team Arena file \"%s\"\nThe Team Arena mission pack can be found in your local game store."),
-                        (*cl).downloadName.as_ptr(),
+                        cl.downloadName.as_ptr(),
                     );
                 } else {
-                    com_sprintf!(em, emsize, c!("Cannot autodownload id pk3 file \"%s\""), (*cl).downloadName.as_ptr());
+                    com_sprintf!(em, emsize, c!("Cannot autodownload id pk3 file \"%s\""), cl.downloadName.as_ptr());
                 }
             } else if sv_allowDownload.get().integer() == 0 {
-                com_printf!(c!("clientDownload: %d : \"%s\" download disabled"), client_num(cl), (*cl).downloadName.as_ptr());
+                com_printf!(c!("clientDownload: %d : \"%s\" download disabled"), clientNum, cl.downloadName.as_ptr());
                 if sv_pure.get().integer() != 0 {
                     com_sprintf!(
                         em,
                         emsize,
                         c!("Could not download \"%s\" because autodownloading is disabled on the server.\n\nYou will need to get this file elsewhere before you can connect to this pure server.\n"),
-                        (*cl).downloadName.as_ptr(),
+                        cl.downloadName.as_ptr(),
                     );
                 } else {
                     com_sprintf!(
                         em,
                         emsize,
                         c!("Could not download \"%s\" because autodownloading is disabled on the server.\n\nThe server you are connecting to is not a pure server, set autodownload to No in your settings and you might be able to join the game anyway.\n"),
-                        (*cl).downloadName.as_ptr(),
+                        cl.downloadName.as_ptr(),
                     );
                 }
-            } else if SV_IsDownloadablePak((*cl).downloadName.as_ptr()) == 0 {
+            } else if SV_IsDownloadablePak(cl.downloadName.as_ptr()) == 0 {
                 com_printf!(
                     c!("clientDownload: %d : \"%s\" is not a referenced pk3, refused\n"),
-                    client_num(cl),
-                    (*cl).downloadName.as_ptr(),
+                    clientNum,
+                    cl.downloadName.as_ptr(),
                 );
                 com_sprintf!(
                     em,
                     emsize,
                     c!("File \"%s\" is not a pk3 this server uses; it cannot be downloaded.\n"),
-                    (*cl).downloadName.as_ptr(),
+                    cl.downloadName.as_ptr(),
                 );
             } else {
                 // NOTE TTimo this is NOT supposed to happen unless bug in our filesystem scheme?
                 //   if the pk3 is referenced, it must have been found somewhere in the filesystem
                 com_printf!(
                     c!("clientDownload: %d : \"%s\" file not found on server\n"),
-                    client_num(cl),
-                    (*cl).downloadName.as_ptr(),
+                    clientNum,
+                    cl.downloadName.as_ptr(),
                 );
                 com_sprintf!(
                     em,
                     emsize,
                     c!("File \"%s\" not found on server for autodownloading.\n"),
-                    (*cl).downloadName.as_ptr(),
+                    cl.downloadName.as_ptr(),
                 );
             }
             MSG_WriteByte(msg, svc_download as c_int);
@@ -882,19 +909,17 @@ pub(crate) unsafe fn SV_WriteDownloadToClient(cl: *mut client_t, msg: &mut msg_t
             MSG_WriteLong(msg, -1); // illegal file size
             MSG_WriteString(msg, CStr::from_ptr(em));
 
-            (*cl).downloadName[0] = 0;
+            cl.downloadName[0] = 0;
             return;
         }
 
         // Init
-        (*cl).downloadXmitBlock = 0;
-        (*cl).downloadClientBlock = 0;
-        (*cl).downloadCurrentBlock = 0;
-        (*cl).downloadCount = 0;
-        (*cl).downloadEOF = 0;
+        cl.downloadXmitBlock = 0;
+        cl.downloadClientBlock = 0;
+        cl.downloadCurrentBlock = 0;
+        cl.downloadCount = 0;
+        cl.downloadEOF = 0;
     }
-
-    let cl = &mut *cl;
 
     // Perform any reads that we need to
     while cl.downloadCurrentBlock.wrapping_sub(cl.downloadClientBlock) < MAX_DOWNLOAD_WINDOW
@@ -971,7 +996,7 @@ pub(crate) unsafe fn SV_WriteDownloadToClient(cl: *mut client_t, msg: &mut msg_t
 
             //FIXME:  This uses a hardcoded one second timeout for lost blocks
             //the timeout should be based on client rate somehow
-            if svs.time.wrapping_sub(cl.downloadSendTime) > 1000 {
+            if time.wrapping_sub(cl.downloadSendTime) > 1000 {
                 cl.downloadXmitBlock = cl.downloadClientBlock;
             } else {
                 return;
@@ -996,24 +1021,20 @@ pub(crate) unsafe fn SV_WriteDownloadToClient(cl: *mut client_t, msg: &mut msg_t
             MSG_WriteData(msg, std::slice::from_raw_parts(cl.downloadBlocks[curindex], cl.downloadBlockSize[curindex] as usize));
         }
 
-        com_dprintf!(c!("clientDownload: %d : writing block %d\n"), client_num(cl), cl.downloadXmitBlock);
+        com_dprintf!(c!("clientDownload: %d : writing block %d\n"), clientNum, cl.downloadXmitBlock);
 
         // Move on to the next block
         // It will get sent with next snap shot.  The rate will keep us in line.
         cl.downloadXmitBlock = cl.downloadXmitBlock.wrapping_add(1);
 
-        cl.downloadSendTime = svs.time;
+        cl.downloadSendTime = time;
     }
 }
 
 /// The client is going to disconnect, so remove the connection immediately  FIXME: move to game?
-pub(crate) unsafe fn SV_Disconnect_f(cl: *mut client_t) {
+pub(crate) unsafe fn SV_Disconnect_f(cl: usize) {
     SV_DropClient(cl, c!("disconnected"));
 }
-
-/// SV_VerifyPaks_f's checksum arrays: locals in the C.
-static mut nClientChkSum: [c_int; 1024] = [0; 1024];
-static mut nServerChkSum: [c_int; 1024] = [0; 1024];
 
 /// If we are pure, disconnect the client if they do no meet the following conditions:
 ///
@@ -1021,7 +1042,7 @@ static mut nServerChkSum: [c_int; 1024] = [0; 1024];
 /// 2. there are no any additional checksums that we do not have
 ///
 /// This routine would be a bit simpler with a goto but i abstained
-pub(crate) unsafe fn SV_VerifyPaks_f(cl: *mut client_t) {
+pub(crate) unsafe fn SV_VerifyPaks_f(cl: usize) {
     let mut nChkSum1: c_int;
     let mut nChkSum2: c_int;
     let mut nClientPaks: c_int;
@@ -1029,8 +1050,11 @@ pub(crate) unsafe fn SV_VerifyPaks_f(cl: *mut client_t) {
     let mut nCurArg: c_int;
     let mut pArg: *const c_char;
     let mut bGood: bool;
-    let client_sums = std::ptr::addr_of_mut!(nClientChkSum) as *mut c_int;
-    let server_sums = std::ptr::addr_of_mut!(nServerChkSum) as *mut c_int;
+    let mut nClientChkSum = [0 as c_int; 1024];
+    let mut nServerChkSum = [0 as c_int; 1024];
+    let client_sums = nClientChkSum.as_mut_ptr();
+    let server_sums = nServerChkSum.as_mut_ptr();
+    let st = state();
 
     // if we are pure, we "expect" the client to load certain things from
     // certain pk3 files, namely we want the client to have loaded the
@@ -1058,8 +1082,8 @@ pub(crate) unsafe fn SV_VerifyPaks_f(cl: *mut client_t) {
             // https://zerowing.idsoftware.com/bugzilla/show_bug.cgi?id=475
             // we may get incoming cp sequences from a previous checksumFeed, which we need to ignore
             // since serverId is a frame count, it always goes up
-            if atoi(pArg) < sv.checksumFeedServerId {
-                com_dprintf!(c!("ignoring outdated cp command from client %s\n"), (*cl).name.as_ptr());
+            if atoi(pArg) < st.sv.checksumFeedServerId {
+                com_dprintf!(c!("ignoring outdated cp command from client %s\n"), st.svs.clients[cl].name.as_ptr());
                 return;
             }
         }
@@ -1152,7 +1176,7 @@ pub(crate) unsafe fn SV_VerifyPaks_f(cl: *mut client_t) {
             }
 
             // check if the number of checksums was correct
-            nChkSum1 = sv.checksumFeed;
+            nChkSum1 = st.sv.checksumFeed;
             for i in 0..nClientPaks {
                 nChkSum1 ^= *client_sums.offset(i as isize);
             }
@@ -1166,29 +1190,30 @@ pub(crate) unsafe fn SV_VerifyPaks_f(cl: *mut client_t) {
             break;
         }
 
-        (*cl).gotCP = 1;
+        let client = &mut st.svs.clients[cl];
+        client.gotCP = 1;
 
         if bGood {
-            (*cl).pureAuthentic = 1;
+            client.pureAuthentic = 1;
         } else {
-            (*cl).pureAuthentic = 0;
-            (*cl).nextSnapshotTime = -1;
-            (*cl).state = CS_ACTIVE;
-            SV_SendClientSnapshot(cl);
+            client.pureAuthentic = 0;
+            client.nextSnapshotTime = -1;
+            client.state = CS_ACTIVE;
+            SV_SendClientSnapshot(st, cl);
             SV_DropClient(cl, c!("Unpure client detected. Invalid .PK3 files referenced!"));
         }
     }
 }
 
-pub(crate) unsafe fn SV_ResetPureClient_f(cl: *mut client_t) {
-    (*cl).pureAuthentic = 0;
-    (*cl).gotCP = 0;
+pub(crate) unsafe fn SV_ResetPureClient_f(cl: usize) {
+    let client = &mut state().svs.clients[cl];
+    client.pureAuthentic = 0;
+    client.gotCP = 0;
 }
 
 /// Pull specific info from a newly changed userinfo string
 /// into a more C friendly form.
-pub(crate) unsafe fn SV_UserinfoChanged(cl: *mut client_t) {
-    let cl = &mut *cl;
+pub(crate) unsafe fn SV_UserinfoChanged(cl: &mut client_t) {
     let ui = cl.userinfo.as_mut_ptr();
 
     // name for C code
@@ -1252,17 +1277,19 @@ pub(crate) unsafe fn SV_UserinfoChanged(cl: *mut client_t) {
     }
 }
 
-pub(crate) unsafe fn SV_UpdateUserinfo_f(cl: *mut client_t) {
-    Q_strncpyz((*cl).userinfo.as_mut_ptr(), Cmd_Argv(1), MAX_INFO_STRING);
+pub(crate) unsafe fn SV_UpdateUserinfo_f(cl: usize) {
+    let st = state();
+    let client = &mut st.svs.clients[cl];
+    Q_strncpyz(client.userinfo.as_mut_ptr(), Cmd_Argv(1), MAX_INFO_STRING);
 
-    SV_UserinfoChanged(cl);
+    SV_UserinfoChanged(client);
     // call prog code to allow overrides
-    vm_call(gvm, GAME_CLIENT_USERINFO_CHANGED as c_int, &[client_num(cl)]);
+    vm_call(st.gvm, GAME_CLIENT_USERINFO_CHANGED as c_int, &[cl as c_int]);
 }
 
 pub struct ucmd_t {
     pub name: *const c_char,
-    pub func: unsafe fn(*mut client_t),
+    pub func: unsafe fn(usize),
 }
 
 pub(crate) static ucmds: [ucmd_t; 8] = [
@@ -1276,23 +1303,23 @@ pub(crate) static ucmds: [ucmd_t; 8] = [
     ucmd_t { name: c!("donedl"), func: sv_done_download },
 ];
 
-unsafe fn sv_begin_download(cl: *mut client_t) {
+unsafe fn sv_begin_download(cl: usize) {
     SV_BeginDownload_f(cl)
 }
-unsafe fn sv_next_download(cl: *mut client_t) {
+unsafe fn sv_next_download(cl: usize) {
     SV_NextDownload_f(cl)
 }
-unsafe fn sv_stop_download(cl: *mut client_t) {
+unsafe fn sv_stop_download(cl: usize) {
     SV_StopDownload_f(cl)
 }
-unsafe fn sv_done_download(cl: *mut client_t) {
+unsafe fn sv_done_download(cl: usize) {
     SV_DoneDownload_f(cl)
 }
 
 unsafe impl Sync for ucmd_t {}
 
 /// Also called by bot code
-pub(crate) unsafe fn SV_ExecuteClientCommand(cl: *mut client_t, s: *const c_char, clientOK: c_int) {
+pub(crate) unsafe fn SV_ExecuteClientCommand(cl: usize, s: *const c_char, clientOK: c_int) {
     let mut bProcessed = false;
     let mut found = false;
 
@@ -1308,35 +1335,40 @@ pub(crate) unsafe fn SV_ExecuteClientCommand(cl: *mut client_t, s: *const c_char
         }
     }
 
+    let st = state();
     if clientOK != 0 {
         // pass unknown strings to the game
-        if !found && sv.state == SS_GAME {
-            vm_call(gvm, GAME_CLIENT_COMMAND as c_int, &[client_num(cl)]);
+        if !found && st.sv.state == SvState::Game {
+            vm_call(st.gvm, GAME_CLIENT_COMMAND as c_int, &[cl as c_int]);
         }
     } else if !bProcessed {
-        com_dprintf!(c!("client text ignored for %s: %s\n"), (*cl).name.as_ptr(), Cmd_Argv(0));
+        com_dprintf!(c!("client text ignored for %s: %s\n"), st.svs.clients[cl].name.as_ptr(), Cmd_Argv(0));
     }
 }
 
-pub(crate) unsafe fn SV_ClientCommand(cl: *mut client_t, msg: &mut msg_t) -> c_int {
+pub(crate) unsafe fn SV_ClientCommand(cl: usize, msg: &mut msg_t) -> c_int {
     let mut clientOk = 1;
 
     let seq = MSG_ReadLong(msg);
     let s = MSG_ReadString(msg);
 
+    let st = state();
+    let time = st.svs.time;
+    let client = &mut st.svs.clients[cl];
+
     // see if we have already executed it
-    if (*cl).lastClientCommand >= seq {
+    if client.lastClientCommand >= seq {
         return 1;
     }
 
-    com_dprintf!(c!("clientCommand: %s : %i : %s\n"), (*cl).name.as_ptr(), seq, s);
+    com_dprintf!(c!("clientCommand: %s : %i : %s\n"), client.name.as_ptr(), seq, s);
 
     // drop the connection if we have somehow lost commands
-    if seq > (*cl).lastClientCommand.wrapping_add(1) {
+    if seq > client.lastClientCommand.wrapping_add(1) {
         com_printf!(
             c!("Client %s lost %i clientCommands\n"),
-            (*cl).name.as_ptr(),
-            seq.wrapping_sub((*cl).lastClientCommand).wrapping_add(1),
+            client.name.as_ptr(),
+            seq.wrapping_sub(client.lastClientCommand).wrapping_add(1),
         );
         SV_DropClient(cl, c!("Lost reliable commands"));
         return 0;
@@ -1350,9 +1382,9 @@ pub(crate) unsafe fn SV_ClientCommand(cl: *mut client_t, msg: &mut msg_t) -> c_i
     // We don't do this when the client hasn't been active yet since its
     // normal to spam a lot of commands when downloading
     if com_cl_running.get().integer() == 0
-        && (*cl).state >= CS_ACTIVE
+        && client.state >= CS_ACTIVE
         && sv_floodProtect.get().integer() != 0
-        && svs.time < (*cl).nextReliableTime
+        && time < client.nextReliableTime
     {
         // ignore any other text messages from this client but let them keep playing
         // TTimo - moved the ignored verbose to the actual processing in SV_ExecuteClientCommand, only printing if the core doesn't intercept
@@ -1360,12 +1392,13 @@ pub(crate) unsafe fn SV_ClientCommand(cl: *mut client_t, msg: &mut msg_t) -> c_i
     }
 
     // don't allow another command for one second
-    (*cl).nextReliableTime = svs.time.wrapping_add(1000);
+    client.nextReliableTime = time.wrapping_add(1000);
 
     SV_ExecuteClientCommand(cl, s, clientOk);
 
-    (*cl).lastClientCommand = seq;
-    com_sprintf!((*cl).lastClientCommandString.as_mut_ptr(), MAX_STRING_CHARS, c!("%s"), s);
+    let client = &mut state().svs.clients[cl];
+    client.lastClientCommand = seq;
+    com_sprintf!(client.lastClientCommandString.as_mut_ptr(), MAX_STRING_CHARS, c!("%s"), s);
 
     1 // continue procesing
 }
@@ -1373,14 +1406,16 @@ pub(crate) unsafe fn SV_ClientCommand(cl: *mut client_t, msg: &mut msg_t) -> c_i
 //==================================================================================
 
 /// Also called by bot code
-pub(crate) unsafe fn SV_ClientThink(cl: *mut client_t, cmd: *mut usercmd_t) {
-    (*cl).lastUsercmd = *cmd;
+pub(crate) unsafe fn SV_ClientThink(cl: usize, cmd: *const usercmd_t) {
+    let st = state();
+    let client = &mut st.svs.clients[cl];
+    client.lastUsercmd = *cmd;
 
-    if (*cl).state != CS_ACTIVE {
+    if client.state != CS_ACTIVE {
         return; // may have been kicked during the last usercmd
     }
 
-    vm_call(gvm, GAME_CLIENT_THINK as c_int, &[client_num(cl)]);
+    vm_call(st.gvm, GAME_CLIENT_THINK as c_int, &[cl as c_int]);
 }
 
 /// The message usually contains all the movement commands
@@ -1389,14 +1424,17 @@ pub(crate) unsafe fn SV_ClientThink(cl: *mut client_t, cmd: *mut usercmd_t) {
 ///
 /// On very fast clients, there may be multiple usercmd packed into
 /// each of the backup packets.
-pub(crate) unsafe fn SV_UserMove(cl: *mut client_t, msg: &mut msg_t, delta: c_int) {
-    let mut nullcmd: usercmd_t = std::mem::zeroed();
+pub(crate) unsafe fn SV_UserMove(cl: usize, msg: &mut msg_t, delta: c_int) {
+    let nullcmd: usercmd_t = std::mem::zeroed();
     let mut cmds: [usercmd_t; MAX_PACKET_USERCMDS as usize] = std::mem::zeroed();
 
+    let st = state();
+    let time = st.svs.time;
+    let client = &mut st.svs.clients[cl];
     if delta != 0 {
-        (*cl).deltaMessage = (*cl).messageAcknowledge;
+        client.deltaMessage = client.messageAcknowledge;
     } else {
-        (*cl).deltaMessage = -1;
+        client.deltaMessage = -1;
     }
 
     let cmdCount = MSG_ReadByte(msg);
@@ -1412,57 +1450,56 @@ pub(crate) unsafe fn SV_UserMove(cl: *mut client_t, msg: &mut msg_t, delta: c_in
     }
 
     // use the checksum feed in the key
-    let mut key = sv.checksumFeed;
+    let mut key = st.sv.checksumFeed;
     // also use the message acknowledge
-    key ^= (*cl).messageAcknowledge;
+    key ^= client.messageAcknowledge;
     // also use the last acknowledged server command in the key
-    key ^= Com_HashKey(
-        (*cl).reliableCommands[((*cl).reliableAcknowledge & (MAX_RELIABLE_COMMANDS - 1)) as usize].as_mut_ptr(),
-        32,
-    );
+    let ack = (client.reliableAcknowledge & (MAX_RELIABLE_COMMANDS - 1)) as usize;
+    key ^= Com_HashKey(client.reliableCommands[ack].as_mut_ptr(), 32);
 
-    let mut oldcmd: *mut usercmd_t = &mut nullcmd;
-    for i in 0..cmdCount as usize {
-        let cmd: *mut usercmd_t = &mut cmds[i];
-        MSG_ReadDeltaUsercmdKey(msg, key, &*oldcmd, &mut *cmd);
+    let mut oldcmd = &nullcmd;
+    for cmd in cmds.iter_mut().take(cmdCount as usize) {
+        MSG_ReadDeltaUsercmdKey(msg, key, oldcmd, cmd);
         oldcmd = cmd;
     }
 
     // save time for ping calculation
-    (*cl).frames[((*cl).messageAcknowledge & PACKET_MASK) as usize].messageAcked = svs.time;
+    let frame = (client.messageAcknowledge & PACKET_MASK) as usize;
+    client.frames[frame].messageAcked = time;
 
     // TTimo
     // catch the no-cp-yet situation before SV_ClientEnterWorld
     // if CS_ACTIVE, then it's time to trigger a new gamestate emission
     // if not, then we are getting remaining parasite usermove commands, which we should ignore
-    if sv_pure.get().integer() != 0 && (*cl).pureAuthentic == 0 && (*cl).gotCP == 0 {
-        if (*cl).state == CS_ACTIVE {
+    if sv_pure.get().integer() != 0 && client.pureAuthentic == 0 && client.gotCP == 0 {
+        if client.state == CS_ACTIVE {
             // we didn't get a cp yet, don't assume anything and just send the gamestate all over again
             com_dprintf!(
                 c!("%s: didn't get cp command, resending gamestate\n"),
-                (*cl).name.as_ptr(),
-                (*cl).state as c_int,
+                client.name.as_ptr(),
+                client.state as c_int,
             );
-            SV_SendClientGameState(cl);
+            SV_SendClientGameState(st, cl);
         }
         return;
     }
 
     // if this is the first usercmd we have received
     // this gamestate, put the client into the world
-    if (*cl).state == CS_PRIMED {
-        SV_ClientEnterWorld(cl, &mut cmds[0]);
+    if client.state == CS_PRIMED {
+        SV_ClientEnterWorld(cl, &cmds[0]);
         // the moves can be processed normaly
     }
 
     // a bad cp command was sent, drop the client
-    if sv_pure.get().integer() != 0 && (*cl).pureAuthentic == 0 {
+    let client = &state().svs.clients[cl];
+    if sv_pure.get().integer() != 0 && client.pureAuthentic == 0 {
         SV_DropClient(cl, c!("Cannot validate pure client!"));
         return;
     }
 
-    if (*cl).state != CS_ACTIVE {
-        (*cl).deltaMessage = -1;
+    if client.state != CS_ACTIVE {
+        state().svs.clients[cl].deltaMessage = -1;
         return;
     }
 
@@ -1480,10 +1517,10 @@ pub(crate) unsafe fn SV_UserMove(cl: *mut client_t, msg: &mut msg_t, delta: c_in
         //}
         // don't execute if this is an old cmd which is already executed
         // these old cmds are included when cl_packetdup > 0
-        if cmds[i].serverTime <= (*cl).lastUsercmd.serverTime {
+        if cmds[i].serverTime <= state().svs.clients[cl].lastUsercmd.serverTime {
             continue;
         }
-        SV_ClientThink(cl, &mut cmds[i]);
+        SV_ClientThink(cl, &cmds[i]);
     }
 }
 
@@ -1496,15 +1533,17 @@ USER CMD EXECUTION
 */
 
 /// Parse a client packet
-pub(crate) unsafe fn SV_ExecuteClientMessage(cl: *mut client_t, msg: &mut msg_t) {
+pub(crate) unsafe fn SV_ExecuteClientMessage(cl: usize, msg: &mut msg_t) {
     let mut c: c_int;
 
     MSG_Bitstream(msg);
 
+    let st = state();
+    let client = &mut st.svs.clients[cl];
     let serverId = MSG_ReadLong(msg);
-    (*cl).messageAcknowledge = MSG_ReadLong(msg);
+    client.messageAcknowledge = MSG_ReadLong(msg);
 
-    if (*cl).messageAcknowledge < 0 {
+    if client.messageAcknowledge < 0 {
         // usually only hackers create messages like this
         // it is more annoying for them to let them hanging
         #[cfg(debug_assertions)]
@@ -1512,17 +1551,18 @@ pub(crate) unsafe fn SV_ExecuteClientMessage(cl: *mut client_t, msg: &mut msg_t)
         return;
     }
 
-    (*cl).reliableAcknowledge = MSG_ReadLong(msg);
+    client.reliableAcknowledge = MSG_ReadLong(msg);
 
     // NOTE: when the client message is fux0red the acknowledgement numbers
     // can be out of range, this could cause the server to send thousands of server
     // commands which the server thinks are not yet acknowledged in SV_UpdateServerCommandsToClient
-    if (*cl).reliableAcknowledge < (*cl).reliableSequence.wrapping_sub(MAX_RELIABLE_COMMANDS) {
+    if client.reliableAcknowledge < client.reliableSequence.wrapping_sub(MAX_RELIABLE_COMMANDS) {
         // usually only hackers create messages like this
         // it is more annoying for them to let them hanging
         #[cfg(debug_assertions)]
         SV_DropClient(cl, c!("DEBUG: illegible client message"));
-        (*cl).reliableAcknowledge = (*cl).reliableSequence;
+        let client = &mut state().svs.clients[cl];
+        client.reliableAcknowledge = client.reliableSequence;
         return;
     }
     // if this is a usercmd from a previous gamestate,
@@ -1537,21 +1577,21 @@ pub(crate) unsafe fn SV_ExecuteClientMessage(cl: *mut client_t, msg: &mut msg_t)
     // don't drop as long as previous command was a nextdl, after a dl is done, downloadName is set back to ""
     // but we still need to read the next message to move to next download or send gamestate
     // I don't like this hack though, it must have been working fine at some point, suspecting the fix is somewhere else
-    if serverId != sv.serverId
-        && (*cl).downloadName[0] == 0
-        && strstr((*cl).lastClientCommandString.as_ptr(), c!("nextdl")).is_null()
+    if serverId != st.sv.serverId
+        && client.downloadName[0] == 0
+        && strstr(client.lastClientCommandString.as_ptr(), c!("nextdl")).is_null()
     {
-        if serverId >= sv.restartedServerId && serverId < sv.serverId {
+        if serverId >= st.sv.restartedServerId && serverId < st.sv.serverId {
             // TTimo - use a comparison here to catch multiple map_restart
             // they just haven't caught the map_restart yet
-            com_dprintf!(c!("%s : ignoring pre map_restart / outdated client message\n"), (*cl).name.as_ptr());
+            com_dprintf!(c!("%s : ignoring pre map_restart / outdated client message\n"), client.name.as_ptr());
             return;
         }
         // if we can tell that the client has dropped the last
         // gamestate we sent them, resend it
-        if (*cl).messageAcknowledge > (*cl).gamestateMessageNum {
-            com_dprintf!(c!("%s : dropped gamestate, resending\n"), (*cl).name.as_ptr());
-            SV_SendClientGameState(cl);
+        if client.messageAcknowledge > client.gamestateMessageNum {
+            com_dprintf!(c!("%s : dropped gamestate, resending\n"), client.name.as_ptr());
+            SV_SendClientGameState(st, cl);
         }
         return;
     }
@@ -1568,7 +1608,7 @@ pub(crate) unsafe fn SV_ExecuteClientMessage(cl: *mut client_t, msg: &mut msg_t)
         if SV_ClientCommand(cl, msg) == 0 {
             return; // we couldn't execute it because of the flood protection
         }
-        if (*cl).state == CS_ZOMBIE {
+        if state().svs.clients[cl].state == CS_ZOMBIE {
             return; // disconnect command
         }
     }
@@ -1579,9 +1619,9 @@ pub(crate) unsafe fn SV_ExecuteClientMessage(cl: *mut client_t, msg: &mut msg_t)
     } else if c == clc_moveNoDelta as c_int {
         SV_UserMove(cl, msg, 0);
     } else if c != clc_EOF as c_int {
-        com_printf!(c!("WARNING: bad command byte for client %i\n"), client_num(cl));
+        com_printf!(c!("WARNING: bad command byte for client %i\n"), cl as c_int);
     }
-    //	if ( msg->readcount != msg->cursize ) {
+//	if ( msg->readcount != msg->cursize ) {
     //		Com_Printf( "WARNING: Junk at end of packet for client %i\n", cl - svs.clients );
     //	}
 }

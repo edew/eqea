@@ -14,21 +14,30 @@
 //!   netchan queue is empty keeps `netchan_end_queue` pointing at the old
 //!   array's `netchan_start_queue`, which is freed: the next message
 //!   queued behind unsent fragments is written into freed zone memory
-//!   (and SV_FinalMessage at shutdown can do it). Here an empty queue's
-//!   end pointer is moved to the new client's `netchan_start_queue`.
+//!   (and SV_FinalMessage at shutdown can do it). Here a client moves to
+//!   the new slots with its queue (crate::state).
+//! - `SV_SetConfigstring` between SV_Shutdown and the next map compares
+//!   with and frees the NULL configstrings; here the level gets its
+//!   MAX_CONFIGSTRINGS empty strings first.
+//!
+//! A sv_maxclients forced above the client slots while a map is up (a
+//! latched cvar set with force) makes the C's loops over the clients read
+//! past the array; here they stop at the slot bound with a panic.
+//!
+//! The snapshot entities are a `Vec` made at SV_Startup and on a new
+//! sv_maxclients (the C's numSnapshotEntities), zeroed at each map (the
+//! C's Hunk_Alloc).
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
-use std::ffi::{c_char, c_int, c_void};
-use std::mem::size_of;
-use std::ptr::{addr_of_mut, write_bytes};
+use std::ffi::{c_char, c_int, CStr, CString};
 
 use q3shared::c;
 use q3shared::cvar::CvarRef;
-use q3shared::libc::{rand, srand, strcmp, strlen};
+use q3shared::libc::{rand, srand, strlen};
 use q3shared::q_shared::{Info_ValueForKey, Q_strncpyz};
 use qcommon::cm::load::{CM_ClearMap, CM_LoadMap};
-use qcommon::common::{com_dedicated, com_errorEntered, com_frameTime, com_sv_running, Com_Milliseconds, CopyString, Hunk_Alloc, Hunk_AllocateTempMemory, Hunk_Clear, Hunk_FreeTempMemory, Hunk_SetMark, Z_Free, Z_Malloc};
+use qcommon::common::{com_dedicated, com_errorEntered, com_frameTime, com_sv_running, Com_Milliseconds, Hunk_Clear, Hunk_SetMark};
 use qcommon::cvar::{cvar_modifiedFlags, Cvar_Get, Cvar_InfoString, Cvar_InfoString_Big, Cvar_Set, Cvar_VariableValue};
 use qcommon::files::{
     FS_ClearPakReferences, FS_FCloseFile, FS_FOpenFileRead, FS_LoadedPakChecksums, FS_LoadedPakNames,
@@ -38,6 +47,7 @@ use qcommon::net_chan::{NA_BOT, NA_LOOPBACK};
 use qcommon::vm::vm_call;
 
 use crate::engine::{CL_Disconnect, CL_MapLoading, CL_ShutdownAll};
+use crate::state::{state, Client, Server, ServerStatic, SvState};
 use crate::sv_bot::{SV_BotFrame, SV_BotInitBotLib, SV_BotInitCvars};
 use crate::sv_ccmds::{SV_AddOperatorCommands, SV_Heartbeat_f, SV_RemoveOperatorCommands};
 use crate::sv_client::SV_DropClient;
@@ -58,28 +68,30 @@ pub(crate) unsafe fn SV_SetConfigstring(index: c_int, mut val: *const c_char) {
         val = c!("");
     }
 
+    let st = state();
+    let sv = &mut st.sv;
     // don't bother broadcasting an update if no change
-    if strcmp(val, sv.configstrings[index as usize]) == 0 {
+    if CStr::from_ptr(val) == sv.configstring(index as usize) {
         return;
     }
 
     // change the string in sv
-    Z_Free(sv.configstrings[index as usize] as *mut c_void);
-    sv.configstrings[index as usize] = CopyString(val);
+    if sv.configstrings.is_empty() {
+        sv.configstrings = vec![CString::default(); MAX_CONFIGSTRINGS as usize]; // see the module doc
+    }
+    sv.configstrings[index as usize] = CStr::from_ptr(val).to_owned();
 
     // send it to all the clients if we aren't
     // spawning a new server
-    if sv.state == SS_GAME || sv.restarting != 0 {
+    if sv.state == SvState::Game || sv.restarting {
         // send the data to all relevent clients
-        let mut client = svs.clients;
-        for _i in 0..sv_maxclients.get().integer() {
-            let cl = client;
-            client = client.add(1);
-            if (*cl).state < CS_PRIMED {
+        for i in 0..maxclients() {
+            let cl = &state().svs.clients[i];
+            if cl.state < CS_PRIMED {
                 continue;
             }
             // do not always send server info to all clients
-            if index == CS_SERVERINFO && !(*cl).gentity.is_null() && ((*(*cl).gentity).r.svFlags & SVF_NOSERVERINFO) != 0 {
+            if index == CS_SERVERINFO && !cl.gentity.is_null() && ((*cl.gentity).r.svFlags & SVF_NOSERVERINFO) != 0 {
                 continue;
             }
 
@@ -99,14 +111,14 @@ pub(crate) unsafe fn SV_SetConfigstring(index: c_int, mut val: *const c_char) {
                     };
                     Q_strncpyz(buf.as_mut_ptr(), val.offset(sent as isize), maxChunkSize);
 
-                    SV_SendServerCommand!(cl, c!("%s %i \"%s\"\n"), cmd, index, buf.as_ptr());
+                    SV_SendServerCommand!(Some(i), c!("%s %i \"%s\"\n"), cmd, index, buf.as_ptr());
 
                     sent += maxChunkSize - 1;
                     remaining -= maxChunkSize - 1;
                 }
             } else {
                 // standard cs, just send it
-                SV_SendServerCommand!(cl, c!("cs %i \"%s\"\n"), index, val);
+                SV_SendServerCommand!(Some(i), c!("cs %i \"%s\"\n"), index, val);
             }
         }
     }
@@ -119,12 +131,8 @@ pub(crate) unsafe fn SV_GetConfigstring(index: c_int, buffer: *mut c_char, buffe
     if index < 0 || index >= MAX_CONFIGSTRINGS {
         com_error!(ERR_DROP as c_int, c!("SV_GetConfigstring: bad index %i\n"), index);
     }
-    if sv.configstrings[index as usize].is_null() {
-        *buffer = 0;
-        return;
-    }
-
-    Q_strncpyz(buffer, sv.configstrings[index as usize], bufferSize);
+    // (a NULL configstring copies as "")
+    Q_strncpyz(buffer, state().sv.configstring(index as usize).as_ptr(), bufferSize);
 }
 
 pub(crate) unsafe fn SV_SetUserinfo(index: c_int, mut val: *const c_char) {
@@ -136,7 +144,7 @@ pub(crate) unsafe fn SV_SetUserinfo(index: c_int, mut val: *const c_char) {
         val = c!("");
     }
 
-    let cl = &mut *svs.clients.offset(index as isize);
+    let cl = &mut state().svs.clients[index as usize];
     Q_strncpyz(cl.userinfo.as_mut_ptr(), val, MAX_INFO_STRING);
     Q_strncpyz(cl.name.as_mut_ptr(), Info_ValueForKey(val, c!("name")), MAX_NAME_LENGTH);
 }
@@ -148,16 +156,16 @@ pub(crate) unsafe fn SV_GetUserinfo(index: c_int, buffer: *mut c_char, bufferSiz
     if index < 0 || index >= sv_maxclients.get().integer() {
         com_error!(ERR_DROP as c_int, c!("SV_GetUserinfo: bad index %i\n"), index);
     }
-    Q_strncpyz(buffer, (*svs.clients.offset(index as isize)).userinfo.as_ptr(), bufferSize);
+    Q_strncpyz(buffer, state().svs.clients[index as usize].userinfo.as_ptr(), bufferSize);
 }
 
 /// Entity baselines are used to compress non-delta messages
 /// to the clients -- only the fields that differ from the
 /// baseline will be transmitted
-pub(crate) unsafe fn SV_CreateBaseline() {
+pub(crate) unsafe fn SV_CreateBaseline(sv: &mut Server) {
     let mut entnum = 1;
     while entnum < sv.num_entities {
-        let svent = SV_GentityNum(entnum);
+        let svent = SV_GentityNum(sv, entnum);
         if (*svent).r.linked != 0 {
             (*svent).s.number = entnum;
 
@@ -197,24 +205,24 @@ unsafe fn num_snapshot_entities() -> c_int {
 /// one before.  Successive map or map_restart commands will
 /// NOT cause this to be called, unless the game is exited to
 /// the menu system first.
-pub(crate) unsafe fn SV_Startup() {
-    if svs.initialized != 0 {
+pub(crate) unsafe fn SV_Startup(svs: &mut ServerStatic) {
+    if svs.initialized {
         com_error!(ERR_FATAL as c_int, c!("SV_Startup: svs.initialized"));
     }
     SV_BoundMaxClients(1);
 
-    svs.clients = Z_Malloc((size_of::<client_t>() as c_int).wrapping_mul(sv_maxclients.get().integer())) as *mut client_t;
-    svs.numSnapshotEntities = num_snapshot_entities();
-    svs.initialized = 1;
+    svs.clients = (0..maxclients()).map(|_| Client::default()).collect();
+    svs.snapshotEntities = vec![std::mem::zeroed(); num_snapshot_entities() as usize];
+    svs.initialized = true;
 
     Cvar_Set(c!("sv_running"), c!("1"));
 }
 
-pub(crate) unsafe fn SV_ChangeMaxClients() {
+pub(crate) unsafe fn SV_ChangeMaxClients(svs: &mut ServerStatic) {
     // get the highest client number in use
     let mut count: c_int = 0;
     for i in 0..sv_maxclients.get().integer() {
-        if (*svs.clients.offset(i as isize)).state >= CS_CONNECTED && i > count {
+        if svs.clients[i as usize].state >= CS_CONNECTED && i > count {
             count = i;
         }
     }
@@ -228,52 +236,22 @@ pub(crate) unsafe fn SV_ChangeMaxClients() {
         return;
     }
 
-    let oldClients = Hunk_AllocateTempMemory(count * size_of::<client_t>() as c_int) as *mut client_t;
-    // copy the clients to hunk memory
-    for i in 0..count as isize {
-        if (*svs.clients.offset(i)).state >= CS_CONNECTED {
-            *oldClients.offset(i) = *svs.clients.offset(i);
-        } else {
-            write_bytes(oldClients.offset(i), 0, 1);
+    // move the connected clients to the new slots
+    let mut oldClients = std::mem::take(&mut svs.clients);
+    svs.clients = (0..maxclients()).map(|_| Client::default()).collect();
+    for (i, old) in oldClients.iter_mut().enumerate().take(count as usize) {
+        if old.state >= CS_CONNECTED {
+            svs.clients[i] = std::mem::take(old);
         }
     }
-
-    // free old clients arrays
-    Z_Free(svs.clients as *mut c_void);
-
-    // allocate new clients
-    svs.clients = Z_Malloc(sv_maxclients.get().integer() * size_of::<client_t>() as c_int) as *mut client_t;
-    write_bytes(svs.clients, 0, sv_maxclients.get().integer() as usize);
-
-    // copy the clients over
-    for i in 0..count as isize {
-        if (*oldClients.offset(i)).state >= CS_CONNECTED {
-            *svs.clients.offset(i) = *oldClients.offset(i);
-            // the C copies netchan_end_queue as it is: with an empty queue
-            // it still points at the old (freed) client's
-            // netchan_start_queue (see the module doc)
-            let cl = svs.clients.offset(i);
-            // (a bot's is NULL: it never had a netchan)
-            if !(*cl).netchan_end_queue.is_null() && (*cl).netchan_start_queue.is_null() {
-                (*cl).netchan_end_queue = addr_of_mut!((*cl).netchan_start_queue);
-            }
-        }
-    }
-
-    // free the old clients on the hunk
-    Hunk_FreeTempMemory(oldClients as *mut c_void);
 
     // allocate new snapshot entities
-    svs.numSnapshotEntities = num_snapshot_entities();
+    svs.snapshotEntities = vec![std::mem::zeroed(); num_snapshot_entities() as usize];
 }
 
-pub(crate) unsafe fn SV_ClearServer() {
-    for i in 0..MAX_CONFIGSTRINGS as usize {
-        if !sv.configstrings[i].is_null() {
-            Z_Free(sv.configstrings[i] as *mut c_void);
-        }
-    }
-    write_bytes(addr_of_mut!(sv), 0, 1);
+/// Wipe the level (the C frees the configstrings and zeroes sv).
+pub(crate) fn SV_ClearServer(sv: &mut Server) {
+    *sv = Server::cleared();
 }
 
 /// touch the cgame.vm so that a pure client can load it if it's in a seperate pk3
@@ -287,10 +265,6 @@ pub(crate) unsafe fn SV_TouchCGame() {
         FS_FCloseFile(f);
     }
 }
-
-/// SV_SpawnServer's `char systemInfo[16384]`: a local in the C; static
-/// here to keep 16 KB off the stack.
-static mut systemInfo: [c_char; 16384] = [0; 16384];
 
 /// Change the server to a new map, taking all connected
 /// clients along with it.
@@ -319,12 +293,13 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) {
     CM_ClearMap();
 
     // init client structures and svs.numSnapshotEntities
+    let st = state();
     if Cvar_VariableValue(c!("sv_running")) == 0.0 {
-        SV_Startup();
+        SV_Startup(&mut st.svs);
     } else {
         // check for maxclients change
         if sv_maxclients.get().modified() {
-            SV_ChangeMaxClients();
+            SV_ChangeMaxClients(&mut st.svs);
         }
     }
 
@@ -332,14 +307,12 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) {
     FS_ClearPakReferences(0);
 
     // allocate the snapshot entities on the hunk
-    svs.snapshotEntities =
-        Hunk_Alloc((size_of::<entityState_t>() as c_int).wrapping_mul(svs.numSnapshotEntities), h_high)
-            as *mut entityState_t;
-    svs.nextSnapshotEntities = 0;
+    st.svs.snapshotEntities.fill(std::mem::zeroed());
+    st.svs.nextSnapshotEntities = 0;
 
     // toggle the server bit so clients can detect that a
     // server has changed
-    svs.snapFlagServerBit ^= SNAPFLAG_SERVERCOUNT;
+    st.svs.snapFlagServerBit ^= SNAPFLAG_SERVERCOUNT;
 
     // set nextmap to the same map, but it may be overriden
     // by the game startup or another console command
@@ -347,10 +320,8 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) {
     //	Cvar_Set( "nextmap", va("map %s", server) );
 
     // wipe the entire per-level structure
-    SV_ClearServer();
-    for i in 0..MAX_CONFIGSTRINGS as usize {
-        sv.configstrings[i] = CopyString(c!(""));
-    }
+    SV_ClearServer(&mut st.sv);
+    st.sv.configstrings = vec![CString::default(); MAX_CONFIGSTRINGS as usize];
 
     // make sure we are not paused
     Cvar_Set(c!("cl_paused"), c!("0"));
@@ -359,8 +330,8 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) {
     srand(Com_Milliseconds() as u32);
     let r1 = rand();
     let r2 = rand();
-    sv.checksumFeed = ((r1 << 16) ^ r2) ^ Com_Milliseconds();
-    FS_Restart(sv.checksumFeed);
+    st.sv.checksumFeed = ((r1 << 16) ^ r2) ^ Com_Milliseconds();
+    FS_Restart(st.sv.checksumFeed);
 
     CM_LoadMap(va!(c!("maps/%s.bsp"), server), 0, &mut checksum);
 
@@ -370,6 +341,7 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) {
     Cvar_Set(c!("sv_mapChecksum"), va!(c!("%i"), checksum));
 
     // serverid should be different each time
+    let sv = &mut st.sv;
     sv.serverId = com_frameTime;
     sv.restartedServerId = sv.serverId; // I suppose the init here is just to be safe
     sv.checksumFeedServerId = sv.serverId;
@@ -381,7 +353,7 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) {
     // media configstring setting should be done during
     // the loading stage, so connected clients don't have
     // to load during actual gameplay
-    sv.state = SS_LOADING;
+    state().sv.state = SvState::Loading;
 
     // load and spawn all other entities
     SV_InitGameProgs();
@@ -391,21 +363,20 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) {
 
     // run a few frames to allow everything to settle
     for _i in 0..3 {
-        vm_call(gvm, GAME_RUN_FRAME as c_int, &[svs.time]);
-        SV_BotFrame(svs.time);
-        svs.time = svs.time.wrapping_add(100);
+        run_frame();
     }
 
     // create a baseline for more efficient communications
-    SV_CreateBaseline();
+    SV_CreateBaseline(&mut state().sv);
 
-    for i in 0..sv_maxclients.get().integer() {
-        let cl = svs.clients.offset(i as isize);
+    for i in 0..maxclients() {
+        let st = state();
+        let cl = &mut st.svs.clients[i];
         // send the new gamestate to all connected clients
-        if (*cl).state >= CS_CONNECTED {
-            if (*cl).netchan.remoteAddress.type_ == NA_BOT {
+        if cl.state >= CS_CONNECTED {
+            if cl.netchan.remoteAddress.type_ == NA_BOT {
                 if killBots != 0 {
-                    SV_DropClient(cl, c!(""));
+                    SV_DropClient(i, c!(""));
                     continue;
                 }
                 isBot = 1;
@@ -414,34 +385,35 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) {
             }
 
             // connect the client again
-            let denied = { let r = vm_call(gvm, GAME_CLIENT_CONNECT as c_int, &[i, 0 as c_int, isBot]); (*gvm).explicit_arg_string(r) }; // firstTime = qfalse
+            let gvm = st.gvm;
+            let denied = { let r = vm_call(gvm, GAME_CLIENT_CONNECT as c_int, &[i as c_int, 0 as c_int, isBot]); (*gvm).explicit_arg_string(r) }; // firstTime = qfalse
             if !denied.is_null() {
                 // this generally shouldn't happen, because the client
                 // was connected before the level change
-                SV_DropClient(cl, denied);
+                SV_DropClient(i, denied);
             } else if isBot == 0 {
                 // when we get the next packet from a connected client,
                 // the new gamestate will be sent
-                (*cl).state = CS_CONNECTED;
+                state().svs.clients[i].state = CS_CONNECTED;
             } else {
-                let client = &mut *cl;
+                let st = state();
+                let time = st.svs.time;
+                let ent = SV_GentityNum(&st.sv, i as c_int);
+                let client = &mut st.svs.clients[i];
                 client.state = CS_ACTIVE;
-                let ent = SV_GentityNum(i);
-                (*ent).s.number = i;
+                (*ent).s.number = i as c_int;
                 client.gentity = ent;
 
                 client.deltaMessage = -1;
-                client.nextSnapshotTime = svs.time; // generate a snapshot immediately
+                client.nextSnapshotTime = time; // generate a snapshot immediately
 
-                vm_call(gvm, GAME_CLIENT_BEGIN as c_int, &[i]);
+                vm_call(st.gvm, GAME_CLIENT_BEGIN as c_int, &[i as c_int]);
             }
         }
     }
 
     // run another frame to allow things to look at all the players
-    vm_call(gvm, GAME_RUN_FRAME as c_int, &[svs.time]);
-    SV_BotFrame(svs.time);
-    svs.time = svs.time.wrapping_add(100);
+    run_frame();
 
     if sv_pure.get().integer() != 0 {
         // the server sends these to the clients so they will only
@@ -471,7 +443,8 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) {
     Cvar_Set(c!("sv_referencedPakNames"), p);
 
     // save systeminfo and serverinfo strings
-    let si = addr_of_mut!(systemInfo) as *mut c_char;
+    let mut systemInfo = vec![0 as c_char; 16384];
+    let si = systemInfo.as_mut_ptr();
     Q_strncpyz(si, Cvar_InfoString_Big(CVAR_SYSTEMINFO), 16384);
     cvar_modifiedFlags &= !CVAR_SYSTEMINFO;
     SV_SetConfigstring(CS_SYSTEMINFO, si);
@@ -482,7 +455,7 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) {
     // any media configstring setting now should issue a warning
     // and any configstring changes should be reliably transmitted
     // to all clients
-    sv.state = SS_GAME;
+    state().sv.state = SvState::Game;
 
     // send a heartbeat now so the master will get up to date info
     SV_Heartbeat_f();
@@ -492,8 +465,21 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) {
     com_printf!(c!("-----------------------------------\n"));
 }
 
+/// SV_SpawnServer's settling frames: a game frame, a bot frame, and on
+/// 100 msec.
+unsafe fn run_frame() {
+    let st = state();
+    vm_call(st.gvm, GAME_RUN_FRAME as c_int, &[st.svs.time]);
+    SV_BotFrame(state().svs.time);
+    let st = state();
+    st.svs.time = st.svs.time.wrapping_add(100);
+}
+
 /// Only called at main exe startup, not for each game
 pub unsafe extern "C" fn SV_Init() {
+    // (the C's sv is a zeroed static, its svEntities in it)
+    SV_ClearServer(&mut state().sv);
+
     SV_AddOperatorCommands();
 
     // serverinfo vars
@@ -559,19 +545,19 @@ pub unsafe extern "C" fn SV_Init() {
 pub(crate) unsafe fn SV_FinalMessage(message: *mut c_char) {
     // send it twice, ignoring rate
     for _j in 0..2 {
-        let mut cl = svs.clients;
-        for _i in 0..sv_maxclients.get().integer() {
-            if (*cl).state >= CS_CONNECTED {
+        for i in 0..maxclients() {
+            let cl = &state().svs.clients[i];
+            if cl.state >= CS_CONNECTED {
                 // don't send a disconnect to a local client
-                if (*cl).netchan.remoteAddress.type_ != NA_LOOPBACK {
-                    SV_SendServerCommand!(cl, c!("print \"%s\""), message);
-                    SV_SendServerCommand!(cl, c!("disconnect"));
+                if cl.netchan.remoteAddress.type_ != NA_LOOPBACK {
+                    SV_SendServerCommand!(Some(i), c!("print \"%s\""), message);
+                    SV_SendServerCommand!(Some(i), c!("disconnect"));
                 }
                 // force a snapshot to be sent
-                (*cl).nextSnapshotTime = -1;
-                SV_SendClientSnapshot(cl);
+                let st = state();
+                st.svs.clients[i].nextSnapshotTime = -1;
+                SV_SendClientSnapshot(st, i);
             }
-            cl = cl.add(1);
         }
     }
 }
@@ -585,22 +571,20 @@ pub unsafe extern "C" fn SV_Shutdown(finalmsg: *mut c_char) {
 
     com_printf!(c!("----- Server Shutdown -----\n"));
 
-    if !svs.clients.is_null() && com_errorEntered == 0 {
+    if !state().svs.clients.is_empty() && com_errorEntered == 0 {
         SV_FinalMessage(finalmsg);
     }
 
     SV_RemoveOperatorCommands();
-    SV_MasterShutdown();
+    SV_MasterShutdown(state());
     SV_ShutdownGameProgs();
 
     // free current level
-    SV_ClearServer();
+    let st = state();
+    SV_ClearServer(&mut st.sv);
 
     // free server static data
-    if !svs.clients.is_null() {
-        Z_Free(svs.clients as *mut c_void);
-    }
-    write_bytes(addr_of_mut!(svs), 0, 1);
+    st.svs = ServerStatic::new();
 
     Cvar_Set(c!("sv_running"), c!("0"));
     Cvar_Set(c!("ui_singlePlayerActive"), c!("0"));

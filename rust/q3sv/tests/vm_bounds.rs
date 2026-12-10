@@ -170,9 +170,9 @@ fn replace_synonyms_is_cut_at_the_end() {
     let mut s = Seg::new();
     let mut export: Box<botlib_export_t> = Box::new(unsafe { std::mem::zeroed() });
     export.ai.BotReplaceSynonyms = Some(grow_synonyms);
-    let old = unsafe { q3sv::sv_game::botlib_export };
+    let old = unsafe { *q3sv::sv_game::BOTLIB.get() };
     let export: &'static q3botlib::c_abi::CBotLib = Box::leak(Box::new(q3botlib::c_abi::CBotLib(Box::leak(export))));
-    unsafe { q3sv::sv_game::botlib_export = Some(export) };
+    unsafe { *q3sv::sv_game::BOTLIB.get() = Some(export) };
     s.put(SEG - 8, b"hi\0");
     let (e, _) = call(&[BOTLIB_AI_REPLACE_SYNONYMS as isize, END, 1]);
     assert!(!e);
@@ -183,7 +183,7 @@ fn replace_synonyms_is_cut_at_the_end() {
     let (e, _) = call(&[BOTLIB_AI_REPLACE_SYNONYMS as isize, 0x100, 1]);
     assert!(!e);
     assert_eq!(s.mem[0x100..].iter().position(|&b| b == 0), Some(255));
-    unsafe { q3sv::sv_game::botlib_export = old };
+    unsafe { *q3sv::sv_game::BOTLIB.get() = old };
 }
 
 /// G_LOCATE_GAME_DATA: the server reaches any entity number below
@@ -194,7 +194,7 @@ fn game_data_holds_every_entity() {
     let _g = setup();
     let _s = Seg::new();
     let old = unsafe {
-        let sv = &q3sv::sv_main::sv;
+        let sv = &q3sv::state::state().sv;
         (sv.gentities, sv.gentitySize, sv.num_entities, sv.gameClients, sv.gameClientSize)
     };
     let esize = size_of::<sharedEntity_t>() as isize + 64;
@@ -206,7 +206,7 @@ fn game_data_holds_every_entity() {
     let (e, _) = call(&[G_LOCATE_GAME_DATA as isize, 0x10000, 64, esize, 0x100, csize]);
     assert!(!e);
     unsafe {
-        let sv = &mut q3sv::sv_main::sv;
+        let sv = &mut q3sv::state::state().sv;
         (sv.gentities, sv.gentitySize, sv.num_entities, sv.gameClients, sv.gameClientSize) = old;
     }
 }

@@ -22,7 +22,7 @@ use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::fmt::Write as _;
 use std::mem::{offset_of, size_of};
 use std::path::PathBuf;
-use std::ptr::{addr_of, addr_of_mut, null_mut};
+use std::ptr::{addr_of, addr_of_mut};
 use std::sync::{Mutex, MutexGuard, Once};
 
 pub use q3ref_server::*;
@@ -313,7 +313,7 @@ unsafe fn init() {
     q3sv::sv_init::SV_Init();
     // the port's botlib: the C server's fake table (support.c), behind
     // q3botlib's Rust interface
-    q3sv::sv_game::botlib_export =
+    *q3sv::sv_game::BOTLIB.get() =
         Some(Box::leak(Box::new(q3botlib::c_abi::CBotLib(sup_fake_export as *const botlib_export_t))));
     q3ref_server::take_output();
 }
@@ -875,262 +875,82 @@ pub fn cbuf(b: &[c_char]) -> String {
 
 // ---- the sides' state ----
 
-pub unsafe fn svs_of(c: bool) -> *mut serverStatic_t {
-    if c {
-        addr_of_mut!(ref_svs)
-    } else {
-        addr_of_mut!(q3sv::sv_main::svs)
+/// What the tests read of a side's server: the C's svs, sv and gvm, or
+/// the port's (q3sv::state), copied out.
+pub struct View {
+    pub initialized: bool,
+    pub time: c_int,
+    pub serverId: c_int,
+    pub restartedServerId: c_int,
+    pub checksumFeed: c_int,
+    pub challenges: [challenge_t; MAX_CHALLENGES as usize],
+    pub gvm: *mut qcommon::vm::Vm,
+    c: bool,
+    nclients: usize,
+}
+
+impl View {
+    /// No client array (no server started).
+    pub fn no_clients(&self) -> bool {
+        self.nclients == 0
+    }
+    /// Client slot i.
+    pub unsafe fn client(&self, i: usize) -> *mut client_t {
+        client_of(self.c, i)
     }
 }
 
-pub unsafe fn sv_of(c: bool) -> *mut server_t {
+pub unsafe fn view(c: bool) -> View {
     if c {
-        addr_of_mut!(ref_sv)
+        let svs = &*addr_of!(ref_svs);
+        let sv = &*addr_of!(ref_sv);
+        View {
+            initialized: svs.initialized != 0,
+            time: svs.time,
+            serverId: sv.serverId,
+            restartedServerId: sv.restartedServerId,
+            checksumFeed: sv.checksumFeed,
+            challenges: svs.challenges,
+            gvm: ref_gvm,
+            c,
+            nclients: if svs.clients.is_null() { 0 } else { sv_maxclients_of() },
+        }
     } else {
-        addr_of_mut!(q3sv::sv_main::sv)
+        let st = q3sv::state::state();
+        View {
+            initialized: st.svs.initialized,
+            time: st.svs.time,
+            serverId: st.sv.serverId,
+            restartedServerId: st.sv.restartedServerId,
+            checksumFeed: st.sv.checksumFeed,
+            challenges: st.svs.challenges,
+            gvm: st.gvm,
+            c,
+            nclients: st.svs.clients.len(),
+        }
     }
 }
 
-pub unsafe fn gvm_of(c: bool) -> *mut *mut qcommon::vm::Vm {
+/// The side's client slot i.
+pub unsafe fn client_of(c: bool, i: usize) -> *mut client_t {
     if c {
-        addr_of_mut!(ref_gvm)
+        ref_svs.clients.add(i)
     } else {
-        addr_of_mut!(q3sv::sv_main::gvm)
+        &mut q3sv::state::state().svs.clients[i].cl
     }
 }
 
-pub unsafe fn sectors_of(c: bool) -> (*const u8, usize) {
+/// Sets the side's game VM.
+pub unsafe fn set_gvm(c: bool, vm: *mut qcommon::vm::Vm) {
     if c {
-        (addr_of!(ref_sv_worldSectors) as *const u8, ref_w_worldSector_layout[0])
+        ref_gvm = vm;
     } else {
-        (addr_of!(q3sv::sv_world::sv_worldSectors) as *const u8, size_of::<q3sv::sv_world::worldSector_t>())
+        q3sv::state::state().gvm = vm;
     }
-}
-
-/// A pointer as an index into an array (-1 for NULL, "out" past it).
-pub fn index_in(p: *const u8, base: *const u8, size: usize, n: usize) -> String {
-    if p.is_null() {
-        return "-1".into();
-    }
-    let off = (p as isize).wrapping_sub(base as isize);
-    if off < 0 || off as usize >= size * n || off as usize % size != 0 {
-        return format!("out({off})");
-    }
-    format!("{}", off as usize / size)
 }
 
 pub fn sv_maxclients_of() -> usize {
     q3sv::sv_main::sv_maxclients.get().integer().max(0) as usize
-}
-
-/// The world sectors: each one's axis, dist, children and its entities.
-pub unsafe fn dump_sectors(c: bool) -> String {
-    let (base, size) = sectors_of(c);
-    let n = if c { ref_sv_numworldSectors } else { q3sv::sv_world::sv_numworldSectors } as usize;
-    let sv = sv_of(c);
-    let svbase = addr_of!((*sv).svEntities) as *const u8;
-    let mut s = format!("{n} sectors\n");
-    for i in 0..n {
-        let p = base.add(i * size);
-        let axis = *(p as *const c_int);
-        let dist = *(p.add(4) as *const f32);
-        let ch0 = *(p.add(8) as *const *const u8);
-        let ch1 = *(p.add(16) as *const *const u8);
-        let ents = *(p.add(24) as *const *const u8);
-        let _ = writeln!(
-            s,
-            "{i}: axis {axis} dist {:08x} children {} {} ents {}",
-            dist.to_bits(),
-            index_in(ch0, base, size, 64),
-            index_in(ch1, base, size, 64),
-            index_in(ents, svbase, size_of::<svEntity_t>(), MAX_GENTITIES as usize)
-        );
-    }
-    s
-}
-
-/// One svEntity_t, its pointers as indexes.
-pub unsafe fn dump_sventity(c: bool, i: usize) -> String {
-    let sv = sv_of(c);
-    let e = &(*sv).svEntities[i];
-    let (base, size) = sectors_of(c);
-    let svbase = addr_of!((*sv).svEntities) as *const u8;
-    let mut copy = *e;
-    copy.worldSector = null_mut();
-    copy.nextEntityInWorldSector = null_mut();
-    format!(
-        "sector {} next {} {}",
-        index_in(e.worldSector as *const u8, base, size, 64),
-        index_in(e.nextEntityInWorldSector as *const u8, svbase, size_of::<svEntity_t>(), MAX_GENTITIES as usize),
-        hex(bytes_of(&copy))
-    )
-}
-
-/// server_t: its fields, the configstrings as strings, the svEntities
-/// that are not all zero.
-pub unsafe fn dump_sv(c: bool) -> String {
-    let sv = &*sv_of(c);
-    let mut s = format!(
-        "state {} restarting {} serverId {} restartedServerId {} checksumFeed {} checksumFeedServerId {} snapshotCounter {} timeResidual {} nextFrameTime {} gentitySize {} num_entities {} gameClientSize {} restartTime {}\n",
-        sv.state as c_int, sv.restarting, sv.serverId, sv.restartedServerId, sv.checksumFeed, sv.checksumFeedServerId,
-        sv.snapshotCounter, sv.timeResidual, sv.nextFrameTime, sv.gentitySize, sv.num_entities, sv.gameClientSize,
-        sv.restartTime
-    );
-    let _ = writeln!(
-        s,
-        "gentities {} gameClients {} entityParsePoint {}",
-        index_in(sv.gentities as *const u8, gents_ptr(), 1, gents_len()),
-        index_in(sv.gameClients as *const u8, gclients_ptr(), 1, gclients_len()),
-        if sv.entityParsePoint.is_null() {
-            "-1".to_string()
-        } else {
-            format!("{}", sv.entityParsePoint.offset_from(qcommon::cm::load::CM_EntityString()))
-        }
-    );
-    for (i, m) in sv.models.iter().enumerate() {
-        if !m.is_null() {
-            let _ = writeln!(s, "model {i} set");
-        }
-    }
-    for (i, p) in sv.configstrings.iter().enumerate() {
-        if !p.is_null() {
-            let t = cstr(*p);
-            if !t.is_empty() {
-                let _ = writeln!(s, "cs {i}: {t}");
-            }
-        } else {
-            let _ = writeln!(s, "cs {i}: NULL");
-        }
-    }
-    for i in 0..MAX_GENTITIES as usize {
-        let e = &sv.svEntities[i];
-        if bytes_of(e).iter().any(|&b| b != 0) {
-            let _ = writeln!(s, "svEntity {i}: {}", dump_sventity(c, i));
-        }
-    }
-    s
-}
-
-/// A client_t, its pointers as what they point to.
-pub unsafe fn dump_client(cl: *const client_t) -> String {
-    let cl = &*cl;
-    let mut copy: Box<client_t> = Box::new(std::mem::zeroed());
-    std::ptr::copy_nonoverlapping(cl, &mut *copy, 1);
-    copy.gentity = null_mut();
-    copy.netchan_start_queue = null_mut();
-    copy.netchan_end_queue = null_mut();
-    copy.downloadBlocks = [null_mut(); 8];
-    copy.download = (cl.download != 0) as c_int;
-    // the last byte of a fragmented message may be one the C never wrote
-    // (see norm_packets)
-    let ul = cl.netchan.unsentLength;
-    if ul > 0 && (ul as usize) <= copy.netchan.unsentBuffer.len() {
-        copy.netchan.unsentBuffer[ul as usize - 1] = 0;
-    }
-    let mut s = format!(
-        "gentity {}\n",
-        index_in(cl.gentity as *const u8, gents_ptr(), sup_gent_size as usize, MAX_GENTITIES as usize)
-    );
-    // the queue: each message's bytes; where the end pointer points
-    let mut q = cl.netchan_start_queue;
-    let mut k = 0;
-    let mut end = if cl.netchan_end_queue == addr_of!(cl.netchan_start_queue) as *mut _ {
-        "start".to_string()
-    } else if cl.netchan_end_queue.is_null() {
-        "NULL".to_string()
-    } else {
-        "?".to_string()
-    };
-    while !q.is_null() {
-        if q as usize % align_of::<netchan_buffer_t>() != 0 {
-            // a pointer out of freed zone memory (Z_Free fills it with 0xaa)
-            let _ = writeln!(s, "queued {k}: bad pointer {q:p}");
-            break;
-        }
-        let m = &(*q).msg;
-        let _ = writeln!(
-            s,
-            "queued {k}: cursize {} readcount {} bit {} {}",
-            m.cursize,
-            m.readcount,
-            m.bit,
-            hex(std::slice::from_raw_parts(m.data, m.cursize.max(0) as usize))
-        );
-        if cl.netchan_end_queue == addr_of_mut!((*q).next) {
-            end = format!("next of {k}");
-        }
-        q = (*q).next;
-        k += 1;
-    }
-    let _ = writeln!(s, "queue end: {end}");
-    for i in 0..8 {
-        if !cl.downloadBlocks[i].is_null() {
-            let _ = writeln!(
-                s,
-                "download block {i}: {}",
-                hex(std::slice::from_raw_parts(cl.downloadBlocks[i], cl.downloadBlockSize[i].clamp(0, 2048) as usize))
-            );
-        }
-    }
-    // the big arrays as text, the rest as bytes
-    let _ = writeln!(s, "userinfo {}", cbuf(&cl.userinfo));
-    for i in 0..MAX_RELIABLE_COMMANDS as usize {
-        let t = cbuf(&cl.reliableCommands[i]);
-        if !t.is_empty() {
-            let _ = writeln!(s, "reliable {i}: {t}");
-        }
-    }
-    let _ = writeln!(s, "lastClientCommandString {}", cbuf(&cl.lastClientCommandString));
-    copy.userinfo = [0; 1024];
-    copy.reliableCommands = [[0; 1024]; 64];
-    copy.lastClientCommandString = [0; 1024];
-    let _ = writeln!(s, "netchan remote {:?}", bytes_of(&cl.netchan.remoteAddress));
-    let _ = writeln!(s, "{}", hex(bytes_of(&*copy)));
-    s
-}
-
-/// The snapshot entities the client's frames use.
-pub unsafe fn dump_client_frames(c: bool, cl: *const client_t) -> String {
-    let svs = &*svs_of(c);
-    let mut s = String::new();
-    if svs.snapshotEntities.is_null() || svs.numSnapshotEntities <= 0 {
-        return s;
-    }
-    for f in 0..PACKET_BACKUP as usize {
-        let fr = &(*cl).frames[f];
-        for k in 0..fr.num_entities.clamp(0, 256) {
-            let e = &*svs.snapshotEntities.add(((fr.first_entity + k) % svs.numSnapshotEntities) as usize);
-            let _ = writeln!(s, "frame {f} ent {k}: {}", hex(bytes_of(e)));
-        }
-    }
-    s
-}
-
-/// serverStatic_t, with its clients (sv_maxclients of them).
-pub unsafe fn dump_svs(c: bool) -> String {
-    let svs = &*svs_of(c);
-    let mut s = format!(
-        "initialized {} time {} snapFlagServerBit {} numSnapshotEntities {} nextSnapshotEntities {} nextHeartbeatTime {}\n",
-        svs.initialized, svs.time, svs.snapFlagServerBit, svs.numSnapshotEntities, svs.nextSnapshotEntities,
-        svs.nextHeartbeatTime
-    );
-    for (i, ch) in svs.challenges.iter().enumerate() {
-        if bytes_of(ch).iter().any(|&b| b != 0) {
-            let _ = writeln!(s, "challenge {i}: {}", hex(bytes_of(ch)));
-        }
-    }
-    let _ = writeln!(s, "redirect {}", hex(bytes_of(&svs.redirectAddress)));
-    let _ = writeln!(s, "authorize {}", hex(bytes_of(&svs.authorizeAddress)));
-    if !svs.clients.is_null() {
-        for i in 0..sv_maxclients_of() {
-            let cl = svs.clients.add(i);
-            let _ = writeln!(s, "client {i}:\n{}", dump_client(cl));
-            let _ = writeln!(s, "{}", dump_client_frames(c, cl));
-        }
-    } else {
-        s.push_str("no clients\n");
-    }
-    s
 }
 
 /// Field offsets the port must share with the C (struct, field, offset).

@@ -39,7 +39,6 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
 use std::ffi::{c_int, CStr};
-use std::ptr::null_mut;
 
 use q3shared::c;
 use qcommon::cm::load::{CM_LeafArea, CM_LeafCluster};
@@ -52,44 +51,53 @@ use qcommon::msg::{
 use qcommon::net_chan::NA_LOOPBACK;
 
 use crate::engine::Sys_IsLANAddress;
+use crate::state::{Client, Server, ServerState, ServerStatic, SvEntity, SvState};
 use crate::sv_client::SV_WriteDownloadToClient;
-use crate::sv_game::{SV_GameClientNum, SV_GentityNum, SV_SvEntityForGentity};
+use crate::sv_game::{sv_entity_num, SV_GameClientNum, SV_GentityNum};
 use crate::sv_main::*;
 use crate::sv_net_chan::{SV_Netchan_Transmit, SV_Netchan_TransmitNextFragment};
 use q3types::*;
 
 /// Writes a delta update of an entityState_t list to the message.
-pub(crate) unsafe fn SV_EmitPacketEntities(from: *mut clientSnapshot_t, to: *mut clientSnapshot_t, msg: &mut msg_t) {
-    let mut oldent: *mut entityState_t = null_mut();
-    let mut newent: *mut entityState_t = null_mut();
+pub(crate) unsafe fn SV_EmitPacketEntities(
+    svs: &ServerStatic,
+    sv: &Server,
+    from: Option<&clientSnapshot_t>,
+    to: &clientSnapshot_t,
+    msg: &mut msg_t,
+) {
+    let mut oldent: Option<&entityState_t> = None;
+    let mut newent: Option<&entityState_t> = None;
     let mut oldnum: c_int;
     let mut newnum: c_int;
 
     // generate the delta update
-    let from_num_entities = if from.is_null() { 0 } else { (*from).num_entities };
+    let from_num_entities = from.map_or(0, |f| f.num_entities);
 
     let mut newindex: c_int = 0;
     let mut oldindex: c_int = 0;
-    while newindex < (*to).num_entities || oldindex < from_num_entities {
-        if newindex >= (*to).num_entities {
+    while newindex < to.num_entities || oldindex < from_num_entities {
+        if newindex >= to.num_entities {
             newnum = 9999;
         } else {
-            newent = svs.snapshotEntities.offset(((*to).first_entity.wrapping_add(newindex) % svs.numSnapshotEntities) as isize);
-            newnum = (*newent).number;
+            let e = svs.snapshot_entity(to.first_entity.wrapping_add(newindex));
+            newent = Some(e);
+            newnum = e.number;
         }
 
         if oldindex >= from_num_entities {
             oldnum = 9999;
         } else {
-            oldent = svs.snapshotEntities.offset(((*from).first_entity.wrapping_add(oldindex) % svs.numSnapshotEntities) as isize);
-            oldnum = (*oldent).number;
+            let e = svs.snapshot_entity(from.unwrap().first_entity.wrapping_add(oldindex));
+            oldent = Some(e);
+            oldnum = e.number;
         }
 
         if newnum == oldnum {
             // delta update from old position
             // because the force parm is qfalse, this will not result
             // in any bytes being emited if the entity has not changed at all
-            MSG_WriteDeltaEntity(msg, Some(&*oldent), Some(&*newent), false);
+            MSG_WriteDeltaEntity(msg, oldent, newent, false);
             oldindex += 1;
             newindex += 1;
             continue;
@@ -97,14 +105,14 @@ pub(crate) unsafe fn SV_EmitPacketEntities(from: *mut clientSnapshot_t, to: *mut
 
         if newnum < oldnum {
             // this is a new entity, send it from the baseline
-            MSG_WriteDeltaEntity(msg, Some(&sv.svEntities[newnum as usize].baseline), Some(&*newent), true);
+            MSG_WriteDeltaEntity(msg, Some(&sv.svEntities[newnum as usize].baseline), newent, true);
             newindex += 1;
             continue;
         }
 
         if newnum > oldnum {
             // the old entity isn't present in the new message
-            MSG_WriteDeltaEntity(msg, Some(&*oldent), None, true);
+            MSG_WriteDeltaEntity(msg, oldent, None, true);
             oldindex += 1;
             continue;
         }
@@ -113,34 +121,35 @@ pub(crate) unsafe fn SV_EmitPacketEntities(from: *mut clientSnapshot_t, to: *mut
     MSG_WriteBits(msg, MAX_GENTITIES - 1, GENTITYNUM_BITS); // end of packetentities
 }
 
-pub(crate) unsafe fn SV_WriteSnapshotToClient(client: *mut client_t, msg: &mut msg_t) {
-    let client = &mut *client;
-    let oldframe: *mut clientSnapshot_t;
+pub(crate) unsafe fn SV_WriteSnapshotToClient(st: &ServerState, cl: usize, msg: &mut msg_t) {
+    let svs = &st.svs;
+    let client = &svs.clients[cl];
+    let oldframe: Option<&clientSnapshot_t>;
     let lastframe: c_int;
 
     // this is the snapshot we are creating
-    let frame: *mut clientSnapshot_t = &mut client.frames[(client.netchan.outgoingSequence & PACKET_MASK) as usize];
+    let frame = &client.frames[(client.netchan.outgoingSequence & PACKET_MASK) as usize];
 
     // try to use a previous frame as the source for delta compressing the snapshot
     if client.deltaMessage <= 0 || client.state != CS_ACTIVE {
         // client is asking for a retransmit
-        oldframe = null_mut();
+        oldframe = None;
         lastframe = 0;
     } else if client.netchan.outgoingSequence.wrapping_sub(client.deltaMessage) >= PACKET_BACKUP - 3 {
         // client hasn't gotten a good message through in a long time
         com_dprintf!(c!("%s: Delta request from out of date packet.\n"), client.name.as_ptr());
-        oldframe = null_mut();
+        oldframe = None;
         lastframe = 0;
     } else {
         // we have a valid snapshot to delta from
-        let of: *mut clientSnapshot_t = &mut client.frames[(client.deltaMessage & PACKET_MASK) as usize];
+        let of = &client.frames[(client.deltaMessage & PACKET_MASK) as usize];
         // the snapshot's entities may still have rolled off the buffer, though
-        if (*of).first_entity <= svs.nextSnapshotEntities.wrapping_sub(svs.numSnapshotEntities) {
+        if of.first_entity <= svs.nextSnapshotEntities.wrapping_sub(svs.numSnapshotEntities()) {
             com_dprintf!(c!("%s: Delta request from out of date entities.\n"), client.name.as_ptr());
-            oldframe = null_mut();
+            oldframe = None;
             lastframe = 0;
         } else {
-            oldframe = of;
+            oldframe = Some(of);
             lastframe = client.netchan.outgoingSequence.wrapping_sub(client.deltaMessage);
         }
     }
@@ -169,18 +178,14 @@ pub(crate) unsafe fn SV_WriteSnapshotToClient(client: *mut client_t, msg: &mut m
     MSG_WriteByte(msg, snapFlags);
 
     // send over the areabits
-    MSG_WriteByte(msg, (*frame).areabytes);
-    MSG_WriteData(msg, &(&(*frame).areabits)[..(*frame).areabytes as usize]);
+    MSG_WriteByte(msg, frame.areabytes);
+    MSG_WriteData(msg, &frame.areabits[..frame.areabytes as usize]);
 
     // delta encode the playerstate
-    if !oldframe.is_null() {
-        MSG_WriteDeltaPlayerstate(msg, Some(&(*oldframe).ps), &(*frame).ps);
-    } else {
-        MSG_WriteDeltaPlayerstate(msg, None, &(*frame).ps);
-    }
+    MSG_WriteDeltaPlayerstate(msg, oldframe.map(|o| &o.ps), &frame.ps);
 
     // delta encode the entities
-    SV_EmitPacketEntities(oldframe, frame, msg);
+    SV_EmitPacketEntities(svs, &st.sv, oldframe, frame, msg);
 
     // padding for rate debugging
     if sv_padPackets.get().integer() != 0 {
@@ -191,8 +196,7 @@ pub(crate) unsafe fn SV_WriteSnapshotToClient(client: *mut client_t, msg: &mut m
 }
 
 /// (re)send all server commands the client hasn't acknowledged yet
-pub(crate) unsafe fn SV_UpdateServerCommandsToClient(client: *mut client_t, msg: &mut msg_t) {
-    let client = &mut *client;
+pub(crate) unsafe fn SV_UpdateServerCommandsToClient(client: &mut client_t, msg: &mut msg_t) {
     // write any unacknowledged serverCommands
     let mut i = client.reliableAcknowledge.wrapping_add(1);
     while i <= client.reliableSequence {
@@ -214,38 +218,38 @@ Build a client snapshot structure
 
 pub(crate) const MAX_SNAPSHOT_ENTITIES: usize = 1024;
 
-#[repr(C)]
 pub struct snapshotEntityNumbers_t {
     pub numSnapshotEntities: c_int,
     pub snapshotEntities: [c_int; MAX_SNAPSHOT_ENTITIES],
 }
 
-pub(crate) unsafe fn SV_AddEntToSnapshot(svEnt: *mut svEntity_t, gEnt: *mut sharedEntity_t, eNums: *mut snapshotEntityNumbers_t) {
+pub(crate) unsafe fn SV_AddEntToSnapshot(snapshotCounter: c_int, svEnt: &mut SvEntity, gEnt: *mut sharedEntity_t, eNums: &mut snapshotEntityNumbers_t) {
     // if we have already added this entity to this snapshot, don't add again
-    if (*svEnt).snapshotCounter == sv.snapshotCounter {
+    if svEnt.snapshotCounter == snapshotCounter {
         return;
     }
-    (*svEnt).snapshotCounter = sv.snapshotCounter;
+    svEnt.snapshotCounter = snapshotCounter;
 
     // if we are full, silently discard entities
-    if (*eNums).numSnapshotEntities == MAX_SNAPSHOT_ENTITIES as c_int {
+    if eNums.numSnapshotEntities == MAX_SNAPSHOT_ENTITIES as c_int {
         return;
     }
 
-    (*eNums).snapshotEntities[(*eNums).numSnapshotEntities as usize] = (*gEnt).s.number;
-    (*eNums).numSnapshotEntities += 1;
+    eNums.snapshotEntities[eNums.numSnapshotEntities as usize] = (*gEnt).s.number;
+    eNums.numSnapshotEntities += 1;
 }
 
 pub(crate) unsafe fn SV_AddEntitiesVisibleFromPoint(
+    sv: &mut Server,
     origin: *const f32,
-    frame: *mut clientSnapshot_t,
-    eNums: *mut snapshotEntityNumbers_t,
+    frame: &mut clientSnapshot_t,
+    eNums: &mut snapshotEntityNumbers_t,
     _portal: c_int,
 ) {
     // during an error shutdown message we may need to transmit
     // the shutdown message after the server has shutdown, so
     // specfically check for it
-    if sv.state == 0 {
+    if sv.state == SvState::Dead {
         return;
     }
 
@@ -254,13 +258,13 @@ pub(crate) unsafe fn SV_AddEntitiesVisibleFromPoint(
     let clientcluster = CM_LeafCluster(leafnum);
 
     // calculate the visible areas
-    (*frame).areabytes = CM_WriteAreaBits((*frame).areabits.as_mut_ptr(), clientarea);
+    frame.areabytes = CM_WriteAreaBits(frame.areabits.as_mut_ptr(), clientarea);
 
     let clientpvs = CM_ClusterPVS(clientcluster);
 
     let mut e: c_int = 0;
     while e < sv.num_entities {
-        let ent = SV_GentityNum(e);
+        let ent = SV_GentityNum(sv, e);
         e += 1;
         let e = e - 1;
 
@@ -280,45 +284,46 @@ pub(crate) unsafe fn SV_AddEntitiesVisibleFromPoint(
         }
 
         // entities can be flagged to be sent to only one client
-        if (*ent).r.svFlags & SVF_SINGLECLIENT != 0 && (*ent).r.singleClient != (*frame).ps.clientNum {
+        if (*ent).r.svFlags & SVF_SINGLECLIENT != 0 && (*ent).r.singleClient != frame.ps.clientNum {
             continue;
         }
         // entities can be flagged to be sent to everyone but one client
-        if (*ent).r.svFlags & SVF_NOTSINGLECLIENT != 0 && (*ent).r.singleClient == (*frame).ps.clientNum {
+        if (*ent).r.svFlags & SVF_NOTSINGLECLIENT != 0 && (*ent).r.singleClient == frame.ps.clientNum {
             continue;
         }
         // entities can be flagged to be sent to a given mask of clients
         if (*ent).r.svFlags & SVF_CLIENTMASK != 0 {
-            if (*frame).ps.clientNum >= 32 {
+            if frame.ps.clientNum >= 32 {
                 com_error!(ERR_DROP as c_int, c!("SVF_CLIENTMASK: cientNum > 32\n"));
             }
-            if (*frame).ps.clientNum < 0 {
+            if frame.ps.clientNum < 0 {
                 continue; // 1 << negative: see the module doc
             }
-            if !(*ent).r.singleClient & (1 << (*frame).ps.clientNum) != 0 {
+            if !(*ent).r.singleClient & (1 << frame.ps.clientNum) != 0 {
                 continue;
             }
         }
 
-        let svEnt = SV_SvEntityForGentity(ent);
+        let snapshotCounter = sv.snapshotCounter;
+        let svEnt = &mut sv.svEntities[sv_entity_num(ent)];
 
         // don't double add an entity through portals
-        if (*svEnt).snapshotCounter == sv.snapshotCounter {
+        if svEnt.snapshotCounter == snapshotCounter {
             continue;
         }
 
         // broadcast entities are always sent
         if (*ent).r.svFlags & SVF_BROADCAST != 0 {
-            SV_AddEntToSnapshot(svEnt, ent, eNums);
+            SV_AddEntToSnapshot(snapshotCounter, svEnt, ent, eNums);
             continue;
         }
 
         // ignore if not touching a PV leaf
         // check area
-        if CM_AreasConnected(clientarea, (*svEnt).areanum) == 0 {
+        if CM_AreasConnected(clientarea, svEnt.areanum) == 0 {
             // doors can legally straddle two areas, so
             // we may need to check another one
-            if CM_AreasConnected(clientarea, (*svEnt).areanum2) == 0 {
+            if CM_AreasConnected(clientarea, svEnt.areanum2) == 0 {
                 continue; // blocked by a door
             }
         }
@@ -327,13 +332,13 @@ pub(crate) unsafe fn SV_AddEntitiesVisibleFromPoint(
         let bit = |l: c_int| (*bitvector.offset((l >> 3) as isize) as c_int) & (1 << (l & 7)) != 0;
 
         // check individual leafs
-        if (*svEnt).numClusters == 0 {
+        if svEnt.numClusters == 0 {
             continue;
         }
         let mut l: c_int = 0;
         let mut i: c_int = 0;
-        while i < (*svEnt).numClusters {
-            l = (*svEnt).clusternums[i as usize];
+        while i < svEnt.numClusters {
+            l = svEnt.clusternums[i as usize];
             if bit(l) {
                 break;
             }
@@ -342,15 +347,15 @@ pub(crate) unsafe fn SV_AddEntitiesVisibleFromPoint(
 
         // if we haven't found it to be visible,
         // check overflow clusters that coudln't be stored
-        if i == (*svEnt).numClusters {
-            if (*svEnt).lastCluster != 0 {
-                while l <= (*svEnt).lastCluster {
+        if i == svEnt.numClusters {
+            if svEnt.lastCluster != 0 {
+                while l <= svEnt.lastCluster {
                     if bit(l) {
                         break;
                     }
                     l += 1;
                 }
-                if l == (*svEnt).lastCluster {
+                if l == svEnt.lastCluster {
                     continue; // not visible
                 }
             } else {
@@ -359,7 +364,7 @@ pub(crate) unsafe fn SV_AddEntitiesVisibleFromPoint(
         }
 
         // add it
-        SV_AddEntToSnapshot(svEnt, ent, eNums);
+        SV_AddEntToSnapshot(snapshotCounter, svEnt, ent, eNums);
 
         // if its a portal entity, add everything visible from its camera position
         if (*ent).r.svFlags & SVF_PORTAL != 0 {
@@ -375,7 +380,7 @@ pub(crate) unsafe fn SV_AddEntitiesVisibleFromPoint(
                     continue;
                 }
             }
-            SV_AddEntitiesVisibleFromPoint((*ent).s.origin2.as_ptr(), frame, eNums, 1);
+            SV_AddEntitiesVisibleFromPoint(sv, (*ent).s.origin2.as_ptr(), frame, eNums, 1);
         }
     }
 }
@@ -387,39 +392,41 @@ pub(crate) unsafe fn SV_AddEntitiesVisibleFromPoint(
 /// currently doesn't.
 ///
 /// For viewing through other player's eyes, clent can be something other than client->gentity
-pub(crate) unsafe fn SV_BuildClientSnapshot(client: *mut client_t) {
+pub(crate) unsafe fn SV_BuildClientSnapshot(st: &mut ServerState, cl: usize) {
     let mut entityNumbers: snapshotEntityNumbers_t = std::mem::zeroed();
+    let ServerState { svs, sv, .. } = st;
+    let ServerStatic { clients, snapshotEntities, nextSnapshotEntities, .. } = svs;
+    let client = &mut clients[cl];
 
     // bump the counter used to prevent double adding
     sv.snapshotCounter = sv.snapshotCounter.wrapping_add(1);
 
     // this is the frame we are creating
-    let frame: *mut clientSnapshot_t = &mut (*client).frames[((*client).netchan.outgoingSequence & PACKET_MASK) as usize];
+    let frame = &mut client.cl.frames[(client.cl.netchan.outgoingSequence & PACKET_MASK) as usize];
 
     // clear everything in this snapshot
     entityNumbers.numSnapshotEntities = 0;
-    (*frame).areabits = [0; MAX_MAP_AREA_BYTES as usize];
+    frame.areabits = [0; MAX_MAP_AREA_BYTES as usize];
 
     // https://zerowing.idsoftware.com/bugzilla/show_bug.cgi?id=62
-    (*frame).num_entities = 0;
+    frame.num_entities = 0;
 
-    let clent = (*client).gentity;
-    if clent.is_null() || (*client).state == CS_ZOMBIE {
+    let clent = client.cl.gentity;
+    if clent.is_null() || client.cl.state == CS_ZOMBIE {
         return;
     }
 
     // grab the current playerState_t
-    let ps = SV_GameClientNum(client.offset_from(svs.clients) as c_int);
-    (*frame).ps = *ps;
+    let ps = SV_GameClientNum(sv, cl as c_int);
+    frame.ps = *ps;
 
     // never send client's own entity, because it can
     // be regenerated from the playerstate
-    let clientNum = (*frame).ps.clientNum;
+    let clientNum = frame.ps.clientNum;
     if clientNum < 0 || clientNum >= MAX_GENTITIES {
         com_error!(ERR_DROP as c_int, c!("SV_SvEntityForGentity: bad gEnt"));
     }
-    let svEnt = &mut sv.svEntities[clientNum as usize];
-    svEnt.snapshotCounter = sv.snapshotCounter;
+    sv.svEntities[clientNum as usize].snapshotCounter = sv.snapshotCounter;
 
     // find the client's viewpoint
     let mut org: [f32; 3] = (*ps).origin;
@@ -427,7 +434,7 @@ pub(crate) unsafe fn SV_BuildClientSnapshot(client: *mut client_t) {
 
     // add all the entities directly visible to the eye, which
     // may include portal entities that merge other viewpoints
-    SV_AddEntitiesVisibleFromPoint(org.as_ptr(), frame, &mut entityNumbers, 0);
+    SV_AddEntitiesVisibleFromPoint(sv, org.as_ptr(), frame, &mut entityNumbers, 0);
 
     // if there were portals visible, there may be out of order entities
     // in the list which will need to be resorted for the delta compression
@@ -442,23 +449,23 @@ pub(crate) unsafe fn SV_BuildClientSnapshot(client: *mut client_t) {
 
     // now that all viewpoint's areabits have been OR'd together, invert
     // all of them to make it a mask vector, which is what the renderer wants
-    for b in (*frame).areabits.iter_mut() {
+    for b in frame.areabits.iter_mut() {
         *b ^= 0xff;
     }
 
     // copy the entity states out
-    (*frame).num_entities = 0;
-    (*frame).first_entity = svs.nextSnapshotEntities;
-    for i in 0..n {
-        let ent = SV_GentityNum(entityNumbers.snapshotEntities[i]);
-        let state = svs.snapshotEntities.offset((svs.nextSnapshotEntities % svs.numSnapshotEntities) as isize);
-        *state = (*ent).s;
-        svs.nextSnapshotEntities += 1;
+    let numSnapshotEntities = snapshotEntities.len() as c_int;
+    frame.num_entities = 0;
+    frame.first_entity = *nextSnapshotEntities;
+    for &e in &entityNumbers.snapshotEntities[..n] {
+        let ent = SV_GentityNum(sv, e);
+        snapshotEntities[(*nextSnapshotEntities % numSnapshotEntities) as usize] = (*ent).s;
+        *nextSnapshotEntities += 1;
         // this should never hit, map should always be restarted first in SV_Frame
-        if svs.nextSnapshotEntities >= 0x7FFFFFFE {
+        if *nextSnapshotEntities >= 0x7FFFFFFE {
             com_error!(ERR_FATAL as c_int, c!("svs.nextSnapshotEntities wrapped"));
         }
-        (*frame).num_entities += 1;
+        frame.num_entities += 1;
     }
 }
 
@@ -466,12 +473,12 @@ pub(crate) const HEADER_RATE_BYTES: c_int = 48; // include our header, IP header
 
 /// Return the number of msec a given size message is supposed
 /// to take to clear, based on the current rate
-pub(crate) unsafe fn SV_RateMsec(client: *mut client_t, mut messageSize: c_int) -> c_int {
+pub(crate) unsafe fn SV_RateMsec(client: &client_t, mut messageSize: c_int) -> c_int {
     // individual messages will never be larger than fragment size
     if messageSize > 1500 {
         messageSize = 1500;
     }
-    let mut rate = (*client).rate;
+    let mut rate = client.rate;
     if sv_maxRate.get().integer() != 0 {
         if sv_maxRate.get().integer() < 1000 {
             Cvar_Set(c!("sv_MaxRate"), c!("1000"));
@@ -487,17 +494,15 @@ pub(crate) unsafe fn SV_RateMsec(client: *mut client_t, mut messageSize: c_int) 
 }
 
 /// Called by SV_SendClientSnapshot and SV_SendClientGameState
-pub(crate) unsafe fn SV_SendMessageToClient(msg: &mut msg_t, client: *mut client_t) {
+pub(crate) unsafe fn SV_SendMessageToClient(msg: &mut msg_t, time: c_int, client: &mut Client) {
     // record information about the message
-    let idx = ((*client).netchan.outgoingSequence & PACKET_MASK) as usize;
-    (*client).frames[idx].messageSize = (*msg).cursize;
-    (*client).frames[idx].messageSent = svs.time;
-    (*client).frames[idx].messageAcked = -1;
+    let idx = (client.netchan.outgoingSequence & PACKET_MASK) as usize;
+    client.frames[idx].messageSize = msg.cursize;
+    client.frames[idx].messageSent = time;
+    client.frames[idx].messageAcked = -1;
 
     // send the datagram
     SV_Netchan_Transmit(client, msg); //msg->cursize, msg->data );
-
-    let client = &mut *client;
 
     // set nextSnapshotTime based on rate and requested number of updates
 
@@ -507,12 +512,12 @@ pub(crate) unsafe fn SV_SendMessageToClient(msg: &mut msg_t, client: *mut client
     if client.netchan.remoteAddress.type_ == NA_LOOPBACK
         || (sv_lanForceRate.get().integer() != 0 && Sys_IsLANAddress(client.netchan.remoteAddress) != 0)
     {
-        client.nextSnapshotTime = svs.time.wrapping_sub(1);
+        client.nextSnapshotTime = time.wrapping_sub(1);
         return;
     }
 
     // normal rate / snapshotMsec calculation
-    let mut rateMsec = SV_RateMsec(client, (*msg).cursize);
+    let mut rateMsec = SV_RateMsec(client, msg.cursize);
 
     if rateMsec < client.snapshotMsec {
         // never send more packets than this, no matter what the rate is at
@@ -522,30 +527,31 @@ pub(crate) unsafe fn SV_SendMessageToClient(msg: &mut msg_t, client: *mut client
         client.rateDelayed = 1;
     }
 
-    client.nextSnapshotTime = svs.time.wrapping_add(rateMsec);
+    client.nextSnapshotTime = time.wrapping_add(rateMsec);
 
     // don't pile up empty snapshots while connecting
     if client.state != CS_ACTIVE {
         // a gigantic connection message may have already put the nextSnapshotTime
         // more than a second away, so don't shorten it
         // do shorten if client is downloading
-        if client.downloadName[0] == 0 && client.nextSnapshotTime < svs.time.wrapping_add(1000) {
-            client.nextSnapshotTime = svs.time.wrapping_add(1000);
+        if client.downloadName[0] == 0 && client.nextSnapshotTime < time.wrapping_add(1000) {
+            client.nextSnapshotTime = time.wrapping_add(1000);
         }
     }
 }
 
 /// Also called by SV_FinalMessage
-pub(crate) unsafe fn SV_SendClientSnapshot(client: *mut client_t) {
+pub(crate) unsafe fn SV_SendClientSnapshot(st: &mut ServerState, cl: usize) {
     let mut msg_buf = [0u8; MAX_MSGLEN as usize];
     let mut msg: msg_t = std::mem::zeroed();
 
     // build the snapshot
-    SV_BuildClientSnapshot(client);
+    SV_BuildClientSnapshot(st, cl);
 
     // bots need to have their snapshots build, but
     // the query them directly without needing to be sent
-    if !(*client).gentity.is_null() && (*(*client).gentity).r.svFlags & SVF_BOT != 0 {
+    let gentity = st.svs.clients[cl].gentity;
+    if !gentity.is_null() && (*gentity).r.svFlags & SVF_BOT != 0 {
         return;
     }
 
@@ -554,53 +560,51 @@ pub(crate) unsafe fn SV_SendClientSnapshot(client: *mut client_t) {
 
     // NOTE, MRE: all server->client messages now acknowledge
     // let the client know which reliable clientCommands we have received
-    MSG_WriteLong(&mut msg, (*client).lastClientCommand);
+    MSG_WriteLong(&mut msg, st.svs.clients[cl].lastClientCommand);
 
     // (re)send any reliable server commands
-    SV_UpdateServerCommandsToClient(client, &mut msg);
+    SV_UpdateServerCommandsToClient(&mut st.svs.clients[cl], &mut msg);
 
     // send over all the relevant entityState_t
     // and the playerState_t
-    SV_WriteSnapshotToClient(client, &mut msg);
+    SV_WriteSnapshotToClient(st, cl, &mut msg);
 
     // Add any download data if the client is downloading
-    SV_WriteDownloadToClient(client, &mut msg);
+    let time = st.svs.time;
+    let client = &mut st.svs.clients[cl];
+    SV_WriteDownloadToClient(time, cl as c_int, client, &mut msg);
 
     // check for overflow
     if msg.overflowed != 0 {
-        com_printf!(c!("WARNING: msg overflowed for %s\n"), (*client).name.as_ptr());
+        com_printf!(c!("WARNING: msg overflowed for %s\n"), client.name.as_ptr());
         MSG_Clear(&mut msg);
     }
 
-    SV_SendMessageToClient(&mut msg, client);
+    SV_SendMessageToClient(&mut msg, time, client);
 }
 
-pub(crate) unsafe fn SV_SendClientMessages() {
+pub(crate) unsafe fn SV_SendClientMessages(st: &mut ServerState) {
     // send a message to each connected client
-    let mut c = svs.clients;
-    for _i in 0..sv_maxclients.get().integer() {
-        let cl = c;
-        c = c.add(1);
-        if (*cl).state == 0 {
+    for i in 0..maxclients() {
+        let time = st.svs.time;
+        let cl = &mut st.svs.clients[i];
+        if cl.state == 0 {
             continue; // not connected
         }
 
-        if svs.time < (*cl).nextSnapshotTime {
+        if time < cl.nextSnapshotTime {
             continue; // not time yet
         }
 
         // send additional message fragments if the last message
         // was too large to send at once
-        if (*cl).netchan.unsentFragments != 0 {
-            (*cl).nextSnapshotTime = svs.time.wrapping_add(SV_RateMsec(
-                cl,
-                (*cl).netchan.unsentLength.wrapping_sub((*cl).netchan.unsentFragmentStart),
-            ));
+        if cl.netchan.unsentFragments != 0 {
+            cl.nextSnapshotTime = time.wrapping_add(SV_RateMsec(cl, cl.netchan.unsentLength.wrapping_sub(cl.netchan.unsentFragmentStart)));
             SV_Netchan_TransmitNextFragment(cl);
             continue;
         }
 
         // generate and send a new message
-        SV_SendClientSnapshot(cl);
+        SV_SendClientSnapshot(st, i);
     }
 }
