@@ -16,5 +16,6 @@ q3host = { path = "../q3host" }
 libc = "0.2"
 
 [dev-dependencies]
+q3testkit = { path = "../q3testkit" }
 q3ref-platform = { path = "../q3ref-platform" }
 proptest = "1"

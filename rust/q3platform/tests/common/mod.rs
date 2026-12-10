@@ -86,9 +86,13 @@ pub fn child(scenario: &str, side: &str, env: &[(&str, &str)]) -> Child {
     Child { stdout, stderr, status: o.status.code(), signal: o.status.signal() }
 }
 
-/// In a child: write the marker to fd 1 and fd 2.
+/// In a child: write the marker to fd 1 and fd 2. The child is made not
+/// dumpable first: the crash scenarios then die of their signal without a
+/// core dump, so the system's crash reporter (apport, systemd-coredump),
+/// which took about a second per crash, never runs.
 pub fn child_start() {
     unsafe {
+        libc::prctl(libc::PR_SET_DUMPABLE, 0);
         libc::write(1, MARK.as_ptr() as *const _, MARK.len());
         libc::write(2, MARK.as_ptr() as *const _, MARK.len());
     }

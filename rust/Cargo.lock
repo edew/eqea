@@ -532,6 +532,7 @@ dependencies = [
  "q3host",
  "q3ref-platform",
  "q3shared",
+ "q3testkit",
  "q3types",
 ]
 
@@ -675,6 +676,7 @@ dependencies = [
  "q3platform",
  "q3ref-platform",
  "q3shared",
+ "q3testkit",
  "q3types",
  "q3vk",
  "sdl3-sys",

@@ -1,8 +1,14 @@
 //! q3platform against the original C (q3ref-platform): unix_main.c,
 //! unix_net.c, unix_shared.c, linux_common.c and linux_signals.c, each
 //! function run on both sides with the same input and the same engine
-//! (the shim), and everything compared: return values, the buffers and
-//! globals written, and what was printed or logged.
+//! (the shim), and the outputs compared: return values, the buffers
+//! written, what was printed or logged, the engine calls made (the shim
+//! logs them) and what a child process wrote and how it ended. The
+//! globals both sides keep (the event queue's indexes, the history, the
+//! local addresses, the tty's state) are compared as well only with
+//! `Q3H_STATE=1` (q3testkit::state): each is also observable through an
+//! output checked here, and a comparison of the globals themselves breaks
+//! on any refactor of the Rust side's data.
 //!
 //! What reads stdin, exits or installs signal handlers runs in a child
 //! process (this binary again, `child_entry` only), once per side.
@@ -14,6 +20,7 @@ use common::*;
 use proptest::prelude::*;
 use q3platform::sys::*;
 use q3platform::{linux_common as lc, linux_signals as ls, unix_main as um, unix_net as un, unix_shared as us};
+use q3testkit::state;
 use std::ffi::{c_char, c_int, c_void, CString};
 use std::ptr::{addr_of, addr_of_mut, null_mut};
 
@@ -249,10 +256,13 @@ fn netadr() -> impl Strategy<Value = cref::NetAdr> {
 }
 
 // ---------------------------------------------------------------------------
-// layouts
+// layouts (internal state: only with Q3H_STATE=1)
 
 #[test]
 fn layouts() {
+    if !state::enabled() {
+        return;
+    }
     unsafe {
         assert_eq!(std::mem::size_of::<sysEvent_t>() as c_int, cref::ref_sizeof_sysEvent_t());
         assert_eq!(std::mem::size_of::<netadr_t>() as c_int, cref::ref_sizeof_netadr_t());
@@ -422,10 +432,18 @@ fn get_local_address() {
         let cl = std::slice::from_raw_parts(cref::ref_p_localIP(), 64).to_vec();
         un::NET_GetLocalAddress();
         let r = out();
-        let rl: Vec<u8> = un::localIP.iter().flatten().copied().collect();
         assert_eq!(c, r);
-        assert_eq!(cn, un::numIP);
-        assert_eq!(cl, rl);
+        // the addresses it found, as Sys_ShowIP prints them
+        cref::ref_Sys_ShowIP();
+        let c = out();
+        un::Sys_ShowIP();
+        assert_eq!(c, out());
+        assert!(c.contains("IP: "), "{c}");
+        if state::enabled() {
+            let rl: Vec<u8> = un::localIP.iter().flatten().copied().collect();
+            assert_eq!(cn, un::numIP);
+            assert_eq!(cl, rl);
+        }
         set_local_ips(&[]);
     }
 }
@@ -505,25 +523,25 @@ fn udp_loopback() {
             let ev2 = get_event(side_c);
             let big_log = out().replace(&port.to_string(), "PORT");
 
-            // shutdown
+            // shutdown: the socket is closed
             if side_c {
                 cref::ref_NET_Shutdown();
-                assert_eq!(cref::ref_ip_socket, 0);
             } else {
                 un::NET_Shutdown();
-                assert_eq!(un::ip_socket, 0);
+            }
+            assert_eq!(libc::fcntl(sock, libc::F_GETFD), -1, "socket {sock} still open");
+            if state::enabled() {
+                assert_eq!(if side_c { cref::ref_ip_socket } else { un::ip_socket }, 0);
             }
             results.push((open_log, send_log, empty, empty_log, ev, ev_log, ev2, big_log));
         }
     }
-    // The packet event's time is the clock's; its netadr_t's ipx[] is
-    // what Sys_GetEvent's local held (uninitialised in the C, zero here)
+    // The packet event's netadr_t's ipx[] is what Sys_GetEvent's local
+    // held (uninitialised in the C, zero here)
     for r in results.iter_mut() {
-        r.4 .0 = 0;
         if let Some(d) = r.4 .5.as_mut() {
             d[8..18].fill(0);
         }
-        r.6 .0 = 0;
     }
     let r = results.pop().unwrap();
     let c = results.pop().unwrap();
@@ -532,20 +550,17 @@ fn udp_loopback() {
 }
 
 /// What Sys_GetEvent returned, the pointer's data instead of the pointer,
-/// and the time only when it came from the queue.
+/// and the time only when it is one the test queued (otherwise it is the
+/// clock's: -1).
 type Ev = (c_int, c_uint, c_int, c_int, c_int, Option<Vec<u8>>);
 use std::ffi::c_uint;
 
+/// The times the tests give Sys_QueEvent: far above any Sys_Milliseconds
+/// of a test run, so an event with one came from the queue
+const QUEUED_TIMES: std::ops::Range<c_int> = 1_000_000_000..1_000_100_000;
+
 unsafe fn get_event(side_c: bool) -> Ev {
-    let (queued, e) = if side_c {
-        let q = cref::ref_eventHead > cref::ref_eventTail;
-        let e = cref::ref_Sys_GetEvent();
-        (q, e)
-    } else {
-        let q = um::eventHead > um::eventTail;
-        let e: cref::SysEvent = std::mem::transmute(um::Sys_GetEvent());
-        (q, e)
-    };
+    let e = if side_c { cref::ref_Sys_GetEvent() } else { std::mem::transmute(um::Sys_GetEvent()) };
     let data = if e.evPtr.is_null() {
         None
     } else {
@@ -553,7 +568,7 @@ unsafe fn get_event(side_c: bool) -> Ev {
         libc::free(e.evPtr);
         Some(v)
     };
-    let time = if queued || e.evType != 0 { e.evTime } else { -1 };
+    let time = if QUEUED_TIMES.contains(&e.evTime) { e.evTime } else { -1 };
     (time, e.evType, e.evValue, e.evValue2, e.evPtrLength, data)
 }
 
@@ -568,7 +583,7 @@ enum EvOp {
 
 fn ev_op() -> impl Strategy<Value = EvOp> {
     prop_oneof![
-        4 => (1..100000, 0u32..8, any::<c_int>(), any::<c_int>(), proptest::option::of(any::<u32>()))
+        4 => (QUEUED_TIMES, 0u32..8, any::<c_int>(), any::<c_int>(), proptest::option::of(any::<u32>()))
             .prop_map(|(time, type_, value, value2, data)| EvOp::Que { time, type_, value, value2, data }),
         1 => Just(EvOp::Get),
     ]
@@ -606,13 +621,14 @@ unsafe fn run_events(side_c: bool, ops: &[EvOp]) -> (Vec<Ev>, String, c_int) {
             EvOp::Get => got.push(get_event(side_c)),
         }
     }
-    // drain
+    // drain, up to the first event not from the queue
     loop {
-        let more = if side_c { cref::ref_eventHead > cref::ref_eventTail } else { um::eventHead > um::eventTail };
-        if !more {
+        let e = get_event(side_c);
+        let queued = e.0 != -1;
+        got.push(e);
+        if !queued {
             break;
         }
-        got.push(get_event(side_c));
     }
     (got, out(), cref::plt_zfree_count - z0)
 }
@@ -630,8 +646,10 @@ proptest! {
             let c = run_events(true, &ops);
             let r = run_events(false, &ops);
             prop_assert_eq!(&c, &r);
-            prop_assert_eq!(cref::ref_eventHead, um::eventHead);
-            prop_assert_eq!(cref::ref_eventTail, um::eventTail);
+            if state::enabled() {
+                prop_assert_eq!(cref::ref_eventHead, um::eventHead);
+                prop_assert_eq!(cref::ref_eventTail, um::eventTail);
+            }
             reset_queues();
         }
     }
@@ -656,6 +674,18 @@ fn hist_op() -> impl Strategy<Value = HistOp> {
     ]
 }
 
+/// What Hist_Prev/Hist_Next returned: its index into ttyEditLines (state)
+/// and the line's bytes (None for NULL)
+type HistRet = (isize, Option<Vec<u8>>);
+
+unsafe fn hist_ret(p: *mut field_t, base: *mut field_t) -> HistRet {
+    if p.is_null() {
+        (-1, None)
+    } else {
+        (p.offset_from(base), Some(field_bytes(p as *const c_void)))
+    }
+}
+
 unsafe fn field_bytes(p: *const c_void) -> Vec<u8> {
     std::slice::from_raw_parts(p as *const u8, std::mem::size_of::<field_t>()).to_vec()
 }
@@ -663,8 +693,9 @@ unsafe fn field_bytes(p: *const c_void) -> Vec<u8> {
 proptest! {
     #![proptest_config(ProptestConfig { cases: 256, ..ProptestConfig::default() })]
 
-    /// Hist_Add, Hist_Prev, Hist_Next: what they return (as an index into
-    /// ttyEditLines), the lines and the counters
+    /// Hist_Add, Hist_Prev, Hist_Next: the line they return (its bytes);
+    /// with Q3H_STATE=1 also its index into ttyEditLines, the lines and
+    /// the counters
     #[test]
     fn history(ops in proptest::collection::vec(hist_op(), 0..120)) {
         let _g = lock();
@@ -690,24 +721,27 @@ proptest! {
                         let mut g = f;
                         cref::ref_Hist_Add(&mut f as *mut field_t as *mut c_void);
                         um::Hist_Add(&mut g);
-                        (0, 0)
+                        continue;
                     }
                     HistOp::Prev => {
                         let c = cref::ref_Hist_Prev() as *mut field_t;
                         let r = um::Hist_Prev();
-                        (if c.is_null() { -1 } else { c.offset_from(cl) }, if r.is_null() { -1 } else { r.offset_from(rl) })
+                        (hist_ret(c, cl), hist_ret(r, rl))
                     }
                     HistOp::Next => {
                         let c = cref::ref_Hist_Next() as *mut field_t;
                         let r = um::Hist_Next();
-                        (if c.is_null() { -1 } else { c.offset_from(cl) }, if r.is_null() { -1 } else { r.offset_from(rl) })
+                        (hist_ret(c, cl), hist_ret(r, rl))
                     }
                 };
-                prop_assert_eq!(c, r, "{:?}", op);
-                prop_assert_eq!(*cref::ref_p_hist_current(), um::hist_current);
-                prop_assert_eq!(*cref::ref_p_hist_count(), um::hist_count);
+                prop_assert_eq!(&c.1, &r.1, "{:?}", op);
+                if state::enabled() {
+                    prop_assert_eq!(c.0, r.0, "{:?}", op);
+                    prop_assert_eq!(*cref::ref_p_hist_current(), um::hist_current);
+                    prop_assert_eq!(*cref::ref_p_hist_count(), um::hist_count);
+                }
             }
-            for i in 0..32 {
+            for i in 0..if state::enabled() { 32 } else { 0 } {
                 prop_assert_eq!(field_bytes(cl.add(i) as *const c_void), field_bytes(rl.add(i) as *const c_void), "line {}", i);
             }
         }
@@ -962,8 +996,10 @@ fn milliseconds() {
             let r = us::Sys_Milliseconds();
             let d = r.wrapping_sub(c);
             assert!((0..1000).contains(&d), "base {base}: C {c}, Rust {r}");
-            assert_eq!(c, cref::ref_curtime);
-            assert_eq!(r, us::curtime);
+            if state::enabled() {
+                assert_eq!(c, cref::ref_curtime);
+                assert_eq!(r, us::curtime);
+            }
         }
         // the first call sets the base
         cref::ref_sys_timeBase = 0;
@@ -971,7 +1007,9 @@ fn milliseconds() {
         let c = cref::ref_Sys_Milliseconds();
         let r = us::Sys_Milliseconds();
         assert!((0..1000).contains(&c) && (0..1000).contains(&r));
-        assert!(cref::ref_sys_timeBase.abs_diff(us::sys_timeBase) <= 1);
+        if state::enabled() {
+            assert!(cref::ref_sys_timeBase.abs_diff(us::sys_timeBase) <= 1);
+        }
     }
 }
 
@@ -1335,7 +1373,10 @@ unsafe fn run_child(scenario: &str, c: bool) {
                 std::slice::from_raw_parts(addr_of!(um::ttyEditLines) as *const u8, 32 * std::mem::size_of::<field_t>())
                     .to_vec()
             };
-            say(&format!("\n[calls {calls} hist {hc}/{hn}]\n[con {}]\n[lines {}]\n", hex(&con), hex(&all_lines)));
+            say(&format!("\n[calls {calls}]\n"));
+            if state::enabled() {
+                say(&format!("[hist {hc}/{hn}]\n[con {}]\n[lines {}]\n", hex(&con), hex(&all_lines)));
+            }
         }
         "ded" => {
             let input = unhex(&std::env::var("Q3PLT_INPUT").unwrap());
@@ -1349,11 +1390,14 @@ unsafe fn run_child(scenario: &str, c: bool) {
                     (um::eventHead > um::eventTail, std::mem::transmute::<sysEvent_t, cref::SysEvent>(um::Sys_GetEvent()))
                 };
                 let data = if e.evPtr.is_null() { "-".into() } else { cstr(e.evPtr as *const c_char) };
-                say(&format!("<{q} {} {} {} {} {}>\n", e.evType, e.evValue, e.evValue2, e.evPtrLength, data));
+                let q = if state::enabled() { format!("{q} ") } else { String::new() };
+                say(&format!("<{q}{} {} {} {} {}>\n", e.evType, e.evValue, e.evValue2, e.evPtrLength, data));
                 n += 1;
             }
             let active = if c { cref::ref_stdin_active } else { um::stdin_active };
-            say(&format!("[stdin_active {active}]\n"));
+            if state::enabled() {
+                say(&format!("[stdin_active {active}]\n"));
+            }
         }
         "error" => {
             if c {
@@ -1487,8 +1531,11 @@ unsafe fn run_child(scenario: &str, c: bool) {
             } else {
                 (um::ttycon_on, um::tty_erase, um::tty_eof)
             };
+            if state::enabled() {
+                say(&format!("[on {on} erase {erase} eof {eof}]\n"));
+            }
             say(&format!(
-                "[on {on} erase {erase} eof {eof} lflag {:o} iflag {:o} vmin {} vtime {}]\n",
+                "[lflag {:o} iflag {:o} vmin {} vtime {}]\n",
                 tc.c_lflag,
                 tc.c_iflag,
                 tc.c_cc[libc::VMIN],

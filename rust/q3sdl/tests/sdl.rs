@@ -86,9 +86,13 @@ unsafe fn cvar(name: &CStr, value: &str) -> *mut cvar_t {
 // layouts
 
 /// bindgen's structs against the C compiler's, for the structs the SDL
-/// layer shares with the renderer, the client and cgame (glconfig_t)
+/// layer shares with the renderer, the client and cgame (glconfig_t);
+/// internal state: only with Q3H_STATE=1
 #[test]
 fn layouts() {
+    if !q3testkit::state::enabled() {
+        return;
+    }
     unsafe {
         assert_eq!(std::mem::size_of::<glconfig_t>() as c_int, cref::plt_sizeof_glconfig_t());
         assert_eq!(std::mem::size_of::<glstate_t>() as c_int, cref::plt_sizeof_glstate_t());
@@ -289,13 +293,18 @@ fn mouse_and_joystick() {
         inp::mouse_dy = -3.5;
         inp::IN_SendMouseMotion();
         assert_eq!(take_events(), [(SE_MOUSE, 2, -3, 0)]);
-        assert_eq!((inp::mouse_dx, inp::mouse_dy), (0.75, -0.5));
+        // the remainder kept shows in the next motion (below)
+        if q3testkit::state::enabled() {
+            assert_eq!((inp::mouse_dx, inp::mouse_dy), (0.75, -0.5));
+        }
         inp::IN_SendMouseMotion();
         assert_eq!(take_events(), []);
         inp::mouse_dx += 0.5;
         inp::IN_SendMouseMotion();
         assert_eq!(take_events(), [(SE_MOUSE, 1, 0, 0)]);
-        assert_eq!((inp::mouse_dx, inp::mouse_dy), (0.25, -0.5));
+        if q3testkit::state::enabled() {
+            assert_eq!((inp::mouse_dx, inp::mouse_dy), (0.25, -0.5));
+        }
         inp::mouse_dx = 0.0;
         inp::mouse_dy = 0.0;
 
@@ -485,7 +494,10 @@ fn sdl_event_pump() {
             out(),
             "joystick axis 0: 32767\njoystick axis 1: -32768\njoystick axis 5: 1000\n[Cbuf_ExecuteText 2 quit\n]"
         );
-        assert_eq!((inp::mouse_active, inp::mouse_dx, inp::mouse_dy), (0, -0.75, 0.25));
+        assert_eq!(inp::mouse_active, 0);
+        if q3testkit::state::enabled() {
+            assert_eq!((inp::mouse_dx, inp::mouse_dy), (-0.75, 0.25));
+        }
         inp::mouse_dx = 0.0;
         inp::mouse_dy = 0.0;
         SDL_QuitSubSystem(SDL_INIT_VIDEO);
