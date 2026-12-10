@@ -560,7 +560,6 @@ name = "q3ref-cgame"
 version = "0.1.0"
 dependencies = [
  "cc",
- "proptest",
  "q3botlib",
  "q3cgame",
  "q3cgame-mp",

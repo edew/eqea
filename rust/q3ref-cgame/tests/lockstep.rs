@@ -19,12 +19,11 @@
 //! CG_LAST_ATTACKER, and vid_restart (CG_SHUTDOWN, a fresh module, CG_INIT). After every call
 //! into a module the two are compared: every syscall it made, normalised
 //! (strings, vectors and the structs it hands the renderer by content,
-//! floats by bits, pointers by the module object they point into), with
-//! the results; then the module state: cg, cgs, cg_entities, cg_weapons,
-//! cg_items, the mark polys, the local entities, cg_pmove, the cvars of
-//! cvarTable, and other file-scope globals, field by field (pointers
-//! normalised to the object they point into). The first difference stops
-//! the case with the seed, the frame, the call, and a readable diff.
+//! floats by bits, pointers null or not), with the results. (The module
+//! state is not compared: the Rust module keeps it in one CgState since
+//! phase 5, which no longer matches the C's globals symbol by symbol.)
+//! The first difference stops the case with the seed, the frame, the call,
+//! and a readable diff.
 //!
 //! Run (from the checkout, through harness/heavy.sh):
 //!
@@ -36,8 +35,7 @@
 //! per game, default 4; 2 in a debug build), LOCKSTEP_FRAMES (client frames
 //! per case, default 2000; 600 in a debug build), LOCKSTEP_GAME (baseq3,
 //! missionpack, both: default both), LOCKSTEP_CASE (run only that case
-//! index), LOCKSTEP_STATE (call: compare the state after every module
-//! call, the default; frame: after every frame only; off), LOCKSTEP_VERBOSE=1 (each action; 2: with all
+//! index), LOCKSTEP_VERBOSE=1 (each action; 2: with all
 //! syscalls). The paks: q3testkit::paks (Q3H_PAKS or the reference
 //! install or Steam's for baseq3, Q3H_MP_PAKS or the reference install for
 //! missionpack; Q3H_REQUIRE_PAKS=1 makes a missing pak a failure).
@@ -63,13 +61,12 @@ mod native;
 #[path = "lockstep/walk.rs"]
 mod walk;
 
-use std::collections::HashMap;
 use std::ffi::{c_char, c_int, c_void, CString};
 use std::path::PathBuf;
 use std::time::Instant;
 
 use host::*;
-use walk::{base, mp, Bases, Ctx, Walk, V};
+use walk::base;
 
 // ------------------------------------------------------------------ RNG
 
@@ -262,220 +259,6 @@ unsafe fn give_back(mp: bool, c: native::Native, r: native::Native) {
     m.r = Some(r);
 }
 
-// ------------------------------------------------------- state compare
-
-/// One object of a module's state: how to walk it and diff two walks.
-struct Obj {
-    name: &'static str,
-    walk: unsafe fn(usize, &mut Ctx),
-    diff: fn(&str, &[V], &[V], &str, &str, usize) -> Vec<String>,
-    size: usize,
-    /// a module may lack it (the linker drops unreferenced statics)
-    optional: bool,
-}
-
-fn obj<T: Walk + 'static>(name: &'static str) -> Obj {
-    Obj {
-        name,
-        walk: walk::walk_one::<T>,
-        diff: walk::diff_lines::<T>,
-        size: std::mem::size_of::<T>(),
-        optional: std::any::type_name::<T>().contains("Raw<"),
-    }
-}
-
-/// Bytes, for objects of types the headers do not declare (no pointers).
-#[derive(Clone, Copy)]
-struct Raw<const N: usize>([u8; N]);
-impl<const N: usize> Walk for Raw<N> {
-    unsafe fn walk(p: *const Self, c: &mut Ctx) {
-        for i in 0..N {
-            c.enter_idx(i);
-            c.push(V::B(*(p as *const u8).add(i)));
-            c.leave();
-        }
-    }
-}
-
-/// An array of N pointers into the module's data.
-#[derive(Clone, Copy)]
-struct Ptrs<const N: usize>([usize; N]);
-impl<const N: usize> Walk for Ptrs<N> {
-    unsafe fn walk(p: *const Self, c: &mut Ctx) {
-        for i in 0..N {
-            c.enter_idx(i);
-            let v = c.data_ptr(*(p as *const usize).add(i));
-            c.push(v);
-            c.leave();
-        }
-    }
-}
-
-/// cg_main.c's cvarTable_t (not in a header)
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct CvarTableEntry<C: Copy> {
-    vm_cvar: *mut C,
-    name: *mut c_char,
-    default: *mut c_char,
-    flags: c_int,
-}
-
-/// The cvars cvarTable names, each walked through its pointer.
-struct CvarTable<C: Copy, const N: usize>([CvarTableEntry<C>; N]);
-impl<C: Copy + Walk, const N: usize> Walk for CvarTable<C, N> {
-    unsafe fn walk(p: *const Self, c: &mut Ctx) {
-        let e = p as *const CvarTableEntry<C>;
-        for i in 0..N {
-            let x = *e.add(i);
-            c.enter_idx(i);
-            c.enter("name");
-            let v = c.str_ptr(x.name as usize);
-            c.push(v);
-            c.leave();
-            c.enter("vmCvar");
-            let v = c.data_ptr(x.vm_cvar as usize);
-            c.push(v);
-            if !x.vm_cvar.is_null() {
-                C::walk(x.vm_cvar, c);
-            }
-            c.leave();
-            c.leave();
-        }
-    }
-}
-
-macro_rules! objects {
-    ($m:ident, $extra:expr) => {{
-        let mut v = vec![
-            obj::<$m::cg_t>("cg"),
-            obj::<$m::cgs_t>("cgs"),
-            obj::<[$m::centity_s; 1024]>("cg_entities"),
-            obj::<[$m::weaponInfo_s; 16]>("cg_weapons"),
-            obj::<[$m::itemInfo_t; 256]>("cg_items"),
-            obj::<[$m::markPoly_s; 256]>("cg_markPolys"),
-            obj::<$m::markPoly_s>("cg_activeMarkPolys"),
-            obj::<Ptrs<1>>("cg_freeMarkPolys"),
-            obj::<[$m::localEntity_s; 512]>("cg_localEntities"),
-            obj::<$m::localEntity_s>("cg_activeLocalEntities"),
-            obj::<Ptrs<1>>("cg_freeLocalEntities"),
-            obj::<$m::pmove_t>("cg_pmove"),
-            obj::<Ptrs<256>>("cg_solidEntities"),
-            obj::<Ptrs<256>>("cg_triggerEntities"),
-            obj::<Raw<4>>("cg_numSolidEntities"),
-            obj::<Raw<4>>("cg_numTriggerEntities"),
-            obj::<Raw<1544>>("lagometer"),
-            obj::<Raw<256>>("teamChat1"),
-            obj::<Raw<256>>("teamChat2"),
-            obj::<Raw<256>>("systemChat"),
-            obj::<Raw<128>>("sortedTeamPlayers"),
-            obj::<Raw<4>>("numSortedTeamPlayers"),
-            obj::<Raw<104>>("loadingItemIcons"),
-            obj::<Raw<64>>("loadingPlayerIcons"),
-            obj::<Raw<4>>("loadingItemIconCount"),
-            obj::<Raw<4>>("loadingPlayerIconCount"),
-            obj::<Raw<4>>("forceModelModificationCount"),
-            obj::<Raw<4>>("localClient"),
-            obj::<Raw<4>>("markTotal"),
-            obj::<Raw<4>>("proxTime"),
-            obj::<Raw<4>>("proxTick"),
-            obj::<Raw<4>>("proxCounter"),
-            obj::<Raw<16>>("previousTimes"),
-            obj::<Raw<4>>("previous"),
-            // bg_lib.c's rand() seed, as the QVM links it (ub-patches/12)
-            obj::<Raw<4>>("randSeed"),
-        ];
-        v.extend($extra);
-        v
-    }};
-}
-
-fn objects_for(mp: bool) -> Vec<Obj> {
-    if mp {
-        objects!(mp, [
-            obj::<mp::displayContextDef_t>("cgDC"),
-            obj::<Raw<4>>("drawTeamOverlayModificationCount"),
-            obj::<Raw<4>>("firstTime"),
-            // (menuScoreboard points into ui_shared.c's menus, which the
-            // Rust module keeps in owned state: not compared)
-            obj::<Raw<4352>>("headModelVoiceChat"),
-            obj::<Raw<9984>>("voiceChatBuffer"),
-            // (ui_shared.c's menus, rust/q3uishared: owned state in the
-            // Rust module, not compared)
-        ])
-    } else {
-        objects!(base, [])
-    }
-}
-
-/// The C's cvarTable size decides the Rust one's (both are walked as the
-/// C's count).
-fn cvar_table_obj(mp: bool, count: usize) -> Option<Obj> {
-    macro_rules! ct {
-        ($m:ident, $($n:literal),*) => {
-            match count {
-                $($n => Some(obj::<CvarTable<$m::vmCvar_t, $n>>("cvarTable")),)*
-                _ => None,
-            }
-        };
-    }
-    if mp {
-        ct!(mp, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110)
-    } else {
-        ct!(base, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110)
-    }
-}
-
-/// A little-endian integer of `size` bytes (at most 8) at p.
-unsafe fn read_le(p: usize, size: usize) -> u64 {
-    let mut v = 0u64;
-    for i in 0..size {
-        v |= (*(p as *const u8).add(i) as u64) << (8 * i);
-    }
-    v
-}
-
-/// The first state difference between the two modules, as diff lines.
-fn compare_state(objs: &[Obj], a: &Host, b: &Host) -> Option<Vec<String>> {
-    let mut ca_cache = HashMap::new();
-    let mut cb_cache = HashMap::new();
-    for o in objs {
-        let (pa, sa) = a.part.syms.by_name.get(o.name).map(|&(v, s)| (a.part.bias + v, s)).unwrap_or((0, 0));
-        let (pb, sb) = b.part.syms.by_name.get(o.name).map(|&(v, s)| (b.part.bias + v, s)).unwrap_or((0, 0));
-        if pa == 0 && pb == 0 {
-            continue;
-        }
-        if pa == 0 || pb == 0 {
-            if o.optional {
-                continue;
-            }
-            return Some(vec![format!("{}: only in {}", o.name, if pa != 0 { a.label() } else { b.label() })]);
-        }
-        // LLVM stores a Rust static that only ever holds 0 or 1 (a
-        // qboolean) as one byte: small scalars compare by value
-        if o.optional && (sa != sb) && sa <= 8 && sb <= 8 && o.size <= 8 {
-            let (va, vb) = unsafe { (read_le(pa, sa), read_le(pb, sb)) };
-            if va != vb {
-                return Some(vec![format!("{}: {} {va} | {} {vb}", o.name, a.label(), b.label())]);
-            }
-            continue;
-        }
-        if o.name != "cvarTable" && (sa != o.size || sb != o.size) && sa != 0 && sb != 0 {
-            return Some(vec![format!("{}: size {} in {}, {} in {}, {} here", o.name, sa, a.label(), sb, b.label(), o.size)]);
-        }
-        let mut ca = Ctx::new(Bases::default(), Some(&a.part), &mut ca_cache, false);
-        let mut cb = Ctx::new(Bases::default(), Some(&b.part), &mut cb_cache, false);
-        unsafe {
-            (o.walk)(pa, &mut ca);
-            (o.walk)(pb, &mut cb);
-        }
-        if ca.out != cb.out {
-            return Some((o.diff)(&format!("{}.", o.name), &ca.out, &cb.out, &a.label(), &b.label(), 40));
-        }
-    }
-    None
-}
-
 // ------------------------------------------------------- event compare
 
 fn show_ev(e: &Ev) -> String {
@@ -531,26 +314,16 @@ fn ev_diff(a: &Ev, b: &Ev) -> Vec<String> {
 
 // ------------------------------------------------------------- the case
 
-#[derive(Clone, Copy, PartialEq)]
-enum StateMode {
-    Call,
-    Frame,
-    Off,
-}
-
 struct Case {
     mp: bool,
     seed: u64,
     frames: u64,
-    state: StateMode,
     verbose: u64,
 }
 
 struct Pair {
     c: Box<Host>,
     r: Box<Host>,
-    objs: Vec<Obj>,
-    state: StateMode,
     verbose: u64,
     frame: u64,
     action: String,
@@ -571,10 +344,10 @@ impl Pair {
         if self.r.ended.is_none() {
             f(&mut self.r);
         }
-        self.check(true)
+        self.check()
     }
 
-    unsafe fn check(&mut self, call_done: bool) -> Result<(), String> {
+    unsafe fn check(&mut self) -> Result<(), String> {
         let ea = &self.c.events[self.seen.0..];
         let eb = &self.r.events[self.seen.1..];
         if self.verbose >= 2 {
@@ -611,21 +384,6 @@ impl Pair {
             self.c.events.clear();
             self.r.events.clear();
             self.seen = (0, 0);
-        }
-        if call_done && self.state == StateMode::Call {
-            self.compare_state()?;
-        }
-        Ok(())
-    }
-
-    fn compare_state(&self) -> Result<(), String> {
-        if let Some(d) = compare_state(&self.objs, &self.c, &self.r) {
-            return Err(format!(
-                "frame {}, after {}: the modules' state differs:\n  {}",
-                self.frame,
-                self.action,
-                d.join("\n  ")
-            ));
         }
         Ok(())
     }
@@ -1132,29 +890,11 @@ unsafe fn run_case(case: &Case, dm: &demo::Demo, gs: &demo::GameState, gs_msg: u
     let mut pair = Pair {
         c: Host::new(cm, mp, world),
         r: Host::new(rm, mp, world),
-        objs: objects_for(mp),
-        state: case.state,
         verbose: case.verbose,
         frame: 0,
         action: String::new(),
         seen: (0, 0),
     };
-    if let Some(&(_, size)) = pair.c.part.syms.by_name.get("cvarTable") {
-        if let Some(o) = cvar_table_obj(mp, size / 32) {
-            pair.objs.push(o);
-        }
-    }
-    if case.verbose >= 1 || case.seed % 1000 == 0 {
-        let miss: Vec<String> = pair
-            .objs
-            .iter()
-            .filter(|o| !pair.c.part.syms.by_name.contains_key(o.name) || !pair.r.part.syms.by_name.contains_key(o.name))
-            .map(|o| o.name.to_string())
-            .collect();
-        if !miss.is_empty() {
-            eprintln!("  not compared (not in both modules): {}", miss.join(", "));
-        }
-    }
     let result = play(case, &mut rng, &mut pair, dm, gs, gs_msg);
     let summary = format!(
         "{} module calls, {} syscalls, {} refents, {} polys, {} pics, {} sounds, {} traces, {} server commands, {} snapshots, frame {}",
@@ -1505,9 +1245,6 @@ unsafe fn play(case: &Case, rng: &mut Rng, pair: &mut Pair, dm: &demo::Demo, gs0
         pair.both(&format!("CG_DRAW_ACTIVE_FRAME {t}"), |h| {
             h.draw_frame(t, stereo, demoplaying);
         })?;
-        if pair.state == StateMode::Frame {
-            pair.compare_state()?;
-        }
     }
     // both stopped the same way?
     if pair.c.ended != pair.r.ended {
@@ -1546,11 +1283,6 @@ fn lockstep() {
     let frames = env_u64("LOCKSTEP_FRAMES", if cfg!(debug_assertions) { 600 } else { 2000 });
     let only = std::env::var("LOCKSTEP_CASE").ok().and_then(|s| s.parse::<u64>().ok());
     let verbose = env_u64("LOCKSTEP_VERBOSE", 0);
-    let state = match std::env::var("LOCKSTEP_STATE").as_deref() {
-        Ok("frame") => StateMode::Frame,
-        Ok("off") => StateMode::Off,
-        _ => StateMode::Call,
-    };
     let games: Vec<bool> = match std::env::var("LOCKSTEP_GAME").as_deref() {
         Ok("baseq3") => vec![false],
         Ok("missionpack") => vec![true],
@@ -1603,7 +1335,7 @@ fn lockstep() {
             if only.is_some_and(|o| o != k) {
                 continue;
             }
-            let case = Case { mp, seed: seed.wrapping_mul(1000).wrapping_add(k + if mp { 500 } else { 0 }), frames, state, verbose };
+            let case = Case { mp, seed: seed.wrapping_mul(1000).wrapping_add(k + if mp { 500 } else { 0 }), frames, verbose };
             let t = Instant::now();
             let r = unsafe { run_case(&case, &dm, &gs, gs_msg, wp) };
             let game = if mp { "missionpack" } else { "baseq3" };

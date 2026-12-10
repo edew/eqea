@@ -495,29 +495,13 @@ macro_rules! push_fns {
     };
 }
 
-/// Appends (C name, address) of globals, by path, to a table.
-macro_rules! push_vars {
-    ($t:ident; $($p:path),* $(,)?) => {
-        $($t.push((stringify!($p).rsplit("::").next().unwrap().trim(), &raw const $p as usize));)*
-    };
-}
-
-/// (C name, address) of the Rust module's items the tests use by name,
-/// taken by path: functions, and the globals no symbol may be left for
-/// (the rest are found in the symbol table).
+/// (C name, address) of the Rust module's entry points, taken by path.
 macro_rules! cg_table {
     ($k:ident) => {{
-        use $k::cgame::{bg_misc as bm, cg_drawtools as dt, cg_info as ci, cg_main as cm, cg_scoreboard as sb, cg_syscalls as cs};
+        use $k::cgame::{cg_main as cm, cg_syscalls as cs};
         let mut t: Vec<(&'static str, usize)> = Vec::new();
         push_fns!(t; cm::vmMain);
         t.push(("dllEntry", q3testkit::c_dll_entry!(cs::dllEntry) as *const () as usize));
-        push_fns!(t; dt::CG_AdjustFrom640, dt::CG_ColorForHealth, dt::CG_DrawBigString, dt::CG_DrawBigStringColor, dt::CG_DrawChar,
-           dt::CG_DrawPic, dt::CG_DrawRect, dt::CG_DrawSides, dt::CG_DrawSmallString, dt::CG_DrawSmallStringColor,
-           dt::CG_DrawStringExt, dt::CG_DrawStrlen, dt::CG_DrawTopBottom, dt::CG_FadeColor, dt::CG_FillRect,
-           dt::CG_GetColorForHealth, dt::CG_TileClear, dt::UI_DrawProportionalString, dt::UI_ProportionalSizeScale,
-           dt::UI_ProportionalStringWidth);
-        push_fns!(t; ci::CG_DrawInformation, ci::CG_LoadingClient, ci::CG_LoadingItem, sb::CG_DrawOldScoreboard, sb::CG_DrawOldTourneyScoreboard);
-        push_vars!(t; bm::bg_numItems);
         t
     }};
 }

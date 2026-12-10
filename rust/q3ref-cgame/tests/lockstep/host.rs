@@ -719,14 +719,14 @@ impl Host {
         *dest.add(n) = 0;
     }
 
+    /// A pointer argument: null or not (the Rust module's state is one
+    /// object, CgState, where the C has a global per variable, so the
+    /// object a pointer points into does not compare)
     fn obj(&self, a: isize) -> A {
         if a == 0 {
             return A::Null;
         }
-        match self.part.data_name(a as usize) {
-            Some(n) => A::Ptr(n),
-            None => A::Ptr("?".into()),
-        }
+        A::Ptr("ptr".into())
     }
 
     unsafe fn v3(&self, a: isize) -> A {

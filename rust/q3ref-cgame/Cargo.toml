@@ -17,7 +17,6 @@ qcommon = { path = "../qcommon", features = ["test-hooks"] }
 q3ref = { path = "../q3ref" }
 q3testkit = { path = "../q3testkit" }
 q3botlib = { path = "../q3botlib", features = ["c-abi"] }
-proptest = "1"
 
 [build-dependencies]
 cc = "1"
