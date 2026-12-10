@@ -37,6 +37,13 @@ pub unsafe fn take_output() -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
+/// Internal-state comparison (`Q3H_STATE=1`, q3testkit::state): the
+/// allocation log, blocks left allocated, a script's read position, the
+/// AAS world's counts and caches. Off by default: they are not outputs.
+pub fn state() -> bool {
+    q3testkit::state::enabled()
+}
+
 pub fn cstr(s: &str) -> CString {
     CString::new(s.replace('\0', " ")).unwrap()
 }

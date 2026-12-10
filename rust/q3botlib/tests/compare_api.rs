@@ -503,14 +503,18 @@ unsafe fn run_map(port: bool, map: &str, checksum: i32, seed: u64, recompute: bo
     }
     let w = aasworld(port);
     let numareas = (*w).numareas;
-    r.push(format!(
-        "aas: areas {} faces {} reach {} clusters {} portals {}",
-        numareas,
-        (*w).numfaces,
-        (*w).reachabilitysize,
-        (*w).numclusters,
-        (*w).numportals
-    ));
+    // the loaded world's counts (state only; the area count shows in the
+    // AAS_AreaInfo events below)
+    if state() {
+        r.push(format!(
+            "aas: areas {} faces {} reach {} clusters {} portals {}",
+            numareas,
+            (*w).numfaces,
+            (*w).reachabilitysize,
+            (*w).numclusters,
+            (*w).numportals
+        ));
+    }
     if numareas <= 1 {
         return r.ev;
     }
@@ -518,14 +522,21 @@ unsafe fn run_map(port: bool, map: &str, checksum: i32, seed: u64, recompute: bo
     let mut rng = Rng(seed);
     let n = queries();
     let mut centers: Vec<[f32; 3]> = Vec::new();
+    let mut accepted = 0;
     for a in 1..numareas {
         let mut info: aas_areainfo_t = std::mem::zeroed();
         let ok = call!(e, aas.AAS_AreaInfo(a, &mut info));
+        accepted += ok;
         centers.push(info.center);
         if a % 37 == 1 {
             r.push(format!("areainfo {a} {ok} {}", bytes(&info)));
         }
     }
+    // the number of areas the interface answers for (one past the last
+    // is refused, with a print)
+    let mut info: aas_areainfo_t = std::mem::zeroed();
+    accepted += call!(e, aas.AAS_AreaInfo(numareas, &mut info));
+    r.push(format!("areas answered {accepted}"));
     let area = |rng: &mut Rng| 1 + rng.below(numareas - 1);
     let tfl = |rng: &mut Rng| match rng.below(4) {
         0 => TFL_DEFAULT,
@@ -794,7 +805,9 @@ fn maps() {
                 p.iter().for_each(|e| eprintln!("{}", &e[..e.len().min(3000)]));
             }
             same(&map, &p, &c);
-            assert_eq!(live_p, live_c, "{map}: blocks left allocated");
+            if state() {
+                assert_eq!(live_p, live_c, "{map}: blocks left allocated");
+            }
             eprintln!("{map}: {} events, {live_p} blocks left", p.len());
             done += 1;
         }
@@ -839,7 +852,9 @@ fn world() {
                 p.iter().for_each(|e| eprintln!("{}", &e[..e.len().min(3000)]));
             }
             same(map, &p, &c);
-            assert_eq!(live_p, live_c, "{map}: blocks left allocated");
+            if state() {
+                assert_eq!(live_p, live_c, "{map}: blocks left allocated");
+            }
             eprintln!("{map} in its world: {} events", p.len());
         }
     }
@@ -879,7 +894,9 @@ fn recompute() {
                 p.iter().for_each(|e| eprintln!("{}", &e[..e.len().min(3000)]));
             }
             same(map, &p, &c);
-            assert_eq!(live_p, live_c, "{map}: blocks left allocated");
+            if state() {
+                assert_eq!(live_p, live_c, "{map}: blocks left allocated");
+            }
             eprintln!("{map} recomputed: {} events", p.len());
         }
     }
@@ -906,6 +923,9 @@ unsafe fn unclustered_goal(r: &mut Run, port: bool, e: &dyn BotLib) {
     let t = call!(e, aas.AAS_AreaTravelTimeToGoalArea(from, origin.as_mut_ptr(), goal, TFL_DEFAULT));
     r.push(format!("unclustered goal {goal} from {from}: {t}"));
     assert_eq!(t, 0, "{}: a route to unclustered area {goal}", if port { "port" } else { "C" });
+    if !state() {
+        return;
+    }
     let mut c = *(*(*w).clusterareacache.add(1));
     while !c.is_null() {
         assert_eq!((*c).cluster, 1, "{}: cluster {}'s cache filed under cluster 1", if port { "port" } else { "C" }, (*c).cluster);

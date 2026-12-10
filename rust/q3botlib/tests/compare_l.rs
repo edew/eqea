@@ -265,7 +265,7 @@ proptest! {
         let _g = lock();
         unsafe {
             let live = cref::bt_live_blocks();
-            cref::bt_log_allocs(1);
+            cref::bt_log_allocs(state() as c_int);
             let p = run_libvar(true, &ops);
             let c = run_libvar(false, &ops);
             cref::bt_log_allocs(0);
@@ -296,8 +296,13 @@ unsafe fn run_memory(port: bool, ops: &[(u8, u16)]) -> Vec<String> {
                 continue;
             }
         };
-        // the header (an id and the size) and the block's contents
-        let h = std::slice::from_raw_parts((p as *const u8).sub(16), 16 + size as usize);
+        // the block's contents (and in state mode its header: an id and
+        // the size)
+        let h = if state() {
+            std::slice::from_raw_parts((p as *const u8).sub(16), 16 + size as usize)
+        } else {
+            std::slice::from_raw_parts(p as *const u8, size as usize)
+        };
         ev.push(format!("{kind} {size} align {} {:02x?} {}", p as usize % 16, h, take_output()));
         if kind % 5 < 2 {
             live.push(p);
@@ -318,7 +323,7 @@ proptest! {
         let _g = lock();
         unsafe {
             let live = cref::bt_live_blocks();
-            cref::bt_log_allocs(1);
+            cref::bt_log_allocs(state() as c_int);
             let p = run_memory(true, &ops);
             let c = run_memory(false, &ops);
             cref::bt_log_allocs(0);
@@ -543,14 +548,13 @@ unsafe fn run_script_named(port: bool, name: &std::ffi::CStr, text: &[u8], flags
             out = unexpected(&out);
         }
         let eos = if port { EndOfScript(script) } else { cref::ref_EndOfScript(script as _) };
-        ev.push(format!(
-            "{op:?} -> {r} | {} | eos {eos} at {} line {} avail {} | {}",
-            tok_desc(&t, Some(base)),
-            (*script).script_p.offset_from(base),
-            (*script).line,
-            (*script).tokenavailable,
-            out
-        ));
+        // the script_t's read position, line and unread flag: state only
+        let pos = if state() {
+            format!(" at {} line {} avail {}", (*script).script_p.offset_from(base), (*script).line, (*script).tokenavailable)
+        } else {
+            String::new()
+        };
+        ev.push(format!("{op:?} -> {r} | {} | eos {eos}{pos} | {}", tok_desc(&t, Some(base)), out));
         if all_reads && r == "0" {
             break;
         }
@@ -775,7 +779,9 @@ unsafe fn run_source(port: bool, load: impl FnOnce() -> *mut source_t, with_ops:
     }
     if port { FreeSource(source) } else { cref::ref_FreeSource(source as _) }
     ev.push(take_output());
-    ev.push(format!("blocks left {}", cref::bt_live_blocks() - live));
+    if state() {
+        ev.push(format!("blocks left {}", cref::bt_live_blocks() - live));
+    }
     ev
 }
 
@@ -905,7 +911,7 @@ proptest! {
         let _g = lock();
         unsafe {
             pc_setup();
-            cref::bt_log_allocs(1);
+            cref::bt_log_allocs(state() as c_int);
             let p = run_source(true, || source_memory(true, text.as_bytes()), None);
             let c = run_source(false, || source_memory(false, text.as_bytes()), None);
             cref::bt_log_allocs(0);
@@ -985,7 +991,7 @@ fn precomp_botfiles() {
         let mut tokens = 0;
         for name in &names {
             let rel = cstr(name.strip_prefix("botfiles/").unwrap());
-            cref::bt_log_allocs(1);
+            cref::bt_log_allocs(state() as c_int);
             let p = run_source(true, || LoadSourceFile(rel.as_ptr()), None);
             let c = run_source(false, || cref::ref_LoadSourceFile(rel.as_ptr()) as _, None);
             cref::bt_log_allocs(0);
