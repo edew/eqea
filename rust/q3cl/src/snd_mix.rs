@@ -26,6 +26,7 @@ use std::ffi::{c_int, c_ulong};
 
 use crate::shared::*;
 use crate::snd_dma::{dma, s_testsound, s_volume, Sound};
+use q3shared::index::Idx;
 
 /// The 16-bit stereo case of S_TransferPaintBuffer (id's
 /// S_TransferStereo16 and S_WriteLinearBlastStereo16, whose globals served
@@ -126,13 +127,6 @@ CHANNEL MIXING
 ===============================================================================
 */
 
-/// chunk->sndChunk, as the C computes it even when chunk is NULL (the
-/// field is at offset 0); only read when the loop goes on
-#[inline]
-fn chunk_samples(chunk: *mut sndBuffer) -> *mut i16 {
-    chunk as *mut i16
-}
-
 /// `samp[i].left += x` with x a float: the C converts the int to float,
 /// adds and truncates back
 #[inline]
@@ -140,97 +134,82 @@ fn add_float(i: c_int, x: f32) -> c_int {
     c_ftoi(i as f32 + x)
 }
 
-pub unsafe fn S_PaintChannelFrom16(
+/// Mixes `count` samples of channel `ch`'s sound `sc` (an index in
+/// s_knownSfx) from `sampleOffset` into the paint buffer at `bufferOffset`.
+pub fn S_PaintChannelFrom16(
     snd: &mut Sound,
-    ch: *mut channel_t,
-    sc: *const sfx_t,
+    ch: &channel_t,
+    sc: usize,
     count: c_int,
     mut sampleOffset: c_int,
     bufferOffset: c_int,
 ) {
-    let mut data: c_int;
-    let mut aoff: c_int;
-    let mut boff: c_int;
-    let leftvol: c_int;
-    let rightvol: c_int;
-    let mut chunk: *mut sndBuffer;
-    let mut samples: *mut i16;
-    let mut ooff: f32;
-    let mut fdata: f32;
-    let mut fdiv: f32;
-    let fleftvol: f32;
-    let frightvol: f32;
+    let first = snd.s_knownSfx[sc].soundData;
+    let chunks = &snd.mem.buffer;
+    let samp = &mut snd.paintbuffer[bufferOffset as usize..];
 
-    let samp = (addr_of_mut!(snd.paintbuffer) as *mut portable_samplepair_t).offset(bufferOffset as isize);
-
-    if (*ch).doppler != 0 {
-        sampleOffset = c_ftoi(sampleOffset as f32 * (*ch).oldDopplerScale);
+    if ch.doppler != 0 {
+        sampleOffset = c_ftoi(sampleOffset as f32 * ch.oldDopplerScale);
     }
 
-    chunk = (*sc).soundData;
+    let Some(mut chunk) = first.get() else { return };
     while sampleOffset >= SND_CHUNK_SIZE {
-        chunk = (*chunk).next;
+        chunk = chunks[chunk].next.get().unwrap_or(chunk_or(first, chunk));
         sampleOffset -= SND_CHUNK_SIZE;
-        if chunk.is_null() {
-            chunk = (*sc).soundData;
-        }
     }
 
-    if (*ch).doppler == 0 || (*ch).dopplerScale == 1.0f32 {
-        leftvol = (*ch).leftvol.wrapping_mul(snd.snd_vol);
-        rightvol = (*ch).rightvol.wrapping_mul(snd.snd_vol);
-        samples = chunk_samples(chunk);
-        for i in 0..count {
-            data = *samples.offset(sampleOffset as isize) as c_int;
+    if ch.doppler == 0 || ch.dopplerScale == 1.0f32 {
+        let leftvol = ch.leftvol.wrapping_mul(snd.snd_vol);
+        let rightvol = ch.rightvol.wrapping_mul(snd.snd_vol);
+        for s in samp.iter_mut().take(count.max(0) as usize) {
+            let data = chunks[chunk].sndChunk[sampleOffset as usize] as c_int;
             sampleOffset += 1;
-            let s = &mut *samp.offset(i as isize);
             s.left = s.left.wrapping_add(data.wrapping_mul(leftvol) >> 8);
             s.right = s.right.wrapping_add(data.wrapping_mul(rightvol) >> 8);
             if sampleOffset == SND_CHUNK_SIZE {
-                chunk = (*chunk).next;
-                samples = chunk_samples(chunk);
                 sampleOffset = 0;
                 // the C reads through NULL here (see the module doc)
-                if chunk.is_null() {
-                    break;
+                match chunks[chunk].next.get() {
+                    Some(next) => chunk = next,
+                    None => break,
                 }
             }
         }
     } else {
-        fleftvol = (*ch).leftvol.wrapping_mul(snd.snd_vol) as f32;
-        frightvol = (*ch).rightvol.wrapping_mul(snd.snd_vol) as f32;
-        ooff = sampleOffset as f32;
-        samples = chunk_samples(chunk);
-        for i in 0..count {
-            aoff = c_ftoi(ooff);
-            ooff += (*ch).dopplerScale;
-            boff = c_ftoi(ooff);
-            fdata = 0.0;
+        let fleftvol = ch.leftvol.wrapping_mul(snd.snd_vol) as f32;
+        let frightvol = ch.rightvol.wrapping_mul(snd.snd_vol) as f32;
+        let mut ooff = sampleOffset as f32;
+        for s in samp.iter_mut().take(count.max(0) as usize) {
+            let aoff = c_ftoi(ooff);
+            ooff += ch.dopplerScale;
+            let boff = c_ftoi(ooff);
+            let mut fdata: f32 = 0.0;
             let mut j = aoff;
             while j < boff {
                 if j == SND_CHUNK_SIZE {
-                    chunk = (*chunk).next;
-                    if chunk.is_null() {
-                        chunk = (*sc).soundData;
-                    }
-                    samples = chunk_samples(chunk);
+                    chunk = chunks[chunk].next.get().unwrap_or(chunk_or(first, chunk));
                     ooff -= SND_CHUNK_SIZE as f32;
                 }
-                fdata += *samples.offset((j & (SND_CHUNK_SIZE - 1)) as isize) as f32;
+                fdata += chunks[chunk].sndChunk[(j & (SND_CHUNK_SIZE - 1)) as usize] as f32;
                 j += 1;
             }
-            fdiv = 256i32.wrapping_mul(boff.wrapping_sub(aoff)) as f32;
-            let s = &mut *samp.offset(i as isize);
+            let fdiv = 256i32.wrapping_mul(boff.wrapping_sub(aoff)) as f32;
             s.left = add_float(s.left, (fdata * fleftvol) / fdiv);
             s.right = add_float(s.right, (fdata * frightvol) / fdiv);
         }
     }
 }
 
+/// The sound's first chunk, where a chain that runs out wraps to
+#[inline]
+fn chunk_or(first: Idx, chunk: usize) -> usize {
+    first.get().unwrap_or(chunk)
+}
+
 pub unsafe fn S_PaintChannels(snd: &mut Sound, endtime: c_int) {
     let mut end: c_int;
     let mut ch: *mut channel_t;
-    let mut sc: *mut sfx_t;
+    let mut sc: usize;
     let mut ltime: c_int;
     let mut count: c_int;
     let mut sampleOffset: c_int;
@@ -272,23 +251,23 @@ pub unsafe fn S_PaintChannels(snd: &mut Sound, endtime: c_int) {
         // paint in the channels.
         ch = addr_of_mut!(snd.s_channels) as *mut channel_t;
         for _ in 0..MAX_CHANNELS {
-            if (*ch).thesfx.is_null() || ((*ch).leftvol < 1 && (*ch).rightvol < 1) {
+            let Some(thesfx) = (*ch).thesfx.get().filter(|_| (*ch).leftvol >= 1 || (*ch).rightvol >= 1) else {
                 ch = ch.add(1);
                 continue;
-            }
+            };
 
             ltime = snd.s_paintedtime;
-            sc = (*ch).thesfx;
+            sc = thesfx;
 
             sampleOffset = ltime.wrapping_sub((*ch).startSample);
             count = end - ltime;
-            if sampleOffset.wrapping_add(count) > (*sc).soundLength {
-                count = (*sc).soundLength.wrapping_sub(sampleOffset);
+            if sampleOffset.wrapping_add(count) > snd.s_knownSfx[sc].soundLength {
+                count = snd.s_knownSfx[sc].soundLength.wrapping_sub(sampleOffset);
             }
 
             // the C reads before the sound here (see the module doc)
             if count > 0 && sampleOffset >= 0 {
-                S_PaintChannelFrom16(snd, ch, sc, count, sampleOffset, ltime - snd.s_paintedtime);
+                S_PaintChannelFrom16(snd, &{ *ch }, sc, count, sampleOffset, ltime - snd.s_paintedtime);
             }
             ch = ch.add(1);
         }
@@ -296,15 +275,15 @@ pub unsafe fn S_PaintChannels(snd: &mut Sound, endtime: c_int) {
         // paint in the looped channels.
         ch = addr_of_mut!(snd.loop_channels) as *mut channel_t;
         for _ in 0..snd.numLoopChannels {
-            if (*ch).thesfx.is_null() || ((*ch).leftvol == 0 && (*ch).rightvol == 0) {
+            let Some(thesfx) = (*ch).thesfx.get().filter(|_| (*ch).leftvol != 0 || (*ch).rightvol != 0) else {
                 ch = ch.add(1);
                 continue;
-            }
+            };
 
             ltime = snd.s_paintedtime;
-            sc = (*ch).thesfx;
+            sc = thesfx;
 
-            if (*sc).soundData.is_null() || (*sc).soundLength == 0 {
+            if snd.s_knownSfx[sc].soundData.is_none() || snd.s_knownSfx[sc].soundLength == 0 {
                 ch = ch.add(1);
                 continue;
             }
@@ -312,15 +291,15 @@ pub unsafe fn S_PaintChannels(snd: &mut Sound, endtime: c_int) {
             // is a looping sound effect and the end of
             // the sample is hit
             loop {
-                sampleOffset = ltime.wrapping_rem((*sc).soundLength);
+                sampleOffset = ltime.wrapping_rem(snd.s_knownSfx[sc].soundLength);
 
                 count = end - ltime;
-                if sampleOffset.wrapping_add(count) > (*sc).soundLength {
-                    count = (*sc).soundLength - sampleOffset;
+                if sampleOffset.wrapping_add(count) > snd.s_knownSfx[sc].soundLength {
+                    count = snd.s_knownSfx[sc].soundLength - sampleOffset;
                 }
 
                 if count > 0 && sampleOffset >= 0 {
-                    S_PaintChannelFrom16(snd, ch, sc, count, sampleOffset, ltime - snd.s_paintedtime);
+                    S_PaintChannelFrom16(snd, &{ *ch }, sc, count, sampleOffset, ltime - snd.s_paintedtime);
                     ltime += count;
                 } else if sampleOffset < 0 {
                     // the C reads before the sound (see the module doc)

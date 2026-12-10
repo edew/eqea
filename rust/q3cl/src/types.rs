@@ -134,3 +134,67 @@ impl Default for serverStatus_s {
     }
 }
 pub type serverStatus_t = serverStatus_s;
+
+// ---- snd_local.h's sound types, which only the client's sound code uses.
+// Their links are indices: a chunk is its index in the chunk pool
+// (SndMem::buffer), a sound its index in s_knownSfx.
+
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct sndBuffer {
+    pub sndChunk: [::std::ffi::c_short; 1024usize],
+    /// the sound's next chunk
+    pub next: q3shared::index::Idx,
+    pub size: ::std::ffi::c_int,
+    pub adpcm: adpcm_state_t,
+}
+
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct sfx_t {
+    /// the first chunk
+    pub soundData: q3shared::index::Idx,
+    pub defaultSound: qboolean,
+    pub inMemory: qboolean,
+    pub soundCompressed: qboolean,
+    pub soundCompressionMethod: ::std::ffi::c_int,
+    pub soundLength: ::std::ffi::c_int,
+    pub soundName: [::std::ffi::c_char; 64usize],
+    pub lastTimeUsed: ::std::ffi::c_int,
+    /// the next sound in its sfxHash chain
+    pub next: q3shared::index::Idx,
+}
+
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct loopSound_t {
+    pub origin: vec3_t,
+    pub velocity: vec3_t,
+    pub sfx: q3shared::index::Idx,
+    pub mergeFrame: ::std::ffi::c_int,
+    pub active: qboolean,
+    pub kill: qboolean,
+    pub doppler: qboolean,
+    pub dopplerScale: f32,
+    pub oldDopplerScale: f32,
+    pub framenum: ::std::ffi::c_int,
+}
+
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct channel_t {
+    pub allocTime: ::std::ffi::c_int,
+    pub startSample: ::std::ffi::c_int,
+    pub entnum: ::std::ffi::c_int,
+    pub entchannel: ::std::ffi::c_int,
+    pub leftvol: ::std::ffi::c_int,
+    pub rightvol: ::std::ffi::c_int,
+    pub master_vol: ::std::ffi::c_int,
+    pub dopplerScale: f32,
+    pub oldDopplerScale: f32,
+    pub origin: vec3_t,
+    pub fixed_origin: qboolean,
+    /// the sound playing (none: the channel is free)
+    pub thesfx: q3shared::index::Idx,
+    pub doppler: qboolean,
+}

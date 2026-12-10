@@ -280,47 +280,6 @@ pub struct adpcm_state {
 pub type adpcm_state_t = adpcm_state;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct sndBuffer_s {
-    pub sndChunk: [::core::ffi::c_short; 1024usize],
-    pub next: *mut sndBuffer_s,
-    pub size: ::core::ffi::c_int,
-    pub adpcm: adpcm_state_t,
-}
-impl Default for sndBuffer_s {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-pub type sndBuffer = sndBuffer_s;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct sfx_s {
-    pub soundData: *mut sndBuffer,
-    pub defaultSound: qboolean,
-    pub inMemory: qboolean,
-    pub soundCompressed: qboolean,
-    pub soundCompressionMethod: ::core::ffi::c_int,
-    pub soundLength: ::core::ffi::c_int,
-    pub soundName: [::core::ffi::c_char; 64usize],
-    pub lastTimeUsed: ::core::ffi::c_int,
-    pub next: *mut sfx_s,
-}
-impl Default for sfx_s {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-pub type sfx_t = sfx_s;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
 pub struct dma_t {
     pub channels: ::core::ffi::c_int,
     pub samples: ::core::ffi::c_int,
@@ -330,56 +289,6 @@ pub struct dma_t {
     pub buffer: *mut byte,
 }
 impl Default for dma_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct loopSound_s {
-    pub origin: vec3_t,
-    pub velocity: vec3_t,
-    pub sfx: *mut sfx_t,
-    pub mergeFrame: ::core::ffi::c_int,
-    pub active: qboolean,
-    pub kill: qboolean,
-    pub doppler: qboolean,
-    pub dopplerScale: f32,
-    pub oldDopplerScale: f32,
-    pub framenum: ::core::ffi::c_int,
-}
-impl Default for loopSound_s {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-pub type loopSound_t = loopSound_s;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct channel_t {
-    pub allocTime: ::core::ffi::c_int,
-    pub startSample: ::core::ffi::c_int,
-    pub entnum: ::core::ffi::c_int,
-    pub entchannel: ::core::ffi::c_int,
-    pub leftvol: ::core::ffi::c_int,
-    pub rightvol: ::core::ffi::c_int,
-    pub master_vol: ::core::ffi::c_int,
-    pub dopplerScale: f32,
-    pub oldDopplerScale: f32,
-    pub origin: vec3_t,
-    pub fixed_origin: qboolean,
-    pub thesfx: *mut sfx_t,
-    pub doppler: qboolean,
-}
-impl Default for channel_t {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
