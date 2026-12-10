@@ -1,8 +1,6 @@
 //! md4.c: the MD4 message digest (RFC 1320) and the block checksums built
 //! on it, which checksum BSP lumps and pk3 headers for the pure-server check.
 
-use std::ffi::{c_int, c_uint, c_void};
-
 /// MD4 of `data`.
 pub fn md4(parts: &[&[u8]]) -> [u8; 16] {
     let mut state: [u32; 4] = [0x6745_2301, 0xefcd_ab89, 0x98ba_dcfe, 0x1032_5476];
@@ -72,32 +70,11 @@ fn transform(state: &mut [u32; 4], block: &[u8; 64]) {
     state[3] = state[3].wrapping_add(d);
 }
 
-/// The digest's four little-endian words xor'd together.
+/// The digest's four little-endian words xor'd together: Com_BlockChecksum,
+/// and Com_BlockChecksumKey with the key's four bytes as the first part.
 pub fn block_checksum(parts: &[&[u8]]) -> u32 {
     let d = md4(parts);
     (0..4).fold(0, |v, i| v ^ u32::from_le_bytes([d[i * 4], d[i * 4 + 1], d[i * 4 + 2], d[i * 4 + 3]]))
-}
-
-unsafe fn bytes<'a>(buffer: *const c_void, length: c_int) -> &'a [u8] {
-    if buffer.is_null() || length <= 0 {
-        &[]
-    } else {
-        std::slice::from_raw_parts(buffer as *const u8, length as usize)
-    }
-}
-
-/// # Safety
-/// `buffer` must point to `length` readable bytes.
-pub unsafe extern "C" fn Com_BlockChecksum(buffer: *const c_void, length: c_int) -> c_uint {
-    block_checksum(&[bytes(buffer, length)])
-}
-
-/// The checksum of the key's four bytes (in memory order) then the buffer.
-///
-/// # Safety
-/// `buffer` must point to `length` readable bytes.
-pub unsafe extern "C" fn Com_BlockChecksumKey(buffer: *const c_void, length: c_int, key: c_int) -> c_uint {
-    block_checksum(&[&key.to_ne_bytes(), bytes(buffer, length)])
 }
 
 #[cfg(test)]

@@ -50,7 +50,7 @@ use crate::common::{
 };
 use crate::common::{CopyString, Z_Free, ERR_DROP, ERR_FATAL};
 use crate::cvar::{Cvar_Get, Cvar_Set};
-use crate::md4::{Com_BlockChecksum, Com_BlockChecksumKey};
+use crate::md4::block_checksum;
 use crate::sys::{fsMode_t, qboolean, qfalse, qtrue, FS_APPEND, FS_APPEND_SYNC, FS_READ, FS_WRITE};
 use crate::zip::{Reader, Zip};
 use q3shared::c;
@@ -1068,8 +1068,8 @@ unsafe fn FS_LoadZipFile(zipfile: *const c_char, basename: *const c_char) -> Opt
     }
 
     // the CRCs of the entries with data, for the checksums
-    let fs_header_longs: Vec<c_int> =
-        zip.entries.iter().filter(|e| e.uncompressed_size > 0).map(|e| e.crc as c_int).collect();
+    let crcs: Vec<u8> =
+        zip.entries.iter().filter(|e| e.uncompressed_size > 0).flat_map(|e| e.crc.to_le_bytes()).collect();
     let mut pack = Box::new(Pack {
         pak_filename: [0; MAX_OSPATH],
         pak_basename: [0; MAX_OSPATH],
@@ -1102,10 +1102,8 @@ unsafe fn FS_LoadZipFile(zipfile: *const c_char, basename: *const c_char) -> Opt
         pack.files.push(FileInPack { name, index });
     }
 
-    let n = fs_header_longs.len() as c_int;
-    let mut longs = fs_header_longs;
-    pack.checksum = Com_BlockChecksum(longs.as_ptr() as *const c_void, 4 * n) as c_int;
-    pack.pure_checksum = Com_BlockChecksumKey(longs.as_mut_ptr() as *mut c_void, 4 * n, st().checksum_feed) as c_int;
+    pack.checksum = block_checksum(&[&crcs]) as c_int;
+    pack.pure_checksum = block_checksum(&[&st().checksum_feed.to_le_bytes(), &crcs]) as c_int;
     Some(pack)
 }
 

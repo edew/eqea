@@ -13,7 +13,7 @@ use super::test::CM_FloodAreaConnections;
 use super::*;
 use crate::common::ERR_DROP;
 use crate::cvar::Cvar_Get;
-use crate::md4::Com_BlockChecksum;
+use crate::md4::block_checksum;
 use crate::sys::{
     byte, cArea_t, cLeaf_t, cNode_t, cPatch_t, cbrush_t, cbrushside_t, clipMap_t, cmodel_t, cplane_t, dbrush_t,
     dbrushside_t, dheader_t, dleaf_t, dmodel_t, dnode_t, dplane_t, drawVert_t, dshader_t, dsurface_t, lump_t, vec3_t,
@@ -433,7 +433,7 @@ pub unsafe extern "C" fn CM_LoadMap(name: *const c_char, clientload: c_int, chec
         com_error!(ERR_DROP, c!("Couldn't load %s"), name);
     }
 
-    cms().last_checksum = Com_BlockChecksum(buf, length);
+    cms().last_checksum = block_checksum(&[std::slice::from_raw_parts(buf as *const u8, length.max(0) as usize)]);
     *checksum = cms().last_checksum as c_int;
 
     let mut header = (buf as *const dheader_t).read_unaligned();
