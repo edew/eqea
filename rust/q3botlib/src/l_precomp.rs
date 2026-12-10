@@ -61,7 +61,7 @@ impl Precomp {
 
 pub static PRECOMP: q3shared::global::Global<Precomp> = q3shared::global::Global::new(Precomp::new());
 
-extern "C" {
+extern "C-unwind" {
     fn time(t: *mut c_long) -> c_long;
     fn ctime(t: *const c_long) -> *mut c_char;
     fn strncat(d: *mut c_char, s: *const c_char, n: usize) -> *mut c_char;
@@ -617,7 +617,7 @@ pub(crate) unsafe fn PC_ConvertPath(path: *mut c_char) {
     }
 }
 
-pub(crate) unsafe extern "C" fn PC_Directive_include(source: *mut source_t) -> c_int {
+pub(crate) unsafe extern "C-unwind" fn PC_Directive_include(source: *mut source_t) -> c_int {
     let mut token: token_t = zeroed();
     let mut path = [0 as c_char; MAX_PATH];
     let script;
@@ -706,7 +706,7 @@ pub(crate) unsafe fn PC_ClearTokenWhiteSpace(token: *mut token_t) {
     (*token).linescrossed = 0;
 }
 
-pub(crate) unsafe extern "C" fn PC_Directive_undef(source: *mut source_t) -> c_int {
+pub(crate) unsafe extern "C-unwind" fn PC_Directive_undef(source: *mut source_t) -> c_int {
     let mut token: token_t = zeroed();
 
     if (*source).skip > 0 {
@@ -744,7 +744,7 @@ pub(crate) unsafe extern "C" fn PC_Directive_undef(source: *mut source_t) -> c_i
     qtrue
 }
 
-pub(crate) unsafe extern "C" fn PC_Directive_define(source: *mut source_t) -> c_int {
+pub(crate) unsafe extern "C-unwind" fn PC_Directive_define(source: *mut source_t) -> c_int {
     let mut token: token_t = zeroed();
 
     if (*source).skip > 0 {
@@ -1003,15 +1003,15 @@ pub(crate) unsafe fn PC_Directive_if_def(source: *mut source_t, type_: c_int) ->
     qtrue
 }
 
-pub(crate) unsafe extern "C" fn PC_Directive_ifdef(source: *mut source_t) -> c_int {
+pub(crate) unsafe extern "C-unwind" fn PC_Directive_ifdef(source: *mut source_t) -> c_int {
     PC_Directive_if_def(source, INDENT_IFDEF)
 }
 
-pub(crate) unsafe extern "C" fn PC_Directive_ifndef(source: *mut source_t) -> c_int {
+pub(crate) unsafe extern "C-unwind" fn PC_Directive_ifndef(source: *mut source_t) -> c_int {
     PC_Directive_if_def(source, INDENT_IFNDEF)
 }
 
-pub(crate) unsafe extern "C" fn PC_Directive_else(source: *mut source_t) -> c_int {
+pub(crate) unsafe extern "C-unwind" fn PC_Directive_else(source: *mut source_t) -> c_int {
     let mut type_: c_int = 0;
     let mut skip: c_int = 0;
 
@@ -1028,7 +1028,7 @@ pub(crate) unsafe extern "C" fn PC_Directive_else(source: *mut source_t) -> c_in
     qtrue
 }
 
-pub(crate) unsafe extern "C" fn PC_Directive_endif(source: *mut source_t) -> c_int {
+pub(crate) unsafe extern "C-unwind" fn PC_Directive_endif(source: *mut source_t) -> c_int {
     let mut type_: c_int = 0;
     let mut skip: c_int = 0;
 
@@ -1678,7 +1678,7 @@ pub(crate) unsafe fn PC_DollarEvaluate(
     qtrue
 }
 
-pub(crate) unsafe extern "C" fn PC_Directive_elif(source: *mut source_t) -> c_int {
+pub(crate) unsafe extern "C-unwind" fn PC_Directive_elif(source: *mut source_t) -> c_int {
     let mut value: c_long = 0;
     let mut type_: c_int = 0;
     let mut skip: c_int = 0;
@@ -1696,7 +1696,7 @@ pub(crate) unsafe extern "C" fn PC_Directive_elif(source: *mut source_t) -> c_in
     qtrue
 }
 
-pub(crate) unsafe extern "C" fn PC_Directive_if(source: *mut source_t) -> c_int {
+pub(crate) unsafe extern "C-unwind" fn PC_Directive_if(source: *mut source_t) -> c_int {
     let mut value: c_long = 0;
 
     if PC_Evaluate(source, &mut value, null_mut(), qtrue) == 0 {
@@ -1707,12 +1707,12 @@ pub(crate) unsafe extern "C" fn PC_Directive_if(source: *mut source_t) -> c_int 
     qtrue
 }
 
-pub(crate) unsafe extern "C" fn PC_Directive_line(source: *mut source_t) -> c_int {
+pub(crate) unsafe extern "C-unwind" fn PC_Directive_line(source: *mut source_t) -> c_int {
     SourceError!(source, c"#line directive not supported".as_ptr());
     qfalse
 }
 
-pub(crate) unsafe extern "C" fn PC_Directive_error(source: *mut source_t) -> c_int {
+pub(crate) unsafe extern "C-unwind" fn PC_Directive_error(source: *mut source_t) -> c_int {
     let mut token: token_t = zeroed();
 
     token.string[0] = 0;
@@ -1721,7 +1721,7 @@ pub(crate) unsafe extern "C" fn PC_Directive_error(source: *mut source_t) -> c_i
     qfalse
 }
 
-pub(crate) unsafe extern "C" fn PC_Directive_pragma(source: *mut source_t) -> c_int {
+pub(crate) unsafe extern "C-unwind" fn PC_Directive_pragma(source: *mut source_t) -> c_int {
     let mut token: token_t = zeroed();
 
     SourceWarning!(source, c"#pragma directive not supported".as_ptr());
@@ -1753,7 +1753,7 @@ unsafe fn result_token(source: *mut source_t) -> token_t {
     token
 }
 
-pub(crate) unsafe extern "C" fn PC_Directive_eval(source: *mut source_t) -> c_int {
+pub(crate) unsafe extern "C-unwind" fn PC_Directive_eval(source: *mut source_t) -> c_int {
     let mut value: c_long = 0;
 
     if PC_Evaluate(source, &mut value, null_mut(), qtrue) == 0 {
@@ -1770,7 +1770,7 @@ pub(crate) unsafe extern "C" fn PC_Directive_eval(source: *mut source_t) -> c_in
     qtrue
 }
 
-pub(crate) unsafe extern "C" fn PC_Directive_evalfloat(source: *mut source_t) -> c_int {
+pub(crate) unsafe extern "C-unwind" fn PC_Directive_evalfloat(source: *mut source_t) -> c_int {
     let mut value: f64 = 0.0;
 
     if PC_Evaluate(source, null_mut(), &mut value, qfalse) == 0 {
@@ -1787,7 +1787,7 @@ pub(crate) unsafe extern "C" fn PC_Directive_evalfloat(source: *mut source_t) ->
     qtrue
 }
 
-type Directive = unsafe extern "C" fn(*mut source_t) -> c_int;
+type Directive = unsafe extern "C-unwind" fn(*mut source_t) -> c_int;
 
 static DIRECTIVES: [(&std::ffi::CStr, Directive); 14] = [
     (c"if", PC_Directive_if),
@@ -1833,7 +1833,7 @@ pub(crate) unsafe fn PC_ReadDirective(source: *mut source_t) -> c_int {
     qfalse
 }
 
-pub(crate) unsafe extern "C" fn PC_DollarDirective_evalint(source: *mut source_t) -> c_int {
+pub(crate) unsafe extern "C-unwind" fn PC_DollarDirective_evalint(source: *mut source_t) -> c_int {
     let mut value: c_long = 0;
 
     if PC_DollarEvaluate(source, &mut value, null_mut(), qtrue) == 0 {
@@ -1852,7 +1852,7 @@ pub(crate) unsafe extern "C" fn PC_DollarDirective_evalint(source: *mut source_t
     qtrue
 }
 
-pub(crate) unsafe extern "C" fn PC_DollarDirective_evalfloat(source: *mut source_t) -> c_int {
+pub(crate) unsafe extern "C-unwind" fn PC_DollarDirective_evalfloat(source: *mut source_t) -> c_int {
     let mut value: f64 = 0.0;
 
     if PC_DollarEvaluate(source, null_mut(), &mut value, qfalse) == 0 {

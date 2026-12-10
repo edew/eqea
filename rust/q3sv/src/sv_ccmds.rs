@@ -118,7 +118,7 @@ pub(crate) unsafe fn SV_GetPlayerByNum(st: &ServerState) -> Option<usize> {
 //=========================================================
 
 /// Restart the server on a different map
-pub unsafe extern "C" fn SV_Map_f() {
+pub unsafe extern "C-unwind" fn SV_Map_f() {
     let mut expanded = [0 as c_char; MAX_QPATH as usize];
     let mut mapname = [0 as c_char; MAX_QPATH as usize];
     let cheat: bool;
@@ -182,7 +182,7 @@ pub unsafe extern "C" fn SV_Map_f() {
 
 /// Completely restarts a level, but doesn't send a new gamestate to the clients.
 /// This allows fair starts with variable load times.
-pub unsafe extern "C" fn SV_MapRestart_f() {
+pub unsafe extern "C-unwind" fn SV_MapRestart_f() {
     let st = state();
     // make sure we aren't restarting twice in the same frame
     if com_frameTime == st.sv.serverId {
@@ -293,7 +293,7 @@ pub unsafe extern "C" fn SV_MapRestart_f() {
 //===============================================================
 
 /// Kick a user off of the server  FIXME: move to game
-pub unsafe extern "C" fn SV_Kick_f() {
+pub unsafe extern "C-unwind" fn SV_Kick_f() {
     // make sure server is running
     if com_sv_running.get().integer() == 0 {
         com_printf!(c!("Server is not running.\n"));
@@ -390,7 +390,7 @@ unsafe fn ban_through_authorize_server(st: &mut ServerState, cl: usize) {
 
 /// Ban a user from being able to play on this server through the auth
 /// server
-pub unsafe extern "C" fn SV_Ban_f() {
+pub unsafe extern "C-unwind" fn SV_Ban_f() {
     // make sure server is running
     if com_sv_running.get().integer() == 0 {
         com_printf!(c!("Server is not running.\n"));
@@ -416,7 +416,7 @@ pub unsafe extern "C" fn SV_Ban_f() {
 
 /// Ban a user from being able to play on this server through the auth
 /// server
-pub unsafe extern "C" fn SV_BanNum_f() {
+pub unsafe extern "C-unwind" fn SV_BanNum_f() {
     // make sure server is running
     if com_sv_running.get().integer() == 0 {
         com_printf!(c!("Server is not running.\n"));
@@ -440,7 +440,7 @@ pub unsafe extern "C" fn SV_BanNum_f() {
 }
 
 /// Kick a user off of the server  FIXME: move to game
-pub unsafe extern "C" fn SV_KickNum_f() {
+pub unsafe extern "C-unwind" fn SV_KickNum_f() {
     // make sure server is running
     if com_sv_running.get().integer() == 0 {
         com_printf!(c!("Server is not running.\n"));
@@ -464,7 +464,7 @@ pub unsafe extern "C" fn SV_KickNum_f() {
     kicked(cl); // in case there is a funny zombie
 }
 
-pub unsafe extern "C" fn SV_Status_f() {
+pub unsafe extern "C-unwind" fn SV_Status_f() {
     // make sure server is running
     if com_sv_running.get().integer() == 0 {
         com_printf!(c!("Server is not running.\n"));
@@ -521,7 +521,7 @@ pub unsafe extern "C" fn SV_Status_f() {
     com_printf!(c!("\n"));
 }
 
-pub unsafe extern "C" fn SV_ConSay_f() {
+pub unsafe extern "C-unwind" fn SV_ConSay_f() {
     let mut text = [0 as c_char; 1024];
 
     // make sure server is running
@@ -548,24 +548,24 @@ pub unsafe extern "C" fn SV_ConSay_f() {
 }
 
 /// Also called by SV_DropClient, SV_DirectConnect, and SV_SpawnServer
-pub unsafe extern "C" fn SV_Heartbeat_f() {
+pub unsafe extern "C-unwind" fn SV_Heartbeat_f() {
     state().svs.nextHeartbeatTime = -9999999;
 }
 
 /// Examine the serverinfo string
-pub unsafe extern "C" fn SV_Serverinfo_f() {
+pub unsafe extern "C-unwind" fn SV_Serverinfo_f() {
     com_printf!(c!("Server info settings:\n"));
     Info_Print(Cvar_InfoString(CVAR_SERVERINFO));
 }
 
 /// Examine or change the serverinfo string
-pub unsafe extern "C" fn SV_Systeminfo_f() {
+pub unsafe extern "C-unwind" fn SV_Systeminfo_f() {
     com_printf!(c!("System info settings:\n"));
     Info_Print(Cvar_InfoString(CVAR_SYSTEMINFO));
 }
 
 /// Examine all a users info strings FIXME: move to game
-pub unsafe extern "C" fn SV_DumpUser_f() {
+pub unsafe extern "C-unwind" fn SV_DumpUser_f() {
     // make sure server is running
     if com_sv_running.get().integer() == 0 {
         com_printf!(c!("Server is not running.\n"));
@@ -587,7 +587,7 @@ pub unsafe extern "C" fn SV_DumpUser_f() {
     Info_Print(st.svs.clients[cl].userinfo.as_ptr());
 }
 
-pub unsafe extern "C" fn SV_KillServer_f() {
+pub unsafe extern "C-unwind" fn SV_KillServer_f() {
     SV_Shutdown(c!("killserver") as *mut c_char);
 }
 

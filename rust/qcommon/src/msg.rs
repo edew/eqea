@@ -8,9 +8,6 @@
 //! be id's 1.32c: a signed read whose size is not a whole number of bytes
 //! sign-extends from the wrong bit, a 32-bit out-of-band write advances
 //! `bit` by 8, MSG_ReadDeltaKey's mask has one bit too many, and so on.
-//!
-//! Com_Error longjmps out of these functions, so nothing that needs
-//! dropping is alive when it is called.
 use std::ffi::{c_char, c_int, CStr};
 use std::sync::LazyLock;
 
@@ -78,7 +75,7 @@ pub(crate) unsafe fn msg_buffer<'a>(m: &msg_t) -> &'a mut [u8] {
 /// `buf` must be valid, and `data` hold `length` bytes for as long as the
 /// message is used, through no other path while it is.
 #[no_mangle]
-pub unsafe extern "C" fn MSG_Init(buf: *mut msg_t, data: *mut u8, length: c_int) {
+pub unsafe extern "C-unwind" fn MSG_Init(buf: *mut msg_t, data: *mut u8, length: c_int) {
     LazyLock::force(&HUFF);
     *buf = msg_t { data, maxsize: length, ..Default::default() };
 }
@@ -932,7 +929,7 @@ pub fn MSG_ReadDeltaPlayerstate(msg: &mut msg_t, from: Option<&playerState_t>, t
 
 /// The changeVectors command: id's field-change counts, which 1.32 never
 /// collects, so it prints nothing.
-pub extern "C" fn MSG_ReportChangeVectors_f() {}
+pub extern "C-unwind" fn MSG_ReportChangeVectors_f() {}
 
 /// How often each byte value appears in network traffic, from id's
 /// measurements; it seeds both Huffman trees, so it must not change.

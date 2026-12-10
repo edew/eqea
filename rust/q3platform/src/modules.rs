@@ -64,7 +64,7 @@ unsafe fn copy(dst: *mut u8, src: *const u8, n: usize) {
 macro_rules! native_module {
     ($name:literal, $game:literal, $krate:ident) => {{
         unsafe fn reset() {
-            extern "C" {
+            extern "C-unwind" {
                 #[link_name = concat!("q3mod_", stringify!($krate), "_data_start")]
                 static mut DATA_START: u8;
                 #[link_name = concat!("q3mod_", stringify!($krate), "_data_end")]

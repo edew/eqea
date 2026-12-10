@@ -154,7 +154,7 @@ unsafe fn set_string(var: *mut cvar_t, value: *const c_char) {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn Cvar_VariableValue(var_name: *const c_char) -> f32 {
+pub unsafe extern "C-unwind" fn Cvar_VariableValue(var_name: *const c_char) -> f32 {
     let var = find_var(var_name);
     if var.is_null() {
         0.0
@@ -163,7 +163,7 @@ pub unsafe extern "C" fn Cvar_VariableValue(var_name: *const c_char) -> f32 {
     }
 }
 
-pub unsafe extern "C" fn Cvar_VariableIntegerValue(var_name: *const c_char) -> c_int {
+pub unsafe extern "C-unwind" fn Cvar_VariableIntegerValue(var_name: *const c_char) -> c_int {
     let var = find_var(var_name);
     if var.is_null() {
         0
@@ -172,7 +172,7 @@ pub unsafe extern "C" fn Cvar_VariableIntegerValue(var_name: *const c_char) -> c
     }
 }
 
-pub unsafe extern "C" fn Cvar_VariableString(var_name: *const c_char) -> *mut c_char {
+pub unsafe extern "C-unwind" fn Cvar_VariableString(var_name: *const c_char) -> *mut c_char {
     let var = find_var(var_name);
     if var.is_null() {
         c!("") as *mut c_char
@@ -181,7 +181,11 @@ pub unsafe extern "C" fn Cvar_VariableString(var_name: *const c_char) -> *mut c_
     }
 }
 
-pub unsafe extern "C" fn Cvar_VariableStringBuffer(var_name: *const c_char, buffer: *mut c_char, bufsize: c_int) {
+pub unsafe extern "C-unwind" fn Cvar_VariableStringBuffer(
+    var_name: *const c_char,
+    buffer: *mut c_char,
+    bufsize: c_int,
+) {
     let var = find_var(var_name);
     if var.is_null() {
         *buffer = 0;
@@ -190,7 +194,7 @@ pub unsafe extern "C" fn Cvar_VariableStringBuffer(var_name: *const c_char, buff
     }
 }
 
-pub unsafe extern "C" fn Cvar_CommandCompletion(callback: Option<unsafe extern "C" fn(*const c_char)>) {
+pub unsafe extern "C-unwind" fn Cvar_CommandCompletion(callback: Option<unsafe extern "C-unwind" fn(*const c_char)>) {
     let Some(f) = callback else { return };
     for cvar in st().vars() {
         f((*cvar).name);
@@ -200,7 +204,11 @@ pub unsafe extern "C" fn Cvar_CommandCompletion(callback: Option<unsafe extern "
 /// If the variable already exists, the value is not set; the flags are
 /// or'ed in.
 #[no_mangle]
-pub unsafe extern "C" fn Cvar_Get(mut var_name: *const c_char, var_value: *const c_char, flags: c_int) -> *mut cvar_t {
+pub unsafe extern "C-unwind" fn Cvar_Get(
+    mut var_name: *const c_char,
+    var_value: *const c_char,
+    flags: c_int,
+) -> *mut cvar_t {
     if var_name.is_null() || var_value.is_null() {
         com_error!(ERR_FATAL, c!("Cvar_Get: NULL parameter"));
     }
@@ -338,16 +346,16 @@ pub unsafe fn Cvar_Set2(mut var_name: *const c_char, mut value: *const c_char, f
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn Cvar_Set(var_name: *const c_char, value: *const c_char) {
+pub unsafe extern "C-unwind" fn Cvar_Set(var_name: *const c_char, value: *const c_char) {
     Cvar_Set2(var_name, value, QTRUE);
 }
 
-pub unsafe extern "C" fn Cvar_SetLatched(var_name: *const c_char, value: *const c_char) {
+pub unsafe extern "C-unwind" fn Cvar_SetLatched(var_name: *const c_char, value: *const c_char) {
     Cvar_Set2(var_name, value, 0);
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn Cvar_SetValue(var_name: *const c_char, value: f32) {
+pub unsafe extern "C-unwind" fn Cvar_SetValue(var_name: *const c_char, value: f32) {
     let mut val = [0 as c_char; 32];
     let i = c_ftoi(value);
     if value == i as f32 {
@@ -358,12 +366,12 @@ pub unsafe extern "C" fn Cvar_SetValue(var_name: *const c_char, value: f32) {
     Cvar_Set(var_name, val.as_ptr());
 }
 
-pub unsafe extern "C" fn Cvar_Reset(var_name: *const c_char) {
+pub unsafe extern "C-unwind" fn Cvar_Reset(var_name: *const c_char) {
     Cvar_Set2(var_name, std::ptr::null(), 0);
 }
 
 /// Any testing variables are reset to the safe values.
-pub unsafe extern "C" fn Cvar_SetCheatState() {
+pub unsafe extern "C-unwind" fn Cvar_SetCheatState() {
     for var in st().vars() {
         if (*var).flags & CVAR_CHEAT != 0 {
             // the CVAR_LATCHED|CVAR_CHEAT vars might escape the reset here
@@ -380,7 +388,7 @@ pub unsafe extern "C" fn Cvar_SetCheatState() {
 }
 
 /// Variable inspection and changing from the console.
-pub unsafe extern "C" fn Cvar_Command() -> u32 {
+pub unsafe extern "C-unwind" fn Cvar_Command() -> u32 {
     let v = find_var(Cmd_Argv(0));
     if v.is_null() {
         return 0;
@@ -397,7 +405,7 @@ pub unsafe extern "C" fn Cvar_Command() -> u32 {
     QTRUE
 }
 
-pub unsafe extern "C" fn Cvar_Toggle_f() {
+pub unsafe extern "C-unwind" fn Cvar_Toggle_f() {
     if Cmd_Argc() != 2 {
         com_printf!(c!("usage: toggle <variable>\n"));
         return;
@@ -408,7 +416,7 @@ pub unsafe extern "C" fn Cvar_Toggle_f() {
 }
 
 /// Set and define arbitrary cvars from the console.
-pub unsafe extern "C" fn Cvar_Set_f() {
+pub unsafe extern "C-unwind" fn Cvar_Set_f() {
     let c = Cmd_Argc();
     if c < 3 {
         com_printf!(c!("usage: set <variable> <value>\n"));
@@ -448,19 +456,19 @@ unsafe fn set_with_flag(usage: *const c_char, flag: c_int) {
     (*v).flags |= flag;
 }
 
-pub unsafe extern "C" fn Cvar_SetU_f() {
+pub unsafe extern "C-unwind" fn Cvar_SetU_f() {
     set_with_flag(c!("usage: setu <variable> <value>\n"), CVAR_USERINFO);
 }
 
-pub unsafe extern "C" fn Cvar_SetS_f() {
+pub unsafe extern "C-unwind" fn Cvar_SetS_f() {
     set_with_flag(c!("usage: sets <variable> <value>\n"), CVAR_SERVERINFO);
 }
 
-pub unsafe extern "C" fn Cvar_SetA_f() {
+pub unsafe extern "C-unwind" fn Cvar_SetA_f() {
     set_with_flag(c!("usage: seta <variable> <value>\n"), CVAR_ARCHIVE);
 }
 
-pub unsafe extern "C" fn Cvar_Reset_f() {
+pub unsafe extern "C-unwind" fn Cvar_Reset_f() {
     if Cmd_Argc() != 2 {
         com_printf!(c!("usage: reset <variable>\n"));
         return;
@@ -469,7 +477,7 @@ pub unsafe extern "C" fn Cvar_Reset_f() {
 }
 
 /// Appends "seta variable value" lines for every archived variable.
-pub unsafe extern "C" fn Cvar_WriteVariables(f: c_int) {
+pub unsafe extern "C-unwind" fn Cvar_WriteVariables(f: c_int) {
     let mut buffer = [0 as c_char; 1024];
     for var in st().vars() {
         if Q_stricmp((*var).name, c!("cl_cdkey")) != 0 && (*var).flags & CVAR_ARCHIVE != 0 {
@@ -481,7 +489,7 @@ pub unsafe extern "C" fn Cvar_WriteVariables(f: c_int) {
     }
 }
 
-pub unsafe extern "C" fn Cvar_List_f() {
+pub unsafe extern "C-unwind" fn Cvar_List_f() {
     let match_ = if Cmd_Argc() > 1 { Cmd_Argv(1) } else { null_mut() };
     let flags: [(c_int, *const c_char); 7] = [
         (CVAR_SERVERINFO, c!("S")),
@@ -507,7 +515,7 @@ pub unsafe extern "C" fn Cvar_List_f() {
 }
 
 /// Resets all cvars to their hardcoded values.
-pub unsafe extern "C" fn Cvar_Restart_f() {
+pub unsafe extern "C-unwind" fn Cvar_Restart_f() {
     // newest first, as the C walks its list; Cvar_Set can only add (a
     // BADNAME cvar) after the ones still to visit
     let mut k = st().list.len();
@@ -536,7 +544,7 @@ pub unsafe extern "C" fn Cvar_Restart_f() {
     }
 }
 
-pub unsafe extern "C" fn Cvar_InfoString(bit: c_int) -> *mut c_char {
+pub unsafe extern "C-unwind" fn Cvar_InfoString(bit: c_int) -> *mut c_char {
     let c = st();
     let info = c.info.as_mut_ptr();
     *info = 0;
@@ -549,7 +557,7 @@ pub unsafe extern "C" fn Cvar_InfoString(bit: c_int) -> *mut c_char {
 }
 
 /// For large info strings (CS_SYSTEMINFO).
-pub unsafe extern "C" fn Cvar_InfoString_Big(bit: c_int) -> *mut c_char {
+pub unsafe extern "C-unwind" fn Cvar_InfoString_Big(bit: c_int) -> *mut c_char {
     let c = st();
     let info = c.info_big.as_mut_ptr();
     *info = 0;
@@ -561,12 +569,12 @@ pub unsafe extern "C" fn Cvar_InfoString_Big(bit: c_int) -> *mut c_char {
     info
 }
 
-pub unsafe extern "C" fn Cvar_InfoStringBuffer(bit: c_int, buff: *mut c_char, buffsize: c_int) {
+pub unsafe extern "C-unwind" fn Cvar_InfoStringBuffer(bit: c_int, buff: *mut c_char, buffsize: c_int) {
     Q_strncpyz(buff, Cvar_InfoString(bit), buffsize);
 }
 
 /// Cvar_Get for the VMs, which hold an index and a copy of the value.
-pub unsafe extern "C" fn Cvar_Register(
+pub unsafe extern "C-unwind" fn Cvar_Register(
     vm_cvar: *mut vmCvar_t,
     var_name: *const c_char,
     default_value: *const c_char,
@@ -582,7 +590,7 @@ pub unsafe extern "C" fn Cvar_Register(
 }
 
 /// Updates a VM's copy of a cvar.
-pub unsafe extern "C" fn Cvar_Update(vm_cvar: *mut vmCvar_t) {
+pub unsafe extern "C-unwind" fn Cvar_Update(vm_cvar: *mut vmCvar_t) {
     if (*vm_cvar).handle as u32 >= st().num as u32 {
         com_error!(ERR_DROP, c!("Cvar_Update: handle out of range"));
     }
@@ -609,7 +617,7 @@ pub unsafe extern "C" fn Cvar_Update(vm_cvar: *mut vmCvar_t) {
     (*vm_cvar).integer = (*cv).integer;
 }
 
-pub unsafe extern "C" fn Cvar_Init() {
+pub unsafe extern "C-unwind" fn Cvar_Init() {
     cvar_cheats.set(CvarRef::from_ptr(Cvar_Get(c!("sv_cheats"), c!("1"), CVAR_ROM | CVAR_SYSTEMINFO)));
     Cmd_AddCommand(c!("toggle"), Some(Cvar_Toggle_f));
     Cmd_AddCommand(c!("set"), Some(Cvar_Set_f));

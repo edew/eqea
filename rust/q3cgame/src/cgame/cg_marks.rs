@@ -34,7 +34,7 @@ CG_InitMarkPolys
 This is called at startup and for tournement restarts
 ===================
 */
-pub unsafe extern "C" fn CG_InitMarkPolys(mut cx: Cx) {
+pub unsafe extern "C-unwind" fn CG_InitMarkPolys(mut cx: Cx) {
     memset(addr_of_mut!(cx.cg_markPolys) as *mut c_void, 0, size_of::<[markPoly_t; MAX_MARK_POLYS as usize]>());
 
     cx.cg_activeMarkPolys.nextMark = addr_of_mut!(cx.cg_activeMarkPolys);
@@ -50,7 +50,7 @@ pub unsafe extern "C" fn CG_InitMarkPolys(mut cx: Cx) {
 CG_FreeMarkPoly
 ==================
 */
-pub unsafe extern "C" fn CG_FreeMarkPoly(mut cx: Cx, le: *mut markPoly_t) {
+pub unsafe extern "C-unwind" fn CG_FreeMarkPoly(mut cx: Cx, le: *mut markPoly_t) {
     if (*le).prevMark.is_null() {
         cg_error!(c!("CG_FreeLocalEntity: not active"));
     }
@@ -71,7 +71,7 @@ CG_AllocMark
 Will allways succeed, even if it requires freeing an old active mark
 ===================
 */
-pub unsafe extern "C" fn CG_AllocMark(mut cx: Cx) -> *mut markPoly_t {
+pub unsafe extern "C-unwind" fn CG_AllocMark(mut cx: Cx) -> *mut markPoly_t {
     let le: *mut markPoly_t;
     let time: c_int;
 
@@ -111,7 +111,7 @@ passed to the renderer.
 const MAX_MARK_FRAGMENTS: usize = 128;
 const MAX_MARK_POINTS: usize = 384;
 
-pub unsafe extern "C" fn CG_ImpactMark(
+pub unsafe extern "C-unwind" fn CG_ImpactMark(
     mut cx: Cx,
     markShader: qhandle_t,
     origin: *const vec_t,
@@ -238,7 +238,7 @@ CG_AddMarks
 const MARK_TOTAL_TIME: c_int = 10000;
 const MARK_FADE_TIME: c_int = 1000;
 
-pub unsafe extern "C" fn CG_AddMarks(mut cx: Cx) {
+pub unsafe extern "C-unwind" fn CG_AddMarks(mut cx: Cx) {
     let mut mp: *mut markPoly_t;
     let mut next: *mut markPoly_t;
     let mut t: c_int;
@@ -382,7 +382,7 @@ macro_rules! gv {
 CL_ClearParticles
 ===============
 */
-pub unsafe extern "C" fn CG_ClearParticles(mut cx: Cx) {
+pub unsafe extern "C-unwind" fn CG_ClearParticles(mut cx: Cx) {
     let mut i: c_int;
 
     memset(addr_of_mut!(cx.particles) as *mut c_void, 0, size_of::<[cparticle_t; MAX_PARTICLES]>());
@@ -428,7 +428,7 @@ unsafe fn pvert(v: &mut polyVert_t, point: &vec3_t, s: f32, t: f32, m: [byte; 4]
 CG_AddParticleToScene
 =====================
 */
-pub unsafe extern "C" fn CG_AddParticleToScene(cx: Cx, p: *mut cparticle_t, org: *mut vec_t, _alpha: f32) {
+pub unsafe extern "C-unwind" fn CG_AddParticleToScene(cx: Cx, p: *mut cparticle_t, org: *mut vec_t, _alpha: f32) {
     let mut verts: [polyVert_t; 4] = std::mem::zeroed();
     let width: f32;
     let height: f32;
@@ -544,7 +544,7 @@ unsafe fn free_particle(mut cx: Cx, p: *mut cparticle_t) {
 CG_AddParticles
 ===============
 */
-pub unsafe extern "C" fn CG_AddParticles(mut cx: Cx) {
+pub unsafe extern "C-unwind" fn CG_AddParticles(mut cx: Cx) {
     let mut p: *mut cparticle_t;
     let mut next: *mut cparticle_t;
     let mut alpha: f32;
@@ -632,7 +632,7 @@ unsafe fn take_particle(mut cx: Cx) -> Option<*mut cparticle_t> {
 CG_ParticleExplosion
 ======================
 */
-pub unsafe extern "C" fn CG_ParticleExplosion(
+pub unsafe extern "C-unwind" fn CG_ParticleExplosion(
     cx: Cx,
     animStr: *mut c_char,
     origin: *mut vec_t,

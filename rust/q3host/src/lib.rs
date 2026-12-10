@@ -40,7 +40,7 @@ pub const MAX_VMSYSCALL_ARGS: usize = q3types::MAX_VMSYSCALL_ARGS as usize;
 pub type SyscallFn = unsafe fn(&[isize; MAX_VMSYSCALL_ARGS]) -> isize;
 /// CM_DrawDebugSurface's callback, which BotDrawDebugPolygons calls per
 /// polygon
-pub type DrawPoly = Option<unsafe extern "C" fn(color: c_int, num_points: c_int, points: *mut f32)>;
+pub type DrawPoly = Option<unsafe extern "C-unwind" fn(color: c_int, num_points: c_int, points: *mut f32)>;
 
 /// The platform layer (unix_main.c, unix_shared.c, unix_net.c): q3platform,
 /// in both executables.
@@ -239,7 +239,7 @@ pub fn install(host: &'static Host) {
 pub type DllEntryFn = fn(SyscallFn);
 /// A game module's vmMain as the Rust modules define it: the command and
 /// twelve arguments (VM_Call passes thirteen ints)
-pub type ModuleMainFn = unsafe extern "C" fn(
+pub type ModuleMainFn = unsafe extern "C-unwind" fn(
     c_int,
     c_int,
     c_int,

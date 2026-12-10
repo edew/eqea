@@ -7,7 +7,7 @@
 //!   one module named after it with `_h` (ui_local.h is `ui_local_h`). Each
 //!   module starts with `use super::*;`: this file re-exports every module
 //!   inside the crate, so the C's global names resolve as they do in C.
-//! - A C function with external linkage is `pub unsafe extern "C" fn` with
+//! - A C function with external linkage is `pub unsafe extern "C-unwind" fn` with
 //!   the C's name and signature; a `static` C function is a private
 //!   `unsafe fn`. Nothing is `#[no_mangle]` (the engine links the module
 //!   and calls dllEntry and vmMain by path, as the tests do), so rustc's
@@ -155,12 +155,12 @@ use ui_connect::*;
 // (glibc's qsort is qsort_r with no argument; the comparators here take
 // what the C's read from globals as the argument)
 
-extern "C" {
+extern "C-unwind" {
     pub fn qsort_r(
         base: *mut c_void,
         nmemb: usize,
         size: usize,
-        compar: Option<unsafe extern "C" fn(*const c_void, *const c_void, *mut c_void) -> c_int>,
+        compar: Option<unsafe extern "C-unwind" fn(*const c_void, *const c_void, *mut c_void) -> c_int>,
         arg: *mut c_void,
     );
 }
@@ -225,11 +225,11 @@ mod own_statics_tests {
 
     // q3shared's upward calls (the engine's Com_Printf and Com_Error)
     #[no_mangle]
-    extern "C" fn Com_PrintString(_: *const c_char) {}
+    extern "C-unwind" fn Com_PrintString(_: *const c_char) {}
     #[no_mangle]
-    extern "C" fn Com_DPrintString(_: *const c_char) {}
+    extern "C-unwind" fn Com_DPrintString(_: *const c_char) {}
     #[no_mangle]
-    unsafe extern "C" fn Com_ErrorString(_: c_int, msg: *const c_char) -> ! {
+    unsafe extern "C-unwind" fn Com_ErrorString(_: c_int, msg: *const c_char) -> ! {
         panic!("Com_Error: {:?}", CStr::from_ptr(msg))
     }
 

@@ -15,7 +15,7 @@ const PREDICTED_EVENT_MASK: c_int = MAX_PREDICTED_EVENTS - 1;
 
 /// CG_CheckAmmo: if the ammo has gone low enough to generate the warning,
 /// play a sound
-pub unsafe extern "C" fn CG_CheckAmmo(mut cx: Cx) {
+pub unsafe extern "C-unwind" fn CG_CheckAmmo(mut cx: Cx) {
     // see about how many seconds of ammo we have remaining
     let weapons = (*cx.cg.snap).ps.stats[STAT_WEAPONS as usize];
     let mut total: c_int = 0;
@@ -56,7 +56,7 @@ pub unsafe extern "C" fn CG_CheckAmmo(mut cx: Cx) {
     }
 }
 
-pub unsafe extern "C" fn CG_DamageFeedback(mut cx: Cx, yawByte: c_int, pitchByte: c_int, damage: c_int) {
+pub unsafe extern "C-unwind" fn CG_DamageFeedback(mut cx: Cx, yawByte: c_int, pitchByte: c_int, damage: c_int) {
     let mut dir: vec3_t = [0.0; 3];
     let mut angles: vec3_t = [0.0; 3];
 
@@ -141,7 +141,7 @@ pub unsafe extern "C" fn CG_DamageFeedback(mut cx: Cx, yawByte: c_int, pitchByte
 }
 
 /// CG_Respawn: a respawn happened this snapshot
-pub unsafe extern "C" fn CG_Respawn(mut cx: Cx) {
+pub unsafe extern "C-unwind" fn CG_Respawn(mut cx: Cx) {
     // no error decay on player movement
     cx.cg.thisFrameTeleport = qtrue;
 
@@ -152,7 +152,7 @@ pub unsafe extern "C" fn CG_Respawn(mut cx: Cx) {
     cx.cg.weaponSelect = (*cx.cg.snap).ps.weapon;
 }
 
-pub unsafe extern "C" fn CG_CheckPlayerstateEvents(mut cx: Cx, ps: *mut playerState_t, ops: *mut playerState_t) {
+pub unsafe extern "C-unwind" fn CG_CheckPlayerstateEvents(mut cx: Cx, ps: *mut playerState_t, ops: *mut playerState_t) {
     let ps = &*ps;
     let ops = &*ops;
 
@@ -199,7 +199,7 @@ unsafe fn pushReward(mut cx: Cx, sfx: sfxHandle_t, shader: qhandle_t, rewardCoun
     }
 }
 
-pub unsafe extern "C" fn CG_CheckLocalSounds(mut cx: Cx, ps: *mut playerState_t, ops: *mut playerState_t) {
+pub unsafe extern "C-unwind" fn CG_CheckLocalSounds(mut cx: Cx, ps: *mut playerState_t, ops: *mut playerState_t) {
     let ps = &*ps;
     let ops = &*ops;
     let pers = |p: &playerState_t, k: persEnum_t| p.persistant[k as usize];
@@ -367,7 +367,7 @@ pub unsafe extern "C" fn CG_CheckLocalSounds(mut cx: Cx, ps: *mut playerState_t,
     }
 }
 
-pub unsafe extern "C" fn CG_TransitionPlayerState(mut cx: Cx, ps: *mut playerState_t, ops: *mut playerState_t) {
+pub unsafe extern "C-unwind" fn CG_TransitionPlayerState(mut cx: Cx, ps: *mut playerState_t, ops: *mut playerState_t) {
     // check for changing follow mode
     if (*ps).clientNum != (*ops).clientNum {
         cx.cg.thisFrameTeleport = qtrue;

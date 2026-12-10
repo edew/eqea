@@ -1205,7 +1205,7 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
 CL_ShutdownUI
 ====================
 */
-pub unsafe extern "C" fn CL_ShutdownUI() {
+pub unsafe extern "C-unwind" fn CL_ShutdownUI() {
     client!().cls.keyCatchers &= !KEYCATCH_UI;
     client!().cls.uiStarted = qfalse;
     if client!().uivm.is_null() {
@@ -1262,7 +1262,7 @@ pub unsafe fn CL_InitUI() {
     }
 }
 
-pub unsafe extern "C" fn UI_usesUniqueCDKey() -> c_int {
+pub unsafe extern "C-unwind" fn UI_usesUniqueCDKey() -> c_int {
     if !client!().uivm.is_null() {
         (vm_call(client!().uivm, UI_HASUNIQUECDKEY as c_int, &[]) == qtrue as isize) as c_int
     } else {
@@ -1277,7 +1277,7 @@ UI_GameCommand
 See if the current console command is claimed by the ui
 ====================
 */
-pub unsafe extern "C" fn UI_GameCommand() -> c_int {
+pub unsafe extern "C-unwind" fn UI_GameCommand() -> c_int {
     if client!().uivm.is_null() {
         return QFALSE;
     }

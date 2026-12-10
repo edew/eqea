@@ -262,9 +262,6 @@ impl Vm {
 
     /// ERR_DROP for argument i of the syscall in args.
     unsafe fn out_of_bounds(&self, args: &SyscallArgs, i: usize) -> ! {
-        if let Some(hook) = VM_BoundsHook {
-            hook(args[0], i);
-        }
         com_error!(
             ERR_DROP,
             c!("%s system call %i: argument %i out of bounds"),
@@ -323,7 +320,7 @@ impl Vm {
     /// VM_ExplicitArgString: `v` (a string a vmMain call returned, such as
     /// GAME_CLIENT_CONNECT's denial message) as a C string the engine
     /// reads: in a bytecode module its NUL must come before the image's
-    /// end, or ERR_DROP. (VM_BoundsHook gets call number -1 for it.) NULL
+    /// end, or ERR_DROP. NULL
     /// for 0, and while no VM has been called (the C's VM_ExplicitArgPtr).
     pub unsafe fn explicit_arg_string(&self, v: isize) -> *mut c_char {
         if currentVM.is_null() {
@@ -332,9 +329,6 @@ impl Vm {
         let s = self.arg_raw(v) as *mut c_char;
         if let Some(room) = self.room(v) {
             if !std::slice::from_raw_parts(s as *const u8, room).contains(&0) {
-                if let Some(hook) = VM_BoundsHook {
-                    hook(-1, 0);
-                }
                 com_error!(ERR_DROP, c!("%s: a string the module returned is out of bounds"), self.name());
             }
         }
@@ -342,13 +336,7 @@ impl Vm {
     }
 }
 
-/// Test builds: called (and never returns) where the argument checks would
-/// raise their ERR_DROP, with the syscall number and the argument, so a
-/// test without the engine's abort frame can catch it.
-/// For tests/vm_bounds.rs: called in place of the ERR_DROP when set.
-pub static mut VM_BoundsHook: Option<unsafe fn(isize, usize) -> !> = None;
-
-pub unsafe extern "C" fn VM_Debug(level: c_int) {
+pub unsafe extern "C-unwind" fn VM_Debug(level: c_int) {
     st().debug_level = level;
 }
 
@@ -727,28 +715,28 @@ pub unsafe fn VM_Clear() {
 // ---------------------------------------------------------------------
 // vm.c's entries
 
-pub unsafe extern "C" fn VM_Free(vm: *mut Vm) {
+pub unsafe extern "C-unwind" fn VM_Free(vm: *mut Vm) {
     vm_free(vm)
 }
 
 //=================================================================
 
-unsafe extern "C" fn VM_ProfileSort(a: *const c_void, b: *const c_void) -> c_int {
+unsafe extern "C-unwind" fn VM_ProfileSort(a: *const c_void, b: *const c_void) -> c_int {
     let sa = &**(a as *const *const Symbol);
     let sb = &**(b as *const *const Symbol);
     sa.profile_count.cmp(&sb.profile_count) as c_int
 }
 
-extern "C" {
+extern "C-unwind" {
     fn qsort(
         base: *mut c_void,
         n: usize,
         size: usize,
-        cmp: unsafe extern "C" fn(*const c_void, *const c_void) -> c_int,
+        cmp: unsafe extern "C-unwind" fn(*const c_void, *const c_void) -> c_int,
     );
 }
 
-pub unsafe extern "C" fn VM_VmProfile_f() {
+pub unsafe extern "C-unwind" fn VM_VmProfile_f() {
     if lastVM.is_null() {
         return;
     }
@@ -774,7 +762,7 @@ pub unsafe extern "C" fn VM_VmProfile_f() {
     com_printf!(c!("    %9.0f total\n"), total);
 }
 
-pub unsafe extern "C" fn VM_VmInfo_f() {
+pub unsafe extern "C-unwind" fn VM_VmInfo_f() {
     com_printf!(c!("Registered virtual machines:\n"));
     for i in 0..MAX_VM {
         let vm = &*table(i);

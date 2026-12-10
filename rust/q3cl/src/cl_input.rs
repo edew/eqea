@@ -95,11 +95,11 @@ pub static INPUT: Global<Input> = Global::new(Input {
     in_mlooking: 0,
 });
 
-pub unsafe extern "C" fn IN_MLookDown() {
+pub unsafe extern "C-unwind" fn IN_MLookDown() {
     INPUT.get().in_mlooking = 1;
 }
 
-pub unsafe extern "C" fn IN_MLookUp() {
+pub unsafe extern "C-unwind" fn IN_MLookUp() {
     in_mlook_up(CLIENT.get())
 }
 
@@ -226,10 +226,10 @@ pub unsafe fn CL_KeyState(key: &mut kbutton_t, frame_msec: u32) -> f32 {
 /// calling IN_KeyDown / IN_KeyUp on its button.
 macro_rules! button_commands {
     ($($down:ident $up:ident => $button:ident $([$i:literal])?;)*) => {$(
-        pub unsafe extern "C" fn $down() {
+        pub unsafe extern "C-unwind" fn $down() {
             IN_KeyDown(&mut INPUT.get().$button $([$i])?);
         }
-        pub unsafe extern "C" fn $up() {
+        pub unsafe extern "C-unwind" fn $up() {
             let i = INPUT.get();
             IN_KeyUp(&mut i.$button $([$i])?, i.frame_msec);
         }
@@ -269,7 +269,7 @@ button_commands! {
 
 }
 
-pub unsafe extern "C" fn IN_CenterView() {
+pub unsafe extern "C-unwind" fn IN_CenterView() {
     in_center_view(CLIENT.get())
 }
 
@@ -384,7 +384,7 @@ pub unsafe fn CL_KeyMove(inp: &mut Input, cmd: &mut usercmd_t) {
 CL_MouseEvent
 =================
 */
-pub unsafe extern "C" fn CL_MouseEvent(dx: c_int, dy: c_int, _time: c_int) {
+pub unsafe extern "C-unwind" fn CL_MouseEvent(dx: c_int, dy: c_int, _time: c_int) {
     if client!().cls.keyCatchers & KEYCATCH_UI != 0 {
         vm_call(client!().uivm, UI_MOUSE_EVENT as c_int, &[dx, dy]);
     } else if client!().cls.keyCatchers & KEYCATCH_CGAME != 0 {
@@ -403,7 +403,7 @@ CL_JoystickEvent
 Joystick values stay set until changed
 =================
 */
-pub unsafe extern "C" fn CL_JoystickEvent(axis: c_int, value: c_int, _time: c_int) {
+pub unsafe extern "C-unwind" fn CL_JoystickEvent(axis: c_int, value: c_int, _time: c_int) {
     if axis < 0 || axis >= MAX_JOYSTICK_AXIS as c_int {
         com_error!(ERR_DROP as c_int, c!("CL_JoystickEvent: bad axis %i"), axis);
     }

@@ -208,7 +208,8 @@ pub struct leafList_s {
     pub list: *mut ::core::ffi::c_int,
     pub bounds: [vec3_t; 2usize],
     pub lastLeaf: ::core::ffi::c_int,
-    pub storeLeafs: ::core::option::Option<unsafe extern "C" fn(ll: *mut leafList_s, nodenum: ::core::ffi::c_int)>,
+    pub storeLeafs:
+        ::core::option::Option<unsafe extern "C-unwind" fn(ll: *mut leafList_s, nodenum: ::core::ffi::c_int)>,
 }
 impl Default for leafList_s {
     fn default() -> Self {

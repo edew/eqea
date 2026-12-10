@@ -109,34 +109,41 @@ macro_rules! module_statics {
     () => {
         static mut Q_SHARED_STATICS: $crate::q_shared::SharedStatics = $crate::q_shared::SharedStatics::new();
         #[allow(dead_code)]
-        pub unsafe extern "C" fn COM_Parse(data_p: *mut *mut ::std::ffi::c_char) -> *mut ::std::ffi::c_char {
+        pub unsafe extern "C-unwind" fn COM_Parse(data_p: *mut *mut ::std::ffi::c_char) -> *mut ::std::ffi::c_char {
             $crate::q_shared::com_parse_in(&raw mut Q_SHARED_STATICS, data_p)
         }
         #[allow(dead_code)]
-        pub unsafe extern "C" fn COM_ParseExt(
+        pub unsafe extern "C-unwind" fn COM_ParseExt(
             data_p: *mut *mut ::std::ffi::c_char,
             allowLineBreaks: $crate::__q3types::qboolean,
         ) -> *mut ::std::ffi::c_char {
             $crate::q_shared::com_parse_ext_in(&raw mut Q_SHARED_STATICS, data_p, allowLineBreaks)
         }
         #[allow(dead_code)]
-        pub unsafe extern "C" fn COM_MatchToken(buf_p: *mut *mut ::std::ffi::c_char, match_: *mut ::std::ffi::c_char) {
+        pub unsafe extern "C-unwind" fn COM_MatchToken(
+            buf_p: *mut *mut ::std::ffi::c_char,
+            match_: *mut ::std::ffi::c_char,
+        ) {
             $crate::q_shared::com_match_token_in(&raw mut Q_SHARED_STATICS, buf_p, match_)
         }
         #[allow(dead_code)]
-        pub unsafe extern "C" fn SkipBracedSection(program: *mut *mut ::std::ffi::c_char) {
+        pub unsafe extern "C-unwind" fn SkipBracedSection(program: *mut *mut ::std::ffi::c_char) {
             $crate::q_shared::skip_braced_section_in(&raw mut Q_SHARED_STATICS, program)
         }
         #[allow(dead_code)]
-        pub unsafe extern "C" fn SkipRestOfLine(data: *mut *mut ::std::ffi::c_char) {
+        pub unsafe extern "C-unwind" fn SkipRestOfLine(data: *mut *mut ::std::ffi::c_char) {
             $crate::q_shared::skip_rest_of_line_in(&raw mut Q_SHARED_STATICS, data)
         }
         #[allow(dead_code)]
-        pub unsafe extern "C" fn Parse1DMatrix(buf_p: *mut *mut ::std::ffi::c_char, x: ::std::ffi::c_int, m: *mut f32) {
+        pub unsafe extern "C-unwind" fn Parse1DMatrix(
+            buf_p: *mut *mut ::std::ffi::c_char,
+            x: ::std::ffi::c_int,
+            m: *mut f32,
+        ) {
             $crate::q_shared::parse_1d_matrix_in(&raw mut Q_SHARED_STATICS, buf_p, x, m)
         }
         #[allow(dead_code)]
-        pub unsafe extern "C" fn Parse2DMatrix(
+        pub unsafe extern "C-unwind" fn Parse2DMatrix(
             buf_p: *mut *mut ::std::ffi::c_char,
             y: ::std::ffi::c_int,
             x: ::std::ffi::c_int,
@@ -145,7 +152,7 @@ macro_rules! module_statics {
             $crate::q_shared::parse_2d_matrix_in(&raw mut Q_SHARED_STATICS, buf_p, y, x, m)
         }
         #[allow(dead_code)]
-        pub unsafe extern "C" fn Info_ValueForKey(
+        pub unsafe extern "C-unwind" fn Info_ValueForKey(
             s: *const ::std::ffi::c_char,
             key: *const ::std::ffi::c_char,
         ) -> *mut ::std::ffi::c_char {
@@ -162,6 +169,7 @@ macro_rules! module_statics {
 pub use q3types as __q3types;
 
 pub mod cvar;
+pub mod error;
 pub mod global;
 pub mod libc;
 pub mod q_math;

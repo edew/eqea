@@ -523,7 +523,7 @@ pub unsafe fn CMod_LoadPatches(surfs: *mut lump_t, verts: *mut lump_t) {
 }
 
 /// Loads in the map and all submodels.
-pub unsafe extern "C" fn CM_LoadMap(name: *const c_char, clientload: c_int, checksum: *mut c_int) {
+pub unsafe extern "C-unwind" fn CM_LoadMap(name: *const c_char, clientload: c_int, checksum: *mut c_int) {
     if name.is_null() || *name == 0 {
         com_error!(ERR_DROP, c!("CM_LoadMap: NULL name"));
     }
@@ -610,7 +610,7 @@ pub unsafe extern "C" fn CM_LoadMap(name: *const c_char, clientload: c_int, chec
     }
 }
 
-pub unsafe extern "C" fn CM_ClearMap() {
+pub unsafe extern "C-unwind" fn CM_ClearMap() {
     write_bytes(addr_of_mut!(cm), 0, 1);
     CM_ClearLevelPatches();
 }
@@ -637,29 +637,29 @@ pub unsafe fn CM_ClipHandleToModel(handle: c_int) -> *mut cmodel_t {
     com_error!(ERR_DROP, c!("CM_ClipHandleToModel: bad handle %i"), handle.wrapping_add(MAX_SUBMODELS),);
 }
 
-pub unsafe extern "C" fn CM_InlineModel(index: c_int) -> c_int {
+pub unsafe extern "C-unwind" fn CM_InlineModel(index: c_int) -> c_int {
     if index < 0 || index >= cm.numSubModels {
         com_error!(ERR_DROP, c!("CM_InlineModel: bad number"));
     }
     index
 }
 
-pub unsafe extern "C" fn CM_NumInlineModels() -> c_int {
+pub unsafe extern "C-unwind" fn CM_NumInlineModels() -> c_int {
     cm.numSubModels
 }
 
-pub unsafe extern "C" fn CM_EntityString() -> *mut c_char {
+pub unsafe extern "C-unwind" fn CM_EntityString() -> *mut c_char {
     cm.entityString
 }
 
-pub unsafe extern "C" fn CM_LeafCluster(leafnum: c_int) -> c_int {
+pub unsafe extern "C-unwind" fn CM_LeafCluster(leafnum: c_int) -> c_int {
     if leafnum < 0 || leafnum >= cm.numLeafs {
         com_error!(ERR_DROP, c!("CM_LeafCluster: bad number"));
     }
     (*cm.leafs.add(leafnum as usize)).cluster
 }
 
-pub unsafe extern "C" fn CM_LeafArea(leafnum: c_int) -> c_int {
+pub unsafe extern "C-unwind" fn CM_LeafArea(leafnum: c_int) -> c_int {
     if leafnum < 0 || leafnum >= cm.numLeafs {
         com_error!(ERR_DROP, c!("CM_LeafArea: bad number"));
     }
@@ -712,7 +712,7 @@ pub unsafe fn CM_InitBoxHull() {
 /// To keep everything totally uniform, bounding boxes are turned into small
 /// BSP trees instead of being compared directly. Capsules are handled
 /// differently though.
-pub unsafe extern "C" fn CM_TempBoxModel(mins: *const f32, maxs: *const f32, capsule: c_int) -> c_int {
+pub unsafe extern "C-unwind" fn CM_TempBoxModel(mins: *const f32, maxs: *const f32, capsule: c_int) -> c_int {
     let mins = *v3(mins);
     let maxs = *v3(maxs);
     let c = cms();
@@ -738,7 +738,7 @@ pub unsafe extern "C" fn CM_TempBoxModel(mins: *const f32, maxs: *const f32, cap
     BOX_MODEL_HANDLE
 }
 
-pub unsafe extern "C" fn CM_ModelBounds(model: c_int, mins: *mut f32, maxs: *mut f32) {
+pub unsafe extern "C-unwind" fn CM_ModelBounds(model: c_int, mins: *mut f32, maxs: *mut f32) {
     let cmod = CM_ClipHandleToModel(model);
     *(mins as *mut vec3_t) = (*cmod).mins;
     *(maxs as *mut vec3_t) = (*cmod).maxs;

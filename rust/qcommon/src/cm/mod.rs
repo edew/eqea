@@ -85,7 +85,7 @@ pub use q3shared::q_math::{
     AddPointToBounds, AngleVectors, BoxOnPlaneSide, ClearBounds, SetPlaneSignbits, VectorNormalize, VectorNormalize2,
 };
 
-extern "C" {
+extern "C-unwind" {
     pub fn printf(fmt: *const c_char, ...) -> c_int;
 }
 

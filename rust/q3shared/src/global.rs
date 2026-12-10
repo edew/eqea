@@ -18,19 +18,16 @@
 //! (apart from the sound callback, see `q3shared::cvar`), so the only way to
 //! get two `&mut` to one state is re-entrancy. Calls into a game module can
 //! come back into the engine (`trap_DropClient`, `trap_BotUserCommand` call
-//! `vmMain` from inside a syscall), and `Com_Error` longjmps out of any
-//! depth. So:
+//! `vmMain` from inside a syscall). So:
 //! - take the `&mut` at an entry point (a frame function, a command, a
 //!   syscall handler) and pass it down; don't call `get` again below it;
 //! - drop it (end its scope, or re-derive afterwards) before calling
-//!   anything that can re-enter the same subsystem, such as `vm_call`;
-//! - never put a `RefCell`/`Mutex` guard around the state: `Com_Error`'s
-//!   longjmp skips the guard's drop and the state stays borrowed forever.
-//!   A plain `&mut` that a longjmp skips is harmless.
+//!   anything that can re-enter the same subsystem, such as `vm_call`.
 //!
-//! Owned values in the state survive a longjmp. Owned *locals* (a `Vec` on
-//! the stack) leak when a longjmp skips their frame; that is phase 6's
-//! problem, so keep such locals out of loops that can raise every frame.
+//! Errors (q3shared::error) end at Com_Init or Com_Frame, and only there
+//! does the engine shut the server down or disconnect the client, once the
+//! frames below have returned or unwound. So a `&mut` (or an owned local)
+//! may be held across a call that can fail.
 
 use core::cell::UnsafeCell;
 

@@ -10,7 +10,7 @@
 //!   module starts with `use super::*;`: this file re-exports every module
 //!   (inside the crate; lib.rs exports only the headers' types), so the C's
 //!   global names resolve as they do in C.
-//! - A C function with external linkage is `pub unsafe extern "C" fn` with
+//! - A C function with external linkage is `pub unsafe extern "C-unwind" fn` with
 //!   the C's name and signature; a `static` C function is a private
 //!   `unsafe fn`. The C's globals and function statics are fields of one
 //!   `CgState` (cg_state.rs), which functions reach through a `Cx`, their

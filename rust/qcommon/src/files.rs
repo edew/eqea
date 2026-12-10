@@ -95,7 +95,7 @@ const BASEGAME: *const c_char = c!("baseq3");
 const DEMOGAME: *const c_char = c!("demota");
 const DEMO_PAK_CHECKSUM: c_uint = 437558517;
 
-extern "C" {
+extern "C-unwind" {
     fn fopen(path: *const c_char, mode: *const c_char) -> *mut File;
     fn fclose(f: *mut File) -> c_int;
     fn fread(buf: *mut c_void, size: usize, n: usize, f: *mut File) -> usize;
@@ -115,7 +115,7 @@ extern "C" {
         base: *mut c_void,
         n: usize,
         size: usize,
-        cmp: unsafe extern "C" fn(*const c_void, *const c_void) -> c_int,
+        cmp: unsafe extern "C-unwind" fn(*const c_void, *const c_void) -> c_int,
     );
 }
 
@@ -340,7 +340,7 @@ unsafe fn ext_differs(s: *const c_char, l: usize, ext: *const c_char) -> bool {
     Q_stricmp(s.add(l - n), ext) != 0
 }
 
-pub unsafe extern "C" fn FS_Initialized() -> c_int {
+pub unsafe extern "C-unwind" fn FS_Initialized() -> c_int {
     !st().searchpaths.is_empty() as c_int
 }
 
@@ -352,7 +352,7 @@ unsafe fn FS_PakIsPure(pack: *mut Pack) -> c_int {
     1
 }
 
-pub unsafe extern "C" fn FS_LoadStack() -> c_int {
+pub unsafe extern "C-unwind" fn FS_LoadStack() -> c_int {
     st().load_stack
 }
 
@@ -405,12 +405,12 @@ unsafe fn FS_FileForHandle(f: FileHandle) -> *mut File {
     (*h).file
 }
 
-pub unsafe extern "C" fn FS_ForceFlush(f: FileHandle) {
+pub unsafe extern "C-unwind" fn FS_ForceFlush(f: FileHandle) {
     let file = FS_FileForHandle(f);
     setvbuf(file, null_mut(), _IONBF, 0);
 }
 
-pub unsafe extern "C" fn FS_filelength(f: FileHandle) -> c_int {
+pub unsafe extern "C-unwind" fn FS_filelength(f: FileHandle) -> c_int {
     let h = FS_FileForHandle(f);
     let pos = ftell(h) as c_int;
     fseek(h, 0, SEEK_END);
@@ -429,7 +429,7 @@ unsafe fn FS_ReplaceSeparators(path: *mut c_char) {
     }
 }
 
-pub unsafe extern "C" fn FS_BuildOSPath(
+pub unsafe extern "C-unwind" fn FS_BuildOSPath(
     base: *const c_char,
     mut game: *const c_char,
     qpath: *const c_char,
@@ -497,7 +497,7 @@ unsafe fn FS_Remove(path: *const c_char) {
     remove(path);
 }
 
-pub unsafe extern "C" fn FS_FileExists(file: *const c_char) -> qboolean {
+pub unsafe extern "C-unwind" fn FS_FileExists(file: *const c_char) -> qboolean {
     let testpath = FS_BuildOSPath(fs_homepath.get().string_ptr(), st().gamedir.as_ptr(), file);
     let f = fopen(testpath, c!("rb"));
     if !f.is_null() {
@@ -524,7 +524,7 @@ pub unsafe fn FS_SV_FileExists(file: *const c_char) -> c_int {
     0
 }
 
-pub unsafe extern "C" fn FS_SV_FOpenFileWrite(filename: *const c_char) -> FileHandle {
+pub unsafe extern "C-unwind" fn FS_SV_FOpenFileWrite(filename: *const c_char) -> FileHandle {
     check_init();
     let os = sv_path(fs_homepath.get().string_ptr(), filename);
     let mut f = FS_HandleForFile();
@@ -545,7 +545,7 @@ pub unsafe extern "C" fn FS_SV_FOpenFileWrite(filename: *const c_char) -> FileHa
     f
 }
 
-pub unsafe extern "C" fn FS_SV_FOpenFileRead(filename: *const c_char, fp: *mut FileHandle) -> c_int {
+pub unsafe extern "C-unwind" fn FS_SV_FOpenFileRead(filename: *const c_char, fp: *mut FileHandle) -> c_int {
     check_init();
     let mut f = FS_HandleForFile();
     st().fsh[f as usize].zip_file = 0;
@@ -578,7 +578,7 @@ pub unsafe extern "C" fn FS_SV_FOpenFileRead(filename: *const c_char, fp: *mut F
     0
 }
 
-pub unsafe extern "C" fn FS_SV_Rename(from: *const c_char, to: *const c_char) {
+pub unsafe extern "C-unwind" fn FS_SV_Rename(from: *const c_char, to: *const c_char) {
     check_init();
     crate::host::client().clear_sound_buffer();
     let from_os = FS_BuildOSPath(fs_homepath.get().string_ptr(), from, c!(""));
@@ -594,7 +594,7 @@ pub unsafe extern "C" fn FS_SV_Rename(from: *const c_char, to: *const c_char) {
     }
 }
 
-pub unsafe extern "C" fn FS_Rename(from: *const c_char, to: *const c_char) {
+pub unsafe extern "C-unwind" fn FS_Rename(from: *const c_char, to: *const c_char) {
     check_init();
     crate::host::client().clear_sound_buffer();
     let from_os = FS_BuildOSPath(fs_homepath.get().string_ptr(), st().gamedir.as_ptr(), from);
@@ -608,7 +608,7 @@ pub unsafe extern "C" fn FS_Rename(from: *const c_char, to: *const c_char) {
     }
 }
 
-pub unsafe extern "C" fn FS_FCloseFile(f: FileHandle) {
+pub unsafe extern "C-unwind" fn FS_FCloseFile(f: FileHandle) {
     check_init();
     let h = fh(f);
     if (*h).zip_file == 1 {
@@ -622,7 +622,7 @@ pub unsafe extern "C" fn FS_FCloseFile(f: FileHandle) {
     *h = EMPTY_HANDLE;
 }
 
-pub unsafe extern "C" fn FS_FOpenFileWrite(filename: *const c_char) -> FileHandle {
+pub unsafe extern "C-unwind" fn FS_FOpenFileWrite(filename: *const c_char) -> FileHandle {
     check_init();
     let mut f = FS_HandleForFile();
     st().fsh[f as usize].zip_file = 0;
@@ -675,7 +675,7 @@ fn fold(c: c_int) -> c_int {
     c
 }
 
-pub unsafe extern "C" fn FS_FilenameCompare(mut s1: *const c_char, mut s2: *const c_char) -> c_int {
+pub unsafe extern "C-unwind" fn FS_FilenameCompare(mut s1: *const c_char, mut s2: *const c_char) -> c_int {
     loop {
         let c1 = fold(*s1 as c_int);
         let c2 = fold(*s2 as c_int);
@@ -719,7 +719,7 @@ unsafe fn not_dir_allowed(filename: *const c_char, l: usize, demo_ext: *const c_
         && ext_differs(filename, l, c!(".dat"))
 }
 
-pub unsafe extern "C" fn FS_FOpenFileRead(
+pub unsafe extern "C-unwind" fn FS_FOpenFileRead(
     mut filename: *const c_char,
     file: *mut FileHandle,
     unique_file: c_int,
@@ -853,7 +853,7 @@ pub unsafe extern "C" fn FS_FOpenFileRead(
     -1
 }
 
-pub unsafe extern "C" fn FS_Read2(buffer: *mut c_void, len: c_int, f: FileHandle) -> c_int {
+pub unsafe extern "C-unwind" fn FS_Read2(buffer: *mut c_void, len: c_int, f: FileHandle) -> c_int {
     check_init();
     if f == 0 {
         return 0;
@@ -862,7 +862,7 @@ pub unsafe extern "C" fn FS_Read2(buffer: *mut c_void, len: c_int, f: FileHandle
     FS_Read(buffer, len, f)
 }
 
-pub unsafe extern "C" fn FS_Read(buffer: *mut c_void, len: c_int, f: FileHandle) -> c_int {
+pub unsafe extern "C-unwind" fn FS_Read(buffer: *mut c_void, len: c_int, f: FileHandle) -> c_int {
     check_init();
     if f == 0 {
         return 0;
@@ -896,7 +896,7 @@ pub unsafe extern "C" fn FS_Read(buffer: *mut c_void, len: c_int, f: FileHandle)
     }
 }
 
-pub unsafe extern "C" fn FS_Write(buffer: *const c_void, len: c_int, hnd: FileHandle) -> c_int {
+pub unsafe extern "C-unwind" fn FS_Write(buffer: *const c_void, len: c_int, hnd: FileHandle) -> c_int {
     check_init();
     if hnd == 0 {
         return 0;
@@ -927,7 +927,7 @@ pub unsafe extern "C" fn FS_Write(buffer: *const c_void, len: c_int, hnd: FileHa
     len
 }
 
-pub unsafe extern "C" fn FS_Seek(f: FileHandle, offset: c_long, origin: c_int) -> c_int {
+pub unsafe extern "C-unwind" fn FS_Seek(f: FileHandle, offset: c_long, origin: c_int) -> c_int {
     check_init();
     let h = fh(f);
     if (*h).streamed != 0 {
@@ -966,7 +966,7 @@ pub unsafe extern "C" fn FS_Seek(f: FileHandle, offset: c_long, origin: c_int) -
     }
 }
 
-pub unsafe extern "C" fn FS_FileIsInPAK(mut filename: *const c_char, p_checksum: *mut c_int) -> c_int {
+pub unsafe extern "C-unwind" fn FS_FileIsInPAK(mut filename: *const c_char, p_checksum: *mut c_int) -> c_int {
     let mut hash: c_long = 0;
     check_init();
     if filename.is_null() {
@@ -999,7 +999,7 @@ pub unsafe extern "C" fn FS_FileIsInPAK(mut filename: *const c_char, p_checksum:
     -1
 }
 
-pub unsafe extern "C" fn FS_ReadFile(qpath: *const c_char, buffer: *mut *mut c_void) -> c_int {
+pub unsafe extern "C-unwind" fn FS_ReadFile(qpath: *const c_char, buffer: *mut *mut c_void) -> c_int {
     check_init();
     if qpath.is_null() || *qpath == 0 {
         com_error!(ERR_FATAL, c!("FS_ReadFile with empty name\n"));
@@ -1028,7 +1028,7 @@ pub unsafe extern "C" fn FS_ReadFile(qpath: *const c_char, buffer: *mut *mut c_v
     len
 }
 
-pub unsafe extern "C" fn FS_FreeFile(buffer: *mut c_void) {
+pub unsafe extern "C-unwind" fn FS_FreeFile(buffer: *mut c_void) {
     check_init();
     if buffer.is_null() {
         com_error!(ERR_FATAL, c!("FS_FreeFile( NULL )"));
@@ -1040,7 +1040,7 @@ pub unsafe extern "C" fn FS_FreeFile(buffer: *mut c_void) {
     }
 }
 
-pub unsafe extern "C" fn FS_WriteFile(qpath: *const c_char, buffer: *const c_void, size: c_int) {
+pub unsafe extern "C-unwind" fn FS_WriteFile(qpath: *const c_char, buffer: *const c_void, size: c_int) {
     check_init();
     if qpath.is_null() || buffer.is_null() {
         com_error!(ERR_FATAL, c!("FS_WriteFile: NULL parameter"));
@@ -1237,7 +1237,7 @@ pub unsafe fn FS_ListFilteredFiles(
     list_copy
 }
 
-pub unsafe extern "C" fn FS_ListFiles(
+pub unsafe extern "C-unwind" fn FS_ListFiles(
     path: *const c_char,
     extension: *const c_char,
     numfiles: *mut c_int,
@@ -1245,7 +1245,7 @@ pub unsafe extern "C" fn FS_ListFiles(
     FS_ListFilteredFiles(path, extension, null_mut(), numfiles)
 }
 
-pub unsafe extern "C" fn FS_FreeFileList(list: *mut *mut c_char) {
+pub unsafe extern "C-unwind" fn FS_FreeFileList(list: *mut *mut c_char) {
     check_init();
     if list.is_null() {
         return;
@@ -1258,7 +1258,7 @@ pub unsafe extern "C" fn FS_FreeFileList(list: *mut *mut c_char) {
     Z_Free(list as *mut c_void);
 }
 
-pub unsafe extern "C" fn FS_GetFileList(
+pub unsafe extern "C-unwind" fn FS_GetFileList(
     path: *const c_char,
     extension: *const c_char,
     mut listbuf: *mut c_char,
@@ -1330,7 +1330,7 @@ unsafe fn has_paks(base: *const c_char, name: *const c_char) -> bool {
     n_paks > 0
 }
 
-pub unsafe extern "C" fn FS_GetModList(mut listbuf: *mut c_char, bufsize: c_int) -> c_int {
+pub unsafe extern "C-unwind" fn FS_GetModList(mut listbuf: *mut c_char, bufsize: c_int) -> c_int {
     let mut desc_path = [0 as c_char; MAX_OSPATH];
     let mut n_mods = 0;
     let mut n_total: c_int = 0;
@@ -1397,7 +1397,7 @@ pub unsafe extern "C" fn FS_GetModList(mut listbuf: *mut c_char, bufsize: c_int)
     n_mods
 }
 
-unsafe extern "C" fn FS_Dir_f() {
+unsafe extern "C-unwind" fn FS_Dir_f() {
     let argc = Cmd_Argc();
     if !(2..=3).contains(&argc) {
         com_printf!(c!("usage: dir <directory> [extension]\n"));
@@ -1467,7 +1467,7 @@ pub unsafe fn FS_SortFileList(filelist: *mut *mut c_char, numfiles: c_int) {
     Z_Free(sorted as *mut c_void);
 }
 
-unsafe extern "C" fn FS_NewDir_f() {
+unsafe extern "C-unwind" fn FS_NewDir_f() {
     if Cmd_Argc() < 2 {
         com_printf!(c!("usage: fdir <filter>\n"));
         com_printf!(c!("example: fdir *q3dm*.bsp\n"));
@@ -1486,7 +1486,7 @@ unsafe extern "C" fn FS_NewDir_f() {
     FS_FreeFileList(dirnames);
 }
 
-unsafe extern "C" fn FS_Path_f() {
+unsafe extern "C-unwind" fn FS_Path_f() {
     com_printf!(c!("Current search path:\n"));
     for si in 0..st().searchpaths.len() {
         let s = st().search_path(si);
@@ -1513,7 +1513,7 @@ unsafe extern "C" fn FS_Path_f() {
     }
 }
 
-unsafe extern "C" fn FS_TouchFile_f() {
+unsafe extern "C-unwind" fn FS_TouchFile_f() {
     if Cmd_Argc() != 2 {
         com_printf!(c!("Usage: touchFile <file>\n"));
         return;
@@ -1525,7 +1525,7 @@ unsafe extern "C" fn FS_TouchFile_f() {
     }
 }
 
-unsafe extern "C" fn paksort(a: *const c_void, b: *const c_void) -> c_int {
+unsafe extern "C-unwind" fn paksort(a: *const c_void, b: *const c_void) -> c_int {
     FS_PathCmp(*(a as *const *const c_char), *(b as *const *const c_char))
 }
 
@@ -1569,7 +1569,7 @@ unsafe fn FS_AddGameDirectory(path: *const c_char, dir: *const c_char) {
     crate::host::platform().free_file_list(pakfiles);
 }
 
-pub unsafe extern "C" fn FS_idPak(pak: *mut c_char, base: *mut c_char) -> c_int {
+pub unsafe extern "C-unwind" fn FS_idPak(pak: *mut c_char, base: *mut c_char) -> c_int {
     for i in 0..NUM_ID_PAKS {
         if FS_FilenameCompare(pak, va!(c!("%s/pak%d") as *mut c_char, base, i)) == 0 {
             return 1;
@@ -1578,7 +1578,7 @@ pub unsafe extern "C" fn FS_idPak(pak: *mut c_char, base: *mut c_char) -> c_int 
     0
 }
 
-pub unsafe extern "C" fn FS_ComparePaks(neededpaks: *mut c_char, len: c_int, dlstring: c_int) -> c_int {
+pub unsafe extern "C-unwind" fn FS_ComparePaks(neededpaks: *mut c_char, len: c_int, dlstring: c_int) -> c_int {
     if st().server_referenced_paks.is_empty() {
         return 0;
     }
@@ -1622,7 +1622,7 @@ pub unsafe extern "C" fn FS_ComparePaks(neededpaks: *mut c_char, len: c_int, dls
     (*neededpaks != 0) as c_int
 }
 
-pub unsafe extern "C" fn FS_Shutdown(_closemfp: c_int) {
+pub unsafe extern "C-unwind" fn FS_Shutdown(_closemfp: c_int) {
     for i in 0..MAX_FILE_HANDLES {
         if st().fsh[i].file_size != 0 {
             FS_FCloseFile(i as FileHandle);
@@ -1775,11 +1775,11 @@ unsafe fn pak_sums(info: *mut c_char, size: usize, take: impl Fn(*mut Pack) -> O
     info
 }
 
-pub unsafe extern "C" fn FS_LoadedPakChecksums() -> *const c_char {
+pub unsafe extern "C-unwind" fn FS_LoadedPakChecksums() -> *const c_char {
     pak_sums(st().info_loaded_sums.as_mut_ptr(), BIG_INFO_STRING, |p| Some((*p).checksum))
 }
 
-pub unsafe extern "C" fn FS_LoadedPakNames() -> *const c_char {
+pub unsafe extern "C-unwind" fn FS_LoadedPakNames() -> *const c_char {
     let info = st().info_loaded_names.as_mut_ptr();
     *info = 0;
     for si in 0..st().searchpaths.len() {
@@ -1794,7 +1794,7 @@ pub unsafe extern "C" fn FS_LoadedPakNames() -> *const c_char {
     info
 }
 
-pub unsafe extern "C" fn FS_LoadedPakPureChecksums() -> *const c_char {
+pub unsafe extern "C-unwind" fn FS_LoadedPakPureChecksums() -> *const c_char {
     pak_sums(st().info_loaded_pure.as_mut_ptr(), BIG_INFO_STRING, |p| Some((*p).pure_checksum))
 }
 
@@ -1802,13 +1802,13 @@ unsafe fn not_basegame(p: *mut Pack) -> bool {
     Q_stricmpn((*p).pak_gamename.as_ptr(), BASEGAME, strlen(BASEGAME) as c_int) != 0
 }
 
-pub unsafe extern "C" fn FS_ReferencedPakChecksums() -> *const c_char {
+pub unsafe extern "C-unwind" fn FS_ReferencedPakChecksums() -> *const c_char {
     pak_sums(st().info_ref_sums.as_mut_ptr(), BIG_INFO_STRING, |p| {
         ((*p).referenced != 0 || not_basegame(p)).then_some((*p).checksum)
     })
 }
 
-pub unsafe extern "C" fn FS_ReferencedPakPureChecksums() -> *const c_char {
+pub unsafe extern "C-unwind" fn FS_ReferencedPakPureChecksums() -> *const c_char {
     let info = st().info_ref_pure.as_mut_ptr();
     *info = 0;
     let mut checksum = st().checksum_feed;
@@ -1844,7 +1844,7 @@ pub unsafe extern "C" fn FS_ReferencedPakPureChecksums() -> *const c_char {
     info
 }
 
-pub unsafe extern "C" fn FS_ReferencedPakNames() -> *const c_char {
+pub unsafe extern "C-unwind" fn FS_ReferencedPakNames() -> *const c_char {
     let info = st().info_ref_names.as_mut_ptr();
     *info = 0;
     for si in 0..st().searchpaths.len() {
@@ -1863,7 +1863,7 @@ pub unsafe extern "C" fn FS_ReferencedPakNames() -> *const c_char {
     info
 }
 
-pub unsafe extern "C" fn FS_ClearPakReferences(mut flags: c_int) {
+pub unsafe extern "C-unwind" fn FS_ClearPakReferences(mut flags: c_int) {
     if flags == 0 {
         flags = -1;
     }
@@ -1881,7 +1881,7 @@ unsafe fn tokenize_sums(pak_sums: *const c_char) -> Vec<c_int> {
     (0..c).map(|i| atoi(Cmd_Argv(i as c_int))).collect()
 }
 
-pub unsafe extern "C" fn FS_PureServerSetLoadedPaks(pak_sums: *const c_char, _pak_names: *const c_char) {
+pub unsafe extern "C-unwind" fn FS_PureServerSetLoadedPaks(pak_sums: *const c_char, _pak_names: *const c_char) {
     st().server_paks = tokenize_sums(pak_sums);
     if !st().server_paks.is_empty() {
         com_dprintf!(c!("Connected to a pure server.\n"));
@@ -1892,7 +1892,7 @@ pub unsafe extern "C" fn FS_PureServerSetLoadedPaks(pak_sums: *const c_char, _pa
     // the C keeps the names too, and never reads them
 }
 
-pub unsafe extern "C" fn FS_PureServerSetReferencedPaks(pak_sums: *const c_char, pak_names: *const c_char) {
+pub unsafe extern "C-unwind" fn FS_PureServerSetReferencedPaks(pak_sums: *const c_char, pak_names: *const c_char) {
     st().server_referenced_paks = tokenize_sums(pak_sums);
     let mut names = Vec::new();
     if !pak_names.is_null() && *pak_names != 0 {
@@ -1903,7 +1903,7 @@ pub unsafe extern "C" fn FS_PureServerSetReferencedPaks(pak_sums: *const c_char,
     st().server_referenced_pak_names = names;
 }
 
-pub unsafe extern "C" fn FS_InitFilesystem() {
+pub unsafe extern "C-unwind" fn FS_InitFilesystem() {
     Com_StartupVariable(c!("fs_basepath"));
     Com_StartupVariable(c!("fs_homepath"));
     Com_StartupVariable(c!("fs_game"));
@@ -1918,7 +1918,7 @@ pub unsafe extern "C" fn FS_InitFilesystem() {
     Q_strncpyz(st().last_valid_game.as_mut_ptr(), fs_gamedirvar.get().string_ptr(), MAX_OSPATH as c_int);
 }
 
-pub unsafe extern "C" fn FS_Restart(checksum_feed: c_int) {
+pub unsafe extern "C-unwind" fn FS_Restart(checksum_feed: c_int) {
     FS_Shutdown(0);
     st().checksum_feed = checksum_feed;
     FS_ClearPakReferences(0);
@@ -1946,7 +1946,7 @@ pub unsafe extern "C" fn FS_Restart(checksum_feed: c_int) {
     Q_strncpyz(st().last_valid_game.as_mut_ptr(), fs_gamedirvar.get().string_ptr(), MAX_OSPATH as c_int);
 }
 
-pub unsafe extern "C" fn FS_ConditionalRestart(checksum_feed: c_int) -> c_int {
+pub unsafe extern "C-unwind" fn FS_ConditionalRestart(checksum_feed: c_int) -> c_int {
     if fs_gamedirvar.get().modified() || checksum_feed != st().checksum_feed {
         FS_Restart(checksum_feed);
         return 1;
@@ -1954,7 +1954,7 @@ pub unsafe extern "C" fn FS_ConditionalRestart(checksum_feed: c_int) -> c_int {
     0
 }
 
-pub unsafe extern "C" fn FS_FOpenFileByMode(qpath: *const c_char, f: *mut FileHandle, mode: fsMode_t) -> c_int {
+pub unsafe extern "C-unwind" fn FS_FOpenFileByMode(qpath: *const c_char, f: *mut FileHandle, mode: fsMode_t) -> c_int {
     let mut sync = 0;
     let r = match mode {
         FS_READ => FS_FOpenFileRead(qpath, f, 1),
@@ -1995,7 +1995,7 @@ pub unsafe extern "C" fn FS_FOpenFileByMode(qpath: *const c_char, f: *mut FileHa
     r
 }
 
-pub unsafe extern "C" fn FS_FTell(f: FileHandle) -> c_int {
+pub unsafe extern "C-unwind" fn FS_FTell(f: FileHandle) -> c_int {
     let h = fh(f);
     if (*h).zip_file == 1 {
         zip_reader(h).tell()

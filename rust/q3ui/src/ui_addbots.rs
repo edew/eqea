@@ -155,7 +155,11 @@ UI_AddBotsMenu_GetSortedBotNums
 =================
 */
 /// `gi`: the GameInfo
-unsafe extern "C" fn UI_AddBotsMenu_SortCompare(arg1: *const c_void, arg2: *const c_void, gi: *mut c_void) -> c_int {
+unsafe extern "C-unwind" fn UI_AddBotsMenu_SortCompare(
+    arg1: *const c_void,
+    arg2: *const c_void,
+    gi: *mut c_void,
+) -> c_int {
     let gi = &*(gi as *const GameInfo);
     let num1 = *(arg1 as *const c_int);
     let num2 = *(arg2 as *const c_int);

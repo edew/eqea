@@ -24,7 +24,7 @@ Also called by scoreboard drawing
 ===================
 */
 
-pub unsafe extern "C" fn CG_PlaceString(mut cx: Cx, mut rank: c_int) -> *const c_char {
+pub unsafe extern "C-unwind" fn CG_PlaceString(mut cx: Cx, mut rank: c_int) -> *const c_char {
     let s: *const c_char;
     let t: *const c_char;
 
@@ -375,7 +375,7 @@ CG_PainEvent
 Also called by playerstate transition
 ================
 */
-pub unsafe extern "C" fn CG_PainEvent(cx: Cx, cent: *mut centity_t, health: c_int) {
+pub unsafe extern "C-unwind" fn CG_PainEvent(cx: Cx, cent: *mut centity_t, health: c_int) {
     let snd: *const c_char;
 
     // don't do more than two pain sounds a second
@@ -426,7 +426,7 @@ unsafe fn taunt(cx: Cx, es: *mut entityState_t, cmd: &[u8]) {
     CG_VoiceChatLocal(cx, SAY_TEAM, qfalse, (*es).number, COLOR_CYAN as c_int, cmd.as_ptr() as *const c_char);
 }
 
-pub unsafe extern "C" fn CG_EntityEvent(mut cx: Cx, cent: *mut centity_t, position: *mut vec_t) {
+pub unsafe extern "C-unwind" fn CG_EntityEvent(mut cx: Cx, cent: *mut centity_t, position: *mut vec_t) {
     let es: *mut entityState_t;
     let event: c_int;
     let mut dir: vec3_t = [0.0; 3];
@@ -1237,7 +1237,7 @@ CG_CheckEvents
 
 ==============
 */
-pub unsafe extern "C" fn CG_CheckEvents(cx: Cx, cent: *mut centity_t) {
+pub unsafe extern "C-unwind" fn CG_CheckEvents(cx: Cx, cent: *mut centity_t) {
     // check for event-only entities
     if (*cent).currentState.eType > ET_EVENTS {
         if (*cent).previousEvent != 0 {

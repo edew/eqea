@@ -383,7 +383,7 @@ pub(crate) unsafe fn SVC_Info(st: &ServerState, from: netadr_t) {
     net_out_of_band_print!(NS_SERVER, from, c!("infoResponse\n%s"), s);
 }
 
-pub(crate) unsafe extern "C" fn SV_FlushRedirect(outputbuf: *mut c_char) {
+pub(crate) unsafe extern "C-unwind" fn SV_FlushRedirect(outputbuf: *mut c_char) {
     let address = REDIRECT.get().address;
     net_out_of_band_print!(NS_SERVER, address, c!("print\n%s"), outputbuf);
 }
@@ -505,7 +505,7 @@ pub(crate) unsafe fn SV_ConnectionlessPacket(from: netadr_t, msg: &mut msg_t) {
 
 //============================================================================
 
-pub unsafe extern "C" fn SV_PacketEvent(from: netadr_t, msg: *mut msg_t) {
+pub unsafe extern "C-unwind" fn SV_PacketEvent(from: netadr_t, msg: *mut msg_t) {
     let msg = &mut *msg;
     // check for connectionless packet (0xffffffff) first
     if (*msg).cursize >= 4 && ((*msg).data as *const c_int).read_unaligned() == -1 {
@@ -674,7 +674,7 @@ pub(crate) unsafe fn SV_CheckPaused(st: &ServerState) -> c_int {
 
 /// Player movement occurs as a result of packet events, which
 /// happen before SV_Frame is called
-pub unsafe extern "C" fn SV_Frame(msec: c_int) {
+pub unsafe extern "C-unwind" fn SV_Frame(msec: c_int) {
     // the menu kills the server with this cvar
     if sv_killserver.get().integer() != 0 {
         SV_Shutdown(c!("Server was killed.\n") as *mut c_char);

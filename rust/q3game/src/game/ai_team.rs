@@ -127,7 +127,7 @@ pub unsafe fn BotNumTeamMates(bs: *mut bot_state_t, g: &mut Game) -> c_int {
 BotClientTravelTimeToGoal
 ==================
 */
-pub unsafe extern "C" fn BotClientTravelTimeToGoal(client: c_int, goal: *mut bot_goal_t) -> c_int {
+pub unsafe extern "C-unwind" fn BotClientTravelTimeToGoal(client: c_int, goal: *mut bot_goal_t) -> c_int {
     let mut ps: playerState_t = core::mem::zeroed();
 
     BotAI_GetClientState(client, &mut ps);
@@ -315,7 +315,7 @@ pub unsafe fn BotSortTeamMatesByTaskPreference(
 BotSayTeamOrders
 ==================
 */
-pub unsafe extern "C" fn BotSayTeamOrderAlways(bs: *mut bot_state_t, toclient: c_int) {
+pub unsafe extern "C-unwind" fn BotSayTeamOrderAlways(bs: *mut bot_state_t, toclient: c_int) {
     let mut teamchat = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut buf = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut name = [0 as c_char; MAX_NETNAME as usize];
@@ -345,7 +345,7 @@ BotSayTeamOrders
 ==================
 */
 #[allow(unused_variables)]
-pub unsafe extern "C" fn BotSayTeamOrder(bs: *mut bot_state_t, toclient: c_int) {
+pub unsafe extern "C-unwind" fn BotSayTeamOrder(bs: *mut bot_state_t, toclient: c_int) {
     #[cfg(missionpack)]
     {
         // voice chats only
@@ -365,7 +365,7 @@ BotVoiceChat
 ==================
 */
 #[allow(unused_variables)]
-pub unsafe extern "C" fn BotVoiceChat(bs: *mut bot_state_t, toclient: c_int, voicechat: *mut c_char) {
+pub unsafe extern "C-unwind" fn BotVoiceChat(bs: *mut bot_state_t, toclient: c_int, voicechat: *mut c_char) {
     #[cfg(missionpack)]
     {
         if toclient == -1 {
@@ -384,7 +384,7 @@ BotVoiceChatOnly
 ==================
 */
 #[allow(unused_variables)]
-pub unsafe extern "C" fn BotVoiceChatOnly(bs: *mut bot_state_t, toclient: c_int, voicechat: *mut c_char) {
+pub unsafe extern "C-unwind" fn BotVoiceChatOnly(bs: *mut bot_state_t, toclient: c_int, voicechat: *mut c_char) {
     #[cfg(missionpack)]
     {
         if toclient == -1 {
@@ -403,7 +403,7 @@ BotSayVoiceTeamOrder
 ==================
 */
 #[allow(unused_variables)]
-pub unsafe extern "C" fn BotSayVoiceTeamOrder(bs: *mut bot_state_t, toclient: c_int, voicechat: *mut c_char) {
+pub unsafe extern "C-unwind" fn BotSayVoiceTeamOrder(bs: *mut bot_state_t, toclient: c_int, voicechat: *mut c_char) {
     #[cfg(missionpack)]
     {
         BotVoiceChat(bs, toclient, voicechat);

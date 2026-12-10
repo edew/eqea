@@ -58,13 +58,13 @@ unsafe fn centity(mut cx: Cx, n: c_int) -> *mut centity_t {
     (addr_of_mut!(cx.cg_entities) as *mut centity_t).wrapping_offset(n as isize)
 }
 
-pub unsafe extern "C" fn CG_InitTeamChat(mut cx: Cx) {
+pub unsafe extern "C-unwind" fn CG_InitTeamChat(mut cx: Cx) {
     cx.teamChat1 = [0; 256];
     cx.teamChat2 = [0; 256];
     cx.systemChat = [0; 256];
 }
 
-pub unsafe extern "C" fn CG_CheckOrderPending(mut cx: Cx) {
+pub unsafe extern "C-unwind" fn CG_CheckOrderPending(mut cx: Cx) {
     if cx.cgs.gametype < GT_CTF {
         return;
     }
@@ -153,14 +153,14 @@ unsafe fn CG_SetSelectedPlayerName(mut cx: Cx) {
     }
 }
 
-pub unsafe extern "C" fn CG_GetSelectedPlayer(mut cx: Cx) -> c_int {
+pub unsafe extern "C-unwind" fn CG_GetSelectedPlayer(mut cx: Cx) -> c_int {
     if cx.cv.cg_currentSelectedPlayer.integer < 0 || cx.cv.cg_currentSelectedPlayer.integer >= cx.numSortedTeamPlayers {
         cx.cv.cg_currentSelectedPlayer.integer = 0;
     }
     cx.cv.cg_currentSelectedPlayer.integer
 }
 
-pub unsafe extern "C" fn CG_SelectNextPlayer(mut cx: Cx) {
+pub unsafe extern "C-unwind" fn CG_SelectNextPlayer(mut cx: Cx) {
     CG_CheckOrderPending(cx);
     if cx.cv.cg_currentSelectedPlayer.integer >= 0 && cx.cv.cg_currentSelectedPlayer.integer < cx.numSortedTeamPlayers {
         cx.cv.cg_currentSelectedPlayer.integer = cx.cv.cg_currentSelectedPlayer.integer.wrapping_add(1);
@@ -170,7 +170,7 @@ pub unsafe extern "C" fn CG_SelectNextPlayer(mut cx: Cx) {
     CG_SetSelectedPlayerName(cx);
 }
 
-pub unsafe extern "C" fn CG_SelectPrevPlayer(mut cx: Cx) {
+pub unsafe extern "C-unwind" fn CG_SelectPrevPlayer(mut cx: Cx) {
     CG_CheckOrderPending(cx);
     if cx.cv.cg_currentSelectedPlayer.integer > 0 && cx.cv.cg_currentSelectedPlayer.integer < cx.numSortedTeamPlayers {
         cx.cv.cg_currentSelectedPlayer.integer = cx.cv.cg_currentSelectedPlayer.integer.wrapping_sub(1);
@@ -449,7 +449,7 @@ unsafe fn CG_DrawSelectedPlayerArmor(
     }
 }
 
-pub unsafe extern "C" fn CG_StatusHandle(cx: Cx, task: c_int) -> qhandle_t {
+pub unsafe extern "C-unwind" fn CG_StatusHandle(cx: Cx, task: c_int) -> qhandle_t {
     #[allow(unused_assignments)]
     let mut h: qhandle_t = cx.cgs.media.assaultShader;
     match task {
@@ -1148,7 +1148,7 @@ unsafe fn CG_DrawAreaPowerUp(
     trap_R_SetColor(None);
 }
 
-pub unsafe extern "C" fn CG_GetValue(mut cx: Cx, ownerDraw: c_int) -> f32 {
+pub unsafe extern "C-unwind" fn CG_GetValue(mut cx: Cx, ownerDraw: c_int) -> f32 {
     let ci: *mut clientInfo_t;
 
     let cent = centity(cx, (*cx.cg.snap).ps.clientNum);
@@ -1190,11 +1190,11 @@ pub unsafe extern "C" fn CG_GetValue(mut cx: Cx, ownerDraw: c_int) -> f32 {
 }
 
 /// CG_GetValue as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
-pub unsafe extern "C" fn CG_GetValue_cb(ownerDraw: c_int) -> f32 {
+pub unsafe extern "C-unwind" fn CG_GetValue_cb(ownerDraw: c_int) -> f32 {
     CG_GetValue(Cx::entry(), ownerDraw)
 }
 
-pub unsafe extern "C" fn CG_OtherTeamHasFlag(cx: Cx) -> qboolean {
+pub unsafe extern "C-unwind" fn CG_OtherTeamHasFlag(cx: Cx) -> qboolean {
     if cx.cgs.gametype == GT_CTF || cx.cgs.gametype == GT_1FCTF {
         let team = (*cx.cg.snap).ps.persistant[PERS_TEAM as usize];
         if cx.cgs.gametype == GT_1FCTF {
@@ -1218,7 +1218,7 @@ pub unsafe extern "C" fn CG_OtherTeamHasFlag(cx: Cx) -> qboolean {
     qfalse
 }
 
-pub unsafe extern "C" fn CG_YourTeamHasFlag(cx: Cx) -> qboolean {
+pub unsafe extern "C-unwind" fn CG_YourTeamHasFlag(cx: Cx) -> qboolean {
     if cx.cgs.gametype == GT_CTF || cx.cgs.gametype == GT_1FCTF {
         let team = (*cx.cg.snap).ps.persistant[PERS_TEAM as usize];
         if cx.cgs.gametype == GT_1FCTF {
@@ -1244,7 +1244,7 @@ pub unsafe extern "C" fn CG_YourTeamHasFlag(cx: Cx) -> qboolean {
 
 // THINKABOUTME: should these be exclusive or inclusive..
 //
-pub unsafe extern "C" fn CG_OwnerDrawVisible(cx: Cx, flags: c_int) -> qboolean {
+pub unsafe extern "C-unwind" fn CG_OwnerDrawVisible(cx: Cx, flags: c_int) -> qboolean {
     if flags & CG_SHOW_TEAMINFO != 0 {
         return (cx.cv.cg_currentSelectedPlayer.integer == cx.numSortedTeamPlayers) as qboolean;
     }
@@ -1354,7 +1354,7 @@ pub unsafe extern "C" fn CG_OwnerDrawVisible(cx: Cx, flags: c_int) -> qboolean {
 }
 
 /// CG_OwnerDrawVisible as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
-pub unsafe extern "C" fn CG_OwnerDrawVisible_cb(flags: c_int) -> qboolean {
+pub unsafe extern "C-unwind" fn CG_OwnerDrawVisible_cb(flags: c_int) -> qboolean {
     CG_OwnerDrawVisible(Cx::entry(), flags)
 }
 
@@ -1436,7 +1436,7 @@ unsafe fn CG_DrawAreaChat(cx: Cx, rect: *mut rectDef_t, scale: f32, color: *mut 
     );
 }
 
-pub unsafe extern "C" fn CG_GetKillerText(cx: Cx) -> *const c_char {
+pub unsafe extern "C-unwind" fn CG_GetKillerText(cx: Cx) -> *const c_char {
     let mut s: *const c_char = c!("");
     if cx.cg.killerName[0] != 0 {
         s = va!(c!("Fragged by %s"), cx.cg.killerName.as_ptr());
@@ -1507,7 +1507,7 @@ unsafe fn CG_Draw2ndPlace(
     }
 }
 
-pub unsafe extern "C" fn CG_GetGameStatusText(cx: Cx) -> *const c_char {
+pub unsafe extern "C-unwind" fn CG_GetGameStatusText(cx: Cx) -> *const c_char {
     let mut s: *const c_char = c!("");
     if cx.cgs.gametype < GT_TEAM {
         if (*cx.cg.snap).ps.persistant[PERS_TEAM as usize] != TEAM_SPECTATOR {
@@ -1540,7 +1540,7 @@ unsafe fn CG_DrawGameStatus(
     CG_Text_Paint(cx, (*rect).x, (*rect).y + (*rect).h, scale, color, CG_GetGameStatusText(cx), 0.0, 0, textStyle);
 }
 
-pub unsafe extern "C" fn CG_GameTypeString(cx: Cx) -> *const c_char {
+pub unsafe extern "C-unwind" fn CG_GameTypeString(cx: Cx) -> *const c_char {
     if cx.cgs.gametype == GT_FFA {
         return c!("Free For All");
     } else if cx.cgs.gametype == GT_TEAM {
@@ -1644,7 +1644,7 @@ unsafe fn CG_Text_Paint_Limit(
 
 const PIC_WIDTH: c_int = 12;
 
-pub unsafe extern "C" fn CG_DrawNewTeamInfo(
+pub unsafe extern "C-unwind" fn CG_DrawNewTeamInfo(
     cx: Cx,
     rect: *mut rectDef_t,
     _text_x: f32,
@@ -1779,7 +1779,7 @@ pub unsafe extern "C" fn CG_DrawNewTeamInfo(
     }
 }
 
-pub unsafe extern "C" fn CG_DrawTeamSpectators(
+pub unsafe extern "C-unwind" fn CG_DrawTeamSpectators(
     mut cx: Cx,
     rect: *mut rectDef_t,
     scale: f32,
@@ -1866,7 +1866,7 @@ pub unsafe extern "C" fn CG_DrawTeamSpectators(
     }
 }
 
-pub unsafe extern "C" fn CG_DrawMedal(
+pub unsafe extern "C-unwind" fn CG_DrawMedal(
     mut cx: Cx,
     ownerDraw: c_int,
     rect: *mut rectDef_t,
@@ -1950,7 +1950,7 @@ pub unsafe extern "C" fn CG_DrawMedal(
 }
 
 //
-pub unsafe extern "C" fn CG_OwnerDraw(
+pub unsafe extern "C-unwind" fn CG_OwnerDraw(
     cx: Cx,
     x: f32,
     y: f32,
@@ -2045,7 +2045,7 @@ pub unsafe extern "C" fn CG_OwnerDraw(
 }
 
 /// CG_OwnerDraw as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
-pub unsafe extern "C" fn CG_OwnerDraw_cb(
+pub unsafe extern "C-unwind" fn CG_OwnerDraw_cb(
     x: f32,
     y: f32,
     w: f32,
@@ -2080,7 +2080,7 @@ pub unsafe extern "C" fn CG_OwnerDraw_cb(
     )
 }
 
-pub unsafe extern "C" fn CG_MouseEvent(mut cx: Cx, x: c_int, y: c_int) {
+pub unsafe extern "C-unwind" fn CG_MouseEvent(mut cx: Cx, x: c_int, y: c_int) {
     if (cx.cg.predictedPlayerState.pm_type == PM_NORMAL || cx.cg.predictedPlayerState.pm_type == PM_SPECTATOR)
         && cx.cg.showScores == qfalse
     {
@@ -2123,7 +2123,7 @@ CG_HideTeamMenus
 ==================
 
 */
-pub unsafe extern "C" fn CG_HideTeamMenu() {
+pub unsafe extern "C-unwind" fn CG_HideTeamMenu() {
     Menus_CloseByName(c!("teamMenu"));
     Menus_CloseByName(c!("getMenu"));
 }
@@ -2137,7 +2137,7 @@ CG_EventHandling
       2 - hud editor
 
 */
-pub unsafe extern "C" fn CG_EventHandling(mut cx: Cx, type_: c_int) {
+pub unsafe extern "C-unwind" fn CG_EventHandling(mut cx: Cx, type_: c_int) {
     cx.cgs.eventHandling = type_ as qboolean;
     if type_ == CGAME_EVENT_NONE as c_int {
         CG_HideTeamMenu();
@@ -2147,7 +2147,7 @@ pub unsafe extern "C" fn CG_EventHandling(mut cx: Cx, type_: c_int) {
     }
 }
 
-pub unsafe extern "C" fn CG_KeyEvent(mut cx: Cx, key: c_int, down: qboolean) {
+pub unsafe extern "C-unwind" fn CG_KeyEvent(mut cx: Cx, key: c_int, down: qboolean) {
     if down == 0 {
         return;
     }
@@ -2177,15 +2177,15 @@ pub unsafe extern "C" fn CG_KeyEvent(mut cx: Cx, key: c_int, down: qboolean) {
     }
 }
 
-pub unsafe extern "C" fn CG_ShowResponseHead(mut cx: Cx) {
+pub unsafe extern "C-unwind" fn CG_ShowResponseHead(mut cx: Cx) {
     Menus_OpenByName(c!("voiceMenu"));
     trap_Cvar_Set(c"cl_conXOffset", c"72");
     cx.cg.voiceTime = cx.cg.time;
 }
 
-pub unsafe extern "C" fn CG_RunMenuScript(_args: *mut *mut c_char) {}
+pub unsafe extern "C-unwind" fn CG_RunMenuScript(_args: *mut *mut c_char) {}
 
-pub unsafe extern "C" fn CG_GetTeamColor(cx: Cx, color: *mut vec4_t) {
+pub unsafe extern "C-unwind" fn CG_GetTeamColor(cx: Cx, color: *mut vec4_t) {
     if (*cx.cg.snap).ps.persistant[PERS_TEAM as usize] == TEAM_RED {
         (*color)[0] = 1.0;
         (*color)[3] = 0.25;
@@ -2205,6 +2205,6 @@ pub unsafe extern "C" fn CG_GetTeamColor(cx: Cx, color: *mut vec4_t) {
 }
 
 /// CG_GetTeamColor as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
-pub unsafe extern "C" fn CG_GetTeamColor_cb(color: *mut vec4_t) {
+pub unsafe extern "C-unwind" fn CG_GetTeamColor_cb(color: *mut vec4_t) {
     CG_GetTeamColor(Cx::entry(), color)
 }

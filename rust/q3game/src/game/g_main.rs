@@ -26,12 +26,12 @@
 
 use super::*;
 
-extern "C" {
+extern "C-unwind" {
     fn qsort(
         base: *mut c_void,
         nmemb: usize,
         size: usize,
-        compar: Option<unsafe extern "C" fn(*const c_void, *const c_void) -> c_int>,
+        compar: Option<unsafe extern "C-unwind" fn(*const c_void, *const c_void) -> c_int>,
     );
 }
 
@@ -337,7 +337,7 @@ This must be the very first function compiled into the .q3vm file
 */
 // the engine reaches it through the crate root (VM_Create's static modules)
 #[allow(unused_variables)]
-pub unsafe extern "C" fn vmMain(
+pub unsafe extern "C-unwind" fn vmMain(
     command: c_int,
     arg0: c_int,
     arg1: c_int,
@@ -913,7 +913,7 @@ SortRanks
 
 =============
 */
-pub unsafe extern "C" fn SortRanks(a: *const c_void, b: *const c_void) -> c_int {
+pub unsafe extern "C-unwind" fn SortRanks(a: *const c_void, b: *const c_void) -> c_int {
     let ca: *mut gclient_t;
     let cb: *mut gclient_t;
 

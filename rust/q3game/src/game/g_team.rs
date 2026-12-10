@@ -53,13 +53,13 @@ macro_rules! FOFS {
     };
 }
 
-extern "C" {
+extern "C-unwind" {
     // TeamplayInfoMessage sorts with libc's qsort, as the C.
     fn qsort(
         base: *mut c_void,
         nmemb: usize,
         size: usize,
-        compar: Option<unsafe extern "C" fn(*const c_void, *const c_void) -> c_int>,
+        compar: Option<unsafe extern "C-unwind" fn(*const c_void, *const c_void) -> c_int>,
     );
 }
 
@@ -85,7 +85,7 @@ pub unsafe fn Team_InitGame(g: &mut Game) {
     }
 }
 
-pub extern "C" fn OtherTeam(team: c_int) -> c_int {
+pub extern "C-unwind" fn OtherTeam(team: c_int) -> c_int {
     if team == TEAM_RED as c_int {
         return TEAM_BLUE as c_int;
     } else if team == TEAM_BLUE as c_int {
@@ -94,7 +94,7 @@ pub extern "C" fn OtherTeam(team: c_int) -> c_int {
     team
 }
 
-pub extern "C" fn TeamName(team: c_int) -> *const c_char {
+pub extern "C-unwind" fn TeamName(team: c_int) -> *const c_char {
     if team == TEAM_RED as c_int {
         return c!("RED");
     } else if team == TEAM_BLUE as c_int {
@@ -174,7 +174,7 @@ pub unsafe fn AddTeamScore(origin: *mut vec_t, team: c_int, score: c_int, g: &mu
 OnSameTeam
 ==============
 */
-pub unsafe extern "C" fn OnSameTeam(ent1: *mut gentity_t, ent2: *mut gentity_t) -> qboolean {
+pub unsafe extern "C-unwind" fn OnSameTeam(ent1: *mut gentity_t, ent2: *mut gentity_t) -> qboolean {
     if (*ent1).client.is_null() || (*ent2).client.is_null() {
         return qfalse;
     }
@@ -267,7 +267,7 @@ pub unsafe fn Team_CheckDroppedItem(dropped: *mut gentity_t, g: &mut Game) {
 Team_ForceGesture
 ================
 */
-pub unsafe extern "C" fn Team_ForceGesture(team: c_int) {
+pub unsafe extern "C-unwind" fn Team_ForceGesture(team: c_int) {
     let ents = addr_of_mut!(g_entities) as *mut gentity_t;
     let mut i: c_int = 0;
     while i < MAX_CLIENTS {
@@ -1107,7 +1107,7 @@ pub unsafe fn SelectCTFSpawnPoint(
 
 /*---------------------------------------------------------------------------*/
 
-unsafe extern "C" fn SortClients(a: *const c_void, b: *const c_void) -> c_int {
+unsafe extern "C-unwind" fn SortClients(a: *const c_void, b: *const c_void) -> c_int {
     (*(a as *const c_int)).wrapping_sub(*(b as *const c_int))
 }
 

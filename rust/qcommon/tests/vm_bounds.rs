@@ -11,10 +11,9 @@
 extern crate q3platform;
 
 use std::ffi::{c_char, c_int, c_void};
-use std::ptr::{addr_of, addr_of_mut, null_mut};
+use std::ptr::null_mut;
 
-use qcommon::abortframe::{call_with_abortframe, longjmp_abortframe, JmpBuf};
-use qcommon::vm::{currentVM, SyscallArgs, VM_BoundsHook, Vm};
+use qcommon::vm::{currentVM, SyscallArgs, Vm};
 
 const SEG: usize = 4096;
 const CANARY: usize = 64;
@@ -65,28 +64,19 @@ impl Drop for Seg {
     }
 }
 
-static mut FRAME: JmpBuf = JmpBuf::new();
-static mut CAUGHT: Option<(isize, usize)> = None;
-
-unsafe fn hook(call: isize, arg: usize) -> ! {
-    CAUGHT = Some((call, arg));
-    longjmp_abortframe(addr_of!(FRAME))
-}
-
-unsafe extern "C" fn trampoline(f: *mut c_void) {
-    (*(f as *mut &mut dyn FnMut()))();
-}
-
-/// Runs f; the (syscall, argument) of the out-of-bounds error it ended in.
-fn caught(mut f: impl FnMut()) -> Option<(isize, usize)> {
-    unsafe {
-        CAUGHT = None;
-        VM_BoundsHook = Some(hook);
-        let mut d: &mut dyn FnMut() = &mut f;
-        call_with_abortframe(addr_of_mut!(FRAME), trampoline, &mut d as *mut &mut dyn FnMut() as *mut c_void);
-        VM_BoundsHook = None;
-        CAUGHT
+/// Runs f; the (syscall, argument) of the out-of-bounds error it ended in
+/// ((-1, 0) for explicit_arg_string's).
+fn caught(f: impl FnOnce()) -> Option<(isize, usize)> {
+    let e = q3shared::error::catch(f).err()?;
+    let m = e.message.to_str().unwrap();
+    if m.ends_with("a string the module returned is out of bounds") {
+        return Some((-1, 0));
     }
+    // "<vm> system call <call>: argument <i> out of bounds"
+    let rest = &m[m.find("system call ").unwrap() + 12..];
+    let (call, rest) = rest.split_once(": argument ").unwrap();
+    let arg = rest.strip_suffix(" out of bounds").unwrap();
+    Some((call.parse().unwrap(), arg.parse().unwrap()))
 }
 
 fn lock() -> std::sync::MutexGuard<'static, ()> {
@@ -123,7 +113,7 @@ fn block() {
 fn native_unchecked() {
     let _g = lock();
     let mut s = Seg::new();
-    unsafe extern "C" fn entry(
+    unsafe extern "C-unwind" fn entry(
         _: c_int,
         _: c_int,
         _: c_int,

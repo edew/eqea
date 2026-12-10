@@ -447,7 +447,7 @@ CL_ShutdonwCGame
 
 ====================
 */
-pub unsafe extern "C" fn CL_ShutdownCGame() {
+pub unsafe extern "C-unwind" fn CL_ShutdownCGame() {
     client!().cls.keyCatchers &= !KEYCATCH_CGAME;
     client!().cls.cgameStarted = qfalse;
     if client!().cgvm.is_null() {
@@ -987,7 +987,7 @@ CL_GameCommand
 See if the current console command is claimed by the cgame
 ====================
 */
-pub unsafe extern "C" fn CL_GameCommand() -> c_int {
+pub unsafe extern "C-unwind" fn CL_GameCommand() -> c_int {
     if client!().cgvm.is_null() {
         return QFALSE;
     }

@@ -1053,7 +1053,7 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
 }
 
 /// Called every time a map changes
-pub unsafe extern "C" fn SV_ShutdownGameProgs() {
+pub unsafe extern "C-unwind" fn SV_ShutdownGameProgs() {
     let gvm = state().gvm;
     if gvm.is_null() {
         return;
@@ -1119,7 +1119,7 @@ pub(crate) unsafe fn SV_InitGameProgs() {
 }
 
 /// See if the current console command is claimed by the game
-pub unsafe extern "C" fn SV_GameCommand() -> qboolean {
+pub unsafe extern "C-unwind" fn SV_GameCommand() -> qboolean {
     let st = state();
     if st.sv.state != SvState::Game {
         return qfalse;

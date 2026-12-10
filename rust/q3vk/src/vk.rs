@@ -2297,12 +2297,12 @@ mod tests {
     use std::ffi::c_int;
     use std::sync::atomic::Ordering;
 
-    extern "C" fn print(msg: *const c_char) {
+    extern "C-unwind" fn print(msg: *const c_char) {
         eprint!("{}", unsafe { CStr::from_ptr(msg) }.to_string_lossy());
     }
 
     /// A surface with no window (VK_EXT_headless_surface).
-    extern "C" fn headless(instance: u64, surface: *mut u64) -> c_int {
+    extern "C-unwind" fn headless(instance: u64, surface: *mut u64) -> c_int {
         unsafe {
             let entry = ash::Entry::load().unwrap();
             let inst = ash::Instance::load(entry.static_fn(), vk::Instance::from_raw(instance));

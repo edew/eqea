@@ -12,7 +12,7 @@ pub use q3shared::q_shared::{Q_strcat, Q_stricmp, Q_strncpyz};
 
 // qcommon, resolved by name at link time (q3platform does not link
 // qcommon).
-extern "C" {
+extern "C-unwind" {
     // common.c
     pub fn Com_Init(commandLine: *mut c_char);
     pub fn Com_Frame();
@@ -40,7 +40,7 @@ extern "C" {
 }
 
 // libc pieces the libc crate does not declare
-extern "C" {
+extern "C-unwind" {
     pub static mut stdout: *mut libc::FILE;
     pub static mut stderr: *mut libc::FILE;
     pub fn lrintf(x: f32) -> c_long;

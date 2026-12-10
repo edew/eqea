@@ -1809,7 +1809,7 @@ This can be used as another entry point when only the viewangles
 are being updated isntead of a full move
 ================
 */
-pub unsafe extern "C" fn PM_UpdateViewAngles(ps: *mut playerState_t, cmd: *const usercmd_t) {
+pub unsafe extern "C-unwind" fn PM_UpdateViewAngles(ps: *mut playerState_t, cmd: *const usercmd_t) {
     let mut temp: c_short;
     let mut i: usize;
 
@@ -1846,7 +1846,7 @@ PmoveSingle
 
 ================
 */
-pub unsafe extern "C" fn PmoveSingle(pmove: *mut pmove_t) {
+pub unsafe extern "C-unwind" fn PmoveSingle(pmove: *mut pmove_t) {
     let mut p = Pm { pm: &mut *pmove, pml: core::mem::zeroed() };
     pmove_single(&mut p);
 }
@@ -2050,7 +2050,7 @@ Pmove
 Can be called by either the server or the client
 ================
 */
-pub unsafe extern "C" fn Pmove(pmove: *mut pmove_t) {
+pub unsafe extern "C-unwind" fn Pmove(pmove: *mut pmove_t) {
     let finalTime: c_int;
 
     finalTime = (*pmove).cmd.serverTime;

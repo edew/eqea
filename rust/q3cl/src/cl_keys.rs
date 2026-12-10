@@ -845,7 +845,7 @@ Returns a string (either a single ascii char, a K_* name, or a 0x11 hex string) 
 given keynum.
 ===================
 */
-pub unsafe extern "C" fn Key_KeynumToString(keynum: c_int) -> *mut c_char {
+pub unsafe extern "C-unwind" fn Key_KeynumToString(keynum: c_int) -> *mut c_char {
     keynum_to_string(&mut KEYS.get().tinystr, keynum)
 }
 
@@ -963,7 +963,7 @@ pub unsafe fn Key_GetKey(binding: *const c_char) -> c_int {
 Key_Unbind_f
 ===================
 */
-pub unsafe extern "C" fn Key_Unbind_f() {
+pub unsafe extern "C-unwind" fn Key_Unbind_f() {
     let b: c_int;
 
     if Cmd_Argc() != 2 {
@@ -985,7 +985,7 @@ pub unsafe extern "C" fn Key_Unbind_f() {
 Key_Unbindall_f
 ===================
 */
-pub unsafe extern "C" fn Key_Unbindall_f() {
+pub unsafe extern "C-unwind" fn Key_Unbindall_f() {
     let keys = &mut KEYS.get().keys;
     let mut i: c_int = 0;
 
@@ -1002,7 +1002,7 @@ pub unsafe extern "C" fn Key_Unbindall_f() {
 Key_Bind_f
 ===================
 */
-pub unsafe extern "C" fn Key_Bind_f() {
+pub unsafe extern "C-unwind" fn Key_Bind_f() {
     let mut i: c_int;
     let c: c_int;
     let b: c_int;
@@ -1053,7 +1053,7 @@ Key_WriteBindings
 Writes lines containing "bind key value"
 ============
 */
-pub unsafe extern "C" fn Key_WriteBindings(f: fileHandle_t) {
+pub unsafe extern "C-unwind" fn Key_WriteBindings(f: fileHandle_t) {
     let Keys { keys, tinystr, .. } = KEYS.get();
     let mut i: c_int;
 
@@ -1074,7 +1074,7 @@ Key_Bindlist_f
 
 ============
 */
-pub unsafe extern "C" fn Key_Bindlist_f() {
+pub unsafe extern "C-unwind" fn Key_Bindlist_f() {
     let Keys { keys, tinystr, .. } = KEYS.get();
     let mut i: c_int = 0;
 
@@ -1091,7 +1091,7 @@ pub unsafe extern "C" fn Key_Bindlist_f() {
 CL_InitKeyCommands
 ===================
 */
-pub unsafe extern "C" fn CL_InitKeyCommands() {
+pub unsafe extern "C-unwind" fn CL_InitKeyCommands() {
     // register our functions
     Cmd_AddCommand(c!("bind"), Some(Key_Bind_f));
     Cmd_AddCommand(c!("unbind"), Some(Key_Unbind_f));
@@ -1162,7 +1162,7 @@ CL_KeyEvent
 Called by the system for both key up and key down events
 ===================
 */
-pub unsafe extern "C" fn CL_KeyEvent(mut key: c_int, down: c_int, time: c_uint) {
+pub unsafe extern "C-unwind" fn CL_KeyEvent(mut key: c_int, down: c_int, time: c_uint) {
     let k = KEYS.get();
     let kb: *mut c_char;
     let mut cmd: [c_char; 1024] = [0; 1024];
@@ -1359,7 +1359,7 @@ CL_CharEvent
 Normal keyboard characters, already shifted / capslocked / etc
 ===================
 */
-pub unsafe extern "C" fn CL_CharEvent(key: c_int) {
+pub unsafe extern "C-unwind" fn CL_CharEvent(key: c_int) {
     let k = KEYS.get();
     // the console key should never be used as a char
     if key == b'`' as c_int || key == b'~' as c_int {

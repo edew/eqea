@@ -81,7 +81,7 @@ static PATCH: Global<PatchState> = Global::new(PatchState {
 });
 
 /// The state. Patch building and tracing call nothing that comes back
-/// here (Com_Error longjmps out), so the borrows, which the C's statics
+/// here (Com_Error unwinds out), so the borrows, which the C's statics
 /// were, never meet a second entry.
 #[inline(always)]
 fn ps() -> &'static mut PatchState {
@@ -637,7 +637,7 @@ unsafe fn push_border(facet: *mut facet_t, plane: *mut f32, flipped: &mut c_int)
     *border_planes(facet).add(n) = CM_FindPlane2(plane, flipped);
 }
 
-pub unsafe extern "C" fn CM_AddFacetBevels(facet: *mut facet_t) {
+pub unsafe extern "C-unwind" fn CM_AddFacetBevels(facet: *mut facet_t) {
     let mut flipped: c_int = 0;
     let mut plane = ps().planes[(*facet).surfacePlane as usize].plane;
 
@@ -1358,7 +1358,7 @@ pub unsafe fn CM_PositionTestInPatchCollide(tw: *mut traceWork_t, pc: *const pat
 // DEBUGGING
 
 /// Called from the renderer.
-pub unsafe extern "C" fn CM_DrawDebugSurface(draw_poly: DrawPoly) {
+pub unsafe extern "C-unwind" fn CM_DrawDebugSurface(draw_poly: DrawPoly) {
     let mins: [f32; 3] = [-15.0, -15.0, -28.0];
     let maxs: [f32; 3] = [15.0, 15.0, 28.0];
 

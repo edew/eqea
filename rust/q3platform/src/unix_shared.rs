@@ -47,7 +47,7 @@ although timeval:tv_usec is an int, I'm not sure wether it is actually used as a
   (which would affect the wrap period) */
 pub static curtime: AtomicI32 = AtomicI32::new(0);
 
-pub unsafe extern "C" fn Sys_Milliseconds() -> c_int {
+pub unsafe extern "C-unwind" fn Sys_Milliseconds() -> c_int {
     let mut tp: libc::timeval = std::mem::zeroed();
 
     libc::gettimeofday(&mut tp, null_mut());
@@ -70,13 +70,13 @@ pub unsafe extern "C" fn Sys_Milliseconds() -> c_int {
 /// snapvector.nasm, which did the same with fistp under x87 control word 0x037F.
 /// It must never truncate: the server and the client's movement prediction both
 /// snap with it, and they have to agree with each other and with 1.32.
-pub unsafe extern "C" fn Sys_SnapVector(v: *mut f32) {
+pub unsafe extern "C-unwind" fn Sys_SnapVector(v: *mut f32) {
     *v = lrintf(*v) as f32;
     *v.add(1) = lrintf(*v.add(1)) as f32;
     *v.add(2) = lrintf(*v.add(2)) as f32;
 }
 
-pub unsafe extern "C" fn Sys_Mkdir(path: *const c_char) {
+pub unsafe extern "C-unwind" fn Sys_Mkdir(path: *const c_char) {
     libc::mkdir(path, 0o777);
 }
 
@@ -150,7 +150,7 @@ pub unsafe fn Sys_ListFilteredFiles(
 
 /// bk001129 - in 1.17 this used to be
 /// char **Sys_ListFiles( const char *directory, const char *extension, int *numfiles, qboolean wantsubs )
-pub unsafe extern "C" fn Sys_ListFiles(
+pub unsafe extern "C-unwind" fn Sys_ListFiles(
     directory: *const c_char,
     mut extension: *const c_char,
     filter: *mut c_char,
@@ -257,7 +257,7 @@ pub unsafe extern "C" fn Sys_ListFiles(
     listCopy
 }
 
-pub unsafe extern "C" fn Sys_FreeFileList(list: *mut *mut c_char) {
+pub unsafe extern "C-unwind" fn Sys_FreeFileList(list: *mut *mut c_char) {
     if list.is_null() {
         return;
     }
@@ -271,7 +271,7 @@ pub unsafe extern "C" fn Sys_FreeFileList(list: *mut *mut c_char) {
     Z_Free(list as *mut c_void);
 }
 
-pub unsafe extern "C" fn Sys_Cwd() -> *mut c_char {
+pub unsafe extern "C-unwind" fn Sys_Cwd() -> *mut c_char {
     let cwd_ = paths().cwd.as_mut_ptr();
 
     libc::getcwd(cwd_, MAX_OSPATH as usize - 1);
@@ -280,12 +280,12 @@ pub unsafe extern "C" fn Sys_Cwd() -> *mut c_char {
     cwd_
 }
 
-pub unsafe extern "C" fn Sys_DefaultInstallPath() -> *mut c_char {
+pub unsafe extern "C-unwind" fn Sys_DefaultInstallPath() -> *mut c_char {
     // id's Sys_SetDefaultInstallPath, which nothing calls, could set another
     Sys_Cwd()
 }
 
-pub unsafe extern "C" fn Sys_DefaultHomePath() -> *mut c_char {
+pub unsafe extern "C-unwind" fn Sys_DefaultHomePath() -> *mut c_char {
     let home = paths().home_path.as_mut_ptr();
 
     if *home != 0 {
@@ -311,9 +311,9 @@ pub unsafe extern "C" fn Sys_DefaultHomePath() -> *mut c_char {
 
 //============================================
 
-pub extern "C" fn Sys_ShowConsole(_visLevel: c_int, _quitOnClose: c_int) {}
+pub extern "C-unwind" fn Sys_ShowConsole(_visLevel: c_int, _quitOnClose: c_int) {}
 
-pub unsafe extern "C" fn Sys_GetCurrentUser() -> *mut c_char {
+pub unsafe extern "C-unwind" fn Sys_GetCurrentUser() -> *mut c_char {
     let p = libc::getpwuid(libc::getuid());
     if p.is_null() {
         return c"player".as_ptr() as *mut c_char;

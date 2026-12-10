@@ -60,9 +60,7 @@
 
 #![allow(clippy::missing_safety_doc)]
 
-use std::cell::RefCell;
 use std::ffi::c_int;
-use std::sync::Arc;
 
 use crate::common::{ERR_DROP, ERR_FATAL};
 use crate::vm::{header, VM_Debug, Vm, VmKind, MAX_VMSYSCALL_ARGS};
@@ -295,27 +293,6 @@ impl Prepared {
     }
 }
 
-thread_local! {
-    /// The prepared code of this thread's interpreter runs in progress, each
-    /// with the address of its run's frame, innermost last. A run holds only
-    /// raw pointers into its entry, because a Com_Error in it longjmps past
-    /// its frame without running destructors; longjmp_abortframe drops the
-    /// entries of the runs it skips (forget_runs_below). The entry keeps the
-    /// code alive while the run lasts, even if the VM is freed meanwhile (a
-    /// syscall can free it).
-    static RUNNING: RefCell<Vec<(usize, Arc<Prepared>)>> = const { RefCell::new(Vec::new()) };
-}
-
-/// Drops the entries of the interpreter runs whose frames are below stack
-/// address sp: a longjmp to a frame at sp is discarding them.
-pub(crate) fn forget_runs_below(sp: usize) {
-    let gone: Vec<_> = RUNNING.with_borrow_mut(|runs| {
-        let keep = runs.iter().position(|&(frame, _)| frame < sp).unwrap_or(runs.len());
-        runs.split_off(keep)
-    });
-    drop(gone);
-}
-
 /// (int)f as the C compiles it on x86-64: cvttss2si, which gives INT_MIN
 /// for NaN and out-of-range values (as c_ftoi, in one instruction).
 #[inline(always)]
@@ -450,10 +427,9 @@ pub unsafe fn VM_CallInterpreted(vm: *mut Vm, args: &[c_int]) -> c_int {
     let stack_on_entry = (*vm).program_stack;
     let mut program_stack = stack_on_entry;
 
-    // RUNNING owns the run's prepared code; the frame holds a pointer
-    let prepared: *const Prepared = Arc::as_ptr(&held);
-    RUNNING.with_borrow_mut(|runs| runs.push((stack.as_ptr() as usize, held)));
-    let prepared = &*prepared;
+    // held keeps the code alive while the run lasts, even if the VM is
+    // freed meanwhile (a syscall can free it)
+    let prepared: &Prepared = &held;
     let m = Machine {
         image: image as *mut u8,
         image_len: image.len() as i64,
@@ -785,8 +761,6 @@ pub unsafe fn VM_CallInterpreted(vm: *mut Vm, args: &[c_int]) -> c_int {
     }
 
     (*vm).currently_interpreting = false;
-    // the code is no longer run: the run's entry, the innermost
-    drop(RUNNING.with_borrow_mut(Vec::pop));
 
     if sp != 2 {
         com_error!(ERR_DROP, c!("Interpreter error: opStack = %i"), sp as c_int - 1);

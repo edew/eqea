@@ -182,7 +182,7 @@ unsafe fn IN_ShutdownJoystick() {
     }
 }
 
-pub unsafe extern "C" fn IN_Init() {
+pub unsafe extern "C-unwind" fn IN_Init() {
     com_printf!(c"\n------- Input Initialization -------\n".as_ptr());
     in_mouse.set(CvarRef::from_ptr(Cvar_Get(c"in_mouse".as_ptr(), c"1".as_ptr(), CVAR_ARCHIVE as c_int)));
     // the X11 code's DGA mouse: kept so configs that set it still work
@@ -199,14 +199,14 @@ pub unsafe extern "C" fn IN_Init() {
     com_printf!(c"------------------------------------\n".as_ptr());
 }
 
-pub unsafe extern "C" fn IN_Shutdown() {
+pub unsafe extern "C-unwind" fn IN_Shutdown() {
     IN_DeactivateMouse();
     IN_ShutdownJoystick();
 }
 
 /// IN_Frame: grab the mouse in game, release it to the desktop when the
 /// console is down in a window, as the X11 code did.
-pub unsafe extern "C" fn IN_Frame() {
+pub unsafe extern "C-unwind" fn IN_Frame() {
     let mut want: c_int;
 
     want = qtrue;
@@ -307,7 +307,7 @@ pub unsafe fn IN_JoyAxis(axis: c_int, mut value: Sint16) {
 }
 
 /// Sys_SendKeyEvents: turn pending SDL events into Quake events.
-pub unsafe extern "C" fn Sys_SendKeyEvents() {
+pub unsafe extern "C-unwind" fn Sys_SendKeyEvents() {
     let mut e: SDL_Event = std::mem::zeroed();
 
     if SDL_WasInit(SDL_INIT_VIDEO).0 == 0 {

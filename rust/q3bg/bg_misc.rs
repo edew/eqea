@@ -789,7 +789,7 @@ pub unsafe fn bg_itemlist_giTag(index: c_int) -> c_int {
 BG_FindItemForPowerup
 ==============
 */
-pub unsafe extern "C" fn BG_FindItemForPowerup(pw: powerup_t) -> *mut gitem_t {
+pub unsafe extern "C-unwind" fn BG_FindItemForPowerup(pw: powerup_t) -> *mut gitem_t {
     let mut i: c_int = 0;
 
     while i < bg_numItems {
@@ -811,7 +811,7 @@ BG_FindItemForHoldable
 ==============
 */
 #[cfg_attr(any(module = "q3game", module = "q3game_mp"), allow(dead_code))] // the cgame uses it (cg_event.c)
-pub unsafe extern "C" fn BG_FindItemForHoldable(pw: holdable_t) -> *mut gitem_t {
+pub unsafe extern "C-unwind" fn BG_FindItemForHoldable(pw: holdable_t) -> *mut gitem_t {
     let mut i: c_int = 0;
 
     while i < bg_numItems {
@@ -831,7 +831,7 @@ BG_FindItemForWeapon
 
 ===============
 */
-pub unsafe extern "C" fn BG_FindItemForWeapon(weapon: weapon_t) -> *mut gitem_t {
+pub unsafe extern "C-unwind" fn BG_FindItemForWeapon(weapon: weapon_t) -> *mut gitem_t {
     let mut it: *mut gitem_t = (addr_of_mut!(bg_itemlist) as *mut gitem_t).add(1);
 
     while !(*it).classname.is_null() {
@@ -850,7 +850,7 @@ BG_FindItem
 
 ===============
 */
-pub unsafe extern "C" fn BG_FindItem(pickupName: *const c_char) -> *mut gitem_t {
+pub unsafe extern "C-unwind" fn BG_FindItem(pickupName: *const c_char) -> *mut gitem_t {
     let mut it: *mut gitem_t = (addr_of_mut!(bg_itemlist) as *mut gitem_t).add(1);
 
     while !(*it).classname.is_null() {
@@ -871,7 +871,7 @@ Items can be picked up without actually touching their physical bounds to make
 grabbing them easier
 ============
 */
-pub unsafe extern "C" fn BG_PlayerTouchesItem(
+pub unsafe extern "C-unwind" fn BG_PlayerTouchesItem(
     ps: *mut playerState_t,
     item: *mut entityState_t,
     atTime: c_int,
@@ -903,7 +903,7 @@ This needs to be the same for client side prediction and server use.
 ================
 */
 #[allow(unused_assignments)] // the C sets upperBound for health and never reads it
-pub unsafe extern "C" fn BG_CanItemBeGrabbed(
+pub unsafe extern "C-unwind" fn BG_CanItemBeGrabbed(
     gametype_: c_int,
     ent: *const entityState_t,
     ps: *const playerState_t,
@@ -1078,7 +1078,7 @@ BG_EvaluateTrajectory
 
 ================
 */
-pub unsafe extern "C" fn BG_EvaluateTrajectory(tr: *const trajectory_t, mut atTime: c_int, result: *mut vec_t) {
+pub unsafe extern "C-unwind" fn BG_EvaluateTrajectory(tr: *const trajectory_t, mut atTime: c_int, result: *mut vec_t) {
     let deltaTime: f32;
     let phase: f32;
 
@@ -1125,7 +1125,7 @@ BG_EvaluateTrajectoryDelta
 For determining velocity at a given time
 ================
 */
-pub unsafe extern "C" fn BG_EvaluateTrajectoryDelta(tr: *const trajectory_t, atTime: c_int, result: *mut vec_t) {
+pub unsafe extern "C-unwind" fn BG_EvaluateTrajectoryDelta(tr: *const trajectory_t, atTime: c_int, result: *mut vec_t) {
     let deltaTime: f32;
     let mut phase: f32;
 
@@ -1168,7 +1168,7 @@ Handles the sequence numbers
 ===============
 */
 
-pub unsafe extern "C" fn BG_AddPredictableEventToPlayerstate(
+pub unsafe extern "C-unwind" fn BG_AddPredictableEventToPlayerstate(
     newEvent: c_int,
     eventParm: c_int,
     ps: *mut playerState_t,
@@ -1184,7 +1184,7 @@ pub unsafe extern "C" fn BG_AddPredictableEventToPlayerstate(
 BG_TouchJumpPad
 ========================
 */
-pub unsafe extern "C" fn BG_TouchJumpPad(ps: *mut playerState_t, jumppad: *mut entityState_t) {
+pub unsafe extern "C-unwind" fn BG_TouchJumpPad(ps: *mut playerState_t, jumppad: *mut entityState_t) {
     let mut angles: vec3_t = [0.0; 3];
     let p: f32;
     let effectNum: c_int;
@@ -1226,7 +1226,11 @@ This is done after each set of usercmd_t on the server,
 and after local prediction on the client
 ========================
 */
-pub unsafe extern "C" fn BG_PlayerStateToEntityState(ps: *mut playerState_t, s: *mut entityState_t, snap: qboolean) {
+pub unsafe extern "C-unwind" fn BG_PlayerStateToEntityState(
+    ps: *mut playerState_t,
+    s: *mut entityState_t,
+    snap: qboolean,
+) {
     let mut i: c_int;
 
     if (*ps).pm_type == PM_INTERMISSION || (*ps).pm_type == PM_SPECTATOR {
@@ -1304,7 +1308,7 @@ This is done after each set of usercmd_t on the server,
 and after local prediction on the client
 ========================
 */
-pub unsafe extern "C" fn BG_PlayerStateToEntityStateExtraPolate(
+pub unsafe extern "C-unwind" fn BG_PlayerStateToEntityStateExtraPolate(
     ps: *mut playerState_t,
     s: *mut entityState_t,
     time: c_int,

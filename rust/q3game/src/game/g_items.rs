@@ -141,7 +141,7 @@ unsafe fn persistant_handicap(other: *mut gentity_t) -> f32 {
 }
 
 #[cfg(missionpack)]
-pub unsafe extern "C" fn Pickup_PersistantPowerup(ent: *mut gentity_t, other: *mut gentity_t) -> c_int {
+pub unsafe extern "C-unwind" fn Pickup_PersistantPowerup(ent: *mut gentity_t, other: *mut gentity_t) -> c_int {
     let handicap: f32;
     let max: c_int;
     let oc = (*other).client;
@@ -188,7 +188,7 @@ pub unsafe extern "C" fn Pickup_PersistantPowerup(ent: *mut gentity_t, other: *m
 
 //======================================================================
 
-pub unsafe extern "C" fn Pickup_Holdable(ent: *mut gentity_t, other: *mut gentity_t) -> c_int {
+pub unsafe extern "C-unwind" fn Pickup_Holdable(ent: *mut gentity_t, other: *mut gentity_t) -> c_int {
     (*(*other).client).ps.stats[STAT_HOLDABLE_ITEM as usize] = item_index((*ent).item);
 
     if (*(*ent).item).giTag == HI_KAMIKAZE {
@@ -200,7 +200,7 @@ pub unsafe extern "C" fn Pickup_Holdable(ent: *mut gentity_t, other: *mut gentit
 
 //======================================================================
 
-pub unsafe extern "C" fn Add_Ammo(ent: *mut gentity_t, weapon: c_int, count: c_int) {
+pub unsafe extern "C-unwind" fn Add_Ammo(ent: *mut gentity_t, weapon: c_int, count: c_int) {
     let c = (*ent).client;
     (*c).ps.ammo[weapon as usize] = (*c).ps.ammo[weapon as usize].wrapping_add(count);
     if (*c).ps.ammo[weapon as usize] > 200 {
@@ -208,7 +208,7 @@ pub unsafe extern "C" fn Add_Ammo(ent: *mut gentity_t, weapon: c_int, count: c_i
     }
 }
 
-pub unsafe extern "C" fn Pickup_Ammo(ent: *mut gentity_t, other: *mut gentity_t) -> c_int {
+pub unsafe extern "C-unwind" fn Pickup_Ammo(ent: *mut gentity_t, other: *mut gentity_t) -> c_int {
     let quantity: c_int;
 
     if (*ent).count != 0 {
@@ -224,7 +224,7 @@ pub unsafe extern "C" fn Pickup_Ammo(ent: *mut gentity_t, other: *mut gentity_t)
 
 //======================================================================
 
-pub unsafe extern "C" fn Pickup_Weapon(ent: *mut gentity_t, other: *mut gentity_t) -> c_int {
+pub unsafe extern "C-unwind" fn Pickup_Weapon(ent: *mut gentity_t, other: *mut gentity_t) -> c_int {
     let mut quantity: c_int;
     let oc = (*other).client;
     let tag = (*(*ent).item).giTag;
@@ -269,7 +269,7 @@ pub unsafe extern "C" fn Pickup_Weapon(ent: *mut gentity_t, other: *mut gentity_
 
 //======================================================================
 
-pub unsafe extern "C" fn Pickup_Health(ent: *mut gentity_t, other: *mut gentity_t) -> c_int {
+pub unsafe extern "C-unwind" fn Pickup_Health(ent: *mut gentity_t, other: *mut gentity_t) -> c_int {
     let max: c_int;
     let quantity: c_int;
     let oc = (*other).client;
@@ -310,7 +310,7 @@ pub unsafe extern "C" fn Pickup_Health(ent: *mut gentity_t, other: *mut gentity_
 
 //======================================================================
 
-pub unsafe extern "C" fn Pickup_Armor(ent: *mut gentity_t, other: *mut gentity_t) -> c_int {
+pub unsafe extern "C-unwind" fn Pickup_Armor(ent: *mut gentity_t, other: *mut gentity_t) -> c_int {
     let oc = (*other).client;
     #[cfg(missionpack)]
     {
@@ -877,7 +877,7 @@ pub unsafe fn SaveRegisteredItems(g: &mut Game) {
 G_ItemDisabled
 ============
 */
-pub unsafe extern "C" fn G_ItemDisabled(item: *mut gitem_t) -> c_int {
+pub unsafe extern "C-unwind" fn G_ItemDisabled(item: *mut gitem_t) -> c_int {
     let mut name: [c_char; 128] = [0; 128];
 
     com_sprintf!(name.as_mut_ptr(), 128, c!("disable_%s"), (*item).classname as *const c_char);

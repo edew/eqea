@@ -54,6 +54,7 @@ See `harness/README.md`.
 
 The code is a close translation of the C. Each crate's globals sit in one
 state struct. Most functions are still `unsafe fn` over raw pointers into
-that state, and errors unwind with a longjmp (`Com_Error`). Make it
+that state. Errors are `ComError` values (q3shared/src/error.rs) that end
+at Com_Init or Com_Frame. Make it
 idiomatic where you are working, and let the gate tell you whether the game
 changed.

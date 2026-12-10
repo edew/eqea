@@ -62,7 +62,7 @@ macro_rules! v {
     };
 }
 
-pub unsafe extern "C" fn CG_CustomSound(cx: Cx, mut clientNum: c_int, soundName: *const c_char) -> sfxHandle_t {
+pub unsafe extern "C-unwind" fn CG_CustomSound(cx: Cx, mut clientNum: c_int, soundName: *const c_char) -> sfxHandle_t {
     let ci: *mut clientInfo_t;
     let mut i: c_int;
 
@@ -1096,7 +1096,7 @@ unsafe fn CG_SetDeferredClientInfo(cx: Cx, ci: *mut clientInfo_t) {
     CG_LoadClientInfo(cx, ci);
 }
 
-pub unsafe extern "C" fn CG_NewClientInfo(cx: Cx, clientNum: c_int) {
+pub unsafe extern "C-unwind" fn CG_NewClientInfo(cx: Cx, clientNum: c_int) {
     let ci: *mut clientInfo_t;
     let mut newInfo: clientInfo_t;
     let configstring: *const c_char;
@@ -1299,7 +1299,7 @@ pub unsafe extern "C" fn CG_NewClientInfo(cx: Cx, clientNum: c_int) {
 /// Called each frame when a player is dead
 /// and the scoreboard is up
 /// so deferred players can be loaded
-pub unsafe extern "C" fn CG_LoadDeferredPlayers(cx: Cx) {
+pub unsafe extern "C-unwind" fn CG_LoadDeferredPlayers(cx: Cx) {
     let mut i: c_int;
     let mut ci: *mut clientInfo_t;
 
@@ -2380,7 +2380,7 @@ unsafe fn CG_PlayerSplash(cx: Cx, cent: *mut centity_t) {
 
 /// Adds a piece with modifications or duplications for powerups
 /// Also called by CG_Missile for quad rockets, but nobody can tell...
-pub unsafe extern "C" fn CG_AddRefEntityWithPowerups(
+pub unsafe extern "C-unwind" fn CG_AddRefEntityWithPowerups(
     cx: Cx,
     ent: *mut refEntity_t,
     state: *mut entityState_t,
@@ -2423,7 +2423,7 @@ pub unsafe extern "C" fn CG_AddRefEntityWithPowerups(
     }
 }
 
-pub unsafe extern "C" fn CG_Player(cx: Cx, cent: *mut centity_t) {
+pub unsafe extern "C-unwind" fn CG_Player(cx: Cx, cent: *mut centity_t) {
     let ci: *mut clientInfo_t;
     let mut legs: refEntity_t;
     let mut torso: refEntity_t;
@@ -2791,7 +2791,7 @@ pub unsafe extern "C" fn CG_Player(cx: Cx, cent: *mut centity_t) {
 //=====================================================================
 
 /// A player just came into view or teleported, so reset all animation info
-pub unsafe extern "C" fn CG_ResetPlayerEntity(cx: Cx, cent: *mut centity_t) {
+pub unsafe extern "C-unwind" fn CG_ResetPlayerEntity(cx: Cx, cent: *mut centity_t) {
     (*cent).errorTime = -99999; // guarantee no error decay added
     (*cent).extrapolated = qfalse;
 

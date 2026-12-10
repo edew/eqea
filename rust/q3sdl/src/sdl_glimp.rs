@@ -71,11 +71,11 @@ pub(crate) use win;
 
 pub static r_vkValidation: CvarCell = CvarCell::new();
 
-extern "C" fn GLW_VkPrint(msg: *const c_char) {
+extern "C-unwind" fn GLW_VkPrint(msg: *const c_char) {
     unsafe { ri_printf!(PRINT_ALL, c"%s".as_ptr(), msg) };
 }
 
-extern "C" fn GLW_VkCreateSurface(instance: u64, surface: *mut u64) -> c_int {
+extern "C-unwind" fn GLW_VkCreateSurface(instance: u64, surface: *mut u64) -> c_int {
     let mut s: VkSurfaceKHR = null_mut();
 
     unsafe {
@@ -275,7 +275,7 @@ unsafe fn cstrlen(s: *const c_char) -> usize {
 
 /// GLimp_Init
 #[no_mangle]
-pub unsafe extern "C" fn GLimp_Init() {
+pub unsafe extern "C-unwind" fn GLimp_Init() {
     let mut buf = [0 as c_char; 1024];
     let lastValidRenderer =
         (ri.Cvar_Get.unwrap())(c"r_lastValidRenderer".as_ptr(), c"(uninitialized)".as_ptr(), CVAR_ARCHIVE as c_int);
@@ -368,7 +368,7 @@ pub unsafe extern "C" fn GLimp_Init() {
 
 /// GLimp_Shutdown
 #[no_mangle]
-pub unsafe extern "C" fn GLimp_Shutdown() {
+pub unsafe extern "C-unwind" fn GLimp_Shutdown() {
     IN_Shutdown();
     if win!().vk_up != 0 {
         qvk_shutdown();
@@ -388,7 +388,7 @@ pub unsafe extern "C" fn GLimp_Shutdown() {
 
 /// GLimp_EndFrame
 #[no_mangle]
-pub unsafe extern "C" fn GLimp_EndFrame() {
+pub unsafe extern "C-unwind" fn GLimp_EndFrame() {
     if win!().vk_up != 0 {
         qvk_swap_buffers();
         if r_swapInterval.get().modified() {
@@ -400,6 +400,6 @@ pub unsafe extern "C" fn GLimp_EndFrame() {
 
 /// GLimp_SetGamma: q3vk applies the ramps from the next frame shown on.
 #[no_mangle]
-pub unsafe extern "C" fn GLimp_SetGamma(red: *mut u8, green: *mut u8, blue: *mut u8) {
+pub unsafe extern "C-unwind" fn GLimp_SetGamma(red: *mut u8, green: *mut u8, blue: *mut u8) {
     q3vk::qvk_set_gamma(red, green, blue);
 }

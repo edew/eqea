@@ -94,7 +94,7 @@ pub unsafe fn Sys_StringToSockaddr(s: *const c_char, sadr: *mut libc::sockaddr) 
 /// idnewt:28000
 /// 192.246.40.70
 /// 192.246.40.70:28000
-pub unsafe extern "C" fn Sys_StringToAdr(s: *const c_char, a: *mut netadr_t) -> c_int {
+pub unsafe extern "C-unwind" fn Sys_StringToAdr(s: *const c_char, a: *mut netadr_t) -> c_int {
     let mut sadr: libc::sockaddr_in = std::mem::zeroed();
 
     if Sys_StringToSockaddr(s, &mut sadr as *mut libc::sockaddr_in as *mut libc::sockaddr) == 0 {
@@ -151,7 +151,7 @@ pub unsafe fn Sys_GetPacket(net_from: *mut netadr_t, net_message: *mut msg_t) ->
 
 //=============================================================================
 
-pub unsafe extern "C" fn Sys_SendPacket(length: c_int, data: *const c_void, mut to: netadr_t) {
+pub unsafe extern "C-unwind" fn Sys_SendPacket(length: c_int, data: *const c_void, mut to: netadr_t) {
     let ret: isize;
     let mut addr: libc::sockaddr_in = std::mem::zeroed();
     let net_socket: c_int;
@@ -186,7 +186,7 @@ pub unsafe extern "C" fn Sys_SendPacket(length: c_int, data: *const c_void, mut 
 //=============================================================================
 
 /// LAN clients will have their rate var ignored
-pub unsafe extern "C" fn Sys_IsLANAddress(adr: netadr_t) -> c_int {
+pub unsafe extern "C-unwind" fn Sys_IsLANAddress(adr: netadr_t) -> c_int {
     if adr.type_ == NA_LOOPBACK {
         return 1;
     }
@@ -243,7 +243,7 @@ pub unsafe extern "C" fn Sys_IsLANAddress(adr: netadr_t) -> c_int {
     0
 }
 
-pub unsafe extern "C" fn Sys_ShowIP() {
+pub unsafe extern "C-unwind" fn Sys_ShowIP() {
     for i in 0..net().local_ips.len() {
         com_printf!(
             c"IP: %i.%i.%i.%i\n".as_ptr(),
@@ -317,7 +317,7 @@ pub unsafe fn NET_OpenIP() {
     com_error!(ERR_FATAL, c"Couldn't allocate IP port".as_ptr());
 }
 
-pub unsafe extern "C" fn NET_Init() {
+pub unsafe extern "C-unwind" fn NET_Init() {
     noudp.set(CvarRef::from_ptr(Cvar_Get(c"net_noudp".as_ptr(), c"0".as_ptr(), 0)));
     // open sockets
     if noudp.get().value() == 0.0 {
@@ -396,7 +396,7 @@ pub unsafe fn NET_ErrorString() -> *mut c_char {
 }
 
 /// sleeps msec or until net socket is ready
-pub unsafe extern "C" fn NET_Sleep(msec: c_int) {
+pub unsafe extern "C-unwind" fn NET_Sleep(msec: c_int) {
     let mut timeout: libc::timeval = std::mem::zeroed();
     let mut fdset: libc::fd_set = std::mem::zeroed();
 

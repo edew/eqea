@@ -11,7 +11,7 @@
 use super::*;
 
 /// CG_AdjustFrom640: adjusted for resolution and screen aspect ratio
-pub unsafe extern "C" fn CG_AdjustFrom640(cx: Cx, x: *mut f32, y: *mut f32, w: *mut f32, h: *mut f32) {
+pub unsafe extern "C-unwind" fn CG_AdjustFrom640(cx: Cx, x: *mut f32, y: *mut f32, w: *mut f32, h: *mut f32) {
     // scale for screen sizes
     *x *= cx.cgs.screenXScale;
     *y *= cx.cgs.screenYScale;
@@ -20,7 +20,7 @@ pub unsafe extern "C" fn CG_AdjustFrom640(cx: Cx, x: *mut f32, y: *mut f32, w: *
 }
 
 /// CG_FillRect: coordinates are 640*480 virtual values
-pub unsafe extern "C" fn CG_FillRect(
+pub unsafe extern "C-unwind" fn CG_FillRect(
     cx: Cx,
     mut x: f32,
     mut y: f32,
@@ -38,13 +38,13 @@ pub unsafe extern "C" fn CG_FillRect(
 
 /// CG_FillRect as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
 #[cfg(missionpack)]
-pub unsafe extern "C" fn CG_FillRect_cb(x: f32, y: f32, width: f32, height: f32, color: *const f32) {
+pub unsafe extern "C-unwind" fn CG_FillRect_cb(x: f32, y: f32, width: f32, height: f32, color: *const f32) {
     CG_FillRect(Cx::entry(), x, y, width, height, color)
 }
 
 #[cfg_attr(not(missionpack), allow(dead_code))] // MISSIONPACK code uses it
 /// CG_DrawSides: coords are virtual 640x480
-pub unsafe extern "C" fn CG_DrawSides(cx: Cx, mut x: f32, mut y: f32, mut w: f32, mut h: f32, mut size: f32) {
+pub unsafe extern "C-unwind" fn CG_DrawSides(cx: Cx, mut x: f32, mut y: f32, mut w: f32, mut h: f32, mut size: f32) {
     CG_AdjustFrom640(cx, &mut x, &mut y, &mut w, &mut h);
     size *= cx.cgs.screenXScale;
     trap_R_DrawStretchPic(x, y, size, h, 0.0, 0.0, 0.0, 0.0, cx.cgs.media.whiteShader);
@@ -53,12 +53,19 @@ pub unsafe extern "C" fn CG_DrawSides(cx: Cx, mut x: f32, mut y: f32, mut w: f32
 
 /// CG_DrawSides as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
 #[cfg_attr(not(missionpack), allow(dead_code))] // MISSIONPACK code uses it
-pub unsafe extern "C" fn CG_DrawSides_cb(x: f32, y: f32, w: f32, h: f32, size: f32) {
+pub unsafe extern "C-unwind" fn CG_DrawSides_cb(x: f32, y: f32, w: f32, h: f32, size: f32) {
     CG_DrawSides(Cx::entry(), x, y, w, h, size)
 }
 
 #[cfg_attr(not(missionpack), allow(dead_code))] // MISSIONPACK code uses it
-pub unsafe extern "C" fn CG_DrawTopBottom(cx: Cx, mut x: f32, mut y: f32, mut w: f32, mut h: f32, mut size: f32) {
+pub unsafe extern "C-unwind" fn CG_DrawTopBottom(
+    cx: Cx,
+    mut x: f32,
+    mut y: f32,
+    mut w: f32,
+    mut h: f32,
+    mut size: f32,
+) {
     CG_AdjustFrom640(cx, &mut x, &mut y, &mut w, &mut h);
     size *= cx.cgs.screenYScale;
     trap_R_DrawStretchPic(x, y, w, size, 0.0, 0.0, 0.0, 0.0, cx.cgs.media.whiteShader);
@@ -67,13 +74,21 @@ pub unsafe extern "C" fn CG_DrawTopBottom(cx: Cx, mut x: f32, mut y: f32, mut w:
 
 /// CG_DrawTopBottom as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
 #[cfg_attr(not(missionpack), allow(dead_code))] // MISSIONPACK code uses it
-pub unsafe extern "C" fn CG_DrawTopBottom_cb(x: f32, y: f32, w: f32, h: f32, size: f32) {
+pub unsafe extern "C-unwind" fn CG_DrawTopBottom_cb(x: f32, y: f32, w: f32, h: f32, size: f32) {
     CG_DrawTopBottom(Cx::entry(), x, y, w, h, size)
 }
 
 #[cfg_attr(not(missionpack), allow(dead_code))] // MISSIONPACK code uses it
 /// CG_DrawRect: coordinates are 640*480 virtual values
-pub unsafe extern "C" fn CG_DrawRect(cx: Cx, x: f32, y: f32, width: f32, height: f32, size: f32, color: *const f32) {
+pub unsafe extern "C-unwind" fn CG_DrawRect(
+    cx: Cx,
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    size: f32,
+    color: *const f32,
+) {
     trap_R_SetColor(vec4_opt(color));
 
     CG_DrawTopBottom(cx, x, y, width, height, size);
@@ -84,12 +99,12 @@ pub unsafe extern "C" fn CG_DrawRect(cx: Cx, x: f32, y: f32, width: f32, height:
 
 /// CG_DrawRect as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
 #[cfg_attr(not(missionpack), allow(dead_code))] // MISSIONPACK code uses it
-pub unsafe extern "C" fn CG_DrawRect_cb(x: f32, y: f32, width: f32, height: f32, size: f32, color: *const f32) {
+pub unsafe extern "C-unwind" fn CG_DrawRect_cb(x: f32, y: f32, width: f32, height: f32, size: f32, color: *const f32) {
     CG_DrawRect(Cx::entry(), x, y, width, height, size, color)
 }
 
 /// CG_DrawPic: coordinates are 640*480 virtual values
-pub unsafe extern "C" fn CG_DrawPic(
+pub unsafe extern "C-unwind" fn CG_DrawPic(
     cx: Cx,
     mut x: f32,
     mut y: f32,
@@ -103,12 +118,12 @@ pub unsafe extern "C" fn CG_DrawPic(
 
 /// CG_DrawPic as ui_shared's display context or pmove calls it: the state from [`Cx::entry`]
 #[cfg(missionpack)]
-pub unsafe extern "C" fn CG_DrawPic_cb(x: f32, y: f32, width: f32, height: f32, hShader: qhandle_t) {
+pub unsafe extern "C-unwind" fn CG_DrawPic_cb(x: f32, y: f32, width: f32, height: f32, hShader: qhandle_t) {
     CG_DrawPic(Cx::entry(), x, y, width, height, hShader)
 }
 
 /// CG_DrawChar: coordinates and size in 640*480 virtual screen size
-pub unsafe extern "C" fn CG_DrawChar(cx: Cx, x: c_int, y: c_int, width: c_int, height: c_int, mut ch: c_int) {
+pub unsafe extern "C-unwind" fn CG_DrawChar(cx: Cx, x: c_int, y: c_int, width: c_int, height: c_int, mut ch: c_int) {
     ch &= 255;
 
     if ch == b' ' as c_int {
@@ -134,7 +149,7 @@ pub unsafe extern "C" fn CG_DrawChar(cx: Cx, x: c_int, y: c_int, width: c_int, h
 /// CG_DrawStringExt: draws a multi-colored string with a drop shadow,
 /// optionally forcing to a fixed color. Coordinates are at 640 by 480
 /// virtual resolution.
-pub unsafe extern "C" fn CG_DrawStringExt(
+pub unsafe extern "C-unwind" fn CG_DrawStringExt(
     cx: Cx,
     x: c_int,
     y: c_int,
@@ -201,27 +216,33 @@ pub unsafe extern "C" fn CG_DrawStringExt(
     trap_R_SetColor(None);
 }
 
-pub unsafe extern "C" fn CG_DrawBigString(cx: Cx, x: c_int, y: c_int, s: *const c_char, alpha: f32) {
+pub unsafe extern "C-unwind" fn CG_DrawBigString(cx: Cx, x: c_int, y: c_int, s: *const c_char, alpha: f32) {
     let color: [f32; 4] = [1.0, 1.0, 1.0, alpha];
     CG_DrawStringExt(cx, x, y, s, color.as_ptr(), qfalse, qtrue, BIGCHAR_WIDTH, BIGCHAR_HEIGHT, 0);
 }
 
-pub unsafe extern "C" fn CG_DrawBigStringColor(cx: Cx, x: c_int, y: c_int, s: *const c_char, color: *mut vec_t) {
+pub unsafe extern "C-unwind" fn CG_DrawBigStringColor(cx: Cx, x: c_int, y: c_int, s: *const c_char, color: *mut vec_t) {
     CG_DrawStringExt(cx, x, y, s, color, qtrue, qtrue, BIGCHAR_WIDTH, BIGCHAR_HEIGHT, 0);
 }
 
-pub unsafe extern "C" fn CG_DrawSmallString(cx: Cx, x: c_int, y: c_int, s: *const c_char, alpha: f32) {
+pub unsafe extern "C-unwind" fn CG_DrawSmallString(cx: Cx, x: c_int, y: c_int, s: *const c_char, alpha: f32) {
     let color: [f32; 4] = [1.0, 1.0, 1.0, alpha];
     CG_DrawStringExt(cx, x, y, s, color.as_ptr(), qfalse, qfalse, SMALLCHAR_WIDTH, SMALLCHAR_HEIGHT, 0);
 }
 
 #[cfg_attr(missionpack, allow(dead_code))] // !MISSIONPACK code uses it
-pub unsafe extern "C" fn CG_DrawSmallStringColor(cx: Cx, x: c_int, y: c_int, s: *const c_char, color: *mut vec_t) {
+pub unsafe extern "C-unwind" fn CG_DrawSmallStringColor(
+    cx: Cx,
+    x: c_int,
+    y: c_int,
+    s: *const c_char,
+    color: *mut vec_t,
+) {
     CG_DrawStringExt(cx, x, y, s, color, qtrue, qfalse, SMALLCHAR_WIDTH, SMALLCHAR_HEIGHT, 0);
 }
 
 /// CG_DrawStrlen: returns character count, skiping color escape codes
-pub unsafe extern "C" fn CG_DrawStrlen(str_: *const c_char) -> c_int {
+pub unsafe extern "C-unwind" fn CG_DrawStrlen(str_: *const c_char) -> c_int {
     let mut s = str_;
     let mut count: c_int = 0;
 
@@ -248,7 +269,7 @@ unsafe fn CG_TileClearBox(x: c_int, y: c_int, w: c_int, h: c_int, hShader: qhand
 }
 
 /// CG_TileClear: clear around a sized down screen
-pub unsafe extern "C" fn CG_TileClear(cx: Cx) {
+pub unsafe extern "C-unwind" fn CG_TileClear(cx: Cx) {
     let w = cx.cgs.glconfig.vidWidth;
     let h = cx.cgs.glconfig.vidHeight;
 
@@ -274,7 +295,7 @@ pub unsafe extern "C" fn CG_TileClear(cx: Cx) {
     CG_TileClearBox(right, top, w - right, bottom - top + 1, cx.cgs.media.backTileShader);
 }
 
-pub unsafe extern "C" fn CG_FadeColor(mut cx: Cx, startMsec: c_int, totalMsec: c_int) -> *mut f32 {
+pub unsafe extern "C-unwind" fn CG_FadeColor(mut cx: Cx, startMsec: c_int, totalMsec: c_int) -> *mut f32 {
     let color = &mut *addr_of_mut!(cx.CG_FadeColor_color);
 
     if startMsec == 0 {
@@ -300,7 +321,7 @@ pub unsafe extern "C" fn CG_FadeColor(mut cx: Cx, startMsec: c_int, totalMsec: c
     color.as_mut_ptr()
 }
 
-pub unsafe extern "C" fn CG_GetColorForHealth(mut health: c_int, armor: c_int, hcolor: *mut vec_t) {
+pub unsafe extern "C-unwind" fn CG_GetColorForHealth(mut health: c_int, armor: c_int, hcolor: *mut vec_t) {
     // calculate the total points of damage that can
     // be sustained at the current health / armor level
     if health <= 0 {
@@ -335,7 +356,7 @@ pub unsafe extern "C" fn CG_GetColorForHealth(mut health: c_int, armor: c_int, h
     }
 }
 
-pub unsafe extern "C" fn CG_ColorForHealth(cx: Cx, hcolor: *mut vec_t) {
+pub unsafe extern "C-unwind" fn CG_ColorForHealth(cx: Cx, hcolor: *mut vec_t) {
     CG_GetColorForHealth(
         (*cx.cg.snap).ps.stats[STAT_HEALTH as usize],
         (*cx.cg.snap).ps.stats[STAT_ARMOR as usize],
@@ -477,7 +498,7 @@ static propMap: [[c_int; 3]; 128] = [
     [0, 0, -1],               // DEL
 ];
 
-pub unsafe extern "C" fn UI_ProportionalStringWidth(str_: *const c_char) -> c_int {
+pub unsafe extern "C-unwind" fn UI_ProportionalStringWidth(str_: *const c_char) -> c_int {
     let mut s = str_;
     let mut width: c_int = 0;
     while *s != 0 {
@@ -534,7 +555,7 @@ unsafe fn UI_DrawProportionalString2(
     trap_R_SetColor(None);
 }
 
-pub unsafe extern "C" fn UI_ProportionalSizeScale(style: c_int) -> f32 {
+pub unsafe extern "C-unwind" fn UI_ProportionalSizeScale(style: c_int) -> f32 {
     if style & UI_SMALLFONT != 0 {
         return 0.75;
     }
@@ -542,7 +563,7 @@ pub unsafe extern "C" fn UI_ProportionalSizeScale(style: c_int) -> f32 {
     1.00
 }
 
-pub unsafe extern "C" fn UI_DrawProportionalString(
+pub unsafe extern "C-unwind" fn UI_DrawProportionalString(
     cx: Cx,
     mut x: c_int,
     y: c_int,

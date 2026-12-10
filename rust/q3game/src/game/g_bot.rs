@@ -30,7 +30,7 @@ pub struct botSpawnQueue_t {
 
 pub static mut bot_minplayers: vmCvar_t = unsafe { core::mem::zeroed() };
 
-pub unsafe extern "C" fn trap_Cvar_VariableValue(var_name: *const c_char) -> f32 {
+pub unsafe extern "C-unwind" fn trap_Cvar_VariableValue(var_name: *const c_char) -> f32 {
     let mut buf = [0 as c_char; 128];
 
     trap_Cvar_VariableStringBuffer(cs(var_name), &mut buf);

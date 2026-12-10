@@ -65,7 +65,7 @@ them, which prevents having to deal with multiple fragments of a single entity.
 pub(crate) const AREA_DEPTH: c_int = 4;
 pub(crate) const AREA_NODES: usize = 64;
 
-pub unsafe extern "C" fn SV_SectorList_f() {
+pub unsafe extern "C-unwind" fn SV_SectorList_f() {
     let st = state();
     for i in 0..AREA_NODES {
         // (sectors past the tree are the C's zeroed ones: no entities)

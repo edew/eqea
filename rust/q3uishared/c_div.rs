@@ -5,7 +5,7 @@
 
 use std::ffi::c_int;
 
-extern "C" {
+extern "C-unwind" {
     fn raise(sig: c_int) -> c_int;
 }
 

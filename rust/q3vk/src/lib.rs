@@ -24,10 +24,10 @@ mod vk;
 #[repr(C)]
 pub struct Init {
     /// Console print; the string ends in a newline.
-    pub print: extern "C" fn(*const c_char),
+    pub print: extern "C-unwind" fn(*const c_char),
     /// Create a VkSurfaceKHR for the window on the given VkInstance; returns
     /// nonzero on success.
-    pub create_surface: extern "C" fn(instance: u64, surface: *mut u64) -> c_int,
+    pub create_surface: extern "C-unwind" fn(instance: u64, surface: *mut u64) -> c_int,
     /// Instance extensions the window system needs for its surface.
     pub instance_extensions: *const *const c_char,
     pub num_instance_extensions: u32,
@@ -48,7 +48,7 @@ pub(crate) fn log(s: &str) {
         eprint!("{s}");
         return;
     }
-    let f: extern "C" fn(*const c_char) = unsafe { std::mem::transmute(p) };
+    let f: extern "C-unwind" fn(*const c_char) = unsafe { std::mem::transmute(p) };
     let c = CString::new(s.replace('\0', " ")).unwrap();
     f(c.as_ptr());
 }

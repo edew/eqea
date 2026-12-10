@@ -59,7 +59,7 @@ FIXME: add stuff like "upper rocket launcher"
 "the rl near the railgun", "lower grenade launcher" etc.
 ==================
 */
-pub unsafe extern "C" fn BotGetItemTeamGoal(goalname: *mut c_char, goal: *mut bot_goal_t) -> c_int {
+pub unsafe extern "C-unwind" fn BotGetItemTeamGoal(goalname: *mut c_char, goal: *mut bot_goal_t) -> c_int {
     let mut i: c_int;
 
     if strlen(goalname) == 0 {
@@ -86,7 +86,7 @@ pub unsafe extern "C" fn BotGetItemTeamGoal(goalname: *mut c_char, goal: *mut bo
 BotGetMessageTeamGoal
 ==================
 */
-pub unsafe extern "C" fn BotGetMessageTeamGoal(
+pub unsafe extern "C-unwind" fn BotGetMessageTeamGoal(
     bs: *mut bot_state_t,
     goalname: *mut c_char,
     goal: *mut bot_goal_t,
@@ -1459,7 +1459,7 @@ pub unsafe fn BotMatch_WhatAreYouDoing(bs: *mut bot_state_t, match_: *mut bot_ma
 BotMatch_WhatIsMyCommand
 ==================
 */
-pub unsafe extern "C" fn BotMatch_WhatIsMyCommand(bs: *mut bot_state_t, _match: *mut bot_match_t) {
+pub unsafe extern "C-unwind" fn BotMatch_WhatIsMyCommand(bs: *mut bot_state_t, _match: *mut bot_match_t) {
     let mut netname = [0 as c_char; MAX_NETNAME as usize];
 
     ClientName((*bs).client, netname.as_mut_ptr(), netname.len() as c_int);
@@ -1474,7 +1474,7 @@ pub unsafe extern "C" fn BotMatch_WhatIsMyCommand(bs: *mut bot_state_t, _match: 
 BotNearestVisibleItem
 ==================
 */
-pub unsafe extern "C" fn BotNearestVisibleItem(
+pub unsafe extern "C-unwind" fn BotNearestVisibleItem(
     bs: *mut bot_state_t,
     itemname: *mut c_char,
     goal: *mut bot_goal_t,

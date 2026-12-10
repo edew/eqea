@@ -48,28 +48,28 @@ pub unsafe fn Com_Printf_fmt(f: Fmt) {
 /// uiDC.Error and uiDC.Print, the C's Com_Error and Com_Printf (named so
 /// for the lockstep test): with the
 /// message formatted (ui_shared_h.rs)
-pub unsafe extern "C" fn Com_Error(level: c_int, msg: *const c_char) {
+pub unsafe extern "C-unwind" fn Com_Error(level: c_int, msg: *const c_char) {
     com_error!(level, c!("%s"), msg)
 }
-pub unsafe extern "C" fn Com_Printf(msg: *const c_char) {
+pub unsafe extern "C-unwind" fn Com_Printf(msg: *const c_char) {
     com_printf!(c!("%s"), msg)
 }
 
 // NeedCDAction, NeedCDKeyAction: #ifndef MISSIONPACK
 
-pub unsafe extern "C" fn UI_Argv(arg: c_int) -> *mut c_char {
+pub unsafe extern "C-unwind" fn UI_Argv(arg: c_int) -> *mut c_char {
     trap_Argv(arg, &mut ui().argvBuffer);
 
     ui().argvBuffer.as_mut_ptr()
 }
 
-pub unsafe extern "C" fn UI_Cvar_VariableString(var_name: *const c_char) -> *mut c_char {
+pub unsafe extern "C-unwind" fn UI_Cvar_VariableString(var_name: *const c_char) -> *mut c_char {
     trap_Cvar_VariableStringBuffer(cstr_ptr(var_name), &mut ui().cvarBuffer);
 
     ui().cvarBuffer.as_mut_ptr()
 }
 
-pub unsafe extern "C" fn UI_SetBestScores(newInfo: *mut postGameInfo_t, postGame: qboolean) {
+pub unsafe extern "C-unwind" fn UI_SetBestScores(newInfo: *mut postGameInfo_t, postGame: qboolean) {
     let n = &*newInfo;
     trap_Cvar_Set(c"ui_scoreAccuracy", cstr_ptr(va!(c!("%i%%"), n.accuracy)));
     trap_Cvar_Set(c"ui_scoreImpressives", cstr_ptr(va!(c!("%i"), n.impressives)));
@@ -105,7 +105,7 @@ pub unsafe extern "C" fn UI_SetBestScores(newInfo: *mut postGameInfo_t, postGame
     }
 }
 
-pub unsafe extern "C" fn UI_LoadBestScores(map: *const c_char, game: c_int) {
+pub unsafe extern "C-unwind" fn UI_LoadBestScores(map: *const c_char, game: c_int) {
     let mut fileName = [0 as c_char; MAX_QPATH as usize];
     let mut f: fileHandle_t = 0;
     let mut newInfo: postGameInfo_t = std::mem::zeroed();
@@ -141,7 +141,7 @@ pub unsafe extern "C" fn UI_LoadBestScores(map: *const c_char, game: c_int) {
 UI_ClearScores
 ===============
 */
-pub unsafe extern "C" fn UI_ClearScores() {
+pub unsafe extern "C-unwind" fn UI_ClearScores() {
     let mut gameList = [0 as c_char; 4096];
     let mut gameFile: *mut c_char;
     let mut i: c_int;
@@ -301,7 +301,7 @@ unsafe fn UI_CalcPostGameStats() {
 UI_ConsoleCommand
 =================
 */
-pub unsafe extern "C" fn UI_ConsoleCommand(realTime: c_int) -> qboolean {
+pub unsafe extern "C-unwind" fn UI_ConsoleCommand(realTime: c_int) -> qboolean {
     let cmd: *mut c_char;
 
     ui().uiInfo.uiDC.frameTime = realTime.wrapping_sub(ui().uiInfo.uiDC.realTime);
@@ -367,7 +367,7 @@ UI_AdjustFrom640
 Adjusted for resolution and screen aspect ratio
 ================
 */
-pub unsafe extern "C" fn UI_AdjustFrom640(x: *mut f32, y: *mut f32, w: *mut f32, h: *mut f32) {
+pub unsafe extern "C-unwind" fn UI_AdjustFrom640(x: *mut f32, y: *mut f32, w: *mut f32, h: *mut f32) {
     // expect valid pointers
     // (#if 0: the scale and bias of q3_ui)
 
@@ -377,7 +377,7 @@ pub unsafe extern "C" fn UI_AdjustFrom640(x: *mut f32, y: *mut f32, w: *mut f32,
     *h *= ui().uiInfo.uiDC.yscale;
 }
 
-pub unsafe extern "C" fn UI_DrawHandlePic(mut x: f32, mut y: f32, mut w: f32, mut h: f32, hShader: qhandle_t) {
+pub unsafe extern "C-unwind" fn UI_DrawHandlePic(mut x: f32, mut y: f32, mut w: f32, mut h: f32, hShader: qhandle_t) {
     let s0: f32;
     let s1: f32;
     let t0: f32;
@@ -414,7 +414,13 @@ UI_FillRect
 Coordinates are 640*480 virtual values
 =================
 */
-pub unsafe extern "C" fn UI_FillRect(mut x: f32, mut y: f32, mut width: f32, mut height: f32, color: *const f32) {
+pub unsafe extern "C-unwind" fn UI_FillRect(
+    mut x: f32,
+    mut y: f32,
+    mut width: f32,
+    mut height: f32,
+    color: *const f32,
+) {
     trap_R_SetColor(v4(color));
 
     UI_AdjustFrom640(&mut x, &mut y, &mut width, &mut height);
@@ -423,6 +429,6 @@ pub unsafe extern "C" fn UI_FillRect(mut x: f32, mut y: f32, mut width: f32, mut
     trap_R_SetColor(None);
 }
 
-pub unsafe extern "C" fn UI_SetColor(rgba: *const f32) {
+pub unsafe extern "C-unwind" fn UI_SetColor(rgba: *const f32) {
     trap_R_SetColor(v4(rgba));
 }

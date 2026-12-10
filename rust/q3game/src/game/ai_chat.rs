@@ -301,7 +301,7 @@ pub unsafe fn BotMapTitle(g: &mut Game) -> *mut c_char {
 BotWeaponNameForMeansOfDeath
 ==================
 */
-pub unsafe extern "C" fn BotWeaponNameForMeansOfDeath(mod_: c_int) -> *mut c_char {
+pub unsafe extern "C-unwind" fn BotWeaponNameForMeansOfDeath(mod_: c_int) -> *mut c_char {
     match mod_ {
         MOD_SHOTGUN => s!("Shotgun"),
         MOD_GAUNTLET => s!("Gauntlet"),
@@ -332,7 +332,7 @@ pub unsafe extern "C" fn BotWeaponNameForMeansOfDeath(mod_: c_int) -> *mut c_cha
 BotRandomWeaponName
 ==================
 */
-pub unsafe extern "C" fn BotRandomWeaponName() -> *mut c_char {
+pub unsafe extern "C-unwind" fn BotRandomWeaponName() -> *mut c_char {
     let rnd: c_int;
 
     #[cfg(missionpack)]
@@ -407,7 +407,7 @@ pub unsafe fn BotVisibleEnemies(bs: *mut bot_state_t, g: &mut Game) -> c_int {
 BotValidChatPosition
 ==================
 */
-pub unsafe extern "C" fn BotValidChatPosition(bs: *mut bot_state_t) -> c_int {
+pub unsafe extern "C-unwind" fn BotValidChatPosition(bs: *mut bot_state_t) -> c_int {
     let mut point: vec3_t = [0.0; 3];
     let mut start: vec3_t = [0.0; 3];
     let mut end: vec3_t = [0.0; 3];
@@ -1273,7 +1273,7 @@ pub unsafe fn BotChat_Random(bs: *mut bot_state_t, g: &mut Game) -> c_int {
 BotChatTime
 ==================
 */
-pub unsafe extern "C" fn BotChatTime(bs: *mut bot_state_t) -> f32 {
+pub unsafe extern "C-unwind" fn BotChatTime(bs: *mut bot_state_t) -> f32 {
     let _cpm: c_int;
 
     _cpm = trap_Characteristic_BInteger((*bs).character, CHARACTERISTIC_CHAT_CPM, 1, 4000);

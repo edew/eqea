@@ -303,7 +303,7 @@ pub unsafe fn target_laser_on(self_: *mut gentity_t, g: &mut Game) {
     target_laser_think(self_, g);
 }
 
-pub unsafe extern "C" fn target_laser_off(self_: *mut gentity_t) {
+pub unsafe extern "C-unwind" fn target_laser_off(self_: *mut gentity_t) {
     trap_UnlinkEntity(&mut *self_);
     (*self_).nextthink = 0;
 }

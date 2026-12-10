@@ -193,7 +193,7 @@ TossClientPersistantPowerups
 =================
 */
 #[cfg(missionpack)]
-pub unsafe extern "C" fn TossClientPersistantPowerups(ent: *mut gentity_t) {
+pub unsafe extern "C-unwind" fn TossClientPersistantPowerups(ent: *mut gentity_t) {
     let powerup: *mut gentity_t;
 
     if (*ent).client.is_null() {
@@ -221,7 +221,11 @@ LookAtKiller
 ==================
 */
 #[allow(unused_assignments)] // angles is computed and never used, as in the C
-pub unsafe extern "C" fn LookAtKiller(self_: *mut gentity_t, inflictor: *mut gentity_t, attacker: *mut gentity_t) {
+pub unsafe extern "C-unwind" fn LookAtKiller(
+    self_: *mut gentity_t,
+    inflictor: *mut gentity_t,
+    attacker: *mut gentity_t,
+) {
     let mut dir: vec3_t = [0.0; 3];
     let mut angles: vec3_t = [0.0; 3];
 
@@ -749,7 +753,7 @@ pub unsafe fn player_die(
 CheckArmor
 ================
 */
-pub unsafe extern "C" fn CheckArmor(ent: *mut gentity_t, damage: c_int, dflags: c_int) -> c_int {
+pub unsafe extern "C-unwind" fn CheckArmor(ent: *mut gentity_t, damage: c_int, dflags: c_int) -> c_int {
     let client: *mut gclient_t;
     let mut save: c_int;
     let count: c_int;
@@ -790,7 +794,7 @@ RaySphereIntersections
 ================
 */
 #[cfg_attr(not(missionpack), allow(dead_code))] // MISSIONPACK code uses it
-pub unsafe extern "C" fn RaySphereIntersections(
+pub unsafe extern "C-unwind" fn RaySphereIntersections(
     origin: *mut vec_t,
     radius: f32,
     point: *mut vec_t,
@@ -1212,7 +1216,7 @@ Returns qtrue if the inflictor can directly damage the target.  Used for
 explosions and melee attacks.
 ============
 */
-pub unsafe extern "C" fn CanDamage(targ: *mut gentity_t, origin: *mut vec_t) -> qboolean {
+pub unsafe extern "C-unwind" fn CanDamage(targ: *mut gentity_t, origin: *mut vec_t) -> qboolean {
     let mut dest: vec3_t = [0.0; 3];
     let mut tr: trace_t;
     let mut midpoint: vec3_t = [0.0; 3];

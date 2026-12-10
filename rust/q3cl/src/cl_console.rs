@@ -73,7 +73,7 @@ unsafe fn color_table(i: c_int) -> *const f32 {
 Con_ToggleConsole_f
 ================
 */
-pub unsafe extern "C" fn Con_ToggleConsole_f() {
+pub unsafe extern "C-unwind" fn Con_ToggleConsole_f() {
     // closing a full screen console restarts the demo loop
     if client!().cls.state == CA_DISCONNECTED && client!().cls.keyCatchers == KEYCATCH_CONSOLE {
         CL_StartDemoLoop();
@@ -94,7 +94,7 @@ pub unsafe extern "C" fn Con_ToggleConsole_f() {
 Con_MessageMode_f
 ================
 */
-pub unsafe extern "C" fn Con_MessageMode_f() {
+pub unsafe extern "C-unwind" fn Con_MessageMode_f() {
     let k = KEYS.get();
     k.chat_playerNum = -1;
     k.chat_team = QFALSE as qboolean;
@@ -109,7 +109,7 @@ pub unsafe extern "C" fn Con_MessageMode_f() {
 Con_MessageMode2_f
 ================
 */
-pub unsafe extern "C" fn Con_MessageMode2_f() {
+pub unsafe extern "C-unwind" fn Con_MessageMode2_f() {
     let k = KEYS.get();
     k.chat_playerNum = -1;
     k.chat_team = QTRUE as qboolean;
@@ -123,7 +123,7 @@ pub unsafe extern "C" fn Con_MessageMode2_f() {
 Con_MessageMode3_f
 ================
 */
-pub unsafe extern "C" fn Con_MessageMode3_f() {
+pub unsafe extern "C-unwind" fn Con_MessageMode3_f() {
     let player = vm_call(client!().cgvm, CG_CROSSHAIR_PLAYER as c_int, &[]) as c_int;
     let k = KEYS.get();
     k.chat_playerNum = player;
@@ -142,7 +142,7 @@ pub unsafe extern "C" fn Con_MessageMode3_f() {
 Con_MessageMode4_f
 ================
 */
-pub unsafe extern "C" fn Con_MessageMode4_f() {
+pub unsafe extern "C-unwind" fn Con_MessageMode4_f() {
     let player = vm_call(client!().cgvm, CG_LAST_ATTACKER as c_int, &[]) as c_int;
     let k = KEYS.get();
     k.chat_playerNum = player;
@@ -161,7 +161,7 @@ pub unsafe extern "C" fn Con_MessageMode4_f() {
 Con_Clear_f
 ================
 */
-pub unsafe extern "C" fn Con_Clear_f() {
+pub unsafe extern "C-unwind" fn Con_Clear_f() {
     let con = &mut CON.get().con;
     let mut i: c_int = 0;
 
@@ -180,7 +180,7 @@ Con_Dump_f
 Save the console contents out to a file
 ================
 */
-pub unsafe extern "C" fn Con_Dump_f() {
+pub unsafe extern "C-unwind" fn Con_Dump_f() {
     if Cmd_Argc() != 2 {
         com_printf!(c!("usage: condump <filename>\n"));
         return;
@@ -413,7 +413,7 @@ All console printing must go through this in order to be logged to disk
 If no console is visible, the text will appear at the top of the game window
 ================
 */
-pub unsafe extern "C" fn CL_ConsolePrint(mut txt: *mut c_char) {
+pub unsafe extern "C-unwind" fn CL_ConsolePrint(mut txt: *mut c_char) {
     let mut y: c_int;
     let mut c: c_int;
     let mut l: c_int;

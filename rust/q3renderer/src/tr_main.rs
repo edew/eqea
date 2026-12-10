@@ -1296,7 +1296,7 @@ pub(crate) unsafe fn R_GenerateDrawSurfs(r: &mut Renderer) {
     R_AddEntitySurfaces(r);
 }
 
-pub(crate) unsafe extern "C" fn R_DebugPolygon(color: c_int, numPoints: c_int, points: *mut f32) {
+pub(crate) unsafe extern "C-unwind" fn R_DebugPolygon(color: c_int, numPoints: c_int, points: *mut f32) {
     GL_State((GLS_DEPTHMASK_TRUE | GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE) as c_ulong);
 
     // draw solid shade

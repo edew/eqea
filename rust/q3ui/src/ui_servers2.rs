@@ -269,7 +269,11 @@ ArenaServers_Compare
 =================
 */
 /// `sortkey`: g_sortkey, as an address
-unsafe extern "C" fn ArenaServers_Compare(arg1: *const c_void, arg2: *const c_void, sortkey: *mut c_void) -> c_int {
+unsafe extern "C-unwind" fn ArenaServers_Compare(
+    arg1: *const c_void,
+    arg2: *const c_void,
+    sortkey: *mut c_void,
+) -> c_int {
     let t1 = &*(arg1 as *const servernode_t);
     let t2 = &*(arg2 as *const servernode_t);
 

@@ -14,7 +14,7 @@ use std::ffi::{c_int, c_uchar};
 /// The GL the renderer draws with: rust/q3vk's
 pub use q3vk::{gl as qgl, Gl};
 
-extern "C" {
+extern "C-unwind" {
     pub fn CM_ClusterPVS(cluster: c_int) -> *mut byte;
     pub fn Sys_LowPhysicalMemory() -> qboolean;
     pub fn GLimp_Init();

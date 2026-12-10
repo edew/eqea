@@ -36,7 +36,6 @@ use q3shared::libc::*;
 use q3shared::q_shared::{COM_DefaultExtension, Q_strcat, Q_stricmp, Q_stricmpn, Q_strncpyz};
 use q3shared::{c, c_ftoi};
 
-use crate::abortframe::{call_with_abortframe, longjmp_abortframe, JmpBuf};
 use crate::cmd::*;
 use crate::cvar::*;
 use crate::files::*;
@@ -46,6 +45,7 @@ use crate::msg::MSG_ReportChangeVectors_f;
 use crate::net_chan::{NET_GetLoopPacket, Netchan_Init, NS_CLIENT, NS_SERVER};
 use crate::sys::{field_t, h_dontcare, h_high, h_low, ha_pref, msg_t, netadr_t, qtime_t, sysEvent_t};
 use crate::vm::{VM_Clear, VM_Init};
+use q3shared::error::{catch, catch_result, ComError, ComResult};
 
 type FileHandle = c_int;
 
@@ -119,7 +119,7 @@ const DEDICATED_CDKEY: [c_char; 34] = {
     k
 };
 
-extern "C" {
+extern "C-unwind" {
     // libc
     fn time(t: *mut c_long) -> c_long;
     fn localtime(t: *const c_long) -> *mut Tm;
@@ -150,9 +150,6 @@ fn dedicated_build() -> bool {
 
 pub static mut demo_protocols: [c_int; 4] = [66, 67, 68, 0];
 
-/// an ERR_DROP occured, exit the entire frame
-static mut abortframe: JmpBuf = JmpBuf::new();
-
 /// common.c's own state. The zone and the hunk keep theirs in their
 /// statics: they are the allocator.
 struct CommonState {
@@ -163,7 +160,7 @@ struct CommonState {
     /// Com_BeginRedirect's buffer (the caller's), its size and flush
     rd_buffer: *mut c_char,
     rd_buffersize: c_int,
-    rd_flush: Option<unsafe extern "C" fn(*mut c_char)>,
+    rd_flush: Option<unsafe extern "C-unwind" fn(*mut c_char)>,
     /// for turning a stream of ERR_DROPs into an ERR_FATAL
     last_error_time: c_int,
     error_count: c_int,
@@ -255,10 +252,10 @@ pub static mut com_errorMessage: [c_char; MAXPRINTMSG] = [0; MAXPRINTMSG];
 
 //============================================================================
 
-pub unsafe extern "C" fn Com_BeginRedirect(
+pub unsafe extern "C-unwind" fn Com_BeginRedirect(
     buffer: *mut c_char,
     buffersize: c_int,
-    flush: Option<unsafe extern "C" fn(*mut c_char)>,
+    flush: Option<unsafe extern "C-unwind" fn(*mut c_char)>,
 ) {
     if buffer.is_null() || buffersize == 0 || flush.is_none() {
         return;
@@ -271,7 +268,7 @@ pub unsafe extern "C" fn Com_BeginRedirect(
     *buffer = 0;
 }
 
-pub unsafe extern "C" fn Com_EndRedirect() {
+pub unsafe extern "C-unwind" fn Com_EndRedirect() {
     let c = st();
     if let Some(f) = c.rd_flush {
         f(c.rd_buffer);
@@ -287,7 +284,7 @@ pub unsafe extern "C" fn Com_EndRedirect() {
 /// C-ABI for the crates below qcommon (q3shared, the platform layer, the
 /// renderer), which link to it by name.
 #[no_mangle]
-pub unsafe extern "C" fn Com_PrintString(msg: *const c_char) {
+pub unsafe extern "C-unwind" fn Com_PrintString(msg: *const c_char) {
     let c = st();
     let (rd_buffer, rd_buffersize, rd_flush) = (c.rd_buffer, c.rd_buffersize, c.rd_flush);
     if !rd_buffer.is_null() {
@@ -342,22 +339,50 @@ pub unsafe extern "C" fn Com_PrintString(msg: *const c_char) {
 /// Com_DPrintf (com_dprintf!) after the formatting: a Com_Printf that
 /// only shows up if the "developer" cvar is set
 #[no_mangle]
-pub unsafe extern "C" fn Com_DPrintString(msg: *const c_char) {
+pub unsafe extern "C-unwind" fn Com_DPrintString(msg: *const c_char) {
     if com_developer.try_get().is_none_or(|c| c.integer() == 0) {
         return; // don't confuse non-developers with techie stuff...
     }
     Com_PrintString(msg);
 }
 
-/// Com_Error (com_error!) after the formatting: both client and server
-/// can use this, and it will do the apropriate things.
+/// Com_Error (com_error!) after the formatting: raises the error, which
+/// unwinds to Com_Init or Com_Frame; com_handle_error does the rest there.
 #[no_mangle]
-pub unsafe extern "C" fn Com_ErrorString(mut code: c_int, msg: *const c_char) -> ! {
+pub unsafe extern "C-unwind" fn Com_ErrorString(code: c_int, msg: *const c_char) -> ! {
+    q3shared::error::raise(ComError::from_ptr(code, msg))
+}
+
+/// Runs `f` (Com_Init's or Com_Frame's body) and handles an error it
+/// returns or raises. Returns whether there was one.
+unsafe fn com_run_frame(f: unsafe fn() -> ComResult<()>) -> bool {
+    match catch_result(|| f()) {
+        Ok(()) => false,
+        Err(e) => {
+            com_handle_error(e);
+            true
+        }
+    }
+}
+
+/// What common.c's Com_Error did after the message: both client and
+/// server can use this, and it will do the apropriate things. Runs once the
+/// error has unwound to Com_Init or Com_Frame, so nothing below them still
+/// holds the server's or client's state. Returns for ERR_DROP,
+/// ERR_DISCONNECT and ERR_SERVERDISCONNECT; quits for ERR_FATAL.
+unsafe fn com_handle_error(e: ComError) {
+    let mut code = e.code;
     // when we are running automated scripts, make sure we know if anything
     // failed
     if com_buildScript.try_get().is_some_and(|c| c.integer() != 0) {
         code = ERR_FATAL;
     }
+
+    let message = addr_of_mut!(com_errorMessage) as *mut c_char;
+    if com_errorEntered != 0 {
+        platform().error(va!(c!("recursive error after: %s"), message));
+    }
+    com_errorEntered = 1;
 
     // make sure we can get at our local stuff
     FS_PureServerSetLoadedPaks(c!(""), c!(""));
@@ -375,45 +400,40 @@ pub unsafe extern "C" fn Com_ErrorString(mut code: c_int, msg: *const c_char) ->
     }
     c.last_error_time = current_time;
 
-    let message = addr_of_mut!(com_errorMessage) as *mut c_char;
-    if com_errorEntered != 0 {
+    // the C's vsnprintf into com_errorMessage: the message was formatted
+    // into a buffer of the same size
+    Q_strncpyz(message, e.message_ptr(), MAXPRINTMSG as c_int);
+
+    // an error while handling this one is a recursive error
+    let handled = catch(|| {
+        if code != ERR_DISCONNECT {
+            Cvar_Set(c!("com_errorMessage"), message);
+        }
+
+        if code == ERR_SERVERDISCONNECT {
+            client().disconnect(true);
+            client().flush_memory();
+        } else if code == ERR_DROP || code == ERR_DISCONNECT {
+            com_printf!(c!("********************\nERROR: %s\n********************\n"), message);
+            server().shutdown(va!(c!("Server crashed: %s\n"), message));
+            client().disconnect(true);
+            client().flush_memory();
+        } else {
+            client().shutdown();
+            server().shutdown(va!(c!("Server fatal crashed: %s\n"), message));
+            Com_Shutdown();
+            platform().error(message);
+        }
+    });
+    if handled.is_err() {
         platform().error(va!(c!("recursive error after: %s"), message));
     }
-    com_errorEntered = 1;
-
-    // the C's vsnprintf into com_errorMessage: msg was formatted into a
-    // buffer of the same size
-    Q_strncpyz(message, msg, MAXPRINTMSG as c_int);
-
-    if code != ERR_DISCONNECT {
-        Cvar_Set(c!("com_errorMessage"), message);
-    }
-
-    if code == ERR_SERVERDISCONNECT {
-        client().disconnect(true);
-        client().flush_memory();
-        com_errorEntered = 0;
-        longjmp_abortframe(addr_of!(abortframe));
-    } else if code == ERR_DROP || code == ERR_DISCONNECT {
-        com_printf!(c!("********************\nERROR: %s\n********************\n"), message);
-        server().shutdown(va!(c!("Server crashed: %s\n"), message));
-        client().disconnect(true);
-        client().flush_memory();
-        com_errorEntered = 0;
-        longjmp_abortframe(addr_of!(abortframe));
-    } else {
-        client().shutdown();
-        server().shutdown(va!(c!("Server fatal crashed: %s\n"), message));
-    }
-
-    Com_Shutdown();
-
-    platform().error(message);
+    com_errorEntered = 0;
 }
 
 /// Both client and server can use this, and it will do the apropriate
 /// things.
-pub unsafe extern "C" fn Com_Quit_f() {
+pub unsafe extern "C-unwind" fn Com_Quit_f() {
     // don't try to shutdown if we are in a recursive error
     if com_errorEntered == 0 {
         server().shutdown(c!("Server quit\n"));
@@ -472,7 +492,7 @@ pub unsafe fn Com_ParseCommandLine(mut command_line: *mut c_char) {
 
 /// Check for "safe" on the command line, which will skip loading of
 /// q3config.cfg
-pub unsafe extern "C" fn Com_SafeMode() -> c_int {
+pub unsafe extern "C-unwind" fn Com_SafeMode() -> c_int {
     for i in 0..st().console_lines.len() {
         let line = st().console_lines[i];
         Cmd_TokenizeString(line);
@@ -488,7 +508,7 @@ pub unsafe extern "C" fn Com_SafeMode() -> c_int {
 /// not NULL, only that cvar will be looked for. That is necessary because
 /// cddir and basedir need to be set before the filesystem is started, but
 /// all other sets shouls be after execing the config and default.
-pub unsafe extern "C" fn Com_StartupVariable(match_: *const c_char) {
+pub unsafe extern "C-unwind" fn Com_StartupVariable(match_: *const c_char) {
     for i in 0..st().console_lines.len() {
         Cmd_TokenizeString(st().console_lines[i]);
         if strcmp(Cmd_Argv(0), c!("set")) != 0 {
@@ -507,7 +527,7 @@ pub unsafe extern "C" fn Com_StartupVariable(match_: *const c_char) {
 /// Adds command line parameters as script statements. Commands are
 /// seperated by + signs. Returns qtrue if any late commands were added,
 /// which will keep the demoloop from immediately starting
-pub unsafe extern "C" fn Com_AddStartupCommands() -> c_int {
+pub unsafe extern "C-unwind" fn Com_AddStartupCommands() -> c_int {
     let mut added = 0;
     // quote every token, so args with semicolons can work
     for i in 0..st().console_lines.len() {
@@ -528,7 +548,7 @@ pub unsafe extern "C" fn Com_AddStartupCommands() -> c_int {
 
 //============================================================================
 
-pub unsafe extern "C" fn Info_Print(mut s: *const c_char) {
+pub unsafe extern "C-unwind" fn Info_Print(mut s: *const c_char) {
     let mut key = [0 as c_char; 512];
     let mut value = [0 as c_char; 512];
 
@@ -575,7 +595,7 @@ pub unsafe extern "C" fn Info_Print(mut s: *const c_char) {
     }
 }
 
-pub unsafe extern "C" fn Com_StringContains(
+pub unsafe extern "C-unwind" fn Com_StringContains(
     mut str1: *mut c_char,
     str2: *mut c_char,
     casesensitive: c_int,
@@ -603,7 +623,11 @@ pub unsafe extern "C" fn Com_StringContains(
     null_mut()
 }
 
-pub unsafe extern "C" fn Com_Filter(mut filter: *mut c_char, mut name: *mut c_char, casesensitive: c_int) -> c_int {
+pub unsafe extern "C-unwind" fn Com_Filter(
+    mut filter: *mut c_char,
+    mut name: *mut c_char,
+    casesensitive: c_int,
+) -> c_int {
     let mut buf = [0 as c_char; MAX_TOKEN_CHARS];
 
     let up = |c: c_char| toupper(c as c_int);
@@ -690,7 +714,7 @@ pub unsafe extern "C" fn Com_Filter(mut filter: *mut c_char, mut name: *mut c_ch
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn Com_FilterPath(filter: *mut c_char, name: *mut c_char, casesensitive: c_int) -> c_int {
+pub unsafe extern "C-unwind" fn Com_FilterPath(filter: *mut c_char, name: *mut c_char, casesensitive: c_int) -> c_int {
     let mut new_filter = [0 as c_char; MAX_QPATH];
     let mut new_name = [0 as c_char; MAX_QPATH];
 
@@ -711,7 +735,7 @@ pub unsafe extern "C" fn Com_FilterPath(filter: *mut c_char, name: *mut c_char, 
     Com_Filter(new_filter.as_mut_ptr(), new_name.as_mut_ptr(), casesensitive)
 }
 
-pub unsafe extern "C" fn Com_HashKey(string: *mut c_char, maxlen: c_int) -> c_int {
+pub unsafe extern "C-unwind" fn Com_HashKey(string: *mut c_char, maxlen: c_int) -> c_int {
     let mut hash: c_int = 0;
     let mut i: c_int = 0;
     while i < maxlen && *string.add(i as usize) != 0 {
@@ -721,7 +745,7 @@ pub unsafe extern "C" fn Com_HashKey(string: *mut c_char, maxlen: c_int) -> c_in
     hash ^ (hash >> 10) ^ (hash >> 20)
 }
 
-pub unsafe extern "C" fn Com_RealTime(qtime: *mut qtime_t) -> c_int {
+pub unsafe extern "C-unwind" fn Com_RealTime(qtime: *mut qtime_t) -> c_int {
     let t = time(null_mut());
     if qtime.is_null() {
         return t as c_int;
@@ -824,12 +848,12 @@ pub unsafe fn Z_AvailableZoneMemory(zone: *mut memzone_t) -> c_int {
     (*zone).size - (*zone).used
 }
 
-pub unsafe extern "C" fn Z_AvailableMemory() -> c_int {
+pub unsafe extern "C-unwind" fn Z_AvailableMemory() -> c_int {
     Z_AvailableZoneMemory(mainzone)
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn Z_Free(ptr: *mut c_void) {
+pub unsafe extern "C-unwind" fn Z_Free(ptr: *mut c_void) {
     if ptr.is_null() {
         com_error!(ERR_DROP, c!("Z_Free: NULL pointer"));
     }
@@ -886,7 +910,7 @@ pub unsafe extern "C" fn Z_Free(ptr: *mut c_void) {
     }
 }
 
-pub unsafe extern "C" fn Z_TagMalloc(mut size: c_int, tag: c_int) -> *mut c_void {
+pub unsafe extern "C-unwind" fn Z_TagMalloc(mut size: c_int, tag: c_int) -> *mut c_void {
     if tag == 0 {
         com_error!(ERR_FATAL, c!("Z_TagMalloc: tried to use a 0 tag"));
     }
@@ -953,13 +977,13 @@ pub unsafe extern "C" fn Z_TagMalloc(mut size: c_int, tag: c_int) -> *mut c_void
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn Z_Malloc(size: c_int) -> *mut c_void {
+pub unsafe extern "C-unwind" fn Z_Malloc(size: c_int) -> *mut c_void {
     let buf = Z_TagMalloc(size, TAG_GENERAL);
     memset(buf, 0, size as usize);
     buf
 }
 
-pub unsafe extern "C" fn S_Malloc(size: c_int) -> *mut c_void {
+pub unsafe extern "C-unwind" fn S_Malloc(size: c_int) -> *mut c_void {
     Z_TagMalloc(size, TAG_SMALL)
 }
 
@@ -1012,7 +1036,7 @@ pub static mut numberstring: [memstatic_t; 10] = [
 /// NOTE: never write over the memory CopyString returns because memory
 /// from a memstatic_t might be returned
 #[no_mangle]
-pub unsafe extern "C" fn CopyString(in_: *const c_char) -> *mut c_char {
+pub unsafe extern "C-unwind" fn CopyString(in_: *const c_char) -> *mut c_char {
     if *in_ == 0 {
         return addr_of_mut!(emptystring.mem) as *mut c_char;
     } else if *in_.add(1) == 0 && *in_ >= b'0' as c_char && *in_ <= b'9' as c_char {
@@ -1089,7 +1113,7 @@ static mut s_hunkTotal: c_int = 0;
 static mut s_zoneTotal: c_int = 0;
 static mut s_smallZoneTotal: c_int = 0;
 
-pub unsafe extern "C" fn Com_Meminfo_f() {
+pub unsafe extern "C-unwind" fn Com_Meminfo_f() {
     let mut zone_bytes = 0;
     let mut botlib_bytes = 0;
     let mut renderer_bytes = 0;
@@ -1206,7 +1230,7 @@ pub unsafe fn Com_InitZoneMemory() {
 /// Hunk_Log and Hunk_SmallLog list the hunk blocks HUNK_DEBUG records;
 /// without it (as id built the game) there are none, so they write totals
 /// of zero.
-pub unsafe extern "C" fn Hunk_Log() {
+pub unsafe extern "C-unwind" fn Hunk_Log() {
     hunk_log(c!("\r\n================\r\nHunk log\r\n================\r\n"));
 }
 
@@ -1267,32 +1291,32 @@ pub unsafe fn Com_InitHunkMemory() {
     Cmd_AddCommand(c!("meminfo"), Some(Com_Meminfo_f));
 }
 
-pub unsafe extern "C" fn Hunk_MemoryRemaining() -> c_int {
+pub unsafe extern "C-unwind" fn Hunk_MemoryRemaining() -> c_int {
     let low = if hunk_low.permanent > hunk_low.temp { hunk_low.permanent } else { hunk_low.temp };
     let high = if hunk_high.permanent > hunk_high.temp { hunk_high.permanent } else { hunk_high.temp };
     s_hunkTotal - (low + high)
 }
 
 /// The server calls this after the level and game VM have been loaded
-pub unsafe extern "C" fn Hunk_SetMark() {
+pub unsafe extern "C-unwind" fn Hunk_SetMark() {
     hunk_low.mark = hunk_low.permanent;
     hunk_high.mark = hunk_high.permanent;
 }
 
 /// The client calls this before starting a vid_restart or snd_restart
-pub unsafe extern "C" fn Hunk_ClearToMark() {
+pub unsafe extern "C-unwind" fn Hunk_ClearToMark() {
     hunk_low.permanent = hunk_low.mark;
     hunk_low.temp = hunk_low.mark;
     hunk_high.permanent = hunk_high.mark;
     hunk_high.temp = hunk_high.mark;
 }
 
-pub unsafe extern "C" fn Hunk_CheckMark() -> c_int {
+pub unsafe extern "C-unwind" fn Hunk_CheckMark() -> c_int {
     (hunk_low.mark != 0 || hunk_high.mark != 0) as c_int
 }
 
 /// The server calls this before shutting down or loading a new map
-pub unsafe extern "C" fn Hunk_Clear() {
+pub unsafe extern "C-unwind" fn Hunk_Clear() {
     if !dedicated_build() {
         client().shutdown_cgame();
         client().shutdown_ui();
@@ -1327,7 +1351,7 @@ unsafe fn hunk_swap_banks() {
 }
 
 /// Allocate permanent (until the hunk is cleared) memory
-pub unsafe extern "C" fn Hunk_Alloc(mut size: c_int, preference: ha_pref) -> *mut c_void {
+pub unsafe extern "C-unwind" fn Hunk_Alloc(mut size: c_int, preference: ha_pref) -> *mut c_void {
     if s_hunkData.is_null() {
         com_error!(ERR_FATAL, c!("Hunk_Alloc: Hunk memory system not initialized"));
     }
@@ -1366,7 +1390,7 @@ pub unsafe extern "C" fn Hunk_Alloc(mut size: c_int, preference: ha_pref) -> *mu
 /// This is used by the file loading system. Multiple files can be loaded
 /// in temporary memory. When the files-in-use count reaches zero, all temp
 /// memory will be deleted
-pub unsafe extern "C" fn Hunk_AllocateTempMemory(mut size: c_int) -> *mut c_void {
+pub unsafe extern "C-unwind" fn Hunk_AllocateTempMemory(mut size: c_int) -> *mut c_void {
     // return a Z_Malloc'd block if the hunk has not been initialized; this
     // allows the config and product id files to be loaded by the file
     // system without redunant routines in the file system utilizing
@@ -1404,7 +1428,7 @@ pub unsafe extern "C" fn Hunk_AllocateTempMemory(mut size: c_int) -> *mut c_void
     hdr.add(1) as *mut c_void
 }
 
-pub unsafe extern "C" fn Hunk_FreeTempMemory(buf: *mut c_void) {
+pub unsafe extern "C-unwind" fn Hunk_FreeTempMemory(buf: *mut c_void) {
     // free with Z_Free if the hunk has not been initialized; this allows
     // the config and product id files to be loaded by the file system
     // without redunant routines in the file system utilizing different
@@ -1437,7 +1461,7 @@ pub unsafe extern "C" fn Hunk_FreeTempMemory(buf: *mut c_void) {
 
 /// The temp space is no longer needed. If we have left more touched but
 /// unused memory on this side, have future permanent allocs use this side.
-pub unsafe extern "C" fn Hunk_ClearTempMemory() {
+pub unsafe extern "C-unwind" fn Hunk_ClearTempMemory() {
     if !s_hunkData.is_null() {
         (*hunk_temp).temp = (*hunk_temp).permanent;
     }
@@ -1508,7 +1532,7 @@ pub unsafe fn Com_RunAndTimeServerPacket(ev_from: *mut netadr_t, buf: *mut msg_t
 }
 
 /// Returns last event time
-pub unsafe extern "C" fn Com_EventLoop() -> c_int {
+pub unsafe extern "C-unwind" fn Com_EventLoop() -> c_int {
     let mut ev_from: netadr_t = std::mem::zeroed();
     let mut buf_data = [0u8; MAX_MSGLEN];
     let mut buf: msg_t = std::mem::zeroed();
@@ -1587,7 +1611,7 @@ pub unsafe extern "C" fn Com_EventLoop() -> c_int {
 }
 
 /// Can be used for profiling
-pub unsafe extern "C" fn Com_Milliseconds() -> c_int {
+pub unsafe extern "C-unwind" fn Com_Milliseconds() -> c_int {
     // get events and push them until we get a null event with the current
     // time
     loop {
@@ -1603,7 +1627,7 @@ pub unsafe extern "C" fn Com_Milliseconds() -> c_int {
 //============================================================================
 
 /// Just throw a fatal error to test error shutdown procedures
-unsafe extern "C" fn Com_Error_f() {
+unsafe extern "C-unwind" fn Com_Error_f() {
     if Cmd_Argc() > 1 {
         com_error!(ERR_DROP, c!("Testing drop error"));
     } else {
@@ -1613,7 +1637,7 @@ unsafe extern "C" fn Com_Error_f() {
 
 /// Just freeze in place for a given number of seconds to test error
 /// recovery
-unsafe extern "C" fn Com_Freeze_f() {
+unsafe extern "C-unwind" fn Com_Freeze_f() {
     if Cmd_Argc() != 2 {
         com_printf!(c!("freeze <seconds>\n"));
         return;
@@ -1632,7 +1656,7 @@ unsafe extern "C" fn Com_Freeze_f() {
 
 /// A way to force a bus error for development reasons (the C writes
 /// through NULL)
-unsafe extern "C" fn Com_Crash_f() {
+unsafe extern "C-unwind" fn Com_Crash_f() {
     raise(11); // SIGSEGV
 }
 
@@ -1641,7 +1665,7 @@ unsafe fn q3key_path(fbuffer: &mut [c_char; MAX_OSPATH], filename: *const c_char
     snprintf(fbuffer.as_mut_ptr(), MAX_OSPATH, c!("%s/q3key"), filename);
 }
 
-pub unsafe extern "C" fn Com_ReadCDKey(filename: *const c_char) {
+pub unsafe extern "C-unwind" fn Com_ReadCDKey(filename: *const c_char) {
     let mut f: FileHandle = 0;
     let mut buffer = [0 as c_char; 33];
     let mut fbuffer = [0 as c_char; MAX_OSPATH];
@@ -1665,7 +1689,7 @@ pub unsafe extern "C" fn Com_ReadCDKey(filename: *const c_char) {
     }
 }
 
-pub unsafe extern "C" fn Com_AppendCDKey(filename: *const c_char) {
+pub unsafe extern "C-unwind" fn Com_AppendCDKey(filename: *const c_char) {
     let mut f: FileHandle = 0;
     let mut buffer = [0 as c_char; 33];
     let mut fbuffer = [0 as c_char; MAX_OSPATH];
@@ -1716,18 +1740,23 @@ unsafe fn com_write_cdkey(filename: *const c_char, ikey: *const c_char) {
     FS_FCloseFile(f);
 }
 
-unsafe extern "C" fn com_init_frame(command_line: *mut c_void) {
-    com_init_body(command_line as *mut c_char);
+/// Com_Init's command line, for com_init_frame
+static mut COMMAND_LINE: *mut c_char = null_mut();
+
+unsafe fn com_init_frame() -> ComResult<()> {
+    com_init_body(COMMAND_LINE);
+    Ok(())
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn Com_Init(command_line: *mut c_char) {
+pub unsafe extern "C-unwind" fn Com_Init(command_line: *mut c_char) {
     if dedicated_build() {
         cl_cdkey = DEDICATED_CDKEY;
     }
     com_printf!(c!("%s %s %s\n"), c!("Q3 1.32b"), c!("linux-x86_64"), concat!(env!("Q3_BUILD_DATE"), "\0").as_ptr());
 
-    if call_with_abortframe(addr_of_mut!(abortframe), com_init_frame, command_line as *mut c_void) != 0 {
+    COMMAND_LINE = command_line;
+    if com_run_frame(com_init_frame) {
         platform().error(c!("Error during initialization"));
     }
 }
@@ -1910,7 +1939,7 @@ pub unsafe fn Com_WriteConfiguration() {
 }
 
 /// Write the config file to a specific name
-pub unsafe extern "C" fn Com_WriteConfig_f() {
+pub unsafe extern "C-unwind" fn Com_WriteConfig_f() {
     let mut filename = [0 as c_char; MAX_QPATH];
 
     if Cmd_Argc() != 2 {
@@ -1961,14 +1990,15 @@ pub unsafe fn Com_ModifyMsec(mut msec: c_int) -> c_int {
     msec
 }
 
-unsafe extern "C" fn com_frame_frame(_: *mut c_void) {
+unsafe fn com_frame_frame() -> ComResult<()> {
     com_frame_body();
+    Ok(())
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn Com_Frame() {
-    // returns 1 when an ERR_DROP was thrown
-    call_with_abortframe(addr_of_mut!(abortframe), com_frame_frame, null_mut());
+pub unsafe extern "C-unwind" fn Com_Frame() {
+    // true when an ERR_DROP was thrown
+    com_run_frame(com_frame_frame);
 }
 
 unsafe fn com_frame_body() {
@@ -2113,7 +2143,7 @@ unsafe fn com_frame_body() {
     st().frame_number += 1;
 }
 
-pub unsafe extern "C" fn Com_Shutdown() {
+pub unsafe extern "C-unwind" fn Com_Shutdown() {
     let logfile = st().logfile;
     if logfile != 0 {
         FS_FCloseFile(logfile);
@@ -2128,13 +2158,13 @@ command line completion
 */
 
 #[no_mangle]
-pub unsafe extern "C" fn Field_Clear(edit: *mut field_t) {
+pub unsafe extern "C-unwind" fn Field_Clear(edit: *mut field_t) {
     memset((*edit).buffer.as_mut_ptr() as *mut c_void, 0, MAX_EDIT_LINE);
     (*edit).cursor = 0;
     (*edit).scroll = 0;
 }
 
-unsafe extern "C" fn find_matches(s: *const c_char) {
+unsafe extern "C-unwind" fn find_matches(s: *const c_char) {
     let c = st();
     if Q_stricmpn(s, c.completion_string, strlen(c.completion_string) as c_int) != 0 {
         return;
@@ -2156,7 +2186,7 @@ unsafe extern "C" fn find_matches(s: *const c_char) {
     }
 }
 
-unsafe extern "C" fn print_matches(s: *const c_char) {
+unsafe extern "C-unwind" fn print_matches(s: *const c_char) {
     let shortest = st().shortest_match.as_ptr();
     if Q_stricmpn(s, shortest, strlen(shortest) as c_int) == 0 {
         com_printf!(c!("    %s\n"), s);
@@ -2196,7 +2226,7 @@ unsafe fn concat_remaining(src: *const c_char, start: *const c_char) {
 
 /// perform Tab expansion
 #[no_mangle]
-pub unsafe extern "C" fn Field_CompleteCommand(field: *mut field_t) {
+pub unsafe extern "C-unwind" fn Field_CompleteCommand(field: *mut field_t) {
     st().completion_field = field;
     let buf = (*field).buffer.as_mut_ptr();
     let shortest = st().shortest_match.as_ptr();

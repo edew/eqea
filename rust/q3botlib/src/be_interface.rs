@@ -64,7 +64,7 @@ pub(crate) fn bot_developer() -> c_int {
     BOT_DEVELOPER.load(Relaxed)
 }
 
-extern "C" {
+extern "C-unwind" {
     fn clock() -> c_long;
 }
 const CLOCKS_PER_SEC: c_long = 1_000_000;

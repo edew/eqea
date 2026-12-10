@@ -21,7 +21,7 @@ pub const qfalse: c_int = 0;
 // be_interface.c's globals
 pub(crate) use crate::be_interface::{bot_developer, botimport, botlibglobals};
 
-extern "C" {
+extern "C-unwind" {
     pub(crate) fn fopen(path: *const c_char, mode: *const c_char) -> *mut FILE;
     pub(crate) fn fclose(f: *mut FILE) -> c_int;
     pub fn fflush(f: *mut FILE) -> c_int;

@@ -172,7 +172,7 @@ unsafe fn scaled_time() -> f32 {
     CL_ScaledMilliseconds() as f32 * com_timescale.get().value()
 }
 
-pub unsafe extern "C" fn CIN_CloseAllVideos() {
+pub unsafe extern "C-unwind" fn CIN_CloseAllVideos() {
     let s = CIN.get();
     for i in 0..MAX_VIDEO_HANDLES {
         if s.cinTable[i as usize].fileName[0] != 0 {
@@ -446,7 +446,7 @@ unsafe fn stop_cinematic(s: &mut Cinematics, handle: c_int) -> e_status {
 }
 
 /// SCR_RunCinematic: fetch and decompress the pending frame
-pub unsafe extern "C" fn CIN_RunCinematic(handle: c_int) -> e_status {
+pub unsafe extern "C-unwind" fn CIN_RunCinematic(handle: c_int) -> e_status {
     run_cinematic(CIN.get(), handle)
 }
 
@@ -521,7 +521,7 @@ unsafe fn run_cinematic(s: &mut Cinematics, handle: c_int) -> e_status {
 }
 
 /// CL_PlayCinematic
-pub unsafe extern "C" fn CIN_PlayCinematic(
+pub unsafe extern "C-unwind" fn CIN_PlayCinematic(
     arg: *const c_char,
     x: c_int,
     y: c_int,
@@ -678,7 +678,7 @@ unsafe fn draw_cinematic(s: &mut Cinematics, handle: c_int) {
     (*c).dirty = QFALSE as qboolean;
 }
 
-pub unsafe extern "C" fn CL_PlayCinematic_f() {
+pub unsafe extern "C-unwind" fn CL_PlayCinematic_f() {
     let mut bits: c_int = CIN_system;
 
     com_dprintf!(c!("CL_PlayCinematic_f\n"));
@@ -746,7 +746,7 @@ pub unsafe fn SCR_StopCinematic() {
     }
 }
 
-pub unsafe extern "C" fn CIN_UploadCinematic(handle: c_int) {
+pub unsafe extern "C-unwind" fn CIN_UploadCinematic(handle: c_int) {
     let s = CIN.get();
     if handle >= 0 && handle < MAX_VIDEO_HANDLES {
         let c = addr_of_mut!(s.cinTable[handle as usize]);

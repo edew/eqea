@@ -28,7 +28,6 @@ macro_rules! net_out_of_band_print {
     };
 }
 
-pub mod abortframe;
 pub mod cm;
 pub mod cmd;
 pub mod common;

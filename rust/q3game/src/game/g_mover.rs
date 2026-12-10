@@ -40,7 +40,7 @@ G_TestEntityPosition
 
 ============
 */
-pub unsafe extern "C" fn G_TestEntityPosition(ent: *mut gentity_t) -> *mut gentity_t {
+pub unsafe extern "C-unwind" fn G_TestEntityPosition(ent: *mut gentity_t) -> *mut gentity_t {
     let tr: trace_t;
     let mask: c_int;
 
@@ -81,7 +81,7 @@ pub unsafe extern "C" fn G_TestEntityPosition(ent: *mut gentity_t) -> *mut genti
 G_CreateRotationMatrix
 ================
 */
-pub unsafe extern "C" fn G_CreateRotationMatrix(angles: *mut vec_t, matrix: *mut vec3_t) {
+pub unsafe extern "C-unwind" fn G_CreateRotationMatrix(angles: *mut vec_t, matrix: *mut vec3_t) {
     AngleVectors(angles, (*matrix).as_mut_ptr(), (*matrix.add(1)).as_mut_ptr(), (*matrix.add(2)).as_mut_ptr());
     VectorInverse((*matrix.add(1)).as_mut_ptr());
 }
@@ -91,7 +91,7 @@ pub unsafe extern "C" fn G_CreateRotationMatrix(angles: *mut vec_t, matrix: *mut
 G_TransposeMatrix
 ================
 */
-pub unsafe extern "C" fn G_TransposeMatrix(matrix: *mut vec3_t, transpose: *mut vec3_t) {
+pub unsafe extern "C-unwind" fn G_TransposeMatrix(matrix: *mut vec3_t, transpose: *mut vec3_t) {
     for i in 0..3 {
         for j in 0..3 {
             (*transpose.add(i))[j] = (*matrix.add(j))[i];
@@ -104,7 +104,7 @@ pub unsafe extern "C" fn G_TransposeMatrix(matrix: *mut vec3_t, transpose: *mut 
 G_RotatePoint
 ================
 */
-pub unsafe extern "C" fn G_RotatePoint(point: *mut vec_t, matrix: *mut vec3_t) {
+pub unsafe extern "C-unwind" fn G_RotatePoint(point: *mut vec_t, matrix: *mut vec3_t) {
     let mut tvec: vec3_t = [0.0; 3];
 
     VectorCopy(point, tvec.as_mut_ptr());
@@ -222,7 +222,7 @@ G_CheckProxMinePosition
 ==================
 */
 #[cfg_attr(not(missionpack), allow(dead_code))] // used by MISSIONPACK code only
-pub unsafe extern "C" fn G_CheckProxMinePosition(check: *mut gentity_t) -> qboolean {
+pub unsafe extern "C-unwind" fn G_CheckProxMinePosition(check: *mut gentity_t) -> qboolean {
     let mut start: vec3_t = [0.0; 3];
     let mut end: vec3_t = [0.0; 3];
     let tr: trace_t;
@@ -247,7 +247,7 @@ G_TryPushingProxMine
 ==================
 */
 #[cfg_attr(not(missionpack), allow(dead_code))] // used by MISSIONPACK code only
-pub unsafe extern "C" fn G_TryPushingProxMine(
+pub unsafe extern "C-unwind" fn G_TryPushingProxMine(
     check: *mut gentity_t,
     pusher: *mut gentity_t,
     move_: *mut vec_t,

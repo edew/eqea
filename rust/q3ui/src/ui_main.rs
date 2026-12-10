@@ -16,7 +16,7 @@ This must be the very first function compiled into the .qvm file
 */
 // the engine reaches it through the crate root (VM_Create's static modules)
 #[allow(unused_variables)]
-pub unsafe extern "C" fn vmMain(
+pub unsafe extern "C-unwind" fn vmMain(
     command: c_int,
     arg0: c_int,
     arg1: c_int,

@@ -818,7 +818,7 @@ unsafe fn trace_through_tree(tw: *mut traceWork_t, num: c_int, p1f: f32, p2f: f3
     trace_through_tree(tw, (*node).children[side ^ 1], midf, p2f, mid, p2);
 }
 
-pub unsafe extern "C" fn CM_Trace(
+pub unsafe extern "C-unwind" fn CM_Trace(
     results: *mut trace_t,
     start: *const f32,
     end: *const f32,
@@ -969,7 +969,7 @@ pub unsafe extern "C" fn CM_Trace(
     *results = tw.trace;
 }
 
-pub unsafe extern "C" fn CM_BoxTrace(
+pub unsafe extern "C-unwind" fn CM_BoxTrace(
     results: *mut trace_t,
     start: *const f32,
     end: *const f32,
@@ -985,7 +985,7 @@ pub unsafe extern "C" fn CM_BoxTrace(
 
 /// Handles offseting and rotation of the end points for moving and
 /// rotating entities.
-pub unsafe extern "C" fn CM_TransformedBoxTrace(
+pub unsafe extern "C-unwind" fn CM_TransformedBoxTrace(
     results: *mut trace_t,
     start: *const f32,
     end: *const f32,

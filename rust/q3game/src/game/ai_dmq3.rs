@@ -154,7 +154,7 @@ pub unsafe fn BotCTFCarryingFlag(bs: *mut bot_state_t, g: &mut Game) -> c_int {
 BotTeam
 ==================
 */
-pub unsafe extern "C" fn BotTeam(bs: *mut bot_state_t) -> c_int {
+pub unsafe extern "C-unwind" fn BotTeam(bs: *mut bot_state_t) -> c_int {
     let mut info: [c_char; 1024] = [0; 1024];
 
     if (*bs).client < 0 || (*bs).client >= MAX_CLIENTS {
@@ -176,7 +176,7 @@ pub unsafe extern "C" fn BotTeam(bs: *mut bot_state_t) -> c_int {
 BotOppositeTeam
 ==================
 */
-pub unsafe extern "C" fn BotOppositeTeam(bs: *mut bot_state_t) -> c_int {
+pub unsafe extern "C-unwind" fn BotOppositeTeam(bs: *mut bot_state_t) -> c_int {
     match BotTeam(bs) {
         TEAM_RED => TEAM_BLUE,
         TEAM_BLUE => TEAM_RED,
@@ -215,7 +215,7 @@ pub unsafe fn BotTeamFlag(bs: *mut bot_state_t, g: &mut Game) -> *mut bot_goal_t
 EntityIsDead
 ==================
 */
-pub unsafe extern "C" fn EntityIsDead(entinfo: *mut aas_entityinfo_t) -> qboolean {
+pub unsafe extern "C-unwind" fn EntityIsDead(entinfo: *mut aas_entityinfo_t) -> qboolean {
     // found in the C: ps is left uninitialised when the client is not in
     // use; here it reads as zeros (PM_NORMAL)
     let mut ps: playerState_t = core::mem::zeroed();
@@ -235,7 +235,7 @@ pub unsafe extern "C" fn EntityIsDead(entinfo: *mut aas_entityinfo_t) -> qboolea
 EntityCarriesFlag
 ==================
 */
-pub unsafe extern "C" fn EntityCarriesFlag(entinfo: *mut aas_entityinfo_t) -> qboolean {
+pub unsafe extern "C-unwind" fn EntityCarriesFlag(entinfo: *mut aas_entityinfo_t) -> qboolean {
     if (*entinfo).powerups & (1 << PW_REDFLAG) != 0 {
         return qtrue;
     }
@@ -254,7 +254,7 @@ pub unsafe extern "C" fn EntityCarriesFlag(entinfo: *mut aas_entityinfo_t) -> qb
 EntityIsInvisible
 ==================
 */
-pub unsafe extern "C" fn EntityIsInvisible(entinfo: *mut aas_entityinfo_t) -> qboolean {
+pub unsafe extern "C-unwind" fn EntityIsInvisible(entinfo: *mut aas_entityinfo_t) -> qboolean {
     // the flag is always visible
     if EntityCarriesFlag(entinfo) != 0 {
         return qfalse;
@@ -270,7 +270,7 @@ pub unsafe extern "C" fn EntityIsInvisible(entinfo: *mut aas_entityinfo_t) -> qb
 EntityIsShooting
 ==================
 */
-pub unsafe extern "C" fn EntityIsShooting(entinfo: *mut aas_entityinfo_t) -> qboolean {
+pub unsafe extern "C-unwind" fn EntityIsShooting(entinfo: *mut aas_entityinfo_t) -> qboolean {
     if (*entinfo).flags & EF_FIRING != 0 {
         return qtrue;
     }
@@ -282,7 +282,7 @@ pub unsafe extern "C" fn EntityIsShooting(entinfo: *mut aas_entityinfo_t) -> qbo
 EntityIsChatting
 ==================
 */
-pub unsafe extern "C" fn EntityIsChatting(entinfo: *mut aas_entityinfo_t) -> qboolean {
+pub unsafe extern "C-unwind" fn EntityIsChatting(entinfo: *mut aas_entityinfo_t) -> qboolean {
     if (*entinfo).flags & EF_TALK != 0 {
         return qtrue;
     }
@@ -351,7 +351,7 @@ pub unsafe fn BotHarvesterCarryingCubes(bs: *mut bot_state_t, g: &mut Game) -> c
 BotRememberLastOrderedTask
 ==================
 */
-pub unsafe extern "C" fn BotRememberLastOrderedTask(bs: *mut bot_state_t) {
+pub unsafe extern "C-unwind" fn BotRememberLastOrderedTask(bs: *mut bot_state_t) {
     if (*bs).ordered == 0 {
         return;
     }
@@ -1195,7 +1195,7 @@ BotObeliskRetreatGoals
 ==================
 */
 #[cfg(missionpack)]
-pub unsafe extern "C" fn BotObeliskRetreatGoals(_bs: *mut bot_state_t) {
+pub unsafe extern "C-unwind" fn BotObeliskRetreatGoals(_bs: *mut bot_state_t) {
     //nothing special
 }
 
@@ -1410,7 +1410,7 @@ pub unsafe fn BotTeamGoals(bs: *mut bot_state_t, retreat: c_int, g: &mut Game) {
 BotPointAreaNum
 ==================
 */
-pub unsafe extern "C" fn BotPointAreaNum(origin: *mut vec_t) -> c_int {
+pub unsafe extern "C-unwind" fn BotPointAreaNum(origin: *mut vec_t) -> c_int {
     let areanum: c_int;
     let numareas: c_int;
     let mut areas: [c_int; 10] = [0; 10];
@@ -1434,7 +1434,7 @@ pub unsafe extern "C" fn BotPointAreaNum(origin: *mut vec_t) -> c_int {
 ClientName
 ==================
 */
-pub unsafe extern "C" fn ClientName(client: c_int, name: *mut c_char, size: c_int) -> *mut c_char {
+pub unsafe extern "C-unwind" fn ClientName(client: c_int, name: *mut c_char, size: c_int) -> *mut c_char {
     let mut buf: [c_char; MAX_INFO_STRING as usize] = [0; MAX_INFO_STRING as usize];
 
     if client < 0 || client >= MAX_CLIENTS {
@@ -1505,7 +1505,7 @@ pub unsafe fn ClientOnSameTeamFromName(bs: *mut bot_state_t, name: *mut c_char, 
 stristr
 ==================
 */
-pub unsafe extern "C" fn stristr(mut str_: *mut c_char, charset: *mut c_char) -> *mut c_char {
+pub unsafe extern "C-unwind" fn stristr(mut str_: *mut c_char, charset: *mut c_char) -> *mut c_char {
     let mut i: isize;
 
     while *str_ != 0 {
@@ -1529,7 +1529,7 @@ pub unsafe extern "C" fn stristr(mut str_: *mut c_char, charset: *mut c_char) ->
 EasyClientName
 ==================
 */
-pub unsafe extern "C" fn EasyClientName(client: c_int, buf: *mut c_char, size: c_int) -> *mut c_char {
+pub unsafe extern "C-unwind" fn EasyClientName(client: c_int, buf: *mut c_char, size: c_int) -> *mut c_char {
     let mut i: usize;
     let str1: *mut c_char;
     let str2: *mut c_char;
@@ -1660,7 +1660,7 @@ pub unsafe fn BotChooseWeapon(bs: *mut bot_state_t, g: &mut Game) {
 BotSetupForMovement
 ==================
 */
-pub unsafe extern "C" fn BotSetupForMovement(bs: *mut bot_state_t) {
+pub unsafe extern "C-unwind" fn BotSetupForMovement(bs: *mut bot_state_t) {
     let mut initmove: bot_initmove_t = core::mem::zeroed();
 
     memset(&mut initmove as *mut _ as *mut c_void, 0, size_of::<bot_initmove_t>());
@@ -1892,7 +1892,7 @@ pub unsafe fn BotUpdateInventory(bs: *mut bot_state_t, g: &mut Game) {
 BotUpdateBattleInventory
 ==================
 */
-pub unsafe extern "C" fn BotUpdateBattleInventory(bs: *mut bot_state_t, enemy: c_int) {
+pub unsafe extern "C-unwind" fn BotUpdateBattleInventory(bs: *mut bot_state_t, enemy: c_int) {
     let mut dir: vec3_t = [0.0; 3];
     let mut entinfo: aas_entityinfo_t = core::mem::zeroed();
 
@@ -2197,7 +2197,7 @@ pub unsafe fn BotSetTeleportTime(bs: *mut bot_state_t, g: &mut Game) {
 BotIsDead
 ==================
 */
-pub unsafe extern "C" fn BotIsDead(bs: *mut bot_state_t) -> qboolean {
+pub unsafe extern "C-unwind" fn BotIsDead(bs: *mut bot_state_t) -> qboolean {
     ((*bs).cur_ps.pm_type == PM_DEAD) as qboolean
 }
 
@@ -2206,7 +2206,7 @@ pub unsafe extern "C" fn BotIsDead(bs: *mut bot_state_t) -> qboolean {
 BotIsObserver
 ==================
 */
-pub unsafe extern "C" fn BotIsObserver(bs: *mut bot_state_t) -> qboolean {
+pub unsafe extern "C-unwind" fn BotIsObserver(bs: *mut bot_state_t) -> qboolean {
     let mut buf: [c_char; MAX_INFO_STRING as usize] = [0; MAX_INFO_STRING as usize];
     if (*bs).cur_ps.pm_type == PM_SPECTATOR {
         return qtrue;
@@ -2236,7 +2236,7 @@ pub unsafe fn BotIntermission(bs: *mut bot_state_t, g: &mut Game) -> qboolean {
 BotInLavaOrSlime
 ==================
 */
-pub unsafe extern "C" fn BotInLavaOrSlime(bs: *mut bot_state_t) -> qboolean {
+pub unsafe extern "C-unwind" fn BotInLavaOrSlime(bs: *mut bot_state_t) -> qboolean {
     let mut feet: vec3_t = [0.0; 3];
 
     VectorCopy((*bs).origin.as_ptr(), feet.as_mut_ptr());
@@ -2281,7 +2281,10 @@ pub unsafe fn BotCreateWayPoint(
 BotFindWayPoint
 ==================
 */
-pub unsafe extern "C" fn BotFindWayPoint(waypoints: *mut bot_waypoint_t, name: *mut c_char) -> *mut bot_waypoint_t {
+pub unsafe extern "C-unwind" fn BotFindWayPoint(
+    waypoints: *mut bot_waypoint_t,
+    name: *mut c_char,
+) -> *mut bot_waypoint_t {
     let mut wp: *mut bot_waypoint_t;
 
     wp = waypoints;
@@ -2341,7 +2344,7 @@ pub unsafe fn TeamPlayIsOn(g: &mut Game) -> c_int {
 BotAggression
 ==================
 */
-pub unsafe extern "C" fn BotAggression(bs: *mut bot_state_t) -> f32 {
+pub unsafe extern "C-unwind" fn BotAggression(bs: *mut bot_state_t) -> f32 {
     let inv = |i: c_int| (*bs).inventory[i as usize];
     //if the bot has quad
     if inv(INVENTORY_QUAD) != 0 {
@@ -2403,7 +2406,7 @@ BotFeelingBad
 ==================
 */
 #[cfg_attr(not(missionpack), allow(dead_code))] // MISSIONPACK code uses it
-pub unsafe extern "C" fn BotFeelingBad(bs: *mut bot_state_t) -> f32 {
+pub unsafe extern "C-unwind" fn BotFeelingBad(bs: *mut bot_state_t) -> f32 {
     if (*bs).weaponnum == WP_GAUNTLET {
         return 100.0;
     }
@@ -2536,7 +2539,7 @@ pub unsafe fn BotWantsToChase(bs: *mut bot_state_t, g: &mut Game) -> c_int {
 BotCanAndWantsToRocketJump
 ==================
 */
-pub unsafe extern "C" fn BotCanAndWantsToRocketJump(bs: *mut bot_state_t) -> c_int {
+pub unsafe extern "C-unwind" fn BotCanAndWantsToRocketJump(bs: *mut bot_state_t) -> c_int {
     let rocketjumper: f32;
 
     //if rocket jumping is disabled
@@ -2578,7 +2581,7 @@ pub unsafe extern "C" fn BotCanAndWantsToRocketJump(bs: *mut bot_state_t) -> c_i
 BotHasPersistantPowerupAndWeapon
 ==================
 */
-pub unsafe extern "C" fn BotHasPersistantPowerupAndWeapon(bs: *mut bot_state_t) -> c_int {
+pub unsafe extern "C-unwind" fn BotHasPersistantPowerupAndWeapon(bs: *mut bot_state_t) -> c_int {
     let inv = |i: c_int| (*bs).inventory[i as usize];
     #[cfg(missionpack)]
     {
@@ -2744,7 +2747,7 @@ pub unsafe fn BotWantsToCamp(bs: *mut bot_state_t, g: &mut Game) -> c_int {
 BotDontAvoid
 ==================
 */
-pub unsafe extern "C" fn BotDontAvoid(bs: *mut bot_state_t, itemname: *mut c_char) {
+pub unsafe extern "C-unwind" fn BotDontAvoid(bs: *mut bot_state_t, itemname: *mut c_char) {
     let mut goal: bot_goal_t = core::mem::zeroed();
     let mut num: c_int;
 
@@ -2760,7 +2763,7 @@ pub unsafe extern "C" fn BotDontAvoid(bs: *mut bot_state_t, itemname: *mut c_cha
 BotGoForPowerups
 ==================
 */
-pub unsafe extern "C" fn BotGoForPowerups(bs: *mut bot_state_t) {
+pub unsafe extern "C-unwind" fn BotGoForPowerups(bs: *mut bot_state_t) {
     //don't avoid any of the powerups anymore
     BotDontAvoid(bs, c!("Quad Damage") as *mut c_char);
     BotDontAvoid(bs, c!("Regeneration") as *mut c_char);
@@ -2778,7 +2781,7 @@ pub unsafe extern "C" fn BotGoForPowerups(bs: *mut bot_state_t) {
 BotRoamGoal
 ==================
 */
-pub unsafe extern "C" fn BotRoamGoal(bs: *mut bot_state_t, goal: *mut vec_t) {
+pub unsafe extern "C-unwind" fn BotRoamGoal(bs: *mut bot_state_t, goal: *mut vec_t) {
     let mut pc: c_int;
     let mut i: c_int;
     let mut len: f32;
@@ -3051,7 +3054,7 @@ pub unsafe fn BotSameTeam(bs: *mut bot_state_t, entnum: c_int, g: &mut Game) -> 
 InFieldOfVision
 ==================
 */
-pub unsafe extern "C" fn InFieldOfVision(viewangles: *mut vec_t, fov: f32, angles: *mut vec_t) -> qboolean {
+pub unsafe extern "C-unwind" fn InFieldOfVision(viewangles: *mut vec_t, fov: f32, angles: *mut vec_t) -> qboolean {
     let mut i: isize;
     let mut diff: f32;
     let mut angle: f32;
@@ -3087,7 +3090,7 @@ BotEntityVisible
 returns visibility in the range [0, 1] taking fog and water surfaces into account
 ==================
 */
-pub unsafe extern "C" fn BotEntityVisible(
+pub unsafe extern "C-unwind" fn BotEntityVisible(
     viewer: c_int,
     eye: *mut vec_t,
     viewangles: *mut vec_t,
@@ -4314,7 +4317,7 @@ static MOVEDIR_UP: vec3_t = [0.0, 0.0, 1.0];
 static VEC_DOWN: vec3_t = [0.0, -2.0, 0.0];
 static MOVEDIR_DOWN: vec3_t = [0.0, 0.0, -1.0];
 
-pub unsafe extern "C" fn BotSetMovedir(angles: *mut vec_t, movedir: *mut vec_t) {
+pub unsafe extern "C-unwind" fn BotSetMovedir(angles: *mut vec_t, movedir: *mut vec_t) {
     if VectorCompare(angles, VEC_UP.as_ptr()) != 0 {
         VectorCopy(MOVEDIR_UP.as_ptr(), movedir);
     } else if VectorCompare(angles, VEC_DOWN.as_ptr()) != 0 {
@@ -4790,7 +4793,7 @@ pub unsafe fn BotClearActivateGoalStack(bs: *mut bot_state_t, g: &mut Game) {
 BotEnableActivateGoalAreas
 ==================
 */
-pub unsafe extern "C" fn BotEnableActivateGoalAreas(activategoal: *mut bot_activategoal_t, enable: c_int) {
+pub unsafe extern "C-unwind" fn BotEnableActivateGoalAreas(activategoal: *mut bot_activategoal_t, enable: c_int) {
     let mut i: c_int;
 
     if (*activategoal).areasdisabled == (enable == 0) as c_int {
@@ -5157,7 +5160,7 @@ pub unsafe fn BotGoForActivateGoal(bs: *mut bot_state_t, activategoal: *mut bot_
 BotRandomMove
 ==================
 */
-pub unsafe extern "C" fn BotRandomMove(bs: *mut bot_state_t, moveresult: *mut bot_moveresult_t) {
+pub unsafe extern "C-unwind" fn BotRandomMove(bs: *mut bot_state_t, moveresult: *mut bot_moveresult_t) {
     let mut dir: vec3_t = [0.0; 3];
     let mut angles: vec3_t = [0.0; 3];
 
@@ -5511,7 +5514,7 @@ pub unsafe fn BotCheckConsoleMessages(bs: *mut bot_state_t, g: &mut Game) {
 BotCheckEvents
 ==================
 */
-pub unsafe extern "C" fn BotCheckForGrenades(bs: *mut bot_state_t, state: *mut entityState_t) {
+pub unsafe extern "C-unwind" fn BotCheckForGrenades(bs: *mut bot_state_t, state: *mut entityState_t) {
     // if this is not a grenade
     if (*state).eType != ET_MISSILE || (*state).weapon != WP_GRENADE_LAUNCHER {
         return;
@@ -5526,7 +5529,7 @@ BotCheckForProxMines
 ==================
 */
 #[cfg(missionpack)]
-pub unsafe extern "C" fn BotCheckForProxMines(bs: *mut bot_state_t, state: *mut entityState_t) {
+pub unsafe extern "C-unwind" fn BotCheckForProxMines(bs: *mut bot_state_t, state: *mut entityState_t) {
     // if this is not a prox mine
     if (*state).eType != ET_MISSILE || (*state).weapon != WP_PROX_LAUNCHER {
         return;
@@ -5558,7 +5561,7 @@ BotCheckForKamikazeBody
 ==================
 */
 #[cfg(missionpack)]
-pub unsafe extern "C" fn BotCheckForKamikazeBody(bs: *mut bot_state_t, state: *mut entityState_t) {
+pub unsafe extern "C-unwind" fn BotCheckForKamikazeBody(bs: *mut bot_state_t, state: *mut entityState_t) {
     // if this entity is not wearing the kamikaze
     if (*state).eFlags & EF_KAMIKAZE == 0 {
         return;

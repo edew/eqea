@@ -59,7 +59,7 @@ pub unsafe extern "C" fn SNDDMA_Callback(
     dmapos = pos / bytesPerSample;
 }
 
-pub unsafe extern "C" fn SNDDMA_Init() -> c_int {
+pub unsafe extern "C-unwind" fn SNDDMA_Init() -> c_int {
     let mut spec: SDL_AudioSpec;
     let mut samples: c_int;
 
@@ -121,7 +121,7 @@ pub unsafe extern "C" fn SNDDMA_Init() -> c_int {
     qtrue
 }
 
-pub unsafe extern "C" fn SNDDMA_GetDMAPos() -> c_int {
+pub unsafe extern "C-unwind" fn SNDDMA_GetDMAPos() -> c_int {
     let pos: c_int;
 
     SDL_LockAudioStream(stream);
@@ -130,7 +130,7 @@ pub unsafe extern "C" fn SNDDMA_GetDMAPos() -> c_int {
     pos
 }
 
-pub unsafe extern "C" fn SNDDMA_Shutdown() {
+pub unsafe extern "C-unwind" fn SNDDMA_Shutdown() {
     if !stream.is_null() {
         SDL_DestroyAudioStream(stream);
         stream = null_mut();
@@ -146,10 +146,10 @@ pub unsafe extern "C" fn SNDDMA_Shutdown() {
 
 /// SNDDMA_BeginPainting / SNDDMA_Submit bracket the mixer writing the ring;
 /// hold the stream lock so the callback doesn't read a half-painted chunk.
-pub unsafe extern "C" fn SNDDMA_BeginPainting() {
+pub unsafe extern "C-unwind" fn SNDDMA_BeginPainting() {
     SDL_LockAudioStream(stream);
 }
 
-pub unsafe extern "C" fn SNDDMA_Submit() {
+pub unsafe extern "C-unwind" fn SNDDMA_Submit() {
     SDL_UnlockAudioStream(stream);
 }

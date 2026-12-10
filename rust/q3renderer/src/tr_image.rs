@@ -1010,7 +1010,7 @@ unsafe fn LoadJPG(filename: *const c_char, pic: *mut *mut c_uchar, width: *mut c
 
 /// SaveJPG: the picture (glReadPixels's RGBA, rows bottom to top) written
 /// to `filename` as a JPEG of the given quality by q3jpeg's encoder.
-pub unsafe extern "C" fn SaveJPG(
+pub unsafe extern "C-unwind" fn SaveJPG(
     filename: *mut c_char,
     quality: c_int,
     image_width: c_int,
@@ -1043,7 +1043,12 @@ Loads any of the supported image types into a cannonical
 32 bit format.
 =================
 */
-pub unsafe extern "C" fn R_LoadImage(name: *const c_char, pic: *mut *mut byte, width: *mut c_int, height: *mut c_int) {
+pub unsafe extern "C-unwind" fn R_LoadImage(
+    name: *const c_char,
+    pic: *mut *mut byte,
+    width: *mut c_int,
+    height: *mut c_int,
+) {
     *pic = null_mut();
     *width = 0;
     *height = 0;

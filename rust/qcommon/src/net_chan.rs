@@ -97,7 +97,7 @@ fn big_short(s: i16) -> i16 {
     ShortSwap(s)
 }
 
-pub unsafe extern "C" fn Netchan_Init(mut port: c_int) {
+pub unsafe extern "C-unwind" fn Netchan_Init(mut port: c_int) {
     port &= 0xffff;
     showpackets.set(CvarRef::from_ptr(Cvar_Get(c!("showpackets"), c!("0"), CVAR_TEMP)));
     showdrop.set(CvarRef::from_ptr(Cvar_Get(c!("showdrop"), c!("0"), CVAR_TEMP)));
@@ -105,7 +105,7 @@ pub unsafe extern "C" fn Netchan_Init(mut port: c_int) {
 }
 
 /// called to open a channel to a remote system
-pub unsafe extern "C" fn Netchan_Setup(sock: u32, chan: *mut netchan_t, adr: netadr_t, qport_: c_int) {
+pub unsafe extern "C-unwind" fn Netchan_Setup(sock: u32, chan: *mut netchan_t, adr: netadr_t, qport_: c_int) {
     memset(chan as *mut c_void, 0, std::mem::size_of::<netchan_t>());
 
     let chan = &mut *chan;
@@ -117,7 +117,7 @@ pub unsafe extern "C" fn Netchan_Setup(sock: u32, chan: *mut netchan_t, adr: net
 }
 
 /// Send one fragment of the current message
-pub unsafe extern "C" fn Netchan_TransmitNextFragment(chan: *mut netchan_t) {
+pub unsafe extern "C-unwind" fn Netchan_TransmitNextFragment(chan: *mut netchan_t) {
     let mut send: msg_t = std::mem::zeroed();
     let mut send_buf = [0u8; MAX_PACKETLEN];
     let chan = &mut *chan;
@@ -171,7 +171,7 @@ pub unsafe extern "C" fn Netchan_TransmitNextFragment(chan: *mut netchan_t) {
 
 /// Sends a message to a connection, fragmenting if necessary. A 0 length
 /// will still generate a packet.
-pub unsafe extern "C" fn Netchan_Transmit(chan: *mut netchan_t, length: c_int, data: *const u8) {
+pub unsafe extern "C-unwind" fn Netchan_Transmit(chan: *mut netchan_t, length: c_int, data: *const u8) {
     let mut send: msg_t = std::mem::zeroed();
     let mut send_buf = [0u8; MAX_PACKETLEN];
 
@@ -227,7 +227,7 @@ pub unsafe extern "C" fn Netchan_Transmit(chan: *mut netchan_t, length: c_int, d
 /// Msg must be large enough to hold MAX_MSGLEN, because if this is the
 /// final fragment of a multi-part message, the entire thing will be copied
 /// out.
-pub unsafe extern "C" fn Netchan_Process(chan: *mut netchan_t, msg: *mut msg_t) -> c_int {
+pub unsafe extern "C-unwind" fn Netchan_Process(chan: *mut netchan_t, msg: *mut msg_t) -> c_int {
     let chan = &mut *chan;
     let msg = &mut *msg;
 
@@ -383,7 +383,7 @@ pub unsafe extern "C" fn Netchan_Process(chan: *mut netchan_t, msg: *mut msg_t) 
 //==============================================================================
 
 /// Compares without the port
-pub unsafe extern "C" fn NET_CompareBaseAdr(a: netadr_t, b: netadr_t) -> c_int {
+pub unsafe extern "C-unwind" fn NET_CompareBaseAdr(a: netadr_t, b: netadr_t) -> c_int {
     if a.type_ != b.type_ {
         return 0;
     }
@@ -416,7 +416,7 @@ struct LoopMsg {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn NET_AdrToString(a: netadr_t) -> *const c_char {
+pub unsafe extern "C-unwind" fn NET_AdrToString(a: netadr_t) -> *const c_char {
     let s = NET.get().adr_string.as_mut_ptr();
 
     if a.type_ == NA_LOOPBACK {
@@ -457,7 +457,7 @@ pub unsafe extern "C" fn NET_AdrToString(a: netadr_t) -> *const c_char {
     s
 }
 
-pub unsafe extern "C" fn NET_CompareAdr(a: netadr_t, b: netadr_t) -> c_int {
+pub unsafe extern "C-unwind" fn NET_CompareAdr(a: netadr_t, b: netadr_t) -> c_int {
     if a.type_ != b.type_ {
         return 0;
     }
@@ -471,7 +471,7 @@ pub unsafe extern "C" fn NET_CompareAdr(a: netadr_t, b: netadr_t) -> c_int {
     0
 }
 
-pub extern "C" fn NET_IsLocalAddress(adr: netadr_t) -> c_int {
+pub extern "C-unwind" fn NET_IsLocalAddress(adr: netadr_t) -> c_int {
     (adr.type_ == NA_LOOPBACK) as c_int
 }
 
@@ -487,7 +487,11 @@ LOOPBACK BUFFERS FOR LOCAL PLAYER
 /// of maximum size
 const MAX_LOOPBACK: usize = 16;
 
-pub unsafe extern "C" fn NET_GetLoopPacket(sock: u32, net_from: *mut netadr_t, net_message: *mut msg_t) -> c_int {
+pub unsafe extern "C-unwind" fn NET_GetLoopPacket(
+    sock: u32,
+    net_from: *mut netadr_t,
+    net_message: *mut msg_t,
+) -> c_int {
     let Some(m) = NET.get().loopbacks[sock as usize & 1].pop_front() else {
         return 0;
     };
@@ -515,7 +519,7 @@ pub unsafe fn NET_SendLoopPacket(sock: u32, length: c_int, data: *const c_void, 
 
 //=============================================================================
 
-pub unsafe extern "C" fn NET_SendPacket(sock: u32, length: c_int, data: *const c_void, to: netadr_t) {
+pub unsafe extern "C-unwind" fn NET_SendPacket(sock: u32, length: c_int, data: *const c_void, to: netadr_t) {
     // sequenced packets are shown in netchan, so just show oob
     if showpackets.get().integer() != 0 && (data as *const c_int).read_unaligned() == -1 {
         com_printf!(c!("send packet %4i\n"), length);
@@ -554,7 +558,7 @@ pub unsafe fn net_out_of_band_print_fmt(sock: u32, adr: netadr_t, f: q3shared::F
 
 /// Sends a data message in an out-of-band datagram (only used for
 /// "connect")
-pub unsafe extern "C" fn NET_OutOfBandData(sock: u32, adr: netadr_t, format: *mut u8, len: c_int) {
+pub unsafe extern "C-unwind" fn NET_OutOfBandData(sock: u32, adr: netadr_t, format: *mut u8, len: c_int) {
     let mut string = vec![0u8; MAX_MSGLEN * 2];
     let mut mbuf: msg_t = std::mem::zeroed();
 
@@ -578,7 +582,7 @@ pub unsafe extern "C" fn NET_OutOfBandData(sock: u32, adr: netadr_t, format: *mu
 }
 
 /// Traps "localhost" for loopback, passes everything else to system
-pub unsafe extern "C" fn NET_StringToAdr(s: *const c_char, a: *mut netadr_t) -> c_int {
+pub unsafe extern "C-unwind" fn NET_StringToAdr(s: *const c_char, a: *mut netadr_t) -> c_int {
     let mut base = [0 as c_char; MAX_STRING_CHARS];
 
     if strcmp(s, c!("localhost")) == 0 {

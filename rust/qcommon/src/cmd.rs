@@ -25,7 +25,7 @@ use q3shared::q_shared::COM_DefaultExtension;
 use q3shared::q_shared::{Q_stricmp, Q_strncpyz};
 
 /// A console command's function (xcommand_t).
-pub type XCommand = Option<unsafe extern "C" fn()>;
+pub type XCommand = Option<unsafe extern "C-unwind" fn()>;
 
 const MAX_CMD_BUFFER: usize = 16384;
 const MAX_CMD_LINE: usize = 1024;
@@ -118,19 +118,19 @@ fn is_space(b: c_char) -> bool {
 
 /// Execution of the rest of the buffer waits for the next frame, for
 /// binds like "+attack ; wait ; -attack".
-pub unsafe extern "C" fn Cmd_Wait_f() {
+pub unsafe extern "C-unwind" fn Cmd_Wait_f() {
     let wait = if Cmd_Argc() == 2 { atoi(Cmd_Argv(1)) } else { 1 };
     st().wait = wait;
 }
 
-pub unsafe extern "C" fn Cbuf_Init() {
+pub unsafe extern "C-unwind" fn Cbuf_Init() {
     let c = st();
     c.text = Vec::with_capacity(MAX_CMD_BUFFER);
     c.maxsize = MAX_CMD_BUFFER;
 }
 
 /// Adds text at the end of the buffer; does not add a final \n.
-pub unsafe extern "C" fn Cbuf_AddText(text: *const c_char) {
+pub unsafe extern "C-unwind" fn Cbuf_AddText(text: *const c_char) {
     let text = CStr::from_ptr(text).to_bytes();
     let c = st();
     if c.text.len() + text.len() >= c.maxsize {
@@ -141,7 +141,7 @@ pub unsafe extern "C" fn Cbuf_AddText(text: *const c_char) {
 }
 
 /// Adds text, and a \n, immediately after the current command.
-pub unsafe extern "C" fn Cbuf_InsertText(text: *const c_char) {
+pub unsafe extern "C-unwind" fn Cbuf_InsertText(text: *const c_char) {
     let text = CStr::from_ptr(text).to_bytes();
     let c = st();
     if text.len() + 1 + c.text.len() > c.maxsize {
@@ -152,7 +152,7 @@ pub unsafe extern "C" fn Cbuf_InsertText(text: *const c_char) {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn Cbuf_ExecuteText(exec_when: c_int, text: *const c_char) {
+pub unsafe extern "C-unwind" fn Cbuf_ExecuteText(exec_when: c_int, text: *const c_char) {
     match exec_when {
         EXEC_NOW => {
             if !text.is_null() && *text != 0 {
@@ -167,7 +167,7 @@ pub unsafe extern "C" fn Cbuf_ExecuteText(exec_when: c_int, text: *const c_char)
     }
 }
 
-pub unsafe extern "C" fn Cbuf_Execute() {
+pub unsafe extern "C-unwind" fn Cbuf_Execute() {
     let mut line = [0 as c_char; MAX_CMD_LINE];
     loop {
         let c = st();
@@ -217,7 +217,7 @@ pub unsafe extern "C" fn Cbuf_Execute() {
     }
 }
 
-pub unsafe extern "C" fn Cmd_Exec_f() {
+pub unsafe extern "C-unwind" fn Cmd_Exec_f() {
     if Cmd_Argc() != 2 {
         com_printf!(c!("exec <filename> : execute a script file\n"));
         return;
@@ -237,7 +237,7 @@ pub unsafe extern "C" fn Cmd_Exec_f() {
 }
 
 /// Inserts the current value of a variable as command text.
-pub unsafe extern "C" fn Cmd_Vstr_f() {
+pub unsafe extern "C-unwind" fn Cmd_Vstr_f() {
     if Cmd_Argc() != 2 {
         com_printf!(c!("vstr <variablename> : execute a variable command\n"));
         return;
@@ -247,18 +247,18 @@ pub unsafe extern "C" fn Cmd_Vstr_f() {
 }
 
 /// Prints the rest of the line to the console.
-pub unsafe extern "C" fn Cmd_Echo_f() {
+pub unsafe extern "C-unwind" fn Cmd_Echo_f() {
     for i in 1..Cmd_Argc() {
         com_printf!(c!("%s "), Cmd_Argv(i));
     }
     com_printf!(c!("\n"));
 }
 
-pub extern "C" fn Cmd_Argc() -> c_int {
+pub extern "C-unwind" fn Cmd_Argc() -> c_int {
     st().argc as c_int
 }
 
-pub extern "C" fn Cmd_Argv(arg: c_int) -> *mut c_char {
+pub extern "C-unwind" fn Cmd_Argv(arg: c_int) -> *mut c_char {
     let c = st();
     if arg as u32 >= c.argc as u32 {
         return c!("") as *mut c_char;
@@ -267,7 +267,7 @@ pub extern "C" fn Cmd_Argv(arg: c_int) -> *mut c_char {
 }
 
 /// For the VMs, which can't have pointers returned to them.
-pub unsafe extern "C" fn Cmd_ArgvBuffer(arg: c_int, buffer: *mut c_char, buffer_length: c_int) {
+pub unsafe extern "C-unwind" fn Cmd_ArgvBuffer(arg: c_int, buffer: *mut c_char, buffer_length: c_int) {
     Q_strncpyz(buffer, Cmd_Argv(arg), buffer_length);
 }
 
@@ -297,31 +297,31 @@ fn join_args(buf: &mut [c_char], tokenized: &[c_char], argv: &[usize], from: usi
 }
 
 /// argv(1) to argv(argc()-1) as one string.
-pub unsafe extern "C" fn Cmd_Args() -> *mut c_char {
+pub unsafe extern "C-unwind" fn Cmd_Args() -> *mut c_char {
     let c = st();
     join_args(&mut c.args, &c.tokenized, &c.argv[..c.argc], 1)
 }
 
 /// argv(arg) to argv(argc()-1) as one string.
-pub unsafe extern "C" fn Cmd_ArgsFrom(arg: c_int) -> *mut c_char {
+pub unsafe extern "C-unwind" fn Cmd_ArgsFrom(arg: c_int) -> *mut c_char {
     let c = st();
     join_args(&mut c.args_from, &c.tokenized, &c.argv[..c.argc], arg.max(0) as usize)
 }
 
-pub unsafe extern "C" fn Cmd_ArgsBuffer(buffer: *mut c_char, buffer_length: c_int) {
+pub unsafe extern "C-unwind" fn Cmd_ArgsBuffer(buffer: *mut c_char, buffer_length: c_int) {
     Q_strncpyz(buffer, Cmd_Args(), buffer_length);
 }
 
 /// The unmodified command string, for rcon to send without altering the
 /// quoting.
-pub extern "C" fn Cmd_Cmd() -> *mut c_char {
+pub extern "C-unwind" fn Cmd_Cmd() -> *mut c_char {
     st().cmd.as_mut_ptr()
 }
 
 /// Splits text into argv: whitespace separates tokens, "quotes" group
 /// them (no \" escaping), // and /* */ are comments. The tokens are copied
 /// into a buffer with NULs between them.
-pub unsafe extern "C" fn Cmd_TokenizeString(text_in: *const c_char) {
+pub unsafe extern "C-unwind" fn Cmd_TokenizeString(text_in: *const c_char) {
     let c = st();
     // clear previous args
     c.argc = 0;
@@ -413,7 +413,7 @@ pub unsafe extern "C" fn Cmd_TokenizeString(text_in: *const c_char) {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn Cmd_AddCommand(cmd_name: *const c_char, function: XCommand) {
+pub unsafe extern "C-unwind" fn Cmd_AddCommand(cmd_name: *const c_char, function: XCommand) {
     let c = st();
     // fail if the command already exists
     if c.find(cmd_name).is_some() {
@@ -426,14 +426,14 @@ pub unsafe extern "C" fn Cmd_AddCommand(cmd_name: *const c_char, function: XComm
     c.functions.push(CmdFunction { name: CStr::from_ptr(cmd_name).into(), function });
 }
 
-pub unsafe extern "C" fn Cmd_RemoveCommand(cmd_name: *const c_char) {
+pub unsafe extern "C-unwind" fn Cmd_RemoveCommand(cmd_name: *const c_char) {
     let c = st();
     if let Some(i) = c.find(cmd_name) {
         c.functions.remove(i);
     }
 }
 
-pub unsafe extern "C" fn Cmd_CommandCompletion(callback: Option<unsafe extern "C" fn(*const c_char)>) {
+pub unsafe extern "C-unwind" fn Cmd_CommandCompletion(callback: Option<unsafe extern "C-unwind" fn(*const c_char)>) {
     let Some(f) = callback else { return };
     // the callback gets the names one at a time; it doesn't touch the
     // table, but take the state again each time all the same
@@ -447,7 +447,7 @@ pub unsafe extern "C" fn Cmd_CommandCompletion(callback: Option<unsafe extern "C
 
 /// Runs one complete command line: a registered command, a cvar, a cgame,
 /// game or ui command, or else it goes to the server.
-pub unsafe extern "C" fn Cmd_ExecuteString(text: *const c_char) {
+pub unsafe extern "C-unwind" fn Cmd_ExecuteString(text: *const c_char) {
     Cmd_TokenizeString(text);
     let c = st();
     if c.argc == 0 {
@@ -489,7 +489,7 @@ pub unsafe extern "C" fn Cmd_ExecuteString(text: *const c_char) {
     crate::host::client().forward_command_to_server(text);
 }
 
-pub unsafe extern "C" fn Cmd_List_f() {
+pub unsafe extern "C-unwind" fn Cmd_List_f() {
     let match_ = if Cmd_Argc() > 1 { Cmd_Argv(1) } else { null_mut() };
     let mut i: c_int = 0;
     for cmd in st().functions.iter().rev() {
@@ -501,7 +501,7 @@ pub unsafe extern "C" fn Cmd_List_f() {
     com_printf!(c!("%i commands\n"), i);
 }
 
-pub unsafe extern "C" fn Cmd_Init() {
+pub unsafe extern "C-unwind" fn Cmd_Init() {
     Cmd_AddCommand(c!("cmdlist"), Some(Cmd_List_f));
     Cmd_AddCommand(c!("exec"), Some(Cmd_Exec_f));
     Cmd_AddCommand(c!("vstr"), Some(Cmd_Vstr_f));

@@ -76,7 +76,7 @@ pub fn dllEntry(syscall: Syscall) {
     SYSCALL.store(syscall as usize, std::sync::atomic::Ordering::Relaxed);
 }
 
-pub extern "C" fn PASSFLOAT(x: f32) -> c_int {
+pub extern "C-unwind" fn PASSFLOAT(x: f32) -> c_int {
     let floatTemp: f32 = x;
     floatTemp.to_bits() as c_int
 }
@@ -256,7 +256,7 @@ pub fn trap_R_RegisterShaderNoMip(name: &CStr) -> qhandle_t {
 }
 
 // also the display context's clearScene
-pub extern "C" fn trap_R_ClearScene() {
+pub extern "C-unwind" fn trap_R_ClearScene() {
     sys!(UI_R_CLEARSCENE as isize);
 }
 
@@ -290,7 +290,7 @@ pub fn trap_R_SetColor(rgba: Option<&vec4_t>) {
 }
 
 // also the display context's drawStretchPic
-pub extern "C" fn trap_R_DrawStretchPic(
+pub extern "C-unwind" fn trap_R_DrawStretchPic(
     x: f32,
     y: f32,
     w: f32,
@@ -343,7 +343,7 @@ pub fn trap_CM_LerpTag(
 }
 
 // also the display context's startLocalSound
-pub extern "C" fn trap_S_StartLocalSound(sfx: sfxHandle_t, channelNum: c_int) {
+pub extern "C-unwind" fn trap_S_StartLocalSound(sfx: sfxHandle_t, channelNum: c_int) {
     sys!(UI_S_STARTLOCALSOUND as isize, sfx as isize, channelNum as isize);
 }
 
@@ -534,7 +534,7 @@ pub fn trap_PC_SourceFileAndLine(handle: c_int, filename: *mut c_char, line: &mu
 }
 
 // also the display context's stopBackgroundTrack
-pub extern "C" fn trap_S_StopBackgroundTrack() {
+pub extern "C-unwind" fn trap_S_StopBackgroundTrack() {
     sys!(UI_S_STOPBACKGROUNDTRACK as isize);
 }
 
@@ -606,59 +606,63 @@ pub fn trap_SetPbClStatus(status: c_int) {
 pub mod dc {
     use super::*;
 
-    pub unsafe extern "C" fn trap_R_RegisterShaderNoMip(name: *const c_char) -> qhandle_t {
+    pub unsafe extern "C-unwind" fn trap_R_RegisterShaderNoMip(name: *const c_char) -> qhandle_t {
         super::trap_R_RegisterShaderNoMip(cstr_ptr(name))
     }
-    pub unsafe extern "C" fn trap_R_RegisterModel(name: *const c_char) -> qhandle_t {
+    pub unsafe extern "C-unwind" fn trap_R_RegisterModel(name: *const c_char) -> qhandle_t {
         super::trap_R_RegisterModel(cstr_ptr(name))
     }
-    pub unsafe extern "C" fn trap_R_ModelBounds(model: clipHandle_t, mins: *mut vec_t, maxs: *mut vec_t) {
+    pub unsafe extern "C-unwind" fn trap_R_ModelBounds(model: clipHandle_t, mins: *mut vec_t, maxs: *mut vec_t) {
         super::trap_R_ModelBounds(model, &mut *(mins as *mut vec3_t), &mut *(maxs as *mut vec3_t))
     }
-    pub unsafe extern "C" fn trap_R_AddRefEntityToScene(re: *const refEntity_t) {
+    pub unsafe extern "C-unwind" fn trap_R_AddRefEntityToScene(re: *const refEntity_t) {
         super::trap_R_AddRefEntityToScene(&*re)
     }
-    pub unsafe extern "C" fn trap_R_RenderScene(fd: *const refdef_t) {
+    pub unsafe extern "C-unwind" fn trap_R_RenderScene(fd: *const refdef_t) {
         super::trap_R_RenderScene(&*fd)
     }
-    pub unsafe extern "C" fn trap_R_RegisterFont(fontName: *const c_char, pointSize: c_int, font: *mut fontInfo_t) {
+    pub unsafe extern "C-unwind" fn trap_R_RegisterFont(
+        fontName: *const c_char,
+        pointSize: c_int,
+        font: *mut fontInfo_t,
+    ) {
         super::trap_R_RegisterFont(cstr_ptr(fontName), pointSize, &mut *font)
     }
-    pub unsafe extern "C" fn trap_Cvar_Set(var_name: *const c_char, value: *const c_char) {
+    pub unsafe extern "C-unwind" fn trap_Cvar_Set(var_name: *const c_char, value: *const c_char) {
         super::trap_Cvar_Set(cstr_ptr(var_name), cstr_ptr(value))
     }
-    pub unsafe extern "C" fn trap_Cvar_VariableStringBuffer(
+    pub unsafe extern "C-unwind" fn trap_Cvar_VariableStringBuffer(
         var_name: *const c_char,
         buffer: *mut c_char,
         bufsize: c_int,
     ) {
         super::trap_Cvar_VariableStringBuffer(cstr_ptr(var_name), cbuf(buffer, bufsize))
     }
-    pub unsafe extern "C" fn trap_Cvar_VariableValue(var_name: *const c_char) -> f32 {
+    pub unsafe extern "C-unwind" fn trap_Cvar_VariableValue(var_name: *const c_char) -> f32 {
         super::trap_Cvar_VariableValue(cstr_ptr(var_name))
     }
-    pub unsafe extern "C" fn trap_Key_SetOverstrikeMode(state: qboolean) {
+    pub unsafe extern "C-unwind" fn trap_Key_SetOverstrikeMode(state: qboolean) {
         super::trap_Key_SetOverstrikeMode(state != 0)
     }
-    pub unsafe extern "C" fn trap_Key_GetOverstrikeMode() -> qboolean {
+    pub unsafe extern "C-unwind" fn trap_Key_GetOverstrikeMode() -> qboolean {
         super::trap_Key_GetOverstrikeMode() as qboolean
     }
-    pub unsafe extern "C" fn trap_Key_SetBinding(keynum: c_int, binding: *const c_char) {
+    pub unsafe extern "C-unwind" fn trap_Key_SetBinding(keynum: c_int, binding: *const c_char) {
         super::trap_Key_SetBinding(keynum, cstr_ptr(binding))
     }
-    pub unsafe extern "C" fn trap_Key_GetBindingBuf(keynum: c_int, buf: *mut c_char, buflen: c_int) {
+    pub unsafe extern "C-unwind" fn trap_Key_GetBindingBuf(keynum: c_int, buf: *mut c_char, buflen: c_int) {
         super::trap_Key_GetBindingBuf(keynum, cbuf(buf, buflen))
     }
-    pub unsafe extern "C" fn trap_Key_KeynumToStringBuf(keynum: c_int, buf: *mut c_char, buflen: c_int) {
+    pub unsafe extern "C-unwind" fn trap_Key_KeynumToStringBuf(keynum: c_int, buf: *mut c_char, buflen: c_int) {
         super::trap_Key_KeynumToStringBuf(keynum, cbuf(buf, buflen))
     }
-    pub unsafe extern "C" fn trap_Cmd_ExecuteText(exec_when: c_int, text: *const c_char) {
+    pub unsafe extern "C-unwind" fn trap_Cmd_ExecuteText(exec_when: c_int, text: *const c_char) {
         super::trap_Cmd_ExecuteText(exec_when, cstr_ptr(text))
     }
-    pub unsafe extern "C" fn trap_S_RegisterSound(sample: *const c_char, compressed: qboolean) -> sfxHandle_t {
+    pub unsafe extern "C-unwind" fn trap_S_RegisterSound(sample: *const c_char, compressed: qboolean) -> sfxHandle_t {
         super::trap_S_RegisterSound(cstr_ptr(sample), compressed != 0)
     }
-    pub unsafe extern "C" fn trap_S_StartBackgroundTrack(intro: *const c_char, loop_: *const c_char) {
+    pub unsafe extern "C-unwind" fn trap_S_StartBackgroundTrack(intro: *const c_char, loop_: *const c_char) {
         super::trap_S_StartBackgroundTrack(cstr_ptr(intro), cstr_ptr(loop_))
     }
 }

@@ -2128,7 +2128,7 @@ impl Default for memheader_t {
 #[derive(Copy, Clone)]
 pub struct directive_s {
     pub name: *mut ::std::ffi::c_char,
-    pub func: ::std::option::Option<unsafe extern "C" fn(source: *mut source_t) -> ::std::ffi::c_int>,
+    pub func: ::std::option::Option<unsafe extern "C-unwind" fn(source: *mut source_t) -> ::std::ffi::c_int>,
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {

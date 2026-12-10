@@ -11,7 +11,8 @@
 //!   stores to a float. VectorMA_d is VectorMA with a double scale.
 //! - `(int)f` is `myftol`/`c_ftoi` (f32) or `c_dtoi` (f64), never `as i32`.
 //! - int arithmetic wraps (`wrapping_*`) where it can overflow.
-//! - `ri.Error` does not return (it longjmps): `ri_error!` has type `!`.
+//! - `ri.Error` does not return (it raises, q3shared::error): `ri_error!`
+//!   has type `!`.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
@@ -78,7 +79,7 @@ macro_rules! ri_printf {
 }
 
 /// `ri.Error(level, fmt, ...)`: does not return (the engine's Com_Error
-/// longjmps out); if it ever did, the process aborts.
+/// raises); if it ever did, the process aborts.
 #[macro_export]
 macro_rules! ri_error {
     ($lvl:expr, $fmt:literal $(, $a:expr)* $(,)?) => {

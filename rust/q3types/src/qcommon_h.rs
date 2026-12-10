@@ -153,7 +153,7 @@ pub const TRAP_CEIL: sharedTraps_t = 111;
 pub const TRAP_TESTPRINTINT: sharedTraps_t = 112;
 pub const TRAP_TESTPRINTFLOAT: sharedTraps_t = 113;
 pub type sharedTraps_t = ::core::ffi::c_uint;
-pub type xcommand_t = ::core::option::Option<unsafe extern "C" fn()>;
+pub type xcommand_t = ::core::option::Option<unsafe extern "C-unwind" fn()>;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct field_t {

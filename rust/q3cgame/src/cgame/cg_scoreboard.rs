@@ -257,7 +257,7 @@ unsafe fn CG_TeamScoreboard(
 }
 
 /// CG_DrawOldScoreboard: draw the normal in-game scoreboard
-pub unsafe extern "C" fn CG_DrawOldScoreboard(mut cx: Cx) -> qboolean {
+pub unsafe extern "C-unwind" fn CG_DrawOldScoreboard(mut cx: Cx) -> qboolean {
     let fade: f32;
     let fadeColor: *mut f32;
     let mut s: *const c_char;
@@ -434,7 +434,7 @@ unsafe fn right_x(s: *const c_char) -> c_int {
 
 /// CG_DrawOldTourneyScoreboard: draw the oversize scoreboard for
 /// tournements
-pub unsafe extern "C" fn CG_DrawOldTourneyScoreboard(mut cx: Cx) {
+pub unsafe extern "C-unwind" fn CG_DrawOldTourneyScoreboard(mut cx: Cx) {
     let mut s: *const c_char;
     let color: vec4_t;
 

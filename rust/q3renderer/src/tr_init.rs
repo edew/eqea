@@ -20,7 +20,7 @@ use crate::tr_main::{Renderer, R};
 /// `f(r, args)`.
 macro_rules! entry {
     ($f:path, ($($a:ident: $t:ty),*) $(-> $ret:ty)?) => {{
-        unsafe extern "C" fn e($($a: $t),*) $(-> $ret)? {
+        unsafe extern "C-unwind" fn e($($a: $t),*) $(-> $ret)? {
             $f($crate::tr_main::R.get(), $($a),*)
         }
         Some(e)
@@ -316,7 +316,7 @@ pub(crate) const r_vidModes: [vidmode_t; 12] = [
 const s_numVidModes: c_int = 12;
 
 #[no_mangle]
-pub unsafe extern "C" fn R_GetModeInfo(
+pub unsafe extern "C-unwind" fn R_GetModeInfo(
     width: *mut c_int,
     height: *mut c_int,
     windowAspect: *mut f32,
@@ -351,7 +351,7 @@ pub unsafe extern "C" fn R_GetModeInfo(
 /*
 ** R_ModeList_f
 */
-unsafe extern "C" fn R_ModeList_f() {
+unsafe extern "C-unwind" fn R_ModeList_f() {
     let mut i: c_int;
 
     ri_printf!(PRINT_ALL, "\n");
@@ -1211,7 +1211,7 @@ static GetRefAPI_re: refexport_t = refexport_t {
     DrawStretchRaw: entry!(RE_StretchRaw, (x: c_int, y: c_int, w: c_int, h: c_int, cols: c_int, rows: c_int, data: *const byte, client: c_int, dirty: qboolean)),
     UploadCinematic: {
         // shared: see RE_UploadCinematic
-        unsafe extern "C" fn e(
+        unsafe extern "C-unwind" fn e(
             w: c_int,
             h: c_int,
             cols: c_int,
@@ -1231,7 +1231,7 @@ static GetRefAPI_re: refexport_t = refexport_t {
     inPVS: entry!(R_inPVS, (p1: *const vec_t, p2: *const vec_t) -> qboolean),
 };
 
-pub unsafe extern "C" fn GetRefAPI(apiVersion: c_int, rimp: *mut refimport_t) -> *mut refexport_t {
+pub unsafe extern "C-unwind" fn GetRefAPI(apiVersion: c_int, rimp: *mut refimport_t) -> *mut refexport_t {
     ri = *rimp;
 
     if apiVersion != REF_API_VERSION {

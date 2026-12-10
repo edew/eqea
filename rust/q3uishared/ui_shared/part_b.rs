@@ -32,7 +32,7 @@ unsafe fn part_b_menus(i: c_int) -> *mut menuDef_t {
     (addr_of_mut!(sh().Menus) as *mut menuDef_t).offset(i as isize)
 }
 
-pub unsafe extern "C" fn Item_EnableShowViaCvar(item: *mut itemDef_t, flag: c_int) -> qboolean {
+pub unsafe extern "C-unwind" fn Item_EnableShowViaCvar(item: *mut itemDef_t, flag: c_int) -> qboolean {
     let mut script: [c_char; 1024] = [0; 1024];
     let mut p: *mut c_char;
     if !item.is_null()
@@ -75,7 +75,7 @@ pub unsafe extern "C" fn Item_EnableShowViaCvar(item: *mut itemDef_t, flag: c_in
 }
 
 // will optionaly set focus to this item
-pub unsafe extern "C" fn Item_SetFocus(item: *mut itemDef_t, x: f32, y: f32) -> qboolean {
+pub unsafe extern "C-unwind" fn Item_SetFocus(item: *mut itemDef_t, x: f32, y: f32) -> qboolean {
     let oldFocus: *mut itemDef_t;
     let mut sfx: *mut sfxHandle_t = addr_of_mut!((*sh().DC).Assets.itemFocusSound);
     let mut playSound: qboolean = qfalse;
@@ -148,7 +148,7 @@ pub unsafe extern "C" fn Item_SetFocus(item: *mut itemDef_t, x: f32, y: f32) -> 
     qtrue
 }
 
-pub unsafe extern "C" fn Item_ListBox_MaxScroll(item: *mut itemDef_t) -> c_int {
+pub unsafe extern "C-unwind" fn Item_ListBox_MaxScroll(item: *mut itemDef_t) -> c_int {
     let listPtr = (*item).typeData as *mut listBoxDef_t;
     let count: c_int = (*sh().DC).feederCount.unwrap()((*item).special);
     let max: c_int;
@@ -164,7 +164,7 @@ pub unsafe extern "C" fn Item_ListBox_MaxScroll(item: *mut itemDef_t) -> c_int {
     max
 }
 
-pub unsafe extern "C" fn Item_ListBox_ThumbPosition(item: *mut itemDef_t) -> c_int {
+pub unsafe extern "C-unwind" fn Item_ListBox_ThumbPosition(item: *mut itemDef_t) -> c_int {
     let max: f32;
     let mut pos: f32;
     let size: f32;
@@ -192,7 +192,7 @@ pub unsafe extern "C" fn Item_ListBox_ThumbPosition(item: *mut itemDef_t) -> c_i
     }
 }
 
-pub unsafe extern "C" fn Item_ListBox_ThumbDrawPosition(item: *mut itemDef_t) -> c_int {
+pub unsafe extern "C-unwind" fn Item_ListBox_ThumbDrawPosition(item: *mut itemDef_t) -> c_int {
     let min: c_int;
     let max: c_int;
 
@@ -223,7 +223,7 @@ pub unsafe extern "C" fn Item_ListBox_ThumbDrawPosition(item: *mut itemDef_t) ->
     }
 }
 
-pub unsafe extern "C" fn Item_Slider_ThumbPosition(item: *mut itemDef_t) -> f32 {
+pub unsafe extern "C-unwind" fn Item_Slider_ThumbPosition(item: *mut itemDef_t) -> f32 {
     let mut value: f32;
     let range: f32;
     let mut x: f32;
@@ -263,7 +263,7 @@ pub unsafe extern "C" fn Item_Slider_ThumbPosition(item: *mut itemDef_t) -> f32 
     x
 }
 
-pub unsafe extern "C" fn Item_Slider_OverSlider(item: *mut itemDef_t, x: f32, y: f32) -> c_int {
+pub unsafe extern "C-unwind" fn Item_Slider_OverSlider(item: *mut itemDef_t, x: f32, y: f32) -> c_int {
     let mut r = rectDef_t { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
 
     r.x = (Item_Slider_ThumbPosition(item) as f64 - (SLIDER_THUMB_WIDTH / 2.0)) as f32;
@@ -277,7 +277,7 @@ pub unsafe extern "C" fn Item_Slider_OverSlider(item: *mut itemDef_t, x: f32, y:
     0
 }
 
-pub unsafe extern "C" fn Item_ListBox_OverLB(item: *mut itemDef_t, x: f32, y: f32) -> c_int {
+pub unsafe extern "C-unwind" fn Item_ListBox_OverLB(item: *mut itemDef_t, x: f32, y: f32) -> c_int {
     let mut r = rectDef_t { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
     let thumbstart: c_int;
 
@@ -344,7 +344,7 @@ pub unsafe extern "C" fn Item_ListBox_OverLB(item: *mut itemDef_t, x: f32, y: f3
     0
 }
 
-pub unsafe extern "C" fn Item_ListBox_MouseEnter(item: *mut itemDef_t, x: f32, y: f32) {
+pub unsafe extern "C-unwind" fn Item_ListBox_MouseEnter(item: *mut itemDef_t, x: f32, y: f32) {
     let mut r = rectDef_t { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
     let listPtr = (*item).typeData as *mut listBoxDef_t;
 
@@ -392,7 +392,7 @@ pub unsafe extern "C" fn Item_ListBox_MouseEnter(item: *mut itemDef_t, x: f32, y
     }
 }
 
-pub unsafe extern "C" fn Item_MouseEnter(item: *mut itemDef_t, x: f32, y: f32) {
+pub unsafe extern "C-unwind" fn Item_MouseEnter(item: *mut itemDef_t, x: f32, y: f32) {
     if !item.is_null() {
         let mut r: rectDef_t = (*item).textRect;
         r.y -= r.h;
@@ -435,7 +435,7 @@ pub unsafe extern "C" fn Item_MouseEnter(item: *mut itemDef_t, x: f32, y: f32) {
     }
 }
 
-pub unsafe extern "C" fn Item_MouseLeave(item: *mut itemDef_t) {
+pub unsafe extern "C-unwind" fn Item_MouseLeave(item: *mut itemDef_t) {
     if !item.is_null() {
         if (*item).window.flags & WINDOW_MOUSEOVERTEXT != 0 {
             Item_RunScript(item, (*item).mouseExitText);
@@ -446,7 +446,7 @@ pub unsafe extern "C" fn Item_MouseLeave(item: *mut itemDef_t) {
     }
 }
 
-pub unsafe extern "C" fn Item_SetMouseOver(item: *mut itemDef_t, focus: qboolean) {
+pub unsafe extern "C-unwind" fn Item_SetMouseOver(item: *mut itemDef_t, focus: qboolean) {
     if !item.is_null() {
         if focus != 0 {
             (*item).window.flags |= WINDOW_MOUSEOVER;
@@ -456,7 +456,7 @@ pub unsafe extern "C" fn Item_SetMouseOver(item: *mut itemDef_t, focus: qboolean
     }
 }
 
-pub unsafe extern "C" fn Item_OwnerDraw_HandleKey(item: *mut itemDef_t, key: c_int) -> qboolean {
+pub unsafe extern "C-unwind" fn Item_OwnerDraw_HandleKey(item: *mut itemDef_t, key: c_int) -> qboolean {
     if !item.is_null() {
         if let Some(ownerDrawHandleKey) = (*sh().DC).ownerDrawHandleKey {
             return ownerDrawHandleKey(
@@ -470,7 +470,7 @@ pub unsafe extern "C" fn Item_OwnerDraw_HandleKey(item: *mut itemDef_t, key: c_i
     qfalse
 }
 
-pub unsafe extern "C" fn Item_ListBox_HandleKey(
+pub unsafe extern "C-unwind" fn Item_ListBox_HandleKey(
     item: *mut itemDef_t,
     key: c_int,
     _down: qboolean,
@@ -683,7 +683,7 @@ pub unsafe extern "C" fn Item_ListBox_HandleKey(
     qfalse
 }
 
-pub unsafe extern "C" fn Item_YesNo_HandleKey(item: *mut itemDef_t, key: c_int) -> qboolean {
+pub unsafe extern "C-unwind" fn Item_YesNo_HandleKey(item: *mut itemDef_t, key: c_int) -> qboolean {
     if Rect_ContainsPoint(addr_of_mut!((*item).window.rect), (*sh().DC).cursorx as f32, (*sh().DC).cursory as f32) != 0
         && (*item).window.flags & WINDOW_HASFOCUS != 0
         && !(*item).cvar.is_null()
@@ -700,7 +700,7 @@ pub unsafe extern "C" fn Item_YesNo_HandleKey(item: *mut itemDef_t, key: c_int) 
     qfalse
 }
 
-pub unsafe extern "C" fn Item_Multi_CountSettings(item: *mut itemDef_t) -> c_int {
+pub unsafe extern "C-unwind" fn Item_Multi_CountSettings(item: *mut itemDef_t) -> c_int {
     let multiPtr = (*item).typeData as *mut multiDef_t;
     if multiPtr.is_null() {
         return 0;
@@ -708,7 +708,7 @@ pub unsafe extern "C" fn Item_Multi_CountSettings(item: *mut itemDef_t) -> c_int
     (*multiPtr).count
 }
 
-pub unsafe extern "C" fn Item_Multi_FindCvarByValue(item: *mut itemDef_t) -> c_int {
+pub unsafe extern "C-unwind" fn Item_Multi_FindCvarByValue(item: *mut itemDef_t) -> c_int {
     let mut buff: [c_char; 1024] = [0; 1024];
     let mut value: f32 = 0.0;
     let multiPtr = (*item).typeData as *mut multiDef_t;
@@ -734,7 +734,7 @@ pub unsafe extern "C" fn Item_Multi_FindCvarByValue(item: *mut itemDef_t) -> c_i
     0
 }
 
-pub unsafe extern "C" fn Item_Multi_Setting(item: *mut itemDef_t) -> *const c_char {
+pub unsafe extern "C-unwind" fn Item_Multi_Setting(item: *mut itemDef_t) -> *const c_char {
     let mut buff: [c_char; 1024] = [0; 1024];
     let mut value: f32 = 0.0;
     let multiPtr = (*item).typeData as *mut multiDef_t;
@@ -760,7 +760,7 @@ pub unsafe extern "C" fn Item_Multi_Setting(item: *mut itemDef_t) -> *const c_ch
     c"".as_ptr()
 }
 
-pub unsafe extern "C" fn Item_Multi_HandleKey(item: *mut itemDef_t, key: c_int) -> qboolean {
+pub unsafe extern "C-unwind" fn Item_Multi_HandleKey(item: *mut itemDef_t, key: c_int) -> qboolean {
     let multiPtr = (*item).typeData as *mut multiDef_t;
     if !multiPtr.is_null() {
         if Rect_ContainsPoint(addr_of_mut!((*item).window.rect), (*sh().DC).cursorx as f32, (*sh().DC).cursory as f32) != 0
@@ -793,7 +793,7 @@ pub unsafe extern "C" fn Item_Multi_HandleKey(item: *mut itemDef_t, key: c_int) 
     qfalse
 }
 
-pub unsafe extern "C" fn Item_TextField_HandleKey(item: *mut itemDef_t, mut key: c_int) -> qboolean {
+pub unsafe extern "C-unwind" fn Item_TextField_HandleKey(item: *mut itemDef_t, mut key: c_int) -> qboolean {
     let mut buff: [c_char; 1024] = [0; 1024];
     let mut len: c_int;
     let mut newItem: *mut itemDef_t;
@@ -1079,7 +1079,7 @@ unsafe fn Scroll_Slider_ThumbFunc(p: *mut c_void) {
     (*sh().DC).setCVar.unwrap()((*(*si).item).cvar, va!(c"%f".as_ptr(), value as f64));
 }
 
-pub unsafe extern "C" fn Item_StartCapture(item: *mut itemDef_t, key: c_int) {
+pub unsafe extern "C-unwind" fn Item_StartCapture(item: *mut itemDef_t, key: c_int) {
     let flags: c_int;
     match (*item).type_ {
         // (edit fields fall through to the list box case, as in the C)
@@ -1121,9 +1121,9 @@ pub unsafe extern "C" fn Item_StartCapture(item: *mut itemDef_t, key: c_int) {
     }
 }
 
-pub unsafe extern "C" fn Item_StopCapture(_item: *mut itemDef_t) {}
+pub unsafe extern "C-unwind" fn Item_StopCapture(_item: *mut itemDef_t) {}
 
-pub unsafe extern "C" fn Item_Slider_HandleKey(item: *mut itemDef_t, key: c_int, _down: qboolean) -> qboolean {
+pub unsafe extern "C-unwind" fn Item_Slider_HandleKey(item: *mut itemDef_t, key: c_int, _down: qboolean) -> qboolean {
     let x: f32;
     let mut value: f32;
     let width: f32;
@@ -1169,7 +1169,7 @@ pub unsafe extern "C" fn Item_Slider_HandleKey(item: *mut itemDef_t, key: c_int,
     qfalse
 }
 
-pub unsafe extern "C" fn Item_HandleKey(item: *mut itemDef_t, key: c_int, down: qboolean) -> qboolean {
+pub unsafe extern "C-unwind" fn Item_HandleKey(item: *mut itemDef_t, key: c_int, down: qboolean) -> qboolean {
     if !sh().itemCapture.is_null() {
         Item_StopCapture(sh().itemCapture);
         sh().itemCapture = null_mut();
@@ -1210,13 +1210,13 @@ pub unsafe extern "C" fn Item_HandleKey(item: *mut itemDef_t, key: c_int, down: 
     //return qfalse;
 }
 
-pub unsafe extern "C" fn Item_Action(item: *mut itemDef_t) {
+pub unsafe extern "C-unwind" fn Item_Action(item: *mut itemDef_t) {
     if !item.is_null() {
         Item_RunScript(item, (*item).action);
     }
 }
 
-pub unsafe extern "C" fn Menu_SetPrevCursorItem(menu: *mut menuDef_t) -> *mut itemDef_t {
+pub unsafe extern "C-unwind" fn Menu_SetPrevCursorItem(menu: *mut menuDef_t) -> *mut itemDef_t {
     let mut wrapped: qboolean = qfalse;
     let oldCursor: c_int = (*menu).cursorItem;
 
@@ -1247,7 +1247,7 @@ pub unsafe extern "C" fn Menu_SetPrevCursorItem(menu: *mut menuDef_t) -> *mut it
     null_mut()
 }
 
-pub unsafe extern "C" fn Menu_SetNextCursorItem(menu: *mut menuDef_t) -> *mut itemDef_t {
+pub unsafe extern "C-unwind" fn Menu_SetNextCursorItem(menu: *mut menuDef_t) -> *mut itemDef_t {
     let mut wrapped: qboolean = qfalse;
     let oldCursor: c_int = (*menu).cursorItem;
 
@@ -1309,7 +1309,7 @@ unsafe fn Display_CloseCinematics() {
     }
 }
 
-pub unsafe extern "C" fn Menus_Activate(menu: *mut menuDef_t) {
+pub unsafe extern "C-unwind" fn Menus_Activate(menu: *mut menuDef_t) {
     (*menu).window.flags |= WINDOW_HASFOCUS | WINDOW_VISIBLE;
     if !(*menu).onOpen.is_null() {
         // Found in the C: only item.parent is set on this stack item; the
@@ -1327,7 +1327,7 @@ pub unsafe extern "C" fn Menus_Activate(menu: *mut menuDef_t) {
     Display_CloseCinematics();
 }
 
-pub unsafe extern "C" fn Display_VisibleMenuCount() -> c_int {
+pub unsafe extern "C-unwind" fn Display_VisibleMenuCount() -> c_int {
     let mut i: c_int = 0;
     let mut count: c_int = 0;
     while i < sh().menuCount {
@@ -1339,7 +1339,7 @@ pub unsafe extern "C" fn Display_VisibleMenuCount() -> c_int {
     count
 }
 
-pub unsafe extern "C" fn Menus_HandleOOBClick(menu: *mut menuDef_t, key: c_int, down: qboolean) {
+pub unsafe extern "C-unwind" fn Menus_HandleOOBClick(menu: *mut menuDef_t, key: c_int, down: qboolean) {
     if !menu.is_null() {
         let mut i: c_int;
         // basically the behaviour we are looking for is if there are windows in the stack.. see if
@@ -1384,7 +1384,7 @@ unsafe fn Item_CorrectedTextRect(item: *mut itemDef_t) -> *mut rectDef_t {
 }
 
 #[allow(unused_assignments)]
-pub unsafe extern "C" fn Menu_HandleKey(menu: *mut menuDef_t, key: c_int, down: qboolean) {
+pub unsafe extern "C-unwind" fn Menu_HandleKey(menu: *mut menuDef_t, key: c_int, down: qboolean) {
     let mut i: c_int;
     let mut item: *mut itemDef_t = null_mut();
     let mut inHandler: qboolean = qfalse;
@@ -1532,7 +1532,7 @@ pub unsafe extern "C" fn Menu_HandleKey(menu: *mut menuDef_t, key: c_int, down: 
     inHandler = qfalse;
 }
 
-pub unsafe extern "C" fn ToWindowCoords(x: *mut f32, y: *mut f32, window: *mut windowDef_t) {
+pub unsafe extern "C-unwind" fn ToWindowCoords(x: *mut f32, y: *mut f32, window: *mut windowDef_t) {
     if (*window).border != 0 {
         *x += (*window).borderSize;
         *y += (*window).borderSize;
@@ -1541,7 +1541,7 @@ pub unsafe extern "C" fn ToWindowCoords(x: *mut f32, y: *mut f32, window: *mut w
     *y += (*window).rect.y;
 }
 
-pub unsafe extern "C" fn Item_SetTextExtents(
+pub unsafe extern "C-unwind" fn Item_SetTextExtents(
     item: *mut itemDef_t,
     width: *mut c_int,
     height: *mut c_int,
@@ -1594,7 +1594,7 @@ pub unsafe extern "C" fn Item_SetTextExtents(
     }
 }
 
-pub unsafe extern "C" fn Item_TextColor(item: *mut itemDef_t, newColor: *mut vec4_t) {
+pub unsafe extern "C-unwind" fn Item_TextColor(item: *mut itemDef_t, newColor: *mut vec4_t) {
     let mut lowLight: vec4_t = [0.0; 4];
     let parent = (*item).parent as *mut menuDef_t;
 
@@ -1646,7 +1646,7 @@ pub unsafe extern "C" fn Item_TextColor(item: *mut itemDef_t, newColor: *mut vec
     }
 }
 
-pub unsafe extern "C" fn Item_Text_AutoWrapped_Paint(item: *mut itemDef_t) {
+pub unsafe extern "C-unwind" fn Item_Text_AutoWrapped_Paint(item: *mut itemDef_t) {
     let mut text: [c_char; 1024] = [0; 1024];
     let mut p: *const c_char;
     let textPtr: *const c_char;

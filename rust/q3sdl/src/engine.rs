@@ -28,7 +28,7 @@ pub use q3shared::q_shared::{Q_stricmp, Q_strlwr, Q_strncpyz};
 
 // The renderer's cvars (tr_init.c's `cvar_t *r_mode` ...): a CvarCell has
 // the layout of a `cvar_t *`, and only Cvar_Get's result is stored there.
-unsafe extern "C" {
+unsafe extern "C-unwind" {
     pub safe static r_mode: CvarCell;
     pub safe static r_fullscreen: CvarCell;
     pub safe static r_allowExtensions: CvarCell;
@@ -42,7 +42,7 @@ unsafe extern "C" {
 // What the SDL layer calls in crates that depend on it or are linked
 // beside it, resolved by name at link time (the renderer, the client and
 // qcommon in quake3).
-extern "C" {
+extern "C-unwind" {
     // the renderer (tr_init.c)
     pub static mut glConfig: glconfig_t;
     pub static mut glState: glstate_t;

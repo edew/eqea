@@ -52,7 +52,7 @@ unsafe fn CG_TransitionEntity(cx: Cx, cent: *mut centity_t) {
 /// CG_TransitionSnapshot instead.
 ///
 /// FIXME: Also called by map_restart?
-pub unsafe extern "C" fn CG_SetInitialSnapshot(mut cx: Cx, snap: *mut snapshot_t) {
+pub unsafe extern "C-unwind" fn CG_SetInitialSnapshot(mut cx: Cx, snap: *mut snapshot_t) {
     cx.cg.snap = snap;
 
     BG_PlayerStateToEntityState(&mut (*snap).ps, &mut (*entity(cx, (*snap).ps.clientNum)).currentState, qfalse);
@@ -253,7 +253,7 @@ unsafe fn CG_ReadNextSnapshot(mut cx: Cx) -> *mut snapshot_t {
 /// Even if cg.snap is valid, cg.nextSnap may not be, if the snapshot
 /// hasn't arrived yet (it becomes an extrapolating situation instead of an
 /// interpolating one)
-pub unsafe extern "C" fn CG_ProcessSnapshots(mut cx: Cx) {
+pub unsafe extern "C-unwind" fn CG_ProcessSnapshots(mut cx: Cx) {
     let mut n: c_int = 0;
 
     // see what the latest snapshot the client system has is

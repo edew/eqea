@@ -80,7 +80,7 @@ use crate::snd_dma::{
     S_BeginRegistration, S_ClearSoundBuffer, S_DisableSounds, S_Init, S_Shutdown, S_StopAllSounds, S_Update,
 };
 
-extern "C" {
+extern "C-unwind" {
     fn putenv(string: *mut c_char) -> c_int;
     fn getenv(name: *const c_char) -> *mut c_char;
     fn printf(fmt: *const c_char, ...) -> c_int;
@@ -280,7 +280,7 @@ CL_StopRecording_f
 stop recording a demo
 ====================
 */
-pub unsafe extern "C" fn CL_StopRecord_f() {
+pub unsafe extern "C-unwind" fn CL_StopRecord_f() {
     if client!().clc.demorecording == 0 {
         com_printf!(c!("Not recording a demo.\n"));
         return;
@@ -328,7 +328,7 @@ record <demoname>
 Begins recording a demo from the current position
 ====================
 */
-pub unsafe extern "C" fn CL_Record_f() {
+pub unsafe extern "C-unwind" fn CL_Record_f() {
     let mut name = [0 as c_char; MAX_OSPATH as usize];
     let mut bufData = [0u8; MAX_MSGLEN as usize];
     let mut buf: msg_t = zeroed();
@@ -599,7 +599,7 @@ demo <demoname>
 
 ====================
 */
-pub unsafe extern "C" fn CL_PlayDemo_f() {
+pub unsafe extern "C-unwind" fn CL_PlayDemo_f() {
     let mut name = [0 as c_char; MAX_OSPATH as usize];
     let mut retry = [0 as c_char; MAX_OSPATH as usize];
 
@@ -714,7 +714,7 @@ pub unsafe fn CL_NextDemo() {
 CL_ShutdownAll
 =====================
 */
-pub unsafe extern "C" fn CL_ShutdownAll() {
+pub unsafe extern "C-unwind" fn CL_ShutdownAll() {
     // clear sounds
     S_DisableSounds();
     // shutdown CGame
@@ -742,7 +742,7 @@ ways a client gets into a game
 Also called by Com_Error
 =================
 */
-pub unsafe extern "C" fn CL_FlushMemory() {
+pub unsafe extern "C-unwind" fn CL_FlushMemory() {
     // shutdown all the client stuff
     CL_ShutdownAll();
 
@@ -769,7 +769,7 @@ screen to let the user know about it, then dump all client
 memory on the hunk from cgame, ui, and renderer
 =====================
 */
-pub unsafe extern "C" fn CL_MapLoading() {
+pub unsafe extern "C-unwind" fn CL_MapLoading() {
     if com_cl_running.get().integer() == 0 {
         return;
     }
@@ -840,7 +840,7 @@ Sends a disconnect message to the server
 This is also called on Com_Error and Com_Quit, so it shouldn't cause any errors
 =====================
 */
-pub unsafe extern "C" fn CL_Disconnect(showMainMenu: c_int) {
+pub unsafe extern "C-unwind" fn CL_Disconnect(showMainMenu: c_int) {
     if com_cl_running.try_get().is_none() || com_cl_running.get().integer() == 0 {
         return;
     }
@@ -904,7 +904,7 @@ things like godmode, noclip, etc, are commands directed to the server,
 so when they are typed in at the console, they will need to be forwarded.
 ===================
 */
-pub unsafe extern "C" fn CL_ForwardCommandToServer(string: *const c_char) {
+pub unsafe extern "C-unwind" fn CL_ForwardCommandToServer(string: *const c_char) {
     let cmd = Cmd_Argv(0);
 
     // ignore key up commands
@@ -1081,7 +1081,7 @@ CONSOLE COMMANDS
 CL_ForwardToServer_f
 ==================
 */
-pub unsafe extern "C" fn CL_ForwardToServer_f() {
+pub unsafe extern "C-unwind" fn CL_ForwardToServer_f() {
     if client!().cls.state != CA_ACTIVE || client!().clc.demoplaying != 0 {
         com_printf!(c!("Not connected to a server.\n"));
         return;
@@ -1100,7 +1100,7 @@ CL_Setenv_f
 Mostly for controlling voodoo environment variables
 ==================
 */
-pub unsafe extern "C" fn CL_Setenv_f() {
+pub unsafe extern "C-unwind" fn CL_Setenv_f() {
     let argc = Cmd_Argc();
 
     if argc > 2 {
@@ -1135,7 +1135,7 @@ pub unsafe extern "C" fn CL_Setenv_f() {
 CL_Disconnect_f
 ==================
 */
-pub unsafe extern "C" fn CL_Disconnect_f() {
+pub unsafe extern "C-unwind" fn CL_Disconnect_f() {
     SCR_StopCinematic();
     Cvar_Set(c!("ui_singlePlayerActive"), c!("0"));
     if client!().cls.state != CA_DISCONNECTED && client!().cls.state != CA_CINEMATIC {
@@ -1149,7 +1149,7 @@ CL_Reconnect_f
 
 ================
 */
-pub unsafe extern "C" fn CL_Reconnect_f() {
+pub unsafe extern "C-unwind" fn CL_Reconnect_f() {
     if strlen(client!().cls.servername.as_ptr()) == 0 || strcmp(client!().cls.servername.as_ptr(), c!("localhost")) == 0
     {
         com_printf!(c!("Can't reconnect to localhost.\n"));
@@ -1165,7 +1165,7 @@ CL_Connect_f
 
 ================
 */
-pub unsafe extern "C" fn CL_Connect_f() {
+pub unsafe extern "C-unwind" fn CL_Connect_f() {
     if Cmd_Argc() != 2 {
         com_printf!(c!("usage: connect [server]\n"));
         return;
@@ -1241,7 +1241,7 @@ CL_Rcon_f
   an unconnected command.
 =====================
 */
-pub unsafe extern "C" fn CL_Rcon_f() {
+pub unsafe extern "C-unwind" fn CL_Rcon_f() {
     let mut message = [0 as c_char; 1024];
     // uninitialised in the C when rconAddress doesn't resolve
     let mut to: netadr_t = zeroed();
@@ -1324,7 +1324,7 @@ we also have to reload the UI and CGame because the renderer
 doesn't know what graphics to reload
 =================
 */
-pub unsafe extern "C" fn CL_Vid_Restart_f() {
+pub unsafe extern "C-unwind" fn CL_Vid_Restart_f() {
     // don't let them loop during the restart
     S_StopAllSounds();
     // shutdown the UI
@@ -1381,7 +1381,7 @@ The cgame and game must also be forced to restart because
 handles will be invalid
 =================
 */
-pub unsafe extern "C" fn CL_Snd_Restart_f() {
+pub unsafe extern "C-unwind" fn CL_Snd_Restart_f() {
     S_Shutdown();
     S_Init();
 
@@ -1393,7 +1393,7 @@ pub unsafe extern "C" fn CL_Snd_Restart_f() {
 CL_PK3List_f
 ==================
 */
-pub unsafe extern "C" fn CL_OpenedPK3List_f() {
+pub unsafe extern "C-unwind" fn CL_OpenedPK3List_f() {
     com_printf!(c!("Opened PK3 Names: %s\n"), FS_LoadedPakNames());
 }
 
@@ -1402,7 +1402,7 @@ pub unsafe extern "C" fn CL_OpenedPK3List_f() {
 CL_PureList_f
 ==================
 */
-pub unsafe extern "C" fn CL_ReferencedPK3List_f() {
+pub unsafe extern "C-unwind" fn CL_ReferencedPK3List_f() {
     com_printf!(c!("Referenced PK3 Names: %s\n"), FS_ReferencedPakNames());
 }
 
@@ -1411,7 +1411,7 @@ pub unsafe extern "C" fn CL_ReferencedPK3List_f() {
 CL_Configstrings_f
 ==================
 */
-pub unsafe extern "C" fn CL_Configstrings_f() {
+pub unsafe extern "C-unwind" fn CL_Configstrings_f() {
     if client!().cls.state != CA_ACTIVE {
         com_printf!(c!("Not connected to a server.\n"));
         return;
@@ -1431,7 +1431,7 @@ pub unsafe extern "C" fn CL_Configstrings_f() {
 CL_Clientinfo_f
 ==============
 */
-pub unsafe extern "C" fn CL_Clientinfo_f() {
+pub unsafe extern "C-unwind" fn CL_Clientinfo_f() {
     com_printf!(c!("--------- Client Information ---------\n"));
     com_printf!(c!("state: %i\n"), client!().cls.state as c_int);
     com_printf!(c!("Server: %s\n"), client!().cls.servername.as_ptr());
@@ -2075,7 +2075,7 @@ CL_PacketEvent
 A packet has arrived from the main event loop
 =================
 */
-pub unsafe extern "C" fn CL_PacketEvent(from: netadr_t, msg: *mut msg_t) {
+pub unsafe extern "C-unwind" fn CL_PacketEvent(from: netadr_t, msg: *mut msg_t) {
     let msg = &mut *msg;
     client!().clc.lastPacketTime = client!().cls.realtime;
 
@@ -2182,7 +2182,7 @@ CL_Frame
 
 ==================
 */
-pub unsafe extern "C" fn CL_Frame(mut msec: c_int) {
+pub unsafe extern "C-unwind" fn CL_Frame(mut msec: c_int) {
     if com_cl_running.get().integer() == 0 {
         return;
     }
@@ -2263,7 +2263,7 @@ DLL glue
 /// `void QDECL CL_RefPrintf( int print_level, const char *fmt, ...)` after
 /// its vsnprintf into a MAXPRINTMSG buffer: the renderer's ri.Printf, which
 /// formats into a buffer of that size at the call site (ri_printf!).
-pub unsafe extern "C" fn CL_RefPrint(print_level: c_int, msg: *const c_char) {
+pub unsafe extern "C-unwind" fn CL_RefPrint(print_level: c_int, msg: *const c_char) {
     if print_level == PRINT_ALL as c_int {
         com_printf!(c!("%s"), msg);
     } else if print_level == PRINT_WARNING as c_int {
@@ -2320,7 +2320,7 @@ After the server has cleared the hunk, these will need to be restarted
 This is the only place that any of these functions are called from
 ============================
 */
-pub unsafe extern "C" fn CL_StartHunkUsers() {
+pub unsafe extern "C-unwind" fn CL_StartHunkUsers() {
     if com_cl_running.try_get().is_none() {
         return;
     }
@@ -2355,17 +2355,17 @@ pub unsafe extern "C" fn CL_StartHunkUsers() {
 CL_RefMalloc
 ============
 */
-pub unsafe extern "C" fn CL_RefMalloc(size: c_int) -> *mut c_void {
+pub unsafe extern "C-unwind" fn CL_RefMalloc(size: c_int) -> *mut c_void {
     Z_TagMalloc(size, TAG_RENDERER as c_int)
 }
 
-pub unsafe extern "C" fn CL_ScaledMilliseconds() -> c_int {
+pub unsafe extern "C-unwind" fn CL_ScaledMilliseconds() -> c_int {
     c_ftoi(Sys_Milliseconds() as f32 * com_timescale.get().value())
 }
 
 /// ri.Error: Com_Error, the message formatted by the renderer into a
 /// MAXPRINTMSG buffer (ri_error!), as Com_Error's vsnprintf did
-unsafe extern "C" fn CL_RefError(level: c_int, msg: *const c_char) {
+unsafe extern "C-unwind" fn CL_RefError(level: c_int, msg: *const c_char) {
     com_error!(level, c!("%s"), msg)
 }
 
@@ -2425,7 +2425,7 @@ pub unsafe fn CL_InitRef() {
 
 //===========================================================================================
 
-pub unsafe extern "C" fn CL_SetModel_f() {
+pub unsafe extern "C-unwind" fn CL_SetModel_f() {
     let mut name = [0 as c_char; 256];
 
     let arg = Cmd_Argv(1);
@@ -2443,7 +2443,7 @@ pub unsafe extern "C" fn CL_SetModel_f() {
 CL_Init
 ====================
 */
-pub unsafe extern "C" fn CL_Init() {
+pub unsafe extern "C-unwind" fn CL_Init() {
     com_printf!(c!("----- Client Initialization -----\n"));
 
     Con_Init();
@@ -2580,7 +2580,7 @@ CL_Shutdown
 
 ===============
 */
-pub unsafe extern "C" fn CL_Shutdown() {
+pub unsafe extern "C-unwind" fn CL_Shutdown() {
     com_printf!(c!("----- CL_Shutdown -----\n"));
 
     if client!().shutdownRecursive != 0 {
@@ -2986,7 +2986,7 @@ pub unsafe fn CL_ServerStatusResponse(from: netadr_t, msg: &mut msg_t) {
 CL_LocalServers_f
 ==================
 */
-pub unsafe extern "C" fn CL_LocalServers_f() {
+pub unsafe extern "C-unwind" fn CL_LocalServers_f() {
     com_printf!(c!("Scanning for servers on the local network...\n"));
 
     // reset the list, waiting for response
@@ -3025,7 +3025,7 @@ pub unsafe extern "C" fn CL_LocalServers_f() {
 CL_GlobalServers_f
 ==================
 */
-pub unsafe extern "C" fn CL_GlobalServers_f() {
+pub unsafe extern "C-unwind" fn CL_GlobalServers_f() {
     // uninitialised in the C where the master's name doesn't resolve
     let mut to: netadr_t = zeroed();
     let mut command = [0 as c_char; 1024];
@@ -3217,7 +3217,7 @@ pub unsafe fn get_free_ping(ctx: &mut Client) -> *mut ping_t {
 CL_Ping_f
 ==================
 */
-pub unsafe extern "C" fn CL_Ping_f() {
+pub unsafe extern "C-unwind" fn CL_Ping_f() {
     let mut to: netadr_t = zeroed();
 
     if Cmd_Argc() != 2 {
@@ -3376,7 +3376,7 @@ pub unsafe fn CL_UpdateVisiblePings_f(source: c_int) -> c_int {
 CL_ServerStatus_f
 ==================
 */
-pub unsafe extern "C" fn CL_ServerStatus_f() {
+pub unsafe extern "C-unwind" fn CL_ServerStatus_f() {
     let mut to: netadr_t = zeroed();
     let server: *mut c_char;
 
@@ -3410,7 +3410,7 @@ pub unsafe extern "C" fn CL_ServerStatus_f() {
 CL_ShowIP_f
 ==================
 */
-pub unsafe extern "C" fn CL_ShowIP_f() {
+pub unsafe extern "C-unwind" fn CL_ShowIP_f() {
     Sys_ShowIP();
 }
 
@@ -3419,7 +3419,7 @@ pub unsafe extern "C" fn CL_ShowIP_f() {
 bool CL_CDKeyValidate
 =================
 */
-pub unsafe extern "C" fn CL_CDKeyValidate(mut key: *const c_char, checksum: *const c_char) -> c_int {
+pub unsafe extern "C-unwind" fn CL_CDKeyValidate(mut key: *const c_char, checksum: *const c_char) -> c_int {
     let mut chs = [0 as c_char; 3];
 
     let len = strlen(key) as c_int;

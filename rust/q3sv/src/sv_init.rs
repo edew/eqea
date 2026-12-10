@@ -482,7 +482,7 @@ unsafe fn run_frame() {
 }
 
 /// Only called at main exe startup, not for each game
-pub unsafe extern "C" fn SV_Init() {
+pub unsafe extern "C-unwind" fn SV_Init() {
     // (the C's sv is a zeroed static, its svEntities in it)
     SV_ClearServer(&mut state().sv);
 
@@ -570,7 +570,7 @@ pub(crate) unsafe fn SV_FinalMessage(message: *mut c_char) {
 
 /// Called when each game quits,
 /// before Sys_Quit or Sys_Error
-pub unsafe extern "C" fn SV_Shutdown(finalmsg: *mut c_char) {
+pub unsafe extern "C-unwind" fn SV_Shutdown(finalmsg: *mut c_char) {
     if com_sv_running.try_get().is_none() || com_sv_running.get().integer() == 0 {
         return;
     }

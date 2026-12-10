@@ -28,7 +28,7 @@ G_BounceProjectile
 ================
 */
 #[cfg_attr(not(missionpack), allow(dead_code))] // MISSIONPACK code uses it
-pub unsafe extern "C" fn G_BounceProjectile(
+pub unsafe extern "C-unwind" fn G_BounceProjectile(
     start: *mut vec_t,
     impact: *mut vec_t,
     dir: *mut vec_t,
@@ -54,7 +54,7 @@ GAUNTLET
 ======================================================================
 */
 
-pub unsafe extern "C" fn Weapon_Gauntlet(_ent: *mut gentity_t) {}
+pub unsafe extern "C-unwind" fn Weapon_Gauntlet(_ent: *mut gentity_t) {}
 
 /*
 ===============
@@ -143,7 +143,7 @@ rather than blindly truncating.  This prevents it from truncating
 into a wall.
 ======================
 */
-pub unsafe extern "C" fn SnapVectorTowards(v: *mut vec_t, to: *mut vec_t) {
+pub unsafe extern "C-unwind" fn SnapVectorTowards(v: *mut vec_t, to: *mut vec_t) {
     for i in 0..3 {
         if *to.add(i) <= *v.add(i) {
             *v.add(i) = c_ftoi(*v.add(i)) as f32;
@@ -902,7 +902,7 @@ pub unsafe fn weapon_proxlauncher_fire(ent: *mut gentity_t, g: &mut Game) {
 LogAccuracyHit
 ===============
 */
-pub unsafe extern "C" fn LogAccuracyHit(target: *mut gentity_t, attacker: *mut gentity_t) -> qboolean {
+pub unsafe extern "C-unwind" fn LogAccuracyHit(target: *mut gentity_t, attacker: *mut gentity_t) -> qboolean {
     if (*target).takedamage == 0 {
         return qfalse;
     }
@@ -937,7 +937,7 @@ CalcMuzzlePoint
 set wp_muzzle location relative to pivoting eye
 ===============
 */
-pub unsafe extern "C" fn CalcMuzzlePoint(
+pub unsafe extern "C-unwind" fn CalcMuzzlePoint(
     ent: *mut gentity_t,
     forward_: *mut vec_t,
     _right: *mut vec_t,
@@ -958,7 +958,7 @@ CalcMuzzlePointOrigin
 set wp_muzzle location relative to pivoting eye
 ===============
 */
-pub unsafe extern "C" fn CalcMuzzlePointOrigin(
+pub unsafe extern "C-unwind" fn CalcMuzzlePointOrigin(
     ent: *mut gentity_t,
     _origin: *mut vec_t,
     forward_: *mut vec_t,

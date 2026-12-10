@@ -176,7 +176,7 @@ unsafe fn loop_sound<'a>(snd: &mut Sound, entityNum: c_int) -> Option<&'a mut lo
 // User-setable variables
 // ====================================================================
 
-pub unsafe extern "C" fn S_SoundInfo_f() {
+pub unsafe extern "C-unwind" fn S_SoundInfo_f() {
     sound_info_f(SOUND.get())
 }
 
@@ -681,7 +681,7 @@ unsafe fn start_local_sound(snd: &mut Sound, sfxHandle: sfxHandle_t, channelNum:
 
 /// If we are about to perform file access, clear the buffer so sound
 /// doesn't stutter.
-pub unsafe extern "C" fn S_ClearSoundBuffer() {
+pub unsafe extern "C-unwind" fn S_ClearSoundBuffer() {
     clear_sound_buffer(SOUND.get())
 }
 
@@ -712,7 +712,7 @@ unsafe fn clear_sound_buffer(snd: &mut Sound) {
     SNDDMA_Submit();
 }
 
-pub unsafe extern "C" fn S_StopAllSounds() {
+pub unsafe extern "C-unwind" fn S_StopAllSounds() {
     stop_all_sounds(SOUND.get())
 }
 
@@ -1313,7 +1313,7 @@ console functions
 ===============================================================================
 */
 
-pub unsafe extern "C" fn S_Play_f() {
+pub unsafe extern "C-unwind" fn S_Play_f() {
     play_f(SOUND.get())
 }
 
@@ -1335,7 +1335,7 @@ unsafe fn play_f(snd: &mut Sound) {
     }
 }
 
-pub unsafe extern "C" fn S_Music_f() {
+pub unsafe extern "C-unwind" fn S_Music_f() {
     music_f(SOUND.get())
 }
 
@@ -1352,7 +1352,7 @@ unsafe fn music_f(snd: &mut Sound) {
     }
 }
 
-pub unsafe extern "C" fn S_SoundList_f() {
+pub unsafe extern "C-unwind" fn S_SoundList_f() {
     sound_list_f(SOUND.get())
 }
 

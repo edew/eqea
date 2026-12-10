@@ -17,7 +17,7 @@ CG_BubbleTrail
 Bullets shot underwater
 ==================
 */
-pub unsafe extern "C" fn CG_BubbleTrail(cx: Cx, start: *mut vec_t, end: *mut vec_t, spacing: f32) {
+pub unsafe extern "C-unwind" fn CG_BubbleTrail(cx: Cx, start: *mut vec_t, end: *mut vec_t, spacing: f32) {
     let mut move_: vec3_t = [0.0; 3];
     let mut vec: vec3_t = [0.0; 3];
     let len: f32;
@@ -83,7 +83,7 @@ Adds a smoke puff or blood trail localEntity.
 =====================
 */
 
-pub unsafe extern "C" fn CG_SmokePuff(
+pub unsafe extern "C-unwind" fn CG_SmokePuff(
     mut cx: Cx,
     p: *const vec_t,
     vel: *const vec_t,
@@ -151,7 +151,7 @@ CG_SpawnEffect
 Player teleporting in or out
 ==================
 */
-pub unsafe extern "C" fn CG_SpawnEffect(cx: Cx, org: *mut vec_t) {
+pub unsafe extern "C-unwind" fn CG_SpawnEffect(cx: Cx, org: *mut vec_t) {
     let le: *mut localEntity_t;
     let re: *mut refEntity_t;
 
@@ -193,7 +193,7 @@ CG_LightningBoltBeam
 ===============
 */
 #[cfg(missionpack)]
-pub unsafe extern "C" fn CG_LightningBoltBeam(cx: Cx, start: *mut vec_t, end: *mut vec_t) {
+pub unsafe extern "C-unwind" fn CG_LightningBoltBeam(cx: Cx, start: *mut vec_t, end: *mut vec_t) {
     let le: *mut localEntity_t;
     let beam: *mut refEntity_t;
 
@@ -219,7 +219,7 @@ CG_KamikazeEffect
 ==================
 */
 #[cfg(missionpack)]
-pub unsafe extern "C" fn CG_KamikazeEffect(cx: Cx, org: *mut vec_t) {
+pub unsafe extern "C-unwind" fn CG_KamikazeEffect(cx: Cx, org: *mut vec_t) {
     let le: *mut localEntity_t;
     let re: *mut refEntity_t;
 
@@ -250,7 +250,7 @@ CG_ObeliskExplode
 ==================
 */
 #[cfg(missionpack)]
-pub unsafe extern "C" fn CG_ObeliskExplode(cx: Cx, org: *mut vec_t, _entityNum: c_int) {
+pub unsafe extern "C-unwind" fn CG_ObeliskExplode(cx: Cx, org: *mut vec_t, _entityNum: c_int) {
     let le: *mut localEntity_t;
     let mut origin: vec3_t = [0.0; 3];
 
@@ -278,7 +278,7 @@ CG_ObeliskPain
 ==================
 */
 #[cfg(missionpack)]
-pub unsafe extern "C" fn CG_ObeliskPain(cx: Cx, org: *mut vec_t) {
+pub unsafe extern "C-unwind" fn CG_ObeliskPain(cx: Cx, org: *mut vec_t) {
     let r: f32;
     let sfx: sfxHandle_t;
 
@@ -300,7 +300,7 @@ CG_InvulnerabilityImpact
 ==================
 */
 #[cfg(missionpack)]
-pub unsafe extern "C" fn CG_InvulnerabilityImpact(cx: Cx, org: *mut vec_t, angles: *mut vec_t) {
+pub unsafe extern "C-unwind" fn CG_InvulnerabilityImpact(cx: Cx, org: *mut vec_t, angles: *mut vec_t) {
     let le: *mut localEntity_t;
     let re: *mut refEntity_t;
     let r: c_int;
@@ -342,7 +342,7 @@ CG_InvulnerabilityJuiced
 ==================
 */
 #[cfg(missionpack)]
-pub unsafe extern "C" fn CG_InvulnerabilityJuiced(cx: Cx, org: *mut vec_t) {
+pub unsafe extern "C-unwind" fn CG_InvulnerabilityJuiced(cx: Cx, org: *mut vec_t) {
     let le: *mut localEntity_t;
     let re: *mut refEntity_t;
     let mut angles: vec3_t = [0.0; 3];
@@ -376,7 +376,7 @@ CG_ScorePlum
 ==================
 */
 
-pub unsafe extern "C" fn CG_ScorePlum(mut cx: Cx, client: c_int, org: *mut vec_t, score: c_int) {
+pub unsafe extern "C-unwind" fn CG_ScorePlum(mut cx: Cx, client: c_int, org: *mut vec_t, score: c_int) {
     let le: *mut localEntity_t;
     let re: *mut refEntity_t;
     let mut angles: vec3_t = [0.0; 3];
@@ -418,7 +418,7 @@ pub unsafe extern "C" fn CG_ScorePlum(mut cx: Cx, client: c_int, org: *mut vec_t
 CG_MakeExplosion
 ====================
 */
-pub unsafe extern "C" fn CG_MakeExplosion(
+pub unsafe extern "C-unwind" fn CG_MakeExplosion(
     cx: Cx,
     origin: *mut vec_t,
     dir: *mut vec_t,
@@ -489,7 +489,7 @@ CG_Bleed
 This is the spurt of blood when a character gets hit
 =================
 */
-pub unsafe extern "C" fn CG_Bleed(cx: Cx, origin: *mut vec_t, entityNum: c_int) {
+pub unsafe extern "C-unwind" fn CG_Bleed(cx: Cx, origin: *mut vec_t, entityNum: c_int) {
     let ex: *mut localEntity_t;
 
     if cx.cv.cg_blood.integer == 0 {
@@ -520,7 +520,7 @@ pub unsafe extern "C" fn CG_Bleed(cx: Cx, origin: *mut vec_t, entityNum: c_int) 
 CG_LaunchGib
 ==================
 */
-pub unsafe extern "C" fn CG_LaunchGib(cx: Cx, origin: *mut vec_t, velocity: *mut vec_t, hModel: qhandle_t) {
+pub unsafe extern "C-unwind" fn CG_LaunchGib(cx: Cx, origin: *mut vec_t, velocity: *mut vec_t, hModel: qhandle_t) {
     let le: *mut localEntity_t;
     let re: *mut refEntity_t;
 
@@ -563,7 +563,7 @@ unsafe fn gib_velocity(velocity: &mut vec3_t) {
     velocity[2] = (GIB_JUMP + crandom() * GIB_VELOCITY) as f32;
 }
 
-pub unsafe extern "C" fn CG_GibPlayer(cx: Cx, playerOrigin: *mut vec_t) {
+pub unsafe extern "C-unwind" fn CG_GibPlayer(cx: Cx, playerOrigin: *mut vec_t) {
     let mut origin: vec3_t = [0.0; 3];
     let mut velocity: vec3_t = [0.0; 3];
 
