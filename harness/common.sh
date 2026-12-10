@@ -100,28 +100,6 @@ q3h_basepath() {
 	fi
 }
 
-# q3h_native_basepath BUILD -> Q3H_BASE: the shared basepath, since our
-# builds link their native modules in. A build from before that, which has
-# Q3H_NATIVE's modules as build/BUILD/$Q3H_GAME/*x86_64.so (build/ref-cnative:
-# id's C cgame, with a quake3 that dlopens it), gets a basepath of its own
-# with them (build/BUILD/harness-base), as every build once did.
-q3h_native_basepath() {
-	Q3H_BASE=$Q3H_BASEPATH
-	[ -n "$Q3H_NATIVE" ] || return 0
-	local m so dlls=()
-	for m in $Q3H_NATIVE; do
-		case $m in game) so=qagamex86_64.so ;; *) so=${m}x86_64.so ;; esac
-		[ -e "$Q3H_ROOT/build/$1/$Q3H_GAME/$so" ] && dlls+=("$so")
-	done
-	[ ${#dlls[@]} -gt 0 ] || return 0
-	Q3H_BASE=$Q3H_ROOT/build/$1/harness-base
-	rm -rf "$Q3H_BASE"
-	q3h_link_paks "$Q3H_BASE"
-	for so in "${dlls[@]}"; do
-		ln -sf "$Q3H_ROOT/build/$1/$Q3H_GAME/$so" "$Q3H_BASE/$Q3H_GAME/$so"
-	done
-}
-
 # q3h_game_cvars -> appends +set fs_game to Q3H_CMD for missionpack (baseq3
 # runs keep the command line they had)
 q3h_game_cvars() {
@@ -174,7 +152,7 @@ q3h_client() {
 	*)
 		# any build directory under build/ (cargo xtask dist)
 		q3h_basepath
-		q3h_native_basepath "$1"
+		Q3H_BASE=$Q3H_BASEPATH
 		Q3H_CMD=("$Q3H_ROOT/build/$1/quake3")
 		;;
 	esac
@@ -215,7 +193,7 @@ q3h_server() {
 	*)
 		# any build directory under build/ (cargo xtask dist)
 		q3h_basepath
-		q3h_native_basepath "$1"
+		Q3H_BASE=$Q3H_BASEPATH
 		Q3H_CMD=("$Q3H_ROOT/build/$1/q3ded")
 		;;
 	esac

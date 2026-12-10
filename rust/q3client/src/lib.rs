@@ -1,5 +1,4 @@
-//! The quake3 client's Rust code in one static library: main(), and the
-//! host it installs for qcommon (q3host's traits): the Unix platform layer,
+//! The quake3 client: [`run`], which installs the it installs for qcommon (q3host's traits): the Unix platform layer,
 //! q3cl's client, q3sv's server, SDL's devices and q3renderer; and the game
 //! modules it links (q3game, q3cgame, q3ui and their missionpack crates).
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.

@@ -1,7 +1,7 @@
 [package]
 name = "q3client"
 version = "0.1.0"
-description = "The Rust half of the quake3 client: one static library, so Rust's runtime is linked once"
+description = "The quake3 executable: the client"
 edition.workspace = true
 license.workspace = true
 publish = false

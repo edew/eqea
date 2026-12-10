@@ -3,7 +3,7 @@
 //!
 //! `cargo xtask dist DIR [--debug] [--asan] [--sdl-bundled] [-- CARGO_ARGS]`
 //! builds the game with cargo and lays it out in build/DIR (DIR with a `/`
-//! is a path) as the CMake build did, so harness/ runs it unchanged:
+//! is a path), as harness/ expects:
 //!
 //! ```text
 //! build/DIR/quake3                       the client       (q3client's bin)
@@ -15,18 +15,18 @@
 //! no `*x86_64.so` files. Ones an older dist left in build/DIR/baseq3 and
 //! build/DIR/missionpack are removed.
 //!
-//! The variants (CMakeLists.txt's options):
-//! - default: the release profile (CMAKE_BUILD_TYPE Release).
-//! - `--debug`: the dev profile (CMAKE_BUILD_TYPE Debug): debug assertions,
+//! The variants:
+//! - default: the release profile.
+//! - `--debug`: the dev profile: debug assertions,
 //!   and q3vk turns Khronos validation on by default.
-//! - `--asan` (Q3_SANITIZE): the Rust with AddressSanitizer through stable
+//! - `--asan`: the Rust with AddressSanitizer through stable
 //!   rustc's unstable flag (RUSTC_BOOTSTRAP=1, -Zsanitizer=address), debug
 //!   assertions, overflow checks and frame pointers, for an explicit
 //!   `--target` so build scripts and proc-macros stay uninstrumented (std is
 //!   not rebuilt; its allocations still go through ASan's malloc).
 //!   The executables link GCC's ASan runtime (libasan.so, first;
 //!   `-Zexternal-clangrt` so rustc does not add its own).
-//! - `--sdl-bundled` (Q3_SDL_BUNDLED): SDL3 built from source and linked
+//! - `--sdl-bundled`: SDL3 built from source and linked
 //!   statically (sdl3-sys's build-from-source-static), instead of the
 //!   system's libSDL3.
 //!

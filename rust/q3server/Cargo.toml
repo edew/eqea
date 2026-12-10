@@ -1,7 +1,7 @@
 [package]
 name = "q3server"
 version = "0.1.0"
-description = "The Rust half of q3ded: one static library"
+description = "The q3ded executable: the dedicated server"
 edition.workspace = true
 license.workspace = true
 publish = false

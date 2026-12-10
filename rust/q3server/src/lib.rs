@@ -1,5 +1,5 @@
-//! q3ded's Rust code in one static library: main(), and the host it
-//! installs for qcommon (q3host's traits): the Unix platform layer, q3sv's
+//! q3ded, the dedicated server: [`run`], which installs the host for
+//! qcommon (q3host's traits): the Unix platform layer, q3sv's
 //! server, and q3null's client and devices (code/null), whose client
 //! makes this the dedicated server (`DEDICATED` in the C); and the game
 //! modules it links (q3game, q3game-mp).
