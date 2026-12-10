@@ -383,6 +383,8 @@ fn ip() -> impl Strategy<Value = String> {
         }),
         1 => "[0-9.*a-z: ]{0,20}",
         1 => prop::sample::select(vec!["", "bot", "localhost", "loopback"]).prop_map(String::from),
+        // a few fixed ones, so that removes hit and adds refill freed spots
+        6 => prop::sample::select(vec!["10.0.0.1", "10.0.0.2", "192.168.*.*"]).prop_map(String::from),
     ]
 }
 

@@ -44,13 +44,11 @@ pub unsafe extern "C" fn trap_Cvar_VariableValue(var_name: *const c_char) -> f32
 G_ParseInfos
 ===============
 */
-pub unsafe fn G_ParseInfos(mut buf: *mut c_char, max: c_int, infos: *mut *mut c_char, g: &mut Game) -> c_int {
+/// Parses the info blocks of buf onto infos, up to max of them in all.
+pub unsafe fn G_ParseInfos(mut buf: *mut c_char, max: c_int, infos: &mut Vec<*mut c_char>, g: &mut Game) {
     let mut token: *mut c_char;
-    let mut count: c_int;
     let mut key = [0 as c_char; MAX_TOKEN_CHARS as usize];
     let mut info = [0 as c_char; MAX_INFO_STRING as usize];
-
-    count = 0;
 
     loop {
         token = COM_Parse(&mut buf);
@@ -62,7 +60,7 @@ pub unsafe fn G_ParseInfos(mut buf: *mut c_char, max: c_int, infos: *mut *mut c_
             break;
         }
 
-        if count == max {
+        if infos.len() == max as usize {
             com_printf!(c!("Max infos exceeded\n"));
             break;
         }
@@ -86,16 +84,14 @@ pub unsafe fn G_ParseInfos(mut buf: *mut c_char, max: c_int, infos: *mut *mut c_
             Info_SetValueForKey(info.as_mut_ptr(), key.as_ptr(), token);
         }
         //NOTE: extra space for arena number
-        let slot = infos.offset(count as isize);
-        *slot = G_Alloc(
+        let slot = G_Alloc(
             (strlen(info.as_ptr()) + strlen(c!("\\num\\")) + strlen(va!(c!("%d"), MAX_ARENAS)) + 1) as c_int, g
         ) as *mut c_char;
-        if !(*slot).is_null() {
-            strcpy(*slot, info.as_ptr());
-            count += 1;
+        if !slot.is_null() {
+            strcpy(slot, info.as_ptr());
+            infos.push(slot);
         }
     }
-    count
 }
 
 /*
@@ -123,11 +119,9 @@ unsafe fn G_LoadArenasFromFile(filename: *mut c_char, g: &mut Game) {
     buf[len as usize] = 0;
     trap_FS_FCloseFile(f);
 
-    g.g_numArenas += G_ParseInfos(
-        buf.as_mut_ptr(),
-        MAX_ARENAS - g.g_numArenas,
-        (addr_of_mut!(g.g_arenaInfos) as *mut *mut c_char).offset(g.g_numArenas as isize), g
-    );
+    let mut infos = core::mem::take(&mut g.g_arenaInfos);
+    G_ParseInfos(buf.as_mut_ptr(), MAX_ARENAS, &mut infos, g);
+    g.g_arenaInfos = infos;
 }
 
 /*
@@ -145,7 +139,7 @@ unsafe fn G_LoadArenas(g: &mut Game) {
     let mut n: c_int;
     let mut dirlen: c_int;
 
-    g.g_numArenas = 0;
+    g.g_arenaInfos.clear();
 
     trap_Cvar_Register(Some(&mut arenasFile), c"g_arenasFile", c"", CVAR_INIT | CVAR_ROM);
     if arenasFile.string[0] != 0 {
@@ -167,10 +161,10 @@ unsafe fn G_LoadArenas(g: &mut Game) {
         i += 1;
         dirptr = dirptr.offset(dirlen as isize + 1);
     }
-    trap_Printf(cs(va!(c!("%i arenas parsed\n"), g.g_numArenas)));
+    trap_Printf(cs(va!(c!("%i arenas parsed\n"), (g.g_arenaInfos.len() as c_int))));
 
     n = 0;
-    while n < g.g_numArenas {
+    while n < (g.g_arenaInfos.len() as c_int) {
         Info_SetValueForKey(g.g_arenaInfos[n as usize], c!("num"), va!(c!("%i"), n));
         n += 1;
     }
@@ -185,7 +179,7 @@ pub unsafe fn G_GetArenaInfoByMap(map: *const c_char, g: &mut Game) -> *const c_
     let mut n: c_int;
 
     n = 0;
-    while n < g.g_numArenas {
+    while n < (g.g_arenaInfos.len() as c_int) {
         if Q_stricmp(Info_ValueForKey(g.g_arenaInfos[n as usize], c!("map")), map) == 0 {
             return g.g_arenaInfos[n as usize];
         }
@@ -237,7 +231,7 @@ pub unsafe fn G_AddRandomBot(team: c_int, g: &mut Game) {
 
     num = 0;
     n = 0;
-    while n < g.g_numBots {
+    while n < (g.g_botInfos.len() as c_int) {
         value = Info_ValueForKey(g.g_botInfos[n as usize], c!("name"));
         //
         i = 0;
@@ -267,7 +261,7 @@ pub unsafe fn G_AddRandomBot(team: c_int, g: &mut Game) {
     }
     num = c_ftoi(random() * num as f32);
     n = 0;
-    while n < g.g_numBots {
+    while n < (g.g_botInfos.len() as c_int) {
         value = Info_ValueForKey(g.g_botInfos[n as usize], c!("name"));
         //
         i = 0;
@@ -808,7 +802,7 @@ pub unsafe fn Svcmd_BotList_f(g: &mut Game) {
 
     trap_Printf(c"^1name             model            aifile              funname\n");
     i = 0;
-    while i < g.g_numBots {
+    while i < (g.g_botInfos.len() as c_int) {
         let bi = g.g_botInfos[i as usize];
         strcpy(name.as_mut_ptr(), Info_ValueForKey(bi, c!("name")));
         if name[0] == 0 {
@@ -919,11 +913,9 @@ unsafe fn G_LoadBotsFromFile(filename: *mut c_char, g: &mut Game) {
     buf[len as usize] = 0;
     trap_FS_FCloseFile(f);
 
-    g.g_numBots += G_ParseInfos(
-        buf.as_mut_ptr(),
-        MAX_BOTS - g.g_numBots,
-        (addr_of_mut!(g.g_botInfos) as *mut *mut c_char).offset(g.g_numBots as isize), g
-    );
+    let mut infos = core::mem::take(&mut g.g_botInfos);
+    G_ParseInfos(buf.as_mut_ptr(), MAX_BOTS, &mut infos, g);
+    g.g_botInfos = infos;
 }
 
 /*
@@ -944,7 +936,7 @@ unsafe fn G_LoadBots(g: &mut Game) {
         return;
     }
 
-    g.g_numBots = 0;
+    g.g_botInfos.clear();
 
     trap_Cvar_Register(Some(&mut botsFile), c"g_botsFile", c"", CVAR_INIT | CVAR_ROM);
     if botsFile.string[0] != 0 {
@@ -966,7 +958,7 @@ unsafe fn G_LoadBots(g: &mut Game) {
         i += 1;
         dirptr = dirptr.offset(dirlen as isize + 1);
     }
-    trap_Printf(cs(va!(c!("%i bots parsed\n"), g.g_numBots)));
+    trap_Printf(cs(va!(c!("%i bots parsed\n"), (g.g_botInfos.len() as c_int))));
 }
 
 /*
@@ -979,7 +971,7 @@ pub unsafe fn G_GetBotInfoByName(name: *const c_char, g: &mut Game) -> *mut c_ch
     let mut value: *mut c_char;
 
     n = 0;
-    while n < g.g_numBots {
+    while n < (g.g_botInfos.len() as c_int) {
         value = Info_ValueForKey(g.g_botInfos[n as usize], c!("name"));
         if Q_stricmp(value, name) == 0 {
             return g.g_botInfos[n as usize];

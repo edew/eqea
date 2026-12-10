@@ -138,21 +138,18 @@ UpdateIPBans
 unsafe fn UpdateIPBans(g: &mut Game) {
     let mut b: [byte; 4];
     let mut m: [byte; 4];
-    let mut i: c_int;
     let mut j: usize;
     let mut iplist_final = [0 as c_char; MAX_CVAR_VALUE_STRING as usize];
     let mut ip = [0 as c_char; 64];
 
     iplist_final[0] = 0;
-    i = 0;
-    while i < g.numIPFilters {
-        if g.ipFilters[i as usize].compare == 0xffffffff {
-            i += 1;
+    for f in &g.ipFilters {
+        if f.compare == 0xffffffff {
             continue;
         }
 
-        b = g.ipFilters[i as usize].compare.to_ne_bytes();
-        m = g.ipFilters[i as usize].mask.to_ne_bytes();
+        b = f.compare.to_ne_bytes();
+        m = f.mask.to_ne_bytes();
         ip[0] = 0;
         j = 0;
         while j < 4 {
@@ -170,7 +167,6 @@ unsafe fn UpdateIPBans(g: &mut Game) {
             com_printf!(c!("g_banIPs overflowed at MAX_CVAR_VALUE_STRING\n"));
             break;
         }
-        i += 1;
     }
 
     trap_Cvar_Set(c"g_banIPs", cs(iplist_final.as_ptr()));
@@ -205,12 +201,10 @@ pub unsafe fn G_FilterPacket(from: *mut c_char, g: &mut Game) -> qboolean {
 
     in_ = c_uint::from_ne_bytes(m);
 
-    i = 0;
-    while i < g.numIPFilters as usize {
-        if (in_ & g.ipFilters[i].mask) == g.ipFilters[i].compare {
+    for f in &g.ipFilters {
+        if (in_ & f.mask) == f.compare {
             return (g_filterBan.integer != 0) as qboolean;
         }
-        i += 1;
     }
 
     (g_filterBan.integer == 0) as qboolean
@@ -222,25 +216,21 @@ AddIP
 =================
 */
 unsafe fn AddIP(str: *mut c_char, g: &mut Game) {
-    let mut i: c_int;
-
-    i = 0;
-    while i < g.numIPFilters {
-        if g.ipFilters[i as usize].compare == 0xffffffff {
-            break; // free spot
+    // a free spot, else a new one
+    let i = match g.ipFilters.iter().position(|f| f.compare == 0xffffffff) {
+        Some(i) => i,
+        None => {
+            if g.ipFilters.len() == MAX_IPFILTERS as usize {
+                g_printf!(c!("IP filter list is full\n"));
+                return;
+            }
+            g.ipFilters.push(ipFilter_t { mask: 0, compare: 0 });
+            g.ipFilters.len() - 1
         }
-        i += 1;
-    }
-    if i == g.numIPFilters {
-        if g.numIPFilters == MAX_IPFILTERS {
-            g_printf!(c!("IP filter list is full\n"));
-            return;
-        }
-        g.numIPFilters += 1;
-    }
+    };
 
-    if StringToFilter(str, addr_of_mut!(g.ipFilters[i as usize])) == 0 {
-        g.ipFilters[i as usize].compare = 0xffffffffu32;
+    if StringToFilter(str, &mut g.ipFilters[i]) == 0 {
+        g.ipFilters[i].compare = 0xffffffffu32;
     }
 
     UpdateIPBans(g);
@@ -301,7 +291,6 @@ Svcmd_RemoveIP_f
 */
 pub unsafe fn Svcmd_RemoveIP_f(g: &mut Game) {
     let mut f = ipFilter_t { mask: 0, compare: 0 };
-    let mut i: c_int;
     let mut str = [0 as c_char; MAX_TOKEN_CHARS as usize];
 
     if trap_Argc() < 2 {
@@ -315,16 +304,12 @@ pub unsafe fn Svcmd_RemoveIP_f(g: &mut Game) {
         return;
     }
 
-    i = 0;
-    while i < g.numIPFilters {
-        if g.ipFilters[i as usize].mask == f.mask && g.ipFilters[i as usize].compare == f.compare {
-            g.ipFilters[i as usize].compare = 0xffffffffu32;
-            g_printf!(c!("Removed.\n"));
+    if let Some(i) = g.ipFilters.iter().position(|x| x.mask == f.mask && x.compare == f.compare) {
+        g.ipFilters[i].compare = 0xffffffffu32;
+        g_printf!(c!("Removed.\n"));
 
-            UpdateIPBans(g);
-            return;
-        }
-        i += 1;
+        UpdateIPBans(g);
+        return;
     }
 
     g_printf!(c!("Didn't find %s.\n"), str.as_ptr());

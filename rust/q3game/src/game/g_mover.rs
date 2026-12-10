@@ -124,17 +124,16 @@ pub unsafe fn G_TryPushingEntity(
 
     // save off the old position
     // (the C tests `>`, which lets one entry be written past the end)
-    if g.pushed_p >= (addr_of_mut!(g.pushed) as *mut pushed_t).add(MAX_GENTITIES as usize) {
+    if g.pushed.len() >= MAX_GENTITIES as usize {
         g_error!(c!("pushed_p > &pushed[MAX_GENTITIES]"));
     }
-    (*g.pushed_p).ent = check;
-    VectorCopy((*check).s.pos.trBase.as_ptr(), (*g.pushed_p).origin.as_mut_ptr());
-    VectorCopy((*check).s.apos.trBase.as_ptr(), (*g.pushed_p).angles.as_mut_ptr());
+    // (deltayaw is read for clients only, as it is set)
+    let mut saved = pushed_t { ent: check, origin: (*check).s.pos.trBase, angles: (*check).s.apos.trBase, deltayaw: 0.0 };
     if !(*check).client.is_null() {
-        (*g.pushed_p).deltayaw = (*(*check).client).ps.delta_angles[YAW] as f32;
-        VectorCopy((*(*check).client).ps.origin.as_ptr(), (*g.pushed_p).origin.as_mut_ptr());
+        saved.deltayaw = (*(*check).client).ps.delta_angles[YAW] as f32;
+        saved.origin = (*(*check).client).ps.origin;
     }
-    g.pushed_p = g.pushed_p.add(1);
+    g.pushed.push(saved);
 
     // try moving the contacted entity
     // figure movement due to the pusher's amove
@@ -181,15 +180,16 @@ pub unsafe fn G_TryPushingEntity(
     // if it is ok to leave in the old position, do it
     // this is only relevent for riding entities, not pushed
     // Sliding trapdoors can cause this.
-    VectorCopy((*g.pushed_p.sub(1)).origin.as_ptr(), (*check).s.pos.trBase.as_mut_ptr());
+    let last = g.pushed[g.pushed.len() - 1];
+    (*check).s.pos.trBase = last.origin;
     if !(*check).client.is_null() {
-        VectorCopy((*g.pushed_p.sub(1)).origin.as_ptr(), (*(*check).client).ps.origin.as_mut_ptr());
+        (*(*check).client).ps.origin = last.origin;
     }
-    VectorCopy((*g.pushed_p.sub(1)).angles.as_ptr(), (*check).s.apos.trBase.as_mut_ptr());
+    (*check).s.apos.trBase = last.angles;
     block = G_TestEntityPosition(check);
     if block.is_null() {
         (*check).s.groundEntityNum = -1;
-        g.pushed_p = g.pushed_p.sub(1);
+        g.pushed.pop();
         return qtrue;
     }
 
@@ -278,7 +278,6 @@ pub unsafe fn G_MoverPush(
     let mut check: *mut gentity_t;
     let mut mins: vec3_t = [0.0; 3];
     let mut maxs: vec3_t = [0.0; 3];
-    let mut p: *mut pushed_t;
     let mut entityList: [c_int; MAX_GENTITIES as usize] = [0; MAX_GENTITIES as usize];
     let listedEntities: c_int;
     let mut totalMins: vec3_t = [0.0; 3];
@@ -417,16 +416,14 @@ pub unsafe fn G_MoverPush(
         // move back any entities we already moved
         // go backwards, so if the same entity was pushed
         // twice, it goes back to the original position
-        p = g.pushed_p;
-        while p > addr_of_mut!(g.pushed) as *mut pushed_t {
-            p = p.sub(1);
-            VectorCopy((*p).origin.as_ptr(), (*(*p).ent).s.pos.trBase.as_mut_ptr());
-            VectorCopy((*p).angles.as_ptr(), (*(*p).ent).s.apos.trBase.as_mut_ptr());
-            if !(*(*p).ent).client.is_null() {
-                (*(*(*p).ent).client).ps.delta_angles[YAW] = c_ftoi((*p).deltayaw);
-                VectorCopy((*p).origin.as_ptr(), (*(*(*p).ent).client).ps.origin.as_mut_ptr());
+        for p in g.pushed.iter().rev() {
+            (*p.ent).s.pos.trBase = p.origin;
+            (*p.ent).s.apos.trBase = p.angles;
+            if !(*p.ent).client.is_null() {
+                (*(*p.ent).client).ps.delta_angles[YAW] = c_ftoi(p.deltayaw);
+                (*(*p.ent).client).ps.origin = p.origin;
             }
-            trap_LinkEntity(&mut *(*p).ent);
+            trap_LinkEntity(&mut *p.ent);
         }
         return qfalse;
     }
@@ -452,7 +449,7 @@ pub unsafe fn G_MoverTeam(ent: *mut gentity_t, g: &mut Game) {
     // make sure all team slaves can move before commiting
     // any moves or calling any think functions
     // if the move is blocked, all moved objects will be backed out
-    g.pushed_p = addr_of_mut!(g.pushed) as *mut pushed_t;
+    g.pushed.clear();
     part = ent;
     while !part.is_null() {
         // get current position

@@ -49,25 +49,19 @@ unsafe fn remap_strcpy(dest: *mut c_char, src: *const c_char) {
 }
 
 pub unsafe fn AddRemap(oldShader: *const c_char, newShader: *const c_char, timeOffset: f32, g: &mut Game) {
-    let shaders = addr_of_mut!(g.remappedShaders) as *mut shaderRemap_t;
-    let mut i: c_int = 0;
-
-    while i < g.remapCount {
-        let r = shaders.add(i as usize);
-        if Q_stricmp(oldShader, (*r).oldShader.as_ptr()) == 0 {
+    for r in g.remappedShaders.iter_mut() {
+        if Q_stricmp(oldShader, r.oldShader.as_ptr()) == 0 {
             // found it, just update this one
-            remap_strcpy((*r).newShader.as_mut_ptr(), newShader);
-            (*r).timeOffset = timeOffset;
+            remap_strcpy(r.newShader.as_mut_ptr(), newShader);
+            r.timeOffset = timeOffset;
             return;
         }
-        i += 1;
     }
-    if g.remapCount < MAX_SHADER_REMAPS as c_int {
-        let r = shaders.add(g.remapCount as usize);
-        remap_strcpy((*r).newShader.as_mut_ptr(), newShader);
-        remap_strcpy((*r).oldShader.as_mut_ptr(), oldShader);
-        (*r).timeOffset = timeOffset;
-        g.remapCount += 1;
+    if g.remappedShaders.len() < MAX_SHADER_REMAPS {
+        let mut r = shaderRemap_t { oldShader: [0; MAX_QPATH as usize], newShader: [0; MAX_QPATH as usize], timeOffset };
+        remap_strcpy(r.newShader.as_mut_ptr(), newShader);
+        remap_strcpy(r.oldShader.as_mut_ptr(), oldShader);
+        g.remappedShaders.push(r);
     }
 }
 
@@ -75,12 +69,9 @@ pub unsafe fn AddRemap(oldShader: *const c_char, newShader: *const c_char, timeO
 pub unsafe fn BuildShaderStateConfig(g: &mut Game) -> *const c_char {
     let buff = addr_of_mut!(g.BuildShaderStateConfig_buff) as *mut c_char;
     let mut out = [0 as c_char; (MAX_QPATH as usize * 2) + 5];
-    let shaders = addr_of_mut!(g.remappedShaders) as *mut shaderRemap_t;
 
     memset(buff as *mut c_void, 0, MAX_STRING_CHARS as usize);
-    let mut i: c_int = 0;
-    while i < g.remapCount {
-        let r = shaders.add(i as usize);
+    for r in g.remappedShaders.iter() {
         com_sprintf!(
             out.as_mut_ptr(),
             (MAX_QPATH * 2) + 5,
@@ -90,7 +81,6 @@ pub unsafe fn BuildShaderStateConfig(g: &mut Game) -> *const c_char {
             (*r).timeOffset as f64,
         );
         Q_strcat(buff, (MAX_STRING_CHARS * 4) as c_int, out.as_ptr());
-        i += 1;
     }
     buff
 }
