@@ -10,7 +10,6 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
-use crate::tr_animation::RB_SurfaceAnim;
 use crate::tr_main::Renderer;
 use crate::tr_backend::{GL_Bind, GL_State};
 use crate::tr_init::{r_lodCurveError, r_railCoreWidth, r_railSegmentLength, r_railWidth};
@@ -928,7 +927,6 @@ pub(crate) unsafe fn rb_surface(r: &mut Renderer, surface: *mut surfaceType_t) {
         SF_TRIANGLES => RB_SurfaceTriangles(r, surface as *mut srfTriangles_t),
         SF_POLY => RB_SurfacePolychain(r, surface as *mut srfPoly_t),
         SF_MD3 => RB_SurfaceMesh(r, surface as *mut md3Surface_t),
-        SF_MD4 => RB_SurfaceAnim(r, surface as *mut md4Surface_t),
         SF_FLARE => RB_SurfaceFlare(surface as *mut srfFlare_t),
         SF_ENTITY => RB_SurfaceEntity(r, surface),
         _ => RB_SurfaceBad(surface),

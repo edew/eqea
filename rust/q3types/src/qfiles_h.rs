@@ -15,8 +15,6 @@ pub const MD3_MAX_FRAMES: i32 = 1024;
 pub const MD3_MAX_SURFACES: i32 = 32;
 pub const MD3_MAX_TAGS: i32 = 16;
 pub const MD3_XYZ_SCALE: f64 = 0.015625;
-pub const MD4_VERSION: i32 = 1;
-pub const MD4_MAX_BONES: i32 = 128;
 pub const BSP_VERSION: i32 = 46;
 pub const MAX_MAP_MODELS: i32 = 1024;
 pub const MAX_MAP_BRUSHES: i32 = 32768;
@@ -176,94 +174,6 @@ pub struct md3Header_t {
     pub ofsEnd: ::core::ffi::c_int,
 }
 impl Default for md3Header_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-#[repr(C)]
-#[derive(Debug, Default, Copy, Clone)]
-pub struct md4Weight_t {
-    pub boneIndex: ::core::ffi::c_int,
-    pub boneWeight: f32,
-    pub offset: vec3_t,
-}
-#[repr(C)]
-#[derive(Debug, Default, Copy, Clone)]
-pub struct md4Vertex_t {
-    pub normal: vec3_t,
-    pub texCoords: vec2_t,
-    pub numWeights: ::core::ffi::c_int,
-    pub weights: [md4Weight_t; 1usize],
-}
-#[repr(C)]
-#[derive(Debug, Default, Copy, Clone)]
-pub struct md4Triangle_t {
-    pub indexes: [::core::ffi::c_int; 3usize],
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct md4Surface_t {
-    pub ident: ::core::ffi::c_int,
-    pub name: [::core::ffi::c_char; 64usize],
-    pub shader: [::core::ffi::c_char; 64usize],
-    pub shaderIndex: ::core::ffi::c_int,
-    pub ofsHeader: ::core::ffi::c_int,
-    pub numVerts: ::core::ffi::c_int,
-    pub ofsVerts: ::core::ffi::c_int,
-    pub numTriangles: ::core::ffi::c_int,
-    pub ofsTriangles: ::core::ffi::c_int,
-    pub numBoneReferences: ::core::ffi::c_int,
-    pub ofsBoneReferences: ::core::ffi::c_int,
-    pub ofsEnd: ::core::ffi::c_int,
-}
-impl Default for md4Surface_t {
-    fn default() -> Self {
-        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-#[repr(C)]
-#[derive(Debug, Default, Copy, Clone)]
-pub struct md4Bone_t {
-    pub matrix: [[f32; 4usize]; 3usize],
-}
-#[repr(C)]
-#[derive(Debug, Default, Copy, Clone)]
-pub struct md4Frame_t {
-    pub bounds: [vec3_t; 2usize],
-    pub localOrigin: vec3_t,
-    pub radius: f32,
-    pub bones: [md4Bone_t; 1usize],
-}
-#[repr(C)]
-#[derive(Debug, Default, Copy, Clone)]
-pub struct md4LOD_t {
-    pub numSurfaces: ::core::ffi::c_int,
-    pub ofsSurfaces: ::core::ffi::c_int,
-    pub ofsEnd: ::core::ffi::c_int,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct md4Header_t {
-    pub ident: ::core::ffi::c_int,
-    pub version: ::core::ffi::c_int,
-    pub name: [::core::ffi::c_char; 64usize],
-    pub numFrames: ::core::ffi::c_int,
-    pub numBones: ::core::ffi::c_int,
-    pub ofsBoneNames: ::core::ffi::c_int,
-    pub ofsFrames: ::core::ffi::c_int,
-    pub numLODs: ::core::ffi::c_int,
-    pub ofsLODs: ::core::ffi::c_int,
-    pub ofsEnd: ::core::ffi::c_int,
-}
-impl Default for md4Header_t {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {

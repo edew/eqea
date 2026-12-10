@@ -1,9 +1,11 @@
-//! tr_model.c: model loading and caching (MD3 meshes with up to three LODs,
-//! MD4 skeletal models), the model list, tags and bounds.
+//! tr_model.c: model loading and caching (MD3 meshes with up to three
+//! LODs), the model list, tags and bounds.
+//!
+//! MD4 skeletal models are gone: no shipped file is one and nothing in 1.32
+//! made them. An .md4 now gets the "unknown fileid" warning like any other
+//! non-MD3 file, and that file's buffer is now freed (the C leaked it).
 //!
 //! Found in the C (kept, defined behaviour):
-//! - RE_RegisterModel: a file with an unknown ident jumps to `fail`
-//!   without `ri.FS_FreeFile`, so that file buffer is never freed.
 //! - RE_RegisterModel: when a lower LOD fails to load after a higher one
 //!   loaded, the duplication loop starts one below the failed LOD and
 //!   copies the failed slot's pointer (which R_LoadMD3 may have set before
@@ -28,7 +30,6 @@ use q3shared::q_math::{AxisClear, VectorNormalize};
 use q3shared::q_shared::{Q_strlwr, Q_strncpyz};
 
 const MD3_IDENT: c_int = ((b'3' as c_int) << 24) + ((b'P' as c_int) << 16) + ((b'D' as c_int) << 8) + b'I' as c_int;
-const MD4_IDENT: c_int = ((b'4' as c_int) << 24) + ((b'P' as c_int) << 16) + ((b'D' as c_int) << 8) + b'I' as c_int;
 
 /// LL(x): x = LittleLong(x)
 macro_rules! LL {
@@ -156,17 +157,13 @@ pub(crate) unsafe fn RE_RegisterModel(r: &mut Renderer, name: *const c_char) -> 
 
             r.loadmodel = mod_;
 
-            let ident = LittleLong(*buf as c_int);
-            if ident == MD4_IDENT {
-                loaded = R_LoadMD4(r, mod_, buf as *mut c_void, name);
-            } else {
-                if ident != MD3_IDENT {
-                    ri_printf!(PRINT_WARNING, "RE_RegisterModel: unknown fileid for %s\n", name);
-                    break 'fail;
-                }
-
-                loaded = R_LoadMD3(r, mod_, lod, buf as *mut c_void, name);
+            if LittleLong(*buf as c_int) != MD3_IDENT {
+                ri_printf!(PRINT_WARNING, "RE_RegisterModel: unknown fileid for %s\n", name);
+                ri!(FS_FreeFile(buf as *mut c_void));
+                break 'fail;
             }
+
+            loaded = R_LoadMD3(r, mod_, lod, buf as *mut c_void, name);
 
             ri!(FS_FreeFile(buf as *mut c_void));
 
@@ -380,183 +377,6 @@ unsafe fn R_LoadMD3(r: &mut Renderer, mod_: *mut model_t, lod: c_int, buffer: *m
         // find the next surface
         surf = (surf as *mut byte).offset((*surf).ofsEnd as isize) as *mut md3Surface_t;
         i += 1;
-    }
-
-    qtrue
-}
-
-/*
-=================
-R_LoadMD4
-=================
-*/
-unsafe fn R_LoadMD4(r: &mut Renderer, mod_: *mut model_t, buffer: *mut c_void, mod_name: *const c_char) -> qboolean {
-    let pinmodel = buffer as *mut md4Header_t;
-
-    let version = LittleLong((*pinmodel).version);
-    if version != MD4_VERSION {
-        ri_printf!(
-            PRINT_WARNING,
-            "R_LoadMD4: %s has wrong version (%i should be %i)\n",
-            mod_name,
-            version,
-            MD4_VERSION
-        );
-        return qfalse;
-    }
-
-    (*mod_).type_ = MOD_MD4;
-    let size = LittleLong((*pinmodel).ofsEnd);
-    (*mod_).dataSize = (*mod_).dataSize.wrapping_add(size);
-    (*mod_).md4 = ri!(Hunk_Alloc(size, h_low)) as *mut md4Header_t;
-    let md4 = (*mod_).md4;
-
-    Com_Memcpy(md4 as *mut c_void, buffer, LittleLong((*pinmodel).ofsEnd) as usize);
-
-    LL!((*md4).ident);
-    LL!((*md4).version);
-    LL!((*md4).numFrames);
-    LL!((*md4).numBones);
-    LL!((*md4).numLODs);
-    LL!((*md4).ofsFrames);
-    LL!((*md4).ofsLODs);
-    LL!((*md4).ofsEnd);
-
-    if (*md4).numFrames < 1 {
-        ri_printf!(PRINT_WARNING, "R_LoadMD4: %s has no frames\n", mod_name);
-        return qfalse;
-    }
-
-    // we don't need to swap tags in the renderer, they aren't used
-
-    // swap all the frames
-    // offsetof( md4Frame_t, bones[ md4->numBones ] )
-    let frameSize: c_int = (std::mem::offset_of!(md4Frame_t, bones) as c_int)
-        .wrapping_add((*md4).numBones.wrapping_mul(size_of::<md4Bone_t>() as c_int));
-    let mut i: c_int = 0;
-    while i < (*md4).numFrames {
-        let frame = (md4 as *mut byte).offset((*md4).ofsFrames.wrapping_add(i.wrapping_mul(frameSize)) as isize)
-            as *mut md4Frame_t;
-        (*frame).radius = LittleFloat((*frame).radius);
-        for j in 0..3 {
-            (*frame).bounds[0][j] = LittleFloat((*frame).bounds[0][j]);
-            (*frame).bounds[1][j] = LittleFloat((*frame).bounds[1][j]);
-            (*frame).localOrigin[j] = LittleFloat((*frame).localOrigin[j]);
-        }
-        // j < md4->numBones * sizeof( md4Bone_t ) / 4, in size_t
-        let nfloats = ((*md4).numBones as i64 as u64).wrapping_mul(size_of::<md4Bone_t>() as u64) / 4;
-        let bones = (*frame).bones.as_mut_ptr() as *mut f32;
-        let mut j: c_int = 0;
-        while (j as i64 as u64) < nfloats {
-            *bones.offset(j as isize) = LittleFloat(*bones.offset(j as isize));
-            j += 1;
-        }
-        i += 1;
-    }
-
-    // swap all the LOD's
-    let mut lod = (md4 as *mut byte).offset((*md4).ofsLODs as isize) as *mut md4LOD_t;
-    let mut lodindex = 0;
-    while lodindex < (*md4).numLODs {
-        // swap all the surfaces
-        let mut surf = (lod as *mut byte).offset((*lod).ofsSurfaces as isize) as *mut md4Surface_t;
-        i = 0;
-        while i < (*lod).numSurfaces {
-            LL!((*surf).ident);
-            LL!((*surf).numTriangles);
-            LL!((*surf).ofsTriangles);
-            LL!((*surf).numVerts);
-            LL!((*surf).ofsVerts);
-            LL!((*surf).ofsEnd);
-
-            if (*surf).numVerts > SHADER_MAX_VERTEXES {
-                ri_error!(
-                    ERR_DROP,
-                    "R_LoadMD3: %s has more than %i verts on a surface (%i)",
-                    mod_name,
-                    SHADER_MAX_VERTEXES,
-                    (*surf).numVerts
-                );
-            }
-            if (*surf).numTriangles.wrapping_mul(3) > SHADER_MAX_INDEXES {
-                ri_error!(
-                    ERR_DROP,
-                    "R_LoadMD3: %s has more than %i triangles on a surface (%i)",
-                    mod_name,
-                    SHADER_MAX_INDEXES / 3,
-                    (*surf).numTriangles
-                );
-            }
-
-            // change to surface identifier
-            (*surf).ident = SF_MD4 as c_int;
-
-            // lowercase the surface name so skin compares are faster
-            Q_strlwr((*surf).name.as_mut_ptr());
-
-            // register the shaders
-            let sh = R_FindShader(r, (*surf).shader.as_ptr(), LIGHTMAP_NONE, qtrue);
-            if (*sh).defaultShader != 0 {
-                (*surf).shaderIndex = 0;
-            } else {
-                (*surf).shaderIndex = (*sh).index;
-            }
-
-            // swap all the triangles
-            let mut tri = (surf as *mut byte).offset((*surf).ofsTriangles as isize) as *mut md4Triangle_t;
-            let mut j = 0;
-            while j < (*surf).numTriangles {
-                LL!((*tri).indexes[0]);
-                LL!((*tri).indexes[1]);
-                LL!((*tri).indexes[2]);
-                j += 1;
-                tri = tri.add(1);
-            }
-
-            // swap all the vertexes
-            // FIXME
-            // This makes TFC's skeletons work.  Shouldn't be necessary anymore, but left
-            // in for reference.
-            //v = (md4Vertex_t *) ( (byte *)surf + surf->ofsVerts + 12);
-            let mut v = (surf as *mut byte).offset((*surf).ofsVerts as isize) as *mut md4Vertex_t;
-            j = 0;
-            while j < (*surf).numVerts {
-                (*v).normal[0] = LittleFloat((*v).normal[0]);
-                (*v).normal[1] = LittleFloat((*v).normal[1]);
-                (*v).normal[2] = LittleFloat((*v).normal[2]);
-
-                (*v).texCoords[0] = LittleFloat((*v).texCoords[0]);
-                (*v).texCoords[1] = LittleFloat((*v).texCoords[1]);
-
-                (*v).numWeights = LittleLong((*v).numWeights);
-
-                let w = (*v).weights.as_mut_ptr();
-                let mut k = 0;
-                while k < (*v).numWeights {
-                    let wk = w.offset(k as isize);
-                    (*wk).boneIndex = LittleLong((*wk).boneIndex);
-                    (*wk).boneWeight = LittleFloat((*wk).boneWeight);
-                    (*wk).offset[0] = LittleFloat((*wk).offset[0]);
-                    (*wk).offset[1] = LittleFloat((*wk).offset[1]);
-                    (*wk).offset[2] = LittleFloat((*wk).offset[2]);
-                    k += 1;
-                }
-                // FIXME
-                // This makes TFC's skeletons work.  Shouldn't be necessary anymore, but left
-                // in for reference.
-                //v = (md4Vertex_t *)( ( byte * )&v->weights[v->numWeights] + 12 );
-                v = w.offset((*v).numWeights as isize) as *mut md4Vertex_t;
-                j += 1;
-            }
-
-            // find the next surface
-            surf = (surf as *mut byte).offset((*surf).ofsEnd as isize) as *mut md4Surface_t;
-            i += 1;
-        }
-
-        // find the next LOD
-        lod = (lod as *mut byte).offset((*lod).ofsEnd as isize) as *mut md4LOD_t;
-        lodindex += 1;
     }
 
     qtrue

@@ -10,7 +10,6 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
 use q3shared::global::Global;
-use crate::tr_animation::R_AddAnimSurfaces;
 use crate::tr_backend::{GL_Bind, GL_Cull, GL_State};
 use crate::tr_cmds::{R_AddDrawSurfCmd, R_SyncRenderThread};
 use crate::tr_init::{
@@ -1300,7 +1299,6 @@ pub(crate) unsafe fn R_AddEntitySurfaces(r: &mut Renderer) {
                 } else {
                     match (*r.tr.currentModel).type_ {
                         MOD_MESH => R_AddMD3Surfaces(r, ent),
-                        MOD_MD4 => R_AddAnimSurfaces(r, ent),
                         MOD_BRUSH => R_AddBrushModelSurfaces(r, ent),
                         MOD_BAD => {
                             // null model axis

@@ -46,7 +46,6 @@ pub mod types;
 pub mod shared;
 pub mod platform;
 
-pub mod tr_animation;
 pub mod tr_backend;
 pub mod tr_bsp;
 pub mod tr_cmds;

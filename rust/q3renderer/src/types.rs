@@ -27,7 +27,7 @@ pub use q3types::{
     LUMP_LEAFSURFACES, LUMP_LIGHTGRID, LUMP_LIGHTMAPS, LUMP_MODELS, LUMP_NODES, LUMP_PLANES,
     LUMP_SHADERS, LUMP_SURFACES, LUMP_VISIBILITY, MAX_DLIGHTS, MAX_MAP_AREA_BYTES, MAX_OSPATH,
     MAX_QPATH, MAX_TOKEN_CHARS, MD3_MAX_LODS, MD3_MAX_SURFACES, MD3_VERSION, MD3_XYZ_SCALE,
-    MD4_MAX_BONES, MD4_VERSION, MST_FLARE, MST_PATCH, MST_PLANAR, MST_TRIANGLE_SOUP, PATH_SEP,
+    MST_FLARE, MST_PATCH, MST_PLANAR, MST_TRIANGLE_SOUP, PATH_SEP,
     PLANE_NON_AXIAL, PLANE_X, PLANE_Y, PLANE_Z, PRINT_ALL, PRINT_DEVELOPER, PRINT_ERROR,
     PRINT_WARNING, RDF_HYPERSPACE, RDF_NOWORLDMODEL, REF_API_VERSION, RF_DEPTHHACK,
     RF_FIRST_PERSON, RF_LIGHTING_ORIGIN, RF_MINLIGHT, RF_NOSHADOW, RF_SHADOW_PLANE,
@@ -43,8 +43,7 @@ pub use q3types::{
     fontInfo_t, glDriverType_t, glHardwareType_t, glconfig_t, glstate_t, glyphInfo_t, h_low,
     ha_pref, lump_t, mapSurfaceType_t, markFragment_t, md3Frame_s, md3Frame_t, md3Header_t,
     md3Shader_t, md3St_t, md3Surface_t, md3Tag_s, md3Tag_t, md3Triangle_t, md3XyzNormal_t,
-    md4Bone_t, md4Frame_t, md4Header_t, md4LOD_t, md4Surface_t, md4Triangle_t, md4Vertex_t,
-    md4Weight_t, orientation_t, polyVert_t, printParm_t, qboolean, qfalse, qhandle_t,
+    orientation_t, polyVert_t, printParm_t, qboolean, qfalse, qhandle_t,
     qtrue, refEntityType_t, refEntity_t, refdef_t, refexport_t, refimport_t, stereoFrame_t,
     textureCompression_t, vec2_t, vec3_t, vec4_t, vec_t, xcommand_t,
 };
@@ -1043,7 +1042,6 @@ pub const SF_GRID: surfaceType_t = 3;
 pub const SF_TRIANGLES: surfaceType_t = 4;
 pub const SF_POLY: surfaceType_t = 5;
 pub const SF_MD3: surfaceType_t = 6;
-pub const SF_MD4: surfaceType_t = 7;
 pub const SF_FLARE: surfaceType_t = 8;
 pub const SF_ENTITY: surfaceType_t = 9;
 pub const SF_DISPLAY_LIST: surfaceType_t = 10;
@@ -1464,7 +1462,6 @@ impl Default for world_t {
 pub const MOD_BAD: modtype_t = 0;
 pub const MOD_BRUSH: modtype_t = 1;
 pub const MOD_MESH: modtype_t = 2;
-pub const MOD_MD4: modtype_t = 3;
 pub type modtype_t = ::std::ffi::c_uint;
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -1475,12 +1472,11 @@ pub struct model_s {
     pub dataSize: ::std::ffi::c_int,
     pub bmodel: *mut bmodel_t,
     pub md3: [*mut md3Header_t; 3usize],
-    pub md4: *mut md4Header_t,
     pub numLods: ::std::ffi::c_int,
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of model_s"][::std::mem::size_of::<model_s>() - 128usize];
+    ["Size of model_s"][::std::mem::size_of::<model_s>() - 120usize];
     ["Alignment of model_s"][::std::mem::align_of::<model_s>() - 8usize];
     ["Offset of field: model_s::name"][::std::mem::offset_of!(model_s, name) - 0usize];
     ["Offset of field: model_s::type_"][::std::mem::offset_of!(model_s, type_) - 64usize];
@@ -1488,8 +1484,7 @@ const _: () = {
     ["Offset of field: model_s::dataSize"][::std::mem::offset_of!(model_s, dataSize) - 72usize];
     ["Offset of field: model_s::bmodel"][::std::mem::offset_of!(model_s, bmodel) - 80usize];
     ["Offset of field: model_s::md3"][::std::mem::offset_of!(model_s, md3) - 88usize];
-    ["Offset of field: model_s::md4"][::std::mem::offset_of!(model_s, md4) - 112usize];
-    ["Offset of field: model_s::numLods"][::std::mem::offset_of!(model_s, numLods) - 120usize];
+    ["Offset of field: model_s::numLods"][::std::mem::offset_of!(model_s, numLods) - 112usize];
 };
 impl Default for model_s {
     fn default() -> Self {

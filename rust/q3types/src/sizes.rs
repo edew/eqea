@@ -22,7 +22,7 @@ assert_size!(dfog_t, 72);
 assert_size!(drawVert_t, 44);
 assert_size!(dsurface_t, 104);
 
-// MD3 and MD4 models (qfiles.h)
+// MD3 models (qfiles.h)
 assert_size!(md3Frame_t, 56);
 assert_size!(md3Tag_t, 112);
 assert_size!(md3Surface_t, 108);
@@ -31,14 +31,6 @@ assert_size!(md3Triangle_t, 12);
 assert_size!(md3St_t, 8);
 assert_size!(md3XyzNormal_t, 8);
 assert_size!(md3Header_t, 108);
-assert_size!(md4Weight_t, 20);
-assert_size!(md4Vertex_t, 44);
-assert_size!(md4Triangle_t, 12);
-assert_size!(md4Surface_t, 168);
-assert_size!(md4Bone_t, 48);
-assert_size!(md4Frame_t, 88);
-assert_size!(md4LOD_t, 12);
-assert_size!(md4Header_t, 100);
 
 // QVM files (qfiles.h)
 assert_size!(vmHeader_t, 32);
