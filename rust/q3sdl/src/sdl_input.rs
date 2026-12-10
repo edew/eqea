@@ -15,7 +15,8 @@ use std::ptr::null_mut;
 use sdl3_sys::everything::*;
 
 use crate::engine::*;
-use crate::sdl_glimp::sdl_window;
+use crate::sdl_glimp::win;
+use q3shared::global::Global;
 
 pub static in_mouse: CvarCell = CvarCell::new();
 pub static in_nograb: CvarCell = CvarCell::new(); // developer feature: don't grab the pointer
@@ -23,11 +24,24 @@ pub static in_joystick: CvarCell = CvarCell::new();
 pub static in_joystickDebug: CvarCell = CvarCell::new();
 pub static joy_threshold: CvarCell = CvarCell::new();
 
-pub static mut mouse_active: c_int = 0;
-pub static mut mouse_dx: f32 = 0.0; // motion not yet sent, SDL3 reports floats
-pub static mut mouse_dy: f32 = 0.0;
+/// The mouse grab, mouse motion not yet sent, and the open joystick
+pub struct SdlInput {
+    pub mouse_active: c_int,
+    /// motion not yet sent, SDL3 reports floats
+    pub mouse_dx: f32,
+    pub mouse_dy: f32,
+    pub joystick: *mut SDL_Joystick,
+}
 
-pub static mut joystick: *mut SDL_Joystick = null_mut();
+pub static SDL_INPUT: Global<SdlInput> = Global::new(SdlInput { mouse_active: 0, mouse_dx: 0.0, mouse_dy: 0.0, joystick: null_mut() });
+
+/// SDL_INPUT as a place (event handling queues events and runs commands
+/// between the accesses)
+macro_rules! sdlin {
+    () => {
+        (*SDL_INPUT.as_ptr())
+    };
+}
 
 const fn k(key: keyNum_t) -> c_int {
     key as c_int
@@ -104,25 +118,25 @@ pub fn IN_TranslateKey(key: SDL_Keycode) -> c_int {
 }
 
 pub unsafe fn IN_ActivateMouse() {
-    if in_mouse.try_get().is_none() || in_mouse.get().integer() == 0 || sdl_window.is_null() || mouse_active != 0 {
+    if in_mouse.try_get().is_none() || in_mouse.get().integer() == 0 || win!().sdl_window.is_null() || sdlin!().mouse_active != 0 {
         return;
     }
     if in_nograb.get().integer() == 0 {
-        SDL_SetWindowRelativeMouseMode(sdl_window, true);
+        SDL_SetWindowRelativeMouseMode(win!().sdl_window, true);
     }
-    mouse_dy = 0.0;
-    mouse_dx = mouse_dy;
-    mouse_active = qtrue;
+    sdlin!().mouse_dy = 0.0;
+    sdlin!().mouse_dx = sdlin!().mouse_dy;
+    sdlin!().mouse_active = qtrue;
 }
 
 pub unsafe fn IN_DeactivateMouse() {
-    if mouse_active == 0 {
+    if sdlin!().mouse_active == 0 {
         return;
     }
-    if !sdl_window.is_null() {
-        SDL_SetWindowRelativeMouseMode(sdl_window, false);
+    if !win!().sdl_window.is_null() {
+        SDL_SetWindowRelativeMouseMode(win!().sdl_window, false);
     }
-    mouse_active = qfalse;
+    sdlin!().mouse_active = qfalse;
 }
 
 unsafe fn IN_InitJoystick() {
@@ -138,25 +152,25 @@ unsafe fn IN_InitJoystick() {
     }
     ids = SDL_GetJoysticks(&mut count);
     if !ids.is_null() && count > 0 {
-        joystick = SDL_OpenJoystick(*ids);
+        sdlin!().joystick = SDL_OpenJoystick(*ids);
     }
     SDL_free(ids as *mut c_void);
-    if joystick.is_null() {
+    if sdlin!().joystick.is_null() {
         com_printf!(c"No joystick found.\n".as_ptr());
         return;
     }
     com_printf!(
         c"Joystick: %s, %d axes, %d buttons\n".as_ptr(),
-        SDL_GetJoystickName(joystick),
-        SDL_GetNumJoystickAxes(joystick),
-        SDL_GetNumJoystickButtons(joystick),
+        SDL_GetJoystickName(sdlin!().joystick),
+        SDL_GetNumJoystickAxes(sdlin!().joystick),
+        SDL_GetNumJoystickButtons(sdlin!().joystick),
     );
 }
 
 unsafe fn IN_ShutdownJoystick() {
-    if !joystick.is_null() {
-        SDL_CloseJoystick(joystick);
-        joystick = null_mut();
+    if !sdlin!().joystick.is_null() {
+        SDL_CloseJoystick(sdlin!().joystick);
+        sdlin!().joystick = null_mut();
     }
     if SDL_WasInit(SDL_INIT_JOYSTICK).0 != 0 {
         SDL_QuitSubSystem(SDL_INIT_JOYSTICK);
@@ -190,7 +204,7 @@ pub unsafe extern "C" fn IN_Frame() {
     if (cls.keyCatchers & KEYCATCH_CONSOLE as c_int) != 0 && Cvar_VariableValue(c"r_fullscreen".as_ptr()) == 0.0 {
         want = qfalse;
     }
-    if !sdl_window.is_null() && (SDL_GetWindowFlags(sdl_window).0 & SDL_WINDOW_INPUT_FOCUS.0) == 0 {
+    if !win!().sdl_window.is_null() && (SDL_GetWindowFlags(win!().sdl_window).0 & SDL_WINDOW_INPUT_FOCUS.0) == 0 {
         want = qfalse;
     }
     if want != 0 {
@@ -259,13 +273,13 @@ pub unsafe fn IN_MouseButton(button: Uint8, down: c_int) {
 }
 
 pub unsafe fn IN_SendMouseMotion() {
-    let dx = q3shared::c_ftoi(mouse_dx);
-    let dy = q3shared::c_ftoi(mouse_dy);
+    let dx = q3shared::c_ftoi(sdlin!().mouse_dx);
+    let dy = q3shared::c_ftoi(sdlin!().mouse_dy);
 
     if dx != 0 || dy != 0 {
         Sys_QueEvent(0, SE_MOUSE, dx, dy, 0, null_mut());
-        mouse_dx -= dx as f32;
-        mouse_dy -= dy as f32;
+        sdlin!().mouse_dx -= dx as f32;
+        sdlin!().mouse_dy -= dy as f32;
     }
 }
 
@@ -290,8 +304,8 @@ pub unsafe extern "C" fn Sys_SendKeyEvents() {
     if SDL_WasInit(SDL_INIT_VIDEO).0 == 0 {
         return;
     }
-    if !sdl_window.is_null() && !SDL_TextInputActive(sdl_window) {
-        SDL_StartTextInput(sdl_window);
+    if !win!().sdl_window.is_null() && !SDL_TextInputActive(win!().sdl_window) {
+        SDL_StartTextInput(win!().sdl_window);
     }
 
     while SDL_PollEvent(&mut e) {
@@ -303,13 +317,13 @@ pub unsafe extern "C" fn Sys_SendKeyEvents() {
                 IN_TextEvent(e.text.text);
             }
             SDL_EVENT_MOUSE_MOTION => {
-                if mouse_active != 0 {
-                    mouse_dx += e.motion.xrel;
-                    mouse_dy += e.motion.yrel;
+                if sdlin!().mouse_active != 0 {
+                    sdlin!().mouse_dx += e.motion.xrel;
+                    sdlin!().mouse_dy += e.motion.yrel;
                 }
             }
             SDL_EVENT_MOUSE_BUTTON_DOWN | SDL_EVENT_MOUSE_BUTTON_UP => {
-                if mouse_active != 0 {
+                if sdlin!().mouse_active != 0 {
                     IN_MouseButton(e.button.button, e.button.down as c_int);
                 }
             }

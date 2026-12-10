@@ -14,7 +14,7 @@ use std::fmt::Write;
 use q3vk::{Gl, VULKAN};
 
 use crate::engine::*;
-use crate::sdl_glimp::glw_state;
+use crate::sdl_glimp::win;
 
 extern "C" {
     fn asctime(tm: *const libc::tm) -> *mut c_char;
@@ -47,7 +47,7 @@ impl<T> GlArg for *mut T {
 
 /// Writes `glName( arg, arg )` to gl.log
 unsafe fn log_call(name: &str, args: &[&dyn GlArg]) {
-    if glw_state.log_fp.is_null() {
+    if win!().glw_state.log_fp.is_null() {
         return;
     }
     let mut s = String::with_capacity(64);
@@ -59,7 +59,7 @@ unsafe fn log_call(name: &str, args: &[&dyn GlArg]) {
         a.put(&mut s);
     }
     s.push_str(if args.is_empty() { ")\n" } else { " )\n" });
-    libc::fwrite(s.as_ptr() as *const c_void, 1, s.len(), glw_state.log_fp);
+    libc::fwrite(s.as_ptr() as *const c_void, 1, s.len(), win!().glw_state.log_fp);
 }
 
 /// The r_logFile logger: logs each core call, then makes it on q3vk
@@ -106,7 +106,7 @@ q3vk::gl_functions!(logged);
 /// QGL_Shutdown: the renderer's calls go to q3vk unlogged (the extensions
 /// stay as they were: QGL_Init clears them, as in the C)
 pub unsafe fn QGL_Shutdown() {
-    glw_state.OpenGLLib = std::ptr::null_mut();
+    win!().glw_state.OpenGLLib = std::ptr::null_mut();
     q3vk::set_gl(&VULKAN);
 }
 
@@ -120,13 +120,12 @@ pub unsafe fn QGL_Init(dllname: *const c_char) -> c_int {
         return qfalse;
     }
     // non-NULL: "a driver is loaded" (sdl_glimp.rs reads it)
-    glw_state.OpenGLLib = 1 as *mut c_void;
+    win!().glw_state.OpenGLLib = 1 as *mut c_void;
     q3vk::set_gl(&VULKAN);
     q3vk::set_extensions(false, false);
     qtrue
 }
 
-static mut isEnabled: c_int = 0; // init
 
 /// r_logFile: each call with `enable` counts r_logFile down by one frame
 /// while logging; at 0 (or with `enable` 0) logging stops. The first
@@ -135,7 +134,7 @@ pub unsafe fn QGL_EnableLogging(mut enable: c_int) {
     // bk001205 - fixed for new countdown
 
     // return if we're already active
-    if isEnabled != 0 && enable != 0 {
+    if win!().logEnabled != 0 && enable != 0 {
         // decrement log counter and stop if it has reached 0
         (ri.Cvar_Set.unwrap())(c"r_logFile".as_ptr(), va!(c"%d".as_ptr(), r_logFile.get().integer().wrapping_sub(1)));
         if r_logFile.get().integer() != 0 {
@@ -145,13 +144,13 @@ pub unsafe fn QGL_EnableLogging(mut enable: c_int) {
     }
 
     // return if we're already disabled
-    if enable == 0 && isEnabled == 0 {
+    if enable == 0 && win!().logEnabled == 0 {
         return;
     }
 
-    isEnabled = enable;
+    win!().logEnabled = enable;
 
-    if enable != 0 && glw_state.log_fp.is_null() {
+    if enable != 0 && win!().glw_state.log_fp.is_null() {
         let mut aclock: libc::time_t = 0;
         let mut buffer = [0 as c_char; 1024];
 
@@ -161,11 +160,11 @@ pub unsafe fn QGL_EnableLogging(mut enable: c_int) {
         let basedir = (ri.Cvar_Get.unwrap())(c"fs_basepath".as_ptr(), c"".as_ptr(), 0); // FIXME: userdir?
         c_assert(!basedir.is_null(), "basedir");
         com_sprintf!(buffer.as_mut_ptr(), 1024, c"%s/gl.log".as_ptr(), (*basedir).string);
-        glw_state.log_fp = libc::fopen(buffer.as_ptr(), c"wt".as_ptr());
-        c_assert(!glw_state.log_fp.is_null(), "glw_state.log_fp");
+        win!().glw_state.log_fp = libc::fopen(buffer.as_ptr(), c"wt".as_ptr());
+        c_assert(!win!().glw_state.log_fp.is_null(), "glw_state.log_fp");
         ri_printf!(PRINT_ALL, c"QGL_EnableLogging(%d): writing %s\n".as_ptr(), r_logFile.get().integer(), buffer.as_ptr());
 
-        libc::fprintf(glw_state.log_fp, c"%s\n".as_ptr(), asctime(newtime));
+        libc::fprintf(win!().glw_state.log_fp, c"%s\n".as_ptr(), asctime(newtime));
     }
 
     q3vk::set_gl(if enable != 0 { &LOGGED } else { &VULKAN });

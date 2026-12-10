@@ -13,6 +13,7 @@
 //!
 //! Found in the C: nothing undefined.
 
+use q3shared::global::Global;
 use std::ffi::{c_char, c_int, c_void};
 use std::ptr::{addr_of, addr_of_mut, null, null_mut};
 
@@ -49,12 +50,33 @@ pub struct glwstate_t {
     pub log_fp: *mut libc::FILE,
 }
 
-pub static mut glw_state: glwstate_t = glwstate_t { OpenGLLib: null_mut(), log_fp: null_mut() };
+/// The platform's window and GL-layer state: unix_glw.h's glw_state, the
+/// SDL window, whether q3vk is up, and linux_qgl.c's logging flag
+pub struct Window {
+    pub glw_state: glwstate_t,
+    pub sdl_window: *mut SDL_Window,
+    pub vk_up: c_int,
+    /// QGL_EnableLogging's isEnabled
+    pub logEnabled: c_int,
+}
 
-pub static mut sdl_window: *mut SDL_Window = null_mut();
+pub static WINDOW: Global<Window> = Global::new(Window {
+    glw_state: glwstate_t { OpenGLLib: null_mut(), log_fp: null_mut() },
+    sdl_window: null_mut(),
+    vk_up: 0,
+    logEnabled: 0,
+});
+
+/// WINDOW as a place: the GL layer is reached from the renderer, q3vk's
+/// callbacks and the input code, so no reference to it is held
+macro_rules! win {
+    () => {
+        (*crate::sdl_glimp::WINDOW.as_ptr())
+    };
+}
+pub(crate) use win;
 
 pub static r_vkValidation: CvarCell = CvarCell::new();
-pub static mut vk_up: c_int = 0;
 
 extern "C" fn GLW_VkPrint(msg: *const c_char) {
     unsafe { ri_printf!(PRINT_ALL, c"%s".as_ptr(), msg) };
@@ -64,7 +86,7 @@ extern "C" fn GLW_VkCreateSurface(instance: u64, surface: *mut u64) -> c_int {
     let mut s: VkSurfaceKHR = null_mut();
 
     unsafe {
-        if !SDL_Vulkan_CreateSurface(sdl_window, instance as usize as VkInstance, null(), &mut s) {
+        if !SDL_Vulkan_CreateSurface(win!().sdl_window, instance as usize as VkInstance, null(), &mut s) {
             ri_printf!(PRINT_ALL, c"SDL_Vulkan_CreateSurface: %s\n".as_ptr(), SDL_GetError());
             return 0;
         }
@@ -83,24 +105,24 @@ unsafe fn GLW_SetModeVulkan(fullscreen: c_int) -> rserr_t {
     if fullscreen != 0 {
         flags |= SDL_WINDOW_FULLSCREEN;
     }
-    sdl_window = SDL_CreateWindow(WINDOW_TITLE.as_ptr(), glConfig.vidWidth, glConfig.vidHeight, flags);
-    if sdl_window.is_null() {
+    win!().sdl_window = SDL_CreateWindow(WINDOW_TITLE.as_ptr(), glConfig.vidWidth, glConfig.vidHeight, flags);
+    if win!().sdl_window.is_null() {
         ri_printf!(PRINT_ALL, c"Couldn't create a Vulkan window: %s\n".as_ptr(), SDL_GetError());
         return RSERR_INVALID_MODE;
     }
     if fullscreen != 0 {
         let mut closest: SDL_DisplayMode = std::mem::zeroed();
-        let display = SDL_GetDisplayForWindow(sdl_window);
+        let display = SDL_GetDisplayForWindow(win!().sdl_window);
 
         if SDL_GetClosestFullscreenDisplayMode(display, glConfig.vidWidth, glConfig.vidHeight, 0.0, false, &mut closest)
         {
-            SDL_SetWindowFullscreenMode(sdl_window, &closest);
+            SDL_SetWindowFullscreenMode(win!().sdl_window, &closest);
             glConfig.displayFrequency = q3shared::c_ftoi(closest.refresh_rate);
         }
     }
-    SDL_SetWindowResizable(sdl_window, false);
-    SDL_ShowWindow(sdl_window);
-    SDL_SyncWindow(sdl_window);
+    SDL_SetWindowResizable(win!().sdl_window, false);
+    SDL_ShowWindow(win!().sdl_window);
+    SDL_SyncWindow(win!().sdl_window);
 
     let instance_extensions = SDL_Vulkan_GetInstanceExtensions(&mut count);
     init = qvk_init_t {
@@ -115,11 +137,11 @@ unsafe fn GLW_SetModeVulkan(fullscreen: c_int) -> rserr_t {
     };
     if init.instance_extensions.is_null() || qvk_init(&init) == 0 {
         ri_printf!(PRINT_ALL, c"Couldn't start Vulkan\n".as_ptr());
-        SDL_DestroyWindow(sdl_window);
-        sdl_window = null_mut();
+        SDL_DestroyWindow(win!().sdl_window);
+        win!().sdl_window = null_mut();
         return RSERR_INVALID_MODE;
     }
-    vk_up = qtrue;
+    win!().vk_up = qtrue;
     r_swapInterval.get().set_modified(false);
     ri_printf!(PRINT_ALL, c"Using 8/8/8 Color bits, 24 depth, 8 stencil display.\n".as_ptr());
     glConfig.colorBits = 24;
@@ -354,13 +376,13 @@ pub unsafe extern "C" fn GLimp_Init() {
 #[no_mangle]
 pub unsafe extern "C" fn GLimp_Shutdown() {
     IN_Shutdown();
-    if vk_up != 0 {
+    if win!().vk_up != 0 {
         qvk_shutdown();
-        vk_up = qfalse;
+        win!().vk_up = qfalse;
     }
-    if !sdl_window.is_null() {
-        SDL_DestroyWindow(sdl_window);
-        sdl_window = null_mut();
+    if !win!().sdl_window.is_null() {
+        SDL_DestroyWindow(win!().sdl_window);
+        win!().sdl_window = null_mut();
     }
     if SDL_WasInit(SDL_INIT_VIDEO).0 != 0 {
         SDL_QuitSubSystem(SDL_INIT_VIDEO);
@@ -373,7 +395,7 @@ pub unsafe extern "C" fn GLimp_Shutdown() {
 /// GLimp_EndFrame
 #[no_mangle]
 pub unsafe extern "C" fn GLimp_EndFrame() {
-    if vk_up != 0 {
+    if win!().vk_up != 0 {
         qvk_swap_buffers();
         if r_swapInterval.get().modified() {
             qvk_set_swap_interval(r_swapInterval.get().integer());
@@ -393,7 +415,7 @@ pub unsafe extern "C" fn GLimp_SetGamma(red: *mut u8, green: *mut u8, blue: *mut
 
 #[no_mangle]
 pub unsafe extern "C" fn GLimp_LogComment(comment: *mut c_char) {
-    if !glw_state.log_fp.is_null() {
-        libc::fprintf(glw_state.log_fp, c"%s".as_ptr(), comment);
+    if !win!().glw_state.log_fp.is_null() {
+        libc::fprintf(win!().glw_state.log_fp, c"%s".as_ptr(), comment);
     }
 }

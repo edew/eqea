@@ -22,6 +22,9 @@ pub static sndspeed: CvarCell = CvarCell::new();
 pub static sndchannels: CvarCell = CvarCell::new();
 pub static sndsamples: CvarCell = CvarCell::new();
 
+// These three and `dma` stay C-style globals: SDL's audio thread reads
+// them in SNDDMA_Callback while the main thread mixes, under the stream's
+// lock (SNDDMA_GetDMAPos, BeginPainting/Submit), not a Rust borrow.
 pub static mut stream: *mut SDL_AudioStream = null_mut();
 pub static mut dmapos: c_int = 0; // play position in the ring, in mono samples
 pub static mut dmasize: c_int = 0; // ring size in bytes

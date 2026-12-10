@@ -285,24 +285,24 @@ fn mouse_and_joystick() {
             assert_eq!(take_events(), [], "button {b}");
         }
 
-        inp::mouse_dx = 2.75;
-        inp::mouse_dy = -3.5;
+        (*inp::SDL_INPUT.as_ptr()).mouse_dx = 2.75;
+        (*inp::SDL_INPUT.as_ptr()).mouse_dy = -3.5;
         inp::IN_SendMouseMotion();
         assert_eq!(take_events(), [(SE_MOUSE, 2, -3, 0)]);
         // the remainder kept shows in the next motion (below)
         if q3testkit::state::enabled() {
-            assert_eq!((inp::mouse_dx, inp::mouse_dy), (0.75, -0.5));
+            assert_eq!(((*inp::SDL_INPUT.as_ptr()).mouse_dx, (*inp::SDL_INPUT.as_ptr()).mouse_dy), (0.75, -0.5));
         }
         inp::IN_SendMouseMotion();
         assert_eq!(take_events(), []);
-        inp::mouse_dx += 0.5;
+        (*inp::SDL_INPUT.as_ptr()).mouse_dx += 0.5;
         inp::IN_SendMouseMotion();
         assert_eq!(take_events(), [(SE_MOUSE, 1, 0, 0)]);
         if q3testkit::state::enabled() {
-            assert_eq!((inp::mouse_dx, inp::mouse_dy), (0.25, -0.5));
+            assert_eq!(((*inp::SDL_INPUT.as_ptr()).mouse_dx, (*inp::SDL_INPUT.as_ptr()).mouse_dy), (0.25, -0.5));
         }
-        inp::mouse_dx = 0.0;
-        inp::mouse_dy = 0.0;
+        (*inp::SDL_INPUT.as_ptr()).mouse_dx = 0.0;
+        (*inp::SDL_INPUT.as_ptr()).mouse_dy = 0.0;
 
         let axis = |a: c_int, v: c_int| (SE_JOYSTICK_AXIS, a, v, 0);
         for (a, v, want) in [
@@ -339,7 +339,7 @@ fn input_init_frame_shutdown() {
             inp::IN_Init();
             inp::IN_Frame();
             let init = out();
-            assert_eq!(inp::mouse_active, 0, "no window: no mouse");
+            assert_eq!((*inp::SDL_INPUT.as_ptr()).mouse_active, 0, "no window: no mouse");
             inp::IN_Shutdown();
             assert_eq!(out(), "");
             let joy_line = if joy == "1" { "No joystick found.\n" } else { "" };
@@ -355,10 +355,10 @@ fn input_init_frame_shutdown() {
             );
             // with the mouse marked active, IN_Frame in the console of a
             // window lets it go
-            inp::mouse_active = 1;
+            (*inp::SDL_INPUT.as_ptr()).mouse_active = 1;
             inp::IN_Frame();
-            assert_eq!(inp::mouse_active, (catchers == 0) as c_int, "catchers {catchers}");
-            inp::mouse_active = 0;
+            assert_eq!((*inp::SDL_INPUT.as_ptr()).mouse_active, (catchers == 0) as c_int, "catchers {catchers}");
+            (*inp::SDL_INPUT.as_ptr()).mouse_active = 0;
             assert_eq!(out(), "");
         }
         assert_eq!(SDL_WasInit(SDL_INIT_VIDEO).0 != 0, video);
@@ -481,21 +481,21 @@ fn sdl_event_pump() {
             assert!(SDL_PushEvent(&mut ev), "{}", cstr(SDL_GetError()));
         }
         take_events();
-        inp::mouse_active = 1;
-        inp::mouse_dx = 0.0;
-        inp::mouse_dy = 0.0;
+        (*inp::SDL_INPUT.as_ptr()).mouse_active = 1;
+        (*inp::SDL_INPUT.as_ptr()).mouse_dx = 0.0;
+        (*inp::SDL_INPUT.as_ptr()).mouse_dy = 0.0;
         inp::Sys_SendKeyEvents();
         assert_eq!(take_events(), want);
         assert_eq!(
             out(),
             "joystick axis 0: 32767\njoystick axis 1: -32768\njoystick axis 5: 1000\n[Cbuf_ExecuteText 2 quit\n]"
         );
-        assert_eq!(inp::mouse_active, 0);
+        assert_eq!((*inp::SDL_INPUT.as_ptr()).mouse_active, 0);
         if q3testkit::state::enabled() {
-            assert_eq!((inp::mouse_dx, inp::mouse_dy), (-0.75, 0.25));
+            assert_eq!(((*inp::SDL_INPUT.as_ptr()).mouse_dx, (*inp::SDL_INPUT.as_ptr()).mouse_dy), (-0.75, 0.25));
         }
-        inp::mouse_dx = 0.0;
-        inp::mouse_dy = 0.0;
+        (*inp::SDL_INPUT.as_ptr()).mouse_dx = 0.0;
+        (*inp::SDL_INPUT.as_ptr()).mouse_dy = 0.0;
         SDL_QuitSubSystem(SDL_INIT_VIDEO);
     }
 }
@@ -613,8 +613,8 @@ fn end_frame_logging() {
         qgl::QGL_Shutdown();
         // the log stays open for the process, as id's did; close it for the
         // other tests
-        libc::fclose(gl::glw_state.log_fp);
-        gl::glw_state.log_fp = null_mut();
+        libc::fclose((*gl::WINDOW.as_ptr()).glw_state.log_fp);
+        (*gl::WINDOW.as_ptr()).glw_state.log_fp = null_mut();
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
@@ -678,7 +678,7 @@ fn qgl_init_and_logging() {
         q3vk::gl().ActiveTextureARB(0x84C0);
         qgl::QGL_EnableLogging(0);
         assert!(gl_is(vk));
-        libc::fflush(gl::glw_state.log_fp);
+        libc::fflush((*gl::WINDOW.as_ptr()).glw_state.log_fp);
         let log = std::fs::read_to_string(dir.join("gl.log")).unwrap();
         // the first line is the time it was opened (asctime's, which ends
         // in a newline of its own)
@@ -970,7 +970,7 @@ fn child_entry() {
                     g.hardwareType
                 );
                 println!("[{}|{}|{}]", cstr(g.vendor_string.as_ptr()), cstr(g.renderer_string.as_ptr()), cstr(g.version_string.as_ptr()));
-                println!("[window {} vk_up {}]", !gl::sdl_window.is_null(), gl::vk_up);
+                println!("[window {} vk_up {}]", !(*gl::WINDOW.as_ptr()).sdl_window.is_null(), (*gl::WINDOW.as_ptr()).vk_up);
                 for _ in 0..3 {
                     gl::GLimp_EndFrame();
                 }
@@ -978,7 +978,7 @@ fn child_entry() {
                 gl::GLimp_EndFrame();
                 gl::GLimp_Shutdown();
                 let zero = std::slice::from_raw_parts(addr_of!(glConfig) as *const u8, std::mem::size_of::<glconfig_t>()).iter().all(|&b| b == 0);
-                println!("{}[after: window {} video {} glConfig zero {zero}]", out(), !gl::sdl_window.is_null(), SDL_WasInit(SDL_INIT_VIDEO).0 != 0);
+                println!("{}[after: window {} video {} glConfig zero {zero}]", out(), !(*gl::WINDOW.as_ptr()).sdl_window.is_null(), SDL_WasInit(SDL_INIT_VIDEO).0 != 0);
             }
             s => panic!("unknown scenario {s}"),
         }
