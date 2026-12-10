@@ -58,7 +58,7 @@ pub(crate) unsafe fn SV_GetPlayerByName() -> *mut client_t {
 
     // check for a name match
     let mut cl = svs.clients;
-    for _i in 0..(*sv_maxclients).integer {
+    for _i in 0..sv_maxclients.get().integer() {
         let c = cl;
         cl = cl.add(1);
         if (*c).state == 0 {
@@ -103,7 +103,7 @@ pub(crate) unsafe fn SV_GetPlayerByNum() -> *mut client_t {
         i += 1;
     }
     let idnum = atoi(s);
-    if idnum < 0 || idnum >= (*sv_maxclients).integer {
+    if idnum < 0 || idnum >= sv_maxclients.get().integer() {
         com_printf!(c!("Bad client slot: %i\n"), idnum);
         return null_mut();
     }
@@ -158,7 +158,7 @@ pub unsafe extern "C" fn SV_Map_f() {
             cheat = false;
             killBots = 0;
         }
-        if (*sv_gametype).integer == GT_SINGLE_PLAYER as c_int {
+        if sv_gametype.get().integer() == GT_SINGLE_PLAYER as c_int {
             Cvar_SetValue(c!("g_gametype"), GT_FFA as f32);
         }
     }
@@ -208,7 +208,7 @@ pub unsafe extern "C" fn SV_MapRestart_f() {
 
     // check for changes in variables that can't just be restarted
     // check for maxclients change
-    if (*sv_maxclients).modified != 0 || (*sv_gametype).modified != 0 {
+    if sv_maxclients.get().modified() || sv_gametype.get().modified() {
         let mut mapname = [0 as c_char; MAX_QPATH as usize];
 
         com_printf!(c!("variable change -- restarting.\n"));
@@ -246,7 +246,7 @@ pub unsafe extern "C" fn SV_MapRestart_f() {
     sv.restarting = 0;
 
     // connect and begin all the clients
-    for i in 0..(*sv_maxclients).integer {
+    for i in 0..sv_maxclients.get().integer() {
         let client = svs.clients.offset(i as isize);
 
         // send the new gamestate to all connected clients
@@ -298,7 +298,7 @@ pub unsafe extern "C" fn SV_Kick_f() {
     if cl.is_null() {
         if Q_stricmp(Cmd_Argv(1), c!("all")) == 0 {
             let mut c = svs.clients;
-            for _i in 0..(*sv_maxclients).integer {
+            for _i in 0..sv_maxclients.get().integer() {
                 let cl = c;
                 c = c.add(1);
                 if (*cl).state == 0 {
@@ -312,7 +312,7 @@ pub unsafe extern "C" fn SV_Kick_f() {
             }
         } else if Q_stricmp(Cmd_Argv(1), c!("allbots")) == 0 {
             let mut c = svs.clients;
-            for _i in 0..(*sv_maxclients).integer {
+            for _i in 0..sv_maxclients.get().integer() {
                 let cl = c;
                 c = c.add(1);
                 if (*cl).state == 0 {
@@ -461,12 +461,12 @@ pub unsafe extern "C" fn SV_Status_f() {
         return;
     }
 
-    com_printf!(c!("map: %s\n"), (*sv_mapname).string);
+    com_printf!(c!("map: %s\n"), sv_mapname.get().string_ptr());
 
     com_printf!(c!("num score ping name            lastmsg address               qport rate\n"));
     com_printf!(c!("--- ----- ---- --------------- ------- --------------------- ----- -----\n"));
     let mut c = svs.clients;
-    for i in 0..(*sv_maxclients).integer {
+    for i in 0..sv_maxclients.get().integer() {
         let cl = &*c;
         c = c.add(1);
         if cl.state == 0 {

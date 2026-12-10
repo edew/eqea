@@ -112,7 +112,7 @@ pub(crate) unsafe fn SV_GameSendServerCommand(clientNum: c_int, text: *const c_c
     if clientNum == -1 {
         SV_SendServerCommand!(null_mut(), c!("%s"), text);
     } else {
-        if clientNum < 0 || clientNum >= (*sv_maxclients).integer {
+        if clientNum < 0 || clientNum >= sv_maxclients.get().integer() {
             return;
         }
         SV_SendServerCommand!(svs.clients.offset(clientNum as isize), c!("%s"), text);
@@ -121,7 +121,7 @@ pub(crate) unsafe fn SV_GameSendServerCommand(clientNum: c_int, text: *const c_c
 
 /// Disconnects the client with a message
 pub(crate) unsafe fn SV_GameDropClient(clientNum: c_int, reason: *const c_char) {
-    if clientNum < 0 || clientNum >= (*sv_maxclients).integer {
+    if clientNum < 0 || clientNum >= sv_maxclients.get().integer() {
         return;
     }
     SV_DropClient(svs.clients.offset(clientNum as isize), reason);
@@ -244,7 +244,7 @@ pub unsafe fn SV_LocateGameData(
 }
 
 pub(crate) unsafe fn SV_GetUsercmd(clientNum: c_int, cmd: *mut usercmd_t) {
-    if clientNum < 0 || clientNum >= (*sv_maxclients).integer {
+    if clientNum < 0 || clientNum >= sv_maxclients.get().integer() {
         com_error!(ERR_DROP as c_int, c!("SV_GetUsercmd: bad clientNum:%i"), clientNum);
     }
     *cmd = (*svs.clients.offset(clientNum as isize)).lastUsercmd;
@@ -419,7 +419,7 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             // entity, a client's), and game clients up to sv_maxclients,
             // each through the module's struct size (the game's arrays are
             // MAX_GENTITIES and MAX_CLIENTS long)
-            let maxclients = (*sv_maxclients).integer;
+            let maxclients = sv_maxclients.get().integer();
             let array = |num: c_int, stride: c_int, elem: usize| match num {
                 ..=0 => 0,
                 _ if (stride as usize) < elem || stride < 0 => usize::MAX,
@@ -547,7 +547,7 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         BOTLIB_GET_CONSOLE_MESSAGE => SV_BotGetConsoleMessage(a(1) as c_int, vbuf(2) as _, cnt(2, 3, 1)) as isize,
         BOTLIB_USER_COMMAND => {
             let clientNum = a(1) as c_int;
-            if clientNum >= 0 && clientNum < (*sv_maxclients).integer {
+            if clientNum >= 0 && clientNum < sv_maxclients.get().integer() {
                 SV_ClientThink(svs.clients.offset(clientNum as isize), vm.arg_ptr::<usercmd_t>(args, 2));
             }
             0
@@ -1050,7 +1050,7 @@ pub(crate) unsafe fn SV_InitGameVM(restart: c_int) {
     // a previous level
     // https://zerowing.idsoftware.com/bugzilla/show_bug.cgi?id=522
     //   now done before GAME_INIT call
-    for i in 0..(*sv_maxclients).integer {
+    for i in 0..sv_maxclients.get().integer() {
         (*svs.clients.offset(i as isize)).gentity = null_mut();
     }
 

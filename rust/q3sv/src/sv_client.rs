@@ -188,7 +188,7 @@ pub(crate) unsafe fn SV_GetChallenge(from: netadr_t) {
             from.ip[2] as c_int,
             from.ip[3] as c_int,
             game.as_ptr(),
-            (*sv_strictAuth).string,
+            sv_strictAuth.get().string_ptr(),
         );
     }
 }
@@ -305,12 +305,12 @@ pub(crate) unsafe fn SV_DirectConnect(from: netadr_t) {
     // quick reject
     i = 0;
     cl = svs.clients;
-    while i < (*sv_maxclients).integer {
+    while i < sv_maxclients.get().integer() {
         if (*cl).state != CS_FREE
             && NET_CompareBaseAdr(from, (*cl).netchan.remoteAddress) != 0
             && ((*cl).netchan.qport == qport || from.port == (*cl).netchan.remoteAddress.port)
         {
-            if svs.time.wrapping_sub((*cl).lastConnectTime) < (*sv_reconnectlimit).integer.wrapping_mul(1000) {
+            if svs.time.wrapping_sub((*cl).lastConnectTime) < sv_reconnectlimit.get().integer().wrapping_mul(1000) {
                 com_dprintf!(c!("%s:reconnect rejected : too soon\n"), NET_AdrToString(from));
                 return;
             }
@@ -343,7 +343,7 @@ pub(crate) unsafe fn SV_DirectConnect(from: netadr_t) {
 
         // never reject a LAN client based on ping
         if Sys_IsLANAddress(from) == 0 {
-            if (*sv_minPing).value != 0.0 && (ping as f32) < (*sv_minPing).value {
+            if sv_minPing.get().value() != 0.0 && (ping as f32) < sv_minPing.get().value() {
                 // don't let them keep trying until they get a big delay
                 net_out_of_band_print!(NS_SERVER, from, c!("print\nServer is for high pings only\n"));
                 com_dprintf!(c!("Client %i rejected on a too low ping\n"), i);
@@ -352,7 +352,7 @@ pub(crate) unsafe fn SV_DirectConnect(from: netadr_t) {
                 (*ch).adr.port = 0;
                 return;
             }
-            if (*sv_maxPing).value != 0.0 && (ping as f32) > (*sv_maxPing).value {
+            if sv_maxPing.get().value() != 0.0 && (ping as f32) > sv_maxPing.get().value() {
                 net_out_of_band_print!(NS_SERVER, from, c!("print\nServer is for low pings only\n"));
                 com_dprintf!(c!("Client %i rejected on a too high ping\n"), i);
                 return;
@@ -370,7 +370,7 @@ pub(crate) unsafe fn SV_DirectConnect(from: netadr_t) {
     // if there is already a slot for this ip, reuse it
     i = 0;
     cl = svs.clients;
-    while i < (*sv_maxclients).integer {
+    while i < sv_maxclients.get().integer() {
         if (*cl).state != CS_FREE
             && NET_CompareBaseAdr(from, (*cl).netchan.remoteAddress) != 0
             && ((*cl).netchan.qport == qport || from.port == (*cl).netchan.remoteAddress.port)
@@ -404,16 +404,16 @@ pub(crate) unsafe fn SV_DirectConnect(from: netadr_t) {
 
         // check for privateClient password
         let password = Info_ValueForKey(ui, c!("password"));
-        let startIndex = if strcmp(password, (*sv_privatePassword).string) == 0 {
+        let startIndex = if strcmp(password, sv_privatePassword.get().string_ptr()) == 0 {
             0
         } else {
             // skip past the reserved slots
-            (*sv_privateClients).integer
+            sv_privateClients.get().integer()
         };
 
         newcl = null_mut();
         i = startIndex;
-        while i < (*sv_maxclients).integer {
+        while i < sv_maxclients.get().integer() {
             cl = svs.clients.offset(i as isize);
             if (*cl).state == CS_FREE {
                 newcl = cl;
@@ -426,7 +426,7 @@ pub(crate) unsafe fn SV_DirectConnect(from: netadr_t) {
             if NET_IsLocalAddress(from) != 0 {
                 count = 0;
                 i = startIndex;
-                while i < (*sv_maxclients).integer {
+                while i < sv_maxclients.get().integer() {
                     cl = svs.clients.offset(i as isize);
                     if (*cl).netchan.remoteAddress.type_ == NA_BOT {
                         count += 1;
@@ -434,9 +434,9 @@ pub(crate) unsafe fn SV_DirectConnect(from: netadr_t) {
                     i += 1;
                 }
                 // if they're all bots
-                if count >= (*sv_maxclients).integer.wrapping_sub(startIndex) {
-                    SV_DropClient(svs.clients.offset(((*sv_maxclients).integer - 1) as isize), c!("only bots on server"));
-                    newcl = svs.clients.offset(((*sv_maxclients).integer - 1) as isize);
+                if count >= sv_maxclients.get().integer().wrapping_sub(startIndex) {
+                    SV_DropClient(svs.clients.offset((sv_maxclients.get().integer() - 1) as isize), c!("only bots on server"));
+                    newcl = svs.clients.offset((sv_maxclients.get().integer() - 1) as isize);
                 } else {
                     com_error!(ERR_FATAL as c_int, c!("server is full on local connect\n"));
                 }
@@ -448,7 +448,7 @@ pub(crate) unsafe fn SV_DirectConnect(from: netadr_t) {
         }
 
         // we got a newcl, so reset the reliableSequence and reliableAcknowledge
-        if (cl as usize) < (svs.clients.offset((*sv_maxclients).integer as isize) as usize) {
+        if (cl as usize) < (svs.clients.offset(sv_maxclients.get().integer() as isize) as usize) {
             (*cl).reliableAcknowledge = 0;
             (*cl).reliableSequence = 0;
         }
@@ -503,12 +503,12 @@ pub(crate) unsafe fn SV_DirectConnect(from: netadr_t) {
     // if this was the first client on the server, or the last client
     // the server can hold, send a heartbeat to the master.
     count = 0;
-    for i in 0..(*sv_maxclients).integer {
+    for i in 0..sv_maxclients.get().integer() {
         if (*svs.clients.offset(i as isize)).state >= CS_CONNECTED {
             count += 1;
         }
     }
-    if count == 1 || count == (*sv_maxclients).integer {
+    if count == 1 || count == sv_maxclients.get().integer() {
         SV_Heartbeat_f();
     }
 }
@@ -565,13 +565,13 @@ pub(crate) unsafe fn SV_DropClient(drop: *mut client_t, reason: *const c_char) {
     // send a heartbeat now so the master will get up to date info
     // if there is already a slot for this ip, reuse it
     let mut i = 0;
-    while i < (*sv_maxclients).integer {
+    while i < sv_maxclients.get().integer() {
         if (*svs.clients.offset(i as isize)).state >= CS_CONNECTED {
             break;
         }
         i += 1;
     }
-    if i == (*sv_maxclients).integer {
+    if i == sv_maxclients.get().integer() {
         SV_Heartbeat_f();
     }
 }
@@ -808,7 +808,7 @@ pub(crate) unsafe fn SV_WriteDownloadToClient(cl: *mut client_t, msg: &mut msg_t
         let missionPack = FS_idPak(pakName.as_mut_ptr(), c!("missionpack") as *mut c_char);
         let idPack = (missionPack != 0 || FS_idPak(pakName.as_mut_ptr(), c!("baseq3") as *mut c_char) != 0) as c_int;
 
-        let refuse = (*sv_allowDownload).integer == 0
+        let refuse = sv_allowDownload.get().integer() == 0
             || idPack != 0
             || SV_IsDownloadablePak((*cl).downloadName.as_ptr()) == 0
             || {
@@ -833,9 +833,9 @@ pub(crate) unsafe fn SV_WriteDownloadToClient(cl: *mut client_t, msg: &mut msg_t
                 } else {
                     com_sprintf!(em, emsize, c!("Cannot autodownload id pk3 file \"%s\""), (*cl).downloadName.as_ptr());
                 }
-            } else if (*sv_allowDownload).integer == 0 {
+            } else if sv_allowDownload.get().integer() == 0 {
                 com_printf!(c!("clientDownload: %d : \"%s\" download disabled"), client_num(cl), (*cl).downloadName.as_ptr());
-                if (*sv_pure).integer != 0 {
+                if sv_pure.get().integer() != 0 {
                     com_sprintf!(
                         em,
                         emsize,
@@ -938,12 +938,12 @@ pub(crate) unsafe fn SV_WriteDownloadToClient(cl: *mut client_t, msg: &mut msg_t
     // based on the rate, how many bytes can we fit in the snapMsec time of the client
     // normal rate / snapshotMsec calculation
     let mut rate = cl.rate;
-    if (*sv_maxRate).integer != 0 {
-        if (*sv_maxRate).integer < 1000 {
+    if sv_maxRate.get().integer() != 0 {
+        if sv_maxRate.get().integer() < 1000 {
             Cvar_Set(c!("sv_MaxRate"), c!("1000"));
         }
-        if (*sv_maxRate).integer < rate {
-            rate = (*sv_maxRate).integer;
+        if sv_maxRate.get().integer() < rate {
+            rate = sv_maxRate.get().integer();
         }
     }
 
@@ -1036,7 +1036,7 @@ pub(crate) unsafe fn SV_VerifyPaks_f(cl: *mut client_t) {
     // certain pk3 files, namely we want the client to have loaded the
     // ui and cgame that we think should be loaded based on the pure setting
     //
-    if (*sv_pure).integer != 0 {
+    if sv_pure.get().integer() != 0 {
         nChkSum1 = 0;
         nChkSum2 = 0;
         // we run the game, so determine which cgame and ui the client "should" be running
@@ -1198,7 +1198,7 @@ pub(crate) unsafe fn SV_UserinfoChanged(cl: *mut client_t) {
 
     // if the client is on the same subnet as the server and we aren't running an
     // internet public server, assume they don't need a rate choke
-    if Sys_IsLANAddress(cl.netchan.remoteAddress) != 0 && (*com_dedicated).integer != 2 && (*sv_lanForceRate).integer == 1 {
+    if Sys_IsLANAddress(cl.netchan.remoteAddress) != 0 && (*com_dedicated).integer != 2 && sv_lanForceRate.get().integer() == 1 {
         cl.rate = 99999; // lans should not rate limit
     } else {
         let val = Info_ValueForKey(ui, c!("rate"));
@@ -1351,7 +1351,7 @@ pub(crate) unsafe fn SV_ClientCommand(cl: *mut client_t, msg: &mut msg_t) -> c_i
     // normal to spam a lot of commands when downloading
     if (*com_cl_running).integer == 0
         && (*cl).state >= CS_ACTIVE
-        && (*sv_floodProtect).integer != 0
+        && sv_floodProtect.get().integer() != 0
         && svs.time < (*cl).nextReliableTime
     {
         // ignore any other text messages from this client but let them keep playing
@@ -1435,7 +1435,7 @@ pub(crate) unsafe fn SV_UserMove(cl: *mut client_t, msg: &mut msg_t, delta: c_in
     // catch the no-cp-yet situation before SV_ClientEnterWorld
     // if CS_ACTIVE, then it's time to trigger a new gamestate emission
     // if not, then we are getting remaining parasite usermove commands, which we should ignore
-    if (*sv_pure).integer != 0 && (*cl).pureAuthentic == 0 && (*cl).gotCP == 0 {
+    if sv_pure.get().integer() != 0 && (*cl).pureAuthentic == 0 && (*cl).gotCP == 0 {
         if (*cl).state == CS_ACTIVE {
             // we didn't get a cp yet, don't assume anything and just send the gamestate all over again
             com_dprintf!(
@@ -1456,7 +1456,7 @@ pub(crate) unsafe fn SV_UserMove(cl: *mut client_t, msg: &mut msg_t, delta: c_in
     }
 
     // a bad cp command was sent, drop the client
-    if (*sv_pure).integer != 0 && (*cl).pureAuthentic == 0 {
+    if sv_pure.get().integer() != 0 && (*cl).pureAuthentic == 0 {
         SV_DropClient(cl, c!("Cannot validate pure client!"));
         return;
     }

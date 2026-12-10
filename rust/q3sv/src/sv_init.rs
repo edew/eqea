@@ -24,6 +24,7 @@ use std::mem::size_of;
 use std::ptr::{addr_of_mut, write_bytes};
 
 use q3shared::c;
+use q3shared::cvar::CvarRef;
 use q3shared::libc::{rand, srand, strcmp, strlen};
 use q3shared::q_shared::{Info_ValueForKey, Q_strncpyz};
 use qcommon::cm::load::{CM_ClearMap, CM_LoadMap};
@@ -71,7 +72,7 @@ pub(crate) unsafe fn SV_SetConfigstring(index: c_int, mut val: *const c_char) {
     if sv.state == SS_GAME || sv.restarting != 0 {
         // send the data to all relevent clients
         let mut client = svs.clients;
-        for _i in 0..(*sv_maxclients).integer {
+        for _i in 0..sv_maxclients.get().integer() {
             let cl = client;
             client = client.add(1);
             if (*cl).state < CS_PRIMED {
@@ -127,7 +128,7 @@ pub(crate) unsafe fn SV_GetConfigstring(index: c_int, buffer: *mut c_char, buffe
 }
 
 pub(crate) unsafe fn SV_SetUserinfo(index: c_int, mut val: *const c_char) {
-    if index < 0 || index >= (*sv_maxclients).integer {
+    if index < 0 || index >= sv_maxclients.get().integer() {
         com_error!(ERR_DROP as c_int, c!("SV_SetUserinfo: bad index %i\n"), index);
     }
 
@@ -144,7 +145,7 @@ pub(crate) unsafe fn SV_GetUserinfo(index: c_int, buffer: *mut c_char, bufferSiz
     if bufferSize < 1 {
         com_error!(ERR_DROP as c_int, c!("SV_GetUserinfo: bufferSize == %i"), bufferSize);
     }
-    if index < 0 || index >= (*sv_maxclients).integer {
+    if index < 0 || index >= sv_maxclients.get().integer() {
         com_error!(ERR_DROP as c_int, c!("SV_GetUserinfo: bad index %i\n"), index);
     }
     Q_strncpyz(buffer, (*svs.clients.offset(index as isize)).userinfo.as_ptr(), bufferSize);
@@ -173,11 +174,11 @@ pub(crate) unsafe fn SV_BoundMaxClients(minimum: c_int) {
     // get the current maxclients value
     Cvar_Get(c!("sv_maxclients"), c!("8"), 0);
 
-    (*sv_maxclients).modified = 0;
+    sv_maxclients.get().set_modified(false);
 
-    if (*sv_maxclients).integer < minimum {
+    if sv_maxclients.get().integer() < minimum {
         Cvar_Set(c!("sv_maxclients"), va!(c!("%i"), minimum));
-    } else if (*sv_maxclients).integer > MAX_CLIENTS {
+    } else if sv_maxclients.get().integer() > MAX_CLIENTS {
         Cvar_Set(c!("sv_maxclients"), va!(c!("%i"), MAX_CLIENTS));
     }
 }
@@ -185,10 +186,10 @@ pub(crate) unsafe fn SV_BoundMaxClients(minimum: c_int) {
 /// The number of snapshot entities for sv_maxclients clients.
 unsafe fn num_snapshot_entities() -> c_int {
     if (*com_dedicated).integer != 0 {
-        (*sv_maxclients).integer.wrapping_mul(PACKET_BACKUP * 64)
+        sv_maxclients.get().integer().wrapping_mul(PACKET_BACKUP * 64)
     } else {
         // we don't need nearly as many when playing locally
-        (*sv_maxclients).integer.wrapping_mul(4 * 64)
+        sv_maxclients.get().integer().wrapping_mul(4 * 64)
     }
 }
 
@@ -202,7 +203,7 @@ pub(crate) unsafe fn SV_Startup() {
     }
     SV_BoundMaxClients(1);
 
-    svs.clients = Z_Malloc((size_of::<client_t>() as c_int).wrapping_mul((*sv_maxclients).integer)) as *mut client_t;
+    svs.clients = Z_Malloc((size_of::<client_t>() as c_int).wrapping_mul(sv_maxclients.get().integer())) as *mut client_t;
     svs.numSnapshotEntities = num_snapshot_entities();
     svs.initialized = 1;
 
@@ -212,18 +213,18 @@ pub(crate) unsafe fn SV_Startup() {
 pub(crate) unsafe fn SV_ChangeMaxClients() {
     // get the highest client number in use
     let mut count: c_int = 0;
-    for i in 0..(*sv_maxclients).integer {
+    for i in 0..sv_maxclients.get().integer() {
         if (*svs.clients.offset(i as isize)).state >= CS_CONNECTED && i > count {
             count = i;
         }
     }
     count += 1;
 
-    let oldMaxClients = (*sv_maxclients).integer;
+    let oldMaxClients = sv_maxclients.get().integer();
     // never go below the highest client number in use
     SV_BoundMaxClients(count);
     // if still the same
-    if (*sv_maxclients).integer == oldMaxClients {
+    if sv_maxclients.get().integer() == oldMaxClients {
         return;
     }
 
@@ -241,8 +242,8 @@ pub(crate) unsafe fn SV_ChangeMaxClients() {
     Z_Free(svs.clients as *mut c_void);
 
     // allocate new clients
-    svs.clients = Z_Malloc((*sv_maxclients).integer * size_of::<client_t>() as c_int) as *mut client_t;
-    write_bytes(svs.clients, 0, (*sv_maxclients).integer as usize);
+    svs.clients = Z_Malloc(sv_maxclients.get().integer() * size_of::<client_t>() as c_int) as *mut client_t;
+    write_bytes(svs.clients, 0, sv_maxclients.get().integer() as usize);
 
     // copy the clients over
     for i in 0..count as isize {
@@ -322,7 +323,7 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) {
         SV_Startup();
     } else {
         // check for maxclients change
-        if (*sv_maxclients).modified != 0 {
+        if sv_maxclients.get().modified() {
             SV_ChangeMaxClients();
         }
     }
@@ -386,7 +387,7 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) {
     SV_InitGameProgs();
 
     // don't allow a map_restart if game is modified
-    (*sv_gametype).modified = 0;
+    sv_gametype.get().set_modified(false);
 
     // run a few frames to allow everything to settle
     for _i in 0..3 {
@@ -398,7 +399,7 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) {
     // create a baseline for more efficient communications
     SV_CreateBaseline();
 
-    for i in 0..(*sv_maxclients).integer {
+    for i in 0..sv_maxclients.get().integer() {
         let cl = svs.clients.offset(i as isize);
         // send the new gamestate to all connected clients
         if (*cl).state >= CS_CONNECTED {
@@ -442,7 +443,7 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) {
     SV_BotFrame(svs.time);
     svs.time = svs.time.wrapping_add(100);
 
-    if (*sv_pure).integer != 0 {
+    if sv_pure.get().integer() != 0 {
         // the server sends these to the clients so they will only
         // load pk3s also loaded at the server
         let mut p = FS_LoadedPakChecksums();
@@ -499,50 +500,50 @@ pub unsafe extern "C" fn SV_Init() {
     Cvar_Get(c!("dmflags"), c!("0"), CVAR_SERVERINFO);
     Cvar_Get(c!("fraglimit"), c!("20"), CVAR_SERVERINFO);
     Cvar_Get(c!("timelimit"), c!("0"), CVAR_SERVERINFO);
-    sv_gametype = Cvar_Get(c!("g_gametype"), c!("0"), CVAR_SERVERINFO | CVAR_LATCH);
+    sv_gametype.set(CvarRef::from_ptr(Cvar_Get(c!("g_gametype"), c!("0"), CVAR_SERVERINFO | CVAR_LATCH)));
     Cvar_Get(c!("sv_keywords"), c!(""), CVAR_SERVERINFO);
     Cvar_Get(c!("protocol"), va!(c!("%i"), PROTOCOL_VERSION), CVAR_SERVERINFO | CVAR_ROM);
-    sv_mapname = Cvar_Get(c!("mapname"), c!("nomap"), CVAR_SERVERINFO | CVAR_ROM);
-    sv_privateClients = Cvar_Get(c!("sv_privateClients"), c!("0"), CVAR_SERVERINFO);
-    sv_hostname = Cvar_Get(c!("sv_hostname"), c!("noname"), CVAR_SERVERINFO | CVAR_ARCHIVE);
-    sv_maxclients = Cvar_Get(c!("sv_maxclients"), c!("8"), CVAR_SERVERINFO | CVAR_LATCH);
+    sv_mapname.set(CvarRef::from_ptr(Cvar_Get(c!("mapname"), c!("nomap"), CVAR_SERVERINFO | CVAR_ROM)));
+    sv_privateClients.set(CvarRef::from_ptr(Cvar_Get(c!("sv_privateClients"), c!("0"), CVAR_SERVERINFO)));
+    sv_hostname.set(CvarRef::from_ptr(Cvar_Get(c!("sv_hostname"), c!("noname"), CVAR_SERVERINFO | CVAR_ARCHIVE)));
+    sv_maxclients.set(CvarRef::from_ptr(Cvar_Get(c!("sv_maxclients"), c!("8"), CVAR_SERVERINFO | CVAR_LATCH)));
 
-    sv_maxRate = Cvar_Get(c!("sv_maxRate"), c!("0"), CVAR_ARCHIVE | CVAR_SERVERINFO);
-    sv_minPing = Cvar_Get(c!("sv_minPing"), c!("0"), CVAR_ARCHIVE | CVAR_SERVERINFO);
-    sv_maxPing = Cvar_Get(c!("sv_maxPing"), c!("0"), CVAR_ARCHIVE | CVAR_SERVERINFO);
-    sv_floodProtect = Cvar_Get(c!("sv_floodProtect"), c!("1"), CVAR_ARCHIVE | CVAR_SERVERINFO);
+    sv_maxRate.set(CvarRef::from_ptr(Cvar_Get(c!("sv_maxRate"), c!("0"), CVAR_ARCHIVE | CVAR_SERVERINFO)));
+    sv_minPing.set(CvarRef::from_ptr(Cvar_Get(c!("sv_minPing"), c!("0"), CVAR_ARCHIVE | CVAR_SERVERINFO)));
+    sv_maxPing.set(CvarRef::from_ptr(Cvar_Get(c!("sv_maxPing"), c!("0"), CVAR_ARCHIVE | CVAR_SERVERINFO)));
+    sv_floodProtect.set(CvarRef::from_ptr(Cvar_Get(c!("sv_floodProtect"), c!("1"), CVAR_ARCHIVE | CVAR_SERVERINFO)));
 
     // systeminfo
     Cvar_Get(c!("sv_cheats"), c!("1"), CVAR_SYSTEMINFO | CVAR_ROM);
-    sv_serverid = Cvar_Get(c!("sv_serverid"), c!("0"), CVAR_SYSTEMINFO | CVAR_ROM);
+    sv_serverid.set(CvarRef::from_ptr(Cvar_Get(c!("sv_serverid"), c!("0"), CVAR_SYSTEMINFO | CVAR_ROM)));
     // #ifndef DLL_ONLY: the build never defines it
-    sv_pure = Cvar_Get(c!("sv_pure"), c!("1"), CVAR_SYSTEMINFO);
+    sv_pure.set(CvarRef::from_ptr(Cvar_Get(c!("sv_pure"), c!("1"), CVAR_SYSTEMINFO)));
     Cvar_Get(c!("sv_paks"), c!(""), CVAR_SYSTEMINFO | CVAR_ROM);
     Cvar_Get(c!("sv_pakNames"), c!(""), CVAR_SYSTEMINFO | CVAR_ROM);
     Cvar_Get(c!("sv_referencedPaks"), c!(""), CVAR_SYSTEMINFO | CVAR_ROM);
     Cvar_Get(c!("sv_referencedPakNames"), c!(""), CVAR_SYSTEMINFO | CVAR_ROM);
 
     // server vars
-    sv_rconPassword = Cvar_Get(c!("rconPassword"), c!(""), CVAR_TEMP);
-    sv_privatePassword = Cvar_Get(c!("sv_privatePassword"), c!(""), CVAR_TEMP);
-    sv_fps = Cvar_Get(c!("sv_fps"), c!("20"), CVAR_TEMP);
-    sv_timeout = Cvar_Get(c!("sv_timeout"), c!("200"), CVAR_TEMP);
-    sv_zombietime = Cvar_Get(c!("sv_zombietime"), c!("2"), CVAR_TEMP);
+    sv_rconPassword.set(CvarRef::from_ptr(Cvar_Get(c!("rconPassword"), c!(""), CVAR_TEMP)));
+    sv_privatePassword.set(CvarRef::from_ptr(Cvar_Get(c!("sv_privatePassword"), c!(""), CVAR_TEMP)));
+    sv_fps.set(CvarRef::from_ptr(Cvar_Get(c!("sv_fps"), c!("20"), CVAR_TEMP)));
+    sv_timeout.set(CvarRef::from_ptr(Cvar_Get(c!("sv_timeout"), c!("200"), CVAR_TEMP)));
+    sv_zombietime.set(CvarRef::from_ptr(Cvar_Get(c!("sv_zombietime"), c!("2"), CVAR_TEMP)));
     Cvar_Get(c!("nextmap"), c!(""), CVAR_TEMP);
 
-    sv_allowDownload = Cvar_Get(c!("sv_allowDownload"), c!("0"), CVAR_SERVERINFO);
-    sv_master[0] = Cvar_Get(c!("sv_master1"), MASTER_SERVER_NAME.as_ptr() as *const c_char, 0);
-    sv_master[1] = Cvar_Get(c!("sv_master2"), c!(""), CVAR_ARCHIVE);
-    sv_master[2] = Cvar_Get(c!("sv_master3"), c!(""), CVAR_ARCHIVE);
-    sv_master[3] = Cvar_Get(c!("sv_master4"), c!(""), CVAR_ARCHIVE);
-    sv_master[4] = Cvar_Get(c!("sv_master5"), c!(""), CVAR_ARCHIVE);
-    sv_reconnectlimit = Cvar_Get(c!("sv_reconnectlimit"), c!("3"), 0);
-    sv_showloss = Cvar_Get(c!("sv_showloss"), c!("0"), 0);
-    sv_padPackets = Cvar_Get(c!("sv_padPackets"), c!("0"), 0);
-    sv_killserver = Cvar_Get(c!("sv_killserver"), c!("0"), 0);
-    sv_mapChecksum = Cvar_Get(c!("sv_mapChecksum"), c!(""), CVAR_ROM);
-    sv_lanForceRate = Cvar_Get(c!("sv_lanForceRate"), c!("1"), CVAR_ARCHIVE);
-    sv_strictAuth = Cvar_Get(c!("sv_strictAuth"), c!("1"), CVAR_ARCHIVE);
+    sv_allowDownload.set(CvarRef::from_ptr(Cvar_Get(c!("sv_allowDownload"), c!("0"), CVAR_SERVERINFO)));
+    sv_master[0].set(CvarRef::from_ptr(Cvar_Get(c!("sv_master1"), MASTER_SERVER_NAME.as_ptr() as *const c_char, 0)));
+    sv_master[1].set(CvarRef::from_ptr(Cvar_Get(c!("sv_master2"), c!(""), CVAR_ARCHIVE)));
+    sv_master[2].set(CvarRef::from_ptr(Cvar_Get(c!("sv_master3"), c!(""), CVAR_ARCHIVE)));
+    sv_master[3].set(CvarRef::from_ptr(Cvar_Get(c!("sv_master4"), c!(""), CVAR_ARCHIVE)));
+    sv_master[4].set(CvarRef::from_ptr(Cvar_Get(c!("sv_master5"), c!(""), CVAR_ARCHIVE)));
+    sv_reconnectlimit.set(CvarRef::from_ptr(Cvar_Get(c!("sv_reconnectlimit"), c!("3"), 0)));
+    sv_showloss.set(CvarRef::from_ptr(Cvar_Get(c!("sv_showloss"), c!("0"), 0)));
+    sv_padPackets.set(CvarRef::from_ptr(Cvar_Get(c!("sv_padPackets"), c!("0"), 0)));
+    sv_killserver.set(CvarRef::from_ptr(Cvar_Get(c!("sv_killserver"), c!("0"), 0)));
+    sv_mapChecksum.set(CvarRef::from_ptr(Cvar_Get(c!("sv_mapChecksum"), c!(""), CVAR_ROM)));
+    sv_lanForceRate.set(CvarRef::from_ptr(Cvar_Get(c!("sv_lanForceRate"), c!("1"), CVAR_ARCHIVE)));
+    sv_strictAuth.set(CvarRef::from_ptr(Cvar_Get(c!("sv_strictAuth"), c!("1"), CVAR_ARCHIVE)));
 
     // initialize bot cvars so they are listed and can be set before loading the botlib
     SV_BotInitCvars();
@@ -559,7 +560,7 @@ pub(crate) unsafe fn SV_FinalMessage(message: *mut c_char) {
     // send it twice, ignoring rate
     for _j in 0..2 {
         let mut cl = svs.clients;
-        for _i in 0..(*sv_maxclients).integer {
+        for _i in 0..sv_maxclients.get().integer() {
             if (*cl).state >= CS_CONNECTED {
                 // don't send a disconnect to a local client
                 if (*cl).netchan.remoteAddress.type_ != NA_LOOPBACK {

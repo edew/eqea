@@ -18,6 +18,7 @@ use std::ffi::{c_char, c_int};
 use std::ptr::{addr_of_mut, null_mut};
 
 use q3shared::c;
+use q3shared::cvar::CvarCell;
 use q3shared::libc::{strcmp, strcpy, strlen, strncmp, strstr};
 use q3shared::q_shared::{Info_SetValueForKey, Info_ValueForKey, Q_stricmp, Q_strcat, Q_strncmp, Q_strncpyz, ShortSwap};
 use qcommon::cmd::{Cbuf_AddText, Cmd_Argv, Cmd_Cmd, Cmd_ExecuteString, Cmd_TokenizeString};
@@ -41,32 +42,32 @@ pub static mut svs: serverStatic_t = unsafe { std::mem::zeroed() }; // persistan
 pub static mut sv: server_t = unsafe { std::mem::zeroed() }; // local server
 pub static mut gvm: *mut qcommon::vm::Vm = null_mut(); // game virtual machine // bk001212 init
 
-pub(crate) static mut sv_fps: *mut cvar_t = null_mut(); // time rate for running non-clients
-pub(crate) static mut sv_timeout: *mut cvar_t = null_mut(); // seconds without any message
-pub(crate) static mut sv_zombietime: *mut cvar_t = null_mut(); // seconds to sink messages after disconnect
-pub(crate) static mut sv_rconPassword: *mut cvar_t = null_mut(); // password for remote server commands
-pub(crate) static mut sv_privatePassword: *mut cvar_t = null_mut(); // password for the privateClient slots
-pub(crate) static mut sv_allowDownload: *mut cvar_t = null_mut();
-pub static mut sv_maxclients: *mut cvar_t = null_mut();
+pub(crate) static sv_fps: CvarCell = CvarCell::new(); // time rate for running non-clients
+pub(crate) static sv_timeout: CvarCell = CvarCell::new(); // seconds without any message
+pub(crate) static sv_zombietime: CvarCell = CvarCell::new(); // seconds to sink messages after disconnect
+pub(crate) static sv_rconPassword: CvarCell = CvarCell::new(); // password for remote server commands
+pub(crate) static sv_privatePassword: CvarCell = CvarCell::new(); // password for the privateClient slots
+pub(crate) static sv_allowDownload: CvarCell = CvarCell::new();
+pub static sv_maxclients: CvarCell = CvarCell::new();
 
-pub(crate) static mut sv_privateClients: *mut cvar_t = null_mut(); // number of clients reserved for password
-pub(crate) static mut sv_hostname: *mut cvar_t = null_mut();
-pub(crate) static mut sv_master: [*mut cvar_t; MAX_MASTER_SERVERS as usize] = [null_mut(); MAX_MASTER_SERVERS as usize]; // master server ip address
-pub(crate) static mut sv_reconnectlimit: *mut cvar_t = null_mut(); // minimum seconds between connect messages
-pub(crate) static mut sv_showloss: *mut cvar_t = null_mut(); // report when usercmds are lost
-pub(crate) static mut sv_padPackets: *mut cvar_t = null_mut(); // add nop bytes to messages
-pub(crate) static mut sv_killserver: *mut cvar_t = null_mut(); // menu system can set to 1 to shut server down
-pub(crate) static mut sv_mapname: *mut cvar_t = null_mut();
-pub(crate) static mut sv_mapChecksum: *mut cvar_t = null_mut();
-pub(crate) static mut sv_serverid: *mut cvar_t = null_mut();
-pub(crate) static mut sv_maxRate: *mut cvar_t = null_mut();
-pub(crate) static mut sv_minPing: *mut cvar_t = null_mut();
-pub(crate) static mut sv_maxPing: *mut cvar_t = null_mut();
-pub(crate) static mut sv_gametype: *mut cvar_t = null_mut();
-pub(crate) static mut sv_pure: *mut cvar_t = null_mut();
-pub(crate) static mut sv_floodProtect: *mut cvar_t = null_mut();
-pub(crate) static mut sv_lanForceRate: *mut cvar_t = null_mut(); // dedicated 1 (LAN) server forces local client rates to 99999 (bug #491)
-pub(crate) static mut sv_strictAuth: *mut cvar_t = null_mut();
+pub(crate) static sv_privateClients: CvarCell = CvarCell::new(); // number of clients reserved for password
+pub(crate) static sv_hostname: CvarCell = CvarCell::new();
+pub(crate) static sv_master: [CvarCell; MAX_MASTER_SERVERS as usize] = [const { CvarCell::new() }; MAX_MASTER_SERVERS as usize]; // master server ip address
+pub(crate) static sv_reconnectlimit: CvarCell = CvarCell::new(); // minimum seconds between connect messages
+pub(crate) static sv_showloss: CvarCell = CvarCell::new(); // report when usercmds are lost
+pub(crate) static sv_padPackets: CvarCell = CvarCell::new(); // add nop bytes to messages
+pub(crate) static sv_killserver: CvarCell = CvarCell::new(); // menu system can set to 1 to shut server down
+pub(crate) static sv_mapname: CvarCell = CvarCell::new();
+pub(crate) static sv_mapChecksum: CvarCell = CvarCell::new();
+pub(crate) static sv_serverid: CvarCell = CvarCell::new();
+pub(crate) static sv_maxRate: CvarCell = CvarCell::new();
+pub(crate) static sv_minPing: CvarCell = CvarCell::new();
+pub(crate) static sv_maxPing: CvarCell = CvarCell::new();
+pub(crate) static sv_gametype: CvarCell = CvarCell::new();
+pub(crate) static sv_pure: CvarCell = CvarCell::new();
+pub(crate) static sv_floodProtect: CvarCell = CvarCell::new();
+pub(crate) static sv_lanForceRate: CvarCell = CvarCell::new(); // dedicated 1 (LAN) server forces local client rates to 99999 (bug #491)
+pub(crate) static sv_strictAuth: CvarCell = CvarCell::new();
 
 /*
 =============================================================================
@@ -151,7 +152,7 @@ pub(crate) unsafe fn sv_send_server_command(cl: *mut client_t, message: *mut c_c
 
     // send the data to all relevent clients
     let mut client = svs.clients;
-    for _j in 0..(*sv_maxclients).integer {
+    for _j in 0..sv_maxclients.get().integer() {
         if (*client).state >= CS_PRIMED {
             SV_AddServerCommand(client, message);
         }
@@ -194,33 +195,33 @@ pub(crate) unsafe fn SV_MasterHeartbeat() {
 
     // send to group masters
     for i in 0..MAX_MASTER_SERVERS as usize {
-        let m = sv_master[i];
-        if *(*m).string == 0 {
+        let m = sv_master[i].get();
+        if m.string_eq(c"") {
             continue;
         }
 
         // see if we haven't already resolved the name
         // resolving usually causes hitches on win95, so only
         // do it when needed
-        if (*m).modified != 0 {
-            (*m).modified = 0;
+        if m.modified() {
+            m.set_modified(false);
 
-            com_printf!(c!("Resolving %s\n"), (*m).string);
-            if NET_StringToAdr((*m).string, adr.add(i)) == 0 {
+            com_printf!(c!("Resolving %s\n"), m.string_ptr());
+            if NET_StringToAdr(m.string_ptr(), adr.add(i)) == 0 {
                 // if the address failed to resolve, clear it
                 // so we don't take repeated dns hits
-                com_printf!(c!("Couldn't resolve address: %s\n"), (*m).string);
-                Cvar_Set((*m).name, c!(""));
-                (*m).modified = 0;
+                com_printf!(c!("Couldn't resolve address: %s\n"), m.string_ptr());
+                Cvar_Set(m.name().as_ptr(), c!(""));
+                m.set_modified(false);
                 continue;
             }
-            if strstr(c!(":"), (*m).string).is_null() {
+            if strstr(c!(":"), m.string_ptr()).is_null() {
                 (*adr.add(i)).port = ShortSwap(PORT_MASTER as i16) as u16;
             }
             let a = &*adr.add(i);
             com_printf!(
                 c!("%s resolved to %i.%i.%i.%i:%i\n"),
-                (*m).string,
+                m.string_ptr(),
                 a.ip[0] as c_int,
                 a.ip[1] as c_int,
                 a.ip[2] as c_int,
@@ -229,7 +230,7 @@ pub(crate) unsafe fn SV_MasterHeartbeat() {
             );
         }
 
-        com_printf!(c!("Sending heartbeat to %s\n"), (*m).string);
+        com_printf!(c!("Sending heartbeat to %s\n"), m.string_ptr());
         // this command should be changed if the server info / status format
         // ever incompatably changes
         net_out_of_band_print!(NS_SERVER, *adr.add(i), c!("heartbeat %s\n"), HEARTBEAT_GAME);
@@ -293,7 +294,7 @@ pub(crate) unsafe fn SVC_Status(from: netadr_t) {
     status[0] = 0;
     let mut statusLength: c_int = 0;
 
-    for i in 0..(*sv_maxclients).integer {
+    for i in 0..sv_maxclients.get().integer() {
         let cl = &*svs.clients.offset(i as isize);
         if cl.state >= CS_CONNECTED {
             let ps = SV_GameClientNum(i);
@@ -331,8 +332,8 @@ pub(crate) unsafe fn SVC_Info(from: netadr_t) {
 
     // don't count privateclients
     let mut count: c_int = 0;
-    let mut i = (*sv_privateClients).integer;
-    while i < (*sv_maxclients).integer {
+    let mut i = sv_privateClients.get().integer();
+    while i < sv_maxclients.get().integer() {
         if (*svs.clients.offset(i as isize)).state >= CS_CONNECTED {
             count += 1;
         }
@@ -347,22 +348,22 @@ pub(crate) unsafe fn SVC_Info(from: netadr_t) {
     Info_SetValueForKey(s, c!("challenge"), Cmd_Argv(1));
 
     Info_SetValueForKey(s, c!("protocol"), va!(c!("%i"), PROTOCOL_VERSION));
-    Info_SetValueForKey(s, c!("hostname"), (*sv_hostname).string);
-    Info_SetValueForKey(s, c!("mapname"), (*sv_mapname).string);
+    Info_SetValueForKey(s, c!("hostname"), sv_hostname.get().string_ptr());
+    Info_SetValueForKey(s, c!("mapname"), sv_mapname.get().string_ptr());
     Info_SetValueForKey(s, c!("clients"), va!(c!("%i"), count));
     Info_SetValueForKey(
         s,
         c!("sv_maxclients"),
-        va!(c!("%i"), (*sv_maxclients).integer.wrapping_sub((*sv_privateClients).integer)),
+        va!(c!("%i"), sv_maxclients.get().integer().wrapping_sub(sv_privateClients.get().integer())),
     );
-    Info_SetValueForKey(s, c!("gametype"), va!(c!("%i"), (*sv_gametype).integer));
-    Info_SetValueForKey(s, c!("pure"), va!(c!("%i"), (*sv_pure).integer));
+    Info_SetValueForKey(s, c!("gametype"), va!(c!("%i"), sv_gametype.get().integer()));
+    Info_SetValueForKey(s, c!("pure"), va!(c!("%i"), sv_pure.get().integer()));
 
-    if (*sv_minPing).integer != 0 {
-        Info_SetValueForKey(s, c!("minPing"), va!(c!("%i"), (*sv_minPing).integer));
+    if sv_minPing.get().integer() != 0 {
+        Info_SetValueForKey(s, c!("minPing"), va!(c!("%i"), sv_minPing.get().integer()));
     }
-    if (*sv_maxPing).integer != 0 {
-        Info_SetValueForKey(s, c!("maxPing"), va!(c!("%i"), (*sv_maxPing).integer));
+    if sv_maxPing.get().integer() != 0 {
+        Info_SetValueForKey(s, c!("maxPing"), va!(c!("%i"), sv_maxPing.get().integer()));
     }
     let gamedir = Cvar_VariableString(c!("fs_game"));
     if *gamedir != 0 {
@@ -400,7 +401,7 @@ pub(crate) unsafe fn SVC_RemoteCommand(from: netadr_t, _msg: &mut msg_t) {
     }
     SVC_RemoteCommand_lasttime = time;
 
-    if strlen((*sv_rconPassword).string) == 0 || strcmp(Cmd_Argv(1), (*sv_rconPassword).string) != 0 {
+    if sv_rconPassword.get().string_eq(c"") || strcmp(Cmd_Argv(1), sv_rconPassword.get().string_ptr()) != 0 {
         valid = false;
         com_printf!(c!("Bad rcon from %s:\n%s\n"), NET_AdrToString(from), Cmd_Argv(2));
     } else {
@@ -412,7 +413,7 @@ pub(crate) unsafe fn SVC_RemoteCommand(from: netadr_t, _msg: &mut msg_t) {
     svs.redirectAddress = from;
     Com_BeginRedirect(addr_of_mut!(sv_outputbuf) as *mut c_char, SV_OUTPUTBUF_LENGTH as c_int, Some(SV_FlushRedirect));
 
-    if strlen((*sv_rconPassword).string) == 0 {
+    if sv_rconPassword.get().string_eq(c"") {
         com_printf!(c!("No rconpassword set on the server.\n"));
     } else if !valid {
         com_printf!(c!("Bad rconpassword.\n"));
@@ -501,7 +502,7 @@ pub unsafe extern "C" fn SV_PacketEvent(from: netadr_t, msg: *mut msg_t) {
 
     // find which client the message is from
     let mut cl = svs.clients;
-    for _i in 0..(*sv_maxclients).integer {
+    for _i in 0..sv_maxclients.get().integer() {
         let c = &mut *cl;
         cl = cl.add(1);
         if c.state == CS_FREE {
@@ -544,7 +545,7 @@ pub unsafe extern "C" fn SV_PacketEvent(from: netadr_t, msg: *mut msg_t) {
 
 /// Updates the cl->ping variables
 pub(crate) unsafe fn SV_CalcPings() {
-    for i in 0..(*sv_maxclients).integer {
+    for i in 0..sv_maxclients.get().integer() {
         let cl = &mut *svs.clients.offset(i as isize);
         if cl.state != CS_ACTIVE {
             cl.ping = 999;
@@ -592,11 +593,11 @@ pub(crate) unsafe fn SV_CalcPings() {
 /// for a few seconds to make sure any final reliable message gets resent
 /// if necessary
 pub(crate) unsafe fn SV_CheckTimeouts() {
-    let droppoint = svs.time.wrapping_sub(1000i32.wrapping_mul((*sv_timeout).integer));
-    let zombiepoint = svs.time.wrapping_sub(1000i32.wrapping_mul((*sv_zombietime).integer));
+    let droppoint = svs.time.wrapping_sub(1000i32.wrapping_mul(sv_timeout.get().integer()));
+    let zombiepoint = svs.time.wrapping_sub(1000i32.wrapping_mul(sv_zombietime.get().integer()));
 
     let mut cl = svs.clients;
-    for i in 0..(*sv_maxclients).integer {
+    for i in 0..sv_maxclients.get().integer() {
         let c = &mut *cl;
         cl = cl.add(1);
         // message times may be wrong across a changelevel
@@ -632,7 +633,7 @@ pub(crate) unsafe fn SV_CheckPaused() -> c_int {
     // only pause if there is just a single client connected
     let mut count = 0;
     let mut cl = svs.clients;
-    for _i in 0..(*sv_maxclients).integer {
+    for _i in 0..sv_maxclients.get().integer() {
         if (*cl).state >= CS_CONNECTED && (*cl).netchan.remoteAddress.type_ != NA_BOT {
             count += 1;
         }
@@ -657,7 +658,7 @@ pub(crate) unsafe fn SV_CheckPaused() -> c_int {
 /// happen before SV_Frame is called
 pub unsafe extern "C" fn SV_Frame(msec: c_int) {
     // the menu kills the server with this cvar
-    if (*sv_killserver).integer != 0 {
+    if sv_killserver.get().integer() != 0 {
         SV_Shutdown(c!("Server was killed.\n") as *mut c_char);
         Cvar_Set(c!("sv_killserver"), c!("0"));
         return;
@@ -673,10 +674,10 @@ pub unsafe extern "C" fn SV_Frame(msec: c_int) {
     }
 
     // if it isn't time for the next frame, do nothing
-    if (*sv_fps).integer < 1 {
+    if sv_fps.get().integer() < 1 {
         Cvar_Set(c!("sv_fps"), c!("10"));
     }
-    let frameMsec = 1000 / (*sv_fps).integer;
+    let frameMsec = 1000 / sv_fps.get().integer();
 
     sv.timeResidual = sv.timeResidual.wrapping_add(msec);
 

@@ -32,6 +32,7 @@ use std::ptr::null_mut;
 
 use q3botlib::be_interface::BotImport;
 use q3shared::c;
+use q3shared::cvar::{CvarCell, CvarRef};
 use q3shared::q_math::{RadiusFromBounds, VectorNormalize};
 use q3shared::q_shared::Q_strncpyz;
 use qcommon::cm::load::{CM_EntityString, CM_InlineModel, CM_ModelBounds};
@@ -65,7 +66,7 @@ pub unsafe fn SV_BotAllocateClient() -> c_int {
     // find a client slot
     let mut i = 0;
     let mut cl = svs.clients;
-    while i < (*sv_maxclients).integer {
+    while i < sv_maxclients.get().integer() {
         if (*cl).state == CS_FREE {
             break;
         }
@@ -73,7 +74,7 @@ pub unsafe fn SV_BotAllocateClient() -> c_int {
         cl = cl.add(1);
     }
 
-    if i == (*sv_maxclients).integer {
+    if i == sv_maxclients.get().integer() {
         return -1;
     }
 
@@ -88,7 +89,7 @@ pub unsafe fn SV_BotAllocateClient() -> c_int {
 }
 
 pub unsafe fn SV_BotFreeClient(clientNum: c_int) {
-    if clientNum < 0 || clientNum >= (*sv_maxclients).integer {
+    if clientNum < 0 || clientNum >= sv_maxclients.get().integer() {
         com_error!(ERR_DROP as c_int, c!("SV_BotFreeClient: bad clientNum: %i"), clientNum);
     }
     let cl = &mut *svs.clients.offset(clientNum as isize);
@@ -100,47 +101,47 @@ pub unsafe fn SV_BotFreeClient(clientNum: c_int) {
 }
 
 /// BotDrawDebugPolygons' static cvars.
-pub(crate) static mut BotDrawDebugPolygons_cvars: [*mut cvar_t; 4] = [null_mut(); 4];
+pub(crate) static BotDrawDebugPolygons_cvars: [CvarCell; 4] = [const { CvarCell::new() }; 4];
 
 pub unsafe extern "C" fn BotDrawDebugPolygons(
     drawPoly: Option<unsafe extern "C" fn(color: c_int, numPoints: c_int, points: *mut f32)>,
     _value: c_int,
 ) {
-    let [bot_debug, bot_groundonly, bot_reachability, bot_highlightarea] = &mut BotDrawDebugPolygons_cvars;
+    let [bot_debug, bot_groundonly, bot_reachability, bot_highlightarea] = &BotDrawDebugPolygons_cvars;
 
     if debugpolygons.is_null() {
         return;
     }
     //bot debugging
-    if bot_debug.is_null() {
-        *bot_debug = Cvar_Get(c!("bot_debug"), c!("0"), 0);
+    if bot_debug.try_get().is_none() {
+        bot_debug.set(CvarRef::from_ptr(Cvar_Get(c!("bot_debug"), c!("0"), 0)));
     }
     //
-    if bot_enable != 0 && (**bot_debug).integer != 0 {
+    if bot_enable != 0 && bot_debug.get().integer() != 0 {
         //show reachabilities
-        if bot_reachability.is_null() {
-            *bot_reachability = Cvar_Get(c!("bot_reachability"), c!("0"), 0);
+        if bot_reachability.try_get().is_none() {
+            bot_reachability.set(CvarRef::from_ptr(Cvar_Get(c!("bot_reachability"), c!("0"), 0)));
         }
         //show ground faces only
-        if bot_groundonly.is_null() {
-            *bot_groundonly = Cvar_Get(c!("bot_groundonly"), c!("1"), 0);
+        if bot_groundonly.try_get().is_none() {
+            bot_groundonly.set(CvarRef::from_ptr(Cvar_Get(c!("bot_groundonly"), c!("1"), 0)));
         }
         //get the hightlight area
-        if bot_highlightarea.is_null() {
-            *bot_highlightarea = Cvar_Get(c!("bot_highlightarea"), c!("0"), 0);
+        if bot_highlightarea.try_get().is_none() {
+            bot_highlightarea.set(CvarRef::from_ptr(Cvar_Get(c!("bot_highlightarea"), c!("0"), 0)));
         }
         //
         let mut parm0 = 0;
         if (*svs.clients).lastUsercmd.buttons & BUTTON_ATTACK != 0 {
             parm0 |= 1;
         }
-        if (**bot_reachability).integer != 0 {
+        if bot_reachability.get().integer() != 0 {
             parm0 |= 2;
         }
-        if (**bot_groundonly).integer != 0 {
+        if bot_groundonly.get().integer() != 0 {
             parm0 |= 4;
         }
-        botlib().BotLibVarSet(c!("bot_highlightarea") as *mut c_char, (**bot_highlightarea).string);
+        botlib().BotLibVarSet(c!("bot_highlightarea") as *mut c_char, bot_highlightarea.get().string_ptr() as *mut c_char);
         let gent = (*svs.clients).gentity;
         if !gent.is_null() {
             botlib().Test(
@@ -376,7 +377,7 @@ pub(crate) unsafe fn BotImport_DebugLineShow(line: c_int, start: *mut f32, end: 
 }
 
 pub(crate) unsafe fn BotClientCommand(client: c_int, command: *mut c_char) {
-    if client < 0 || client >= (*sv_maxclients).integer {
+    if client < 0 || client >= sv_maxclients.get().integer() {
         return; // see the module doc
     }
     SV_ExecuteClientCommand(svs.clients.offset(client as isize), command, 1);
@@ -601,7 +602,7 @@ pub(crate) unsafe fn SV_BotInitBotLib() {
 //
 
 pub unsafe fn SV_BotGetConsoleMessage(client: c_int, buf: *mut c_char, size: c_int) -> c_int {
-    if client < 0 || client >= (*sv_maxclients).integer {
+    if client < 0 || client >= sv_maxclients.get().integer() {
         return 0; // see the module doc
     }
     let cl = &mut *svs.clients.offset(client as isize);
@@ -623,7 +624,7 @@ pub unsafe fn SV_BotGetConsoleMessage(client: c_int, buf: *mut c_char, size: c_i
 }
 
 pub unsafe fn SV_BotGetSnapshotEntity(client: c_int, sequence: c_int) -> c_int {
-    if client < 0 || client >= (*sv_maxclients).integer {
+    if client < 0 || client >= sv_maxclients.get().integer() {
         return -1; // see the module doc
     }
     let cl = &*svs.clients.offset(client as isize);

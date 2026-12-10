@@ -923,8 +923,8 @@ pub fn index_in(p: *const u8, base: *const u8, size: usize, n: usize) -> String 
     format!("{}", off as usize / size)
 }
 
-pub unsafe fn sv_maxclients_of() -> usize {
-    (*q3sv::sv_main::sv_maxclients).integer.max(0) as usize
+pub fn sv_maxclients_of() -> usize {
+    q3sv::sv_main::sv_maxclients.get().integer().max(0) as usize
 }
 
 /// The world sectors: each one's axis, dist, children and its entities.

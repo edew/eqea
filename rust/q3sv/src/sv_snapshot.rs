@@ -183,8 +183,8 @@ pub(crate) unsafe fn SV_WriteSnapshotToClient(client: *mut client_t, msg: &mut m
     SV_EmitPacketEntities(oldframe, frame, msg);
 
     // padding for rate debugging
-    if (*sv_padPackets).integer != 0 {
-        for _i in 0..(*sv_padPackets).integer {
+    if sv_padPackets.get().integer() != 0 {
+        for _i in 0..sv_padPackets.get().integer() {
             MSG_WriteByte(msg, svc_nop as c_int);
         }
     }
@@ -472,12 +472,12 @@ pub(crate) unsafe fn SV_RateMsec(client: *mut client_t, mut messageSize: c_int) 
         messageSize = 1500;
     }
     let mut rate = (*client).rate;
-    if (*sv_maxRate).integer != 0 {
-        if (*sv_maxRate).integer < 1000 {
+    if sv_maxRate.get().integer() != 0 {
+        if sv_maxRate.get().integer() < 1000 {
             Cvar_Set(c!("sv_MaxRate"), c!("1000"));
         }
-        if (*sv_maxRate).integer < rate {
-            rate = (*sv_maxRate).integer;
+        if sv_maxRate.get().integer() < rate {
+            rate = sv_maxRate.get().integer();
         }
     }
     if rate == 0 {
@@ -505,7 +505,7 @@ pub(crate) unsafe fn SV_SendMessageToClient(msg: &mut msg_t, client: *mut client
     // TTimo - https://zerowing.idsoftware.com/bugzilla/show_bug.cgi?id=491
     // added sv_lanForceRate check
     if client.netchan.remoteAddress.type_ == NA_LOOPBACK
-        || ((*sv_lanForceRate).integer != 0 && Sys_IsLANAddress(client.netchan.remoteAddress) != 0)
+        || (sv_lanForceRate.get().integer() != 0 && Sys_IsLANAddress(client.netchan.remoteAddress) != 0)
     {
         client.nextSnapshotTime = svs.time.wrapping_sub(1);
         return;
@@ -578,7 +578,7 @@ pub(crate) unsafe fn SV_SendClientSnapshot(client: *mut client_t) {
 pub(crate) unsafe fn SV_SendClientMessages() {
     // send a message to each connected client
     let mut c = svs.clients;
-    for _i in 0..(*sv_maxclients).integer {
+    for _i in 0..sv_maxclients.get().integer() {
         let cl = c;
         c = c.add(1);
         if (*cl).state == 0 {
