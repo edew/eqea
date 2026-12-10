@@ -86,8 +86,6 @@ const MAX_QPATH: usize = 64;
 const MAX_TOKEN_CHARS: usize = 1024;
 const MAX_EDIT_LINE: usize = 256;
 
-const Q3_VERSION: &str = "Q3 1.32b";
-const CPUSTRING: &str = "linux-x86_64";
 /// `"Q3_VERSION CPUSTRING __DATE__"`, NUL-terminated
 const VERSION_LINE: &str = concat!("Q3 1.32b", " ", "linux-x86_64", " ", env!("Q3_BUILD_DATE"), "\0");
 
@@ -2251,6 +2249,3 @@ pub unsafe extern "C" fn Field_CompleteCommand(field: *mut field_t) {
     Cmd_CommandCompletion(Some(print_matches));
     Cvar_CommandCompletion(Some(print_matches));
 }
-
-#[allow(dead_code)]
-const _: (&str, &str) = (Q3_VERSION, CPUSTRING);

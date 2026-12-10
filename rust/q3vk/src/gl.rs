@@ -16,7 +16,6 @@ use crate::vk::{
     FLAG_CLIP, FLAG_ZHALF,
 };
 
-#[allow(dead_code)]
 pub mod consts {
     pub const GL_ZERO: u32 = 0;
     pub const GL_ONE: u32 = 1;
@@ -30,7 +29,6 @@ pub mod consts {
     pub const GL_ONE_MINUS_DST_COLOR: u32 = 0x0307;
     pub const GL_SRC_ALPHA_SATURATE: u32 = 0x0308;
 
-    pub const GL_POINTS: u32 = 0;
     pub const GL_LINES: u32 = 1;
     pub const GL_LINE_LOOP: u32 = 2;
     pub const GL_LINE_STRIP: u32 = 3;
@@ -68,7 +66,6 @@ pub mod consts {
     pub const GL_BACK: u32 = 0x0405;
     pub const GL_FRONT_AND_BACK: u32 = 0x0408;
     pub const GL_LINE: u32 = 0x1B01;
-    pub const GL_FILL: u32 = 0x1B02;
 
     pub const GL_KEEP: u32 = 0x1E00;
     pub const GL_REPLACE: u32 = 0x1E01;
@@ -79,7 +76,6 @@ pub mod consts {
     pub const GL_MODELVIEW: u32 = 0x1700;
     pub const GL_PROJECTION: u32 = 0x1701;
 
-    pub const GL_TEXTURE_ENV: u32 = 0x2300;
     pub const GL_TEXTURE_ENV_MODE: u32 = 0x2200;
     pub const GL_MODULATE: u32 = 0x2100;
     pub const GL_DECAL: u32 = 0x2101;
@@ -97,7 +93,6 @@ pub mod consts {
     pub const GL_NEAREST_MIPMAP_LINEAR: u32 = 0x2702;
     pub const GL_LINEAR_MIPMAP_LINEAR: u32 = 0x2703;
     pub const GL_CLAMP: u32 = 0x2900;
-    pub const GL_REPEAT: u32 = 0x2901;
     pub const GL_CLAMP_TO_EDGE: u32 = 0x812F;
 
     pub const GL_STENCIL_INDEX: u32 = 0x1901;
@@ -112,7 +107,6 @@ pub mod consts {
     pub const GL_RGB4_S3TC: u32 = 0x83A1;
     pub const GL_UNSIGNED_BYTE: u32 = 0x1401;
     pub const GL_UNSIGNED_SHORT: u32 = 0x1403;
-    pub const GL_UNSIGNED_INT: u32 = 0x1405;
     pub const GL_FLOAT: u32 = 0x1406;
 
     pub const GL_DEPTH_BUFFER_BIT: u32 = 0x0100;
