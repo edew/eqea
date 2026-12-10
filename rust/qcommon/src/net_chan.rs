@@ -135,11 +135,8 @@ pub unsafe extern "C" fn Netchan_TransmitNextFragment(chan: *mut netchan_t) {
 
     MSG_WriteShort(&mut send, chan.unsentFragmentStart);
     MSG_WriteShort(&mut send, fragment_length);
-    MSG_WriteData(
-        &mut send,
-        chan.unsentBuffer.as_ptr().offset(chan.unsentFragmentStart as isize) as *const c_void,
-        fragment_length,
-    );
+    let start = chan.unsentFragmentStart as usize;
+    MSG_WriteData(&mut send, &chan.unsentBuffer[start..start + fragment_length.max(0) as usize]);
 
     // send the datagram
     NET_SendPacket(chan.sock, send.cursize, send.data as *const c_void, chan.remoteAddress);
@@ -204,7 +201,7 @@ pub unsafe extern "C" fn Netchan_Transmit(chan: *mut netchan_t, length: c_int, d
         MSG_WriteShort(&mut send, (*qport).integer);
     }
 
-    MSG_WriteData(&mut send, data as *const c_void, length);
+    MSG_WriteData(&mut send, std::slice::from_raw_parts(data, length.max(0) as usize));
 
     // send the datagram
     NET_SendPacket(chan.sock, send.cursize, send.data as *const c_void, chan.remoteAddress);
@@ -229,6 +226,7 @@ pub unsafe extern "C" fn Netchan_Transmit(chan: *mut netchan_t, length: c_int, d
 #[no_mangle]
 pub unsafe extern "C" fn Netchan_Process(chan: *mut netchan_t, msg: *mut msg_t) -> c_int {
     let chan = &mut *chan;
+    let msg = &mut *msg;
 
     // get sequence numbers
     MSG_BeginReadingOOB(msg);
@@ -602,9 +600,9 @@ pub unsafe extern "C" fn NET_OutOfBandData(sock: u32, adr: netadr_t, format: *mu
         string[i + 4] = *format.add(i);
     }
 
-    mbuf.data = string.as_mut_ptr();
+    MSG_Init(&mut mbuf, string.as_mut_ptr(), string.len() as c_int);
     mbuf.cursize = len + 4;
-    Huff_Compress(&mut mbuf as *mut msg_t as *mut msg_t, 12);
+    Huff_Compress(&mut mbuf, 12);
     // send the datagram
     NET_SendPacket(sock, mbuf.cursize, mbuf.data as *const c_void, adr);
 }

@@ -58,7 +58,7 @@ const fn svc_names() -> [*mut c_char; 256] {
 #[no_mangle]
 pub static mut svc_strings: [*mut c_char; 256] = svc_names();
 
-pub unsafe fn SHOWNET(msg: *mut msg_t, s: *mut c_char) {
+pub unsafe fn SHOWNET(msg: &mut msg_t, s: *mut c_char) {
     if cv(cl_shownet).integer >= 2 {
         Com_Printf(c!("%3i:%s\n"), (*msg).readcount - 1, s);
     }
@@ -81,7 +81,7 @@ to the current frame
 ==================
 */
 pub unsafe fn CL_DeltaEntity(
-    msg: *mut msg_t,
+    msg: &mut msg_t,
     frame: *mut clSnapshot_t,
     newnum: c_int,
     old: *mut entityState_t,
@@ -96,7 +96,9 @@ pub unsafe fn CL_DeltaEntity(
     if unchanged != 0 {
         *state = *old;
     } else {
-        MSG_ReadDeltaEntity(msg, old, state, newnum);
+        // a copy: `old` may be the slot being written
+        let from = *old;
+        MSG_ReadDeltaEntity(msg, &from, &mut *state, newnum);
     }
 
     if (*state).number == (MAX_GENTITIES - 1) {
@@ -126,7 +128,7 @@ CL_ParsePacketEntities
 
 ==================
 */
-pub unsafe fn CL_ParsePacketEntities(msg: *mut msg_t, oldframe: *mut clSnapshot_t, newframe: *mut clSnapshot_t) {
+pub unsafe fn CL_ParsePacketEntities(msg: &mut msg_t, oldframe: *mut clSnapshot_t, newframe: *mut clSnapshot_t) {
     let mut newnum: c_int;
     let mut oldstate: *mut entityState_t;
     let mut oldindex: c_int;
@@ -213,7 +215,7 @@ cl.snap and saved in cl.snapshots[].  If the snapshot is invalid
 for any reason, no changes to the state will be made at all.
 ================
 */
-pub unsafe fn CL_ParseSnapshot(msg: *mut msg_t) {
+pub unsafe fn CL_ParseSnapshot(msg: &mut msg_t) {
     let len: c_int;
     let old: *mut clSnapshot_t;
     let mut newSnap: clSnapshot_t = std::mem::zeroed();
@@ -272,10 +274,10 @@ pub unsafe fn CL_ParseSnapshot(msg: *mut msg_t) {
     // read areamask
     len = MSG_ReadByte(msg);
     if len <= MAX_MAP_AREA_BYTES {
-        MSG_ReadData(msg, newSnap.areamask.as_mut_ptr() as *mut c_void, len);
+        MSG_ReadData(msg, &mut newSnap.areamask[..len.max(0) as usize]);
     } else {
         // the C writes past areamask here (see the module notes)
-        MSG_ReadData(msg, newSnap.areamask.as_mut_ptr() as *mut c_void, MAX_MAP_AREA_BYTES);
+        MSG_ReadData(msg, &mut newSnap.areamask);
         for _ in MAX_MAP_AREA_BYTES..len {
             MSG_ReadByte(msg);
         }
@@ -284,9 +286,9 @@ pub unsafe fn CL_ParseSnapshot(msg: *mut msg_t) {
     // read playerinfo
     SHOWNET(msg, crate::cs!("playerstate"));
     if !old.is_null() {
-        MSG_ReadDeltaPlayerstate(msg, addr_of_mut!((*old).ps), &mut newSnap.ps);
+        MSG_ReadDeltaPlayerstate(msg, Some(&(*old).ps), &mut newSnap.ps);
     } else {
-        MSG_ReadDeltaPlayerstate(msg, null_mut(), &mut newSnap.ps);
+        MSG_ReadDeltaPlayerstate(msg, None, &mut newSnap.ps);
     }
 
     // read packet entities
@@ -412,7 +414,7 @@ pub unsafe fn CL_SystemInfoChanged() {
 CL_ParseGamestate
 ==================
 */
-pub unsafe fn CL_ParseGamestate(msg: *mut msg_t) {
+pub unsafe fn CL_ParseGamestate(msg: &mut msg_t) {
     let mut i: c_int;
     let mut es: *mut entityState_t;
     let mut newnum: c_int;
@@ -468,7 +470,7 @@ pub unsafe fn CL_ParseGamestate(msg: *mut msg_t) {
             }
             Com_Memset(addr_of_mut!(nullstate) as *mut c_void, 0, std::mem::size_of::<entityState_t>());
             es = addr_of_mut!(cl.entityBaselines[newnum as usize]);
-            MSG_ReadDeltaEntity(msg, &mut nullstate, es, newnum);
+            MSG_ReadDeltaEntity(msg, &nullstate, &mut *es, newnum);
         } else {
             Com_Error(ERR_DROP as c_int, c!("CL_ParseGamestate: bad command byte"));
         }
@@ -501,7 +503,7 @@ CL_ParseDownload
 A download message has been received from the server
 =====================
 */
-pub unsafe fn CL_ParseDownload(msg: *mut msg_t) {
+pub unsafe fn CL_ParseDownload(msg: &mut msg_t) {
     let size: c_int;
     let mut data = [0u8; MAX_MSGLEN as usize];
     let block: c_int;
@@ -523,10 +525,10 @@ pub unsafe fn CL_ParseDownload(msg: *mut msg_t) {
     size = MSG_ReadShort(msg);
     if size > 0 {
         if size <= MAX_MSGLEN {
-            MSG_ReadData(msg, data.as_mut_ptr() as *mut c_void, size);
+            MSG_ReadData(msg, &mut data[..size as usize]);
         } else {
             // the C writes past data here (see the module notes)
-            MSG_ReadData(msg, data.as_mut_ptr() as *mut c_void, MAX_MSGLEN);
+            MSG_ReadData(msg, &mut data[..MAX_MSGLEN as usize]);
             for _ in MAX_MSGLEN..size {
                 MSG_ReadByte(msg);
             }
@@ -602,7 +604,7 @@ Command strings are just saved off until cgame asks for them
 when it transitions a snapshot
 =====================
 */
-pub unsafe fn CL_ParseCommandString(msg: *mut msg_t) {
+pub unsafe fn CL_ParseCommandString(msg: &mut msg_t) {
     let s: *mut c_char;
     let seq: c_int;
     let index: c_int;
@@ -629,7 +631,7 @@ pub unsafe fn CL_ParseCommandString(msg: *mut msg_t) {
 CL_ParseServerMessage
 =====================
 */
-pub unsafe fn CL_ParseServerMessage(msg: *mut msg_t) {
+pub unsafe fn CL_ParseServerMessage(msg: &mut msg_t) {
     let mut cmd: c_int;
 
     if cv(cl_shownet).integer == 1 {

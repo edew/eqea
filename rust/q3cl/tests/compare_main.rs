@@ -589,7 +589,7 @@ proptest! {
                     if c.via_event {
                         pm::CL_PacketEvent(from, mp.ptr())
                     } else {
-                        pm::CL_ConnectionlessPacket(from, mp.ptr())
+                        pm::CL_ConnectionlessPacket(from, &mut *mp.ptr())
                     }
                 },
                 || {
@@ -705,7 +705,7 @@ proptest! {
             let mut mo = Msg::new(&bytes);
             let logs = run(
                 || {},
-                || pm::CL_ConnectionlessPacket(adr(0), mp.ptr()),
+                || pm::CL_ConnectionlessPacket(adr(0), &mut *mp.ptr()),
                 || ref_CL_ConnectionlessPacket(adr(0), mo.ptr()),
             );
             compare("CL_ServersResponsePacket", logs, false);
@@ -732,7 +732,7 @@ fn servers_response_address_overflow() {
         pm::cls.numfavoriteservers = 77;
         let mut m = Msg::new(&oob(&body));
         take_log();
-        pm::CL_ConnectionlessPacket(adr(0), m.ptr());
+        pm::CL_ConnectionlessPacket(adr(0), &mut *m.ptr());
         let log = take_log();
         assert_eq!(pm::cls.numGlobalServerAddresses, MAX_GLOBAL_SERVERS);
         assert_eq!(pm::cls.numfavoriteservers, 77);
@@ -1655,7 +1655,7 @@ proptest! {
                     set_msec(realtime.wrapping_add(17));
                     set_cvar("net_qport", "1234");
                 },
-                || pm::CL_ConnectionlessPacket(from, mp.ptr()),
+                || pm::CL_ConnectionlessPacket(from, &mut *mp.ptr()),
                 || ref_CL_ConnectionlessPacket(from, mo.ptr()),
             );
             compare("CL_DisconnectPacket", logs, false);

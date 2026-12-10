@@ -75,7 +75,7 @@ unsafe fn conv<A: Copy, B: Copy>(a: &A) -> B {
     std::mem::transmute_copy(a)
 }
 
-unsafe fn read_string(msg: *mut sys::msg_t, big: bool) -> Vec<u8> {
+unsafe fn read_string(msg: &mut sys::msg_t, big: bool) -> Vec<u8> {
     let p = if big { m::MSG_ReadBigString(msg) } else { m::MSG_ReadString(msg) };
     CStr::from_ptr(p as *const c_char).to_bytes().to_vec()
 }
@@ -152,9 +152,9 @@ unsafe fn parse_inner(bytes: &[u8]) -> Result<Demo, String> {
                             if n < 0 || n as usize >= MAX_GENTITIES {
                                 return Err(format!("baseline number out of range: {n}"));
                             }
-                            let mut null: sys::entityState_t = std::mem::zeroed();
+                            let null: sys::entityState_t = std::mem::zeroed();
                             let mut to: sys::entityState_t = std::mem::zeroed();
-                            m::MSG_ReadDeltaEntity(&mut msg, &mut null, &mut to, n);
+                            m::MSG_ReadDeltaEntity(&mut msg, &null, &mut to, n);
                             baselines[n as usize] = conv(&to);
                         } else {
                             return Err(format!("CL_ParseGamestate: bad command byte {c}"));
@@ -195,14 +195,14 @@ unsafe fn parse_inner(bytes: &[u8]) -> Result<Demo, String> {
                     if alen as usize > 32 {
                         return Err("areamask too long".into());
                     }
-                    m::MSG_ReadData(&mut msg, areamask.as_mut_ptr() as *mut _, alen);
+                    m::MSG_ReadData(&mut msg, &mut areamask[..alen.max(0) as usize]);
                     let mut ps: sys::playerState_t = std::mem::zeroed();
                     match &old {
                         Some(o) => {
-                            let mut from: sys::playerState_t = conv(&o.ps);
-                            m::MSG_ReadDeltaPlayerstate(&mut msg, &mut from, &mut ps);
+                            let from: sys::playerState_t = conv(&o.ps);
+                            m::MSG_ReadDeltaPlayerstate(&mut msg, Some(&from), &mut ps);
                         }
-                        None => m::MSG_ReadDeltaPlayerstate(&mut msg, std::ptr::null_mut(), &mut ps),
+                        None => m::MSG_ReadDeltaPlayerstate(&mut msg, None, &mut ps),
                     }
                     // CL_ParsePacketEntities
                     let olds: &[g::entityState_s] = old.as_ref().map(|o| &o.ents[..]).unwrap_or(&[]);
@@ -210,9 +210,9 @@ unsafe fn parse_inner(bytes: &[u8]) -> Result<Demo, String> {
                     let mut oi = 0usize;
                     let oldnum = |oi: usize| -> i32 { olds.get(oi).map(|e| e.number).unwrap_or(99999) };
                     let delta = |from: &g::entityState_s, num: i32, msg: &mut sys::msg_t, ents: &mut Vec<g::entityState_s>| {
-                        let mut f: sys::entityState_t = conv(from);
+                        let f: sys::entityState_t = conv(from);
                         let mut to: sys::entityState_t = std::mem::zeroed();
-                        m::MSG_ReadDeltaEntity(msg, &mut f, &mut to, num);
+                        m::MSG_ReadDeltaEntity(msg, &f, &mut to, num);
                         if to.number != (MAX_GENTITIES - 1) as i32 {
                             ents.push(conv(&to));
                         }

@@ -21,7 +21,7 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C is
 //! Copyright (C) 1999-2005 Id Software, Inc.
 
-use std::ffi::{c_char, c_int};
+use std::ffi::{c_char, c_int, CStr};
 
 use crate::cl_main::{
     cgvm, cl, cl_debugMove, cl_freelook, cl_maxpackets, cl_mouseAccel, cl_nodelta, cl_packetdup, cl_sensitivity,
@@ -727,7 +727,7 @@ pub unsafe fn CL_WritePacket() {
     while i <= clc.reliableSequence {
         MSG_WriteByte(&mut buf, clc_clientCommand as c_int);
         MSG_WriteLong(&mut buf, i);
-        MSG_WriteString(&mut buf, clc.reliableCommands[(i & (MAX_RELIABLE_COMMANDS - 1)) as usize].as_ptr());
+        MSG_WriteString(&mut buf, CStr::from_ptr(clc.reliableCommands[(i & (MAX_RELIABLE_COMMANDS - 1)) as usize].as_ptr()));
         i += 1;
     }
 
@@ -779,7 +779,7 @@ pub unsafe fn CL_WritePacket() {
         while i < count {
             j = cl.cmdNumber.wrapping_sub(count).wrapping_add(i).wrapping_add(1) & CMD_MASK;
             cmd = addr_of_mut!(cl.cmds[j as usize]);
-            MSG_WriteDeltaUsercmdKey(&mut buf, key, oldcmd, cmd);
+            MSG_WriteDeltaUsercmdKey(&mut buf, key, &*oldcmd, &*cmd);
             oldcmd = cmd;
             i += 1;
         }

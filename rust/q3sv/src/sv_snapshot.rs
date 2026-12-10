@@ -38,7 +38,7 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
-use std::ffi::c_int;
+use std::ffi::{c_int, CStr};
 use std::ptr::null_mut;
 
 use q3shared::c;
@@ -60,7 +60,7 @@ use crate::sv_net_chan::{SV_Netchan_Transmit, SV_Netchan_TransmitNextFragment};
 use q3types::*;
 
 /// Writes a delta update of an entityState_t list to the message.
-pub(crate) unsafe fn SV_EmitPacketEntities(from: *mut clientSnapshot_t, to: *mut clientSnapshot_t, msg: *mut msg_t) {
+pub(crate) unsafe fn SV_EmitPacketEntities(from: *mut clientSnapshot_t, to: *mut clientSnapshot_t, msg: &mut msg_t) {
     let mut oldent: *mut entityState_t = null_mut();
     let mut newent: *mut entityState_t = null_mut();
     let mut oldnum: c_int;
@@ -90,7 +90,7 @@ pub(crate) unsafe fn SV_EmitPacketEntities(from: *mut clientSnapshot_t, to: *mut
             // delta update from old position
             // because the force parm is qfalse, this will not result
             // in any bytes being emited if the entity has not changed at all
-            MSG_WriteDeltaEntity(msg, oldent, newent, 0);
+            MSG_WriteDeltaEntity(msg, Some(&*oldent), Some(&*newent), false);
             oldindex += 1;
             newindex += 1;
             continue;
@@ -98,14 +98,14 @@ pub(crate) unsafe fn SV_EmitPacketEntities(from: *mut clientSnapshot_t, to: *mut
 
         if newnum < oldnum {
             // this is a new entity, send it from the baseline
-            MSG_WriteDeltaEntity(msg, &mut sv.svEntities[newnum as usize].baseline, newent, 1);
+            MSG_WriteDeltaEntity(msg, Some(&sv.svEntities[newnum as usize].baseline), Some(&*newent), true);
             newindex += 1;
             continue;
         }
 
         if newnum > oldnum {
             // the old entity isn't present in the new message
-            MSG_WriteDeltaEntity(msg, oldent, null_mut(), 1);
+            MSG_WriteDeltaEntity(msg, Some(&*oldent), None, true);
             oldindex += 1;
             continue;
         }
@@ -114,7 +114,7 @@ pub(crate) unsafe fn SV_EmitPacketEntities(from: *mut clientSnapshot_t, to: *mut
     MSG_WriteBits(msg, MAX_GENTITIES - 1, GENTITYNUM_BITS); // end of packetentities
 }
 
-pub(crate) unsafe fn SV_WriteSnapshotToClient(client: *mut client_t, msg: *mut msg_t) {
+pub(crate) unsafe fn SV_WriteSnapshotToClient(client: *mut client_t, msg: &mut msg_t) {
     let client = &mut *client;
     let oldframe: *mut clientSnapshot_t;
     let lastframe: c_int;
@@ -171,13 +171,13 @@ pub(crate) unsafe fn SV_WriteSnapshotToClient(client: *mut client_t, msg: *mut m
 
     // send over the areabits
     MSG_WriteByte(msg, (*frame).areabytes);
-    MSG_WriteData(msg, (*frame).areabits.as_ptr() as *const _, (*frame).areabytes);
+    MSG_WriteData(msg, &(&(*frame).areabits)[..(*frame).areabytes as usize]);
 
     // delta encode the playerstate
     if !oldframe.is_null() {
-        MSG_WriteDeltaPlayerstate(msg, &mut (*oldframe).ps, &mut (*frame).ps);
+        MSG_WriteDeltaPlayerstate(msg, Some(&(*oldframe).ps), &(*frame).ps);
     } else {
-        MSG_WriteDeltaPlayerstate(msg, null_mut(), &mut (*frame).ps);
+        MSG_WriteDeltaPlayerstate(msg, None, &(*frame).ps);
     }
 
     // delta encode the entities
@@ -192,14 +192,14 @@ pub(crate) unsafe fn SV_WriteSnapshotToClient(client: *mut client_t, msg: *mut m
 }
 
 /// (re)send all server commands the client hasn't acknowledged yet
-pub(crate) unsafe fn SV_UpdateServerCommandsToClient(client: *mut client_t, msg: *mut msg_t) {
+pub(crate) unsafe fn SV_UpdateServerCommandsToClient(client: *mut client_t, msg: &mut msg_t) {
     let client = &mut *client;
     // write any unacknowledged serverCommands
     let mut i = client.reliableAcknowledge.wrapping_add(1);
     while i <= client.reliableSequence {
         MSG_WriteByte(msg, svc_serverCommand as c_int);
         MSG_WriteLong(msg, i);
-        MSG_WriteString(msg, client.reliableCommands[(i & (MAX_RELIABLE_COMMANDS - 1)) as usize].as_ptr());
+        MSG_WriteString(msg, CStr::from_ptr(client.reliableCommands[(i & (MAX_RELIABLE_COMMANDS - 1)) as usize].as_ptr()));
         i = i.wrapping_add(1);
     }
     client.reliableSent = client.reliableSequence;
@@ -488,7 +488,7 @@ pub(crate) unsafe fn SV_RateMsec(client: *mut client_t, mut messageSize: c_int) 
 }
 
 /// Called by SV_SendClientSnapshot and SV_SendClientGameState
-pub(crate) unsafe fn SV_SendMessageToClient(msg: *mut msg_t, client: *mut client_t) {
+pub(crate) unsafe fn SV_SendMessageToClient(msg: &mut msg_t, client: *mut client_t) {
     // record information about the message
     let idx = ((*client).netchan.outgoingSequence & PACKET_MASK) as usize;
     (*client).frames[idx].messageSize = (*msg).cursize;

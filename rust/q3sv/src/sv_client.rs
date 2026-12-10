@@ -34,7 +34,7 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
-use std::ffi::{c_char, c_int, c_void};
+use std::ffi::{c_char, c_int, c_void, CStr};
 use std::ptr::{null_mut, write_bytes};
 
 use q3shared::c;
@@ -588,7 +588,7 @@ static mut gamestate_msgBuffer: [u8; MAX_MSGLEN as usize] = [0; MAX_MSGLEN as us
 /// It will be resent if the client acknowledges a later message but has
 /// the wrong gamestate.
 pub(crate) unsafe fn SV_SendClientGameState(client: *mut client_t) {
-    let mut nullstate: entityState_t = std::mem::zeroed();
+    let nullstate: entityState_t = std::mem::zeroed();
     let mut msg: msg_t = std::mem::zeroed();
 
     Com_DPrintf(c!("SV_SendClientGameState() for %s\n"), (*client).name.as_ptr());
@@ -627,7 +627,7 @@ pub(crate) unsafe fn SV_SendClientGameState(client: *mut client_t) {
         if *sv.configstrings[start as usize] != 0 {
             MSG_WriteByte(&mut msg, svc_configstring as c_int);
             MSG_WriteShort(&mut msg, start);
-            MSG_WriteBigString(&mut msg, sv.configstrings[start as usize]);
+            MSG_WriteBigString(&mut msg, CStr::from_ptr(sv.configstrings[start as usize]));
         }
     }
 
@@ -638,7 +638,7 @@ pub(crate) unsafe fn SV_SendClientGameState(client: *mut client_t) {
             continue;
         }
         MSG_WriteByte(&mut msg, svc_baseline as c_int);
-        MSG_WriteDeltaEntity(&mut msg, &mut nullstate, base, 1);
+        MSG_WriteDeltaEntity(&mut msg, Some(&nullstate), Some(&*base), true);
     }
 
     MSG_WriteByte(&mut msg, svc_EOF as c_int);
@@ -786,7 +786,7 @@ pub unsafe fn SV_IsDownloadablePak(name: *const c_char) -> c_int {
 
 /// Check to see if the client wants a file, open it if needed and start pumping the client
 /// Fill up msg with data
-pub(crate) unsafe fn SV_WriteDownloadToClient(cl: *mut client_t, msg: *mut msg_t) {
+pub(crate) unsafe fn SV_WriteDownloadToClient(cl: *mut client_t, msg: &mut msg_t) {
     let mut errorMessage = [0 as c_char; 1024];
     let mut pakName = [0 as c_char; MAX_QPATH as usize];
     let em = errorMessage.as_mut_ptr();
@@ -883,7 +883,7 @@ pub(crate) unsafe fn SV_WriteDownloadToClient(cl: *mut client_t, msg: *mut msg_t
             MSG_WriteByte(msg, svc_download as c_int);
             MSG_WriteShort(msg, 0); // client is expecting block zero
             MSG_WriteLong(msg, -1); // illegal file size
-            MSG_WriteString(msg, em);
+            MSG_WriteString(msg, CStr::from_ptr(em));
 
             (*cl).downloadName[0] = 0;
             return;
@@ -996,7 +996,7 @@ pub(crate) unsafe fn SV_WriteDownloadToClient(cl: *mut client_t, msg: *mut msg_t
 
         // Write the block
         if cl.downloadBlockSize[curindex] != 0 {
-            MSG_WriteData(msg, cl.downloadBlocks[curindex] as *const c_void, cl.downloadBlockSize[curindex]);
+            MSG_WriteData(msg, std::slice::from_raw_parts(cl.downloadBlocks[curindex], cl.downloadBlockSize[curindex] as usize));
         }
 
         Com_DPrintf(c!("clientDownload: %d : writing block %d\n"), client_num(cl), cl.downloadXmitBlock);
@@ -1321,7 +1321,7 @@ pub(crate) unsafe fn SV_ExecuteClientCommand(cl: *mut client_t, s: *const c_char
     }
 }
 
-pub(crate) unsafe fn SV_ClientCommand(cl: *mut client_t, msg: *mut msg_t) -> c_int {
+pub(crate) unsafe fn SV_ClientCommand(cl: *mut client_t, msg: &mut msg_t) -> c_int {
     let mut clientOk = 1;
 
     let seq = MSG_ReadLong(msg);
@@ -1392,7 +1392,7 @@ pub(crate) unsafe fn SV_ClientThink(cl: *mut client_t, cmd: *mut usercmd_t) {
 ///
 /// On very fast clients, there may be multiple usercmd packed into
 /// each of the backup packets.
-pub(crate) unsafe fn SV_UserMove(cl: *mut client_t, msg: *mut msg_t, delta: c_int) {
+pub(crate) unsafe fn SV_UserMove(cl: *mut client_t, msg: &mut msg_t, delta: c_int) {
     let mut nullcmd: usercmd_t = std::mem::zeroed();
     let mut cmds: [usercmd_t; MAX_PACKET_USERCMDS as usize] = std::mem::zeroed();
 
@@ -1427,7 +1427,7 @@ pub(crate) unsafe fn SV_UserMove(cl: *mut client_t, msg: *mut msg_t, delta: c_in
     let mut oldcmd: *mut usercmd_t = &mut nullcmd;
     for i in 0..cmdCount as usize {
         let cmd: *mut usercmd_t = &mut cmds[i];
-        MSG_ReadDeltaUsercmdKey(msg, key, oldcmd, cmd);
+        MSG_ReadDeltaUsercmdKey(msg, key, &*oldcmd, &mut *cmd);
         oldcmd = cmd;
     }
 
@@ -1499,7 +1499,7 @@ USER CMD EXECUTION
 */
 
 /// Parse a client packet
-pub(crate) unsafe fn SV_ExecuteClientMessage(cl: *mut client_t, msg: *mut msg_t) {
+pub(crate) unsafe fn SV_ExecuteClientMessage(cl: *mut client_t, msg: &mut msg_t) {
     let mut c: c_int;
 
     MSG_Bitstream(msg);

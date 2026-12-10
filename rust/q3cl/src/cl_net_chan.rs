@@ -44,7 +44,7 @@ CL_Netchan_Encode
 
 ==============
 */
-pub unsafe fn CL_Netchan_Encode(msg: *mut msg_t) {
+pub unsafe fn CL_Netchan_Encode(msg: &mut msg_t) {
     let serverId: c_int;
     let messageAcknowledge: c_int;
     let reliableAcknowledge: c_int;
@@ -109,7 +109,7 @@ CL_Netchan_Decode
 
 ==============
 */
-pub unsafe fn CL_Netchan_Decode(msg: *mut msg_t) {
+pub unsafe fn CL_Netchan_Decode(msg: &mut msg_t) {
     let reliableAcknowledge: i64;
     let mut index: usize;
     let mut key: u8;
@@ -169,7 +169,7 @@ pub unsafe fn CL_Netchan_TransmitNextFragment(chan: *mut netchan_t) {
 CL_Netchan_Transmit
 ================
 */
-pub unsafe fn CL_Netchan_Transmit(chan: *mut netchan_t, msg: *mut msg_t) {
+pub unsafe fn CL_Netchan_Transmit(chan: *mut netchan_t, msg: &mut msg_t) {
     MSG_WriteByte(msg, clc_EOF as c_int);
 
     CL_Netchan_Encode(msg);
@@ -183,7 +183,7 @@ pub static mut newsize: c_int = 0;
 CL_Netchan_Process
 =================
 */
-pub unsafe fn CL_Netchan_Process(chan: *mut netchan_t, msg: *mut msg_t) -> c_int {
+pub unsafe fn CL_Netchan_Process(chan: *mut netchan_t, msg: &mut msg_t) -> c_int {
     let ret: c_int;
 
     ret = Netchan_Process(chan, msg);

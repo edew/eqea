@@ -47,17 +47,19 @@ impl Pair {
         &mut *self.c as *mut msg_t as *mut c_void
     }
 
-    fn r(&mut self) -> *mut msg_t {
-        &mut *self.r
+    fn r(&mut self) -> &mut msg_t {
+        &mut self.r
     }
 
-    /// Both have written the same thing.
+    /// Both have written the same thing. Past maxsize the C writes outside
+    /// its buffer (MSG_WriteBits' overflow check is "close enough"); the
+    /// port drops those bits, so only the buffer is compared.
     fn same_written(&self) -> Result<(), TestCaseError> {
         let (c, r) = (&*self.c, &*self.r);
         prop_assert_eq!(c.cursize, r.cursize, "cursize");
         prop_assert_eq!(c.bit, r.bit, "bit");
         prop_assert_eq!(c.overflowed, r.overflowed, "overflowed");
-        let n = c.cursize.max(0) as usize;
+        let n = c.cursize.clamp(0, c.maxsize) as usize;
         let (cd, rd) = unsafe { (std::slice::from_raw_parts(c.data, n), std::slice::from_raw_parts(r.data, n)) };
         prop_assert_eq!(cd, rd, "message bytes");
         Ok(())
@@ -78,9 +80,9 @@ impl Pair {
                 // the C's MSG_BeginReading, which the port does not have
                 ref_MSG_BeginReading(self.c());
                 let r = self.r();
-                (*r).readcount = 0;
-                (*r).bit = 0;
-                (*r).oob = 0;
+                r.readcount = 0;
+                r.bit = 0;
+                r.oob = 0;
             }
         }
     }
@@ -140,7 +142,8 @@ fn oob_op() -> impl Strategy<Value = Op> {
 }
 
 unsafe fn write(p: &mut Pair, op: &Op) {
-    let (c, r) = (p.c(), p.r());
+    let c = p.c();
+    let r = p.r();
     match op {
         Op::Bits(v, b) => {
             ref_MSG_WriteBits(c, *v, *b);
@@ -161,16 +164,16 @@ unsafe fn write(p: &mut Pair, op: &Op) {
         Op::Str(s) => {
             let s = CString::new(s.clone()).unwrap();
             ref_MSG_WriteString(c, s.as_ptr());
-            MSG_WriteString(r, s.as_ptr());
+            MSG_WriteString(r, &s);
         }
         Op::BigStr(s) => {
             let s = CString::new(s.clone()).unwrap();
             ref_MSG_WriteBigString(c, s.as_ptr());
-            MSG_WriteBigString(r, s.as_ptr());
+            MSG_WriteBigString(r, &s);
         }
         Op::Data(d) => {
             ref_MSG_WriteData(c, d.as_ptr() as *const c_void, d.len() as c_int);
-            MSG_WriteData(r, d.as_ptr() as *const c_void, d.len() as c_int);
+            MSG_WriteData(r, d);
         }
         Op::Delta(o, n, b) => {
             ref_MSG_WriteDelta(c, *o, *n, *b);
@@ -189,7 +192,8 @@ unsafe fn cstr(p: *const c_char) -> Vec<u8> {
 
 /// Read what `op` wrote, from both; the values must agree.
 unsafe fn read(p: &mut Pair, op: &Op) -> Result<(), TestCaseError> {
-    let (c, r) = (p.c(), p.r());
+    let c = p.c();
+    let r = p.r();
     match op {
         Op::Bits(_, b) => prop_assert_eq!(ref_MSG_ReadBits(c, *b), MSG_ReadBits(r, *b)),
         Op::Byte(_) => prop_assert_eq!(ref_MSG_ReadByte(c), MSG_ReadByte(r)),
@@ -201,7 +205,7 @@ unsafe fn read(p: &mut Pair, op: &Op) -> Result<(), TestCaseError> {
             let mut a = vec![0u8; d.len()];
             let mut b = vec![0u8; d.len()];
             ref_MSG_ReadData(c, a.as_mut_ptr() as *mut c_void, d.len() as c_int);
-            MSG_ReadData(r, b.as_mut_ptr() as *mut c_void, d.len() as c_int);
+            MSG_ReadData(r, &mut b);
             prop_assert_eq!(a, b);
         }
         Op::Delta(o, _, b) => prop_assert_eq!(ref_MSG_ReadDelta(c, *o, *b), MSG_ReadDelta(r, *o, *b)),
@@ -213,12 +217,18 @@ unsafe fn read(p: &mut Pair, op: &Op) -> Result<(), TestCaseError> {
 fn ops_roundtrip(ops: &[Op], maxsize: usize, oob: bool) -> Result<(), TestCaseError> {
     let _c = C_STATE.lock().unwrap_or_else(|e| e.into_inner());
     let mut p = Pair::new(maxsize, oob, &[]);
-    for op in ops {
+    // the ops written wholly inside the buffer, which read back the same
+    let mut inside = ops.len();
+    for (i, op) in ops.iter().enumerate() {
         unsafe { write(&mut p, op) };
         p.same_written()?;
+        if p.c.cursize > maxsize as c_int {
+            inside = i;
+            break;
+        }
     }
     p.begin_reading(oob);
-    for op in ops {
+    for op in &ops[..inside] {
         unsafe { read(&mut p, op)? };
         p.same_position()?;
     }
@@ -312,13 +322,13 @@ proptest! {
             let mut to: usercmd_t = std::ptr::read_unaligned(to.as_ptr() as *const usercmd_t);
             let mut p = Pair::new(256, false, &[]);
             ref_MSG_WriteDeltaUsercmdKey(p.c(), key, vp(&mut from), vp(&mut to));
-            MSG_WriteDeltaUsercmdKey(p.r(), key, &mut from, &mut to);
+            MSG_WriteDeltaUsercmdKey(p.r(), key, &from, &to);
             p.same_written()?;
             p.begin_reading(false);
             let mut ct: usercmd_t = zeroed();
             let mut rt: usercmd_t = zeroed();
             ref_MSG_ReadDeltaUsercmdKey(p.c(), key, vp(&mut from), vp(&mut ct));
-            MSG_ReadDeltaUsercmdKey(p.r(), key, &mut from, &mut rt);
+            MSG_ReadDeltaUsercmdKey(p.r(), key, &from, &mut rt);
             p.same_position()?;
             prop_assert_eq!(bytes_of(&ct), bytes_of(&rt));
         }
@@ -338,7 +348,7 @@ proptest! {
             let tp: *mut entityState_t = if remove { std::ptr::null_mut() } else { &mut to };
             let fp: *mut entityState_t = if no_from == 0 && remove { std::ptr::null_mut() } else { &mut from };
             ref_MSG_WriteDeltaEntity(p.c(), fp as *mut c_void, tp as *mut c_void, force as c_int);
-            MSG_WriteDeltaEntity(p.r(), fp, tp, force as c_int);
+            MSG_WriteDeltaEntity(p.r(), fp.as_ref(), tp.as_ref(), force);
             p.same_written()?;
             if fp.is_null() || p.c.cursize == 0 {
                 return Ok(());
@@ -349,7 +359,7 @@ proptest! {
             let mut ct: entityState_t = zeroed();
             let mut rt: entityState_t = zeroed();
             ref_MSG_ReadDeltaEntity(p.c(), vp(&mut from), vp(&mut ct), number);
-            MSG_ReadDeltaEntity(p.r(), &mut from, &mut rt, number);
+            MSG_ReadDeltaEntity(p.r(), &from, &mut rt, number);
             p.same_position()?;
             prop_assert_eq!(bytes_of(&ct), bytes_of(&rt));
         }
@@ -364,13 +374,13 @@ proptest! {
             let mut p = Pair::new(4096, false, &[]);
             let fp: *mut playerState_t = if no_from == 0 { std::ptr::null_mut() } else { &mut from };
             ref_MSG_WriteDeltaPlayerstate(p.c(), fp as *mut c_void, vp(&mut to));
-            MSG_WriteDeltaPlayerstate(p.r(), fp, &mut to);
+            MSG_WriteDeltaPlayerstate(p.r(), fp.as_ref(), &to);
             p.same_written()?;
             p.begin_reading(false);
             let mut ct: playerState_t = zeroed();
             let mut rt: playerState_t = zeroed();
             ref_MSG_ReadDeltaPlayerstate(p.c(), fp as *mut c_void, vp(&mut ct));
-            MSG_ReadDeltaPlayerstate(p.r(), fp, &mut rt);
+            MSG_ReadDeltaPlayerstate(p.r(), fp.as_ref(), &mut rt);
             p.same_position()?;
             prop_assert_eq!(bytes_of(&ct), bytes_of(&rt));
         }

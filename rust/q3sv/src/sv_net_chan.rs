@@ -37,7 +37,7 @@ fn key_step(key: u8, ch: u8, i: c_int) -> u8 {
 
 /// first four bytes of the data are always:
 ///     long reliableAcknowledge;
-pub unsafe fn SV_Netchan_Encode(client: *mut client_t, msg: *mut msg_t) {
+pub unsafe fn SV_Netchan_Encode(client: *mut client_t, msg: &mut msg_t) {
     let msg = &mut *msg;
     if msg.cursize < SV_ENCODE_START {
         return;
@@ -79,7 +79,7 @@ pub unsafe fn SV_Netchan_Encode(client: *mut client_t, msg: *mut msg_t) {
 ///     long serverId;
 ///     long messageAcknowledge;
 ///     long reliableAcknowledge;
-pub unsafe fn SV_Netchan_Decode(client: *mut client_t, msg: *mut msg_t) {
+pub unsafe fn SV_Netchan_Decode(client: *mut client_t, msg: &mut msg_t) {
     let msg = &mut *msg;
     let srdc = msg.readcount;
     let sbit = msg.bit;
@@ -148,7 +148,7 @@ pub unsafe fn SV_Netchan_TransmitNextFragment(client: *mut client_t) {
 /// if there are some unsent fragments (which may happen if the snapshots
 /// and the gamestate are fragmenting, and collide on send for instance)
 /// then buffer them and make sure they get sent in correct order
-pub unsafe fn SV_Netchan_Transmit(client: *mut client_t, msg: *mut msg_t) {
+pub unsafe fn SV_Netchan_Transmit(client: *mut client_t, msg: &mut msg_t) {
     //int length, const byte *data ) {
     MSG_WriteByte(msg, svc_EOF as c_int);
     if (*client).netchan.unsentFragments != 0 {
@@ -168,7 +168,7 @@ pub unsafe fn SV_Netchan_Transmit(client: *mut client_t, msg: *mut msg_t) {
     }
 }
 
-pub unsafe fn SV_Netchan_Process(client: *mut client_t, msg: *mut msg_t) -> c_int {
+pub unsafe fn SV_Netchan_Process(client: *mut client_t, msg: &mut msg_t) -> c_int {
     let ret = Netchan_Process(&mut (*client).netchan, msg);
     if ret == 0 {
         return 0;

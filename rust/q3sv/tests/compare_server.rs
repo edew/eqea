@@ -560,7 +560,7 @@ unsafe fn netchan_run(c: bool, rec: &mut Rec, nc: &NetClient, ops: &[NetOp]) {
             NetOp::Transmit(d) => {
                 let mut m: msg_t = zeroed();
                 MSG_Init(&mut m, buf.as_mut_ptr(), buf.len() as c_int);
-                MSG_WriteData(&mut m, d.as_ptr() as *const c_void, d.len() as c_int);
+                MSG_WriteData(&mut m, d);
                 rec.step(&label, || unsafe {
                     side!(c, ref_SV_Netchan_Transmit, q3sv::sv_net_chan::SV_Netchan_Transmit, (clp, &mut m))
                 });
@@ -1435,7 +1435,7 @@ unsafe fn oob_packet(c: bool, from: netadr_t, text: &[u8], compress: bool) {
     d.push(0);
     let mut m = msg_with(&mut buf, &d);
     if compress {
-        qcommon::huffman::Huff_Compress(&mut m as *mut msg_t as *mut _, 12);
+        qcommon::huffman::Huff_Compress(&mut m, 12);
     }
     side!(c, ref_SV_PacketEvent, q3sv::sv_main::SV_PacketEvent, (from, &mut m));
 }
@@ -1474,7 +1474,7 @@ unsafe fn client_packet(c: bool, peer: &mut Peer, k: usize, m: &ClientMsg) -> Op
         MSG_WriteByte(&mut msg, clc_clientCommand as c_int);
         MSG_WriteLong(&mut msg, seq);
         let t = cs(&s);
-        MSG_WriteString(&mut msg, t.as_ptr());
+        MSG_WriteString(&mut msg, &t);
         peer.reliable = seq;
     }
     if m.moves > 0 {
@@ -1499,7 +1499,7 @@ unsafe fn client_packet(c: bool, peer: &mut Peer, k: usize, m: &ClientMsg) -> Op
             cmd.buttons = next() & 0x3;
             cmd.forwardmove = (next() % 127) as i8 as _;
             cmd.weapon = (next() & 7) as u8 as _;
-            MSG_WriteDeltaUsercmdKey(&mut msg, key, &mut peer.cmd, &mut cmd);
+            MSG_WriteDeltaUsercmdKey(&mut msg, key, &peer.cmd, &cmd);
             peer.cmd = cmd;
         }
     }

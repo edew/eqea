@@ -393,7 +393,7 @@ static mut sv_outputbuf: [c_char; SV_OUTPUTBUF_LENGTH] = [0; SV_OUTPUTBUF_LENGTH
 /// An rcon packet arrived from the network.
 /// Shift down the remaining args
 /// Redirect all printfs
-pub(crate) unsafe fn SVC_RemoteCommand(from: netadr_t, _msg: *mut msg_t) {
+pub(crate) unsafe fn SVC_RemoteCommand(from: netadr_t, _msg: &mut msg_t) {
     let valid: bool;
     let mut remaining = [0 as c_char; 1024];
 
@@ -452,7 +452,7 @@ pub(crate) unsafe fn SVC_RemoteCommand(from: netadr_t, _msg: *mut msg_t) {
 /// characters to distinguish it from a game channel.
 /// Clients that are in the game can still send
 /// connectionless packets.
-pub(crate) unsafe fn SV_ConnectionlessPacket(from: netadr_t, msg: *mut msg_t) {
+pub(crate) unsafe fn SV_ConnectionlessPacket(from: netadr_t, msg: &mut msg_t) {
     MSG_BeginReadingOOB(msg);
     MSG_ReadLong(msg); // skip the -1 marker
 
@@ -490,6 +490,7 @@ pub(crate) unsafe fn SV_ConnectionlessPacket(from: netadr_t, msg: *mut msg_t) {
 //============================================================================
 
 pub unsafe extern "C" fn SV_PacketEvent(from: netadr_t, msg: *mut msg_t) {
+    let msg = &mut *msg;
     // check for connectionless packet (0xffffffff) first
     if (*msg).cursize >= 4 && ((*msg).data as *const c_int).read_unaligned() == -1 {
         SV_ConnectionlessPacket(from, msg);

@@ -17,7 +17,7 @@
 mod common;
 
 use std::ffi::{c_char, c_int, CString};
-use std::ptr::{addr_of, addr_of_mut, copy_nonoverlapping, null_mut, write_bytes};
+use std::ptr::{addr_of, addr_of_mut, copy_nonoverlapping, write_bytes};
 use std::sync::{MutexGuard, Once};
 
 use common::*;
@@ -27,6 +27,10 @@ use q3cl::cl_input as pin;
 use q3cl::cl_main as pmain;
 use q3cl::cl_net_chan as pnet;
 use q3cl::cl_parse as pparse;
+use qcommon::msg::{
+    MSG_Bitstream, MSG_WriteBits, MSG_WriteByte, MSG_WriteDeltaEntity, MSG_WriteDeltaPlayerstate, MSG_WriteLong, MSG_WriteShort,
+    MSG_WriteString,
+};
 
 extern "C" {
     // rust/qcommon, shared by both sides
@@ -38,14 +42,6 @@ extern "C" {
     fn Cvar_VariableString(name: *const c_char) -> *mut c_char;
     fn Cvar_VariableIntegerValue(name: *const c_char) -> c_int;
     fn MSG_Init(buf: *mut msg_t, data: *mut u8, length: c_int);
-    fn MSG_Bitstream(buf: *mut msg_t);
-    fn MSG_WriteBits(msg: *mut msg_t, value: c_int, bits: c_int);
-    fn MSG_WriteByte(msg: *mut msg_t, c: c_int);
-    fn MSG_WriteShort(msg: *mut msg_t, c: c_int);
-    fn MSG_WriteLong(msg: *mut msg_t, c: c_int);
-    fn MSG_WriteString(msg: *mut msg_t, s: *const c_char);
-    fn MSG_WriteDeltaEntity(msg: *mut msg_t, from: *mut entityState_t, to: *mut entityState_t, force: c_int);
-    fn MSG_WriteDeltaPlayerstate(msg: *mut msg_t, from: *mut playerState_t, to: *mut playerState_t);
 
     // the oracle: cl_main.c's and cl_keys.c's state
     static mut ref_cl: clientActive_t;
@@ -1156,7 +1152,7 @@ fn parse_case() -> impl Strategy<Value = ParseCase> {
 /// The server's side: the message the ops describe, in qcommon's encoding.
 unsafe fn build_message(c: &ParseCase) -> Buf {
     let mut b = Buf::new();
-    let m: *mut msg_t = &mut b.msg;
+    let m = &mut b.msg;
     MSG_Bitstream(m);
     MSG_WriteLong(m, c.rel_seq + c.ack_off);
     for op in &c.ops {
@@ -1166,7 +1162,7 @@ unsafe fn build_message(c: &ParseCase) -> Buf {
                 MSG_WriteByte(m, svc_serverCommand as c_int);
                 MSG_WriteLong(m, c.cmd_seq + s);
                 let t = cstring(t);
-                MSG_WriteString(m, t.as_ptr());
+                MSG_WriteString(m, &t);
             }
             Op::Snapshot { server_time, delta, flags, area, ps, ents } => {
                 MSG_WriteByte(m, svc_snapshot as c_int);
@@ -1184,18 +1180,18 @@ unsafe fn build_message(c: &ParseCase) -> Buf {
                 p.stats[0] = ps.3[0];
                 p.stats[1] = ps.3[1];
                 p.stats[2] = ps.3[2];
-                MSG_WriteDeltaPlayerstate(m, null_mut(), &mut p);
+                MSG_WriteDeltaPlayerstate(m, None, &p);
                 for e in ents {
                     let mut from: entityState_t = std::mem::zeroed();
                     from.number = e.number;
                     if e.remove {
-                        MSG_WriteDeltaEntity(m, &mut from, null_mut(), 1);
+                        MSG_WriteDeltaEntity(m, Some(&from), None, true);
                     } else {
                         let mut to = from;
                         to.eType = e.etype;
                         to.pos.trBase = e.base;
                         to.modelindex = e.model;
-                        MSG_WriteDeltaEntity(m, &mut from, &mut to, 1);
+                        MSG_WriteDeltaEntity(m, Some(&from), Some(&to), true);
                     }
                 }
                 MSG_WriteBits(m, MAX_GENTITIES - 1, GENTITYNUM_BITS);

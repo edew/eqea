@@ -60,7 +60,7 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
-use std::ffi::{c_char, c_int, c_void};
+use std::ffi::{c_char, c_int, c_void, CStr};
 use std::mem::{size_of, transmute, zeroed};
 
 use crate::cl_cgame::{CL_InitCGame, CL_SetCGameTime, CL_ShutdownCGame};
@@ -251,7 +251,7 @@ CL_WriteDemoMessage
 Dumps the current net message, prefixed by the length
 ====================
 */
-pub unsafe fn CL_WriteDemoMessage(msg: *mut msg_t, headerBytes: c_int) {
+pub unsafe fn CL_WriteDemoMessage(msg: &mut msg_t, headerBytes: c_int) {
     // write the packet sequence
     let mut len = clc.serverMessageSequence;
     let mut swlen = LittleLong(len);
@@ -423,7 +423,7 @@ pub unsafe extern "C" fn CL_Record_f() {
         s = cl.gameState.stringData.as_mut_ptr().offset(cl.gameState.stringOffsets[i] as isize);
         MSG_WriteByte(&mut buf, svc_configstring as c_int);
         MSG_WriteShort(&mut buf, i as c_int);
-        MSG_WriteBigString(&mut buf, s);
+        MSG_WriteBigString(&mut buf, CStr::from_ptr(s));
     }
 
     // baselines
@@ -434,7 +434,7 @@ pub unsafe extern "C" fn CL_Record_f() {
             continue;
         }
         MSG_WriteByte(&mut buf, svc_baseline as c_int);
-        MSG_WriteDeltaEntity(&mut buf, &mut nullstate, ent, QTRUE);
+        MSG_WriteDeltaEntity(&mut buf, Some(&nullstate), Some(&*ent), true);
     }
 
     MSG_WriteByte(&mut buf, svc_EOF as c_int);
@@ -1762,7 +1762,7 @@ const MAX_SERVERSPERPACKET: usize = 256;
 CL_ServersResponsePacket
 ===================
 */
-pub unsafe fn CL_ServersResponsePacket(_from: netadr_t, msg: *mut msg_t) {
+pub unsafe fn CL_ServersResponsePacket(_from: netadr_t, msg: &mut msg_t) {
     let mut addresses = [serverAddress_t::default(); MAX_SERVERSPERPACKET];
     let total: c_int;
 
@@ -1921,7 +1921,7 @@ CL_ConnectionlessPacket
 Responses to broadcasts, etc
 =================
 */
-pub unsafe fn CL_ConnectionlessPacket(from: netadr_t, msg: *mut msg_t) {
+pub unsafe fn CL_ConnectionlessPacket(from: netadr_t, msg: &mut msg_t) {
     MSG_BeginReadingOOB(msg);
     MSG_ReadLong(msg); // skip the -1
 
@@ -2043,6 +2043,7 @@ A packet has arrived from the main event loop
 =================
 */
 pub unsafe extern "C" fn CL_PacketEvent(from: netadr_t, msg: *mut msg_t) {
+    let msg = &mut *msg;
     clc.lastPacketTime = cls.realtime;
 
     if (*msg).cursize >= 4 && ((*msg).data as *const c_int).read_unaligned() == -1 {
@@ -2644,7 +2645,7 @@ pub unsafe fn CL_SetServerInfoByAddress(from: netadr_t, info: *const c_char, pin
 CL_ServerInfoPacket
 ===================
 */
-pub unsafe fn CL_ServerInfoPacket(from: netadr_t, msg: *mut msg_t) {
+pub unsafe fn CL_ServerInfoPacket(from: netadr_t, msg: &mut msg_t) {
     // one byte more than the C's, for its strncat (see the module doc)
     let mut info = [0 as c_char; MAX_INFO_STRING as usize + 1];
 
@@ -2843,7 +2844,7 @@ pub unsafe fn CL_ServerStatus(
 CL_ServerStatusResponse
 ===================
 */
-pub unsafe fn CL_ServerStatusResponse(from: netadr_t, msg: *mut msg_t) {
+pub unsafe fn CL_ServerStatusResponse(from: netadr_t, msg: &mut msg_t) {
     let mut info = [0 as c_char; MAX_INFO_STRING as usize];
     let mut score: c_int;
     let mut ping: c_int;
