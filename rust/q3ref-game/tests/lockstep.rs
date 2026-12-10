@@ -14,12 +14,11 @@
 //! the object and the cvar they name), what the host answered, and the
 //! vmMain return values; then what the engine reads of them in place, every
 //! entity's sharedEntity_t and every client's playerState_t. With
-//! LOCKSTEP_STATE=op (or Q3H_STATE=1) also their internal state: every
-//! gentity_t and gclient_t field by field (pointers
-//! normalised to entity / client / item numbers, strings, function names),
-//! and the syscalls' pointers named by the module global they point into;
-//! that is for diagnosis, as it breaks on any refactor of the Rust
-//! module's data. The first difference stops the case with the case seed,
+//! LOCKSTEP_STATE=op (or Q3H_STATE=1) also the syscalls' pointers named by
+//! the module global they point into (the field-by-field comparison of
+//! the modules' gentity_t, gclient_t, level and bot states went with phase
+//! 5's owned state, whose links are entity numbers where the C has
+//! pointers). The first difference stops the case with the case seed,
 //! the frame, the module call and syscall, and a readable diff.
 //!
 //! Run (from the checkout, through harness/heavy.sh; about 40 s for the
@@ -207,7 +206,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use host::*;
-use walk::{base, mp, Bases, Ctx, Walk, V};
+use walk::{base, mp, Walk, V};
 
 // ------------------------------------------------------------------ RNG
 
@@ -264,7 +263,6 @@ trait Game {
     type Ucmd: Walk + 'static;
     const STAT_WEAPONS: usize;
     const NUM_WEAPONS: i32;
-    fn item_size() -> usize;
     /// (sess.spectatorClient, pers.connected, sess.sessionTeam) of a gclient_t
     fn follow_state(client: usize) -> (i32, i32, i32);
 }
@@ -282,9 +280,6 @@ macro_rules! game_impl {
             type Ucmd = $cr::usercmd_s;
             const STAT_WEAPONS: usize = $cr::STAT_WEAPONS as usize;
             const NUM_WEAPONS: i32 = $cr::WP_NUM_WEAPONS as i32;
-            fn item_size() -> usize {
-                std::mem::size_of::<$cr::gitem_s>()
-            }
             fn follow_state(client: usize) -> (i32, i32, i32) {
                 let c = unsafe { &*(client as *const $cr::gclient_s) };
                 (c.sess.spectatorClient, c.pers.connected as i32, c.sess.sessionTeam as i32)
@@ -639,7 +634,6 @@ struct Case<'a, G: Game> {
     syscalls_compared: u64,
     calls_compared: u64,
     notable: Notable,
-    caches: Vec<HashMap<usize, u32>>,
     bots: Vec<Option<Bot>>,
     last_seq: Vec<i32>,
     mover_tr: HashMap<i32, i32>,
@@ -809,29 +803,7 @@ impl<'a, G: Game> Case<'a, G> {
         }
     }
 
-    fn bases(&self, h: &Host) -> Bases {
-        let n = h.part.native().unwrap();
-        let items = n.sym_addr("bg_itemlist");
-        let num_items = {
-            let p = n.sym_addr("bg_numItems");
-            if p == 0 {
-                0
-            } else {
-                unsafe { *(p as *const i32) as usize }
-            }
-        };
-        Bases {
-            gents: h.gentities as usize,
-            gent_size: h.gentity_size as usize,
-            clients: h.game_clients as usize,
-            client_size: h.game_client_size as usize,
-            items,
-            item_size: G::item_size(),
-            num_items: num_items + 1,
-        }
-    }
-
-    /// Compares the two native modules' state: clients, entities.
+    /// Compares the two native modules' entity tables: their size.
     fn state(&mut self, desc: &str) -> Result<(), String> {
         let (h0, h1) = (&self.hosts[0], &self.hosts[1]);
         if h0.gentity_size == 0 {
@@ -844,32 +816,11 @@ impl<'a, G: Game> Case<'a, G> {
         if h0.gentity_size as usize != std::mem::size_of::<G::Ent>() {
             return Err(self.fail(desc, format!("sizeof(gentity_t) {} but the layout says {}", h0.gentity_size, std::mem::size_of::<G::Ent>())));
         }
-        let (b0, b1) = (self.bases(h0), self.bases(h1));
-        let (n0, n1) = (h0.part.native().unwrap(), h1.part.native().unwrap());
-        let (mut c0, mut c1) = (std::mem::take(&mut self.caches[0]), std::mem::take(&mut self.caches[1]));
-        let res = (|| {
-            let mut x0 = Ctx::new(b0, Some(n0), &mut c0, false);
-            let mut x1 = Ctx::new(b1, Some(n1), &mut c1, false);
-            let maxc = h0.maxclients();
-            for i in 0..maxc {
-                let p0 = h0.game_clients as usize + i * h0.game_client_size as usize;
-                let p1 = h1.game_clients as usize + i * h1.game_client_size as usize;
-                if let Some(d) = walk::compare::<G::Client>(&format!("g_clients[{i}]."), p0, &mut x0, p1, &mut x1, &la, &lb) {
-                    return Err(d.join("\n"));
-                }
-            }
-            for i in 0..h0.num_entities.max(0) as usize {
-                let p0 = h0.gentities as usize + i * h0.gentity_size as usize;
-                let p1 = h1.gentities as usize + i * h1.gentity_size as usize;
-                if let Some(d) = walk::compare::<G::Ent>(&format!("g_entities[{i}]."), p0, &mut x0, p1, &mut x1, &la, &lb) {
-                    return Err(d.join("\n"));
-                }
-            }
-            Ok(())
-        })();
-        self.caches[0] = c0;
-        self.caches[1] = c1;
-        res.map_err(|d| self.fail(&format!("state after engine action: {desc}"), d))
+        // (the field-by-field comparison of every gentity_t and gclient_t
+        // went with phase 5: the Rust module's links between entities are
+        // entity numbers, the C's pointers)
+        let _ = (la, lb);
+        Ok(())
     }
 
     /// The QVM against the C: the shared part of the entities and the
@@ -1308,7 +1259,6 @@ fn run_case<G: Game>(mp: bool, case: u64, base_seed: u64, frames: u32, want_qvm:
         syscalls_compared: 0,
         calls_compared: 0,
         notable: Notable::default(),
-        caches: vec![HashMap::new(), HashMap::new()],
         bots: (0..64).map(|_| None).collect(),
         last_seq: vec![0; 64],
         mover_tr: HashMap::new(),

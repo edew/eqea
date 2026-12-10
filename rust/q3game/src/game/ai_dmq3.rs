@@ -3937,7 +3937,7 @@ pub unsafe fn BotCheckAttack(bs: *mut bot_state_t, g: &mut Game) {
             // if attacking an obelisk
             if entinfo.number == g.ai.redobelisk.entitynum || entinfo.number == g.ai.blueobelisk.entitynum {
                 // if obelisk is respawning return
-                let activator = g_entities[entinfo.number as usize].activator;
+                let activator = g_entities[entinfo.number as usize].activator.ptr();
                 if !activator.is_null() && (*activator).s.frame == 2 {
                     return;
                 }

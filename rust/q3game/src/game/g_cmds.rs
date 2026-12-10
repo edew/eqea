@@ -1174,18 +1174,18 @@ unsafe fn Cmd_VoiceTaunt_f(ent: *mut gentity_t, g: &mut Game) {
     }
 
     // insult someone who just killed you
-    if !(*ent).enemy.is_null()
-        && !(*(*ent).enemy).client.is_null()
-        && (*(*(*ent).enemy).client).lastkilled_client == (*ent).s.number
+    if !(*ent).enemy.ptr().is_null()
+        && !(*(*ent).enemy.ptr()).client.is_null()
+        && (*(*(*ent).enemy.ptr()).client).lastkilled_client == (*ent).s.number
     {
         // i am a dead corpse
-        if ((*(*ent).enemy).r.svFlags & SVF_BOT) == 0 {
-            G_Voice(ent, (*ent).enemy, SAY_TELL, VOICECHAT_DEATHINSULT, qfalse, g);
+        if ((*(*ent).enemy.ptr()).r.svFlags & SVF_BOT) == 0 {
+            G_Voice(ent, (*ent).enemy.ptr(), SAY_TELL, VOICECHAT_DEATHINSULT, qfalse, g);
         }
         if ((*ent).r.svFlags & SVF_BOT) == 0 {
             G_Voice(ent, ent, SAY_TELL, VOICECHAT_DEATHINSULT, qfalse, g);
         }
-        (*ent).enemy = null_mut();
+        (*ent).enemy = EntIdx::NONE;
         return;
     }
     // insult someone you just killed

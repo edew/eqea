@@ -103,7 +103,7 @@ pub unsafe fn CheckGauntletAttack(ent: *mut gentity_t, g: &mut Game) -> qboolean
     }
     #[cfg(missionpack)]
     {
-        let pp = (*(*ent).client).persistantPowerup;
+        let pp = (*(*ent).client).persistantPowerup.ptr();
         if !pp.is_null() && !(*pp).item.is_null() && (*(*pp).item).giTag == PW_DOUBLER {
             g.s_quadFactor *= 2.0;
         }
@@ -618,7 +618,7 @@ GRAPPLING HOOK
 */
 
 pub unsafe fn Weapon_GrapplingHook_Fire(ent: *mut gentity_t, g: &mut Game) {
-    if (*(*ent).client).fireHeld == 0 && (*(*ent).client).hook.is_null() {
+    if (*(*ent).client).fireHeld == 0 && (*(*ent).client).hook.ptr().is_null() {
         fire_grapple(ent, g.wp_muzzle.as_mut_ptr(), g.wp_forward.as_mut_ptr(), g);
     }
 
@@ -626,17 +626,17 @@ pub unsafe fn Weapon_GrapplingHook_Fire(ent: *mut gentity_t, g: &mut Game) {
 }
 
 pub unsafe fn Weapon_HookFree(ent: *mut gentity_t, g: &mut Game) {
-    (*(*(*ent).parent).client).hook = null_mut();
-    (*(*(*ent).parent).client).ps.pm_flags &= !PMF_GRAPPLE_PULL;
+    (*(*(*ent).parent.ptr()).client).hook = EntIdx::NONE;
+    (*(*(*ent).parent.ptr()).client).ps.pm_flags &= !PMF_GRAPPLE_PULL;
     G_FreeEntity(ent, g);
 }
 
 #[cfg_attr(missionpack, allow(unused_variables))]
 pub unsafe fn Weapon_HookThink(ent: *mut gentity_t, g: &mut Game) {
-    if !(*ent).enemy.is_null() {
+    if !(*ent).enemy.ptr().is_null() {
         let mut v: vec3_t = [0.0; 3];
         let mut oldorigin: vec3_t = [0.0; 3];
-        let enemy = (*ent).enemy;
+        let enemy = (*ent).enemy.ptr();
 
         VectorCopy((*ent).r.currentOrigin.as_ptr(), oldorigin.as_mut_ptr());
         for k in 0..3 {
@@ -648,7 +648,7 @@ pub unsafe fn Weapon_HookThink(ent: *mut gentity_t, g: &mut Game) {
         G_SetOrigin(ent, v.as_mut_ptr());
     }
 
-    VectorCopy((*ent).r.currentOrigin.as_ptr(), (*(*(*ent).parent).client).ps.grapplePoint.as_mut_ptr());
+    VectorCopy((*ent).r.currentOrigin.as_ptr(), (*(*(*ent).parent.ptr()).client).ps.grapplePoint.as_mut_ptr());
 }
 
 /*
@@ -882,7 +882,7 @@ pub unsafe fn FireWeapon(ent: *mut gentity_t, g: &mut Game) {
     }
     #[cfg(missionpack)]
     {
-        let pp = (*client).persistantPowerup;
+        let pp = (*client).persistantPowerup.ptr();
         if !pp.is_null() && !(*pp).item.is_null() && (*(*pp).item).giTag == PW_DOUBLER {
             g.s_quadFactor *= 2.0;
         }
@@ -1140,7 +1140,7 @@ unsafe fn KamikazeDamage(self_: *mut gentity_t, g: &mut Game) {
         t = (*self_).count.wrapping_sub(KAMI_SHOCKWAVE_STARTTIME) as f32;
         KamikazeShockWave(
             (*self_).s.pos.trBase.as_mut_ptr(),
-            (*self_).activator,
+            (*self_).activator.ptr(),
             25.0,
             400.0,
             (c_ftoi(t).wrapping_mul(KAMI_SHOCKWAVE_MAXRADIUS) / (KAMI_SHOCKWAVE_ENDTIME - KAMI_SHOCKWAVE_STARTTIME))
@@ -1153,7 +1153,7 @@ unsafe fn KamikazeDamage(self_: *mut gentity_t, g: &mut Game) {
         t = (*self_).count.wrapping_sub(KAMI_EXPLODE_STARTTIME) as f32;
         KamikazeRadiusDamage(
             (*self_).s.pos.trBase.as_mut_ptr(),
-            (*self_).activator,
+            (*self_).activator.ptr(),
             400.0,
             (c_ftoi(t).wrapping_mul(KAMI_BOOMSPHERE_MAXRADIUS) / (KAMI_IMPLODE_STARTTIME - KAMI_EXPLODE_STARTTIME))
                 as f32, g
@@ -1217,7 +1217,7 @@ pub unsafe fn G_StartKamikaze(ent: *mut gentity_t, g: &mut Game) {
     if !(*ent).client.is_null() {
         VectorCopy((*ent).s.pos.trBase.as_ptr(), snapped.as_mut_ptr());
     } else {
-        VectorCopy((*(*ent).activator).s.pos.trBase.as_ptr(), snapped.as_mut_ptr());
+        VectorCopy((*(*ent).activator.ptr()).s.pos.trBase.as_ptr(), snapped.as_mut_ptr());
     }
     SnapVector(snapped.as_mut_ptr()); // save network bandwidth
     G_SetOrigin(explosion, snapped.as_mut_ptr());
@@ -1236,14 +1236,14 @@ pub unsafe fn G_StartKamikaze(ent: *mut gentity_t, g: &mut Game) {
 
     if !(*ent).client.is_null() {
         //
-        (*explosion).activator = ent;
+        (*explosion).activator = EntIdx::of(ent);
         //
         (*ent).s.eFlags &= !EF_KAMIKAZE;
         // nuke the guy that used it
         G_Damage(ent, ent, ent, null_mut(), null_mut(), 100000, DAMAGE_NO_PROTECTION, MOD_KAMIKAZE, g);
     } else {
-        if strcmp((*(*ent).activator).classname, c!("bodyque")) == 0 {
-            (*explosion).activator = addr_of_mut!(g_entities[(*(*ent).activator).r.ownerNum as usize]);
+        if strcmp((*(*ent).activator.ptr()).classname, c!("bodyque")) == 0 {
+            (*explosion).activator = EntIdx::of(addr_of_mut!(g_entities[(*(*ent).activator.ptr()).r.ownerNum as usize]));
         } else {
             (*explosion).activator = (*ent).activator;
         }

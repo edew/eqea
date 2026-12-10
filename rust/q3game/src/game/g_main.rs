@@ -56,7 +56,7 @@ pub struct Game {
     pub pushed_p: *mut pushed_t,
     pub teamgame: teamgame_t,
     #[cfg_attr(not(missionpack), allow(dead_code))] // used by MISSIONPACK code only
-    pub neutralObelisk: *mut gentity_t,
+    pub neutralObelisk: EntIdx,
     pub g_numBots: c_int,
     pub g_botInfos: [*mut c_char; MAX_BOTS as usize],
     pub g_numArenas: c_int,
@@ -67,9 +67,9 @@ pub struct Game {
     /// player_die's `static` i
     pub player_die_i: c_int,
     pub itemRegistered: [qboolean; MAX_ITEMS as usize],
-    pub podium1: *mut gentity_t,
-    pub podium2: *mut gentity_t,
-    pub podium3: *mut gentity_t,
+    pub podium1: EntIdx,
+    pub podium2: EntIdx,
+    pub podium3: EntIdx,
     pub lastMod: c_int,
     pub s_quadFactor: f32,
     pub wp_forward: vec3_t,
@@ -94,7 +94,7 @@ impl Game {
             pushed: unsafe { core::mem::zeroed() },
             pushed_p: null_mut(),
             teamgame: unsafe { core::mem::zeroed() },
-            neutralObelisk: null_mut(),
+            neutralObelisk: EntIdx::NONE,
             g_numBots: 0,
             g_botInfos: [null_mut(); MAX_BOTS as usize],
             g_numArenas: 0,
@@ -104,9 +104,9 @@ impl Game {
             line: [0; MAX_STRING_CHARS as usize],
             player_die_i: 0,
             itemRegistered: [0; MAX_ITEMS as usize],
-            podium1: null_mut(),
-            podium2: null_mut(),
-            podium3: null_mut(),
+            podium1: EntIdx::NONE,
+            podium2: EntIdx::NONE,
+            podium3: EntIdx::NONE,
             lastMod: -1,
             s_quadFactor: 0.0,
             wp_forward: [0.0; 3],
@@ -509,7 +509,7 @@ pub unsafe fn G_FindTeams(g: &mut Game) {
             if (*e).flags & FL_TEAMSLAVE != 0 {
                 break 'next;
             }
-            (*e).teammaster = e;
+            (*e).teammaster = EntIdx::of(e);
             c += 1;
             c2 += 1;
             j = i + 1;
@@ -528,8 +528,8 @@ pub unsafe fn G_FindTeams(g: &mut Game) {
                     if strcmp((*e).team, (*e2).team) == 0 {
                         c2 += 1;
                         (*e2).teamchain = (*e).teamchain;
-                        (*e).teamchain = e2;
-                        (*e2).teammaster = e;
+                        (*e).teamchain = EntIdx::of(e2);
+                        (*e2).teammaster = EntIdx::of(e);
                         (*e2).flags |= FL_TEAMSLAVE;
 
                         // make sure that targets only point at the master

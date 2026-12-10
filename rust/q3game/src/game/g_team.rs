@@ -949,7 +949,7 @@ pub unsafe fn Team_GetLocation(ent: *mut gentity_t, g: &mut Game) -> *mut gentit
 
     VectorCopy((*ent).r.currentOrigin.as_ptr(), origin.as_mut_ptr());
 
-    let mut eloc = g.level.locationHead;
+    let mut eloc = g.level.locationHead.ptr();
     while !eloc.is_null() {
         let e = &(*eloc).r.currentOrigin;
         len = (origin[0] - e[0]) * (origin[0] - e[0])
@@ -957,18 +957,18 @@ pub unsafe fn Team_GetLocation(ent: *mut gentity_t, g: &mut Game) -> *mut gentit
             + (origin[2] - e[2]) * (origin[2] - e[2]);
 
         if len > bestlen {
-            eloc = (*eloc).nextTrain;
+            eloc = (*eloc).nextTrain.ptr();
             continue;
         }
 
         if !trap_InPVS(&origin, &(*eloc).r.currentOrigin) {
-            eloc = (*eloc).nextTrain;
+            eloc = (*eloc).nextTrain.ptr();
             continue;
         }
 
         bestlen = len;
         best = eloc;
-        eloc = (*eloc).nextTrain;
+        eloc = (*eloc).nextTrain.ptr();
     }
 
     best
@@ -1287,8 +1287,8 @@ unsafe fn ObeliskRegen(self_: *mut gentity_t, g: &mut Game) {
         (*self_).health = g_obeliskHealth.integer;
     }
 
-    (*(*self_).activator).s.modelindex2 = obelisk_health_scale((*self_).health);
-    (*(*self_).activator).s.frame = 0;
+    (*(*self_).activator.ptr()).s.modelindex2 = obelisk_health_scale((*self_).health);
+    (*(*self_).activator.ptr()).s.frame = 0;
 }
 
 #[cfg(missionpack)]
@@ -1299,7 +1299,7 @@ unsafe fn ObeliskRespawn(self_: *mut gentity_t, g: &mut Game) {
     (*self_).think = Some(ObeliskRegen);
     (*self_).nextthink = g.level.time.wrapping_add(g_obeliskRegenPeriod.integer.wrapping_mul(1000));
 
-    (*(*self_).activator).s.frame = 0;
+    (*(*self_).activator.ptr()).s.frame = 0;
 }
 
 #[cfg(missionpack)]
@@ -1320,10 +1320,10 @@ unsafe fn ObeliskDie(
     (*self_).think = Some(ObeliskRespawn);
     (*self_).nextthink = g.level.time.wrapping_add(g_obeliskRespawnDelay.integer.wrapping_mul(1000));
 
-    (*(*self_).activator).s.modelindex2 = 0xff;
-    (*(*self_).activator).s.frame = 2;
+    (*(*self_).activator.ptr()).s.modelindex2 = 0xff;
+    (*(*self_).activator.ptr()).s.frame = 2;
 
-    G_AddEvent((*self_).activator, EV_OBELISKEXPLODE as c_int, 0, g);
+    G_AddEvent((*self_).activator.ptr(), EV_OBELISKEXPLODE as c_int, 0, g);
 
     AddScore(attacker, (*self_).r.currentOrigin.as_mut_ptr(), CTF_CAPTURE_BONUS, g);
 
@@ -1387,11 +1387,11 @@ unsafe fn ObeliskPain(self_: *mut gentity_t, attacker: *mut gentity_t, damage: c
     if actualDamage <= 0 {
         actualDamage = 1;
     }
-    (*(*self_).activator).s.modelindex2 = obelisk_health_scale((*self_).health);
-    if (*(*self_).activator).s.frame == 0 {
+    (*(*self_).activator.ptr()).s.modelindex2 = obelisk_health_scale((*self_).health);
+    if (*(*self_).activator.ptr()).s.frame == 0 {
         G_AddEvent(self_, EV_OBELISKPAIN as c_int, 0, g);
     }
-    (*(*self_).activator).s.frame = 1;
+    (*(*self_).activator.ptr()).s.frame = 1;
     AddScore(attacker, (*self_).r.currentOrigin.as_mut_ptr(), actualDamage, g);
 }
 
@@ -1470,14 +1470,14 @@ pub unsafe fn SP_team_redobelisk(ent: *mut gentity_t, g: &mut Game) {
     (*ent).s.eType = ET_TEAM as c_int;
     if g_gametype.integer == GT_OBELISK as c_int {
         obelisk = SpawnObelisk((*ent).s.origin.as_mut_ptr(), TEAM_RED as c_int, (*ent).spawnflags, g);
-        (*obelisk).activator = ent;
+        (*obelisk).activator = EntIdx::of(ent);
         // initial obelisk health value
         (*ent).s.modelindex2 = 0xff;
         (*ent).s.frame = 0;
     }
     if g_gametype.integer == GT_HARVESTER as c_int {
         let obelisk = SpawnObelisk((*ent).s.origin.as_mut_ptr(), TEAM_RED as c_int, (*ent).spawnflags, g);
-        (*obelisk).activator = ent;
+        (*obelisk).activator = EntIdx::of(ent);
     }
     (*ent).s.modelindex = TEAM_RED as c_int;
     trap_LinkEntity(&mut *ent);
@@ -1496,14 +1496,14 @@ pub unsafe fn SP_team_blueobelisk(ent: *mut gentity_t, g: &mut Game) {
     (*ent).s.eType = ET_TEAM as c_int;
     if g_gametype.integer == GT_OBELISK as c_int {
         obelisk = SpawnObelisk((*ent).s.origin.as_mut_ptr(), TEAM_BLUE as c_int, (*ent).spawnflags, g);
-        (*obelisk).activator = ent;
+        (*obelisk).activator = EntIdx::of(ent);
         // initial obelisk health value
         (*ent).s.modelindex2 = 0xff;
         (*ent).s.frame = 0;
     }
     if g_gametype.integer == GT_HARVESTER as c_int {
         let obelisk = SpawnObelisk((*ent).s.origin.as_mut_ptr(), TEAM_BLUE as c_int, (*ent).spawnflags, g);
-        (*obelisk).activator = ent;
+        (*obelisk).activator = EntIdx::of(ent);
     }
     (*ent).s.modelindex = TEAM_BLUE as c_int;
     trap_LinkEntity(&mut *ent);
@@ -1519,8 +1519,8 @@ pub unsafe fn SP_team_neutralobelisk(ent: *mut gentity_t, g: &mut Game) {
     }
     (*ent).s.eType = ET_TEAM as c_int;
     if g_gametype.integer == GT_HARVESTER as c_int {
-        g.neutralObelisk = SpawnObelisk((*ent).s.origin.as_mut_ptr(), TEAM_FREE as c_int, (*ent).spawnflags, g);
-        (*g.neutralObelisk).spawnflags = TEAM_FREE as c_int;
+        g.neutralObelisk = EntIdx::of(SpawnObelisk((*ent).s.origin.as_mut_ptr(), TEAM_FREE as c_int, (*ent).spawnflags, g));
+        (*g.neutralObelisk.ptr()).spawnflags = TEAM_FREE as c_int;
     }
     (*ent).s.modelindex = TEAM_FREE as c_int;
     trap_LinkEntity(&mut *ent);

@@ -894,8 +894,8 @@ pub unsafe fn ClientThink_real(ent: *mut gentity_t, g: &mut Game) {
     }
 
     // Let go of the hook if we aren't firing
-    if (*client).ps.weapon == WP_GRAPPLING_HOOK && !(*client).hook.is_null() && ((*ucmd).buttons & BUTTON_ATTACK) == 0 {
-        Weapon_HookFree((*client).hook, g);
+    if (*client).ps.weapon == WP_GRAPPLING_HOOK && !(*client).hook.ptr().is_null() && ((*ucmd).buttons & BUTTON_ATTACK) == 0 {
+        Weapon_HookFree((*client).hook.ptr(), g);
     }
 
     // set up for pmove

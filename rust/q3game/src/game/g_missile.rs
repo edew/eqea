@@ -81,7 +81,7 @@ pub unsafe fn G_ExplodeMissile(ent: *mut gentity_t, g: &mut Game) {
     if (*ent).splashDamage != 0 {
         if G_RadiusDamage(
             (*ent).r.currentOrigin.as_mut_ptr(),
-            (*ent).parent,
+            (*ent).parent.ptr(),
             (*ent).splashDamage as f32,
             (*ent).splashRadius as f32,
             ent,
@@ -105,9 +105,9 @@ ProximityMine_Explode
 unsafe fn ProximityMine_Explode(mine: *mut gentity_t, g: &mut Game) {
     G_ExplodeMissile(mine, g);
     // if the prox mine has a trigger free it
-    if !(*mine).activator.is_null() {
-        G_FreeEntity((*mine).activator, g);
-        (*mine).activator = null_mut();
+    if !(*mine).activator.ptr().is_null() {
+        G_FreeEntity((*mine).activator.ptr(), g);
+        (*mine).activator = EntIdx::NONE;
     }
 }
 
@@ -140,13 +140,13 @@ pub unsafe fn ProximityMine_Trigger(trigger: *mut gentity_t, other: *mut gentity
 
     // trigger is a cube, do a distance test now to act as if it's a sphere
     VectorSubtract((*trigger).s.pos.trBase.as_ptr(), (*other).s.pos.trBase.as_ptr(), v.as_mut_ptr());
-    if VectorLength(v.as_ptr()) > (*(*trigger).parent).splashRadius as f32 {
+    if VectorLength(v.as_ptr()) > (*(*trigger).parent.ptr()).splashRadius as f32 {
         return;
     }
 
     if g_gametype.integer >= GT_TEAM {
         // don't trigger same team mines
-        if (*(*trigger).parent).s.generic1 == (*(*other).client).sess.sessionTeam {
+        if (*(*trigger).parent.ptr()).s.generic1 == (*(*other).client).sess.sessionTeam {
             return;
         }
     }
@@ -157,7 +157,7 @@ pub unsafe fn ProximityMine_Trigger(trigger: *mut gentity_t, other: *mut gentity
     }
 
     // trigger the mine!
-    mine = (*trigger).parent;
+    mine = (*trigger).parent.ptr();
     (*mine).s.loopSound = 0;
     G_AddEvent(mine, EV_PROXIMITY_MINE_TRIGGER, 0, g);
     (*mine).nextthink = g.level.time.wrapping_add(500);
@@ -195,14 +195,14 @@ unsafe fn ProximityMine_Activate(ent: *mut gentity_t, g: &mut Game) {
 
     G_SetOrigin(trigger, (*ent).s.pos.trBase.as_mut_ptr());
 
-    (*trigger).parent = ent;
+    (*trigger).parent = EntIdx::of(ent);
     (*trigger).r.contents = CONTENTS_TRIGGER;
     (*trigger).touch = Some(ProximityMine_Trigger);
 
     trap_LinkEntity(&mut *trigger);
 
     // set pointer to trigger so the entity can be freed when the mine explodes
-    (*ent).activator = trigger;
+    (*ent).activator = EntIdx::of(trigger);
 }
 
 /*
@@ -214,14 +214,14 @@ ProximityMine_ExplodeOnPlayer
 unsafe fn ProximityMine_ExplodeOnPlayer(mine: *mut gentity_t, g: &mut Game) {
     let player: *mut gentity_t;
 
-    player = (*mine).enemy;
+    player = (*mine).enemy.ptr();
     (*(*player).client).ps.eFlags &= !EF_TICKING;
 
     if (*(*player).client).invulnerabilityTime > g.level.time {
         G_Damage(
             player,
-            (*mine).parent,
-            (*mine).parent,
+            (*mine).parent.ptr(),
+            (*mine).parent.ptr(),
             addr_of_mut!(vec3_origin) as *mut vec_t,
             (*mine).s.origin.as_mut_ptr(),
             1000,
@@ -253,7 +253,7 @@ unsafe fn ProximityMine_Player(mine: *mut gentity_t, player: *mut gentity_t, g: 
     G_AddEvent(mine, EV_PROXIMITY_MINE_STICK, 0, g);
 
     if (*player).s.eFlags & EF_TICKING != 0 {
-        let act = (*player).activator;
+        let act = (*player).activator.ptr();
         (*act).splashDamage = (*act).splashDamage.wrapping_add((*mine).splashDamage);
         (*act).splashRadius = c_dtoi((*act).splashRadius as f64 * 1.50);
         (*mine).think = Some(G_FreeEntity);
@@ -262,14 +262,14 @@ unsafe fn ProximityMine_Player(mine: *mut gentity_t, player: *mut gentity_t, g: 
     }
 
     (*(*player).client).ps.eFlags |= EF_TICKING;
-    (*player).activator = mine;
+    (*player).activator = EntIdx::of(mine);
 
     (*mine).s.eFlags |= EF_NODRAW;
     (*mine).r.svFlags |= SVF_NOCLIENT;
     (*mine).s.pos.trType = TR_LINEAR;
     VectorClear((*mine).s.pos.trDelta.as_mut_ptr());
 
-    (*mine).enemy = player;
+    (*mine).enemy = EntIdx::of(player);
     (*mine).think = Some(ProximityMine_ExplodeOnPlayer);
     if (*(*player).client).invulnerabilityTime > g.level.time {
         (*mine).nextthink = g.level.time.wrapping_add(2 * 1000);
@@ -325,7 +325,7 @@ pub unsafe fn G_MissileImpact(ent: *mut gentity_t, trace: *mut trace_t, g: &mut 
                         G_BounceMissile(ent, trace, g);
                         (*ent).s.eFlags |= eFlags;
                     }
-                    (*ent).target_ent = other;
+                    (*ent).target_ent = EntIdx::of(other);
                     return;
                 }
             }
@@ -386,7 +386,7 @@ pub unsafe fn G_MissileImpact(ent: *mut gentity_t, trace: *mut trace_t, g: &mut 
             (*ent).s.angles[0] += 90.0;
 
             // link the prox mine to the other entity
-            (*ent).enemy = other;
+            (*ent).enemy = EntIdx::of(other);
             (*ent).die = Some(ProximityMine_Die);
             VectorCopy((*trace).plane.normal.as_ptr(), (*ent).movedir.as_mut_ptr());
             VectorSet((*ent).r.mins.as_mut_ptr(), -4.0, -4.0, -4.0);
@@ -406,7 +406,7 @@ pub unsafe fn G_MissileImpact(ent: *mut gentity_t, trace: *mut trace_t, g: &mut 
             G_AddEvent(nent, EV_MISSILE_HIT, DirToByte((*trace).plane.normal.as_mut_ptr()), g);
             (*nent).s.otherEntityNum = (*other).s.number;
 
-            (*ent).enemy = other;
+            (*ent).enemy = EntIdx::of(other);
 
             for k in 0..3 {
                 v[k] = ((*other).r.currentOrigin[k] as f64
@@ -417,7 +417,7 @@ pub unsafe fn G_MissileImpact(ent: *mut gentity_t, trace: *mut trace_t, g: &mut 
         } else {
             VectorCopy((*trace).endpos.as_ptr(), v.as_mut_ptr());
             G_AddEvent(nent, EV_MISSILE_MISS, DirToByte((*trace).plane.normal.as_mut_ptr()), g);
-            (*ent).enemy = null_mut();
+            (*ent).enemy = EntIdx::NONE;
         }
 
         SnapVectorTowards(v.as_mut_ptr(), (*ent).s.pos.trBase.as_mut_ptr()); // save net bandwidth
@@ -433,8 +433,8 @@ pub unsafe fn G_MissileImpact(ent: *mut gentity_t, trace: *mut trace_t, g: &mut 
         (*ent).think = Some(Weapon_HookThink);
         (*ent).nextthink = g.level.time.wrapping_add(FRAMETIME);
 
-        (*(*(*ent).parent).client).ps.pm_flags |= PMF_GRAPPLE_PULL;
-        VectorCopy((*ent).r.currentOrigin.as_ptr(), (*(*(*ent).parent).client).ps.grapplePoint.as_mut_ptr());
+        (*(*(*ent).parent.ptr()).client).ps.pm_flags |= PMF_GRAPPLE_PULL;
+        VectorCopy((*ent).r.currentOrigin.as_ptr(), (*(*(*ent).parent.ptr()).client).ps.grapplePoint.as_mut_ptr());
 
         trap_LinkEntity(&mut *ent);
         trap_LinkEntity(&mut *nent);
@@ -467,7 +467,7 @@ pub unsafe fn G_MissileImpact(ent: *mut gentity_t, trace: *mut trace_t, g: &mut 
     if (*ent).splashDamage != 0 {
         if G_RadiusDamage(
             (*trace).endpos.as_mut_ptr(),
-            (*ent).parent,
+            (*ent).parent.ptr(),
             (*ent).splashDamage as f32,
             (*ent).splashRadius as f32,
             other,
@@ -502,8 +502,8 @@ pub unsafe fn G_RunMissile(ent: *mut gentity_t, g: &mut Game) {
     let prox_out = (*ent).s.weapon == WP_PROX_LAUNCHER && (*ent).count != 0;
     #[cfg(not(missionpack))]
     let prox_out = false;
-    if !(*ent).target_ent.is_null() {
-        passent = (*(*ent).target_ent).s.number;
+    if !(*ent).target_ent.ptr().is_null() {
+        passent = (*(*ent).target_ent.ptr()).s.number;
     }
     // prox mines that left the owner bbox will attach to anything, even the owner
     else if prox_out {
@@ -529,11 +529,11 @@ pub unsafe fn G_RunMissile(ent: *mut gentity_t, g: &mut Game) {
         // never explode or bounce on sky
         if tr.surfaceFlags & SURF_NOIMPACT != 0 {
             // If grapple, reset owner
-            if !(*ent).parent.is_null()
-                && !(*(*ent).parent).client.is_null()
-                && (*(*(*ent).parent).client).hook == ent
+            if !(*ent).parent.ptr().is_null()
+                && !(*(*ent).parent.ptr()).client.is_null()
+                && (*(*(*ent).parent.ptr()).client).hook.ptr() == ent
             {
-                (*(*(*ent).parent).client).hook = null_mut();
+                (*(*(*ent).parent.ptr()).client).hook = EntIdx::NONE;
             }
             G_FreeEntity(ent, g);
             return;
@@ -579,14 +579,14 @@ pub unsafe fn fire_plasma(self_: *mut gentity_t, start: *mut vec_t, dir: *mut ve
     (*bolt).r.svFlags = SVF_USE_CURRENT_ORIGIN;
     (*bolt).s.weapon = WP_PLASMAGUN;
     (*bolt).r.ownerNum = (*self_).s.number;
-    (*bolt).parent = self_;
+    (*bolt).parent = EntIdx::of(self_);
     (*bolt).damage = 20;
     (*bolt).splashDamage = 15;
     (*bolt).splashRadius = 20;
     (*bolt).methodOfDeath = MOD_PLASMA;
     (*bolt).splashMethodOfDeath = MOD_PLASMA_SPLASH;
     (*bolt).clipmask = MASK_SHOT;
-    (*bolt).target_ent = null_mut();
+    (*bolt).target_ent = EntIdx::NONE;
 
     (*bolt).s.pos.trType = TR_LINEAR;
     (*bolt).s.pos.trTime = g.level.time.wrapping_sub(MISSILE_PRESTEP_TIME); // move a bit on the very first frame
@@ -620,14 +620,14 @@ pub unsafe fn fire_grenade(self_: *mut gentity_t, start: *mut vec_t, dir: *mut v
     (*bolt).s.weapon = WP_GRENADE_LAUNCHER;
     (*bolt).s.eFlags = EF_BOUNCE_HALF;
     (*bolt).r.ownerNum = (*self_).s.number;
-    (*bolt).parent = self_;
+    (*bolt).parent = EntIdx::of(self_);
     (*bolt).damage = 100;
     (*bolt).splashDamage = 100;
     (*bolt).splashRadius = 150;
     (*bolt).methodOfDeath = MOD_GRENADE;
     (*bolt).splashMethodOfDeath = MOD_GRENADE_SPLASH;
     (*bolt).clipmask = MASK_SHOT;
-    (*bolt).target_ent = null_mut();
+    (*bolt).target_ent = EntIdx::NONE;
 
     (*bolt).s.pos.trType = TR_GRAVITY;
     (*bolt).s.pos.trTime = g.level.time.wrapping_sub(MISSILE_PRESTEP_TIME); // move a bit on the very first frame
@@ -660,14 +660,14 @@ pub unsafe fn fire_bfg(self_: *mut gentity_t, start: *mut vec_t, dir: *mut vec_t
     (*bolt).r.svFlags = SVF_USE_CURRENT_ORIGIN;
     (*bolt).s.weapon = WP_BFG;
     (*bolt).r.ownerNum = (*self_).s.number;
-    (*bolt).parent = self_;
+    (*bolt).parent = EntIdx::of(self_);
     (*bolt).damage = 100;
     (*bolt).splashDamage = 100;
     (*bolt).splashRadius = 120;
     (*bolt).methodOfDeath = MOD_BFG;
     (*bolt).splashMethodOfDeath = MOD_BFG_SPLASH;
     (*bolt).clipmask = MASK_SHOT;
-    (*bolt).target_ent = null_mut();
+    (*bolt).target_ent = EntIdx::NONE;
 
     (*bolt).s.pos.trType = TR_LINEAR;
     (*bolt).s.pos.trTime = g.level.time.wrapping_sub(MISSILE_PRESTEP_TIME); // move a bit on the very first frame
@@ -699,14 +699,14 @@ pub unsafe fn fire_rocket(self_: *mut gentity_t, start: *mut vec_t, dir: *mut ve
     (*bolt).r.svFlags = SVF_USE_CURRENT_ORIGIN;
     (*bolt).s.weapon = WP_ROCKET_LAUNCHER;
     (*bolt).r.ownerNum = (*self_).s.number;
-    (*bolt).parent = self_;
+    (*bolt).parent = EntIdx::of(self_);
     (*bolt).damage = 100;
     (*bolt).splashDamage = 100;
     (*bolt).splashRadius = 120;
     (*bolt).methodOfDeath = MOD_ROCKET;
     (*bolt).splashMethodOfDeath = MOD_ROCKET_SPLASH;
     (*bolt).clipmask = MASK_SHOT;
-    (*bolt).target_ent = null_mut();
+    (*bolt).target_ent = EntIdx::NONE;
 
     (*bolt).s.pos.trType = TR_LINEAR;
     (*bolt).s.pos.trTime = g.level.time.wrapping_sub(MISSILE_PRESTEP_TIME); // move a bit on the very first frame
@@ -738,8 +738,8 @@ pub unsafe fn fire_grapple(self_: *mut gentity_t, start: *mut vec_t, dir: *mut v
     (*hook).r.ownerNum = (*self_).s.number;
     (*hook).methodOfDeath = MOD_GRAPPLE;
     (*hook).clipmask = MASK_SHOT;
-    (*hook).parent = self_;
-    (*hook).target_ent = null_mut();
+    (*hook).parent = EntIdx::of(self_);
+    (*hook).target_ent = EntIdx::NONE;
 
     (*hook).s.pos.trType = TR_LINEAR;
     (*hook).s.pos.trTime = g.level.time.wrapping_sub(MISSILE_PRESTEP_TIME); // move a bit on the very first frame
@@ -749,7 +749,7 @@ pub unsafe fn fire_grapple(self_: *mut gentity_t, start: *mut vec_t, dir: *mut v
     SnapVector((*hook).s.pos.trDelta.as_mut_ptr()); // save net bandwidth
     VectorCopy(start, (*hook).r.currentOrigin.as_mut_ptr());
 
-    (*(*self_).client).hook = hook;
+    (*(*self_).client).hook = EntIdx::of(hook);
 
     hook
 }
@@ -781,11 +781,11 @@ pub unsafe fn fire_nail(
     (*bolt).r.svFlags = SVF_USE_CURRENT_ORIGIN;
     (*bolt).s.weapon = WP_NAILGUN;
     (*bolt).r.ownerNum = (*self_).s.number;
-    (*bolt).parent = self_;
+    (*bolt).parent = EntIdx::of(self_);
     (*bolt).damage = 20;
     (*bolt).methodOfDeath = MOD_NAIL;
     (*bolt).clipmask = MASK_SHOT;
-    (*bolt).target_ent = null_mut();
+    (*bolt).target_ent = EntIdx::NONE;
 
     (*bolt).s.pos.trType = TR_LINEAR;
     (*bolt).s.pos.trTime = g.level.time;
@@ -829,14 +829,14 @@ pub unsafe fn fire_prox(self_: *mut gentity_t, start: *mut vec_t, dir: *mut vec_
     (*bolt).s.weapon = WP_PROX_LAUNCHER;
     (*bolt).s.eFlags = 0;
     (*bolt).r.ownerNum = (*self_).s.number;
-    (*bolt).parent = self_;
+    (*bolt).parent = EntIdx::of(self_);
     (*bolt).damage = 0;
     (*bolt).splashDamage = 100;
     (*bolt).splashRadius = 150;
     (*bolt).methodOfDeath = MOD_PROXIMITY_MINE;
     (*bolt).splashMethodOfDeath = MOD_PROXIMITY_MINE;
     (*bolt).clipmask = MASK_SHOT;
-    (*bolt).target_ent = null_mut();
+    (*bolt).target_ent = EntIdx::NONE;
     // count is used to check if the prox mine left the player bbox
     // if count == 1 then the prox mine left the player bbox and can attack to it
     (*bolt).count = 0;

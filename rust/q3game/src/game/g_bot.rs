@@ -849,9 +849,9 @@ unsafe fn G_SpawnBots(botList: *const c_char, baseDelay: c_int, g: &mut Game) {
     let mut delay: c_int;
     let mut bots = [0 as c_char; MAX_INFO_VALUE as usize];
 
-    g.podium1 = null_mut();
-    g.podium2 = null_mut();
-    g.podium3 = null_mut();
+    g.podium1 = EntIdx::NONE;
+    g.podium2 = EntIdx::NONE;
+    g.podium3 = EntIdx::NONE;
 
     skill = trap_Cvar_VariableValue(c!("g_spSkill"));
     if skill < 1.0 {

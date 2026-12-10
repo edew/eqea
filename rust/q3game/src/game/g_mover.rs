@@ -344,15 +344,15 @@ pub unsafe fn G_MoverPush(
                 // if it is a prox mine
                 if strcmp((*check).classname, c!("prox mine")) == 0 {
                     // if this prox mine is attached to this mover try to move it with the pusher
-                    if (*check).enemy == pusher {
+                    if (*check).enemy.ptr() == pusher {
                         if G_TryPushingProxMine(check, pusher, move_, amove) == 0 {
                             //explode
                             (*check).s.loopSound = 0;
                             G_AddEvent(check, EV_PROXIMITY_MINE_TRIGGER, 0, g);
                             G_ExplodeMissile(check, g);
-                            if !(*check).activator.is_null() {
-                                G_FreeEntity((*check).activator, g);
-                                (*check).activator = null_mut();
+                            if !(*check).activator.ptr().is_null() {
+                                G_FreeEntity((*check).activator.ptr(), g);
+                                (*check).activator = EntIdx::NONE;
                             }
                             //G_Printf("prox mine explodes\n");
                         }
@@ -363,9 +363,9 @@ pub unsafe fn G_MoverPush(
                             (*check).s.loopSound = 0;
                             G_AddEvent(check, EV_PROXIMITY_MINE_TRIGGER, 0, g);
                             G_ExplodeMissile(check, g);
-                            if !(*check).activator.is_null() {
-                                G_FreeEntity((*check).activator, g);
-                                (*check).activator = null_mut();
+                            if !(*check).activator.ptr().is_null() {
+                                G_FreeEntity((*check).activator.ptr(), g);
+                                (*check).activator = EntIdx::NONE;
                             }
                             //G_Printf("prox mine explodes\n");
                         }
@@ -463,7 +463,7 @@ pub unsafe fn G_MoverTeam(ent: *mut gentity_t, g: &mut Game) {
         if G_MoverPush(part, move_.as_mut_ptr(), amove.as_mut_ptr(), &mut obstacle, g) == 0 {
             break; // move was blocked
         }
-        part = (*part).teamchain;
+        part = (*part).teamchain.ptr();
     }
 
     if !part.is_null() {
@@ -476,7 +476,7 @@ pub unsafe fn G_MoverTeam(ent: *mut gentity_t, g: &mut Game) {
             BG_EvaluateTrajectory(&(*part).s.pos, g.level.time, (*part).r.currentOrigin.as_mut_ptr());
             BG_EvaluateTrajectory(&(*part).s.apos, g.level.time, (*part).r.currentAngles.as_mut_ptr());
             trap_LinkEntity(&mut *part);
-            part = (*part).teamchain;
+            part = (*part).teamchain.ptr();
         }
 
         // if the pusher has a "blocked" function, call it
@@ -497,7 +497,7 @@ pub unsafe fn G_MoverTeam(ent: *mut gentity_t, g: &mut Game) {
                 }
             }
         }
-        part = (*part).teamchain;
+        part = (*part).teamchain.ptr();
     }
 }
 
@@ -588,7 +588,7 @@ pub unsafe fn MatchTeam(teamLeader: *mut gentity_t, moverState: c_int, time: c_i
     slave = teamLeader;
     while !slave.is_null() {
         SetMoverState(slave, moverState, time, g);
-        slave = (*slave).teamchain;
+        slave = (*slave).teamchain.ptr();
     }
 }
 
@@ -632,10 +632,10 @@ pub unsafe fn Reached_BinaryMover(ent: *mut gentity_t, g: &mut Game) {
         (*ent).nextthink = c_ftoi(g.level.time as f32 + (*ent).wait);
 
         // fire targets
-        if (*ent).activator.is_null() {
-            (*ent).activator = ent;
+        if (*ent).activator.ptr().is_null() {
+            (*ent).activator = EntIdx::of(ent);
         }
-        G_UseTargets(ent, (*ent).activator, g);
+        G_UseTargets(ent, (*ent).activator.ptr(), g);
     } else if (*ent).moverState == MOVER_2TO1 {
         // reached pos1
         SetMoverState(ent, MOVER_POS1, g.level.time, g);
@@ -646,7 +646,7 @@ pub unsafe fn Reached_BinaryMover(ent: *mut gentity_t, g: &mut Game) {
         }
 
         // close areaportals
-        if (*ent).teammaster == ent || (*ent).teammaster.is_null() {
+        if (*ent).teammaster.ptr() == ent || (*ent).teammaster.ptr().is_null() {
             trap_AdjustAreaPortalState(&mut *ent, false);
         }
     } else {
@@ -665,11 +665,11 @@ pub unsafe fn Use_BinaryMover(ent: *mut gentity_t, other: *mut gentity_t, activa
 
     // only the master should be used
     if ((*ent).flags & FL_TEAMSLAVE) != 0 {
-        Use_BinaryMover((*ent).teammaster, other, activator, g);
+        Use_BinaryMover((*ent).teammaster.ptr(), other, activator, g);
         return;
     }
 
-    (*ent).activator = activator;
+    (*ent).activator = EntIdx::of(activator);
 
     if (*ent).moverState == MOVER_POS1 {
         // start moving 50 msec later, becase if this was player
@@ -685,7 +685,7 @@ pub unsafe fn Use_BinaryMover(ent: *mut gentity_t, other: *mut gentity_t, activa
         (*ent).s.loopSound = (*ent).soundLoop;
 
         // open areaportal
-        if (*ent).teammaster == ent || (*ent).teammaster.is_null() {
+        if (*ent).teammaster.ptr() == ent || (*ent).teammaster.ptr().is_null() {
             trap_AdjustAreaPortalState(&mut *ent, true);
         }
         return;
@@ -889,11 +889,11 @@ Touch_DoorTrigger
 pub unsafe fn Touch_DoorTrigger(ent: *mut gentity_t, other: *mut gentity_t, trace: *mut trace_t, g: &mut Game) {
     if !(*other).client.is_null() && (*(*other).client).sess.sessionTeam == TEAM_SPECTATOR {
         // if the door is not open and not opening
-        if (*(*ent).parent).moverState != MOVER_1TO2 && (*(*ent).parent).moverState != MOVER_POS2 {
+        if (*(*ent).parent.ptr()).moverState != MOVER_1TO2 && (*(*ent).parent.ptr()).moverState != MOVER_POS2 {
             Touch_DoorTriggerSpectator(ent, other, trace, g);
         }
-    } else if (*(*ent).parent).moverState != MOVER_1TO2 {
-        Use_BinaryMover((*ent).parent, ent, other, g);
+    } else if (*(*ent).parent.ptr()).moverState != MOVER_1TO2 {
+        Use_BinaryMover((*ent).parent.ptr(), ent, other, g);
     }
 }
 
@@ -915,18 +915,18 @@ pub unsafe fn Think_SpawnNewDoorTrigger(ent: *mut gentity_t, g: &mut Game) {
     other = ent;
     while !other.is_null() {
         (*other).takedamage = qtrue;
-        other = (*other).teamchain;
+        other = (*other).teamchain.ptr();
     }
 
     // find the bounds of everything on the team
     VectorCopy((*ent).r.absmin.as_ptr(), mins.as_mut_ptr());
     VectorCopy((*ent).r.absmax.as_ptr(), maxs.as_mut_ptr());
 
-    other = (*ent).teamchain;
+    other = (*ent).teamchain.ptr();
     while !other.is_null() {
         AddPointToBounds((*other).r.absmin.as_ptr(), mins.as_mut_ptr(), maxs.as_mut_ptr());
         AddPointToBounds((*other).r.absmax.as_ptr(), mins.as_mut_ptr(), maxs.as_mut_ptr());
-        other = (*other).teamchain;
+        other = (*other).teamchain.ptr();
     }
 
     // find the thinnest axis, which will be the one we expand
@@ -944,7 +944,7 @@ pub unsafe fn Think_SpawnNewDoorTrigger(ent: *mut gentity_t, g: &mut Game) {
     (*other).classname = c!("door_trigger") as *mut c_char;
     VectorCopy(mins.as_ptr(), (*other).r.mins.as_mut_ptr());
     VectorCopy(maxs.as_ptr(), (*other).r.maxs.as_mut_ptr());
-    (*other).parent = ent;
+    (*other).parent = EntIdx::of(ent);
     (*other).r.contents = CONTENTS_TRIGGER;
     (*other).touch = Some(Touch_DoorTrigger);
     // remember the thinnest axis
@@ -1084,8 +1084,8 @@ pub unsafe fn Touch_PlatCenterTrigger(ent: *mut gentity_t, other: *mut gentity_t
         return;
     }
 
-    if (*(*ent).parent).moverState == MOVER_POS1 {
-        Use_BinaryMover((*ent).parent, ent, other, g);
+    if (*(*ent).parent.ptr()).moverState == MOVER_POS1 {
+        Use_BinaryMover((*ent).parent.ptr(), ent, other, g);
     }
 }
 
@@ -1109,7 +1109,7 @@ pub unsafe fn SpawnPlatTrigger(ent: *mut gentity_t, g: &mut Game) {
     (*trigger).classname = c!("plat_trigger") as *mut c_char;
     (*trigger).touch = Some(Touch_PlatCenterTrigger);
     (*trigger).r.contents = CONTENTS_TRIGGER;
-    (*trigger).parent = ent;
+    (*trigger).parent = EntIdx::of(ent);
 
     tmin[0] = (*ent).pos1[0] + (*ent).r.mins[0] + 33.0;
     tmin[1] = (*ent).pos1[1] + (*ent).r.mins[1] + 33.0;
@@ -1183,7 +1183,7 @@ pub unsafe fn SP_func_plat(ent: *mut gentity_t, g: &mut Game) {
 
     (*ent).blocked = Some(Blocked_Door);
 
-    (*ent).parent = ent; // so it can be treated as a door
+    (*ent).parent = EntIdx::of(ent); // so it can be treated as a door
 
     // spawn the trigger if one hasn't been custom made
     if (*ent).targetname.is_null() {
@@ -1306,8 +1306,8 @@ pub unsafe fn Reached_Train(ent: *mut gentity_t, g: &mut Game) {
     let length: f32;
 
     // copy the apropriate values
-    next = (*ent).nextTrain;
-    if next.is_null() || (*next).nextTrain.is_null() {
+    next = (*ent).nextTrain.ptr();
+    if next.is_null() || (*next).nextTrain.ptr().is_null() {
         return; // just stop
     }
 
@@ -1317,7 +1317,7 @@ pub unsafe fn Reached_Train(ent: *mut gentity_t, g: &mut Game) {
     // set the new trajectory
     (*ent).nextTrain = (*next).nextTrain;
     VectorCopy((*next).s.origin.as_ptr(), (*ent).pos1.as_mut_ptr());
-    VectorCopy((*(*next).nextTrain).s.origin.as_ptr(), (*ent).pos2.as_mut_ptr());
+    VectorCopy((*(*next).nextTrain.ptr()).s.origin.as_ptr(), (*ent).pos2.as_mut_ptr());
 
     // if the path_corner has a speed, use that
     if (*next).speed != 0.0 {
@@ -1362,14 +1362,14 @@ pub unsafe fn Think_SetupTrainTargets(ent: *mut gentity_t, g: &mut Game) {
     let mut next: *mut gentity_t;
     let mut start: *mut gentity_t;
 
-    (*ent).nextTrain = G_Find(null_mut(), core::mem::offset_of!(gentity_t, targetname) as c_int, (*ent).target, g);
-    if (*ent).nextTrain.is_null() {
+    (*ent).nextTrain = EntIdx::of(G_Find(null_mut(), core::mem::offset_of!(gentity_t, targetname) as c_int, (*ent).target, g));
+    if (*ent).nextTrain.ptr().is_null() {
         g_printf!(c!("func_train at %s with an unfound target\n"), vtos((*ent).r.absmin.as_ptr(), g));
         return;
     }
 
     start = null_mut();
-    path = (*ent).nextTrain;
+    path = (*ent).nextTrain.ptr();
     while path != start {
         if start.is_null() {
             start = path;
@@ -1395,7 +1395,7 @@ pub unsafe fn Think_SetupTrainTargets(ent: *mut gentity_t, g: &mut Game) {
             }
         }
 
-        (*path).nextTrain = next;
+        (*path).nextTrain = EntIdx::of(next);
         path = next;
     }
 

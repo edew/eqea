@@ -28,7 +28,7 @@ pub unsafe fn multi_wait(ent: *mut gentity_t, _g: &mut Game) {
 // ent->activator should be set to the activator so it can be held through a delay
 // so wait for the delay time before firing
 pub unsafe fn multi_trigger(ent: *mut gentity_t, activator: *mut gentity_t, g: &mut Game) {
-    (*ent).activator = activator;
+    (*ent).activator = EntIdx::of(activator);
     if (*ent).nextthink != 0 {
         return; // can't retrigger until the wait is over
     }
@@ -42,7 +42,7 @@ pub unsafe fn multi_trigger(ent: *mut gentity_t, activator: *mut gentity_t, g: &
         }
     }
 
-    G_UseTargets(ent, (*ent).activator, g);
+    G_UseTargets(ent, (*ent).activator.ptr(), g);
 
     if (*ent).wait > 0.0 {
         (*ent).think = Some(multi_wait);
@@ -405,14 +405,14 @@ so, the basic time between firing is a random time between
 
 */
 pub unsafe fn func_timer_think(self_: *mut gentity_t, g: &mut Game) {
-    G_UseTargets(self_, (*self_).activator, g);
+    G_UseTargets(self_, (*self_).activator.ptr(), g);
     // set time before next firing
     // level.time + 1000 * ( self->wait + crandom() * self->random ), in double
     (*self_).nextthink = c_dtoi(g.level.time as f64 + 1000.0 * ((*self_).wait as f64 + crandom() * (*self_).random as f64));
 }
 
 pub unsafe fn func_timer_use(self_: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t, g: &mut Game) {
-    (*self_).activator = activator;
+    (*self_).activator = EntIdx::of(activator);
 
     // if on, turn it off
     if (*self_).nextthink != 0 {
@@ -438,7 +438,7 @@ pub unsafe fn SP_func_timer(self_: *mut gentity_t, g: &mut Game) {
 
     if ((*self_).spawnflags & 1) != 0 {
         (*self_).nextthink = g.level.time.wrapping_add(FRAMETIME);
-        (*self_).activator = self_;
+        (*self_).activator = EntIdx::of(self_);
     }
 
     (*self_).r.svFlags = SVF_NOCLIENT;

@@ -147,7 +147,7 @@ pub unsafe extern "C" fn Pickup_PersistantPowerup(ent: *mut gentity_t, other: *m
     let oc = (*other).client;
 
     (*oc).ps.stats[STAT_PERSISTANT_POWERUP as usize] = item_index((*ent).item);
-    (*oc).persistantPowerup = ent;
+    (*oc).persistantPowerup = EntIdx::of(ent);
 
     // each case of the C reads the userinfo the same way: persistant_handicap
     match (*(*ent).item).giTag {
@@ -355,15 +355,15 @@ pub unsafe fn RespawnItem(mut ent: *mut gentity_t, g: &mut Game) {
         let mut count: c_int;
         let choice: c_int;
 
-        if (*ent).teammaster.is_null() {
+        if (*ent).teammaster.ptr().is_null() {
             g_error!(c!("RespawnItem: bad teammaster"));
         }
-        master = (*ent).teammaster;
+        master = (*ent).teammaster.ptr();
 
         count = 0;
         ent = master;
         while !ent.is_null() {
-            ent = (*ent).teamchain;
+            ent = (*ent).teamchain.ptr();
             count += 1;
         }
 
@@ -372,7 +372,7 @@ pub unsafe fn RespawnItem(mut ent: *mut gentity_t, g: &mut Game) {
         count = 0;
         ent = master;
         while count < choice {
-            ent = (*ent).teamchain;
+            ent = (*ent).teamchain.ptr();
             count += 1;
         }
     }

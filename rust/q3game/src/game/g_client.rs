@@ -364,13 +364,13 @@ pub unsafe fn CopyToBodyQue(ent: *mut gentity_t, g: &mut Game) {
                 if (*e).inuse == 0 {
                     continue;
                 }
-                if (*e).activator != ent {
+                if (*e).activator.ptr() != ent {
                     continue;
                 }
                 if strcmp((*e).classname, c!("kamikaze timer")) != 0 {
                     continue;
                 }
-                (*e).activator = body;
+                (*e).activator = EntIdx::of(body);
                 break;
             }
         }

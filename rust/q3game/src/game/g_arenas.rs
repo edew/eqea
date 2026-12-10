@@ -333,16 +333,16 @@ unsafe fn PodiumPlacementThink(podium: *mut gentity_t, g: &mut Game) {
     G_SetOrigin(podium, origin.as_mut_ptr());
 
     // the C repeats this block for each of the three
-    if !g.podium1.is_null() {
-        place_on_podium(podium, g.podium1, addr_of!(offsetFirst) as *const vec_t, g);
+    if !g.podium1.ptr().is_null() {
+        place_on_podium(podium, g.podium1.ptr(), addr_of!(offsetFirst) as *const vec_t, g);
     }
 
-    if !g.podium2.is_null() {
-        place_on_podium(podium, g.podium2, addr_of!(offsetSecond) as *const vec_t, g);
+    if !g.podium2.ptr().is_null() {
+        place_on_podium(podium, g.podium2.ptr(), addr_of!(offsetSecond) as *const vec_t, g);
     }
 
-    if !g.podium3.is_null() {
-        place_on_podium(podium, g.podium3, addr_of!(offsetThird) as *const vec_t, g);
+    if !g.podium3.ptr().is_null() {
+        place_on_podium(podium, g.podium3.ptr(), addr_of!(offsetThird) as *const vec_t, g);
     }
 }
 
@@ -392,9 +392,9 @@ pub unsafe fn SpawnModelsOnVictoryPads(g: &mut Game) {
         (*g.level.clients.offset(g.level.sortedClients[k] as isize)).ps.persistant[PERS_RANK as usize] & !RANK_TIED_FLAG
     };
 
-    g.podium1 = null_mut();
-    g.podium2 = null_mut();
-    g.podium3 = null_mut();
+    g.podium1 = EntIdx::NONE;
+    g.podium2 = EntIdx::NONE;
+    g.podium3 = EntIdx::NONE;
 
     podium = SpawnPodium(g);
 
@@ -407,7 +407,7 @@ pub unsafe fn SpawnModelsOnVictoryPads(g: &mut Game) {
     if !player.is_null() {
         (*player).nextthink = g.level.time.wrapping_add(2000);
         (*player).think = Some(CelebrateStart);
-        g.podium1 = player;
+        g.podium1 = EntIdx::of(player);
     }
 
     player = SpawnModelOnVictoryPad(
@@ -417,7 +417,7 @@ pub unsafe fn SpawnModelsOnVictoryPads(g: &mut Game) {
         rank(g, 1), g
     );
     if !player.is_null() {
-        g.podium2 = player;
+        g.podium2 = EntIdx::of(player);
     }
 
     if g.level.numNonSpectatorClients > 2 {
@@ -428,7 +428,7 @@ pub unsafe fn SpawnModelsOnVictoryPads(g: &mut Game) {
             rank(g, 2), g
         );
         if !player.is_null() {
-            g.podium3 = player;
+            g.podium3 = EntIdx::of(player);
         }
     }
 }
@@ -443,8 +443,8 @@ pub unsafe fn Svcmd_AbortPodium_f(g: &mut Game) {
         return;
     }
 
-    if !g.podium1.is_null() {
-        (*g.podium1).nextthink = g.level.time;
-        (*g.podium1).think = Some(CelebrateStop);
+    if !g.podium1.ptr().is_null() {
+        (*g.podium1.ptr()).nextthink = g.level.time;
+        (*g.podium1.ptr()).think = Some(CelebrateStop);
     }
 }

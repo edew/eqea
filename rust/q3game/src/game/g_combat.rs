@@ -173,8 +173,8 @@ pub unsafe fn TossClientCubes(self_: *mut gentity_t, g: &mut Game) {
     VectorScale(velocity.as_ptr(), 150.0, velocity.as_mut_ptr());
     velocity[2] = (velocity[2] as f64 + (200.0 + crandom() * 50.0)) as f32;
 
-    if !g.neutralObelisk.is_null() {
-        VectorCopy((*g.neutralObelisk).s.pos.trBase.as_ptr(), origin.as_mut_ptr());
+    if !g.neutralObelisk.ptr().is_null() {
+        VectorCopy((*g.neutralObelisk.ptr()).s.pos.trBase.as_ptr(), origin.as_mut_ptr());
         origin[2] += 44.0;
     } else {
         VectorClear(origin.as_mut_ptr());
@@ -200,11 +200,11 @@ pub unsafe extern "C" fn TossClientPersistantPowerups(ent: *mut gentity_t) {
         return;
     }
 
-    if (*(*ent).client).persistantPowerup.is_null() {
+    if (*(*ent).client).persistantPowerup.ptr().is_null() {
         return;
     }
 
-    powerup = (*(*ent).client).persistantPowerup;
+    powerup = (*(*ent).client).persistantPowerup.ptr();
 
     (*powerup).r.svFlags &= !SVF_NOCLIENT;
     (*powerup).s.eFlags &= !EF_NODRAW;
@@ -212,7 +212,7 @@ pub unsafe extern "C" fn TossClientPersistantPowerups(ent: *mut gentity_t) {
     trap_LinkEntity(&mut *powerup);
 
     (*(*ent).client).ps.stats[STAT_PERSISTANT_POWERUP as usize] = 0;
-    (*(*ent).client).persistantPowerup = null_mut();
+    (*(*ent).client).persistantPowerup = EntIdx::NONE;
 }
 
 /*
@@ -260,7 +260,7 @@ pub unsafe fn GibEntity(self_: *mut gentity_t, killer: c_int, g: &mut Game) {
             if (*ent).inuse == 0 {
                 continue;
             }
-            if (*ent).activator != self_ {
+            if (*ent).activator.ptr() != self_ {
                 continue;
             }
             if strcmp((*ent).classname, c!("kamikaze timer")) != 0 {
@@ -371,7 +371,7 @@ pub unsafe fn Kamikaze_DeathTimer(self_: *mut gentity_t, g: &mut Game) {
     (*ent).think = Some(Kamikaze_DeathActivate);
     (*ent).nextthink = g.level.time.wrapping_add(5 * 1000);
 
-    (*ent).activator = self_;
+    (*ent).activator = EntIdx::of(self_);
 }
 
 /*
@@ -486,15 +486,15 @@ pub unsafe fn player_die(
     // check for a player that almost brought in cubes
     CheckAlmostScored(self_, attacker, g);
 
-    if !(*self_).client.is_null() && !(*(*self_).client).hook.is_null() {
-        Weapon_HookFree((*(*self_).client).hook, g);
+    if !(*self_).client.is_null() && !(*(*self_).client).hook.ptr().is_null() {
+        Weapon_HookFree((*(*self_).client).hook.ptr(), g);
     }
     #[cfg(missionpack)]
     {
-        if ((*(*self_).client).ps.eFlags & EF_TICKING) != 0 && !(*self_).activator.is_null() {
+        if ((*(*self_).client).ps.eFlags & EF_TICKING) != 0 && !(*self_).activator.ptr().is_null() {
             (*(*self_).client).ps.eFlags &= !EF_TICKING;
-            (*(*self_).activator).think = Some(G_FreeEntity);
-            (*(*self_).activator).nextthink = g.level.time;
+            (*(*self_).activator.ptr()).think = Some(G_FreeEntity);
+            (*(*self_).activator.ptr()).nextthink = g.level.time;
         }
     }
     let client = (*self_).client;
@@ -540,7 +540,7 @@ pub unsafe fn player_die(
     (*ent).s.otherEntityNum2 = killer;
     (*ent).r.svFlags = SVF_BROADCAST; // send to everyone
 
-    (*self_).enemy = attacker;
+    (*self_).enemy = EntIdx::of(attacker);
 
     (*client).ps.persistant[PERS_KILLED as usize] = (*client).ps.persistant[PERS_KILLED as usize].wrapping_add(1);
 
@@ -1030,7 +1030,7 @@ pub unsafe fn G_Damage(
         #[cfg(missionpack)]
         {
             if mod_ == MOD_PROXIMITY_MINE {
-                if !inflictor.is_null() && !(*inflictor).parent.is_null() && OnSameTeam(targ, (*inflictor).parent) != 0
+                if !inflictor.is_null() && !(*inflictor).parent.ptr().is_null() && OnSameTeam(targ, (*inflictor).parent.ptr()) != 0
                 {
                     return;
                 }
@@ -1153,7 +1153,7 @@ pub unsafe fn G_Damage(
                 (*targ).health = -999;
             }
 
-            (*targ).enemy = attacker;
+            (*targ).enemy = EntIdx::of(attacker);
             match (*targ).die {
                 Some(die) => die(targ, inflictor, attacker, take, mod_, g),
                 // found in the C: a NULL die is called

@@ -85,14 +85,14 @@ pub unsafe fn SP_target_remove_powerups(ent: *mut gentity_t, _g: &mut Game) {
 "random" delay variance, total delay = delay +/- random seconds
 */
 pub unsafe fn Think_Target_Delay(ent: *mut gentity_t, g: &mut Game) {
-    G_UseTargets(ent, (*ent).activator, g);
+    G_UseTargets(ent, (*ent).activator.ptr(), g);
 }
 
 pub unsafe fn Use_Target_Delay(ent: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t, g: &mut Game) {
     // level.time + ( ent->wait + ent->random * crandom() ) * 1000, in double
     (*ent).nextthink = c_dtoi(g.level.time as f64 + ((*ent).wait as f64 + (*ent).random as f64 * crandom()) * 1000.0);
     (*ent).think = Some(Think_Target_Delay);
-    (*ent).activator = activator;
+    (*ent).activator = EntIdx::of(activator);
 }
 
 pub unsafe fn SP_target_delay(ent: *mut gentity_t, g: &mut Game) {
@@ -247,8 +247,8 @@ pub unsafe fn target_laser_think(self_: *mut gentity_t, g: &mut Game) {
     let mut point: vec3_t = [0.0; 3];
 
     // if pointed at another entity, set movedir to point at it
-    if !(*self_).enemy.is_null() {
-        let enemy = (*self_).enemy;
+    if !(*self_).enemy.ptr().is_null() {
+        let enemy = (*self_).enemy.ptr();
         // VectorMA with a double 0.5, twice
         for i in 0..3 {
             point[i] = ((*enemy).s.origin[i] as f64 + (*enemy).r.mins[i] as f64 * 0.5) as f32;
@@ -270,7 +270,7 @@ pub unsafe fn target_laser_think(self_: *mut gentity_t, g: &mut Game) {
         G_Damage(
             g_ent(0).offset(tr.entityNum as isize),
             self_,
-            (*self_).activator,
+            (*self_).activator.ptr(),
             (*self_).movedir.as_mut_ptr(),
             tr.endpos.as_mut_ptr(),
             (*self_).damage,
@@ -286,8 +286,8 @@ pub unsafe fn target_laser_think(self_: *mut gentity_t, g: &mut Game) {
 }
 
 pub unsafe fn target_laser_on(self_: *mut gentity_t, g: &mut Game) {
-    if (*self_).activator.is_null() {
-        (*self_).activator = self_;
+    if (*self_).activator.ptr().is_null() {
+        (*self_).activator = EntIdx::of(self_);
     }
     target_laser_think(self_, g);
 }
@@ -298,7 +298,7 @@ pub unsafe extern "C" fn target_laser_off(self_: *mut gentity_t) {
 }
 
 pub unsafe fn target_laser_use(self_: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t, g: &mut Game) {
-    (*self_).activator = activator;
+    (*self_).activator = EntIdx::of(activator);
     if (*self_).nextthink > 0 {
         target_laser_off(self_);
     } else {
@@ -321,7 +321,7 @@ pub unsafe fn target_laser_start(self_: *mut gentity_t, g: &mut Game) {
                 (*self_).target,
             );
         }
-        (*self_).enemy = ent;
+        (*self_).enemy = EntIdx::of(ent);
     } else {
         G_SetMovedir((*self_).s.angles.as_mut_ptr(), (*self_).movedir.as_mut_ptr());
     }
@@ -446,7 +446,7 @@ unsafe fn target_location_linkup(mut ent: *mut gentity_t, g: &mut Game) {
 
     g.level.locationLinked = qtrue;
 
-    g.level.locationHead = null_mut();
+    g.level.locationHead = EntIdx::NONE;
 
     trap_SetConfigstring(CS_LOCATIONS, c"unknown");
 
@@ -460,7 +460,7 @@ unsafe fn target_location_linkup(mut ent: *mut gentity_t, g: &mut Game) {
             trap_SetConfigstring(CS_LOCATIONS + n, ocs((*ent).message));
             n += 1;
             (*ent).nextTrain = g.level.locationHead;
-            g.level.locationHead = ent;
+            g.level.locationHead = EntIdx::of(ent);
         }
         i += 1;
         ent = ent.add(1);

@@ -220,8 +220,8 @@ pub unsafe fn Use_Shooter(ent: *mut gentity_t, _other: *mut gentity_t, _activato
     let mut right: vec3_t = [0.0; 3];
 
     // see if we have a target
-    if !(*ent).enemy.is_null() {
-        VectorSubtract((*(*ent).enemy).r.currentOrigin.as_ptr(), (*ent).s.origin.as_ptr(), dir.as_mut_ptr());
+    if !(*ent).enemy.ptr().is_null() {
+        VectorSubtract((*(*ent).enemy.ptr()).r.currentOrigin.as_ptr(), (*ent).s.origin.as_ptr(), dir.as_mut_ptr());
         VectorNormalize(dir.as_mut_ptr());
     } else {
         VectorCopy((*ent).movedir.as_ptr(), dir.as_mut_ptr());
@@ -256,7 +256,7 @@ pub unsafe fn Use_Shooter(ent: *mut gentity_t, _other: *mut gentity_t, _activato
 }
 
 unsafe fn InitShooter_Finish(ent: *mut gentity_t, g: &mut Game) {
-    (*ent).enemy = G_PickTarget((*ent).target, g);
+    (*ent).enemy = EntIdx::of(G_PickTarget((*ent).target, g));
     (*ent).think = None;
     (*ent).nextthink = 0;
 }

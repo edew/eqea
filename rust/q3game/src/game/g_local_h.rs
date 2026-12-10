@@ -47,6 +47,39 @@ pub const MOVER_2TO1: moverState_t = 3;
 pub type moverState_t = c_int;
 ///============================================================================
 pub type gentity_t = gentity_s;
+
+/// Another entity, by its number in g_entities: gentity_t's, gclient_t's
+/// and level's links to entities (parent, enemy, teamchain, ...), the C's
+/// pointers. Zero is none (NULL), so that a cleared entity links to none;
+/// entity n is n + 1. It takes a pointer's place and alignment, so that
+/// gentity_t keeps the C's layout and size (the engine is given its size).
+#[repr(C, align(8))]
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub struct EntIdx(c_int);
+
+impl EntIdx {
+    pub const NONE: EntIdx = EntIdx(0);
+
+    /// The number of `p`, an entity of g_entities (NONE for NULL).
+    pub unsafe fn of(p: *const gentity_t) -> EntIdx {
+        if p.is_null() {
+            EntIdx::NONE
+        } else {
+            let n = ent_num(p);
+            debug_assert!((0..MAX_GENTITIES).contains(&n), "EntIdx::of: not an entity of g_entities");
+            EntIdx(n + 1)
+        }
+    }
+
+    /// The entity (NULL for NONE).
+    pub unsafe fn ptr(self) -> *mut gentity_t {
+        if self.0 == 0 {
+            null_mut()
+        } else {
+            g_ent(self.0 - 1)
+        }
+    }
+}
 /// this structure is cleared on each ClientSpawn(),
 /// except for 'client->pers' and 'client->sess'
 pub type gclient_t = gclient_s;
@@ -89,9 +122,9 @@ pub struct gentity_s {
     pub sound2to1: c_int,
     pub soundPos2: c_int,
     pub soundLoop: c_int,
-    pub parent: *mut gentity_t,
-    pub nextTrain: *mut gentity_t,
-    pub prevTrain: *mut gentity_t,
+    pub parent: EntIdx,
+    pub nextTrain: EntIdx,
+    pub prevTrain: EntIdx,
     pub pos1: vec3_t,
     pub pos2: vec3_t,
     pub message: *mut c_char,
@@ -104,7 +137,7 @@ pub struct gentity_s {
     pub team: *mut c_char,
     pub targetShaderName: *mut c_char,
     pub targetShaderNewName: *mut c_char,
-    pub target_ent: *mut gentity_t,
+    pub target_ent: EntIdx,
     pub speed: f32,
     pub movedir: vec3_t,
     pub nextthink: c_int,
@@ -149,13 +182,13 @@ pub struct gentity_s {
     pub methodOfDeath: c_int,
     pub splashMethodOfDeath: c_int,
     pub count: c_int,
-    pub chain: *mut gentity_t,
-    pub enemy: *mut gentity_t,
-    pub activator: *mut gentity_t,
+    pub chain: EntIdx,
+    pub enemy: EntIdx,
+    pub activator: EntIdx,
     /// next entity in team
-    pub teamchain: *mut gentity_t,
+    pub teamchain: EntIdx,
     /// master of the team
-    pub teammaster: *mut gentity_t,
+    pub teammaster: EntIdx,
     #[cfg(missionpack)]
     pub kamikazeTime: c_int,
     #[cfg(missionpack)]
@@ -305,14 +338,14 @@ pub struct gclient_s {
     /// used for hook
     pub fireHeld: qboolean,
     /// grapple hook if out
-    pub hook: *mut gentity_t,
+    pub hook: EntIdx,
     /// time the player switched teams
     pub switchTeamTime: c_int,
     /// timeResidual is used to handle events that happen every second
     /// like health / armor countdowns and regeneration
     pub timeResidual: c_int,
     #[cfg(missionpack)]
-    pub persistantPowerup: *mut gentity_t,
+    pub persistantPowerup: EntIdx,
     #[cfg(missionpack)]
     pub portalID: c_int,
     #[cfg(missionpack)]
@@ -404,7 +437,7 @@ pub struct level_locals_t {
     /// target_locations get linked
     pub locationLinked: qboolean,
     /// head of the location list
-    pub locationHead: *mut gentity_t,
+    pub locationHead: EntIdx,
     /// dead bodies
     pub bodyQueIndex: c_int,
     pub bodyQue: [*mut gentity_t; 8usize],

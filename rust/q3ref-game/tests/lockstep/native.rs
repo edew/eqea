@@ -20,7 +20,6 @@ pub struct Symtab {
     pub funcs: Vec<(usize, usize, String)>,
     /// (value, size, name), sorted by value: data objects
     pub objects: Vec<(usize, usize, String)>,
-    pub by_name: HashMap<String, (usize, usize)>,
 }
 
 fn rd<T: Copy>(b: &[u8], off: usize) -> T {
@@ -106,7 +105,6 @@ impl Symtab {
         let (_, stroff, _, _, _) = sh(link as usize);
         let mut funcs = Vec::new();
         let mut objects = Vec::new();
-        let mut by_name = HashMap::new();
         let mut prio: HashMap<usize, (u8, String)> = HashMap::new();
         for k in 0..(size / ent) as usize {
             let o = off as usize + k * ent as usize;
@@ -142,10 +140,6 @@ impl Symtab {
                 1 => objects.push((st_value as usize, st_size as usize, name.clone())),
                 _ => continue,
             }
-            let e = by_name.entry(name).or_insert((st_value as usize, st_size as usize));
-            if global {
-                *e = (st_value as usize, st_size as usize);
-            }
         }
         funcs.sort();
         funcs.dedup_by(|a, b| a.0 == b.0);
@@ -153,7 +147,7 @@ impl Symtab {
             f.2 = prio[&f.0].1.clone();
         }
         objects.sort();
-        Symtab { funcs, objects, by_name }
+        Symtab { funcs, objects }
     }
 
     /// The function starting exactly at rel.
@@ -350,21 +344,6 @@ impl Native {
             0 => CallEnd::Returned(ret),
             1 => CallEnd::Aborted,
             _ => panic!("vmMain calls nested too deep"),
-        }
-    }
-
-    /// The address of a symbol (exported or not; the Rust module's table
-    /// first), or 0.
-    pub fn sym_addr(&self, name: &str) -> usize {
-        if self.module.handle.is_null() {
-            let p = self.module.sym_opt(name) as usize;
-            if p != 0 {
-                return p;
-            }
-        }
-        match self.syms.by_name.get(name) {
-            Some(&(v, _)) => self.bias + v,
-            None => self.module.sym_opt(name) as usize,
         }
     }
 
