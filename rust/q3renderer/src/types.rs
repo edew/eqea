@@ -2180,7 +2180,6 @@ impl Default for backEndData_t {
 
 #[repr(C)]
 pub struct flare_s {
-    pub next: *mut flare_s,
     pub addedFrame: ::std::ffi::c_int,
     pub inPortal: qboolean,
     pub frameSceneNum: ::std::ffi::c_int,
@@ -2194,26 +2193,6 @@ pub struct flare_s {
     pub eyeZ: f32,
     pub color: vec3_t,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of flare_s"][::std::mem::size_of::<flare_s>() - 72usize];
-    ["Alignment of flare_s"][::std::mem::align_of::<flare_s>() - 8usize];
-    ["Offset of field: flare_s::next"][::std::mem::offset_of!(flare_s, next) - 0usize];
-    ["Offset of field: flare_s::addedFrame"][::std::mem::offset_of!(flare_s, addedFrame) - 8usize];
-    ["Offset of field: flare_s::inPortal"][::std::mem::offset_of!(flare_s, inPortal) - 12usize];
-    ["Offset of field: flare_s::frameSceneNum"]
-        [::std::mem::offset_of!(flare_s, frameSceneNum) - 16usize];
-    ["Offset of field: flare_s::surface"][::std::mem::offset_of!(flare_s, surface) - 24usize];
-    ["Offset of field: flare_s::fogNum"][::std::mem::offset_of!(flare_s, fogNum) - 32usize];
-    ["Offset of field: flare_s::fadeTime"][::std::mem::offset_of!(flare_s, fadeTime) - 36usize];
-    ["Offset of field: flare_s::visible"][::std::mem::offset_of!(flare_s, visible) - 40usize];
-    ["Offset of field: flare_s::drawIntensity"]
-        [::std::mem::offset_of!(flare_s, drawIntensity) - 44usize];
-    ["Offset of field: flare_s::windowX"][::std::mem::offset_of!(flare_s, windowX) - 48usize];
-    ["Offset of field: flare_s::windowY"][::std::mem::offset_of!(flare_s, windowY) - 52usize];
-    ["Offset of field: flare_s::eyeZ"][::std::mem::offset_of!(flare_s, eyeZ) - 56usize];
-    ["Offset of field: flare_s::color"][::std::mem::offset_of!(flare_s, color) - 60usize];
-};
 impl Default for flare_s {
     fn default() -> Self {
         let mut s = ::std::mem::MaybeUninit::<Self>::uninit();

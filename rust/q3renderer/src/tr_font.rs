@@ -16,42 +16,41 @@ use crate::tr_cmds::R_SyncRenderThread;
 use crate::tr_shader::RE_RegisterShaderNoMip;
 use q3shared::q_shared::{Q_stricmp, Q_strncpyz};
 
-/// tr_font.c's file statics, in the [`Renderer`](crate::tr_main::Renderer).
+/// tr_font.c's registered fonts (registeredFont[], registeredFontCount),
+/// in the [`Renderer`](crate::tr_main::Renderer).
 pub struct Fonts {
-    pub(crate) registeredFontCount: c_int,
-    pub(crate) registeredFont: [fontInfo_t; MAX_FONTS],
-    pub(crate) fdOffset: c_int,
-    pub(crate) fdFile: *mut byte,
+    pub(crate) registered: Vec<fontInfo_t>,
 }
 
 impl Fonts {
     pub(crate) const fn new() -> Self {
-        Fonts {
-            registeredFontCount: 0,
-            registeredFont: unsafe { zeroed() },
-            fdOffset: 0,
-            fdFile: null_mut(),
-        }
+        Fonts { registered: Vec::new() }
     }
+}
+
+/// The font file being read (the C's fdFile and fdOffset).
+struct FontData {
+    file: *const byte,
+    offset: isize,
 }
 
 const MAX_FONTS: usize = 6;
 
-pub(crate) unsafe fn readInt(r: &mut Renderer) -> c_int {
-    let o = r.fonts.fdOffset as isize;
-    let i = (*r.fonts.fdFile.offset(o) as c_int)
-        .wrapping_add((*r.fonts.fdFile.offset(o + 1) as c_int) << 8)
-        .wrapping_add((*r.fonts.fdFile.offset(o + 2) as c_int) << 16)
-        .wrapping_add((*r.fonts.fdFile.offset(o + 3) as c_int) << 24);
-    r.fonts.fdOffset += 4;
+unsafe fn readInt(fd: &mut FontData) -> c_int {
+    let o = fd.offset;
+    let i = (*fd.file.offset(o) as c_int)
+        .wrapping_add((*fd.file.offset(o + 1) as c_int) << 8)
+        .wrapping_add((*fd.file.offset(o + 2) as c_int) << 16)
+        .wrapping_add((*fd.file.offset(o + 3) as c_int) << 24);
+    fd.offset += 4;
     i
 }
 
-pub(crate) unsafe fn readFloat(r: &mut Renderer) -> f32 {
-    let o = r.fonts.fdOffset as isize;
+unsafe fn readFloat(fd: &mut FontData) -> f32 {
+    let o = fd.offset;
     // the union `poor`: the four bytes, in memory order, as a float
-    let me = f32::from_ne_bytes([*r.fonts.fdFile.offset(o), *r.fonts.fdFile.offset(o + 1), *r.fonts.fdFile.offset(o + 2), *r.fonts.fdFile.offset(o + 3)]);
-    r.fonts.fdOffset += 4;
+    let me = f32::from_ne_bytes([*fd.file.offset(o), *fd.file.offset(o + 1), *fd.file.offset(o + 2), *fd.file.offset(o + 3)]);
+    fd.offset += 4;
     me
 }
 
@@ -71,19 +70,15 @@ pub(crate) unsafe fn RE_RegisterFont(r: &mut Renderer, _fontName: *const c_char,
     // make sure the render thread is stopped
     R_SyncRenderThread(r);
 
-    if r.fonts.registeredFontCount >= MAX_FONTS as c_int {
+    if r.fonts.registered.len() >= MAX_FONTS {
         ri_printf!(PRINT_ALL, "RE_RegisterFont: Too many fonts registered already.\n");
         return;
     }
 
     com_sprintf!(name.as_mut_ptr(), name.len() as c_int, cs!("fonts/fontImage_%i.dat"), pointSize);
-    for i in 0..r.fonts.registeredFontCount as usize {
-        if Q_stricmp(name.as_ptr(), r.fonts.registeredFont[i].name.as_ptr()) == 0 {
-            Com_Memcpy(
-                font as *mut c_void,
-                addr_of!(r.fonts.registeredFont[i]) as *const c_void,
-                size_of::<fontInfo_t>(),
-            );
+    for f in &r.fonts.registered {
+        if Q_stricmp(name.as_ptr(), f.name.as_ptr()) == 0 {
+            *font = *f;
             return;
         }
     }
@@ -91,33 +86,32 @@ pub(crate) unsafe fn RE_RegisterFont(r: &mut Renderer, _fontName: *const c_char,
     let len = ri!(FS_ReadFile(name.as_ptr(), null_mut()));
     if len == size_of::<fontInfo_t>() as c_int {
         ri!(FS_ReadFile(name.as_ptr(), &mut faceData));
-        r.fonts.fdOffset = 0;
-        r.fonts.fdFile = faceData as *mut byte;
+        let fd = &mut FontData { file: faceData as *const byte, offset: 0 };
         for i in 0..GLYPHS_PER_FONT as usize {
             let g = addr_of_mut!((*font).glyphs[i]);
-            (*g).height = readInt(r);
-            (*g).top = readInt(r);
-            (*g).bottom = readInt(r);
-            (*g).pitch = readInt(r);
-            (*g).xSkip = readInt(r);
-            (*g).imageWidth = readInt(r);
-            (*g).imageHeight = readInt(r);
-            (*g).s = readFloat(r);
-            (*g).t = readFloat(r);
-            (*g).s2 = readFloat(r);
-            (*g).t2 = readFloat(r);
-            (*g).glyph = readInt(r);
+            (*g).height = readInt(fd);
+            (*g).top = readInt(fd);
+            (*g).bottom = readInt(fd);
+            (*g).pitch = readInt(fd);
+            (*g).xSkip = readInt(fd);
+            (*g).imageWidth = readInt(fd);
+            (*g).imageHeight = readInt(fd);
+            (*g).s = readFloat(fd);
+            (*g).t = readFloat(fd);
+            (*g).s2 = readFloat(fd);
+            (*g).t2 = readFloat(fd);
+            (*g).glyph = readInt(fd);
             Com_Memcpy(
                 (*g).shaderName.as_mut_ptr() as *mut c_void,
-                r.fonts.fdFile.offset(r.fonts.fdOffset as isize) as *const c_void,
+                fd.file.offset(fd.offset) as *const c_void,
                 32,
             );
-            r.fonts.fdOffset += 32;
+            fd.offset += 32;
         }
-        (*font).glyphScale = readFloat(r);
+        (*font).glyphScale = readFloat(fd);
         Com_Memcpy(
             (*font).name.as_mut_ptr() as *mut c_void,
-            r.fonts.fdFile.offset(r.fonts.fdOffset as isize) as *const c_void,
+            fd.file.offset(fd.offset) as *const c_void,
             MAX_QPATH as usize,
         );
 
@@ -126,22 +120,17 @@ pub(crate) unsafe fn RE_RegisterFont(r: &mut Renderer, _fontName: *const c_char,
         for i in GLYPH_START as usize..GLYPH_END as usize {
             (*font).glyphs[i].glyph = RE_RegisterShaderNoMip(r, (*font).glyphs[i].shaderName.as_ptr());
         }
-        Com_Memcpy(
-            addr_of_mut!(r.fonts.registeredFont[r.fonts.registeredFontCount as usize]) as *mut c_void,
-            font as *const c_void,
-            size_of::<fontInfo_t>(),
-        );
-        r.fonts.registeredFontCount += 1;
+        r.fonts.registered.push(*font);
         return;
     }
 
     ri_printf!(PRINT_ALL, "RE_RegisterFont: FreeType code not available\n");
 }
 
-pub(crate) unsafe fn R_InitFreeType(r: &mut Renderer) {
-    r.fonts.registeredFontCount = 0;
+pub(crate) fn R_InitFreeType(r: &mut Renderer) {
+    r.fonts.registered.clear();
 }
 
-pub(crate) unsafe fn R_DoneFreeType(r: &mut Renderer) {
-    r.fonts.registeredFontCount = 0;
+pub(crate) fn R_DoneFreeType(r: &mut Renderer) {
+    r.fonts.registered.clear();
 }

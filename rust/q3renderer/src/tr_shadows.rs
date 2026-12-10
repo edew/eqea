@@ -37,7 +37,7 @@ impl ShadowState {
 
 const MAX_EDGE_DEFS: usize = 32;
 
-pub(crate) unsafe fn R_AddEdgeDef(r: &mut Renderer, i1: c_int, i2: c_int, facing_: c_int) {
+pub(crate) fn R_AddEdgeDef(r: &mut Renderer, i1: c_int, i2: c_int, facing_: c_int) {
     let c = r.shadows.numEdgeDefs[i1 as usize];
     if c == MAX_EDGE_DEFS as c_int {
         return; // overflow

@@ -56,7 +56,7 @@ pub(crate) unsafe fn R_NoiseInit(r: &mut Renderer) {
     }
 }
 
-pub(crate) unsafe fn R_NoiseGet4f(r: &mut Renderer, x: f32, y: f32, z: f32, t: f32) -> f32 {
+pub(crate) fn R_NoiseGet4f(r: &mut Renderer, x: f32, y: f32, z: f32, t: f32) -> f32 {
     let mut front = [0f32; 4];
     let mut back = [0f32; 4];
     let mut value = [0f32; 2];

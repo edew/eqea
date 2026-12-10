@@ -1951,7 +1951,7 @@ unsafe fn R_CreateDlightImage(r: &mut Renderer) {
 R_InitFogTable
 =================
 */
-pub(crate) unsafe fn R_InitFogTable(r: &mut Renderer) {
+pub(crate) fn R_InitFogTable(r: &mut Renderer) {
     // black_box: a constant exponent of 0.5 would let LLVM turn pow into
     // sqrt; gcc calls pow
     let exp: f32 = std::hint::black_box(0.5);
@@ -1972,7 +1972,7 @@ This is called for each texel of the fog texture on startup
 and for each vertex of transparent shaders in fog dynamically
 ================
 */
-pub(crate) unsafe fn R_FogFactor(r: &mut Renderer, mut s: f32, t: f32) -> f32 {
+pub(crate) fn R_FogFactor(r: &mut Renderer, mut s: f32, t: f32) -> f32 {
     s = (s as f64 - 1.0 / 512.0) as f32;
     if s < 0.0 {
         return 0.0;
@@ -2476,7 +2476,7 @@ pub(crate) unsafe fn R_InitSkins(r: &mut Renderer) {
 R_GetSkinByHandle
 ===============
 */
-pub unsafe fn R_GetSkinByHandle(r: &mut Renderer, hSkin: qhandle_t) -> *mut skin_t {
+pub fn R_GetSkinByHandle(r: &mut Renderer, hSkin: qhandle_t) -> *mut skin_t {
     if hSkin < 1 || hSkin >= r.tr.numSkins {
         return r.tr.skins[0];
     }

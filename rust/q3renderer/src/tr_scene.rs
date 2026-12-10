@@ -59,7 +59,7 @@ pub(crate) unsafe fn R_ToggleSmpFrame(r: &mut Renderer) {
     r.scene.r_numpolyverts = 0;
 }
 
-pub(crate) unsafe fn RE_ClearScene(r: &mut Renderer) {
+pub(crate) fn RE_ClearScene(r: &mut Renderer) {
     r.scene.r_firstSceneDlight = r.scene.r_numdlights;
     r.scene.r_firstSceneEntity = r.scene.r_numentities;
     r.scene.r_firstScenePoly = r.scene.r_numpolys;

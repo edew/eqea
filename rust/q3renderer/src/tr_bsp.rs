@@ -310,7 +310,7 @@ This is called by the clipmodel subsystem so we can share the 1.8 megs of
 space in big maps...
 =================
 */
-pub(crate) unsafe fn RE_SetWorldVisData(r: &mut Renderer, vis: *const byte) {
+pub(crate) fn RE_SetWorldVisData(r: &mut Renderer, vis: *const byte) {
     r.tr.externalVisData = vis;
 }
 

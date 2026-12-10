@@ -40,7 +40,7 @@ macro_rules! LL {
 /*
 ** R_GetModelByHandle
 */
-pub(crate) unsafe fn R_GetModelByHandle(r: &mut Renderer, index: qhandle_t) -> *mut model_t {
+pub(crate) fn R_GetModelByHandle(r: &mut Renderer, index: qhandle_t) -> *mut model_t {
     // out of range gets the defualt model
     if index < 1 || index >= r.tr.numModels {
         return r.tr.models[0];

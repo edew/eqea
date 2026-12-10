@@ -1397,7 +1397,7 @@ SHADER OPTIMIZATION AND FOGGING
 
 /// See if we can use on of the simple fastpath stage functions,
 /// otherwise set to the generic stage function
-unsafe fn ComputeStageIteratorFunc(r: &mut Renderer) {
+fn ComputeStageIteratorFunc(r: &mut Renderer) {
     r.shaders.shader.optimalStageIteratorFunc = Some(RB_StageIteratorGeneric);
 
     //
@@ -2106,7 +2106,7 @@ unsafe fn strip_extension_bounded(mut in_: *const c_char, out: *mut c_char, size
 
 /// The default stages of an implicit shader (R_FindShader and
 /// RE_RegisterShaderFromImage share this code in the C, written out twice)
-unsafe fn DefaultStages(r: &mut Renderer, image: *mut image_t) {
+fn DefaultStages(r: &mut Renderer, image: *mut image_t) {
     if r.shaders.shader.lightmapIndex == LIGHTMAP_NONE {
         // dynamic colors at vertexes
         r.shaders.stages[0].bundle[0].image[0] = image;

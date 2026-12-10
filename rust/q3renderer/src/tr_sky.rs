@@ -222,7 +222,7 @@ unsafe fn ClipSkyPolygon(r: &mut Renderer, nump: c_int, vecs: *mut f32, stage: c
     ClipSkyPolygon(r, newc[1] as c_int, addr_of_mut!(newv[1]) as *mut f32, stage + 1);
 }
 
-unsafe fn ClearSkyBox(r: &mut Renderer) {
+fn ClearSkyBox(r: &mut Renderer) {
     for i in 0..6 {
         r.sky.sky_mins[1][i] = 9999.0;
         r.sky.sky_mins[0][i] = 9999.0;

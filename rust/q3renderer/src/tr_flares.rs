@@ -6,6 +6,7 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
+use std::collections::VecDeque;
 use crate::tr_main::Renderer;
 
 use crate::tr_init::{glState, r_flareFade, r_flareSize, r_flares};
@@ -15,16 +16,19 @@ use crate::tr_shade::{RB_BeginSurface, RB_EndSurface};
 /// tr_flares.c's file statics, in the [`Renderer`](crate::tr_main::Renderer).
 pub struct Flares {
     pub(crate) r_flareStructs: [flare_t; MAX_FLARES],
-    pub(crate) r_activeFlares: *mut flare_t,
-    pub(crate) r_inactiveFlares: *mut flare_t,
+    /// the C's r_activeFlares chain, from its head: indices into
+    /// r_flareStructs (new flares go in front)
+    pub(crate) active: VecDeque<usize>,
+    /// the C's r_inactiveFlares chain, its head last
+    pub(crate) inactive: Vec<usize>,
 }
 
 impl Flares {
     pub(crate) const fn new() -> Self {
         Flares {
             r_flareStructs: unsafe { zeroed() },
-            r_activeFlares: null_mut(),
-            r_inactiveFlares: null_mut(),
+            active: VecDeque::new(),
+            inactive: Vec::new(),
         }
     }
 }
@@ -72,13 +76,9 @@ R_ClearFlares
 */
 pub(crate) unsafe fn R_ClearFlares(r: &mut Renderer) {
     Com_Memset(addr_of_mut!(r.flares.r_flareStructs) as *mut c_void, 0, size_of::<[flare_t; MAX_FLARES]>());
-    r.flares.r_activeFlares = null_mut();
-    r.flares.r_inactiveFlares = null_mut();
-
-    for i in 0..MAX_FLARES {
-        r.flares.r_flareStructs[i].next = r.flares.r_inactiveFlares;
-        r.flares.r_inactiveFlares = addr_of_mut!(r.flares.r_flareStructs[i]);
-    }
+    r.flares.active.clear();
+    r.flares.inactive.clear();
+    r.flares.inactive.extend(0..MAX_FLARES);
 }
 
 /*
@@ -96,7 +96,7 @@ pub unsafe fn RB_AddFlare(
     color: *mut vec_t,
     normal: *mut vec_t,
 ) {
-    let mut f: *mut flare_t;
+    let f: *mut flare_t;
     let mut local: vec3_t = [0.0; 3];
     let d: f32;
     let mut eye: vec4_t = [0.0; 4];
@@ -134,27 +134,21 @@ pub unsafe fn RB_AddFlare(
     }
 
     // see if a flare with a matching surface, scene, and view exists
-    f = r.flares.r_activeFlares;
-    while !f.is_null() {
-        if (*f).surface == surface
-            && (*f).frameSceneNum == r.backEnd.viewParms.frameSceneNum
-            && (*f).inPortal == r.backEnd.viewParms.isPortal
-        {
-            break;
-        }
-        f = (*f).next;
-    }
+    let found = r.flares.active.iter().copied().find(|&i| {
+        let f = &r.flares.r_flareStructs[i];
+        f.surface == surface && f.frameSceneNum == r.backEnd.viewParms.frameSceneNum && f.inPortal == r.backEnd.viewParms.isPortal
+    });
 
-    // allocate a new one
-    if f.is_null() {
-        if r.flares.r_inactiveFlares.is_null() {
+    if let Some(i) = found {
+        f = addr_of_mut!(r.flares.r_flareStructs[i]);
+    } else {
+        // allocate a new one
+        let Some(i) = r.flares.inactive.pop() else {
             // the list is completely full
             return;
-        }
-        f = r.flares.r_inactiveFlares;
-        r.flares.r_inactiveFlares = (*r.flares.r_inactiveFlares).next;
-        (*f).next = r.flares.r_activeFlares;
-        r.flares.r_activeFlares = f;
+        };
+        r.flares.active.push_front(i);
+        f = addr_of_mut!(r.flares.r_flareStructs[i]);
 
         (*f).surface = surface;
         (*f).frameSceneNum = r.backEnd.viewParms.frameSceneNum;
@@ -370,8 +364,6 @@ extend past the portal edge will be overwritten.
 ==================
 */
 pub unsafe fn RB_RenderFlares(r: &mut Renderer) {
-    let mut f: *mut flare_t;
-    let mut prev: *mut *mut flare_t;
     let mut draw: qboolean;
 
     if r_flares.get().integer() == 0 {
@@ -382,17 +374,14 @@ pub unsafe fn RB_RenderFlares(r: &mut Renderer) {
 
     // perform z buffer readback on each flare in this view
     draw = qfalse;
-    prev = addr_of_mut!(r.flares.r_activeFlares);
-    loop {
-        f = *prev;
-        if f.is_null() {
-            break;
-        }
+    let mut k = 0;
+    while k < r.flares.active.len() {
+        let i = r.flares.active[k];
+        let f = addr_of_mut!(r.flares.r_flareStructs[i]);
         // throw out any flares that weren't added last frame
         if (*f).addedFrame < r.backEnd.viewParms.frameCount.wrapping_sub(1) {
-            *prev = (*f).next;
-            (*f).next = r.flares.r_inactiveFlares;
-            r.flares.r_inactiveFlares = f;
+            r.flares.active.remove(k);
+            r.flares.inactive.push(i);
             continue;
         }
 
@@ -404,14 +393,13 @@ pub unsafe fn RB_RenderFlares(r: &mut Renderer) {
                 draw = qtrue;
             } else {
                 // this flare has completely faded out, so remove it from the chain
-                *prev = (*f).next;
-                (*f).next = r.flares.r_inactiveFlares;
-                r.flares.r_inactiveFlares = f;
+                r.flares.active.remove(k);
+                r.flares.inactive.push(i);
                 continue;
             }
         }
 
-        prev = addr_of_mut!((*f).next);
+        k += 1;
     }
 
     if draw == 0 {
@@ -436,15 +424,14 @@ pub unsafe fn RB_RenderFlares(r: &mut Renderer) {
         99999.0
     );
 
-    f = r.flares.r_activeFlares;
-    while !f.is_null() {
+    for k in 0..r.flares.active.len() {
+        let f = addr_of_mut!(r.flares.r_flareStructs[r.flares.active[k]]);
         if (*f).frameSceneNum == r.backEnd.viewParms.frameSceneNum
             && (*f).inPortal == r.backEnd.viewParms.isPortal
             && (*f).drawIntensity != 0.0
         {
             RB_RenderFlare(r, f);
         }
-        f = (*f).next;
     }
 
     qgl().PopMatrix();

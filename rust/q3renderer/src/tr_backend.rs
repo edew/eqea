@@ -277,7 +277,7 @@ RB_Hyperspace
 A player has predicted a teleport, but hasn't arrived yet
 ================
 */
-unsafe fn RB_Hyperspace(r: &mut Renderer) {
+fn RB_Hyperspace(r: &mut Renderer) {
     if r.backEnd.isHyperspace == 0 {
         // do initialization shit
     }
