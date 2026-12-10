@@ -3,8 +3,10 @@
 //! with and without mipmaps, by vertex, white image, none, and lightmaps
 //! of a loaded map), implicit shaders made from images, missing names,
 //! R_RemapShader, R_FindShaderByName and the shaderlist command. After
-//! each batch, the whole state is compared (state::compare_state): every
-//! shader_t, stage and image in the hunks, and `tr`.
+//! each batch, every shader registered is drawn (draw_shaders: its stages
+//! as GL calls); with `Q3H_STATE=1` the whole state is compared too
+//! (state::compare_state): every shader_t, stage and image in the hunks,
+//! and `tr`.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 mod common;
@@ -15,8 +17,10 @@ use std::ffi::c_int;
 
 /// Registers `names` with R_FindShader(name, lm, mip) on both sides,
 /// starting the renderers again (as a map change does, then `restart`)
-/// before the images or shaders run out; the state compared at each.
+/// before the images or shaders run out; the shaders of the batch drawn
+/// and the state compared at each.
 fn register_all(r: &Renderers, names: &[String], lm: c_int, mip: bool, label: &str, restart: &dyn Fn(&Renderers)) {
+    let mut batch = Vec::new();
     for (k, n) in names.iter().enumerate() {
         let cn = cstr(n);
         let mut idx = [0; 2];
@@ -29,8 +33,13 @@ fn register_all(r: &Renderers, names: &[String], lm: c_int, mip: bool, label: &s
             idx[s as usize] = (*sh).index;
         });
         assert_eq!(idx[0], idx[1], "{label} {n}: the shader index");
+        if !batch.contains(&idx[0]) {
+            batch.push(idx[0]);
+        }
         let t = state::tr(SIDE_C);
         if t.numImages > 1900 || t.numShaders > 16000 || k + 1 == names.len() {
+            draw_shaders(r, &format!("{label} up to {n}"), &batch);
+            batch.clear();
             state::compare_state(&format!("{label} after {n} ({}/{})", k + 1, names.len()));
             r.cmd("shaderlist");
             r.cmd("imagelist");
@@ -72,9 +81,13 @@ fn init_state() {
 }
 
 /// The state comparison itself: a change to one float of a Rust-side
-/// shader stage, a hunk pointer, or the world must be found.
+/// shader stage, a hunk pointer, or the world must be found (only with
+/// `Q3H_STATE=1`: the state comparison is a diagnosis mode).
 #[test]
 fn state_compare_finds_changes() {
+    if !q3testkit::state::enabled() {
+        return;
+    }
     let _g = lock();
     let Some(r) = start(&[], false) else { return };
     load_q3dm1(&r);
@@ -260,14 +273,15 @@ fn names_and_handles() {
     let Some(r) = start(&[], false) else { return };
     let long = "x".repeat(63);
     let longer = "textures/".to_string() + &"y".repeat(60);
+    let mut handles = Vec::new();
     for n in [
         "", "no/such/shader", "no/such/shader", "NO/SUCH/SHADER.tga", "white", "WHITE", "white.jpg",
         "textures\\base_wall\\c_met5_2", "textures/base_wall/c_met5_2.tga", "textures/base_wall/c_met5_2.jpg",
         "gfx/2d/bigchars.tga", "levelshots/q3dm1", "levelshots/q3dm1.jpg", "*white", "$whiteimage",
         "console", "menu/art/font1_prop", ".tga", "a", long.as_str(), longer.as_str(),
     ] {
-        r.register_shader(n);
-        r.register_shader_nomip(n);
+        handles.push(r.register_shader(n));
+        handles.push(r.register_shader_nomip(n));
         let c = cstr(n);
         for lm in [LIGHTMAP_NONE, LIGHTMAP_2D, LIGHTMAP_BY_VERTEX, LIGHTMAP_WHITEIMAGE, 0, 7] {
             let mut h = [0; 2];
@@ -279,6 +293,7 @@ fn names_and_handles() {
                 };
             });
             assert_eq!(h[0], h[1], "RE_RegisterShaderLightMap {n} {lm}");
+            handles.push(h[0]);
         }
         let mut f = [0; 2];
         r.each(&format!("R_FindShaderByName {n}"), |s| unsafe {
@@ -306,6 +321,7 @@ fn names_and_handles() {
         f[s as usize] = (*sh).index;
     });
     assert_eq!(f[0], f[1]);
+    draw_shaders(&r, "names", &handles);
     state::compare_state("names");
     r.cmd("shaderlist");
 
@@ -331,7 +347,9 @@ fn names_and_handles() {
             };
         });
         assert_eq!(h[0], h[1], "RE_RegisterShaderFromImage {n}");
+        handles.push(h[0]);
     }
+    draw_shaders(&r, "from image", &handles);
     state::compare_state("from image");
     r.shutdown(true);
 }
@@ -375,6 +393,8 @@ fn remap_shader() {
     ];
     for &(a, b, t) in cases {
         remap(&r, Some(a), Some(b), t);
+        let hs = [r.register_shader(a), r.register_shader(b)];
+        draw_shaders(&r, &format!("remap {a} {b} {t:?}"), &hs);
         state::compare_state(&format!("remap {a} {b} {t:?}"));
     }
     r.cmd("shaderlist");

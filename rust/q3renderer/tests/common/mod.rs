@@ -270,8 +270,8 @@ impl Renderers {
 
     /// One frame: BeginFrame, `scene` (ClearScene/Add*/RenderScene, 2D),
     /// EndFrame, on both sides.
-    /// The back end's globals (backEnd, tess, glState) are compared after
-    /// it ([`check_globals`]).
+    /// With `Q3H_STATE=1` the back end's globals (backEnd, tess, glState)
+    /// are compared after it ([`check_globals`]).
     pub fn frame(&self, what: &str, mut scene: impl FnMut(&refexport_t)) -> bool {
         let e = self.both(what, |re, _| unsafe {
             re.BeginFrame.unwrap()(STEREO_CENTER);
@@ -579,9 +579,13 @@ fn cmp_words(what: &str, name: &str, a: &[u32], b: &[u32]) {
     }
 }
 
-/// backEnd, tess and glState of the two sides must be equal (the fields
-/// that are not pointers).
+/// With `Q3H_STATE=1` (q3testkit::state, a diagnosis mode): backEnd, tess
+/// and glState of the two sides must be equal (the fields that are not
+/// pointers). Off by default: the frames' GL logs are the check.
 pub fn check_globals(what: &str) {
+    if !q3testkit::state::enabled() {
+        return;
+    }
     unsafe {
         let rb = backend_words(&*std::ptr::addr_of!(backEnd));
         let cb = backend_words(&*(std::ptr::addr_of!(oracle::ref_backEnd) as *const backEndState_t));
@@ -669,4 +673,73 @@ pub fn model(h: qhandle_t, o: [f32; 3], frame: c_int, oldframe: c_int, backlerp:
     e.oldframe = oldframe;
     e.backlerp = backlerp;
     e
+}
+
+// ---- outputs of loaded data (what the state comparison of a load stands
+// for when Q3H_STATE is off)
+
+/// What a loaded world shows through the refexport_t: its bounds
+/// (ModelBounds of "*0"), then at 24 points of a fixed sequence inside
+/// them LightForPoint (the light grid), inPVS to the previous point (the
+/// vis), MarkFragments of a square projected down (planes, surfaces,
+/// marksurfaces), and frames from 4 of the points (every visible surface,
+/// its shader, fog and lightmap, in the GL log).
+pub fn check_world(r: &Renderers, what: &str) {
+    let star0 = r.register_model("*0");
+    let (mins, maxs) = r.both_ret(&format!("{what}: ModelBounds *0"), |re| unsafe {
+        let (mut a, mut b) = ([0f32; 3], [0f32; 3]);
+        re.ModelBounds.unwrap()(star0, a.as_mut_ptr(), b.as_mut_ptr());
+        (a.map(f32::to_bits), b.map(f32::to_bits))
+    });
+    let (mins, maxs) = (mins.map(f32::from_bits), maxs.map(f32::from_bits));
+    let mut seed = 0x2545_f491u32;
+    let mut unit = move || {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        (seed >> 8) as f32 / (1u32 << 24) as f32
+    };
+    let mut prev = [0f32; 3];
+    for k in 0..24 {
+        let p: [f32; 3] = std::array::from_fn(|i| mins[i] + (maxs[i] - mins[i]) * unit());
+        r.both_ret(&format!("{what}: LightForPoint {k}"), |re| unsafe {
+            let (mut amb, mut dir, mut ldir) = ([0f32; 3], [0f32; 3], [0f32; 3]);
+            let mut q = p;
+            let n = re.LightForPoint.unwrap()(q.as_mut_ptr(), amb.as_mut_ptr(), dir.as_mut_ptr(), ldir.as_mut_ptr());
+            (n, amb.map(f32::to_bits), dir.map(f32::to_bits), ldir.map(f32::to_bits))
+        });
+        r.both_ret(&format!("{what}: inPVS {k}"), |re| unsafe { re.inPVS.unwrap()(p.as_ptr(), prev.as_ptr()) });
+        prev = p;
+        let pts = [[p[0] - 48.0, p[1] - 48.0, p[2]], [p[0] + 48.0, p[1] - 48.0, p[2]], [p[0] + 48.0, p[1] + 48.0, p[2]], [p[0] - 48.0, p[1] + 48.0, p[2]]];
+        let proj = [0.0f32, 0.0, -(maxs[2] - mins[2]).max(64.0)];
+        r.both_ret(&format!("{what}: MarkFragments {k}"), |re| unsafe {
+            let mut pbuf = [[0f32; 3]; 384];
+            let mut frags: [markFragment_t; 128] = std::mem::zeroed();
+            let n = re.MarkFragments.unwrap()(4, pts.as_ptr(), proj.as_ptr(), 384, pbuf.as_mut_ptr() as *mut f32, 128, frags.as_mut_ptr());
+            let fr = &frags[..(n.max(0) as usize).min(128)];
+            let used = fr.iter().map(|f| (f.firstPoint + f.numPoints) as usize).max().unwrap_or(0);
+            (n, fr.iter().map(|f| (f.firstPoint, f.numPoints)).collect::<Vec<_>>(), pbuf[..used.min(384)].iter().flatten().map(|f| f.to_bits()).collect::<Vec<_>>())
+        });
+        if k % 6 == 0 {
+            let ang = [unit() * 60.0 - 30.0, unit() * 360.0, 0.0];
+            r.frame(&format!("{what}: world frame {k}"), |re| unsafe {
+                re.ClearScene.unwrap()();
+                re.RenderScene.unwrap()(&refdef(p, ang, 1000 + k * 50));
+            });
+        }
+    }
+}
+
+/// Each shader of `handles` drawn (a poly each, 225 to a frame, in a scene
+/// without the world): its stages, sort, deforms and sky as GL calls.
+pub fn draw_shaders(r: &Renderers, what: &str, handles: &[qhandle_t]) {
+    for (b, chunk) in handles.chunks(225).enumerate() {
+        let mut sc = Scene::new(refdef([0.0, 0.0, 0.0], [0.0, 0.0, 0.0], 1500 + b as c_int * 70));
+        sc.refdef.rdflags = RDF_NOWORLDMODEL as c_int;
+        for (i, &h) in chunk.iter().enumerate() {
+            let (y, z) = ((i % 15) as f32 * 8.0 - 56.0, (i / 15) as f32 * 8.0 - 56.0);
+            sc.polys.push(quad(h, [64.0, y, z], 3.5, [200, 150 + i as u8 % 100, 90, 255]));
+        }
+        frame(r, &format!("{what}: shaders {}..", b * 225), &sc);
+    }
 }

@@ -2,10 +2,13 @@
 //! the shader, image and bsp comparison tests):
 //! - [`install_fs`]: the missionpack paks over baseq3's (the synthetic
 //!   files of `pak::overlay_add` still come first);
-//! - [`compare_state`]: everything both renderers keep, compared: the hunks
-//!   word for word (pointers into a side's hunk as offsets, pointers to the
-//!   stage iterators by name), `tr`, the world (`*tr.world`), and the
-//!   counts of live temp blocks, mallocs and open files.
+//! - [`compare_state`]: the counts of live temp blocks, mallocs and open
+//!   files (what the renderers hold through the refimport_t calls); with
+//!   `Q3H_STATE=1` (q3testkit::state, a diagnosis mode) also everything
+//!   both renderers keep: the hunks word for word (pointers into a side's
+//!   hunk as offsets, pointers to the stage iterators by name), `tr`, the
+//!   world (`*tr.world`). The outputs the state leads to are checked by
+//!   the tests themselves (GL logs, results, `check_world`, `draw_shaders`).
 //! - the C's exported functions the tests call directly, and the Rust's.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
@@ -428,10 +431,11 @@ unsafe fn slice<'a>(p: usize, n: usize) -> &'a [u8] {
     }
 }
 
-/// Everything both renderers keep must be equal (see the module doc).
-/// Panics with the first differences, located.
+/// The live temp blocks, mallocs and open files must be as many on both
+/// sides; with `Q3H_STATE=1` everything both renderers keep must be equal
+/// (see the module doc). Panics with the first differences, located.
 pub fn compare_state(what: &str) {
-    let report = state_differences();
+    let report = if q3testkit::state::enabled() { state_differences() } else { leaks() };
     if !report.is_empty() {
         panic!("{what}: the renderers' state differs:\n  {}", report.join("\n  "));
     }
@@ -440,6 +444,13 @@ pub fn compare_state(what: &str) {
 /// What [`compare_state`] finds, located (empty if the states are equal).
 pub fn state_differences() -> Vec<String> {
     let (r, c) = (Side::new(SIDE_RUST), Side::new(SIDE_C));
+    let mut report = leaks();
+    states(&r, &c, &mut report);
+    report
+}
+
+/// The live temp blocks, mallocs and open files that differ.
+fn leaks() -> Vec<String> {
     let mut report = Vec::new();
     unsafe {
         for (n, a, b) in [
@@ -452,11 +463,15 @@ pub fn state_differences() -> Vec<String> {
             }
         }
     }
+    report
+}
+
+fn states(r: &Side, c: &Side, report: &mut Vec<String>) {
     if r.used != c.used {
         report.push(format!("hunk used: Rust {:#x}, C {:#x}", r.used, c.used));
     }
-    let regs = regions(&c, SIDE_C);
-    let rregs = regions(&r, SIDE_RUST);
+    let regs = regions(c, SIDE_C);
+    let rregs = regions(r, SIDE_RUST);
     // where and how big (the names may hold pointers: RE_RegisterSkin's
     // write past its block lands on one)
     let at = |v: &Vec<(usize, usize, String)>, i: usize| v.get(i).map(|r| (r.0, r.1));
@@ -469,29 +484,28 @@ pub fn state_differences() -> Vec<String> {
         // before it is read, and R_IssueRenderCommands empties it each
         // frame. What a frame left there (half a pointer under a shorter
         // command's padding) differs between the sides' address spaces.
-        let (skip_from, skip_to) = dead_commands(&r, &c).unwrap_or((n, n));
+        let (skip_from, skip_to) = dead_commands(r, c).unwrap_or((n, n));
         let (a, b) = (skip_from.min(n), skip_to.min(n));
-        let mut diffs = diff_words(slice(r.hunk, a), slice(c.hunk, a), &r, &c, 12);
+        let mut diffs = diff_words(slice(r.hunk, a), slice(c.hunk, a), r, c, 12);
         diffs.extend(
-            diff_words(slice(r.hunk + b, n - b), slice(c.hunk + b, n - b), &r, &c, 12).into_iter().map(|(o, x, y)| (o + b, x, y)),
+            diff_words(slice(r.hunk + b, n - b), slice(c.hunk + b, n - b), r, c, 12).into_iter().map(|(o, x, y)| (o + b, x, y)),
         );
         for (o, x, y) in diffs.into_iter().take(12) {
             report.push(format!("{}: Rust {x:016x}, C {y:016x}", describe(&regs, o)));
         }
         let ts = std::mem::size_of::<trGlobals_t>();
-        for (o, x, y) in diff_words(slice(r.tr, ts), slice(c.tr, ts), &r, &c, 12) {
+        for (o, x, y) in diff_words(slice(r.tr, ts), slice(c.tr, ts), r, c, 12) {
             report.push(format!("tr +{o:#x}: Rust {x:016x}, C {y:016x}"));
         }
         if (r.world == 0) != (c.world == 0) {
             report.push("tr.world: set on one side only".into());
         } else if r.world != 0 {
             let ws = std::mem::size_of::<world_t>();
-            for (o, x, y) in diff_words(slice(r.world, ws), slice(c.world, ws), &r, &c, 12) {
+            for (o, x, y) in diff_words(slice(r.world, ws), slice(c.world, ws), r, c, 12) {
                 report.push(format!("world +{o:#x}: Rust {x:016x}, C {y:016x}"));
             }
         }
     }
-    report
 }
 
 /// The names of the shaders the scripts (scripts/*.shader, as

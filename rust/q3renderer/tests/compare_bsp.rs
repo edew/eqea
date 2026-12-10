@@ -1,10 +1,12 @@
 //! tr_bsp.c against the port: RE_LoadWorldMap of every map in the paks
 //! (baseq3's, and the missionpack's when its paks are there), with the
-//! GL call log (lightmap uploads) and the whole state compared after each
-//! (state::compare_state: the world's shaders, planes, nodes and leaves,
-//! surfaces (faces, patches with their stitching and LOD fixes, triangle
-//! soups, flares), marksurfaces, fogs, the light grid, vis, entity string,
-//! bmodels, lightmap images, and `tr`); the entity tokens
+//! GL call log (lightmap uploads) and what the world shows after each
+//! (check_world: bounds, light grid, vis, mark fragments, frames of the
+//! world); with `Q3H_STATE=1` the whole state too (state::compare_state:
+//! the world's shaders, planes, nodes and leaves, surfaces (faces, patches
+//! with their stitching and LOD fixes, triangle soups, flares),
+//! marksurfaces, fogs, the light grid, vis, entity string, bmodels,
+//! lightmap images, and `tr`); the entity tokens
 //! (R_GetEntityToken); and the cvars and hardware that change the load:
 //! r_vertexLight, r_fullbright, r_lightmap, r_singleShader,
 //! r_mapOverBrightBits, overbright fullscreen (tr.overbrightBits), and
@@ -29,6 +31,7 @@ fn start(cvars: &[(&str, &str)], gl: impl FnOnce(&mut oracle::TestGlConfig), mis
 fn load(r: &Renderers, map: &str) {
     assert!(!r.load_world(map), "LoadWorld {map} ended in an error");
     state::compare_state(&format!("LoadWorld {map}"));
+    check_world(r, map);
     let mut n = 0;
     loop {
         let t = r.both_ret(&format!("GetEntityToken {map} {n}"), |re| unsafe {
@@ -135,6 +138,7 @@ fn external_vis() {
     r.both("SetWorldVisData", |re, _| unsafe { re.SetWorldVisData.unwrap()(vis.as_ptr()) });
     assert!(!r.load_world("maps/q3dm1.bsp"));
     state::compare_state("LoadWorld with external vis");
+    check_world(&r, "external vis");
     r.shutdown(true);
 }
 
@@ -150,6 +154,7 @@ fn errors() {
     assert!(!r.load_world("maps/q3dm17.bsp"));
     assert!(r.load_world("maps/q3dm17.bsp"));
     state::compare_state("after the errors");
+    check_world(&r, "after the errors");
     r.shutdown(true);
 }
 
@@ -203,6 +208,7 @@ fn load_synth(r: &Renderers, label: &str, data: Vec<u8>, err: Option<bool>) {
     // not yet moved to the hunk: compared after the restart instead)
     if !e {
         state::compare_state(label);
+        check_world(r, label);
     }
     r.shutdown(false);
     r.begin_registration();
