@@ -24,7 +24,7 @@ Returns qtrue if the velocity was clipped in some way
 ==================
 */
 const MAX_CLIP_PLANES: usize = 5;
-pub unsafe extern "C" fn PM_SlideMove(gravity: qboolean) -> qboolean {
+pub unsafe fn PM_SlideMove(gravity: qboolean, p: &mut Pm) -> qboolean {
     let mut bumpcount: c_int;
     let numbumps: c_int;
     let mut dir: vec3_t = [0.0; 3];
@@ -45,63 +45,63 @@ pub unsafe extern "C" fn PM_SlideMove(gravity: qboolean) -> qboolean {
 
     numbumps = 4;
 
-    VectorCopy((*(*pm).ps).velocity.as_ptr(), primal_velocity.as_mut_ptr());
+    VectorCopy((*(*p.pm).ps).velocity.as_ptr(), primal_velocity.as_mut_ptr());
 
     if gravity != 0 {
-        VectorCopy((*(*pm).ps).velocity.as_ptr(), endVelocity.as_mut_ptr());
-        endVelocity[2] -= (*(*pm).ps).gravity as f32 * pml.frametime;
-        (*(*pm).ps).velocity[2] = (((*(*pm).ps).velocity[2] + endVelocity[2]) as f64 * 0.5) as f32;
+        VectorCopy((*(*p.pm).ps).velocity.as_ptr(), endVelocity.as_mut_ptr());
+        endVelocity[2] -= (*(*p.pm).ps).gravity as f32 * p.pml.frametime;
+        (*(*p.pm).ps).velocity[2] = (((*(*p.pm).ps).velocity[2] + endVelocity[2]) as f64 * 0.5) as f32;
         primal_velocity[2] = endVelocity[2];
-        if pml.groundPlane != 0 {
+        if p.pml.groundPlane != 0 {
             // slide along the ground plane
             PM_ClipVelocity(
-                (*(*pm).ps).velocity.as_mut_ptr(),
-                pml.groundTrace.plane.normal.as_mut_ptr(),
-                (*(*pm).ps).velocity.as_mut_ptr(),
+                (*(*p.pm).ps).velocity.as_mut_ptr(),
+                p.pml.groundTrace.plane.normal.as_mut_ptr(),
+                (*(*p.pm).ps).velocity.as_mut_ptr(),
                 OVERCLIP,
             );
         }
     }
 
-    time_left = pml.frametime;
+    time_left = p.pml.frametime;
 
     // never turn against the ground plane
-    if pml.groundPlane != 0 {
+    if p.pml.groundPlane != 0 {
         numplanes = 1;
-        VectorCopy(pml.groundTrace.plane.normal.as_ptr(), planes[0].as_mut_ptr());
+        VectorCopy(p.pml.groundTrace.plane.normal.as_ptr(), planes[0].as_mut_ptr());
     } else {
         numplanes = 0;
     }
 
     // never turn against original velocity
-    VectorNormalize2((*(*pm).ps).velocity.as_ptr(), planes[numplanes].as_mut_ptr());
+    VectorNormalize2((*(*p.pm).ps).velocity.as_ptr(), planes[numplanes].as_mut_ptr());
     numplanes += 1;
 
     bumpcount = 0;
     while bumpcount < numbumps {
         // calculate position we are trying to move to
-        VectorMA((*(*pm).ps).origin.as_ptr(), time_left, (*(*pm).ps).velocity.as_ptr(), end.as_mut_ptr());
+        VectorMA((*(*p.pm).ps).origin.as_ptr(), time_left, (*(*p.pm).ps).velocity.as_ptr(), end.as_mut_ptr());
 
         // see if we can make it there
-        ((*pm).trace.unwrap())(
+        ((*p.pm).trace.unwrap())(
             &mut trace,
-            (*(*pm).ps).origin.as_ptr(),
-            (*pm).mins.as_ptr(),
-            (*pm).maxs.as_ptr(),
+            (*(*p.pm).ps).origin.as_ptr(),
+            (*p.pm).mins.as_ptr(),
+            (*p.pm).maxs.as_ptr(),
             end.as_ptr(),
-            (*(*pm).ps).clientNum,
-            (*pm).tracemask,
+            (*(*p.pm).ps).clientNum,
+            (*p.pm).tracemask,
         );
 
         if trace.allsolid != 0 {
             // entity is completely trapped in another solid
-            (*(*pm).ps).velocity[2] = 0.0; // don't build up falling damage, but allow sideways acceleration
+            (*(*p.pm).ps).velocity[2] = 0.0; // don't build up falling damage, but allow sideways acceleration
             return qtrue;
         }
 
         if trace.fraction > 0.0 {
             // actually covered some distance
-            VectorCopy(trace.endpos.as_ptr(), (*(*pm).ps).origin.as_mut_ptr());
+            VectorCopy(trace.endpos.as_ptr(), (*(*p.pm).ps).origin.as_mut_ptr());
         }
 
         if trace.fraction == 1.0 {
@@ -109,13 +109,13 @@ pub unsafe extern "C" fn PM_SlideMove(gravity: qboolean) -> qboolean {
         }
 
         // save entity for contact
-        PM_AddTouchEnt(trace.entityNum);
+        PM_AddTouchEnt(trace.entityNum, p);
 
         time_left -= time_left * trace.fraction;
 
         if numplanes >= MAX_CLIP_PLANES {
             // this shouldn't really happen
-            VectorClear((*(*pm).ps).velocity.as_mut_ptr());
+            VectorClear((*(*p.pm).ps).velocity.as_mut_ptr());
             return qtrue;
         }
 
@@ -129,8 +129,8 @@ pub unsafe extern "C" fn PM_SlideMove(gravity: qboolean) -> qboolean {
             if DotProduct(trace.plane.normal.as_ptr(), planes[i].as_ptr()) as f64 > 0.99 {
                 VectorAdd(
                     trace.plane.normal.as_ptr(),
-                    (*(*pm).ps).velocity.as_ptr(),
-                    (*(*pm).ps).velocity.as_mut_ptr(),
+                    (*(*p.pm).ps).velocity.as_ptr(),
+                    (*(*p.pm).ps).velocity.as_mut_ptr(),
                 );
                 break;
             }
@@ -150,20 +150,20 @@ pub unsafe extern "C" fn PM_SlideMove(gravity: qboolean) -> qboolean {
         // find a plane that it enters
         i = 0;
         while i < numplanes {
-            into = DotProduct((*(*pm).ps).velocity.as_ptr(), planes[i].as_ptr());
+            into = DotProduct((*(*p.pm).ps).velocity.as_ptr(), planes[i].as_ptr());
             if into as f64 >= 0.1 {
                 i += 1;
                 continue; // move doesn't interact with the plane
             }
 
             // see how hard we are hitting things
-            if -into > pml.impactSpeed {
-                pml.impactSpeed = -into;
+            if -into > p.pml.impactSpeed {
+                p.pml.impactSpeed = -into;
             }
 
             // slide along the plane
             PM_ClipVelocity(
-                (*(*pm).ps).velocity.as_mut_ptr(),
+                (*(*p.pm).ps).velocity.as_mut_ptr(),
                 planes[i].as_mut_ptr(),
                 clipVelocity.as_mut_ptr(),
                 OVERCLIP,
@@ -212,7 +212,7 @@ pub unsafe extern "C" fn PM_SlideMove(gravity: qboolean) -> qboolean {
                 // slide the original velocity along the crease
                 CrossProduct(planes[i].as_ptr(), planes[j].as_ptr(), dir.as_mut_ptr());
                 VectorNormalize(dir.as_mut_ptr());
-                d = DotProduct(dir.as_ptr(), (*(*pm).ps).velocity.as_ptr());
+                d = DotProduct(dir.as_ptr(), (*(*p.pm).ps).velocity.as_ptr());
                 VectorScale(dir.as_ptr(), d, clipVelocity.as_mut_ptr());
 
                 CrossProduct(planes[i].as_ptr(), planes[j].as_ptr(), dir.as_mut_ptr());
@@ -233,14 +233,14 @@ pub unsafe extern "C" fn PM_SlideMove(gravity: qboolean) -> qboolean {
                     }
 
                     // stop dead at a tripple plane interaction
-                    VectorClear((*(*pm).ps).velocity.as_mut_ptr());
+                    VectorClear((*(*p.pm).ps).velocity.as_mut_ptr());
                     return qtrue;
                 }
                 j += 1;
             }
 
             // if we have fixed all interactions, try another move
-            VectorCopy(clipVelocity.as_ptr(), (*(*pm).ps).velocity.as_mut_ptr());
+            VectorCopy(clipVelocity.as_ptr(), (*(*p.pm).ps).velocity.as_mut_ptr());
             VectorCopy(endClipVelocity.as_ptr(), endVelocity.as_mut_ptr());
             break;
         }
@@ -248,12 +248,12 @@ pub unsafe extern "C" fn PM_SlideMove(gravity: qboolean) -> qboolean {
     }
 
     if gravity != 0 {
-        VectorCopy(endVelocity.as_ptr(), (*(*pm).ps).velocity.as_mut_ptr());
+        VectorCopy(endVelocity.as_ptr(), (*(*p.pm).ps).velocity.as_mut_ptr());
     }
 
     // don't change velocity if in a timer (FIXME: is this correct?)
-    if (*(*pm).ps).pm_time != 0 {
-        VectorCopy(primal_velocity.as_ptr(), (*(*pm).ps).velocity.as_mut_ptr());
+    if (*(*p.pm).ps).pm_time != 0 {
+        VectorCopy(primal_velocity.as_ptr(), (*(*p.pm).ps).velocity.as_mut_ptr());
     }
 
     (bumpcount != 0) as qboolean
@@ -265,7 +265,7 @@ PM_StepSlideMove
 
 ==================
 */
-pub unsafe extern "C" fn PM_StepSlideMove(gravity: qboolean) {
+pub unsafe fn PM_StepSlideMove(gravity: qboolean, p: &mut Pm) {
     let mut start_o: vec3_t = [0.0; 3];
     let mut start_v: vec3_t = [0.0; 3];
     let mut down_o: vec3_t = [0.0; 3];
@@ -277,82 +277,82 @@ pub unsafe extern "C" fn PM_StepSlideMove(gravity: qboolean) {
     let mut down: vec3_t = [0.0; 3];
     let stepSize: f32;
 
-    VectorCopy((*(*pm).ps).origin.as_ptr(), start_o.as_mut_ptr());
-    VectorCopy((*(*pm).ps).velocity.as_ptr(), start_v.as_mut_ptr());
+    VectorCopy((*(*p.pm).ps).origin.as_ptr(), start_o.as_mut_ptr());
+    VectorCopy((*(*p.pm).ps).velocity.as_ptr(), start_v.as_mut_ptr());
 
-    if PM_SlideMove(gravity) == 0 {
+    if PM_SlideMove(gravity, p) == 0 {
         return; // we got exactly where we wanted to go first try
     }
 
     VectorCopy(start_o.as_ptr(), down.as_mut_ptr());
     down[2] -= STEPSIZE as f32;
-    ((*pm).trace.unwrap())(
+    ((*p.pm).trace.unwrap())(
         &mut trace,
         start_o.as_ptr(),
-        (*pm).mins.as_ptr(),
-        (*pm).maxs.as_ptr(),
+        (*p.pm).mins.as_ptr(),
+        (*p.pm).maxs.as_ptr(),
         down.as_ptr(),
-        (*(*pm).ps).clientNum,
-        (*pm).tracemask,
+        (*(*p.pm).ps).clientNum,
+        (*p.pm).tracemask,
     );
     VectorSet(up.as_mut_ptr(), 0.0, 0.0, 1.0);
     // never step up when you still have up velocity
-    if (*(*pm).ps).velocity[2] > 0.0
+    if (*(*p.pm).ps).velocity[2] > 0.0
         && (trace.fraction == 1.0 || (DotProduct(trace.plane.normal.as_ptr(), up.as_ptr()) as f64) < 0.7)
     {
         return;
     }
 
-    VectorCopy((*(*pm).ps).origin.as_ptr(), down_o.as_mut_ptr());
-    VectorCopy((*(*pm).ps).velocity.as_ptr(), down_v.as_mut_ptr());
+    VectorCopy((*(*p.pm).ps).origin.as_ptr(), down_o.as_mut_ptr());
+    VectorCopy((*(*p.pm).ps).velocity.as_ptr(), down_v.as_mut_ptr());
 
     VectorCopy(start_o.as_ptr(), up.as_mut_ptr());
     up[2] += STEPSIZE as f32;
 
     // test the player position if they were a stepheight higher
-    ((*pm).trace.unwrap())(
+    ((*p.pm).trace.unwrap())(
         &mut trace,
         start_o.as_ptr(),
-        (*pm).mins.as_ptr(),
-        (*pm).maxs.as_ptr(),
+        (*p.pm).mins.as_ptr(),
+        (*p.pm).maxs.as_ptr(),
         up.as_ptr(),
-        (*(*pm).ps).clientNum,
-        (*pm).tracemask,
+        (*(*p.pm).ps).clientNum,
+        (*p.pm).tracemask,
     );
     if trace.allsolid != 0 {
-        if (*pm).debugLevel != 0 {
-            com_printf!(c"%i:bend can't step\n".as_ptr(), c_pmove);
+        if (*p.pm).debugLevel != 0 {
+            com_printf!(c"%i:bend can't step\n".as_ptr(), c_pmove.load(core::sync::atomic::Ordering::Relaxed));
         }
         return; // can't step up
     }
 
     stepSize = trace.endpos[2] - start_o[2];
     // try slidemove from this position
-    VectorCopy(trace.endpos.as_ptr(), (*(*pm).ps).origin.as_mut_ptr());
-    VectorCopy(start_v.as_ptr(), (*(*pm).ps).velocity.as_mut_ptr());
+    VectorCopy(trace.endpos.as_ptr(), (*(*p.pm).ps).origin.as_mut_ptr());
+    VectorCopy(start_v.as_ptr(), (*(*p.pm).ps).velocity.as_mut_ptr());
 
-    PM_SlideMove(gravity);
+    PM_SlideMove(gravity, p);
 
     // push down the final amount
-    VectorCopy((*(*pm).ps).origin.as_ptr(), down.as_mut_ptr());
+    VectorCopy((*(*p.pm).ps).origin.as_ptr(), down.as_mut_ptr());
     down[2] -= stepSize;
-    ((*pm).trace.unwrap())(
+    ((*p.pm).trace.unwrap())(
         &mut trace,
-        (*(*pm).ps).origin.as_ptr(),
-        (*pm).mins.as_ptr(),
-        (*pm).maxs.as_ptr(),
+        (*(*p.pm).ps).origin.as_ptr(),
+        (*p.pm).mins.as_ptr(),
+        (*p.pm).maxs.as_ptr(),
         down.as_ptr(),
-        (*(*pm).ps).clientNum,
-        (*pm).tracemask,
+        (*(*p.pm).ps).clientNum,
+        (*p.pm).tracemask,
     );
     if trace.allsolid == 0 {
-        VectorCopy(trace.endpos.as_ptr(), (*(*pm).ps).origin.as_mut_ptr());
+        VectorCopy(trace.endpos.as_ptr(), (*(*p.pm).ps).origin.as_mut_ptr());
     }
     if trace.fraction < 1.0 {
         PM_ClipVelocity(
-            (*(*pm).ps).velocity.as_mut_ptr(),
+            (*(*p.pm).ps).velocity.as_mut_ptr(),
             trace.plane.normal.as_mut_ptr(),
-            (*(*pm).ps).velocity.as_mut_ptr(),
+            (*(*p.pm).ps).velocity.as_mut_ptr(),
             OVERCLIP,
         );
     }
@@ -363,20 +363,20 @@ pub unsafe extern "C" fn PM_StepSlideMove(gravity: qboolean) {
         // use the step move
         let delta: f32;
 
-        delta = (*(*pm).ps).origin[2] - start_o[2];
+        delta = (*(*p.pm).ps).origin[2] - start_o[2];
         if delta > 2.0 {
             if delta < 7.0 {
-                PM_AddEvent(EV_STEP_4);
+                PM_AddEvent(EV_STEP_4, p);
             } else if delta < 11.0 {
-                PM_AddEvent(EV_STEP_8);
+                PM_AddEvent(EV_STEP_8, p);
             } else if delta < 15.0 {
-                PM_AddEvent(EV_STEP_12);
+                PM_AddEvent(EV_STEP_12, p);
             } else {
-                PM_AddEvent(EV_STEP_16);
+                PM_AddEvent(EV_STEP_16, p);
             }
         }
-        if (*pm).debugLevel != 0 {
-            com_printf!(c"%i:stepped\n".as_ptr(), c_pmove);
+        if (*p.pm).debugLevel != 0 {
+            com_printf!(c"%i:stepped\n".as_ptr(), c_pmove.load(core::sync::atomic::Ordering::Relaxed));
         }
     }
 }

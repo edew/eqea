@@ -141,7 +141,6 @@ macro_rules! table {
             ("pm_swimScale", &raw const $k::game::bg_pmove::pm_swimScale as usize),
             ("pm_wateraccelerate", &raw const $k::game::bg_pmove::pm_wateraccelerate as usize),
             ("pm_waterfriction", &raw const $k::game::bg_pmove::pm_waterfriction as usize),
-            ("pml", &raw const $k::game::bg_pmove::pml as usize),
             ("podium1", &raw const $k::game::g_arenas::podium1 as usize),
             ("podium2", &raw const $k::game::g_arenas::podium2 as usize),
             ("podium3", &raw const $k::game::g_arenas::podium3 as usize),

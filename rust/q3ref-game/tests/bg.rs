@@ -3,7 +3,7 @@
 //! baseq3 and for missionpack) and every exported bg function is called in
 //! both with the same input, comparing return values, every output struct
 //! word by word (floats by their bits; two NaNs count as equal, whatever
-//! their payload), the module globals they leave (pml, c_pmove), the
+//! their payload), the module global they leave (c_pmove), the
 //! printed text, Com_Errors, and for Pmove the sequence of trace and
 //! pointcontents callbacks with their arguments.
 //!
@@ -31,7 +31,7 @@
 //!   fractions, planes, startsolid / allsolid, surface flags, contents).
 //!   After every Pmove: the whole playerState_t, the pmove_t outputs
 //!   (numtouch, touchents, mins / maxs, watertype / waterlevel, xyspeed,
-//!   the cmd it changes), pml, c_pmove, the callback log and the printed
+//!   the cmd it changes), c_pmove, the callback log and the printed
 //!   text; then BG_PlayerStateToEntityState on the result.
 //!
 //! trap_SnapVector: Pmove calls the trap (G_SNAPVECTOR), not the SnapVector
@@ -397,10 +397,6 @@ const ES_FIELDS: &[(&str, usize, usize)] = table!(entityState_t;
 const PM_FIELDS: &[(&str, usize, usize)] = table!(pmove_t;
     ps, cmd, tracemask, debugLevel, noFootsteps, gauntletHit, framecount, numtouch, touchents, mins, maxs,
     watertype, waterlevel, xyspeed, pmove_fixed, pmove_msec, trace, pointcontents);
-
-const PML_FIELDS: &[(&str, usize, usize)] = table!(g::pml_t;
-    forward, right, up, frametime, msec, walking, groundPlane, groundTrace, impactSpeed, previous_origin,
-    previous_velocity, previous_waterlevel);
 
 fn same_ps(what: &str, a: &playerState_t, b: &playerState_t) -> Result<(), TestCaseError> {
     unsafe { diff_words(what, &words(a), &words(b), &|o| field_name(PS_FIELDS, o)) }
@@ -1255,7 +1251,6 @@ struct After {
     log: Vec<Ev>,
     ps: playerState_t,
     pmv: pmove_t,
-    pml: Vec<u32>,
     c_pmove: i32,
 }
 
@@ -1271,8 +1266,7 @@ unsafe fn pmove_side(m: &Module, single: bool, ps: &playerState_t, pmv: &pmove_t
     take_log();
     let pmove = m.func::<unsafe extern "C" fn(*mut pmove_t)>(if single { "PmoveSingle" } else { "Pmove" });
     let aborted = guarded(|| pmove(&mut pmv));
-    let pml = m.sym("pml") as *const g::pml_t;
-    After { aborted, log: take_log(), ps, pmv, pml: words(pml), c_pmove: *cp }
+    After { aborted, log: take_log(), ps, pmv, c_pmove: *cp }
 }
 
 fn first_log_diff(a: &[Ev], b: &[Ev]) -> String {
@@ -1392,7 +1386,6 @@ unsafe fn pmove_sequence(p: &Pair, start: &playerState_t, cmds: &[CmdSpec], seen
         }
         same_ps(&format!("{what} ps"), &a.ps, &b.ps)?;
         same_pmove(&format!("{what} pmove_t"), &a.pmv, &b.pmv)?;
-        diff_words(&format!("{what} pml"), &a.pml, &b.pml, &|o| field_name(PML_FIELDS, o))?;
         prop_assert_eq!(a.c_pmove, b.c_pmove, "{} c_pmove", what);
         seen.note(&a);
         // the entity the server makes of it
