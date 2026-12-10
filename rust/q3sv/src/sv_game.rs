@@ -1112,7 +1112,7 @@ pub(crate) unsafe fn SV_InitGameVM(restart: c_int) -> ComResult<()> {
     // use the current msec count for a random seed
     // init for this gamestate
     let (gvm, time) = (st.gvm, st.svs.time);
-    vm_call(gvm, GAME_INIT as c_int, &[time, Com_Milliseconds()?, restart])?;
+    vm_call(gvm, GAME_INIT as c_int, &[time, Com_Milliseconds(), restart])?;
     Ok(())
 }
 

@@ -7,11 +7,6 @@ use crate::sys::{cvar_t, ha_pref};
 use core::ffi::{c_char, c_int, c_void};
 use q3shared::error::OrRaise;
 
-#[export_name = "Z_Free"]
-pub unsafe extern "C-unwind" fn z_free(ptr: *mut c_void) {
-    crate::common::Z_Free(ptr).or_raise()
-}
-
 #[export_name = "Cvar_Get"]
 pub unsafe extern "C-unwind" fn cvar_get(name: *const c_char, value: *const c_char, flags: c_int) -> *mut cvar_t {
     crate::cvar::Cvar_Get(name, value, flags).or_raise()

@@ -340,10 +340,10 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) -> ComResult<
     Cvar_Set(c!("cl_paused"), c!("0"))?;
 
     // get a new checksum feed and restart the file system
-    srand(Com_Milliseconds()? as u32);
+    srand(Com_Milliseconds() as u32);
     let r1 = rand();
     let r2 = rand();
-    st.sv.checksumFeed = ((r1 << 16) ^ r2) ^ Com_Milliseconds()?;
+    st.sv.checksumFeed = ((r1 << 16) ^ r2) ^ Com_Milliseconds();
     FS_Restart(st.sv.checksumFeed)?;
 
     CM_LoadMap(va!(c!("maps/%s.bsp"), server), 0, &mut checksum)?;

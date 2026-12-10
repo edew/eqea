@@ -416,7 +416,7 @@ pub(crate) unsafe fn SVC_RemoteCommand(from: netadr_t, _msg: &mut msg_t) -> ComR
     let mut remaining = [0 as c_char; 1024];
 
     // TTimo - https://zerowing.idsoftware.com/bugzilla/show_bug.cgi?id=534
-    let time = Com_Milliseconds()? as u32;
+    let time = Com_Milliseconds() as u32;
     let st = state();
     if time < st.rcon_lasttime.wrapping_add(500) {
         return Ok(());

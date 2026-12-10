@@ -649,20 +649,19 @@ pub unsafe fn lan_get_server_status(
 GetClipboardData
 ====================
 */
-pub unsafe fn GetClipboardData(buf: *mut c_char, buflen: c_int) -> ComResult<()> {
+pub unsafe fn GetClipboardData(buf: *mut c_char, buflen: c_int) {
     let cbd: *mut c_char;
 
     cbd = Sys_GetClipboardData();
 
     if cbd.is_null() {
         *buf = 0;
-        return Ok(());
+        return;
     }
 
     Q_strncpyz(buf, cbd, buflen);
 
-    Z_Free(cbd as *mut c_void)?;
-    Ok(())
+    Z_Free(cbd as *mut c_void);
 }
 
 /*
@@ -1036,7 +1035,7 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isize> 
         }
 
         UI_GETCLIPBOARDDATA => {
-            GetClipboardData(vbuf(1) as _, cnt(1, 2, 1))?;
+            GetClipboardData(vbuf(1) as _, cnt(1, 2, 1));
             0
         }
 

@@ -854,26 +854,29 @@ pub unsafe extern "C-unwind" fn Z_AvailableMemory() -> c_int {
     Z_AvailableZoneMemory(mainzone)
 }
 
-pub unsafe fn Z_Free(ptr: *mut c_void) -> ComResult<()> {
+/// Its errors mean the zone is corrupt (or a caller freed NULL): they are
+/// raised, so that the callers of an allocator free need not handle them.
+#[no_mangle]
+pub unsafe extern "C-unwind" fn Z_Free(ptr: *mut c_void) {
     if ptr.is_null() {
-        return com_err!(ERR_DROP, c!("Z_Free: NULL pointer"));
+        com_error!(ERR_DROP, c!("Z_Free: NULL pointer"));
     }
 
     let mut block = (ptr as *mut u8).sub(MEMBLOCK) as *mut memblock_t;
     if (*block).id != ZONEID {
-        return com_err!(ERR_FATAL, c!("Z_Free: freed a pointer without ZONEID"));
+        com_error!(ERR_FATAL, c!("Z_Free: freed a pointer without ZONEID"));
     }
     if (*block).tag == 0 {
-        return com_err!(ERR_FATAL, c!("Z_Free: freed a freed pointer"));
+        com_error!(ERR_FATAL, c!("Z_Free: freed a freed pointer"));
     }
     // if static memory
     if (*block).tag == TAG_STATIC {
-        return Ok(());
+        return;
     }
 
     // check the memory trash tester
     if ((block as *mut u8).add((*block).size as usize - 4) as *const c_int).read_unaligned() != ZONEID {
-        return com_err!(ERR_FATAL, c!("Z_Free: memory block wrote past end"));
+        com_error!(ERR_FATAL, c!("Z_Free: memory block wrote past end"));
     }
 
     let zone = if (*block).tag == TAG_SMALL { smallzone } else { mainzone };
@@ -909,7 +912,6 @@ pub unsafe fn Z_Free(ptr: *mut c_void) -> ComResult<()> {
             (*zone).rover = block;
         }
     }
-    Ok(())
 }
 
 pub unsafe fn Z_TagMalloc(mut size: c_int, tag: c_int) -> ComResult<*mut c_void> {
@@ -986,26 +988,6 @@ pub unsafe fn Z_Malloc(size: c_int) -> ComResult<*mut c_void> {
 
 pub unsafe fn S_Malloc(size: c_int) -> ComResult<*mut c_void> {
     Ok(Z_TagMalloc(size, TAG_SMALL)?)
-}
-
-pub unsafe fn Z_CheckHeap() -> ComResult<()> {
-    let mut block = (*mainzone).blocklist.next;
-    loop {
-        if (*block).next == addr_of_mut!((*mainzone).blocklist) {
-            break; // all blocks have been hit
-        }
-        if (block as *mut u8).add((*block).size as usize) != (*block).next as *mut u8 {
-            return com_err!(ERR_FATAL, c!("Z_CheckHeap: block size does not touch the next block\n"));
-        }
-        if (*(*block).next).prev != block {
-            return com_err!(ERR_FATAL, c!("Z_CheckHeap: next block doesn't have proper back link\n"));
-        }
-        if (*block).tag == 0 && (*(*block).next).tag == 0 {
-            return com_err!(ERR_FATAL, c!("Z_CheckHeap: two consecutive free blocks\n"));
-        }
-        block = (*block).next;
-    }
-    Ok(())
 }
 
 /// static mem blocks to reduce a lot of small zone overhead
@@ -1443,7 +1425,7 @@ pub unsafe fn Hunk_FreeTempMemory(buf: *mut c_void) -> ComResult<()> {
     // without redunant routines in the file system utilizing different
     // memory systems
     if s_hunkData.is_null() {
-        Z_Free(buf)?;
+        Z_Free(buf);
         return Ok(());
     }
 
@@ -1494,7 +1476,7 @@ pub fn Com_InitPushEvent() {
     st().pushed_events.clear();
 }
 
-pub unsafe fn Com_PushEvent(event: *mut sysEvent_t) -> ComResult<()> {
+pub unsafe fn Com_PushEvent(event: *mut sysEvent_t) {
     if st().pushed_events.len() >= MAX_PUSHED_EVENTS {
         // don't print the warning constantly, or it can give time for
         // more...
@@ -1506,7 +1488,7 @@ pub unsafe fn Com_PushEvent(event: *mut sysEvent_t) -> ComResult<()> {
         // the oldest event goes
         if let Some(ev) = st().pushed_events.pop_front() {
             if !ev.evPtr.is_null() {
-                Z_Free(ev.evPtr)?;
+                Z_Free(ev.evPtr);
             }
         }
     } else {
@@ -1514,7 +1496,6 @@ pub unsafe fn Com_PushEvent(event: *mut sysEvent_t) -> ComResult<()> {
     }
 
     st().pushed_events.push_back(*event);
-    Ok(())
 }
 
 pub unsafe fn Com_GetEvent() -> sysEvent_t {
@@ -1617,21 +1598,21 @@ pub unsafe fn Com_EventLoop() -> ComResult<c_int> {
 
         // free any block data
         if !ev.evPtr.is_null() {
-            Z_Free(ev.evPtr)?;
+            Z_Free(ev.evPtr);
         }
     }
 }
 
 /// Can be used for profiling
-pub unsafe fn Com_Milliseconds() -> ComResult<c_int> {
+pub unsafe fn Com_Milliseconds() -> c_int {
     // get events and push them until we get a null event with the current
     // time
     loop {
         let mut ev = Com_GetRealEvent();
         if ev.evType as c_int != SE_NONE {
-            Com_PushEvent(&mut ev)?;
+            Com_PushEvent(&mut ev);
         } else {
-            return Ok(ev.evTime);
+            return ev.evTime;
         }
     }
 }
@@ -1656,10 +1637,10 @@ unsafe fn Com_Freeze_f() -> ComResult<()> {
     }
     let s = atof(Cmd_Argv(1)) as f32;
 
-    let start = Com_Milliseconds()?;
+    let start = Com_Milliseconds();
 
     loop {
-        let now = Com_Milliseconds()?;
+        let now = Com_Milliseconds();
         if (now - start) as f64 * 0.001 > s as f64 {
             break;
         }
@@ -1875,7 +1856,7 @@ unsafe fn com_init_body(command_line: *mut c_char) -> ComResult<()> {
     com_version.set(CvarRef::from_ptr(Cvar_Get(c!("version"), s, CVAR_ROM | CVAR_SERVERINFO)?));
 
     platform().init();
-    Netchan_Init(Com_Milliseconds()? & 0xffff)?; // pick a port value that should be nice and random
+    Netchan_Init(Com_Milliseconds() & 0xffff)?; // pick a port value that should be nice and random
     VM_Init()?;
     server().init()?;
 
@@ -1888,7 +1869,7 @@ unsafe fn com_init_body(command_line: *mut c_char) -> ComResult<()> {
     // set com_frameTime so that if a map is started on the command line it
     // will still be able to count on com_frameTime being random enough for
     // a serverid
-    com_frameTime = Com_Milliseconds()?;
+    com_frameTime = Com_Milliseconds();
 
     // add + commands from command line
     if Com_AddStartupCommands() == 0 {

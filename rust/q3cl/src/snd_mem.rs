@@ -59,9 +59,9 @@ pub fn SND_free(m: &mut SndMem, v: *mut sndBuffer) {
     m.inUse = m.inUse.wrapping_add(size_of::<sndBuffer>() as c_int);
 }
 
-pub unsafe fn SND_malloc(snd: &mut Sound) -> ComResult<*mut sndBuffer> {
+pub unsafe fn SND_malloc(snd: &mut Sound) -> *mut sndBuffer {
     while snd.mem.free.is_empty() {
-        S_FreeOldestSound(snd)?;
+        S_FreeOldestSound(snd);
     }
     let m = &mut snd.mem;
 
@@ -71,7 +71,7 @@ pub unsafe fn SND_malloc(snd: &mut Sound) -> ComResult<*mut sndBuffer> {
     let i = m.free.pop().unwrap_or_default() as usize;
     let v = &mut m.buffer[i];
     v.next = null_mut();
-    Ok(v)
+    v
 }
 
 pub unsafe fn SND_setup(m: &mut SndMem) -> ComResult<()> {
@@ -210,7 +210,7 @@ pub unsafe fn ResampleSfx(
         let sample = source_sample(data, inwidth, srcsample);
         let part = i & (SND_CHUNK_SIZE - 1);
         if part == 0 {
-            let newchunk = SND_malloc(snd)?;
+            let newchunk = SND_malloc(snd);
             if chunk.is_null() {
                 (*sfx).soundData = newchunk;
             } else {
@@ -262,7 +262,7 @@ pub unsafe fn S_LoadSound(snd: &mut Sound, sfx: *mut sfx_t) -> ComResult<c_int> 
         com_dprintf!(c!("^3WARNING: %s is not a 22kHz wav file\n"), (*sfx).soundName.as_ptr());
     }
 
-    (*sfx).lastTimeUsed = Com_Milliseconds()?.wrapping_add(1);
+    (*sfx).lastTimeUsed = Com_Milliseconds().wrapping_add(1);
 
     // 16-bit always (S_RegisterSound clears `compressed`: see the module doc)
     let src = file.get(info.dataofs as usize..).unwrap_or_default();

@@ -99,11 +99,11 @@ impl CvarState {
 /// Forget every cvar, for tests that need a fresh table. The strings go
 /// back to the small zone: thousands of resets would exhaust it otherwise.
 #[cfg(test)]
-pub unsafe fn reset_for_tests() -> ComResult<()> {
+pub unsafe fn reset_for_tests() {
     for v in st().vars() {
         for s in [(*v).name, (*v).string, (*v).resetString, (*v).latchedString] {
             if !s.is_null() {
-                Z_Free(s as *mut c_void)?;
+                Z_Free(s as *mut c_void);
             }
         }
     }
@@ -114,7 +114,6 @@ pub unsafe fn reset_for_tests() -> ComResult<()> {
     c.num = 0;
     c.indexes = std::mem::zeroed();
     c.hash.iter_mut().for_each(Vec::clear);
-    Ok(())
 }
 
 unsafe fn generate_hash_value(fname: *const c_char) -> c_int {
@@ -221,7 +220,7 @@ pub unsafe fn Cvar_Get(mut var_name: *const c_char, var_value: *const c_char, fl
         // set a value for, take the new value as the reset value
         if (*var).flags & CVAR_USER_CREATED != 0 && flags & CVAR_USER_CREATED == 0 && *var_value != 0 {
             (*var).flags &= !CVAR_USER_CREATED;
-            Z_Free((*var).resetString as *mut c_void)?;
+            Z_Free((*var).resetString as *mut c_void);
             (*var).resetString = CopyString(var_value)?;
             // so that cvars the game sets as SERVERINFO get sent to clients
             cvar_modifiedFlags |= flags;
@@ -229,7 +228,7 @@ pub unsafe fn Cvar_Get(mut var_name: *const c_char, var_value: *const c_char, fl
         (*var).flags |= flags;
         // only allow one non-empty reset string without a warning
         if *(*var).resetString == 0 {
-            Z_Free((*var).resetString as *mut c_void)?;
+            Z_Free((*var).resetString as *mut c_void);
             (*var).resetString = CopyString(var_value)?;
         } else if *var_value != 0 && strcmp((*var).resetString, var_value) != 0 {
             com_dprintf!(
@@ -244,7 +243,7 @@ pub unsafe fn Cvar_Get(mut var_name: *const c_char, var_value: *const c_char, fl
             let s = (*var).latchedString;
             (*var).latchedString = null_mut(); // otherwise Cvar_Set2 would free it
             Cvar_Set2(var_name, s, QTRUE)?;
-            Z_Free(s as *mut c_void)?;
+            Z_Free(s as *mut c_void);
         }
         return Ok(var);
     }
@@ -317,7 +316,7 @@ pub unsafe fn Cvar_Set2(mut var_name: *const c_char, mut value: *const c_char, f
                 if strcmp(value, (*var).latchedString) == 0 {
                     return Ok(var);
                 }
-                Z_Free((*var).latchedString as *mut c_void)?;
+                Z_Free((*var).latchedString as *mut c_void);
             } else if strcmp(value, (*var).string) == 0 {
                 return Ok(var);
             }
@@ -332,7 +331,7 @@ pub unsafe fn Cvar_Set2(mut var_name: *const c_char, mut value: *const c_char, f
             return Ok(var);
         }
     } else if !(*var).latchedString.is_null() {
-        Z_Free((*var).latchedString as *mut c_void)?;
+        Z_Free((*var).latchedString as *mut c_void);
         (*var).latchedString = null_mut();
     }
 
@@ -342,7 +341,7 @@ pub unsafe fn Cvar_Set2(mut var_name: *const c_char, mut value: *const c_char, f
 
     (*var).modified = QTRUE;
     (*var).modificationCount = (*var).modificationCount.wrapping_add(1);
-    Z_Free((*var).string as *mut c_void)?;
+    Z_Free((*var).string as *mut c_void);
     set_string(var, value)?;
     Ok(var)
 }
@@ -381,7 +380,7 @@ pub unsafe fn Cvar_SetCheatState() -> ComResult<()> {
             // the CVAR_LATCHED|CVAR_CHEAT vars might escape the reset here
             // because of a different latchedString
             if !(*var).latchedString.is_null() {
-                Z_Free((*var).latchedString as *mut c_void)?;
+                Z_Free((*var).latchedString as *mut c_void);
                 (*var).latchedString = null_mut();
             }
             if strcmp((*var).resetString, (*var).string) != 0 {
@@ -546,7 +545,7 @@ pub unsafe fn Cvar_Restart_f() -> ComResult<()> {
             st().list.remove(k);
             for s in [(*var).name, (*var).string, (*var).latchedString, (*var).resetString] {
                 if !s.is_null() {
-                    Z_Free(s as *mut c_void)?;
+                    Z_Free(s as *mut c_void);
                 }
             }
             // the C clears sizeof(var) bytes: the pointer's size, so only

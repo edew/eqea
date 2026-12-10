@@ -285,9 +285,8 @@ pub(crate) unsafe fn BotImport_GetMemory(size: c_int) -> ComResult<*mut c_void> 
     Ok(Z_TagMalloc(size, TAG_BOTLIB as c_int)?)
 }
 
-pub(crate) unsafe fn BotImport_FreeMemory(ptr: *mut c_void) -> ComResult<()> {
-    Z_Free(ptr)?;
-    Ok(())
+pub(crate) unsafe fn BotImport_FreeMemory(ptr: *mut c_void) {
+    Z_Free(ptr);
 }
 
 pub(crate) unsafe fn BotImport_HunkAlloc(size: c_int) -> ComResult<*mut c_void> {
@@ -554,7 +553,7 @@ impl BotImport for SvBotImport {
         BotImport_GetMemory(size).or_raise()
     }
     unsafe fn FreeMemory(&self, ptr: *mut c_void) {
-        BotImport_FreeMemory(ptr).or_raise()
+        BotImport_FreeMemory(ptr)
     }
     unsafe fn AvailableMemory(&self) -> c_int {
         Z_AvailableMemory()

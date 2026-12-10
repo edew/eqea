@@ -944,16 +944,16 @@ CL_RequestMotd
 
 ===================
 */
-pub unsafe fn CL_RequestMotd() -> ComResult<()> {
+pub unsafe fn CL_RequestMotd() {
     let mut info = [0 as c_char; MAX_INFO_STRING as usize];
 
     if cl_motd.get().integer() == 0 {
-        return Ok(());
+        return;
     }
     com_printf!(c!("Resolving %s\n"), UPDATE_SERVER_NAME.as_ptr());
     if NET_StringToAdr(UPDATE_SERVER_NAME.as_ptr() as *const c_char, &mut client!().cls.updateServer) == 0 {
         com_printf!(c!("Couldn't resolve address\n"));
-        return Ok(());
+        return;
     }
     client!().cls.updateServer.port = BigShort(PORT_UPDATE as i16) as u16;
     com_printf!(
@@ -974,7 +974,7 @@ pub unsafe fn CL_RequestMotd() -> ComResult<()> {
     //   but I decided it was enough randomization
     let r1 = rand();
     let r2 = rand();
-    let ms = Com_Milliseconds()?;
+    let ms = Com_Milliseconds();
     com_sprintf!(
         client!().cls.updateChallenge.as_mut_ptr(),
         size_of::<[c_char; MAX_TOKEN_CHARS as usize]>() as c_int,
@@ -987,7 +987,6 @@ pub unsafe fn CL_RequestMotd() -> ComResult<()> {
     Info_SetValueForKey(info.as_mut_ptr(), c!("version"), com_version.get().string_ptr());
 
     net_out_of_band_print!(NS_CLIENT, client!().cls.updateServer, c!("getmotd \"%s\"\n"), info.as_ptr());
-    Ok(())
 }
 
 /*
@@ -1195,7 +1194,7 @@ pub unsafe fn CL_Connect_f() -> ComResult<()> {
     Cvar_Set(c!("ui_singlePlayerActive"), c!("0"))?;
 
     // fire a message off to the motd server
-    CL_RequestMotd()?;
+    CL_RequestMotd();
 
     // clear any previous "server full" type messages
     client!().clc.serverMessage[0] = 0;
@@ -2432,7 +2431,7 @@ pub unsafe fn CL_InitRef() -> ComResult<()> {
     ri.Error = Some(CL_RefError);
     ri.Milliseconds = Some(CL_ScaledMilliseconds);
     ri.Malloc = Some(CL_RefMalloc);
-    ri.Free = Some(qcommon::raising::z_free);
+    ri.Free = Some(Z_Free);
     ri.Hunk_Alloc = Some(qcommon::raising::hunk_alloc);
     ri.Hunk_AllocateTempMemory = Some(qcommon::raising::hunk_allocate_temp_memory);
     ri.Hunk_FreeTempMemory = Some(qcommon::raising::hunk_free_temp_memory);
@@ -2901,14 +2900,13 @@ pub unsafe fn server_status(
             return Ok(QTRUE);
         }
         // resend the request regularly
-        else if (*serverStatus).startTime
-            < Com_Milliseconds()?.wrapping_sub(cl_serverStatusResendTime.get().integer())
+        else if (*serverStatus).startTime < Com_Milliseconds().wrapping_sub(cl_serverStatusResendTime.get().integer())
         {
             (*serverStatus).print = qfalse;
             (*serverStatus).pending = qtrue;
             (*serverStatus).retrieved = qfalse;
             (*serverStatus).time = 0;
-            (*serverStatus).startTime = Com_Milliseconds()?;
+            (*serverStatus).startTime = Com_Milliseconds();
             net_out_of_band_print!(NS_CLIENT, to, c!("getstatus"));
             return Ok(QFALSE);
         }
@@ -2919,7 +2917,7 @@ pub unsafe fn server_status(
         (*serverStatus).print = qfalse;
         (*serverStatus).pending = qtrue;
         (*serverStatus).retrieved = qfalse;
-        (*serverStatus).startTime = Com_Milliseconds()?;
+        (*serverStatus).startTime = Com_Milliseconds();
         (*serverStatus).time = 0;
         net_out_of_band_print!(NS_CLIENT, to, c!("getstatus"));
         return Ok(QFALSE);
@@ -3023,7 +3021,7 @@ pub unsafe fn CL_ServerStatusResponse(from: netadr_t, msg: &mut msg_t) -> ComRes
     len = strlen(string);
     com_sprintf!(string.add(len), (SIZE - len) as c_int, c!("\\"));
 
-    (*serverStatus).time = Com_Milliseconds()?;
+    (*serverStatus).time = Com_Milliseconds();
     (*serverStatus).address = from;
     (*serverStatus).pending = qfalse;
     if (*serverStatus).print != 0 {

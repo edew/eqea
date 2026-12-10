@@ -733,7 +733,7 @@ pub(crate) unsafe fn SV_CloseDownload(cl: &mut client_t) -> ComResult<()> {
     // Free the temporary buffer space
     for b in cl.downloadBlocks.iter_mut() {
         if !b.is_null() {
-            Z_Free(*b as *mut c_void)?;
+            Z_Free(*b as *mut c_void);
             *b = null_mut();
         }
     }

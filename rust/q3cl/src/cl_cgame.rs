@@ -699,7 +699,7 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isiz
             0
         }
         CG_S_CLEARLOOPINGSOUNDS => {
-            S_ClearLoopingSounds(a(1) as _)?;
+            S_ClearLoopingSounds(a(1) as _);
             0
         }
         CG_S_ADDLOOPINGSOUND => {
@@ -711,7 +711,7 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isiz
             0
         }
         CG_S_STOPLOOPINGSOUND => {
-            S_StopLoopingSound(a(1) as _)?;
+            S_StopLoopingSound(a(1) as _);
             0
         }
         CG_S_UPDATEENTITYPOSITION => {

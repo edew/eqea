@@ -264,14 +264,14 @@ pub unsafe fn S_ChannelFree(snd: &mut Sound, v: *mut channel_t) {
     snd.freelist = v;
 }
 
-pub unsafe fn S_ChannelMalloc(snd: &mut Sound) -> ComResult<*mut channel_t> {
+pub unsafe fn S_ChannelMalloc(snd: &mut Sound) -> *mut channel_t {
     if snd.freelist.is_null() {
-        return Ok(null_mut());
+        return null_mut();
     }
     let v = snd.freelist;
     snd.freelist = *(snd.freelist as *mut *mut channel_t);
-    (*v).allocTime = Com_Milliseconds()?;
-    Ok(v)
+    (*v).allocTime = Com_Milliseconds();
+    v
 }
 
 pub unsafe fn S_ChannelSetup(snd: &mut Sound) {
@@ -586,7 +586,7 @@ unsafe fn start_sound(
         com_printf!(c!("%i : %s\n"), snd.s_paintedtime, (*sfx).soundName.as_ptr());
     }
 
-    let time = Com_Milliseconds()?;
+    let time = Com_Milliseconds();
 
     //	Com_Printf("playing %s\n", sfx->soundName);
     // pick a channel to play on
@@ -623,7 +623,7 @@ unsafe fn start_sound(
 
     (*sfx).lastTimeUsed = time;
 
-    ch = S_ChannelMalloc(snd)?; // entityNum, entchannel);
+    ch = S_ChannelMalloc(snd); // entityNum, entchannel);
     if ch.is_null() {
         ch = base;
 
@@ -757,35 +757,33 @@ continuous looping sounds are added each frame
 ==============================================================
 */
 
-pub unsafe fn S_StopLoopingSound(entityNum: c_int) -> ComResult<()> {
-    stop_looping_sound(SOUND.get(), entityNum)
+pub unsafe fn S_StopLoopingSound(entityNum: c_int) {
+    stop_looping_sound(SOUND.get(), entityNum);
 }
 
-unsafe fn stop_looping_sound(snd: &mut Sound, entityNum: c_int) -> ComResult<()> {
+unsafe fn stop_looping_sound(snd: &mut Sound, entityNum: c_int) {
     // the C writes outside snd.loopSounds here (see the module doc)
-    let Some(l) = loop_sound(snd, entityNum) else { return Ok(()) };
+    let Some(l) = loop_sound(snd, entityNum) else { return };
     l.active = qfalse;
     //	snd.loopSounds[entityNum].sfx = 0;
     l.kill = qfalse;
-    Ok(())
 }
 
-pub unsafe fn S_ClearLoopingSounds(killall: c_int) -> ComResult<()> {
-    clear_looping_sounds(SOUND.get(), killall)
+pub unsafe fn S_ClearLoopingSounds(killall: c_int) {
+    clear_looping_sounds(SOUND.get(), killall);
 }
 
-unsafe fn clear_looping_sounds(snd: &mut Sound, killall: c_int) -> ComResult<()> {
+unsafe fn clear_looping_sounds(snd: &mut Sound, killall: c_int) {
     for i in 0..MAX_GENTITIES as usize {
         if killall != 0
             || snd.loopSounds[i].kill == qtrue
             || (!snd.loopSounds[i].sfx.is_null() && (*snd.loopSounds[i].sfx).soundLength == 0)
         {
             snd.loopSounds[i].kill = qfalse;
-            stop_looping_sound(snd, i as c_int)?;
+            stop_looping_sound(snd, i as c_int);
         }
     }
     snd.numLoopChannels = 0;
-    Ok(())
 }
 
 /// Called during entity generation for a frame. Include velocity in case I
@@ -910,7 +908,7 @@ unsafe fn add_real_looping_sound(
 
 /// Spatialize all of the looping sounds. All sounds are on the same cycle,
 /// so any duplicates can just sum up the channel multipliers.
-pub unsafe fn S_AddLoopSounds(snd: &mut Sound) -> ComResult<()> {
+pub unsafe fn S_AddLoopSounds(snd: &mut Sound) {
     let mut left_total: c_int = 0;
     let mut right_total: c_int = 0;
     let mut left: c_int = 0;
@@ -918,7 +916,7 @@ pub unsafe fn S_AddLoopSounds(snd: &mut Sound) -> ComResult<()> {
 
     snd.numLoopChannels = 0;
 
-    let time = Com_Milliseconds()?;
+    let time = Com_Milliseconds();
 
     snd.loopFrame = snd.loopFrame.wrapping_add(1);
     for i in 0..MAX_GENTITIES as usize {
@@ -979,10 +977,9 @@ pub unsafe fn S_AddLoopSounds(snd: &mut Sound) -> ComResult<()> {
         (*ch).oldDopplerScale = (*loop_).oldDopplerScale;
         snd.numLoopChannels += 1;
         if snd.numLoopChannels == MAX_CHANNELS {
-            return Ok(());
+            return;
         }
     }
-    Ok(())
 }
 
 //=============================================================================
@@ -1191,7 +1188,7 @@ unsafe fn respatialize(
     }
 
     // add loopsounds
-    S_AddLoopSounds(snd)?;
+    S_AddLoopSounds(snd);
     Ok(())
 }
 
@@ -1299,7 +1296,7 @@ pub unsafe fn S_Update_(snd: &mut Sound) -> ComResult<()> {
         return Ok(());
     }
 
-    thisTime = Com_Milliseconds()? as f32;
+    thisTime = Com_Milliseconds() as f32;
 
     // Updates snd.s_soundtime
     S_GetSoundtime(snd)?;
@@ -1657,8 +1654,8 @@ pub unsafe fn S_UpdateBackgroundTrack(snd: &mut Sound) -> ComResult<()> {
     Ok(())
 }
 
-pub unsafe fn S_FreeOldestSound(snd: &mut Sound) -> ComResult<()> {
-    let mut oldest = Com_Milliseconds()?;
+pub unsafe fn S_FreeOldestSound(snd: &mut Sound) {
+    let mut oldest = Com_Milliseconds();
     let mut used: usize = 0;
 
     for i in 1..snd.s_numSfx.max(0) as usize {
@@ -1681,5 +1678,4 @@ pub unsafe fn S_FreeOldestSound(snd: &mut Sound) -> ComResult<()> {
     }
     (*sfx).inMemory = 0;
     (*sfx).soundData = null_mut();
-    Ok(())
 }

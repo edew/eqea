@@ -404,7 +404,7 @@ pub unsafe fn Field_Paste(edit: &mut field_t, overstrike: qboolean) -> ComResult
         i += 1;
     }
 
-    Z_Free(cbd as *mut c_void)?;
+    Z_Free(cbd as *mut c_void);
     Ok(())
 }
 
@@ -919,7 +919,7 @@ unsafe fn set_binding(keys: &mut [qkey_t; MAX_KEYS as usize], keynum: c_int, bin
 
     // free old bindings
     if !k.binding.is_null() {
-        Z_Free(k.binding as *mut c_void)?;
+        Z_Free(k.binding as *mut c_void);
     }
 
     // allocate memory for new binding

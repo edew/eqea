@@ -1266,10 +1266,10 @@ pub unsafe fn FS_FreeFileList(list: *mut *mut c_char) -> ComResult<()> {
     }
     let mut i = 0;
     while !(*list.add(i)).is_null() {
-        Z_Free(*list.add(i) as *mut c_void)?;
+        Z_Free(*list.add(i) as *mut c_void);
         i += 1;
     }
-    Z_Free(list as *mut c_void)?;
+    Z_Free(list as *mut c_void);
     Ok(())
 }
 
@@ -1330,7 +1330,7 @@ unsafe fn Sys_ConcatenateFileLists(lists: [*mut *mut c_char; 2]) -> ComResult<*m
     *dst = null_mut();
     for &l in &lists {
         if !l.is_null() {
-            Z_Free(l as *mut c_void)?;
+            Z_Free(l as *mut c_void);
         }
     }
     Ok(cat)
@@ -1480,7 +1480,7 @@ pub unsafe fn FS_SortFileList(filelist: *mut *mut c_char, numfiles: c_int) -> Co
         numsorted += 1;
     }
     std::ptr::copy_nonoverlapping(sorted, filelist, n);
-    Z_Free(sorted as *mut c_void)?;
+    Z_Free(sorted as *mut c_void);
     Ok(())
 }
 
