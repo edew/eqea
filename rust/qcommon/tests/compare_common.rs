@@ -913,14 +913,6 @@ fn chan_seen(c: &netchan_t) -> String {
     )
 }
 
-unsafe fn loop_bytes(c_side: bool) -> Vec<u8> {
-    if c_side {
-        cref_loopbacks.to_vec()
-    } else {
-        std::slice::from_raw_parts(addr_of_mut!(net::loopbacks) as *const u8, size_of::<[net::loopback_t; 2]>()).to_vec()
-    }
-}
-
 /// Moves every loopback packet for sock into the side's queue.
 unsafe fn drain(c_side: bool, side: &mut NetSide, sock: u32) {
     let mut buf = vec![0u8; MAX_MSGLEN];
@@ -962,14 +954,16 @@ proptest! {
             net::showpackets.set(CvarRef::from_ptr(SHOW[0]));
             net::showdrop.set(CvarRef::from_ptr(SHOW[1]));
             net::qport.set(CvarRef::from_ptr(SHOW[2]));
-            std::ptr::write_bytes(addr_of_mut!(cref_loopbacks) as *mut u8, 0, size_of::<[net::loopback_t; 2]>());
-            std::ptr::write_bytes(addr_of_mut!(net::loopbacks) as *mut u8, 0, size_of::<[net::loopback_t; 2]>());
-            prop_assert_eq!(size_of::<[net::loopback_t; 2]>(), 44944);
+            std::ptr::write_bytes(addr_of_mut!(cref_loopbacks) as *mut u8, 0, cref_loopbacks.len());
 
             let loopback = netadr_t { type_: net::NA_LOOPBACK, ip: [0; 4], ipx: [0; 10], port: 0 };
             let ip = netadr_t { type_: net::NA_IP, ip: [10, 1, 2, 3], ipx: [0; 10], port: 0x386d };
             let mut c = NetSide { chans: [Box::new(zeroed()), Box::new(zeroed())], queues: [vec![], vec![]] };
             let mut r = NetSide { chans: [Box::new(zeroed()), Box::new(zeroed())], queues: [vec![], vec![]] };
+            // the port's loopbacks emptied (the previous case's packets)
+            drain(false, &mut r, NS_CLIENT);
+            drain(false, &mut r, NS_SERVER);
+            r.queues = [vec![], vec![]];
             for (sock, remote) in [(NS_CLIENT, if client_ip { ip } else { loopback }), (NS_SERVER, loopback)] {
                 cref_Netchan_Setup(sock, &mut *c.chans[sock as usize] as *mut netchan_t as *mut c_void, ra(&remote), qport as c_int);
                 net::Netchan_Setup(sock, &mut *r.chans[sock as usize], remote, qport as c_int);
@@ -1074,9 +1068,6 @@ proptest! {
                     if q3testkit::state::enabled() {
                         same!(format!("{what} chan {s}"), chan_bytes(&c.chans[s]), chan_bytes(&r.chans[s]));
                     }
-                }
-                if q3testkit::state::enabled() {
-                    same!(format!("{what} loopbacks"), loop_bytes(true), loop_bytes(false));
                 }
             }
             // the packets still in the loopbacks

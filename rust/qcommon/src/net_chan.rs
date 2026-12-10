@@ -7,17 +7,27 @@
 //! - NET_OutOfBandData refuses a length that does not fit its
 //!   2*MAX_MSGLEN buffer (the C copies past it), and NET_SendLoopPacket a
 //!   length over MAX_PACKETLEN (the C copies past the loopback message).
-//! - NET_GetLoopPacket copies at most net_message->maxsize bytes.
+//! - NET_GetLoopPacket copies at most net_message->maxsize bytes, and of
+//!   a packet longer than a loopback message (MAX_PACKETLEN) only what the
+//!   message held (the C reads on past it, into the next message).
 //! - Netchan_Process copies a reassembled message to msg->data + 4 after
 //!   checking it against msg->maxsize alone, so up to 4 bytes past the
 //!   buffer; the copy here stops at msg->maxsize - 4 bytes.
+//!
+//!
+//! The state (the address string NET_AdrToString returns, the loopback
+//! queues) is [`NetState`] in one [`Global`]. The C's loopback ring of 16
+//! messages per socket, read from `get` and written at `send` with `get`
+//! catching up to `send - 16`, is a queue of at most 16 messages that
+//! drops the oldest.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 #![allow(non_snake_case, non_upper_case_globals, clippy::missing_safety_doc)]
 
 use q3shared::cvar::{CvarCell, CvarRef};
+use q3shared::global::Global;
+use std::collections::VecDeque;
 use std::ffi::{c_char, c_int, c_void};
-use std::ptr::addr_of_mut;
 
 use q3shared::libc::*;
 use q3shared::q_shared::{Q_strncpyz, ShortSwap};
@@ -405,11 +415,27 @@ pub unsafe extern "C" fn NET_CompareBaseAdr(a: netadr_t, b: netadr_t) -> c_int {
     0
 }
 
-static mut adr_string: [c_char; 64] = [0; 64];
+/// The network layer's state.
+pub struct NetState {
+    /// NET_AdrToString's result (its address is what the callers get)
+    adr_string: [c_char; 64],
+    /// the packets on their way to each socket (NS_CLIENT, NS_SERVER)
+    loopbacks: [VecDeque<LoopMsg>; 2],
+}
+
+static NET: Global<NetState> =
+    Global::new(NetState { adr_string: [0; 64], loopbacks: [VecDeque::new(), VecDeque::new()] });
+
+/// One loopback packet: its bytes (at most MAX_PACKETLEN of them) and the
+/// length it was sent with.
+struct LoopMsg {
+    data: Vec<u8>,
+    datalen: c_int,
+}
 
 #[no_mangle]
 pub unsafe extern "C" fn NET_AdrToString(a: netadr_t) -> *const c_char {
-    let s = addr_of_mut!(adr_string) as *mut c_char;
+    let s = NET.get().adr_string.as_mut_ptr();
 
     if a.type_ == NA_LOOPBACK {
         com_sprintf!(s, 64, c!("loopback"));
@@ -481,40 +507,13 @@ LOOPBACK BUFFERS FOR LOCAL PLAYER
 /// of maximum size
 const MAX_LOOPBACK: usize = 16;
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct loopmsg_t {
-    pub data: [u8; MAX_PACKETLEN],
-    pub datalen: c_int,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct loopback_t {
-    pub msgs: [loopmsg_t; MAX_LOOPBACK],
-    pub get: c_int,
-    pub send: c_int,
-}
-
-pub static mut loopbacks: [loopback_t; 2] = unsafe { std::mem::zeroed() };
-
 #[no_mangle]
 pub unsafe extern "C" fn NET_GetLoopPacket(sock: u32, net_from: *mut netadr_t, net_message: *mut msg_t) -> c_int {
-    let loop_ = &mut (*addr_of_mut!(loopbacks))[sock as usize & 1];
-
-    if loop_.send - loop_.get > MAX_LOOPBACK as c_int {
-        loop_.get = loop_.send - MAX_LOOPBACK as c_int;
-    }
-
-    if loop_.get >= loop_.send {
+    let Some(m) = NET.get().loopbacks[sock as usize & 1].pop_front() else {
         return 0;
-    }
+    };
 
-    let i = (loop_.get as usize) & (MAX_LOOPBACK - 1);
-    loop_.get += 1;
-
-    let m = &loop_.msgs[i];
-    let n = (m.datalen as usize).min((*net_message).maxsize.max(0) as usize);
+    let n = m.data.len().min((*net_message).maxsize.max(0) as usize);
     memcpy((*net_message).data as *mut c_void, m.data.as_ptr() as *const c_void, n);
     (*net_message).cursize = m.datalen;
     memset(net_from as *mut c_void, 0, std::mem::size_of::<netadr_t>());
@@ -523,16 +522,16 @@ pub unsafe extern "C" fn NET_GetLoopPacket(sock: u32, net_from: *mut netadr_t, n
 }
 
 pub unsafe fn NET_SendLoopPacket(sock: u32, length: c_int, data: *const c_void, _to: netadr_t) {
-    let loop_ = &mut (*addr_of_mut!(loopbacks))[(sock ^ 1) as usize & 1];
-
-    let i = (loop_.send as usize) & (MAX_LOOPBACK - 1);
-    loop_.send += 1;
+    let loop_ = &mut NET.get().loopbacks[(sock ^ 1) as usize & 1];
 
     // the C copies length bytes whatever it is; a loopback message holds
     // MAX_PACKETLEN
     let n = (length.max(0) as usize).min(MAX_PACKETLEN);
-    memcpy(loop_.msgs[i].data.as_mut_ptr() as *mut c_void, data, n);
-    loop_.msgs[i].datalen = length;
+    let data = std::slice::from_raw_parts(data as *const u8, n).to_vec();
+    loop_.push_back(LoopMsg { data, datalen: length });
+    if loop_.len() > MAX_LOOPBACK {
+        loop_.pop_front();
+    }
 }
 
 //=============================================================================
