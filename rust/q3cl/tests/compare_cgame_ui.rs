@@ -1062,15 +1062,15 @@ unsafe fn snd_start(show: &str) -> Vec<c_int> {
     ref_s_volume = pd::s_volume.as_ptr();
     pd::s_testsound.set(CvarRef::from_ptr(cvar(c"s_testsound", c"0")));
     ref_s_testsound = pd::s_testsound.as_ptr();
-    pd::s_soundStarted = 1;
+    (*pd::SOUND.as_ptr()).s_soundStarted = 1;
     *ref_snd_started() = 1;
-    pd::s_soundMuted = 0;
+    (*pd::SOUND.as_ptr()).s_soundMuted = 0;
     *ref_snd_muted() = 0;
     pd::dma = dma_t { channels: 2, samples: 16384, submission_chunk: 1, samplebits: 16, speed: 22050, buffer: null_mut() };
     ref_dma = pd::dma;
-    pd::s_paintedtime = 0;
+    (*pd::SOUND.as_ptr()).s_paintedtime = 0;
     ref_s_paintedtime = 0;
-    pd::s_soundtime = 0;
+    (*pd::SOUND.as_ptr()).s_soundtime = 0;
     ref_s_soundtime = 0;
     for (k, b) in SND_DUMMY.iter_mut().enumerate() {
         for (i, v) in b.sndChunk.iter_mut().enumerate() {
@@ -1079,20 +1079,20 @@ unsafe fn snd_start(show: &str) -> Vec<c_int> {
     }
     SND_DUMMY[0].next = addr_of_mut!(SND_DUMMY[1]);
     SND_DUMMY[1].next = null_mut();
-    pd::S_ChannelSetup();
+    pd::S_ChannelSetup(pd::SOUND.get());
     ref_S_ChannelSetup();
     for i in 0..1024 {
-        pd::loopSounds[i] = std::mem::zeroed();
+        (*pd::SOUND.as_ptr()).loopSounds[i] = std::mem::zeroed();
         *ref_snd_loopSounds().add(i) = std::mem::zeroed();
     }
-    pd::numLoopChannels = 0;
+    (*pd::SOUND.as_ptr()).numLoopChannels = 0;
     ref_numLoopChannels = 0;
     let mut handles = vec![];
     for k in 0..SND_NAMES {
         let name = CString::new(format!("sound/cgui{k}.wav")).unwrap();
-        let p = pd::S_FindName(name.as_ptr());
+        let p = pd::S_FindName(pd::SOUND.get(), name.as_ptr());
         let c = ref_snd_FindName(name.as_ptr());
-        let hp = p.offset_from(addr_of!(pd::s_knownSfx) as *const sfx_t) as c_int;
+        let hp = p.offset_from(addr_of!((*pd::SOUND.as_ptr()).s_knownSfx) as *const sfx_t) as c_int;
         let hc = c.offset_from(addr_of!(ref_s_knownSfx) as *const sfx_t) as c_int;
         assert_eq!(hp, hc, "sound handle of {k}");
         for s in [p, c] {
@@ -1132,20 +1132,20 @@ unsafe fn same_sound(what: &str, handles: &[c_int]) -> Result<(), TestCaseError>
     if !state() {
         return Ok(());
     }
-    let (pk, ck) = (addr_of!(pd::s_knownSfx) as *const sfx_t, addr_of!(ref_s_knownSfx) as *const sfx_t);
-    let (pb, cb) = (addr_of!(pd::s_channels) as *const channel_t, addr_of!(ref_s_channels) as *const channel_t);
-    prop_assert_eq!(channels_of(&pd::s_channels, pk, pb), channels_of(&ref_s_channels, ck, cb), "{}: s_channels", what);
+    let (pk, ck) = (addr_of!((*pd::SOUND.as_ptr()).s_knownSfx) as *const sfx_t, addr_of!(ref_s_knownSfx) as *const sfx_t);
+    let (pb, cb) = (addr_of!((*pd::SOUND.as_ptr()).s_channels) as *const channel_t, addr_of!(ref_s_channels) as *const channel_t);
+    prop_assert_eq!(channels_of(&(*pd::SOUND.as_ptr()).s_channels, pk, pb), channels_of(&ref_s_channels, ck, cb), "{}: s_channels", what);
     let fl = |p: *const channel_t, b: *const channel_t| if p.is_null() { -1 } else { p.offset_from(b) };
-    prop_assert_eq!(fl(pd::freelist, pb), fl(*ref_snd_channel_freelist(), cb), "{}: freelist", what);
-    prop_assert_eq!(pd::numLoopChannels, ref_numLoopChannels, "{}: numLoopChannels", what);
-    let (pl, cl) = (addr_of!(pd::loop_channels) as *const channel_t, addr_of!(ref_loop_channels) as *const channel_t);
+    prop_assert_eq!(fl((*pd::SOUND.as_ptr()).freelist, pb), fl(*ref_snd_channel_freelist(), cb), "{}: freelist", what);
+    prop_assert_eq!((*pd::SOUND.as_ptr()).numLoopChannels, ref_numLoopChannels, "{}: numLoopChannels", what);
+    let (pl, cl) = (addr_of!((*pd::SOUND.as_ptr()).loop_channels) as *const channel_t, addr_of!(ref_loop_channels) as *const channel_t);
     prop_assert_eq!(
-        channels_of(&pd::loop_channels[..pd::numLoopChannels as usize], pk, pl),
+        channels_of(&(&(*pd::SOUND.as_ptr()).loop_channels)[..(*pd::SOUND.as_ptr()).numLoopChannels as usize], pk, pl),
         channels_of(&ref_loop_channels[..ref_numLoopChannels as usize], ck, cl),
         "{}: loop_channels", what
     );
     for i in 0..1024 {
-        let mut a = pd::loopSounds[i];
+        let mut a = (*pd::SOUND.as_ptr()).loopSounds[i];
         let mut b = *ref_snd_loopSounds().add(i);
         if !a.sfx.is_null() {
             a.sfx = a.sfx.offset_from(pk) as usize as *mut sfx_t;
@@ -1155,13 +1155,13 @@ unsafe fn same_sound(what: &str, handles: &[c_int]) -> Result<(), TestCaseError>
         }
         prop_assert_eq!(bytes_of(&a), bytes_of(&b), "{}: loopSounds[{}]", what, i);
     }
-    prop_assert_eq!(pd::listener_number, *ref_snd_listener_number(), "{}: listener_number", what);
+    prop_assert_eq!((*pd::SOUND.as_ptr()).listener_number, *ref_snd_listener_number(), "{}: listener_number", what);
     let lo = std::slice::from_raw_parts(ref_snd_listener_origin(), 3);
-    prop_assert_eq!(bytes_of(&pd::listener_origin), bytes_of(&*(lo.as_ptr() as *const [f32; 3])), "{}: listener_origin", what);
+    prop_assert_eq!(bytes_of(&(*pd::SOUND.as_ptr()).listener_origin), bytes_of(&*(lo.as_ptr() as *const [f32; 3])), "{}: listener_origin", what);
     let la = std::slice::from_raw_parts(ref_snd_listener_axis(), 9);
-    prop_assert_eq!(bytes_of(&pd::listener_axis), bytes_of(&*(la.as_ptr() as *const [f32; 9])), "{}: listener_axis", what);
+    prop_assert_eq!(bytes_of(&(*pd::SOUND.as_ptr()).listener_axis), bytes_of(&*(la.as_ptr() as *const [f32; 9])), "{}: listener_axis", what);
     for &h in handles {
-        prop_assert_eq!(pd::s_knownSfx[h as usize].lastTimeUsed, ref_s_knownSfx[h as usize].lastTimeUsed, "{}: lastTimeUsed", what);
+        prop_assert_eq!((*pd::SOUND.as_ptr()).s_knownSfx[h as usize].lastTimeUsed, ref_s_knownSfx[h as usize].lastTimeUsed, "{}: lastTimeUsed", what);
     }
     Ok(())
 }
@@ -1274,7 +1274,7 @@ proptest! {
         }
         unsafe {
             mix(msec)?;
-            pd::s_soundStarted = 0;
+            (*pd::SOUND.as_ptr()).s_soundStarted = 0;
             *ref_snd_started() = 0;
         }
     }

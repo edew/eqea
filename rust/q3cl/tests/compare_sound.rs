@@ -21,6 +21,13 @@ use common::*;
 use proptest::prelude::*;
 use q3cl::{snd_dma as pd, snd_mem as pm, snd_mix as px};
 
+/// The port's sound globals, as a place
+macro_rules! ps {
+    () => {
+        (*pd::SOUND.as_ptr())
+    };
+}
+
 extern "C" {
     fn ref_SND_setup();
     fn ref_SND_free(v: *mut sndBuffer);
@@ -108,7 +115,7 @@ static SND_INIT: Once = Once::new();
 /// Both sides' chunk allocators (SND_setup, 8 MB each).
 fn snd_setup() {
     SND_INIT.call_once(|| unsafe {
-        pm::SND_setup();
+        pm::SND_setup(&mut ps!().mem);
         ref_SND_setup();
     });
     take_log();
@@ -117,7 +124,7 @@ fn snd_setup() {
 unsafe fn free_chain_port(mut c: *mut sndBuffer) {
     while !c.is_null() {
         let n = (*c).next;
-        pm::SND_free(c);
+        pm::SND_free(&mut ps!().mem, c);
         c = n;
     }
 }
@@ -225,18 +232,17 @@ proptest! {
         unsafe {
             pd::dma.speed = speed;
             ref_dma.speed = speed;
-            pm::iff_start = data.as_mut_ptr();
-            pm::iff_end = data.as_mut_ptr().add(data.len());
+            let iff = pm::Iff::new(data.as_mut_ptr(), data.len() as c_int);
             let mut a: sfx_t = std::mem::zeroed();
             let mut b: sfx_t = std::mem::zeroed();
             a.soundLength = nsamples;
             b.soundLength = nsamples;
-            pm::ResampleSfx(&mut a, inrate, width, data.as_mut_ptr());
+            pm::ResampleSfx(&mut ps!(), &iff, &mut a, inrate, width, data.as_mut_ptr());
             ref_snd_ResampleSfx(&mut b, inrate, width, data.as_mut_ptr(), 0);
             prop_assert_eq!(a.soundLength, b.soundLength);
             let out = a.soundLength.max(0) as usize;
             let used = |k: usize| (out - 1024 * k).min(1024) * 2;
-            let ca = chain(a.soundData, pm::buffer, used);
+            let ca = chain(a.soundData, ps!().mem.buffer.as_mut_ptr(), used);
             let cb = chain(b.soundData, *ref_snd_mem_buffer(), used);
             prop_assert_eq!(ca.len(), cb.len());
             for (x, y) in ca.iter().zip(cb.iter()) {
@@ -461,7 +467,7 @@ unsafe fn run_mix(m: &Mix) -> Result<(), TestCaseError> {
     ref_dma = d(&mut buf_c);
 
     for (chs, loops, nloop) in [
-        (addr_of_mut!(pd::s_channels), addr_of_mut!(pd::loop_channels), addr_of_mut!(pd::numLoopChannels)),
+        (addr_of_mut!(ps!().s_channels), addr_of_mut!(ps!().loop_channels), addr_of_mut!(ps!().numLoopChannels)),
         (addr_of_mut!(ref_s_channels), addr_of_mut!(ref_loop_channels), addr_of_mut!(ref_numLoopChannels)),
     ] {
         for ch in (*chs).iter_mut() {
@@ -475,30 +481,30 @@ unsafe fn run_mix(m: &Mix) -> Result<(), TestCaseError> {
         }
         *nloop = m.loops.len() as c_int;
     }
-    pd::s_rawsamples.copy_from_slice(&raw);
+    ps!().s_rawsamples.copy_from_slice(&raw);
     ref_s_rawsamples.copy_from_slice(&raw);
-    pd::s_rawend = m.painted.wrapping_add(m.raw).max(0);
-    ref_s_rawend = pd::s_rawend;
-    pd::s_paintedtime = m.painted;
+    ps!().s_rawend = m.painted.wrapping_add(m.raw).max(0);
+    ref_s_rawend = ps!().s_rawend;
+    ps!().s_paintedtime = m.painted;
     ref_s_paintedtime = m.painted;
     let pb = std::slice::from_raw_parts_mut(ref_snd_paintbuffer(), 4096);
-    for (i, p) in px::paintbuffer.iter_mut().enumerate() {
+    for (i, p) in ps!().paintbuffer.iter_mut().enumerate() {
         *p = portable_samplepair_t { left: i as i32, right: -(i as i32) };
         pb[i] = *p;
     }
 
     let endtime = m.painted + m.span;
-    px::S_PaintChannels(endtime);
+    px::S_PaintChannels(&mut ps!(), endtime);
     ref_S_PaintChannels(endtime);
 
     // the mixer's own state (state mode only): what it mixed shows in the
     // DMA buffer
     if state() {
-        prop_assert_eq!(pd::s_paintedtime, ref_s_paintedtime);
-        prop_assert_eq!(px::snd_vol, *ref_snd_vol());
+        prop_assert_eq!(ps!().s_paintedtime, ref_s_paintedtime);
+        prop_assert_eq!(ps!().snd_vol, *ref_snd_vol());
         for i in 0..4096 {
             prop_assert_eq!(
-                (px::paintbuffer[i].left, px::paintbuffer[i].right),
+                (ps!().paintbuffer[i].left, ps!().paintbuffer[i].right),
                 (pb[i].left, pb[i].right),
                 "paintbuffer[{}]",
                 i
@@ -539,8 +545,8 @@ proptest! {
         unsafe {
             let mut axis = [[0f32; 3]; 3];
             q3shared::q_math::AnglesToAxis(angles.as_ptr(), axis.as_mut_ptr());
-            pd::listener_origin = listener;
-            pd::listener_axis = axis;
+            ps!().listener_origin = listener;
+            ps!().listener_axis = axis;
             std::ptr::copy_nonoverlapping(listener.as_ptr(), ref_snd_listener_origin(), 3);
             std::ptr::copy_nonoverlapping(axis.as_ptr() as *const f32, ref_snd_listener_axis(), 9);
             pd::dma.channels = channels;
@@ -548,7 +554,7 @@ proptest! {
             let (mut l1, mut r1, mut l2, mut r2) = (0, 0, 0, 0);
             let mut o1 = origin;
             let mut o2 = origin;
-            pd::S_SpatializeOrigin(o1.as_mut_ptr(), master, &mut l1, &mut r1);
+            pd::S_SpatializeOrigin(&mut ps!(), o1.as_mut_ptr(), master, &mut l1, &mut r1);
             ref_S_SpatializeOrigin(o2.as_mut_ptr(), master, &mut l2, &mut r2);
             prop_assert_eq!((l1, r1), (l2, r2));
         }
@@ -580,14 +586,14 @@ unsafe fn start_both(sounds: &[Sound], show: &str) {
     ref_s_volume = pd::s_volume.as_ptr();
     pd::s_testsound.set(CvarRef::from_ptr(get(c"s_testsound")));
     ref_s_testsound = pd::s_testsound.as_ptr();
-    pd::s_soundStarted = 1;
+    ps!().s_soundStarted = 1;
     *ref_snd_started() = 1;
-    pd::s_soundMuted = 0;
+    ps!().s_soundMuted = 0;
     *ref_snd_muted() = 0;
-    pd::S_ChannelSetup();
+    pd::S_ChannelSetup(&mut ps!());
     ref_S_ChannelSetup();
     for (known, num) in [
-        (addr_of_mut!(pd::s_knownSfx) as *mut sfx_t, addr_of_mut!(pd::s_numSfx)),
+        (addr_of_mut!(ps!().s_knownSfx) as *mut sfx_t, addr_of_mut!(ps!().s_numSfx)),
         (addr_of_mut!(ref_s_knownSfx) as *mut sfx_t, addr_of_mut!(ref_s_numSfx)),
     ] {
         for (k, s) in sounds.iter().enumerate() {
@@ -598,13 +604,13 @@ unsafe fn start_both(sounds: &[Sound], show: &str) {
         *num = sounds.len() as c_int;
     }
     let ls = std::slice::from_raw_parts_mut(ref_snd_loopSounds(), 1024);
-    for (a, b) in pd::loopSounds.iter_mut().zip(ls.iter_mut()) {
+    for (a, b) in ps!().loopSounds.iter_mut().zip(ls.iter_mut()) {
         *a = std::mem::zeroed();
         *b = std::mem::zeroed();
     }
-    pd::numLoopChannels = 0;
+    ps!().numLoopChannels = 0;
     ref_numLoopChannels = 0;
-    pd::s_rawend = 0;
+    ps!().s_rawend = 0;
     ref_s_rawend = 0;
     take_log();
 }
@@ -663,25 +669,25 @@ unsafe fn compare_system(sounds_len: usize) -> Result<(), TestCaseError> {
     if !state() {
         return Ok(());
     }
-    let (pb_, cb_) = (addr_of!(pd::s_channels) as *const channel_t, addr_of!(ref_s_channels) as *const channel_t);
+    let (pb_, cb_) = (addr_of!(ps!().s_channels) as *const channel_t, addr_of!(ref_s_channels) as *const channel_t);
     prop_assert_eq!(
-        channels_of(&pd::s_channels, addr_of!(pd::s_knownSfx) as *const sfx_t, pb_),
+        channels_of(&ps!().s_channels, addr_of!(ps!().s_knownSfx) as *const sfx_t, pb_),
         channels_of(&ref_s_channels, addr_of!(ref_s_knownSfx) as *const sfx_t, cb_)
     );
     let fl = |p: *const channel_t, b: *const channel_t| if p.is_null() { -1 } else { p.offset_from(b) };
-    prop_assert_eq!(fl(pd::freelist, pb_), fl(*ref_snd_channel_freelist(), cb_));
-    prop_assert_eq!(pd::numLoopChannels, ref_numLoopChannels);
-    let (pl_, cl_) = (addr_of!(pd::loop_channels) as *const channel_t, addr_of!(ref_loop_channels) as *const channel_t);
+    prop_assert_eq!(fl(ps!().freelist, pb_), fl(*ref_snd_channel_freelist(), cb_));
+    prop_assert_eq!(ps!().numLoopChannels, ref_numLoopChannels);
+    let (pl_, cl_) = (addr_of!(ps!().loop_channels) as *const channel_t, addr_of!(ref_loop_channels) as *const channel_t);
     prop_assert_eq!(
-        channels_of(&pd::loop_channels[..pd::numLoopChannels as usize], addr_of!(pd::s_knownSfx) as *const sfx_t, pl_),
+        channels_of(&(&ps!().loop_channels)[..ps!().numLoopChannels as usize], addr_of!(ps!().s_knownSfx) as *const sfx_t, pl_),
         channels_of(&ref_loop_channels[..ref_numLoopChannels as usize], addr_of!(ref_s_knownSfx) as *const sfx_t, cl_)
     );
     let ls = std::slice::from_raw_parts(ref_snd_loopSounds(), 1024);
     for i in 0..1024 {
-        let mut a = pd::loopSounds[i];
+        let mut a = ps!().loopSounds[i];
         let mut b = ls[i];
         if !a.sfx.is_null() {
-            a.sfx = a.sfx.offset_from(addr_of!(pd::s_knownSfx) as *const sfx_t) as usize as *mut sfx_t;
+            a.sfx = a.sfx.offset_from(addr_of!(ps!().s_knownSfx) as *const sfx_t) as usize as *mut sfx_t;
         }
         if !b.sfx.is_null() {
             b.sfx = b.sfx.offset_from(addr_of!(ref_s_knownSfx) as *const sfx_t) as usize as *mut sfx_t;
@@ -689,15 +695,15 @@ unsafe fn compare_system(sounds_len: usize) -> Result<(), TestCaseError> {
         prop_assert_eq!(bytes_of(&a), bytes_of(&b), "loopSounds[{}]", i);
     }
     prop_assert_eq!(
-        (pd::s_paintedtime, pd::s_soundtime, pd::s_rawend),
+        (ps!().s_paintedtime, ps!().s_soundtime, ps!().s_rawend),
         (ref_s_paintedtime, ref_s_soundtime, ref_s_rawend)
     );
-    prop_assert_eq!(bytes_of(&pd::s_rawsamples), bytes_of(&ref_s_rawsamples));
+    prop_assert_eq!(bytes_of(&ps!().s_rawsamples), bytes_of(&ref_s_rawsamples));
     for k in 0..sounds_len {
-        prop_assert_eq!(pd::s_knownSfx[k].lastTimeUsed, ref_s_knownSfx[k].lastTimeUsed);
+        prop_assert_eq!(ps!().s_knownSfx[k].lastTimeUsed, ref_s_knownSfx[k].lastTimeUsed);
     }
     let pb = std::slice::from_raw_parts(ref_snd_paintbuffer(), 4096);
-    prop_assert_eq!(bytes_of(&px::paintbuffer), bytes_of(&*(pb.as_ptr() as *const [portable_samplepair_t; 4096])));
+    prop_assert_eq!(bytes_of(&ps!().paintbuffer), bytes_of(&*(pb.as_ptr() as *const [portable_samplepair_t; 4096])));
     Ok(())
 }
 
@@ -718,9 +724,9 @@ proptest! {
             let ch = if stereo { 2 } else { 1 };
             pd::dma = dma_t { channels: ch, samples: dsamples as i32, submission_chunk: 1, samplebits: 16, speed: 22050, buffer: buf_p.as_mut_ptr() };
             ref_dma = dma_t { channels: ch, samples: dsamples as i32, submission_chunk: 1, samplebits: 16, speed: 22050, buffer: buf_c.as_mut_ptr() };
-            pd::s_paintedtime = 0;
+            ps!().s_paintedtime = 0;
             ref_s_paintedtime = 0;
-            pd::s_soundtime = 0;
+            ps!().s_soundtime = 0;
             ref_s_soundtime = 0;
             let mut msec = 1000;
             let mut dmapos = 0;
@@ -804,7 +810,7 @@ proptest! {
             prop_assert_eq!(&buf_p, &buf_c);
             pd::dma.buffer = null_mut();
             ref_dma.buffer = null_mut();
-            pd::s_soundStarted = 0;
+            ps!().s_soundStarted = 0;
             *ref_snd_started() = 0;
         }
     }
@@ -847,7 +853,7 @@ fn info_and_list() {
         ref_S_SoundList_f();
         let b = take_log();
         assert_eq!(a, b);
-        pd::s_soundStarted = 0;
+        ps!().s_soundStarted = 0;
         *ref_snd_started() = 0;
         pd::dma.buffer = null_mut();
         ref_dma.buffer = null_mut();

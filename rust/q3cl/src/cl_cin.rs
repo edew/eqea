@@ -82,7 +82,7 @@ use crate::cl_main::{cl_inGameVideo, cls, re, CL_ScaledMilliseconds};
 use crate::cl_scrn::SCR_AdjustFrom640;
 use crate::cl_ui::uivm;
 use crate::shared::*;
-use crate::snd_dma::{s_rawend, s_soundtime, S_RawSamples, S_StopAllSounds, S_Update};
+use crate::snd_dma::{S_RawSamples, S_RawSamplesStartNow, S_StopAllSounds, S_Update};
 
 const MAXSIZE: c_long = 8;
 const MINSIZE: c_long = 4;
@@ -893,7 +893,7 @@ pub unsafe fn RoQInterrupt(s: &mut Cinematics) {
                 if (*c).silent == 0 {
                     if (*c).numQuads == -1 {
                         S_Update();
-                        s_rawend = s_soundtime;
+                        S_RawSamplesStartNow();
                     }
                     // reads and writes the size rounded up to even
                     let n = ((*c).RoQFrameSize as usize).min(avail & !1).min(sbuf.len());
@@ -1221,7 +1221,7 @@ pub unsafe extern "C" fn CIN_PlayCinematic(
 
         Con_Close();
 
-        s_rawend = s_soundtime;
+        S_RawSamplesStartNow();
 
         return s.currentHandle;
     }

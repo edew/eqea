@@ -149,8 +149,8 @@ unsafe fn port_side() -> Side {
             addr_of_mut!((*port::CIN.as_ptr()).ROQ_VR_tab) as *mut c_long,
         ],
         cls: addr_of_mut!(q3cl::cl_main::cls),
-        s_rawend: addr_of_mut!(q3cl::snd_dma::s_rawend),
-        s_rawsamples: addr_of!(q3cl::snd_dma::s_rawsamples),
+        s_rawend: addr_of_mut!((*q3cl::snd_dma::SOUND.as_ptr()).s_rawend),
+        s_rawsamples: addr_of!((*q3cl::snd_dma::SOUND.as_ptr()).s_rawsamples),
         rll: [
             |i, o, n, sg, f| unsafe { port::RllDecodeMonoToStereo(port::CIN.get(), i, o, n, sg, f) },
             |i, o, n, sg, f| unsafe { port::RllDecodeStereoToStereo(port::CIN.get(), i, o, n, sg, f) },
