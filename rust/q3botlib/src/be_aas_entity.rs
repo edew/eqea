@@ -6,6 +6,7 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
+use q3shared::index::Idx;
 use std::ffi::c_int;
 
 use crate::be_aas_main::AasWorld;
@@ -18,7 +19,7 @@ const SOLID_BSP: c_int = q3types::SOLID_BSP as c_int;
 const ET_MOVER: c_int = 4;
 
 // defined in other botlib files
-use crate::be_aas_bspq3::{AAS_BSPLinkEntity, AAS_BSPModelMinsMaxsOrigin, AAS_UnlinkFromBSPLeaves};
+use crate::be_aas_bspq3::AAS_BSPModelMinsMaxsOrigin;
 use crate::be_aas_main::aas_time;
 use crate::be_aas_sample::{AAS_LinkEntityClientBBox, AAS_UnlinkFromAreas};
 
@@ -36,12 +37,8 @@ pub(crate) unsafe fn aas_update_entity(entnum: c_int, state: *mut bot_entitystat
     if state.is_null() {
         //unlink the entity
         AAS_UnlinkFromAreas((*ent).areas, aasworld);
-        //unlink the entity from the BSP leaves
-        AAS_UnlinkFromBSPLeaves((*ent).leaves);
         //
-        (*ent).areas = null_mut();
-        //
-        (*ent).leaves = null_mut();
+        (*ent).areas = Idx::NONE;
         return BLERR_NOERROR;
     }
     let i = &mut (*ent).i;
@@ -114,10 +111,6 @@ pub(crate) unsafe fn aas_update_entity(entnum: c_int, state: *mut bot_entitystat
             //relink the entity to the AAS areas (use the larges bbox)
             (*ent).areas =
                 AAS_LinkEntityClientBBox(absmins.as_mut_ptr(), absmaxs.as_mut_ptr(), entnum, PRESENCE_NORMAL, aasworld);
-            //unlink the entity from the BSP leaves
-            AAS_UnlinkFromBSPLeaves((*ent).leaves);
-            //link the entity to the world BSP tree
-            (*ent).leaves = AAS_BSPLinkEntity(absmins.as_mut_ptr(), absmaxs.as_mut_ptr(), entnum, 0);
         }
     }
     BLERR_NOERROR
@@ -218,8 +211,7 @@ pub(crate) unsafe fn AAS_OriginOfMoverWithModelNum(modelnum: c_int, origin: *mut
 
 pub(crate) unsafe fn AAS_ResetEntityLinks(aasworld: &mut AasWorld) {
     for i in 0..aasworld.maxentities.max(0) as usize {
-        (*aasworld.entities.as_mut_ptr().add(i)).areas = null_mut();
-        (*aasworld.entities.as_mut_ptr().add(i)).leaves = null_mut();
+        aasworld.entities[i].areas = Idx::NONE;
     }
 }
 
@@ -235,9 +227,7 @@ pub(crate) unsafe fn AAS_UnlinkInvalidEntities(aasworld: &mut AasWorld) {
         let ent = aasworld.entities.as_mut_ptr().add(i);
         if (*ent).i.valid == 0 {
             AAS_UnlinkFromAreas((*ent).areas, aasworld);
-            (*ent).areas = null_mut();
-            AAS_UnlinkFromBSPLeaves((*ent).leaves);
-            (*ent).leaves = null_mut();
+            (*ent).areas = Idx::NONE;
         }
     }
 }

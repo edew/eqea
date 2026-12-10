@@ -446,68 +446,17 @@ impl Default for aas_stringindex_s {
     }
 }
 pub type aas_stringindex_t = aas_stringindex_s;
-#[repr(C)]
+/// An entity's link into an area: in the area's list of entities and the
+/// entity's list of areas. The links are indices in AasWorld::linkheap.
 #[derive(Copy, Clone)]
-pub struct aas_link_s {
+pub struct aas_link_t {
     pub entnum: ::std::ffi::c_int,
     pub areanum: ::std::ffi::c_int,
-    pub next_ent: *mut aas_link_s,
-    pub prev_ent: *mut aas_link_s,
-    pub next_area: *mut aas_link_s,
-    pub prev_area: *mut aas_link_s,
+    pub next_ent: q3shared::index::Idx,
+    pub prev_ent: q3shared::index::Idx,
+    pub next_area: q3shared::index::Idx,
+    pub prev_area: q3shared::index::Idx,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of aas_link_s"][::std::mem::size_of::<aas_link_s>() - 40usize];
-    ["Alignment of aas_link_s"][::std::mem::align_of::<aas_link_s>() - 8usize];
-    ["Offset of field: aas_link_s::entnum"][::std::mem::offset_of!(aas_link_s, entnum) - 0usize];
-    ["Offset of field: aas_link_s::areanum"][::std::mem::offset_of!(aas_link_s, areanum) - 4usize];
-    ["Offset of field: aas_link_s::next_ent"][::std::mem::offset_of!(aas_link_s, next_ent) - 8usize];
-    ["Offset of field: aas_link_s::prev_ent"][::std::mem::offset_of!(aas_link_s, prev_ent) - 16usize];
-    ["Offset of field: aas_link_s::next_area"][::std::mem::offset_of!(aas_link_s, next_area) - 24usize];
-    ["Offset of field: aas_link_s::prev_area"][::std::mem::offset_of!(aas_link_s, prev_area) - 32usize];
-};
-impl Default for aas_link_s {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-pub type aas_link_t = aas_link_s;
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct bsp_link_s {
-    pub entnum: ::std::ffi::c_int,
-    pub leafnum: ::std::ffi::c_int,
-    pub next_ent: *mut bsp_link_s,
-    pub prev_ent: *mut bsp_link_s,
-    pub next_leaf: *mut bsp_link_s,
-    pub prev_leaf: *mut bsp_link_s,
-}
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of bsp_link_s"][::std::mem::size_of::<bsp_link_s>() - 40usize];
-    ["Alignment of bsp_link_s"][::std::mem::align_of::<bsp_link_s>() - 8usize];
-    ["Offset of field: bsp_link_s::entnum"][::std::mem::offset_of!(bsp_link_s, entnum) - 0usize];
-    ["Offset of field: bsp_link_s::leafnum"][::std::mem::offset_of!(bsp_link_s, leafnum) - 4usize];
-    ["Offset of field: bsp_link_s::next_ent"][::std::mem::offset_of!(bsp_link_s, next_ent) - 8usize];
-    ["Offset of field: bsp_link_s::prev_ent"][::std::mem::offset_of!(bsp_link_s, prev_ent) - 16usize];
-    ["Offset of field: bsp_link_s::next_leaf"][::std::mem::offset_of!(bsp_link_s, next_leaf) - 24usize];
-    ["Offset of field: bsp_link_s::prev_leaf"][::std::mem::offset_of!(bsp_link_s, prev_leaf) - 32usize];
-};
-impl Default for bsp_link_s {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-pub type bsp_link_t = bsp_link_s;
 #[repr(C)]
 #[derive(Default, Copy, Clone)]
 pub struct bsp_entdata_s {
@@ -530,31 +479,12 @@ const _: () = {
     ["Offset of field: bsp_entdata_s::modelnum"][::std::mem::offset_of!(bsp_entdata_s, modelnum) - 52usize];
 };
 pub type bsp_entdata_t = bsp_entdata_s;
-#[repr(C)]
 #[derive(Copy, Clone)]
-pub struct aas_entity_s {
+pub struct aas_entity_t {
     pub i: aas_entityinfo_t,
-    pub areas: *mut aas_link_t,
-    pub leaves: *mut bsp_link_t,
+    /// the first link of the areas the entity is in (AasWorld::linkheap)
+    pub areas: q3shared::index::Idx,
 }
-#[allow(clippy::unnecessary_operation, clippy::identity_op)]
-const _: () = {
-    ["Size of aas_entity_s"][::std::mem::size_of::<aas_entity_s>() - 160usize];
-    ["Alignment of aas_entity_s"][::std::mem::align_of::<aas_entity_s>() - 8usize];
-    ["Offset of field: aas_entity_s::i"][::std::mem::offset_of!(aas_entity_s, i) - 0usize];
-    ["Offset of field: aas_entity_s::areas"][::std::mem::offset_of!(aas_entity_s, areas) - 144usize];
-    ["Offset of field: aas_entity_s::leaves"][::std::mem::offset_of!(aas_entity_s, leaves) - 152usize];
-};
-impl Default for aas_entity_s {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-pub type aas_entity_t = aas_entity_s;
 #[repr(C)]
 #[derive(Default, Copy, Clone)]
 pub struct aas_settings_s {

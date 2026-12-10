@@ -8,6 +8,7 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
+use q3shared::index::Idx;
 use std::ffi::{c_char, c_int};
 
 use crate::l_libvar::LibVarValue;
@@ -117,26 +118,28 @@ pub(crate) unsafe fn AAS_AreaVolume(areanum: c_int, aasworld: &mut AasWorld) -> 
     volume
 }
 
-pub(crate) unsafe fn AAS_BestReachableLinkArea(areas: *mut aas_link_t, aasworld: &mut AasWorld) -> c_int {
+pub(crate) unsafe fn AAS_BestReachableLinkArea(areas: Idx, aasworld: &mut AasWorld) -> c_int {
     let mut link = areas;
-    while !link.is_null() {
-        if AAS_AreaGrounded((*link).areanum, aasworld) != 0 || AAS_AreaSwim((*link).areanum, aasworld) != 0 {
-            return (*link).areanum;
+    while let Some(l) = link.get() {
+        let areanum = aasworld.linkheap[l].areanum;
+        if AAS_AreaGrounded(areanum, aasworld) != 0 || AAS_AreaSwim(areanum, aasworld) != 0 {
+            return areanum;
         }
-        link = (*link).next_area;
+        link = aasworld.linkheap[l].next_area;
     }
     //
     link = areas;
-    while !link.is_null() {
-        if (*link).areanum != 0 {
-            return (*link).areanum;
+    while let Some(l) = link.get() {
+        let areanum = aasworld.linkheap[l].areanum;
+        if areanum != 0 {
+            return areanum;
         }
         //FIXME: this is a bad idea when the reachability is not yet
         // calculated when the level items are loaded
-        if aas_area_reachability((*link).areanum, aasworld) != 0 {
-            return (*link).areanum;
+        if aas_area_reachability(areanum, aasworld) != 0 {
+            return areanum;
         }
-        link = (*link).next_area;
+        link = aasworld.linkheap[l].next_area;
     }
     0
 }
@@ -271,13 +274,13 @@ pub(crate) unsafe fn aas_best_reachable_from_jump_pad_area(
             let areas =
                 AAS_LinkEntityClientBBox(absmins.as_mut_ptr(), absmaxs.as_mut_ptr(), -1, PRESENCE_CROUCH, aasworld);
             let mut link = areas;
-            while !link.is_null() {
-                if aas_area_jump_pad((*link).areanum, aasworld) != 0 {
+            while let Some(l) = link.get() {
+                if aas_area_jump_pad(aasworld.linkheap[l].areanum, aasworld) != 0 {
                     break;
                 }
-                link = (*link).next_area;
+                link = aasworld.linkheap[l].next_area;
             }
-            if link.is_null() {
+            if link.is_none() {
                 bprint!(PRT_MESSAGE, "trigger_push not in any jump pad area\n");
                 AAS_UnlinkFromAreas(areas, aasworld);
                 break 'body;
@@ -305,15 +308,16 @@ pub(crate) unsafe fn aas_best_reachable_from_jump_pad_area(
                 let mut bestareanum = 0;
                 let mut bestareavolume: f32 = 0.0;
                 link = areas;
-                while !link.is_null() {
-                    if aas_area_jump_pad((*link).areanum, aasworld) != 0 {
-                        let volume = AAS_AreaVolume((*link).areanum, aasworld);
+                while let Some(l) = link.get() {
+                    let areanum = aasworld.linkheap[l].areanum;
+                    if aas_area_jump_pad(areanum, aasworld) != 0 {
+                        let volume = AAS_AreaVolume(areanum, aasworld);
                         if volume >= bestareavolume {
-                            bestareanum = (*link).areanum;
+                            bestareanum = areanum;
                             bestareavolume = volume;
                         }
                     }
-                    link = (*link).next_area;
+                    link = aasworld.linkheap[l].next_area;
                 }
                 AAS_UnlinkFromAreas(areas, aasworld);
                 return bestareanum;

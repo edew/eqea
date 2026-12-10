@@ -16,6 +16,7 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
+use q3shared::index::Idx;
 use std::ffi::c_int;
 use std::mem::size_of;
 
@@ -64,25 +65,20 @@ pub(crate) unsafe fn AAS_InitAASLinkHeap(aasworld: &mut AasWorld) {
         aasworld.linkheapsize = max_aaslinks;
         aasworld.linkheap = zeroed_vec(max_aaslinks as usize);
     }
-    let heap = aasworld.linkheap.as_mut_ptr();
     if max_aaslinks < 1 {
         // an empty heap: the C writes linkheap[0] and linkheap[-1]
-        aasworld.freelinks = null_mut();
+        aasworld.freelinks = Idx::NONE;
         aasworld.numaaslinks = max_aaslinks;
         return;
     }
     //link the links on the heap
-    (*heap).prev_ent = null_mut();
-    (*heap).next_ent = heap.wrapping_add(1);
-    for i in 1..(max_aaslinks - 1) as usize {
-        (*heap.add(i)).prev_ent = heap.add(i - 1);
-        (*heap.add(i)).next_ent = heap.add(i + 1);
+    let n = max_aaslinks as usize;
+    for (i, l) in aasworld.linkheap.iter_mut().enumerate() {
+        l.prev_ent = if i == 0 { Idx::NONE } else { Idx::some(i - 1) };
+        l.next_ent = if i + 1 == n { Idx::NONE } else { Idx::some(i + 1) };
     }
-    let last = (max_aaslinks - 1) as isize;
-    (*heap.offset(last)).prev_ent = heap.wrapping_offset(last - 1);
-    (*heap.offset(last)).next_ent = null_mut();
-    //pointer to the first free link
-    aasworld.freelinks = heap;
+    //the first free link
+    aasworld.freelinks = Idx::some(0);
     //
     aasworld.numaaslinks = max_aaslinks;
 }
@@ -92,33 +88,31 @@ pub(crate) fn AAS_FreeAASLinkHeap(aasworld: &mut AasWorld) {
     aasworld.linkheapsize = 0;
 }
 
-pub(crate) unsafe fn AAS_AllocAASLink(aasworld: &mut AasWorld) -> *mut aas_link_t {
-    let link = aasworld.freelinks;
-    if link.is_null() {
+pub(crate) unsafe fn AAS_AllocAASLink(aasworld: &mut AasWorld) -> Option<usize> {
+    let Some(link) = aasworld.freelinks.get() else {
         if bot_developer() != 0 {
             bprint!(PRT_FATAL, "empty aas link heap\n");
         }
-        return null_mut();
-    }
-    if !aasworld.freelinks.is_null() {
-        aasworld.freelinks = (*aasworld.freelinks).next_ent;
-    }
-    if !aasworld.freelinks.is_null() {
-        (*aasworld.freelinks).prev_ent = null_mut();
+        return None;
+    };
+    aasworld.freelinks = aasworld.linkheap[link].next_ent;
+    if let Some(f) = aasworld.freelinks.get() {
+        aasworld.linkheap[f].prev_ent = Idx::NONE;
     }
     aasworld.numaaslinks = aasworld.numaaslinks.wrapping_sub(1);
-    link
+    Some(link)
 }
 
-pub(crate) unsafe fn AAS_DeAllocAASLink(link: *mut aas_link_t, aasworld: &mut AasWorld) {
-    if !aasworld.freelinks.is_null() {
-        (*aasworld.freelinks).prev_ent = link;
+pub(crate) fn AAS_DeAllocAASLink(link: usize, aasworld: &mut AasWorld) {
+    if let Some(f) = aasworld.freelinks.get() {
+        aasworld.linkheap[f].prev_ent = Idx::some(link);
     }
-    (*link).prev_ent = null_mut();
-    (*link).next_ent = aasworld.freelinks;
-    (*link).prev_area = null_mut();
-    (*link).next_area = null_mut();
-    aasworld.freelinks = link;
+    let l = &mut aasworld.linkheap[link];
+    l.prev_ent = Idx::NONE;
+    l.next_ent = aasworld.freelinks;
+    l.prev_area = Idx::NONE;
+    l.next_area = Idx::NONE;
+    aasworld.freelinks = Idx::some(link);
     aasworld.numaaslinks = aasworld.numaaslinks.wrapping_add(1);
 }
 
@@ -126,7 +120,7 @@ pub(crate) fn AAS_InitAASLinkedEntities(aasworld: &mut AasWorld) {
     if aasworld.loaded == 0 {
         return;
     }
-    aasworld.arealinkedentities = zeroed_vec(aasworld.numareas as usize);
+    aasworld.arealinkedentities = vec![Idx::NONE; aasworld.numareas.max(0) as usize];
 }
 
 pub(crate) fn AAS_FreeAASLinkedEntities(aasworld: &mut AasWorld) {
@@ -252,12 +246,13 @@ pub(crate) unsafe fn AAS_AreaEntityCollision(
                                    //assume no collision
     bsptrace.fraction = 1.0;
     let mut collision = qfalse;
-    let mut link = *aasworld.arealinkedentities.as_mut_ptr().offset(areanum as isize);
-    while !link.is_null() {
+    let mut link = aasworld.arealinkedentities[areanum as usize];
+    while let Some(l) = link.get() {
+        let entnum = aasworld.linkheap[l].entnum;
         //ignore the pass entity
-        if (*link).entnum != passent
+        if entnum != passent
             && AAS_EntityCollision(
-                (*link).entnum,
+                entnum,
                 start,
                 boxmins.as_mut_ptr(),
                 boxmaxs.as_mut_ptr(),
@@ -268,7 +263,7 @@ pub(crate) unsafe fn AAS_AreaEntityCollision(
         {
             collision = qtrue;
         }
-        link = (*link).next_ent;
+        link = aasworld.linkheap[l].next_ent;
     }
     if collision != 0 {
         (*trace).startsolid = bsptrace.startsolid;
@@ -734,23 +729,22 @@ pub(crate) unsafe fn AAS_BoxOnPlaneSide2(absmins: *mut f32, absmaxs: *mut f32, p
 }
 
 /// remove the links to this entity from all areas
-pub(crate) unsafe fn AAS_UnlinkFromAreas(areas: *mut aas_link_t, aasworld: &mut AasWorld) {
+pub(crate) fn AAS_UnlinkFromAreas(areas: Idx, aasworld: &mut AasWorld) {
     let mut link = areas;
-    while !link.is_null() {
-        //next area the entity is linked in
-        let nextlink = (*link).next_area;
+    while let Some(l) = link.get() {
+        let aas_link_t { areanum, next_ent, prev_ent, next_area, .. } = aasworld.linkheap[l];
         //remove the entity from the linked list of this area
-        if !(*link).prev_ent.is_null() {
-            (*(*link).prev_ent).next_ent = (*link).next_ent;
-        } else {
-            *aasworld.arealinkedentities.as_mut_ptr().offset((*link).areanum as isize) = (*link).next_ent;
+        match prev_ent.get() {
+            Some(p) => aasworld.linkheap[p].next_ent = next_ent,
+            None => aasworld.arealinkedentities[areanum as usize] = next_ent,
         }
-        if !(*link).next_ent.is_null() {
-            (*(*link).next_ent).prev_ent = (*link).prev_ent;
+        if let Some(n) = next_ent.get() {
+            aasworld.linkheap[n].prev_ent = prev_ent;
         }
         //deallocate the link structure
-        AAS_DeAllocAASLink(link, aasworld);
-        link = nextlink;
+        AAS_DeAllocAASLink(l, aasworld);
+        //next area the entity is linked in
+        link = next_area;
     }
 }
 
@@ -762,15 +756,15 @@ pub(crate) unsafe fn AAS_AASLinkEntity(
     absmaxs: *mut f32,
     entnum: c_int,
     aasworld: &mut AasWorld,
-) -> *mut aas_link_t {
+) -> Idx {
     let mut linkstack: [aas_linkstack_t; 128] = std::mem::zeroed();
 
     if aasworld.loaded == 0 {
         bprint!(PRT_ERROR, "AAS_LinkEntity: aas not loaded\n");
-        return null_mut();
+        return Idx::NONE;
     }
 
-    let mut areas: *mut aas_link_t = null_mut();
+    let mut areas = Idx::NONE;
     //
     let mut sp: usize = 0;
     //we start with the whole line on the stack
@@ -790,40 +784,40 @@ pub(crate) unsafe fn AAS_AASLinkEntity(
         let nodenum = linkstack[sp].nodenum;
         //if it is an area
         if nodenum < 0 {
-            let ent = aasworld.arealinkedentities.as_mut_ptr().offset(-(nodenum as isize));
+            let areanum = nodenum.wrapping_neg();
             //NOTE: the entity might have already been linked into this area
             // because several node children can point to the same area
-            let mut link = *ent;
-            while !link.is_null() {
-                if (*link).entnum == entnum {
+            let mut link = aasworld.arealinkedentities[areanum as usize];
+            while let Some(l) = link.get() {
+                if aasworld.linkheap[l].entnum == entnum {
                     break;
                 }
-                link = (*link).next_ent;
+                link = aasworld.linkheap[l].next_ent;
             }
-            if !link.is_null() {
+            if link.is_some() {
                 continue;
             }
             //
-            link = AAS_AllocAASLink(aasworld);
-            if link.is_null() {
-                return areas;
+            let Some(l) = AAS_AllocAASLink(aasworld) else { return areas };
+            let first = aasworld.arealinkedentities[areanum as usize];
+            aasworld.linkheap[l] = aas_link_t {
+                entnum,
+                areanum,
+                //put the link into the double linked area list of the entity
+                prev_area: Idx::NONE,
+                next_area: areas,
+                //put the link into the double linked entity list of the area
+                prev_ent: Idx::NONE,
+                next_ent: first,
+            };
+            if let Some(a) = areas.get() {
+                aasworld.linkheap[a].prev_area = Idx::some(l);
             }
-            (*link).entnum = entnum;
-            (*link).areanum = nodenum.wrapping_neg();
-            //put the link into the double linked area list of the entity
-            (*link).prev_area = null_mut();
-            (*link).next_area = areas;
-            if !areas.is_null() {
-                (*areas).prev_area = link;
+            areas = Idx::some(l);
+            if let Some(f) = first.get() {
+                aasworld.linkheap[f].prev_ent = Idx::some(l);
             }
-            areas = link;
-            //put the link into the double linked entity list of the area
-            (*link).prev_ent = null_mut();
-            (*link).next_ent = *ent;
-            if !(*ent).is_null() {
-                (**ent).prev_ent = link;
-            }
-            *ent = link;
+            aasworld.arealinkedentities[areanum as usize] = Idx::some(l);
             //
             continue;
         }
@@ -865,7 +859,7 @@ pub(crate) unsafe fn AAS_LinkEntityClientBBox(
     entnum: c_int,
     presencetype: c_int,
     aasworld: &mut AasWorld,
-) -> *mut aas_link_t {
+) -> Idx {
     let mut mins: vec3_t = [0.0; 3];
     let mut maxs: vec3_t = [0.0; 3];
     let mut newabsmins: vec3_t = [0.0; 3];
@@ -888,13 +882,13 @@ pub(crate) unsafe fn aas_b_box_areas(
     let linkedareas = AAS_AASLinkEntity(absmins, absmaxs, -1, aasworld);
     let mut num: c_int = 0;
     let mut link = linkedareas;
-    while !link.is_null() {
-        *areas.offset(num as isize) = (*link).areanum;
+    while let Some(l) = link.get() {
+        *areas.offset(num as isize) = aasworld.linkheap[l].areanum;
         num += 1;
         if num >= maxareas {
             break;
         }
-        link = (*link).next_area;
+        link = aasworld.linkheap[l].next_area;
     }
     AAS_UnlinkFromAreas(linkedareas, aasworld);
     num

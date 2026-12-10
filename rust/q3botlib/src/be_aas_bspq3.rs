@@ -71,18 +71,6 @@ pub(crate) unsafe fn AAS_BSPModelMinsMaxsOrigin(
     botimport().BSPModelMinsMaxsOrigin(modelnum, angles, mins, maxs, origin);
 }
 
-/// unlinks the entity from all leaves
-pub(crate) fn AAS_UnlinkFromBSPLeaves(_leaves: *mut bsp_link_t) {}
-
-pub(crate) fn AAS_BSPLinkEntity(
-    _absmins: *mut f32,
-    _absmaxs: *mut f32,
-    _entnum: c_int,
-    _modelnum: c_int,
-) -> *mut bsp_link_t {
-    null_mut()
-}
-
 pub(crate) fn aas_next_bsp_entity(mut ent: c_int, aasworld: &mut AasWorld) -> c_int {
     ent = ent.wrapping_add(1);
     if ent >= 1 && ent < aasworld.bspworld.numentities {
