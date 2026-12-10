@@ -14,8 +14,8 @@ const ID_SPECTATE: c_int = 103;
 
 #[repr(C)]
 #[derive(Copy, Clone)]
-struct teammain_t {
-    menu: menuframework_s,
+pub struct teammain_t {
+    pub menu: menuframework_s,
     frame: menubitmap_s,
     joinred: menutext_s,
     joinblue: menutext_s,
@@ -23,7 +23,6 @@ struct teammain_t {
     spectate: menutext_s,
 }
 
-static mut s_teammain: teammain_t = unsafe { std::mem::zeroed() };
 
 /*
 ===============
@@ -77,16 +76,17 @@ unsafe fn TeamMain_Item(t: *mut menutext_s, id: c_int, y: c_int, string: *const 
 TeamMain_MenuInit
 ===============
 */
-pub unsafe fn TeamMain_MenuInit() {
+pub unsafe fn TeamMain_MenuInit() -> Box<teammain_t> {
     let mut y: c_int;
     let gametype: c_int;
     let mut info = [0 as c_char; MAX_INFO_STRING as usize];
 
-    s_teammain = std::mem::zeroed();
+    let mut s_teammain_box: Box<teammain_t> = Box::<teammain_t>::new_zeroed().assume_init();
+    let s_teammain: *mut teammain_t = &mut *s_teammain_box;
 
     TeamMain_Cache();
 
-    let m = &mut s_teammain;
+    let m = &mut (*s_teammain);
     m.menu.wrapAround = qtrue;
     m.menu.fullscreen = qfalse;
 
@@ -128,6 +128,8 @@ pub unsafe fn TeamMain_MenuInit() {
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.joinblue) as *mut c_void);
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.joingame) as *mut c_void);
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.spectate) as *mut c_void);
+
+    s_teammain_box
 }
 
 /*
@@ -145,6 +147,6 @@ UI_TeamMainMenu
 ===============
 */
 pub unsafe fn UI_TeamMainMenu(ui: &mut Ui) {
-    TeamMain_MenuInit();
-    UI_PushMenu(ui, &mut s_teammain.menu);
+    let s_teammain_box = TeamMain_MenuInit();
+    UI_PushMenu(ui, Menu::from(s_teammain_box));
 }

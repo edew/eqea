@@ -16,8 +16,8 @@ const ID_BACK: c_int = 12;
 
 #[repr(C)]
 #[derive(Copy, Clone)]
-struct cdkeyMenuInfo_t {
-    menu: menuframework_s,
+pub struct cdkeyMenuInfo_t {
+    pub menu: menuframework_s,
 
     banner: menutext_s,
     frame: menubitmap_s,
@@ -28,7 +28,6 @@ struct cdkeyMenuInfo_t {
     back: menubitmap_s,
 }
 
-static mut cdkeyMenuInfo: cdkeyMenuInfo_t = unsafe { std::mem::zeroed() };
 
 /*
 ===============
@@ -36,14 +35,15 @@ UI_CDKeyMenu_Event
 ===============
 */
 unsafe fn UI_CDKeyMenu_Event(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
+    let cdkeyMenuInfo: *mut cdkeyMenuInfo_t = ui.menu::<cdkeyMenuInfo_t>();
     if event != QM_ACTIVATED {
         return;
     }
 
     match (*(ptr as *mut menucommon_s)).id {
         ID_ACCEPT => {
-            if cdkeyMenuInfo.cdkey.field.buffer[0] != 0 {
-                trap_SetCDKey(cstr(&cdkeyMenuInfo.cdkey.field.buffer));
+            if (*cdkeyMenuInfo).cdkey.field.buffer[0] != 0 {
+                trap_SetCDKey(cstr(&(*cdkeyMenuInfo).cdkey.field.buffer));
             }
             UI_PopMenu(ui);
         }
@@ -153,13 +153,14 @@ unsafe fn UI_CDKeyMenu_DrawKey(ui: &mut Ui, self_: *mut c_void) {
 UI_CDKeyMenu_Init
 ===============
 */
-unsafe fn UI_CDKeyMenu_Init(ui: &mut Ui) {
+unsafe fn UI_CDKeyMenu_Init(ui: &mut Ui) -> Box<cdkeyMenuInfo_t> {
     trap_Cvar_Set(c"ui_cdkeychecked", c"1");
 
     UI_CDKeyMenu_Cache();
 
-    cdkeyMenuInfo = std::mem::zeroed();
-    let m = &mut cdkeyMenuInfo;
+    let mut cdkeyMenuInfo_box: Box<cdkeyMenuInfo_t> = Box::<cdkeyMenuInfo_t>::new_zeroed().assume_init();
+    let cdkeyMenuInfo: *mut cdkeyMenuInfo_t = &mut *cdkeyMenuInfo_box;
+    let m = &mut (*cdkeyMenuInfo);
     m.menu.wrapAround = qtrue;
     m.menu.fullscreen = qtrue;
 
@@ -213,7 +214,7 @@ unsafe fn UI_CDKeyMenu_Init(ui: &mut Ui) {
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.frame) as *mut c_void);
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.cdkey) as *mut c_void);
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.accept) as *mut c_void);
-    if ui.uis.menusp != 0 {
+    if !ui.menus.is_empty() {
         Menu_AddItem(&mut m.menu, addr_of_mut!(m.back) as *mut c_void);
     }
 
@@ -221,6 +222,8 @@ unsafe fn UI_CDKeyMenu_Init(ui: &mut Ui) {
     if !trap_VerifyCDKey(cstr(&m.cdkey.field.buffer), None) {
         m.cdkey.field.buffer[0] = 0;
     }
+
+    cdkeyMenuInfo_box
 }
 
 /*
@@ -242,8 +245,8 @@ UI_CDKeyMenu
 ===============
 */
 pub unsafe fn UI_CDKeyMenu(ui: &mut Ui) {
-    UI_CDKeyMenu_Init(ui);
-    UI_PushMenu(ui, &mut cdkeyMenuInfo.menu);
+    let cdkeyMenuInfo_box = UI_CDKeyMenu_Init(ui);
+    UI_PushMenu(ui, Menu::from(cdkeyMenuInfo_box));
 }
 
 /*

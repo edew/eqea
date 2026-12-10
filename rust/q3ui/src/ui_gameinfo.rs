@@ -730,7 +730,7 @@ pub unsafe fn UI_SPUnlock_f(ui: &mut Ui) {
 
     trap_Print(c"All levels unlocked at skill level 1\n");
 
-    UI_SPLevelMenu_ReInit();
+    UI_SPLevelMenu_ReInit(ui);
 }
 
 /*

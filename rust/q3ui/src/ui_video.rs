@@ -31,8 +31,8 @@ const ID_DRIVERINFOBACK: c_int = 100;
 
 #[repr(C)]
 #[derive(Copy, Clone)]
-struct driverinfo_t {
-    menu: menuframework_s,
+pub struct driverinfo_t {
+    pub menu: menuframework_s,
     banner: menutext_s,
     back: menubitmap_s,
     framel: menubitmap_s,
@@ -42,7 +42,6 @@ struct driverinfo_t {
     numstrings: c_int,
 }
 
-static mut s_driverinfo: driverinfo_t = unsafe { std::mem::zeroed() };
 
 /*
 =================
@@ -65,7 +64,8 @@ DriverInfo_MenuDraw
 =================
 */
 unsafe fn DriverInfo_MenuDraw(ui: &mut Ui) {
-    let d = &mut *addr_of_mut!(s_driverinfo);
+    let s_driverinfo: *mut driverinfo_t = ui.menu::<driverinfo_t>();
+    let d = &mut *addr_of_mut!((*s_driverinfo));
     let g = &*addr_of!(ui.uis.glconfig);
     let normal = text_color_normal.as_mut_ptr();
 
@@ -128,8 +128,9 @@ UI_DriverInfo_Menu
 */
 unsafe fn UI_DriverInfo_Menu(ui: &mut Ui) {
     // zero set all our globals
-    s_driverinfo = std::mem::zeroed();
-    let d = &mut *addr_of_mut!(s_driverinfo);
+    let mut s_driverinfo_box: Box<driverinfo_t> = Box::<driverinfo_t>::new_zeroed().assume_init();
+    let s_driverinfo: *mut driverinfo_t = &mut *s_driverinfo_box;
+    let d = &mut *addr_of_mut!((*s_driverinfo));
 
     DriverInfo_Cache();
 
@@ -209,7 +210,7 @@ unsafe fn UI_DriverInfo_Menu(ui: &mut Ui) {
     Menu_AddItem(&mut d.menu, addr_of_mut!(d.framer) as *mut c_void);
     Menu_AddItem(&mut d.menu, addr_of_mut!(d.back) as *mut c_void);
 
-    UI_PushMenu(ui, &mut d.menu);
+    UI_PushMenu(ui, Menu::from(s_driverinfo_box));
 }
 
 /*
@@ -242,8 +243,8 @@ const ID_NETWORK: c_int = 109;
 
 #[repr(C)]
 #[derive(Copy, Clone)]
-struct graphicsoptions_t {
-    menu: menuframework_s,
+pub struct graphicsoptions_t {
+    pub menu: menuframework_s,
 
     banner: menutext_s,
     framel: menubitmap_s,
@@ -269,6 +270,9 @@ struct graphicsoptions_t {
 
     apply: menubitmap_s,
     back: menubitmap_s,
+
+    /// s_ivo: the video options as the menu found them
+    ivo: InitialVideoOptions_s,
 }
 
 #[repr(C)]
@@ -285,10 +289,6 @@ struct InitialVideoOptions_s {
     driver: c_int,
     extensions: qboolean,
 }
-
-#[used]
-static mut s_ivo: InitialVideoOptions_s = unsafe { std::mem::zeroed() };
-static mut s_graphicsoptions: graphicsoptions_t = unsafe { std::mem::zeroed() };
 
 const fn ivo( 
     mode: c_int,
@@ -321,9 +321,9 @@ const NUM_IVO_TEMPLATES: c_int = 5;
 GraphicsOptions_GetInitialVideo
 =================
 */
-unsafe fn GraphicsOptions_GetInitialVideo() {
-    let g = &*addr_of!(s_graphicsoptions);
-    let i = &mut *addr_of_mut!(s_ivo);
+unsafe fn GraphicsOptions_GetInitialVideo(s_graphicsoptions: *mut graphicsoptions_t) {
+    let g = &*addr_of!((*s_graphicsoptions));
+    let i = &mut *addr_of_mut!((*s_graphicsoptions).ivo);
     i.colordepth = g.colordepth.curvalue;
     i.driver = g.driver.curvalue;
     i.mode = g.mode.curvalue;
@@ -341,8 +341,8 @@ unsafe fn GraphicsOptions_GetInitialVideo() {
 GraphicsOptions_CheckConfig
 =================
 */
-unsafe fn GraphicsOptions_CheckConfig() {
-    let g = &mut *addr_of_mut!(s_graphicsoptions);
+unsafe fn GraphicsOptions_CheckConfig(s_graphicsoptions: *mut graphicsoptions_t) {
+    let g = &mut *addr_of_mut!((*s_graphicsoptions));
 
     for i in 0..NUM_IVO_TEMPLATES {
         let t = &s_ivo_templates[i as usize];
@@ -383,9 +383,9 @@ unsafe fn GraphicsOptions_CheckConfig() {
 GraphicsOptions_UpdateMenuItems
 =================
 */
-unsafe fn GraphicsOptions_UpdateMenuItems() {
-    let g = &mut *addr_of_mut!(s_graphicsoptions);
-    let ivo = &*addr_of!(s_ivo);
+unsafe fn GraphicsOptions_UpdateMenuItems(s_graphicsoptions: *mut graphicsoptions_t) {
+    let g = &mut *addr_of_mut!((*s_graphicsoptions));
+    let ivo = &*addr_of!((*s_graphicsoptions).ivo);
 
     if g.driver.curvalue == 1 {
         g.fs.curvalue = 1;
@@ -422,7 +422,7 @@ unsafe fn GraphicsOptions_UpdateMenuItems() {
         g.apply.generic.flags &= !(QMF_HIDDEN | QMF_INACTIVE);
     }
 
-    GraphicsOptions_CheckConfig();
+    GraphicsOptions_CheckConfig(s_graphicsoptions);
 }
 
 /*
@@ -430,12 +430,13 @@ unsafe fn GraphicsOptions_UpdateMenuItems() {
 GraphicsOptions_ApplyChanges
 =================
 */
-unsafe fn GraphicsOptions_ApplyChanges(_ui: &mut Ui, _unused: *mut c_void, notification: c_int) {
+unsafe fn GraphicsOptions_ApplyChanges(ui: &mut Ui, _unused: *mut c_void, notification: c_int) {
+    let s_graphicsoptions: *mut graphicsoptions_t = ui.menu::<graphicsoptions_t>();
     if notification != QM_ACTIVATED {
         return;
     }
 
-    let g = &*addr_of!(s_graphicsoptions);
+    let g = &*addr_of!((*s_graphicsoptions));
 
     match g.texturebits.curvalue {
         0 => trap_Cvar_SetValue(c"r_texturebits", 0.0),
@@ -493,11 +494,12 @@ GraphicsOptions_Event
 =================
 */
 unsafe fn GraphicsOptions_Event(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
+    let s_graphicsoptions: *mut graphicsoptions_t = ui.menu::<graphicsoptions_t>();
     if event != QM_ACTIVATED {
         return;
     }
 
-    let g = &mut *addr_of_mut!(s_graphicsoptions);
+    let g = &mut *addr_of_mut!((*s_graphicsoptions));
     match (*(ptr as *mut menucommon_s)).id {
         ID_MODE => {
             // clamp 3dfx video modes
@@ -552,11 +554,12 @@ unsafe fn GraphicsOptions_Event(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
 GraphicsOptions_TQEvent
 ================
 */
-unsafe fn GraphicsOptions_TQEvent(_ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
+unsafe fn GraphicsOptions_TQEvent(ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
+    let s_graphicsoptions: *mut graphicsoptions_t = ui.menu::<graphicsoptions_t>();
     if event != QM_ACTIVATED {
         return;
     }
-    s_graphicsoptions.tq.curvalue = c_dtoi(s_graphicsoptions.tq.curvalue as f64 + 0.5) as f32;
+    (*s_graphicsoptions).tq.curvalue = c_dtoi((*s_graphicsoptions).tq.curvalue as f64 + 0.5) as f32;
 }
 
 /*
@@ -565,10 +568,11 @@ GraphicsOptions_MenuDraw
 ================
 */
 pub unsafe fn GraphicsOptions_MenuDraw(ui: &mut Ui) {
+    let s_graphicsoptions: *mut graphicsoptions_t = ui.menu::<graphicsoptions_t>();
     //APSFIX - rework this
-    GraphicsOptions_UpdateMenuItems();
+    GraphicsOptions_UpdateMenuItems(s_graphicsoptions);
 
-    Menu_Draw(ui, addr_of_mut!(s_graphicsoptions.menu));
+    Menu_Draw(ui, addr_of_mut!((*s_graphicsoptions).menu));
 }
 
 /*
@@ -576,8 +580,8 @@ pub unsafe fn GraphicsOptions_MenuDraw(ui: &mut Ui) {
 GraphicsOptions_SetMenuItems
 =================
 */
-unsafe fn GraphicsOptions_SetMenuItems() {
-    let g = &mut *addr_of_mut!(s_graphicsoptions);
+unsafe fn GraphicsOptions_SetMenuItems(s_graphicsoptions: *mut graphicsoptions_t) {
+    let g = &mut *addr_of_mut!((*s_graphicsoptions));
 
     g.mode.curvalue = c_ftoi(trap_Cvar_VariableValue(c"r_mode"));
     if g.mode.curvalue < 0 {
@@ -657,7 +661,7 @@ unsafe fn GraphicsOptions_Tab(t: &mut menutext_s, flags: c_uint, id: c_int, y: c
 GraphicsOptions_MenuInit
 ================
 */
-pub unsafe fn GraphicsOptions_MenuInit(ui: &mut Ui) {
+pub unsafe fn GraphicsOptions_MenuInit(ui: &mut Ui) -> Box<graphicsoptions_t> {
     #[used]
     static mut s_driver_names: [*const c_char; 3] = [c!("Default"), c!("Voodoo"), null()];
 
@@ -701,8 +705,9 @@ pub unsafe fn GraphicsOptions_MenuInit(ui: &mut Ui) {
     static mut enabled_names: [*const c_char; 3] = [c!("Off"), c!("On"), null()];
 
     // zero set all our globals
-    s_graphicsoptions = std::mem::zeroed();
-    let g = &mut *addr_of_mut!(s_graphicsoptions);
+    let mut s_graphicsoptions_box: Box<graphicsoptions_t> = Box::<graphicsoptions_t>::new_zeroed().assume_init();
+    let s_graphicsoptions: *mut graphicsoptions_t = &mut *s_graphicsoptions_box;
+    let g = &mut *addr_of_mut!((*s_graphicsoptions));
 
     GraphicsOptions_Cache();
 
@@ -849,12 +854,14 @@ pub unsafe fn GraphicsOptions_MenuInit(ui: &mut Ui) {
     Menu_AddItem(&mut g.menu, addr_of_mut!(g.back) as *mut c_void);
     Menu_AddItem(&mut g.menu, addr_of_mut!(g.apply) as *mut c_void);
 
-    GraphicsOptions_SetMenuItems();
-    GraphicsOptions_GetInitialVideo();
+    GraphicsOptions_SetMenuItems(s_graphicsoptions);
+    GraphicsOptions_GetInitialVideo(s_graphicsoptions);
 
     if ui.uis.glconfig.driverType == GLDRV_ICD && ui.uis.glconfig.hardwareType == GLHW_3DFX_2D3D {
         g.driver.generic.flags |= QMF_HIDDEN | QMF_INACTIVE;
     }
+
+    s_graphicsoptions_box
 }
 
 /*
@@ -877,7 +884,8 @@ UI_GraphicsOptionsMenu
 =================
 */
 pub unsafe fn UI_GraphicsOptionsMenu(ui: &mut Ui) {
-    GraphicsOptions_MenuInit(ui);
-    UI_PushMenu(ui, addr_of_mut!(s_graphicsoptions.menu));
-    Menu_SetCursorToItem(ui, addr_of_mut!(s_graphicsoptions.menu), addr_of_mut!(s_graphicsoptions.graphics) as *mut c_void);
+    let mut s_graphicsoptions_box = GraphicsOptions_MenuInit(ui);
+    let s_graphicsoptions: *mut graphicsoptions_t = &raw mut *s_graphicsoptions_box;
+    UI_PushMenu(ui, Menu::from(s_graphicsoptions_box));
+    Menu_SetCursorToItem(ui, addr_of_mut!((*s_graphicsoptions).menu), addr_of_mut!((*s_graphicsoptions).graphics) as *mut c_void);
 }

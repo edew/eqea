@@ -7,11 +7,10 @@ use super::*;
 
 #[repr(C)]
 #[derive(Copy, Clone)]
-struct creditsmenu_t {
-    menu: menuframework_s,
+pub struct creditsmenu_t {
+    pub menu: menuframework_s,
 }
 
-static mut s_credits: creditsmenu_t = unsafe { std::mem::zeroed() };
 
 /*
 =================
@@ -109,10 +108,11 @@ UI_CreditMenu
 ===============
 */
 pub unsafe fn UI_CreditMenu(ui: &mut Ui) {
-    s_credits = std::mem::zeroed();
+    let mut s_credits_box: Box<creditsmenu_t> = Box::<creditsmenu_t>::new_zeroed().assume_init();
+    let s_credits: *mut creditsmenu_t = &mut *s_credits_box;
 
-    s_credits.menu.draw = Some(UI_CreditMenu_Draw);
-    s_credits.menu.key = Some(UI_CreditMenu_Key);
-    s_credits.menu.fullscreen = qtrue;
-    UI_PushMenu(ui, &mut s_credits.menu);
+    (*s_credits).menu.draw = Some(UI_CreditMenu_Draw);
+    (*s_credits).menu.key = Some(UI_CreditMenu_Key);
+    (*s_credits).menu.fullscreen = qtrue;
+    UI_PushMenu(ui, Menu::from(s_credits_box));
 }

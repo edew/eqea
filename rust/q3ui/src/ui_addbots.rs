@@ -24,8 +24,8 @@ const ID_BOTNAME0: c_int = 20;
 
 #[repr(C)]
 #[derive(Copy, Clone)]
-struct addBotsMenuInfo_t {
-    menu: menuframework_s,
+pub struct addBotsMenuInfo_t {
+    pub menu: menuframework_s,
     arrows: menubitmap_s,
     up: menubitmap_s,
     down: menubitmap_s,
@@ -43,19 +43,19 @@ struct addBotsMenuInfo_t {
     botnames: [[c_char; 32]; 7],
 }
 
-static mut addBotsMenuInfo: addBotsMenuInfo_t = unsafe { std::mem::zeroed() };
 
 /*
 =================
 UI_AddBotsMenu_FightEvent
 =================
 */
-unsafe fn UI_AddBotsMenu_FightEvent(_ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
+unsafe fn UI_AddBotsMenu_FightEvent(ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
+    let addBotsMenuInfo: *mut addBotsMenuInfo_t = ui.menu::<addBotsMenuInfo_t>();
     if event != QM_ACTIVATED {
         return;
     }
 
-    let a = &mut *addr_of_mut!(addBotsMenuInfo);
+    let a = &mut *addr_of_mut!((*addBotsMenuInfo));
     let team = *a.team.itemnames.offset(a.team.curvalue as isize);
     let skill = a.skill.curvalue.wrapping_add(1);
 
@@ -69,12 +69,13 @@ unsafe fn UI_AddBotsMenu_FightEvent(_ui: &mut Ui, _ptr: *mut c_void, event: c_in
 UI_AddBotsMenu_BotEvent
 =================
 */
-unsafe fn UI_AddBotsMenu_BotEvent(_ui: &mut Ui, ptr: *mut c_void, event: c_int) {
+unsafe fn UI_AddBotsMenu_BotEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
+    let addBotsMenuInfo: *mut addBotsMenuInfo_t = ui.menu::<addBotsMenuInfo_t>();
     if event != QM_ACTIVATED {
         return;
     }
 
-    let a = &mut *addr_of_mut!(addBotsMenuInfo);
+    let a = &mut *addr_of_mut!((*addBotsMenuInfo));
     a.bots[a.selectedBotNum as usize].color = color_orange.as_mut_ptr();
     a.selectedBotNum = (*(ptr as *mut menucommon_s)).id - ID_BOTNAME0;
     a.bots[a.selectedBotNum as usize].color = color_white.as_mut_ptr();
@@ -97,8 +98,8 @@ unsafe fn UI_AddBotsMenu_BackEvent(ui: &mut Ui, _ptr: *mut c_void, event: c_int)
 UI_AddBotsMenu_SetBotNames
 =================
 */
-unsafe fn UI_AddBotsMenu_SetBotNames(ui: &mut Ui) {
-    let a = &mut *addr_of_mut!(addBotsMenuInfo);
+unsafe fn UI_AddBotsMenu_SetBotNames(ui: &mut Ui, addBotsMenuInfo: *mut addBotsMenuInfo_t) {
+    let a = &mut *addr_of_mut!((*addBotsMenuInfo));
     for n in 0..7 {
         // Past numBots this reads the zeroed tail (bot 0), as the C does.
         let info = UI_GetBotInfoByNumber(ui, *a.sortedBotNums.as_ptr().offset((a.baseBotNum + n) as isize));
@@ -112,13 +113,14 @@ UI_AddBotsMenu_UpEvent
 =================
 */
 unsafe fn UI_AddBotsMenu_UpEvent(ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
+    let addBotsMenuInfo: *mut addBotsMenuInfo_t = ui.menu::<addBotsMenuInfo_t>();
     if event != QM_ACTIVATED {
         return;
     }
 
-    if addBotsMenuInfo.baseBotNum > 0 {
-        addBotsMenuInfo.baseBotNum -= 1;
-        UI_AddBotsMenu_SetBotNames(ui);
+    if (*addBotsMenuInfo).baseBotNum > 0 {
+        (*addBotsMenuInfo).baseBotNum -= 1;
+        UI_AddBotsMenu_SetBotNames(ui, addBotsMenuInfo);
     }
 }
 
@@ -128,13 +130,14 @@ UI_AddBotsMenu_DownEvent
 =================
 */
 unsafe fn UI_AddBotsMenu_DownEvent(ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
+    let addBotsMenuInfo: *mut addBotsMenuInfo_t = ui.menu::<addBotsMenuInfo_t>();
     if event != QM_ACTIVATED {
         return;
     }
 
-    if addBotsMenuInfo.baseBotNum + 7 < addBotsMenuInfo.numBots {
-        addBotsMenuInfo.baseBotNum += 1;
-        UI_AddBotsMenu_SetBotNames(ui);
+    if (*addBotsMenuInfo).baseBotNum + 7 < (*addBotsMenuInfo).numBots {
+        (*addBotsMenuInfo).baseBotNum += 1;
+        UI_AddBotsMenu_SetBotNames(ui, addBotsMenuInfo);
     }
 }
 
@@ -158,8 +161,8 @@ unsafe extern "C" fn UI_AddBotsMenu_SortCompare(arg1: *const c_void, arg2: *cons
     Q_stricmp(name1, name2)
 }
 
-unsafe fn UI_AddBotsMenu_GetSortedBotNums(ui: &mut Ui) {
-    let a = &mut *addr_of_mut!(addBotsMenuInfo);
+unsafe fn UI_AddBotsMenu_GetSortedBotNums(ui: &mut Ui, addBotsMenuInfo: *mut addBotsMenuInfo_t) {
+    let a = &mut *addr_of_mut!((*addBotsMenuInfo));
 
     // initialize the array
     for n in 0..a.numBots {
@@ -181,11 +184,12 @@ UI_AddBotsMenu_Draw
 =================
 */
 unsafe fn UI_AddBotsMenu_Draw(ui: &mut Ui) {
+    let addBotsMenuInfo: *mut addBotsMenuInfo_t = ui.menu::<addBotsMenuInfo_t>();
     UI_DrawBannerString(ui, 320, 16, c!("ADD BOTS"), UI_CENTER, color_white.as_mut_ptr());
     UI_DrawNamedPic(ui, (320 - 233) as f32, (240 - 166) as f32, 466.0, 332.0, ART_BACKGROUND);
 
     // standard menu drawing
-    Menu_Draw(ui, addr_of_mut!(addBotsMenuInfo.menu));
+    Menu_Draw(ui, addr_of_mut!((*addBotsMenuInfo).menu));
 }
 
 /*
@@ -209,14 +213,15 @@ static mut teamNames1: [*const c_char; 2] = [c!("Free"), null()];
 #[used]
 static mut teamNames2: [*const c_char; 3] = [c!("Red"), c!("Blue"), null()];
 
-unsafe fn UI_AddBotsMenu_Init(ui: &mut Ui) {
+unsafe fn UI_AddBotsMenu_Init(ui: &mut Ui) -> Box<addBotsMenuInfo_t> {
     let mut info = [0 as c_char; MAX_INFO_STRING as usize];
 
     trap_GetConfigString(CS_SERVERINFO, &mut info[..MAX_INFO_STRING as usize]);
     let gametype = atoi(Info_ValueForKey(info.as_ptr(), c!("g_gametype")));
 
-    addBotsMenuInfo = std::mem::zeroed();
-    let a = &mut *addr_of_mut!(addBotsMenuInfo);
+    let mut addBotsMenuInfo_box: Box<addBotsMenuInfo_t> = Box::<addBotsMenuInfo_t>::new_zeroed().assume_init();
+    let addBotsMenuInfo: *mut addBotsMenuInfo_t = &mut *addBotsMenuInfo_box;
+    let a = &mut *addr_of_mut!((*addBotsMenuInfo));
     a.menu.draw = Some(UI_AddBotsMenu_Draw);
     a.menu.fullscreen = qfalse;
     a.menu.wrapAround = qtrue;
@@ -321,8 +326,8 @@ unsafe fn UI_AddBotsMenu_Init(ui: &mut Ui) {
     a.selectedBotNum = 0;
     a.bots[0].color = color_white.as_mut_ptr();
 
-    UI_AddBotsMenu_GetSortedBotNums(ui);
-    UI_AddBotsMenu_SetBotNames(ui);
+    UI_AddBotsMenu_GetSortedBotNums(ui, addBotsMenuInfo);
+    UI_AddBotsMenu_SetBotNames(ui, addBotsMenuInfo);
 
     Menu_AddItem(&mut a.menu, addr_of_mut!(a.arrows) as *mut c_void);
     Menu_AddItem(&mut a.menu, addr_of_mut!(a.up) as *mut c_void);
@@ -334,6 +339,8 @@ unsafe fn UI_AddBotsMenu_Init(ui: &mut Ui) {
     Menu_AddItem(&mut a.menu, addr_of_mut!(a.team) as *mut c_void);
     Menu_AddItem(&mut a.menu, addr_of_mut!(a.go) as *mut c_void);
     Menu_AddItem(&mut a.menu, addr_of_mut!(a.back) as *mut c_void);
+
+    addBotsMenuInfo_box
 }
 
 /*
@@ -358,6 +365,6 @@ UI_AddBotsMenu
 =================
 */
 pub unsafe fn UI_AddBotsMenu(ui: &mut Ui) {
-    UI_AddBotsMenu_Init(ui);
-    UI_PushMenu(ui, addr_of_mut!(addBotsMenuInfo.menu));
+    let addBotsMenuInfo_box = UI_AddBotsMenu_Init(ui);
+    UI_PushMenu(ui, Menu::from(addBotsMenuInfo_box));
 }

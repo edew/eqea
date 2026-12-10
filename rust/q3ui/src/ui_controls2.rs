@@ -132,8 +132,8 @@ const ANIM_CHAT: c_int = 25;
 
 #[repr(C)]
 #[derive(Copy, Clone)]
-struct controls_t {
-    menu: menuframework_s,
+pub struct controls_t {
+    pub menu: menuframework_s,
     banner: menutext_s,
     framel: menubitmap_s,
     framer: menubitmap_s,
@@ -202,7 +202,6 @@ struct controls_t {
     name: menutext_s,
 }
 
-static mut s_controls: controls_t = unsafe { std::mem::zeroed() };
 
 static mut controls_binding_color: vec4_t = [1.00, 0.43, 0.00, 1.00]; // bk: Win32 C4305
 
@@ -282,81 +281,22 @@ static mut g_configcvars: [configcvar_t; 9] = [
     configcvar_t { name: null_mut(), defaultvalue: 0.0, value: 0.0 },
 ];
 
-macro_rules! item {
-    ($f:ident) => {
-        unsafe { &raw mut s_controls.$f } as *mut menucommon_s
-    };
+/// g_controls: each section's items (g_movement_controls,
+/// g_looking_controls, g_weapons_controls, g_misc_controls), null-terminated
+/// as the C's tables
+unsafe fn g_controls(s: *mut controls_t) -> [Vec<*mut menucommon_s>; 4] {
+    macro_rules! items {
+        ($($f:ident),*) => {
+            vec![$(&raw mut (*s).$f as *mut menucommon_s,)* null_mut()]
+        };
+    }
+    [
+        items!(alwaysrun, run, walkforward, backpedal, stepleft, stepright, moveup, movedown, turnleft, turnright, sidestep),
+        items!(sensitivity, smoothmouse, invertmouse, lookup, lookdown, mouselook, freelook, centerview, zoomview, joyenable, joythreshold),
+        items!(attack, nextweapon, prevweapon, autoswitch, chainsaw, machinegun, shotgun, grenadelauncher, rocketlauncher, lightning, railgun, plasma, bfg),
+        items!(showscores, useitem, gesture, chat, chat2, chat3, chat4),
+    ]
 }
-
-#[used]
-static mut g_movement_controls: [*mut menucommon_s; 12] = [
-    item!(alwaysrun),
-    item!(run),
-    item!(walkforward),
-    item!(backpedal),
-    item!(stepleft),
-    item!(stepright),
-    item!(moveup),
-    item!(movedown),
-    item!(turnleft),
-    item!(turnright),
-    item!(sidestep),
-    null_mut(),
-];
-
-#[used]
-static mut g_weapons_controls: [*mut menucommon_s; 14] = [
-    item!(attack),
-    item!(nextweapon),
-    item!(prevweapon),
-    item!(autoswitch),
-    item!(chainsaw),
-    item!(machinegun),
-    item!(shotgun),
-    item!(grenadelauncher),
-    item!(rocketlauncher),
-    item!(lightning),
-    item!(railgun),
-    item!(plasma),
-    item!(bfg),
-    null_mut(),
-];
-
-#[used]
-static mut g_looking_controls: [*mut menucommon_s; 12] = [
-    item!(sensitivity),
-    item!(smoothmouse),
-    item!(invertmouse),
-    item!(lookup),
-    item!(lookdown),
-    item!(mouselook),
-    item!(freelook),
-    item!(centerview),
-    item!(zoomview),
-    item!(joyenable),
-    item!(joythreshold),
-    null_mut(),
-];
-
-#[used]
-static mut g_misc_controls: [*mut menucommon_s; 8] = [
-    item!(showscores),
-    item!(useitem),
-    item!(gesture),
-    item!(chat),
-    item!(chat2),
-    item!(chat3),
-    item!(chat4),
-    null_mut(),
-];
-
-#[used]
-static mut g_controls: [*mut *mut menucommon_s; 4] = [
-    unsafe { &raw mut g_movement_controls } as *mut *mut menucommon_s,
-    unsafe { &raw mut g_looking_controls } as *mut *mut menucommon_s,
-    unsafe { &raw mut g_weapons_controls } as *mut *mut menucommon_s,
-    unsafe { &raw mut g_misc_controls } as *mut *mut menucommon_s,
-];
 
 /*
 =================
@@ -431,8 +371,8 @@ unsafe fn Controls_GetCvarValue(name: *const c_char) -> f32 {
 Controls_UpdateModel
 =================
 */
-unsafe fn Controls_UpdateModel(ui: &mut Ui, anim: c_int) {
-    let s = &mut *addr_of_mut!(s_controls);
+unsafe fn Controls_UpdateModel(ui: &mut Ui, s_controls: *mut controls_t, anim: c_int) {
+    let s = &mut *addr_of_mut!((*s_controls));
 
     VectorClear(s.playerViewangles.as_mut_ptr());
     VectorClear(s.playerMoveangles.as_mut_ptr());
@@ -523,15 +463,16 @@ unsafe fn Controls_UpdateModel(ui: &mut Ui, anim: c_int) {
 Controls_Update
 =================
 */
-unsafe fn Controls_Update() {
-    let s = &mut *addr_of_mut!(s_controls);
-    let mut controls: *mut *mut menucommon_s;
+unsafe fn Controls_Update(s_controls: *mut controls_t) {
+    let s = &mut *addr_of_mut!((*s_controls));
+    let mut controls: *const *mut menucommon_s;
     let mut control: *mut menucommon_s;
     let mut j: c_int;
+    let g_controls = g_controls(s_controls);
 
     // disable all controls in all groups
     for i in 0..C_MAX as usize {
-        controls = g_controls[i];
+        controls = g_controls[i].as_ptr();
         // bk001204 - parentheses
         j = 0;
         loop {
@@ -544,7 +485,7 @@ unsafe fn Controls_Update() {
         }
     }
 
-    controls = *g_controls.as_ptr().offset(s.section as isize);
+    controls = g_controls[s.section as usize].as_ptr();
 
     // enable controls in active group (and count number of items for vertical centering)
     // bk001204 - parentheses
@@ -639,6 +580,7 @@ Controls_DrawKeyBinding
 =================
 */
 unsafe fn Controls_DrawKeyBinding(ui: &mut Ui, self_: *mut c_void) {
+    let s_controls: *mut controls_t = ui.menu::<controls_t>();
     let mut name: [c_char; 32] = [0; 32];
     let mut name2: [c_char; 32] = [0; 32];
 
@@ -685,7 +627,7 @@ unsafe fn Controls_DrawKeyBinding(ui: &mut Ui, self_: *mut c_void) {
             text_color_highlight.as_mut_ptr(),
         );
 
-        if s_controls.waitingforkey != 0 {
+        if (*s_controls).waitingforkey != 0 {
             UI_DrawChar(ui, x, y, b'=' as c_int, UI_CENTER | UI_BLINK | UI_SMALLFONT, text_color_highlight.as_mut_ptr());
             UI_DrawString(ui, 
                 c_dtoi(SCREEN_WIDTH as f64 * 0.50),
@@ -747,13 +689,14 @@ Controls_DrawPlayer
 =================
 */
 unsafe fn Controls_DrawPlayer(ui: &mut Ui, self_: *mut c_void) {
+    let s_controls: *mut controls_t = ui.menu::<controls_t>();
     let mut buf: [c_char; MAX_QPATH as usize] = [0; MAX_QPATH as usize];
 
     trap_Cvar_VariableStringBuffer(c"model", &mut buf);
-    if strcmp(buf.as_ptr(), s_controls.playerModel.as_ptr()) != 0 {
-        UI_PlayerInfo_SetModel(addr_of_mut!(s_controls.playerinfo), buf.as_ptr());
-        strcpy(addr_of_mut!(s_controls.playerModel) as *mut c_char, buf.as_ptr());
-        Controls_UpdateModel(ui, ANIM_IDLE);
+    if strcmp(buf.as_ptr(), (*s_controls).playerModel.as_ptr()) != 0 {
+        UI_PlayerInfo_SetModel(addr_of_mut!((*s_controls).playerinfo), buf.as_ptr());
+        strcpy(addr_of_mut!((*s_controls).playerModel) as *mut c_char, buf.as_ptr());
+        Controls_UpdateModel(ui, s_controls, ANIM_IDLE);
     }
 
     let b = &*(self_ as *mut menubitmap_s);
@@ -762,7 +705,7 @@ unsafe fn Controls_DrawPlayer(ui: &mut Ui, self_: *mut c_void) {
         b.generic.y as f32,
         b.width as f32,
         b.height as f32,
-        addr_of_mut!(s_controls.playerinfo),
+        addr_of_mut!((*s_controls).playerinfo),
         ui.uis.realtime / 2,
     );
 }
@@ -799,8 +742,8 @@ unsafe fn Controls_GetKeyAssignment(command: *const c_char, twokeys: *mut c_int)
 Controls_GetConfig
 =================
 */
-unsafe fn Controls_GetConfig() {
-    let s = &mut *addr_of_mut!(s_controls);
+unsafe fn Controls_GetConfig(s_controls: *mut controls_t) {
+    let s = &mut *addr_of_mut!((*s_controls));
     let mut twokeys: [c_int; 2] = [0; 2];
 
     // put the bindings into a local store
@@ -835,8 +778,8 @@ unsafe fn Controls_GetConfig() {
 Controls_SetConfig
 =================
 */
-unsafe fn Controls_SetConfig() {
-    let s = &*addr_of!(s_controls);
+unsafe fn Controls_SetConfig(s_controls: *mut controls_t) {
+    let s = &*addr_of!((*s_controls));
 
     // set the bindings from the local store
     let mut bindptr = addr_of_mut!(g_bindings) as *mut bind_t;
@@ -879,8 +822,8 @@ unsafe fn Controls_SetConfig() {
 Controls_SetDefaults
 =================
 */
-unsafe fn Controls_SetDefaults() {
-    let s = &mut *addr_of_mut!(s_controls);
+unsafe fn Controls_SetDefaults(s_controls: *mut controls_t) {
+    let s = &mut *addr_of_mut!((*s_controls));
 
     // set the bindings from the local store
     let mut bindptr = addr_of_mut!(g_bindings) as *mut bind_t;
@@ -913,7 +856,8 @@ Controls_MenuKey
 =================
 */
 unsafe fn Controls_MenuKey(ui: &mut Ui, mut key: c_int) -> sfxHandle_t {
-    let s = &mut *addr_of_mut!(s_controls);
+    let s_controls: *mut controls_t = ui.menu::<controls_t>();
+    let s = &mut *addr_of_mut!((*s_controls));
     let mut found = qfalse;
 
     'ignorekey: {
@@ -925,7 +869,7 @@ unsafe fn Controls_MenuKey(ui: &mut Ui, mut key: c_int) -> sfxHandle_t {
 
                 K_MOUSE2 | K_ESCAPE => {
                     if s.changesmade != 0 {
-                        Controls_SetConfig();
+                        Controls_SetConfig(s_controls);
                     }
                     break 'ignorekey;
                 }
@@ -940,7 +884,7 @@ unsafe fn Controls_MenuKey(ui: &mut Ui, mut key: c_int) -> sfxHandle_t {
             match key as keyNum_t {
                 K_ESCAPE => {
                     s.waitingforkey = qfalse;
-                    Controls_Update();
+                    Controls_Update(s_controls);
                     return ui.qm.menu_out_sound;
                 }
 
@@ -1010,7 +954,7 @@ unsafe fn Controls_MenuKey(ui: &mut Ui, mut key: c_int) -> sfxHandle_t {
         s.waitingforkey = qfalse;
 
         if found != 0 {
-            Controls_Update();
+            Controls_Update(s_controls);
             return ui.qm.menu_out_sound;
         }
     }
@@ -1024,14 +968,15 @@ unsafe fn Controls_MenuKey(ui: &mut Ui, mut key: c_int) -> sfxHandle_t {
 Controls_ResetDefaults_Action
 =================
 */
-unsafe fn Controls_ResetDefaults_Action(_ui: &mut Ui, result: qboolean) {
+unsafe fn Controls_ResetDefaults_Action(ui: &mut Ui, result: qboolean) {
+    let s_controls: *mut controls_t = ui.menu::<controls_t>();
     if result == 0 {
         return;
     }
 
-    s_controls.changesmade = qtrue;
-    Controls_SetDefaults();
-    Controls_Update();
+    (*s_controls).changesmade = qtrue;
+    Controls_SetDefaults(s_controls);
+    Controls_Update(s_controls);
 }
 
 /*
@@ -1062,34 +1007,35 @@ Controls_MenuEvent
 =================
 */
 unsafe fn Controls_MenuEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
-    let s = &mut *addr_of_mut!(s_controls);
+    let s_controls: *mut controls_t = ui.menu::<controls_t>();
+    let s = &mut *addr_of_mut!((*s_controls));
 
     match (*(ptr as *mut menucommon_s)).id {
         ID_MOVEMENT => {
             if event == QM_ACTIVATED {
                 s.section = C_MOVEMENT;
-                Controls_Update();
+                Controls_Update(s_controls);
             }
         }
 
         ID_LOOKING => {
             if event == QM_ACTIVATED {
                 s.section = C_LOOKING;
-                Controls_Update();
+                Controls_Update(s_controls);
             }
         }
 
         ID_WEAPONS => {
             if event == QM_ACTIVATED {
                 s.section = C_WEAPONS;
-                Controls_Update();
+                Controls_Update(s_controls);
             }
         }
 
         ID_MISC => {
             if event == QM_ACTIVATED {
                 s.section = C_MISC;
-                Controls_Update();
+                Controls_Update(s_controls);
             }
         }
 
@@ -1106,7 +1052,7 @@ unsafe fn Controls_MenuEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
         ID_BACK => {
             if event == QM_ACTIVATED {
                 if s.changesmade != 0 {
-                    Controls_SetConfig();
+                    Controls_SetConfig(s_controls);
                 }
                 UI_PopMenu(ui);
             }
@@ -1114,7 +1060,7 @@ unsafe fn Controls_MenuEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
 
         ID_SAVEANDEXIT => {
             if event == QM_ACTIVATED {
-                Controls_SetConfig();
+                Controls_SetConfig(s_controls);
                 UI_PopMenu(ui);
             }
         }
@@ -1141,15 +1087,16 @@ Controls_ActionEvent
 =================
 */
 unsafe fn Controls_ActionEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
+    let s_controls: *mut controls_t = ui.menu::<controls_t>();
     if event == QM_LOSTFOCUS {
-        Controls_UpdateModel(ui, ANIM_IDLE);
+        Controls_UpdateModel(ui, s_controls, ANIM_IDLE);
     } else if event == QM_GOTFOCUS {
-        Controls_UpdateModel(ui, 
+        Controls_UpdateModel(ui, s_controls, 
             (*(addr_of!(g_bindings) as *const bind_t).offset((*(ptr as *mut menucommon_s)).id as isize)).anim,
         );
-    } else if event == QM_ACTIVATED && s_controls.waitingforkey == 0 {
-        s_controls.waitingforkey = 1;
-        Controls_Update();
+    } else if event == QM_ACTIVATED && (*s_controls).waitingforkey == 0 {
+        (*s_controls).waitingforkey = 1;
+        Controls_Update(s_controls);
     }
 }
 
@@ -1158,12 +1105,12 @@ unsafe fn Controls_ActionEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
 Controls_InitModel
 =================
 */
-unsafe fn Controls_InitModel(ui: &mut Ui) {
-    s_controls.playerinfo = std::mem::zeroed();
+unsafe fn Controls_InitModel(ui: &mut Ui, s_controls: *mut controls_t) {
+    (*s_controls).playerinfo = std::mem::zeroed();
 
-    UI_PlayerInfo_SetModel(addr_of_mut!(s_controls.playerinfo), UI_Cvar_VariableString(c!("model")));
+    UI_PlayerInfo_SetModel(addr_of_mut!((*s_controls).playerinfo), UI_Cvar_VariableString(c!("model")));
 
-    Controls_UpdateModel(ui, ANIM_IDLE);
+    Controls_UpdateModel(ui, s_controls, ANIM_IDLE);
 }
 
 /*
@@ -1219,12 +1166,13 @@ unsafe fn Controls_Tab(t: &mut menutext_s, id: c_int, y: c_int, string: *const c
 Controls_MenuInit
 =================
 */
-unsafe fn Controls_MenuInit(ui: &mut Ui) {
+unsafe fn Controls_MenuInit(ui: &mut Ui) -> Box<controls_t> {
     static mut playername: [c_char; 32] = [0; 32];
 
     // zero set all our globals
-    s_controls = std::mem::zeroed();
-    let s = &mut *addr_of_mut!(s_controls);
+    let mut s_controls_box: Box<controls_t> = Box::<controls_t>::new_zeroed().assume_init();
+    let s_controls: *mut controls_t = &mut *s_controls_box;
+    let s = &mut *addr_of_mut!((*s_controls));
 
     Controls_Cache();
 
@@ -1375,10 +1323,10 @@ unsafe fn Controls_MenuInit(ui: &mut Ui) {
     Controls_InitCvars();
 
     // initialize the current config
-    Controls_GetConfig();
+    Controls_GetConfig(s_controls);
 
     // intialize the model
-    Controls_InitModel(ui);
+    Controls_InitModel(ui, s_controls);
 
     // intialize the weapons
     Controls_InitWeapons();
@@ -1387,7 +1335,9 @@ unsafe fn Controls_MenuInit(ui: &mut Ui) {
     s.section = C_LOOKING;
 
     // update the ui
-    Controls_Update();
+    Controls_Update(s_controls);
+
+    s_controls_box
 }
 
 /*
@@ -1408,6 +1358,6 @@ UI_ControlsMenu
 =================
 */
 pub unsafe fn UI_ControlsMenu(ui: &mut Ui) {
-    Controls_MenuInit(ui);
-    UI_PushMenu(ui, addr_of_mut!(s_controls.menu));
+    let s_controls_box = Controls_MenuInit(ui);
+    UI_PushMenu(ui, Menu::from(s_controls_box));
 }

@@ -30,8 +30,8 @@ const MAX_NAMELENGTH: c_int = 20;
 
 #[repr(C)]
 #[derive(Copy, Clone)]
-struct playersettings_t {
-    menu: menuframework_s,
+pub struct playersettings_t {
+    pub menu: menuframework_s,
 
     banner: menutext_s,
     framel: menubitmap_s,
@@ -53,7 +53,6 @@ struct playersettings_t {
     playerModel: [c_char; MAX_QPATH as usize],
 }
 
-static mut s_playersettings: playersettings_t = unsafe { std::mem::zeroed() };
 
 #[used]
 static mut gamecodetoui: [c_int; 7] = [4, 2, 3, 0, 5, 1, 6];
@@ -180,6 +179,7 @@ PlayerSettings_DrawEffects
 =================
 */
 unsafe fn PlayerSettings_DrawEffects(ui: &mut Ui, self_: *mut c_void) {
+    let s_playersettings: *mut playersettings_t = ui.menu::<playersettings_t>();
     let item = &mut *(self_ as *mut menulist_s);
     let focus = (*item.generic.parent).cursor == item.generic.menuPosition;
 
@@ -197,14 +197,14 @@ unsafe fn PlayerSettings_DrawEffects(ui: &mut Ui, self_: *mut c_void) {
         (item.generic.y + PROP_HEIGHT + 8) as f32,
         128.0,
         8.0,
-        s_playersettings.fxBasePic,
+        (*s_playersettings).fxBasePic,
     );
     UI_DrawHandlePic(ui, 
         item.generic.x.wrapping_add(64).wrapping_add(item.curvalue.wrapping_mul(16)).wrapping_add(8) as f32,
         (item.generic.y + PROP_HEIGHT + 6) as f32,
         16.0,
         12.0,
-        *s_playersettings.fxPic.as_ptr().offset(item.curvalue as isize),
+        *(*s_playersettings).fxPic.as_ptr().offset(item.curvalue as isize),
     );
 }
 
@@ -214,9 +214,10 @@ PlayerSettings_DrawPlayer
 =================
 */
 unsafe fn PlayerSettings_DrawPlayer(ui: &mut Ui, self_: *mut c_void) {
+    let s_playersettings: *mut playersettings_t = ui.menu::<playersettings_t>();
     let mut viewangles: vec3_t = [0.0; 3];
     let mut buf = [0 as c_char; MAX_QPATH as usize];
-    let s = &mut *addr_of_mut!(s_playersettings);
+    let s = &mut *addr_of_mut!((*s_playersettings));
 
     trap_Cvar_VariableStringBuffer(c"model", &mut buf);
     if strcmp(buf.as_ptr(), s.playerModel.as_ptr()) != 0 {
@@ -253,8 +254,8 @@ unsafe fn PlayerSettings_DrawPlayer(ui: &mut Ui, self_: *mut c_void) {
 PlayerSettings_SaveChanges
 =================
 */
-unsafe fn PlayerSettings_SaveChanges() {
-    let s = &mut *addr_of_mut!(s_playersettings);
+unsafe fn PlayerSettings_SaveChanges(s_playersettings: *mut playersettings_t) {
+    let s = &mut *addr_of_mut!((*s_playersettings));
 
     // name
     trap_Cvar_Set(c"name", cstr(&s.name.field.buffer));
@@ -272,10 +273,11 @@ PlayerSettings_MenuKey
 =================
 */
 unsafe fn PlayerSettings_MenuKey(ui: &mut Ui, key: c_int) -> sfxHandle_t {
+    let s_playersettings: *mut playersettings_t = ui.menu::<playersettings_t>();
     if key == K_MOUSE2 as c_int || key == K_ESCAPE as c_int {
-        PlayerSettings_SaveChanges();
+        PlayerSettings_SaveChanges(s_playersettings);
     }
-    Menu_DefaultKey(ui, addr_of_mut!(s_playersettings.menu), key)
+    Menu_DefaultKey(ui, addr_of_mut!((*s_playersettings).menu), key)
 }
 
 /*
@@ -283,9 +285,9 @@ unsafe fn PlayerSettings_MenuKey(ui: &mut Ui, key: c_int) -> sfxHandle_t {
 PlayerSettings_SetMenuItems
 =================
 */
-unsafe fn PlayerSettings_SetMenuItems(ui: &mut Ui) {
+unsafe fn PlayerSettings_SetMenuItems(ui: &mut Ui, s_playersettings: *mut playersettings_t) {
     let mut viewangles: vec3_t = [0.0; 3];
-    let s = &mut *addr_of_mut!(s_playersettings);
+    let s = &mut *addr_of_mut!((*s_playersettings));
 
     // name
     Q_strncpyz(
@@ -330,22 +332,23 @@ PlayerSettings_MenuEvent
 =================
 */
 unsafe fn PlayerSettings_MenuEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
+    let s_playersettings: *mut playersettings_t = ui.menu::<playersettings_t>();
     if event != QM_ACTIVATED {
         return;
     }
 
     match (*(ptr as *mut menucommon_s)).id {
         ID_HANDICAP => {
-            trap_Cvar_Set(c"handicap", cstr_ptr(va!(c!("%i"), 100i32.wrapping_sub(25i32.wrapping_mul(s_playersettings.handicap.curvalue)))));
+            trap_Cvar_Set(c"handicap", cstr_ptr(va!(c!("%i"), 100i32.wrapping_sub(25i32.wrapping_mul((*s_playersettings).handicap.curvalue)))));
         }
 
         ID_MODEL => {
-            PlayerSettings_SaveChanges();
+            PlayerSettings_SaveChanges(s_playersettings);
             UI_PlayerModelMenu(ui);
         }
 
         ID_BACK => {
-            PlayerSettings_SaveChanges();
+            PlayerSettings_SaveChanges(s_playersettings);
             UI_PopMenu(ui);
         }
         _ => {}
@@ -357,11 +360,12 @@ unsafe fn PlayerSettings_MenuEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) 
 PlayerSettings_MenuInit
 =================
 */
-unsafe fn PlayerSettings_MenuInit(ui: &mut Ui) {
-    s_playersettings = std::mem::zeroed();
-    let s = &mut *addr_of_mut!(s_playersettings);
+unsafe fn PlayerSettings_MenuInit(ui: &mut Ui) -> Box<playersettings_t> {
+    let mut s_playersettings_box: Box<playersettings_t> = Box::<playersettings_t>::new_zeroed().assume_init();
+    let s_playersettings: *mut playersettings_t = &mut *s_playersettings_box;
+    let s = &mut *addr_of_mut!((*s_playersettings));
 
-    PlayerSettings_Cache();
+    PlayerSettings_Cache(s_playersettings);
 
     s.menu.key = Some(PlayerSettings_MenuKey);
     s.menu.wrapAround = qtrue;
@@ -480,7 +484,9 @@ unsafe fn PlayerSettings_MenuInit(ui: &mut Ui) {
 
     Menu_AddItem(&mut s.menu, addr_of_mut!(s.item_null) as *mut c_void);
 
-    PlayerSettings_SetMenuItems(ui);
+    PlayerSettings_SetMenuItems(ui, s_playersettings);
+
+    s_playersettings_box
 }
 
 /*
@@ -488,7 +494,7 @@ unsafe fn PlayerSettings_MenuInit(ui: &mut Ui) {
 PlayerSettings_Cache
 =================
 */
-pub unsafe fn PlayerSettings_Cache() {
+pub unsafe fn PlayerSettings_Cache(s_playersettings: *mut playersettings_t) {
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMEL));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMER));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_MODEL0));
@@ -496,14 +502,14 @@ pub unsafe fn PlayerSettings_Cache() {
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK0));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK1));
 
-    s_playersettings.fxBasePic = trap_R_RegisterShaderNoMip(cstr_ptr(ART_FX_BASE));
-    s_playersettings.fxPic[0] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_FX_RED));
-    s_playersettings.fxPic[1] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_FX_YELLOW));
-    s_playersettings.fxPic[2] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_FX_GREEN));
-    s_playersettings.fxPic[3] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_FX_TEAL));
-    s_playersettings.fxPic[4] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_FX_BLUE));
-    s_playersettings.fxPic[5] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_FX_CYAN));
-    s_playersettings.fxPic[6] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_FX_WHITE));
+    (*s_playersettings).fxBasePic = trap_R_RegisterShaderNoMip(cstr_ptr(ART_FX_BASE));
+    (*s_playersettings).fxPic[0] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_FX_RED));
+    (*s_playersettings).fxPic[1] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_FX_YELLOW));
+    (*s_playersettings).fxPic[2] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_FX_GREEN));
+    (*s_playersettings).fxPic[3] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_FX_TEAL));
+    (*s_playersettings).fxPic[4] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_FX_BLUE));
+    (*s_playersettings).fxPic[5] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_FX_CYAN));
+    (*s_playersettings).fxPic[6] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_FX_WHITE));
 }
 
 /*
@@ -512,6 +518,6 @@ UI_PlayerSettingsMenu
 =================
 */
 pub unsafe fn UI_PlayerSettingsMenu(ui: &mut Ui) {
-    PlayerSettings_MenuInit(ui);
-    UI_PushMenu(ui, addr_of_mut!(s_playersettings.menu));
+    let s_playersettings_box = PlayerSettings_MenuInit(ui);
+    UI_PushMenu(ui, Menu::from(s_playersettings_box));
 }

@@ -22,8 +22,8 @@ static mut rate_items: [*const c_char; 6] =
 
 #[repr(C)]
 #[derive(Copy, Clone)]
-struct networkOptionsInfo_t {
-    menu: menuframework_s,
+pub struct networkOptionsInfo_t {
+    pub menu: menuframework_s,
 
     banner: menutext_s,
     framel: menubitmap_s,
@@ -39,7 +39,6 @@ struct networkOptionsInfo_t {
     back: menubitmap_s,
 }
 
-static mut networkOptionsInfo: networkOptionsInfo_t = unsafe { std::mem::zeroed() };
 
 /*
 =================
@@ -47,6 +46,7 @@ UI_NetworkOptionsMenu_Event
 =================
 */
 unsafe fn UI_NetworkOptionsMenu_Event(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
+    let networkOptionsInfo: *mut networkOptionsInfo_t = ui.menu::<networkOptionsInfo_t>();
     if event != QM_ACTIVATED {
         return;
     }
@@ -70,15 +70,15 @@ unsafe fn UI_NetworkOptionsMenu_Event(ui: &mut Ui, ptr: *mut c_void, event: c_in
         ID_NETWORK => {}
 
         ID_RATE => {
-            if networkOptionsInfo.rate.curvalue == 0 {
+            if (*networkOptionsInfo).rate.curvalue == 0 {
                 trap_Cvar_SetValue(c"rate", 2500.0);
-            } else if networkOptionsInfo.rate.curvalue == 1 {
+            } else if (*networkOptionsInfo).rate.curvalue == 1 {
                 trap_Cvar_SetValue(c"rate", 3000.0);
-            } else if networkOptionsInfo.rate.curvalue == 2 {
+            } else if (*networkOptionsInfo).rate.curvalue == 2 {
                 trap_Cvar_SetValue(c"rate", 4000.0);
-            } else if networkOptionsInfo.rate.curvalue == 3 {
+            } else if (*networkOptionsInfo).rate.curvalue == 3 {
                 trap_Cvar_SetValue(c"rate", 5000.0);
-            } else if networkOptionsInfo.rate.curvalue == 4 {
+            } else if (*networkOptionsInfo).rate.curvalue == 4 {
                 trap_Cvar_SetValue(c"rate", 25000.0);
             }
         }
@@ -106,14 +106,15 @@ unsafe fn UI_NetworkOptionsMenu_Tab(t: *mut menutext_s, flags: c_uint, id: c_int
 UI_NetworkOptionsMenu_Init
 ===============
 */
-unsafe fn UI_NetworkOptionsMenu_Init() {
+unsafe fn UI_NetworkOptionsMenu_Init() -> Box<networkOptionsInfo_t> {
     let y: c_int;
     let rate: c_int;
 
-    networkOptionsInfo = std::mem::zeroed();
+    let mut networkOptionsInfo_box: Box<networkOptionsInfo_t> = Box::<networkOptionsInfo_t>::new_zeroed().assume_init();
+    let networkOptionsInfo: *mut networkOptionsInfo_t = &mut *networkOptionsInfo_box;
 
     UI_NetworkOptionsMenu_Cache();
-    let m = &mut networkOptionsInfo;
+    let m = &mut (*networkOptionsInfo);
     m.menu.wrapAround = qtrue;
     m.menu.fullscreen = qtrue;
 
@@ -208,6 +209,8 @@ unsafe fn UI_NetworkOptionsMenu_Init() {
     } else {
         m.rate.curvalue = 4;
     }
+
+    networkOptionsInfo_box
 }
 
 /*
@@ -228,7 +231,8 @@ UI_NetworkOptionsMenu
 ===============
 */
 pub unsafe fn UI_NetworkOptionsMenu(ui: &mut Ui) {
-    UI_NetworkOptionsMenu_Init();
-    UI_PushMenu(ui, &mut networkOptionsInfo.menu);
-    Menu_SetCursorToItem(ui, &mut networkOptionsInfo.menu, addr_of_mut!(networkOptionsInfo.network) as *mut c_void);
+    let mut networkOptionsInfo_box = UI_NetworkOptionsMenu_Init();
+    let networkOptionsInfo: *mut networkOptionsInfo_t = &raw mut *networkOptionsInfo_box;
+    UI_PushMenu(ui, Menu::from(networkOptionsInfo_box));
+    Menu_SetCursorToItem(ui, &mut (*networkOptionsInfo).menu, addr_of_mut!((*networkOptionsInfo).network) as *mut c_void);
 }

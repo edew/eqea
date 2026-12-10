@@ -19,8 +19,8 @@ const ID_BACK: c_int = 101;
 
 #[repr(C)]
 #[derive(Copy, Clone)]
-struct serverinfo_t {
-    menu: menuframework_s,
+pub struct serverinfo_t {
+    pub menu: menuframework_s,
     banner: menutext_s,
     framel: menubitmap_s,
     framer: menubitmap_s,
@@ -30,7 +30,6 @@ struct serverinfo_t {
     numlines: c_int,
 }
 
-static mut s_serverinfo: serverinfo_t = unsafe { std::mem::zeroed() };
 
 /*
 =================
@@ -101,13 +100,14 @@ ServerInfo_MenuDraw
 =================
 */
 unsafe fn ServerInfo_MenuDraw(ui: &mut Ui) {
+    let s_serverinfo: *mut serverinfo_t = ui.menu::<serverinfo_t>();
     let mut s: *const c_char;
     let mut key = [0 as c_char; MAX_INFO_KEY as usize];
     let mut value = [0 as c_char; MAX_INFO_VALUE as usize];
     let mut y: c_int;
 
-    y = SCREEN_HEIGHT / 2 - s_serverinfo.numlines * SMALLCHAR_HEIGHT / 2 - 20;
-    s = s_serverinfo.info.as_ptr();
+    y = SCREEN_HEIGHT / 2 - (*s_serverinfo).numlines * SMALLCHAR_HEIGHT / 2 - 20;
+    s = (*s_serverinfo).info.as_ptr();
     while !s.is_null() {
         Info_NextPair(&mut s, key.as_mut_ptr(), value.as_mut_ptr());
         if key[0] == 0 {
@@ -134,7 +134,7 @@ unsafe fn ServerInfo_MenuDraw(ui: &mut Ui) {
         y += SMALLCHAR_HEIGHT;
     }
 
-    Menu_Draw(ui, &mut s_serverinfo.menu);
+    Menu_Draw(ui, &mut (*s_serverinfo).menu);
 }
 
 /*
@@ -143,7 +143,8 @@ ServerInfo_MenuKey
 =================
 */
 unsafe fn ServerInfo_MenuKey(ui: &mut Ui, key: c_int) -> sfxHandle_t {
-    Menu_DefaultKey(ui, &mut s_serverinfo.menu, key)
+    let s_serverinfo: *mut serverinfo_t = ui.menu::<serverinfo_t>();
+    Menu_DefaultKey(ui, &mut (*s_serverinfo).menu, key)
 }
 
 /*
@@ -171,11 +172,12 @@ pub unsafe fn UI_ServerInfoMenu(ui: &mut Ui) {
     let mut value = [0 as c_char; MAX_INFO_VALUE as usize];
 
     // zero set all our globals
-    s_serverinfo = std::mem::zeroed();
+    let mut s_serverinfo_box: Box<serverinfo_t> = Box::<serverinfo_t>::new_zeroed().assume_init();
+    let s_serverinfo: *mut serverinfo_t = &mut *s_serverinfo_box;
 
     ServerInfo_Cache();
 
-    let m = &mut s_serverinfo;
+    let m = &mut (*s_serverinfo);
     m.menu.draw = Some(ServerInfo_MenuDraw);
     m.menu.key = Some(ServerInfo_MenuKey);
     m.menu.wrapAround = qtrue;
@@ -250,5 +252,5 @@ pub unsafe fn UI_ServerInfoMenu(ui: &mut Ui) {
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.add) as *mut c_void);
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.back) as *mut c_void);
 
-    UI_PushMenu(ui, &mut m.menu);
+    UI_PushMenu(ui, Menu::from(s_serverinfo_box));
 }

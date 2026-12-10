@@ -29,8 +29,8 @@ const ARROWS_HEIGHT: c_int = 48;
 
 #[repr(C)]
 #[derive(Copy, Clone)]
-struct demos_t {
-    menu: menuframework_s,
+pub struct demos_t {
+    pub menu: menuframework_s,
 
     banner: menutext_s,
     framel: menubitmap_s,
@@ -49,7 +49,6 @@ struct demos_t {
     demolist: [*mut c_char; MAX_DEMOS as usize],
 }
 
-static mut s_demos: demos_t = unsafe { std::mem::zeroed() };
 
 /*
 ===============
@@ -57,6 +56,7 @@ Demos_MenuEvent
 ===============
 */
 unsafe fn Demos_MenuEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
+    let s_demos: *mut demos_t = ui.menu::<demos_t>();
     if event != QM_ACTIVATED {
         return;
     }
@@ -64,17 +64,17 @@ unsafe fn Demos_MenuEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
     match (*(ptr as *mut menucommon_s)).id {
         ID_GO => {
             UI_ForceMenuOff(ui);
-            trap_Cmd_ExecuteText(EXEC_APPEND as c_int, cstr_ptr(va!(c!("demo %s\n"), *s_demos.list.itemnames.offset(s_demos.list.curvalue as isize))));
+            trap_Cmd_ExecuteText(EXEC_APPEND as c_int, cstr_ptr(va!(c!("demo %s\n"), *(*s_demos).list.itemnames.offset((*s_demos).list.curvalue as isize))));
         }
 
         ID_BACK => UI_PopMenu(ui),
 
         ID_LEFT => {
-            ScrollList_Key(ui, &mut s_demos.list, K_LEFTARROW as c_int);
+            ScrollList_Key(ui, &mut (*s_demos).list, K_LEFTARROW as c_int);
         }
 
         ID_RIGHT => {
-            ScrollList_Key(ui, &mut s_demos.list, K_RIGHTARROW as c_int);
+            ScrollList_Key(ui, &mut (*s_demos).list, K_RIGHTARROW as c_int);
         }
         _ => {}
     }
@@ -86,9 +86,10 @@ UI_DemosMenu_Key
 =================
 */
 unsafe fn UI_DemosMenu_Key(ui: &mut Ui, key: c_int) -> sfxHandle_t {
-    let _item = Menu_ItemAtCursor(&mut s_demos.menu) as *mut menucommon_s;
+    let s_demos: *mut demos_t = ui.menu::<demos_t>();
+    let _item = Menu_ItemAtCursor(&mut (*s_demos).menu) as *mut menucommon_s;
 
-    Menu_DefaultKey(ui, &mut s_demos.menu, key)
+    Menu_DefaultKey(ui, &mut (*s_demos).menu, key)
 }
 
 /*
@@ -96,13 +97,14 @@ unsafe fn UI_DemosMenu_Key(ui: &mut Ui, key: c_int) -> sfxHandle_t {
 Demos_MenuInit
 ===============
 */
-unsafe fn Demos_MenuInit() {
+unsafe fn Demos_MenuInit() -> Box<demos_t> {
     let mut len: c_int;
     let mut demoname: *mut c_char;
     let mut extension = [0 as c_char; 32];
 
-    s_demos = std::mem::zeroed();
-    let m = &mut s_demos;
+    let mut s_demos_box: Box<demos_t> = Box::<demos_t>::new_zeroed().assume_init();
+    let s_demos: *mut demos_t = &mut *s_demos_box;
+    let m = &mut (*s_demos);
     m.menu.key = Some(UI_DemosMenu_Key);
 
     Demos_Cache();
@@ -235,6 +237,8 @@ unsafe fn Demos_MenuInit() {
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.right) as *mut c_void);
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.back) as *mut c_void);
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.go) as *mut c_void);
+
+    s_demos_box
 }
 
 /*
@@ -260,6 +264,6 @@ UI_DemosMenu
 ===============
 */
 pub unsafe fn UI_DemosMenu(ui: &mut Ui) {
-    Demos_MenuInit();
-    UI_PushMenu(ui, &mut s_demos.menu);
+    let s_demos_box = Demos_MenuInit();
+    UI_PushMenu(ui, Menu::from(s_demos_box));
 }

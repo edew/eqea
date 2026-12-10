@@ -24,8 +24,8 @@ static mut quality_items: [*const c_char; 3] = [c!("Low"), c!("High"), null()];
 
 #[repr(C)]
 #[derive(Copy, Clone)]
-struct soundOptionsInfo_t {
-    menu: menuframework_s,
+pub struct soundOptionsInfo_t {
+    pub menu: menuframework_s,
 
     banner: menutext_s,
     framel: menubitmap_s,
@@ -43,7 +43,6 @@ struct soundOptionsInfo_t {
     back: menubitmap_s,
 }
 
-static mut soundOptionsInfo: soundOptionsInfo_t = unsafe { std::mem::zeroed() };
 
 /*
 =================
@@ -51,6 +50,7 @@ UI_SoundOptionsMenu_Event
 =================
 */
 unsafe fn UI_SoundOptionsMenu_Event(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
+    let soundOptionsInfo: *mut soundOptionsInfo_t = ui.menu::<soundOptionsInfo_t>();
     if event != QM_ACTIVATED {
         return;
     }
@@ -74,15 +74,15 @@ unsafe fn UI_SoundOptionsMenu_Event(ui: &mut Ui, ptr: *mut c_void, event: c_int)
         }
 
         ID_EFFECTSVOLUME => {
-            trap_Cvar_SetValue(c"s_volume", soundOptionsInfo.sfxvolume.curvalue / 10.0);
+            trap_Cvar_SetValue(c"s_volume", (*soundOptionsInfo).sfxvolume.curvalue / 10.0);
         }
 
         ID_MUSICVOLUME => {
-            trap_Cvar_SetValue(c"s_musicvolume", soundOptionsInfo.musicvolume.curvalue / 10.0);
+            trap_Cvar_SetValue(c"s_musicvolume", (*soundOptionsInfo).musicvolume.curvalue / 10.0);
         }
 
         ID_QUALITY => {
-            if soundOptionsInfo.quality.curvalue != 0 {
+            if (*soundOptionsInfo).quality.curvalue != 0 {
                 trap_Cvar_SetValue(c"s_khz", 22.0);
                 trap_Cvar_SetValue(c"s_compression", 0.0);
             } else {
@@ -117,13 +117,14 @@ unsafe fn UI_SoundOptionsMenu_Tab(t: *mut menutext_s, flags: c_uint, id: c_int, 
 UI_SoundOptionsMenu_Init
 ===============
 */
-unsafe fn UI_SoundOptionsMenu_Init() {
+unsafe fn UI_SoundOptionsMenu_Init() -> Box<soundOptionsInfo_t> {
     let mut y: c_int;
 
-    soundOptionsInfo = std::mem::zeroed();
+    let mut soundOptionsInfo_box: Box<soundOptionsInfo_t> = Box::<soundOptionsInfo_t>::new_zeroed().assume_init();
+    let soundOptionsInfo: *mut soundOptionsInfo_t = &mut *soundOptionsInfo_box;
 
     UI_SoundOptionsMenu_Cache();
-    let m = &mut soundOptionsInfo;
+    let m = &mut (*soundOptionsInfo);
     m.menu.wrapAround = qtrue;
     m.menu.fullscreen = qtrue;
 
@@ -236,6 +237,8 @@ unsafe fn UI_SoundOptionsMenu_Init() {
     m.musicvolume.curvalue = trap_Cvar_VariableValue(c"s_musicvolume") * 10.0;
     m.quality.curvalue = (trap_Cvar_VariableValue(c"s_compression") == 0.0) as c_int;
     //	soundOptionsInfo.a3d.curvalue = (int)trap_Cvar_VariableValue( "s_usingA3D" );
+
+    soundOptionsInfo_box
 }
 
 /*
@@ -256,7 +259,8 @@ UI_SoundOptionsMenu
 ===============
 */
 pub unsafe fn UI_SoundOptionsMenu(ui: &mut Ui) {
-    UI_SoundOptionsMenu_Init();
-    UI_PushMenu(ui, &mut soundOptionsInfo.menu);
-    Menu_SetCursorToItem(ui, &mut soundOptionsInfo.menu, addr_of_mut!(soundOptionsInfo.sound) as *mut c_void);
+    let mut soundOptionsInfo_box = UI_SoundOptionsMenu_Init();
+    let soundOptionsInfo: *mut soundOptionsInfo_t = &raw mut *soundOptionsInfo_box;
+    UI_PushMenu(ui, Menu::from(soundOptionsInfo_box));
+    Menu_SetCursorToItem(ui, &mut (*soundOptionsInfo).menu, addr_of_mut!((*soundOptionsInfo).sound) as *mut c_void);
 }

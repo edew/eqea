@@ -19,8 +19,8 @@ const MAIN_MENU_VERTICAL_SPACING: c_int = 34;
 
 #[repr(C)]
 #[derive(Copy, Clone)]
-struct mainmenu_t {
-    menu: menuframework_s,
+pub struct mainmenu_t {
+    pub menu: menuframework_s,
 
     singleplayer: menutext_s,
     multiplayer: menutext_s,
@@ -34,16 +34,21 @@ struct mainmenu_t {
     bannerModel: qhandle_t,
 }
 
-static mut s_main: mainmenu_t = unsafe { std::mem::zeroed() };
 
 #[repr(C)]
 #[derive(Copy, Clone)]
-struct errorMessage_t {
-    menu: menuframework_s,
+pub struct errorMessage_t {
+    pub menu: menuframework_s,
     errorMessage: [c_char; 4096],
 }
 
-static mut s_errorMessage: errorMessage_t = unsafe { std::mem::zeroed() };
+/// s_main and s_errorMessage: the state of both menus (Main_MenuDraw
+/// draws either, reading both)
+pub struct MainMenus {
+    pub main: mainmenu_t,
+    pub error: errorMessage_t,
+}
+
 
 /*
 =================
@@ -96,8 +101,8 @@ pub unsafe fn Main_MenuEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
 MainMenu_Cache
 ===============
 */
-pub unsafe fn MainMenu_Cache() {
-    s_main.bannerModel = trap_R_RegisterModel(cstr_ptr(MAIN_BANNER_MODEL));
+pub unsafe fn MainMenu_Cache(s_main: *mut mainmenu_t) {
+    (*s_main).bannerModel = trap_R_RegisterModel(cstr_ptr(MAIN_BANNER_MODEL));
 }
 
 pub unsafe fn ErrorMessage_Key(ui: &mut Ui, _key: c_int) -> sfxHandle_t {
@@ -113,6 +118,9 @@ TTimo: this function is common to the main menu and errorMessage menu
 ===============
 */
 unsafe fn Main_MenuDraw(ui: &mut Ui) {
+    let mm = ui.menu::<MainMenus>();
+    let s_errorMessage: *mut errorMessage_t = addr_of_mut!((*mm).error);
+    let s_main: *mut mainmenu_t = addr_of_mut!((*mm).main);
     let mut refdef: refdef_t;
     let mut ent: refEntity_t;
     let mut origin: vec3_t = [0.0; 3];
@@ -161,7 +169,7 @@ unsafe fn Main_MenuDraw(ui: &mut Ui) {
     adjust = (5.0 * ((ui.uis.realtime as f32 / 5000.0) as f64).sin()) as f32;
     VectorSet(angles.as_mut_ptr(), 0.0, 180.0 + adjust, 0.0);
     AnglesToAxis(angles.as_ptr(), ent.axis.as_mut_ptr());
-    ent.hModel = s_main.bannerModel;
+    ent.hModel = (*s_main).bannerModel;
     VectorCopy(origin.as_ptr(), ent.origin.as_mut_ptr());
     VectorCopy(origin.as_ptr(), ent.lightingOrigin.as_mut_ptr());
     ent.renderfx = (RF_LIGHTING_ORIGIN | RF_NOSHADOW) as c_int;
@@ -171,19 +179,19 @@ unsafe fn Main_MenuDraw(ui: &mut Ui) {
 
     trap_R_RenderScene(&refdef);
 
-    if strlen(s_errorMessage.errorMessage.as_ptr()) != 0 {
+    if strlen((*s_errorMessage).errorMessage.as_ptr()) != 0 {
         UI_DrawProportionalString_AutoWrapped(ui, 
             320,
             192,
             600,
             20,
-            s_errorMessage.errorMessage.as_ptr(),
+            (*s_errorMessage).errorMessage.as_ptr(),
             UI_CENTER | UI_SMALLFONT | UI_DROPSHADOW,
             menu_text_color.as_mut_ptr(),
         );
     } else {
         // standard menu drawing
-        Menu_Draw(ui, &mut s_main.menu);
+        Menu_Draw(ui, &mut (*s_main).menu);
     }
 
     if ui.uis.demoversion != 0 {
@@ -276,71 +284,73 @@ pub unsafe fn UI_MainMenu(ui: &mut Ui) {
         }
     }
 
-    s_main = std::mem::zeroed();
-    s_errorMessage = std::mem::zeroed();
+    // zero set all our globals
+    let mut mm: Box<MainMenus> = Box::<MainMenus>::new_zeroed().assume_init();
+    let s_main: *mut mainmenu_t = &mut mm.main;
+    let s_errorMessage: *mut errorMessage_t = &mut mm.error;
 
     // com_errorMessage would need that too
-    MainMenu_Cache();
+    MainMenu_Cache(s_main);
 
-    trap_Cvar_VariableStringBuffer(c"com_errorMessage", &mut s_errorMessage.errorMessage);
-    if strlen(s_errorMessage.errorMessage.as_ptr()) != 0 {
-        s_errorMessage.menu.draw = Some(Main_MenuDraw);
-        s_errorMessage.menu.key = Some(ErrorMessage_Key);
-        s_errorMessage.menu.fullscreen = qtrue;
-        s_errorMessage.menu.wrapAround = qtrue;
-        s_errorMessage.menu.showlogo = qtrue;
+    trap_Cvar_VariableStringBuffer(c"com_errorMessage", &mut (*s_errorMessage).errorMessage);
+    if strlen((*s_errorMessage).errorMessage.as_ptr()) != 0 {
+        (*s_errorMessage).menu.draw = Some(Main_MenuDraw);
+        (*s_errorMessage).menu.key = Some(ErrorMessage_Key);
+        (*s_errorMessage).menu.fullscreen = qtrue;
+        (*s_errorMessage).menu.wrapAround = qtrue;
+        (*s_errorMessage).menu.showlogo = qtrue;
 
         trap_Key_SetCatcher(KEYCATCH_UI);
-        ui.uis.menusp = 0;
-        UI_PushMenu(ui, &mut s_errorMessage.menu);
+        ui.clear_menus();
+        UI_PushMenu(ui, Menu::ErrorMessage(mm));
 
         return;
     }
 
-    s_main.menu.draw = Some(Main_MenuDraw);
-    s_main.menu.fullscreen = qtrue;
-    s_main.menu.wrapAround = qtrue;
-    s_main.menu.showlogo = qtrue;
+    (*s_main).menu.draw = Some(Main_MenuDraw);
+    (*s_main).menu.fullscreen = qtrue;
+    (*s_main).menu.wrapAround = qtrue;
+    (*s_main).menu.showlogo = qtrue;
 
     y = 134;
-    MainMenu_Item(&mut s_main.singleplayer, y, ID_SINGLEPLAYER, c!("SINGLE PLAYER"), style);
+    MainMenu_Item(&mut (*s_main).singleplayer, y, ID_SINGLEPLAYER, c!("SINGLE PLAYER"), style);
 
     y += MAIN_MENU_VERTICAL_SPACING;
-    MainMenu_Item(&mut s_main.multiplayer, y, ID_MULTIPLAYER, c!("MULTIPLAYER"), style);
+    MainMenu_Item(&mut (*s_main).multiplayer, y, ID_MULTIPLAYER, c!("MULTIPLAYER"), style);
 
     y += MAIN_MENU_VERTICAL_SPACING;
-    MainMenu_Item(&mut s_main.setup, y, ID_SETUP, c!("SETUP"), style);
+    MainMenu_Item(&mut (*s_main).setup, y, ID_SETUP, c!("SETUP"), style);
 
     y += MAIN_MENU_VERTICAL_SPACING;
-    MainMenu_Item(&mut s_main.demos, y, ID_DEMOS, c!("DEMOS"), style);
+    MainMenu_Item(&mut (*s_main).demos, y, ID_DEMOS, c!("DEMOS"), style);
 
     y += MAIN_MENU_VERTICAL_SPACING;
-    MainMenu_Item(&mut s_main.cinematics, y, ID_CINEMATICS, c!("CINEMATICS"), style);
+    MainMenu_Item(&mut (*s_main).cinematics, y, ID_CINEMATICS, c!("CINEMATICS"), style);
 
     if UI_TeamArenaExists() {
         teamArena = true;
         y += MAIN_MENU_VERTICAL_SPACING;
-        MainMenu_Item(&mut s_main.teamArena, y, ID_TEAMARENA, c!("TEAM ARENA"), style);
+        MainMenu_Item(&mut (*s_main).teamArena, y, ID_TEAMARENA, c!("TEAM ARENA"), style);
     }
 
     y += MAIN_MENU_VERTICAL_SPACING;
-    MainMenu_Item(&mut s_main.mods, y, ID_MODS, c!("MODS"), style);
+    MainMenu_Item(&mut (*s_main).mods, y, ID_MODS, c!("MODS"), style);
 
     y += MAIN_MENU_VERTICAL_SPACING;
-    MainMenu_Item(&mut s_main.exit, y, ID_EXIT, c!("EXIT"), style);
+    MainMenu_Item(&mut (*s_main).exit, y, ID_EXIT, c!("EXIT"), style);
 
-    Menu_AddItem(&mut s_main.menu, addr_of_mut!(s_main.singleplayer) as *mut c_void);
-    Menu_AddItem(&mut s_main.menu, addr_of_mut!(s_main.multiplayer) as *mut c_void);
-    Menu_AddItem(&mut s_main.menu, addr_of_mut!(s_main.setup) as *mut c_void);
-    Menu_AddItem(&mut s_main.menu, addr_of_mut!(s_main.demos) as *mut c_void);
-    Menu_AddItem(&mut s_main.menu, addr_of_mut!(s_main.cinematics) as *mut c_void);
+    Menu_AddItem(&mut (*s_main).menu, addr_of_mut!((*s_main).singleplayer) as *mut c_void);
+    Menu_AddItem(&mut (*s_main).menu, addr_of_mut!((*s_main).multiplayer) as *mut c_void);
+    Menu_AddItem(&mut (*s_main).menu, addr_of_mut!((*s_main).setup) as *mut c_void);
+    Menu_AddItem(&mut (*s_main).menu, addr_of_mut!((*s_main).demos) as *mut c_void);
+    Menu_AddItem(&mut (*s_main).menu, addr_of_mut!((*s_main).cinematics) as *mut c_void);
     if teamArena {
-        Menu_AddItem(&mut s_main.menu, addr_of_mut!(s_main.teamArena) as *mut c_void);
+        Menu_AddItem(&mut (*s_main).menu, addr_of_mut!((*s_main).teamArena) as *mut c_void);
     }
-    Menu_AddItem(&mut s_main.menu, addr_of_mut!(s_main.mods) as *mut c_void);
-    Menu_AddItem(&mut s_main.menu, addr_of_mut!(s_main.exit) as *mut c_void);
+    Menu_AddItem(&mut (*s_main).menu, addr_of_mut!((*s_main).mods) as *mut c_void);
+    Menu_AddItem(&mut (*s_main).menu, addr_of_mut!((*s_main).exit) as *mut c_void);
 
     trap_Key_SetCatcher(KEYCATCH_UI);
-    ui.uis.menusp = 0;
-    UI_PushMenu(ui, &mut s_main.menu);
+    ui.clear_menus();
+    UI_PushMenu(ui, Menu::Main(mm));
 }

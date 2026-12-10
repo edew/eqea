@@ -15,8 +15,8 @@ const ID_LIST_TEAM_ORDERS: c_int = 12;
 
 #[repr(C)]
 #[derive(Copy, Clone)]
-struct teamOrdersMenuInfo_t {
-    menu: menuframework_s,
+pub struct teamOrdersMenuInfo_t {
+    pub menu: menuframework_s,
     banner: menutext_s,
     frame: menubitmap_s,
     list: menulist_s,
@@ -29,7 +29,6 @@ struct teamOrdersMenuInfo_t {
     botNames: [[c_char; 16]; 9],
 }
 
-static mut teamOrdersMenuInfo: teamOrdersMenuInfo_t = unsafe { std::mem::zeroed() };
 
 const NUM_CTF_ORDERS: c_int = 7;
 #[used]
@@ -94,8 +93,8 @@ unsafe fn UI_TeamOrdersMenu_BackEvent(ui: &mut Ui, _ptr: *mut c_void, event: c_i
 UI_TeamOrdersMenu_SetList
 ===============
 */
-unsafe fn UI_TeamOrdersMenu_SetList(id: c_int) {
-    let t = &mut *addr_of_mut!(teamOrdersMenuInfo);
+unsafe fn UI_TeamOrdersMenu_SetList(teamOrdersMenuInfo: *mut teamOrdersMenuInfo_t, id: c_int) {
+    let t = &mut *addr_of_mut!((*teamOrdersMenuInfo));
     match id {
         ID_LIST_CTF_ORDERS => {
             t.list.generic.id = id;
@@ -124,9 +123,10 @@ UI_TeamOrdersMenu_Key
 =================
 */
 pub unsafe fn UI_TeamOrdersMenu_Key(ui: &mut Ui, key: c_int) -> sfxHandle_t {
-    let l = Menu_ItemAtCursor(addr_of_mut!(teamOrdersMenuInfo.menu)) as *mut menulist_s;
-    if l != addr_of_mut!(teamOrdersMenuInfo.list) {
-        return Menu_DefaultKey(ui, addr_of_mut!(teamOrdersMenuInfo.menu), key);
+    let teamOrdersMenuInfo: *mut teamOrdersMenuInfo_t = ui.menu::<teamOrdersMenuInfo_t>();
+    let l = Menu_ItemAtCursor(addr_of_mut!((*teamOrdersMenuInfo).menu)) as *mut menulist_s;
+    if l != addr_of_mut!((*teamOrdersMenuInfo).list) {
+        return Menu_DefaultKey(ui, addr_of_mut!((*teamOrdersMenuInfo).menu), key);
     }
     let l = &mut *l;
 
@@ -171,7 +171,7 @@ pub unsafe fn UI_TeamOrdersMenu_Key(ui: &mut Ui, key: c_int) -> sfxHandle_t {
         _ => {}
     }
 
-    Menu_DefaultKey(ui, addr_of_mut!(teamOrdersMenuInfo.menu), key)
+    Menu_DefaultKey(ui, addr_of_mut!((*teamOrdersMenuInfo).menu), key)
 }
 
 /*
@@ -209,6 +209,7 @@ UI_TeamOrdersMenu_ListEvent
 ===============
 */
 unsafe fn UI_TeamOrdersMenu_ListEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
+    let teamOrdersMenuInfo: *mut teamOrdersMenuInfo_t = ui.menu::<teamOrdersMenuInfo_t>();
     let mut message = [0 as c_char; 256];
 
     if event != QM_ACTIVATED {
@@ -217,14 +218,14 @@ unsafe fn UI_TeamOrdersMenu_ListEvent(ui: &mut Ui, ptr: *mut c_void, event: c_in
 
     let id = (*(ptr as *mut menulist_s)).generic.id;
     let selection = (*(ptr as *mut menulist_s)).curvalue;
-    let t = &mut *addr_of_mut!(teamOrdersMenuInfo);
+    let t = &mut *addr_of_mut!((*teamOrdersMenuInfo));
 
     if id == ID_LIST_BOTS {
         t.selectedBot = selection;
         if t.gametype == GT_CTF as c_int {
-            UI_TeamOrdersMenu_SetList(ID_LIST_CTF_ORDERS);
+            UI_TeamOrdersMenu_SetList(teamOrdersMenuInfo, ID_LIST_CTF_ORDERS);
         } else {
-            UI_TeamOrdersMenu_SetList(ID_LIST_TEAM_ORDERS);
+            UI_TeamOrdersMenu_SetList(teamOrdersMenuInfo, ID_LIST_TEAM_ORDERS);
         }
         return;
     }
@@ -246,10 +247,10 @@ unsafe fn UI_TeamOrdersMenu_ListEvent(ui: &mut Ui, ptr: *mut c_void, event: c_in
 UI_TeamOrdersMenu_BuildBotList
 ===============
 */
-unsafe fn UI_TeamOrdersMenu_BuildBotList() {
+unsafe fn UI_TeamOrdersMenu_BuildBotList(teamOrdersMenuInfo: *mut teamOrdersMenuInfo_t) {
     let mut cs: uiClientState_t = std::mem::zeroed();
     let mut info = [0 as c_char; MAX_INFO_STRING as usize];
-    let t = &mut *addr_of_mut!(teamOrdersMenuInfo);
+    let t = &mut *addr_of_mut!((*teamOrdersMenuInfo));
 
     for n in 0..9 {
         t.bots[n] = t.botNames[n].as_mut_ptr();
@@ -304,15 +305,16 @@ unsafe fn UI_TeamOrdersMenu_BuildBotList() {
 UI_TeamOrdersMenu_Init
 ===============
 */
-unsafe fn UI_TeamOrdersMenu_Init() {
+unsafe fn UI_TeamOrdersMenu_Init() -> Box<teamOrdersMenuInfo_t> {
     UI_TeamOrdersMenu_Cache();
 
-    teamOrdersMenuInfo = std::mem::zeroed();
-    let t = &mut *addr_of_mut!(teamOrdersMenuInfo);
+    let mut teamOrdersMenuInfo_box: Box<teamOrdersMenuInfo_t> = Box::<teamOrdersMenuInfo_t>::new_zeroed().assume_init();
+    let teamOrdersMenuInfo: *mut teamOrdersMenuInfo_t = &mut *teamOrdersMenuInfo_box;
+    let t = &mut *addr_of_mut!((*teamOrdersMenuInfo));
     t.menu.fullscreen = qfalse;
     t.menu.key = Some(UI_TeamOrdersMenu_Key);
 
-    UI_TeamOrdersMenu_BuildBotList();
+    UI_TeamOrdersMenu_BuildBotList(teamOrdersMenuInfo);
 
     t.banner.generic.type_ = MTYPE_BTEXT;
     t.banner.generic.x = 320;
@@ -354,7 +356,9 @@ unsafe fn UI_TeamOrdersMenu_Init() {
     t.list.generic.left = 220;
     t.list.generic.top = t.list.generic.y;
     t.list.generic.right = 420;
-    UI_TeamOrdersMenu_SetList(ID_LIST_BOTS);
+    UI_TeamOrdersMenu_SetList(teamOrdersMenuInfo, ID_LIST_BOTS);
+
+    teamOrdersMenuInfo_box
 }
 
 /*
@@ -374,8 +378,8 @@ UI_TeamOrdersMenu
 ===============
 */
 pub unsafe fn UI_TeamOrdersMenu(ui: &mut Ui) {
-    UI_TeamOrdersMenu_Init();
-    UI_PushMenu(ui, addr_of_mut!(teamOrdersMenuInfo.menu));
+    let teamOrdersMenuInfo_box = UI_TeamOrdersMenu_Init();
+    UI_PushMenu(ui, Menu::from(teamOrdersMenuInfo_box));
 }
 
 /*
@@ -389,8 +393,13 @@ pub unsafe fn UI_TeamOrdersMenu_f(ui: &mut Ui) {
 
     // make sure it's a team game
     trap_GetConfigString(CS_SERVERINFO, &mut info);
-    teamOrdersMenuInfo.gametype = atoi(Info_ValueForKey(info.as_ptr(), c!("g_gametype")));
-    if teamOrdersMenuInfo.gametype < GT_TEAM as c_int {
+    // the C sets its static's gametype (the init sets it again): only a
+    // team orders menu on the stack sees it
+    let gametype = atoi(Info_ValueForKey(info.as_ptr(), c!("g_gametype")));
+    if let Some(t) = ui.find_menu::<teamOrdersMenuInfo_t>() {
+        (*t).gametype = gametype;
+    }
+    if gametype < GT_TEAM as c_int {
         return;
     }
 

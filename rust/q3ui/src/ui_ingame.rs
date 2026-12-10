@@ -22,8 +22,8 @@ const ID_TEAMORDERS: c_int = 19;
 
 #[repr(C)]
 #[derive(Copy, Clone)]
-struct ingamemenu_t {
-    menu: menuframework_s,
+pub struct ingamemenu_t {
+    pub menu: menuframework_s,
 
     frame: menubitmap_s,
     team: menutext_s,
@@ -38,7 +38,6 @@ struct ingamemenu_t {
     resume: menutext_s,
 }
 
-static mut s_ingame: ingamemenu_t = unsafe { std::mem::zeroed() };
 
 /*
 =================
@@ -126,17 +125,18 @@ unsafe fn InGame_NoBots() -> bool {
 InGame_MenuInit
 =================
 */
-pub unsafe fn InGame_MenuInit() {
+pub unsafe fn InGame_MenuInit() -> Box<ingamemenu_t> {
     let mut y: c_int;
     let mut cs: uiClientState_t = std::mem::zeroed();
     let mut info = [0 as c_char; MAX_INFO_STRING as usize];
     let team: c_int;
 
-    s_ingame = std::mem::zeroed();
+    let mut s_ingame_box: Box<ingamemenu_t> = Box::<ingamemenu_t>::new_zeroed().assume_init();
+    let s_ingame: *mut ingamemenu_t = &mut *s_ingame_box;
 
     InGame_Cache();
 
-    let m = &mut s_ingame;
+    let m = &mut (*s_ingame);
     m.menu.wrapAround = qtrue;
     m.menu.fullscreen = qfalse;
 
@@ -209,6 +209,8 @@ pub unsafe fn InGame_MenuInit() {
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.resume) as *mut c_void);
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.leave) as *mut c_void);
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.quit) as *mut c_void);
+
+    s_ingame_box
 }
 
 /*
@@ -227,12 +229,12 @@ UI_InGameMenu
 */
 pub unsafe fn UI_InGameMenu(ui: &mut Ui) {
     // force as top level menu
-    ui.uis.menusp = 0;
+    ui.clear_menus();
 
     // set menu cursor to a nice location
     ui.uis.cursorx = 319;
     ui.uis.cursory = 80;
 
-    InGame_MenuInit();
-    UI_PushMenu(ui, &mut s_ingame.menu);
+    let s_ingame = InGame_MenuInit();
+    UI_PushMenu(ui, Menu::from(s_ingame));
 }

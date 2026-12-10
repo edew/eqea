@@ -29,8 +29,8 @@ const NUM_CROSSHAIRS: c_int = 10;
 
 #[repr(C)]
 #[derive(Copy, Clone)]
-struct preferences_t {
-    menu: menuframework_s,
+pub struct preferences_t {
+    pub menu: menuframework_s,
 
     banner: menutext_s,
     framel: menubitmap_s,
@@ -52,13 +52,12 @@ struct preferences_t {
     crosshairShader: [qhandle_t; NUM_CROSSHAIRS as usize],
 }
 
-static mut s_preferences: preferences_t = unsafe { std::mem::zeroed() };
 
 static mut teamoverlay_names: [*const c_char; 5] =
     [c!("off"), c!("upper right"), c!("lower right"), c!("lower left"), null()];
 
-unsafe fn Preferences_SetMenuItems() {
-    let p = &mut s_preferences;
+unsafe fn Preferences_SetMenuItems(s_preferences: *mut preferences_t) {
+    let p = &mut (*s_preferences);
     let on = |name: *const c_char| (trap_Cvar_VariableValue(cstr_ptr(name)) != 0.0) as c_int;
     p.crosshair.curvalue = c_ftoi(trap_Cvar_VariableValue(c"cg_drawCrosshair")) % NUM_CROSSHAIRS;
     p.simpleitems.curvalue = on(c!("cg_simpleItems"));
@@ -74,11 +73,12 @@ unsafe fn Preferences_SetMenuItems() {
 }
 
 unsafe fn Preferences_Event(ui: &mut Ui, ptr: *mut c_void, notification: c_int) {
+    let s_preferences: *mut preferences_t = ui.menu::<preferences_t>();
     if notification != QM_ACTIVATED {
         return;
     }
 
-    let p = &mut s_preferences;
+    let p = &mut (*s_preferences);
     match (*(ptr as *mut menucommon_s)).id {
         ID_CROSSHAIR => {
             p.crosshair.curvalue += 1;
@@ -128,6 +128,7 @@ Crosshair_Draw
 =================
 */
 unsafe fn Crosshair_Draw(ui: &mut Ui, self_: *mut c_void) {
+    let s_preferences: *mut preferences_t = ui.menu::<preferences_t>();
     let s: *mut menulist_s;
     let color: *mut f32;
     let x: c_int;
@@ -176,7 +177,7 @@ unsafe fn Crosshair_Draw(ui: &mut Ui, self_: *mut c_void) {
         (y - 4) as f32,
         24.0,
         24.0,
-        *s_preferences.crosshairShader.as_ptr().offset((*s).curvalue as isize),
+        *(*s_preferences).crosshairShader.as_ptr().offset((*s).curvalue as isize),
     );
 }
 
@@ -191,14 +192,15 @@ unsafe fn Preferences_Radio(r: *mut menuradiobutton_s, name: *const c_char, id: 
     (*r).generic.y = y;
 }
 
-unsafe fn Preferences_MenuInit() {
+unsafe fn Preferences_MenuInit() -> Box<preferences_t> {
     let mut y: c_int;
 
-    s_preferences = std::mem::zeroed();
+    let mut s_preferences_box: Box<preferences_t> = Box::<preferences_t>::new_zeroed().assume_init();
+    let s_preferences: *mut preferences_t = &mut *s_preferences_box;
 
-    Preferences_Cache();
+    Preferences_Cache(s_preferences);
 
-    let m = &mut s_preferences;
+    let m = &mut (*s_preferences);
     m.menu.wrapAround = qtrue;
     m.menu.fullscreen = qtrue;
 
@@ -303,7 +305,9 @@ unsafe fn Preferences_MenuInit() {
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.allowdownload) as *mut c_void);
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.back) as *mut c_void);
 
-    Preferences_SetMenuItems();
+    Preferences_SetMenuItems(s_preferences);
+
+    s_preferences_box
 }
 
 /*
@@ -311,13 +315,13 @@ unsafe fn Preferences_MenuInit() {
 Preferences_Cache
 ===============
 */
-pub unsafe fn Preferences_Cache() {
+pub unsafe fn Preferences_Cache(s_preferences: *mut preferences_t) {
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMEL));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAMER));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK0));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK1));
     for n in 0..NUM_CROSSHAIRS {
-        s_preferences.crosshairShader[n as usize] =
+        (*s_preferences).crosshairShader[n as usize] =
             trap_R_RegisterShaderNoMip(cstr_ptr(va!(c!("gfx/2d/crosshair%c"), b'a' as c_int + n)));
     }
 }
@@ -328,6 +332,6 @@ UI_PreferencesMenu
 ===============
 */
 pub unsafe fn UI_PreferencesMenu(ui: &mut Ui) {
-    Preferences_MenuInit();
-    UI_PushMenu(ui, &mut s_preferences.menu);
+    let s_preferences_box = Preferences_MenuInit();
+    UI_PushMenu(ui, Menu::from(s_preferences_box));
 }

@@ -20,8 +20,8 @@ const ID_BACK: c_int = 16;
 
 #[repr(C)]
 #[derive(Copy, Clone)]
-struct displayOptionsInfo_t {
-    menu: menuframework_s,
+pub struct displayOptionsInfo_t {
+    pub menu: menuframework_s,
 
     banner: menutext_s,
     framel: menubitmap_s,
@@ -38,7 +38,6 @@ struct displayOptionsInfo_t {
     back: menubitmap_s,
 }
 
-static mut displayOptionsInfo: displayOptionsInfo_t = unsafe { std::mem::zeroed() };
 
 /*
 =================
@@ -46,6 +45,7 @@ UI_DisplayOptionsMenu_Event
 =================
 */
 unsafe fn UI_DisplayOptionsMenu_Event(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
+    let displayOptionsInfo: *mut displayOptionsInfo_t = ui.menu::<displayOptionsInfo_t>();
     if event != QM_ACTIVATED {
         return;
     }
@@ -69,11 +69,11 @@ unsafe fn UI_DisplayOptionsMenu_Event(ui: &mut Ui, ptr: *mut c_void, event: c_in
         }
 
         ID_BRIGHTNESS => {
-            trap_Cvar_SetValue(c"r_gamma", displayOptionsInfo.brightness.curvalue / 10.0f32);
+            trap_Cvar_SetValue(c"r_gamma", (*displayOptionsInfo).brightness.curvalue / 10.0f32);
         }
 
         ID_SCREENSIZE => {
-            trap_Cvar_SetValue(c"cg_viewsize", displayOptionsInfo.screensize.curvalue * 10.0);
+            trap_Cvar_SetValue(c"cg_viewsize", (*displayOptionsInfo).screensize.curvalue * 10.0);
         }
 
         ID_BACK => UI_PopMenu(ui),
@@ -99,13 +99,14 @@ unsafe fn UI_DisplayOptionsMenu_Tab(t: *mut menutext_s, flags: c_uint, id: c_int
 UI_DisplayOptionsMenu_Init
 ===============
 */
-unsafe fn UI_DisplayOptionsMenu_Init(ui: &mut Ui) {
+unsafe fn UI_DisplayOptionsMenu_Init(ui: &mut Ui) -> Box<displayOptionsInfo_t> {
     let mut y: c_int;
 
-    displayOptionsInfo = std::mem::zeroed();
+    let mut displayOptionsInfo_box: Box<displayOptionsInfo_t> = Box::<displayOptionsInfo_t>::new_zeroed().assume_init();
+    let displayOptionsInfo: *mut displayOptionsInfo_t = &mut *displayOptionsInfo_box;
 
     UI_DisplayOptionsMenu_Cache();
-    let m = &mut displayOptionsInfo;
+    let m = &mut (*displayOptionsInfo);
     m.menu.wrapAround = qtrue;
     m.menu.fullscreen = qtrue;
 
@@ -199,6 +200,8 @@ unsafe fn UI_DisplayOptionsMenu_Init(ui: &mut Ui) {
 
     m.brightness.curvalue = trap_Cvar_VariableValue(c"r_gamma") * 10.0;
     m.screensize.curvalue = trap_Cvar_VariableValue(c"cg_viewsize") / 10.0;
+
+    displayOptionsInfo_box
 }
 
 /*
@@ -219,7 +222,8 @@ UI_DisplayOptionsMenu
 ===============
 */
 pub unsafe fn UI_DisplayOptionsMenu(ui: &mut Ui) {
-    UI_DisplayOptionsMenu_Init(ui);
-    UI_PushMenu(ui, &mut displayOptionsInfo.menu);
-    Menu_SetCursorToItem(ui, &mut displayOptionsInfo.menu, addr_of_mut!(displayOptionsInfo.display) as *mut c_void);
+    let mut displayOptionsInfo_box = UI_DisplayOptionsMenu_Init(ui);
+    let displayOptionsInfo: *mut displayOptionsInfo_t = &raw mut *displayOptionsInfo_box;
+    UI_PushMenu(ui, Menu::from(displayOptionsInfo_box));
+    Menu_SetCursorToItem(ui, &mut (*displayOptionsInfo).menu, addr_of_mut!((*displayOptionsInfo).display) as *mut c_void);
 }

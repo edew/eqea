@@ -21,12 +21,10 @@
 //! syscall they made, normalised (call number, arguments as the engine
 //! reads them: strings by content, floats by bits, structs by bytes,
 //! pointers to the module's variables by name), what the host answered,
-//! and the vmMain return values, and the console output; then, with
-//! LOCKSTEP_STATE=call (or Q3H_STATE=1), the state: every global and static
-//! variable of the module, field by field, laid out from the C module's
-//! DWARF (pointers by what they point to: function names, strings,
-//! variable+offset). The first difference stops the run with the case
-//! seed, the step, the module call and a readable diff.
+//! and the vmMain return values, and the console output. (The Rust
+//! module's state is its own: one Global<Ui> and the menus on its stack,
+//! so the internal state is not compared.) The first difference stops the
+//! run with the case seed, the step, the module call and a readable diff.
 //!
 //! Run (from rust/, through harness/heavy.sh):
 //!
@@ -36,12 +34,7 @@
 //!
 //! Environment: LOCKSTEP_SEED (base seed, default 1), LOCKSTEP_CASES
 //! (default 8), LOCKSTEP_STEPS (input steps per case, default 3000),
-//! LOCKSTEP_CASE (run only that case), LOCKSTEP_STATE (off: no internal
-//! state compared, the default; call: the state after every module call,
-//! the default with Q3H_STATE=1; step: after every step; with call or step
-//! the syscalls' pointers are named by the global they point into and the
-//! C variables without a Rust counterpart are checked against UNMATCHED),
-//! LOCKSTEP_VERBOSE=1 (each step; 2: with all calls and syscalls),
+//! LOCKSTEP_CASE (run only that case), LOCKSTEP_VERBOSE=1 (each step; 2: with all calls and syscalls),
 //! LOCKSTEP_C_SO (another build of the C module, e.g. with gcov).
 //!
 //! The script (setup, next_act, act, screen) is q3_ui's menus and console
@@ -68,7 +61,6 @@ use std::path::PathBuf;
 
 use host::*;
 use native::Native;
-use state::State;
 
 // ------------------------------------------------------------------ RNG
 
@@ -169,47 +161,6 @@ unsafe fn engine_up(paks: &std::path::Path) {
 }
 
 // ---------------------------------------------------------- crashes
-
-/// The C variables the Rust module has no counterpart of (State's keys):
-/// q3shared's q_shared.c port, whose statics are its own (and com_token is
-/// a byte longer), bytedirs, which the C declares without a size, and the
-/// q_math.c colour tables q3shared no longer has (nothing used them; they
-/// are constant), what the port deleted as dead code (eventnames, the
-/// unused colours of ui_qmenu.c, ui_connect.c's password globals, the
-/// menus nothing opens: ui_loadconfig.c, ui_saveconfig.c, ui_options.c,
-/// ui_spreset.c), and q_shared.c's com_parsename, which nothing the module
-/// calls uses, so the linker leaves q3shared's out of the test.
-/// `State::check_unmatched` fails when the list grows.
-const UNMATCHED: &[&str] = &[
-    "bytedirs",
-    "colorBlue",
-    "colorCyan",
-    "colorDkGrey",
-    "colorGreen",
-    "colorLtGrey",
-    "colorMagenta",
-    "colorYellow",
-    "color_blue",
-    "color_dim",
-    "color_lightOrange",
-    "eventnames",
-    "menu_dim_color",
-    "passwordField",
-    "passwordNeeded",
-    "q_shared::com_parsename",
-    "text_color_status",
-    "ui_loadconfig::s_configs",
-    "ui_options::s_options",
-    "ui_saveconfig::saveConfig",
-    "ui_spreset::s_reset",
-    "q_shared::COM_ParseError::string",
-    "q_shared::COM_ParseWarning::string",
-    "q_shared::Info_ValueForKey::value",
-    "q_shared::Info_ValueForKey::valueindex",
-    "q_shared::com_token",
-    "q_shared::va::index",
-    "q_shared::va::string",
-];
 
 static mut IN_CALL: bool = false;
 static mut CRASH: Option<(i32, usize)> = None;
@@ -501,8 +452,7 @@ struct Screen {
     cursor: (i32, i32),
 }
 
-unsafe fn screen(st: &State, c: &Native) -> Option<Screen> {
-    let t = &st.types;
+unsafe fn screen(t: &dwarf::Types, c: &Native) -> Option<Screen> {
     let uis = t.var("uis");
     let base = c.bias + uis.addr as usize;
     let (am_off, am_ty) = t.field(uis.ty, "activemenu");
@@ -590,7 +540,7 @@ const NAV_KEYS: &[&str] = &[
 ];
 
 /// The next action of the script.
-unsafe fn next_act(rng: &mut Rng, st: &State, c: &Native, conn: i32, mouse_queue: &mut Vec<Act>) -> Act {
+unsafe fn next_act(rng: &mut Rng, t: &dwarf::Types, c: &Native, conn: i32, mouse_queue: &mut Vec<Act>) -> Act {
     if let Some(a) = mouse_queue.pop() {
         return a;
     }
@@ -600,7 +550,7 @@ unsafe fn next_act(rng: &mut Rng, st: &State, c: &Native, conn: i32, mouse_queue
     }
     if r < 580 {
         // onto an item of the menu on screen, and click (or press enter)
-        if let Some(s) = screen(st, c) {
+        if let Some(s) = screen(t, c) {
             // mostly the items one can use (not hidden, grayed or inactive)
             let usable: Vec<_> = s.items.iter().copied().filter(|it| it.4 & 0x7000 == 0).collect();
             let items = if !usable.is_empty() && rng.chance(0.85) { &usable } else { &s.items };
@@ -715,9 +665,9 @@ fn diff_events(c: &[Ev], r: &[Ev]) -> Option<String> {
     None
 }
 
-/// Runs both hosts through f, comparing the calls, the console and (per
-/// mode) the state; on a difference, panics with the report.
-unsafe fn both(p: &mut Pair, st: &State, what: &str, check_state: bool, f: &dyn Fn(&mut Host)) {
+/// Runs both hosts through f, comparing the calls and the console; on a
+/// difference, panics with the report.
+unsafe fn both(p: &mut Pair, what: &str, f: &dyn Fn(&mut Host)) {
     for h in [&mut p.c, &mut p.r] {
         h.events.clear();
         IN_CALL = true;
@@ -744,12 +694,6 @@ unsafe fn both(p: &mut Pair, st: &State, what: &str, check_state: bool, f: &dyn 
     }
     p.c.console.clear();
     p.r.console.clear();
-    if check_state {
-        if let Some((field, x, y)) = st.compare(&p.c.part, &p.r.part) {
-            let calls: Vec<String> = p.c.events.iter().filter(|e| matches!(e, Ev::Call(..))).map(|e| e.show()).collect();
-            panic!("{what}: the state differs after {}:\n  {field}\n  C:    {x}\n  Rust: {y}", calls.join(", "));
-        }
-    }
 }
 
 #[test]
@@ -764,9 +708,6 @@ fn lockstep() {
     let cases = env("LOCKSTEP_CASES", 8);
     let steps = env("LOCKSTEP_STEPS", 3000);
     let only = std::env::var("LOCKSTEP_CASE").ok().and_then(|v| v.parse::<u64>().ok());
-    let mode = state::StateMode::from_env();
-    let per_call = mode == state::StateMode::Call;
-    let at_ends = mode != state::StateMode::Off;
     let verbose = env("LOCKSTEP_VERBOSE", 0);
     unsafe {
         engine_up(&paks);
@@ -782,18 +723,6 @@ fn lockstep() {
             Native::rust("rust", "q3ui", std::mem::transmute(r::vmMain as *const ()), q3testkit::c_dll_entry!(r::dllEntry), &cmod)
         };
         let types = dwarf::Types::read(&cmod.module.path);
-        let st = State::new(types, &cmod, &rmod);
-        eprintln!(
-            "lockstep: {} variables compared, {} C variables without a Rust counterpart: {:?}",
-            st.vars.len(),
-            st.unmatched.len(),
-            st.unmatched
-        );
-        if mode != state::StateMode::Off {
-            st.check_unmatched(UNMATCHED);
-        }
-        let objs_c: *const state::Objects = &st.c_objs;
-        let objs_r: *const state::Objects = &st.r_objs;
         let mut cmod = Some(cmod);
         let mut rmod = Some(rmod);
         let mut totals: HashMap<String, u64> = HashMap::new();
@@ -805,45 +734,34 @@ fn lockstep() {
             let mut rng = Rng::new(cseed);
             let s = setup(&mut rng);
             let mut p = Pair { c: Host::new(cmod.take().unwrap(), s.clone()), r: Host::new(rmod.take().unwrap(), s) };
-            // the syscalls' pointers named by the module global they point
-            // into (internal layout): with the state comparison only
-            if mode != state::StateMode::Off {
-                p.c.objs = Some(objs_c);
-                p.r.objs = Some(objs_r);
-            }
             let label = |step: usize, what: &str| format!("case {case} (seed {cseed}), step {step}: {what}");
-            both(&mut p, &st, &label(0, "start"), at_ends, &|h| {
+            both(&mut p, &label(0, "start"), &|h| {
                 h.part.fresh();
                 h.vm_call(UI_GETAPIVERSION, &[]);
                 h.vm_call(UI_INIT, &[]);
             });
             let mut queue = Vec::new();
             for step in 1..=steps as usize {
-                let a = next_act(&mut rng, &st, &p.c.part, p.c.conn_state, &mut queue);
+                let a = next_act(&mut rng, &types, &p.c.part, p.c.conn_state, &mut queue);
                 if verbose >= 1 {
                     eprintln!("case {case} step {step}: {a:?}");
                 }
                 let what = label(step, &format!("{a:?}"));
-                both(&mut p, &st, &what, per_call, &|h| act(h, &a));
+                both(&mut p, &what, &|h| act(h, &a));
                 if verbose >= 2 {
                     for e in &p.c.events {
                         eprintln!("{}", e.show());
                     }
                 }
                 // the commands the ui sent, as the next frame runs them
-                both(&mut p, &st, &format!("{what}, then the command buffer"), per_call, &|h| {
+                both(&mut p, &format!("{what}, then the command buffer"), &|h| {
                     h.cbuf_execute();
                     if h.restart {
                         restart(h);
                     }
                 });
-                if mode == state::StateMode::Step {
-                    if let Some((field, x, y)) = st.compare(&p.c.part, &p.r.part) {
-                        panic!("{what}: the state differs:\n  {field}\n  C:    {x}\n  Rust: {y}");
-                    }
-                }
             }
-            both(&mut p, &st, &label(steps as usize + 1, "shutdown"), at_ends, &|h| {
+            both(&mut p, &label(steps as usize + 1, "shutdown"), &|h| {
                 h.vm_call(UI_SHUTDOWN, &[]);
             });
             for (k, v) in &p.c.counts {

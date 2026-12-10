@@ -26,8 +26,8 @@ const ID_FIGHT: c_int = 16;
 
 #[repr(C)]
 #[derive(Copy, Clone)]
-struct skillMenuInfo_t {
-    menu: menuframework_s,
+pub struct skillMenuInfo_t {
+    pub menu: menuframework_s,
     art_frame: menubitmap_s,
     art_banner: menutext_s,
     item_baby: menutext_s,
@@ -44,15 +44,14 @@ struct skillMenuInfo_t {
     silenceSound: sfxHandle_t,
 }
 
-static mut skillMenuInfo: skillMenuInfo_t = unsafe { std::mem::zeroed() };
 
-unsafe fn SetSkillColor(skill: c_int, color: *mut f32) {
+unsafe fn SetSkillColor(skillMenuInfo: *mut skillMenuInfo_t, skill: c_int, color: *mut f32) {
     match skill {
-        1 => skillMenuInfo.item_baby.color = color,
-        2 => skillMenuInfo.item_easy.color = color,
-        3 => skillMenuInfo.item_medium.color = color,
-        4 => skillMenuInfo.item_hard.color = color,
-        5 => skillMenuInfo.item_nightmare.color = color,
+        1 => (*skillMenuInfo).item_baby.color = color,
+        2 => (*skillMenuInfo).item_easy.color = color,
+        3 => (*skillMenuInfo).item_medium.color = color,
+        4 => (*skillMenuInfo).item_hard.color = color,
+        5 => (*skillMenuInfo).item_nightmare.color = color,
         _ => {}
     }
 }
@@ -62,24 +61,25 @@ unsafe fn SetSkillColor(skill: c_int, color: *mut f32) {
 UI_SPSkillMenu_SkillEvent
 =================
 */
-unsafe fn UI_SPSkillMenu_SkillEvent(_ui: &mut Ui, ptr: *mut c_void, notification: c_int) {
+unsafe fn UI_SPSkillMenu_SkillEvent(ui: &mut Ui, ptr: *mut c_void, notification: c_int) {
+    let skillMenuInfo: *mut skillMenuInfo_t = ui.menu::<skillMenuInfo_t>();
     if notification != QM_ACTIVATED {
         return;
     }
 
-    SetSkillColor(c_ftoi(trap_Cvar_VariableValue(c"g_spSkill")), color_red.as_mut_ptr());
+    SetSkillColor(skillMenuInfo, c_ftoi(trap_Cvar_VariableValue(c"g_spSkill")), color_red.as_mut_ptr());
 
     let id = (*(ptr as *mut menucommon_s)).id;
     let skill = id - ID_BABY + 1;
     trap_Cvar_SetValue(c"g_spSkill", skill as f32);
 
-    SetSkillColor(skill, color_white.as_mut_ptr());
-    skillMenuInfo.art_skillPic.shader = skillMenuInfo.skillpics[(skill - 1) as usize];
+    SetSkillColor(skillMenuInfo, skill, color_white.as_mut_ptr());
+    (*skillMenuInfo).art_skillPic.shader = (*skillMenuInfo).skillpics[(skill - 1) as usize];
 
     if id == ID_NIGHTMARE {
-        trap_S_StartLocalSound(skillMenuInfo.nightmareSound, CHAN_ANNOUNCER as c_int);
+        trap_S_StartLocalSound((*skillMenuInfo).nightmareSound, CHAN_ANNOUNCER as c_int);
     } else {
-        trap_S_StartLocalSound(skillMenuInfo.silenceSound, CHAN_ANNOUNCER as c_int);
+        trap_S_StartLocalSound((*skillMenuInfo).silenceSound, CHAN_ANNOUNCER as c_int);
     }
 }
 
@@ -89,11 +89,12 @@ UI_SPSkillMenu_FightEvent
 =================
 */
 unsafe fn UI_SPSkillMenu_FightEvent(ui: &mut Ui, _ptr: *mut c_void, notification: c_int) {
+    let skillMenuInfo: *mut skillMenuInfo_t = ui.menu::<skillMenuInfo_t>();
     if notification != QM_ACTIVATED {
         return;
     }
 
-    UI_SPArena_Start(ui, skillMenuInfo.arenaInfo);
+    UI_SPArena_Start(ui, (*skillMenuInfo).arenaInfo);
 }
 
 /*
@@ -102,11 +103,12 @@ UI_SPSkillMenu_BackEvent
 =================
 */
 unsafe fn UI_SPSkillMenu_BackEvent(ui: &mut Ui, _ptr: *mut c_void, notification: c_int) {
+    let skillMenuInfo: *mut skillMenuInfo_t = ui.menu::<skillMenuInfo_t>();
     if notification != QM_ACTIVATED {
         return;
     }
 
-    trap_S_StartLocalSound(skillMenuInfo.silenceSound, CHAN_ANNOUNCER as c_int);
+    trap_S_StartLocalSound((*skillMenuInfo).silenceSound, CHAN_ANNOUNCER as c_int);
     UI_PopMenu(ui);
 }
 
@@ -116,10 +118,11 @@ UI_SPSkillMenu_Key
 =================
 */
 unsafe fn UI_SPSkillMenu_Key(ui: &mut Ui, key: c_int) -> sfxHandle_t {
+    let skillMenuInfo: *mut skillMenuInfo_t = ui.menu::<skillMenuInfo_t>();
     if key == K_MOUSE2 as c_int || key == K_ESCAPE as c_int {
-        trap_S_StartLocalSound(skillMenuInfo.silenceSound, CHAN_ANNOUNCER as c_int);
+        trap_S_StartLocalSound((*skillMenuInfo).silenceSound, CHAN_ANNOUNCER as c_int);
     }
-    Menu_DefaultKey(ui, addr_of_mut!(skillMenuInfo.menu), key)
+    Menu_DefaultKey(ui, addr_of_mut!((*skillMenuInfo).menu), key)
 }
 
 /*
@@ -127,20 +130,20 @@ unsafe fn UI_SPSkillMenu_Key(ui: &mut Ui, key: c_int) -> sfxHandle_t {
 UI_SPSkillMenu_Cache
 =================
 */
-pub unsafe fn UI_SPSkillMenu_Cache() {
+pub unsafe fn UI_SPSkillMenu_Cache(skillMenuInfo: *mut skillMenuInfo_t) {
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_FRAME));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_BACK_FOCUS));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_FIGHT));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_FIGHT_FOCUS));
-    skillMenuInfo.skillpics[0] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_MAP_COMPLETE1));
-    skillMenuInfo.skillpics[1] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_MAP_COMPLETE2));
-    skillMenuInfo.skillpics[2] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_MAP_COMPLETE3));
-    skillMenuInfo.skillpics[3] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_MAP_COMPLETE4));
-    skillMenuInfo.skillpics[4] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_MAP_COMPLETE5));
+    (*skillMenuInfo).skillpics[0] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_MAP_COMPLETE1));
+    (*skillMenuInfo).skillpics[1] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_MAP_COMPLETE2));
+    (*skillMenuInfo).skillpics[2] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_MAP_COMPLETE3));
+    (*skillMenuInfo).skillpics[3] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_MAP_COMPLETE4));
+    (*skillMenuInfo).skillpics[4] = trap_R_RegisterShaderNoMip(cstr_ptr(ART_MAP_COMPLETE5));
 
-    skillMenuInfo.nightmareSound = trap_S_RegisterSound(c"sound/misc/nightmare.wav", false);
-    skillMenuInfo.silenceSound = trap_S_RegisterSound(c"sound/misc/silence.wav", false);
+    (*skillMenuInfo).nightmareSound = trap_S_RegisterSound(c"sound/misc/nightmare.wav", false);
+    (*skillMenuInfo).silenceSound = trap_S_RegisterSound(c"sound/misc/silence.wav", false);
 }
 
 /// A difficulty entry.
@@ -161,13 +164,14 @@ unsafe fn SkillItem(t: *mut menutext_s, y: c_int, id: c_int, string: *const c_ch
 UI_SPSkillMenu_Init
 =================
 */
-unsafe fn UI_SPSkillMenu_Init() {
-    skillMenuInfo = std::mem::zeroed();
-    let m = &mut *addr_of_mut!(skillMenuInfo);
+unsafe fn UI_SPSkillMenu_Init() -> Box<skillMenuInfo_t> {
+    let mut skillMenuInfo_box: Box<skillMenuInfo_t> = Box::<skillMenuInfo_t>::new_zeroed().assume_init();
+    let skillMenuInfo: *mut skillMenuInfo_t = &mut *skillMenuInfo_box;
+    let m = &mut *addr_of_mut!((*skillMenuInfo));
     m.menu.fullscreen = qtrue;
     m.menu.key = Some(UI_SPSkillMenu_Key);
 
-    UI_SPSkillMenu_Cache();
+    UI_SPSkillMenu_Cache(skillMenuInfo);
 
     m.art_frame.generic.type_ = MTYPE_BITMAP;
     m.art_frame.generic.name = ART_FRAME as *mut c_char;
@@ -232,17 +236,20 @@ unsafe fn UI_SPSkillMenu_Init() {
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.item_fight) as *mut c_void);
 
     let skill = c_ftoi(Com_Clamp(1.0, 5.0, trap_Cvar_VariableValue(c"g_spSkill")));
-    SetSkillColor(skill, color_white.as_mut_ptr());
+    SetSkillColor(skillMenuInfo, skill, color_white.as_mut_ptr());
     // g_spSkill "nan" passes Com_Clamp; C reads out of bounds then.
     m.art_skillPic.shader = *m.skillpics.as_ptr().offset(skill.wrapping_sub(1) as isize);
     if skill == 5 {
         trap_S_StartLocalSound(m.nightmareSound, CHAN_ANNOUNCER as c_int);
     }
+
+    skillMenuInfo_box
 }
 
 pub unsafe fn UI_SPSkillMenu(ui: &mut Ui, arenaInfo: *const c_char) {
-    UI_SPSkillMenu_Init();
-    skillMenuInfo.arenaInfo = arenaInfo;
-    UI_PushMenu(ui, addr_of_mut!(skillMenuInfo.menu));
-    Menu_SetCursorToItem(ui, addr_of_mut!(skillMenuInfo.menu), addr_of_mut!(skillMenuInfo.item_fight) as *mut c_void);
+    let mut skillMenuInfo_box = UI_SPSkillMenu_Init();
+    let skillMenuInfo: *mut skillMenuInfo_t = &raw mut *skillMenuInfo_box;
+    (*skillMenuInfo).arenaInfo = arenaInfo;
+    UI_PushMenu(ui, Menu::from(skillMenuInfo_box));
+    Menu_SetCursorToItem(ui, addr_of_mut!((*skillMenuInfo).menu), addr_of_mut!((*skillMenuInfo).item_fight) as *mut c_void);
 }

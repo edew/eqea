@@ -25,6 +25,10 @@ pub struct Ui {
     pub sp: SpLevel,
     /// ui_servers2.c's server lists and filters
     pub servers: Servers,
+    /// the menu stack (uis.stack, uis.menusp; uis.activemenu is the top)
+    pub menus: Vec<Menu>,
+    /// the menus that left the stack during this call into the module
+    pub popped: Vec<Menu>,
 }
 
 impl Ui {
@@ -39,6 +43,8 @@ impl Ui {
             players: PlayersAnim::new(),
             sp: SpLevel::new(),
             servers: Servers::new(),
+            menus: Vec::new(),
+            popped: Vec::new(),
         }
     }
 }
@@ -87,35 +93,158 @@ pub unsafe fn UI_ClampCvar(min: f32, max: f32, value: f32) -> f32 {
     value
 }
 
+/// `menus! { Variant(state type), ... }`: Menu, a menu on the stack owning
+/// its state, and MenuState for each type (MainMenus, the state of two
+/// menus, by hand)
+macro_rules! menus {
+    ($($v:ident($t:ty)),* $(,)?) => {
+        /// A menu on the stack, owning its state (the C's file static)
+        pub enum Menu {
+            /// ui_menu.c's main menu and its error message screen: one state
+            Main(Box<MainMenus>),
+            ErrorMessage(Box<MainMenus>),
+            $($v(Box<$t>),)*
+        }
+
+        impl Menu {
+            /// The menu's framework (the pointer the C stacked)
+            pub fn frame(&mut self) -> *mut menuframework_s {
+                match self {
+                    Menu::Main(s) => &mut s.main.menu,
+                    Menu::ErrorMessage(s) => &mut s.error.menu,
+                    $(Menu::$v(s) => &mut s.menu,)*
+                }
+            }
+
+            /// Whether both are the same menu (the C compared the pointers)
+            fn same(&self, o: &Menu) -> bool {
+                std::mem::discriminant(self) == std::mem::discriminant(o)
+            }
+        }
+
+        $(
+            impl MenuState for $t {
+                fn find(m: &mut Menu) -> Option<*mut Self> {
+                    match m {
+                        Menu::$v(s) => Some(&mut **s),
+                        _ => None,
+                    }
+                }
+            }
+
+            impl From<Box<$t>> for Menu {
+                fn from(s: Box<$t>) -> Menu {
+                    Menu::$v(s)
+                }
+            }
+        )*
+    };
+}
+
+menus! {
+    AddBots(addBotsMenuInfo_t),
+    CdKey(cdkeyMenuInfo_t),
+    Cinematics(cinematicsMenuInfo_t),
+    Confirm(confirmMenu_t),
+    Controls(controls_t),
+    Credits(creditsmenu_t),
+    Demos(demos_t),
+    DisplayOptions(displayOptionsInfo_t),
+    InGame(ingamemenu_t),
+    Mods(mods_t),
+    NetworkOptions(networkOptionsInfo_t),
+    PlayerModel(playermodel_t),
+    PlayerSettings(playersettings_t),
+    Preferences(preferences_t),
+    RemoveBots(removeBotsMenuInfo_t),
+    ServerInfo(serverinfo_t),
+    ArenaServers(arenaservers_t),
+    Setup(setupMenuInfo_t),
+    SoundOptions(soundOptionsInfo_t),
+    SpecifyServer(specifyserver_t),
+    SpLevel(levelMenuInfo_t),
+    SpPostgame(postgameMenuInfo_t),
+    SpSkill(skillMenuInfo_t),
+    StartServer(startserver_t),
+    ServerOptions(serveroptions_t),
+    BotSelect(botSelectInfo_t),
+    TeamMain(teammain_t),
+    TeamOrders(teamOrdersMenuInfo_t),
+    DriverInfo(driverinfo_t),
+    GraphicsOptions(graphicsoptions_t),
+}
+
+impl MenuState for MainMenus {
+    fn find(m: &mut Menu) -> Option<*mut Self> {
+        match m {
+            Menu::Main(s) | Menu::ErrorMessage(s) => Some(&mut **s),
+            _ => None,
+        }
+    }
+}
+
+/// A menu's state, as one variant (or more) of Menu holds it
+pub trait MenuState {
+    fn find(m: &mut Menu) -> Option<*mut Self>;
+}
+
+impl Ui {
+    /// The state of the topmost menu of type T on the stack (or popped
+    /// during this call into the module: the C's static outlived it).
+    /// Every caller is a menu's callback or a function the C calls with
+    /// its menu up.
+    pub fn menu<T: MenuState>(&mut self) -> *mut T {
+        match self.find_menu::<T>() {
+            Some(s) => s,
+            None => panic!("UI: no {} menu on the stack", std::any::type_name::<T>()),
+        }
+    }
+
+    /// The state of the topmost menu of type T, if one is on the stack
+    /// (or was popped during this call)
+    pub fn find_menu<T: MenuState>(&mut self) -> Option<*mut T> {
+        self.menus.iter_mut().rev().chain(self.popped.iter_mut().rev()).find_map(T::find)
+    }
+
+    /// uis.activemenu: the top of the stack, or null
+    pub fn activemenu(&mut self) -> *mut menuframework_s {
+        match self.menus.last_mut() {
+            Some(m) => m.frame(),
+            None => null_mut(),
+        }
+    }
+
+    /// `uis.menusp = 0`: the menus leave the stack (their states live until
+    /// the call into the module returns, as the C's statics did)
+    pub fn clear_menus(&mut self) {
+        let m = std::mem::take(&mut self.menus);
+        self.popped.extend(m);
+    }
+
+    /// The call into the module is over: the popped menus' states go.
+    pub fn end_call(&mut self) {
+        self.popped.clear();
+    }
+}
+
 /*
 =================
 UI_PushMenu
 =================
 */
-pub unsafe fn UI_PushMenu(ui: &mut Ui, menu: *mut menuframework_s) {
-    let mut i: c_int;
+pub unsafe fn UI_PushMenu(ui: &mut Ui, mut m: Menu) {
     let mut item: *mut menucommon_s;
 
     // avoid stacking menus invoked by hotkeys
-    i = 0;
-    while i < ui.uis.menusp {
-        if ui.uis.stack[i as usize] == menu {
-            ui.uis.menusp = i;
-            break;
-        }
-        i += 1;
+    if let Some(i) = ui.menus.iter().position(|o| o.same(&m)) {
+        let above = ui.menus.split_off(i);
+        ui.popped.extend(above);
+    } else if ui.menus.len() >= MAX_MENUDEPTH as usize {
+        trap_Error(c"UI_PushMenu: menu stack overflow");
     }
 
-    if i == ui.uis.menusp {
-        if ui.uis.menusp >= MAX_MENUDEPTH {
-            trap_Error(c"UI_PushMenu: menu stack overflow");
-        }
-
-        ui.uis.stack[ui.uis.menusp as usize] = menu;
-        ui.uis.menusp += 1;
-    }
-
-    ui.uis.activemenu = menu;
+    let menu = m.frame();
+    ui.menus.push(m);
 
     // default cursor position
     (*menu).cursor = 0;
@@ -126,7 +255,7 @@ pub unsafe fn UI_PushMenu(ui: &mut Ui, menu: *mut menuframework_s) {
     trap_Key_SetCatcher(KEYCATCH_UI);
 
     // force first available item to have focus
-    i = 0;
+    let mut i = 0;
     while i < (*menu).nitems {
         item = (*menu).items[i as usize] as *mut menucommon_s;
         if (*item).flags & (QMF_GRAYED | QMF_MOUSEONLY | QMF_INACTIVE) == 0 {
@@ -148,14 +277,12 @@ UI_PopMenu
 pub unsafe fn UI_PopMenu(ui: &mut Ui) {
     trap_S_StartLocalSound(ui.qm.menu_out_sound, CHAN_LOCAL_SOUND as c_int);
 
-    ui.uis.menusp -= 1;
-
-    if ui.uis.menusp < 0 {
-        trap_Error(c"UI_PopMenu: menu stack underflow");
+    match ui.menus.pop() {
+        Some(m) => ui.popped.push(m),
+        None => trap_Error(c"UI_PopMenu: menu stack underflow"),
     }
 
-    if ui.uis.menusp != 0 {
-        ui.uis.activemenu = ui.uis.stack[(ui.uis.menusp - 1) as usize];
+    if !ui.menus.is_empty() {
         ui.uis.firstdraw = qtrue;
     } else {
         UI_ForceMenuOff(ui);
@@ -163,8 +290,7 @@ pub unsafe fn UI_PopMenu(ui: &mut Ui) {
 }
 
 pub unsafe fn UI_ForceMenuOff(ui: &mut Ui) {
-    ui.uis.menusp = 0;
-    ui.uis.activemenu = null_mut();
+    ui.clear_menus();
 
     trap_Key_SetCatcher(trap_Key_GetCatcher() & !KEYCATCH_UI);
     trap_Key_ClearStates();
@@ -807,8 +933,8 @@ pub unsafe fn UI_DrawChar(ui: &mut Ui, x: c_int, y: c_int, ch: c_int, style: c_i
 }
 
 pub unsafe fn UI_IsFullscreen(ui: &mut Ui) -> qboolean {
-    if !ui.uis.activemenu.is_null() && (trap_Key_GetCatcher() & KEYCATCH_UI) != 0 {
-        return (*ui.uis.activemenu).fullscreen;
+    if !ui.activemenu().is_null() && (trap_Key_GetCatcher() & KEYCATCH_UI) != 0 {
+        return (*ui.activemenu()).fullscreen;
     }
 
     qfalse
@@ -869,7 +995,7 @@ UI_KeyEvent
 pub unsafe fn UI_KeyEvent(ui: &mut Ui, key: c_int, down: c_int) {
     let s: sfxHandle_t;
 
-    if ui.uis.activemenu.is_null() {
+    if ui.activemenu().is_null() {
         return;
     }
 
@@ -877,10 +1003,10 @@ pub unsafe fn UI_KeyEvent(ui: &mut Ui, key: c_int, down: c_int) {
         return;
     }
 
-    if let Some(k) = (*ui.uis.activemenu).key {
+    if let Some(k) = (*ui.activemenu()).key {
         s = k(ui, key);
     } else {
-        s = Menu_DefaultKey(ui, ui.uis.activemenu, key);
+        s = { let m = ui.activemenu(); Menu_DefaultKey(ui, m, key) };
     }
 
     if (s > 0) && (s != ui.qm.menu_null_sound) {
@@ -896,7 +1022,7 @@ UI_MouseEvent
 pub unsafe fn UI_MouseEvent(ui: &mut Ui, dx: c_int, dy: c_int) {
     let mut m: *mut menucommon_s;
 
-    if ui.uis.activemenu.is_null() {
+    if ui.activemenu().is_null() {
         return;
     }
 
@@ -915,13 +1041,13 @@ pub unsafe fn UI_MouseEvent(ui: &mut Ui, dx: c_int, dy: c_int) {
         ui.uis.cursory = SCREEN_HEIGHT;
     }
 
-    let menu = ui.uis.activemenu;
+    let menu = ui.activemenu();
     let item = |n: c_int| (*menu).items[n as usize] as *mut menucommon_s;
 
     // region test the active menu items
     let mut i: c_int = 0;
-    while i < (*ui.uis.activemenu).nitems {
-        m = (*ui.uis.activemenu).items[i as usize] as *mut menucommon_s;
+    while i < (*ui.activemenu()).nitems {
+        m = (*ui.activemenu()).items[i as usize] as *mut menucommon_s;
 
         if (*m).flags & (QMF_GRAYED | QMF_INACTIVE) != 0 {
             i += 1;
@@ -935,22 +1061,22 @@ pub unsafe fn UI_MouseEvent(ui: &mut Ui, dx: c_int, dy: c_int) {
         }
 
         // set focus to item at cursor
-        if (*ui.uis.activemenu).cursor != i {
-            Menu_SetCursor(ui, ui.uis.activemenu, i);
-            (*item((*ui.uis.activemenu).cursor_prev)).flags &= !QMF_HASMOUSEFOCUS;
+        if (*ui.activemenu()).cursor != i {
+            { let m = ui.activemenu(); Menu_SetCursor(ui, m, i) };
+            (*item((*ui.activemenu()).cursor_prev)).flags &= !QMF_HASMOUSEFOCUS;
 
-            if (*item((*ui.uis.activemenu).cursor)).flags & QMF_SILENT == 0 {
+            if (*item((*ui.activemenu()).cursor)).flags & QMF_SILENT == 0 {
                 trap_S_StartLocalSound(ui.qm.menu_move_sound, CHAN_LOCAL_SOUND as c_int);
             }
         }
 
-        (*item((*ui.uis.activemenu).cursor)).flags |= QMF_HASMOUSEFOCUS;
+        (*item((*ui.activemenu()).cursor)).flags |= QMF_HASMOUSEFOCUS;
         return;
     }
 
-    if (*ui.uis.activemenu).nitems > 0 {
+    if (*ui.activemenu()).nitems > 0 {
         // out of any region
-        (*item((*ui.uis.activemenu).cursor)).flags &= !QMF_HASMOUSEFOCUS;
+        (*item((*ui.activemenu()).cursor)).flags &= !QMF_HASMOUSEFOCUS;
     }
 }
 
@@ -975,28 +1101,58 @@ pub unsafe fn UI_Cvar_VariableString(var_name: *const c_char) -> *mut c_char {
 UI_Cache
 =================
 */
+/// A zeroed menu state for a Cache function to write into: the C's
+/// Cache functions store handles in their menus' statics, which the
+/// menus' Init functions zero again
+fn scratch<T>() -> Box<T> {
+    // SAFETY: the menu states are plain C data (zero is the C's static)
+    unsafe { Box::<T>::new_zeroed().assume_init() }
+}
+
+/// The state a Cache function writes: its menu's, when the menu is on the
+/// stack (the C's static is the live menu), else a zeroed one kept in `sc`
+/// until UI_Cache_f returns
+fn live_or_scratch<T: MenuState + 'static>(ui: &mut Ui, sc: &mut Vec<Box<dyn std::any::Any>>) -> *mut T {
+    match ui.find_menu::<T>() {
+        Some(s) => s,
+        None => {
+            let mut b = scratch::<T>();
+            let p: *mut T = &mut *b;
+            sc.push(b);
+            p
+        }
+    }
+}
+
+/// live_or_scratch for the main menu's half of MainMenus
+fn main_or_scratch(ui: &mut Ui, sc: &mut Vec<Box<dyn std::any::Any>>) -> *mut mainmenu_t {
+    let mm = live_or_scratch::<MainMenus>(ui, sc);
+    unsafe { &raw mut (*mm).main }
+}
+
 pub unsafe fn UI_Cache_f(ui: &mut Ui) {
-    MainMenu_Cache();
+    let mut sc = Vec::new();
+    MainMenu_Cache(main_or_scratch(ui, &mut sc));
     InGame_Cache();
     ConfirmMenu_Cache();
-    PlayerModel_Cache();
-    PlayerSettings_Cache();
+    PlayerModel_Cache(live_or_scratch::<playermodel_t>(ui, &mut sc));
+    PlayerSettings_Cache(live_or_scratch::<playersettings_t>(ui, &mut sc));
     Controls_Cache();
     Demos_Cache();
     UI_CinematicsMenu_Cache();
-    Preferences_Cache();
+    Preferences_Cache(live_or_scratch::<preferences_t>(ui, &mut sc));
     ServerInfo_Cache();
     SpecifyServer_Cache();
     ArenaServers_Cache();
-    StartServer_Cache(ui);
+    StartServer_Cache(live_or_scratch::<startserver_t>(ui, &mut sc), ui);
     ServerOptions_Cache();
     DriverInfo_Cache();
     GraphicsOptions_Cache();
     UI_DisplayOptionsMenu_Cache();
     UI_SoundOptionsMenu_Cache();
     UI_NetworkOptionsMenu_Cache();
-    UI_SPLevelMenu_Cache();
-    UI_SPSkillMenu_Cache();
+    UI_SPLevelMenu_Cache(live_or_scratch::<levelMenuInfo_t>(ui, &mut sc));
+    UI_SPSkillMenu_Cache(live_or_scratch::<skillMenuInfo_t>(ui, &mut sc));
     UI_SPPostgameMenu_Cache();
     TeamMain_Cache();
     UI_AddBots_Cache();
@@ -1100,8 +1256,7 @@ pub unsafe fn UI_Init(ui: &mut Ui) {
     // initialize the menu system
     Menu_Cache(ui);
 
-    ui.uis.activemenu = null_mut();
-    ui.uis.menusp = 0;
+    ui.clear_menus();
 }
 
 /*
@@ -1192,20 +1347,20 @@ pub unsafe fn UI_Refresh(ui: &mut Ui, realtime: c_int) {
 
     UI_UpdateCvars(ui);
 
-    if !ui.uis.activemenu.is_null() {
-        if (*ui.uis.activemenu).fullscreen != 0 {
+    if !ui.activemenu().is_null() {
+        if (*ui.activemenu()).fullscreen != 0 {
             // draw the background
-            if (*ui.uis.activemenu).showlogo != 0 {
+            if (*ui.activemenu()).showlogo != 0 {
                 UI_DrawHandlePic(ui, 0.0, 0.0, SCREEN_WIDTH as f32, SCREEN_HEIGHT as f32, ui.uis.menuBackShader);
             } else {
                 UI_DrawHandlePic(ui, 0.0, 0.0, SCREEN_WIDTH as f32, SCREEN_HEIGHT as f32, ui.uis.menuBackNoLogoShader);
             }
         }
 
-        if let Some(draw) = (*ui.uis.activemenu).draw {
+        if let Some(draw) = (*ui.activemenu()).draw {
             draw(ui);
         } else {
-            Menu_Draw(ui, ui.uis.activemenu);
+            { let m = ui.activemenu(); Menu_Draw(ui, m) };
         }
 
         if ui.uis.firstdraw != 0 {

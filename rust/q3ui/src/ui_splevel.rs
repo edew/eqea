@@ -39,8 +39,8 @@ const AWARDS_Y: c_int = PLAYER_Y + 26;
 
 #[repr(C)]
 #[derive(Copy, Clone)]
-struct levelMenuInfo_t {
-    menu: menuframework_s,
+pub struct levelMenuInfo_t {
+    pub menu: menuframework_s,
     item_banner: menutext_s,
     item_leftarrow: menubitmap_s,
     item_maps: [menubitmap_s; 4],
@@ -75,7 +75,6 @@ struct levelMenuInfo_t {
     botNames: [[c_char; 10]; 7],
 }
 
-static mut levelMenuInfo: levelMenuInfo_t = unsafe { std::mem::zeroed() };
 
 /// The level menu's tiers and selection, kept between visits
 pub struct SpLevel {
@@ -145,9 +144,9 @@ unsafe fn PlayerIconHandle(modelAndSkin: *const c_char) -> qhandle_t {
 UI_SPLevelMenu_SetBots
 =================
 */
-unsafe fn UI_SPLevelMenu_SetBots(ui: &mut Ui) {
+unsafe fn UI_SPLevelMenu_SetBots(ui: &mut Ui, levelMenuInfo: *mut levelMenuInfo_t) {
     let mut bots = [0 as c_char; MAX_INFO_STRING as usize];
-    let l = &mut *addr_of_mut!(levelMenuInfo);
+    let l = &mut *addr_of_mut!((*levelMenuInfo));
 
     l.numBots = 0;
     if ui.sp.selectedArenaSet > ui.sp.currentSet {
@@ -195,9 +194,9 @@ unsafe fn UI_SPLevelMenu_SetBots(ui: &mut Ui) {
 UI_SPLevelMenu_SetMenuItems
 =================
 */
-unsafe fn UI_SPLevelMenu_SetMenuArena(ui: &mut Ui, n: c_int, level: c_int, arenaInfo: *const c_char) {
+unsafe fn UI_SPLevelMenu_SetMenuArena(ui: &mut Ui, levelMenuInfo: *mut levelMenuInfo_t, n: c_int, level: c_int, arenaInfo: *const c_char) {
     let mut map = [0 as c_char; MAX_QPATH as usize];
-    let l = &mut *addr_of_mut!(levelMenuInfo);
+    let l = &mut *addr_of_mut!((*levelMenuInfo));
     let n = n as usize;
 
     Q_strncpyz(map.as_mut_ptr(), Info_ValueForKey(arenaInfo, c!("map")), map.len() as c_int);
@@ -225,12 +224,12 @@ unsafe fn UI_SPLevelMenu_SetMenuArena(ui: &mut Ui, n: c_int, level: c_int, arena
 }
 
 /// A special tier (training, final): one map, in the middle.
-unsafe fn UI_SPLevelMenu_SetSpecial(ui: &mut Ui, tag: *const c_char) {
-    let l = &mut *addr_of_mut!(levelMenuInfo);
+unsafe fn UI_SPLevelMenu_SetSpecial(ui: &mut Ui, levelMenuInfo: *mut levelMenuInfo_t, tag: *const c_char) {
+    let l = &mut *addr_of_mut!((*levelMenuInfo));
 
     let arenaInfo = UI_GetSpecialArenaInfo(ui, tag);
     let level = atoi(Info_ValueForKey(arenaInfo, c!("num")));
-    UI_SPLevelMenu_SetMenuArena(ui, 0, level, arenaInfo);
+    UI_SPLevelMenu_SetMenuArena(ui, levelMenuInfo, 0, level, arenaInfo);
     l.selectedArenaInfo = arenaInfo;
 
     l.item_maps[0].generic.x = 256;
@@ -249,8 +248,8 @@ unsafe fn UI_SPLevelMenu_SetSpecial(ui: &mut Ui, tag: *const c_char) {
     l.item_maps[3].shader = 0;
 }
 
-unsafe fn UI_SPLevelMenu_SetMenuItems(ui: &mut Ui) {
-    let l = &mut *addr_of_mut!(levelMenuInfo);
+unsafe fn UI_SPLevelMenu_SetMenuItems(ui: &mut Ui, levelMenuInfo: *mut levelMenuInfo_t) {
+    let l = &mut *addr_of_mut!((*levelMenuInfo));
 
     if ui.sp.selectedArenaSet > ui.sp.currentSet {
         ui.sp.selectedArena = -1;
@@ -267,9 +266,9 @@ unsafe fn UI_SPLevelMenu_SetMenuItems(ui: &mut Ui) {
     }
 
     if ui.sp.selectedArenaSet == ui.sp.trainingTier {
-        UI_SPLevelMenu_SetSpecial(ui, c!("training"));
+        UI_SPLevelMenu_SetSpecial(ui, levelMenuInfo, c!("training"));
     } else if ui.sp.selectedArenaSet == ui.sp.finalTier {
-        UI_SPLevelMenu_SetSpecial(ui, c!("final"));
+        UI_SPLevelMenu_SetSpecial(ui, levelMenuInfo, c!("final"));
     } else {
         l.item_maps[0].generic.x = 46;
         Bitmap_Init(&mut l.item_maps[0]);
@@ -279,7 +278,7 @@ unsafe fn UI_SPLevelMenu_SetMenuItems(ui: &mut Ui) {
         for n in 0..4 {
             let level = ui.sp.selectedArenaSet.wrapping_mul(ARENAS_PER_TIER).wrapping_add(n);
             let arenaInfo = UI_GetArenaInfoByNumber(ui, level);
-            UI_SPLevelMenu_SetMenuArena(ui, n, level, arenaInfo);
+            UI_SPLevelMenu_SetMenuArena(ui, levelMenuInfo, n, level, arenaInfo);
         }
 
         if ui.sp.selectedArena != -1 {
@@ -301,7 +300,7 @@ unsafe fn UI_SPLevelMenu_SetMenuItems(ui: &mut Ui) {
         l.item_rightarrow.generic.flags &= !(QMF_INACTIVE | QMF_HIDDEN);
     }
 
-    UI_SPLevelMenu_SetBots(ui);
+    UI_SPLevelMenu_SetBots(ui, levelMenuInfo);
 }
 
 /*
@@ -345,6 +344,7 @@ UI_SPLevelMenu_LevelEvent
 =================
 */
 unsafe fn UI_SPLevelMenu_LevelEvent(ui: &mut Ui, ptr: *mut c_void, notification: c_int) {
+    let levelMenuInfo: *mut levelMenuInfo_t = ui.menu::<levelMenuInfo_t>();
     if notification != QM_ACTIVATED {
         return;
     }
@@ -354,9 +354,9 @@ unsafe fn UI_SPLevelMenu_LevelEvent(ui: &mut Ui, ptr: *mut c_void, notification:
     }
 
     ui.sp.selectedArena = (*(ptr as *mut menucommon_s)).id - ID_PICTURE0;
-    levelMenuInfo.selectedArenaInfo =
+    (*levelMenuInfo).selectedArenaInfo =
         UI_GetArenaInfoByNumber(ui, ui.sp.selectedArenaSet.wrapping_mul(ARENAS_PER_TIER).wrapping_add(ui.sp.selectedArena));
-    UI_SPLevelMenu_SetBots(ui);
+    UI_SPLevelMenu_SetBots(ui, levelMenuInfo);
 
     trap_Cvar_SetValue(c"ui_spSelection", ui.sp.selectedArenaSet.wrapping_mul(ARENAS_PER_TIER).wrapping_add(ui.sp.selectedArena) as f32);
 }
@@ -367,6 +367,7 @@ UI_SPLevelMenu_LeftArrowEvent
 =================
 */
 unsafe fn UI_SPLevelMenu_LeftArrowEvent(ui: &mut Ui, _ptr: *mut c_void, notification: c_int) {
+    let levelMenuInfo: *mut levelMenuInfo_t = ui.menu::<levelMenuInfo_t>();
     if notification != QM_ACTIVATED {
         return;
     }
@@ -376,7 +377,7 @@ unsafe fn UI_SPLevelMenu_LeftArrowEvent(ui: &mut Ui, _ptr: *mut c_void, notifica
     }
 
     ui.sp.selectedArenaSet = ui.sp.selectedArenaSet.wrapping_sub(1);
-    UI_SPLevelMenu_SetMenuItems(ui);
+    UI_SPLevelMenu_SetMenuItems(ui, levelMenuInfo);
 }
 
 /*
@@ -385,6 +386,7 @@ UI_SPLevelMenu_RightArrowEvent
 =================
 */
 unsafe fn UI_SPLevelMenu_RightArrowEvent(ui: &mut Ui, _ptr: *mut c_void, notification: c_int) {
+    let levelMenuInfo: *mut levelMenuInfo_t = ui.menu::<levelMenuInfo_t>();
     if notification != QM_ACTIVATED {
         return;
     }
@@ -394,7 +396,7 @@ unsafe fn UI_SPLevelMenu_RightArrowEvent(ui: &mut Ui, _ptr: *mut c_void, notific
     }
 
     ui.sp.selectedArenaSet = ui.sp.selectedArenaSet.wrapping_add(1);
-    UI_SPLevelMenu_SetMenuItems(ui);
+    UI_SPLevelMenu_SetMenuItems(ui, levelMenuInfo);
 }
 
 /*
@@ -415,13 +417,14 @@ unsafe fn UI_SPLevelMenu_PlayerEvent(ui: &mut Ui, _ptr: *mut c_void, notificatio
 UI_SPLevelMenu_AwardEvent
 =================
 */
-unsafe fn UI_SPLevelMenu_AwardEvent(_ui: &mut Ui, ptr: *mut c_void, notification: c_int) {
+unsafe fn UI_SPLevelMenu_AwardEvent(ui: &mut Ui, ptr: *mut c_void, notification: c_int) {
+    let levelMenuInfo: *mut levelMenuInfo_t = ui.menu::<levelMenuInfo_t>();
     if notification != QM_ACTIVATED {
         return;
     }
 
     let n = (*(ptr as *mut menucommon_s)).id - ID_AWARD1;
-    trap_S_StartLocalSound(levelMenuInfo.awardSounds[n as usize], CHAN_ANNOUNCER as c_int);
+    trap_S_StartLocalSound((*levelMenuInfo).awardSounds[n as usize], CHAN_ANNOUNCER as c_int);
 }
 
 /*
@@ -430,6 +433,7 @@ UI_SPLevelMenu_NextEvent
 =================
 */
 unsafe fn UI_SPLevelMenu_NextEvent(ui: &mut Ui, _ptr: *mut c_void, notification: c_int) {
+    let levelMenuInfo: *mut levelMenuInfo_t = ui.menu::<levelMenuInfo_t>();
     if notification != QM_ACTIVATED {
         return;
     }
@@ -442,7 +446,7 @@ unsafe fn UI_SPLevelMenu_NextEvent(ui: &mut Ui, _ptr: *mut c_void, notification:
         ui.sp.selectedArena = 0;
     }
 
-    UI_SPSkillMenu(ui, levelMenuInfo.selectedArenaInfo);
+    UI_SPSkillMenu(ui, (*levelMenuInfo).selectedArenaInfo);
 }
 
 /*
@@ -490,10 +494,11 @@ UI_SPLevelMenu_MenuDraw
 =================
 */
 unsafe fn UI_SPLevelMenu_MenuDraw(ui: &mut Ui) {
+    let levelMenuInfo: *mut levelMenuInfo_t = ui.menu::<levelMenuInfo_t>();
     let mut color: vec4_t;
     let mut buf = [0 as c_char; MAX_INFO_VALUE as usize];
     let mut string = [0 as c_char; 64];
-    let l = &mut *addr_of_mut!(levelMenuInfo);
+    let l = &mut *addr_of_mut!((*levelMenuInfo));
 
     if l.reinit != 0 {
         UI_PopMenu(ui);
@@ -632,8 +637,8 @@ unsafe fn UI_SPLevelMenu_MenuDraw(ui: &mut Ui) {
 UI_SPLevelMenu_Cache
 =================
 */
-pub unsafe fn UI_SPLevelMenu_Cache() {
-    let l = &mut *addr_of_mut!(levelMenuInfo);
+pub unsafe fn UI_SPLevelMenu_Cache(levelMenuInfo: *mut levelMenuInfo_t) {
+    let l = &mut *addr_of_mut!((*levelMenuInfo));
 
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_LEVELFRAME_FOCUS));
     trap_R_RegisterShaderNoMip(cstr_ptr(ART_LEVELFRAME_SELECTED));
@@ -673,7 +678,7 @@ pub unsafe fn UI_SPLevelMenu_Cache() {
 UI_SPLevelMenu_Init
 =================
 */
-unsafe fn UI_SPLevelMenu_Init(ui: &mut Ui) {
+unsafe fn UI_SPLevelMenu_Init(ui: &mut Ui) -> Box<levelMenuInfo_t> {
     let mut buf = [0 as c_char; MAX_QPATH as usize];
 
     let skill = c_ftoi(trap_Cvar_VariableValue(c"g_spSkill"));
@@ -681,13 +686,14 @@ unsafe fn UI_SPLevelMenu_Init(ui: &mut Ui) {
         trap_Cvar_Set(c"g_spSkill", c"2");
     }
 
-    levelMenuInfo = std::mem::zeroed();
-    let l = &mut *addr_of_mut!(levelMenuInfo);
+    let mut levelMenuInfo_box: Box<levelMenuInfo_t> = Box::<levelMenuInfo_t>::new_zeroed().assume_init();
+    let levelMenuInfo: *mut levelMenuInfo_t = &mut *levelMenuInfo_box;
+    let l = &mut *addr_of_mut!((*levelMenuInfo));
     l.menu.fullscreen = qtrue;
     l.menu.wrapAround = qtrue;
     l.menu.draw = Some(UI_SPLevelMenu_MenuDraw);
 
-    UI_SPLevelMenu_Cache();
+    UI_SPLevelMenu_Cache(levelMenuInfo);
 
     l.item_banner.generic.type_ = MTYPE_BTEXT;
     l.item_banner.generic.x = 320;
@@ -852,7 +858,9 @@ unsafe fn UI_SPLevelMenu_Init(ui: &mut Ui) {
         ui.sp.selectedArena = ui.sp.currentGame;
     }
 
-    UI_SPLevelMenu_SetMenuItems(ui);
+    UI_SPLevelMenu_SetMenuItems(ui, levelMenuInfo);
+
+    levelMenuInfo_box
 }
 
 /*
@@ -900,9 +908,10 @@ pub unsafe fn UI_SPLevelMenu(ui: &mut Ui) {
         ui.sp.currentGame = level % ARENAS_PER_TIER;
     }
 
-    UI_SPLevelMenu_Init(ui);
-    UI_PushMenu(ui, addr_of_mut!(levelMenuInfo.menu));
-    Menu_SetCursorToItem(ui, addr_of_mut!(levelMenuInfo.menu), addr_of_mut!(levelMenuInfo.item_next) as *mut c_void);
+    let mut levelMenuInfo_box = UI_SPLevelMenu_Init(ui);
+    let levelMenuInfo: *mut levelMenuInfo_t = &raw mut *levelMenuInfo_box;
+    UI_PushMenu(ui, Menu::from(levelMenuInfo_box));
+    Menu_SetCursorToItem(ui, addr_of_mut!((*levelMenuInfo).menu), addr_of_mut!((*levelMenuInfo).item_next) as *mut c_void);
 }
 
 /*
@@ -912,7 +921,7 @@ UI_SPLevelMenu_f
 */
 pub unsafe fn UI_SPLevelMenu_f(ui: &mut Ui) {
     trap_Key_SetCatcher(KEYCATCH_UI);
-    ui.uis.menusp = 0;
+    ui.clear_menus();
     UI_SPLevelMenu(ui);
 }
 
@@ -921,6 +930,9 @@ pub unsafe fn UI_SPLevelMenu_f(ui: &mut Ui) {
 UI_SPLevelMenu_ReInit
 =================
 */
-pub unsafe fn UI_SPLevelMenu_ReInit() {
-    levelMenuInfo.reinit = qtrue;
+pub unsafe fn UI_SPLevelMenu_ReInit(ui: &mut Ui) {
+    // the C sets its static's flag: only a level menu on the stack reads it
+    if let Some(levelMenuInfo) = ui.find_menu::<levelMenuInfo_t>() {
+        (*levelMenuInfo).reinit = qtrue;
+    }
 }

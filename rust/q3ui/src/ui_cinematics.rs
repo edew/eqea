@@ -26,8 +26,8 @@ const ID_CIN_END: c_int = 20;
 
 #[repr(C)]
 #[derive(Copy, Clone)]
-struct cinematicsMenuInfo_t {
-    menu: menuframework_s,
+pub struct cinematicsMenuInfo_t {
+    pub menu: menuframework_s,
     banner: menutext_s,
     framel: menubitmap_s,
     framer: menubitmap_s,
@@ -44,7 +44,6 @@ struct cinematicsMenuInfo_t {
     back: menubitmap_s,
 }
 
-static mut cinematicsMenuInfo: cinematicsMenuInfo_t = unsafe { std::mem::zeroed() };
 
 #[used] // else LLVM makes it a relative lookup table and the C's array is gone
 static mut cinematics: [*const c_char; 10] = [
@@ -114,13 +113,14 @@ unsafe fn UI_CinematicsMenu_Item(t: *mut menutext_s, y: c_int, id: c_int, string
 UI_CinematicsMenu_Init
 ===============
 */
-unsafe fn UI_CinematicsMenu_Init(ui: &mut Ui) {
+unsafe fn UI_CinematicsMenu_Init(ui: &mut Ui) -> Box<cinematicsMenuInfo_t> {
     let mut y: c_int;
 
     UI_CinematicsMenu_Cache();
 
-    cinematicsMenuInfo = std::mem::zeroed();
-    let m = &mut cinematicsMenuInfo;
+    let mut cinematicsMenuInfo_box: Box<cinematicsMenuInfo_t> = Box::<cinematicsMenuInfo_t>::new_zeroed().assume_init();
+    let cinematicsMenuInfo: *mut cinematicsMenuInfo_t = &mut *cinematicsMenuInfo_box;
+    let m = &mut (*cinematicsMenuInfo);
     m.menu.fullscreen = qtrue;
 
     m.banner.generic.type_ = MTYPE_BTEXT;
@@ -201,6 +201,8 @@ unsafe fn UI_CinematicsMenu_Init(ui: &mut Ui) {
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.cin_tier7) as *mut c_void);
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.cin_end) as *mut c_void);
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.back) as *mut c_void);
+
+    cinematicsMenuInfo_box
 }
 
 /*
@@ -221,8 +223,8 @@ UI_CinematicsMenu
 ===============
 */
 pub unsafe fn UI_CinematicsMenu(ui: &mut Ui) {
-    UI_CinematicsMenu_Init(ui);
-    UI_PushMenu(ui, &mut cinematicsMenuInfo.menu);
+    let cinematicsMenuInfo_box = UI_CinematicsMenu_Init(ui);
+    UI_PushMenu(ui, Menu::from(cinematicsMenuInfo_box));
 }
 
 /*
@@ -235,7 +237,8 @@ pub unsafe fn UI_CinematicsMenu_f(ui: &mut Ui) {
 
     n = atoi(UI_Argv(1));
     UI_CinematicsMenu(ui);
+    let cinematicsMenuInfo: *mut cinematicsMenuInfo_t = ui.menu::<cinematicsMenuInfo_t>();
     // unchecked, as in C: n comes from the command line
-    let item = *cinematicsMenuInfo.menu.items.as_ptr().offset(n as isize + 3);
-    Menu_SetCursorToItem(ui, &mut cinematicsMenuInfo.menu, item);
+    let item = *(*cinematicsMenuInfo).menu.items.as_ptr().offset(n as isize + 3);
+    Menu_SetCursorToItem(ui, &mut (*cinematicsMenuInfo).menu, item);
 }

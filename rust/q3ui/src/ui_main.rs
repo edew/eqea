@@ -34,6 +34,7 @@ pub unsafe extern "C" fn vmMain(
     // SAFETY: the engine's one entry into the module, and nothing in the
     // module calls back into it: the only borrow of the state
     let ui = unsafe { UI.get() };
+    ui.end_call();
     match command as uiExport_t {
         UI_GETAPIVERSION => return UI_API_VERSION as isize,
 

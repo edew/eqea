@@ -22,8 +22,8 @@ const ID_BOTNAME0: c_int = 20;
 
 #[repr(C)]
 #[derive(Copy, Clone)]
-struct removeBotsMenuInfo_t {
-    menu: menuframework_s,
+pub struct removeBotsMenuInfo_t {
+    pub menu: menuframework_s,
     banner: menutext_s,
     background: menubitmap_s,
     arrows: menubitmap_s,
@@ -39,16 +39,15 @@ struct removeBotsMenuInfo_t {
     botClientNums: [c_int; MAX_BOTS as usize],
 }
 
-static mut removeBotsMenuInfo: removeBotsMenuInfo_t = unsafe { std::mem::zeroed() };
 
 /*
 =================
 UI_RemoveBotsMenu_SetBotNames
 =================
 */
-unsafe fn UI_RemoveBotsMenu_SetBotNames() {
+unsafe fn UI_RemoveBotsMenu_SetBotNames(removeBotsMenuInfo: *mut removeBotsMenuInfo_t) {
     let mut info = [0 as c_char; MAX_INFO_STRING as usize];
-    let r = &mut *addr_of_mut!(removeBotsMenuInfo);
+    let r = &mut *addr_of_mut!((*removeBotsMenuInfo));
 
     let mut n = 0;
     while n < 7 && r.baseBotNum + n < r.numBots {
@@ -64,12 +63,13 @@ unsafe fn UI_RemoveBotsMenu_SetBotNames() {
 UI_RemoveBotsMenu_DeleteEvent
 =================
 */
-unsafe fn UI_RemoveBotsMenu_DeleteEvent(_ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
+unsafe fn UI_RemoveBotsMenu_DeleteEvent(ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
+    let removeBotsMenuInfo: *mut removeBotsMenuInfo_t = ui.menu::<removeBotsMenuInfo_t>();
     if event != QM_ACTIVATED {
         return;
     }
 
-    let r = &*addr_of!(removeBotsMenuInfo);
+    let r = &*addr_of!((*removeBotsMenuInfo));
     trap_Cmd_ExecuteText(EXEC_APPEND as c_int, cstr_ptr(va!( c!("clientkick %i\n"), *r.botClientNums.as_ptr().offset((r.baseBotNum + r.selectedBotNum) as isize), )));
 }
 
@@ -78,12 +78,13 @@ unsafe fn UI_RemoveBotsMenu_DeleteEvent(_ui: &mut Ui, _ptr: *mut c_void, event: 
 UI_RemoveBotsMenu_BotEvent
 =================
 */
-unsafe fn UI_RemoveBotsMenu_BotEvent(_ui: &mut Ui, ptr: *mut c_void, event: c_int) {
+unsafe fn UI_RemoveBotsMenu_BotEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
+    let removeBotsMenuInfo: *mut removeBotsMenuInfo_t = ui.menu::<removeBotsMenuInfo_t>();
     if event != QM_ACTIVATED {
         return;
     }
 
-    let r = &mut *addr_of_mut!(removeBotsMenuInfo);
+    let r = &mut *addr_of_mut!((*removeBotsMenuInfo));
     r.bots[r.selectedBotNum as usize].color = color_orange.as_mut_ptr();
     r.selectedBotNum = (*(ptr as *mut menucommon_s)).id - ID_BOTNAME0;
     r.bots[r.selectedBotNum as usize].color = color_white.as_mut_ptr();
@@ -106,14 +107,15 @@ unsafe fn UI_RemoveBotsMenu_BackEvent(ui: &mut Ui, _ptr: *mut c_void, event: c_i
 UI_RemoveBotsMenu_UpEvent
 =================
 */
-unsafe fn UI_RemoveBotsMenu_UpEvent(_ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
+unsafe fn UI_RemoveBotsMenu_UpEvent(ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
+    let removeBotsMenuInfo: *mut removeBotsMenuInfo_t = ui.menu::<removeBotsMenuInfo_t>();
     if event != QM_ACTIVATED {
         return;
     }
 
-    if removeBotsMenuInfo.baseBotNum > 0 {
-        removeBotsMenuInfo.baseBotNum -= 1;
-        UI_RemoveBotsMenu_SetBotNames();
+    if (*removeBotsMenuInfo).baseBotNum > 0 {
+        (*removeBotsMenuInfo).baseBotNum -= 1;
+        UI_RemoveBotsMenu_SetBotNames(removeBotsMenuInfo);
     }
 }
 
@@ -122,14 +124,15 @@ unsafe fn UI_RemoveBotsMenu_UpEvent(_ui: &mut Ui, _ptr: *mut c_void, event: c_in
 UI_RemoveBotsMenu_DownEvent
 =================
 */
-unsafe fn UI_RemoveBotsMenu_DownEvent(_ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
+unsafe fn UI_RemoveBotsMenu_DownEvent(ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
+    let removeBotsMenuInfo: *mut removeBotsMenuInfo_t = ui.menu::<removeBotsMenuInfo_t>();
     if event != QM_ACTIVATED {
         return;
     }
 
-    if removeBotsMenuInfo.baseBotNum + 7 < removeBotsMenuInfo.numBots {
-        removeBotsMenuInfo.baseBotNum += 1;
-        UI_RemoveBotsMenu_SetBotNames();
+    if (*removeBotsMenuInfo).baseBotNum + 7 < (*removeBotsMenuInfo).numBots {
+        (*removeBotsMenuInfo).baseBotNum += 1;
+        UI_RemoveBotsMenu_SetBotNames(removeBotsMenuInfo);
     }
 }
 
@@ -138,9 +141,9 @@ unsafe fn UI_RemoveBotsMenu_DownEvent(_ui: &mut Ui, _ptr: *mut c_void, event: c_
 UI_RemoveBotsMenu_GetBots
 =================
 */
-unsafe fn UI_RemoveBotsMenu_GetBots() {
+unsafe fn UI_RemoveBotsMenu_GetBots(removeBotsMenuInfo: *mut removeBotsMenuInfo_t) {
     let mut info = [0 as c_char; MAX_INFO_STRING as usize];
-    let r = &mut *addr_of_mut!(removeBotsMenuInfo);
+    let r = &mut *addr_of_mut!((*removeBotsMenuInfo));
 
     trap_GetConfigString(CS_SERVERINFO, &mut info);
     let numPlayers = atoi(Info_ValueForKey(info.as_ptr(), c!("sv_maxclients")));
@@ -181,16 +184,17 @@ pub unsafe fn UI_RemoveBots_Cache() {
 UI_RemoveBotsMenu_Init
 =================
 */
-unsafe fn UI_RemoveBotsMenu_Init() {
-    removeBotsMenuInfo = std::mem::zeroed();
-    let r = &mut *addr_of_mut!(removeBotsMenuInfo);
+unsafe fn UI_RemoveBotsMenu_Init() -> Box<removeBotsMenuInfo_t> {
+    let mut removeBotsMenuInfo_box: Box<removeBotsMenuInfo_t> = Box::<removeBotsMenuInfo_t>::new_zeroed().assume_init();
+    let removeBotsMenuInfo: *mut removeBotsMenuInfo_t = &mut *removeBotsMenuInfo_box;
+    let r = &mut *addr_of_mut!((*removeBotsMenuInfo));
     r.menu.fullscreen = qfalse;
     r.menu.wrapAround = qtrue;
 
     UI_RemoveBots_Cache();
 
-    UI_RemoveBotsMenu_GetBots();
-    UI_RemoveBotsMenu_SetBotNames();
+    UI_RemoveBotsMenu_GetBots(removeBotsMenuInfo);
+    UI_RemoveBotsMenu_SetBotNames(removeBotsMenuInfo);
     let count = if r.numBots < 7 { r.numBots } else { 7 };
 
     r.banner.generic.type_ = MTYPE_BTEXT;
@@ -287,6 +291,8 @@ unsafe fn UI_RemoveBotsMenu_Init() {
     r.baseBotNum = 0;
     r.selectedBotNum = 0;
     r.bots[0].color = color_white.as_mut_ptr();
+
+    removeBotsMenuInfo_box
 }
 
 /*
@@ -295,6 +301,6 @@ UI_RemoveBotsMenu
 =================
 */
 pub unsafe fn UI_RemoveBotsMenu(ui: &mut Ui) {
-    UI_RemoveBotsMenu_Init();
-    UI_PushMenu(ui, addr_of_mut!(removeBotsMenuInfo.menu));
+    let removeBotsMenuInfo_box = UI_RemoveBotsMenu_Init();
+    UI_PushMenu(ui, Menu::from(removeBotsMenuInfo_box));
 }

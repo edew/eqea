@@ -22,8 +22,8 @@ const ID_BACK: c_int = 18;
 
 #[repr(C)]
 #[derive(Copy, Clone)]
-struct setupMenuInfo_t {
-    menu: menuframework_s,
+pub struct setupMenuInfo_t {
+    pub menu: menuframework_s,
 
     banner: menutext_s,
     framel: menubitmap_s,
@@ -39,7 +39,6 @@ struct setupMenuInfo_t {
     back: menubitmap_s,
 }
 
-static mut setupMenuInfo: setupMenuInfo_t = unsafe { std::mem::zeroed() };
 
 /*
 =================
@@ -127,13 +126,14 @@ unsafe fn UI_SetupMenu_Item(t: *mut menutext_s, y: c_int, id: c_int, string: *co
 UI_SetupMenu_Init
 ===============
 */
-unsafe fn UI_SetupMenu_Init() {
+unsafe fn UI_SetupMenu_Init() -> Box<setupMenuInfo_t> {
     let mut y: c_int;
 
     UI_SetupMenu_Cache();
 
-    setupMenuInfo = std::mem::zeroed();
-    let m = &mut setupMenuInfo;
+    let mut setupMenuInfo_box: Box<setupMenuInfo_t> = Box::<setupMenuInfo_t>::new_zeroed().assume_init();
+    let setupMenuInfo: *mut setupMenuInfo_t = &mut *setupMenuInfo_box;
+    let m = &mut (*setupMenuInfo);
     m.menu.wrapAround = qtrue;
     m.menu.fullscreen = qtrue;
 
@@ -207,6 +207,8 @@ unsafe fn UI_SetupMenu_Init() {
         Menu_AddItem(&mut m.menu, addr_of_mut!(m.defaults) as *mut c_void);
     }
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.back) as *mut c_void);
+
+    setupMenuInfo_box
 }
 
 /*
@@ -227,6 +229,6 @@ UI_SetupMenu
 ===============
 */
 pub unsafe fn UI_SetupMenu(ui: &mut Ui) {
-    UI_SetupMenu_Init();
-    UI_PushMenu(ui, &mut setupMenuInfo.menu);
+    let setupMenuInfo_box = UI_SetupMenu_Init();
+    UI_PushMenu(ui, Menu::from(setupMenuInfo_box));
 }

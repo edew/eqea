@@ -32,8 +32,8 @@ static mut specifyserver_artlist: [*const c_char; 7] = [
 
 #[repr(C)]
 #[derive(Copy, Clone)]
-struct specifyserver_t {
-    menu: menuframework_s,
+pub struct specifyserver_t {
+    pub menu: menuframework_s,
     banner: menutext_s,
     framel: menubitmap_s,
     framer: menubitmap_s,
@@ -43,7 +43,6 @@ struct specifyserver_t {
     back: menubitmap_s,
 }
 
-static mut s_specifyserver: specifyserver_t = unsafe { std::mem::zeroed() };
 
 /*
 =================
@@ -51,6 +50,7 @@ SpecifyServer_Event
 =================
 */
 unsafe fn SpecifyServer_Event(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
+    let s_specifyserver: *mut specifyserver_t = ui.menu::<specifyserver_t>();
     let mut buff = [0 as c_char; 256];
 
     match (*(ptr as *mut menucommon_s)).id {
@@ -59,14 +59,14 @@ unsafe fn SpecifyServer_Event(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
                 return;
             }
 
-            if s_specifyserver.domain.field.buffer[0] != 0 {
-                strcpy(buff.as_mut_ptr(), s_specifyserver.domain.field.buffer.as_ptr());
-                if s_specifyserver.port.field.buffer[0] != 0 {
+            if (*s_specifyserver).domain.field.buffer[0] != 0 {
+                strcpy(buff.as_mut_ptr(), (*s_specifyserver).domain.field.buffer.as_ptr());
+                if (*s_specifyserver).port.field.buffer[0] != 0 {
                     com_sprintf!(
                         buff.as_mut_ptr().add(strlen(buff.as_ptr())),
                         128,
                         c!(":%s"),
-                        s_specifyserver.port.field.buffer.as_ptr(),
+                        (*s_specifyserver).port.field.buffer.as_ptr(),
                     );
                 }
                 trap_Cmd_ExecuteText(EXEC_APPEND as c_int, cstr_ptr(va!(c!("connect %s\n"), buff.as_ptr())));
@@ -89,13 +89,14 @@ unsafe fn SpecifyServer_Event(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
 SpecifyServer_MenuInit
 =================
 */
-pub unsafe fn SpecifyServer_MenuInit() {
+pub unsafe fn SpecifyServer_MenuInit() -> Box<specifyserver_t> {
     // zero set all our globals
-    s_specifyserver = std::mem::zeroed();
+    let mut s_specifyserver_box: Box<specifyserver_t> = Box::<specifyserver_t>::new_zeroed().assume_init();
+    let s_specifyserver: *mut specifyserver_t = &mut *s_specifyserver_box;
 
     SpecifyServer_Cache();
 
-    let m = &mut s_specifyserver;
+    let m = &mut (*s_specifyserver);
     m.menu.wrapAround = qtrue;
     m.menu.fullscreen = qtrue;
 
@@ -169,6 +170,8 @@ pub unsafe fn SpecifyServer_MenuInit() {
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.back) as *mut c_void);
 
     com_sprintf!(m.port.field.buffer.as_mut_ptr(), 6, c!("%i"), 27960);
+
+    s_specifyserver_box
 }
 
 /*
@@ -191,6 +194,6 @@ UI_SpecifyServerMenu
 =================
 */
 pub unsafe fn UI_SpecifyServerMenu(ui: &mut Ui) {
-    SpecifyServer_MenuInit();
-    UI_PushMenu(ui, &mut s_specifyserver.menu);
+    let s_specifyserver_box = SpecifyServer_MenuInit();
+    UI_PushMenu(ui, Menu::from(s_specifyserver_box));
 }
