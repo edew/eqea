@@ -34,7 +34,6 @@ pub mod tr_local_h;
 pub mod tr_public_h;
 pub mod tr_types_h;
 pub mod ui_public_h;
-pub mod unzip_h;
 pub mod vm_local_h;
 
 pub use aasfile_h::*;
@@ -54,7 +53,9 @@ pub use tr_local_h::*;
 pub use tr_public_h::*;
 pub use tr_types_h::*;
 pub use ui_public_h::*;
-pub use unzip_h::*;
 pub use vm_local_h::*;
 
 mod sizes;
+
+/// stdio.h's `FILE`, opaque
+pub type FILE = ::core::ffi::c_void;

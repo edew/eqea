@@ -23,23 +23,21 @@
 //!   listings (the C dereferences their NULL names).
 //! - FS_Read and FS_Write of a negative length read and write nothing (the
 //!   C passes it to fread/fwrite/unzReadCurrentFile as a huge size).
+//! - Every open of a pk3 entry reads on its own (zip.rs); in the C the
+//!   opens that were not unique shared the pak's state, so one cut
+//!   another's reads over to its own entry.
 //! - FS_Seek on a zip file reads at most 64 KB to skip an offset that is
 //!   negative as an int (the C's skip buffer is 64 KB).
 //! - A handle outside 0..64 is an ERR_DROP (the C indexes past fsh); 64
 //!   itself passes FS_FileForHandle's check as in the C and is empty.
 //! - FS_ReferencedPakPureChecksums' "@ " has room past a full string.
-//! - A unique open of a pk3 entry copies the pak's unz_s, which in the C
-//!   includes the shared handle's open-file state; opening the copy then
-//!   frees that state while the shared handle still points to it, and the
-//!   next read or close on the shared handle uses freed memory. Here the
-//!   copy starts with no open file, so the shared handle's state survives.
 //!
 //! This file is part of Quake III Arena source code, GPL version 2 or later.
 
 #![allow(non_snake_case, non_upper_case_globals)]
 
 use q3shared::cvar::{CvarCell, CvarRef};
-use std::ffi::{c_char, c_int, c_long, c_uint, c_ulong, c_void, CStr, CString};
+use std::ffi::{c_char, c_int, c_long, c_uint, c_void, CStr, CString};
 use std::ptr::null_mut;
 
 use q3shared::global::Global;
@@ -50,15 +48,14 @@ use q3shared::q_shared::{Q_stricmp, Q_strncpyz};
 use crate::common::{CopyString, Z_Free, ERR_DROP, ERR_FATAL};
 use crate::cmd::{Cmd_AddCommand, Cmd_Argc, Cmd_Argv};
 use crate::sys::{
-    fsMode_t, qboolean, qfalse, qtrue, unz_file_info, unz_global_info, unz_s, FS_APPEND, FS_APPEND_SYNC, FS_READ,
-    FS_WRITE,
+    fsMode_t, qboolean, qfalse, qtrue, FS_APPEND, FS_APPEND_SYNC, FS_READ, FS_WRITE,
 };
-use crate::unzip::*;
+use crate::zip::{Reader, Zip};
 use crate::cmd::{Cbuf_AddText, Cmd_RemoveCommand, Cmd_TokenizeString};
 use crate::common::{Com_AppendCDKey, Com_FilterPath, Com_ReadCDKey, Com_SafeMode, Com_StartupVariable, Hunk_AllocateTempMemory, Hunk_ClearTempMemory, Hunk_FreeTempMemory, Z_Malloc, com_fullyInitialized};
 use crate::cvar::{Cvar_Get, Cvar_Set};
 use crate::md4::{Com_BlockChecksum, Com_BlockChecksumKey};
-use q3shared::q_shared::{Q_strcat, Q_stricmpn, Q_strlwr};
+use q3shared::q_shared::{Q_strcat, Q_stricmpn};
 
 type FileHandle = c_int;
 type File = c_void;
@@ -117,10 +114,10 @@ extern "C" {
     fn qsort(base: *mut c_void, n: usize, size: usize, cmp: unsafe extern "C" fn(*const c_void, *const c_void) -> c_int);
 }
 
-/// fileInPack_t: an entry's name (lowercased) and its position in the zip.
+/// fileInPack_t: an entry's name (lowercased) and its index in the zip.
 struct FileInPack {
     name: CString,
-    pos: c_ulong,
+    index: usize,
 }
 
 /// pack_t, owned by its search path.
@@ -128,7 +125,7 @@ struct Pack {
     pak_filename: [c_char; MAX_OSPATH],
     pak_basename: [c_char; MAX_OSPATH],
     pak_gamename: [c_char; MAX_OSPATH],
-    handle: *mut c_void,
+    zip: Zip,
     checksum: c_int,
     pure_checksum: c_int,
     numfiles: c_int,
@@ -145,9 +142,9 @@ struct Pack {
 impl Pack {
     /// The position of the entry named `filename` in bucket `hash`, the
     /// first match as the C walks the chain (newest first).
-    unsafe fn find(&self, hash: c_long, filename: *const c_char) -> Option<c_ulong> {
+    unsafe fn find(&self, hash: c_long, filename: *const c_char) -> Option<usize> {
         let chain = &self.hash_table[hash as usize];
-        chain.iter().rev().map(|&i| &self.files[i]).find(|f| FS_FilenameCompare(f.name.as_ptr(), filename) == 0).map(|f| f.pos)
+        chain.iter().rev().map(|&i| &self.files[i]).find(|f| FS_FilenameCompare(f.name.as_ptr(), filename) == 0).map(|f| f.index)
     }
 
     fn bucket_empty(&self, hash: c_long) -> bool {
@@ -176,16 +173,13 @@ struct SearchRef {
     dir: *mut Directory,
 }
 
-/// fileHandleData_t; `file` is the C's union of FILE* and unzFile.
-#[repr(C)]
+/// fileHandleData_t; `file` is a FILE*, or for a zip file a boxed Reader.
 #[derive(Clone, Copy)]
 struct FileHandleData {
     file: *mut c_void,
-    unique: c_int,
     handle_sync: c_int,
     base_offset: c_int,
     file_size: c_int,
-    zip_file_pos: c_int,
     zip_file: c_int,
     streamed: c_int,
     name: [c_char; MAX_ZPATH],
@@ -193,11 +187,9 @@ struct FileHandleData {
 
 const EMPTY_HANDLE: FileHandleData = FileHandleData {
     file: null_mut(),
-    unique: 0,
     handle_sync: 0,
     base_offset: 0,
     file_size: 0,
-    zip_file_pos: 0,
     zip_file: 0,
     streamed: 0,
     name: [0; MAX_ZPATH],
@@ -382,6 +374,11 @@ unsafe fn FS_HandleForFile() -> FileHandle {
         }
     }
     com_error!(ERR_DROP, c!("FS_HandleForFile: none free"));
+}
+
+/// A zip file handle's reader.
+unsafe fn zip_reader<'a>(h: *mut FileHandleData) -> &'a mut Reader {
+    &mut *((*h).file as *mut Reader)
 }
 
 unsafe fn FS_FileForHandle(f: FileHandle) -> *mut File {
@@ -599,10 +596,7 @@ pub unsafe extern "C" fn FS_FCloseFile(f: FileHandle) {
     check_init();
     let h = fh(f);
     if (*h).zip_file == 1 {
-        unzCloseCurrentFile((*h).file);
-        if (*h).unique != 0 {
-            unzClose((*h).file);
-        }
+        drop(Box::from_raw((*h).file as *mut Reader));
         *h = EMPTY_HANDLE;
         return;
     }
@@ -757,7 +751,8 @@ pub unsafe extern "C" fn FS_FOpenFileRead(mut filename: *const c_char, file: *mu
 
     *file = FS_HandleForFile();
     let h = fh(*file);
-    (*h).unique = unique_file;
+    // every pk3 read is unique now
+    let _ = unique_file;
 
     for si in 0..st().searchpaths.len() {
         let s = st().search_path(si);
@@ -769,7 +764,7 @@ pub unsafe extern "C" fn FS_FOpenFileRead(mut filename: *const c_char, file: *mu
                 continue;
             }
             let pak = s.pack;
-            if let Some(pos) = (*pak).find(hash, filename) {
+            if let Some(index) = (*pak).find(hash, filename) {
                 {
                     let l = strlen(filename);
                     if (*pak).referenced & FS_GENERAL_REF == 0 && general_ref(filename, l) {
@@ -786,32 +781,13 @@ pub unsafe extern "C" fn FS_FOpenFileRead(mut filename: *const c_char, file: *mu
                         (*pak).referenced |= FS_UI_REF;
                     }
 
-                    if unique_file != 0 {
-                        (*h).file = unzReOpen((*pak).pak_filename.as_ptr(), (*pak).handle);
-                        if (*h).file.is_null() {
-                            com_error!(ERR_FATAL, c!("Couldn't reopen %s"), (*pak).pak_filename.as_ptr());
-                        }
-                    } else {
-                        (*h).file = (*pak).handle;
-                    }
+                    (*h).file = Box::into_raw(Box::new((*pak).zip.open_entry(index))) as *mut c_void;
                     Q_strncpyz((*h).name.as_mut_ptr(), filename, MAX_ZPATH as c_int);
                     (*h).zip_file = 1;
-                    let zfi = (*h).file as *mut unz_s;
-                    let temp = (*zfi).file;
-                    unzSetCurrentFileInfoPosition((*pak).handle, pos);
-                    // the same struct when the file is not unique
-                    std::ptr::copy((*pak).handle as *const unz_s, zfi, 1);
-                    (*zfi).file = temp;
-                    if unique_file != 0 {
-                        // not the shared handle's open file: see the notes
-                        (*zfi).pfile_in_zip_read = null_mut();
-                    }
-                    unzOpenCurrentFile((*h).file);
-                    (*h).zip_file_pos = pos as c_int;
                     if fs_debug.get().integer() != 0 {
                         com_printf!(c!("FS_FOpenFileRead: %s (found in '%s')\n"), filename, (*pak).pak_filename.as_ptr());
                     }
-                    return (*zfi).cur_file_info.uncompressed_size as c_int;
+                    return (&(*pak).zip.entries)[index].uncompressed_size as c_int;
                 }
             }
         } else if !s.dir.is_null() {
@@ -886,7 +862,8 @@ pub unsafe extern "C" fn FS_Read(buffer: *mut c_void, len: c_int, f: FileHandle)
         }
         len
     } else {
-        unzReadCurrentFile((*h).file, buffer, len as u32)
+        let out: &mut [u8] = if len == 0 { &mut [] } else { std::slice::from_raw_parts_mut(buf, len as usize) };
+        zip_reader(h).read(out)
     }
 }
 
@@ -933,19 +910,17 @@ pub unsafe extern "C" fn FS_Seek(f: FileHandle, offset: c_long, origin: c_int) -
     }
     if (*h).zip_file == 1 {
         if offset == 0 && origin == FS_SEEK_SET {
-            unzSetCurrentFileInfoPosition((*h).file, (*h).zip_file_pos as c_ulong);
-            unzOpenCurrentFile((*h).file)
+            zip_reader(h).rewind()
         } else if offset < 65536 {
             let mut foo = [0u8; 65536];
-            unzSetCurrentFileInfoPosition((*h).file, (*h).zip_file_pos as c_ulong);
-            unzOpenCurrentFile((*h).file);
+            zip_reader(h).rewind();
             let len = offset as c_int;
             if (0..65536).contains(&len) || f == 0 {
                 FS_Read(foo.as_mut_ptr() as *mut c_void, len, f)
             } else {
                 // a huge length to the C's FS_Read, past foo: read what fits
                 st().read_count = st().read_count.wrapping_add(len);
-                unzReadCurrentFile((*h).file, foo.as_mut_ptr() as *mut c_void, 65536)
+                zip_reader(h).read(&mut foo)
             }
         } else {
             com_error!(ERR_FATAL, c!("ZIP FILE FSEEK NOT YET IMPLEMENTED\n"));
@@ -1050,47 +1025,33 @@ pub unsafe extern "C" fn FS_WriteFile(qpath: *const c_char, buffer: *const c_voi
     FS_FCloseFile(f);
 }
 
-/// unzGetCurrentFileInfo's name, always terminated: a name of MAX_ZPATH
-/// characters or more is cut to MAX_ZPATH.
-unsafe fn zip_name(uf: *mut c_void, info: *mut unz_file_info, name: &mut [c_char; MAX_ZPATH + 1]) -> c_int {
-    let err = unzGetCurrentFileInfo(uf, info, name.as_mut_ptr(), MAX_ZPATH as c_ulong, null_mut(), 0, null_mut(), 0);
-    name[MAX_ZPATH] = 0;
-    err
-}
-
 unsafe fn FS_LoadZipFile(zipfile: *const c_char, basename: *const c_char) -> Option<Box<Pack>> {
-    let mut gi: unz_global_info = std::mem::zeroed();
-    let mut file_info: unz_file_info = std::mem::zeroed();
-    let mut filename_inzip = [0 as c_char; MAX_ZPATH + 1];
-
-    let uf = unzOpen(zipfile);
-    let err = unzGetGlobalInfo(uf, &mut gi);
-    if err != UNZ_OK {
-        return None;
-    }
-    st().pack_files = st().pack_files.wrapping_add(gi.number_entry as c_int);
-
-    let mut fs_header_longs: Vec<c_int> = Vec::with_capacity(gi.number_entry as usize);
+    let zip = Zip::open(CStr::from_ptr(zipfile))?;
+    let number_entry = zip.number_entry;
+    st().pack_files = st().pack_files.wrapping_add(number_entry as c_int);
 
     let mut i: c_int = 1;
     while i <= MAX_FILEHASH_SIZE {
-        if i as c_ulong > gi.number_entry {
+        if i as usize > number_entry {
             break;
         }
         i <<= 1;
     }
 
+    // the CRCs of the entries with data, for the checksums
+    let fs_header_longs: Vec<c_int> =
+        zip.entries.iter().filter(|e| e.uncompressed_size > 0).map(|e| e.crc as c_int).collect();
     let mut pack = Box::new(Pack {
         pak_filename: [0; MAX_OSPATH],
         pak_basename: [0; MAX_OSPATH],
         pak_gamename: [0; MAX_OSPATH],
-        handle: uf,
+        zip,
         checksum: 0,
         pure_checksum: 0,
-        numfiles: gi.number_entry as c_int,
+        numfiles: number_entry as c_int,
         referenced: 0,
         hash_size: i,
-        files: Vec::with_capacity(gi.number_entry as usize),
+        files: Vec::with_capacity(number_entry),
         hash_table: vec![Vec::new(); i as usize],
     });
 
@@ -1101,28 +1062,21 @@ unsafe fn FS_LoadZipFile(zipfile: *const c_char, basename: *const c_char) -> Opt
         pack.pak_basename[bl - 4] = 0;
     }
 
-    unzGoToFirstFile(uf);
-
-    for _ in 0..gi.number_entry as usize {
-        if zip_name(uf, &mut file_info, &mut filename_inzip) != UNZ_OK {
-            break;
-        }
-        if file_info.uncompressed_size > 0 {
-            fs_header_longs.push(file_info.crc as c_int);
-        }
-        Q_strlwr(filename_inzip.as_mut_ptr());
-        let hash = FS_HashFileName(filename_inzip.as_ptr(), pack.hash_size);
-        let mut pos: c_ulong = 0;
-        unzGetCurrentFileInfoPosition(uf, &mut pos);
+    for index in 0..pack.zip.entries.len() {
+        // a C string: up to a NUL, lowercased as Q_strlwr does
+        let stored = &pack.zip.entries[index].name;
+        let mut name: Vec<u8> = stored.iter().copied().take_while(|&b| b != 0).collect();
+        name.make_ascii_lowercase();
+        let name = CString::new(name).unwrap();
+        let hash = FS_HashFileName(name.as_ptr(), pack.hash_size);
         pack.hash_table[hash as usize].push(pack.files.len());
-        pack.files.push(FileInPack { name: CStr::from_ptr(filename_inzip.as_ptr()).into(), pos });
-        unzGoToNextFile(uf);
+        pack.files.push(FileInPack { name, index });
     }
 
     let n = fs_header_longs.len() as c_int;
-    pack.checksum = Com_BlockChecksum(fs_header_longs.as_ptr() as *const c_void, 4 * n) as c_int;
-    pack.pure_checksum =
-        Com_BlockChecksumKey(fs_header_longs.as_mut_ptr() as *mut c_void, 4 * n, st().checksum_feed) as c_int;
+    let mut longs = fs_header_longs;
+    pack.checksum = Com_BlockChecksum(longs.as_ptr() as *const c_void, 4 * n) as c_int;
+    pack.pure_checksum = Com_BlockChecksumKey(longs.as_mut_ptr() as *mut c_void, 4 * n, st().checksum_feed) as c_int;
     Some(pack)
 }
 
@@ -1636,11 +1590,8 @@ pub unsafe extern "C" fn FS_Shutdown(_closemfp: c_int) {
             FS_FCloseFile(i as FileHandle);
         }
     }
-    for sp in std::mem::take(&mut st().searchpaths) {
-        if let Some(pack) = sp.pack {
-            unzClose(pack.handle);
-        }
-    }
+    // dropping a pack closes its file
+    st().searchpaths.clear();
     Cmd_RemoveCommand(c!("path"));
     Cmd_RemoveCommand(c!("dir"));
     Cmd_RemoveCommand(c!("fdir"));
@@ -1985,7 +1936,7 @@ pub unsafe extern "C" fn FS_FOpenFileByMode(qpath: *const c_char, f: *mut FileHa
     if *f != 0 {
         let h = fh(*f);
         (*h).base_offset = if (*h).zip_file == 1 {
-            unztell((*h).file) as c_int
+            zip_reader(h).tell()
         } else {
             ftell((*h).file) as c_int
         };
@@ -2002,7 +1953,7 @@ pub unsafe extern "C" fn FS_FOpenFileByMode(qpath: *const c_char, f: *mut FileHa
 pub unsafe extern "C" fn FS_FTell(f: FileHandle) -> c_int {
     let h = fh(f);
     if (*h).zip_file == 1 {
-        unztell((*h).file) as c_int
+        zip_reader(h).tell()
     } else {
         ftell((*h).file) as c_int
     }
@@ -2016,8 +1967,12 @@ pub unsafe fn reset_for_tests() {
     }
     let fs = st();
     for h in fs.fsh.iter() {
-        if !h.file.is_null() && h.zip_file == 0 {
-            fclose(h.file);
+        if !h.file.is_null() {
+            if h.zip_file == 1 {
+                drop(Box::from_raw(h.file as *mut Reader));
+            } else {
+                fclose(h.file);
+            }
         }
     }
     fs.fsh = [EMPTY_HANDLE; MAX_FILE_HANDLES + 1];
