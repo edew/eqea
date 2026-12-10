@@ -380,8 +380,28 @@ intptr_t ( *sup_vmMain( void ) )( int, ... ) {
 	return (intptr_t( * )( int, ... ))fake_vmMain;
 }
 
-void sup_set_game_syscall( intptr_t ( QDECL *syscall )( intptr_t, ... ) ) {
-	sup_syscall = syscall;
+/* the engine's system call function (the test's, which takes the 16
+   arguments as an array), and the C variadic the fake module calls it
+   through (as id's dllEntry ABI and its VM_DllSyscall) */
+static intptr_t ( *sup_engine_syscall )( intptr_t *args );
+
+static intptr_t QDECL sup_variadic_syscall( intptr_t arg, ... ) {
+	intptr_t args[16];
+	va_list ap;
+	int i;
+
+	args[0] = arg;
+	va_start( ap, arg );
+	for ( i = 1; i < 16; i++ ) {
+		args[i] = va_arg( ap, intptr_t );
+	}
+	va_end( ap );
+	return sup_engine_syscall( args );
+}
+
+void sup_set_game_syscall( intptr_t ( *syscall )( intptr_t *args ) ) {
+	sup_engine_syscall = syscall;
+	sup_syscall = syscall ? sup_variadic_syscall : NULL;
 }
 
 

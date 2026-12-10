@@ -31,9 +31,15 @@ use std::sync::atomic::{AtomicPtr, Ordering};
 
 use q3types::{fileHandle_t, glconfig_t, msg_t, netadr_t, pc_token_t, refexport_t, refimport_t, sysEvent_t};
 
-/// The engine's system call dispatcher a native module gets,
-/// `intptr_t syscall(intptr_t arg, ...)`
-pub type SyscallFn = unsafe extern "C" fn(isize, ...) -> isize;
+/// The most arguments a system call takes, the call number included
+/// (vm_local.h's MAX_VMSYSCALL_ARGS)
+pub const MAX_VMSYSCALL_ARGS: usize = q3types::MAX_VMSYSCALL_ARGS as usize;
+/// The engine's system call function a native module gets from dllEntry
+/// (id's variadic `intptr_t syscall(intptr_t arg, ...)`): the call number,
+/// then its arguments in the int encoding, the ones it does not take 0.
+/// The engine reads and writes through the pointer arguments the call
+/// takes, so they must be valid for it.
+pub type SyscallFn = unsafe fn(&[isize; MAX_VMSYSCALL_ARGS]) -> isize;
 /// CM_DrawDebugSurface's callback, which BotDrawDebugPolygons calls per
 /// polygon
 pub type DrawPoly = Option<unsafe extern "C" fn(color: c_int, num_points: c_int, points: *mut f32)>;
@@ -233,8 +239,8 @@ pub fn install(host: &'static Host) {
     HOST.store(host as *const Host as *mut Host, Ordering::Release);
 }
 
-/// A game module's dllEntry: takes the engine's system call dispatcher
-pub type DllEntryFn = unsafe extern "C" fn(Option<SyscallFn>);
+/// A game module's dllEntry: takes the engine's system call function
+pub type DllEntryFn = fn(SyscallFn);
 /// A game module's vmMain as the Rust modules define it: the command and
 /// twelve arguments (VM_Call passes thirteen ints)
 pub type ModuleMainFn = unsafe extern "C" fn(

@@ -321,7 +321,7 @@ macro_rules! table {
             ("Use_target_push", $k::game::g_trigger::Use_target_push as *const () as usize),
             ("Use_target_remove_powerups", $k::game::g_target::Use_target_remove_powerups as *const () as usize),
             ("body_die", $k::game::g_combat::body_die as *const () as usize),
-            ("dllEntry", $k::game::g_syscalls::dllEntry as *const () as usize),
+            ("dllEntry", q3testkit::c_dll_entry!($k::game::g_syscalls::dllEntry) as *const () as usize),
             ("fire_bfg", $k::game::g_missile::fire_bfg as *const () as usize),
             ("fire_grapple", $k::game::g_missile::fire_grapple as *const () as usize),
             ("fire_grenade", $k::game::g_missile::fire_grenade as *const () as usize),

@@ -328,8 +328,19 @@ static FAKE_GAME: [qcommon::host::NativeModule; 1] = [qcommon::host::NativeModul
     reset: fake_reset,
 }];
 
-unsafe extern "C" fn fake_dll_entry(syscall: Option<qcommon::host::SyscallFn>) {
-    sup_set_game_syscall(syscall.map_or(null_mut(), |f| f as *mut c_void));
+/// The engine's system call function the fake module got (dllEntry)
+static GAME_SYSCALL: std::sync::Mutex<Option<qcommon::host::SyscallFn>> = std::sync::Mutex::new(None);
+
+fn fake_dll_entry(syscall: qcommon::host::SyscallFn) {
+    *GAME_SYSCALL.lock().unwrap() = Some(syscall);
+    unsafe { sup_set_game_syscall(game_syscall) };
+}
+
+/// support.c's fake module calls the engine through this (behind its C
+/// variadic): the 16 arguments it collected
+unsafe extern "C" fn game_syscall(args: *mut isize) -> isize {
+    let f = GAME_SYSCALL.lock().unwrap().expect("a game system call before dllEntry");
+    f(&*(args as *const [isize; qcommon::host::MAX_VMSYSCALL_ARGS]))
 }
 
 #[allow(clippy::too_many_arguments)]

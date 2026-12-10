@@ -509,7 +509,8 @@ macro_rules! cg_table {
     ($k:ident) => {{
         use $k::cgame::{bg_misc as bm, cg_drawtools as dt, cg_info as ci, cg_main as cm, cg_scoreboard as sb, cg_syscalls as cs};
         let mut t: Vec<(&'static str, usize)> = Vec::new();
-        push_fns!(t; cm::vmMain, cs::dllEntry);
+        push_fns!(t; cm::vmMain);
+        t.push(("dllEntry", q3testkit::c_dll_entry!(cs::dllEntry) as *const () as usize));
         push_fns!(t; dt::CG_AdjustFrom640, dt::CG_ColorForHealth, dt::CG_DrawBigString, dt::CG_DrawBigStringColor, dt::CG_DrawChar,
            dt::CG_DrawPic, dt::CG_DrawRect, dt::CG_DrawSides, dt::CG_DrawSmallString, dt::CG_DrawSmallStringColor,
            dt::CG_DrawStringExt, dt::CG_DrawStrlen, dt::CG_DrawTopBottom, dt::CG_FadeColor, dt::CG_FillRect,

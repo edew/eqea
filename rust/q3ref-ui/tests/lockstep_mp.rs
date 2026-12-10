@@ -1104,7 +1104,7 @@ fn lockstep_mp() {
             use q3ui_mp as r;
             // a constant the code folds, so the linker would leave it out
             std::hint::black_box(&raw const q3ui_mp::bg_misc::bg_numItems);
-            Native::rust("rust", "q3ui_mp", std::mem::transmute(r::vmMain as *const ()), std::mem::transmute(r::dllEntry as *const ()), &cmod)
+            Native::rust("rust", "q3ui_mp", std::mem::transmute(r::vmMain as *const ()), q3testkit::c_dll_entry!(r::dllEntry), &cmod)
         };
         let types = dwarf::Types::read(&cmod.module.path);
         let st = State::new(types, &cmod, &rmod);

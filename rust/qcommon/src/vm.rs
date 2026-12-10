@@ -22,9 +22,10 @@
 //! The C names the C oracles (q3ref-server, q3ref-client) call vm.c by stay
 //! as `extern "C"` entries: VM_Create (with a C handler), VM_Call,
 //! VM_Restart, VM_Free, VM_ArgPtr, VM_ExplicitArgPtr and VM_Debug. A vm_t*
-//! is opaque to that C. VM_DllSyscall (id's dllEntry ABI) is a C variadic
-//! (q3shared::variadic!); so is VM_Call, for the C oracles only (feature
-//! c-variadics): Rust calls vm_call.
+//! is opaque to that C. VM_Call is a C variadic (q3shared::variadic!) for
+//! the C oracles only (feature c-variadics): Rust calls vm_call. A native
+//! module's dllEntry gets a Rust system call function (q3host's SyscallFn,
+//! the arguments as an array) where id's got the C variadic VM_DllSyscall.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 // a Vm is opaque to the C oracles (their vm_t *)
@@ -36,7 +37,7 @@ use std::sync::Arc;
 
 use q3shared::libc::*;
 use q3shared::q_shared::{COM_Parse, COM_StripExtension, Q_stricmp, Q_strncpyz};
-use q3shared::{c, c_dtoi, VaList};
+use q3shared::{c, c_dtoi};
 
 use crate::cmd::Cmd_AddCommand;
 use crate::common::{com_developer, Hunk_Alloc, Hunk_MemoryRemaining, ERR_DROP, ERR_FATAL};
@@ -55,7 +56,7 @@ pub use crate::sys::{vmInterpret_t, VMI_BYTECODE, VMI_COMPILED, VMI_NATIVE};
 
 /// The most arguments a syscall takes (including the call number) and the
 /// most vmMain takes (likewise).
-pub const MAX_VMSYSCALL_ARGS: usize = 16;
+pub const MAX_VMSYSCALL_ARGS: usize = crate::host::MAX_VMSYSCALL_ARGS;
 const MAX_VMMAIN_ARGS: usize = 13;
 
 /// A system call's arguments: the call number, then its arguments, each a
@@ -501,17 +502,12 @@ unsafe fn VM_LoadSymbols(vm: &mut Vm) {
     FS_FreeFile(mapfile as *mut c_void);
 }
 
-/// Dlls will call this directly. Collects MAX_VMSYSCALL_ARGS arguments with
-/// stdarg (on x64 they are in registers, and pointers do not fit in an
-/// int); any extra beyond what the syscall takes are thrown away. The
-/// calling VM is the one vm_call entered (currentVM).
-unsafe extern "C" fn vm_dll_syscall_v(arg: isize, ap: VaList) -> isize {
-    let mut args = [0isize; MAX_VMSYSCALL_ARGS];
-    args[0] = arg;
-    let ap = &mut *ap;
-    for a in args.iter_mut().skip(1) {
-        *a = ap.arg_i64() as isize;
-    }
+/// VM_DllSyscall: the system call function native modules get from
+/// dllEntry (q3host's SyscallFn), where id's was a C variadic collecting
+/// MAX_VMSYSCALL_ARGS arguments with stdarg. The calling VM is the one
+/// vm_call entered (currentVM).
+unsafe fn vm_dll_syscall(args: &SyscallArgs) -> isize {
+    let mut args = *args;
     (*currentVM).syscall(&mut args)
 }
 
@@ -551,10 +547,6 @@ pub unsafe fn vm_call(vm: *mut Vm, callnum: c_int, args: &[c_int]) -> isize {
     r
 }
 
-mod entry {
-    q3shared::variadic!(VM_DllSyscall / 1 => super::vm_dll_syscall_v);
-}
-
 /// VM_Call for the C oracles (the server's C calls it by name), feature
 /// c-variadics: every vmMain argument is an int, collected with stdarg.
 /// Rust calls vm_call.
@@ -570,10 +562,6 @@ mod call_entry {
         vm_call(vm, callnum, &args)
     }
     q3shared::variadic!(VM_Call / 2 => vm_call_v);
-}
-
-extern "C" {
-    pub fn VM_DllSyscall(arg: isize, ...) -> isize;
 }
 
 /// The header at the start of a .qvm (read unaligned: it is plain ints).
@@ -786,7 +774,7 @@ unsafe fn load_native(vm: &mut Vm, module: *const c_char) -> bool {
         return false;
     };
     (m.reset)();
-    (m.dll_entry)(Some(VM_DllSyscall));
+    (m.dll_entry)(vm_dll_syscall);
     vm.kind = VmKind::Native(m.vm_main);
     let mut fqpath = [0 as c_char; MAX_QPATH];
     com_sprintf!(fqpath.as_mut_ptr(), MAX_QPATH as c_int, c!("%s/%s"), dir, module);

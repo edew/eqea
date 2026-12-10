@@ -281,3 +281,29 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
+
+/// `c_dll_entry!(krate::dllEntry)`: a C-ABI `dllEntry` for a Rust module,
+/// taking id's variadic `intptr_t syscall(intptr_t, ...)` (the oracles'
+/// q3rg_syscall, q3rc_syscall, q3ru_syscall), so a test hands the C and
+/// the Rust module the same entry. The Rust module gets a system call
+/// function (q3host's SyscallFn) that passes its 16 arguments on to the
+/// variadic. Each use has its own stored variadic. Test-only: the engine
+/// hands the module its Rust function directly.
+#[macro_export]
+macro_rules! c_dll_entry {
+    ($entry:path) => {{
+        type Variadic = unsafe extern "C" fn(isize, ...) -> isize;
+        static VARIADIC: ::std::sync::atomic::AtomicUsize = ::std::sync::atomic::AtomicUsize::new(0);
+        unsafe fn forward(a: &[isize; 16]) -> isize {
+            let f = VARIADIC.load(::std::sync::atomic::Ordering::Relaxed);
+            assert!(f != 0, "a system call before dllEntry");
+            let f: Variadic = ::std::mem::transmute::<usize, Variadic>(f);
+            f(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12], a[13], a[14], a[15])
+        }
+        unsafe extern "C" fn entry(f: Variadic) {
+            VARIADIC.store(f as usize, ::std::sync::atomic::Ordering::Relaxed);
+            $entry(forward)
+        }
+        entry as unsafe extern "C" fn(Variadic)
+    }};
+}

@@ -55,7 +55,9 @@ extern "C" {
     pub static mut sup_deny: [*const c_char; 64];
     pub static mut sup_console_command_ret: isize;
     pub fn sup_vmMain() -> *mut c_void;
-    pub fn sup_set_game_syscall(syscall: *mut c_void);
+    /// The engine's system call function, the 16 arguments as an array; the
+    /// fake module calls it through a C variadic, as id's dllEntry ABI
+    pub fn sup_set_game_syscall(syscall: unsafe extern "C" fn(args: *mut isize) -> isize);
 
     // the botlib
     pub static mut sup_import_c: [u8; 0];

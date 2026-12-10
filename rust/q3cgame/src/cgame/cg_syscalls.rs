@@ -1,14 +1,16 @@
 //! cg_syscalls.c: the cgame module's side of the engine interface. The
-//! engine hands dllEntry its variadic `intptr_t syscall(intptr_t, ...)`
-//! (VM_DllSyscall in code/qcommon/vm.c), and every trap_ function passes
-//! its call number and arguments through it.
+//! engine hands dllEntry its system call function (id's variadic
+//! `intptr_t syscall(intptr_t, ...)`, VM_DllSyscall in code/qcommon/vm.c;
+//! here a Rust function taking the 16 arguments as an array), and every
+//! trap_ function passes its call number and arguments through it.
 //!
 //! Each argument goes out as an `intptr_t`: ints sign-extended, pointers
 //! as they are, floats as their bits (PASSFLOAT). The C passes ints as
 //! ints to the variadic, which leaves the upper half of the register
-//! unspecified; the engine reads only the low 32 bits of those, so the two
-//! agree. A result the C returns as an int is the low 32 bits of the
-//! engine's.
+//! unspecified, and the arguments a call does not take are garbage; the
+//! engine reads only the low 32 bits of those ints, and only the arguments
+//! the call takes, so the two agree. A result the C returns as an int is
+//! the low 32 bits of the engine's.
 //!
 //! The functions the headers do not declare (trap_RemoveCommand,
 //! trap_CM_TempCapsuleModel, trap_CM_CapsuleTrace,
@@ -21,27 +23,50 @@
 
 use super::*;
 
-type Syscall = unsafe extern "C" fn(arg: isize, ...) -> isize;
+/// The engine's system call function (q3host's SyscallFn): the call number
+/// and its arguments, the ones the call does not take 0.
+type Syscall = unsafe fn(&[isize; MAX_SYSCALL_ARGS]) -> isize;
 
-/// The C starts this at (intptr_t)-1, so a trap before dllEntry jumps to
-/// address -1; here it aborts.
-static mut syscallptr_: Option<Syscall> = None;
+/// The engine's MAX_VMSYSCALL_ARGS: the call number and up to 15 arguments
+const MAX_SYSCALL_ARGS: usize = q3types::MAX_VMSYSCALL_ARGS as usize;
+
+/// The Syscall dllEntry got, as an address; 0 before dllEntry (the C
+/// starts at (intptr_t)-1, so a trap then jumps to address -1; here it
+/// aborts).
+static SYSCALL: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// The call number and arguments, filled to MAX_SYSCALL_ARGS with 0
+#[inline(always)]
+fn syscall_args<const N: usize>(a: [isize; N]) -> [isize; MAX_SYSCALL_ARGS] {
+    let mut args = [0; MAX_SYSCALL_ARGS];
+    args[..N].copy_from_slice(&a);
+    args
+}
 
 #[inline(always)]
-unsafe fn syscall_fn() -> Syscall {
-    match syscallptr_ {
-        Some(f) => f,
-        None => std::process::abort(),
+fn syscall_fn() -> Syscall {
+    match SYSCALL.load(std::sync::atomic::Ordering::Relaxed) {
+        0 => std::process::abort(),
+        // SAFETY: only dllEntry stores, and it stores a Syscall
+        f => unsafe { std::mem::transmute::<usize, Syscall>(f) },
     }
 }
 
+/// `syscall!(num, args...)`: the system call, each argument an `isize` in
+/// the int encoding (pointers as addresses, floats as PASSFLOAT's bits).
+/// The engine reads the pointers the call takes: a wrapper passing one
+/// makes it valid for what the call reads or writes there.
 macro_rules! syscall {
-    ($($a:expr),+ $(,)?) => { syscall_fn()($($a),+) };
+    ($($a:expr),+ $(,)?) => {
+        // SAFETY: the wrapper's pointer arguments are valid for the call
+        unsafe { syscall_fn()(&syscall_args([$($a),+])) }
+    };
 }
 
-// the engine reaches it through the crate root (VM_Create's static modules)
-pub unsafe extern "C" fn dllEntry(syscallptr: Option<Syscall>) {
-    syscallptr_ = syscallptr;
+/// The engine gives the module its system call function (VM_Create); the
+/// engine reaches it through the crate root (q3host's NativeModule).
+pub fn dllEntry(syscall: Syscall) {
+    SYSCALL.store(syscall as usize, std::sync::atomic::Ordering::Relaxed);
 }
 
 pub extern "C" fn PASSFLOAT(x: f32) -> c_int {
