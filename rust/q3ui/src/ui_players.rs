@@ -35,7 +35,7 @@ impl PlayersAnim {
 
 /// `MAKERGB(v, r, g, b)`
 #[inline(always)]
-unsafe fn MAKERGB(v: &mut vec3_t, r: f32, g: f32, b: f32) {
+fn MAKERGB(v: &mut vec3_t, r: f32, g: f32, b: f32) {
     v[0] = r;
     v[1] = g;
     v[2] = b;

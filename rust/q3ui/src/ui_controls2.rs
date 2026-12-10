@@ -1138,7 +1138,7 @@ unsafe fn Controls_InitWeapons() {
 }
 
 /// A key binding of one of the groups.
-unsafe fn Controls_Action(a: &mut menuaction_s, flags: c_uint, id: c_int) {
+fn Controls_Action(a: &mut menuaction_s, flags: c_uint, id: c_int) {
     a.generic.type_ = MTYPE_ACTION;
     a.generic.flags = flags;
     a.generic.callback = Some(Controls_ActionEvent);
@@ -1147,7 +1147,7 @@ unsafe fn Controls_Action(a: &mut menuaction_s, flags: c_uint, id: c_int) {
 }
 
 /// A setting of one of the groups (radio button or slider).
-unsafe fn Controls_Setting(c: &mut menucommon_s, type_: c_int, name: *const c_char, id: c_int) {
+fn Controls_Setting(c: &mut menucommon_s, type_: c_int, name: *const c_char, id: c_int) {
     c.type_ = type_;
     c.flags = QMF_SMALLFONT;
     c.x = SCREEN_WIDTH / 2;
@@ -1158,7 +1158,7 @@ unsafe fn Controls_Setting(c: &mut menucommon_s, type_: c_int, name: *const c_ch
 }
 
 /// One of the LOOK / MOVE / SHOOT / MISC tabs.
-unsafe fn Controls_Tab(t: &mut menutext_s, id: c_int, y: c_int, string: *const c_char) {
+fn Controls_Tab(t: &mut menutext_s, id: c_int, y: c_int, string: *const c_char) {
     t.generic.type_ = MTYPE_PTEXT;
     t.generic.flags = QMF_RIGHT_JUSTIFY | QMF_PULSEIFFOCUS;
     t.generic.id = id;

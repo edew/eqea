@@ -86,7 +86,7 @@ unsafe fn UI_AddBotsMenu_BotEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
 UI_AddBotsMenu_BackEvent
 =================
 */
-unsafe fn UI_AddBotsMenu_BackEvent(ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
+fn UI_AddBotsMenu_BackEvent(ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
     if event != QM_ACTIVATED {
         return;
     }

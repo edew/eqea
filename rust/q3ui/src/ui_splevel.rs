@@ -454,7 +454,7 @@ unsafe fn UI_SPLevelMenu_NextEvent(ui: &mut Ui, _ptr: *mut c_void, notification:
 UI_SPLevelMenu_BackEvent
 =================
 */
-unsafe fn UI_SPLevelMenu_BackEvent(ui: &mut Ui, _ptr: *mut c_void, notification: c_int) {
+fn UI_SPLevelMenu_BackEvent(ui: &mut Ui, _ptr: *mut c_void, notification: c_int) {
     if notification != QM_ACTIVATED {
         return;
     }

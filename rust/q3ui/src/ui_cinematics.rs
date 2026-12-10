@@ -64,7 +64,7 @@ static cinematics: Table<[*const c_char; 10]> = Table([
 UI_CinematicsMenu_BackEvent
 ===============
 */
-unsafe fn UI_CinematicsMenu_BackEvent(ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
+fn UI_CinematicsMenu_BackEvent(ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
     if event != QM_ACTIVATED {
         return;
     }

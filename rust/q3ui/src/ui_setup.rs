@@ -45,7 +45,7 @@ pub struct setupMenuInfo_t {
 Setup_ResetDefaults_Action
 =================
 */
-unsafe fn Setup_ResetDefaults_Action(_ui: &mut Ui, result: qboolean) {
+fn Setup_ResetDefaults_Action(_ui: &mut Ui, result: qboolean) {
     if result == 0 {
         return;
     }

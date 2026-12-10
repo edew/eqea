@@ -83,7 +83,7 @@ pub unsafe fn Com_Printf_fmt(f: Fmt) {
 UI_ClampCvar
 =================
 */
-pub unsafe fn UI_ClampCvar(min: f32, max: f32, value: f32) -> f32 {
+pub fn UI_ClampCvar(min: f32, max: f32, value: f32) -> f32 {
     if value < min {
         return min;
     }
@@ -274,7 +274,7 @@ pub unsafe fn UI_PushMenu(ui: &mut Ui, mut m: Menu) {
 UI_PopMenu
 =================
 */
-pub unsafe fn UI_PopMenu(ui: &mut Ui) {
+pub fn UI_PopMenu(ui: &mut Ui) {
     trap_S_StartLocalSound(ui.qm.menu_out_sound, CHAN_LOCAL_SOUND as c_int);
 
     match ui.menus.pop() {
@@ -289,7 +289,7 @@ pub unsafe fn UI_PopMenu(ui: &mut Ui) {
     }
 }
 
-pub unsafe fn UI_ForceMenuOff(ui: &mut Ui) {
+pub fn UI_ForceMenuOff(ui: &mut Ui) {
     ui.clear_menus();
 
     trap_Key_SetCatcher(trap_Key_GetCatcher() & !KEYCATCH_UI);
@@ -627,7 +627,7 @@ unsafe fn UI_DrawProportionalString2(ui: &mut Ui,
 UI_ProportionalSizeScale
 =================
 */
-pub unsafe fn UI_ProportionalSizeScale(style: c_int) -> f32 {
+pub fn UI_ProportionalSizeScale(style: c_int) -> f32 {
     if style & UI_SMALLFONT != 0 {
         return PROP_SMALL_SIZE_SCALE as f32;
     }
@@ -940,13 +940,13 @@ pub unsafe fn UI_IsFullscreen(ui: &mut Ui) -> qboolean {
     qfalse
 }
 
-unsafe fn NeedCDAction(_ui: &mut Ui, result: qboolean) {
+fn NeedCDAction(_ui: &mut Ui, result: qboolean) {
     if result == 0 {
         trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"quit\n");
     }
 }
 
-unsafe fn NeedCDKeyAction(_ui: &mut Ui, result: qboolean) {
+fn NeedCDKeyAction(_ui: &mut Ui, result: qboolean) {
     if result == 0 {
         trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"quit\n");
     }
@@ -1229,7 +1229,7 @@ pub unsafe fn UI_ConsoleCommand(ui: &mut Ui, _realTime: c_int) -> qboolean {
 UI_Shutdown
 =================
 */
-pub unsafe fn UI_Shutdown() {}
+pub fn UI_Shutdown() {}
 
 /*
 =================
@@ -1387,7 +1387,7 @@ pub unsafe fn UI_Refresh(ui: &mut Ui, realtime: c_int) {
     }
 }
 
-pub unsafe fn UI_CursorInRect(ui: &mut Ui, x: c_int, y: c_int, width: c_int, height: c_int) -> qboolean {
+pub fn UI_CursorInRect(ui: &mut Ui, x: c_int, y: c_int, width: c_int, height: c_int) -> qboolean {
     if ui.uis.cursorx < x || ui.uis.cursory < y || ui.uis.cursorx > x + width || ui.uis.cursory > y + height {
         return qfalse;
     }

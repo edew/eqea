@@ -44,7 +44,7 @@ pub struct ingamemenu_t {
 InGame_RestartAction
 =================
 */
-unsafe fn InGame_RestartAction(ui: &mut Ui, result: qboolean) {
+fn InGame_RestartAction(ui: &mut Ui, result: qboolean) {
     if result == 0 {
         return;
     }
@@ -114,7 +114,7 @@ unsafe fn InGame_Item(t: *mut menutext_s, y: c_int, id: c_int, string: *const c_
 }
 
 /// !sv_running || !bot_enable || g_gametype == GT_SINGLE_PLAYER
-unsafe fn InGame_NoBots() -> bool {
+fn InGame_NoBots() -> bool {
     trap_Cvar_VariableValue(c"sv_running") == 0.0
         || trap_Cvar_VariableValue(c"bot_enable") == 0.0
         || (trap_Cvar_VariableValue(c"g_gametype") == GT_SINGLE_PLAYER as f32)

@@ -1431,7 +1431,7 @@ pub unsafe fn Menu_DefaultKey(ui: &mut Ui, m: *mut menuframework_s, mut key: c_i
 Menu_Cache
 =================
 */
-pub unsafe fn Menu_Cache(ui: &mut Ui) {
+pub fn Menu_Cache(ui: &mut Ui) {
     ui.uis.charset = trap_R_RegisterShaderNoMip(c"gfx/2d/bigchars");
     ui.uis.charsetProp = trap_R_RegisterShaderNoMip(c"menu/art/font1_prop.tga");
     ui.uis.charsetPropGlow = trap_R_RegisterShaderNoMip(c"menu/art/font1_prop_glo.tga");

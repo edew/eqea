@@ -272,7 +272,7 @@ impl Servers {
 ArenaServers_MaxPing
 =================
 */
-unsafe fn ArenaServers_MaxPing() -> c_int {
+fn ArenaServers_MaxPing() -> c_int {
     let mut maxPing = c_ftoi(trap_Cvar_VariableValue(c"cl_maxPing"));
     if maxPing < 100 {
         maxPing = 100;
@@ -1343,7 +1343,7 @@ unsafe fn ArenaServers_MenuKey(ui: &mut Ui, key: c_int) -> sfxHandle_t {
 }
 
 /// A spin control or radio button of the filters at the top.
-unsafe fn ArenaServers_Filter(c: &mut menucommon_s, type_: c_int, name: *const c_char, id: c_int, y: c_int) {
+fn ArenaServers_Filter(c: &mut menucommon_s, type_: c_int, name: *const c_char, id: c_int, y: c_int) {
     c.type_ = type_;
     c.name = name as *mut c_char;
     c.flags = QMF_PULSEIFFOCUS | QMF_SMALLFONT;
@@ -1354,7 +1354,7 @@ unsafe fn ArenaServers_Filter(c: &mut menucommon_s, type_: c_int, name: *const c
 }
 
 /// One of the buttons at the bottom.
-unsafe fn ArenaServers_Button(
+fn ArenaServers_Button(
     b: &mut menubitmap_s,
     name: *const c_char,
     flags: c_uint,

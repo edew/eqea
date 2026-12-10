@@ -95,7 +95,7 @@ unsafe fn UI_RemoveBotsMenu_BotEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int
 UI_RemoveAddBotsMenu_BackEvent
 =================
 */
-unsafe fn UI_RemoveBotsMenu_BackEvent(ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
+fn UI_RemoveBotsMenu_BackEvent(ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
     if event != QM_ACTIVATED {
         return;
     }

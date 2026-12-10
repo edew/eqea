@@ -463,7 +463,7 @@ pub fn trap_PC_ReadToken(handle: c_int, pc_token: &mut pc_token_t) -> c_int {
 
 /// # Safety
 /// filename has room for the engine's file name (MAX_QPATH chars).
-pub unsafe fn trap_PC_SourceFileAndLine(handle: c_int, filename: *mut c_char, line: &mut c_int) -> c_int {
+pub fn trap_PC_SourceFileAndLine(handle: c_int, filename: *mut c_char, line: &mut c_int) -> c_int {
     syscall!(UI_PC_SOURCE_FILE_AND_LINE as isize, handle as isize, filename as isize, line as *mut c_int as isize) as c_int
 }
 

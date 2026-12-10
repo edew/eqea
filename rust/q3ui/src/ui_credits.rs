@@ -17,7 +17,7 @@ pub struct creditsmenu_t {
 UI_CreditMenu_Key
 =================
 */
-unsafe fn UI_CreditMenu_Key(_ui: &mut Ui, key: c_int) -> sfxHandle_t {
+fn UI_CreditMenu_Key(_ui: &mut Ui, key: c_int) -> sfxHandle_t {
     if key & K_CHAR_FLAG != 0 {
         return 0;
     }

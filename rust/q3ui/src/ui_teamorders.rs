@@ -81,7 +81,7 @@ static teamMessages: Table<[*const c_char; 7]> = Table([
 UI_TeamOrdersMenu_BackEvent
 ===============
 */
-unsafe fn UI_TeamOrdersMenu_BackEvent(ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
+fn UI_TeamOrdersMenu_BackEvent(ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
     if event != QM_ACTIVATED {
         return;
     }

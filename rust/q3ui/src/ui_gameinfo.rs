@@ -658,7 +658,7 @@ UI_NewGame
 Clears the scores and sets the difficutly level
 ===============
 */
-pub unsafe fn UI_NewGame() {
+pub fn UI_NewGame() {
     trap_Cvar_Set(c"g_spScores1", c"");
     trap_Cvar_Set(c"g_spScores2", c"");
     trap_Cvar_Set(c"g_spScores3", c"");
@@ -673,7 +673,7 @@ pub unsafe fn UI_NewGame() {
 UI_GetNumArenas
 ===============
 */
-pub unsafe fn UI_GetNumArenas(ui: &mut Ui) -> c_int {
+pub fn UI_GetNumArenas(ui: &mut Ui) -> c_int {
     ui.gi.ui_arenaInfos.len() as c_int
 }
 
@@ -682,7 +682,7 @@ pub unsafe fn UI_GetNumArenas(ui: &mut Ui) -> c_int {
 UI_GetNumSPArenas
 ===============
 */
-pub unsafe fn UI_GetNumSPArenas(ui: &mut Ui) -> c_int {
+pub fn UI_GetNumSPArenas(ui: &mut Ui) -> c_int {
     ui.gi.ui_numSinglePlayerArenas
 }
 
@@ -691,7 +691,7 @@ pub unsafe fn UI_GetNumSPArenas(ui: &mut Ui) -> c_int {
 UI_GetNumSPTiers
 ===============
 */
-pub unsafe fn UI_GetNumSPTiers(ui: &mut Ui) -> c_int {
+pub fn UI_GetNumSPTiers(ui: &mut Ui) -> c_int {
     ui.gi.ui_numSinglePlayerArenas / ARENAS_PER_TIER
 }
 
@@ -700,7 +700,7 @@ pub unsafe fn UI_GetNumSPTiers(ui: &mut Ui) -> c_int {
 UI_GetNumBots
 ===============
 */
-pub unsafe fn UI_GetNumBots(ui: &mut Ui) -> c_int {
+pub fn UI_GetNumBots(ui: &mut Ui) -> c_int {
     ui.gi.ui_botInfos.len() as c_int
 }
 

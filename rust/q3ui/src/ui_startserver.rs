@@ -353,7 +353,7 @@ unsafe fn StartServer_LevelshotDraw(ui: &mut Ui, self_: *mut c_void) {
 }
 
 /// A bitmap button at the bottom of the start server or server options menu.
-unsafe fn GameServer_Button(
+fn GameServer_Button(
     b: &mut menubitmap_s,
     name: *const c_char,
     flags: c_uint,
@@ -1191,7 +1191,7 @@ unsafe fn PlayerName_Draw(ui: &mut Ui, item: *mut c_void) {
 }
 
 /// A number field of the server options (frag, capture or time limit).
-unsafe fn ServerOptions_Limit(f: &mut menufield_s, name: *const c_char, y: c_int) {
+fn ServerOptions_Limit(f: &mut menufield_s, name: *const c_char, y: c_int) {
     f.generic.type_ = MTYPE_FIELD;
     f.generic.name = name as *mut c_char;
     f.generic.flags = QMF_NUMBERSONLY | QMF_PULSEIFFOCUS | QMF_SMALLFONT;
@@ -1746,7 +1746,7 @@ unsafe fn UI_BotSelectMenu_BotEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int)
 UI_BotSelectMenu_BackEvent
 =================
 */
-unsafe fn UI_BotSelectMenu_BackEvent(ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
+fn UI_BotSelectMenu_BackEvent(ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
     if event != QM_ACTIVATED {
         return;
     }

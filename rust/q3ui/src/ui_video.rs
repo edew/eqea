@@ -633,7 +633,7 @@ unsafe fn GraphicsOptions_SetMenuItems(s_graphicsoptions: *mut graphicsoptions_t
 }
 
 /// A spin control of the menu's right column.
-unsafe fn GraphicsOptions_Spin(l: &mut menulist_s, name: *const c_char, y: c_int, itemnames: *mut *const c_char) {
+fn GraphicsOptions_Spin(l: &mut menulist_s, name: *const c_char, y: c_int, itemnames: *mut *const c_char) {
     l.generic.type_ = MTYPE_SPINCONTROL;
     l.generic.name = name as *mut c_char;
     l.generic.flags = QMF_PULSEIFFOCUS | QMF_SMALLFONT;
@@ -643,7 +643,7 @@ unsafe fn GraphicsOptions_Spin(l: &mut menulist_s, name: *const c_char, y: c_int
 }
 
 /// One of the GRAPHICS / DISPLAY / SOUND / NETWORK tabs.
-unsafe fn GraphicsOptions_Tab(t: &mut menutext_s, flags: c_uint, id: c_int, y: c_int, string: *const c_char) {
+fn GraphicsOptions_Tab(t: &mut menutext_s, flags: c_uint, id: c_int, y: c_int, string: *const c_char) {
     t.generic.type_ = MTYPE_PTEXT;
     t.generic.flags = flags;
     t.generic.id = id;

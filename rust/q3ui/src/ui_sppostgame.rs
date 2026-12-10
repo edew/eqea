@@ -86,7 +86,7 @@ pub static ui_medalSounds: Table<[*mut c_char; 6]> = Table([
 UI_SPPostgameMenu_AgainEvent
 =================
 */
-unsafe fn UI_SPPostgameMenu_AgainEvent(ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
+fn UI_SPPostgameMenu_AgainEvent(ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
     if event != QM_ACTIVATED {
         return;
     }
@@ -136,7 +136,7 @@ unsafe fn UI_SPPostgameMenu_NextEvent(ui: &mut Ui, _ptr: *mut c_void, event: c_i
 UI_SPPostgameMenu_MenuEvent
 =================
 */
-unsafe fn UI_SPPostgameMenu_MenuEvent(ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
+fn UI_SPPostgameMenu_MenuEvent(ui: &mut Ui, _ptr: *mut c_void, event: c_int) {
     if event != QM_ACTIVATED {
         return;
     }
