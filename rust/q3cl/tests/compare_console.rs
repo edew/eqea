@@ -49,7 +49,7 @@ use q3cl::cl_scrn::{
     SCR_DrawSmallChar, SCR_DrawSmallStringExt, SCR_DrawStringExt, SCR_FillRect, SCR_Init,
     SCR_UpdateScreen,
 };
-use q3ref_client::qcommon::cmd::cmd_text;
+use q3ref_client::qcommon::cmd::{clear_text_for_tests, text_for_tests};
 
 extern "C" {
     static mut ref_con: console_t;
@@ -173,7 +173,7 @@ fn init() -> MutexGuard<'static, ()> {
         set_port_re();
     });
     take_log();
-    unsafe { cmd_text.cursize = 0 };
+    clear_text_for_tests();
     g
 }
 
@@ -185,9 +185,8 @@ struct Out {
 }
 
 unsafe fn take_cbuf() -> String {
-    let n = cmd_text.cursize as usize;
-    let s = String::from_utf8_lossy(std::slice::from_raw_parts(cmd_text.data, n)).into_owned();
-    cmd_text.cursize = 0;
+    let s = String::from_utf8_lossy(&text_for_tests()).into_owned();
+    clear_text_for_tests();
     s
 }
 
@@ -195,7 +194,7 @@ unsafe fn take_cbuf() -> String {
 /// the shader handle counter, r_fullscreen (alt-enter toggles it).
 unsafe fn side(f: impl FnOnce()) -> Out {
     take_log();
-    cmd_text.cursize = 0;
+    clear_text_for_tests();
     q3ref_client::shim_register_next = 1;
     set_cvar("r_fullscreen", "0");
     f();

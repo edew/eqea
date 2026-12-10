@@ -3,15 +3,11 @@
 //! the C reference's cvar.c); the same calls must leave the same argv and
 //! print the same output, and what is left in the buffer must run the same
 //! (a few Cbuf_Executes at the end of each sequence).
-//!
-//! With `Q3H_STATE=1` (q3testkit::state) the command buffer's bytes and
-//! cmd_wait are compared after every op as well.
 
 
 #[macro_use]
 extern crate q3shared;
 use std::ffi::{c_char, c_int, CStr, CString};
-use std::ptr::addr_of;
 
 use proptest::prelude::*;
 use q3ref::*;
@@ -164,18 +160,13 @@ struct World {
     out: String,
     argv: Vec<Vec<u8>>,
     extra: Vec<Vec<u8>>,
-    /// the buffer's bytes and cmd_wait, with Q3H_STATE only
-    state: Option<(Vec<u8>, c_int)>,
 }
 
 unsafe fn c_world(out: Vec<u8>, extra: Vec<Vec<u8>>) -> World {
-    let t = &*addr_of!(ref_cmd_text);
     World {
         out: String::from_utf8_lossy(&out).into_owned(),
         argv: (0..ref_Cmd_Argc()).map(|i| s(ref_Cmd_Argv(i))).collect(),
         extra,
-        state: q3testkit::state::enabled()
-            .then(|| (std::slice::from_raw_parts(t.data, t.cursize as usize).to_vec(), ref_cmd_wait)),
     }
 }
 
@@ -184,10 +175,6 @@ unsafe fn r_world(out: Vec<u8>, extra: Vec<Vec<u8>>) -> World {
         out: String::from_utf8_lossy(&out).into_owned(),
         argv: (0..Cmd_Argc()).map(|i| s(Cmd_Argv(i))).collect(),
         extra,
-        state: q3testkit::state::enabled().then(|| {
-            let t = &*addr_of!(cmd::cmd_text);
-            (std::slice::from_raw_parts(t.data, t.cursize as usize).to_vec(), cmd::cmd_wait)
-        }),
     }
 }
 

@@ -553,7 +553,7 @@ pub fn restore_shared(s: &Shared) {
         sup_num_gentities = s.num_gentities;
         qcommon::common::com_frameTime = s.frame_time;
         // anything the side left in the command buffer
-        qcommon::cmd::cmd_text.cursize = 0;
+        qcommon::cmd::clear_text_for_tests();
     }
 }
 
