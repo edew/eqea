@@ -54,10 +54,6 @@ pub unsafe fn FreeMemory(ptr: *mut c_void) {
     }
 }
 
-pub unsafe fn AvailableMemory() -> c_int {
-    botimport().AvailableMemory()
-}
-
 pub(crate) fn PrintUsedMemorySize() {}
 
 pub(crate) fn PrintMemoryLabels() {}

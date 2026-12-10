@@ -255,7 +255,6 @@ pub trait BotImport: Sync {
     unsafe fn BotClientCommand(&self, client: c_int, command: *mut c_char);
     unsafe fn GetMemory(&self, size: c_int) -> *mut c_void;
     unsafe fn FreeMemory(&self, ptr: *mut c_void);
-    unsafe fn AvailableMemory(&self) -> c_int;
     unsafe fn HunkAlloc(&self, size: c_int) -> *mut c_void;
     unsafe fn FS_FOpenFile(&self, qpath: *const c_char, file: *mut fileHandle_t, mode: fsMode_t) -> c_int;
     unsafe fn FS_Read(&self, buffer: *mut c_void, len: c_int, f: fileHandle_t) -> c_int;

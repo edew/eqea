@@ -37,7 +37,6 @@ pub(crate) mod ldouble;
 pub(crate) mod shared;
 pub(crate) mod types;
 
-pub(crate) mod l_crc;
 pub(crate) mod l_libvar;
 pub(crate) mod l_log;
 pub(crate) mod l_memory;

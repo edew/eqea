@@ -12,24 +12,35 @@
 //!   its size while `AAS_WriteRouteCache` writes the caches from their
 //!   first field, the `type` byte (and padding): the size read is 0 or 1
 //!   and the C then writes and reads past the block it allocates. A route
-//!   cache the botlib wrote never loads, so the port does not read the
-//!   file.
+//!   cache the botlib wrote never loads, so the port neither reads nor
+//!   writes the file (the saveroutingcache libvar does nothing).
 //! - `AAS_UpdateAreaRoutingCache` keeps the start area's travel times in a
 //!   128-entry local array and indexes it by the number of reversed links
 //!   into the area, which can be more than 128; the port reads 0 (what the
 //!   array holds) for those.
 //!
+//! The caches are Rust values in a slab (`AasWorld::caches`), linked by
+//! slot number into their cluster area's or portal area's list and the
+//! list by last use, where the C linked blocks of the botlib's memory by
+//! pointer. Being outside the engine's zone, they no longer make
+//! `AvailableMemory()` fall below 1 MB, which is what made the C free the
+//! oldest: the port frees the oldest while they take more than
+//! max_routingcache KB (4096 by default; the C read the libvar and never
+//! used it). Which caches are kept changes only how often a cache is
+//! rebuilt, never a route: a cache is a function of the map, the travel
+//! flags and the disabled areas, and enabling or disabling an area frees
+//! the caches it is in.
+//!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
-use std::ffi::{c_char, c_int, c_uchar, c_ulong, c_ushort, c_void};
+use std::ffi::{c_int, c_uchar, c_ushort};
 use std::mem::size_of;
 
 use crate::be_aas_main::{zeroed_vec, AasWorld};
-use crate::l_crc::CRC_ProcessString;
 use crate::l_libvar::LibVarValue;
-use crate::l_memory::{AvailableMemory, FreeMemory, GetClearedMemory};
 use crate::shared::*;
 use q3shared::c_ftoi;
+use q3shared::index::Idx;
 
 // defined in other botlib files
 use crate::be_aas_main::aas_time;
@@ -55,10 +66,6 @@ unsafe fn cluster_at(i: c_int, aasworld: &mut AasWorld) -> *mut aas_cluster_t {
     aasworld.clusters.as_mut_ptr().offset(i as isize)
 }
 #[inline]
-unsafe fn area_at(i: c_int, aasworld: &mut AasWorld) -> *mut aas_area_t {
-    aasworld.areas.as_mut_ptr().offset(i as isize)
-}
-#[inline]
 unsafe fn reach_at(i: c_int, aasworld: &mut AasWorld) -> *mut aas_reachability_t {
     aasworld.reachability.as_mut_ptr().offset(i as isize)
 }
@@ -66,20 +73,69 @@ unsafe fn reach_at(i: c_int, aasworld: &mut AasWorld) -> *mut aas_reachability_t
 unsafe fn portalindex(i: c_int, aasworld: &mut AasWorld) -> c_int {
     *aasworld.portalindex.as_mut_ptr().offset(i as isize)
 }
-/// `&cache->traveltimes[i]` (the array runs past the struct)
-#[inline]
-unsafe fn tt(cache: *mut aas_routingcache_t, i: c_int) -> *mut c_ushort {
-    (addr_of_mut!((*cache).traveltimes) as *mut c_ushort).offset(i as isize)
+/// The C's sizeof(aas_routingcache_t), which it counted in a cache's size.
+const CACHE_HEADER_SIZE: usize = 88;
+
+/// A routing cache (the C's aas_routingcache_t): travel times to its
+/// area from each reachability area of its cluster (an area cache) or
+/// from each portal (a portal cache), and the reachability to take.
+pub struct RoutingCache {
+    /// CACHETYPE_AREA or CACHETYPE_PORTAL
+    pub type_: c_int,
+    /// last time accessed
+    pub time: f32,
+    /// the bytes the C allocated for it
+    pub size: c_int,
+    pub cluster: c_int,
+    pub areanum: c_int,
+    pub origin: vec3_t,
+    pub starttraveltime: f32,
+    pub travelflags: c_int,
+    /// the neighbours in its cluster area's or portal area's list
+    prev: Idx,
+    next: Idx,
+    /// the neighbours in the list by last use
+    time_prev: Idx,
+    time_next: Idx,
+    pub traveltimes: Vec<c_ushort>,
+    pub reachabilities: Vec<c_uchar>,
 }
-/// `&aasworld.clusterareacache[cluster][i]`
-#[inline]
-unsafe fn clustercache(cluster: c_int, i: c_int, aasworld: &mut AasWorld) -> *mut *mut aas_routingcache_t {
-    (*aasworld.clusterareacache.offset(cluster as isize)).offset(i as isize)
+
+/// One link of an area's reversed reachabilities: reachability `linknum`
+/// of area `areanum` leads into the area.
+#[derive(Copy, Clone)]
+pub struct RevLink {
+    pub linknum: c_int,
+    pub areanum: c_int,
 }
-/// `&aasworld.portalcache.as_mut_ptr()[i]`
+
+/// A routing update (the C's aas_routingupdate_t), linked by slot into
+/// the update list.
+#[derive(Copy, Clone, Default)]
+pub struct RoutingUpdate {
+    pub cluster: c_int,
+    pub areanum: c_int,
+    pub tmptraveltime: c_ushort,
+    /// where in areatraveltimes the travel times through the area start,
+    /// None for the start area's (all zero)
+    pub areatraveltimes: Option<usize>,
+    pub inlist: bool,
+    next: Idx,
+    prev: Idx,
+}
+
 #[inline]
-unsafe fn portalcache(i: c_int, aasworld: &mut AasWorld) -> *mut *mut aas_routingcache_t {
-    aasworld.portalcache.as_mut_ptr().offset(i as isize)
+fn cache(c: usize, aasworld: &AasWorld) -> &RoutingCache {
+    aasworld.caches[c].as_ref().expect("a freed routing cache")
+}
+#[inline]
+fn cache_mut(c: usize, aasworld: &mut AasWorld) -> &mut RoutingCache {
+    aasworld.caches[c].as_mut().expect("a freed routing cache")
+}
+/// The head of the list of cluster area `i`'s caches
+#[inline]
+fn clustercache(cluster: c_int, i: c_int, aasworld: &mut AasWorld) -> &mut Idx {
+    &mut aasworld.clusterareacache[cluster as usize][i as usize]
 }
 /// a float stored into an unsigned short, as gcc converts it (through int)
 #[inline]
@@ -95,14 +151,14 @@ pub(crate) unsafe fn AAS_RoutingInfo(aasworld: &mut AasWorld) {
 
 /// returns the number of the area in the cluster
 /// assumes the given area is in the given cluster or a portal of the cluster
-pub(crate) unsafe fn AAS_ClusterAreaNum(cluster: c_int, areanum: c_int, aasworld: &mut AasWorld) -> c_int {
-    let areacluster = (*settings(areanum, aasworld)).cluster;
-    if areacluster > 0 {
-        (*settings(areanum, aasworld)).clusterareanum
+pub(crate) fn AAS_ClusterAreaNum(cluster: c_int, areanum: c_int, aasworld: &AasWorld) -> c_int {
+    let settings = &aasworld.areasettings[areanum as usize];
+    if settings.cluster > 0 {
+        settings.clusterareanum
     } else {
-        let portal = portal_at(areacluster.wrapping_neg(), aasworld);
-        let side = ((*portal).frontcluster != cluster) as usize;
-        (*portal).clusterareanum[side]
+        let portal = &aasworld.portals[settings.cluster.wrapping_neg() as usize];
+        let side = (portal.frontcluster != cluster) as usize;
+        portal.clusterareanum[side]
     }
 }
 
@@ -132,7 +188,7 @@ pub(crate) fn AAS_InitTravelFlagFromType(aasworld: &mut AasWorld) {
     t[TRAVEL_FUNCBOB as usize] = TFL_FUNCBOB;
 }
 
-pub(crate) fn AAS_TravelFlagForType_inline(mut traveltype: c_int, aasworld: &mut AasWorld) -> c_int {
+pub(crate) fn AAS_TravelFlagForType_inline(mut traveltype: c_int, aasworld: &AasWorld) -> c_int {
     let mut tfl: c_int = 0;
     if tfl & TRAVELFLAG_NOTTEAM1 != 0 {
         tfl |= TFL_NOTTEAM1;
@@ -157,75 +213,81 @@ pub(crate) unsafe fn AAS_TravelFlagForType(traveltype: c_int) -> c_int {
     aas_travel_flag_for_type(traveltype, crate::be_aas_main::AASWORLD.get())
 }
 
-pub(crate) unsafe fn AAS_UnlinkCache(cache: *mut aas_routingcache_t, aasworld: &mut AasWorld) {
-    if !(*cache).time_next.is_null() {
-        (*(*cache).time_next).time_prev = (*cache).time_prev;
-    } else {
-        aasworld.newestcache = (*cache).time_prev;
+/// Takes cache `c` off the list by last use.
+fn AAS_UnlinkCache(c: usize, aasworld: &mut AasWorld) {
+    let (time_prev, time_next) = {
+        let cache = cache(c, aasworld);
+        (cache.time_prev, cache.time_next)
+    };
+    match time_next.get() {
+        Some(n) => cache_mut(n, aasworld).time_prev = time_prev,
+        None => aasworld.newestcache = time_prev,
     }
-    if !(*cache).time_prev.is_null() {
-        (*(*cache).time_prev).time_next = (*cache).time_next;
-    } else {
-        aasworld.oldestcache = (*cache).time_next;
+    match time_prev.get() {
+        Some(p) => cache_mut(p, aasworld).time_next = time_next,
+        None => aasworld.oldestcache = time_next,
     }
-    (*cache).time_next = null_mut();
-    (*cache).time_prev = null_mut();
+    let cache = cache_mut(c, aasworld);
+    cache.time_next = Idx::NONE;
+    cache.time_prev = Idx::NONE;
 }
 
-pub(crate) unsafe fn AAS_LinkCache(cache: *mut aas_routingcache_t, aasworld: &mut AasWorld) {
-    if !aasworld.newestcache.is_null() {
-        (*aasworld.newestcache).time_next = cache;
-        (*cache).time_prev = aasworld.newestcache;
-    } else {
-        aasworld.oldestcache = cache;
-        (*cache).time_prev = null_mut();
+/// Puts cache `c` at the newest end of the list by last use.
+fn AAS_LinkCache(c: usize, aasworld: &mut AasWorld) {
+    let newest = aasworld.newestcache;
+    match newest.get() {
+        Some(n) => cache_mut(n, aasworld).time_next = Idx::some(c),
+        None => aasworld.oldestcache = Idx::some(c),
     }
-    (*cache).time_next = null_mut();
-    aasworld.newestcache = cache;
+    let cache = cache_mut(c, aasworld);
+    cache.time_prev = newest;
+    cache.time_next = Idx::NONE;
+    aasworld.newestcache = Idx::some(c);
 }
 
-pub(crate) unsafe fn AAS_FreeRoutingCache(cache: *mut aas_routingcache_t, aasworld: &mut AasWorld) {
-    AAS_UnlinkCache(cache, aasworld);
-    aasworld.routingcachesize = aasworld.routingcachesize.wrapping_sub((*cache).size);
-    FreeMemory(cache as *mut c_void);
+/// Frees cache `c`, which its own list no longer links to.
+fn AAS_FreeRoutingCache(c: usize, aasworld: &mut AasWorld) {
+    AAS_UnlinkCache(c, aasworld);
+    let cache = aasworld.caches[c].take().expect("a freed routing cache");
+    aasworld.routingcachesize = aasworld.routingcachesize.wrapping_sub(cache.size);
+    aasworld.freecaches.push(c);
 }
 
-pub(crate) unsafe fn AAS_RemoveRoutingCacheInCluster(clusternum: c_int, aasworld: &mut AasWorld) {
-    if aasworld.clusterareacache.is_null() {
+/// Frees the caches of the list starting at `head`.
+fn free_cache_list(head: Idx, aasworld: &mut AasWorld) {
+    let mut c = head;
+    while let Some(i) = c.get() {
+        c = cache(i, aasworld).next;
+        AAS_FreeRoutingCache(i, aasworld);
+    }
+}
+
+pub(crate) fn AAS_RemoveRoutingCacheInCluster(clusternum: c_int, aasworld: &mut AasWorld) {
+    if aasworld.clusterareacache.is_empty() {
         return;
     }
-    let cluster = cluster_at(clusternum, aasworld);
-    for i in 0..(*cluster).numareas {
-        let mut cache = *clustercache(clusternum, i, aasworld);
-        while !cache.is_null() {
-            let nextcache = (*cache).next;
-            AAS_FreeRoutingCache(cache, aasworld);
-            cache = nextcache;
-        }
-        *clustercache(clusternum, i, aasworld) = null_mut();
+    for i in 0..aasworld.clusters[clusternum as usize].numareas {
+        let head = std::mem::take(clustercache(clusternum, i, aasworld));
+        free_cache_list(head, aasworld);
     }
 }
 
-pub(crate) unsafe fn AAS_RemoveRoutingCacheUsingArea(areanum: c_int, aasworld: &mut AasWorld) {
-    let clusternum = (*settings(areanum, aasworld)).cluster;
+pub(crate) fn AAS_RemoveRoutingCacheUsingArea(areanum: c_int, aasworld: &mut AasWorld) {
+    let clusternum = aasworld.areasettings[areanum as usize].cluster;
     if clusternum > 0 {
         //remove all the cache in the cluster the area is in
         AAS_RemoveRoutingCacheInCluster(clusternum, aasworld);
     } else {
         // if this is a portal remove all cache in both the front and back cluster
-        AAS_RemoveRoutingCacheInCluster((*portal_at(clusternum.wrapping_neg(), aasworld)).frontcluster, aasworld);
-        AAS_RemoveRoutingCacheInCluster((*portal_at(clusternum.wrapping_neg(), aasworld)).backcluster, aasworld);
+        let portal = aasworld.portals[clusternum.wrapping_neg() as usize];
+        AAS_RemoveRoutingCacheInCluster(portal.frontcluster, aasworld);
+        AAS_RemoveRoutingCacheInCluster(portal.backcluster, aasworld);
     }
     // remove all portal cache
-    for i in 0..aasworld.numareas {
+    for i in 0..aasworld.numareas as usize {
         //refresh portal cache
-        let mut cache = *portalcache(i, aasworld);
-        while !cache.is_null() {
-            let nextcache = (*cache).next;
-            AAS_FreeRoutingCache(cache, aasworld);
-            cache = nextcache;
-        }
-        *portalcache(i, aasworld) = null_mut();
+        let head = std::mem::take(&mut aasworld.portalcache[i]);
+        free_cache_list(head, aasworld);
     }
 }
 
@@ -312,47 +374,30 @@ pub(crate) unsafe fn AAS_InitAreaContentsTravelFlags(aasworld: &mut AasWorld) {
 }
 
 pub(crate) unsafe fn AAS_CreateReversedReachability(aasworld: &mut AasWorld) {
-    //free reversed links that have already been created
-    if !aasworld.reversedreachability.is_null() {
-        FreeMemory(aasworld.reversedreachability as *mut c_void);
-    }
-    //allocate memory for the reversed reachability links
-    let mut ptr = GetClearedMemory(
-        (aasworld.numareas as usize)
-            .wrapping_mul(size_of::<aas_reversedreachability_t>())
-            .wrapping_add((aasworld.reachabilitysize as usize).wrapping_mul(size_of::<aas_reversedlink_t>()))
-            as c_ulong,
-    ) as *mut c_char;
-    //
-    aasworld.reversedreachability = ptr as *mut aas_reversedreachability_t;
-    //pointer to the memory for the reversed links
-    ptr = ptr.add(aasworld.numareas as usize * size_of::<aas_reversedreachability_t>());
+    let mut reversed: Vec<Vec<RevLink>> = vec![Vec::new(); aasworld.numareas as usize];
     //check all reachabilities of all areas
     for i in 1..aasworld.numareas {
         //settings of the area
-        let settings = settings(i, aasworld);
+        let settings = aasworld.areasettings[i as usize];
         //
-        if (*settings).numreachableareas >= 128 {
+        if settings.numreachableareas >= 128 {
             bprint!(PRT_WARNING, "area %d has more than 128 reachabilities\n", i);
         }
         //create reversed links for the reachabilities
         let mut n = 0;
-        while n < (*settings).numreachableareas && n < 128 {
+        while n < settings.numreachableareas && n < 128 {
             //reachability link
-            let reach = reach_at((*settings).firstreachablearea + n, aasworld);
-            //
-            let revlink = ptr as *mut aas_reversedlink_t;
-            ptr = ptr.add(size_of::<aas_reversedlink_t>());
-            //
-            (*revlink).areanum = i;
-            (*revlink).linknum = (*settings).firstreachablearea + n;
-            let rr = aasworld.reversedreachability.offset((*reach).areanum as isize);
-            (*revlink).next = (*rr).first;
-            (*rr).first = revlink;
-            (*rr).numlinks += 1;
+            let linknum = settings.firstreachablearea + n;
+            let reach = &aasworld.reachability[linknum as usize];
+            reversed[reach.areanum as usize].push(RevLink { areanum: i, linknum });
             n += 1;
         }
     }
+    // the C put each link at the front of its list
+    for links in &mut reversed {
+        links.reverse();
+    }
+    aasworld.reversedreachability = reversed;
 }
 
 pub(crate) unsafe fn AAS_AreaTravelTime(
@@ -386,91 +431,55 @@ pub(crate) unsafe fn AAS_AreaTravelTime(
     intdist as c_ushort
 }
 
-/// PAD( base, alignment )
-#[inline]
-fn pad(base: usize, alignment: usize) -> usize {
-    base.wrapping_add(alignment - 1) & !(alignment - 1)
-}
-
 pub(crate) unsafe fn AAS_CalculateAreaTravelTimes(aasworld: &mut AasWorld) {
-    let mut end = [0f32; 3];
-
     let _starttime = Sys_MilliSeconds();
-    //if there are still area travel times, free the memory
-    if !aasworld.areatraveltimes.is_null() {
-        FreeMemory(aasworld.areatraveltimes as *mut c_void);
-    }
-    //get the total size of all the area travel times
-    let mut size: c_int = (aasworld.numareas as usize).wrapping_mul(size_of::<*mut *mut c_ushort>()) as c_int;
-    for i in 0..aasworld.numareas {
-        let revreach = aasworld.reversedreachability.offset(i as isize);
-        //settings of the area
-        let settings = settings(i, aasworld);
-        //
-        size = (size as usize)
-            .wrapping_add(((*settings).numreachableareas as usize).wrapping_mul(size_of::<*mut c_ushort>()))
-            as c_int;
-        //
-        // keep the next area's pointer table aligned
-        size = (size as usize).wrapping_add(((*settings).numreachableareas as usize).wrapping_mul(pad(
-            ((*revreach).numlinks as usize).wrapping_mul(size_of::<c_ushort>()),
-            size_of::<*mut c_void>(),
-        ))) as c_int;
-    }
-    //allocate memory for the area travel times
-    let mut ptr = GetClearedMemory(size as c_ulong) as *mut c_char;
-    aasworld.areatraveltimes = ptr as *mut *mut *mut c_ushort;
-    ptr = ptr.add(aasworld.numareas as usize * size_of::<*mut *mut c_ushort>());
+    let mut times = Vec::new();
+    let mut start = vec![0usize; aasworld.reachabilitysize as usize];
     //calcluate the travel times for all the areas
     for i in 0..aasworld.numareas {
-        //reversed reachabilities of this area
-        let revreach = aasworld.reversedreachability.offset(i as isize);
         //settings of the area
-        let settings = settings(i, aasworld);
+        let settings = aasworld.areasettings[i as usize];
         //
-        let table = ptr as *mut *mut c_ushort;
-        *aasworld.areatraveltimes.offset(i as isize) = table;
-        ptr = ptr.add((*settings).numreachableareas as usize * size_of::<*mut c_ushort>());
-        //
-        for l in 0..(*settings).numreachableareas {
-            let times = ptr as *mut c_ushort;
-            *table.offset(l as isize) = times;
-            ptr = ptr.add(pad((*revreach).numlinks as usize * size_of::<c_ushort>(), size_of::<*mut c_void>()));
+        for l in 0..settings.numreachableareas {
             //reachability link
-            let reach = reach_at((*settings).firstreachablearea + l, aasworld);
-            //
-            let mut n = 0isize;
-            let mut revlink = (*revreach).first;
-            while !revlink.is_null() {
-                VectorCopy((*reach_at((*revlink).linknum, aasworld)).end.as_ptr(), end.as_mut_ptr());
+            let reachnum = (settings.firstreachablearea + l) as usize;
+            start[reachnum] = times.len();
+            let mut reachstart = aasworld.reachability[reachnum].start;
+            //reversed reachabilities of this area
+            for n in 0..aasworld.reversedreachability[i as usize].len() {
+                let revlink = aasworld.reversedreachability[i as usize][n];
+                let mut end = aasworld.reachability[revlink.linknum as usize].end;
                 //
-                *times.offset(n) = AAS_AreaTravelTime(i, end.as_mut_ptr(), (*reach).start.as_mut_ptr(), aasworld);
-                revlink = (*revlink).next;
-                n += 1;
+                times.push(AAS_AreaTravelTime(i, end.as_mut_ptr(), reachstart.as_mut_ptr(), aasworld));
             }
         }
     }
+    aasworld.areatraveltimes = times;
+    aasworld.areatraveltimestart = start;
 }
 
-pub(crate) unsafe fn AAS_PortalMaxTravelTime(portalnum: c_int, aasworld: &mut AasWorld) -> c_int {
-    let portal = portal_at(portalnum, aasworld);
-    //reversed reachabilities of this portal area
-    let revreach = aasworld.reversedreachability.offset((*portal).areanum as isize);
+/// Where in areatraveltimes the travel times through area `areanum` to
+/// its reachability `reachnum` start: one for each of its reversed links
+/// (the C's `aasworld.areatraveltimes[areanum][reachnum - first]`).
+#[inline]
+fn traveltimes_at(reachnum: c_int, aasworld: &AasWorld) -> usize {
+    aasworld.areatraveltimestart[reachnum as usize]
+}
+
+pub(crate) fn AAS_PortalMaxTravelTime(portalnum: c_int, aasworld: &mut AasWorld) -> c_int {
+    let areanum = aasworld.portals[portalnum as usize].areanum;
     //settings of the portal area
-    let settings = settings((*portal).areanum, aasworld);
+    let settings = aasworld.areasettings[areanum as usize];
+    //reversed reachabilities of this portal area
+    let numlinks = aasworld.reversedreachability[areanum as usize].len();
     //
     let mut maxt: c_int = 0;
-    for l in 0..(*settings).numreachableareas {
-        let mut n = 0isize;
-        let mut revlink = (*revreach).first;
-        while !revlink.is_null() {
-            let t = *(*(*aasworld.areatraveltimes.offset((*portal).areanum as isize)).offset(l as isize)).offset(n)
-                as c_int;
-            if t > maxt {
-                maxt = t;
+    for l in 0..settings.numreachableareas {
+        let at = traveltimes_at(settings.firstreachablearea + l, aasworld);
+        for &t in &aasworld.areatraveltimes[at..at + numlinks] {
+            if t as c_int > maxt {
+                maxt = t as c_int;
             }
-            revlink = (*revlink).next;
-            n += 1;
         }
     }
     maxt
@@ -484,227 +493,113 @@ pub(crate) unsafe fn AAS_InitPortalMaxTravelTimes(aasworld: &mut AasWorld) {
     }
 }
 
-pub(crate) unsafe fn AAS_FreeOldestCache(aasworld: &mut AasWorld) -> c_int {
-    let mut cache = aasworld.oldestcache;
-    while !cache.is_null() {
+pub(crate) fn AAS_FreeOldestCache(aasworld: &mut AasWorld) -> c_int {
+    let mut c = aasworld.oldestcache;
+    while let Some(i) = c.get() {
+        let cache = cache(i, aasworld);
         // never free area cache leading towards a portal
-        if (*cache).type_ as c_int == CACHETYPE_AREA && (*settings((*cache).areanum, aasworld)).cluster < 0 {
-            cache = (*cache).time_next;
+        if cache.type_ == CACHETYPE_AREA && aasworld.areasettings[cache.areanum as usize].cluster < 0 {
+            c = cache.time_next;
             continue;
         }
         break;
     }
-    if !cache.is_null() {
-        // unlink the cache
-        if (*cache).type_ as c_int == CACHETYPE_AREA {
-            //number of the area in the cluster
-            let clusterareanum = AAS_ClusterAreaNum((*cache).cluster, (*cache).areanum, aasworld);
+    let Some(i) = c.get() else {
+        return qfalse;
+    };
+    // unlink the cache
+    let (type_, cluster, areanum, prev, next) = {
+        let cache = cache(i, aasworld);
+        (cache.type_, cache.cluster, cache.areanum, cache.prev, cache.next)
+    };
+    match prev.get() {
+        Some(p) => cache_mut(p, aasworld).next = next,
+        None if type_ == CACHETYPE_AREA => {
             // unlink from cluster area cache
-            if !(*cache).prev.is_null() {
-                (*(*cache).prev).next = (*cache).next;
-            } else {
-                *clustercache((*cache).cluster, clusterareanum, aasworld) = (*cache).next;
-            }
-            if !(*cache).next.is_null() {
-                (*(*cache).next).prev = (*cache).prev;
-            }
-        } else {
-            // unlink from portal cache
-            if !(*cache).prev.is_null() {
-                (*(*cache).prev).next = (*cache).next;
-            } else {
-                *portalcache((*cache).areanum, aasworld) = (*cache).next;
-            }
-            if !(*cache).next.is_null() {
-                (*(*cache).next).prev = (*cache).prev;
-            }
+            let clusterareanum = AAS_ClusterAreaNum(cluster, areanum, aasworld);
+            *clustercache(cluster, clusterareanum, aasworld) = next;
         }
-        AAS_FreeRoutingCache(cache, aasworld);
-        return qtrue;
+        // unlink from portal cache
+        None => aasworld.portalcache[areanum as usize] = next,
     }
-    qfalse
+    if let Some(n) = next.get() {
+        cache_mut(n, aasworld).prev = prev;
+    }
+    AAS_FreeRoutingCache(i, aasworld);
+    qtrue
 }
 
-pub(crate) unsafe fn AAS_AllocRoutingCache(numtraveltimes: c_int, aasworld: &mut AasWorld) -> *mut aas_routingcache_t {
-    //
-    let size = size_of::<aas_routingcache_t>()
-        .wrapping_add((numtraveltimes as usize).wrapping_mul(size_of::<c_ushort>()))
-        .wrapping_add((numtraveltimes as usize).wrapping_mul(size_of::<c_uchar>())) as c_int;
-    //
+/// A new cache of `numtraveltimes` travel times, linked nowhere.
+fn AAS_AllocRoutingCache(numtraveltimes: c_int, aasworld: &mut AasWorld) -> usize {
+    let n = numtraveltimes as usize;
+    let size = (CACHE_HEADER_SIZE + n * size_of::<c_ushort>() + n * size_of::<c_uchar>()) as c_int;
     aasworld.routingcachesize = aasworld.routingcachesize.wrapping_add(size);
-    //
-    let cache = GetClearedMemory(size as c_ulong) as *mut aas_routingcache_t;
-    (*cache).reachabilities = (cache as *mut c_uchar)
-        .add(size_of::<aas_routingcache_t>())
-        .add(numtraveltimes as usize * size_of::<c_ushort>());
-    (*cache).size = size;
-    cache
+    let cache = RoutingCache {
+        type_: 0,
+        time: 0.0,
+        size,
+        cluster: 0,
+        areanum: 0,
+        origin: [0.0; 3],
+        starttraveltime: 0.0,
+        travelflags: 0,
+        prev: Idx::NONE,
+        next: Idx::NONE,
+        time_prev: Idx::NONE,
+        time_next: Idx::NONE,
+        traveltimes: vec![0; n],
+        reachabilities: vec![0; n],
+    };
+    match aasworld.freecaches.pop() {
+        Some(c) => {
+            aasworld.caches[c] = Some(cache);
+            c
+        }
+        None => {
+            aasworld.caches.push(Some(cache));
+            aasworld.caches.len() - 1
+        }
+    }
 }
 
-pub(crate) unsafe fn AAS_FreeAllClusterAreaCache(aasworld: &mut AasWorld) {
-    //free all cluster cache if existing
-    if aasworld.clusterareacache.is_null() {
-        return;
-    }
+fn AAS_FreeAllClusterAreaCache(aasworld: &mut AasWorld) {
     //free caches
-    for i in 0..aasworld.numclusters {
-        let cluster = cluster_at(i, aasworld);
-        for j in 0..(*cluster).numareas {
-            let mut cache = *clustercache(i, j, aasworld);
-            while !cache.is_null() {
-                let nextcache = (*cache).next;
-                AAS_FreeRoutingCache(cache, aasworld);
-                cache = nextcache;
-            }
-            *clustercache(i, j, aasworld) = null_mut();
+    for cluster in std::mem::take(&mut aasworld.clusterareacache) {
+        for head in cluster {
+            free_cache_list(head, aasworld);
         }
     }
-    //free the cluster cache array
-    FreeMemory(aasworld.clusterareacache as *mut c_void);
-    aasworld.clusterareacache = null_mut();
 }
 
-pub(crate) unsafe fn AAS_InitClusterAreaCache(aasworld: &mut AasWorld) {
-    //
-    let mut size: c_int = 0;
-    for i in 0..aasworld.numclusters {
-        size = size.wrapping_add((*cluster_at(i, aasworld)).numareas);
-    }
-    //two dimensional array with pointers for every cluster to routing cache
-    //for every area in that cluster
-    let mut ptr = GetClearedMemory(
-        (aasworld.numclusters as usize)
-            .wrapping_mul(size_of::<*mut *mut aas_routingcache_t>())
-            .wrapping_add((size as usize).wrapping_mul(size_of::<*mut aas_routingcache_t>())) as c_ulong,
-    ) as *mut c_char;
-    aasworld.clusterareacache = ptr as *mut *mut *mut aas_routingcache_t;
-    ptr = ptr.add(aasworld.numclusters as usize * size_of::<*mut *mut aas_routingcache_t>());
-    for i in 0..aasworld.numclusters {
-        *aasworld.clusterareacache.offset(i as isize) = ptr as *mut *mut aas_routingcache_t;
-        ptr = ptr.add((*cluster_at(i, aasworld)).numareas as usize * size_of::<*mut aas_routingcache_t>());
-    }
+fn AAS_InitClusterAreaCache(aasworld: &mut AasWorld) {
+    //for every cluster a list of routing caches for every area in that cluster
+    aasworld.clusterareacache = aasworld.clusters[..aasworld.numclusters as usize]
+        .iter()
+        .map(|c| vec![Idx::NONE; c.numareas as usize])
+        .collect();
 }
 
-pub(crate) unsafe fn AAS_FreeAllPortalCache(aasworld: &mut AasWorld) {
-    //free all portal cache if existing
-    if aasworld.portalcache.is_empty() {
-        return;
-    }
+fn AAS_FreeAllPortalCache(aasworld: &mut AasWorld) {
     //free portal caches
-    for i in 0..aasworld.numareas {
-        let mut cache = *portalcache(i, aasworld);
-        while !cache.is_null() {
-            let nextcache = (*cache).next;
-            AAS_FreeRoutingCache(cache, aasworld);
-            cache = nextcache;
-        }
-        *portalcache(i, aasworld) = null_mut();
+    for head in std::mem::take(&mut aasworld.portalcache) {
+        free_cache_list(head, aasworld);
     }
-    aasworld.portalcache = Vec::new();
 }
 
-pub(crate) fn AAS_InitPortalCache(aasworld: &mut AasWorld) {
+fn AAS_InitPortalCache(aasworld: &mut AasWorld) {
     //
-    aasworld.portalcache = zeroed_vec(aasworld.numareas as usize);
+    aasworld.portalcache = vec![Idx::NONE; aasworld.numareas as usize];
 }
 
-pub(crate) unsafe fn AAS_InitRoutingUpdate(aasworld: &mut AasWorld) {
-    //free routing update fields if already existing
+fn AAS_InitRoutingUpdate(aasworld: &mut AasWorld) {
     //
-    let mut maxreachabilityareas: c_int = 0;
-    for i in 0..aasworld.numclusters {
-        if (*cluster_at(i, aasworld)).numreachabilityareas > maxreachabilityareas {
-            maxreachabilityareas = (*cluster_at(i, aasworld)).numreachabilityareas;
-        }
-    }
+    let maxreachabilityareas =
+        aasworld.clusters[..aasworld.numclusters as usize].iter().map(|c| c.numreachabilityareas).fold(0, c_int::max);
     //allocate memory for the routing update fields
-    aasworld.areaupdate = zeroed_vec(maxreachabilityareas as usize);
+    aasworld.areaupdate = vec![RoutingUpdate::default(); maxreachabilityareas as usize];
     //
     //allocate memory for the portal update fields
-    aasworld.portalupdate = zeroed_vec(aasworld.numportals.wrapping_add(1) as usize);
-}
-
-const RCID: c_int = ((b'C' as c_int) << 24) + ((b'R' as c_int) << 16) + ((b'E' as c_int) << 8) + b'M' as c_int;
-const RCVERSION: c_int = 2;
-
-pub(crate) unsafe fn AAS_WriteRouteCache(aasworld: &mut AasWorld) {
-    let mut fp: fileHandle_t = 0;
-    let mut filename = [0 as c_char; MAX_QPATH];
-    let mut routecacheheader: routecacheheader_t = std::mem::zeroed();
-
-    let mut numportalcache: c_int = 0;
-    for i in 0..aasworld.numareas {
-        let mut cache = *portalcache(i, aasworld);
-        while !cache.is_null() {
-            numportalcache += 1;
-            cache = (*cache).next;
-        }
-    }
-    let mut numareacache: c_int = 0;
-    for i in 0..aasworld.numclusters {
-        let cluster = cluster_at(i, aasworld);
-        for j in 0..(*cluster).numareas {
-            let mut cache = *clustercache(i, j, aasworld);
-            while !cache.is_null() {
-                numareacache += 1;
-                cache = (*cache).next;
-            }
-        }
-    }
-    // open the file for writing
-    com_sprintf!(filename.as_mut_ptr(), MAX_QPATH as c_int, c"maps/%s.rcd".as_ptr(), aasworld.mapname.as_ptr());
-    botimport().FS_FOpenFile(filename.as_ptr(), &mut fp, FS_WRITE);
-    if fp == 0 {
-        AAS_Error!(c"Unable to open file: %s\n".as_ptr(), filename.as_ptr());
-        return;
-    }
-    //create the header
-    routecacheheader.ident = RCID;
-    routecacheheader.version = RCVERSION;
-    routecacheheader.numareas = aasworld.numareas;
-    routecacheheader.numclusters = aasworld.numclusters;
-    routecacheheader.areacrc = CRC_ProcessString(
-        aasworld.areas.as_mut_ptr() as *mut u8,
-        size_of::<aas_area_t>().wrapping_mul(aasworld.numareas as usize) as c_int,
-    ) as c_int;
-    routecacheheader.clustercrc = CRC_ProcessString(
-        aasworld.clusters.as_mut_ptr() as *mut u8,
-        size_of::<aas_cluster_t>().wrapping_mul(aasworld.numclusters as usize) as c_int,
-    ) as c_int;
-    routecacheheader.numportalcache = numportalcache;
-    routecacheheader.numareacache = numareacache;
-    //write the header
-    botimport().FS_Write(
-        &routecacheheader as *const routecacheheader_t as *const c_void,
-        size_of::<routecacheheader_t>() as c_int,
-        fp,
-    );
-    //
-    let mut totalsize: c_int = 0;
-    //write all the cache
-    for i in 0..aasworld.numareas {
-        let mut cache = *portalcache(i, aasworld);
-        while !cache.is_null() {
-            botimport().FS_Write(cache as *const c_void, (*cache).size, fp);
-            totalsize = totalsize.wrapping_add((*cache).size);
-            cache = (*cache).next;
-        }
-    }
-    for i in 0..aasworld.numclusters {
-        let cluster = cluster_at(i, aasworld);
-        for j in 0..(*cluster).numareas {
-            let mut cache = *clustercache(i, j, aasworld);
-            while !cache.is_null() {
-                botimport().FS_Write(cache as *const c_void, (*cache).size, fp);
-                totalsize = totalsize.wrapping_add((*cache).size);
-                cache = (*cache).next;
-            }
-        }
-    }
-    //
-    botimport().FS_FCloseFile(fp);
-    bprint!(PRT_MESSAGE, "\nroute cache written to %s\n", filename.as_ptr());
-    bprint!(PRT_MESSAGE, "written %d bytes of routing cache\n", totalsize);
+    aasworld.portalupdate = vec![RoutingUpdate::default(); aasworld.numportals.wrapping_add(1) as usize];
 }
 
 const MAX_REACHABILITYPASSAREAS: c_int = 32;
@@ -795,23 +690,18 @@ pub(crate) unsafe fn AAS_InitRouting(aasworld: &mut AasWorld) {
     aasworld.max_routingcachesize = 1024i32.wrapping_mul(c_ftoi(LibVarValue(cs!("max_routingcache"), cs!("4096"))));
 }
 
-pub(crate) unsafe fn AAS_FreeRoutingCaches(aasworld: &mut AasWorld) {
+pub(crate) fn AAS_FreeRoutingCaches(aasworld: &mut AasWorld) {
     // free all the existing cluster area cache
     AAS_FreeAllClusterAreaCache(aasworld);
     // free all the existing portal cache
     AAS_FreeAllPortalCache(aasworld);
     // free cached travel times within areas
-    if !aasworld.areatraveltimes.is_null() {
-        FreeMemory(aasworld.areatraveltimes as *mut c_void);
-    }
-    aasworld.areatraveltimes = null_mut();
+    aasworld.areatraveltimes = Vec::new();
+    aasworld.areatraveltimestart = Vec::new();
     // free cached maximum travel time through cluster portals
     aasworld.portalmaxtraveltimes = Vec::new();
     // free reversed reachability links
-    if !aasworld.reversedreachability.is_null() {
-        FreeMemory(aasworld.reversedreachability as *mut c_void);
-    }
-    aasworld.reversedreachability = null_mut();
+    aasworld.reversedreachability = Vec::new();
     // free routing algorithm memory
     aasworld.areaupdate = Vec::new();
     aasworld.portalupdate = Vec::new();
@@ -823,293 +713,287 @@ pub(crate) unsafe fn AAS_FreeRoutingCaches(aasworld: &mut AasWorld) {
     aasworld.areacontentstravelflags = Vec::new();
 }
 
-/// update the given routing cache
-pub(crate) unsafe fn AAS_UpdateAreaRoutingCache(areacache: *mut aas_routingcache_t, aasworld: &mut AasWorld) {
-    //NOTE: not more than 128 reachabilities per area allowed
-    let mut startareatraveltimes = [0 as c_ushort; 128];
+/// Appends update `u` of `updates` to the list from `start` to `end`.
+fn push_update(updates: &mut [RoutingUpdate], u: usize, start: &mut Idx, end: &mut Idx) {
+    // we add the update to the end of the list
+    // we could also use a B+ tree to have a real sorted list
+    // on travel time which makes for faster routing updates
+    updates[u].next = Idx::NONE;
+    updates[u].prev = *end;
+    match end.get() {
+        Some(e) => updates[e].next = Idx::some(u),
+        None => *start = Idx::some(u),
+    }
+    *end = Idx::some(u);
+    updates[u].inlist = true;
+}
 
+/// Takes the first update off the list from `start` to `end`.
+fn pop_update(updates: &mut [RoutingUpdate], start: &mut Idx, end: &mut Idx) -> Option<usize> {
+    let u = start.get()?;
+    match updates[u].next.get() {
+        Some(n) => updates[n].prev = Idx::NONE,
+        None => *end = Idx::NONE,
+    }
+    *start = updates[u].next;
+    updates[u].inlist = false;
+    Some(u)
+}
+
+/// update the given routing cache
+fn AAS_UpdateAreaRoutingCache(areacache: &mut RoutingCache, aasworld: &mut AasWorld) {
     aasworld.numareacacheupdates = aasworld.numareacacheupdates.wrapping_add(1);
     //number of reachability areas within this cluster
-    let numreachabilityareas = (*cluster_at((*areacache).cluster, aasworld)).numreachabilityareas;
+    let numreachabilityareas = aasworld.clusters[areacache.cluster as usize].numreachabilityareas;
     //
     aasworld.frameroutingupdates = aasworld.frameroutingupdates.wrapping_add(1);
     //
-    let badtravelflags = !(*areacache).travelflags;
+    let badtravelflags = !areacache.travelflags;
     //
-    let mut clusterareanum = AAS_ClusterAreaNum((*areacache).cluster, (*areacache).areanum, aasworld);
+    let mut clusterareanum = AAS_ClusterAreaNum(areacache.cluster, areacache.areanum, aasworld);
     if clusterareanum >= numreachabilityareas {
         return;
     }
     //
-    let start_tt = startareatraveltimes.as_mut_ptr();
-    let mut curupdate = aasworld.areaupdate.as_mut_ptr().offset(clusterareanum as isize);
-    (*curupdate).areanum = (*areacache).areanum;
-    (*curupdate).areatraveltimes = start_tt;
-    (*curupdate).tmptraveltime = f2us((*areacache).starttraveltime);
+    let mut updates = std::mem::take(&mut aasworld.areaupdate);
+    let first = clusterareanum as usize;
+    updates[first].areanum = areacache.areanum;
+    // the start area's travel times: the C's local 128 entries, all zero
+    // (see the module doc)
+    updates[first].areatraveltimes = None;
+    updates[first].tmptraveltime = f2us(areacache.starttraveltime);
     //
-    *tt(areacache, clusterareanum) = f2us((*areacache).starttraveltime);
+    areacache.traveltimes[first] = f2us(areacache.starttraveltime);
     //put the area to start with in the current read list
-    (*curupdate).next = null_mut();
-    (*curupdate).prev = null_mut();
-    let mut updateliststart = curupdate;
-    let mut updatelistend = curupdate;
+    updates[first].next = Idx::NONE;
+    updates[first].prev = Idx::NONE;
+    let mut updateliststart = Idx::some(first);
+    let mut updatelistend = Idx::some(first);
     //while there are updates in the current list
-    while !updateliststart.is_null() {
-        curupdate = updateliststart;
-        //
-        if !(*curupdate).next.is_null() {
-            (*(*curupdate).next).prev = null_mut();
-        } else {
-            updatelistend = null_mut();
-        }
-        updateliststart = (*curupdate).next;
-        //
-        (*curupdate).inlist = qfalse as qboolean;
+    while let Some(cur) = pop_update(&mut updates, &mut updateliststart, &mut updatelistend) {
+        let curupdate = updates[cur];
         //check all reversed reachability links
-        let revreach = aasworld.reversedreachability.offset((*curupdate).areanum as isize);
-        //
-        let mut i = 0isize;
-        let mut revlink = (*revreach).first;
-        while !revlink.is_null() {
-            let linknum = (*revlink).linknum;
-            let reach = reach_at(linknum, aasworld);
-            'link: {
-                //if there is used an undesired travel type
-                if AAS_TravelFlagForType_inline((*reach).traveltype, aasworld) & badtravelflags != 0 {
-                    break 'link;
-                }
-                //if not allowed to enter the next area
-                if (*settings((*reach).areanum, aasworld)).areaflags & AREA_DISABLED != 0 {
-                    break 'link;
-                }
-                //if the next area has a not allowed travel flag
-                if AAS_AreaContentsTravelFlags_inline((*reach).areanum, aasworld) & badtravelflags != 0 {
-                    break 'link;
-                }
-                //number of the area the reversed reachability leads to
-                let nextareanum = (*revlink).areanum;
-                //get the cluster number of the area
-                let cluster = (*settings(nextareanum, aasworld)).cluster;
-                //don't leave the cluster
-                if cluster > 0 && cluster != (*areacache).cluster {
-                    break 'link;
-                }
-                //get the number of the area in the cluster
-                clusterareanum = AAS_ClusterAreaNum((*areacache).cluster, nextareanum, aasworld);
-                if clusterareanum >= numreachabilityareas {
-                    break 'link;
-                }
-                //time already travelled plus the traveltime through
-                //the current area plus the travel time from the reachability
-                // (the start area's table has 128 entries, zero: see the module doc)
-                let through = if (*curupdate).areatraveltimes == start_tt && i >= 128 {
-                    0
-                } else {
-                    *(*curupdate).areatraveltimes.offset(i)
-                };
-                let t =
-                    ((*curupdate).tmptraveltime as c_int + through as c_int + (*reach).traveltime as c_int) as c_ushort;
-                //
-                if *tt(areacache, clusterareanum) == 0 || *tt(areacache, clusterareanum) > t {
-                    *tt(areacache, clusterareanum) = t;
-                    *(*areacache).reachabilities.offset(clusterareanum as isize) =
-                        linknum.wrapping_sub((*settings(nextareanum, aasworld)).firstreachablearea) as c_uchar;
-                    let nextupdate = aasworld.areaupdate.as_mut_ptr().offset(clusterareanum as isize);
-                    (*nextupdate).areanum = nextareanum;
-                    (*nextupdate).tmptraveltime = t;
-                    (*nextupdate).areatraveltimes = *(*aasworld.areatraveltimes.offset(nextareanum as isize))
-                        .offset(linknum.wrapping_sub((*settings(nextareanum, aasworld)).firstreachablearea) as isize);
-                    if (*nextupdate).inlist == 0 {
-                        // we add the update to the end of the list
-                        // we could also use a B+ tree to have a real sorted list
-                        // on travel time which makes for faster routing updates
-                        (*nextupdate).next = null_mut();
-                        (*nextupdate).prev = updatelistend;
-                        if !updatelistend.is_null() {
-                            (*updatelistend).next = nextupdate;
-                        } else {
-                            updateliststart = nextupdate;
-                        }
-                        updatelistend = nextupdate;
-                        (*nextupdate).inlist = qtrue as qboolean;
-                    }
+        for (i, revlink) in aasworld.reversedreachability[curupdate.areanum as usize].iter().enumerate() {
+            let linknum = revlink.linknum;
+            let reach = &aasworld.reachability[linknum as usize];
+            //if there is used an undesired travel type
+            if AAS_TravelFlagForType_inline(reach.traveltype, aasworld) & badtravelflags != 0 {
+                continue;
+            }
+            //if not allowed to enter the next area
+            if aasworld.areasettings[reach.areanum as usize].areaflags & AREA_DISABLED != 0 {
+                continue;
+            }
+            //if the next area has a not allowed travel flag
+            if aasworld.areacontentstravelflags[reach.areanum as usize] & badtravelflags != 0 {
+                continue;
+            }
+            //number of the area the reversed reachability leads to
+            let nextareanum = revlink.areanum;
+            //get the cluster number of the area
+            let cluster = aasworld.areasettings[nextareanum as usize].cluster;
+            //don't leave the cluster
+            if cluster > 0 && cluster != areacache.cluster {
+                continue;
+            }
+            //get the number of the area in the cluster
+            clusterareanum = AAS_ClusterAreaNum(areacache.cluster, nextareanum, aasworld);
+            if clusterareanum >= numreachabilityareas {
+                continue;
+            }
+            //time already travelled plus the traveltime through
+            //the current area plus the travel time from the reachability
+            let through = match curupdate.areatraveltimes {
+                Some(at) => aasworld.areatraveltimes[at + i],
+                None => 0,
+            };
+            let t = (curupdate.tmptraveltime as c_int + through as c_int + reach.traveltime as c_int) as c_ushort;
+            //
+            let n = clusterareanum as usize;
+            if areacache.traveltimes[n] == 0 || areacache.traveltimes[n] > t {
+                let firstreachablearea = aasworld.areasettings[nextareanum as usize].firstreachablearea;
+                areacache.traveltimes[n] = t;
+                areacache.reachabilities[n] = linknum.wrapping_sub(firstreachablearea) as c_uchar;
+                updates[n].areanum = nextareanum;
+                updates[n].tmptraveltime = t;
+                updates[n].areatraveltimes = Some(traveltimes_at(linknum, aasworld));
+                if !updates[n].inlist {
+                    push_update(&mut updates, n, &mut updateliststart, &mut updatelistend);
                 }
             }
-            revlink = (*revlink).next;
-            i += 1;
         }
     }
+    aasworld.areaupdate = updates;
 }
 
-pub(crate) unsafe fn AAS_GetAreaRoutingCache(
+/// The slot of the area cache for `areanum` in cluster `clusternum` with
+/// `travelflags`, built if there is none.
+pub(crate) fn AAS_GetAreaRoutingCache(
     clusternum: c_int,
     areanum: c_int,
     travelflags: c_int,
     aasworld: &mut AasWorld,
-) -> *mut aas_routingcache_t {
+) -> usize {
     //number of the area in the cluster
     let clusterareanum = AAS_ClusterAreaNum(clusternum, areanum, aasworld);
-    //pointer to the cache for the area in the cluster
+    //the cache for the area in the cluster
     let clustercache_ = *clustercache(clusternum, clusterareanum, aasworld);
     //find the cache without undesired travel flags
-    let mut cache = clustercache_;
-    while !cache.is_null() {
+    let mut c = clustercache_;
+    while let Some(i) = c.get() {
         //if there aren't used any undesired travel types for the cache
-        if (*cache).travelflags == travelflags {
+        if cache(i, aasworld).travelflags == travelflags {
             break;
         }
-        cache = (*cache).next;
+        c = cache(i, aasworld).next;
     }
-    //if there was no cache
-    if cache.is_null() {
-        cache = AAS_AllocRoutingCache((*cluster_at(clusternum, aasworld)).numreachabilityareas, aasworld);
-        (*cache).cluster = clusternum;
-        (*cache).areanum = areanum;
-        VectorCopy((*area_at(areanum, aasworld)).center.as_ptr(), (*cache).origin.as_mut_ptr());
-        (*cache).starttraveltime = 1.0;
-        (*cache).travelflags = travelflags;
-        (*cache).prev = null_mut();
-        (*cache).next = clustercache_;
-        if !clustercache_.is_null() {
-            (*clustercache_).prev = cache;
+    let c = match c.get() {
+        Some(c) => {
+            AAS_UnlinkCache(c, aasworld);
+            c
         }
-        *clustercache(clusternum, clusterareanum, aasworld) = cache;
-        AAS_UpdateAreaRoutingCache(cache, aasworld);
-    } else {
-        AAS_UnlinkCache(cache, aasworld);
-    }
+        //if there was no cache
+        None => {
+            let c = AAS_AllocRoutingCache(aasworld.clusters[clusternum as usize].numreachabilityareas, aasworld);
+            let mut cache = aasworld.caches[c].take().unwrap();
+            cache.cluster = clusternum;
+            cache.areanum = areanum;
+            cache.origin = aasworld.areas[areanum as usize].center;
+            cache.starttraveltime = 1.0;
+            cache.travelflags = travelflags;
+            cache.prev = Idx::NONE;
+            cache.next = clustercache_;
+            if let Some(h) = clustercache_.get() {
+                cache_mut(h, aasworld).prev = Idx::some(c);
+            }
+            *clustercache(clusternum, clusterareanum, aasworld) = Idx::some(c);
+            AAS_UpdateAreaRoutingCache(&mut cache, aasworld);
+            aasworld.caches[c] = Some(cache);
+            c
+        }
+    };
     //the cache has been accessed
-    (*cache).time = AAS_RoutingTime(aasworld);
-    (*cache).type_ = CACHETYPE_AREA as byte;
-    AAS_LinkCache(cache, aasworld);
-    cache
+    let time = AAS_RoutingTime(aasworld);
+    let cache = cache_mut(c, aasworld);
+    cache.time = time;
+    cache.type_ = CACHETYPE_AREA;
+    AAS_LinkCache(c, aasworld);
+    c
 }
 
-pub(crate) unsafe fn AAS_UpdatePortalRoutingCache(portalcache_: *mut aas_routingcache_t, aasworld: &mut AasWorld) {
+fn AAS_UpdatePortalRoutingCache(portalcache_: &mut RoutingCache, aasworld: &mut AasWorld) {
     aasworld.numportalcacheupdates = aasworld.numportalcacheupdates.wrapping_add(1);
     //
-    let mut curupdate = aasworld.portalupdate.as_mut_ptr().offset(aasworld.numportals as isize);
-    (*curupdate).cluster = (*portalcache_).cluster;
-    (*curupdate).areanum = (*portalcache_).areanum;
-    (*curupdate).tmptraveltime = f2us((*portalcache_).starttraveltime);
+    let mut updates = std::mem::take(&mut aasworld.portalupdate);
+    let first = aasworld.numportals as usize;
+    updates[first].cluster = portalcache_.cluster;
+    updates[first].areanum = portalcache_.areanum;
+    updates[first].tmptraveltime = f2us(portalcache_.starttraveltime);
     //if the start area is a cluster portal, store the travel time for that portal
-    let clusternum = (*settings((*portalcache_).areanum, aasworld)).cluster;
+    let clusternum = aasworld.areasettings[portalcache_.areanum as usize].cluster;
     if clusternum < 0 {
-        *tt(portalcache_, clusternum.wrapping_neg()) = f2us((*portalcache_).starttraveltime);
+        portalcache_.traveltimes[clusternum.wrapping_neg() as usize] = f2us(portalcache_.starttraveltime);
     }
     //put the area to start with in the current read list
-    (*curupdate).next = null_mut();
-    (*curupdate).prev = null_mut();
-    let mut updateliststart = curupdate;
-    let mut updatelistend = curupdate;
+    updates[first].next = Idx::NONE;
+    updates[first].prev = Idx::NONE;
+    let mut updateliststart = Idx::some(first);
+    let mut updatelistend = Idx::some(first);
     //while there are updates in the current list
-    while !updateliststart.is_null() {
-        curupdate = updateliststart;
-        //remove the current update from the list
-        if !(*curupdate).next.is_null() {
-            (*(*curupdate).next).prev = null_mut();
-        } else {
-            updatelistend = null_mut();
-        }
-        updateliststart = (*curupdate).next;
-        //current update is removed from the list
-        (*curupdate).inlist = qfalse as qboolean;
+    while let Some(cur) = pop_update(&mut updates, &mut updateliststart, &mut updatelistend) {
+        let curupdate = updates[cur];
         //
-        let cluster = cluster_at((*curupdate).cluster, aasworld);
+        let cluster = aasworld.clusters[curupdate.cluster as usize];
         //
-        let cache =
-            AAS_GetAreaRoutingCache((*curupdate).cluster, (*curupdate).areanum, (*portalcache_).travelflags, aasworld);
+        let c = AAS_GetAreaRoutingCache(curupdate.cluster, curupdate.areanum, portalcache_.travelflags, aasworld);
         //take all portals of the cluster
-        for i in 0..(*cluster).numportals {
-            let portalnum = portalindex((*cluster).firstportal + i, aasworld);
-            let portal = portal_at(portalnum, aasworld);
+        for i in 0..cluster.numportals {
+            let portalnum = aasworld.portalindex[(cluster.firstportal + i) as usize];
+            let portal = aasworld.portals[portalnum as usize];
             //if this is the portal of the current update continue
-            if (*portal).areanum == (*curupdate).areanum {
+            if portal.areanum == curupdate.areanum {
                 continue;
             }
             //
-            let clusterareanum = AAS_ClusterAreaNum((*curupdate).cluster, (*portal).areanum, aasworld);
-            if clusterareanum >= (*cluster).numreachabilityareas {
+            let clusterareanum = AAS_ClusterAreaNum(curupdate.cluster, portal.areanum, aasworld);
+            if clusterareanum >= cluster.numreachabilityareas {
                 continue;
             }
             //
-            let mut t = *tt(cache, clusterareanum);
+            let mut t = cache(c, aasworld).traveltimes[clusterareanum as usize];
             if t == 0 {
                 continue;
             }
-            t = t.wrapping_add((*curupdate).tmptraveltime);
+            t = t.wrapping_add(curupdate.tmptraveltime);
             //
-            if *tt(portalcache_, portalnum) == 0 || *tt(portalcache_, portalnum) > t {
-                *tt(portalcache_, portalnum) = t;
-                let nextupdate = aasworld.portalupdate.as_mut_ptr().offset(portalnum as isize);
-                if (*portal).frontcluster == (*curupdate).cluster {
-                    (*nextupdate).cluster = (*portal).backcluster;
-                } else {
-                    (*nextupdate).cluster = (*portal).frontcluster;
-                }
-                (*nextupdate).areanum = (*portal).areanum;
+            let p = portalnum as usize;
+            if portalcache_.traveltimes[p] == 0 || portalcache_.traveltimes[p] > t {
+                portalcache_.traveltimes[p] = t;
+                updates[p].cluster =
+                    if portal.frontcluster == curupdate.cluster { portal.backcluster } else { portal.frontcluster };
+                updates[p].areanum = portal.areanum;
                 //add travel time through the actual portal area for the next update
-                (*nextupdate).tmptraveltime = (t as c_int)
-                    .wrapping_add(*aasworld.portalmaxtraveltimes.as_mut_ptr().offset(portalnum as isize))
-                    as c_ushort;
-                if (*nextupdate).inlist == 0 {
-                    // we add the update to the end of the list
-                    // we could also use a B+ tree to have a real sorted list
-                    // on travel time which makes for faster routing updates
-                    (*nextupdate).next = null_mut();
-                    (*nextupdate).prev = updatelistend;
-                    if !updatelistend.is_null() {
-                        (*updatelistend).next = nextupdate;
-                    } else {
-                        updateliststart = nextupdate;
-                    }
-                    updatelistend = nextupdate;
-                    (*nextupdate).inlist = qtrue as qboolean;
+                updates[p].tmptraveltime = (t as c_int).wrapping_add(aasworld.portalmaxtraveltimes[p]) as c_ushort;
+                if !updates[p].inlist {
+                    push_update(&mut updates, p, &mut updateliststart, &mut updatelistend);
                 }
             }
         }
     }
+    aasworld.portalupdate = updates;
 }
 
-pub(crate) unsafe fn AAS_GetPortalRoutingCache(
+/// The slot of the portal cache for goal area `areanum` with
+/// `travelflags`, built if there is none.
+pub(crate) fn AAS_GetPortalRoutingCache(
     clusternum: c_int,
     areanum: c_int,
     travelflags: c_int,
     aasworld: &mut AasWorld,
-) -> *mut aas_routingcache_t {
+) -> usize {
     //find the cached portal routing if existing
-    let mut cache = *portalcache(areanum, aasworld);
-    while !cache.is_null() {
-        if (*cache).travelflags == travelflags {
+    let head = aasworld.portalcache[areanum as usize];
+    let mut c = head;
+    while let Some(i) = c.get() {
+        if cache(i, aasworld).travelflags == travelflags {
             break;
         }
-        cache = (*cache).next;
+        c = cache(i, aasworld).next;
     }
-    //if the portal routing isn't cached
-    if cache.is_null() {
-        cache = AAS_AllocRoutingCache(aasworld.numportals, aasworld);
-        (*cache).cluster = clusternum;
-        (*cache).areanum = areanum;
-        VectorCopy((*area_at(areanum, aasworld)).center.as_ptr(), (*cache).origin.as_mut_ptr());
-        (*cache).starttraveltime = 1.0;
-        (*cache).travelflags = travelflags;
-        //add the cache to the cache list
-        (*cache).prev = null_mut();
-        (*cache).next = *portalcache(areanum, aasworld);
-        if !(*portalcache(areanum, aasworld)).is_null() {
-            (**portalcache(areanum, aasworld)).prev = cache;
+    let c = match c.get() {
+        Some(c) => {
+            AAS_UnlinkCache(c, aasworld);
+            c
         }
-        *portalcache(areanum, aasworld) = cache;
-        //update the cache
-        AAS_UpdatePortalRoutingCache(cache, aasworld);
-    } else {
-        AAS_UnlinkCache(cache, aasworld);
-    }
+        //if the portal routing isn't cached
+        None => {
+            let c = AAS_AllocRoutingCache(aasworld.numportals, aasworld);
+            let mut cache = aasworld.caches[c].take().unwrap();
+            cache.cluster = clusternum;
+            cache.areanum = areanum;
+            cache.origin = aasworld.areas[areanum as usize].center;
+            cache.starttraveltime = 1.0;
+            cache.travelflags = travelflags;
+            //add the cache to the cache list
+            cache.prev = Idx::NONE;
+            cache.next = head;
+            if let Some(h) = head.get() {
+                cache_mut(h, aasworld).prev = Idx::some(c);
+            }
+            aasworld.portalcache[areanum as usize] = Idx::some(c);
+            //update the cache
+            AAS_UpdatePortalRoutingCache(&mut cache, aasworld);
+            aasworld.caches[c] = Some(cache);
+            c
+        }
+    };
     //the cache has been accessed
-    (*cache).time = AAS_RoutingTime(aasworld);
-    (*cache).type_ = CACHETYPE_PORTAL as byte;
-    AAS_LinkCache(cache, aasworld);
-    cache
+    let time = AAS_RoutingTime(aasworld);
+    let cache = cache_mut(c, aasworld);
+    cache.time = time;
+    cache.type_ = CACHETYPE_PORTAL;
+    AAS_LinkCache(c, aasworld);
+    c
 }
 
 pub(crate) unsafe fn AAS_AreaRouteToGoalArea(
@@ -1143,8 +1027,8 @@ pub(crate) unsafe fn AAS_AreaRouteToGoalArea(
         }
         return qfalse;
     }
-    // make sure the routing cache doesn't grow to large
-    while AvailableMemory() < 1024 * 1024 {
+    // make sure the routing cache doesn't grow to large (see the module doc)
+    while aasworld.routingcachesize > aasworld.max_routingcachesize {
         if AAS_FreeOldestCache(aasworld) == 0 {
             break;
         }
@@ -1184,17 +1068,18 @@ pub(crate) unsafe fn AAS_AreaRouteToGoalArea(
             return 0;
         }
         //if it is possible to travel to the goal area through this cluster
-        if *tt(areacache, clusterareanum) != 0 {
+        let t = cache(areacache, aasworld).traveltimes[clusterareanum as usize];
+        if t != 0 {
             *reachnum = (*settings(areanum, aasworld))
                 .firstreachablearea
-                .wrapping_add(*(*areacache).reachabilities.offset(clusterareanum as isize) as c_int);
+                .wrapping_add(cache(areacache, aasworld).reachabilities[clusterareanum as usize] as c_int);
             if origin.is_null() {
-                *traveltime = *tt(areacache, clusterareanum) as c_int;
+                *traveltime = t as c_int;
                 return qtrue;
             }
             let reach = reach_at(*reachnum, aasworld);
-            *traveltime = *tt(areacache, clusterareanum) as c_int
-                + AAS_AreaTravelTime(areanum, origin, (*reach).start.as_mut_ptr(), aasworld) as c_int;
+            *traveltime =
+                t as c_int + AAS_AreaTravelTime(areanum, origin, (*reach).start.as_mut_ptr(), aasworld) as c_int;
             //
             return qtrue;
         }
@@ -1220,10 +1105,11 @@ pub(crate) unsafe fn AAS_AreaRouteToGoalArea(
     let portalcache_ = AAS_GetPortalRoutingCache(goalclusternum, goalareanum, travelflags, aasworld);
     //if the area is a cluster portal, read directly from the portal cache
     if clusternum < 0 {
-        *traveltime = *tt(portalcache_, clusternum.wrapping_neg()) as c_int;
+        let p = clusternum.wrapping_neg() as usize;
+        *traveltime = cache(portalcache_, aasworld).traveltimes[p] as c_int;
         *reachnum = (*settings(areanum, aasworld))
             .firstreachablearea
-            .wrapping_add(*(*portalcache_).reachabilities.offset(clusternum.wrapping_neg() as isize) as c_int);
+            .wrapping_add(cache(portalcache_, aasworld).reachabilities[p] as c_int);
         return qtrue;
     }
     //
@@ -1235,7 +1121,8 @@ pub(crate) unsafe fn AAS_AreaRouteToGoalArea(
     for i in 0..(*cluster).numportals {
         let portalnum = portalindex((*cluster).firstportal + i, aasworld);
         //if the goal area isn't reachable from the portal
-        if *tt(portalcache_, portalnum) == 0 {
+        let portaltime = cache(portalcache_, aasworld).traveltimes[portalnum as usize];
+        if portaltime == 0 {
             continue;
         }
         //
@@ -1249,12 +1136,13 @@ pub(crate) unsafe fn AAS_AreaRouteToGoalArea(
             continue;
         }
         //if the portal is NOT reachable from this area
-        if *tt(areacache, clusterareanum) == 0 {
+        let areatime = cache(areacache, aasworld).traveltimes[clusterareanum as usize];
+        if areatime == 0 {
             continue;
         }
         //total travel time is the travel time the portal area is from
         //the goal area plus the travel time towards the portal area
-        let mut t = (*tt(portalcache_, portalnum) as c_int + *tt(areacache, clusterareanum) as c_int) as c_ushort;
+        let mut t = (portaltime as c_int + areatime as c_int) as c_ushort;
         //FIXME: add the exact travel time through the actual portal area
         //NOTE: for now we just add the largest travel time through the portal area
         //		because we can't directly calculate the exact travel time
@@ -1266,7 +1154,7 @@ pub(crate) unsafe fn AAS_AreaRouteToGoalArea(
         if !origin.is_null() {
             *reachnum = (*settings(areanum, aasworld))
                 .firstreachablearea
-                .wrapping_add(*(*areacache).reachabilities.offset(clusterareanum as isize) as c_int);
+                .wrapping_add(cache(areacache, aasworld).reachabilities[clusterareanum as usize] as c_int);
             let reach = aasworld.reachability.as_mut_ptr().offset(*reachnum as isize);
             t = (t as c_int + AAS_AreaTravelTime(areanum, origin, (*reach).start.as_mut_ptr(), aasworld) as c_int)
                 as c_ushort;

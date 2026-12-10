@@ -846,14 +846,6 @@ pub unsafe fn Z_ClearZone(zone: *mut memzone_t, size: c_int) {
     (*block).size = size - std::mem::size_of::<memzone_t>() as c_int;
 }
 
-pub unsafe fn Z_AvailableZoneMemory(zone: *mut memzone_t) -> c_int {
-    (*zone).size - (*zone).used
-}
-
-pub unsafe extern "C-unwind" fn Z_AvailableMemory() -> c_int {
-    Z_AvailableZoneMemory(mainzone)
-}
-
 /// Its errors mean the zone is corrupt (or a caller freed NULL): they are
 /// raised, so that the callers of an allocator free need not handle them.
 #[no_mangle]

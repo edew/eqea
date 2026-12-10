@@ -45,7 +45,7 @@ use q3shared::cvar::{CvarCell, CvarRef};
 use q3shared::q_math::{RadiusFromBounds, VectorNormalize};
 use q3shared::q_shared::Q_strncpyz;
 use qcommon::cm::load::{CM_EntityString, CM_InlineModel, CM_ModelBounds};
-use qcommon::common::{Hunk_Alloc, Hunk_CheckMark, Z_AvailableMemory, Z_Free, Z_TagMalloc};
+use qcommon::common::{Hunk_Alloc, Hunk_CheckMark, Z_Free, Z_TagMalloc};
 use qcommon::cvar::{Cvar_Get, Cvar_VariableIntegerValue};
 use qcommon::files::{FS_FCloseFile, FS_FOpenFileByMode, FS_Read2, FS_Seek, FS_Write};
 use qcommon::net_chan::NA_BOT;
@@ -554,9 +554,6 @@ impl BotImport for SvBotImport {
     }
     unsafe fn FreeMemory(&self, ptr: *mut c_void) {
         BotImport_FreeMemory(ptr)
-    }
-    unsafe fn AvailableMemory(&self) -> c_int {
-        Z_AvailableMemory()
     }
     unsafe fn HunkAlloc(&self, size: c_int) -> *mut c_void {
         BotImport_HunkAlloc(size).or_raise()

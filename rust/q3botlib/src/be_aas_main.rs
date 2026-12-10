@@ -15,7 +15,7 @@ use std::ffi::{c_char, c_int, c_ushort};
 
 use q3shared::global::Global;
 
-use crate::l_libvar::{LibVar, LibVarGetValue, LibVarSet, LibVarValue};
+use crate::l_libvar::{LibVarGetValue, LibVarSet, LibVarValue};
 use crate::l_memory::{PrintMemoryLabels, PrintUsedMemorySize};
 use crate::shared::*;
 use q3shared::c_ftoi;
@@ -27,20 +27,22 @@ use crate::be_aas_bspq3::{AAS_DumpBSPData, AAS_LoadBSPFile};
 use crate::be_aas_entity::{AAS_InvalidateEntities, AAS_ResetEntityLinks, AAS_UnlinkInvalidEntities};
 use crate::be_aas_file::{AAS_DumpAASData, AAS_LoadAASFile};
 use crate::be_aas_move::AAS_InitSettings;
-use crate::be_aas_route::{AAS_FreeRoutingCaches, AAS_InitRouting, AAS_RoutingInfo, AAS_WriteRouteCache};
+use crate::be_aas_route::{
+    AAS_FreeRoutingCaches, AAS_InitRouting, AAS_RoutingInfo, RevLink, RoutingCache, RoutingUpdate,
+};
 use crate::be_aas_routealt::{AAS_InitAlternativeRouting, AAS_ShutdownAlternativeRouting};
 use crate::be_aas_sample::{
     AAS_FreeAASLinkHeap, AAS_FreeAASLinkedEntities, AAS_InitAASLinkHeap, AAS_InitAASLinkedEntities,
 };
+use q3shared::index::Idx;
 
 /// The AAS world (be_aas_main.c's `aasworld`, an aas_t) and the rest of
 /// the be_aas_*.c files' globals: the AAS subsystem's state. Its entry
 /// points (the functions the rest of the botlib and the engine call) take
 /// it from [`AASWORLD`] and pass it down as the last parameter.
 ///
-/// The lumps are `Vec`s of their allocated size; the counts stay fields. The routing caches, the reversed reachability links and the
-/// travel time tables are blocks of the botlib's memory as in the C (their
-/// pointers point into each other).
+/// The lumps are `Vec`s of their allocated size; the counts stay fields.
+/// The routing caches are a slab, linked by slot number (be_aas_route).
 pub struct AasWorld {
     pub loaded: c_int,
     pub initialized: c_int,
@@ -87,21 +89,33 @@ pub struct AasWorld {
     pub entities: Vec<aas_entity_t>,
     pub travelflagfortype: [c_int; 32],
     pub areacontentstravelflags: Vec<c_int>,
-    pub areaupdate: Vec<aas_routingupdate_t>,
-    pub portalupdate: Vec<aas_routingupdate_t>,
+    pub areaupdate: Vec<RoutingUpdate>,
+    pub portalupdate: Vec<RoutingUpdate>,
     pub frameroutingupdates: c_int,
-    pub reversedreachability: *mut aas_reversedreachability_t,
-    pub areatraveltimes: *mut *mut *mut c_ushort,
-    pub clusterareacache: *mut *mut *mut aas_routingcache_t,
-    pub portalcache: Vec<*mut aas_routingcache_t>,
-    pub oldestcache: *mut aas_routingcache_t,
-    pub newestcache: *mut aas_routingcache_t,
+    /// for each area, the reachabilities into it (newest first, as the C
+    /// linked them)
+    pub reversedreachability: Vec<Vec<RevLink>>,
+    /// travel times through an area, from each of its reversed links to
+    /// each of its reachabilities
+    pub areatraveltimes: Vec<c_ushort>,
+    /// for each reachability, where its area's travel times to it start in
+    /// areatraveltimes
+    pub areatraveltimestart: Vec<usize>,
+    /// the routing caches, by slot (None: free)
+    pub caches: Vec<Option<RoutingCache>>,
+    /// the free slots of caches
+    pub freecaches: Vec<usize>,
+    /// for each cluster, for each of its areas, its first area cache
+    pub clusterareacache: Vec<Vec<Idx>>,
+    /// for each area, its first portal cache
+    pub portalcache: Vec<Idx>,
+    /// the list of caches by last use
+    pub oldestcache: Idx,
+    pub newestcache: Idx,
     pub portalmaxtraveltimes: Vec<c_int>,
     pub reachabilityareaindex: Vec<c_int>,
     pub reachabilityareas: Vec<aas_reachabilityareas_t>,
 
-    // be_aas_main.c
-    pub saveroutingcache: *mut libvar_t,
     // be_aas_bspq3.c
     pub bspworld: bsp_t,
     // be_aas_move.c
@@ -175,16 +189,18 @@ impl AasWorld {
             areaupdate: Vec::new(),
             portalupdate: Vec::new(),
             frameroutingupdates: 0,
-            reversedreachability: null_mut(),
-            areatraveltimes: null_mut(),
-            clusterareacache: null_mut(),
+            reversedreachability: Vec::new(),
+            areatraveltimes: Vec::new(),
+            areatraveltimestart: Vec::new(),
+            caches: Vec::new(),
+            freecaches: Vec::new(),
+            clusterareacache: Vec::new(),
             portalcache: Vec::new(),
-            oldestcache: null_mut(),
-            newestcache: null_mut(),
+            oldestcache: Idx::NONE,
+            newestcache: Idx::NONE,
             portalmaxtraveltimes: Vec::new(),
             reachabilityareaindex: Vec::new(),
             reachabilityareas: Vec::new(),
-            saveroutingcache: null_mut(),
             bspworld: unsafe { std::mem::zeroed() },
             aassettings: unsafe { std::mem::zeroed() },
             numaaslinks: 0,
@@ -205,7 +221,6 @@ impl AasWorld {
     /// fields back to their start, the other files' globals kept.
     pub(crate) fn clear_world(&mut self) {
         let mut old = std::mem::replace(self, AasWorld::new());
-        std::mem::swap(&mut self.saveroutingcache, &mut old.saveroutingcache);
         std::mem::swap(&mut self.bspworld, &mut old.bspworld);
         self.aassettings = old.aassettings;
         self.numaaslinks = old.numaaslinks;
@@ -308,11 +323,6 @@ pub(crate) unsafe fn aas_start_frame(time: f32, aasworld: &mut AasWorld) -> c_in
         }
     }
     //
-    if (*aasworld.saveroutingcache).value != 0.0 {
-        AAS_WriteRouteCache(aasworld);
-        LibVarSet(cs!("saveroutingcache"), cs!("0"));
-    }
-    //
     aasworld.numframes = aasworld.numframes.wrapping_add(1);
     BLERR_NOERROR
 }
@@ -404,8 +414,6 @@ pub(crate) unsafe fn AAS_LoadMap(mapname: *const c_char) -> c_int {
 pub(crate) unsafe fn aas_setup(aasworld: &mut AasWorld) -> c_int {
     aasworld.maxclients = c_ftoi(LibVarValue(cs!("maxclients"), cs!("128")));
     aasworld.maxentities = c_ftoi(LibVarValue(cs!("maxentities"), cs!("1024")));
-    // as soon as it's set to 1 the routing cache will be saved
-    aasworld.saveroutingcache = LibVar(cs!("saveroutingcache"), cs!("0"));
     //allocate memory for the entities
     aasworld.entities = zeroed_vec(aasworld.maxentities as i64 as usize);
     //invalidate all the entities
