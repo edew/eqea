@@ -875,10 +875,6 @@ pub unsafe fn GraphicsOptions_MenuInit(ui: &mut Ui) -> Box<graphicsoptions_t> {
     GraphicsOptions_SetMenuItems(s_graphicsoptions);
     GraphicsOptions_GetInitialVideo(s_graphicsoptions);
 
-    if ui.uis.glconfig.driverType == GLDRV_ICD && ui.uis.glconfig.hardwareType == GLHW_3DFX_2D3D {
-        g.driver.generic.flags |= QMF_HIDDEN | QMF_INACTIVE;
-    }
-
     s_graphicsoptions_box
 }
 

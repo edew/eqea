@@ -557,11 +557,6 @@ unsafe fn CG_DamageBlendBlob(cx: Cx) {
     //	return;
     //}
 
-    // ragePro systems can't fade blends, so don't obscure the screen
-    if cx.cgs.glconfig.hardwareType == GLHW_RAGEPRO {
-        return;
-    }
-
     maxTime = DAMAGE_TIME;
     t = c_ftoi(cx.cg.time as f32 - cx.cg.damageTime);
     if t <= 0 || t >= maxTime {

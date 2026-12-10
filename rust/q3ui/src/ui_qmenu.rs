@@ -1452,12 +1452,7 @@ pub fn Menu_Cache(ui: &mut Ui) {
     ui.uis.rb_off = trap_R_RegisterShaderNoMip(c"menu/art/switch_off");
 
     ui.uis.whiteShader = trap_R_RegisterShaderNoMip(c"white");
-    if ui.uis.glconfig.hardwareType == GLHW_RAGEPRO {
-        // the blend effect turns to shit with the normal
-        ui.uis.menuBackShader = trap_R_RegisterShaderNoMip(c"menubackRagePro");
-    } else {
-        ui.uis.menuBackShader = trap_R_RegisterShaderNoMip(c"menuback");
-    }
+    ui.uis.menuBackShader = trap_R_RegisterShaderNoMip(c"menuback");
     ui.uis.menuBackNoLogoShader = trap_R_RegisterShaderNoMip(c"menubacknologo");
 
     ui.qm.menu_in_sound = trap_S_RegisterSound(c"sound/misc/menu1.wav", false);

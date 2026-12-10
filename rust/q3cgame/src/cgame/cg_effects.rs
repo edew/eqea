@@ -133,19 +133,10 @@ pub unsafe extern "C" fn CG_SmokePuff(
     VectorCopy(p, (*re).origin.as_mut_ptr());
     (*re).customShader = hShader;
 
-    // rage pro can't alpha fade, so use a different shader
-    if cx.cgs.glconfig.hardwareType == GLHW_RAGEPRO {
-        (*re).customShader = cx.cgs.media.smokePuffRageProShader;
-        (*re).shaderRGBA[0] = 0xff;
-        (*re).shaderRGBA[1] = 0xff;
-        (*re).shaderRGBA[2] = 0xff;
-        (*re).shaderRGBA[3] = 0xff;
-    } else {
-        (*re).shaderRGBA[0] = c_ftoi((*le).color[0] * 255.0) as byte;
-        (*re).shaderRGBA[1] = c_ftoi((*le).color[1] * 255.0) as byte;
-        (*re).shaderRGBA[2] = c_ftoi((*le).color[2] * 255.0) as byte;
-        (*re).shaderRGBA[3] = 0xff;
-    }
+    (*re).shaderRGBA[0] = c_ftoi((*le).color[0] * 255.0) as byte;
+    (*re).shaderRGBA[1] = c_ftoi((*le).color[1] * 255.0) as byte;
+    (*re).shaderRGBA[2] = c_ftoi((*le).color[2] * 255.0) as byte;
+    (*re).shaderRGBA[3] = 0xff;
 
     (*re).reType = RT_SPRITE;
     (*re).radius = (*le).radius;

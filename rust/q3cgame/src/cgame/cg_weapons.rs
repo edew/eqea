@@ -2070,35 +2070,29 @@ unsafe fn CG_ShotgunPattern(cx: Cx, origin: *mut vec_t, origin2: *mut vec_t, mut
 
 pub unsafe extern "C" fn CG_ShotgunFire(cx: Cx, es: *mut entityState_t) {
     let mut v: vec3_t = [0.0; 3];
-    let contents: c_int;
 
     VectorSubtract(v!((*es).origin2), v!((*es).pos.trBase), v.as_mut_ptr());
     VectorNormalize(v.as_mut_ptr());
     VectorScale(v.as_ptr(), 32.0, v.as_mut_ptr());
     VectorAdd(v!((*es).pos.trBase), v.as_ptr(), v.as_mut_ptr());
-    if cx.cgs.glconfig.hardwareType != GLHW_RAGEPRO {
-        // ragepro can't alpha fade, so don't even bother with smoke
-        let mut up: vec3_t = [0.0; 3];
 
-        contents = trap_CM_PointContents(&(*es).pos.trBase, 0);
-        if contents & CONTENTS_WATER == 0 {
-            VectorSet(up.as_mut_ptr(), 0.0, 0.0, 8.0);
-            CG_SmokePuff(
-                cx,
-                v.as_ptr(),
-                up.as_ptr(),
-                32.0,
-                1.0,
-                1.0,
-                1.0,
-                0.33,
-                900.0,
-                cx.cg.time,
-                0,
-                LEF_PUFF_DONT_SCALE,
-                cx.cgs.media.shotgunSmokePuffShader,
-            );
-        }
+    if trap_CM_PointContents(&(*es).pos.trBase, 0) & CONTENTS_WATER == 0 {
+        let up: vec3_t = [0.0, 0.0, 8.0];
+        CG_SmokePuff(
+            cx,
+            v.as_ptr(),
+            up.as_ptr(),
+            32.0,
+            1.0,
+            1.0,
+            1.0,
+            0.33,
+            900.0,
+            cx.cg.time,
+            0,
+            LEF_PUFF_DONT_SCALE,
+            cx.cgs.media.shotgunSmokePuffShader,
+        );
     }
     CG_ShotgunPattern(cx, v!((*es).pos.trBase), v!((*es).origin2), (*es).eventParm, (*es).otherEntityNum);
 }

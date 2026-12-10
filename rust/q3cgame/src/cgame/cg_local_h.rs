@@ -641,7 +641,6 @@ pub struct cgMedia_t {
     pub backTileShader: qhandle_t,
     pub noammoShader: qhandle_t,
     pub smokePuffShader: qhandle_t,
-    pub smokePuffRageProShader: qhandle_t,
     pub shotgunSmokePuffShader: qhandle_t,
     pub plasmaBallShader: qhandle_t,
     pub waterBubbleShader: qhandle_t,

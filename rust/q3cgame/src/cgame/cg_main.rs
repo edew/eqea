@@ -879,7 +879,6 @@ unsafe fn CG_RegisterGraphics(mut cx: Cx) {
     cx.cgs.media.scoreboardTime = trap_R_RegisterShaderNoMip(c"menu/tab/time.tga");
 
     cx.cgs.media.smokePuffShader = trap_R_RegisterShader(c"smokePuff");
-    cx.cgs.media.smokePuffRageProShader = trap_R_RegisterShader(c"smokePuffRagePro");
     cx.cgs.media.shotgunSmokePuffShader = trap_R_RegisterShader(c"shotgunSmokePuff");
     #[cfg(missionpack)]
     {

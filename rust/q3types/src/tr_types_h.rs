@@ -114,10 +114,6 @@ pub const GLDRV_STANDALONE: glDriverType_t = 1;
 pub const GLDRV_VOODOO: glDriverType_t = 2;
 pub type glDriverType_t = ::core::ffi::c_uint;
 pub const GLHW_GENERIC: glHardwareType_t = 0;
-pub const GLHW_3DFX_2D3D: glHardwareType_t = 1;
-pub const GLHW_RIVA128: glHardwareType_t = 2;
-pub const GLHW_RAGEPRO: glHardwareType_t = 3;
-pub const GLHW_PERMEDIA2: glHardwareType_t = 4;
 pub type glHardwareType_t = ::core::ffi::c_uint;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
