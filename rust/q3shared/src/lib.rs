@@ -163,6 +163,7 @@ macro_rules! module_statics {
 #[doc(hidden)]
 pub use q3types as __q3types;
 
+pub mod cvar;
 pub mod libc;
 pub mod q_math;
 pub mod q_shared;
