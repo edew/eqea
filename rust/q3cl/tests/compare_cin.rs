@@ -132,38 +132,38 @@ struct Side {
 
 unsafe fn port_side() -> Side {
     Side {
-        cin: addr_of_mut!(port::cin),
-        table: addr_of_mut!(port::cinTable) as *mut cin_cache,
-        cur: addr_of_mut!(port::currentHandle),
-        cl_handle: addr_of_mut!(port::CL_handle),
+        cin: addr_of_mut!((*port::CIN.as_ptr()).cin),
+        table: addr_of_mut!((*port::CIN.as_ptr()).cinTable) as *mut cin_cache,
+        cur: addr_of_mut!((*port::CIN.as_ptr()).currentHandle),
+        cl_handle: addr_of_mut!((*port::CIN.as_ptr()).CL_handle),
         vq: [
-            addr_of_mut!(port::vq2) as *mut u16,
-            addr_of_mut!(port::vq4) as *mut u16,
-            addr_of_mut!(port::vq8) as *mut u16,
+            addr_of_mut!((*port::CIN.as_ptr()).vq2) as *mut u16,
+            addr_of_mut!((*port::CIN.as_ptr()).vq4) as *mut u16,
+            addr_of_mut!((*port::CIN.as_ptr()).vq8) as *mut u16,
         ],
         tabs: [
-            addr_of_mut!(port::ROQ_YY_tab) as *mut c_long,
-            addr_of_mut!(port::ROQ_UB_tab) as *mut c_long,
-            addr_of_mut!(port::ROQ_UG_tab) as *mut c_long,
-            addr_of_mut!(port::ROQ_VG_tab) as *mut c_long,
-            addr_of_mut!(port::ROQ_VR_tab) as *mut c_long,
+            addr_of_mut!((*port::CIN.as_ptr()).ROQ_YY_tab) as *mut c_long,
+            addr_of_mut!((*port::CIN.as_ptr()).ROQ_UB_tab) as *mut c_long,
+            addr_of_mut!((*port::CIN.as_ptr()).ROQ_UG_tab) as *mut c_long,
+            addr_of_mut!((*port::CIN.as_ptr()).ROQ_VG_tab) as *mut c_long,
+            addr_of_mut!((*port::CIN.as_ptr()).ROQ_VR_tab) as *mut c_long,
         ],
         cls: addr_of_mut!(q3cl::cl_main::cls),
         s_rawend: addr_of_mut!(q3cl::snd_dma::s_rawend),
         s_rawsamples: addr_of!(q3cl::snd_dma::s_rawsamples),
         rll: [
-            port::RllDecodeMonoToStereo,
-            port::RllDecodeStereoToStereo,
+            |i, o, n, sg, f| unsafe { port::RllDecodeMonoToStereo(port::CIN.get(), i, o, n, sg, f) },
+            |i, o, n, sg, f| unsafe { port::RllDecodeStereoToStereo(port::CIN.get(), i, o, n, sg, f) },
         ],
-        rll_setup: port::RllSetupTable,
-        gen_yuv: port::ROQ_GenYUVTables,
-        yuv_to_rgb24: port::yuv_to_rgb24,
-        decode_book: port::decodeCodeBook,
-        read_quad_info: port::readQuadInfo,
-        setup_quad: port::setupQuad,
-        prep_mcomp: port::RoQPrepMcomp,
-        init_roq: port::initRoQ,
-        blit: port::blitVQQuad32fs,
+        rll_setup: || unsafe { port::RllSetupTable(port::CIN.get()) },
+        gen_yuv: || unsafe { port::ROQ_GenYUVTables(port::CIN.get()) },
+        yuv_to_rgb24: |y, u, v| unsafe { port::yuv_to_rgb24(port::CIN.get(), y, u, v) },
+        decode_book: |p, f| unsafe { port::decodeCodeBook(port::CIN.get(), p, f) },
+        read_quad_info: |p| unsafe { port::readQuadInfo(port::CIN.get(), p) },
+        setup_quad: |x, y| unsafe { port::setupQuad(port::CIN.get(), x, y) },
+        prep_mcomp: |x, y| unsafe { port::RoQPrepMcomp(port::CIN.get(), x, y) },
+        init_roq: || unsafe { port::initRoQ(port::CIN.get()) },
+        blit: |st, d| unsafe { port::blitVQQuad32fs(port::CIN.get(), st, d) },
         play: port::CIN_PlayCinematic,
         run: port::CIN_RunCinematic,
         stop: port::CIN_StopCinematic,
@@ -1112,7 +1112,7 @@ proptest! {
         q[2..4].copy_from_slice(&h.to_le_bytes());
         let mut views: Vec<Vec<String>> = Vec::new();
         unsafe {
-            port::skippedCopies = 0;
+            (*port::CIN.as_ptr()).skippedCopies = 0;
             for s in &sides() {
                 let mut v = Vec::new();
                 s.reset();
@@ -1139,7 +1139,7 @@ proptest! {
             }
         }
         prop_assert_eq!(&views[0], &views[1]);
-        prop_assert_eq!(unsafe { port::skippedCopies }, 0, "copies outside linbuf");
+        prop_assert_eq!(unsafe { (*port::CIN.as_ptr()).skippedCopies }, 0, "copies outside linbuf");
     }
 }
 
@@ -1393,7 +1393,7 @@ fn pak0_idlogo() {
         p.reset();
         let mut msec = 20000;
         set_msec(msec);
-        port::skippedCopies = 0;
+        (*port::CIN.as_ptr()).skippedCopies = 0;
         let h = (p.play)(c"idfull.roq".as_ptr(), 0, 0, 640, 480, 0);
         assert!(h >= 0);
         let mut most = 0;
@@ -1411,7 +1411,7 @@ fn pak0_idlogo() {
         }
         take_log();
         assert!(most >= 200, "idlogo played {most} frames");
-        let skipped = port::skippedCopies;
+        let skipped = (*port::CIN.as_ptr()).skippedCopies;
         assert_eq!(skipped, 0, "idlogo: copies outside linbuf");
         p.reset();
     }

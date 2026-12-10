@@ -2,8 +2,10 @@
 //! RLL-coded sound), ported line by line.
 //!
 //! The C's statics (`cin`, `cinTable`, `currentHandle`, `CL_handle`, the
-//! YUV tables and the vq2/vq4/vq8 codebooks) are `pub static mut` here so
-//! the tests can read them; its static functions are `pub unsafe fn`.
+//! YUV tables and the vq2/vq4/vq8 codebooks) are one [`Cinematics`] in
+//! [`CIN`]; the CIN_* entry points borrow it and pass it down the decoder,
+//! whose functions keep the C's names. The decoder still works through
+//! pointers into it (qStatus, `buf`), as the C does.
 //! `VQNormal`/`VQBuffer` hold [`blitVQQuad32fs_vq`], blitVQQuad32fs with
 //! the `void (*)(byte *, void *)` type the C casts it to.
 //!
@@ -23,17 +25,17 @@
 //!   whenever the motion offset exceeds screenDelta. The port deliberately
 //!   does what the 32-bit game did: [`mcomp_src`] sign-extends `mcomp`, so
 //!   real videos play. Any 8-byte load or store of move8_32/move4_32 or
-//!   blit*_32 that still falls outside `cin.linbuf` is skipped.
+//!   blit*_32 that still falls outside `s.cin.linbuf` is skipped.
 //! - The same bound covers every other write through `qStatus` pointers
 //!   (stale pointers from a larger earlier video, NULL entries reached by
 //!   a stream that runs past the quads, sizes from the file that put quads
 //!   outside linbuf).
 //! - blitVQQuad32fs walks the frame data until it meets a NULL in
-//!   `status[]`: it reads past the end of `cin.file` (64 KB) on a short or
+//!   `status[]`: it reads past the end of `s.cin.file` (64 KB) on a short or
 //!   corrupt frame and past the 32768 entries of `qStatus[n]`. The port
 //!   stops decoding the frame at either end.
 //! - decodeCodeBook reads `two*6 + four*2` bytes of codebook (up to 2560)
-//!   with no check against `cin.file`'s end: the port refuses a codebook
+//!   with no check against `s.cin.file`'s end: the port refuses a codebook
 //!   that would run past it.
 //!
 //! Not ported: decodeCodeBook's paths for 1 and 2 bytes per pixel, half
@@ -41,17 +43,17 @@
 //! sets `samplesPerPixel` to 4 and readQuadInfo clears `half` and
 //! `smootheddouble`, so id's engine decodes every RoQ through the 32-bit,
 //! normal-height path.
-//! - RoQInterrupt reads `RoQFrameSize + 8` bytes into the 64 KB `cin.file`;
+//! - RoQInterrupt reads `RoQFrameSize + 8` bytes into the 64 KB `s.cin.file`;
 //!   RoQFrameSize may be 65536 (the check is `> 65536`), and RoQ_init does
 //!   not stop on a larger first chunk, so the read overruns into
 //!   `sqrTable` and beyond. The port reads at most 64 KB. Reading the next
 //!   chunk header (8 bytes at `framedata + RoQFrameSize`, also inside
-//!   ROQ_PACKET chains) or a QUAD_INFO's 8 bytes past `cin.file`'s end:
+//!   ROQ_PACKET chains) or a QUAD_INFO's 8 bytes past `s.cin.file`'s end:
 //!   the port ends the video (FMV_EOF) / skips the chunk.
 //! - Sound chunks decode into `short sbuf[32768]`: RllDecodeMonoToStereo
 //!   writes 2 shorts per input byte (overrun above 16384 bytes) and
 //!   RllDecodeStereoToStereo 1 per byte (above 32768); both read the chunk
-//!   with no check against `cin.file`'s end. The port shortens the size it
+//!   with no check against `s.cin.file`'s end. The port shortens the size it
 //!   passes so neither buffer is overrun.
 //! - The first VQ frame copies `samplesPerLine*ysize` bytes to
 //!   `linbuf + screenDelta`, which overruns linbuf for sizes from the file
@@ -62,10 +64,10 @@
 //!   reads fixed 512x512 or 512x256 strides from `buf`, past linbuf for
 //!   other sizes: the port reads 0 outside linbuf.
 //! - When a video ends, CIN_RunCinematic calls RoQShutdown, which sets
-//!   `currentHandle = -1`, then returns `cinTable[currentHandle].status`,
-//!   i.e. `cinTable[-1]`. The port returns the handle's own status
+//!   `s.currentHandle = -1`, then returns `s.cinTable[s.currentHandle].status`,
+//!   i.e. `s.cinTable[-1]`. The port returns the handle's own status
 //!   (FMV_IDLE after the shutdown). CL_PlayCinematic_f's wait loop reads
-//!   `cinTable[currentHandle]` the same way: the port ends the loop.
+//!   `s.cinTable[s.currentHandle]` the same way: the port ends the loop.
 //! - The C calls the VQ0/VQ1 and renderer function pointers without
 //!   checking them; the port skips a NULL one.
 //!
@@ -101,7 +103,7 @@ const ZA_SOUND_STEREO: c_uint = 0x1021;
 
 const MAX_VIDEO_HANDLES: c_int = 16;
 
-/// sizeof(cin.linbuf), sizeof(cin.file), the entries of cin.qStatus[n]
+/// sizeof(s.cin.linbuf), sizeof(s.cin.file), the entries of s.cin.qStatus[n]
 const LINBUF_SIZE: usize = (DEFAULT_CIN_WIDTH * DEFAULT_CIN_HEIGHT * 4 * 2) as usize;
 const FILE_SIZE: usize = 65536;
 const QSTATUS_SIZE: usize = 32768;
@@ -110,24 +112,48 @@ const QSTATUS_SIZE: usize = 32768;
 // Class: trFMV. RoQ/RnR manipulation routines, not entirely complete for
 // first run
 
-pub static mut ROQ_YY_tab: [c_long; 256] = [0; 256];
-pub static mut ROQ_UB_tab: [c_long; 256] = [0; 256];
-pub static mut ROQ_UG_tab: [c_long; 256] = [0; 256];
-pub static mut ROQ_VG_tab: [c_long; 256] = [0; 256];
-pub static mut ROQ_VR_tab: [c_long; 256] = [0; 256];
-pub static mut vq2: [u16; 256 * 16 * 4] = [0; 256 * 16 * 4];
-pub static mut vq4: [u16; 256 * 64 * 4] = [0; 256 * 64 * 4];
-pub static mut vq8: [u16; 256 * 256 * 4] = [0; 256 * 256 * 4];
+/// cl_cin.c's statics: the decoder's tables and buffers (s.cin), the video
+/// handles and the one being decoded, and the console's cinematic
+pub struct Cinematics {
+    pub ROQ_YY_tab: [c_long; 256],
+    pub ROQ_UB_tab: [c_long; 256],
+    pub ROQ_UG_tab: [c_long; 256],
+    pub ROQ_VG_tab: [c_long; 256],
+    pub ROQ_VR_tab: [c_long; 256],
+    pub vq2: [u16; 256 * 16 * 4],
+    pub vq4: [u16; 256 * 64 * 4],
+    pub vq8: [u16; 256 * 256 * 4],
+    pub cin: cinematics_t,
+    pub cinTable: [cin_cache; MAX_VIDEO_HANDLES as usize],
+    pub currentHandle: c_int,
+    pub CL_handle: c_int,
+    /// How many 8-byte copies [`copy8`] has refused (outside linbuf): not
+    /// in the C, for the tests.
+    pub skippedCopies: u64,
+}
 
-pub static mut cin: cinematics_t = unsafe { std::mem::zeroed() };
-pub static mut cinTable: [cin_cache; MAX_VIDEO_HANDLES as usize] = unsafe { std::mem::zeroed() };
-pub static mut currentHandle: c_int = -1;
-pub static mut CL_handle: c_int = -1;
+pub static CIN: Global<Cinematics> = Global::new(Cinematics {
+    ROQ_YY_tab: [0; 256],
+    ROQ_UB_tab: [0; 256],
+    ROQ_UG_tab: [0; 256],
+    ROQ_VG_tab: [0; 256],
+    ROQ_VR_tab: [0; 256],
+    vq2: [0; 256 * 16 * 4],
+    vq4: [0; 256 * 64 * 4],
+    vq8: [0; 256 * 256 * 4],
+    // SAFETY: integers, arrays and pointers (null) only
+    cin: unsafe { std::mem::zeroed() },
+    // SAFETY: as s.cin; the function pointers are Options (None)
+    cinTable: unsafe { std::mem::zeroed() },
+    currentHandle: -1,
+    CL_handle: -1,
+    skippedCopies: 0,
+});
 
-/// `cinTable[currentHandle]`
+/// `s.cinTable[s.currentHandle]`
 #[inline]
-unsafe fn cur() -> *mut cin_cache {
-    addr_of_mut!(cinTable[currentHandle as usize])
+unsafe fn cur(s: &mut Cinematics) -> *mut cin_cache {
+    addr_of_mut!(s.cinTable[s.currentHandle as usize])
 }
 
 /// `(long)f` as x86-64 does it (64-bit cvttss2si): NaN and out-of-range
@@ -148,32 +174,29 @@ unsafe fn scaled_time() -> f32 {
     CL_ScaledMilliseconds() as f32 * com_timescale.get().value()
 }
 
-/// The offset of `p` in cin.linbuf when `[p, p+len)` lies inside it.
+/// The offset of `p` in s.cin.linbuf when `[p, p+len)` lies inside it.
 #[inline]
-unsafe fn linbuf_offset(p: *const u8, len: usize) -> Option<usize> {
-    let off = (p as usize).wrapping_sub(addr_of!(cin.linbuf) as usize);
+unsafe fn linbuf_offset(s: &Cinematics, p: *const u8, len: usize) -> Option<usize> {
+    let off = (p as usize).wrapping_sub(addr_of!(s.cin.linbuf) as usize);
     (off <= LINBUF_SIZE && LINBUF_SIZE - off >= len).then_some(off)
 }
 
-/// The offset of `p` in cin.file when `[p, p+len)` lies inside it.
+/// The offset of `p` in s.cin.file when `[p, p+len)` lies inside it.
 #[inline]
-unsafe fn file_offset(p: *const u8, len: usize) -> Option<usize> {
-    let off = (p as usize).wrapping_sub(addr_of!(cin.file) as usize);
+unsafe fn file_offset(s: &Cinematics, p: *const u8, len: usize) -> Option<usize> {
+    let off = (p as usize).wrapping_sub(addr_of!(s.cin.file) as usize);
     (off <= FILE_SIZE && FILE_SIZE - off >= len).then_some(off)
 }
 
-/// How many 8-byte copies [`copy8`] has refused (outside linbuf): not in
-/// the C, for the tests.
-pub static mut skippedCopies: u64 = 0;
 
 /// One `*(double *)dst = *(double *)src` of the move/blit routines, bit for
-/// bit. The destination must be in cin.linbuf; a source in cin.linbuf too
+/// bit. The destination must be in s.cin.linbuf; a source in s.cin.linbuf too
 /// when `src_in_linbuf` (motion compensation), else in the vq tables. A
 /// copy that is not is skipped (see the module doc).
 #[inline]
-unsafe fn copy8(src: *const u8, dst: *mut u8, src_in_linbuf: bool) {
-    if linbuf_offset(dst, 8).is_none() || (src_in_linbuf && linbuf_offset(src, 8).is_none()) {
-        skippedCopies = skippedCopies.wrapping_add(1);
+unsafe fn copy8(s: &mut Cinematics, src: *const u8, dst: *mut u8, src_in_linbuf: bool) {
+    if linbuf_offset(s, dst, 8).is_none() || (src_in_linbuf && linbuf_offset(s, src, 8).is_none()) {
+        s.skippedCopies = s.skippedCopies.wrapping_add(1);
         return;
     }
     let v = (src as *const u64).read_unaligned();
@@ -181,16 +204,17 @@ unsafe fn copy8(src: *const u8, dst: *mut u8, src_in_linbuf: bool) {
 }
 
 pub unsafe extern "C" fn CIN_CloseAllVideos() {
+    let s = CIN.get();
     for i in 0..MAX_VIDEO_HANDLES {
-        if cinTable[i as usize].fileName[0] != 0 {
-            CIN_StopCinematic(i);
+        if s.cinTable[i as usize].fileName[0] != 0 {
+            stop_cinematic(s, i);
         }
     }
 }
 
-pub unsafe fn CIN_HandleForVideo() -> c_int {
+pub unsafe fn CIN_HandleForVideo(s: &mut Cinematics) -> c_int {
     for i in 0..MAX_VIDEO_HANDLES {
-        if cinTable[i as usize].fileName[0] == 0 {
+        if s.cinTable[i as usize].fileName[0] == 0 {
             return i;
         }
     }
@@ -198,16 +222,16 @@ pub unsafe fn CIN_HandleForVideo() -> c_int {
 }
 
 /// RllSetupTable: initializes the square table.
-pub unsafe fn RllSetupTable() {
+pub unsafe fn RllSetupTable(s: &mut Cinematics) {
     for z in 0..128 {
-        cin.sqrTable[z] = (z * z) as c_short;
-        cin.sqrTable[z + 128] = cin.sqrTable[z].wrapping_neg();
+        s.cin.sqrTable[z] = (z * z) as c_short;
+        s.cin.sqrTable[z + 128] = s.cin.sqrTable[z].wrapping_neg();
     }
 }
 
 /// RllDecodeMonoToStereo: decode mono source data into a stereo buffer.
 /// Output is 4 times the number of bytes in the input.
-pub unsafe fn RllDecodeMonoToStereo(
+pub unsafe fn RllDecodeMonoToStereo(s: &mut Cinematics, 
     from: *mut u8,
     to: *mut c_short,
     size: c_uint,
@@ -217,7 +241,7 @@ pub unsafe fn RllDecodeMonoToStereo(
     let mut prev: c_int = if signedOutput != 0 { flag as c_int - 0x8000 } else { flag as c_int };
 
     for z in 0..size as usize {
-        prev = prev.wrapping_add(cin.sqrTable[*from.add(z) as usize] as c_int) as c_short as c_int;
+        prev = prev.wrapping_add(s.cin.sqrTable[*from.add(z) as usize] as c_int) as c_short as c_int;
         *to.add(z * 2 + 1) = prev as c_short;
         *to.add(z * 2) = prev as c_short;
     }
@@ -227,7 +251,7 @@ pub unsafe fn RllDecodeMonoToStereo(
 
 /// RllDecodeStereoToStereo: decode stereo source data into a stereo
 /// buffer. `size` = number of bytes of input (= 1/2 # of bytes of output).
-pub unsafe fn RllDecodeStereoToStereo(
+pub unsafe fn RllDecodeStereoToStereo(s: &mut Cinematics, 
     from: *mut u8,
     to: *mut c_short,
     size: c_uint,
@@ -248,9 +272,9 @@ pub unsafe fn RllDecodeStereoToStereo(
 
     let mut z: c_uint = 0;
     while z < size {
-        prevL = prevL.wrapping_add(cin.sqrTable[*zz as usize] as c_int) as c_short as c_int;
+        prevL = prevL.wrapping_add(s.cin.sqrTable[*zz as usize] as c_int) as c_short as c_int;
         zz = zz.add(1);
-        prevR = prevR.wrapping_add(cin.sqrTable[*zz as usize] as c_int) as c_short as c_int;
+        prevR = prevR.wrapping_add(s.cin.sqrTable[*zz as usize] as c_int) as c_short as c_int;
         zz = zz.add(1);
         *to.add(z as usize) = prevL as c_short;
         *to.add(z.wrapping_add(1) as usize) = prevR as c_short;
@@ -263,12 +287,12 @@ pub unsafe fn RllDecodeStereoToStereo(
 // The block copies. `spl` is the line length in bytes; the C steps its
 // `double *` by `spl>>3` doubles.
 
-pub unsafe fn move8_32(src: *mut byte, dst: *mut byte, spl: c_int) {
+pub unsafe fn move8_32(cs: &mut Cinematics, src: *mut byte, dst: *mut byte, spl: c_int) {
     let dspl = (spl >> 3) as isize * 8;
     let (mut s, mut d) = (src, dst);
     for row in 0..8 {
         for k in 0..4 {
-            copy8(s.wrapping_offset(k * 8), d.wrapping_offset(k * 8), true);
+            copy8(cs, s.wrapping_offset(k * 8), d.wrapping_offset(k * 8), true);
         }
         if row < 7 {
             s = s.wrapping_offset(dspl);
@@ -277,12 +301,12 @@ pub unsafe fn move8_32(src: *mut byte, dst: *mut byte, spl: c_int) {
     }
 }
 
-pub unsafe fn move4_32(src: *mut byte, dst: *mut byte, spl: c_int) {
+pub unsafe fn move4_32(cs: &mut Cinematics, src: *mut byte, dst: *mut byte, spl: c_int) {
     let dspl = (spl >> 3) as isize * 8;
     let (mut s, mut d) = (src, dst);
     for row in 0..4 {
         for k in 0..2 {
-            copy8(s.wrapping_offset(k * 8), d.wrapping_offset(k * 8), true);
+            copy8(cs, s.wrapping_offset(k * 8), d.wrapping_offset(k * 8), true);
         }
         if row < 3 {
             s = s.wrapping_offset(dspl);
@@ -291,12 +315,12 @@ pub unsafe fn move4_32(src: *mut byte, dst: *mut byte, spl: c_int) {
     }
 }
 
-pub unsafe fn blit8_32(src: *mut byte, dst: *mut byte, spl: c_int) {
+pub unsafe fn blit8_32(cs: &mut Cinematics, src: *mut byte, dst: *mut byte, spl: c_int) {
     let dspl = (spl >> 3) as isize * 8;
     let (mut s, mut d) = (src, dst);
     for row in 0..8 {
         for k in 0..4 {
-            copy8(s.wrapping_offset(k * 8), d.wrapping_offset(k * 8), false);
+            copy8(cs, s.wrapping_offset(k * 8), d.wrapping_offset(k * 8), false);
         }
         if row < 7 {
             s = s.wrapping_offset(4 * 8);
@@ -305,12 +329,12 @@ pub unsafe fn blit8_32(src: *mut byte, dst: *mut byte, spl: c_int) {
     }
 }
 
-pub unsafe fn blit4_32(src: *mut byte, dst: *mut byte, spl: c_int) {
+pub unsafe fn blit4_32(cs: &mut Cinematics, src: *mut byte, dst: *mut byte, spl: c_int) {
     let dspl = (spl >> 3) as isize * 8;
     let (mut s, mut d) = (src, dst);
     for row in 0..4 {
         for k in 0..2 {
-            copy8(s.wrapping_offset(k * 8), d.wrapping_offset(k * 8), false);
+            copy8(cs, s.wrapping_offset(k * 8), d.wrapping_offset(k * 8), false);
         }
         if row < 3 {
             s = s.wrapping_offset(2 * 8);
@@ -319,48 +343,50 @@ pub unsafe fn blit4_32(src: *mut byte, dst: *mut byte, spl: c_int) {
     }
 }
 
-pub unsafe fn blit2_32(src: *mut byte, dst: *mut byte, spl: c_int) {
+pub unsafe fn blit2_32(cs: &mut Cinematics, src: *mut byte, dst: *mut byte, spl: c_int) {
     let dspl = (spl >> 3) as isize * 8;
-    copy8(src, dst, false);
-    copy8(src.wrapping_offset(8), dst.wrapping_offset(dspl), false);
+    copy8(cs, src, dst, false);
+    copy8(cs, src.wrapping_offset(8), dst.wrapping_offset(dspl), false);
 }
 
-/// `status[index] + cin.mcomp[k]` as the 32-bit game computed it: the
+/// `status[index] + s.cin.mcomp[k]` as the 32-bit game computed it: the
 /// unsigned int offset sign-extended (the tree's 64-bit C zero-extends it
 /// and reads ~4 GB away; see the module doc)
 #[inline]
-unsafe fn mcomp_src(st: *mut byte, k: u8) -> *mut byte {
-    st.wrapping_offset(cin.mcomp[k as usize] as i32 as isize)
+unsafe fn mcomp_src(s: &Cinematics, st: *mut byte, k: u8) -> *mut byte {
+    st.wrapping_offset(s.cin.mcomp[k as usize] as i32 as isize)
 }
 
 /// blitVQQuad32fs as VQNormal/VQBuffer hold it (the C casts it to
 /// `void (*)(byte *, void *)`; `status` is really a `byte **`).
 pub unsafe extern "C" fn blitVQQuad32fs_vq(status: *mut byte, qdata: *mut c_void) {
-    blitVQQuad32fs(status as *mut *mut byte, qdata as *mut u8);
+    blitVQQuad32fs(CIN.get(), status as *mut *mut byte, qdata as *mut u8);
 }
 
-/// Decodes one VQ frame from `data` (in cin.file) into the quads `status`
+/// Decodes one VQ frame from `data` (in s.cin.file) into the quads `status`
 /// points at (a qStatus row).
-pub unsafe fn blitVQQuad32fs(status: *mut *mut byte, data: *mut u8) {
+pub unsafe fn blitVQQuad32fs(s: &mut Cinematics, status: *mut *mut byte, data: *mut u8) {
     let mut newd: u16 = 0;
     let mut celdata: u16 = 0;
     let mut code: u16;
     let mut index: c_uint = 0;
-    let spl: c_int = cinTable[currentHandle as usize].samplesPerLine as c_int;
+    let spl: c_int = s.cinTable[s.currentHandle as usize].samplesPerLine as c_int;
     let mut data = data;
 
-    // data[i], None past cin.file's end
+    // data[i], None past s.cin.file's end
+    let file = addr_of!(s.cin.file) as usize;
     let rd = |data: *mut u8, i: usize| -> Option<u8> {
         let p = data.wrapping_add(i);
-        file_offset(p, 1).map(|_| *p)
+        let off = (p as usize).wrapping_sub(file);
+        (off < FILE_SIZE).then(|| *p)
     };
     // status[index], None past the qStatus row
     let stat = |index: c_uint| -> Option<*mut byte> {
         ((index as usize) < QSTATUS_SIZE).then(|| *status.add(index as usize))
     };
-    let vq8p = addr_of_mut!(vq8) as *mut u16;
-    let vq4p = addr_of_mut!(vq4) as *mut u16;
-    let vq2p = addr_of_mut!(vq2) as *mut u16;
+    let vq8p = addr_of_mut!(s.vq8) as *mut u16;
+    let vq4p = addr_of_mut!(s.vq4) as *mut u16;
+    let vq2p = addr_of_mut!(s.vq2) as *mut u16;
 
     loop {
         if newd == 0 {
@@ -380,7 +406,7 @@ pub unsafe fn blitVQQuad32fs(status: *mut *mut byte, data: *mut u8) {
                 // vq code
                 let Some(d) = rd(data, 0) else { return };
                 let Some(st) = stat(index) else { return };
-                blit8_32(vq8p.add(d as usize * 128) as *mut byte, st, spl);
+                blit8_32(s, vq8p.add(d as usize * 128) as *mut byte, st, spl);
                 data = data.wrapping_add(1);
                 index = index.wrapping_add(5);
             }
@@ -406,7 +432,7 @@ pub unsafe fn blitVQQuad32fs(status: *mut *mut byte, data: *mut u8) {
                             // 4x4 vq code
                             let Some(d) = rd(data, 0) else { return };
                             let Some(st) = stat(index) else { return };
-                            blit4_32(vq4p.add(d as usize * 32) as *mut byte, st, spl);
+                            blit4_32(s, vq4p.add(d as usize * 32) as *mut byte, st, spl);
                             data = data.wrapping_add(1);
                         }
                         0xc000 => {
@@ -415,7 +441,7 @@ pub unsafe fn blitVQQuad32fs(status: *mut *mut byte, data: *mut u8) {
                             let row2 = spl.wrapping_mul(2) as isize;
                             for off in [0, 8, row2, row2.wrapping_add(8)] {
                                 let Some(d) = rd(data, 0) else { return };
-                                blit2_32(vq2p.add(d as usize * 8) as *mut byte, st.wrapping_offset(off), spl);
+                                blit2_32(s, vq2p.add(d as usize * 8) as *mut byte, st.wrapping_offset(off), spl);
                                 data = data.wrapping_add(1);
                             }
                         }
@@ -423,7 +449,8 @@ pub unsafe fn blitVQQuad32fs(status: *mut *mut byte, data: *mut u8) {
                             // motion compensation
                             let Some(d) = rd(data, 0) else { return };
                             let Some(st) = stat(index) else { return };
-                            move4_32(mcomp_src(st, d), st, spl);
+                            let src = mcomp_src(s, st, d);
+                            move4_32(s, src, st, spl);
                             data = data.wrapping_add(1);
                         }
                         _ => {}
@@ -435,7 +462,8 @@ pub unsafe fn blitVQQuad32fs(status: *mut *mut byte, data: *mut u8) {
                 // motion compensation
                 let Some(d) = rd(data, 0) else { return };
                 let Some(st) = stat(index) else { return };
-                move8_32(mcomp_src(st, d), st, spl);
+                let src = mcomp_src(s, st, d);
+                move8_32(s, src, st, spl);
                 data = data.wrapping_add(1);
                 index = index.wrapping_add(5);
             }
@@ -450,7 +478,7 @@ pub unsafe fn blitVQQuad32fs(status: *mut *mut byte, data: *mut u8) {
     }
 }
 
-pub unsafe fn ROQ_GenYUVTables() {
+pub unsafe fn ROQ_GenYUVTables(s: &mut Cinematics) {
     let t_ub: f32 = (1.77200f32 / 2.0f32) * (1 << 6) as f32 + 0.5f32;
     let t_vr: f32 = (1.40200f32 / 2.0f32) * (1 << 6) as f32 + 0.5f32;
     let t_ug: f32 = (0.34414f32 / 2.0f32) * (1 << 6) as f32 + 0.5f32;
@@ -458,11 +486,11 @@ pub unsafe fn ROQ_GenYUVTables() {
     for i in 0..256 as c_long {
         let x = (2 * i - 255) as f32;
 
-        ROQ_UB_tab[i as usize] = c_ftol((t_ub * x) + (1 << 5) as f32);
-        ROQ_VR_tab[i as usize] = c_ftol((t_vr * x) + (1 << 5) as f32);
-        ROQ_UG_tab[i as usize] = c_ftol(-t_ug * x);
-        ROQ_VG_tab[i as usize] = c_ftol((-t_vg * x) + (1 << 5) as f32);
-        ROQ_YY_tab[i as usize] = (i << 6) | (i >> 2);
+        s.ROQ_UB_tab[i as usize] = c_ftol((t_ub * x) + (1 << 5) as f32);
+        s.ROQ_VR_tab[i as usize] = c_ftol((t_vr * x) + (1 << 5) as f32);
+        s.ROQ_UG_tab[i as usize] = c_ftol(-t_ug * x);
+        s.ROQ_VG_tab[i as usize] = c_ftol((-t_vg * x) + (1 << 5) as f32);
+        s.ROQ_YY_tab[i as usize] = (i << 6) | (i >> 2);
     }
 }
 
@@ -473,7 +501,7 @@ unsafe fn put<T>(p: &mut *mut T, v: T) {
     *p = p.add(1);
 }
 
-/// The C's VQ2TO4 macro (a and b point into vq2, c into vq4, d into vq8)
+/// The C's VQ2TO4 macro (a and b point into s.vq2, c into s.vq4, d into s.vq8)
 #[inline(always)]
 unsafe fn VQ2TO4<T: Copy>(a: &mut *mut T, b: &mut *mut T, c: &mut *mut T, d: &mut *mut T) {
     let a0 = a.read_unaligned();
@@ -504,12 +532,12 @@ unsafe fn VQ2TO4<T: Copy>(a: &mut *mut T, b: &mut *mut T, c: &mut *mut T, d: &mu
     *b = b.add(2);
 }
 
-pub unsafe fn yuv_to_rgb24(y: c_long, u: c_long, v: c_long) -> c_uint {
-    let YY: c_long = ROQ_YY_tab[y as usize];
+pub unsafe fn yuv_to_rgb24(s: &Cinematics, y: c_long, u: c_long, v: c_long) -> c_uint {
+    let YY: c_long = s.ROQ_YY_tab[y as usize];
 
-    let mut r = (YY + ROQ_VR_tab[v as usize]) >> 6;
-    let mut g = (YY + ROQ_UG_tab[u as usize] + ROQ_VG_tab[v as usize]) >> 6;
-    let mut b = (YY + ROQ_UB_tab[u as usize]) >> 6;
+    let mut r = (YY + s.ROQ_VR_tab[v as usize]) >> 6;
+    let mut g = (YY + s.ROQ_UG_tab[u as usize] + s.ROQ_VG_tab[v as usize]) >> 6;
+    let mut b = (YY + s.ROQ_UB_tab[u as usize]) >> 6;
 
     if r < 0 {
         r = 0;
@@ -533,9 +561,9 @@ pub unsafe fn yuv_to_rgb24(y: c_long, u: c_long, v: c_long) -> c_uint {
     LittleLong((r | (g << 8) | (b << 16) | (255 << 24)) as c_int) as c_uint
 }
 
-/// Decodes a codebook chunk (in cin.file) into vq2 (2x2 cells) and vq4 /
-/// vq8 (4x4 cells, the second doubled to 8x8).
-pub unsafe fn decodeCodeBook(input: *mut byte, roq_flags: u16) {
+/// Decodes a codebook chunk (in s.cin.file) into s.vq2 (2x2 cells) and s.vq4 /
+/// s.vq8 (4x4 cells, the second doubled to 8x8).
+pub unsafe fn decodeCodeBook(s: &mut Cinematics, input: *mut byte, roq_flags: u16) {
     let mut two: c_long;
     let mut four: c_long;
 
@@ -553,7 +581,7 @@ pub unsafe fn decodeCodeBook(input: *mut byte, roq_flags: u16) {
     four *= 2;
 
     // every branch reads 6 bytes per 2x2 cell and 2 per 4x4 cell
-    if file_offset(input, (two * 6 + four * 2) as usize).is_none() {
+    if file_offset(s, input, (two * 6 + four * 2) as usize).is_none() {
         return;
     }
     let mut input = input;
@@ -564,18 +592,18 @@ pub unsafe fn decodeCodeBook(input: *mut byte, roq_flags: u16) {
     };
 
     // 32 bits per pixel, normal height (see the module doc)
-    let vq2u32 = addr_of_mut!(vq2) as *mut c_uint;
+    let vq2u32 = addr_of_mut!(s.vq2) as *mut c_uint;
     let mut ibptr = vq2u32;
     for _ in 0..two {
         let (y0, y1, y2, y3, cr, cb) = (next(), next(), next(), next(), next(), next());
-        put(&mut ibptr, yuv_to_rgb24(y0, cr, cb));
-        put(&mut ibptr, yuv_to_rgb24(y1, cr, cb));
-        put(&mut ibptr, yuv_to_rgb24(y2, cr, cb));
-        put(&mut ibptr, yuv_to_rgb24(y3, cr, cb));
+        put(&mut ibptr, yuv_to_rgb24(s, y0, cr, cb));
+        put(&mut ibptr, yuv_to_rgb24(s, y1, cr, cb));
+        put(&mut ibptr, yuv_to_rgb24(s, y2, cr, cb));
+        put(&mut ibptr, yuv_to_rgb24(s, y3, cr, cb));
     }
 
-    let mut icptr = addr_of_mut!(vq4) as *mut c_uint;
-    let mut idptr = addr_of_mut!(vq8) as *mut c_uint;
+    let mut icptr = addr_of_mut!(s.vq4) as *mut c_uint;
+    let mut idptr = addr_of_mut!(s.vq8) as *mut c_uint;
 
     for _ in 0..four {
         let mut iaptr = vq2u32.add(next() as usize * 4);
@@ -586,8 +614,8 @@ pub unsafe fn decodeCodeBook(input: *mut byte, roq_flags: u16) {
     }
 }
 
-pub unsafe fn recurseQuad(startX: c_long, startY: c_long, quadSize: c_long, xOff: c_long, yOff: c_long) {
-    let c = cur();
+pub unsafe fn recurseQuad(s: &mut Cinematics, startX: c_long, startY: c_long, quadSize: c_long, xOff: c_long, yOff: c_long) {
+    let c = cur(s);
     let mut quadSize = quadSize;
 
     let offset: c_long = (*c).screenDelta;
@@ -611,45 +639,45 @@ pub unsafe fn recurseQuad(startX: c_long, startY: c_long, quadSize: c_long, xOff
     {
         let useY = startY;
         let row = useY.wrapping_add(((*c).CIN_HEIGHT as c_long).wrapping_sub(bigy) >> 1).wrapping_add(yOff);
-        let scroff = (addr_of_mut!(cin.linbuf) as *mut byte).wrapping_offset(
+        let scroff = (addr_of_mut!(s.cin.linbuf) as *mut byte).wrapping_offset(
             row.wrapping_mul((*c).samplesPerLine)
                 .wrapping_add(startX.wrapping_add(xOff).wrapping_mul((*c).samplesPerPixel)) as isize,
         );
 
         let q = (*c).onQuad;
         if (0..QSTATUS_SIZE as c_long).contains(&q) {
-            cin.qStatus[0][q as usize] = scroff;
-            cin.qStatus[1][q as usize] = scroff.wrapping_offset(offset as isize);
+            s.cin.qStatus[0][q as usize] = scroff;
+            s.cin.qStatus[1][q as usize] = scroff.wrapping_offset(offset as isize);
         }
         (*c).onQuad = q.wrapping_add(1);
     }
 
     if quadSize != MINSIZE {
         quadSize >>= 1;
-        recurseQuad(startX, startY, quadSize, xOff, yOff);
-        recurseQuad(startX + quadSize, startY, quadSize, xOff, yOff);
-        recurseQuad(startX, startY + quadSize, quadSize, xOff, yOff);
-        recurseQuad(startX + quadSize, startY + quadSize, quadSize, xOff, yOff);
+        recurseQuad(s, startX, startY, quadSize, xOff, yOff);
+        recurseQuad(s, startX + quadSize, startY, quadSize, xOff, yOff);
+        recurseQuad(s, startX, startY + quadSize, quadSize, xOff, yOff);
+        recurseQuad(s, startX + quadSize, startY + quadSize, quadSize, xOff, yOff);
     }
 }
 
 #[allow(unused_assignments)]
-pub unsafe fn setupQuad(xOff: c_long, yOff: c_long) {
-    let c = cur();
+pub unsafe fn setupQuad(s: &mut Cinematics, xOff: c_long, yOff: c_long) {
+    let c = cur(s);
     let mut numQuadCels: c_long;
 
-    if xOff == cin.oldXOff
-        && yOff == cin.oldYOff
-        && (*c).ysize as c_long == cin.oldysize
-        && (*c).xsize as c_long == cin.oldxsize
+    if xOff == s.cin.oldXOff
+        && yOff == s.cin.oldYOff
+        && (*c).ysize as c_long == s.cin.oldysize
+        && (*c).xsize as c_long == s.cin.oldxsize
     {
         return;
     }
 
-    cin.oldXOff = xOff;
-    cin.oldYOff = yOff;
-    cin.oldysize = (*c).ysize as c_long;
-    cin.oldxsize = (*c).xsize as c_long;
+    s.cin.oldXOff = xOff;
+    s.cin.oldYOff = yOff;
+    s.cin.oldysize = (*c).ysize as c_long;
+    s.cin.oldxsize = (*c).xsize as c_long;
 
     numQuadCels = ((*c).CIN_WIDTH.wrapping_mul((*c).CIN_HEIGHT) / 16) as c_long;
     numQuadCels += numQuadCels / 4 + numQuadCels / 16;
@@ -665,7 +693,7 @@ pub unsafe fn setupQuad(xOff: c_long, yOff: c_long) {
     while y < (*c).ysize as c_long {
         let mut x: c_long = 0;
         while x < (*c).xsize as c_long {
-            recurseQuad(x, y, 16, xOff, yOff);
+            recurseQuad(s, x, y, 16, xOff, yOff);
             x += 16;
         }
         y += 16;
@@ -675,17 +703,17 @@ pub unsafe fn setupQuad(xOff: c_long, yOff: c_long) {
 
     for i in (numQuadCels - 64)..numQuadCels {
         if (0..QSTATUS_SIZE as c_long).contains(&i) {
-            cin.qStatus[0][i as usize] = temp; // eoq
-            cin.qStatus[1][i as usize] = temp; // eoq
+            s.cin.qStatus[0][i as usize] = temp; // eoq
+            s.cin.qStatus[1][i as usize] = temp; // eoq
         }
     }
 }
 
-pub unsafe fn readQuadInfo(qData: *mut byte) {
-    if currentHandle < 0 {
+pub unsafe fn readQuadInfo(s: &mut Cinematics, qData: *mut byte) {
+    if s.currentHandle < 0 {
         return;
     }
-    let c = cur();
+    let c = cur(s);
     let q = |i: usize| *qData.add(i) as c_uint;
 
     (*c).xsize = q(0) + q(1) * 256;
@@ -725,8 +753,8 @@ pub unsafe fn readQuadInfo(qData: *mut byte) {
     }
 }
 
-pub unsafe fn RoQPrepMcomp(xoff: c_long, yoff: c_long) {
-    let c = cur();
+pub unsafe fn RoQPrepMcomp(s: &mut Cinematics, xoff: c_long, yoff: c_long) {
+    let c = cur(s);
     let mut i: c_long = (*c).samplesPerLine;
     let mut j: c_long = (*c).samplesPerPixel;
     if (*c).xsize == (*c).ysize.wrapping_mul(4) && (*c).half == 0 {
@@ -738,45 +766,45 @@ pub unsafe fn RoQPrepMcomp(xoff: c_long, yoff: c_long) {
         let temp2 = y.wrapping_add(yoff).wrapping_sub(8).wrapping_mul(i);
         for x in 0..16 as c_long {
             let temp = x.wrapping_add(xoff).wrapping_sub(8).wrapping_mul(j);
-            cin.mcomp[((x * 16) + y) as usize] = (*c).normalBuffer0.wrapping_sub(temp2.wrapping_add(temp)) as c_uint;
+            s.cin.mcomp[((x * 16) + y) as usize] = (*c).normalBuffer0.wrapping_sub(temp2.wrapping_add(temp)) as c_uint;
         }
     }
 }
 
-pub unsafe fn initRoQ() {
-    if currentHandle < 0 {
+pub unsafe fn initRoQ(s: &mut Cinematics) {
+    if s.currentHandle < 0 {
         return;
     }
-    let c = cur();
+    let c = cur(s);
 
     (*c).VQNormal = Some(blitVQQuad32fs_vq);
     (*c).VQBuffer = Some(blitVQQuad32fs_vq);
     (*c).samplesPerPixel = 4;
-    ROQ_GenYUVTables();
-    RllSetupTable();
+    ROQ_GenYUVTables(s);
+    RllSetupTable(s);
 }
 
-pub unsafe fn RoQReset() {
-    if currentHandle < 0 {
+pub unsafe fn RoQReset(s: &mut Cinematics) {
+    if s.currentHandle < 0 {
         return;
     }
-    let c = cur();
+    let c = cur(s);
 
     FS_FCloseFile((*c).iFile);
     FS_FOpenFileRead((*c).fileName.as_ptr(), addr_of_mut!((*c).iFile), QTRUE);
     // (id's Sys_StreamedRead, which on Unix is this FS_Read)
-    FS_Read(addr_of_mut!(cin.file) as *mut c_void, 16, (*c).iFile);
-    RoQ_init();
+    FS_Read(addr_of_mut!(s.cin.file) as *mut c_void, 16, (*c).iFile);
+    RoQ_init(s);
     (*c).status = FMV_LOOPED;
 }
 
 /// The end-of-file check RoQInterrupt makes twice: true when the video
 /// has been read to its end (and has been reset, ended or held).
-unsafe fn RoQ_atEnd(c: *mut cin_cache) -> bool {
+unsafe fn RoQ_atEnd(s: &mut Cinematics, c: *mut cin_cache) -> bool {
     if (*c).RoQPlayed >= (*c).ROQSize {
         if (*c).holdAtEnd == QFALSE as qboolean {
             if (*c).looping != 0 {
-                RoQReset();
+                RoQReset(s);
             } else {
                 (*c).status = FMV_EOF;
             }
@@ -788,24 +816,24 @@ unsafe fn RoQ_atEnd(c: *mut cin_cache) -> bool {
     false
 }
 
-pub unsafe fn RoQInterrupt() {
+pub unsafe fn RoQInterrupt(s: &mut Cinematics) {
     let mut sbuf: [c_short; 32768] = [0; 32768];
     let mut ssize: c_int;
 
-    if currentHandle < 0 {
+    if s.currentHandle < 0 {
         return;
     }
-    let c = cur();
-    let file = addr_of_mut!(cin.file) as *mut byte;
+    let c = cur(s);
+    let file = addr_of_mut!(s.cin.file) as *mut byte;
 
-    // the frame and the next chunk's header, at most sizeof(cin.file)
+    // the frame and the next chunk's header, at most sizeof(s.cin.file)
     let want = ((*c).RoQFrameSize as usize + 8).min(FILE_SIZE);
     FS_Read(file as *mut c_void, want as c_int, (*c).iFile);
-    if RoQ_atEnd(c) {
+    if RoQ_atEnd(s, c) {
         return;
     }
 
-    // framedata = cin.file + fo
+    // framedata = s.cin.file + fo
     let mut fo: usize = 0;
     //
     // new frame is ready
@@ -818,18 +846,18 @@ pub unsafe fn RoQInterrupt() {
             ROQ_QUAD_VQ => {
                 if (*c).numQuads & 1 != 0 {
                     (*c).normalBuffer0 = (*c).t[1];
-                    RoQPrepMcomp((*c).roqF0, (*c).roqF1);
+                    RoQPrepMcomp(s, (*c).roqF0, (*c).roqF1);
                     if let Some(vq) = (*c).VQ1 {
-                        vq(addr_of_mut!(cin.qStatus[1]) as *mut byte, framedata as *mut c_void);
+                        vq(addr_of_mut!(s.cin.qStatus[1]) as *mut byte, framedata as *mut c_void);
                     }
-                    (*c).buf = (addr_of_mut!(cin.linbuf) as *mut byte).wrapping_offset((*c).screenDelta as isize);
+                    (*c).buf = (addr_of_mut!(s.cin.linbuf) as *mut byte).wrapping_offset((*c).screenDelta as isize);
                 } else {
                     (*c).normalBuffer0 = (*c).t[0];
-                    RoQPrepMcomp((*c).roqF0, (*c).roqF1);
+                    RoQPrepMcomp(s, (*c).roqF0, (*c).roqF1);
                     if let Some(vq) = (*c).VQ0 {
-                        vq(addr_of_mut!(cin.qStatus[0]) as *mut byte, framedata as *mut c_void);
+                        vq(addr_of_mut!(s.cin.qStatus[0]) as *mut byte, framedata as *mut c_void);
                     }
-                    (*c).buf = addr_of_mut!(cin.linbuf) as *mut byte;
+                    (*c).buf = addr_of_mut!(s.cin.linbuf) as *mut byte;
                 }
                 if (*c).numQuads == 0 {
                     // first frame
@@ -837,7 +865,7 @@ pub unsafe fn RoQInterrupt() {
                     let len = (*c).samplesPerLine.wrapping_mul((*c).ysize as c_long);
                     if sd >= 0 && (sd as usize) <= LINBUF_SIZE && len > 0 {
                         let len = (len as usize).min(LINBUF_SIZE - sd as usize);
-                        let lin = addr_of_mut!(cin.linbuf) as *mut byte;
+                        let lin = addr_of_mut!(s.cin.linbuf) as *mut byte;
                         std::ptr::copy(lin, lin.add(sd as usize), len);
                     }
                 }
@@ -845,13 +873,13 @@ pub unsafe fn RoQInterrupt() {
                 (*c).dirty = QTRUE as qboolean;
             }
             ROQ_CODEBOOK => {
-                decodeCodeBook(framedata, (*c).roq_flags as u16);
+                decodeCodeBook(s, framedata, (*c).roq_flags as u16);
             }
             ZA_SOUND_MONO => {
                 if (*c).silent == 0 {
                     // 2 shorts out per byte in: at most 16384 bytes for sbuf
                     let n = ((*c).RoQFrameSize as usize).min(avail).min(sbuf.len() / 2);
-                    ssize = RllDecodeMonoToStereo(
+                    ssize = RllDecodeMonoToStereo(s, 
                         framedata,
                         sbuf.as_mut_ptr(),
                         n as c_uint,
@@ -869,7 +897,7 @@ pub unsafe fn RoQInterrupt() {
                     }
                     // reads and writes the size rounded up to even
                     let n = ((*c).RoQFrameSize as usize).min(avail & !1).min(sbuf.len());
-                    ssize = RllDecodeStereoToStereo(
+                    ssize = RllDecodeStereoToStereo(s, 
                         framedata,
                         sbuf.as_mut_ptr(),
                         n as c_uint,
@@ -882,8 +910,8 @@ pub unsafe fn RoQInterrupt() {
             ROQ_QUAD_INFO => {
                 if (*c).numQuads == -1 {
                     if avail >= 8 {
-                        readQuadInfo(framedata);
-                        setupQuad(0, 0);
+                        readQuadInfo(s, framedata);
+                        setupQuad(s, 0, 0);
                     }
                     // we need to use CL_ScaledMilliseconds because of the smp mode calls from the renderer
                     (*c).lastTime = c_ftou(scaled_time());
@@ -908,28 +936,28 @@ pub unsafe fn RoQInterrupt() {
         //
         // read in next frame data
         //
-        if RoQ_atEnd(c) {
+        if RoQ_atEnd(s, c) {
             return;
         }
 
         fo = fo.wrapping_add((*c).RoQFrameSize as usize);
         if fo > FILE_SIZE || FILE_SIZE - fo < 8 {
-            // the header is past cin.file's end
+            // the header is past s.cin.file's end
             (*c).status = FMV_EOF;
             return;
         }
-        let f = |i: usize| cin.file[fo + i] as c_int;
+        let f = |i: usize| s.cin.file[fo + i] as c_int;
         (*c).roq_id = (f(0) + f(1) * 256) as c_uint;
         (*c).RoQFrameSize = (f(2) + f(3) * 256 + f(4) * 65536) as c_uint;
         (*c).roq_flags = (f(6) + f(7) * 256) as c_long;
-        (*c).roqF0 = cin.file[fo + 7] as c_char as c_long;
-        (*c).roqF1 = cin.file[fo + 6] as c_char as c_long;
+        (*c).roqF0 = s.cin.file[fo + 7] as c_char as c_long;
+        (*c).roqF1 = s.cin.file[fo + 6] as c_char as c_long;
 
         if (*c).RoQFrameSize > 65536 || (*c).roq_id == 0x1084 {
             com_dprintf!(c!("roq_size>65536||roq_id==0x1084\n"));
             (*c).status = FMV_EOF;
             if (*c).looping != 0 {
-                RoQReset();
+                RoQReset(s);
             }
             return;
         }
@@ -946,8 +974,8 @@ pub unsafe fn RoQInterrupt() {
     (*c).RoQPlayed = (*c).RoQPlayed.wrapping_add((*c).RoQFrameSize.wrapping_add(8) as c_long);
 }
 
-pub unsafe fn RoQ_init() {
-    let c = cur();
+pub unsafe fn RoQ_init(s: &mut Cinematics) {
+    let c = cur(s);
     // we need to use CL_ScaledMilliseconds because of the smp mode calls from the renderer
     (*c).lastTime = c_ftou(scaled_time());
     (*c).startTime = (*c).lastTime;
@@ -955,7 +983,7 @@ pub unsafe fn RoQ_init() {
     (*c).RoQPlayed = 24;
 
     /*	get frame rate */
-    (*c).roqFPS = cin.file[6] as c_long + cin.file[7] as c_long * 256;
+    (*c).roqFPS = s.cin.file[6] as c_long + s.cin.file[7] as c_long * 256;
 
     if (*c).roqFPS == 0 {
         (*c).roqFPS = 30;
@@ -963,16 +991,16 @@ pub unsafe fn RoQ_init() {
 
     (*c).numQuads = -1;
 
-    (*c).roq_id = cin.file[8] as c_uint + cin.file[9] as c_uint * 256;
-    (*c).RoQFrameSize = cin.file[10] as c_uint + cin.file[11] as c_uint * 256 + cin.file[12] as c_uint * 65536;
-    (*c).roq_flags = cin.file[14] as c_long + cin.file[15] as c_long * 256;
+    (*c).roq_id = s.cin.file[8] as c_uint + s.cin.file[9] as c_uint * 256;
+    (*c).RoQFrameSize = s.cin.file[10] as c_uint + s.cin.file[11] as c_uint * 256 + s.cin.file[12] as c_uint * 65536;
+    (*c).roq_flags = s.cin.file[14] as c_long + s.cin.file[15] as c_long * 256;
 
     // the C returns here when RoQFrameSize > 65536 || !RoQFrameSize: the
     // end of the function anyway
 }
 
-pub unsafe fn RoQShutdown() {
-    let c = cur();
+pub unsafe fn RoQShutdown(s: &mut Cinematics) {
+    let c = cur(s);
 
     if (*c).buf.is_null() {
         return;
@@ -995,24 +1023,28 @@ pub unsafe fn RoQShutdown() {
         // if we are aborting the intro cinematic with
         // a devmap command, nextmap would be valid by
         // the time it was referenced
-        let s = Cvar_VariableString(c!("nextmap"));
-        if *s != 0 {
-            Cbuf_ExecuteText(EXEC_APPEND as c_int, va!(c!("%s\n"), s));
+        let nextmap = Cvar_VariableString(c!("nextmap"));
+        if *nextmap != 0 {
+            Cbuf_ExecuteText(EXEC_APPEND as c_int, va!(c!("%s\n"), nextmap));
             Cvar_Set(c!("nextmap"), c!(""));
         }
-        CL_handle = -1;
+        s.CL_handle = -1;
     }
     (*c).fileName[0] = 0;
-    currentHandle = -1;
+    s.currentHandle = -1;
 }
 
 /// SCR_StopCinematic
 pub unsafe fn CIN_StopCinematic(handle: c_int) -> e_status {
-    if handle < 0 || handle >= MAX_VIDEO_HANDLES || cinTable[handle as usize].status == FMV_EOF {
+    stop_cinematic(CIN.get(), handle)
+}
+
+unsafe fn stop_cinematic(s: &mut Cinematics, handle: c_int) -> e_status {
+    if handle < 0 || handle >= MAX_VIDEO_HANDLES || s.cinTable[handle as usize].status == FMV_EOF {
         return FMV_EOF;
     }
-    currentHandle = handle;
-    let c = cur();
+    s.currentHandle = handle;
+    let c = cur(s);
 
     com_dprintf!(c!("trFMV::stop(), closing %s\n"), (*c).fileName.as_ptr());
 
@@ -1024,34 +1056,38 @@ pub unsafe fn CIN_StopCinematic(handle: c_int) -> e_status {
         return (*c).status;
     }
     (*c).status = FMV_EOF;
-    RoQShutdown();
+    RoQShutdown(s);
 
     FMV_EOF
 }
 
 /// SCR_RunCinematic: fetch and decompress the pending frame
 pub unsafe extern "C" fn CIN_RunCinematic(handle: c_int) -> e_status {
+    run_cinematic(CIN.get(), handle)
+}
+
+unsafe fn run_cinematic(s: &mut Cinematics, handle: c_int) -> e_status {
     // bk001204 - init
     let mut start: c_int;
     let thisTime: c_int;
 
-    if handle < 0 || handle >= MAX_VIDEO_HANDLES || cinTable[handle as usize].status == FMV_EOF {
+    if handle < 0 || handle >= MAX_VIDEO_HANDLES || s.cinTable[handle as usize].status == FMV_EOF {
         return FMV_EOF;
     }
 
-    if cin.currentHandle != handle {
-        currentHandle = handle;
-        cin.currentHandle = currentHandle;
-        cinTable[currentHandle as usize].status = FMV_EOF;
-        RoQReset();
+    if s.cin.currentHandle != handle {
+        s.currentHandle = handle;
+        s.cin.currentHandle = s.currentHandle;
+        s.cinTable[s.currentHandle as usize].status = FMV_EOF;
+        RoQReset(s);
     }
 
-    if cinTable[handle as usize].playonwalls < -1 {
-        return cinTable[handle as usize].status;
+    if s.cinTable[handle as usize].playonwalls < -1 {
+        return s.cinTable[handle as usize].status;
     }
 
-    currentHandle = handle;
-    let c = cur();
+    s.currentHandle = handle;
+    let c = cur(s);
 
     if (*c).alterGameState != 0 && cls.state != CA_CINEMATIC {
         return (*c).status;
@@ -1071,7 +1107,7 @@ pub unsafe extern "C" fn CIN_RunCinematic(handle: c_int) -> e_status {
 
     start = (*c).startTime as c_int;
     while (*c).tfps != (*c).numQuads && (*c).status == FMV_PLAY {
-        RoQInterrupt();
+        RoQInterrupt(s);
         if start as c_uint != (*c).startTime {
             // we need to use CL_ScaledMilliseconds because of the smp mode calls from the renderer
             (*c).tfps = c_ftol(((scaled_time() - (*c).startTime as f32) * 3.0f32) / 100.0f32);
@@ -1087,17 +1123,17 @@ pub unsafe extern "C" fn CIN_RunCinematic(handle: c_int) -> e_status {
 
     if (*c).status == FMV_EOF {
         if (*c).looping != 0 {
-            RoQReset();
+            RoQReset(s);
         } else {
-            RoQShutdown();
+            RoQShutdown(s);
         }
     }
 
-    if currentHandle < 0 {
-        // RoQShutdown ended it: the C reads cinTable[-1] (module doc)
-        return cinTable[handle as usize].status;
+    if s.currentHandle < 0 {
+        // RoQShutdown ended it: the C reads s.cinTable[-1] (module doc)
+        return s.cinTable[handle as usize].status;
     }
-    (*cur()).status
+    (*cur(s)).status
 }
 
 /// CL_PlayCinematic
@@ -1109,6 +1145,7 @@ pub unsafe extern "C" fn CIN_PlayCinematic(
     h: c_int,
     systemBits: c_int,
 ) -> c_int {
+    let mut s = CIN.get();
     let RoQID: u16;
     let mut name = [0 as c_char; MAX_OSPATH as usize];
 
@@ -1120,7 +1157,7 @@ pub unsafe extern "C" fn CIN_PlayCinematic(
 
     if systemBits & CIN_system == 0 {
         for i in 0..MAX_VIDEO_HANDLES {
-            if strcmp(cinTable[i as usize].fileName.as_ptr(), name.as_ptr()) == 0 {
+            if strcmp(s.cinTable[i as usize].fileName.as_ptr(), name.as_ptr()) == 0 {
                 return i;
             }
         }
@@ -1128,11 +1165,11 @@ pub unsafe extern "C" fn CIN_PlayCinematic(
 
     com_dprintf!(c!("SCR_PlayCinematic( %s )\n"), arg);
 
-    std::ptr::write_bytes(addr_of_mut!(cin), 0, 1);
-    currentHandle = CIN_HandleForVideo();
-    let c = cur();
+    std::ptr::write_bytes(addr_of_mut!(s.cin), 0, 1);
+    s.currentHandle = CIN_HandleForVideo(s);
+    let mut c = cur(s);
 
-    cin.currentHandle = currentHandle;
+    s.cin.currentHandle = s.currentHandle;
 
     strcpy_bounded((*c).fileName.as_mut_ptr(), name.as_ptr(), MAX_OSPATH as usize);
 
@@ -1145,8 +1182,8 @@ pub unsafe extern "C" fn CIN_PlayCinematic(
         return -1;
     }
 
-    CIN_SetExtents(currentHandle, x, y, w, h);
-    CIN_SetLooping(currentHandle, (systemBits & CIN_loop != 0) as qboolean);
+    set_extents(s, s.currentHandle, x, y, w, h);
+    set_looping(s, s.currentHandle, (systemBits & CIN_loop != 0) as qboolean);
 
     (*c).CIN_HEIGHT = DEFAULT_CIN_HEIGHT;
     (*c).CIN_WIDTH = DEFAULT_CIN_WIDTH;
@@ -1157,21 +1194,23 @@ pub unsafe extern "C" fn CIN_PlayCinematic(
     (*c).shader = (systemBits & CIN_shader != 0) as qboolean;
 
     if (*c).alterGameState != 0 {
-        // close the menu
+        // close the menu: the UI can call back into the cinematics
         if !uivm.is_null() {
             vm_call(uivm, UI_SET_ACTIVE_MENU as c_int, &[UIMENU_NONE as c_int]);
         }
+        s = CIN.get();
+        c = cur(s);
     } else {
         (*c).playonwalls = cl_inGameVideo.get().integer();
     }
 
-    initRoQ();
+    initRoQ(s);
 
-    FS_Read(addr_of_mut!(cin.file) as *mut c_void, 16, (*c).iFile);
+    FS_Read(addr_of_mut!(s.cin.file) as *mut c_void, 16, (*c).iFile);
 
-    RoQID = (cin.file[0] as c_int + cin.file[1] as c_int * 256) as u16;
+    RoQID = (s.cin.file[0] as c_int + s.cin.file[1] as c_int * 256) as u16;
     if RoQID == 0x1084 {
-        RoQ_init();
+        RoQ_init(s);
 
         (*c).status = FMV_PLAY;
         com_dprintf!(c!("trFMV::play(), playing %s\n"), arg);
@@ -1184,19 +1223,23 @@ pub unsafe extern "C" fn CIN_PlayCinematic(
 
         s_rawend = s_soundtime;
 
-        return currentHandle;
+        return s.currentHandle;
     }
     com_dprintf!(c!("trFMV::play(), invalid RoQ ID\n"));
 
-    RoQShutdown();
+    RoQShutdown(s);
     -1
 }
 
 pub unsafe fn CIN_SetExtents(handle: c_int, x: c_int, y: c_int, w: c_int, h: c_int) {
-    if handle < 0 || handle >= MAX_VIDEO_HANDLES || cinTable[handle as usize].status == FMV_EOF {
+    set_extents(CIN.get(), handle, x, y, w, h)
+}
+
+fn set_extents(s: &mut Cinematics, handle: c_int, x: c_int, y: c_int, w: c_int, h: c_int) {
+    if handle < 0 || handle >= MAX_VIDEO_HANDLES || s.cinTable[handle as usize].status == FMV_EOF {
         return;
     }
-    let c = &mut cinTable[handle as usize];
+    let c = &mut s.cinTable[handle as usize];
     c.xpos = x;
     c.ypos = y;
     c.width = w;
@@ -1205,18 +1248,22 @@ pub unsafe fn CIN_SetExtents(handle: c_int, x: c_int, y: c_int, w: c_int, h: c_i
 }
 
 pub unsafe fn CIN_SetLooping(handle: c_int, loop_: qboolean) {
-    if handle < 0 || handle >= MAX_VIDEO_HANDLES || cinTable[handle as usize].status == FMV_EOF {
-        return;
-    }
-    cinTable[handle as usize].looping = loop_;
+    set_looping(CIN.get(), handle, loop_)
 }
 
-/// A byte of cin.linbuf at `off`, 0 outside it (CIN_DrawCinematic's
+fn set_looping(s: &mut Cinematics, handle: c_int, loop_: qboolean) {
+    if handle < 0 || handle >= MAX_VIDEO_HANDLES || s.cinTable[handle as usize].status == FMV_EOF {
+        return;
+    }
+    s.cinTable[handle as usize].looping = loop_;
+}
+
+/// A byte of s.cin.linbuf at `off`, 0 outside it (CIN_DrawCinematic's
 /// downsampling, see the module doc)
 #[inline]
-unsafe fn linbuf_u8(off: isize) -> c_int {
+unsafe fn linbuf_u8(s: &Cinematics, off: isize) -> c_int {
     if off >= 0 && (off as usize) < LINBUF_SIZE {
-        cin.linbuf[off as usize] as c_int
+        s.cin.linbuf[off as usize] as c_int
     } else {
         0
     }
@@ -1224,10 +1271,14 @@ unsafe fn linbuf_u8(off: isize) -> c_int {
 
 /// SCR_DrawCinematic
 pub unsafe fn CIN_DrawCinematic(handle: c_int) {
-    if handle < 0 || handle >= MAX_VIDEO_HANDLES || cinTable[handle as usize].status == FMV_EOF {
+    draw_cinematic(CIN.get(), handle)
+}
+
+unsafe fn draw_cinematic(s: &mut Cinematics, handle: c_int) {
+    if handle < 0 || handle >= MAX_VIDEO_HANDLES || s.cinTable[handle as usize].status == FMV_EOF {
         return;
     }
-    let c = addr_of_mut!(cinTable[handle as usize]);
+    let c = addr_of_mut!(s.cinTable[handle as usize]);
 
     if (*c).buf.is_null() {
         return;
@@ -1249,7 +1300,7 @@ pub unsafe fn CIN_DrawCinematic(handle: c_int) {
         }
 
         // buf3 = (int *)buf, read through linbuf_u8
-        let b3 = (buf as isize).wrapping_sub(addr_of!(cin.linbuf) as isize);
+        let b3 = (buf as isize).wrapping_sub(addr_of!(s.cin.linbuf) as isize);
         let buf2 = Hunk_AllocateTempMemory(256 * 256 * 4) as *mut c_int;
         if xm == 2 && ym == 2 {
             let mut bc2 = buf2 as *mut byte;
@@ -1258,7 +1309,7 @@ pub unsafe fn CIN_DrawCinematic(handle: c_int) {
                 let mut ix: c_int = 0;
                 while ix < 2048 {
                     for ic in ix..(ix + 4) {
-                        let at = |o: c_int| linbuf_u8(b3.wrapping_add(o as isize));
+                        let at = |o: c_int| linbuf_u8(s, b3.wrapping_add(o as isize));
                         *bc2 = ((at(iiy + ic) + at(iiy + 4 + ic) + at(iiy + 2048 + ic) + at(iiy + 2048 + 4 + ic)) >> 2)
                             as byte;
                         bc2 = bc2.add(1);
@@ -1273,7 +1324,7 @@ pub unsafe fn CIN_DrawCinematic(handle: c_int) {
                 let mut ix: c_int = 0;
                 while ix < 2048 {
                     for ic in ix..(ix + 4) {
-                        let at = |o: c_int| linbuf_u8(b3.wrapping_add(o as isize));
+                        let at = |o: c_int| linbuf_u8(s, b3.wrapping_add(o as isize));
                         *bc2 = ((at(iiy + ic) + at(iiy + 4 + ic)) >> 1) as byte;
                         bc2 = bc2.add(1);
                     }
@@ -1286,7 +1337,7 @@ pub unsafe fn CIN_DrawCinematic(handle: c_int) {
                     let k = (iy.wrapping_mul(ym) << ll).wrapping_add(ix.wrapping_mul(xm)) as isize * 4;
                     let mut v = [0u8; 4];
                     for (n, b) in v.iter_mut().enumerate() {
-                        *b = linbuf_u8(b3.wrapping_add(k + n as isize)) as u8;
+                        *b = linbuf_u8(s, b3.wrapping_add(k + n as isize)) as u8;
                     }
                     *buf2.add(((iy << 8) + ix) as usize) = c_int::from_ne_bytes(v);
                 }
@@ -1339,16 +1390,18 @@ pub unsafe extern "C" fn CL_PlayCinematic_f() {
 
     S_StopAllSounds();
 
-    CL_handle = CIN_PlayCinematic(arg, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, bits);
-    if CL_handle >= 0 {
+    let handle = CIN_PlayCinematic(arg, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, bits);
+    let s = CIN.get();
+    s.CL_handle = handle;
+    if s.CL_handle >= 0 {
         loop {
-            SCR_RunCinematic();
+            scr_run_cinematic(s);
             // wait for first frame (load codebook and sound); the C reads
-            // cinTable[-1] once the video has ended (module doc)
-            if !(0..MAX_VIDEO_HANDLES).contains(&currentHandle) {
+            // s.cinTable[-1] once the video has ended (module doc)
+            if !(0..MAX_VIDEO_HANDLES).contains(&s.currentHandle) {
                 break;
             }
-            let c = cur();
+            let c = cur(s);
             if !((*c).buf.is_null() && (*c).status == FMV_PLAY) {
                 break;
             }
@@ -1357,28 +1410,35 @@ pub unsafe extern "C" fn CL_PlayCinematic_f() {
 }
 
 pub unsafe fn SCR_DrawCinematic() {
-    if CL_handle >= 0 && CL_handle < MAX_VIDEO_HANDLES {
-        CIN_DrawCinematic(CL_handle);
+    let s = CIN.get();
+    if s.CL_handle >= 0 && s.CL_handle < MAX_VIDEO_HANDLES {
+        draw_cinematic(s, s.CL_handle);
     }
 }
 
 pub unsafe fn SCR_RunCinematic() {
-    if CL_handle >= 0 && CL_handle < MAX_VIDEO_HANDLES {
-        CIN_RunCinematic(CL_handle);
+    scr_run_cinematic(CIN.get())
+}
+
+unsafe fn scr_run_cinematic(s: &mut Cinematics) {
+    if s.CL_handle >= 0 && s.CL_handle < MAX_VIDEO_HANDLES {
+        run_cinematic(s, s.CL_handle);
     }
 }
 
 pub unsafe fn SCR_StopCinematic() {
-    if CL_handle >= 0 && CL_handle < MAX_VIDEO_HANDLES {
-        CIN_StopCinematic(CL_handle);
+    let s = CIN.get();
+    if s.CL_handle >= 0 && s.CL_handle < MAX_VIDEO_HANDLES {
+        stop_cinematic(s, s.CL_handle);
         S_StopAllSounds();
-        CL_handle = -1;
+        s.CL_handle = -1;
     }
 }
 
 pub unsafe extern "C" fn CIN_UploadCinematic(handle: c_int) {
+    let s = CIN.get();
     if handle >= 0 && handle < MAX_VIDEO_HANDLES {
-        let c = addr_of_mut!(cinTable[handle as usize]);
+        let c = addr_of_mut!(s.cinTable[handle as usize]);
         if (*c).buf.is_null() {
             return;
         }
