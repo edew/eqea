@@ -42,7 +42,7 @@ use crate::tr_shader::{
     RE_RegisterShader, RE_RegisterShaderNoMip, R_InitShaders, R_RemapShader, R_ShaderList_f,
 };
 use crate::tr_world::R_inPVS;
-use q3shared::q_shared::{com_sprintf as Com_sprintf, Q_strlwr, Q_strncpyz, va_ as va};
+use q3shared::q_shared::{Q_strlwr, Q_strncpyz};
 
 #[no_mangle]
 pub static mut glConfig: glconfig_t = unsafe { zeroed() };
@@ -163,7 +163,7 @@ unsafe fn AssertCvarRange(cv: *mut cvar_t, minVal: f32, maxVal: f32, shouldBeInt
                 (*cv).name,
                 (*cv).value as f64
             );
-            ri!(Cvar_Set((*cv).name, va(cs!("%d") as *mut c_char, (*cv).integer)));
+            ri!(Cvar_Set((*cv).name, va!(cs!("%d") as *mut c_char, (*cv).integer)));
         }
     }
 
@@ -175,7 +175,7 @@ unsafe fn AssertCvarRange(cv: *mut cvar_t, minVal: f32, maxVal: f32, shouldBeInt
             (*cv).value as f64,
             minVal as f64
         );
-        ri!(Cvar_Set((*cv).name, va(cs!("%f") as *mut c_char, minVal as f64)));
+        ri!(Cvar_Set((*cv).name, va!(cs!("%f") as *mut c_char, minVal as f64)));
     } else if (*cv).value > maxVal {
         ri_printf!(
             PRINT_WARNING,
@@ -184,7 +184,7 @@ unsafe fn AssertCvarRange(cv: *mut cvar_t, minVal: f32, maxVal: f32, shouldBeInt
             (*cv).value as f64,
             maxVal as f64
         );
-        ri!(Cvar_Set((*cv).name, va(cs!("%f") as *mut c_char, maxVal as f64)));
+        ri!(Cvar_Set((*cv).name, va!(cs!("%f") as *mut c_char, maxVal as f64)));
     }
 }
 
@@ -272,7 +272,7 @@ pub(crate) unsafe fn GL_CheckErrors() {
             strcpy(s.as_mut_ptr(), cs!("GL_OUT_OF_MEMORY"));
         }
         _ => {
-            Com_sprintf(s.as_mut_ptr(), size_of::<[c_char; 64]>() as c_int, cs!("%i"), err);
+            com_sprintf!(s.as_mut_ptr(), size_of::<[c_char; 64]>() as c_int, cs!("%i"), err);
         }
     }
 
@@ -513,7 +513,7 @@ pub(crate) unsafe fn R_ScreenshotFilename(mut lastNumber: c_int, fileName: *mut 
     let d: c_int;
 
     if lastNumber < 0 || lastNumber > 9999 {
-        Com_sprintf(fileName, MAX_OSPATH, cs!("screenshots/shot9999.tga"));
+        com_sprintf!(fileName, MAX_OSPATH, cs!("screenshots/shot9999.tga"));
         return;
     }
 
@@ -525,7 +525,7 @@ pub(crate) unsafe fn R_ScreenshotFilename(mut lastNumber: c_int, fileName: *mut 
     lastNumber -= c * 10;
     d = lastNumber;
 
-    Com_sprintf(fileName, MAX_OSPATH, cs!("screenshots/shot%i%i%i%i.tga"), a, b, c, d);
+    com_sprintf!(fileName, MAX_OSPATH, cs!("screenshots/shot%i%i%i%i.tga"), a, b, c, d);
 }
 
 /*
@@ -540,7 +540,7 @@ pub(crate) unsafe fn R_ScreenshotFilenameJPEG(mut lastNumber: c_int, fileName: *
     let d: c_int;
 
     if lastNumber < 0 || lastNumber > 9999 {
-        Com_sprintf(fileName, MAX_OSPATH, cs!("screenshots/shot9999.jpg"));
+        com_sprintf!(fileName, MAX_OSPATH, cs!("screenshots/shot9999.jpg"));
         return;
     }
 
@@ -552,7 +552,7 @@ pub(crate) unsafe fn R_ScreenshotFilenameJPEG(mut lastNumber: c_int, fileName: *
     lastNumber -= c * 10;
     d = lastNumber;
 
-    Com_sprintf(fileName, MAX_OSPATH, cs!("screenshots/shot%i%i%i%i.jpg"), a, b, c, d);
+    com_sprintf!(fileName, MAX_OSPATH, cs!("screenshots/shot%i%i%i%i.jpg"), a, b, c, d);
 }
 
 /*
@@ -680,7 +680,7 @@ pub(crate) unsafe extern "C" fn R_ScreenShot_f() {
 
     if ri!(Cmd_Argc()) == 2 && silent == 0 {
         // explicit filename
-        Com_sprintf(checkname.as_mut_ptr(), MAX_OSPATH, cs!("screenshots/%s.tga"), ri!(Cmd_Argv(1)));
+        com_sprintf!(checkname.as_mut_ptr(), MAX_OSPATH, cs!("screenshots/%s.tga"), ri!(Cmd_Argv(1)));
     } else {
         // scan for a free filename
 
@@ -735,7 +735,7 @@ pub(crate) unsafe extern "C" fn R_ScreenShotJPEG_f() {
 
     if ri!(Cmd_Argc()) == 2 && silent == 0 {
         // explicit filename
-        Com_sprintf(checkname.as_mut_ptr(), MAX_OSPATH, cs!("screenshots/%s.jpg"), ri!(Cmd_Argv(1)));
+        com_sprintf!(checkname.as_mut_ptr(), MAX_OSPATH, cs!("screenshots/%s.jpg"), ri!(Cmd_Argv(1)));
     } else {
         // scan for a free filename
 
@@ -1030,8 +1030,8 @@ pub(crate) unsafe fn R_Register() {
     r_noportals = cvar_get(cs!("r_noportals"), cs!("0"), CVAR_CHEAT);
     r_shadows = cvar_get(cs!("cg_shadows"), cs!("1"), 0);
 
-    r_maxpolys = cvar_get(cs!("r_maxpolys"), va(cs!("%d") as *mut c_char, MAX_POLYS), 0);
-    r_maxpolyverts = cvar_get(cs!("r_maxpolyverts"), va(cs!("%d") as *mut c_char, MAX_POLYVERTS), 0);
+    r_maxpolys = cvar_get(cs!("r_maxpolys"), va!(cs!("%d") as *mut c_char, MAX_POLYS), 0);
+    r_maxpolyverts = cvar_get(cs!("r_maxpolyverts"), va!(cs!("%d") as *mut c_char, MAX_POLYVERTS), 0);
 
     // make sure all the commands added here are also
     // removed in R_Shutdown
@@ -1065,7 +1065,7 @@ pub(crate) unsafe fn R_Init() {
     //	Swap_Init();
 
     if (addr_of!(tess.xyz) as usize) & 15 != 0 {
-        Com_Printf(cs!("WARNING: tess.xyz not 16 byte aligned\n"));
+        com_printf!(cs!("WARNING: tess.xyz not 16 byte aligned\n"));
     }
     std::ptr::write_bytes(addr_of_mut!(tess.constantColor255), 255, 1);
 

@@ -135,22 +135,22 @@ pub unsafe extern "C" fn Use_Target_Print(ent: *mut gentity_t, _other: *mut gent
     if !(*activator).client.is_null() && ((*ent).spawnflags & 4) != 0 {
         trap_SendServerCommand(
             activator.offset_from(g_ent(0)) as c_int,
-            va(c!("cp \"%s\""), (*ent).message),
+            va!(c!("cp \"%s\""), (*ent).message),
         );
         return;
     }
 
     if ((*ent).spawnflags & 3) != 0 {
         if ((*ent).spawnflags & 1) != 0 {
-            G_TeamCommand(TEAM_RED, va(c!("cp \"%s\""), (*ent).message));
+            G_TeamCommand(TEAM_RED, va!(c!("cp \"%s\""), (*ent).message));
         }
         if ((*ent).spawnflags & 2) != 0 {
-            G_TeamCommand(TEAM_BLUE, va(c!("cp \"%s\""), (*ent).message));
+            G_TeamCommand(TEAM_BLUE, va!(c!("cp \"%s\""), (*ent).message));
         }
         return;
     }
 
-    trap_SendServerCommand(-1, va(c!("cp \"%s\""), (*ent).message));
+    trap_SendServerCommand(-1, va!(c!("cp \"%s\""), (*ent).message));
 }
 
 pub unsafe extern "C" fn SP_target_print(ent: *mut gentity_t) {
@@ -199,7 +199,7 @@ pub unsafe extern "C" fn SP_target_speaker(ent: *mut gentity_t) {
     G_SpawnFloat(c!("random"), c!("0"), &mut (*ent).random);
 
     if G_SpawnString(c!("noise"), c!("NOSOUND"), &mut s) == 0 {
-        G_Error(c!("target_speaker without a noise key at %s"), vtos((*ent).s.origin.as_ptr()));
+        g_error!(c!("target_speaker without a noise key at %s"), vtos((*ent).s.origin.as_ptr()));
     }
 
     // force all client reletive sounds to be "activator" speakers that
@@ -209,7 +209,7 @@ pub unsafe extern "C" fn SP_target_speaker(ent: *mut gentity_t) {
     }
 
     if strstr(s, c!(".wav")).is_null() {
-        Com_sprintf(buffer.as_mut_ptr(), core::mem::size_of_val(&buffer) as c_int, c!("%s.wav"), s);
+        com_sprintf!(buffer.as_mut_ptr(), core::mem::size_of_val(&buffer) as c_int, c!("%s.wav"), s);
     } else {
         Q_strncpyz(buffer.as_mut_ptr(), s, core::mem::size_of_val(&buffer) as c_int);
     }
@@ -325,7 +325,7 @@ pub unsafe extern "C" fn target_laser_start(self_: *mut gentity_t) {
     if !(*self_).target.is_null() {
         ent = G_Find(null_mut(), core::mem::offset_of!(gentity_t, targetname) as c_int, (*self_).target);
         if ent.is_null() {
-            G_Printf(
+            g_printf!(
                 c!("%s at %s: %s is a bad target\n"),
                 (*self_).classname,
                 vtos((*self_).s.origin.as_ptr()),
@@ -369,7 +369,7 @@ pub unsafe extern "C" fn target_teleporter_use(
     }
     dest = G_PickTarget((*self_).target);
     if dest.is_null() {
-        G_Printf(c!("Couldn't find teleporter destination\n"));
+        g_printf!(c!("Couldn't find teleporter destination\n"));
         return;
     }
 
@@ -381,7 +381,7 @@ The activator will be teleported away.
 */
 pub unsafe extern "C" fn SP_target_teleporter(self_: *mut gentity_t) {
     if (*self_).targetname.is_null() {
-        G_Printf(c!("untargeted %s at %s\n"), (*self_).classname, vtos((*self_).s.origin.as_ptr()));
+        g_printf!(c!("untargeted %s at %s\n"), (*self_).classname, vtos((*self_).s.origin.as_ptr()));
     }
 
     (*self_).use_ = Some(target_teleporter_use);

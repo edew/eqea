@@ -131,7 +131,7 @@ pub unsafe extern "C" fn locateCamera(ent: *mut gentity_t) {
 
     owner = G_PickTarget((*ent).target);
     if owner.is_null() {
-        G_Printf(c!("Couldn't find target for misc_partal_surface\n"));
+        g_printf!(c!("Couldn't find target for misc_partal_surface\n"));
         G_FreeEntity(ent);
         return;
     }

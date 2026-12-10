@@ -133,7 +133,7 @@ unsafe fn IN_InitJoystick() {
         return;
     }
     if !(SDL_WasInit(SDL_INIT_JOYSTICK).0 != 0) && !SDL_InitSubSystem(SDL_INIT_JOYSTICK) {
-        Com_Printf(c"Couldn't initialize joysticks: %s\n".as_ptr(), SDL_GetError());
+        com_printf!(c"Couldn't initialize joysticks: %s\n".as_ptr(), SDL_GetError());
         return;
     }
     ids = SDL_GetJoysticks(&mut count);
@@ -142,10 +142,10 @@ unsafe fn IN_InitJoystick() {
     }
     SDL_free(ids as *mut c_void);
     if joystick.is_null() {
-        Com_Printf(c"No joystick found.\n".as_ptr());
+        com_printf!(c"No joystick found.\n".as_ptr());
         return;
     }
-    Com_Printf(
+    com_printf!(
         c"Joystick: %s, %d axes, %d buttons\n".as_ptr(),
         SDL_GetJoystickName(joystick),
         SDL_GetNumJoystickAxes(joystick),
@@ -164,7 +164,7 @@ unsafe fn IN_ShutdownJoystick() {
 }
 
 pub unsafe extern "C" fn IN_Init() {
-    Com_Printf(c"\n------- Input Initialization -------\n".as_ptr());
+    com_printf!(c"\n------- Input Initialization -------\n".as_ptr());
     in_mouse = Cvar_Get(c"in_mouse".as_ptr(), c"1".as_ptr(), CVAR_ARCHIVE as c_int);
     // the X11 code's DGA mouse: kept so configs that set it still work
     Cvar_Get(c"in_dgamouse".as_ptr(), c"1".as_ptr(), CVAR_ARCHIVE as c_int);
@@ -173,7 +173,7 @@ pub unsafe extern "C" fn IN_Init() {
     in_joystickDebug = Cvar_Get(c"in_debugjoystick".as_ptr(), c"0".as_ptr(), CVAR_TEMP as c_int);
     joy_threshold = Cvar_Get(c"joy_threshold".as_ptr(), c"0.15".as_ptr(), CVAR_ARCHIVE as c_int);
     IN_InitJoystick();
-    Com_Printf(c"------------------------------------\n".as_ptr());
+    com_printf!(c"------------------------------------\n".as_ptr());
 }
 
 pub unsafe extern "C" fn IN_Shutdown() {
@@ -274,7 +274,7 @@ pub unsafe fn IN_JoyAxis(axis: c_int, mut value: Sint16) {
         return;
     }
     if (*in_joystickDebug).integer != 0 {
-        Com_Printf(c"joystick axis %d: %d\n".as_ptr(), axis, value as c_int);
+        com_printf!(c"joystick axis %d: %d\n".as_ptr(), axis, value as c_int);
     }
     // a dead zone of joy_threshold, then the -127..127 range cl_input uses
     if ((value as c_int).abs() as f32) < (*joy_threshold).value * 32767.0 {

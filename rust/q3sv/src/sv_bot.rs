@@ -35,7 +35,7 @@ use q3shared::c;
 use q3shared::q_math::{RadiusFromBounds, VectorNormalize};
 use q3shared::q_shared::Q_strncpyz;
 use qcommon::cm::load::{CM_EntityString, CM_InlineModel, CM_ModelBounds};
-use qcommon::common::{Com_Error, Com_Printf, Hunk_Alloc, Hunk_CheckMark, Z_AvailableMemory, Z_Free, Z_Malloc, Z_TagMalloc};
+use qcommon::common::{Hunk_Alloc, Hunk_CheckMark, Z_AvailableMemory, Z_Free, Z_Malloc, Z_TagMalloc};
 use qcommon::cvar::{Cvar_Get, Cvar_VariableIntegerValue};
 use qcommon::files::{FS_FCloseFile, FS_FOpenFileByMode, FS_Read2, FS_Seek, FS_Write};
 use qcommon::net_chan::NA_BOT;
@@ -89,7 +89,7 @@ pub unsafe fn SV_BotAllocateClient() -> c_int {
 
 pub unsafe fn SV_BotFreeClient(clientNum: c_int) {
     if clientNum < 0 || clientNum >= (*sv_maxclients).integer {
-        Com_Error(ERR_DROP as c_int, c!("SV_BotFreeClient: bad clientNum: %i"), clientNum);
+        com_error!(ERR_DROP as c_int, c!("SV_BotFreeClient: bad clientNum: %i"), clientNum);
     }
     let cl = &mut *svs.clients.offset(clientNum as isize);
     cl.state = CS_FREE;
@@ -267,7 +267,7 @@ pub(crate) unsafe fn BotImport_FreeMemory(ptr: *mut c_void) {
 
 pub(crate) unsafe fn BotImport_HunkAlloc(size: c_int) -> *mut c_void {
     if Hunk_CheckMark() != 0 {
-        Com_Error(ERR_DROP as c_int, c!("SV_Bot_HunkAlloc: Alloc with marks already set\n"));
+        com_error!(ERR_DROP as c_int, c!("SV_Bot_HunkAlloc: Alloc with marks already set\n"));
     }
     Hunk_Alloc(size, h_high)
 }
@@ -399,7 +399,7 @@ pub(crate) unsafe fn SV_BotLibSetup() -> c_int {
     }
 
     if botlib_export.is_none() {
-        Com_Printf(c!("^1Error: SV_BotLibSetup without SV_BotInitBotLib\n"));
+        com_printf!(c!("^1Error: SV_BotLibSetup without SV_BotInitBotLib\n"));
         return -1;
     }
 
@@ -460,28 +460,28 @@ impl BotImport for SvBotImport {
         let str = text.as_ptr();
         match type_ {
             PRT_MESSAGE => {
-                Com_Printf(c!("%s"), str);
+                com_printf!(c!("%s"), str);
             }
             PRT_WARNING => {
-                Com_Printf(c!("^3Warning: %s"), str);
+                com_printf!(c!("^3Warning: %s"), str);
             }
             PRT_ERROR => {
-                Com_Printf(c!("^1Error: %s"), str);
+                com_printf!(c!("^1Error: %s"), str);
             }
             PRT_FATAL => {
-                Com_Printf(c!("^1Fatal: %s"), str);
+                com_printf!(c!("^1Fatal: %s"), str);
             }
             PRT_EXIT => {
-                Com_Error(ERR_DROP as c_int, c!("^1Exit: %s"), str);
+                com_error!(ERR_DROP as c_int, c!("^1Exit: %s"), str);
             }
             _ => {
-                Com_Printf(c!("unknown print type\n"));
+                com_printf!(c!("unknown print type\n"));
             }
         }
     }
     /// what the C botlib calls by name
     unsafe fn Error(&self, text: &CStr) -> ! {
-        Com_Error(ERR_FATAL as c_int, c!("%s"), text.as_ptr())
+        com_error!(ERR_FATAL as c_int, c!("%s"), text.as_ptr())
     }
     unsafe fn Trace(
         &self,

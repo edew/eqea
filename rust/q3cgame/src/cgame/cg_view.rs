@@ -72,7 +72,7 @@ pub unsafe extern "C" fn CG_TestModel_f() {
         cg.testModelEntity.oldframe = 0;
     }
     if cg.testModelEntity.hModel == 0 {
-        CG_Printf(c!("Can't register model\n"));
+        cg_printf!(c!("Can't register model\n"));
         return;
     }
 
@@ -106,7 +106,7 @@ pub unsafe extern "C" fn CG_TestGun_f() {
 
 pub unsafe extern "C" fn CG_TestModelNextFrame_f() {
     cg.testModelEntity.frame = cg.testModelEntity.frame.wrapping_add(1);
-    CG_Printf(c!("frame %i\n"), cg.testModelEntity.frame);
+    cg_printf!(c!("frame %i\n"), cg.testModelEntity.frame);
 }
 
 pub unsafe extern "C" fn CG_TestModelPrevFrame_f() {
@@ -114,12 +114,12 @@ pub unsafe extern "C" fn CG_TestModelPrevFrame_f() {
     if cg.testModelEntity.frame < 0 {
         cg.testModelEntity.frame = 0;
     }
-    CG_Printf(c!("frame %i\n"), cg.testModelEntity.frame);
+    cg_printf!(c!("frame %i\n"), cg.testModelEntity.frame);
 }
 
 pub unsafe extern "C" fn CG_TestModelNextSkin_f() {
     cg.testModelEntity.skinNum = cg.testModelEntity.skinNum.wrapping_add(1);
-    CG_Printf(c!("skin %i\n"), cg.testModelEntity.skinNum);
+    cg_printf!(c!("skin %i\n"), cg.testModelEntity.skinNum);
 }
 
 pub unsafe extern "C" fn CG_TestModelPrevSkin_f() {
@@ -127,14 +127,14 @@ pub unsafe extern "C" fn CG_TestModelPrevSkin_f() {
     if cg.testModelEntity.skinNum < 0 {
         cg.testModelEntity.skinNum = 0;
     }
-    CG_Printf(c!("skin %i\n"), cg.testModelEntity.skinNum);
+    cg_printf!(c!("skin %i\n"), cg.testModelEntity.skinNum);
 }
 
 unsafe fn CG_AddTestModel() {
     // re-register the model, because the level may have changed
     cg.testModelEntity.hModel = trap_R_RegisterModel(cg.testModelName.as_ptr());
     if cg.testModelEntity.hModel == 0 {
-        CG_Printf(c!("Can't register model\n"));
+        cg_printf!(c!("Can't register model\n"));
         return;
     }
 
@@ -832,7 +832,7 @@ pub unsafe extern "C" fn CG_DrawActiveFrame(serverTime: c_int, stereoView: stere
             }
         }
         if cg_timescaleFadeSpeed.value != 0.0 {
-            trap_Cvar_Set(c!("timescale"), va(c!("%f"), cg_timescale.value as f64));
+            trap_Cvar_Set(c!("timescale"), va!(c!("%f"), cg_timescale.value as f64));
         }
     }
 
@@ -840,6 +840,6 @@ pub unsafe extern "C" fn CG_DrawActiveFrame(serverTime: c_int, stereoView: stere
     CG_DrawActive(stereoView);
 
     if cg_stats.integer != 0 {
-        CG_Printf(c!("cg.clientFrame:%i\n"), cg.clientFrame);
+        cg_printf!(c!("cg.clientFrame:%i\n"), cg.clientFrame);
     }
 }

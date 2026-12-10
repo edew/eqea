@@ -321,7 +321,7 @@ pub unsafe extern "C" fn PM_StepSlideMove(gravity: qboolean) {
     );
     if trace.allsolid != 0 {
         if (*pm).debugLevel != 0 {
-            Com_Printf(c"%i:bend can't step\n".as_ptr(), c_pmove);
+            com_printf!(c"%i:bend can't step\n".as_ptr(), c_pmove);
         }
         return; // can't step up
     }
@@ -376,7 +376,7 @@ pub unsafe extern "C" fn PM_StepSlideMove(gravity: qboolean) {
             }
         }
         if (*pm).debugLevel != 0 {
-            Com_Printf(c"%i:stepped\n".as_ptr(), c_pmove);
+            com_printf!(c"%i:stepped\n".as_ptr(), c_pmove);
         }
     }
 }

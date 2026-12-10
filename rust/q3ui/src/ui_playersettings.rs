@@ -338,7 +338,7 @@ unsafe extern "C" fn PlayerSettings_MenuEvent(ptr: *mut c_void, event: c_int) {
         ID_HANDICAP => {
             trap_Cvar_Set(
                 c!("handicap"),
-                va(c!("%i"), 100i32.wrapping_sub(25i32.wrapping_mul(s_playersettings.handicap.curvalue))),
+                va!(c!("%i"), 100i32.wrapping_sub(25i32.wrapping_mul(s_playersettings.handicap.curvalue))),
             );
         }
 

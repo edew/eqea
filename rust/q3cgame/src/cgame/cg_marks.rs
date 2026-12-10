@@ -59,7 +59,7 @@ CG_FreeMarkPoly
 */
 pub unsafe extern "C" fn CG_FreeMarkPoly(le: *mut markPoly_t) {
     if (*le).prevMark.is_null() {
-        CG_Error(c!("CG_FreeLocalEntity: not active"));
+        cg_error!(c!("CG_FreeLocalEntity: not active"));
     }
 
     // remove from the doubly linked active list
@@ -137,7 +137,7 @@ pub unsafe extern "C" fn CG_ImpactMark(
     }
 
     if radius <= 0.0 {
-        CG_Error(c!("CG_ImpactMark called with <= 0 radius"));
+        cg_error!(c!("CG_ImpactMark called with <= 0 radius"));
     }
 
     //if ( markTotal >= MAX_MARK_POLYS ) {
@@ -421,7 +421,7 @@ pub unsafe extern "C" fn CG_ClearParticles() {
     while !shaderAnimNames[i as usize].is_null() {
         for j in 0..shaderAnimCounts[i as usize] {
             shaderAnims[i as usize][j as usize] =
-                trap_R_RegisterShader(va(c!("%s%i"), shaderAnimNames[i as usize], j + 1));
+                trap_R_RegisterShader(va!(c!("%s%i"), shaderAnimNames[i as usize], j + 1));
         }
         i += 1;
     }
@@ -651,7 +651,7 @@ pub unsafe extern "C" fn CG_ParticleExplosion(
     let mut anim: usize;
 
     if (animStr as usize) < 10 {
-        CG_Error(c!("CG_ParticleExplosion: animStr is probably an index rather than a string"));
+        cg_error!(c!("CG_ParticleExplosion: animStr is probably an index rather than a string"));
     }
 
     // find the animation string
@@ -663,7 +663,7 @@ pub unsafe extern "C" fn CG_ParticleExplosion(
         anim += 1;
     }
     if shaderAnimNames[anim].is_null() {
-        CG_Error(c!("CG_ParticleExplosion: unknown animation string: %s\n"), animStr);
+        cg_error!(c!("CG_ParticleExplosion: unknown animation string: %s\n"), animStr);
         return;
     }
 

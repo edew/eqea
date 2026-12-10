@@ -40,3 +40,13 @@ __attribute__((weak)) void QDECL Com_Error( int level, const char *fmt, ... ) {
 	va_end( ap );
 	abort();
 }
+
+/* What the Rust code calls (q3shared's com_printf! and com_error!, which
+   format at the call site): the same, the message formatted. */
+__attribute__((weak)) void Com_PrintString( const char *msg ) {
+	Com_Printf( "%s", msg );
+}
+
+__attribute__((weak)) void Com_ErrorString( int level, const char *msg ) {
+	Com_Error( level, "%s", msg );
+}

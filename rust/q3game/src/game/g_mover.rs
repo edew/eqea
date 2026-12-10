@@ -143,7 +143,7 @@ pub unsafe extern "C" fn G_TryPushingEntity(
     // save off the old position
     // (the C tests `>`, which lets one entry be written past the end)
     if pushed_p >= (addr_of_mut!(pushed) as *mut pushed_t).add(MAX_GENTITIES as usize) {
-        G_Error(c!("pushed_p > &pushed[MAX_GENTITIES]"));
+        g_error!(c!("pushed_p > &pushed[MAX_GENTITIES]"));
     }
     (*pushed_p).ent = check;
     VectorCopy((*check).s.pos.trBase.as_ptr(), (*pushed_p).origin.as_mut_ptr());
@@ -668,7 +668,7 @@ pub unsafe extern "C" fn Reached_BinaryMover(ent: *mut gentity_t) {
             trap_AdjustAreaPortalState(ent, qfalse);
         }
     } else {
-        G_Error(c!("Reached_BinaryMover: bad moverState"));
+        g_error!(c!("Reached_BinaryMover: bad moverState"));
     }
 }
 
@@ -1382,7 +1382,7 @@ pub unsafe extern "C" fn Think_SetupTrainTargets(ent: *mut gentity_t) {
 
     (*ent).nextTrain = G_Find(null_mut(), core::mem::offset_of!(gentity_t, targetname) as c_int, (*ent).target);
     if (*ent).nextTrain.is_null() {
-        G_Printf(c!("func_train at %s with an unfound target\n"), vtos((*ent).r.absmin.as_ptr()));
+        g_printf!(c!("func_train at %s with an unfound target\n"), vtos((*ent).r.absmin.as_ptr()));
         return;
     }
 
@@ -1394,7 +1394,7 @@ pub unsafe extern "C" fn Think_SetupTrainTargets(ent: *mut gentity_t) {
         }
 
         if (*path).target.is_null() {
-            G_Printf(c!("Train corner at %s without a target\n"), vtos((*path).s.origin.as_ptr()));
+            g_printf!(c!("Train corner at %s without a target\n"), vtos((*path).s.origin.as_ptr()));
             return;
         }
 
@@ -1405,7 +1405,7 @@ pub unsafe extern "C" fn Think_SetupTrainTargets(ent: *mut gentity_t) {
         loop {
             next = G_Find(next, core::mem::offset_of!(gentity_t, targetname) as c_int, (*path).target);
             if next.is_null() {
-                G_Printf(c!("Train corner at %s without a target path_corner\n"), vtos((*path).s.origin.as_ptr()));
+                g_printf!(c!("Train corner at %s without a target path_corner\n"), vtos((*path).s.origin.as_ptr()));
                 return;
             }
             if strcmp((*next).classname, c!("path_corner")) == 0 {
@@ -1429,7 +1429,7 @@ Target: next path corner and other targets to fire
 */
 pub unsafe extern "C" fn SP_path_corner(self_: *mut gentity_t) {
     if (*self_).targetname.is_null() {
-        G_Printf(c!("path_corner with no targetname at %s\n"), vtos((*self_).s.origin.as_ptr()));
+        g_printf!(c!("path_corner with no targetname at %s\n"), vtos((*self_).s.origin.as_ptr()));
         G_FreeEntity(self_);
         return;
     }
@@ -1462,7 +1462,7 @@ pub unsafe extern "C" fn SP_func_train(self_: *mut gentity_t) {
     }
 
     if (*self_).target.is_null() {
-        G_Printf(c!("func_train without a target at %s\n"), vtos((*self_).r.absmin.as_ptr()));
+        g_printf!(c!("func_train without a target at %s\n"), vtos((*self_).r.absmin.as_ptr()));
         G_FreeEntity(self_);
         return;
     }

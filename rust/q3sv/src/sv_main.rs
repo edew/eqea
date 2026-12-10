@@ -21,15 +21,11 @@ use q3shared::c;
 use q3shared::libc::{strcmp, strcpy, strlen, strncmp, strstr};
 use q3shared::q_shared::{Info_SetValueForKey, Info_ValueForKey, Q_stricmp, Q_strcat, Q_strncmp, Q_strncpyz, ShortSwap};
 use qcommon::cmd::{Cbuf_AddText, Cmd_Argv, Cmd_Cmd, Cmd_ExecuteString, Cmd_TokenizeString};
-use qcommon::common::{
-    cl_paused, com_dedicated, com_speeds, com_sv_running, sv_paused, time_game, Com_BeginRedirect, Com_DPrintf,
-    Com_EndRedirect, Com_Milliseconds, Com_Printf,
-};
-use q3shared::q_shared::{com_sprintf as Com_sprintf, va_};
+use qcommon::common::{cl_paused, com_dedicated, com_speeds, com_sv_running, sv_paused, time_game, Com_BeginRedirect, Com_EndRedirect, Com_Milliseconds};
 use qcommon::cvar::{cvar_modifiedFlags, Cvar_InfoString, Cvar_InfoString_Big, Cvar_Set, Cvar_VariableString, Cvar_VariableValue};
 use qcommon::huffman::Huff_Decompress;
 use qcommon::msg::{MSG_BeginReadingOOB, MSG_ReadLong, MSG_ReadShort, MSG_ReadStringLine};
-use qcommon::net_chan::{NET_AdrToString, NET_CompareBaseAdr, NET_OutOfBandPrint, NET_StringToAdr, NA_BOT, NS_SERVER};
+use qcommon::net_chan::{NET_AdrToString, NET_CompareBaseAdr, NET_StringToAdr, NA_BOT, NS_SERVER};
 use qcommon::vm::vm_call;
 
 use crate::engine::{Sys_Milliseconds, NET_Sleep};
@@ -118,17 +114,17 @@ pub(crate) unsafe fn SV_AddServerCommand(client: *mut client_t, cmd: *const c_ch
     // we check == instead of >= so a broadcast print added by SV_DropClient()
     // doesn't cause a recursive drop client
     if (*client).reliableSequence.wrapping_sub((*client).reliableAcknowledge) == MAX_RELIABLE_COMMANDS + 1 {
-        Com_Printf(c!("===== pending server commands =====\n"));
+        com_printf!(c!("===== pending server commands =====\n"));
         let mut i = (*client).reliableAcknowledge.wrapping_add(1);
         while i <= (*client).reliableSequence {
-            Com_Printf(
+            com_printf!(
                 c!("cmd %5d: %s\n"),
                 i,
                 (*client).reliableCommands[(i & (MAX_RELIABLE_COMMANDS - 1)) as usize].as_ptr(),
             );
             i = i.wrapping_add(1);
         }
-        Com_Printf(c!("cmd %5d: %s\n"), i, cmd);
+        com_printf!(c!("cmd %5d: %s\n"), i, cmd);
         SV_DropClient(client, c!("Server command overflow"));
         return;
     }
@@ -150,7 +146,7 @@ pub(crate) unsafe fn sv_send_server_command(cl: *mut client_t, message: *mut c_c
 
     // hack to echo broadcast prints to console
     if (*com_dedicated).integer != 0 && strncmp(message, c!("print"), 5) == 0 {
-        Com_Printf(c!("broadcast: %s\n"), SV_ExpandNewlines(message));
+        com_printf!(c!("broadcast: %s\n"), SV_ExpandNewlines(message));
     }
 
     // send the data to all relevent clients
@@ -209,11 +205,11 @@ pub(crate) unsafe fn SV_MasterHeartbeat() {
         if (*m).modified != 0 {
             (*m).modified = 0;
 
-            Com_Printf(c!("Resolving %s\n"), (*m).string);
+            com_printf!(c!("Resolving %s\n"), (*m).string);
             if NET_StringToAdr((*m).string, adr.add(i)) == 0 {
                 // if the address failed to resolve, clear it
                 // so we don't take repeated dns hits
-                Com_Printf(c!("Couldn't resolve address: %s\n"), (*m).string);
+                com_printf!(c!("Couldn't resolve address: %s\n"), (*m).string);
                 Cvar_Set((*m).name, c!(""));
                 (*m).modified = 0;
                 continue;
@@ -222,7 +218,7 @@ pub(crate) unsafe fn SV_MasterHeartbeat() {
                 (*adr.add(i)).port = ShortSwap(PORT_MASTER as i16) as u16;
             }
             let a = &*adr.add(i);
-            Com_Printf(
+            com_printf!(
                 c!("%s resolved to %i.%i.%i.%i:%i\n"),
                 (*m).string,
                 a.ip[0] as c_int,
@@ -233,10 +229,10 @@ pub(crate) unsafe fn SV_MasterHeartbeat() {
             );
         }
 
-        Com_Printf(c!("Sending heartbeat to %s\n"), (*m).string);
+        com_printf!(c!("Sending heartbeat to %s\n"), (*m).string);
         // this command should be changed if the server info / status format
         // ever incompatably changes
-        NET_OutOfBandPrint(NS_SERVER, *adr.add(i), c!("heartbeat %s\n"), HEARTBEAT_GAME);
+        net_out_of_band_print!(NS_SERVER, *adr.add(i), c!("heartbeat %s\n"), HEARTBEAT_GAME);
     }
 }
 
@@ -285,7 +281,7 @@ pub(crate) unsafe fn SVC_Status(from: netadr_t) {
     if Cvar_VariableValue(c!("fs_restrict")) != 0.0 {
         let mut keywords = [0 as c_char; MAX_INFO_STRING as usize];
 
-        Com_sprintf(
+        com_sprintf!(
             keywords.as_mut_ptr(),
             keywords.len() as c_int,
             c!("demo %s"),
@@ -301,7 +297,7 @@ pub(crate) unsafe fn SVC_Status(from: netadr_t) {
         let cl = &*svs.clients.offset(i as isize);
         if cl.state >= CS_CONNECTED {
             let ps = SV_GameClientNum(i);
-            Com_sprintf(
+            com_sprintf!(
                 player.as_mut_ptr(),
                 player.len() as c_int,
                 c!("%i %i \"%s\"\n"),
@@ -318,7 +314,7 @@ pub(crate) unsafe fn SVC_Status(from: netadr_t) {
         }
     }
 
-    NET_OutOfBandPrint(NS_SERVER, from, c!("statusResponse\n%s\n%s"), infostring.as_ptr(), status.as_ptr());
+    net_out_of_band_print!(NS_SERVER, from, c!("statusResponse\n%s\n%s"), infostring.as_ptr(), status.as_ptr());
 }
 
 /// Responds with a short info message that should be enough to determine
@@ -350,34 +346,34 @@ pub(crate) unsafe fn SVC_Info(from: netadr_t) {
     // to prevent timed spoofed reply packets that add ghost servers
     Info_SetValueForKey(s, c!("challenge"), Cmd_Argv(1));
 
-    Info_SetValueForKey(s, c!("protocol"), va_(c!("%i"), PROTOCOL_VERSION));
+    Info_SetValueForKey(s, c!("protocol"), va!(c!("%i"), PROTOCOL_VERSION));
     Info_SetValueForKey(s, c!("hostname"), (*sv_hostname).string);
     Info_SetValueForKey(s, c!("mapname"), (*sv_mapname).string);
-    Info_SetValueForKey(s, c!("clients"), va_(c!("%i"), count));
+    Info_SetValueForKey(s, c!("clients"), va!(c!("%i"), count));
     Info_SetValueForKey(
         s,
         c!("sv_maxclients"),
-        va_(c!("%i"), (*sv_maxclients).integer.wrapping_sub((*sv_privateClients).integer)),
+        va!(c!("%i"), (*sv_maxclients).integer.wrapping_sub((*sv_privateClients).integer)),
     );
-    Info_SetValueForKey(s, c!("gametype"), va_(c!("%i"), (*sv_gametype).integer));
-    Info_SetValueForKey(s, c!("pure"), va_(c!("%i"), (*sv_pure).integer));
+    Info_SetValueForKey(s, c!("gametype"), va!(c!("%i"), (*sv_gametype).integer));
+    Info_SetValueForKey(s, c!("pure"), va!(c!("%i"), (*sv_pure).integer));
 
     if (*sv_minPing).integer != 0 {
-        Info_SetValueForKey(s, c!("minPing"), va_(c!("%i"), (*sv_minPing).integer));
+        Info_SetValueForKey(s, c!("minPing"), va!(c!("%i"), (*sv_minPing).integer));
     }
     if (*sv_maxPing).integer != 0 {
-        Info_SetValueForKey(s, c!("maxPing"), va_(c!("%i"), (*sv_maxPing).integer));
+        Info_SetValueForKey(s, c!("maxPing"), va!(c!("%i"), (*sv_maxPing).integer));
     }
     let gamedir = Cvar_VariableString(c!("fs_game"));
     if *gamedir != 0 {
         Info_SetValueForKey(s, c!("game"), gamedir);
     }
 
-    NET_OutOfBandPrint(NS_SERVER, from, c!("infoResponse\n%s"), s);
+    net_out_of_band_print!(NS_SERVER, from, c!("infoResponse\n%s"), s);
 }
 
 pub(crate) unsafe extern "C" fn SV_FlushRedirect(outputbuf: *mut c_char) {
-    NET_OutOfBandPrint(NS_SERVER, svs.redirectAddress, c!("print\n%s"), outputbuf);
+    net_out_of_band_print!(NS_SERVER, svs.redirectAddress, c!("print\n%s"), outputbuf);
 }
 
 /// SVC_RemoteCommand's `static unsigned int lasttime`.
@@ -406,10 +402,10 @@ pub(crate) unsafe fn SVC_RemoteCommand(from: netadr_t, _msg: &mut msg_t) {
 
     if strlen((*sv_rconPassword).string) == 0 || strcmp(Cmd_Argv(1), (*sv_rconPassword).string) != 0 {
         valid = false;
-        Com_Printf(c!("Bad rcon from %s:\n%s\n"), NET_AdrToString(from), Cmd_Argv(2));
+        com_printf!(c!("Bad rcon from %s:\n%s\n"), NET_AdrToString(from), Cmd_Argv(2));
     } else {
         valid = true;
-        Com_Printf(c!("Rcon from %s:\n%s\n"), NET_AdrToString(from), Cmd_Argv(2));
+        com_printf!(c!("Rcon from %s:\n%s\n"), NET_AdrToString(from), Cmd_Argv(2));
     }
 
     // start redirecting all print outputs to the packet
@@ -417,9 +413,9 @@ pub(crate) unsafe fn SVC_RemoteCommand(from: netadr_t, _msg: &mut msg_t) {
     Com_BeginRedirect(addr_of_mut!(sv_outputbuf) as *mut c_char, SV_OUTPUTBUF_LENGTH as c_int, Some(SV_FlushRedirect));
 
     if strlen((*sv_rconPassword).string) == 0 {
-        Com_Printf(c!("No rconpassword set on the server.\n"));
+        com_printf!(c!("No rconpassword set on the server.\n"));
     } else if !valid {
-        Com_Printf(c!("Bad rconpassword.\n"));
+        com_printf!(c!("Bad rconpassword.\n"));
     } else {
         remaining[0] = 0;
 
@@ -464,7 +460,7 @@ pub(crate) unsafe fn SV_ConnectionlessPacket(from: netadr_t, msg: &mut msg_t) {
     Cmd_TokenizeString(s);
 
     let c = Cmd_Argv(0);
-    Com_DPrintf(c!("SV packet %s : %s\n"), NET_AdrToString(from), c);
+    com_dprintf!(c!("SV packet %s : %s\n"), NET_AdrToString(from), c);
 
     if Q_stricmp(c, c!("getstatus")) == 0 {
         SVC_Status(from);
@@ -483,7 +479,7 @@ pub(crate) unsafe fn SV_ConnectionlessPacket(from: netadr_t, msg: &mut msg_t) {
         // server disconnect messages when their new server sees our final
         // sequenced messages to the old client
     } else {
-        Com_DPrintf(c!("bad connectionless packet from %s:\n%s\n"), NET_AdrToString(from), s);
+        com_dprintf!(c!("bad connectionless packet from %s:\n%s\n"), NET_AdrToString(from), s);
     }
 }
 
@@ -524,7 +520,7 @@ pub unsafe extern "C" fn SV_PacketEvent(from: netadr_t, msg: *mut msg_t) {
         // some address translating routers periodically change UDP
         // port assignments
         if c.netchan.remoteAddress.port != from.port {
-            Com_Printf(c!("SV_PacketEvent: fixing up a translated port\n"));
+            com_printf!(c!("SV_PacketEvent: fixing up a translated port\n"));
             c.netchan.remoteAddress.port = from.port;
         }
 
@@ -543,7 +539,7 @@ pub unsafe extern "C" fn SV_PacketEvent(from: netadr_t, msg: *mut msg_t) {
 
     // if we received a sequenced packet from an address we don't recognize,
     // send an out of band disconnect packet to it
-    NET_OutOfBandPrint(NS_SERVER, from, c!("disconnect"));
+    net_out_of_band_print!(NS_SERVER, from, c!("disconnect"));
 }
 
 /// Updates the cl->ping variables
@@ -610,7 +606,7 @@ pub(crate) unsafe fn SV_CheckTimeouts() {
 
         if c.state == CS_ZOMBIE && c.lastPacketTime < zombiepoint {
             // using the client id cause the cl->name is empty at this point
-            Com_DPrintf(c!("Going from CS_ZOMBIE to CS_FREE for client %d\n"), i);
+            com_dprintf!(c!("Going from CS_ZOMBIE to CS_FREE for client %d\n"), i);
             c.state = CS_FREE; // can now be reused
             continue;
         }

@@ -20,7 +20,6 @@ use std::ffi::{c_char, c_int, c_uchar};
 pub use q3vk::{gl as qgl, Gl};
 
 extern "C" {
-    pub fn Com_Printf(msg: *const c_char, ...);
     pub fn CM_ClusterPVS(cluster: c_int) -> *mut byte;
     pub fn Sys_LowPhysicalMemory() -> qboolean;
     pub fn GLimp_Init();

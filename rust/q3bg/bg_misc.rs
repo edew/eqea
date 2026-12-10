@@ -779,7 +779,7 @@ pub static bg_numItems: c_int = BG_ITEMLIST_LEN as c_int - 1;
 /// outside the array, where the C reads past it, a Com_Error.
 pub unsafe fn bg_itemlist_giTag(index: c_int) -> c_int {
     if index < 0 || index as usize >= BG_ITEMLIST_LEN {
-        Com_Error(ERR_DROP as c_int, c"bg_itemlist index %i out of range".as_ptr(), index);
+        com_error!(ERR_DROP as c_int, c"bg_itemlist index %i out of range".as_ptr(), index);
     }
     (*addr_of!(bg_itemlist))[index as usize].giTag
 }
@@ -822,7 +822,7 @@ pub unsafe extern "C" fn BG_FindItemForHoldable(pw: holdable_t) -> *mut gitem_t 
         i += 1;
     }
 
-    Com_Error(ERR_DROP as c_int, c"HoldableItem not found".as_ptr());
+    com_error!(ERR_DROP as c_int, c"HoldableItem not found".as_ptr());
 }
 
 /*
@@ -841,7 +841,7 @@ pub unsafe extern "C" fn BG_FindItemForWeapon(weapon: weapon_t) -> *mut gitem_t 
         it = it.add(1);
     }
 
-    Com_Error(ERR_DROP as c_int, c"Couldn't find item for weapon %i".as_ptr(), weapon);
+    com_error!(ERR_DROP as c_int, c"Couldn't find item for weapon %i".as_ptr(), weapon);
 }
 
 /*
@@ -905,7 +905,7 @@ pub unsafe extern "C" fn BG_CanItemBeGrabbed(gametype_: c_int, ent: *const entit
     let upperBound: c_int;
 
     if (*ent).modelindex < 1 || (*ent).modelindex >= bg_numItems {
-        Com_Error(ERR_DROP as c_int, c"BG_CanItemBeGrabbed: index out of range".as_ptr());
+        com_error!(ERR_DROP as c_int, c"BG_CanItemBeGrabbed: index out of range".as_ptr());
     }
 
     item = addr_of_mut!(bg_itemlist[(*ent).modelindex as usize]);
@@ -1052,7 +1052,7 @@ pub unsafe extern "C" fn BG_CanItemBeGrabbed(gametype_: c_int, ent: *const entit
         }
 
         IT_BAD => {
-            Com_Error(ERR_DROP as c_int, c"BG_CanItemBeGrabbed: IT_BAD".as_ptr());
+            com_error!(ERR_DROP as c_int, c"BG_CanItemBeGrabbed: IT_BAD".as_ptr());
         }
         _ => {
             // (Com_Printf "unknown enum" #ifndef NDEBUG: not built)
@@ -1104,7 +1104,7 @@ pub unsafe extern "C" fn BG_EvaluateTrajectory(tr: *const trajectory_t, mut atTi
             *result.add(2) = (*result.add(2) as f64 - 0.5 * DEFAULT_GRAVITY as f64 * deltaTime as f64 * deltaTime as f64) as f32;
         }
         _ => {
-            Com_Error(ERR_DROP as c_int, c"BG_EvaluateTrajectory: unknown trType: %i".as_ptr(), (*tr).trTime);
+            com_error!(ERR_DROP as c_int, c"BG_EvaluateTrajectory: unknown trType: %i".as_ptr(), (*tr).trTime);
         }
     }
 }
@@ -1146,7 +1146,7 @@ pub unsafe extern "C" fn BG_EvaluateTrajectoryDelta(tr: *const trajectory_t, atT
             *result.add(2) -= DEFAULT_GRAVITY as f32 * deltaTime; // FIXME: local gravity...
         }
         _ => {
-            Com_Error(ERR_DROP as c_int, c"BG_EvaluateTrajectoryDelta: unknown trType: %i".as_ptr(), (*tr).trTime);
+            com_error!(ERR_DROP as c_int, c"BG_EvaluateTrajectoryDelta: unknown trType: %i".as_ptr(), (*tr).trTime);
         }
     }
 }

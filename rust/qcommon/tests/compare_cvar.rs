@@ -6,6 +6,9 @@
 //! With `Q3H_STATE=1` (q3testkit::state) the whole table is compared after
 //! every op as well: count, list head, hash chains, as indexes.
 
+
+#[macro_use]
+extern crate q3shared;
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::mem::{size_of, zeroed};
 use std::ptr::addr_of_mut;
@@ -251,7 +254,7 @@ unsafe fn snapshot(side: &Side, n: c_int) -> Vec<Snap> {
 }
 
 unsafe extern "C" fn completion_cb(name: *const c_char) {
-    qcommon::common::Com_Printf(c"<%s>".as_ptr(), name);
+    com_printf!(c"<%s>".as_ptr(), name);
 }
 
 struct Vms {

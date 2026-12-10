@@ -13,8 +13,7 @@
 //! The engine reaches the platform layer through q3host's Platform, which
 //! [`host`] implements, and the platform layer calls above it (the
 //! client's CL_Shutdown, input, the window) through q3host's traits too.
-//! What keeps its C name (`#[no_mangle]`): Sys_Error (a C variadic),
-//! Com_Memcpy, Com_Memset and Sys_LowPhysicalMemory (the renderer and
+//! What keeps its C name (`#[no_mangle]`): Com_Memcpy, Com_Memset and Sys_LowPhysicalMemory (the renderer and
 //! q3sdl call them by name), and the globals the tests read. What differs
 //! between the client and the dedicated server (`DEDICATED` in the C) is
 //! decided at run time by which client the executable installed
@@ -26,6 +25,9 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 #![allow(non_snake_case, non_upper_case_globals, non_camel_case_types, clippy::missing_safety_doc)]
+
+#[macro_use]
+extern crate q3shared;
 
 /// The engine's C structs and constants the platform layer uses: q3types'
 /// (generated once from id's headers by `cargo xtask gen-types`). Named

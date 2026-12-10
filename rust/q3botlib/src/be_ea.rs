@@ -18,11 +18,11 @@ unsafe fn command(client: c_int, cmd: *mut c_char) {
 }
 
 pub(crate) unsafe fn EA_Say(client: c_int, str_: *mut c_char) {
-    command(client, va(c"say %s".as_ptr(), str_));
+    command(client, va!(c"say %s".as_ptr(), str_));
 }
 
 pub(crate) unsafe fn EA_SayTeam(client: c_int, str_: *mut c_char) {
-    command(client, va(c"say_team %s".as_ptr(), str_));
+    command(client, va!(c"say_team %s".as_ptr(), str_));
 }
 
 #[inline]

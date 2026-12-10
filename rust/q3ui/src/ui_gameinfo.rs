@@ -70,12 +70,12 @@ pub unsafe extern "C" fn UI_ParseInfos(mut buf: *mut c_char, max: c_int, infos: 
             break;
         }
         if strcmp(token, c!("{")) != 0 {
-            Com_Printf(c!("Missing { in info file\n"));
+            com_printf!(c!("Missing { in info file\n"));
             break;
         }
 
         if count == max {
-            Com_Printf(c!("Max infos exceeded\n"));
+            com_printf!(c!("Max infos exceeded\n"));
             break;
         }
 
@@ -83,7 +83,7 @@ pub unsafe extern "C" fn UI_ParseInfos(mut buf: *mut c_char, max: c_int, infos: 
         loop {
             token = COM_ParseExt(&mut buf, qtrue);
             if *token == 0 {
-                Com_Printf(c!("Unexpected end of info file\n"));
+                com_printf!(c!("Unexpected end of info file\n"));
                 break;
             }
             if strcmp(token, c!("}")) == 0 {
@@ -100,7 +100,7 @@ pub unsafe extern "C" fn UI_ParseInfos(mut buf: *mut c_char, max: c_int, infos: 
         //NOTE: extra space for arena number
         let slot = infos.offset(count as isize);
         *slot = UI_Alloc(
-            (strlen(info.as_ptr()) + strlen(c!("\\num\\")) + strlen(va(c!("%d"), MAX_ARENAS)) + 1) as c_int,
+            (strlen(info.as_ptr()) + strlen(c!("\\num\\")) + strlen(va!(c!("%d"), MAX_ARENAS)) + 1) as c_int,
         ) as *mut c_char;
         if !(*slot).is_null() {
             strcpy(*slot, info.as_ptr());
@@ -121,11 +121,11 @@ unsafe fn UI_LoadArenasFromFile(filename: *const c_char) {
 
     let len = trap_FS_FOpenFile(filename, &mut f, FS_READ);
     if f == 0 {
-        trap_Print(va(c!("^1file not found: %s\n"), filename));
+        trap_Print(va!(c!("^1file not found: %s\n"), filename));
         return;
     }
     if len >= MAX_ARENAS_TEXT {
-        trap_Print(va(c!("^1file too large: %s is %i, max allowed is %i"), filename, len, MAX_ARENAS_TEXT));
+        trap_Print(va!(c!("^1file too large: %s is %i, max allowed is %i"), filename, len, MAX_ARENAS_TEXT));
         trap_FS_FCloseFile(f);
         return;
     }
@@ -170,14 +170,14 @@ unsafe fn UI_LoadArenas() {
         UI_LoadArenasFromFile(filename.as_ptr());
         dirptr = dirptr.add(dirlen + 1);
     }
-    trap_Print(va(c!("%i arenas parsed\n"), ui_numArenas));
+    trap_Print(va!(c!("%i arenas parsed\n"), ui_numArenas));
     if outOfMemory != 0 {
         trap_Print(c!("^3WARNING: not anough memory in pool to load all arenas\n"));
     }
 
     // set initial numbers
     for n in 0..ui_numArenas {
-        Info_SetValueForKey(ui_arenaInfos[n as usize], c!("num"), va(c!("%i"), n));
+        Info_SetValueForKey(ui_arenaInfos[n as usize], c!("num"), va!(c!("%i"), n));
     }
 
     // go through and count single players levels
@@ -207,7 +207,7 @@ unsafe fn UI_LoadArenas() {
     let n = ui_numSinglePlayerArenas % ARENAS_PER_TIER;
     if n != 0 {
         ui_numSinglePlayerArenas -= n;
-        trap_Print(va(c!("%i arenas ignored to make count divisible by %i\n"), n, ARENAS_PER_TIER));
+        trap_Print(va!(c!("%i arenas ignored to make count divisible by %i\n"), n, ARENAS_PER_TIER));
     }
 
     // go through once more and assign number to the levels
@@ -223,17 +223,17 @@ unsafe fn UI_LoadArenas() {
             // check for special single player arenas (training, final)
             let tag = Info_ValueForKey(ui_arenaInfos[n], c!("special"));
             if *tag != 0 {
-                Info_SetValueForKey(ui_arenaInfos[n], c!("num"), va(c!("%i"), specialNum));
+                Info_SetValueForKey(ui_arenaInfos[n], c!("num"), va!(c!("%i"), specialNum));
                 specialNum += 1;
                 continue;
             }
 
-            Info_SetValueForKey(ui_arenaInfos[n], c!("num"), va(c!("%i"), singlePlayerNum));
+            Info_SetValueForKey(ui_arenaInfos[n], c!("num"), va!(c!("%i"), singlePlayerNum));
             singlePlayerNum += 1;
             continue;
         }
 
-        Info_SetValueForKey(ui_arenaInfos[n], c!("num"), va(c!("%i"), otherNum));
+        Info_SetValueForKey(ui_arenaInfos[n], c!("num"), va!(c!("%i"), otherNum));
         otherNum += 1;
     }
 }
@@ -245,7 +245,7 @@ UI_GetArenaInfoByNumber
 */
 pub unsafe extern "C" fn UI_GetArenaInfoByNumber(num: c_int) -> *const c_char {
     if num < 0 || num >= ui_numArenas {
-        trap_Print(va(c!("^1Invalid arena number: %i\n"), num));
+        trap_Print(va!(c!("^1Invalid arena number: %i\n"), num));
         return null();
     }
 
@@ -300,11 +300,11 @@ unsafe fn UI_LoadBotsFromFile(filename: *const c_char) {
 
     let len = trap_FS_FOpenFile(filename, &mut f, FS_READ);
     if f == 0 {
-        trap_Print(va(c!("^1file not found: %s\n"), filename));
+        trap_Print(va!(c!("^1file not found: %s\n"), filename));
         return;
     }
     if len >= MAX_BOTS_TEXT {
-        trap_Print(va(c!("^1file too large: %s is %i, max allowed is %i"), filename, len, MAX_BOTS_TEXT));
+        trap_Print(va!(c!("^1file too large: %s is %i, max allowed is %i"), filename, len, MAX_BOTS_TEXT));
         trap_FS_FCloseFile(f);
         return;
     }
@@ -348,7 +348,7 @@ unsafe fn UI_LoadBots() {
         UI_LoadBotsFromFile(filename.as_ptr());
         dirptr = dirptr.add(dirlen + 1);
     }
-    trap_Print(va(c!("%i bots parsed\n"), ui_numBots));
+    trap_Print(va!(c!("%i bots parsed\n"), ui_numBots));
 }
 
 /*
@@ -358,7 +358,7 @@ UI_GetBotInfoByNumber
 */
 pub unsafe extern "C" fn UI_GetBotInfoByNumber(num: c_int) -> *mut c_char {
     if num < 0 || num >= ui_numBots {
-        trap_Print(va(c!("^1Invalid bot number: %i\n"), num));
+        trap_Print(va!(c!("^1Invalid bot number: %i\n"), num));
         return null_mut();
     }
     ui_botInfos[num as usize]
@@ -407,9 +407,9 @@ pub unsafe extern "C" fn UI_GetBestScore(level: c_int, score: *mut c_int, skill:
     let mut bestScoreSkill = 0;
 
     for n in 1..=5 {
-        trap_Cvar_VariableStringBuffer(va(c!("g_spScores%i"), n), scores.as_mut_ptr(), MAX_INFO_VALUE as c_int);
+        trap_Cvar_VariableStringBuffer(va!(c!("g_spScores%i"), n), scores.as_mut_ptr(), MAX_INFO_VALUE as c_int);
 
-        Com_sprintf(arenaKey.as_mut_ptr(), arenaKey.len() as c_int, c!("l%i"), level);
+        com_sprintf!(arenaKey.as_mut_ptr(), arenaKey.len() as c_int, c!("l%i"), level);
         let skillScore = atoi(Info_ValueForKey(scores.as_ptr(), arenaKey.as_ptr()));
 
         if !(1..=8).contains(&skillScore) {
@@ -449,18 +449,18 @@ pub unsafe extern "C" fn UI_SetBestScore(level: c_int, score: c_int) {
     }
 
     // get scores
-    trap_Cvar_VariableStringBuffer(va(c!("g_spScores%i"), skill), scores.as_mut_ptr(), MAX_INFO_VALUE as c_int);
+    trap_Cvar_VariableStringBuffer(va!(c!("g_spScores%i"), skill), scores.as_mut_ptr(), MAX_INFO_VALUE as c_int);
 
     // see if this is better
-    Com_sprintf(arenaKey.as_mut_ptr(), arenaKey.len() as c_int, c!("l%i"), level);
+    com_sprintf!(arenaKey.as_mut_ptr(), arenaKey.len() as c_int, c!("l%i"), level);
     let oldScore = atoi(Info_ValueForKey(scores.as_ptr(), arenaKey.as_ptr()));
     if oldScore != 0 && oldScore <= score {
         return;
     }
 
     // update scores
-    Info_SetValueForKey(scores.as_mut_ptr(), arenaKey.as_ptr(), va(c!("%i"), score));
-    trap_Cvar_Set(va(c!("g_spScores%i"), skill), scores.as_ptr());
+    Info_SetValueForKey(scores.as_mut_ptr(), arenaKey.as_ptr(), va!(c!("%i"), score));
+    trap_Cvar_Set(va!(c!("g_spScores%i"), skill), scores.as_ptr());
 }
 
 /*
@@ -477,16 +477,16 @@ pub unsafe extern "C" fn UI_LogAwardData(award: c_int, data: c_int) {
     }
 
     if award > AWARD_PERFECT as c_int {
-        trap_Print(va(c!("^1Bad award %i in UI_LogAwardData\n"), award));
+        trap_Print(va!(c!("^1Bad award %i in UI_LogAwardData\n"), award));
         return;
     }
 
     trap_Cvar_VariableStringBuffer(c!("g_spAwards"), awardData.as_mut_ptr(), awardData.len() as c_int);
 
-    Com_sprintf(key.as_mut_ptr(), key.len() as c_int, c!("a%i"), award);
+    com_sprintf!(key.as_mut_ptr(), key.len() as c_int, c!("a%i"), award);
     let oldValue = atoi(Info_ValueForKey(awardData.as_ptr(), key.as_ptr()));
 
-    Info_SetValueForKey(awardData.as_mut_ptr(), key.as_ptr(), va(c!("%i"), oldValue.wrapping_add(data)));
+    Info_SetValueForKey(awardData.as_mut_ptr(), key.as_ptr(), va!(c!("%i"), oldValue.wrapping_add(data)));
     trap_Cvar_Set(c!("g_spAwards"), awardData.as_ptr());
 }
 
@@ -501,7 +501,7 @@ pub unsafe extern "C" fn UI_GetAwardLevel(award: c_int) -> c_int {
 
     trap_Cvar_VariableStringBuffer(c!("g_spAwards"), awardData.as_mut_ptr(), awardData.len() as c_int);
 
-    Com_sprintf(key.as_mut_ptr(), key.len() as c_int, c!("a%i"), award);
+    com_sprintf!(key.as_mut_ptr(), key.len() as c_int, c!("a%i"), award);
     atoi(Info_ValueForKey(awardData.as_ptr(), key.as_ptr()))
 }
 
@@ -555,12 +555,12 @@ pub unsafe extern "C" fn UI_ShowTierVideo(tier: c_int) -> qboolean {
 
     trap_Cvar_VariableStringBuffer(c!("g_spVideos"), videos.as_mut_ptr(), videos.len() as c_int);
 
-    Com_sprintf(key.as_mut_ptr(), key.len() as c_int, c!("tier%i"), tier);
+    com_sprintf!(key.as_mut_ptr(), key.len() as c_int, c!("tier%i"), tier);
     if atoi(Info_ValueForKey(videos.as_ptr(), key.as_ptr())) != 0 {
         return qfalse;
     }
 
-    Info_SetValueForKey(videos.as_mut_ptr(), key.as_ptr(), va(c!("%i"), 1));
+    Info_SetValueForKey(videos.as_mut_ptr(), key.as_ptr(), va!(c!("%i"), 1));
     trap_Cvar_Set(c!("g_spVideos"), videos.as_ptr());
 
     qtrue
@@ -585,7 +585,7 @@ pub unsafe extern "C" fn UI_CanShowTierVideo(tier: c_int) -> qboolean {
 
     trap_Cvar_VariableStringBuffer(c!("g_spVideos"), videos.as_mut_ptr(), videos.len() as c_int);
 
-    Com_sprintf(key.as_mut_ptr(), key.len() as c_int, c!("tier%i"), tier);
+    com_sprintf!(key.as_mut_ptr(), key.len() as c_int, c!("tier%i"), tier);
     if atoi(Info_ValueForKey(videos.as_ptr(), key.as_ptr())) != 0 {
         return qtrue;
     }
@@ -695,7 +695,7 @@ pub unsafe extern "C" fn UI_SPUnlock_f() {
 
     // update scores
     for level in 0..ui_numSinglePlayerArenas + ui_numSpecialSinglePlayerArenas {
-        Com_sprintf(arenaKey.as_mut_ptr(), arenaKey.len() as c_int, c!("l%i"), level);
+        com_sprintf!(arenaKey.as_mut_ptr(), arenaKey.len() as c_int, c!("l%i"), level);
         Info_SetValueForKey(scores.as_mut_ptr(), arenaKey.as_ptr(), c!("1"));
     }
     trap_Cvar_Set(c!("g_spScores1"), scores.as_ptr());
@@ -722,7 +722,7 @@ pub unsafe extern "C" fn UI_SPUnlockMedals_f() {
     trap_Cvar_VariableStringBuffer(c!("g_spAwards"), awardData.as_mut_ptr(), MAX_INFO_VALUE as c_int);
 
     for n in 0..6 {
-        Com_sprintf(key.as_mut_ptr(), key.len() as c_int, c!("a%i"), n);
+        com_sprintf!(key.as_mut_ptr(), key.len() as c_int, c!("a%i"), n);
         Info_SetValueForKey(awardData.as_mut_ptr(), key.as_ptr(), c!("100"));
     }
 

@@ -20,31 +20,38 @@
 use super::*;
 
 // these are here so the functions in q_shared.c can link
-// (#ifndef UI_HARD_LINKED; Rust calls them as q_shared_h's Com_Error ...)
-// q_shared.h's Com_Error and Com_Printf, which the module defines for
-// q3bg's bg_misc.c: C variadic entry points (q3shared::variadic!'s const
-// form), the module's own (no C symbols)
-pub use variadics::{Com_Error, Com_Printf};
-mod variadics {
-    use super::*;
+// (#ifndef UI_HARD_LINKED): q_shared.h's Com_Error and Com_Printf, which
+// the module defines for q3bg's bg_misc.c (C variadics), the module's own:
+// the calls are lib.rs's com_error! and com_printf!, which format at the
+// call site into these functions' buffers
 
-    unsafe extern "C" fn com_error(_level: c_int, error: *const c_char, argptr: VaList) {
-        let mut text = [0 as c_char; 1024];
+/// Com_Error (com_error!, the module's): does not return (trap_Error
+/// leaves vmMain)
+pub unsafe fn Com_Error_fmt(_level: c_int, f: Fmt) -> ! {
+    let mut text = [0 as c_char; 1024];
 
-        vsnprintf(text.as_mut_ptr(), text.len(), error, argptr);
+    f(text.as_mut_ptr(), text.len());
 
-        trap_Error(va(c!("%s"), text.as_ptr()));
-    }
-    q3shared::variadic!(pub const Com_Error / 2 => com_error: unsafe extern "C" fn(c_int, *const c_char, ...) -> !);
+    trap_Error(va!(c!("%s"), text.as_ptr()));
+    std::process::abort()
+}
 
-    unsafe extern "C" fn com_printf(msg: *const c_char, argptr: VaList) {
-        let mut text = [0 as c_char; 1024];
+/// Com_Printf (com_printf!, the module's)
+pub unsafe fn Com_Printf_fmt(f: Fmt) {
+    let mut text = [0 as c_char; 1024];
 
-        vsnprintf(text.as_mut_ptr(), text.len(), msg, argptr);
+    f(text.as_mut_ptr(), text.len());
 
-        trap_Print(va(c!("%s"), text.as_ptr()));
-    }
-    q3shared::variadic!(pub const Com_Printf / 1 => com_printf: unsafe extern "C" fn(*const c_char, ...));
+    trap_Print(va!(c!("%s"), text.as_ptr()));
+}
+
+/// uiDC.Error and uiDC.Print, the C's Com_Error and Com_Printf: with the
+/// message formatted (ui_shared_h.rs)
+pub unsafe extern "C" fn DC_Error(level: c_int, msg: *const c_char) {
+    com_error!(level, c!("%s"), msg)
+}
+pub unsafe extern "C" fn DC_Print(msg: *const c_char) {
+    com_printf!(c!("%s"), msg)
 }
 
 // NeedCDAction, NeedCDKeyAction: #ifndef MISSIONPACK
@@ -67,37 +74,37 @@ pub unsafe extern "C" fn UI_Cvar_VariableString(var_name: *const c_char) -> *mut
 
 pub unsafe extern "C" fn UI_SetBestScores(newInfo: *mut postGameInfo_t, postGame: qboolean) {
     let n = &*newInfo;
-    trap_Cvar_Set(c!("ui_scoreAccuracy"), va(c!("%i%%"), n.accuracy));
-    trap_Cvar_Set(c!("ui_scoreImpressives"), va(c!("%i"), n.impressives));
-    trap_Cvar_Set(c!("ui_scoreExcellents"), va(c!("%i"), n.excellents));
-    trap_Cvar_Set(c!("ui_scoreDefends"), va(c!("%i"), n.defends));
-    trap_Cvar_Set(c!("ui_scoreAssists"), va(c!("%i"), n.assists));
-    trap_Cvar_Set(c!("ui_scoreGauntlets"), va(c!("%i"), n.gauntlets));
-    trap_Cvar_Set(c!("ui_scoreScore"), va(c!("%i"), n.score));
-    trap_Cvar_Set(c!("ui_scorePerfect"), va(c!("%i"), n.perfects));
-    trap_Cvar_Set(c!("ui_scoreTeam"), va(c!("%i to %i"), n.redScore, n.blueScore));
-    trap_Cvar_Set(c!("ui_scoreBase"), va(c!("%i"), n.baseScore));
-    trap_Cvar_Set(c!("ui_scoreTimeBonus"), va(c!("%i"), n.timeBonus));
-    trap_Cvar_Set(c!("ui_scoreSkillBonus"), va(c!("%i"), n.skillBonus));
-    trap_Cvar_Set(c!("ui_scoreShutoutBonus"), va(c!("%i"), n.shutoutBonus));
-    trap_Cvar_Set(c!("ui_scoreTime"), va(c!("%02i:%02i"), n.time / 60, n.time % 60));
-    trap_Cvar_Set(c!("ui_scoreCaptures"), va(c!("%i"), n.captures));
+    trap_Cvar_Set(c!("ui_scoreAccuracy"), va!(c!("%i%%"), n.accuracy));
+    trap_Cvar_Set(c!("ui_scoreImpressives"), va!(c!("%i"), n.impressives));
+    trap_Cvar_Set(c!("ui_scoreExcellents"), va!(c!("%i"), n.excellents));
+    trap_Cvar_Set(c!("ui_scoreDefends"), va!(c!("%i"), n.defends));
+    trap_Cvar_Set(c!("ui_scoreAssists"), va!(c!("%i"), n.assists));
+    trap_Cvar_Set(c!("ui_scoreGauntlets"), va!(c!("%i"), n.gauntlets));
+    trap_Cvar_Set(c!("ui_scoreScore"), va!(c!("%i"), n.score));
+    trap_Cvar_Set(c!("ui_scorePerfect"), va!(c!("%i"), n.perfects));
+    trap_Cvar_Set(c!("ui_scoreTeam"), va!(c!("%i to %i"), n.redScore, n.blueScore));
+    trap_Cvar_Set(c!("ui_scoreBase"), va!(c!("%i"), n.baseScore));
+    trap_Cvar_Set(c!("ui_scoreTimeBonus"), va!(c!("%i"), n.timeBonus));
+    trap_Cvar_Set(c!("ui_scoreSkillBonus"), va!(c!("%i"), n.skillBonus));
+    trap_Cvar_Set(c!("ui_scoreShutoutBonus"), va!(c!("%i"), n.shutoutBonus));
+    trap_Cvar_Set(c!("ui_scoreTime"), va!(c!("%02i:%02i"), n.time / 60, n.time % 60));
+    trap_Cvar_Set(c!("ui_scoreCaptures"), va!(c!("%i"), n.captures));
     if postGame != 0 {
-        trap_Cvar_Set(c!("ui_scoreAccuracy2"), va(c!("%i%%"), n.accuracy));
-        trap_Cvar_Set(c!("ui_scoreImpressives2"), va(c!("%i"), n.impressives));
-        trap_Cvar_Set(c!("ui_scoreExcellents2"), va(c!("%i"), n.excellents));
-        trap_Cvar_Set(c!("ui_scoreDefends2"), va(c!("%i"), n.defends));
-        trap_Cvar_Set(c!("ui_scoreAssists2"), va(c!("%i"), n.assists));
-        trap_Cvar_Set(c!("ui_scoreGauntlets2"), va(c!("%i"), n.gauntlets));
-        trap_Cvar_Set(c!("ui_scoreScore2"), va(c!("%i"), n.score));
-        trap_Cvar_Set(c!("ui_scorePerfect2"), va(c!("%i"), n.perfects));
-        trap_Cvar_Set(c!("ui_scoreTeam2"), va(c!("%i to %i"), n.redScore, n.blueScore));
-        trap_Cvar_Set(c!("ui_scoreBase2"), va(c!("%i"), n.baseScore));
-        trap_Cvar_Set(c!("ui_scoreTimeBonus2"), va(c!("%i"), n.timeBonus));
-        trap_Cvar_Set(c!("ui_scoreSkillBonus2"), va(c!("%i"), n.skillBonus));
-        trap_Cvar_Set(c!("ui_scoreShutoutBonus2"), va(c!("%i"), n.shutoutBonus));
-        trap_Cvar_Set(c!("ui_scoreTime2"), va(c!("%02i:%02i"), n.time / 60, n.time % 60));
-        trap_Cvar_Set(c!("ui_scoreCaptures2"), va(c!("%i"), n.captures));
+        trap_Cvar_Set(c!("ui_scoreAccuracy2"), va!(c!("%i%%"), n.accuracy));
+        trap_Cvar_Set(c!("ui_scoreImpressives2"), va!(c!("%i"), n.impressives));
+        trap_Cvar_Set(c!("ui_scoreExcellents2"), va!(c!("%i"), n.excellents));
+        trap_Cvar_Set(c!("ui_scoreDefends2"), va!(c!("%i"), n.defends));
+        trap_Cvar_Set(c!("ui_scoreAssists2"), va!(c!("%i"), n.assists));
+        trap_Cvar_Set(c!("ui_scoreGauntlets2"), va!(c!("%i"), n.gauntlets));
+        trap_Cvar_Set(c!("ui_scoreScore2"), va!(c!("%i"), n.score));
+        trap_Cvar_Set(c!("ui_scorePerfect2"), va!(c!("%i"), n.perfects));
+        trap_Cvar_Set(c!("ui_scoreTeam2"), va!(c!("%i to %i"), n.redScore, n.blueScore));
+        trap_Cvar_Set(c!("ui_scoreBase2"), va!(c!("%i"), n.baseScore));
+        trap_Cvar_Set(c!("ui_scoreTimeBonus2"), va!(c!("%i"), n.timeBonus));
+        trap_Cvar_Set(c!("ui_scoreSkillBonus2"), va!(c!("%i"), n.skillBonus));
+        trap_Cvar_Set(c!("ui_scoreShutoutBonus2"), va!(c!("%i"), n.shutoutBonus));
+        trap_Cvar_Set(c!("ui_scoreTime2"), va!(c!("%02i:%02i"), n.time / 60, n.time % 60));
+        trap_Cvar_Set(c!("ui_scoreCaptures2"), va!(c!("%i"), n.captures));
     }
 }
 
@@ -106,7 +113,7 @@ pub unsafe extern "C" fn UI_LoadBestScores(map: *const c_char, game: c_int) {
     let mut f: fileHandle_t = 0;
     let mut newInfo: postGameInfo_t = std::mem::zeroed();
     memset(addr_of_mut!(newInfo) as *mut c_void, 0, size_of::<postGameInfo_t>());
-    Com_sprintf(fileName.as_mut_ptr(), MAX_QPATH, c!("games/%s_%i.game"), map, game);
+    com_sprintf!(fileName.as_mut_ptr(), MAX_QPATH, c!("games/%s_%i.game"), map, game);
     if trap_FS_FOpenFile(fileName.as_ptr(), &mut f, FS_READ) >= 0 {
         let mut size: c_int = 0;
         trap_FS_Read(addr_of_mut!(size) as *mut c_void, size_of::<c_int>() as c_int, f);
@@ -117,7 +124,7 @@ pub unsafe extern "C" fn UI_LoadBestScores(map: *const c_char, game: c_int) {
     }
     UI_SetBestScores(&mut newInfo, qfalse);
 
-    Com_sprintf(
+    com_sprintf!(
         fileName.as_mut_ptr(),
         MAX_QPATH,
         c!("demos/%s_%d.dm_%d"),
@@ -161,7 +168,7 @@ pub unsafe extern "C" fn UI_ClearScores() {
                 break;
             }
             len = strlen(gameFile) as c_int;
-            if trap_FS_FOpenFile(va(c!("games/%s"), gameFile), &mut f, FS_WRITE) >= 0 {
+            if trap_FS_FOpenFile(va!(c!("games/%s"), gameFile), &mut f, FS_WRITE) >= 0 {
                 trap_FS_Write(addr_of_mut!(size) as *const c_void, size_of::<c_int>() as c_int, f);
                 trap_FS_Write(addr_of_mut!(newInfo) as *const c_void, size, f);
                 trap_FS_FCloseFile(f);
@@ -201,7 +208,7 @@ unsafe fn UI_CalcPostGameStats() {
     game = atoi(Info_ValueForKey(info.as_ptr(), c!("g_gametype")));
 
     // compose file name
-    Com_sprintf(fileName.as_mut_ptr(), MAX_QPATH, c!("games/%s_%i.game"), map.as_ptr(), game);
+    com_sprintf!(fileName.as_mut_ptr(), MAX_QPATH, c!("games/%s_%i.game"), map.as_ptr(), game);
     // see if we have one already
     memset(addr_of_mut!(oldInfo) as *mut c_void, 0, size_of::<postGameInfo_t>());
     if trap_FS_FOpenFile(fileName.as_ptr(), &mut f, FS_READ) >= 0 {
@@ -230,7 +237,7 @@ unsafe fn UI_CalcPostGameStats() {
     newInfo.time = c_ftoi((time as f32 - trap_Cvar_VariableValue(c!("ui_matchStartTime"))) / 1000.0);
     // unchecked in the C (see the module doc)
     if ui_currentMap.integer < 0 || ui_currentMap.integer >= MAX_MAPS || game < 0 || game >= MAX_GAMETYPES {
-        Com_Error(
+        com_error!(
             ERR_DROP as c_int,
             c!("UI_CalcPostGameStats: map %i, game type %i out of range"),
             ui_currentMap.integer,

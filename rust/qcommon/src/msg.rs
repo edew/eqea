@@ -28,8 +28,6 @@ const MAX_GENTITIES: c_int = 1 << GENTITYNUM_BITS;
 const MAX_STRING_CHARS: usize = 1024;
 const BIG_INFO_STRING: usize = 8192;
 
-use crate::common::{Com_Error, Com_Printf};
-
 fn shownet() -> c_int {
     // SAFETY: the host table is set before any message is parsed
     unsafe { crate::host::client().shownet() }
@@ -38,7 +36,7 @@ fn shownet() -> c_int {
 /// Com_Printf with a plain format string.
 fn print(fmt: &CStr) {
     // SAFETY: no conversions in fmt
-    unsafe { Com_Printf(fmt.as_ptr()) }
+    unsafe { com_printf!(fmt.as_ptr()) }
 }
 
 // ---- the Huffman tables ---------------------------------------------------
@@ -113,7 +111,7 @@ pub fn MSG_BeginReadingOOB(msg: &mut msg_t) {
 /// As MSG_Init for `data` and `length`.
 pub unsafe fn MSG_Copy(buf: &mut msg_t, data: *mut u8, length: c_int, src: &msg_t) {
     if length < src.cursize {
-        Com_Error(ERR_DROP, c"MSG_Copy: can't copy into a smaller msg_t buffer".as_ptr());
+        com_error!(ERR_DROP, c"MSG_Copy: can't copy into a smaller msg_t buffer".as_ptr());
     }
     *buf = *src;
     buf.data = data;
@@ -134,7 +132,7 @@ pub fn MSG_WriteBits(m: &mut msg_t, mut value: c_int, mut bits: c_int) {
     }
     if bits == 0 || bits < -31 || bits > 32 {
         // SAFETY: the format takes one int
-        unsafe { Com_Error(ERR_DROP, c"MSG_WriteBits: bad bits %i".as_ptr(), bits) };
+        unsafe { com_error!(ERR_DROP, c"MSG_WriteBits: bad bits %i".as_ptr(), bits) };
     }
     if bits < 0 {
         bits = -bits;
@@ -160,7 +158,7 @@ pub fn MSG_WriteBits(m: &mut msg_t, mut value: c_int, mut bits: c_int) {
                 m.bit += 8; // sic
             }
             // SAFETY: the format takes one int
-            _ => unsafe { Com_Error(ERR_DROP, c"can't read %d bits\n".as_ptr(), bits) },
+            _ => unsafe { com_error!(ERR_DROP, c"can't read %d bits\n".as_ptr(), bits) },
         }
     } else {
         value &= (0xffff_ffffu32 >> (32 - bits)) as c_int;
@@ -223,7 +221,7 @@ pub fn MSG_ReadBits(m: &mut msg_t, mut bits: c_int) -> c_int {
                 m.bit += 32;
             }
             // SAFETY: the format takes one int
-            _ => unsafe { Com_Error(ERR_DROP, c"can't read %d bits\n".as_ptr(), bits) },
+            _ => unsafe { com_error!(ERR_DROP, c"can't read %d bits\n".as_ptr(), bits) },
         }
     } else {
         let mut nbits = 0;
@@ -709,9 +707,9 @@ fn read_fields(msg: &mut msg_t, fields: &[NetField], lc: c_int, from: &[c_int], 
             // SAFETY: the format takes a string and an int or a double
             unsafe {
                 if float {
-                    Com_Printf(c"%s:%f ".as_ptr(), f.name.as_ptr(), f32::from_bits(v as u32) as f64);
+                    com_printf!(c"%s:%f ".as_ptr(), f.name.as_ptr(), f32::from_bits(v as u32) as f64);
                 } else {
-                    Com_Printf(conv.as_ptr(), f.name.as_ptr(), v);
+                    com_printf!(conv.as_ptr(), f.name.as_ptr(), v);
                 }
             }
         }
@@ -758,7 +756,7 @@ pub fn MSG_WriteDeltaEntity(msg: &mut msg_t, from: Option<&entityState_t>, to: O
     };
     if to.number < 0 || to.number >= MAX_GENTITIES {
         // SAFETY: the format takes one int
-        unsafe { Com_Error(ERR_FATAL, c"MSG_WriteDeltaEntity: Bad entity number: %i".as_ptr(), to.number) };
+        unsafe { com_error!(ERR_FATAL, c"MSG_WriteDeltaEntity: Bad entity number: %i".as_ptr(), to.number) };
     }
     // a NULL from with a non-NULL to is a crash in the C
     let from = from.expect("MSG_WriteDeltaEntity: no from");
@@ -794,7 +792,7 @@ fn bit_position(m: &msg_t) -> c_int {
 pub fn MSG_ReadDeltaEntity(msg: &mut msg_t, from: &entityState_t, to: &mut entityState_t, number: c_int) {
     if !(0..MAX_GENTITIES).contains(&number) {
         // SAFETY: the format takes one int
-        unsafe { Com_Error(ERR_DROP, c"Bad delta entity number: %i".as_ptr(), number) };
+        unsafe { com_error!(ERR_DROP, c"Bad delta entity number: %i".as_ptr(), number) };
     }
     let start_bit = bit_position(msg);
     let show = shownet() >= 2 || shownet() == -1;
@@ -805,7 +803,7 @@ pub fn MSG_ReadDeltaEntity(msg: &mut msg_t, from: &entityState_t, to: &mut entit
         to.number = MAX_GENTITIES - 1;
         if show {
             // SAFETY: the format takes two ints
-            unsafe { Com_Printf(c"%3i: #%-3i remove\n".as_ptr(), msg.readcount, number) };
+            unsafe { com_printf!(c"%3i: #%-3i remove\n".as_ptr(), msg.readcount, number) };
         }
         return;
     }
@@ -820,13 +818,13 @@ pub fn MSG_ReadDeltaEntity(msg: &mut msg_t, from: &entityState_t, to: &mut entit
     if show {
         // the C prints the number `to` had before
         // SAFETY: the format takes two ints
-        unsafe { Com_Printf(c"%3i: #%-3i ".as_ptr(), msg.readcount, to.number) };
+        unsafe { com_printf!(c"%3i: #%-3i ".as_ptr(), msg.readcount, to.number) };
     }
     to.number = number;
     read_fields(msg, &ENTITY_STATE_FIELDS, lc, from.words(), to.words_mut(), true, show);
     if show {
         // SAFETY: the format takes one int
-        unsafe { Com_Printf(c" (%i bits)\n".as_ptr(), bit_position(msg) - start_bit) };
+        unsafe { com_printf!(c" (%i bits)\n".as_ptr(), bit_position(msg) - start_bit) };
     }
 }
 
@@ -890,7 +888,7 @@ pub fn MSG_ReadDeltaPlayerstate(msg: &mut msg_t, from: Option<&playerState_t>, t
     let show = shownet() >= 2 || shownet() == -2;
     if show {
         // SAFETY: the format takes one int
-        unsafe { Com_Printf(c"%3i: playerstate ".as_ptr(), msg.readcount) };
+        unsafe { com_printf!(c"%3i: playerstate ".as_ptr(), msg.readcount) };
     }
 
     let lc = MSG_ReadByte(msg);
@@ -921,7 +919,7 @@ pub fn MSG_ReadDeltaPlayerstate(msg: &mut msg_t, from: Option<&playerState_t>, t
 
     if show {
         // SAFETY: the format takes one int
-        unsafe { Com_Printf(c" (%i bits)\n".as_ptr(), bit_position(msg) - start_bit) };
+        unsafe { com_printf!(c" (%i bits)\n".as_ptr(), bit_position(msg) - start_bit) };
     }
 }
 

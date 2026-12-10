@@ -106,7 +106,7 @@ pub unsafe fn IN_KeyDown(b: *mut kbutton_t) {
     } else if (*b).down[1] == 0 {
         (*b).down[1] = k;
     } else {
-        Com_Printf(c!("Three keys down for a button!\n"));
+        com_printf!(c!("Three keys down for a button!\n"));
         return;
     }
 
@@ -375,7 +375,7 @@ Joystick values stay set until changed
 */
 pub unsafe extern "C" fn CL_JoystickEvent(axis: c_int, value: c_int, _time: c_int) {
     if axis < 0 || axis >= MAX_JOYSTICK_AXIS as c_int {
-        Com_Error(ERR_DROP as c_int, c!("CL_JoystickEvent: bad axis %i"), axis);
+        com_error!(ERR_DROP as c_int, c!("CL_JoystickEvent: bad axis %i"), axis);
     }
     cl.joystickAxis[axis as usize] = value;
 }
@@ -450,7 +450,7 @@ pub unsafe fn CL_MouseMove(cmd: *mut usercmd_t) {
     accelSensitivity *= cl.cgameSensitivity;
 
     if rate != 0.0 && cv(cl_showMouseRate).integer != 0 {
-        Com_Printf(c!("%f : %f\n"), rate as f64, accelSensitivity as f64);
+        com_printf!(c!("%f : %f\n"), rate as f64, accelSensitivity as f64);
     }
 
     mx *= accelSensitivity;
@@ -743,11 +743,11 @@ pub unsafe fn CL_WritePacket() {
     count = cl.cmdNumber.wrapping_sub(cl.outPackets[oldPacketNum as usize].p_cmdNumber);
     if count > MAX_PACKET_USERCMDS {
         count = MAX_PACKET_USERCMDS;
-        Com_Printf(c!("MAX_PACKET_USERCMDS\n"));
+        com_printf!(c!("MAX_PACKET_USERCMDS\n"));
     }
     if count >= 1 {
         if cv(cl_showSend).integer != 0 {
-            Com_Printf(c!("(%i)"), count);
+            com_printf!(c!("(%i)"), count);
         }
 
         // begin a client move command
@@ -795,7 +795,7 @@ pub unsafe fn CL_WritePacket() {
     clc.lastPacketSentTime = cls.realtime;
 
     if cv(cl_showSend).integer != 0 {
-        Com_Printf(c!("%i "), buf.cursize);
+        com_printf!(c!("%i "), buf.cursize);
     }
 
     CL_Netchan_Transmit(addr_of_mut!(clc.netchan), &mut buf);
@@ -806,7 +806,7 @@ pub unsafe fn CL_WritePacket() {
     // TTimo: this causes a packet burst, which is bad karma for winsock
     // added a WARNING message, we'll see if there are legit situations where this happens
     while clc.netchan.unsentFragments != 0 {
-        Com_DPrintf(c!("WARNING: #462 unsent fragments (not supposed to happen!)\n"));
+        com_dprintf!(c!("WARNING: #462 unsent fragments (not supposed to happen!)\n"));
         CL_Netchan_TransmitNextFragment(addr_of_mut!(clc.netchan));
     }
 }
@@ -835,7 +835,7 @@ pub unsafe fn CL_SendCmd() {
     // don't send a packet if the last packet was sent too recently
     if CL_ReadyToSendPacket() == 0 {
         if cv(cl_showSend).integer != 0 {
-            Com_Printf(c!(". "));
+            com_printf!(c!(". "));
         }
         return;
     }

@@ -24,6 +24,9 @@
 
 #![allow(static_mut_refs, clippy::missing_safety_doc)]
 
+#[macro_use]
+extern crate q3shared;
+
 use std::ffi::{c_char, c_int, c_void, CStr};
 use std::ptr::{null, null_mut};
 
@@ -377,8 +380,8 @@ unsafe fn parse_step(c_side: bool, op: &ParseOp, data: &mut *mut c_char) -> (Vec
             match (c_side, e) {
                 (true, true) => ref_COM_ParseError(c"%s".as_ptr(), m.as_ptr()),
                 (true, false) => ref_COM_ParseWarning(c"%s".as_ptr(), m.as_ptr()),
-                (false, true) => port_parse_error(c"%s".as_ptr(), m.as_ptr()),
-                (false, false) => port_parse_warning(c"%s".as_ptr(), m.as_ptr()),
+                (false, true) => com_parse_error!(c"%s".as_ptr(), m.as_ptr()),
+                (false, false) => com_parse_warning!(c"%s".as_ptr(), m.as_ptr()),
             }
             null_mut()
         }
@@ -387,13 +390,7 @@ unsafe fn parse_step(c_side: bool, op: &ParseOp, data: &mut *mut c_char) -> (Vec
     (if tok.is_null() { vec![] } else { cstr(tok) }, line)
 }
 
-extern "C" {
-    // q_shared.rs's variadic entry points
-    #[link_name = "COM_ParseError"]
-    fn port_parse_error(format: *const c_char, ...);
-    #[link_name = "COM_ParseWarning"]
-    fn port_parse_warning(format: *const c_char, ...);
-}
+
 
 proptest! {
     #![proptest_config(ProptestConfig { cases: 400, ..ProptestConfig::default() })]
@@ -572,7 +569,7 @@ fn parse_edges() {
         assert!(dc.is_null() && dr.is_null());
         ref_COM_BeginParseSession(c"edges".as_ptr());
         s::COM_BeginParseSession(c"edges".as_ptr());
-        port_parse_error(c"x %d".as_ptr(), 3);
+        com_parse_error!(c"x %d".as_ptr(), 3);
         let a = take_output();
         ref_COM_ParseError(c"x %d".as_ptr(), 3);
         assert_eq!(take_output(), a);
@@ -607,15 +604,15 @@ proptest! {
         unsafe {
             match fmt {
                 0 => { both!("Com_sprintf", ref_Com_sprintf(p(&mut c), size as c_int, fmts[0].as_ptr(), a),
-                                            s::com_sprintf(p(&mut r), size as c_int, fmts[0].as_ptr(), a)); }
+                                            com_sprintf!(p(&mut r), size as c_int, fmts[0].as_ptr(), a)); }
                 1 => { both!("Com_sprintf", ref_Com_sprintf(p(&mut c), size as c_int, fmts[1].as_ptr(), a, n),
-                                            s::com_sprintf(p(&mut r), size as c_int, fmts[1].as_ptr(), a, n)); }
+                                            com_sprintf!(p(&mut r), size as c_int, fmts[1].as_ptr(), a, n)); }
                 2 => { both!("Com_sprintf", ref_Com_sprintf(p(&mut c), size as c_int, fmts[2].as_ptr(), n, a),
-                                            s::com_sprintf(p(&mut r), size as c_int, fmts[2].as_ptr(), n, a)); }
+                                            com_sprintf!(p(&mut r), size as c_int, fmts[2].as_ptr(), n, a)); }
                 _ => {
                     let a = if len > 30000 { c"".as_ptr() } else { a };
                     both!("Com_sprintf", ref_Com_sprintf(p(&mut c), size as c_int, fmts[3].as_ptr(), f as f64, a),
-                                         s::com_sprintf(p(&mut r), size as c_int, fmts[3].as_ptr(), f as f64, a));
+                                         com_sprintf!(p(&mut r), size as c_int, fmts[3].as_ptr(), f as f64, a));
                 }
             }
         }
@@ -630,12 +627,12 @@ proptest! {
             // two calls in a row: each side's two buffers in turn
             let c1 = ref_va(c"%s".as_ptr(), sa.as_ptr());
             let c2 = ref_va(c"%i%s".as_ptr(), n, sb.as_ptr());
-            let r1 = s::va_(c"%s".as_ptr(), sa.as_ptr());
-            let r2 = s::va_(c"%i%s".as_ptr(), n, sb.as_ptr());
+            let r1 = va!(c"%s".as_ptr(), sa.as_ptr());
+            let r2 = va!(c"%i%s".as_ptr(), n, sb.as_ptr());
             same!("va 1", cstr(c1), cstr(r1));
             same!("va 2", cstr(c2), cstr(r2));
             let c3 = ref_va(c"%s".as_ptr(), sb.as_ptr());
-            let r3 = s::va_(c"%s".as_ptr(), sb.as_ptr());
+            let r3 = va!(c"%s".as_ptr(), sb.as_ptr());
             same!("va 3 reuses the first buffer", c3 == c1, r3 == r1);
             same!("va 3", cstr(c3), cstr(r3));
         }

@@ -25,6 +25,14 @@
 
 use super::*;
 
+/// `PC_SourceError(handle, fmt, ...)`, a C variadic: formatted at the call
+/// site into the C's buffer by PC_SourceError_fmt
+macro_rules! pc_source_error {
+    ($handle:expr, $($t:tt)*) => {
+        PC_SourceError_fmt($handle, q3shared::cfmt!($($t)*))
+    };
+}
+
 include!("ui_shared/part_a.rs"); // ui_shared.c lines 1-1298
 include!("ui_shared/part_b.rs"); // lines 1299-2907
 include!("ui_shared/part_c.rs"); // lines 2908-4307

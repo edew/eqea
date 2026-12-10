@@ -428,4 +428,3 @@ pub type bot_settings_t = bot_settings_s;
 // which the module defines for the bg_*.c ports: C variadic entry points
 // (q3shared::variadic!'s const form), the module's own (each module linked
 // into the engine has its own: no C symbols)
-pub use super::g_main::def::{Com_Error, Com_Printf, G_Error, G_LogPrintf, G_Printf};

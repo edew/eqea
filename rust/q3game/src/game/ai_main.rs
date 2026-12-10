@@ -6,9 +6,9 @@
 //! the bot info config strings, interbreeding, and BotAI_Print and
 //! BotAI_BotInitialChat.
 //!
-//! BotAI_Print and BotAI_BotInitialChat are variadic: they are defined with
-//! `q3shared::variadic!` in the private module `def`; Rust code calls them
-//! through the `extern "C"` declarations in ai_main_h.rs.
+//! BotAI_Print and BotAI_BotInitialChat are C variadics: the calls are the
+//! macros botai_print! (the format, formatted at the call site) and
+//! botai_initial_chat! (the variables as a slice), defined in mod.rs.
 //!
 //! Found in the C:
 //! (The oracle's ub-patches 10 in rust/q3ref-game/ub-patches make
@@ -52,68 +52,59 @@ pub static mut bot_interbreedbots: vmCvar_t = unsafe { core::mem::zeroed() };
 pub static mut bot_interbreedcycle: vmCvar_t = unsafe { core::mem::zeroed() };
 pub static mut bot_interbreedwrite: vmCvar_t = unsafe { core::mem::zeroed() };
 
-pub(crate) mod def {
-    use super::*;
+/*
+==================
+BotAI_Print
+==================
+*/
+/// BotAI_Print (botai_print!)
+pub unsafe fn BotAI_Print_fmt(type_: c_int, f: Fmt) {
+    let mut str = [0 as c_char; 2048];
 
-    /*
-    ==================
-    BotAI_Print
-    ==================
-    */
-    unsafe extern "C" fn botai_print(type_: c_int, fmt: *const c_char, ap: VaList) {
-        let mut str = [0 as c_char; 2048];
+    f(str.as_mut_ptr(), str.len());
 
-        vsnprintf(str.as_mut_ptr(), str.len(), fmt, ap);
-
-        match type_ {
-            PRT_MESSAGE => {
-                G_Printf(c!("%s"), str.as_ptr());
-            }
-            PRT_WARNING => {
-                G_Printf(c!("^3Warning: %s"), str.as_ptr());
-            }
-            PRT_ERROR => {
-                G_Printf(c!("^1Error: %s"), str.as_ptr());
-            }
-            PRT_FATAL => {
-                G_Printf(c!("^1Fatal: %s"), str.as_ptr());
-            }
-            PRT_EXIT => {
-                G_Error(c!("^1Exit: %s"), str.as_ptr());
-            }
-            _ => {
-                G_Printf(c!("unknown print type\n"));
-            }
+    match type_ {
+        PRT_MESSAGE => {
+            g_printf!(c!("%s"), str.as_ptr());
+        }
+        PRT_WARNING => {
+            g_printf!(c!("^3Warning: %s"), str.as_ptr());
+        }
+        PRT_ERROR => {
+            g_printf!(c!("^1Error: %s"), str.as_ptr());
+        }
+        PRT_FATAL => {
+            g_printf!(c!("^1Fatal: %s"), str.as_ptr());
+        }
+        PRT_EXIT => {
+            g_error!(c!("^1Exit: %s"), str.as_ptr());
+        }
+        _ => {
+            g_printf!(c!("unknown print type\n"));
         }
     }
-    q3shared::variadic!(pub const BotAI_Print / 2 => botai_print: unsafe extern "C" fn(c_int, *mut c_char, ...));
+}
 
-    /*
-    ==================
-    BotAI_BotInitialChat
-    ==================
-    */
-    unsafe extern "C" fn botai_botinitialchat(bs: *mut bot_state_t, type_: *mut c_char, ap: VaList) {
-        let mcontext: c_int;
-        let mut p: *mut c_char;
-        let mut vars: [*mut c_char; MAX_MATCHVARIABLES as usize] = [null_mut(); MAX_MATCHVARIABLES as usize];
+/*
+==================
+BotAI_BotInitialChat
+==================
+*/
+/// BotAI_BotInitialChat (botai_initial_chat!): the C's variables are the
+/// variadic arguments up to the first NULL, at most MAX_MATCHVARIABLES
+pub unsafe fn BotAI_BotInitialChat(bs: *mut bot_state_t, type_: *mut c_char, args: &[*mut c_char]) {
+    let mcontext: c_int;
+    let mut vars: [*mut c_char; MAX_MATCHVARIABLES as usize] = [null_mut(); MAX_MATCHVARIABLES as usize];
 
-        p = (*ap).arg_i64() as *mut c_char;
-        for i in 0..MAX_MATCHVARIABLES as usize {
-            if p.is_null() {
-                break;
-            }
-            vars[i] = p;
-            p = (*ap).arg_i64() as *mut c_char;
-        }
-
-        mcontext = BotSynonymContext(bs);
-
-        trap_BotInitialChat(
-            (*bs).cs, type_, mcontext, vars[0], vars[1], vars[2], vars[3], vars[4], vars[5], vars[6], vars[7],
-        );
+    for (v, &p) in vars.iter_mut().zip(args.iter().take_while(|p| !p.is_null())) {
+        *v = p;
     }
-    q3shared::variadic!(pub const BotAI_BotInitialChat / 2 => botai_botinitialchat: unsafe extern "C" fn(*mut bot_state_t, *mut c_char, ...));
+
+    mcontext = BotSynonymContext(bs);
+
+    trap_BotInitialChat(
+        (*bs).cs, type_, mcontext, vars[0], vars[1], vars[2], vars[3], vars[4], vars[5], vars[6], vars[7],
+    );
 }
 
 /*
@@ -228,9 +219,9 @@ pub unsafe extern "C" fn BotTestAAS(origin: *mut vec_t) {
         }
         areanum = BotPointAreaNum(origin);
         if areanum != 0 {
-            BotAI_Print(PRT_MESSAGE, c!("\remtpy area") as *mut c_char);
+            botai_print!(PRT_MESSAGE, c!("\remtpy area") as *mut c_char);
         } else {
-            BotAI_Print(PRT_MESSAGE, c!("\r^1SOLID area") as *mut c_char);
+            botai_print!(PRT_MESSAGE, c!("\r^1SOLID area") as *mut c_char);
         }
     } else if bot_testclusters.integer != 0 {
         if trap_AAS_Initialized() == 0 {
@@ -238,10 +229,10 @@ pub unsafe extern "C" fn BotTestAAS(origin: *mut vec_t) {
         }
         areanum = BotPointAreaNum(origin);
         if areanum == 0 {
-            BotAI_Print(PRT_MESSAGE, c!("\r^1Solid!                              ") as *mut c_char);
+            botai_print!(PRT_MESSAGE, c!("\r^1Solid!                              ") as *mut c_char);
         } else {
             trap_AAS_AreaInfo(areanum, &mut info as *mut aas_areainfo_t as *mut c_void);
-            BotAI_Print(PRT_MESSAGE, c!("\rarea %d, cluster %d       ") as *mut c_char, areanum, info.cluster);
+            botai_print!(PRT_MESSAGE, c!("\rarea %d, cluster %d       ") as *mut c_char, areanum, info.cluster);
         }
     }
 }
@@ -283,14 +274,14 @@ pub unsafe extern "C" fn BotSetInfoConfigString(bs: *mut bot_state_t) {
         } else if gametype == GT_HARVESTER {
             if BotHarvesterCarryingCubes(bs) != 0 {
                 if BotTeam(bs) == TEAM_RED {
-                    Com_sprintf(
+                    com_sprintf!(
                         carrying.as_mut_ptr(),
                         carrying.len() as c_int,
                         c!("%2d"),
                         (*bs).inventory[INVENTORY_REDCUBE as usize],
                     );
                 } else {
-                    Com_sprintf(
+                    com_sprintf!(
                         carrying.as_mut_ptr(),
                         carrying.len() as c_int,
                         c!("%2d"),
@@ -305,52 +296,52 @@ pub unsafe extern "C" fn BotSetInfoConfigString(bs: *mut bot_state_t) {
     match (*bs).ltgtype {
         LTG_TEAMHELP => {
             EasyClientName((*bs).teammate, goalname.as_mut_ptr(), goalname.len() as c_int);
-            Com_sprintf(action.as_mut_ptr(), action_len, c!("helping %s"), goalname.as_ptr());
+            com_sprintf!(action.as_mut_ptr(), action_len, c!("helping %s"), goalname.as_ptr());
         }
         LTG_TEAMACCOMPANY => {
             EasyClientName((*bs).teammate, goalname.as_mut_ptr(), goalname.len() as c_int);
-            Com_sprintf(action.as_mut_ptr(), action_len, c!("accompanying %s"), goalname.as_ptr());
+            com_sprintf!(action.as_mut_ptr(), action_len, c!("accompanying %s"), goalname.as_ptr());
         }
         LTG_DEFENDKEYAREA => {
             trap_BotGoalName((*bs).teamgoal.number, goalname.as_mut_ptr(), goalname.len() as c_int);
-            Com_sprintf(action.as_mut_ptr(), action_len, c!("defending %s"), goalname.as_ptr());
+            com_sprintf!(action.as_mut_ptr(), action_len, c!("defending %s"), goalname.as_ptr());
         }
         LTG_GETITEM => {
             trap_BotGoalName((*bs).teamgoal.number, goalname.as_mut_ptr(), goalname.len() as c_int);
-            Com_sprintf(action.as_mut_ptr(), action_len, c!("getting item %s"), goalname.as_ptr());
+            com_sprintf!(action.as_mut_ptr(), action_len, c!("getting item %s"), goalname.as_ptr());
         }
         LTG_KILL => {
             ClientName((*bs).teamgoal.entitynum, goalname.as_mut_ptr(), goalname.len() as c_int);
-            Com_sprintf(action.as_mut_ptr(), action_len, c!("killing %s"), goalname.as_ptr());
+            com_sprintf!(action.as_mut_ptr(), action_len, c!("killing %s"), goalname.as_ptr());
         }
         LTG_CAMP | LTG_CAMPORDER => {
-            Com_sprintf(action.as_mut_ptr(), action_len, c!("camping"));
+            com_sprintf!(action.as_mut_ptr(), action_len, c!("camping"));
         }
         LTG_PATROL => {
-            Com_sprintf(action.as_mut_ptr(), action_len, c!("patrolling"));
+            com_sprintf!(action.as_mut_ptr(), action_len, c!("patrolling"));
         }
         LTG_GETFLAG => {
-            Com_sprintf(action.as_mut_ptr(), action_len, c!("capturing flag"));
+            com_sprintf!(action.as_mut_ptr(), action_len, c!("capturing flag"));
         }
         LTG_RUSHBASE => {
-            Com_sprintf(action.as_mut_ptr(), action_len, c!("rushing base"));
+            com_sprintf!(action.as_mut_ptr(), action_len, c!("rushing base"));
         }
         LTG_RETURNFLAG => {
-            Com_sprintf(action.as_mut_ptr(), action_len, c!("returning flag"));
+            com_sprintf!(action.as_mut_ptr(), action_len, c!("returning flag"));
         }
         LTG_ATTACKENEMYBASE => {
-            Com_sprintf(action.as_mut_ptr(), action_len, c!("attacking the enemy base"));
+            com_sprintf!(action.as_mut_ptr(), action_len, c!("attacking the enemy base"));
         }
         LTG_HARVEST => {
-            Com_sprintf(action.as_mut_ptr(), action_len, c!("harvesting"));
+            com_sprintf!(action.as_mut_ptr(), action_len, c!("harvesting"));
         }
         _ => {
             trap_BotGetTopGoal((*bs).gs, &mut goal as *mut bot_goal_t as *mut c_void);
             trap_BotGoalName(goal.number, goalname.as_mut_ptr(), goalname.len() as c_int);
-            Com_sprintf(action.as_mut_ptr(), action_len, c!("roaming %s"), goalname.as_ptr());
+            com_sprintf!(action.as_mut_ptr(), action_len, c!("roaming %s"), goalname.as_ptr());
         }
     }
-    cs = va(c!("l\\%s\\c\\%s\\a\\%s"), leader, carrying.as_ptr(), action.as_ptr());
+    cs = va!(c!("l\\%s\\c\\%s\\a\\%s"), leader, carrying.as_ptr(), action.as_ptr());
     trap_SetConfigstring(CS_BOTINFO + (*bs).client, cs);
 }
 
@@ -487,7 +478,7 @@ pub unsafe extern "C" fn BotInterbreeding() {
     }
     //make sure we are in tournament mode
     if gametype != GT_TOURNAMENT {
-        trap_Cvar_Set(c!("g_gametype"), va(c!("%d"), GT_TOURNAMENT));
+        trap_Cvar_Set(c!("g_gametype"), va!(c!("%d"), GT_TOURNAMENT));
         ExitLevel();
         return;
     }
@@ -504,7 +495,7 @@ pub unsafe extern "C" fn BotInterbreeding() {
     while i < bot_interbreedbots.integer {
         trap_SendConsoleCommand(
             EXEC_INSERT as c_int,
-            va(
+            va!(
                 c!("addbot %s 4 free %i %s%d\n"),
                 bot_interbreedchar.string.as_ptr(),
                 i.wrapping_mul(50),
@@ -898,7 +889,7 @@ pub unsafe extern "C" fn BotAI(client: c_int, thinktime: f32) -> c_int {
     //
     bs = botstates[client as usize];
     if bs.is_null() || (*bs).inuse == 0 {
-        BotAI_Print(PRT_FATAL, c!("BotAI: client %d is not setup\n") as *mut c_char, client);
+        botai_print!(PRT_FATAL, c!("BotAI: client %d is not setup\n") as *mut c_char, client);
         return qfalse as c_int;
     }
 
@@ -1007,7 +998,7 @@ pub unsafe extern "C" fn BotWriteSessionData(bs: *mut bot_state_t) {
     let s: *const c_char;
     let var: *const c_char;
 
-    s = va(
+    s = va!(
         c!("%i %i %i %i %i %i %i %i %f %f %f %f %f %f %f %f %f"),
         (*bs).lastgoal_decisionmaker,
         (*bs).lastgoal_ltgtype,
@@ -1028,7 +1019,7 @@ pub unsafe extern "C" fn BotWriteSessionData(bs: *mut bot_state_t) {
         (*bs).lastgoal_teamgoal.maxs[2] as f64,
     );
 
-    var = va(c!("botsession%i"), (*bs).client);
+    var = va!(c!("botsession%i"), (*bs).client);
 
     trap_Cvar_Set(var, s);
 }
@@ -1042,7 +1033,7 @@ pub unsafe extern "C" fn BotReadSessionData(bs: *mut bot_state_t) {
     let mut s = [0 as c_char; MAX_STRING_CHARS as usize];
     let var: *const c_char;
 
-    var = va(c!("botsession%i"), (*bs).client);
+    var = va!(c!("botsession%i"), (*bs).client);
     trap_Cvar_VariableStringBuffer(var, s.as_mut_ptr(), s.len() as c_int);
 
     sscanf(
@@ -1086,19 +1077,19 @@ pub unsafe extern "C" fn BotAISetupClient(client: c_int, settings: *mut bot_sett
     bs = botstates[client as usize];
 
     if !bs.is_null() && (*bs).inuse != 0 {
-        BotAI_Print(PRT_FATAL, c!("BotAISetupClient: client %d already setup\n") as *mut c_char, client);
+        botai_print!(PRT_FATAL, c!("BotAISetupClient: client %d already setup\n") as *mut c_char, client);
         return qfalse as c_int;
     }
 
     if trap_AAS_Initialized() == 0 {
-        BotAI_Print(PRT_FATAL, c!("AAS not initialized\n") as *mut c_char);
+        botai_print!(PRT_FATAL, c!("AAS not initialized\n") as *mut c_char);
         return qfalse as c_int;
     }
 
     //load the bot character
     (*bs).character = trap_BotLoadCharacter((*settings).characterfile.as_mut_ptr(), (*settings).skill);
     if (*bs).character == 0 {
-        BotAI_Print(
+        botai_print!(
             PRT_FATAL,
             c!("couldn't load skill %f from %s\n") as *mut c_char,
             (*settings).skill as f64,
@@ -1535,7 +1526,7 @@ pub unsafe extern "C" fn BotInitLibrary() -> c_int {
         strcpy(b, c!("8"));
     }
     trap_BotLibVarSet(c!("maxclients") as *mut c_char, b);
-    Com_sprintf(b, size, c!("%d"), MAX_GENTITIES);
+    com_sprintf!(b, size, c!("%d"), MAX_GENTITIES);
     trap_BotLibVarSet(c!("maxentities") as *mut c_char, b);
     //bsp checksum
     trap_Cvar_VariableStringBuffer(c!("sv_mapChecksum"), b, size);

@@ -512,7 +512,7 @@ pub unsafe extern "C" fn BotChat_EnterGame(bs: *mut bot_state_t) -> c_int {
     let a4 = BotMapTitle();
     let a1 = BotRandomOpponentName(bs);
     let a0 = EasyClientName((*bs).client, name.as_mut_ptr(), 32);
-    BotAI_BotInitialChat(
+    botai_initial_chat!(
         bs,
         s!("game_enter"),
         a0,                 // 0
@@ -563,7 +563,7 @@ pub unsafe extern "C" fn BotChat_ExitGame(bs: *mut bot_state_t) -> c_int {
     let a4 = BotMapTitle();
     let a1 = BotRandomOpponentName(bs);
     let a0 = EasyClientName((*bs).client, name.as_mut_ptr(), 32);
-    BotAI_BotInitialChat(
+    botai_initial_chat!(
         bs,
         s!("game_exit"),
         a0,                 // 0
@@ -615,7 +615,7 @@ pub unsafe extern "C" fn BotChat_StartLevel(bs: *mut bot_state_t) -> c_int {
         return qfalse as c_int;
     }
     let a0 = EasyClientName((*bs).client, name.as_mut_ptr(), 32);
-    BotAI_BotInitialChat(
+    botai_initial_chat!(
         bs,
         s!("level_start"),
         a0, // 0
@@ -670,7 +670,7 @@ pub unsafe extern "C" fn BotChat_EndLevel(bs: *mut bot_state_t) -> c_int {
         let a3 = BotLastClientInRankings();
         let a1 = BotRandomOpponentName(bs);
         let a0 = EasyClientName((*bs).client, name.as_mut_ptr(), 32);
-        BotAI_BotInitialChat(
+        botai_initial_chat!(
             bs,
             s!("level_end_victory"),
             a0,                 // 0
@@ -685,7 +685,7 @@ pub unsafe extern "C" fn BotChat_EndLevel(bs: *mut bot_state_t) -> c_int {
         let a2 = BotFirstClientInRankings();
         let a1 = BotRandomOpponentName(bs);
         let a0 = EasyClientName((*bs).client, name.as_mut_ptr(), 32);
-        BotAI_BotInitialChat(
+        botai_initial_chat!(
             bs,
             s!("level_end_lose"),
             a0,                 // 0
@@ -701,7 +701,7 @@ pub unsafe extern "C" fn BotChat_EndLevel(bs: *mut bot_state_t) -> c_int {
         let a2 = BotFirstClientInRankings();
         let a1 = BotRandomOpponentName(bs);
         let a0 = EasyClientName((*bs).client, name.as_mut_ptr(), 32);
-        BotAI_BotInitialChat(
+        botai_initial_chat!(
             bs,
             s!("level_end"),
             a0, // 0
@@ -769,7 +769,7 @@ pub unsafe extern "C" fn BotChat_Death(bs: *mut bot_state_t) -> c_int {
         if (*bs).lastkilledby == (*bs).client {
             return qfalse as c_int;
         }
-        BotAI_BotInitialChat(bs, s!("death_teammate"), name_p, null_mut::<c_char>());
+        botai_initial_chat!(bs, s!("death_teammate"), name_p, null_mut::<c_char>());
         (*bs).chatto = CHAT_TEAM;
     } else {
         //teamplay
@@ -779,13 +779,13 @@ pub unsafe extern "C" fn BotChat_Death(bs: *mut bot_state_t) -> c_int {
         }
         //
         if (*bs).botdeathtype == MOD_WATER {
-            BotAI_BotInitialChat(bs, s!("death_drown"), BotRandomOpponentName(bs), null_mut::<c_char>());
+            botai_initial_chat!(bs, s!("death_drown"), BotRandomOpponentName(bs), null_mut::<c_char>());
         } else if (*bs).botdeathtype == MOD_SLIME {
-            BotAI_BotInitialChat(bs, s!("death_slime"), BotRandomOpponentName(bs), null_mut::<c_char>());
+            botai_initial_chat!(bs, s!("death_slime"), BotRandomOpponentName(bs), null_mut::<c_char>());
         } else if (*bs).botdeathtype == MOD_LAVA {
-            BotAI_BotInitialChat(bs, s!("death_lava"), BotRandomOpponentName(bs), null_mut::<c_char>());
+            botai_initial_chat!(bs, s!("death_lava"), BotRandomOpponentName(bs), null_mut::<c_char>());
         } else if (*bs).botdeathtype == MOD_FALLING {
-            BotAI_BotInitialChat(bs, s!("death_cratered"), BotRandomOpponentName(bs), null_mut::<c_char>());
+            botai_initial_chat!(bs, s!("death_cratered"), BotRandomOpponentName(bs), null_mut::<c_char>());
         } else if (*bs).botsuicide != 0 //all other suicides by own weapon
             || (*bs).botdeathtype == MOD_CRUSH
             || (*bs).botdeathtype == MOD_SUICIDE
@@ -793,11 +793,11 @@ pub unsafe extern "C" fn BotChat_Death(bs: *mut bot_state_t) -> c_int {
             || (*bs).botdeathtype == MOD_TRIGGER_HURT
             || (*bs).botdeathtype == MOD_UNKNOWN
         {
-            BotAI_BotInitialChat(bs, s!("death_suicide"), BotRandomOpponentName(bs), null_mut::<c_char>());
+            botai_initial_chat!(bs, s!("death_suicide"), BotRandomOpponentName(bs), null_mut::<c_char>());
         } else if (*bs).botdeathtype == MOD_TELEFRAG {
-            BotAI_BotInitialChat(bs, s!("death_telefrag"), name_p, null_mut::<c_char>());
+            botai_initial_chat!(bs, s!("death_telefrag"), name_p, null_mut::<c_char>());
         } else if kamikaze_chat(bs, s!("death_kamikaze")) {
-            BotAI_BotInitialChat(bs, s!("death_kamikaze"), name_p, null_mut::<c_char>());
+            botai_initial_chat!(bs, s!("death_kamikaze"), name_p, null_mut::<c_char>());
         } else if ((*bs).botdeathtype == MOD_GAUNTLET
             || (*bs).botdeathtype == MOD_RAILGUN
             || (*bs).botdeathtype == MOD_BFG
@@ -805,7 +805,7 @@ pub unsafe extern "C" fn BotChat_Death(bs: *mut bot_state_t) -> c_int {
             && (random() as f64) < 0.5
         {
             if (*bs).botdeathtype == MOD_GAUNTLET {
-                BotAI_BotInitialChat(
+                botai_initial_chat!(
                     bs,
                     s!("death_gauntlet"),
                     name_p,                                            // 0
@@ -813,7 +813,7 @@ pub unsafe extern "C" fn BotChat_Death(bs: *mut bot_state_t) -> c_int {
                     null_mut::<c_char>(),
                 );
             } else if (*bs).botdeathtype == MOD_RAILGUN {
-                BotAI_BotInitialChat(
+                botai_initial_chat!(
                     bs,
                     s!("death_rail"),
                     name_p,                                            // 0
@@ -821,7 +821,7 @@ pub unsafe extern "C" fn BotChat_Death(bs: *mut bot_state_t) -> c_int {
                     null_mut::<c_char>(),
                 );
             } else {
-                BotAI_BotInitialChat(
+                botai_initial_chat!(
                     bs,
                     s!("death_bfg"),
                     name_p,                                            // 0
@@ -832,7 +832,7 @@ pub unsafe extern "C" fn BotChat_Death(bs: *mut bot_state_t) -> c_int {
         }
         //choose between insult and praise
         else if random() < trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_CHAT_INSULT, 0.0, 1.0) {
-            BotAI_BotInitialChat(
+            botai_initial_chat!(
                 bs,
                 s!("death_insult"),
                 name_p,                                            // 0
@@ -840,7 +840,7 @@ pub unsafe extern "C" fn BotChat_Death(bs: *mut bot_state_t) -> c_int {
                 null_mut::<c_char>(),
             );
         } else {
-            BotAI_BotInitialChat(
+            botai_initial_chat!(
                 bs,
                 s!("death_praise"),
                 name_p,                                            // 0
@@ -899,7 +899,7 @@ pub unsafe extern "C" fn BotChat_Kill(bs: *mut bot_state_t) -> c_int {
     //
     (*bs).chatto = CHAT_ALL;
     if TeamPlayIsOn() != 0 && BotSameTeam(bs, (*bs).lastkilledplayer) != 0 {
-        BotAI_BotInitialChat(bs, s!("kill_teammate"), name_p, null_mut::<c_char>());
+        botai_initial_chat!(bs, s!("kill_teammate"), name_p, null_mut::<c_char>());
         (*bs).chatto = CHAT_TEAM;
     } else {
         //don't chat in teamplay
@@ -909,19 +909,19 @@ pub unsafe extern "C" fn BotChat_Kill(bs: *mut bot_state_t) -> c_int {
         }
         //
         if (*bs).enemydeathtype == MOD_GAUNTLET {
-            BotAI_BotInitialChat(bs, s!("kill_gauntlet"), name_p, null_mut::<c_char>());
+            botai_initial_chat!(bs, s!("kill_gauntlet"), name_p, null_mut::<c_char>());
         } else if (*bs).enemydeathtype == MOD_RAILGUN {
-            BotAI_BotInitialChat(bs, s!("kill_rail"), name_p, null_mut::<c_char>());
+            botai_initial_chat!(bs, s!("kill_rail"), name_p, null_mut::<c_char>());
         } else if (*bs).enemydeathtype == MOD_TELEFRAG {
-            BotAI_BotInitialChat(bs, s!("kill_telefrag"), name_p, null_mut::<c_char>());
+            botai_initial_chat!(bs, s!("kill_telefrag"), name_p, null_mut::<c_char>());
         } else if kamikaze_chat(bs, s!("kill_kamikaze")) {
-            BotAI_BotInitialChat(bs, s!("kill_kamikaze"), name_p, null_mut::<c_char>());
+            botai_initial_chat!(bs, s!("kill_kamikaze"), name_p, null_mut::<c_char>());
         }
         //choose between insult and praise
         else if random() < trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_CHAT_INSULT, 0.0, 1.0) {
-            BotAI_BotInitialChat(bs, s!("kill_insult"), name_p, null_mut::<c_char>());
+            botai_initial_chat!(bs, s!("kill_insult"), name_p, null_mut::<c_char>());
         } else {
-            BotAI_BotInitialChat(bs, s!("kill_praise"), name_p, null_mut::<c_char>());
+            botai_initial_chat!(bs, s!("kill_praise"), name_p, null_mut::<c_char>());
         }
     }
     (*bs).lastchat_time = FloatTime();
@@ -975,7 +975,7 @@ pub unsafe extern "C" fn BotChat_EnemySuicide(bs: *mut bot_state_t) -> c_int {
     } else {
         strcpy(name.as_mut_ptr(), c!(""));
     }
-    BotAI_BotInitialChat(bs, s!("enemy_suicide"), name.as_mut_ptr(), null_mut::<c_char>());
+    botai_initial_chat!(bs, s!("enemy_suicide"), name.as_mut_ptr(), null_mut::<c_char>());
     (*bs).lastchat_time = FloatTime();
     (*bs).chatto = CHAT_ALL;
     qtrue as c_int
@@ -1039,7 +1039,7 @@ pub unsafe extern "C" fn BotChat_HitTalking(bs: *mut bot_state_t) -> c_int {
     );
     weap = BotWeaponNameForMeansOfDeath((*g_entities[(*bs).client as usize].client).lasthurt_client);
     //
-    BotAI_BotInitialChat(bs, s!("hit_talking"), name.as_mut_ptr(), weap, null_mut::<c_char>());
+    botai_initial_chat!(bs, s!("hit_talking"), name.as_mut_ptr(), weap, null_mut::<c_char>());
     (*bs).lastchat_time = FloatTime();
     (*bs).chatto = CHAT_ALL;
     qtrue as c_int
@@ -1109,7 +1109,7 @@ pub unsafe extern "C" fn BotChat_HitNoDeath(bs: *mut bot_state_t) -> c_int {
     ClientName(lasthurt_client, name.as_mut_ptr(), name.len() as c_int);
     weap = BotWeaponNameForMeansOfDeath((*g_entities[(*bs).client as usize].client).lasthurt_mod);
     //
-    BotAI_BotInitialChat(bs, s!("hit_nodeath"), name.as_mut_ptr(), weap, null_mut::<c_char>());
+    botai_initial_chat!(bs, s!("hit_nodeath"), name.as_mut_ptr(), weap, null_mut::<c_char>());
     (*bs).lastchat_time = FloatTime();
     (*bs).chatto = CHAT_ALL;
     qtrue as c_int
@@ -1166,7 +1166,7 @@ pub unsafe extern "C" fn BotChat_HitNoKill(bs: *mut bot_state_t) -> c_int {
     ClientName((*bs).enemy, name.as_mut_ptr(), name.len() as c_int);
     weap = BotWeaponNameForMeansOfDeath((*g_entities[(*bs).enemy as usize].client).lasthurt_mod);
     //
-    BotAI_BotInitialChat(bs, s!("hit_nokill"), name.as_mut_ptr(), weap, null_mut::<c_char>());
+    botai_initial_chat!(bs, s!("hit_nokill"), name.as_mut_ptr(), weap, null_mut::<c_char>());
     (*bs).lastchat_time = FloatTime();
     (*bs).chatto = CHAT_ALL;
     qtrue as c_int
@@ -1237,7 +1237,7 @@ pub unsafe extern "C" fn BotChat_Random(bs: *mut bot_state_t) -> c_int {
         let a5 = BotRandomWeaponName();
         let a4 = BotMapTitle();
         let a0 = BotRandomOpponentName(bs);
-        BotAI_BotInitialChat(
+        botai_initial_chat!(
             bs,
             s!("random_misc"),
             a0,                 // 0
@@ -1252,7 +1252,7 @@ pub unsafe extern "C" fn BotChat_Random(bs: *mut bot_state_t) -> c_int {
         let a5 = BotRandomWeaponName();
         let a4 = BotMapTitle();
         let a0 = BotRandomOpponentName(bs);
-        BotAI_BotInitialChat(
+        botai_initial_chat!(
             bs,
             s!("random_insult"),
             a0,                 // 0
@@ -1289,7 +1289,7 @@ unsafe fn chat_test(bs: *mut bot_state_t, type_: *mut c_char, vars: &mut dyn FnM
     let num = trap_BotNumInitialChats((*bs).cs, type_);
     for _ in 0..num.max(0) {
         let v = vars();
-        BotAI_BotInitialChat(bs, type_, v[0], v[1], v[2], v[3], v[4], v[5], v[6]);
+        botai_initial_chat!(bs, type_, v[0], v[1], v[2], v[3], v[4], v[5], v[6]);
         trap_BotEnterChat((*bs).cs, 0, CHAT_ALL);
     }
 }

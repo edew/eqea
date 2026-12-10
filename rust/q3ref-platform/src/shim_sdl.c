@@ -61,10 +61,20 @@ static void QDECL ri_Error( int errorLevel, const char *fmt, ... ) {
 	_exit( 71 );
 }
 
+/* The port's ri.Printf and ri.Error take the message formatted (q3types'
+   refimport_t; the port formats at the call site) */
+static void ri_PrintMsg( int printLevel, const char *msg ) {
+	ri_Printf( printLevel, "%s", msg );
+}
+
+static void ri_ErrorMsg( int errorLevel, const char *msg ) {
+	ri_Error( errorLevel, "%s", msg );
+}
+
 /* ri, and the renderer cvars at their tr_init.c defaults */
 void plt_sdl_init( void ) {
-	ri.Printf = ri_Printf;
-	ri.Error = ri_Error;
+	ri.Printf = (void (QDECL *)( int, const char *, ... ))ri_PrintMsg;
+	ri.Error = (void (QDECL *)( int, const char *, ... ))ri_ErrorMsg;
 	ri.Cvar_Get = Cvar_Get;
 	ri.Cvar_Set = Cvar_Set;
 	r_mode = plt_cvar( "r_mode", "3" );

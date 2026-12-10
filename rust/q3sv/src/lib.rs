@@ -27,6 +27,12 @@
     clippy::too_many_arguments
 )]
 
+#[macro_use]
+extern crate qcommon;
+
+#[macro_use]
+extern crate q3shared;
+
 /// sv_main.c's `SV_SendServerCommand(cl, fmt, ...)`: the command formatted
 /// with libc's `snprintf` into MAX_MSGLEN bytes (the C's `vsnprintf`), then
 /// sent by `sv_main::sv_send_server_command`.

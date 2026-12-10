@@ -66,7 +66,7 @@ unsafe extern "C" fn Demos_MenuEvent(ptr: *mut c_void, event: c_int) {
             UI_ForceMenuOff();
             trap_Cmd_ExecuteText(
                 EXEC_APPEND as c_int,
-                va(c!("demo %s\n"), *s_demos.list.itemnames.offset(s_demos.list.curvalue as isize)),
+                va!(c!("demo %s\n"), *s_demos.list.itemnames.offset(s_demos.list.curvalue as isize)),
             );
         }
 
@@ -194,7 +194,7 @@ unsafe fn Demos_MenuInit() {
     m.list.generic.y = 130;
     m.list.width = 16;
     m.list.height = 14;
-    Com_sprintf(
+    com_sprintf!(
         extension.as_mut_ptr(),
         extension.len() as c_int,
         c!("dm_%d"),

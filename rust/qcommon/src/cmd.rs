@@ -16,8 +16,8 @@ use std::ptr::{addr_of_mut, null_mut};
 
 use q3shared::c;
 use q3shared::libc::*;
-use q3shared::q_shared::{va_ as va, Q_stricmp, Q_strncpyz};
-use crate::common::{Com_Error, Com_Filter, Com_Printf, CopyString, Z_Free, ERR_FATAL};
+use q3shared::q_shared::{Q_stricmp, Q_strncpyz};
+use crate::common::{Com_Filter, CopyString, Z_Free, ERR_FATAL};
 use crate::sys::cvar_t;
 use crate::common::{S_Malloc, com_cl_running, com_sv_running};
 use crate::cvar::{Cvar_Command, Cvar_VariableString};
@@ -126,7 +126,7 @@ pub unsafe extern "C" fn Cbuf_Init() {
 pub unsafe extern "C" fn Cbuf_AddText(text: *const c_char) {
     let l = strlen(text) as c_int;
     if cmd_text.cursize + l >= cmd_text.maxsize {
-        Com_Printf(c!("Cbuf_AddText: overflow\n"));
+        com_printf!(c!("Cbuf_AddText: overflow\n"));
         return;
     }
     std::ptr::copy_nonoverlapping(text as *const u8, cmd_text.data.add(cmd_text.cursize as usize), l as usize);
@@ -138,7 +138,7 @@ pub unsafe extern "C" fn Cbuf_AddText(text: *const c_char) {
 pub unsafe extern "C" fn Cbuf_InsertText(text: *const c_char) {
     let len = strlen(text) as c_int + 1;
     if len + cmd_text.cursize > cmd_text.maxsize {
-        Com_Printf(c!("Cbuf_InsertText overflowed\n"));
+        com_printf!(c!("Cbuf_InsertText overflowed\n"));
         return;
     }
     // move the existing command text
@@ -161,7 +161,7 @@ pub unsafe extern "C" fn Cbuf_ExecuteText(exec_when: c_int, text: *const c_char)
         }
         EXEC_INSERT => Cbuf_InsertText(text),
         EXEC_APPEND => Cbuf_AddText(text),
-        _ => Com_Error(ERR_FATAL, c!("Cbuf_ExecuteText: bad exec_when")),
+        _ => com_error!(ERR_FATAL, c!("Cbuf_ExecuteText: bad exec_when")),
     }
 }
 
@@ -215,7 +215,7 @@ pub unsafe extern "C" fn Cbuf_Execute() {
 
 pub unsafe extern "C" fn Cmd_Exec_f() {
     if Cmd_Argc() != 2 {
-        Com_Printf(c!("exec <filename> : execute a script file\n"));
+        com_printf!(c!("exec <filename> : execute a script file\n"));
         return;
     }
     let mut filename = [0 as c_char; MAX_QPATH];
@@ -224,10 +224,10 @@ pub unsafe extern "C" fn Cmd_Exec_f() {
     let mut f: *mut c_void = null_mut();
     FS_ReadFile(filename.as_ptr(), &mut f);
     if f.is_null() {
-        Com_Printf(c!("couldn't exec %s\n"), Cmd_Argv(1));
+        com_printf!(c!("couldn't exec %s\n"), Cmd_Argv(1));
         return;
     }
-    Com_Printf(c!("execing %s\n"), Cmd_Argv(1));
+    com_printf!(c!("execing %s\n"), Cmd_Argv(1));
     Cbuf_InsertText(f as *const c_char);
     FS_FreeFile(f);
 }
@@ -235,19 +235,19 @@ pub unsafe extern "C" fn Cmd_Exec_f() {
 /// Inserts the current value of a variable as command text.
 pub unsafe extern "C" fn Cmd_Vstr_f() {
     if Cmd_Argc() != 2 {
-        Com_Printf(c!("vstr <variablename> : execute a variable command\n"));
+        com_printf!(c!("vstr <variablename> : execute a variable command\n"));
         return;
     }
     let v = Cvar_VariableString(Cmd_Argv(1));
-    Cbuf_InsertText(va(c!("%s\n") as *mut c_char, v));
+    Cbuf_InsertText(va!(c!("%s\n") as *mut c_char, v));
 }
 
 /// Prints the rest of the line to the console.
 pub unsafe extern "C" fn Cmd_Echo_f() {
     for i in 1..Cmd_Argc() {
-        Com_Printf(c!("%s "), Cmd_Argv(i));
+        com_printf!(c!("%s "), Cmd_Argv(i));
     }
-    Com_Printf(c!("\n"));
+    com_printf!(c!("\n"));
 }
 
 #[no_mangle]
@@ -418,7 +418,7 @@ pub unsafe extern "C" fn Cmd_AddCommand(cmd_name: *const c_char, function: XComm
         if strcmp(cmd_name, (*cmd).name) == 0 {
             // allow completion-only commands to be silently doubled
             if function.is_some() {
-                Com_Printf(c!("Cmd_AddCommand: %s already defined\n"), cmd_name);
+                com_printf!(c!("Cmd_AddCommand: %s already defined\n"), cmd_name);
             }
             return;
         }
@@ -515,12 +515,12 @@ pub unsafe extern "C" fn Cmd_List_f() {
     let mut cmd = CMD_FUNCTIONS;
     while !cmd.is_null() {
         if match_.is_null() || Com_Filter(match_, (*cmd).name, 0) != 0 {
-            Com_Printf(c!("%s\n"), (*cmd).name);
+            com_printf!(c!("%s\n"), (*cmd).name);
             i += 1;
         }
         cmd = (*cmd).next;
     }
-    Com_Printf(c!("%i commands\n"), i);
+    com_printf!(c!("%i commands\n"), i);
 }
 
 #[no_mangle]

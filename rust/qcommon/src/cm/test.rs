@@ -7,7 +7,7 @@ use std::ptr::write_bytes;
 use super::load::{c_pointcontents, cm, cm_noAreas, CM_ClipHandleToModel};
 use super::*;
 use q3shared::c;
-use crate::common::{Com_Error, ERR_DROP};
+use crate::common::ERR_DROP;
 use crate::sys::{byte, cLeaf_t, leafList_t};
 
 pub unsafe fn CM_PointLeafnum_r(p: *const f32, mut num: c_int) -> c_int {
@@ -219,7 +219,7 @@ pub unsafe fn CM_FloodArea_r(area_num: c_int, floodnum: c_int) {
         if (*area).floodnum == floodnum {
             return;
         }
-        Com_Error(ERR_DROP, c!("FloodArea_r: reflooded"));
+        com_error!(ERR_DROP, c!("FloodArea_r: reflooded"));
     }
 
     (*area).floodnum = floodnum;
@@ -256,7 +256,7 @@ pub unsafe extern "C" fn CM_AdjustAreaPortalState(area1: c_int, area2: c_int, op
     }
 
     if area1 >= cm.numAreas || area2 >= cm.numAreas {
-        Com_Error(ERR_DROP, c!("CM_ChangeAreaPortalState: bad area number"));
+        com_error!(ERR_DROP, c!("CM_ChangeAreaPortalState: bad area number"));
     }
 
     let a12 = cm.areaPortals.add((area1 * cm.numAreas + area2) as usize);
@@ -268,7 +268,7 @@ pub unsafe extern "C" fn CM_AdjustAreaPortalState(area1: c_int, area2: c_int, op
         *a12 = (*a12).wrapping_sub(1);
         *a21 = (*a21).wrapping_sub(1);
         if *a21 < 0 {
-            Com_Error(
+            com_error!(
                 ERR_DROP,
                 c!("CM_AdjustAreaPortalState: negative reference count"),
             );
@@ -289,7 +289,7 @@ pub unsafe extern "C" fn CM_AreasConnected(area1: c_int, area2: c_int) -> c_int 
     }
 
     if area1 >= cm.numAreas || area2 >= cm.numAreas {
-        Com_Error(ERR_DROP, c!("area >= cm.numAreas"));
+        com_error!(ERR_DROP, c!("area >= cm.numAreas"));
     }
 
     ((*cm.areas.add(area1 as usize)).floodnum == (*cm.areas.add(area2 as usize)).floodnum) as c_int

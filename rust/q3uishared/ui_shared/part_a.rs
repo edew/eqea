@@ -229,12 +229,12 @@ pub unsafe extern "C" fn String_Alloc(p: *const c_char) -> *const c_char {
 #[allow(dead_code)] // the ui's (q3ui-mp); the missionpack cgame does not call it
 pub unsafe extern "C" fn String_Report() {
     let mut f: f32;
-    Com_Printf(c!("Memory/String Pool Info\n"));
-    Com_Printf(c!("----------------\n"));
+    com_printf!(c!("Memory/String Pool Info\n"));
+    com_printf!(c!("----------------\n"));
     f = strPoolIndex as f32;
     f /= STRING_POOL_SIZE as f32;
     f *= 100.0;
-    Com_Printf(
+    com_printf!(
         c!("String Pool is %.1f%% full, %i bytes out of %i used.\n"),
         f as f64,
         strPoolIndex,
@@ -243,7 +243,7 @@ pub unsafe extern "C" fn String_Report() {
     f = allocPoint as f32;
     f /= MEM_POOL_SIZE as f32;
     f *= 100.0;
-    Com_Printf(
+    com_printf!(
         c!("Memory Pool is %.1f%% full, %i bytes out of %i used.\n"),
         f as f64,
         allocPoint,
@@ -279,35 +279,26 @@ pub unsafe extern "C" fn String_Init() {
 PC_SourceError
 =================
 */
-unsafe extern "C" fn pc_source_error_v(handle: c_int, format: *const c_char, argptr: VaList) {
+/// PC_SourceError (pc_source_error!; a C variadic)
+unsafe fn PC_SourceError_fmt(handle: c_int, f: Fmt) {
     let mut line: c_int;
     let mut filename = [0 as c_char; 128];
     static mut string: [c_char; 4096] = [0; 4096];
 
     // Found in the C: vsprintf, unbounded
-    vsnprintf(addr_of_mut!(string) as *mut c_char, 4096, format, argptr);
+    f(addr_of_mut!(string) as *mut c_char, 4096);
 
     filename[0] = 0;
     line = 0;
     trap_PC_SourceFileAndLine(handle, filename.as_mut_ptr(), &mut line);
 
-    Com_Printf(
+    com_printf!(
         c!("^1ERROR: %s, line %d: %s\n"),
         filename.as_ptr(),
         line,
         addr_of!(string) as *const c_char,
     );
 }
-
-// The variadic entry point (C: `void PC_SourceError(int handle, char
-// *format, ...)`), in a submodule so its Rust name stays free for the
-// declaration below, through which the Rust callers call them.
-mod ui_shared_variadics {
-    use super::*;
-    q3shared::variadic!(pub const PC_SourceError / 2 => super::pc_source_error_v: unsafe extern "C" fn(c_int, *const c_char, ...));
-}
-
-pub use ui_shared_variadics::PC_SourceError;
 
 /*
 =================
@@ -365,7 +356,7 @@ pub unsafe extern "C" fn PC_Float_Parse(handle: c_int, f: *mut f32) -> qboolean 
         negative = qtrue as c_int;
     }
     if token.type_ != TT_NUMBER {
-        PC_SourceError(handle, c!("expected float but found %s\n"), token.string.as_ptr());
+        pc_source_error!(handle, c!("expected float but found %s\n"), token.string.as_ptr());
         return qfalse;
     }
     if negative != 0 {
@@ -452,7 +443,7 @@ pub unsafe extern "C" fn PC_Int_Parse(handle: c_int, i: *mut c_int) -> qboolean 
         negative = qtrue as c_int;
     }
     if token.type_ != TT_NUMBER {
-        PC_SourceError(handle, c!("expected integer but found %s\n"), token.string.as_ptr());
+        pc_source_error!(handle, c!("expected integer but found %s\n"), token.string.as_ptr());
         return qfalse;
     }
     *i = token.intvalue;
@@ -561,7 +552,7 @@ pub unsafe extern "C" fn PC_Script_Parse(handle: c_int, out: *mut *const c_char)
         }
 
         if token.string[1] != 0 {
-            Q_strcat(script.as_mut_ptr(), 1024, va(c!("\"%s\""), token.string.as_ptr()));
+            Q_strcat(script.as_mut_ptr(), 1024, va!(c!("\"%s\""), token.string.as_ptr()));
         } else {
             Q_strcat(script.as_mut_ptr(), 1024, token.string.as_ptr());
         }
@@ -1333,7 +1324,7 @@ pub unsafe extern "C" fn Script_SetCvar(_item: *mut itemDef_t, args: *mut *mut c
 pub unsafe extern "C" fn Script_Exec(_item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut val: *const c_char = null();
     if String_Parse(args, &mut val) != 0 {
-        (*DC).executeText.unwrap()(EXEC_APPEND as c_int, va(c!("%s ; "), val));
+        (*DC).executeText.unwrap()(EXEC_APPEND as c_int, va!(c!("%s ; "), val));
     }
 }
 

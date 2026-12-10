@@ -16,7 +16,7 @@ use super::polylib::*;
 use super::*;
 use q3shared::c;
 use crate::cvar::Cvar_Get;
-use crate::common::{Com_DPrintf, Com_Error, Com_Printf, ERR_DROP, ERR_FATAL};
+use crate::common::{ERR_DROP, ERR_FATAL};
 use crate::sys::{
     cGrid_t, cvar_t, facet_t, patchCollide_s, patchCollide_t, patchPlane_t, traceWork_t, vec3_t,
     winding_t,
@@ -396,7 +396,7 @@ pub unsafe fn CM_SnapVector(normal: *mut f32) {
 
 unsafe fn add_plane(plane: &[f32]) -> c_int {
     if NUM_PLANES == MAX_PATCH_PLANES {
-        Com_Error(ERR_DROP, c!("MAX_PATCH_PLANES"));
+        com_error!(ERR_DROP, c!("MAX_PATCH_PLANES"));
     }
     let p = &mut PLANES[NUM_PLANES as usize];
     p.plane.copy_from_slice(&plane[..4]);
@@ -473,7 +473,7 @@ unsafe fn grid_plane(grid_planes: &GridPlanes, i: usize, j: usize, tri: usize) -
     }
 
     // should never happen
-    Com_Printf(c!("WARNING: CM_GridPlane unresolvable\n"));
+    com_printf!(c!("WARNING: CM_GridPlane unresolvable\n"));
     -1
 }
 
@@ -492,7 +492,7 @@ unsafe fn edge_plane_num(
         1 => (&pts[i + 1][j], &pts[i + 1][j + 1], 0, false), // right border
         4 => (&pts[i + 1][j + 1], &pts[i][j], 0, false), // diagonal out of triangle 0
         5 => (&pts[i][j], &pts[i + 1][j + 1], 1, false), // diagonal out of triangle 1
-        _ => Com_Error(ERR_DROP, c!("CM_EdgePlaneNum: bad k")),
+        _ => com_error!(ERR_DROP, c!("CM_EdgePlaneNum: bad k")),
     };
     let p = grid_plane(grid_planes, i, j, tri);
     let up = ma(p1, 4.0, &edge_up_plane(p));
@@ -528,7 +528,7 @@ unsafe fn set_border_inward(facet: *mut facet_t, grid: &cGrid_t, i: usize, j: us
             points[2] = &pts[i][j];
             num_points = 3;
         }
-        _ => Com_Error(ERR_FATAL, c!("CM_SetBorderInward: bad parameter")),
+        _ => com_error!(ERR_FATAL, c!("CM_SetBorderInward: bad parameter")),
     }
 
     for k in 0..(*facet).numBorders as usize {
@@ -554,7 +554,7 @@ unsafe fn set_border_inward(facet: *mut facet_t, grid: &cGrid_t, i: usize, j: us
             *border_planes(facet).add(k) = -1;
         } else {
             // bisecting side border
-            Com_DPrintf(c!("WARNING: CM_SetBorderInward: mixed plane sides\n"));
+            com_dprintf!(c!("WARNING: CM_SetBorderInward: mixed plane sides\n"));
             *border_inward(facet).add(k) = 0;
             if !DEBUG_BLOCK {
                 DEBUG_BLOCK = true;
@@ -629,7 +629,7 @@ unsafe fn validate_facet(facet: *mut facet_t) -> bool {
 unsafe fn push_border(facet: *mut facet_t, plane: *mut f32, flipped: &mut c_int) {
     let n = (*facet).numBorders as usize;
     if (*facet).numBorders > MAX_BORDERS {
-        Com_Printf(c!("ERROR: too many bevels\n"));
+        com_printf!(c!("ERROR: too many bevels\n"));
     }
     *border_planes(facet).add(n) = CM_FindPlane2(plane, flipped);
 }
@@ -790,7 +790,7 @@ pub unsafe extern "C" fn CM_AddFacetBevels(facet: *mut facet_t) {
 
                     for k in 0..n {
                         if *border_planes(facet).add(n) == *border_planes(facet).add(k) {
-                            Com_Printf(c!("WARNING: bevel plane already used\n"));
+                            com_printf!(c!("WARNING: bevel plane already used\n"));
                         }
                     }
 
@@ -805,7 +805,7 @@ pub unsafe extern "C" fn CM_AddFacetBevels(facet: *mut facet_t) {
                     }
                     ChopWindingInPlace(&mut w2, newplane.as_mut_ptr(), newplane[3], 0.1f32);
                     if w2.is_null() {
-                        Com_DPrintf(c!("WARNING: CM_AddFacetBevels... invalid bevel\n"));
+                        com_dprintf!(c!("WARNING: CM_AddFacetBevels... invalid bevel\n"));
                         dir += 2;
                         continue;
                     } else {
@@ -833,7 +833,7 @@ pub unsafe extern "C" fn CM_AddFacetBevels(facet: *mut facet_t) {
 /// A new facet at facets[numFacets], cleared.
 unsafe fn next_facet() -> *mut facet_t {
     if NUM_FACETS == MAX_FACETS {
-        Com_Error(ERR_DROP, c!("MAX_FACETS"));
+        com_error!(ERR_DROP, c!("MAX_FACETS"));
     }
     let facet = addr_of_mut!(FACETS[NUM_FACETS as usize]);
     write_bytes(facet, 0, 1);
@@ -991,7 +991,7 @@ pub unsafe fn CM_GeneratePatchCollide(
     points: *mut vec3_t,
 ) -> *mut patchCollide_s {
     if width <= 2 || height <= 2 || points.is_null() {
-        Com_Error(
+        com_error!(
             ERR_DROP,
             c!("CM_GeneratePatchFacets: bad parameters: (%i, %i, %p)"),
             width,
@@ -1001,14 +1001,14 @@ pub unsafe fn CM_GeneratePatchCollide(
     }
 
     if width & 1 == 0 || height & 1 == 0 {
-        Com_Error(
+        com_error!(
             ERR_DROP,
             c!("CM_GeneratePatchFacets: even sizes are invalid for quadratic meshes"),
         );
     }
 
     if width > MAX_GRID_SIZE || height > MAX_GRID_SIZE {
-        Com_Error(
+        com_error!(
             ERR_DROP,
             c!("CM_GeneratePatchFacets: source is > MAX_GRID_SIZE"),
         );
@@ -1516,7 +1516,7 @@ pub unsafe extern "C" fn CM_DrawDebugSurface(draw_poly: DrawPoly) {
                 }
                 FreeWinding(w);
             } else {
-                Com_Printf(c!("winding chopped away by border planes\n"));
+                com_printf!(c!("winding chopped away by border planes\n"));
             }
         }
     }

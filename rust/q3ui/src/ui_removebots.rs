@@ -76,7 +76,7 @@ unsafe extern "C" fn UI_RemoveBotsMenu_DeleteEvent(_ptr: *mut c_void, event: c_i
     let r = &*addr_of!(removeBotsMenuInfo);
     trap_Cmd_ExecuteText(
         EXEC_APPEND as c_int,
-        va(
+        va!(
             c!("clientkick %i\n"),
             *r.botClientNums.as_ptr().offset((r.baseBotNum + r.selectedBotNum) as isize),
         ),

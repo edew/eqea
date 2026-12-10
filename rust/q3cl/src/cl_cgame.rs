@@ -116,7 +116,7 @@ pub unsafe fn CL_GetUserCmd(cmdNumber: c_int, ucmd: *mut usercmd_t) -> c_int {
 
     // can't return anything that we haven't created yet
     if cmdNumber > cl.cmdNumber {
-        Com_Error(ERR_DROP as c_int, c!("CL_GetUserCmd: %i >= %i"), cmdNumber, cl.cmdNumber);
+        com_error!(ERR_DROP as c_int, c!("CL_GetUserCmd: %i >= %i"), cmdNumber, cl.cmdNumber);
     }
 
     // the usercmd has been overwritten in the wrapping
@@ -142,7 +142,7 @@ CL_GetParseEntityState
 pub unsafe fn CL_GetParseEntityState(parseEntityNumber: c_int, state: *mut entityState_t) -> c_int {
     // can't return anything that hasn't been parsed yet
     if parseEntityNumber >= cl.parseEntitiesNum {
-        Com_Error(
+        com_error!(
             ERR_DROP as c_int,
             c!("CL_GetParseEntityState: %i >= %i"),
             parseEntityNumber,
@@ -179,7 +179,7 @@ pub unsafe fn CL_GetSnapshot(snapshotNumber: c_int, snapshot: *mut snapshot_t) -
     let mut count: c_int;
 
     if snapshotNumber > cl.snap.messageNum {
-        Com_Error(ERR_DROP as c_int, c!("CL_GetSnapshot: snapshotNumber > cl.snapshot.messageNum"));
+        com_error!(ERR_DROP as c_int, c!("CL_GetSnapshot: snapshotNumber > cl.snapshot.messageNum"));
     }
 
     // if the frame has fallen out of the circular buffer, we can't return it
@@ -212,7 +212,7 @@ pub unsafe fn CL_GetSnapshot(snapshotNumber: c_int, snapshot: *mut snapshot_t) -
     (*snapshot).ps = (*clSnap).ps;
     count = (*clSnap).numEntities;
     if count > MAX_ENTITIES_IN_SNAPSHOT {
-        Com_DPrintf(c!("CL_GetSnapshot: truncated %i entities to %i\n"), count, MAX_ENTITIES_IN_SNAPSHOT);
+        com_dprintf!(c!("CL_GetSnapshot: truncated %i entities to %i\n"), count, MAX_ENTITIES_IN_SNAPSHOT);
         count = MAX_ENTITIES_IN_SNAPSHOT;
     }
     (*snapshot).numEntities = count;
@@ -251,7 +251,7 @@ CL_CgameError
 =====================
 */
 pub unsafe fn CL_CgameError(string: *const c_char) {
-    Com_Error(ERR_DROP as c_int, c!("%s"), string);
+    com_error!(ERR_DROP as c_int, c!("%s"), string);
 }
 
 /*
@@ -269,7 +269,7 @@ pub unsafe fn CL_ConfigstringModified() {
 
     index = atoi(Cmd_Argv(1));
     if !(0..MAX_CONFIGSTRINGS).contains(&index) {
-        Com_Error(ERR_DROP as c_int, c!("configstring > MAX_CONFIGSTRINGS"));
+        com_error!(ERR_DROP as c_int, c!("configstring > MAX_CONFIGSTRINGS"));
     }
     // get everything after "cs <num>"
     s = Cmd_ArgsFrom(2);
@@ -300,7 +300,7 @@ pub unsafe fn CL_ConfigstringModified() {
         len = strlen(dup) as c_int;
 
         if len + 1 + cl.gameState.dataCount > MAX_GAMESTATE_CHARS {
-            Com_Error(ERR_DROP as c_int, c!("MAX_GAMESTATE_CHARS exceeded"));
+            com_error!(ERR_DROP as c_int, c!("MAX_GAMESTATE_CHARS exceeded"));
         }
 
         // append it to the gameState string buffer
@@ -342,17 +342,17 @@ pub unsafe fn CL_GetServerCommand(serverCommandNumber: c_int) -> c_int {
         if clc.demoplaying != 0 {
             return QFALSE;
         }
-        Com_Error(ERR_DROP as c_int, c!("CL_GetServerCommand: a reliable command was cycled out"));
+        com_error!(ERR_DROP as c_int, c!("CL_GetServerCommand: a reliable command was cycled out"));
     }
 
     if serverCommandNumber > clc.serverCommandSequence {
-        Com_Error(ERR_DROP as c_int, c!("CL_GetServerCommand: requested a command not received"));
+        com_error!(ERR_DROP as c_int, c!("CL_GetServerCommand: requested a command not received"));
     }
 
     s = clc.serverCommands[(serverCommandNumber & (MAX_RELIABLE_COMMANDS - 1)) as usize].as_mut_ptr();
     clc.lastExecutedServerCommand = serverCommandNumber;
 
-    Com_DPrintf(c!("serverCommand: %i : %s\n"), serverCommandNumber, s);
+    com_dprintf!(c!("serverCommand: %i : %s\n"), serverCommandNumber, s);
 
     // rescan:
     loop {
@@ -365,21 +365,21 @@ pub unsafe fn CL_GetServerCommand(serverCommandNumber: c_int) -> c_int {
             // allow server to indicate why they were disconnected
             if argc >= 2 {
                 // the C passes the va() result as the format (see the module doc)
-                Com_Error(ERR_SERVERDISCONNECT as c_int, c!("%s"), va(c!("Server Disconnected - %s"), Cmd_Argv(1)));
+                com_error!(ERR_SERVERDISCONNECT as c_int, c!("%s"), va!(c!("Server Disconnected - %s"), Cmd_Argv(1)));
             } else {
-                Com_Error(ERR_SERVERDISCONNECT as c_int, c!("Server disconnected\n"));
+                com_error!(ERR_SERVERDISCONNECT as c_int, c!("Server disconnected\n"));
             }
         }
 
         if strcmp(cmd, c!("bcs0")) == 0 {
-            Com_sprintf(big, BIG_INFO_STRING, c!("cs %s \"%s"), Cmd_Argv(1), Cmd_Argv(2));
+            com_sprintf!(big, BIG_INFO_STRING, c!("cs %s \"%s"), Cmd_Argv(1), Cmd_Argv(2));
             return QFALSE;
         }
 
         if strcmp(cmd, c!("bcs1")) == 0 {
             s = Cmd_Argv(2);
             if strlen(big) + strlen(s) >= BIG_INFO_STRING as usize {
-                Com_Error(ERR_DROP as c_int, c!("bcs exceeded BIG_INFO_STRING"));
+                com_error!(ERR_DROP as c_int, c!("bcs exceeded BIG_INFO_STRING"));
             }
             strcat(big, s);
             return QFALSE;
@@ -388,7 +388,7 @@ pub unsafe fn CL_GetServerCommand(serverCommandNumber: c_int) -> c_int {
         if strcmp(cmd, c!("bcs2")) == 0 {
             s = Cmd_Argv(2);
             if strlen(big) + strlen(s) + 1 >= BIG_INFO_STRING as usize {
-                Com_Error(ERR_DROP as c_int, c!("bcs exceeded BIG_INFO_STRING"));
+                com_error!(ERR_DROP as c_int, c!("bcs exceeded BIG_INFO_STRING"));
             }
             strcat(big, s);
             strcat(big, c!("\""));
@@ -543,11 +543,11 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
 
     match n {
         CG_PRINT => {
-            Com_Printf(c!("%s"), vms(1));
+            com_printf!(c!("%s"), vms(1));
             0
         }
         CG_ERROR => {
-            Com_Error(ERR_DROP as c_int, c!("%s"), vms(1));
+            com_error!(ERR_DROP as c_int, c!("%s"), vms(1));
         }
         CG_MILLISECONDS => Sys_Milliseconds() as isize,
         CG_CVAR_REGISTER => {
@@ -911,7 +911,7 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
 
         _ => {
             // assert(0); // bk010102
-            Com_Error(ERR_DROP as c_int, c!("Bad cgame system trap: %i"), num as c_int);
+            com_error!(ERR_DROP as c_int, c!("Bad cgame system trap: %i"), num as c_int);
         }
     }
 }
@@ -938,7 +938,7 @@ pub unsafe fn CL_InitCGame() {
     // find the current mapname
     info = cl.gameState.stringData.as_ptr().offset(cl.gameState.stringOffsets[CS_SERVERINFO as usize] as isize);
     mapname = Info_ValueForKey(info, c!("mapname"));
-    Com_sprintf(cl.mapname.as_mut_ptr(), size_of::<[c_char; 64]>() as c_int, c!("maps/%s.bsp"), mapname);
+    com_sprintf!(cl.mapname.as_mut_ptr(), size_of::<[c_char; 64]>() as c_int, c!("maps/%s.bsp"), mapname);
 
     // load the dll or bytecode
     if cl_connectedToPureServer != 0 {
@@ -949,7 +949,7 @@ pub unsafe fn CL_InitCGame() {
     }
     cgvm = vm_create(c!("cgame"), Syscalls::Rust(CL_CgameSystemCalls), interpret);
     if cgvm.is_null() {
-        Com_Error(ERR_DROP as c_int, c!("VM_Create on cgame failed"));
+        com_error!(ERR_DROP as c_int, c!("VM_Create on cgame failed"));
     }
     cls.state = CA_LOADING;
 
@@ -964,7 +964,7 @@ pub unsafe fn CL_InitCGame() {
 
     t2 = Sys_Milliseconds();
 
-    Com_Printf(c!("CL_InitCGame: %5.2f seconds\n"), (t2 - t1) as f64 / 1000.0);
+    com_printf!(c!("CL_InitCGame: %5.2f seconds\n"), (t2 - t1) as f64 / 1000.0);
 
     // have the renderer touch all its images, so they are present
     // on the card even if the driver does deferred loading
@@ -1048,12 +1048,12 @@ pub unsafe fn CL_AdjustTimeDelta() {
         cl.oldServerTime = cl.snap.serverTime; // FIXME: is this a problem for cgame?
         cl.serverTime = cl.snap.serverTime;
         if (*cl_showTimeDelta).integer != 0 {
-            Com_Printf(c!("<RESET> "));
+            com_printf!(c!("<RESET> "));
         }
     } else if deltaDelta > 100 {
         // fast adjust, cut the difference in half
         if (*cl_showTimeDelta).integer != 0 {
-            Com_Printf(c!("<FAST> "));
+            com_printf!(c!("<FAST> "));
         }
         cl.serverTimeDelta = cl.serverTimeDelta.wrapping_add(newDelta) >> 1;
     } else {
@@ -1074,7 +1074,7 @@ pub unsafe fn CL_AdjustTimeDelta() {
     }
 
     if (*cl_showTimeDelta).integer != 0 {
-        Com_Printf(c!("%i "), cl.serverTimeDelta);
+        com_printf!(c!("%i "), cl.serverTimeDelta);
     }
 }
 
@@ -1139,7 +1139,7 @@ pub unsafe fn CL_SetCGameTime() {
 
     // if we have gotten to this point, cl.snap is guaranteed to be valid
     if cl.snap.valid == 0 {
-        Com_Error(ERR_DROP as c_int, c!("CL_SetCGameTime: !cl.snap.valid"));
+        com_error!(ERR_DROP as c_int, c!("CL_SetCGameTime: !cl.snap.valid"));
     }
 
     // allow pause in single player
@@ -1149,7 +1149,7 @@ pub unsafe fn CL_SetCGameTime() {
     }
 
     if cl.snap.serverTime < cl.oldFrameServerTime {
-        Com_Error(ERR_DROP as c_int, c!("cl.snap.serverTime < cl.oldFrameServerTime"));
+        com_error!(ERR_DROP as c_int, c!("cl.snap.serverTime < cl.oldFrameServerTime"));
     }
     cl.oldFrameServerTime = cl.snap.serverTime;
 

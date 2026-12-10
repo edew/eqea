@@ -92,7 +92,7 @@ pub(crate) unsafe extern "C" fn RE_RegisterModel(name: *const c_char) -> qhandle
     }
 
     if strlen(name) >= MAX_QPATH as usize {
-        Com_Printf(cs!("Model name exceeds MAX_QPATH\n"));
+        com_printf!(cs!("Model name exceeds MAX_QPATH\n"));
         return 0;
     }
 

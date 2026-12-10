@@ -172,15 +172,15 @@ pub unsafe extern "C" fn Con_Dump_f() {
     let mut buffer: [c_char; 1024] = [0; 1024];
 
     if Cmd_Argc() != 2 {
-        Com_Printf(c!("usage: condump <filename>\n"));
+        com_printf!(c!("usage: condump <filename>\n"));
         return;
     }
 
-    Com_Printf(c!("Dumped console text to %s.\n"), Cmd_Argv(1));
+    com_printf!(c!("Dumped console text to %s.\n"), Cmd_Argv(1));
 
     f = FS_FOpenFileWrite(Cmd_Argv(1));
     if f == 0 {
-        Com_Printf(c!("ERROR: couldn't open.\n"));
+        com_printf!(c!("ERROR: couldn't open.\n"));
         return;
     }
 

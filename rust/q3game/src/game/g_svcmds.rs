@@ -102,7 +102,7 @@ unsafe fn StringToFilter(mut s: *mut c_char, f: *mut ipFilter_t) -> qboolean {
                 i += 1;
                 continue;
             }
-            G_Printf(c!("Bad filter address: %s\n"), s);
+            g_printf!(c!("Bad filter address: %s\n"), s);
             return qfalse;
         }
 
@@ -161,7 +161,7 @@ unsafe fn UpdateIPBans() {
             if m[j] != 255 {
                 Q_strcat(ip.as_mut_ptr(), ip.len() as c_int, c!("*"));
             } else {
-                Q_strcat(ip.as_mut_ptr(), ip.len() as c_int, va(c!("%i"), b[j] as c_int));
+                Q_strcat(ip.as_mut_ptr(), ip.len() as c_int, va!(c!("%i"), b[j] as c_int));
             }
             Q_strcat(ip.as_mut_ptr(), ip.len() as c_int, if j < 3 { c!(".") } else { c!(" ") });
             j += 1;
@@ -169,7 +169,7 @@ unsafe fn UpdateIPBans() {
         if strlen(iplist_final.as_ptr()) + strlen(ip.as_ptr()) < MAX_CVAR_VALUE_STRING as usize {
             Q_strcat(iplist_final.as_mut_ptr(), iplist_final.len() as c_int, ip.as_ptr());
         } else {
-            Com_Printf(c!("g_banIPs overflowed at MAX_CVAR_VALUE_STRING\n"));
+            com_printf!(c!("g_banIPs overflowed at MAX_CVAR_VALUE_STRING\n"));
             break;
         }
         i += 1;
@@ -235,7 +235,7 @@ unsafe fn AddIP(str: *mut c_char) {
     }
     if i == numIPFilters {
         if numIPFilters == MAX_IPFILTERS {
-            G_Printf(c!("IP filter list is full\n"));
+            g_printf!(c!("IP filter list is full\n"));
             return;
         }
         numIPFilters += 1;
@@ -287,7 +287,7 @@ pub unsafe extern "C" fn Svcmd_AddIP_f() {
     let mut str = [0 as c_char; MAX_TOKEN_CHARS as usize];
 
     if trap_Argc() < 2 {
-        G_Printf(c!("Usage:  addip <ip-mask>\n"));
+        g_printf!(c!("Usage:  addip <ip-mask>\n"));
         return;
     }
 
@@ -307,7 +307,7 @@ pub unsafe extern "C" fn Svcmd_RemoveIP_f() {
     let mut str = [0 as c_char; MAX_TOKEN_CHARS as usize];
 
     if trap_Argc() < 2 {
-        G_Printf(c!("Usage:  sv removeip <ip-mask>\n"));
+        g_printf!(c!("Usage:  sv removeip <ip-mask>\n"));
         return;
     }
 
@@ -321,7 +321,7 @@ pub unsafe extern "C" fn Svcmd_RemoveIP_f() {
     while i < numIPFilters {
         if ipFilters[i as usize].mask == f.mask && ipFilters[i as usize].compare == f.compare {
             ipFilters[i as usize].compare = 0xffffffffu32;
-            G_Printf(c!("Removed.\n"));
+            g_printf!(c!("Removed.\n"));
 
             UpdateIPBans();
             return;
@@ -329,7 +329,7 @@ pub unsafe extern "C" fn Svcmd_RemoveIP_f() {
         i += 1;
     }
 
-    G_Printf(c!("Didn't find %s.\n"), str.as_ptr());
+    g_printf!(c!("Didn't find %s.\n"), str.as_ptr());
 }
 
 /*
@@ -349,27 +349,27 @@ pub unsafe extern "C" fn Svcmd_EntityList_f() {
             check = check.add(1);
             continue;
         }
-        G_Printf(c!("%3i:"), e);
+        g_printf!(c!("%3i:"), e);
         match (*check).s.eType {
-            ET_GENERAL => G_Printf(c!("ET_GENERAL          ")),
-            ET_PLAYER => G_Printf(c!("ET_PLAYER           ")),
-            ET_ITEM => G_Printf(c!("ET_ITEM             ")),
-            ET_MISSILE => G_Printf(c!("ET_MISSILE          ")),
-            ET_MOVER => G_Printf(c!("ET_MOVER            ")),
-            ET_BEAM => G_Printf(c!("ET_BEAM             ")),
-            ET_PORTAL => G_Printf(c!("ET_PORTAL           ")),
-            ET_SPEAKER => G_Printf(c!("ET_SPEAKER          ")),
-            ET_PUSH_TRIGGER => G_Printf(c!("ET_PUSH_TRIGGER     ")),
-            ET_TELEPORT_TRIGGER => G_Printf(c!("ET_TELEPORT_TRIGGER ")),
-            ET_INVISIBLE => G_Printf(c!("ET_INVISIBLE        ")),
-            ET_GRAPPLE => G_Printf(c!("ET_GRAPPLE          ")),
-            _ => G_Printf(c!("%3i                 "), (*check).s.eType),
+            ET_GENERAL => g_printf!(c!("ET_GENERAL          ")),
+            ET_PLAYER => g_printf!(c!("ET_PLAYER           ")),
+            ET_ITEM => g_printf!(c!("ET_ITEM             ")),
+            ET_MISSILE => g_printf!(c!("ET_MISSILE          ")),
+            ET_MOVER => g_printf!(c!("ET_MOVER            ")),
+            ET_BEAM => g_printf!(c!("ET_BEAM             ")),
+            ET_PORTAL => g_printf!(c!("ET_PORTAL           ")),
+            ET_SPEAKER => g_printf!(c!("ET_SPEAKER          ")),
+            ET_PUSH_TRIGGER => g_printf!(c!("ET_PUSH_TRIGGER     ")),
+            ET_TELEPORT_TRIGGER => g_printf!(c!("ET_TELEPORT_TRIGGER ")),
+            ET_INVISIBLE => g_printf!(c!("ET_INVISIBLE        ")),
+            ET_GRAPPLE => g_printf!(c!("ET_GRAPPLE          ")),
+            _ => g_printf!(c!("%3i                 "), (*check).s.eType),
         }
 
         if !(*check).classname.is_null() {
-            G_Printf(c!("%s"), (*check).classname);
+            g_printf!(c!("%s"), (*check).classname);
         }
-        G_Printf(c!("\n"));
+        g_printf!(c!("\n"));
         e += 1;
         check = check.add(1);
     }
@@ -384,13 +384,13 @@ pub unsafe extern "C" fn ClientForString(s: *const c_char) -> *mut gclient_t {
     if is_digit(*s) {
         idnum = atoi(s);
         if idnum < 0 || idnum >= level.maxclients {
-            Com_Printf(c!("Bad client slot: %i\n"), idnum);
+            com_printf!(c!("Bad client slot: %i\n"), idnum);
             return null_mut();
         }
 
         cl = level.clients.offset(idnum as isize);
         if (*cl).pers.connected == CON_DISCONNECTED {
-            G_Printf(c!("Client %i is not connected\n"), idnum);
+            g_printf!(c!("Client %i is not connected\n"), idnum);
             return null_mut();
         }
         return cl;
@@ -410,7 +410,7 @@ pub unsafe extern "C" fn ClientForString(s: *const c_char) -> *mut gclient_t {
         i += 1;
     }
 
-    G_Printf(c!("User %s is not on the server\n"), s);
+    g_printf!(c!("User %s is not on the server\n"), s);
 
     null_mut()
 }
@@ -499,11 +499,11 @@ pub unsafe extern "C" fn ConsoleCommand() -> qboolean {
 
     if g_dedicated.integer != 0 {
         if Q_stricmp(cmd.as_ptr(), c!("say")) == 0 {
-            trap_SendServerCommand(-1, va(c!("print \"server: %s\""), ConcatArgs(1)));
+            trap_SendServerCommand(-1, va!(c!("print \"server: %s\""), ConcatArgs(1)));
             return qtrue;
         }
         // everything else will also be printed as a say command
-        trap_SendServerCommand(-1, va(c!("print \"server: %s\""), ConcatArgs(0)));
+        trap_SendServerCommand(-1, va!(c!("print \"server: %s\""), ConcatArgs(0)));
         return qtrue;
     }
 

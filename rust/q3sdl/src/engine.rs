@@ -25,7 +25,7 @@ pub use q3platform::linux_common::Com_Memset;
 pub use q3platform::linux_signals::InitSig;
 pub use q3platform::unix_main::Sys_QueEvent;
 // q_shared.c (q3shared)
-pub use q3shared::q_shared::{com_sprintf as Com_sprintf, va_ as va, Q_stricmp, Q_strlwr, Q_strncpyz};
+pub use q3shared::q_shared::{Q_stricmp, Q_strlwr, Q_strncpyz};
 
 // What the SDL layer calls in crates that depend on it or are linked
 // beside it, resolved by name at link time (the renderer, the client and
@@ -52,7 +52,6 @@ extern "C" {
     pub static mut dma: dma_t;
 
     // qcommon
-    pub fn Com_Printf(fmt: *const c_char, ...);
     pub fn Cvar_Get(var_name: *const c_char, value: *const c_char, flags: c_int) -> *mut cvar_t;
     pub fn Cvar_VariableValue(var_name: *const c_char) -> f32;
     pub fn Cbuf_ExecuteText(exec_when: c_int, text: *const c_char);
@@ -60,6 +59,23 @@ extern "C" {
 
 /// `assert(e)`: on in debug builds (no NDEBUG), as in the C
 #[inline]
+/// ri_printf!'s formatting: into a MAXPRINTMSG (4096) buffer, as the
+/// engine's CL_RefPrintf formats
+pub unsafe fn ri_printf_fmt(level: c_int, f: q3shared::Fmt) {
+    let mut msg = [0 as c_char; 4096];
+    f(msg.as_mut_ptr(), msg.len());
+    (ri.Printf.unwrap())(level, msg.as_ptr());
+}
+
+/// ri_error!'s formatting: into a MAXPRINTMSG (4096) buffer, as the
+/// engine's Com_Error formats
+pub unsafe fn ri_error_fmt(level: c_int, f: q3shared::Fmt) -> ! {
+    let mut msg = [0 as c_char; 4096];
+    f(msg.as_mut_ptr(), msg.len());
+    (ri.Error.unwrap())(level, msg.as_ptr());
+    std::process::abort()
+}
+
 pub fn c_assert(e: bool, what: &str) {
     if cfg!(debug_assertions) && !e {
         eprintln!("Assertion `{what}' failed.");

@@ -341,7 +341,7 @@ pub unsafe extern "C" fn AssetCache() {
     n = 0;
     while n < NUM_CROSSHAIRS {
         uiInfo.uiDC.Assets.crosshairShader[n as usize] =
-            trap_R_RegisterShaderNoMip(va(c"gfx/2d/crosshair%c".as_ptr(), b'a' as c_int + n));
+            trap_R_RegisterShaderNoMip(va!(c"gfx/2d/crosshair%c".as_ptr(), b'a' as c_int + n));
         n += 1;
     }
 
@@ -862,11 +862,11 @@ pub unsafe extern "C" fn GetMenuBuffer(filename: *const c_char) -> *mut c_char {
 
     len = trap_FS_FOpenFile(filename, &mut f, FS_READ);
     if f == 0 {
-        trap_Print(va(c"^1menu file not found: %s, using default\n".as_ptr(), filename));
+        trap_Print(va!(c"^1menu file not found: %s, using default\n".as_ptr(), filename));
         return defaultMenu;
     }
     if len >= MAX_MENUFILE {
-        trap_Print(va(c"^1menu file too large: %s is %i, max allowed is %i".as_ptr(), filename, len, MAX_MENUFILE));
+        trap_Print(va!(c"^1menu file too large: %s is %i, max allowed is %i".as_ptr(), filename, len, MAX_MENUFILE));
         trap_FS_FCloseFile(f);
         return defaultMenu;
     }
@@ -1036,7 +1036,7 @@ pub unsafe extern "C" fn UI_ParseMenu(menuFile: *const c_char) {
     let handle: c_int;
     let mut token: pc_token_t = std::mem::zeroed();
 
-    Com_Printf(c"Parsing menu file:%s\n".as_ptr(), menuFile);
+    com_printf!(c"Parsing menu file:%s\n".as_ptr(), menuFile);
 
     handle = trap_PC_LoadSource(menuFile);
     if handle == 0 {
@@ -1115,10 +1115,10 @@ pub unsafe extern "C" fn UI_LoadMenus(menuFile: *const c_char, reset: qboolean) 
 
     handle = trap_PC_LoadSource(menuFile);
     if handle == 0 {
-        trap_Error(va(c"^3menu file not found: %s, using default\n".as_ptr(), menuFile));
+        trap_Error(va!(c"^3menu file not found: %s, using default\n".as_ptr(), menuFile));
         handle = trap_PC_LoadSource(c"ui/menus.txt".as_ptr());
         if handle == 0 {
-            trap_Error(va(c"^1default menu file not found: ui/menus.txt, unable to continue!\n".as_ptr(), menuFile));
+            trap_Error(va!(c"^1default menu file not found: ui/menus.txt, unable to continue!\n".as_ptr(), menuFile));
         }
     }
 
@@ -1149,7 +1149,7 @@ pub unsafe extern "C" fn UI_LoadMenus(menuFile: *const c_char, reset: qboolean) 
         }
     }
 
-    Com_Printf(c"UI menu load time = %d milli seconds\n".as_ptr(), trap_Milliseconds().wrapping_sub(start));
+    com_printf!(c"UI menu load time = %d milli seconds\n".as_ptr(), trap_Milliseconds().wrapping_sub(start));
 
     trap_PC_FreeSource(handle);
 }
@@ -1243,11 +1243,11 @@ unsafe fn UI_SetCapFragLimits(uiVars: qboolean) {
         cap = 15;
     }
     if uiVars != 0 {
-        trap_Cvar_Set(c"ui_captureLimit".as_ptr(), va(c"%d".as_ptr(), cap));
-        trap_Cvar_Set(c"ui_fragLimit".as_ptr(), va(c"%d".as_ptr(), frag));
+        trap_Cvar_Set(c"ui_captureLimit".as_ptr(), va!(c"%d".as_ptr(), cap));
+        trap_Cvar_Set(c"ui_fragLimit".as_ptr(), va!(c"%d".as_ptr(), frag));
     } else {
-        trap_Cvar_Set(c"capturelimit".as_ptr(), va(c"%d".as_ptr(), cap));
-        trap_Cvar_Set(c"fraglimit".as_ptr(), va(c"%d".as_ptr(), frag));
+        trap_Cvar_Set(c"capturelimit".as_ptr(), va!(c"%d".as_ptr(), cap));
+        trap_Cvar_Set(c"fraglimit".as_ptr(), va!(c"%d".as_ptr(), frag));
     }
 }
 // ui_gameType assumes gametype 0 is -1 ALL and will not show
@@ -1325,8 +1325,8 @@ unsafe fn UI_DrawClanLogo(rect: *mut rectDef_t, _scale: f32, color: *mut vec_t) 
 
         if (*t).teamIcon == -1 {
             (*t).teamIcon = trap_R_RegisterShaderNoMip((*t).imageName);
-            (*t).teamIcon_Metal = trap_R_RegisterShaderNoMip(va(c"%s_metal".as_ptr(), (*t).imageName));
-            (*t).teamIcon_Name = trap_R_RegisterShaderNoMip(va(c"%s_name".as_ptr(), (*t).imageName));
+            (*t).teamIcon_Metal = trap_R_RegisterShaderNoMip(va!(c"%s_metal".as_ptr(), (*t).imageName));
+            (*t).teamIcon_Name = trap_R_RegisterShaderNoMip(va!(c"%s_name".as_ptr(), (*t).imageName));
         }
 
         UI_DrawHandlePic((*rect).x, (*rect).y, (*rect).w, (*rect).h, (*t).teamIcon);
@@ -1343,7 +1343,7 @@ unsafe fn UI_DrawClanCinematic(rect: *mut rectDef_t, _scale: f32, color: *mut ve
         if (*t).cinematic >= -2 {
             if (*t).cinematic == -1 {
                 (*t).cinematic =
-                    trap_CIN_PlayCinematic(va(c"%s.roq".as_ptr(), (*t).imageName), 0, 0, 0, 0, CIN_loop | CIN_silent);
+                    trap_CIN_PlayCinematic(va!(c"%s.roq".as_ptr(), (*t).imageName), 0, 0, 0, 0, CIN_loop | CIN_silent);
             }
             if (*t).cinematic >= 0 {
                 trap_CIN_RunCinematic((*t).cinematic);
@@ -1373,7 +1373,7 @@ unsafe fn UI_DrawPreviewCinematic(rect: *mut rectDef_t, _scale: f32, _color: *mu
     let mut none: *const c_char = null();
     if uiInfo.previewMovie > -2 {
         uiInfo.previewMovie = trap_CIN_PlayCinematic(
-            va(c"%s.roq".as_ptr(), *UI_At(addr_of_mut!(uiInfo.movieList), uiInfo.movieIndex, &mut none)),
+            va!(c"%s.roq".as_ptr(), *UI_At(addr_of_mut!(uiInfo.movieList), uiInfo.movieIndex, &mut none)),
             0,
             0,
             0,
@@ -1418,7 +1418,7 @@ unsafe fn UI_DrawTeamName(rect: *mut rectDef_t, scale: f32, color: *mut vec_t, b
             (*rect).y,
             scale,
             color,
-            va(
+            va!(
                 c"%s: %s".as_ptr(),
                 if blue != 0 { c"Blue".as_ptr() } else { c"Red".as_ptr() },
                 uiInfo.teamList[i as usize].teamName,
@@ -1441,7 +1441,7 @@ unsafe fn UI_DrawTeamMember(
     // 0 - None
     // 1 - Human
     // 2..NumCharacters - Bot
-    let mut value: c_int = c_ftoi(trap_Cvar_VariableValue(va(
+    let mut value: c_int = c_ftoi(trap_Cvar_VariableValue(va!(
         if blue != 0 { c"ui_blueteam%i".as_ptr() } else { c"ui_redteam%i".as_ptr() },
         num,
     )));
@@ -1534,7 +1534,7 @@ unsafe fn UI_DrawMapTimeToBeat(rect: *mut rectDef_t, scale: f32, color: *mut vec
     minutes = time / 60;
     seconds = time % 60;
 
-    Text_Paint((*rect).x, (*rect).y, scale, color, va(c"%02i:%02i".as_ptr(), minutes, seconds), 0.0, 0, textStyle);
+    Text_Paint((*rect).x, (*rect).y, scale, color, va!(c"%02i:%02i".as_ptr(), minutes, seconds), 0.0, 0, textStyle);
 }
 
 unsafe fn UI_DrawMapCinematic(rect: *mut rectDef_t, scale: f32, color: *mut vec_t, net: qboolean) {
@@ -1555,7 +1555,7 @@ unsafe fn UI_DrawMapCinematic(rect: *mut rectDef_t, scale: f32, color: *mut vec_
     if (*m).cinematic >= -1 {
         if (*m).cinematic == -1 {
             (*m).cinematic =
-                trap_CIN_PlayCinematic(va(c"%s.roq".as_ptr(), (*m).mapLoadName), 0, 0, 0, 0, CIN_loop | CIN_silent);
+                trap_CIN_PlayCinematic(va!(c"%s.roq".as_ptr(), (*m).mapLoadName), 0, 0, 0, 0, CIN_loop | CIN_silent);
         }
         if (*m).cinematic >= 0 {
             trap_CIN_RunCinematic((*m).cinematic);
@@ -1639,7 +1639,7 @@ unsafe fn UI_DrawNetSource(rect: *mut rectDef_t, scale: f32, color: *mut vec_t, 
         (*rect).y,
         scale,
         color,
-        va(c"Source: %s".as_ptr(), *UI_At(addr_of_mut!(netSources), ui_netSource.integer, &mut none)),
+        va!(c"Source: %s".as_ptr(), *UI_At(addr_of_mut!(netSources), ui_netSource.integer, &mut none)),
         0.0,
         0,
         textStyle,
@@ -1691,7 +1691,7 @@ unsafe fn UI_DrawNetFilter(rect: *mut rectDef_t, scale: f32, color: *mut vec_t, 
         (*rect).y,
         scale,
         color,
-        va(
+        va!(
             c"Filter: %s".as_ptr(),
             (*UI_At(addr_of_mut!(serverFilters), ui_serverFilterType.integer, &mut none)).description,
         ),
@@ -1713,7 +1713,7 @@ unsafe fn UI_DrawTier(rect: *mut rectDef_t, scale: f32, color: *mut vec_t, textS
         (*rect).y,
         scale,
         color,
-        va(c"Tier: %s".as_ptr(), (*UI_At(addr_of_mut!(uiInfo.tierList), i, &mut none)).tierName),
+        va!(c"Tier: %s".as_ptr(), (*UI_At(addr_of_mut!(uiInfo.tierList), i, &mut none)).tierName),
         0.0,
         0,
         textStyle,
@@ -1732,7 +1732,7 @@ unsafe fn UI_DrawTierMap(rect: *mut rectDef_t, index: c_int) {
     let t: *mut tierInfo = UI_At(addr_of_mut!(uiInfo.tierList), i, &mut none);
 
     if *UI_At(addr_of_mut!((*t).mapHandles), index, &mut noneHandle) == -1 {
-        *UI_At(addr_of_mut!((*t).mapHandles), index, &mut noneHandle) = trap_R_RegisterShaderNoMip(va(
+        *UI_At(addr_of_mut!((*t).mapHandles), index, &mut noneHandle) = trap_R_RegisterShaderNoMip(va!(
             c"levelshots/%s".as_ptr(),
             *UI_At(addr_of_mut!((*t).maps), index, &mut noneMap),
         ));
@@ -1914,9 +1914,9 @@ unsafe fn UI_RegisterTeamIcons(i: c_int) {
     if uiInfo.teamList[i as usize].teamIcon == -1 {
         uiInfo.teamList[i as usize].teamIcon = trap_R_RegisterShaderNoMip(uiInfo.teamList[i as usize].imageName);
         uiInfo.teamList[i as usize].teamIcon_Metal =
-            trap_R_RegisterShaderNoMip(va(c"%s_metal".as_ptr(), uiInfo.teamList[i as usize].imageName));
+            trap_R_RegisterShaderNoMip(va!(c"%s_metal".as_ptr(), uiInfo.teamList[i as usize].imageName));
         uiInfo.teamList[i as usize].teamIcon_Name =
-            trap_R_RegisterShaderNoMip(va(c"%s_name".as_ptr(), uiInfo.teamList[i as usize].imageName));
+            trap_R_RegisterShaderNoMip(va!(c"%s_name".as_ptr(), uiInfo.teamList[i as usize].imageName));
     }
 }
 
@@ -2025,17 +2025,17 @@ unsafe extern "C" fn UI_OwnerDrawWidth(ownerDraw: c_int, scale: f32) -> c_int {
         UI_BLUETEAMNAME => {
             i = UI_TeamIndexFromName(UI_Cvar_VariableString(c"ui_blueTeam".as_ptr()));
             if i >= 0 && i < uiInfo.teamCount {
-                s = va(c"%s: %s".as_ptr(), c"Blue".as_ptr(), uiInfo.teamList[i as usize].teamName);
+                s = va!(c"%s: %s".as_ptr(), c"Blue".as_ptr(), uiInfo.teamList[i as usize].teamName);
             }
         }
         UI_REDTEAMNAME => {
             i = UI_TeamIndexFromName(UI_Cvar_VariableString(c"ui_redTeam".as_ptr()));
             if i >= 0 && i < uiInfo.teamCount {
-                s = va(c"%s: %s".as_ptr(), c"Red".as_ptr(), uiInfo.teamList[i as usize].teamName);
+                s = va!(c"%s: %s".as_ptr(), c"Red".as_ptr(), uiInfo.teamList[i as usize].teamName);
             }
         }
         UI_BLUETEAM1 | UI_BLUETEAM2 | UI_BLUETEAM3 | UI_BLUETEAM4 | UI_BLUETEAM5 => {
-            value = c_ftoi(trap_Cvar_VariableValue(va(c"ui_blueteam%i".as_ptr(), ownerDraw - UI_BLUETEAM1 + 1)));
+            value = c_ftoi(trap_Cvar_VariableValue(va!(c"ui_blueteam%i".as_ptr(), ownerDraw - UI_BLUETEAM1 + 1)));
             if value <= 0 {
                 text = c"Closed".as_ptr();
             } else if value == 1 {
@@ -2047,10 +2047,10 @@ unsafe extern "C" fn UI_OwnerDrawWidth(ownerDraw: c_int, scale: f32) -> c_int {
                 }
                 text = (*UI_At(addr_of_mut!(uiInfo.aliasList), value, &mut noneAlias)).name;
             }
-            s = va(c"%i. %s".as_ptr(), ownerDraw - UI_BLUETEAM1 + 1, text);
+            s = va!(c"%i. %s".as_ptr(), ownerDraw - UI_BLUETEAM1 + 1, text);
         }
         UI_REDTEAM1 | UI_REDTEAM2 | UI_REDTEAM3 | UI_REDTEAM4 | UI_REDTEAM5 => {
-            value = c_ftoi(trap_Cvar_VariableValue(va(c"ui_redteam%i".as_ptr(), ownerDraw - UI_REDTEAM1 + 1)));
+            value = c_ftoi(trap_Cvar_VariableValue(va!(c"ui_redteam%i".as_ptr(), ownerDraw - UI_REDTEAM1 + 1)));
             if value <= 0 {
                 text = c"Closed".as_ptr();
             } else if value == 1 {
@@ -2062,19 +2062,19 @@ unsafe extern "C" fn UI_OwnerDrawWidth(ownerDraw: c_int, scale: f32) -> c_int {
                 }
                 text = (*UI_At(addr_of_mut!(uiInfo.aliasList), value, &mut noneAlias)).name;
             }
-            s = va(c"%i. %s".as_ptr(), ownerDraw - UI_REDTEAM1 + 1, text);
+            s = va!(c"%i. %s".as_ptr(), ownerDraw - UI_REDTEAM1 + 1, text);
         }
         UI_NETSOURCE => {
             if ui_netSource.integer < 0 || ui_netSource.integer > uiInfo.numJoinGameTypes {
                 ui_netSource.integer = 0;
             }
-            s = va(c"Source: %s".as_ptr(), *UI_At(addr_of_mut!(netSources), ui_netSource.integer, &mut noneStr));
+            s = va!(c"Source: %s".as_ptr(), *UI_At(addr_of_mut!(netSources), ui_netSource.integer, &mut noneStr));
         }
         UI_NETFILTER => {
             if ui_serverFilterType.integer < 0 || ui_serverFilterType.integer > numServerFilters {
                 ui_serverFilterType.integer = 0;
             }
-            s = va(
+            s = va!(
                 c"Filter: %s".as_ptr(),
                 (*UI_At(addr_of_mut!(serverFilters), ui_serverFilterType.integer, &mut noneFilter)).description,
             );
@@ -2092,7 +2092,7 @@ unsafe extern "C" fn UI_OwnerDrawWidth(ownerDraw: c_int, scale: f32) -> c_int {
             }
         }
         UI_SERVERREFRESHDATE => {
-            s = UI_Cvar_VariableString(va(c"ui_lastServerRefresh_%i".as_ptr(), ui_netSource.integer));
+            s = UI_Cvar_VariableString(va!(c"ui_lastServerRefresh_%i".as_ptr(), ui_netSource.integer));
         }
         _ => {}
     }
@@ -2210,7 +2210,7 @@ unsafe fn UI_BuildPlayerList() {
     }
 
     if uiInfo.teamLeader == 0 {
-        trap_Cvar_Set(c"cg_selectedPlayer".as_ptr(), va(c"%d".as_ptr(), playerTeamNumber));
+        trap_Cvar_Set(c"cg_selectedPlayer".as_ptr(), va!(c"%d".as_ptr(), playerTeamNumber));
     }
 
     n = c_ftoi(trap_Cvar_VariableValue(c"cg_selectedPlayer".as_ptr()));
@@ -2265,7 +2265,7 @@ unsafe fn UI_DrawServerRefreshDate(rect: *mut rectDef_t, scale: f32, color: *mut
             (*rect).y,
             scale,
             newColor.as_mut_ptr(),
-            va(
+            va!(
                 c"Getting info for %d servers (ESC to cancel)".as_ptr(),
                 trap_LAN_GetServerCount(ui_netSource.integer),
             ),
@@ -2277,10 +2277,10 @@ unsafe fn UI_DrawServerRefreshDate(rect: *mut rectDef_t, scale: f32, color: *mut
         let mut buff: [c_char; 64] = [0; 64];
         Q_strncpyz(
             buff.as_mut_ptr(),
-            UI_Cvar_VariableString(va(c"ui_lastServerRefresh_%i".as_ptr(), ui_netSource.integer)),
+            UI_Cvar_VariableString(va!(c"ui_lastServerRefresh_%i".as_ptr(), ui_netSource.integer)),
             64,
         );
-        Text_Paint((*rect).x, (*rect).y, scale, color, va(c"Refresh Time: %s".as_ptr(), buff.as_ptr()), 0.0, 0, textStyle);
+        Text_Paint((*rect).x, (*rect).y, scale, color, va!(c"Refresh Time: %s".as_ptr(), buff.as_ptr()), 0.0, 0, textStyle);
     }
 }
 
@@ -2406,7 +2406,7 @@ unsafe fn UI_DrawGLInfo(rect: *mut rectDef_t, scale: f32, color: *mut vec_t, tex
         (*rect).y,
         scale,
         color,
-        va(c"VENDOR: %s".as_ptr(), uiInfo.uiDC.glconfig.vendor_string.as_ptr()),
+        va!(c"VENDOR: %s".as_ptr(), uiInfo.uiDC.glconfig.vendor_string.as_ptr()),
         0.0,
         30,
         textStyle,
@@ -2416,7 +2416,7 @@ unsafe fn UI_DrawGLInfo(rect: *mut rectDef_t, scale: f32, color: *mut vec_t, tex
         (*rect).y + 15.0,
         scale,
         color,
-        va(
+        va!(
             c"VERSION: %s: %s".as_ptr(),
             uiInfo.uiDC.glconfig.version_string.as_ptr(),
             uiInfo.uiDC.glconfig.renderer_string.as_ptr(),
@@ -2430,7 +2430,7 @@ unsafe fn UI_DrawGLInfo(rect: *mut rectDef_t, scale: f32, color: *mut vec_t, tex
         (*rect).y + 30.0,
         scale,
         color,
-        va(
+        va!(
             c"PIXELFORMAT: color(%d-bits) Z(%d-bits) stencil(%d-bits)".as_ptr(),
             uiInfo.uiDC.glconfig.colorBits,
             uiInfo.uiDC.glconfig.depthBits,
@@ -2793,7 +2793,7 @@ unsafe fn UI_Handicap_HandleKey(_flags: c_int, _special: *mut f32, key: c_int) -
         } else if h < 0 {
             h = 100;
         }
-        trap_Cvar_Set(c"handicap".as_ptr(), va(c"%i".as_ptr(), h));
+        trap_Cvar_Set(c"handicap".as_ptr(), va!(c"%i".as_ptr(), h));
         return qtrue;
     }
     qfalse
@@ -2876,7 +2876,7 @@ unsafe fn UI_GameType_HandleKey(_flags: c_int, _special: *mut f32, key: c_int, r
             trap_Cvar_Set(c"ui_Q3Model".as_ptr(), c"0".as_ptr());
         }
 
-        trap_Cvar_Set(c"ui_gameType".as_ptr(), va(c"%d".as_ptr(), ui_gameType.integer));
+        trap_Cvar_Set(c"ui_gameType".as_ptr(), va!(c"%d".as_ptr(), ui_gameType.integer));
         UI_SetCapFragLimits(qtrue);
         UI_LoadBestScores(
             (*UI_At(addr_of_mut!(uiInfo.mapList), ui_currentMap.integer, &mut noneMap)).mapLoadName,
@@ -2906,10 +2906,10 @@ unsafe fn UI_NetGameType_HandleKey(_flags: c_int, _special: *mut f32, key: c_int
             ui_netGameType.integer = 0;
         }
 
-        trap_Cvar_Set(c"ui_netGameType".as_ptr(), va(c"%d".as_ptr(), ui_netGameType.integer));
+        trap_Cvar_Set(c"ui_netGameType".as_ptr(), va!(c"%d".as_ptr(), ui_netGameType.integer));
         trap_Cvar_Set(
             c"ui_actualnetGameType".as_ptr(),
-            va(c"%d".as_ptr(), (*UI_At(addr_of_mut!(uiInfo.gameTypes), ui_netGameType.integer, &mut noneGt)).gtEnum),
+            va!(c"%d".as_ptr(), (*UI_At(addr_of_mut!(uiInfo.gameTypes), ui_netGameType.integer, &mut noneGt)).gtEnum),
         );
         trap_Cvar_Set(c"ui_currentNetMap".as_ptr(), c"0".as_ptr());
         UI_MapCountByGameType(qfalse);
@@ -2933,7 +2933,7 @@ unsafe fn UI_JoinGameType_HandleKey(_flags: c_int, _special: *mut f32, key: c_in
             ui_joinGameType.integer = 0;
         }
 
-        trap_Cvar_Set(c"ui_joinGameType".as_ptr(), va(c"%d".as_ptr(), ui_joinGameType.integer));
+        trap_Cvar_Set(c"ui_joinGameType".as_ptr(), va!(c"%d".as_ptr(), ui_joinGameType.integer));
         UI_BuildServerDisplayList(qtrue);
         return qtrue;
     }
@@ -2956,7 +2956,7 @@ unsafe fn UI_Skill_HandleKey(_flags: c_int, _special: *mut f32, key: c_int) -> q
             i = 1;
         }
 
-        trap_Cvar_Set(c"g_spSkill".as_ptr(), va(c"%i".as_ptr(), i));
+        trap_Cvar_Set(c"g_spSkill".as_ptr(), va!(c"%i".as_ptr(), i));
         return qtrue;
     }
     qfalse
@@ -3006,7 +3006,7 @@ unsafe fn UI_TeamMember_HandleKey(
         // 1 - Human
         // 2..NumCharacters - Bot
         let cvar: *mut c_char =
-            va(if blue != 0 { c"ui_blueteam%i".as_ptr() } else { c"ui_redteam%i".as_ptr() }, num);
+            va!(if blue != 0 { c"ui_blueteam%i".as_ptr() } else { c"ui_redteam%i".as_ptr() }, num);
         let mut value: c_int = c_ftoi(trap_Cvar_VariableValue(cvar));
 
         if key == K_MOUSE2 as c_int {
@@ -3029,7 +3029,7 @@ unsafe fn UI_TeamMember_HandleKey(
             }
         }
 
-        trap_Cvar_Set(cvar, va(c"%i".as_ptr(), value));
+        trap_Cvar_Set(cvar, va!(c"%i".as_ptr(), value));
         return qtrue;
     }
     qfalse
@@ -3059,7 +3059,7 @@ unsafe fn UI_NetSource_HandleKey(_flags: c_int, _special: *mut f32, key: c_int) 
         if ui_netSource.integer != AS_GLOBAL {
             UI_StartServerRefresh(qtrue);
         }
-        trap_Cvar_Set(c"ui_netSource".as_ptr(), va(c"%d".as_ptr(), ui_netSource.integer));
+        trap_Cvar_Set(c"ui_netSource".as_ptr(), va!(c"%d".as_ptr(), ui_netSource.integer));
         return qtrue;
     }
     qfalse
@@ -3164,7 +3164,7 @@ unsafe fn UI_Crosshair_HandleKey(_flags: c_int, _special: *mut f32, key: c_int) 
         } else if uiInfo.currentCrosshair < 0 {
             uiInfo.currentCrosshair = NUM_CROSSHAIRS - 1;
         }
-        trap_Cvar_Set(c"cg_drawCrosshair".as_ptr(), va(c"%d".as_ptr(), uiInfo.currentCrosshair));
+        trap_Cvar_Set(c"cg_drawCrosshair".as_ptr(), va!(c"%d".as_ptr(), uiInfo.currentCrosshair));
         return qtrue;
     }
     qfalse
@@ -3201,7 +3201,7 @@ unsafe fn UI_SelectedPlayer_HandleKey(_flags: c_int, _special: *mut f32, key: c_
                 (*UI_At(addr_of_mut!(uiInfo.teamNames), selected, &mut noneName)).as_ptr(),
             );
         }
-        trap_Cvar_Set(c"cg_selectedPlayer".as_ptr(), va(c"%d".as_ptr(), selected));
+        trap_Cvar_Set(c"cg_selectedPlayer".as_ptr(), va!(c"%d".as_ptr(), selected));
     }
     qfalse
 }
@@ -3426,7 +3426,7 @@ unsafe fn UI_LoadDemos() {
     let mut i: c_int;
     let mut len: c_int;
 
-    Com_sprintf(
+    com_sprintf!(
         demoExt.as_mut_ptr(),
         demoExt.len() as c_int,
         c"dm_%d".as_ptr(),
@@ -3435,7 +3435,7 @@ unsafe fn UI_LoadDemos() {
 
     uiInfo.demoCount = trap_FS_GetFileList(c"demos".as_ptr(), demoExt.as_ptr(), demolist.as_mut_ptr(), 4096);
 
-    Com_sprintf(
+    com_sprintf!(
         demoExt.as_mut_ptr(),
         demoExt.len() as c_int,
         c".dm_%d".as_ptr(),
@@ -3508,7 +3508,7 @@ unsafe fn UI_StartSkirmish(next: qboolean) {
     trap_Cvar_SetValue(c"g_gametype".as_ptr(), g as f32);
     trap_Cmd_ExecuteText(
         EXEC_APPEND as c_int,
-        va(
+        va!(
             c"wait ; wait ; map %s\n".as_ptr(),
             (*UI_At(addr_of_mut!(uiInfo.mapList), ui_currentMap.integer, &mut noneMap)).mapLoadName,
         ),
@@ -3525,24 +3525,24 @@ unsafe fn UI_StartSkirmish(next: qboolean) {
 
     // set up sp overrides, will be replaced on postgame
     temp = c_ftoi(trap_Cvar_VariableValue(c"capturelimit".as_ptr()));
-    trap_Cvar_Set(c"ui_saveCaptureLimit".as_ptr(), va(c"%i".as_ptr(), temp));
+    trap_Cvar_Set(c"ui_saveCaptureLimit".as_ptr(), va!(c"%i".as_ptr(), temp));
     temp = c_ftoi(trap_Cvar_VariableValue(c"fraglimit".as_ptr()));
-    trap_Cvar_Set(c"ui_saveFragLimit".as_ptr(), va(c"%i".as_ptr(), temp));
+    trap_Cvar_Set(c"ui_saveFragLimit".as_ptr(), va!(c"%i".as_ptr(), temp));
 
     UI_SetCapFragLimits(qfalse);
 
     temp = c_ftoi(trap_Cvar_VariableValue(c"cg_drawTimer".as_ptr()));
-    trap_Cvar_Set(c"ui_drawTimer".as_ptr(), va(c"%i".as_ptr(), temp));
+    trap_Cvar_Set(c"ui_drawTimer".as_ptr(), va!(c"%i".as_ptr(), temp));
     temp = c_ftoi(trap_Cvar_VariableValue(c"g_doWarmup".as_ptr()));
-    trap_Cvar_Set(c"ui_doWarmup".as_ptr(), va(c"%i".as_ptr(), temp));
+    trap_Cvar_Set(c"ui_doWarmup".as_ptr(), va!(c"%i".as_ptr(), temp));
     temp = c_ftoi(trap_Cvar_VariableValue(c"g_friendlyFire".as_ptr()));
-    trap_Cvar_Set(c"ui_friendlyFire".as_ptr(), va(c"%i".as_ptr(), temp));
+    trap_Cvar_Set(c"ui_friendlyFire".as_ptr(), va!(c"%i".as_ptr(), temp));
     temp = c_ftoi(trap_Cvar_VariableValue(c"sv_maxClients".as_ptr()));
-    trap_Cvar_Set(c"ui_maxClients".as_ptr(), va(c"%i".as_ptr(), temp));
+    trap_Cvar_Set(c"ui_maxClients".as_ptr(), va!(c"%i".as_ptr(), temp));
     temp = c_ftoi(trap_Cvar_VariableValue(c"g_warmup".as_ptr()));
-    trap_Cvar_Set(c"ui_Warmup".as_ptr(), va(c"%i".as_ptr(), temp));
+    trap_Cvar_Set(c"ui_Warmup".as_ptr(), va!(c"%i".as_ptr(), temp));
     temp = c_ftoi(trap_Cvar_VariableValue(c"sv_pure".as_ptr()));
-    trap_Cvar_Set(c"ui_pure".as_ptr(), va(c"%i".as_ptr(), temp));
+    trap_Cvar_Set(c"ui_pure".as_ptr(), va!(c"%i".as_ptr(), temp));
 
     trap_Cvar_Set(c"cg_cameraOrbit".as_ptr(), c"0".as_ptr());
     trap_Cvar_Set(c"cg_thirdPerson".as_ptr(), c"0".as_ptr());
@@ -3555,7 +3555,7 @@ unsafe fn UI_StartSkirmish(next: qboolean) {
     trap_Cvar_Set(c"g_blueTeam".as_ptr(), UI_Cvar_VariableString(c"ui_opponentName".as_ptr()));
 
     if trap_Cvar_VariableValue(c"ui_recordSPDemo".as_ptr()) != 0.0 {
-        Com_sprintf(
+        com_sprintf!(
             buff.as_mut_ptr(),
             MAX_STRING_CHARS as c_int,
             c"%s_%i".as_ptr(),
@@ -3571,7 +3571,7 @@ unsafe fn UI_StartSkirmish(next: qboolean) {
     if g == GT_TOURNAMENT {
         trap_Cvar_Set(c"sv_maxClients".as_ptr(), c"2".as_ptr());
         // ("wait ; addbot %s %f "", %i \n": the "" ends and restarts the literal)
-        Com_sprintf(
+        com_sprintf!(
             buff.as_mut_ptr(),
             buff.len() as c_int,
             c"wait ; addbot %s %f , %i \n".as_ptr(),
@@ -3582,12 +3582,12 @@ unsafe fn UI_StartSkirmish(next: qboolean) {
         trap_Cmd_ExecuteText(EXEC_APPEND as c_int, buff.as_ptr());
     } else {
         temp = (*map).teamMembers.wrapping_mul(2);
-        trap_Cvar_Set(c"sv_maxClients".as_ptr(), va(c"%d".as_ptr(), temp));
+        trap_Cvar_Set(c"sv_maxClients".as_ptr(), va!(c"%d".as_ptr(), temp));
         i = 0;
         while i < (*map).teamMembers {
             let member: *const c_char =
                 *UI_At(addr_of_mut!(uiInfo.teamList[k as usize].teamMembers), i, &mut noneMember);
-            Com_sprintf(
+            com_sprintf!(
                 buff.as_mut_ptr(),
                 buff.len() as c_int,
                 c"addbot %s %f %s %i %s\n".as_ptr(),
@@ -3606,7 +3606,7 @@ unsafe fn UI_StartSkirmish(next: qboolean) {
         while i < (*map).teamMembers.wrapping_sub(1) {
             let member: *const c_char =
                 *UI_At(addr_of_mut!(uiInfo.teamList[k as usize].teamMembers), i, &mut noneMember);
-            Com_sprintf(
+            com_sprintf!(
                 buff.as_mut_ptr(),
                 buff.len() as c_int,
                 c"addbot %s %f %s %i %s\n".as_ptr(),
@@ -3787,7 +3787,7 @@ unsafe extern "C" fn UI_RunMenuScript(args: *mut *mut c_char) {
             trap_Cvar_Set(c!("g_blueTeam"), UI_Cvar_VariableString(c!("ui_opponentName")));
             trap_Cmd_ExecuteText(
                 EXEC_APPEND as c_int,
-                va(c!("wait ; wait ; map %s\n"), ixb!(uiInfo.mapList, ui_currentNetMap.integer).mapLoadName),
+                va!(c!("wait ; wait ; map %s\n"), ixb!(uiInfo.mapList, ui_currentNetMap.integer).mapLoadName),
             );
             skill = trap_Cvar_VariableValue(c!("g_spSkill"));
             // set max clients based on spots
@@ -3795,11 +3795,11 @@ unsafe extern "C" fn UI_RunMenuScript(args: *mut *mut c_char) {
             clients = 0;
             i = 0;
             while i < PLAYERS_PER_TEAM {
-                let mut bot: c_int = c_ftoi(trap_Cvar_VariableValue(va(c!("ui_blueteam%i"), i + 1)));
+                let mut bot: c_int = c_ftoi(trap_Cvar_VariableValue(va!(c!("ui_blueteam%i"), i + 1)));
                 if bot >= 0 {
                     clients += 1;
                 }
-                bot = c_ftoi(trap_Cvar_VariableValue(va(c!("ui_redteam%i"), i + 1)));
+                bot = c_ftoi(trap_Cvar_VariableValue(va!(c!("ui_redteam%i"), i + 1)));
                 if bot >= 0 {
                     clients += 1;
                 }
@@ -3813,14 +3813,14 @@ unsafe extern "C" fn UI_RunMenuScript(args: *mut *mut c_char) {
                 clients = oldclients;
             }
 
-            trap_Cvar_Set(c!("sv_maxClients"), va(c!("%d"), clients));
+            trap_Cvar_Set(c!("sv_maxClients"), va!(c!("%d"), clients));
 
             i = 0;
             while i < PLAYERS_PER_TEAM {
-                let mut bot: c_int = c_ftoi(trap_Cvar_VariableValue(va(c!("ui_blueteam%i"), i + 1)));
+                let mut bot: c_int = c_ftoi(trap_Cvar_VariableValue(va!(c!("ui_blueteam%i"), i + 1)));
                 if bot > 1 {
                     if ui_actualNetGameType.integer >= GT_TEAM {
-                        Com_sprintf(
+                        com_sprintf!(
                             buff.as_mut_ptr(),
                             buff.len() as c_int,
                             c!("addbot %s %f %s\n"),
@@ -3829,7 +3829,7 @@ unsafe extern "C" fn UI_RunMenuScript(args: *mut *mut c_char) {
                             c!("Blue"),
                         );
                     } else {
-                        Com_sprintf(
+                        com_sprintf!(
                             buff.as_mut_ptr(),
                             buff.len() as c_int,
                             c!("addbot %s %f \n"),
@@ -3839,10 +3839,10 @@ unsafe extern "C" fn UI_RunMenuScript(args: *mut *mut c_char) {
                     }
                     trap_Cmd_ExecuteText(EXEC_APPEND as c_int, buff.as_ptr());
                 }
-                bot = c_ftoi(trap_Cvar_VariableValue(va(c!("ui_redteam%i"), i + 1)));
+                bot = c_ftoi(trap_Cvar_VariableValue(va!(c!("ui_redteam%i"), i + 1)));
                 if bot > 1 {
                     if ui_actualNetGameType.integer >= GT_TEAM {
-                        Com_sprintf(
+                        com_sprintf!(
                             buff.as_mut_ptr(),
                             buff.len() as c_int,
                             c!("addbot %s %f %s\n"),
@@ -3851,7 +3851,7 @@ unsafe extern "C" fn UI_RunMenuScript(args: *mut *mut c_char) {
                             c!("Red"),
                         );
                     } else {
-                        Com_sprintf(
+                        com_sprintf!(
                             buff.as_mut_ptr(),
                             buff.len() as c_int,
                             c!("addbot %s %f \n"),
@@ -3867,7 +3867,7 @@ unsafe extern "C" fn UI_RunMenuScript(args: *mut *mut c_char) {
             UI_SetCapFragLimits(qtrue);
             UI_MapCountByGameType(qtrue);
             ui_mapIndex.integer = UI_GetIndexFromSelection(ui_currentMap.integer);
-            trap_Cvar_Set(c!("ui_mapIndex"), va(c!("%d"), ui_mapIndex.integer));
+            trap_Cvar_Set(c!("ui_mapIndex"), va!(c!("%d"), ui_mapIndex.integer));
             Menu_SetFeederSelection(null_mut(), FEEDER_MAPS, ui_mapIndex.integer, c!("skirmish"));
             UI_GameType_HandleKey(0, null_mut(), K_MOUSE1 as c_int, qfalse);
             UI_GameType_HandleKey(0, null_mut(), K_MOUSE2 as c_int, qfalse);
@@ -3936,7 +3936,7 @@ unsafe extern "C" fn UI_RunMenuScript(args: *mut *mut c_char) {
             if uiInfo.demoAvailable != 0 {
                 trap_Cmd_ExecuteText(
                     EXEC_APPEND as c_int,
-                    va(
+                    va!(
                         c!("demo %s_%i\n"),
                         ixb!(uiInfo.mapList, ui_currentMap.integer).mapLoadName,
                         ixb!(uiInfo.gameTypes, ui_gameType.integer).gtEnum,
@@ -3955,13 +3955,13 @@ unsafe extern "C" fn UI_RunMenuScript(args: *mut *mut c_char) {
             }
             trap_Cmd_ExecuteText(
                 EXEC_APPEND as c_int,
-                va(c!("cinematic %s.roq 2\n"), ixb!(uiInfo.movieList, uiInfo.movieIndex)),
+                va!(c!("cinematic %s.roq 2\n"), ixb!(uiInfo.movieList, uiInfo.movieIndex)),
             );
         } else if Q_stricmp(name, c!("RunMod")) == 0 {
             trap_Cvar_Set(c!("fs_game"), ixb!(uiInfo.modList, uiInfo.modIndex).modName);
             trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c!("vid_restart;"));
         } else if Q_stricmp(name, c!("RunDemo")) == 0 {
-            trap_Cmd_ExecuteText(EXEC_APPEND as c_int, va(c!("demo %s\n"), ixb!(uiInfo.demoList, uiInfo.demoIndex)));
+            trap_Cmd_ExecuteText(EXEC_APPEND as c_int, va!(c!("demo %s\n"), ixb!(uiInfo.demoList, uiInfo.demoIndex)));
         } else if Q_stricmp(name, c!("Quake3")) == 0 {
             trap_Cvar_Set(c!("fs_game"), c!(""));
             trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c!("vid_restart;"));
@@ -4021,14 +4021,14 @@ unsafe extern "C" fn UI_RunMenuScript(args: *mut *mut c_char) {
                     buff.as_mut_ptr(),
                     1024,
                 );
-                trap_Cmd_ExecuteText(EXEC_APPEND as c_int, va(c!("connect %s\n"), buff.as_ptr()));
+                trap_Cmd_ExecuteText(EXEC_APPEND as c_int, va!(c!("connect %s\n"), buff.as_ptr()));
             }
         } else if Q_stricmp(name, c!("FoundPlayerJoinServer")) == 0 {
             trap_Cvar_Set(c!("ui_singlePlayerActive"), c!("0"));
             if uiInfo.currentFoundPlayerServer >= 0 && uiInfo.currentFoundPlayerServer < uiInfo.numFoundPlayerServers {
                 trap_Cmd_ExecuteText(
                     EXEC_APPEND as c_int,
-                    va(
+                    va!(
                         c!("connect %s\n"),
                         ixb!(uiInfo.foundPlayerServerAddresses, uiInfo.currentFoundPlayerServer).as_ptr(),
                     ),
@@ -4070,35 +4070,35 @@ unsafe extern "C" fn UI_RunMenuScript(args: *mut *mut c_char) {
             if ui_currentNetMap.integer >= 0 && ui_currentNetMap.integer < uiInfo.mapCount {
                 trap_Cmd_ExecuteText(
                     EXEC_APPEND as c_int,
-                    va(c!("callvote map %s\n"), ixb!(uiInfo.mapList, ui_currentNetMap.integer).mapLoadName),
+                    va!(c!("callvote map %s\n"), ixb!(uiInfo.mapList, ui_currentNetMap.integer).mapLoadName),
                 );
             }
         } else if Q_stricmp(name, c!("voteKick")) == 0 {
             if uiInfo.playerIndex >= 0 && uiInfo.playerIndex < uiInfo.playerCount {
                 trap_Cmd_ExecuteText(
                     EXEC_APPEND as c_int,
-                    va(c!("callvote kick %s\n"), ixb!(uiInfo.playerNames, uiInfo.playerIndex).as_ptr()),
+                    va!(c!("callvote kick %s\n"), ixb!(uiInfo.playerNames, uiInfo.playerIndex).as_ptr()),
                 );
             }
         } else if Q_stricmp(name, c!("voteGame")) == 0 {
             if ui_netGameType.integer >= 0 && ui_netGameType.integer < uiInfo.numGameTypes {
                 trap_Cmd_ExecuteText(
                     EXEC_APPEND as c_int,
-                    va(c!("callvote g_gametype %i\n"), ixb!(uiInfo.gameTypes, ui_netGameType.integer).gtEnum),
+                    va!(c!("callvote g_gametype %i\n"), ixb!(uiInfo.gameTypes, ui_netGameType.integer).gtEnum),
                 );
             }
         } else if Q_stricmp(name, c!("voteLeader")) == 0 {
             if uiInfo.teamIndex >= 0 && uiInfo.teamIndex < uiInfo.myTeamCount {
                 trap_Cmd_ExecuteText(
                     EXEC_APPEND as c_int,
-                    va(c!("callteamvote leader %s\n"), ixb!(uiInfo.teamNames, uiInfo.teamIndex).as_ptr()),
+                    va!(c!("callteamvote leader %s\n"), ixb!(uiInfo.teamNames, uiInfo.teamIndex).as_ptr()),
                 );
             }
         } else if Q_stricmp(name, c!("addBot")) == 0 {
             if trap_Cvar_VariableValue(c!("g_gametype")) >= GT_TEAM as f32 {
                 trap_Cmd_ExecuteText(
                     EXEC_APPEND as c_int,
-                    va(
+                    va!(
                         c!("addbot %s %i %s\n"),
                         ixb!(uiInfo.characterList, uiInfo.botIndex).name,
                         uiInfo.skillIndex.wrapping_add(1),
@@ -4108,7 +4108,7 @@ unsafe extern "C" fn UI_RunMenuScript(args: *mut *mut c_char) {
             } else {
                 trap_Cmd_ExecuteText(
                     EXEC_APPEND as c_int,
-                    va(
+                    va!(
                         c!("addbot %s %i %s\n"),
                         UI_GetBotNameByNumber(uiInfo.botIndex),
                         uiInfo.skillIndex.wrapping_add(1),
@@ -4136,13 +4136,13 @@ unsafe extern "C" fn UI_RunMenuScript(args: *mut *mut c_char) {
                     res = trap_LAN_AddServer(AS_FAVORITES, name.as_ptr(), addr.as_ptr());
                     if res == 0 {
                         // server already in the list
-                        Com_Printf(c!("Favorite already in list\n"));
+                        com_printf!(c!("Favorite already in list\n"));
                     } else if res == -1 {
                         // list full
-                        Com_Printf(c!("Favorite list full\n"));
+                        com_printf!(c!("Favorite list full\n"));
                     } else {
                         // successfully added
-                        Com_Printf(c!("Added favorite server %s\n"), addr.as_ptr());
+                        com_printf!(c!("Added favorite server %s\n"), addr.as_ptr());
                     }
                 }
             }
@@ -4175,13 +4175,13 @@ unsafe extern "C" fn UI_RunMenuScript(args: *mut *mut c_char) {
                     res = trap_LAN_AddServer(AS_FAVORITES, name.as_ptr(), addr.as_ptr());
                     if res == 0 {
                         // server already in the list
-                        Com_Printf(c!("Favorite already in list\n"));
+                        com_printf!(c!("Favorite already in list\n"));
                     } else if res == -1 {
                         // list full
-                        Com_Printf(c!("Favorite list full\n"));
+                        com_printf!(c!("Favorite list full\n"));
                     } else {
                         // successfully added
-                        Com_Printf(c!("Added favorite server %s\n"), addr.as_ptr());
+                        com_printf!(c!("Added favorite server %s\n"), addr.as_ptr());
                     }
                 }
             }
@@ -4193,7 +4193,7 @@ unsafe extern "C" fn UI_RunMenuScript(args: *mut *mut c_char) {
                     strcpy(buff.as_mut_ptr(), orders);
                     trap_Cmd_ExecuteText(
                         EXEC_APPEND as c_int,
-                        va(buff.as_ptr(), ixb!(uiInfo.teamClientNums, selectedPlayer)),
+                        va!(buff.as_ptr(), ixb!(uiInfo.teamClientNums, selectedPlayer)),
                     );
                     trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c!("\n"));
                 } else {
@@ -4204,7 +4204,7 @@ unsafe extern "C" fn UI_RunMenuScript(args: *mut *mut c_char) {
                             continue;
                         }
                         strcpy(buff.as_mut_ptr(), orders);
-                        trap_Cmd_ExecuteText(EXEC_APPEND as c_int, va(buff.as_ptr(), ixb!(uiInfo.teamNames, i).as_ptr()));
+                        trap_Cmd_ExecuteText(EXEC_APPEND as c_int, va!(buff.as_ptr(), ixb!(uiInfo.teamNames, i).as_ptr()));
                         trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c!("\n"));
                         i += 1;
                     }
@@ -4235,7 +4235,7 @@ unsafe extern "C" fn UI_RunMenuScript(args: *mut *mut c_char) {
                     strcpy(buff.as_mut_ptr(), orders);
                     trap_Cmd_ExecuteText(
                         EXEC_APPEND as c_int,
-                        va(buff.as_ptr(), ixb!(uiInfo.teamClientNums, selectedPlayer)),
+                        va!(buff.as_ptr(), ixb!(uiInfo.teamClientNums, selectedPlayer)),
                     );
                     trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c!("\n"));
                 }
@@ -4256,7 +4256,7 @@ unsafe extern "C" fn UI_RunMenuScript(args: *mut *mut c_char) {
                 trap_SetPbClStatus(stat);
             }
         } else {
-            Com_Printf(c!("unknown UI script %s\n"), name);
+            com_printf!(c!("unknown UI script %s\n"), name);
         }
     }
 }
@@ -4311,12 +4311,12 @@ unsafe fn UI_MapCountByGameType(singlePlayer: qboolean) -> c_int {
 pub unsafe extern "C" fn UI_hasSkinForBase(base: *const c_char, team: *const c_char) -> qboolean {
     let mut test = [0 as c_char; 1024];
 
-    Com_sprintf(test.as_mut_ptr(), test.len() as c_int, c!("models/players/%s/%s/lower_default.skin"), base, team);
+    com_sprintf!(test.as_mut_ptr(), test.len() as c_int, c!("models/players/%s/%s/lower_default.skin"), base, team);
 
     if trap_FS_FOpenFile(test.as_ptr(), null_mut(), FS_READ) != 0 {
         return qtrue;
     }
-    Com_sprintf(
+    com_sprintf!(
         test.as_mut_ptr(),
         test.len() as c_int,
         c!("models/players/characters/%s/%s/lower_default.skin"),
@@ -4814,7 +4814,7 @@ unsafe fn UI_GetServerStatusInfo(serverAddress: *const c_char, info: *mut server
                 // (sizeof(info->pings)-len is a size_t, passed to an int:
                 // negative once the buffer is full, and Q_strncpyz's
                 // Com_Error ends it there)
-                Com_sprintf(
+                com_sprintf!(
                     (*info).pings.as_mut_ptr().wrapping_offset(len as isize),
                     (*info).pings.len().wrapping_sub(len as usize) as c_int,
                     c!("%d"),
@@ -4914,12 +4914,12 @@ unsafe fn UI_BuildFindPlayerList(force: qboolean) {
         if resend < 50 {
             resend = 50;
         }
-        trap_Cvar_Set(c!("cl_serverStatusResendTime"), va(c!("%d"), resend));
+        trap_Cvar_Set(c!("cl_serverStatusResendTime"), va!(c!("%d"), resend));
         // reset all server status requests
         trap_LAN_ServerStatus(null(), null_mut(), 0);
         //
         uiInfo.numFoundPlayerServers = 1;
-        Com_sprintf(
+        com_sprintf!(
             uiInfo.foundPlayerServerNames[(uiInfo.numFoundPlayerServers - 1) as usize].as_mut_ptr(),
             uiInfo.foundPlayerServerNames[(uiInfo.numFoundPlayerServers - 1) as usize].len() as c_int,
             c!("searching %d..."),
@@ -4970,7 +4970,7 @@ unsafe fn UI_BuildFindPlayerList(force: qboolean) {
                     }
                     j += 1;
                 }
-                Com_sprintf(
+                com_sprintf!(
                     ixb!(uiInfo.foundPlayerServerNames, uiInfo.numFoundPlayerServers - 1).as_mut_ptr(),
                     uiInfo.foundPlayerServerNames[0].len() as c_int,
                     c!("searching %d/%d..."),
@@ -5015,7 +5015,7 @@ unsafe fn UI_BuildFindPlayerList(force: qboolean) {
                 );
                 uiInfo.pendingServerStatus.server[i as usize].valid = qtrue;
                 uiInfo.pendingServerStatus.num += 1;
-                Com_sprintf(
+                com_sprintf!(
                     ixb!(uiInfo.foundPlayerServerNames, uiInfo.numFoundPlayerServers - 1).as_mut_ptr(),
                     uiInfo.foundPlayerServerNames[0].len() as c_int,
                     c!("searching %d/%d..."),
@@ -5041,7 +5041,7 @@ unsafe fn UI_BuildFindPlayerList(force: qboolean) {
         if uiInfo.numFoundPlayerServers == 0 {
             // (the C writes this to foundPlayerServerNames[-1]: not written)
         } else {
-            Com_sprintf(
+            com_sprintf!(
                 ixb!(uiInfo.foundPlayerServerNames, uiInfo.numFoundPlayerServers - 1).as_mut_ptr(),
                 uiInfo.foundPlayerServerAddresses[0].len() as c_int,
                 c!("%d server%s found with player %s"),
@@ -5243,7 +5243,7 @@ unsafe extern "C" fn UI_FeederItemText(feederID: f32, index: c_int, column: c_in
                             } else {
                                 c!("???")
                             };
-                            Com_sprintf(
+                            com_sprintf!(
                                 hostname.as_mut_ptr(),
                                 hostname.len() as c_int,
                                 c!("%s [%s]"),
@@ -5252,7 +5252,7 @@ unsafe extern "C" fn UI_FeederItemText(feederID: f32, index: c_int, column: c_in
                             );
                             return hostname.as_ptr();
                         } else {
-                            Com_sprintf(
+                            com_sprintf!(
                                 hostname.as_mut_ptr(),
                                 hostname.len() as c_int,
                                 c!("%s"),
@@ -5264,7 +5264,7 @@ unsafe extern "C" fn UI_FeederItemText(feederID: f32, index: c_int, column: c_in
                 }
                 SORT_MAP => return Info_ValueForKey(info.as_ptr(), c!("mapname")),
                 SORT_CLIENTS => {
-                    Com_sprintf(
+                    com_sprintf!(
                         clientBuff.as_mut_ptr(),
                         clientBuff.len() as c_int,
                         c!("%s (%s)"),
@@ -5377,8 +5377,8 @@ unsafe extern "C" fn UI_FeederSelection(feederID: f32, mut index: c_int) {
         UI_SelectedHead(index, &mut actual);
         index = actual;
         if index >= 0 && index < uiInfo.characterCount {
-            trap_Cvar_Set(c!("team_model"), va(c!("%s"), uiInfo.characterList[index as usize].base));
-            trap_Cvar_Set(c!("team_headmodel"), va(c!("*%s"), uiInfo.characterList[index as usize].name));
+            trap_Cvar_Set(c!("team_model"), va!(c!("%s"), uiInfo.characterList[index as usize].base));
+            trap_Cvar_Set(c!("team_headmodel"), va!(c!("*%s"), uiInfo.characterList[index as usize].name));
             updateModel = qtrue;
         }
     } else if feederID == FEEDER_Q3HEADS as f32 {
@@ -5396,14 +5396,14 @@ unsafe extern "C" fn UI_FeederSelection(feederID: f32, mut index: c_int) {
             ixb!(uiInfo.mapList, map).cinematic = -1;
         }
         UI_SelectedMap(index, &mut actual);
-        trap_Cvar_Set(c!("ui_mapIndex"), va(c!("%d"), index));
+        trap_Cvar_Set(c!("ui_mapIndex"), va!(c!("%d"), index));
         ui_mapIndex.integer = index;
 
         if feederID == FEEDER_MAPS as f32 {
             ui_currentMap.integer = actual;
-            trap_Cvar_Set(c!("ui_currentMap"), va(c!("%d"), actual));
+            trap_Cvar_Set(c!("ui_currentMap"), va!(c!("%d"), actual));
             ixb!(uiInfo.mapList, ui_currentMap.integer).cinematic = trap_CIN_PlayCinematic(
-                va(c!("%s.roq"), ixb!(uiInfo.mapList, ui_currentMap.integer).mapLoadName),
+                va!(c!("%s.roq"), ixb!(uiInfo.mapList, ui_currentMap.integer).mapLoadName),
                 0,
                 0,
                 0,
@@ -5418,9 +5418,9 @@ unsafe extern "C" fn UI_FeederSelection(feederID: f32, mut index: c_int) {
             updateOpponentModel = qtrue;
         } else {
             ui_currentNetMap.integer = actual;
-            trap_Cvar_Set(c!("ui_currentNetMap"), va(c!("%d"), actual));
+            trap_Cvar_Set(c!("ui_currentNetMap"), va!(c!("%d"), actual));
             ixb!(uiInfo.mapList, ui_currentNetMap.integer).cinematic = trap_CIN_PlayCinematic(
-                va(c!("%s.roq"), ixb!(uiInfo.mapList, ui_currentNetMap.integer).mapLoadName),
+                va!(c!("%s.roq"), ixb!(uiInfo.mapList, ui_currentNetMap.integer).mapLoadName),
                 0,
                 0,
                 0,
@@ -5439,7 +5439,7 @@ unsafe extern "C" fn UI_FeederSelection(feederID: f32, mut index: c_int) {
             MAX_STRING_CHARS as c_int,
         );
         uiInfo.serverStatus.currentServerPreview =
-            trap_R_RegisterShaderNoMip(va(c!("levelshots/%s"), Info_ValueForKey(info.as_ptr(), c!("mapname"))));
+            trap_R_RegisterShaderNoMip(va!(c!("levelshots/%s"), Info_ValueForKey(info.as_ptr(), c!("mapname"))));
         if uiInfo.serverStatus.currentServerCinematic >= 0 {
             trap_CIN_StopCinematic(uiInfo.serverStatus.currentServerCinematic);
             uiInfo.serverStatus.currentServerCinematic = -1;
@@ -5447,7 +5447,7 @@ unsafe extern "C" fn UI_FeederSelection(feederID: f32, mut index: c_int) {
         mapName = Info_ValueForKey(info.as_ptr(), c!("mapname"));
         if !mapName.is_null() && *mapName != 0 {
             uiInfo.serverStatus.currentServerCinematic =
-                trap_CIN_PlayCinematic(va(c!("%s.roq"), mapName), 0, 0, 0, 0, CIN_loop | CIN_silent);
+                trap_CIN_PlayCinematic(va!(c!("%s.roq"), mapName), 0, 0, 0, 0, CIN_loop | CIN_silent);
         }
     } else if feederID == FEEDER_SERVERSTATUS as f32 {
         //
@@ -5523,8 +5523,8 @@ unsafe fn Team_Parse(p: *mut *mut c_char) -> qboolean {
             uiInfo.teamList[n].imageName = tempStr;
             uiInfo.teamList[n].teamIcon = trap_R_RegisterShaderNoMip(uiInfo.teamList[n].imageName);
             uiInfo.teamList[n].teamIcon_Metal =
-                trap_R_RegisterShaderNoMip(va(c!("%s_metal"), uiInfo.teamList[n].imageName));
-            uiInfo.teamList[n].teamIcon_Name = trap_R_RegisterShaderNoMip(va(c!("%s_name"), uiInfo.teamList[n].imageName));
+                trap_R_RegisterShaderNoMip(va!(c!("%s_metal"), uiInfo.teamList[n].imageName));
+            uiInfo.teamList[n].teamIcon_Name = trap_R_RegisterShaderNoMip(va!(c!("%s_name"), uiInfo.teamList[n].imageName));
 
             uiInfo.teamList[n].cinematic = -1;
 
@@ -5537,11 +5537,11 @@ unsafe fn Team_Parse(p: *mut *mut c_char) -> qboolean {
                 i += 1;
             }
 
-            Com_Printf(c!("Loaded team %s with team icon %s.\n"), uiInfo.teamList[n].teamName, tempStr);
+            com_printf!(c!("Loaded team %s with team icon %s.\n"), uiInfo.teamList[n].teamName, tempStr);
             if uiInfo.teamCount < MAX_TEAMS {
                 uiInfo.teamCount += 1;
             } else {
-                Com_Printf(c!("Too many teams, last team replaced!\n"));
+                com_printf!(c!("Too many teams, last team replaced!\n"));
             }
             token = COM_ParseExt(p, qtrue);
             if *token != b'}' as c_char {
@@ -5581,17 +5581,17 @@ unsafe fn Character_Parse(p: *mut *mut c_char) -> qboolean {
 
             uiInfo.characterList[n].headImage = -1;
             uiInfo.characterList[n].imageName =
-                String_Alloc(va(c!("models/players/heads/%s/icon_default.tga"), uiInfo.characterList[n].name));
+                String_Alloc(va!(c!("models/players/heads/%s/icon_default.tga"), uiInfo.characterList[n].name));
 
             if !tempStr.is_null() && Q_stricmp(tempStr, c!("female")) == 0 {
-                uiInfo.characterList[n].base = String_Alloc(va(c!("Janet")));
+                uiInfo.characterList[n].base = String_Alloc(va!(c!("Janet")));
             } else if !tempStr.is_null() && Q_stricmp(tempStr, c!("male")) == 0 {
-                uiInfo.characterList[n].base = String_Alloc(va(c!("James")));
+                uiInfo.characterList[n].base = String_Alloc(va!(c!("James")));
             } else {
-                uiInfo.characterList[n].base = String_Alloc(va(c!("%s"), tempStr));
+                uiInfo.characterList[n].base = String_Alloc(va!(c!("%s"), tempStr));
             }
 
-            Com_Printf(
+            com_printf!(
                 c!("Loaded %s character %s.\n"),
                 uiInfo.characterList[n].base,
                 uiInfo.characterList[n].name,
@@ -5599,7 +5599,7 @@ unsafe fn Character_Parse(p: *mut *mut c_char) -> qboolean {
             if uiInfo.characterCount < MAX_HEADS {
                 uiInfo.characterCount += 1;
             } else {
-                Com_Printf(c!("Too many characters, last character replaced!\n"));
+                com_printf!(c!("Too many characters, last character replaced!\n"));
             }
 
             token = COM_ParseExt(p, qtrue);
@@ -5640,7 +5640,7 @@ unsafe fn Alias_Parse(p: *mut *mut c_char) -> qboolean {
                 return qfalse;
             }
 
-            Com_Printf(
+            com_printf!(
                 c!("Loaded character alias %s using character ai %s.\n"),
                 uiInfo.aliasList[n].name,
                 uiInfo.aliasList[n].ai,
@@ -5648,7 +5648,7 @@ unsafe fn Alias_Parse(p: *mut *mut c_char) -> qboolean {
             if uiInfo.aliasCount < MAX_ALIASES {
                 uiInfo.aliasCount += 1;
             } else {
-                Com_Printf(c!("Too many aliases, last alias replaced!\n"));
+                com_printf!(c!("Too many aliases, last alias replaced!\n"));
             }
 
             token = COM_ParseExt(p, qtrue);
@@ -5753,13 +5753,13 @@ unsafe fn GameType_Parse(p: *mut *mut c_char, join: qboolean) -> qboolean {
                 if uiInfo.numJoinGameTypes < MAX_GAMETYPES {
                     uiInfo.numJoinGameTypes += 1;
                 } else {
-                    Com_Printf(c!("Too many net game types, last one replace!\n"));
+                    com_printf!(c!("Too many net game types, last one replace!\n"));
                 }
             } else {
                 if uiInfo.numGameTypes < MAX_GAMETYPES {
                     uiInfo.numGameTypes += 1;
                 } else {
-                    Com_Printf(c!("Too many game types, last one replace!\n"));
+                    com_printf!(c!("Too many game types, last one replace!\n"));
                 }
             }
 
@@ -5827,12 +5827,12 @@ unsafe fn MapList_Parse(p: *mut *mut c_char) -> qboolean {
             //}
             uiInfo.mapList[n].cinematic = -1;
             uiInfo.mapList[n].levelShot =
-                trap_R_RegisterShaderNoMip(va(c!("levelshots/%s_small"), uiInfo.mapList[n].mapLoadName));
+                trap_R_RegisterShaderNoMip(va!(c!("levelshots/%s_small"), uiInfo.mapList[n].mapLoadName));
 
             if uiInfo.mapCount < MAX_MAPS {
                 uiInfo.mapCount += 1;
             } else {
-                Com_Printf(c!("Too many maps, last one replaced!\n"));
+                com_printf!(c!("Too many maps, last one replaced!\n"));
             }
         }
     }
@@ -5976,7 +5976,7 @@ unsafe fn UI_BuildQ3Model_List() {
 
         if !(strcmp(dirptr, c!(".")) == 0 || strcmp(dirptr, c!("..")) == 0) {
             // iterate all skin files in directory
-            numfiles = trap_FS_GetFileList(va(c!("models/players/%s"), dirptr), c!("tga"), filelist.as_mut_ptr(), 2048);
+            numfiles = trap_FS_GetFileList(va!(c!("models/players/%s"), dirptr), c!("tga"), filelist.as_mut_ptr(), 2048);
             fileptr = filelist.as_mut_ptr();
             j = 0;
             while j < numfiles && uiInfo.q3HeadCount < MAX_PLAYERMODELS {
@@ -6001,9 +6001,9 @@ unsafe fn UI_BuildQ3Model_List() {
                         || Q_stricmp(skinname.as_ptr(), c!("icon_red")) == 0)
                 {
                     if Q_stricmp(skinname.as_ptr(), c!("icon_default")) == 0 {
-                        Com_sprintf(scratch.as_mut_ptr(), scratch.len() as c_int, dirptr);
+                        com_sprintf!(scratch.as_mut_ptr(), scratch.len() as c_int, dirptr);
                     } else {
-                        Com_sprintf(scratch.as_mut_ptr(), scratch.len() as c_int, c!("%s/%s"), dirptr, skinname.as_ptr().add(5));
+                        com_sprintf!(scratch.as_mut_ptr(), scratch.len() as c_int, c!("%s/%s"), dirptr, skinname.as_ptr().add(5));
                     }
                     dirty = 0;
                     k = 0;
@@ -6015,12 +6015,12 @@ unsafe fn UI_BuildQ3Model_List() {
                         k += 1;
                     }
                     if dirty == 0 {
-                        Com_sprintf(
+                        com_sprintf!(
                             uiInfo.q3HeadNames[uiInfo.q3HeadCount as usize].as_mut_ptr(),
                             uiInfo.q3HeadNames[uiInfo.q3HeadCount as usize].len() as c_int,
                             scratch.as_ptr(),
                         );
-                        let h = trap_R_RegisterShaderNoMip(va(c!("models/players/%s/%s"), dirptr, skinname.as_ptr()));
+                        let h = trap_R_RegisterShaderNoMip(va!(c!("models/players/%s/%s"), dirptr, skinname.as_ptr()));
                         uiInfo.q3HeadIcons[uiInfo.q3HeadCount as usize] = h;
                         uiInfo.q3HeadCount += 1;
                     }
@@ -6106,12 +6106,8 @@ pub unsafe extern "C" fn _UI_Init(inGameLoad: qboolean) {
     uiInfo.uiDC.getBindingBuf = Some(trap_Key_GetBindingBuf);
     uiInfo.uiDC.keynumToStringBuf = Some(trap_Key_KeynumToStringBuf);
     uiInfo.uiDC.executeText = Some(trap_Cmd_ExecuteText);
-    // Com_Error doesn't return; the table's type says void
-    uiInfo.uiDC.Error = Some(std::mem::transmute::<
-        unsafe extern "C" fn(c_int, *const c_char, ...) -> !,
-        unsafe extern "C" fn(c_int, *const c_char, ...),
-    >(Com_Error));
-    uiInfo.uiDC.Print = Some(Com_Printf);
+    uiInfo.uiDC.Error = Some(DC_Error);
+    uiInfo.uiDC.Print = Some(DC_Print);
     uiInfo.uiDC.Pause = Some(UI_Pause);
     uiInfo.uiDC.ownerDrawWidth = Some(UI_OwnerDrawWidth);
     uiInfo.uiDC.registerSound = Some(trap_S_RegisterSound);
@@ -6182,7 +6178,7 @@ pub unsafe extern "C" fn _UI_Init(inGameLoad: qboolean) {
 
     trap_Cvar_Register(null_mut(), c!("debug_protocol"), c!(""), 0);
 
-    trap_Cvar_Set(c!("ui_actualNetGameType"), va(c!("%d"), ui_netGameType.integer));
+    trap_Cvar_Set(c!("ui_actualNetGameType"), va!(c!("%d"), ui_netGameType.integer));
 }
 
 /*
@@ -6342,8 +6338,8 @@ static mut lastLoadingText: [c_char; MAX_INFO_VALUE as usize] = [0; MAX_INFO_VAL
 unsafe fn UI_ReadableSize(buf: *mut c_char, bufsize: c_int, value: c_int) {
     if value > 1024 * 1024 * 1024 {
         // gigs
-        Com_sprintf(buf, bufsize, c!("%d"), value / (1024 * 1024 * 1024));
-        Com_sprintf(
+        com_sprintf!(buf, bufsize, c!("%d"), value / (1024 * 1024 * 1024));
+        com_sprintf!(
             buf.add(strlen(buf)),
             bufsize.wrapping_sub(strlen(buf) as c_int),
             c!(".%02d GB"),
@@ -6351,8 +6347,8 @@ unsafe fn UI_ReadableSize(buf: *mut c_char, bufsize: c_int, value: c_int) {
         );
     } else if value > 1024 * 1024 {
         // megs
-        Com_sprintf(buf, bufsize, c!("%d"), value / (1024 * 1024));
-        Com_sprintf(
+        com_sprintf!(buf, bufsize, c!("%d"), value / (1024 * 1024));
+        com_sprintf!(
             buf.add(strlen(buf)),
             bufsize.wrapping_sub(strlen(buf) as c_int),
             c!(".%02d MB"),
@@ -6360,10 +6356,10 @@ unsafe fn UI_ReadableSize(buf: *mut c_char, bufsize: c_int, value: c_int) {
         );
     } else if value > 1024 {
         // kilos
-        Com_sprintf(buf, bufsize, c!("%d KB"), value / 1024);
+        com_sprintf!(buf, bufsize, c!("%d KB"), value / 1024);
     } else {
         // bytes
-        Com_sprintf(buf, bufsize, c!("%d bytes"), value);
+        com_sprintf!(buf, bufsize, c!("%d bytes"), value);
     }
 }
 
@@ -6373,13 +6369,13 @@ unsafe fn UI_PrintTime(buf: *mut c_char, bufsize: c_int, mut time: c_int) {
 
     if time > 3600 {
         // in the hours range
-        Com_sprintf(buf, bufsize, c!("%d hr %d min"), time / 3600, (time % 3600) / 60);
+        com_sprintf!(buf, bufsize, c!("%d hr %d min"), time / 3600, (time % 3600) / 60);
     } else if time > 60 {
         // mins
-        Com_sprintf(buf, bufsize, c!("%d min %d sec"), time / 60, time % 60);
+        com_sprintf!(buf, bufsize, c!("%d min %d sec"), time / 60, time % 60);
     } else {
         // secs
-        Com_sprintf(buf, bufsize, c!("%d sec"), time);
+        com_sprintf!(buf, bufsize, c!("%d sec"), time);
     }
 }
 
@@ -6488,7 +6484,7 @@ unsafe fn UI_DisplayDownloadInfo(downloadName: *const c_char, centerPoint: f32, 
     Text_PaintCenter(centerPoint, yStart + 248.0, scale, colorWhite.as_mut_ptr(), xferText.as_ptr() as *const c_char, 0.0);
 
     if downloadSize > 0 {
-        s = va(c!("%s (%d%%)"), downloadName, c_div(downloadCount.wrapping_mul(100), downloadSize));
+        s = va!(c!("%s (%d%%)"), downloadName, c_div(downloadCount.wrapping_mul(100), downloadSize));
     } else {
         s = downloadName;
     }
@@ -6505,7 +6501,7 @@ unsafe fn UI_DisplayDownloadInfo(downloadName: *const c_char, centerPoint: f32, 
             yStart + 160.0,
             scale,
             colorWhite.as_mut_ptr(),
-            va(c!("(%s of %s copied)"), dlSizeBuf.as_ptr(), totalSizeBuf.as_ptr()),
+            va!(c!("(%s of %s copied)"), dlSizeBuf.as_ptr(), totalSizeBuf.as_ptr()),
             0.0,
         );
     } else {
@@ -6534,7 +6530,7 @@ unsafe fn UI_DisplayDownloadInfo(downloadName: *const c_char, centerPoint: f32, 
                 yStart + 160.0,
                 scale,
                 colorWhite.as_mut_ptr(),
-                va(c!("(%s of %s copied)"), dlSizeBuf.as_ptr(), totalSizeBuf.as_ptr()),
+                va!(c!("(%s of %s copied)"), dlSizeBuf.as_ptr(), totalSizeBuf.as_ptr()),
                 0.0,
             );
         } else {
@@ -6545,7 +6541,7 @@ unsafe fn UI_DisplayDownloadInfo(downloadName: *const c_char, centerPoint: f32, 
                     yStart + 160.0,
                     scale,
                     colorWhite.as_mut_ptr(),
-                    va(c!("(%s of %s copied)"), dlSizeBuf.as_ptr(), totalSizeBuf.as_ptr()),
+                    va!(c!("(%s of %s copied)"), dlSizeBuf.as_ptr(), totalSizeBuf.as_ptr()),
                     0.0,
                 );
             } else {
@@ -6554,7 +6550,7 @@ unsafe fn UI_DisplayDownloadInfo(downloadName: *const c_char, centerPoint: f32, 
                     yStart + 160.0,
                     scale,
                     colorWhite.as_mut_ptr(),
-                    va(c!("(%s copied)"), dlSizeBuf.as_ptr()),
+                    va!(c!("(%s copied)"), dlSizeBuf.as_ptr()),
                     0.0,
                 );
             }
@@ -6566,7 +6562,7 @@ unsafe fn UI_DisplayDownloadInfo(downloadName: *const c_char, centerPoint: f32, 
                 yStart + 272.0,
                 scale,
                 colorWhite.as_mut_ptr(),
-                va(c!("%s/Sec"), xferRateBuf.as_ptr()),
+                va!(c!("%s/Sec"), xferRateBuf.as_ptr()),
                 0.0,
             );
         }
@@ -6618,7 +6614,7 @@ pub unsafe extern "C" fn UI_DrawConnectScreen(overlay: qboolean) {
             yStart,
             scale,
             colorWhite.as_mut_ptr(),
-            va(c!("Loading %s"), Info_ValueForKey(info.as_ptr(), c!("mapname"))),
+            va!(c!("Loading %s"), Info_ValueForKey(info.as_ptr(), c!("mapname"))),
             0.0,
         );
     }
@@ -6629,13 +6625,13 @@ pub unsafe extern "C" fn UI_DrawConnectScreen(overlay: qboolean) {
             yStart + 48.0,
             scale,
             colorWhite.as_mut_ptr(),
-            va(c!("Starting up...")),
+            va!(c!("Starting up...")),
             ITEM_TEXTSTYLE_SHADOWEDMORE as f32,
         );
     } else {
         // (strcpy in the C, which overruns text with a long servername:
         // at most 255 characters here)
-        let connecting: *const c_char = va(c!("Connecting to %s"), cstate.servername.as_ptr());
+        let connecting: *const c_char = va!(c!("Connecting to %s"), cstate.servername.as_ptr());
         if strlen(connecting) < text.len() {
             strcpy(text.as_mut_ptr(), connecting);
         } else {
@@ -6684,10 +6680,10 @@ pub unsafe extern "C" fn UI_DrawConnectScreen(overlay: qboolean) {
 
     match cstate.connState {
         CA_CONNECTING => {
-            s = va(c!("Awaiting connection...%i"), cstate.connectPacketCount);
+            s = va!(c!("Awaiting connection...%i"), cstate.connectPacketCount);
         }
         CA_CHALLENGING => {
-            s = va(c!("Awaiting challenge...%i"), cstate.connectPacketCount);
+            s = va!(c!("Awaiting challenge...%i"), cstate.connectPacketCount);
         }
         CA_CONNECTED => {
             let mut downloadName = [0 as c_char; MAX_INFO_VALUE as usize];
@@ -7005,14 +7001,14 @@ unsafe fn UI_StopServerRefresh() {
         return;
     }
     uiInfo.serverStatus.refreshActive = qfalse;
-    Com_Printf(
+    com_printf!(
         c!("%d servers listed in browser with %d players.\n"),
         uiInfo.serverStatus.numDisplayServers,
         uiInfo.serverStatus.numPlayersOnServers,
     );
     count = trap_LAN_GetServerCount(ui_netSource.integer);
     if count.wrapping_sub(uiInfo.serverStatus.numDisplayServers) > 0 {
-        Com_Printf(
+        com_printf!(
             c!("%d servers not listed due to packet loss or pings higher than %d\n"),
             count.wrapping_sub(uiInfo.serverStatus.numDisplayServers),
             c_ftoi(trap_Cvar_VariableValue(c!("cl_maxPing"))),
@@ -7076,8 +7072,8 @@ unsafe fn UI_StartServerRefresh(full: qboolean) {
     let mut q: qtime_t = std::mem::zeroed();
     trap_RealTime(&mut q);
     trap_Cvar_Set(
-        va(c!("ui_lastServerRefresh_%i"), ui_netSource.integer),
-        va(
+        va!(c!("ui_lastServerRefresh_%i"), ui_netSource.integer),
+        va!(
             c!("%s-%i, %i at %i:%i"),
             ixb!(MonthAbbrev, q.tm_mon),
             q.tm_mday,
@@ -7118,11 +7114,11 @@ unsafe fn UI_StartServerRefresh(full: qboolean) {
 
         ptr = UI_Cvar_VariableString(c!("debug_protocol"));
         if strlen(ptr) != 0 {
-            trap_Cmd_ExecuteText(EXEC_NOW as c_int, va(c!("globalservers %d %s full empty\n"), i, ptr));
+            trap_Cmd_ExecuteText(EXEC_NOW as c_int, va!(c!("globalservers %d %s full empty\n"), i, ptr));
         } else {
             trap_Cmd_ExecuteText(
                 EXEC_NOW as c_int,
-                va(
+                va!(
                     c!("globalservers %d %d full empty\n"),
                     i,
                     c_ftoi(trap_Cvar_VariableValue(c!("protocol"))),

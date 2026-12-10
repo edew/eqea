@@ -8,7 +8,7 @@ use std::ptr::{addr_of_mut, copy_nonoverlapping, null_mut, write_bytes};
 
 use super::*;
 use q3shared::c;
-use crate::common::{Com_Error, Z_Free, ERR_DROP, ERR_FATAL};
+use crate::common::{Z_Free, ERR_DROP, ERR_FATAL};
 use crate::sys::{vec3_t, vec_t, winding_t};
 
 pub const MAX_POINTS_ON_WINDING: usize = 64;
@@ -62,7 +62,7 @@ pub unsafe fn AllocWinding(points: c_int) -> *mut winding_t {
 
 pub unsafe fn FreeWinding(w: *mut winding_t) {
     if *(w as *mut u32) == 0xdeaddead {
-        Com_Error(ERR_FATAL, c!("FreeWinding: freed a freed winding"));
+        com_error!(ERR_FATAL, c!("FreeWinding: freed a freed winding"));
     }
     *(w as *mut u32) = 0xdeaddead;
     c_active_windings = c_active_windings.wrapping_sub(1);
@@ -125,7 +125,7 @@ pub unsafe fn BaseWindingForPlane(normal: *mut f32, dist: f32) -> *mut winding_t
         }
     }
     if x == -1 {
-        Com_Error(ERR_DROP, c!("BaseWindingForPlane: no axis found"));
+        com_error!(ERR_DROP, c!("BaseWindingForPlane: no axis found"));
     }
     let mut vup = [0f32; 3];
     match x {
@@ -163,7 +163,7 @@ pub unsafe fn CopyWinding(w: *mut winding_t) -> *mut winding_t {
 #[inline]
 unsafe fn push_point(w: *mut winding_t, maxpts: c_int, p: &[f32; 3]) {
     if (*w).numpoints >= maxpts {
-        Com_Error(ERR_DROP, c!("ClipWinding: points exceeded estimate"));
+        com_error!(ERR_DROP, c!("ClipWinding: points exceeded estimate"));
     }
     *wp(w, (*w).numpoints) = *p;
     (*w).numpoints += 1;
@@ -273,12 +273,12 @@ pub unsafe extern "C" fn ClipWindingEpsilon(
     }
 
     if (*f).numpoints > maxpts || (*b).numpoints > maxpts {
-        Com_Error(ERR_DROP, c!("ClipWinding: points exceeded estimate"));
+        com_error!(ERR_DROP, c!("ClipWinding: points exceeded estimate"));
     }
     if (*f).numpoints > MAX_POINTS_ON_WINDING as c_int
         || (*b).numpoints > MAX_POINTS_ON_WINDING as c_int
     {
-        Com_Error(ERR_DROP, c!("ClipWinding: MAX_POINTS_ON_WINDING"));
+        com_error!(ERR_DROP, c!("ClipWinding: MAX_POINTS_ON_WINDING"));
     }
 }
 
@@ -328,10 +328,10 @@ pub unsafe extern "C" fn ChopWindingInPlace(
     }
 
     if (*f).numpoints > maxpts {
-        Com_Error(ERR_DROP, c!("ClipWinding: points exceeded estimate"));
+        com_error!(ERR_DROP, c!("ClipWinding: points exceeded estimate"));
     }
     if (*f).numpoints > MAX_POINTS_ON_WINDING as c_int {
-        Com_Error(ERR_DROP, c!("ClipWinding: MAX_POINTS_ON_WINDING"));
+        com_error!(ERR_DROP, c!("ClipWinding: MAX_POINTS_ON_WINDING"));
     }
     FreeWinding(inw);
     *inout = f;
@@ -340,11 +340,11 @@ pub unsafe extern "C" fn ChopWindingInPlace(
 pub unsafe fn CheckWinding(w: *mut winding_t) {
     let n = (*w).numpoints;
     if n < 3 {
-        Com_Error(ERR_DROP, c!("CheckWinding: %i points"), n);
+        com_error!(ERR_DROP, c!("CheckWinding: %i points"), n);
     }
     let area = WindingArea(w);
     if area < 1.0 {
-        Com_Error(ERR_DROP, c!("CheckWinding: %f area"), area as f64);
+        com_error!(ERR_DROP, c!("CheckWinding: %f area"), area as f64);
     }
     let mut facenormal = [0f32; 3];
     let mut facedist = 0f32;
@@ -354,7 +354,7 @@ pub unsafe fn CheckWinding(w: *mut winding_t) {
         let p1 = *wp(w, i);
         for j in 0..3 {
             if p1[j] > MAX_MAP_BOUNDS || p1[j] < -MAX_MAP_BOUNDS {
-                Com_Error(ERR_DROP, c!("CheckFace: BUGUS_RANGE: %f"), p1[j] as f64);
+                com_error!(ERR_DROP, c!("CheckFace: BUGUS_RANGE: %f"), p1[j] as f64);
             }
         }
         let j = if i + 1 == n { 0 } else { i + 1 };
@@ -362,14 +362,14 @@ pub unsafe fn CheckWinding(w: *mut winding_t) {
         // check the point is on the face plane
         let d = dot(&p1, &facenormal) - facedist;
         if d < -ON_EPSILON || d > ON_EPSILON {
-            Com_Error(ERR_DROP, c!("CheckWinding: point off plane"));
+            com_error!(ERR_DROP, c!("CheckWinding: point off plane"));
         }
 
         // check the edge isnt degenerate
         let p2 = *wp(w, j);
         let dir = sub(&p2, &p1);
         if length(&dir) < ON_EPSILON {
-            Com_Error(ERR_DROP, c!("CheckWinding: degenerate edge"));
+            com_error!(ERR_DROP, c!("CheckWinding: degenerate edge"));
         }
         let mut edgenormal = cross(&facenormal, &dir);
         VectorNormalize2(edgenormal.as_ptr(), edgenormal.as_mut_ptr());
@@ -383,7 +383,7 @@ pub unsafe fn CheckWinding(w: *mut winding_t) {
             }
             let d = dot(&*wp(w, j), &edgenormal);
             if d > edgedist {
-                Com_Error(ERR_DROP, c!("CheckWinding: non-convex"));
+                com_error!(ERR_DROP, c!("CheckWinding: non-convex"));
             }
         }
     }

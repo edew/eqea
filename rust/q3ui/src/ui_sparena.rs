@@ -28,5 +28,5 @@ pub unsafe extern "C" fn UI_SPArena_Start(arenaInfo: *const c_char) {
     trap_Cvar_SetValue(c!("ui_spSelection"), level as f32);
 
     map = Info_ValueForKey(arenaInfo, c!("map"));
-    trap_Cmd_ExecuteText(EXEC_APPEND as c_int, va(c!("spmap %s\n"), map));
+    trap_Cmd_ExecuteText(EXEC_APPEND as c_int, va!(c!("spmap %s\n"), map));
 }

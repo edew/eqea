@@ -318,7 +318,7 @@ pub unsafe extern "C" fn Preferences_Cache() {
     trap_R_RegisterShaderNoMip(ART_BACK1);
     for n in 0..NUM_CROSSHAIRS {
         s_preferences.crosshairShader[n as usize] =
-            trap_R_RegisterShaderNoMip(va(c!("gfx/2d/crosshair%c"), b'a' as c_int + n));
+            trap_R_RegisterShaderNoMip(va!(c!("gfx/2d/crosshair%c"), b'a' as c_int + n));
     }
 }
 

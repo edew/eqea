@@ -34,7 +34,7 @@ pub unsafe extern "C" fn G_WriteClientSessionData(client: *mut gclient_t) {
     let s: *const c_char;
     let var: *const c_char;
 
-    s = va(
+    s = va!(
         c!("%i %i %i %i %i %i %i"),
         (*client).sess.sessionTeam,
         (*client).sess.spectatorTime,
@@ -45,7 +45,7 @@ pub unsafe extern "C" fn G_WriteClientSessionData(client: *mut gclient_t) {
         (*client).sess.teamLeader,
     );
 
-    var = va(c!("session%i"), client.offset_from(level.clients) as c_int);
+    var = va!(c!("session%i"), client.offset_from(level.clients) as c_int);
 
     trap_Cvar_Set(var, s);
 }
@@ -66,7 +66,7 @@ pub unsafe extern "C" fn G_ReadSessionData(client: *mut gclient_t) {
     let mut spectatorState: c_int = 0;
     let mut sessionTeam: c_int = 0;
 
-    var = va(c!("session%i"), client.offset_from(level.clients) as c_int);
+    var = va!(c!("session%i"), client.offset_from(level.clients) as c_int);
     trap_Cvar_VariableStringBuffer(var, s.as_mut_ptr(), s.len() as c_int);
 
     sscanf(
@@ -159,7 +159,7 @@ pub unsafe extern "C" fn G_InitWorldSession() {
     // client sessions
     if g_gametype.integer != gt {
         level.newSession = qtrue;
-        G_Printf(c!("Gametype changed, clearing session data.\n"));
+        g_printf!(c!("Gametype changed, clearing session data.\n"));
     }
 }
 
@@ -172,7 +172,7 @@ G_WriteSessionData
 pub unsafe extern "C" fn G_WriteSessionData() {
     let mut i: c_int;
 
-    trap_Cvar_Set(c!("session"), va(c!("%i"), g_gametype.integer));
+    trap_Cvar_Set(c!("session"), va!(c!("%i"), g_gametype.integer));
 
     i = 0;
     while i < level.maxclients {

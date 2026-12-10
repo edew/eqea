@@ -259,7 +259,7 @@ unsafe fn CG_Item(cent: *mut centity_t) {
 
     es = &mut (*cent).currentState;
     if (*es).modelindex >= bg_numItems {
-        CG_Error(c!("Bad item index %i on entity"), (*es).modelindex);
+        cg_error!(c!("Bad item index %i on entity"), (*es).modelindex);
     }
 
     // if set to invisible, skip
@@ -714,7 +714,7 @@ unsafe fn CG_InterpolateEntityPosition(cent: *mut centity_t) {
     // it would be an internal error to find an entity that interpolates without
     // a snapshot ahead of the current one
     if cg.nextSnap.is_null() {
-        CG_Error(c!("CG_InterpoateEntityPosition: cg.nextSnap == NULL"));
+        cg_error!(c!("CG_InterpoateEntityPosition: cg.nextSnap == NULL"));
     }
 
     f = cg.frameInterpolation;
@@ -971,7 +971,7 @@ unsafe fn CG_AddCEntity(cent: *mut centity_t) {
         ET_SPEAKER => CG_Speaker(cent),
         ET_GRAPPLE => CG_Grapple(cent),
         ET_TEAM => CG_TeamBase(cent),
-        _ => CG_Error(c!("Bad entity type: %i\n"), (*cent).currentState.eType),
+        _ => cg_error!(c!("Bad entity type: %i\n"), (*cent).currentState.eType),
     }
 }
 

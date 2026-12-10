@@ -16,12 +16,12 @@ use std::ptr::null_mut;
 
 use q3shared::c;
 use q3shared::libc::{atoi, strlen};
-use q3shared::q_shared::{com_sprintf as Com_sprintf, va_, Q_CleanStr, Q_stricmp, Q_stricmpn, Q_strcat, Q_strncpyz, ShortSwap};
+use q3shared::q_shared::{Q_CleanStr, Q_stricmp, Q_stricmpn, Q_strcat, Q_strncpyz, ShortSwap};
 use qcommon::cmd::{Cmd_AddCommand, Cmd_Argc, Cmd_Args, Cmd_Argv};
-use qcommon::common::{com_dedicated, com_frameTime, com_sv_running, Com_Printf, Info_Print};
+use qcommon::common::{com_dedicated, com_frameTime, com_sv_running, Info_Print};
 use qcommon::cvar::{Cvar_Get, Cvar_InfoString, Cvar_Set, Cvar_SetLatched, Cvar_SetValue, Cvar_VariableString, Cvar_VariableValue};
 use qcommon::files::FS_ReadFile;
-use qcommon::net_chan::{NET_AdrToString, NET_OutOfBandPrint, NET_StringToAdr, NA_BAD, NA_BOT, NA_LOOPBACK, NS_SERVER};
+use qcommon::net_chan::{NET_AdrToString, NET_StringToAdr, NA_BAD, NA_BOT, NA_LOOPBACK, NS_SERVER};
 use qcommon::vm::vm_call;
 
 use crate::sv_client::{SV_ClientEnterWorld, SV_DropClient};
@@ -50,7 +50,7 @@ pub(crate) unsafe fn SV_GetPlayerByName() -> *mut client_t {
     }
 
     if Cmd_Argc() < 2 {
-        Com_Printf(c!("No player specified.\n"));
+        com_printf!(c!("No player specified.\n"));
         return null_mut();
     }
 
@@ -75,7 +75,7 @@ pub(crate) unsafe fn SV_GetPlayerByName() -> *mut client_t {
         }
     }
 
-    Com_Printf(c!("Player %s is not on the server\n"), s);
+    com_printf!(c!("Player %s is not on the server\n"), s);
 
     null_mut()
 }
@@ -88,7 +88,7 @@ pub(crate) unsafe fn SV_GetPlayerByNum() -> *mut client_t {
     }
 
     if Cmd_Argc() < 2 {
-        Com_Printf(c!("No player specified.\n"));
+        com_printf!(c!("No player specified.\n"));
         return null_mut();
     }
 
@@ -97,20 +97,20 @@ pub(crate) unsafe fn SV_GetPlayerByNum() -> *mut client_t {
     let mut i = 0;
     while *s.add(i) != 0 {
         if *s.add(i) < b'0' as c_char || *s.add(i) > b'9' as c_char {
-            Com_Printf(c!("Bad slot number: %s\n"), s);
+            com_printf!(c!("Bad slot number: %s\n"), s);
             return null_mut();
         }
         i += 1;
     }
     let idnum = atoi(s);
     if idnum < 0 || idnum >= (*sv_maxclients).integer {
-        Com_Printf(c!("Bad client slot: %i\n"), idnum);
+        com_printf!(c!("Bad client slot: %i\n"), idnum);
         return null_mut();
     }
 
     let cl = svs.clients.offset(idnum as isize);
     if (*cl).state == 0 {
-        Com_Printf(c!("Client %i is not active\n"), idnum);
+        com_printf!(c!("Client %i is not active\n"), idnum);
         return null_mut();
     }
     cl
@@ -132,9 +132,9 @@ pub unsafe extern "C" fn SV_Map_f() {
 
     // make sure the level exists before trying to change, so that
     // a typo at the server console won't end the game
-    Com_sprintf(expanded.as_mut_ptr(), expanded.len() as c_int, c!("maps/%s.bsp"), map);
+    com_sprintf!(expanded.as_mut_ptr(), expanded.len() as c_int, c!("maps/%s.bsp"), map);
     if FS_ReadFile(expanded.as_ptr(), null_mut()) == -1 {
-        Com_Printf(c!("Can't find map %s\n"), expanded.as_ptr());
+        com_printf!(c!("Can't find map %s\n"), expanded.as_ptr());
         return;
     }
 
@@ -191,7 +191,7 @@ pub unsafe extern "C" fn SV_MapRestart_f() {
 
     // make sure server is running
     if (*com_sv_running).integer == 0 {
-        Com_Printf(c!("Server is not running.\n"));
+        com_printf!(c!("Server is not running.\n"));
         return;
     }
 
@@ -202,7 +202,7 @@ pub unsafe extern "C" fn SV_MapRestart_f() {
     let delay = if Cmd_Argc() > 1 { atoi(Cmd_Argv(1)) } else { 5 };
     if delay != 0 && Cvar_VariableValue(c!("g_doWarmup")) == 0.0 {
         sv.restartTime = svs.time.wrapping_add(delay.wrapping_mul(1000));
-        SV_SetConfigstring(CS_WARMUP, va_(c!("%i"), sv.restartTime));
+        SV_SetConfigstring(CS_WARMUP, va!(c!("%i"), sv.restartTime));
         return;
     }
 
@@ -211,7 +211,7 @@ pub unsafe extern "C" fn SV_MapRestart_f() {
     if (*sv_maxclients).modified != 0 || (*sv_gametype).modified != 0 {
         let mut mapname = [0 as c_char; MAX_QPATH as usize];
 
-        Com_Printf(c!("variable change -- restarting.\n"));
+        com_printf!(c!("variable change -- restarting.\n"));
         // restart the map the slow way
         Q_strncpyz(mapname.as_mut_ptr(), Cvar_VariableString(c!("mapname")), mapname.len() as c_int);
 
@@ -226,7 +226,7 @@ pub unsafe extern "C" fn SV_MapRestart_f() {
     // generate a new serverid
     // TTimo - don't update restartedserverId there, otherwise we won't deal correctly with multiple map_restart
     sv.serverId = com_frameTime;
-    Cvar_Set(c!("sv_serverid"), va_(c!("%i"), sv.serverId));
+    Cvar_Set(c!("sv_serverid"), va!(c!("%i"), sv.serverId));
 
     // reset all the vm data in place without changing memory allocation
     // note that we do NOT set sv.state = SS_LOADING, so configstrings that
@@ -265,7 +265,7 @@ pub unsafe extern "C" fn SV_MapRestart_f() {
             // this generally shouldn't happen, because the client
             // was connected before the level change
             SV_DropClient(client, denied);
-            Com_Printf(c!("SV_MapRestart_f(%d): dropped client %i - denied!\n"), delay, i); // bk010125
+            com_printf!(c!("SV_MapRestart_f(%d): dropped client %i - denied!\n"), delay, i); // bk010125
             continue;
         }
 
@@ -285,12 +285,12 @@ pub unsafe extern "C" fn SV_MapRestart_f() {
 pub unsafe extern "C" fn SV_Kick_f() {
     // make sure server is running
     if (*com_sv_running).integer == 0 {
-        Com_Printf(c!("Server is not running.\n"));
+        com_printf!(c!("Server is not running.\n"));
         return;
     }
 
     if Cmd_Argc() != 2 {
-        Com_Printf(c!("Usage: kick <player name>\nkick all = kick everyone\nkick allbots = kick all bots\n"));
+        com_printf!(c!("Usage: kick <player name>\nkick all = kick everyone\nkick allbots = kick all bots\n"));
         return;
     }
 
@@ -341,13 +341,13 @@ pub unsafe extern "C" fn SV_Kick_f() {
 unsafe fn ban_through_authorize_server(cl: *mut client_t) {
     // look up the authorize server's IP
     if svs.authorizeAddress.ip[0] == 0 && svs.authorizeAddress.type_ != NA_BAD {
-        Com_Printf(c!("Resolving %s\n"), AUTHORIZE_SERVER_NAME.as_ptr());
+        com_printf!(c!("Resolving %s\n"), AUTHORIZE_SERVER_NAME.as_ptr());
         if NET_StringToAdr(AUTHORIZE_SERVER_NAME.as_ptr() as *const c_char, &mut svs.authorizeAddress) == 0 {
-            Com_Printf(c!("Couldn't resolve address\n"));
+            com_printf!(c!("Couldn't resolve address\n"));
             return;
         }
         svs.authorizeAddress.port = ShortSwap(PORT_AUTHORIZE as i16) as u16;
-        Com_Printf(
+        com_printf!(
             c!("%s resolved to %i.%i.%i.%i:%i\n"),
             AUTHORIZE_SERVER_NAME.as_ptr(),
             svs.authorizeAddress.ip[0] as c_int,
@@ -361,7 +361,7 @@ unsafe fn ban_through_authorize_server(cl: *mut client_t) {
     // otherwise send their ip to the authorize server
     if svs.authorizeAddress.type_ != NA_BAD {
         let ip = (*cl).netchan.remoteAddress.ip;
-        NET_OutOfBandPrint(
+        net_out_of_band_print!(
             NS_SERVER,
             svs.authorizeAddress,
             c!("banUser %i.%i.%i.%i"),
@@ -370,7 +370,7 @@ unsafe fn ban_through_authorize_server(cl: *mut client_t) {
             ip[2] as c_int,
             ip[3] as c_int,
         );
-        Com_Printf(c!("%s was banned from coming back\n"), (*cl).name.as_ptr());
+        com_printf!(c!("%s was banned from coming back\n"), (*cl).name.as_ptr());
     }
 }
 
@@ -379,12 +379,12 @@ unsafe fn ban_through_authorize_server(cl: *mut client_t) {
 pub unsafe extern "C" fn SV_Ban_f() {
     // make sure server is running
     if (*com_sv_running).integer == 0 {
-        Com_Printf(c!("Server is not running.\n"));
+        com_printf!(c!("Server is not running.\n"));
         return;
     }
 
     if Cmd_Argc() != 2 {
-        Com_Printf(c!("Usage: banUser <player name>\n"));
+        com_printf!(c!("Usage: banUser <player name>\n"));
         return;
     }
 
@@ -407,12 +407,12 @@ pub unsafe extern "C" fn SV_Ban_f() {
 pub unsafe extern "C" fn SV_BanNum_f() {
     // make sure server is running
     if (*com_sv_running).integer == 0 {
-        Com_Printf(c!("Server is not running.\n"));
+        com_printf!(c!("Server is not running.\n"));
         return;
     }
 
     if Cmd_Argc() != 2 {
-        Com_Printf(c!("Usage: banClient <client number>\n"));
+        com_printf!(c!("Usage: banClient <client number>\n"));
         return;
     }
 
@@ -432,12 +432,12 @@ pub unsafe extern "C" fn SV_BanNum_f() {
 pub unsafe extern "C" fn SV_KickNum_f() {
     // make sure server is running
     if (*com_sv_running).integer == 0 {
-        Com_Printf(c!("Server is not running.\n"));
+        com_printf!(c!("Server is not running.\n"));
         return;
     }
 
     if Cmd_Argc() != 2 {
-        Com_Printf(c!("Usage: kicknum <client number>\n"));
+        com_printf!(c!("Usage: kicknum <client number>\n"));
         return;
     }
 
@@ -457,14 +457,14 @@ pub unsafe extern "C" fn SV_KickNum_f() {
 pub unsafe extern "C" fn SV_Status_f() {
     // make sure server is running
     if (*com_sv_running).integer == 0 {
-        Com_Printf(c!("Server is not running.\n"));
+        com_printf!(c!("Server is not running.\n"));
         return;
     }
 
-    Com_Printf(c!("map: %s\n"), (*sv_mapname).string);
+    com_printf!(c!("map: %s\n"), (*sv_mapname).string);
 
-    Com_Printf(c!("num score ping name            lastmsg address               qport rate\n"));
-    Com_Printf(c!("--- ----- ---- --------------- ------- --------------------- ----- -----\n"));
+    com_printf!(c!("num score ping name            lastmsg address               qport rate\n"));
+    com_printf!(c!("--- ----- ---- --------------- ------- --------------------- ----- -----\n"));
     let mut c = svs.clients;
     for i in 0..(*sv_maxclients).integer {
         let cl = &*c;
@@ -472,44 +472,44 @@ pub unsafe extern "C" fn SV_Status_f() {
         if cl.state == 0 {
             continue;
         }
-        Com_Printf(c!("%3i "), i);
+        com_printf!(c!("%3i "), i);
         let ps = SV_GameClientNum(i);
-        Com_Printf(c!("%5i "), (*ps).persistant[PERS_SCORE as usize]);
+        com_printf!(c!("%5i "), (*ps).persistant[PERS_SCORE as usize]);
 
         if cl.state == CS_CONNECTED {
-            Com_Printf(c!("CNCT "));
+            com_printf!(c!("CNCT "));
         } else if cl.state == CS_ZOMBIE {
-            Com_Printf(c!("ZMBI "));
+            com_printf!(c!("ZMBI "));
         } else {
             let ping = if cl.ping < 9999 { cl.ping } else { 9999 };
-            Com_Printf(c!("%4i "), ping);
+            com_printf!(c!("%4i "), ping);
         }
 
-        Com_Printf(c!("%s"), cl.name.as_ptr());
+        com_printf!(c!("%s"), cl.name.as_ptr());
         // TTimo adding a ^7 to reset the color
         // NOTE: colored names in status breaks the padding (WONTFIX)
-        Com_Printf(c!("^7"));
+        com_printf!(c!("^7"));
         let l = (16usize).wrapping_sub(strlen(cl.name.as_ptr())) as c_int;
         for _j in 0..l {
-            Com_Printf(c!(" "));
+            com_printf!(c!(" "));
         }
 
-        Com_Printf(c!("%7i "), svs.time.wrapping_sub(cl.lastPacketTime));
+        com_printf!(c!("%7i "), svs.time.wrapping_sub(cl.lastPacketTime));
 
         let s = NET_AdrToString(cl.netchan.remoteAddress);
-        Com_Printf(c!("%s"), s);
+        com_printf!(c!("%s"), s);
         let l = (22usize).wrapping_sub(strlen(s)) as c_int;
         for _j in 0..l {
-            Com_Printf(c!(" "));
+            com_printf!(c!(" "));
         }
 
-        Com_Printf(c!("%5i"), cl.netchan.qport);
+        com_printf!(c!("%5i"), cl.netchan.qport);
 
-        Com_Printf(c!(" %5i"), cl.rate);
+        com_printf!(c!(" %5i"), cl.rate);
 
-        Com_Printf(c!("\n"));
+        com_printf!(c!("\n"));
     }
-    Com_Printf(c!("\n"));
+    com_printf!(c!("\n"));
 }
 
 pub unsafe extern "C" fn SV_ConSay_f() {
@@ -517,7 +517,7 @@ pub unsafe extern "C" fn SV_ConSay_f() {
 
     // make sure server is running
     if (*com_sv_running).integer == 0 {
-        Com_Printf(c!("Server is not running.\n"));
+        com_printf!(c!("Server is not running.\n"));
         return;
     }
 
@@ -545,13 +545,13 @@ pub unsafe extern "C" fn SV_Heartbeat_f() {
 
 /// Examine the serverinfo string
 pub unsafe extern "C" fn SV_Serverinfo_f() {
-    Com_Printf(c!("Server info settings:\n"));
+    com_printf!(c!("Server info settings:\n"));
     Info_Print(Cvar_InfoString(CVAR_SERVERINFO));
 }
 
 /// Examine or change the serverinfo string
 pub unsafe extern "C" fn SV_Systeminfo_f() {
-    Com_Printf(c!("System info settings:\n"));
+    com_printf!(c!("System info settings:\n"));
     Info_Print(Cvar_InfoString(CVAR_SYSTEMINFO));
 }
 
@@ -559,12 +559,12 @@ pub unsafe extern "C" fn SV_Systeminfo_f() {
 pub unsafe extern "C" fn SV_DumpUser_f() {
     // make sure server is running
     if (*com_sv_running).integer == 0 {
-        Com_Printf(c!("Server is not running.\n"));
+        com_printf!(c!("Server is not running.\n"));
         return;
     }
 
     if Cmd_Argc() != 2 {
-        Com_Printf(c!("Usage: info <userid>\n"));
+        com_printf!(c!("Usage: info <userid>\n"));
         return;
     }
 
@@ -573,8 +573,8 @@ pub unsafe extern "C" fn SV_DumpUser_f() {
         return;
     }
 
-    Com_Printf(c!("userinfo\n"));
-    Com_Printf(c!("--------\n"));
+    com_printf!(c!("userinfo\n"));
+    com_printf!(c!("--------\n"));
     Info_Print((*cl).userinfo.as_ptr());
 }
 

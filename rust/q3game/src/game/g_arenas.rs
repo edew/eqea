@@ -63,7 +63,7 @@ pub unsafe extern "C" fn UpdateTournamentInfo() {
     let pcl = level.clients.offset(playerClientNum as isize);
     if (*pcl).sess.sessionTeam == TEAM_SPECTATOR {
         #[cfg(missionpack)]
-        Com_sprintf(
+        com_sprintf!(
             msg.as_mut_ptr(),
             msg.len() as c_int,
             c!("postgame %i %i 0 0 0 0 0 0 0 0 0 0 0"),
@@ -71,7 +71,7 @@ pub unsafe extern "C" fn UpdateTournamentInfo() {
             playerClientNum,
         );
         #[cfg(not(missionpack))]
-        Com_sprintf(
+        com_sprintf!(
             msg.as_mut_ptr(),
             msg.len() as c_int,
             c!("postgame %i %i 0 0 0 0 0 0"),
@@ -113,7 +113,7 @@ pub unsafe extern "C" fn UpdateTournamentInfo() {
                 perfect = 0;
             }
             let pers = &(*client).ps.persistant;
-            Com_sprintf(
+            com_sprintf!(
                 msg.as_mut_ptr(),
                 msg.len() as c_int,
                 c!("postgame %i %i %i %i %i %i %i %i %i %i %i %i %i %i"),
@@ -143,7 +143,7 @@ pub unsafe extern "C" fn UpdateTournamentInfo() {
                 0
             };
             let pers = &(*client).ps.persistant;
-            Com_sprintf(
+            com_sprintf!(
                 msg.as_mut_ptr(),
                 msg.len() as c_int,
                 c!("postgame %i %i %i %i %i %i %i %i"),
@@ -164,7 +164,7 @@ pub unsafe extern "C" fn UpdateTournamentInfo() {
     while i < level.numNonSpectatorClients {
         n = level.sortedClients[i as usize];
         let cn = level.clients.offset(n as isize);
-        Com_sprintf(
+        com_sprintf!(
             buf.as_mut_ptr(),
             buf.len() as c_int,
             c!(" %i %i %i"),
@@ -199,7 +199,7 @@ unsafe fn SpawnModelOnVictoryPad(
 
     body = G_Spawn();
     if body.is_null() {
-        G_Printf(c!("^1ERROR: out of gentities\n"));
+        g_printf!(c!("^1ERROR: out of gentities\n"));
         return null_mut();
     }
 

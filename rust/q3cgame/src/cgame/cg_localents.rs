@@ -68,7 +68,7 @@ CG_FreeLocalEntity
 */
 pub unsafe extern "C" fn CG_FreeLocalEntity(le: *mut localEntity_t) {
     if (*le).prev.is_null() {
-        CG_Error(c!("CG_FreeLocalEntity: not active"));
+        cg_error!(c!("CG_FreeLocalEntity: not active"));
     }
 
     // remove from the doubly linked active list
@@ -914,7 +914,7 @@ pub unsafe extern "C" fn CG_AddLocalEntities() {
             #[cfg(missionpack)]
             LE_SHOWREFENTITY => CG_AddRefEntity(le),
 
-            _ => CG_Error(c!("Bad leType: %i"), (*le).leType),
+            _ => cg_error!(c!("Bad leType: %i"), (*le).leType),
         }
         le = next;
     }

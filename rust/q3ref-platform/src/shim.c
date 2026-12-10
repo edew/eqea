@@ -109,6 +109,21 @@ void QDECL Com_Error( int level, const char *fmt, ... ) {
 	_exit( 70 );
 }
 
+/* What the Rust code calls (q3shared's com_printf!, com_dprintf! and
+   com_error!, which format at the call site): the same, the message
+   formatted. */
+__attribute__((weak)) void Com_PrintString( const char *msg ) {
+	Com_Printf( "%s", msg );
+}
+
+__attribute__((weak)) void Com_DPrintString( const char *msg ) {
+	Com_DPrintf( "%s", msg );
+}
+
+__attribute__((weak)) void Com_ErrorString( int level, const char *msg ) {
+	Com_Error( level, "%s", msg );
+}
+
 void Com_Init( char *commandLine ) {
 	plt_printf( "Com_Init(%s)\n", commandLine );
 }

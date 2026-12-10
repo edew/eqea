@@ -22,8 +22,9 @@
 //! The C names the C oracles (q3ref-server, q3ref-client) call vm.c by stay
 //! as `extern "C"` entries: VM_Create (with a C handler), VM_Call,
 //! VM_Restart, VM_Free, VM_ArgPtr, VM_ExplicitArgPtr and VM_Debug. A vm_t*
-//! is opaque to that C. VM_DllSyscall (id's dllEntry ABI) and VM_Call are C
-//! variadics: see q3shared::variadic!.
+//! is opaque to that C. VM_DllSyscall (id's dllEntry ABI) is a C variadic
+//! (q3shared::variadic!); so is VM_Call, for the C oracles only (feature
+//! c-variadics): Rust calls vm_call.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 // a Vm is opaque to the C oracles (their vm_t *)
@@ -34,13 +35,11 @@ use std::ptr::{addr_of_mut, null_mut};
 use std::sync::Arc;
 
 use q3shared::libc::*;
-use q3shared::q_shared::{com_sprintf, COM_Parse, COM_StripExtension, Q_stricmp, Q_strncpyz};
+use q3shared::q_shared::{COM_Parse, COM_StripExtension, Q_stricmp, Q_strncpyz};
 use q3shared::{c, c_dtoi, VaList};
 
 use crate::cmd::Cmd_AddCommand;
-use crate::common::{
-    com_developer, Com_Error, Com_Printf, Hunk_Alloc, Hunk_MemoryRemaining, ERR_DROP, ERR_FATAL,
-};
+use crate::common::{com_developer, Hunk_Alloc, Hunk_MemoryRemaining, ERR_DROP, ERR_FATAL};
 use crate::cvar::{Cvar_Get, Cvar_VariableString, Cvar_VariableValue};
 use crate::files::{FS_FreeFile, FS_ReadFile};
 use crate::host::ModuleMainFn;
@@ -243,7 +242,7 @@ impl Vm {
     pub(crate) unsafe fn syscall(&self, args: &mut SyscallArgs) -> isize {
         match self.syscalls {
             Some(s) => s.call(self, args),
-            None => Com_Error(ERR_DROP, c!("%s"), c!("VM has no systemCall")),
+            None => com_error!(ERR_DROP, c!("%s"), c!("VM has no systemCall")),
         }
     }
 
@@ -292,7 +291,7 @@ impl Vm {
         if let Some(hook) = VM_BoundsHook {
             hook(args[0], i);
         }
-        Com_Error(ERR_DROP, c!("%s system call %i: argument %i out of bounds"), self.name(), args[0] as c_int, i as c_int);
+        com_error!(ERR_DROP, c!("%s system call %i: argument %i out of bounds"), self.name(), args[0] as c_int, i as c_int);
     }
 
     /// Argument i as `len` bytes the engine reads or writes: past the end of
@@ -357,7 +356,7 @@ impl Vm {
                 if let Some(hook) = VM_BoundsHook {
                     hook(-1, 0);
                 }
-                Com_Error(ERR_DROP, c!("%s: a string the module returned is out of bounds"), self.name());
+                com_error!(ERR_DROP, c!("%s: a string the module returned is out of bounds"), self.name());
             }
         }
         s
@@ -386,7 +385,7 @@ impl Vm {
         // thread only)
         unsafe {
             let text = addr_of_mut!(TEXT) as *mut c_char;
-            com_sprintf(text, MAX_TOKEN_CHARS as c_int, c!("%s+%i"), sym.name.as_ptr(), value.wrapping_sub(sym.value));
+            com_sprintf!(text, MAX_TOKEN_CHARS as c_int, c!("%s+%i"), sym.name.as_ptr(), value.wrapping_sub(sym.value));
             text
         }
     }
@@ -451,10 +450,10 @@ unsafe fn VM_LoadSymbols(vm: &mut Vm) {
     }
 
     COM_StripExtension(vm.name.as_ptr(), name.as_mut_ptr());
-    com_sprintf(symbols.as_mut_ptr(), MAX_QPATH as c_int, c!("vm/%s.map"), name.as_ptr());
+    com_sprintf!(symbols.as_mut_ptr(), MAX_QPATH as c_int, c!("vm/%s.map"), name.as_ptr());
     let _len = FS_ReadFile(symbols.as_ptr(), &mut mapfile as *mut *mut c_char as *mut *mut c_void);
     if mapfile.is_null() {
-        Com_Printf(c!("Couldn't load symbol file: %s\n"), symbols.as_ptr());
+        com_printf!(c!("Couldn't load symbol file: %s\n"), symbols.as_ptr());
         return;
     }
 
@@ -476,14 +475,14 @@ unsafe fn VM_LoadSymbols(vm: &mut Vm) {
 
         token = COM_Parse(&mut text_p);
         if *token == 0 {
-            Com_Printf(c!("WARNING: incomplete line at end of file\n"));
+            com_printf!(c!("WARNING: incomplete line at end of file\n"));
             break;
         }
         let mut value = ParseHex(token);
 
         token = COM_Parse(&mut text_p);
         if *token == 0 {
-            Com_Printf(c!("WARNING: incomplete line at end of file\n"));
+            com_printf!(c!("WARNING: incomplete line at end of file\n"));
             break;
         }
         // the C's vmSymbol_t on the hunk: allocated for the same hunk use
@@ -498,7 +497,7 @@ unsafe fn VM_LoadSymbols(vm: &mut Vm) {
         vm.symbols.push(Symbol { value, profile_count: 0, name: CStr::from_ptr(token).to_owned() });
     }
 
-    Com_Printf(c!("%i symbols parsed from %s\n"), vm.symbols.len() as c_int, symbols.as_ptr());
+    com_printf!(c!("%i symbols parsed from %s\n"), vm.symbols.len() as c_int, symbols.as_ptr());
     FS_FreeFile(mapfile as *mut c_void);
 }
 
@@ -523,7 +522,7 @@ pub unsafe fn vm_call(vm: *mut Vm, callnum: c_int, args: &[c_int]) -> isize {
     let mut a = [0 as c_int; MAX_VMMAIN_ARGS]; // callnum, then its arguments
 
     if vm.is_null() {
-        Com_Error(ERR_FATAL, c!("VM_Call with NULL vm"));
+        com_error!(ERR_FATAL, c!("VM_Call with NULL vm"));
     }
 
     let old_vm = currentVM;
@@ -531,7 +530,7 @@ pub unsafe fn vm_call(vm: *mut Vm, callnum: c_int, args: &[c_int]) -> isize {
     lastVM = vm;
 
     if vm_debugLevel != 0 {
-        Com_Printf(c!("VM_Call( %i )\n"), callnum);
+        com_printf!(c!("VM_Call( %i )\n"), callnum);
     }
 
     a[0] = callnum;
@@ -542,7 +541,7 @@ pub unsafe fn vm_call(vm: *mut Vm, callnum: c_int, args: &[c_int]) -> isize {
     let r = match (*vm).kind {
         VmKind::Native(entry) => entry(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12]),
         VmKind::Interpreted(_) => VM_CallInterpreted(vm, &a) as isize,
-        VmKind::Free => Com_Error(ERR_FATAL, c!("VM_Call on a free vm")),
+        VmKind::Free => com_error!(ERR_FATAL, c!("VM_Call on a free vm")),
     };
 
     if !old_vm.is_null() {
@@ -552,28 +551,29 @@ pub unsafe fn vm_call(vm: *mut Vm, callnum: c_int, args: &[c_int]) -> isize {
     r
 }
 
-/// VM_Call for the C oracles: every vmMain argument is an int, collected
-/// with stdarg.
-unsafe extern "C" fn vm_call_v(vm: *mut Vm, callnum: c_int, ap: VaList) -> isize {
-    let ap = &mut *ap;
-    let mut args = [0 as c_int; MAX_VMMAIN_ARGS - 1];
-    for a in args.iter_mut() {
-        *a = ap.arg_i64() as c_int;
-    }
-    vm_call(vm, callnum, &args)
-}
-
 mod entry {
     q3shared::variadic!(VM_DllSyscall / 1 => super::vm_dll_syscall_v);
-    q3shared::variadic!(VM_Call / 2 => super::vm_call_v);
 }
 
-// a Vm is opaque to the C (its vm_t *)
-#[allow(improper_ctypes)]
+/// VM_Call for the C oracles (the server's C calls it by name), feature
+/// c-variadics: every vmMain argument is an int, collected with stdarg.
+/// Rust calls vm_call.
+#[cfg(feature = "c-variadics")]
+mod call_entry {
+    use super::*;
+    unsafe extern "C" fn vm_call_v(vm: *mut Vm, callnum: c_int, ap: q3shared::VaList) -> isize {
+        let ap = &mut *ap;
+        let mut args = [0 as c_int; MAX_VMMAIN_ARGS - 1];
+        for a in args.iter_mut() {
+            *a = ap.arg_i64() as c_int;
+        }
+        vm_call(vm, callnum, &args)
+    }
+    q3shared::variadic!(VM_Call / 2 => vm_call_v);
+}
+
 extern "C" {
     pub fn VM_DllSyscall(arg: isize, ...) -> isize;
-    /// for the C oracles: Rust calls vm_call
-    pub fn VM_Call(vm: *mut Vm, callnum: c_int, ...) -> isize;
 }
 
 /// The header at the start of a .qvm (read unaligned: it is plain ints).
@@ -647,11 +647,11 @@ pub unsafe fn vm_restart(mut vm: *mut Vm) -> *mut Vm {
     }
 
     // load the image
-    Com_Printf(c!("VM_Restart()\n"), filename.as_ptr());
-    com_sprintf(filename.as_mut_ptr(), MAX_QPATH as c_int, c!("vm/%s.qvm"), (*vm).name.as_ptr());
-    Com_Printf(c!("Loading vm file %s.\n"), filename.as_ptr());
+    com_printf!(c!("VM_Restart()\n"), filename.as_ptr());
+    com_sprintf!(filename.as_mut_ptr(), MAX_QPATH as c_int, c!("vm/%s.qvm"), (*vm).name.as_ptr());
+    com_printf!(c!("Loading vm file %s.\n"), filename.as_ptr());
     let Some((buf, file)) = read_qvm(filename.as_ptr()) else {
-        Com_Error(ERR_DROP, c!("VM_Restart failed.\n"));
+        com_error!(ERR_DROP, c!("VM_Restart failed.\n"));
     };
 
     // validate
@@ -659,7 +659,7 @@ pub unsafe fn vm_restart(mut vm: *mut Vm) -> *mut Vm {
         (Some(image), Some(n)) if n as usize <= image.len() => &mut (&mut *image)[..n as usize],
         _ => {
             VM_Free(vm);
-            Com_Error(ERR_FATAL, c!("%s has bad header"), filename.as_ptr());
+            com_error!(ERR_FATAL, c!("%s has bad header"), filename.as_ptr());
         }
     };
 
@@ -684,7 +684,7 @@ pub unsafe fn vm_create(module: *const c_char, syscalls: Syscalls, mut interpret
     let mut filename = [0 as c_char; MAX_QPATH];
 
     if module.is_null() || *module == 0 {
-        Com_Error(ERR_FATAL, c!("VM_Create: bad parms"));
+        com_error!(ERR_FATAL, c!("VM_Create: bad parms"));
     }
 
     let remaining = Hunk_MemoryRemaining();
@@ -698,7 +698,7 @@ pub unsafe fn vm_create(module: *const c_char, syscalls: Syscalls, mut interpret
 
     // find a free vm
     let Some(i) = (0..MAX_VM).find(|&i| (*table(i)).name[0] == 0) else {
-        Com_Error(ERR_FATAL, c!("VM_Create: no free vm_t"));
+        com_error!(ERR_FATAL, c!("VM_Create: no free vm_t"));
     };
 
     let vm = table(i);
@@ -711,19 +711,19 @@ pub unsafe fn vm_create(module: *const c_char, syscalls: Syscalls, mut interpret
 
     if interpret == VMI_NATIVE {
         // try to load as a system dll
-        Com_Printf(c!("Loading dll file %s.\n"), (*vm).name.as_ptr());
+        com_printf!(c!("Loading dll file %s.\n"), (*vm).name.as_ptr());
         if load_native(&mut *vm, module) {
             return vm;
         }
 
-        Com_Printf(c!("Failed to load dll, looking for qvm.\n"));
+        com_printf!(c!("Failed to load dll, looking for qvm.\n"));
     }
 
     // load the image
-    com_sprintf(filename.as_mut_ptr(), MAX_QPATH as c_int, c!("vm/%s.qvm"), (*vm).name.as_ptr());
-    Com_Printf(c!("Loading vm file %s.\n"), filename.as_ptr());
+    com_sprintf!(filename.as_mut_ptr(), MAX_QPATH as c_int, c!("vm/%s.qvm"), (*vm).name.as_ptr());
+    com_printf!(c!("Loading vm file %s.\n"), filename.as_ptr());
     let Some((buf, file)) = read_qvm(filename.as_ptr()) else {
-        Com_Printf(c!("Failed.\n"));
+        com_printf!(c!("Failed.\n"));
         VM_Free(vm);
         return null_mut();
     };
@@ -731,7 +731,7 @@ pub unsafe fn vm_create(module: *const c_char, syscalls: Syscalls, mut interpret
     // validate
     let Some(data_length) = check_header(file) else {
         VM_Free(vm);
-        Com_Error(ERR_FATAL, c!("%s has bad header"), filename.as_ptr());
+        com_error!(ERR_FATAL, c!("%s has bad header"), filename.as_ptr());
     };
     let h = header(file);
 
@@ -763,7 +763,7 @@ pub unsafe fn vm_create(module: *const c_char, syscalls: Syscalls, mut interpret
     (*vm).program_stack = data_length;
     (*vm).stack_bottom = (*vm).program_stack - STACK_SIZE;
 
-    Com_Printf(c!("%s loaded in %d bytes on the hunk\n"), module, remaining - Hunk_MemoryRemaining());
+    com_printf!(c!("%s loaded in %d bytes on the hunk\n"), module, remaining - Hunk_MemoryRemaining());
 
     vm
 }
@@ -789,8 +789,8 @@ unsafe fn load_native(vm: &mut Vm, module: *const c_char) -> bool {
     (m.dll_entry)(Some(VM_DllSyscall));
     vm.kind = VmKind::Native(m.vm_main);
     let mut fqpath = [0 as c_char; MAX_QPATH];
-    com_sprintf(fqpath.as_mut_ptr(), MAX_QPATH as c_int, c!("%s/%s"), dir, module);
-    Com_Printf(c!("VM_Create(%s): native module %s linked in\n"), module, fqpath.as_ptr());
+    com_sprintf!(fqpath.as_mut_ptr(), MAX_QPATH as c_int, c!("%s/%s"), dir, module);
+    com_printf!(c!("VM_Create(%s): native module %s linked in\n"), module, fqpath.as_ptr());
     true
 }
 
@@ -881,28 +881,28 @@ pub unsafe extern "C" fn VM_VmProfile_f() {
     for &sym in &sorted {
         let sym = &mut *sym;
         let perc = c_dtoi((100.0f32 * sym.profile_count as f32) as f64 / total);
-        Com_Printf(c!("%2i%% %9i %s\n"), perc, sym.profile_count, sym.name.as_ptr());
+        com_printf!(c!("%2i%% %9i %s\n"), perc, sym.profile_count, sym.name.as_ptr());
         sym.profile_count = 0;
     }
 
-    Com_Printf(c!("    %9.0f total\n"), total);
+    com_printf!(c!("    %9.0f total\n"), total);
 }
 
 pub unsafe extern "C" fn VM_VmInfo_f() {
-    Com_Printf(c!("Registered virtual machines:\n"));
+    com_printf!(c!("Registered virtual machines:\n"));
     for i in 0..MAX_VM {
         let vm = &*table(i);
         if vm.name[0] == 0 {
             break;
         }
-        Com_Printf(c!("%s : "), vm.name.as_ptr());
+        com_printf!(c!("%s : "), vm.name.as_ptr());
         let Some(image) = vm.image() else {
-            Com_Printf(c!("native\n"));
+            com_printf!(c!("native\n"));
             continue;
         };
-        Com_Printf(c!("interpreted\n"));
-        Com_Printf(c!("    code length : %7i\n"), vm.code_length());
-        Com_Printf(c!("    table length: %7i\n"), vm.prepared_code().map_or(0, |(_, t)| t.len() as c_int * 4));
-        Com_Printf(c!("    data length : %7i\n"), image.len() as c_int);
+        com_printf!(c!("interpreted\n"));
+        com_printf!(c!("    code length : %7i\n"), vm.code_length());
+        com_printf!(c!("    table length: %7i\n"), vm.prepared_code().map_or(0, |(_, t)| t.len() as c_int * 4));
+        com_printf!(c!("    data length : %7i\n"), image.len() as c_int);
     }
 }

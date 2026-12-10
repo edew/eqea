@@ -71,11 +71,11 @@ pub unsafe extern "C" fn CG_LoadingClient(clientNum: c_int) {
             skin = c!("default");
         }
 
-        Com_sprintf(iconName.as_mut_ptr(), MAX_QPATH as c_int, c!("models/players/%s/icon_%s.tga"), model.as_ptr(), skin);
+        com_sprintf!(iconName.as_mut_ptr(), MAX_QPATH as c_int, c!("models/players/%s/icon_%s.tga"), model.as_ptr(), skin);
 
         loadingPlayerIcons[k] = trap_R_RegisterShaderNoMip(iconName.as_ptr());
         if loadingPlayerIcons[k] == 0 {
-            Com_sprintf(
+            com_sprintf!(
                 iconName.as_mut_ptr(),
                 MAX_QPATH as c_int,
                 c!("models/players/characters/%s/icon_%s.tga"),
@@ -85,7 +85,7 @@ pub unsafe extern "C" fn CG_LoadingClient(clientNum: c_int) {
             loadingPlayerIcons[k] = trap_R_RegisterShaderNoMip(iconName.as_ptr());
         }
         if loadingPlayerIcons[k] == 0 {
-            Com_sprintf(
+            com_sprintf!(
                 iconName.as_mut_ptr(),
                 MAX_QPATH as c_int,
                 c!("models/players/%s/icon_%s.tga"),
@@ -103,7 +103,7 @@ pub unsafe extern "C" fn CG_LoadingClient(clientNum: c_int) {
     Q_CleanStr(personality.as_mut_ptr());
 
     if cgs.gametype == GT_SINGLE_PLAYER {
-        trap_S_RegisterSound(va(c!("sound/player/announce/%s.wav"), personality.as_ptr()), qtrue);
+        trap_S_RegisterSound(va!(c!("sound/player/announce/%s.wav"), personality.as_ptr()), qtrue);
     }
 
     CG_LoadingString(personality.as_ptr());
@@ -122,7 +122,7 @@ pub unsafe extern "C" fn CG_DrawInformation() {
     let sysInfo = CG_ConfigString(CS_SYSTEMINFO as c_int);
 
     let mut s: *const c_char = Info_ValueForKey(info, c!("mapname"));
-    let mut levelshot = trap_R_RegisterShaderNoMip(va(c!("levelshots/%s.tga"), s));
+    let mut levelshot = trap_R_RegisterShaderNoMip(va!(c!("levelshots/%s.tga"), s));
     if levelshot == 0 {
         levelshot = trap_R_RegisterShaderNoMip(c!("menu/art/unknownmap"));
     }
@@ -139,7 +139,7 @@ pub unsafe extern "C" fn CG_DrawInformation() {
     // the first 150 rows are reserved for the client connection
     // screen to write into
     if cg.infoScreenText[0] != 0 {
-        UI_DrawProportionalString(320, 128 - 32, va(c!("Loading... %s"), cg.infoScreenText.as_ptr()), INFO_STYLE, white);
+        UI_DrawProportionalString(320, 128 - 32, va!(c!("Loading... %s"), cg.infoScreenText.as_ptr()), INFO_STYLE, white);
     } else {
         UI_DrawProportionalString(320, 128 - 32, c!("Awaiting snapshot..."), INFO_STYLE, white);
     }
@@ -209,14 +209,14 @@ pub unsafe extern "C" fn CG_DrawInformation() {
 
     let mut value = atoi(Info_ValueForKey(info, c!("timelimit")));
     if value != 0 {
-        UI_DrawProportionalString(320, y, va(c!("timelimit %i"), value), INFO_STYLE, white);
+        UI_DrawProportionalString(320, y, va!(c!("timelimit %i"), value), INFO_STYLE, white);
         y += PROP_HEIGHT;
     }
 
     if cgs.gametype < GT_CTF {
         value = atoi(Info_ValueForKey(info, c!("fraglimit")));
         if value != 0 {
-            UI_DrawProportionalString(320, y, va(c!("fraglimit %i"), value), INFO_STYLE, white);
+            UI_DrawProportionalString(320, y, va!(c!("fraglimit %i"), value), INFO_STYLE, white);
             y += PROP_HEIGHT;
         }
     }
@@ -224,7 +224,7 @@ pub unsafe extern "C" fn CG_DrawInformation() {
     if cgs.gametype >= GT_CTF {
         value = atoi(Info_ValueForKey(info, c!("capturelimit")));
         if value != 0 {
-            UI_DrawProportionalString(320, y, va(c!("capturelimit %i"), value), INFO_STYLE, white);
+            UI_DrawProportionalString(320, y, va!(c!("capturelimit %i"), value), INFO_STYLE, white);
             #[allow(unused_assignments)]
             {
                 y += PROP_HEIGHT;

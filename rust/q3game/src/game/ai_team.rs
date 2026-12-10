@@ -142,7 +142,7 @@ pub unsafe extern "C" fn BotClientTravelTimeToGoal(client: c_int, goal: *mut bot
     }
     if goal.is_null() {
         // the C dereferences NULL here (see the module comment)
-        G_Error(c!("BotClientTravelTimeToGoal: no goal"));
+        g_error!(c!("BotClientTravelTimeToGoal: no goal"));
     }
     trap_AAS_AreaTravelTimeToGoalArea(areanum, ps.origin.as_mut_ptr(), (*goal).areanum, TFL_DEFAULT)
 }
@@ -330,7 +330,7 @@ pub unsafe extern "C" fn BotSayTeamOrderAlways(bs: *mut bot_state_t, toclient: c
         trap_BotGetChatMessage((*bs).cs, buf.as_mut_ptr(), size_of_val(&buf) as c_int);
         ClientName((*bs).client, name.as_mut_ptr(), size_of_val(&name) as c_int);
         // EC"(%s"EC")"EC": %s"
-        Com_sprintf(
+        com_sprintf!(
             teamchat.as_mut_ptr(),
             size_of_val(&teamchat) as c_int,
             c!("\x19(%s\x19)\x19: %s"),
@@ -374,10 +374,10 @@ pub unsafe extern "C" fn BotVoiceChat(bs: *mut bot_state_t, toclient: c_int, voi
     {
         if toclient == -1 {
             // voice only say team
-            trap_EA_Command((*bs).client, va(c!("vsay_team %s"), voicechat));
+            trap_EA_Command((*bs).client, va!(c!("vsay_team %s"), voicechat));
         } else {
             // voice only tell single player
-            trap_EA_Command((*bs).client, va(c!("vtell %d %s"), toclient, voicechat));
+            trap_EA_Command((*bs).client, va!(c!("vtell %d %s"), toclient, voicechat));
         }
     }
 }
@@ -393,10 +393,10 @@ pub unsafe extern "C" fn BotVoiceChatOnly(bs: *mut bot_state_t, toclient: c_int,
     {
         if toclient == -1 {
             // voice only say team
-            trap_EA_Command((*bs).client, va(c!("vosay_team %s"), voicechat));
+            trap_EA_Command((*bs).client, va!(c!("vosay_team %s"), voicechat));
         } else {
             // voice only tell single player
-            trap_EA_Command((*bs).client, va(c!("votell %d %s"), toclient, voicechat));
+            trap_EA_Command((*bs).client, va!(c!("votell %d %s"), toclient, voicechat));
         }
     }
 }
@@ -451,7 +451,7 @@ pub unsafe extern "C" fn BotCTFOrders_BothFlagsNotAtBase(bs: *mut bot_state_t) {
                 other = teammates[1];
             }
             client_name(other, &mut name);
-            BotAI_BotInitialChat(bs, s!("cmd_getflag"), name.as_ptr(), null_mut::<c_char>());
+            botai_initial_chat!(bs, s!("cmd_getflag"), name.as_ptr(), null_mut::<c_char>());
             BotSayTeamOrder(bs, other);
             BotSayVoiceTeamOrder(bs, other, VOICECHAT_GETFLAG);
         }
@@ -462,10 +462,10 @@ pub unsafe extern "C" fn BotCTFOrders_BothFlagsNotAtBase(bs: *mut bot_state_t) {
             if (*bs).flagcarrier != -1 {
                 client_name((*bs).flagcarrier, &mut carriername);
                 if (*bs).flagcarrier == (*bs).client {
-                    BotAI_BotInitialChat(bs, s!("cmd_accompanyme"), name.as_ptr(), null_mut::<c_char>());
+                    botai_initial_chat!(bs, s!("cmd_accompanyme"), name.as_ptr(), null_mut::<c_char>());
                     BotSayVoiceTeamOrder(bs, other, VOICECHAT_FOLLOWME);
                 } else {
-                    BotAI_BotInitialChat(
+                    botai_initial_chat!(
                         bs,
                         s!("cmd_accompany"),
                         name.as_ptr(),
@@ -476,7 +476,7 @@ pub unsafe extern "C" fn BotCTFOrders_BothFlagsNotAtBase(bs: *mut bot_state_t) {
                 }
             } else {
                 //
-                BotAI_BotInitialChat(bs, s!("cmd_getflag"), name.as_ptr(), null_mut::<c_char>());
+                botai_initial_chat!(bs, s!("cmd_getflag"), name.as_ptr(), null_mut::<c_char>());
                 BotSayVoiceTeamOrder(bs, other, VOICECHAT_GETFLAG);
             }
             BotSayTeamOrder(bs, other);
@@ -487,7 +487,7 @@ pub unsafe extern "C" fn BotCTFOrders_BothFlagsNotAtBase(bs: *mut bot_state_t) {
                 other = teammates[1];
             }
             client_name(other, &mut name);
-            BotAI_BotInitialChat(bs, s!("cmd_getflag"), name.as_ptr(), null_mut::<c_char>());
+            botai_initial_chat!(bs, s!("cmd_getflag"), name.as_ptr(), null_mut::<c_char>());
             BotSayTeamOrder(bs, other);
             BotSayVoiceTeamOrder(bs, other, VOICECHAT_RETURNFLAG);
         }
@@ -510,10 +510,10 @@ pub unsafe extern "C" fn BotCTFOrders_BothFlagsNotAtBase(bs: *mut bot_state_t) {
                     //
                     client_name(teammates[i], &mut name);
                     if (*bs).flagcarrier == (*bs).client {
-                        BotAI_BotInitialChat(bs, s!("cmd_accompanyme"), name.as_ptr(), null_mut::<c_char>());
+                        botai_initial_chat!(bs, s!("cmd_accompanyme"), name.as_ptr(), null_mut::<c_char>());
                         BotSayVoiceTeamOrder(bs, teammates[i], VOICECHAT_FOLLOWME);
                     } else {
-                        BotAI_BotInitialChat(
+                        botai_initial_chat!(
                             bs,
                             s!("cmd_accompany"),
                             name.as_ptr(),
@@ -532,7 +532,7 @@ pub unsafe extern "C" fn BotCTFOrders_BothFlagsNotAtBase(bs: *mut bot_state_t) {
                     }
                     //
                     client_name(teammates[i], &mut name);
-                    BotAI_BotInitialChat(bs, s!("cmd_getflag"), name.as_ptr(), null_mut::<c_char>());
+                    botai_initial_chat!(bs, s!("cmd_getflag"), name.as_ptr(), null_mut::<c_char>());
                     BotSayVoiceTeamOrder(bs, teammates[i], VOICECHAT_GETFLAG);
                     BotSayTeamOrder(bs, teammates[i]);
                 }
@@ -545,7 +545,7 @@ pub unsafe extern "C" fn BotCTFOrders_BothFlagsNotAtBase(bs: *mut bot_state_t) {
                 }
                 //
                 client_name(t, &mut name);
-                BotAI_BotInitialChat(bs, s!("cmd_getflag"), name.as_ptr(), null_mut::<c_char>());
+                botai_initial_chat!(bs, s!("cmd_getflag"), name.as_ptr(), null_mut::<c_char>());
                 BotSayTeamOrder(bs, t);
                 BotSayVoiceTeamOrder(bs, t, VOICECHAT_RETURNFLAG);
             }
@@ -568,7 +568,7 @@ unsafe fn order(
     voice: *mut c_char,
 ) {
     client_name(t, name);
-    BotAI_BotInitialChat(bs, cmd, name.as_ptr(), null_mut::<c_char>());
+    botai_initial_chat!(bs, cmd, name.as_ptr(), null_mut::<c_char>());
     BotSayTeamOrder(bs, t);
     BotSayVoiceTeamOrder(bs, v, voice);
 }
@@ -741,10 +741,10 @@ pub unsafe extern "C" fn BotCTFOrders_EnemyFlagNotAtBase(bs: *mut bot_state_t) {
                     //
                     client_name(t, &mut name);
                     if (*bs).flagcarrier == (*bs).client {
-                        BotAI_BotInitialChat(bs, s!("cmd_accompanyme"), name.as_ptr(), null_mut::<c_char>());
+                        botai_initial_chat!(bs, s!("cmd_accompanyme"), name.as_ptr(), null_mut::<c_char>());
                         BotSayVoiceTeamOrder(bs, t, VOICECHAT_FOLLOWME);
                     } else {
-                        BotAI_BotInitialChat(
+                        botai_initial_chat!(
                             bs,
                             s!("cmd_accompany"),
                             name.as_ptr(),
@@ -764,7 +764,7 @@ pub unsafe extern "C" fn BotCTFOrders_EnemyFlagNotAtBase(bs: *mut bot_state_t) {
                     }
                     //
                     client_name(t, &mut name);
-                    BotAI_BotInitialChat(bs, s!("cmd_getflag"), name.as_ptr(), null_mut::<c_char>());
+                    botai_initial_chat!(bs, s!("cmd_getflag"), name.as_ptr(), null_mut::<c_char>());
                     BotSayVoiceTeamOrder(bs, t, VOICECHAT_GETFLAG);
                     BotSayTeamOrder(bs, t);
                 }
@@ -909,9 +909,9 @@ pub unsafe extern "C" fn BotCreateGroup(bs: *mut bot_state_t, teammates: *mut c_
     while i < groupsize {
         client_name(*teammates.add(i as usize), &mut name);
         if *teammates == (*bs).client {
-            BotAI_BotInitialChat(bs, s!("cmd_accompanyme"), name.as_ptr(), null_mut::<c_char>());
+            botai_initial_chat!(bs, s!("cmd_accompanyme"), name.as_ptr(), null_mut::<c_char>());
         } else {
-            BotAI_BotInitialChat(bs, s!("cmd_accompany"), name.as_ptr(), leadername.as_ptr(), null_mut::<c_char>());
+            botai_initial_chat!(bs, s!("cmd_accompany"), name.as_ptr(), leadername.as_ptr(), null_mut::<c_char>());
         }
         BotSayTeamOrderAlways(bs, *teammates.add(i as usize));
         i += 1;
@@ -1139,10 +1139,10 @@ pub unsafe extern "C" fn Bot1FCTFOrders_TeamHasFlag(bs: *mut bot_state_t) {
                 if (*bs).flagcarrier != -1 {
                     client_name((*bs).flagcarrier, &mut carriername);
                     if (*bs).flagcarrier == (*bs).client {
-                        BotAI_BotInitialChat(bs, s!("cmd_accompanyme"), name.as_ptr(), null_mut::<c_char>());
+                        botai_initial_chat!(bs, s!("cmd_accompanyme"), name.as_ptr(), null_mut::<c_char>());
                         BotSayVoiceTeamOrder(bs, other, VOICECHAT_FOLLOWME);
                     } else {
-                        BotAI_BotInitialChat(
+                        botai_initial_chat!(
                             bs,
                             s!("cmd_accompany"),
                             name.as_ptr(),
@@ -1153,7 +1153,7 @@ pub unsafe extern "C" fn Bot1FCTFOrders_TeamHasFlag(bs: *mut bot_state_t) {
                     }
                 } else {
                     //
-                    BotAI_BotInitialChat(bs, s!("cmd_getflag"), name.as_ptr(), null_mut::<c_char>());
+                    botai_initial_chat!(bs, s!("cmd_getflag"), name.as_ptr(), null_mut::<c_char>());
                     BotSayVoiceTeamOrder(bs, other, VOICECHAT_GETFLAG);
                 }
                 BotSayTeamOrder(bs, other);
@@ -1187,10 +1187,10 @@ pub unsafe extern "C" fn Bot1FCTFOrders_TeamHasFlag(bs: *mut bot_state_t) {
                         //
                         client_name(t, &mut name);
                         if (*bs).flagcarrier == (*bs).client {
-                            BotAI_BotInitialChat(bs, s!("cmd_accompanyme"), name.as_ptr(), null_mut::<c_char>());
+                            botai_initial_chat!(bs, s!("cmd_accompanyme"), name.as_ptr(), null_mut::<c_char>());
                             BotSayVoiceTeamOrder(bs, t, VOICECHAT_FOLLOWME);
                         } else {
-                            BotAI_BotInitialChat(
+                            botai_initial_chat!(
                                 bs,
                                 s!("cmd_accompany"),
                                 name.as_ptr(),
@@ -1246,10 +1246,10 @@ pub unsafe extern "C" fn Bot1FCTFOrders_TeamHasFlag(bs: *mut bot_state_t) {
                 client_name(other, &mut name);
                 client_name((*bs).flagcarrier, &mut carriername);
                 if (*bs).flagcarrier == (*bs).client {
-                    BotAI_BotInitialChat(bs, s!("cmd_accompanyme"), name.as_ptr(), null_mut::<c_char>());
+                    botai_initial_chat!(bs, s!("cmd_accompanyme"), name.as_ptr(), null_mut::<c_char>());
                     BotSayVoiceTeamOrder(bs, other, VOICECHAT_FOLLOWME);
                 } else {
-                    BotAI_BotInitialChat(
+                    botai_initial_chat!(
                         bs,
                         s!("cmd_accompany"),
                         name.as_ptr(),
@@ -1288,10 +1288,10 @@ pub unsafe extern "C" fn Bot1FCTFOrders_TeamHasFlag(bs: *mut bot_state_t) {
                     //
                     client_name(t, &mut name);
                     if (*bs).flagcarrier == (*bs).client {
-                        BotAI_BotInitialChat(bs, s!("cmd_accompanyme"), name.as_ptr(), null_mut::<c_char>());
+                        botai_initial_chat!(bs, s!("cmd_accompanyme"), name.as_ptr(), null_mut::<c_char>());
                         BotSayVoiceTeamOrder(bs, t, VOICECHAT_FOLLOWME);
                     } else {
-                        BotAI_BotInitialChat(
+                        botai_initial_chat!(
                             bs,
                             s!("cmd_accompany"),
                             name.as_ptr(),
@@ -1793,13 +1793,13 @@ pub unsafe extern "C" fn BotTeamAI(bs: *mut bot_state_t) {
             }
             if (*bs).askteamleader_time != 0.0 && (*bs).askteamleader_time < FloatTime() {
                 // if asked for a team leader and no response
-                BotAI_BotInitialChat(bs, s!("whoisteamleader"), null_mut::<c_char>());
+                botai_initial_chat!(bs, s!("whoisteamleader"), null_mut::<c_char>());
                 trap_BotEnterChat((*bs).cs, 0, CHAT_TEAM);
                 (*bs).askteamleader_time = 0.0;
                 (*bs).becometeamleader_time = FloatTime() + 8.0 + random() * 10.0;
             }
             if (*bs).becometeamleader_time != 0.0 && (*bs).becometeamleader_time < FloatTime() {
-                BotAI_BotInitialChat(bs, s!("iamteamleader"), null_mut::<c_char>());
+                botai_initial_chat!(bs, s!("iamteamleader"), null_mut::<c_char>());
                 trap_BotEnterChat((*bs).cs, 0, CHAT_TEAM);
                 BotSayVoiceTeamOrder(bs, -1, VOICECHAT_STARTLEADER);
                 ClientName((*bs).client, netname.as_mut_ptr(), size_of_val(&netname) as c_int);

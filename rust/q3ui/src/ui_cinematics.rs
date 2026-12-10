@@ -85,11 +85,11 @@ unsafe extern "C" fn UI_CinematicsMenu_Event(ptr: *mut c_void, event: c_int) {
     }
 
     n = (*(ptr as *mut menucommon_s)).id - ID_CIN_IDLOGO;
-    trap_Cvar_Set(c!("nextmap"), va(c!("ui_cinematics %i"), n));
+    trap_Cvar_Set(c!("nextmap"), va!(c!("ui_cinematics %i"), n));
     if uis.demoversion != 0 && (*(ptr as *mut menucommon_s)).id == ID_CIN_END {
         trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c!("disconnect; cinematic demoEnd.RoQ 1\n"));
     } else {
-        trap_Cmd_ExecuteText(EXEC_APPEND as c_int, va(c!("disconnect; cinematic %s.RoQ\n"), cinematics[n as usize]));
+        trap_Cmd_ExecuteText(EXEC_APPEND as c_int, va!(c!("disconnect; cinematic %s.RoQ\n"), cinematics[n as usize]));
     }
 }
 

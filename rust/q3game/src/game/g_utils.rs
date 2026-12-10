@@ -84,7 +84,7 @@ pub unsafe extern "C" fn BuildShaderStateConfig() -> *const c_char {
     let mut i: c_int = 0;
     while i < remapCount {
         let r = shaders.add(i as usize);
-        Com_sprintf(
+        com_sprintf!(
             out.as_mut_ptr(),
             (MAX_QPATH * 2) + 5,
             c!("%s=%s:%5.2f@"),
@@ -136,7 +136,7 @@ pub unsafe extern "C" fn G_FindConfigstringIndex(name: *mut c_char, start: c_int
     }
 
     if i == max {
-        G_Error(c!("G_FindConfigstringIndex: overflow"));
+        g_error!(c!("G_FindConfigstringIndex: overflow"));
     }
 
     trap_SetConfigstring(start + i, name);
@@ -167,7 +167,7 @@ pub unsafe extern "C" fn G_TeamCommand(team: team_t, cmd: *mut c_char) {
         let cl = level.clients.add(i as usize);
         if (*cl).pers.connected == CON_CONNECTED {
             if (*cl).sess.sessionTeam == team {
-                trap_SendServerCommand(i, va(c!("%s"), cmd));
+                trap_SendServerCommand(i, va!(c!("%s"), cmd));
             }
         }
         i += 1;
@@ -230,7 +230,7 @@ pub unsafe extern "C" fn G_PickTarget(targetname: *mut c_char) -> *mut gentity_t
     let mut choice: [*mut gentity_t; MAXCHOICES] = [null_mut(); MAXCHOICES];
 
     if targetname.is_null() {
-        G_Printf(c!("G_PickTarget called with NULL targetname\n"));
+        g_printf!(c!("G_PickTarget called with NULL targetname\n"));
         return null_mut();
     }
 
@@ -247,7 +247,7 @@ pub unsafe extern "C" fn G_PickTarget(targetname: *mut c_char) -> *mut gentity_t
     }
 
     if num_choices == 0 {
-        G_Printf(c!("G_PickTarget: target %s not found\n"), targetname);
+        g_printf!(c!("G_PickTarget: target %s not found\n"), targetname);
         return null_mut();
     }
 
@@ -287,12 +287,12 @@ pub unsafe extern "C" fn G_UseTargets(ent: *mut gentity_t, activator: *mut genti
             break;
         }
         if t == ent {
-            G_Printf(c!("WARNING: Entity used itself.\n"));
+            g_printf!(c!("WARNING: Entity used itself.\n"));
         } else if let Some(use_) = (*t).use_ {
             use_(t, ent, activator);
         }
         if (*ent).inuse == 0 {
-            G_Printf(c!("entity was removed while using targets\n"));
+            g_printf!(c!("entity was removed while using targets\n"));
             return;
         }
     }
@@ -314,7 +314,7 @@ pub unsafe extern "C" fn vtos(v: *const vec_t) -> *mut c_char {
     let s = (addr_of_mut!(vtos_str) as *mut [c_char; 32]).add(vtos_index as usize) as *mut c_char;
     vtos_index = (vtos_index + 1) & 7;
 
-    Com_sprintf(s, 32, c!("(%i %i %i)"), c_ftoi(*v), c_ftoi(*v.add(1)), c_ftoi(*v.add(2)));
+    com_sprintf!(s, 32, c!("(%i %i %i)"), c_ftoi(*v), c_ftoi(*v.add(1)), c_ftoi(*v.add(2)));
 
     s
 }
@@ -433,10 +433,10 @@ pub unsafe extern "C" fn G_Spawn() -> *mut gentity_t {
     if i == ENTITYNUM_MAX_NORMAL as c_int || i >= MAX_GENTITIES as c_int {
         i = 0;
         while i < MAX_GENTITIES as c_int {
-            G_Printf(c!("%4i: %s\n"), i, (*ents.add(i as usize)).classname);
+            g_printf!(c!("%4i: %s\n"), i, (*ents.add(i as usize)).classname);
             i += 1;
         }
-        G_Error(c!("G_Spawn: no free entities"));
+        g_error!(c!("G_Spawn: no free entities"));
     }
 
     // open up a new slot
@@ -594,7 +594,7 @@ pub unsafe extern "C" fn G_AddEvent(ent: *mut gentity_t, event: c_int, eventParm
     let mut bits: c_int;
 
     if event == 0 {
-        G_Printf(c!("G_AddEvent: zero event added for entity %i\n"), (*ent).s.number);
+        g_printf!(c!("G_AddEvent: zero event added for entity %i\n"), (*ent).s.number);
         return;
     }
 

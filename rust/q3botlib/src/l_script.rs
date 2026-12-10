@@ -844,9 +844,9 @@ pub unsafe fn LoadScriptFile(filename: *const c_char) -> *mut script_t {
     let mut pathname = [0 as c_char; MAX_QPATH];
 
     if strlen(basefolder.as_ptr()) != 0 {
-        Com_sprintf(pathname.as_mut_ptr(), MAX_QPATH as c_int, c"%s/%s".as_ptr(), basefolder.as_ptr(), filename);
+        com_sprintf!(pathname.as_mut_ptr(), MAX_QPATH as c_int, c"%s/%s".as_ptr(), basefolder.as_ptr(), filename);
     } else {
-        Com_sprintf(pathname.as_mut_ptr(), MAX_QPATH as c_int, c"%s".as_ptr(), filename);
+        com_sprintf!(pathname.as_mut_ptr(), MAX_QPATH as c_int, c"%s".as_ptr(), filename);
     }
     let length = botimport().FS_FOpenFile(pathname.as_ptr(), &mut fp, FS_READ);
     if fp == 0 {
@@ -874,5 +874,5 @@ pub unsafe fn FreeScript(script: *mut script_t) {
 }
 
 pub unsafe fn PS_SetBaseFolder(path: *mut c_char) {
-    Com_sprintf(basefolder.as_mut_ptr(), MAX_QPATH as c_int, c"%s".as_ptr(), path);
+    com_sprintf!(basefolder.as_mut_ptr(), MAX_QPATH as c_int, c"%s".as_ptr(), path);
 }

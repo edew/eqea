@@ -329,7 +329,7 @@ unsafe fn UI_SetLerpFrameAnimation(ci: *mut playerInfo_t, lf: *mut lerpFrame_t, 
     newAnimation &= !ANIM_TOGGLEBIT;
 
     if newAnimation < 0 || newAnimation >= MAX_ANIMATIONS {
-        trap_Error(va(c!("Bad animation number: %i"), newAnimation));
+        trap_Error(va!(c!("Bad animation number: %i"), newAnimation));
     }
 
     let anim = (*ci).animations.as_mut_ptr().offset(newAnimation as isize);
@@ -898,13 +898,13 @@ unsafe fn UI_RegisterClientSkin(pi: *mut playerInfo_t, modelName: *const c_char,
     let mut filename: [c_char; MAX_QPATH as usize] = [0; MAX_QPATH as usize];
     let size = filename.len() as c_int;
 
-    Com_sprintf(filename.as_mut_ptr(), size, c!("models/players/%s/lower_%s.skin"), modelName, skinName);
+    com_sprintf!(filename.as_mut_ptr(), size, c!("models/players/%s/lower_%s.skin"), modelName, skinName);
     pi.legsSkin = trap_R_RegisterSkin(filename.as_ptr());
 
-    Com_sprintf(filename.as_mut_ptr(), size, c!("models/players/%s/upper_%s.skin"), modelName, skinName);
+    com_sprintf!(filename.as_mut_ptr(), size, c!("models/players/%s/upper_%s.skin"), modelName, skinName);
     pi.torsoSkin = trap_R_RegisterSkin(filename.as_ptr());
 
-    Com_sprintf(filename.as_mut_ptr(), size, c!("models/players/%s/head_%s.skin"), modelName, skinName);
+    com_sprintf!(filename.as_mut_ptr(), size, c!("models/players/%s/head_%s.skin"), modelName, skinName);
     pi.headSkin = trap_R_RegisterSkin(filename.as_ptr());
 
     if pi.legsSkin == 0 || pi.torsoSkin == 0 || pi.headSkin == 0 {
@@ -936,7 +936,7 @@ unsafe fn UI_ParseAnimationFile(filename: *const c_char, animations: *mut animat
         return qfalse;
     }
     if len as usize >= text.len() - 1 {
-        Com_Printf(c!("File %s too long\n"), filename);
+        com_printf!(c!("File %s too long\n"), filename);
         return qfalse;
     }
     trap_FS_Read(text.as_mut_ptr() as *mut c_void, len, f);
@@ -982,7 +982,7 @@ unsafe fn UI_ParseAnimationFile(filename: *const c_char, animations: *mut animat
             break;
         }
 
-        Com_Printf(c!("unknown token '%s' is %s\n"), token, filename);
+        com_printf!(c!("unknown token '%s' is %s\n"), token, filename);
     }
 
     // read information for each frame
@@ -1031,7 +1031,7 @@ unsafe fn UI_ParseAnimationFile(filename: *const c_char, animations: *mut animat
     }
 
     if i != MAX_ANIMATIONS {
-        Com_Printf(c!("Error parsing animation file: %s"), filename);
+        com_printf!(c!("Error parsing animation file: %s"), filename);
         return qfalse;
     }
 
@@ -1070,39 +1070,39 @@ pub unsafe extern "C" fn UI_RegisterClientModelname(pi: *mut playerInfo_t, model
 
     // load cmodels before models so filecache works
 
-    Com_sprintf(filename.as_mut_ptr(), size, c!("models/players/%s/lower.md3"), modelName.as_ptr());
+    com_sprintf!(filename.as_mut_ptr(), size, c!("models/players/%s/lower.md3"), modelName.as_ptr());
     (*pi).legsModel = trap_R_RegisterModel(filename.as_ptr());
     if (*pi).legsModel == 0 {
-        Com_Printf(c!("Failed to load model file %s\n"), filename.as_ptr());
+        com_printf!(c!("Failed to load model file %s\n"), filename.as_ptr());
         return qfalse;
     }
 
-    Com_sprintf(filename.as_mut_ptr(), size, c!("models/players/%s/upper.md3"), modelName.as_ptr());
+    com_sprintf!(filename.as_mut_ptr(), size, c!("models/players/%s/upper.md3"), modelName.as_ptr());
     (*pi).torsoModel = trap_R_RegisterModel(filename.as_ptr());
     if (*pi).torsoModel == 0 {
-        Com_Printf(c!("Failed to load model file %s\n"), filename.as_ptr());
+        com_printf!(c!("Failed to load model file %s\n"), filename.as_ptr());
         return qfalse;
     }
 
-    Com_sprintf(filename.as_mut_ptr(), size, c!("models/players/%s/head.md3"), modelName.as_ptr());
+    com_sprintf!(filename.as_mut_ptr(), size, c!("models/players/%s/head.md3"), modelName.as_ptr());
     (*pi).headModel = trap_R_RegisterModel(filename.as_ptr());
     if (*pi).headModel == 0 {
-        Com_Printf(c!("Failed to load model file %s\n"), filename.as_ptr());
+        com_printf!(c!("Failed to load model file %s\n"), filename.as_ptr());
         return qfalse;
     }
 
     // if any skins failed to load, fall back to default
     if UI_RegisterClientSkin(pi, modelName.as_ptr(), skinName.as_ptr()) == 0 {
         if UI_RegisterClientSkin(pi, modelName.as_ptr(), c!("default")) == 0 {
-            Com_Printf(c!("Failed to load skin file: %s : %s\n"), modelName.as_ptr(), skinName.as_ptr());
+            com_printf!(c!("Failed to load skin file: %s : %s\n"), modelName.as_ptr(), skinName.as_ptr());
             return qfalse;
         }
     }
 
     // load the animations
-    Com_sprintf(filename.as_mut_ptr(), size, c!("models/players/%s/animation.cfg"), modelName.as_ptr());
+    com_sprintf!(filename.as_mut_ptr(), size, c!("models/players/%s/animation.cfg"), modelName.as_ptr());
     if UI_ParseAnimationFile(filename.as_ptr(), (*pi).animations.as_mut_ptr()) == 0 {
-        Com_Printf(c!("Failed to load animation file %s\n"), filename.as_ptr());
+        com_printf!(c!("Failed to load animation file %s\n"), filename.as_ptr());
         return qfalse;
     }
 

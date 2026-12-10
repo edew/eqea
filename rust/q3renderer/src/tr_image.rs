@@ -2328,12 +2328,12 @@ pub(crate) unsafe extern "C" fn RE_RegisterSkin(name: *const c_char) -> qhandle_
     let mut surfName = [0 as c_char; MAX_QPATH as usize];
 
     if name.is_null() || *name == 0 {
-        Com_Printf(cs!("Empty name passed to RE_RegisterSkin\n"));
+        com_printf!(cs!("Empty name passed to RE_RegisterSkin\n"));
         return 0;
     }
 
     if strlen(name) >= MAX_QPATH as usize {
-        Com_Printf(cs!("Skin name exceeds MAX_QPATH\n"));
+        com_printf!(cs!("Skin name exceeds MAX_QPATH\n"));
         return 0;
     }
 

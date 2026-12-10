@@ -29,6 +29,9 @@
     clippy::should_implement_trait
 )]
 
+#[macro_use]
+extern crate q3shared;
+
 pub mod ldouble;
 #[macro_use]
 pub mod shared;

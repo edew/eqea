@@ -195,12 +195,12 @@ unsafe fn UI_SPPostgameMenu_DrawAwardsMedals(max: c_int) {
         UI_DrawNamedPic(x as f32, y as f32, 48.0, 48.0, *ui_medalPicNames.as_ptr().offset(medal as isize));
 
         if medal == AWARD_ACCURACY as c_int {
-            Com_sprintf(buf.as_mut_ptr(), buf.len() as c_int, c!("%i%%"), amount);
+            com_sprintf!(buf.as_mut_ptr(), buf.len() as c_int, c!("%i%%"), amount);
         } else {
             if amount == 1 {
                 continue;
             }
-            Com_sprintf(buf.as_mut_ptr(), buf.len() as c_int, c!("%i"), amount);
+            com_sprintf!(buf.as_mut_ptr(), buf.len() as c_int, c!("%i"), amount);
         }
 
         UI_DrawString(x + 24, y + 52, buf.as_ptr(), UI_CENTER, color_yellow.as_mut_ptr());
@@ -267,7 +267,7 @@ unsafe fn UI_SPPostgameMenu_MenuDrawScoreLine(mut n: c_int, y: c_int) {
     UI_DrawString(
         640 - 25 * SMALLCHAR_WIDTH,
         y,
-        va(c!("#%i: %-16s %2i"), rank.wrapping_add(1), name.as_ptr(), *p.scores.as_ptr().offset(n as isize)),
+        va!(c!("#%i: %-16s %2i"), rank.wrapping_add(1), name.as_ptr(), *p.scores.as_ptr().offset(n as isize)),
         UI_LEFT | UI_SMALLFONT,
         color_white.as_mut_ptr(),
     );
@@ -345,7 +345,7 @@ unsafe extern "C" fn UI_SPPostgameMenu_MenuDraw() {
             trap_Cvar_Set(c!("nextmap"), c!("levelselect"));
             trap_Cmd_ExecuteText(
                 EXEC_APPEND as c_int,
-                va(c!("disconnect; cinematic tier%i.RoQ\n"), p.won.wrapping_add(1)),
+                va!(c!("disconnect; cinematic tier%i.RoQ\n"), p.won.wrapping_add(1)),
             );
             return;
         }
@@ -594,7 +594,7 @@ pub unsafe extern "C" fn UI_SPPostgameMenu_f() {
 
     if playerGameRank != 1 {
         p.winnerSound =
-            trap_S_RegisterSound(va(c!("sound/player/announce/%s_wins.wav"), p.placeNames[0].as_ptr()), qfalse);
+            trap_S_RegisterSound(va!(c!("sound/player/announce/%s_wins.wav"), p.placeNames[0].as_ptr()), qfalse);
         trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c!("music music/loss\n"));
     } else {
         p.winnerSound = trap_S_RegisterSound(c!("sound/player/announce/youwin.wav"), qfalse);

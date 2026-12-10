@@ -24,10 +24,11 @@ use q3testkit::state;
 use std::ffi::{c_char, c_int, c_void, CString};
 use std::ptr::{addr_of, addr_of_mut, null_mut};
 
-extern "C" {
-    // the Rust side's C variadics (q3shared::variadic! defines them)
-    #[link_name = "Sys_Error"]
-    fn rs_Sys_Error(error: *const c_char, ...) -> !;
+/// The Rust side's Sys_Error, formatted at the call site
+macro_rules! rs_sys_error {
+    ($($t:tt)*) => {
+        q3platform::unix_main::sys_error_fmt(q3shared::cfmt!($($t)*))
+    };
 }
 
 // The client side unix_main.c and linux_signals.c call (q3sdl or q3null
@@ -1403,7 +1404,7 @@ unsafe fn run_child(scenario: &str, c: bool) {
             if c {
                 cref::ref_Sys_Error(c"bad %s %d".as_ptr(), c"thing".as_ptr(), 42 as c_int);
             } else {
-                rs_Sys_Error(c"bad %s %d".as_ptr(), c"thing".as_ptr(), 42 as c_int);
+                rs_sys_error!(c"bad %s %d".as_ptr(), c"thing".as_ptr(), 42 as c_int);
             }
         }
         "error_tty" => {
@@ -1412,7 +1413,7 @@ unsafe fn run_child(scenario: &str, c: bool) {
             if c {
                 cref::ref_Sys_Error(c"%s".as_ptr(), long.as_ptr());
             } else {
-                rs_Sys_Error(c"%s".as_ptr(), long.as_ptr());
+                rs_sys_error!(c"%s".as_ptr(), long.as_ptr());
             }
         }
         "print" => {

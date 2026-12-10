@@ -13,7 +13,7 @@
 use crate::shared::*;
 use crate::tr_cmds::R_SyncRenderThread;
 use crate::tr_shader::RE_RegisterShaderNoMip;
-use q3shared::q_shared::{com_sprintf as Com_sprintf, Q_stricmp, Q_strncpyz};
+use q3shared::q_shared::{Q_stricmp, Q_strncpyz};
 
 const MAX_FONTS: usize = 6;
 static mut registeredFontCount: c_int = 0;
@@ -61,7 +61,7 @@ pub(crate) unsafe extern "C" fn RE_RegisterFont(_fontName: *const c_char, mut po
         return;
     }
 
-    Com_sprintf(name.as_mut_ptr(), name.len() as c_int, cs!("fonts/fontImage_%i.dat"), pointSize);
+    com_sprintf!(name.as_mut_ptr(), name.len() as c_int, cs!("fonts/fontImage_%i.dat"), pointSize);
     for i in 0..registeredFontCount as usize {
         if Q_stricmp(name.as_ptr(), registeredFont[i].name.as_ptr()) == 0 {
             Com_Memcpy(

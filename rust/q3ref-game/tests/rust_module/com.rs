@@ -21,3 +21,21 @@ unsafe extern "C" fn com_error(_level: c_int, fmt: *const c_char, ap: q3shared::
 
 q3shared::variadic!(Com_Printf / 1 => com_printf);
 q3shared::variadic!(Com_Error / 2 => com_error);
+
+// what q3shared's com_printf! and com_error! call: the same, the message
+// formatted
+unsafe fn text_of(msg: *const c_char) -> [c_char; 1024] {
+    let mut t = [0 as c_char; 1024];
+    q3shared::libc::snprintf(t.as_mut_ptr(), t.len(), c"%s".as_ptr(), msg);
+    t
+}
+
+#[no_mangle]
+unsafe extern "C" fn Com_PrintString(msg: *const c_char) {
+    q3ref_game::q3rg_syscall(0, text_of(msg).as_ptr());
+}
+
+#[no_mangle]
+unsafe extern "C" fn Com_ErrorString(_level: c_int, msg: *const c_char) {
+    q3ref_game::q3rg_syscall(1, text_of(msg).as_ptr());
+}

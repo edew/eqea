@@ -24,6 +24,23 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 #![allow(non_snake_case, non_upper_case_globals, non_camel_case_types, clippy::missing_safety_doc)]
 
+#[macro_use]
+extern crate q3shared;
+
+/// The renderer's `ri.Printf(level, fmt, ...)`
+macro_rules! ri_printf {
+    ($lvl:expr, $($t:tt)*) => {
+        $crate::engine::ri_printf_fmt($lvl, q3shared::cfmt!($($t)*))
+    };
+}
+
+/// The renderer's `ri.Error(level, fmt, ...)`: does not return
+macro_rules! ri_error {
+    ($lvl:expr, $($t:tt)*) => {
+        $crate::engine::ri_error_fmt($lvl, q3shared::cfmt!($($t)*))
+    };
+}
+
 pub mod sys {
     //! The engine's C structs and constants: q3types' (generated once from
     //! id's headers by `cargo xtask gen-types`), and the GL enums the

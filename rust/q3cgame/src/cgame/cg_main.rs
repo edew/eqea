@@ -26,9 +26,9 @@
 use super::*;
 
 // CG_Printf, CG_Error, and q_shared.h's Com_Error and Com_Printf, which
-// the module defines for q3bg's bg_*.c: C variadic entry points (mod def,
-// q3shared::variadic!'s const form), the module's own (no C symbols)
-pub use def::{CG_Error, CG_Printf, Com_Error, Com_Printf};
+// the module defines for q3bg's bg_*.c (C variadics): the calls are
+// macros that format at the call site (cg_printf! ..., in mod.rs) into the
+// buffers of the functions below
 
 /// `#ifdef MISSIONPACK a #else b #endif` for an expression
 #[cfg(missionpack)]
@@ -89,7 +89,7 @@ pub unsafe extern "C" fn vmMain(
             return 0;
         }
         _ => {
-            CG_Error(c!("vmMain: unknown command %i"), command);
+            cg_error!(c!("vmMain: unknown command %i"), command);
         }
     }
     -1
@@ -423,47 +423,56 @@ pub unsafe extern "C" fn CG_LastAttacker() -> c_int {
     (*cg.snap).ps.persistant[PERS_ATTACKER as usize]
 }
 
-mod def {
-    use super::*;
+/// CG_Printf (cg_printf!)
+pub unsafe fn CG_Printf_fmt(f: Fmt) {
+    let mut text = [0 as c_char; 1024];
 
-    unsafe extern "C" fn cg_printf(msg: *const c_char, argptr: VaList) {
-        let mut text = [0 as c_char; 1024];
+    f(text.as_mut_ptr(), text.len());
 
-        vsnprintf(text.as_mut_ptr(), text.len(), msg, argptr);
+    trap_Print(text.as_ptr());
+}
 
-        trap_Print(text.as_ptr());
-    }
-    q3shared::variadic!(pub const CG_Printf / 1 => cg_printf: unsafe extern "C" fn(*const c_char, ...));
+/// CG_Error (cg_error!)
+pub unsafe fn CG_Error_fmt(f: Fmt) {
+    let mut text = [0 as c_char; 1024];
 
-    unsafe extern "C" fn cg_error(msg: *const c_char, argptr: VaList) {
-        let mut text = [0 as c_char; 1024];
+    f(text.as_mut_ptr(), text.len());
 
-        vsnprintf(text.as_mut_ptr(), text.len(), msg, argptr);
+    trap_Error(text.as_ptr());
+}
 
-        trap_Error(text.as_ptr());
-    }
-    q3shared::variadic!(pub const CG_Error / 1 => cg_error: unsafe extern "C" fn(*const c_char, ...));
+// #ifndef CGAME_HARD_LINKED
+// this is only here so the functions in q_shared.c and bg_*.c can link (FIXME)
 
-    // #ifndef CGAME_HARD_LINKED
-    // this is only here so the functions in q_shared.c and bg_*.c can link (FIXME)
+/// Com_Error (com_error!, the module's): does not return (trap_Error
+/// leaves vmMain)
+pub unsafe fn Com_Error_fmt(_level: c_int, f: Fmt) -> ! {
+    let mut text = [0 as c_char; 1024];
 
-    unsafe extern "C" fn com_error(_level: c_int, error: *const c_char, argptr: VaList) {
-        let mut text = [0 as c_char; 1024];
+    f(text.as_mut_ptr(), text.len());
 
-        vsnprintf(text.as_mut_ptr(), text.len(), error, argptr);
+    cg_error!(c!("%s"), text.as_ptr());
+    std::process::abort()
+}
 
-        super::CG_Error(c!("%s"), text.as_ptr());
-    }
-    q3shared::variadic!(pub const Com_Error / 2 => com_error: unsafe extern "C" fn(c_int, *const c_char, ...) -> !);
+/// Com_Printf (com_printf!, the module's)
+pub unsafe fn Com_Printf_fmt(f: Fmt) {
+    let mut text = [0 as c_char; 1024];
 
-    unsafe extern "C" fn com_printf(msg: *const c_char, argptr: VaList) {
-        let mut text = [0 as c_char; 1024];
+    f(text.as_mut_ptr(), text.len());
 
-        vsnprintf(text.as_mut_ptr(), text.len(), msg, argptr);
+    cg_printf!(c!("%s"), text.as_ptr());
+}
 
-        super::CG_Printf(c!("%s"), text.as_ptr());
-    }
-    q3shared::variadic!(pub const Com_Printf / 1 => com_printf: unsafe extern "C" fn(*const c_char, ...));
+/// cgDC.Error and cgDC.Print, the C's Com_Error and Com_Printf: with the
+/// message formatted (ui_shared_h.rs)
+#[cfg(missionpack)]
+unsafe extern "C" fn DC_Error(level: c_int, msg: *const c_char) {
+    com_error!(level, c!("%s"), msg)
+}
+#[cfg(missionpack)]
+unsafe extern "C" fn DC_Print(msg: *const c_char) {
+    com_printf!(c!("%s"), msg)
 }
 
 /// CG_Argv
@@ -503,7 +512,7 @@ unsafe fn CG_RegisterItemSounds(itemNum: c_int) {
 
         let len = s.offset_from(start) as c_int;
         if len >= MAX_QPATH as c_int || len < 5 {
-            CG_Error(c!("PrecacheItem: %s has bad precache string"), (*item).classname);
+            cg_error!(c!("PrecacheItem: %s has bad precache string"), (*item).classname);
             return;
         }
         std::ptr::copy_nonoverlapping(start, data.as_mut_ptr(), len as usize);
@@ -682,7 +691,7 @@ unsafe fn CG_RegisterSounds() {
             (FOOTSTEP_METAL, c!("sound/player/footsteps/clank%i.wav")),
         ];
         for (kind, fmt) in steps {
-            Com_sprintf(name.as_mut_ptr(), name.len() as c_int, fmt, i + 1);
+            com_sprintf!(name.as_mut_ptr(), name.len() as c_int, fmt, i + 1);
             cgs.media.footsteps[kind as usize][i as usize] = trap_S_RegisterSound(name.as_ptr(), qfalse);
         }
     }
@@ -849,7 +858,7 @@ unsafe fn CG_RegisterGraphics() {
     cgs.media.selectShader = trap_R_RegisterShader(c!("gfx/2d/select"));
 
     for i in 0..NUM_CROSSHAIRS as c_int {
-        cgs.media.crosshairShader[i as usize] = trap_R_RegisterShader(va(c!("gfx/2d/crosshair%c"), b'a' as c_int + i));
+        cgs.media.crosshairShader[i as usize] = trap_R_RegisterShader(va!(c!("gfx/2d/crosshair%c"), b'a' as c_int + i));
     }
 
     cgs.media.backTileShader = trap_R_RegisterShader(c!("gfx/2d/backtile"));
@@ -1026,7 +1035,7 @@ unsafe fn CG_RegisterGraphics() {
         let mut mins: vec3_t = [0.0; 3];
         let mut maxs: vec3_t = [0.0; 3];
 
-        Com_sprintf(name.as_mut_ptr(), name.len() as c_int, c!("*%i"), i);
+        com_sprintf!(name.as_mut_ptr(), name.len() as c_int, c!("*%i"), i);
         cgs.inlineDrawModel[i as usize] = trap_R_RegisterModel(name.as_ptr());
         trap_R_ModelBounds(cgs.inlineDrawModel[i as usize], mins.as_mut_ptr(), maxs.as_mut_ptr());
         for j in 0..3 {
@@ -1095,7 +1104,7 @@ pub unsafe extern "C" fn CG_BuildSpectatorString() {
             Q_strcat(
                 cg.spectatorList.as_mut_ptr(),
                 cg.spectatorList.len() as c_int,
-                va(c!("%s     "), cgs.clientinfo[i].name.as_ptr()),
+                va!(c!("%s     "), cgs.clientinfo[i].name.as_ptr()),
             );
         }
     }
@@ -1131,7 +1140,7 @@ unsafe fn CG_RegisterClients() {
 /// CG_ConfigString
 pub unsafe extern "C" fn CG_ConfigString(index: c_int) -> *const c_char {
     if index < 0 || index >= MAX_CONFIGSTRINGS as c_int {
-        CG_Error(c!("CG_ConfigString: bad index: %i"), index);
+        cg_error!(c!("CG_ConfigString: bad index: %i"), index);
     }
     (addr_of!(cgs.gameState.stringData) as *const c_char)
         .offset(*(addr_of!(cgs.gameState.stringOffsets) as *const c_int).offset(index as isize) as isize)
@@ -1391,10 +1400,10 @@ mod mp {
 
         let mut len = trap_FS_FOpenFile(menuFile, &mut f, FS_READ);
         if f == 0 {
-            trap_Error(va(c!("^3menu file not found: %s, using default\n"), menuFile));
+            trap_Error(va!(c!("^3menu file not found: %s, using default\n"), menuFile));
             len = trap_FS_FOpenFile(c!("ui/hud.txt"), &mut f, FS_READ);
             if f == 0 {
-                trap_Error(va(
+                trap_Error(va!(
                     c!("^1default menu file not found: ui/hud.txt, unable to continue!\n"),
                     menuFile,
                 ));
@@ -1402,7 +1411,7 @@ mod mp {
         }
 
         if len >= MAX_MENUDEFFILE as c_int {
-            trap_Error(va(
+            trap_Error(va!(
                 c!("^1menu file too large: %s is %i, max allowed is %i"),
                 menuFile,
                 len,
@@ -1451,7 +1460,7 @@ mod mp {
             }
         }
 
-        Com_Printf(c!("UI menu load time = %d milli seconds\n"), trap_Milliseconds().wrapping_sub(start));
+        com_printf!(c!("UI menu load time = %d milli seconds\n"), trap_Milliseconds().wrapping_sub(start));
     }
 
     unsafe extern "C" fn CG_OwnerDrawHandleKey(
@@ -1573,7 +1582,7 @@ mod mp {
                         if (*info).botSkill > 0 && (*info).botSkill <= 5 {
                             *handle = cgs.media.botSkillShaders[((*info).botSkill - 1) as usize];
                         } else if (*info).handicap < 100 {
-                            return va(c!("%i"), (*info).handicap);
+                            return va!(c!("%i"), (*info).handicap);
                         }
                     }
                 }
@@ -1591,7 +1600,7 @@ mod mp {
                     }
                     if team == -1 {
                         if cgs.gametype == GT_TOURNAMENT {
-                            return va(c!("%i/%i"), (*info).wins, (*info).losses);
+                            return va!(c!("%i/%i"), (*info).wins, (*info).losses);
                         } else if (*info).infoValid != 0 && (*info).team == TEAM_SPECTATOR {
                             return c!("Spectator");
                         } else {
@@ -1604,13 +1613,13 @@ mod mp {
                     }
                 }
                 3 => return (*info).name.as_ptr(),
-                4 => return va(c!("%i"), (*info).score),
-                5 => return va(c!("%4i"), (*sp).time),
+                4 => return va!(c!("%i"), (*info).score),
+                5 => return va!(c!("%4i"), (*sp).time),
                 6 => {
                     if (*sp).ping == -1 {
                         return c!("connecting");
                     }
-                    return va(c!("%4i"), (*sp).ping);
+                    return va!(c!("%4i"), (*sp).ping);
                 }
                 _ => {}
             }
@@ -1730,8 +1739,8 @@ mod mp {
         //cgDC.getBindingBuf = &trap_Key_GetBindingBuf;
         //cgDC.keynumToStringBuf = &trap_Key_KeynumToStringBuf;
         //cgDC.executeText = &trap_Cmd_ExecuteText;
-        cgDC.Error = Some(std::mem::transmute(Com_Error as unsafe extern "C" fn(c_int, *const c_char, ...) -> !));
-        cgDC.Print = Some(Com_Printf);
+        cgDC.Error = Some(DC_Error);
+        cgDC.Print = Some(DC_Print);
         cgDC.ownerDrawWidth = Some(CG_OwnerDrawWidth);
         //cgDC.Pause = &CG_Pause;
         cgDC.registerSound = Some(trap_S_RegisterSound);
@@ -1831,7 +1840,7 @@ pub unsafe extern "C" fn CG_Init(serverMessageNum: c_int, serverCommandSequence:
     // check version
     let s = CG_ConfigString(CS_GAME_VERSION as c_int);
     if strcmp(s, GAME_VERSION.as_ptr() as *const c_char) != 0 {
-        CG_Error(c!("Client/Server game mismatch: %s/%s"), GAME_VERSION.as_ptr() as *const c_char, s);
+        cg_error!(c!("Client/Server game mismatch: %s/%s"), GAME_VERSION.as_ptr() as *const c_char, s);
     }
 
     let s = CG_ConfigString(CS_LEVEL_START_TIME as c_int);

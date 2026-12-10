@@ -46,12 +46,12 @@ pub unsafe extern "C" fn UI_ParseInfos(mut buf: *mut c_char, max: c_int, infos: 
             break;
         }
         if strcmp(token, c!("{")) != 0 {
-            Com_Printf(c!("Missing { in info file\n"));
+            com_printf!(c!("Missing { in info file\n"));
             break;
         }
 
         if count == max {
-            Com_Printf(c!("Max infos exceeded\n"));
+            com_printf!(c!("Max infos exceeded\n"));
             break;
         }
 
@@ -59,7 +59,7 @@ pub unsafe extern "C" fn UI_ParseInfos(mut buf: *mut c_char, max: c_int, infos: 
         loop {
             token = COM_ParseExt(&mut buf, qtrue);
             if *token == 0 {
-                Com_Printf(c!("Unexpected end of info file\n"));
+                com_printf!(c!("Unexpected end of info file\n"));
                 break;
             }
             if strcmp(token, c!("}")) == 0 {
@@ -75,7 +75,7 @@ pub unsafe extern "C" fn UI_ParseInfos(mut buf: *mut c_char, max: c_int, infos: 
         }
         //NOTE: extra space for arena number
         *infos.offset(count as isize) = UI_Alloc(
-            (strlen(info.as_ptr()) + strlen(c!("\\num\\")) + strlen(va(c!("%d"), MAX_ARENAS)) + 1) as c_int,
+            (strlen(info.as_ptr()) + strlen(c!("\\num\\")) + strlen(va!(c!("%d"), MAX_ARENAS)) + 1) as c_int,
         ) as *mut c_char;
         if !(*infos.offset(count as isize)).is_null() {
             strcpy(*infos.offset(count as isize), info.as_ptr());
@@ -97,11 +97,11 @@ unsafe fn UI_LoadArenasFromFile(filename: *const c_char) {
 
     len = trap_FS_FOpenFile(filename, &mut f, FS_READ);
     if f == 0 {
-        trap_Print(va(c!("^1file not found: %s\n"), filename));
+        trap_Print(va!(c!("^1file not found: %s\n"), filename));
         return;
     }
     if len >= MAX_ARENAS_TEXT {
-        trap_Print(va(c!("^1file too large: %s is %i, max allowed is %i"), filename, len, MAX_ARENAS_TEXT));
+        trap_Print(va!(c!("^1file too large: %s is %i, max allowed is %i"), filename, len, MAX_ARENAS_TEXT));
         trap_FS_FCloseFile(f);
         return;
     }
@@ -160,7 +160,7 @@ pub unsafe extern "C" fn UI_LoadArenas() {
         i += 1;
         dirptr = dirptr.offset(dirlen as isize + 1);
     }
-    trap_Print(va(c!("%i arenas parsed\n"), ui_numArenas));
+    trap_Print(va!(c!("%i arenas parsed\n"), ui_numArenas));
     if UI_OutOfMemory() != 0 {
         trap_Print(c!("^3WARNING: not anough memory in pool to load all arenas\n"));
     }
@@ -174,7 +174,7 @@ pub unsafe extern "C" fn UI_LoadArenas() {
         m.mapLoadName = String_Alloc(Info_ValueForKey(ui_arenaInfos[n as usize], c!("map")));
         m.mapName = String_Alloc(Info_ValueForKey(ui_arenaInfos[n as usize], c!("longname")));
         m.levelShot = -1;
-        m.imageName = String_Alloc(va(c!("levelshots/%s"), m.mapLoadName));
+        m.imageName = String_Alloc(va!(c!("levelshots/%s"), m.mapLoadName));
         m.typeBits = 0;
 
         type_ = Info_ValueForKey(ui_arenaInfos[n as usize], c!("type"));
@@ -222,11 +222,11 @@ unsafe fn UI_LoadBotsFromFile(filename: *const c_char) {
 
     len = trap_FS_FOpenFile(filename, &mut f, FS_READ);
     if f == 0 {
-        trap_Print(va(c!("^1file not found: %s\n"), filename));
+        trap_Print(va!(c!("^1file not found: %s\n"), filename));
         return;
     }
     if len >= MAX_BOTS_TEXT {
-        trap_Print(va(c!("^1file too large: %s is %i, max allowed is %i"), filename, len, MAX_BOTS_TEXT));
+        trap_Print(va!(c!("^1file too large: %s is %i, max allowed is %i"), filename, len, MAX_BOTS_TEXT));
         trap_FS_FCloseFile(f);
         return;
     }
@@ -284,7 +284,7 @@ pub unsafe extern "C" fn UI_LoadBots() {
         i += 1;
         dirptr = dirptr.offset(dirlen as isize + 1);
     }
-    trap_Print(va(c!("%i bots parsed\n"), ui_numBots));
+    trap_Print(va!(c!("%i bots parsed\n"), ui_numBots));
 }
 
 /*
@@ -294,7 +294,7 @@ UI_GetBotInfoByNumber
 */
 pub unsafe extern "C" fn UI_GetBotInfoByNumber(num: c_int) -> *mut c_char {
     if num < 0 || num >= ui_numBots {
-        trap_Print(va(c!("^1Invalid bot number: %i\n"), num));
+        trap_Print(va!(c!("^1Invalid bot number: %i\n"), num));
         return null_mut();
     }
     ui_botInfos[num as usize]

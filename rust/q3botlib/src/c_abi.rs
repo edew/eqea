@@ -19,11 +19,6 @@ use std::ptr::addr_of_mut;
 use crate::be_interface::{botlib_exports, BotImport, BotLib, Botlib};
 use crate::types::*;
 
-extern "C" {
-    /// common.c's (does not return)
-    fn Com_Error(level: c_int, fmt: *const c_char, ...) -> !;
-}
-
 const ERR_FATAL: c_int = 0;
 
 /// A C import table as the botlib's imports.
@@ -34,7 +29,7 @@ impl BotImport for CImport {
         (self.0.Print.unwrap())(type_, c"%s".as_ptr() as *mut c_char, text.as_ptr())
     }
     unsafe fn Error(&self, text: &CStr) -> ! {
-        Com_Error(ERR_FATAL, c"%s".as_ptr(), text.as_ptr())
+        com_error!(ERR_FATAL, c"%s".as_ptr(), text.as_ptr())
     }
     unsafe fn Trace(
         &self,

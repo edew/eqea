@@ -287,7 +287,7 @@ pub unsafe fn Field_VariableSizeDraw(
 
     // extract <drawLen> characters from the field at <prestep>
     if drawLen >= MAX_STRING_CHARS {
-        Com_Error(ERR_DROP as c_int, c!("drawLen >= MAX_STRING_CHARS"));
+        com_error!(ERR_DROP as c_int, c!("drawLen >= MAX_STRING_CHARS"));
     }
 
     // Com_Memcpy( str, edit->buffer + prestep, drawLen ): bytes outside
@@ -552,11 +552,11 @@ pub unsafe fn Console_Key(key: c_int) {
             let mut temp: [c_char; MAX_STRING_CHARS as usize] = [0; MAX_STRING_CHARS as usize];
 
             Q_strncpyz(temp.as_mut_ptr(), g_consoleField.buffer.as_ptr(), MAX_STRING_CHARS);
-            Com_sprintf(g_consoleField.buffer.as_mut_ptr(), MAX_EDIT_LINE, c!("\\%s"), temp.as_ptr());
+            com_sprintf!(g_consoleField.buffer.as_mut_ptr(), MAX_EDIT_LINE, c!("\\%s"), temp.as_ptr());
             g_consoleField.cursor = g_consoleField.cursor.wrapping_add(1);
         }
 
-        Com_Printf(c!("]%s\n"), g_consoleField.buffer.as_ptr());
+        com_printf!(c!("]%s\n"), g_consoleField.buffer.as_ptr());
 
         // leading slash is an explicit command
         if g_consoleField.buffer[0] == b'\\' as c_char || g_consoleField.buffer[0] == b'/' as c_char {
@@ -692,7 +692,7 @@ pub unsafe fn Message_Key(key: c_int) {
     if key == K_ENTER as c_int || key == K_KP_ENTER as c_int {
         if chatField.buffer[0] != 0 && cls.state == CA_ACTIVE {
             if chat_playerNum != -1 {
-                Com_sprintf(
+                com_sprintf!(
                     buffer.as_mut_ptr(),
                     MAX_STRING_CHARS,
                     c!("tell %i \"%s\"\n"),
@@ -700,9 +700,9 @@ pub unsafe fn Message_Key(key: c_int) {
                     chatField.buffer.as_ptr(),
                 );
             } else if chat_team != 0 {
-                Com_sprintf(buffer.as_mut_ptr(), MAX_STRING_CHARS, c!("say_team \"%s\"\n"), chatField.buffer.as_ptr());
+                com_sprintf!(buffer.as_mut_ptr(), MAX_STRING_CHARS, c!("say_team \"%s\"\n"), chatField.buffer.as_ptr());
             } else {
-                Com_sprintf(buffer.as_mut_ptr(), MAX_STRING_CHARS, c!("say \"%s\"\n"), chatField.buffer.as_ptr());
+                com_sprintf!(buffer.as_mut_ptr(), MAX_STRING_CHARS, c!("say \"%s\"\n"), chatField.buffer.as_ptr());
             }
 
             CL_AddReliableCommand(buffer.as_ptr());
@@ -926,13 +926,13 @@ pub unsafe extern "C" fn Key_Unbind_f() {
     let b: c_int;
 
     if Cmd_Argc() != 2 {
-        Com_Printf(c!("unbind <key> : remove commands from a key\n"));
+        com_printf!(c!("unbind <key> : remove commands from a key\n"));
         return;
     }
 
     b = Key_StringToKeynum(Cmd_Argv(1));
     if b == -1 {
-        Com_Printf(c!("\"%s\" isn't a valid key\n"), Cmd_Argv(1));
+        com_printf!(c!("\"%s\" isn't a valid key\n"), Cmd_Argv(1));
         return;
     }
 
@@ -969,22 +969,22 @@ pub unsafe extern "C" fn Key_Bind_f() {
     c = Cmd_Argc();
 
     if c < 2 {
-        Com_Printf(c!("bind <key> [command] : attach a command to a key\n"));
+        com_printf!(c!("bind <key> [command] : attach a command to a key\n"));
         return;
     }
     b = Key_StringToKeynum(Cmd_Argv(1));
     if b == -1 {
-        Com_Printf(c!("\"%s\" isn't a valid key\n"), Cmd_Argv(1));
+        com_printf!(c!("\"%s\" isn't a valid key\n"), Cmd_Argv(1));
         return;
     }
 
     if c == 2 {
         match key_at(b) {
             Some(k) if !(*k).binding.is_null() => {
-                Com_Printf(c!("\"%s\" = \"%s\"\n"), Cmd_Argv(1), (*k).binding);
+                com_printf!(c!("\"%s\" = \"%s\"\n"), Cmd_Argv(1), (*k).binding);
             }
             _ => {
-                Com_Printf(c!("\"%s\" is not bound\n"), Cmd_Argv(1));
+                com_printf!(c!("\"%s\" is not bound\n"), Cmd_Argv(1));
             }
         }
         return;
@@ -1014,12 +1014,12 @@ Writes lines containing "bind key value"
 pub unsafe extern "C" fn Key_WriteBindings(f: fileHandle_t) {
     let mut i: c_int;
 
-    FS_Printf(f, c!("unbindall\n"));
+    fs_printf!(f, c!("unbindall\n"));
 
     i = 0;
     while i < 256 {
         if !keys[i as usize].binding.is_null() && *keys[i as usize].binding != 0 {
-            FS_Printf(f, c!("bind %s \"%s\"\n"), Key_KeynumToString(i), keys[i as usize].binding);
+            fs_printf!(f, c!("bind %s \"%s\"\n"), Key_KeynumToString(i), keys[i as usize].binding);
         }
         i += 1;
     }
@@ -1036,7 +1036,7 @@ pub unsafe extern "C" fn Key_Bindlist_f() {
 
     while i < 256 {
         if !keys[i as usize].binding.is_null() && *keys[i as usize].binding != 0 {
-            Com_Printf(c!("%s \"%s\"\n"), Key_KeynumToString(i), keys[i as usize].binding);
+            com_printf!(c!("%s \"%s\"\n"), Key_KeynumToString(i), keys[i as usize].binding);
         }
         i += 1;
     }
@@ -1079,7 +1079,7 @@ pub unsafe fn CL_AddKeyUpCommands(key: c_int, kb: *mut c_char, time: c_uint) {
             if button[0] == b'+' as c_char {
                 // button commands add keynum and time as parms so that multiple
                 // sources can be discriminated and subframe corrected
-                Com_sprintf(
+                com_sprintf!(
                     cmd.as_mut_ptr(),
                     cmd.len() as c_int,
                     c!("-%s %i %i\n"),
@@ -1152,10 +1152,10 @@ pub unsafe extern "C" fn CL_KeyEvent(mut key: c_int, down: c_int, time: c_uint) 
                 if key_down(K_ALT) {
                     Key_ClearStates();
                     if Cvar_VariableValue(c!("r_fullscreen")) == 0.0 {
-                        Com_Printf(c!("Switching to fullscreen rendering\n"));
+                        com_printf!(c!("Switching to fullscreen rendering\n"));
                         Cvar_Set(c!("r_fullscreen"), c!("1"));
                     } else {
-                        Com_Printf(c!("Switching to windowed rendering\n"));
+                        com_printf!(c!("Switching to windowed rendering\n"));
                         Cvar_Set(c!("r_fullscreen"), c!("0"));
                     }
                     Cbuf_ExecuteText(EXEC_APPEND as c_int, c!("vid_restart\n"));
@@ -1256,7 +1256,7 @@ pub unsafe extern "C" fn CL_KeyEvent(mut key: c_int, down: c_int, time: c_uint) 
         kb = keys[key as usize].binding;
         if kb.is_null() {
             if key >= 200 {
-                Com_Printf(c!("%s is unbound, use controls menu to set.\n"), Key_KeynumToString(key));
+                com_printf!(c!("%s is unbound, use controls menu to set.\n"), Key_KeynumToString(key));
             }
         } else if *kb == b'+' as c_char {
             let mut i: isize;
@@ -1270,7 +1270,7 @@ pub unsafe extern "C" fn CL_KeyEvent(mut key: c_int, down: c_int, time: c_uint) 
                     if button[0] == b'+' as c_char {
                         // button commands add keynum and time as parms so that multiple
                         // sources can be discriminated and subframe corrected
-                        Com_sprintf(
+                        com_sprintf!(
                             cmd.as_mut_ptr(),
                             cmd.len() as c_int,
                             c!("%s %i %i\n"),

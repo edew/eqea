@@ -80,7 +80,7 @@ pub unsafe fn SND_setup() {
     *(q as *mut *mut sndBuffer) = null_mut();
     freelist = p.offset(scs as isize - 1);
 
-    Com_Printf(c!("Sound memory manager started\n"));
+    com_printf!(c!("Sound memory manager started\n"));
 }
 
 /*
@@ -186,7 +186,7 @@ pub unsafe fn GetWavinfo(_name: *mut c_char, wav: *mut u8, wavlength: c_int) -> 
     // find "RIFF" chunk
     FindChunk(b"RIFF");
     if !(!data_p.is_null() && wav_tag_is(data_p.wrapping_add(8), b"WAVE")) {
-        Com_Printf(c!("Missing RIFF/WAVE chunks\n"));
+        com_printf!(c!("Missing RIFF/WAVE chunks\n"));
         return info;
     }
 
@@ -196,7 +196,7 @@ pub unsafe fn GetWavinfo(_name: *mut c_char, wav: *mut u8, wavlength: c_int) -> 
 
     FindChunk(b"fmt ");
     if data_p.is_null() {
-        Com_Printf(c!("Missing fmt chunk\n"));
+        com_printf!(c!("Missing fmt chunk\n"));
         return info;
     }
     data_p = data_p.wrapping_add(8);
@@ -207,14 +207,14 @@ pub unsafe fn GetWavinfo(_name: *mut c_char, wav: *mut u8, wavlength: c_int) -> 
     info.width = GetLittleShort() as c_int / 8;
 
     if info.format != 1 {
-        Com_Printf(c!("Microsoft PCM format only\n"));
+        com_printf!(c!("Microsoft PCM format only\n"));
         return info;
     }
 
     // find data chunk
     FindChunk(b"data");
     if data_p.is_null() {
-        Com_Printf(c!("Missing data chunk\n"));
+        com_printf!(c!("Missing data chunk\n"));
         return info;
     }
 
@@ -291,17 +291,17 @@ pub unsafe fn S_LoadSound(sfx: *mut sfx_t) -> c_int {
 
     let info = GetWavinfo((*sfx).soundName.as_mut_ptr(), data, size);
     if info.channels != 1 {
-        Com_Printf(c!("%s is a stereo wav file\n"), (*sfx).soundName.as_ptr());
+        com_printf!(c!("%s is a stereo wav file\n"), (*sfx).soundName.as_ptr());
         FS_FreeFile(data as *mut c_void);
         return QFALSE;
     }
 
     if info.width == 1 {
-        Com_DPrintf(c!("^3WARNING: %s is a 8 bit wav file\n"), (*sfx).soundName.as_ptr());
+        com_dprintf!(c!("^3WARNING: %s is a 8 bit wav file\n"), (*sfx).soundName.as_ptr());
     }
 
     if info.rate != 22050 {
-        Com_DPrintf(c!("^3WARNING: %s is not a 22kHz wav file\n"), (*sfx).soundName.as_ptr());
+        com_dprintf!(c!("^3WARNING: %s is not a 22kHz wav file\n"), (*sfx).soundName.as_ptr());
     }
 
     (*sfx).lastTimeUsed = Com_Milliseconds().wrapping_add(1);
@@ -319,5 +319,5 @@ pub unsafe fn S_LoadSound(sfx: *mut sfx_t) -> c_int {
 }
 
 pub unsafe fn S_DisplayFreeMemory() {
-    Com_Printf(c!("%d bytes free sound buffer memory, %d total used\n"), inUse, totalInUse);
+    com_printf!(c!("%d bytes free sound buffer memory, %d total used\n"), inUse, totalInUse);
 }

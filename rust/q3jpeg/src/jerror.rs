@@ -148,7 +148,10 @@ unsafe extern "C" fn error_exit(cinfo: j_common_ptr) {
     /* Let the memory manager delete any temp files before we die */
     crate::jcomapi::jpeg_destroy(cinfo);
 
-    (ri.Error.unwrap())(ERR_FATAL, c"%s\n".as_ptr(), buffer.as_ptr());
+    // ri.Error takes the message formatted (into the engine's MAXPRINTMSG)
+    let mut msg = [0 as c_char; 4096];
+    libc::snprintf(msg.as_mut_ptr(), msg.len(), c"%s\n".as_ptr(), buffer.as_ptr());
+    (ri.Error.unwrap())(ERR_FATAL, msg.as_ptr());
 }
 
 /// Actual output of an error or trace message.
@@ -159,7 +162,10 @@ unsafe extern "C" fn output_message(cinfo: j_common_ptr) {
     ((*(*cinfo).err).format_message.unwrap())(cinfo, buffer.as_mut_ptr());
 
     /* Send it to stderr, adding a newline */
-    (ri.Printf.unwrap())(PRINT_ALL, c"%s\n".as_ptr(), buffer.as_ptr());
+    // ri.Printf takes the message formatted (into the engine's MAXPRINTMSG)
+    let mut msg = [0 as c_char; 4096];
+    libc::snprintf(msg.as_mut_ptr(), msg.len(), c"%s\n".as_ptr(), buffer.as_ptr());
+    (ri.Printf.unwrap())(PRINT_ALL, msg.as_ptr());
 }
 
 /// Decide whether to emit a trace or warning message.

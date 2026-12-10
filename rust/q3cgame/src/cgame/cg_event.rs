@@ -48,16 +48,16 @@ pub unsafe extern "C" fn CG_PlaceString(mut rank: c_int) -> *const c_char {
     } else if rank == 13 {
         s = c!("13th");
     } else if rank % 10 == 1 {
-        s = va(c!("%ist"), rank);
+        s = va!(c!("%ist"), rank);
     } else if rank % 10 == 2 {
-        s = va(c!("%ind"), rank);
+        s = va!(c!("%ind"), rank);
     } else if rank % 10 == 3 {
-        s = va(c!("%ird"), rank);
+        s = va!(c!("%ird"), rank);
     } else {
-        s = va(c!("%ith"), rank);
+        s = va!(c!("%ith"), rank);
     }
 
-    Com_sprintf(addr_of_mut!(str) as *mut c_char, 64, c!("%s%s"), t, s);
+    com_sprintf!(addr_of_mut!(str) as *mut c_char, 64, c!("%s%s"), t, s);
     addr_of!(str) as *const c_char
 }
 
@@ -84,7 +84,7 @@ unsafe fn CG_Obituary(ent: *mut entityState_t) {
     mod_ = (*ent).eventParm;
 
     if target < 0 || target >= MAX_CLIENTS {
-        CG_Error(c!("CG_Obituary: target out of range"));
+        cg_error!(c!("CG_Obituary: target out of range"));
     }
     ci = addr_of_mut!(cgs.clientinfo[target as usize]);
 
@@ -174,7 +174,7 @@ unsafe fn CG_Obituary(ent: *mut entityState_t) {
     }
 
     if !message.is_null() {
-        CG_Printf(c!("%s %s.\n"), targetName.as_ptr(), message);
+        cg_printf!(c!("%s %s.\n"), targetName.as_ptr(), message);
         return;
     }
 
@@ -183,14 +183,14 @@ unsafe fn CG_Obituary(ent: *mut entityState_t) {
         let s: *mut c_char;
 
         if cgs.gametype < GT_TEAM {
-            s = va(
+            s = va!(
                 c!("You fragged %s\n%s place with %i"),
                 targetName.as_ptr(),
                 CG_PlaceString((*cg.snap).ps.persistant[PERS_RANK as usize].wrapping_add(1)),
                 (*cg.snap).ps.persistant[PERS_SCORE as usize],
             );
         } else {
-            s = va(c!("You fragged %s"), targetName.as_ptr());
+            s = va!(c!("You fragged %s"), targetName.as_ptr());
         }
         #[cfg(missionpack)]
         if !(cg_singlePlayerActive.integer != 0 && cg_cameraOrbit.integer != 0) {
@@ -278,13 +278,13 @@ unsafe fn CG_Obituary(ent: *mut entityState_t) {
         }
 
         if !message.is_null() {
-            CG_Printf(c!("%s %s %s%s\n"), targetName.as_ptr(), message, attackerName.as_ptr(), message2);
+            cg_printf!(c!("%s %s %s%s\n"), targetName.as_ptr(), message, attackerName.as_ptr(), message2);
             return;
         }
     }
 
     // we don't know what it was
-    CG_Printf(c!("%s died.\n"), targetName.as_ptr());
+    cg_printf!(c!("%s died.\n"), targetName.as_ptr());
 }
 
 //==========================================================================
@@ -315,7 +315,7 @@ unsafe fn CG_UseItem(cent: *mut centity_t) {
         } else {
             item = BG_FindItemForHoldable(itemNum);
             CG_CenterPrint(
-                va(c!("Use %s"), (*item).pickup_name),
+                va!(c!("Use %s"), (*item).pickup_name),
                 CENTERPRINT_Y,
                 BIGCHAR_WIDTH,
             );
@@ -419,7 +419,7 @@ also called by CG_CheckPlayerstateEvents
 macro_rules! DEBUGNAME {
     ($x:literal) => {
         if cg_debugEvents.integer != 0 {
-            CG_Printf(concat!($x, "\n\0").as_ptr() as *const c_char);
+            cg_printf!(concat!($x, "\n\0").as_ptr() as *const c_char);
         }
     };
 }
@@ -442,7 +442,7 @@ pub unsafe extern "C" fn CG_EntityEvent(cent: *mut centity_t, position: *mut vec
     event = (*es).event & !EV_EVENT_BITS;
 
     if cg_debugEvents.integer != 0 {
-        CG_Printf(c!("ent:%3i  event:%3i "), (*es).number, event);
+        cg_printf!(c!("ent:%3i  event:%3i "), (*es).number, event);
     }
 
     if event == 0 {
@@ -1011,7 +1011,7 @@ pub unsafe extern "C" fn CG_EntityEvent(cent: *mut centity_t, position: *mut vec
                 null_mut(),
                 (*es).number,
                 CHAN_VOICE as c_int,
-                CG_CustomSound((*es).number, va(c!("*death%i.wav"), event - EV_DEATH1 + 1)),
+                CG_CustomSound((*es).number, va!(c!("*death%i.wav"), event - EV_DEATH1 + 1)),
             );
         }
 
@@ -1072,7 +1072,7 @@ pub unsafe extern "C" fn CG_EntityEvent(cent: *mut centity_t, position: *mut vec
 
         _ => {
             DEBUGNAME!("UNKNOWN");
-            CG_Error(c!("Unknown event: %i"), event);
+            cg_error!(c!("Unknown event: %i"), event);
         }
     }
 }

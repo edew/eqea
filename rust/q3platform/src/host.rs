@@ -9,11 +9,6 @@ use std::ffi::{c_char, c_int, c_void};
 use crate::sys::{netadr_t, sysEvent_t};
 use crate::{unix_main, unix_net, unix_shared};
 
-extern "C" {
-    // unix_main.rs's variadic entry point, for calling from Rust
-    #[link_name = "Sys_Error"]
-    fn sys_error(error: *const c_char, ...) -> !;
-}
 
 /// The Unix platform layer
 pub struct Unix;
@@ -25,7 +20,7 @@ impl q3host::Platform for Unix {
         unix_main::Sys_Print(msg)
     }
     unsafe fn error(&self, msg: *const c_char) -> ! {
-        sys_error(c"%s".as_ptr(), msg)
+        unix_main::sys_error_fmt(q3shared::cfmt!(c"%s".as_ptr(), msg))
     }
     unsafe fn quit(&self) -> ! {
         unix_main::Sys_Quit()

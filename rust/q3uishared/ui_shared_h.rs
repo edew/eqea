@@ -514,10 +514,14 @@ pub struct displayContextDef_t {
     pub executeText: Option<
         unsafe extern "C" fn(exec_when: c_int, text: *const c_char),
     >,
+    // the C's `void (*Error)(int level, const char *error, ...)` and
+    // `void (*Print)(const char *msg, ...)` (Com_Error and Com_Printf),
+    // here with the message formatted: only ui_shared.c's constant strings
+    // go through them
     pub Error: Option<
-        unsafe extern "C" fn(level: c_int, error: *const c_char, ...),
+        unsafe extern "C" fn(level: c_int, error: *const c_char),
     >,
-    pub Print: Option<unsafe extern "C" fn(msg: *const c_char, ...)>,
+    pub Print: Option<unsafe extern "C" fn(msg: *const c_char)>,
     pub Pause: Option<unsafe extern "C" fn(b: qboolean)>,
     pub ownerDrawWidth: Option<
         unsafe extern "C" fn(ownerDraw: c_int, scale: f32) -> c_int,

@@ -44,7 +44,6 @@ use std::ptr::null_mut;
 use q3shared::c;
 use qcommon::cm::load::{CM_LeafArea, CM_LeafCluster};
 use qcommon::cm::test::{CM_AreasConnected, CM_ClusterPVS, CM_PointLeafnum, CM_WriteAreaBits};
-use qcommon::common::{Com_DPrintf, Com_Error, Com_Printf};
 use qcommon::cvar::Cvar_Set;
 use qcommon::msg::{
     MSG_Clear, MSG_Init, MSG_WriteBits, MSG_WriteByte, MSG_WriteData, MSG_WriteDeltaEntity, MSG_WriteDeltaPlayerstate,
@@ -129,7 +128,7 @@ pub(crate) unsafe fn SV_WriteSnapshotToClient(client: *mut client_t, msg: &mut m
         lastframe = 0;
     } else if client.netchan.outgoingSequence.wrapping_sub(client.deltaMessage) >= PACKET_BACKUP - 3 {
         // client hasn't gotten a good message through in a long time
-        Com_DPrintf(c!("%s: Delta request from out of date packet.\n"), client.name.as_ptr());
+        com_dprintf!(c!("%s: Delta request from out of date packet.\n"), client.name.as_ptr());
         oldframe = null_mut();
         lastframe = 0;
     } else {
@@ -137,7 +136,7 @@ pub(crate) unsafe fn SV_WriteSnapshotToClient(client: *mut client_t, msg: &mut m
         let of: *mut clientSnapshot_t = &mut client.frames[(client.deltaMessage & PACKET_MASK) as usize];
         // the snapshot's entities may still have rolled off the buffer, though
         if (*of).first_entity <= svs.nextSnapshotEntities.wrapping_sub(svs.numSnapshotEntities) {
-            Com_DPrintf(c!("%s: Delta request from out of date entities.\n"), client.name.as_ptr());
+            com_dprintf!(c!("%s: Delta request from out of date entities.\n"), client.name.as_ptr());
             oldframe = null_mut();
             lastframe = 0;
         } else {
@@ -271,7 +270,7 @@ pub(crate) unsafe fn SV_AddEntitiesVisibleFromPoint(
         }
 
         if (*ent).s.number != e {
-            Com_DPrintf(c!("FIXING ENT->S.NUMBER!!!\n"));
+            com_dprintf!(c!("FIXING ENT->S.NUMBER!!!\n"));
             (*ent).s.number = e;
         }
 
@@ -291,7 +290,7 @@ pub(crate) unsafe fn SV_AddEntitiesVisibleFromPoint(
         // entities can be flagged to be sent to a given mask of clients
         if (*ent).r.svFlags & SVF_CLIENTMASK != 0 {
             if (*frame).ps.clientNum >= 32 {
-                Com_Error(ERR_DROP as c_int, c!("SVF_CLIENTMASK: cientNum > 32\n"));
+                com_error!(ERR_DROP as c_int, c!("SVF_CLIENTMASK: cientNum > 32\n"));
             }
             if (*frame).ps.clientNum < 0 {
                 continue; // 1 << negative: see the module doc
@@ -417,7 +416,7 @@ pub(crate) unsafe fn SV_BuildClientSnapshot(client: *mut client_t) {
     // be regenerated from the playerstate
     let clientNum = (*frame).ps.clientNum;
     if clientNum < 0 || clientNum >= MAX_GENTITIES {
-        Com_Error(ERR_DROP as c_int, c!("SV_SvEntityForGentity: bad gEnt"));
+        com_error!(ERR_DROP as c_int, c!("SV_SvEntityForGentity: bad gEnt"));
     }
     let svEnt = &mut sv.svEntities[clientNum as usize];
     svEnt.snapshotCounter = sv.snapshotCounter;
@@ -438,7 +437,7 @@ pub(crate) unsafe fn SV_BuildClientSnapshot(client: *mut client_t) {
     let nums = &mut entityNumbers.snapshotEntities[..n];
     nums.sort_unstable();
     if nums.windows(2).any(|w| w[0] == w[1]) {
-        Com_Error(ERR_DROP as c_int, c!("SV_QsortEntityStates: duplicated entity"));
+        com_error!(ERR_DROP as c_int, c!("SV_QsortEntityStates: duplicated entity"));
     }
 
     // now that all viewpoint's areabits have been OR'd together, invert
@@ -457,7 +456,7 @@ pub(crate) unsafe fn SV_BuildClientSnapshot(client: *mut client_t) {
         svs.nextSnapshotEntities += 1;
         // this should never hit, map should always be restarted first in SV_Frame
         if svs.nextSnapshotEntities >= 0x7FFFFFFE {
-            Com_Error(ERR_FATAL as c_int, c!("svs.nextSnapshotEntities wrapped"));
+            com_error!(ERR_FATAL as c_int, c!("svs.nextSnapshotEntities wrapped"));
         }
         (*frame).num_entities += 1;
     }
@@ -569,7 +568,7 @@ pub(crate) unsafe fn SV_SendClientSnapshot(client: *mut client_t) {
 
     // check for overflow
     if msg.overflowed != 0 {
-        Com_Printf(c!("WARNING: msg overflowed for %s\n"), (*client).name.as_ptr());
+        com_printf!(c!("WARNING: msg overflowed for %s\n"), (*client).name.as_ptr());
         MSG_Clear(&mut msg);
     }
 

@@ -105,10 +105,10 @@ unsafe fn PlayerIcon(modelAndSkin: *const c_char, iconName: *mut c_char, iconNam
         skin = c!("default");
     }
 
-    Com_sprintf(iconName, iconNameMaxSize, c!("models/players/%s/icon_%s.tga"), model.as_ptr(), skin);
+    com_sprintf!(iconName, iconNameMaxSize, c!("models/players/%s/icon_%s.tga"), model.as_ptr(), skin);
 
     if trap_R_RegisterShaderNoMip(iconName) == 0 && Q_stricmp(skin, c!("default")) != 0 {
-        Com_sprintf(iconName, iconNameMaxSize, c!("models/players/%s/icon_default.tga"), model.as_ptr());
+        com_sprintf!(iconName, iconNameMaxSize, c!("models/players/%s/icon_default.tga"), model.as_ptr());
     }
 }
 
@@ -194,7 +194,7 @@ unsafe fn UI_SPLevelMenu_SetMenuArena(n: c_int, level: c_int, arenaInfo: *const 
         l.levelScores[n] = 8;
     }
 
-    strcpy(l.levelPicNames[n].as_mut_ptr(), va(c!("levelshots/%s.tga"), map.as_ptr()));
+    strcpy(l.levelPicNames[n].as_mut_ptr(), va!(c!("levelshots/%s.tga"), map.as_ptr()));
     if trap_R_RegisterShaderNoMip(l.levelPicNames[n].as_ptr()) == 0 {
         strcpy(l.levelPicNames[n].as_mut_ptr(), ART_MAP_UNKNOWN);
     }
@@ -521,11 +521,11 @@ unsafe extern "C" fn UI_SPLevelMenu_MenuDraw() {
             }
 
             if level >= 1000000 {
-                Com_sprintf(string.as_mut_ptr(), string.len() as c_int, c!("%im"), level / 1000000);
+                com_sprintf!(string.as_mut_ptr(), string.len() as c_int, c!("%im"), level / 1000000);
             } else if level >= 1000 {
-                Com_sprintf(string.as_mut_ptr(), string.len() as c_int, c!("%ik"), level / 1000);
+                com_sprintf!(string.as_mut_ptr(), string.len() as c_int, c!("%ik"), level / 1000);
             } else {
-                Com_sprintf(string.as_mut_ptr(), string.len() as c_int, c!("%i"), level);
+                com_sprintf!(string.as_mut_ptr(), string.len() as c_int, c!("%i"), level);
             }
 
             UI_DrawString(x + 24, y + 48, string.as_ptr(), UI_CENTER, color_yellow.as_mut_ptr());
@@ -535,7 +535,7 @@ unsafe extern "C" fn UI_SPLevelMenu_MenuDraw() {
     UI_DrawProportionalString(
         18,
         38,
-        va(c!("Tier %i"), selectedArenaSet.wrapping_add(1)),
+        va!(c!("Tier %i"), selectedArenaSet.wrapping_add(1)),
         UI_LEFT | UI_SMALLFONT,
         color_orange.as_mut_ptr(),
     );
@@ -589,7 +589,7 @@ unsafe extern "C" fn UI_SPLevelMenu_MenuDraw() {
     y = 192;
     Q_strncpyz(buf.as_mut_ptr(), Info_ValueForKey(l.selectedArenaInfo, c!("map")), 20);
     Q_strupr(buf.as_mut_ptr());
-    Com_sprintf(
+    com_sprintf!(
         string.as_mut_ptr(),
         string.len() as c_int,
         c!("%s: %s"),

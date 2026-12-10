@@ -36,6 +36,9 @@
     clippy::precedence
 )]
 
+#[macro_use]
+extern crate q3shared;
+
 pub mod types;
 #[macro_use]
 pub mod shared;

@@ -26,7 +26,6 @@ use crate::tr_shade_calc::{
 };
 use crate::tr_shadows::RB_ShadowTessEnd;
 use q3shared::q_math::Q_fabs;
-use q3shared::q_shared::va_ as va;
 
 /*
 
@@ -889,7 +888,7 @@ pub unsafe extern "C" fn RB_StageIteratorGeneric() {
     if (*r_logFile).integer != 0 {
         // don't just call LogComment, or we will get
         // a call to va() every frame!
-        GLimp_LogComment(va(
+        GLimp_LogComment(va!(
             cs!("--- RB_StageIteratorGeneric( %s ) ---\n") as *mut c_char,
             (*tess.shader).name.as_ptr(),
         ));
@@ -1000,7 +999,7 @@ pub unsafe extern "C" fn RB_StageIteratorVertexLitTexture() {
     if (*r_logFile).integer != 0 {
         // don't just call LogComment, or we will get
         // a call to va() every frame!
-        GLimp_LogComment(va(
+        GLimp_LogComment(va!(
             cs!("--- RB_StageIteratorVertexLitTexturedUnfogged( %s ) ---\n") as *mut c_char,
             (*tess.shader).name.as_ptr(),
         ));
@@ -1068,7 +1067,7 @@ pub unsafe extern "C" fn RB_StageIteratorLightmappedMultitexture() {
     if (*r_logFile).integer != 0 {
         // don't just call LogComment, or we will get
         // a call to va() every frame!
-        GLimp_LogComment(va(
+        GLimp_LogComment(va!(
             cs!("--- RB_StageIteratorLightmappedMultitexture( %s ) ---\n") as *mut c_char,
             (*tess.shader).name.as_ptr(),
         ));

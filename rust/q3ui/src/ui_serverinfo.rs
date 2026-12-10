@@ -51,7 +51,7 @@ pub unsafe extern "C" fn Favorites_Add() {
 
     best = 0;
     for i in 0..MAX_FAVORITESERVERS {
-        trap_Cvar_VariableStringBuffer(va(c!("server%d"), i + 1), adrstr.as_mut_ptr(), adrstr.len() as c_int);
+        trap_Cvar_VariableStringBuffer(va!(c!("server%d"), i + 1), adrstr.as_mut_ptr(), adrstr.len() as c_int);
         if Q_stricmp(serverbuff.as_ptr(), adrstr.as_ptr()) == 0 {
             // already in list
             return;
@@ -64,7 +64,7 @@ pub unsafe extern "C" fn Favorites_Add() {
     }
 
     if best != 0 {
-        trap_Cvar_Set(va(c!("server%d"), best), serverbuff.as_ptr());
+        trap_Cvar_Set(va!(c!("server%d"), best), serverbuff.as_ptr());
     }
 }
 

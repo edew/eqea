@@ -7,6 +7,9 @@
 //! With `Q3H_STATE=1` (q3testkit::state) the command buffer's bytes and
 //! cmd_wait are compared after every op as well.
 
+
+#[macro_use]
+extern crate q3shared;
 use std::ffi::{c_char, c_int, CStr, CString};
 use std::ptr::addr_of;
 
@@ -14,7 +17,6 @@ use proptest::prelude::*;
 use q3ref::*;
 use qcommon::cmd::{self, *};
 use qcommon::cvar;
-use qcommon::common::Com_Printf;
 
 mod common;
 
@@ -123,11 +125,11 @@ unsafe fn s(p: *const c_char) -> Vec<u8> {
 /// Registered commands print their argv; cb1 also inserts a command and
 /// cb2 a wait.
 unsafe fn report(tag: &CStr, argc: c_int, argv: unsafe extern "C" fn(c_int) -> *mut c_char) {
-    Com_Printf(c"[%s".as_ptr(), tag.as_ptr());
+    com_printf!(c"[%s".as_ptr(), tag.as_ptr());
     for i in 0..argc {
-        Com_Printf(c" <%s>".as_ptr(), argv(i));
+        com_printf!(c" <%s>".as_ptr(), argv(i));
     }
-    Com_Printf(c"]\n".as_ptr());
+    com_printf!(c"]\n".as_ptr());
 }
 
 unsafe extern "C" fn c_cb0() {
@@ -154,7 +156,7 @@ unsafe extern "C" fn r_cb2() {
 }
 
 unsafe extern "C" fn completion_cb(name: *const c_char) {
-    Com_Printf(c"<%s>".as_ptr(), name);
+    com_printf!(c"<%s>".as_ptr(), name);
 }
 
 #[derive(Debug, PartialEq)]

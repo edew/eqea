@@ -152,7 +152,7 @@ unsafe fn StartServer_Update() {
         }
 
         let pn = addr_of_mut!(picname[i as usize]) as *mut c_char;
-        Com_sprintf(pn, 64, c!("levelshots/%s"), maplist(top + i));
+        com_sprintf!(pn, 64, c!("levelshots/%s"), maplist(top + i));
 
         let iu = i as usize;
         s.mappics[iu].generic.flags &= !QMF_HIGHLIGHT;
@@ -568,7 +568,7 @@ pub unsafe extern "C" fn StartServer_Cache() {
             GametypeBits(Info_ValueForKey(info, c!("type")));
 
         if precache != 0 {
-            Com_sprintf(picname.as_mut_ptr(), 64, c!("levelshots/%s"), maplist(i));
+            com_sprintf!(picname.as_mut_ptr(), 64, c!("levelshots/%s"), maplist(i));
             trap_R_RegisterShaderNoMip(picname.as_ptr());
         }
     }
@@ -756,7 +756,7 @@ unsafe fn ServerOptions_Start() {
     // the wait commands will allow the dedicated to take effect
     trap_Cmd_ExecuteText(
         EXEC_APPEND as c_int,
-        va(c!("wait ; wait ; map %s\n"), maplist(s_startserver.currentmap)),
+        va!(c!("wait ; wait ; map %s\n"), maplist(s_startserver.currentmap)),
     );
 
     // add bots
@@ -772,7 +772,7 @@ unsafe fn ServerOptions_Start() {
             continue;
         }
         if s.gametype >= GT_TEAM {
-            Com_sprintf(
+            com_sprintf!(
                 buf.as_mut_ptr(),
                 buf.len() as c_int,
                 c!("addbot %s %i %s\n"),
@@ -781,7 +781,7 @@ unsafe fn ServerOptions_Start() {
                 *playerTeam_list.as_ptr().offset(s.playerTeam[n].curvalue as isize),
             );
         } else {
-            Com_sprintf(
+            com_sprintf!(
                 buf.as_mut_ptr(),
                 buf.len() as c_int,
                 c!("addbot %s %i\n"),
@@ -796,7 +796,7 @@ unsafe fn ServerOptions_Start() {
     if dedicated == 0 && s.gametype >= GT_TEAM {
         trap_Cmd_ExecuteText(
             EXEC_APPEND as c_int,
-            va(
+            va!(
                 c!("wait 5; team %s\n"),
                 *playerTeam_list.as_ptr().offset(s.playerTeam[0].curvalue as isize),
             ),
@@ -1085,7 +1085,7 @@ unsafe fn ServerOptions_SetMenuItems() {
     let s = &mut *addr_of_mut!(s_serveroptions);
 
     unsafe fn limit(buffer: *mut c_char, max: f32, cvar: *const c_char) {
-        Com_sprintf(buffer, 4, c!("%i"), c_ftoi(Com_Clamp(0.0, max, trap_Cvar_VariableValue(cvar))));
+        com_sprintf!(buffer, 4, c!("%i"), c_ftoi(Com_Clamp(0.0, max, trap_Cvar_VariableValue(cvar))));
     }
 
     match s.gametype {
@@ -1121,7 +1121,7 @@ unsafe fn ServerOptions_SetMenuItems() {
     s.pure.curvalue = c_ftoi(Com_Clamp(0.0, 1.0, trap_Cvar_VariableValue(c!("sv_pure"))));
 
     // set the map pic
-    Com_sprintf(
+    com_sprintf!(
         addr_of_mut!(picname) as *mut c_char,
         64,
         c!("levelshots/%s"),
@@ -1567,10 +1567,10 @@ unsafe fn ServerPlayerIcon(modelAndSkin: *const c_char, iconName: *mut c_char, i
         skin = c!("default");
     }
 
-    Com_sprintf(iconName, iconNameMaxSize, c!("models/players/%s/icon_%s.tga"), model.as_ptr(), skin);
+    com_sprintf!(iconName, iconNameMaxSize, c!("models/players/%s/icon_%s.tga"), model.as_ptr(), skin);
 
     if trap_R_RegisterShaderNoMip(iconName) == 0 && Q_stricmp(skin, c!("default")) != 0 {
-        Com_sprintf(iconName, iconNameMaxSize, c!("models/players/%s/icon_default.tga"), model.as_ptr());
+        com_sprintf!(iconName, iconNameMaxSize, c!("models/players/%s/icon_default.tga"), model.as_ptr());
     }
 }
 

@@ -522,7 +522,7 @@ pub unsafe fn SCR_DrawScreenField(stereoFrame: stereoFrame_t) {
     }
 
     if uivm.is_null() {
-        Com_DPrintf(c!("draw screen without UI loaded\n"));
+        com_dprintf!(c!("draw screen without UI loaded\n"));
         return;
     }
 
@@ -559,7 +559,7 @@ pub unsafe fn SCR_DrawScreenField(stereoFrame: stereoFrame_t) {
                 SCR_DrawDemoRecording();
             }
             _ => {
-                Com_Error(ERR_FATAL as c_int, c!("SCR_DrawScreenField: bad cls.state"));
+                com_error!(ERR_FATAL as c_int, c!("SCR_DrawScreenField: bad cls.state"));
             }
         }
     }
@@ -595,7 +595,7 @@ pub unsafe fn SCR_UpdateScreen() {
 
     recursive = recursive.wrapping_add(1);
     if recursive > 2 {
-        Com_Error(ERR_FATAL as c_int, c!("SCR_UpdateScreen: recursively called"));
+        com_error!(ERR_FATAL as c_int, c!("SCR_UpdateScreen: recursively called"));
     }
     recursive = 1;
 

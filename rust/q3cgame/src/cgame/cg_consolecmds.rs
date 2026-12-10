@@ -22,22 +22,22 @@ pub unsafe extern "C" fn CG_TargetCommand_f() {
     }
 
     trap_Argv(1, test.as_mut_ptr(), 4);
-    trap_SendConsoleCommand(va(c!("gc %i %i"), targetNum, atoi(test.as_ptr())));
+    trap_SendConsoleCommand(va!(c!("gc %i %i"), targetNum, atoi(test.as_ptr())));
 }
 
 /// CG_SizeUp_f: keybinding command
 unsafe extern "C" fn CG_SizeUp_f() {
-    trap_Cvar_Set(c!("cg_viewsize"), va(c!("%i"), cg_viewsize.integer.wrapping_add(10)));
+    trap_Cvar_Set(c!("cg_viewsize"), va!(c!("%i"), cg_viewsize.integer.wrapping_add(10)));
 }
 
 /// CG_SizeDown_f: keybinding command
 unsafe extern "C" fn CG_SizeDown_f() {
-    trap_Cvar_Set(c!("cg_viewsize"), va(c!("%i"), cg_viewsize.integer.wrapping_sub(10)));
+    trap_Cvar_Set(c!("cg_viewsize"), va!(c!("%i"), cg_viewsize.integer.wrapping_sub(10)));
 }
 
 /// CG_Viewpos_f: debugging command to print the current position
 unsafe extern "C" fn CG_Viewpos_f() {
-    CG_Printf(
+    cg_printf!(
         c!("(%i %i %i) : %i\n"),
         c_ftoi(cg.refdef.vieworg[0]),
         c_ftoi(cg.refdef.vieworg[1]),
@@ -144,7 +144,7 @@ unsafe fn tell(clientNum: c_int, verb: *const c_char) {
     }
 
     trap_Args(message.as_mut_ptr(), 128);
-    Com_sprintf(command.as_mut_ptr(), 128, c!("%s %i %s"), verb, clientNum, message.as_ptr());
+    com_sprintf!(command.as_mut_ptr(), 128, c!("%s %i %s"), verb, clientNum, message.as_ptr());
     trap_SendClientCommand(command.as_ptr());
 }
 
@@ -218,17 +218,17 @@ unsafe extern "C" fn CG_NextOrder_f() {
 
 #[cfg(missionpack)]
 unsafe extern "C" fn CG_ConfirmOrder_f() {
-    trap_SendConsoleCommand(va(c!("cmd vtell %d %s\n"), cgs.acceptLeader, VOICECHAT_YES.as_ptr()));
+    trap_SendConsoleCommand(va!(c!("cmd vtell %d %s\n"), cgs.acceptLeader, VOICECHAT_YES.as_ptr()));
     trap_SendConsoleCommand(c!("+button5; wait; -button5"));
     if cg.time < cgs.acceptOrderTime {
-        trap_SendClientCommand(va(c!("teamtask %d\n"), cgs.acceptTask));
+        trap_SendClientCommand(va!(c!("teamtask %d\n"), cgs.acceptTask));
         cgs.acceptOrderTime = 0;
     }
 }
 
 #[cfg(missionpack)]
 unsafe extern "C" fn CG_DenyOrder_f() {
-    trap_SendConsoleCommand(va(c!("cmd vtell %d %s\n"), cgs.acceptLeader, VOICECHAT_NO.as_ptr()));
+    trap_SendConsoleCommand(va!(c!("cmd vtell %d %s\n"), cgs.acceptLeader, VOICECHAT_NO.as_ptr()));
     trap_SendConsoleCommand(c!("+button6; wait; -button6"));
     if cg.time < cgs.acceptOrderTime {
         cgs.acceptOrderTime = 0;
@@ -238,9 +238,9 @@ unsafe extern "C" fn CG_DenyOrder_f() {
 /// "cmd vsay_team <chat>", then "teamtask <task>" unless task is negative
 #[cfg(missionpack)]
 unsafe fn task(chat: &[u8], task: c_int) {
-    trap_SendConsoleCommand(va(c!("cmd vsay_team %s\n"), chat.as_ptr()));
+    trap_SendConsoleCommand(va!(c!("cmd vsay_team %s\n"), chat.as_ptr()));
     if task >= 0 {
-        trap_SendClientCommand(va(c!("teamtask %d\n"), task));
+        trap_SendClientCommand(va!(c!("teamtask %d\n"), task));
     }
 }
 
@@ -322,7 +322,7 @@ unsafe extern "C" fn CG_TaskSuicide_f() {
         return;
     }
 
-    Com_sprintf(command.as_mut_ptr(), 128, c!("tell %i suicide"), clientNum);
+    com_sprintf!(command.as_mut_ptr(), 128, c!("tell %i suicide"), clientNum);
     trap_SendClientCommand(command.as_ptr());
 }
 

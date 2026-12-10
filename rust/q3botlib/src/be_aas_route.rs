@@ -658,7 +658,7 @@ pub(crate) unsafe fn AAS_WriteRouteCache() {
         }
     }
     // open the file for writing
-    Com_sprintf(filename.as_mut_ptr(), MAX_QPATH as c_int, c"maps/%s.rcd".as_ptr(), aasworld.mapname.as_ptr());
+    com_sprintf!(filename.as_mut_ptr(), MAX_QPATH as c_int, c"maps/%s.rcd".as_ptr(), aasworld.mapname.as_ptr());
     botimport().FS_FOpenFile(filename.as_ptr(), &mut fp, FS_WRITE);
     if fp == 0 {
         AAS_Error!(c"Unable to open file: %s\n".as_ptr(), filename.as_ptr());

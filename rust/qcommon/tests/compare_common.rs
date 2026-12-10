@@ -1046,7 +1046,7 @@ proptest! {
                         let sock = *from_server as u32;
                         both!(&what,
                             cref_NET_OutOfBandPrint(sock, ra(&to), c"%s".as_ptr(), text.as_ptr()),
-                            net::NET_OutOfBandPrint(sock, to, c"%s".as_ptr(), text.as_ptr()));
+                            qcommon::net_out_of_band_print!(sock, to, c"%s".as_ptr(), text.as_ptr()));
                     }
                     NOp::OobData(from_server, to_ip, len, seed) => {
                         // compressed, to loopback only what fits

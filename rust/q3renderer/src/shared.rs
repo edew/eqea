@@ -73,11 +73,12 @@ macro_rules! cs {
     };
 }
 
-/// `ri.Printf(level, fmt, ...)`
+/// `ri.Printf(level, fmt, ...)`: formatted here into the engine's
+/// MAXPRINTMSG buffer (CL_RefPrintf's), then handed to ri.Printf
 #[macro_export]
 macro_rules! ri_printf {
     ($lvl:expr, $fmt:literal $(, $a:expr)* $(,)?) => {
-        ($crate::tr_main::ri.Printf.unwrap())($lvl as std::ffi::c_int, $crate::cs!($fmt) $(, $a)*)
+        $crate::shared::ri_printf_fmt($lvl as std::ffi::c_int, q3shared::cfmt!($crate::cs!($fmt) $(, $a)*))
     };
 }
 
@@ -85,13 +86,26 @@ macro_rules! ri_printf {
 /// longjmps out); if it ever did, the process aborts.
 #[macro_export]
 macro_rules! ri_error {
-    ($lvl:expr, $fmt:literal $(, $a:expr)* $(,)?) => {{
-        ($crate::tr_main::ri.Error.unwrap())($lvl as std::ffi::c_int, $crate::cs!($fmt) $(, $a)*);
-        #[allow(unreachable_code)]
-        {
-            ::std::process::abort()
-        }
-    }};
+    ($lvl:expr, $fmt:literal $(, $a:expr)* $(,)?) => {
+        $crate::shared::ri_error_fmt($lvl as std::ffi::c_int, q3shared::cfmt!($crate::cs!($fmt) $(, $a)*))
+    };
+}
+
+/// ri_printf!'s formatting: into a MAXPRINTMSG (4096) buffer, as the
+/// engine's CL_RefPrintf formats
+pub unsafe fn ri_printf_fmt(level: c_int, f: q3shared::Fmt) {
+    let mut msg = [0 as c_char; 4096];
+    f(msg.as_mut_ptr(), msg.len());
+    (crate::tr_main::ri.Printf.unwrap())(level, msg.as_ptr());
+}
+
+/// ri_error!'s formatting: into a MAXPRINTMSG (4096) buffer, as the
+/// engine's Com_Error formats
+pub unsafe fn ri_error_fmt(level: c_int, f: q3shared::Fmt) -> ! {
+    let mut msg = [0 as c_char; 4096];
+    f(msg.as_mut_ptr(), msg.len());
+    (crate::tr_main::ri.Error.unwrap())(level, msg.as_ptr());
+    std::process::abort()
 }
 
 /// `ri.Func(args)` for the import table's other functions

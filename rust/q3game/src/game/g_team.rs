@@ -58,8 +58,6 @@ macro_rules! FOFS {
     };
 }
 
-// PrintMsg, a C variadic, is defined below (mod def)
-use def::PrintMsg;
 
 extern "C" {
     // TeamplayInfoMessage sorts with libc's qsort, as the C.
@@ -109,12 +107,13 @@ pub extern "C" fn TeamName(team: c_int) -> *const c_char {
 }
 
 // NULL for everyone
-unsafe extern "C" fn PrintMsg_v(ent: *mut gentity_t, fmt: *const c_char, ap: VaList) {
+/// PrintMsg (print_msg!; a C variadic)
+pub unsafe fn PrintMsg_fmt(ent: *mut gentity_t, f: Fmt) {
     let mut msg = [0 as c_char; 1024];
 
     // the C's vsprintf runs over msg before this check (see the module doc)
-    if vsnprintf(msg.as_mut_ptr(), size_of_val(&msg), fmt, ap) as usize > size_of_val(&msg) {
-        G_Error(c!("PrintMsg overrun"));
+    if f(msg.as_mut_ptr(), size_of_val(&msg)) as usize > size_of_val(&msg) {
+        g_error!(c!("PrintMsg overrun"));
     }
 
     // double quotes are bad
@@ -128,14 +127,10 @@ unsafe extern "C" fn PrintMsg_v(ent: *mut gentity_t, fmt: *const c_char, ap: VaL
 
     trap_SendServerCommand(
         if ent.is_null() { -1 } else { ent.offset_from(addr_of_mut!(g_entities) as *mut gentity_t) as c_int },
-        va(c!("print \"%s\""), msg.as_ptr()),
+        va!(c!("print \"%s\""), msg.as_ptr()),
     );
 }
 
-mod def {
-    use super::*;
-    q3shared::variadic!(pub const PrintMsg / 2 => super::PrintMsg_v: unsafe extern "C" fn(*mut gentity_t, *const c_char, ...));
-}
 
 /*
 ==============
@@ -356,7 +351,7 @@ pub unsafe extern "C" fn Team_FragBonuses(targ: *mut gentity_t, _inflictor: *mut
         (*acl).pers.teamState.lastfraggedcarrier = level.time as f32;
         AddScore(attacker, (*targ).r.currentOrigin.as_mut_ptr(), CTF_FRAG_CARRIER_BONUS);
         (*acl).pers.teamState.fragcarrier = (*acl).pers.teamState.fragcarrier.wrapping_add(1);
-        PrintMsg(null_mut(), c!("%s^7 fragged %s's flag carrier!\n"), (*acl).pers.netname.as_ptr(), TeamName(team));
+        print_msg!(null_mut(), c!("%s^7 fragged %s's flag carrier!\n"), (*acl).pers.netname.as_ptr(), TeamName(team));
 
         // the target had the flag, clear the hurt carrier
         // field on the other team
@@ -380,7 +375,7 @@ pub unsafe extern "C" fn Team_FragBonuses(targ: *mut gentity_t, _inflictor: *mut
             CTF_FRAG_CARRIER_BONUS.wrapping_mul(tokens).wrapping_mul(tokens),
         );
         (*acl).pers.teamState.fragcarrier = (*acl).pers.teamState.fragcarrier.wrapping_add(1);
-        PrintMsg(null_mut(), c!("%s^7 fragged %s's skull carrier!\n"), (*acl).pers.netname.as_ptr(), TeamName(team));
+        print_msg!(null_mut(), c!("%s^7 fragged %s's skull carrier!\n"), (*acl).pers.netname.as_ptr(), TeamName(team));
 
         // the target had the flag, clear the hurt carrier
         // field on the other team
@@ -621,7 +616,7 @@ pub unsafe extern "C" fn Team_ResetFlags() {
 
 pub unsafe extern "C" fn Team_ReturnFlagSound(ent: *mut gentity_t, team: c_int) {
     if ent.is_null() {
-        G_Printf(c!("Warning:  NULL passed to Team_ReturnFlagSound\n"));
+        g_printf!(c!("Warning:  NULL passed to Team_ReturnFlagSound\n"));
         return;
     }
 
@@ -636,7 +631,7 @@ pub unsafe extern "C" fn Team_ReturnFlagSound(ent: *mut gentity_t, team: c_int) 
 
 pub unsafe extern "C" fn Team_TakeFlagSound(ent: *mut gentity_t, team: c_int) {
     if ent.is_null() {
-        G_Printf(c!("Warning:  NULL passed to Team_TakeFlagSound\n"));
+        g_printf!(c!("Warning:  NULL passed to Team_TakeFlagSound\n"));
         return;
     }
 
@@ -675,7 +670,7 @@ pub unsafe extern "C" fn Team_TakeFlagSound(ent: *mut gentity_t, team: c_int) {
 
 pub unsafe extern "C" fn Team_CaptureFlagSound(ent: *mut gentity_t, team: c_int) {
     if ent.is_null() {
-        G_Printf(c!("Warning:  NULL passed to Team_CaptureFlagSound\n"));
+        g_printf!(c!("Warning:  NULL passed to Team_CaptureFlagSound\n"));
         return;
     }
 
@@ -691,9 +686,9 @@ pub unsafe extern "C" fn Team_CaptureFlagSound(ent: *mut gentity_t, team: c_int)
 pub unsafe extern "C" fn Team_ReturnFlag(team: c_int) {
     Team_ReturnFlagSound(Team_ResetFlag(team), team);
     if team == TEAM_FREE as c_int {
-        PrintMsg(null_mut(), c!("The flag has returned!\n"));
+        print_msg!(null_mut(), c!("The flag has returned!\n"));
     } else {
-        PrintMsg(null_mut(), c!("The %s flag has returned!\n"), TeamName(team));
+        print_msg!(null_mut(), c!("The %s flag has returned!\n"), TeamName(team));
     }
 }
 
@@ -756,7 +751,7 @@ pub unsafe extern "C" fn Team_TouchOurFlag(ent: *mut gentity_t, other: *mut gent
 
         if (*ent).flags & FL_DROPPED_ITEM != 0 {
             // hey, its not home.  return it by teleporting it back
-            PrintMsg(null_mut(), c!("%s^7 returned the %s flag!\n"), (*cl).pers.netname.as_ptr(), TeamName(team));
+            print_msg!(null_mut(), c!("%s^7 returned the %s flag!\n"), (*cl).pers.netname.as_ptr(), TeamName(team));
             AddScore(other, (*ent).r.currentOrigin.as_mut_ptr(), CTF_RECOVERY_BONUS);
             let ocl = (*other).client;
             (*ocl).pers.teamState.flagrecovery = (*ocl).pers.teamState.flagrecovery.wrapping_add(1);
@@ -773,9 +768,9 @@ pub unsafe extern "C" fn Team_TouchOurFlag(ent: *mut gentity_t, other: *mut gent
         return 0; // We don't have the flag
     }
     if one_flag {
-        PrintMsg(null_mut(), c!("%s^7 captured the flag!\n"), (*cl).pers.netname.as_ptr());
+        print_msg!(null_mut(), c!("%s^7 captured the flag!\n"), (*cl).pers.netname.as_ptr());
     } else {
-        PrintMsg(
+        print_msg!(
             null_mut(),
             c!("%s^7 captured the %s flag!\n"),
             (*cl).pers.netname.as_ptr(),
@@ -860,7 +855,7 @@ pub unsafe extern "C" fn Team_TouchEnemyFlag(ent: *mut gentity_t, other: *mut ge
     #[cfg(not(missionpack))]
     let one_flag = false;
     if one_flag {
-        PrintMsg(null_mut(), c!("%s^7 got the flag!\n"), (*(*other).client).pers.netname.as_ptr());
+        print_msg!(null_mut(), c!("%s^7 got the flag!\n"), (*(*other).client).pers.netname.as_ptr());
 
         (*cl).ps.powerups[PW_NEUTRALFLAG as usize] = c_int::MAX; // flags never expire
 
@@ -870,7 +865,7 @@ pub unsafe extern "C" fn Team_TouchEnemyFlag(ent: *mut gentity_t, other: *mut ge
             Team_SetFlagStatus(TEAM_FREE as c_int, FLAG_TAKEN_BLUE);
         }
     } else {
-        PrintMsg(
+        print_msg!(
             null_mut(),
             c!("%s^7 got the %s flag!\n"),
             (*(*other).client).pers.netname.as_ptr(),
@@ -922,7 +917,7 @@ pub unsafe extern "C" fn Pickup_Team(ent: *mut gentity_t, other: *mut gentity_t)
     } else if cfg!(missionpack) && strcmp((*ent).classname, c!("team_CTF_neutralflag")) == 0 {
         team = TEAM_FREE as c_int;
     } else {
-        PrintMsg(other, c!("Don't know what team the flag is on.\n"));
+        print_msg!(other, c!("Don't know what team the flag is on.\n"));
         return 0;
     }
     #[cfg(missionpack)]
@@ -1006,7 +1001,7 @@ pub unsafe extern "C" fn Team_GetLocationMsg(ent: *mut gentity_t, loc: *mut c_ch
         if (*best).count > 7 {
             (*best).count = 7;
         }
-        Com_sprintf(
+        com_sprintf!(
             loc,
             loclen,
             c!("%c%c%s^7"),
@@ -1015,7 +1010,7 @@ pub unsafe extern "C" fn Team_GetLocationMsg(ent: *mut gentity_t, loc: *mut c_ch
             (*best).message,
         );
     } else {
-        Com_sprintf(loc, loclen, c!("%s"), (*best).message);
+        com_sprintf!(loc, loclen, c!("%s"), (*best).message);
     }
 
     qtrue
@@ -1169,7 +1164,7 @@ pub unsafe extern "C" fn TeamplayInfoMessage(ent: *mut gentity_t) {
                 a = 0;
             }
 
-            Com_sprintf(
+            com_sprintf!(
                 entry.as_mut_ptr(),
                 size_of_val(&entry) as c_int,
                 c!(" %i %i %i %i %i %i"),
@@ -1194,7 +1189,7 @@ pub unsafe extern "C" fn TeamplayInfoMessage(ent: *mut gentity_t) {
 
     trap_SendServerCommand(
         ent.offset_from(ents) as c_int,
-        va(c!("tinfo %i %s"), cnt, string.as_ptr()),
+        va!(c!("tinfo %i %s"), cnt, string.as_ptr()),
     );
 }
 
@@ -1283,7 +1278,7 @@ Obelisks
 #[cfg(missionpack)]
 unsafe fn obelisk_health_scale(health: c_int) -> c_int {
     if g_obeliskHealth.integer == 0 {
-        G_Error(c!("g_obeliskHealth is 0"));
+        g_error!(c!("g_obeliskHealth is 0"));
     }
     health.wrapping_mul(0xff).wrapping_div(g_obeliskHealth.integer)
 }
@@ -1369,7 +1364,7 @@ unsafe extern "C" fn ObeliskTouch(self_: *mut gentity_t, other: *mut gentity_t, 
         return;
     }
 
-    PrintMsg(
+    print_msg!(
         null_mut(),
         c!("%s^7 brought in %i skull%s.\n"),
         (*ocl).pers.netname.as_ptr(),
@@ -1461,7 +1456,7 @@ pub unsafe extern "C" fn SpawnObelisk(origin: *mut vec_t, team: c_int, spawnflag
         );
         if tr.startsolid != 0 {
             (*ent).s.origin[2] -= 1.0;
-            G_Printf(c!("SpawnObelisk: %s startsolid at %s\n"), (*ent).classname, vtos((*ent).s.origin.as_ptr()));
+            g_printf!(c!("SpawnObelisk: %s startsolid at %s\n"), (*ent).classname, vtos((*ent).s.origin.as_ptr()));
 
             (*ent).s.groundEntityNum = ENTITYNUM_NONE;
             G_SetOrigin(ent, (*ent).s.origin.as_mut_ptr());

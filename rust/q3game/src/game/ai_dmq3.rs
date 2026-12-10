@@ -440,7 +440,7 @@ pub unsafe extern "C" fn BotSetTeamStatus(bs: *mut bot_state_t) {
                 teamtask = TEAMTASK_PATROL;
             }
         }
-        BotSetUserInfo(bs, c!("teamtask") as *mut c_char, va(c!("%d"), teamtask));
+        BotSetUserInfo(bs, c!("teamtask") as *mut c_char, va!(c!("%d"), teamtask));
     }
 }
 
@@ -556,7 +556,7 @@ pub unsafe extern "C" fn BotCTFSeekGoals(bs: *mut bot_state_t) {
                 // don't use any alt route goal, just get the hell out of the base
                 (*bs).altroutegoal.areanum = 0;
             }
-            BotSetUserInfo(bs, c!("teamtask") as *mut c_char, va(c!("%d"), TEAMTASK_OFFENSE));
+            BotSetUserInfo(bs, c!("teamtask") as *mut c_char, va!(c!("%d"), TEAMTASK_OFFENSE));
             BotVoiceChat(bs, -1, VOICECHAT_IHAVEFLAG as *mut c_char);
         } else if (*bs).rushbaseaway_time > FloatTime() {
             let flagstatus = if BotTeam(bs) == TEAM_RED { (*bs).redflagstatus } else { (*bs).blueflagstatus };
@@ -1457,7 +1457,7 @@ pub unsafe extern "C" fn ClientName(client: c_int, name: *mut c_char, size: c_in
     let mut buf: [c_char; MAX_INFO_STRING as usize] = [0; MAX_INFO_STRING as usize];
 
     if client < 0 || client >= MAX_CLIENTS {
-        BotAI_Print(PRT_ERROR, c!("ClientName: client out of range\n") as *mut c_char);
+        botai_print!(PRT_ERROR, c!("ClientName: client out of range\n") as *mut c_char);
         return c!("[client out of range]") as *mut c_char;
     }
     trap_GetConfigstring(CS_PLAYERS + client, buf.as_mut_ptr(), size_of_val(&buf) as c_int);
@@ -2247,7 +2247,7 @@ pub unsafe extern "C" fn BotCreateWayPoint(name: *mut c_char, origin: *mut vec_t
 
     wp = botai_freewaypoints;
     if wp.is_null() {
-        BotAI_Print(PRT_WARNING, c!("BotCreateWayPoint: Out of waypoints\n") as *mut c_char);
+        botai_print!(PRT_WARNING, c!("BotCreateWayPoint: Out of waypoints\n") as *mut c_char);
         return null_mut();
     }
     botai_freewaypoints = (*botai_freewaypoints).next;
@@ -4715,7 +4715,7 @@ pub unsafe extern "C" fn BotGetActivateGoal(bs: *mut bot_state_t, entitynum: c_i
 
     memset(activategoal as *mut c_void, 0, size_of::<bot_activategoal_t>());
     BotEntityInfo(entitynum, &mut entinfo);
-    Com_sprintf(model.as_mut_ptr(), size_of_val(&model) as c_int, c!("*%d"), entinfo.modelindex);
+    com_sprintf!(model.as_mut_ptr(), size_of_val(&model) as c_int, c!("*%d"), entinfo.modelindex);
     ent = trap_AAS_NextBSPEntity(0);
     while ent != 0 {
         if trap_AAS_ValueForBSPEpairKey(ent, c!("model") as *mut c_char, tmpmodel.as_mut_ptr(), size_of_val(&tmpmodel) as c_int) == 0 {
@@ -4728,7 +4728,7 @@ pub unsafe extern "C" fn BotGetActivateGoal(bs: *mut bot_state_t, entitynum: c_i
         ent = trap_AAS_NextBSPEntity(ent);
     }
     if ent == 0 {
-        BotAI_Print(PRT_ERROR, c!("BotGetActivateGoal: no entity found with model %s\n") as *mut c_char, model.as_ptr());
+        botai_print!(PRT_ERROR, c!("BotGetActivateGoal: no entity found with model %s\n") as *mut c_char, model.as_ptr());
         return 0;
     }
     trap_AAS_ValueForBSPEpairKey(ent, c!("classname") as *mut c_char, classname.as_mut_ptr(), size_of_val(&classname) as c_int);
@@ -4809,7 +4809,7 @@ pub unsafe extern "C" fn BotGetActivateGoal(bs: *mut bot_state_t, entitynum: c_i
     // get the targetname so we can find an entity with a matching target
     if trap_AAS_ValueForBSPEpairKey(ent, c!("targetname") as *mut c_char, targetname[0].as_mut_ptr(), size_of_val(&targetname[0]) as c_int) == 0 {
         if bot_developer.integer != 0 {
-            BotAI_Print(PRT_ERROR, c!("BotGetActivateGoal: entity with model \"%s\" has no targetname\n") as *mut c_char, model.as_ptr());
+            botai_print!(PRT_ERROR, c!("BotGetActivateGoal: entity with model \"%s\" has no targetname\n") as *mut c_char, model.as_ptr());
         }
         return 0;
     }
@@ -4832,14 +4832,14 @@ pub unsafe extern "C" fn BotGetActivateGoal(bs: *mut bot_state_t, entitynum: c_i
         }
         if ent == 0 {
             if bot_developer.integer != 0 {
-                BotAI_Print(PRT_ERROR, c!("BotGetActivateGoal: no entity with target \"%s\"\n") as *mut c_char, targetname[k].as_ptr());
+                botai_print!(PRT_ERROR, c!("BotGetActivateGoal: no entity with target \"%s\"\n") as *mut c_char, targetname[k].as_ptr());
             }
             i -= 1;
             continue;
         }
         if trap_AAS_ValueForBSPEpairKey(ent, c!("classname") as *mut c_char, classname.as_mut_ptr(), size_of_val(&classname) as c_int) == 0 {
             if bot_developer.integer != 0 {
-                BotAI_Print(
+                botai_print!(
                     PRT_ERROR,
                     c!("BotGetActivateGoal: entity with target \"%s\" has no classname\n") as *mut c_char,
                     targetname[k].as_ptr(),
@@ -5282,9 +5282,9 @@ pub unsafe extern "C" fn BotCheckConsoleMessages(bs: *mut bot_state_t) {
                         netname.as_mut_ptr(),
                     ) != 0
                     {
-                        BotAI_Print(PRT_MESSAGE, c!("------------------------\n") as *mut c_char);
+                        botai_print!(PRT_MESSAGE, c!("------------------------\n") as *mut c_char);
                     } else {
-                        BotAI_Print(PRT_MESSAGE, c!("**** no valid reply ****\n") as *mut c_char);
+                        botai_print!(PRT_MESSAGE, c!("**** no valid reply ****\n") as *mut c_char);
                     }
                 }
                 //if at a valid chat position and not chatting already and not in teamplay
@@ -5460,7 +5460,7 @@ pub unsafe extern "C" fn BotCheckEvents(bs: *mut bot_state_t, state: *mut entity
         }
         EV_GLOBAL_SOUND => {
             if (*state).eventParm < 0 || (*state).eventParm > MAX_SOUNDS {
-                BotAI_Print(PRT_ERROR, c!("EV_GLOBAL_SOUND: eventParm (%d) out of range\n") as *mut c_char, (*state).eventParm);
+                botai_print!(PRT_ERROR, c!("EV_GLOBAL_SOUND: eventParm (%d) out of range\n") as *mut c_char, (*state).eventParm);
                 return;
             }
             trap_GetConfigstring(CS_SOUNDS + (*state).eventParm, buf.as_mut_ptr(), size_of_val(&buf) as c_int);
@@ -5569,7 +5569,7 @@ pub unsafe extern "C" fn BotCheckEvents(bs: *mut bot_state_t, state: *mut entity
             //if this sound is played on the bot
             if (*state).number == (*bs).client {
                 if (*state).eventParm < 0 || (*state).eventParm > MAX_SOUNDS {
-                    BotAI_Print(PRT_ERROR, c!("EV_GENERAL_SOUND: eventParm (%d) out of range\n") as *mut c_char, (*state).eventParm);
+                    botai_print!(PRT_ERROR, c!("EV_GENERAL_SOUND: eventParm (%d) out of range\n") as *mut c_char, (*state).eventParm);
                     return;
                 }
                 //check out the sound
@@ -5756,7 +5756,7 @@ pub unsafe extern "C" fn BotSetupAlternativeRouteGoals() {
     {
         if gametype == GT_CTF {
             if trap_BotGetLevelItemGoal(-1, c!("Neutral Flag") as *mut c_char, addr_of_mut!(ctf_neutralflag) as *mut c_void) < 0 {
-                BotAI_Print(PRT_WARNING, c!("no alt routes without Neutral Flag\n") as *mut c_char);
+                botai_print!(PRT_WARNING, c!("no alt routes without Neutral Flag\n") as *mut c_char);
             }
             if ctf_neutralflag.areanum != 0 {
                 //
@@ -5767,7 +5767,7 @@ pub unsafe extern "C" fn BotSetupAlternativeRouteGoals() {
             setup_altroutegoals(addr_of_mut!(ctf_neutralflag), addr_of_mut!(ctf_redflag), addr_of_mut!(ctf_blueflag));
         } else if gametype == GT_OBELISK {
             if trap_BotGetLevelItemGoal(-1, c!("Neutral Obelisk") as *mut c_char, addr_of_mut!(neutralobelisk) as *mut c_void) < 0 {
-                BotAI_Print(PRT_WARNING, c!("Harvester without neutral obelisk\n") as *mut c_char);
+                botai_print!(PRT_WARNING, c!("Harvester without neutral obelisk\n") as *mut c_char);
             }
             //
             setup_altroutegoals(addr_of_mut!(neutralobelisk), addr_of_mut!(redobelisk), addr_of_mut!(blueobelisk));
@@ -5805,7 +5805,7 @@ pub unsafe extern "C" fn BotDeathmatchAI(bs: *mut bot_state_t, _thinktime: f32) 
         trap_SetUserinfo((*bs).client, userinfo.as_ptr());
         //set the team
         if (*bs).map_restart == 0 && g_gametype.integer != GT_TOURNAMENT {
-            Com_sprintf(buf.as_mut_ptr(), size_of_val(&buf) as c_int, c!("team %s"), (*bs).settings.team.as_ptr());
+            com_sprintf!(buf.as_mut_ptr(), size_of_val(&buf) as c_int, c!("team %s"), (*bs).settings.team.as_ptr());
             trap_EA_Command((*bs).client, buf.as_mut_ptr());
         }
         //set the chat gender
@@ -5868,7 +5868,7 @@ pub unsafe extern "C" fn BotDeathmatchAI(bs: *mut bot_state_t, _thinktime: f32) 
         let node = match (*bs).ainode {
             Some(f) => f,
             None => {
-                G_Error(c!("BotDeathmatchAI: no ai node"));
+                g_error!(c!("BotDeathmatchAI: no ai node"));
                 return;
             }
         };
@@ -5887,7 +5887,7 @@ pub unsafe extern "C" fn BotDeathmatchAI(bs: *mut bot_state_t, _thinktime: f32) 
         trap_BotDumpAvoidGoals((*bs).gs);
         BotDumpNodeSwitches(bs);
         ClientName((*bs).client, name.as_mut_ptr(), size_of_val(&name) as c_int);
-        BotAI_Print(
+        botai_print!(
             PRT_ERROR,
             c!("%s at %1.1f switched more than %d AI nodes\n") as *mut c_char,
             name.as_ptr(),
@@ -5951,43 +5951,43 @@ pub unsafe extern "C" fn BotSetupDeathmatchAI() {
     //
     if gametype == GT_CTF {
         if trap_BotGetLevelItemGoal(-1, c!("Red Flag") as *mut c_char, addr_of_mut!(ctf_redflag) as *mut c_void) < 0 {
-            BotAI_Print(PRT_WARNING, c!("CTF without Red Flag\n") as *mut c_char);
+            botai_print!(PRT_WARNING, c!("CTF without Red Flag\n") as *mut c_char);
         }
         if trap_BotGetLevelItemGoal(-1, c!("Blue Flag") as *mut c_char, addr_of_mut!(ctf_blueflag) as *mut c_void) < 0 {
-            BotAI_Print(PRT_WARNING, c!("CTF without Blue Flag\n") as *mut c_char);
+            botai_print!(PRT_WARNING, c!("CTF without Blue Flag\n") as *mut c_char);
         }
     } else {
         #[cfg(missionpack)]
         if gametype == GT_1FCTF {
             if trap_BotGetLevelItemGoal(-1, c!("Neutral Flag") as *mut c_char, addr_of_mut!(ctf_neutralflag) as *mut c_void) < 0 {
-                BotAI_Print(PRT_WARNING, c!("One Flag CTF without Neutral Flag\n") as *mut c_char);
+                botai_print!(PRT_WARNING, c!("One Flag CTF without Neutral Flag\n") as *mut c_char);
             }
             if trap_BotGetLevelItemGoal(-1, c!("Red Flag") as *mut c_char, addr_of_mut!(ctf_redflag) as *mut c_void) < 0 {
-                BotAI_Print(PRT_WARNING, c!("CTF without Red Flag\n") as *mut c_char);
+                botai_print!(PRT_WARNING, c!("CTF without Red Flag\n") as *mut c_char);
             }
             if trap_BotGetLevelItemGoal(-1, c!("Blue Flag") as *mut c_char, addr_of_mut!(ctf_blueflag) as *mut c_void) < 0 {
-                BotAI_Print(PRT_WARNING, c!("CTF without Blue Flag\n") as *mut c_char);
+                botai_print!(PRT_WARNING, c!("CTF without Blue Flag\n") as *mut c_char);
             }
         } else if gametype == GT_OBELISK {
             if trap_BotGetLevelItemGoal(-1, c!("Red Obelisk") as *mut c_char, addr_of_mut!(redobelisk) as *mut c_void) < 0 {
-                BotAI_Print(PRT_WARNING, c!("Obelisk without red obelisk\n") as *mut c_char);
+                botai_print!(PRT_WARNING, c!("Obelisk without red obelisk\n") as *mut c_char);
             }
             BotSetEntityNumForGoal(addr_of_mut!(redobelisk), c!("team_redobelisk") as *mut c_char);
             if trap_BotGetLevelItemGoal(-1, c!("Blue Obelisk") as *mut c_char, addr_of_mut!(blueobelisk) as *mut c_void) < 0 {
-                BotAI_Print(PRT_WARNING, c!("Obelisk without blue obelisk\n") as *mut c_char);
+                botai_print!(PRT_WARNING, c!("Obelisk without blue obelisk\n") as *mut c_char);
             }
             BotSetEntityNumForGoal(addr_of_mut!(blueobelisk), c!("team_blueobelisk") as *mut c_char);
         } else if gametype == GT_HARVESTER {
             if trap_BotGetLevelItemGoal(-1, c!("Red Obelisk") as *mut c_char, addr_of_mut!(redobelisk) as *mut c_void) < 0 {
-                BotAI_Print(PRT_WARNING, c!("Harvester without red obelisk\n") as *mut c_char);
+                botai_print!(PRT_WARNING, c!("Harvester without red obelisk\n") as *mut c_char);
             }
             BotSetEntityNumForGoal(addr_of_mut!(redobelisk), c!("team_redobelisk") as *mut c_char);
             if trap_BotGetLevelItemGoal(-1, c!("Blue Obelisk") as *mut c_char, addr_of_mut!(blueobelisk) as *mut c_void) < 0 {
-                BotAI_Print(PRT_WARNING, c!("Harvester without blue obelisk\n") as *mut c_char);
+                botai_print!(PRT_WARNING, c!("Harvester without blue obelisk\n") as *mut c_char);
             }
             BotSetEntityNumForGoal(addr_of_mut!(blueobelisk), c!("team_blueobelisk") as *mut c_char);
             if trap_BotGetLevelItemGoal(-1, c!("Neutral Obelisk") as *mut c_char, addr_of_mut!(neutralobelisk) as *mut c_void) < 0 {
-                BotAI_Print(PRT_WARNING, c!("Harvester without neutral obelisk\n") as *mut c_char);
+                botai_print!(PRT_WARNING, c!("Harvester without neutral obelisk\n") as *mut c_char);
             }
             BotSetEntityNumForGoal(addr_of_mut!(neutralobelisk), c!("team_neutralobelisk") as *mut c_char);
         }

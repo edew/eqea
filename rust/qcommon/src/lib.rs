@@ -8,6 +8,26 @@
 // the C's names, kept
 #![allow(non_snake_case, non_upper_case_globals)]
 
+// q3shared's va!, com_printf!, com_error! ...
+#[macro_use]
+extern crate q3shared;
+
+/// files.c's `FS_Printf(h, fmt, ...)`
+#[macro_export]
+macro_rules! fs_printf {
+    ($h:expr, $($t:tt)*) => {
+        $crate::files::fs_printf_fmt($h, q3shared::cfmt!($($t)*))
+    };
+}
+
+/// net_chan.c's `NET_OutOfBandPrint(sock, adr, fmt, ...)`
+#[macro_export]
+macro_rules! net_out_of_band_print {
+    ($sock:expr, $adr:expr, $($t:tt)*) => {
+        $crate::net_chan::net_out_of_band_print_fmt($sock, $adr, q3shared::cfmt!($($t)*))
+    };
+}
+
 pub mod abortframe;
 pub mod cm;
 pub mod common;

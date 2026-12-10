@@ -46,7 +46,7 @@
 use std::ffi::{c_int, c_void};
 
 use q3shared::{c, c_ftoi};
-use qcommon::common::{Com_Error, ERR_DROP, ERR_FATAL};
+use qcommon::common::{ERR_DROP, ERR_FATAL};
 use qcommon::sys::{vmHeader_t, vm_t};
 
 extern "C" {
@@ -133,7 +133,7 @@ pub unsafe extern "C" fn VM_PrepareInterpreter(vm: *mut vm_t, header: *mut vmHea
     let count = (*header).instructionCount;
 
     let out_of_range = || -> ! {
-        Com_Error(ERR_FATAL, c!("%s"), c!("VM_PrepareInterpreter: pc > header->codeLength"))
+        com_error!(ERR_FATAL, c!("%s"), c!("VM_PrepareInterpreter: pc > header->codeLength"))
     };
     // the code bytes the C reads, which must lie inside the code
     let byte = |pc: c_int| -> u8 {
@@ -184,7 +184,7 @@ pub unsafe extern "C" fn VM_PrepareInterpreter(vm: *mut vm_t, header: *mut vmHea
             if (OP_EQ..=OP_GEF).contains(&op) {
                 let target = *code_base.add(pc as usize);
                 if target < 0 || target as usize >= n_pointers {
-                    Com_Error(ERR_FATAL, c!("%s"), c!("VM_PrepareInterpreter: branch target out of range"));
+                    com_error!(ERR_FATAL, c!("%s"), c!("VM_PrepareInterpreter: branch target out of range"));
                 }
                 *code_base.add(pc as usize) = *(*vm).instructionPointers.add(target as usize);
             }
@@ -212,7 +212,7 @@ impl Machine {
     #[inline(always)]
     unsafe fn code(&self, pc: c_int) -> c_int {
         if pc < 0 || pc >= self.code_len {
-            Com_Error(ERR_DROP, c!("%s"), c!("VM pc out of range"));
+            com_error!(ERR_DROP, c!("%s"), c!("VM pc out of range"));
         }
         *self.code.add(pc as usize)
     }
@@ -221,7 +221,7 @@ impl Machine {
     #[inline(always)]
     unsafe fn target(&self, instruction: c_int) -> c_int {
         if instruction < 0 || instruction >= self.n_pointers {
-            Com_Error(ERR_DROP, c!("%s"), c!("VM pc out of range"));
+            com_error!(ERR_DROP, c!("%s"), c!("VM pc out of range"));
         }
         *self.pointers.add(instruction as usize)
     }
@@ -230,7 +230,7 @@ impl Machine {
     #[inline(always)]
     unsafe fn stack_word(&self, addr: c_int) -> *mut c_int {
         if addr < 0 || addr as i64 + 4 > self.image_len {
-            Com_Error(ERR_DROP, c!("%s"), c!("VM program stack out of range"));
+            com_error!(ERR_DROP, c!("%s"), c!("VM program stack out of range"));
         }
         self.image.add(addr as usize) as *mut c_int
     }
@@ -353,10 +353,10 @@ pub unsafe extern "C" fn VM_CallInterpreted(vm: *mut vm_t, args: *mut c_int) -> 
         // the C reads opStack[0] and opStack[-1] here: both must be inside
         // its stack, spare included
         if sp < 1 {
-            Com_Error(ERR_DROP, c!("%s"), c!("VM opStack underflow"));
+            com_error!(ERR_DROP, c!("%s"), c!("VM opStack underflow"));
         }
         if sp > MAX_STACK as isize {
-            Com_Error(ERR_DROP, c!("%s"), c!("VM opStack overflow"));
+            com_error!(ERR_DROP, c!("%s"), c!("VM opStack overflow"));
         }
         let opcode = m.code(pc);
         pc += 1;
@@ -411,7 +411,7 @@ pub unsafe extern "C" fn VM_CallInterpreted(vm: *mut vm_t, args: *mut c_int) -> 
                 let src = m.image.add(srci as usize) as *const c_int;
                 let dest = m.image.add(desti as usize) as *mut c_int;
                 if ((src as usize | dest as usize) as c_int | count) & 3 != 0 {
-                    Com_Error(ERR_DROP, c!("%s"), c!("OP_BLOCK_COPY not dword aligned"));
+                    com_error!(ERR_DROP, c!("%s"), c!("OP_BLOCK_COPY not dword aligned"));
                 }
                 count >>= 2;
                 // the destination stays inside the image, the source can run
@@ -446,7 +446,7 @@ pub unsafe extern "C" fn VM_CallInterpreted(vm: *mut vm_t, args: *mut c_int) -> 
                     }
                     let r = match (*vm).systemCall {
                         Some(f) => f(syscall_args.as_mut_ptr()),
-                        None => Com_Error(ERR_DROP, c!("%s"), c!("VM has no systemCall")),
+                        None => com_error!(ERR_DROP, c!("%s"), c!("VM has no systemCall")),
                     };
                     // save return value
                     sp += 1;
@@ -509,28 +509,28 @@ pub unsafe extern "C" fn VM_CallInterpreted(vm: *mut vm_t, args: *mut c_int) -> 
             OP_DIVI => {
                 let (a, b) = (r1!(), r0!());
                 if b == 0 || (a == c_int::MIN && b == -1) {
-                    Com_Error(ERR_DROP, c!("%s"), c!("VM integer divide fault"));
+                    com_error!(ERR_DROP, c!("%s"), c!("VM integer divide fault"));
                 }
                 binop!(a / b)
             }
             OP_DIVU => {
                 let (a, b) = (r1!() as u32, r0!() as u32);
                 if b == 0 {
-                    Com_Error(ERR_DROP, c!("%s"), c!("VM integer divide fault"));
+                    com_error!(ERR_DROP, c!("%s"), c!("VM integer divide fault"));
                 }
                 binop!((a / b) as c_int)
             }
             OP_MODI => {
                 let (a, b) = (r1!(), r0!());
                 if b == 0 || (a == c_int::MIN && b == -1) {
-                    Com_Error(ERR_DROP, c!("%s"), c!("VM integer divide fault"));
+                    com_error!(ERR_DROP, c!("%s"), c!("VM integer divide fault"));
                 }
                 binop!(a % b)
             }
             OP_MODU => {
                 let (a, b) = (r1!() as u32, r0!() as u32);
                 if b == 0 {
-                    Com_Error(ERR_DROP, c!("%s"), c!("VM integer divide fault"));
+                    com_error!(ERR_DROP, c!("%s"), c!("VM integer divide fault"));
                 }
                 binop!((a % b) as c_int)
             }
@@ -580,7 +580,7 @@ pub unsafe extern "C" fn VM_CallInterpreted(vm: *mut vm_t, args: *mut c_int) -> 
     (*vm).currentlyInterpreting = 0;
 
     if sp != 2 {
-        Com_Error(ERR_DROP, c!("Interpreter error: opStack = %i"), sp as c_int - 1);
+        com_error!(ERR_DROP, c!("Interpreter error: opStack = %i"), sp as c_int - 1);
     }
 
     (*vm).programStack = stack_on_entry;

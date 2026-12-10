@@ -9,31 +9,29 @@ pub static mut uis: uiStatic_t = unsafe { std::mem::zeroed() };
 pub static mut m_entersound: qboolean = 0; // after a frame, so caching won't disrupt the sound
 
 // these are here so the functions in q_shared.c can link
-// (#ifndef UI_HARD_LINKED; Rust calls them as ui_local_h's Com_Error ...)
-// q_shared.h's Com_Error and Com_Printf, which the module defines for
-// q3bg's bg_misc.c: C variadic entry points (q3shared::variadic!'s const
-// form), the module's own (no C symbols)
-pub use variadics::{Com_Error, Com_Printf};
-mod variadics {
-    use super::*;
+// (#ifndef UI_HARD_LINKED): q_shared.h's Com_Error and Com_Printf, which
+// the module defines for q3bg's bg_misc.c (C variadics), the module's own:
+// the calls are lib.rs's com_error! and com_printf!, which format at the
+// call site into these functions' buffers
 
-    unsafe extern "C" fn com_error(_level: c_int, error: *const c_char, argptr: VaList) {
-        let mut text = [0 as c_char; 1024];
+/// Com_Error (com_error!, the module's): does not return (trap_Error
+/// leaves vmMain)
+pub unsafe fn Com_Error_fmt(_level: c_int, f: Fmt) -> ! {
+    let mut text = [0 as c_char; 1024];
 
-        vsnprintf(text.as_mut_ptr(), text.len(), error, argptr);
+    f(text.as_mut_ptr(), text.len());
 
-        trap_Error(va(c!("%s"), text.as_ptr()));
-    }
-    q3shared::variadic!(pub const Com_Error / 2 => com_error: unsafe extern "C" fn(c_int, *const c_char, ...) -> !);
+    trap_Error(va!(c!("%s"), text.as_ptr()));
+    std::process::abort()
+}
 
-    unsafe extern "C" fn com_printf(msg: *const c_char, argptr: VaList) {
-        let mut text = [0 as c_char; 1024];
+/// Com_Printf (com_printf!, the module's)
+pub unsafe fn Com_Printf_fmt(f: Fmt) {
+    let mut text = [0 as c_char; 1024];
 
-        vsnprintf(text.as_mut_ptr(), text.len(), msg, argptr);
+    f(text.as_mut_ptr(), text.len());
 
-        trap_Print(va(c!("%s"), text.as_ptr()));
-    }
-    q3shared::variadic!(pub const Com_Printf / 1 => com_printf: unsafe extern "C" fn(*const c_char, ...));
+    trap_Print(va!(c!("%s"), text.as_ptr()));
 }
 
 /*

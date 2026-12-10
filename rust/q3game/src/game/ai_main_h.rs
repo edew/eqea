@@ -391,7 +391,6 @@ pub struct bot_state_s {
 ///bot state
 pub type bot_state_t = bot_state_s;
 /// from the game source: C variadics (ai_main.rs, q3shared::variadic!)
-pub use super::ai_main::def::{BotAI_BotInitialChat, BotAI_Print};
 
 /// `FloatTime()`: `floattime`
 #[inline(always)]

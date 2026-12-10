@@ -103,7 +103,7 @@ pub unsafe extern "C" fn BotDumpNodeSwitches(bs: *mut bot_state_t) {
     let mut netname = [0 as c_char; MAX_NETNAME as usize];
 
     ClientName((*bs).client, netname.as_mut_ptr(), size_of_val(&netname) as c_int);
-    BotAI_Print(
+    botai_print!(
         PRT_MESSAGE,
         s!("%s at %1.1f switched more than %d AI nodes\n"),
         netname.as_ptr(),
@@ -114,10 +114,10 @@ pub unsafe extern "C" fn BotDumpNodeSwitches(bs: *mut bot_state_t) {
     // only the stored switches (see the module comment)
     while i < numnodeswitches && i <= MAX_NODESWITCHES {
         // the C passes the text as the format (see the module comment)
-        BotAI_Print(PRT_MESSAGE, s!("%s"), nodeswitch[i as usize].as_ptr());
+        botai_print!(PRT_MESSAGE, s!("%s"), nodeswitch[i as usize].as_ptr());
         i += 1;
     }
-    BotAI_Print(PRT_FATAL, s!(""));
+    botai_print!(PRT_FATAL, s!(""));
 }
 
 /*
@@ -131,7 +131,7 @@ pub unsafe extern "C" fn BotRecordNodeSwitch(bs: *mut bot_state_t, node: *mut c_
     ClientName((*bs).client, netname.as_mut_ptr(), size_of_val(&netname) as c_int);
     // the C writes past the array too (see the module comment)
     if numnodeswitches >= 0 && numnodeswitches <= MAX_NODESWITCHES {
-        Com_sprintf(
+        com_sprintf!(
             nodeswitch[numnodeswitches as usize].as_mut_ptr(),
             144,
             c!("%s at %2.1f entered %s: %s from %s\n"),
@@ -440,7 +440,7 @@ pub unsafe extern "C" fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, re
     if (*bs).ltgtype == LTG_TEAMHELP && retreat == 0 {
         //check for bot typing status message
         if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime() {
-            BotAI_BotInitialChat(
+            botai_initial_chat!(
                 bs,
                 s!("help_start"),
                 EasyClientName((*bs).teammate, netname.as_mut_ptr(), size_of_val(&netname) as c_int),
@@ -489,7 +489,7 @@ pub unsafe extern "C" fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, re
     if (*bs).ltgtype == LTG_TEAMACCOMPANY && retreat == 0 {
         //check for bot typing status message
         if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime() {
-            BotAI_BotInitialChat(
+            botai_initial_chat!(
                 bs,
                 s!("accompany_start"),
                 EasyClientName((*bs).teammate, netname.as_mut_ptr(), size_of_val(&netname) as c_int),
@@ -502,7 +502,7 @@ pub unsafe extern "C" fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, re
         }
         //if accompanying the companion for 3 minutes
         if (*bs).teamgoal_time < FloatTime() {
-            BotAI_BotInitialChat(
+            botai_initial_chat!(
                 bs,
                 s!("accompany_stop"),
                 EasyClientName((*bs).teammate, netname.as_mut_ptr(), size_of_val(&netname) as c_int),
@@ -575,7 +575,7 @@ pub unsafe extern "C" fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, re
                     //if not arrived yet
                     if (*bs).arrive_time == 0.0 {
                         trap_EA_Gesture((*bs).client);
-                        BotAI_BotInitialChat(
+                        botai_initial_chat!(
                             bs,
                             s!("accompany_arrive"),
                             EasyClientName((*bs).teammate, netname.as_mut_ptr(), size_of_val(&netname) as c_int),
@@ -630,7 +630,7 @@ pub unsafe extern "C" fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, re
         *goal = (*bs).teamgoal;
         //if the companion is NOT visible for too long
         if (*bs).teammatevisible_time < FloatTime() - 60.0 {
-            BotAI_BotInitialChat(
+            botai_initial_chat!(
                 bs,
                 s!("accompany_cannotfind"),
                 EasyClientName((*bs).teammate, netname.as_mut_ptr(), size_of_val(&netname) as c_int),
@@ -661,7 +661,7 @@ pub unsafe extern "C" fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, re
         //check for bot typing status message
         if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime() {
             trap_BotGoalName((*bs).teamgoal.number, buf.as_mut_ptr(), size_of_val(&buf) as c_int);
-            BotAI_BotInitialChat(bs, s!("defend_start"), buf.as_ptr(), null_mut::<c_char>());
+            botai_initial_chat!(bs, s!("defend_start"), buf.as_ptr(), null_mut::<c_char>());
             trap_BotEnterChat((*bs).cs, 0, CHAT_TEAM);
             BotVoiceChatOnly(bs, -1, VOICECHAT_ONDEFENSE);
             (*bs).teammessage_time = 0.0;
@@ -671,7 +671,7 @@ pub unsafe extern "C" fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, re
         //stop after 2 minutes
         if (*bs).teamgoal_time < FloatTime() {
             trap_BotGoalName((*bs).teamgoal.number, buf.as_mut_ptr(), size_of_val(&buf) as c_int);
-            BotAI_BotInitialChat(bs, s!("defend_stop"), buf.as_ptr(), null_mut::<c_char>());
+            botai_initial_chat!(bs, s!("defend_stop"), buf.as_ptr(), null_mut::<c_char>());
             trap_BotEnterChat((*bs).cs, 0, CHAT_TEAM);
             (*bs).ltgtype = 0;
         }
@@ -693,14 +693,14 @@ pub unsafe extern "C" fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, re
         //check for bot typing status message
         if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime() {
             EasyClientName((*bs).teamgoal.entitynum, buf.as_mut_ptr(), size_of_val(&buf) as c_int);
-            BotAI_BotInitialChat(bs, s!("kill_start"), buf.as_ptr(), null_mut::<c_char>());
+            botai_initial_chat!(bs, s!("kill_start"), buf.as_ptr(), null_mut::<c_char>());
             trap_BotEnterChat((*bs).cs, (*bs).decisionmaker, CHAT_TELL);
             (*bs).teammessage_time = 0.0;
         }
         //
         if (*bs).lastkilledplayer == (*bs).teamgoal.entitynum {
             EasyClientName((*bs).teamgoal.entitynum, buf.as_mut_ptr(), size_of_val(&buf) as c_int);
-            BotAI_BotInitialChat(bs, s!("kill_done"), buf.as_ptr(), null_mut::<c_char>());
+            botai_initial_chat!(bs, s!("kill_done"), buf.as_ptr(), null_mut::<c_char>());
             trap_BotEnterChat((*bs).cs, (*bs).decisionmaker, CHAT_TELL);
             (*bs).lastkilledplayer = -1;
             (*bs).ltgtype = 0;
@@ -717,7 +717,7 @@ pub unsafe extern "C" fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, re
         //check for bot typing status message
         if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime() {
             trap_BotGoalName((*bs).teamgoal.number, buf.as_mut_ptr(), size_of_val(&buf) as c_int);
-            BotAI_BotInitialChat(bs, s!("getitem_start"), buf.as_ptr(), null_mut::<c_char>());
+            botai_initial_chat!(bs, s!("getitem_start"), buf.as_ptr(), null_mut::<c_char>());
             trap_BotEnterChat((*bs).cs, (*bs).decisionmaker, CHAT_TELL);
             BotVoiceChatOnly(bs, (*bs).decisionmaker, VOICECHAT_YES);
             trap_EA_Action((*bs).client, ACTION_AFFIRMATIVE);
@@ -738,12 +738,12 @@ pub unsafe extern "C" fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, re
         ) != 0
         {
             trap_BotGoalName((*bs).teamgoal.number, buf.as_mut_ptr(), size_of_val(&buf) as c_int);
-            BotAI_BotInitialChat(bs, s!("getitem_notthere"), buf.as_ptr(), null_mut::<c_char>());
+            botai_initial_chat!(bs, s!("getitem_notthere"), buf.as_ptr(), null_mut::<c_char>());
             trap_BotEnterChat((*bs).cs, (*bs).decisionmaker, CHAT_TELL);
             (*bs).ltgtype = 0;
         } else if BotReachedGoal(bs, goal) != 0 {
             trap_BotGoalName((*bs).teamgoal.number, buf.as_mut_ptr(), size_of_val(&buf) as c_int);
-            BotAI_BotInitialChat(bs, s!("getitem_gotit"), buf.as_ptr(), null_mut::<c_char>());
+            botai_initial_chat!(bs, s!("getitem_gotit"), buf.as_ptr(), null_mut::<c_char>());
             trap_BotEnterChat((*bs).cs, (*bs).decisionmaker, CHAT_TELL);
             (*bs).ltgtype = 0;
         }
@@ -754,7 +754,7 @@ pub unsafe extern "C" fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, re
         //check for bot typing status message
         if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime() {
             if (*bs).ltgtype == LTG_CAMPORDER {
-                BotAI_BotInitialChat(
+                botai_initial_chat!(
                     bs,
                     s!("camp_start"),
                     EasyClientName((*bs).teammate, netname.as_mut_ptr(), size_of_val(&netname) as c_int),
@@ -771,7 +771,7 @@ pub unsafe extern "C" fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, re
         //
         if (*bs).teamgoal_time < FloatTime() {
             if (*bs).ltgtype == LTG_CAMPORDER {
-                BotAI_BotInitialChat(bs, s!("camp_stop"), null_mut::<c_char>());
+                botai_initial_chat!(bs, s!("camp_stop"), null_mut::<c_char>());
                 trap_BotEnterChat((*bs).cs, (*bs).decisionmaker, CHAT_TELL);
             }
             (*bs).ltgtype = 0;
@@ -782,7 +782,7 @@ pub unsafe extern "C" fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, re
             //if not arrived yet
             if (*bs).arrive_time == 0.0 {
                 if (*bs).ltgtype == LTG_CAMPORDER {
-                    BotAI_BotInitialChat(
+                    botai_initial_chat!(
                         bs,
                         s!("camp_arrive"),
                         EasyClientName((*bs).teammate, netname.as_mut_ptr(), size_of_val(&netname) as c_int),
@@ -819,7 +819,7 @@ pub unsafe extern "C" fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, re
             //make sure the bot is not gonna drown
             if trap_PointContents((*bs).eye.as_ptr(), (*bs).entitynum) & (CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA) != 0 {
                 if (*bs).ltgtype == LTG_CAMPORDER {
-                    BotAI_BotInitialChat(bs, s!("camp_stop"), null_mut::<c_char>());
+                    botai_initial_chat!(bs, s!("camp_stop"), null_mut::<c_char>());
                     trap_BotEnterChat((*bs).cs, (*bs).decisionmaker, CHAT_TELL);
                     //
                     if (*bs).lastgoal_ltgtype == LTG_CAMPORDER {
@@ -852,7 +852,7 @@ pub unsafe extern "C" fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, re
                 }
                 wp = (*wp).next;
             }
-            BotAI_BotInitialChat(bs, s!("patrol_start"), buf.as_ptr(), null_mut::<c_char>());
+            botai_initial_chat!(bs, s!("patrol_start"), buf.as_ptr(), null_mut::<c_char>());
             trap_BotEnterChat((*bs).cs, (*bs).decisionmaker, CHAT_TELL);
             BotVoiceChatOnly(bs, (*bs).decisionmaker, VOICECHAT_YES);
             trap_EA_Action((*bs).client, ACTION_AFFIRMATIVE);
@@ -883,7 +883,7 @@ pub unsafe extern "C" fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, re
         }
         //stop after 5 minutes
         if (*bs).teamgoal_time < FloatTime() {
-            BotAI_BotInitialChat(bs, s!("patrol_stop"), null_mut::<c_char>());
+            botai_initial_chat!(bs, s!("patrol_stop"), null_mut::<c_char>());
             trap_BotEnterChat((*bs).cs, (*bs).decisionmaker, CHAT_TELL);
             (*bs).ltgtype = 0;
         }
@@ -900,7 +900,7 @@ pub unsafe extern "C" fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, re
         if (*bs).ltgtype == LTG_GETFLAG {
             //check for bot typing status message
             if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime() {
-                BotAI_BotInitialChat(bs, s!("captureflag_start"), null_mut::<c_char>());
+                botai_initial_chat!(bs, s!("captureflag_start"), null_mut::<c_char>());
                 trap_BotEnterChat((*bs).cs, 0, CHAT_TEAM);
                 BotVoiceChatOnly(bs, -1, VOICECHAT_ONGETFLAG);
                 (*bs).teammessage_time = 0.0;
@@ -968,7 +968,7 @@ pub unsafe extern "C" fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, re
         if (*bs).ltgtype == LTG_RETURNFLAG {
             //check for bot typing status message
             if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime() {
-                BotAI_BotInitialChat(bs, s!("returnflag_start"), null_mut::<c_char>());
+                botai_initial_chat!(bs, s!("returnflag_start"), null_mut::<c_char>());
                 trap_BotEnterChat((*bs).cs, 0, CHAT_TEAM);
                 BotVoiceChatOnly(bs, -1, VOICECHAT_ONRETURNFLAG);
                 (*bs).teammessage_time = 0.0;
@@ -1000,7 +1000,7 @@ pub unsafe extern "C" fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, re
                 if (*bs).ltgtype == LTG_GETFLAG {
                     //check for bot typing status message
                     if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime() {
-                        BotAI_BotInitialChat(bs, s!("captureflag_start"), null_mut::<c_char>());
+                        botai_initial_chat!(bs, s!("captureflag_start"), null_mut::<c_char>());
                         trap_BotEnterChat((*bs).cs, 0, CHAT_TEAM);
                         BotVoiceChatOnly(bs, -1, VOICECHAT_ONGETFLAG);
                         (*bs).teammessage_time = 0.0;
@@ -1045,7 +1045,7 @@ pub unsafe extern "C" fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, re
                 if (*bs).ltgtype == LTG_ATTACKENEMYBASE && (*bs).attackaway_time < FloatTime() {
                     //check for bot typing status message
                     if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime() {
-                        BotAI_BotInitialChat(bs, s!("attackenemybase_start"), null_mut::<c_char>());
+                        botai_initial_chat!(bs, s!("attackenemybase_start"), null_mut::<c_char>());
                         trap_BotEnterChat((*bs).cs, 0, CHAT_TEAM);
                         BotVoiceChatOnly(bs, -1, VOICECHAT_ONOFFENSE);
                         (*bs).teammessage_time = 0.0;
@@ -1072,7 +1072,7 @@ pub unsafe extern "C" fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, re
                 if (*bs).ltgtype == LTG_RETURNFLAG {
                     //check for bot typing status message
                     if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime() {
-                        BotAI_BotInitialChat(bs, s!("returnflag_start"), null_mut::<c_char>());
+                        botai_initial_chat!(bs, s!("returnflag_start"), null_mut::<c_char>());
                         trap_BotEnterChat((*bs).cs, 0, CHAT_TEAM);
                         BotVoiceChatOnly(bs, -1, VOICECHAT_ONRETURNFLAG);
                         (*bs).teammessage_time = 0.0;
@@ -1088,7 +1088,7 @@ pub unsafe extern "C" fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, re
                 if (*bs).ltgtype == LTG_ATTACKENEMYBASE && (*bs).attackaway_time < FloatTime() {
                     //check for bot typing status message
                     if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime() {
-                        BotAI_BotInitialChat(bs, s!("attackenemybase_start"), null_mut::<c_char>());
+                        botai_initial_chat!(bs, s!("attackenemybase_start"), null_mut::<c_char>());
                         trap_BotEnterChat((*bs).cs, 0, CHAT_TEAM);
                         BotVoiceChatOnly(bs, -1, VOICECHAT_ONOFFENSE);
                         (*bs).teammessage_time = 0.0;
@@ -1155,7 +1155,7 @@ pub unsafe extern "C" fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, re
                 if (*bs).ltgtype == LTG_ATTACKENEMYBASE && (*bs).attackaway_time < FloatTime() {
                     //check for bot typing status message
                     if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime() {
-                        BotAI_BotInitialChat(bs, s!("attackenemybase_start"), null_mut::<c_char>());
+                        botai_initial_chat!(bs, s!("attackenemybase_start"), null_mut::<c_char>());
                         trap_BotEnterChat((*bs).cs, 0, CHAT_TEAM);
                         BotVoiceChatOnly(bs, -1, VOICECHAT_ONOFFENSE);
                         (*bs).teammessage_time = 0.0;
@@ -1182,7 +1182,7 @@ pub unsafe extern "C" fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, re
                 if (*bs).ltgtype == LTG_HARVEST && (*bs).harvestaway_time < FloatTime() {
                     //check for bot typing status message
                     if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime() {
-                        BotAI_BotInitialChat(bs, s!("harvest_start"), null_mut::<c_char>());
+                        botai_initial_chat!(bs, s!("harvest_start"), null_mut::<c_char>());
                         trap_BotEnterChat((*bs).cs, 0, CHAT_TEAM);
                         BotVoiceChatOnly(bs, -1, VOICECHAT_ONOFFENSE);
                         (*bs).teammessage_time = 0.0;
@@ -1220,7 +1220,7 @@ pub unsafe extern "C" fn BotLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retre
     //if the bot is leading someone and not retreating
     if (*bs).lead_time > 0.0 && retreat == 0 {
         if (*bs).lead_time < FloatTime() {
-            BotAI_BotInitialChat(
+            botai_initial_chat!(
                 bs,
                 s!("lead_stop"),
                 EasyClientName((*bs).lead_teammate, teammate.as_mut_ptr(), size_of_val(&teammate) as c_int),
@@ -1232,7 +1232,7 @@ pub unsafe extern "C" fn BotLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retre
         }
         //
         if (*bs).leadmessage_time < 0.0 && -(*bs).leadmessage_time < FloatTime() {
-            BotAI_BotInitialChat(
+            botai_initial_chat!(
                 bs,
                 s!("followme"),
                 EasyClientName((*bs).lead_teammate, teammate.as_mut_ptr(), size_of_val(&teammate) as c_int),
@@ -1266,7 +1266,7 @@ pub unsafe extern "C" fn BotLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retre
         //if backing up towards the team mate
         if (*bs).leadbackup_time > FloatTime() {
             if (*bs).leadmessage_time < FloatTime() - 20.0 {
-                BotAI_BotInitialChat(
+                botai_initial_chat!(
                     bs,
                     s!("followme"),
                     EasyClientName((*bs).lead_teammate, teammate.as_mut_ptr(), size_of_val(&teammate) as c_int),
@@ -1286,7 +1286,7 @@ pub unsafe extern "C" fn BotLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retre
             //if quite distant from the team mate
             if squaredist > Square(500) {
                 if (*bs).leadmessage_time < FloatTime() - 20.0 {
-                    BotAI_BotInitialChat(
+                    botai_initial_chat!(
                         bs,
                         s!("followme"),
                         EasyClientName((*bs).lead_teammate, teammate.as_mut_ptr(), size_of_val(&teammate) as c_int),

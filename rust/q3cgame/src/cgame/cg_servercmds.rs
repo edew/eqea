@@ -147,7 +147,7 @@ unsafe fn CG_ParseTeamInfo() {
 pub unsafe extern "C" fn CG_ParseServerinfo() {
     let info = CG_ConfigString(CS_SERVERINFO as c_int);
     cgs.gametype = atoi(Info_ValueForKey(info, c!("g_gametype"))) as gametype_t;
-    trap_Cvar_Set(c!("g_gametype"), va(c!("%i"), cgs.gametype as c_int));
+    trap_Cvar_Set(c!("g_gametype"), va!(c!("%i"), cgs.gametype as c_int));
     cgs.dmflags = atoi(Info_ValueForKey(info, c!("dmflags")));
     cgs.teamflags = atoi(Info_ValueForKey(info, c!("teamflags")));
     cgs.fraglimit = atoi(Info_ValueForKey(info, c!("fraglimit")));
@@ -155,7 +155,7 @@ pub unsafe extern "C" fn CG_ParseServerinfo() {
     cgs.timelimit = atoi(Info_ValueForKey(info, c!("timelimit")));
     cgs.maxclients = atoi(Info_ValueForKey(info, c!("sv_maxclients")));
     let mapname = Info_ValueForKey(info, c!("mapname"));
-    Com_sprintf(cgs.mapname.as_mut_ptr(), cgs.mapname.len() as c_int, c!("maps/%s.bsp"), mapname);
+    com_sprintf!(cgs.mapname.as_mut_ptr(), cgs.mapname.len() as c_int, c!("maps/%s.bsp"), mapname);
     Q_strncpyz(cgs.redTeam.as_mut_ptr(), Info_ValueForKey(info, c!("g_redTeam")), cgs.redTeam.len() as c_int);
     trap_Cvar_Set(c!("g_redTeam"), cgs.redTeam.as_ptr());
     Q_strncpyz(cgs.blueTeam.as_mut_ptr(), Info_ValueForKey(info, c!("g_blueTeam")), cgs.blueTeam.len() as c_int);
@@ -415,7 +415,7 @@ unsafe fn CG_AddToTeamChat(mut str_: *const c_char) {
 /// reload of all the media
 unsafe fn CG_MapRestart() {
     if cg_showmiss.integer != 0 {
-        CG_Printf(c!("CG_MapRestart\n"));
+        cg_printf!(c!("CG_MapRestart\n"));
     }
 
     CG_InitLocalEntities();
@@ -449,9 +449,9 @@ unsafe fn CG_MapRestart() {
     #[cfg(missionpack)]
     {
         if cg_singlePlayerActive.integer != 0 {
-            trap_Cvar_Set(c!("ui_matchStartTime"), va(c!("%i"), cg.time));
+            trap_Cvar_Set(c!("ui_matchStartTime"), va!(c!("%i"), cg.time));
             if cg_recordSPDemo.integer != 0 && *cg_recordSPDemoName.string.as_ptr() != 0 {
-                trap_SendConsoleCommand(va(
+                trap_SendConsoleCommand(va!(
                     c!("set g_synchronousclients 1 ; record %s \n"),
                     cg_recordSPDemoName.string.as_ptr(),
                 ));
@@ -524,11 +524,11 @@ pub unsafe extern "C" fn CG_ParseVoiceChats(
 
     let len = trap_FS_FOpenFile(filename, &mut f, FS_READ);
     if f == 0 {
-        trap_Print(va(c!("^1voice chat file not found: %s\n"), filename));
+        trap_Print(va!(c!("^1voice chat file not found: %s\n"), filename));
         return qfalse as c_int;
     }
     if len >= MAX_VOICEFILESIZE as c_int {
-        trap_Print(va(
+        trap_Print(va!(
             c!("^1voice chat file too large: %s is %i, max allowed is %i"),
             filename,
             len,
@@ -545,7 +545,7 @@ pub unsafe extern "C" fn CG_ParseVoiceChats(
     let mut ptr = buf.as_mut_ptr();
     let p = &mut ptr as *mut *mut c_char;
 
-    Com_sprintf((*voiceChatList).name.as_mut_ptr(), (*voiceChatList).name.len() as c_int, c!("%s"), filename);
+    com_sprintf!((*voiceChatList).name.as_mut_ptr(), (*voiceChatList).name.len() as c_int, c!("%s"), filename);
     let voiceChats = (*voiceChatList).voiceChats.as_mut_ptr();
     let mut i: c_int = 0;
     while i < maxVoiceChats {
@@ -563,7 +563,7 @@ pub unsafe extern "C" fn CG_ParseVoiceChats(
     } else if Q_stricmp(token, c!("neuter")) == 0 {
         (*voiceChatList).gender = GENDER_NEUTER as c_int;
     } else {
-        trap_Print(va(c!("^1expected gender not found in voice chat file: %s\n"), filename));
+        trap_Print(va!(c!("^1expected gender not found in voice chat file: %s\n"), filename));
         return qfalse as c_int;
     }
 
@@ -574,10 +574,10 @@ pub unsafe extern "C" fn CG_ParseVoiceChats(
             return qtrue as c_int;
         }
         let vc = voiceChats.offset((*voiceChatList).numVoiceChats as isize);
-        Com_sprintf((*vc).id.as_mut_ptr(), (*vc).id.len() as c_int, c!("%s"), token);
+        com_sprintf!((*vc).id.as_mut_ptr(), (*vc).id.len() as c_int, c!("%s"), token);
         token = COM_ParseExt(p, qtrue);
         if Q_stricmp(token, c!("{")) != 0 {
-            trap_Print(va(c!("^1expected { found %s in voice chat file: %s\n"), token, filename));
+            trap_Print(va!(c!("^1expected { found %s in voice chat file: %s\n"), token, filename));
             return qfalse as c_int;
         }
         (*vc).numSounds = 0;
@@ -595,7 +595,7 @@ pub unsafe extern "C" fn CG_ParseVoiceChats(
             if token.is_null() || *token == 0 {
                 return qtrue as c_int;
             }
-            Com_sprintf((*vc).chats[(*vc).numSounds as usize].as_mut_ptr(), MAX_CHATSIZE as c_int, c!("%s"), token);
+            com_sprintf!((*vc).chats[(*vc).numSounds as usize].as_mut_ptr(), MAX_CHATSIZE as c_int, c!("%s"), token);
             if sound != 0 {
                 (*vc).numSounds += 1;
             }
@@ -628,7 +628,7 @@ pub unsafe extern "C" fn CG_LoadVoiceChats() {
     for (k, f) in files.iter().enumerate() {
         CG_ParseVoiceChats(*f, lists.add(k), MAX_VOICECHATS as c_int);
     }
-    CG_Printf(c!("voice chat memory size = %d\n"), size.wrapping_sub(trap_MemoryRemaining()));
+    cg_printf!(c!("voice chat memory size = %d\n"), size.wrapping_sub(trap_MemoryRemaining()));
 }
 
 #[cfg(missionpack)]
@@ -643,7 +643,7 @@ pub unsafe extern "C" fn CG_HeadModelVoiceChats(filename: *mut c_char) -> c_int 
         return -1;
     }
     if len >= MAX_VOICEFILESIZE as c_int {
-        trap_Print(va(
+        trap_Print(va!(
             c!("^1voice chat file too large: %s is %i, max allowed is %i"),
             filename,
             len,
@@ -719,7 +719,7 @@ pub unsafe extern "C" fn CG_VoiceChatListForClient(mut clientNum: c_int) -> *mut
         let starred = *hm == b'*' as c_char;
         let name = if starred { hm.add(1) } else { hm };
         if k == 0 {
-            Com_sprintf(
+            com_sprintf!(
                 headModelName.as_mut_ptr(),
                 headModelName.len() as c_int,
                 c!("%s/%s"),
@@ -727,7 +727,7 @@ pub unsafe extern "C" fn CG_VoiceChatListForClient(mut clientNum: c_int) -> *mut
                 (*ci).headSkinName.as_ptr(),
             );
         } else {
-            Com_sprintf(headModelName.as_mut_ptr(), headModelName.len() as c_int, c!("%s"), name);
+            com_sprintf!(headModelName.as_mut_ptr(), headModelName.len() as c_int, c!("%s"), name);
         }
         // find the voice file for the head model the client uses
         let mut i = 0;
@@ -744,7 +744,7 @@ pub unsafe extern "C" fn CG_VoiceChatListForClient(mut clientNum: c_int) -> *mut
         for i in 0..MAX_HEADMODELS {
             let h = heads.add(i);
             if strlen((*h).headmodel.as_ptr()) == 0 {
-                Com_sprintf(
+                com_sprintf!(
                     filename.as_mut_ptr(),
                     filename.len() as c_int,
                     c!("scripts/%s.vc"),
@@ -754,7 +754,7 @@ pub unsafe extern "C" fn CG_VoiceChatListForClient(mut clientNum: c_int) -> *mut
                 if voiceChatNum == -1 {
                     break;
                 }
-                Com_sprintf(
+                com_sprintf!(
                     (*h).headmodel.as_mut_ptr(),
                     (*h).headmodel.len() as c_int,
                     c!("%s"),
@@ -776,7 +776,7 @@ pub unsafe extern "C" fn CG_VoiceChatListForClient(mut clientNum: c_int) -> *mut
                     for j in 0..MAX_HEADMODELS {
                         let h = heads.add(j);
                         if strlen((*h).headmodel.as_ptr()) == 0 {
-                            Com_sprintf(
+                            com_sprintf!(
                                 (*h).headmodel.as_mut_ptr(),
                                 (*h).headmodel.len() as c_int,
                                 c!("%s"),
@@ -800,7 +800,7 @@ pub unsafe extern "C" fn CG_VoiceChatListForClient(mut clientNum: c_int) -> *mut
     for j in 0..MAX_HEADMODELS {
         let h = heads.add(j);
         if strlen((*h).headmodel.as_ptr()) == 0 {
-            Com_sprintf(
+            com_sprintf!(
                 (*h).headmodel.as_mut_ptr(),
                 (*h).headmodel.len() as c_int,
                 c!("%s"),
@@ -857,7 +857,7 @@ pub unsafe extern "C" fn CG_PlayVoiceChat(vchat: *mut bufferedVoiceChat_t) {
         }
         if (*vchat).voiceOnly == 0 && cg_noVoiceText.integer == 0 {
             CG_AddToTeamChat((*vchat).message.as_ptr());
-            CG_Printf(c!("%s\n"), (*vchat).message.as_ptr());
+            cg_printf!(c!("%s\n"), (*vchat).message.as_ptr());
         }
         voiceChatBuffer[cg.voiceChatBufferOut as usize].snd = 0;
     }
@@ -945,7 +945,7 @@ pub unsafe extern "C" fn CG_VoiceChatLocal(
                 } else {
                     c!("%s: %c%c%s")
                 };
-                Com_sprintf(
+                com_sprintf!(
                     vchat.message.as_mut_ptr(),
                     vchat.message.len() as c_int,
                     fmt,
@@ -1025,7 +1025,7 @@ unsafe fn CG_ServerCommand() {
     }
 
     if is(cmd, c!("print")) {
-        CG_Printf(c!("%s"), CG_Argv(1));
+        cg_printf!(c!("%s"), CG_Argv(1));
         #[cfg(missionpack)]
         {
             let cmd = CG_Argv(1); // yes, this is obviously a hack, but so is the way we hear about
@@ -1046,7 +1046,7 @@ unsafe fn CG_ServerCommand() {
             trap_S_StartLocalSound(cgs.media.talkSound, CHAN_LOCAL_SOUND as c_int);
             Q_strncpyz(text.as_mut_ptr(), CG_Argv(1), MAX_SAY_TEXT as c_int);
             CG_RemoveChatEscapeChar(text.as_mut_ptr());
-            CG_Printf(c!("%s\n"), text.as_ptr());
+            cg_printf!(c!("%s\n"), text.as_ptr());
         }
         return;
     }
@@ -1056,7 +1056,7 @@ unsafe fn CG_ServerCommand() {
         Q_strncpyz(text.as_mut_ptr(), CG_Argv(1), MAX_SAY_TEXT as c_int);
         CG_RemoveChatEscapeChar(text.as_mut_ptr());
         CG_AddToTeamChat(text.as_ptr());
-        CG_Printf(c!("%s\n"), text.as_ptr());
+        cg_printf!(c!("%s\n"), text.as_ptr());
         return;
     }
     if is(cmd, c!("vchat")) {
@@ -1113,7 +1113,7 @@ unsafe fn CG_ServerCommand() {
         return;
     }
 
-    CG_Printf(c!("Unknown client game command: %s\n"), cmd);
+    cg_printf!(c!("Unknown client game command: %s\n"), cmd);
 }
 
 /// CG_ExecuteNewServerCommands: execute all of the server commands that

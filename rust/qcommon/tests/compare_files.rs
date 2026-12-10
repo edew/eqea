@@ -955,12 +955,9 @@ impl Ctx {
     }
 }
 
-/// The port's FS_Printf is fs_printf.c's, C like the reference's.
+/// The port's FS_Printf (fs_printf!), with `s` as the format
 unsafe fn qcommon_fs_printf(h: c_int, s: *const c_char) {
-    extern "C" {
-        fn FS_Printf(h: c_int, fmt: *const c_char, ...);
-    }
-    FS_Printf(h, s)
+    qcommon::fs_printf!(h, s)
 }
 
 unsafe fn set(c: bool, name: &str, value: &[u8]) {

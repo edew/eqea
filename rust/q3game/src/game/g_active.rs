@@ -832,7 +832,7 @@ pub unsafe extern "C" fn ClientThink_real(ent: *mut gentity_t) {
         let pm_msec = pmove_msec.integer;
         if pm_msec == 0 {
             // the C divides by zero here (see the module comment)
-            G_Error(c!("ClientThink_real: pmove_msec 0"));
+            g_error!(c!("ClientThink_real: pmove_msec 0"));
             return;
         }
         (*ucmd).serverTime =

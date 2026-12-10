@@ -15,10 +15,9 @@ use std::ptr::{addr_of_mut, null_mut};
 
 use q3shared::{c, c_ftoi};
 use q3shared::libc::*;
-use q3shared::q_shared::{com_sprintf as Com_sprintf, va_ as va, Info_SetValueForKey, Info_SetValueForKey_Big, Q_stricmp, Q_strncpyz};
-use crate::common::{Com_DPrintf, Com_Error, Com_Filter, Com_Printf, CopyString, Z_Free, ERR_DROP, ERR_FATAL};
+use q3shared::q_shared::{Info_SetValueForKey, Info_SetValueForKey_Big, Q_stricmp, Q_strncpyz};
+use crate::common::{Com_Filter, CopyString, Z_Free, ERR_DROP, ERR_FATAL};
 use crate::cmd::{Cmd_AddCommand, Cmd_Argc, Cmd_Argv};
-use crate::files::fs_printf as FS_Printf;
 use crate::sys::{cvar_t, vmCvar_t};
 
 const MAX_CVARS: usize = 1024;
@@ -171,10 +170,10 @@ pub unsafe extern "C" fn Cvar_CommandCompletion(callback: Option<unsafe extern "
 #[no_mangle]
 pub unsafe extern "C" fn Cvar_Get(mut var_name: *const c_char, var_value: *const c_char, flags: c_int) -> *mut cvar_t {
     if var_name.is_null() || var_value.is_null() {
-        Com_Error(ERR_FATAL, c!("Cvar_Get: NULL parameter"));
+        com_error!(ERR_FATAL, c!("Cvar_Get: NULL parameter"));
     }
     if !validate_string(var_name) {
-        Com_Printf(c!("invalid cvar name string: %s\n"), var_name);
+        com_printf!(c!("invalid cvar name string: %s\n"), var_name);
         var_name = c!("BADNAME");
     }
 
@@ -195,7 +194,7 @@ pub unsafe extern "C" fn Cvar_Get(mut var_name: *const c_char, var_value: *const
             Z_Free((*var).resetString as *mut c_void);
             (*var).resetString = CopyString(var_value);
         } else if *var_value != 0 && strcmp((*var).resetString, var_value) != 0 {
-            Com_DPrintf(
+            com_dprintf!(
                 c!("Warning: cvar \"%s\" given initial values: \"%s\" and \"%s\"\n"),
                 var_name,
                 (*var).resetString,
@@ -214,7 +213,7 @@ pub unsafe extern "C" fn Cvar_Get(mut var_name: *const c_char, var_value: *const
 
     // allocate a new cvar
     if cvar_numIndexes as usize >= MAX_CVARS {
-        Com_Error(ERR_FATAL, c!("MAX_CVARS"));
+        com_error!(ERR_FATAL, c!("MAX_CVARS"));
     }
     let var = addr_of_mut!(cvar_indexes[cvar_numIndexes as usize]);
     cvar_numIndexes += 1;
@@ -237,10 +236,10 @@ pub unsafe extern "C" fn Cvar_Get(mut var_name: *const c_char, var_value: *const
 }
 
 pub unsafe fn Cvar_Set2(mut var_name: *const c_char, mut value: *const c_char, force: u32) -> *mut cvar_t {
-    Com_DPrintf(c!("Cvar_Set2: %s %s\n"), var_name, value);
+    com_dprintf!(c!("Cvar_Set2: %s %s\n"), var_name, value);
 
     if !validate_string(var_name) {
-        Com_Printf(c!("invalid cvar name string: %s\n"), var_name);
+        com_printf!(c!("invalid cvar name string: %s\n"), var_name);
         var_name = c!("BADNAME");
     }
 
@@ -268,11 +267,11 @@ pub unsafe fn Cvar_Set2(mut var_name: *const c_char, mut value: *const c_char, f
 
     if force == 0 {
         if (*var).flags & CVAR_ROM != 0 {
-            Com_Printf(c!("%s is read only.\n"), var_name);
+            com_printf!(c!("%s is read only.\n"), var_name);
             return var;
         }
         if (*var).flags & CVAR_INIT != 0 {
-            Com_Printf(c!("%s is write protected.\n"), var_name);
+            com_printf!(c!("%s is write protected.\n"), var_name);
             return var;
         }
         if (*var).flags & CVAR_LATCH != 0 {
@@ -284,14 +283,14 @@ pub unsafe fn Cvar_Set2(mut var_name: *const c_char, mut value: *const c_char, f
             } else if strcmp(value, (*var).string) == 0 {
                 return var;
             }
-            Com_Printf(c!("%s will be changed upon restarting.\n"), var_name);
+            com_printf!(c!("%s will be changed upon restarting.\n"), var_name);
             (*var).latchedString = CopyString(value);
             (*var).modified = QTRUE;
             (*var).modificationCount = (*var).modificationCount.wrapping_add(1);
             return var;
         }
         if (*var).flags & CVAR_CHEAT != 0 && (*cvar_cheats).integer == 0 {
-            Com_Printf(c!("%s is cheat protected.\n"), var_name);
+            com_printf!(c!("%s is cheat protected.\n"), var_name);
             return var;
         }
     } else if !(*var).latchedString.is_null() {
@@ -325,9 +324,9 @@ pub unsafe extern "C" fn Cvar_SetValue(var_name: *const c_char, value: f32) {
     let mut val = [0 as c_char; 32];
     let i = c_ftoi(value);
     if value == i as f32 {
-        Com_sprintf(val.as_mut_ptr(), 32, c!("%i"), i);
+        com_sprintf!(val.as_mut_ptr(), 32, c!("%i"), i);
     } else {
-        Com_sprintf(val.as_mut_ptr(), 32, c!("%f"), value as f64);
+        com_sprintf!(val.as_mut_ptr(), 32, c!("%f"), value as f64);
     }
     Cvar_Set(var_name, val.as_ptr());
 }
@@ -365,9 +364,9 @@ pub unsafe extern "C" fn Cvar_Command() -> u32 {
         return 0;
     }
     if Cmd_Argc() == 1 {
-        Com_Printf(c!("\"%s\" is:\"%s^7\" default:\"%s^7\"\n"), (*v).name, (*v).string, (*v).resetString);
+        com_printf!(c!("\"%s\" is:\"%s^7\" default:\"%s^7\"\n"), (*v).name, (*v).string, (*v).resetString);
         if !(*v).latchedString.is_null() {
-            Com_Printf(c!("latched: \"%s\"\n"), (*v).latchedString);
+            com_printf!(c!("latched: \"%s\"\n"), (*v).latchedString);
         }
         return QTRUE;
     }
@@ -378,19 +377,19 @@ pub unsafe extern "C" fn Cvar_Command() -> u32 {
 
 pub unsafe extern "C" fn Cvar_Toggle_f() {
     if Cmd_Argc() != 2 {
-        Com_Printf(c!("usage: toggle <variable>\n"));
+        com_printf!(c!("usage: toggle <variable>\n"));
         return;
     }
     let v = c_ftoi(Cvar_VariableValue(Cmd_Argv(1)));
     let v = (v == 0) as c_int;
-    Cvar_Set2(Cmd_Argv(1), va(c!("%i") as *mut c_char, v), 0);
+    Cvar_Set2(Cmd_Argv(1), va!(c!("%i") as *mut c_char, v), 0);
 }
 
 /// Set and define arbitrary cvars from the console.
 pub unsafe extern "C" fn Cvar_Set_f() {
     let c = Cmd_Argc();
     if c < 3 {
-        Com_Printf(c!("usage: set <variable> <value>\n"));
+        com_printf!(c!("usage: set <variable> <value>\n"));
         return;
     }
     // The C's check counts each argument one short and leaves out the
@@ -416,7 +415,7 @@ pub unsafe extern "C" fn Cvar_Set_f() {
 
 unsafe fn set_with_flag(usage: *const c_char, flag: c_int) {
     if Cmd_Argc() != 3 {
-        Com_Printf(usage);
+        com_printf!(usage);
         return;
     }
     Cvar_Set_f();
@@ -441,7 +440,7 @@ pub unsafe extern "C" fn Cvar_SetA_f() {
 
 pub unsafe extern "C" fn Cvar_Reset_f() {
     if Cmd_Argc() != 2 {
-        Com_Printf(c!("usage: reset <variable>\n"));
+        com_printf!(c!("usage: reset <variable>\n"));
         return;
     }
     Cvar_Reset(Cmd_Argv(1));
@@ -456,8 +455,8 @@ pub unsafe extern "C" fn Cvar_WriteVariables(f: c_int) {
         if Q_stricmp((*var).name, c!("cl_cdkey")) != 0 && (*var).flags & CVAR_ARCHIVE != 0 {
             // write the latched value, even if it hasn't taken effect yet
             let s = if !(*var).latchedString.is_null() { (*var).latchedString } else { (*var).string };
-            Com_sprintf(buffer.as_mut_ptr(), 1024, c!("seta %s \"%s\"\n"), (*var).name, s);
-            FS_Printf(f, c!("%s"), buffer.as_ptr());
+            com_sprintf!(buffer.as_mut_ptr(), 1024, c!("seta %s \"%s\"\n"), (*var).name, s);
+            fs_printf!(f, c!("%s"), buffer.as_ptr());
         }
         var = (*var).next;
     }
@@ -479,15 +478,15 @@ pub unsafe extern "C" fn Cvar_List_f() {
     while !var.is_null() {
         if match_.is_null() || Com_Filter(match_, (*var).name, 0) != 0 {
             for (flag, letter) in flags {
-                Com_Printf(if (*var).flags & flag != 0 { letter } else { c!(" ") });
+                com_printf!(if (*var).flags & flag != 0 { letter } else { c!(" ") });
             }
-            Com_Printf(c!(" %s \"%s\"\n"), (*var).name, (*var).string);
+            com_printf!(c!(" %s \"%s\"\n"), (*var).name, (*var).string);
         }
         var = (*var).next;
         i += 1;
     }
-    Com_Printf(c!("\n%i total cvars\n"), i);
-    Com_Printf(c!("%i cvar indexes\n"), cvar_numIndexes);
+    com_printf!(c!("\n%i total cvars\n"), i);
+    com_printf!(c!("%i cvar indexes\n"), cvar_numIndexes);
 }
 
 /// Resets all cvars to their hardcoded values.
@@ -574,7 +573,7 @@ pub unsafe extern "C" fn Cvar_Register(vm_cvar: *mut vmCvar_t, var_name: *const 
 #[no_mangle]
 pub unsafe extern "C" fn Cvar_Update(vm_cvar: *mut vmCvar_t) {
     if (*vm_cvar).handle as u32 >= cvar_numIndexes as u32 {
-        Com_Error(ERR_DROP, c!("Cvar_Update: handle out of range"));
+        com_error!(ERR_DROP, c!("Cvar_Update: handle out of range"));
     }
     let cv = addr_of_mut!(cvar_indexes[(*vm_cvar).handle as usize]);
     if (*cv).modificationCount == (*vm_cvar).modificationCount {
@@ -586,7 +585,7 @@ pub unsafe extern "C" fn Cvar_Update(vm_cvar: *mut vmCvar_t) {
     (*vm_cvar).modificationCount = (*cv).modificationCount;
     let len = strlen((*cv).string);
     if len + 1 > MAX_CVAR_VALUE_STRING {
-        Com_Error(
+        com_error!(
             ERR_DROP,
             c!("Cvar_Update: src %s length %d exceeds MAX_CVAR_VALUE_STRING"),
             (*cv).string,

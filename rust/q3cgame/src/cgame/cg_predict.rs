@@ -442,7 +442,7 @@ pub unsafe extern "C" fn CG_PredictPlayerState() {
     if oldestCmd.serverTime > (*cg.snap).ps.commandTime && oldestCmd.serverTime < cg.time {
         // special check for map_restart
         if cg_showmiss.integer != 0 {
-            CG_Printf(c!("exceeded PACKET_BACKUP on commands\n"));
+            cg_printf!(c!("exceeded PACKET_BACKUP on commands\n"));
         }
         return;
     }
@@ -505,7 +505,7 @@ pub unsafe extern "C" fn CG_PredictPlayerState() {
                 // a teleport will not cause an error decay
                 VectorClear(cg.predictedError.as_mut_ptr());
                 if cg_showmiss.integer != 0 {
-                    CG_Printf(c!("PredictionTeleport\n"));
+                    cg_printf!(c!("PredictionTeleport\n"));
                 }
                 cg.thisFrameTeleport = qfalse;
             } else {
@@ -520,14 +520,14 @@ pub unsafe extern "C" fn CG_PredictPlayerState() {
 
                 if cg_showmiss.integer != 0 {
                     if VectorCompare(oldPlayerState.origin.as_ptr(), adjusted.as_ptr()) == 0 {
-                        CG_Printf(c!("prediction error\n"));
+                        cg_printf!(c!("prediction error\n"));
                     }
                 }
                 VectorSubtract(oldPlayerState.origin.as_ptr(), adjusted.as_ptr(), delta.as_mut_ptr());
                 let len = VectorLength(delta.as_ptr());
                 if len as f64 > 0.1 {
                     if cg_showmiss.integer != 0 {
-                        CG_Printf(c!("Prediction miss: %f\n"), len as f64);
+                        cg_printf!(c!("Prediction miss: %f\n"), len as f64);
                     }
                     if cg_errorDecay.integer != 0 {
                         let t = cg.time.wrapping_sub(cg.predictedErrorTime);
@@ -536,7 +536,7 @@ pub unsafe extern "C" fn CG_PredictPlayerState() {
                             f = 0.0;
                         }
                         if f > 0.0 && cg_showmiss.integer != 0 {
-                            CG_Printf(c!("Double prediction decay: %f\n"), f as f64);
+                            cg_printf!(c!("Double prediction decay: %f\n"), f as f64);
                         }
                         VectorScale(cg.predictedError.as_ptr(), f, cg.predictedError.as_mut_ptr());
                     } else {
@@ -556,7 +556,7 @@ pub unsafe extern "C" fn CG_PredictPlayerState() {
             let msec = pmove_msec.integer;
             if msec == 0 {
                 // the C divides by zero here (see the module comment)
-                CG_Error(c!("CG_PredictPlayerState: pmove_msec 0"));
+                cg_error!(c!("CG_PredictPlayerState: pmove_msec 0"));
                 return;
             }
             cg_pmove.cmd.serverTime =
@@ -575,12 +575,12 @@ pub unsafe extern "C" fn CG_PredictPlayerState() {
     }
 
     if cg_showmiss.integer > 1 {
-        CG_Printf(c!("[%i : %i] "), cg_pmove.cmd.serverTime, cg.time);
+        cg_printf!(c!("[%i : %i] "), cg_pmove.cmd.serverTime, cg.time);
     }
 
     if !moved {
         if cg_showmiss.integer != 0 {
-            CG_Printf(c!("not moved\n"));
+            cg_printf!(c!("not moved\n"));
         }
         return;
     }
@@ -596,7 +596,7 @@ pub unsafe extern "C" fn CG_PredictPlayerState() {
 
     if cg_showmiss.integer != 0 {
         if cg.predictedPlayerState.eventSequence > oldPlayerState.eventSequence.wrapping_add(MAX_PS_EVENTS as c_int) {
-            CG_Printf(c!("WARNING: dropped event\n"));
+            cg_printf!(c!("WARNING: dropped event\n"));
         }
     }
 
@@ -605,7 +605,7 @@ pub unsafe extern "C" fn CG_PredictPlayerState() {
 
     if cg_showmiss.integer != 0 {
         if cg.eventSequence > cg.predictedPlayerState.eventSequence {
-            CG_Printf(c!("WARNING: double event\n"));
+            cg_printf!(c!("WARNING: double event\n"));
             cg.eventSequence = cg.predictedPlayerState.eventSequence;
         }
     }

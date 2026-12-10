@@ -24,6 +24,9 @@
 
 #![allow(static_mut_refs)]
 
+#[macro_use]
+extern crate q3shared;
+
 use std::ffi::{c_char, c_int, c_void, CString};
 use std::mem::zeroed;
 

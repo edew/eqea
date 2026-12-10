@@ -122,7 +122,7 @@ unsafe fn UI_Mods_LoadMods() {
         dirptr = dirptr.offset((dirlen + strlen(descptr) as c_int + 1) as isize);
     }
 
-    trap_Print(va(c!("%i mods parsed\n"), s_mods.list.numitems));
+    trap_Print(va!(c!("%i mods parsed\n"), s_mods.list.numitems));
     if s_mods.list.numitems > MAX_MODS {
         s_mods.list.numitems = MAX_MODS;
     }

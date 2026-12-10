@@ -65,7 +65,7 @@ pub unsafe extern "C" fn SNDDMA_Init() -> c_int {
     sndsamples = Cvar_Get(c"sndsamples".as_ptr(), c"0".as_ptr(), CVAR_ARCHIVE as c_int);
 
     if !(SDL_WasInit(SDL_INIT_AUDIO).0 != 0) && !SDL_InitSubSystem(SDL_INIT_AUDIO) {
-        Com_Printf(c"SDL_Init(SDL_INIT_AUDIO) failed: %s\n".as_ptr(), SDL_GetError());
+        com_printf!(c"SDL_Init(SDL_INIT_AUDIO) failed: %s\n".as_ptr(), SDL_GetError());
         return qfalse;
     }
 
@@ -77,7 +77,7 @@ pub unsafe extern "C" fn SNDDMA_Init() -> c_int {
 
     stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, Some(SNDDMA_Callback), null_mut());
     if stream.is_null() {
-        Com_Printf(c"Couldn't open an audio device: %s\n".as_ptr(), SDL_GetError());
+        com_printf!(c"Couldn't open an audio device: %s\n".as_ptr(), SDL_GetError());
         SDL_QuitSubSystem(SDL_INIT_AUDIO);
         return qfalse;
     }
@@ -103,7 +103,7 @@ pub unsafe extern "C" fn SNDDMA_Init() -> c_int {
     }
     dmapos = 0;
 
-    Com_Printf(
+    com_printf!(
         c"SDL audio driver %s, device \"%s\": %d Hz, %d bits, %d channels, %d samples\n".as_ptr(),
         SDL_GetCurrentAudioDriver(),
         SDL_GetAudioDeviceName(SDL_GetAudioStreamDevice(stream)),

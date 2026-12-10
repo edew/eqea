@@ -523,7 +523,7 @@ pub unsafe extern "C" fn player_die(
         obit = modNames.0[meansOfDeath as usize];
     }
 
-    G_LogPrintf(
+    g_logprintf!(
         c!("Kill: %i %i %i: %s killed %s by %s\n"),
         killer,
         (*self_).s.number,
@@ -1092,7 +1092,7 @@ pub unsafe extern "C" fn G_Damage(
     take -= asave;
 
     if g_debugDamage.integer != 0 {
-        G_Printf(
+        g_printf!(
             c!("%i: client:%i health:%i damage:%i armor:%i\n"),
             level.time,
             (*targ).s.number,
@@ -1158,7 +1158,7 @@ pub unsafe extern "C" fn G_Damage(
             match (*targ).die {
                 Some(die) => die(targ, inflictor, attacker, take, mod_),
                 // found in the C: a NULL die is called
-                None => G_Error(c!("G_Damage: %s has no die function"), (*targ).classname as *const c_char),
+                None => g_error!(c!("G_Damage: %s has no die function"), (*targ).classname as *const c_char),
             }
             return;
         } else if let Some(pain) = (*targ).pain {

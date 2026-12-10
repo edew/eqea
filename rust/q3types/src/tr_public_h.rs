@@ -142,10 +142,10 @@ pub struct refexport_t {
 #[derive(Debug, Default, Copy, Clone)]
 pub struct refimport_t {
     pub Printf: ::core::option::Option<
-        unsafe extern "C" fn(printLevel: ::core::ffi::c_int, fmt: *const ::core::ffi::c_char, ...),
+        unsafe extern "C" fn(printLevel: ::core::ffi::c_int, msg: *const ::core::ffi::c_char),
     >,
     pub Error: ::core::option::Option<
-        unsafe extern "C" fn(errorLevel: ::core::ffi::c_int, fmt: *const ::core::ffi::c_char, ...),
+        unsafe extern "C" fn(errorLevel: ::core::ffi::c_int, msg: *const ::core::ffi::c_char),
     >,
     pub Milliseconds: ::core::option::Option<unsafe extern "C" fn() -> ::core::ffi::c_int>,
     pub Hunk_Alloc: ::core::option::Option<

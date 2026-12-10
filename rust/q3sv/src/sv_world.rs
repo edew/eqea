@@ -19,7 +19,6 @@ use qcommon::cm::load::{CM_InlineModel, CM_ModelBounds, CM_TempBoxModel};
 use qcommon::cm::load::{CM_LeafArea, CM_LeafCluster};
 use qcommon::cm::test::{CM_BoxLeafnums, CM_PointContents, CM_TransformedPointContents};
 use qcommon::cm::trace::{CM_BoxTrace, CM_TransformedBoxTrace};
-use qcommon::common::{Com_DPrintf, Com_Printf};
 
 use crate::sv_game::{SV_GEntityForSvEntity, SV_GentityNum, SV_SvEntityForGentity};
 use crate::sv_main::sv;
@@ -82,7 +81,7 @@ pub unsafe extern "C" fn SV_SectorList_f() {
             c += 1;
             ent = (*ent).nextEntityInWorldSector;
         }
-        Com_Printf(c!("sector %i: %i entities\n"), i as c_int, c);
+        com_printf!(c!("sector %i: %i entities\n"), i as c_int, c);
     }
 }
 
@@ -160,7 +159,7 @@ pub unsafe fn SV_UnlinkEntity(gEnt: *mut sharedEntity_t) {
         scan = (*scan).nextEntityInWorldSector;
     }
 
-    Com_Printf(c!("WARNING: SV_UnlinkEntity: not found in worldSector\n"));
+    com_printf!(c!("WARNING: SV_UnlinkEntity: not found in worldSector\n"));
 }
 
 const MAX_TOTAL_ENT_LEAFS: usize = 128;
@@ -271,7 +270,7 @@ pub unsafe fn SV_LinkEntity(gEnt: *mut sharedEntity_t) {
             // but nothing should evern need more than that
             if (*ent).areanum != -1 && (*ent).areanum != area {
                 if (*ent).areanum2 != -1 && (*ent).areanum2 != area && sv.state == SS_LOADING {
-                    Com_DPrintf(
+                    com_dprintf!(
                         c!("Object %i touching 3 areas at %f %f %f\n"),
                         g.s.number,
                         g.r.absmin[0] as f64,
@@ -374,7 +373,7 @@ pub(crate) unsafe fn SV_AreaEntities_r(node: *mut worldSector_t, ap: *mut areaPa
         }
 
         if ap.count == ap.maxcount {
-            Com_Printf(c!("SV_AreaEntities: MAXCOUNT\n"));
+            com_printf!(c!("SV_AreaEntities: MAXCOUNT\n"));
             return;
         }
 

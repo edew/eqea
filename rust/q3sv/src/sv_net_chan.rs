@@ -18,7 +18,7 @@ use std::mem::size_of;
 use std::ptr::null_mut;
 
 use q3shared::c;
-use qcommon::common::{Com_DPrintf, Com_Error, Z_Free, Z_Malloc};
+use qcommon::common::{Z_Free, Z_Malloc};
 use qcommon::msg::{MSG_Copy, MSG_ReadLong, MSG_WriteByte};
 use qcommon::net_chan::{Netchan_Process, Netchan_Transmit, Netchan_TransmitNextFragment};
 
@@ -119,24 +119,24 @@ pub unsafe fn SV_Netchan_TransmitNextFragment(client: *mut client_t) {
     if client.netchan.unsentFragments == 0 {
         // make sure the netchan queue has been properly initialized (you never know)
         if client.netchan_end_queue.is_null() {
-            Com_Error(
+            com_error!(
                 ERR_DROP as c_int,
                 c!("netchan queue is not properly initialized in SV_Netchan_TransmitNextFragment\n"),
             );
         }
         // the last fragment was transmitted, check wether we have queued messages
         if !client.netchan_start_queue.is_null() {
-            Com_DPrintf(c!("#462 Netchan_TransmitNextFragment: popping a queued message for transmit\n"));
+            com_dprintf!(c!("#462 Netchan_TransmitNextFragment: popping a queued message for transmit\n"));
             let netbuf = client.netchan_start_queue;
             SV_Netchan_Encode(client, &mut (*netbuf).msg);
             Netchan_Transmit(&mut client.netchan, (*netbuf).msg.cursize, (*netbuf).msg.data);
             // pop from queue
             client.netchan_start_queue = (*netbuf).next;
             if client.netchan_start_queue.is_null() {
-                Com_DPrintf(c!("#462 Netchan_TransmitNextFragment: emptied queue\n"));
+                com_dprintf!(c!("#462 Netchan_TransmitNextFragment: emptied queue\n"));
                 client.netchan_end_queue = &mut client.netchan_start_queue;
             } else {
-                Com_DPrintf(c!("#462 Netchan_TransmitNextFragment: remaining queued message\n"));
+                com_dprintf!(c!("#462 Netchan_TransmitNextFragment: remaining queued message\n"));
             }
             Z_Free(netbuf as *mut c_void);
         }
@@ -152,7 +152,7 @@ pub unsafe fn SV_Netchan_Transmit(client: *mut client_t, msg: &mut msg_t) {
     //int length, const byte *data ) {
     MSG_WriteByte(msg, svc_EOF as c_int);
     if (*client).netchan.unsentFragments != 0 {
-        Com_DPrintf(c!("#462 SV_Netchan_Transmit: unsent fragments, stacked\n"));
+        com_dprintf!(c!("#462 SV_Netchan_Transmit: unsent fragments, stacked\n"));
         let netbuf = Z_Malloc(size_of::<netchan_buffer_t>() as c_int) as *mut netchan_buffer_t;
         // store the msg, we can't store it encoded, as the encoding depends on stuff we still have to finish sending
         MSG_Copy(&mut (*netbuf).msg, (*netbuf).msgBuffer.as_mut_ptr(), MAX_MSGLEN, msg);

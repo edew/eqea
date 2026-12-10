@@ -6,7 +6,7 @@ use std::ffi::{c_char, c_int, c_long, c_void};
 use crate::sys::{cvar_t, field_t, msg_t, netadr_t, xcommand_t};
 
 // q_shared.c (q3shared)
-pub use q3shared::q_shared::{com_sprintf as Com_sprintf, va_ as va, Q_strcat, Q_stricmp, Q_strncpyz};
+pub use q3shared::q_shared::{Q_strcat, Q_stricmp, Q_strncpyz};
 
 // qcommon, resolved by name at link time: q3platform's tests run the C
 // oracle and the port against one logging shim of these functions
@@ -14,9 +14,6 @@ pub use q3shared::q_shared::{com_sprintf as Com_sprintf, va_ as va, Q_strcat, Q_
 // clash with the real ones if q3platform linked qcommon.
 extern "C" {
     // common.c
-    pub fn Com_Printf(fmt: *const c_char, ...);
-    pub fn Com_DPrintf(fmt: *const c_char, ...);
-    pub fn Com_Error(code: c_int, fmt: *const c_char, ...) -> !;
     pub fn Com_Init(commandLine: *mut c_char);
     pub fn Com_Frame();
     pub fn Com_FilterPath(filter: *mut c_char, name: *mut c_char, casesensitive: c_int) -> c_int;

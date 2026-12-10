@@ -263,7 +263,7 @@ unsafe fn CG_DrawField(mut x: c_int, y: c_int, mut width: c_int, mut value: c_in
         _ => {}
     }
 
-    Com_sprintf(num.as_mut_ptr(), num.len() as c_int, c!("%i"), value);
+    com_sprintf!(num.as_mut_ptr(), num.len() as c_int, c!("%i"), value);
     let mut l = strlen(num.as_ptr()) as c_int;
     if l > width {
         l = width;
@@ -717,7 +717,7 @@ unsafe fn CG_DrawAttacker(mut y: f32) -> f32 {
 
 /// CG_DrawSnapshot
 unsafe fn CG_DrawSnapshot(y: f32) -> f32 {
-    let s = va(
+    let s = va!(
         c!("time:%i snap:%i cmd:%i"),
         (*cg.snap).serverTime,
         cg.latestSnapshotNum,
@@ -762,7 +762,7 @@ unsafe fn CG_DrawFPS(y: f32) -> f32 {
         }
         let fps = (1000 * FPS_FRAMES).wrapping_div(total);
 
-        let s = va(c!("%ifps"), fps);
+        let s = va!(c!("%ifps"), fps);
         let w = CG_DrawStrlen(s) * BIGCHAR_WIDTH as c_int;
 
         CG_DrawBigString(635 - w, c_ftoi(y + 2.0), s, 1.0);
@@ -781,7 +781,7 @@ unsafe fn CG_DrawTimer(y: f32) -> f32 {
     let tens = seconds / 10;
     seconds -= tens * 10;
 
-    let s = va(c!("%i:%i%i"), mins, tens, seconds);
+    let s = va!(c!("%i:%i%i"), mins, tens, seconds);
     let w = CG_DrawStrlen(s) * BIGCHAR_WIDTH as c_int;
 
     CG_DrawBigString(635 - w, c_ftoi(y + 2.0), s, 1.0);
@@ -917,7 +917,7 @@ unsafe fn CG_DrawTeamOverlay(mut y: f32, right: qboolean, upper: qboolean) -> f3
 
             CG_GetColorForHealth((*ci).health, (*ci).armor, hcolor.as_mut_ptr());
 
-            Com_sprintf(st.as_mut_ptr(), st.len() as c_int, c!("%3i %3i"), (*ci).health, (*ci).armor);
+            com_sprintf!(st.as_mut_ptr(), st.len() as c_int, c!("%3i %3i"), (*ci).health, (*ci).armor);
 
             xx = x + tw * 3 + tw * pwidth + tw * lwidth;
 
@@ -1016,7 +1016,7 @@ unsafe fn CG_DrawScores(mut y: f32) -> f32 {
     if cgs.gametype >= GT_TEAM {
         let mut x = 640;
         let mut color: vec4_t = [0.0, 0.0, 1.0, 0.33];
-        let mut s = va(c!("%2i"), s2);
+        let mut s = va!(c!("%2i"), s2);
         let mut w = CG_DrawStrlen(s) * bw + 8;
         x -= w;
         fill(x, w, &color);
@@ -1043,7 +1043,7 @@ unsafe fn CG_DrawScores(mut y: f32) -> f32 {
             }
         }
         color = [1.0, 0.0, 0.0, 0.33];
-        s = va(c!("%2i"), s1);
+        s = va!(c!("%2i"), s1);
         w = CG_DrawStrlen(s) * bw + 8;
         x -= w;
         fill(x, w, &color);
@@ -1072,7 +1072,7 @@ unsafe fn CG_DrawScores(mut y: f32) -> f32 {
 
         let v = if cgs.gametype >= GT_CTF { cgs.capturelimit } else { cgs.fraglimit };
         if v != 0 {
-            s = va(c!("%2i"), v);
+            s = va!(c!("%2i"), v);
             w = CG_DrawStrlen(s) * bw + 8;
             x -= w;
             CG_DrawBigString(x + 4, c_ftoi(y), s, 1.0);
@@ -1087,7 +1087,7 @@ unsafe fn CG_DrawScores(mut y: f32) -> f32 {
             s2 = score;
         }
         if s2 != SCORE_NOT_PRESENT as c_int {
-            let s = va(c!("%2i"), s2);
+            let s = va!(c!("%2i"), s2);
             let w = CG_DrawStrlen(s) * bw + 8;
             x -= w;
             if !spectator && score == s2 && score != s1 {
@@ -1101,7 +1101,7 @@ unsafe fn CG_DrawScores(mut y: f32) -> f32 {
 
         // first place
         if s1 != SCORE_NOT_PRESENT as c_int {
-            let s = va(c!("%2i"), s1);
+            let s = va!(c!("%2i"), s1);
             let w = CG_DrawStrlen(s) * bw + 8;
             x -= w;
             if !spectator && score == s1 {
@@ -1114,7 +1114,7 @@ unsafe fn CG_DrawScores(mut y: f32) -> f32 {
         }
 
         if cgs.fraglimit != 0 {
-            let s = va(c!("%2i"), cgs.fraglimit);
+            let s = va!(c!("%2i"), cgs.fraglimit);
             let w = CG_DrawStrlen(s) * bw + 8;
             x -= w;
             CG_DrawBigString(x + 4, c_ftoi(y), s, 1.0);
@@ -1409,7 +1409,7 @@ unsafe fn CG_DrawReward() {
         let y: f32 = 56.0;
         let mut x: f32 = (320 - ICON_SIZE / 2) as f32;
         CG_DrawPic(x, y, (ICON_SIZE - 4) as f32, (ICON_SIZE - 4) as f32, cg.rewardShader[0]);
-        Com_sprintf(buf.as_mut_ptr(), buf.len() as c_int, c!("%d"), cg.rewardCount[0]);
+        com_sprintf!(buf.as_mut_ptr(), buf.len() as c_int, c!("%d"), cg.rewardCount[0]);
         x = ((SCREEN_WIDTH as c_int - SMALLCHAR_WIDTH as c_int * CG_DrawStrlen(buf.as_ptr())) / 2) as f32;
         CG_DrawStringExt(
             c_ftoi(x),
@@ -1914,7 +1914,7 @@ unsafe fn CG_DrawVote() {
     if sec < 0 {
         sec = 0;
     }
-    let s = va(
+    let s = va!(
         c!("VOTE(%i):%s yes:%i no:%i"),
         sec,
         cgs.voteString.as_ptr(),
@@ -1954,7 +1954,7 @@ unsafe fn CG_DrawTeamVote() {
     if sec < 0 {
         sec = 0;
     }
-    let s = va(
+    let s = va!(
         c!("TEAMVOTE(%i):%s yes:%i no:%i"),
         sec,
         cgs.teamVoteString[cs_offset].as_ptr(),
@@ -2116,14 +2116,14 @@ unsafe fn CG_DrawProxWarning() {
     }
 
     if proxTick != 0 {
-        Com_sprintf(
+        com_sprintf!(
             s.as_mut_ptr(),
             s.len() as c_int,
             c!("INTERNAL COMBUSTION IN: %i"),
             proxTick,
         );
     } else {
-        Com_sprintf(s.as_mut_ptr(), s.len() as c_int, c!("YOU HAVE BEEN MINED"));
+        com_sprintf!(s.as_mut_ptr(), s.len() as c_int, c!("YOU HAVE BEEN MINED"));
     }
 
     let w = CG_DrawStrlen(s.as_ptr()) * BIGCHAR_WIDTH as c_int;
@@ -2165,7 +2165,7 @@ unsafe fn CG_DrawWarmup() {
         }
 
         if !ci1.is_null() && !ci2.is_null() {
-            let s = va(c!("%s vs %s"), (*ci1).name.as_ptr(), (*ci2).name.as_ptr());
+            let s = va!(c!("%s vs %s"), (*ci1).name.as_ptr(), (*ci2).name.as_ptr());
             #[cfg(missionpack)]
             {
                 let w = CG_Text_Width(s, 0.6, 0);
@@ -2250,7 +2250,7 @@ unsafe fn CG_DrawWarmup() {
         cg.warmup = 0;
         sec = 0;
     }
-    let s = va(c!("Starts in: %i"), sec + 1);
+    let s = va!(c!("Starts in: %i"), sec + 1);
     if sec != cg.warmupCount {
         cg.warmupCount = sec;
         match sec {
@@ -2415,7 +2415,7 @@ pub unsafe extern "C" fn CG_DrawActive(stereoView: stereoFrame_t) {
         STEREO_LEFT => -cg_stereoSeparation.value / 2.0,
         STEREO_RIGHT => cg_stereoSeparation.value / 2.0,
         _ => {
-            CG_Error(c!("CG_DrawActive: Undefined stereoView"));
+            cg_error!(c!("CG_DrawActive: Undefined stereoView"));
             0.0
         }
     };

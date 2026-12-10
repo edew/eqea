@@ -52,7 +52,7 @@ pub static mut c_pmove: c_int = 0;
 unsafe fn pm_ammo() -> *mut c_int {
     let weapon = (*(*pm).ps).weapon;
     if weapon < 0 || weapon >= MAX_WEAPONS {
-        Com_Error(ERR_DROP as c_int, c"Pmove: weapon %i out of range".as_ptr(), weapon);
+        com_error!(ERR_DROP as c_int, c"Pmove: weapon %i out of range".as_ptr(), weapon);
     }
     addr_of_mut!((*(*pm).ps).ammo[weapon as usize])
 }
@@ -1034,7 +1034,7 @@ unsafe fn PM_CorrectAllSolid(trace: *mut trace_t) -> c_int {
     let mut point: vec3_t = [0.0; 3];
 
     if (*pm).debugLevel != 0 {
-        Com_Printf(c"%i:allsolid\n".as_ptr(), c_pmove);
+        com_printf!(c"%i:allsolid\n".as_ptr(), c_pmove);
     }
 
     // jitter around
@@ -1102,7 +1102,7 @@ unsafe fn PM_GroundTraceMissed() {
     if (*(*pm).ps).groundEntityNum != ENTITYNUM_NONE {
         // we just transitioned into freefall
         if (*pm).debugLevel != 0 {
-            Com_Printf(c"%i:lift\n".as_ptr(), c_pmove);
+            com_printf!(c"%i:lift\n".as_ptr(), c_pmove);
         }
 
         // if they aren't in a jumping animation and the ground is a ways away, force into it
@@ -1177,7 +1177,7 @@ unsafe fn PM_GroundTrace() {
     // check if getting thrown off the ground
     if (*(*pm).ps).velocity[2] > 0.0 && DotProduct((*(*pm).ps).velocity.as_ptr(), trace.plane.normal.as_ptr()) > 10.0 {
         if (*pm).debugLevel != 0 {
-            Com_Printf(c"%i:kickoff\n".as_ptr(), c_pmove);
+            com_printf!(c"%i:kickoff\n".as_ptr(), c_pmove);
         }
         // go into jump animation
         if (*pm).cmd.forwardmove >= 0 {
@@ -1197,7 +1197,7 @@ unsafe fn PM_GroundTrace() {
     // slopes that are too steep will not be considered onground
     if trace.plane.normal[2] < MIN_WALK_NORMAL {
         if (*pm).debugLevel != 0 {
-            Com_Printf(c"%i:steep\n".as_ptr(), c_pmove);
+            com_printf!(c"%i:steep\n".as_ptr(), c_pmove);
         }
         // FIXME: if they can't slide down the slope, let them
         // walk (sharp crevices)
@@ -1219,7 +1219,7 @@ unsafe fn PM_GroundTrace() {
     if (*(*pm).ps).groundEntityNum == ENTITYNUM_NONE {
         // just hit the ground
         if (*pm).debugLevel != 0 {
-            Com_Printf(c"%i:Land\n".as_ptr(), c_pmove);
+            com_printf!(c"%i:Land\n".as_ptr(), c_pmove);
         }
 
         PM_CrashLand();

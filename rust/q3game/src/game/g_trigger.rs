@@ -82,7 +82,7 @@ pub unsafe extern "C" fn SP_trigger_multiple(ent: *mut gentity_t) {
 
     if (*ent).random >= (*ent).wait && (*ent).wait >= 0.0 {
         (*ent).random = (*ent).wait - FRAMETIME as f32;
-        G_Printf(c!("trigger_multiple has random >= wait\n"));
+        g_printf!(c!("trigger_multiple has random >= wait\n"));
     }
 
     (*ent).touch = Some(Touch_Multi);
@@ -270,7 +270,7 @@ pub unsafe extern "C" fn trigger_teleporter_touch(self_: *mut gentity_t, other: 
 
     dest = G_PickTarget((*self_).target);
     if dest.is_null() {
-        G_Printf(c!("Couldn't find teleporter destination\n"));
+        g_printf!(c!("Couldn't find teleporter destination\n"));
         return;
     }
 
@@ -433,7 +433,7 @@ pub unsafe extern "C" fn SP_func_timer(self_: *mut gentity_t) {
 
     if (*self_).random >= (*self_).wait {
         (*self_).random = (*self_).wait - FRAMETIME as f32;
-        G_Printf(c!("func_timer at %s has random >= wait\n"), vtos((*self_).s.origin.as_ptr()));
+        g_printf!(c!("func_timer at %s has random >= wait\n"), vtos((*self_).s.origin.as_ptr()));
     }
 
     if ((*self_).spawnflags & 1) != 0 {

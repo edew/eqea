@@ -51,7 +51,7 @@ use crate::tr_shade::{
 };
 use crate::tr_sky::{RB_StageIteratorSky, R_InitSkyTexCoords};
 use q3shared::q_math::VectorNormalize;
-use q3shared::q_shared::{COM_Compress, COM_DefaultExtension, COM_ParseExt, com_sprintf as Com_sprintf, COM_StripExtension, Q_stricmp, Q_stricmpn, Q_strncpyz, SkipBracedSection, SkipRestOfLine};
+use q3shared::q_shared::{COM_Compress, COM_DefaultExtension, COM_ParseExt, COM_StripExtension, Q_stricmp, Q_stricmpn, Q_strncpyz, SkipBracedSection, SkipRestOfLine};
 
 static mut s_shaderText: *mut c_char = null_mut();
 
@@ -1021,7 +1021,7 @@ unsafe fn ParseSkyParms(text: *mut *mut c_char) {
     let mut token = next_or_return!(text, "WARNING: 'skyParms' missing parameter in shader '%s'\n");
     if strcmp(token, cs!("-")) != 0 {
         for i in 0..6 {
-            Com_sprintf(
+            com_sprintf!(
                 pathname.as_mut_ptr(),
                 pathname.len() as c_int,
                 cs!("%s_%s.tga"),
@@ -1047,7 +1047,7 @@ unsafe fn ParseSkyParms(text: *mut *mut c_char) {
     token = next_or_return!(text, "WARNING: 'skyParms' missing parameter in shader '%s'\n");
     if strcmp(token, cs!("-")) != 0 {
         for i in 0..6 {
-            Com_sprintf(
+            com_sprintf!(
                 pathname.as_mut_ptr(),
                 pathname.len() as c_int,
                 cs!("%s_%s.tga"),
@@ -2311,7 +2311,7 @@ pub unsafe extern "C" fn RE_RegisterShaderFromImage(
 /// way to ask for different implicit lighting modes (vertex, lightmap, etc)
 pub unsafe extern "C" fn RE_RegisterShaderLightMap(name: *const c_char, lightmapIndex: c_int) -> qhandle_t {
     if strlen(name) >= MAX_QPATH as usize {
-        Com_Printf(cs!("Shader name exceeds MAX_QPATH\n"));
+        com_printf!(cs!("Shader name exceeds MAX_QPATH\n"));
         return 0;
     }
 
@@ -2336,7 +2336,7 @@ pub unsafe extern "C" fn RE_RegisterShaderLightMap(name: *const c_char, lightmap
 /// way to ask for different implicit lighting modes (vertex, lightmap, etc)
 pub(crate) unsafe extern "C" fn RE_RegisterShader(name: *const c_char) -> qhandle_t {
     if strlen(name) >= MAX_QPATH as usize {
-        Com_Printf(cs!("Shader name exceeds MAX_QPATH\n"));
+        com_printf!(cs!("Shader name exceeds MAX_QPATH\n"));
         return 0;
     }
 
@@ -2357,7 +2357,7 @@ pub(crate) unsafe extern "C" fn RE_RegisterShader(name: *const c_char) -> qhandl
 /// For menu graphics that should never be picmiped
 pub(crate) unsafe extern "C" fn RE_RegisterShaderNoMip(name: *const c_char) -> qhandle_t {
     if strlen(name) >= MAX_QPATH as usize {
-        Com_Printf(cs!("Shader name exceeds MAX_QPATH\n"));
+        com_printf!(cs!("Shader name exceeds MAX_QPATH\n"));
         return 0;
     }
 
@@ -2482,7 +2482,7 @@ unsafe fn ScanAndLoadShaderFiles() {
     for i in 0..numShaders as usize {
         let mut filename = [0 as c_char; MAX_QPATH as usize];
 
-        Com_sprintf(filename.as_mut_ptr(), filename.len() as c_int, cs!("scripts/%s"), *shaderFiles.add(i));
+        com_sprintf!(filename.as_mut_ptr(), filename.len() as c_int, cs!("scripts/%s"), *shaderFiles.add(i));
         ri_printf!(PRINT_ALL, "...loading '%s'\n", filename.as_ptr());
         sum += ri!(FS_ReadFile(filename.as_ptr(), addr_of_mut!(buffers[i]) as *mut *mut c_void)) as c_long;
         if buffers[i].is_null() {

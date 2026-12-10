@@ -152,7 +152,7 @@ pub(crate) unsafe fn AAS_LoadFiles(mapname: *const c_char) -> c_int {
     AAS_LoadBSPFile();
 
     //load the aas file
-    Com_sprintf(aasfile.as_mut_ptr(), MAX_PATH as c_int, c"maps/%s.aas".as_ptr(), mapname);
+    com_sprintf!(aasfile.as_mut_ptr(), MAX_PATH as c_int, c"maps/%s.aas".as_ptr(), mapname);
     let errnum = AAS_LoadAASFile(aasfile.as_mut_ptr());
     if errnum != BLERR_NOERROR {
         return errnum;

@@ -1104,7 +1104,18 @@ static e_status t_CIN_RunCinematic( int handle ) {
 	return FMV_PLAY;
 }
 
+/* The port's ri.Printf and ri.Error take the message formatted (q3types'
+   refimport_t; the port formats at the call site, ri_printf!) */
+static void t_PrintMsg( int level, const char *msg ) {
+	t_Printf( level, "%s", msg );
+}
+
+static void t_ErrorMsg( int level, const char *msg ) {
+	t_Error( level, "%s", msg );
+}
+
 refimport_t test_import;
+refimport_t test_import_rust;	/* the port's: test_import with those two */
 refimport_t jpeg_test_ri;	/* the JPEG library's ri */
 
 static void import_init( void ) {
@@ -1137,6 +1148,9 @@ static void import_init( void ) {
 	r->CIN_PlayCinematic = t_CIN_PlayCinematic;
 	r->CIN_RunCinematic = t_CIN_RunCinematic;
 	jpeg_test_ri = *r;
+	test_import_rust = *r;
+	test_import_rust.Printf = (void (QDECL *)( int, const char *, ... ))t_PrintMsg;
+	test_import_rust.Error = (void (QDECL *)( int, const char *, ... ))t_ErrorMsg;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1157,6 +1171,16 @@ void QDECL Com_Error( int level, const char *fmt, ... ) {
 	va_start( ap, fmt );
 	error_v( level, fmt, ap );
 	va_end( ap );
+}
+
+/* What the Rust code calls (q3shared's com_printf! and com_error!, which
+   format at the call site): the same, the message formatted. */
+__attribute__((weak)) void Com_PrintString( const char *msg ) {
+	Com_Printf( "%s", msg );
+}
+
+__attribute__((weak)) void Com_ErrorString( int level, const char *msg ) {
+	Com_Error( level, "%s", msg );
 }
 
 void Com_Memset( void *dest, const int val, const size_t count ) {

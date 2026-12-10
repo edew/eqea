@@ -63,7 +63,7 @@ unsafe fn CG_DrawClientScore(y: c_int, score: *mut score_t, color: *mut f32, fad
     let mut headAngles: vec3_t = [0.0; 3];
 
     if (*score).client < 0 || (*score).client >= cgs.maxclients {
-        Com_Printf(c!("Bad score->client: %i\n"), (*score).client);
+        com_printf!(c!("Bad score->client: %i\n"), (*score).client);
         return;
     }
 
@@ -97,7 +97,7 @@ unsafe fn CG_DrawClientScore(y: c_int, score: *mut score_t, color: *mut f32, fad
                 }
             }
         } else if (*ci).handicap < 100 {
-            Com_sprintf(string.as_mut_ptr(), size_of_val(&string) as c_int, c!("%i"), (*ci).handicap);
+            com_sprintf!(string.as_mut_ptr(), size_of_val(&string) as c_int, c!("%i"), (*ci).handicap);
             if cgs.gametype == GT_TOURNAMENT {
                 CG_DrawSmallStringColor(iconx, y - SMALLCHAR_HEIGHT / 2, string.as_ptr(), color);
             } else {
@@ -107,7 +107,7 @@ unsafe fn CG_DrawClientScore(y: c_int, score: *mut score_t, color: *mut f32, fad
 
         // draw the wins / losses
         if cgs.gametype == GT_TOURNAMENT {
-            Com_sprintf(string.as_mut_ptr(), size_of_val(&string) as c_int, c!("%i/%i"), (*ci).wins, (*ci).losses);
+            com_sprintf!(string.as_mut_ptr(), size_of_val(&string) as c_int, c!("%i/%i"), (*ci).wins, (*ci).losses);
             if (*ci).handicap < 100 && (*ci).botSkill == 0 {
                 CG_DrawSmallStringColor(iconx, y + SMALLCHAR_HEIGHT / 2, string.as_ptr(), color);
             } else {
@@ -145,9 +145,9 @@ unsafe fn CG_DrawClientScore(y: c_int, score: *mut score_t, color: *mut f32, fad
     }
     // draw the score line
     if (*score).ping == -1 {
-        Com_sprintf(string.as_mut_ptr(), size_of_val(&string) as c_int, c!(" connecting    %s"), (*ci).name.as_ptr());
+        com_sprintf!(string.as_mut_ptr(), size_of_val(&string) as c_int, c!(" connecting    %s"), (*ci).name.as_ptr());
     } else if (*ci).team == TEAM_SPECTATOR {
-        Com_sprintf(
+        com_sprintf!(
             string.as_mut_ptr(),
             size_of_val(&string) as c_int,
             c!(" SPECT %3i %4i %s"),
@@ -156,7 +156,7 @@ unsafe fn CG_DrawClientScore(y: c_int, score: *mut score_t, color: *mut f32, fad
             (*ci).name.as_ptr(),
         );
     } else {
-        Com_sprintf(
+        com_sprintf!(
             string.as_mut_ptr(),
             size_of_val(&string) as c_int,
             c!("%5i %4i %4i %s"),
@@ -293,7 +293,7 @@ pub unsafe extern "C" fn CG_DrawOldScoreboard() -> qboolean {
 
     // fragged by ... line
     if cg.killerName[0] != 0 {
-        s = va(c!("Fragged by %s"), cg.killerName.as_ptr());
+        s = va!(c!("Fragged by %s"), cg.killerName.as_ptr());
         w = CG_DrawStrlen(s) * BIGCHAR_WIDTH;
         x = (SCREEN_WIDTH - w) / 2;
         y = 40;
@@ -303,7 +303,7 @@ pub unsafe extern "C" fn CG_DrawOldScoreboard() -> qboolean {
     // current rank
     if cgs.gametype < GT_TEAM {
         if (*cg.snap).ps.persistant[PERS_TEAM as usize] != TEAM_SPECTATOR {
-            s = va(
+            s = va!(
                 c!("%s place with %i"),
                 CG_PlaceString((*cg.snap).ps.persistant[PERS_RANK as usize] + 1),
                 (*cg.snap).ps.persistant[PERS_SCORE as usize],
@@ -315,11 +315,11 @@ pub unsafe extern "C" fn CG_DrawOldScoreboard() -> qboolean {
         }
     } else {
         if cg.teamScores[0] == cg.teamScores[1] {
-            s = va(c!("Teams are tied at %i"), cg.teamScores[0]);
+            s = va!(c!("Teams are tied at %i"), cg.teamScores[0]);
         } else if cg.teamScores[0] >= cg.teamScores[1] {
-            s = va(c!("Red leads %i to %i"), cg.teamScores[0], cg.teamScores[1]);
+            s = va!(c!("Red leads %i to %i"), cg.teamScores[0], cg.teamScores[1]);
         } else {
-            s = va(c!("Blue leads %i to %i"), cg.teamScores[1], cg.teamScores[0]);
+            s = va!(c!("Blue leads %i to %i"), cg.teamScores[1], cg.teamScores[0]);
         }
 
         w = CG_DrawStrlen(s) * BIGCHAR_WIDTH;
@@ -448,7 +448,7 @@ pub unsafe extern "C" fn CG_DrawOldTourneyScoreboard() {
     ones %= 60;
     let tens = ones / 10;
     ones %= 10;
-    s = va(c!("%i:%i%i"), min, tens, ones);
+    s = va!(c!("%i:%i%i"), min, tens, ones);
 
     CG_CenterGiantLine(64.0, s);
 
@@ -460,13 +460,13 @@ pub unsafe extern "C" fn CG_DrawOldTourneyScoreboard() {
         // teamplay scoreboard
         //
         CG_DrawStringExt(8, y, c!("Red Team"), color.as_ptr(), qtrue, qtrue, GIANT_WIDTH, GIANT_HEIGHT, 0);
-        s = va(c!("%i"), cg.teamScores[0]);
+        s = va!(c!("%i"), cg.teamScores[0]);
         CG_DrawStringExt(right_x(s), y, s, color.as_ptr(), qtrue, qtrue, GIANT_WIDTH, GIANT_HEIGHT, 0);
 
         y += 64;
 
         CG_DrawStringExt(8, y, c!("Blue Team"), color.as_ptr(), qtrue, qtrue, GIANT_WIDTH, GIANT_HEIGHT, 0);
-        s = va(c!("%i"), cg.teamScores[1]);
+        s = va!(c!("%i"), cg.teamScores[1]);
         CG_DrawStringExt(right_x(s), y, s, color.as_ptr(), qtrue, qtrue, GIANT_WIDTH, GIANT_HEIGHT, 0);
     } else {
         //
@@ -482,7 +482,7 @@ pub unsafe extern "C" fn CG_DrawOldTourneyScoreboard() {
             }
 
             CG_DrawStringExt(8, y, (*ci).name.as_ptr(), color.as_ptr(), qtrue, qtrue, GIANT_WIDTH, GIANT_HEIGHT, 0);
-            s = va(c!("%i"), (*ci).score);
+            s = va!(c!("%i"), (*ci).score);
             CG_DrawStringExt(right_x(s), y, s, color.as_ptr(), qtrue, qtrue, GIANT_WIDTH, GIANT_HEIGHT, 0);
             y += 64;
         }

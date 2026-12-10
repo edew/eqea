@@ -211,6 +211,35 @@ fn bindgen_module(code: &Path, m: &Module, missionpack: bool) -> syn::File {
     f
 }
 
+/// Where the Rust view of a type differs from the C's: refimport_t's
+/// `Printf(level, fmt, ...)` and `Error(level, fmt, ...)` take the message
+/// already formatted (the renderer formats at the call site: ri_printf!),
+/// so the engine defines no C variadic for them. Same layout.
+fn rust_view(m: &Module, mut f: syn::File) -> syn::File {
+    if m.name != "tr_public_h" {
+        return f;
+    }
+    let mut n = 0;
+    for i in &mut f.items {
+        let syn::Item::Struct(s) = i else { continue };
+        if s.ident != "refimport_t" {
+            continue;
+        }
+        for field in &mut s.fields {
+            let name = field.ident.as_ref().map(|i| i.to_string());
+            if let Some(level @ ("Printf" | "Error")) = name.as_deref() {
+                let level = syn::Ident::new(if level == "Printf" { "printLevel" } else { "errorLevel" }, field.ident.as_ref().unwrap().span());
+                field.ty = syn::parse_quote! {
+                    ::core::option::Option<unsafe extern "C" fn(#level: ::core::ffi::c_int, msg: *const ::core::ffi::c_char)>
+                };
+                n += 1;
+            }
+        }
+    }
+    assert_eq!(n, 2, "refimport_t's Printf and Error");
+    f
+}
+
 fn regex_escape(s: &str) -> String {
     let mut o = String::new();
     for c in s.chars() {
@@ -466,7 +495,7 @@ pub fn generate(code: &Path) -> Vec<(String, String)> {
                 let text = |f: &syn::File| quote::ToTokens::to_token_stream(f).to_string();
                 assert_eq!(text(&f), text(&bindgen_module(code, m, true)), "{} differs with MISSIONPACK", m.name);
             }
-            inline_anon_enums(f)
+            rust_view(m, inline_anon_enums(f))
         })
         .collect();
     // Each name is defined once. A struct a header only declares (`typedef

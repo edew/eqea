@@ -1,7 +1,8 @@
 //! q_shared.c and q_math.c, the stateless support routines that the engine
 //! and every game module link, plus what all the ports need to stand in for
-//! C: variadic entry points (`variadic`), C's float-to-int conversion and
-//! libc's string calls.
+//! C: the printf-style call-site macros (`va!`, `com_printf!` ...), the
+//! one variadic entry point id's module ABI needs (`variadic`), C's
+//! float-to-int conversion and libc's string calls.
 //!
 //! One copy for the engine and the game modules linked into it. A function
 //! or global keeps its C name (`#[no_mangle]`) only where C calls it by
@@ -12,6 +13,90 @@
 //! version 2 or later. The C it replaces is Copyright (C) 1999-2005 Id
 //! Software, Inc.
 #![allow(non_snake_case, non_upper_case_globals, clippy::missing_safety_doc)]
+
+use std::ffi::{c_char, c_int};
+
+/// A C format and its arguments, as the call-site macros (`va!`,
+/// `com_printf!`, `com_error!` ...) hand them to the function that owns
+/// the buffer: called once with that buffer and its size, it formats with
+/// libc's `snprintf` (so glibc's formatting and the C's truncation stay
+/// exactly the C's) and returns snprintf's result. The arguments are
+/// evaluated when it is called, which each such function does first,
+/// before anything else it does, as the C evaluated them before the call.
+pub type Fmt<'a> = &'a mut dyn FnMut(*mut c_char, usize) -> c_int;
+
+/// `cfmt!(fmt, args...)`: the [`Fmt`] of a C format and its arguments.
+/// The arguments are passed to C's `...` as they are: integers as
+/// `c_int`/`c_long`, floats as `f64`, strings as pointers.
+#[macro_export]
+macro_rules! cfmt {
+    ($fmt:expr $(, $a:expr)* $(,)?) => {
+        &mut |__cfmt_buf: *mut ::std::ffi::c_char, __cfmt_size: usize| -> ::std::ffi::c_int {
+            #[allow(unused_unsafe)]
+            let n = unsafe { $crate::libc::snprintf(__cfmt_buf, __cfmt_size, $fmt $(, $a)*) };
+            n
+        }
+    };
+}
+
+/// q_shared.c's `va(fmt, ...)`: the formatted string in one of two
+/// rotating 32000-byte buffers (so it can be nested once).
+#[macro_export]
+macro_rules! va {
+    ($($t:tt)*) => {
+        $crate::q_shared::va_fmt($crate::cfmt!($($t)*))
+    };
+}
+
+/// q_shared.c's `Com_sprintf(dest, size, fmt, ...)`
+#[macro_export]
+macro_rules! com_sprintf {
+    ($dest:expr, $size:expr, $($t:tt)*) => {
+        $crate::q_shared::com_sprintf_fmt($dest, $size, $crate::cfmt!($($t)*))
+    };
+}
+
+/// The engine's `Com_Printf(fmt, ...)` (common.c). A game module has its
+/// own, which shadows this one inside the module's crate.
+#[macro_export]
+macro_rules! com_printf {
+    ($($t:tt)*) => {
+        $crate::q_shared::com_printf_fmt($crate::cfmt!($($t)*))
+    };
+}
+
+/// The engine's `Com_DPrintf(fmt, ...)`: shown only with `developer` set
+#[macro_export]
+macro_rules! com_dprintf {
+    ($($t:tt)*) => {
+        $crate::q_shared::com_dprintf_fmt($crate::cfmt!($($t)*))
+    };
+}
+
+/// The engine's `Com_Error(level, fmt, ...)`: does not return. A game
+/// module has its own, which shadows this one inside the module's crate.
+#[macro_export]
+macro_rules! com_error {
+    ($level:expr, $($t:tt)*) => {
+        $crate::q_shared::com_error_fmt($level, $crate::cfmt!($($t)*))
+    };
+}
+
+/// q_shared.c's `COM_ParseError(fmt, ...)`
+#[macro_export]
+macro_rules! com_parse_error {
+    ($($t:tt)*) => {
+        $crate::q_shared::com_parse_error_fmt($crate::cfmt!($($t)*))
+    };
+}
+
+/// q_shared.c's `COM_ParseWarning(fmt, ...)`
+#[macro_export]
+macro_rules! com_parse_warning {
+    ($($t:tt)*) => {
+        $crate::q_shared::com_parse_warning_fmt($crate::cfmt!($($t)*))
+    };
+}
 
 pub mod libc;
 pub mod q_math;

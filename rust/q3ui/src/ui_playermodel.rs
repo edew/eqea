@@ -369,7 +369,7 @@ unsafe fn PlayerModel_BuildList() {
 
         if strcmp(dirptr, c!(".")) != 0 && strcmp(dirptr, c!("..")) != 0 {
             // iterate all skin files in directory
-            let numfiles = trap_FS_GetFileList(va(c!("models/players/%s"), dirptr), c!("tga"), filelist.as_mut_ptr(), 2048);
+            let numfiles = trap_FS_GetFileList(va!(c!("models/players/%s"), dirptr), c!("tga"), filelist.as_mut_ptr(), 2048);
             let mut fileptr = filelist.as_mut_ptr();
             let mut j = 0;
             while j < numfiles && s.nummodels < MAX_PLAYERMODELS {
@@ -381,7 +381,7 @@ unsafe fn PlayerModel_BuildList() {
                 if Q_stricmpn(skinname.as_ptr(), c!("icon_"), 5) == 0 {
                     let n = s.nummodels as usize;
                     s.nummodels += 1;
-                    Com_sprintf(
+                    com_sprintf!(
                         s.modelnames[n].as_mut_ptr(),
                         128,
                         c!("models/players/%s/%s"),
@@ -393,7 +393,7 @@ unsafe fn PlayerModel_BuildList() {
                 }
 
                 if precache != 0 {
-                    trap_S_RegisterSound(va(c!("sound/player/announce/%s_wins.wav"), skinname.as_ptr()), qfalse);
+                    trap_S_RegisterSound(va!(c!("sound/player/announce/%s_wins.wav"), skinname.as_ptr()), qfalse);
                 }
 
                 j += 1;

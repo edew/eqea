@@ -691,7 +691,7 @@ pub unsafe extern "C" fn Item_YesNo_HandleKey(item: *mut itemDef_t, key: c_int) 
         if key == K_MOUSE1 as c_int || key == K_ENTER as c_int || key == K_MOUSE2 as c_int || key == K_MOUSE3 as c_int {
             (*DC).setCVar.unwrap()(
                 (*item).cvar,
-                va(c"%i".as_ptr(), ((*DC).getCVarValue.unwrap()((*item).cvar) == 0.0) as c_int),
+                va!(c"%i".as_ptr(), ((*DC).getCVarValue.unwrap()((*item).cvar) == 0.0) as c_int),
             );
             return qtrue;
         }
@@ -781,9 +781,9 @@ pub unsafe extern "C" fn Item_Multi_HandleKey(item: *mut itemDef_t, key: c_int) 
                 } else {
                     let value: f32 = *(addr_of_mut!((*multiPtr).cvarValue) as *mut f32).offset(current as isize);
                     if c_ftoi(value) as f32 == value {
-                        (*DC).setCVar.unwrap()((*item).cvar, va(c"%i".as_ptr(), c_ftoi(value)));
+                        (*DC).setCVar.unwrap()((*item).cvar, va!(c"%i".as_ptr(), c_ftoi(value)));
                     } else {
-                        (*DC).setCVar.unwrap()((*item).cvar, va(c"%f".as_ptr(), value as f64));
+                        (*DC).setCVar.unwrap()((*item).cvar, va!(c"%f".as_ptr(), value as f64));
                     }
                 }
                 return qtrue;
@@ -1076,7 +1076,7 @@ unsafe fn Scroll_Slider_ThumbFunc(p: *mut c_void) {
     value = (value as f64 / SLIDER_WIDTH) as f32;
     value *= (*editDef).maxVal - (*editDef).minVal;
     value += (*editDef).minVal;
-    (*DC).setCVar.unwrap()((*(*si).item).cvar, va(c"%f".as_ptr(), value as f64));
+    (*DC).setCVar.unwrap()((*(*si).item).cvar, va!(c"%f".as_ptr(), value as f64));
 }
 
 pub unsafe extern "C" fn Item_StartCapture(item: *mut itemDef_t, key: c_int) {
@@ -1159,7 +1159,7 @@ pub unsafe extern "C" fn Item_Slider_HandleKey(item: *mut itemDef_t, key: c_int,
                     // vm fuckage
                     // value = (((float)(DC->cursorx - x)/ SLIDER_WIDTH) * (editDef->maxVal - editDef->minVal));
                     value += (*editDef).minVal;
-                    (*DC).setCVar.unwrap()((*item).cvar, va(c"%f".as_ptr(), value as f64));
+                    (*DC).setCVar.unwrap()((*item).cvar, va!(c"%f".as_ptr(), value as f64));
                     return qtrue;
                 }
             }

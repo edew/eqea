@@ -25,12 +25,9 @@ use std::ptr::{addr_of_mut, write_bytes};
 
 use q3shared::c;
 use q3shared::libc::{rand, srand, strcmp, strlen};
-use q3shared::q_shared::{com_sprintf as Com_sprintf, va_, Info_ValueForKey, Q_strncpyz};
+use q3shared::q_shared::{Info_ValueForKey, Q_strncpyz};
 use qcommon::cm::load::{CM_ClearMap, CM_LoadMap};
-use qcommon::common::{
-    com_dedicated, com_errorEntered, com_frameTime, com_sv_running, Com_Error, Com_Milliseconds, Com_Printf, CopyString,
-    Hunk_Alloc, Hunk_AllocateTempMemory, Hunk_Clear, Hunk_FreeTempMemory, Hunk_SetMark, Z_Free, Z_Malloc,
-};
+use qcommon::common::{com_dedicated, com_errorEntered, com_frameTime, com_sv_running, Com_Milliseconds, CopyString, Hunk_Alloc, Hunk_AllocateTempMemory, Hunk_Clear, Hunk_FreeTempMemory, Hunk_SetMark, Z_Free, Z_Malloc};
 use qcommon::cvar::{cvar_modifiedFlags, Cvar_Get, Cvar_InfoString, Cvar_InfoString_Big, Cvar_Set, Cvar_VariableValue};
 use qcommon::files::{
     FS_ClearPakReferences, FS_FCloseFile, FS_FOpenFileRead, FS_LoadedPakChecksums, FS_LoadedPakNames,
@@ -53,7 +50,7 @@ pub(crate) unsafe fn SV_SetConfigstring(index: c_int, mut val: *const c_char) {
     let maxChunkSize: c_int = MAX_STRING_CHARS - 24;
 
     if index < 0 || index >= MAX_CONFIGSTRINGS {
-        Com_Error(ERR_DROP as c_int, c!("SV_SetConfigstring: bad index %i\n"), index);
+        com_error!(ERR_DROP as c_int, c!("SV_SetConfigstring: bad index %i\n"), index);
     }
 
     if val.is_null() {
@@ -116,10 +113,10 @@ pub(crate) unsafe fn SV_SetConfigstring(index: c_int, mut val: *const c_char) {
 
 pub(crate) unsafe fn SV_GetConfigstring(index: c_int, buffer: *mut c_char, bufferSize: c_int) {
     if bufferSize < 1 {
-        Com_Error(ERR_DROP as c_int, c!("SV_GetConfigstring: bufferSize == %i"), bufferSize);
+        com_error!(ERR_DROP as c_int, c!("SV_GetConfigstring: bufferSize == %i"), bufferSize);
     }
     if index < 0 || index >= MAX_CONFIGSTRINGS {
-        Com_Error(ERR_DROP as c_int, c!("SV_GetConfigstring: bad index %i\n"), index);
+        com_error!(ERR_DROP as c_int, c!("SV_GetConfigstring: bad index %i\n"), index);
     }
     if sv.configstrings[index as usize].is_null() {
         *buffer = 0;
@@ -131,7 +128,7 @@ pub(crate) unsafe fn SV_GetConfigstring(index: c_int, buffer: *mut c_char, buffe
 
 pub(crate) unsafe fn SV_SetUserinfo(index: c_int, mut val: *const c_char) {
     if index < 0 || index >= (*sv_maxclients).integer {
-        Com_Error(ERR_DROP as c_int, c!("SV_SetUserinfo: bad index %i\n"), index);
+        com_error!(ERR_DROP as c_int, c!("SV_SetUserinfo: bad index %i\n"), index);
     }
 
     if val.is_null() {
@@ -145,10 +142,10 @@ pub(crate) unsafe fn SV_SetUserinfo(index: c_int, mut val: *const c_char) {
 
 pub(crate) unsafe fn SV_GetUserinfo(index: c_int, buffer: *mut c_char, bufferSize: c_int) {
     if bufferSize < 1 {
-        Com_Error(ERR_DROP as c_int, c!("SV_GetUserinfo: bufferSize == %i"), bufferSize);
+        com_error!(ERR_DROP as c_int, c!("SV_GetUserinfo: bufferSize == %i"), bufferSize);
     }
     if index < 0 || index >= (*sv_maxclients).integer {
-        Com_Error(ERR_DROP as c_int, c!("SV_GetUserinfo: bad index %i\n"), index);
+        com_error!(ERR_DROP as c_int, c!("SV_GetUserinfo: bad index %i\n"), index);
     }
     Q_strncpyz(buffer, (*svs.clients.offset(index as isize)).userinfo.as_ptr(), bufferSize);
 }
@@ -179,9 +176,9 @@ pub(crate) unsafe fn SV_BoundMaxClients(minimum: c_int) {
     (*sv_maxclients).modified = 0;
 
     if (*sv_maxclients).integer < minimum {
-        Cvar_Set(c!("sv_maxclients"), va_(c!("%i"), minimum));
+        Cvar_Set(c!("sv_maxclients"), va!(c!("%i"), minimum));
     } else if (*sv_maxclients).integer > MAX_CLIENTS {
-        Cvar_Set(c!("sv_maxclients"), va_(c!("%i"), MAX_CLIENTS));
+        Cvar_Set(c!("sv_maxclients"), va!(c!("%i"), MAX_CLIENTS));
     }
 }
 
@@ -201,7 +198,7 @@ unsafe fn num_snapshot_entities() -> c_int {
 /// the menu system first.
 pub(crate) unsafe fn SV_Startup() {
     if svs.initialized != 0 {
-        Com_Error(ERR_FATAL as c_int, c!("SV_Startup: svs.initialized"));
+        com_error!(ERR_FATAL as c_int, c!("SV_Startup: svs.initialized"));
     }
     SV_BoundMaxClients(1);
 
@@ -283,7 +280,7 @@ pub(crate) unsafe fn SV_TouchCGame() {
     let mut f: fileHandle_t = 0;
     let mut filename = [0 as c_char; MAX_QPATH as usize];
 
-    Com_sprintf(filename.as_mut_ptr(), filename.len() as c_int, c!("vm/%s.qvm"), c!("cgame"));
+    com_sprintf!(filename.as_mut_ptr(), filename.len() as c_int, c!("vm/%s.qvm"), c!("cgame"));
     FS_FOpenFileRead(filename.as_ptr(), &mut f, 0);
     if f != 0 {
         FS_FCloseFile(f);
@@ -304,8 +301,8 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) {
     // shut down the existing game if it is running
     SV_ShutdownGameProgs();
 
-    Com_Printf(c!("------ Server Initialization ------\n"));
-    Com_Printf(c!("Server: %s\n"), server);
+    com_printf!(c!("------ Server Initialization ------\n"));
+    com_printf!(c!("Server: %s\n"), server);
 
     // if not running a dedicated server CL_MapLoading will connect the client to the server
     // also print some status stuff
@@ -364,18 +361,18 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) {
     sv.checksumFeed = ((r1 << 16) ^ r2) ^ Com_Milliseconds();
     FS_Restart(sv.checksumFeed);
 
-    CM_LoadMap(va_(c!("maps/%s.bsp"), server), 0, &mut checksum);
+    CM_LoadMap(va!(c!("maps/%s.bsp"), server), 0, &mut checksum);
 
     // set serverinfo visible name
     Cvar_Set(c!("mapname"), server);
 
-    Cvar_Set(c!("sv_mapChecksum"), va_(c!("%i"), checksum));
+    Cvar_Set(c!("sv_mapChecksum"), va!(c!("%i"), checksum));
 
     // serverid should be different each time
     sv.serverId = com_frameTime;
     sv.restartedServerId = sv.serverId; // I suppose the init here is just to be safe
     sv.checksumFeedServerId = sv.serverId;
-    Cvar_Set(c!("sv_serverid"), va_(c!("%i"), sv.serverId));
+    Cvar_Set(c!("sv_serverid"), va!(c!("%i"), sv.serverId));
 
     // clear physics interaction links
     SV_ClearWorld();
@@ -451,7 +448,7 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) {
         let mut p = FS_LoadedPakChecksums();
         Cvar_Set(c!("sv_paks"), p);
         if strlen(p) == 0 {
-            Com_Printf(c!("WARNING: sv_pure set but no PK3 files loaded\n"));
+            com_printf!(c!("WARNING: sv_pure set but no PK3 files loaded\n"));
         }
         p = FS_LoadedPakNames();
         Cvar_Set(c!("sv_pakNames"), p);
@@ -491,7 +488,7 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) {
 
     Hunk_SetMark();
 
-    Com_Printf(c!("-----------------------------------\n"));
+    com_printf!(c!("-----------------------------------\n"));
 }
 
 /// Only called at main exe startup, not for each game
@@ -504,7 +501,7 @@ pub unsafe extern "C" fn SV_Init() {
     Cvar_Get(c!("timelimit"), c!("0"), CVAR_SERVERINFO);
     sv_gametype = Cvar_Get(c!("g_gametype"), c!("0"), CVAR_SERVERINFO | CVAR_LATCH);
     Cvar_Get(c!("sv_keywords"), c!(""), CVAR_SERVERINFO);
-    Cvar_Get(c!("protocol"), va_(c!("%i"), PROTOCOL_VERSION), CVAR_SERVERINFO | CVAR_ROM);
+    Cvar_Get(c!("protocol"), va!(c!("%i"), PROTOCOL_VERSION), CVAR_SERVERINFO | CVAR_ROM);
     sv_mapname = Cvar_Get(c!("mapname"), c!("nomap"), CVAR_SERVERINFO | CVAR_ROM);
     sv_privateClients = Cvar_Get(c!("sv_privateClients"), c!("0"), CVAR_SERVERINFO);
     sv_hostname = Cvar_Get(c!("sv_hostname"), c!("noname"), CVAR_SERVERINFO | CVAR_ARCHIVE);
@@ -585,7 +582,7 @@ pub unsafe extern "C" fn SV_Shutdown(finalmsg: *mut c_char) {
         return;
     }
 
-    Com_Printf(c!("----- Server Shutdown -----\n"));
+    com_printf!(c!("----- Server Shutdown -----\n"));
 
     if !svs.clients.is_null() && com_errorEntered == 0 {
         SV_FinalMessage(finalmsg);
@@ -607,7 +604,7 @@ pub unsafe extern "C" fn SV_Shutdown(finalmsg: *mut c_char) {
     Cvar_Set(c!("sv_running"), c!("0"));
     Cvar_Set(c!("ui_singlePlayerActive"), c!("0"));
 
-    Com_Printf(c!("---------------------------\n"));
+    com_printf!(c!("---------------------------\n"));
 
     // disconnect any local clients
     CL_Disconnect(0);

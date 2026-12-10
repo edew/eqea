@@ -87,10 +87,10 @@ pub unsafe extern "C" fn CG_SetInitialSnapshot(snap: *mut snapshot_t) {
 /// passed
 unsafe fn CG_TransitionSnapshot() {
     if cg.snap.is_null() {
-        CG_Error(c!("CG_TransitionSnapshot: NULL cg.snap"));
+        cg_error!(c!("CG_TransitionSnapshot: NULL cg.snap"));
     }
     if cg.nextSnap.is_null() {
-        CG_Error(c!("CG_TransitionSnapshot: NULL cg.nextSnap"));
+        cg_error!(c!("CG_TransitionSnapshot: NULL cg.nextSnap"));
     }
 
     // execute any server string commands before transitioning entities
@@ -197,7 +197,7 @@ unsafe fn CG_SetNextSnap(snap: *mut snapshot_t) {
 /// if the client system fails to return a valid snapshot.
 unsafe fn CG_ReadNextSnapshot() -> *mut snapshot_t {
     if cg.latestSnapshotNum > cgs.processedSnapshotNum.wrapping_add(1000) {
-        CG_Printf(
+        cg_printf!(
             c!("WARNING: CG_ReadNextSnapshot: way out of range, %i > %i"),
             cg.latestSnapshotNum,
             cgs.processedSnapshotNum,
@@ -257,7 +257,7 @@ pub unsafe extern "C" fn CG_ProcessSnapshots() {
     if n != cg.latestSnapshotNum {
         if n < cg.latestSnapshotNum {
             // this should never happen
-            CG_Error(c!("CG_ProcessSnapshots: n < cg.latestSnapshotNum"));
+            cg_error!(c!("CG_ProcessSnapshots: n < cg.latestSnapshotNum"));
         }
         cg.latestSnapshotNum = n;
     }
@@ -297,7 +297,7 @@ pub unsafe extern "C" fn CG_ProcessSnapshots() {
 
             // if time went backwards, we have a level restart
             if (*cg.nextSnap).serverTime < (*cg.snap).serverTime {
-                CG_Error(c!("CG_ProcessSnapshots: Server time went backwards"));
+                cg_error!(c!("CG_ProcessSnapshots: Server time went backwards"));
             }
         }
 
@@ -312,13 +312,13 @@ pub unsafe extern "C" fn CG_ProcessSnapshots() {
 
     // assert our valid conditions upon exiting
     if cg.snap.is_null() {
-        CG_Error(c!("CG_ProcessSnapshots: cg.snap == NULL"));
+        cg_error!(c!("CG_ProcessSnapshots: cg.snap == NULL"));
     }
     if cg.time < (*cg.snap).serverTime {
         // this can happen right after a vid_restart
         cg.time = (*cg.snap).serverTime;
     }
     if !cg.nextSnap.is_null() && (*cg.nextSnap).serverTime <= cg.time {
-        CG_Error(c!("CG_ProcessSnapshots: cg.nextSnap->serverTime <= cg.time"));
+        cg_error!(c!("CG_ProcessSnapshots: cg.nextSnap->serverTime <= cg.time"));
     }
 }

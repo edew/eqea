@@ -17,10 +17,10 @@
 //!   comparison tests (rust/q3ref-cgame) link the module and take what they
 //!   call by path (dllEntry and vmMain from the crate root), so rustc's
 //!   dead-code lint sees the rest.
-//! - A variadic function defined here (CG_Printf, ...) is defined with
-//!   `q3shared::variadic!`'s const form inside a submodule: a constant C
-//!   function pointer, no C symbol, so both variants and the engine link
-//!   into one executable.
+//! - A C variadic defined here (CG_Printf, ...) is a call-site macro
+//!   (cg_printf! ...) that formats with libc's snprintf into the buffer of
+//!   a plain function (CG_Printf_fmt ...): no C symbol, so both variants
+//!   and the engine link into one executable.
 //! - Vectors are raw pointers (`*mut vec_t`), as in C: the macros of
 //!   q_shared.h (VectorCopy, DotProduct, ...) are functions on pointers.
 //! - bg_misc.c, bg_pmove.c and bg_slidemove.c are the ports in rust/q3bg,
@@ -40,8 +40,33 @@ pub use std::ptr::{addr_of, addr_of_mut, null, null_mut};
 pub use q3shared::libc::*;
 pub use q3shared::q_math::*;
 pub use q3shared::q_shared::*;
-pub use q3shared::q_shared::{com_sprintf as Com_sprintf, va_ as va};
-pub use q3shared::{c, c_dtoi, c_ftoi, VaList};
+pub use q3shared::{c, c_dtoi, c_ftoi, Fmt};
+
+// The module's C variadics (cg_main.c's CG_Printf, CG_Error, Com_Printf and
+// Com_Error) as call-site macros: the format is formatted with libc's
+// snprintf into the C's buffer by the function each names. These
+// com_printf! and com_error! are the module's own (q_shared.c and bg_*.c
+// call them), and shadow q3shared's (the engine's) in this crate.
+macro_rules! cg_printf {
+    ($($t:tt)*) => {
+        $crate::cgame::cg_main::CG_Printf_fmt(q3shared::cfmt!($($t)*))
+    };
+}
+macro_rules! cg_error {
+    ($($t:tt)*) => {
+        $crate::cgame::cg_main::CG_Error_fmt(q3shared::cfmt!($($t)*))
+    };
+}
+macro_rules! com_printf {
+    ($($t:tt)*) => {
+        $crate::cgame::cg_main::Com_Printf_fmt(q3shared::cfmt!($($t)*))
+    };
+}
+macro_rules! com_error {
+    ($level:expr, $($t:tt)*) => {
+        $crate::cgame::cg_main::Com_Error_fmt($level, q3shared::cfmt!($($t)*))
+    };
+}
 
 // ---- the headers ----
 // shared with qagame: rust/q3bg

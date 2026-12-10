@@ -336,16 +336,16 @@ pub unsafe fn LAN_GetServerInfo(source: c_int, n: c_int, buf: *mut c_char, bufle
         *buf = 0;
         Info_SetValueForKey(info_p, c!("hostname"), server.hostName.as_ptr());
         Info_SetValueForKey(info_p, c!("mapname"), server.mapName.as_ptr());
-        Info_SetValueForKey(info_p, c!("clients"), va(c!("%i"), server.clients));
-        Info_SetValueForKey(info_p, c!("sv_maxclients"), va(c!("%i"), server.maxClients));
-        Info_SetValueForKey(info_p, c!("ping"), va(c!("%i"), server.ping));
-        Info_SetValueForKey(info_p, c!("minping"), va(c!("%i"), server.minPing));
-        Info_SetValueForKey(info_p, c!("maxping"), va(c!("%i"), server.maxPing));
+        Info_SetValueForKey(info_p, c!("clients"), va!(c!("%i"), server.clients));
+        Info_SetValueForKey(info_p, c!("sv_maxclients"), va!(c!("%i"), server.maxClients));
+        Info_SetValueForKey(info_p, c!("ping"), va!(c!("%i"), server.ping));
+        Info_SetValueForKey(info_p, c!("minping"), va!(c!("%i"), server.minPing));
+        Info_SetValueForKey(info_p, c!("maxping"), va!(c!("%i"), server.maxPing));
         Info_SetValueForKey(info_p, c!("game"), server.game.as_ptr());
-        Info_SetValueForKey(info_p, c!("gametype"), va(c!("%i"), server.gameType));
-        Info_SetValueForKey(info_p, c!("nettype"), va(c!("%i"), server.netType));
+        Info_SetValueForKey(info_p, c!("gametype"), va!(c!("%i"), server.gameType));
+        Info_SetValueForKey(info_p, c!("nettype"), va!(c!("%i"), server.netType));
         Info_SetValueForKey(info_p, c!("addr"), NET_AdrToString(server.adr));
-        Info_SetValueForKey(info_p, c!("punkbuster"), va(c!("%i"), server.punkbuster));
+        Info_SetValueForKey(info_p, c!("punkbuster"), va!(c!("%i"), server.punkbuster));
         Q_strncpyz(buf, info_p, buflen);
     } else if !buf.is_null() {
         *buf = 0;
@@ -711,11 +711,11 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
 
     match n {
         UI_ERROR => {
-            Com_Error(ERR_DROP as c_int, c!("%s"), vms(1));
+            com_error!(ERR_DROP as c_int, c!("%s"), vms(1));
         }
 
         UI_PRINT => {
-            Com_Printf(c!("%s"), vms(1));
+            com_printf!(c!("%s"), vms(1));
             0
         }
 
@@ -1061,7 +1061,7 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         UI_REAL_TIME => Com_RealTime(out(1, size_of::<qtime_t>()) as _) as isize,
 
         UI_CIN_PLAYCINEMATIC => {
-            Com_DPrintf(c!("UI_CIN_PlayCinematic\n"));
+            com_dprintf!(c!("UI_CIN_PlayCinematic\n"));
             CIN_PlayCinematic(vms(1), a(2) as _, a(3) as _, a(4) as _, a(5) as _, a(6) as _) as isize
         }
 
@@ -1087,7 +1087,7 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         UI_VERIFY_CDKEY => CL_CDKeyValidate(vms(1), vms(2)) as isize,
 
         _ => {
-            Com_Error(ERR_DROP as c_int, c!("Bad UI system trap: %i"), num as c_int);
+            com_error!(ERR_DROP as c_int, c!("Bad UI system trap: %i"), num as c_int);
         }
     }
 }
@@ -1128,7 +1128,7 @@ pub unsafe fn CL_InitUI() {
     }
     uivm = vm_create(c!("ui"), Syscalls::Rust(CL_UISystemCalls), interpret);
     if uivm.is_null() {
-        Com_Error(ERR_FATAL as c_int, c!("VM_Create on UI failed"));
+        com_error!(ERR_FATAL as c_int, c!("VM_Create on UI failed"));
     }
 
     // sanity check
@@ -1138,7 +1138,7 @@ pub unsafe fn CL_InitUI() {
         // init for this gamestate
         vm_call(uivm, UI_INIT as c_int, &[(cls.state >= CA_AUTHORIZING && cls.state < CA_ACTIVE) as c_int]);
     } else if v != UI_API_VERSION {
-        Com_Error(ERR_DROP as c_int, c!("User Interface is version %d, expected %d"), v, UI_API_VERSION);
+        com_error!(ERR_DROP as c_int, c!("User Interface is version %d, expected %d"), v, UI_API_VERSION);
         // cls.uiStarted = qfalse; (after the Com_Error: never reached)
     } else {
         // init for this gamestate

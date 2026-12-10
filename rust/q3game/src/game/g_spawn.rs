@@ -218,7 +218,7 @@ returning qfalse if not found
 */
 pub unsafe extern "C" fn G_CallSpawn(ent: *mut gentity_t) -> qboolean {
     if (*ent).classname.is_null() {
-        G_Printf(c!("G_CallSpawn: NULL classname\n"));
+        g_printf!(c!("G_CallSpawn: NULL classname\n"));
         return qfalse;
     }
 
@@ -244,7 +244,7 @@ pub unsafe extern "C" fn G_CallSpawn(ent: *mut gentity_t) -> qboolean {
         }
         s = s.add(1);
     }
-    G_Printf(c!("%s doesn't have a spawn function\n"), (*ent).classname);
+    g_printf!(c!("%s doesn't have a spawn function\n"), (*ent).classname);
     qfalse
 }
 
@@ -435,7 +435,7 @@ G_AddSpawnVarToken
 pub unsafe extern "C" fn G_AddSpawnVarToken(string: *const c_char) -> *mut c_char {
     let l: c_int = strlen(string) as c_int;
     if level.numSpawnVarChars + l + 1 > MAX_SPAWN_VARS_CHARS {
-        G_Error(c!("G_AddSpawnVarToken: MAX_SPAWN_CHARS"));
+        g_error!(c!("G_AddSpawnVarToken: MAX_SPAWN_CHARS"));
     }
 
     let dest = (addr_of_mut!(level.spawnVarChars) as *mut c_char).add(level.numSpawnVarChars as usize);
@@ -469,14 +469,14 @@ pub unsafe extern "C" fn G_ParseSpawnVars() -> qboolean {
         return qfalse;
     }
     if com_token[0] != b'{' as c_char {
-        G_Error(c!("G_ParseSpawnVars: found %s when expecting {"), com_token.as_ptr());
+        g_error!(c!("G_ParseSpawnVars: found %s when expecting {"), com_token.as_ptr());
     }
 
     // go through all the key / value pairs
     loop {
         // parse key
         if trap_GetEntityToken(keyname.as_mut_ptr(), size_of_val(&keyname) as c_int) == 0 {
-            G_Error(c!("G_ParseSpawnVars: EOF without closing brace"));
+            g_error!(c!("G_ParseSpawnVars: EOF without closing brace"));
         }
 
         if keyname[0] == b'}' as c_char {
@@ -485,14 +485,14 @@ pub unsafe extern "C" fn G_ParseSpawnVars() -> qboolean {
 
         // parse value
         if trap_GetEntityToken(com_token.as_mut_ptr(), size_of_val(&com_token) as c_int) == 0 {
-            G_Error(c!("G_ParseSpawnVars: EOF without closing brace"));
+            g_error!(c!("G_ParseSpawnVars: EOF without closing brace"));
         }
 
         if com_token[0] == b'}' as c_char {
-            G_Error(c!("G_ParseSpawnVars: closing brace without data"));
+            g_error!(c!("G_ParseSpawnVars: closing brace without data"));
         }
         if level.numSpawnVars == MAX_SPAWN_VARS {
-            G_Error(c!("G_ParseSpawnVars: MAX_SPAWN_VARS"));
+            g_error!(c!("G_ParseSpawnVars: MAX_SPAWN_VARS"));
         }
         let n = level.numSpawnVars as usize;
         level.spawnVars[n][0] = G_AddSpawnVarToken(keyname.as_ptr());
@@ -515,13 +515,13 @@ pub unsafe extern "C" fn SP_worldspawn() {
 
     G_SpawnString(c!("classname"), c!(""), &mut s);
     if Q_stricmp(s, c!("worldspawn")) != 0 {
-        G_Error(c!("SP_worldspawn: The first entity isn't 'worldspawn'"));
+        g_error!(c!("SP_worldspawn: The first entity isn't 'worldspawn'"));
     }
 
     // make some data visible to connecting client
     trap_SetConfigstring(CS_GAME_VERSION as c_int, GAME_VERSION.as_ptr() as *const c_char);
 
-    trap_SetConfigstring(CS_LEVEL_START_TIME as c_int, va(c!("%i"), level.startTime));
+    trap_SetConfigstring(CS_LEVEL_START_TIME as c_int, va!(c!("%i"), level.startTime));
 
     G_SpawnString(c!("music"), c!(""), &mut s);
     trap_SetConfigstring(CS_MUSIC as c_int, s);
@@ -552,8 +552,8 @@ pub unsafe extern "C" fn SP_worldspawn() {
     } else if g_doWarmup.integer != 0 {
         // Turn it on
         level.warmupTime = -1;
-        trap_SetConfigstring(CS_WARMUP as c_int, va(c!("%i"), level.warmupTime));
-        G_LogPrintf(c!("Warmup:\n"));
+        trap_SetConfigstring(CS_WARMUP as c_int, va!(c!("%i"), level.warmupTime));
+        g_logprintf!(c!("Warmup:\n"));
     }
 }
 
@@ -573,7 +573,7 @@ pub unsafe extern "C" fn G_SpawnEntitiesFromString() {
     // has a "spawn" function to perform any global setup
     // needed by a level (setting configstrings or cvars, etc)
     if G_ParseSpawnVars() == 0 {
-        G_Error(c!("SpawnEntities: no entities"));
+        g_error!(c!("SpawnEntities: no entities"));
     }
     SP_worldspawn();
 

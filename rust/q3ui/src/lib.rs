@@ -15,10 +15,9 @@
 //!   Globals with external linkage are `pub static mut`; a
 //!   `static` global is a private `static mut` with the C's name (the
 //!   lockstep test finds both by their path in the symbol table).
-//! - A variadic function defined here (Com_Printf, ...) is defined with
-//!   `q3shared::variadic!`'s const form inside a private submodule: a
-//!   constant C function pointer, no C symbol, so every module and the
-//!   engine link into one executable.
+//! - A C variadic defined here (Com_Printf, Com_Error) is a call-site
+//!   macro (com_printf! ...) that formats with libc's snprintf into the
+//!   buffer of a plain function (Com_Printf_fmt ...).
 //! - The headers shared with qagame and cgame (q_shared.h, bg_public.h) and
 //!   bg_misc.c are rust/q3bg's, included by `#[path]`.
 //!
@@ -26,6 +25,9 @@
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals, static_mut_refs)]
 #![allow(unused_imports, unused_unsafe, clippy::all)]
+
+#[macro_use]
+extern crate q3shared;
 
 /// A module of the port: `pub` with feature test-api, for the comparison
 /// tests (rust/q3ref-ui), which link the crate and read its globals by
@@ -49,8 +51,22 @@ pub use std::ptr::{addr_of, addr_of_mut, null, null_mut};
 pub use q3shared::libc::*;
 pub use q3shared::q_math::*;
 pub use q3shared::q_shared::*;
-pub use q3shared::q_shared::{com_sprintf as Com_sprintf, va_ as va};
-pub use q3shared::{c, c_dtoi, c_ftoi, VaList};
+pub use q3shared::{c, c_dtoi, c_ftoi, Fmt};
+
+// q_shared.h's Com_Printf and Com_Error, the module's own (ui_atoms.c's),
+// as call-site macros: the format is formatted with libc's snprintf into
+// the C's buffer by the function each names. They shadow q3shared's (the
+// engine's) in this crate.
+macro_rules! com_printf {
+    ($($t:tt)*) => {
+        $crate::ui_atoms::Com_Printf_fmt(q3shared::cfmt!($($t)*))
+    };
+}
+macro_rules! com_error {
+    ($level:expr, $($t:tt)*) => {
+        $crate::ui_atoms::Com_Error_fmt($level, q3shared::cfmt!($($t)*))
+    };
+}
 
 #[path = "../../q3bg/bg_public_h.rs"]
 pub mod bg_public_h;

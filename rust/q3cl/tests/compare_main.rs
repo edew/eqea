@@ -86,8 +86,6 @@ extern "C" {
     // cl_main_ref.c's accessors
     fn ref_CL_SetServerInfoByAddress(from: netadr_t, info: *const c_char, ping: c_int);
 
-    #[link_name = "CL_RefPrintf"]
-    fn port_CL_RefPrintf(level: c_int, fmt: *const c_char, ...);
 
     // qcommon's (shared by both sides)
     fn Cmd_TokenizeString(text: *const c_char);
@@ -1576,7 +1574,12 @@ proptest! {
             let t = CString::new(text).unwrap();
             let logs = run(
                 || {},
-                || port_CL_RefPrintf(level, c"%s|%d|%.3f|%x\n".as_ptr(), t.as_ptr(), value, f, value),
+                || {
+                    // as the renderer's ri_printf! formats for ri.Printf
+                    let mut m = [0 as c_char; 4096];
+                    q3shared::libc::snprintf(m.as_mut_ptr(), m.len(), c"%s|%d|%.3f|%x\n".as_ptr(), t.as_ptr(), value, f, value);
+                    pm::CL_RefPrint(level, m.as_ptr())
+                },
                 || ref_CL_RefPrintf(level, c"%s|%d|%.3f|%x\n".as_ptr(), t.as_ptr(), value, f, value),
             );
             compare("CL_RefPrintf", logs, false);

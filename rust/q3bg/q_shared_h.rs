@@ -160,6 +160,6 @@ pub fn ColorIndex(c: c_int) -> c_int {
 // ---- functions q_shared.h declares that the module including it defines ----
 
 // Com_Error and Com_Printf: each module defines its own (g_main.rs,
-// cg_main.rs, ui_atoms.rs), C variadics without a C symbol, so the modules
-// and the engine link into one executable; q3shared's calls by name reach
-// the engine's (qcommon's).
+// cg_main.rs, ui_atoms.rs) as call-site macros (com_printf! ...), without
+// a C symbol, so the modules and the engine link into one executable;
+// q3shared's own calls reach the engine's (qcommon's Com_PrintString ...).

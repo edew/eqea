@@ -425,7 +425,7 @@ pub unsafe extern "C" fn CG_MakeExplosion(
     let mut newOrigin: vec3_t = [0.0; 3];
 
     if msec <= 0 {
-        CG_Error(c!("CG_MakeExplosion: msec = %i"), msec);
+        cg_error!(c!("CG_MakeExplosion: msec = %i"), msec);
     }
 
     // skew the time a bit so they aren't all in sync

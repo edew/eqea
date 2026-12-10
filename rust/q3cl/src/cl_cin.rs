@@ -194,7 +194,7 @@ pub unsafe fn CIN_HandleForVideo() -> c_int {
             return i;
         }
     }
-    Com_Error(ERR_DROP as c_int, c!("CIN_HandleForVideo: none free"));
+    com_error!(ERR_DROP as c_int, c!("CIN_HandleForVideo: none free"));
 }
 
 /// RllSetupTable: initializes the square table.
@@ -720,7 +720,7 @@ pub unsafe fn readQuadInfo(qData: *mut byte) {
             (*c).drawY = 256;
         }
         if (*c).CIN_WIDTH != 256 || (*c).CIN_HEIGHT != 256 {
-            Com_Printf(c!("HACK: approxmimating cinematic for Rage Pro or Voodoo\n"));
+            com_printf!(c!("HACK: approxmimating cinematic for Rage Pro or Voodoo\n"));
         }
     }
 }
@@ -926,7 +926,7 @@ pub unsafe fn RoQInterrupt() {
         (*c).roqF1 = cin.file[fo + 6] as c_char as c_long;
 
         if (*c).RoQFrameSize > 65536 || (*c).roq_id == 0x1084 {
-            Com_DPrintf(c!("roq_size>65536||roq_id==0x1084\n"));
+            com_dprintf!(c!("roq_size>65536||roq_id==0x1084\n"));
             (*c).status = FMV_EOF;
             if (*c).looping != 0 {
                 RoQReset();
@@ -981,7 +981,7 @@ pub unsafe fn RoQShutdown() {
     if (*c).status == FMV_IDLE {
         return;
     }
-    Com_DPrintf(c!("finished cinematic\n"));
+    com_dprintf!(c!("finished cinematic\n"));
     (*c).status = FMV_IDLE;
 
     if (*c).iFile != 0 {
@@ -997,7 +997,7 @@ pub unsafe fn RoQShutdown() {
         // the time it was referenced
         let s = Cvar_VariableString(c!("nextmap"));
         if *s != 0 {
-            Cbuf_ExecuteText(EXEC_APPEND as c_int, va(c!("%s\n"), s));
+            Cbuf_ExecuteText(EXEC_APPEND as c_int, va!(c!("%s\n"), s));
             Cvar_Set(c!("nextmap"), c!(""));
         }
         CL_handle = -1;
@@ -1014,7 +1014,7 @@ pub unsafe fn CIN_StopCinematic(handle: c_int) -> e_status {
     currentHandle = handle;
     let c = cur();
 
-    Com_DPrintf(c!("trFMV::stop(), closing %s\n"), (*c).fileName.as_ptr());
+    com_dprintf!(c!("trFMV::stop(), closing %s\n"), (*c).fileName.as_ptr());
 
     if (*c).buf.is_null() {
         return FMV_EOF;
@@ -1113,9 +1113,9 @@ pub unsafe extern "C" fn CIN_PlayCinematic(
     let mut name = [0 as c_char; MAX_OSPATH as usize];
 
     if strstr(arg, c!("/")).is_null() && strstr(arg, c!("\\")).is_null() {
-        Com_sprintf(name.as_mut_ptr(), name.len() as c_int, c!("video/%s"), arg);
+        com_sprintf!(name.as_mut_ptr(), name.len() as c_int, c!("video/%s"), arg);
     } else {
-        Com_sprintf(name.as_mut_ptr(), name.len() as c_int, c!("%s"), arg);
+        com_sprintf!(name.as_mut_ptr(), name.len() as c_int, c!("%s"), arg);
     }
 
     if systemBits & CIN_system == 0 {
@@ -1126,7 +1126,7 @@ pub unsafe extern "C" fn CIN_PlayCinematic(
         }
     }
 
-    Com_DPrintf(c!("SCR_PlayCinematic( %s )\n"), arg);
+    com_dprintf!(c!("SCR_PlayCinematic( %s )\n"), arg);
 
     std::ptr::write_bytes(addr_of_mut!(cin), 0, 1);
     currentHandle = CIN_HandleForVideo();
@@ -1140,7 +1140,7 @@ pub unsafe extern "C" fn CIN_PlayCinematic(
     (*c).ROQSize = FS_FOpenFileRead((*c).fileName.as_ptr(), addr_of_mut!((*c).iFile), QTRUE) as c_long;
 
     if (*c).ROQSize <= 0 {
-        Com_DPrintf(c!("play(%s), ROQSize<=0\n"), arg);
+        com_dprintf!(c!("play(%s), ROQSize<=0\n"), arg);
         (*c).fileName[0] = 0;
         return -1;
     }
@@ -1174,7 +1174,7 @@ pub unsafe extern "C" fn CIN_PlayCinematic(
         RoQ_init();
 
         (*c).status = FMV_PLAY;
-        Com_DPrintf(c!("trFMV::play(), playing %s\n"), arg);
+        com_dprintf!(c!("trFMV::play(), playing %s\n"), arg);
 
         if (*c).alterGameState != 0 {
             cls.state = CA_CINEMATIC;
@@ -1186,7 +1186,7 @@ pub unsafe extern "C" fn CIN_PlayCinematic(
 
         return currentHandle;
     }
-    Com_DPrintf(c!("trFMV::play(), invalid RoQ ID\n"));
+    com_dprintf!(c!("trFMV::play(), invalid RoQ ID\n"));
 
     RoQShutdown();
     -1
@@ -1319,7 +1319,7 @@ pub unsafe fn CIN_DrawCinematic(handle: c_int) {
 pub unsafe extern "C" fn CL_PlayCinematic_f() {
     let mut bits: c_int = CIN_system;
 
-    Com_DPrintf(c!("CL_PlayCinematic_f\n"));
+    com_dprintf!(c!("CL_PlayCinematic_f\n"));
     if cls.state == CA_CINEMATIC {
         SCR_StopCinematic();
     }

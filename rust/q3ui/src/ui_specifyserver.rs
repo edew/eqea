@@ -62,14 +62,14 @@ unsafe extern "C" fn SpecifyServer_Event(ptr: *mut c_void, event: c_int) {
             if s_specifyserver.domain.field.buffer[0] != 0 {
                 strcpy(buff.as_mut_ptr(), s_specifyserver.domain.field.buffer.as_ptr());
                 if s_specifyserver.port.field.buffer[0] != 0 {
-                    Com_sprintf(
+                    com_sprintf!(
                         buff.as_mut_ptr().add(strlen(buff.as_ptr())),
                         128,
                         c!(":%s"),
                         s_specifyserver.port.field.buffer.as_ptr(),
                     );
                 }
-                trap_Cmd_ExecuteText(EXEC_APPEND as c_int, va(c!("connect %s\n"), buff.as_ptr()));
+                trap_Cmd_ExecuteText(EXEC_APPEND as c_int, va!(c!("connect %s\n"), buff.as_ptr()));
             }
         }
 
@@ -168,7 +168,7 @@ pub unsafe extern "C" fn SpecifyServer_MenuInit() {
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.go) as *mut c_void);
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.back) as *mut c_void);
 
-    Com_sprintf(m.port.field.buffer.as_mut_ptr(), 6, c!("%i"), 27960);
+    com_sprintf!(m.port.field.buffer.as_mut_ptr(), 6, c!("%i"), 27960);
 }
 
 /*

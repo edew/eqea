@@ -676,7 +676,7 @@ pub unsafe extern "C" fn CG_RegisterWeapon(weaponNum: c_int) {
         item = item.add(1);
     }
     if (*item).classname.is_null() {
-        CG_Error(c!("Couldn't find weapon %i"), weaponNum);
+        cg_error!(c!("Couldn't find weapon %i"), weaponNum);
     }
     CG_RegisterItemVisuals(item.offset_from(item_at(0)) as c_int);
 
@@ -879,7 +879,7 @@ pub unsafe extern "C" fn CG_RegisterItemVisuals(itemNum: c_int) {
     let item: *mut gitem_t;
 
     if itemNum < 0 || itemNum >= bg_numItems {
-        CG_Error(
+        cg_error!(
             c!("CG_RegisterItemVisuals: itemNum %d out of range [0-%d]"),
             itemNum,
             bg_numItems.wrapping_sub(1),
@@ -1641,7 +1641,7 @@ pub unsafe extern "C" fn CG_FireWeapon(cent: *mut centity_t) {
         return;
     }
     if (*ent).weapon >= WP_NUM_WEAPONS {
-        CG_Error(c!("CG_FireWeapon: ent->weapon >= WP_NUM_WEAPONS"));
+        cg_error!(c!("CG_FireWeapon: ent->weapon >= WP_NUM_WEAPONS"));
         return;
     }
     weap = weapon_info((*ent).weapon);

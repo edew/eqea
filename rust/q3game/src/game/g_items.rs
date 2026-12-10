@@ -364,7 +364,7 @@ pub unsafe extern "C" fn RespawnItem(mut ent: *mut gentity_t) {
         let choice: c_int;
 
         if (*ent).teammaster.is_null() {
-            G_Error(c!("RespawnItem: bad teammaster"));
+            g_error!(c!("RespawnItem: bad teammaster"));
         }
         master = (*ent).teammaster;
 
@@ -445,7 +445,7 @@ pub unsafe extern "C" fn Touch_Item(ent: *mut gentity_t, other: *mut gentity_t, 
         return;
     }
 
-    G_LogPrintf(c!("Item: %i %s\n"), (*other).s.number, (*(*ent).item).classname as *const c_char);
+    g_logprintf!(c!("Item: %i %s\n"), (*other).s.number, (*(*ent).item).classname as *const c_char);
 
     predict = (*(*other).client).pers.predictItemPickup;
 
@@ -697,7 +697,7 @@ pub unsafe extern "C" fn FinishSpawningItem(ent: *mut gentity_t) {
             MASK_SOLID,
         );
         if tr.startsolid != 0 {
-            G_Printf(
+            g_printf!(
                 c!("FinishSpawningItem: %s startsolid at %s\n"),
                 (*ent).classname as *const c_char,
                 vtos((*ent).s.origin.as_ptr()) as *const c_char,
@@ -751,11 +751,11 @@ pub unsafe extern "C" fn G_CheckTeamItems() {
         // check for the two flags
         item = BG_FindItem(c!("Red Flag"));
         if item.is_null() || itemRegistered[item_index(item) as usize] == 0 {
-            G_Printf(c!("^3WARNING: No team_CTF_redflag in map"));
+            g_printf!(c!("^3WARNING: No team_CTF_redflag in map"));
         }
         item = BG_FindItem(c!("Blue Flag"));
         if item.is_null() || itemRegistered[item_index(item) as usize] == 0 {
-            G_Printf(c!("^3WARNING: No team_CTF_blueflag in map"));
+            g_printf!(c!("^3WARNING: No team_CTF_blueflag in map"));
         }
     }
     #[cfg(missionpack)]
@@ -766,15 +766,15 @@ pub unsafe extern "C" fn G_CheckTeamItems() {
             // check for all three flags
             item = BG_FindItem(c!("Red Flag"));
             if item.is_null() || itemRegistered[item_index(item) as usize] == 0 {
-                G_Printf(c!("^3WARNING: No team_CTF_redflag in map"));
+                g_printf!(c!("^3WARNING: No team_CTF_redflag in map"));
             }
             item = BG_FindItem(c!("Blue Flag"));
             if item.is_null() || itemRegistered[item_index(item) as usize] == 0 {
-                G_Printf(c!("^3WARNING: No team_CTF_blueflag in map"));
+                g_printf!(c!("^3WARNING: No team_CTF_blueflag in map"));
             }
             item = BG_FindItem(c!("Neutral Flag"));
             if item.is_null() || itemRegistered[item_index(item) as usize] == 0 {
-                G_Printf(c!("^3WARNING: No team_CTF_neutralflag in map"));
+                g_printf!(c!("^3WARNING: No team_CTF_neutralflag in map"));
             }
         }
 
@@ -786,13 +786,13 @@ pub unsafe extern "C" fn G_CheckTeamItems() {
             ent = null_mut();
             ent = G_Find(ent, fofs, c!("team_redobelisk"));
             if ent.is_null() {
-                G_Printf(c!("^3WARNING: No team_redobelisk in map"));
+                g_printf!(c!("^3WARNING: No team_redobelisk in map"));
             }
 
             ent = null_mut();
             ent = G_Find(ent, fofs, c!("team_blueobelisk"));
             if ent.is_null() {
-                G_Printf(c!("^3WARNING: No team_blueobelisk in map"));
+                g_printf!(c!("^3WARNING: No team_blueobelisk in map"));
             }
         }
 
@@ -803,19 +803,19 @@ pub unsafe extern "C" fn G_CheckTeamItems() {
             ent = null_mut();
             ent = G_Find(ent, fofs, c!("team_redobelisk"));
             if ent.is_null() {
-                G_Printf(c!("^3WARNING: No team_redobelisk in map"));
+                g_printf!(c!("^3WARNING: No team_redobelisk in map"));
             }
 
             ent = null_mut();
             ent = G_Find(ent, fofs, c!("team_blueobelisk"));
             if ent.is_null() {
-                G_Printf(c!("^3WARNING: No team_blueobelisk in map"));
+                g_printf!(c!("^3WARNING: No team_blueobelisk in map"));
             }
 
             ent = null_mut();
             ent = G_Find(ent, fofs, c!("team_neutralobelisk"));
             if ent.is_null() {
-                G_Printf(c!("^3WARNING: No team_neutralobelisk in map"));
+                g_printf!(c!("^3WARNING: No team_neutralobelisk in map"));
             }
         }
     }
@@ -850,7 +850,7 @@ The item will be added to the precache list
 */
 pub unsafe extern "C" fn RegisterItem(item: *mut gitem_t) {
     if item.is_null() {
-        G_Error(c!("RegisterItem: NULL"));
+        g_error!(c!("RegisterItem: NULL"));
     }
     itemRegistered[item_index(item) as usize] = qtrue;
 }
@@ -881,7 +881,7 @@ pub unsafe extern "C" fn SaveRegisteredItems() {
     }
     string[bg_numItems as usize] = 0;
 
-    G_Printf(c!("%i items registered\n"), count);
+    g_printf!(c!("%i items registered\n"), count);
     trap_SetConfigstring(CS_ITEMS, string.as_ptr());
 }
 
@@ -893,7 +893,7 @@ G_ItemDisabled
 pub unsafe extern "C" fn G_ItemDisabled(item: *mut gitem_t) -> c_int {
     let mut name: [c_char; 128] = [0; 128];
 
-    Com_sprintf(name.as_mut_ptr(), 128, c!("disable_%s"), (*item).classname as *const c_char);
+    com_sprintf!(name.as_mut_ptr(), 128, c!("disable_%s"), (*item).classname as *const c_char);
     trap_Cvar_VariableIntegerValue(name.as_ptr())
 }
 

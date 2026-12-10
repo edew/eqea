@@ -29,9 +29,6 @@ pub const qfalse: c_int = 0;
 // be_interface.c's globals
 pub(crate) use crate::be_interface::{bot_developer, botimport, botlibglobals};
 
-/// q_shared.c's
-pub(crate) use q3shared::q_shared::{com_sprintf as Com_sprintf, va_ as va};
-
 extern "C" {
     pub(crate) fn fopen(path: *const c_char, mode: *const c_char) -> *mut FILE;
     pub(crate) fn fclose(f: *mut FILE) -> c_int;

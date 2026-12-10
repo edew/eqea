@@ -1117,7 +1117,7 @@ pub unsafe extern "C" fn Menu_AddItem(menu: *mut menuframework_s, item: *mut c_v
 
             MTYPE_BTEXT => BText_Init(item as *mut menutext_s),
 
-            _ => trap_Error(va(c!("Menu_Init: unknown type %d"), (*itemptr).type_)),
+            _ => trap_Error(va!(c!("Menu_Init: unknown type %d"), (*itemptr).type_)),
         }
     }
 
@@ -1272,7 +1272,7 @@ pub unsafe extern "C" fn Menu_Draw(menu: *mut menuframework_s) {
 
                 MTYPE_BTEXT => BText_Draw(itemptr as *mut menutext_s),
 
-                _ => trap_Error(va(c!("Menu_Draw: unknown type %d"), (*itemptr).type_)),
+                _ => trap_Error(va!(c!("Menu_Draw: unknown type %d"), (*itemptr).type_)),
             }
         }
         // (#ifndef NDEBUG: the item rectangles when uis.debug)

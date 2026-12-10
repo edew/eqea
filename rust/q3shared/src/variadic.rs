@@ -1,8 +1,12 @@
 //! C variadic functions defined in Rust.
 //!
-//! Stable Rust can call a C variadic function but cannot define one, and the
-//! engine's C (and, later, the game modules' syscall ABI) calls Rust
-//! functions such as `Com_Printf(fmt, ...)`. `variadic!` defines one as a
+//! Stable Rust can call a C variadic function but cannot define one. Rust
+//! code never needs to: a printf-style call formats at the call site (`va!`,
+//! `com_printf!` ...: see the crate root). What must be defined is what C
+//! calls: id's module ABI, whose dllEntry gets `intptr_t syscall(intptr_t,
+//! ...)` (qcommon's VM_DllSyscall), and, in test builds only (the crates'
+//! `c-variadics` features), the names the C oracles call (Com_Printf, va
+//! ...). `variadic!` defines one as a
 //! small naked x86-64 System V entry point: it spills the argument
 //! registers into a register save area, builds a `va_list` over them and
 //! the caller's stack arguments exactly as `va_start` would, and calls a
@@ -72,29 +76,8 @@ impl VaListRaw {
 /// variadic!(Com_Printf / 1 => com_printf_v);
 /// extern "C" fn com_printf_v(fmt: *const c_char, ap: VaList) { .. }
 /// ```
-///
-/// The `const` form defines the same entry point without a C symbol, as a
-/// constant of its C function pointer type, for Rust callers only (a game
-/// module's G_Printf, which every module linked into one executable has):
-///
-/// ```ignore
-/// variadic!(pub const G_Printf / 1 => g_printf: unsafe extern "C" fn(*const c_char, ...));
-/// ```
 #[macro_export]
 macro_rules! variadic {
-    ($vis:vis const $name:ident / $n:tt => $target:path : $ty:ty) => {
-        $vis const $name: $ty = {
-            $crate::variadic!(@local $name / $n => $target);
-            // SAFETY: the entry point takes the C arguments $ty names
-            unsafe { ::core::mem::transmute::<unsafe extern "C" fn(), $ty>($name) }
-        };
-    };
-    (@local $name:ident / 0 => $target:path) => { $crate::variadic!(@emit [] $name, "0", "rdi", $target); };
-    (@local $name:ident / 1 => $target:path) => { $crate::variadic!(@emit [] $name, "8", "rsi", $target); };
-    (@local $name:ident / 2 => $target:path) => { $crate::variadic!(@emit [] $name, "16", "rdx", $target); };
-    (@local $name:ident / 3 => $target:path) => { $crate::variadic!(@emit [] $name, "24", "rcx", $target); };
-    (@local $name:ident / 4 => $target:path) => { $crate::variadic!(@emit [] $name, "32", "r8", $target); };
-    (@local $name:ident / 5 => $target:path) => { $crate::variadic!(@emit [] $name, "40", "r9", $target); };
     ($name:ident / 0 => $target:path) => { $crate::variadic!(@emit [#[no_mangle]] $name, "0", "rdi", $target); };
     ($name:ident / 1 => $target:path) => { $crate::variadic!(@emit [#[no_mangle]] $name, "8", "rsi", $target); };
     ($name:ident / 2 => $target:path) => { $crate::variadic!(@emit [#[no_mangle]] $name, "16", "rdx", $target); };
@@ -201,7 +184,6 @@ mod tests {
 
     mod def {
         use super::*;
-        variadic!(pub const LOCAL_V1 / 1 => fmt1: unsafe extern "C" fn(*const c_char, ...) -> c_int);
         variadic!(q3shared_test_v1 / 1 => fmt1);
         variadic!(q3shared_test_v3 / 3 => fmt3);
         variadic!(q3shared_test_sum / 1 => sum);
@@ -284,11 +266,6 @@ mod tests {
             // no vector arguments at all (al = 0)
             let n = q3shared_test_v1(c"%s".as_ptr(), c"x".as_ptr());
             assert_eq!(n, 1);
-            // the const form: the same entry point, no C symbol
-            let n = def::LOCAL_V1(c"%d %s %g|%d %d %d %d %d %d".as_ptr(), 7, c"y".as_ptr(), 2.5f64, 1, 2, 3, 4, 5, 6);
-            let s = CStr::from_ptr(std::ptr::addr_of!(OUT) as *const c_char).to_str().unwrap();
-            assert_eq!(s, "7 y 2.5|1 2 3 4 5 6");
-            assert_eq!(n as usize, s.len());
         }
     }
 }

@@ -57,7 +57,7 @@ pub static mut r_vkValidation: *mut cvar_t = null_mut();
 pub static mut vk_up: c_int = 0;
 
 extern "C" fn GLW_VkPrint(msg: *const c_char) {
-    unsafe { (ri.Printf.unwrap())(PRINT_ALL, c"%s".as_ptr(), msg) };
+    unsafe { ri_printf!(PRINT_ALL, c"%s".as_ptr(), msg) };
 }
 
 extern "C" fn GLW_VkCreateSurface(instance: u64, surface: *mut u64) -> c_int {
@@ -65,7 +65,7 @@ extern "C" fn GLW_VkCreateSurface(instance: u64, surface: *mut u64) -> c_int {
 
     unsafe {
         if !SDL_Vulkan_CreateSurface(sdl_window, instance as usize as VkInstance, null(), &mut s) {
-            (ri.Printf.unwrap())(PRINT_ALL, c"SDL_Vulkan_CreateSurface: %s\n".as_ptr(), SDL_GetError());
+            ri_printf!(PRINT_ALL, c"SDL_Vulkan_CreateSurface: %s\n".as_ptr(), SDL_GetError());
             return 0;
         }
         *surface = s as usize as u64;
@@ -85,7 +85,7 @@ unsafe fn GLW_SetModeVulkan(fullscreen: c_int) -> rserr_t {
     }
     sdl_window = SDL_CreateWindow(WINDOW_TITLE.as_ptr(), glConfig.vidWidth, glConfig.vidHeight, flags);
     if sdl_window.is_null() {
-        (ri.Printf.unwrap())(PRINT_ALL, c"Couldn't create a Vulkan window: %s\n".as_ptr(), SDL_GetError());
+        ri_printf!(PRINT_ALL, c"Couldn't create a Vulkan window: %s\n".as_ptr(), SDL_GetError());
         return RSERR_INVALID_MODE;
     }
     if fullscreen != 0 {
@@ -114,26 +114,26 @@ unsafe fn GLW_SetModeVulkan(fullscreen: c_int) -> rserr_t {
         swap_interval: (*r_swapInterval).integer,
     };
     if init.instance_extensions.is_null() || qvk_init(&init) == 0 {
-        (ri.Printf.unwrap())(PRINT_ALL, c"Couldn't start Vulkan\n".as_ptr());
+        ri_printf!(PRINT_ALL, c"Couldn't start Vulkan\n".as_ptr());
         SDL_DestroyWindow(sdl_window);
         sdl_window = null_mut();
         return RSERR_INVALID_MODE;
     }
     vk_up = qtrue;
     (*r_swapInterval).modified = qfalse as _;
-    (ri.Printf.unwrap())(PRINT_ALL, c"Using 8/8/8 Color bits, 24 depth, 8 stencil display.\n".as_ptr());
+    ri_printf!(PRINT_ALL, c"Using 8/8/8 Color bits, 24 depth, 8 stencil display.\n".as_ptr());
     glConfig.colorBits = 24;
     glConfig.depthBits = 24;
     glConfig.stencilBits = 8;
     glConfig.isFullscreen = fullscreen as _;
-    (ri.Printf.unwrap())(PRINT_ALL, c"GL_RENDERER: %s\n".as_ptr(), q3vk::get_string(GL_RENDERER) as *const c_char);
+    ri_printf!(PRINT_ALL, c"GL_RENDERER: %s\n".as_ptr(), q3vk::get_string(GL_RENDERER) as *const c_char);
     RSERR_OK
 }
 
 /// GLW_SetMode
 unsafe fn GLW_SetMode(mode: c_int, fullscreen: c_int) -> rserr_t {
-    (ri.Printf.unwrap())(PRINT_ALL, c"Initializing OpenGL display\n".as_ptr());
-    (ri.Printf.unwrap())(PRINT_ALL, c"...setting mode %d:".as_ptr(), mode);
+    ri_printf!(PRINT_ALL, c"Initializing OpenGL display\n".as_ptr());
+    ri_printf!(PRINT_ALL, c"...setting mode %d:".as_ptr(), mode);
     if R_GetModeInfo(
         addr_of_mut!(glConfig.vidWidth),
         addr_of_mut!(glConfig.vidHeight),
@@ -141,16 +141,16 @@ unsafe fn GLW_SetMode(mode: c_int, fullscreen: c_int) -> rserr_t {
         mode,
     ) == 0
     {
-        (ri.Printf.unwrap())(PRINT_ALL, c" invalid mode\n".as_ptr());
+        ri_printf!(PRINT_ALL, c" invalid mode\n".as_ptr());
         return RSERR_INVALID_MODE;
     }
-    (ri.Printf.unwrap())(PRINT_ALL, c" %d %d\n".as_ptr(), glConfig.vidWidth, glConfig.vidHeight);
+    ri_printf!(PRINT_ALL, c" %d %d\n".as_ptr(), glConfig.vidWidth, glConfig.vidHeight);
     GLW_SetModeVulkan(fullscreen)
 }
 
 unsafe fn GLW_StartDriverAndSetMode(mode: c_int, mut fullscreen: c_int) -> c_int {
     if fullscreen != 0 && (*(ri.Cvar_Get.unwrap())(c"in_nograb".as_ptr(), c"0".as_ptr(), 0)).integer != 0 {
-        (ri.Printf.unwrap())(PRINT_ALL, c"Fullscreen not allowed with in_nograb 1\n".as_ptr());
+        ri_printf!(PRINT_ALL, c"Fullscreen not allowed with in_nograb 1\n".as_ptr());
         (ri.Cvar_Set.unwrap())(c"r_fullscreen".as_ptr(), c"0".as_ptr());
         (*r_fullscreen).modified = qfalse as _;
         fullscreen = qfalse;
@@ -159,11 +159,11 @@ unsafe fn GLW_StartDriverAndSetMode(mode: c_int, mut fullscreen: c_int) -> c_int
     let err = GLW_SetMode(mode, fullscreen);
     match err {
         RSERR_INVALID_FULLSCREEN => {
-            (ri.Printf.unwrap())(PRINT_ALL, c"...WARNING: fullscreen unavailable in this mode\n".as_ptr());
+            ri_printf!(PRINT_ALL, c"...WARNING: fullscreen unavailable in this mode\n".as_ptr());
             return qfalse;
         }
         RSERR_INVALID_MODE => {
-            (ri.Printf.unwrap())(PRINT_ALL, c"...WARNING: could not set the given mode (%d)\n".as_ptr(), mode);
+            ri_printf!(PRINT_ALL, c"...WARNING: could not set the given mode (%d)\n".as_ptr(), mode);
             return qfalse;
         }
         _ => {}
@@ -172,9 +172,9 @@ unsafe fn GLW_StartDriverAndSetMode(mode: c_int, mut fullscreen: c_int) -> c_int
 }
 
 unsafe fn GLW_LoadOpenGL(name: *const c_char) -> c_int {
-    (ri.Printf.unwrap())(PRINT_ALL, c"...loading %s: ".as_ptr(), name);
+    ri_printf!(PRINT_ALL, c"...loading %s: ".as_ptr(), name);
     if QGL_Init(name) == 0 {
-        (ri.Printf.unwrap())(PRINT_ALL, c"failed\n".as_ptr());
+        ri_printf!(PRINT_ALL, c"failed\n".as_ptr());
         QGL_Shutdown();
         return qfalse;
     }
@@ -199,23 +199,23 @@ pub unsafe fn GLW_InitExtensions() {
     let ext = std::ffi::CStr::from_ptr(addr_of!(glConfig.extensions_string) as *const c_char).to_bytes();
 
     if (*r_allowExtensions).integer == 0 {
-        (ri.Printf.unwrap())(PRINT_ALL, c"*** IGNORING OPENGL EXTENSIONS ***\n".as_ptr());
+        ri_printf!(PRINT_ALL, c"*** IGNORING OPENGL EXTENSIONS ***\n".as_ptr());
         return;
     }
 
-    (ri.Printf.unwrap())(PRINT_ALL, c"Initializing OpenGL extensions\n".as_ptr());
+    ri_printf!(PRINT_ALL, c"Initializing OpenGL extensions\n".as_ptr());
 
     // GL_S3_s3tc
     glConfig.textureCompression = TC_NONE;
     if has_ext(ext, "GL_S3_s3tc") {
         if (*r_ext_compressed_textures).value != 0.0 {
             glConfig.textureCompression = TC_S3TC;
-            (ri.Printf.unwrap())(PRINT_ALL, c"...using GL_S3_s3tc\n".as_ptr());
+            ri_printf!(PRINT_ALL, c"...using GL_S3_s3tc\n".as_ptr());
         } else {
-            (ri.Printf.unwrap())(PRINT_ALL, c"...ignoring GL_S3_s3tc\n".as_ptr());
+            ri_printf!(PRINT_ALL, c"...ignoring GL_S3_s3tc\n".as_ptr());
         }
     } else {
-        (ri.Printf.unwrap())(PRINT_ALL, c"...GL_S3_s3tc not found\n".as_ptr());
+        ri_printf!(PRINT_ALL, c"...GL_S3_s3tc not found\n".as_ptr());
     }
 
     // GL_EXT_texture_env_add
@@ -223,12 +223,12 @@ pub unsafe fn GLW_InitExtensions() {
     if has_ext(ext, "EXT_texture_env_add") {
         if (*r_ext_texture_env_add).integer != 0 {
             glConfig.textureEnvAddAvailable = qtrue as _;
-            (ri.Printf.unwrap())(PRINT_ALL, c"...using GL_EXT_texture_env_add\n".as_ptr());
+            ri_printf!(PRINT_ALL, c"...using GL_EXT_texture_env_add\n".as_ptr());
         } else {
-            (ri.Printf.unwrap())(PRINT_ALL, c"...ignoring GL_EXT_texture_env_add\n".as_ptr());
+            ri_printf!(PRINT_ALL, c"...ignoring GL_EXT_texture_env_add\n".as_ptr());
         }
     } else {
-        (ri.Printf.unwrap())(PRINT_ALL, c"...GL_EXT_texture_env_add not found\n".as_ptr());
+        ri_printf!(PRINT_ALL, c"...GL_EXT_texture_env_add not found\n".as_ptr());
     }
 
     // GL_ARB_multitexture (q3vk has the functions; the cvars and the
@@ -239,28 +239,28 @@ pub unsafe fn GLW_InitExtensions() {
             q3vk::VULKAN.GetIntegerv(GL_MAX_ACTIVE_TEXTURES_ARB, addr_of_mut!(glConfig.maxActiveTextures));
             if glConfig.maxActiveTextures > 1 {
                 multitexture = true;
-                (ri.Printf.unwrap())(PRINT_ALL, c"...using GL_ARB_multitexture\n".as_ptr());
+                ri_printf!(PRINT_ALL, c"...using GL_ARB_multitexture\n".as_ptr());
             } else {
-                (ri.Printf.unwrap())(PRINT_ALL, c"...not using GL_ARB_multitexture, < 2 texture units\n".as_ptr());
+                ri_printf!(PRINT_ALL, c"...not using GL_ARB_multitexture, < 2 texture units\n".as_ptr());
             }
         } else {
-            (ri.Printf.unwrap())(PRINT_ALL, c"...ignoring GL_ARB_multitexture\n".as_ptr());
+            ri_printf!(PRINT_ALL, c"...ignoring GL_ARB_multitexture\n".as_ptr());
         }
     } else {
-        (ri.Printf.unwrap())(PRINT_ALL, c"...GL_ARB_multitexture not found\n".as_ptr());
+        ri_printf!(PRINT_ALL, c"...GL_ARB_multitexture not found\n".as_ptr());
     }
 
     // GL_EXT_compiled_vertex_array
     let mut compiled_vertex_arrays = false;
     if has_ext(ext, "GL_EXT_compiled_vertex_array") {
         if (*r_ext_compiled_vertex_array).value != 0.0 {
-            (ri.Printf.unwrap())(PRINT_ALL, c"...using GL_EXT_compiled_vertex_array\n".as_ptr());
+            ri_printf!(PRINT_ALL, c"...using GL_EXT_compiled_vertex_array\n".as_ptr());
             compiled_vertex_arrays = true;
         } else {
-            (ri.Printf.unwrap())(PRINT_ALL, c"...ignoring GL_EXT_compiled_vertex_array\n".as_ptr());
+            ri_printf!(PRINT_ALL, c"...ignoring GL_EXT_compiled_vertex_array\n".as_ptr());
         }
     } else {
-        (ri.Printf.unwrap())(PRINT_ALL, c"...GL_EXT_compiled_vertex_array not found\n".as_ptr());
+        ri_printf!(PRINT_ALL, c"...GL_EXT_compiled_vertex_array not found\n".as_ptr());
     }
     q3vk::set_extensions(multitexture, compiled_vertex_arrays);
 }
@@ -288,7 +288,7 @@ pub unsafe extern "C" fn GLimp_Init() {
     // the Vulkan backend is the only driver; a config or the UI may still
     // name an OpenGL library, which is ignored
     if Q_stricmp((*r_glDriver).string, QVK_DRIVER_NAME.as_ptr()) != 0 {
-        (ri.Printf.unwrap())(
+        ri_printf!(
             PRINT_ALL,
             c"r_glDriver %s ignored: no OpenGL in this build, using %s\n".as_ptr(),
             (*r_glDriver).string,
@@ -297,9 +297,9 @@ pub unsafe extern "C" fn GLimp_Init() {
     }
 
     if !(SDL_WasInit(SDL_INIT_VIDEO).0 != 0) && !SDL_InitSubSystem(SDL_INIT_VIDEO) {
-        (ri.Error.unwrap())(ERR_FATAL, c"GLimp_Init() - SDL_Init(SDL_INIT_VIDEO) failed: %s\n".as_ptr(), SDL_GetError());
+        ri_error!(ERR_FATAL, c"GLimp_Init() - SDL_Init(SDL_INIT_VIDEO) failed: %s\n".as_ptr(), SDL_GetError());
     }
-    (ri.Printf.unwrap())(
+    ri_printf!(
         PRINT_ALL,
         c"SDL %d.%d.%d, video driver %s\n".as_ptr(),
         SDL_GetVersion() / 1000000,
@@ -309,7 +309,7 @@ pub unsafe extern "C" fn GLimp_Init() {
     );
 
     if GLW_LoadOpenGL(QVK_DRIVER_NAME.as_ptr()) == 0 {
-        (ri.Error.unwrap())(ERR_FATAL, c"GLimp_Init() - could not start the Vulkan backend\n".as_ptr());
+        ri_error!(ERR_FATAL, c"GLimp_Init() - could not start the Vulkan backend\n".as_ptr());
     }
 
     // these values force the UI to disable driver selection

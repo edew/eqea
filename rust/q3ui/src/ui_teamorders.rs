@@ -232,12 +232,12 @@ unsafe extern "C" fn UI_TeamOrdersMenu_ListEvent(ptr: *mut c_void, event: c_int)
     // a click on the bottom edge selects one past the list, as in the C
     let name = t.botNames.as_ptr().offset(t.selectedBot as isize) as *const c_char;
     if id == ID_LIST_CTF_ORDERS {
-        Com_sprintf(message.as_mut_ptr(), message.len() as c_int, *ctfMessages.as_ptr().offset(selection as isize), name);
+        com_sprintf!(message.as_mut_ptr(), message.len() as c_int, *ctfMessages.as_ptr().offset(selection as isize), name);
     } else {
-        Com_sprintf(message.as_mut_ptr(), message.len() as c_int, *teamMessages.as_ptr().offset(selection as isize), name);
+        com_sprintf!(message.as_mut_ptr(), message.len() as c_int, *teamMessages.as_ptr().offset(selection as isize), name);
     }
 
-    trap_Cmd_ExecuteText(EXEC_APPEND as c_int, va(c!("say_team \"%s\"\n"), message.as_ptr()));
+    trap_Cmd_ExecuteText(EXEC_APPEND as c_int, va!(c!("say_team \"%s\"\n"), message.as_ptr()));
     UI_PopMenu();
 }
 

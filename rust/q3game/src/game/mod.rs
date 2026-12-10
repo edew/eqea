@@ -15,10 +15,10 @@
 //!   comparison tests (rust/q3ref-game) link the module and take what they
 //!   use by path (dllEntry and vmMain from the crate root), so rustc's
 //!   dead-code lint sees the rest.
-//! - A variadic function defined here (G_Printf, ...) is defined with
-//!   `q3shared::variadic!`'s const form inside a submodule: a constant C
-//!   function pointer, no C symbol (re-exported by g_local_h, ai_main_h,
-//!   g_team), so both variants and the engine link into one executable.
+//! - A C variadic defined here (G_Printf, ...) is a call-site macro
+//!   (g_printf! ...) that formats with libc's snprintf into the buffer of
+//!   a plain function (G_Printf_fmt ...): no C symbol, so both variants
+//!   and the engine link into one executable.
 //! - Vectors are raw pointers (`*mut vec_t`), as in C: the macros of
 //!   q_shared.h (VectorCopy, DotProduct, ...) are functions on pointers.
 //!
@@ -31,8 +31,56 @@ pub use std::ptr::{addr_of, addr_of_mut, null, null_mut};
 pub use q3shared::libc::*;
 pub use q3shared::q_math::*;
 pub use q3shared::q_shared::*;
-pub use q3shared::q_shared::{com_sprintf as Com_sprintf, va_ as va};
-pub use q3shared::{c, c_dtoi, c_ftoi, VaList};
+pub use q3shared::{c, c_dtoi, c_ftoi, Fmt};
+
+// The module's C variadics (g_main.c's G_Printf, G_Error, G_LogPrintf, Com_Printf
+// and Com_Error, g_team.c's PrintMsg, ai_main.c's BotAI_Print and
+// BotAI_BotInitialChat) as call-site macros: the format is formatted with
+// libc's snprintf into the C's buffer by the function each names. These
+// com_printf! and com_error! are the module's own (q_shared.c and bg_*.c
+// call them), and shadow q3shared's (the engine's) in this crate.
+macro_rules! g_printf {
+    ($($t:tt)*) => {
+        $crate::game::g_main::G_Printf_fmt(q3shared::cfmt!($($t)*))
+    };
+}
+macro_rules! g_error {
+    ($($t:tt)*) => {
+        $crate::game::g_main::G_Error_fmt(q3shared::cfmt!($($t)*))
+    };
+}
+macro_rules! g_logprintf {
+    ($($t:tt)*) => {
+        $crate::game::g_main::G_LogPrintf_fmt(q3shared::cfmt!($($t)*))
+    };
+}
+macro_rules! com_printf {
+    ($($t:tt)*) => {
+        $crate::game::g_main::Com_Printf_fmt(q3shared::cfmt!($($t)*))
+    };
+}
+macro_rules! com_error {
+    ($level:expr, $($t:tt)*) => {
+        $crate::game::g_main::Com_Error_fmt($level, q3shared::cfmt!($($t)*))
+    };
+}
+macro_rules! print_msg {
+    ($ent:expr, $($t:tt)*) => {
+        $crate::game::g_team::PrintMsg_fmt($ent, q3shared::cfmt!($($t)*))
+    };
+}
+macro_rules! botai_print {
+    ($type:expr, $($t:tt)*) => {
+        $crate::game::ai_main::BotAI_Print_fmt($type, q3shared::cfmt!($($t)*))
+    };
+}
+/// `BotAI_BotInitialChat(bs, type, var0, ..., NULL)`: the variables as a
+/// slice, read up to the NULL
+macro_rules! botai_initial_chat {
+    ($bs:expr, $type:expr $(, $a:expr)* $(,)?) => {
+        $crate::game::ai_main::BotAI_BotInitialChat($bs, $type, &[$($a as *mut ::std::ffi::c_char),*])
+    };
+}
 
 // The headers shared with cgame (and the bg_*.c ports, when done) live in
 // rust/q3bg.

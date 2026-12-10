@@ -64,12 +64,12 @@ pub unsafe extern "C" fn G_ParseInfos(mut buf: *mut c_char, max: c_int, infos: *
             break;
         }
         if strcmp(token, c!("{")) != 0 {
-            Com_Printf(c!("Missing { in info file\n"));
+            com_printf!(c!("Missing { in info file\n"));
             break;
         }
 
         if count == max {
-            Com_Printf(c!("Max infos exceeded\n"));
+            com_printf!(c!("Max infos exceeded\n"));
             break;
         }
 
@@ -77,7 +77,7 @@ pub unsafe extern "C" fn G_ParseInfos(mut buf: *mut c_char, max: c_int, infos: *
         loop {
             token = COM_ParseExt(&mut buf, qtrue);
             if *token == 0 {
-                Com_Printf(c!("Unexpected end of info file\n"));
+                com_printf!(c!("Unexpected end of info file\n"));
                 break;
             }
             if strcmp(token, c!("}")) == 0 {
@@ -94,7 +94,7 @@ pub unsafe extern "C" fn G_ParseInfos(mut buf: *mut c_char, max: c_int, infos: *
         //NOTE: extra space for arena number
         let slot = infos.offset(count as isize);
         *slot = G_Alloc(
-            (strlen(info.as_ptr()) + strlen(c!("\\num\\")) + strlen(va(c!("%d"), MAX_ARENAS)) + 1) as c_int,
+            (strlen(info.as_ptr()) + strlen(c!("\\num\\")) + strlen(va!(c!("%d"), MAX_ARENAS)) + 1) as c_int,
         ) as *mut c_char;
         if !(*slot).is_null() {
             strcpy(*slot, info.as_ptr());
@@ -116,11 +116,11 @@ unsafe fn G_LoadArenasFromFile(filename: *mut c_char) {
 
     len = trap_FS_FOpenFile(filename, &mut f, FS_READ);
     if f == 0 {
-        trap_Printf(va(c!("^1file not found: %s\n"), filename));
+        trap_Printf(va!(c!("^1file not found: %s\n"), filename));
         return;
     }
     if len >= MAX_ARENAS_TEXT {
-        trap_Printf(va(c!("^1file too large: %s is %i, max allowed is %i"), filename, len, MAX_ARENAS_TEXT));
+        trap_Printf(va!(c!("^1file too large: %s is %i, max allowed is %i"), filename, len, MAX_ARENAS_TEXT));
         trap_FS_FCloseFile(f);
         return;
     }
@@ -173,11 +173,11 @@ unsafe fn G_LoadArenas() {
         i += 1;
         dirptr = dirptr.offset(dirlen as isize + 1);
     }
-    trap_Printf(va(c!("%i arenas parsed\n"), g_numArenas));
+    trap_Printf(va!(c!("%i arenas parsed\n"), g_numArenas));
 
     n = 0;
     while n < g_numArenas {
-        Info_SetValueForKey(g_arenaInfos[n as usize], c!("num"), va(c!("%i"), n));
+        Info_SetValueForKey(g_arenaInfos[n as usize], c!("num"), va!(c!("%i"), n));
         n += 1;
     }
 }
@@ -223,7 +223,7 @@ unsafe fn PlayerIntroSound(modelAndSkin: *const c_char) {
         skin = model.as_mut_ptr();
     }
 
-    trap_SendConsoleCommand(EXEC_APPEND as c_int, va(c!("play sound/player/announce/%s.wav\n"), skin));
+    trap_SendConsoleCommand(EXEC_APPEND as c_int, va!(c!("play sound/player/announce/%s.wav\n"), skin));
 }
 
 /*
@@ -312,7 +312,7 @@ pub unsafe extern "C" fn G_AddRandomBot(team: c_int) {
                 Q_CleanStr(netname.as_mut_ptr());
                 trap_SendConsoleCommand(
                     EXEC_INSERT as c_int,
-                    va(c!("addbot %s %f %s %i\n"), netname.as_ptr(), skill as f64, teamstr, 0 as c_int),
+                    va!(c!("addbot %s %f %s %i\n"), netname.as_ptr(), skill as f64, teamstr, 0 as c_int),
                 );
                 return;
             }
@@ -348,7 +348,7 @@ pub unsafe extern "C" fn G_RemoveRandomBot(team: c_int) -> c_int {
         }
         strcpy(netname.as_mut_ptr(), (*cl).pers.netname.as_ptr());
         Q_CleanStr(netname.as_mut_ptr());
-        trap_SendConsoleCommand(EXEC_INSERT as c_int, va(c!("kick %s\n"), netname.as_ptr()));
+        trap_SendConsoleCommand(EXEC_INSERT as c_int, va!(c!("kick %s\n"), netname.as_ptr()));
         return qtrue as c_int;
     }
     qfalse as c_int
@@ -554,7 +554,7 @@ unsafe fn AddBotToSpawnQueue(clientNum: c_int, delay: c_int) {
         n += 1;
     }
 
-    G_Printf(c!("^3Unable to delay spawn\n"));
+    g_printf!(c!("^3Unable to delay spawn\n"));
     ClientBegin(clientNum);
 }
 
@@ -631,7 +631,7 @@ unsafe fn G_AddBot(name: *const c_char, skill: f32, mut team: *const c_char, del
     // get the botinfo from bots.txt
     botinfo = G_GetBotInfoByName(name);
     if botinfo.is_null() {
-        G_Printf(c!("^1Error: Bot '%s' not defined\n"), name);
+        g_printf!(c!("^1Error: Bot '%s' not defined\n"), name);
         return;
     }
 
@@ -649,7 +649,7 @@ unsafe fn G_AddBot(name: *const c_char, skill: f32, mut team: *const c_char, del
     Info_SetValueForKey(ui, c!("name"), botname);
     Info_SetValueForKey(ui, c!("rate"), c!("25000"));
     Info_SetValueForKey(ui, c!("snaps"), c!("20"));
-    Info_SetValueForKey(ui, c!("skill"), va(c!("%1.2f"), skill as f64));
+    Info_SetValueForKey(ui, c!("skill"), va!(c!("%1.2f"), skill as f64));
 
     if skill >= 1.0 && skill < 2.0 {
         Info_SetValueForKey(ui, c!("handicap"), c!("50"));
@@ -707,8 +707,8 @@ unsafe fn G_AddBot(name: *const c_char, skill: f32, mut team: *const c_char, del
     // have the server allocate a client slot
     clientNum = trap_BotAllocateClient();
     if clientNum == -1 {
-        G_Printf(c!("^1Unable to add bot.  All player slots are in use.\n"));
-        G_Printf(c!("^1Start server with more 'open' slots (or check setting of sv_maxclients cvar).\n"));
+        g_printf!(c!("^1Unable to add bot.  All player slots are in use.\n"));
+        g_printf!(c!("^1Start server with more 'open' slots (or check setting of sv_maxclients cvar).\n"));
         return;
     }
 
@@ -725,7 +725,7 @@ unsafe fn G_AddBot(name: *const c_char, skill: f32, mut team: *const c_char, del
         }
     }
     Info_SetValueForKey(ui, c!("characterfile"), Info_ValueForKey(botinfo, c!("aifile")));
-    Info_SetValueForKey(ui, c!("skill"), va(c!("%5.2f"), skill as f64));
+    Info_SetValueForKey(ui, c!("skill"), va!(c!("%5.2f"), skill as f64));
     Info_SetValueForKey(ui, c!("team"), team);
 
     bot = addr_of_mut!(g_entities[clientNum as usize]);
@@ -836,7 +836,7 @@ pub unsafe extern "C" fn Svcmd_BotList_f() {
         if aifile[0] == 0 {
             strcpy(aifile.as_mut_ptr(), c!("bots/default_c.c"));
         }
-        trap_Printf(va(
+        trap_Printf(va!(
             c!("%-16s %-16s %-20s %-20s\n"),
             name.as_ptr(),
             model.as_ptr(),
@@ -898,7 +898,7 @@ unsafe fn G_SpawnBots(botList: *const c_char, baseDelay: c_int) {
 
         // we must add the bot this way, calling G_AddBot directly at this stage
         // does "Bad Things"
-        trap_SendConsoleCommand(EXEC_INSERT as c_int, va(c!("addbot %s %f free %i\n"), bot, skill as f64, delay));
+        trap_SendConsoleCommand(EXEC_INSERT as c_int, va!(c!("addbot %s %f free %i\n"), bot, skill as f64, delay));
 
         delay = delay.wrapping_add(BOT_BEGIN_DELAY_INCREMENT);
     }
@@ -916,11 +916,11 @@ unsafe fn G_LoadBotsFromFile(filename: *mut c_char) {
 
     len = trap_FS_FOpenFile(filename, &mut f, FS_READ);
     if f == 0 {
-        trap_Printf(va(c!("^1file not found: %s\n"), filename));
+        trap_Printf(va!(c!("^1file not found: %s\n"), filename));
         return;
     }
     if len >= MAX_BOTS_TEXT {
-        trap_Printf(va(c!("^1file too large: %s is %i, max allowed is %i"), filename, len, MAX_BOTS_TEXT));
+        trap_Printf(va!(c!("^1file too large: %s is %i, max allowed is %i"), filename, len, MAX_BOTS_TEXT));
         trap_FS_FCloseFile(f);
         return;
     }
@@ -976,7 +976,7 @@ unsafe fn G_LoadBots() {
         i += 1;
         dirptr = dirptr.offset(dirlen as isize + 1);
     }
-    trap_Printf(va(c!("%i bots parsed\n"), g_numBots));
+    trap_Printf(va!(c!("%i bots parsed\n"), g_numBots));
 }
 
 /*

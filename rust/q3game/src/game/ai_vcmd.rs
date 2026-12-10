@@ -199,7 +199,7 @@ pub unsafe extern "C" fn BotVoiceChat_Patrol(bs: *mut bot_state_t, client: c_int
     (*bs).lead_time = 0.0;
     (*bs).lastgoal_ltgtype = 0;
     //
-    BotAI_BotInitialChat(bs, s!("dismissed"), null_mut::<c_char>());
+    botai_initial_chat!(bs, s!("dismissed"), null_mut::<c_char>());
     trap_BotEnterChat((*bs).cs, client, CHAT_TELL);
     BotVoiceChatOnly(bs, -1, VOICECHAT_ONPATROL as *mut c_char);
     //
@@ -236,7 +236,7 @@ pub unsafe extern "C" fn BotVoiceChat_Camp(bs: *mut bot_state_t, client: c_int, 
     }
     //if the other is not visible
     if (*bs).teamgoal.entitynum < 0 {
-        BotAI_BotInitialChat(
+        botai_initial_chat!(
             bs,
             s!("whereareyou"),
             EasyClientName(client, netname.as_mut_ptr(), netname.len() as c_int),
@@ -291,7 +291,7 @@ pub unsafe extern "C" fn BotVoiceChat_FollowMe(bs: *mut bot_state_t, client: c_i
     }
     //if the other is not visible
     if (*bs).teamgoal.entitynum < 0 {
-        BotAI_BotInitialChat(
+        botai_initial_chat!(
             bs,
             s!("whereareyou"),
             EasyClientName(client, netname.as_mut_ptr(), netname.len() as c_int),
@@ -402,7 +402,7 @@ pub unsafe extern "C" fn BotVoiceChat_WhoIsLeader(bs: *mut bot_state_t, _client:
     ClientName((*bs).client, netname.as_mut_ptr(), netname.len() as c_int);
     //if this bot IS the team leader
     if Q_stricmp(netname.as_ptr(), (*bs).teamleader.as_ptr()) == 0 {
-        BotAI_BotInitialChat(bs, s!("iamteamleader"), null_mut::<c_char>());
+        botai_initial_chat!(bs, s!("iamteamleader"), null_mut::<c_char>());
         trap_BotEnterChat((*bs).cs, 0, CHAT_TEAM);
         BotVoiceChatOnly(bs, -1, VOICECHAT_STARTLEADER as *mut c_char);
     }
@@ -423,7 +423,7 @@ pub unsafe extern "C" fn BotVoiceChat_WantOnDefense(bs: *mut bot_state_t, client
     BotSetTeamMateTaskPreference(bs, client, preference);
     //
     EasyClientName(client, netname.as_mut_ptr(), netname.len() as c_int);
-    BotAI_BotInitialChat(bs, s!("keepinmind"), netname.as_mut_ptr(), null_mut::<c_char>());
+    botai_initial_chat!(bs, s!("keepinmind"), netname.as_mut_ptr(), null_mut::<c_char>());
     trap_BotEnterChat((*bs).cs, client, CHAT_TELL);
     BotVoiceChatOnly(bs, client, VOICECHAT_YES as *mut c_char);
     trap_EA_Action((*bs).client, ACTION_AFFIRMATIVE);
@@ -444,7 +444,7 @@ pub unsafe extern "C" fn BotVoiceChat_WantOnOffense(bs: *mut bot_state_t, client
     BotSetTeamMateTaskPreference(bs, client, preference);
     //
     EasyClientName(client, netname.as_mut_ptr(), netname.len() as c_int);
-    BotAI_BotInitialChat(bs, s!("keepinmind"), netname.as_mut_ptr(), null_mut::<c_char>());
+    botai_initial_chat!(bs, s!("keepinmind"), netname.as_mut_ptr(), null_mut::<c_char>());
     trap_BotEnterChat((*bs).cs, client, CHAT_TELL);
     BotVoiceChatOnly(bs, client, VOICECHAT_YES as *mut c_char);
     trap_EA_Action((*bs).client, ACTION_AFFIRMATIVE);

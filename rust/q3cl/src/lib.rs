@@ -18,6 +18,12 @@
     reason = "a faithful port: the C's names, and its globals shared with C and QVMs"
 )]
 
+#[macro_use]
+extern crate qcommon;
+
+#[macro_use]
+extern crate q3shared;
+
 pub mod shared;
 pub mod types;
 

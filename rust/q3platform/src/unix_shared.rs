@@ -14,12 +14,6 @@ use std::ptr::{addr_of_mut, null_mut};
 use crate::engine::*;
 use crate::sys::*;
 
-extern "C" {
-    // unix_main.rs's variadic entry point, for calling from Rust
-    #[link_name = "Sys_Error"]
-    fn sys_error(error: *const c_char, ...) -> !;
-}
-
 //=============================================================================
 
 // Used to determine where to store user-specific files
@@ -94,9 +88,9 @@ pub unsafe fn Sys_ListFilteredFiles(
     }
 
     if libc::strlen(subdirs) != 0 {
-        Com_sprintf(search.as_mut_ptr(), MAX_OSPATH as c_int, c"%s/%s".as_ptr(), basedir, subdirs);
+        com_sprintf!(search.as_mut_ptr(), MAX_OSPATH as c_int, c"%s/%s".as_ptr(), basedir, subdirs);
     } else {
-        Com_sprintf(search.as_mut_ptr(), MAX_OSPATH as c_int, c"%s".as_ptr(), basedir);
+        com_sprintf!(search.as_mut_ptr(), MAX_OSPATH as c_int, c"%s".as_ptr(), basedir);
     }
 
     let fdir = libc::opendir(search.as_ptr());
@@ -110,7 +104,7 @@ pub unsafe fn Sys_ListFilteredFiles(
             break;
         }
         let d_name = (*d).d_name.as_ptr();
-        Com_sprintf(filename.as_mut_ptr(), MAX_OSPATH as c_int, c"%s/%s".as_ptr(), search.as_ptr(), d_name);
+        com_sprintf!(filename.as_mut_ptr(), MAX_OSPATH as c_int, c"%s/%s".as_ptr(), search.as_ptr(), d_name);
         if libc::stat(filename.as_ptr(), &mut st) == -1 {
             continue;
         }
@@ -118,16 +112,16 @@ pub unsafe fn Sys_ListFilteredFiles(
         if st.st_mode & S_IFDIR != 0 && Q_stricmp(d_name, c".".as_ptr()) != 0 && Q_stricmp(d_name, c"..".as_ptr()) != 0
         {
             if libc::strlen(subdirs) != 0 {
-                Com_sprintf(newsubdirs.as_mut_ptr(), MAX_OSPATH as c_int, c"%s/%s".as_ptr(), subdirs, d_name);
+                com_sprintf!(newsubdirs.as_mut_ptr(), MAX_OSPATH as c_int, c"%s/%s".as_ptr(), subdirs, d_name);
             } else {
-                Com_sprintf(newsubdirs.as_mut_ptr(), MAX_OSPATH as c_int, c"%s".as_ptr(), d_name);
+                com_sprintf!(newsubdirs.as_mut_ptr(), MAX_OSPATH as c_int, c"%s".as_ptr(), d_name);
             }
             Sys_ListFilteredFiles(basedir, newsubdirs.as_mut_ptr(), filter, list, numfiles);
         }
         if *numfiles >= MAX_FOUND_FILES - 1 {
             break;
         }
-        Com_sprintf(filename.as_mut_ptr(), MAX_OSPATH as c_int, c"%s/%s".as_ptr(), subdirs, d_name);
+        com_sprintf!(filename.as_mut_ptr(), MAX_OSPATH as c_int, c"%s/%s".as_ptr(), subdirs, d_name);
         if Com_FilterPath(filter, filename.as_mut_ptr(), 0) == 0 {
             continue;
         }
@@ -203,7 +197,7 @@ pub unsafe extern "C" fn Sys_ListFiles(
             break;
         }
         let d_name = (*d).d_name.as_ptr();
-        Com_sprintf(search.as_mut_ptr(), MAX_OSPATH as c_int, c"%s/%s".as_ptr(), directory, d_name);
+        com_sprintf!(search.as_mut_ptr(), MAX_OSPATH as c_int, c"%s/%s".as_ptr(), directory, d_name);
         if libc::stat(search.as_ptr(), &mut st) == -1 {
             continue;
         }
@@ -293,12 +287,12 @@ pub unsafe extern "C" fn Sys_DefaultHomePath() -> *mut c_char {
         Q_strncpyz(home, p, MAX_OSPATH as c_int);
         Q_strcat(home, MAX_OSPATH as c_int, c"/.q3a".as_ptr());
         if libc::mkdir(home, 0o777) != 0 && errno() != libc::EEXIST {
-            sys_error(
+            crate::unix_main::sys_error_fmt(q3shared::cfmt!(
                 c"Unable to create directory \"%s\", error is %s(%d)\n".as_ptr(),
                 home,
                 libc::strerror(errno()),
                 errno(),
-            );
+            ));
         }
         return home;
     }

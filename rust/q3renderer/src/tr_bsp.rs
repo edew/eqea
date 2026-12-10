@@ -49,7 +49,7 @@ use crate::tr_main::tr;
 use crate::tr_model::R_AllocModel;
 use crate::tr_shader::{R_FindShader, R_RemapShader};
 use q3shared::q_math::{AddPointToBounds, ClearBounds, ColorBytes4, SetPlaneSignbits, vec3_origin, VectorNormalize};
-use q3shared::q_shared::{COM_Parse, COM_ParseExt, COM_SkipPath, com_sprintf as Com_sprintf, COM_StripExtension, Q_stricmp, Q_strncmp, Q_strncpyz, va_ as va};
+use q3shared::q_shared::{COM_Parse, COM_ParseExt, COM_SkipPath, COM_StripExtension, Q_stricmp, Q_strncmp, Q_strncpyz};
 
 static mut s_worldData: world_t = unsafe { zeroed() };
 static mut fileBase: *mut byte = null_mut();
@@ -267,7 +267,7 @@ unsafe fn R_LoadLightmaps(l: *mut lump_t) {
             }
         }
         tr.lightmaps[i as usize] = R_CreateImage(
-            va(cs!("*lightmap%d") as *mut c_char, i),
+            va!(cs!("*lightmap%d") as *mut c_char, i),
             image,
             LIGHTMAP_SIZE as c_int,
             LIGHTMAP_SIZE as c_int,
@@ -1227,7 +1227,7 @@ unsafe fn R_LoadSubmodels(l: *mut lump_t) {
 
         (*model).type_ = MOD_BRUSH;
         (*model).bmodel = out;
-        Com_sprintf((*model).name.as_mut_ptr(), size_of::<[c_char; 64]>() as c_int, cs!("*%d"), i);
+        com_sprintf!((*model).name.as_mut_ptr(), size_of::<[c_char; 64]>() as c_int, cs!("*%d"), i);
 
         for j in 0..3 {
             (*out).bounds[0][j] = LittleFloat((*in_).mins[j]);

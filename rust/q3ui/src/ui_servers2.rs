@@ -326,7 +326,7 @@ ArenaServers_Go
 unsafe fn ArenaServers_Go() {
     let servernode = (*g_arenaservers.table.as_ptr().offset(g_arenaservers.list.curvalue as isize)).servernode;
     if !servernode.is_null() {
-        trap_Cmd_ExecuteText(EXEC_APPEND as c_int, va(c!("connect %s\n"), (*servernode).adrstr.as_ptr()));
+        trap_Cmd_ExecuteText(EXEC_APPEND as c_int, va!(c!("connect %s\n"), (*servernode).adrstr.as_ptr()));
     }
 }
 
@@ -343,7 +343,7 @@ unsafe fn ArenaServers_UpdatePicture() {
     } else {
         let servernodeptr =
             (*g_arenaservers.table.as_ptr().offset(g_arenaservers.list.curvalue as isize)).servernode;
-        Com_sprintf(
+        com_sprintf!(
             addr_of_mut!(picname) as *mut c_char,
             64,
             c!("levelshots/%s.tga"),
@@ -368,7 +368,7 @@ unsafe fn ArenaServers_UpdateMenu() {
         // servers found
         if g.refreshservers != 0 && g.currentping <= g.numqueriedservers {
             // show progress
-            Com_sprintf(
+            com_sprintf!(
                 g.status.string,
                 MAX_STATUSLENGTH,
                 c!("%d of %d Arena Servers."),
@@ -510,7 +510,7 @@ unsafe fn ArenaServers_UpdateMenu() {
                 S_COLOR_RED.as_ptr() as *const c_char
             };
 
-            Com_sprintf(
+            com_sprintf!(
                 buff,
                 MAX_LISTBOXWIDTH,
                 c!("%-20.20s %-12.12s %2d/%2d %-8.8s %3s %s%3d ^3%s"),
@@ -742,7 +742,7 @@ pub unsafe extern "C" fn ArenaServers_LoadFavorites() {
 
     // resync existing results with new or deleted cvars
     for i in 0..MAX_FAVORITESERVERS {
-        trap_Cvar_VariableStringBuffer(va(c!("server%d"), i + 1), adrstr.as_mut_ptr(), MAX_ADDRESSLENGTH);
+        trap_Cvar_VariableStringBuffer(va!(c!("server%d"), i + 1), adrstr.as_mut_ptr(), MAX_ADDRESSLENGTH);
         if adrstr[0] == 0 {
             continue;
         }
@@ -953,7 +953,7 @@ unsafe fn ArenaServers_DoRefresh() {
         strcpy(g.pinglist[j as usize].adrstr.as_mut_ptr(), adrstr.as_ptr());
         g.pinglist[j as usize].start = uis.realtime;
 
-        trap_Cmd_ExecuteText(EXEC_NOW as c_int, va(c!("ping %s\n"), adrstr.as_ptr()));
+        trap_Cmd_ExecuteText(EXEC_NOW as c_int, va!(c!("ping %s\n"), adrstr.as_ptr()));
 
         // advance to next server
         g.currentping += 1;
@@ -1052,12 +1052,12 @@ unsafe fn ArenaServers_StartRefresh() {
         if strlen(protocol.as_ptr()) != 0 {
             trap_Cmd_ExecuteText(
                 EXEC_APPEND as c_int,
-                va(c!("globalservers %d %s%s\n"), i, protocol.as_ptr(), myargs.as_ptr()),
+                va!(c!("globalservers %d %s%s\n"), i, protocol.as_ptr(), myargs.as_ptr()),
             );
         } else {
             trap_Cmd_ExecuteText(
                 EXEC_APPEND as c_int,
-                va(
+                va!(
                     c!("globalservers %d %d%s\n"),
                     i,
                     c_ftoi(trap_Cvar_VariableValue(c!("protocol"))),
@@ -1076,12 +1076,12 @@ ArenaServers_SaveChanges
 pub unsafe extern "C" fn ArenaServers_SaveChanges() {
     let mut i: c_int = 0;
     while i < g_arenaservers.numfavoriteaddresses {
-        trap_Cvar_Set(va(c!("server%d"), i + 1), g_arenaservers.favoriteaddresses[i as usize].as_ptr());
+        trap_Cvar_Set(va!(c!("server%d"), i + 1), g_arenaservers.favoriteaddresses[i as usize].as_ptr());
         i += 1;
     }
 
     while i < MAX_FAVORITESERVERS {
-        trap_Cvar_Set(va(c!("server%d"), i + 1), c!(""));
+        trap_Cvar_Set(va!(c!("server%d"), i + 1), c!(""));
         i += 1;
     }
 }

@@ -29,7 +29,7 @@ pub unsafe extern "C" fn G_Alloc(size: c_int) -> *mut c_void {
     let p: *mut c_char;
 
     if g_debugAlloc.integer != 0 {
-        G_Printf(
+        g_printf!(
             c!("G_Alloc of %i bytes (%i left)\n"),
             size,
             POOLSIZE.wrapping_sub(allocPoint).wrapping_sub(size.wrapping_add(31) & !31),
@@ -37,7 +37,7 @@ pub unsafe extern "C" fn G_Alloc(size: c_int) -> *mut c_void {
     }
 
     if allocPoint.wrapping_add(size) > POOLSIZE {
-        G_Error(c!("G_Alloc: failed on allocation of %i bytes\n"), size); // bk010103 - was %u, but is signed
+        g_error!(c!("G_Alloc: failed on allocation of %i bytes\n"), size); // bk010103 - was %u, but is signed
         return null_mut();
     }
 
@@ -53,5 +53,5 @@ pub unsafe extern "C" fn G_InitMemory() {
 }
 
 pub unsafe extern "C" fn Svcmd_GameMem_f() {
-    G_Printf(c!("Game memory status: %i out of %i bytes allocated\n"), allocPoint, POOLSIZE);
+    g_printf!(c!("Game memory status: %i out of %i bytes allocated\n"), allocPoint, POOLSIZE);
 }

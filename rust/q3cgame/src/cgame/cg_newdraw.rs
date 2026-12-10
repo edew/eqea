@@ -116,16 +116,16 @@ pub unsafe extern "C" fn CG_CheckOrderPending() {
         if cg_currentSelectedPlayer.integer == numSortedTeamPlayers {
             // to everyone
             // (p2 may be NULL here: glibc prints "(null)", see the module doc)
-            trap_SendConsoleCommand(va(c!("cmd vsay_team %s\n"), p2));
+            trap_SendConsoleCommand(va!(c!("cmd vsay_team %s\n"), p2));
         } else {
             // for the player self
             if sortedTeamPlayer(cg_currentSelectedPlayer.integer) == (*cg.snap).ps.clientNum && !p1.is_null() {
-                trap_SendConsoleCommand(va(c!("teamtask %i\n"), cgs.currentOrder));
+                trap_SendConsoleCommand(va!(c!("teamtask %i\n"), cgs.currentOrder));
                 //trap_SendConsoleCommand(va("cmd say_team %s\n", p2));
-                trap_SendConsoleCommand(va(c!("cmd vsay_team %s\n"), p1));
+                trap_SendConsoleCommand(va!(c!("cmd vsay_team %s\n"), p1));
             } else if !p2.is_null() {
                 //trap_SendConsoleCommand(va("cmd say_team %s, %s\n", ci->name,p));
-                trap_SendConsoleCommand(va(
+                trap_SendConsoleCommand(va!(
                     c!("cmd vtell %d %s\n"),
                     sortedTeamPlayer(cg_currentSelectedPlayer.integer),
                     p2,
@@ -146,7 +146,7 @@ unsafe fn CG_SetSelectedPlayerName() {
             trap_Cvar_Set(c!("cg_selectedPlayerName"), (*ci).name.as_ptr());
             trap_Cvar_Set(
                 c!("cg_selectedPlayer"),
-                va(c!("%d"), sortedTeamPlayer(cg_currentSelectedPlayer.integer)),
+                va!(c!("%d"), sortedTeamPlayer(cg_currentSelectedPlayer.integer)),
             );
             cgs.currentOrder = (*ci).teamTask;
         }
@@ -229,7 +229,7 @@ unsafe fn CG_DrawPlayerArmorValue(rect: *mut rectDef_t, scale: f32, color: *mut 
         CG_DrawPic((*rect).x, (*rect).y, (*rect).w, (*rect).h, shader);
         trap_R_SetColor(null());
     } else {
-        Com_sprintf(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("%i"), value);
+        com_sprintf!(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("%i"), value);
         value = CG_Text_Width(num.as_ptr(), scale, 0);
         CG_Text_Paint(
             (*rect).x + ((*rect).w - value as f32) / 2.0,
@@ -292,7 +292,7 @@ unsafe fn CG_DrawPlayerAmmoValue(rect: *mut rectDef_t, scale: f32, color: *mut v
                 CG_DrawPic((*rect).x, (*rect).y, (*rect).w, (*rect).h, shader);
                 trap_R_SetColor(null());
             } else {
-                Com_sprintf(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("%i"), value);
+                com_sprintf!(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("%i"), value);
                 value = CG_Text_Width(num.as_ptr(), scale, 0);
                 CG_Text_Paint(
                     (*rect).x + ((*rect).w - value as f32) / 2.0,
@@ -373,7 +373,7 @@ unsafe fn CG_DrawSelectedPlayerHealth(rect: *mut rectDef_t, scale: f32, color: *
             CG_DrawPic((*rect).x, (*rect).y, (*rect).w, (*rect).h, shader);
             trap_R_SetColor(null());
         } else {
-            Com_sprintf(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("%i"), (*ci).health);
+            com_sprintf!(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("%i"), (*ci).health);
             let value = CG_Text_Width(num.as_ptr(), scale, 0);
             CG_Text_Paint(
                 (*rect).x + ((*rect).w - value as f32) / 2.0,
@@ -399,7 +399,7 @@ unsafe fn CG_DrawSelectedPlayerArmor(rect: *mut rectDef_t, scale: f32, color: *m
                 CG_DrawPic((*rect).x, (*rect).y, (*rect).w, (*rect).h, shader);
                 trap_R_SetColor(null());
             } else {
-                Com_sprintf(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("%i"), (*ci).armor);
+                com_sprintf!(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("%i"), (*ci).armor);
                 let value = CG_Text_Width(num.as_ptr(), scale, 0);
                 CG_Text_Paint(
                     (*rect).x + ((*rect).w - value as f32) / 2.0,
@@ -522,7 +522,7 @@ unsafe fn CG_DrawPlayerScore(rect: *mut rectDef_t, scale: f32, color: *mut vec_t
         CG_DrawPic((*rect).x, (*rect).y, (*rect).w, (*rect).h, shader);
         trap_R_SetColor(null());
     } else {
-        Com_sprintf(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("%i"), value);
+        com_sprintf!(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("%i"), value);
         value = CG_Text_Width(num.as_ptr(), scale, 0);
         CG_Text_Paint(
             (*rect).x + ((*rect).w - value as f32) / 2.0,
@@ -655,7 +655,7 @@ unsafe fn CG_DrawPlayerHealth(rect: *mut rectDef_t, scale: f32, color: *mut vec_
         CG_DrawPic((*rect).x, (*rect).y, (*rect).w, (*rect).h, shader);
         trap_R_SetColor(null());
     } else {
-        Com_sprintf(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("%i"), value);
+        com_sprintf!(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("%i"), value);
         value = CG_Text_Width(num.as_ptr(), scale, 0);
         CG_Text_Paint(
             (*rect).x + ((*rect).w - value as f32) / 2.0,
@@ -673,9 +673,9 @@ unsafe fn CG_DrawPlayerHealth(rect: *mut rectDef_t, scale: f32, color: *mut vec_
 unsafe fn CG_DrawRedScore(rect: *mut rectDef_t, scale: f32, color: *mut vec_t, _shader: qhandle_t, textStyle: c_int) {
     let mut num = [0 as c_char; 16];
     if cgs.scores1 == SCORE_NOT_PRESENT {
-        Com_sprintf(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("-"));
+        com_sprintf!(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("-"));
     } else {
-        Com_sprintf(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("%i"), cgs.scores1);
+        com_sprintf!(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("%i"), cgs.scores1);
     }
     let value = CG_Text_Width(num.as_ptr(), scale, 0);
     CG_Text_Paint((*rect).x + (*rect).w - value as f32, (*rect).y + (*rect).h, scale, color, num.as_ptr(), 0.0, 0, textStyle);
@@ -685,9 +685,9 @@ unsafe fn CG_DrawBlueScore(rect: *mut rectDef_t, scale: f32, color: *mut vec_t, 
     let mut num = [0 as c_char; 16];
 
     if cgs.scores2 == SCORE_NOT_PRESENT {
-        Com_sprintf(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("-"));
+        com_sprintf!(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("-"));
     } else {
-        Com_sprintf(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("%i"), cgs.scores2);
+        com_sprintf!(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("%i"), cgs.scores2);
     }
     let value = CG_Text_Width(num.as_ptr(), scale, 0);
     CG_Text_Paint((*rect).x + (*rect).w - value as f32, (*rect).y + (*rect).h, scale, color, num.as_ptr(), 0.0, 0, textStyle);
@@ -843,7 +843,7 @@ unsafe fn CG_HarvesterSkulls(rect: *mut rectDef_t, scale: f32, color: *mut vec_t
         value = 99;
     }
 
-    Com_sprintf(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("%i"), value);
+    com_sprintf!(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("%i"), value);
     value = CG_Text_Width(num.as_ptr(), scale, 0);
     CG_Text_Paint((*rect).x + ((*rect).w - value as f32), (*rect).y + (*rect).h, scale, color, num.as_ptr(), 0.0, 0, textStyle);
 
@@ -991,7 +991,7 @@ unsafe fn CG_DrawAreaPowerUp(rect: *mut rectDef_t, align: c_int, special: f32, s
 
             CG_DrawPic(r2.x, r2.y, (r2.w as f64 * 0.75) as f32, r2.h, trap_R_RegisterShader((*item).icon));
 
-            Com_sprintf(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("%i"), sortedTime[i as usize] / 1000);
+            com_sprintf!(num.as_mut_ptr(), size_of_val(&num) as c_int, c!("%i"), sortedTime[i as usize] / 1000);
             CG_Text_Paint(
                 (r2.x as f64 + (r2.w as f64 * 0.75) + 3.0) as f32,
                 r2.y + r2.h,
@@ -1233,7 +1233,7 @@ unsafe fn CG_DrawAreaChat(rect: *mut rectDef_t, scale: f32, color: *mut vec_t, _
 pub unsafe extern "C" fn CG_GetKillerText() -> *const c_char {
     let mut s: *const c_char = c!("");
     if cg.killerName[0] != 0 {
-        s = va(c!("Fragged by %s"), cg.killerName.as_ptr());
+        s = va!(c!("Fragged by %s"), cg.killerName.as_ptr());
     }
     s
 }
@@ -1257,18 +1257,18 @@ unsafe fn CG_DrawKiller(rect: *mut rectDef_t, scale: f32, color: *mut vec_t, _sh
 
 unsafe fn CG_DrawCapFragLimit(rect: *mut rectDef_t, scale: f32, color: *mut vec_t, _shader: qhandle_t, textStyle: c_int) {
     let limit = if cgs.gametype >= GT_CTF { cgs.capturelimit } else { cgs.fraglimit };
-    CG_Text_Paint((*rect).x, (*rect).y, scale, color, va(c!("%2i"), limit), 0.0, 0, textStyle);
+    CG_Text_Paint((*rect).x, (*rect).y, scale, color, va!(c!("%2i"), limit), 0.0, 0, textStyle);
 }
 
 unsafe fn CG_Draw1stPlace(rect: *mut rectDef_t, scale: f32, color: *mut vec_t, _shader: qhandle_t, textStyle: c_int) {
     if cgs.scores1 != SCORE_NOT_PRESENT {
-        CG_Text_Paint((*rect).x, (*rect).y, scale, color, va(c!("%2i"), cgs.scores1), 0.0, 0, textStyle);
+        CG_Text_Paint((*rect).x, (*rect).y, scale, color, va!(c!("%2i"), cgs.scores1), 0.0, 0, textStyle);
     }
 }
 
 unsafe fn CG_Draw2ndPlace(rect: *mut rectDef_t, scale: f32, color: *mut vec_t, _shader: qhandle_t, textStyle: c_int) {
     if cgs.scores2 != SCORE_NOT_PRESENT {
-        CG_Text_Paint((*rect).x, (*rect).y, scale, color, va(c!("%2i"), cgs.scores2), 0.0, 0, textStyle);
+        CG_Text_Paint((*rect).x, (*rect).y, scale, color, va!(c!("%2i"), cgs.scores2), 0.0, 0, textStyle);
     }
 }
 
@@ -1276,7 +1276,7 @@ pub unsafe extern "C" fn CG_GetGameStatusText() -> *const c_char {
     let mut s: *const c_char = c!("");
     if cgs.gametype < GT_TEAM {
         if (*cg.snap).ps.persistant[PERS_TEAM as usize] != TEAM_SPECTATOR {
-            s = va(
+            s = va!(
                 c!("%s place with %i"),
                 CG_PlaceString((*cg.snap).ps.persistant[PERS_RANK as usize].wrapping_add(1)),
                 (*cg.snap).ps.persistant[PERS_SCORE as usize],
@@ -1284,11 +1284,11 @@ pub unsafe extern "C" fn CG_GetGameStatusText() -> *const c_char {
         }
     } else {
         if cg.teamScores[0] == cg.teamScores[1] {
-            s = va(c!("Teams are tied at %i"), cg.teamScores[0]);
+            s = va!(c!("Teams are tied at %i"), cg.teamScores[0]);
         } else if cg.teamScores[0] >= cg.teamScores[1] {
-            s = va(c!("Red leads Blue, %i to %i"), cg.teamScores[0], cg.teamScores[1]);
+            s = va!(c!("Red leads Blue, %i to %i"), cg.teamScores[0], cg.teamScores[1]);
         } else {
-            s = va(c!("Blue leads Red, %i to %i"), cg.teamScores[1], cg.teamScores[0]);
+            s = va!(c!("Blue leads Red, %i to %i"), cg.teamScores[1], cg.teamScores[0]);
         }
     }
     s
@@ -1635,12 +1635,12 @@ pub unsafe extern "C" fn CG_DrawMedal(ownerDraw: c_int, rect: *mut rectDef_t, sc
     if value > 0.0 {
         if ownerDraw != CG_PERFECT {
             if ownerDraw == CG_ACCURACY {
-                text = va(c!("%i%%"), c_ftoi(value));
+                text = va!(c!("%i%%"), c_ftoi(value));
                 if value > 50.0 {
                     *color.add(3) = 1.0;
                 }
             } else {
-                text = va(c!("%i"), c_ftoi(value));
+                text = va!(c!("%i"), c_ftoi(value));
                 *color.add(3) = 1.0;
             }
         } else {

@@ -12,8 +12,8 @@ static mut lastLoadingText: [c_char; MAX_INFO_VALUE as usize] = [0; MAX_INFO_VAL
 unsafe fn UI_ReadableSize(buf: *mut c_char, bufsize: c_int, value: c_int) {
     if value > 1024 * 1024 * 1024 {
         // gigs
-        Com_sprintf(buf, bufsize, c!("%d"), value / (1024 * 1024 * 1024));
-        Com_sprintf(
+        com_sprintf!(buf, bufsize, c!("%d"), value / (1024 * 1024 * 1024));
+        com_sprintf!(
             buf.add(strlen(buf)),
             bufsize - strlen(buf) as c_int,
             c!(".%02d GB"),
@@ -21,8 +21,8 @@ unsafe fn UI_ReadableSize(buf: *mut c_char, bufsize: c_int, value: c_int) {
         );
     } else if value > 1024 * 1024 {
         // megs
-        Com_sprintf(buf, bufsize, c!("%d"), value / (1024 * 1024));
-        Com_sprintf(
+        com_sprintf!(buf, bufsize, c!("%d"), value / (1024 * 1024));
+        com_sprintf!(
             buf.add(strlen(buf)),
             bufsize - strlen(buf) as c_int,
             c!(".%02d MB"),
@@ -30,10 +30,10 @@ unsafe fn UI_ReadableSize(buf: *mut c_char, bufsize: c_int, value: c_int) {
         );
     } else if value > 1024 {
         // kilos
-        Com_sprintf(buf, bufsize, c!("%d KB"), value / 1024);
+        com_sprintf!(buf, bufsize, c!("%d KB"), value / 1024);
     } else {
         // bytes
-        Com_sprintf(buf, bufsize, c!("%d bytes"), value);
+        com_sprintf!(buf, bufsize, c!("%d bytes"), value);
     }
 }
 
@@ -43,13 +43,13 @@ unsafe fn UI_PrintTime(buf: *mut c_char, bufsize: c_int, mut time: c_int) {
 
     if time > 3600 {
         // in the hours range
-        Com_sprintf(buf, bufsize, c!("%d hr %d min"), time / 3600, (time % 3600) / 60);
+        com_sprintf!(buf, bufsize, c!("%d hr %d min"), time / 3600, (time % 3600) / 60);
     } else if time > 60 {
         // mins
-        Com_sprintf(buf, bufsize, c!("%d min %d sec"), time / 60, time % 60);
+        com_sprintf!(buf, bufsize, c!("%d min %d sec"), time / 60, time % 60);
     } else {
         // secs
-        Com_sprintf(buf, bufsize, c!("%d sec"), time);
+        com_sprintf!(buf, bufsize, c!("%d sec"), time);
     }
 }
 
@@ -97,7 +97,7 @@ unsafe fn UI_DisplayDownloadInfo(downloadName: *const c_char) {
     UI_DrawProportionalString(8, 224, xfer, style, color_white.as_mut_ptr());
 
     if downloadSize > 0 {
-        s = va(c!("%s (%d%%)"), downloadName, downloadCount.wrapping_mul(100) / downloadSize);
+        s = va!(c!("%s (%d%%)"), downloadName, downloadCount.wrapping_mul(100) / downloadSize);
     } else {
         s = downloadName;
     }
@@ -112,7 +112,7 @@ unsafe fn UI_DisplayDownloadInfo(downloadName: *const c_char) {
         UI_DrawProportionalString(
             leftWidth,
             192,
-            va(c!("(%s of %s copied)"), dlSizeBuf.as_ptr(), totalSizeBuf.as_ptr()),
+            va!(c!("(%s of %s copied)"), dlSizeBuf.as_ptr(), totalSizeBuf.as_ptr()),
             style,
             color_white.as_mut_ptr(),
         );
@@ -146,7 +146,7 @@ unsafe fn UI_DisplayDownloadInfo(downloadName: *const c_char) {
             UI_DrawProportionalString(
                 leftWidth,
                 192,
-                va(c!("(%s of %s copied)"), dlSizeBuf.as_ptr(), totalSizeBuf.as_ptr()),
+                va!(c!("(%s of %s copied)"), dlSizeBuf.as_ptr(), totalSizeBuf.as_ptr()),
                 style,
                 color_white.as_mut_ptr(),
             );
@@ -156,7 +156,7 @@ unsafe fn UI_DisplayDownloadInfo(downloadName: *const c_char) {
                 UI_DrawProportionalString(
                     leftWidth,
                     192,
-                    va(c!("(%s of %s copied)"), dlSizeBuf.as_ptr(), totalSizeBuf.as_ptr()),
+                    va!(c!("(%s of %s copied)"), dlSizeBuf.as_ptr(), totalSizeBuf.as_ptr()),
                     style,
                     color_white.as_mut_ptr(),
                 );
@@ -164,7 +164,7 @@ unsafe fn UI_DisplayDownloadInfo(downloadName: *const c_char) {
                 UI_DrawProportionalString(
                     leftWidth,
                     192,
-                    va(c!("(%s copied)"), dlSizeBuf.as_ptr()),
+                    va!(c!("(%s copied)"), dlSizeBuf.as_ptr()),
                     style,
                     color_white.as_mut_ptr(),
                 );
@@ -172,7 +172,7 @@ unsafe fn UI_DisplayDownloadInfo(downloadName: *const c_char) {
         }
 
         if xferRate != 0 {
-            UI_DrawProportionalString(leftWidth, 224, va(c!("%s/Sec"), xferRateBuf.as_ptr()), style, color_white.as_mut_ptr());
+            UI_DrawProportionalString(leftWidth, 224, va!(c!("%s/Sec"), xferRateBuf.as_ptr()), style, color_white.as_mut_ptr());
         }
     }
 }
@@ -206,7 +206,7 @@ pub unsafe extern "C" fn UI_DrawConnectScreen(overlay: qboolean) {
         UI_DrawProportionalString(
             320,
             16,
-            va(c!("Loading %s"), Info_ValueForKey(info.as_ptr(), c!("mapname"))),
+            va!(c!("Loading %s"), Info_ValueForKey(info.as_ptr(), c!("mapname"))),
             UI_BIGFONT | UI_CENTER | UI_DROPSHADOW,
             color_white.as_mut_ptr(),
         );
@@ -215,7 +215,7 @@ pub unsafe extern "C" fn UI_DrawConnectScreen(overlay: qboolean) {
     UI_DrawProportionalString(
         320,
         64,
-        va(c!("Connecting to %s"), cstate.servername.as_ptr()),
+        va!(c!("Connecting to %s"), cstate.servername.as_ptr()),
         UI_CENTER | UI_SMALLFONT | UI_DROPSHADOW,
         menu_text_color.as_mut_ptr(),
     );
@@ -254,10 +254,10 @@ pub unsafe extern "C" fn UI_DrawConnectScreen(overlay: qboolean) {
 
     match cstate.connState {
         CA_CONNECTING => {
-            s = va(c!("Awaiting challenge...%i"), cstate.connectPacketCount);
+            s = va!(c!("Awaiting challenge...%i"), cstate.connectPacketCount);
         }
         CA_CHALLENGING => {
-            s = va(c!("Awaiting connection...%i"), cstate.connectPacketCount);
+            s = va!(c!("Awaiting connection...%i"), cstate.connectPacketCount);
         }
         CA_CONNECTED => {
             let mut downloadName = [0 as c_char; MAX_INFO_VALUE as usize];

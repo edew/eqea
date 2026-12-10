@@ -61,7 +61,7 @@ unsafe extern "C" fn UI_AddBotsMenu_FightEvent(_ptr: *mut c_void, event: c_int) 
 
     trap_Cmd_ExecuteText(
         EXEC_APPEND as c_int,
-        va(
+        va!(
             c!("addbot %s %i %s %i\n"),
             a.botnames.as_ptr().offset(a.selectedBotNum as isize) as *const c_char,
             skill,

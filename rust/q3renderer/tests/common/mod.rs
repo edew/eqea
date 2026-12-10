@@ -205,14 +205,15 @@ impl Renderers {
         for (n, v) in cvars {
             cvar_set(n, v);
         }
-        let imp = std::ptr::addr_of_mut!(oracle::test_import) as *mut refimport_t;
+        let imp = std::ptr::addr_of_mut!(oracle::test_import_rust) as *mut refimport_t;
+        let imp_c = std::ptr::addr_of_mut!(oracle::test_import) as *mut c_void;
         let mut re = [std::ptr::null_mut(); 2];
         let r = Renderers { re, lines: std::cell::Cell::new(0) };
         r.each("GetRefAPI", |s| unsafe {
             re[s as usize] = if s == SIDE_RUST {
                 GetRefAPI(REF_API_VERSION, imp)
             } else {
-                oracle::ref_GetRefAPI(REF_API_VERSION, imp as *mut c_void) as *mut refexport_t
+                oracle::ref_GetRefAPI(REF_API_VERSION, imp_c) as *mut refexport_t
             };
         });
         assert!(!re[0].is_null() && !re[1].is_null(), "GetRefAPI returned NULL");

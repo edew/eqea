@@ -28,7 +28,8 @@ fields) so the C and the Rust can be compared.
 ## Mechanics
 
 - **Crates.** `rust/q3shared` has `q_shared.c` and `q_math.c` (shared by the
-  engine and every game module), the `variadic!` macro, `c_ftoi`/`c_dtoi`
+  engine and every game module), the printf-style call-site macros
+  (`va!`, `com_printf!` ...), the `variadic!` macro, `c_ftoi`/`c_dtoi`
   and the libc declarations (`q3shared::libc`). New subsystems get their
   own crate (`rust/q3botlib`, `rust/q3game`, ...) depending on `q3shared`.
   Don't edit another port's crate or the workspace's `Cargo.toml` unless your task
@@ -49,15 +50,21 @@ fields) so the C and the Rust can be compared.
   bindgen's `-I` points there (see `rust/qcommon/build.rs`). Hand-written
   structs (checked by tests against the oracle's headers) are the
   long-term form.
-- **Calling C variadics** (`Com_Printf`, `Com_Error`, `va`, `Com_sprintf`)
-  from Rust is ordinary: `Com_Printf(c"%s: %i\n".as_ptr(), name, n)`. Pass
-  `c_int` for `%i`, `f64` for `%f`, `*const c_char` for `%s`. Never pass a
-  caller-supplied string as the format.
-- **Defining a C variadic** (stable Rust cannot): `q3shared::variadic!`
-  makes a naked x86-64 entry point that builds a `va_list` and calls your
-  Rust function with the named arguments plus a `VaList`; format it with
-  `q3shared::libc::vsnprintf` or read arguments with `VaListRaw::arg_i64`
-  / `arg_f64`. See `rust/q3shared/src/variadic.rs` and `q_shared.rs`.
+- **printf-style calls** (`Com_Printf`, `Com_Error`, `va`, `Com_sprintf`,
+  a module's `G_Printf` ...) are call-site macros:
+  `com_printf!(c"%s: %i\n".as_ptr(), name, n)`. Each expands to a call of
+  libc's `snprintf` (`q3shared::cfmt!`) handed to a plain function that
+  formats into the C's buffer (`com_printf_fmt` ...), so glibc's formatting
+  and the C's truncation stay exact. Pass `c_int` for `%i`, `f64` for
+  `%f`, `*const c_char` for `%s`. Never pass a caller-supplied string as
+  the format. A new printf-style function is a `fn x_fmt(.., f: Fmt)` and
+  a macro, not a C variadic.
+- **Defining a C variadic** (stable Rust cannot) is only for what C calls:
+  id's module ABI (VM_DllSyscall) and, in test builds (`c-variadics`
+  features), the names the C oracles call. `q3shared::variadic!` makes a
+  naked x86-64 entry point that builds a `va_list` and calls your Rust
+  function with the named arguments plus a `VaList`. See
+  `rust/q3shared/src/variadic.rs`.
 - **Floats.** f32 stays f32. Where the C mixes in a double (`sin`, `sqrt`,
   `atan2`, `M_PI`, a `0.5` literal, a double variable), widen to f64 at the
   same point and narrow (`as f32`) where the C stores to a float. libm

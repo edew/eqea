@@ -121,8 +121,10 @@ extern "C" {
     pub static mut test_error_msg: [c_char; 4096];
     pub static mut test_error_level: c_int;
 
-    /// the refimport_t both renderers get
+    /// the refimport_t both renderers get: the C's, and the port's (Printf
+    /// and Error take the message formatted)
     pub static mut test_import: [u8; 0];
+    pub static mut test_import_rust: [u8; 0];
     pub fn test_hunk_clear(side: c_int);
     pub fn test_hunk_used(side: c_int) -> usize;
     /// where a side's hunk starts (null before its first Hunk_Alloc)

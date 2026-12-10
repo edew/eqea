@@ -753,7 +753,7 @@ pub unsafe extern "C" fn ItemParse_cvarStrList(item: *mut itemDef_t, handle: c_i
     pass = 0;
     loop {
         if trap_PC_ReadToken(handle, &mut token) == 0 {
-            PC_SourceError(handle, c!("end of file inside menu item\n"));
+            pc_source_error!(handle, c!("end of file inside menu item\n"));
             return qfalse;
         }
 
@@ -817,7 +817,7 @@ pub unsafe extern "C" fn ItemParse_cvarFloatList(item: *mut itemDef_t, handle: c
 
     loop {
         if trap_PC_ReadToken(handle, &mut token) == 0 {
-            PC_SourceError(handle, c!("end of file inside menu item\n"));
+            pc_source_error!(handle, c!("end of file inside menu item\n"));
             return qfalse;
         }
 
@@ -1029,7 +1029,7 @@ pub unsafe extern "C" fn Item_Parse(handle: c_int, item: *mut itemDef_t) -> qboo
     }
     loop {
         if trap_PC_ReadToken(handle, &mut token) == 0 {
-            PC_SourceError(handle, c!("end of file inside menu item\n"));
+            pc_source_error!(handle, c!("end of file inside menu item\n"));
             return qfalse;
         }
 
@@ -1039,11 +1039,11 @@ pub unsafe extern "C" fn Item_Parse(handle: c_int, item: *mut itemDef_t) -> qboo
 
         key = KeywordHash_Find(addr_of_mut!(itemParseKeywordHash) as *mut *mut keywordHash_t, token.string.as_mut_ptr());
         if key.is_null() {
-            PC_SourceError(handle, c!("unknown menu item keyword %s"), token.string.as_ptr());
+            pc_source_error!(handle, c!("unknown menu item keyword %s"), token.string.as_ptr());
             continue;
         }
         if (*key).func.unwrap()(item, handle) == 0 {
-            PC_SourceError(handle, c!("couldn't parse menu item keyword %s"), token.string.as_ptr());
+            pc_source_error!(handle, c!("couldn't parse menu item keyword %s"), token.string.as_ptr());
             return qfalse;
         }
     }
@@ -1453,7 +1453,7 @@ pub unsafe extern "C" fn Menu_Parse(handle: c_int, menu: *mut menuDef_t) -> qboo
     loop {
         memset(addr_of_mut!(token) as *mut c_void, 0, core::mem::size_of::<pc_token_t>());
         if trap_PC_ReadToken(handle, &mut token) == 0 {
-            PC_SourceError(handle, c!("end of file inside menu\n"));
+            pc_source_error!(handle, c!("end of file inside menu\n"));
             return qfalse;
         }
 
@@ -1463,11 +1463,11 @@ pub unsafe extern "C" fn Menu_Parse(handle: c_int, menu: *mut menuDef_t) -> qboo
 
         key = KeywordHash_Find(addr_of_mut!(menuParseKeywordHash) as *mut *mut keywordHash_t, token.string.as_mut_ptr());
         if key.is_null() {
-            PC_SourceError(handle, c!("unknown menu keyword %s"), token.string.as_ptr());
+            pc_source_error!(handle, c!("unknown menu keyword %s"), token.string.as_ptr());
             continue;
         }
         if (*key).func.unwrap()(menu as *mut itemDef_t, handle) == 0 {
-            PC_SourceError(handle, c!("couldn't parse menu keyword %s"), token.string.as_ptr());
+            pc_source_error!(handle, c!("couldn't parse menu keyword %s"), token.string.as_ptr());
             return qfalse;
         }
     }
@@ -1511,7 +1511,7 @@ pub unsafe extern "C" fn Menu_PaintAll() {
 
     if debugMode != 0 {
         let mut v: vec4_t = [1.0, 1.0, 1.0, 1.0];
-        (*DC).drawText.unwrap()(5.0, 25.0, 0.5, v.as_mut_ptr(), va(c!("fps: %f"), (*DC).FPS as f64), 0.0, 0, 0);
+        (*DC).drawText.unwrap()(5.0, 25.0, 0.5, v.as_mut_ptr(), va!(c!("fps: %f"), (*DC).FPS as f64), 0.0, 0, 0);
     }
 }
 

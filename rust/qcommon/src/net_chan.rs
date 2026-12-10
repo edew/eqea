@@ -19,10 +19,10 @@ use std::ffi::{c_char, c_int, c_void};
 use std::ptr::{addr_of_mut, null_mut};
 
 use q3shared::libc::*;
-use q3shared::q_shared::{com_sprintf, va_, Q_strncpyz, ShortSwap};
-use q3shared::{c, VaList};
+use q3shared::q_shared::{Q_strncpyz, ShortSwap};
+use q3shared::c;
 
-use crate::common::{Com_Error, Com_Printf, ERR_DROP};
+use crate::common::ERR_DROP;
 use crate::cvar::Cvar_Get;
 use crate::huffman::Huff_Compress;
 use crate::msg::*;
@@ -94,7 +94,7 @@ pub unsafe extern "C" fn Netchan_Init(mut port: c_int) {
     port &= 0xffff;
     showpackets = Cvar_Get(c!("showpackets"), c!("0"), CVAR_TEMP);
     showdrop = Cvar_Get(c!("showdrop"), c!("0"), CVAR_TEMP);
-    qport = Cvar_Get(c!("net_qport"), va_(c!("%i"), port), CVAR_INIT);
+    qport = Cvar_Get(c!("net_qport"), va!(c!("%i"), port), CVAR_INIT);
 }
 
 /// called to open a channel to a remote system
@@ -142,7 +142,7 @@ pub unsafe extern "C" fn Netchan_TransmitNextFragment(chan: *mut netchan_t) {
     NET_SendPacket(chan.sock, send.cursize, send.data as *const c_void, chan.remoteAddress);
 
     if (*showpackets).integer != 0 {
-        Com_Printf(
+        com_printf!(
             c!("%s send %4i : s=%i fragment=%i,%i\n"),
             netsrc(chan.sock),
             send.cursize,
@@ -172,7 +172,7 @@ pub unsafe extern "C" fn Netchan_Transmit(chan: *mut netchan_t, length: c_int, d
     let mut send_buf = [0u8; MAX_PACKETLEN];
 
     if length > MAX_MSGLEN as c_int {
-        Com_Error(ERR_DROP, c!("Netchan_Transmit: length = %i"), length);
+        com_error!(ERR_DROP, c!("Netchan_Transmit: length = %i"), length);
     }
     (*chan).unsentFragmentStart = 0;
 
@@ -207,7 +207,7 @@ pub unsafe extern "C" fn Netchan_Transmit(chan: *mut netchan_t, length: c_int, d
     NET_SendPacket(chan.sock, send.cursize, send.data as *const c_void, chan.remoteAddress);
 
     if (*showpackets).integer != 0 {
-        Com_Printf(
+        com_printf!(
             c!("%s send %4i : s=%i ack=%i\n"),
             netsrc(chan.sock),
             send.cursize,
@@ -255,7 +255,7 @@ pub unsafe extern "C" fn Netchan_Process(chan: *mut netchan_t, msg: *mut msg_t) 
 
     if (*showpackets).integer != 0 {
         if fragmented {
-            Com_Printf(
+            com_printf!(
                 c!("%s recv %4i : s=%i fragment=%i,%i\n"),
                 netsrc(chan.sock),
                 (*msg).cursize,
@@ -264,7 +264,7 @@ pub unsafe extern "C" fn Netchan_Process(chan: *mut netchan_t, msg: *mut msg_t) 
                 fragment_length,
             );
         } else {
-            Com_Printf(c!("%s recv %4i : s=%i\n"), netsrc(chan.sock), (*msg).cursize, sequence);
+            com_printf!(c!("%s recv %4i : s=%i\n"), netsrc(chan.sock), (*msg).cursize, sequence);
         }
     }
 
@@ -273,7 +273,7 @@ pub unsafe extern "C" fn Netchan_Process(chan: *mut netchan_t, msg: *mut msg_t) 
     //
     if sequence <= chan.incomingSequence {
         if (*showdrop).integer != 0 || (*showpackets).integer != 0 {
-            Com_Printf(
+            com_printf!(
                 c!("%s:Out of order packet %i at %i\n"),
                 NET_AdrToString(chan.remoteAddress),
                 sequence,
@@ -288,7 +288,7 @@ pub unsafe extern "C" fn Netchan_Process(chan: *mut netchan_t, msg: *mut msg_t) 
     //
     chan.dropped = sequence.wrapping_sub(chan.incomingSequence.wrapping_add(1));
     if chan.dropped > 0 && ((*showdrop).integer != 0 || (*showpackets).integer != 0) {
-        Com_Printf(
+        com_printf!(
             c!("%s:Dropped %i packets at %i\n"),
             NET_AdrToString(chan.remoteAddress),
             chan.dropped,
@@ -313,7 +313,7 @@ pub unsafe extern "C" fn Netchan_Process(chan: *mut netchan_t, msg: *mut msg_t) 
         // if we missed a fragment, dump the message
         if fragment_start != chan.fragmentLength {
             if (*showdrop).integer != 0 || (*showpackets).integer != 0 {
-                Com_Printf(
+                com_printf!(
                     c!("%s:Dropped a message fragment\n"),
                     NET_AdrToString(chan.remoteAddress),
                     sequence,
@@ -330,7 +330,7 @@ pub unsafe extern "C" fn Netchan_Process(chan: *mut netchan_t, msg: *mut msg_t) 
             || (chan.fragmentLength + fragment_length) as u32 as usize > MAX_MSGLEN
         {
             if (*showdrop).integer != 0 || (*showpackets).integer != 0 {
-                Com_Printf(c!("%s:illegal fragment length\n"), NET_AdrToString(chan.remoteAddress));
+                com_printf!(c!("%s:illegal fragment length\n"), NET_AdrToString(chan.remoteAddress));
             }
             return 0;
         }
@@ -349,7 +349,7 @@ pub unsafe extern "C" fn Netchan_Process(chan: *mut netchan_t, msg: *mut msg_t) 
         }
 
         if chan.fragmentLength > (*msg).maxsize {
-            Com_Printf(
+            com_printf!(
                 c!("%s:fragmentLength %i > msg->maxsize\n"),
                 NET_AdrToString(chan.remoteAddress),
                 chan.fragmentLength,
@@ -400,7 +400,7 @@ pub unsafe extern "C" fn NET_CompareBaseAdr(a: netadr_t, b: netadr_t) -> c_int {
     if a.type_ == NA_IP {
         return (a.ip == b.ip) as c_int;
     }
-    Com_Printf(c!("NET_CompareBaseAdr: bad address type\n"));
+    com_printf!(c!("NET_CompareBaseAdr: bad address type\n"));
     0
 }
 
@@ -411,11 +411,11 @@ pub unsafe extern "C" fn NET_AdrToString(a: netadr_t) -> *const c_char {
     let s = addr_of_mut!(adr_string) as *mut c_char;
 
     if a.type_ == NA_LOOPBACK {
-        com_sprintf(s, 64, c!("loopback"));
+        com_sprintf!(s, 64, c!("loopback"));
     } else if a.type_ == NA_BOT {
-        com_sprintf(s, 64, c!("bot"));
+        com_sprintf!(s, 64, c!("bot"));
     } else if a.type_ == NA_IP {
-        com_sprintf(
+        com_sprintf!(
             s,
             64,
             c!("%i.%i.%i.%i:%hu"),
@@ -427,7 +427,7 @@ pub unsafe extern "C" fn NET_AdrToString(a: netadr_t) -> *const c_char {
         );
     } else {
         let x = a.ipx;
-        com_sprintf(
+        com_sprintf!(
             s,
             64,
             c!("%02x%02x%02x%02x.%02x%02x%02x%02x%02x%02x:%hu"),
@@ -459,7 +459,7 @@ pub unsafe extern "C" fn NET_CompareAdr(a: netadr_t, b: netadr_t) -> c_int {
     if a.type_ == NA_IP {
         return (a.ip == b.ip && a.port == b.port) as c_int;
     }
-    Com_Printf(c!("NET_CompareAdr: bad address type\n"));
+    com_printf!(c!("NET_CompareAdr: bad address type\n"));
     0
 }
 
@@ -540,7 +540,7 @@ pub unsafe fn NET_SendLoopPacket(sock: u32, length: c_int, data: *const c_void, 
 pub unsafe extern "C" fn NET_SendPacket(sock: u32, length: c_int, data: *const c_void, to: netadr_t) {
     // sequenced packets are shown in netchan, so just show oob
     if (*showpackets).integer != 0 && (data as *const c_int).read_unaligned() == -1 {
-        Com_Printf(c!("send packet %4i\n"), length);
+        com_printf!(c!("send packet %4i\n"), length);
     }
 
     if to.type_ == NA_LOOPBACK {
@@ -558,7 +558,8 @@ pub unsafe extern "C" fn NET_SendPacket(sock: u32, length: c_int, data: *const c
 }
 
 /// Sends a text message in an out-of-band datagram
-unsafe extern "C" fn net_out_of_band_print_v(sock: c_int, format: *const c_char, adr: *const netadr_t, ap: VaList) {
+/// (net_out_of_band_print!)
+pub unsafe fn net_out_of_band_print_fmt(sock: u32, adr: netadr_t, f: q3shared::Fmt) {
     let mut string = [0 as c_char; MAX_MSGLEN];
 
     // set the header
@@ -567,18 +568,20 @@ unsafe extern "C" fn net_out_of_band_print_v(sock: c_int, format: *const c_char,
     string[2] = -1;
     string[3] = -1;
 
-    vsnprintf(string.as_mut_ptr().add(4), MAX_MSGLEN - 4, format, ap);
+    f(string.as_mut_ptr().add(4), MAX_MSGLEN - 4);
 
     // send the datagram
-    NET_SendPacket(sock as u32, strlen(string.as_ptr()) as c_int, string.as_ptr() as *const c_void, *adr);
+    NET_SendPacket(sock, strlen(string.as_ptr()) as c_int, string.as_ptr() as *const c_void, adr);
 }
 
+/// The C variadic entry point, for the C oracles the tests link
+#[cfg(feature = "c-variadics")]
 mod entry {
-    q3shared::variadic!(NET_OutOfBandPrint / 2 + mem 24 => super::net_out_of_band_print_v);
-}
-
-extern "C" {
-    pub fn NET_OutOfBandPrint(sock: u32, adr: netadr_t, format: *const c_char, ...);
+    use super::*;
+    unsafe extern "C" fn net_out_of_band_print_v(sock: c_int, format: *const c_char, adr: *const netadr_t, ap: q3shared::VaList) {
+        net_out_of_band_print_fmt(sock as u32, *adr, &mut |b, n| vsnprintf(b, n, format, ap));
+    }
+    q3shared::variadic!(NET_OutOfBandPrint / 2 + mem 24 => net_out_of_band_print_v);
 }
 
 /// Sends a data message in an out-of-band datagram (only used for

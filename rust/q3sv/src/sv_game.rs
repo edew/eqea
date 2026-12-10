@@ -54,7 +54,7 @@ use qcommon::cm::load::{CM_LeafArea, CM_LeafCluster};
 use qcommon::cm::test::{CM_AdjustAreaPortalState, CM_AreasConnected, CM_ClusterPVS, CM_PointLeafnum};
 use qcommon::cm::trace::CM_TransformedBoxTrace;
 use qcommon::cmd::{Cbuf_ExecuteText, Cmd_Argc, Cmd_ArgvBuffer};
-use qcommon::common::{Com_Error, Com_Milliseconds, Com_Printf, Com_RealTime};
+use qcommon::common::{Com_Milliseconds, Com_RealTime};
 use qcommon::cvar::{Cvar_Get, Cvar_InfoString, Cvar_Register, Cvar_Set, Cvar_Update, Cvar_VariableIntegerValue, Cvar_VariableStringBuffer, Cvar_VariableValue};
 use qcommon::files::{FS_FCloseFile, FS_FOpenFileByMode, FS_GetFileList, FS_Read2, FS_Seek, FS_Write};
 use qcommon::vm::{
@@ -97,7 +97,7 @@ pub(crate) unsafe fn SV_GameClientNum(num: c_int) -> *mut playerState_t {
 
 pub(crate) unsafe fn SV_SvEntityForGentity(gEnt: *mut sharedEntity_t) -> *mut svEntity_t {
     if gEnt.is_null() || (*gEnt).s.number < 0 || (*gEnt).s.number >= MAX_GENTITIES {
-        Com_Error(ERR_DROP as c_int, c!("SV_SvEntityForGentity: bad gEnt"));
+        com_error!(ERR_DROP as c_int, c!("SV_SvEntityForGentity: bad gEnt"));
     }
     &mut sv.svEntities[(*gEnt).s.number as usize]
 }
@@ -133,11 +133,11 @@ pub(crate) unsafe fn SV_SetBrushModel(ent: *mut sharedEntity_t, name: *const c_c
     let mut maxs: vec3_t = [0.0; 3];
 
     if name.is_null() {
-        Com_Error(ERR_DROP as c_int, c!("SV_SetBrushModel: NULL"));
+        com_error!(ERR_DROP as c_int, c!("SV_SetBrushModel: NULL"));
     }
 
     if *name != b'*' as c_char {
-        Com_Error(ERR_DROP as c_int, c!("SV_SetBrushModel: %s isn't a brush model"), name);
+        com_error!(ERR_DROP as c_int, c!("SV_SetBrushModel: %s isn't a brush model"), name);
     }
 
     (*ent).s.modelindex = atoi(name.add(1));
@@ -223,7 +223,7 @@ pub(crate) unsafe fn SV_EntityContact(mins: *mut f32, maxs: *mut f32, gEnt: *con
 
 pub(crate) unsafe fn SV_GetServerinfo(buffer: *mut c_char, bufferSize: c_int) {
     if bufferSize < 1 {
-        Com_Error(ERR_DROP as c_int, c!("SV_GetServerinfo: bufferSize == %i"), bufferSize);
+        com_error!(ERR_DROP as c_int, c!("SV_GetServerinfo: bufferSize == %i"), bufferSize);
     }
     Q_strncpyz(buffer, Cvar_InfoString(CVAR_SERVERINFO), bufferSize);
 }
@@ -245,7 +245,7 @@ pub unsafe fn SV_LocateGameData(
 
 pub(crate) unsafe fn SV_GetUsercmd(clientNum: c_int, cmd: *mut usercmd_t) {
     if clientNum < 0 || clientNum >= (*sv_maxclients).integer {
-        Com_Error(ERR_DROP as c_int, c!("SV_GetUsercmd: bad clientNum:%i"), clientNum);
+        com_error!(ERR_DROP as c_int, c!("SV_GetUsercmd: bad clientNum:%i"), clientNum);
     }
     *cmd = (*svs.clients.offset(clientNum as isize)).lastUsercmd;
 }
@@ -363,11 +363,11 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
     let callnum = if n as u32 as isize == n { n as u32 } else { u32::MAX };
     match callnum {
         G_PRINT => {
-            Com_Printf(c!("%s"), vms(1));
+            com_printf!(c!("%s"), vms(1));
             0
         }
         G_ERROR => {
-            Com_Error(ERR_DROP as c_int, c!("%s"), vms(1));
+            com_error!(ERR_DROP as c_int, c!("%s"), vms(1));
         }
         G_MILLISECONDS => Sys_Milliseconds() as isize,
         G_CVAR_REGISTER => {
@@ -1026,7 +1026,7 @@ pub unsafe fn SV_GameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
 
         _ => {
             // %i reads an int: the C passes the intptr_t, so the low 32 bits
-            Com_Error(ERR_DROP as c_int, c!("Bad game system trap: %i"), a(0) as c_int);
+            com_error!(ERR_DROP as c_int, c!("Bad game system trap: %i"), a(0) as c_int);
         }
     }
 }
@@ -1070,7 +1070,7 @@ pub(crate) unsafe fn SV_RestartGameProgs() {
     gvm = vm_restart(gvm);
     if gvm.is_null() {
         // bk001212 - as done below
-        Com_Error(ERR_FATAL as c_int, c!("VM_Restart on game failed"));
+        com_error!(ERR_FATAL as c_int, c!("VM_Restart on game failed"));
     }
 
     SV_InitGameVM(1);
@@ -1089,7 +1089,7 @@ pub(crate) unsafe fn SV_InitGameProgs() {
     // load the dll or bytecode
     gvm = vm_create(c!("qagame"), Syscalls::Rust(SV_GameSystemCalls), c_ftoi(Cvar_VariableValue(c!("vm_game"))) as vmInterpret_t);
     if gvm.is_null() {
-        Com_Error(ERR_FATAL as c_int, c!("VM_Create on game failed"));
+        com_error!(ERR_FATAL as c_int, c!("VM_Create on game failed"));
     }
 
     SV_InitGameVM(0);

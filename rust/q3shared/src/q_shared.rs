@@ -8,7 +8,7 @@
 //!
 //! Where the C writes past a buffer, the port stops at the bound instead:
 //! - `Com_sprintf`, `va` and `COM_ParseError`/`COM_ParseWarning` format
-//!   with `vsnprintf` into the C's buffers (the C uses `vsprintf`), so an
+//!   with `snprintf` into the C's buffers (the C uses `vsprintf`), so an
 //!   over-long result is cut at the buffer instead of overrunning it.
 //!   `Com_sprintf` still stops with the C's ERR_FATAL when it would have
 //!   overflowed its 32000-byte buffer.
@@ -24,7 +24,7 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
 use crate::libc::*;
-use crate::{c, VaList};
+use crate::{c, Fmt};
 use q3types::{qboolean, qfalse, qtrue};
 use std::ffi::{c_char, c_int, c_void};
 use std::ptr::{addr_of, addr_of_mut, null_mut};
@@ -44,10 +44,40 @@ pub const Q_COLOR_ESCAPE: c_char = q3types::Q_COLOR_ESCAPE as c_char;
 pub const ERR_FATAL: c_int = q3types::ERR_FATAL as c_int;
 pub const ERR_DROP: c_int = q3types::ERR_DROP as c_int;
 
+/// common.c's MAXPRINTMSG: the buffer Com_Printf, Com_DPrintf and
+/// Com_Error format into
+pub const MAXPRINTMSG: usize = 4096;
+
 extern "C" {
-    // The engine's (common.c) or, in a game module, the module's own.
-    fn Com_Printf(fmt: *const c_char, ...);
-    fn Com_Error(level: c_int, fmt: *const c_char, ...) -> !;
+    // The engine's (qcommon's common.rs) Com_Printf, Com_DPrintf and
+    // Com_Error after their vsnprintf, with the message formatted (a test
+    // links its own). Upward calls: resolved by the linker.
+    fn Com_PrintString(msg: *const c_char);
+    fn Com_DPrintString(msg: *const c_char);
+    fn Com_ErrorString(level: c_int, msg: *const c_char) -> !;
+}
+
+/// `Com_Printf`'s formatting (com_printf!): into a MAXPRINTMSG buffer,
+/// then to the engine
+pub unsafe fn com_printf_fmt(f: Fmt) {
+    let mut msg = [0 as c_char; MAXPRINTMSG];
+    f(msg.as_mut_ptr(), MAXPRINTMSG);
+    Com_PrintString(msg.as_ptr());
+}
+
+/// `Com_DPrintf`'s formatting (com_dprintf!). The arguments are evaluated
+/// whether or not developer is set, as the C's are.
+pub unsafe fn com_dprintf_fmt(f: Fmt) {
+    let mut msg = [0 as c_char; MAXPRINTMSG];
+    f(msg.as_mut_ptr(), MAXPRINTMSG);
+    Com_DPrintString(msg.as_ptr());
+}
+
+/// `Com_Error`'s formatting (com_error!)
+pub unsafe fn com_error_fmt(level: c_int, f: Fmt) -> ! {
+    let mut msg = [0 as c_char; MAXPRINTMSG];
+    f(msg.as_mut_ptr(), MAXPRINTMSG);
+    Com_ErrorString(level, msg.as_ptr());
 }
 
 #[inline]
@@ -108,7 +138,7 @@ pub unsafe extern "C" fn COM_DefaultExtension(path: *mut c_char, maxSize: c_int,
         src = src.sub(1);
     }
     Q_strncpyz(old_path.as_mut_ptr(), path, MAX_QPATH as c_int);
-    com_sprintf(path, maxSize, c!("%s%s"), old_path.as_ptr(), extension);
+    com_sprintf!(path, maxSize, c!("%s%s"), old_path.as_ptr(), extension);
 }
 
 // ---- byte order ----------------------------------------------------------
@@ -149,7 +179,7 @@ unsafe fn token() -> *mut c_char {
 #[doc(hidden)]
 pub unsafe fn COM_BeginParseSession(name: *const c_char) {
     com_lines = 0;
-    com_sprintf(addr_of_mut!(com_parsename) as *mut c_char, MAX_TOKEN_CHARS as c_int, c!("%s"), name);
+    com_sprintf!(addr_of_mut!(com_parsename) as *mut c_char, MAX_TOKEN_CHARS as c_int, c!("%s"), name);
 }
 
 /// The parse session's line, for the tests.
@@ -165,21 +195,21 @@ pub unsafe extern "C" fn COM_Parse(data_p: *mut *mut c_char) -> *mut c_char {
 
 static mut parse_error_string: [c_char; 4096] = [0; 4096];
 
-unsafe extern "C" fn com_parse_error_v(format: *const c_char, ap: VaList) {
+/// COM_ParseError (com_parse_error!)
+pub unsafe fn com_parse_error_fmt(f: Fmt) {
     let s = addr_of_mut!(parse_error_string) as *mut c_char;
-    vsnprintf(s, 4096, format, ap);
-    Com_Printf(c!("ERROR: %s, line %d: %s\n"), addr_of!(com_parsename) as *const c_char, com_lines, s);
+    f(s, 4096);
+    com_printf!(c!("ERROR: %s, line %d: %s\n"), addr_of!(com_parsename) as *const c_char, com_lines, s);
 }
-crate::variadic!(COM_ParseError / 1 => com_parse_error_v);
 
 static mut parse_warning_string: [c_char; 4096] = [0; 4096];
 
-unsafe extern "C" fn com_parse_warning_v(format: *const c_char, ap: VaList) {
+/// COM_ParseWarning (com_parse_warning!)
+pub unsafe fn com_parse_warning_fmt(f: Fmt) {
     let s = addr_of_mut!(parse_warning_string) as *mut c_char;
-    vsnprintf(s, 4096, format, ap);
-    Com_Printf(c!("WARNING: %s, line %d: %s\n"), addr_of!(com_parsename) as *const c_char, com_lines, s);
+    f(s, 4096);
+    com_printf!(c!("WARNING: %s, line %d: %s\n"), addr_of!(com_parsename) as *const c_char, com_lines, s);
 }
-crate::variadic!(COM_ParseWarning / 1 => com_parse_warning_v);
 
 unsafe fn skip_whitespace(mut data: *mut c_char, has_new_lines: &mut bool) -> *mut c_char {
     loop {
@@ -375,7 +405,7 @@ pub unsafe extern "C" fn COM_ParseExt(data_p: *mut *mut c_char, allowLineBreaks:
 pub unsafe extern "C" fn COM_MatchToken(buf_p: *mut *mut c_char, match_: *mut c_char) {
     let token = COM_Parse(buf_p);
     if strcmp(token, match_) != 0 {
-        Com_Error(ERR_DROP, c!("MatchToken: %s != %s"), token, match_);
+        com_error!(ERR_DROP, c!("MatchToken: %s != %s"), token, match_);
     }
 }
 
@@ -471,13 +501,13 @@ pub unsafe extern "C" fn Q_strrchr(string: *const c_char, c: c_int) -> *mut c_ch
 #[no_mangle]
 pub unsafe extern "C" fn Q_strncpyz(dest: *mut c_char, src: *const c_char, destsize: c_int) {
     if dest.is_null() {
-        Com_Error(ERR_FATAL, c!("Q_strncpyz: NULL dest"));
+        com_error!(ERR_FATAL, c!("Q_strncpyz: NULL dest"));
     }
     if src.is_null() {
-        Com_Error(ERR_FATAL, c!("Q_strncpyz: NULL src"));
+        com_error!(ERR_FATAL, c!("Q_strncpyz: NULL src"));
     }
     if destsize < 1 {
-        Com_Error(ERR_FATAL, c!("Q_strncpyz: destsize < 1"));
+        com_error!(ERR_FATAL, c!("Q_strncpyz: destsize < 1"));
     }
     strncpy(dest, src, (destsize - 1) as usize);
     *dest.add((destsize - 1) as usize) = 0;
@@ -577,7 +607,7 @@ pub unsafe extern "C" fn Q_strupr(s1: *mut c_char) -> *mut c_char {
 pub unsafe extern "C" fn Q_strcat(dest: *mut c_char, size: c_int, src: *const c_char) {
     let l1 = strlen(dest) as c_int;
     if l1 >= size {
-        Com_Error(ERR_FATAL, c!("Q_strcat: already overflowed"));
+        com_error!(ERR_FATAL, c!("Q_strcat: already overflowed"));
     }
     Q_strncpyz(dest.add(l1 as usize), src, size - l1);
 }
@@ -623,39 +653,37 @@ pub unsafe extern "C" fn Q_CleanStr(string: *mut c_char) -> *mut c_char {
 
 const SPRINTF_BIG: usize = 32000;
 
-unsafe extern "C" fn com_sprintf_v(dest: *mut c_char, size: c_int, fmt: *const c_char, ap: VaList) {
+/// Com_sprintf (com_sprintf!): formatted into a 32000-byte buffer of its
+/// own (the arguments may be `dest`), then copied
+pub unsafe fn com_sprintf_fmt(dest: *mut c_char, size: c_int, f: Fmt) {
     let mut bigbuffer = [0 as c_char; SPRINTF_BIG];
-    let len = vsnprintf(bigbuffer.as_mut_ptr(), SPRINTF_BIG, fmt, ap);
+    let len = f(bigbuffer.as_mut_ptr(), SPRINTF_BIG);
     if len as usize >= SPRINTF_BIG {
-        Com_Error(ERR_FATAL, c!("Com_sprintf: overflowed bigbuffer"));
+        com_error!(ERR_FATAL, c!("Com_sprintf: overflowed bigbuffer"));
     }
     if len >= size {
-        Com_Printf(c!("Com_sprintf: overflow of %i in %i\n"), len, size);
+        com_printf!(c!("Com_sprintf: overflow of %i in %i\n"), len, size);
     }
     Q_strncpyz(dest, bigbuffer.as_ptr(), size);
-}
-crate::variadic!(Com_sprintf / 3 => com_sprintf_v);
-
-extern "C" {
-    /// The variadic entry points defined here, for Rust callers.
-    #[link_name = "Com_sprintf"]
-    pub fn com_sprintf(dest: *mut c_char, size: c_int, fmt: *const c_char, ...);
-    #[link_name = "va"]
-    pub fn va_(format: *const c_char, ...) -> *mut c_char;
 }
 
 static mut va_string: [[c_char; SPRINTF_BIG]; 2] = [[0; SPRINTF_BIG]; 2];
 static mut va_index: c_int = 0;
+static mut va_scratch: [c_char; SPRINTF_BIG] = [0; SPRINTF_BIG];
 
-/// does a varargs printf into a temp buffer; two buffers in turn so it can
-/// be nested once
-unsafe extern "C" fn va_v(format: *const c_char, ap: VaList) -> *mut c_char {
+/// va (va!): does a varargs printf into a temp buffer; two buffers in
+/// turn so it can be nested once. The C evaluates the arguments (a nested
+/// va among them) before it takes its buffer: here they are evaluated as
+/// the format runs, so it formats into a scratch buffer first and takes
+/// the next buffer after, which gives each call the buffer the C's would.
+pub unsafe fn va_fmt(f: Fmt) -> *mut c_char {
+    let scratch = addr_of_mut!(va_scratch) as *mut c_char;
+    f(scratch, SPRINTF_BIG);
     let buf = (addr_of_mut!(va_string) as *mut c_char).add((va_index & 1) as usize * SPRINTF_BIG);
     va_index = va_index.wrapping_add(1);
-    vsnprintf(buf, SPRINTF_BIG, format, ap);
+    strcpy(buf, scratch);
     buf
 }
-crate::variadic!(va / 1 => va_v);
 
 // ---- info strings --------------------------------------------------------
 
@@ -671,7 +699,7 @@ pub unsafe extern "C" fn Info_ValueForKey(mut s: *const c_char, key: *const c_ch
         return c!("") as *mut c_char;
     }
     if strlen(s) >= BIG_INFO_STRING {
-        Com_Error(ERR_DROP, c!("Info_ValueForKey: oversize infostring"));
+        com_error!(ERR_DROP, c!("Info_ValueForKey: oversize infostring"));
     }
     info_valueindex ^= 1;
     let value = (addr_of_mut!(info_value) as *mut c_char).add(info_valueindex as usize * BIG_INFO_VALUE);
@@ -746,7 +774,7 @@ pub unsafe extern "C" fn Info_NextPair(head: *mut *const c_char, key: *mut c_cha
 
 unsafe fn info_remove_key(mut s: *mut c_char, key: *const c_char, max: usize, name: *const c_char) {
     if strlen(s) >= max {
-        Com_Error(ERR_DROP, c!("%s: oversize infostring"), name);
+        com_error!(ERR_DROP, c!("%s: oversize infostring"), name);
     }
     // pkey and value are MAX_INFO_KEY/VALUE (BIG_...) in the C: the length
     // check above keeps both inside them
@@ -814,15 +842,15 @@ pub unsafe extern "C" fn Info_Validate(s: *const c_char) -> qboolean {
 /// The checks Info_SetValueForKey and _Big share; false if refused.
 unsafe fn info_check(key: *const c_char, value: *const c_char) -> bool {
     if !strchr(key, b'\\' as c_int).is_null() || !strchr(value, b'\\' as c_int).is_null() {
-        Com_Printf(c!("Can't use keys or values with a \\\n"));
+        com_printf!(c!("Can't use keys or values with a \\\n"));
         return false;
     }
     if !strchr(key, b';' as c_int).is_null() || !strchr(value, b';' as c_int).is_null() {
-        Com_Printf(c!("Can't use keys or values with a semicolon\n"));
+        com_printf!(c!("Can't use keys or values with a semicolon\n"));
         return false;
     }
     if !strchr(key, b'"' as c_int).is_null() || !strchr(value, b'"' as c_int).is_null() {
-        Com_Printf(c!("Can't use keys or values with a \"\n"));
+        com_printf!(c!("Can't use keys or values with a \"\n"));
         return false;
     }
     true
@@ -833,7 +861,7 @@ unsafe fn info_check(key: *const c_char, value: *const c_char) -> bool {
 pub unsafe extern "C" fn Info_SetValueForKey(s: *mut c_char, key: *const c_char, value: *const c_char) {
     let mut newi = [0 as c_char; MAX_INFO_STRING];
     if strlen(s) >= MAX_INFO_STRING {
-        Com_Error(ERR_DROP, c!("Info_SetValueForKey: oversize infostring"));
+        com_error!(ERR_DROP, c!("Info_SetValueForKey: oversize infostring"));
     }
     if !info_check(key, value) {
         return;
@@ -842,11 +870,11 @@ pub unsafe extern "C" fn Info_SetValueForKey(s: *mut c_char, key: *const c_char,
     if value.is_null() || strlen(value) == 0 {
         return;
     }
-    com_sprintf(newi.as_mut_ptr(), MAX_INFO_STRING as c_int, c!("\\%s\\%s"), key, value);
+    com_sprintf!(newi.as_mut_ptr(), MAX_INFO_STRING as c_int, c!("\\%s\\%s"), key, value);
     // the C refuses only > MAX_INFO_STRING, and at exactly that length
     // writes the terminator past newi and s
     if strlen(newi.as_ptr()) + strlen(s) >= MAX_INFO_STRING {
-        Com_Printf(c!("Info string length exceeded\n"));
+        com_printf!(c!("Info string length exceeded\n"));
         return;
     }
     let n = strlen(newi.as_ptr());
@@ -859,7 +887,7 @@ pub unsafe extern "C" fn Info_SetValueForKey(s: *mut c_char, key: *const c_char,
 pub unsafe extern "C" fn Info_SetValueForKey_Big(s: *mut c_char, key: *const c_char, value: *const c_char) {
     let mut newi = [0 as c_char; BIG_INFO_STRING];
     if strlen(s) >= BIG_INFO_STRING {
-        Com_Error(ERR_DROP, c!("Info_SetValueForKey: oversize infostring"));
+        com_error!(ERR_DROP, c!("Info_SetValueForKey: oversize infostring"));
     }
     if !info_check(key, value) {
         return;
@@ -868,12 +896,38 @@ pub unsafe extern "C" fn Info_SetValueForKey_Big(s: *mut c_char, key: *const c_c
     if value.is_null() || strlen(value) == 0 {
         return;
     }
-    com_sprintf(newi.as_mut_ptr(), BIG_INFO_STRING as c_int, c!("\\%s\\%s"), key, value);
+    com_sprintf!(newi.as_mut_ptr(), BIG_INFO_STRING as c_int, c!("\\%s\\%s"), key, value);
     // as Info_SetValueForKey: the C writes one byte past s at exactly
     // BIG_INFO_STRING
     if strlen(newi.as_ptr()) + strlen(s) >= BIG_INFO_STRING {
-        Com_Printf(c!("BIG Info string length exceeded\n"));
+        com_printf!(c!("BIG Info string length exceeded\n"));
         return;
     }
     strcat(s, newi.as_ptr());
+}
+
+/// The C variadic entry points of this file, for the C oracles the tests
+/// link (feature c-variadics), which call them by name: Rust code uses
+/// va!, com_sprintf!, com_parse_error! and com_parse_warning!.
+#[cfg(feature = "c-variadics")]
+mod entry {
+    use super::*;
+    use crate::VaList;
+
+    unsafe extern "C" fn va_v(format: *const c_char, ap: VaList) -> *mut c_char {
+        va_fmt(&mut |b, n| vsnprintf(b, n, format, ap))
+    }
+    unsafe extern "C" fn com_sprintf_v(dest: *mut c_char, size: c_int, fmt: *const c_char, ap: VaList) {
+        com_sprintf_fmt(dest, size, &mut |b, n| vsnprintf(b, n, fmt, ap))
+    }
+    unsafe extern "C" fn com_parse_error_v(format: *const c_char, ap: VaList) {
+        com_parse_error_fmt(&mut |b, n| vsnprintf(b, n, format, ap))
+    }
+    unsafe extern "C" fn com_parse_warning_v(format: *const c_char, ap: VaList) {
+        com_parse_warning_fmt(&mut |b, n| vsnprintf(b, n, format, ap))
+    }
+    crate::variadic!(va / 1 => va_v);
+    crate::variadic!(Com_sprintf / 3 => com_sprintf_v);
+    crate::variadic!(COM_ParseError / 1 => com_parse_error_v);
+    crate::variadic!(COM_ParseWarning / 1 => com_parse_warning_v);
 }

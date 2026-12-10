@@ -121,13 +121,13 @@ pub unsafe fn Sys_GetPacket(net_from: *mut netadr_t, net_message: *mut msg_t) ->
         let err = errno();
 
         if err != libc::EWOULDBLOCK && err != libc::ECONNREFUSED {
-            Com_Printf(c"NET_GetPacket: %s from %s\n".as_ptr(), NET_ErrorString(), NET_AdrToString(*net_from));
+            com_printf!(c"NET_GetPacket: %s from %s\n".as_ptr(), NET_ErrorString(), NET_AdrToString(*net_from));
         }
         return 0;
     }
 
     if ret as c_int == (*net_message).maxsize {
-        Com_Printf(c"Oversize packet from %s\n".as_ptr(), NET_AdrToString(*net_from));
+        com_printf!(c"Oversize packet from %s\n".as_ptr(), NET_AdrToString(*net_from));
         return 0;
     }
 
@@ -147,7 +147,7 @@ pub unsafe extern "C" fn Sys_SendPacket(length: c_int, data: *const c_void, mut 
     } else if to.type_ == NA_IP {
         net_socket = ip_socket;
     } else {
-        Com_Error(ERR_FATAL, c"NET_SendPacket: bad address type".as_ptr());
+        com_error!(ERR_FATAL, c"NET_SendPacket: bad address type".as_ptr());
     }
 
     if net_socket == 0 {
@@ -165,7 +165,7 @@ pub unsafe extern "C" fn Sys_SendPacket(length: c_int, data: *const c_void, mut 
         std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t,
     );
     if ret == -1 {
-        Com_Printf(c"NET_SendPacket ERROR: %s to %s\n".as_ptr(), NET_ErrorString(), NET_AdrToString(to));
+        com_printf!(c"NET_SendPacket ERROR: %s to %s\n".as_ptr(), NET_ErrorString(), NET_AdrToString(to));
     }
 }
 
@@ -224,7 +224,7 @@ pub unsafe extern "C" fn Sys_IsLANAddress(adr: netadr_t) -> c_int {
 
 pub unsafe extern "C" fn Sys_ShowIP() {
     for i in 0..numIP.max(0) as usize {
-        Com_Printf(
+        com_printf!(
             c"IP: %i.%i.%i.%i\n".as_ptr(),
             localIP[i][0] as c_int,
             localIP[i][1] as c_int,
@@ -249,7 +249,7 @@ pub unsafe fn NET_GetLocalAddress() {
         return;
     }
 
-    Com_Printf(c"Hostname: %s\n".as_ptr(), (*hostInfo).h_name);
+    com_printf!(c"Hostname: %s\n".as_ptr(), (*hostInfo).h_name);
     n = 0;
     loop {
         p = *(*hostInfo).h_aliases.add(n);
@@ -257,7 +257,7 @@ pub unsafe fn NET_GetLocalAddress() {
         if p.is_null() {
             break;
         }
-        Com_Printf(c"Alias: %s\n".as_ptr(), p);
+        com_printf!(c"Alias: %s\n".as_ptr(), p);
     }
 
     if (*hostInfo).h_addrtype != libc::AF_INET {
@@ -276,7 +276,7 @@ pub unsafe fn NET_GetLocalAddress() {
         localIP[numIP as usize][1] = *p.add(1) as u8;
         localIP[numIP as usize][2] = *p.add(2) as u8;
         localIP[numIP as usize][3] = *p.add(3) as u8;
-        Com_Printf(
+        com_printf!(
             c"IP: %i.%i.%i.%i\n".as_ptr(),
             (ip >> 24) & 0xff,
             (ip >> 16) & 0xff,
@@ -290,7 +290,7 @@ pub unsafe fn NET_OpenIP() {
     let ip = Cvar_Get(c"net_ip".as_ptr(), c"localhost".as_ptr(), 0);
 
     let port =
-        q3shared::c_ftoi((*Cvar_Get(c"net_port".as_ptr(), va(c"%i".as_ptr(), PORT_SERVER as c_int), 0)).value);
+        q3shared::c_ftoi((*Cvar_Get(c"net_port".as_ptr(), va!(c"%i".as_ptr(), PORT_SERVER as c_int), 0)).value);
 
     for i in 0..10 {
         ip_socket = NET_IPSocket((*ip).string, port.wrapping_add(i));
@@ -300,7 +300,7 @@ pub unsafe fn NET_OpenIP() {
             return;
         }
     }
-    Com_Error(ERR_FATAL, c"Couldn't allocate IP port".as_ptr());
+    com_error!(ERR_FATAL, c"Couldn't allocate IP port".as_ptr());
 }
 
 pub unsafe extern "C" fn NET_Init() {
@@ -318,20 +318,20 @@ pub unsafe fn NET_IPSocket(net_interface: *mut c_char, port: c_int) -> c_int {
     let i: c_int = 1;
 
     if !net_interface.is_null() {
-        Com_Printf(c"Opening IP socket: %s:%i\n".as_ptr(), net_interface, port);
+        com_printf!(c"Opening IP socket: %s:%i\n".as_ptr(), net_interface, port);
     } else {
-        Com_Printf(c"Opening IP socket: localhost:%i\n".as_ptr(), port);
+        com_printf!(c"Opening IP socket: localhost:%i\n".as_ptr(), port);
     }
 
     newsocket = libc::socket(libc::PF_INET, libc::SOCK_DGRAM, libc::IPPROTO_UDP);
     if newsocket == -1 {
-        Com_Printf(c"ERROR: UDP_OpenSocket: socket: %s".as_ptr(), NET_ErrorString());
+        com_printf!(c"ERROR: UDP_OpenSocket: socket: %s".as_ptr(), NET_ErrorString());
         return 0;
     }
 
     // make it non-blocking
     if libc::ioctl(newsocket, libc::FIONBIO, &mut _qtrue) == -1 {
-        Com_Printf(c"ERROR: UDP_OpenSocket: ioctl FIONBIO:%s\n".as_ptr(), NET_ErrorString());
+        com_printf!(c"ERROR: UDP_OpenSocket: ioctl FIONBIO:%s\n".as_ptr(), NET_ErrorString());
         return 0;
     }
 
@@ -344,7 +344,7 @@ pub unsafe fn NET_IPSocket(net_interface: *mut c_char, port: c_int) -> c_int {
         std::mem::size_of::<c_int>() as libc::socklen_t,
     ) == -1
     {
-        Com_Printf(c"ERROR: UDP_OpenSocket: setsockopt SO_BROADCAST:%s\n".as_ptr(), NET_ErrorString());
+        com_printf!(c"ERROR: UDP_OpenSocket: setsockopt SO_BROADCAST:%s\n".as_ptr(), NET_ErrorString());
         return 0;
     }
 
@@ -368,7 +368,7 @@ pub unsafe fn NET_IPSocket(net_interface: *mut c_char, port: c_int) -> c_int {
         std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t,
     ) == -1
     {
-        Com_Printf(c"ERROR: UDP_OpenSocket: bind: %s\n".as_ptr(), NET_ErrorString());
+        com_printf!(c"ERROR: UDP_OpenSocket: bind: %s\n".as_ptr(), NET_ErrorString());
         libc::close(newsocket);
         return 0;
     }

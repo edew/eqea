@@ -303,89 +303,87 @@ pub unsafe extern "C" fn vmMain(
     -1
 }
 
-// G_Printf, G_Error, Com_Error, Com_Printf and G_LogPrintf: the variadic
-// entry points (declared in g_local_h.rs for Rust callers)
-pub(crate) mod def {
-    use super::*;
-    // (the names defined here shadow the declarations: those are called
-    // as g_local_h::G_Printf ...)
+// G_Printf, G_Error, Com_Error, Com_Printf and G_LogPrintf (C variadics):
+// the calls format at the call site (g_printf! ..., defined in mod.rs) and
+// hand the format to these, which format into the C's buffers.
 
-    unsafe extern "C" fn g_printf(fmt: *const c_char, argptr: VaList) {
-        let mut text = [0 as c_char; 1024];
+/// G_Printf (g_printf!)
+pub unsafe fn G_Printf_fmt(f: Fmt) {
+    let mut text = [0 as c_char; 1024];
 
-        vsnprintf(text.as_mut_ptr(), text.len(), fmt, argptr);
+    f(text.as_mut_ptr(), text.len());
 
-        trap_Printf(text.as_ptr());
+    trap_Printf(text.as_ptr());
+}
+
+/// G_Error (g_error!)
+pub unsafe fn G_Error_fmt(f: Fmt) {
+    let mut text = [0 as c_char; 1024];
+
+    f(text.as_mut_ptr(), text.len());
+
+    trap_Error(text.as_ptr());
+}
+
+//===================================================================
+
+// #ifndef GAME_HARD_LINKED
+// this is only here so the functions in q_shared.c and bg_*.c can link
+
+/// Com_Error (com_error!, the module's): does not return (trap_Error
+/// leaves vmMain)
+pub unsafe fn Com_Error_fmt(_level: c_int, f: Fmt) -> ! {
+    let mut text = [0 as c_char; 1024];
+
+    f(text.as_mut_ptr(), text.len());
+
+    g_error!(c!("%s"), text.as_ptr());
+    std::process::abort()
+}
+
+/// Com_Printf (com_printf!, the module's)
+pub unsafe fn Com_Printf_fmt(f: Fmt) {
+    let mut text = [0 as c_char; 1024];
+
+    f(text.as_mut_ptr(), text.len());
+
+    g_printf!(c!("%s"), text.as_ptr());
+}
+
+/*
+=================
+G_LogPrintf
+
+Print to the logfile with a time stamp if it is open
+=================
+*/
+/// G_LogPrintf (g_logprintf!)
+pub unsafe fn G_LogPrintf_fmt(f: Fmt) {
+    let mut string = [0 as c_char; 1024];
+    let min: c_int;
+    let tens: c_int;
+    let mut sec: c_int;
+
+    sec = level.time / 1000;
+
+    min = sec / 60;
+    sec -= min * 60;
+    tens = sec / 10;
+    sec -= tens * 10;
+
+    com_sprintf!(string.as_mut_ptr(), string.len() as c_int, c!("%3i:%i%i "), min, tens, sec);
+
+    f(string.as_mut_ptr().add(7), string.len() - 7);
+
+    if g_dedicated.integer != 0 {
+        g_printf!(c!("%s"), string.as_ptr().add(7));
     }
-    q3shared::variadic!(pub const G_Printf / 1 => g_printf: unsafe extern "C" fn(*const c_char, ...));
 
-    unsafe extern "C" fn g_error(fmt: *const c_char, argptr: VaList) {
-        let mut text = [0 as c_char; 1024];
-
-        vsnprintf(text.as_mut_ptr(), text.len(), fmt, argptr);
-
-        trap_Error(text.as_ptr());
+    if level.logFile == 0 {
+        return;
     }
-    q3shared::variadic!(pub const G_Error / 1 => g_error: unsafe extern "C" fn(*const c_char, ...));
 
-    //===================================================================
-
-    // #ifndef GAME_HARD_LINKED
-    // this is only here so the functions in q_shared.c and bg_*.c can link
-
-    unsafe extern "C" fn com_error(_level: c_int, error: *const c_char, argptr: VaList) {
-        let mut text = [0 as c_char; 1024];
-
-        vsnprintf(text.as_mut_ptr(), text.len(), error, argptr);
-
-        g_local_h::G_Error(c!("%s"), text.as_ptr());
-    }
-    q3shared::variadic!(pub const Com_Error / 2 => com_error: unsafe extern "C" fn(c_int, *const c_char, ...) -> !);
-
-    unsafe extern "C" fn com_printf(msg: *const c_char, argptr: VaList) {
-        let mut text = [0 as c_char; 1024];
-
-        vsnprintf(text.as_mut_ptr(), text.len(), msg, argptr);
-
-        g_local_h::G_Printf(c!("%s"), text.as_ptr());
-    }
-    q3shared::variadic!(pub const Com_Printf / 1 => com_printf: unsafe extern "C" fn(*const c_char, ...));
-
-    /*
-    =================
-    G_LogPrintf
-
-    Print to the logfile with a time stamp if it is open
-    =================
-    */
-    unsafe extern "C" fn g_logprintf(fmt: *const c_char, argptr: VaList) {
-        let mut string = [0 as c_char; 1024];
-        let min: c_int;
-        let tens: c_int;
-        let mut sec: c_int;
-
-        sec = level.time / 1000;
-
-        min = sec / 60;
-        sec -= min * 60;
-        tens = sec / 10;
-        sec -= tens * 10;
-
-        Com_sprintf(string.as_mut_ptr(), string.len() as c_int, c!("%3i:%i%i "), min, tens, sec);
-
-        vsnprintf(string.as_mut_ptr().add(7), string.len() - 7, fmt, argptr);
-
-        if g_dedicated.integer != 0 {
-            g_local_h::G_Printf(c!("%s"), string.as_ptr().add(7));
-        }
-
-        if level.logFile == 0 {
-            return;
-        }
-
-        trap_FS_Write(string.as_ptr() as *const c_void, strlen(string.as_ptr()) as c_int, level.logFile);
-    }
-    q3shared::variadic!(pub const G_LogPrintf / 1 => g_logprintf: unsafe extern "C" fn(*const c_char, ...));
+    trap_FS_Write(string.as_ptr() as *const c_void, strlen(string.as_ptr()) as c_int, level.logFile);
 }
 
 /*
@@ -460,7 +458,7 @@ pub unsafe extern "C" fn G_FindTeams() {
         e = e.add(1);
     }
 
-    G_Printf(c!("%i teams with %i entities\n"), c, c2);
+    g_printf!(c!("%i teams with %i entities\n"), c, c2);
 }
 
 pub unsafe extern "C" fn G_RemapTeamShaders() {
@@ -468,10 +466,10 @@ pub unsafe extern "C" fn G_RemapTeamShaders() {
     {
         let mut string = [0 as c_char; 1024];
         let f: f32 = (level.time as f64 * 0.001) as f32;
-        Com_sprintf(string.as_mut_ptr(), string.len() as c_int, c!("team_icon/%s_red"), g_redteam.string.as_ptr());
+        com_sprintf!(string.as_mut_ptr(), string.len() as c_int, c!("team_icon/%s_red"), g_redteam.string.as_ptr());
         AddRemap(c!("textures/ctf2/redteam01"), string.as_ptr(), f);
         AddRemap(c!("textures/ctf2/redteam02"), string.as_ptr(), f);
-        Com_sprintf(string.as_mut_ptr(), string.len() as c_int, c!("team_icon/%s_blue"), g_blueteam.string.as_ptr());
+        com_sprintf!(string.as_mut_ptr(), string.len() as c_int, c!("team_icon/%s_blue"), g_blueteam.string.as_ptr());
         AddRemap(c!("textures/ctf2/blueteam01"), string.as_ptr(), f);
         AddRemap(c!("textures/ctf2/blueteam02"), string.as_ptr(), f);
         trap_SetConfigstring(CS_SHADERSTATE, BuildShaderStateConfig());
@@ -509,7 +507,7 @@ pub unsafe extern "C" fn G_RegisterCvars() {
 
     // check some things
     if g_gametype.integer < 0 || g_gametype.integer >= GT_MAX_GAME_TYPE {
-        G_Printf(c!("g_gametype %i is out of range, defaulting to 0\n"), g_gametype.integer);
+        g_printf!(c!("g_gametype %i is out of range, defaulting to 0\n"), g_gametype.integer);
         trap_Cvar_Set(c!("g_gametype"), c!("0"));
     }
 
@@ -538,7 +536,7 @@ pub unsafe extern "C" fn G_UpdateCvars() {
                 if (*cv).trackChange != 0 {
                     trap_SendServerCommand(
                         -1,
-                        va(c!("print \"Server: %s changed to %s\n\""), (*cv).cvarName, (*(*cv).vmCvar).string.as_ptr()),
+                        va!(c!("print \"Server: %s changed to %s\n\""), (*cv).cvarName, (*(*cv).vmCvar).string.as_ptr()),
                     );
                 }
 
@@ -565,9 +563,9 @@ G_InitGame
 pub unsafe extern "C" fn G_InitGame(levelTime: c_int, randomSeed: c_int, restart: c_int) {
     let mut i: c_int;
 
-    G_Printf(c!("------- Game Initialization -------\n"));
-    G_Printf(c!("gamename: %s\n"), GAMEVERSION.as_ptr() as *const c_char);
-    G_Printf(c!("gamedate: %s\n"), GAMEDATE);
+    g_printf!(c!("------- Game Initialization -------\n"));
+    g_printf!(c!("gamename: %s\n"), GAMEVERSION.as_ptr() as *const c_char);
+    g_printf!(c!("gamedate: %s\n"), GAMEDATE);
 
     srand(randomSeed as u32);
 
@@ -591,17 +589,17 @@ pub unsafe extern "C" fn G_InitGame(levelTime: c_int, randomSeed: c_int, restart
             trap_FS_FOpenFile(g_log.string.as_ptr(), addr_of_mut!(level.logFile), FS_APPEND);
         }
         if level.logFile == 0 {
-            G_Printf(c!("WARNING: Couldn't open logfile: %s\n"), g_log.string.as_ptr());
+            g_printf!(c!("WARNING: Couldn't open logfile: %s\n"), g_log.string.as_ptr());
         } else {
             let mut serverinfo = [0 as c_char; MAX_INFO_STRING as usize];
 
             trap_GetServerinfo(serverinfo.as_mut_ptr(), serverinfo.len() as c_int);
 
-            G_LogPrintf(c!("------------------------------------------------------------\n"));
-            G_LogPrintf(c!("InitGame: %s\n"), serverinfo.as_ptr());
+            g_logprintf!(c!("------------------------------------------------------------\n"));
+            g_logprintf!(c!("InitGame: %s\n"), serverinfo.as_ptr());
         }
     } else {
-        G_Printf(c!("Not logging to disk.\n"));
+        g_printf!(c!("Not logging to disk.\n"));
     }
 
     G_InitWorldSession();
@@ -658,7 +656,7 @@ pub unsafe extern "C" fn G_InitGame(levelTime: c_int, randomSeed: c_int, restart
 
     SaveRegisteredItems();
 
-    G_Printf(c!("-----------------------------------\n"));
+    g_printf!(c!("-----------------------------------\n"));
 
     if g_gametype.integer == GT_SINGLE_PLAYER || trap_Cvar_VariableIntegerValue(c!("com_buildScript")) != 0 {
         G_ModelIndex(SP_PODIUM_MODEL.as_ptr() as *mut c_char);
@@ -681,11 +679,11 @@ G_ShutdownGame
 =================
 */
 pub unsafe extern "C" fn G_ShutdownGame(restart: c_int) {
-    G_Printf(c!("==== ShutdownGame ====\n"));
+    g_printf!(c!("==== ShutdownGame ====\n"));
 
     if level.logFile != 0 {
-        G_LogPrintf(c!("ShutdownGame:\n"));
-        G_LogPrintf(c!("------------------------------------------------------------\n"));
+        g_logprintf!(c!("ShutdownGame:\n"));
+        g_logprintf!(c!("------------------------------------------------------------\n"));
         trap_FS_FCloseFile(level.logFile);
     }
 
@@ -969,25 +967,25 @@ pub unsafe extern "C" fn CalculateRanks() {
 
     // set the CS_SCORES1/2 configstrings, which will be visible to everyone
     if g_gametype.integer >= GT_TEAM {
-        trap_SetConfigstring(CS_SCORES1, va(c!("%i"), level.teamScores[TEAM_RED as usize]));
-        trap_SetConfigstring(CS_SCORES2, va(c!("%i"), level.teamScores[TEAM_BLUE as usize]));
+        trap_SetConfigstring(CS_SCORES1, va!(c!("%i"), level.teamScores[TEAM_RED as usize]));
+        trap_SetConfigstring(CS_SCORES2, va!(c!("%i"), level.teamScores[TEAM_BLUE as usize]));
     } else if level.numConnectedClients == 0 {
-        trap_SetConfigstring(CS_SCORES1, va(c!("%i"), SCORE_NOT_PRESENT));
-        trap_SetConfigstring(CS_SCORES2, va(c!("%i"), SCORE_NOT_PRESENT));
+        trap_SetConfigstring(CS_SCORES1, va!(c!("%i"), SCORE_NOT_PRESENT));
+        trap_SetConfigstring(CS_SCORES2, va!(c!("%i"), SCORE_NOT_PRESENT));
     } else if level.numConnectedClients == 1 {
         trap_SetConfigstring(
             CS_SCORES1,
-            va(c!("%i"), (*client_at(level.sortedClients[0])).ps.persistant[PERS_SCORE as usize]),
+            va!(c!("%i"), (*client_at(level.sortedClients[0])).ps.persistant[PERS_SCORE as usize]),
         );
-        trap_SetConfigstring(CS_SCORES2, va(c!("%i"), SCORE_NOT_PRESENT));
+        trap_SetConfigstring(CS_SCORES2, va!(c!("%i"), SCORE_NOT_PRESENT));
     } else {
         trap_SetConfigstring(
             CS_SCORES1,
-            va(c!("%i"), (*client_at(level.sortedClients[0])).ps.persistant[PERS_SCORE as usize]),
+            va!(c!("%i"), (*client_at(level.sortedClients[0])).ps.persistant[PERS_SCORE as usize]),
         );
         trap_SetConfigstring(
             CS_SCORES2,
-            va(c!("%i"), (*client_at(level.sortedClients[1])).ps.persistant[PERS_SCORE as usize]),
+            va!(c!("%i"), (*client_at(level.sortedClients[1])).ps.persistant[PERS_SCORE as usize]),
         );
     }
 
@@ -1235,7 +1233,7 @@ pub unsafe extern "C" fn LogExit(string: *const c_char) {
     let mut cl: *mut gclient_t;
     #[cfg(missionpack)] // bk001205
     let mut won: qboolean = qtrue;
-    G_LogPrintf(c!("Exit: %s\n"), string);
+    g_logprintf!(c!("Exit: %s\n"), string);
 
     level.intermissionQueued = level.time;
 
@@ -1250,7 +1248,7 @@ pub unsafe extern "C" fn LogExit(string: *const c_char) {
     }
 
     if g_gametype.integer >= GT_TEAM {
-        G_LogPrintf(
+        g_logprintf!(
             c!("red:%i  blue:%i\n"),
             level.teamScores[TEAM_RED as usize],
             level.teamScores[TEAM_BLUE as usize],
@@ -1273,7 +1271,7 @@ pub unsafe extern "C" fn LogExit(string: *const c_char) {
 
         ping = if (*cl).ps.ping < 999 { (*cl).ps.ping } else { 999 };
 
-        G_LogPrintf(
+        g_logprintf!(
             c!("score: %i  ping: %i  client: %i %s\n"),
             (*cl).ps.persistant[PERS_SCORE as usize],
             ping,
@@ -1503,7 +1501,7 @@ pub unsafe extern "C" fn CheckExitRules() {
                 LogExit(c!("Fraglimit hit."));
                 trap_SendServerCommand(
                     -1,
-                    va(c!("print \"%s^7 hit the fraglimit.\n\""), (*cl).pers.netname.as_ptr()),
+                    va!(c!("print \"%s^7 hit the fraglimit.\n\""), (*cl).pers.netname.as_ptr()),
                 );
                 return;
             }
@@ -1557,8 +1555,8 @@ pub unsafe extern "C" fn CheckTournament() {
         if level.numPlayingClients != 2 {
             if level.warmupTime != -1 {
                 level.warmupTime = -1;
-                trap_SetConfigstring(CS_WARMUP, va(c!("%i"), level.warmupTime));
-                G_LogPrintf(c!("Warmup:\n"));
+                trap_SetConfigstring(CS_WARMUP, va!(c!("%i"), level.warmupTime));
+                g_logprintf!(c!("Warmup:\n"));
             }
             return;
         }
@@ -1578,7 +1576,7 @@ pub unsafe extern "C" fn CheckTournament() {
             if level.numPlayingClients == 2 {
                 // fudge by -1 to account for extra delays
                 level.warmupTime = level.time.wrapping_add(g_warmup.integer.wrapping_sub(1).wrapping_mul(1000));
-                trap_SetConfigstring(CS_WARMUP, va(c!("%i"), level.warmupTime));
+                trap_SetConfigstring(CS_WARMUP, va!(c!("%i"), level.warmupTime));
             }
             return;
         }
@@ -1609,8 +1607,8 @@ pub unsafe extern "C" fn CheckTournament() {
         if notEnough != 0 {
             if level.warmupTime != -1 {
                 level.warmupTime = -1;
-                trap_SetConfigstring(CS_WARMUP, va(c!("%i"), level.warmupTime));
-                G_LogPrintf(c!("Warmup:\n"));
+                trap_SetConfigstring(CS_WARMUP, va!(c!("%i"), level.warmupTime));
+                g_logprintf!(c!("Warmup:\n"));
             }
             return; // still waiting for team members
         }
@@ -1629,7 +1627,7 @@ pub unsafe extern "C" fn CheckTournament() {
         if level.warmupTime < 0 {
             // fudge by -1 to account for extra delays
             level.warmupTime = level.time.wrapping_add(g_warmup.integer.wrapping_sub(1).wrapping_mul(1000));
-            trap_SetConfigstring(CS_WARMUP, va(c!("%i"), level.warmupTime));
+            trap_SetConfigstring(CS_WARMUP, va!(c!("%i"), level.warmupTime));
             return;
         }
 
@@ -1652,7 +1650,7 @@ CheckVote
 pub unsafe extern "C" fn CheckVote() {
     if level.voteExecuteTime != 0 && level.voteExecuteTime < level.time {
         level.voteExecuteTime = 0;
-        trap_SendConsoleCommand(EXEC_APPEND as c_int, va(c!("%s\n"), level.voteString.as_ptr()));
+        trap_SendConsoleCommand(EXEC_APPEND as c_int, va!(c!("%s\n"), level.voteString.as_ptr()));
     }
     if level.voteTime == 0 {
         return;
@@ -1705,13 +1703,13 @@ pub unsafe extern "C" fn SetLeader(team: c_int, client: c_int) {
     let mut i: c_int;
 
     if (*client_at(client)).pers.connected == CON_DISCONNECTED {
-        PrintTeam(team, va(c!("print \"%s is not connected\n\""), (*client_at(client)).pers.netname.as_ptr()));
+        PrintTeam(team, va!(c!("print \"%s is not connected\n\""), (*client_at(client)).pers.netname.as_ptr()));
         return;
     }
     if (*client_at(client)).sess.sessionTeam != team {
         PrintTeam(
             team,
-            va(c!("print \"%s is not on the team anymore\n\""), (*client_at(client)).pers.netname.as_ptr()),
+            va!(c!("print \"%s is not on the team anymore\n\""), (*client_at(client)).pers.netname.as_ptr()),
         );
         return;
     }
@@ -1729,7 +1727,7 @@ pub unsafe extern "C" fn SetLeader(team: c_int, client: c_int) {
     }
     (*client_at(client)).sess.teamLeader = qtrue;
     ClientUserinfoChanged(client);
-    PrintTeam(team, va(c!("print \"%s is the new team leader\n\""), (*client_at(client)).pers.netname.as_ptr()));
+    PrintTeam(team, va!(c!("print \"%s is the new team leader\n\""), (*client_at(client)).pers.netname.as_ptr()));
 }
 
 /*
@@ -1806,7 +1804,7 @@ pub unsafe extern "C" fn CheckTeamVote(team: c_int) {
                 //set the team leader
                 SetLeader(team, atoi(level.teamVoteString[cs_offset].as_ptr().add(7)));
             } else {
-                trap_SendConsoleCommand(EXEC_APPEND as c_int, va(c!("%s\n"), level.teamVoteString[cs_offset].as_ptr()));
+                trap_SendConsoleCommand(EXEC_APPEND as c_int, va!(c!("%s\n"), level.teamVoteString[cs_offset].as_ptr()));
             }
         } else if level.teamVoteNo[cs_offset] >= level.numteamVotingClients[cs_offset] / 2 {
             // same behavior as a timeout
@@ -1858,7 +1856,7 @@ pub unsafe extern "C" fn G_RunThink(ent: *mut gentity_t) {
 
     (*ent).nextthink = 0;
     if (*ent).think.is_none() {
-        G_Error(c!("NULL ent->think"));
+        g_error!(c!("NULL ent->think"));
     }
     if let Some(think) = (*ent).think {
         think(ent);
@@ -1997,7 +1995,7 @@ pub unsafe extern "C" fn G_RunFrame(levelTime: c_int) {
     if g_listEntity.integer != 0 {
         i = 0;
         while i < MAX_GENTITIES {
-            G_Printf(c!("%4i: %s\n"), i, g_entities[i as usize].classname);
+            g_printf!(c!("%4i: %s\n"), i, g_entities[i as usize].classname);
             i += 1;
         }
         trap_Cvar_Set(c!("g_listEntity"), c!("0"));

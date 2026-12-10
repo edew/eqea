@@ -24,12 +24,10 @@
 //!   long; here the byte past the buffer reads as 0, and the line's length
 //!   is taken with `strnlen(buffer, MAX_EDIT_LINE)`.
 //! - Sys_Error `vsprintf`s into a 1024-byte buffer; here
-//!   `vsnprintf` truncates at 1023 characters.
+//!   `snprintf` truncates at 1023 characters.
 
 use std::ffi::{c_char, c_int, c_void};
 use std::ptr::{addr_of, addr_of_mut, null_mut};
-
-use q3shared::variadic::VaList;
 
 use crate::engine::*;
 use crate::linux_signals::InitSig;
@@ -160,7 +158,7 @@ pub unsafe fn tty_Show() {
 /// never exit without calling this, or your terminal will be left in a pretty bad state
 pub unsafe fn Sys_ConsoleInputShutdown() {
     if ttycon_on != 0 {
-        Com_Printf(c"Shutdown tty console\n".as_ptr());
+        com_printf!(c"Shutdown tty console\n".as_ptr());
         libc::tcsetattr(0, libc::TCSADRAIN, addr_of!(tty_tc));
     }
 }
@@ -255,7 +253,9 @@ pub unsafe extern "C" fn Sys_Init() {
     q3host::devices().in_init();
 }
 
-unsafe extern "C" fn sys_error_v(error: *const c_char, ap: VaList) -> ! {
+/// Sys_Error, the format given as a [`q3shared::Fmt`] (formatted after the
+/// shutdown below, where the C's vsnprintf is)
+pub unsafe fn sys_error_fmt(f: q3shared::Fmt) -> ! {
     let mut string = [0 as c_char; 1024];
 
     // change stdin to non blocking
@@ -269,12 +269,11 @@ unsafe extern "C" fn sys_error_v(error: *const c_char, ap: VaList) -> ! {
 
     q3host::client().shutdown();
 
-    q3shared::libc::vsnprintf(string.as_mut_ptr(), string.len(), error, ap);
+    f(string.as_mut_ptr(), string.len());
     libc::fprintf(stderr, c"Sys_Error: %s\n".as_ptr(), string.as_ptr());
 
     Sys_Exit(1); // bk010104 - use single exit point.
 }
-q3shared::variadic!(Sys_Error / 1 => sys_error_v);
 
 
 /// initialize the console input (tty mode if wanted and possible)
@@ -292,12 +291,12 @@ pub unsafe fn Sys_ConsoleInputInit() {
     ttycon = Cvar_Get(c"ttycon".as_ptr(), c"1".as_ptr(), 0);
     if !ttycon.is_null() && (*ttycon).value != 0.0 {
         if libc::isatty(libc::STDIN_FILENO) != 1 {
-            Com_Printf(c"stdin is not a tty, tty console mode failed\n".as_ptr());
+            com_printf!(c"stdin is not a tty, tty console mode failed\n".as_ptr());
             Cvar_Set(c"ttycon".as_ptr(), c"0".as_ptr());
             ttycon_on = 0;
             return;
         }
-        Com_Printf(c"Started tty console (use +set ttycon 0 to disable)\n".as_ptr());
+        com_printf!(c"Started tty console (use +set ttycon 0 to disable)\n".as_ptr());
         Field_Clear(addr_of_mut!(tty_con));
         libc::tcgetattr(0, addr_of_mut!(tty_tc));
         tty_erase = tty_tc.c_cc[libc::VERASE] as c_int;
@@ -430,7 +429,7 @@ pub unsafe fn Sys_ConsoleInput() -> *mut c_char {
                         }
                     }
                 }
-                Com_DPrintf(c"droping ISCTL sequence: %d, tty_erase: %d\n".as_ptr(), key as c_int, tty_erase);
+                com_dprintf!(c"droping ISCTL sequence: %d, tty_erase: %d\n".as_ptr(), key as c_int, tty_erase);
                 tty_FlushIn();
                 return null_mut();
             }
@@ -519,7 +518,7 @@ pub unsafe fn Sys_QueEvent(
 
     // bk000305 - was missing
     if eventHead.wrapping_sub(eventTail) >= MAX_QUED_EVENTS as c_int {
-        Com_Printf(c"Sys_QueEvent: overflow\n".as_ptr());
+        com_printf!(c"Sys_QueEvent: overflow\n".as_ptr());
         // we are discarding an event, but don't leak memory
         if !(*ev).evPtr.is_null() {
             Z_Free((*ev).evPtr);

@@ -344,7 +344,7 @@ unsafe fn UI_SetLerpFrameAnimation(ci: *mut playerInfo_t, lf: *mut lerpFrame_t, 
     newAnimation &= !ANIM_TOGGLEBIT;
 
     if newAnimation < 0 || newAnimation >= MAX_ANIMATIONS {
-        trap_Error(va(c!("Bad animation number: %i"), newAnimation));
+        trap_Error(va!(c!("Bad animation number: %i"), newAnimation));
     }
 
     let anim = (*ci).animations.as_mut_ptr().offset(newAnimation as isize);
@@ -953,7 +953,7 @@ unsafe fn UI_FindClientHeadFile(
         i = 0;
         while i < 2 {
             if i == 0 && !teamName.is_null() && *teamName != 0 {
-                Com_sprintf(
+                com_sprintf!(
                     filename,
                     length,
                     c!("models/players/%s%s/%s/%s%s_%s.%s"),
@@ -966,7 +966,7 @@ unsafe fn UI_FindClientHeadFile(
                     ext,
                 );
             } else {
-                Com_sprintf(
+                com_sprintf!(
                     filename,
                     length,
                     c!("models/players/%s%s/%s/%s_%s.%s"),
@@ -982,7 +982,7 @@ unsafe fn UI_FindClientHeadFile(
                 return qtrue;
             }
             if i == 0 && !teamName.is_null() && *teamName != 0 {
-                Com_sprintf(
+                com_sprintf!(
                     filename,
                     length,
                     c!("models/players/%s%s/%s%s_%s.%s"),
@@ -994,7 +994,7 @@ unsafe fn UI_FindClientHeadFile(
                     ext,
                 );
             } else {
-                Com_sprintf(
+                com_sprintf!(
                     filename,
                     length,
                     c!("models/players/%s%s/%s_%s.%s"),
@@ -1041,14 +1041,14 @@ unsafe fn UI_RegisterClientSkin(
     let size = filename.len() as c_int;
 
     if !teamName.is_null() && *teamName != 0 {
-        Com_sprintf(filename.as_mut_ptr(), size, c!("models/players/%s/%s/lower_%s.skin"), modelName, teamName, skinName);
+        com_sprintf!(filename.as_mut_ptr(), size, c!("models/players/%s/%s/lower_%s.skin"), modelName, teamName, skinName);
     } else {
-        Com_sprintf(filename.as_mut_ptr(), size, c!("models/players/%s/lower_%s.skin"), modelName, skinName);
+        com_sprintf!(filename.as_mut_ptr(), size, c!("models/players/%s/lower_%s.skin"), modelName, skinName);
     }
     pi.legsSkin = trap_R_RegisterSkin(filename.as_ptr());
     if pi.legsSkin == 0 {
         if !teamName.is_null() && *teamName != 0 {
-            Com_sprintf(
+            com_sprintf!(
                 filename.as_mut_ptr(),
                 size,
                 c!("models/players/characters/%s/%s/lower_%s.skin"),
@@ -1057,20 +1057,20 @@ unsafe fn UI_RegisterClientSkin(
                 skinName,
             );
         } else {
-            Com_sprintf(filename.as_mut_ptr(), size, c!("models/players/characters/%s/lower_%s.skin"), modelName, skinName);
+            com_sprintf!(filename.as_mut_ptr(), size, c!("models/players/characters/%s/lower_%s.skin"), modelName, skinName);
         }
         pi.legsSkin = trap_R_RegisterSkin(filename.as_ptr());
     }
 
     if !teamName.is_null() && *teamName != 0 {
-        Com_sprintf(filename.as_mut_ptr(), size, c!("models/players/%s/%s/upper_%s.skin"), modelName, teamName, skinName);
+        com_sprintf!(filename.as_mut_ptr(), size, c!("models/players/%s/%s/upper_%s.skin"), modelName, teamName, skinName);
     } else {
-        Com_sprintf(filename.as_mut_ptr(), size, c!("models/players/%s/upper_%s.skin"), modelName, skinName);
+        com_sprintf!(filename.as_mut_ptr(), size, c!("models/players/%s/upper_%s.skin"), modelName, skinName);
     }
     pi.torsoSkin = trap_R_RegisterSkin(filename.as_ptr());
     if pi.torsoSkin == 0 {
         if !teamName.is_null() && *teamName != 0 {
-            Com_sprintf(
+            com_sprintf!(
                 filename.as_mut_ptr(),
                 size,
                 c!("models/players/characters/%s/%s/upper_%s.skin"),
@@ -1079,7 +1079,7 @@ unsafe fn UI_RegisterClientSkin(
                 skinName,
             );
         } else {
-            Com_sprintf(filename.as_mut_ptr(), size, c!("models/players/characters/%s/upper_%s.skin"), modelName, skinName);
+            com_sprintf!(filename.as_mut_ptr(), size, c!("models/players/characters/%s/upper_%s.skin"), modelName, skinName);
         }
         pi.torsoSkin = trap_R_RegisterSkin(filename.as_ptr());
     }
@@ -1119,7 +1119,7 @@ unsafe fn UI_ParseAnimationFile(filename: *const c_char, animations: *mut animat
         return qfalse;
     }
     if len as usize >= text.len() - 1 {
-        Com_Printf(c!("File %s too long\n"), filename);
+        com_printf!(c!("File %s too long\n"), filename);
         return qfalse;
     }
     trap_FS_Read(text.as_mut_ptr() as *mut c_void, len, f);
@@ -1167,7 +1167,7 @@ unsafe fn UI_ParseAnimationFile(filename: *const c_char, animations: *mut animat
             break;
         }
 
-        Com_Printf(c!("unknown token '%s' is %s\n"), token, filename);
+        com_printf!(c!("unknown token '%s' is %s\n"), token, filename);
     }
 
     // read information for each frame
@@ -1216,7 +1216,7 @@ unsafe fn UI_ParseAnimationFile(filename: *const c_char, animations: *mut animat
     }
 
     if i != MAX_ANIMATIONS {
-        Com_Printf(c!("Error parsing animation file: %s"), filename);
+        com_printf!(c!("Error parsing animation file: %s"), filename);
         return qfalse;
     }
 
@@ -1272,30 +1272,30 @@ pub unsafe extern "C" fn UI_RegisterClientModelname(
 
     // load cmodels before models so filecache works
 
-    Com_sprintf(filename.as_mut_ptr(), size, c!("models/players/%s/lower.md3"), modelName.as_ptr());
+    com_sprintf!(filename.as_mut_ptr(), size, c!("models/players/%s/lower.md3"), modelName.as_ptr());
     (*pi).legsModel = trap_R_RegisterModel(filename.as_ptr());
     if (*pi).legsModel == 0 {
-        Com_sprintf(filename.as_mut_ptr(), size, c!("models/players/characters/%s/lower.md3"), modelName.as_ptr());
+        com_sprintf!(filename.as_mut_ptr(), size, c!("models/players/characters/%s/lower.md3"), modelName.as_ptr());
         (*pi).legsModel = trap_R_RegisterModel(filename.as_ptr());
         if (*pi).legsModel == 0 {
-            Com_Printf(c!("Failed to load model file %s\n"), filename.as_ptr());
+            com_printf!(c!("Failed to load model file %s\n"), filename.as_ptr());
             return qfalse;
         }
     }
 
-    Com_sprintf(filename.as_mut_ptr(), size, c!("models/players/%s/upper.md3"), modelName.as_ptr());
+    com_sprintf!(filename.as_mut_ptr(), size, c!("models/players/%s/upper.md3"), modelName.as_ptr());
     (*pi).torsoModel = trap_R_RegisterModel(filename.as_ptr());
     if (*pi).torsoModel == 0 {
-        Com_sprintf(filename.as_mut_ptr(), size, c!("models/players/characters/%s/upper.md3"), modelName.as_ptr());
+        com_sprintf!(filename.as_mut_ptr(), size, c!("models/players/characters/%s/upper.md3"), modelName.as_ptr());
         (*pi).torsoModel = trap_R_RegisterModel(filename.as_ptr());
         if (*pi).torsoModel == 0 {
-            Com_Printf(c!("Failed to load model file %s\n"), filename.as_ptr());
+            com_printf!(c!("Failed to load model file %s\n"), filename.as_ptr());
             return qfalse;
         }
     }
 
     if headModelName[0] == b'*' as c_char {
-        Com_sprintf(
+        com_sprintf!(
             filename.as_mut_ptr(),
             size,
             c!("models/players/heads/%s/%s.md3"),
@@ -1303,11 +1303,11 @@ pub unsafe extern "C" fn UI_RegisterClientModelname(
             headModelName.as_ptr().add(1),
         );
     } else {
-        Com_sprintf(filename.as_mut_ptr(), size, c!("models/players/%s/head.md3"), headModelName.as_ptr());
+        com_sprintf!(filename.as_mut_ptr(), size, c!("models/players/%s/head.md3"), headModelName.as_ptr());
     }
     (*pi).headModel = trap_R_RegisterModel(filename.as_ptr());
     if (*pi).headModel == 0 && headModelName[0] != b'*' as c_char {
-        Com_sprintf(
+        com_sprintf!(
             filename.as_mut_ptr(),
             size,
             c!("models/players/heads/%s/%s.md3"),
@@ -1318,7 +1318,7 @@ pub unsafe extern "C" fn UI_RegisterClientModelname(
     }
 
     if (*pi).headModel == 0 {
-        Com_Printf(c!("Failed to load model file %s\n"), filename.as_ptr());
+        com_printf!(c!("Failed to load model file %s\n"), filename.as_ptr());
         return qfalse;
     }
 
@@ -1335,17 +1335,17 @@ pub unsafe extern "C" fn UI_RegisterClientModelname(
         if UI_RegisterClientSkin(pi, modelName.as_ptr(), c!("default"), headModelName.as_ptr(), c!("default"), teamName)
             == 0
         {
-            Com_Printf(c!("Failed to load skin file: %s : %s\n"), modelName.as_ptr(), skinName.as_ptr());
+            com_printf!(c!("Failed to load skin file: %s : %s\n"), modelName.as_ptr(), skinName.as_ptr());
             return qfalse;
         }
     }
 
     // load the animations
-    Com_sprintf(filename.as_mut_ptr(), size, c!("models/players/%s/animation.cfg"), modelName.as_ptr());
+    com_sprintf!(filename.as_mut_ptr(), size, c!("models/players/%s/animation.cfg"), modelName.as_ptr());
     if UI_ParseAnimationFile(filename.as_ptr(), (*pi).animations.as_mut_ptr()) == 0 {
-        Com_sprintf(filename.as_mut_ptr(), size, c!("models/players/characters/%s/animation.cfg"), modelName.as_ptr());
+        com_sprintf!(filename.as_mut_ptr(), size, c!("models/players/characters/%s/animation.cfg"), modelName.as_ptr());
         if UI_ParseAnimationFile(filename.as_ptr(), (*pi).animations.as_mut_ptr()) == 0 {
-            Com_Printf(c!("Failed to load animation file %s\n"), filename.as_ptr());
+            com_printf!(c!("Failed to load animation file %s\n"), filename.as_ptr());
             return qfalse;
         }
     }

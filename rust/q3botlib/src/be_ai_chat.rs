@@ -2276,12 +2276,12 @@ pub(crate) unsafe fn BotEnterChat(chatstate: c_int, clientto: c_int, sendto: c_i
             bprint!(PRT_MESSAGE, "%s\n", (*cs).chatmessage.as_ptr());
         } else {
             match sendto {
-                CHAT_TEAM => EA_Command((*cs).client, va(c"say_team %s".as_ptr(), (*cs).chatmessage.as_ptr())),
+                CHAT_TEAM => EA_Command((*cs).client, va!(c"say_team %s".as_ptr(), (*cs).chatmessage.as_ptr())),
                 CHAT_TELL => {
-                    EA_Command((*cs).client, va(c"tell %d %s".as_ptr(), clientto, (*cs).chatmessage.as_ptr()))
+                    EA_Command((*cs).client, va!(c"tell %d %s".as_ptr(), clientto, (*cs).chatmessage.as_ptr()))
                 }
                 //CHAT_ALL
-                _ => EA_Command((*cs).client, va(c"say %s".as_ptr(), (*cs).chatmessage.as_ptr())),
+                _ => EA_Command((*cs).client, va!(c"say %s".as_ptr(), (*cs).chatmessage.as_ptr())),
             }
         }
         //clear the chat message from the state

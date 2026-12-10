@@ -188,6 +188,14 @@ int jt_live_blocks( void ) {
 	return n;
 }
 
+static void jt_PrintMsg( int level, const char *msg ) {
+	jt_Printf( level, "%s", msg );
+}
+
+static void jt_ErrorMsg( int level, const char *msg ) {
+	jt_Error( level, "%s", msg );
+}
+
 /* the refimport_t both libraries see */
 void jt_init( void ) {
 	memset( &ri, 0, sizeof( ri ) );
@@ -196,4 +204,8 @@ void jt_init( void ) {
 	ri.Malloc = jt_Malloc;
 	ri.Free = jt_Free;
 	ref_ri = ri;
+	/* the port's ri.Printf and ri.Error take the message formatted
+	   (q3types' refimport_t: the port formats at the call site) */
+	ri.Printf = (void (QDECL *)( int, const char *, ... ))jt_PrintMsg;
+	ri.Error = (void (QDECL *)( int, const char *, ... ))jt_ErrorMsg;
 }

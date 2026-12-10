@@ -168,7 +168,7 @@ pub unsafe extern "C" fn SelectRandomFurthestSpawnPoint(
     if numSpots == 0 {
         spot = G_Find(null_mut(), FOFS_classname, c!("info_player_deathmatch"));
         if spot.is_null() {
-            G_Error(c!("Couldn't find a spawn point"));
+            g_error!(c!("Couldn't find a spawn point"));
         }
         VectorCopy((*spot).s.origin.as_ptr(), origin);
         *origin.add(2) += 9.0;
@@ -726,7 +726,7 @@ pub unsafe extern "C" fn ClientUserinfoChanged(clientNum: c_int) {
         if strcmp(oldname.as_ptr(), (*client).pers.netname.as_ptr()) != 0 {
             trap_SendServerCommand(
                 -1,
-                va(c!("print \"%s^7 renamed to %s\n\""), oldname.as_ptr(), (*client).pers.netname.as_ptr()),
+                va!(c!("print \"%s^7 renamed to %s\n\""), oldname.as_ptr(), (*client).pers.netname.as_ptr()),
             );
         }
     }
@@ -855,7 +855,7 @@ pub unsafe extern "C" fn ClientUserinfoChanged(clientNum: c_int) {
     // send over a subset of the userinfo keys so other clients can
     // print scoreboards, display models, and play custom sounds
     if (*ent).r.svFlags & SVF_BOT != 0 {
-        s = va(
+        s = va!(
             c!("n\\%s\\t\\%i\\model\\%s\\hmodel\\%s\\c1\\%s\\c2\\%s\\hc\\%i\\w\\%i\\l\\%i\\skill\\%s\\tt\\%d\\tl\\%d"),
             (*client).pers.netname.as_ptr(),
             team,
@@ -871,7 +871,7 @@ pub unsafe extern "C" fn ClientUserinfoChanged(clientNum: c_int) {
             teamLeader,
         );
     } else {
-        s = va(
+        s = va!(
             c!("n\\%s\\t\\%i\\model\\%s\\hmodel\\%s\\g_redteam\\%s\\g_blueteam\\%s\\c1\\%s\\c2\\%s\\hc\\%i\\w\\%i\\l\\%i\\tt\\%d\\tl\\%d"),
             (*client).pers.netname.as_ptr(),
             (*client).sess.sessionTeam,
@@ -892,7 +892,7 @@ pub unsafe extern "C" fn ClientUserinfoChanged(clientNum: c_int) {
     trap_SetConfigstring(CS_PLAYERS + clientNum, s);
 
     // this is not the userinfo, more like the configstring actually
-    G_LogPrintf(c!("ClientUserinfoChanged: %i %s\n"), clientNum, s);
+    g_logprintf!(c!("ClientUserinfoChanged: %i %s\n"), clientNum, s);
 }
 
 /*
@@ -974,12 +974,12 @@ pub unsafe extern "C" fn ClientConnect(clientNum: c_int, firstTime: qboolean, is
     }
 
     // get and distribute relevent paramters
-    G_LogPrintf(c!("ClientConnect: %i\n"), clientNum);
+    g_logprintf!(c!("ClientConnect: %i\n"), clientNum);
     ClientUserinfoChanged(clientNum);
 
     // don't do the "xxx connected" messages if they were caried over from previous level
     if firstTime != 0 {
-        trap_SendServerCommand(-1, va(c!("print \"%s^7 connected\n\""), (*client).pers.netname.as_ptr()));
+        trap_SendServerCommand(-1, va!(c!("print \"%s^7 connected\n\""), (*client).pers.netname.as_ptr()));
     }
 
     if g_gametype.integer >= GT_TEAM && (*client).sess.sessionTeam != TEAM_SPECTATOR {
@@ -1046,10 +1046,10 @@ pub unsafe extern "C" fn ClientBegin(clientNum: c_int) {
         (*tent).s.clientNum = (*ent).s.clientNum;
 
         if g_gametype.integer != GT_TOURNAMENT {
-            trap_SendServerCommand(-1, va(c!("print \"%s^7 entered the game\n\""), (*client).pers.netname.as_ptr()));
+            trap_SendServerCommand(-1, va!(c!("print \"%s^7 entered the game\n\""), (*client).pers.netname.as_ptr()));
         }
     }
-    G_LogPrintf(c!("ClientBegin: %i\n"), clientNum);
+    g_logprintf!(c!("ClientBegin: %i\n"), clientNum);
 
     // count current clients and rank for scoreboard
     CalculateRanks();
@@ -1341,7 +1341,7 @@ pub unsafe extern "C" fn ClientDisconnect(clientNum: c_int) {
         }
     }
 
-    G_LogPrintf(c!("ClientDisconnect: %i\n"), clientNum);
+    g_logprintf!(c!("ClientDisconnect: %i\n"), clientNum);
 
     // if we are playing in tourney mode and losing, give a win to the other player
     if (g_gametype.integer == GT_TOURNAMENT)

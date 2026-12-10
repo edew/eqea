@@ -81,7 +81,7 @@ unsafe extern "C" fn DriverInfo_MenuDraw() {
     UI_DrawString(
         320,
         152 + 16,
-        va(
+        va!(
             c!("color(%d-bits) Z(%d-bits) stencil(%d-bits)"),
             g.colorBits,
             g.depthBits,
