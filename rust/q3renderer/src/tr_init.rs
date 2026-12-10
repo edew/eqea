@@ -4,7 +4,7 @@
 //! state, gfxinfo, RE_Shutdown and GetRefAPI.
 //!
 //! The extension pointers tr_init.c defines (qglActiveTextureARB & co.) are
-//! `Gl::multitexture` and `Gl::compiled_vertex_arrays` here.
+//! `Gl::multitexture` here.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 //!
@@ -113,8 +113,6 @@ pub(crate) static r_ext_gamma_control: CvarCell = CvarCell::new();
 #[no_mangle]
 pub static r_ext_multitexture: CvarCell = CvarCell::new();
 #[no_mangle]
-pub static r_ext_compiled_vertex_array: CvarCell = CvarCell::new();
-#[no_mangle]
 pub static r_ext_texture_env_add: CvarCell = CvarCell::new();
 pub(crate) static r_ignoreGLErrors: CvarCell = CvarCell::new();
 #[no_mangle]
@@ -122,7 +120,6 @@ pub(crate) static r_stencilbits: CvarCell = CvarCell::new();
 pub(crate) static r_depthbits: CvarCell = CvarCell::new();
 pub(crate) static r_colorbits: CvarCell = CvarCell::new();
 pub(crate) static r_stereo: CvarCell = CvarCell::new();
-pub(crate) static r_primitives: CvarCell = CvarCell::new();
 pub(crate) static r_texturebits: CvarCell = CvarCell::new();
 pub(crate) static r_drawBuffer: CvarCell = CvarCell::new();
 #[no_mangle]
@@ -815,8 +812,8 @@ pub(crate) unsafe fn GL_SetDefaultState(r: &mut Renderer) {
     qgl().ShadeModel(GL_SMOOTH as GLenum);
     qgl().DepthFunc(GL_LEQUAL as GLenum);
 
-    // the vertex array is always enabled, but the color and texture
-    // arrays are enabled and disabled around the compiled vertex array call
+    // the vertex array is always enabled; the stage iterators enable and
+    // disable the color and texture arrays
     qgl().EnableClientState(GL_VERTEX_ARRAY as GLenum);
 
     //
@@ -871,36 +868,10 @@ unsafe fn GfxInfo_f(r: &mut Renderer) {
     ri_printf!(PRINT_ALL, "GAMMA: hardware w/ %d overbright bits\n", r.tr.overbrightBits);
     ri_printf!(PRINT_ALL, "CPU: %s\n", (*sys_cpustring).string);
 
-    // rendering primitives
-    {
-        let mut primitives: c_int;
-
-        // default is to use triangles if compiled vertex arrays are present
-        ri_printf!(PRINT_ALL, "rendering primitives: ");
-        primitives = r_primitives.get().integer();
-        if primitives == 0 {
-            if qgl().compiled_vertex_arrays() {
-                primitives = 2;
-            } else {
-                primitives = 1;
-            }
-        }
-        if primitives == -1 {
-            ri_printf!(PRINT_ALL, "none\n");
-        } else if primitives == 2 {
-            ri_printf!(PRINT_ALL, "single glDrawElements\n");
-        } else if primitives == 1 {
-            ri_printf!(PRINT_ALL, "multiple glArrayElement\n");
-        } else if primitives == 3 {
-            ri_printf!(PRINT_ALL, "multiple glColor4ubv + glTexCoord2fv + glVertex3fv\n");
-        }
-    }
-
     ri_printf!(PRINT_ALL, "texturemode: %s\n", r_textureMode.get().string_ptr());
     ri_printf!(PRINT_ALL, "picmip: %d\n", r_picmip.get().integer());
     ri_printf!(PRINT_ALL, "texture bits: %d\n", r_texturebits.get().integer());
     ri_printf!(PRINT_ALL, "multitexture: %s\n", enablestrings[qgl().multitexture() as usize]);
-    ri_printf!(PRINT_ALL, "compiled vertex arrays: %s\n", enablestrings[qgl().compiled_vertex_arrays() as usize]);
     ri_printf!(PRINT_ALL, "texenv add: %s\n", enablestrings[(glConfig.textureEnvAddAvailable != 0) as usize]);
     ri_printf!(
         PRINT_ALL,
@@ -935,7 +906,6 @@ pub(crate) unsafe fn R_Register() {
     r_ext_compressed_textures.set(cvar_get(cs!("r_ext_compressed_textures"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH));
     r_ext_gamma_control.set(cvar_get(cs!("r_ext_gamma_control"), cs!("1"), CVAR_ARCHIVE | CVAR_LATCH));
     r_ext_multitexture.set(cvar_get(cs!("r_ext_multitexture"), cs!("1"), CVAR_ARCHIVE | CVAR_LATCH));
-    r_ext_compiled_vertex_array.set(cvar_get(cs!("r_ext_compiled_vertex_array"), cs!("1"), CVAR_ARCHIVE | CVAR_LATCH));
     // __linux__: broken on linux
     r_ext_texture_env_add.set(cvar_get(cs!("r_ext_texture_env_add"), cs!("0"), CVAR_ARCHIVE | CVAR_LATCH));
 
@@ -997,8 +967,6 @@ pub(crate) unsafe fn R_Register() {
     r_railWidth.set(cvar_get(cs!("r_railWidth"), cs!("16"), CVAR_ARCHIVE));
     r_railCoreWidth.set(cvar_get(cs!("r_railCoreWidth"), cs!("6"), CVAR_ARCHIVE));
     r_railSegmentLength.set(cvar_get(cs!("r_railSegmentLength"), cs!("32"), CVAR_ARCHIVE));
-
-    r_primitives.set(cvar_get(cs!("r_primitives"), cs!("0"), CVAR_ARCHIVE));
 
     r_ambientScale.set(cvar_get(cs!("r_ambientScale"), cs!("0.6"), CVAR_CHEAT));
     r_directedScale.set(cvar_get(cs!("r_directedScale"), cs!("1"), CVAR_CHEAT));

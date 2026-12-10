@@ -34,7 +34,6 @@ unsafe extern "C" {
     pub safe static r_allowExtensions: CvarCell;
     pub safe static r_ext_compressed_textures: CvarCell;
     pub safe static r_ext_multitexture: CvarCell;
-    pub safe static r_ext_compiled_vertex_array: CvarCell;
     pub safe static r_ext_texture_env_add: CvarCell;
     pub safe static r_glDriver: CvarCell;
     pub safe static r_swapInterval: CvarCell;

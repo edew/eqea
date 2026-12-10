@@ -265,19 +265,7 @@ pub unsafe fn GLW_InitExtensions() {
         ri_printf!(PRINT_ALL, c"...GL_ARB_multitexture not found\n".as_ptr());
     }
 
-    // GL_EXT_compiled_vertex_array
-    let mut compiled_vertex_arrays = false;
-    if has_ext(ext, "GL_EXT_compiled_vertex_array") {
-        if r_ext_compiled_vertex_array.get().value() != 0.0 {
-            ri_printf!(PRINT_ALL, c"...using GL_EXT_compiled_vertex_array\n".as_ptr());
-            compiled_vertex_arrays = true;
-        } else {
-            ri_printf!(PRINT_ALL, c"...ignoring GL_EXT_compiled_vertex_array\n".as_ptr());
-        }
-    } else {
-        ri_printf!(PRINT_ALL, c"...GL_EXT_compiled_vertex_array not found\n".as_ptr());
-    }
-    q3vk::set_extensions(multitexture, compiled_vertex_arrays);
+    q3vk::set_extensions(multitexture);
 }
 
 /// strlen(s), for a NUL-terminated string in a char array

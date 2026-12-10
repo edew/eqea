@@ -25,6 +25,6 @@ pub unsafe fn QGL_Init(dllname: *const c_char) -> c_int {
     }
     // non-NULL: "a driver is loaded" (sdl_glimp.rs reads it)
     win!().glw_state.OpenGLLib = 1 as *mut c_void;
-    q3vk::set_extensions(false, false);
+    q3vk::set_extensions(false);
     qtrue
 }

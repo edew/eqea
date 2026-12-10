@@ -109,13 +109,12 @@ pub unsafe fn qvk_set_gamma(red: *const u8, green: *const u8, blue: *const u8) {
 /// The GL 1.1 functions the renderer calls, for macros that need the
 /// list: `gl_functions!(m)` expands to `m! { [unsafe?] Name(arg: type, ..)
 /// -> ret; .. }`. The ones that take pointers are `unsafe`. The extensions
-/// (multitexture, compiled vertex arrays) are [`Gl`]'s own methods.
+/// (multitexture) are [`Gl`]'s own methods.
 #[macro_export]
 macro_rules! gl_functions {
     ($m:ident) => {
         $m! {
             [] AlphaFunc(func: u32, ref_: f32);
-            [] ArrayElement(i: i32);
             [] Begin(mode: u32);
             [] BindTexture(target: u32, texture: u32);
             [] BlendFunc(sfactor: u32, dfactor: u32);
@@ -179,21 +178,17 @@ macro_rules! gl_functions {
 
 macro_rules! gl_trait {
     ($( [$($u:tt)?] $name:ident ( $($a:ident : $t:ty),* ) $(-> $r:ty)? ; )*) => {
-        /// The GL the renderer draws with: the 59 core functions it calls
-        /// (named as in GL, without the gl prefix), the 5 extension ones,
-        /// and whether the extensions are there.
+        /// The GL the renderer draws with: the 58 core functions it calls
+        /// (named as in GL, without the gl prefix), the 3 multitexture ones,
+        /// and whether multitexture is there.
         #[allow(non_snake_case)]
         pub trait Gl {
             $( $($u)? fn $name(&self, $($a: $t),*) $(-> $r)?; )*
             fn ActiveTextureARB(&self, texture: u32);
             fn ClientActiveTextureARB(&self, texture: u32);
             fn MultiTexCoord2fARB(&self, texture: u32, s: f32, t: f32);
-            fn LockArraysEXT(&self, first: i32, count: i32);
-            fn UnlockArraysEXT(&self);
             /// GL_ARB_multitexture: the three *ARB functions may be called
             fn multitexture(&self) -> bool;
-            /// GL_EXT_compiled_vertex_array: Lock/UnlockArraysEXT may be called
-            fn compiled_vertex_arrays(&self) -> bool;
         }
     };
 }
@@ -205,13 +200,11 @@ pub struct Vulkan;
 pub static VULKAN: Vulkan = Vulkan;
 
 static MULTITEXTURE: AtomicBool = AtomicBool::new(false);
-static COMPILED_VERTEX_ARRAYS: AtomicBool = AtomicBool::new(false);
 
 /// Which of [`VULKAN`]'s extensions the renderer may use (GLW_InitExtensions
 /// decides, from r_ext_* and the extension string)
-pub fn set_extensions(multitexture: bool, compiled_vertex_arrays: bool) {
+pub fn set_extensions(multitexture: bool) {
     MULTITEXTURE.store(multitexture, Ordering::Relaxed);
-    COMPILED_VERTEX_ARRAYS.store(compiled_vertex_arrays, Ordering::Relaxed);
 }
 
 /// The GL the renderer calls

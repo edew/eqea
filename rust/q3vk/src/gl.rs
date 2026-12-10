@@ -261,16 +261,6 @@ impl Array {
         Array { enabled: false, size, ty, stride: 0, ptr: std::ptr::null() }
     }
 
-    unsafe fn element(&self, i: usize) -> *const u8 {
-        let elem = match self.ty {
-            GL_UNSIGNED_BYTE => 1,
-            GL_UNSIGNED_SHORT => 2,
-            _ => 4,
-        } * self.size as usize;
-        let stride = if self.stride > 0 { self.stride as usize } else { elem };
-        self.ptr.add(i * stride)
-    }
-
     /// Where vertex i's element is: the base, the stride, and how many of
     /// its first N floats are read; None if the array is disabled.
     fn source<const N: usize>(&self) -> Option<(*const u8, usize, usize)> {
@@ -284,15 +274,6 @@ impl Array {
         } * self.size as usize;
         let stride = if self.stride > 0 { self.stride as usize } else { elem };
         Some((self.ptr, stride, (self.size.min(N as i32) as usize).min(N)))
-    }
-
-    unsafe fn floats<const N: usize>(&self, i: usize, default: [f32; N]) -> [f32; N] {
-        let p = self.element(i) as *const f32;
-        let mut out = default;
-        for (k, o) in out.iter_mut().enumerate().take(self.size.min(N as i32) as usize) {
-            *o = p.add(k).read_unaligned();
-        }
-        out
     }
 }
 
@@ -391,7 +372,7 @@ pub fn install(vk: Vk) {
             // GL_S3_s3tc as the reference's GL has it, so the renderer logs the
             // same lines; with r_ext_compressed_textures it would get
             // GL_RGB4_S3TC, which is stored uncompressed
-            "GL_ARB_multitexture GL_EXT_compiled_vertex_array GL_EXT_texture_env_add GL_S3_s3tc ",
+            "GL_ARB_multitexture GL_EXT_texture_env_add GL_S3_s3tc ",
         )
         .unwrap(),
         error: GL_NO_ERROR,
@@ -536,35 +517,9 @@ impl Gl {
         });
     }
 
-    /// Vertex i of the enabled arrays, with current values for the rest.
-    unsafe fn fetch(&self, i: usize) -> Vertex {
-        let pos = if self.vertices.enabled { self.vertices.floats(i, [0.0, 0.0, 0.0]) } else { [0.0; 3] };
-        let color = if self.colors.enabled {
-            if self.colors.ty == GL_UNSIGNED_BYTE {
-                let p = self.colors.element(i);
-                let mut c = [0.0, 0.0, 0.0, 1.0];
-                for (k, o) in c.iter_mut().enumerate().take(self.colors.size as usize) {
-                    *o = *p.add(k) as f32 / 255.0;
-                }
-                c
-            } else {
-                self.colors.floats(i, [0.0, 0.0, 0.0, 1.0]).map(|v| v.clamp(0.0, 1.0))
-            }
-        } else {
-            self.current_color
-        };
-        let tc = |u: &Unit| {
-            if u.coords.enabled {
-                u.coords.floats(i, [0.0, 0.0])
-            } else {
-                u.current_tc
-            }
-        };
-        Vertex { pos, color, tc0: tc(&self.units[0]), tc1: tc(&self.units[1]) }
-    }
-
-    /// Vertices lo..=hi of the enabled arrays, as fetch() gives them, with
-    /// the arrays' layout worked out once rather than per vertex.
+    /// Vertices lo..=hi of the enabled arrays, with current values for the
+    /// disabled ones, the arrays' layout worked out once rather than per
+    /// vertex.
     unsafe fn fetch_range(&self, lo: usize, hi: usize, out: &mut Vec<Vertex>) {
         #[inline(always)]
         unsafe fn read<const N: usize>(
@@ -1022,12 +977,6 @@ impl crate::Gl for crate::Vulkan {
     fn AlphaFunc(&self, func: u32, r: f32) {
         with_gl!(g => { g.alpha_func = func; g.alpha_ref = r.clamp(0.0, 1.0); });
     }
-    fn ArrayElement(&self, i: i32) {
-        with_gl!(g => if g.begun.is_some() && i >= 0 {
-            let v = g.fetch(i as usize);
-            g.immediate.push(v);
-        });
-    }
     fn Begin(&self, mode: u32) {
         with_gl!(g => {
             if g.begun.is_some() {
@@ -1317,14 +1266,8 @@ impl crate::Gl for crate::Vulkan {
     fn MultiTexCoord2fARB(&self, texture: u32, s: f32, t: f32) {
         with_gl!(g => if let Some(u) = g.unit_index(texture) { g.units[u].current_tc = [s, t]; });
     }
-    /// glLockArraysEXT: a hint; every draw reads the arrays anyway.
-    fn LockArraysEXT(&self, _first: i32, _count: i32) {}
-    fn UnlockArraysEXT(&self) {}
     fn multitexture(&self) -> bool {
         crate::MULTITEXTURE.load(std::sync::atomic::Ordering::Relaxed)
-    }
-    fn compiled_vertex_arrays(&self) -> bool {
-        crate::COMPILED_VERTEX_ARRAYS.load(std::sync::atomic::Ordering::Relaxed)
     }
 }
 

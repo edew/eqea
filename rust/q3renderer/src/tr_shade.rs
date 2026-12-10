@@ -11,8 +11,7 @@
 use crate::shared::*;
 use crate::tr_backend::{GL_Bind, GL_Cull, GL_SelectTexture, GL_State, GL_TexEnv};
 use crate::tr_init::{
-    glState, r_debugSort, r_lightmap, r_offsetFactor, r_offsetUnits, r_primitives, r_shownormals, r_showtris,
-    r_uiFullScreen, r_vertexLight,
+    r_debugSort, r_lightmap, r_offsetFactor, r_offsetUnits, r_shownormals, r_showtris, r_uiFullScreen, r_vertexLight,
 };
 use crate::tr_main::Renderer;
 
@@ -28,15 +27,12 @@ use q3shared::q_math::Q_fabs;
 
 /// tr_shade.c's file statics, in the [`Renderer`](crate::tr_main::Renderer).
 pub struct ShadeState {
-    /// for seeing how long our average strips are
-    pub(crate) c_vertexes: c_int,
-    pub(crate) c_begins: c_int,
     pub(crate) setArraysOnce: qboolean,
 }
 
 impl ShadeState {
     pub(crate) const fn new() -> Self {
-        ShadeState { c_vertexes: 0, c_begins: 0, setArraysOnce: qfalse }
+        ShadeState { setArraysOnce: qfalse }
     }
 }
 
@@ -47,161 +43,9 @@ impl ShadeState {
   This file deals with applying shaders to surface data in the tess struct.
 */
 
-/*
-================
-R_ArrayElementDiscrete
-
-This is just for OpenGL conformance testing, it should never be the fastest
-================
-*/
-unsafe fn R_ArrayElementDiscrete(r: &mut Renderer, index: GLint) {
-    let index = index as usize;
-    qgl().Color4ubv(r.tess.svars.colors[index].as_ptr());
-    if glState.currenttmu != 0 {
-        qgl().MultiTexCoord2fARB(0, r.tess.svars.texcoords[0][index][0], r.tess.svars.texcoords[0][index][1]);
-        qgl().MultiTexCoord2fARB(1, r.tess.svars.texcoords[1][index][0], r.tess.svars.texcoords[1][index][1]);
-    } else {
-        qgl().TexCoord2fv(r.tess.svars.texcoords[0][index].as_ptr());
-    }
-    qgl().Vertex3fv(r.tess.xyz[index].as_ptr());
-}
-
-/*
-===================
-R_DrawStripElements
-
-===================
-*/
-
-unsafe fn R_DrawStripElements(
-    r: &mut Renderer,
-    numIndexes: c_int,
-    indexes: *const glIndex_t,
-    element: unsafe fn(&mut Renderer, GLint),
-) {
-    let element = |r: &mut Renderer, i: glIndex_t| element(r, i as GLint);
-    let mut last: [c_int; 3] = [-1, -1, -1];
-    let mut even: qboolean;
-
-    r.shade.c_begins = r.shade.c_begins.wrapping_add(1);
-
-    if numIndexes <= 0 {
-        return;
-    }
-
-    qgl().Begin(GL_TRIANGLE_STRIP);
-
-    // prime the strip
-    element(r, *indexes);
-    element(r, *indexes.add(1));
-    element(r, *indexes.add(2));
-    r.shade.c_vertexes = r.shade.c_vertexes.wrapping_add(3);
-
-    last[0] = *indexes as c_int;
-    last[1] = *indexes.add(1) as c_int;
-    last[2] = *indexes.add(2) as c_int;
-
-    even = qfalse;
-
-    let mut i: c_int = 3;
-    while i < numIndexes {
-        let ix = |k: c_int| *indexes.add((i + k) as usize);
-        // odd numbered triangle in potential strip
-        if even == 0 {
-            // check previous triangle to see if we're continuing a strip
-            if ix(0) == last[2] as glIndex_t && ix(1) == last[1] as glIndex_t {
-                element(r, ix(2));
-                r.shade.c_vertexes = r.shade.c_vertexes.wrapping_add(1);
-                even = qtrue;
-            }
-            // otherwise we're done with this strip so finish it and start
-            // a new one
-            else {
-                qgl().End();
-
-                qgl().Begin(GL_TRIANGLE_STRIP);
-                r.shade.c_begins = r.shade.c_begins.wrapping_add(1);
-
-                element(r, ix(0));
-                element(r, ix(1));
-                element(r, ix(2));
-
-                r.shade.c_vertexes = r.shade.c_vertexes.wrapping_add(3);
-
-                even = qfalse;
-            }
-        } else {
-            // check previous triangle to see if we're continuing a strip
-            if last[2] as glIndex_t == ix(1) && last[0] as glIndex_t == ix(0) {
-                element(r, ix(2));
-                r.shade.c_vertexes = r.shade.c_vertexes.wrapping_add(1);
-
-                even = qfalse;
-            }
-            // otherwise we're done with this strip so finish it and start
-            // a new one
-            else {
-                qgl().End();
-
-                qgl().Begin(GL_TRIANGLE_STRIP);
-                r.shade.c_begins = r.shade.c_begins.wrapping_add(1);
-
-                element(r, ix(0));
-                element(r, ix(1));
-                element(r, ix(2));
-                r.shade.c_vertexes = r.shade.c_vertexes.wrapping_add(3);
-
-                even = qfalse;
-            }
-        }
-
-        // cache the last three vertices
-        last[0] = ix(0) as c_int;
-        last[1] = ix(1) as c_int;
-        last[2] = ix(2) as c_int;
-        i += 3;
-    }
-
-    qgl().End();
-}
-
-/*
-==================
-R_DrawElements
-
-Optionally performs our own glDrawElements that looks for strip conditions
-instead of using the single glDrawElements call that may be inefficient
-without compiled vertex arrays.
-==================
-*/
-unsafe fn R_DrawElements(r: &mut Renderer, numIndexes: c_int, indexes: *const glIndex_t) {
-    let mut primitives = r_primitives.get().integer();
-
-    // default is to use triangles if compiled vertex arrays are present
-    if primitives == 0 {
-        if qgl().compiled_vertex_arrays() {
-            primitives = 2;
-        } else {
-            primitives = 1;
-        }
-    }
-
-    if primitives == 2 {
-        qgl().DrawElements(GL_TRIANGLES, numIndexes, GL_INDEX_TYPE, indexes as *const c_void);
-        return;
-    }
-
-    if primitives == 1 {
-        R_DrawStripElements(r, numIndexes, indexes, |_, i| qgl().ArrayElement(i));
-        return;
-    }
-
-    if primitives == 3 {
-        R_DrawStripElements(r, numIndexes, indexes, R_ArrayElementDiscrete);
-        return;
-    }
-
-    // anything else will cause no drawing
+/// R_DrawElements: one glDrawElements of the triangle list
+unsafe fn R_DrawElements(numIndexes: c_int, indexes: *const glIndex_t) {
+    qgl().DrawElements(GL_TRIANGLES, numIndexes, GL_INDEX_TYPE, indexes as *const c_void);
 }
 
 /*
@@ -262,15 +106,8 @@ unsafe fn DrawTris(r: &mut Renderer, input: *mut shaderCommands_t) {
 
     qgl().VertexPointer(3, GL_FLOAT, 16, (*input).xyz.as_ptr() as *const c_void); // padded for SIMD
 
-    if qgl().compiled_vertex_arrays() {
-        qgl().LockArraysEXT(0, (*input).numVertexes);
-    }
+    R_DrawElements((*input).numIndexes, (*input).indexes.as_ptr());
 
-    R_DrawElements(r, (*input).numIndexes, (*input).indexes.as_ptr());
-
-    if qgl().compiled_vertex_arrays() {
-        qgl().UnlockArraysEXT();
-    }
     qgl().DepthRange(0.0, 1.0);
 }
 
@@ -372,7 +209,7 @@ unsafe fn DrawMultitextured(r: &mut Renderer, input: *mut shaderCommands_t, stag
 
     R_BindAnimatedImage(r, addr_of_mut!((*pStage).bundle[1]));
 
-    R_DrawElements(r, (*input).numIndexes, (*input).indexes.as_ptr());
+    R_DrawElements((*input).numIndexes, (*input).indexes.as_ptr());
 
     //
     // disable texturing on TEXTURE1, then select TEXTURE0
@@ -501,7 +338,7 @@ unsafe fn ProjectDlightTexture(r: &mut Renderer) {
         } else {
             GL_State((GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ONE | GLS_DEPTHFUNC_EQUAL) as c_ulong);
         }
-        R_DrawElements(r, numIndexes, hitIndexes.as_ptr());
+        R_DrawElements(numIndexes, hitIndexes.as_ptr());
         r.backEnd.pc.c_totalIndexes = r.backEnd.pc.c_totalIndexes.wrapping_add(numIndexes);
         r.backEnd.pc.c_dlightIndexes = r.backEnd.pc.c_dlightIndexes.wrapping_add(numIndexes);
     }
@@ -538,7 +375,7 @@ unsafe fn RB_FogPass(r: &mut Renderer) {
         GL_State((GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA) as c_ulong);
     }
 
-    R_DrawElements(r, r.tess.numIndexes, r.tess.indexes.as_ptr());
+    R_DrawElements(r.tess.numIndexes, r.tess.indexes.as_ptr());
 }
 
 /// `(unsigned char)(f)` as x86-64 converts a float
@@ -857,7 +694,7 @@ unsafe fn RB_IterateStagesGeneric(r: &mut Renderer, input: *mut shaderCommands_t
             //
             // draw
             //
-            R_DrawElements(r, (*input).numIndexes, (*input).indexes.as_ptr());
+            R_DrawElements((*input).numIndexes, (*input).indexes.as_ptr());
         }
         // allow skipping out to show just lightmaps during development
         if r_lightmap.get().integer() != 0
@@ -910,15 +747,12 @@ pub unsafe fn RB_StageIteratorGeneric(r: &mut Renderer) {
     }
 
     //
-    // lock XYZ
+    // set XYZ
     //
     qgl().VertexPointer(3, GL_FLOAT, 16, (*input).xyz.as_ptr() as *const c_void); // padded for SIMD
-    if qgl().compiled_vertex_arrays() {
-        qgl().LockArraysEXT(0, (*input).numVertexes);
-    }
 
     //
-    // enable color and texcoord arrays after the lock if necessary
+    // enable color and texcoord arrays after the XYZ if necessary
     //
     if r.shade.setArraysOnce == 0 {
         qgl().EnableClientState(GL_TEXTURE_COORD_ARRAY);
@@ -945,13 +779,6 @@ pub unsafe fn RB_StageIteratorGeneric(r: &mut Renderer) {
     //
     if r.tess.fogNum != 0 && (*r.tess.shader).fogPass != 0 {
         RB_FogPass(r);
-    }
-
-    //
-    // unlock arrays
-    //
-    if qgl().compiled_vertex_arrays() {
-        qgl().UnlockArraysEXT();
     }
 
     //
@@ -982,7 +809,7 @@ pub unsafe fn RB_StageIteratorVertexLitTexture(r: &mut Renderer) {
     GL_Cull(r, (*(*input).shader).cullType as c_int);
 
     //
-    // set arrays and lock
+    // set arrays
     //
     qgl().EnableClientState(GL_COLOR_ARRAY);
     qgl().EnableClientState(GL_TEXTURE_COORD_ARRAY);
@@ -991,17 +818,13 @@ pub unsafe fn RB_StageIteratorVertexLitTexture(r: &mut Renderer) {
     qgl().TexCoordPointer(2, GL_FLOAT, 16, r.tess.texCoords[0][0].as_ptr() as *const c_void);
     qgl().VertexPointer(3, GL_FLOAT, 16, (*input).xyz.as_ptr() as *const c_void);
 
-    if qgl().compiled_vertex_arrays() {
-        qgl().LockArraysEXT(0, (*input).numVertexes);
-    }
-
     //
     // call special shade routine
     //
     let bundle = addr_of_mut!((**r.tess.xstages).bundle[0]);
     R_BindAnimatedImage(r, bundle);
     GL_State((**r.tess.xstages).stateBits as c_ulong);
-    R_DrawElements(r, (*input).numIndexes, (*input).indexes.as_ptr());
+    R_DrawElements((*input).numIndexes, (*input).indexes.as_ptr());
 
     //
     // now do any dynamic lighting needed
@@ -1017,12 +840,6 @@ pub unsafe fn RB_StageIteratorVertexLitTexture(r: &mut Renderer) {
         RB_FogPass(r);
     }
 
-    //
-    // unlock arrays
-    //
-    if qgl().compiled_vertex_arrays() {
-        qgl().UnlockArraysEXT();
-    }
     let _ = shader;
 }
 
@@ -1037,7 +854,7 @@ pub unsafe fn RB_StageIteratorLightmappedMultitexture(r: &mut Renderer) {
     GL_Cull(r, (*(*input).shader).cullType as c_int);
 
     //
-    // set color, pointers, and lock
+    // set color and pointers
     //
     GL_State(GLS_DEFAULT as c_ulong);
     qgl().VertexPointer(3, GL_FLOAT, 16, (*input).xyz.as_ptr() as *const c_void);
@@ -1070,14 +887,7 @@ pub unsafe fn RB_StageIteratorLightmappedMultitexture(r: &mut Renderer) {
     qgl().EnableClientState(GL_TEXTURE_COORD_ARRAY);
     qgl().TexCoordPointer(2, GL_FLOAT, 16, r.tess.texCoords[0][1].as_ptr() as *const c_void);
 
-    //
-    // lock arrays
-    //
-    if qgl().compiled_vertex_arrays() {
-        qgl().LockArraysEXT(0, (*input).numVertexes);
-    }
-
-    R_DrawElements(r, (*input).numIndexes, (*input).indexes.as_ptr());
+    R_DrawElements((*input).numIndexes, (*input).indexes.as_ptr());
 
     //
     // disable texturing on TEXTURE1, then select TEXTURE0
@@ -1099,13 +909,6 @@ pub unsafe fn RB_StageIteratorLightmappedMultitexture(r: &mut Renderer) {
     //
     if r.tess.fogNum != 0 && (*r.tess.shader).fogPass != 0 {
         RB_FogPass(r);
-    }
-
-    //
-    // unlock arrays
-    //
-    if qgl().compiled_vertex_arrays() {
-        qgl().UnlockArraysEXT();
     }
 }
 
