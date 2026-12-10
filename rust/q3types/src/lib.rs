@@ -1,7 +1,7 @@
 //! Every `repr(C)` type, constant and enum that crosses a crate boundary,
-//! from id's headers as this fork has them (upstream/code with
-//! upstream-patches/), generated once by `cargo xtask gen-types` and checked
-//! in: no crate runs bindgen at build time. One module per header (or group
+//! from id's headers (generated from them once; this is now the source of
+//! truth, edited by hand). `sizes` pins the sizes of the file, network and
+//! QVM structs at compile time. One module per header (or group
 //! of headers), named after it (`q_shared_h`); everything is also
 //! re-exported here.
 //!
@@ -62,3 +62,5 @@ pub use tr_types_h::*;
 pub use ui_public_h::*;
 pub use unzip_h::*;
 pub use vm_local_h::*;
+
+mod sizes;

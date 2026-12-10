@@ -65,10 +65,6 @@ impl CvarRef {
         self.get().modified != 0
     }
 
-    pub fn modification_count(self) -> c_int {
-        self.get().modificationCount
-    }
-
     /// Clears or sets the `modified` flag, as the C's `x->modified = qfalse`.
     pub fn set_modified(self, m: bool) {
         // SAFETY: as get(); the engine writes cvars from one thread
@@ -101,14 +97,6 @@ impl CvarRef {
         self.get().string
     }
 
-    /// The latched string, if a latched set is pending (same lifetime rule as
-    /// [`string_ptr`](Self::string_ptr)).
-    ///
-    /// # Safety
-    /// Valid only until the cvar is next set.
-    pub unsafe fn latched_string_ptr(self) -> *const c_char {
-        self.get().latchedString
-    }
 }
 
 /// A `static` holding a [`CvarRef`], set once at registration:

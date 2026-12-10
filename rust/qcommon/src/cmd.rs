@@ -90,7 +90,7 @@ fn st() -> &'static mut CmdState {
 }
 
 /// Forget every command and the buffer, for tests.
-#[cfg(any(test, feature = "test-hooks"))]
+#[cfg(test)]
 pub unsafe fn reset_for_tests() {
     let c = st();
     c.wait = 0;
@@ -98,35 +98,6 @@ pub unsafe fn reset_for_tests() {
     c.maxsize = 0;
     c.argc = 0;
     c.functions = Vec::new();
-}
-
-/// What is left in the command buffer, for tests.
-#[cfg(any(test, feature = "test-hooks"))]
-pub fn text_for_tests() -> Vec<u8> {
-    st().text.clone()
-}
-
-/// Empty the command buffer, for tests.
-#[cfg(any(test, feature = "test-hooks"))]
-pub fn clear_text_for_tests() {
-    st().text.clear();
-}
-
-/// Set argv directly: `count` NUL-terminated strings packed one after
-/// another, as the tokenizer leaves them. For tests.
-#[cfg(any(test, feature = "test-hooks"))]
-pub unsafe fn set_args_for_tests(packed: &[u8], count: usize) {
-    let c = st();
-    for (d, &b) in c.tokenized.iter_mut().zip(packed) {
-        *d = b as c_char;
-    }
-    c.tokenized[packed.len()] = 0;
-    let mut p = 0;
-    for i in 0..count {
-        c.argv[i] = p;
-        p += strlen(c.tokenized.as_ptr().add(p)) + 1;
-    }
-    c.argc = count;
 }
 
 impl CmdState {
@@ -153,7 +124,6 @@ pub unsafe extern "C" fn Cmd_Wait_f() {
     st().wait = wait;
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Cbuf_Init() {
     let c = st();
     c.text = Vec::with_capacity(MAX_CMD_BUFFER);
@@ -161,7 +131,6 @@ pub unsafe extern "C" fn Cbuf_Init() {
 }
 
 /// Adds text at the end of the buffer; does not add a final \n.
-#[no_mangle]
 pub unsafe extern "C" fn Cbuf_AddText(text: *const c_char) {
     let text = CStr::from_ptr(text).to_bytes();
     let c = st();
@@ -173,7 +142,6 @@ pub unsafe extern "C" fn Cbuf_AddText(text: *const c_char) {
 }
 
 /// Adds text, and a \n, immediately after the current command.
-#[no_mangle]
 pub unsafe extern "C" fn Cbuf_InsertText(text: *const c_char) {
     let text = CStr::from_ptr(text).to_bytes();
     let c = st();
@@ -200,7 +168,6 @@ pub unsafe extern "C" fn Cbuf_ExecuteText(exec_when: c_int, text: *const c_char)
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Cbuf_Execute() {
     let mut line = [0 as c_char; MAX_CMD_LINE];
     loop {
@@ -288,12 +255,10 @@ pub unsafe extern "C" fn Cmd_Echo_f() {
     com_printf!(c!("\n"));
 }
 
-#[no_mangle]
 pub extern "C" fn Cmd_Argc() -> c_int {
     st().argc as c_int
 }
 
-#[no_mangle]
 pub extern "C" fn Cmd_Argv(arg: c_int) -> *mut c_char {
     let c = st();
     if arg as u32 >= c.argc as u32 {
@@ -303,7 +268,6 @@ pub extern "C" fn Cmd_Argv(arg: c_int) -> *mut c_char {
 }
 
 /// For the VMs, which can't have pointers returned to them.
-#[no_mangle]
 pub unsafe extern "C" fn Cmd_ArgvBuffer(arg: c_int, buffer: *mut c_char, buffer_length: c_int) {
     Q_strncpyz(buffer, Cmd_Argv(arg), buffer_length);
 }
@@ -334,27 +298,23 @@ fn join_args(buf: &mut [c_char], tokenized: &[c_char], argv: &[usize], from: usi
 }
 
 /// argv(1) to argv(argc()-1) as one string.
-#[no_mangle]
 pub unsafe extern "C" fn Cmd_Args() -> *mut c_char {
     let c = st();
     join_args(&mut c.args, &c.tokenized, &c.argv[..c.argc], 1)
 }
 
 /// argv(arg) to argv(argc()-1) as one string.
-#[no_mangle]
 pub unsafe extern "C" fn Cmd_ArgsFrom(arg: c_int) -> *mut c_char {
     let c = st();
     join_args(&mut c.args_from, &c.tokenized, &c.argv[..c.argc], arg.max(0) as usize)
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Cmd_ArgsBuffer(buffer: *mut c_char, buffer_length: c_int) {
     Q_strncpyz(buffer, Cmd_Args(), buffer_length);
 }
 
 /// The unmodified command string, for rcon to send without altering the
 /// quoting.
-#[no_mangle]
 pub extern "C" fn Cmd_Cmd() -> *mut c_char {
     st().cmd.as_mut_ptr()
 }
@@ -362,7 +322,6 @@ pub extern "C" fn Cmd_Cmd() -> *mut c_char {
 /// Splits text into argv: whitespace separates tokens, "quotes" group
 /// them (no \" escaping), // and /* */ are comments. The tokens are copied
 /// into a buffer with NULs between them.
-#[no_mangle]
 pub unsafe extern "C" fn Cmd_TokenizeString(text_in: *const c_char) {
     let c = st();
     // clear previous args
@@ -468,7 +427,6 @@ pub unsafe extern "C" fn Cmd_AddCommand(cmd_name: *const c_char, function: XComm
     c.functions.push(CmdFunction { name: CStr::from_ptr(cmd_name).into(), function });
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Cmd_RemoveCommand(cmd_name: *const c_char) {
     let c = st();
     if let Some(i) = c.find(cmd_name) {
@@ -476,7 +434,6 @@ pub unsafe extern "C" fn Cmd_RemoveCommand(cmd_name: *const c_char) {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Cmd_CommandCompletion(callback: Option<unsafe extern "C" fn(*const c_char)>) {
     let Some(f) = callback else { return };
     // the callback gets the names one at a time; it doesn't touch the
@@ -491,7 +448,6 @@ pub unsafe extern "C" fn Cmd_CommandCompletion(callback: Option<unsafe extern "C
 
 /// Runs one complete command line: a registered command, a cvar, a cgame,
 /// game or ui command, or else it goes to the server.
-#[no_mangle]
 pub unsafe extern "C" fn Cmd_ExecuteString(text: *const c_char) {
     Cmd_TokenizeString(text);
     let c = st();
@@ -546,7 +502,6 @@ pub unsafe extern "C" fn Cmd_List_f() {
     com_printf!(c!("%i commands\n"), i);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Cmd_Init() {
     Cmd_AddCommand(c!("cmdlist"), Some(Cmd_List_f));
     Cmd_AddCommand(c!("exec"), Some(Cmd_Exec_f));

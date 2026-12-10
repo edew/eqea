@@ -2,7 +2,7 @@
 //! with `vm_ui 0` (id's uix86_64.so), ported from code/q3_ui (all of it but four
 //! menus nothing brings up; no C is left in the module).
 //!
-//! Conventions (as rust/q3game's; see rust/PORTING.md for the general rules):
+//! Conventions (as rust/q3game's):
 //! - Every C file is one module with the C file's name; every C header is
 //!   one module named after it with `_h` (ui_local.h is `ui_local_h`). Each
 //!   module starts with `use super::*;`: this file re-exports every module
@@ -37,10 +37,6 @@ extern crate q3shared;
 /// byte).
 macro_rules! module {
     ($(#[$a:meta])* $m:ident) => {
-        #[cfg(feature = "test-api")]
-        $(#[$a])*
-        pub mod $m;
-        #[cfg(not(feature = "test-api"))]
         $(#[$a])*
         mod $m;
     };

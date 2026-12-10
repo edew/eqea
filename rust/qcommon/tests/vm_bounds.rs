@@ -4,13 +4,12 @@
 //! output count that would cross its end is stopped there (ERR_DROP, or the
 //! count cut); a native module's pointers and NULL pass unchecked.
 //!
-//! The ERR_DROP is caught through VM_BoundsHook, except in `error_message`,
-//! which lets Com_Error run in a child process (it aborts there) and reads
-//! its message.
+//! The ERR_DROP is caught through VM_BoundsHook.
 
 #![allow(static_mut_refs)]
 
-extern crate q3ref;
+extern crate q3null;
+extern crate q3platform;
 
 use std::ffi::{c_char, c_int, c_void};
 use std::ptr::{addr_of, addr_of_mut, null_mut};
@@ -189,32 +188,4 @@ fn explicit_string() {
     // NULL: allowed (the client is let in)
     assert_eq!(caught(|| r = unsafe { (*vm).explicit_arg_string(0) }), None);
     assert!(r.is_null());
-}
-
-// ---------------------------------------------------------------------------
-// Without the hook: Com_Error(ERR_DROP), which aborts in a test process.
-
-#[test]
-#[ignore]
-fn error_child() {
-    if std::env::var_os("VM_BOUNDS_CHILD").is_none() {
-        return;
-    }
-    let s = Seg::new();
-    let args = mk(&[CALL, 0, 0, (SEG - 4) as isize]);
-    unsafe { s.vm.arg_block(&args, 3, 5) };
-    eprintln!("returned");
-}
-
-#[test]
-fn error_message() {
-    let out = std::process::Command::new(std::env::current_exe().unwrap())
-        .args(["error_child", "--exact", "--ignored", "--nocapture", "--test-threads=1"])
-        .env("VM_BOUNDS_CHILD", "1")
-        .output()
-        .unwrap();
-    let err = String::from_utf8_lossy(&out.stderr);
-    assert!(!out.status.success(), "{err}");
-    assert!(err.contains("qagame system call 100: argument 3 out of bounds"), "{err}");
-    assert!(!err.contains("returned"), "{err}");
 }

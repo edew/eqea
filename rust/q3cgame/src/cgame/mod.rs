@@ -3,7 +3,7 @@
 //! by `q3cgame-mp` (Team Arena: `cfg(missionpack)`, the C's MISSIONPACK),
 //! which both include this directory.
 //!
-//! Conventions (see rust/PORTING.md for the general rules; the same as
+//! Conventions(the same as
 //! q3game's):
 //! - Every C file is one module with the C file's name; every C header is
 //!   one module named after it with `_h` (cg_local.h is `cg_local_h`). Each

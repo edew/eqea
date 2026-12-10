@@ -66,5 +66,3 @@ pub mod be_ai_char;
 pub mod be_ai_gen;
 pub mod be_ea;
 pub mod be_interface;
-#[cfg(feature = "c-abi")]
-pub mod c_abi;

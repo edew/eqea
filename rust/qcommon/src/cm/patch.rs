@@ -659,7 +659,6 @@ unsafe fn push_border(facet: *mut facet_t, plane: *mut f32, flipped: &mut c_int)
     *border_planes(facet).add(n) = CM_FindPlane2(plane, flipped);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CM_AddFacetBevels(facet: *mut facet_t) {
     let mut flipped: c_int = 0;
     let mut plane = ps().planes[(*facet).surfacePlane as usize].plane;
@@ -1452,7 +1451,6 @@ pub unsafe fn CM_PositionTestInPatchCollide(
 // DEBUGGING
 
 /// Called from the renderer.
-#[no_mangle]
 pub unsafe extern "C" fn CM_DrawDebugSurface(draw_poly: DrawPoly) {
     let mins: [f32; 3] = [-15.0, -15.0, -28.0];
     let maxs: [f32; 3] = [15.0, 15.0, 28.0];

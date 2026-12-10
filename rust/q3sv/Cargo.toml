@@ -14,13 +14,3 @@ q3shared = { path = "../q3shared" }
 qcommon = { path = "../qcommon" }
 q3types = { path = "../q3types" }
 q3botlib = { path = "../q3botlib" }
-
-[dev-dependencies]
-# compare_server's fake botlib and the C server's import table behind the
-# Rust interface (q3botlib's C-table adapters)
-q3botlib = { path = "../q3botlib", features = ["c-abi"] }
-q3ref-server = { path = "../q3ref-server" }
-qcommon = { path = "../qcommon", features = ["test-hooks"] }
-proptest = "1"
-# where id's paks are (pak0's maps)
-q3testkit = { path = "../q3testkit" }

@@ -1,221 +1,78 @@
-# Quake III Arena: x86-64 Linux, SDL3, Vulkan and Rust
+# Quake III Arena in Rust
 
-A fork of id Software's GPL release of the Quake III Arena source. It
-builds one configuration:
+id Software's GPL Quake III Arena (1.32) as a Rust program: SDL3 for the
+window, input and sound, Vulkan for rendering, x86-64 Linux. There is no C
+in the build. It plays id's game data (baseq3 and Team Arena), runs the
+shipped QVMs, and talks protocol 68 to the real 1.32 binaries.
 
-- **x86-64 Linux** only.
-- **SDL3** for the window, input and sound.
-- **Vulkan** for rendering. The renderer's front end is id's C. Its OpenGL
-  1.x calls go to `rust/q3vk`, which implements them on Vulkan. There is no
-  OpenGL path: `r_glDriver` is always `vulkan`.
-- **Rust ports** of 13 engine files, in `rust/qcommon`: md4, huffman, msg,
-  cvar, cmd, unzip (with its zlib 1.1.3 inflate), files, the five `cm_*`
-  collision files and `vm_interpreted`. They replace the C: the tree keeps
-  none of id's C or headers (they are in `upstream/`).
+## Run it
 
-Each port is checked against the original C in two ways:
+You need Rust (stable), the Vulkan loader and `glslc`, and SDL3
+(`sudo apt install libvulkan-dev glslc libsdl3-dev`). You also need the
+game's paks, for example from Steam:
 
-- **Differential tests** run the C and the Rust side by side on generated
-  input.
-- **A comparison harness** plays the game against id's 1.32c Linux
-  binaries.
+    cd rust
+    cargo run --release --bin quake3 -- +set fs_basepath "$HOME/snap/steam/common/.local/share/Steam/steamapps/common/Quake 3 Arena"
+
+`--bin q3ded` is the dedicated server. The game modules (game, cgame, ui)
+are linked into the executables. `+set vm_game 0` (or `vm_cgame`, `vm_ui`)
+runs the Rust module instead of the pak's QVM.
+
+## How we know it is right
+
+The reference is the real game: id's 1.32c Linux binaries and the Steam
+paks. It is not our reading of the source. `harness/gate.sh x64-vk` builds
+nothing; it runs `build/x64-vk` (made with `cargo xtask dist x64-vk`) and
+checks it against them:
+
+- **The demo:** `four.dm_68` is rendered frame by frame (630 frames) and
+  compared with 1.32's capture. Every frame must be at least 50 dB PSNR.
+  That is above the difference a change of rasterizer makes, so a 2% gamma
+  shift fails.
+- **Every map:** all 36 baseq3 maps load, with the same warnings as 1.32.
+- **The network:** our server takes a 1.32 client, and our client joins a
+  1.32 server, with `sv_pure 1`.
+- **Downloads:** a pure server's mod pk3 downloads, and path traversal is
+  refused (CVE-2006-2082).
+
+`Q3H_NATIVE="ui cgame game"` runs the same checks with the Rust modules in
+place of the QVMs. `harness/botmatch.sh` plays a five-bot match to the time
+limit (`--asan` builds check memory errors on the way). `Q3H_GAME=missionpack`
+covers Team Arena. See `harness/README.md`.
+
+`cargo test --release` (a few seconds) covers the few things the game
+can't show: the QVM's bounds checks against a hostile module, struct sizes
+fixed by the file and network formats, and some numeric details.
 
 ## Layout
 
-| Path | What it is |
+| Path | What |
 | --- | --- |
-| `rust/` | Cargo workspace: `qcommon` (the ports), `q3vk` (the Vulkan backend), `q3client` and `q3server` (the executables quake3 and q3ded), the game module crates, `xtask` (`cargo xtask dist`), and `q3ref` (the original C, built only for the tests). |
-| `upstream/` | Git submodule: id's repository at `dbe4ddb` (its last commit). This is the C the ports replace, plus everything this fork removed (the tools, other platforms, the x86 JIT). Never edit it. |
-| `upstream-patches/` | The changes this fork made to id's files before porting them: 64-bit fixes, the `files.c` download fix (CVE-2006-2082) and the `intptr_t` VM. The `q3ref*` oracles apply them to the upstream copies, and `rust/q3headers` to id's headers for the crates that run bindgen on them. |
-| `harness/` | Scripts that compare a build with id's 1.32c binaries. See `harness/README.md`. |
+| `rust/q3client`, `rust/q3server` | The `quake3` and `q3ded` executables: each installs its host and modules and calls the platform's main loop |
+| `rust/qcommon` | Engine core: cvars, commands, filesystem and pk3s, collision, messages and netchan, the QVM interpreter |
+| `rust/q3cl`, `rust/q3sv` | Client (with sound) and server |
+| `rust/q3renderer`, `rust/q3vk` | The renderer, and the Vulkan backend it draws through (an OpenGL 1.x subset implemented on Vulkan) |
+| `rust/q3game`, `rust/q3cgame`, `rust/q3ui` (and `-mp`) | The game modules. The `-mp` crates are Team Arena: the same source built with `cfg(missionpack)`, except `q3ui-mp`, which is Team Arena's own UI |
+| `rust/q3botlib` | Bots: AAS navigation, movement, goals, chat |
+| `rust/q3platform`, `rust/q3sdl`, `rust/q3null` | Unix platform layer; SDL3 window, input and sound; the dedicated server's null devices |
+| `rust/q3shared`, `rust/q3bg`, `rust/q3uishared`, `rust/q3types`, `rust/q3host` | Shared code and types; the traits the executables install |
+| `rust/q3jpeg-dec`, `rust/q3jpeg` | JPEG textures (a safe decoder) and screenshots (jpeg-6's encoder) |
+| `harness/` | The checks against 1.32 |
+| `upstream/` | id's original C (a submodule), for reading only. Nothing builds it |
 
-## Building
+## Where it stands
 
-You need:
+The port went file by file from the C, and it still reads like the C.
+Globals are gathered into one owned state struct per crate, but most
+functions are still `unsafe fn` over raw pointers into that state. Change
+it where you work: pointers into state become indices, and `Com_Error`'s
+longjmp becomes `Result`. The gate tells you if the game changed.
 
-- **Toolchain:** GCC and Rust (stable, with cargo). CMake only for
-  `--sdl-bundled`.
-- **Headers and libraries:** the Vulkan loader and headers, the OpenGL
-  headers (for the GL types only), and libclang (bindgen uses it).
-- **Tools:** `glslc` (compiles q3vk's shaders) and GNU `patch` (for the
-  tests).
-- **SDL3:** optional. Without a system SDL3, build with `--sdl-bundled`.
+History is in git. These tags mark it:
 
-On Debian or Ubuntu:
-
-    sudo apt install gcc libvulkan-dev libgl-dev \
-        libclang-dev glslc patch libsdl3-dev
-
-Clone with the submodule, then build with cargo:
-
-    git clone --recurse-submodules <this repository>
-    cd rust
-    cargo build --release
-    cargo xtask dist x64-vk
-
-In an existing clone, run `git submodule update --init` first.
-
-`cargo build --release` builds every crate but the test oracles
-(`rust/q3ref*`, id's C; `--workspace` builds them too) (the executables are the bins
-of `q3client` and `q3server`, the game modules the cdylibs of `q3game`,
-`q3cgame`, `q3ui` and their `-mp` twins). `cargo xtask dist DIR` (the
-alias is in `rust/.cargo/config.toml`, the task in `rust/xtask`) builds the
-eight that ship and lays them out in `build/DIR` (a DIR with a `/` is a
-path), as `harness/` expects:
-
-- `build/x64-vk/quake3`, the client.
-- `build/x64-vk/q3ded`, the dedicated server.
-- Native game modules in `build/x64-vk/baseq3` and
-  `build/x64-vk/missionpack` (`qagamex86_64.so`, `cgamex86_64.so`,
-  `uix86_64.so`).
-
-Options of `cargo xtask dist` (anything after `--` goes to `cargo build`,
-e.g. `-- -j 6`):
-
-- `--asan`: AddressSanitizer for the Rust (stable rustc's unstable
-  `-Zsanitizer=address`, through `RUSTC_BOOTSTRAP=1`, with debug
-  assertions and overflow checks) and AddressSanitizer plus
-  UndefinedBehaviorSanitizer for the C the modules still compile, all
-  linked against GCC's sanitizer runtimes:
-
-      cargo xtask dist x64-vk-asan --asan
-
-- `--debug`: the dev profile, which also turns on the Khronos validation
-  layer by default. In any build, `+set r_vkValidation 1` turns it on.
-- `--sdl-bundled`: build SDL3 from source (the version the `sdl3-sys`
-  crate pins; needs CMake) and link it statically, instead of the system's
-  libSDL3.
-
-## Running
-
-The game needs id's data files (`baseq3/pak0.pk3` to `pak8.pk3`), which
-are not part of this repository. Point `fs_basepath` at a directory
-holding `baseq3/`:
-
-    build/x64-vk/quake3 +set fs_basepath /path/to/quake3 +set fs_homepath /tmp/q3home
-
-## Differential tests
-
-Run from `rust/`:
-
-    cargo test --release -p qcommon
-
-`q3ref` copies the oracle's files from `upstream/code` into its `OUT_DIR`
-and applies `upstream-patches/*.patch` in order. If a patch does not
-apply, the build stops. The C is compiled with its exported names
-prefixed `ref_`. The `compare_*` tests then run the C and the port on the
-same generated input and compare results, buffers and state.
-
-Each run draws new cases. To repeat a run, or to try more seeds and cases,
-set these environment variables:
-
-- `PROPTEST_RNG_SEED=<n>` fixes the seed.
-- `PROPTEST_CASES=<n>` sets the number of cases.
-- `VM_CASES=<n>` sets the case count for the VM tests.
-- `CM_CASES=<n>` sets the case count for the collision tests.
-- `VM_MALFORMED_SEED=<n>` seeds the malformed VM programs.
-
-The collision and VM tests also read the maps and QVMs in your
-`pak0.pk3`, found through `Q3H_PAKS` or the Steam install. Without it,
-those cases are skipped.
-
-To regenerate a patch after changing the oracle on purpose, diff the
-upstream file against your version (`diff -u`, paths `a/code/...` and
-`b/code/...`). Then confirm that the copy `q3ref` builds matches.
-
-## Comparison harness
-
-`harness/gate.sh BUILD` plays `four.dm_68` and compares every frame with
-the reference capture (PSNR). It then runs a timedemo, loads all 36
-shipped maps, and runs network play and auto-download in both directions
-against id's 1.32c binaries. `harness/botmatch.sh` runs a bot match under
-the sanitizers. Image runs use a private Xvfb with lavapipe, and every run
-gets its own `fs_homepath`. See `harness/README.md` for the setup and the
-results of each port.
-
-## Licence
-
-All code is under the GNU General Public License version 2 or later (see
-`COPYING.txt`), except for the parts below. They come from id's release,
-where `README.txt` lists them, and their notices still apply.
-
-### IO on .zip files using portions of zlib
-
-Ported to Rust in `rust/qcommon/src/unzip.rs` and
-`rust/qcommon/src/inflate.rs`, from `code/qcommon/unzip.c`.
-
-    Copyright (C) 1998 Gilles Vollant
-    zlib is Copyright (C) 1995-1998 Jean-loup Gailly and Mark Adler
-
-      This software is provided 'as-is', without any express or implied
-      warranty.  In no event will the authors be held liable for any damages
-      arising from the use of this software.
-
-      Permission is granted to anyone to use this software for any purpose,
-      including commercial applications, and to alter it and redistribute it
-      freely, subject to the following restrictions:
-
-      1. The origin of this software must not be misrepresented; you must not
-         claim that you wrote the original software. If you use this software
-         in a product, an acknowledgment in the product documentation would be
-         appreciated but is not required.
-      2. Altered source versions must be plainly marked as such, and must not be
-         misrepresented as being the original software.
-      3. This notice may not be removed or altered from any source distribution.
-
-The Rust files are altered versions of this code.
-
-### MD4 Message-Digest Algorithm
-
-`rust/qcommon/src/md4.rs` is derived from the RSA Data Security, Inc. MD4
-Message-Digest Algorithm (`code/qcommon/md4.c` in id's release). It is used
-to validate pak files.
-
-    Copyright (C) 1991-2, RSA Data Security, Inc. Created 1991. All rights reserved.
-
-    License to copy and use this software is granted provided that it is identified
-    as the "RSA Data Security, Inc. MD4 Message-Digest Algorithm" in all material
-    mentioning or referencing this software or this function.
-    License is also granted to make and use derivative works provided that such works
-    are identified as "derived from the RSA Data Security, Inc. MD4 Message-Digest
-    Algorithm" in all material mentioning or referencing the derived work.
-    RSA Data Security, Inc. makes no representations concerning either the
-    merchantability of this software or the suitability of this software for any
-    particular purpose. It is provided "as is" without express or implied warranty
-    of any kind.
-
-### ADPCM coder/decoder
-
-`code/client/snd_adpcm.c`.
-
-    Copyright 1992 by Stichting Mathematisch Centrum, Amsterdam, The
-    Netherlands.
-
-                            All Rights Reserved
-
-    Permission to use, copy, modify, and distribute this software and its
-    documentation for any purpose and without fee is hereby granted,
-    provided that the above copyright notice appear in all copies and that
-    both that copyright notice and this permission notice appear in
-    supporting documentation, and that the names of Stichting Mathematisch
-    Centrum or CWI not be used in advertising or publicity pertaining to
-    distribution of the software without specific, written prior permission.
-
-    STICHTING MATHEMATISCH CENTRUM DISCLAIMS ALL WARRANTIES WITH REGARD TO
-    THIS SOFTWARE, INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
-    FITNESS, IN NO EVENT SHALL STICHTING MATHEMATISCH CENTRUM BE LIABLE
-    FOR ANY SPECIAL, INDIRECT OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
-    WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
-    ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT
-    OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
-
-### JPEG library
-
-`code/jpeg-6`. Its `README` carries the full notice and stays with the
-source. id's release made a few glue changes so the engine can use the
-library. This fork removed the library files the engine does not compile
-(the originals are in `upstream/code/jpeg-6`).
-
-    Copyright (C) 1991-1995, Thomas G. Lane
-
-This software is based in part on the work of the Independent JPEG Group.
+- `m1-runnable-rust`: the engine is in Rust; the game modules are still QVMs.
+- `m2-no-c`: everything is in Rust.
+- `last-c-oracles`: the last commit that still has the C-vs-Rust
+  differential tests (`rust/q3ref*`, about 100k lines). They proved the
+  port, and they're gone now. Check them out from that tag if a refactor
+  ever needs a line-by-line comparison with id's C again.

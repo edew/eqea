@@ -104,11 +104,6 @@ pub(crate) unsafe fn lib_var_get(var_name: *mut c_char, libvars: &mut LibVars) -
     null_mut()
 }
 
-/// `lib_var_get` with the state from its Global: an entry point to the subsystem
-pub unsafe fn LibVarGet(var_name: *mut c_char) -> *mut libvar_t {
-    lib_var_get(var_name, crate::l_libvar::LIBVARS.get())
-}
-
 pub(crate) unsafe fn lib_var_get_string(var_name: *mut c_char, libvars: &mut LibVars) -> *mut c_char {
     let v = lib_var_get(var_name, libvars);
     if !v.is_null() {

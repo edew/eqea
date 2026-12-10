@@ -27,7 +27,6 @@ pub unsafe fn wp(w: *mut winding_t, i: c_int) -> *mut vec3_t {
     (addr_of_mut!((*w).p) as *mut vec3_t).offset(i as isize)
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn pw(w: *mut winding_t) {
     for i in 0..(*w).numpoints {
         let p = &*wp(w, i);
@@ -76,7 +75,6 @@ pub unsafe fn WindingPlane(w: *mut winding_t, normal: *mut f32, dist: *mut f32) 
     *dist = dot(&*wp(w, 0), v3(normal));
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn WindingArea(w: *mut winding_t) -> f32 {
     let mut total = 0f32;
     for i in 2..(*w).numpoints {
@@ -214,7 +212,6 @@ fn split_point(p1: &[f32; 3], p2: &[f32; 3], normal: &[f32; 3], dist: f32, d: f3
     mid
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ClipWindingEpsilon(
     inw: *mut winding_t,
     normal: *mut f32,
@@ -280,7 +277,6 @@ pub unsafe extern "C" fn ClipWindingEpsilon(
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ChopWindingInPlace(
     inout: *mut *mut winding_t,
     normal: *mut f32,

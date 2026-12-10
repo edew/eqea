@@ -21,7 +21,6 @@ pub const YAW: usize = q3types::YAW as usize;
 pub const ROLL: usize = q3types::ROLL as usize;
 pub const NUMVERTEXNORMALS: usize = q3types::NUMVERTEXNORMALS as usize;
 
-#[no_mangle]
 pub static mut vec3_origin: vec3_t = [0.0, 0.0, 0.0];
 pub static mut axisDefault: [vec3_t; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
 
@@ -30,7 +29,6 @@ pub static mut colorRed: vec4_t = [1.0, 0.0, 0.0, 1.0];
 pub static mut colorWhite: vec4_t = [1.0, 1.0, 1.0, 1.0];
 pub static mut colorMdGrey: vec4_t = [0.5, 0.5, 0.5, 1.0];
 
-#[no_mangle]
 pub static mut g_color_table: [vec4_t; 8] = [
     [0.0, 0.0, 0.0, 1.0],
     [1.0, 0.0, 0.0, 1.0],
@@ -171,7 +169,6 @@ pub unsafe extern "C" fn Q_crandom(seed: *mut c_int) -> f32 {
     (2.0 * (Q_random(seed) as f64 - 0.5)) as f32
 }
 
-#[no_mangle]
 pub extern "C" fn ClampChar(i: c_int) -> i8 {
     if i < -128 {
         return -128;
@@ -215,14 +212,12 @@ fn byte_of(f: f32) -> u8 {
     c_ftoi(f) as u8
 }
 
-#[no_mangle]
 pub extern "C" fn ColorBytes4(r: f32, g: f32, b: f32, a: f32) -> u32 {
     u32::from_le_bytes([byte_of(r * 255.0), byte_of(g * 255.0), byte_of(b * 255.0), byte_of(a * 255.0)])
 }
 
 /// Returns false if the triangle is degenerate. The normal will point out
 /// of the clock for clockwise ordered points
-#[no_mangle]
 pub unsafe extern "C" fn PlaneFromPoints(plane: *mut f32, a: *const f32, b: *const f32, c: *const f32) -> qboolean {
     let (a, b, c) = (*v3(a), *v3(b), *v3(c));
     let d1 = sub(&b, &a);
@@ -236,7 +231,6 @@ pub unsafe extern "C" fn PlaneFromPoints(plane: *mut f32, a: *const f32, b: *con
 }
 
 /// This is not implemented very well...
-#[no_mangle]
 pub unsafe extern "C" fn RotatePointAroundVector(dst: *mut f32, dir: *const f32, point: *const f32, degrees: f32) {
     let mut m = [[0.0f32; 3]; 3];
     let mut zrot = [[0.0f32; 3]; 3];
@@ -302,7 +296,6 @@ pub unsafe extern "C" fn RotateAroundDirection(axis: *mut vec3_t, yaw: f32) {
     *axis.add(2) = cross(&*axis, &*axis.add(1));
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn vectoangles(value1: *const f32, angles: *mut f32) {
     let v = *v3(value1);
     let yaw: f32;
@@ -345,14 +338,12 @@ pub unsafe extern "C" fn AnglesToAxis(angles: *const f32, axis: *mut vec3_t) {
     *axis.add(1) = sub(&*addr_of!(vec3_origin), &right);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn AxisClear(axis: *mut vec3_t) {
     *axis = [1.0, 0.0, 0.0];
     *axis.add(1) = [0.0, 1.0, 0.0];
     *axis.add(2) = [0.0, 0.0, 1.0];
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn AxisCopy(in_: *const vec3_t, out: *mut vec3_t) {
     *out = *in_;
     *out.add(1) = *in_.add(1);
@@ -377,7 +368,6 @@ pub unsafe extern "C" fn ProjectPointOnPlane(dst: *mut f32, p: *const f32, norma
 
 /// Given a normalized forward vector, create two other perpendicular
 /// vectors
-#[no_mangle]
 pub unsafe extern "C" fn MakeNormalVectors(forward: *const f32, right: *mut f32, up: *mut f32) {
     let f = *v3(forward);
     {
@@ -398,7 +388,6 @@ pub unsafe extern "C" fn MakeNormalVectors(forward: *const f32, right: *mut f32,
     *v3m(up) = cross(v3(right), &f);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn VectorRotate(in_: *const f32, matrix: *const vec3_t, out: *mut f32) {
     // through the pointers, as the C, should out alias in
     for k in 0..3 {
@@ -406,7 +395,6 @@ pub unsafe extern "C" fn VectorRotate(in_: *const f32, matrix: *const vec3_t, ou
     }
 }
 
-#[no_mangle]
 pub extern "C" fn Q_rsqrt(number: f32) -> f32 {
     let threehalfs = 1.5f32;
     let x2 = number * 0.5f32;
@@ -416,7 +404,6 @@ pub extern "C" fn Q_rsqrt(number: f32) -> f32 {
     y
 }
 
-#[no_mangle]
 pub extern "C" fn Q_fabs(f: f32) -> f32 {
     f32::from_bits(f.to_bits() & 0x7FFF_FFFF)
 }
@@ -471,7 +458,6 @@ pub extern "C" fn AngleDelta(angle1: f32, angle2: f32) -> f32 {
     AngleNormalize180(angle1 - angle2)
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn SetPlaneSignbits(out: *mut cplane_t) {
     // for fast box on planeside test
     let mut bits = 0u8;
@@ -484,7 +470,6 @@ pub unsafe extern "C" fn SetPlaneSignbits(out: *mut cplane_t) {
 }
 
 /// Returns 1, 2, or 1 + 2
-#[no_mangle]
 pub unsafe extern "C" fn BoxOnPlaneSide(emins: *const f32, emaxs: *const f32, p: *const cplane_t) -> c_int {
     let p = &*p;
     let (emins, emaxs) = (v3(emins), v3(emaxs));
@@ -548,7 +533,6 @@ pub unsafe extern "C" fn BoxOnPlaneSide(emins: *const f32, emaxs: *const f32, p:
     sides
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn RadiusFromBounds(mins: *const f32, maxs: *const f32) -> f32 {
     let (mins, maxs) = (v3(mins), v3(maxs));
     let mut corner = [0.0f32; 3];
@@ -562,13 +546,11 @@ pub unsafe extern "C" fn RadiusFromBounds(mins: *const f32, maxs: *const f32) ->
     fsqrt(dot(&corner, &corner))
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn ClearBounds(mins: *mut f32, maxs: *mut f32) {
     *v3m(mins) = [99999.0; 3];
     *v3m(maxs) = [-99999.0; 3];
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn AddPointToBounds(v: *const f32, mins: *mut f32, maxs: *mut f32) {
     let v = *v3(v);
     let (mins, maxs) = (v3m(mins), v3m(maxs));
@@ -582,7 +564,6 @@ pub unsafe extern "C" fn AddPointToBounds(v: *const f32, mins: *mut f32, maxs: *
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn VectorNormalize(v: *mut f32) -> f32 {
     let v = v3m(v);
     let mut length = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
@@ -596,7 +577,6 @@ pub unsafe extern "C" fn VectorNormalize(v: *mut f32) -> f32 {
     length
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn VectorNormalize2(v: *const f32, out: *mut f32) -> f32 {
     let v = *v3(v);
     let mut length = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
@@ -613,7 +593,6 @@ pub unsafe extern "C" fn VectorNormalize2(v: *const f32, out: *mut f32) -> f32 {
     length
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn MatrixMultiply(in1: *const [f32; 3], in2: *const [f32; 3], out: *mut [f32; 3]) {
     // element by element through the pointers, as the C, should out alias
     // an input
@@ -626,7 +605,6 @@ pub unsafe extern "C" fn MatrixMultiply(in1: *const [f32; 3], in2: *const [f32; 
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn AngleVectors(angles: *const f32, forward: *mut f32, right: *mut f32, up: *mut f32) {
     let a = *v3(angles);
     let k = M_PI * 2.0 / 360.0;
@@ -657,7 +635,6 @@ pub unsafe extern "C" fn AngleVectors(angles: *const f32, forward: *mut f32, rig
 }
 
 /// assumes "src" is normalized
-#[no_mangle]
 pub unsafe extern "C" fn PerpendicularVector(dst: *mut f32, src: *const f32) {
     let s = *v3(src);
     let mut pos = 0;
@@ -682,7 +659,6 @@ pub unsafe extern "C" fn PerpendicularVector(dst: *mut f32, src: *const f32) {
 
 /// the msvc acos doesn't always return a value between -PI and PI. In
 /// common.c in the C, but every module calls it.
-#[no_mangle]
 pub extern "C" fn Q_acos(c: f32) -> f32 {
     let angle = (c as f64).acos() as f32;
     if angle as f64 > M_PI {

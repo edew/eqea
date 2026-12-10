@@ -1,12 +1,14 @@
 //! ui_shared.h: generated from code/ui/ui_shared.h with bindgen 0.73 (once, then
-//! kept here as source), so the layouts are the C's; rust/q3ref-cgame checks
-//! them against the C. Shared by q3cgame and q3ui-mp (#[path]). C enums are `c_int` constants. Where baseq3 and
+//! kept here as source), so the layouts are the C's. Shared by q3cgame and q3ui-mp (#[path]). C enums are `c_int` constants. Where baseq3 and
 //! missionpack differ, the items carry `#[cfg(missionpack)]`.
 //! ui_shared.c's functions and globals are the port in
 //! rust/q3uishared/ui_shared.rs (missionpack only).
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
+// A C header's vocabulary (numbers the data files and protocol use):
+// kept whole, used or not.
+#![allow(dead_code)]
 
 use super::*;
 

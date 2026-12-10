@@ -88,7 +88,6 @@ unsafe fn bytes<'a>(buffer: *const c_void, length: c_int) -> &'a [u8] {
 
 /// # Safety
 /// `buffer` must point to `length` readable bytes.
-#[no_mangle]
 pub unsafe extern "C" fn Com_BlockChecksum(buffer: *const c_void, length: c_int) -> c_uint {
     block_checksum(&[bytes(buffer, length)])
 }
@@ -97,7 +96,6 @@ pub unsafe extern "C" fn Com_BlockChecksum(buffer: *const c_void, length: c_int)
 ///
 /// # Safety
 /// `buffer` must point to `length` readable bytes.
-#[no_mangle]
 pub unsafe extern "C" fn Com_BlockChecksumKey(buffer: *const c_void, length: c_int, key: c_int) -> c_uint {
     block_checksum(&[&key.to_ne_bytes(), bytes(buffer, length)])
 }

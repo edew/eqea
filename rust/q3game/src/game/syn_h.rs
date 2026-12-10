@@ -1,11 +1,13 @@
 //! syn.h: generated from code/game/syn.h with bindgen 0.73 (once, then
-//! kept here as source), so the layouts are the C's; rust/q3ref-game checks
-//! them against the C. C enums are `c_int` constants. The functions it declares are defined by
+//! kept here as source), so the layouts are the C's. C enums are `c_int` constants. The functions it declares are defined by
 //! the module's own ports of the C files. Where baseq3 and missionpack differ, the items
 //! carry `#[cfg(missionpack)]`.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
+// A C header's vocabulary (numbers the data files and protocol use):
+// kept whole, used or not.
+#![allow(dead_code)]
 
 use super::*;
 

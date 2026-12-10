@@ -49,7 +49,6 @@ use crate::sys::{h_high, vmHeader_t, vmSymbol_s};
 use crate::vm_interpreted::{Prepared, VM_CallInterpreted};
 
 const MAX_QPATH: usize = 64;
-const MAX_TOKEN_CHARS: usize = 1024;
 const VM_MAGIC: c_int = 0x12721444;
 const CVAR_ARCHIVE: c_int = 1;
 
@@ -91,7 +90,6 @@ impl Syscalls {
 
 /// A symbol of a module's .map: a code offset and its name.
 struct Symbol {
-    value: c_int,
     profile_count: c_int,
     name: CString,
 }
@@ -139,14 +137,11 @@ struct VmState {
     table: [Vm; MAX_VM],
     /// vm_debugLevel
     debug_level: c_int,
-    /// VM_ValueToSymbol's result
-    symbol_text: [c_char; MAX_TOKEN_CHARS],
 }
 
 static VMS: Global<VmState> = Global::new(VmState {
     table: [Vm::EMPTY; MAX_VM],
     debug_level: 0,
-    symbol_text: [0; MAX_TOKEN_CHARS],
 });
 
 /// The state, for one step: a module call can come back into vm.c (a
@@ -244,27 +239,6 @@ impl Vm {
         }
     }
 
-    /// How many hold an interpreted module's prepared code: the VM, and
-    /// each interpreter run in progress that runs it.
-    #[cfg(any(test, feature = "test-hooks"))]
-    pub fn prepared_holders(&self) -> usize {
-        match &self.kind {
-            VmKind::Interpreted(i) => Arc::strong_count(&i.prepared),
-            _ => 0,
-        }
-    }
-
-    /// The symbols, as `(value, name)`, as VM_LoadSymbols would have read
-    /// them from a .map (for tests of value_to_symbol).
-    pub fn set_symbols(&mut self, list: &[(c_int, &CStr)]) {
-        self.symbols = list.iter().map(|&(value, n)| Symbol { value, profile_count: 0, name: n.to_owned() }).collect();
-    }
-
-    /// The symbols, as `value:profileCount:name` (tests' state).
-    pub fn symbols_state(&self) -> Vec<String> {
-        self.symbols.iter().map(|s| format!("{}:{}:{}", s.value, s.profile_count, s.name.to_string_lossy())).collect()
-    }
-
     pub(crate) unsafe fn syscall(&self, args: &mut SyscallArgs) -> isize {
         match self.syscalls {
             Some(s) => s.call(self, args),
@@ -313,7 +287,6 @@ impl Vm {
 
     /// ERR_DROP for argument i of the syscall in args.
     unsafe fn out_of_bounds(&self, args: &SyscallArgs, i: usize) -> ! {
-        #[cfg(any(test, feature = "test-hooks"))]
         if let Some(hook) = VM_BoundsHook {
             hook(args[0], i);
         }
@@ -378,7 +351,6 @@ impl Vm {
         let s = self.arg_raw(v) as *mut c_char;
         if let Some(room) = self.room(v) {
             if !std::slice::from_raw_parts(s as *const u8, room).contains(&0) {
-                #[cfg(any(test, feature = "test-hooks"))]
                 if let Some(hook) = VM_BoundsHook {
                     hook(-1, 0);
                 }
@@ -388,41 +360,14 @@ impl Vm {
         s
     }
 
-    /// VM_ValueToSymbol: the symbol at or before the code offset `value`,
-    /// as "name" or "name+offset".
-    pub fn value_to_symbol(&self, value: c_int) -> *const c_char {
-        if self.symbols.is_empty() {
-            return c!("NO SYMBOLS");
-        }
-
-        // find the symbol
-        let mut i = 0;
-        while i + 1 < self.symbols.len() && self.symbols[i + 1].value <= value {
-            i += 1;
-        }
-        let sym = &self.symbols[i];
-
-        if value == sym.value {
-            return sym.name.as_ptr();
-        }
-
-        // the one buffer the C returns too
-        let text = st().symbol_text.as_mut_ptr();
-        // SAFETY: a format and its arguments into that buffer
-        unsafe {
-            com_sprintf!(text, MAX_TOKEN_CHARS as c_int, c!("%s+%i"), sym.name.as_ptr(), value.wrapping_sub(sym.value));
-        }
-        text
-    }
 }
 
 /// Test builds: called (and never returns) where the argument checks would
 /// raise their ERR_DROP, with the syscall number and the argument, so a
 /// test without the engine's abort frame can catch it.
-#[cfg(any(test, feature = "test-hooks"))]
+/// For tests/vm_bounds.rs: called in place of the ERR_DROP when set.
 pub static mut VM_BoundsHook: Option<unsafe fn(isize, usize) -> !> = None;
 
-#[no_mangle]
 pub unsafe extern "C" fn VM_Debug(level: c_int) {
     st().debug_level = level;
 }
@@ -482,8 +427,6 @@ unsafe fn VM_LoadSymbols(vm: &mut Vm) {
         return;
     }
 
-    let targets: Vec<c_int> = vm.prepared_code().map_or(Vec::new(), |(_, t)| t.to_vec());
-
     // parse the symbols
     let mut text_p = mapfile;
     loop {
@@ -503,7 +446,7 @@ unsafe fn VM_LoadSymbols(vm: &mut Vm) {
             com_printf!(c!("WARNING: incomplete line at end of file\n"));
             break;
         }
-        let mut value = ParseHex(token);
+        // the symbol's value (an instruction number) is not kept
 
         token = COM_Parse(&mut text_p);
         if *token == 0 {
@@ -514,12 +457,7 @@ unsafe fn VM_LoadSymbols(vm: &mut Vm) {
         let chars = strlen(token) as c_int;
         Hunk_Alloc(size_of::<vmSymbol_s>() as c_int + chars, h_high);
 
-        // convert value from an instruction number to a code offset
-        if value >= 0 && (value as usize) < targets.len() {
-            value = targets[value as usize];
-        }
-
-        vm.symbols.push(Symbol { value, profile_count: 0, name: CStr::from_ptr(token).to_owned() });
+        vm.symbols.push(Symbol { profile_count: 0, name: CStr::from_ptr(token).to_owned() });
     }
 
     com_printf!(c!("%i symbols parsed from %s\n"), vm.symbols.len() as c_int, symbols.as_ptr());
@@ -571,22 +509,6 @@ pub unsafe fn vm_call(vm: *mut Vm, callnum: c_int, args: &[c_int]) -> isize {
     r
 }
 
-/// VM_Call for the C oracles (the server's C calls it by name), feature
-/// c-variadics: every vmMain argument is an int, collected with stdarg.
-/// Rust calls vm_call.
-#[cfg(feature = "c-variadics")]
-mod call_entry {
-    use super::*;
-    unsafe extern "C" fn vm_call_v(vm: *mut Vm, callnum: c_int, ap: q3shared::VaList) -> isize {
-        let ap = &mut *ap;
-        let mut args = [0 as c_int; MAX_VMMAIN_ARGS - 1];
-        for a in args.iter_mut() {
-            *a = ap.arg_i64() as c_int;
-        }
-        vm_call(vm, callnum, &args)
-    }
-    q3shared::variadic!(VM_Call / 2 => vm_call_v);
-}
 
 /// The header at the start of a .qvm (read unaligned: it is plain ints).
 pub(crate) fn header(file: &[u8]) -> vmHeader_t {
@@ -827,24 +749,20 @@ pub unsafe fn VM_Clear() {
 // vm.c's C entries, for the C oracles that call them by name
 
 /// VM_Create with a C handler.
-#[no_mangle]
 pub unsafe extern "C" fn VM_Create(module: *const c_char, systemCalls: CSystemCalls, interpret: vmInterpret_t) -> *mut Vm {
     vm_create(module, Syscalls::C(systemCalls), interpret)
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn VM_Restart(vm: *mut Vm) -> *mut Vm {
     vm_restart(vm)
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn VM_Free(vm: *mut Vm) {
     vm_free(vm)
 }
 
 /// The pointer argument of the VM the current vm_call runs (NULL when
 /// none).
-#[no_mangle]
 pub unsafe extern "C" fn VM_ArgPtr(intValue: isize) -> *mut c_void {
     // bk001220 - currentVM is missing on reconnect
     if currentVM.is_null() {
@@ -853,7 +771,6 @@ pub unsafe extern "C" fn VM_ArgPtr(intValue: isize) -> *mut c_void {
     (*currentVM).arg_raw(intValue)
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn VM_ExplicitArgPtr(vm: *mut Vm, intValue: isize) -> *mut c_void {
     // bk010124 - currentVM is missing on reconnect here as well?
     if currentVM.is_null() {

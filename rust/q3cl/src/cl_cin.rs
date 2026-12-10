@@ -1247,10 +1247,6 @@ fn set_extents(s: &mut Cinematics, handle: c_int, x: c_int, y: c_int, w: c_int, 
     c.dirty = QTRUE as qboolean;
 }
 
-pub unsafe fn CIN_SetLooping(handle: c_int, loop_: qboolean) {
-    set_looping(CIN.get(), handle, loop_)
-}
-
 fn set_looping(s: &mut Cinematics, handle: c_int, loop_: qboolean) {
     if handle < 0 || handle >= MAX_VIDEO_HANDLES || s.cinTable[handle as usize].status == FMV_EOF {
         return;

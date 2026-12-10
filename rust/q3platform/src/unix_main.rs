@@ -29,7 +29,7 @@
 use q3shared::cvar::{CvarCell, CvarRef};
 use q3shared::global::Global;
 use std::collections::VecDeque;
-use std::ffi::{c_char, c_int, c_void};
+use std::ffi::{c_char, c_int, c_void, CStr};
 use std::ptr::{addr_of, addr_of_mut, null_mut};
 
 use crate::engine::*;
@@ -98,34 +98,6 @@ static TTY: Global<Tty> = Global::new(Tty {
 pub(crate) fn tty() -> &'static mut Tty {
     // SAFETY: see above
     unsafe { TTY.get() }
-}
-
-/// For the tests: the tty console on or off, its line, its erase key and
-/// whether stdin is still read.
-pub fn set_tty_for_tests(on: bool, line: Option<field_t>, erase: Option<c_int>) {
-    let t = tty();
-    t.ttycon_on = on as c_int;
-    if let Some(l) = line {
-        t.tty_con = l;
-    }
-    if let Some(e) = erase {
-        t.tty_erase = e;
-    }
-}
-
-/// For the tests: ttycon_on, tty_erase and tty_eof.
-pub fn tty_mode_for_tests() -> (c_int, c_int, c_int) {
-    let t = tty();
-    (t.ttycon_on, t.tty_erase, t.tty_eof)
-}
-
-/// For the tests: an empty history.
-pub fn clear_history_for_tests() {
-    let t = tty();
-    // SAFETY: field_t is plain data
-    t.edit_lines = unsafe { std::mem::zeroed() };
-    t.hist_current = -1;
-    t.hist_count = 0;
 }
 
 // =======================================================================
@@ -562,11 +534,6 @@ fn events() -> &'static mut Events {
     unsafe { EVENTS.get() }
 }
 
-/// For the tests: the queued events, oldest first, taken out of the queue.
-pub fn take_events_for_tests() -> Vec<sysEvent_t> {
-    events().queue.drain(..).collect()
-}
-
 /// A time of 0 will get the current time
 /// Ptr should either be null, or point to a block of data that can
 /// be freed by the game later.
@@ -694,28 +661,27 @@ pub unsafe fn Sys_ParseArgs(argc: c_int, argv: *mut *mut c_char) {
 
 /// main()'s body.
 pub unsafe fn sys_main(argc: c_int, argv: *mut *mut c_char) -> ! {
-    let mut len: usize;
-    let mut i: c_int;
-
     Sys_ParseArgs(argc, argv); // bk010104 - added this for support
 
-    // merge the command line, this is kinda silly
-    len = 1;
-    i = 1;
-    while i < argc {
-        len += libc::strlen(*argv.offset(i as isize)) + 1;
-        i += 1;
-    }
-    let cmdline = libc::malloc(len) as *mut c_char;
-    *cmdline = 0;
-    i = 1;
-    while i < argc {
-        if i > 1 {
-            libc::strcat(cmdline, c" ".as_ptr());
+    // merge the command line. An argument with a space in it (a path such
+    // as Steam's ".../Quake 3 Arena") is quoted, so Cmd_TokenizeString
+    // keeps it whole; id's joined them bare and split such paths.
+    let args = (1..argc as isize).map(|i| CStr::from_ptr(*argv.offset(i)).to_bytes());
+    let mut line = Vec::new();
+    for (n, a) in args.enumerate() {
+        if n > 0 {
+            line.push(b' ');
         }
-        libc::strcat(cmdline, *argv.offset(i as isize));
-        i += 1;
+        let quote = a.contains(&b' ') && !a.contains(&b'"');
+        if quote {
+            line.push(b'"');
+        }
+        line.extend_from_slice(a);
+        if quote {
+            line.push(b'"');
+        }
     }
+    let cmdline = std::ffi::CString::new(line).unwrap().into_raw();
 
     // bk000306 - clear queues
     events().queue.clear();

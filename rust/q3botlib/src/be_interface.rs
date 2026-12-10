@@ -469,8 +469,6 @@ macro_rules! botlib_exports {
         }
     };
 }
-#[cfg(feature = "c-abi")]
-pub(crate) use botlib_exports;
 
 /// Declares the trait and implements it for the Rust botlib.
 macro_rules! botlib_trait {

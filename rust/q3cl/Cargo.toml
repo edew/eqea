@@ -13,9 +13,3 @@ path = "src/lib.rs"
 q3shared = { path = "../q3shared" }
 qcommon = { path = "../qcommon" }
 q3types = { path = "../q3types" }
-
-[dev-dependencies]
-q3ref-client = { path = "../q3ref-client" }
-q3testkit = { path = "../q3testkit" }
-qcommon = { path = "../qcommon", features = ["test-hooks"] }
-proptest = "1"

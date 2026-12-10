@@ -1,8 +1,7 @@
 //! bg_local.h: the Pmove internals shared by bg_pmove.c and bg_slidemove.c.
 //!
 //! Generated from the C header with bindgen 0.73 (once, then kept here as
-//! source), so the layouts are the C's; rust/q3ref-game checks them
-//! against the C. C enums are `c_int` constants. The functions it declares are defined by
+//! source), so the layouts are the C's. C enums are `c_int` constants. The functions it declares are defined by
 //! the module's own ports of the C files. Where baseq3 and missionpack differ,
 //! the items carry `#[cfg(missionpack)]`.
 //!

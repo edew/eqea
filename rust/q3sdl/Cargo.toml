@@ -22,8 +22,3 @@ q3platform = { path = "../q3platform" }
 q3host = { path = "../q3host" }
 sdl3-sys = "0.7"
 libc = "0.2"
-
-[dev-dependencies]
-q3testkit = { path = "../q3testkit" }
-q3ref-platform = { path = "../q3ref-platform", features = ["sdl-engine"] }
-proptest = "1"

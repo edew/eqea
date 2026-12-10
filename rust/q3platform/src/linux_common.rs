@@ -7,14 +7,12 @@
 
 use std::ffi::{c_int, c_void};
 
-#[no_mangle]
 pub unsafe extern "C" fn Com_Memcpy(dest: *mut c_void, src: *const c_void, count: usize) {
     if count != 0 {
         libc::memcpy(dest, src, count);
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Com_Memset(dest: *mut c_void, val: c_int, count: usize) {
     if count != 0 {
         libc::memset(dest, val, count);

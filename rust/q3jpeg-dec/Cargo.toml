@@ -8,11 +8,3 @@ publish = false
 
 [lib]
 path = "src/lib.rs"
-
-[dev-dependencies]
-q3testkit = { path = "../q3testkit" }
-# the C jpeg-6 the tests compare against (and whose encoder makes the test
-# images)
-q3ref-jpeg = { path = "../q3ref-jpeg" }
-miniz_oxide = "0.8"
-proptest = "1"

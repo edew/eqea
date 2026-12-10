@@ -1,13 +1,11 @@
 //! q_shared.c and q_math.c, the stateless support routines that the engine
 //! and every game module link, plus what all the ports need to stand in for
-//! C: the printf-style call-site macros (`va!`, `com_printf!` ...), the
-//! one variadic entry point id's module ABI needs (`variadic`), C's
+//! C: the printf-style call-site macros (`va!`, `com_printf!` ...), C's
 //! float-to-int conversion and libc's string calls.
 //!
 //! One copy for the engine and the game modules linked into it. A function
-//! or global keeps its C name (`#[no_mangle]`) only where C calls it by
-//! name: the C oracles (rust/q3ref*) the tests link; everything else is
-//! reached by Rust path.
+//! or global keeps its C name (`#[no_mangle]`) only where another crate
+//! links it by name; everything else is reached by Rust path.
 //!
 //! Part of the GPL Quake III Arena source port: GNU General Public License,
 //! version 2 or later. The C it replaces is Copyright (C) 1999-2005 Id
@@ -168,9 +166,7 @@ pub mod global;
 pub mod libc;
 pub mod q_math;
 pub mod q_shared;
-pub mod variadic;
 
-pub use variadic::VaList;
 
 /// A C string literal.
 #[macro_export]

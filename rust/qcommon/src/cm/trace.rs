@@ -902,7 +902,6 @@ unsafe fn trace_through_tree(
     trace_through_tree(tw, (*node).children[side ^ 1], midf, p2f, mid, p2);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CM_Trace(
     results: *mut trace_t,
     start: *const f32,
@@ -1062,7 +1061,6 @@ pub unsafe extern "C" fn CM_Trace(
     *results = tw.trace;
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CM_BoxTrace(
     results: *mut trace_t,
     start: *const f32,
@@ -1090,7 +1088,6 @@ pub unsafe extern "C" fn CM_BoxTrace(
 
 /// Handles offseting and rotation of the end points for moving and
 /// rotating entities.
-#[no_mangle]
 pub unsafe extern "C" fn CM_TransformedBoxTrace(
     results: *mut trace_t,
     start: *const f32,

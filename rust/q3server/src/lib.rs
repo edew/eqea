@@ -8,15 +8,19 @@ use std::ffi::{c_char, c_int};
 
 use qcommon::host::Host;
 
-/// unix_main.c's main() (q3platform's sys_main): the executable's entry
-/// point (the bin is `#![no_main]`). Here
-/// rather than in q3platform, so that a test binary that links q3platform
-/// (and gets a main from the test harness) never has two.
-#[no_mangle]
-pub unsafe extern "C" fn main(argc: c_int, argv: *mut *mut c_char) -> c_int {
+/// Runs the game with the process's arguments: installs this executable's
+/// host and modules, then unix_main.c's main() (q3platform's sys_main).
+pub fn run() -> i32 {
+    // sys_main keeps argv for the life of the process
+    let args: Vec<_> = std::env::args_os()
+        .map(|a| std::ffi::CString::new(std::os::unix::ffi::OsStringExt::into_vec(a)).unwrap().into_raw())
+        .chain(std::iter::once(std::ptr::null_mut()))
+        .collect();
+    let argc = (args.len() - 1) as c_int;
+    let argv: &mut [*mut c_char] = args.leak();
     qcommon::host::install(&HOST);
     qcommon::host::install_modules(&MODULES);
-    q3platform::unix_main::sys_main(argc, argv)
+    unsafe { q3platform::unix_main::sys_main(argc, argv.as_mut_ptr()) }
 }
 
 /// The game modules VM_Create runs for `vm_game 0`: linked in, where id

@@ -101,7 +101,6 @@ pub extern "C" fn Com_Clamp(min: f32, max: f32, value: f32) -> f32 {
     value
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn COM_SkipPath(mut pathname: *mut c_char) -> *mut c_char {
     let mut last = pathname;
     while *pathname != 0 {
@@ -113,7 +112,6 @@ pub unsafe extern "C" fn COM_SkipPath(mut pathname: *mut c_char) -> *mut c_char 
     last
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn COM_StripExtension(mut in_: *const c_char, mut out: *mut c_char) {
     while *in_ != 0 && *in_ != b'.' as c_char {
         *out = *in_;
@@ -123,7 +121,6 @@ pub unsafe extern "C" fn COM_StripExtension(mut in_: *const c_char, mut out: *mu
     *out = 0;
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn COM_DefaultExtension(path: *mut c_char, maxSize: c_int, extension: *const c_char) {
     let mut old_path = [0 as c_char; MAX_QPATH];
     // if path doesn't have a .EXT, append extension (extension should
@@ -143,19 +140,10 @@ pub unsafe extern "C" fn COM_DefaultExtension(path: *mut c_char, maxSize: c_int,
 
 // ---- byte order ----------------------------------------------------------
 
-#[no_mangle]
 pub extern "C" fn ShortSwap(l: i16) -> i16 {
     let b1 = (l & 255) as u8 as c_int;
     let b2 = ((l >> 8) & 255) as u8 as c_int;
     ((b1 << 8) + b2) as i16
-}
-
-pub extern "C" fn LongSwap(l: c_int) -> c_int {
-    let b1 = (l & 255) as u8 as c_int;
-    let b2 = ((l >> 8) & 255) as u8 as c_int;
-    let b3 = ((l >> 16) & 255) as u8 as c_int;
-    let b4 = ((l >> 24) & 255) as u8 as c_int;
-    (b1 << 24).wrapping_add(b2 << 16).wrapping_add(b3 << 8).wrapping_add(b4)
 }
 
 // ---- parsing -------------------------------------------------------------
@@ -209,24 +197,6 @@ fn engine() -> *mut SharedStatics {
     &raw mut ENGINE
 }
 
-/// Starts the parse session the tests compare from: line 0, and the name
-/// COM_ParseError and COM_ParseWarning print. The engine never starts one.
-/// Not behind a feature: one on q3shared would change the hash of every
-/// crate built on it in a test run that enables it (the module lockstep
-/// tests read the modules' symbol names).
-#[doc(hidden)]
-pub unsafe fn COM_BeginParseSession(name: *const c_char) {
-    (*engine()).com_lines = 0;
-    com_sprintf!(addr_of_mut!(com_parsename) as *mut c_char, MAX_TOKEN_CHARS as c_int, c!("%s"), name);
-}
-
-/// The parse session's line, for the tests.
-#[doc(hidden)]
-pub unsafe fn COM_GetCurrentParseLine() -> c_int {
-    (*engine()).com_lines
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn COM_Parse(data_p: *mut *mut c_char) -> *mut c_char {
     com_parse_in(engine(), data_p)
 }
@@ -272,7 +242,6 @@ unsafe fn skip_whitespace(st: *mut SharedStatics, mut data: *mut c_char, has_new
     data
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn COM_Compress(data_p: *mut c_char) -> c_int {
     let mut in_ = data_p;
     let mut out = data_p;
@@ -352,7 +321,6 @@ pub unsafe extern "C" fn COM_Compress(data_p: *mut c_char) -> c_int {
     out.offset_from(data_p) as c_int
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn COM_ParseExt(data_p: *mut *mut c_char, allowLineBreaks: qboolean) -> *mut c_char {
     com_parse_ext_in(engine(), data_p, allowLineBreaks)
 }
@@ -462,7 +430,6 @@ pub unsafe fn com_match_token_in(st: *mut SharedStatics, buf_p: *mut *mut c_char
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn SkipBracedSection(program: *mut *mut c_char) {
     skip_braced_section_in(engine(), program)
 }
@@ -485,7 +452,6 @@ pub unsafe fn skip_braced_section_in(st: *mut SharedStatics, program: *mut *mut 
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn SkipRestOfLine(data: *mut *mut c_char) {
     skip_rest_of_line_in(engine(), data)
 }
@@ -552,7 +518,6 @@ pub extern "C" fn Q_isalpha(c: c_int) -> c_int {
     (Q_islower(c) != 0 || Q_isupper(c) != 0) as c_int
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Q_strrchr(string: *const c_char, c: c_int) -> *mut c_char {
     let cc = c as c_char;
     let mut s = string as *mut c_char;
@@ -571,7 +536,6 @@ pub unsafe extern "C" fn Q_strrchr(string: *const c_char, c: c_int) -> *mut c_ch
 
 /// Safe strncpy that ensures a trailing zero. Like the C it zero-fills the
 /// rest of dest (strncpy).
-#[no_mangle]
 pub unsafe extern "C" fn Q_strncpyz(dest: *mut c_char, src: *const c_char, destsize: c_int) {
     if dest.is_null() {
         com_error!(ERR_FATAL, c!("Q_strncpyz: NULL dest"));
@@ -586,7 +550,6 @@ pub unsafe extern "C" fn Q_strncpyz(dest: *mut c_char, src: *const c_char, dests
     *dest.add((destsize - 1) as usize) = 0;
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Q_stricmpn(mut s1: *const c_char, mut s2: *const c_char, mut n: c_int) -> c_int {
     if s1.is_null() {
         return if s2.is_null() { 0 } else { -1 };
@@ -623,7 +586,6 @@ pub unsafe extern "C" fn Q_stricmpn(mut s1: *const c_char, mut s2: *const c_char
     0 // strings are equal
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Q_strncmp(mut s1: *const c_char, mut s2: *const c_char, mut n: c_int) -> c_int {
     loop {
         let c1 = at(s1);
@@ -647,7 +609,6 @@ pub unsafe extern "C" fn Q_strncmp(mut s1: *const c_char, mut s2: *const c_char,
     0 // strings are equal
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Q_stricmp(s1: *const c_char, s2: *const c_char) -> c_int {
     if !s1.is_null() && !s2.is_null() {
         Q_stricmpn(s1, s2, 99999)
@@ -656,7 +617,6 @@ pub unsafe extern "C" fn Q_stricmp(s1: *const c_char, s2: *const c_char) -> c_in
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Q_strlwr(s1: *mut c_char) -> *mut c_char {
     let mut s = s1;
     while *s != 0 {
@@ -676,7 +636,6 @@ pub unsafe extern "C" fn Q_strupr(s1: *mut c_char) -> *mut c_char {
 }
 
 /// never goes past bounds or leaves without a terminating 0
-#[no_mangle]
 pub unsafe extern "C" fn Q_strcat(dest: *mut c_char, size: c_int, src: *const c_char) {
     let l1 = strlen(dest) as c_int;
     if l1 >= size {
@@ -685,7 +644,6 @@ pub unsafe extern "C" fn Q_strcat(dest: *mut c_char, size: c_int, src: *const c_
     Q_strncpyz(dest.add(l1 as usize), src, size - l1);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Q_PrintStrlen(string: *const c_char) -> c_int {
     if string.is_null() {
         return 0;
@@ -703,7 +661,6 @@ pub unsafe extern "C" fn Q_PrintStrlen(string: *const c_char) -> c_int {
     len
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Q_CleanStr(string: *mut c_char) -> *mut c_char {
     let mut s = string;
     let mut d = string;
@@ -763,7 +720,6 @@ pub unsafe fn va_fmt_in(st: *mut SharedStatics, f: Fmt) -> *mut c_char {
 
 /// Searches the string for the given key and returns the associated value,
 /// or an empty string.
-#[no_mangle]
 pub unsafe extern "C" fn Info_ValueForKey(s: *const c_char, key: *const c_char) -> *mut c_char {
     info_value_for_key_in(engine(), s, key)
 }
@@ -815,7 +771,6 @@ pub unsafe fn info_value_for_key_in(st: *mut SharedStatics, mut s: *const c_char
 }
 
 /// Used to iterate through all the key/value pairs in an info string
-#[no_mangle]
 pub unsafe extern "C" fn Info_NextPair(head: *mut *const c_char, key: *mut c_char, value: *mut c_char) {
     let mut s = *head;
     if *s == b'\\' as c_char {
@@ -933,7 +888,6 @@ unsafe fn info_check(key: *const c_char, value: *const c_char) -> bool {
 }
 
 /// Changes or adds a key/value pair
-#[no_mangle]
 pub unsafe extern "C" fn Info_SetValueForKey(s: *mut c_char, key: *const c_char, value: *const c_char) {
     let mut newi = [0 as c_char; MAX_INFO_STRING];
     if strlen(s) >= MAX_INFO_STRING {
@@ -982,28 +936,3 @@ pub unsafe extern "C" fn Info_SetValueForKey_Big(s: *mut c_char, key: *const c_c
     strcat(s, newi.as_ptr());
 }
 
-/// The C variadic entry points of this file, for the C oracles the tests
-/// link (feature c-variadics), which call them by name: Rust code uses
-/// va!, com_sprintf!, com_parse_error! and com_parse_warning!.
-#[cfg(feature = "c-variadics")]
-mod entry {
-    use super::*;
-    use crate::VaList;
-
-    unsafe extern "C" fn va_v(format: *const c_char, ap: VaList) -> *mut c_char {
-        va_fmt(&mut |b, n| vsnprintf(b, n, format, ap))
-    }
-    unsafe extern "C" fn com_sprintf_v(dest: *mut c_char, size: c_int, fmt: *const c_char, ap: VaList) {
-        com_sprintf_fmt(dest, size, &mut |b, n| vsnprintf(b, n, fmt, ap))
-    }
-    unsafe extern "C" fn com_parse_error_v(format: *const c_char, ap: VaList) {
-        com_parse_error_fmt(&mut |b, n| vsnprintf(b, n, format, ap))
-    }
-    unsafe extern "C" fn com_parse_warning_v(format: *const c_char, ap: VaList) {
-        com_parse_warning_fmt(&mut |b, n| vsnprintf(b, n, format, ap))
-    }
-    crate::variadic!(va / 1 => va_v);
-    crate::variadic!(Com_sprintf / 3 => com_sprintf_v);
-    crate::variadic!(COM_ParseError / 1 => com_parse_error_v);
-    crate::variadic!(COM_ParseWarning / 1 => com_parse_warning_v);
-}

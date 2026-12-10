@@ -385,23 +385,6 @@ pub fn MSG_ReadData(msg: &mut msg_t, data: &mut [u8]) {
 
 // ---- deltas -------------------------------------------------------------------
 
-pub fn MSG_WriteDelta(msg: &mut msg_t, old: c_int, new: c_int, bits: c_int) {
-    if old == new {
-        MSG_WriteBits(msg, 0, 1);
-        return;
-    }
-    MSG_WriteBits(msg, 1, 1);
-    MSG_WriteBits(msg, new, bits);
-}
-
-pub fn MSG_ReadDelta(msg: &mut msg_t, old: c_int, bits: c_int) -> c_int {
-    if MSG_ReadBits(msg, 1) != 0 {
-        MSG_ReadBits(msg, bits)
-    } else {
-        old
-    }
-}
-
 /// kbitmask[i] has i + 1 bits set: MSG_ReadDeltaKey's mask is one bit wider
 /// than the value, which the other end must match.
 static KBITMASK: [u32; 32] = {
@@ -947,69 +930,3 @@ pub extern "C" fn MSG_ReportChangeVectors_f() {}
 /// measurements; it seeds both Huffman trees, so it must not change.
 static MSG_HDATA: [u32; 256] = include!("msg_hdata.in");
 
-/// The C ABI under id's names, for the client and server oracles (q3ref-
-/// client, q3ref-server), whose C calls the port's msg.c by name. The engine
-/// itself uses the Rust functions above.
-#[cfg(feature = "test-hooks")]
-#[allow(clippy::missing_safety_doc)]
-pub mod c_abi {
-    use super::*;
-    use std::ffi::c_void;
-
-    macro_rules! exports {
-        ($( $name:ident ( $m:ident $(, $a:ident : $t:ty)* ) $(-> $r:ty)? => $body:expr; )*) => { $(
-            #[export_name = stringify!($name)]
-            pub unsafe extern "C" fn $name($m: *mut msg_t $(, $a: $t)*) $(-> $r)? {
-                let $m = &mut *$m;
-                $body
-            }
-        )* };
-    }
-
-    unsafe fn opt<'a, T>(p: *const T) -> Option<&'a T> {
-        p.as_ref()
-    }
-
-    exports! {
-        MSG_Clear(msg) => super::MSG_Clear(msg);
-        MSG_Bitstream(msg) => super::MSG_Bitstream(msg);
-        MSG_BeginReadingOOB(msg) => super::MSG_BeginReadingOOB(msg);
-        MSG_Copy(msg, data: *mut u8, length: c_int, src: *mut msg_t) => super::MSG_Copy(msg, data, length, &*src);
-        MSG_WriteBits(msg, value: c_int, bits: c_int) => super::MSG_WriteBits(msg, value, bits);
-        MSG_WriteByte(msg, c: c_int) => super::MSG_WriteByte(msg, c);
-        MSG_WriteShort(msg, c: c_int) => super::MSG_WriteShort(msg, c);
-        MSG_WriteLong(msg, c: c_int) => super::MSG_WriteLong(msg, c);
-        MSG_WriteData(msg, data: *const c_void, length: c_int) =>
-            super::MSG_WriteData(msg, std::slice::from_raw_parts(data as *const u8, length.max(0) as usize));
-        MSG_WriteString(msg, s: *const c_char) => super::MSG_WriteString(msg, if s.is_null() { c"" } else { CStr::from_ptr(s) });
-        MSG_WriteBigString(msg, s: *const c_char) => super::MSG_WriteBigString(msg, if s.is_null() { c"" } else { CStr::from_ptr(s) });
-        MSG_ReadBits(msg, bits: c_int) -> c_int => super::MSG_ReadBits(msg, bits);
-        MSG_ReadByte(msg) -> c_int => super::MSG_ReadByte(msg);
-        MSG_ReadShort(msg) -> c_int => super::MSG_ReadShort(msg);
-        MSG_ReadLong(msg) -> c_int => super::MSG_ReadLong(msg);
-        MSG_ReadString(msg) -> *mut c_char => super::MSG_ReadString(msg);
-        MSG_ReadBigString(msg) -> *mut c_char => super::MSG_ReadBigString(msg);
-        MSG_ReadStringLine(msg) -> *mut c_char => super::MSG_ReadStringLine(msg);
-        MSG_ReadData(msg, data: *mut c_void, len: c_int) =>
-            super::MSG_ReadData(msg, std::slice::from_raw_parts_mut(data as *mut u8, len.max(0) as usize));
-        MSG_WriteDeltaUsercmdKey(msg, key: c_int, from: *mut usercmd_t, to: *mut usercmd_t) =>
-            super::MSG_WriteDeltaUsercmdKey(msg, key, &*from, &*to);
-        MSG_ReadDeltaUsercmdKey(msg, key: c_int, from: *mut usercmd_t, to: *mut usercmd_t) => {
-            let f = *from;
-            super::MSG_ReadDeltaUsercmdKey(msg, key, &f, &mut *to)
-        };
-        MSG_WriteDeltaEntity(msg, from: *mut entityState_t, to: *mut entityState_t, force: c_int) =>
-            super::MSG_WriteDeltaEntity(msg, opt(from), opt(to), force != 0);
-        MSG_ReadDeltaEntity(msg, from: *mut entityState_t, to: *mut entityState_t, number: c_int) => {
-            let f = *from;
-            super::MSG_ReadDeltaEntity(msg, &f, &mut *to, number)
-        };
-        MSG_WriteDeltaPlayerstate(msg, from: *mut playerState_t, to: *mut playerState_t) =>
-            super::MSG_WriteDeltaPlayerstate(msg, opt(from), &*to);
-        MSG_ReadDeltaPlayerstate(msg, from: *mut playerState_t, to: *mut playerState_t) => {
-            let f = opt(from).copied();
-            super::MSG_ReadDeltaPlayerstate(msg, f.as_ref(), &mut *to)
-        };
-        Huff_Decompress(msg, offset: c_int) => crate::huffman::Huff_Decompress(msg, offset);
-    }
-}

@@ -1270,7 +1270,6 @@ static GetRefAPI_re: refexport_t = refexport_t {
     inPVS: entry!(R_inPVS, (p1: *const vec_t, p2: *const vec_t) -> qboolean),
 };
 
-#[no_mangle]
 pub unsafe extern "C" fn GetRefAPI(apiVersion: c_int, rimp: *mut refimport_t) -> *mut refexport_t {
     ri = *rimp;
 

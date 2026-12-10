@@ -357,16 +357,6 @@ pub fn trap_R_AddPolyToScene(hShader: qhandle_t, verts: &[polyVert_t]) {
     unsafe { syscall!(CG_R_ADDPOLYTOSCENE as isize, hShader as isize, len(verts), ptr(verts)) };
 }
 
-/// `num` polys of `numVerts` vertices each, from `verts`.
-pub fn trap_R_AddPolysToScene(hShader: qhandle_t, numVerts: c_int, verts: &[polyVert_t], num: c_int) {
-    assert!(numVerts >= 0 && num >= 0 && (numVerts as usize) * (num as usize) <= verts.len());
-    unsafe { syscall!(CG_R_ADDPOLYSTOSCENE as isize, hShader as isize, numVerts as isize, ptr(verts), num as isize) };
-}
-
-pub fn trap_R_LightForPoint(point: &vec3_t, ambientLight: &mut vec3_t, directedLight: &mut vec3_t, lightDir: &mut vec3_t) -> c_int {
-    unsafe { syscall!(CG_R_LIGHTFORPOINT as isize, ptr(point), ptr_mut(ambientLight), ptr_mut(directedLight), ptr_mut(lightDir)) as c_int }
-}
-
 pub fn trap_R_AddLightToScene(org: &vec3_t, intensity: f32, r: f32, g: f32, b: f32) {
     unsafe { syscall!(CG_R_ADDLIGHTTOSCENE as isize, ptr(org), f(intensity), f(r), f(g), f(b)) };
 }
@@ -430,14 +420,6 @@ pub fn trap_GetUserCmd(cmdNumber: c_int, ucmd: &mut usercmd_t) -> bool {
 
 pub fn trap_SetUserCmdValue(stateValue: c_int, sensitivityScale: f32) {
     unsafe { syscall!(CG_SETUSERCMDVALUE as isize, stateValue as isize, f(sensitivityScale)) };
-}
-
-pub fn testPrintInt(string: &CStr, i: c_int) {
-    unsafe { syscall!(CG_TESTPRINTINT as isize, s(string), i as isize) };
-}
-
-pub fn testPrintFloat(string: &CStr, x: f32) {
-    unsafe { syscall!(CG_TESTPRINTFLOAT as isize, s(string), f(x)) };
 }
 
 pub fn trap_MemoryRemaining() -> c_int {

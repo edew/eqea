@@ -190,14 +190,6 @@ pub fn trap_Cvar_Reset(name: &CStr) {
     sys!(UI_CVAR_RESET as isize, name.as_ptr() as isize);
 }
 
-pub fn trap_Cvar_Create(var_name: &CStr, var_value: &CStr, flags: c_int) {
-    sys!(UI_CVAR_CREATE as isize, var_name.as_ptr() as isize, var_value.as_ptr() as isize, flags as isize);
-}
-
-pub fn trap_Cvar_InfoStringBuffer(bit: c_int, buffer: &mut [c_char]) {
-    sys!(UI_CVAR_INFOSTRINGBUFFER as isize, bit as isize, buffer.as_mut_ptr() as isize, buffer.len() as c_int as isize);
-}
-
 pub fn trap_Argc() -> c_int {
     sys!(UI_ARGC as isize) as c_int
 }

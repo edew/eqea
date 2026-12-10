@@ -1,8 +1,0 @@
-# Seeds for failure cases proptest has generated in the past. It is
-# automatically read and these particular cases re-run before any
-# novel cases are generated.
-#
-# It is recommended to check this file in to source control so that
-# everyone who runs the test benefits from these saved cases.
-cc 7b7b26e44b4ff6dadced8f73d43ff4382cb84f354e7be5bfc4f3ab0ff1c38896 # shrinks to ops = [Bits(1516535808, 16)], maxsize = 16
-cc 50daeb48e52942d1eb39bf7c37ac1046d3f8c3c6ccbf7ae9a73f6e067a19b2bf # shrinks to ops = [BigStr([17, 17, 17, 54, 14, 20, 128, 14, 20, 128, 17, 51, 9, 128, 68, 128, 15, 128, 14, 15, 17, 128, 15, 59, 128, 14, 15, 20, 17, 17, 70, 2, 33, 9, 128, 70, 70, 128, 128, 49, 15]), Long(-433193731), Data([14, 20, 15, 15, 49, 145, 2, 20, 147, 20, 20]), Short(-870362274), DeltaKey(0, 0, -1, 7), Long(306614419)], maxsize = 71

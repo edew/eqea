@@ -4,7 +4,7 @@
 //! shorthands for calling through `ri`. What a module
 //! calls in another module, q3shared or q3jpeg it imports by path.
 //!
-//! Porting notes for every module (see rust/PORTING.md):
+//! Porting notes for every module:
 //! - f32 stays f32. Where the C mixes in a double (`sin`, `sqrt`, `floor`,
 //!   `atan2`, `M_PI`, a `0.5` literal without `f`, a double variable),
 //!   widen to f64 at the same point and narrow (`as f32`) where the C

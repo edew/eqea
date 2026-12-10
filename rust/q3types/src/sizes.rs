@@ -1,12 +1,10 @@
 //! q_struct_sizes.c: structs read from files, sent over the network or
 //! shared with 32-bit QVMs keep the sizes they had in id's 32-bit build.
-//! Nothing here runs: a wrong size fails the build of this test. (Moved
-//! from qcommon's src/struct_sizes.rs, which checked bindgen's types.)
-#![allow(non_camel_case_types)]
+//! Nothing here runs: a wrong size fails the build.
 
 macro_rules! assert_size {
     ($t:ident, $n:expr) => {
-        const _: () = assert!(std::mem::size_of::<q3types::$t>() == $n, stringify!($t));
+        const _: () = assert!(core::mem::size_of::<crate::$t>() == $n, stringify!($t));
     };
 }
 
@@ -100,7 +98,7 @@ assert_size!(weaponinfo_t, 552);
 // bot_consolemessage_t ends with list pointers the engine keeps to itself
 // (see BotNextConsoleMessage); the fields copied to the game module must
 // sit where a 32-bit QVM has them.
-const _: () = assert!(std::mem::offset_of!(q3types::bot_consolemessage_t, message) == 12);
+const _: () = assert!(core::mem::offset_of!(crate::bot_consolemessage_t, message) == 12);
 
 #[test]
 fn sizes_are_checked_at_compile_time() {}

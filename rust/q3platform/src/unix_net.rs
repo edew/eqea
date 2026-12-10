@@ -41,16 +41,6 @@ fn net() -> &'static mut Net {
     unsafe { NET.get() }
 }
 
-/// For the tests: the local address table.
-pub fn set_local_ips_for_tests(ips: &[[u8; 4]]) {
-    net().local_ips = ips.to_vec();
-}
-
-/// For the tests: use this socket.
-pub fn set_ip_socket_for_tests(sock: c_int) {
-    net().ip_socket = sock;
-}
-
 //=============================================================================
 
 pub unsafe fn NetadrToSockadr(a: *mut netadr_t, s: *mut libc::sockaddr_in) {
@@ -398,13 +388,6 @@ pub unsafe fn NET_IPSocket(net_interface: *mut c_char, port: c_int) -> c_int {
     }
 
     newsocket
-}
-
-pub unsafe extern "C" fn NET_Shutdown() {
-    if net().ip_socket != 0 {
-        libc::close(net().ip_socket);
-        net().ip_socket = 0;
-    }
 }
 
 pub unsafe fn NET_ErrorString() -> *mut c_char {

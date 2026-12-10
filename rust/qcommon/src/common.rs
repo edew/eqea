@@ -108,7 +108,6 @@ const DEF_COMZONEMEGS: *const c_char = c!("16");
 /// The CD key: 32 spaces in quake3, "123456789" in q3ded (Com_Init sets
 /// that, the C's `#ifdef DEDICATED` initialiser). `#[no_mangle]`: the
 /// client's C oracle (q3ref-client) reads and writes it by name.
-#[no_mangle]
 pub static mut cl_cdkey: [c_char; 34] = {
     let mut k = [b' ' as c_char; 34];
     k[32] = 0;
@@ -157,7 +156,6 @@ fn dedicated_build() -> bool {
     host::is_dedicated()
 }
 
-#[no_mangle]
 pub static mut demo_protocols: [c_int; 4] = [66, 67, 68, 0];
 
 /// an ERR_DROP occured, exit the entire frame
@@ -223,73 +221,49 @@ fn st() -> &'static mut CommonState {
     unsafe { COM.get() }
 }
 
-#[no_mangle]
 pub static com_viewlog: CvarCell = CvarCell::new();
-#[no_mangle]
 pub static com_speeds: CvarCell = CvarCell::new();
-#[no_mangle]
 pub static com_developer: CvarCell = CvarCell::new();
 #[no_mangle]
 pub static com_dedicated: CvarCell = CvarCell::new();
-#[no_mangle]
 pub static com_timescale: CvarCell = CvarCell::new();
 pub static com_fixedtime: CvarCell = CvarCell::new();
 /// 0.0 to 1.0, simulated packet drops
-#[no_mangle]
 pub static com_dropsim: CvarCell = CvarCell::new();
 pub static com_maxfps: CvarCell = CvarCell::new();
 pub static com_timedemo: CvarCell = CvarCell::new();
-#[no_mangle]
 pub static com_sv_running: CvarCell = CvarCell::new();
-#[no_mangle]
 pub static com_cl_running: CvarCell = CvarCell::new();
 /// 1 = buffer log, 2 = flush after each print
 pub static com_logfile: CvarCell = CvarCell::new();
-#[no_mangle]
 pub static com_showtrace: CvarCell = CvarCell::new();
-#[no_mangle]
 pub static com_version: CvarCell = CvarCell::new();
-#[no_mangle]
 pub static com_blood: CvarCell = CvarCell::new();
 /// for automated data building scripts
-#[no_mangle]
 pub static com_buildScript: CvarCell = CvarCell::new();
-#[no_mangle]
 pub static com_introPlayed: CvarCell = CvarCell::new();
-#[no_mangle]
 pub static cl_paused: CvarCell = CvarCell::new();
-#[no_mangle]
 pub static sv_paused: CvarCell = CvarCell::new();
-#[no_mangle]
 pub static com_cameraMode: CvarCell = CvarCell::new();
 
 // com_speeds times
-#[no_mangle]
 pub static mut time_game: c_int = 0;
 /// renderer frontend time
-#[no_mangle]
 pub static mut time_frontend: c_int = 0;
 /// renderer backend time
-#[no_mangle]
 pub static mut time_backend: c_int = 0;
 
-#[no_mangle]
 pub static mut com_frameTime: c_int = 0;
-#[no_mangle]
 pub static mut com_frameMsec: c_int = 0;
 
-#[no_mangle]
 pub static mut com_errorEntered: c_int = 0;
-#[no_mangle]
 pub static mut com_fullyInitialized: c_int = 0;
 
-#[no_mangle]
 pub static mut com_errorMessage: [c_char; MAXPRINTMSG] = [0; MAXPRINTMSG];
 
 //============================================================================
 
 
-#[no_mangle]
 pub unsafe extern "C" fn Com_BeginRedirect(
     buffer: *mut c_char,
     buffersize: c_int,
@@ -306,7 +280,6 @@ pub unsafe extern "C" fn Com_BeginRedirect(
     *buffer = 0;
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Com_EndRedirect() {
     let c = st();
     if let Some(f) = c.rd_flush {
@@ -447,37 +420,9 @@ pub unsafe extern "C" fn Com_ErrorString(mut code: c_int, msg: *const c_char) ->
     platform().error(message);
 }
 
-/// The C variadic entry points Com_Printf, Com_DPrintf and Com_Error, for
-/// the C oracles the tests link (feature c-variadics): Rust formats at the
-/// call site (q3shared's com_printf! ...) and calls the functions above.
-#[cfg(feature = "c-variadics")]
-mod entry {
-    use super::*;
-    use q3shared::{variadic, VaList};
-
-    unsafe extern "C" fn com_printf_v(fmt: *const c_char, ap: VaList) {
-        let mut msg = [0 as c_char; MAXPRINTMSG];
-        vsnprintf(msg.as_mut_ptr(), MAXPRINTMSG, fmt, ap);
-        Com_PrintString(msg.as_ptr());
-    }
-    unsafe extern "C" fn com_dprintf_v(fmt: *const c_char, ap: VaList) {
-        let mut msg = [0 as c_char; MAXPRINTMSG];
-        vsnprintf(msg.as_mut_ptr(), MAXPRINTMSG, fmt, ap);
-        Com_DPrintString(msg.as_ptr());
-    }
-    unsafe extern "C" fn com_error_v(code: c_int, fmt: *const c_char, ap: VaList) -> ! {
-        let mut msg = [0 as c_char; MAXPRINTMSG];
-        vsnprintf(msg.as_mut_ptr(), MAXPRINTMSG, fmt, ap);
-        Com_ErrorString(code, msg.as_ptr());
-    }
-    variadic!(Com_Printf / 1 => com_printf_v);
-    variadic!(Com_DPrintf / 1 => com_dprintf_v);
-    variadic!(Com_Error / 2 => com_error_v);
-}
 
 /// Both client and server can use this, and it will do the apropriate
 /// things.
-#[no_mangle]
 pub unsafe extern "C" fn Com_Quit_f() {
     // don't try to shutdown if we are in a recursive error
     if com_errorEntered == 0 {
@@ -508,12 +453,6 @@ quake3 set test blah + map test
 
 const MAX_CONSOLE_LINES: usize = 32;
 
-/// The command line's lines (Com_ParseCommandLine's), for tests.
-#[cfg(any(test, feature = "test-hooks"))]
-pub fn console_lines_for_tests() -> Vec<*mut c_char> {
-    st().console_lines.clone()
-}
-
 /// Break it up into multiple console lines
 pub unsafe fn Com_ParseCommandLine(mut command_line: *mut c_char) {
     let mut inq = false;
@@ -543,7 +482,6 @@ pub unsafe fn Com_ParseCommandLine(mut command_line: *mut c_char) {
 
 /// Check for "safe" on the command line, which will skip loading of
 /// q3config.cfg
-#[no_mangle]
 pub unsafe extern "C" fn Com_SafeMode() -> c_int {
     for i in 0..st().console_lines.len() {
         let line = st().console_lines[i];
@@ -560,7 +498,6 @@ pub unsafe extern "C" fn Com_SafeMode() -> c_int {
 /// not NULL, only that cvar will be looked for. That is necessary because
 /// cddir and basedir need to be set before the filesystem is started, but
 /// all other sets shouls be after execing the config and default.
-#[no_mangle]
 pub unsafe extern "C" fn Com_StartupVariable(match_: *const c_char) {
     for i in 0..st().console_lines.len() {
         Cmd_TokenizeString(st().console_lines[i]);
@@ -580,7 +517,6 @@ pub unsafe extern "C" fn Com_StartupVariable(match_: *const c_char) {
 /// Adds command line parameters as script statements. Commands are
 /// seperated by + signs. Returns qtrue if any late commands were added,
 /// which will keep the demoloop from immediately starting
-#[no_mangle]
 pub unsafe extern "C" fn Com_AddStartupCommands() -> c_int {
     let mut added = 0;
     // quote every token, so args with semicolons can work
@@ -602,7 +538,6 @@ pub unsafe extern "C" fn Com_AddStartupCommands() -> c_int {
 
 //============================================================================
 
-#[no_mangle]
 pub unsafe extern "C" fn Info_Print(mut s: *const c_char) {
     let mut key = [0 as c_char; 512];
     let mut value = [0 as c_char; 512];
@@ -650,7 +585,6 @@ pub unsafe extern "C" fn Info_Print(mut s: *const c_char) {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Com_StringContains(mut str1: *mut c_char, str2: *mut c_char, casesensitive: c_int) -> *mut c_char {
     let len = strlen(str1) as c_int - strlen(str2) as c_int;
     let mut i = 0;
@@ -675,7 +609,6 @@ pub unsafe extern "C" fn Com_StringContains(mut str1: *mut c_char, str2: *mut c_
     null_mut()
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Com_Filter(mut filter: *mut c_char, mut name: *mut c_char, casesensitive: c_int) -> c_int {
     let mut buf = [0 as c_char; MAX_TOKEN_CHARS];
 
@@ -784,7 +717,6 @@ pub unsafe extern "C" fn Com_FilterPath(filter: *mut c_char, name: *mut c_char, 
     Com_Filter(new_filter.as_mut_ptr(), new_name.as_mut_ptr(), casesensitive)
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Com_HashKey(string: *mut c_char, maxlen: c_int) -> c_int {
     let mut hash: c_int = 0;
     let mut i: c_int = 0;
@@ -795,7 +727,6 @@ pub unsafe extern "C" fn Com_HashKey(string: *mut c_char, maxlen: c_int) -> c_in
     hash ^ (hash >> 10) ^ (hash >> 20)
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Com_RealTime(qtime: *mut qtime_t) -> c_int {
     let t = time(null_mut());
     if qtime.is_null() {
@@ -899,7 +830,6 @@ pub unsafe fn Z_AvailableZoneMemory(zone: *mut memzone_t) -> c_int {
     (*zone).size - (*zone).used
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Z_AvailableMemory() -> c_int {
     Z_AvailableZoneMemory(mainzone)
 }
@@ -962,7 +892,6 @@ pub unsafe extern "C" fn Z_Free(ptr: *mut c_void) {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Z_TagMalloc(mut size: c_int, tag: c_int) -> *mut c_void {
     if tag == 0 {
         com_error!(ERR_FATAL, c!("Z_TagMalloc: tried to use a 0 tag"));
@@ -1036,7 +965,6 @@ pub unsafe extern "C" fn Z_Malloc(size: c_int) -> *mut c_void {
     buf
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn S_Malloc(size: c_int) -> *mut c_void {
     Z_TagMalloc(size, TAG_SMALL)
 }
@@ -1058,39 +986,6 @@ pub unsafe fn Z_CheckHeap() {
         }
         block = (*block).next;
     }
-}
-
-pub unsafe fn Z_LogZoneHeap(zone: *mut memzone_t, name: *mut c_char) {
-    let mut buf = [0 as c_char; 4096];
-    let logfile = st().logfile;
-    if logfile == 0 || FS_Initialized() == 0 {
-        return;
-    }
-    let mut size = 0;
-    let mut num_blocks = 0;
-    let write = |buf: &[c_char; 4096]| {
-        FS_Write(buf.as_ptr() as *const c_void, strlen(buf.as_ptr()) as c_int, logfile);
-    };
-    com_sprintf!(
-        buf.as_mut_ptr(),
-        4096,
-        c!("\r\n================\r\n%s log\r\n================\r\n"),
-        name,
-    );
-    write(&buf);
-    let mut block = (*zone).blocklist.next;
-    while (*block).next != addr_of_mut!((*zone).blocklist) {
-        if (*block).tag != 0 {
-            size += (*block).size;
-            num_blocks += 1;
-        }
-        block = (*block).next;
-    }
-    let alloc_size = num_blocks * MEMBLOCK as c_int; // + 32 bit alignment
-    com_sprintf!(buf.as_mut_ptr(), 4096, c!("%d %s memory in %d blocks\r\n"), size, name, num_blocks);
-    write(&buf);
-    com_sprintf!(buf.as_mut_ptr(), 4096, c!("%d %s memory overhead\r\n"), size - alloc_size, name);
-    write(&buf);
 }
 
 /// static mem blocks to reduce a lot of small zone overhead
@@ -1203,7 +1098,6 @@ static mut s_hunkTotal: c_int = 0;
 static mut s_zoneTotal: c_int = 0;
 static mut s_smallZoneTotal: c_int = 0;
 
-#[no_mangle]
 pub unsafe extern "C" fn Com_Meminfo_f() {
     let mut zone_bytes = 0;
     let mut botlib_bytes = 0;
@@ -1321,7 +1215,6 @@ pub unsafe fn Com_InitZoneMemory() {
 /// Hunk_Log and Hunk_SmallLog list the hunk blocks HUNK_DEBUG records;
 /// without it (as id built the game) there are none, so they write totals
 /// of zero.
-#[no_mangle]
 pub unsafe extern "C" fn Hunk_Log() {
     hunk_log(c!("\r\n================\r\nHunk log\r\n================\r\n"));
 }
@@ -1383,7 +1276,6 @@ pub unsafe fn Com_InitHunkMemory() {
     Cmd_AddCommand(c!("meminfo"), Some(Com_Meminfo_f));
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Hunk_MemoryRemaining() -> c_int {
     let low = if hunk_low.permanent > hunk_low.temp { hunk_low.permanent } else { hunk_low.temp };
     let high = if hunk_high.permanent > hunk_high.temp { hunk_high.permanent } else { hunk_high.temp };
@@ -1391,14 +1283,12 @@ pub unsafe extern "C" fn Hunk_MemoryRemaining() -> c_int {
 }
 
 /// The server calls this after the level and game VM have been loaded
-#[no_mangle]
 pub unsafe extern "C" fn Hunk_SetMark() {
     hunk_low.mark = hunk_low.permanent;
     hunk_high.mark = hunk_high.permanent;
 }
 
 /// The client calls this before starting a vid_restart or snd_restart
-#[no_mangle]
 pub unsafe extern "C" fn Hunk_ClearToMark() {
     hunk_low.permanent = hunk_low.mark;
     hunk_low.temp = hunk_low.mark;
@@ -1406,13 +1296,11 @@ pub unsafe extern "C" fn Hunk_ClearToMark() {
     hunk_high.temp = hunk_high.mark;
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Hunk_CheckMark() -> c_int {
     (hunk_low.mark != 0 || hunk_high.mark != 0) as c_int
 }
 
 /// The server calls this before shutting down or loading a new map
-#[no_mangle]
 pub unsafe extern "C" fn Hunk_Clear() {
     if !dedicated_build() {
         client().shutdown_cgame();
@@ -1448,7 +1336,6 @@ unsafe fn hunk_swap_banks() {
 }
 
 /// Allocate permanent (until the hunk is cleared) memory
-#[no_mangle]
 pub unsafe extern "C" fn Hunk_Alloc(mut size: c_int, preference: ha_pref) -> *mut c_void {
     if s_hunkData.is_null() {
         com_error!(ERR_FATAL, c!("Hunk_Alloc: Hunk memory system not initialized"));
@@ -1488,7 +1375,6 @@ pub unsafe extern "C" fn Hunk_Alloc(mut size: c_int, preference: ha_pref) -> *mu
 /// This is used by the file loading system. Multiple files can be loaded
 /// in temporary memory. When the files-in-use count reaches zero, all temp
 /// memory will be deleted
-#[no_mangle]
 pub unsafe extern "C" fn Hunk_AllocateTempMemory(mut size: c_int) -> *mut c_void {
     // return a Z_Malloc'd block if the hunk has not been initialized; this
     // allows the config and product id files to be loaded by the file
@@ -1527,7 +1413,6 @@ pub unsafe extern "C" fn Hunk_AllocateTempMemory(mut size: c_int) -> *mut c_void
     hdr.add(1) as *mut c_void
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Hunk_FreeTempMemory(buf: *mut c_void) {
     // free with Z_Free if the hunk has not been initialized; this allows
     // the config and product id files to be loaded by the file system
@@ -1561,7 +1446,6 @@ pub unsafe extern "C" fn Hunk_FreeTempMemory(buf: *mut c_void) {
 
 /// The temp space is no longer needed. If we have left more touched but
 /// unused memory on this side, have future permanent allocs use this side.
-#[no_mangle]
 pub unsafe extern "C" fn Hunk_ClearTempMemory() {
     if !s_hunkData.is_null() {
         (*hunk_temp).temp = (*hunk_temp).permanent;
@@ -1633,7 +1517,6 @@ pub unsafe fn Com_RunAndTimeServerPacket(ev_from: *mut netadr_t, buf: *mut msg_t
 }
 
 /// Returns last event time
-#[no_mangle]
 pub unsafe extern "C" fn Com_EventLoop() -> c_int {
     let mut ev_from: netadr_t = std::mem::zeroed();
     let mut buf_data = [0u8; MAX_MSGLEN];
@@ -1713,7 +1596,6 @@ pub unsafe extern "C" fn Com_EventLoop() -> c_int {
 }
 
 /// Can be used for profiling
-#[no_mangle]
 pub unsafe extern "C" fn Com_Milliseconds() -> c_int {
     // get events and push them until we get a null event with the current
     // time
@@ -1768,7 +1650,6 @@ unsafe fn q3key_path(fbuffer: &mut [c_char; MAX_OSPATH], filename: *const c_char
     snprintf(fbuffer.as_mut_ptr(), MAX_OSPATH, c!("%s/q3key"), filename);
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Com_ReadCDKey(filename: *const c_char) {
     let mut f: FileHandle = 0;
     let mut buffer = [0 as c_char; 33];
@@ -1793,7 +1674,6 @@ pub unsafe extern "C" fn Com_ReadCDKey(filename: *const c_char) {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Com_AppendCDKey(filename: *const c_char) {
     let mut f: FileHandle = 0;
     let mut buffer = [0 as c_char; 33];
@@ -2245,7 +2125,6 @@ unsafe fn com_frame_body() {
     st().frame_number += 1;
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn Com_Shutdown() {
     let logfile = st().logfile;
     if logfile != 0 {
@@ -2390,34 +2269,3 @@ const _: (&str, &str) = (Q3_VERSION, CPUSTRING);
 // For the differential tests (q3ref's shim_rust.c calls these; built with
 // the test-hooks feature): the zones and the hunk without the cvars and commands Com_Init* register, so the
 // tests' cvar and command lists stay as the C reference's.
-
-/// Allocates the main and small zones and a hunk of the given sizes, once.
-#[cfg(any(test, feature = "test-hooks"))]
-#[no_mangle]
-pub unsafe extern "C" fn Com_InitMemoryForTests(zone_bytes: c_int, small_zone_bytes: c_int, hunk_bytes: c_int) {
-    if !mainzone.is_null() {
-        return;
-    }
-    s_smallZoneTotal = small_zone_bytes;
-    smallzone = calloc(s_smallZoneTotal as usize, 1) as *mut memzone_t;
-    Z_ClearZone(smallzone, s_smallZoneTotal);
-    s_zoneTotal = zone_bytes;
-    mainzone = calloc(s_zoneTotal as usize, 1) as *mut memzone_t;
-    Z_ClearZone(mainzone, s_zoneTotal);
-    s_hunkTotal = hunk_bytes;
-    s_hunkData = calloc((s_hunkTotal + 31) as usize, 1) as *mut u8;
-    s_hunkData = ((s_hunkData as usize + 31) & !31) as *mut u8;
-    Hunk_ClearForTests();
-}
-
-/// Hunk_Clear without the module shutdowns and the message, and with the
-/// high bank permanent (as after a bank swap), so h_high allocations come
-/// from the top down as in the C reference's test hunk.
-#[cfg(any(test, feature = "test-hooks"))]
-#[no_mangle]
-pub unsafe extern "C" fn Hunk_ClearForTests() {
-    hunk_low = HUNK_USED_ZERO;
-    hunk_high = HUNK_USED_ZERO;
-    hunk_permanent = addr_of_mut!(hunk_high);
-    hunk_temp = addr_of_mut!(hunk_low);
-}

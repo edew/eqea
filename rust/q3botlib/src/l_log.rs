@@ -76,11 +76,6 @@ pub(crate) unsafe fn log_close(log: &mut LogState) {
     bprint!(PRT_MESSAGE, "Closed log %s\n", log.logfile.filename.as_ptr());
 }
 
-/// `log_close` with the state from its Global: an entry point to the subsystem
-pub unsafe fn Log_Close() {
-    log_close(crate::l_log::LOG.get())
-}
-
 pub(crate) unsafe fn log_shutdown(log: &mut LogState) {
     if !log.logfile.fp.is_null() {
         log_close(log);

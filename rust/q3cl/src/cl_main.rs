@@ -100,11 +100,9 @@ pub static cl_timeNudge: CvarCell = CvarCell::new();
 pub static cl_showTimeDelta: CvarCell = CvarCell::new();
 pub static cl_freezeDemo: CvarCell = CvarCell::new();
 
-#[no_mangle]
 pub static cl_shownet: CvarCell = CvarCell::new();
 pub static cl_showSend: CvarCell = CvarCell::new();
 pub static cl_timedemo: CvarCell = CvarCell::new();
-#[no_mangle]
 pub static cl_avidemo: CvarCell = CvarCell::new();
 pub static cl_forceavidemo: CvarCell = CvarCell::new();
 
@@ -124,7 +122,6 @@ pub static cl_activeAction: CvarCell = CvarCell::new();
 
 pub static cl_motdString: CvarCell = CvarCell::new();
 
-#[no_mangle]
 pub static cl_allowDownload: CvarCell = CvarCell::new();
 pub static cl_conXOffset: CvarCell = CvarCell::new();
 pub static cl_inGameVideo: CvarCell = CvarCell::new();

@@ -14,10 +14,3 @@ q3shared = { path = "../q3shared" }
 q3types = { path = "../q3types" }
 q3host = { path = "../q3host" }
 libc = "0.2"
-
-[dev-dependencies]
-# the C oracle calls va and Com_sprintf by name
-q3shared = { path = "../q3shared", features = ["c-variadics"] }
-q3testkit = { path = "../q3testkit" }
-q3ref-platform = { path = "../q3ref-platform" }
-proptest = "1"

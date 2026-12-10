@@ -50,13 +50,9 @@ const CVAR_CHEAT: c_int = 512;
 const VIS_HEADER: c_int = 8;
 const MAX_PATCH_VERTS: usize = 1024;
 
-#[no_mangle]
 pub static mut cm: clipMap_t = unsafe { std::mem::zeroed() };
-#[no_mangle]
 pub static cm_noAreas: CvarCell = CvarCell::new();
-#[no_mangle]
 pub static cm_noCurves: CvarCell = CvarCell::new();
-#[no_mangle]
 pub static cm_playerCurveClip: CvarCell = CvarCell::new();
 
 /// The collision code's state other than the clip map: the trace
@@ -107,20 +103,6 @@ static CMS: Global<CmState> = Global::new(CmState {
 pub(crate) fn cms() -> &'static mut CmState {
     // SAFETY: short borrows on the engine's one thread
     unsafe { CMS.get() }
-}
-
-/// c_traces, c_brush_traces, c_patch_traces, c_pointcontents and
-/// c_totalPatchBlocks, for tests.
-#[cfg(any(test, feature = "test-hooks"))]
-pub fn counters_for_tests() -> [c_int; 5] {
-    let c = cms();
-    [c.c_traces, c.c_brush_traces, c.c_patch_traces, c.c_pointcontents, c.c_total_patch_blocks]
-}
-
-/// The box hull's model (box_model), for tests.
-#[cfg(any(test, feature = "test-hooks"))]
-pub fn box_model_for_tests() -> *const cmodel_t {
-    &cms().box_model
 }
 
 /// `l->filelen % sizeof(*in)` and `l->filelen / sizeof(*in)`: the int
@@ -482,7 +464,6 @@ pub unsafe fn CMod_LoadPatches(surfs: *mut lump_t, verts: *mut lump_t) {
 }
 
 /// Loads in the map and all submodels.
-#[no_mangle]
 pub unsafe extern "C" fn CM_LoadMap(name: *const c_char, clientload: c_int, checksum: *mut c_int) {
     if name.is_null() || *name == 0 {
         com_error!(ERR_DROP, c!("CM_LoadMap: NULL name"));
@@ -565,7 +546,6 @@ pub unsafe extern "C" fn CM_LoadMap(name: *const c_char, clientload: c_int, chec
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CM_ClearMap() {
     write_bytes(addr_of_mut!(cm), 0, 1);
     CM_ClearLevelPatches();
@@ -597,7 +577,6 @@ pub unsafe fn CM_ClipHandleToModel(handle: c_int) -> *mut cmodel_t {
     );
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CM_InlineModel(index: c_int) -> c_int {
     if index < 0 || index >= cm.numSubModels {
         com_error!(ERR_DROP, c!("CM_InlineModel: bad number"));
@@ -605,17 +584,14 @@ pub unsafe extern "C" fn CM_InlineModel(index: c_int) -> c_int {
     index
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CM_NumInlineModels() -> c_int {
     cm.numSubModels
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CM_EntityString() -> *mut c_char {
     cm.entityString
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CM_LeafCluster(leafnum: c_int) -> c_int {
     if leafnum < 0 || leafnum >= cm.numLeafs {
         com_error!(ERR_DROP, c!("CM_LeafCluster: bad number"));
@@ -623,7 +599,6 @@ pub unsafe extern "C" fn CM_LeafCluster(leafnum: c_int) -> c_int {
     (*cm.leafs.add(leafnum as usize)).cluster
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CM_LeafArea(leafnum: c_int) -> c_int {
     if leafnum < 0 || leafnum >= cm.numLeafs {
         com_error!(ERR_DROP, c!("CM_LeafArea: bad number"));
@@ -681,7 +656,6 @@ pub unsafe fn CM_InitBoxHull() {
 /// To keep everything totally uniform, bounding boxes are turned into small
 /// BSP trees instead of being compared directly. Capsules are handled
 /// differently though.
-#[no_mangle]
 pub unsafe extern "C" fn CM_TempBoxModel(
     mins: *const f32,
     maxs: *const f32,
@@ -712,7 +686,6 @@ pub unsafe extern "C" fn CM_TempBoxModel(
     BOX_MODEL_HANDLE
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CM_ModelBounds(model: c_int, mins: *mut f32, maxs: *mut f32) {
     let cmod = CM_ClipHandleToModel(model);
     *(mins as *mut vec3_t) = (*cmod).mins;

@@ -26,7 +26,6 @@ use std::mem::size_of;
 use std::ptr::null_mut;
 
 use crate::common::Z_Free;
-use q3shared::libc::strcmp;
 use crate::inflate::{inflate, inflate_end, inflate_init2, MAX_WBITS, Z_OK, Z_STREAM_END, Z_SYNC_FLUSH};
 use crate::sys::{file_in_zip_read_info_s, tm_unz, z_stream, unz_file_info, unz_file_info_internal, unz_global_info, unz_s};
 use crate::common::{Z_Malloc};
@@ -45,9 +44,6 @@ const UNZ_BUFSIZE: usize = 65536;
 const SIZECENTRALDIRITEM: c_ulong = 0x2e;
 const SIZEZIPLOCALHEADER: c_ulong = 0x1e;
 const BUFREADCOMMENT: c_ulong = 0x400;
-// The engine is built as gnu90, which defines `unix`, so unzip.c leaves
-// CASESENSITIVITYDEFAULT_NO undefined: case-sensitive by default.
-const CASESENSITIVITYDEFAULTVALUE: c_int = 1;
 
 const SEEK_SET: c_int = 0;
 const SEEK_CUR: c_int = 1;
@@ -77,45 +73,6 @@ unsafe fn get_long(fin: *mut File, px: *mut c_ulong) -> c_int {
     fread(v.as_mut_ptr() as *mut c_void, 4, 1, fin);
     *px = i32::from_le_bytes(v) as c_long as c_ulong;
     UNZ_OK
-}
-
-unsafe fn strcmp_case_insensitive(mut a: *const c_char, mut b: *const c_char) -> c_int {
-    loop {
-        let mut c1 = *a;
-        let mut c2 = *b;
-        a = a.add(1);
-        b = b.add(1);
-        if (b'a' as c_char..=b'z' as c_char).contains(&c1) {
-            c1 -= 0x20;
-        }
-        if (b'a' as c_char..=b'z' as c_char).contains(&c2) {
-            c2 -= 0x20;
-        }
-        if c1 == 0 {
-            return if c2 == 0 { 0 } else { -1 };
-        }
-        if c2 == 0 {
-            return 1;
-        }
-        if c1 < c2 {
-            return -1;
-        }
-        if c1 > c2 {
-            return 1;
-        }
-    }
-}
-
-/// Compares two file names: case-sensitive for 1, not for 2; 0 means 1
-/// on this (unix) build.
-pub unsafe fn unzStringFileNameCompare(a: *const c_char, b: *const c_char, mut case: c_int) -> c_int {
-    if case == 0 {
-        case = CASESENSITIVITYDEFAULTVALUE;
-    }
-    if case == 1 {
-        return strcmp(a, b);
-    }
-    strcmp_case_insensitive(a, b)
 }
 
 /// The position of the end-of-central-directory record, searching back

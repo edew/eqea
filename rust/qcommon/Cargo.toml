@@ -12,15 +12,8 @@ q3types = { path = "../q3types" }
 q3host = { path = "../q3host" }
 miniz_oxide = "0.8"
 
-[features]
-# hooks the integration tests reach into the engine's state with
-test-hooks = ["c-variadics"]
-# the C variadic entry points (Com_Printf, Com_Error, FS_Printf ...) the C
-# oracles call by name; Rust formats at the call site instead
-c-variadics = ["q3shared/c-variadics"]
 
 [dev-dependencies]
-qcommon = { path = ".", features = ["test-hooks"] }
-q3ref = { path = "../q3ref" }
-q3testkit = { path = "../q3testkit" }
-proptest = "1"
+# the engine's by-name links, for tests/vm_bounds.rs
+q3platform = { path = "../q3platform" }
+q3null = { path = "../q3null" }

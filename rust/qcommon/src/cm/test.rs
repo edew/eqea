@@ -33,7 +33,6 @@ pub unsafe fn CM_PointLeafnum_r(p: *const f32, mut num: c_int) -> c_int {
     -1 - num
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CM_PointLeafnum(p: *const f32) -> c_int {
     if cm.numNodes == 0 {
         // map not loaded
@@ -108,7 +107,6 @@ unsafe fn leaf_list(
     ll
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CM_BoxLeafnums(
     mins: *const f32,
     maxs: *const f32,
@@ -121,7 +119,6 @@ pub unsafe extern "C" fn CM_BoxLeafnums(
     ll.count
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CM_PointContents(p: *const f32, model: c_int) -> c_int {
     if cm.numNodes == 0 {
         // map not loaded
@@ -167,7 +164,6 @@ pub unsafe extern "C" fn CM_PointContents(p: *const f32, model: c_int) -> c_int 
 
 /// Handles offseting and rotation of the end points for moving and
 /// rotating entities.
-#[no_mangle]
 pub unsafe extern "C" fn CM_TransformedPointContents(
     p: *const f32,
     model: c_int,
@@ -249,7 +245,6 @@ pub unsafe fn CM_FloodAreaConnections() {
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CM_AdjustAreaPortalState(area1: c_int, area2: c_int, open: c_int) {
     if area1 < 0 || area2 < 0 {
         return;
@@ -278,7 +273,6 @@ pub unsafe extern "C" fn CM_AdjustAreaPortalState(area1: c_int, area2: c_int, op
     CM_FloodAreaConnections();
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn CM_AreasConnected(area1: c_int, area2: c_int) -> c_int {
     if cm_noAreas.get().integer() != 0 {
         return 1;
@@ -302,7 +296,6 @@ pub unsafe extern "C" fn CM_AreasConnected(area1: c_int, area2: c_int) -> c_int 
 /// viewpoints and get the union of all visible areas.
 ///
 /// This is used to cull non-visible entities from snapshots.
-#[no_mangle]
 pub unsafe extern "C" fn CM_WriteAreaBits(buffer: *mut byte, area: c_int) -> c_int {
     let bytes = (cm.numAreas.wrapping_add(7)) >> 3;
 

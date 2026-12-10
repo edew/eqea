@@ -1,9 +1,0 @@
-[package]
-name = "q3headers"
-version = "0.1.0"
-description = "id's C headers as this fork has them (upstream/code plus upstream-patches/), laid out for a build script's bindgen"
-edition.workspace = true
-license.workspace = true
-publish = false
-
-[dependencies]

@@ -12,8 +12,3 @@ path = "src/lib.rs"
 [dependencies]
 q3types = { path = "../q3types" }
 
-[features]
-# the C variadic entry points (va, Com_sprintf, COM_ParseError,
-# COM_ParseWarning) for the C oracles the tests link, which call them by
-# name; Rust formats at the call site (va!, com_sprintf! ...)
-c-variadics = []

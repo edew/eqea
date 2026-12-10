@@ -285,10 +285,6 @@ pub unsafe extern "C" fn Sys_DefaultInstallPath() -> *mut c_char {
     Sys_Cwd()
 }
 
-pub unsafe extern "C" fn Sys_SetDefaultHomePath(path: *const c_char) {
-    Q_strncpyz(paths().home_path.as_mut_ptr(), path, MAX_OSPATH as c_int);
-}
-
 pub unsafe extern "C" fn Sys_DefaultHomePath() -> *mut c_char {
     let home = paths().home_path.as_mut_ptr();
 

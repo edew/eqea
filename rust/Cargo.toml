@@ -1,14 +1,6 @@
 [workspace]
-members = ["q3vk", "qcommon", "q3ref", "q3client", "q3server", "q3shared", "q3game", "q3game-mp", "q3ref-game",
-    "q3botlib", "q3ref-botlib", "q3platform", "q3null", "q3ref-platform", "q3sdl", "q3cl", "q3ref-client", "q3renderer", "q3ref-renderer", "q3sv", "q3ref-server", "q3jpeg", "q3jpeg-dec", "q3ref-jpeg", "q3cgame", "q3cgame-mp", "q3ref-cgame", "q3ui", "q3ref-ui", "q3ui-mp", "q3headers", "q3testkit", "q3types", "q3host", "xtask"]
-# Every member but the q3ref* oracles (and q3ref-game's lockstep-botlib),
-# so a plain `cargo build`/`cargo check` does not compile id's C: the
-# oracles build where something asks for them (`-p`, --workspace, a test
-# that dev-depends on one; fulltest.sh and land.sh do). A new crate goes in
-# both lists.
-default-members = ["q3vk", "qcommon", "q3client", "q3server", "q3shared", "q3game", "q3game-mp", "q3botlib",
-    "q3platform", "q3null", "q3sdl", "q3cl", "q3renderer", "q3sv", "q3jpeg", "q3jpeg-dec", "q3cgame", "q3cgame-mp", "q3ui",
-    "q3ui-mp", "q3headers", "q3testkit", "q3types", "q3host", "xtask"]
+members = ["q3vk", "qcommon", "q3client", "q3server", "q3shared", "q3game", "q3game-mp",
+    "q3botlib", "q3platform", "q3null", "q3sdl", "q3cl", "q3renderer", "q3sv", "q3jpeg", "q3jpeg-dec", "q3cgame", "q3cgame-mp", "q3ui", "q3ui-mp", "q3types", "q3host", "xtask"]
 resolver = "2"
 
 [workspace.package]
@@ -19,22 +11,6 @@ license = "GPL-2.0-or-later"
 debug = 1
 panic = "abort"
 
-# The profile land.sh and agents test in: release's optimisation (the
-# differential and lockstep tests run 2-5x faster than unoptimised) with
-# debug assertions and overflow checks kept, as the dev profile had them
-# (debug_assertions is the port's !NDEBUG; q3ref-platform and q3ref-server
-# build their oracles to match), and incremental so a worktree's rebuilds
-# after a small edit stay short. fulltest.sh and dist builds stay release.
-[profile.quick]
-inherits = "release"
-debug-assertions = true
-overflow-checks = true
-incremental = true
-
 [profile.dev]
 panic = "abort"
 
-# q3ref-game's proptest strategy trees overflow a test thread's 2 MB stack
-# when unoptimised (land.sh tests in the dev profile)
-[profile.dev.package.q3ref-game]
-opt-level = 1

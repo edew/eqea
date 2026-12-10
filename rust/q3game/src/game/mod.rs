@@ -3,7 +3,7 @@
 //! `q3game-mp` (Team Arena: `cfg(missionpack)`, the C's MISSIONPACK), which
 //! both include this directory.
 //!
-//! Conventions (see rust/PORTING.md for the general rules):
+//! Conventions:
 //! - Every C file is one module with the C file's name; every C header is
 //!   one module named after it with `_h` (g_local.h is `g_local_h`). Each
 //!   module starts with `use super::*;`: this file re-exports every module,

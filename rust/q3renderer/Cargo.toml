@@ -15,9 +15,3 @@ q3types = { path = "../q3types" }
 q3jpeg = { path = "../q3jpeg" }
 q3jpeg-dec = { path = "../q3jpeg-dec" }
 q3vk = { path = "../q3vk" }
-
-[dev-dependencies]
-q3ref-renderer = { path = "../q3ref-renderer" }
-q3testkit = { path = "../q3testkit" }
-miniz_oxide = "0.8"
-proptest = "1"
