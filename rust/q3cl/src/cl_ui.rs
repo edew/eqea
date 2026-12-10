@@ -3,7 +3,7 @@
 //! the cd key, ui load/unload and the ui's system call table.
 //!
 //! Ported line for line. CL_UISystemCalls keeps the C's trap numbering and
-//! argument handling: pointers through VM_ArgPtr, floats as the int bits in
+//! argument handling: pointers through the calling Vm's accessors, floats as the int bits in
 //! the low 32 bits of the intptr_t (VMF), float results returned as their
 //! bits (FloatAsInt). sin, cos and atan2 compute in double, as the C calls
 //! them, and narrow to float; floor, ceil and sqrt as gcc compiles them,
@@ -688,9 +688,13 @@ The ui module is making a system call
 ====================
 */
 pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
-    // args[x]; VMA(x) = vm.arg_raw(args[x]); VMF(x) = the float in args[x]'s low 32 bits
+    // args[x]; VMF(x) = the float in args[x]'s low 32 bits
     let a = |x: usize| args[x];
-    let vma = |x: usize| vm.arg_raw(args[x]);
+    // a fixed-size input the engine reads (bounds-checked; NULL passes):
+    // a vec3, or a `T` (vm.arg_ptr::<T>)
+    let v3 = |x: usize| vm.arg_ptr::<vec3_t>(args, x) as *mut f32;
+    // an output buffer whose element count `cnt` cuts to what fits
+    let vbuf = |x: usize| vm.arg_raw(args[x]);
     // checked pointers (see the module doc): a C string, a block of len
     // bytes, the count args[k] of size-byte elements cut to what fits
     let vms = |x: usize| vm.arg_string(args, x, usize::MAX);
@@ -735,7 +739,7 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         UI_CVAR_VARIABLEVALUE => FloatAsInt(Cvar_VariableValue(vms(1))) as isize,
 
         UI_CVAR_VARIABLESTRINGBUFFER => {
-            Cvar_VariableStringBuffer(vms(1), vma(2) as _, cnt(2, 3, 1));
+            Cvar_VariableStringBuffer(vms(1), vbuf(2) as _, cnt(2, 3, 1));
             0
         }
 
@@ -755,14 +759,14 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         }
 
         UI_CVAR_INFOSTRINGBUFFER => {
-            Cvar_InfoStringBuffer(a(1) as c_int, vma(2) as _, cnt(2, 3, 1));
+            Cvar_InfoStringBuffer(a(1) as c_int, vbuf(2) as _, cnt(2, 3, 1));
             0
         }
 
         UI_ARGC => Cmd_Argc() as isize,
 
         UI_ARGV => {
-            Cmd_ArgvBuffer(a(1) as c_int, vma(2) as _, cnt(2, 3, 1));
+            Cmd_ArgvBuffer(a(1) as c_int, vbuf(2) as _, cnt(2, 3, 1));
             0
         }
 
@@ -788,7 +792,7 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             0
         }
 
-        UI_FS_GETFILELIST => FS_GetFileList(vms(1), vms(2), vma(3) as _, cnt(3, 4, 1)) as isize,
+        UI_FS_GETFILELIST => FS_GetFileList(vms(1), vms(2), vbuf(3) as _, cnt(3, 4, 1)) as isize,
 
         UI_FS_SEEK => FS_Seek(a(1) as fileHandle_t, a(2) as c_long, a(3) as c_int) as isize,
 
@@ -804,7 +808,7 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         }
 
         UI_R_ADDREFENTITYTOSCENE => {
-            re.AddRefEntityToScene.unwrap()(vma(1) as _);
+            re.AddRefEntityToScene.unwrap()(vm.arg_ptr::<refEntity_t>(args, 1));
             0
         }
 
@@ -814,17 +818,17 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         }
 
         UI_R_ADDLIGHTTOSCENE => {
-            re.AddLightToScene.unwrap()(vma(1) as _, vmf(2), vmf(3), vmf(4), vmf(5));
+            re.AddLightToScene.unwrap()(v3(1) as _, vmf(2), vmf(3), vmf(4), vmf(5));
             0
         }
 
         UI_R_RENDERSCENE => {
-            re.RenderScene.unwrap()(vma(1) as _);
+            re.RenderScene.unwrap()(vm.arg_ptr::<refdef_t>(args, 1));
             0
         }
 
         UI_R_SETCOLOR => {
-            re.SetColor.unwrap()(vma(1) as _);
+            re.SetColor.unwrap()(vm.arg_ptr::<[f32; 4]>(args, 1) as _);
             0
         }
 
@@ -873,12 +877,12 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         }
 
         UI_KEY_KEYNUMTOSTRINGBUF => {
-            Key_KeynumToStringBuf(a(1) as c_int, vma(2) as _, cnt(2, 3, 1));
+            Key_KeynumToStringBuf(a(1) as c_int, vbuf(2) as _, cnt(2, 3, 1));
             0
         }
 
         UI_KEY_GETBINDINGBUF => {
-            Key_GetBindingBuf(a(1) as c_int, vma(2) as _, cnt(2, 3, 1));
+            Key_GetBindingBuf(a(1) as c_int, vbuf(2) as _, cnt(2, 3, 1));
             0
         }
 
@@ -909,7 +913,7 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         }
 
         UI_GETCLIPBOARDDATA => {
-            GetClipboardData(vma(1) as _, cnt(1, 2, 1));
+            GetClipboardData(vbuf(1) as _, cnt(1, 2, 1));
             0
         }
 
@@ -923,7 +927,7 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             0
         }
 
-        UI_GETCONFIGSTRING => GetConfigString(a(1) as c_int, vma(2) as _, cnt(2, 3, 1)) as isize,
+        UI_GETCONFIGSTRING => GetConfigString(a(1) as c_int, vbuf(2) as _, cnt(2, 3, 1)) as isize,
 
         UI_LAN_LOADCACHEDSERVERS => {
             LAN_LoadCachedServers();
@@ -950,24 +954,24 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         }
 
         UI_LAN_GETPING => {
-            LAN_GetPing(a(1) as c_int, vma(2) as _, cnt(2, 3, 1), out(4, INT) as _);
+            LAN_GetPing(a(1) as c_int, vbuf(2) as _, cnt(2, 3, 1), out(4, INT) as _);
             0
         }
 
         UI_LAN_GETPINGINFO => {
-            LAN_GetPingInfo(a(1) as c_int, vma(2) as _, cnt(2, 3, 1));
+            LAN_GetPingInfo(a(1) as c_int, vbuf(2) as _, cnt(2, 3, 1));
             0
         }
 
         UI_LAN_GETSERVERCOUNT => LAN_GetServerCount(a(1) as c_int) as isize,
 
         UI_LAN_GETSERVERADDRESSSTRING => {
-            LAN_GetServerAddressString(a(1) as c_int, a(2) as c_int, vma(3) as _, cnt(3, 4, 1));
+            LAN_GetServerAddressString(a(1) as c_int, a(2) as c_int, vbuf(3) as _, cnt(3, 4, 1));
             0
         }
 
         UI_LAN_GETSERVERINFO => {
-            LAN_GetServerInfo(a(1) as c_int, a(2) as c_int, vma(3) as _, cnt(3, 4, 1));
+            LAN_GetServerInfo(a(1) as c_int, a(2) as c_int, vbuf(3) as _, cnt(3, 4, 1));
             0
         }
 
@@ -987,7 +991,7 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             0
         }
 
-        UI_LAN_SERVERSTATUS => LAN_GetServerStatus(vms(1), vma(2) as _, cnt(2, 3, 1)) as isize,
+        UI_LAN_SERVERSTATUS => LAN_GetServerStatus(vms(1), vbuf(2) as _, cnt(2, 3, 1)) as isize,
 
         UI_LAN_COMPARESERVERS => {
             LAN_CompareServers(a(1) as c_int, a(2) as c_int, a(3) as c_int, a(4) as c_int, a(5) as c_int) as isize
@@ -996,7 +1000,7 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         UI_MEMORY_REMAINING => Hunk_MemoryRemaining() as isize,
 
         UI_GET_CDKEY => {
-            CLUI_GetCDKey(vma(1) as _, cnt(1, 2, 1));
+            CLUI_GetCDKey(vbuf(1) as _, cnt(1, 2, 1));
             0
         }
 

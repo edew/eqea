@@ -109,6 +109,9 @@ fn cgame() {
         ("CG_STRNCPY", vec![CG_STRNCPY as isize, END, 0x100, 64], 1),
         ("CG_GETGLCONFIG", vec![CG_GETGLCONFIG as isize, END], 1),
         ("CG_PC_SOURCE_FILE_AND_LINE", vec![CG_PC_SOURCE_FILE_AND_LINE as isize, 1, END, 0x300], 2),
+        // fixed-size inputs read: a vec3 with 8 bytes left
+        ("CG_CM_POINTCONTENTS", vec![CG_CM_POINTCONTENTS as isize, END, 0], 1),
+        ("CG_S_UPDATEENTITYPOSITION", vec![CG_S_UPDATEENTITYPOSITION as isize, 0, END], 2),
     ] {
         let before = s.mem[0x200..0x240].to_vec();
         assert_eq!(call(cg, &args), Some((args[0], arg)), "{what}");

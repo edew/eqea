@@ -4,7 +4,7 @@
 //! system call table, and the client's view of server time.
 //!
 //! Ported line for line. CL_CgameSystemCalls keeps the C's trap numbering
-//! and argument handling: pointers through VM_ArgPtr, floats as the int
+//! and argument handling: pointers through the calling Vm's accessors, floats as the int
 //! bits in the low 32 bits of the intptr_t (VMF), float results returned
 //! as their bits (FloatAsInt). sin, cos and atan2 compute in double, as
 //! the C calls them, and narrow to float; floor, ceil and sqrt as the
@@ -33,15 +33,16 @@
 //!   masks the start of a bytecode module's pointer into its data segment,
 //!   then reads or writes as many bytes as the call says, past the
 //!   segment's end if the module asks (1.32's hole; ioq3 later checked).
-//!   The port stops at the end (qcommon's VM_ArgBlock, VM_ArgString,
-//!   VM_ArgCount): a block (CG_MEMSET/MEMCPY/STRNCPY as ioq3, a negative
+//!   The port stops at the end (qcommon's Vm::arg_block, arg_ptr,
+//!   arg_string, arg_count): a block (CG_MEMSET/MEMCPY/STRNCPY as ioq3, a negative
 //!   size being a huge one; CG_FS_READ/WRITE; the polys and mark fragment
 //!   points read), every struct or vector written (glconfig, gamestate,
 //!   snapshot, usercmd, trace, font, tag, vmCvar_t ...) or a C string read
 //!   that crosses it is ERR_DROP; a (buffer, size) output (CG_ARGV,
 //!   CG_ARGS, CG_CVAR_VARIABLESTRINGBUFFER, CG_GET_ENTITY_TOKEN, the mark
-//!   fragment buffers) is cut to what fits. Fixed-size inputs the engine
-//!   only reads (vectors, refEntity_t, refdef_t) are masked as before. A
+//!   fragment buffers) is cut to what fits. A fixed-size input the engine
+//!   only reads (a vector, refEntity_t, refdef_t, a color) that crosses it
+//!   is ERR_DROP too (the C reads past the segment). A
 //!   native module's pointers are unchecked, as in the C.
 //! - The entity numbers of the CG_S_* traps go to snd_dma unchecked: see
 //!   that module for where it stops.
@@ -519,9 +520,13 @@ The cgame module is making a system call
 ====================
 */
 pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
-    // args[x]; VMA(x) = vm.arg_raw(args[x]); VMF(x) = the float in args[x]'s low 32 bits
+    // args[x]; VMF(x) = the float in args[x]'s low 32 bits
     let a = |x: usize| args[x];
-    let vma = |x: usize| vm.arg_raw(args[x]);
+    // a fixed-size input the engine reads (bounds-checked; NULL passes):
+    // a vec3, or a `T` (vm.arg_ptr::<T>)
+    let v3 = |x: usize| vm.arg_ptr::<vec3_t>(args, x) as *mut f32;
+    // an output buffer whose element count `cnt` cuts to what fits
+    let vbuf = |x: usize| vm.arg_raw(args[x]);
     // checked pointers (see the module doc): a C string, a block of len
     // bytes, the count args[k] of size-byte elements cut to what fits
     let vms = |x: usize| vm.arg_string(args, x, usize::MAX);
@@ -558,16 +563,16 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             0
         }
         CG_CVAR_VARIABLESTRINGBUFFER => {
-            Cvar_VariableStringBuffer(vms(1), vma(2) as _, cnt(2, 3, 1));
+            Cvar_VariableStringBuffer(vms(1), vbuf(2) as _, cnt(2, 3, 1));
             0
         }
         CG_ARGC => Cmd_Argc() as isize,
         CG_ARGV => {
-            Cmd_ArgvBuffer(a(1) as c_int, vma(2) as _, cnt(2, 3, 1));
+            Cmd_ArgvBuffer(a(1) as c_int, vbuf(2) as _, cnt(2, 3, 1));
             0
         }
         CG_ARGS => {
-            Cmd_ArgsBuffer(vma(1) as _, cnt(1, 2, 1));
+            Cmd_ArgsBuffer(vbuf(1) as _, cnt(1, 2, 1));
             0
         }
         CG_FS_FOPENFILE => FS_FOpenFileByMode(vms(1), out(2, INT) as _, a(3) as fsMode_t) as isize,
@@ -615,19 +620,19 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         }
         CG_CM_NUMINLINEMODELS => CM_NumInlineModels() as isize,
         CG_CM_INLINEMODEL => CM_InlineModel(a(1) as c_int) as isize,
-        CG_CM_TEMPBOXMODEL => CM_TempBoxModel(vma(1) as _, vma(2) as _, /*int capsule*/ QFALSE) as isize,
-        CG_CM_TEMPCAPSULEMODEL => CM_TempBoxModel(vma(1) as _, vma(2) as _, /*int capsule*/ QTRUE) as isize,
-        CG_CM_POINTCONTENTS => CM_PointContents(vma(1) as _, a(2) as clipHandle_t) as isize,
+        CG_CM_TEMPBOXMODEL => CM_TempBoxModel(v3(1) as _, v3(2) as _, /*int capsule*/ QFALSE) as isize,
+        CG_CM_TEMPCAPSULEMODEL => CM_TempBoxModel(v3(1) as _, v3(2) as _, /*int capsule*/ QTRUE) as isize,
+        CG_CM_POINTCONTENTS => CM_PointContents(v3(1) as _, a(2) as clipHandle_t) as isize,
         CG_CM_TRANSFORMEDPOINTCONTENTS => {
-            CM_TransformedPointContents(vma(1) as _, a(2) as clipHandle_t, vma(3) as _, vma(4) as _) as isize
+            CM_TransformedPointContents(v3(1) as _, a(2) as clipHandle_t, v3(3) as _, v3(4) as _) as isize
         }
         CG_CM_BOXTRACE => {
             CM_BoxTrace(
                 out(1, size_of::<trace_t>()) as _,
-                vma(2) as _,
-                vma(3) as _,
-                vma(4) as _,
-                vma(5) as _,
+                v3(2) as _,
+                v3(3) as _,
+                v3(4) as _,
+                v3(5) as _,
                 a(6) as clipHandle_t,
                 a(7) as c_int,
                 /*int capsule*/ QFALSE,
@@ -637,10 +642,10 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         CG_CM_CAPSULETRACE => {
             CM_BoxTrace(
                 out(1, size_of::<trace_t>()) as _,
-                vma(2) as _,
-                vma(3) as _,
-                vma(4) as _,
-                vma(5) as _,
+                v3(2) as _,
+                v3(3) as _,
+                v3(4) as _,
+                v3(5) as _,
                 a(6) as clipHandle_t,
                 a(7) as c_int,
                 /*int capsule*/ QTRUE,
@@ -650,14 +655,14 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         CG_CM_TRANSFORMEDBOXTRACE => {
             CM_TransformedBoxTrace(
                 out(1, size_of::<trace_t>()) as _,
-                vma(2) as _,
-                vma(3) as _,
-                vma(4) as _,
-                vma(5) as _,
+                v3(2) as _,
+                v3(3) as _,
+                v3(4) as _,
+                v3(5) as _,
                 a(6) as clipHandle_t,
                 a(7) as c_int,
-                vma(8) as _,
-                vma(9) as _,
+                v3(8) as _,
+                v3(9) as _,
                 /*int capsule*/ QFALSE,
             );
             0
@@ -665,14 +670,14 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         CG_CM_TRANSFORMEDCAPSULETRACE => {
             CM_TransformedBoxTrace(
                 out(1, size_of::<trace_t>()) as _,
-                vma(2) as _,
-                vma(3) as _,
-                vma(4) as _,
-                vma(5) as _,
+                v3(2) as _,
+                v3(3) as _,
+                v3(4) as _,
+                v3(5) as _,
                 a(6) as clipHandle_t,
                 a(7) as c_int,
-                vma(8) as _,
-                vma(9) as _,
+                v3(8) as _,
+                v3(9) as _,
                 /*int capsule*/ QTRUE,
             );
             0
@@ -680,14 +685,14 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         CG_CM_MARKFRAGMENTS => re.MarkFragments.unwrap()(
             a(1) as c_int,
             out(2, len(1) * VEC3) as _,
-            vma(3) as _,
+            v3(3) as _,
             cnt(5, 4, VEC3),
-            vma(5) as _,
+            vbuf(5) as _,
             cnt(7, 6, size_of::<markFragment_t>()),
-            vma(7) as _,
+            vbuf(7) as _,
         ) as isize,
         CG_S_STARTSOUND => {
-            S_StartSound(vma(1) as _, a(2) as _, a(3) as _, a(4) as _);
+            S_StartSound(v3(1) as _, a(2) as _, a(3) as _, a(4) as _);
             0
         }
         CG_S_STARTLOCALSOUND => {
@@ -699,11 +704,11 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             0
         }
         CG_S_ADDLOOPINGSOUND => {
-            S_AddLoopingSound(a(1) as _, vma(2) as _, vma(3) as _, a(4) as _);
+            S_AddLoopingSound(a(1) as _, v3(2) as _, v3(3) as _, a(4) as _);
             0
         }
         CG_S_ADDREALLOOPINGSOUND => {
-            S_AddRealLoopingSound(a(1) as _, vma(2) as _, vma(3) as _, a(4) as _);
+            S_AddRealLoopingSound(a(1) as _, v3(2) as _, v3(3) as _, a(4) as _);
             0
         }
         CG_S_STOPLOOPINGSOUND => {
@@ -711,11 +716,11 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             0
         }
         CG_S_UPDATEENTITYPOSITION => {
-            S_UpdateEntityPosition(a(1) as _, vma(2) as _);
+            S_UpdateEntityPosition(a(1) as _, v3(2) as _);
             0
         }
         CG_S_RESPATIALIZE => {
-            S_Respatialize(a(1) as _, vma(2) as _, vma(3) as _, a(4) as _);
+            S_Respatialize(a(1) as _, v3(2) as _, vm.arg_ptr::<[vec3_t; 3]>(args, 3) as _, a(4) as _);
             0
         }
         CG_S_REGISTERSOUND => S_RegisterSound(vms(1), a(2) as _) as isize,
@@ -740,7 +745,7 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             0
         }
         CG_R_ADDREFENTITYTOSCENE => {
-            re.AddRefEntityToScene.unwrap()(vma(1) as _);
+            re.AddRefEntityToScene.unwrap()(vm.arg_ptr::<refEntity_t>(args, 1));
             0
         }
         CG_R_ADDPOLYTOSCENE => {
@@ -757,22 +762,22 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             0
         }
         CG_R_LIGHTFORPOINT => {
-            re.LightForPoint.unwrap()(vma(1) as _, out(2, VEC3) as _, out(3, VEC3) as _, out(4, VEC3) as _) as isize
+            re.LightForPoint.unwrap()(v3(1) as _, out(2, VEC3) as _, out(3, VEC3) as _, out(4, VEC3) as _) as isize
         }
         CG_R_ADDLIGHTTOSCENE => {
-            re.AddLightToScene.unwrap()(vma(1) as _, vmf(2), vmf(3), vmf(4), vmf(5));
+            re.AddLightToScene.unwrap()(v3(1) as _, vmf(2), vmf(3), vmf(4), vmf(5));
             0
         }
         CG_R_ADDADDITIVELIGHTTOSCENE => {
-            re.AddAdditiveLightToScene.unwrap()(vma(1) as _, vmf(2), vmf(3), vmf(4), vmf(5));
+            re.AddAdditiveLightToScene.unwrap()(v3(1) as _, vmf(2), vmf(3), vmf(4), vmf(5));
             0
         }
         CG_R_RENDERSCENE => {
-            re.RenderScene.unwrap()(vma(1) as _);
+            re.RenderScene.unwrap()(vm.arg_ptr::<refdef_t>(args, 1));
             0
         }
         CG_R_SETCOLOR => {
-            re.SetColor.unwrap()(vma(1) as _);
+            re.SetColor.unwrap()(vm.arg_ptr::<[f32; 4]>(args, 1) as _);
             0
         }
         CG_R_DRAWSTRETCHPIC => {
@@ -901,8 +906,8 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         case CG_GETCAMERAINFO:
             return getCameraInfo(args[1], VMA(2), VMA(3));
         */
-        CG_GET_ENTITY_TOKEN => re.GetEntityToken.unwrap()(vma(1) as _, cnt(1, 2, 1)) as isize,
-        CG_R_INPVS => re.inPVS.unwrap()(vma(1) as _, vma(2) as _) as isize,
+        CG_GET_ENTITY_TOKEN => re.GetEntityToken.unwrap()(vbuf(1) as _, cnt(1, 2, 1)) as isize,
+        CG_R_INPVS => re.inPVS.unwrap()(v3(1) as _, v3(2) as _) as isize,
 
         _ => {
             // assert(0); // bk010102

@@ -107,6 +107,25 @@ fn block_copies_stop_with_an_error() {
 }
 
 #[test]
+fn fixed_size_inputs_stop_with_an_error() {
+    let _g = setup();
+    let mut s = Seg::new();
+    let one = 1.0f32.to_le_bytes();
+    // a vec3 read: 8 bytes left is too few, 12 are enough
+    let (e, _) = call(&[TRAP_PERPENDICULARVECTOR as isize, 0x300, END]);
+    assert!(e, "PerpendicularVector's source read past the end");
+    s.put(SEG - 12, &[one, [0; 4], [0; 4]].concat());
+    let (e, _) = call(&[TRAP_PERPENDICULARVECTOR as isize, 0x300, (SEG - 12) as isize]);
+    assert!(!e);
+    // MatrixMultiply reads two 3x3 matrices (36 bytes each)
+    let (e, _) = call(&[TRAP_MATRIXMULTIPLY as isize, 0x100, (SEG - 32) as isize, 0x400]);
+    assert!(e, "MatrixMultiply's second matrix read past the end");
+    let (e, _) = call(&[TRAP_MATRIXMULTIPLY as isize, 0x100, (SEG - 36) as isize, 0x400]);
+    assert!(!e);
+    assert!(s.canary_intact());
+}
+
+#[test]
 fn output_buffers_are_cut_at_the_end() {
     let _g = setup();
     let mut s = Seg::new();
