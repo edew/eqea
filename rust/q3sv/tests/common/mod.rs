@@ -472,8 +472,7 @@ unsafe fn cstr_opt(p: *const c_char) -> Option<CString> {
 pub fn save_shared() -> Shared {
     unsafe {
         let mut cvars = Vec::new();
-        let mut v = qcommon::cvar::cvar_vars;
-        while !v.is_null() {
+        for v in qcommon::cvar::vars_for_tests() {
             cvars.push(CvarSave {
                 name: CStr::from_ptr((*v).name).to_owned(),
                 string: CStr::from_ptr((*v).string).to_owned(),
@@ -483,7 +482,6 @@ pub fn save_shared() -> Shared {
                 modified: (*v).modified,
                 modification_count: (*v).modificationCount,
             });
-            v = (*v).next;
         }
         Shared {
             gents: std::slice::from_raw_parts(gents_ptr(), gents_len()).to_vec(),
@@ -516,8 +514,7 @@ pub fn restore_shared(s: &Shared) {
         // new cvar would get them; with its flags left, a serverinfo cvar
         // one side made would be in the other's serverinfo from the start)
         // and as just made
-        let mut v = qcommon::cvar::cvar_vars;
-        while !v.is_null() {
+        for v in qcommon::cvar::vars_for_tests() {
             let name = CStr::from_ptr((*v).name);
             if !s.cvars.iter().any(|c| c.name.as_c_str() == name) {
                 qcommon::cvar::Cvar_Set2((*v).name, (*v).resetString, 1);
@@ -526,7 +523,6 @@ pub fn restore_shared(s: &Shared) {
                 (*v).modified = 1;
                 (*v).modificationCount = 1;
             }
-            v = (*v).next;
         }
         for c in &s.cvars {
             let v = qcommon::cvar::Cvar_Set2(c.name.as_ptr(), c.string.as_ptr(), 1);

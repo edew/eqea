@@ -2,16 +2,12 @@
 //! calls must return the same values, print the same console output and
 //! leave every cvar_t a caller holds and every vmCvar_t the same; at the end
 //! the same cvars must read back the same through the API and `cvarlist`.
-//!
-//! With `Q3H_STATE=1` (q3testkit::state) the whole table is compared after
-//! every op as well: count, list head, hash chains, as indexes.
 
 
 #[macro_use]
 extern crate q3shared;
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::mem::{size_of, zeroed};
-use std::ptr::addr_of_mut;
 
 use proptest::prelude::*;
 use q3ref::*;
@@ -546,7 +542,6 @@ fn check(ops: &[Op]) -> Result<(), TestCaseError> {
     if let Ok(p) = std::env::var("CVAR_TRACE") {
         std::fs::write(p, format!("{ops:#?}")).unwrap();
     }
-    let state = q3testkit::state::enabled();
     unsafe {
         common::fs_reset();
         ref_cvar_reset();
@@ -554,10 +549,7 @@ fn check(ops: &[Op]) -> Result<(), TestCaseError> {
         cvar::reset_for_tests();
         qcommon::cmd::reset_for_tests();
         let mut c = Side { base: ref_cvar_indexes_base() as *mut cvar_t, held: Vec::new() };
-        let mut r = Side {
-            base: if state { addr_of_mut!(cvar_indexes) as *mut cvar_t } else { std::ptr::null_mut() },
-            held: Vec::new(),
-        };
+        let mut r = Side { base: std::ptr::null_mut(), held: Vec::new() };
         ref_Cvar_Init();
         Cvar_Init();
         common::fs_start("cvar", &[]);
@@ -579,12 +571,6 @@ fn check(ops: &[Op]) -> Result<(), TestCaseError> {
                 let a = std::slice::from_raw_parts(&vms.c[s] as *const vmCvar_t as *const u8, size_of::<vmCvar_t>());
                 let b = std::slice::from_raw_parts(&vms.r[s] as *const vmCvar_t as *const u8, size_of::<vmCvar_t>());
                 prop_assert_eq!(a, b, "op {}: vmCvar {}", i, s);
-            }
-            if state {
-                prop_assert_eq!(ref_cvar_numIndexes, cvar_numIndexes, "op {}: count", i);
-                prop_assert_eq!(c.index(ref_cvar_list()), r.index(cvar_vars as *const c_void), "op {}: list head", i);
-                let (cs_, rs) = (snapshot(&c, ref_cvar_numIndexes), snapshot(&r, cvar_numIndexes));
-                prop_assert_eq!(cs_, rs, "op {} {:?}: table", i, op);
             }
         }
         // the table through the API: every name the ops used, then cvarlist

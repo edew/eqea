@@ -8,11 +8,12 @@
 //! the hash chain; `set` measures each argument from its second character.
 
 #![allow(clippy::missing_safety_doc)] // the C callers' pointers, as in cvar.c
-#![allow(static_mut_refs)]
 
 use q3shared::cvar::{CvarCell, CvarRef};
 use std::ffi::{c_char, c_int, c_void};
-use std::ptr::{addr_of_mut, null_mut};
+use std::ptr::null_mut;
+
+use q3shared::global::Global;
 
 use q3shared::{c, c_ftoi};
 use q3shared::libc::*;
@@ -42,37 +43,84 @@ const CVAR_NORESTART: c_int = 1024;
 const QTRUE: u32 = 1;
 
 #[no_mangle]
-pub static mut cvar_vars: *mut cvar_t = null_mut();
-#[no_mangle]
 pub static cvar_cheats: CvarCell = CvarCell::new();
+/// What kinds of cvars changed (CVAR_USERINFO, ...); the client and the
+/// server read and clear it
 #[no_mangle]
 pub static mut cvar_modifiedFlags: c_int = 0;
-#[no_mangle]
-pub static mut cvar_indexes: [cvar_t; MAX_CVARS] = unsafe { std::mem::zeroed() };
-#[no_mangle]
-pub static mut cvar_numIndexes: c_int = 0;
 
-static mut HASH_TABLE: [*mut cvar_t; FILE_HASH_SIZE as usize] = [null_mut(); FILE_HASH_SIZE as usize];
+/// cvar.c's table.
+pub struct CvarState {
+    /// cvar_indexes: every cvar made, in order; the VMs' handles index it
+    /// and the engine's CvarRefs point into it (never moved or freed)
+    indexes: [cvar_t; MAX_CVARS],
+    /// cvar_numIndexes
+    num: usize,
+    /// cvar_vars, the list the C keeps newest first, oldest first here:
+    /// indexes into `indexes`
+    list: Vec<usize>,
+    /// the hash chains, oldest first; a cvar_restart'ed user cvar stays in
+    /// its chain with its name cleared, as in the C
+    hash: [Vec<usize>; FILE_HASH_SIZE as usize],
+    info: [c_char; MAX_INFO_STRING],
+    info_big: [c_char; BIG_INFO_STRING],
+}
+
+static CVARS: Global<CvarState> = Global::new(CvarState {
+    // SAFETY: cvar_t is a C struct of ints, floats and pointers
+    indexes: unsafe { std::mem::zeroed() },
+    num: 0,
+    list: Vec::new(),
+    hash: [const { Vec::new() }; FILE_HASH_SIZE as usize],
+    info: [0; MAX_INFO_STRING],
+    info_big: [0; BIG_INFO_STRING],
+});
+
+/// The table, for one step that runs nothing that comes back here.
+#[inline(always)]
+fn st() -> &'static mut CvarState {
+    // SAFETY: each use is a short borrow inside a cvar.c entry point,
+    // ended before anything that can come back in (Com_Printf, Cvar_Set2)
+    unsafe { CVARS.get() }
+}
+
+impl CvarState {
+    fn var(&mut self, i: usize) -> *mut cvar_t {
+        &mut self.indexes[i]
+    }
+
+    /// cvar_vars in the C's order, newest first.
+    fn vars(&mut self) -> Vec<*mut cvar_t> {
+        let base = self.indexes.as_mut_ptr();
+        // SAFETY: the list's indexes are below num
+        self.list.iter().rev().map(|&i| unsafe { base.add(i) }).collect()
+    }
+}
+
+/// Every cvar, newest first (cvar_vars' order), for tests.
+#[cfg(any(test, feature = "test-hooks"))]
+pub fn vars_for_tests() -> Vec<*mut cvar_t> {
+    st().vars()
+}
 
 /// Forget every cvar, for tests that need a fresh table. The strings go
 /// back to the small zone: thousands of resets would exhaust it otherwise.
 #[cfg(any(test, feature = "test-hooks"))]
 pub unsafe fn reset_for_tests() {
-    let mut v = cvar_vars;
-    while !v.is_null() {
+    for v in st().vars() {
         for s in [(*v).name, (*v).string, (*v).resetString, (*v).latchedString] {
             if !s.is_null() {
                 Z_Free(s as *mut c_void);
             }
         }
-        v = (*v).next;
     }
-    cvar_vars = null_mut();
+    let c = st();
+    c.list.clear();
     cvar_cheats.set(None);
     cvar_modifiedFlags = 0;
-    cvar_numIndexes = 0;
-    std::ptr::write_bytes(addr_of_mut!(cvar_indexes), 0, 1);
-    HASH_TABLE = [null_mut(); FILE_HASH_SIZE as usize];
+    c.num = 0;
+    c.indexes = std::mem::zeroed();
+    c.hash.iter_mut().for_each(Vec::clear);
 }
 
 unsafe fn generate_hash_value(fname: *const c_char) -> c_int {
@@ -98,14 +146,12 @@ unsafe fn validate_string(s: *const c_char) -> bool {
 }
 
 unsafe fn find_var(var_name: *const c_char) -> *mut cvar_t {
-    let mut var = HASH_TABLE[generate_hash_value(var_name) as usize];
-    while !var.is_null() {
-        if Q_stricmp(var_name, (*var).name) == 0 {
-            return var;
-        }
-        var = (*var).hashNext;
+    let c = st();
+    let chain = &c.hash[generate_hash_value(var_name) as usize];
+    match chain.iter().rev().find(|&&i| Q_stricmp(var_name, c.indexes[i].name) == 0) {
+        Some(&i) => c.var(i),
+        None => null_mut(),
     }
-    null_mut()
 }
 
 /// The string, value and integer of a cvar after its string changes.
@@ -157,12 +203,9 @@ pub unsafe extern "C" fn Cvar_VariableStringBuffer(var_name: *const c_char, buff
 
 #[no_mangle]
 pub unsafe extern "C" fn Cvar_CommandCompletion(callback: Option<unsafe extern "C" fn(*const c_char)>) {
-    let mut cvar = cvar_vars;
-    while !cvar.is_null() {
-        if let Some(f) = callback {
-            f((*cvar).name);
-        }
-        cvar = (*cvar).next;
+    let Some(f) = callback else { return };
+    for cvar in st().vars() {
+        f((*cvar).name);
     }
 }
 
@@ -213,25 +256,25 @@ pub unsafe extern "C" fn Cvar_Get(mut var_name: *const c_char, var_value: *const
     }
 
     // allocate a new cvar
-    if cvar_numIndexes as usize >= MAX_CVARS {
+    let c = st();
+    if c.num >= MAX_CVARS {
         com_error!(ERR_FATAL, c!("MAX_CVARS"));
     }
-    let var = addr_of_mut!(cvar_indexes[cvar_numIndexes as usize]);
-    cvar_numIndexes += 1;
+    let index = c.num;
+    let var = c.var(index);
+    c.num += 1;
     (*var).name = CopyString(var_name);
     set_string(var, var_value);
     (*var).modified = QTRUE;
     (*var).modificationCount = 1;
     (*var).resetString = CopyString(var_value);
 
-    (*var).next = cvar_vars;
-    cvar_vars = var;
+    let c = st();
+    c.list.push(index);
 
     (*var).flags = flags;
 
-    let hash = generate_hash_value(var_name) as usize;
-    (*var).hashNext = HASH_TABLE[hash];
-    HASH_TABLE[hash] = var;
+    c.hash[generate_hash_value(var_name) as usize].push(index);
 
     var
 }
@@ -340,8 +383,7 @@ pub unsafe extern "C" fn Cvar_Reset(var_name: *const c_char) {
 /// Any testing variables are reset to the safe values.
 #[no_mangle]
 pub unsafe extern "C" fn Cvar_SetCheatState() {
-    let mut var = cvar_vars;
-    while !var.is_null() {
+    for var in st().vars() {
         if (*var).flags & CVAR_CHEAT != 0 {
             // the CVAR_LATCHED|CVAR_CHEAT vars might escape the reset here
             // because of a different latchedString
@@ -353,7 +395,6 @@ pub unsafe extern "C" fn Cvar_SetCheatState() {
                 Cvar_Set((*var).name, (*var).resetString);
             }
         }
-        var = (*var).next;
     }
 }
 
@@ -451,15 +492,13 @@ pub unsafe extern "C" fn Cvar_Reset_f() {
 #[no_mangle]
 pub unsafe extern "C" fn Cvar_WriteVariables(f: c_int) {
     let mut buffer = [0 as c_char; 1024];
-    let mut var = cvar_vars;
-    while !var.is_null() {
+    for var in st().vars() {
         if Q_stricmp((*var).name, c!("cl_cdkey")) != 0 && (*var).flags & CVAR_ARCHIVE != 0 {
             // write the latched value, even if it hasn't taken effect yet
             let s = if !(*var).latchedString.is_null() { (*var).latchedString } else { (*var).string };
             com_sprintf!(buffer.as_mut_ptr(), 1024, c!("seta %s \"%s\"\n"), (*var).name, s);
             fs_printf!(f, c!("%s"), buffer.as_ptr());
         }
-        var = (*var).next;
     }
 }
 
@@ -475,39 +514,36 @@ pub unsafe extern "C" fn Cvar_List_f() {
         (CVAR_CHEAT, c!("C")),
     ];
     let mut i: c_int = 0;
-    let mut var = cvar_vars;
-    while !var.is_null() {
+    for var in st().vars() {
         if match_.is_null() || Com_Filter(match_, (*var).name, 0) != 0 {
             for (flag, letter) in flags {
                 com_printf!(if (*var).flags & flag != 0 { letter } else { c!(" ") });
             }
             com_printf!(c!(" %s \"%s\"\n"), (*var).name, (*var).string);
         }
-        var = (*var).next;
         i += 1;
     }
     com_printf!(c!("\n%i total cvars\n"), i);
-    com_printf!(c!("%i cvar indexes\n"), cvar_numIndexes);
+    com_printf!(c!("%i cvar indexes\n"), st().num as c_int);
 }
 
 /// Resets all cvars to their hardcoded values.
 #[no_mangle]
 pub unsafe extern "C" fn Cvar_Restart_f() {
-    let mut prev: *mut *mut cvar_t = addr_of_mut!(cvar_vars);
-    loop {
-        let var = *prev;
-        if var.is_null() {
-            break;
-        }
+    // newest first, as the C walks its list; Cvar_Set can only add (a
+    // BADNAME cvar) after the ones still to visit
+    let mut k = st().list.len();
+    while k > 0 {
+        k -= 1;
+        let var = st().var(st().list[k]);
         // don't mess with rom values, or some inter-module communication
         // will get broken (com_cl_running, etc)
         if (*var).flags & (CVAR_ROM | CVAR_INIT | CVAR_NORESTART) != 0 {
-            prev = addr_of_mut!((*var).next);
             continue;
         }
         // throw out any variables the user created
         if (*var).flags & CVAR_USER_CREATED != 0 {
-            *prev = (*var).next;
+            st().list.remove(k);
             for s in [(*var).name, (*var).string, (*var).latchedString, (*var).resetString] {
                 if !s.is_null() {
                     Z_Free(s as *mut c_void);
@@ -515,42 +551,38 @@ pub unsafe extern "C" fn Cvar_Restart_f() {
             }
             // the C clears sizeof(var) bytes: the pointer's size, so only
             // the name; the cvar stays in its hash chain
-            std::ptr::write_bytes(var as *mut u8, 0, std::mem::size_of::<*mut cvar_t>());
+            (*var).name = null_mut();
             continue;
         }
         Cvar_Set((*var).name, (*var).resetString);
-        prev = addr_of_mut!((*var).next);
     }
 }
 
-static mut INFO: [c_char; MAX_INFO_STRING] = [0; MAX_INFO_STRING];
-static mut INFO_BIG: [c_char; BIG_INFO_STRING] = [0; BIG_INFO_STRING];
-
 #[no_mangle]
 pub unsafe extern "C" fn Cvar_InfoString(bit: c_int) -> *mut c_char {
-    INFO[0] = 0;
-    let mut var = cvar_vars;
-    while !var.is_null() {
+    let c = st();
+    let info = c.info.as_mut_ptr();
+    *info = 0;
+    for var in c.vars() {
         if (*var).flags & bit != 0 {
-            Info_SetValueForKey(INFO.as_mut_ptr(), (*var).name, (*var).string);
+            Info_SetValueForKey(info, (*var).name, (*var).string);
         }
-        var = (*var).next;
     }
-    INFO.as_mut_ptr()
+    info
 }
 
 /// For large info strings (CS_SYSTEMINFO).
 #[no_mangle]
 pub unsafe extern "C" fn Cvar_InfoString_Big(bit: c_int) -> *mut c_char {
-    INFO_BIG[0] = 0;
-    let mut var = cvar_vars;
-    while !var.is_null() {
+    let c = st();
+    let info = c.info_big.as_mut_ptr();
+    *info = 0;
+    for var in c.vars() {
         if (*var).flags & bit != 0 {
-            Info_SetValueForKey_Big(INFO_BIG.as_mut_ptr(), (*var).name, (*var).string);
+            Info_SetValueForKey_Big(info, (*var).name, (*var).string);
         }
-        var = (*var).next;
     }
-    INFO_BIG.as_mut_ptr()
+    info
 }
 
 #[no_mangle]
@@ -565,7 +597,7 @@ pub unsafe extern "C" fn Cvar_Register(vm_cvar: *mut vmCvar_t, var_name: *const 
     if vm_cvar.is_null() {
         return;
     }
-    (*vm_cvar).handle = cv.offset_from(addr_of_mut!(cvar_indexes) as *mut cvar_t) as c_int;
+    (*vm_cvar).handle = cv.offset_from(st().indexes.as_ptr()) as c_int;
     (*vm_cvar).modificationCount = -1;
     Cvar_Update(vm_cvar);
 }
@@ -573,10 +605,10 @@ pub unsafe extern "C" fn Cvar_Register(vm_cvar: *mut vmCvar_t, var_name: *const 
 /// Updates a VM's copy of a cvar.
 #[no_mangle]
 pub unsafe extern "C" fn Cvar_Update(vm_cvar: *mut vmCvar_t) {
-    if (*vm_cvar).handle as u32 >= cvar_numIndexes as u32 {
+    if (*vm_cvar).handle as u32 >= st().num as u32 {
         com_error!(ERR_DROP, c!("Cvar_Update: handle out of range"));
     }
-    let cv = addr_of_mut!(cvar_indexes[(*vm_cvar).handle as usize]);
+    let cv = st().var((*vm_cvar).handle as usize);
     if (*cv).modificationCount == (*vm_cvar).modificationCount {
         return;
     }
