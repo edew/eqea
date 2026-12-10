@@ -2,8 +2,8 @@
 //! hull that boxes are traced against, and the map queries.
 
 use q3shared::cvar::{CvarCell, CvarRef};
-use std::ffi::{c_char, c_int, c_uint, c_void};
-use std::mem::size_of;
+use std::ffi::{c_char, c_int, c_uint, c_void, CString};
+use std::mem::{offset_of, size_of};
 use std::ptr::{addr_of_mut, copy_nonoverlapping, null_mut, write_bytes};
 
 use q3shared::global::Global;
@@ -113,6 +113,142 @@ unsafe fn lump_count(l: *const lump_t, size: usize, msg: *const c_char) -> c_int
         com_error!(ERR_DROP, msg);
     }
     (len / size) as c_int
+}
+
+/// The little-endian int at `at` in `d`.
+fn bsp_int(d: &[u8], at: usize) -> i32 {
+    i32::from_le_bytes(d[at..at + 4].try_into().unwrap())
+}
+
+/// Checks that a BSP is one the collision map can load and trace: each
+/// lump lies in the file and is a whole number of records, and every index
+/// the loaders and the traces follow stays inside the lump it indexes:
+/// node planes and children, brush sides and their planes, leaf brushes
+/// and surfaces, submodel brushes and surfaces, patch vertexes and shaders,
+/// and leaf clusters inside the visibility data. Brushes have the six axial
+/// sides CM_BoundBrush reads, areas and clusters are -1 or more, and the
+/// entity string ends in a NUL. The C trusted all of this.
+fn check_bsp(file: &[u8]) -> Result<(), &'static str> {
+    const BAD: &str = "has a lump past the end of the file or of a funny size";
+    const RANGE: &str = "has an index out of range";
+    if file.len() < size_of::<dheader_t>() {
+        return Err(BAD);
+    }
+    let bytes = |n: usize| {
+        let at = offset_of!(dheader_t, lumps) + n * size_of::<lump_t>();
+        let ofs = usize::try_from(bsp_int(file, at)).ok();
+        let len = usize::try_from(bsp_int(file, at + 4)).ok();
+        let r = ofs.zip(len).and_then(|(o, l)| Some(o..o.checked_add(l)?)).filter(|r| r.end <= file.len());
+        r.map(|r| &file[r]).ok_or(BAD)
+    };
+    let lump = |n, size| bytes(n).and_then(|d| (d.len() % size == 0).then(|| d.chunks_exact(size)).ok_or(BAD));
+    // `first..first + num` inside `0..total`
+    let span = |first: i32, num: i32, total: usize| first >= 0 && num >= 0 && first as usize + num as usize <= total;
+    let index = |i: i32, total: usize| span(i, 1, total);
+    let int = |r: &[u8], at| bsp_int(r, at);
+
+    let shaders = lump(LUMP_SHADERS, size_of::<dshader_t>())?.len();
+    let planes = lump(LUMP_PLANES, size_of::<dplane_t>())?.len();
+    let leafs = lump(LUMP_LEAFS, size_of::<dleaf_t>())?;
+    let nodes = lump(LUMP_NODES, size_of::<dnode_t>())?;
+    let leaf_brushes = lump(LUMP_LEAFBRUSHES, 4)?;
+    let leaf_surfaces = lump(LUMP_LEAFSURFACES, 4)?;
+    let brushes = lump(LUMP_BRUSHES, size_of::<dbrush_t>())?;
+    let sides = lump(LUMP_BRUSHSIDES, size_of::<dbrushside_t>())?;
+    let models = lump(LUMP_MODELS, size_of::<dmodel_t>())?;
+    let surfaces = lump(LUMP_SURFACES, size_of::<dsurface_t>())?;
+    let verts = lump(LUMP_DRAWVERTS, size_of::<drawVert_t>())?.len();
+    let entities = bytes(LUMP_ENTITIES)?;
+    let vis = bytes(LUMP_VISIBILITY)?;
+    let (n_nodes, n_leafs, n_brushes, n_sides) = (nodes.len(), leafs.len(), brushes.len(), sides.len());
+    let (n_leaf_brushes, n_leaf_surfaces, n_surfaces) = (leaf_brushes.len(), leaf_surfaces.len(), surfaces.len());
+
+    for n in nodes {
+        let child = |c: i32| if c >= 0 { index(c, n_nodes) } else { index(-1 - c, n_leafs) };
+        let children = [offset_of!(dnode_t, children), offset_of!(dnode_t, children) + 4];
+        if !index(int(n, offset_of!(dnode_t, planeNum)), planes) || !children.iter().all(|&c| child(int(n, c))) {
+            return Err(RANGE);
+        }
+    }
+    for s in sides {
+        if !index(int(s, offset_of!(dbrushside_t, planeNum)), planes) {
+            return Err(RANGE);
+        }
+    }
+    for b in brushes {
+        let num = int(b, offset_of!(dbrush_t, numSides));
+        if num < 6 || !span(int(b, offset_of!(dbrush_t, firstSide)), num, n_sides) {
+            return Err("has a brush without its six axial sides");
+        }
+    }
+    for b in leaf_brushes {
+        if !index(int(b, 0), n_brushes) {
+            return Err(RANGE);
+        }
+    }
+    for s in leaf_surfaces {
+        if !index(int(s, 0), n_surfaces) {
+            return Err(RANGE);
+        }
+    }
+    for m in models {
+        let field = |f| int(m, f);
+        if !span(field(offset_of!(dmodel_t, firstBrush)), field(offset_of!(dmodel_t, numBrushes)), n_brushes)
+            || !span(field(offset_of!(dmodel_t, firstSurface)), field(offset_of!(dmodel_t, numSurfaces)), n_surfaces)
+        {
+            return Err(RANGE);
+        }
+    }
+    for s in surfaces {
+        let field = |f| int(s, f);
+        if field(offset_of!(dsurface_t, surfaceType)) != MST_PATCH {
+            continue;
+        }
+        let size = field(offset_of!(dsurface_t, patchWidth)) as i64 * field(offset_of!(dsurface_t, patchHeight)) as i64;
+        let size = i32::try_from(size.clamp(0, MAX_PATCH_VERTS as i64)).unwrap();
+        if !span(field(offset_of!(dsurface_t, firstVert)), size, verts)
+            || !index(field(offset_of!(dsurface_t, shaderNum)), shaders)
+        {
+            return Err(RANGE);
+        }
+    }
+
+    // the visibility: numClusters rows of clusterBytes after an 8-byte header
+    let vis_clusters = match vis.len() {
+        0 => None,
+        len => {
+            let header = vis.get(..VIS_HEADER as usize).ok_or(BAD)?;
+            let (clusters, row) = (int(header, 0), int(header, 4));
+            if clusters < 0 || row < 0 || (row as i64) * 8 < clusters as i64 {
+                return Err("has bad visibility");
+            }
+            if clusters as i64 * row as i64 > (len - VIS_HEADER as usize) as i64 {
+                return Err(BAD);
+            }
+            Some(clusters)
+        }
+    };
+    for l in leafs {
+        let (cluster, area) = (int(l, offset_of!(dleaf_t, cluster)), int(l, offset_of!(dleaf_t, area)));
+        if cluster < -1 || area < -1 || vis_clusters.is_some_and(|c| cluster >= c) {
+            return Err(RANGE);
+        }
+        if !span(
+            int(l, offset_of!(dleaf_t, firstLeafBrush)),
+            int(l, offset_of!(dleaf_t, numLeafBrushes)),
+            n_leaf_brushes,
+        ) || !span(
+            int(l, offset_of!(dleaf_t, firstLeafSurface)),
+            int(l, offset_of!(dleaf_t, numLeafSurfaces)),
+            n_leaf_surfaces,
+        ) {
+            return Err(RANGE);
+        }
+    }
+    if entities.last() != Some(&0) {
+        return Err("has an entity string without a NUL");
+    }
+    Ok(())
 }
 
 /// `count * sizeof(x)` as Hunk_Alloc's int size.
@@ -433,21 +569,26 @@ pub unsafe extern "C" fn CM_LoadMap(name: *const c_char, clientload: c_int, chec
         com_error!(ERR_DROP, c!("Couldn't load %s"), name);
     }
 
-    cms().last_checksum = block_checksum(&[std::slice::from_raw_parts(buf as *const u8, length.max(0) as usize)]);
+    let file = std::slice::from_raw_parts(buf as *const u8, length.max(0) as usize);
+    cms().last_checksum = block_checksum(&[file]);
     *checksum = cms().last_checksum as c_int;
 
-    let mut header = (buf as *const dheader_t).read_unaligned();
-
-    if header.version != BSP_VERSION {
+    let version = file.get(..8).map_or(0, |h| bsp_int(h, offset_of!(dheader_t, version)));
+    if version != BSP_VERSION {
+        FS_FreeFile(buf);
         com_error!(
             ERR_DROP,
             c!("CM_LoadMap: %s has wrong version number (%i should be %i)"),
             name,
-            header.version,
+            version,
             BSP_VERSION,
         );
     }
-
+    if let Err(why) = check_bsp(file) {
+        FS_FreeFile(buf);
+        com_error!(ERR_DROP, c!("CM_LoadMap: %s %s"), name, CString::new(why).unwrap().as_ptr());
+    }
+    let mut header = (buf as *const dheader_t).read_unaligned();
     cms().cmod_base = buf as *mut byte;
 
     // load into heap
@@ -610,4 +751,89 @@ pub unsafe extern "C" fn CM_ModelBounds(model: c_int, mins: *mut f32, maxs: *mut
     let cmod = CM_ClipHandleToModel(model);
     *(mins as *mut vec3_t) = (*cmod).mins;
     *(maxs as *mut vec3_t) = (*cmod).maxs;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SURF: usize = size_of::<dsurface_t>();
+
+    /// A small BSP that check_bsp accepts: a node over two leafs, a brush
+    /// with six sides, a 3x3 patch, one cluster of visibility. Returns it
+    /// and each lump's offset.
+    fn bsp() -> (Vec<u8>, [usize; 17]) {
+        let int = |v: &[i32]| v.iter().flat_map(|i| i.to_le_bytes()).collect::<Vec<u8>>();
+        let mut surface = vec![0u8; SURF];
+        for (field, v) in [
+            (offset_of!(dsurface_t, surfaceType), MST_PATCH),
+            (offset_of!(dsurface_t, patchWidth), 3),
+            (offset_of!(dsurface_t, patchHeight), 3),
+        ] {
+            surface[field..field + 4].copy_from_slice(&v.to_le_bytes());
+        }
+        let mut lumps: [Vec<u8>; 17] = Default::default();
+        lumps[LUMP_ENTITIES] = b"{}\0".to_vec();
+        lumps[LUMP_SHADERS] = vec![0; size_of::<dshader_t>()];
+        lumps[LUMP_PLANES] = vec![0; size_of::<dplane_t>()];
+        lumps[LUMP_NODES] = [int(&[0, -1, -2]), vec![0; 24]].concat();
+        lumps[LUMP_LEAFS] = [int(&[0, 0]), vec![0; 24], int(&[0, 1, 0, 1]), int(&[-1, -1]), vec![0; 40]].concat();
+        lumps[LUMP_LEAFSURFACES] = int(&[0]);
+        lumps[LUMP_LEAFBRUSHES] = int(&[0]);
+        lumps[LUMP_MODELS] = [vec![0; 24], int(&[0, 1, 0, 1])].concat();
+        lumps[LUMP_BRUSHES] = int(&[0, 6, 0]);
+        lumps[LUMP_BRUSHSIDES] = vec![0; 6 * size_of::<dbrushside_t>()];
+        lumps[LUMP_DRAWVERTS] = vec![0; 9 * size_of::<drawVert_t>()];
+        lumps[LUMP_SURFACES] = surface;
+        lumps[LUMP_VISIBILITY] = [int(&[1, 1]), vec![1]].concat();
+
+        let mut d = vec![0u8; size_of::<dheader_t>()];
+        d[4..8].copy_from_slice(&BSP_VERSION.to_le_bytes());
+        let mut ofs = [0; 17];
+        for (n, l) in lumps.iter().enumerate() {
+            ofs[n] = d.len();
+            let at = offset_of!(dheader_t, lumps) + n * size_of::<lump_t>();
+            let entry = int(&[d.len() as i32, l.len() as i32]);
+            d[at..at + 8].copy_from_slice(&entry);
+            d.extend_from_slice(l);
+        }
+        (d, ofs)
+    }
+
+    #[test]
+    fn check_bsp_bounds() {
+        let (good, ofs) = bsp();
+        assert_eq!(check_bsp(&good), Ok(()));
+        assert!(check_bsp(&good[..good.len() - 1]).is_err());
+        assert!(check_bsp(&good[..size_of::<dheader_t>() - 1]).is_err());
+
+        let bad = |at: usize, v: i32| {
+            let mut d = good.clone();
+            d[at..at + 4].copy_from_slice(&v.to_le_bytes());
+            check_bsp(&d)
+        };
+        let lump = |n: usize| offset_of!(dheader_t, lumps) + n * size_of::<lump_t>();
+        assert!(bad(lump(LUMP_PLANES) + 4, 5).is_err()); // funny size
+        assert!(bad(lump(LUMP_NODES), -4).is_err());
+        assert!(bad(ofs[LUMP_NODES], 1).is_err()); // planeNum
+        assert!(bad(ofs[LUMP_NODES] + 4, 1).is_err()); // a child node
+        assert!(bad(ofs[LUMP_NODES] + 8, -3).is_err()); // a child leaf
+        assert!(bad(ofs[LUMP_LEAFS], 1).is_err()); // cluster past the visibility
+        assert!(bad(ofs[LUMP_LEAFS] + 4, -2).is_err()); // area
+        assert!(bad(ofs[LUMP_LEAFS] + offset_of!(dleaf_t, numLeafBrushes), 2).is_err());
+        assert!(bad(ofs[LUMP_LEAFS] + offset_of!(dleaf_t, firstLeafSurface), i32::MAX).is_err());
+        assert!(bad(ofs[LUMP_LEAFBRUSHES], 1).is_err());
+        assert!(bad(ofs[LUMP_LEAFSURFACES], -1).is_err());
+        assert!(bad(ofs[LUMP_MODELS] + offset_of!(dmodel_t, numBrushes), 2).is_err());
+        assert!(bad(ofs[LUMP_BRUSHES] + 4, 5).is_err()); // five sides
+        assert!(bad(ofs[LUMP_BRUSHES], 1).is_err()); // sides past the lump
+        assert!(bad(ofs[LUMP_BRUSHSIDES], 1).is_err()); // planeNum
+        assert!(bad(ofs[LUMP_SURFACES] + offset_of!(dsurface_t, firstVert), 1).is_err());
+        assert!(bad(ofs[LUMP_SURFACES] + offset_of!(dsurface_t, shaderNum), 1).is_err());
+        assert!(bad(ofs[LUMP_VISIBILITY], 9).is_err()); // more clusters than bits
+        assert!(bad(ofs[LUMP_VISIBILITY] + 4, 2).is_err()); // rows past the lump
+        let mut d = good.clone();
+        d[ofs[LUMP_ENTITIES] + 2] = b'x';
+        assert!(check_bsp(&d).is_err());
+    }
 }
