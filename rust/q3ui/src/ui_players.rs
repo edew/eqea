@@ -341,9 +341,9 @@ unsafe fn UI_SetLerpFrameAnimation(ci: *mut playerInfo_t, lf: *mut lerpFrame_t, 
         trap_Error(cstr_ptr(va!(c!("Bad animation number: %i"), newAnimation)));
     }
 
-    let anim = (*ci).animations.as_mut_ptr().offset(newAnimation as isize);
+    let anim = addr_of_mut!((*ci).animations[newAnimation as usize]);
 
-    (*lf).animation = anim;
+    (*lf).animation = Idx::some(newAnimation as usize);
     (*lf).animationTime = (*lf).frameTime.wrapping_add((*anim).initialLerp);
 }
 
@@ -356,7 +356,7 @@ unsafe fn UI_RunLerpFrame(ui: &mut Ui, ci: *mut playerInfo_t, lf: *mut lerpFrame
     let lf = &mut *lf;
 
     // see if the animation sequence is switching
-    if newAnimation != lf.animationNumber || lf.animation.is_null() {
+    if newAnimation != lf.animationNumber || lf.animation.is_none() {
         UI_SetLerpFrameAnimation(ci, lf, newAnimation);
     }
 
@@ -367,7 +367,7 @@ unsafe fn UI_RunLerpFrame(ui: &mut Ui, ci: *mut playerInfo_t, lf: *mut lerpFrame
         lf.oldFrameTime = lf.frameTime;
 
         // get the next frame based on the animation
-        let anim = &*lf.animation;
+        let anim = &(*ci).animations[lf.animation.get().unwrap()];
         if ui.players.dp_realtime < lf.animationTime {
             lf.frameTime = lf.animationTime; // initial lerp
         } else {

@@ -45,7 +45,8 @@ pub struct lerpFrame_t {
     pub pitching: qboolean,
     /// may include ANIM_TOGGLEBIT
     pub animationNumber: c_int,
-    pub animation: *mut animation_t,
+    /// in the playerInfo_t's animations
+    pub animation: Idx,
     /// time when the first frame of the animation will be exact
     pub animationTime: c_int,
 }

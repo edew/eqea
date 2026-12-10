@@ -90,7 +90,7 @@ pub unsafe extern "C-unwind" fn Item_SetFocus(item: *mut itemDef_t, x: f32, y: f
     }
 
     // bk001206 - this can be NULL.
-    parent = (*item).parent as *mut menuDef_t;
+    parent = parent_menu(item);
 
     // items can be enabled and disabled based on cvars
     if (*item).cvarFlags & (CVAR_ENABLE | CVAR_DISABLE) != 0 && Item_EnableShowViaCvar(item, CVAR_ENABLE) == 0 {
@@ -101,7 +101,7 @@ pub unsafe extern "C-unwind" fn Item_SetFocus(item: *mut itemDef_t, x: f32, y: f
         return qfalse;
     }
 
-    oldFocus = Menu_ClearFocus((*item).parent as *mut menuDef_t);
+    oldFocus = Menu_ClearFocus(parent_menu(item));
 
     if (*item).type_ == ITEM_TYPE_TEXT {
         let mut r: rectDef_t = (*item).textRect;
@@ -196,7 +196,7 @@ pub unsafe extern "C-unwind" fn Item_ListBox_ThumbDrawPosition(item: *mut itemDe
     let min: c_int;
     let max: c_int;
 
-    if sh().itemCapture == item {
+    if sh().itemCapture.is_some() && item_at(sh().itemCapture) == item {
         if (*item).window.flags & WINDOW_HORIZONTAL != 0 {
             min = c_dtoi((*item).window.rect.x as f64 + SCROLLBAR_SIZE + 1.0);
             max = c_dtoi(((*item).window.rect.x + (*item).window.rect.w) as f64 - 2.0 * SCROLLBAR_SIZE - 1.0);
@@ -943,20 +943,20 @@ pub unsafe extern "C-unwind" fn Item_TextField_HandleKey(item: *mut itemDef_t, m
         }
 
         if key == K_TAB as c_int || key == K_DOWNARROW as c_int || key == K_KP_DOWNARROW as c_int {
-            newItem = Menu_SetNextCursorItem((*item).parent as *mut menuDef_t);
+            newItem = Menu_SetNextCursorItem(parent_menu(item));
             if !newItem.is_null()
                 && ((*newItem).type_ == ITEM_TYPE_EDITFIELD || (*newItem).type_ == ITEM_TYPE_NUMERICFIELD)
             {
-                sh().g_editItem = newItem;
+                sh().g_editItem = item_ref(newItem);
             }
         }
 
         if key == K_UPARROW as c_int || key == K_KP_UPARROW as c_int {
-            newItem = Menu_SetPrevCursorItem((*item).parent as *mut menuDef_t);
+            newItem = Menu_SetPrevCursorItem(parent_menu(item));
             if !newItem.is_null()
                 && ((*newItem).type_ == ITEM_TYPE_EDITFIELD || (*newItem).type_ == ITEM_TYPE_NUMERICFIELD)
             {
-                sh().g_editItem = newItem;
+                sh().g_editItem = item_ref(newItem);
             }
         }
 
@@ -969,13 +969,13 @@ pub unsafe extern "C-unwind" fn Item_TextField_HandleKey(item: *mut itemDef_t, m
     qfalse
 }
 
-unsafe fn Scroll_ListBox_AutoFunc(p: *mut c_void) {
-    let si = p as *mut scrollInfo_t;
+unsafe fn Scroll_ListBox_AutoFunc() {
+    let si = addr_of_mut!(sh().scrollInfo);
     if (*sh().DC).realTime > (*si).nextScrollTime {
         // need to scroll which is done by simulating a click to the item
         // this is done a bit sideways as the autoscroll "knows" that the item is a listbox
         // so it calls it directly
-        Item_ListBox_HandleKey((*si).item, (*si).scrollKey, qtrue, qfalse);
+        Item_ListBox_HandleKey(item_at((*si).item), (*si).scrollKey, qtrue, qfalse);
         (*si).nextScrollTime = (*sh().DC).realTime.wrapping_add((*si).adjustValue);
     }
 
@@ -987,14 +987,14 @@ unsafe fn Scroll_ListBox_AutoFunc(p: *mut c_void) {
     }
 }
 
-unsafe fn Scroll_ListBox_ThumbFunc(p: *mut c_void) {
-    let si = p as *mut scrollInfo_t;
+unsafe fn Scroll_ListBox_ThumbFunc() {
+    let si = addr_of_mut!(sh().scrollInfo);
     let mut r = rectDef_t { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
     let mut pos: c_int;
     let max: c_int;
 
-    let listPtr = (*(*si).item).typeData as *mut listBoxDef_t;
-    let sitem = (*si).item;
+    let listPtr = (*item_at((*si).item)).typeData as *mut listBoxDef_t;
+    let sitem = item_at((*si).item);
     if (*sitem).window.flags & WINDOW_HORIZONTAL != 0 {
         if (*sh().DC).cursorx as f32 == (*si).xStart {
             return;
@@ -1040,7 +1040,7 @@ unsafe fn Scroll_ListBox_ThumbFunc(p: *mut c_void) {
         // need to scroll which is done by simulating a click to the item
         // this is done a bit sideways as the autoscroll "knows" that the item is a listbox
         // so it calls it directly
-        Item_ListBox_HandleKey((*si).item, (*si).scrollKey, qtrue, qfalse);
+        Item_ListBox_HandleKey(item_at((*si).item), (*si).scrollKey, qtrue, qfalse);
         (*si).nextScrollTime = (*sh().DC).realTime.wrapping_add((*si).adjustValue);
     }
 
@@ -1052,17 +1052,17 @@ unsafe fn Scroll_ListBox_ThumbFunc(p: *mut c_void) {
     }
 }
 
-unsafe fn Scroll_Slider_ThumbFunc(p: *mut c_void) {
+unsafe fn Scroll_Slider_ThumbFunc() {
     let x: f32;
     let mut value: f32;
     let mut cursorx: f32;
-    let si = p as *mut scrollInfo_t;
-    let editDef = (*(*si).item).typeData as *mut editFieldDef_t;
+    let si = addr_of_mut!(sh().scrollInfo);
+    let editDef = (*item_at((*si).item)).typeData as *mut editFieldDef_t;
 
-    if !(*(*si).item).text.is_null() {
-        x = (*(*si).item).textRect.x + (*(*si).item).textRect.w + 8.0;
+    if !(*item_at((*si).item)).text.is_null() {
+        x = (*item_at((*si).item)).textRect.x + (*item_at((*si).item)).textRect.w + 8.0;
     } else {
-        x = (*(*si).item).window.rect.x;
+        x = (*item_at((*si).item)).window.rect.x;
     }
 
     cursorx = (*sh().DC).cursorx as f32;
@@ -1076,7 +1076,7 @@ unsafe fn Scroll_Slider_ThumbFunc(p: *mut c_void) {
     value = (value as f64 / SLIDER_WIDTH) as f32;
     value *= (*editDef).maxVal - (*editDef).minVal;
     value += (*editDef).minVal;
-    (*sh().DC).setCVar.unwrap()((*(*si).item).cvar, va!(c"%f".as_ptr(), value as f64));
+    (*sh().DC).setCVar.unwrap()((*item_at((*si).item)).cvar, va!(c"%f".as_ptr(), value as f64));
 }
 
 pub unsafe extern "C-unwind" fn Item_StartCapture(item: *mut itemDef_t, key: c_int) {
@@ -1091,30 +1091,27 @@ pub unsafe extern "C-unwind" fn Item_StartCapture(item: *mut itemDef_t, key: c_i
                 sh().scrollInfo.adjustValue = SCROLL_TIME_START;
                 sh().scrollInfo.scrollKey = key;
                 sh().scrollInfo.scrollDir = if flags & WINDOW_LB_LEFTARROW != 0 { qtrue } else { qfalse };
-                sh().scrollInfo.item = item;
-                sh().captureData = addr_of_mut!(sh().scrollInfo) as *mut c_void;
+                sh().scrollInfo.item = item_ref(item);
                 sh().captureFunc = Some(Scroll_ListBox_AutoFunc);
-                sh().itemCapture = item;
+                sh().itemCapture = item_ref(item);
             } else if flags & WINDOW_LB_THUMB != 0 {
                 sh().scrollInfo.scrollKey = key;
-                sh().scrollInfo.item = item;
+                sh().scrollInfo.item = item_ref(item);
                 sh().scrollInfo.xStart = (*sh().DC).cursorx as f32;
                 sh().scrollInfo.yStart = (*sh().DC).cursory as f32;
-                sh().captureData = addr_of_mut!(sh().scrollInfo) as *mut c_void;
                 sh().captureFunc = Some(Scroll_ListBox_ThumbFunc);
-                sh().itemCapture = item;
+                sh().itemCapture = item_ref(item);
             }
         }
         ITEM_TYPE_SLIDER => {
             flags = Item_Slider_OverSlider(item, (*sh().DC).cursorx as f32, (*sh().DC).cursory as f32);
             if flags & WINDOW_LB_THUMB != 0 {
                 sh().scrollInfo.scrollKey = key;
-                sh().scrollInfo.item = item;
+                sh().scrollInfo.item = item_ref(item);
                 sh().scrollInfo.xStart = (*sh().DC).cursorx as f32;
                 sh().scrollInfo.yStart = (*sh().DC).cursory as f32;
-                sh().captureData = addr_of_mut!(sh().scrollInfo) as *mut c_void;
                 sh().captureFunc = Some(Scroll_Slider_ThumbFunc);
-                sh().itemCapture = item;
+                sh().itemCapture = item_ref(item);
             }
         }
         _ => {}
@@ -1170,11 +1167,10 @@ pub unsafe extern "C-unwind" fn Item_Slider_HandleKey(item: *mut itemDef_t, key:
 }
 
 pub unsafe extern "C-unwind" fn Item_HandleKey(item: *mut itemDef_t, key: c_int, down: qboolean) -> qboolean {
-    if !sh().itemCapture.is_null() {
-        Item_StopCapture(sh().itemCapture);
-        sh().itemCapture = null_mut();
+    if sh().itemCapture.is_some() {
+        Item_StopCapture(item_at(sh().itemCapture));
+        sh().itemCapture = None;
         sh().captureFunc = None;
-        sh().captureData = null_mut();
     } else {
         // bk001206 - parentheses
         if down != 0 && (key == K_MOUSE1 as c_int || key == K_MOUSE2 as c_int || key == K_MOUSE3 as c_int) {
@@ -1315,7 +1311,7 @@ pub unsafe extern "C-unwind" fn Menus_Activate(menu: *mut menuDef_t) {
         // Found in the C: only item.parent is set on this stack item; the
         // rest is zeroed here.
         let mut item: itemDef_t = std::mem::zeroed();
-        item.parent = menu as *mut c_void;
+        item.parent = menu_index(menu);
         Item_RunScript(&mut item, (*menu).onOpen);
     }
 
@@ -1395,21 +1391,21 @@ pub unsafe extern "C-unwind" fn Menu_HandleKey(menu: *mut menuDef_t, key: c_int,
 
     inHandler = qtrue;
     if sh().g_waitingForKey != 0 && down != 0 {
-        Item_Bind_HandleKey(sh().g_bindItem, key, down);
+        Item_Bind_HandleKey(item_at(sh().g_bindItem), key, down);
         inHandler = qfalse;
         return;
     }
 
     if sh().g_editingField != 0 && down != 0 {
-        if Item_TextField_HandleKey(sh().g_editItem, key) == 0 {
+        if Item_TextField_HandleKey(item_at(sh().g_editItem), key) == 0 {
             sh().g_editingField = qfalse;
-            sh().g_editItem = null_mut();
+            sh().g_editItem = None;
             inHandler = qfalse;
             return;
         } else if key == K_MOUSE1 as c_int || key == K_MOUSE2 as c_int || key == K_MOUSE3 as c_int {
             sh().g_editingField = qfalse;
-            sh().g_editItem = null_mut();
-            Display_MouseMove(null_mut(), (*sh().DC).cursorx, (*sh().DC).cursory);
+            sh().g_editItem = None;
+            Display_MouseMove(Idx::NONE, (*sh().DC).cursorx, (*sh().DC).cursory);
         } else if key == K_TAB as c_int || key == K_UPARROW as c_int || key == K_DOWNARROW as c_int {
             return;
         }
@@ -1479,7 +1475,7 @@ pub unsafe extern "C-unwind" fn Menu_HandleKey(menu: *mut menuDef_t, key: c_int,
                 // Found in the C: only it.parent is set on this stack
                 // item; the rest is zeroed here.
                 let mut it: itemDef_t = std::mem::zeroed();
-                it.parent = menu as *mut c_void;
+                it.parent = menu_index(menu);
                 Item_RunScript(&mut it, (*menu).onESC);
             }
         }
@@ -1499,7 +1495,7 @@ pub unsafe extern "C-unwind" fn Menu_HandleKey(menu: *mut menuDef_t, key: c_int,
                     {
                         (*item).cursorPos = 0;
                         sh().g_editingField = qtrue;
-                        sh().g_editItem = item;
+                        sh().g_editItem = item_ref(item);
                         (*sh().DC).setOverstrikeMode.unwrap()(qtrue);
                     }
                 } else if Rect_ContainsPoint(
@@ -1520,7 +1516,7 @@ pub unsafe extern "C-unwind" fn Menu_HandleKey(menu: *mut menuDef_t, key: c_int,
                 if (*item).type_ == ITEM_TYPE_EDITFIELD || (*item).type_ == ITEM_TYPE_NUMERICFIELD {
                     (*item).cursorPos = 0;
                     sh().g_editingField = qtrue;
-                    sh().g_editItem = item;
+                    sh().g_editItem = item_ref(item);
                     (*sh().DC).setOverstrikeMode.unwrap()(qtrue);
                 } else {
                     Item_Action(item);
@@ -1596,7 +1592,7 @@ pub unsafe extern "C-unwind" fn Item_SetTextExtents(
 
 pub unsafe extern "C-unwind" fn Item_TextColor(item: *mut itemDef_t, newColor: *mut vec4_t) {
     let mut lowLight: vec4_t = [0.0; 4];
-    let parent = (*item).parent as *mut menuDef_t;
+    let parent = parent_menu(item);
 
     Fade(
         addr_of_mut!((*item).window.flags),

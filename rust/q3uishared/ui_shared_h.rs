@@ -233,8 +233,8 @@ pub struct itemDef_s {
     pub textStyle: c_int,
     /// display text
     pub text: *const c_char,
-    /// menu owner
-    pub parent: *mut c_void,
+    /// menu owner: its number in ui_shared's Menus
+    pub parent: q3shared::index::Idx,
     /// handle to asset
     pub asset: qhandle_t,
     /// mouse enter script

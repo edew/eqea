@@ -989,7 +989,8 @@ pub struct cgs_t {
     pub eventHandling: qboolean,
     pub mouseCaptured: qboolean,
     pub sizingHud: qboolean,
-    pub capturedItem: *mut c_void,
+    /// the menu Display_CaptureItem found (a number in ui_shared's Menus)
+    pub capturedItem: Idx,
     pub activeCursor: qhandle_t,
     /// orders
     pub currentOrder: c_int,

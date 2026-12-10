@@ -2012,8 +2012,8 @@ unsafe fn CG_DrawTeamVote(mut cx: Cx) {
 unsafe fn CG_DrawScoreboard(mut cx: Cx) -> qboolean {
     #[cfg(missionpack)]
     {
-        if !cx.menuScoreboard.is_null() {
-            (*cx.menuScoreboard).window.flags &= !(WINDOW_FORCED as c_int);
+        if cx.menuScoreboard.is_some() {
+            (*menu_at(cx.menuScoreboard)).window.flags &= !(WINDOW_FORCED as c_int);
         }
         if cx.cv.cg_paused.integer != 0 {
             cx.cg.deferredPlayerLoading = 0;
@@ -2049,20 +2049,21 @@ unsafe fn CG_DrawScoreboard(mut cx: Cx) -> qboolean {
             }
         }
 
-        if cx.menuScoreboard.is_null() {
+        if cx.menuScoreboard.is_none() {
             if cx.cgs.gametype >= GT_TEAM {
-                cx.menuScoreboard = Menus_FindByName(c!("teamscore_menu"));
+                cx.menuScoreboard = menu_index(Menus_FindByName(c!("teamscore_menu")));
             } else {
-                cx.menuScoreboard = Menus_FindByName(c!("score_menu"));
+                cx.menuScoreboard = menu_index(Menus_FindByName(c!("score_menu")));
             }
         }
 
-        if !cx.menuScoreboard.is_null() {
+        if cx.menuScoreboard.is_some() {
+            let menu = menu_at(cx.menuScoreboard);
             if cx.firstTime != 0 {
-                CG_SetScoreSelection(cx, cx.menuScoreboard as *mut c_void);
+                CG_SetScoreSelection(cx, menu as *mut c_void);
                 cx.firstTime = qfalse;
             }
-            Menu_Paint(cx.menuScoreboard, qtrue);
+            Menu_Paint(menu, qtrue);
         }
 
         // load any models that have been deferred

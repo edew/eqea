@@ -6399,7 +6399,7 @@ pub unsafe extern "C-unwind" fn _UI_MouseEvent(dx: c_int, dy: c_int) {
     if Menu_Count() > 0 {
         //menuDef_t *menu = Menu_GetFocused();
         //Menu_HandleMouseMove(menu, uiInfo.uiDC.cursorx, uiInfo.uiDC.cursory);
-        Display_MouseMove(null_mut(), ui().uiInfo.uiDC.cursorx, ui().uiInfo.uiDC.cursory);
+        Display_MouseMove(Idx::NONE, ui().uiInfo.uiDC.cursorx, ui().uiInfo.uiDC.cursory);
     }
 }
 

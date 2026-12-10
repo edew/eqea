@@ -141,7 +141,7 @@ pub unsafe extern "C-unwind" fn Item_TextField_Paint(item: *mut itemDef_t) {
         (*sh().DC).getCVarString.unwrap()((*item).cvar, buff.as_mut_ptr(), core::mem::size_of::<[c_char; 1024]>() as c_int);
     }
 
-    parent = (*item).parent as *mut menuDef_t;
+    parent = parent_menu(item);
 
     if (*item).window.flags & WINDOW_HASFOCUS != 0 {
         lowLight[0] = (0.8 * (*parent).focusColor[0] as f64) as f32;
@@ -190,7 +190,7 @@ pub unsafe extern "C-unwind" fn Item_YesNo_Paint(item: *mut itemDef_t) {
     let mut newColor: vec4_t = [0.0; 4];
     let mut lowLight: vec4_t = [0.0; 4];
     let value: f32;
-    let parent = (*item).parent as *mut menuDef_t;
+    let parent = parent_menu(item);
 
     value = if !(*item).cvar.is_null() { (*sh().DC).getCVarValue.unwrap()((*item).cvar) } else { 0.0 };
 
@@ -231,7 +231,7 @@ pub unsafe extern "C-unwind" fn Item_Multi_Paint(item: *mut itemDef_t) {
     let mut newColor: vec4_t = [0.0; 4];
     let mut lowLight: vec4_t = [0.0; 4];
     let text: *const c_char;
-    let parent = (*item).parent as *mut menuDef_t;
+    let parent = parent_menu(item);
 
     if (*item).window.flags & WINDOW_HASFOCUS != 0 {
         lowLight[0] = (0.8 * (*parent).focusColor[0] as f64) as f32;
@@ -505,7 +505,7 @@ pub unsafe extern "C-unwind" fn Item_Slider_Paint(item: *mut itemDef_t) {
     let mut lowLight: vec4_t = [0.0; 4];
     let mut x: f32;
     let y: f32;
-    let parent = (*item).parent as *mut menuDef_t;
+    let parent = parent_menu(item);
 
     let _value: f32 = if !(*item).cvar.is_null() { (*sh().DC).getCVarValue.unwrap()((*item).cvar) } else { 0.0 };
 
@@ -549,7 +549,7 @@ pub unsafe extern "C-unwind" fn Item_Bind_Paint(item: *mut itemDef_t) {
     let mut lowLight: vec4_t = [0.0; 4];
     let value: f32;
     let mut maxChars: c_int = 0;
-    let parent = (*item).parent as *mut menuDef_t;
+    let parent = parent_menu(item);
     let editPtr = (*item).typeData as *mut editFieldDef_t;
     if !editPtr.is_null() {
         maxChars = (*editPtr).maxPaintChars;
@@ -558,7 +558,7 @@ pub unsafe extern "C-unwind" fn Item_Bind_Paint(item: *mut itemDef_t) {
     value = if !(*item).cvar.is_null() { (*sh().DC).getCVarValue.unwrap()((*item).cvar) } else { 0.0 };
 
     if (*item).window.flags & WINDOW_HASFOCUS != 0 {
-        if sh().g_bindItem == item {
+        if item_at(sh().g_bindItem) == item {
             lowLight[0] = 0.8f32 * 1.0f32;
             lowLight[1] = 0.8f32 * 0.0f32;
             lowLight[2] = 0.8f32 * 0.0f32;
@@ -619,11 +619,11 @@ pub unsafe extern "C-unwind" fn Item_Bind_HandleKey(item: *mut itemDef_t, key: c
     {
         if down != 0 && (key == K_MOUSE1 as c_int || key == K_ENTER as c_int) {
             sh().g_waitingForKey = qtrue;
-            sh().g_bindItem = item;
+            sh().g_bindItem = item_ref(item);
         }
         return qtrue;
     } else {
-        if sh().g_waitingForKey == 0 || sh().g_bindItem.is_null() {
+        if sh().g_waitingForKey == 0 || sh().g_bindItem.is_none() {
             return qtrue;
         }
 
@@ -645,7 +645,7 @@ pub unsafe extern "C-unwind" fn Item_Bind_HandleKey(item: *mut itemDef_t, key: c
                 }
                 Controls_SetConfig(qtrue);
                 sh().g_waitingForKey = qfalse;
-                sh().g_bindItem = null_mut();
+                sh().g_bindItem = None;
                 return qtrue;
             }
 
@@ -1021,12 +1021,12 @@ pub unsafe extern "C-unwind" fn Item_OwnerDraw_Paint(item: *mut itemDef_t) {
     if item.is_null() {
         return;
     }
-    let _parent = (*item).parent as *mut menuDef_t;
+    let _parent = parent_menu(item);
 
     if let Some(ownerDrawItem) = (*sh().DC).ownerDrawItem {
         let mut color: vec4_t;
         let mut lowLight: vec4_t = [0.0; 4];
-        let parent = (*item).parent as *mut menuDef_t;
+        let parent = parent_menu(item);
         Fade(
             addr_of_mut!((*item).window.flags),
             addr_of_mut!((*item).window.foreColor[3]),
@@ -1145,7 +1145,7 @@ pub unsafe extern "C-unwind" fn Item_Paint(item: *mut itemDef_t) {
     if item.is_null() {
         return;
     }
-    let parent = (*item).parent as *mut menuDef_t;
+    let parent = parent_menu(item);
     red[3] = 1.0;
     red[0] = red[3];
     red[2] = 0.0;
@@ -1396,17 +1396,12 @@ pub unsafe extern "C-unwind" fn Menus_AnyFullScreenVisible() -> qboolean {
 pub unsafe extern "C-unwind" fn Menus_ActivateByName(p: *const c_char) -> *mut menuDef_t {
     let menus = addr_of_mut!(sh().Menus) as *mut menuDef_t;
     let mut m: *mut menuDef_t = null_mut();
-    let focus = Menu_GetFocused();
     let mut i: c_int = 0;
     while i < sh().menuCount {
         let mi = menus.offset(i as isize);
         if Q_stricmp((*mi).window.name, p) == 0 {
             m = mi;
             Menus_Activate(m);
-            if sh().openMenuCount < MAX_OPEN_MENUS && !focus.is_null() {
-                sh().menuStack[sh().openMenuCount as usize] = focus;
-                sh().openMenuCount += 1;
-            }
         } else {
             (*mi).window.flags &= !WINDOW_HASFOCUS;
         }
@@ -1434,7 +1429,7 @@ pub unsafe extern "C-unwind" fn Menu_HandleMouseMove(menu: *mut menuDef_t, x: f3
         return;
     }
 
-    if !sh().itemCapture.is_null() {
+    if sh().itemCapture.is_some() {
         //Item_MouseMove(itemCapture, x, y);
         return;
     }

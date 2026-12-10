@@ -154,7 +154,9 @@ struct servernode_t {
 #[derive(Copy, Clone)]
 struct table_t {
     buff: [c_char; MAX_LISTBOXWIDTH as usize],
-    servernode: *mut servernode_t,
+    /// the row's server: ui.servers.lists[list].nodes[node]
+    list: usize,
+    node: usize,
 }
 
 #[repr(C)]
@@ -343,10 +345,13 @@ unsafe fn ArenaServers_qsort(ui: &mut Ui, g_arenaservers: *mut arenaservers_t) {
 ArenaServers_Go
 =================
 */
-unsafe fn ArenaServers_Go(g_arenaservers: *mut arenaservers_t) {
-    let servernode = (*(*g_arenaservers).table.as_ptr().offset((*g_arenaservers).list.curvalue as isize)).servernode;
-    if !servernode.is_null() {
-        trap_Cmd_ExecuteText(EXEC_APPEND as c_int, cstr_ptr(va!(c!("connect %s\n"), (*servernode).adrstr.as_ptr())));
+unsafe fn ArenaServers_Go(ui: &mut Ui, g_arenaservers: *mut arenaservers_t) {
+    let g = &*g_arenaservers;
+    // the C's NULL check was for a row the table never filled
+    if g.list.curvalue < g.list.numitems {
+        let row = &g.table[g.list.curvalue as usize];
+        let servernode = &ui.servers.lists[row.list].nodes[row.node];
+        trap_Cmd_ExecuteText(EXEC_APPEND as c_int, cstr_ptr(va!(c!("connect %s\n"), servernode.adrstr.as_ptr())));
     }
 }
 
@@ -355,18 +360,13 @@ unsafe fn ArenaServers_Go(g_arenaservers: *mut arenaservers_t) {
 ArenaServers_UpdatePicture
 =================
 */
-unsafe fn ArenaServers_UpdatePicture(g_arenaservers: *mut arenaservers_t) {
+unsafe fn ArenaServers_UpdatePicture(ui: &mut Ui, g_arenaservers: *mut arenaservers_t) {
     if (*g_arenaservers).list.numitems == 0 {
         (*g_arenaservers).mappic.generic.name = null_mut();
     } else {
-        let servernodeptr =
-            (*(*g_arenaservers).table.as_ptr().offset((*g_arenaservers).list.curvalue as isize)).servernode;
-        com_sprintf!(
-            (*g_arenaservers).picname.as_mut_ptr(),
-            64,
-            c!("levelshots/%s.tga"),
-            (*servernodeptr).mapname.as_ptr(),
-        );
+        let row = &(*g_arenaservers).table[(*g_arenaservers).list.curvalue as usize];
+        let servernode = &ui.servers.lists[row.list].nodes[row.node];
+        com_sprintf!((*g_arenaservers).picname.as_mut_ptr(), 64, c!("levelshots/%s.tga"), servernode.mapname.as_ptr(),);
         (*g_arenaservers).mappic.generic.name = (*g_arenaservers).picname.as_mut_ptr();
     }
 
@@ -462,19 +462,19 @@ unsafe fn ArenaServers_UpdateMenu(ui: &mut Ui, g_arenaservers: *mut arenaservers
         g.list.top = 0;
 
         // update picture
-        ArenaServers_UpdatePicture(g_arenaservers);
+        ArenaServers_UpdatePicture(ui, g_arenaservers);
         return;
     }
 
     // build list box strings - apply culling filters
-    let mut servernodeptr = ui.servers.lists[g.shown].nodes.as_mut_ptr();
     let count = ui.servers.lists[g.shown].num;
     let mut j: c_int = 0;
     let mut i: c_int = 0;
     while i < count {
-        let sn = &*servernodeptr;
-        let tableptr = &mut *g.table.as_mut_ptr().offset(j as isize);
-        tableptr.servernode = servernodeptr;
+        let sn = &ui.servers.lists[g.shown].nodes[i as usize];
+        let tableptr = &mut g.table[j as usize];
+        tableptr.list = g.shown;
+        tableptr.node = i as usize;
         let buff = tableptr.buff.as_mut_ptr();
 
         'cull: {
@@ -545,7 +545,6 @@ unsafe fn ArenaServers_UpdateMenu(ui: &mut Ui, g_arenaservers: *mut arenaservers
             j += 1;
         }
         i += 1;
-        servernodeptr = servernodeptr.add(1);
     }
 
     g.list.numitems = j;
@@ -553,7 +552,7 @@ unsafe fn ArenaServers_UpdateMenu(ui: &mut Ui, g_arenaservers: *mut arenaservers
     g.list.top = 0;
 
     // update picture
-    ArenaServers_UpdatePicture(g_arenaservers);
+    ArenaServers_UpdatePicture(ui, g_arenaservers);
 }
 
 /*
@@ -572,8 +571,8 @@ unsafe fn ArenaServers_Remove(ui: &mut Ui, g_arenaservers: *mut arenaservers_t) 
     // remove selected item from display list
     // items are in scattered order due to sort and cull
     // perform delete on list box contents, resync all lists
-    let tableptr = &*g.table.as_ptr().offset(g.list.curvalue as isize);
-    let servernodeptr = tableptr.servernode;
+    let row = g.table[g.list.curvalue as usize];
+    let servernodeptr = addr_of!(ui.servers.lists[row.list].nodes[row.node]);
 
     // find address in master list
     i = 0;
@@ -600,7 +599,7 @@ unsafe fn ArenaServers_Remove(ui: &mut Ui, g_arenaservers: *mut arenaservers_t) 
     // find address in server list
     i = 0;
     while i < ui.servers.lists[LIST_FAVORITE].num {
-        if addr_of_mut!(ui.servers.lists[LIST_FAVORITE].nodes[i as usize]) == servernodeptr {
+        if row.list == LIST_FAVORITE && row.node == i as usize {
             break;
         }
         i += 1;
@@ -1252,7 +1251,7 @@ unsafe fn ArenaServers_Event(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
 
         ID_LIST => {
             if event == QM_GOTFOCUS {
-                ArenaServers_UpdatePicture(g_arenaservers);
+                ArenaServers_UpdatePicture(ui, g_arenaservers);
             }
         }
 
@@ -1276,7 +1275,7 @@ unsafe fn ArenaServers_Event(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
 
         ID_CREATE => UI_StartServerMenu(ui, qtrue),
 
-        ID_CONNECT => ArenaServers_Go(g_arenaservers),
+        ID_CONNECT => ArenaServers_Go(ui, g_arenaservers),
 
         ID_REMOVE => {
             ArenaServers_Remove(ui, g_arenaservers);

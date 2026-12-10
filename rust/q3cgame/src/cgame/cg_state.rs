@@ -29,7 +29,8 @@ pub struct CgState {
     /// the vmCvar_ts (cg_main.c's cvarTable and the extern ones)
     pub cv: CgCvars,
     #[cfg(missionpack)]
-    pub menuScoreboard: *mut menuDef_t,
+    /// a number in ui_shared's Menus
+    pub menuScoreboard: Idx,
     pub drawTeamOverlayModificationCount: c_int,
     pub sortedTeamPlayers: [c_int; TEAM_MAXOVERLAY as usize],
     pub numSortedTeamPlayers: c_int,

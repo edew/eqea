@@ -1294,7 +1294,7 @@ pub unsafe extern "C-unwind" fn MenuParse_itemDef(item: *mut itemDef_t, handle: 
         }
         Item_InitControls((*menu).items[n]);
         (*menu).itemCount += 1;
-        (*(*menu).items[n]).parent = menu as *mut c_void;
+        (*(*menu).items[n]).parent = menu_index(menu);
     }
     qtrue
 }
@@ -1395,7 +1395,7 @@ pub unsafe extern "C-unwind" fn Menu_Count() -> c_int {
 pub unsafe extern "C-unwind" fn Menu_PaintAll() {
     let mut i: c_int;
     if let Some(f) = sh().captureFunc {
-        f(sh().captureData);
+        f();
     }
 
     i = 0;
@@ -1415,7 +1415,8 @@ pub unsafe extern "C-unwind" fn Menu_Reset() {
 }
 
 #[allow(dead_code)] // the missionpack cgame's; the ui (q3ui-mp) does not call it
-pub unsafe extern "C-unwind" fn Display_CaptureItem(x: c_int, y: c_int) -> *mut c_void {
+/// The number in Menus of the menu under (x, y).
+pub unsafe fn Display_CaptureItem(x: c_int, y: c_int) -> Idx {
     let mut i: c_int;
 
     i = 0;
@@ -1423,17 +1424,18 @@ pub unsafe extern "C-unwind" fn Display_CaptureItem(x: c_int, y: c_int) -> *mut 
         // turn off focus each item
         // menu->items[i].window.flags &= ~WINDOW_HASFOCUS;
         if Rect_ContainsPoint(addr_of_mut!(sh().Menus[i as usize].window.rect), x as f32, y as f32) != 0 {
-            return addr_of_mut!(sh().Menus[i as usize]) as *mut c_void;
+            return Idx::some(i as usize);
         }
         i += 1;
     }
-    null_mut()
+    Idx::NONE
 }
 
 // FIXME:
-pub unsafe extern "C-unwind" fn Display_MouseMove(p: *mut c_void, x: c_int, y: c_int) -> qboolean {
+/// `p`: a number in Menus, from Display_CaptureItem.
+pub unsafe fn Display_MouseMove(p: Idx, x: c_int, y: c_int) -> qboolean {
     let mut i: c_int;
-    let mut menu = p as *mut menuDef_t;
+    let mut menu = menu_at(p);
 
     if menu.is_null() {
         menu = Menu_GetFocused();
@@ -1476,7 +1478,7 @@ pub unsafe extern "C-unwind" fn Display_CursorType(x: c_int, y: c_int) -> c_int 
 
 #[allow(dead_code)] // the missionpack cgame's; the ui (q3ui-mp) does not call it
 pub unsafe extern "C-unwind" fn Display_HandleKey(key: c_int, down: qboolean, x: c_int, y: c_int) {
-    let mut menu = Display_CaptureItem(x, y) as *mut menuDef_t;
+    let mut menu = menu_at(Display_CaptureItem(x, y));
     if menu.is_null() {
         menu = Menu_GetFocused();
     }

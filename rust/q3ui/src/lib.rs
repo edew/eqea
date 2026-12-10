@@ -49,6 +49,7 @@ impl<T> std::ops::Deref for Table<T> {
     }
 }
 
+pub use q3shared::index::{Idx, ListPool};
 pub use q3shared::libc::*;
 pub use q3shared::q_math::*;
 pub use q3shared::q_shared::*;

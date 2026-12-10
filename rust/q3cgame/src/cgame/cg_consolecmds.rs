@@ -89,15 +89,16 @@ unsafe extern "C-unwind" fn CG_LoadHud_f(mut cx: Cx) {
     }
 
     CG_LoadMenus(cx, hudSet);
-    cx.menuScoreboard = null_mut();
+    cx.menuScoreboard = Idx::NONE;
 }
 
 #[cfg(missionpack)]
 unsafe fn scroll_scores(cx: Cx, down: qboolean) {
-    if !cx.menuScoreboard.is_null() && cx.cg.scoreBoardShowing != 0 {
-        Menu_ScrollFeeder(cx.menuScoreboard, FEEDER_SCOREBOARD, down);
-        Menu_ScrollFeeder(cx.menuScoreboard, FEEDER_REDTEAM_LIST, down);
-        Menu_ScrollFeeder(cx.menuScoreboard, FEEDER_BLUETEAM_LIST, down);
+    if cx.menuScoreboard.is_some() && cx.cg.scoreBoardShowing != 0 {
+        let menu = menu_at(cx.menuScoreboard);
+        Menu_ScrollFeeder(menu, FEEDER_SCOREBOARD, down);
+        Menu_ScrollFeeder(menu, FEEDER_REDTEAM_LIST, down);
+        Menu_ScrollFeeder(menu, FEEDER_BLUETEAM_LIST, down);
     }
 }
 

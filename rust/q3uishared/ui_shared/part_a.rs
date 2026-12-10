@@ -36,7 +36,7 @@ pub struct scrollInfo_s {
     pub scrollKey: c_int,
     pub xStart: f32,
     pub yStart: f32,
-    pub item: *mut itemDef_t,
+    pub item: Option<ItemRef>,
     pub scrollDir: qboolean,
 }
 pub type scrollInfo_t = scrollInfo_s;
@@ -59,20 +59,18 @@ struct UiShared {
     scrollInfo: scrollInfo_t,
     // The C's `static void (*captureFunc)(void *p)`: the functions stored
     // here (Scroll_ListBox_AutoFunc, ...) are static, so private Rust fns.
-    captureFunc: Option<unsafe fn(p: *mut c_void)>,
-    captureData: *mut c_void,
-    itemCapture: *mut itemDef_t, // item that has the mouse captured ( if any )
+    // The C's captureData was always &scrollInfo, which they read.
+    captureFunc: Option<unsafe fn()>,
+    itemCapture: Option<ItemRef>, // item that has the mouse captured ( if any )
     /// Init_Display's: the includer's display context (the ui's
     /// uiInfo.uiDC, the cgame's cgDC)
     DC: *mut displayContextDef_t,
     g_waitingForKey: qboolean,
     g_editingField: qboolean,
-    g_bindItem: *mut itemDef_t,
-    g_editItem: *mut itemDef_t,
+    g_bindItem: Option<ItemRef>,
+    g_editItem: Option<ItemRef>,
     Menus: [menuDef_t; MAX_MENUS as usize], // defined menus
     menuCount: c_int,                       // how many
-    menuStack: [*mut menuDef_t; MAX_OPEN_MENUS as usize],
-    openMenuCount: c_int,
     debugMode: qboolean,
     lastListBoxClickTime: c_int,
     /// the menu memory pool (MEM_POOL_SIZE bytes once UI_Alloc first runs)
@@ -106,21 +104,18 @@ impl UiShared {
                 scrollKey: 0,
                 xStart: 0.0,
                 yStart: 0.0,
-                item: null_mut(),
+                item: None,
                 scrollDir: qfalse,
             },
             captureFunc: None,
-            captureData: null_mut(),
-            itemCapture: null_mut(),
+            itemCapture: None,
             DC: null_mut(),
             g_waitingForKey: qfalse,
             g_editingField: qfalse,
-            g_bindItem: null_mut(),
-            g_editItem: null_mut(),
+            g_bindItem: None,
+            g_editItem: None,
             Menus: unsafe { std::mem::zeroed() },
             menuCount: 0,
-            menuStack: [null_mut(); MAX_OPEN_MENUS as usize],
-            openMenuCount: 0,
             debugMode: qfalse,
             lastListBoxClickTime: 0,
             memoryPool: Vec::new(),
@@ -165,6 +160,57 @@ static UI_SHARED: Global<UiShared> = Global::new(UiShared::new());
 #[inline(always)]
 unsafe fn sh() -> &'static mut UiShared {
     UI_SHARED.get()
+}
+
+/// An item a menu lists (the C's pointer to it): its menu's number in
+/// Menus and its slot in the menu's items.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub struct ItemRef {
+    menu: u16,
+    slot: u16,
+}
+
+/// The number in Menus of `menu`, one of them (NONE for NULL).
+pub unsafe fn menu_index(menu: *const menuDef_t) -> Idx {
+    if menu.is_null() {
+        return Idx::NONE;
+    }
+    let off = (menu as usize).wrapping_sub(sh().Menus.as_ptr() as usize);
+    let i = off / size_of::<menuDef_t>();
+    assert!(off % size_of::<menuDef_t>() == 0 && i < MAX_MENUS as usize, "menu_index: not one of Menus");
+    Idx::some(i)
+}
+
+/// The menu numbered `i` in Menus (NULL for NONE).
+pub unsafe fn menu_at(i: Idx) -> *mut menuDef_t {
+    match i.get() {
+        Some(i) => addr_of_mut!(sh().Menus[i]),
+        None => null_mut(),
+    }
+}
+
+/// The menu that owns `item` (its parent; NULL for none).
+unsafe fn parent_menu(item: *const itemDef_t) -> *mut menuDef_t {
+    menu_at((*item).parent)
+}
+
+/// `item`, which its parent menu lists, as an ItemRef (None for NULL).
+unsafe fn item_ref(item: *mut itemDef_t) -> Option<ItemRef> {
+    if item.is_null() {
+        return None;
+    }
+    let menu = (*item).parent.get().expect("item_ref: an item outside the menus");
+    let m = &sh().Menus[menu];
+    let slot = m.items[..m.itemCount as usize].iter().position(|&i| i == item).expect("item_ref: not listed by its menu");
+    Some(ItemRef { menu: menu as u16, slot: slot as u16 })
+}
+
+/// The item `r` names (NULL for None).
+unsafe fn item_at(r: Option<ItemRef>) -> *mut itemDef_t {
+    match r {
+        Some(r) => sh().Menus[r.menu as usize].items[r.slot as usize],
+        None => null_mut(),
+    }
 }
 
 /*
@@ -333,7 +379,6 @@ pub unsafe extern "C-unwind" fn String_Init() {
     sh().strHandleCount = 0;
     sh().strPoolIndex = 0;
     sh().menuCount = 0;
-    sh().openMenuCount = 0;
     UI_InitMemory();
     if !sh().DC.is_null() && (*sh().DC).getBindingBuf.is_some() {
         Controls_GetConfig();
@@ -845,11 +890,11 @@ pub unsafe extern "C-unwind" fn Item_UpdatePosition(item: *mut itemDef_t) {
     let mut y: f32;
     let menu: *mut menuDef_t;
 
-    if item.is_null() || (*item).parent.is_null() {
+    if item.is_null() || (*item).parent.is_none() {
         return;
     }
 
-    menu = (*item).parent as *mut menuDef_t;
+    menu = parent_menu(item);
 
     x = (*menu).window.rect.x;
     y = (*menu).window.rect.y;
@@ -1063,7 +1108,7 @@ pub unsafe extern "C-unwind" fn Script_SetItemColor(item: *mut itemDef_t, args: 
     if String_Parse(args, &mut itemname) != 0 && String_Parse(args, &mut name) != 0 {
         let mut item2: *mut itemDef_t;
         let mut j: c_int;
-        let count: c_int = Menu_ItemsMatchingGroup((*item).parent as *mut menuDef_t, itemname);
+        let count: c_int = Menu_ItemsMatchingGroup(parent_menu(item), itemname);
 
         if Color_Parse(args, &mut color) == 0 {
             return;
@@ -1071,7 +1116,7 @@ pub unsafe extern "C-unwind" fn Script_SetItemColor(item: *mut itemDef_t, args: 
 
         j = 0;
         while j < count {
-            item2 = Menu_GetMatchingItemByNumber((*item).parent as *mut menuDef_t, j, itemname);
+            item2 = Menu_GetMatchingItemByNumber(parent_menu(item), j, itemname);
             if !item2.is_null() {
                 out = null_mut();
                 if Q_stricmp(name, c!("backcolor")) == 0 {
@@ -1160,7 +1205,7 @@ unsafe fn Menu_RunCloseScript(menu: *mut menuDef_t) {
         // Found in the C: every field but parent is left uninitialised;
         // zeroed here.
         let mut item: itemDef_t = std::mem::zeroed();
-        item.parent = menu as *mut c_void;
+        item.parent = menu_index(menu);
         Item_RunScript(&mut item, (*menu).onClose);
     }
 }
@@ -1187,28 +1232,28 @@ pub unsafe extern "C-unwind" fn Menus_CloseAll() {
 pub unsafe extern "C-unwind" fn Script_Show(item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut name: *const c_char = null();
     if String_Parse(args, &mut name) != 0 {
-        Menu_ShowItemByName((*item).parent as *mut menuDef_t, name, qtrue);
+        Menu_ShowItemByName(parent_menu(item), name, qtrue);
     }
 }
 
 pub unsafe extern "C-unwind" fn Script_Hide(item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut name: *const c_char = null();
     if String_Parse(args, &mut name) != 0 {
-        Menu_ShowItemByName((*item).parent as *mut menuDef_t, name, qfalse);
+        Menu_ShowItemByName(parent_menu(item), name, qfalse);
     }
 }
 
 pub unsafe extern "C-unwind" fn Script_FadeIn(item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut name: *const c_char = null();
     if String_Parse(args, &mut name) != 0 {
-        Menu_FadeItemByName((*item).parent as *mut menuDef_t, name, qfalse);
+        Menu_FadeItemByName(parent_menu(item), name, qfalse);
     }
 }
 
 pub unsafe extern "C-unwind" fn Script_FadeOut(item: *mut itemDef_t, args: *mut *mut c_char) {
     let mut name: *const c_char = null();
     if String_Parse(args, &mut name) != 0 {
-        Menu_FadeItemByName((*item).parent as *mut menuDef_t, name, qtrue);
+        Menu_FadeItemByName(parent_menu(item), name, qtrue);
     }
 }
 
@@ -1289,7 +1334,7 @@ pub unsafe extern "C-unwind" fn Script_Transition(item: *mut itemDef_t, args: *m
             && Int_Parse(args, &mut time) != 0
             && Float_Parse(args, &mut amt) != 0
         {
-            Menu_TransitionItemByName((*item).parent as *mut menuDef_t, name, rectFrom, rectTo, time, amt);
+            Menu_TransitionItemByName(parent_menu(item), name, rectFrom, rectTo, time, amt);
         }
     }
 }
@@ -1337,7 +1382,7 @@ pub unsafe extern "C-unwind" fn Script_Orbit(item: *mut itemDef_t, args: *mut *m
             && Float_Parse(args, &mut cy) != 0
             && Int_Parse(args, &mut time) != 0
         {
-            Menu_OrbitItemByName((*item).parent as *mut menuDef_t, name, x, y, cx, cy, time);
+            Menu_OrbitItemByName(parent_menu(item), name, x, y, cx, cy, time);
         }
     }
 }
@@ -1347,12 +1392,12 @@ pub unsafe extern "C-unwind" fn Script_SetFocus(item: *mut itemDef_t, args: *mut
     let focusItem: *mut itemDef_t;
 
     if String_Parse(args, &mut name) != 0 {
-        focusItem = Menu_FindItemByName((*item).parent as *mut menuDef_t, name);
+        focusItem = Menu_FindItemByName(parent_menu(item), name);
         if !focusItem.is_null()
             && (*focusItem).window.flags & WINDOW_DECORATION == 0
             && (*focusItem).window.flags & WINDOW_HASFOCUS == 0
         {
-            Menu_ClearFocus((*item).parent as *mut menuDef_t);
+            Menu_ClearFocus(parent_menu(item));
             (*focusItem).window.flags |= WINDOW_HASFOCUS;
             if !(*focusItem).onFocus.is_null() {
                 Item_RunScript(focusItem, (*focusItem).onFocus);

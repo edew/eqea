@@ -2110,10 +2110,10 @@ pub unsafe extern "C-unwind" fn CG_MouseEvent(mut cx: Cx, x: c_int, y: c_int) {
         cx.cgs.activeCursor = cx.cgs.media.sizeCursor;
     }
 
-    if !cx.cgs.capturedItem.is_null() {
+    if cx.cgs.capturedItem.is_some() {
         Display_MouseMove(cx.cgs.capturedItem, x, y);
     } else {
-        Display_MouseMove(null_mut(), cx.cgs.cursorX, cx.cgs.cursorY);
+        Display_MouseMove(Idx::NONE, cx.cgs.cursorX, cx.cgs.cursorY);
     }
 }
 
@@ -2168,8 +2168,8 @@ pub unsafe extern "C-unwind" fn CG_KeyEvent(mut cx: Cx, key: c_int, down: qboole
 
     Display_HandleKey(key, down, cx.cgs.cursorX, cx.cgs.cursorY);
 
-    if !cx.cgs.capturedItem.is_null() {
-        cx.cgs.capturedItem = null_mut();
+    if cx.cgs.capturedItem.is_some() {
+        cx.cgs.capturedItem = Idx::NONE;
     } else {
         if key == K_MOUSE2 as c_int && down != 0 {
             cx.cgs.capturedItem = Display_CaptureItem(cx.cgs.cursorX, cx.cgs.cursorY);
