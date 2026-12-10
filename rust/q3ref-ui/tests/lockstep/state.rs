@@ -272,9 +272,13 @@ fn rust_key(s: &Sym, c_locals: &HashMap<(String, String), String>, c_globals: &s
 }
 
 /// When the tests compare the two modules' state (LOCKSTEP_STATE): after
-/// every module call (`call`, the default), after every step (`step`), or
-/// never (`off`: the calls, syscalls and console output are still
-/// compared, as in a refactor that changes the Rust module's globals).
+/// every module call (`call`, the default with Q3H_STATE=1), after every
+/// step (`step`), or never (`off`, the default: the calls, syscalls and
+/// console output are still compared, so a refactor of the Rust module's
+/// globals doesn't break the comparison). The state, the syscalls'
+/// pointers named by the global they point into, and the baseline of C
+/// globals without a Rust counterpart are the module's internal layout:
+/// for diagnosis only.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum StateMode {
     Call,
@@ -287,7 +291,9 @@ impl StateMode {
         match std::env::var("LOCKSTEP_STATE").as_deref() {
             Ok("step") => StateMode::Step,
             Ok("off") => StateMode::Off,
-            Ok("call") | Err(_) => StateMode::Call,
+            Ok("call") => StateMode::Call,
+            Err(_) if q3testkit::state::enabled() => StateMode::Call,
+            Err(_) => StateMode::Off,
             Ok(v) => panic!("LOCKSTEP_STATE must be call, step or off, not {v:?}"),
         }
     }

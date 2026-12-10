@@ -21,7 +21,8 @@
 //! syscall they made, normalised (call number, arguments as the engine
 //! reads them: strings by content, floats by bits, structs by bytes,
 //! pointers to the module's variables by name), what the host answered,
-//! and the vmMain return values; then the state: every global and static
+//! and the vmMain return values, and the console output; then, with
+//! LOCKSTEP_STATE=call (or Q3H_STATE=1), the state: every global and static
 //! variable of the module, field by field, laid out from the C module's
 //! DWARF (pointers by what they point to: function names, strings,
 //! variable+offset). The first difference stops the run with the case
@@ -35,10 +36,11 @@
 //!
 //! Environment: LOCKSTEP_SEED (base seed, default 1), LOCKSTEP_CASES
 //! (default 8), LOCKSTEP_STEPS (input steps per case, default 3000),
-//! LOCKSTEP_CASE (run only that case), LOCKSTEP_STATE (call: compare the
-//! state after every module call, the default; step: after every step;
-//! off: never, for refactors of the Rust module's globals; the C variables
-//! without a Rust counterpart are checked against UNMATCHED all the same),
+//! LOCKSTEP_CASE (run only that case), LOCKSTEP_STATE (off: no internal
+//! state compared, the default; call: the state after every module call,
+//! the default with Q3H_STATE=1; step: after every step; with call or step
+//! the syscalls' pointers are named by the global they point into and the
+//! C variables without a Rust counterpart are checked against UNMATCHED),
 //! LOCKSTEP_VERBOSE=1 (each step; 2: with all calls and syscalls),
 //! LOCKSTEP_C_SO (another build of the C module, e.g. with gcov).
 //!
@@ -787,7 +789,9 @@ fn lockstep() {
             st.unmatched.len(),
             st.unmatched
         );
-        st.check_unmatched(UNMATCHED);
+        if mode != state::StateMode::Off {
+            st.check_unmatched(UNMATCHED);
+        }
         let objs_c: *const state::Objects = &st.c_objs;
         let objs_r: *const state::Objects = &st.r_objs;
         let mut cmod = Some(cmod);
@@ -801,8 +805,12 @@ fn lockstep() {
             let mut rng = Rng::new(cseed);
             let s = setup(&mut rng);
             let mut p = Pair { c: Host::new(cmod.take().unwrap(), s.clone()), r: Host::new(rmod.take().unwrap(), s) };
-            p.c.objs = Some(objs_c);
-            p.r.objs = Some(objs_r);
+            // the syscalls' pointers named by the module global they point
+            // into (internal layout): with the state comparison only
+            if mode != state::StateMode::Off {
+                p.c.objs = Some(objs_c);
+                p.r.objs = Some(objs_r);
+            }
             let label = |step: usize, what: &str| format!("case {case} (seed {cseed}), step {step}: {what}");
             both(&mut p, &st, &label(0, "start"), at_ends, &|h| {
                 h.part.fresh();

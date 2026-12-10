@@ -27,7 +27,8 @@
 //!
 //! Environment as lockstep.rs's: LOCKSTEP_SEED, LOCKSTEP_CASES (default 6,
 //! 2 in a debug build), LOCKSTEP_STEPS (default 2500, 300 in a debug
-//! build), LOCKSTEP_CASE, LOCKSTEP_STATE (call | step | off), LOCKSTEP_VERBOSE.
+//! build), LOCKSTEP_CASE, LOCKSTEP_STATE (off, the default | call, the default with Q3H_STATE=1 |
+//! step), LOCKSTEP_VERBOSE.
 //! The paks: q3testkit::paks (baseq3 and missionpack: Q3H_PAKS /
 //! Q3H_MP_PAKS, the reference install, Steam's).
 
@@ -1114,7 +1115,9 @@ fn lockstep_mp() {
             st.unmatched.len(),
             st.unmatched
         );
-        st.check_unmatched(UNMATCHED);
+        if mode != state::StateMode::Off {
+            st.check_unmatched(UNMATCHED);
+        }
         let objs_c: *const state::Objects = &st.c_objs;
         let objs_r: *const state::Objects = &st.r_objs;
         let mut cmod = Some(cmod);
@@ -1128,8 +1131,12 @@ fn lockstep_mp() {
             let mut rng = Rng::new(cseed);
             let s = setup(&mut rng);
             let mut p = Pair { c: Host::new(cmod.take().unwrap(), s.clone()), r: Host::new(rmod.take().unwrap(), s) };
-            p.c.objs = Some(objs_c);
-            p.r.objs = Some(objs_r);
+            // the syscalls' pointers named by the module global they point
+            // into (internal layout): with the state comparison only
+            if mode != state::StateMode::Off {
+                p.c.objs = Some(objs_c);
+                p.r.objs = Some(objs_r);
+            }
             let label = |step: usize, what: &str| format!("case {case} (seed {cseed}), step {step}: {what}");
             both(&mut p, &st, &label(0, "start"), at_ends, &|h| {
                 h.part.fresh();
