@@ -837,7 +837,7 @@ pub unsafe fn Con_Bottom() {
 }
 
 pub unsafe fn Con_Close() {
-    if cv(com_cl_running).integer == 0 {
+    if com_cl_running.get().integer() == 0 {
         return;
     }
     Field_Clear(addr_of_mut!(g_consoleField));

@@ -2,8 +2,8 @@
 //! no-ops (CL_Init registers cl_shownet, which msg.c reads), and q3host's
 //! Client made of them: [`NULL_CLIENT`], which q3ded installs.
 
+use q3shared::cvar::{CvarCell, CvarRef};
 use std::ffi::{c_char, c_int, c_uint};
-use std::ptr::null_mut;
 
 use q3types::{cvar_t, fileHandle_t, msg_t, netadr_t, CVAR_TEMP};
 
@@ -13,12 +13,12 @@ extern "C" {
     fn Cvar_Get(var_name: *const c_char, value: *const c_char, flags: c_int) -> *mut cvar_t;
 }
 
-pub static mut cl_shownet: *mut cvar_t = null_mut();
+pub static cl_shownet: CvarCell = CvarCell::new();
 
 pub fn CL_Shutdown() {}
 
 pub unsafe fn CL_Init() {
-    cl_shownet = Cvar_Get(c"cl_shownet".as_ptr(), c"0".as_ptr(), CVAR_TEMP);
+    cl_shownet.set(CvarRef::from_ptr(Cvar_Get(c"cl_shownet".as_ptr(), c"0".as_ptr(), CVAR_TEMP)));
 }
 
 pub fn CL_MouseEvent(_dx: c_int, _dy: c_int, _time: c_int) {}
@@ -147,10 +147,6 @@ impl q3host::Client for NullClient {
         crate::null_snddma::S_ClearSoundBuffer()
     }
     unsafe fn shownet(&self) -> c_int {
-        if cl_shownet.is_null() {
-            0
-        } else {
-            (*cl_shownet).integer
-        }
+        cl_shownet.try_get().map_or(0, |c| c.integer())
     }
 }

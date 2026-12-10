@@ -38,6 +38,7 @@
 
 #![allow(non_snake_case, non_upper_case_globals, static_mut_refs)]
 
+use q3shared::cvar::{CvarCell, CvarRef};
 use std::ffi::{c_char, c_int, c_long, c_uint, c_ulong, c_void};
 use std::ptr::{addr_of_mut, null_mut};
 
@@ -47,7 +48,7 @@ use q3shared::q_shared::{Q_stricmp, Q_strncpyz};
 use crate::common::{CopyString, Z_Free, ERR_DROP, ERR_FATAL};
 use crate::cmd::{Cmd_AddCommand, Cmd_Argc, Cmd_Argv};
 use crate::sys::{
-    cvar_t, fsMode_t, qboolean, qfalse, qtrue, unz_file_info, unz_global_info, unz_s, FS_APPEND, FS_APPEND_SYNC, FS_READ,
+    fsMode_t, qboolean, qfalse, qtrue, unz_file_info, unz_global_info, unz_s, FS_APPEND, FS_APPEND_SYNC, FS_READ,
     FS_WRITE,
 };
 use crate::unzip::*;
@@ -184,12 +185,12 @@ static mut fs_gamedir: [c_char; MAX_OSPATH] = [0; MAX_OSPATH];
 pub(crate) fn game_dir() -> *const c_char {
     (&raw const fs_gamedir) as *const c_char
 }
-static mut fs_debug: *mut cvar_t = null_mut();
-static mut fs_homepath: *mut cvar_t = null_mut();
-static mut fs_basepath: *mut cvar_t = null_mut();
-static mut fs_basegame: *mut cvar_t = null_mut();
-static mut fs_gamedirvar: *mut cvar_t = null_mut();
-static mut fs_restrict: *mut cvar_t = null_mut();
+static fs_debug: CvarCell = CvarCell::new();
+static fs_homepath: CvarCell = CvarCell::new();
+static fs_basepath: CvarCell = CvarCell::new();
+static fs_basegame: CvarCell = CvarCell::new();
+static fs_gamedirvar: CvarCell = CvarCell::new();
+static fs_restrict: CvarCell = CvarCell::new();
 static mut fs_searchpaths: *mut SearchPath = null_mut();
 static mut fs_readCount: c_int = 0;
 static mut fs_loadCount: c_int = 0;
@@ -413,7 +414,7 @@ unsafe fn FS_Remove(path: *const c_char) {
 
 #[no_mangle]
 pub unsafe extern "C" fn FS_FileExists(file: *const c_char) -> qboolean {
-    let testpath = FS_BuildOSPath((*fs_homepath).string, fs_gamedir.as_ptr(), file);
+    let testpath = FS_BuildOSPath(fs_homepath.get().string_ptr(), fs_gamedir.as_ptr(), file);
     let f = fopen(testpath, c!("rb"));
     if !f.is_null() {
         fclose(f);
@@ -430,7 +431,7 @@ unsafe fn sv_path(base: *const c_char, file: *const c_char) -> *mut c_char {
 }
 
 pub unsafe fn FS_SV_FileExists(file: *const c_char) -> c_int {
-    let testpath = sv_path((*fs_homepath).string, file);
+    let testpath = sv_path(fs_homepath.get().string_ptr(), file);
     let f = fopen(testpath, c!("rb"));
     if !f.is_null() {
         fclose(f);
@@ -442,10 +443,10 @@ pub unsafe fn FS_SV_FileExists(file: *const c_char) -> c_int {
 #[no_mangle]
 pub unsafe extern "C" fn FS_SV_FOpenFileWrite(filename: *const c_char) -> FileHandle {
     check_init();
-    let os = sv_path((*fs_homepath).string, filename);
+    let os = sv_path(fs_homepath.get().string_ptr(), filename);
     let mut f = FS_HandleForFile();
     fsh[f as usize].zip_file = 0;
-    if (*fs_debug).integer != 0 {
+    if fs_debug.get().integer() != 0 {
         com_printf!(c!("FS_SV_FOpenFileWrite: %s\n"), os as *const c_char);
     }
     if FS_CreatePath(os) != 0 {
@@ -469,15 +470,15 @@ pub unsafe extern "C" fn FS_SV_FOpenFileRead(filename: *const c_char, fp: *mut F
     Q_strncpyz(fsh[f as usize].name.as_mut_ptr(), filename, MAX_ZPATH as c_int);
     crate::host::client().clear_sound_buffer();
 
-    let mut os = sv_path((*fs_homepath).string, filename);
-    if (*fs_debug).integer != 0 {
+    let mut os = sv_path(fs_homepath.get().string_ptr(), filename);
+    if fs_debug.get().integer() != 0 {
         com_printf!(c!("FS_SV_FOpenFileRead (fs_homepath): %s\n"), os as *const c_char);
     }
     fsh[f as usize].file = fopen(os, c!("rb"));
     fsh[f as usize].handle_sync = 0;
-    if fsh[f as usize].file.is_null() && Q_stricmp((*fs_homepath).string, (*fs_basepath).string) != 0 {
-        os = sv_path((*fs_basepath).string, filename);
-        if (*fs_debug).integer != 0 {
+    if fsh[f as usize].file.is_null() && Q_stricmp(fs_homepath.get().string_ptr(), fs_basepath.get().string_ptr()) != 0 {
+        os = sv_path(fs_basepath.get().string_ptr(), filename);
+        if fs_debug.get().integer() != 0 {
             com_printf!(c!("FS_SV_FOpenFileRead (fs_basepath): %s\n"), os as *const c_char);
         }
         fsh[f as usize].file = fopen(os, c!("rb"));
@@ -497,11 +498,11 @@ pub unsafe extern "C" fn FS_SV_FOpenFileRead(filename: *const c_char, fp: *mut F
 pub unsafe extern "C" fn FS_SV_Rename(from: *const c_char, to: *const c_char) {
     check_init();
     crate::host::client().clear_sound_buffer();
-    let from_os = FS_BuildOSPath((*fs_homepath).string, from, c!(""));
-    let to_os = FS_BuildOSPath((*fs_homepath).string, to, c!(""));
+    let from_os = FS_BuildOSPath(fs_homepath.get().string_ptr(), from, c!(""));
+    let to_os = FS_BuildOSPath(fs_homepath.get().string_ptr(), to, c!(""));
     *from_os.add(strlen(from_os) - 1) = 0;
     *to_os.add(strlen(to_os) - 1) = 0;
-    if (*fs_debug).integer != 0 {
+    if fs_debug.get().integer() != 0 {
         com_printf!(c!("FS_SV_Rename: %s --> %s\n"), from_os as *const c_char, to_os as *const c_char);
     }
     if rename(from_os, to_os) != 0 {
@@ -514,9 +515,9 @@ pub unsafe extern "C" fn FS_SV_Rename(from: *const c_char, to: *const c_char) {
 pub unsafe extern "C" fn FS_Rename(from: *const c_char, to: *const c_char) {
     check_init();
     crate::host::client().clear_sound_buffer();
-    let from_os = FS_BuildOSPath((*fs_homepath).string, fs_gamedir.as_ptr(), from);
-    let to_os = FS_BuildOSPath((*fs_homepath).string, fs_gamedir.as_ptr(), to);
-    if (*fs_debug).integer != 0 {
+    let from_os = FS_BuildOSPath(fs_homepath.get().string_ptr(), fs_gamedir.as_ptr(), from);
+    let to_os = FS_BuildOSPath(fs_homepath.get().string_ptr(), fs_gamedir.as_ptr(), to);
+    if fs_debug.get().integer() != 0 {
         com_printf!(c!("FS_Rename: %s --> %s\n"), from_os as *const c_char, to_os as *const c_char);
     }
     if rename(from_os, to_os) != 0 {
@@ -548,8 +549,8 @@ pub unsafe extern "C" fn FS_FOpenFileWrite(filename: *const c_char) -> FileHandl
     check_init();
     let mut f = FS_HandleForFile();
     fsh[f as usize].zip_file = 0;
-    let os = FS_BuildOSPath((*fs_homepath).string, fs_gamedir.as_ptr(), filename);
-    if (*fs_debug).integer != 0 {
+    let os = FS_BuildOSPath(fs_homepath.get().string_ptr(), fs_gamedir.as_ptr(), filename);
+    if fs_debug.get().integer() != 0 {
         com_printf!(c!("FS_FOpenFileWrite: %s\n"), os as *const c_char);
     }
     if FS_CreatePath(os) != 0 {
@@ -570,8 +571,8 @@ pub unsafe fn FS_FOpenFileAppend(filename: *const c_char) -> FileHandle {
     fsh[f as usize].zip_file = 0;
     Q_strncpyz(fsh[f as usize].name.as_mut_ptr(), filename, MAX_ZPATH as c_int);
     crate::host::client().clear_sound_buffer();
-    let os = FS_BuildOSPath((*fs_homepath).string, fs_gamedir.as_ptr(), filename);
-    if (*fs_debug).integer != 0 {
+    let os = FS_BuildOSPath(fs_homepath.get().string_ptr(), fs_gamedir.as_ptr(), filename);
+    if fs_debug.get().integer() != 0 {
         com_printf!(c!("FS_FOpenFileAppend: %s\n"), os as *const c_char);
     }
     if FS_CreatePath(os) != 0 {
@@ -754,7 +755,7 @@ pub unsafe extern "C" fn FS_FOpenFileRead(mut filename: *const c_char, file: *mu
                     }
                     unzOpenCurrentFile((*h).file);
                     (*h).zip_file_pos = (*pak_file).pos as c_int;
-                    if (*fs_debug).integer != 0 {
+                    if fs_debug.get().integer() != 0 {
                         com_printf!(c!("FS_FOpenFileRead: %s (found in '%s')\n"), filename, (*pak).pak_filename.as_ptr());
                     }
                     return (*zfi).cur_file_info.uncompressed_size as c_int;
@@ -766,7 +767,7 @@ pub unsafe extern "C" fn FS_FOpenFileRead(mut filename: *const c_char, file: *mu
             }
         } else if !s.dir.is_null() {
             let l = strlen(filename);
-            if ((*fs_restrict).integer != 0 || fs_numServerPaks != 0) && not_dir_allowed(filename, l, demo_ext.as_ptr()) {
+            if (fs_restrict.get().integer() != 0 || fs_numServerPaks != 0) && not_dir_allowed(filename, l, demo_ext.as_ptr()) {
                 continue;
             }
             let dir = s.dir;
@@ -781,7 +782,7 @@ pub unsafe extern "C" fn FS_FOpenFileRead(mut filename: *const c_char, file: *mu
             }
             Q_strncpyz((*h).name.as_mut_ptr(), filename, MAX_ZPATH as c_int);
             (*h).zip_file = 0;
-            if (*fs_debug).integer != 0 {
+            if fs_debug.get().integer() != 0 {
                 com_printf!(
                     c!("FS_FOpenFileRead: %s (found in '%s/%s')\n"),
                     filename,
@@ -1218,7 +1219,7 @@ pub unsafe fn FS_ListFilteredFiles(
                 }
             }
         } else if !s.dir.is_null() {
-            if (*fs_restrict).integer != 0 || fs_numServerPaks != 0 {
+            if fs_restrict.get().integer() != 0 || fs_numServerPaks != 0 {
                 continue;
             }
             let netpath = FS_BuildOSPath((*s.dir).path.as_ptr(), (*s.dir).gamedir.as_ptr(), path);
@@ -1339,8 +1340,8 @@ pub unsafe extern "C" fn FS_GetModList(mut listbuf: *mut c_char, bufsize: c_int)
     let mut b_drop = false;
     *listbuf = 0;
 
-    let p_files0 = crate::host::platform().list_files((*fs_homepath).string, null_mut(), null_mut(), &mut dummy, true);
-    let p_files1 = crate::host::platform().list_files((*fs_basepath).string, null_mut(), null_mut(), &mut dummy, true);
+    let p_files0 = crate::host::platform().list_files(fs_homepath.get().string_ptr(), null_mut(), null_mut(), &mut dummy, true);
+    let p_files1 = crate::host::platform().list_files(fs_basepath.get().string_ptr(), null_mut(), null_mut(), &mut dummy, true);
     let p_files = Sys_ConcatenateFileLists([p_files0, p_files1]);
     let n_potential = Sys_CountFileList(p_files);
 
@@ -1359,8 +1360,8 @@ pub unsafe extern "C" fn FS_GetModList(mut listbuf: *mut c_char, bufsize: c_int)
             continue;
         }
         if Q_stricmp(name, c!("baseq3")) != 0 && Q_stricmpn(name, c!("."), 1) != 0 {
-            let found = has_paks((*fs_basepath).string, name)
-                || has_paks((*fs_homepath).string, name);
+            let found = has_paks(fs_basepath.get().string_ptr(), name)
+                || has_paks(fs_homepath.get().string_ptr(), name);
             if found {
                 let n_len = strlen(name) as c_int + 1;
                 // a directory name is under 256 characters, desc_path 4096
@@ -1689,45 +1690,45 @@ unsafe fn FS_ReorderPurePaks() {
 }
 
 unsafe fn add_three(game: *const c_char) {
-    if *(*fs_basepath).string != 0 {
-        FS_AddGameDirectory((*fs_basepath).string, game);
+    if *fs_basepath.get().string_ptr() != 0 {
+        FS_AddGameDirectory(fs_basepath.get().string_ptr(), game);
     }
-    if *(*fs_homepath).string != 0 && Q_stricmp((*fs_homepath).string, (*fs_basepath).string) != 0 {
-        FS_AddGameDirectory((*fs_homepath).string, game);
+    if *fs_homepath.get().string_ptr() != 0 && Q_stricmp(fs_homepath.get().string_ptr(), fs_basepath.get().string_ptr()) != 0 {
+        FS_AddGameDirectory(fs_homepath.get().string_ptr(), game);
     }
 }
 
 unsafe fn FS_Startup(game_name: *const c_char) {
     com_printf!(c!("----- FS_Startup -----\n"));
 
-    fs_debug = Cvar_Get(c!("fs_debug"), c!("0"), 0);
-    fs_basepath = Cvar_Get(c!("fs_basepath"), crate::host::platform().default_install_path(), CVAR_INIT);
-    fs_basegame = Cvar_Get(c!("fs_basegame"), c!(""), CVAR_INIT);
+    fs_debug.set(CvarRef::from_ptr(Cvar_Get(c!("fs_debug"), c!("0"), 0)));
+    fs_basepath.set(CvarRef::from_ptr(Cvar_Get(c!("fs_basepath"), crate::host::platform().default_install_path(), CVAR_INIT)));
+    fs_basegame.set(CvarRef::from_ptr(Cvar_Get(c!("fs_basegame"), c!(""), CVAR_INIT)));
     let mut home_path: *const c_char = crate::host::platform().default_home_path();
     if home_path.is_null() || *home_path == 0 {
-        home_path = (*fs_basepath).string;
+        home_path = fs_basepath.get().string_ptr();
     }
-    fs_homepath = Cvar_Get(c!("fs_homepath"), home_path, CVAR_INIT);
-    fs_gamedirvar = Cvar_Get(c!("fs_game"), c!(""), CVAR_INIT | CVAR_SYSTEMINFO);
-    fs_restrict = Cvar_Get(c!("fs_restrict"), c!(""), CVAR_INIT);
+    fs_homepath.set(CvarRef::from_ptr(Cvar_Get(c!("fs_homepath"), home_path, CVAR_INIT)));
+    fs_gamedirvar.set(CvarRef::from_ptr(Cvar_Get(c!("fs_game"), c!(""), CVAR_INIT | CVAR_SYSTEMINFO)));
+    fs_restrict.set(CvarRef::from_ptr(Cvar_Get(c!("fs_restrict"), c!(""), CVAR_INIT)));
 
     // the base path as add_three adds it, then home only if it differs from
     // a non-empty base path
-    if *(*fs_basepath).string != 0 {
-        FS_AddGameDirectory((*fs_basepath).string, game_name);
+    if *fs_basepath.get().string_ptr() != 0 {
+        FS_AddGameDirectory(fs_basepath.get().string_ptr(), game_name);
     }
-    if *(*fs_basepath).string != 0 && Q_stricmp((*fs_homepath).string, (*fs_basepath).string) != 0 {
-        FS_AddGameDirectory((*fs_homepath).string, game_name);
+    if *fs_basepath.get().string_ptr() != 0 && Q_stricmp(fs_homepath.get().string_ptr(), fs_basepath.get().string_ptr()) != 0 {
+        FS_AddGameDirectory(fs_homepath.get().string_ptr(), game_name);
     }
 
-    if *(*fs_basegame).string != 0 && Q_stricmp(game_name, BASEGAME) == 0 && Q_stricmp((*fs_basegame).string, game_name) != 0 {
-        add_three((*fs_basegame).string);
+    if *fs_basegame.get().string_ptr() != 0 && Q_stricmp(game_name, BASEGAME) == 0 && Q_stricmp(fs_basegame.get().string_ptr(), game_name) != 0 {
+        add_three(fs_basegame.get().string_ptr());
     }
-    if *(*fs_gamedirvar).string != 0
+    if *fs_gamedirvar.get().string_ptr() != 0
         && Q_stricmp(game_name, BASEGAME) == 0
-        && Q_stricmp((*fs_gamedirvar).string, game_name) != 0
+        && Q_stricmp(fs_gamedirvar.get().string_ptr(), game_name) != 0
     {
-        add_three((*fs_gamedirvar).string);
+        add_three(fs_gamedirvar.get().string_ptr());
     }
 
     Com_ReadCDKey(c!("baseq3"));
@@ -1743,13 +1744,13 @@ unsafe fn FS_Startup(game_name: *const c_char) {
 
     FS_ReorderPurePaks();
     FS_Path_f();
-    (*fs_gamedirvar).modified = 0;
+    fs_gamedirvar.get().set_modified(false);
     com_printf!(c!("----------------------\n"));
     com_printf!(c!("%d files in pk3 files\n"), fs_packFiles);
 }
 
 unsafe fn FS_SetRestrictions() {
-    if (*fs_restrict).integer == 0 {
+    if fs_restrict.get().integer() == 0 {
         let mut product_id: *mut c_char = null_mut();
         FS_ReadFile(c!("productid.txt"), &mut product_id as *mut *mut c_char as *mut *mut c_void);
         if !product_id.is_null() {
@@ -1998,8 +1999,8 @@ pub unsafe extern "C" fn FS_InitFilesystem() {
     if FS_ReadFile(c!("default.cfg"), null_mut()) <= 0 {
         com_error!(ERR_FATAL, c!("Couldn't load default.cfg"));
     }
-    Q_strncpyz(lastValidBase.as_mut_ptr(), (*fs_basepath).string, MAX_OSPATH as c_int);
-    Q_strncpyz(lastValidGame.as_mut_ptr(), (*fs_gamedirvar).string, MAX_OSPATH as c_int);
+    Q_strncpyz(lastValidBase.as_mut_ptr(), fs_basepath.get().string_ptr(), MAX_OSPATH as c_int);
+    Q_strncpyz(lastValidGame.as_mut_ptr(), fs_gamedirvar.get().string_ptr(), MAX_OSPATH as c_int);
 }
 
 #[no_mangle]
@@ -2024,16 +2025,16 @@ pub unsafe extern "C" fn FS_Restart(checksum_feed: c_int) {
         com_error!(ERR_FATAL, c!("Couldn't load default.cfg"));
     }
 
-    if Q_stricmp((*fs_gamedirvar).string, lastValidGame.as_ptr()) != 0 && Com_SafeMode() == 0 {
+    if Q_stricmp(fs_gamedirvar.get().string_ptr(), lastValidGame.as_ptr()) != 0 && Com_SafeMode() == 0 {
         Cbuf_AddText(c!("exec q3config.cfg\n"));
     }
-    Q_strncpyz(lastValidBase.as_mut_ptr(), (*fs_basepath).string, MAX_OSPATH as c_int);
-    Q_strncpyz(lastValidGame.as_mut_ptr(), (*fs_gamedirvar).string, MAX_OSPATH as c_int);
+    Q_strncpyz(lastValidBase.as_mut_ptr(), fs_basepath.get().string_ptr(), MAX_OSPATH as c_int);
+    Q_strncpyz(lastValidGame.as_mut_ptr(), fs_gamedirvar.get().string_ptr(), MAX_OSPATH as c_int);
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn FS_ConditionalRestart(checksum_feed: c_int) -> c_int {
-    if (*fs_gamedirvar).modified != 0 || checksum_feed != fs_checksumFeed {
+    if fs_gamedirvar.get().modified() || checksum_feed != fs_checksumFeed {
         FS_Restart(checksum_feed);
         return 1;
     }
@@ -2129,12 +2130,12 @@ pub unsafe fn reset_for_tests() {
     fs_numServerReferencedPaks = 0;
     fs_reordered = 0;
     fs_gamedir[0] = 0;
-    fs_debug = null_mut();
-    fs_homepath = null_mut();
-    fs_basepath = null_mut();
-    fs_basegame = null_mut();
-    fs_gamedirvar = null_mut();
-    fs_restrict = null_mut();
+    fs_debug.set(None);
+    fs_homepath.set(None);
+    fs_basepath.set(None);
+    fs_basegame.set(None);
+    fs_gamedirvar.set(None);
+    fs_restrict.set(None);
     fs_readCount = 0;
     fs_loadCount = 0;
     fs_loadStack = 0;

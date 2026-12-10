@@ -1329,7 +1329,7 @@ unsafe fn tty_on(c: bool, line: &str) {
         *cref::ref_p_ttycon_on() = 1;
         *(cref::ref_p_tty_con() as *mut field_t) = f;
     } else {
-        um::ttycon = tc as *mut cvar_t;
+        um::ttycon.set(q3shared::cvar::CvarRef::from_ptr(tc as *mut cvar_t));
         um::ttycon_on = 1;
         um::tty_con = f;
     }

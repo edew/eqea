@@ -1,6 +1,7 @@
 //! cm_load.c: loading the collision map from a BSP onto the hunk, the box
 //! hull that boxes are traced against, and the map queries.
 
+use q3shared::cvar::{CvarCell, CvarRef};
 use std::ffi::{c_char, c_int, c_uint, c_void};
 use std::mem::size_of;
 use std::ptr::{addr_of_mut, copy_nonoverlapping, null_mut, write_bytes};
@@ -16,7 +17,7 @@ use q3shared::q_shared::Q_strncpyz;
 use crate::md4::Com_BlockChecksum;
 use crate::sys::{
     byte, cArea_t, cLeaf_t, cNode_t, cPatch_t, cbrush_t, cbrushside_t, clipMap_t, cmodel_t,
-    cplane_t, cvar_t, dbrush_t, dbrushside_t, dheader_t, dleaf_t, dmodel_t, dnode_t, dplane_t,
+    cplane_t, dbrush_t, dbrushside_t, dheader_t, dleaf_t, dmodel_t, dnode_t, dplane_t,
     drawVert_t, dshader_t, dsurface_t, lump_t, vec3_t,
 };
 
@@ -55,11 +56,11 @@ pub static mut c_brush_traces: c_int = 0;
 pub static mut c_patch_traces: c_int = 0;
 pub static mut cmod_base: *mut byte = null_mut();
 #[no_mangle]
-pub static mut cm_noAreas: *mut cvar_t = null_mut();
+pub static cm_noAreas: CvarCell = CvarCell::new();
 #[no_mangle]
-pub static mut cm_noCurves: *mut cvar_t = null_mut();
+pub static cm_noCurves: CvarCell = CvarCell::new();
 #[no_mangle]
-pub static mut cm_playerCurveClip: *mut cvar_t = null_mut();
+pub static cm_playerCurveClip: CvarCell = CvarCell::new();
 #[no_mangle]
 pub static mut box_model: cmodel_t = unsafe { std::mem::zeroed() };
 #[no_mangle]
@@ -434,9 +435,9 @@ pub unsafe extern "C" fn CM_LoadMap(name: *const c_char, clientload: c_int, chec
         com_error!(ERR_DROP, c!("CM_LoadMap: NULL name"));
     }
 
-    cm_noAreas = Cvar_Get(c!("cm_noAreas"), c!("0"), CVAR_CHEAT);
-    cm_noCurves = Cvar_Get(c!("cm_noCurves"), c!("0"), CVAR_CHEAT);
-    cm_playerCurveClip = Cvar_Get(c!("cm_playerCurveClip"), c!("1"), CVAR_ARCHIVE | CVAR_CHEAT);
+    cm_noAreas.set(CvarRef::from_ptr(Cvar_Get(c!("cm_noAreas"), c!("0"), CVAR_CHEAT)));
+    cm_noCurves.set(CvarRef::from_ptr(Cvar_Get(c!("cm_noCurves"), c!("0"), CVAR_CHEAT)));
+    cm_playerCurveClip.set(CvarRef::from_ptr(Cvar_Get(c!("cm_playerCurveClip"), c!("1"), CVAR_ARCHIVE | CVAR_CHEAT)));
     com_dprintf!(c!("CM_LoadMap( %s, %i )\n"), name, clientload);
 
     if strcmp(cm.name.as_ptr(), name) == 0 && clientload != 0 {

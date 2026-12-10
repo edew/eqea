@@ -280,7 +280,7 @@ pub unsafe extern "C" fn CM_AdjustAreaPortalState(area1: c_int, area2: c_int, op
 
 #[no_mangle]
 pub unsafe extern "C" fn CM_AreasConnected(area1: c_int, area2: c_int) -> c_int {
-    if (*cm_noAreas).integer != 0 {
+    if cm_noAreas.get().integer() != 0 {
         return 1;
     }
 
@@ -306,7 +306,7 @@ pub unsafe extern "C" fn CM_AreasConnected(area1: c_int, area2: c_int) -> c_int 
 pub unsafe extern "C" fn CM_WriteAreaBits(buffer: *mut byte, area: c_int) -> c_int {
     let bytes = (cm.numAreas.wrapping_add(7)) >> 3;
 
-    if (*cm_noAreas).integer != 0 || area == -1 {
+    if cm_noAreas.get().integer() != 0 || area == -1 {
         // for debugging, send everything
         write_bytes(
             buffer as *mut c_void as *mut u8,

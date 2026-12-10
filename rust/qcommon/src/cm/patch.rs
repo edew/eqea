@@ -7,9 +7,10 @@
 //! planes) is static, as in the C (the grid and grid planes are stack
 //! arrays there; nothing reads a cell the current patch has not written).
 
+use q3shared::cvar::{CvarCell, CvarRef};
 use std::ffi::c_int;
 use std::mem::size_of;
-use std::ptr::{addr_of_mut, copy_nonoverlapping, null, null_mut, write_bytes};
+use std::ptr::{addr_of_mut, copy_nonoverlapping, null, write_bytes};
 
 use super::load::cm_playerCurveClip;
 use super::polylib::*;
@@ -18,7 +19,7 @@ use q3shared::c;
 use crate::cvar::Cvar_Get;
 use crate::common::{ERR_DROP, ERR_FATAL};
 use crate::sys::{
-    cGrid_t, cvar_t, facet_t, patchCollide_s, patchCollide_t, patchPlane_t, traceWork_t, vec3_t,
+    cGrid_t, facet_t, patchCollide_s, patchCollide_t, patchPlane_t, traceWork_t, vec3_t,
     winding_t,
 };
 
@@ -67,10 +68,10 @@ static mut GRID: cGrid_t = unsafe { std::mem::zeroed() };
 static mut FRONT_FACING: [bool; MAX_PATCH_PLANES as usize] = [false; MAX_PATCH_PLANES as usize];
 static mut INTERSECTION: [f32; MAX_PATCH_PLANES as usize] = [0.0; MAX_PATCH_PLANES as usize];
 
-static mut CV_TRACE_POINT: *mut cvar_t = null_mut();
-static mut CV_TRACE: *mut cvar_t = null_mut();
-static mut CV_DEBUG_SIZE: *mut cvar_t = null_mut();
-static mut CV_DEBUG_SURFACE: *mut cvar_t = null_mut();
+static CV_TRACE_POINT: CvarCell = CvarCell::new();
+static CV_TRACE: CvarCell = CvarCell::new();
+static CV_DEBUG_SIZE: CvarCell = CvarCell::new();
+static CV_DEBUG_SURFACE: CvarCell = CvarCell::new();
 
 // The border arrays of a facet as the C indexes them: past 26 entries the
 // borderPlanes index runs on into borderInward, and so on, inside the
@@ -1077,7 +1078,7 @@ pub unsafe fn CM_TracePointThroughPatchCollide(
     pc: *const patchCollide_s,
 ) {
     let tw = &mut *tw;
-    if (*cm_playerCurveClip).integer == 0 || tw.isPoint == 0 {
+    if cm_playerCurveClip.get().integer() == 0 || tw.isPoint == 0 {
         return;
     }
 
@@ -1131,10 +1132,10 @@ pub unsafe fn CM_TracePointThroughPatchCollide(
         }
         if j == (*facet).numBorders {
             // we hit this facet
-            if CV_TRACE_POINT.is_null() {
-                CV_TRACE_POINT = Cvar_Get(c!("r_debugSurfaceUpdate"), c!("1"), 0);
+            if CV_TRACE_POINT.try_get().is_none() {
+                CV_TRACE_POINT.set(CvarRef::from_ptr(Cvar_Get(c!("r_debugSurfaceUpdate"), c!("1"), 0)));
             }
-            if (*CV_TRACE_POINT).integer != 0 {
+            if CV_TRACE_POINT.get().integer() != 0 {
                 DEBUG_PATCH_COLLIDE = pc;
                 DEBUG_FACET = facet;
             }
@@ -1335,10 +1336,10 @@ pub unsafe fn CM_TraceThroughPatchCollide(
             if enter_frac < 0.0 {
                 enter_frac = 0.0;
             }
-            if CV_TRACE.is_null() {
-                CV_TRACE = Cvar_Get(c!("r_debugSurfaceUpdate"), c!("1"), 0);
+            if CV_TRACE.try_get().is_none() {
+                CV_TRACE.set(CvarRef::from_ptr(Cvar_Get(c!("r_debugSurfaceUpdate"), c!("1"), 0)));
             }
-            if !CV_TRACE.is_null() && (*CV_TRACE).integer != 0 {
+            if CV_TRACE.try_get().is_some_and(|c| c.integer() != 0) {
                 DEBUG_PATCH_COLLIDE = pc;
                 DEBUG_FACET = facet;
             }
@@ -1431,12 +1432,12 @@ pub unsafe extern "C" fn CM_DrawDebugSurface(draw_poly: DrawPoly) {
     let mins: [f32; 3] = [-15.0, -15.0, -28.0];
     let maxs: [f32; 3] = [15.0, 15.0, 28.0];
 
-    if CV_DEBUG_SURFACE.is_null() {
-        CV_DEBUG_SURFACE = Cvar_Get(c!("r_debugSurface"), c!("0"), 0);
+    if CV_DEBUG_SURFACE.try_get().is_none() {
+        CV_DEBUG_SURFACE.set(CvarRef::from_ptr(Cvar_Get(c!("r_debugSurface"), c!("0"), 0)));
     }
 
-    if (*CV_DEBUG_SURFACE).integer != 1 {
-        crate::host::server().bot_draw_debug_polygons(draw_poly, (*CV_DEBUG_SURFACE).integer);
+    if CV_DEBUG_SURFACE.get().integer() != 1 {
+        crate::host::server().bot_draw_debug_polygons(draw_poly, CV_DEBUG_SURFACE.get().integer());
         return;
     }
 
@@ -1444,8 +1445,8 @@ pub unsafe extern "C" fn CM_DrawDebugSurface(draw_poly: DrawPoly) {
         return;
     }
 
-    if CV_DEBUG_SIZE.is_null() {
-        CV_DEBUG_SIZE = Cvar_Get(c!("cm_debugSize"), c!("2"), 0);
+    if CV_DEBUG_SIZE.try_get().is_none() {
+        CV_DEBUG_SIZE.set(CvarRef::from_ptr(Cvar_Get(c!("cm_debugSize"), c!("2"), 0)));
     }
     let draw = draw_poly.unwrap();
     let pc = DEBUG_PATCH_COLLIDE;
@@ -1478,7 +1479,7 @@ pub unsafe extern "C" fn CM_DrawDebugSurface(draw_poly: DrawPoly) {
                 outward(&mut plane);
             }
 
-            plane[3] += (*CV_DEBUG_SIZE).value;
+            plane[3] += CV_DEBUG_SIZE.get().value();
             push(&mut plane, 1.0);
 
             let mut w: *mut winding_t = BaseWindingForPlane(plane.as_mut_ptr(), plane[3]);
@@ -1503,7 +1504,7 @@ pub unsafe extern "C" fn CM_DrawDebugSurface(draw_poly: DrawPoly) {
                 if curinward == 0 {
                     outward(&mut plane);
                 }
-                plane[3] -= (*CV_DEBUG_SIZE).value;
+                plane[3] -= CV_DEBUG_SIZE.get().value();
                 push(&mut plane, -1.0);
 
                 ChopWindingInPlace(&mut w, plane.as_mut_ptr(), plane[3], 0.1f32);

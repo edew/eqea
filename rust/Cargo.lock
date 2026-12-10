@@ -520,6 +520,7 @@ version = "0.1.0"
 dependencies = [
  "q3host",
  "q3ref-platform",
+ "q3shared",
  "q3types",
 ]
 

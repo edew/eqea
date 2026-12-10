@@ -26,6 +26,7 @@
 //! - Sys_Error `vsprintf`s into a 1024-byte buffer; here
 //!   `snprintf` truncates at 1023 characters.
 
+use q3shared::cvar::{CvarCell, CvarRef};
 use std::ffi::{c_char, c_int, c_void};
 use std::ptr::{addr_of, addr_of_mut, null_mut};
 
@@ -46,7 +47,7 @@ pub static mut stdin_active: c_int = 1;
 
 // enable/disabled tty input mode
 // NOTE TTimo this is used during startup, cannot be changed during run
-pub static mut ttycon: *mut cvar_t = null_mut();
+pub static ttycon: CvarCell = CvarCell::new();
 // general flag to tell about tty console mode
 pub static mut ttycon_on: c_int = 0;
 // when printing general stuff to stdout stderr (Sys_Printf)
@@ -288,8 +289,8 @@ pub unsafe fn Sys_ConsoleInputInit() {
     libc::signal(libc::SIGTTOU, libc::SIG_IGN);
 
     // FIXME TTimo initialize this in Sys_Init or something?
-    ttycon = Cvar_Get(c"ttycon".as_ptr(), c"1".as_ptr(), 0);
-    if !ttycon.is_null() && (*ttycon).value != 0.0 {
+    ttycon.set(CvarRef::from_ptr(Cvar_Get(c"ttycon".as_ptr(), c"1".as_ptr(), 0)));
+    if ttycon.try_get().is_some_and(|c| c.value() != 0.0) {
         if libc::isatty(libc::STDIN_FILENO) != 1 {
             com_printf!(c"stdin is not a tty, tty console mode failed\n".as_ptr());
             Cvar_Set(c"ttycon".as_ptr(), c"0".as_ptr());
@@ -340,7 +341,7 @@ pub unsafe fn Sys_ConsoleInput() -> *mut c_char {
     let mut key: c_char = 0;
     let history: *mut field_t;
 
-    if !ttycon.is_null() && (*ttycon).value != 0.0 {
+    if ttycon.try_get().is_some_and(|c| c.value() != 0.0) {
         avail = read_key(&mut key);
         if avail == 0 {
             // end of file: the C would go on with key unset
@@ -449,7 +450,7 @@ pub unsafe fn Sys_ConsoleInput() -> *mut c_char {
         let mut fdset: libc::fd_set = std::mem::zeroed();
         let mut timeout: libc::timeval = std::mem::zeroed();
 
-        if com_dedicated.is_null() || (*com_dedicated).value == 0.0 {
+        if com_dedicated().try_get().is_none_or(|c| c.value() == 0.0) {
             return null_mut();
         }
 

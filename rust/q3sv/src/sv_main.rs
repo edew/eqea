@@ -146,7 +146,7 @@ pub(crate) unsafe fn sv_send_server_command(cl: *mut client_t, message: *mut c_c
     }
 
     // hack to echo broadcast prints to console
-    if (*com_dedicated).integer != 0 && strncmp(message, c!("print"), 5) == 0 {
+    if com_dedicated.get().integer() != 0 && strncmp(message, c!("print"), 5) == 0 {
         com_printf!(c!("broadcast: %s\n"), SV_ExpandNewlines(message));
     }
 
@@ -183,7 +183,7 @@ pub(crate) unsafe fn SV_MasterHeartbeat() {
     let adr = addr_of_mut!(SV_MasterHeartbeat_adr) as *mut netadr_t;
 
     // "dedicated 1" is for lan play, "dedicated 2" is for inet public play
-    if com_dedicated.is_null() || (*com_dedicated).integer != 2 {
+    if com_dedicated.try_get().is_none() || com_dedicated.get().integer() != 2 {
         return; // only dedicated servers send heartbeats
     }
 
@@ -626,7 +626,7 @@ pub(crate) unsafe fn SV_CheckTimeouts() {
 }
 
 pub(crate) unsafe fn SV_CheckPaused() -> c_int {
-    if (*cl_paused).integer == 0 {
+    if cl_paused.get().integer() == 0 {
         return 0;
     }
 
@@ -642,13 +642,13 @@ pub(crate) unsafe fn SV_CheckPaused() -> c_int {
 
     if count > 1 {
         // don't pause
-        if (*sv_paused).integer != 0 {
+        if sv_paused.get().integer() != 0 {
             Cvar_Set(c!("sv_paused"), c!("0"));
         }
         return 0;
     }
 
-    if (*sv_paused).integer == 0 {
+    if sv_paused.get().integer() == 0 {
         Cvar_Set(c!("sv_paused"), c!("1"));
     }
     1
@@ -664,7 +664,7 @@ pub unsafe extern "C" fn SV_Frame(msec: c_int) {
         return;
     }
 
-    if (*com_sv_running).integer == 0 {
+    if com_sv_running.get().integer() == 0 {
         return;
     }
 
@@ -681,11 +681,11 @@ pub unsafe extern "C" fn SV_Frame(msec: c_int) {
 
     sv.timeResidual = sv.timeResidual.wrapping_add(msec);
 
-    if (*com_dedicated).integer == 0 {
+    if com_dedicated.get().integer() == 0 {
         SV_BotFrame(svs.time.wrapping_add(sv.timeResidual));
     }
 
-    if (*com_dedicated).integer != 0 && sv.timeResidual < frameMsec {
+    if com_dedicated.get().integer() != 0 && sv.timeResidual < frameMsec {
         // NET_Sleep will give the OS time slices until either get a packet
         // or time enough for a server frame has gone by
         NET_Sleep(frameMsec - sv.timeResidual);
@@ -724,7 +724,7 @@ pub unsafe extern "C" fn SV_Frame(msec: c_int) {
         cvar_modifiedFlags &= !CVAR_SYSTEMINFO;
     }
 
-    let startTime = if (*com_speeds).integer != 0 {
+    let startTime = if com_speeds.get().integer() != 0 {
         Sys_Milliseconds()
     } else {
         0 // quite a compiler warning
@@ -733,7 +733,7 @@ pub unsafe extern "C" fn SV_Frame(msec: c_int) {
     // update ping based on the all received frames
     SV_CalcPings();
 
-    if (*com_dedicated).integer != 0 {
+    if com_dedicated.get().integer() != 0 {
         SV_BotFrame(svs.time);
     }
 
@@ -746,7 +746,7 @@ pub unsafe extern "C" fn SV_Frame(msec: c_int) {
         vm_call(gvm, GAME_RUN_FRAME as c_int, &[svs.time]);
     }
 
-    if (*com_speeds).integer != 0 {
+    if com_speeds.get().integer() != 0 {
         time_game = Sys_Milliseconds().wrapping_sub(startTime);
     }
 

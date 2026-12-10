@@ -145,7 +145,7 @@ pub fn c_ftol(f: f32) -> c_long {
 /// into its time fields
 #[inline]
 unsafe fn scaled_time() -> f32 {
-    CL_ScaledMilliseconds() as f32 * (*com_timescale).value
+    CL_ScaledMilliseconds() as f32 * com_timescale.get().value()
 }
 
 /// The offset of `p` in cin.linbuf when `[p, p+len)` lies inside it.

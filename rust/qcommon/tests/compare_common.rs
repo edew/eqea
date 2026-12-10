@@ -35,6 +35,7 @@
 
 #![allow(static_mut_refs, clippy::missing_safety_doc)]
 
+use q3shared::cvar::CvarRef;
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::mem::{size_of, zeroed};
 use std::ptr::{addr_of_mut, null, null_mut};
@@ -157,7 +158,7 @@ unsafe fn setup() {
     let _ = take_output();
     C_DEDICATED = cvar(1);
     cref_com_dedicated = C_DEDICATED as *mut c_void;
-    com::com_dedicated = C_DEDICATED;
+    com::com_dedicated.set(CvarRef::from_ptr(C_DEDICATED));
     for megs in [c"0", c"2"] {
         assert_eq!(HUNK_MEGS, 2);
         common::set(true, "com_hunkMegs", megs.to_bytes());
@@ -170,7 +171,7 @@ unsafe fn setup() {
         assert_eq!(lossy(&c), lossy(&r), "Com_InitHunkMemory with com_hunkMegs {megs:?}");
     }
     cref_com_dedicated = null_mut();
-    com::com_dedicated = null_mut();
+    com::com_dedicated.set(None);
     assert_eq!(cref_Hunk_MemoryRemaining(), HUNK_MEGS << 20);
     assert_eq!(com::Hunk_MemoryRemaining(), HUNK_MEGS << 20);
     let _ = take_output();
@@ -958,9 +959,9 @@ proptest! {
             cref_showpackets = SHOW[0] as *mut c_void;
             cref_showdrop = SHOW[1] as *mut c_void;
             cref_qport = SHOW[2] as *mut c_void;
-            net::showpackets = SHOW[0];
-            net::showdrop = SHOW[1];
-            net::qport = SHOW[2];
+            net::showpackets.set(CvarRef::from_ptr(SHOW[0]));
+            net::showdrop.set(CvarRef::from_ptr(SHOW[1]));
+            net::qport.set(CvarRef::from_ptr(SHOW[2]));
             std::ptr::write_bytes(addr_of_mut!(cref_loopbacks) as *mut u8, 0, size_of::<[net::loopback_t; 2]>());
             std::ptr::write_bytes(addr_of_mut!(net::loopbacks) as *mut u8, 0, size_of::<[net::loopback_t; 2]>());
             prop_assert_eq!(size_of::<[net::loopback_t; 2]>(), 44944);

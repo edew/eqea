@@ -12,6 +12,7 @@
 //! incrementing it), so `localIP[0]` stays 0.0.0.0 and `numIP` ends one
 //! past the last address; Sys_IsLANAddress compares against that table.
 
+use q3shared::cvar::{CvarCell, CvarRef};
 use std::ffi::{c_char, c_int, c_void};
 use std::ptr::{addr_of_mut, null_mut};
 
@@ -19,7 +20,7 @@ use crate::engine::*;
 use crate::sys::*;
 use crate::unix_main::stdin_active;
 
-pub static mut noudp: *mut cvar_t = null_mut();
+pub static noudp: CvarCell = CvarCell::new();
 
 pub static mut ip_socket: c_int = 0;
 
@@ -304,9 +305,9 @@ pub unsafe fn NET_OpenIP() {
 }
 
 pub unsafe extern "C" fn NET_Init() {
-    noudp = Cvar_Get(c"net_noudp".as_ptr(), c"0".as_ptr(), 0);
+    noudp.set(CvarRef::from_ptr(Cvar_Get(c"net_noudp".as_ptr(), c"0".as_ptr(), 0)));
     // open sockets
-    if (*noudp).value == 0.0 {
+    if noudp.get().value() == 0.0 {
         NET_OpenIP();
     }
 }
@@ -393,7 +394,7 @@ pub unsafe extern "C" fn NET_Sleep(msec: c_int) {
     let mut timeout: libc::timeval = std::mem::zeroed();
     let mut fdset: libc::fd_set = std::mem::zeroed();
 
-    if ip_socket == 0 || (*com_dedicated).integer == 0 {
+    if ip_socket == 0 || com_dedicated().get().integer() == 0 {
         return; // we're not a server, just run full speed
     }
 

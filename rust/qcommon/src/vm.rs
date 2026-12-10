@@ -446,7 +446,7 @@ unsafe fn VM_LoadSymbols(vm: &mut Vm) {
     let mut mapfile: *mut c_char = null_mut();
 
     // don't load symbols if not developer
-    if (*com_developer).integer == 0 {
+    if com_developer.get().integer() == 0 {
         return;
     }
 

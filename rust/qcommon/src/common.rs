@@ -25,6 +25,7 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
+use q3shared::cvar::{CvarCell, CvarRef};
 use std::ffi::{c_char, c_int, c_long, c_void};
 use std::ptr::{addr_of, addr_of_mut, null, null_mut};
 
@@ -40,7 +41,7 @@ use crate::cvar::*;
 use crate::files::*;
 use crate::host::{self, client, platform, server};
 use crate::msg::MSG_Init;
-use crate::sys::{cvar_t, field_t, h_dontcare, h_high, h_low, ha_pref, msg_t, netadr_t, qtime_t, sysEvent_t};
+use crate::sys::{field_t, h_dontcare, h_high, h_low, ha_pref, msg_t, netadr_t, qtime_t, sysEvent_t};
 use crate::msg::{MSG_ReportChangeVectors_f};
 use crate::net_chan::{NET_GetLoopPacket, Netchan_Init, NS_CLIENT, NS_SERVER};
 use crate::vm::{VM_Clear, VM_Init};
@@ -162,44 +163,44 @@ static mut abortframe: JmpBuf = JmpBuf::new();
 static mut logfile: FileHandle = 0;
 
 #[no_mangle]
-pub static mut com_viewlog: *mut cvar_t = null_mut();
+pub static com_viewlog: CvarCell = CvarCell::new();
 #[no_mangle]
-pub static mut com_speeds: *mut cvar_t = null_mut();
+pub static com_speeds: CvarCell = CvarCell::new();
 #[no_mangle]
-pub static mut com_developer: *mut cvar_t = null_mut();
+pub static com_developer: CvarCell = CvarCell::new();
 #[no_mangle]
-pub static mut com_dedicated: *mut cvar_t = null_mut();
+pub static com_dedicated: CvarCell = CvarCell::new();
 #[no_mangle]
-pub static mut com_timescale: *mut cvar_t = null_mut();
-pub static mut com_fixedtime: *mut cvar_t = null_mut();
+pub static com_timescale: CvarCell = CvarCell::new();
+pub static com_fixedtime: CvarCell = CvarCell::new();
 /// 0.0 to 1.0, simulated packet drops
 #[no_mangle]
-pub static mut com_dropsim: *mut cvar_t = null_mut();
-pub static mut com_maxfps: *mut cvar_t = null_mut();
-pub static mut com_timedemo: *mut cvar_t = null_mut();
+pub static com_dropsim: CvarCell = CvarCell::new();
+pub static com_maxfps: CvarCell = CvarCell::new();
+pub static com_timedemo: CvarCell = CvarCell::new();
 #[no_mangle]
-pub static mut com_sv_running: *mut cvar_t = null_mut();
+pub static com_sv_running: CvarCell = CvarCell::new();
 #[no_mangle]
-pub static mut com_cl_running: *mut cvar_t = null_mut();
+pub static com_cl_running: CvarCell = CvarCell::new();
 /// 1 = buffer log, 2 = flush after each print
-pub static mut com_logfile: *mut cvar_t = null_mut();
+pub static com_logfile: CvarCell = CvarCell::new();
 #[no_mangle]
-pub static mut com_showtrace: *mut cvar_t = null_mut();
+pub static com_showtrace: CvarCell = CvarCell::new();
 #[no_mangle]
-pub static mut com_version: *mut cvar_t = null_mut();
+pub static com_version: CvarCell = CvarCell::new();
 #[no_mangle]
-pub static mut com_blood: *mut cvar_t = null_mut();
+pub static com_blood: CvarCell = CvarCell::new();
 /// for automated data building scripts
 #[no_mangle]
-pub static mut com_buildScript: *mut cvar_t = null_mut();
+pub static com_buildScript: CvarCell = CvarCell::new();
 #[no_mangle]
-pub static mut com_introPlayed: *mut cvar_t = null_mut();
+pub static com_introPlayed: CvarCell = CvarCell::new();
 #[no_mangle]
-pub static mut cl_paused: *mut cvar_t = null_mut();
+pub static cl_paused: CvarCell = CvarCell::new();
 #[no_mangle]
-pub static mut sv_paused: *mut cvar_t = null_mut();
+pub static sv_paused: CvarCell = CvarCell::new();
 #[no_mangle]
-pub static mut com_cameraMode: *mut cvar_t = null_mut();
+pub static com_cameraMode: CvarCell = CvarCell::new();
 
 // com_speeds times
 #[no_mangle]
@@ -224,11 +225,6 @@ pub static mut com_fullyInitialized: c_int = 0;
 
 #[no_mangle]
 pub static mut com_errorMessage: [c_char; MAXPRINTMSG] = [0; MAXPRINTMSG];
-
-#[inline]
-unsafe fn cv<'a>(p: *mut cvar_t) -> &'a mut cvar_t {
-    &mut *p
-}
 
 //============================================================================
 
@@ -282,7 +278,7 @@ pub unsafe extern "C" fn Com_PrintString(msg: *const c_char) {
     }
 
     // echo to console if we're not a dedicated server
-    if !com_dedicated.is_null() && cv(com_dedicated).integer == 0 {
+    if com_dedicated.try_get().is_some_and(|c| c.integer() == 0) {
         client().console_print(msg as *mut c_char); // only read
     }
 
@@ -290,7 +286,7 @@ pub unsafe extern "C" fn Com_PrintString(msg: *const c_char) {
     platform().print(msg);
 
     // logfile
-    if !com_logfile.is_null() && cv(com_logfile).integer != 0 {
+    if com_logfile.try_get().is_some_and(|c| c.integer() != 0) {
         // only open the qconsole.log if the filesystem is in an initialized
         // state; also, avoid recursing in the qconsole.log opening (i.e. if
         // fs_debug is on)
@@ -303,7 +299,7 @@ pub unsafe extern "C" fn Com_PrintString(msg: *const c_char) {
 
             logfile = FS_FOpenFileWrite(c!("qconsole.log"));
             com_printf!(c!("logfile opened on %s\n"), asctime(newtime));
-            if cv(com_logfile).integer > 1 {
+            if com_logfile.get().integer() > 1 {
                 // force it to not buffer so we get valid data even if we
                 // are crashing
                 FS_ForceFlush(logfile);
@@ -321,7 +317,7 @@ pub unsafe extern "C" fn Com_PrintString(msg: *const c_char) {
 /// only shows up if the "developer" cvar is set
 #[no_mangle]
 pub unsafe extern "C" fn Com_DPrintString(msg: *const c_char) {
-    if com_developer.is_null() || cv(com_developer).integer == 0 {
+    if com_developer.try_get().is_none_or(|c| c.integer() == 0) {
         return; // don't confuse non-developers with techie stuff...
     }
     Com_PrintString(msg);
@@ -336,7 +332,7 @@ static mut errorCount: c_int = 0;
 pub unsafe extern "C" fn Com_ErrorString(mut code: c_int, msg: *const c_char) -> ! {
     // when we are running automated scripts, make sure we know if anything
     // failed
-    if !com_buildScript.is_null() && cv(com_buildScript).integer != 0 {
+    if com_buildScript.try_get().is_some_and(|c| c.integer() != 0) {
         code = ERR_FATAL;
     }
 
@@ -1241,12 +1237,12 @@ pub unsafe fn Com_InitSmallZoneMemory() {
 
 pub unsafe fn Com_InitZoneMemory() {
     // allocate the random block zone
-    let cvar = Cvar_Get(c!("com_zoneMegs"), DEF_COMZONEMEGS, CVAR_LATCH | CVAR_ARCHIVE);
+    let cvar = CvarRef::from_ptr(Cvar_Get(c!("com_zoneMegs"), DEF_COMZONEMEGS, CVAR_LATCH | CVAR_ARCHIVE)).unwrap();
 
-    if cv(cvar).integer < 20 {
+    if cvar.integer() < 20 {
         s_zoneTotal = 1024 * 1024 * 16;
     } else {
-        s_zoneTotal = cv(cvar).integer.wrapping_mul(1024 * 1024);
+        s_zoneTotal = cvar.integer().wrapping_mul(1024 * 1024);
     }
 
     mainzone = calloc(s_zoneTotal as usize, 1) as *mut memzone_t;
@@ -1293,20 +1289,20 @@ pub unsafe fn Com_InitHunkMemory() {
     }
 
     // allocate the stack based hunk allocator
-    let cvar = Cvar_Get(c!("com_hunkMegs"), DEF_COMHUNKMEGS, CVAR_LATCH | CVAR_ARCHIVE);
+    let cvar = CvarRef::from_ptr(Cvar_Get(c!("com_hunkMegs"), DEF_COMHUNKMEGS, CVAR_LATCH | CVAR_ARCHIVE)).unwrap();
 
     // if we are not dedicated min allocation is 56, otherwise min is 1
-    let (n_min_alloc, p_msg) = if !com_dedicated.is_null() && cv(com_dedicated).integer != 0 {
+    let (n_min_alloc, p_msg) = if com_dedicated.try_get().is_some_and(|c| c.integer() != 0) {
         (MIN_DEDICATED_COMHUNKMEGS, c!("Minimum com_hunkMegs for a dedicated server is %i, allocating %i megs.\n"))
     } else {
         (MIN_COMHUNKMEGS, c!("Minimum com_hunkMegs is %i, allocating %i megs.\n"))
     };
 
-    if cv(cvar).integer < n_min_alloc {
+    if cvar.integer() < n_min_alloc {
         s_hunkTotal = 1024 * 1024 * n_min_alloc;
         com_printf!(p_msg, n_min_alloc, s_hunkTotal / (1024 * 1024));
     } else {
-        s_hunkTotal = cv(cvar).integer.wrapping_mul(1024 * 1024);
+        s_hunkTotal = cvar.integer().wrapping_mul(1024 * 1024);
     }
 
     s_hunkData = calloc((s_hunkTotal + 31) as usize, 1) as *mut u8;
@@ -1571,16 +1567,16 @@ pub unsafe fn Com_GetEvent() -> sysEvent_t {
 pub unsafe fn Com_RunAndTimeServerPacket(ev_from: *mut netadr_t, buf: *mut msg_t) {
     let mut t1 = 0;
 
-    if cv(com_speeds).integer != 0 {
+    if com_speeds.get().integer() != 0 {
         t1 = platform().milliseconds();
     }
 
     server().packet_event(*ev_from, buf);
 
-    if cv(com_speeds).integer != 0 {
+    if com_speeds.get().integer() != 0 {
         let t2 = platform().milliseconds();
         let msec = t2 - t1;
-        if cv(com_speeds).integer == 3 {
+        if com_speeds.get().integer() == 3 {
             com_printf!(c!("SV_PacketEvent time: %i\n"), msec);
         }
     }
@@ -1609,7 +1605,7 @@ pub unsafe extern "C" fn Com_EventLoop() -> c_int {
 
             while NET_GetLoopPacket(NS_SERVER, &mut ev_from, &mut buf) != 0 {
                 // if the server just shut down, flush the events
-                if cv(com_sv_running).integer != 0 {
+                if com_sv_running.get().integer() != 0 {
                     Com_RunAndTimeServerPacket(&mut ev_from, &mut buf);
                 }
             }
@@ -1631,8 +1627,8 @@ pub unsafe extern "C" fn Com_EventLoop() -> c_int {
                 // this cvar allows simulation of connections that drop a
                 // lot of packets. Note that loopback connections don't go
                 // through here at all.
-                let dropped = cv(com_dropsim).value > 0.0
-                    && q3shared::q_math::Q_random(addr_of_mut!(dropsim_seed)) < cv(com_dropsim).value;
+                let dropped = com_dropsim.get().value() > 0.0
+                    && q3shared::q_math::Q_random(addr_of_mut!(dropsim_seed)) < com_dropsim.get().value();
                 if !dropped {
                     ev_from = *(ev.evPtr as *const netadr_t);
                     buf.cursize = ev.evPtrLength - std::mem::size_of::<netadr_t>() as c_int;
@@ -1651,7 +1647,7 @@ pub unsafe extern "C" fn Com_EventLoop() -> c_int {
                         (ev.evPtr as *const netadr_t).add(1) as *const c_void,
                         buf.cursize as usize,
                     );
-                    if cv(com_sv_running).integer != 0 {
+                    if com_sv_running.get().integer() != 0 {
                         Com_RunAndTimeServerPacket(&mut ev_from, &mut buf);
                     } else {
                         client().packet_event(ev_from, &mut buf);
@@ -1864,9 +1860,9 @@ unsafe fn com_init_body(command_line: *mut c_char) {
 
     // get dedicated here for proper hunk megs initialization
     if dedicated_build() {
-        com_dedicated = Cvar_Get(c!("dedicated"), c!("1"), CVAR_ROM);
+        com_dedicated.set(CvarRef::from_ptr(Cvar_Get(c!("dedicated"), c!("1"), CVAR_ROM)));
     } else {
-        com_dedicated = Cvar_Get(c!("dedicated"), c!("0"), CVAR_LATCH);
+        com_dedicated.set(CvarRef::from_ptr(Cvar_Get(c!("dedicated"), c!("0"), CVAR_LATCH)));
     }
     // allocate the stack based hunk allocator
     Com_InitHunkMemory();
@@ -1878,34 +1874,34 @@ unsafe fn com_init_body(command_line: *mut c_char) {
     //
     // init commands and vars
     //
-    com_maxfps = Cvar_Get(c!("com_maxfps"), c!("85"), CVAR_ARCHIVE);
-    com_blood = Cvar_Get(c!("com_blood"), c!("1"), CVAR_ARCHIVE);
+    com_maxfps.set(CvarRef::from_ptr(Cvar_Get(c!("com_maxfps"), c!("85"), CVAR_ARCHIVE)));
+    com_blood.set(CvarRef::from_ptr(Cvar_Get(c!("com_blood"), c!("1"), CVAR_ARCHIVE)));
 
-    com_developer = Cvar_Get(c!("developer"), c!("0"), CVAR_TEMP);
-    com_logfile = Cvar_Get(c!("logfile"), c!("0"), CVAR_TEMP);
+    com_developer.set(CvarRef::from_ptr(Cvar_Get(c!("developer"), c!("0"), CVAR_TEMP)));
+    com_logfile.set(CvarRef::from_ptr(Cvar_Get(c!("logfile"), c!("0"), CVAR_TEMP)));
 
-    com_timescale = Cvar_Get(c!("timescale"), c!("1"), CVAR_CHEAT | CVAR_SYSTEMINFO);
-    com_fixedtime = Cvar_Get(c!("fixedtime"), c!("0"), CVAR_CHEAT);
-    com_showtrace = Cvar_Get(c!("com_showtrace"), c!("0"), CVAR_CHEAT);
-    com_dropsim = Cvar_Get(c!("com_dropsim"), c!("0"), CVAR_CHEAT);
-    com_viewlog = Cvar_Get(c!("viewlog"), c!("0"), CVAR_CHEAT);
-    com_speeds = Cvar_Get(c!("com_speeds"), c!("0"), 0);
-    com_timedemo = Cvar_Get(c!("timedemo"), c!("0"), CVAR_CHEAT);
-    com_cameraMode = Cvar_Get(c!("com_cameraMode"), c!("0"), CVAR_CHEAT);
+    com_timescale.set(CvarRef::from_ptr(Cvar_Get(c!("timescale"), c!("1"), CVAR_CHEAT | CVAR_SYSTEMINFO)));
+    com_fixedtime.set(CvarRef::from_ptr(Cvar_Get(c!("fixedtime"), c!("0"), CVAR_CHEAT)));
+    com_showtrace.set(CvarRef::from_ptr(Cvar_Get(c!("com_showtrace"), c!("0"), CVAR_CHEAT)));
+    com_dropsim.set(CvarRef::from_ptr(Cvar_Get(c!("com_dropsim"), c!("0"), CVAR_CHEAT)));
+    com_viewlog.set(CvarRef::from_ptr(Cvar_Get(c!("viewlog"), c!("0"), CVAR_CHEAT)));
+    com_speeds.set(CvarRef::from_ptr(Cvar_Get(c!("com_speeds"), c!("0"), 0)));
+    com_timedemo.set(CvarRef::from_ptr(Cvar_Get(c!("timedemo"), c!("0"), CVAR_CHEAT)));
+    com_cameraMode.set(CvarRef::from_ptr(Cvar_Get(c!("com_cameraMode"), c!("0"), CVAR_CHEAT)));
 
-    cl_paused = Cvar_Get(c!("cl_paused"), c!("0"), CVAR_ROM);
-    sv_paused = Cvar_Get(c!("sv_paused"), c!("0"), CVAR_ROM);
-    com_sv_running = Cvar_Get(c!("sv_running"), c!("0"), CVAR_ROM);
-    com_cl_running = Cvar_Get(c!("cl_running"), c!("0"), CVAR_ROM);
-    com_buildScript = Cvar_Get(c!("com_buildScript"), c!("0"), 0);
+    cl_paused.set(CvarRef::from_ptr(Cvar_Get(c!("cl_paused"), c!("0"), CVAR_ROM)));
+    sv_paused.set(CvarRef::from_ptr(Cvar_Get(c!("sv_paused"), c!("0"), CVAR_ROM)));
+    com_sv_running.set(CvarRef::from_ptr(Cvar_Get(c!("sv_running"), c!("0"), CVAR_ROM)));
+    com_cl_running.set(CvarRef::from_ptr(Cvar_Get(c!("cl_running"), c!("0"), CVAR_ROM)));
+    com_buildScript.set(CvarRef::from_ptr(Cvar_Get(c!("com_buildScript"), c!("0"), 0)));
 
-    com_introPlayed = Cvar_Get(c!("com_introplayed"), c!("0"), CVAR_ARCHIVE);
+    com_introPlayed.set(CvarRef::from_ptr(Cvar_Get(c!("com_introplayed"), c!("0"), CVAR_ARCHIVE)));
 
-    if cv(com_dedicated).integer != 0 && cv(com_viewlog).integer == 0 {
+    if com_dedicated.get().integer() != 0 && com_viewlog.get().integer() == 0 {
         Cvar_Set(c!("viewlog"), c!("1"));
     }
 
-    if !com_developer.is_null() && cv(com_developer).integer != 0 {
+    if com_developer.try_get().is_some_and(|c| c.integer() != 0) {
         Cmd_AddCommand(c!("error"), Some(Com_Error_f));
         Cmd_AddCommand(c!("crash"), Some(Com_Crash_f));
         Cmd_AddCommand(c!("freeze"), Some(Com_Freeze_f));
@@ -1915,17 +1911,17 @@ unsafe fn com_init_body(command_line: *mut c_char) {
     Cmd_AddCommand(c!("writeconfig"), Some(Com_WriteConfig_f));
 
     let s = va!(c!("%s"), VERSION_LINE.as_ptr() as *const c_char);
-    com_version = Cvar_Get(c!("version"), s, CVAR_ROM | CVAR_SERVERINFO);
+    com_version.set(CvarRef::from_ptr(Cvar_Get(c!("version"), s, CVAR_ROM | CVAR_SERVERINFO)));
 
     platform().init();
     Netchan_Init(Com_Milliseconds() & 0xffff); // pick a port value that should be nice and random
     VM_Init();
     server().init();
 
-    cv(com_dedicated).modified = 0;
-    if cv(com_dedicated).integer == 0 {
+    com_dedicated.get().set_modified(false);
+    if com_dedicated.get().integer() == 0 {
         client().init();
-        platform().show_console(cv(com_viewlog).integer, false);
+        platform().show_console(com_viewlog.get().integer(), false);
     }
 
     // set com_frameTime so that if a map is started on the command line it
@@ -1936,10 +1932,10 @@ unsafe fn com_init_body(command_line: *mut c_char) {
     // add + commands from command line
     if Com_AddStartupCommands() == 0 {
         // if the user didn't give any commands, run default action
-        if cv(com_dedicated).integer == 0 {
+        if com_dedicated.get().integer() == 0 {
             Cbuf_AddText(c!("cinematic idlogo.RoQ\n"));
-            if cv(com_introPlayed).integer == 0 {
-                Cvar_Set(cv(com_introPlayed).name, c!("1"));
+            if com_introPlayed.get().integer() == 0 {
+                Cvar_Set(com_introPlayed.get().name().as_ptr(), c!("1"));
                 Cvar_Set(c!("nextmap"), c!("cinematic intro.RoQ"));
             }
         }
@@ -1988,10 +1984,10 @@ pub unsafe fn Com_WriteConfiguration() {
     Com_WriteConfigToFile(c!("q3config.cfg"));
 
     if !dedicated_build() {
-        let fs = Cvar_Get(c!("fs_game"), c!(""), CVAR_INIT | CVAR_SYSTEMINFO);
+        let fs = CvarRef::from_ptr(Cvar_Get(c!("fs_game"), c!(""), CVAR_INIT | CVAR_SYSTEMINFO));
         let key = addr_of!(cl_cdkey) as *const c_char;
-        if client().ui_uses_unique_cd_key() && !fs.is_null() && *cv(fs).string != 0 {
-            com_write_cdkey(cv(fs).string, key.add(16));
+        if let Some(fs) = fs.filter(|fs| client().ui_uses_unique_cd_key() && *fs.string_ptr() != 0) {
+            com_write_cdkey(fs.string_ptr(), key.add(16));
         } else {
             com_write_cdkey(c!("baseq3"), key);
         }
@@ -2015,25 +2011,25 @@ pub unsafe extern "C" fn Com_WriteConfig_f() {
 
 pub unsafe fn Com_ModifyMsec(mut msec: c_int) -> c_int {
     // modify time for debugging values
-    if cv(com_fixedtime).integer != 0 {
-        msec = cv(com_fixedtime).integer;
-    } else if cv(com_timescale).value != 0.0 || cv(com_cameraMode).integer != 0 {
-        msec = c_ftoi(msec as f32 * cv(com_timescale).value);
+    if com_fixedtime.get().integer() != 0 {
+        msec = com_fixedtime.get().integer();
+    } else if com_timescale.get().value() != 0.0 || com_cameraMode.get().integer() != 0 {
+        msec = c_ftoi(msec as f32 * com_timescale.get().value());
     }
 
     // don't let it scale below 1 msec
-    if msec < 1 && cv(com_timescale).value != 0.0 {
+    if msec < 1 && com_timescale.get().value() != 0.0 {
         msec = 1;
     }
 
-    let clamp_time = if cv(com_dedicated).integer != 0 {
+    let clamp_time = if com_dedicated.get().integer() != 0 {
         // dedicated servers don't want to clamp for a much longer period,
         // because it would mess up all the client's views of time.
         if msec > 500 {
             com_printf!(c!("Hitch warning: %i msec frame time\n"), msec);
         }
         5000
-    } else if cv(com_sv_running).integer == 0 {
+    } else if com_sv_running.get().integer() == 0 {
         // clients of remote servers do not want to clamp time, because it
         // would skew their view of the server's time temporarily
         5000
@@ -2073,23 +2069,23 @@ unsafe fn com_frame_body() {
     Com_WriteConfiguration();
 
     // if "viewlog" has been modified, show or hide the log console
-    if cv(com_viewlog).modified != 0 {
-        if cv(com_dedicated).value == 0.0 {
-            platform().show_console(cv(com_viewlog).integer, false);
+    if com_viewlog.get().modified() {
+        if com_dedicated.get().value() == 0.0 {
+            platform().show_console(com_viewlog.get().integer(), false);
         }
-        cv(com_viewlog).modified = 0;
+        com_viewlog.get().set_modified(false);
     }
 
     //
     // main event loop
     //
-    if cv(com_speeds).integer != 0 {
+    if com_speeds.get().integer() != 0 {
         time_before_first_events = platform().milliseconds();
     }
 
     // we may want to spin here if things are going too fast
-    let min_msec = if cv(com_dedicated).integer == 0 && cv(com_maxfps).integer > 0 && cv(com_timedemo).integer == 0 {
-        1000 / cv(com_maxfps).integer
+    let min_msec = if com_dedicated.get().integer() == 0 && com_maxfps.get().integer() > 0 && com_timedemo.get().integer() == 0 {
+        1000 / com_maxfps.get().integer()
     } else {
         1
     };
@@ -2115,7 +2111,7 @@ unsafe fn com_frame_body() {
     //
     // server side
     //
-    if cv(com_speeds).integer != 0 {
+    if com_speeds.get().integer() != 0 {
         time_before_server = platform().milliseconds();
     }
 
@@ -2124,13 +2120,13 @@ unsafe fn com_frame_body() {
     // if "dedicated" has been modified, start up or shut down the client
     // system. Do this after the server may have started, but before the
     // client tries to auto-connect
-    if cv(com_dedicated).modified != 0 {
+    if com_dedicated.get().modified() {
         // get the latched value
         Cvar_Get(c!("dedicated"), c!("0"), 0);
-        cv(com_dedicated).modified = 0;
-        if cv(com_dedicated).integer == 0 {
+        com_dedicated.get().set_modified(false);
+        if com_dedicated.get().integer() == 0 {
             client().init();
-            platform().show_console(cv(com_viewlog).integer, false);
+            platform().show_console(com_viewlog.get().integer(), false);
         } else {
             client().shutdown();
             platform().show_console(1, true);
@@ -2140,23 +2136,23 @@ unsafe fn com_frame_body() {
     //
     // client system
     //
-    if cv(com_dedicated).integer == 0 {
+    if com_dedicated.get().integer() == 0 {
         // run event loop a second time to get server to client packets
         // without a frame of latency
-        if cv(com_speeds).integer != 0 {
+        if com_speeds.get().integer() != 0 {
             time_before_events = platform().milliseconds();
         }
         Com_EventLoop();
         Cbuf_Execute();
 
         // client side
-        if cv(com_speeds).integer != 0 {
+        if com_speeds.get().integer() != 0 {
             time_before_client = platform().milliseconds();
         }
 
         client().frame(msec);
 
-        if cv(com_speeds).integer != 0 {
+        if com_speeds.get().integer() != 0 {
             time_after = platform().milliseconds();
         }
     }
@@ -2164,7 +2160,7 @@ unsafe fn com_frame_body() {
     //
     // report timing information
     //
-    if cv(com_speeds).integer != 0 {
+    if com_speeds.get().integer() != 0 {
         let all = time_after - time_before_server;
         let mut sv = time_before_events - time_before_server;
         let ev = time_before_server - time_before_first_events + time_before_client - time_before_events;
@@ -2188,7 +2184,7 @@ unsafe fn com_frame_body() {
     //
     // trace optimization tracking
     //
-    if cv(com_showtrace).integer != 0 {
+    if com_showtrace.get().integer() != 0 {
         use crate::cm::load::{c_brush_traces, c_patch_traces, c_pointcontents, c_traces};
         com_printf!(
             c!("%4i traces  (%ib %ip) %4i points\n"),

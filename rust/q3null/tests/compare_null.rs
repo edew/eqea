@@ -21,7 +21,7 @@ fn client() {
         cref::refnull_CL_Init();
         let c = (cref::take_output(), cref::refnull_cl_shownet);
         nc::CL_Init();
-        let r = (cref::take_output(), nc::cl_shownet as *mut c_void);
+        let r = (cref::take_output(), nc::cl_shownet.as_ptr() as *mut c_void);
         assert_eq!(c, r);
         assert_eq!(c.0, "[Cvar_Get cl_shownet 0 256]");
         assert!(!c.1.is_null());

@@ -423,7 +423,7 @@ pub unsafe fn CL_GetServerCommand(serverCommandNumber: c_int) -> c_int {
         // don't do it if we aren't running the server locally,
         // otherwise malicious remote servers could overwrite
         // the existing thumbnails
-        if (*com_sv_running).integer == 0 {
+        if com_sv_running.get().integer() == 0 {
             return QFALSE;
         }
         // close the console
@@ -1034,7 +1034,7 @@ pub unsafe fn CL_AdjustTimeDelta() {
     }
 
     // if the current time is WAY off, just correct to the current value
-    if (*com_sv_running).integer != 0 {
+    if com_sv_running.get().integer() != 0 {
         _resetTime = 100;
     } else {
         _resetTime = RESET_TIME;
@@ -1062,7 +1062,7 @@ pub unsafe fn CL_AdjustTimeDelta() {
         // if any of the frames between this and the previous snapshot
         // had to be extrapolated, nudge our sense of time back a little
         // the granularity of +1 / -2 is too high for timescale modified frametimes
-        if (*com_timescale).value == 0.0 || (*com_timescale).value == 1.0 {
+        if com_timescale.get().value() == 0.0 || com_timescale.get().value() == 1.0 {
             if cl.extrapolatedSnapshot != 0 {
                 cl.extrapolatedSnapshot = qfalse;
                 cl.serverTimeDelta -= 2;
@@ -1143,7 +1143,7 @@ pub unsafe fn CL_SetCGameTime() {
     }
 
     // allow pause in single player
-    if (*sv_paused).integer != 0 && (*cl_paused).integer != 0 && (*com_sv_running).integer != 0 {
+    if sv_paused.get().integer() != 0 && cl_paused.get().integer() != 0 && com_sv_running.get().integer() != 0 {
         // paused
         return;
     }

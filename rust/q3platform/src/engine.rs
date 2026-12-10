@@ -3,6 +3,8 @@
 
 use std::ffi::{c_char, c_int, c_long, c_void};
 
+use q3shared::cvar::CvarCell;
+
 use crate::sys::{cvar_t, field_t, msg_t, netadr_t, xcommand_t};
 
 // q_shared.c (q3shared)
@@ -22,7 +24,8 @@ extern "C" {
     pub fn Z_Free(ptr: *mut c_void);
     pub fn Field_Clear(edit: *mut field_t);
     pub fn Field_CompleteCommand(edit: *mut field_t);
-    pub static mut com_dedicated: *mut cvar_t;
+    #[link_name = "com_dedicated"]
+    static COM_DEDICATED: CvarCell;
 
     // cvar.c, cmd.c
     pub fn Cvar_Get(var_name: *const c_char, value: *const c_char, flags: c_int) -> *mut cvar_t;
@@ -69,3 +72,11 @@ pub unsafe fn errno() -> c_int {
 
 /// `ERR_FATAL` (q_shared.h's errorParm_t)
 pub const ERR_FATAL: c_int = 0;
+
+/// common.c's `com_dedicated` (a `cvar_t *`: CvarCell is transparent over
+/// one), empty until Com_Init registers it.
+pub fn com_dedicated() -> &'static CvarCell {
+    // SAFETY: a static the engine (or the tests' shim.c) defines; its
+    // contents are an atomic pointer
+    unsafe { &COM_DEDICATED }
+}

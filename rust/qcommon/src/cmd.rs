@@ -11,6 +11,7 @@
 #![allow(clippy::missing_safety_doc)] // the C callers' pointers, as in cmd.c
 #![allow(static_mut_refs)]
 
+use q3shared::cvar::CvarCell;
 use std::ffi::{c_char, c_int, c_void};
 use std::ptr::{addr_of_mut, null_mut};
 
@@ -18,7 +19,6 @@ use q3shared::c;
 use q3shared::libc::*;
 use q3shared::q_shared::{Q_stricmp, Q_strncpyz};
 use crate::common::{Com_Filter, CopyString, Z_Free, ERR_FATAL};
-use crate::sys::cvar_t;
 use crate::common::{S_Malloc, com_cl_running, com_sv_running};
 use crate::cvar::{Cvar_Command, Cvar_VariableString};
 use crate::files::{FS_FreeFile, FS_ReadFile};
@@ -494,14 +494,14 @@ pub unsafe extern "C" fn Cmd_ExecuteString(text: *const c_char) {
     if Cvar_Command() != 0 {
         return;
     }
-    let running = |c: *mut cvar_t| !c.is_null() && (*c).integer != 0;
-    if running(com_cl_running) && crate::host::client().game_command() {
+    let running = |c: &CvarCell| c.try_get().is_some_and(|c| c.integer() != 0);
+    if running(&com_cl_running) && crate::host::client().game_command() {
         return;
     }
-    if running(com_sv_running) && crate::host::server().game_command() {
+    if running(&com_sv_running) && crate::host::server().game_command() {
         return;
     }
-    if running(com_cl_running) && crate::host::client().ui_game_command() {
+    if running(&com_cl_running) && crate::host::client().ui_game_command() {
         return;
     }
     // send it as a server command if we are connected; usually a chat

@@ -608,7 +608,7 @@ pub unsafe fn SCR_UpdateScreen() {
         SCR_DrawScreenField(STEREO_CENTER);
     }
 
-    if cv(com_speeds).integer != 0 {
+    if com_speeds.get().integer() != 0 {
         (re.EndFrame.unwrap())(addr_of_mut!(time_frontend), addr_of_mut!(time_backend));
     } else {
         (re.EndFrame.unwrap())(null_mut(), null_mut());

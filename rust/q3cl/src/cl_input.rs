@@ -826,7 +826,7 @@ pub unsafe fn CL_SendCmd() {
     }
 
     // don't send commands if paused
-    if cv(com_sv_running).integer != 0 && cv(sv_paused).integer != 0 && cv(cl_paused).integer != 0 {
+    if com_sv_running.get().integer() != 0 && sv_paused.get().integer() != 0 && cl_paused.get().integer() != 0 {
         return;
     }
 

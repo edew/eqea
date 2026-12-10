@@ -15,8 +15,9 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 #![allow(non_snake_case, non_upper_case_globals, clippy::missing_safety_doc)]
 
+use q3shared::cvar::{CvarCell, CvarRef};
 use std::ffi::{c_char, c_int, c_void};
-use std::ptr::{addr_of_mut, null_mut};
+use std::ptr::addr_of_mut;
 
 use q3shared::libc::*;
 use q3shared::q_shared::{Q_strncpyz, ShortSwap};
@@ -26,7 +27,7 @@ use crate::common::ERR_DROP;
 use crate::cvar::Cvar_Get;
 use crate::huffman::Huff_Compress;
 use crate::msg::*;
-use crate::sys::{cvar_t, msg_t, netadr_t, netchan_t};
+use crate::sys::{msg_t, netadr_t, netchan_t};
 
 /*
 
@@ -71,11 +72,11 @@ pub const NS_CLIENT: u32 = 0;
 pub const NS_SERVER: u32 = 1;
 
 #[no_mangle]
-pub static mut showpackets: *mut cvar_t = null_mut();
+pub static showpackets: CvarCell = CvarCell::new();
 #[no_mangle]
-pub static mut showdrop: *mut cvar_t = null_mut();
+pub static showdrop: CvarCell = CvarCell::new();
 #[no_mangle]
-pub static mut qport: *mut cvar_t = null_mut();
+pub static qport: CvarCell = CvarCell::new();
 
 static netsrcString: [&[u8]; 2] = [b"client\0", b"server\0"];
 
@@ -92,9 +93,9 @@ fn big_short(s: i16) -> i16 {
 #[no_mangle]
 pub unsafe extern "C" fn Netchan_Init(mut port: c_int) {
     port &= 0xffff;
-    showpackets = Cvar_Get(c!("showpackets"), c!("0"), CVAR_TEMP);
-    showdrop = Cvar_Get(c!("showdrop"), c!("0"), CVAR_TEMP);
-    qport = Cvar_Get(c!("net_qport"), va!(c!("%i"), port), CVAR_INIT);
+    showpackets.set(CvarRef::from_ptr(Cvar_Get(c!("showpackets"), c!("0"), CVAR_TEMP)));
+    showdrop.set(CvarRef::from_ptr(Cvar_Get(c!("showdrop"), c!("0"), CVAR_TEMP)));
+    qport.set(CvarRef::from_ptr(Cvar_Get(c!("net_qport"), va!(c!("%i"), port), CVAR_INIT)));
 }
 
 /// called to open a channel to a remote system
@@ -124,7 +125,7 @@ pub unsafe extern "C" fn Netchan_TransmitNextFragment(chan: *mut netchan_t) {
 
     // send the qport if we are a client
     if chan.sock == NS_CLIENT {
-        MSG_WriteShort(&mut send, (*qport).integer);
+        MSG_WriteShort(&mut send, qport.get().integer());
     }
 
     // copy the reliable message to the packet first
@@ -141,7 +142,7 @@ pub unsafe extern "C" fn Netchan_TransmitNextFragment(chan: *mut netchan_t) {
     // send the datagram
     NET_SendPacket(chan.sock, send.cursize, send.data as *const c_void, chan.remoteAddress);
 
-    if (*showpackets).integer != 0 {
+    if showpackets.get().integer() != 0 {
         com_printf!(
             c!("%s send %4i : s=%i fragment=%i,%i\n"),
             netsrc(chan.sock),
@@ -198,7 +199,7 @@ pub unsafe extern "C" fn Netchan_Transmit(chan: *mut netchan_t, length: c_int, d
 
     // send the qport if we are a client
     if chan.sock == NS_CLIENT {
-        MSG_WriteShort(&mut send, (*qport).integer);
+        MSG_WriteShort(&mut send, qport.get().integer());
     }
 
     MSG_WriteData(&mut send, std::slice::from_raw_parts(data, length.max(0) as usize));
@@ -206,7 +207,7 @@ pub unsafe extern "C" fn Netchan_Transmit(chan: *mut netchan_t, length: c_int, d
     // send the datagram
     NET_SendPacket(chan.sock, send.cursize, send.data as *const c_void, chan.remoteAddress);
 
-    if (*showpackets).integer != 0 {
+    if showpackets.get().integer() != 0 {
         com_printf!(
             c!("%s send %4i : s=%i ack=%i\n"),
             netsrc(chan.sock),
@@ -253,7 +254,7 @@ pub unsafe extern "C" fn Netchan_Process(chan: *mut netchan_t, msg: *mut msg_t) 
         (0, 0)
     };
 
-    if (*showpackets).integer != 0 {
+    if showpackets.get().integer() != 0 {
         if fragmented {
             com_printf!(
                 c!("%s recv %4i : s=%i fragment=%i,%i\n"),
@@ -272,7 +273,7 @@ pub unsafe extern "C" fn Netchan_Process(chan: *mut netchan_t, msg: *mut msg_t) 
     // discard out of order or duplicated packets
     //
     if sequence <= chan.incomingSequence {
-        if (*showdrop).integer != 0 || (*showpackets).integer != 0 {
+        if showdrop.get().integer() != 0 || showpackets.get().integer() != 0 {
             com_printf!(
                 c!("%s:Out of order packet %i at %i\n"),
                 NET_AdrToString(chan.remoteAddress),
@@ -287,7 +288,7 @@ pub unsafe extern "C" fn Netchan_Process(chan: *mut netchan_t, msg: *mut msg_t) 
     // dropped packets don't keep the message from being used
     //
     chan.dropped = sequence.wrapping_sub(chan.incomingSequence.wrapping_add(1));
-    if chan.dropped > 0 && ((*showdrop).integer != 0 || (*showpackets).integer != 0) {
+    if chan.dropped > 0 && (showdrop.get().integer() != 0 || showpackets.get().integer() != 0) {
         com_printf!(
             c!("%s:Dropped %i packets at %i\n"),
             NET_AdrToString(chan.remoteAddress),
@@ -312,7 +313,7 @@ pub unsafe extern "C" fn Netchan_Process(chan: *mut netchan_t, msg: *mut msg_t) 
 
         // if we missed a fragment, dump the message
         if fragment_start != chan.fragmentLength {
-            if (*showdrop).integer != 0 || (*showpackets).integer != 0 {
+            if showdrop.get().integer() != 0 || showpackets.get().integer() != 0 {
                 com_printf!(
                     c!("%s:Dropped a message fragment\n"),
                     NET_AdrToString(chan.remoteAddress),
@@ -329,7 +330,7 @@ pub unsafe extern "C" fn Netchan_Process(chan: *mut netchan_t, msg: *mut msg_t) 
             || (*msg).readcount + fragment_length > (*msg).cursize
             || (chan.fragmentLength + fragment_length) as u32 as usize > MAX_MSGLEN
         {
-            if (*showdrop).integer != 0 || (*showpackets).integer != 0 {
+            if showdrop.get().integer() != 0 || showpackets.get().integer() != 0 {
                 com_printf!(c!("%s:illegal fragment length\n"), NET_AdrToString(chan.remoteAddress));
             }
             return 0;
@@ -539,7 +540,7 @@ pub unsafe fn NET_SendLoopPacket(sock: u32, length: c_int, data: *const c_void, 
 #[no_mangle]
 pub unsafe extern "C" fn NET_SendPacket(sock: u32, length: c_int, data: *const c_void, to: netadr_t) {
     // sequenced packets are shown in netchan, so just show oob
-    if (*showpackets).integer != 0 && (data as *const c_int).read_unaligned() == -1 {
+    if showpackets.get().integer() != 0 && (data as *const c_int).read_unaligned() == -1 {
         com_printf!(c!("send packet %4i\n"), length);
     }
 

@@ -255,23 +255,23 @@ unsafe fn init() {
     qcommon::cvar::Cvar_Init();
     qcommon::cmd::Cbuf_Init();
     qcommon::cmd::Cmd_Init();
-    com_dedicated = get_cvar("dedicated", "0", CVAR_LATCH as c_int);
-    com_developer = get_cvar("developer", "1", CVAR_TEMP as c_int);
-    com_logfile = get_cvar("logfile", "0", CVAR_TEMP as c_int);
-    com_timescale = get_cvar("timescale", "1", (CVAR_CHEAT | CVAR_SYSTEMINFO) as c_int);
-    com_fixedtime = get_cvar("fixedtime", "0", CVAR_CHEAT as c_int);
-    com_showtrace = get_cvar("com_showtrace", "0", CVAR_CHEAT as c_int);
-    com_dropsim = get_cvar("com_dropsim", "0", CVAR_CHEAT as c_int);
-    com_viewlog = get_cvar("viewlog", "0", CVAR_CHEAT as c_int);
-    com_speeds = get_cvar("com_speeds", "0", 0);
-    com_timedemo = get_cvar("timedemo", "0", CVAR_CHEAT as c_int);
-    com_cameraMode = get_cvar("com_cameraMode", "0", CVAR_CHEAT as c_int);
-    cl_paused = get_cvar("cl_paused", "0", CVAR_ROM as c_int);
-    sv_paused = get_cvar("sv_paused", "0", CVAR_ROM as c_int);
-    com_sv_running = get_cvar("sv_running", "0", CVAR_ROM as c_int);
-    com_cl_running = get_cvar("cl_running", "0", CVAR_ROM as c_int);
-    com_buildScript = get_cvar("com_buildScript", "0", 0);
-    com_version = get_cvar("version", "Q3 1.32b test", (CVAR_ROM | CVAR_SERVERINFO) as c_int);
+    com_dedicated.set(q3shared::cvar::CvarRef::from_ptr(get_cvar("dedicated", "0", CVAR_LATCH as c_int)));
+    com_developer.set(q3shared::cvar::CvarRef::from_ptr(get_cvar("developer", "1", CVAR_TEMP as c_int)));
+    com_logfile.set(q3shared::cvar::CvarRef::from_ptr(get_cvar("logfile", "0", CVAR_TEMP as c_int)));
+    com_timescale.set(q3shared::cvar::CvarRef::from_ptr(get_cvar("timescale", "1", (CVAR_CHEAT | CVAR_SYSTEMINFO) as c_int)));
+    com_fixedtime.set(q3shared::cvar::CvarRef::from_ptr(get_cvar("fixedtime", "0", CVAR_CHEAT as c_int)));
+    com_showtrace.set(q3shared::cvar::CvarRef::from_ptr(get_cvar("com_showtrace", "0", CVAR_CHEAT as c_int)));
+    com_dropsim.set(q3shared::cvar::CvarRef::from_ptr(get_cvar("com_dropsim", "0", CVAR_CHEAT as c_int)));
+    com_viewlog.set(q3shared::cvar::CvarRef::from_ptr(get_cvar("viewlog", "0", CVAR_CHEAT as c_int)));
+    com_speeds.set(q3shared::cvar::CvarRef::from_ptr(get_cvar("com_speeds", "0", 0)));
+    com_timedemo.set(q3shared::cvar::CvarRef::from_ptr(get_cvar("timedemo", "0", CVAR_CHEAT as c_int)));
+    com_cameraMode.set(q3shared::cvar::CvarRef::from_ptr(get_cvar("com_cameraMode", "0", CVAR_CHEAT as c_int)));
+    cl_paused.set(q3shared::cvar::CvarRef::from_ptr(get_cvar("cl_paused", "0", CVAR_ROM as c_int)));
+    sv_paused.set(q3shared::cvar::CvarRef::from_ptr(get_cvar("sv_paused", "0", CVAR_ROM as c_int)));
+    com_sv_running.set(q3shared::cvar::CvarRef::from_ptr(get_cvar("sv_running", "0", CVAR_ROM as c_int)));
+    com_cl_running.set(q3shared::cvar::CvarRef::from_ptr(get_cvar("cl_running", "0", CVAR_ROM as c_int)));
+    com_buildScript.set(q3shared::cvar::CvarRef::from_ptr(get_cvar("com_buildScript", "0", 0)));
+    com_version.set(q3shared::cvar::CvarRef::from_ptr(get_cvar("version", "Q3 1.32b test", (CVAR_ROM | CVAR_SERVERINFO) as c_int)));
     qcommon::net_chan::Netchan_Init(27960);
     qcommon::vm::VM_Init();
 
@@ -616,7 +616,7 @@ pub fn register_commands(c: bool) {
         for name in CCMDS {
             let n = cs(name);
             qcommon::cmd::Cmd_RemoveCommand(n.as_ptr());
-            if name == "say" && (*qcommon::common::com_dedicated).integer == 0 {
+            if name == "say" && qcommon::common::com_dedicated.get().integer() == 0 {
                 continue;
             }
             qcommon::cmd::Cmd_AddCommand(n.as_ptr(), Some(ccmd(c, name)));

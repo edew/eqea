@@ -1198,7 +1198,7 @@ pub(crate) unsafe fn SV_UserinfoChanged(cl: *mut client_t) {
 
     // if the client is on the same subnet as the server and we aren't running an
     // internet public server, assume they don't need a rate choke
-    if Sys_IsLANAddress(cl.netchan.remoteAddress) != 0 && (*com_dedicated).integer != 2 && sv_lanForceRate.get().integer() == 1 {
+    if Sys_IsLANAddress(cl.netchan.remoteAddress) != 0 && com_dedicated.get().integer() != 2 && sv_lanForceRate.get().integer() == 1 {
         cl.rate = 99999; // lans should not rate limit
     } else {
         let val = Info_ValueForKey(ui, c!("rate"));
@@ -1349,7 +1349,7 @@ pub(crate) unsafe fn SV_ClientCommand(cl: *mut client_t, msg: &mut msg_t) -> c_i
     // but not other people
     // We don't do this when the client hasn't been active yet since its
     // normal to spam a lot of commands when downloading
-    if (*com_cl_running).integer == 0
+    if com_cl_running.get().integer() == 0
         && (*cl).state >= CS_ACTIVE
         && sv_floodProtect.get().integer() != 0
         && svs.time < (*cl).nextReliableTime

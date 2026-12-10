@@ -211,7 +211,7 @@ pub unsafe fn CM_TestInLeaf(tw: *mut traceWork_t, leaf: *mut cLeaf_t) {
     }
 
     // test against all patches
-    if (*cm_noCurves).integer == 0 {
+    if cm_noCurves.get().integer() == 0 {
         for k in 0..(*leaf).numLeafSurfaces {
             let patch = leaf_patch(leaf, k);
             if patch.is_null() {
@@ -535,7 +535,7 @@ pub unsafe fn CM_TraceThroughLeaf(tw: *mut traceWork_t, leaf: *mut cLeaf_t) {
     }
 
     // trace line against all patches in the leaf
-    if (*cm_noCurves).integer == 0 {
+    if cm_noCurves.get().integer() == 0 {
         for k in 0..(*leaf).numLeafSurfaces {
             let patch = leaf_patch(leaf, k);
             if patch.is_null() {

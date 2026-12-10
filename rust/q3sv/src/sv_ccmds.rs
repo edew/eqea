@@ -45,7 +45,7 @@ pub(crate) unsafe fn SV_GetPlayerByName() -> *mut client_t {
     let mut cleanName = [0 as c_char; 64];
 
     // make sure server is running
-    if (*com_sv_running).integer == 0 {
+    if com_sv_running.get().integer() == 0 {
         return null_mut();
     }
 
@@ -83,7 +83,7 @@ pub(crate) unsafe fn SV_GetPlayerByName() -> *mut client_t {
 /// Returns the player with idnum from Cmd_Argv(1)
 pub(crate) unsafe fn SV_GetPlayerByNum() -> *mut client_t {
     // make sure server is running
-    if (*com_sv_running).integer == 0 {
+    if com_sv_running.get().integer() == 0 {
         return null_mut();
     }
 
@@ -190,7 +190,7 @@ pub unsafe extern "C" fn SV_MapRestart_f() {
     }
 
     // make sure server is running
-    if (*com_sv_running).integer == 0 {
+    if com_sv_running.get().integer() == 0 {
         com_printf!(c!("Server is not running.\n"));
         return;
     }
@@ -284,7 +284,7 @@ pub unsafe extern "C" fn SV_MapRestart_f() {
 /// Kick a user off of the server  FIXME: move to game
 pub unsafe extern "C" fn SV_Kick_f() {
     // make sure server is running
-    if (*com_sv_running).integer == 0 {
+    if com_sv_running.get().integer() == 0 {
         com_printf!(c!("Server is not running.\n"));
         return;
     }
@@ -378,7 +378,7 @@ unsafe fn ban_through_authorize_server(cl: *mut client_t) {
 /// server
 pub unsafe extern "C" fn SV_Ban_f() {
     // make sure server is running
-    if (*com_sv_running).integer == 0 {
+    if com_sv_running.get().integer() == 0 {
         com_printf!(c!("Server is not running.\n"));
         return;
     }
@@ -406,7 +406,7 @@ pub unsafe extern "C" fn SV_Ban_f() {
 /// server
 pub unsafe extern "C" fn SV_BanNum_f() {
     // make sure server is running
-    if (*com_sv_running).integer == 0 {
+    if com_sv_running.get().integer() == 0 {
         com_printf!(c!("Server is not running.\n"));
         return;
     }
@@ -431,7 +431,7 @@ pub unsafe extern "C" fn SV_BanNum_f() {
 /// Kick a user off of the server  FIXME: move to game
 pub unsafe extern "C" fn SV_KickNum_f() {
     // make sure server is running
-    if (*com_sv_running).integer == 0 {
+    if com_sv_running.get().integer() == 0 {
         com_printf!(c!("Server is not running.\n"));
         return;
     }
@@ -456,7 +456,7 @@ pub unsafe extern "C" fn SV_KickNum_f() {
 
 pub unsafe extern "C" fn SV_Status_f() {
     // make sure server is running
-    if (*com_sv_running).integer == 0 {
+    if com_sv_running.get().integer() == 0 {
         com_printf!(c!("Server is not running.\n"));
         return;
     }
@@ -516,7 +516,7 @@ pub unsafe extern "C" fn SV_ConSay_f() {
     let mut text = [0 as c_char; 1024];
 
     // make sure server is running
-    if (*com_sv_running).integer == 0 {
+    if com_sv_running.get().integer() == 0 {
         com_printf!(c!("Server is not running.\n"));
         return;
     }
@@ -558,7 +558,7 @@ pub unsafe extern "C" fn SV_Systeminfo_f() {
 /// Examine all a users info strings FIXME: move to game
 pub unsafe extern "C" fn SV_DumpUser_f() {
     // make sure server is running
-    if (*com_sv_running).integer == 0 {
+    if com_sv_running.get().integer() == 0 {
         com_printf!(c!("Server is not running.\n"));
         return;
     }
@@ -610,7 +610,7 @@ pub(crate) unsafe fn SV_AddOperatorCommands() {
     Cmd_AddCommand(c!("spmap"), Some(SV_Map_f));
     Cmd_AddCommand(c!("spdevmap"), Some(SV_Map_f));
     Cmd_AddCommand(c!("killserver"), Some(SV_KillServer_f));
-    if (*com_dedicated).integer != 0 {
+    if com_dedicated.get().integer() != 0 {
         Cmd_AddCommand(c!("say"), Some(SV_ConSay_f));
     }
 }

@@ -185,7 +185,7 @@ pub(crate) unsafe fn SV_BoundMaxClients(minimum: c_int) {
 
 /// The number of snapshot entities for sv_maxclients clients.
 unsafe fn num_snapshot_entities() -> c_int {
-    if (*com_dedicated).integer != 0 {
+    if com_dedicated.get().integer() != 0 {
         sv_maxclients.get().integer().wrapping_mul(PACKET_BACKUP * 64)
     } else {
         // we don't need nearly as many when playing locally
@@ -456,7 +456,7 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) {
 
         // if a dedicated pure server we need to touch the cgame because it could be in a
         // seperate pk3 file and the client will need to load the latest cgame.qvm
-        if (*com_dedicated).integer != 0 {
+        if com_dedicated.get().integer() != 0 {
             SV_TouchCGame();
         }
     } else {
@@ -579,7 +579,7 @@ pub(crate) unsafe fn SV_FinalMessage(message: *mut c_char) {
 /// Called when each game quits,
 /// before Sys_Quit or Sys_Error
 pub unsafe extern "C" fn SV_Shutdown(finalmsg: *mut c_char) {
-    if com_sv_running.is_null() || (*com_sv_running).integer == 0 {
+    if com_sv_running.try_get().is_none() || com_sv_running.get().integer() == 0 {
         return;
     }
 

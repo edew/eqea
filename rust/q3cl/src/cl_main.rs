@@ -737,7 +737,7 @@ pub unsafe extern "C" fn CL_FlushMemory() {
     CL_ShutdownAll();
 
     // if not running a server clear the whole hunk
-    if cv(com_sv_running).integer == 0 {
+    if com_sv_running.get().integer() == 0 {
         // clear the whole hunk
         Hunk_Clear();
         // clear collision map data
@@ -760,7 +760,7 @@ memory on the hunk from cgame, ui, and renderer
 =====================
 */
 pub unsafe extern "C" fn CL_MapLoading() {
-    if cv(com_cl_running).integer == 0 {
+    if com_cl_running.get().integer() == 0 {
         return;
     }
 
@@ -815,7 +815,7 @@ This is also called on Com_Error and Com_Quit, so it shouldn't cause any errors
 =====================
 */
 pub unsafe extern "C" fn CL_Disconnect(showMainMenu: c_int) {
-    if com_cl_running.is_null() || cv(com_cl_running).integer == 0 {
+    if com_cl_running.try_get().is_none() || com_cl_running.get().integer() == 0 {
         return;
     }
 
@@ -943,7 +943,7 @@ pub unsafe fn CL_RequestMotd() {
 
     Info_SetValueForKey(info.as_mut_ptr(), c!("challenge"), cls.updateChallenge.as_ptr());
     Info_SetValueForKey(info.as_mut_ptr(), c!("renderer"), cls.glconfig.renderer_string.as_ptr());
-    Info_SetValueForKey(info.as_mut_ptr(), c!("version"), cv(com_version).string);
+    Info_SetValueForKey(info.as_mut_ptr(), c!("version"), com_version.get().string_ptr());
 
     net_out_of_band_print!(NS_CLIENT, cls.updateServer, c!("getmotd \"%s\"\n"), info.as_ptr());
 }
@@ -1154,7 +1154,7 @@ pub unsafe extern "C" fn CL_Connect_f() {
 
     let server = Cmd_Argv(1);
 
-    if cv(com_sv_running).integer != 0 && strcmp(server, c!("localhost")) == 0 {
+    if com_sv_running.get().integer() != 0 && strcmp(server, c!("localhost")) == 0 {
         // if running a local server, kill it
         SV_Shutdown(crate::cs!("Server quit\n"));
     }
@@ -1322,7 +1322,7 @@ pub unsafe extern "C" fn CL_Vid_Restart_f() {
     Cvar_Set(c!("cl_paused"), c!("0"));
 
     // if not running a server clear the whole hunk
-    if cv(com_sv_running).integer == 0 {
+    if com_sv_running.get().integer() == 0 {
         // clear the whole hunk
         Hunk_Clear();
     } else {
@@ -2104,7 +2104,7 @@ pub unsafe fn CL_CheckTimeout() {
     //
     // check timeout
     //
-    if (cv(cl_paused).integer == 0 || cv(sv_paused).integer == 0)
+    if (cl_paused.get().integer() == 0 || sv_paused.get().integer() == 0)
         && cls.state >= CA_CONNECTED
         && cls.state != CA_CINEMATIC
         && cls.realtime.wrapping_sub(clc.lastPacketTime) as f32 > cl_timeout.get().value() * 1000.0
@@ -2134,7 +2134,7 @@ pub unsafe fn CL_CheckUserinfo() {
         return;
     }
     // don't overflow the reliable command buffer when paused
-    if cv(cl_paused).integer != 0 {
+    if cl_paused.get().integer() != 0 {
         return;
     }
     // send a reliable userinfo update if needed
@@ -2151,11 +2151,11 @@ CL_Frame
 ==================
 */
 pub unsafe extern "C" fn CL_Frame(mut msec: c_int) {
-    if cv(com_cl_running).integer == 0 {
+    if com_cl_running.get().integer() == 0 {
         return;
     }
 
-    if cls.state == CA_DISCONNECTED && (cls.keyCatchers & KEYCATCH_UI) == 0 && cv(com_sv_running).integer == 0
+    if cls.state == CA_DISCONNECTED && (cls.keyCatchers & KEYCATCH_UI) == 0 && com_sv_running.get().integer() == 0
     {
         // if disconnected, bring up the menu
         S_StopAllSounds();
@@ -2169,7 +2169,7 @@ pub unsafe extern "C" fn CL_Frame(mut msec: c_int) {
             Cbuf_ExecuteText(EXEC_NOW as c_int, c!("screenshot silent\n"));
         }
         // fixed time for next frame'
-        msec = c_ftoi((1000 / cl_avidemo.get().integer()) as f32 * cv(com_timescale).value);
+        msec = c_ftoi((1000 / cl_avidemo.get().integer()) as f32 * com_timescale.get().value());
         if msec == 0 {
             msec = 1;
         }
@@ -2278,11 +2278,11 @@ This is the only place that any of these functions are called from
 ============================
 */
 pub unsafe extern "C" fn CL_StartHunkUsers() {
-    if com_cl_running.is_null() {
+    if com_cl_running.try_get().is_none() {
         return;
     }
 
-    if cv(com_cl_running).integer == 0 {
+    if com_cl_running.get().integer() == 0 {
         return;
     }
 
@@ -2318,7 +2318,7 @@ pub unsafe extern "C" fn CL_RefMalloc(size: c_int) -> *mut c_void {
 
 
 pub unsafe extern "C" fn CL_ScaledMilliseconds() -> c_int {
-    c_ftoi(Sys_Milliseconds() as f32 * cv(com_timescale).value)
+    c_ftoi(Sys_Milliseconds() as f32 * com_timescale.get().value())
 }
 
 /// ri.Error: Com_Error, the message formatted by the renderer into a

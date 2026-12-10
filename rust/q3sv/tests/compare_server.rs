@@ -1583,7 +1583,7 @@ unsafe fn close_handles() {
 unsafe fn server_view(c: bool) -> String {
     take_output();
     let svs = &*svs_of(c);
-    if (*qcommon::common::com_sv_running).integer == 0 || svs.clients.is_null() || (*gvm_of(c)).is_null() {
+    if qcommon::common::com_sv_running.get().integer() == 0 || svs.clients.is_null() || (*gvm_of(c)).is_null() {
         return String::new();
     }
     let mut v = String::new();
@@ -1673,7 +1673,7 @@ unsafe fn scenario_run(c: bool, rec: &mut Rec, s: &Scn, mapname: &str, sc: &mut 
         // hands packets to SV_PacketEvent only while sv_running is set, and
         // the game makes system calls only while it is loaded (the C
         // indexes the freed svs.clients otherwise)
-        let running = (*qcommon::common::com_sv_running).integer != 0 && !(*svs_of(c)).clients.is_null();
+        let running = qcommon::common::com_sv_running.get().integer() != 0 && !(*svs_of(c)).clients.is_null();
         match st {
             Step::Oob(..) | Step::Msg(..) if !running => continue,
             Step::Sys(..) | Step::Ent(..) if !running || (*gvm_of(c)).is_null() => continue,
@@ -1897,7 +1897,7 @@ unsafe fn scenario_run(c: bool, rec: &mut Rec, s: &Scn, mapname: &str, sc: &mut 
             repair_c_queues();
         }
         let svs = &*svs_of(c);
-        if svs.initialized != 0 && (*qcommon::common::com_sv_running).integer != 0 {
+        if svs.initialized != 0 && qcommon::common::com_sv_running.get().integer() != 0 {
             let m = cs("test over\n");
             let e = guarded(|| unsafe { side!(c, ref_SV_Shutdown, q3sv::sv_init::SV_Shutdown, (m.as_ptr() as *mut c_char)) });
             let o = norm_output(&take_output());

@@ -10,6 +10,7 @@
 #![allow(clippy::missing_safety_doc)] // the C callers' pointers, as in cvar.c
 #![allow(static_mut_refs)]
 
+use q3shared::cvar::{CvarCell, CvarRef};
 use std::ffi::{c_char, c_int, c_void};
 use std::ptr::{addr_of_mut, null_mut};
 
@@ -43,7 +44,7 @@ const QTRUE: u32 = 1;
 #[no_mangle]
 pub static mut cvar_vars: *mut cvar_t = null_mut();
 #[no_mangle]
-pub static mut cvar_cheats: *mut cvar_t = null_mut();
+pub static cvar_cheats: CvarCell = CvarCell::new();
 #[no_mangle]
 pub static mut cvar_modifiedFlags: c_int = 0;
 #[no_mangle]
@@ -67,7 +68,7 @@ pub unsafe fn reset_for_tests() {
         v = (*v).next;
     }
     cvar_vars = null_mut();
-    cvar_cheats = null_mut();
+    cvar_cheats.set(None);
     cvar_modifiedFlags = 0;
     cvar_numIndexes = 0;
     std::ptr::write_bytes(addr_of_mut!(cvar_indexes), 0, 1);
@@ -289,7 +290,7 @@ pub unsafe fn Cvar_Set2(mut var_name: *const c_char, mut value: *const c_char, f
             (*var).modificationCount = (*var).modificationCount.wrapping_add(1);
             return var;
         }
-        if (*var).flags & CVAR_CHEAT != 0 && (*cvar_cheats).integer == 0 {
+        if (*var).flags & CVAR_CHEAT != 0 && cvar_cheats.get().integer() == 0 {
             com_printf!(c!("%s is cheat protected.\n"), var_name);
             return var;
         }
@@ -600,7 +601,7 @@ pub unsafe extern "C" fn Cvar_Update(vm_cvar: *mut vmCvar_t) {
 
 #[no_mangle]
 pub unsafe extern "C" fn Cvar_Init() {
-    cvar_cheats = Cvar_Get(c!("sv_cheats"), c!("1"), CVAR_ROM | CVAR_SYSTEMINFO);
+    cvar_cheats.set(CvarRef::from_ptr(Cvar_Get(c!("sv_cheats"), c!("1"), CVAR_ROM | CVAR_SYSTEMINFO)));
     Cmd_AddCommand(c!("toggle"), Some(Cvar_Toggle_f));
     Cmd_AddCommand(c!("set"), Some(Cvar_Set_f));
     Cmd_AddCommand(c!("sets"), Some(Cvar_SetS_f));
