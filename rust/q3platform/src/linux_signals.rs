@@ -20,10 +20,12 @@
 //!   in a process whose state may be corrupt.
 
 use std::ffi::c_int;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 use crate::unix_main::{Sys_ConsoleInputRestore, Sys_Exit};
 
-pub static mut signalcaught: c_int = 0;
+/// Set by the first signal (an atomic: the handlers set and read it).
+pub static signalcaught: AtomicBool = AtomicBool::new(false);
 
 fn is_crash(sig: c_int) -> bool {
     matches!(sig, libc::SIGILL | libc::SIGTRAP | libc::SIGABRT | libc::SIGBUS | libc::SIGFPE | libc::SIGSEGV)
@@ -67,8 +69,7 @@ unsafe fn write_signal(fd: c_int, prefix: &[u8], sig: c_int, suffix: &[u8]) {
 /// A crash signal: report it and die of it.
 unsafe fn crash(sig: c_int) {
     let prefix: &[u8] =
-        if signalcaught != 0 { b"DOUBLE SIGNAL FAULT: Received signal " } else { b"Received signal " };
-    signalcaught = 1;
+        if signalcaught.swap(true, Relaxed) { b"DOUBLE SIGNAL FAULT: Received signal " } else { b"Received signal " };
     write_signal(2, prefix, sig, b", crashing...\n");
     Sys_ConsoleInputRestore();
     // The signal is blocked while its handler runs: the raised one is
@@ -84,12 +85,12 @@ pub unsafe extern "C" fn signal_handler(sig: c_int) {
         return;
     }
     // bk010104 - replace this... (NOTE TTimo huh?)
-    if signalcaught != 0 {
+    if signalcaught.load(Relaxed) {
         libc::printf(c"DOUBLE SIGNAL FAULT: Received signal %d, exiting...\n".as_ptr(), sig);
         Sys_Exit(1); // bk010104 - abstraction
     }
 
-    signalcaught = 1;
+    signalcaught.store(true, Relaxed);
     libc::printf(c"Received signal %d, exiting...\n".as_ptr(), sig);
     if !q3host::is_dedicated() {
         q3host::devices().glimp_shutdown(); // bk010104 - shouldn't this be CL_Shutdown

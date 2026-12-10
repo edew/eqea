@@ -18,15 +18,38 @@ use std::ptr::{addr_of_mut, null_mut};
 
 use crate::engine::*;
 use crate::sys::*;
-use crate::unix_main::stdin_active;
+use crate::unix_main::tty;
+use q3shared::global::Global;
 
 pub static noudp: CvarCell = CvarCell::new();
 
-pub static mut ip_socket: c_int = 0;
-
 pub const MAX_IPS: usize = 16;
-pub static mut numIP: c_int = 0;
-pub static mut localIP: [[u8; 4]; MAX_IPS] = [[0; 4]; MAX_IPS];
+
+/// unix_net.c's state: the socket and the local address table.
+struct Net {
+    ip_socket: c_int,
+    /// localIP[0..numIP] (see the module doc for entry 0)
+    local_ips: Vec<[u8; 4]>,
+}
+
+static NET: Global<Net> = Global::new(Net { ip_socket: 0, local_ips: Vec::new() });
+
+/// The state, for one step.
+#[inline(always)]
+fn net() -> &'static mut Net {
+    // SAFETY: the engine's thread only, short borrows
+    unsafe { NET.get() }
+}
+
+/// For the tests: the local address table.
+pub fn set_local_ips_for_tests(ips: &[[u8; 4]]) {
+    net().local_ips = ips.to_vec();
+}
+
+/// For the tests: use this socket.
+pub fn set_ip_socket_for_tests(sock: c_int) {
+    net().ip_socket = sock;
+}
 
 //=============================================================================
 
@@ -100,13 +123,13 @@ pub unsafe fn Sys_GetPacket(net_from: *mut netadr_t, net_message: *mut msg_t) ->
     let mut from: libc::sockaddr_in = std::mem::zeroed();
 
     // id's looped over the IP and the IPX socket; IPX was never opened
-    if ip_socket == 0 {
+    if net().ip_socket == 0 {
         return 0;
     }
 
     let mut fromlen = std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t;
     let ret = libc::recvfrom(
-        ip_socket,
+        net().ip_socket,
         (*net_message).data as *mut c_void,
         (*net_message).maxsize as usize,
         0,
@@ -144,9 +167,9 @@ pub unsafe extern "C" fn Sys_SendPacket(length: c_int, data: *const c_void, mut 
     let net_socket: c_int;
 
     if to.type_ == NA_BROADCAST {
-        net_socket = ip_socket;
+        net_socket = net().ip_socket;
     } else if to.type_ == NA_IP {
-        net_socket = ip_socket;
+        net_socket = net().ip_socket;
     } else {
         com_error!(ERR_FATAL, c"NET_SendPacket: bad address type".as_ptr());
     }
@@ -187,8 +210,8 @@ pub unsafe extern "C" fn Sys_IsLANAddress(adr: netadr_t) -> c_int {
 
     // Class A
     if (adr.ip[0] & 0x80) == 0x00 {
-        for i in 0..numIP.max(0) as usize {
-            if adr.ip[0] == localIP[i][0] {
+        for i in 0..net().local_ips.len() {
+            if adr.ip[0] == net().local_ips[i][0] {
                 return 1;
             }
         }
@@ -198,12 +221,16 @@ pub unsafe extern "C" fn Sys_IsLANAddress(adr: netadr_t) -> c_int {
 
     // Class B
     if (adr.ip[0] & 0xc0) == 0x80 {
-        for i in 0..numIP.max(0) as usize {
-            if adr.ip[0] == localIP[i][0] && adr.ip[1] == localIP[i][1] {
+        for i in 0..net().local_ips.len() {
+            if adr.ip[0] == net().local_ips[i][0] && adr.ip[1] == net().local_ips[i][1] {
                 return 1;
             }
             // also check against the RFC1918 class b blocks
-            if adr.ip[0] == 172 && localIP[i][0] == 172 && (adr.ip[1] & 0xf0) == 16 && (localIP[i][1] & 0xf0) == 16 {
+            if adr.ip[0] == 172
+                && net().local_ips[i][0] == 172
+                && (adr.ip[1] & 0xf0) == 16
+                && (net().local_ips[i][1] & 0xf0) == 16
+            {
                 return 1;
             }
         }
@@ -211,12 +238,15 @@ pub unsafe extern "C" fn Sys_IsLANAddress(adr: netadr_t) -> c_int {
     }
 
     // Class C
-    for i in 0..numIP.max(0) as usize {
-        if adr.ip[0] == localIP[i][0] && adr.ip[1] == localIP[i][1] && adr.ip[2] == localIP[i][2] {
+    for i in 0..net().local_ips.len() {
+        if adr.ip[0] == net().local_ips[i][0]
+            && adr.ip[1] == net().local_ips[i][1]
+            && adr.ip[2] == net().local_ips[i][2]
+        {
             return 1;
         }
         // also check against the RFC1918 class c blocks
-        if adr.ip[0] == 192 && localIP[i][0] == 192 && adr.ip[1] == 168 && localIP[i][1] == 168 {
+        if adr.ip[0] == 192 && net().local_ips[i][0] == 192 && adr.ip[1] == 168 && net().local_ips[i][1] == 168 {
             return 1;
         }
     }
@@ -224,13 +254,13 @@ pub unsafe extern "C" fn Sys_IsLANAddress(adr: netadr_t) -> c_int {
 }
 
 pub unsafe extern "C" fn Sys_ShowIP() {
-    for i in 0..numIP.max(0) as usize {
+    for i in 0..net().local_ips.len() {
         com_printf!(
             c"IP: %i.%i.%i.%i\n".as_ptr(),
-            localIP[i][0] as c_int,
-            localIP[i][1] as c_int,
-            localIP[i][2] as c_int,
-            localIP[i][3] as c_int,
+            net().local_ips[i][0] as c_int,
+            net().local_ips[i][1] as c_int,
+            net().local_ips[i][2] as c_int,
+            net().local_ips[i][3] as c_int,
         );
     }
 }
@@ -265,37 +295,30 @@ pub unsafe fn NET_GetLocalAddress() {
         return;
     }
 
-    numIP = 0;
+    // entry 0 is left as it was (0.0.0.0): the C stores from 1 on
+    let first = net().local_ips.first().copied().unwrap_or_default();
+    net().local_ips = vec![first];
+    let mut n = 0;
     loop {
-        p = *(*hostInfo).h_addr_list.offset(numIP as isize);
-        numIP += 1;
-        if p.is_null() || numIP >= MAX_IPS as c_int {
+        p = *(*hostInfo).h_addr_list.offset(n as isize);
+        n += 1;
+        if p.is_null() || n >= MAX_IPS {
             break;
         }
         ip = c_int::from_be(*(p as *const c_int));
-        localIP[numIP as usize][0] = *p as u8;
-        localIP[numIP as usize][1] = *p.add(1) as u8;
-        localIP[numIP as usize][2] = *p.add(2) as u8;
-        localIP[numIP as usize][3] = *p.add(3) as u8;
-        com_printf!(
-            c"IP: %i.%i.%i.%i\n".as_ptr(),
-            (ip >> 24) & 0xff,
-            (ip >> 16) & 0xff,
-            (ip >> 8) & 0xff,
-            ip & 0xff,
-        );
+        net().local_ips.push([*p as u8, *p.add(1) as u8, *p.add(2) as u8, *p.add(3) as u8]);
+        com_printf!(c"IP: %i.%i.%i.%i\n".as_ptr(), (ip >> 24) & 0xff, (ip >> 16) & 0xff, (ip >> 8) & 0xff, ip & 0xff,);
     }
 }
 
 pub unsafe fn NET_OpenIP() {
     let ip = Cvar_Get(c"net_ip".as_ptr(), c"localhost".as_ptr(), 0);
 
-    let port =
-        q3shared::c_ftoi((*Cvar_Get(c"net_port".as_ptr(), va!(c"%i".as_ptr(), PORT_SERVER as c_int), 0)).value);
+    let port = q3shared::c_ftoi((*Cvar_Get(c"net_port".as_ptr(), va!(c"%i".as_ptr(), PORT_SERVER as c_int), 0)).value);
 
     for i in 0..10 {
-        ip_socket = NET_IPSocket((*ip).string, port.wrapping_add(i));
-        if ip_socket != 0 {
+        net().ip_socket = NET_IPSocket((*ip).string, port.wrapping_add(i));
+        if net().ip_socket != 0 {
             Cvar_SetValue(c"net_port".as_ptr(), port.wrapping_add(i) as f32);
             NET_GetLocalAddress();
             return;
@@ -378,9 +401,9 @@ pub unsafe fn NET_IPSocket(net_interface: *mut c_char, port: c_int) -> c_int {
 }
 
 pub unsafe extern "C" fn NET_Shutdown() {
-    if ip_socket != 0 {
-        libc::close(ip_socket);
-        ip_socket = 0;
+    if net().ip_socket != 0 {
+        libc::close(net().ip_socket);
+        net().ip_socket = 0;
     }
 }
 
@@ -394,16 +417,16 @@ pub unsafe extern "C" fn NET_Sleep(msec: c_int) {
     let mut timeout: libc::timeval = std::mem::zeroed();
     let mut fdset: libc::fd_set = std::mem::zeroed();
 
-    if ip_socket == 0 || com_dedicated().get().integer() == 0 {
+    if net().ip_socket == 0 || com_dedicated().get().integer() == 0 {
         return; // we're not a server, just run full speed
     }
 
     libc::FD_ZERO(&mut fdset);
-    if stdin_active != 0 {
+    if tty().stdin_active != 0 {
         libc::FD_SET(0, &mut fdset); // stdin is processed too
     }
-    libc::FD_SET(ip_socket, &mut fdset); // network socket
+    libc::FD_SET(net().ip_socket, &mut fdset); // network socket
     timeout.tv_sec = (msec / 1000) as libc::time_t;
     timeout.tv_usec = ((msec % 1000) * 1000) as libc::suseconds_t;
-    libc::select(ip_socket + 1, &mut fdset, null_mut(), null_mut(), &mut timeout);
+    libc::select(net().ip_socket + 1, &mut fdset, null_mut(), null_mut(), &mut timeout);
 }

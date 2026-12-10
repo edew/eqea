@@ -9,45 +9,61 @@
 //! therefore take for directories.
 
 use std::ffi::{c_char, c_int, c_ulong, c_void};
-use std::ptr::{addr_of_mut, null_mut};
+use std::sync::atomic::{AtomicI32, AtomicU64, Ordering::Relaxed};
+
+use q3shared::global::Global;
+use std::ptr::null_mut;
 
 use crate::engine::*;
 use crate::sys::*;
 
 //=============================================================================
 
-// Used to determine where to store user-specific files
-pub static mut homePath: [c_char; MAX_OSPATH as usize] = [0; MAX_OSPATH as usize];
+/// unix_shared.c's path buffers: homePath (used to determine where to
+/// store user-specific files) and Sys_Cwd's result.
+struct Paths {
+    home_path: [c_char; MAX_OSPATH as usize],
+    cwd: [c_char; MAX_OSPATH as usize],
+}
+
+static PATHS: Global<Paths> = Global::new(Paths { home_path: [0; MAX_OSPATH as usize], cwd: [0; MAX_OSPATH as usize] });
+
+#[inline(always)]
+fn paths() -> &'static mut Paths {
+    // SAFETY: the engine's thread only, short borrows
+    unsafe { PATHS.get() }
+}
 
 /* base time in seconds, that's our origin
-   timeval:tv_sec is an int:
-   assuming this wraps every 0x7fffffff - ~68 years since the Epoch (1970) - we're safe till 2038
-   using unsigned long data type to work right with Sys_XTimeToSysTime */
-pub static mut sys_timeBase: c_ulong = 0;
+timeval:tv_sec is an int:
+assuming this wraps every 0x7fffffff - ~68 years since the Epoch (1970) - we're safe till 2038
+using unsigned long data type to work right with Sys_XTimeToSysTime */
+/// (an atomic: the sound callback's thread reads the clock too)
+pub static sys_timeBase: AtomicU64 = AtomicU64::new(0);
 /* current time in ms, using sys_timeBase as origin
-   NOTE: sys_timeBase*1000 + curtime -> ms since the Epoch
-     0x7fffffff ms - ~24 days
-   although timeval:tv_usec is an int, I'm not sure wether it is actually used as an unsigned int
-     (which would affect the wrap period) */
-pub static mut curtime: c_int = 0;
+NOTE: sys_timeBase*1000 + curtime -> ms since the Epoch
+  0x7fffffff ms - ~24 days
+although timeval:tv_usec is an int, I'm not sure wether it is actually used as an unsigned int
+  (which would affect the wrap period) */
+pub static curtime: AtomicI32 = AtomicI32::new(0);
 
 pub unsafe extern "C" fn Sys_Milliseconds() -> c_int {
     let mut tp: libc::timeval = std::mem::zeroed();
 
     libc::gettimeofday(&mut tp, null_mut());
 
-    if sys_timeBase == 0 {
-        sys_timeBase = tp.tv_sec as c_ulong;
+    let base = sys_timeBase.load(Relaxed) as c_ulong;
+    if base == 0 {
+        sys_timeBase.store(tp.tv_sec as u64, Relaxed);
         return (tp.tv_usec / 1000) as c_int;
     }
 
     // (tv_sec - sys_timeBase) is unsigned long arithmetic, then * 1000 and
     // + tv_usec/1000 (long, converted to unsigned long), stored to an int
-    curtime = ((tp.tv_sec as c_ulong).wrapping_sub(sys_timeBase))
-        .wrapping_mul(1000)
-        .wrapping_add((tp.tv_usec / 1000) as c_ulong) as c_int;
-
-    curtime
+    let t = ((tp.tv_sec as c_ulong).wrapping_sub(base)).wrapping_mul(1000).wrapping_add((tp.tv_usec / 1000) as c_ulong)
+        as c_int;
+    curtime.store(t, Relaxed);
+    t
 }
 
 /// Round each component to the nearest integer, ties to even. This replaces
@@ -255,10 +271,8 @@ pub unsafe extern "C" fn Sys_FreeFileList(list: *mut *mut c_char) {
     Z_Free(list as *mut c_void);
 }
 
-static mut cwd: [c_char; MAX_OSPATH as usize] = [0; MAX_OSPATH as usize];
-
 pub unsafe extern "C" fn Sys_Cwd() -> *mut c_char {
-    let cwd_ = addr_of_mut!(cwd) as *mut c_char;
+    let cwd_ = paths().cwd.as_mut_ptr();
 
     libc::getcwd(cwd_, MAX_OSPATH as usize - 1);
     *cwd_.add(MAX_OSPATH as usize - 1) = 0;
@@ -272,11 +286,11 @@ pub unsafe extern "C" fn Sys_DefaultInstallPath() -> *mut c_char {
 }
 
 pub unsafe extern "C" fn Sys_SetDefaultHomePath(path: *const c_char) {
-    Q_strncpyz(addr_of_mut!(homePath) as *mut c_char, path, MAX_OSPATH as c_int);
+    Q_strncpyz(paths().home_path.as_mut_ptr(), path, MAX_OSPATH as c_int);
 }
 
 pub unsafe extern "C" fn Sys_DefaultHomePath() -> *mut c_char {
-    let home = addr_of_mut!(homePath) as *mut c_char;
+    let home = paths().home_path.as_mut_ptr();
 
     if *home != 0 {
         return home;
@@ -310,4 +324,3 @@ pub unsafe extern "C" fn Sys_GetCurrentUser() -> *mut c_char {
     }
     (*p).pw_name
 }
-

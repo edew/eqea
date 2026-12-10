@@ -167,10 +167,9 @@ fn ev_char(c: impl TryInto<c_int>) -> Ev {
 /// The events queued since the last call, without their times
 unsafe fn take_events() -> Vec<Ev> {
     let mut v = Vec::new();
-    while um::eventTail < um::eventHead {
-        let e: cref::SysEvent = std::mem::transmute(um::eventQue[(um::eventTail & 255) as usize]);
+    for e in um::take_events_for_tests() {
+        let e: cref::SysEvent = std::mem::transmute(e);
         v.push((e.evType, e.evValue, e.evValue2, e.evPtrLength));
-        um::eventTail += 1;
     }
     v
 }

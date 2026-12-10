@@ -27,6 +27,8 @@
 //!   `snprintf` truncates at 1023 characters.
 
 use q3shared::cvar::{CvarCell, CvarRef};
+use q3shared::global::Global;
+use std::collections::VecDeque;
 use std::ffi::{c_char, c_int, c_void};
 use std::ptr::{addr_of, addr_of_mut, null_mut};
 
@@ -39,8 +41,6 @@ use crate::unix_shared::{Sys_GetCurrentUser, Sys_Milliseconds};
 /// `FNDELAY` (O_NDELAY, which is O_NONBLOCK on Linux)
 const FNDELAY: c_int = libc::O_NDELAY;
 
-pub static mut stdin_active: c_int = 1;
-
 // =============================================================
 // tty console variables
 // =============================================================
@@ -48,28 +48,85 @@ pub static mut stdin_active: c_int = 1;
 // enable/disabled tty input mode
 // NOTE TTimo this is used during startup, cannot be changed during run
 pub static ttycon: CvarCell = CvarCell::new();
-// general flag to tell about tty console mode
-pub static mut ttycon_on: c_int = 0;
-// when printing general stuff to stdout stderr (Sys_Printf)
-//   we need to disable the tty console stuff
-// this increments so we can recursively disable
-pub static mut ttycon_hide: c_int = 0;
-// some key codes that the terminal may be using
-// TTimo NOTE: I'm not sure how relevant this is
-pub static mut tty_erase: c_int = 0;
-pub static mut tty_eof: c_int = 0;
-
-pub static mut tty_tc: libc::termios = unsafe { std::mem::zeroed() };
-
-pub static mut tty_con: field_t = unsafe { std::mem::zeroed() };
-
-// history
-// NOTE TTimo this is a bit duplicate of the graphical console history
-//   but it's safer and faster to write our own here
 pub const TTY_HISTORY: usize = 32;
-pub static mut ttyEditLines: [field_t; TTY_HISTORY] = unsafe { std::mem::zeroed() };
-pub static mut hist_current: c_int = -1;
-pub static mut hist_count: c_int = 0;
+
+/// unix_main.c's console state: stdin, the tty console's mode and line,
+/// and its history.
+pub(crate) struct Tty {
+    pub(crate) stdin_active: c_int,
+    /// general flag to tell about tty console mode
+    ttycon_on: c_int,
+    /// when printing general stuff to stdout stderr (Sys_Printf) we need
+    /// to disable the tty console stuff; this increments so we can
+    /// recursively disable
+    ttycon_hide: c_int,
+    /// some key codes that the terminal may be using
+    tty_erase: c_int,
+    tty_eof: c_int,
+    tty_tc: libc::termios,
+    tty_con: field_t,
+    /// history (a bit duplicate of the graphical console history, but
+    /// safer and faster to write our own here), newest first
+    edit_lines: [field_t; TTY_HISTORY],
+    hist_current: c_int,
+    hist_count: c_int,
+    /// Sys_ConsoleInput's `static char text[256]`: we use this when
+    /// sending back commands
+    console_text: [c_char; 256],
+}
+
+static TTY: Global<Tty> = Global::new(Tty {
+    stdin_active: 1,
+    ttycon_on: 0,
+    ttycon_hide: 0,
+    tty_erase: 0,
+    tty_eof: 0,
+    // SAFETY: C structs of ints and chars
+    tty_tc: unsafe { std::mem::zeroed() },
+    tty_con: unsafe { std::mem::zeroed() },
+    edit_lines: unsafe { std::mem::zeroed() },
+    hist_current: -1,
+    hist_count: 0,
+    console_text: [0; 256],
+});
+
+/// The console state, for one step: printing (Sys_Print, from anywhere)
+/// hides and shows the tty line, so no borrow lasts across a print or a
+/// command completion. The signal handlers restore the terminal from it
+/// as the C does from its statics.
+#[inline(always)]
+pub(crate) fn tty() -> &'static mut Tty {
+    // SAFETY: see above
+    unsafe { TTY.get() }
+}
+
+/// For the tests: the tty console on or off, its line, its erase key and
+/// whether stdin is still read.
+pub fn set_tty_for_tests(on: bool, line: Option<field_t>, erase: Option<c_int>) {
+    let t = tty();
+    t.ttycon_on = on as c_int;
+    if let Some(l) = line {
+        t.tty_con = l;
+    }
+    if let Some(e) = erase {
+        t.tty_erase = e;
+    }
+}
+
+/// For the tests: ttycon_on, tty_erase and tty_eof.
+pub fn tty_mode_for_tests() -> (c_int, c_int, c_int) {
+    let t = tty();
+    (t.ttycon_on, t.tty_erase, t.tty_eof)
+}
+
+/// For the tests: an empty history.
+pub fn clear_history_for_tests() {
+    let t = tty();
+    // SAFETY: field_t is plain data
+    t.edit_lines = unsafe { std::mem::zeroed() };
+    t.hist_current = -1;
+    t.hist_count = 0;
+}
 
 // =======================================================================
 // General routines
@@ -130,53 +187,53 @@ fn c_assert(e: bool, what: &str) {
 /// clear the display of the line currently edited
 /// bring cursor back to beginning of line
 pub unsafe fn tty_Hide() {
-    c_assert(ttycon_on != 0, "ttycon_on");
-    if ttycon_hide != 0 {
-        ttycon_hide += 1;
+    c_assert(tty().ttycon_on != 0, "ttycon_on");
+    if tty().ttycon_hide != 0 {
+        tty().ttycon_hide += 1;
         return;
     }
-    if tty_con.cursor > 0 {
-        for _i in 0..tty_con.cursor {
+    if tty().tty_con.cursor > 0 {
+        for _i in 0..tty().tty_con.cursor {
             tty_Back();
         }
     }
-    ttycon_hide += 1;
+    tty().ttycon_hide += 1;
 }
 
 /// show the current line
 /// FIXME TTimo need to position the cursor if needed??
 pub unsafe fn tty_Show() {
-    c_assert(ttycon_on != 0, "ttycon_on");
-    c_assert(ttycon_hide > 0, "ttycon_hide>0");
-    ttycon_hide -= 1;
-    if ttycon_hide == 0 && tty_con.cursor != 0 {
-        for i in 0..tty_con.cursor {
-            libc::write(1, (addr_of!(tty_con.buffer) as *const c_char).offset(i as isize) as *const c_void, 1);
+    c_assert(tty().ttycon_on != 0, "ttycon_on");
+    c_assert(tty().ttycon_hide > 0, "ttycon_hide>0");
+    tty().ttycon_hide -= 1;
+    if tty().ttycon_hide == 0 && tty().tty_con.cursor != 0 {
+        for i in 0..tty().tty_con.cursor {
+            libc::write(1, tty().tty_con.buffer.as_ptr().offset(i as isize) as *const c_void, 1);
         }
     }
 }
 
 /// never exit without calling this, or your terminal will be left in a pretty bad state
 pub unsafe fn Sys_ConsoleInputShutdown() {
-    if ttycon_on != 0 {
+    if tty().ttycon_on != 0 {
         com_printf!(c"Shutdown tty console\n".as_ptr());
-        libc::tcsetattr(0, libc::TCSADRAIN, addr_of!(tty_tc));
+        libc::tcsetattr(0, libc::TCSADRAIN, &tty().tty_tc);
     }
 }
 
 /// Sys_ConsoleInputShutdown without the print, for the crash-signal handler:
 /// tcsetattr is async-signal-safe, Com_Printf is not.
 pub unsafe fn Sys_ConsoleInputRestore() {
-    if ttycon_on != 0 {
-        libc::tcsetattr(0, libc::TCSADRAIN, addr_of!(tty_tc));
+    if tty().ttycon_on != 0 {
+        libc::tcsetattr(0, libc::TCSADRAIN, &tty().tty_tc);
     }
 }
 
 unsafe fn hist_asserts() {
-    c_assert(hist_count <= TTY_HISTORY as c_int, "hist_count <= TTY_HISTORY");
-    c_assert(hist_count >= 0, "hist_count >= 0");
-    c_assert(hist_current >= -1, "hist_current >= -1");
-    c_assert(hist_current <= hist_count, "hist_current <= hist_count");
+    c_assert(tty().hist_count <= TTY_HISTORY as c_int, "hist_count <= TTY_HISTORY");
+    c_assert(tty().hist_count >= 0, "hist_count >= 0");
+    c_assert(tty().hist_current >= -1, "hist_current >= -1");
+    c_assert(tty().hist_current <= tty().hist_count, "hist_current <= hist_count");
 }
 
 pub unsafe fn Hist_Add(field: *mut field_t) {
@@ -184,35 +241,35 @@ pub unsafe fn Hist_Add(field: *mut field_t) {
     // make some room
     let mut i = TTY_HISTORY - 1;
     while i > 0 {
-        ttyEditLines[i] = ttyEditLines[i - 1];
+        tty().edit_lines[i] = tty().edit_lines[i - 1];
         i -= 1;
     }
-    ttyEditLines[0] = *field;
-    if hist_count < TTY_HISTORY as c_int {
-        hist_count += 1;
+    tty().edit_lines[0] = *field;
+    if tty().hist_count < TTY_HISTORY as c_int {
+        tty().hist_count += 1;
     }
-    hist_current = -1; // re-init
+    tty().hist_current = -1; // re-init
 }
 
 pub unsafe fn Hist_Prev() -> *mut field_t {
     hist_asserts();
-    let hist_prev = hist_current + 1;
-    if hist_prev >= hist_count {
+    let hist_prev = tty().hist_current + 1;
+    if hist_prev >= tty().hist_count {
         return null_mut();
     }
-    hist_current += 1;
-    addr_of_mut!(ttyEditLines[hist_current as usize])
+    tty().hist_current += 1;
+    tty().edit_lines.as_mut_ptr().wrapping_add(tty().hist_current as usize)
 }
 
 pub unsafe fn Hist_Next() -> *mut field_t {
     hist_asserts();
-    if hist_current >= 0 {
-        hist_current -= 1;
+    if tty().hist_current >= 0 {
+        tty().hist_current -= 1;
     }
-    if hist_current == -1 {
+    if tty().hist_current == -1 {
         return null_mut();
     }
-    addr_of_mut!(ttyEditLines[hist_current as usize])
+    tty().edit_lines.as_mut_ptr().wrapping_add(tty().hist_current as usize)
 }
 
 // =============================================================
@@ -264,7 +321,7 @@ pub unsafe fn sys_error_fmt(f: q3shared::Fmt) -> ! {
     libc::fcntl(0, libc::F_SETFL, libc::fcntl(0, libc::F_GETFL, 0) & !FNDELAY);
 
     // don't bother do a show on this one heh
-    if ttycon_on != 0 {
+    if tty().ttycon_on != 0 {
         tty_Hide();
     }
 
@@ -275,7 +332,6 @@ pub unsafe fn sys_error_fmt(f: q3shared::Fmt) -> ! {
 
     Sys_Exit(1); // bk010104 - use single exit point.
 }
-
 
 /// initialize the console input (tty mode if wanted and possible)
 pub unsafe fn Sys_ConsoleInputInit() {
@@ -294,15 +350,15 @@ pub unsafe fn Sys_ConsoleInputInit() {
         if libc::isatty(libc::STDIN_FILENO) != 1 {
             com_printf!(c"stdin is not a tty, tty console mode failed\n".as_ptr());
             Cvar_Set(c"ttycon".as_ptr(), c"0".as_ptr());
-            ttycon_on = 0;
+            tty().ttycon_on = 0;
             return;
         }
         com_printf!(c"Started tty console (use +set ttycon 0 to disable)\n".as_ptr());
-        Field_Clear(addr_of_mut!(tty_con));
-        libc::tcgetattr(0, addr_of_mut!(tty_tc));
-        tty_erase = tty_tc.c_cc[libc::VERASE] as c_int;
-        tty_eof = tty_tc.c_cc[libc::VEOF] as c_int;
-        tc = tty_tc;
+        Field_Clear(&mut tty().tty_con);
+        libc::tcgetattr(0, &mut tty().tty_tc);
+        tty().tty_erase = tty().tty_tc.c_cc[libc::VERASE] as c_int;
+        tty().tty_eof = tty().tty_tc.c_cc[libc::VEOF] as c_int;
+        tc = tty().tty_tc;
         /*
          ECHO: don't echo input characters
          ICANON: enable canonical mode.  This  enables  the  special
@@ -313,21 +369,18 @@ pub unsafe fn Sys_ConsoleInputInit() {
         */
         tc.c_lflag &= !(libc::ECHO | libc::ICANON);
         /*
-         ISTRIP strip off bit 8
-         INPCK enable input parity checking
-         */
+        ISTRIP strip off bit 8
+        INPCK enable input parity checking
+        */
         tc.c_iflag &= !(libc::ISTRIP | libc::INPCK);
         tc.c_cc[libc::VMIN] = 1;
         tc.c_cc[libc::VTIME] = 0;
         libc::tcsetattr(0, libc::TCSADRAIN, &tc);
-        ttycon_on = 1;
+        tty().ttycon_on = 1;
     } else {
-        ttycon_on = 0;
+        tty().ttycon_on = 0;
     }
 }
-
-/// Sys_ConsoleInput's `static char text[256]`: we use this when sending back commands
-pub static mut console_text: [c_char; 256] = [0; 256];
 
 #[inline]
 unsafe fn read_key(key: &mut c_char) -> isize {
@@ -336,7 +389,7 @@ unsafe fn read_key(key: &mut c_char) -> isize {
 
 pub unsafe fn Sys_ConsoleInput() -> *mut c_char {
     // we use this when sending back commands
-    let text = addr_of_mut!(console_text) as *mut c_char;
+    let text = tty().console_text.as_mut_ptr();
     let mut avail: isize;
     let mut key: c_char = 0;
     let history: *mut field_t;
@@ -348,14 +401,14 @@ pub unsafe fn Sys_ConsoleInput() -> *mut c_char {
             return null_mut();
         }
         if avail != -1 {
-            let buffer = addr_of_mut!(tty_con.buffer) as *mut c_char;
+            let buffer = tty().tty_con.buffer.as_mut_ptr();
             // we have something
             // backspace?
             // NOTE TTimo testing a lot of values .. seems it's the only way to get it to work everywhere
-            if key as c_int == tty_erase || key == 127 || key == 8 {
-                if tty_con.cursor > 0 {
-                    tty_con.cursor -= 1;
-                    *buffer.offset(tty_con.cursor as isize) = 0;
+            if key as c_int == tty().tty_erase || key == 127 || key == 8 {
+                if tty().tty_con.cursor > 0 {
+                    tty().tty_con.cursor -= 1;
+                    *buffer.offset(tty().tty_con.cursor as isize) = 0;
                     tty_Back();
                 }
                 return null_mut();
@@ -364,32 +417,29 @@ pub unsafe fn Sys_ConsoleInput() -> *mut c_char {
             if key != 0 && (key as c_int) < b' ' as c_int {
                 if key == b'\n' as c_char {
                     // push it in history
-                    Hist_Add(addr_of_mut!(tty_con));
+                    Hist_Add(&mut tty().tty_con);
                     libc::strcpy(text, buffer);
-                    Field_Clear(addr_of_mut!(tty_con));
+                    Field_Clear(&mut tty().tty_con);
                     key = b'\n' as c_char;
                     libc::write(1, addr_of!(key) as *const c_void, 1);
                     return text;
                 }
                 if key == b'\t' as c_char {
                     tty_Hide();
-                    Field_CompleteCommand(addr_of_mut!(tty_con));
+                    Field_CompleteCommand(&mut tty().tty_con);
                     // Field_CompleteCommand does weird things to the string, do a cleanup
                     //   it adds a '\' at the beginning of the string
                     //   cursor doesn't reflect actual length of the string that's sent back
-                    tty_con.cursor = libc::strnlen(buffer, MAX_EDIT_LINE as usize) as c_int;
-                    if tty_con.cursor > 0 && *buffer == b'\\' as c_char {
+                    tty().tty_con.cursor = libc::strnlen(buffer, MAX_EDIT_LINE as usize) as c_int;
+                    if tty().tty_con.cursor > 0 && *buffer == b'\\' as c_char {
                         let mut i = 0;
-                        while i <= tty_con.cursor {
+                        while i <= tty().tty_con.cursor {
                             // the byte past the buffer (C: undefined) reads as 0
-                            *buffer.offset(i as isize) = if (i + 1) < MAX_EDIT_LINE as c_int {
-                                *buffer.offset(i as isize + 1)
-                            } else {
-                                0
-                            };
+                            *buffer.offset(i as isize) =
+                                if (i + 1) < MAX_EDIT_LINE as c_int { *buffer.offset(i as isize + 1) } else { 0 };
                             i += 1;
                         }
-                        tty_con.cursor -= 1;
+                        tty().tty_con.cursor -= 1;
                     }
                     tty_Show();
                     return null_mut();
@@ -405,7 +455,7 @@ pub unsafe fn Sys_ConsoleInput() -> *mut c_char {
                                     history = Hist_Prev();
                                     if !history.is_null() {
                                         tty_Hide();
-                                        tty_con = *history;
+                                        tty().tty_con = *history;
                                         tty_Show();
                                     }
                                     tty_FlushIn();
@@ -415,9 +465,9 @@ pub unsafe fn Sys_ConsoleInput() -> *mut c_char {
                                     let history = Hist_Next();
                                     tty_Hide();
                                     if !history.is_null() {
-                                        tty_con = *history;
+                                        tty().tty_con = *history;
                                     } else {
-                                        Field_Clear(addr_of_mut!(tty_con));
+                                        Field_Clear(&mut tty().tty_con);
                                     }
                                     tty_Show();
                                     tty_FlushIn();
@@ -430,17 +480,17 @@ pub unsafe fn Sys_ConsoleInput() -> *mut c_char {
                         }
                     }
                 }
-                com_dprintf!(c"droping ISCTL sequence: %d, tty_erase: %d\n".as_ptr(), key as c_int, tty_erase);
+                com_dprintf!(c"droping ISCTL sequence: %d, tty_erase: %d\n".as_ptr(), key as c_int, tty().tty_erase);
                 tty_FlushIn();
                 return null_mut();
             }
             // the line is full (C: written past the buffer)
-            if tty_con.cursor >= MAX_EDIT_LINE as c_int - 1 {
+            if tty().tty_con.cursor >= MAX_EDIT_LINE as c_int - 1 {
                 return null_mut();
             }
             // push regular character
-            *buffer.offset(tty_con.cursor as isize) = key;
-            tty_con.cursor += 1;
+            *buffer.offset(tty().tty_con.cursor as isize) = key;
+            tty().tty_con.cursor += 1;
             // print the current line (this is differential)
             libc::write(1, addr_of!(key) as *const c_void, 1);
         }
@@ -454,7 +504,7 @@ pub unsafe fn Sys_ConsoleInput() -> *mut c_char {
             return null_mut();
         }
 
-        if stdin_active == 0 {
+        if tty().stdin_active == 0 {
             return null_mut();
         }
 
@@ -469,7 +519,7 @@ pub unsafe fn Sys_ConsoleInput() -> *mut c_char {
         len = libc::read(0, text as *mut c_void, 256);
         if len == 0 {
             // eof!
-            stdin_active = 0;
+            tty().stdin_active = 0;
             return null_mut();
         }
 
@@ -494,15 +544,28 @@ EVENT LOOP
 
 // bk000306: upped this from 64
 pub const MAX_QUED_EVENTS: usize = 256;
-pub const MASK_QUED_EVENTS: c_int = MAX_QUED_EVENTS as c_int - 1;
 
-#[no_mangle]
-pub static mut eventQue: [sysEvent_t; MAX_QUED_EVENTS] = unsafe { std::mem::zeroed() };
-// bk000306: initialize
-pub static mut eventHead: c_int = 0;
-pub static mut eventTail: c_int = 0;
-#[no_mangle]
-pub static mut sys_packetReceived: [u8; MAX_MSGLEN as usize] = [0; MAX_MSGLEN as usize];
+/// The event queue (eventQue, oldest first) and the packet buffer.
+struct Events {
+    queue: VecDeque<sysEvent_t>,
+    packet_received: [u8; MAX_MSGLEN as usize],
+}
+
+static EVENTS: Global<Events> =
+    Global::new(Events { queue: VecDeque::new(), packet_received: [0; MAX_MSGLEN as usize] });
+
+/// The queue, for one step (queueing prints on overflow, which comes back
+/// here only through the tty, not the queue).
+#[inline(always)]
+fn events() -> &'static mut Events {
+    // SAFETY: the engine's thread only, short borrows
+    unsafe { EVENTS.get() }
+}
+
+/// For the tests: the queued events, oldest first, taken out of the queue.
+pub fn take_events_for_tests() -> Vec<sysEvent_t> {
+    events().queue.drain(..).collect()
+}
 
 /// A time of 0 will get the current time
 /// Ptr should either be null, or point to a block of data that can
@@ -515,30 +578,29 @@ pub unsafe fn Sys_QueEvent(
     ptrLength: c_int,
     ptr: *mut c_void,
 ) {
-    let ev = addr_of_mut!(eventQue[(eventHead & MASK_QUED_EVENTS) as usize]);
-
     // bk000305 - was missing
-    if eventHead.wrapping_sub(eventTail) >= MAX_QUED_EVENTS as c_int {
+    if events().queue.len() >= MAX_QUED_EVENTS {
         com_printf!(c"Sys_QueEvent: overflow\n".as_ptr());
         // we are discarding an event, but don't leak memory
-        if !(*ev).evPtr.is_null() {
-            Z_Free((*ev).evPtr);
+        if let Some(old) = events().queue.pop_front() {
+            if !old.evPtr.is_null() {
+                Z_Free(old.evPtr);
+            }
         }
-        eventTail = eventTail.wrapping_add(1);
     }
-
-    eventHead = eventHead.wrapping_add(1);
 
     if time == 0 {
         time = Sys_Milliseconds();
     }
 
-    (*ev).evTime = time;
-    (*ev).evType = type_;
-    (*ev).evValue = value;
-    (*ev).evValue2 = value2;
-    (*ev).evPtrLength = ptrLength;
-    (*ev).evPtr = ptr;
+    events().queue.push_back(sysEvent_t {
+        evTime: time,
+        evType: type_,
+        evValue: value,
+        evValue2: value2,
+        evPtrLength: ptrLength,
+        evPtr: ptr,
+    });
 }
 
 pub unsafe extern "C" fn Sys_GetEvent() -> sysEvent_t {
@@ -547,9 +609,8 @@ pub unsafe extern "C" fn Sys_GetEvent() -> sysEvent_t {
     let mut adr: netadr_t = std::mem::zeroed();
 
     // return if we have data
-    if eventHead > eventTail {
-        eventTail = eventTail.wrapping_add(1);
-        return eventQue[(eventTail.wrapping_sub(1) & MASK_QUED_EVENTS) as usize];
+    if let Some(ev) = events().queue.pop_front() {
+        return ev;
     }
 
     // pump the message loop
@@ -569,11 +630,7 @@ pub unsafe extern "C" fn Sys_GetEvent() -> sysEvent_t {
     q3host::devices().in_frame();
 
     // check for network packets
-    MSG_Init(
-        &mut netmsg,
-        addr_of_mut!(sys_packetReceived) as *mut u8,
-        std::mem::size_of_val(&*addr_of!(sys_packetReceived)) as c_int,
-    );
+    MSG_Init(&mut netmsg, events().packet_received.as_mut_ptr(), MAX_MSGLEN as c_int);
     if Sys_GetPacket(&mut adr, &mut netmsg) != 0 {
         // copy out to a seperate buffer for qeueing
         let len = std::mem::size_of::<netadr_t>() as c_int + netmsg.cursize;
@@ -584,9 +641,8 @@ pub unsafe extern "C" fn Sys_GetEvent() -> sysEvent_t {
     }
 
     // return if we have data
-    if eventHead > eventTail {
-        eventTail = eventTail.wrapping_add(1);
-        return eventQue[(eventTail.wrapping_sub(1) & MASK_QUED_EVENTS) as usize];
+    if let Some(ev) = events().queue.pop_front() {
+        return ev;
     }
 
     // create an empty event to return
@@ -604,11 +660,11 @@ pub extern "C" fn Sys_GetClipboardData() -> *mut c_char {
 }
 
 pub unsafe extern "C" fn Sys_Print(msg: *const c_char) {
-    if ttycon_on != 0 {
+    if tty().ttycon_on != 0 {
         tty_Hide();
     }
     libc::fputs(msg, stderr);
-    if ttycon_on != 0 {
+    if tty().ttycon_on != 0 {
         tty_Show();
     }
 }
@@ -662,8 +718,8 @@ pub unsafe fn sys_main(argc: c_int, argv: *mut *mut c_char) -> ! {
     }
 
     // bk000306 - clear queues
-    libc::memset(addr_of_mut!(eventQue) as *mut c_void, 0, MAX_QUED_EVENTS * std::mem::size_of::<sysEvent_t>());
-    libc::memset(addr_of_mut!(sys_packetReceived) as *mut c_void, 0, MAX_MSGLEN as usize);
+    events().queue.clear();
+    events().packet_received.fill(0);
 
     Com_Init(cmdline);
     NET_Init();
