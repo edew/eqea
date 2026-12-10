@@ -14,8 +14,6 @@
 
 use super::*;
 
-
-
 const BOT_BEGIN_DELAY_BASE: c_int = 2000;
 const BOT_BEGIN_DELAY_INCREMENT: c_int = 1500;
 
@@ -85,7 +83,8 @@ pub unsafe fn G_ParseInfos(mut buf: *mut c_char, max: c_int, infos: &mut Vec<*mu
         }
         //NOTE: extra space for arena number
         let slot = G_Alloc(
-            (strlen(info.as_ptr()) + strlen(c!("\\num\\")) + strlen(va!(c!("%d"), MAX_ARENAS)) + 1) as c_int, g
+            (strlen(info.as_ptr()) + strlen(c!("\\num\\")) + strlen(va!(c!("%d"), MAX_ARENAS)) + 1) as c_int,
+            g,
         ) as *mut c_char;
         if !slot.is_null() {
             strcpy(slot, info.as_ptr());
@@ -298,7 +297,10 @@ pub unsafe fn G_AddRandomBot(team: c_int, g: &mut Game) {
                 strncpy(netname.as_mut_ptr(), value, netname.len() - 1);
                 netname[netname.len() - 1] = 0;
                 Q_CleanStr(netname.as_mut_ptr());
-                trap_SendConsoleCommand(EXEC_INSERT as c_int, cs(va!(c!("addbot %s %f %s %i\n"), netname.as_ptr(), skill as f64, teamstr, 0 as c_int)));
+                trap_SendConsoleCommand(
+                    EXEC_INSERT as c_int,
+                    cs(va!(c!("addbot %s %f %s %i\n"), netname.as_ptr(), skill as f64, teamstr, 0 as c_int)),
+                );
                 return;
             }
         }
@@ -600,7 +602,14 @@ G_AddBot
 ===============
 */
 #[allow(unused_assignments)]
-unsafe fn G_AddBot(name: *const c_char, skill: f32, mut team: *const c_char, delay: c_int, altname: *mut c_char, g: &mut Game) {
+unsafe fn G_AddBot(
+    name: *const c_char,
+    skill: f32,
+    mut team: *const c_char,
+    delay: c_int,
+    altname: *mut c_char,
+    g: &mut Game,
+) {
     let clientNum: c_int;
     let botinfo: *mut c_char;
     let bot: *mut gentity_t;

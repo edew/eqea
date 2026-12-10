@@ -23,8 +23,8 @@ pub use std::ptr::{addr_of, addr_of_mut, null, null_mut};
 
 pub use crate::platform::*;
 pub use crate::types::*;
-pub use q3shared::{c_dtoi, c_ftoi};
 use q3shared::q_math::Q_rsqrt;
+pub use q3shared::{c_dtoi, c_ftoi};
 
 /// linux_common.c's Com_Memcpy, as the x64 build compiles it: memcpy,
 /// skipping a count of 0 (callers pass NULL for an empty array)

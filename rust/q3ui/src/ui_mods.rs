@@ -44,7 +44,6 @@ pub struct mods_t {
     fs_gameList: [*mut c_char; MAX_MODS as usize],
 }
 
-
 /*
 ===============
 UI_Mods_MenuEvent
@@ -58,7 +57,10 @@ unsafe fn UI_Mods_MenuEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
 
     match (*(ptr as *mut menucommon_s)).id {
         ID_GO => {
-            trap_Cvar_Set(c"fs_game", cstr_ptr(*(*s_mods).fs_gameList.as_ptr().offset((*s_mods).list.curvalue as isize)));
+            trap_Cvar_Set(
+                c"fs_game",
+                cstr_ptr(*(*s_mods).fs_gameList.as_ptr().offset((*s_mods).list.curvalue as isize)),
+            );
             trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"vid_restart;");
             UI_PopMenu(ui);
         }

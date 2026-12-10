@@ -316,8 +316,7 @@ pub unsafe extern "C" fn Pickup_Armor(ent: *mut gentity_t, other: *mut gentity_t
     {
         let upperBound: c_int;
 
-        (*oc).ps.stats[STAT_ARMOR as usize] =
-            (*oc).ps.stats[STAT_ARMOR as usize].wrapping_add((*(*ent).item).quantity);
+        (*oc).ps.stats[STAT_ARMOR as usize] = (*oc).ps.stats[STAT_ARMOR as usize].wrapping_add((*(*ent).item).quantity);
 
         if !oc.is_null() && (*bg_item((*oc).ps.stats[STAT_PERSISTANT_POWERUP as usize])).giTag == PW_GUARD {
             upperBound = (*oc).ps.stats[STAT_MAX_HEALTH as usize];
@@ -331,8 +330,7 @@ pub unsafe extern "C" fn Pickup_Armor(ent: *mut gentity_t, other: *mut gentity_t
     }
     #[cfg(not(missionpack))]
     {
-        (*oc).ps.stats[STAT_ARMOR as usize] =
-            (*oc).ps.stats[STAT_ARMOR as usize].wrapping_add((*(*ent).item).quantity);
+        (*oc).ps.stats[STAT_ARMOR as usize] = (*oc).ps.stats[STAT_ARMOR as usize].wrapping_add((*(*ent).item).quantity);
         if (*oc).ps.stats[STAT_ARMOR as usize] > (*oc).ps.stats[STAT_MAX_HEALTH as usize].wrapping_mul(2) {
             (*oc).ps.stats[STAT_ARMOR as usize] = (*oc).ps.stats[STAT_MAX_HEALTH as usize].wrapping_mul(2);
         }
@@ -679,7 +677,14 @@ pub unsafe fn FinishSpawningItem(ent: *mut gentity_t, g: &mut Game) {
     } else {
         // drop to floor
         VectorSet(dest.as_mut_ptr(), (*ent).s.origin[0], (*ent).s.origin[1], (*ent).s.origin[2] - 4096.0);
-        tr = trap_Trace(&(*ent).s.origin, Some(&(*ent).r.mins), Some(&(*ent).r.maxs), &dest, (*ent).s.number, MASK_SOLID);
+        tr = trap_Trace(
+            &(*ent).s.origin,
+            Some(&(*ent).r.mins),
+            Some(&(*ent).r.maxs),
+            &dest,
+            (*ent).s.number,
+            MASK_SOLID,
+        );
         if tr.startsolid != 0 {
             g_printf!(
                 c!("FinishSpawningItem: %s startsolid at %s\n"),
@@ -717,7 +722,6 @@ pub unsafe fn FinishSpawningItem(ent: *mut gentity_t, g: &mut Game) {
 
     trap_LinkEntity(&mut *ent);
 }
-
 
 /*
 ==================
@@ -991,7 +995,14 @@ pub unsafe fn G_RunItem(ent: *mut gentity_t, g: &mut Game) {
     } else {
         mask = MASK_PLAYERSOLID & !CONTENTS_BODY; //MASK_SOLID;
     }
-    tr = trap_Trace(&(*ent).r.currentOrigin, Some(&(*ent).r.mins), Some(&(*ent).r.maxs), &origin, (*ent).r.ownerNum, mask);
+    tr = trap_Trace(
+        &(*ent).r.currentOrigin,
+        Some(&(*ent).r.mins),
+        Some(&(*ent).r.maxs),
+        &origin,
+        (*ent).r.ownerNum,
+        mask,
+    );
 
     VectorCopy(tr.endpos.as_ptr(), (*ent).r.currentOrigin.as_mut_ptr());
 

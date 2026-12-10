@@ -28,7 +28,7 @@ use q3shared::q_shared::Q_IsColorString;
 use crate::cl_cgame::CL_CGameRendering;
 use crate::cl_cin::SCR_DrawCinematic;
 use crate::cl_console::Con_DrawConsole;
-use crate::cl_main::{cl_debugMove};
+use crate::cl_main::cl_debugMove;
 use crate::shared::*;
 use crate::snd_dma::S_StopAllSounds;
 
@@ -121,7 +121,14 @@ pub unsafe fn SCR_FillRect(x: f32, y: f32, width: f32, height: f32, color: *cons
     scr_fill_rect(CLIENT.get(), x, y, width, height, color)
 }
 
-pub unsafe fn scr_fill_rect(ctx: &mut Client, mut x: f32, mut y: f32, mut width: f32, mut height: f32, color: *const f32) {
+pub unsafe fn scr_fill_rect(
+    ctx: &mut Client,
+    mut x: f32,
+    mut y: f32,
+    mut width: f32,
+    mut height: f32,
+    color: *const f32,
+) {
     (ctx.re.SetColor.unwrap())(color);
 
     scr_adjust_from640(ctx, &mut x, &mut y, &mut width, &mut height);
@@ -141,7 +148,14 @@ pub unsafe fn SCR_DrawPic(x: f32, y: f32, width: f32, height: f32, hShader: qhan
     scr_draw_pic(CLIENT.get(), x, y, width, height, hShader)
 }
 
-pub unsafe fn scr_draw_pic(ctx: &mut Client, mut x: f32, mut y: f32, mut width: f32, mut height: f32, hShader: qhandle_t) {
+pub unsafe fn scr_draw_pic(
+    ctx: &mut Client,
+    mut x: f32,
+    mut y: f32,
+    mut width: f32,
+    mut height: f32,
+    hShader: qhandle_t,
+) {
     scr_adjust_from640(ctx, &mut x, &mut y, &mut width, &mut height);
     (ctx.re.DrawStretchPic.unwrap())(x, y, width, height, 0.0, 0.0, 1.0, 1.0, hShader);
 }
@@ -321,13 +335,7 @@ to a fixed color.
 Coordinates are at 640 by 480 virtual resolution
 ==================
 */
-pub unsafe fn SCR_DrawSmallStringExt(
-    x: c_int,
-    y: c_int,
-    string: *const c_char,
-    setColor: *mut f32,
-    forceColor: c_int,
-) {
+pub unsafe fn SCR_DrawSmallStringExt(x: c_int, y: c_int, string: *const c_char, setColor: *mut f32, forceColor: c_int) {
     scr_draw_small_string_ext(CLIENT.get(), x, y, string, setColor, forceColor)
 }
 
@@ -414,7 +422,8 @@ pub unsafe fn scr_draw_demo_recording(ctx: &mut Client) {
     sprintf(string.as_mut_ptr(), c!("RECORDING %s: %ik"), ctx.clc.demoName.as_ptr(), pos / 1024);
 
     // 320 - strlen( string ) * 4: size_t arithmetic, then cut to the int
-    SCR_DrawStringExt(ctx, 
+    SCR_DrawStringExt(
+        ctx,
         320usize.wrapping_sub(strlen(string.as_ptr()).wrapping_mul(4)) as c_int,
         20,
         8.0,
@@ -431,7 +440,6 @@ DEBUG GRAPH
 
 ===============================================================================
 */
-
 
 /*
 ==============
@@ -630,7 +638,6 @@ text to the screen.
 ==================
 */
 pub unsafe fn SCR_UpdateScreen() {
-
     if client!().scr_initialized == 0 {
         return; // not initialized yet
     }

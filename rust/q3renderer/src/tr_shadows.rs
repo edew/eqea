@@ -14,9 +14,9 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
-use crate::tr_main::Renderer;
 use crate::tr_backend::{GL_Bind, GL_State};
 use crate::tr_init::{glConfig, r_shadows};
+use crate::tr_main::Renderer;
 
 /// tr_shadows.c's file statics, in the [`Renderer`](crate::tr_main::Renderer).
 pub struct ShadowState {

@@ -167,7 +167,6 @@ pub mod libc;
 pub mod q_math;
 pub mod q_shared;
 
-
 /// A C string literal.
 #[macro_export]
 macro_rules! c {

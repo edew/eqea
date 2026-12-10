@@ -28,4 +28,3 @@ pub unsafe fn QGL_Init(dllname: *const c_char) -> c_int {
     q3vk::set_extensions(false, false);
     qtrue
 }
-

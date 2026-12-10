@@ -96,7 +96,6 @@ impl CvarRef {
     pub unsafe fn string_ptr(self) -> *const c_char {
         self.get().string
     }
-
 }
 
 /// A `static` holding a [`CvarRef`], set once at registration:

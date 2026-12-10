@@ -236,11 +236,7 @@ pub fn load_pcx(data: &[u8], name: &str) -> Result<Picture, PcxError> {
     let xmax = u16::from_le_bytes([b.at(8), b.at(9)]) as usize;
     let ymax = u16::from_le_bytes([b.at(10), b.at(11)]) as usize;
     if b.at(0) != 0x0a || b.at(1) != 5 || b.at(2) != 1 || b.at(3) != 8 || xmax >= 1024 || ymax >= 1024 {
-        return Err(PcxError::Bad(format!(
-            "Bad pcx file {name} ({} x {}) ({xmax} x {ymax})\n",
-            xmax + 1,
-            ymax + 1
-        )));
+        return Err(PcxError::Bad(format!("Bad pcx file {name} ({} x {}) ({xmax} x {ymax})\n", xmax + 1, ymax + 1)));
     }
     let (width, height) = (xmax + 1, ymax + 1);
 

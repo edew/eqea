@@ -119,7 +119,13 @@ pub(crate) unsafe fn ReadNumber(source: *mut source_t, fd: *mut fielddef_t, p: *
         && fd.type_ & FT_BOUNDED != 0
         && ((intval as f32) < fd.floatmin || intval as f32 > fd.floatmax)
     {
-        SourceError!(source, c"value %d out of range [%f, %f]".as_ptr(), intval, fd.floatmin as f64, fd.floatmax as f64);
+        SourceError!(
+            source,
+            c"value %d out of range [%f, %f]".as_ptr(),
+            intval,
+            fd.floatmin as f64,
+            fd.floatmax as f64
+        );
         return 0;
     }
     //store the value

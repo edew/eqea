@@ -72,7 +72,6 @@ pub struct bot_ctftaskpreference_s {
 }
 pub type bot_ctftaskpreference_t = bot_ctftaskpreference_s;
 
-
 /*
 ==================
 BotValidTeamLeader
@@ -152,7 +151,8 @@ BotSortTeamMatesByBaseTravelTime
 pub unsafe fn BotSortTeamMatesByBaseTravelTime(
     bs: *mut bot_state_t,
     teammates: *mut c_int,
-    maxteammates: c_int, g: &mut Game
+    maxteammates: c_int,
+    g: &mut Game,
 ) -> c_int {
     let mut buf = [0 as c_char; MAX_INFO_STRING as usize];
     let mut traveltimes = [0 as c_int; MAX_CLIENTS as usize];
@@ -261,7 +261,8 @@ BotSortTeamMatesByTaskPreference
 pub unsafe fn BotSortTeamMatesByTaskPreference(
     bs: *mut bot_state_t,
     teammates: *mut c_int,
-    mut numteammates: c_int, g: &mut Game
+    mut numteammates: c_int,
+    g: &mut Game,
 ) -> c_int {
     let mut defenders = [0 as c_int; MAX_CLIENTS as usize];
     let mut attackers = [0 as c_int; MAX_CLIENTS as usize];
@@ -460,7 +461,8 @@ pub unsafe fn BotCTFOrders_BothFlagsNotAtBase(bs: *mut bot_state_t, g: &mut Game
                     botai_initial_chat!(g, bs, s!("cmd_accompanyme"), name.as_ptr(), null_mut::<c_char>());
                     BotSayVoiceTeamOrder(bs, other, VOICECHAT_FOLLOWME);
                 } else {
-                    botai_initial_chat!(g, 
+                    botai_initial_chat!(
+                        g,
                         bs,
                         s!("cmd_accompany"),
                         name.as_ptr(),
@@ -508,7 +510,8 @@ pub unsafe fn BotCTFOrders_BothFlagsNotAtBase(bs: *mut bot_state_t, g: &mut Game
                         botai_initial_chat!(g, bs, s!("cmd_accompanyme"), name.as_ptr(), null_mut::<c_char>());
                         BotSayVoiceTeamOrder(bs, teammates[i], VOICECHAT_FOLLOWME);
                     } else {
-                        botai_initial_chat!(g, 
+                        botai_initial_chat!(
+                            g,
                             bs,
                             s!("cmd_accompany"),
                             name.as_ptr(),
@@ -560,7 +563,8 @@ unsafe fn order(
     t: c_int,
     cmd: *mut c_char,
     v: c_int,
-    voice: *mut c_char, g: &mut Game
+    voice: *mut c_char,
+    g: &mut Game,
 ) {
     client_name(t, name);
     botai_initial_chat!(g, bs, cmd, name.as_ptr(), null_mut::<c_char>());
@@ -739,7 +743,8 @@ pub unsafe fn BotCTFOrders_EnemyFlagNotAtBase(bs: *mut bot_state_t, g: &mut Game
                         botai_initial_chat!(g, bs, s!("cmd_accompanyme"), name.as_ptr(), null_mut::<c_char>());
                         BotSayVoiceTeamOrder(bs, t, VOICECHAT_FOLLOWME);
                     } else {
-                        botai_initial_chat!(g, 
+                        botai_initial_chat!(
+                            g,
                             bs,
                             s!("cmd_accompany"),
                             name.as_ptr(),
@@ -1136,7 +1141,8 @@ pub unsafe fn Bot1FCTFOrders_TeamHasFlag(bs: *mut bot_state_t, g: &mut Game) {
                         botai_initial_chat!(g, bs, s!("cmd_accompanyme"), name.as_ptr(), null_mut::<c_char>());
                         BotSayVoiceTeamOrder(bs, other, VOICECHAT_FOLLOWME);
                     } else {
-                        botai_initial_chat!(g, 
+                        botai_initial_chat!(
+                            g,
                             bs,
                             s!("cmd_accompany"),
                             name.as_ptr(),
@@ -1184,7 +1190,8 @@ pub unsafe fn Bot1FCTFOrders_TeamHasFlag(bs: *mut bot_state_t, g: &mut Game) {
                             botai_initial_chat!(g, bs, s!("cmd_accompanyme"), name.as_ptr(), null_mut::<c_char>());
                             BotSayVoiceTeamOrder(bs, t, VOICECHAT_FOLLOWME);
                         } else {
-                            botai_initial_chat!(g, 
+                            botai_initial_chat!(
+                                g,
                                 bs,
                                 s!("cmd_accompany"),
                                 name.as_ptr(),
@@ -1243,7 +1250,8 @@ pub unsafe fn Bot1FCTFOrders_TeamHasFlag(bs: *mut bot_state_t, g: &mut Game) {
                     botai_initial_chat!(g, bs, s!("cmd_accompanyme"), name.as_ptr(), null_mut::<c_char>());
                     BotSayVoiceTeamOrder(bs, other, VOICECHAT_FOLLOWME);
                 } else {
-                    botai_initial_chat!(g, 
+                    botai_initial_chat!(
+                        g,
                         bs,
                         s!("cmd_accompany"),
                         name.as_ptr(),
@@ -1285,7 +1293,8 @@ pub unsafe fn Bot1FCTFOrders_TeamHasFlag(bs: *mut bot_state_t, g: &mut Game) {
                         botai_initial_chat!(g, bs, s!("cmd_accompanyme"), name.as_ptr(), null_mut::<c_char>());
                         BotSayVoiceTeamOrder(bs, t, VOICECHAT_FOLLOWME);
                     } else {
-                        botai_initial_chat!(g, 
+                        botai_initial_chat!(
+                            g,
                             bs,
                             s!("cmd_accompany"),
                             name.as_ptr(),
@@ -1801,7 +1810,8 @@ pub unsafe fn BotTeamAI(bs: *mut bot_state_t, g: &mut Game) {
                 // bs->teamleader[sizeof(bs->teamleader)] = '\0': one past the
                 // array, the first byte of askteamleader_time (see the module
                 // comment)
-                *((bs as *mut u8).add(core::mem::offset_of!(bot_state_t, teamleader) + size_of_val(&(*bs).teamleader))) = 0;
+                *((bs as *mut u8)
+                    .add(core::mem::offset_of!(bot_state_t, teamleader) + size_of_val(&(*bs).teamleader))) = 0;
                 (*bs).becometeamleader_time = 0.0;
             }
             return;

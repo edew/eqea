@@ -43,7 +43,6 @@ pub struct specifyserver_t {
     back: menubitmap_s,
 }
 
-
 /*
 =================
 SpecifyServer_Event

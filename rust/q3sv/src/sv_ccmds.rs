@@ -16,10 +16,12 @@ use std::ptr::null_mut;
 
 use q3shared::c;
 use q3shared::libc::{atoi, strlen};
-use q3shared::q_shared::{Q_CleanStr, Q_stricmp, Q_stricmpn, Q_strcat, Q_strncpyz, ShortSwap};
+use q3shared::q_shared::{Q_CleanStr, Q_strcat, Q_stricmp, Q_stricmpn, Q_strncpyz, ShortSwap};
 use qcommon::cmd::{Cmd_AddCommand, Cmd_Argc, Cmd_Args, Cmd_Argv};
 use qcommon::common::{com_dedicated, com_frameTime, com_sv_running, Info_Print};
-use qcommon::cvar::{Cvar_Get, Cvar_InfoString, Cvar_Set, Cvar_SetLatched, Cvar_SetValue, Cvar_VariableString, Cvar_VariableValue};
+use qcommon::cvar::{
+    Cvar_Get, Cvar_InfoString, Cvar_Set, Cvar_SetLatched, Cvar_SetValue, Cvar_VariableString, Cvar_VariableValue,
+};
 use qcommon::files::FS_ReadFile;
 use qcommon::net_chan::{NET_AdrToString, NET_StringToAdr, NA_BAD, NA_BOT, NA_LOOPBACK, NS_SERVER};
 use qcommon::vm::vm_call;
@@ -262,7 +264,10 @@ pub unsafe extern "C" fn SV_MapRestart_f() {
 
         // connect the client again, without the firstTime flag
         let gvm = state().gvm;
-        let denied = { let r = vm_call(gvm, GAME_CLIENT_CONNECT as c_int, &[i as c_int, 0 as c_int, isBot]); (*gvm).explicit_arg_string(r) };
+        let denied = {
+            let r = vm_call(gvm, GAME_CLIENT_CONNECT as c_int, &[i as c_int, 0 as c_int, isBot]);
+            (*gvm).explicit_arg_string(r)
+        };
         if !denied.is_null() {
             // this generally shouldn't happen, because the client
             // was connected before the level change

@@ -233,7 +233,13 @@ static mut gameCvarTable: [cvarTable_t; GAME_CVAR_TABLE_SIZE] = [
     // latched vars
     cv!(addr_of_mut!(g_gametype), "g_gametype", c!("0"), CVAR_SERVERINFO | CVAR_USERINFO | CVAR_LATCH, qfalse),
     cv!(addr_of_mut!(g_maxclients), "sv_maxclients", c!("8"), CVAR_SERVERINFO | CVAR_LATCH | CVAR_ARCHIVE, qfalse),
-    cv!(addr_of_mut!(g_maxGameClients), "g_maxGameClients", c!("0"), CVAR_SERVERINFO | CVAR_LATCH | CVAR_ARCHIVE, qfalse),
+    cv!(
+        addr_of_mut!(g_maxGameClients),
+        "g_maxGameClients",
+        c!("0"),
+        CVAR_SERVERINFO | CVAR_LATCH | CVAR_ARCHIVE,
+        qfalse
+    ),
     // change anytime vars
     cv!(addr_of_mut!(g_dmflags), "dmflags", c!("0"), CVAR_SERVERINFO | CVAR_ARCHIVE, qtrue),
     cv!(addr_of_mut!(g_fraglimit), "fraglimit", c!("20"), CVAR_SERVERINFO | CVAR_ARCHIVE | CVAR_NORESTART, qtrue),
@@ -280,9 +286,23 @@ static mut gameCvarTable: [cvarTable_t; GAME_CVAR_TABLE_SIZE] = [
     #[cfg(missionpack)]
     cv!(addr_of_mut!(g_cubeTimeout), "g_cubeTimeout", c!("30"), 0, qfalse),
     #[cfg(missionpack)]
-    cv!(addr_of_mut!(g_redteam), "g_redteam", c!("Stroggs"), CVAR_ARCHIVE | CVAR_SERVERINFO | CVAR_USERINFO, qtrue, qtrue),
+    cv!(
+        addr_of_mut!(g_redteam),
+        "g_redteam",
+        c!("Stroggs"),
+        CVAR_ARCHIVE | CVAR_SERVERINFO | CVAR_USERINFO,
+        qtrue,
+        qtrue
+    ),
     #[cfg(missionpack)]
-    cv!(addr_of_mut!(g_blueteam), "g_blueteam", c!("Pagans"), CVAR_ARCHIVE | CVAR_SERVERINFO | CVAR_USERINFO, qtrue, qtrue),
+    cv!(
+        addr_of_mut!(g_blueteam),
+        "g_blueteam",
+        c!("Pagans"),
+        CVAR_ARCHIVE | CVAR_SERVERINFO | CVAR_USERINFO,
+        qtrue,
+        qtrue
+    ),
     #[cfg(missionpack)]
     cv!(addr_of_mut!(g_singlePlayer), "ui_singlePlayerActive", c!(""), 0, qfalse, qfalse),
     #[cfg(missionpack)]
@@ -619,7 +639,14 @@ pub unsafe fn G_UpdateCvars(g: &mut Game) {
                 (*cv).modificationCount = (*(*cv).vmCvar).modificationCount;
 
                 if (*cv).trackChange != 0 {
-                    trap_SendServerCommand(-1, cs(va!(c!("print \"Server: %s changed to %s\n\""), (*cv).cvarName, (*(*cv).vmCvar).string.as_ptr())));
+                    trap_SendServerCommand(
+                        -1,
+                        cs(va!(
+                            c!("print \"Server: %s changed to %s\n\""),
+                            (*cv).cvarName,
+                            (*(*cv).vmCvar).string.as_ptr()
+                        )),
+                    );
                 }
 
                 if (*cv).teamShader != 0 {
@@ -687,11 +714,7 @@ pub unsafe fn G_InitGame(levelTime: c_int, randomSeed: c_int, restart: c_int, g:
     G_InitWorldSession(g);
 
     // initialize all entities for this game
-    memset(
-        addr_of_mut!(g_entities) as *mut c_void,
-        0,
-        MAX_GENTITIES as usize * size_of::<gentity_t>(),
-    );
+    memset(addr_of_mut!(g_entities) as *mut c_void, 0, MAX_GENTITIES as usize * size_of::<gentity_t>());
     g.level.gentities = addr_of_mut!(g_entities) as *mut gentity_t;
 
     // initialize all clients for this game
@@ -962,9 +985,9 @@ pub unsafe fn CalculateRanks(g: &mut Game) {
     g.level.numNonSpectatorClients = 0;
     g.level.numPlayingClients = 0;
     g.level.numVotingClients = 0; // don't count bots
-    // for ( i = 0; i < TEAM_NUM_TEAMS; i++ ) level.numteamVotingClients[i] = 0;
-    // numteamVotingClients has 2 entries, so the C also zeroes the two
-    // fields after it (see the module doc)
+                                  // for ( i = 0; i < TEAM_NUM_TEAMS; i++ ) level.numteamVotingClients[i] = 0;
+                                  // numteamVotingClients has 2 entries, so the C also zeroes the two
+                                  // fields after it (see the module doc)
     g.level.numteamVotingClients[0] = 0;
     g.level.numteamVotingClients[1] = 0;
     g.level.spawning = qfalse;
@@ -1037,11 +1060,13 @@ pub unsafe fn CalculateRanks(g: &mut Game) {
                 // we are tied with the previous client
                 (*client_at(g.level.sortedClients[(i - 1) as usize])).ps.persistant[PERS_RANK as usize] =
                     rank | RANK_TIED_FLAG;
-                (*client_at(g.level.sortedClients[i as usize])).ps.persistant[PERS_RANK as usize] = rank | RANK_TIED_FLAG;
+                (*client_at(g.level.sortedClients[i as usize])).ps.persistant[PERS_RANK as usize] =
+                    rank | RANK_TIED_FLAG;
             }
             score = newScore;
             if g_gametype.integer == GT_SINGLE_PLAYER && g.level.numPlayingClients == 1 {
-                (*client_at(g.level.sortedClients[i as usize])).ps.persistant[PERS_RANK as usize] = rank | RANK_TIED_FLAG;
+                (*client_at(g.level.sortedClients[i as usize])).ps.persistant[PERS_RANK as usize] =
+                    rank | RANK_TIED_FLAG;
             }
             i += 1;
         }
@@ -1055,11 +1080,20 @@ pub unsafe fn CalculateRanks(g: &mut Game) {
         trap_SetConfigstring(CS_SCORES1, cs(va!(c!("%i"), SCORE_NOT_PRESENT)));
         trap_SetConfigstring(CS_SCORES2, cs(va!(c!("%i"), SCORE_NOT_PRESENT)));
     } else if g.level.numConnectedClients == 1 {
-        trap_SetConfigstring(CS_SCORES1, cs(va!(c!("%i"), (*client_at(g.level.sortedClients[0])).ps.persistant[PERS_SCORE as usize])));
+        trap_SetConfigstring(
+            CS_SCORES1,
+            cs(va!(c!("%i"), (*client_at(g.level.sortedClients[0])).ps.persistant[PERS_SCORE as usize])),
+        );
         trap_SetConfigstring(CS_SCORES2, cs(va!(c!("%i"), SCORE_NOT_PRESENT)));
     } else {
-        trap_SetConfigstring(CS_SCORES1, cs(va!(c!("%i"), (*client_at(g.level.sortedClients[0])).ps.persistant[PERS_SCORE as usize])));
-        trap_SetConfigstring(CS_SCORES2, cs(va!(c!("%i"), (*client_at(g.level.sortedClients[1])).ps.persistant[PERS_SCORE as usize])));
+        trap_SetConfigstring(
+            CS_SCORES1,
+            cs(va!(c!("%i"), (*client_at(g.level.sortedClients[0])).ps.persistant[PERS_SCORE as usize])),
+        );
+        trap_SetConfigstring(
+            CS_SCORES2,
+            cs(va!(c!("%i"), (*client_at(g.level.sortedClients[1])).ps.persistant[PERS_SCORE as usize])),
+        );
     }
 
     // see if it is time to end the level
@@ -1121,11 +1155,7 @@ pub unsafe fn MoveClientToIntermission(ent: *mut gentity_t, g: &mut Game) {
     (*client).ps.pm_type = PM_INTERMISSION;
 
     // clean up powerup info
-    memset(
-        (*client).ps.powerups.as_mut_ptr() as *mut c_void,
-        0,
-        size_of_val(&(*client).ps.powerups),
-    );
+    memset((*client).ps.powerups.as_mut_ptr() as *mut c_void, 0, size_of_val(&(*client).ps.powerups));
 
     (*client).ps.eFlags = 0;
     (*ent).s.eFlags = 0;
@@ -1155,7 +1185,8 @@ pub unsafe fn FindIntermissionPoint(g: &mut Game) {
         SelectSpawnPoint(
             addr_of_mut!(vec3_origin) as *mut vec_t,
             g.level.intermission_origin.as_mut_ptr(),
-            g.level.intermission_angle.as_mut_ptr(), g
+            g.level.intermission_angle.as_mut_ptr(),
+            g,
         );
     } else {
         VectorCopy((*ent).s.origin.as_ptr(), g.level.intermission_origin.as_mut_ptr());
@@ -1321,7 +1352,8 @@ pub unsafe fn LogExit(string: *const c_char, g: &mut Game) {
     }
 
     if g_gametype.integer >= GT_TEAM {
-        g_logprintf!(g, 
+        g_logprintf!(
+            g,
             c!("red:%i  blue:%i\n"),
             g.level.teamScores[TEAM_RED as usize],
             g.level.teamScores[TEAM_BLUE as usize],
@@ -1344,7 +1376,8 @@ pub unsafe fn LogExit(string: *const c_char, g: &mut Game) {
 
         ping = if (*cl).ps.ping < 999 { (*cl).ps.ping } else { 999 };
 
-        g_logprintf!(g, 
+        g_logprintf!(
+            g,
             c!("score: %i  ping: %i  client: %i %s\n"),
             (*cl).ps.persistant[PERS_SCORE as usize],
             ping,
@@ -1572,7 +1605,10 @@ pub unsafe fn CheckExitRules(g: &mut Game) {
 
             if (*cl).ps.persistant[PERS_SCORE as usize] >= g_fraglimit.integer {
                 LogExit(c!("Fraglimit hit."), g);
-                trap_SendServerCommand(-1, cs(va!(c!("print \"%s^7 hit the fraglimit.\n\""), (*cl).pers.netname.as_ptr())));
+                trap_SendServerCommand(
+                    -1,
+                    cs(va!(c!("print \"%s^7 hit the fraglimit.\n\""), (*cl).pers.netname.as_ptr())),
+                );
                 return;
             }
         }
@@ -1779,7 +1815,8 @@ pub unsafe fn SetLeader(team: c_int, client: c_int, g: &mut Game) {
     if (*client_at(client)).sess.sessionTeam != team {
         PrintTeam(
             team,
-            va!(c!("print \"%s is not on the team anymore\n\""), (*client_at(client)).pers.netname.as_ptr()), g
+            va!(c!("print \"%s is not on the team anymore\n\""), (*client_at(client)).pers.netname.as_ptr()),
+            g,
         );
         return;
     }
@@ -1874,7 +1911,10 @@ pub unsafe fn CheckTeamVote(team: c_int, g: &mut Game) {
                 //set the team leader
                 SetLeader(team, atoi(g.level.teamVoteString[cs_offset].as_ptr().add(7)), g);
             } else {
-                trap_SendConsoleCommand(EXEC_APPEND as c_int, cs(va!(c!("%s\n"), g.level.teamVoteString[cs_offset].as_ptr())));
+                trap_SendConsoleCommand(
+                    EXEC_APPEND as c_int,
+                    cs(va!(c!("%s\n"), g.level.teamVoteString[cs_offset].as_ptr())),
+                );
             }
         } else if g.level.teamVoteNo[cs_offset] >= g.level.numteamVotingClients[cs_offset] / 2 {
             // same behavior as a timeout

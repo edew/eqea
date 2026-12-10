@@ -55,15 +55,11 @@ pub struct Precomp {
 
 impl Precomp {
     pub const fn new() -> Self {
-        Precomp {
-            globaldefines: null_mut(),
-            sourceFiles: [null_mut(); MAX_SOURCEFILES],
-        }
+        Precomp { globaldefines: null_mut(), sourceFiles: [null_mut(); MAX_SOURCEFILES] }
     }
 }
 
 pub static PRECOMP: q3shared::global::Global<Precomp> = q3shared::global::Global::new(Precomp::new());
-
 
 extern "C" {
     fn time(t: *mut c_long) -> c_long;
@@ -469,7 +465,8 @@ pub(crate) unsafe fn PC_ExpandDefine(
         return PC_ExpandBuiltinDefine(source, deftoken, define, firsttoken, lasttoken);
     }
     //if the define has parameters
-    if (*define).numparms != 0 && PC_ReadDefineParms(source, define, parms.as_mut_ptr(), MAX_DEFINEPARMS as c_int) == 0 {
+    if (*define).numparms != 0 && PC_ReadDefineParms(source, define, parms.as_mut_ptr(), MAX_DEFINEPARMS as c_int) == 0
+    {
         return qfalse;
     }
     //empty list at first
@@ -581,7 +578,11 @@ pub(crate) unsafe fn PC_ExpandDefine(
     qtrue
 }
 
-pub(crate) unsafe fn PC_ExpandDefineIntoSource(source: *mut source_t, deftoken: *mut token_t, define: *mut define_t) -> c_int {
+pub(crate) unsafe fn PC_ExpandDefineIntoSource(
+    source: *mut source_t,
+    deftoken: *mut token_t,
+    define: *mut define_t,
+) -> c_int {
     let mut firsttoken: *mut token_t = null_mut();
     let mut lasttoken: *mut token_t = null_mut();
 
@@ -1221,8 +1222,19 @@ pub(crate) unsafe fn PC_EvaluateTokens(
                     //check for invalid operators on floating point values
                     if integer == 0 {
                         let s = (*t).subtype;
-                        if s == P_BIN_NOT || s == P_MOD || s == P_RSHIFT || s == P_LSHIFT || s == P_BIN_AND || s == P_BIN_OR || s == P_BIN_XOR {
-                            SourceError!(source, c"illigal operator %s on floating point operands\n".as_ptr(), (*t).string.as_ptr());
+                        if s == P_BIN_NOT
+                            || s == P_MOD
+                            || s == P_RSHIFT
+                            || s == P_LSHIFT
+                            || s == P_BIN_AND
+                            || s == P_BIN_OR
+                            || s == P_BIN_XOR
+                        {
+                            SourceError!(
+                                source,
+                                c"illigal operator %s on floating point operands\n".as_ptr(),
+                                (*t).string.as_ptr()
+                            );
                             error = 1;
                             break 'sw;
                         }
@@ -1240,11 +1252,15 @@ pub(crate) unsafe fn PC_EvaluateTokens(
                         P_SUB if lastwasvalue == 0 => {
                             negativevalue = 1;
                         }
-                        P_SUB | P_MUL | P_DIV | P_MOD | P_ADD | P_LOGIC_AND | P_LOGIC_OR | P_LOGIC_GEQ | P_LOGIC_LEQ
-                        | P_LOGIC_EQ | P_LOGIC_UNEQ | P_LOGIC_GREATER | P_LOGIC_LESS | P_RSHIFT | P_LSHIFT | P_BIN_AND
-                        | P_BIN_OR | P_BIN_XOR | P_COLON | P_QUESTIONMARK => {
+                        P_SUB | P_MUL | P_DIV | P_MOD | P_ADD | P_LOGIC_AND | P_LOGIC_OR | P_LOGIC_GEQ
+                        | P_LOGIC_LEQ | P_LOGIC_EQ | P_LOGIC_UNEQ | P_LOGIC_GREATER | P_LOGIC_LESS | P_RSHIFT
+                        | P_LSHIFT | P_BIN_AND | P_BIN_OR | P_BIN_XOR | P_COLON | P_QUESTIONMARK => {
                             if lastwasvalue == 0 {
-                                SourceError!(source, c"operator %s after operator in #if/#elif".as_ptr(), (*t).string.as_ptr());
+                                SourceError!(
+                                    source,
+                                    c"operator %s after operator in #if/#elif".as_ptr(),
+                                    (*t).string.as_ptr()
+                                );
                                 error = 1;
                             }
                         }
@@ -1527,7 +1543,12 @@ unsafe fn free_list(mut t: *mut token_t) {
     }
 }
 
-pub(crate) unsafe fn PC_Evaluate(source: *mut source_t, intvalue: *mut c_long, floatvalue: *mut f64, integer: c_int) -> c_int {
+pub(crate) unsafe fn PC_Evaluate(
+    source: *mut source_t,
+    intvalue: *mut c_long,
+    floatvalue: *mut f64,
+    integer: c_int,
+) -> c_int {
     let mut token: token_t = zeroed();
     let mut defined = qfalse;
 
@@ -1583,7 +1604,12 @@ pub(crate) unsafe fn PC_Evaluate(source: *mut source_t, intvalue: *mut c_long, f
     qtrue
 }
 
-pub(crate) unsafe fn PC_DollarEvaluate(source: *mut source_t, intvalue: *mut c_long, floatvalue: *mut f64, integer: c_int) -> c_int {
+pub(crate) unsafe fn PC_DollarEvaluate(
+    source: *mut source_t,
+    intvalue: *mut c_long,
+    floatvalue: *mut f64,
+    integer: c_int,
+) -> c_int {
     let mut defined = qfalse;
     let mut token: token_t = zeroed();
 
@@ -2059,7 +2085,8 @@ unsafe fn new_source(script: *mut script_t, name: *const c_char, precomp: &mut P
     (*source).defines = null_mut();
     (*source).indentstack = null_mut();
     (*source).skip = 0;
-    (*source).definehash = GetClearedMemory((DEFINEHASHSIZE * size_of::<*mut define_t>()) as c_ulong) as *mut *mut define_t;
+    (*source).definehash =
+        GetClearedMemory((DEFINEHASHSIZE * size_of::<*mut define_t>()) as c_ulong) as *mut *mut define_t;
     PC_AddGlobalDefinesToSource(source, precomp);
     source
 }
@@ -2113,7 +2140,6 @@ pub unsafe fn FreeSource(source: *mut source_t) {
 }
 
 const MAX_SOURCEFILES: usize = 64;
-
 
 pub(crate) unsafe fn pc_load_source_handle(filename: *const c_char, precomp: &mut Precomp) -> c_int {
     let mut i = 1;
@@ -2183,7 +2209,12 @@ pub unsafe fn PC_ReadTokenHandle(handle: c_int, pc_token: *mut pc_token_t) -> c_
     pc_read_token_handle(handle, pc_token, crate::l_precomp::PRECOMP.get())
 }
 
-pub(crate) unsafe fn pc_source_file_and_line(handle: c_int, filename: *mut c_char, line: *mut c_int, precomp: &mut Precomp) -> c_int {
+pub(crate) unsafe fn pc_source_file_and_line(
+    handle: c_int,
+    filename: *mut c_char,
+    line: *mut c_int,
+    precomp: &mut Precomp,
+) -> c_int {
     if handle < 1 || handle >= MAX_SOURCEFILES as c_int {
         return qfalse;
     }
@@ -2212,7 +2243,11 @@ pub unsafe fn PC_SetBaseFolder(path: *mut c_char) {
 pub(crate) unsafe fn pc_check_open_source_handles(precomp: &mut Precomp) {
     for i in 1..MAX_SOURCEFILES {
         if !precomp.sourceFiles[i].is_null() {
-            bprint!(PRT_ERROR, "file %s still open in precompiler\n", (*(*precomp.sourceFiles[i]).scriptstack).filename.as_ptr());
+            bprint!(
+                PRT_ERROR,
+                "file %s still open in precompiler\n",
+                (*(*precomp.sourceFiles[i]).scriptstack).filename.as_ptr()
+            );
         }
     }
 }

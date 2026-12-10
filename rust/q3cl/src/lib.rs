@@ -30,7 +30,6 @@ pub mod host;
 
 pub mod cl_cgame;
 pub mod cl_cin;
-pub mod roq;
 pub mod cl_console;
 pub mod cl_input;
 pub mod cl_keys;
@@ -39,6 +38,7 @@ pub mod cl_net_chan;
 pub mod cl_parse;
 pub mod cl_scrn;
 pub mod cl_ui;
+pub mod roq;
 pub mod snd_dma;
 pub mod snd_mem;
 pub mod snd_mix;

@@ -27,7 +27,6 @@ use std::ffi::{c_int, c_ulong};
 use crate::shared::*;
 use crate::snd_dma::{dma, s_testsound, s_volume, Sound};
 
-
 /// The 16-bit stereo case of S_TransferPaintBuffer (id's
 /// S_TransferStereo16 and S_WriteLinearBlastStereo16, whose globals served
 /// an x86 asm version): the paint buffer from s_paintedtime to endtime,
@@ -141,7 +140,8 @@ fn add_float(i: c_int, x: f32) -> c_int {
     c_ftoi(i as f32 + x)
 }
 
-pub unsafe fn S_PaintChannelFrom16(snd: &mut Sound, 
+pub unsafe fn S_PaintChannelFrom16(
+    snd: &mut Sound,
     ch: *mut channel_t,
     sc: *const sfx_t,
     count: c_int,
@@ -250,7 +250,8 @@ pub unsafe fn S_PaintChannels(snd: &mut Sound, endtime: c_int) {
             Com_Memset(
                 addr_of_mut!(snd.paintbuffer) as *mut std::ffi::c_void,
                 0,
-                ((end - snd.s_paintedtime) as isize as usize).wrapping_mul(std::mem::size_of::<portable_samplepair_t>()),
+                ((end - snd.s_paintedtime) as isize as usize)
+                    .wrapping_mul(std::mem::size_of::<portable_samplepair_t>()),
             );
         } else {
             // copy from the streaming sound source

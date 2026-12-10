@@ -126,12 +126,18 @@ unsafe fn next_old(oldframe: *mut clSnapshot_t, oldindex: c_int, oldstate: &mut 
     next_old_in(CLIENT.get(), oldframe, oldindex, oldstate)
 }
 
-unsafe fn next_old_in(ctx: &mut Client, oldframe: *mut clSnapshot_t, oldindex: c_int, oldstate: &mut *mut entityState_t) -> c_int {
+unsafe fn next_old_in(
+    ctx: &mut Client,
+    oldframe: *mut clSnapshot_t,
+    oldindex: c_int,
+    oldstate: &mut *mut entityState_t,
+) -> c_int {
     if oldindex >= (*oldframe).numEntities {
         99999
     } else {
         *oldstate = addr_of_mut!(
-            ctx.cl.parseEntities[((*oldframe).parseEntitiesNum.wrapping_add(oldindex) & (MAX_PARSE_ENTITIES - 1)) as usize]
+            ctx.cl.parseEntities
+                [((*oldframe).parseEntitiesNum.wrapping_add(oldindex) & (MAX_PARSE_ENTITIES - 1)) as usize]
         );
         (**oldstate).number
     }
@@ -337,7 +343,8 @@ pub unsafe fn CL_ParseSnapshot(msg: &mut msg_t) {
     for i in 0..PACKET_BACKUP {
         packetNum = client!().clc.netchan.outgoingSequence.wrapping_sub(1).wrapping_sub(i) & PACKET_MASK;
         if client!().cl.snap.ps.commandTime >= client!().cl.outPackets[packetNum as usize].p_serverTime {
-            client!().cl.snap.ping = client!().cls.realtime.wrapping_sub(client!().cl.outPackets[packetNum as usize].p_realtime);
+            client!().cl.snap.ping =
+                client!().cls.realtime.wrapping_sub(client!().cl.outPackets[packetNum as usize].p_realtime);
             break;
         }
     }
@@ -345,14 +352,18 @@ pub unsafe fn CL_ParseSnapshot(msg: &mut msg_t) {
     client!().cl.snapshots[(client!().cl.snap.messageNum & PACKET_MASK) as usize] = client!().cl.snap;
 
     if cl_shownet.get().integer() == 3 {
-        com_printf!(c!("   snapshot:%i  delta:%i  ping:%i\n"), client!().cl.snap.messageNum, client!().cl.snap.deltaNum, client!().cl.snap.ping);
+        com_printf!(
+            c!("   snapshot:%i  delta:%i  ping:%i\n"),
+            client!().cl.snap.messageNum,
+            client!().cl.snap.deltaNum,
+            client!().cl.snap.ping
+        );
     }
 
     client!().cl.newSnapshots = 1;
 }
 
 //=====================================================================
-
 
 /*
 ==================
@@ -371,7 +382,8 @@ pub unsafe fn CL_SystemInfoChanged() {
     let mut value = [0 as c_char; BIG_INFO_VALUE as usize];
     let mut gameSet: qboolean;
 
-    systemInfo = client!().cl
+    systemInfo = client!()
+        .cl
         .gameState
         .stringData
         .as_mut_ptr()
@@ -472,7 +484,8 @@ pub unsafe fn CL_ParseGamestate(msg: &mut msg_t) {
             // append it to the gameState string buffer
             client!().cl.gameState.stringOffsets[i as usize] = client!().cl.gameState.dataCount;
             Com_Memcpy(
-                client!().cl.gameState.stringData.as_mut_ptr().add(client!().cl.gameState.dataCount as usize) as *mut c_void,
+                client!().cl.gameState.stringData.as_mut_ptr().add(client!().cl.gameState.dataCount as usize)
+                    as *mut c_void,
                 s as *const c_void,
                 (len + 1) as usize,
             );

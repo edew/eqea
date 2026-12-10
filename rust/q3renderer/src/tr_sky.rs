@@ -5,12 +5,12 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
-use crate::tr_main::Renderer;
 use crate::tr_backend::{GL_Bind, GL_State};
 use crate::tr_init::{r_fastsky, r_showsky};
+use crate::tr_main::Renderer;
 
-use crate::tr_shade::{RB_StageIteratorGeneric};
-use q3shared::q_math::{Q_acos, VectorNormalize, vec3_origin};
+use crate::tr_shade::RB_StageIteratorGeneric;
+use q3shared::q_math::{vec3_origin, Q_acos, VectorNormalize};
 
 const SKY_SUBDIVISIONS: usize = 8;
 const HALF_SKY_SUBDIVISIONS: c_int = (SKY_SUBDIVISIONS / 2) as c_int;
@@ -23,14 +23,8 @@ POLYGON TO BOX SIDE PROJECTION
 ===================================================================================
 */
 
-static sky_clip: [vec3_t; 6] = [
-    [1.0, 1.0, 0.0],
-    [1.0, -1.0, 0.0],
-    [0.0, -1.0, 1.0],
-    [0.0, 1.0, 1.0],
-    [1.0, 0.0, 1.0],
-    [-1.0, 0.0, 1.0],
-];
+static sky_clip: [vec3_t; 6] =
+    [[1.0, 1.0, 0.0], [1.0, -1.0, 0.0], [0.0, -1.0, 1.0], [0.0, 1.0, 1.0], [1.0, 0.0, 1.0], [-1.0, 0.0, 1.0]];
 
 // s = [0]/[2], t = [1]/[2]
 static vec_to_st: [[c_int; 3]; 6] = [
@@ -240,11 +234,7 @@ pub(crate) unsafe fn RB_ClipSkyPolygons(r: &mut Renderer, input: *mut shaderComm
     while i < (*input).numIndexes {
         for j in 0..3 {
             let idx = (*input).indexes[(i + j) as usize] as usize;
-            VectorSubtract(
-                addr_of_mut!((*input).xyz[idx]),
-                &r.backEnd.viewParms.or.origin,
-                &mut p[j as usize],
-            );
+            VectorSubtract(addr_of_mut!((*input).xyz[idx]), &r.backEnd.viewParms.or.origin, &mut p[j as usize]);
         }
         ClipSkyPolygon(r, 3, addr_of_mut!(p) as *mut f32, 0);
         i += 3;
@@ -657,7 +647,7 @@ pub unsafe fn RB_StageIteratorSky(r: &mut Renderer) {
         qgl().Translatef(
             r.backEnd.viewParms.or.origin[0],
             r.backEnd.viewParms.or.origin[1],
-            r.backEnd.viewParms.or.origin[2]
+            r.backEnd.viewParms.or.origin[2],
         );
 
         DrawSkyBox(r, r.tess.shader);

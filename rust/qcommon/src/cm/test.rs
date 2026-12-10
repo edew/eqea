@@ -6,9 +6,9 @@ use std::ptr::write_bytes;
 
 use super::load::{cm, cm_noAreas, cms, CM_ClipHandleToModel};
 use super::*;
-use q3shared::c;
 use crate::common::ERR_DROP;
 use crate::sys::{byte, cLeaf_t, leafList_t};
+use q3shared::c;
 
 pub unsafe fn CM_PointLeafnum_r(p: *const f32, mut num: c_int) -> c_int {
     let p = v3(p);
@@ -21,11 +21,7 @@ pub unsafe fn CM_PointLeafnum_r(p: *const f32, mut num: c_int) -> c_int {
         } else {
             dot(&(*plane).normal, p) - (*plane).dist
         };
-        num = if d < 0.0 {
-            (*node).children[1]
-        } else {
-            (*node).children[0]
-        };
+        num = if d < 0.0 { (*node).children[1] } else { (*node).children[0] };
     }
 
     cms().c_pointcontents = cms().c_pointcontents.wrapping_add(1); // optimize counter
@@ -69,11 +65,7 @@ pub unsafe fn CM_BoxLeafnums_r(ll: *mut leafList_t, mut nodenum: c_int) {
 
         let node = cm.nodes.add(nodenum as usize);
         let plane = (*node).plane;
-        let s = BoxOnPlaneSide(
-            (*ll).bounds[0].as_mut_ptr(),
-            (*ll).bounds[1].as_mut_ptr(),
-            plane,
-        );
+        let s = BoxOnPlaneSide((*ll).bounds[0].as_mut_ptr(), (*ll).bounds[1].as_mut_ptr(), plane);
         if s == 1 {
             nodenum = (*node).children[0];
         } else if s == 2 {
@@ -136,9 +128,7 @@ pub unsafe extern "C" fn CM_PointContents(p: *const f32, model: c_int) -> c_int 
 
     let mut contents = 0;
     for k in 0..(*leaf).numLeafBrushes {
-        let brushnum = *cm
-            .leafbrushes
-            .wrapping_offset((*leaf).firstLeafBrush.wrapping_add(k) as isize);
+        let brushnum = *cm.leafbrushes.wrapping_offset((*leaf).firstLeafBrush.wrapping_add(k) as isize);
         let b = cm.brushes.offset(brushnum as isize);
 
         // see if the point is in the brush
@@ -179,12 +169,7 @@ pub unsafe extern "C" fn CM_TransformedPointContents(
         let mut forward = [0f32; 3];
         let mut right = [0f32; 3];
         let mut up = [0f32; 3];
-        AngleVectors(
-            angles,
-            forward.as_mut_ptr(),
-            right.as_mut_ptr(),
-            up.as_mut_ptr(),
-        );
+        AngleVectors(angles, forward.as_mut_ptr(), right.as_mut_ptr(), up.as_mut_ptr());
 
         let temp = p_l;
         p_l[0] = dot(&temp, &forward);
@@ -202,8 +187,7 @@ pub unsafe extern "C" fn CM_ClusterPVS(cluster: c_int) -> *mut byte {
     if cluster < 0 || cluster >= cm.numClusters || cm.vised == 0 {
         return cm.visibility;
     }
-    cm.visibility
-        .wrapping_offset(cluster.wrapping_mul(cm.clusterBytes) as isize)
+    cm.visibility.wrapping_offset(cluster.wrapping_mul(cm.clusterBytes) as isize)
 }
 
 // AREAPORTALS
@@ -220,9 +204,7 @@ pub unsafe fn CM_FloodArea_r(area_num: c_int, floodnum: c_int) {
 
     (*area).floodnum = floodnum;
     (*area).floodvalid = cm.floodvalid;
-    let con = cm
-        .areaPortals
-        .add(area_num.wrapping_mul(cm.numAreas) as usize);
+    let con = cm.areaPortals.add(area_num.wrapping_mul(cm.numAreas) as usize);
     for i in 0..cm.numAreas {
         if *con.add(i as usize) > 0 {
             CM_FloodArea_r(i, floodnum);
@@ -263,10 +245,7 @@ pub unsafe extern "C" fn CM_AdjustAreaPortalState(area1: c_int, area2: c_int, op
         *a12 = (*a12).wrapping_sub(1);
         *a21 = (*a21).wrapping_sub(1);
         if *a21 < 0 {
-            com_error!(
-                ERR_DROP,
-                c!("CM_AdjustAreaPortalState: negative reference count"),
-            );
+            com_error!(ERR_DROP, c!("CM_AdjustAreaPortalState: negative reference count"),);
         }
     }
 
@@ -301,11 +280,7 @@ pub unsafe extern "C" fn CM_WriteAreaBits(buffer: *mut byte, area: c_int) -> c_i
 
     if cm_noAreas.get().integer() != 0 || area == -1 {
         // for debugging, send everything
-        write_bytes(
-            buffer as *mut c_void as *mut u8,
-            255,
-            bytes as isize as usize,
-        );
+        write_bytes(buffer as *mut c_void as *mut u8, 255, bytes as isize as usize);
     } else {
         let floodnum = (*cm.areas.offset(area as isize)).floodnum;
         for i in 0..cm.numAreas {

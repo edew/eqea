@@ -35,26 +35,17 @@ pub struct console_t {
 const _: () = {
     ["Size of console_t"][::std::mem::size_of::<console_t>() - 65608usize];
     ["Alignment of console_t"][::std::mem::align_of::<console_t>() - 4usize];
-    ["Offset of field: console_t::initialized"]
-        [::std::mem::offset_of!(console_t, initialized) - 0usize];
+    ["Offset of field: console_t::initialized"][::std::mem::offset_of!(console_t, initialized) - 0usize];
     ["Offset of field: console_t::text"][::std::mem::offset_of!(console_t, text) - 4usize];
-    ["Offset of field: console_t::current"]
-        [::std::mem::offset_of!(console_t, current) - 65540usize];
+    ["Offset of field: console_t::current"][::std::mem::offset_of!(console_t, current) - 65540usize];
     ["Offset of field: console_t::x"][::std::mem::offset_of!(console_t, x) - 65544usize];
-    ["Offset of field: console_t::display"]
-        [::std::mem::offset_of!(console_t, display) - 65548usize];
-    ["Offset of field: console_t::linewidth"]
-        [::std::mem::offset_of!(console_t, linewidth) - 65552usize];
-    ["Offset of field: console_t::totallines"]
-        [::std::mem::offset_of!(console_t, totallines) - 65556usize];
-    ["Offset of field: console_t::xadjust"]
-        [::std::mem::offset_of!(console_t, xadjust) - 65560usize];
-    ["Offset of field: console_t::displayFrac"]
-        [::std::mem::offset_of!(console_t, displayFrac) - 65564usize];
-    ["Offset of field: console_t::finalFrac"]
-        [::std::mem::offset_of!(console_t, finalFrac) - 65568usize];
-    ["Offset of field: console_t::vislines"]
-        [::std::mem::offset_of!(console_t, vislines) - 65572usize];
+    ["Offset of field: console_t::display"][::std::mem::offset_of!(console_t, display) - 65548usize];
+    ["Offset of field: console_t::linewidth"][::std::mem::offset_of!(console_t, linewidth) - 65552usize];
+    ["Offset of field: console_t::totallines"][::std::mem::offset_of!(console_t, totallines) - 65556usize];
+    ["Offset of field: console_t::xadjust"][::std::mem::offset_of!(console_t, xadjust) - 65560usize];
+    ["Offset of field: console_t::displayFrac"][::std::mem::offset_of!(console_t, displayFrac) - 65564usize];
+    ["Offset of field: console_t::finalFrac"][::std::mem::offset_of!(console_t, finalFrac) - 65568usize];
+    ["Offset of field: console_t::vislines"][::std::mem::offset_of!(console_t, vislines) - 65572usize];
     ["Offset of field: console_t::times"][::std::mem::offset_of!(console_t, times) - 65576usize];
     ["Offset of field: console_t::color"][::std::mem::offset_of!(console_t, color) - 65592usize];
 };
@@ -125,20 +116,13 @@ pub struct serverStatus_s {
 const _: () = {
     ["Size of serverStatus_s"][::std::mem::size_of::<serverStatus_s>() - 8232usize];
     ["Alignment of serverStatus_s"][::std::mem::align_of::<serverStatus_s>() - 4usize];
-    ["Offset of field: serverStatus_s::string"]
-        [::std::mem::offset_of!(serverStatus_s, string) - 0usize];
-    ["Offset of field: serverStatus_s::address"]
-        [::std::mem::offset_of!(serverStatus_s, address) - 8192usize];
-    ["Offset of field: serverStatus_s::time"]
-        [::std::mem::offset_of!(serverStatus_s, time) - 8212usize];
-    ["Offset of field: serverStatus_s::startTime"]
-        [::std::mem::offset_of!(serverStatus_s, startTime) - 8216usize];
-    ["Offset of field: serverStatus_s::pending"]
-        [::std::mem::offset_of!(serverStatus_s, pending) - 8220usize];
-    ["Offset of field: serverStatus_s::print"]
-        [::std::mem::offset_of!(serverStatus_s, print) - 8224usize];
-    ["Offset of field: serverStatus_s::retrieved"]
-        [::std::mem::offset_of!(serverStatus_s, retrieved) - 8228usize];
+    ["Offset of field: serverStatus_s::string"][::std::mem::offset_of!(serverStatus_s, string) - 0usize];
+    ["Offset of field: serverStatus_s::address"][::std::mem::offset_of!(serverStatus_s, address) - 8192usize];
+    ["Offset of field: serverStatus_s::time"][::std::mem::offset_of!(serverStatus_s, time) - 8212usize];
+    ["Offset of field: serverStatus_s::startTime"][::std::mem::offset_of!(serverStatus_s, startTime) - 8216usize];
+    ["Offset of field: serverStatus_s::pending"][::std::mem::offset_of!(serverStatus_s, pending) - 8220usize];
+    ["Offset of field: serverStatus_s::print"][::std::mem::offset_of!(serverStatus_s, print) - 8224usize];
+    ["Offset of field: serverStatus_s::retrieved"][::std::mem::offset_of!(serverStatus_s, retrieved) - 8228usize];
 };
 impl Default for serverStatus_s {
     fn default() -> Self {

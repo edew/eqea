@@ -39,7 +39,6 @@ pub struct removeBotsMenuInfo_t {
     botClientNums: [c_int; MAX_BOTS as usize],
 }
 
-
 /*
 =================
 UI_RemoveBotsMenu_SetBotNames
@@ -51,7 +50,10 @@ unsafe fn UI_RemoveBotsMenu_SetBotNames(removeBotsMenuInfo: *mut removeBotsMenuI
 
     let mut n = 0;
     while n < 7 && r.baseBotNum + n < r.numBots {
-        trap_GetConfigString(CS_PLAYERS + *r.botClientNums.as_ptr().offset((r.baseBotNum + n) as isize), &mut info[..MAX_INFO_STRING as usize]);
+        trap_GetConfigString(
+            CS_PLAYERS + *r.botClientNums.as_ptr().offset((r.baseBotNum + n) as isize),
+            &mut info[..MAX_INFO_STRING as usize],
+        );
         Q_strncpyz(r.botnames[n as usize].as_mut_ptr(), Info_ValueForKey(info.as_ptr(), c!("n")), 32);
         Q_CleanStr(r.botnames[n as usize].as_mut_ptr());
         n += 1;
@@ -70,7 +72,13 @@ unsafe fn UI_RemoveBotsMenu_DeleteEvent(ui: &mut Ui, _ptr: *mut c_void, event: c
     }
 
     let r = &*addr_of!((*removeBotsMenuInfo));
-    trap_Cmd_ExecuteText(EXEC_APPEND as c_int, cstr_ptr(va!( c!("clientkick %i\n"), *r.botClientNums.as_ptr().offset((r.baseBotNum + r.selectedBotNum) as isize), )));
+    trap_Cmd_ExecuteText(
+        EXEC_APPEND as c_int,
+        cstr_ptr(va!(
+            c!("clientkick %i\n"),
+            *r.botClientNums.as_ptr().offset((r.baseBotNum + r.selectedBotNum) as isize),
+        )),
+    );
 }
 
 /*

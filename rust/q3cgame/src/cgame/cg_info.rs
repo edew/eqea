@@ -10,7 +10,6 @@ use super::*;
 pub const MAX_LOADING_PLAYER_ICONS: usize = 16;
 pub const MAX_LOADING_ITEM_ICONS: usize = 26;
 
-
 unsafe fn CG_DrawLoadingIcons(cx: Cx) {
     let mut n: c_int = 0;
     while n < cx.loadingPlayerIconCount {
@@ -68,7 +67,13 @@ pub unsafe extern "C" fn CG_LoadingClient(mut cx: Cx, clientNum: c_int) {
             skin = c!("default");
         }
 
-        com_sprintf!(iconName.as_mut_ptr(), MAX_QPATH as c_int, c!("models/players/%s/icon_%s.tga"), model.as_ptr(), skin);
+        com_sprintf!(
+            iconName.as_mut_ptr(),
+            MAX_QPATH as c_int,
+            c!("models/players/%s/icon_%s.tga"),
+            model.as_ptr(),
+            skin
+        );
 
         cx.loadingPlayerIcons[k] = trap_R_RegisterShaderNoMip(cstr(iconName.as_ptr()));
         if cx.loadingPlayerIcons[k] == 0 {

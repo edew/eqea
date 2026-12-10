@@ -57,7 +57,10 @@ takes away all the activators powerups.
 Used to drop flight powerups into death puts.
 */
 pub unsafe fn Use_target_remove_powerups(
-    _ent: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t, g: &mut Game
+    _ent: *mut gentity_t,
+    _other: *mut gentity_t,
+    activator: *mut gentity_t,
+    g: &mut Game,
 ) {
     if (*activator).client.is_null() {
         return;
@@ -263,7 +266,14 @@ pub unsafe fn target_laser_think(self_: *mut gentity_t, g: &mut Game) {
     // fire forward and see what we hit
     VectorMA((*self_).s.origin.as_ptr(), 2048.0, (*self_).movedir.as_ptr(), end.as_mut_ptr());
 
-    tr = trap_Trace(&(*self_).s.origin, None, None, &end, (*self_).s.number, CONTENTS_SOLID | CONTENTS_BODY | CONTENTS_CORPSE);
+    tr = trap_Trace(
+        &(*self_).s.origin,
+        None,
+        None,
+        &end,
+        (*self_).s.number,
+        CONTENTS_SOLID | CONTENTS_BODY | CONTENTS_CORPSE,
+    );
 
     if tr.entityNum != 0 {
         // hurt it if we can
@@ -275,7 +285,8 @@ pub unsafe fn target_laser_think(self_: *mut gentity_t, g: &mut Game) {
             tr.endpos.as_mut_ptr(),
             (*self_).damage,
             DAMAGE_NO_KNOCKBACK,
-            MOD_TARGET_LASER, g
+            MOD_TARGET_LASER,
+            g,
         );
     }
 
@@ -349,7 +360,10 @@ pub unsafe fn SP_target_laser(self_: *mut gentity_t, g: &mut Game) {
 //==========================================================
 
 pub unsafe fn target_teleporter_use(
-    self_: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t, g: &mut Game
+    self_: *mut gentity_t,
+    _other: *mut gentity_t,
+    activator: *mut gentity_t,
+    g: &mut Game,
 ) {
     let dest: *mut gentity_t;
 

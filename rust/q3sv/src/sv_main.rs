@@ -23,19 +23,28 @@ use q3shared::c;
 use q3shared::cvar::CvarCell;
 use q3shared::global::Global;
 use q3shared::libc::{strcmp, strcpy, strlen, strncmp, strstr};
-use q3shared::q_shared::{Info_SetValueForKey, Info_ValueForKey, Q_stricmp, Q_strcat, Q_strncmp, Q_strncpyz, ShortSwap};
+use q3shared::q_shared::{
+    Info_SetValueForKey, Info_ValueForKey, Q_strcat, Q_stricmp, Q_strncmp, Q_strncpyz, ShortSwap,
+};
 use qcommon::cmd::{Cbuf_AddText, Cmd_Argv, Cmd_Cmd, Cmd_ExecuteString, Cmd_TokenizeString};
-use qcommon::common::{cl_paused, com_dedicated, com_speeds, com_sv_running, sv_paused, time_game, Com_BeginRedirect, Com_EndRedirect, Com_Milliseconds};
-use qcommon::cvar::{cvar_modifiedFlags, Cvar_InfoString, Cvar_InfoString_Big, Cvar_Set, Cvar_VariableString, Cvar_VariableValue};
+use qcommon::common::{
+    cl_paused, com_dedicated, com_speeds, com_sv_running, sv_paused, time_game, Com_BeginRedirect, Com_EndRedirect,
+    Com_Milliseconds,
+};
+use qcommon::cvar::{
+    cvar_modifiedFlags, Cvar_InfoString, Cvar_InfoString_Big, Cvar_Set, Cvar_VariableString, Cvar_VariableValue,
+};
 use qcommon::huffman::Huff_Decompress;
 use qcommon::msg::{MSG_BeginReadingOOB, MSG_ReadLong, MSG_ReadShort, MSG_ReadStringLine};
 use qcommon::net_chan::{NET_AdrToString, NET_CompareBaseAdr, NET_StringToAdr, NA_BOT, NS_SERVER};
 use qcommon::vm::vm_call;
 
-use crate::engine::{Sys_Milliseconds, NET_Sleep};
+use crate::engine::{NET_Sleep, Sys_Milliseconds};
 use crate::state::{state, ServerState};
 use crate::sv_bot::SV_BotFrame;
-use crate::sv_client::{SV_AuthorizeIpPacket, SV_DirectConnect, SV_DropClient, SV_ExecuteClientMessage, SV_GetChallenge};
+use crate::sv_client::{
+    SV_AuthorizeIpPacket, SV_DirectConnect, SV_DropClient, SV_ExecuteClientMessage, SV_GetChallenge,
+};
 use crate::sv_game::SV_GameClientNum;
 use crate::sv_init::{SV_SetConfigstring, SV_Shutdown};
 use crate::sv_net_chan::SV_Netchan_Process;
@@ -52,7 +61,8 @@ pub static sv_maxclients: CvarCell = CvarCell::new();
 
 pub(crate) static sv_privateClients: CvarCell = CvarCell::new(); // number of clients reserved for password
 pub(crate) static sv_hostname: CvarCell = CvarCell::new();
-pub(crate) static sv_master: [CvarCell; MAX_MASTER_SERVERS as usize] = [const { CvarCell::new() }; MAX_MASTER_SERVERS as usize]; // master server ip address
+pub(crate) static sv_master: [CvarCell; MAX_MASTER_SERVERS as usize] =
+    [const { CvarCell::new() }; MAX_MASTER_SERVERS as usize]; // master server ip address
 pub(crate) static sv_reconnectlimit: CvarCell = CvarCell::new(); // minimum seconds between connect messages
 pub(crate) static sv_showloss: CvarCell = CvarCell::new(); // report when usercmds are lost
 pub(crate) static sv_padPackets: CvarCell = CvarCell::new(); // add nop bytes to messages
@@ -123,7 +133,11 @@ pub(crate) unsafe fn SV_AddServerCommand(cl: usize, cmd: *const c_char) {
         com_printf!(c!("===== pending server commands =====\n"));
         let mut i = client.reliableAcknowledge.wrapping_add(1);
         while i <= client.reliableSequence {
-            com_printf!(c!("cmd %5d: %s\n"), i, client.reliableCommands[(i & (MAX_RELIABLE_COMMANDS - 1)) as usize].as_ptr());
+            com_printf!(
+                c!("cmd %5d: %s\n"),
+                i,
+                client.reliableCommands[(i & (MAX_RELIABLE_COMMANDS - 1)) as usize].as_ptr()
+            );
             i = i.wrapping_add(1);
         }
         com_printf!(c!("cmd %5d: %s\n"), i, cmd);

@@ -9,20 +9,20 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
-use q3shared::global::Global;
 use crate::tr_backend::{GL_Bind, GL_Cull, GL_State};
 use crate::tr_cmds::{R_AddDrawSurfCmd, R_SyncRenderThread};
-use crate::tr_init::{
-    r_debugSurface, r_drawentities, r_fastsky, r_nocull, r_noportals, r_portalOnly, r_znear,
-};
+use crate::tr_init::{r_debugSurface, r_drawentities, r_fastsky, r_nocull, r_noportals, r_portalOnly, r_znear};
 use crate::tr_mesh::R_AddMD3Surfaces;
 use crate::tr_model::R_GetModelByHandle;
 use crate::tr_scene::R_AddPolygonSurfaces;
-use crate::tr_shade::{RB_BeginSurface};
+use crate::tr_shade::RB_BeginSurface;
 use crate::tr_shader::R_GetShaderByHandle;
 use crate::tr_surface::rb_surface;
 use crate::tr_world::{R_AddBrushModelSurfaces, R_AddWorldSurfaces};
-use q3shared::q_math::{AxisCopy, PerpendicularVector, PlaneFromPoints, RotatePointAroundVector, SetPlaneSignbits, vec3_origin};
+use q3shared::global::Global;
+use q3shared::q_math::{
+    vec3_origin, AxisCopy, PerpendicularVector, PlaneFromPoints, RotatePointAroundVector, SetPlaneSignbits,
+};
 
 static s_flipMatrix: [f32; 16] = [
     // convert from our coordinate system (looking down X)
@@ -214,8 +214,7 @@ pub(crate) unsafe fn R_TransformModelToClip(
     let m = |k: usize| *modelMatrix.add(k);
     let p = |k: usize| *projectionMatrix.add(k);
     for i in 0..4 {
-        *eye.add(i) =
-            *src * m(i) + *src.add(1) * m(i + 4) + *src.add(2) * m(i + 2 * 4) + 1.0f32 * m(i + 3 * 4);
+        *eye.add(i) = *src * m(i) + *src.add(1) * m(i + 4) + *src.add(2) * m(i + 2 * 4) + 1.0f32 * m(i + 3 * 4);
     }
 
     for i in 0..4 {
@@ -458,40 +457,20 @@ pub(crate) unsafe fn R_SetupFrustum(r: &mut Renderer) {
     let mut xc = (ang as f64).cos() as f32;
 
     VectorScale(&(*vp).or.axis[0], xs, &mut (*vp).frustum[0].normal);
-    VectorMA(
-        (*vp).frustum[0].normal.as_mut_ptr(),
-        xc,
-        &(*vp).or.axis[1],
-        (*vp).frustum[0].normal.as_mut_ptr(),
-    );
+    VectorMA((*vp).frustum[0].normal.as_mut_ptr(), xc, &(*vp).or.axis[1], (*vp).frustum[0].normal.as_mut_ptr());
 
     VectorScale(&(*vp).or.axis[0], xs, &mut (*vp).frustum[1].normal);
-    VectorMA(
-        (*vp).frustum[1].normal.as_mut_ptr(),
-        -xc,
-        &(*vp).or.axis[1],
-        (*vp).frustum[1].normal.as_mut_ptr(),
-    );
+    VectorMA((*vp).frustum[1].normal.as_mut_ptr(), -xc, &(*vp).or.axis[1], (*vp).frustum[1].normal.as_mut_ptr());
 
     ang = (((*vp).fovY / 180.0f32) as f64 * M_PI * 0.5f32 as f64) as f32;
     xs = (ang as f64).sin() as f32;
     xc = (ang as f64).cos() as f32;
 
     VectorScale(&(*vp).or.axis[0], xs, &mut (*vp).frustum[2].normal);
-    VectorMA(
-        (*vp).frustum[2].normal.as_mut_ptr(),
-        xc,
-        &(*vp).or.axis[2],
-        (*vp).frustum[2].normal.as_mut_ptr(),
-    );
+    VectorMA((*vp).frustum[2].normal.as_mut_ptr(), xc, &(*vp).or.axis[2], (*vp).frustum[2].normal.as_mut_ptr());
 
     VectorScale(&(*vp).or.axis[0], xs, &mut (*vp).frustum[3].normal);
-    VectorMA(
-        (*vp).frustum[3].normal.as_mut_ptr(),
-        -xc,
-        &(*vp).or.axis[2],
-        (*vp).frustum[3].normal.as_mut_ptr(),
-    );
+    VectorMA((*vp).frustum[3].normal.as_mut_ptr(), -xc, &(*vp).or.axis[2], (*vp).frustum[3].normal.as_mut_ptr());
 
     for i in 0..4 {
         (*vp).frustum[i].type_ = PLANE_NON_AXIAL as byte;
@@ -904,12 +883,7 @@ pub(crate) unsafe fn R_MirrorViewBySurface(r: &mut Renderer, drawSurf: *mut draw
         return qfalse; // bad portal, no portalentity
     }
 
-    R_MirrorPoint(
-        oldParms.or.origin.as_ptr() as *mut f32,
-        &mut surface,
-        &mut camera,
-        newParms.or.origin.as_mut_ptr(),
-    );
+    R_MirrorPoint(oldParms.or.origin.as_ptr() as *mut f32, &mut surface, &mut camera, newParms.or.origin.as_mut_ptr());
 
     VectorSubtract(addr_of!(vec3_origin) as *const f32, &camera.axis[0], &mut newParms.portalPlane.normal);
     newParms.portalPlane.dist = DotProduct(&camera.origin, &newParms.portalPlane.normal);
@@ -1304,7 +1278,13 @@ pub(crate) unsafe fn R_AddEntitySurfaces(r: &mut Renderer) {
                             // null model axis
                             if !(((*ent).e.renderfx & RF_THIRD_PERSON) != 0 && r.tr.viewParms.isPortal == 0) {
                                 let _shader = R_GetShaderByHandle(r, (*ent).e.customShader);
-                                R_AddDrawSurf(r, addr_of!(entitySurface) as *mut surfaceType_t, r.tr.defaultShader, 0, 0);
+                                R_AddDrawSurf(
+                                    r,
+                                    addr_of!(entitySurface) as *mut surfaceType_t,
+                                    r.tr.defaultShader,
+                                    0,
+                                    0,
+                                );
                             }
                         }
                         _ => {
@@ -1398,11 +1378,7 @@ pub(crate) unsafe fn R_RenderView(r: &mut Renderer, parms: *mut viewParms_t) {
 
     R_GenerateDrawSurfs(r);
 
-    R_SortDrawSurfs(
-        r,
-        r.tr.refdef.drawSurfs.offset(firstDrawSurf as isize),
-        r.tr.refdef.numDrawSurfs - firstDrawSurf,
-    );
+    R_SortDrawSurfs(r, r.tr.refdef.drawSurfs.offset(firstDrawSurf as isize), r.tr.refdef.numDrawSurfs - firstDrawSurf);
 
     // draw main system development information (surface outlines, etc)
     R_DebugGraphics(r);

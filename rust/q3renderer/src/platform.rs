@@ -20,9 +20,5 @@ extern "C" {
     pub fn GLimp_Init();
     pub fn GLimp_Shutdown();
     pub fn GLimp_EndFrame();
-    pub fn GLimp_SetGamma(
-        red: *mut c_uchar,
-        green: *mut c_uchar,
-        blue: *mut c_uchar,
-    );
+    pub fn GLimp_SetGamma(red: *mut c_uchar, green: *mut c_uchar, blue: *mut c_uchar);
 }

@@ -302,7 +302,8 @@ pub unsafe fn Bitmap_Draw(ui: &mut Ui, b: *mut menubitmap_s) {
             UI_DrawHandlePic(ui, x, y, w, h, (*b).focusshader);
             trap_R_SetColor(None);
         } else if ((*b).generic.flags & QMF_HIGHLIGHT) != 0
-            || (((*b).generic.flags & QMF_HIGHLIGHT_IF_FOCUS) != 0 && (Menu_ItemAtCursor((*b).generic.parent) == b as *mut c_void))
+            || (((*b).generic.flags & QMF_HIGHLIGHT_IF_FOCUS) != 0
+                && (Menu_ItemAtCursor((*b).generic.parent) == b as *mut c_void))
         {
             if !(*b).focuscolor.is_null() {
                 trap_R_SetColor(v4((*b).focuscolor));
@@ -352,10 +353,14 @@ unsafe fn Action_Draw(ui: &mut Ui, a: *mut menuaction_s) {
     color = menu_text_color.as_ptr().cast_mut();
     if (*a).generic.flags & QMF_GRAYED != 0 {
         color = text_color_disabled.as_ptr().cast_mut();
-    } else if ((*a).generic.flags & QMF_PULSEIFFOCUS) != 0 && ((*(*a).generic.parent).cursor == (*a).generic.menuPosition) {
+    } else if ((*a).generic.flags & QMF_PULSEIFFOCUS) != 0
+        && ((*(*a).generic.parent).cursor == (*a).generic.menuPosition)
+    {
         color = text_color_highlight.as_ptr().cast_mut();
         style = UI_PULSE;
-    } else if ((*a).generic.flags & QMF_HIGHLIGHT_IF_FOCUS) != 0 && ((*(*a).generic.parent).cursor == (*a).generic.menuPosition) {
+    } else if ((*a).generic.flags & QMF_HIGHLIGHT_IF_FOCUS) != 0
+        && ((*(*a).generic.parent).cursor == (*a).generic.menuPosition)
+    {
         color = text_color_highlight.as_ptr().cast_mut();
     } else if (*a).generic.flags & QMF_BLINK != 0 {
         style = UI_BLINK;
@@ -449,7 +454,8 @@ unsafe fn RadioButton_Draw(ui: &mut Ui, rb: *mut menuradiobutton_s) {
 
     if focus {
         // draw cursor
-        UI_FillRect(ui, 
+        UI_FillRect(
+            ui,
             (*rb).generic.left as f32,
             (*rb).generic.top as f32,
             ((*rb).generic.right - (*rb).generic.left + 1) as f32,
@@ -507,7 +513,8 @@ unsafe fn Slider_Key(ui: &mut Ui, s: *mut menuslider_s, key: c_int) -> sfxHandle
         K_MOUSE1 => {
             x = ui.uis.cursorx - (*s).generic.x - 2 * SMALLCHAR_WIDTH;
             oldvalue = c_ftoi((*s).curvalue);
-            (*s).curvalue = (x as f32 / (SLIDER_RANGE * SMALLCHAR_WIDTH) as f32) * ((*s).maxvalue - (*s).minvalue) + (*s).minvalue;
+            (*s).curvalue =
+                (x as f32 / (SLIDER_RANGE * SMALLCHAR_WIDTH) as f32) * ((*s).maxvalue - (*s).minvalue) + (*s).minvalue;
 
             if (*s).curvalue < (*s).minvalue {
                 (*s).curvalue = (*s).minvalue;
@@ -607,8 +614,10 @@ unsafe fn Slider_Draw(ui: &mut Ui, s: *mut menuslider_s) {
         button = ui.qm.sliderButton_0;
     }
 
-    UI_DrawHandlePic(ui, 
-        (c_ftoi((x + 2 * SMALLCHAR_WIDTH) as f32 + ((SLIDER_RANGE - 1) * SMALLCHAR_WIDTH) as f32 * (*s).range) - 2) as f32,
+    UI_DrawHandlePic(
+        ui,
+        (c_ftoi((x + 2 * SMALLCHAR_WIDTH) as f32 + ((SLIDER_RANGE - 1) * SMALLCHAR_WIDTH) as f32 * (*s).range) - 2)
+            as f32,
         (y - 2) as f32,
         12.0,
         20.0,
@@ -731,7 +740,8 @@ unsafe fn SpinControl_Draw(ui: &mut Ui, s: *mut menulist_s) {
 
     if focus {
         // draw cursor
-        UI_FillRect(ui, 
+        UI_FillRect(
+            ui,
             (*s).generic.left as f32,
             (*s).generic.top as f32,
             ((*s).generic.right - (*s).generic.left + 1) as f32,
@@ -1064,7 +1074,8 @@ pub unsafe fn ScrollList_Draw(ui: &mut Ui, l: *mut menulist_s) {
                     u -= ((*l).width * SMALLCHAR_WIDTH) / 2 + 1;
                 }
 
-                UI_FillRect(ui, 
+                UI_FillRect(
+                    ui,
                     u as f32,
                     y as f32,
                     ((*l).width * SMALLCHAR_WIDTH) as f32,

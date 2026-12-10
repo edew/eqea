@@ -85,7 +85,8 @@ pub unsafe fn G_ExplodeMissile(ent: *mut gentity_t, g: &mut Game) {
             (*ent).splashDamage as f32,
             (*ent).splashRadius as f32,
             ent,
-            (*ent).splashMethodOfDeath, g
+            (*ent).splashMethodOfDeath,
+            g,
         ) != 0
         {
             let c = g_entities[(*ent).r.ownerNum as usize].client;
@@ -118,7 +119,12 @@ ProximityMine_Die
 */
 #[cfg(missionpack)]
 unsafe fn ProximityMine_Die(
-    ent: *mut gentity_t, _inflictor: *mut gentity_t, _attacker: *mut gentity_t, _damage: c_int, _mod: c_int, g: &mut Game
+    ent: *mut gentity_t,
+    _inflictor: *mut gentity_t,
+    _attacker: *mut gentity_t,
+    _damage: c_int,
+    _mod: c_int,
+    g: &mut Game,
 ) {
     (*ent).think = Some(ProximityMine_Explode);
     (*ent).nextthink = g.level.time.wrapping_add(1);
@@ -130,7 +136,12 @@ ProximityMine_Trigger
 ================
 */
 #[cfg(missionpack)]
-pub unsafe fn ProximityMine_Trigger(trigger: *mut gentity_t, other: *mut gentity_t, _trace: *mut trace_t, g: &mut Game) {
+pub unsafe fn ProximityMine_Trigger(
+    trigger: *mut gentity_t,
+    other: *mut gentity_t,
+    _trace: *mut trace_t,
+    g: &mut Game,
+) {
     let mut v: vec3_t = [0.0; 3];
     let mine: *mut gentity_t;
 
@@ -226,7 +237,8 @@ unsafe fn ProximityMine_ExplodeOnPlayer(mine: *mut gentity_t, g: &mut Game) {
             (*mine).s.origin.as_mut_ptr(),
             1000,
             DAMAGE_NO_KNOCKBACK,
-            MOD_JUICED, g
+            MOD_JUICED,
+            g,
         );
         (*(*player).client).invulnerabilityTime = 0;
         G_TempEntity((*(*player).client).ps.origin.as_mut_ptr(), EV_JUICED, g);
@@ -316,7 +328,8 @@ pub unsafe fn G_MissileImpact(ent: *mut gentity_t, trace: *mut trace_t, g: &mut 
                         forward.as_mut_ptr(),
                         (*ent).s.pos.trBase.as_mut_ptr(),
                         impactpoint.as_mut_ptr(),
-                        bouncedir.as_mut_ptr(), g
+                        bouncedir.as_mut_ptr(),
+                        g,
                     ) != 0
                     {
                         VectorCopy(bouncedir.as_ptr(), (*trace).plane.normal.as_mut_ptr());
@@ -354,7 +367,8 @@ pub unsafe fn G_MissileImpact(ent: *mut gentity_t, trace: *mut trace_t, g: &mut 
                 (*ent).s.origin.as_mut_ptr(),
                 (*ent).damage,
                 0,
-                (*ent).methodOfDeath, g
+                (*ent).methodOfDeath,
+                g,
             );
         }
     }
@@ -409,11 +423,12 @@ pub unsafe fn G_MissileImpact(ent: *mut gentity_t, trace: *mut trace_t, g: &mut 
             (*ent).enemy = EntIdx::of(other);
 
             for k in 0..3 {
-                v[k] = ((*other).r.currentOrigin[k] as f64
-                    + ((*other).r.mins[k] + (*other).r.maxs[k]) as f64 * 0.5) as f32;
+                v[k] = ((*other).r.currentOrigin[k] as f64 + ((*other).r.mins[k] + (*other).r.maxs[k]) as f64 * 0.5)
+                    as f32;
             }
 
-            SnapVectorTowards(v.as_mut_ptr(), (*ent).s.pos.trBase.as_mut_ptr()); // save net bandwidth
+            SnapVectorTowards(v.as_mut_ptr(), (*ent).s.pos.trBase.as_mut_ptr());
+        // save net bandwidth
         } else {
             VectorCopy((*trace).endpos.as_ptr(), v.as_mut_ptr());
             G_AddEvent(nent, EV_MISSILE_MISS, DirToByte((*trace).plane.normal.as_mut_ptr()), g);
@@ -471,7 +486,8 @@ pub unsafe fn G_MissileImpact(ent: *mut gentity_t, trace: *mut trace_t, g: &mut 
             (*ent).splashDamage as f32,
             (*ent).splashRadius as f32,
             other,
-            (*ent).splashMethodOfDeath, g
+            (*ent).splashMethodOfDeath,
+            g,
         ) != 0
         {
             if hitClient == 0 {
@@ -513,11 +529,25 @@ pub unsafe fn G_RunMissile(ent: *mut gentity_t, g: &mut Game) {
         passent = (*ent).r.ownerNum;
     }
     // trace a line from the previous position to the current position
-    tr = trap_Trace(&(*ent).r.currentOrigin, Some(&(*ent).r.mins), Some(&(*ent).r.maxs), &origin, passent, (*ent).clipmask);
+    tr = trap_Trace(
+        &(*ent).r.currentOrigin,
+        Some(&(*ent).r.mins),
+        Some(&(*ent).r.maxs),
+        &origin,
+        passent,
+        (*ent).clipmask,
+    );
 
     if tr.startsolid != 0 || tr.allsolid != 0 {
         // make sure the tr.entityNum is set to the entity we're stuck in
-        tr = trap_Trace(&(*ent).r.currentOrigin, Some(&(*ent).r.mins), Some(&(*ent).r.maxs), &(*ent).r.currentOrigin, passent, (*ent).clipmask);
+        tr = trap_Trace(
+            &(*ent).r.currentOrigin,
+            Some(&(*ent).r.mins),
+            Some(&(*ent).r.maxs),
+            &(*ent).r.currentOrigin,
+            passent,
+            (*ent).clipmask,
+        );
         tr.fraction = 0.0;
     } else {
         VectorCopy(tr.endpos.as_ptr(), (*ent).r.currentOrigin.as_mut_ptr());
@@ -548,7 +578,14 @@ pub unsafe fn G_RunMissile(ent: *mut gentity_t, g: &mut Game) {
         // if the prox mine wasn't yet outside the player body
         if (*ent).s.weapon == WP_PROX_LAUNCHER && (*ent).count == 0 {
             // check if the prox mine is outside the owner bbox
-            tr = trap_Trace(&(*ent).r.currentOrigin, Some(&(*ent).r.mins), Some(&(*ent).r.maxs), &(*ent).r.currentOrigin, ENTITYNUM_NONE, (*ent).clipmask);
+            tr = trap_Trace(
+                &(*ent).r.currentOrigin,
+                Some(&(*ent).r.mins),
+                Some(&(*ent).r.maxs),
+                &(*ent).r.currentOrigin,
+                ENTITYNUM_NONE,
+                (*ent).clipmask,
+            );
             if tr.startsolid == 0 || tr.entityNum != (*ent).r.ownerNum {
                 (*ent).count = 1;
             }
@@ -764,7 +801,12 @@ const NAILGUN_SPREAD: c_int = 500;
 
 #[cfg(missionpack)]
 pub unsafe fn fire_nail(
-    self_: *mut gentity_t, start: *mut vec_t, forward: *mut vec_t, right: *mut vec_t, up: *mut vec_t, g: &mut Game
+    self_: *mut gentity_t,
+    start: *mut vec_t,
+    forward: *mut vec_t,
+    right: *mut vec_t,
+    up: *mut vec_t,
+    g: &mut Game,
 ) -> *mut gentity_t {
     let bolt: *mut gentity_t;
     let mut dir: vec3_t = [0.0; 3];

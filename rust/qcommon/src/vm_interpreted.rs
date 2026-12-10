@@ -65,7 +65,7 @@ use std::ffi::c_int;
 use std::sync::Arc;
 
 use crate::common::{ERR_DROP, ERR_FATAL};
-use crate::vm::{header, Vm, VmKind, VM_Debug, MAX_VMSYSCALL_ARGS};
+use crate::vm::{header, VM_Debug, Vm, VmKind, MAX_VMSYSCALL_ARGS};
 use q3shared::c;
 
 const OP_BREAK: c_int = 2;
@@ -247,7 +247,9 @@ impl Prepared {
                 if (OP_EQ..=OP_GEF).contains(&op) {
                     let Some(&t) = usize::try_from(code[pc]).ok().and_then(|i| targets.get(i)) else {
                         // SAFETY: the engine's error exit
-                        unsafe { com_error!(ERR_FATAL, c!("%s"), c!("VM_PrepareInterpreter: branch target out of range")) }
+                        unsafe {
+                            com_error!(ERR_FATAL, c!("%s"), c!("VM_PrepareInterpreter: branch target out of range"))
+                        }
                     };
                     code[pc] = t;
                 }

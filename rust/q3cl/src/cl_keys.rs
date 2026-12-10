@@ -39,10 +39,10 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
-use crate::cl_main::{client};
+use crate::cl_main::client;
 use std::ffi::{c_char, c_int, c_uint, c_void, CStr};
 
-use crate::cl_console::{CON, Con_Bottom, Con_PageDown, Con_PageUp, Con_ToggleConsole_f, Con_Top};
+use crate::cl_console::{Con_Bottom, Con_PageDown, Con_PageUp, Con_ToggleConsole_f, Con_Top, CON};
 use crate::cl_main::{CL_AddReliableCommand, CL_Disconnect_f};
 use crate::cl_scrn::{SCR_DrawBigString, SCR_DrawSmallChar, SCR_DrawSmallStringExt, SCR_UpdateScreen};
 use crate::shared::*;
@@ -353,7 +353,14 @@ pub unsafe fn Field_VariableSizeDraw(
     }
 }
 
-pub unsafe fn Field_Draw(edit: &mut field_t, overstrike: qboolean, x: c_int, y: c_int, width: c_int, showCursor: c_int) {
+pub unsafe fn Field_Draw(
+    edit: &mut field_t,
+    overstrike: qboolean,
+    x: c_int,
+    y: c_int,
+    width: c_int,
+    showCursor: c_int,
+) {
     Field_VariableSizeDraw(edit, overstrike, x, y, width, SMALLCHAR_WIDTH, showCursor);
 }
 
@@ -726,7 +733,12 @@ pub unsafe fn Message_Key(key: c_int) {
                     k.chatField.buffer.as_ptr(),
                 );
             } else if k.chat_team != 0 {
-                com_sprintf!(buffer.as_mut_ptr(), MAX_STRING_CHARS, c!("say_team \"%s\"\n"), k.chatField.buffer.as_ptr());
+                com_sprintf!(
+                    buffer.as_mut_ptr(),
+                    MAX_STRING_CHARS,
+                    c!("say_team \"%s\"\n"),
+                    k.chatField.buffer.as_ptr()
+                );
             } else {
                 com_sprintf!(buffer.as_mut_ptr(), MAX_STRING_CHARS, c!("say \"%s\"\n"), k.chatField.buffer.as_ptr());
             }
@@ -782,7 +794,6 @@ to be configured even if they don't have defined names.
 ===================
 */
 pub unsafe fn Key_StringToKeynum(str: *mut c_char) -> c_int {
-
     if str.is_null() || *str == 0 {
         return -1;
     }

@@ -29,7 +29,6 @@ use super::*;
 
 // set in CG_ParseTeamInfo
 
-
 //static char systemChat[256];
 //static char teamChat1[256];
 //static char teamChat2[256];

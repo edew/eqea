@@ -237,8 +237,7 @@ unsafe fn CG_InterpolatePlayerState(mut cx: Cx, grabAngles: qboolean) {
     if i < (*prev).ps.bobCycle {
         i = i.wrapping_add(256); // handle wraparound
     }
-    (*out).bobCycle =
-        c_ftoi((*prev).ps.bobCycle as f32 + f * i.wrapping_sub((*prev).ps.bobCycle) as f32);
+    (*out).bobCycle = c_ftoi((*prev).ps.bobCycle as f32 + f * i.wrapping_sub((*prev).ps.bobCycle) as f32);
 
     for i in 0..3 {
         (*out).origin[i] = (*prev).ps.origin[i] + f * ((*next).ps.origin[i] - (*prev).ps.origin[i]);

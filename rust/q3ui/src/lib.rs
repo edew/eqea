@@ -30,10 +30,12 @@
 #[macro_use]
 extern crate q3shared;
 
-pub use std::ffi::{c_char, c_double, c_float, c_int, c_long, c_schar, c_short, c_uchar, c_uint, c_ulong, c_ushort, c_void};
-pub use std::ptr::{addr_of, addr_of_mut, null, null_mut};
-pub use std::ffi::CStr;
 pub use q3shared::global::Global;
+pub use std::ffi::CStr;
+pub use std::ffi::{
+    c_char, c_double, c_float, c_int, c_long, c_schar, c_short, c_uchar, c_uint, c_ulong, c_ushort, c_void,
+};
+pub use std::ptr::{addr_of, addr_of_mut, null, null_mut};
 
 /// A constant table holding pointers (to string literals), shareable as an
 /// immutable `static`: nothing writes through them
@@ -98,8 +100,8 @@ pub use ui_public_h::*;
 pub use q3shared::q_math::{PITCH, ROLL, YAW};
 pub use q3shared::q_shared::Q_COLOR_ESCAPE;
 pub use q_shared_h::{
-    BIG_INFO_KEY, BIG_INFO_STRING, BIG_INFO_VALUE, ERR_DROP, ERR_FATAL, MAX_INFO_KEY, MAX_INFO_STRING,
-    MAX_INFO_VALUE, MAX_QPATH, MAX_TOKEN_CHARS, NUMVERTEXNORMALS,
+    BIG_INFO_KEY, BIG_INFO_STRING, BIG_INFO_VALUE, ERR_DROP, ERR_FATAL, MAX_INFO_KEY, MAX_INFO_STRING, MAX_INFO_VALUE,
+    MAX_QPATH, MAX_TOKEN_CHARS, NUMVERTEXNORMALS,
 };
 // ui_local.h's #undef / #define of ui_public.h's
 pub use ui_local_h::UI_API_VERSION;

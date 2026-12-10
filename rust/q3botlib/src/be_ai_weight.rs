@@ -32,14 +32,11 @@ pub struct WeightState {
 
 impl WeightState {
     pub const fn new() -> Self {
-        WeightState {
-            weightFileList: [null_mut(); MAX_WEIGHT_FILES],
-        }
+        WeightState { weightFileList: [null_mut(); MAX_WEIGHT_FILES] }
     }
 }
 
 pub static WEIGHTAI: q3shared::global::Global<WeightState> = q3shared::global::Global::new(WeightState::new());
-
 
 /// q_shared.h's `random()`: `((rand () & 0x7fff) / ((float)0x7fff))`
 #[inline]

@@ -44,7 +44,6 @@ pub struct cinematicsMenuInfo_t {
     back: menubitmap_s,
 }
 
-
 #[used] // else LLVM makes it a relative lookup table and the C's array is gone
 static cinematics: Table<[*const c_char; 10]> = Table([
     c!("idlogo"),
@@ -88,7 +87,10 @@ unsafe fn UI_CinematicsMenu_Event(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
     if ui.uis.demoversion != 0 && (*(ptr as *mut menucommon_s)).id == ID_CIN_END {
         trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"disconnect; cinematic demoEnd.RoQ 1\n");
     } else {
-        trap_Cmd_ExecuteText(EXEC_APPEND as c_int, cstr_ptr(va!(c!("disconnect; cinematic %s.RoQ\n"), cinematics[n as usize])));
+        trap_Cmd_ExecuteText(
+            EXEC_APPEND as c_int,
+            cstr_ptr(va!(c!("disconnect; cinematic %s.RoQ\n"), cinematics[n as usize])),
+        );
     }
 }
 

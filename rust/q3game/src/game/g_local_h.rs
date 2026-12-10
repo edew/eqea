@@ -146,30 +146,19 @@ pub struct gentity_s {
     pub think: Option<unsafe fn(self_: *mut gentity_t, g: &mut Game)>,
     /// movers call this when hitting endpoint
     pub reached: Option<unsafe fn(self_: *mut gentity_t, g: &mut Game)>,
-    pub blocked:
-        Option<unsafe fn(self_: *mut gentity_t, other: *mut gentity_t, g: &mut Game)>,
-    pub touch: Option<
-        unsafe fn(self_: *mut gentity_t, other: *mut gentity_t, trace: *mut trace_t, g: &mut Game),
-    >,
-    pub use_: Option<
-        unsafe fn(
-            self_: *mut gentity_t,
-            other: *mut gentity_t,
-            activator: *mut gentity_t, g: &mut Game),
-    >,
-    pub pain: Option<
-        unsafe fn(
-            self_: *mut gentity_t,
-            attacker: *mut gentity_t,
-            damage: c_int, g: &mut Game),
-    >,
+    pub blocked: Option<unsafe fn(self_: *mut gentity_t, other: *mut gentity_t, g: &mut Game)>,
+    pub touch: Option<unsafe fn(self_: *mut gentity_t, other: *mut gentity_t, trace: *mut trace_t, g: &mut Game)>,
+    pub use_: Option<unsafe fn(self_: *mut gentity_t, other: *mut gentity_t, activator: *mut gentity_t, g: &mut Game)>,
+    pub pain: Option<unsafe fn(self_: *mut gentity_t, attacker: *mut gentity_t, damage: c_int, g: &mut Game)>,
     pub die: Option<
         unsafe fn(
             self_: *mut gentity_t,
             inflictor: *mut gentity_t,
             attacker: *mut gentity_t,
             damage: c_int,
-            mod_: c_int, g: &mut Game),
+            mod_: c_int,
+            g: &mut Game,
+        ),
     >,
     pub pain_debounce_time: c_int,
     /// wind tunnel

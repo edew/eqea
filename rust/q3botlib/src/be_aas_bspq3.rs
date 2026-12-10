@@ -13,10 +13,10 @@
 use std::ffi::{c_char, c_double, c_int, c_void};
 use std::mem::size_of;
 
+use crate::be_aas_main::AasWorld;
 use crate::l_memory::{FreeMemory, GetClearedHunkMemory, GetHunkMemory};
 use crate::l_script::*;
 use crate::shared::*;
-use crate::be_aas_main::AasWorld;
 
 const MAX_BSPENTITIES: c_int = 2048;
 const MAX_EPAIRKEY_U: usize = MAX_EPAIRKEY as usize;
@@ -104,7 +104,13 @@ pub(crate) unsafe fn AAS_BSPEntityInRange(ent: c_int, aasworld: &mut AasWorld) -
     qtrue
 }
 
-pub(crate) unsafe fn aas_value_for_bsp_epair_key(ent: c_int, key: *mut c_char, value: *mut c_char, size: c_int, aasworld: &mut AasWorld) -> c_int {
+pub(crate) unsafe fn aas_value_for_bsp_epair_key(
+    ent: c_int,
+    key: *mut c_char,
+    value: *mut c_char,
+    size: c_int,
+    aasworld: &mut AasWorld,
+) -> c_int {
     *value = 0;
     if AAS_BSPEntityInRange(ent, aasworld) == 0 {
         return qfalse;
@@ -128,7 +134,12 @@ pub(crate) unsafe fn AAS_ValueForBSPEpairKey(ent: c_int, key: *mut c_char, value
     aas_value_for_bsp_epair_key(ent, key, value, size, crate::be_aas_main::AASWORLD.get())
 }
 
-pub(crate) unsafe fn aas_vector_for_bsp_epair_key(ent: c_int, key: *mut c_char, v: *mut f32, aasworld: &mut AasWorld) -> c_int {
+pub(crate) unsafe fn aas_vector_for_bsp_epair_key(
+    ent: c_int,
+    key: *mut c_char,
+    v: *mut f32,
+    aasworld: &mut AasWorld,
+) -> c_int {
     let mut buf = [0 as c_char; MAX_EPAIRKEY_U];
 
     VectorClear(v);
@@ -149,7 +160,12 @@ pub(crate) unsafe fn AAS_VectorForBSPEpairKey(ent: c_int, key: *mut c_char, v: *
     aas_vector_for_bsp_epair_key(ent, key, v, crate::be_aas_main::AASWORLD.get())
 }
 
-pub(crate) unsafe fn aas_float_for_bsp_epair_key(ent: c_int, key: *mut c_char, value: *mut f32, aasworld: &mut AasWorld) -> c_int {
+pub(crate) unsafe fn aas_float_for_bsp_epair_key(
+    ent: c_int,
+    key: *mut c_char,
+    value: *mut f32,
+    aasworld: &mut AasWorld,
+) -> c_int {
     let mut buf = [0 as c_char; MAX_EPAIRKEY_U];
 
     *value = 0.0;
@@ -165,7 +181,12 @@ pub(crate) unsafe fn AAS_FloatForBSPEpairKey(ent: c_int, key: *mut c_char, value
     aas_float_for_bsp_epair_key(ent, key, value, crate::be_aas_main::AASWORLD.get())
 }
 
-pub(crate) unsafe fn aas_int_for_bsp_epair_key(ent: c_int, key: *mut c_char, value: *mut c_int, aasworld: &mut AasWorld) -> c_int {
+pub(crate) unsafe fn aas_int_for_bsp_epair_key(
+    ent: c_int,
+    key: *mut c_char,
+    value: *mut c_int,
+    aasworld: &mut AasWorld,
+) -> c_int {
     let mut buf = [0 as c_char; MAX_EPAIRKEY_U];
 
     *value = 0;

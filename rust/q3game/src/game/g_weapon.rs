@@ -19,7 +19,6 @@
 
 use super::*;
 
-
 #[cfg(missionpack)]
 const NUM_NAILSHOTS: c_int = 15;
 
@@ -29,7 +28,12 @@ G_BounceProjectile
 ================
 */
 #[cfg_attr(not(missionpack), allow(dead_code))] // MISSIONPACK code uses it
-pub unsafe extern "C" fn G_BounceProjectile(start: *mut vec_t, impact: *mut vec_t, dir: *mut vec_t, endout: *mut vec_t) {
+pub unsafe extern "C" fn G_BounceProjectile(
+    start: *mut vec_t,
+    impact: *mut vec_t,
+    dir: *mut vec_t,
+    endout: *mut vec_t,
+) {
     let mut v: vec3_t = [0.0; 3];
     let mut newv: vec3_t = [0.0; 3];
     let dot: f32;
@@ -72,7 +76,13 @@ pub unsafe fn CheckGauntletAttack(ent: *mut gentity_t, g: &mut Game) -> qboolean
         g.wp_up.as_mut_ptr(),
     );
 
-    CalcMuzzlePoint(ent, g.wp_forward.as_mut_ptr(), g.wp_right.as_mut_ptr(), g.wp_up.as_mut_ptr(), g.wp_muzzle.as_mut_ptr());
+    CalcMuzzlePoint(
+        ent,
+        g.wp_forward.as_mut_ptr(),
+        g.wp_right.as_mut_ptr(),
+        g.wp_up.as_mut_ptr(),
+        g.wp_muzzle.as_mut_ptr(),
+    );
 
     VectorMA(g.wp_muzzle.as_ptr(), 32.0, g.wp_forward.as_ptr(), end.as_mut_ptr());
 
@@ -205,7 +215,8 @@ pub unsafe fn Bullet_Fire(ent: *mut gentity_t, spread: f32, mut damage: c_int, g
                         g.wp_forward.as_mut_ptr(),
                         tr.endpos.as_mut_ptr(),
                         impactpoint.as_mut_ptr(),
-                        bouncedir.as_mut_ptr(), g
+                        bouncedir.as_mut_ptr(),
+                        g,
                     ) != 0
                     {
                         G_BounceProjectile(
@@ -231,13 +242,24 @@ pub unsafe fn Bullet_Fire(ent: *mut gentity_t, spread: f32, mut damage: c_int, g
                         tr.endpos.as_mut_ptr(),
                         damage,
                         0,
-                        MOD_MACHINEGUN, g
+                        MOD_MACHINEGUN,
+                        g,
                     );
                 }
             }
             #[cfg(not(missionpack))]
             {
-                G_Damage(traceEnt, ent, ent, g.wp_forward.as_mut_ptr(), tr.endpos.as_mut_ptr(), damage, 0, MOD_MACHINEGUN, g);
+                G_Damage(
+                    traceEnt,
+                    ent,
+                    ent,
+                    g.wp_forward.as_mut_ptr(),
+                    tr.endpos.as_mut_ptr(),
+                    damage,
+                    0,
+                    MOD_MACHINEGUN,
+                    g,
+                );
             }
         }
         break;
@@ -308,7 +330,8 @@ pub unsafe fn ShotgunPellet(start: *mut vec_t, end: *mut vec_t, ent: *mut gentit
                         g.wp_forward.as_mut_ptr(),
                         tr.endpos.as_mut_ptr(),
                         impactpoint.as_mut_ptr(),
-                        bouncedir.as_mut_ptr(), g
+                        bouncedir.as_mut_ptr(),
+                        g,
                     ) != 0
                     {
                         G_BounceProjectile(
@@ -326,7 +349,17 @@ pub unsafe fn ShotgunPellet(start: *mut vec_t, end: *mut vec_t, ent: *mut gentit
                     }
                     continue;
                 } else {
-                    G_Damage(traceEnt, ent, ent, g.wp_forward.as_mut_ptr(), tr.endpos.as_mut_ptr(), damage, 0, MOD_SHOTGUN, g);
+                    G_Damage(
+                        traceEnt,
+                        ent,
+                        ent,
+                        g.wp_forward.as_mut_ptr(),
+                        tr.endpos.as_mut_ptr(),
+                        damage,
+                        0,
+                        MOD_SHOTGUN,
+                        g,
+                    );
                     if LogAccuracyHit(traceEnt, ent) != 0 {
                         return qtrue;
                     }
@@ -334,7 +367,17 @@ pub unsafe fn ShotgunPellet(start: *mut vec_t, end: *mut vec_t, ent: *mut gentit
             }
             #[cfg(not(missionpack))]
             {
-                G_Damage(traceEnt, ent, ent, g.wp_forward.as_mut_ptr(), tr.endpos.as_mut_ptr(), damage, 0, MOD_SHOTGUN, g);
+                G_Damage(
+                    traceEnt,
+                    ent,
+                    ent,
+                    g.wp_forward.as_mut_ptr(),
+                    tr.endpos.as_mut_ptr(),
+                    damage,
+                    0,
+                    MOD_SHOTGUN,
+                    g,
+                );
                 if LogAccuracyHit(traceEnt, ent) != 0 {
                     return qtrue;
                 }
@@ -346,7 +389,13 @@ pub unsafe fn ShotgunPellet(start: *mut vec_t, end: *mut vec_t, ent: *mut gentit
 }
 
 // this should match CG_ShotgunPattern
-pub unsafe fn ShotgunPattern(origin: *mut vec_t, origin2: *mut vec_t, mut seed: c_int, ent: *mut gentity_t, g: &mut Game) {
+pub unsafe fn ShotgunPattern(
+    origin: *mut vec_t,
+    origin2: *mut vec_t,
+    mut seed: c_int,
+    ent: *mut gentity_t,
+    g: &mut Game,
+) {
     let mut r: f32;
     let mut u: f32;
     let mut end: vec3_t = [0.0; 3];
@@ -503,7 +552,8 @@ pub unsafe fn weapon_railgun_fire(ent: *mut gentity_t, g: &mut Game) {
                         g.wp_forward.as_mut_ptr(),
                         trace.endpos.as_mut_ptr(),
                         impactpoint.as_mut_ptr(),
-                        bouncedir.as_mut_ptr(), g
+                        bouncedir.as_mut_ptr(),
+                        g,
                     ) != 0
                     {
                         G_BounceProjectile(
@@ -523,7 +573,7 @@ pub unsafe fn weapon_railgun_fire(ent: *mut gentity_t, g: &mut Game) {
                         VectorMA((*tent).s.origin2.as_ptr(), 4.0, g.wp_right.as_ptr(), (*tent).s.origin2.as_mut_ptr());
                         VectorMA((*tent).s.origin2.as_ptr(), -1.0, g.wp_up.as_ptr(), (*tent).s.origin2.as_mut_ptr());
                         (*tent).s.eventParm = 255; // don't make the explosion at the end
-                        //
+                                                   //
                         VectorCopy(impactpoint.as_ptr(), g.wp_muzzle.as_mut_ptr());
                         // the player can hit him/herself with the bounced rail
                         passent = ENTITYNUM_NONE;
@@ -532,7 +582,17 @@ pub unsafe fn weapon_railgun_fire(ent: *mut gentity_t, g: &mut Game) {
                     if LogAccuracyHit(traceEnt, ent) != 0 {
                         hits += 1;
                     }
-                    G_Damage(traceEnt, ent, ent, g.wp_forward.as_mut_ptr(), trace.endpos.as_mut_ptr(), damage, 0, MOD_RAILGUN, g);
+                    G_Damage(
+                        traceEnt,
+                        ent,
+                        ent,
+                        g.wp_forward.as_mut_ptr(),
+                        trace.endpos.as_mut_ptr(),
+                        damage,
+                        0,
+                        MOD_RAILGUN,
+                        g,
+                    );
                 }
             }
             #[cfg(not(missionpack))]
@@ -540,7 +600,17 @@ pub unsafe fn weapon_railgun_fire(ent: *mut gentity_t, g: &mut Game) {
                 if LogAccuracyHit(traceEnt, ent) != 0 {
                     hits += 1;
                 }
-                G_Damage(traceEnt, ent, ent, g.wp_forward.as_mut_ptr(), trace.endpos.as_mut_ptr(), damage, 0, MOD_RAILGUN, g);
+                G_Damage(
+                    traceEnt,
+                    ent,
+                    ent,
+                    g.wp_forward.as_mut_ptr(),
+                    trace.endpos.as_mut_ptr(),
+                    damage,
+                    0,
+                    MOD_RAILGUN,
+                    g,
+                );
             }
         }
         if trace.contents & CONTENTS_SOLID != 0 {
@@ -640,8 +710,7 @@ pub unsafe fn Weapon_HookThink(ent: *mut gentity_t, g: &mut Game) {
 
         VectorCopy((*ent).r.currentOrigin.as_ptr(), oldorigin.as_mut_ptr());
         for k in 0..3 {
-            v[k] = ((*enemy).r.currentOrigin[k] as f64
-                + ((*enemy).r.mins[k] + (*enemy).r.maxs[k]) as f64 * 0.5) as f32;
+            v[k] = ((*enemy).r.currentOrigin[k] as f64 + ((*enemy).r.mins[k] + (*enemy).r.maxs[k]) as f64 * 0.5) as f32;
         }
         SnapVectorTowards(v.as_mut_ptr(), oldorigin.as_mut_ptr()); // save net bandwidth
 
@@ -708,7 +777,8 @@ pub unsafe fn Weapon_LightningFire(ent: *mut gentity_t, g: &mut Game) {
                         g.wp_forward.as_mut_ptr(),
                         tr.endpos.as_mut_ptr(),
                         impactpoint.as_mut_ptr(),
-                        bouncedir.as_mut_ptr(), g
+                        bouncedir.as_mut_ptr(),
+                        g,
                     ) != 0
                     {
                         G_BounceProjectile(
@@ -728,12 +798,32 @@ pub unsafe fn Weapon_LightningFire(ent: *mut gentity_t, g: &mut Game) {
                     }
                     continue;
                 } else {
-                    G_Damage(traceEnt, ent, ent, g.wp_forward.as_mut_ptr(), tr.endpos.as_mut_ptr(), damage, 0, MOD_LIGHTNING, g);
+                    G_Damage(
+                        traceEnt,
+                        ent,
+                        ent,
+                        g.wp_forward.as_mut_ptr(),
+                        tr.endpos.as_mut_ptr(),
+                        damage,
+                        0,
+                        MOD_LIGHTNING,
+                        g,
+                    );
                 }
             }
             #[cfg(not(missionpack))]
             {
-                G_Damage(traceEnt, ent, ent, g.wp_forward.as_mut_ptr(), tr.endpos.as_mut_ptr(), damage, 0, MOD_LIGHTNING, g);
+                G_Damage(
+                    traceEnt,
+                    ent,
+                    ent,
+                    g.wp_forward.as_mut_ptr(),
+                    tr.endpos.as_mut_ptr(),
+                    damage,
+                    0,
+                    MOD_LIGHTNING,
+                    g,
+                );
             }
         }
 
@@ -767,7 +857,14 @@ pub unsafe fn Weapon_Nailgun_Fire(ent: *mut gentity_t, g: &mut Game) {
     let mut m: *mut gentity_t;
 
     for _count in 0..NUM_NAILSHOTS {
-        m = fire_nail(ent, g.wp_muzzle.as_mut_ptr(), g.wp_forward.as_mut_ptr(), g.wp_right.as_mut_ptr(), g.wp_up.as_mut_ptr(), g);
+        m = fire_nail(
+            ent,
+            g.wp_muzzle.as_mut_ptr(),
+            g.wp_forward.as_mut_ptr(),
+            g.wp_right.as_mut_ptr(),
+            g.wp_up.as_mut_ptr(),
+            g,
+        );
         (*m).damage = c_ftoi((*m).damage as f32 * g.s_quadFactor);
         (*m).splashDamage = c_ftoi((*m).splashDamage as f32 * g.s_quadFactor);
     }
@@ -841,7 +938,11 @@ set wp_muzzle location relative to pivoting eye
 ===============
 */
 pub unsafe extern "C" fn CalcMuzzlePoint(
-    ent: *mut gentity_t, forward_: *mut vec_t, _right: *mut vec_t, _up: *mut vec_t, muzzlePoint: *mut vec_t,
+    ent: *mut gentity_t,
+    forward_: *mut vec_t,
+    _right: *mut vec_t,
+    _up: *mut vec_t,
+    muzzlePoint: *mut vec_t,
 ) {
     VectorCopy((*ent).s.pos.trBase.as_ptr(), muzzlePoint);
     *muzzlePoint.add(2) += (*(*ent).client).ps.viewheight as f32;
@@ -858,7 +959,11 @@ set wp_muzzle location relative to pivoting eye
 ===============
 */
 pub unsafe extern "C" fn CalcMuzzlePointOrigin(
-    ent: *mut gentity_t, _origin: *mut vec_t, forward_: *mut vec_t, _right: *mut vec_t, _up: *mut vec_t,
+    ent: *mut gentity_t,
+    _origin: *mut vec_t,
+    forward_: *mut vec_t,
+    _right: *mut vec_t,
+    _up: *mut vec_t,
     muzzlePoint: *mut vec_t,
 ) {
     VectorCopy((*ent).s.pos.trBase.as_ptr(), muzzlePoint);
@@ -905,7 +1010,12 @@ pub unsafe fn FireWeapon(ent: *mut gentity_t, g: &mut Game) {
     }
 
     // set aiming directions
-    AngleVectors((*client).ps.viewangles.as_ptr(), g.wp_forward.as_mut_ptr(), g.wp_right.as_mut_ptr(), g.wp_up.as_mut_ptr());
+    AngleVectors(
+        (*client).ps.viewangles.as_ptr(),
+        g.wp_forward.as_mut_ptr(),
+        g.wp_right.as_mut_ptr(),
+        g.wp_up.as_mut_ptr(),
+    );
 
     CalcMuzzlePointOrigin(
         ent,
@@ -976,7 +1086,13 @@ KamikazeRadiusDamage
 ===============
 */
 #[cfg(missionpack)]
-unsafe fn KamikazeRadiusDamage(origin: *mut vec_t, attacker: *mut gentity_t, damage: f32, mut radius: f32, g: &mut Game) {
+unsafe fn KamikazeRadiusDamage(
+    origin: *mut vec_t,
+    attacker: *mut gentity_t,
+    damage: f32,
+    mut radius: f32,
+    g: &mut Game,
+) {
     let mut dist: f32;
     let mut ent: *mut gentity_t;
     let mut entityList: [c_int; MAX_GENTITIES as usize] = [0; MAX_GENTITIES as usize];
@@ -1038,7 +1154,8 @@ unsafe fn KamikazeRadiusDamage(origin: *mut vec_t, attacker: *mut gentity_t, dam
             origin,
             c_ftoi(damage),
             DAMAGE_RADIUS | DAMAGE_NO_TEAM_PROTECTION,
-            MOD_KAMIKAZE, g
+            MOD_KAMIKAZE,
+            g,
         );
         (*ent).kamikazeTime = g.level.time.wrapping_add(3000);
         //		}
@@ -1051,7 +1168,14 @@ KamikazeShockWave
 ===============
 */
 #[cfg(missionpack)]
-unsafe fn KamikazeShockWave(origin: *mut vec_t, attacker: *mut gentity_t, damage: f32, push: f32, mut radius: f32, g: &mut Game) {
+unsafe fn KamikazeShockWave(
+    origin: *mut vec_t,
+    attacker: *mut gentity_t,
+    damage: f32,
+    push: f32,
+    mut radius: f32,
+    g: &mut Game,
+) {
     let mut dist: f32;
     let mut ent: *mut gentity_t;
     let mut entityList: [c_int; MAX_GENTITIES as usize] = [0; MAX_GENTITIES as usize];
@@ -1107,7 +1231,8 @@ unsafe fn KamikazeShockWave(origin: *mut vec_t, attacker: *mut gentity_t, damage
             origin,
             c_ftoi(damage),
             DAMAGE_RADIUS | DAMAGE_NO_TEAM_PROTECTION,
-            MOD_KAMIKAZE, g
+            MOD_KAMIKAZE,
+            g,
         );
         //
         dir[2] = 0.0;
@@ -1144,7 +1269,8 @@ unsafe fn KamikazeDamage(self_: *mut gentity_t, g: &mut Game) {
             25.0,
             400.0,
             (c_ftoi(t).wrapping_mul(KAMI_SHOCKWAVE_MAXRADIUS) / (KAMI_SHOCKWAVE_ENDTIME - KAMI_SHOCKWAVE_STARTTIME))
-                as f32, g
+                as f32,
+            g,
         );
     }
     //
@@ -1156,7 +1282,8 @@ unsafe fn KamikazeDamage(self_: *mut gentity_t, g: &mut Game) {
             (*self_).activator.ptr(),
             400.0,
             (c_ftoi(t).wrapping_mul(KAMI_BOOMSPHERE_MAXRADIUS) / (KAMI_IMPLODE_STARTTIME - KAMI_EXPLODE_STARTTIME))
-                as f32, g
+                as f32,
+            g,
         );
     }
 
@@ -1187,12 +1314,9 @@ unsafe fn KamikazeDamage(self_: *mut gentity_t, g: &mut Game) {
             (*c).ps.velocity[2] = 30.0 + random() * 25.0;
         }
 
-        (*c).ps.delta_angles[0] =
-            (*c).ps.delta_angles[0].wrapping_add(ANGLE2SHORT(newangles[0] - (*self_).movedir[0]));
-        (*c).ps.delta_angles[1] =
-            (*c).ps.delta_angles[1].wrapping_add(ANGLE2SHORT(newangles[1] - (*self_).movedir[1]));
-        (*c).ps.delta_angles[2] =
-            (*c).ps.delta_angles[2].wrapping_add(ANGLE2SHORT(newangles[2] - (*self_).movedir[2]));
+        (*c).ps.delta_angles[0] = (*c).ps.delta_angles[0].wrapping_add(ANGLE2SHORT(newangles[0] - (*self_).movedir[0]));
+        (*c).ps.delta_angles[1] = (*c).ps.delta_angles[1].wrapping_add(ANGLE2SHORT(newangles[1] - (*self_).movedir[1]));
+        (*c).ps.delta_angles[2] = (*c).ps.delta_angles[2].wrapping_add(ANGLE2SHORT(newangles[2] - (*self_).movedir[2]));
     }
     VectorCopy(newangles.as_ptr(), (*self_).movedir.as_mut_ptr());
 }
@@ -1243,7 +1367,8 @@ pub unsafe fn G_StartKamikaze(ent: *mut gentity_t, g: &mut Game) {
         G_Damage(ent, ent, ent, null_mut(), null_mut(), 100000, DAMAGE_NO_PROTECTION, MOD_KAMIKAZE, g);
     } else {
         if strcmp((*(*ent).activator.ptr()).classname, c!("bodyque")) == 0 {
-            (*explosion).activator = EntIdx::of(addr_of_mut!(g_entities[(*(*ent).activator.ptr()).r.ownerNum as usize]));
+            (*explosion).activator =
+                EntIdx::of(addr_of_mut!(g_entities[(*(*ent).activator.ptr()).r.ownerNum as usize]));
         } else {
             (*explosion).activator = (*ent).activator;
         }

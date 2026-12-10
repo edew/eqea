@@ -41,7 +41,6 @@ pub struct shaderRemap_t {
 
 pub const MAX_SHADER_REMAPS: usize = 128;
 
-
 /// strcpy into a MAX_QPATH field, cut at MAX_QPATH-1 characters (the C
 /// runs over the field; see the module doc).
 unsafe fn remap_strcpy(dest: *mut c_char, src: *const c_char) {
@@ -58,13 +57,13 @@ pub unsafe fn AddRemap(oldShader: *const c_char, newShader: *const c_char, timeO
         }
     }
     if g.remappedShaders.len() < MAX_SHADER_REMAPS {
-        let mut r = shaderRemap_t { oldShader: [0; MAX_QPATH as usize], newShader: [0; MAX_QPATH as usize], timeOffset };
+        let mut r =
+            shaderRemap_t { oldShader: [0; MAX_QPATH as usize], newShader: [0; MAX_QPATH as usize], timeOffset };
         remap_strcpy(r.newShader.as_mut_ptr(), newShader);
         remap_strcpy(r.oldShader.as_mut_ptr(), oldShader);
         g.remappedShaders.push(r);
     }
 }
-
 
 pub unsafe fn BuildShaderStateConfig(g: &mut Game) -> *const c_char {
     let buff = addr_of_mut!(g.BuildShaderStateConfig_buff) as *mut c_char;
@@ -99,7 +98,12 @@ G_FindConfigstringIndex
 
 ================
 */
-pub unsafe extern "C" fn G_FindConfigstringIndex(name: *mut c_char, start: c_int, max: c_int, create: qboolean) -> c_int {
+pub unsafe extern "C" fn G_FindConfigstringIndex(
+    name: *mut c_char,
+    start: c_int,
+    max: c_int,
+    create: qboolean,
+) -> c_int {
     let mut s = [0 as c_char; MAX_STRING_CHARS as usize];
 
     if name.is_null() || *name == 0 {

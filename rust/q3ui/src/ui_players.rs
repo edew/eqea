@@ -263,7 +263,14 @@ unsafe fn UI_PositionEntityOnTag(
     let mut lerped: orientation_t = std::mem::zeroed();
 
     // lerp the tag
-    trap_CM_LerpTag(&mut lerped, parentModel, (*parent).oldframe, (*parent).frame, (1.0 - (*parent).backlerp as f64) as f32, cstr_ptr(tagName));
+    trap_CM_LerpTag(
+        &mut lerped,
+        parentModel,
+        (*parent).oldframe,
+        (*parent).frame,
+        (1.0 - (*parent).backlerp as f64) as f32,
+        cstr_ptr(tagName),
+    );
 
     // FIXME: allow origin offsets along tag?
     VectorCopy((*parent).origin.as_ptr(), (*entity).origin.as_mut_ptr());
@@ -296,7 +303,14 @@ unsafe fn UI_PositionRotatedEntityOnTag(
     let mut tempAxis: [vec3_t; 3] = [[0.0; 3]; 3];
 
     // lerp the tag
-    trap_CM_LerpTag(&mut lerped, parentModel, (*parent).oldframe, (*parent).frame, (1.0 - (*parent).backlerp as f64) as f32, cstr_ptr(tagName));
+    trap_CM_LerpTag(
+        &mut lerped,
+        parentModel,
+        (*parent).oldframe,
+        (*parent).frame,
+        (1.0 - (*parent).backlerp as f64) as f32,
+        cstr_ptr(tagName),
+    );
 
     // FIXME: allow origin offsets along tag?
     VectorCopy((*parent).origin.as_ptr(), (*entity).origin.as_mut_ptr());
@@ -400,7 +414,8 @@ unsafe fn UI_RunLerpFrame(ui: &mut Ui, ci: *mut playerInfo_t, lf: *mut lerpFrame
 UI_PlayerAnimation
 ===============
 */
-unsafe fn UI_PlayerAnimation(ui: &mut Ui, 
+unsafe fn UI_PlayerAnimation(
+    ui: &mut Ui,
     pi: *mut playerInfo_t,
     legsOld: *mut c_int,
     legs: *mut c_int,
@@ -445,7 +460,8 @@ unsafe fn UI_PlayerAnimation(ui: &mut Ui,
 UI_SwingAngles
 ==================
 */
-unsafe fn UI_SwingAngles(ui: &mut Ui, 
+unsafe fn UI_SwingAngles(
+    ui: &mut Ui,
     destination: f32,
     swingTolerance: f32,
     clampTolerance: f32,
@@ -555,7 +571,13 @@ unsafe fn UI_MovedirAdjustment(pi: *mut playerInfo_t) -> f32 {
 UI_PlayerAngles
 ===============
 */
-unsafe fn UI_PlayerAngles(ui: &mut Ui, pi: *mut playerInfo_t, legs: *mut vec3_t, torso: *mut vec3_t, head: *mut vec3_t) {
+unsafe fn UI_PlayerAngles(
+    ui: &mut Ui,
+    pi: *mut playerInfo_t,
+    legs: *mut vec3_t,
+    torso: *mut vec3_t,
+    head: *mut vec3_t,
+) {
     let pi = &mut *pi;
     let mut legsAngles: vec3_t = [0.0; 3];
     let mut torsoAngles: vec3_t = [0.0; 3];
@@ -641,8 +663,7 @@ pub unsafe fn UI_MachinegunSpinAngle(ui: &mut Ui, pi: *mut playerInfo_t) -> f32 
             delta = COAST_TIME;
         }
 
-        let speed =
-            (0.5 * (SPIN_SPEED + (COAST_TIME.wrapping_sub(delta)) as f32 / COAST_TIME as f32) as f64) as f32;
+        let speed = (0.5 * (SPIN_SPEED + (COAST_TIME.wrapping_sub(delta)) as f32 / COAST_TIME as f32) as f64) as f32;
         angle = pi.barrelAngle + delta as f32 * speed;
     }
 
@@ -664,7 +685,8 @@ pub unsafe fn UI_MachinegunSpinAngle(ui: &mut Ui, pi: *mut playerInfo_t) -> f32 
 UI_DrawPlayer
 ===============
 */
-pub unsafe fn UI_DrawPlayer(ui: &mut Ui, 
+pub unsafe fn UI_DrawPlayer(
+    ui: &mut Ui,
     mut x: f32,
     mut y: f32,
     mut w: f32,
@@ -733,7 +755,8 @@ pub unsafe fn UI_DrawPlayer(ui: &mut Ui,
     UI_PlayerAngles(ui, pi, legs.axis.as_mut_ptr(), torso.axis.as_mut_ptr(), head.axis.as_mut_ptr());
 
     // get the animation state (after rotation, to allow feet shuffle)
-    UI_PlayerAnimation(ui, 
+    UI_PlayerAnimation(
+        ui,
         pi,
         &mut legs.oldframe,
         &mut legs.frame,
@@ -850,7 +873,13 @@ pub unsafe fn UI_DrawPlayer(ui: &mut Ui,
 
         // make a dlight for the flash
         if (*pi).flashDlightColor[0] != 0.0 || (*pi).flashDlightColor[1] != 0.0 || (*pi).flashDlightColor[2] != 0.0 {
-            trap_R_AddLightToScene(&flash.origin, (200 + (rand() & 31)) as f32, (*pi).flashDlightColor[0], (*pi).flashDlightColor[1], (*pi).flashDlightColor[2]);
+            trap_R_AddLightToScene(
+                &flash.origin,
+                (200 + (rand() & 31)) as f32,
+                (*pi).flashDlightColor[0],
+                (*pi).flashDlightColor[1],
+                (*pi).flashDlightColor[2],
+            );
         }
     }
 
@@ -1121,7 +1150,8 @@ pub unsafe fn UI_PlayerInfo_SetModel(pi: *mut playerInfo_t, model: *const c_char
 UI_PlayerInfo_SetInfo
 ===============
 */
-pub unsafe fn UI_PlayerInfo_SetInfo(ui: &mut Ui, 
+pub unsafe fn UI_PlayerInfo_SetInfo(
+    ui: &mut Ui,
     pi: *mut playerInfo_t,
     mut legsAnim: c_int,
     mut torsoAnim: c_int,

@@ -87,7 +87,13 @@ pub(crate) unsafe fn R_AddPolygonSurfaces(r: &mut Renderer) {
     }
 }
 
-pub(crate) unsafe fn RE_AddPolyToScene(r: &mut Renderer, hShader: qhandle_t, numVerts: c_int, verts: *const polyVert_t, numPolys: c_int) {
+pub(crate) unsafe fn RE_AddPolyToScene(
+    r: &mut Renderer,
+    hShader: qhandle_t,
+    numVerts: c_int,
+    verts: *const polyVert_t,
+    numPolys: c_int,
+) {
     let mut fogIndex: c_int;
     let mut bounds = [[0f32; 3]; 2];
 
@@ -221,7 +227,14 @@ pub(crate) unsafe fn RE_AddLightToScene(r: &mut Renderer, org: *const vec_t, int
     RE_AddDynamicLightToScene(r, org, intensity, red, g, b, qfalse as c_int);
 }
 
-pub(crate) unsafe fn RE_AddAdditiveLightToScene(r: &mut Renderer, org: *const vec_t, intensity: f32, red: f32, g: f32, b: f32) {
+pub(crate) unsafe fn RE_AddAdditiveLightToScene(
+    r: &mut Renderer,
+    org: *const vec_t,
+    intensity: f32,
+    red: f32,
+    g: f32,
+    b: f32,
+) {
     RE_AddDynamicLightToScene(r, org, intensity, red, g, b, qtrue as c_int);
 }
 

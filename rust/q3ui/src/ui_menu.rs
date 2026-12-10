@@ -34,7 +34,6 @@ pub struct mainmenu_t {
     bannerModel: qhandle_t,
 }
 
-
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct errorMessage_t {
@@ -48,7 +47,6 @@ pub struct MainMenus {
     pub main: mainmenu_t,
     pub error: errorMessage_t,
 }
-
 
 /*
 =================
@@ -180,7 +178,8 @@ unsafe fn Main_MenuDraw(ui: &mut Ui) {
     trap_R_RenderScene(&refdef);
 
     if strlen((*s_errorMessage).errorMessage.as_ptr()) != 0 {
-        UI_DrawProportionalString_AutoWrapped(ui, 
+        UI_DrawProportionalString_AutoWrapped(
+            ui,
             320,
             192,
             600,
@@ -195,14 +194,16 @@ unsafe fn Main_MenuDraw(ui: &mut Ui) {
     }
 
     if ui.uis.demoversion != 0 {
-        UI_DrawProportionalString(ui, 
+        UI_DrawProportionalString(
+            ui,
             320,
             372,
             c!("DEMO      FOR MATURE AUDIENCES      DEMO"),
             UI_CENTER | UI_SMALLFONT,
             color.as_mut_ptr(),
         );
-        UI_DrawString(ui, 
+        UI_DrawString(
+            ui,
             320,
             400,
             c!("Quake III Arena(c) 1999-2000, Id Software, Inc.  All Rights Reserved"),
@@ -210,7 +211,8 @@ unsafe fn Main_MenuDraw(ui: &mut Ui) {
             color.as_mut_ptr(),
         );
     } else {
-        UI_DrawString(ui, 
+        UI_DrawString(
+            ui,
             320,
             450,
             c!("Quake III Arena(c) 1999-2000, Id Software, Inc.  All Rights Reserved"),

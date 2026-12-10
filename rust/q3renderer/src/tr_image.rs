@@ -52,18 +52,18 @@
 //!   writes past skin->surfaces[MD3_MAX_SURFACES] for a .skin file with
 //!   more surfaces (the port looks the shader up but does not store it).
 use crate::shared::*;
-use crate::tr_main::Renderer;
 use crate::tr_backend::{GL_Bind, GL_SelectTexture};
 use crate::tr_cmds::R_SyncRenderThread;
 use crate::tr_init::{
-    GL_CheckErrors, glConfig, glState, r_colorMipLevels, r_gamma, r_intensity, r_overBrightBits,
-    r_picmip, r_roundImagesDown, r_simpleMipMaps, r_texturebits,
+    glConfig, glState, r_colorMipLevels, r_gamma, r_intensity, r_overBrightBits, r_picmip, r_roundImagesDown,
+    r_simpleMipMaps, r_texturebits, GL_CheckErrors,
 };
+use crate::tr_main::Renderer;
 
 use crate::imagefile::{self, PcxError, Picture};
 use crate::tr_shader::R_FindShader;
-use std::ffi::CStr;
 use q3shared::q_shared::{Q_stricmp, Q_strlwr, Q_strncpyz};
+use std::ffi::CStr;
 
 /// tr_image.c's file statics, in the [`Renderer`](crate::tr_main::Renderer).
 pub struct ImageState {
@@ -328,12 +328,10 @@ unsafe fn ResampleTexture(
 
     i = 0;
     while i < outheight {
-        let inrow = in_.offset(
-            inwidth.wrapping_mul(c_dtoi((i as f64 + 0.25) * inheight as f64 / outheight as f64)) as isize,
-        );
-        let inrow2 = in_.offset(
-            inwidth.wrapping_mul(c_dtoi((i as f64 + 0.75) * inheight as f64 / outheight as f64)) as isize,
-        );
+        let inrow =
+            in_.offset(inwidth.wrapping_mul(c_dtoi((i as f64 + 0.25) * inheight as f64 / outheight as f64)) as isize);
+        let inrow2 =
+            in_.offset(inwidth.wrapping_mul(c_dtoi((i as f64 + 0.75) * inheight as f64 / outheight as f64)) as isize);
         let mut j: c_int = 0;
         while j < outwidth {
             let pix1 = (inrow as *mut u8).add(p1[j as usize] as usize);
@@ -342,11 +340,9 @@ unsafe fn ResampleTexture(
             let pix4 = (inrow2 as *mut u8).add(p2[j as usize] as usize);
             let o = out.add(j as usize) as *mut u8;
             for k in 0..4 {
-                *o.add(k) = ((*pix1.add(k) as c_int
-                    + *pix2.add(k) as c_int
-                    + *pix3.add(k) as c_int
-                    + *pix4.add(k) as c_int)
-                    >> 2) as u8;
+                *o.add(k) =
+                    ((*pix1.add(k) as c_int + *pix2.add(k) as c_int + *pix3.add(k) as c_int + *pix4.add(k) as c_int)
+                        >> 2) as u8;
             }
             j += 1;
         }
@@ -364,7 +360,13 @@ lighting range. The gamma ramp is always the hardware's (q3vk's, at
 swap), so only r_intensity is applied here, and nothing for only_gamma.
 ================
 */
-pub unsafe fn R_LightScaleTexture(r: &mut Renderer, in_: *mut c_uint, inwidth: c_int, inheight: c_int, only_gamma: qboolean) {
+pub unsafe fn R_LightScaleTexture(
+    r: &mut Renderer,
+    in_: *mut c_uint,
+    inwidth: c_int,
+    inheight: c_int,
+    only_gamma: qboolean,
+) {
     if only_gamma != 0 {
         return;
     }
@@ -431,11 +433,7 @@ unsafe fn R_MipMap2(in_: *mut c_uint, inWidth: c_int, inHeight: c_int) {
         i += 1;
     }
 
-    Com_Memcpy(
-        in_ as *mut c_void,
-        temp as *const c_void,
-        outWidth.wrapping_mul(outHeight).wrapping_mul(4) as usize,
-    );
+    Com_Memcpy(in_ as *mut c_void, temp as *const c_void, outWidth.wrapping_mul(outHeight).wrapping_mul(4) as usize);
     ri!(Hunk_FreeTempMemory(temp as *mut c_void));
 }
 
@@ -699,7 +697,7 @@ unsafe fn Upload32(
                     0,
                     GL_RGBA,
                     GL_UNSIGNED_BYTE,
-                    data as *const c_void
+                    data as *const c_void,
                 );
                 *pUploadWidth = scaled_width;
                 *pUploadHeight = scaled_height;
@@ -747,7 +745,7 @@ unsafe fn Upload32(
             0,
             GL_RGBA,
             GL_UNSIGNED_BYTE,
-            scaledBuffer as *const c_void
+            scaledBuffer as *const c_void,
         );
 
         if mipmap != 0 {
@@ -782,7 +780,7 @@ unsafe fn Upload32(
                     0,
                     GL_RGBA,
                     GL_UNSIGNED_BYTE,
-                    scaledBuffer as *const c_void
+                    scaledBuffer as *const c_void,
                 );
             }
         }
@@ -1431,7 +1429,11 @@ pub unsafe fn R_SetColorMappings(r: &mut Renderer) {
         r.images.s_intensitytable[i as usize] = j as u8;
     }
 
-    GLimp_SetGamma(r.images.s_gammatable.as_mut_ptr(), r.images.s_gammatable.as_mut_ptr(), r.images.s_gammatable.as_mut_ptr());
+    GLimp_SetGamma(
+        r.images.s_gammatable.as_mut_ptr(),
+        r.images.s_gammatable.as_mut_ptr(),
+        r.images.s_gammatable.as_mut_ptr(),
+    );
 }
 
 /*
@@ -1440,7 +1442,11 @@ R_InitImages
 ===============
 */
 pub(crate) unsafe fn R_InitImages(r: &mut Renderer) {
-    Com_Memset(addr_of_mut!(r.images.hashTable) as *mut c_void, 0, size_of::<[*mut image_t; FILE_HASH_SIZE as usize]>());
+    Com_Memset(
+        addr_of_mut!(r.images.hashTable) as *mut c_void,
+        0,
+        size_of::<[*mut image_t; FILE_HASH_SIZE as usize]>(),
+    );
     // build brightness translation tables
     R_SetColorMappings(r);
 
@@ -1757,4 +1763,3 @@ pub(crate) unsafe fn R_SkinList_f(r: &mut Renderer) {
     }
     ri_printf!(PRINT_ALL, "------------------\n");
 }
-

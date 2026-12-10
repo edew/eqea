@@ -13,7 +13,14 @@ Handles horizontal scrolling and cursor blinking
 x, y, are in pixels
 ===================
 */
-pub unsafe fn MField_Draw(ui: &mut Ui, edit: *mut mfield_t, mut x: c_int, y: c_int, mut style: c_int, color: *mut vec_t) {
+pub unsafe fn MField_Draw(
+    ui: &mut Ui,
+    edit: *mut mfield_t,
+    mut x: c_int,
+    y: c_int,
+    mut style: c_int,
+    color: *mut vec_t,
+) {
     let mut len: c_int;
     let charw: c_int;
     let mut drawLen: c_int;
@@ -158,13 +165,19 @@ pub unsafe fn MField_KeyDownEvent(edit: *mut mfield_t, key: c_int) {
         return;
     }
 
-    if key == K_HOME as c_int || key == K_KP_HOME as c_int || (tolower(key) == b'a' as c_int && trap_Key_IsDown(K_CTRL as c_int)) {
+    if key == K_HOME as c_int
+        || key == K_KP_HOME as c_int
+        || (tolower(key) == b'a' as c_int && trap_Key_IsDown(K_CTRL as c_int))
+    {
         (*edit).cursor = 0;
         (*edit).scroll = 0;
         return;
     }
 
-    if key == K_END as c_int || key == K_KP_END as c_int || (tolower(key) == b'e' as c_int && trap_Key_IsDown(K_CTRL as c_int)) {
+    if key == K_END as c_int
+        || key == K_KP_END as c_int
+        || (tolower(key) == b'e' as c_int && trap_Key_IsDown(K_CTRL as c_int))
+    {
         (*edit).cursor = len;
         (*edit).scroll = len - (*edit).widthInChars + 1;
         if (*edit).scroll < 0 {
@@ -355,7 +368,8 @@ pub unsafe fn MenuField_Draw(ui: &mut Ui, f: *mut menufield_s) {
 
     if focus {
         // draw cursor
-        UI_FillRect(ui, 
+        UI_FillRect(
+            ui,
             (*f).generic.left as f32,
             (*f).generic.top as f32,
             ((*f).generic.right - (*f).generic.left + 1) as f32,

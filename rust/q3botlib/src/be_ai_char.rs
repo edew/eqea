@@ -42,14 +42,11 @@ pub struct CharState {
 
 impl CharState {
     pub const fn new() -> Self {
-        CharState {
-            botcharacters: [null_mut(); MAX_CLIENTS as usize + 1],
-        }
+        CharState { botcharacters: [null_mut(); MAX_CLIENTS as usize + 1] }
     }
 }
 
 pub static CHARAI: q3shared::global::Global<CharState> = q3shared::global::Global::new(CharState::new());
-
 
 /// `&ch->c[i]` (the array runs past the struct, into its allocation)
 #[inline]
@@ -188,7 +185,11 @@ pub(crate) unsafe fn BotLoadCharacterFromFile(charfile: *mut c_char, skill: c_in
                     }
                     let index = token.intvalue as c_int;
                     if index < 0 || index > MAX_CHARACTERISTICS {
-                        SourceError!(source, c"characteristic index out of range [0, %d]\n".as_ptr(), MAX_CHARACTERISTICS);
+                        SourceError!(
+                            source,
+                            c"characteristic index out of range [0, %d]\n".as_ptr(),
+                            MAX_CHARACTERISTICS
+                        );
                         return fail(source, ch);
                     }
                     let c = cc(ch, index);
@@ -213,7 +214,11 @@ pub(crate) unsafe fn BotLoadCharacterFromFile(charfile: *mut c_char, skill: c_in
                         strcpy((*c).value.string, token.string.as_ptr());
                         (*c).type_ = CT_STRING;
                     } else {
-                        SourceError!(source, c"expected integer, float or string, found %s\n".as_ptr(), token.string.as_ptr());
+                        SourceError!(
+                            source,
+                            c"expected integer, float or string, found %s\n".as_ptr(),
+                            token.string.as_ptr()
+                        );
                         return fail(source, ch);
                     }
                 }
@@ -252,14 +257,20 @@ pub(crate) unsafe fn BotFindCachedCharacter(charfile: *mut c_char, skill: f32, c
         if c.is_null() {
             continue;
         }
-        if strcmp((*c).filename.as_ptr(), charfile) == 0 && (skill < 0.0 || (((*c).skill - skill) as f64).abs() < 0.01) {
+        if strcmp((*c).filename.as_ptr(), charfile) == 0 && (skill < 0.0 || (((*c).skill - skill) as f64).abs() < 0.01)
+        {
             return handle;
         }
     }
     0
 }
 
-pub(crate) unsafe fn BotLoadCachedCharacter(charfile: *mut c_char, skill: f32, reload: c_int, charai: &mut CharState) -> c_int {
+pub(crate) unsafe fn BotLoadCachedCharacter(
+    charfile: *mut c_char,
+    skill: f32,
+    reload: c_int,
+    charai: &mut CharState,
+) -> c_int {
     let mut cachedhandle;
 
     //find a free spot for a character
@@ -368,7 +379,12 @@ pub(crate) unsafe fn BotLoadCharacterSkill(charfile: *mut c_char, skill: f32, ch
     ch
 }
 
-pub(crate) unsafe fn BotInterpolateCharacters(handle1: c_int, handle2: c_int, desiredskill: f32, charai: &mut CharState) -> c_int {
+pub(crate) unsafe fn BotInterpolateCharacters(
+    handle1: c_int,
+    handle2: c_int,
+    desiredskill: f32,
+    charai: &mut CharState,
+) -> c_int {
     let ch1 = BotCharacterFromHandle(handle1, charai);
     let ch2 = BotCharacterFromHandle(handle2, charai);
     if ch1.is_null() || ch2.is_null() {
@@ -512,7 +528,13 @@ pub(crate) unsafe fn Characteristic_Float(character: c_int, index: c_int) -> f32
     characteristic_float(character, index, crate::be_ai_char::CHARAI.get())
 }
 
-pub(crate) unsafe fn characteristic_b_float(character: c_int, index: c_int, min: f32, max: f32, charai: &mut CharState) -> f32 {
+pub(crate) unsafe fn characteristic_b_float(
+    character: c_int,
+    index: c_int,
+    min: f32,
+    max: f32,
+    charai: &mut CharState,
+) -> f32 {
     let ch = BotCharacterFromHandle(character, charai);
     if ch.is_null() {
         return 0.0;
@@ -564,7 +586,13 @@ pub(crate) unsafe fn Characteristic_Integer(character: c_int, index: c_int) -> c
     characteristic_integer(character, index, crate::be_ai_char::CHARAI.get())
 }
 
-pub(crate) unsafe fn characteristic_b_integer(character: c_int, index: c_int, min: c_int, max: c_int, charai: &mut CharState) -> c_int {
+pub(crate) unsafe fn characteristic_b_integer(
+    character: c_int,
+    index: c_int,
+    min: c_int,
+    max: c_int,
+    charai: &mut CharState,
+) -> c_int {
     let ch = BotCharacterFromHandle(character, charai);
     if ch.is_null() {
         return 0;
@@ -588,7 +616,13 @@ pub(crate) unsafe fn Characteristic_BInteger(character: c_int, index: c_int, min
     characteristic_b_integer(character, index, min, max, crate::be_ai_char::CHARAI.get())
 }
 
-pub(crate) unsafe fn characteristic_string(character: c_int, index: c_int, buf: *mut c_char, size: c_int, charai: &mut CharState) {
+pub(crate) unsafe fn characteristic_string(
+    character: c_int,
+    index: c_int,
+    buf: *mut c_char,
+    size: c_int,
+    charai: &mut CharState,
+) {
     let ch = BotCharacterFromHandle(character, charai);
     if ch.is_null() {
         return;

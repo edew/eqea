@@ -164,7 +164,7 @@ pub unsafe extern "C" fn CG_CheckPlayerstateEvents(mut cx: Cx, ps: *mut playerSt
     }
 
     let cent = addr_of_mut!(cx.cg.predictedPlayerEntity); // cg_entities[ ps->clientNum ];
-    // go through the predictable events buffer
+                                                          // go through the predictable events buffer
     let mut i = ps.eventSequence.wrapping_sub(MAX_PS_EVENTS);
     while i < ps.eventSequence {
         let k = (i & PS_EVENT_MASK) as usize;
@@ -309,7 +309,8 @@ pub unsafe extern "C" fn CG_CheckLocalSounds(mut cx: Cx, ps: *mut playerState_t,
 
     // check for flag pickup
     if cx.cgs.gametype >= GT_TEAM {
-        let got = |pw: powerup_t| ps.powerups[pw as usize] != ops.powerups[pw as usize] && ps.powerups[pw as usize] != 0;
+        let got =
+            |pw: powerup_t| ps.powerups[pw as usize] != ops.powerups[pw as usize] && ps.powerups[pw as usize] != 0;
         if got(PW_REDFLAG) || got(PW_BLUEFLAG) || got(PW_NEUTRALFLAG) {
             announce(cx.cgs.media.youHaveFlagSound);
         }

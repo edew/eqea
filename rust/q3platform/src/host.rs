@@ -9,7 +9,6 @@ use std::ffi::{c_char, c_int, c_void};
 use crate::sys::{netadr_t, sysEvent_t};
 use crate::{unix_main, unix_net, unix_shared};
 
-
 /// The Unix platform layer
 pub struct Unix;
 

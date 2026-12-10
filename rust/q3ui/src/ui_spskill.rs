@@ -44,7 +44,6 @@ pub struct skillMenuInfo_t {
     silenceSound: sfxHandle_t,
 }
 
-
 unsafe fn SetSkillColor(skillMenuInfo: *mut skillMenuInfo_t, skill: c_int, color: *mut f32) {
     match skill {
         1 => (*skillMenuInfo).item_baby.color = color,
@@ -251,5 +250,9 @@ pub unsafe fn UI_SPSkillMenu(ui: &mut Ui, arenaInfo: *const c_char) {
     let skillMenuInfo: *mut skillMenuInfo_t = &raw mut *skillMenuInfo_box;
     (*skillMenuInfo).arenaInfo = arenaInfo;
     UI_PushMenu(ui, Menu::from(skillMenuInfo_box));
-    Menu_SetCursorToItem(ui, addr_of_mut!((*skillMenuInfo).menu), addr_of_mut!((*skillMenuInfo).item_fight) as *mut c_void);
+    Menu_SetCursorToItem(
+        ui,
+        addr_of_mut!((*skillMenuInfo).menu),
+        addr_of_mut!((*skillMenuInfo).item_fight) as *mut c_void,
+    );
 }

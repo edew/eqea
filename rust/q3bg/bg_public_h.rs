@@ -201,12 +201,7 @@ pub struct pmove_t {
             contentMask: c_int,
         ),
     >,
-    pub pointcontents: Option<
-        unsafe extern "C" fn(
-            point: *const vec_t,
-            passEntityNum: c_int,
-        ) -> c_int,
-    >,
+    pub pointcontents: Option<unsafe extern "C" fn(point: *const vec_t, passEntityNum: c_int) -> c_int>,
 }
 pub const STAT_HEALTH: statIndex_t = 0;
 pub const STAT_HOLDABLE_ITEM: statIndex_t = 1;

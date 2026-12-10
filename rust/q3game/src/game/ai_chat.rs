@@ -502,14 +502,15 @@ pub unsafe fn BotChat_EnterGame(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     let a4 = BotMapTitle(g);
     let a1 = BotRandomOpponentName(bs, g);
     let a0 = EasyClientName((*bs).client, name.as_mut_ptr(), 32);
-    botai_initial_chat!(g, 
+    botai_initial_chat!(
+        g,
         bs,
         s!("game_enter"),
-        a0,                 // 0
-        a1,                 // 1
+        a0,                  // 0
+        a1,                  // 1
         s!("[invalid var]"), // 2
         s!("[invalid var]"), // 3
-        a4,                 // 4
+        a4,                  // 4
         null_mut::<c_char>(),
     );
     (*bs).lastchat_time = FloatTime(g);
@@ -553,14 +554,15 @@ pub unsafe fn BotChat_ExitGame(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     let a4 = BotMapTitle(g);
     let a1 = BotRandomOpponentName(bs, g);
     let a0 = EasyClientName((*bs).client, name.as_mut_ptr(), 32);
-    botai_initial_chat!(g, 
+    botai_initial_chat!(
+        g,
         bs,
         s!("game_exit"),
-        a0,                 // 0
-        a1,                 // 1
+        a0,                  // 0
+        a1,                  // 1
         s!("[invalid var]"), // 2
         s!("[invalid var]"), // 3
-        a4,                 // 4
+        a4,                  // 4
         null_mut::<c_char>(),
     );
     (*bs).lastchat_time = FloatTime(g);
@@ -605,7 +607,8 @@ pub unsafe fn BotChat_StartLevel(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         return qfalse as c_int;
     }
     let a0 = EasyClientName((*bs).client, name.as_mut_ptr(), 32);
-    botai_initial_chat!(g, 
+    botai_initial_chat!(
+        g,
         bs,
         s!("level_start"),
         a0, // 0
@@ -660,14 +663,15 @@ pub unsafe fn BotChat_EndLevel(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         let a3 = BotLastClientInRankings(g);
         let a1 = BotRandomOpponentName(bs, g);
         let a0 = EasyClientName((*bs).client, name.as_mut_ptr(), 32);
-        botai_initial_chat!(g, 
+        botai_initial_chat!(
+            g,
             bs,
             s!("level_end_victory"),
-            a0,                 // 0
-            a1,                 // 1
+            a0,                  // 0
+            a1,                  // 1
             s!("[invalid var]"), // 2
-            a3,                 // 3
-            a4,                 // 4
+            a3,                  // 3
+            a4,                  // 4
             null_mut::<c_char>(),
         );
     } else if BotIsLastInRankings(bs, g) != 0 {
@@ -675,14 +679,15 @@ pub unsafe fn BotChat_EndLevel(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         let a2 = BotFirstClientInRankings(g);
         let a1 = BotRandomOpponentName(bs, g);
         let a0 = EasyClientName((*bs).client, name.as_mut_ptr(), 32);
-        botai_initial_chat!(g, 
+        botai_initial_chat!(
+            g,
             bs,
             s!("level_end_lose"),
-            a0,                 // 0
-            a1,                 // 1
-            a2,                 // 2
+            a0,                  // 0
+            a1,                  // 1
+            a2,                  // 2
             s!("[invalid var]"), // 3
-            a4,                 // 4
+            a4,                  // 4
             null_mut::<c_char>(),
         );
     } else {
@@ -691,7 +696,8 @@ pub unsafe fn BotChat_EndLevel(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         let a2 = BotFirstClientInRankings(g);
         let a1 = BotRandomOpponentName(bs, g);
         let a0 = EasyClientName((*bs).client, name.as_mut_ptr(), 32);
-        botai_initial_chat!(g, 
+        botai_initial_chat!(
+            g,
             bs,
             s!("level_end"),
             a0, // 0
@@ -795,26 +801,29 @@ pub unsafe fn BotChat_Death(bs: *mut bot_state_t, g: &mut Game) -> c_int {
             && (random() as f64) < 0.5
         {
             if (*bs).botdeathtype == MOD_GAUNTLET {
-                botai_initial_chat!(g, 
+                botai_initial_chat!(
+                    g,
                     bs,
                     s!("death_gauntlet"),
-                    name_p,                                            // 0
+                    name_p,                                           // 0
                     BotWeaponNameForMeansOfDeath((*bs).botdeathtype), // 1
                     null_mut::<c_char>(),
                 );
             } else if (*bs).botdeathtype == MOD_RAILGUN {
-                botai_initial_chat!(g, 
+                botai_initial_chat!(
+                    g,
                     bs,
                     s!("death_rail"),
-                    name_p,                                            // 0
+                    name_p,                                           // 0
                     BotWeaponNameForMeansOfDeath((*bs).botdeathtype), // 1
                     null_mut::<c_char>(),
                 );
             } else {
-                botai_initial_chat!(g, 
+                botai_initial_chat!(
+                    g,
                     bs,
                     s!("death_bfg"),
-                    name_p,                                            // 0
+                    name_p,                                           // 0
                     BotWeaponNameForMeansOfDeath((*bs).botdeathtype), // 1
                     null_mut::<c_char>(),
                 );
@@ -822,18 +831,20 @@ pub unsafe fn BotChat_Death(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         }
         //choose between insult and praise
         else if random() < trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_CHAT_INSULT, 0.0, 1.0) {
-            botai_initial_chat!(g, 
+            botai_initial_chat!(
+                g,
                 bs,
                 s!("death_insult"),
-                name_p,                                            // 0
+                name_p,                                           // 0
                 BotWeaponNameForMeansOfDeath((*bs).botdeathtype), // 1
                 null_mut::<c_char>(),
             );
         } else {
-            botai_initial_chat!(g, 
+            botai_initial_chat!(
+                g,
                 bs,
                 s!("death_praise"),
-                name_p,                                            // 0
+                name_p,                                           // 0
                 BotWeaponNameForMeansOfDeath((*bs).botdeathtype), // 1
                 null_mut::<c_char>(),
             );
@@ -1022,11 +1033,7 @@ pub unsafe fn BotChat_HitTalking(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         return qfalse as c_int;
     }
     //
-    ClientName(
-        (*g_entities[(*bs).client as usize].client).lasthurt_client,
-        name.as_mut_ptr(),
-        name.len() as c_int,
-    );
+    ClientName((*g_entities[(*bs).client as usize].client).lasthurt_client, name.as_mut_ptr(), name.len() as c_int);
     weap = BotWeaponNameForMeansOfDeath((*g_entities[(*bs).client as usize].client).lasthurt_client);
     //
     botai_initial_chat!(g, bs, s!("hit_talking"), name.as_mut_ptr(), weap, null_mut::<c_char>());
@@ -1227,30 +1234,32 @@ pub unsafe fn BotChat_Random(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         let a5 = BotRandomWeaponName();
         let a4 = BotMapTitle(g);
         let a0 = BotRandomOpponentName(bs, g);
-        botai_initial_chat!(g, 
+        botai_initial_chat!(
+            g,
             bs,
             s!("random_misc"),
-            a0,                 // 0
-            name.as_mut_ptr(),  // 1
+            a0,                  // 0
+            name.as_mut_ptr(),   // 1
             s!("[invalid var]"), // 2
             s!("[invalid var]"), // 3
-            a4,                 // 4
-            a5,                 // 5
+            a4,                  // 4
+            a5,                  // 5
             null_mut::<c_char>(),
         );
     } else {
         let a5 = BotRandomWeaponName();
         let a4 = BotMapTitle(g);
         let a0 = BotRandomOpponentName(bs, g);
-        botai_initial_chat!(g, 
+        botai_initial_chat!(
+            g,
             bs,
             s!("random_insult"),
-            a0,                 // 0
-            name.as_mut_ptr(),  // 1
+            a0,                  // 0
+            name.as_mut_ptr(),   // 1
             s!("[invalid var]"), // 2
             s!("[invalid var]"), // 3
-            a4,                 // 4
-            a5,                 // 5
+            a4,                  // 4
+            a5,                  // 5
             null_mut::<c_char>(),
         );
     }
@@ -1275,7 +1284,12 @@ pub unsafe extern "C" fn BotChatTime(bs: *mut bot_state_t) -> f32 {
 /// One block of BotChatTest: every initial chat of the type, with the
 /// variables `vars` computes (called again for each chat, as the C
 /// evaluates its arguments again), entered to everyone.
-unsafe fn chat_test(bs: *mut bot_state_t, type_: *mut c_char, vars: &mut dyn FnMut(&mut Game) -> [*mut c_char; 7], g: &mut Game) {
+unsafe fn chat_test(
+    bs: *mut bot_state_t,
+    type_: *mut c_char,
+    vars: &mut dyn FnMut(&mut Game) -> [*mut c_char; 7],
+    g: &mut Game,
+) {
     let num = trap_BotNumInitialChats((*bs).cs, cs(type_));
     for _ in 0..num.max(0) {
         let v = vars(g);
@@ -1296,28 +1310,48 @@ pub unsafe fn BotChatTest(bs: *mut bot_state_t, g: &mut Game) {
     let n = null_mut::<c_char>();
     let iv = s!("[invalid var]");
 
-    chat_test(bs, s!("game_enter"), &mut |g: &mut Game| {
-        let a4 = BotMapTitle(g);
-        let a1 = BotRandomOpponentName(bs, g);
-        let a0 = EasyClientName((*bs).client, name_p, 32);
-        [a0, a1, iv, iv, a4, n, n]
-    }, g);
-    chat_test(bs, s!("game_exit"), &mut |g: &mut Game| {
-        let a4 = BotMapTitle(g);
-        let a1 = BotRandomOpponentName(bs, g);
-        let a0 = EasyClientName((*bs).client, name_p, 32);
-        [a0, a1, iv, iv, a4, n, n]
-    }, g);
-    chat_test(bs, s!("level_start"), &mut |_g: &mut Game| [EasyClientName((*bs).client, name_p, 32), n, n, n, n, n, n], g);
-    for t in [s!("level_end_victory"), s!("level_end_lose"), s!("level_end")] {
-        chat_test(bs, t, &mut |g: &mut Game| {
+    chat_test(
+        bs,
+        s!("game_enter"),
+        &mut |g: &mut Game| {
             let a4 = BotMapTitle(g);
-            let a3 = BotLastClientInRankings(g);
-            let a2 = BotFirstClientInRankings(g);
             let a1 = BotRandomOpponentName(bs, g);
             let a0 = EasyClientName((*bs).client, name_p, 32);
-            [a0, a1, a2, a3, a4, n, n]
-        }, g);
+            [a0, a1, iv, iv, a4, n, n]
+        },
+        g,
+    );
+    chat_test(
+        bs,
+        s!("game_exit"),
+        &mut |g: &mut Game| {
+            let a4 = BotMapTitle(g);
+            let a1 = BotRandomOpponentName(bs, g);
+            let a0 = EasyClientName((*bs).client, name_p, 32);
+            [a0, a1, iv, iv, a4, n, n]
+        },
+        g,
+    );
+    chat_test(
+        bs,
+        s!("level_start"),
+        &mut |_g: &mut Game| [EasyClientName((*bs).client, name_p, 32), n, n, n, n, n, n],
+        g,
+    );
+    for t in [s!("level_end_victory"), s!("level_end_lose"), s!("level_end")] {
+        chat_test(
+            bs,
+            t,
+            &mut |g: &mut Game| {
+                let a4 = BotMapTitle(g);
+                let a3 = BotLastClientInRankings(g);
+                let a2 = BotFirstClientInRankings(g);
+                let a1 = BotRandomOpponentName(bs, g);
+                let a0 = EasyClientName((*bs).client, name_p, 32);
+                [a0, a1, a2, a3, a4, n, n]
+            },
+            g,
+        );
     }
     EasyClientName((*bs).lastkilledby, name_p, 32);
     for t in [
@@ -1331,7 +1365,12 @@ pub unsafe fn BotChatTest(bs: *mut bot_state_t, g: &mut Game) {
         chat_test(bs, t, &mut |_g: &mut Game| [name_p, n, n, n, n, n, n], g);
     }
     for t in [s!("death_gauntlet"), s!("death_rail"), s!("death_bfg"), s!("death_insult"), s!("death_praise")] {
-        chat_test(bs, t, &mut |_g: &mut Game| [name_p, BotWeaponNameForMeansOfDeath((*bs).botdeathtype), n, n, n, n, n], g);
+        chat_test(
+            bs,
+            t,
+            &mut |_g: &mut Game| [name_p, BotWeaponNameForMeansOfDeath((*bs).botdeathtype), n, n, n, n, n],
+            g,
+        );
     }
     //
     EasyClientName((*bs).lastkilledplayer, name_p, 32);
@@ -1359,11 +1398,16 @@ pub unsafe fn BotChatTest(bs: *mut bot_state_t, g: &mut Game) {
     }
     //
     for t in [s!("random_misc"), s!("random_insult")] {
-        chat_test(bs, t, &mut |g: &mut Game| {
-            let a5 = BotRandomWeaponName();
-            let a4 = BotMapTitle(g);
-            let a0 = BotRandomOpponentName(bs, g);
-            [a0, name_p, iv, iv, a4, a5, n]
-        }, g);
+        chat_test(
+            bs,
+            t,
+            &mut |g: &mut Game| {
+                let a5 = BotRandomWeaponName();
+                let a4 = BotMapTitle(g);
+                let a0 = BotRandomOpponentName(bs, g);
+                [a0, name_p, iv, iv, a4, a5, n]
+            },
+            g,
+        );
     }
 }

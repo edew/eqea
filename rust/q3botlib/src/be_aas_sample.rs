@@ -24,9 +24,9 @@ use crate::shared::*;
 use q3shared::c_ftoi;
 
 // defined in other botlib files
-use crate::be_aas_bspq3::{AAS_EntityCollision};
+use crate::be_aas_bspq3::AAS_EntityCollision;
 use crate::be_aas_main::{zeroed_vec, AasWorld};
-use crate::be_aas_reach::{aas_area_reachability};
+use crate::be_aas_reach::aas_area_reachability;
 
 const ON_EPSILON: c_int = 0; //0.0005
 const TRACEPLANE_EPSILON: f64 = 0.125;
@@ -34,7 +34,6 @@ const TRACEPLANE_EPSILON: f64 = 0.125;
 // surfaceflags.h
 const CONTENTS_SOLID: c_int = 1;
 const CONTENTS_PLAYERCLIP: c_int = 0x10000;
-
 
 pub(crate) unsafe fn AAS_PresenceTypeBoundingBox(presencetype: c_int, mins: *mut f32, maxs: *mut f32) {
     let index;
@@ -240,7 +239,8 @@ pub(crate) unsafe fn AAS_AreaEntityCollision(
     end: *mut f32,
     presencetype: c_int,
     passent: c_int,
-    trace: *mut aas_trace_t, aasworld: &mut AasWorld,
+    trace: *mut aas_trace_t,
+    aasworld: &mut AasWorld,
 ) -> qboolean {
     let mut boxmins: vec3_t = [0.0; 3];
     let mut boxmaxs: vec3_t = [0.0; 3];
@@ -249,7 +249,7 @@ pub(crate) unsafe fn AAS_AreaEntityCollision(
     AAS_PresenceTypeBoundingBox(presencetype, boxmins.as_mut_ptr(), boxmaxs.as_mut_ptr());
 
     bsptrace = std::mem::zeroed(); //make compiler happy
-    //assume no collision
+                                   //assume no collision
     bsptrace.fraction = 1.0;
     let mut collision = qfalse;
     let mut link = *aasworld.arealinkedentities.as_mut_ptr().offset(areanum as isize);
@@ -284,7 +284,13 @@ pub(crate) unsafe fn AAS_AreaEntityCollision(
 const TRACESTACK: usize = 127;
 
 /// recursive subdivision of the line by the BSP tree.
-pub(crate) unsafe fn aas_trace_client_b_box(start: *mut f32, end: *mut f32, presencetype: c_int, passent: c_int, aasworld: &mut AasWorld) -> aas_trace_t {
+pub(crate) unsafe fn aas_trace_client_b_box(
+    start: *mut f32,
+    end: *mut f32,
+    presencetype: c_int,
+    passent: c_int,
+    aasworld: &mut AasWorld,
+) -> aas_trace_t {
     let mut front: f32;
     let mut back: f32;
     let mut frac: f32;
@@ -368,7 +374,8 @@ pub(crate) unsafe fn aas_trace_client_b_box(start: *mut f32, end: *mut f32, pres
                     (*ts).end.as_mut_ptr(),
                     presencetype,
                     passent,
-                    &mut trace, aasworld,
+                    &mut trace,
+                    aasworld,
                 ) != 0
             {
                 if trace.startsolid == 0 {
@@ -456,7 +463,8 @@ pub(crate) unsafe fn aas_trace_client_b_box(start: *mut f32, end: *mut f32, pres
             if front < 0.0 {
                 frac = ((front as f64 + TRACEPLANE_EPSILON) / (front - back) as f64) as f32;
             } else {
-                frac = ((front as f64 - TRACEPLANE_EPSILON) / (front - back) as f64) as f32; // bk010221
+                frac = ((front as f64 - TRACEPLANE_EPSILON) / (front - back) as f64) as f32;
+                // bk010221
             }
             //
             if frac < 0.0 {
@@ -498,7 +506,12 @@ pub(crate) unsafe fn aas_trace_client_b_box(start: *mut f32, end: *mut f32, pres
 }
 
 /// `aas_trace_client_b_box` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn AAS_TraceClientBBox(start: *mut f32, end: *mut f32, presencetype: c_int, passent: c_int) -> aas_trace_t {
+pub(crate) unsafe fn AAS_TraceClientBBox(
+    start: *mut f32,
+    end: *mut f32,
+    presencetype: c_int,
+    passent: c_int,
+) -> aas_trace_t {
     aas_trace_client_b_box(start, end, presencetype, passent, crate::be_aas_main::AASWORLD.get())
 }
 
@@ -508,7 +521,8 @@ pub(crate) unsafe fn aas_trace_areas(
     end: *mut f32,
     areas: *mut c_int,
     points: *mut vec3_t,
-    maxareas: c_int, aasworld: &mut AasWorld,
+    maxareas: c_int,
+    aasworld: &mut AasWorld,
 ) -> c_int {
     let mut front: f32;
     let mut back: f32;
@@ -646,15 +660,22 @@ pub(crate) unsafe fn aas_trace_areas(
 }
 
 /// `aas_trace_areas` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn AAS_TraceAreas(start: *mut f32,
+pub(crate) unsafe fn AAS_TraceAreas(
+    start: *mut f32,
     end: *mut f32,
     areas: *mut c_int,
     points: *mut vec3_t,
-    maxareas: c_int,) -> c_int {
+    maxareas: c_int,
+) -> c_int {
     aas_trace_areas(start, end, areas, points, maxareas, unsafe { crate::be_aas_main::AASWORLD.get() })
 }
 
-pub(crate) unsafe fn AAS_PointInsideFace(facenum: c_int, point: *mut f32, epsilon: f32, aasworld: &mut AasWorld) -> qboolean {
+pub(crate) unsafe fn AAS_PointInsideFace(
+    facenum: c_int,
+    point: *mut f32,
+    epsilon: f32,
+    aasworld: &mut AasWorld,
+) -> qboolean {
     let mut edgevec: vec3_t = [0.0; 3];
     let mut pointvec: vec3_t = [0.0; 3];
     let mut sepnormal: vec3_t = [0.0; 3];
@@ -736,7 +757,12 @@ pub(crate) unsafe fn AAS_UnlinkFromAreas(areas: *mut aas_link_t, aasworld: &mut 
 /// link the entity to the areas the bounding box is totally or partly
 /// situated in. This is done with recursion down the tree using the
 /// bounding box to test for plane sides
-pub(crate) unsafe fn AAS_AASLinkEntity(absmins: *mut f32, absmaxs: *mut f32, entnum: c_int, aasworld: &mut AasWorld) -> *mut aas_link_t {
+pub(crate) unsafe fn AAS_AASLinkEntity(
+    absmins: *mut f32,
+    absmaxs: *mut f32,
+    entnum: c_int,
+    aasworld: &mut AasWorld,
+) -> *mut aas_link_t {
     let mut linkstack: [aas_linkstack_t; 128] = std::mem::zeroed();
 
     if aasworld.loaded == 0 {
@@ -837,7 +863,8 @@ pub(crate) unsafe fn AAS_LinkEntityClientBBox(
     absmins: *mut f32,
     absmaxs: *mut f32,
     entnum: c_int,
-    presencetype: c_int, aasworld: &mut AasWorld,
+    presencetype: c_int,
+    aasworld: &mut AasWorld,
 ) -> *mut aas_link_t {
     let mut mins: vec3_t = [0.0; 3];
     let mut maxs: vec3_t = [0.0; 3];
@@ -851,7 +878,13 @@ pub(crate) unsafe fn AAS_LinkEntityClientBBox(
     AAS_AASLinkEntity(newabsmins.as_mut_ptr(), newabsmaxs.as_mut_ptr(), entnum, aasworld)
 }
 
-pub(crate) unsafe fn aas_b_box_areas(absmins: *mut f32, absmaxs: *mut f32, areas: *mut c_int, maxareas: c_int, aasworld: &mut AasWorld) -> c_int {
+pub(crate) unsafe fn aas_b_box_areas(
+    absmins: *mut f32,
+    absmaxs: *mut f32,
+    areas: *mut c_int,
+    maxareas: c_int,
+    aasworld: &mut AasWorld,
+) -> c_int {
     let linkedareas = AAS_AASLinkEntity(absmins, absmaxs, -1, aasworld);
     let mut num: c_int = 0;
     let mut link = linkedareas;

@@ -307,7 +307,12 @@ pub unsafe fn SP_shooter_grenade(ent: *mut gentity_t, g: &mut Game) {
 
 #[cfg(missionpack)]
 unsafe fn PortalDie(
-    self_: *mut gentity_t, _inflictor: *mut gentity_t, _attacker: *mut gentity_t, _damage: c_int, _mod_: c_int, g: &mut Game
+    self_: *mut gentity_t,
+    _inflictor: *mut gentity_t,
+    _attacker: *mut gentity_t,
+    _damage: c_int,
+    _mod_: c_int,
+    g: &mut Game,
 ) {
     G_FreeEntity(self_, g);
     //FIXME do something more interesting
@@ -384,7 +389,8 @@ unsafe fn PortalTouch(self_: *mut gentity_t, other: *mut gentity_t, _trace: *mut
     // find the destination
     destination = null_mut();
     loop {
-        destination = G_Find(destination, core::mem::offset_of!(gentity_t, classname) as c_int, c!("hi_portal destination"), g);
+        destination =
+            G_Find(destination, core::mem::offset_of!(gentity_t, classname) as c_int, c!("hi_portal destination"), g);
         if destination.is_null() {
             break;
         }
@@ -449,7 +455,8 @@ pub unsafe fn DropPortalSource(player: *mut gentity_t, g: &mut Game) {
     // find the destination
     destination = null_mut();
     loop {
-        destination = G_Find(destination, core::mem::offset_of!(gentity_t, classname) as c_int, c!("hi_portal destination"), g);
+        destination =
+            G_Find(destination, core::mem::offset_of!(gentity_t, classname) as c_int, c!("hi_portal destination"), g);
         if destination.is_null() {
             break;
         }

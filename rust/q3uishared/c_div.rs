@@ -14,7 +14,9 @@ extern "C" {
 #[inline]
 pub fn c_div(a: c_int, b: c_int) -> c_int {
     if b == 0 || (a == c_int::MIN && b == -1) {
-        unsafe { raise(8 /* SIGFPE */) };
+        unsafe {
+            raise(8 /* SIGFPE */)
+        };
     }
     a.wrapping_div(b)
 }
@@ -23,7 +25,9 @@ pub fn c_div(a: c_int, b: c_int) -> c_int {
 #[inline]
 pub fn c_rem(a: c_int, b: c_int) -> c_int {
     if b == 0 || (a == c_int::MIN && b == -1) {
-        unsafe { raise(8 /* SIGFPE */) };
+        unsafe {
+            raise(8 /* SIGFPE */)
+        };
     }
     a.wrapping_rem(b)
 }

@@ -43,13 +43,18 @@ use std::mem::{size_of, size_of_val};
 
 use crate::cl_cgame::{ceil_as_gcc, floor_as_gcc, pc_source_file_and_line, CL_GetGlconfig};
 use crate::cl_cin::{CIN_DrawCinematic, CIN_PlayCinematic, CIN_RunCinematic, CIN_SetExtents, CIN_StopCinematic};
-use crate::cl_keys::{Key_ClearStates, Key_GetBinding, Key_GetOverstrikeMode, Key_IsDown, Key_KeynumToString, Key_SetBinding, Key_SetOverstrikeMode};
-use crate::cl_main::{clear_ping, get_ping_info, get_ping_queue_count, server_status, CL_CDKeyValidate, CL_GetPing, CL_UpdateVisiblePings_f};
+use crate::cl_keys::{
+    Key_ClearStates, Key_GetBinding, Key_GetOverstrikeMode, Key_IsDown, Key_KeynumToString, Key_SetBinding,
+    Key_SetOverstrikeMode,
+};
+use crate::cl_main::{
+    clear_ping, get_ping_info, get_ping_queue_count, server_status, CL_CDKeyValidate, CL_GetPing,
+    CL_UpdateVisiblePings_f,
+};
 use crate::cl_scrn::SCR_UpdateScreen;
 use crate::shared::*;
-use qcommon::vm::{vm_create, vm_free, SyscallArgs, Vm};
 use crate::snd_dma::{S_RegisterSound, S_StartBackgroundTrack, S_StartLocalSound, S_StopBackgroundTrack};
-
+use qcommon::vm::{vm_create, vm_free, SyscallArgs, Vm};
 
 /*
 ====================
@@ -103,7 +108,9 @@ pub unsafe fn lan_load_cached_servers(ctx: &mut Client) {
         FS_Read(addr_of_mut!(ctx.cls.numfavoriteservers) as *mut c_void, size_of::<c_int>() as c_int, fileIn);
         FS_Read(addr_of_mut!(size) as *mut c_void, size_of::<c_int>() as c_int, fileIn);
         if size as usize
-            == size_of_val(&ctx.cls.globalServers) + size_of_val(&ctx.cls.favoriteServers) + size_of_val(&ctx.cls.mplayerServers)
+            == size_of_val(&ctx.cls.globalServers)
+                + size_of_val(&ctx.cls.favoriteServers)
+                + size_of_val(&ctx.cls.mplayerServers)
         {
             FS_Read(
                 addr_of_mut!(ctx.cls.globalServers) as *mut c_void,
@@ -145,12 +152,17 @@ pub unsafe fn lan_save_servers_to_cache(ctx: &mut Client) {
     FS_Write(addr_of!(ctx.cls.numglobalservers) as *const c_void, size_of::<c_int>() as c_int, fileOut);
     FS_Write(addr_of!(ctx.cls.nummplayerservers) as *const c_void, size_of::<c_int>() as c_int, fileOut);
     FS_Write(addr_of!(ctx.cls.numfavoriteservers) as *const c_void, size_of::<c_int>() as c_int, fileOut);
-    size = (size_of_val(&ctx.cls.globalServers) + size_of_val(&ctx.cls.favoriteServers) + size_of_val(&ctx.cls.mplayerServers))
-        as c_int;
+    size = (size_of_val(&ctx.cls.globalServers)
+        + size_of_val(&ctx.cls.favoriteServers)
+        + size_of_val(&ctx.cls.mplayerServers)) as c_int;
     FS_Write(addr_of!(size) as *const c_void, size_of::<c_int>() as c_int, fileOut);
     FS_Write(addr_of!(ctx.cls.globalServers) as *const c_void, size_of_val(&ctx.cls.globalServers) as c_int, fileOut);
     FS_Write(addr_of!(ctx.cls.mplayerServers) as *const c_void, size_of_val(&ctx.cls.mplayerServers) as c_int, fileOut);
-    FS_Write(addr_of!(ctx.cls.favoriteServers) as *const c_void, size_of_val(&ctx.cls.favoriteServers) as c_int, fileOut);
+    FS_Write(
+        addr_of!(ctx.cls.favoriteServers) as *const c_void,
+        size_of_val(&ctx.cls.favoriteServers) as c_int,
+        fileOut,
+    );
     FS_FCloseFile(fileOut);
 }
 
@@ -199,7 +211,9 @@ pub unsafe fn lan_reset_pings(ctx: &mut Client, source: c_int) {
 unsafe fn lan_list(ctx: &mut Client, source: c_int) -> (*mut c_int, *mut serverInfo_t) {
     match source {
         AS_LOCAL => (addr_of_mut!(ctx.cls.numlocalservers), addr_of_mut!(ctx.cls.localServers) as *mut serverInfo_t),
-        AS_MPLAYER => (addr_of_mut!(ctx.cls.nummplayerservers), addr_of_mut!(ctx.cls.mplayerServers) as *mut serverInfo_t),
+        AS_MPLAYER => {
+            (addr_of_mut!(ctx.cls.nummplayerservers), addr_of_mut!(ctx.cls.mplayerServers) as *mut serverInfo_t)
+        }
         AS_GLOBAL => (addr_of_mut!(ctx.cls.numglobalservers), addr_of_mut!(ctx.cls.globalServers) as *mut serverInfo_t),
         AS_FAVORITES => {
             (addr_of_mut!(ctx.cls.numfavoriteservers), addr_of_mut!(ctx.cls.favoriteServers) as *mut serverInfo_t)
@@ -337,7 +351,13 @@ pub unsafe fn LAN_GetServerAddressString(source: c_int, n: c_int, buf: *mut c_ch
     lan_get_server_address_string(CLIENT.get(), source, n, buf, buflen)
 }
 
-pub unsafe fn lan_get_server_address_string(ctx: &mut Client, source: c_int, n: c_int, buf: *mut c_char, buflen: c_int) {
+pub unsafe fn lan_get_server_address_string(
+    ctx: &mut Client,
+    source: c_int,
+    n: c_int,
+    buf: *mut c_char,
+    buflen: c_int,
+) {
     let server = lan_server(ctx, source, n);
     if !server.is_null() {
         Q_strncpyz(buf, NET_AdrToString((*server).adr), buflen);
@@ -428,7 +448,14 @@ pub unsafe fn LAN_CompareServers(source: c_int, sortKey: c_int, sortDir: c_int, 
     lan_compare_servers(CLIENT.get(), source, sortKey, sortDir, s1, s2)
 }
 
-pub unsafe fn lan_compare_servers(ctx: &mut Client, source: c_int, sortKey: c_int, sortDir: c_int, s1: c_int, s2: c_int) -> c_int {
+pub unsafe fn lan_compare_servers(
+    ctx: &mut Client,
+    source: c_int,
+    sortKey: c_int,
+    sortDir: c_int,
+    s1: c_int,
+    s2: c_int,
+) -> c_int {
     let mut res: c_int;
 
     let server1 = LAN_GetServerPtr(ctx, source, s1);
@@ -592,11 +619,7 @@ pub unsafe fn LAN_UpdateVisiblePings(source: c_int) -> c_int {
 LAN_GetServerStatus
 ====================
 */
-pub unsafe fn LAN_GetServerStatus(
-    serverAddress: *mut c_char,
-    serverStatus: *mut c_char,
-    maxLen: c_int,
-) -> c_int {
+pub unsafe fn LAN_GetServerStatus(serverAddress: *mut c_char, serverStatus: *mut c_char, maxLen: c_int) -> c_int {
     lan_get_server_status(CLIENT.get(), serverAddress, serverStatus, maxLen)
 }
 
@@ -891,7 +914,12 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         }
 
         UI_R_ADDPOLYTOSCENE => {
-            client!().re.AddPolyToScene.unwrap()(a(1) as qhandle_t, a(2) as c_int, out(3, len(2) * size_of::<polyVert_t>()) as _, 1);
+            client!().re.AddPolyToScene.unwrap()(
+                a(1) as qhandle_t,
+                a(2) as c_int,
+                out(3, len(2) * size_of::<polyVert_t>()) as _,
+                1,
+            );
             0
         }
 
@@ -1124,7 +1152,9 @@ pub unsafe fn CL_UISystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         UI_PC_ADD_GLOBAL_DEFINE => qcommon::host::server().pc_add_global_define(vms(1)) as isize,
         UI_PC_LOAD_SOURCE => qcommon::host::server().pc_load_source_handle(vms(1)) as isize,
         UI_PC_FREE_SOURCE => qcommon::host::server().pc_free_source_handle(a(1) as c_int) as isize,
-        UI_PC_READ_TOKEN => qcommon::host::server().pc_read_token_handle(a(1) as c_int, out(2, size_of::<pc_token_t>()) as _) as isize,
+        UI_PC_READ_TOKEN => {
+            qcommon::host::server().pc_read_token_handle(a(1) as c_int, out(2, size_of::<pc_token_t>()) as _) as isize
+        }
         UI_PC_SOURCE_FILE_AND_LINE => pc_source_file_and_line(vm, args),
 
         UI_S_STOPBACKGROUNDTRACK => {
@@ -1214,13 +1244,21 @@ pub unsafe fn CL_InitUI() {
     if v == UI_OLD_API_VERSION {
         //		Com_Printf(S_COLOR_YELLOW "WARNING: loading old Quake III Arena User Interface version %d\n", v );
         // init for this gamestate
-        vm_call(client!().uivm, UI_INIT as c_int, &[(client!().cls.state >= CA_AUTHORIZING && client!().cls.state < CA_ACTIVE) as c_int]);
+        vm_call(
+            client!().uivm,
+            UI_INIT as c_int,
+            &[(client!().cls.state >= CA_AUTHORIZING && client!().cls.state < CA_ACTIVE) as c_int],
+        );
     } else if v != UI_API_VERSION {
         com_error!(ERR_DROP as c_int, c!("User Interface is version %d, expected %d"), v, UI_API_VERSION);
         // cls.uiStarted = qfalse; (after the Com_Error: never reached)
     } else {
         // init for this gamestate
-        vm_call(client!().uivm, UI_INIT as c_int, &[(client!().cls.state >= CA_AUTHORIZING && client!().cls.state < CA_ACTIVE) as c_int]);
+        vm_call(
+            client!().uivm,
+            UI_INIT as c_int,
+            &[(client!().cls.state >= CA_AUTHORIZING && client!().cls.state < CA_ACTIVE) as c_int],
+        );
     }
 }
 

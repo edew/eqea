@@ -13,10 +13,7 @@ pub struct Noise {
 
 impl Noise {
     pub(crate) const fn new() -> Self {
-        Noise {
-            s_noise_table: [0.0; NOISE_SIZE],
-            s_noise_perm: [0; NOISE_SIZE],
-        }
+        Noise { s_noise_table: [0.0; NOISE_SIZE], s_noise_perm: [0; NOISE_SIZE] }
     }
 }
 

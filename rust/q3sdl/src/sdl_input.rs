@@ -33,7 +33,8 @@ pub struct SdlInput {
     pub joystick: *mut SDL_Joystick,
 }
 
-pub static SDL_INPUT: Global<SdlInput> = Global::new(SdlInput { mouse_active: 0, mouse_dx: 0.0, mouse_dy: 0.0, joystick: null_mut() });
+pub static SDL_INPUT: Global<SdlInput> =
+    Global::new(SdlInput { mouse_active: 0, mouse_dx: 0.0, mouse_dy: 0.0, joystick: null_mut() });
 
 /// SDL_INPUT as a place (event handling queues events and runs commands
 /// between the accesses)
@@ -118,7 +119,11 @@ pub fn IN_TranslateKey(key: SDL_Keycode) -> c_int {
 }
 
 pub unsafe fn IN_ActivateMouse() {
-    if in_mouse.try_get().is_none() || in_mouse.get().integer() == 0 || win!().sdl_window.is_null() || sdlin!().mouse_active != 0 {
+    if in_mouse.try_get().is_none()
+        || in_mouse.get().integer() == 0
+        || win!().sdl_window.is_null()
+        || sdlin!().mouse_active != 0
+    {
         return;
     }
     if in_nograb.get().integer() == 0 {
@@ -183,7 +188,11 @@ pub unsafe extern "C" fn IN_Init() {
     // the X11 code's DGA mouse: kept so configs that set it still work
     Cvar_Get(c"in_dgamouse".as_ptr(), c"1".as_ptr(), CVAR_ARCHIVE as c_int);
     in_nograb.set(CvarRef::from_ptr(Cvar_Get(c"in_nograb".as_ptr(), c"0".as_ptr(), 0)));
-    in_joystick.set(CvarRef::from_ptr(Cvar_Get(c"in_joystick".as_ptr(), c"0".as_ptr(), (CVAR_ARCHIVE | CVAR_LATCH) as c_int)));
+    in_joystick.set(CvarRef::from_ptr(Cvar_Get(
+        c"in_joystick".as_ptr(),
+        c"0".as_ptr(),
+        (CVAR_ARCHIVE | CVAR_LATCH) as c_int,
+    )));
     in_joystickDebug.set(CvarRef::from_ptr(Cvar_Get(c"in_debugjoystick".as_ptr(), c"0".as_ptr(), CVAR_TEMP as c_int)));
     joy_threshold.set(CvarRef::from_ptr(Cvar_Get(c"joy_threshold".as_ptr(), c"0.15".as_ptr(), CVAR_ARCHIVE as c_int)));
     IN_InitJoystick();
@@ -338,7 +347,14 @@ pub unsafe extern "C" fn Sys_SendKeyEvents() {
             }
             SDL_EVENT_JOYSTICK_BUTTON_DOWN | SDL_EVENT_JOYSTICK_BUTTON_UP => {
                 if e.jbutton.button < 32 {
-                    Sys_QueEvent(0, SE_KEY, k(K_JOY1) + e.jbutton.button as c_int, e.jbutton.down as c_int, 0, null_mut());
+                    Sys_QueEvent(
+                        0,
+                        SE_KEY,
+                        k(K_JOY1) + e.jbutton.button as c_int,
+                        e.jbutton.down as c_int,
+                        0,
+                        null_mut(),
+                    );
                 }
             }
             SDL_EVENT_JOYSTICK_AXIS_MOTION => {

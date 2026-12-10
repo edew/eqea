@@ -39,17 +39,15 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
-use crate::tr_main::Renderer;
 use crate::tr_cmds::R_SyncRenderThread;
-use crate::tr_curve::{
-    R_FreeSurfaceGridMesh, R_GridInsertColumn, R_GridInsertRow, R_SubdividePatchToGrid,
-};
+use crate::tr_curve::{R_FreeSurfaceGridMesh, R_GridInsertColumn, R_GridInsertRow, R_SubdividePatchToGrid};
 use crate::tr_image::R_CreateImage;
 use crate::tr_init::{r_fullbright, r_lightmap, r_mapOverBrightBits, r_singleShader, r_vertexLight};
+use crate::tr_main::Renderer;
 
 use crate::tr_model::R_AllocModel;
 use crate::tr_shader::{R_FindShader, R_RemapShader};
-use q3shared::q_math::{AddPointToBounds, ClearBounds, ColorBytes4, SetPlaneSignbits, vec3_origin, VectorNormalize};
+use q3shared::q_math::{vec3_origin, AddPointToBounds, ClearBounds, ColorBytes4, SetPlaneSignbits, VectorNormalize};
 use q3shared::q_shared::{COM_Parse, COM_ParseExt, COM_SkipPath, COM_StripExtension, Q_stricmp, Q_strncmp, Q_strncpyz};
 
 /// tr_bsp.c's file statics, in the [`Renderer`](crate::tr_main::Renderer).
@@ -235,7 +233,12 @@ unsafe fn R_LoadLightmaps(r: &mut Renderer, l: *mut lump_t) {
     let mut i = 0;
     while i < r.tr.numLightmaps {
         if i >= MAX_LIGHTMAPS {
-            ri_error!(ERR_DROP, "LoadMap: more than %i lightmaps in %s", MAX_LIGHTMAPS, r.bsp.s_worldData.name.as_ptr());
+            ri_error!(
+                ERR_DROP,
+                "LoadMap: more than %i lightmaps in %s",
+                MAX_LIGHTMAPS,
+                r.bsp.s_worldData.name.as_ptr()
+            );
         }
         // expand the 24 bit on-disk to 32 bit
         let start = (*l).fileofs as i64 + i as i64 * (LIGHTMAP_SIZE * LIGHTMAP_SIZE * 3) as i64;
@@ -385,7 +388,13 @@ unsafe fn ShaderForShaderNum(r: &mut Renderer, mut shaderNum: c_int, mut lightma
 ParseFace
 ===============
 */
-unsafe fn ParseFace(r: &mut Renderer, ds: *mut dsurface_t, mut verts: *mut drawVert_t, surf: *mut msurface_t, mut indexes: *mut c_int) {
+unsafe fn ParseFace(
+    r: &mut Renderer,
+    ds: *mut dsurface_t,
+    mut verts: *mut drawVert_t,
+    surf: *mut msurface_t,
+    mut indexes: *mut c_int,
+) {
     let lightmapNum = LittleLong((*ds).lightmapNum);
 
     // get fog volume
@@ -411,8 +420,8 @@ unsafe fn ParseFace(r: &mut Renderer, ds: *mut dsurface_t, mut verts: *mut drawV
     let mut sfaceSize: c_int = (std::mem::offset_of!(srfSurfaceFace_t, points) as c_int)
         .wrapping_add(numPoints.wrapping_mul(size_of::<[f32; VERTEXSIZE as usize]>() as c_int));
     let ofsIndexes = sfaceSize;
-    sfaceSize = ((sfaceSize as i64 as u64).wrapping_add((size_of::<c_int>() as u64).wrapping_mul(numIndexes as i64 as u64)))
-        as c_int;
+    sfaceSize = ((sfaceSize as i64 as u64)
+        .wrapping_add((size_of::<c_int>() as u64).wrapping_mul(numIndexes as i64 as u64))) as c_int;
 
     let cv = ri!(Hunk_Alloc(sfaceSize, h_low)) as *mut srfSurfaceFace_t;
     (*cv).surfaceType = SF_FACE;
@@ -526,7 +535,13 @@ unsafe fn ParseMesh(r: &mut Renderer, ds: *mut dsurface_t, mut verts: *mut drawV
 ParseTriSurf
 ===============
 */
-unsafe fn ParseTriSurf(r: &mut Renderer, ds: *mut dsurface_t, mut verts: *mut drawVert_t, surf: *mut msurface_t, mut indexes: *mut c_int) {
+unsafe fn ParseTriSurf(
+    r: &mut Renderer,
+    ds: *mut dsurface_t,
+    mut verts: *mut drawVert_t,
+    surf: *mut msurface_t,
+    mut indexes: *mut c_int,
+) {
     // get fog volume
     (*surf).fogIndex = LittleLong((*ds).fogNum).wrapping_add(1);
 
@@ -587,7 +602,13 @@ unsafe fn ParseTriSurf(r: &mut Renderer, ds: *mut dsurface_t, mut verts: *mut dr
 ParseFlare
 ===============
 */
-unsafe fn ParseFlare(r: &mut Renderer, ds: *mut dsurface_t, _verts: *mut drawVert_t, surf: *mut msurface_t, _indexes: *mut c_int) {
+unsafe fn ParseFlare(
+    r: &mut Renderer,
+    ds: *mut dsurface_t,
+    _verts: *mut drawVert_t,
+    surf: *mut msurface_t,
+    _indexes: *mut c_int,
+) {
     // get fog volume
     (*surf).fogIndex = LittleLong((*ds).fogNum).wrapping_add(1);
 
@@ -865,7 +886,13 @@ unsafe fn lod_error_at(table: *const f32, index: c_int, len: c_int) -> f32 {
 /// inserting k-1). Each pass tries to insert a column into grid2, then a
 /// row, exactly as the C's four copies of the code do. Returns true
 /// (having replaced grid2 in s_worldData) when it stitched.
-unsafe fn stitch_pass(r: &mut Renderer, grid1: *mut srfGridMesh_t, grid2num: c_int, height_edge: bool, reverse: bool) -> bool {
+unsafe fn stitch_pass(
+    r: &mut Renderer,
+    grid1: *mut srfGridMesh_t,
+    grid2num: c_int,
+    height_edge: bool,
+    reverse: bool,
+) -> bool {
     let mut grid2 = (*r.bsp.s_worldData.surfaces.offset(grid2num as isize)).data as *mut srfGridMesh_t;
     for n in 0..2 {
         //
@@ -931,7 +958,8 @@ unsafe fn stitch_pass(r: &mut Renderer, grid1: *mut srfGridMesh_t, grid2num: c_i
                     //ri.Printf( PRINT_ALL, "found highest LoD crack between two patches\n" );
                     // insert column into grid2 right after after column l
                     let row = if m != 0 { (*grid2).height - 1 } else { 0 };
-                    grid2 = R_GridInsertColumn(r, grid2, l + 1, row, p1(k + half), lod_error_at(lodTable, k + 1, edge_len));
+                    grid2 =
+                        R_GridInsertColumn(r, grid2, l + 1, row, p1(k + half), lod_error_at(lodTable, k + 1, edge_len));
                     (*grid2).lodStitched = qfalse as c_int;
                     (*r.bsp.s_worldData.surfaces.offset(grid2num as isize)).data = grid2 as *mut surfaceType_t;
                     return true;
@@ -969,7 +997,8 @@ unsafe fn stitch_pass(r: &mut Renderer, grid1: *mut srfGridMesh_t, grid2num: c_i
                     //ri.Printf( PRINT_ALL, "found highest LoD crack between two patches\n" );
                     // insert row into grid2 right after after row l
                     let column = if m != 0 { (*grid2).width - 1 } else { 0 };
-                    let g = R_GridInsertRow(r, grid2, l + 1, column, p1(k + half), lod_error_at(lodTable, k + 1, edge_len));
+                    let g =
+                        R_GridInsertRow(r, grid2, l + 1, column, p1(k + half), lod_error_at(lodTable, k + 1, edge_len));
                     if g.is_null() && reverse && !height_edge {
                         // the C's third pass checks for this (and
                         // would then read through NULL); R_GridInsertRow
@@ -1164,8 +1193,7 @@ unsafe fn R_LoadSurfaces(r: &mut Renderer, surfs: *mut lump_t, verts: *mut lump_
         ri_error!(ERR_DROP, "LoadMap: funny lump size in %s", r.bsp.s_worldData.name.as_ptr());
     }
 
-    let mut out =
-        hunk_alloc((count as i64 as u64).wrapping_mul(size_of::<msurface_t>() as u64)) as *mut msurface_t;
+    let mut out = hunk_alloc((count as i64 as u64).wrapping_mul(size_of::<msurface_t>() as u64)) as *mut msurface_t;
 
     r.bsp.s_worldData.surfaces = out;
     r.bsp.s_worldData.numsurfaces = count;
@@ -1288,9 +1316,8 @@ unsafe fn R_LoadNodesAndLeafs(r: &mut Renderer, nodeLump: *mut lump_t, leafLump:
     let numNodes = lump_count::<dnode_t>((*nodeLump).filelen);
     let numLeafs = lump_count::<dleaf_t>((*leafLump).filelen);
 
-    let mut out = hunk_alloc(
-        (numNodes.wrapping_add(numLeafs) as i64 as u64).wrapping_mul(size_of::<mnode_t>() as u64),
-    ) as *mut mnode_t;
+    let mut out = hunk_alloc((numNodes.wrapping_add(numLeafs) as i64 as u64).wrapping_mul(size_of::<mnode_t>() as u64))
+        as *mut mnode_t;
 
     r.bsp.s_worldData.nodes = out;
     r.bsp.s_worldData.numnodes = numNodes.wrapping_add(numLeafs);
@@ -1339,7 +1366,8 @@ unsafe fn R_LoadNodesAndLeafs(r: &mut Renderer, nodeLump: *mut lump_t, leafLump:
             r.bsp.s_worldData.numClusters = (*out).cluster.wrapping_add(1);
         }
 
-        (*out).firstmarksurface = r.bsp.s_worldData.marksurfaces.offset(LittleLong((*inLeaf).firstLeafSurface) as isize);
+        (*out).firstmarksurface =
+            r.bsp.s_worldData.marksurfaces.offset(LittleLong((*inLeaf).firstLeafSurface) as isize);
         (*out).nummarksurfaces = LittleLong((*inLeaf).numLeafSurfaces);
         i += 1;
         inLeaf = inLeaf.add(1);
@@ -1390,7 +1418,8 @@ unsafe fn R_LoadMarksurfaces(r: &mut Renderer, l: *mut lump_t) {
         ri_error!(ERR_DROP, "LoadMap: funny lump size in %s", r.bsp.s_worldData.name.as_ptr());
     }
     let count = lump_count::<c_int>((*l).filelen);
-    let out = hunk_alloc((count as i64 as u64).wrapping_mul(size_of::<*mut msurface_t>() as u64)) as *mut *mut msurface_t;
+    let out =
+        hunk_alloc((count as i64 as u64).wrapping_mul(size_of::<*mut msurface_t>() as u64)) as *mut *mut msurface_t;
 
     r.bsp.s_worldData.marksurfaces = out;
     r.bsp.s_worldData.nummarksurfaces = count;
@@ -1532,8 +1561,7 @@ unsafe fn R_LoadFogs(r: &mut Renderer, l: *mut lump_t, brushesLump: *mut lump_t,
             1.0,
         );
 
-        let d: f32 =
-            if (*shader).fogParms.depthForOpaque < 1.0 { 1.0 } else { (*shader).fogParms.depthForOpaque };
+        let d: f32 = if (*shader).fogParms.depthForOpaque < 1.0 { 1.0 } else { (*shader).fogParms.depthForOpaque };
         (*out).tcScale = 1.0f32 / (d * 8.0);
 
         // set the gradient vector
@@ -1775,13 +1803,7 @@ pub(crate) unsafe fn RE_LoadWorldMap(r: &mut Renderer, name: *const c_char) {
 
     let i = LittleLong((*header).version);
     if i != BSP_VERSION {
-        ri_error!(
-            ERR_DROP,
-            "RE_LoadWorldMap: %s has wrong version number (%i should be %i)",
-            name,
-            i,
-            BSP_VERSION
-        );
+        ri_error!(ERR_DROP, "RE_LoadWorldMap: %s has wrong version number (%i should be %i)", name, i, BSP_VERSION);
     }
 
     // swap all the lumps

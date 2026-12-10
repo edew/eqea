@@ -53,7 +53,6 @@ pub struct playersettings_t {
     playerModel: [c_char; MAX_QPATH as usize],
 }
 
-
 #[used]
 static gamecodetoui: [c_int; 7] = [4, 2, 3, 0, 5, 1, 6];
 #[used]
@@ -138,13 +137,27 @@ unsafe fn PlayerSettings_DrawName(ui: &mut Ui, self_: *mut c_void) {
         style &= !UI_PULSE;
         style |= UI_BLINK;
 
-        UI_DrawChar(ui, basex + f.field.cursor * SMALLCHAR_WIDTH, y, c as c_int, style, color_white.as_ptr().cast_mut());
+        UI_DrawChar(
+            ui,
+            basex + f.field.cursor * SMALLCHAR_WIDTH,
+            y,
+            c as c_int,
+            style,
+            color_white.as_ptr().cast_mut(),
+        );
     }
 
     // draw at bottom also using proportional font
     Q_strncpyz(name.as_mut_ptr(), f.field.buffer.as_ptr(), name.len() as c_int);
     Q_CleanStr(name.as_mut_ptr());
-    UI_DrawProportionalString(ui, 320, 440, name.as_ptr(), UI_CENTER | UI_BIGFONT, text_color_normal.as_ptr().cast_mut());
+    UI_DrawProportionalString(
+        ui,
+        320,
+        440,
+        name.as_ptr(),
+        UI_CENTER | UI_BIGFONT,
+        text_color_normal.as_ptr().cast_mut(),
+    );
 }
 
 /*
@@ -164,7 +177,8 @@ unsafe fn PlayerSettings_DrawHandicap(ui: &mut Ui, self_: *mut c_void) {
     }
 
     UI_DrawProportionalString(ui, item.generic.x, item.generic.y, c!("Handicap"), style, color);
-    UI_DrawProportionalString(ui, 
+    UI_DrawProportionalString(
+        ui,
         item.generic.x + 64,
         item.generic.y + PROP_HEIGHT,
         *handicap_items.as_ptr().offset(item.curvalue as isize),
@@ -192,14 +206,16 @@ unsafe fn PlayerSettings_DrawEffects(ui: &mut Ui, self_: *mut c_void) {
 
     UI_DrawProportionalString(ui, item.generic.x, item.generic.y, c!("Effects"), style, color);
 
-    UI_DrawHandlePic(ui, 
+    UI_DrawHandlePic(
+        ui,
         (item.generic.x + 64) as f32,
         (item.generic.y + PROP_HEIGHT + 8) as f32,
         128.0,
         8.0,
         (*s_playersettings).fxBasePic,
     );
-    UI_DrawHandlePic(ui, 
+    UI_DrawHandlePic(
+        ui,
         item.generic.x.wrapping_add(64).wrapping_add(item.curvalue.wrapping_mul(16)).wrapping_add(8) as f32,
         (item.generic.y + PROP_HEIGHT + 6) as f32,
         16.0,
@@ -227,7 +243,8 @@ unsafe fn PlayerSettings_DrawPlayer(ui: &mut Ui, self_: *mut c_void) {
         viewangles[YAW] = (180 - 30) as f32;
         viewangles[PITCH] = 0.0;
         viewangles[ROLL] = 0.0;
-        UI_PlayerInfo_SetInfo(ui, 
+        UI_PlayerInfo_SetInfo(
+            ui,
             &mut s.playerinfo,
             LEGS_IDLE as c_int,
             TORSO_STAND as c_int,
@@ -239,7 +256,8 @@ unsafe fn PlayerSettings_DrawPlayer(ui: &mut Ui, self_: *mut c_void) {
     }
 
     let b = &mut *(self_ as *mut menubitmap_s);
-    UI_DrawPlayer(ui, 
+    UI_DrawPlayer(
+        ui,
         b.generic.x as f32,
         b.generic.y as f32,
         b.width as f32,
@@ -311,7 +329,8 @@ unsafe fn PlayerSettings_SetMenuItems(ui: &mut Ui, s_playersettings: *mut player
     viewangles[ROLL] = 0.0;
 
     UI_PlayerInfo_SetModel(&mut s.playerinfo, UI_Cvar_VariableString(c!("model")));
-    UI_PlayerInfo_SetInfo(ui, 
+    UI_PlayerInfo_SetInfo(
+        ui,
         &mut s.playerinfo,
         LEGS_IDLE as c_int,
         TORSO_STAND as c_int,
@@ -339,7 +358,10 @@ unsafe fn PlayerSettings_MenuEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) 
 
     match (*(ptr as *mut menucommon_s)).id {
         ID_HANDICAP => {
-            trap_Cvar_Set(c"handicap", cstr_ptr(va!(c!("%i"), 100i32.wrapping_sub(25i32.wrapping_mul((*s_playersettings).handicap.curvalue)))));
+            trap_Cvar_Set(
+                c"handicap",
+                cstr_ptr(va!(c!("%i"), 100i32.wrapping_sub(25i32.wrapping_mul((*s_playersettings).handicap.curvalue)))),
+            );
         }
 
         ID_MODEL => {

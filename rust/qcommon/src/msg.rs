@@ -700,7 +700,15 @@ fn write_fields(msg: &mut msg_t, fields: &[NetField], from: &[c_int], to: &[c_in
 
 /// Read the fields up to `lc` (from the wire) over `to`, copying the rest
 /// from `from`; entities send zeros in one bit.
-fn read_fields(msg: &mut msg_t, fields: &[NetField], lc: c_int, from: &[c_int], to: &mut [c_int], zero_bit: bool, show: bool) {
+fn read_fields(
+    msg: &mut msg_t,
+    fields: &[NetField],
+    lc: c_int,
+    from: &[c_int],
+    to: &mut [c_int],
+    zero_bit: bool,
+    show: bool,
+) {
     let fmt = |f: &NetField, conv: &CStr, v: c_int, float: bool| {
         if show {
             // SAFETY: the format takes a string and an int or a double
@@ -929,4 +937,3 @@ pub extern "C" fn MSG_ReportChangeVectors_f() {}
 /// How often each byte value appears in network traffic, from id's
 /// measurements; it seeds both Huffman trees, so it must not change.
 static MSG_HDATA: [u32; 256] = include!("msg_hdata.in");
-

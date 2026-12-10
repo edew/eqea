@@ -73,17 +73,20 @@ use std::mem::size_of;
 use crate::cl_cin::{CIN_DrawCinematic, CIN_PlayCinematic, CIN_RunCinematic, CIN_SetExtents, CIN_StopCinematic};
 use crate::cl_console::{Con_ClearNotify, Con_Close, CON};
 use crate::cl_keys::{Key_GetKey, Key_IsDown};
-use crate::cl_main::{cl_activeAction, cl_freezeDemo, cl_showTimeDelta, cl_timeNudge, cl_timedemo, CL_AddReliableCommand, CL_ReadDemoMessage};
-use crate::cl_parse::{CL_SystemInfoChanged};
+use crate::cl_main::{
+    cl_activeAction, cl_freezeDemo, cl_showTimeDelta, cl_timeNudge, cl_timedemo, CL_AddReliableCommand,
+    CL_ReadDemoMessage,
+};
+use crate::cl_parse::CL_SystemInfoChanged;
 use crate::cl_scrn::SCR_UpdateScreen;
 use crate::cl_ui::{Key_GetCatcher, Key_SetCatcher};
 use crate::shared::*;
-use qcommon::vm::{vm_create, vm_free, SyscallArgs, Vm};
 use crate::snd_dma::{
     S_AddLoopingSound, S_AddRealLoopingSound, S_ClearLoopingSounds, S_RegisterSound, S_Respatialize,
     S_StartBackgroundTrack, S_StartLocalSound, S_StartSound, S_StopBackgroundTrack, S_StopLoopingSound,
     S_UpdateEntityPosition,
 };
+use qcommon::vm::{vm_create, vm_free, SyscallArgs, Vm};
 
 /*
 ====================
@@ -230,8 +233,8 @@ pub unsafe fn CL_GetSnapshot(snapshotNumber: c_int, snapshot: *mut snapshot_t) -
     }
     (*snapshot).numEntities = count;
     for i in 0..count.max(0) {
-        (*snapshot).entities[i as usize] =
-            client!().cl.parseEntities[((*clSnap).parseEntitiesNum.wrapping_add(i) & (MAX_PARSE_ENTITIES - 1)) as usize];
+        (*snapshot).entities[i as usize] = client!().cl.parseEntities
+            [((*clSnap).parseEntitiesNum.wrapping_add(i) & (MAX_PARSE_ENTITIES - 1)) as usize];
     }
 
     // FIXME: configstring changes and server commands!!!
@@ -291,7 +294,12 @@ pub unsafe fn CL_ConfigstringModified() {
     // get everything after "cs <num>"
     s = Cmd_ArgsFrom(2);
 
-    old = client!().cl.gameState.stringData.as_mut_ptr().offset(client!().cl.gameState.stringOffsets[index as usize] as isize);
+    old = client!()
+        .cl
+        .gameState
+        .stringData
+        .as_mut_ptr()
+        .offset(client!().cl.gameState.stringOffsets[index as usize] as isize);
     if strcmp(old, s) == 0 {
         return; // unchanged
     }
@@ -323,7 +331,8 @@ pub unsafe fn CL_ConfigstringModified() {
         // append it to the gameState string buffer
         client!().cl.gameState.stringOffsets[i as usize] = client!().cl.gameState.dataCount;
         Com_Memcpy(
-            client!().cl.gameState.stringData.as_mut_ptr().offset(client!().cl.gameState.dataCount as isize) as *mut c_void,
+            client!().cl.gameState.stringData.as_mut_ptr().offset(client!().cl.gameState.dataCount as isize)
+                as *mut c_void,
             dup as *const c_void,
             (len + 1) as usize,
         );
@@ -335,7 +344,6 @@ pub unsafe fn CL_ConfigstringModified() {
         CL_SystemInfoChanged();
     }
 }
-
 
 /*
 ===================
@@ -764,7 +772,12 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             0
         }
         CG_R_ADDPOLYTOSCENE => {
-            client!().re.AddPolyToScene.unwrap()(a(1) as qhandle_t, a(2) as c_int, out(3, len(2) * size_of::<polyVert_t>()) as _, 1);
+            client!().re.AddPolyToScene.unwrap()(
+                a(1) as qhandle_t,
+                a(2) as c_int,
+                out(3, len(2) * size_of::<polyVert_t>()) as _,
+                1,
+            );
             0
         }
         CG_R_ADDPOLYSTOSCENE => {
@@ -777,7 +790,8 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
             0
         }
         CG_R_LIGHTFORPOINT => {
-            client!().re.LightForPoint.unwrap()(v3(1) as _, out(2, VEC3) as _, out(3, VEC3) as _, out(4, VEC3) as _) as isize
+            client!().re.LightForPoint.unwrap()(v3(1) as _, out(2, VEC3) as _, out(3, VEC3) as _, out(4, VEC3) as _)
+                as isize
         }
         CG_R_ADDLIGHTTOSCENE => {
             client!().re.AddLightToScene.unwrap()(v3(1) as _, vmf(2), vmf(3), vmf(4), vmf(5));
@@ -873,7 +887,9 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> isize {
         CG_PC_ADD_GLOBAL_DEFINE => qcommon::host::server().pc_add_global_define(vms(1)) as isize,
         CG_PC_LOAD_SOURCE => qcommon::host::server().pc_load_source_handle(vms(1)) as isize,
         CG_PC_FREE_SOURCE => qcommon::host::server().pc_free_source_handle(a(1) as c_int) as isize,
-        CG_PC_READ_TOKEN => qcommon::host::server().pc_read_token_handle(a(1) as c_int, out(2, size_of::<pc_token_t>()) as _) as isize,
+        CG_PC_READ_TOKEN => {
+            qcommon::host::server().pc_read_token_handle(a(1) as c_int, out(2, size_of::<pc_token_t>()) as _) as isize
+        }
         CG_PC_SOURCE_FILE_AND_LINE => pc_source_file_and_line(vm, args),
 
         CG_S_STOPBACKGROUNDTRACK => {
@@ -951,7 +967,12 @@ pub unsafe fn CL_InitCGame() {
     Con_Close();
 
     // find the current mapname
-    info = client!().cl.gameState.stringData.as_ptr().offset(client!().cl.gameState.stringOffsets[CS_SERVERINFO as usize] as isize);
+    info = client!()
+        .cl
+        .gameState
+        .stringData
+        .as_ptr()
+        .offset(client!().cl.gameState.stringOffsets[CS_SERVERINFO as usize] as isize);
     mapname = Info_ValueForKey(info, c!("mapname"));
     com_sprintf!(client!().cl.mapname.as_mut_ptr(), size_of::<[c_char; 64]>() as c_int, c!("maps/%s.bsp"), mapname);
 
@@ -971,7 +992,11 @@ pub unsafe fn CL_InitCGame() {
     // init for this gamestate
     // use the lastExecutedServerCommand instead of the serverCommandSequence
     // otherwise server commands sent just before a gamestate are dropped
-    vm_call(client!().cgvm, CG_INIT as c_int, &[client!().clc.serverMessageSequence, client!().clc.lastExecutedServerCommand, client!().clc.clientNum]);
+    vm_call(
+        client!().cgvm,
+        CG_INIT as c_int,
+        &[client!().clc.serverMessageSequence, client!().clc.lastExecutedServerCommand, client!().clc.clientNum],
+    );
 
     // we will send a usercmd this frame, which
     // will cause the server to send us the first snapshot
@@ -1010,7 +1035,11 @@ CL_CGameRendering
 =====================
 */
 pub unsafe fn CL_CGameRendering(stereo: stereoFrame_t) {
-    vm_call(client!().cgvm, CG_DRAW_ACTIVE_FRAME as c_int, &[client!().cl.serverTime, stereo as c_int, client!().clc.demoplaying as c_int]);
+    vm_call(
+        client!().cgvm,
+        CG_DRAW_ACTIVE_FRAME as c_int,
+        &[client!().cl.serverTime, stereo as c_int, client!().clc.demoplaying as c_int],
+    );
     VM_Debug(0);
 }
 
@@ -1196,7 +1225,9 @@ pub unsafe fn CL_SetCGameTime() {
 
         // note if we are almost past the latest frame (without timeNudge),
         // so we will try and adjust back a bit when the next snapshot arrives
-        if client!().cls.realtime.wrapping_add(client!().cl.serverTimeDelta) >= client!().cl.snap.serverTime.wrapping_sub(5) {
+        if client!().cls.realtime.wrapping_add(client!().cl.serverTimeDelta)
+            >= client!().cl.snap.serverTime.wrapping_sub(5)
+        {
             client!().cl.extrapolatedSnapshot = qtrue;
         }
     }
@@ -1225,7 +1256,8 @@ pub unsafe fn CL_SetCGameTime() {
             client!().clc.timeDemoStart = Sys_Milliseconds();
         }
         client!().clc.timeDemoFrames += 1;
-        client!().cl.serverTime = client!().clc.timeDemoBaseTime.wrapping_add(client!().clc.timeDemoFrames.wrapping_mul(50));
+        client!().cl.serverTime =
+            client!().clc.timeDemoBaseTime.wrapping_add(client!().clc.timeDemoFrames.wrapping_mul(50));
     }
 
     while client!().cl.serverTime >= client!().cl.snap.serverTime {

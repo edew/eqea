@@ -11,7 +11,6 @@
 
 use super::*;
 
-
 /*
 ==================
 UpdateTournamentInfo
@@ -186,7 +185,8 @@ unsafe fn SpawnModelOnVictoryPad(
     pad: *mut gentity_t,
     offset: *mut vec_t,
     ent: *mut gentity_t,
-    place: c_int, g: &mut Game
+    place: c_int,
+    g: &mut Game,
 ) -> *mut gentity_t {
     let body: *mut gentity_t;
     let mut vec: vec3_t = [0.0; 3];
@@ -402,7 +402,8 @@ pub unsafe fn SpawnModelsOnVictoryPads(g: &mut Game) {
         podium,
         addr_of!(offsetFirst) as *mut vec_t,
         ents.offset(g.level.sortedClients[0] as isize),
-        rank(g, 0), g
+        rank(g, 0),
+        g,
     );
     if !player.is_null() {
         (*player).nextthink = g.level.time.wrapping_add(2000);
@@ -414,7 +415,8 @@ pub unsafe fn SpawnModelsOnVictoryPads(g: &mut Game) {
         podium,
         addr_of!(offsetSecond) as *mut vec_t,
         ents.offset(g.level.sortedClients[1] as isize),
-        rank(g, 1), g
+        rank(g, 1),
+        g,
     );
     if !player.is_null() {
         g.podium2 = EntIdx::of(player);
@@ -425,7 +427,8 @@ pub unsafe fn SpawnModelsOnVictoryPads(g: &mut Game) {
             podium,
             addr_of!(offsetThird) as *mut vec_t,
             ents.offset(g.level.sortedClients[2] as isize),
-            rank(g, 2), g
+            rank(g, 2),
+            g,
         );
         if !player.is_null() {
             g.podium3 = EntIdx::of(player);

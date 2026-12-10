@@ -20,11 +20,9 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
-use crate::tr_main::Renderer;
-use crate::tr_init::{
-    r_drawworld, r_facePlaneCull, r_lockpvs, r_nocull, r_nocurves, r_novis, r_showcluster,
-};
+use crate::tr_init::{r_drawworld, r_facePlaneCull, r_lockpvs, r_nocull, r_nocurves, r_novis, r_showcluster};
 use crate::tr_light::R_DlightBmodel;
+use crate::tr_main::Renderer;
 use crate::tr_main::{R_AddDrawSurf, R_CullLocalBox, R_CullLocalPointAndRadius, R_CullPointAndRadius};
 use crate::tr_model::R_GetModelByHandle;
 use q3shared::q_math::{BoxOnPlaneSide, ClearBounds};
@@ -228,7 +226,7 @@ unsafe fn R_AddWorldSurface(r: &mut Renderer, surf: *mut msurface_t, mut dlightB
 /*
 =============================================================
 
-	BRUSH MODELS
+    BRUSH MODELS
 
 =============================================================
 */
@@ -253,7 +251,7 @@ pub(crate) unsafe fn R_AddBrushModelSurfaces(r: &mut Renderer, ent: *mut trRefEn
 /*
 =============================================================
 
-	WORLD MODEL
+    WORLD MODEL
 
 =============================================================
 */

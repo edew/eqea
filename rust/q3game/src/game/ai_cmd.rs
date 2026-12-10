@@ -51,7 +51,6 @@ macro_rules! s {
 const VOICECHAT_YES: *const c_char = c!("yes"); // yes, affirmative, etc.
 const VOICECHAT_TAUNT: *const c_char = c!("taunt"); // I want to taunt you
 
-
 /*
 ==================
 BotGetItemTeamGoal
@@ -87,7 +86,11 @@ pub unsafe extern "C" fn BotGetItemTeamGoal(goalname: *mut c_char, goal: *mut bo
 BotGetMessageTeamGoal
 ==================
 */
-pub unsafe extern "C" fn BotGetMessageTeamGoal(bs: *mut bot_state_t, goalname: *mut c_char, goal: *mut bot_goal_t) -> c_int {
+pub unsafe extern "C" fn BotGetMessageTeamGoal(
+    bs: *mut bot_state_t,
+    goalname: *mut c_char,
+    goal: *mut bot_goal_t,
+) -> c_int {
     let cp: *mut bot_waypoint_t;
 
     if BotGetItemTeamGoal(goalname, goal) != 0 {
@@ -117,8 +120,7 @@ pub unsafe fn BotGetTime(match_: *mut bot_match_t, g: &mut Game) -> f32 {
         //get the time string
         trap_BotMatchVariable(&mut *match_, TIME, &mut timestring);
         //match it to find out if the time is in seconds or minutes
-        if trap_BotFindMatch(cs(timestring.as_mut_ptr()), &mut timematch, MTCONTEXT_TIME as c_ulong) != 0
-        {
+        if trap_BotFindMatch(cs(timestring.as_mut_ptr()), &mut timematch, MTCONTEXT_TIME as c_ulong) != 0 {
             if timematch.type_ == MSG_FOREVER {
                 t = 99999999.0;
             } else if timematch.type_ == MSG_FORAWHILE {
@@ -262,8 +264,7 @@ pub unsafe fn BotGetPatrolWaypoints(bs: *mut bot_state_t, match_: *mut bot_match
     trap_BotMatchVariable(&mut *match_, KEYAREA, &mut keyarea);
     //
     loop {
-        if trap_BotFindMatch(cs(keyarea.as_mut_ptr()), &mut keyareamatch, MTCONTEXT_PATROLKEYAREA as c_ulong) == 0
-        {
+        if trap_BotFindMatch(cs(keyarea.as_mut_ptr()), &mut keyareamatch, MTCONTEXT_PATROLKEYAREA as c_ulong) == 0 {
             trap_EA_SayTeam((*bs).client, cs(s!("what do you say?")));
             BotFreeWaypoints(newpatrolpoints, g);
             (*bs).patrolpoints = null_mut();
@@ -1201,7 +1202,8 @@ pub unsafe fn BotMatch_CheckPoint(bs: *mut bot_state_t, match_: *mut bot_match_t
             (*cp).goal.origin[2] as f64,
         );
 
-        botai_initial_chat!(g, 
+        botai_initial_chat!(
+            g,
             bs,
             s!("checkpoint_confirm"),
             (*cp).name.as_mut_ptr(),
@@ -1357,11 +1359,7 @@ pub unsafe fn BotMatch_StopTeamLeaderShip(bs: *mut bot_state_t, match_: *mut bot
         client = FindClientByName(teammate.as_mut_ptr(), g);
     } //end else
     if client >= 0 {
-        if Q_stricmp(
-            (*bs).teamleader.as_ptr(),
-            ClientName(client, netname.as_mut_ptr(), netname.len() as c_int),
-        ) == 0
-        {
+        if Q_stricmp((*bs).teamleader.as_ptr(), ClientName(client, netname.as_mut_ptr(), netname.len() as c_int)) == 0 {
             (*bs).teamleader[0] = 0;
             g.ai.notleader[client as usize] = qtrue as c_int;
         }
@@ -1476,7 +1474,11 @@ pub unsafe extern "C" fn BotMatch_WhatIsMyCommand(bs: *mut bot_state_t, _match: 
 BotNearestVisibleItem
 ==================
 */
-pub unsafe extern "C" fn BotNearestVisibleItem(bs: *mut bot_state_t, itemname: *mut c_char, goal: *mut bot_goal_t) -> f32 {
+pub unsafe extern "C" fn BotNearestVisibleItem(
+    bs: *mut bot_state_t,
+    itemname: *mut c_char,
+    goal: *mut bot_goal_t,
+) -> f32 {
     let mut i: c_int;
     let mut name = [0 as c_char; 64];
     let mut tmpgoal: bot_goal_t = core::mem::zeroed();
@@ -1594,11 +1596,12 @@ pub unsafe fn BotMatch_WhereAreYou(bs: *mut bot_state_t, match_: *mut bot_match_
         let item = nearbyitems[bestitem as usize] as *mut c_char;
         // the base the bot is nearest to: the flags in CTF (and one flag
         // CTF), the obelisks in Obelisk and Harvester
-        let bases: Option<(c_int, c_int)> = if g.ai.gametype == GT_CTF || (cfg!(missionpack) && g.ai.gametype == GT_1FCTF) {
-            Some((g.ai.ctf_redflag.areanum, g.ai.ctf_blueflag.areanum))
-        } else {
-            obelisk_areas(g)
-        };
+        let bases: Option<(c_int, c_int)> =
+            if g.ai.gametype == GT_CTF || (cfg!(missionpack) && g.ai.gametype == GT_1FCTF) {
+                Some((g.ai.ctf_redflag.areanum, g.ai.ctf_blueflag.areanum))
+            } else {
+                obelisk_areas(g)
+            };
         if let Some((redarea, bluearea)) = bases {
             redtt = trap_AAS_AreaTravelTimeToGoalArea((*bs).areanum, &(*bs).origin, redarea, TFL_DEFAULT);
             bluett = trap_AAS_AreaTravelTimeToGoalArea((*bs).areanum, &(*bs).origin, bluearea, TFL_DEFAULT);
@@ -1836,7 +1839,8 @@ pub unsafe fn BotMatchMessage(bs: *mut bot_state_t, message: *mut c_char, g: &mu
 
     match_.type_ = 0;
     //if it is an unknown message
-    if trap_BotFindMatch(cs(message), &mut *m, (MTCONTEXT_MISC | MTCONTEXT_INITIALTEAMCHAT | MTCONTEXT_CTF) as c_ulong) == 0
+    if trap_BotFindMatch(cs(message), &mut *m, (MTCONTEXT_MISC | MTCONTEXT_INITIALTEAMCHAT | MTCONTEXT_CTF) as c_ulong)
+        == 0
     {
         return qfalse as c_int;
     }

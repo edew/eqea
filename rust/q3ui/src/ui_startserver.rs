@@ -76,9 +76,9 @@ pub struct startserver_t {
     mapGamebits: [c_int; MAX_SERVERMAPS],
 }
 
-
 #[used]
-static gametype_items: Table<[*const c_char; 5]> = Table([c!("Free For All"), c!("Team Deathmatch"), c!("Tournament"), c!("Capture the Flag"), null()]);
+static gametype_items: Table<[*const c_char; 5]> =
+    Table([c!("Free For All"), c!("Team Deathmatch"), c!("Tournament"), c!("Capture the Flag"), null()]);
 
 #[used]
 static gametype_remap: [c_int; 4] = [GT_FFA, GT_TEAM, GT_TOURNAMENT, GT_CTF];
@@ -89,8 +89,7 @@ static gametype_remap2: [c_int; 5] = [0, 2, 0, 1, 3];
 
 /// `s_startserver.maplist[n]`, unchecked as in the C.
 unsafe fn maplist(s_startserver: *mut startserver_t, n: c_int) -> *mut c_char {
-    (addr_of_mut!((*s_startserver).maplist) as *mut [c_char; MAX_NAMELENGTH as usize]).offset(n as isize)
-        as *mut c_char
+    (addr_of_mut!((*s_startserver).maplist) as *mut [c_char; MAX_NAMELENGTH as usize]).offset(n as isize) as *mut c_char
 }
 
 /*
@@ -381,7 +380,6 @@ StartServer_MenuInit
 =================
 */
 unsafe fn StartServer_MenuInit(ui: &mut Ui) -> Box<startserver_t> {
-
     // zero set all our globals
     let mut s_startserver_box: Box<startserver_t> = Box::<startserver_t>::new_zeroed().assume_init();
     let s_startserver: *mut startserver_t = &mut *s_startserver_box;
@@ -656,7 +654,6 @@ pub struct serveroptions_t {
     punkbuster: menulist_s,
 }
 
-
 #[used]
 static dedicated_list: Table<[*const c_char; 4]> = Table([c!("No"), c!("LAN"), c!("Internet"), null()]);
 
@@ -667,7 +664,8 @@ static playerType_list: Table<[*const c_char; 4]> = Table([c!("Open"), c!("Bot")
 static playerTeam_list: Table<[*const c_char; 3]> = Table([c!("Blue"), c!("Red"), null()]);
 
 #[used]
-static botSkill_list: Table<[*const c_char; 6]> = Table([c!("I Can Win"), c!("Bring It On"), c!("Hurt Me Plenty"), c!("Hardcore"), c!("Nightmare!"), null()]);
+static botSkill_list: Table<[*const c_char; 6]> =
+    Table([c!("I Can Win"), c!("Bring It On"), c!("Hurt Me Plenty"), c!("Hardcore"), c!("Nightmare!"), null()]);
 
 /// `s_serveroptions.playerNameBuffers[n]`, unchecked as in the C.
 unsafe fn playerNameBuffer(s_serveroptions: *mut serveroptions_t, n: c_int) -> *mut c_char {
@@ -687,8 +685,7 @@ unsafe fn BotAlreadySelected(s_serveroptions: *mut serveroptions_t, checkName: *
             continue;
         }
         if s.gametype >= GT_TEAM
-            && s.playerTeam[n].curvalue
-                != (*s.playerTeam.as_ptr().offset(s.newBotIndex as isize)).curvalue
+            && s.playerTeam[n].curvalue != (*s.playerTeam.as_ptr().offset(s.newBotIndex as isize)).curvalue
         {
             continue;
         }
@@ -765,7 +762,10 @@ unsafe fn ServerOptions_Start(_ui: &mut Ui, s_serveroptions: *mut serveroptions_
     trap_Cvar_SetValue(c"sv_punkbuster", s.punkbuster.curvalue as f32);
 
     // the wait commands will allow the dedicated to take effect
-    trap_Cmd_ExecuteText(EXEC_APPEND as c_int, cstr_ptr(va!(c!("wait ; wait ; map %s\n"), maplist(s_startserver, (*s_startserver).currentmap))));
+    trap_Cmd_ExecuteText(
+        EXEC_APPEND as c_int,
+        cstr_ptr(va!(c!("wait ; wait ; map %s\n"), maplist(s_startserver, (*s_startserver).currentmap))),
+    );
 
     // add bots
     trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"wait 3\n");
@@ -802,7 +802,12 @@ unsafe fn ServerOptions_Start(_ui: &mut Ui, s_serveroptions: *mut serveroptions_
 
     // set player's team
     if dedicated == 0 && s.gametype >= GT_TEAM {
-        trap_Cmd_ExecuteText(EXEC_APPEND as c_int, cstr_ptr(va!( c!("wait 5; team %s\n"), *playerTeam_list.as_ptr().offset(s.playerTeam[0].curvalue as isize), )));
+        trap_Cmd_ExecuteText(
+            EXEC_APPEND as c_int,
+            cstr_ptr(
+                va!(c!("wait 5; team %s\n"), *playerTeam_list.as_ptr().offset(s.playerTeam[0].curvalue as isize),),
+            ),
+        );
     }
 }
 
@@ -989,7 +994,8 @@ unsafe fn ServerOptions_LevelshotDraw(ui: &mut Ui, self_: *mut c_void) {
     UI_DrawString(ui, x, y, s.mapnamebuffer.as_ptr(), UI_CENTER | UI_SMALLFONT, color_orange.as_ptr().cast_mut());
 
     y += SMALLCHAR_HEIGHT;
-    UI_DrawString(ui, 
+    UI_DrawString(
+        ui,
         x,
         y,
         *gametype_items.as_ptr().offset(*gametype_remap2.as_ptr().offset(s.gametype as isize) as isize),
@@ -1086,7 +1092,11 @@ unsafe fn ServerOptions_InitBotNames(ui: &mut Ui, s_serveroptions: *mut serverop
 ServerOptions_SetMenuItems
 =================
 */
-unsafe fn ServerOptions_SetMenuItems(ui: &mut Ui, s_serveroptions: *mut serveroptions_t, s_startserver: *mut startserver_t) {
+unsafe fn ServerOptions_SetMenuItems(
+    ui: &mut Ui,
+    s_serveroptions: *mut serveroptions_t,
+    s_startserver: *mut startserver_t,
+) {
     let s = &mut *addr_of_mut!((*s_serveroptions));
 
     unsafe fn limit(buffer: *mut c_char, max: f32, cvar: *const c_char) {
@@ -1126,12 +1136,7 @@ unsafe fn ServerOptions_SetMenuItems(ui: &mut Ui, s_serveroptions: *mut serverop
     s.pure.curvalue = c_ftoi(Com_Clamp(0.0, 1.0, trap_Cvar_VariableValue(c"sv_pure")));
 
     // set the map pic
-    com_sprintf!(
-        s.picname.as_mut_ptr(),
-        64,
-        c!("levelshots/%s"),
-        maplist(s_startserver, (*s_startserver).currentmap),
-    );
+    com_sprintf!(s.picname.as_mut_ptr(), 64, c!("levelshots/%s"), maplist(s_startserver, (*s_startserver).currentmap),);
     s.mappic.generic.name = s.picname.as_mut_ptr();
 
     // set the map name
@@ -1176,7 +1181,8 @@ unsafe fn PlayerName_Draw(ui: &mut Ui, item: *mut c_void) {
 
     if focus {
         // draw cursor
-        UI_FillRect(ui, 
+        UI_FillRect(
+            ui,
             s.generic.left as f32,
             s.generic.top as f32,
             (s.generic.right - s.generic.left + 1) as f32,
@@ -1209,7 +1215,11 @@ ServerOptions_MenuInit
 */
 const OPTIONS_X: c_int = 456;
 
-unsafe fn ServerOptions_MenuInit(ui: &mut Ui, s_startserver: *mut startserver_t, multiplayer: qboolean) -> Box<serveroptions_t> {
+unsafe fn ServerOptions_MenuInit(
+    ui: &mut Ui,
+    s_startserver: *mut startserver_t,
+    multiplayer: qboolean,
+) -> Box<serveroptions_t> {
     let mut s_serveroptions_box: Box<serveroptions_t> = Box::<serveroptions_t>::new_zeroed().assume_init();
     let s_serveroptions: *mut serveroptions_t = &mut *s_serveroptions_box;
     let s = &mut *addr_of_mut!((*s_serveroptions));
@@ -1308,8 +1318,7 @@ unsafe fn ServerOptions_MenuInit(ui: &mut Ui, s_startserver: *mut startserver_t,
     s.botSkill.generic.type_ = MTYPE_SPINCONTROL;
     s.botSkill.generic.flags = QMF_PULSEIFFOCUS | QMF_SMALLFONT;
     s.botSkill.generic.name = c!("Bot Skill:  ") as *mut c_char;
-    s.botSkill.generic.x =
-        (32 + (strlen(s.botSkill.generic.name) + 2).wrapping_mul(SMALLCHAR_WIDTH as usize)) as c_int;
+    s.botSkill.generic.x = (32 + (strlen(s.botSkill.generic.name) + 2).wrapping_mul(SMALLCHAR_WIDTH as usize)) as c_int;
     s.botSkill.generic.y = y;
     s.botSkill.itemnames = botSkill_list.as_ptr() as *mut *const c_char;
     s.botSkill.curvalue = 1;
@@ -1509,7 +1518,6 @@ pub struct botSelectInfo_t {
     botnames: [[c_char; 16]; MAX_MODELSPERPAGE as usize],
 }
 
-
 /*
 =================
 UI_BotSelectMenu_SortCompare
@@ -1589,7 +1597,11 @@ unsafe fn ServerPlayerIcon(modelAndSkin: *const c_char, iconName: *mut c_char, i
 UI_BotSelectMenu_UpdateGrid
 =================
 */
-unsafe fn UI_BotSelectMenu_UpdateGrid(ui: &mut Ui, botSelectInfo: *mut botSelectInfo_t, s_serveroptions: *mut serveroptions_t) {
+unsafe fn UI_BotSelectMenu_UpdateGrid(
+    ui: &mut Ui,
+    botSelectInfo: *mut botSelectInfo_t,
+    s_serveroptions: *mut serveroptions_t,
+) {
     let b = &mut *addr_of_mut!((*botSelectInfo));
 
     let mut j = b.modelpage.wrapping_mul(MAX_MODELSPERPAGE);
@@ -1792,7 +1804,11 @@ pub unsafe fn UI_BotSelectMenu_Cache() {
     trap_R_RegisterShaderNoMip(cstr_ptr(BOTSELECT_ARROWSR));
 }
 
-unsafe fn UI_BotSelectMenu_Init(ui: &mut Ui, s_serveroptions: *mut serveroptions_t, bot: *mut c_char) -> Box<botSelectInfo_t> {
+unsafe fn UI_BotSelectMenu_Init(
+    ui: &mut Ui,
+    s_serveroptions: *mut serveroptions_t,
+    bot: *mut c_char,
+) -> Box<botSelectInfo_t> {
     let mut botSelectInfo_box: Box<botSelectInfo_t> = Box::<botSelectInfo_t>::new_zeroed().assume_init();
     let botSelectInfo: *mut botSelectInfo_t = &mut *botSelectInfo_box;
     let b = &mut *addr_of_mut!((*botSelectInfo));

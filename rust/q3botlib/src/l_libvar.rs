@@ -23,14 +23,11 @@ pub struct LibVars {
 
 impl LibVars {
     pub const fn new() -> Self {
-        LibVars {
-            libvarlist: null_mut(),
-        }
+        LibVars { libvarlist: null_mut() }
     }
 }
 
 pub static LIBVARS: q3shared::global::Global<LibVars> = q3shared::global::Global::new(LibVars::new());
-
 
 pub unsafe fn LibVarStringValue(mut string: *mut c_char) -> f32 {
     let mut dotfound: c_int = 0;

@@ -133,7 +133,17 @@ pub unsafe fn P_WorldEffects(ent: *mut gentity_t, g: &mut Game) {
                 // don't play a normal pain sound
                 (*ent).pain_debounce_time = g.level.time.wrapping_add(200);
 
-                G_Damage(ent, null_mut(), null_mut(), null_mut(), null_mut(), (*ent).damage, DAMAGE_NO_ARMOR, MOD_WATER, g);
+                G_Damage(
+                    ent,
+                    null_mut(),
+                    null_mut(),
+                    null_mut(),
+                    null_mut(),
+                    (*ent).damage,
+                    DAMAGE_NO_ARMOR,
+                    MOD_WATER,
+                    g,
+                );
             }
         }
     } else {
@@ -150,11 +160,31 @@ pub unsafe fn P_WorldEffects(ent: *mut gentity_t, g: &mut Game) {
                 G_AddEvent(ent, EV_POWERUP_BATTLESUIT, 0, g);
             } else {
                 if (*ent).watertype & CONTENTS_LAVA != 0 {
-                    G_Damage(ent, null_mut(), null_mut(), null_mut(), null_mut(), 30i32.wrapping_mul(waterlevel), 0, MOD_LAVA, g);
+                    G_Damage(
+                        ent,
+                        null_mut(),
+                        null_mut(),
+                        null_mut(),
+                        null_mut(),
+                        30i32.wrapping_mul(waterlevel),
+                        0,
+                        MOD_LAVA,
+                        g,
+                    );
                 }
 
                 if (*ent).watertype & CONTENTS_SLIME != 0 {
-                    G_Damage(ent, null_mut(), null_mut(), null_mut(), null_mut(), 10i32.wrapping_mul(waterlevel), 0, MOD_SLIME, g);
+                    G_Damage(
+                        ent,
+                        null_mut(),
+                        null_mut(),
+                        null_mut(),
+                        null_mut(),
+                        10i32.wrapping_mul(waterlevel),
+                        0,
+                        MOD_SLIME,
+                        g,
+                    );
                 }
             }
         }
@@ -382,7 +412,10 @@ pub unsafe fn ClientInactivityTimer(client: *mut gclient_t, g: &mut Game) -> qbo
         }
         if g.level.time > (*client).inactivityTime.wrapping_sub(10000) && (*client).inactivityWarning == 0 {
             (*client).inactivityWarning = qtrue;
-            trap_SendServerCommand(client.offset_from(g.level.clients) as c_int, c"cp \"Ten seconds until inactivity drop!\n\"");
+            trap_SendServerCommand(
+                client.offset_from(g.level.clients) as c_int,
+                c"cp \"Ten seconds until inactivity drop!\n\"",
+            );
         }
     }
     qtrue
@@ -477,8 +510,17 @@ pub unsafe fn ClientTimerActions(ent: *mut gentity_t, msec: c_int, g: &mut Game)
             let mut inc: c_int;
             let mut t: c_int;
             let weapList: [c_int; 11] = [
-                WP_MACHINEGUN, WP_SHOTGUN, WP_GRENADE_LAUNCHER, WP_ROCKET_LAUNCHER, WP_LIGHTNING, WP_RAILGUN,
-                WP_PLASMAGUN, WP_BFG, WP_NAILGUN, WP_PROX_LAUNCHER, WP_CHAINGUN,
+                WP_MACHINEGUN,
+                WP_SHOTGUN,
+                WP_GRENADE_LAUNCHER,
+                WP_ROCKET_LAUNCHER,
+                WP_LIGHTNING,
+                WP_RAILGUN,
+                WP_PLASMAGUN,
+                WP_BFG,
+                WP_NAILGUN,
+                WP_PROX_LAUNCHER,
+                WP_CHAINGUN,
             ];
             let weapCount = weapList.len() as c_int;
             //
@@ -486,18 +528,66 @@ pub unsafe fn ClientTimerActions(ent: *mut gentity_t, msec: c_int, g: &mut Game)
                 w = weapList[i as usize];
 
                 match w {
-                    WP_MACHINEGUN => { max = 50; inc = 4; t = 1000; }
-                    WP_SHOTGUN => { max = 10; inc = 1; t = 1500; }
-                    WP_GRENADE_LAUNCHER => { max = 10; inc = 1; t = 2000; }
-                    WP_ROCKET_LAUNCHER => { max = 10; inc = 1; t = 1750; }
-                    WP_LIGHTNING => { max = 50; inc = 5; t = 1500; }
-                    WP_RAILGUN => { max = 10; inc = 1; t = 1750; }
-                    WP_PLASMAGUN => { max = 50; inc = 5; t = 1500; }
-                    WP_BFG => { max = 10; inc = 1; t = 4000; }
-                    WP_NAILGUN => { max = 10; inc = 1; t = 1250; }
-                    WP_PROX_LAUNCHER => { max = 5; inc = 1; t = 2000; }
-                    WP_CHAINGUN => { max = 100; inc = 5; t = 1000; }
-                    _ => { max = 0; inc = 0; t = 1000; }
+                    WP_MACHINEGUN => {
+                        max = 50;
+                        inc = 4;
+                        t = 1000;
+                    }
+                    WP_SHOTGUN => {
+                        max = 10;
+                        inc = 1;
+                        t = 1500;
+                    }
+                    WP_GRENADE_LAUNCHER => {
+                        max = 10;
+                        inc = 1;
+                        t = 2000;
+                    }
+                    WP_ROCKET_LAUNCHER => {
+                        max = 10;
+                        inc = 1;
+                        t = 1750;
+                    }
+                    WP_LIGHTNING => {
+                        max = 50;
+                        inc = 5;
+                        t = 1500;
+                    }
+                    WP_RAILGUN => {
+                        max = 10;
+                        inc = 1;
+                        t = 1750;
+                    }
+                    WP_PLASMAGUN => {
+                        max = 50;
+                        inc = 5;
+                        t = 1500;
+                    }
+                    WP_BFG => {
+                        max = 10;
+                        inc = 1;
+                        t = 4000;
+                    }
+                    WP_NAILGUN => {
+                        max = 10;
+                        inc = 1;
+                        t = 1250;
+                    }
+                    WP_PROX_LAUNCHER => {
+                        max = 5;
+                        inc = 1;
+                        t = 2000;
+                    }
+                    WP_CHAINGUN => {
+                        max = 100;
+                        inc = 5;
+                        t = 1000;
+                    }
+                    _ => {
+                        max = 0;
+                        inc = 0;
+                        t = 1000;
+                    }
                 }
                 let wi = w as usize;
                 (*client).ammoTimes[wi] = (*client).ammoTimes[wi].wrapping_add(msec);
@@ -894,7 +984,10 @@ pub unsafe fn ClientThink_real(ent: *mut gentity_t, g: &mut Game) {
     }
 
     // Let go of the hook if we aren't firing
-    if (*client).ps.weapon == WP_GRAPPLING_HOOK && !(*client).hook.ptr().is_null() && ((*ucmd).buttons & BUTTON_ATTACK) == 0 {
+    if (*client).ps.weapon == WP_GRAPPLING_HOOK
+        && !(*client).hook.ptr().is_null()
+        && ((*ucmd).buttons & BUTTON_ATTACK) == 0
+    {
         Weapon_HookFree((*client).hook.ptr(), g);
     }
 
@@ -995,7 +1088,12 @@ pub unsafe fn ClientThink_real(ent: *mut gentity_t, g: &mut Game) {
         (*ent).eventTime = g.level.time;
     }
     if g_smoothClients.integer != 0 {
-        BG_PlayerStateToEntityStateExtraPolate(&mut (*(*ent).client).ps, &mut (*ent).s, (*(*ent).client).ps.commandTime, qtrue);
+        BG_PlayerStateToEntityStateExtraPolate(
+            &mut (*(*ent).client).ps,
+            &mut (*ent).s,
+            (*(*ent).client).ps.commandTime,
+            qtrue,
+        );
     } else {
         BG_PlayerStateToEntityState(&mut (*(*ent).client).ps, &mut (*ent).s, qtrue);
     }
@@ -1229,7 +1327,12 @@ pub unsafe fn ClientEndFrame(ent: *mut gentity_t, g: &mut Game) {
 
     // set the latest infor
     if g_smoothClients.integer != 0 {
-        BG_PlayerStateToEntityStateExtraPolate(&mut (*(*ent).client).ps, &mut (*ent).s, (*(*ent).client).ps.commandTime, qtrue);
+        BG_PlayerStateToEntityStateExtraPolate(
+            &mut (*(*ent).client).ps,
+            &mut (*ent).s,
+            (*(*ent).client).ps.commandTime,
+            qtrue,
+        );
     } else {
         BG_PlayerStateToEntityState(&mut (*(*ent).client).ps, &mut (*ent).s, qtrue);
     }

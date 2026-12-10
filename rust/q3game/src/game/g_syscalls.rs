@@ -99,7 +99,11 @@ pub unsafe fn cs<'a>(p: *const c_char) -> &'a CStr {
 /// `cs`, with NULL as None
 #[inline(always)]
 pub unsafe fn ocs<'a>(p: *const c_char) -> Option<&'a CStr> {
-    if p.is_null() { None } else { Some(CStr::from_ptr(p)) }
+    if p.is_null() {
+        None
+    } else {
+        Some(CStr::from_ptr(p))
+    }
 }
 
 /// A vector the caller holds by pointer
@@ -175,10 +179,21 @@ fn sys(args: &[isize]) -> isize {
             8 => syscall!(args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7]),
             9 => syscall!(args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7], args[8]),
             10 => syscall!(args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7], args[8], args[9]),
-            11 => syscall!(args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7], args[8], args[9], args[10]),
-            12 => syscall!(args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7], args[8], args[9], args[10], args[11]),
-            13 => syscall!(args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7], args[8], args[9], args[10], args[11], args[12]),
-            14 => syscall!(args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7], args[8], args[9], args[10], args[11], args[12], args[13]),
+            11 => syscall!(
+                args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7], args[8], args[9], args[10]
+            ),
+            12 => syscall!(
+                args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7], args[8], args[9], args[10],
+                args[11]
+            ),
+            13 => syscall!(
+                args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7], args[8], args[9], args[10],
+                args[11], args[12]
+            ),
+            14 => syscall!(
+                args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7], args[8], args[9], args[10],
+                args[11], args[12], args[13]
+            ),
             _ => unreachable!(),
         }
     }
@@ -258,7 +273,13 @@ pub fn trap_Cvar_VariableStringBuffer(var_name: &CStr, buffer: &mut [c_char]) {
 }
 
 /// The engine keeps the pointers: raw, as in C.
-pub unsafe fn trap_LocateGameData(gEnts: *mut gentity_t, numGEntities: c_int, sizeofGEntity_t: c_int, clients: *mut playerState_t, sizeofGClient: c_int) {
+pub unsafe fn trap_LocateGameData(
+    gEnts: *mut gentity_t,
+    numGEntities: c_int,
+    sizeofGEntity_t: c_int,
+    clients: *mut playerState_t,
+    sizeofGClient: c_int,
+) {
     call!(G_LOCATE_GAME_DATA, gEnts, numGEntities, sizeofGEntity_t, clients, sizeofGClient);
 }
 
@@ -301,7 +322,14 @@ pub fn trap_SetBrushModel<'a>(ent: &mut gentity_t, name: impl Into<Option<&'a CS
     call!(G_SET_BRUSH_MODEL, m(ent), os(name.into()));
 }
 
-pub fn trap_Trace(start: &vec3_t, mins: Option<&vec3_t>, maxs: Option<&vec3_t>, end: &vec3_t, passEntityNum: c_int, contentmask: c_int) -> trace_t {
+pub fn trap_Trace(
+    start: &vec3_t,
+    mins: Option<&vec3_t>,
+    maxs: Option<&vec3_t>,
+    end: &vec3_t,
+    passEntityNum: c_int,
+    contentmask: c_int,
+) -> trace_t {
     // SAFETY: trace_t is plain old data; the engine writes all of it
     let mut results: trace_t = unsafe { core::mem::zeroed() };
     call!(G_TRACE, m(&mut results), r(start), or(mins), or(maxs), r(end), passEntityNum, contentmask);
@@ -309,7 +337,15 @@ pub fn trap_Trace(start: &vec3_t, mins: Option<&vec3_t>, maxs: Option<&vec3_t>, 
 }
 
 /// trap_Trace as pmove's trace callback (pmove_t.trace)
-pub unsafe extern "C" fn trap_Trace_pm(results: *mut trace_t, start: *const vec_t, mins: *const vec_t, maxs: *const vec_t, end: *const vec_t, passEntityNum: c_int, contentmask: c_int) {
+pub unsafe extern "C" fn trap_Trace_pm(
+    results: *mut trace_t,
+    start: *const vec_t,
+    mins: *const vec_t,
+    maxs: *const vec_t,
+    end: *const vec_t,
+    passEntityNum: c_int,
+    contentmask: c_int,
+) {
     call!(G_TRACE, results, start, mins, maxs, end, passEntityNum, contentmask);
 }
 
@@ -479,7 +515,12 @@ pub fn trap_AAS_AreaReachability(areanum: c_int) -> c_int {
     call!(BOTLIB_AAS_AREA_REACHABILITY, areanum) as c_int
 }
 
-pub fn trap_AAS_AreaTravelTimeToGoalArea(areanum: c_int, origin: &vec3_t, goalareanum: c_int, travelflags: c_int) -> c_int {
+pub fn trap_AAS_AreaTravelTimeToGoalArea(
+    areanum: c_int,
+    origin: &vec3_t,
+    goalareanum: c_int,
+    travelflags: c_int,
+) -> c_int {
     call!(BOTLIB_AAS_AREA_TRAVEL_TIME_TO_GOAL_AREA, areanum, r(origin), goalareanum, travelflags) as c_int
 }
 
@@ -487,21 +528,93 @@ pub fn trap_AAS_EnableRoutingArea(areanum: c_int, enable: c_int) -> c_int {
     call!(BOTLIB_AAS_ENABLE_ROUTING_AREA, areanum, enable) as c_int
 }
 
-pub fn trap_AAS_PredictRoute(route: &mut aas_predictroute_t, areanum: c_int, origin: &vec3_t, goalareanum: c_int, travelflags: c_int, maxareas: c_int, maxtime: c_int, stopevent: c_int, stopcontents: c_int, stoptfl: c_int, stopareanum: c_int) -> c_int {
-    call!(BOTLIB_AAS_PREDICT_ROUTE, m(route), areanum, r(origin), goalareanum, travelflags, maxareas, maxtime, stopevent, stopcontents, stoptfl, stopareanum) as c_int
+pub fn trap_AAS_PredictRoute(
+    route: &mut aas_predictroute_t,
+    areanum: c_int,
+    origin: &vec3_t,
+    goalareanum: c_int,
+    travelflags: c_int,
+    maxareas: c_int,
+    maxtime: c_int,
+    stopevent: c_int,
+    stopcontents: c_int,
+    stoptfl: c_int,
+    stopareanum: c_int,
+) -> c_int {
+    call!(
+        BOTLIB_AAS_PREDICT_ROUTE,
+        m(route),
+        areanum,
+        r(origin),
+        goalareanum,
+        travelflags,
+        maxareas,
+        maxtime,
+        stopevent,
+        stopcontents,
+        stoptfl,
+        stopareanum
+    ) as c_int
 }
 
 #[cfg_attr(not(missionpack), allow(dead_code))] // used by MISSIONPACK code only
-pub fn trap_AAS_AlternativeRouteGoals(start: &vec3_t, startareanum: c_int, goal: &vec3_t, goalareanum: c_int, travelflags: c_int, altroutegoals: &mut [aas_altroutegoal_t], type_: c_int) -> c_int {
-    call!(BOTLIB_AAS_ALTERNATIVE_ROUTE_GOAL, r(start), startareanum, r(goal), goalareanum, travelflags, slm(altroutegoals), n(altroutegoals), type_) as c_int
+pub fn trap_AAS_AlternativeRouteGoals(
+    start: &vec3_t,
+    startareanum: c_int,
+    goal: &vec3_t,
+    goalareanum: c_int,
+    travelflags: c_int,
+    altroutegoals: &mut [aas_altroutegoal_t],
+    type_: c_int,
+) -> c_int {
+    call!(
+        BOTLIB_AAS_ALTERNATIVE_ROUTE_GOAL,
+        r(start),
+        startareanum,
+        r(goal),
+        goalareanum,
+        travelflags,
+        slm(altroutegoals),
+        n(altroutegoals),
+        type_
+    ) as c_int
 }
 
 pub fn trap_AAS_Swimming(origin: &vec3_t) -> c_int {
     call!(BOTLIB_AAS_SWIMMING, r(origin)) as c_int
 }
 
-pub fn trap_AAS_PredictClientMovement(move_: &mut aas_clientmove_t, entnum: c_int, origin: &vec3_t, presencetype: c_int, onground: c_int, velocity: &vec3_t, cmdmove: &vec3_t, cmdframes: c_int, maxframes: c_int, frametime: f32, stopevent: c_int, stopareanum: c_int, visualize: c_int) -> c_int {
-    call!(BOTLIB_AAS_PREDICT_CLIENT_MOVEMENT, m(move_), entnum, r(origin), presencetype, onground, r(velocity), r(cmdmove), cmdframes, maxframes, fl(frametime), stopevent, stopareanum, visualize) as c_int
+pub fn trap_AAS_PredictClientMovement(
+    move_: &mut aas_clientmove_t,
+    entnum: c_int,
+    origin: &vec3_t,
+    presencetype: c_int,
+    onground: c_int,
+    velocity: &vec3_t,
+    cmdmove: &vec3_t,
+    cmdframes: c_int,
+    maxframes: c_int,
+    frametime: f32,
+    stopevent: c_int,
+    stopareanum: c_int,
+    visualize: c_int,
+) -> c_int {
+    call!(
+        BOTLIB_AAS_PREDICT_CLIENT_MOVEMENT,
+        m(move_),
+        entnum,
+        r(origin),
+        presencetype,
+        onground,
+        r(velocity),
+        r(cmdmove),
+        cmdframes,
+        maxframes,
+        fl(frametime),
+        stopevent,
+        stopareanum,
+        visualize
+    ) as c_int
 }
 
 pub fn trap_EA_SayTeam(client: c_int, str_: &CStr) {
@@ -610,9 +723,29 @@ pub fn trap_BotNumInitialChats(chatstate: c_int, type_: &CStr) -> c_int {
     call!(BOTLIB_AI_NUM_INITIAL_CHATS, chatstate, s(type_)) as c_int
 }
 
-pub fn trap_BotReplyChat(chatstate: c_int, message: &CStr, mcontext: c_int, vcontext: c_int, vars: [Option<&CStr>; 8]) -> c_int {
+pub fn trap_BotReplyChat(
+    chatstate: c_int,
+    message: &CStr,
+    mcontext: c_int,
+    vcontext: c_int,
+    vars: [Option<&CStr>; 8],
+) -> c_int {
     let v = vars.map(os);
-    call!(BOTLIB_AI_REPLY_CHAT, chatstate, s(message), mcontext, vcontext, v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]) as c_int
+    call!(
+        BOTLIB_AI_REPLY_CHAT,
+        chatstate,
+        s(message),
+        mcontext,
+        vcontext,
+        v[0],
+        v[1],
+        v[2],
+        v[3],
+        v[4],
+        v[5],
+        v[6],
+        v[7]
+    ) as c_int
 }
 
 pub fn trap_BotEnterChat(chatstate: c_int, client: c_int, sendto: c_int) {
@@ -702,7 +835,14 @@ pub fn trap_BotChooseLTGItem(goalstate: c_int, origin: &vec3_t, inventory: &[c_i
     call!(BOTLIB_AI_CHOOSE_LTG_ITEM, goalstate, r(origin), sl(inventory), travelflags) as c_int
 }
 
-pub fn trap_BotChooseNBGItem(goalstate: c_int, origin: &vec3_t, inventory: &[c_int], travelflags: c_int, ltg: Option<&bot_goal_t>, maxtime: f32) -> c_int {
+pub fn trap_BotChooseNBGItem(
+    goalstate: c_int,
+    origin: &vec3_t,
+    inventory: &[c_int],
+    travelflags: c_int,
+    ltg: Option<&bot_goal_t>,
+    maxtime: f32,
+) -> c_int {
     call!(BOTLIB_AI_CHOOSE_NBG_ITEM, goalstate, r(origin), sl(inventory), travelflags, or(ltg), fl(maxtime)) as c_int
 }
 
@@ -710,7 +850,12 @@ pub fn trap_BotTouchingGoal(origin: &vec3_t, goal: &bot_goal_t) -> c_int {
     call!(BOTLIB_AI_TOUCHING_GOAL, r(origin), r(goal)) as c_int
 }
 
-pub fn trap_BotItemGoalInVisButNotVisible(viewer: c_int, eye: &vec3_t, viewangles: &vec3_t, goal: &bot_goal_t) -> c_int {
+pub fn trap_BotItemGoalInVisButNotVisible(
+    viewer: c_int,
+    eye: &vec3_t,
+    viewangles: &vec3_t,
+    goal: &bot_goal_t,
+) -> c_int {
     call!(BOTLIB_AI_ITEM_GOAL_IN_VIS_BUT_NOT_VISIBLE, viewer, r(eye), r(viewangles), r(goal)) as c_int
 }
 
@@ -779,11 +924,23 @@ pub fn trap_BotResetLastAvoidReach(movestate: c_int) {
     call!(BOTLIB_AI_RESET_LAST_AVOID_REACH, movestate);
 }
 
-pub fn trap_BotMovementViewTarget(movestate: c_int, goal: &bot_goal_t, travelflags: c_int, lookahead: f32, target: &mut vec3_t) -> c_int {
+pub fn trap_BotMovementViewTarget(
+    movestate: c_int,
+    goal: &bot_goal_t,
+    travelflags: c_int,
+    lookahead: f32,
+    target: &mut vec3_t,
+) -> c_int {
     call!(BOTLIB_AI_MOVEMENT_VIEW_TARGET, movestate, r(goal), travelflags, fl(lookahead), m(target)) as c_int
 }
 
-pub fn trap_BotPredictVisiblePosition(origin: &vec3_t, areanum: c_int, goal: &bot_goal_t, travelflags: c_int, target: &mut vec3_t) -> c_int {
+pub fn trap_BotPredictVisiblePosition(
+    origin: &vec3_t,
+    areanum: c_int,
+    goal: &bot_goal_t,
+    travelflags: c_int,
+    target: &mut vec3_t,
+) -> c_int {
     call!(BOTLIB_AI_PREDICT_VISIBLE_POSITION, r(origin), areanum, r(goal), travelflags, m(target)) as c_int
 }
 
@@ -823,8 +980,14 @@ pub fn trap_BotResetWeaponState(weaponstate: c_int) {
     call!(BOTLIB_AI_RESET_WEAPON_STATE, weaponstate);
 }
 
-pub fn trap_GeneticParentsAndChildSelection(ranks: &mut [f32], parent1: &mut c_int, parent2: &mut c_int, child: &mut c_int) -> c_int {
-    call!(BOTLIB_AI_GENETIC_PARENTS_AND_CHILD_SELECTION, n(ranks), slm(ranks), m(parent1), m(parent2), m(child)) as c_int
+pub fn trap_GeneticParentsAndChildSelection(
+    ranks: &mut [f32],
+    parent1: &mut c_int,
+    parent2: &mut c_int,
+    child: &mut c_int,
+) -> c_int {
+    call!(BOTLIB_AI_GENETIC_PARENTS_AND_CHILD_SELECTION, n(ranks), slm(ranks), m(parent1), m(parent2), m(child))
+        as c_int
 }
 
 // Not declared in g_local.h; defined in g_syscalls.c all the same.

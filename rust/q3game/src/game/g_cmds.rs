@@ -105,13 +105,16 @@ pub unsafe fn DeathmatchScoreboardMessage(ent: *mut gentity_t, g: &mut Game) {
         i += 1;
     }
 
-    trap_SendServerCommand(ent_num(ent), cs(va!(
+    trap_SendServerCommand(
+        ent_num(ent),
+        cs(va!(
             c!("scores %i %i %i%s"),
             i,
             g.level.teamScores[TEAM_RED as usize],
             g.level.teamScores[TEAM_BLUE as usize],
             string.as_ptr(),
-        )));
+        )),
+    );
 }
 
 /*
@@ -520,7 +523,10 @@ pub unsafe extern "C" fn BroadcastTeamChange(client: *mut gclient_t, oldTeam: c_
     } else if (*client).sess.sessionTeam == TEAM_BLUE {
         trap_SendServerCommand(-1, cs(va!(c!("cp \"%s^7 joined the blue team.\n\""), (*client).pers.netname.as_ptr())));
     } else if (*client).sess.sessionTeam == TEAM_SPECTATOR && oldTeam != TEAM_SPECTATOR {
-        trap_SendServerCommand(-1, cs(va!(c!("cp \"%s^7 joined the spectators.\n\""), (*client).pers.netname.as_ptr())));
+        trap_SendServerCommand(
+            -1,
+            cs(va!(c!("cp \"%s^7 joined the spectators.\n\""), (*client).pers.netname.as_ptr())),
+        );
     } else if (*client).sess.sessionTeam == TEAM_FREE {
         trap_SendServerCommand(-1, cs(va!(c!("cp \"%s^7 joined the battle.\n\""), (*client).pers.netname.as_ptr())));
     }
@@ -851,19 +857,28 @@ unsafe fn G_SayTo(
         return;
     }
 
-    trap_SendServerCommand(ent_num(other), cs(va!(
+    trap_SendServerCommand(
+        ent_num(other),
+        cs(va!(
             c!("%s \"%s%c%c%s\""),
             if mode == SAY_TEAM { c!("tchat") } else { c!("chat") },
             name,
             Q_COLOR_ESCAPE as c_int,
             color,
             message,
-        )));
+        )),
+    );
 }
 
 // #define EC		"\x19"
 
-pub unsafe fn G_Say(ent: *mut gentity_t, target: *mut gentity_t, mut mode: c_int, chatText: *const c_char, g: &mut Game) {
+pub unsafe fn G_Say(
+    ent: *mut gentity_t,
+    target: *mut gentity_t,
+    mut mode: c_int,
+    chatText: *const c_char,
+    g: &mut Game,
+) {
     let mut j: c_int;
     let mut other: *mut gentity_t;
     let color: c_int;
@@ -1016,7 +1031,8 @@ unsafe fn Cmd_Tell_f(ent: *mut gentity_t, g: &mut Game) {
 
     p = ConcatArgs(2, g);
 
-    g_logprintf!(g, 
+    g_logprintf!(
+        g,
         c!("tell: %s to %s: %s\n"),
         (*(*ent).client).pers.netname.as_ptr(),
         (*(*target).client).pers.netname.as_ptr(),
@@ -1070,7 +1086,8 @@ pub unsafe fn G_Voice(
     target: *mut gentity_t,
     mut mode: c_int,
     id: *const c_char,
-    voiceonly: qboolean, g: &mut Game
+    voiceonly: qboolean,
+    g: &mut Game,
 ) {
     let mut j: c_int;
     let mut other: *mut gentity_t;
@@ -1147,7 +1164,8 @@ unsafe fn Cmd_VoiceTell_f(ent: *mut gentity_t, voiceonly: qboolean, g: &mut Game
 
     id = ConcatArgs(2, g);
 
-    g_logprintf!(g, 
+    g_logprintf!(
+        g,
         c!("vtell: %s to %s: %s\n"),
         (*(*ent).client).pers.netname.as_ptr(),
         (*(*target).client).pers.netname.as_ptr(),
@@ -1195,14 +1213,16 @@ unsafe fn Cmd_VoiceTaunt_f(ent: *mut gentity_t, g: &mut Game) {
             // who is the person I just killed
             if (*(*who).client).lasthurt_mod == MOD_GAUNTLET {
                 if ((*who).r.svFlags & SVF_BOT) == 0 {
-                    G_Voice(ent, who, SAY_TELL, VOICECHAT_KILLGAUNTLET, qfalse, g); // and I killed them with a gauntlet
+                    G_Voice(ent, who, SAY_TELL, VOICECHAT_KILLGAUNTLET, qfalse, g);
+                    // and I killed them with a gauntlet
                 }
                 if ((*ent).r.svFlags & SVF_BOT) == 0 {
                     G_Voice(ent, ent, SAY_TELL, VOICECHAT_KILLGAUNTLET, qfalse, g);
                 }
             } else {
                 if ((*who).r.svFlags & SVF_BOT) == 0 {
-                    G_Voice(ent, who, SAY_TELL, VOICECHAT_KILLINSULT, qfalse, g); // and I killed them with something else
+                    G_Voice(ent, who, SAY_TELL, VOICECHAT_KILLINSULT, qfalse, g);
+                    // and I killed them with something else
                 }
                 if ((*ent).r.svFlags & SVF_BOT) == 0 {
                     G_Voice(ent, ent, SAY_TELL, VOICECHAT_KILLINSULT, qfalse, g);
@@ -1561,7 +1581,10 @@ pub unsafe fn Cmd_CallTeamVote_f(ent: *mut gentity_t, g: &mut Game) {
                     i += 1;
                 }
                 if i >= g.level.maxclients {
-                    trap_SendServerCommand(ent_num(ent), cs(va!(c!("print \"%s is not a valid player on your team.\n\""), arg2_p)));
+                    trap_SendServerCommand(
+                        ent_num(ent),
+                        cs(va!(c!("print \"%s is not a valid player on your team.\n\""), arg2_p)),
+                    );
                     return;
                 }
             }
@@ -1585,7 +1608,10 @@ pub unsafe fn Cmd_CallTeamVote_f(ent: *mut gentity_t, g: &mut Game) {
     while i < g.level.maxclients {
         let cl = g.level.clients.offset(i as isize);
         if (*cl).pers.connected != CON_DISCONNECTED && (*cl).sess.sessionTeam == team {
-            trap_SendServerCommand(i, cs(va!(c!("print \"%s called a team vote.\n\""), (*(*ent).client).pers.netname.as_ptr())));
+            trap_SendServerCommand(
+                i,
+                cs(va!(c!("print \"%s called a team vote.\n\""), (*(*ent).client).pers.netname.as_ptr())),
+            );
         }
         i += 1;
     }

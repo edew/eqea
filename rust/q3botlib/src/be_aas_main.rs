@@ -24,15 +24,17 @@ const MAX_PATH: usize = MAX_QPATH;
 
 // defined in other botlib files
 use crate::be_aas_bspq3::{AAS_DumpBSPData, AAS_LoadBSPFile};
-use crate::be_aas_cluster::{AAS_InitClustering};
+use crate::be_aas_cluster::AAS_InitClustering;
 use crate::be_aas_entity::{AAS_InvalidateEntities, AAS_ResetEntityLinks, AAS_UnlinkInvalidEntities};
 use crate::be_aas_file::{AAS_DumpAASData, AAS_LoadAASFile, AAS_WriteAASFile};
-use crate::be_aas_move::{AAS_InitSettings};
-use crate::be_aas_optimize::{AAS_Optimize};
+use crate::be_aas_move::AAS_InitSettings;
+use crate::be_aas_optimize::AAS_Optimize;
 use crate::be_aas_reach::{AAS_ContinueInitReachability, AAS_InitReachability};
 use crate::be_aas_route::{AAS_FreeRoutingCaches, AAS_InitRouting, AAS_RoutingInfo, AAS_WriteRouteCache};
 use crate::be_aas_routealt::{AAS_InitAlternativeRouting, AAS_ShutdownAlternativeRouting};
-use crate::be_aas_sample::{AAS_FreeAASLinkHeap, AAS_FreeAASLinkedEntities, AAS_InitAASLinkHeap, AAS_InitAASLinkedEntities};
+use crate::be_aas_sample::{
+    AAS_FreeAASLinkHeap, AAS_FreeAASLinkedEntities, AAS_InitAASLinkHeap, AAS_InitAASLinkedEntities,
+};
 
 /// The AAS world (be_aas_main.c's `aasworld`, an aas_t) and the rest of
 /// the be_aas_*.c files' globals: the AAS subsystem's state. Its entry

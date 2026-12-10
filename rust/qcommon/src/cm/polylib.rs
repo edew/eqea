@@ -7,9 +7,9 @@ use std::mem::size_of;
 use std::ptr::{addr_of_mut, copy_nonoverlapping, null_mut, write_bytes};
 
 use super::*;
-use q3shared::c;
 use crate::common::{Z_Free, ERR_DROP, ERR_FATAL};
 use crate::sys::{vec3_t, vec_t, winding_t};
+use q3shared::c;
 
 pub const MAX_POINTS_ON_WINDING: usize = 64;
 pub const SIDE_FRONT: c_int = 0;
@@ -20,7 +20,6 @@ pub const CLIP_EPSILON: f32 = 0.1;
 pub const MAX_MAP_BOUNDS: f32 = 65535.0;
 pub const ON_EPSILON: f32 = 0.1;
 
-
 /// w->p[i], keeping the whole allocation's provenance (p is variable-sized).
 #[inline]
 pub unsafe fn wp(w: *mut winding_t, i: c_int) -> *mut vec3_t {
@@ -30,12 +29,7 @@ pub unsafe fn wp(w: *mut winding_t, i: c_int) -> *mut vec3_t {
 pub unsafe extern "C" fn pw(w: *mut winding_t) {
     for i in 0..(*w).numpoints {
         let p = &*wp(w, i);
-        printf(
-            c!("(%5.1f, %5.1f, %5.1f)\n"),
-            p[0] as f64,
-            p[1] as f64,
-            p[2] as f64,
-        );
+        printf(c!("(%5.1f, %5.1f, %5.1f)\n"), p[0] as f64, p[1] as f64, p[2] as f64);
     }
 }
 
@@ -48,9 +42,7 @@ pub unsafe fn AllocWinding(points: c_int) -> *mut winding_t {
         c.c_peak_windings = c.c_active_windings;
     }
     // sizeof(vec_t)*3*points + sizeof(int), in size_t, stored in an int
-    let s = (size_of::<vec_t>() * 3)
-        .wrapping_mul(points as isize as usize)
-        .wrapping_add(size_of::<c_int>()) as c_int;
+    let s = (size_of::<vec_t>() * 3).wrapping_mul(points as isize as usize).wrapping_add(size_of::<c_int>()) as c_int;
     let w = Z_Malloc(s) as *mut winding_t;
     write_bytes(w as *mut u8, 0, s as isize as usize);
     w
@@ -270,19 +262,12 @@ pub unsafe extern "C" fn ClipWindingEpsilon(
     if (*f).numpoints > maxpts || (*b).numpoints > maxpts {
         com_error!(ERR_DROP, c!("ClipWinding: points exceeded estimate"));
     }
-    if (*f).numpoints > MAX_POINTS_ON_WINDING as c_int
-        || (*b).numpoints > MAX_POINTS_ON_WINDING as c_int
-    {
+    if (*f).numpoints > MAX_POINTS_ON_WINDING as c_int || (*b).numpoints > MAX_POINTS_ON_WINDING as c_int {
         com_error!(ERR_DROP, c!("ClipWinding: MAX_POINTS_ON_WINDING"));
     }
 }
 
-pub unsafe extern "C" fn ChopWindingInPlace(
-    inout: *mut *mut winding_t,
-    normal: *mut f32,
-    dist: f32,
-    epsilon: f32,
-) {
+pub unsafe extern "C" fn ChopWindingInPlace(inout: *mut *mut winding_t, normal: *mut f32, dist: f32, epsilon: f32) {
     let normal = v3(normal);
     let inw = *inout;
     let mut dists = [0f32; MAX_POINTS_ON_WINDING + 4];

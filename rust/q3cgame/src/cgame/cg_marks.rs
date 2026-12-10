@@ -27,7 +27,6 @@ MARK POLYS
 ===================================================================
 */
 
-
 /*
 ===================
 CG_InitMarkPolys
@@ -486,7 +485,12 @@ pub unsafe extern "C" fn CG_AddParticleToScene(cx: Cx, p: *mut cparticle_t, org:
 /// particle rolls, else along the view's right and up.
 unsafe fn sprite_quad(
     mut cx: Cx,
-    verts: &mut [polyVert_t; 4], p: *const cparticle_t, org: *const vec_t, width: f32, height: f32, rr: &vec3_t,
+    verts: &mut [polyVert_t; 4],
+    p: *const cparticle_t,
+    org: *const vec_t,
+    width: f32,
+    height: f32,
+    rr: &vec3_t,
     ru: &vec3_t,
 ) {
     let mut point: vec3_t = [0.0; 3];
@@ -524,7 +528,6 @@ unsafe fn sprite_quad(
     }
     pvert(&mut verts[3], &point, 1.0, 0.0, m);
 }
-
 
 /// Puts a particle back on the free list.
 #[inline(always)]

@@ -9,21 +9,19 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
-use crate::tr_main::Renderer;
 use crate::tr_backend::{GL_Bind, GL_Cull, GL_SelectTexture, GL_State, GL_TexEnv};
 use crate::tr_init::{
-    glState, r_debugSort, r_lightmap, r_offsetFactor, r_offsetUnits, r_primitives,
-    r_shownormals, r_showtris, r_uiFullScreen, r_vertexLight,
+    glState, r_debugSort, r_lightmap, r_offsetFactor, r_offsetUnits, r_primitives, r_shownormals, r_showtris,
+    r_uiFullScreen, r_vertexLight,
 };
+use crate::tr_main::Renderer;
 
 use crate::tr_shade_calc::{
-    RB_CalcAlphaFromEntity, RB_CalcAlphaFromOneMinusEntity, RB_CalcColorFromEntity,
-    RB_CalcColorFromOneMinusEntity, RB_CalcDiffuseColor, RB_CalcEnvironmentTexCoords,
-    RB_CalcFogTexCoords, RB_CalcModulateAlphasByFog, RB_CalcModulateColorsByFog,
-    RB_CalcModulateRGBAsByFog, RB_CalcRotateTexCoords, RB_CalcScaleTexCoords,
-    RB_CalcScrollTexCoords, RB_CalcSpecularAlpha, RB_CalcStretchTexCoords,
-    RB_CalcTransformTexCoords, RB_CalcTurbulentTexCoords, RB_CalcWaveAlpha, RB_CalcWaveColor,
-    RB_DeformTessGeometry,
+    RB_CalcAlphaFromEntity, RB_CalcAlphaFromOneMinusEntity, RB_CalcColorFromEntity, RB_CalcColorFromOneMinusEntity,
+    RB_CalcDiffuseColor, RB_CalcEnvironmentTexCoords, RB_CalcFogTexCoords, RB_CalcModulateAlphasByFog,
+    RB_CalcModulateColorsByFog, RB_CalcModulateRGBAsByFog, RB_CalcRotateTexCoords, RB_CalcScaleTexCoords,
+    RB_CalcScrollTexCoords, RB_CalcSpecularAlpha, RB_CalcStretchTexCoords, RB_CalcTransformTexCoords,
+    RB_CalcTurbulentTexCoords, RB_CalcWaveAlpha, RB_CalcWaveColor, RB_DeformTessGeometry,
 };
 use crate::tr_shadows::RB_ShadowTessEnd;
 use q3shared::q_math::Q_fabs;
@@ -38,11 +36,7 @@ pub struct ShadeState {
 
 impl ShadeState {
     pub(crate) const fn new() -> Self {
-        ShadeState {
-            c_vertexes: 0,
-            c_begins: 0,
-            setArraysOnce: qfalse,
-        }
+        ShadeState { c_vertexes: 0, c_begins: 0, setArraysOnce: qfalse }
     }
 }
 
@@ -64,16 +58,8 @@ unsafe fn R_ArrayElementDiscrete(r: &mut Renderer, index: GLint) {
     let index = index as usize;
     qgl().Color4ubv(r.tess.svars.colors[index].as_ptr());
     if glState.currenttmu != 0 {
-        qgl().MultiTexCoord2fARB(
-            0,
-            r.tess.svars.texcoords[0][index][0],
-            r.tess.svars.texcoords[0][index][1]
-        );
-        qgl().MultiTexCoord2fARB(
-            1,
-            r.tess.svars.texcoords[1][index][0],
-            r.tess.svars.texcoords[1][index][1]
-        );
+        qgl().MultiTexCoord2fARB(0, r.tess.svars.texcoords[0][index][0], r.tess.svars.texcoords[0][index][1]);
+        qgl().MultiTexCoord2fARB(1, r.tess.svars.texcoords[1][index][0], r.tess.svars.texcoords[1][index][1]);
     } else {
         qgl().TexCoord2fv(r.tess.svars.texcoords[0][index].as_ptr());
     }
@@ -1045,7 +1031,6 @@ pub unsafe fn RB_StageIteratorVertexLitTexture(r: &mut Renderer) {
 pub unsafe fn RB_StageIteratorLightmappedMultitexture(r: &mut Renderer) {
     let input: *mut shaderCommands_t = addr_of_mut!(r.tess);
 
-
     //
     // set face culling appropriately
     //
@@ -1157,7 +1142,8 @@ pub(crate) unsafe fn RB_EndSurface(r: &mut Renderer) {
     r.backEnd.pc.c_shaders = r.backEnd.pc.c_shaders.wrapping_add(1);
     r.backEnd.pc.c_vertexes = r.backEnd.pc.c_vertexes.wrapping_add(r.tess.numVertexes);
     r.backEnd.pc.c_indexes = r.backEnd.pc.c_indexes.wrapping_add(r.tess.numIndexes);
-    r.backEnd.pc.c_totalIndexes = r.backEnd.pc.c_totalIndexes.wrapping_add(r.tess.numIndexes.wrapping_mul(r.tess.numPasses));
+    r.backEnd.pc.c_totalIndexes =
+        r.backEnd.pc.c_totalIndexes.wrapping_add(r.tess.numIndexes.wrapping_mul(r.tess.numPasses));
 
     //
     // call off to shader specific tess end function
@@ -1175,5 +1161,4 @@ pub(crate) unsafe fn RB_EndSurface(r: &mut Renderer) {
     }
     // clear shader so we can tell we don't have any unclosed surfaces
     r.tess.numIndexes = 0;
-
 }

@@ -12,10 +12,10 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
-use crate::tr_main::Renderer;
 use crate::tr_image::R_GetSkinByHandle;
 use crate::tr_init::{r_lodbias, r_lodscale, r_shadows};
 use crate::tr_light::R_SetupEntityLighting;
+use crate::tr_main::Renderer;
 use crate::tr_main::{R_AddDrawSurf, R_CullLocalBox, R_CullLocalPointAndRadius};
 use crate::tr_shader::R_GetShaderByHandle;
 use q3shared::q_math::RadiusFromBounds;
@@ -197,8 +197,8 @@ pub(crate) unsafe fn R_ComputeFogNum(r: &mut Renderer, header: *mut md3Header_t,
     }
 
     // FIXME: non-normalized axis issues
-    let md3Frame = ((header as *mut byte).offset((*header).ofsFrames as isize) as *mut md3Frame_t)
-        .offset((*ent).e.frame as isize);
+    let md3Frame =
+        ((header as *mut byte).offset((*header).ofsFrames as isize) as *mut md3Frame_t).offset((*ent).e.frame as isize);
     VectorAdd(&(*ent).e.origin, &(*md3Frame).localOrigin, &mut localOrigin);
     for i in 1..(*r.tr.world).numfogs {
         let fog = (*r.tr.world).fogs.offset(i as isize);

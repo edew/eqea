@@ -19,8 +19,8 @@ use super::*;
 
 pub use q3types::q_shared_h::*;
 // names the including module also has from q3shared: the header's here
-pub use q3types::q_shared_h::{Q_COLOR_ESCAPE, PITCH, ROLL, YAW};
 pub use q3types::q_shared_h::_flag_status as flagStatus_t;
+pub use q3types::q_shared_h::{PITCH, Q_COLOR_ESCAPE, ROLL, YAW};
 
 // ---- the function-like macros and static inline functions ----------------
 

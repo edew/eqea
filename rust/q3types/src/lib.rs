@@ -8,13 +8,7 @@
 //! bg_public.h is not here: it differs between baseq3 and Team Arena
 //! (MISSIONPACK), so its types stay in q3bg.
 #![no_std]
-#![allow(
-    non_camel_case_types,
-    non_snake_case,
-    non_upper_case_globals,
-    dead_code,
-    unused_imports
-)]
+#![allow(non_camel_case_types, non_snake_case, non_upper_case_globals, dead_code, unused_imports)]
 #![allow(clippy::all)]
 
 pub mod aasfile_h;

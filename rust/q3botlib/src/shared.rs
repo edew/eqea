@@ -4,7 +4,6 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
-
 use std::ffi::{c_char, c_int};
 
 pub use crate::types::*;
@@ -15,7 +14,7 @@ pub use q3shared::q_math::{
     RadiusFromBounds, RotatePointAroundVector, VectorNormalize, VectorNormalize2,
 };
 pub use q3shared::q_shared::{
-    COM_Compress, COM_StripExtension, Q_strcat, Q_stricmp, Q_stricmpn, Q_strncmp, Q_strncpyz, Q_strlwr, Q_strupr,
+    COM_Compress, COM_StripExtension, Q_strcat, Q_stricmp, Q_stricmpn, Q_strlwr, Q_strncmp, Q_strncpyz, Q_strupr,
 };
 pub use std::ptr::{addr_of, addr_of_mut, null, null_mut};
 

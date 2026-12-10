@@ -319,7 +319,11 @@ pub unsafe extern "C" fn BotAI_GetEntityState(entityNum: c_int, state: *mut enti
 BotAI_GetSnapshotEntity
 ==================
 */
-pub unsafe extern "C" fn BotAI_GetSnapshotEntity(clientNum: c_int, sequence: c_int, state: *mut entityState_t) -> c_int {
+pub unsafe extern "C" fn BotAI_GetSnapshotEntity(
+    clientNum: c_int,
+    sequence: c_int,
+    state: *mut entityState_t,
+) -> c_int {
     let entNum: c_int;
 
     entNum = trap_BotGetSnapshotEntity(clientNum, sequence);
@@ -517,15 +521,14 @@ pub unsafe fn BotInterbreedBots(g: &mut Game) {
     // get rankings for all the bots
     for i in 0..MAX_CLIENTS as usize {
         if !g.ai.botstates[i].is_null() && (*g.ai.botstates[i]).inuse != 0 {
-            ranks[i] = (*g.ai.botstates[i]).num_kills.wrapping_mul(2).wrapping_sub((*g.ai.botstates[i]).num_deaths) as f32;
+            ranks[i] =
+                (*g.ai.botstates[i]).num_kills.wrapping_mul(2).wrapping_sub((*g.ai.botstates[i]).num_deaths) as f32;
         } else {
             ranks[i] = -1.0;
         }
     }
 
-    if trap_GeneticParentsAndChildSelection(&mut ranks, &mut parent1, &mut parent2, &mut child)
-        != 0
-    {
+    if trap_GeneticParentsAndChildSelection(&mut ranks, &mut parent1, &mut parent2, &mut child) != 0 {
         trap_BotInterbreedGoalFuzzyLogic(
             (*g.ai.botstates[parent1 as usize]).gs,
             (*g.ai.botstates[parent2 as usize]).gs,
@@ -624,13 +627,16 @@ pub unsafe fn BotInterbreeding(g: &mut Game) {
     //add a number of bots using the desired bot character
     let mut i: c_int = 0;
     while i < bot_interbreedbots.integer {
-        trap_SendConsoleCommand(EXEC_INSERT as c_int, cs(va!(
+        trap_SendConsoleCommand(
+            EXEC_INSERT as c_int,
+            cs(va!(
                 c!("addbot %s 4 free %i %s%d\n"),
                 bot_interbreedchar.string.as_ptr(),
                 i.wrapping_mul(50),
                 bot_interbreedchar.string.as_ptr(),
                 i,
-            )));
+            )),
+        );
         i += 1;
     }
     //
@@ -934,8 +940,7 @@ pub unsafe extern "C" fn BotUpdateInput(bs: *mut bot_state_t, time: c_int, elaps
 
     //add the delta angles to the bot's current view angles
     for j in 0..3usize {
-        (*bs).viewangles[j] =
-            AngleMod(((*bs).viewangles[j] as f64 + SHORT2ANGLE((*bs).cur_ps.delta_angles[j])) as f32);
+        (*bs).viewangles[j] = AngleMod(((*bs).viewangles[j] as f64 + SHORT2ANGLE((*bs).cur_ps.delta_angles[j])) as f32);
     }
     //change the bot view angles
     BotChangeViewAngles(bs, elapsed_time as f32 / 1000.0);
@@ -951,8 +956,7 @@ pub unsafe extern "C" fn BotUpdateInput(bs: *mut bot_state_t, time: c_int, elaps
     BotInputToUserCommand(&mut bi, &mut (*bs).lastucmd, (*bs).cur_ps.delta_angles.as_mut_ptr(), time);
     //subtract the delta angles
     for j in 0..3usize {
-        (*bs).viewangles[j] =
-            AngleMod(((*bs).viewangles[j] as f64 - SHORT2ANGLE((*bs).cur_ps.delta_angles[j])) as f32);
+        (*bs).viewangles[j] = AngleMod(((*bs).viewangles[j] as f64 - SHORT2ANGLE((*bs).cur_ps.delta_angles[j])) as f32);
     }
 }
 
@@ -1070,8 +1074,7 @@ pub unsafe fn BotAI(client: c_int, thinktime: f32, g: &mut Game) -> c_int {
     }
     //add the delta angles to the bot's current view angles
     for j in 0..3usize {
-        (*bs).viewangles[j] =
-            AngleMod(((*bs).viewangles[j] as f64 + SHORT2ANGLE((*bs).cur_ps.delta_angles[j])) as f32);
+        (*bs).viewangles[j] = AngleMod(((*bs).viewangles[j] as f64 + SHORT2ANGLE((*bs).cur_ps.delta_angles[j])) as f32);
     }
     //increase the local time of the bot
     (*bs).ltime += thinktime;
@@ -1090,8 +1093,7 @@ pub unsafe fn BotAI(client: c_int, thinktime: f32, g: &mut Game) -> c_int {
     trap_EA_SelectWeapon((*bs).client, (*bs).weaponnum);
     //subtract the delta angles
     for j in 0..3usize {
-        (*bs).viewangles[j] =
-            AngleMod(((*bs).viewangles[j] as f64 - SHORT2ANGLE((*bs).cur_ps.delta_angles[j])) as f32);
+        (*bs).viewangles[j] = AngleMod(((*bs).viewangles[j] as f64 - SHORT2ANGLE((*bs).cur_ps.delta_angles[j])) as f32);
     }
     //everything was ok
     qtrue as c_int
@@ -1554,7 +1556,9 @@ pub unsafe fn BotAIStartFrame(time: c_int, g: &mut Game) -> c_int {
             {
                 // never link prox mine triggers
                 if (*ent).r.contents == CONTENTS_TRIGGER {
-                    if (*ent).touch.map(|f| f as *const () as usize) == Some(ProximityMine_Trigger as *const () as usize) {
+                    if (*ent).touch.map(|f| f as *const () as usize)
+                        == Some(ProximityMine_Trigger as *const () as usize)
+                    {
                         trap_BotLibUpdateEntity(i, None);
                         continue;
                     }

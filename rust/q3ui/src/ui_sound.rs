@@ -43,7 +43,6 @@ pub struct soundOptionsInfo_t {
     back: menubitmap_s,
 }
 
-
 /*
 =================
 UI_SoundOptionsMenu_Event

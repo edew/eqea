@@ -19,7 +19,7 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
-use crate::cl_main::{client};
+use crate::cl_main::client;
 use q3shared::cvar::{CvarCell, CvarRef};
 use std::ffi::{c_char, c_int, c_short};
 
@@ -30,7 +30,6 @@ use crate::cl_keys::{Field_BigDraw, Field_Draw, KEYS};
 use crate::cl_main::{cl_conXOffset, cl_noprint, CL_StartDemoLoop};
 use crate::cl_scrn::{SCR_AdjustFrom640, SCR_DrawBigString, SCR_DrawPic, SCR_DrawSmallChar, SCR_FillRect};
 use crate::shared::*;
-
 
 pub const NUM_CON_TIMES: c_int = 4;
 
@@ -587,7 +586,8 @@ pub unsafe fn Con_DrawNotify(con: &mut console_t) {
             }
             text = con.text.as_ptr().offset(((i % con.totallines) * con.linewidth) as isize);
 
-            if client!().cl.snap.ps.pm_type != PM_INTERMISSION as c_int && (client!().cls.keyCatchers & (KEYCATCH_UI | KEYCATCH_CGAME)) != 0
+            if client!().cl.snap.ps.pm_type != PM_INTERMISSION as c_int
+                && (client!().cls.keyCatchers & (KEYCATCH_UI | KEYCATCH_CGAME)) != 0
             {
                 break 'line;
             }
@@ -821,14 +821,16 @@ pub unsafe fn Con_RunConsole() {
 
     // scroll towards the destination height
     if con.finalFrac < con.displayFrac {
-        con.displayFrac =
-            (con.displayFrac as f64 - (con_conspeed.get().value() * client!().cls.realFrametime as f32) as f64 * 0.001) as f32;
+        con.displayFrac = (con.displayFrac as f64
+            - (con_conspeed.get().value() * client!().cls.realFrametime as f32) as f64 * 0.001)
+            as f32;
         if con.finalFrac > con.displayFrac {
             con.displayFrac = con.finalFrac;
         }
     } else if con.finalFrac > con.displayFrac {
-        con.displayFrac =
-            (con.displayFrac as f64 + (con_conspeed.get().value() * client!().cls.realFrametime as f32) as f64 * 0.001) as f32;
+        con.displayFrac = (con.displayFrac as f64
+            + (con_conspeed.get().value() * client!().cls.realFrametime as f32) as f64 * 0.001)
+            as f32;
         if con.finalFrac < con.displayFrac {
             con.displayFrac = con.finalFrac;
         }

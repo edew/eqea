@@ -206,13 +206,13 @@ pub(crate) unsafe fn AAS_LoadAASFile(filename: *mut c_char, aasworld: &mut AasWo
     BLERR_NOERROR
 }
 
-
 pub(crate) unsafe fn AAS_WriteAASLump(
     fp: fileHandle_t,
     h: *mut aas_header_t,
     lumpnum: c_int,
     data: *mut c_void,
-    length: c_int, aasworld: &mut AasWorld,
+    length: c_int,
+    aasworld: &mut AasWorld,
 ) -> c_int {
     let lump = &mut (*h).lumps[lumpnum as usize];
 
@@ -257,7 +257,8 @@ pub(crate) unsafe fn AAS_WriteAASFile(filename: *mut c_char, aasworld: &mut AasW
                 &mut header,
                 $lump,
                 aasworld.$p.as_mut_ptr() as *mut c_void,
-                (aasworld.$n as i64 as u64).wrapping_mul(size_of::<$t>() as u64) as c_int, aasworld,
+                (aasworld.$n as i64 as u64).wrapping_mul(size_of::<$t>() as u64) as c_int,
+                aasworld,
             ) == 0
             {
                 return qfalse as qboolean;

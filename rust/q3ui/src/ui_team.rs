@@ -23,7 +23,6 @@ pub struct teammain_t {
     spectate: menutext_s,
 }
 
-
 /*
 ===============
 TeamMain_MenuEvent

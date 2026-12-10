@@ -58,14 +58,12 @@ pub unsafe extern "C" fn Com_Printf(msg: *const c_char) {
 // NeedCDAction, NeedCDKeyAction: #ifndef MISSIONPACK
 
 pub unsafe extern "C" fn UI_Argv(arg: c_int) -> *mut c_char {
-
     trap_Argv(arg, &mut ui().argvBuffer);
 
     ui().argvBuffer.as_mut_ptr()
 }
 
 pub unsafe extern "C" fn UI_Cvar_VariableString(var_name: *const c_char) -> *mut c_char {
-
     trap_Cvar_VariableStringBuffer(cstr_ptr(var_name), &mut ui().cvarBuffer);
 
     ui().cvarBuffer.as_mut_ptr()
@@ -235,7 +233,11 @@ unsafe fn UI_CalcPostGameStats() {
 
     newInfo.time = c_ftoi((time as f32 - trap_Cvar_VariableValue(c"ui_matchStartTime")) / 1000.0);
     // unchecked in the C (see the module doc)
-    if ui().cv.ui_currentMap.integer < 0 || ui().cv.ui_currentMap.integer >= MAX_MAPS || game < 0 || game >= MAX_GAMETYPES {
+    if ui().cv.ui_currentMap.integer < 0
+        || ui().cv.ui_currentMap.integer >= MAX_MAPS
+        || game < 0
+        || game >= MAX_GAMETYPES
+    {
         com_error!(
             ERR_DROP as c_int,
             c!("UI_CalcPostGameStats: map %i, game type %i out of range"),

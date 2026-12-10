@@ -49,7 +49,6 @@ pub struct demos_t {
     demolist: [*mut c_char; MAX_DEMOS as usize],
 }
 
-
 /*
 ===============
 Demos_MenuEvent
@@ -64,7 +63,10 @@ unsafe fn Demos_MenuEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
     match (*(ptr as *mut menucommon_s)).id {
         ID_GO => {
             UI_ForceMenuOff(ui);
-            trap_Cmd_ExecuteText(EXEC_APPEND as c_int, cstr_ptr(va!(c!("demo %s\n"), *(*s_demos).list.itemnames.offset((*s_demos).list.curvalue as isize))));
+            trap_Cmd_ExecuteText(
+                EXEC_APPEND as c_int,
+                cstr_ptr(va!(c!("demo %s\n"), *(*s_demos).list.itemnames.offset((*s_demos).list.curvalue as isize))),
+            );
         }
 
         ID_BACK => UI_PopMenu(ui),

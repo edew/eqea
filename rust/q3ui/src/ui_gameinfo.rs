@@ -118,7 +118,8 @@ unsafe fn UI_ParseInfos(pool: &mut Pool, mut buf: *mut c_char, max: c_int, infos
             Info_SetValueForKey(info.as_mut_ptr(), key.as_ptr(), token);
         }
         //NOTE: extra space for arena number
-        let slot = pool.UI_Alloc((strlen(info.as_ptr()) + strlen(c!("\\num\\")) + strlen(va!(c!("%d"), MAX_ARENAS)) + 1) as c_int);
+        let slot = pool
+            .UI_Alloc((strlen(info.as_ptr()) + strlen(c!("\\num\\")) + strlen(va!(c!("%d"), MAX_ARENAS)) + 1) as c_int);
         if !slot.is_null() {
             strcpy(slot, info.as_ptr());
             infos.push(slot);

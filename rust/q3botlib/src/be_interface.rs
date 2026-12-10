@@ -136,7 +136,7 @@ pub(crate) unsafe fn Export_BotLibShutdown() -> c_int {
     BotShutdownWeaponAI(); //be_ai_weap.c
     BotShutdownWeights(); //be_ai_weight.c
     BotShutdownCharacters(); //be_ai_char.c
-    //shut down aas
+                             //shut down aas
     AAS_Shutdown();
     //shut down bot elemantary actions
     EA_Shutdown();

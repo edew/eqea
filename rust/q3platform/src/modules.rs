@@ -81,7 +81,13 @@ macro_rules! native_module {
             static SAVED: ::std::sync::OnceLock<Box<[u8]>> = ::std::sync::OnceLock::new();
             $crate::modules::reset(&g, &SAVED)
         }
-        $crate::modules::NativeModule { name: $name, game: $game, dll_entry: $krate::dllEntry, vm_main: $krate::vmMain, reset }
+        $crate::modules::NativeModule {
+            name: $name,
+            game: $game,
+            dll_entry: $krate::dllEntry,
+            vm_main: $krate::vmMain,
+            reset,
+        }
     }};
 }
 

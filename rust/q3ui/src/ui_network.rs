@@ -17,7 +17,8 @@ const ID_NETWORK: c_int = 13;
 const ID_RATE: c_int = 14;
 const ID_BACK: c_int = 15;
 
-static rate_items: Table<[*const c_char; 6]> = Table([c!("<= 28.8K"), c!("33.6K"), c!("56K"), c!("ISDN"), c!("LAN/Cable/xDSL"), null()]);
+static rate_items: Table<[*const c_char; 6]> =
+    Table([c!("<= 28.8K"), c!("33.6K"), c!("56K"), c!("ISDN"), c!("LAN/Cable/xDSL"), null()]);
 
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -37,7 +38,6 @@ pub struct networkOptionsInfo_t {
 
     back: menubitmap_s,
 }
-
 
 /*
 =================
@@ -156,13 +156,7 @@ unsafe fn UI_NetworkOptionsMenu_Init() -> Box<networkOptionsInfo_t> {
         c!("DISPLAY"),
     );
     UI_NetworkOptionsMenu_Tab(&mut m.sound, QMF_RIGHT_JUSTIFY | QMF_PULSEIFFOCUS, ID_SOUND, 240, c!("SOUND"));
-    UI_NetworkOptionsMenu_Tab(
-        &mut m.network,
-        QMF_RIGHT_JUSTIFY,
-        ID_NETWORK,
-        240 + PROP_HEIGHT,
-        c!("NETWORK"),
-    );
+    UI_NetworkOptionsMenu_Tab(&mut m.network, QMF_RIGHT_JUSTIFY, ID_NETWORK, 240 + PROP_HEIGHT, c!("NETWORK"));
 
     y = 240 - 1 * (BIGCHAR_HEIGHT + 2);
     m.rate.generic.type_ = MTYPE_SPINCONTROL;
@@ -233,5 +227,9 @@ pub unsafe fn UI_NetworkOptionsMenu(ui: &mut Ui) {
     let mut networkOptionsInfo_box = UI_NetworkOptionsMenu_Init();
     let networkOptionsInfo: *mut networkOptionsInfo_t = &raw mut *networkOptionsInfo_box;
     UI_PushMenu(ui, Menu::from(networkOptionsInfo_box));
-    Menu_SetCursorToItem(ui, &mut (*networkOptionsInfo).menu, addr_of_mut!((*networkOptionsInfo).network) as *mut c_void);
+    Menu_SetCursorToItem(
+        ui,
+        &mut (*networkOptionsInfo).menu,
+        addr_of_mut!((*networkOptionsInfo).network) as *mut c_void,
+    );
 }

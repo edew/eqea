@@ -170,12 +170,7 @@ pub unsafe fn PM_SlideMove(gravity: qboolean, p: &mut Pm) -> qboolean {
             );
 
             // slide along the plane
-            PM_ClipVelocity(
-                endVelocity.as_mut_ptr(),
-                planes[i].as_mut_ptr(),
-                endClipVelocity.as_mut_ptr(),
-                OVERCLIP,
-            );
+            PM_ClipVelocity(endVelocity.as_mut_ptr(), planes[i].as_mut_ptr(), endClipVelocity.as_mut_ptr(), OVERCLIP);
 
             // see if there is a second plane that the new move enters
             j = 0;
@@ -190,12 +185,7 @@ pub unsafe fn PM_SlideMove(gravity: qboolean, p: &mut Pm) -> qboolean {
                 }
 
                 // try clipping the move to the plane
-                PM_ClipVelocity(
-                    clipVelocity.as_mut_ptr(),
-                    planes[j].as_mut_ptr(),
-                    clipVelocity.as_mut_ptr(),
-                    OVERCLIP,
-                );
+                PM_ClipVelocity(clipVelocity.as_mut_ptr(), planes[j].as_mut_ptr(), clipVelocity.as_mut_ptr(), OVERCLIP);
                 PM_ClipVelocity(
                     endClipVelocity.as_mut_ptr(),
                     planes[j].as_mut_ptr(),

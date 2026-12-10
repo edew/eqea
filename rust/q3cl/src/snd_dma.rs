@@ -39,7 +39,7 @@ use std::ffi::{c_char, c_int, c_uint, c_void};
 use std::mem::size_of;
 
 use crate::shared::*;
-use crate::snd_mem::{SndMem, SND_free, SND_setup, S_DisplayFreeMemory, S_LoadSound};
+use crate::snd_mem::{SND_free, SND_setup, S_DisplayFreeMemory, S_LoadSound, SndMem};
 use crate::snd_mix::S_PaintChannels;
 
 //int			s_nextWavChunk;
@@ -55,13 +55,9 @@ const SOUND_ATTENUATE: f32 = 0.0008f32;
 
 const ZERO_CHANNEL: channel_t = unsafe { std::mem::zeroed() };
 
-
-
 #[no_mangle]
 pub static mut dma: dma_t =
     dma_t { channels: 0, samples: 0, submission_chunk: 0, samplebits: 0, speed: 0, buffer: null_mut() };
-
-
 
 // MAX_SFX may be larger than MAX_SOUNDS because
 // of custom player sounds
@@ -81,7 +77,6 @@ pub static s_separation: CvarCell = CvarCell::new();
 pub static s_doppler: CvarCell = CvarCell::new();
 
 const ZERO_LOOP: loopSound_t = unsafe { std::mem::zeroed() };
-
 
 /// snd_dma.c's, snd_mix.c's and snd_mem.c's globals (all but `dma`, which
 /// the platform's sound callback thread reads and so stays a C global)
@@ -421,7 +416,7 @@ unsafe fn begin_registration(snd: &mut Sound) {
 }
 
 /// Creates a default buzz sound if the file can't be loaded
-pub unsafe fn S_RegisterSound(name: *const c_char, _compressed: c_int) -> sfxHandle_t  {
+pub unsafe fn S_RegisterSound(name: *const c_char, _compressed: c_int) -> sfxHandle_t {
     register_sound(SOUND.get(), name, _compressed)
 }
 
@@ -470,7 +465,8 @@ pub unsafe fn S_memoryLoad(snd: &mut Sound, sfx: *mut sfx_t) {
 //=============================================================================
 
 /// Used for spatializing s_channels
-pub unsafe fn S_SpatializeOrigin(snd: &mut Sound, 
+pub unsafe fn S_SpatializeOrigin(
+    snd: &mut Sound,
     origin: *mut f32,
     master_vol: c_int,
     left_vol: *mut c_int,
@@ -711,11 +707,7 @@ unsafe fn clear_sound_buffer(snd: &mut Sound) {
         //   have to optionally use a custom C implementation of Com_Memset
         //   not affecting win32, we have #define Snd_Memset Com_Memset
         // https://zerowing.idsoftware.com/bugzilla/show_bug.cgi?id=371
-        Snd_Memset(
-            dma.buffer as *mut c_void,
-            clear,
-            (dma.samples.wrapping_mul(dma.samplebits) / 8) as isize as usize,
-        );
+        Snd_Memset(dma.buffer as *mut c_void, clear, (dma.samples.wrapping_mul(dma.samplebits) / 8) as isize as usize);
     }
     SNDDMA_Submit();
 }
@@ -774,16 +766,12 @@ unsafe fn clear_looping_sounds(snd: &mut Sound, killall: c_int) {
 
 /// Called during entity generation for a frame. Include velocity in case I
 /// get around to doing doppler...
-pub unsafe fn S_AddLoopingSound(
-    entityNum: c_int,
-    origin: *const f32,
-    velocity: *const f32,
-    sfxHandle: sfxHandle_t,
-) {
+pub unsafe fn S_AddLoopingSound(entityNum: c_int, origin: *const f32, velocity: *const f32, sfxHandle: sfxHandle_t) {
     add_looping_sound(SOUND.get(), entityNum, origin, velocity, sfxHandle)
 }
 
-unsafe fn add_looping_sound(snd: &mut Sound, 
+unsafe fn add_looping_sound(
+    snd: &mut Sound,
     entityNum: c_int,
     origin: *const f32,
     velocity: *const f32,
@@ -854,7 +842,8 @@ pub unsafe fn S_AddRealLoopingSound(
     add_real_looping_sound(SOUND.get(), entityNum, origin, velocity, sfxHandle)
 }
 
-unsafe fn add_real_looping_sound(snd: &mut Sound, 
+unsafe fn add_real_looping_sound(
+    snd: &mut Sound,
     entityNum: c_int,
     origin: *const f32,
     velocity: *const f32,
@@ -887,7 +876,6 @@ unsafe fn add_real_looping_sound(snd: &mut Sound,
     l.kill = qfalse;
     l.doppler = qfalse;
 }
-
 
 /// Spatialize all of the looping sounds. All sounds are on the same cycle,
 /// so any duplicates can just sum up the channel multipliers.
@@ -999,7 +987,8 @@ pub unsafe fn S_RawSamples(
     raw_samples(SOUND.get(), samples, rate, width, s_channels_, data, volume)
 }
 
-unsafe fn raw_samples(snd: &mut Sound, 
+unsafe fn raw_samples(
+    snd: &mut Sound,
     samples: c_int,
     rate: c_int,
     width: c_int,
@@ -1092,7 +1081,8 @@ unsafe fn raw_samples(snd: &mut Sound,
             dst = snd.s_rawend & (MAX_RAW_SAMPLES - 1);
             snd.s_rawend = snd.s_rawend.wrapping_add(1);
             snd.s_rawsamples[dst as usize].left = ((*data.offset(src as isize) as c_int) - 128).wrapping_mul(intVolume);
-            snd.s_rawsamples[dst as usize].right = ((*data.offset(src as isize) as c_int) - 128).wrapping_mul(intVolume);
+            snd.s_rawsamples[dst as usize].right =
+                ((*data.offset(src as isize) as c_int) - 128).wrapping_mul(intVolume);
             i = i.wrapping_add(1);
         }
     }
@@ -1214,12 +1204,7 @@ unsafe fn update(snd: &mut Sound) {
             let ch = &snd.s_channels[i];
             if !ch.thesfx.is_null() && (ch.leftvol != 0 || ch.rightvol != 0) {
                 // the C passes ints to %f (see the module doc)
-                com_printf!(
-                    c!("%f %f %s\n"),
-                    ch.leftvol as f64,
-                    ch.rightvol as f64,
-                    (*ch.thesfx).soundName.as_ptr(),
-                );
+                com_printf!(c!("%f %f %s\n"), ch.leftvol as f64, ch.rightvol as f64, (*ch.thesfx).soundName.as_ptr(),);
                 total += 1;
             }
         }
@@ -1233,7 +1218,6 @@ unsafe fn update(snd: &mut Sound) {
     // mix some sound
     S_Update_(snd);
 }
-
 
 pub unsafe fn S_GetSoundtime(snd: &mut Sound) {
     let fullsamples: c_int = dma.samples / dma.channels;
@@ -1261,7 +1245,6 @@ pub unsafe fn S_GetSoundtime(snd: &mut Sound) {
         snd.s_paintedtime = snd.s_soundtime.wrapping_add(dma.submission_chunk);
     }
 }
-
 
 pub unsafe fn S_Update_(snd: &mut Sound) {
     let mut endtime: c_uint;
@@ -1428,7 +1411,7 @@ pub unsafe fn S_FindWavChunk(f: fileHandle_t, chunk: *mut c_char) -> c_int {
         return 0;
     }
     len = (len + 1) & !1; // pad to word boundary
-    //	s_nextWavChunk += len + 8;
+                          //	s_nextWavChunk += len + 8;
 
     if strcmp(name.as_ptr(), chunk) != 0 {
         return 0;
@@ -1536,7 +1519,6 @@ unsafe fn start_background_track(snd: &mut Sound, mut intro: *const c_char, mut 
     snd.s_backgroundSamples = snd.s_backgroundInfo.samples;
 }
 
-
 pub unsafe fn S_UpdateBackgroundTrack(snd: &mut Sound) {
     let mut bufferSamples: c_int;
     let mut fileSamples: c_int;
@@ -1592,7 +1574,8 @@ pub unsafe fn S_UpdateBackgroundTrack(snd: &mut Sound) {
         S_ByteSwapRawSamples(fileSamples, snd.s_backgroundInfo.width, snd.s_backgroundInfo.channels, raw.as_ptr());
 
         // add to raw buffer
-        raw_samples(snd, 
+        raw_samples(
+            snd,
             fileSamples,
             snd.s_backgroundInfo.rate,
             snd.s_backgroundInfo.width,
@@ -1607,7 +1590,8 @@ pub unsafe fn S_UpdateBackgroundTrack(snd: &mut Sound) {
             if snd.s_backgroundLoop[0] != 0 {
                 FS_FCloseFile(snd.s_backgroundFile);
                 snd.s_backgroundFile = 0;
-                start_background_track(snd, 
+                start_background_track(
+                    snd,
                     addr_of!(snd.s_backgroundLoop) as *const c_char,
                     addr_of!(snd.s_backgroundLoop) as *const c_char,
                 );

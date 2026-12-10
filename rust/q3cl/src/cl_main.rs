@@ -65,12 +65,14 @@ use std::ffi::{c_char, c_int, c_void, CStr};
 use std::mem::{size_of, zeroed};
 
 use crate::cl_cgame::{CL_InitCGame, CL_SetCGameTime, CL_ShutdownCGame};
-use crate::cl_cin::{CIN_PlayCinematic, CIN_RunCinematic, CIN_UploadCinematic, CL_PlayCinematic_f, SCR_RunCinematic, SCR_StopCinematic};
+use crate::cl_cin::{
+    CIN_PlayCinematic, CIN_RunCinematic, CIN_UploadCinematic, CL_PlayCinematic_f, SCR_RunCinematic, SCR_StopCinematic,
+};
 use crate::cl_console::{Con_Close, Con_Init, Con_RunConsole, CON};
 use crate::cl_input::{cl_anglespeedkey, cl_pitchspeed, cl_run, cl_yawspeed, CL_InitInput, CL_SendCmd, CL_WritePacket};
 use crate::cl_keys::KEYS;
 use crate::cl_net_chan::CL_Netchan_Process;
-use crate::cl_parse::{CL_ParseServerMessage};
+use crate::cl_parse::CL_ParseServerMessage;
 use crate::cl_scrn::{cl_timegraph, SCR_DebugGraph, SCR_Init, SCR_UpdateScreen};
 use crate::cl_ui::{CL_InitUI, CL_ShutdownUI};
 use crate::shared::*;
@@ -397,7 +399,11 @@ pub unsafe extern "C" fn CL_Record_f() {
             // the module doc): format into one that is, then copy
             let mut fileName = [0 as c_char; MAX_OSPATH as usize];
             CL_DemoFilename(number, fileName.as_mut_ptr());
-            Q_strncpyz(client!().demoName.as_mut_ptr(), fileName.as_ptr(), size_of::<[c_char; MAX_QPATH as usize]>() as c_int);
+            Q_strncpyz(
+                client!().demoName.as_mut_ptr(),
+                fileName.as_ptr(),
+                size_of::<[c_char; MAX_QPATH as usize]>() as c_int,
+            );
             com_sprintf!(
                 name.as_mut_ptr(),
                 size_of::<[c_char; MAX_OSPATH as usize]>() as c_int,
@@ -429,7 +435,11 @@ pub unsafe extern "C" fn CL_Record_f() {
         client!().clc.spDemoRecording = qfalse;
     }
 
-    Q_strncpyz(client!().clc.demoName.as_mut_ptr(), client!().demoName.as_ptr(), size_of::<[c_char; MAX_QPATH as usize]>() as c_int);
+    Q_strncpyz(
+        client!().clc.demoName.as_mut_ptr(),
+        client!().demoName.as_ptr(),
+        size_of::<[c_char; MAX_QPATH as usize]>() as c_int,
+    );
 
     // don't start saving messages until a non-delta compressed message is received
     client!().clc.demowaiting = qtrue;
@@ -646,12 +656,7 @@ pub unsafe extern "C" fn CL_PlayDemo_f() {
             i += 1;
         }
         if demo_protocol(i) != 0 {
-            com_sprintf!(
-                name.as_mut_ptr(),
-                size_of::<[c_char; MAX_OSPATH as usize]>() as c_int,
-                c!("demos/%s"),
-                arg,
-            );
+            com_sprintf!(name.as_mut_ptr(), size_of::<[c_char; MAX_OSPATH as usize]>() as c_int, c!("demos/%s"), arg,);
             FS_FOpenFileRead(name.as_ptr(), &mut client!().clc.demofile, QTRUE);
         } else {
             com_printf!(c!("Protocol %d not supported for demos\n"), protocol);
@@ -798,8 +803,16 @@ pub unsafe extern "C" fn CL_MapLoading() {
     // if we are already connected to the local host, stay connected
     if client!().cls.state >= CA_CONNECTED && Q_stricmp(client!().cls.servername.as_ptr(), c!("localhost")) == 0 {
         client!().cls.state = CA_CONNECTED; // so the connect screen is drawn
-        Com_Memset(client!().cls.updateInfoString.as_mut_ptr() as *mut c_void, 0, size_of::<[c_char; MAX_INFO_STRING as usize]>());
-        Com_Memset(client!().clc.serverMessage.as_mut_ptr() as *mut c_void, 0, size_of::<[c_char; MAX_STRING_TOKENS as usize]>());
+        Com_Memset(
+            client!().cls.updateInfoString.as_mut_ptr() as *mut c_void,
+            0,
+            size_of::<[c_char; MAX_INFO_STRING as usize]>(),
+        );
+        Com_Memset(
+            client!().clc.serverMessage.as_mut_ptr() as *mut c_void,
+            0,
+            size_of::<[c_char; MAX_STRING_TOKENS as usize]>(),
+        );
         Com_Memset(addr_of_mut!(client!().cl.gameState) as *mut c_void, 0, size_of::<gameState_t>());
         client!().clc.lastPacketSentTime = -9999;
         SCR_UpdateScreen();
@@ -807,7 +820,11 @@ pub unsafe extern "C" fn CL_MapLoading() {
         // clear nextmap so the cinematic shutdown doesn't execute it
         Cvar_Set(c!("nextmap"), c!(""));
         CL_Disconnect(QTRUE);
-        Q_strncpyz(client!().cls.servername.as_mut_ptr(), c!("localhost"), size_of::<[c_char; MAX_OSPATH as usize]>() as c_int);
+        Q_strncpyz(
+            client!().cls.servername.as_mut_ptr(),
+            c!("localhost"),
+            size_of::<[c_char; MAX_OSPATH as usize]>() as c_int,
+        );
         client!().cls.state = CA_CHALLENGING; // so the connect screen is drawn
         client!().cls.keyCatchers = 0;
         SCR_UpdateScreen();
@@ -1156,7 +1173,8 @@ CL_Reconnect_f
 ================
 */
 pub unsafe extern "C" fn CL_Reconnect_f() {
-    if strlen(client!().cls.servername.as_ptr()) == 0 || strcmp(client!().cls.servername.as_ptr(), c!("localhost")) == 0 {
+    if strlen(client!().cls.servername.as_ptr()) == 0 || strcmp(client!().cls.servername.as_ptr(), c!("localhost")) == 0
+    {
         com_printf!(c!("Can't reconnect to localhost.\n"));
         return;
     }
@@ -1609,7 +1627,12 @@ pub unsafe fn CL_InitDownloads() {
                 missingfiles.as_ptr(),
             );
         }
-    } else if FS_ComparePaks(client!().clc.downloadList.as_mut_ptr(), size_of::<[c_char; MAX_INFO_STRING as usize]>() as c_int, QTRUE) != 0 {
+    } else if FS_ComparePaks(
+        client!().clc.downloadList.as_mut_ptr(),
+        size_of::<[c_char; MAX_INFO_STRING as usize]>() as c_int,
+        QTRUE,
+    ) != 0
+    {
         com_printf!(c!("Need paks: %s\n"), client!().clc.downloadList.as_ptr());
 
         if client!().clc.downloadList[0] != 0 {
@@ -2187,7 +2210,9 @@ pub unsafe extern "C" fn CL_Frame(mut msec: c_int) {
         return;
     }
 
-    if client!().cls.state == CA_DISCONNECTED && (client!().cls.keyCatchers & KEYCATCH_UI) == 0 && com_sv_running.get().integer() == 0
+    if client!().cls.state == CA_DISCONNECTED
+        && (client!().cls.keyCatchers & KEYCATCH_UI) == 0
+        && com_sv_running.get().integer() == 0
     {
         // if disconnected, bring up the menu
         S_StopAllSounds();
@@ -2356,7 +2381,6 @@ CL_RefMalloc
 pub unsafe extern "C" fn CL_RefMalloc(size: c_int) -> *mut c_void {
     Z_TagMalloc(size, TAG_RENDERER as c_int)
 }
-
 
 pub unsafe extern "C" fn CL_ScaledMilliseconds() -> c_int {
     c_ftoi(Sys_Milliseconds() as f32 * com_timescale.get().value())
@@ -2573,7 +2597,6 @@ pub unsafe extern "C" fn CL_Init() {
     com_printf!(c!("----- Client Initialization Complete -----\n"));
 }
 
-
 /*
 ===============
 CL_Shutdown
@@ -2693,9 +2716,13 @@ pub unsafe fn CL_ServerInfoPacket(from: netadr_t, msg: &mut msg_t) {
 
     // iterate servers waiting for ping response
     for i in 0..MAX_PINGREQUESTS as usize {
-        if client!().cl_pinglist[i].adr.port != 0 && client!().cl_pinglist[i].time == 0 && NET_CompareAdr(from, client!().cl_pinglist[i].adr) != 0 {
+        if client!().cl_pinglist[i].adr.port != 0
+            && client!().cl_pinglist[i].time == 0
+            && NET_CompareAdr(from, client!().cl_pinglist[i].adr) != 0
+        {
             // calc ping time
-            client!().cl_pinglist[i].time = client!().cls.realtime.wrapping_sub(client!().cl_pinglist[i].start).wrapping_add(1);
+            client!().cl_pinglist[i].time =
+                client!().cls.realtime.wrapping_sub(client!().cl_pinglist[i].start).wrapping_add(1);
             com_dprintf!(c!("ping time %dms from %s\n"), client!().cl_pinglist[i].time, NET_AdrToString(from));
 
             // save of info
@@ -2816,11 +2843,7 @@ pub unsafe fn get_server_status(ctx: &mut Client, from: netadr_t) -> *mut server
 CL_ServerStatus
 ===================
 */
-pub unsafe fn CL_ServerStatus(
-    serverAddress: *mut c_char,
-    serverStatusString: *mut c_char,
-    maxLen: c_int,
-) -> c_int {
+pub unsafe fn CL_ServerStatus(serverAddress: *mut c_char, serverStatusString: *mut c_char, maxLen: c_int) -> c_int {
     server_status(CLIENT.get(), serverAddress, serverStatusString, maxLen)
 }
 
@@ -2861,7 +2884,8 @@ pub unsafe fn server_status(
             return QTRUE;
         }
         // resend the request regularly
-        else if (*serverStatus).startTime < Com_Milliseconds().wrapping_sub(cl_serverStatusResendTime.get().integer()) {
+        else if (*serverStatus).startTime < Com_Milliseconds().wrapping_sub(cl_serverStatusResendTime.get().integer())
+        {
             (*serverStatus).print = qfalse;
             (*serverStatus).pending = qtrue;
             (*serverStatus).retrieved = qfalse;
@@ -3374,7 +3398,8 @@ pub unsafe fn CL_UpdateVisiblePings_f(source: c_int) -> c_int {
                             client!().cls.numGlobalServerAddresses -= 1;
                             CL_InitServerInfo(
                                 si,
-                                &mut client!().cls.globalServerAddresses[client!().cls.numGlobalServerAddresses as usize],
+                                &mut client!().cls.globalServerAddresses
+                                    [client!().cls.numGlobalServerAddresses as usize],
                             );
                             // NOTE: the server[i].visible flag stays untouched
                         }
@@ -3471,8 +3496,8 @@ pub unsafe extern "C" fn CL_CDKeyValidate(mut key: *const c_char, checksum: *con
             ch -= 32;
         }
         match ch as u8 {
-            b'2' | b'3' | b'7' | b'A' | b'B' | b'C' | b'D' | b'G' | b'H' | b'J' | b'L' | b'P' | b'R' | b'S'
-            | b'T' | b'W' => {
+            b'2' | b'3' | b'7' | b'A' | b'B' | b'C' | b'D' | b'G' | b'H' | b'J' | b'L' | b'P' | b'R' | b'S' | b'T'
+            | b'W' => {
                 sum = sum.wrapping_add(ch as u8);
                 continue;
             }

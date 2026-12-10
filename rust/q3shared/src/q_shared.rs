@@ -326,7 +326,11 @@ pub unsafe extern "C" fn COM_ParseExt(data_p: *mut *mut c_char, allowLineBreaks:
 }
 
 /// COM_ParseExt on `st`'s statics
-pub unsafe fn com_parse_ext_in(st: *mut SharedStatics, data_p: *mut *mut c_char, allowLineBreaks: qboolean) -> *mut c_char {
+pub unsafe fn com_parse_ext_in(
+    st: *mut SharedStatics,
+    data_p: *mut *mut c_char,
+    allowLineBreaks: qboolean,
+) -> *mut c_char {
     let mut c: c_int;
     let mut len: usize = 0;
     let mut has_new_lines = false;
@@ -935,4 +939,3 @@ pub unsafe extern "C" fn Info_SetValueForKey_Big(s: *mut c_char, key: *const c_c
     }
     strcat(s, newi.as_ptr());
 }
-

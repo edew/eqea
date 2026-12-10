@@ -16,8 +16,8 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
-use crate::tr_main::Renderer;
 use crate::tr_init::{r_ambientScale, r_debugLight, r_directedScale};
+use crate::tr_main::Renderer;
 
 use q3shared::q_math::{VectorNormalize, VectorNormalize2};
 
@@ -185,7 +185,8 @@ unsafe fn R_SetupEntityLightingGrid(r: &mut Renderer, ent: *mut trRefEntity_t) {
         // decode Y as sin( lat ) * sin( long )
         // decode Z as cos( long )
 
-        normal[0] = r.tr.sinTable[((lat + (FUNCTABLE_SIZE / 4)) & FUNCTABLE_MASK) as usize] * r.tr.sinTable[lng as usize];
+        normal[0] =
+            r.tr.sinTable[((lat + (FUNCTABLE_SIZE / 4)) & FUNCTABLE_MASK) as usize] * r.tr.sinTable[lng as usize];
         normal[1] = r.tr.sinTable[lat as usize] * r.tr.sinTable[lng as usize];
         normal[2] = r.tr.sinTable[((lng + (FUNCTABLE_SIZE / 4)) & FUNCTABLE_MASK) as usize];
 

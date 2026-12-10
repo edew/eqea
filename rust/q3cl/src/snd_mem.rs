@@ -23,7 +23,7 @@ use std::ffi::{c_char, c_int, c_void, CStr};
 use std::mem::size_of;
 
 use crate::shared::*;
-use crate::snd_dma::{dma, Sound, S_FreeOldestSound};
+use crate::snd_dma::{dma, S_FreeOldestSound, Sound};
 
 const DEF_COMSOUNDMEGS: *const c_char = c!("8");
 

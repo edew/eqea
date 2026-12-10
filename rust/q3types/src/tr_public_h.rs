@@ -9,12 +9,9 @@ pub const REF_API_VERSION: i32 = 8;
 pub struct refexport_t {
     pub Shutdown: ::core::option::Option<unsafe extern "C" fn(destroyWindow: qboolean)>,
     pub BeginRegistration: ::core::option::Option<unsafe extern "C" fn(config: *mut glconfig_t)>,
-    pub RegisterModel:
-        ::core::option::Option<unsafe extern "C" fn(name: *const ::core::ffi::c_char) -> qhandle_t>,
-    pub RegisterSkin:
-        ::core::option::Option<unsafe extern "C" fn(name: *const ::core::ffi::c_char) -> qhandle_t>,
-    pub RegisterShader:
-        ::core::option::Option<unsafe extern "C" fn(name: *const ::core::ffi::c_char) -> qhandle_t>,
+    pub RegisterModel: ::core::option::Option<unsafe extern "C" fn(name: *const ::core::ffi::c_char) -> qhandle_t>,
+    pub RegisterSkin: ::core::option::Option<unsafe extern "C" fn(name: *const ::core::ffi::c_char) -> qhandle_t>,
+    pub RegisterShader: ::core::option::Option<unsafe extern "C" fn(name: *const ::core::ffi::c_char) -> qhandle_t>,
     pub RegisterShaderNoMip:
         ::core::option::Option<unsafe extern "C" fn(name: *const ::core::ffi::c_char) -> qhandle_t>,
     pub LoadWorld: ::core::option::Option<unsafe extern "C" fn(name: *const ::core::ffi::c_char)>,
@@ -38,26 +35,14 @@ pub struct refexport_t {
             lightDir: *mut vec_t,
         ) -> ::core::ffi::c_int,
     >,
-    pub AddLightToScene: ::core::option::Option<
-        unsafe extern "C" fn(org: *const vec_t, intensity: f32, r: f32, g: f32, b: f32),
-    >,
-    pub AddAdditiveLightToScene: ::core::option::Option<
-        unsafe extern "C" fn(org: *const vec_t, intensity: f32, r: f32, g: f32, b: f32),
-    >,
+    pub AddLightToScene:
+        ::core::option::Option<unsafe extern "C" fn(org: *const vec_t, intensity: f32, r: f32, g: f32, b: f32)>,
+    pub AddAdditiveLightToScene:
+        ::core::option::Option<unsafe extern "C" fn(org: *const vec_t, intensity: f32, r: f32, g: f32, b: f32)>,
     pub RenderScene: ::core::option::Option<unsafe extern "C" fn(fd: *const refdef_t)>,
     pub SetColor: ::core::option::Option<unsafe extern "C" fn(rgba: *const f32)>,
     pub DrawStretchPic: ::core::option::Option<
-        unsafe extern "C" fn(
-            x: f32,
-            y: f32,
-            w: f32,
-            h: f32,
-            s1: f32,
-            t1: f32,
-            s2: f32,
-            t2: f32,
-            hShader: qhandle_t,
-        ),
+        unsafe extern "C" fn(x: f32, y: f32, w: f32, h: f32, s1: f32, t1: f32, s2: f32, t2: f32, hShader: qhandle_t),
     >,
     pub DrawStretchRaw: ::core::option::Option<
         unsafe extern "C" fn(
@@ -85,10 +70,7 @@ pub struct refexport_t {
     >,
     pub BeginFrame: ::core::option::Option<unsafe extern "C" fn(stereoFrame: stereoFrame_t)>,
     pub EndFrame: ::core::option::Option<
-        unsafe extern "C" fn(
-            frontEndMsec: *mut ::core::ffi::c_int,
-            backEndMsec: *mut ::core::ffi::c_int,
-        ),
+        unsafe extern "C" fn(frontEndMsec: *mut ::core::ffi::c_int, backEndMsec: *mut ::core::ffi::c_int),
     >,
     pub MarkFragments: ::core::option::Option<
         unsafe extern "C" fn(
@@ -111,9 +93,7 @@ pub struct refexport_t {
             tagName: *const ::core::ffi::c_char,
         ) -> ::core::ffi::c_int,
     >,
-    pub ModelBounds: ::core::option::Option<
-        unsafe extern "C" fn(model: qhandle_t, mins: *mut vec_t, maxs: *mut vec_t),
-    >,
+    pub ModelBounds: ::core::option::Option<unsafe extern "C" fn(model: qhandle_t, mins: *mut vec_t, maxs: *mut vec_t)>,
     pub RegisterFont: ::core::option::Option<
         unsafe extern "C" fn(
             fontName: *const ::core::ffi::c_char,
@@ -129,36 +109,25 @@ pub struct refexport_t {
         ),
     >,
     pub GetEntityToken: ::core::option::Option<
-        unsafe extern "C" fn(
-            buffer: *mut ::core::ffi::c_char,
-            size: ::core::ffi::c_int,
-        ) -> qboolean,
+        unsafe extern "C" fn(buffer: *mut ::core::ffi::c_char, size: ::core::ffi::c_int) -> qboolean,
     >,
-    pub inPVS: ::core::option::Option<
-        unsafe extern "C" fn(p1: *const vec_t, p2: *const vec_t) -> qboolean,
-    >,
+    pub inPVS: ::core::option::Option<unsafe extern "C" fn(p1: *const vec_t, p2: *const vec_t) -> qboolean>,
 }
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct refimport_t {
-    pub Printf: ::core::option::Option<
-        unsafe extern "C" fn(printLevel: ::core::ffi::c_int, msg: *const ::core::ffi::c_char),
-    >,
-    pub Error: ::core::option::Option<
-        unsafe extern "C" fn(errorLevel: ::core::ffi::c_int, msg: *const ::core::ffi::c_char),
-    >,
+    pub Printf:
+        ::core::option::Option<unsafe extern "C" fn(printLevel: ::core::ffi::c_int, msg: *const ::core::ffi::c_char)>,
+    pub Error:
+        ::core::option::Option<unsafe extern "C" fn(errorLevel: ::core::ffi::c_int, msg: *const ::core::ffi::c_char)>,
     pub Milliseconds: ::core::option::Option<unsafe extern "C" fn() -> ::core::ffi::c_int>,
     pub Hunk_Alloc: ::core::option::Option<
         unsafe extern "C" fn(size: ::core::ffi::c_int, pref: ha_pref) -> *mut ::core::ffi::c_void,
     >,
-    pub Hunk_AllocateTempMemory: ::core::option::Option<
-        unsafe extern "C" fn(size: ::core::ffi::c_int) -> *mut ::core::ffi::c_void,
-    >,
-    pub Hunk_FreeTempMemory:
-        ::core::option::Option<unsafe extern "C" fn(block: *mut ::core::ffi::c_void)>,
-    pub Malloc: ::core::option::Option<
-        unsafe extern "C" fn(bytes: ::core::ffi::c_int) -> *mut ::core::ffi::c_void,
-    >,
+    pub Hunk_AllocateTempMemory:
+        ::core::option::Option<unsafe extern "C" fn(size: ::core::ffi::c_int) -> *mut ::core::ffi::c_void>,
+    pub Hunk_FreeTempMemory: ::core::option::Option<unsafe extern "C" fn(block: *mut ::core::ffi::c_void)>,
+    pub Malloc: ::core::option::Option<unsafe extern "C" fn(bytes: ::core::ffi::c_int) -> *mut ::core::ffi::c_void>,
     pub Free: ::core::option::Option<unsafe extern "C" fn(buf: *mut ::core::ffi::c_void)>,
     pub Cvar_Get: ::core::option::Option<
         unsafe extern "C" fn(
@@ -171,28 +140,17 @@ pub struct refimport_t {
         unsafe extern "C" fn(name: *const ::core::ffi::c_char, value: *const ::core::ffi::c_char),
     >,
     pub Cmd_AddCommand: ::core::option::Option<
-        unsafe extern "C" fn(
-            name: *const ::core::ffi::c_char,
-            cmd: ::core::option::Option<unsafe extern "C" fn()>,
-        ),
+        unsafe extern "C" fn(name: *const ::core::ffi::c_char, cmd: ::core::option::Option<unsafe extern "C" fn()>),
     >,
-    pub Cmd_RemoveCommand:
-        ::core::option::Option<unsafe extern "C" fn(name: *const ::core::ffi::c_char)>,
+    pub Cmd_RemoveCommand: ::core::option::Option<unsafe extern "C" fn(name: *const ::core::ffi::c_char)>,
     pub Cmd_Argc: ::core::option::Option<unsafe extern "C" fn() -> ::core::ffi::c_int>,
-    pub Cmd_Argv: ::core::option::Option<
-        unsafe extern "C" fn(i: ::core::ffi::c_int) -> *mut ::core::ffi::c_char,
-    >,
-    pub Cmd_ExecuteText: ::core::option::Option<
-        unsafe extern "C" fn(exec_when: ::core::ffi::c_int, text: *const ::core::ffi::c_char),
-    >,
+    pub Cmd_Argv: ::core::option::Option<unsafe extern "C" fn(i: ::core::ffi::c_int) -> *mut ::core::ffi::c_char>,
+    pub Cmd_ExecuteText:
+        ::core::option::Option<unsafe extern "C" fn(exec_when: ::core::ffi::c_int, text: *const ::core::ffi::c_char)>,
     pub CM_DrawDebugSurface: ::core::option::Option<
         unsafe extern "C" fn(
             drawPoly: ::core::option::Option<
-                unsafe extern "C" fn(
-                    color: ::core::ffi::c_int,
-                    numPoints: ::core::ffi::c_int,
-                    points: *mut f32,
-                ),
+                unsafe extern "C" fn(color: ::core::ffi::c_int, numPoints: ::core::ffi::c_int, points: *mut f32),
             >,
         ),
     >,
@@ -216,8 +174,7 @@ pub struct refimport_t {
             numfilesfound: *mut ::core::ffi::c_int,
         ) -> *mut *mut ::core::ffi::c_char,
     >,
-    pub FS_FreeFileList:
-        ::core::option::Option<unsafe extern "C" fn(filelist: *mut *mut ::core::ffi::c_char)>,
+    pub FS_FreeFileList: ::core::option::Option<unsafe extern "C" fn(filelist: *mut *mut ::core::ffi::c_char)>,
     pub FS_WriteFile: ::core::option::Option<
         unsafe extern "C" fn(
             qpath: *const ::core::ffi::c_char,
@@ -225,10 +182,8 @@ pub struct refimport_t {
             size: ::core::ffi::c_int,
         ),
     >,
-    pub FS_FileExists:
-        ::core::option::Option<unsafe extern "C" fn(file: *const ::core::ffi::c_char) -> qboolean>,
-    pub CIN_UploadCinematic:
-        ::core::option::Option<unsafe extern "C" fn(handle: ::core::ffi::c_int)>,
+    pub FS_FileExists: ::core::option::Option<unsafe extern "C" fn(file: *const ::core::ffi::c_char) -> qboolean>,
+    pub CIN_UploadCinematic: ::core::option::Option<unsafe extern "C" fn(handle: ::core::ffi::c_int)>,
     pub CIN_PlayCinematic: ::core::option::Option<
         unsafe extern "C" fn(
             arg0: *const ::core::ffi::c_char,
@@ -239,6 +194,5 @@ pub struct refimport_t {
             bits: ::core::ffi::c_int,
         ) -> ::core::ffi::c_int,
     >,
-    pub CIN_RunCinematic:
-        ::core::option::Option<unsafe extern "C" fn(handle: ::core::ffi::c_int) -> e_status>,
+    pub CIN_RunCinematic: ::core::option::Option<unsafe extern "C" fn(handle: ::core::ffi::c_int) -> e_status>,
 }

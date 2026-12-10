@@ -883,11 +883,7 @@ pub unsafe extern "C" fn CG_RegisterItemVisuals(mut cx: Cx, itemNum: c_int) {
     let item: *mut gitem_t;
 
     if itemNum < 0 || itemNum >= bg_numItems {
-        cg_error!(
-            c!("CG_RegisterItemVisuals: itemNum %d out of range [0-%d]"),
-            itemNum,
-            bg_numItems.wrapping_sub(1),
-        );
+        cg_error!(c!("CG_RegisterItemVisuals: itemNum %d out of range [0-%d]"), itemNum, bg_numItems.wrapping_sub(1),);
     }
 
     itemInfo = (addr_of_mut!(cx.cg_items) as *mut itemInfo_t).offset(itemNum as isize);

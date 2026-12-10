@@ -21,8 +21,8 @@ use sdl3_sys::everything::*;
 
 use crate::engine::*;
 use crate::linux_qgl::{QGL_Init, QGL_Shutdown};
-use q3vk::Gl;
 use crate::sdl_input::IN_Shutdown;
+use q3vk::Gl;
 
 /// `sizeof` of an array, without a reference to the static it is in
 fn arr_len<T, const N: usize>(_: *const [T; N]) -> usize {
@@ -57,11 +57,8 @@ pub struct Window {
     pub vk_up: c_int,
 }
 
-pub static WINDOW: Global<Window> = Global::new(Window {
-    glw_state: glwstate_t { OpenGLLib: null_mut() },
-    sdl_window: null_mut(),
-    vk_up: 0,
-});
+pub static WINDOW: Global<Window> =
+    Global::new(Window { glw_state: glwstate_t { OpenGLLib: null_mut() }, sdl_window: null_mut(), vk_up: 0 });
 
 /// WINDOW as a place: the GL layer is reached from the renderer, q3vk's
 /// callbacks and the input code, so no reference to it is held
@@ -292,14 +289,15 @@ unsafe fn cstrlen(s: *const c_char) -> usize {
 #[no_mangle]
 pub unsafe extern "C" fn GLimp_Init() {
     let mut buf = [0 as c_char; 1024];
-    let lastValidRenderer = (ri.Cvar_Get.unwrap())(
-        c"r_lastValidRenderer".as_ptr(),
-        c"(uninitialized)".as_ptr(),
-        CVAR_ARCHIVE as c_int,
-    );
+    let lastValidRenderer =
+        (ri.Cvar_Get.unwrap())(c"r_lastValidRenderer".as_ptr(), c"(uninitialized)".as_ptr(), CVAR_ARCHIVE as c_int);
 
     // -1: on when q3vk is a debug build
-    r_vkValidation.set(CvarRef::from_ptr((ri.Cvar_Get.unwrap())(c"r_vkValidation".as_ptr(), c"-1".as_ptr(), (CVAR_ARCHIVE | CVAR_LATCH) as c_int)));
+    r_vkValidation.set(CvarRef::from_ptr((ri.Cvar_Get.unwrap())(
+        c"r_vkValidation".as_ptr(),
+        c"-1".as_ptr(),
+        (CVAR_ARCHIVE | CVAR_LATCH) as c_int,
+    )));
 
     InitSig();
 
@@ -338,12 +336,24 @@ pub unsafe extern "C" fn GLimp_Init() {
     let renderer = addr_of_mut!(glConfig.renderer_string) as *mut c_char;
     let version = addr_of_mut!(glConfig.version_string) as *mut c_char;
     let extensions = addr_of_mut!(glConfig.extensions_string) as *mut c_char;
-    Q_strncpyz(vendor, q3vk::get_string(GL_VENDOR) as *const c_char, arr_len(addr_of!(glConfig.vendor_string)) as c_int);
-    Q_strncpyz(renderer, q3vk::get_string(GL_RENDERER) as *const c_char, arr_len(addr_of!(glConfig.renderer_string)) as c_int);
+    Q_strncpyz(
+        vendor,
+        q3vk::get_string(GL_VENDOR) as *const c_char,
+        arr_len(addr_of!(glConfig.vendor_string)) as c_int,
+    );
+    Q_strncpyz(
+        renderer,
+        q3vk::get_string(GL_RENDERER) as *const c_char,
+        arr_len(addr_of!(glConfig.renderer_string)) as c_int,
+    );
     if *renderer != 0 && *renderer.add(cstrlen(renderer) - 1) == b'\n' as c_char {
         *renderer.add(cstrlen(renderer) - 1) = 0;
     }
-    Q_strncpyz(version, q3vk::get_string(GL_VERSION) as *const c_char, arr_len(addr_of!(glConfig.version_string)) as c_int);
+    Q_strncpyz(
+        version,
+        q3vk::get_string(GL_VERSION) as *const c_char,
+        arr_len(addr_of!(glConfig.version_string)) as c_int,
+    );
     Q_strncpyz(
         extensions,
         q3vk::get_string(GL_EXTENSIONS) as *const c_char,

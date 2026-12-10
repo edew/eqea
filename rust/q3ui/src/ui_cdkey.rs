@@ -28,7 +28,6 @@ pub struct cdkeyMenuInfo_t {
     back: menubitmap_s,
 }
 
-
 /*
 ===============
 UI_CDKeyMenu_Event
@@ -128,7 +127,8 @@ unsafe fn UI_CDKeyMenu_DrawKey(ui: &mut Ui, self_: *mut c_void) {
 
     val = UI_CDKeyMenu_PreValidateKey((*f).field.buffer.as_ptr());
     if val == 1 {
-        UI_DrawProportionalString(ui, 
+        UI_DrawProportionalString(
+            ui,
             320,
             376,
             c!("Please enter your CD Key"),
@@ -136,7 +136,8 @@ unsafe fn UI_CDKeyMenu_DrawKey(ui: &mut Ui, self_: *mut c_void) {
             color_yellow.as_ptr().cast_mut(),
         );
     } else if val == 0 {
-        UI_DrawProportionalString(ui, 
+        UI_DrawProportionalString(
+            ui,
             320,
             376,
             c!("The CD Key appears to be valid, thank you"),
@@ -144,7 +145,14 @@ unsafe fn UI_CDKeyMenu_DrawKey(ui: &mut Ui, self_: *mut c_void) {
             color_white.as_ptr().cast_mut(),
         );
     } else {
-        UI_DrawProportionalString(ui, 320, 376, c!("The CD Key is not valid"), UI_CENTER | UI_SMALLFONT, color_red.as_ptr().cast_mut());
+        UI_DrawProportionalString(
+            ui,
+            320,
+            376,
+            c!("The CD Key is not valid"),
+            UI_CENTER | UI_SMALLFONT,
+            color_red.as_ptr().cast_mut(),
+        );
     }
 }
 

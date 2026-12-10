@@ -55,7 +55,10 @@ use qcommon::msg::{
     MSG_Bitstream, MSG_Init, MSG_ReadByte, MSG_ReadDeltaUsercmdKey, MSG_ReadLong, MSG_ReadString, MSG_WriteBigString,
     MSG_WriteByte, MSG_WriteData, MSG_WriteDeltaEntity, MSG_WriteLong, MSG_WriteShort, MSG_WriteString,
 };
-use qcommon::net_chan::{NET_AdrToString, NET_CompareAdr, NET_CompareBaseAdr, NET_IsLocalAddress, NET_StringToAdr, Netchan_Setup, NA_BAD, NA_BOT, NS_SERVER};
+use qcommon::net_chan::{
+    NET_AdrToString, NET_CompareAdr, NET_CompareBaseAdr, NET_IsLocalAddress, NET_StringToAdr, Netchan_Setup, NA_BAD,
+    NA_BOT, NS_SERVER,
+};
 use qcommon::vm::vm_call;
 
 use crate::engine::Sys_IsLANAddress;
@@ -243,7 +246,12 @@ pub(crate) unsafe fn SV_AuthorizeIpPacket(st: &mut ServerState, from: netadr_t) 
     if Q_stricmp(s, c!("demo")) == 0 {
         if Cvar_VariableValue(c!("fs_restrict")) != 0.0 {
             // a demo client connecting to a demo server
-            net_out_of_band_print!(NS_SERVER, svs.challenges[i].adr, c!("challengeResponse %i"), svs.challenges[i].challenge);
+            net_out_of_band_print!(
+                NS_SERVER,
+                svs.challenges[i].adr,
+                c!("challengeResponse %i"),
+                svs.challenges[i].challenge
+            );
             return;
         }
         // they are a demo client trying to connect to a real server
@@ -253,7 +261,12 @@ pub(crate) unsafe fn SV_AuthorizeIpPacket(st: &mut ServerState, from: netadr_t) 
         return;
     }
     if Q_stricmp(s, c!("accept")) == 0 {
-        net_out_of_band_print!(NS_SERVER, svs.challenges[i].adr, c!("challengeResponse %i"), svs.challenges[i].challenge);
+        net_out_of_band_print!(
+            NS_SERVER,
+            svs.challenges[i].adr,
+            c!("challengeResponse %i"),
+            svs.challenges[i].challenge
+        );
         return;
     }
     if Q_stricmp(s, c!("unknown")) == 0 {
@@ -327,7 +340,9 @@ pub(crate) unsafe fn SV_DirectConnect(from: netadr_t) {
     if NET_IsLocalAddress(from) == 0 {
         i = 0;
         while i < MAX_CHALLENGES {
-            if NET_CompareAdr(from, svs.challenges[i as usize].adr) != 0 && challenge == svs.challenges[i as usize].challenge {
+            if NET_CompareAdr(from, svs.challenges[i as usize].adr) != 0
+                && challenge == svs.challenges[i as usize].challenge
+            {
                 break; // good
             }
             i += 1;
@@ -483,7 +498,10 @@ pub(crate) unsafe fn SV_DirectConnect(from: netadr_t) {
 
     // get the game a chance to reject this connection or modify the userinfo
     let gvm = st.gvm;
-    let denied = { let r = vm_call(gvm, GAME_CLIENT_CONNECT as c_int, &[clientNum, 1 as c_int, 0 as c_int]); (*gvm).explicit_arg_string(r) }; // firstTime = qtrue
+    let denied = {
+        let r = vm_call(gvm, GAME_CLIENT_CONNECT as c_int, &[clientNum, 1 as c_int, 0 as c_int]);
+        (*gvm).explicit_arg_string(r)
+    }; // firstTime = qtrue
     if !denied.is_null() {
         // we can't just use VM_ArgPtr, because that is only valid inside a VM_Call
         net_out_of_band_print!(NS_SERVER, from, c!("print\n%s\n"), denied);
@@ -782,7 +800,10 @@ pub unsafe fn SV_IsDownloadablePak(name: *const c_char) -> c_int {
     if len <= 4 || len as usize >= pakName.len() || Q_stricmp(name.offset((len - 4) as isize), c!(".pk3")) != 0 {
         return 0;
     }
-    if !strstr(name, c!("..")).is_null() || !strchr(name, b':' as c_int).is_null() || !strchr(name, b'\\' as c_int).is_null() {
+    if !strstr(name, c!("..")).is_null()
+        || !strchr(name, b':' as c_int).is_null()
+        || !strchr(name, b'\\' as c_int).is_null()
+    {
         return 0;
     }
     Q_strncpyz(pakName.as_mut_ptr(), name, len - 4 + 1); // without ".pk3"
@@ -1017,7 +1038,10 @@ pub(crate) unsafe fn SV_WriteDownloadToClient(time: c_int, clientNum: c_int, cl:
 
         // Write the block
         if cl.downloadBlockSize[curindex] != 0 {
-            MSG_WriteData(msg, std::slice::from_raw_parts(cl.downloadBlocks[curindex], cl.downloadBlockSize[curindex] as usize));
+            MSG_WriteData(
+                msg,
+                std::slice::from_raw_parts(cl.downloadBlocks[curindex], cl.downloadBlockSize[curindex] as usize),
+            );
         }
 
         com_dprintf!(c!("clientDownload: %d : writing block %d\n"), clientNum, cl.downloadXmitBlock);
@@ -1222,7 +1246,10 @@ pub(crate) unsafe fn SV_UserinfoChanged(cl: &mut client_t) {
 
     // if the client is on the same subnet as the server and we aren't running an
     // internet public server, assume they don't need a rate choke
-    if Sys_IsLANAddress(cl.netchan.remoteAddress) != 0 && com_dedicated.get().integer() != 2 && sv_lanForceRate.get().integer() == 1 {
+    if Sys_IsLANAddress(cl.netchan.remoteAddress) != 0
+        && com_dedicated.get().integer() != 2
+        && sv_lanForceRate.get().integer() == 1
+    {
         cl.rate = 99999; // lans should not rate limit
     } else {
         let val = Info_ValueForKey(ui, c!("rate"));
@@ -1620,8 +1647,7 @@ pub(crate) unsafe fn SV_ExecuteClientMessage(cl: usize, msg: &mut msg_t) {
     } else if c != clc_EOF as c_int {
         com_printf!(c!("WARNING: bad command byte for client %i\n"), cl as c_int);
     }
-//	if ( msg->readcount != msg->cursize ) {
+    //	if ( msg->readcount != msg->cursize ) {
     //		Com_Printf( "WARNING: Junk at end of packet for client %i\n", cl - svs.clients );
     //	}
 }
-

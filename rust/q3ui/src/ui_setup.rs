@@ -39,7 +39,6 @@ pub struct setupMenuInfo_t {
     back: menubitmap_s,
 }
 
-
 /*
 =================
 Setup_ResetDefaults_Action
@@ -60,14 +59,16 @@ Setup_ResetDefaults_Draw
 =================
 */
 unsafe fn Setup_ResetDefaults_Draw(ui: &mut Ui) {
-    UI_DrawProportionalString(ui, 
+    UI_DrawProportionalString(
+        ui,
         SCREEN_WIDTH / 2,
         356 + PROP_HEIGHT * 0,
         c!("WARNING: This will reset *ALL*"),
         UI_CENTER | UI_SMALLFONT,
         color_yellow.as_ptr().cast_mut(),
     );
-    UI_DrawProportionalString(ui, 
+    UI_DrawProportionalString(
+        ui,
         SCREEN_WIDTH / 2,
         356 + PROP_HEIGHT * 1,
         c!("options to their default values."),

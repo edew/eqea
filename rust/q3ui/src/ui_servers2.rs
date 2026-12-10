@@ -78,24 +78,12 @@ const GAMES_CTF: c_int = 4;
 static master_items: Table<[*const c_char; 4]> = Table([c!("Local"), c!("Internet"), c!("Favorites"), null()]);
 
 #[used]
-static servertype_items: Table<[*const c_char; 6]> = Table([
-    c!("All"),
-    c!("Free For All"),
-    c!("Team Deathmatch"),
-    c!("Tournament"),
-    c!("Capture the Flag"),
-    null(),
-]);
+static servertype_items: Table<[*const c_char; 6]> =
+    Table([c!("All"), c!("Free For All"), c!("Team Deathmatch"), c!("Tournament"), c!("Capture the Flag"), null()]);
 
 #[used]
-static sortkey_items: Table<[*const c_char; 6]> = Table([
-    c!("Server Name"),
-    c!("Map Name"),
-    c!("Open Player Spots"),
-    c!("Game Type"),
-    c!("Ping Time"),
-    null(),
-]);
+static sortkey_items: Table<[*const c_char; 6]> =
+    Table([c!("Server Name"), c!("Map Name"), c!("Open Player Spots"), c!("Game Type"), c!("Ping Time"), null()]);
 
 #[used]
 static gamenames: Table<[*mut c_char; 14]> = Table([
@@ -116,7 +104,8 @@ static gamenames: Table<[*mut c_char; 14]> = Table([
 ]);
 
 #[used]
-static netnames: Table<[*mut c_char; 4]> = Table([c!("???") as *mut c_char, c!("UDP") as *mut c_char, c!("IPX") as *mut c_char, null_mut()]);
+static netnames: Table<[*mut c_char; 4]> =
+    Table([c!("???") as *mut c_char, c!("UDP") as *mut c_char, c!("IPX") as *mut c_char, null_mut()]);
 
 const QUAKE3WORLD_MESSAGE: &[u8] = b"Visit www.quake3world.com - News, Community, Events, Files\0";
 #[used]
@@ -134,13 +123,8 @@ static quake3worldMessage: [c_char; QUAKE3WORLD_MESSAGE.len()] = {
 pub static punkbuster_items: Table<[*const c_char; 3]> = Table([c!("Disabled"), c!("Enabled"), null()]);
 
 #[used]
-pub static punkbuster_msg: Table<[*const c_char; 5]> = Table([
-    c!("PunkBuster will be"),
-    c!("disabled the next time"),
-    c!("Quake III Arena"),
-    c!("is started."),
-    null(),
-]);
+pub static punkbuster_msg: Table<[*const c_char; 5]> =
+    Table([c!("PunkBuster will be"), c!("disabled the next time"), c!("Quake III Arena"), c!("is started."), null()]);
 
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -222,7 +206,6 @@ pub struct arenaservers_t {
     punkbuster: menulist_s,
     pblogo: menubitmap_s,
 }
-
 
 /// One server list (the C's g_<name>serverlist and g_num<name>servers)
 pub struct ServerList {
@@ -369,7 +352,6 @@ ArenaServers_UpdatePicture
 =================
 */
 unsafe fn ArenaServers_UpdatePicture(g_arenaservers: *mut arenaservers_t) {
-
     if (*g_arenaservers).list.numitems == 0 {
         (*g_arenaservers).mappic.generic.name = null_mut();
     } else {
@@ -642,7 +624,13 @@ unsafe fn ArenaServers_Remove(ui: &mut Ui, g_arenaservers: *mut arenaservers_t) 
 ArenaServers_Insert
 =================
 */
-unsafe fn ArenaServers_Insert(ui: &mut Ui, g_arenaservers: *mut arenaservers_t, adrstr: *const c_char, info: *const c_char, pingtime: c_int) {
+unsafe fn ArenaServers_Insert(
+    ui: &mut Ui,
+    g_arenaservers: *mut arenaservers_t,
+    adrstr: *const c_char,
+    info: *const c_char,
+    pingtime: c_int,
+) {
     let g = &mut *addr_of_mut!((*g_arenaservers));
 
     if pingtime >= ArenaServers_MaxPing() && ui.servers.g_servertype != AS_FAVORITES {
@@ -742,7 +730,9 @@ pub unsafe fn ArenaServers_InsertFavorites(ui: &mut Ui, g_arenaservers: *mut are
 
         if j >= ui.servers.lists[LIST_FAVORITE].num {
             // not in list, add it
-            ArenaServers_Insert(ui, g_arenaservers, 
+            ArenaServers_Insert(
+                ui,
+                g_arenaservers,
                 (*g_arenaservers).favoriteaddresses[i as usize].as_ptr(),
                 info.as_ptr(),
                 ArenaServers_MaxPing(),
@@ -810,11 +800,7 @@ pub unsafe fn ArenaServers_LoadFavorites(ui: &mut Ui, g_arenaservers: *mut arena
             found = qtrue;
         } else {
             // add new server
-            Q_strncpyz(
-                fav.nodes[n].adrstr.as_mut_ptr(),
-                adrstr.as_ptr(),
-                MAX_ADDRESSLENGTH,
-            );
+            Q_strncpyz(fav.nodes[n].adrstr.as_mut_ptr(), adrstr.as_ptr(), MAX_ADDRESSLENGTH);
             fav.nodes[n].pingtime = ArenaServers_MaxPing();
         }
 
@@ -976,12 +962,13 @@ unsafe fn ArenaServers_DoRefresh(ui: &mut Ui, g_arenaservers: *mut arenaservers_
 
         // get an address to ping
         if ui.servers.g_servertype == AS_FAVORITES {
-            strcpy(
-                adrstr.as_mut_ptr(),
-                (*g.favoriteaddresses.as_ptr().offset(g.currentping as isize)).as_ptr(),
-            );
+            strcpy(adrstr.as_mut_ptr(), (*g.favoriteaddresses.as_ptr().offset(g.currentping as isize)).as_ptr());
         } else {
-            trap_LAN_GetServerAddressString(ui.servers.g_servertype, g.currentping, &mut adrstr[..MAX_ADDRESSLENGTH as usize]);
+            trap_LAN_GetServerAddressString(
+                ui.servers.g_servertype,
+                g.currentping,
+                &mut adrstr[..MAX_ADDRESSLENGTH as usize],
+            );
         }
 
         strcpy(g.pinglist[j as usize].adrstr.as_mut_ptr(), adrstr.as_ptr());
@@ -1084,9 +1071,20 @@ unsafe fn ArenaServers_StartRefresh(ui: &mut Ui, g_arenaservers: *mut arenaserve
         protocol[0] = 0;
         trap_Cvar_VariableStringBuffer(c"debug_protocol", &mut protocol);
         if strlen(protocol.as_ptr()) != 0 {
-            trap_Cmd_ExecuteText(EXEC_APPEND as c_int, cstr_ptr(va!(c!("globalservers %d %s%s\n"), i, protocol.as_ptr(), myargs.as_ptr())));
+            trap_Cmd_ExecuteText(
+                EXEC_APPEND as c_int,
+                cstr_ptr(va!(c!("globalservers %d %s%s\n"), i, protocol.as_ptr(), myargs.as_ptr())),
+            );
         } else {
-            trap_Cmd_ExecuteText(EXEC_APPEND as c_int, cstr_ptr(va!( c!("globalservers %d %d%s\n"), i, c_ftoi(trap_Cvar_VariableValue(c"protocol")), myargs.as_ptr(), )));
+            trap_Cmd_ExecuteText(
+                EXEC_APPEND as c_int,
+                cstr_ptr(va!(
+                    c!("globalservers %d %d%s\n"),
+                    i,
+                    c_ftoi(trap_Cvar_VariableValue(c"protocol")),
+                    myargs.as_ptr(),
+                )),
+            );
         }
     }
 }
@@ -1099,7 +1097,10 @@ ArenaServers_SaveChanges
 pub unsafe fn ArenaServers_SaveChanges(g_arenaservers: *mut arenaservers_t) {
     let mut i: c_int = 0;
     while i < (*g_arenaservers).numfavoriteaddresses {
-        trap_Cvar_Set(cstr_ptr(va!(c!("server%d"), i + 1)), cstr_ptr((*g_arenaservers).favoriteaddresses[i as usize].as_ptr()));
+        trap_Cvar_Set(
+            cstr_ptr(va!(c!("server%d"), i + 1)),
+            cstr_ptr((*g_arenaservers).favoriteaddresses[i as usize].as_ptr()),
+        );
         i += 1;
     }
 
@@ -1280,14 +1281,16 @@ unsafe fn ArenaServers_Event(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
 
         ID_PUNKBUSTER => {
             if g.punkbuster.curvalue != 0 {
-                UI_ConfirmMenu_Style(ui, 
+                UI_ConfirmMenu_Style(
+                    ui,
                     c!("Enable Punkbuster?"),
                     UI_CENTER | UI_INVERSE | UI_SMALLFONT,
                     None,
                     Some(Punkbuster_ConfirmEnable),
                 );
             } else {
-                UI_ConfirmMenu_Style(ui, 
+                UI_ConfirmMenu_Style(
+                    ui,
                     c!("Disable Punkbuster?"),
                     UI_CENTER | UI_INVERSE | UI_SMALLFONT,
                     None,
@@ -1327,7 +1330,8 @@ unsafe fn ArenaServers_MenuKey(ui: &mut Ui, key: c_int) -> sfxHandle_t {
 
     if (key == K_DEL as c_int || key == K_KP_DEL as c_int)
         && ui.servers.g_servertype == AS_FAVORITES
-        && Menu_ItemAtCursor(addr_of_mut!((*g_arenaservers).menu)) == addr_of_mut!((*g_arenaservers).list) as *mut c_void
+        && Menu_ItemAtCursor(addr_of_mut!((*g_arenaservers).menu))
+            == addr_of_mut!((*g_arenaservers).list) as *mut c_void
     {
         ArenaServers_Remove(ui, g_arenaservers);
         ArenaServers_UpdateMenu(ui, g_arenaservers);
@@ -1380,7 +1384,6 @@ ArenaServers_MenuInit
 =================
 */
 unsafe fn ArenaServers_MenuInit(ui: &mut Ui) -> Box<arenaservers_t> {
-
     // zero set all our globals
     let mut g_arenaservers_box: Box<arenaservers_t> = Box::<arenaservers_t>::new_zeroed().assume_init();
     let g_arenaservers: *mut arenaservers_t = &mut *g_arenaservers_box;

@@ -844,4 +844,3 @@ pub unsafe extern "C" fn CIN_UploadCinematic(handle: c_int) {
         }
     }
 }
-

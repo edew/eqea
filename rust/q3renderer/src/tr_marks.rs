@@ -82,11 +82,7 @@ unsafe fn R_ChopPolyBehindPlane(
     }
     if counts[1] == 0 {
         *numOutPoints = numInPoints;
-        Com_Memcpy(
-            outPoints as *mut c_void,
-            inPoints as *const c_void,
-            numInPoints as usize * size_of::<vec3_t>(),
-        );
+        Com_Memcpy(outPoints as *mut c_void, inPoints as *const c_void, numInPoints as usize * size_of::<vec3_t>());
         return;
     }
 

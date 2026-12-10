@@ -92,7 +92,8 @@ pub unsafe fn SV_Netchan_Decode(client: &client_t, msg: &mut msg_t) {
     msg.bit = sbit;
     msg.readcount = srdc;
 
-    let string = client.reliableCommands[(reliableAcknowledge & (MAX_RELIABLE_COMMANDS - 1)) as usize].as_ptr() as *const u8;
+    let string =
+        client.reliableCommands[(reliableAcknowledge & (MAX_RELIABLE_COMMANDS - 1)) as usize].as_ptr() as *const u8;
     let mut index: isize = 0;
     //
     let mut key = (client.challenge ^ serverId ^ messageAcknowledge) as u8;

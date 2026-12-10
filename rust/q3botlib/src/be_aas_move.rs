@@ -27,7 +27,10 @@ use q3shared::c_ftoi;
 use crate::be_aas_bspq3::{AAS_PointContents, AAS_Trace};
 use crate::be_aas_debug::AAS_DebugLine;
 use crate::be_aas_main::AasWorld;
-use crate::be_aas_sample::{AAS_PlaneFromNum, aas_point_area_num, AAS_PointInsideFace, AAS_PointPresenceType, AAS_PresenceTypeBoundingBox, aas_trace_areas, aas_trace_client_b_box};
+use crate::be_aas_sample::{
+    aas_point_area_num, aas_trace_areas, aas_trace_client_b_box, AAS_PlaneFromNum, AAS_PointInsideFace,
+    AAS_PointPresenceType, AAS_PresenceTypeBoundingBox,
+};
 
 // surfaceflags.h
 const CONTENTS_SOLID: c_int = 1;
@@ -38,7 +41,6 @@ const CONTENTS_WATER: c_int = 32;
 const PITCH: usize = 0;
 const YAW: usize = 1;
 const ROLL: usize = 2;
-
 
 pub(crate) unsafe fn AAS_DropToFloor(origin: *mut f32, mins: *mut f32, maxs: *mut f32) -> c_int {
     let mut end: vec3_t = [0.0; 3];
@@ -159,7 +161,12 @@ pub(crate) unsafe fn AAS_AgainstLadder(origin: *mut f32) -> c_int {
 }
 
 /// returns qtrue if the bot is on the ground
-pub(crate) unsafe fn aas_on_ground(origin: *mut f32, presencetype: c_int, passent: c_int, aasworld: &mut AasWorld) -> c_int {
+pub(crate) unsafe fn aas_on_ground(
+    origin: *mut f32,
+    presencetype: c_int,
+    passent: c_int,
+    aasworld: &mut AasWorld,
+) -> c_int {
     let mut end: vec3_t = [0.0; 3];
     let up: vec3_t = [0.0, 0.0, 1.0];
 
@@ -206,7 +213,11 @@ pub(crate) unsafe fn AAS_Swimming(origin: *mut f32) -> c_int {
     qfalse
 }
 
-pub(crate) unsafe fn aas_jump_reach_run_start(reach: *mut aas_reachability_t, runstart: *mut f32, aasworld: &mut AasWorld) {
+pub(crate) unsafe fn aas_jump_reach_run_start(
+    reach: *mut aas_reachability_t,
+    runstart: *mut f32,
+    aasworld: &mut AasWorld,
+) {
     let mut hordir: vec3_t = [0.0; 3];
     let mut start: vec3_t = [0.0; 3];
     let mut cmdmove: vec3_t = [0.0; 3];
@@ -236,7 +247,8 @@ pub(crate) unsafe fn aas_jump_reach_run_start(reach: *mut aas_reachability_t, ru
         0.1f32,
         SE_ENTERWATER | SE_ENTERSLIME | SE_ENTERLAVA | SE_HITGROUNDDAMAGE | SE_GAP,
         0,
-        qfalse, aasworld,
+        qfalse,
+        aasworld,
     );
     VectorCopy(move_.endpos.as_ptr(), runstart);
     //don't enter slime or lava and don't fall from too high
@@ -299,7 +311,7 @@ pub(crate) unsafe fn AAS_WeaponJumpZVelocity(origin: *mut f32, radiusdamage: f32
     VectorNormalize(dir.as_mut_ptr());
     //damage velocity
     VectorScale_d(dir.as_ptr(), 1600.0 * knockback as f64 / mass as f64, kvel.as_mut_ptr()); //the rocket jump hack...
-    //rocket impact velocity + jump velocity
+                                                                                             //rocket impact velocity + jump velocity
     kvel[2] + aasworld.aassettings.phys_jumpvel
 }
 
@@ -473,7 +485,8 @@ pub(crate) unsafe fn AAS_ClientMovementPrediction(
     stopareanum: c_int,
     mins: *mut f32,
     maxs: *mut f32,
-    visualize: c_int, aasworld: &mut AasWorld,
+    visualize: c_int,
+    aasworld: &mut AasWorld,
 ) -> c_int {
     let mut gravity: f32;
     let mut delta: f32;
@@ -585,7 +598,9 @@ pub(crate) unsafe fn AAS_ClientMovementPrediction(
         }
         if crouch != 0 {
             presencetype = PRESENCE_CROUCH;
-        } else if presencetype == PRESENCE_CROUCH && AAS_PointPresenceType(org.as_mut_ptr(), aasworld) & PRESENCE_NORMAL != 0 {
+        } else if presencetype == PRESENCE_CROUCH
+            && AAS_PointPresenceType(org.as_mut_ptr(), aasworld) & PRESENCE_NORMAL != 0
+        {
             presencetype = PRESENCE_NORMAL;
         }
         //save the current origin
@@ -606,27 +621,70 @@ pub(crate) unsafe fn AAS_ClientMovementPrediction(
             }
             //
             if stopevent & (SE_ENTERAREA | SE_TOUCHJUMPPAD | SE_TOUCHTELEPORTER | SE_TOUCHCLUSTERPORTAL) != 0 {
-                numareas = aas_trace_areas(org.as_mut_ptr(), trace.endpos.as_mut_ptr(), areas.as_mut_ptr(), points.as_mut_ptr(), 20, aasworld);
+                numareas = aas_trace_areas(
+                    org.as_mut_ptr(),
+                    trace.endpos.as_mut_ptr(),
+                    areas.as_mut_ptr(),
+                    points.as_mut_ptr(),
+                    20,
+                    aasworld,
+                );
                 for i in 0..numareas.max(0) as usize {
                     if stopevent & SE_ENTERAREA != 0 && areas[i] == stopareanum {
-                        stop_move(move_, points[i].as_ptr(), areas[i], frame_test_vel.as_ptr(), frametime, SE_ENTERAREA, presencetype, n);
+                        stop_move(
+                            move_,
+                            points[i].as_ptr(),
+                            areas[i],
+                            frame_test_vel.as_ptr(),
+                            frametime,
+                            SE_ENTERAREA,
+                            presencetype,
+                            n,
+                        );
                         (*move_).trace = trace;
                         return qtrue;
                     }
                     let contents = (*aasworld.areasettings.as_mut_ptr().offset(areas[i] as isize)).contents;
                     //NOTE: if not the first frame
                     if (stopevent & SE_TOUCHJUMPPAD) != 0 && n != 0 && contents & AREACONTENTS_JUMPPAD != 0 {
-                        stop_move(move_, points[i].as_ptr(), areas[i], frame_test_vel.as_ptr(), frametime, SE_TOUCHJUMPPAD, presencetype, n);
+                        stop_move(
+                            move_,
+                            points[i].as_ptr(),
+                            areas[i],
+                            frame_test_vel.as_ptr(),
+                            frametime,
+                            SE_TOUCHJUMPPAD,
+                            presencetype,
+                            n,
+                        );
                         (*move_).trace = trace;
                         return qtrue;
                     }
                     if stopevent & SE_TOUCHTELEPORTER != 0 && contents & AREACONTENTS_TELEPORTER != 0 {
-                        stop_move(move_, points[i].as_ptr(), areas[i], frame_test_vel.as_ptr(), frametime, SE_TOUCHTELEPORTER, presencetype, n);
+                        stop_move(
+                            move_,
+                            points[i].as_ptr(),
+                            areas[i],
+                            frame_test_vel.as_ptr(),
+                            frametime,
+                            SE_TOUCHTELEPORTER,
+                            presencetype,
+                            n,
+                        );
                         (*move_).trace = trace;
                         return qtrue;
                     }
                     if stopevent & SE_TOUCHCLUSTERPORTAL != 0 && contents & AREACONTENTS_CLUSTERPORTAL != 0 {
-                        stop_move(move_, points[i].as_ptr(), areas[i], frame_test_vel.as_ptr(), frametime, SE_TOUCHCLUSTERPORTAL, presencetype, n);
+                        stop_move(
+                            move_,
+                            points[i].as_ptr(),
+                            areas[i],
+                            frame_test_vel.as_ptr(),
+                            frametime,
+                            SE_TOUCHCLUSTERPORTAL,
+                            presencetype,
+                            n,
+                        );
                         (*move_).trace = trace;
                         return qtrue;
                     }
@@ -634,11 +692,21 @@ pub(crate) unsafe fn AAS_ClientMovementPrediction(
             }
             //
             if stopevent & SE_HITBOUNDINGBOX != 0
-                && AAS_ClipToBBox(&mut trace, org.as_mut_ptr(), trace.endpos.as_mut_ptr(), presencetype, mins, maxs) != 0
+                && AAS_ClipToBBox(&mut trace, org.as_mut_ptr(), trace.endpos.as_mut_ptr(), presencetype, mins, maxs)
+                    != 0
             {
                 VectorCopy(trace.endpos.as_ptr(), (*move_).endpos.as_mut_ptr());
                 let endarea = aas_point_area_num((*move_).endpos.as_mut_ptr(), aasworld);
-                stop_move(move_, trace.endpos.as_ptr(), endarea, frame_test_vel.as_ptr(), frametime, SE_HITBOUNDINGBOX, presencetype, n);
+                stop_move(
+                    move_,
+                    trace.endpos.as_ptr(),
+                    endarea,
+                    frame_test_vel.as_ptr(),
+                    frametime,
+                    SE_HITBOUNDINGBOX,
+                    presencetype,
+                    n,
+                );
                 (*move_).trace = trace;
                 return qtrue;
             }
@@ -649,11 +717,22 @@ pub(crate) unsafe fn AAS_ClientMovementPrediction(
                 //get the plane the bounding box collided with
                 let plane = AAS_PlaneFromNum(trace.planenum, aasworld);
                 //
-                if stopevent & SE_HITGROUNDAREA != 0 && DotProduct((*plane).normal.as_ptr(), up.as_ptr()) > phys_maxsteepness {
+                if stopevent & SE_HITGROUNDAREA != 0
+                    && DotProduct((*plane).normal.as_ptr(), up.as_ptr()) > phys_maxsteepness
+                {
                     VectorCopy(org.as_ptr(), start.as_mut_ptr());
                     start[2] = (start[2] as f64 + 0.5) as f32;
                     if aas_point_area_num(start.as_mut_ptr(), aasworld) == stopareanum {
-                        stop_move(move_, start.as_ptr(), stopareanum, frame_test_vel.as_ptr(), frametime, SE_HITGROUNDAREA, presencetype, n);
+                        stop_move(
+                            move_,
+                            start.as_ptr(),
+                            stopareanum,
+                            frame_test_vel.as_ptr(),
+                            frametime,
+                            SE_HITGROUNDAREA,
+                            presencetype,
+                            n,
+                        );
                         (*move_).trace = trace;
                         return qtrue;
                     }
@@ -666,7 +745,13 @@ pub(crate) unsafe fn AAS_ClientMovementPrediction(
                     VectorMA_d(org.as_ptr(), -0.25, (*plane).normal.as_ptr(), start.as_mut_ptr());
                     VectorCopy(start.as_ptr(), stepend.as_mut_ptr());
                     start[2] += phys_maxstep;
-                    steptrace = aas_trace_client_b_box(start.as_mut_ptr(), stepend.as_mut_ptr(), presencetype, entnum, aasworld);
+                    steptrace = aas_trace_client_b_box(
+                        start.as_mut_ptr(),
+                        stepend.as_mut_ptr(),
+                        presencetype,
+                        entnum,
+                        aasworld,
+                    );
                     //
                     if steptrace.startsolid == 0 {
                         let plane2 = AAS_PlaneFromNum(steptrace.planenum, aasworld);
@@ -777,7 +862,16 @@ pub(crate) unsafe fn AAS_ClientMovementPrediction(
             }
             //if in lava or slime
             if event & stopevent != 0 {
-                stop_move(move_, org.as_ptr(), areanum, frame_test_vel.as_ptr(), frametime, event & stopevent, presencetype, n);
+                stop_move(
+                    move_,
+                    org.as_ptr(),
+                    areanum,
+                    frame_test_vel.as_ptr(),
+                    frametime,
+                    event & stopevent,
+                    presencetype,
+                    n,
+                );
                 (*move_).endcontents = pc;
                 return qtrue;
             }
@@ -788,13 +882,31 @@ pub(crate) unsafe fn AAS_ClientMovementPrediction(
         if onground != 0 {
             if stopevent & SE_HITGROUND != 0 {
                 let endarea = aas_point_area_num(org.as_mut_ptr(), aasworld);
-                stop_move(move_, org.as_ptr(), endarea, frame_test_vel.as_ptr(), frametime, SE_HITGROUND, presencetype, n);
+                stop_move(
+                    move_,
+                    org.as_ptr(),
+                    endarea,
+                    frame_test_vel.as_ptr(),
+                    frametime,
+                    SE_HITGROUND,
+                    presencetype,
+                    n,
+                );
                 (*move_).trace = trace;
                 return qtrue;
             }
         } else if stopevent & SE_LEAVEGROUND != 0 {
             let endarea = aas_point_area_num(org.as_mut_ptr(), aasworld);
-            stop_move(move_, org.as_ptr(), endarea, frame_test_vel.as_ptr(), frametime, SE_LEAVEGROUND, presencetype, n);
+            stop_move(
+                move_,
+                org.as_ptr(),
+                endarea,
+                frame_test_vel.as_ptr(),
+                frametime,
+                SE_LEAVEGROUND,
+                presencetype,
+                n,
+            );
             (*move_).trace = trace;
             return qtrue;
         } else if stopevent & SE_GAP != 0 {
@@ -809,7 +921,16 @@ pub(crate) unsafe fn AAS_ClientMovementPrediction(
                 && AAS_PointContents(end.as_mut_ptr()) & CONTENTS_WATER == 0
             {
                 let endarea = aas_point_area_num(lastorg.as_mut_ptr(), aasworld);
-                stop_move(move_, lastorg.as_ptr(), endarea, frame_test_vel.as_ptr(), frametime, SE_GAP, presencetype, n);
+                stop_move(
+                    move_,
+                    lastorg.as_ptr(),
+                    endarea,
+                    frame_test_vel.as_ptr(),
+                    frametime,
+                    SE_GAP,
+                    presencetype,
+                    n,
+                );
                 (*move_).trace = trace;
                 return qtrue;
             }
@@ -836,7 +957,8 @@ pub(crate) unsafe fn aas_predict_client_movement(
     frametime: f32,
     stopevent: c_int,
     stopareanum: c_int,
-    visualize: c_int, aasworld: &mut AasWorld,
+    visualize: c_int,
+    aasworld: &mut AasWorld,
 ) -> c_int {
     // uninitialised in the C (see the module doc)
     let mut mins: vec3_t = [0.0; 3];
@@ -856,12 +978,14 @@ pub(crate) unsafe fn aas_predict_client_movement(
         stopareanum,
         mins.as_mut_ptr(),
         maxs.as_mut_ptr(),
-        visualize, aasworld,
+        visualize,
+        aasworld,
     )
 }
 
 /// `aas_predict_client_movement` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn AAS_PredictClientMovement(move_: *mut aas_clientmove_t,
+pub(crate) unsafe fn AAS_PredictClientMovement(
+    move_: *mut aas_clientmove_t,
     entnum: c_int,
     origin: *mut f32,
     presencetype: c_int,
@@ -873,8 +997,24 @@ pub(crate) unsafe fn AAS_PredictClientMovement(move_: *mut aas_clientmove_t,
     frametime: f32,
     stopevent: c_int,
     stopareanum: c_int,
-    visualize: c_int,) -> c_int {
-    aas_predict_client_movement(move_, entnum, origin, presencetype, onground, velocity, cmdmove, cmdframes, maxframes, frametime, stopevent, stopareanum, visualize, unsafe { crate::be_aas_main::AASWORLD.get() })
+    visualize: c_int,
+) -> c_int {
+    aas_predict_client_movement(
+        move_,
+        entnum,
+        origin,
+        presencetype,
+        onground,
+        velocity,
+        cmdmove,
+        cmdframes,
+        maxframes,
+        frametime,
+        stopevent,
+        stopareanum,
+        visualize,
+        unsafe { crate::be_aas_main::AASWORLD.get() },
+    )
 }
 
 pub(crate) unsafe fn AAS_ClientMovementHitBBox(
@@ -890,7 +1030,8 @@ pub(crate) unsafe fn AAS_ClientMovementHitBBox(
     frametime: f32,
     mins: *mut f32,
     maxs: *mut f32,
-    visualize: c_int, aasworld: &mut AasWorld,
+    visualize: c_int,
+    aasworld: &mut AasWorld,
 ) -> c_int {
     AAS_ClientMovementPrediction(
         move_,
@@ -907,13 +1048,20 @@ pub(crate) unsafe fn AAS_ClientMovementHitBBox(
         0,
         mins,
         maxs,
-        visualize, aasworld,
+        visualize,
+        aasworld,
     )
 }
 
 /// calculates the horizontal velocity needed to perform a jump from start
 /// to end
-pub(crate) unsafe fn aas_horizontal_velocity_for_jump(zvel: f32, start: *mut f32, end: *mut f32, velocity: *mut f32, aasworld: &mut AasWorld) -> c_int {
+pub(crate) unsafe fn aas_horizontal_velocity_for_jump(
+    zvel: f32,
+    start: *mut f32,
+    end: *mut f32,
+    velocity: *mut f32,
+    aasworld: &mut AasWorld,
+) -> c_int {
     let mut dir: vec3_t = [0.0; 3];
 
     let phys_gravity = aasworld.aassettings.phys_gravity;
@@ -950,6 +1098,11 @@ pub(crate) unsafe fn aas_horizontal_velocity_for_jump(zvel: f32, start: *mut f32
 }
 
 /// `aas_horizontal_velocity_for_jump` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn AAS_HorizontalVelocityForJump(zvel: f32, start: *mut f32, end: *mut f32, velocity: *mut f32) -> c_int {
+pub(crate) unsafe fn AAS_HorizontalVelocityForJump(
+    zvel: f32,
+    start: *mut f32,
+    end: *mut f32,
+    velocity: *mut f32,
+) -> c_int {
     aas_horizontal_velocity_for_jump(zvel, start, end, velocity, crate::be_aas_main::AASWORLD.get())
 }

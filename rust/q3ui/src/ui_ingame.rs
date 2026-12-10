@@ -38,7 +38,6 @@ pub struct ingamemenu_t {
     resume: menutext_s,
 }
 
-
 /*
 =================
 InGame_RestartAction

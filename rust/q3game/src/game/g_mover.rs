@@ -50,9 +50,23 @@ pub unsafe extern "C" fn G_TestEntityPosition(ent: *mut gentity_t) -> *mut genti
         mask = MASK_SOLID;
     }
     if !(*ent).client.is_null() {
-        tr = trap_Trace(&(*(*ent).client).ps.origin, Some(&(*ent).r.mins), Some(&(*ent).r.maxs), &(*(*ent).client).ps.origin, (*ent).s.number, mask);
+        tr = trap_Trace(
+            &(*(*ent).client).ps.origin,
+            Some(&(*ent).r.mins),
+            Some(&(*ent).r.maxs),
+            &(*(*ent).client).ps.origin,
+            (*ent).s.number,
+            mask,
+        );
     } else {
-        tr = trap_Trace(&(*ent).s.pos.trBase, Some(&(*ent).r.mins), Some(&(*ent).r.maxs), &(*ent).s.pos.trBase, (*ent).s.number, mask);
+        tr = trap_Trace(
+            &(*ent).s.pos.trBase,
+            Some(&(*ent).r.mins),
+            Some(&(*ent).r.maxs),
+            &(*ent).s.pos.trBase,
+            (*ent).s.number,
+            mask,
+        );
     }
 
     if tr.startsolid != 0 {
@@ -107,7 +121,11 @@ Returns qfalse if the move is blocked
 ==================
 */
 pub unsafe fn G_TryPushingEntity(
-    check: *mut gentity_t, pusher: *mut gentity_t, move_: *mut vec_t, amove: *mut vec_t, g: &mut Game
+    check: *mut gentity_t,
+    pusher: *mut gentity_t,
+    move_: *mut vec_t,
+    amove: *mut vec_t,
+    g: &mut Game,
 ) -> qboolean {
     let mut matrix: [vec3_t; 3] = [[0.0; 3]; 3];
     let mut transpose: [vec3_t; 3] = [[0.0; 3]; 3];
@@ -128,7 +146,8 @@ pub unsafe fn G_TryPushingEntity(
         g_error!(c!("pushed_p > &pushed[MAX_GENTITIES]"));
     }
     // (deltayaw is read for clients only, as it is set)
-    let mut saved = pushed_t { ent: check, origin: (*check).s.pos.trBase, angles: (*check).s.apos.trBase, deltayaw: 0.0 };
+    let mut saved =
+        pushed_t { ent: check, origin: (*check).s.pos.trBase, angles: (*check).s.apos.trBase, deltayaw: 0.0 };
     if !(*check).client.is_null() {
         saved.deltayaw = (*(*check).client).ps.delta_angles[YAW] as f32;
         saved.origin = (*(*check).client).ps.origin;
@@ -229,7 +248,10 @@ G_TryPushingProxMine
 */
 #[cfg_attr(not(missionpack), allow(dead_code))] // used by MISSIONPACK code only
 pub unsafe extern "C" fn G_TryPushingProxMine(
-    check: *mut gentity_t, pusher: *mut gentity_t, move_: *mut vec_t, amove: *mut vec_t,
+    check: *mut gentity_t,
+    pusher: *mut gentity_t,
+    move_: *mut vec_t,
+    amove: *mut vec_t,
 ) -> qboolean {
     let mut forward: vec3_t = [0.0; 3];
     let mut right: vec3_t = [0.0; 3];
@@ -273,7 +295,11 @@ If qfalse is returned, *obstacle will be the blocking entity
 ============
 */
 pub unsafe fn G_MoverPush(
-    pusher: *mut gentity_t, move_: *mut vec_t, amove: *mut vec_t, obstacle: *mut *mut gentity_t, g: &mut Game
+    pusher: *mut gentity_t,
+    move_: *mut vec_t,
+    amove: *mut vec_t,
+    obstacle: *mut *mut gentity_t,
+    g: &mut Game,
 ) -> qboolean {
     let mut check: *mut gentity_t;
     let mut mins: vec3_t = [0.0; 3];
@@ -861,7 +887,8 @@ unsafe fn Touch_DoorTriggerSpectator(ent: *mut gentity_t, other: *mut gentity_t,
 
     axis = (*ent).count as usize;
     VectorClear(dir.as_mut_ptr());
-    if ((*other).s.origin[axis] - (*ent).r.absmax[axis]).abs() < ((*other).s.origin[axis] - (*ent).r.absmin[axis]).abs() {
+    if ((*other).s.origin[axis] - (*ent).r.absmax[axis]).abs() < ((*other).s.origin[axis] - (*ent).r.absmin[axis]).abs()
+    {
         origin[axis] = (*ent).r.absmin[axis] - 10.0;
         dir[axis] = -1.0;
     } else {
@@ -1359,7 +1386,8 @@ pub unsafe fn Think_SetupTrainTargets(ent: *mut gentity_t, g: &mut Game) {
     let mut next: *mut gentity_t;
     let mut start: *mut gentity_t;
 
-    (*ent).nextTrain = EntIdx::of(G_Find(null_mut(), core::mem::offset_of!(gentity_t, targetname) as c_int, (*ent).target, g));
+    (*ent).nextTrain =
+        EntIdx::of(G_Find(null_mut(), core::mem::offset_of!(gentity_t, targetname) as c_int, (*ent).target, g));
     if (*ent).nextTrain.ptr().is_null() {
         g_printf!(c!("func_train at %s with an unfound target\n"), vtos((*ent).r.absmin.as_ptr(), g));
         return;

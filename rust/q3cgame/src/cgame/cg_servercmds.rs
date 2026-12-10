@@ -500,7 +500,6 @@ pub struct headModelVoiceChat_t {
     pub voiceChatNum: c_int,
 }
 
-
 #[cfg(missionpack)]
 /// CG_ParseVoiceChats
 pub unsafe extern "C" fn CG_ParseVoiceChats(
@@ -795,12 +794,7 @@ pub unsafe extern "C" fn CG_VoiceChatListForClient(mut cx: Cx, mut clientNum: c_
     for j in 0..MAX_HEADMODELS {
         let h = heads.add(j);
         if strlen((*h).headmodel.as_ptr()) == 0 {
-            com_sprintf!(
-                (*h).headmodel.as_mut_ptr(),
-                (*h).headmodel.len() as c_int,
-                c!("%s"),
-                headModelName.as_ptr(),
-            );
+            com_sprintf!((*h).headmodel.as_mut_ptr(), (*h).headmodel.len() as c_int, c!("%s"), headModelName.as_ptr(),);
             (*h).voiceChatNum = 0;
             break;
         }
@@ -1032,12 +1026,10 @@ unsafe fn CG_ServerCommand(mut cx: Cx) {
         #[cfg(missionpack)]
         {
             let cmd = CG_Argv(cx, 1); // yes, this is obviously a hack, but so is the way we hear about
-                                  // votes passing or failing
+                                      // votes passing or failing
             if Q_stricmpn(cmd, c!("vote failed"), 11) == 0 || Q_stricmpn(cmd, c!("team vote failed"), 16) == 0 {
                 trap_S_StartLocalSound(cx.cgs.media.voteFailed, CHAN_ANNOUNCER as c_int);
-            } else if Q_stricmpn(cmd, c!("vote passed"), 11) == 0
-                || Q_stricmpn(cmd, c!("team vote passed"), 16) == 0
-            {
+            } else if Q_stricmpn(cmd, c!("vote passed"), 11) == 0 || Q_stricmpn(cmd, c!("team vote passed"), 16) == 0 {
                 trap_S_StartLocalSound(cx.cgs.media.votePassed, CHAN_ANNOUNCER as c_int);
             }
         }

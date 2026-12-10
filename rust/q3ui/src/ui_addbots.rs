@@ -43,7 +43,6 @@ pub struct addBotsMenuInfo_t {
     botnames: [[c_char; 32]; 7],
 }
 
-
 /*
 =================
 UI_AddBotsMenu_FightEvent
@@ -59,7 +58,16 @@ unsafe fn UI_AddBotsMenu_FightEvent(ui: &mut Ui, _ptr: *mut c_void, event: c_int
     let team = *a.team.itemnames.offset(a.team.curvalue as isize);
     let skill = a.skill.curvalue.wrapping_add(1);
 
-    trap_Cmd_ExecuteText(EXEC_APPEND as c_int, cstr_ptr(va!( c!("addbot %s %i %s %i\n"), a.botnames.as_ptr().offset(a.selectedBotNum as isize) as *const c_char, skill, team, a.delay, )));
+    trap_Cmd_ExecuteText(
+        EXEC_APPEND as c_int,
+        cstr_ptr(va!(
+            c!("addbot %s %i %s %i\n"),
+            a.botnames.as_ptr().offset(a.selectedBotNum as isize) as *const c_char,
+            skill,
+            team,
+            a.delay,
+        )),
+    );
 
     a.delay = a.delay.wrapping_add(1500);
 }
@@ -198,14 +206,8 @@ UI_AddBotsMenu_Init
 =================
 */
 #[used]
-static skillNames: Table<[*const c_char; 6]> = Table([
-    c!("I Can Win"),
-    c!("Bring It On"),
-    c!("Hurt Me Plenty"),
-    c!("Hardcore"),
-    c!("Nightmare!"),
-    null(),
-]);
+static skillNames: Table<[*const c_char; 6]> =
+    Table([c!("I Can Win"), c!("Bring It On"), c!("Hurt Me Plenty"), c!("Hardcore"), c!("Nightmare!"), null()]);
 
 #[used]
 static teamNames1: Table<[*const c_char; 2]> = Table([c!("Free"), null()]);

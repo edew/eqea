@@ -16,8 +16,8 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
-use crate::tr_main::Renderer;
 use crate::tr_init::r_subdivisions;
+use crate::tr_main::Renderer;
 use q3shared::q_math::{AddPointToBounds, ClearBounds, VectorNormalize, VectorNormalize2};
 
 /// tr_curve.c's file statics, in the [`Renderer`](crate::tr_main::Renderer).
@@ -336,7 +336,11 @@ pub(crate) unsafe fn R_CreateSurfaceGridMesh(
         for j in 0..height {
             let vert = verts.offset((j * width + i) as isize);
             *vert = (*ctrl.offset(j as isize))[i as usize];
-            AddPointToBounds((*vert).xyz.as_ptr(), (*grid).meshBounds[0].as_mut_ptr(), (*grid).meshBounds[1].as_mut_ptr());
+            AddPointToBounds(
+                (*vert).xyz.as_ptr(),
+                (*grid).meshBounds[0].as_mut_ptr(),
+                (*grid).meshBounds[1].as_mut_ptr(),
+            );
         }
     }
 
@@ -412,7 +416,9 @@ pub(crate) unsafe fn R_SubdividePatchToGrid(
 
                 // calculate the point on the curve
                 for l in 0..3 {
-                    midxyz[l] = ((*ctrlp)[i][ju].xyz[l] + (*ctrlp)[i][ju + 1].xyz[l] * 2.0f32 + (*ctrlp)[i][ju + 2].xyz[l]) * 0.25f32;
+                    midxyz[l] =
+                        ((*ctrlp)[i][ju].xyz[l] + (*ctrlp)[i][ju + 1].xyz[l] * 2.0f32 + (*ctrlp)[i][ju + 2].xyz[l])
+                            * 0.25f32;
                 }
 
                 // see how far off the line it is

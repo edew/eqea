@@ -42,17 +42,17 @@ use crate::shared::*;
 use crate::tr_main::Renderer;
 
 use crate::tr_image::R_FindImageFile;
-use crate::tr_init::{
-    glConfig, r_detailTextures, r_ignoreFastPath, r_printShaders, r_uiFullScreen, r_vertexLight,
-};
-use crate::tr_main::{R_DecomposeSort};
+use crate::tr_init::{glConfig, r_detailTextures, r_ignoreFastPath, r_printShaders, r_uiFullScreen, r_vertexLight};
+use crate::tr_main::R_DecomposeSort;
 use crate::tr_shade::{
-    RB_StageIteratorGeneric, RB_StageIteratorLightmappedMultitexture,
-    RB_StageIteratorVertexLitTexture,
+    RB_StageIteratorGeneric, RB_StageIteratorLightmappedMultitexture, RB_StageIteratorVertexLitTexture,
 };
 use crate::tr_sky::{RB_StageIteratorSky, R_InitSkyTexCoords};
 use q3shared::q_math::VectorNormalize;
-use q3shared::q_shared::{COM_Compress, COM_DefaultExtension, COM_ParseExt, COM_StripExtension, Q_stricmp, Q_stricmpn, Q_strncpyz, SkipBracedSection, SkipRestOfLine};
+use q3shared::q_shared::{
+    COM_Compress, COM_DefaultExtension, COM_ParseExt, COM_StripExtension, Q_stricmp, Q_stricmpn, Q_strncpyz,
+    SkipBracedSection, SkipRestOfLine,
+};
 
 /// tr_shader.c's file statics, in the [`Renderer`](crate::tr_main::Renderer).
 pub struct ShaderState {
@@ -186,7 +186,11 @@ unsafe fn ParseVector(r: &mut Renderer, text: *mut *mut c_char, count: c_int, v:
     for i in 0..count {
         token = COM_ParseExt(text, qfalse);
         if *token == 0 {
-            ri_printf!(PRINT_WARNING, "WARNING: missing vector element in shader '%s'\n", r.shaders.shader.name.as_ptr());
+            ri_printf!(
+                PRINT_WARNING,
+                "WARNING: missing vector element in shader '%s'\n",
+                r.shaders.shader.name.as_ptr()
+            );
             return qfalse;
         }
         *v.add(i as usize) = atof(token) as f32;
@@ -439,7 +443,12 @@ unsafe fn ParseTexMod(r: &mut Renderer, mut _text: *mut c_char, stage: *mut shad
     else if is!(token, "entityTranslate") {
         (*tmi).type_ = TMOD_ENTITY_TRANSLATE;
     } else {
-        ri_printf!(PRINT_WARNING, "WARNING: unknown tcMod '%s' in shader '%s'\n", token, r.shaders.shader.name.as_ptr());
+        ri_printf!(
+            PRINT_WARNING,
+            "WARNING: unknown tcMod '%s' in shader '%s'\n",
+            token,
+            r.shaders.shader.name.as_ptr()
+        );
     }
 }
 
@@ -829,7 +838,11 @@ unsafe fn ParseStage(r: &mut Renderer, stage: *mut shaderStage_t, text: *mut *mu
         else if is!(token, "texgen") || is!(token, "tcGen") {
             token = COM_ParseExt(text, qfalse);
             if *token == 0 {
-                ri_printf!(PRINT_WARNING, "WARNING: missing texgen parm in shader '%s'\n", r.shaders.shader.name.as_ptr());
+                ri_printf!(
+                    PRINT_WARNING,
+                    "WARNING: missing texgen parm in shader '%s'\n",
+                    r.shaders.shader.name.as_ptr()
+                );
                 continue;
             }
 
@@ -845,7 +858,11 @@ unsafe fn ParseStage(r: &mut Renderer, stage: *mut shaderStage_t, text: *mut *mu
 
                 (*stage).bundle[0].tcGen = TCGEN_VECTOR;
             } else {
-                ri_printf!(PRINT_WARNING, "WARNING: unknown texgen parm in shader '%s'\n", r.shaders.shader.name.as_ptr());
+                ri_printf!(
+                    PRINT_WARNING,
+                    "WARNING: unknown texgen parm in shader '%s'\n",
+                    r.shaders.shader.name.as_ptr()
+                );
             }
         }
         //
@@ -1134,18 +1151,18 @@ pub(crate) const infoParms: [infoParm_t; 32] = [
     ip!("nodrop", 1, 0, CONTENTS_NODROP), // don't drop items or leave bodies (death fog, lava, etc)
     ip!("nonsolid", 1, SURF_NONSOLID, 0), // clears the solid flag
     // utility relevant attributes
-    ip!("origin", 1, 0, CONTENTS_ORIGIN),           // center of rotating brushes
-    ip!("trans", 0, 0, CONTENTS_TRANSLUCENT),       // don't eat contained surfaces
-    ip!("detail", 0, 0, CONTENTS_DETAIL),           // don't include in structural bsp
-    ip!("structural", 0, 0, CONTENTS_STRUCTURAL),   // force into structural bsp even if trnas
-    ip!("areaportal", 1, 0, CONTENTS_AREAPORTAL),   // divides areas
+    ip!("origin", 1, 0, CONTENTS_ORIGIN),               // center of rotating brushes
+    ip!("trans", 0, 0, CONTENTS_TRANSLUCENT),           // don't eat contained surfaces
+    ip!("detail", 0, 0, CONTENTS_DETAIL),               // don't include in structural bsp
+    ip!("structural", 0, 0, CONTENTS_STRUCTURAL),       // force into structural bsp even if trnas
+    ip!("areaportal", 1, 0, CONTENTS_AREAPORTAL),       // divides areas
     ip!("clusterportal", 1, 0, CONTENTS_CLUSTERPORTAL), // for bots
-    ip!("donotenter", 1, 0, CONTENTS_DONOTENTER),   // for bots
-    ip!("fog", 1, 0, CONTENTS_FOG),                 // carves surfaces entering
-    ip!("sky", 0, SURF_SKY, 0),                     // emit light from an environment map
-    ip!("lightfilter", 0, SURF_LIGHTFILTER, 0),     // filter light going through it
-    ip!("alphashadow", 0, SURF_ALPHASHADOW, 0),     // test light on a per-pixel basis
-    ip!("hint", 0, SURF_HINT, 0),                   // use as a primary splitter
+    ip!("donotenter", 1, 0, CONTENTS_DONOTENTER),       // for bots
+    ip!("fog", 1, 0, CONTENTS_FOG),                     // carves surfaces entering
+    ip!("sky", 0, SURF_SKY, 0),                         // emit light from an environment map
+    ip!("lightfilter", 0, SURF_LIGHTFILTER, 0),         // filter light going through it
+    ip!("alphashadow", 0, SURF_ALPHASHADOW, 0),         // test light on a per-pixel basis
+    ip!("hint", 0, SURF_HINT, 0),                       // use as a primary splitter
     // server attributes
     ip!("slick", 0, SURF_SLICK, 0),
     ip!("noimpact", 0, SURF_NOIMPACT, 0), // don't make impact explosions or marks
@@ -1156,11 +1173,11 @@ pub(crate) const infoParms: [infoParm_t; 32] = [
     ip!("flesh", 0, SURF_FLESH, 0),
     ip!("nosteps", 0, SURF_NOSTEPS, 0),
     // drawsurf attributes
-    ip!("nodraw", 0, SURF_NODRAW, 0),         // don't generate a drawsurface (or a lightmap)
+    ip!("nodraw", 0, SURF_NODRAW, 0), // don't generate a drawsurface (or a lightmap)
     ip!("pointlight", 0, SURF_POINTLIGHT, 0), // sample lighting at vertexes
     ip!("nolightmap", 0, SURF_NOLIGHTMAP, 0), // don't generate a lightmap
-    ip!("nodlight", 0, SURF_NODLIGHT, 0),     // don't ever add dynamic lights
-    ip!("dust", 0, SURF_DUST, 0),             // leave a dust trail when walking on this surface
+    ip!("nodlight", 0, SURF_NODLIGHT, 0), // don't ever add dynamic lights
+    ip!("dust", 0, SURF_DUST, 0),     // leave a dust trail when walking on this surface
 ];
 
 /// surfaceparm <name>
@@ -1342,7 +1359,11 @@ unsafe fn ParseShader(r: &mut Renderer, text: *mut *mut c_char) -> qboolean {
         else if is!(token, "cull") {
             token = COM_ParseExt(text, qfalse);
             if *token == 0 {
-                ri_printf!(PRINT_WARNING, "WARNING: missing cull parms in shader '%s'\n", r.shaders.shader.name.as_ptr());
+                ri_printf!(
+                    PRINT_WARNING,
+                    "WARNING: missing cull parms in shader '%s'\n",
+                    r.shaders.shader.name.as_ptr()
+                );
                 continue;
             }
 
@@ -1437,7 +1458,9 @@ fn ComputeStageIteratorFunc(r: &mut Renderer) {
     //
     if r.shaders.shader.numUnfoggedPasses == 1 {
         if (r.shaders.stages[0].rgbGen == CGEN_IDENTITY) && (r.shaders.stages[0].alphaGen == AGEN_IDENTITY) {
-            if r.shaders.stages[0].bundle[0].tcGen == TCGEN_TEXTURE && r.shaders.stages[0].bundle[1].tcGen == TCGEN_LIGHTMAP {
+            if r.shaders.stages[0].bundle[0].tcGen == TCGEN_TEXTURE
+                && r.shaders.stages[0].bundle[1].tcGen == TCGEN_LIGHTMAP
+            {
                 if r.shaders.shader.polygonOffset == 0 {
                     if r.shaders.shader.numDeforms == 0 {
                         if r.shaders.shader.multitextureEnv != 0 {
@@ -1487,7 +1510,12 @@ static collapse: [collapse_t; 9] = [
         GLS_DSTBLEND_ZERO | GLS_SRCBLEND_DST_COLOR,
     ),
     cl(0, GLS_DSTBLEND_ONE | GLS_SRCBLEND_ONE, GL_ADD, 0),
-    cl(GLS_DSTBLEND_ONE | GLS_SRCBLEND_ONE, GLS_DSTBLEND_ONE | GLS_SRCBLEND_ONE, GL_ADD, GLS_DSTBLEND_ONE | GLS_SRCBLEND_ONE),
+    cl(
+        GLS_DSTBLEND_ONE | GLS_SRCBLEND_ONE,
+        GLS_DSTBLEND_ONE | GLS_SRCBLEND_ONE,
+        GL_ADD,
+        GLS_DSTBLEND_ONE | GLS_SRCBLEND_ONE,
+    ),
     collapse_t { blendA: -1, blendB: 0, multitextureEnv: 0, multitextureBlend: 0 },
 ];
 
@@ -1539,7 +1567,9 @@ unsafe fn CollapseMultitexture(r: &mut Renderer) -> qboolean {
     }
 
     // make sure waveforms have identical parameters
-    if (r.shaders.stages[0].rgbGen != r.shaders.stages[1].rgbGen) || (r.shaders.stages[0].alphaGen != r.shaders.stages[1].alphaGen) {
+    if (r.shaders.stages[0].rgbGen != r.shaders.stages[1].rgbGen)
+        || (r.shaders.stages[0].alphaGen != r.shaders.stages[1].alphaGen)
+    {
         return qfalse;
     }
 
@@ -1586,11 +1616,7 @@ unsafe fn CollapseMultitexture(r: &mut Renderer) -> qboolean {
     //
     // move down subsequent shaders
     //
-    std::ptr::copy(
-        addr_of!(r.shaders.stages[2]),
-        addr_of_mut!(r.shaders.stages[1]),
-        MAX_SHADER_STAGES as usize - 2,
-    );
+    std::ptr::copy(addr_of!(r.shaders.stages[2]), addr_of_mut!(r.shaders.stages[1]), MAX_SHADER_STAGES as usize - 2);
     memzero(addr_of_mut!(r.shaders.stages[MAX_SHADER_STAGES as usize - 1]));
 
     qtrue
@@ -1604,8 +1630,7 @@ unsafe fn CollapseMultitexture(r: &mut Renderer) -> qboolean {
 /// sortedIndex.
 unsafe fn FixRenderCommandList(r: &mut Renderer, newShader: c_int) {
     // &backEndData[0]->commands, as the C computes it
-    let cmdList = (r.backEndData[0] as *mut u8)
-        .wrapping_add(std::mem::offset_of!(backEndData_t, commands))
+    let cmdList = (r.backEndData[0] as *mut u8).wrapping_add(std::mem::offset_of!(backEndData_t, commands))
         as *mut renderCommandList_t;
 
     if !cmdList.is_null() {
@@ -1642,7 +1667,8 @@ unsafe fn FixRenderCommandList(r: &mut Renderer, newShader: c_int) {
                     let mut i: c_int = 0;
                     while i < numDrawSurfs {
                         R_DecomposeSort(r, (*drawSurf).sort, &mut entityNum, &mut shader_, &mut fogNum, &mut dlightMap);
-                        sortedIndex = (((*drawSurf).sort >> QSORT_SHADERNUM_SHIFT) & (MAX_SHADERS as c_uint - 1)) as c_int;
+                        sortedIndex =
+                            (((*drawSurf).sort >> QSORT_SHADERNUM_SHIFT) & (MAX_SHADERS as c_uint - 1)) as c_int;
                         if sortedIndex >= newShader {
                             sortedIndex += 1;
                             (*drawSurf).sort = ((sortedIndex << QSORT_SHADERNUM_SHIFT)
@@ -1728,7 +1754,8 @@ unsafe fn GeneratePermanentShader(r: &mut Renderer) -> *mut shader_t {
         if r.shaders.stages[i as usize].active == 0 {
             break;
         }
-        (*newShader).stages[i as usize] = ri!(Hunk_Alloc(size_of::<shaderStage_t>() as c_int, h_low)) as *mut shaderStage_t;
+        (*newShader).stages[i as usize] =
+            ri!(Hunk_Alloc(size_of::<shaderStage_t>() as c_int, h_low)) as *mut shaderStage_t;
         *(*newShader).stages[i as usize] = r.shaders.stages[i as usize];
 
         for b in 0..NUM_TEXTURE_BUNDLES as usize {
@@ -1975,7 +2002,11 @@ unsafe fn FinishShader(r: &mut Renderer) -> *mut shader_t {
 
     if r.shaders.shader.lightmapIndex >= 0 && hasLightmapStage == 0 {
         if vertexLightmap != 0 {
-            ri_printf!(PRINT_DEVELOPER, "WARNING: shader '%s' has VERTEX forced lightmap!\n", r.shaders.shader.name.as_ptr());
+            ri_printf!(
+                PRINT_DEVELOPER,
+                "WARNING: shader '%s' has VERTEX forced lightmap!\n",
+                r.shaders.shader.name.as_ptr()
+            );
         } else {
             ri_printf!(
                 PRINT_DEVELOPER,
@@ -2126,7 +2157,8 @@ fn DefaultStages(r: &mut Renderer, image: *mut image_t) {
         r.shaders.stages[0].active = qtrue;
         r.shaders.stages[0].rgbGen = CGEN_VERTEX;
         r.shaders.stages[0].alphaGen = AGEN_VERTEX;
-        r.shaders.stages[0].stateBits = GLS_DEPTHTEST_DISABLE | GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA;
+        r.shaders.stages[0].stateBits =
+            GLS_DEPTHTEST_DISABLE | GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA;
     } else if r.shaders.shader.lightmapIndex == LIGHTMAP_WHITEIMAGE {
         // fullbright level
         r.shaders.stages[0].bundle[0].image[0] = r.tr.whiteImage;
@@ -2144,7 +2176,7 @@ fn DefaultStages(r: &mut Renderer, image: *mut image_t) {
         r.shaders.stages[0].bundle[0].isLightmap = qtrue;
         r.shaders.stages[0].active = qtrue;
         r.shaders.stages[0].rgbGen = CGEN_IDENTITY; // lightmaps are scaled on creation
-                                          // for identitylight
+                                                    // for identitylight
         r.shaders.stages[0].stateBits = GLS_DEFAULT;
 
         r.shaders.stages[1].bundle[0].image[0] = image;

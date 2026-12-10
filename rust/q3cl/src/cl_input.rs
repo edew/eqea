@@ -25,7 +25,10 @@ use crate::cl_main::{client, Client, CLIENT};
 use q3shared::cvar::{CvarCell, CvarRef};
 use std::ffi::{c_char, c_int, CStr};
 
-use crate::cl_main::{cl_debugMove, cl_freelook, cl_maxpackets, cl_mouseAccel, cl_nodelta, cl_packetdup, cl_sensitivity, cl_showMouseRate, cl_showSend, m_filter, m_forward, m_pitch, m_side, m_yaw};
+use crate::cl_main::{
+    cl_debugMove, cl_freelook, cl_maxpackets, cl_mouseAccel, cl_nodelta, cl_packetdup, cl_sensitivity,
+    cl_showMouseRate, cl_showSend, m_filter, m_forward, m_pitch, m_side, m_yaw,
+};
 use crate::cl_net_chan::{CL_Netchan_Transmit, CL_Netchan_TransmitNextFragment};
 use crate::cl_scrn::SCR_DebugGraph;
 use crate::shared::*;
@@ -106,7 +109,6 @@ pub unsafe fn in_mlook_up(ctx: &mut Client) {
         in_center_view(ctx);
     }
 }
-
 
 pub unsafe fn IN_KeyDown(b: &mut kbutton_t) {
     let k: c_int;
@@ -274,7 +276,8 @@ pub unsafe extern "C" fn IN_CenterView() {
 }
 
 pub unsafe fn in_center_view(ctx: &mut Client) {
-    ctx.cl.viewangles[PITCH as usize] = -(ctx.cl.snap.ps.delta_angles[PITCH as usize] as f64 * (360.0 / 65536.0)) as f32;
+    ctx.cl.viewangles[PITCH as usize] =
+        -(ctx.cl.snap.ps.delta_angles[PITCH as usize] as f64 * (360.0 / 65536.0)) as f32;
 }
 
 //==========================================================================
@@ -666,7 +669,9 @@ pub unsafe fn CL_ReadyToSendPacket() -> c_int {
     }
 
     // If we are downloading, we send no less than 50ms between packets
-    if client!().clc.downloadTempName[0] != 0 && client!().cls.realtime.wrapping_sub(client!().clc.lastPacketSentTime) < 50 {
+    if client!().clc.downloadTempName[0] != 0
+        && client!().cls.realtime.wrapping_sub(client!().clc.lastPacketSentTime) < 50
+    {
         return QFALSE;
     }
 
@@ -768,7 +773,10 @@ pub unsafe fn CL_WritePacket() {
     while i <= client!().clc.reliableSequence {
         MSG_WriteByte(&mut buf, clc_clientCommand as c_int);
         MSG_WriteLong(&mut buf, i);
-        MSG_WriteString(&mut buf, CStr::from_ptr(client!().clc.reliableCommands[(i & (MAX_RELIABLE_COMMANDS - 1)) as usize].as_ptr()));
+        MSG_WriteString(
+            &mut buf,
+            CStr::from_ptr(client!().clc.reliableCommands[(i & (MAX_RELIABLE_COMMANDS - 1)) as usize].as_ptr()),
+        );
         i += 1;
     }
 
@@ -780,7 +788,8 @@ pub unsafe fn CL_WritePacket() {
     } else if cl_packetdup.get().integer() > 5 {
         Cvar_Set(c!("cl_packetdup"), c!("5"));
     }
-    oldPacketNum = client!().clc.netchan.outgoingSequence.wrapping_sub(1).wrapping_sub(cl_packetdup.get().integer()) & PACKET_MASK;
+    oldPacketNum =
+        client!().clc.netchan.outgoingSequence.wrapping_sub(1).wrapping_sub(cl_packetdup.get().integer()) & PACKET_MASK;
     count = client!().cl.cmdNumber.wrapping_sub(client!().cl.outPackets[oldPacketNum as usize].p_cmdNumber);
     if count > MAX_PACKET_USERCMDS {
         count = MAX_PACKET_USERCMDS;
@@ -811,7 +820,8 @@ pub unsafe fn CL_WritePacket() {
         key ^= client!().clc.serverMessageSequence;
         // also use the last acknowledged server command in the key
         key ^= Com_HashKey(
-            client!().clc.serverCommands[(client!().clc.serverCommandSequence & (MAX_RELIABLE_COMMANDS - 1)) as usize].as_mut_ptr(),
+            client!().clc.serverCommands[(client!().clc.serverCommandSequence & (MAX_RELIABLE_COMMANDS - 1)) as usize]
+                .as_mut_ptr(),
             32,
         );
 

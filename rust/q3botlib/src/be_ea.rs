@@ -19,14 +19,11 @@ pub struct EaState {
 
 impl EaState {
     pub const fn new() -> Self {
-        EaState {
-            botinputs: null_mut(),
-        }
+        EaState { botinputs: null_mut() }
     }
 }
 
 pub static EASTATE: q3shared::global::Global<EaState> = q3shared::global::Global::new(EaState::new());
-
 
 unsafe fn command(client: c_int, cmd: *mut c_char) {
     botimport().BotClientCommand(client, cmd);

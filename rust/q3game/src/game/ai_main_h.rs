@@ -124,8 +124,7 @@ pub struct bot_state_s {
     ///several bot settings
     pub settings: bot_settings_t,
     ///current AI node
-    pub ainode:
-        Option<unsafe fn(bs: *mut bot_state_s, g: &mut Game) -> c_int>,
+    pub ainode: Option<unsafe fn(bs: *mut bot_state_s, g: &mut Game) -> c_int>,
     ///time the bot thinks this frame
     pub thinktime: f32,
     ///origin of the bot

@@ -254,7 +254,12 @@ trigger_teleport
 ==============================================================================
 */
 
-pub unsafe fn trigger_teleporter_touch(self_: *mut gentity_t, other: *mut gentity_t, _trace: *mut trace_t, g: &mut Game) {
+pub unsafe fn trigger_teleporter_touch(
+    self_: *mut gentity_t,
+    other: *mut gentity_t,
+    _trace: *mut trace_t,
+    g: &mut Game,
+) {
     let dest: *mut gentity_t;
 
     if (*other).client.is_null() {
@@ -408,7 +413,8 @@ pub unsafe fn func_timer_think(self_: *mut gentity_t, g: &mut Game) {
     G_UseTargets(self_, (*self_).activator.ptr(), g);
     // set time before next firing
     // level.time + 1000 * ( self->wait + crandom() * self->random ), in double
-    (*self_).nextthink = c_dtoi(g.level.time as f64 + 1000.0 * ((*self_).wait as f64 + crandom() * (*self_).random as f64));
+    (*self_).nextthink =
+        c_dtoi(g.level.time as f64 + 1000.0 * ((*self_).wait as f64 + crandom() * (*self_).random as f64));
 }
 
 pub unsafe fn func_timer_use(self_: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t, g: &mut Game) {

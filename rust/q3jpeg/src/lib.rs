@@ -55,10 +55,10 @@
 
 #![forbid(unsafe_code)]
 
+mod encode;
 mod huffman;
 mod idct;
 mod upsample;
-mod encode;
 
 pub use encode::encode;
 

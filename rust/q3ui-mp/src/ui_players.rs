@@ -35,7 +35,6 @@ const SWINGSPEED: f32 = 0.3;
 const SPIN_SPEED: f32 = 0.9;
 const COAST_TIME: c_int = 1000;
 
-
 /// `MAKERGB(v, r, g, b)`
 #[inline(always)]
 unsafe fn MAKERGB(v: &mut vec3_t, r: f32, g: f32, b: f32) {
@@ -266,7 +265,14 @@ unsafe fn UI_PositionEntityOnTag(
     let mut lerped: orientation_t = std::mem::zeroed();
 
     // lerp the tag
-    trap_CM_LerpTag(&mut lerped, parentModel, (*parent).oldframe, (*parent).frame, (1.0 - (*parent).backlerp as f64) as f32, cstr_ptr(tagName));
+    trap_CM_LerpTag(
+        &mut lerped,
+        parentModel,
+        (*parent).oldframe,
+        (*parent).frame,
+        (1.0 - (*parent).backlerp as f64) as f32,
+        cstr_ptr(tagName),
+    );
 
     // FIXME: allow origin offsets along tag?
     VectorCopy((*parent).origin.as_ptr(), (*entity).origin.as_mut_ptr());
@@ -299,7 +305,14 @@ unsafe fn UI_PositionRotatedEntityOnTag(
     let mut tempAxis: [vec3_t; 3] = [[0.0; 3]; 3];
 
     // lerp the tag
-    trap_CM_LerpTag(&mut lerped, parentModel, (*parent).oldframe, (*parent).frame, (1.0 - (*parent).backlerp as f64) as f32, cstr_ptr(tagName));
+    trap_CM_LerpTag(
+        &mut lerped,
+        parentModel,
+        (*parent).oldframe,
+        (*parent).frame,
+        (1.0 - (*parent).backlerp as f64) as f32,
+        cstr_ptr(tagName),
+    );
 
     // FIXME: allow origin offsets along tag?
     VectorCopy((*parent).origin.as_ptr(), (*entity).origin.as_mut_ptr());
@@ -644,8 +657,7 @@ pub unsafe extern "C" fn UI_MachinegunSpinAngle(pi: *mut playerInfo_t) -> f32 {
             delta = COAST_TIME;
         }
 
-        let speed =
-            (0.5 * (SPIN_SPEED + (COAST_TIME.wrapping_sub(delta)) as f32 / COAST_TIME as f32) as f64) as f32;
+        let speed = (0.5 * (SPIN_SPEED + (COAST_TIME.wrapping_sub(delta)) as f32 / COAST_TIME as f32) as f64) as f32;
         angle = pi.barrelAngle + delta as f32 * speed;
     }
 
@@ -858,7 +870,13 @@ pub unsafe extern "C" fn UI_DrawPlayer(
 
         // make a dlight for the flash
         if (*pi).flashDlightColor[0] != 0.0 || (*pi).flashDlightColor[1] != 0.0 || (*pi).flashDlightColor[2] != 0.0 {
-            trap_R_AddLightToScene(&flash.origin, (200 + (rand() & 31)) as f32, (*pi).flashDlightColor[0], (*pi).flashDlightColor[1], (*pi).flashDlightColor[2]);
+            trap_R_AddLightToScene(
+                &flash.origin,
+                (200 + (rand() & 31)) as f32,
+                (*pi).flashDlightColor[0],
+                (*pi).flashDlightColor[1],
+                (*pi).flashDlightColor[2],
+            );
         }
     }
 
@@ -1018,7 +1036,14 @@ unsafe fn UI_RegisterClientSkin(
     let size = filename.len() as c_int;
 
     if !teamName.is_null() && *teamName != 0 {
-        com_sprintf!(filename.as_mut_ptr(), size, c!("models/players/%s/%s/lower_%s.skin"), modelName, teamName, skinName);
+        com_sprintf!(
+            filename.as_mut_ptr(),
+            size,
+            c!("models/players/%s/%s/lower_%s.skin"),
+            modelName,
+            teamName,
+            skinName
+        );
     } else {
         com_sprintf!(filename.as_mut_ptr(), size, c!("models/players/%s/lower_%s.skin"), modelName, skinName);
     }
@@ -1034,13 +1059,26 @@ unsafe fn UI_RegisterClientSkin(
                 skinName,
             );
         } else {
-            com_sprintf!(filename.as_mut_ptr(), size, c!("models/players/characters/%s/lower_%s.skin"), modelName, skinName);
+            com_sprintf!(
+                filename.as_mut_ptr(),
+                size,
+                c!("models/players/characters/%s/lower_%s.skin"),
+                modelName,
+                skinName
+            );
         }
         pi.legsSkin = trap_R_RegisterSkin(cstr(&filename));
     }
 
     if !teamName.is_null() && *teamName != 0 {
-        com_sprintf!(filename.as_mut_ptr(), size, c!("models/players/%s/%s/upper_%s.skin"), modelName, teamName, skinName);
+        com_sprintf!(
+            filename.as_mut_ptr(),
+            size,
+            c!("models/players/%s/%s/upper_%s.skin"),
+            modelName,
+            teamName,
+            skinName
+        );
     } else {
         com_sprintf!(filename.as_mut_ptr(), size, c!("models/players/%s/upper_%s.skin"), modelName, skinName);
     }
@@ -1056,7 +1094,13 @@ unsafe fn UI_RegisterClientSkin(
                 skinName,
             );
         } else {
-            com_sprintf!(filename.as_mut_ptr(), size, c!("models/players/characters/%s/upper_%s.skin"), modelName, skinName);
+            com_sprintf!(
+                filename.as_mut_ptr(),
+                size,
+                c!("models/players/characters/%s/upper_%s.skin"),
+                modelName,
+                skinName
+            );
         }
         pi.torsoSkin = trap_R_RegisterSkin(cstr(&filename));
     }

@@ -117,7 +117,8 @@ unsafe fn UI_DisplayDownloadInfo(ui: &mut Ui, downloadName: *const c_char) {
 
     if downloadCount < 4096 || downloadTime == 0 {
         UI_DrawProportionalString(ui, leftWidth, 160, c!("estimating"), style, color_white.as_ptr().cast_mut());
-        UI_DrawProportionalString(ui, 
+        UI_DrawProportionalString(
+            ui,
             leftWidth,
             192,
             va!(c!("(%s of %s copied)"), dlSizeBuf.as_ptr(), totalSizeBuf.as_ptr()),
@@ -143,15 +144,14 @@ unsafe fn UI_DisplayDownloadInfo(ui: &mut Ui, downloadName: *const c_char) {
             let mut n: c_int = c_div(downloadSize, xferRate); // estimated time for entire d/l in secs
 
             // We do it in K (/1024) because we'd overflow around 4MB
-            n = n
-                .wrapping_sub(c_div((downloadCount / 1024).wrapping_mul(n), downloadSize / 1024))
-                .wrapping_mul(1000);
+            n = n.wrapping_sub(c_div((downloadCount / 1024).wrapping_mul(n), downloadSize / 1024)).wrapping_mul(1000);
 
             UI_PrintTime(dlTimeBuf.as_mut_ptr(), dlTimeBuf.len() as c_int, n); // bk010104
-            //(n - (((downloadCount/1024) * n) / (downloadSize/1024))) * 1000);
+                                                                               //(n - (((downloadCount/1024) * n) / (downloadSize/1024))) * 1000);
 
             UI_DrawProportionalString(ui, leftWidth, 160, dlTimeBuf.as_ptr(), style, color_white.as_ptr().cast_mut());
-            UI_DrawProportionalString(ui, 
+            UI_DrawProportionalString(
+                ui,
                 leftWidth,
                 192,
                 va!(c!("(%s of %s copied)"), dlSizeBuf.as_ptr(), totalSizeBuf.as_ptr()),
@@ -161,7 +161,8 @@ unsafe fn UI_DisplayDownloadInfo(ui: &mut Ui, downloadName: *const c_char) {
         } else {
             UI_DrawProportionalString(ui, leftWidth, 160, c!("estimating"), style, color_white.as_ptr().cast_mut());
             if downloadSize != 0 {
-                UI_DrawProportionalString(ui, 
+                UI_DrawProportionalString(
+                    ui,
                     leftWidth,
                     192,
                     va!(c!("(%s of %s copied)"), dlSizeBuf.as_ptr(), totalSizeBuf.as_ptr()),
@@ -169,7 +170,8 @@ unsafe fn UI_DisplayDownloadInfo(ui: &mut Ui, downloadName: *const c_char) {
                     color_white.as_ptr().cast_mut(),
                 );
             } else {
-                UI_DrawProportionalString(ui, 
+                UI_DrawProportionalString(
+                    ui,
                     leftWidth,
                     192,
                     va!(c!("(%s copied)"), dlSizeBuf.as_ptr()),
@@ -180,7 +182,14 @@ unsafe fn UI_DisplayDownloadInfo(ui: &mut Ui, downloadName: *const c_char) {
         }
 
         if xferRate != 0 {
-            UI_DrawProportionalString(ui, leftWidth, 224, va!(c!("%s/Sec"), xferRateBuf.as_ptr()), style, color_white.as_ptr().cast_mut());
+            UI_DrawProportionalString(
+                ui,
+                leftWidth,
+                224,
+                va!(c!("%s/Sec"), xferRateBuf.as_ptr()),
+                style,
+                color_white.as_ptr().cast_mut(),
+            );
         }
     }
 }
@@ -211,7 +220,8 @@ pub unsafe fn UI_DrawConnectScreen(ui: &mut Ui, overlay: qboolean) {
 
     info[0] = 0;
     if trap_GetConfigString(CS_SERVERINFO as c_int, &mut info) != 0 {
-        UI_DrawProportionalString(ui, 
+        UI_DrawProportionalString(
+            ui,
             320,
             16,
             va!(c!("Loading %s"), Info_ValueForKey(info.as_ptr(), c!("mapname"))),
@@ -220,7 +230,8 @@ pub unsafe fn UI_DrawConnectScreen(ui: &mut Ui, overlay: qboolean) {
         );
     }
 
-    UI_DrawProportionalString(ui, 
+    UI_DrawProportionalString(
+        ui,
         320,
         64,
         va!(c!("Connecting to %s"), cstate.servername.as_ptr()),
@@ -230,7 +241,8 @@ pub unsafe fn UI_DrawConnectScreen(ui: &mut Ui, overlay: qboolean) {
     //UI_DrawProportionalString( 320, 96, "Press Esc to abort", UI_CENTER|UI_SMALLFONT|UI_DROPSHADOW, menu_text_color );
 
     // display global MOTD at bottom
-    UI_DrawProportionalString(ui, 
+    UI_DrawProportionalString(
+        ui,
         SCREEN_WIDTH / 2,
         SCREEN_HEIGHT - 32,
         Info_ValueForKey(cstate.updateInfoString.as_ptr(), c!("motd")),
@@ -242,7 +254,8 @@ pub unsafe fn UI_DrawConnectScreen(ui: &mut Ui, overlay: qboolean) {
     // ordered comparisons of connstate_t as ints, as the port had them
     // (q3types' enum is unsigned)
     if (cstate.connState as c_int) < CA_CONNECTED as c_int {
-        UI_DrawProportionalString_AutoWrapped(ui, 
+        UI_DrawProportionalString_AutoWrapped(
+            ui,
             320,
             192,
             630,
@@ -281,7 +294,14 @@ pub unsafe fn UI_DrawConnectScreen(ui: &mut Ui, overlay: qboolean) {
         _ => return,
     }
 
-    UI_DrawProportionalString(ui, 320, 128, s, UI_CENTER | UI_SMALLFONT | UI_DROPSHADOW, color_white.as_ptr().cast_mut());
+    UI_DrawProportionalString(
+        ui,
+        320,
+        128,
+        s,
+        UI_CENTER | UI_SMALLFONT | UI_DROPSHADOW,
+        color_white.as_ptr().cast_mut(),
+    );
 
     // password required / connection rejected information goes here
 }

@@ -7,12 +7,7 @@
 //! extended, 16 bytes with padding) is [`LongDouble`]. The layout checks
 //! compare each struct's size and field offsets with what the C compiler
 //! gave them.
-#![allow(
-    non_camel_case_types,
-    non_snake_case,
-    non_upper_case_globals,
-    dead_code
-)]
+#![allow(non_camel_case_types, non_snake_case, non_upper_case_globals, dead_code)]
 #![allow(clippy::all)]
 
 pub use crate::ldouble::LongDouble;
@@ -21,7 +16,6 @@ pub use q3types::*;
 /// be_aas.h's stop event "none": q3types has qcommon.h's SE_NONE (a
 /// sysEventType_t) under this name.
 pub const SE_NONE: i32 = 0;
-
 
 pub const MAX_TOKEN: i32 = 1024;
 pub const SCFL_NOERRORS: i32 = 1;
@@ -170,15 +164,11 @@ const _: () = {
     ["Offset of field: token_s::type_"][::std::mem::offset_of!(token_s, type_) - 1024usize];
     ["Offset of field: token_s::subtype"][::std::mem::offset_of!(token_s, subtype) - 1028usize];
     ["Offset of field: token_s::intvalue"][::std::mem::offset_of!(token_s, intvalue) - 1032usize];
-    ["Offset of field: token_s::floatvalue"]
-        [::std::mem::offset_of!(token_s, floatvalue) - 1040usize];
-    ["Offset of field: token_s::whitespace_p"]
-        [::std::mem::offset_of!(token_s, whitespace_p) - 1056usize];
-    ["Offset of field: token_s::endwhitespace_p"]
-        [::std::mem::offset_of!(token_s, endwhitespace_p) - 1064usize];
+    ["Offset of field: token_s::floatvalue"][::std::mem::offset_of!(token_s, floatvalue) - 1040usize];
+    ["Offset of field: token_s::whitespace_p"][::std::mem::offset_of!(token_s, whitespace_p) - 1056usize];
+    ["Offset of field: token_s::endwhitespace_p"][::std::mem::offset_of!(token_s, endwhitespace_p) - 1064usize];
     ["Offset of field: token_s::line"][::std::mem::offset_of!(token_s, line) - 1072usize];
-    ["Offset of field: token_s::linescrossed"]
-        [::std::mem::offset_of!(token_s, linescrossed) - 1076usize];
+    ["Offset of field: token_s::linescrossed"][::std::mem::offset_of!(token_s, linescrossed) - 1076usize];
     ["Offset of field: token_s::next"][::std::mem::offset_of!(token_s, next) - 1080usize];
 };
 impl Default for token_s {
@@ -220,22 +210,16 @@ const _: () = {
     ["Offset of field: script_s::buffer"][::std::mem::offset_of!(script_s, buffer) - 1024usize];
     ["Offset of field: script_s::script_p"][::std::mem::offset_of!(script_s, script_p) - 1032usize];
     ["Offset of field: script_s::end_p"][::std::mem::offset_of!(script_s, end_p) - 1040usize];
-    ["Offset of field: script_s::lastscript_p"]
-        [::std::mem::offset_of!(script_s, lastscript_p) - 1048usize];
-    ["Offset of field: script_s::whitespace_p"]
-        [::std::mem::offset_of!(script_s, whitespace_p) - 1056usize];
-    ["Offset of field: script_s::endwhitespace_p"]
-        [::std::mem::offset_of!(script_s, endwhitespace_p) - 1064usize];
+    ["Offset of field: script_s::lastscript_p"][::std::mem::offset_of!(script_s, lastscript_p) - 1048usize];
+    ["Offset of field: script_s::whitespace_p"][::std::mem::offset_of!(script_s, whitespace_p) - 1056usize];
+    ["Offset of field: script_s::endwhitespace_p"][::std::mem::offset_of!(script_s, endwhitespace_p) - 1064usize];
     ["Offset of field: script_s::length"][::std::mem::offset_of!(script_s, length) - 1072usize];
     ["Offset of field: script_s::line"][::std::mem::offset_of!(script_s, line) - 1076usize];
     ["Offset of field: script_s::lastline"][::std::mem::offset_of!(script_s, lastline) - 1080usize];
-    ["Offset of field: script_s::tokenavailable"]
-        [::std::mem::offset_of!(script_s, tokenavailable) - 1084usize];
+    ["Offset of field: script_s::tokenavailable"][::std::mem::offset_of!(script_s, tokenavailable) - 1084usize];
     ["Offset of field: script_s::flags"][::std::mem::offset_of!(script_s, flags) - 1088usize];
-    ["Offset of field: script_s::punctuations"]
-        [::std::mem::offset_of!(script_s, punctuations) - 1096usize];
-    ["Offset of field: script_s::punctuationtable"]
-        [::std::mem::offset_of!(script_s, punctuationtable) - 1104usize];
+    ["Offset of field: script_s::punctuations"][::std::mem::offset_of!(script_s, punctuations) - 1096usize];
+    ["Offset of field: script_s::punctuationtable"][::std::mem::offset_of!(script_s, punctuationtable) - 1104usize];
     ["Offset of field: script_s::token"][::std::mem::offset_of!(script_s, token) - 1120usize];
     ["Offset of field: script_s::next"][::std::mem::offset_of!(script_s, next) - 2208usize];
 };
@@ -331,18 +315,13 @@ const _: () = {
     ["Size of source_s"][::std::mem::size_of::<source_s>() - 3200usize];
     ["Alignment of source_s"][::std::mem::align_of::<source_s>() - 16usize];
     ["Offset of field: source_s::filename"][::std::mem::offset_of!(source_s, filename) - 0usize];
-    ["Offset of field: source_s::includepath"]
-        [::std::mem::offset_of!(source_s, includepath) - 1024usize];
-    ["Offset of field: source_s::punctuations"]
-        [::std::mem::offset_of!(source_s, punctuations) - 2048usize];
-    ["Offset of field: source_s::scriptstack"]
-        [::std::mem::offset_of!(source_s, scriptstack) - 2056usize];
+    ["Offset of field: source_s::includepath"][::std::mem::offset_of!(source_s, includepath) - 1024usize];
+    ["Offset of field: source_s::punctuations"][::std::mem::offset_of!(source_s, punctuations) - 2048usize];
+    ["Offset of field: source_s::scriptstack"][::std::mem::offset_of!(source_s, scriptstack) - 2056usize];
     ["Offset of field: source_s::tokens"][::std::mem::offset_of!(source_s, tokens) - 2064usize];
     ["Offset of field: source_s::defines"][::std::mem::offset_of!(source_s, defines) - 2072usize];
-    ["Offset of field: source_s::definehash"]
-        [::std::mem::offset_of!(source_s, definehash) - 2080usize];
-    ["Offset of field: source_s::indentstack"]
-        [::std::mem::offset_of!(source_s, indentstack) - 2088usize];
+    ["Offset of field: source_s::definehash"][::std::mem::offset_of!(source_s, definehash) - 2080usize];
+    ["Offset of field: source_s::indentstack"][::std::mem::offset_of!(source_s, indentstack) - 2088usize];
     ["Offset of field: source_s::skip"][::std::mem::offset_of!(source_s, skip) - 2096usize];
     ["Offset of field: source_s::token"][::std::mem::offset_of!(source_s, token) - 2112usize];
 };
@@ -374,14 +353,10 @@ const _: () = {
     ["Offset of field: fielddef_s::name"][::std::mem::offset_of!(fielddef_s, name) - 0usize];
     ["Offset of field: fielddef_s::offset"][::std::mem::offset_of!(fielddef_s, offset) - 8usize];
     ["Offset of field: fielddef_s::type_"][::std::mem::offset_of!(fielddef_s, type_) - 12usize];
-    ["Offset of field: fielddef_s::maxarray"]
-        [::std::mem::offset_of!(fielddef_s, maxarray) - 16usize];
-    ["Offset of field: fielddef_s::floatmin"]
-        [::std::mem::offset_of!(fielddef_s, floatmin) - 20usize];
-    ["Offset of field: fielddef_s::floatmax"]
-        [::std::mem::offset_of!(fielddef_s, floatmax) - 24usize];
-    ["Offset of field: fielddef_s::substruct"]
-        [::std::mem::offset_of!(fielddef_s, substruct) - 32usize];
+    ["Offset of field: fielddef_s::maxarray"][::std::mem::offset_of!(fielddef_s, maxarray) - 16usize];
+    ["Offset of field: fielddef_s::floatmin"][::std::mem::offset_of!(fielddef_s, floatmin) - 20usize];
+    ["Offset of field: fielddef_s::floatmax"][::std::mem::offset_of!(fielddef_s, floatmax) - 24usize];
+    ["Offset of field: fielddef_s::substruct"][::std::mem::offset_of!(fielddef_s, substruct) - 32usize];
 };
 impl Default for fielddef_s {
     fn default() -> Self {
@@ -458,10 +433,8 @@ pub struct aas_stringindex_s {
 const _: () = {
     ["Size of aas_stringindex_s"][::std::mem::size_of::<aas_stringindex_s>() - 16usize];
     ["Alignment of aas_stringindex_s"][::std::mem::align_of::<aas_stringindex_s>() - 8usize];
-    ["Offset of field: aas_stringindex_s::numindexes"]
-        [::std::mem::offset_of!(aas_stringindex_s, numindexes) - 0usize];
-    ["Offset of field: aas_stringindex_s::index"]
-        [::std::mem::offset_of!(aas_stringindex_s, index) - 8usize];
+    ["Offset of field: aas_stringindex_s::numindexes"][::std::mem::offset_of!(aas_stringindex_s, numindexes) - 0usize];
+    ["Offset of field: aas_stringindex_s::index"][::std::mem::offset_of!(aas_stringindex_s, index) - 8usize];
 };
 impl Default for aas_stringindex_s {
     fn default() -> Self {
@@ -489,14 +462,10 @@ const _: () = {
     ["Alignment of aas_link_s"][::std::mem::align_of::<aas_link_s>() - 8usize];
     ["Offset of field: aas_link_s::entnum"][::std::mem::offset_of!(aas_link_s, entnum) - 0usize];
     ["Offset of field: aas_link_s::areanum"][::std::mem::offset_of!(aas_link_s, areanum) - 4usize];
-    ["Offset of field: aas_link_s::next_ent"]
-        [::std::mem::offset_of!(aas_link_s, next_ent) - 8usize];
-    ["Offset of field: aas_link_s::prev_ent"]
-        [::std::mem::offset_of!(aas_link_s, prev_ent) - 16usize];
-    ["Offset of field: aas_link_s::next_area"]
-        [::std::mem::offset_of!(aas_link_s, next_area) - 24usize];
-    ["Offset of field: aas_link_s::prev_area"]
-        [::std::mem::offset_of!(aas_link_s, prev_area) - 32usize];
+    ["Offset of field: aas_link_s::next_ent"][::std::mem::offset_of!(aas_link_s, next_ent) - 8usize];
+    ["Offset of field: aas_link_s::prev_ent"][::std::mem::offset_of!(aas_link_s, prev_ent) - 16usize];
+    ["Offset of field: aas_link_s::next_area"][::std::mem::offset_of!(aas_link_s, next_area) - 24usize];
+    ["Offset of field: aas_link_s::prev_area"][::std::mem::offset_of!(aas_link_s, prev_area) - 32usize];
 };
 impl Default for aas_link_s {
     fn default() -> Self {
@@ -524,14 +493,10 @@ const _: () = {
     ["Alignment of bsp_link_s"][::std::mem::align_of::<bsp_link_s>() - 8usize];
     ["Offset of field: bsp_link_s::entnum"][::std::mem::offset_of!(bsp_link_s, entnum) - 0usize];
     ["Offset of field: bsp_link_s::leafnum"][::std::mem::offset_of!(bsp_link_s, leafnum) - 4usize];
-    ["Offset of field: bsp_link_s::next_ent"]
-        [::std::mem::offset_of!(bsp_link_s, next_ent) - 8usize];
-    ["Offset of field: bsp_link_s::prev_ent"]
-        [::std::mem::offset_of!(bsp_link_s, prev_ent) - 16usize];
-    ["Offset of field: bsp_link_s::next_leaf"]
-        [::std::mem::offset_of!(bsp_link_s, next_leaf) - 24usize];
-    ["Offset of field: bsp_link_s::prev_leaf"]
-        [::std::mem::offset_of!(bsp_link_s, prev_leaf) - 32usize];
+    ["Offset of field: bsp_link_s::next_ent"][::std::mem::offset_of!(bsp_link_s, next_ent) - 8usize];
+    ["Offset of field: bsp_link_s::prev_ent"][::std::mem::offset_of!(bsp_link_s, prev_ent) - 16usize];
+    ["Offset of field: bsp_link_s::next_leaf"][::std::mem::offset_of!(bsp_link_s, next_leaf) - 24usize];
+    ["Offset of field: bsp_link_s::prev_leaf"][::std::mem::offset_of!(bsp_link_s, prev_leaf) - 32usize];
 };
 impl Default for bsp_link_s {
     fn default() -> Self {
@@ -557,18 +522,12 @@ pub struct bsp_entdata_s {
 const _: () = {
     ["Size of bsp_entdata_s"][::std::mem::size_of::<bsp_entdata_s>() - 56usize];
     ["Alignment of bsp_entdata_s"][::std::mem::align_of::<bsp_entdata_s>() - 4usize];
-    ["Offset of field: bsp_entdata_s::origin"]
-        [::std::mem::offset_of!(bsp_entdata_s, origin) - 0usize];
-    ["Offset of field: bsp_entdata_s::angles"]
-        [::std::mem::offset_of!(bsp_entdata_s, angles) - 12usize];
-    ["Offset of field: bsp_entdata_s::absmins"]
-        [::std::mem::offset_of!(bsp_entdata_s, absmins) - 24usize];
-    ["Offset of field: bsp_entdata_s::absmaxs"]
-        [::std::mem::offset_of!(bsp_entdata_s, absmaxs) - 36usize];
-    ["Offset of field: bsp_entdata_s::solid"]
-        [::std::mem::offset_of!(bsp_entdata_s, solid) - 48usize];
-    ["Offset of field: bsp_entdata_s::modelnum"]
-        [::std::mem::offset_of!(bsp_entdata_s, modelnum) - 52usize];
+    ["Offset of field: bsp_entdata_s::origin"][::std::mem::offset_of!(bsp_entdata_s, origin) - 0usize];
+    ["Offset of field: bsp_entdata_s::angles"][::std::mem::offset_of!(bsp_entdata_s, angles) - 12usize];
+    ["Offset of field: bsp_entdata_s::absmins"][::std::mem::offset_of!(bsp_entdata_s, absmins) - 24usize];
+    ["Offset of field: bsp_entdata_s::absmaxs"][::std::mem::offset_of!(bsp_entdata_s, absmaxs) - 36usize];
+    ["Offset of field: bsp_entdata_s::solid"][::std::mem::offset_of!(bsp_entdata_s, solid) - 48usize];
+    ["Offset of field: bsp_entdata_s::modelnum"][::std::mem::offset_of!(bsp_entdata_s, modelnum) - 52usize];
 };
 pub type bsp_entdata_t = bsp_entdata_s;
 #[repr(C)]
@@ -583,10 +542,8 @@ const _: () = {
     ["Size of aas_entity_s"][::std::mem::size_of::<aas_entity_s>() - 160usize];
     ["Alignment of aas_entity_s"][::std::mem::align_of::<aas_entity_s>() - 8usize];
     ["Offset of field: aas_entity_s::i"][::std::mem::offset_of!(aas_entity_s, i) - 0usize];
-    ["Offset of field: aas_entity_s::areas"]
-        [::std::mem::offset_of!(aas_entity_s, areas) - 144usize];
-    ["Offset of field: aas_entity_s::leaves"]
-        [::std::mem::offset_of!(aas_entity_s, leaves) - 152usize];
+    ["Offset of field: aas_entity_s::areas"][::std::mem::offset_of!(aas_entity_s, areas) - 144usize];
+    ["Offset of field: aas_entity_s::leaves"][::std::mem::offset_of!(aas_entity_s, leaves) - 152usize];
 };
 impl Default for aas_entity_s {
     fn default() -> Self {
@@ -645,12 +602,10 @@ const _: () = {
     ["Alignment of aas_settings_s"][::std::mem::align_of::<aas_settings_s>() - 4usize];
     ["Offset of field: aas_settings_s::phys_gravitydirection"]
         [::std::mem::offset_of!(aas_settings_s, phys_gravitydirection) - 0usize];
-    ["Offset of field: aas_settings_s::phys_friction"]
-        [::std::mem::offset_of!(aas_settings_s, phys_friction) - 12usize];
+    ["Offset of field: aas_settings_s::phys_friction"][::std::mem::offset_of!(aas_settings_s, phys_friction) - 12usize];
     ["Offset of field: aas_settings_s::phys_stopspeed"]
         [::std::mem::offset_of!(aas_settings_s, phys_stopspeed) - 16usize];
-    ["Offset of field: aas_settings_s::phys_gravity"]
-        [::std::mem::offset_of!(aas_settings_s, phys_gravity) - 20usize];
+    ["Offset of field: aas_settings_s::phys_gravity"][::std::mem::offset_of!(aas_settings_s, phys_gravity) - 20usize];
     ["Offset of field: aas_settings_s::phys_waterfriction"]
         [::std::mem::offset_of!(aas_settings_s, phys_waterfriction) - 24usize];
     ["Offset of field: aas_settings_s::phys_watergravity"]
@@ -669,24 +624,20 @@ const _: () = {
         [::std::mem::offset_of!(aas_settings_s, phys_airaccelerate) - 52usize];
     ["Offset of field: aas_settings_s::phys_swimaccelerate"]
         [::std::mem::offset_of!(aas_settings_s, phys_swimaccelerate) - 56usize];
-    ["Offset of field: aas_settings_s::phys_maxstep"]
-        [::std::mem::offset_of!(aas_settings_s, phys_maxstep) - 60usize];
+    ["Offset of field: aas_settings_s::phys_maxstep"][::std::mem::offset_of!(aas_settings_s, phys_maxstep) - 60usize];
     ["Offset of field: aas_settings_s::phys_maxsteepness"]
         [::std::mem::offset_of!(aas_settings_s, phys_maxsteepness) - 64usize];
     ["Offset of field: aas_settings_s::phys_maxwaterjump"]
         [::std::mem::offset_of!(aas_settings_s, phys_maxwaterjump) - 68usize];
     ["Offset of field: aas_settings_s::phys_maxbarrier"]
         [::std::mem::offset_of!(aas_settings_s, phys_maxbarrier) - 72usize];
-    ["Offset of field: aas_settings_s::phys_jumpvel"]
-        [::std::mem::offset_of!(aas_settings_s, phys_jumpvel) - 76usize];
+    ["Offset of field: aas_settings_s::phys_jumpvel"][::std::mem::offset_of!(aas_settings_s, phys_jumpvel) - 76usize];
     ["Offset of field: aas_settings_s::phys_falldelta5"]
         [::std::mem::offset_of!(aas_settings_s, phys_falldelta5) - 80usize];
     ["Offset of field: aas_settings_s::phys_falldelta10"]
         [::std::mem::offset_of!(aas_settings_s, phys_falldelta10) - 84usize];
-    ["Offset of field: aas_settings_s::rs_waterjump"]
-        [::std::mem::offset_of!(aas_settings_s, rs_waterjump) - 88usize];
-    ["Offset of field: aas_settings_s::rs_teleport"]
-        [::std::mem::offset_of!(aas_settings_s, rs_teleport) - 92usize];
+    ["Offset of field: aas_settings_s::rs_waterjump"][::std::mem::offset_of!(aas_settings_s, rs_waterjump) - 88usize];
+    ["Offset of field: aas_settings_s::rs_teleport"][::std::mem::offset_of!(aas_settings_s, rs_teleport) - 92usize];
     ["Offset of field: aas_settings_s::rs_barrierjump"]
         [::std::mem::offset_of!(aas_settings_s, rs_barrierjump) - 96usize];
     ["Offset of field: aas_settings_s::rs_startcrouch"]
@@ -695,18 +646,14 @@ const _: () = {
         [::std::mem::offset_of!(aas_settings_s, rs_startgrapple) - 104usize];
     ["Offset of field: aas_settings_s::rs_startwalkoffledge"]
         [::std::mem::offset_of!(aas_settings_s, rs_startwalkoffledge) - 108usize];
-    ["Offset of field: aas_settings_s::rs_startjump"]
-        [::std::mem::offset_of!(aas_settings_s, rs_startjump) - 112usize];
+    ["Offset of field: aas_settings_s::rs_startjump"][::std::mem::offset_of!(aas_settings_s, rs_startjump) - 112usize];
     ["Offset of field: aas_settings_s::rs_rocketjump"]
         [::std::mem::offset_of!(aas_settings_s, rs_rocketjump) - 116usize];
-    ["Offset of field: aas_settings_s::rs_bfgjump"]
-        [::std::mem::offset_of!(aas_settings_s, rs_bfgjump) - 120usize];
-    ["Offset of field: aas_settings_s::rs_jumppad"]
-        [::std::mem::offset_of!(aas_settings_s, rs_jumppad) - 124usize];
+    ["Offset of field: aas_settings_s::rs_bfgjump"][::std::mem::offset_of!(aas_settings_s, rs_bfgjump) - 120usize];
+    ["Offset of field: aas_settings_s::rs_jumppad"][::std::mem::offset_of!(aas_settings_s, rs_jumppad) - 124usize];
     ["Offset of field: aas_settings_s::rs_aircontrolledjumppad"]
         [::std::mem::offset_of!(aas_settings_s, rs_aircontrolledjumppad) - 128usize];
-    ["Offset of field: aas_settings_s::rs_funcbob"]
-        [::std::mem::offset_of!(aas_settings_s, rs_funcbob) - 132usize];
+    ["Offset of field: aas_settings_s::rs_funcbob"][::std::mem::offset_of!(aas_settings_s, rs_funcbob) - 132usize];
     ["Offset of field: aas_settings_s::rs_startelevator"]
         [::std::mem::offset_of!(aas_settings_s, rs_startelevator) - 136usize];
     ["Offset of field: aas_settings_s::rs_falldamage5"]
@@ -741,30 +688,20 @@ pub struct aas_routingcache_s {
 const _: () = {
     ["Size of aas_routingcache_s"][::std::mem::size_of::<aas_routingcache_s>() - 88usize];
     ["Alignment of aas_routingcache_s"][::std::mem::align_of::<aas_routingcache_s>() - 8usize];
-    ["Offset of field: aas_routingcache_s::type_"]
-        [::std::mem::offset_of!(aas_routingcache_s, type_) - 0usize];
-    ["Offset of field: aas_routingcache_s::time"]
-        [::std::mem::offset_of!(aas_routingcache_s, time) - 4usize];
-    ["Offset of field: aas_routingcache_s::size"]
-        [::std::mem::offset_of!(aas_routingcache_s, size) - 8usize];
-    ["Offset of field: aas_routingcache_s::cluster"]
-        [::std::mem::offset_of!(aas_routingcache_s, cluster) - 12usize];
-    ["Offset of field: aas_routingcache_s::areanum"]
-        [::std::mem::offset_of!(aas_routingcache_s, areanum) - 16usize];
-    ["Offset of field: aas_routingcache_s::origin"]
-        [::std::mem::offset_of!(aas_routingcache_s, origin) - 20usize];
+    ["Offset of field: aas_routingcache_s::type_"][::std::mem::offset_of!(aas_routingcache_s, type_) - 0usize];
+    ["Offset of field: aas_routingcache_s::time"][::std::mem::offset_of!(aas_routingcache_s, time) - 4usize];
+    ["Offset of field: aas_routingcache_s::size"][::std::mem::offset_of!(aas_routingcache_s, size) - 8usize];
+    ["Offset of field: aas_routingcache_s::cluster"][::std::mem::offset_of!(aas_routingcache_s, cluster) - 12usize];
+    ["Offset of field: aas_routingcache_s::areanum"][::std::mem::offset_of!(aas_routingcache_s, areanum) - 16usize];
+    ["Offset of field: aas_routingcache_s::origin"][::std::mem::offset_of!(aas_routingcache_s, origin) - 20usize];
     ["Offset of field: aas_routingcache_s::starttraveltime"]
         [::std::mem::offset_of!(aas_routingcache_s, starttraveltime) - 32usize];
     ["Offset of field: aas_routingcache_s::travelflags"]
         [::std::mem::offset_of!(aas_routingcache_s, travelflags) - 36usize];
-    ["Offset of field: aas_routingcache_s::prev"]
-        [::std::mem::offset_of!(aas_routingcache_s, prev) - 40usize];
-    ["Offset of field: aas_routingcache_s::next"]
-        [::std::mem::offset_of!(aas_routingcache_s, next) - 48usize];
-    ["Offset of field: aas_routingcache_s::time_prev"]
-        [::std::mem::offset_of!(aas_routingcache_s, time_prev) - 56usize];
-    ["Offset of field: aas_routingcache_s::time_next"]
-        [::std::mem::offset_of!(aas_routingcache_s, time_next) - 64usize];
+    ["Offset of field: aas_routingcache_s::prev"][::std::mem::offset_of!(aas_routingcache_s, prev) - 40usize];
+    ["Offset of field: aas_routingcache_s::next"][::std::mem::offset_of!(aas_routingcache_s, next) - 48usize];
+    ["Offset of field: aas_routingcache_s::time_prev"][::std::mem::offset_of!(aas_routingcache_s, time_prev) - 56usize];
+    ["Offset of field: aas_routingcache_s::time_next"][::std::mem::offset_of!(aas_routingcache_s, time_next) - 64usize];
     ["Offset of field: aas_routingcache_s::reachabilities"]
         [::std::mem::offset_of!(aas_routingcache_s, reachabilities) - 72usize];
     ["Offset of field: aas_routingcache_s::traveltimes"]
@@ -796,22 +733,16 @@ pub struct aas_routingupdate_s {
 const _: () = {
     ["Size of aas_routingupdate_s"][::std::mem::size_of::<aas_routingupdate_s>() - 56usize];
     ["Alignment of aas_routingupdate_s"][::std::mem::align_of::<aas_routingupdate_s>() - 8usize];
-    ["Offset of field: aas_routingupdate_s::cluster"]
-        [::std::mem::offset_of!(aas_routingupdate_s, cluster) - 0usize];
-    ["Offset of field: aas_routingupdate_s::areanum"]
-        [::std::mem::offset_of!(aas_routingupdate_s, areanum) - 4usize];
-    ["Offset of field: aas_routingupdate_s::start"]
-        [::std::mem::offset_of!(aas_routingupdate_s, start) - 8usize];
+    ["Offset of field: aas_routingupdate_s::cluster"][::std::mem::offset_of!(aas_routingupdate_s, cluster) - 0usize];
+    ["Offset of field: aas_routingupdate_s::areanum"][::std::mem::offset_of!(aas_routingupdate_s, areanum) - 4usize];
+    ["Offset of field: aas_routingupdate_s::start"][::std::mem::offset_of!(aas_routingupdate_s, start) - 8usize];
     ["Offset of field: aas_routingupdate_s::tmptraveltime"]
         [::std::mem::offset_of!(aas_routingupdate_s, tmptraveltime) - 20usize];
     ["Offset of field: aas_routingupdate_s::areatraveltimes"]
         [::std::mem::offset_of!(aas_routingupdate_s, areatraveltimes) - 24usize];
-    ["Offset of field: aas_routingupdate_s::inlist"]
-        [::std::mem::offset_of!(aas_routingupdate_s, inlist) - 32usize];
-    ["Offset of field: aas_routingupdate_s::next"]
-        [::std::mem::offset_of!(aas_routingupdate_s, next) - 40usize];
-    ["Offset of field: aas_routingupdate_s::prev"]
-        [::std::mem::offset_of!(aas_routingupdate_s, prev) - 48usize];
+    ["Offset of field: aas_routingupdate_s::inlist"][::std::mem::offset_of!(aas_routingupdate_s, inlist) - 32usize];
+    ["Offset of field: aas_routingupdate_s::next"][::std::mem::offset_of!(aas_routingupdate_s, next) - 40usize];
+    ["Offset of field: aas_routingupdate_s::prev"][::std::mem::offset_of!(aas_routingupdate_s, prev) - 48usize];
 };
 impl Default for aas_routingupdate_s {
     fn default() -> Self {
@@ -834,12 +765,9 @@ pub struct aas_reversedlink_s {
 const _: () = {
     ["Size of aas_reversedlink_s"][::std::mem::size_of::<aas_reversedlink_s>() - 16usize];
     ["Alignment of aas_reversedlink_s"][::std::mem::align_of::<aas_reversedlink_s>() - 8usize];
-    ["Offset of field: aas_reversedlink_s::linknum"]
-        [::std::mem::offset_of!(aas_reversedlink_s, linknum) - 0usize];
-    ["Offset of field: aas_reversedlink_s::areanum"]
-        [::std::mem::offset_of!(aas_reversedlink_s, areanum) - 4usize];
-    ["Offset of field: aas_reversedlink_s::next"]
-        [::std::mem::offset_of!(aas_reversedlink_s, next) - 8usize];
+    ["Offset of field: aas_reversedlink_s::linknum"][::std::mem::offset_of!(aas_reversedlink_s, linknum) - 0usize];
+    ["Offset of field: aas_reversedlink_s::areanum"][::std::mem::offset_of!(aas_reversedlink_s, areanum) - 4usize];
+    ["Offset of field: aas_reversedlink_s::next"][::std::mem::offset_of!(aas_reversedlink_s, next) - 8usize];
 };
 impl Default for aas_reversedlink_s {
     fn default() -> Self {
@@ -859,10 +787,8 @@ pub struct aas_reversedreachability_s {
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of aas_reversedreachability_s"]
-        [::std::mem::size_of::<aas_reversedreachability_s>() - 16usize];
-    ["Alignment of aas_reversedreachability_s"]
-        [::std::mem::align_of::<aas_reversedreachability_s>() - 8usize];
+    ["Size of aas_reversedreachability_s"][::std::mem::size_of::<aas_reversedreachability_s>() - 16usize];
+    ["Alignment of aas_reversedreachability_s"][::std::mem::align_of::<aas_reversedreachability_s>() - 8usize];
     ["Offset of field: aas_reversedreachability_s::numlinks"]
         [::std::mem::offset_of!(aas_reversedreachability_s, numlinks) - 0usize];
     ["Offset of field: aas_reversedreachability_s::first"]
@@ -887,8 +813,7 @@ pub struct aas_reachabilityareas_s {
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
     ["Size of aas_reachabilityareas_s"][::std::mem::size_of::<aas_reachabilityareas_s>() - 8usize];
-    ["Alignment of aas_reachabilityareas_s"]
-        [::std::mem::align_of::<aas_reachabilityareas_s>() - 4usize];
+    ["Alignment of aas_reachabilityareas_s"][::std::mem::align_of::<aas_reachabilityareas_s>() - 4usize];
     ["Offset of field: aas_reachabilityareas_s::firstarea"]
         [::std::mem::offset_of!(aas_reachabilityareas_s, firstarea) - 0usize];
     ["Offset of field: aas_reachabilityareas_s::numareas"]
@@ -980,74 +905,52 @@ const _: () = {
     ["Offset of field: aas_s::planes"][::std::mem::offset_of!(aas_s, planes) - 192usize];
     ["Offset of field: aas_s::numedges"][::std::mem::offset_of!(aas_s, numedges) - 200usize];
     ["Offset of field: aas_s::edges"][::std::mem::offset_of!(aas_s, edges) - 208usize];
-    ["Offset of field: aas_s::edgeindexsize"]
-        [::std::mem::offset_of!(aas_s, edgeindexsize) - 216usize];
+    ["Offset of field: aas_s::edgeindexsize"][::std::mem::offset_of!(aas_s, edgeindexsize) - 216usize];
     ["Offset of field: aas_s::edgeindex"][::std::mem::offset_of!(aas_s, edgeindex) - 224usize];
     ["Offset of field: aas_s::numfaces"][::std::mem::offset_of!(aas_s, numfaces) - 232usize];
     ["Offset of field: aas_s::faces"][::std::mem::offset_of!(aas_s, faces) - 240usize];
-    ["Offset of field: aas_s::faceindexsize"]
-        [::std::mem::offset_of!(aas_s, faceindexsize) - 248usize];
+    ["Offset of field: aas_s::faceindexsize"][::std::mem::offset_of!(aas_s, faceindexsize) - 248usize];
     ["Offset of field: aas_s::faceindex"][::std::mem::offset_of!(aas_s, faceindex) - 256usize];
     ["Offset of field: aas_s::numareas"][::std::mem::offset_of!(aas_s, numareas) - 264usize];
     ["Offset of field: aas_s::areas"][::std::mem::offset_of!(aas_s, areas) - 272usize];
-    ["Offset of field: aas_s::numareasettings"]
-        [::std::mem::offset_of!(aas_s, numareasettings) - 280usize];
-    ["Offset of field: aas_s::areasettings"]
-        [::std::mem::offset_of!(aas_s, areasettings) - 288usize];
-    ["Offset of field: aas_s::reachabilitysize"]
-        [::std::mem::offset_of!(aas_s, reachabilitysize) - 296usize];
-    ["Offset of field: aas_s::reachability"]
-        [::std::mem::offset_of!(aas_s, reachability) - 304usize];
+    ["Offset of field: aas_s::numareasettings"][::std::mem::offset_of!(aas_s, numareasettings) - 280usize];
+    ["Offset of field: aas_s::areasettings"][::std::mem::offset_of!(aas_s, areasettings) - 288usize];
+    ["Offset of field: aas_s::reachabilitysize"][::std::mem::offset_of!(aas_s, reachabilitysize) - 296usize];
+    ["Offset of field: aas_s::reachability"][::std::mem::offset_of!(aas_s, reachability) - 304usize];
     ["Offset of field: aas_s::numnodes"][::std::mem::offset_of!(aas_s, numnodes) - 312usize];
     ["Offset of field: aas_s::nodes"][::std::mem::offset_of!(aas_s, nodes) - 320usize];
     ["Offset of field: aas_s::numportals"][::std::mem::offset_of!(aas_s, numportals) - 328usize];
     ["Offset of field: aas_s::portals"][::std::mem::offset_of!(aas_s, portals) - 336usize];
-    ["Offset of field: aas_s::portalindexsize"]
-        [::std::mem::offset_of!(aas_s, portalindexsize) - 344usize];
+    ["Offset of field: aas_s::portalindexsize"][::std::mem::offset_of!(aas_s, portalindexsize) - 344usize];
     ["Offset of field: aas_s::portalindex"][::std::mem::offset_of!(aas_s, portalindex) - 352usize];
     ["Offset of field: aas_s::numclusters"][::std::mem::offset_of!(aas_s, numclusters) - 360usize];
     ["Offset of field: aas_s::clusters"][::std::mem::offset_of!(aas_s, clusters) - 368usize];
-    ["Offset of field: aas_s::numreachabilityareas"]
-        [::std::mem::offset_of!(aas_s, numreachabilityareas) - 376usize];
-    ["Offset of field: aas_s::reachabilitytime"]
-        [::std::mem::offset_of!(aas_s, reachabilitytime) - 380usize];
+    ["Offset of field: aas_s::numreachabilityareas"][::std::mem::offset_of!(aas_s, numreachabilityareas) - 376usize];
+    ["Offset of field: aas_s::reachabilitytime"][::std::mem::offset_of!(aas_s, reachabilitytime) - 380usize];
     ["Offset of field: aas_s::linkheap"][::std::mem::offset_of!(aas_s, linkheap) - 384usize];
-    ["Offset of field: aas_s::linkheapsize"]
-        [::std::mem::offset_of!(aas_s, linkheapsize) - 392usize];
+    ["Offset of field: aas_s::linkheapsize"][::std::mem::offset_of!(aas_s, linkheapsize) - 392usize];
     ["Offset of field: aas_s::freelinks"][::std::mem::offset_of!(aas_s, freelinks) - 400usize];
-    ["Offset of field: aas_s::arealinkedentities"]
-        [::std::mem::offset_of!(aas_s, arealinkedentities) - 408usize];
+    ["Offset of field: aas_s::arealinkedentities"][::std::mem::offset_of!(aas_s, arealinkedentities) - 408usize];
     ["Offset of field: aas_s::maxentities"][::std::mem::offset_of!(aas_s, maxentities) - 416usize];
     ["Offset of field: aas_s::maxclients"][::std::mem::offset_of!(aas_s, maxclients) - 420usize];
     ["Offset of field: aas_s::entities"][::std::mem::offset_of!(aas_s, entities) - 424usize];
-    ["Offset of field: aas_s::configstrings"]
-        [::std::mem::offset_of!(aas_s, configstrings) - 432usize];
-    ["Offset of field: aas_s::indexessetup"]
-        [::std::mem::offset_of!(aas_s, indexessetup) - 8624usize];
-    ["Offset of field: aas_s::travelflagfortype"]
-        [::std::mem::offset_of!(aas_s, travelflagfortype) - 8628usize];
+    ["Offset of field: aas_s::configstrings"][::std::mem::offset_of!(aas_s, configstrings) - 432usize];
+    ["Offset of field: aas_s::indexessetup"][::std::mem::offset_of!(aas_s, indexessetup) - 8624usize];
+    ["Offset of field: aas_s::travelflagfortype"][::std::mem::offset_of!(aas_s, travelflagfortype) - 8628usize];
     ["Offset of field: aas_s::areacontentstravelflags"]
         [::std::mem::offset_of!(aas_s, areacontentstravelflags) - 8760usize];
     ["Offset of field: aas_s::areaupdate"][::std::mem::offset_of!(aas_s, areaupdate) - 8768usize];
-    ["Offset of field: aas_s::portalupdate"]
-        [::std::mem::offset_of!(aas_s, portalupdate) - 8776usize];
-    ["Offset of field: aas_s::frameroutingupdates"]
-        [::std::mem::offset_of!(aas_s, frameroutingupdates) - 8784usize];
-    ["Offset of field: aas_s::reversedreachability"]
-        [::std::mem::offset_of!(aas_s, reversedreachability) - 8792usize];
-    ["Offset of field: aas_s::areatraveltimes"]
-        [::std::mem::offset_of!(aas_s, areatraveltimes) - 8800usize];
-    ["Offset of field: aas_s::clusterareacache"]
-        [::std::mem::offset_of!(aas_s, clusterareacache) - 8808usize];
+    ["Offset of field: aas_s::portalupdate"][::std::mem::offset_of!(aas_s, portalupdate) - 8776usize];
+    ["Offset of field: aas_s::frameroutingupdates"][::std::mem::offset_of!(aas_s, frameroutingupdates) - 8784usize];
+    ["Offset of field: aas_s::reversedreachability"][::std::mem::offset_of!(aas_s, reversedreachability) - 8792usize];
+    ["Offset of field: aas_s::areatraveltimes"][::std::mem::offset_of!(aas_s, areatraveltimes) - 8800usize];
+    ["Offset of field: aas_s::clusterareacache"][::std::mem::offset_of!(aas_s, clusterareacache) - 8808usize];
     ["Offset of field: aas_s::portalcache"][::std::mem::offset_of!(aas_s, portalcache) - 8816usize];
     ["Offset of field: aas_s::oldestcache"][::std::mem::offset_of!(aas_s, oldestcache) - 8824usize];
     ["Offset of field: aas_s::newestcache"][::std::mem::offset_of!(aas_s, newestcache) - 8832usize];
-    ["Offset of field: aas_s::portalmaxtraveltimes"]
-        [::std::mem::offset_of!(aas_s, portalmaxtraveltimes) - 8840usize];
-    ["Offset of field: aas_s::reachabilityareaindex"]
-        [::std::mem::offset_of!(aas_s, reachabilityareaindex) - 8848usize];
-    ["Offset of field: aas_s::reachabilityareas"]
-        [::std::mem::offset_of!(aas_s, reachabilityareas) - 8856usize];
+    ["Offset of field: aas_s::portalmaxtraveltimes"][::std::mem::offset_of!(aas_s, portalmaxtraveltimes) - 8840usize];
+    ["Offset of field: aas_s::reachabilityareaindex"][::std::mem::offset_of!(aas_s, reachabilityareaindex) - 8848usize];
+    ["Offset of field: aas_s::reachabilityareas"][::std::mem::offset_of!(aas_s, reachabilityareas) - 8856usize];
 };
 impl Default for aas_s {
     fn default() -> Self {
@@ -1075,22 +978,14 @@ pub struct fuzzyseperator_s {
 const _: () = {
     ["Size of fuzzyseperator_s"][::std::mem::size_of::<fuzzyseperator_s>() - 40usize];
     ["Alignment of fuzzyseperator_s"][::std::mem::align_of::<fuzzyseperator_s>() - 8usize];
-    ["Offset of field: fuzzyseperator_s::index"]
-        [::std::mem::offset_of!(fuzzyseperator_s, index) - 0usize];
-    ["Offset of field: fuzzyseperator_s::value"]
-        [::std::mem::offset_of!(fuzzyseperator_s, value) - 4usize];
-    ["Offset of field: fuzzyseperator_s::type_"]
-        [::std::mem::offset_of!(fuzzyseperator_s, type_) - 8usize];
-    ["Offset of field: fuzzyseperator_s::weight"]
-        [::std::mem::offset_of!(fuzzyseperator_s, weight) - 12usize];
-    ["Offset of field: fuzzyseperator_s::minweight"]
-        [::std::mem::offset_of!(fuzzyseperator_s, minweight) - 16usize];
-    ["Offset of field: fuzzyseperator_s::maxweight"]
-        [::std::mem::offset_of!(fuzzyseperator_s, maxweight) - 20usize];
-    ["Offset of field: fuzzyseperator_s::child"]
-        [::std::mem::offset_of!(fuzzyseperator_s, child) - 24usize];
-    ["Offset of field: fuzzyseperator_s::next"]
-        [::std::mem::offset_of!(fuzzyseperator_s, next) - 32usize];
+    ["Offset of field: fuzzyseperator_s::index"][::std::mem::offset_of!(fuzzyseperator_s, index) - 0usize];
+    ["Offset of field: fuzzyseperator_s::value"][::std::mem::offset_of!(fuzzyseperator_s, value) - 4usize];
+    ["Offset of field: fuzzyseperator_s::type_"][::std::mem::offset_of!(fuzzyseperator_s, type_) - 8usize];
+    ["Offset of field: fuzzyseperator_s::weight"][::std::mem::offset_of!(fuzzyseperator_s, weight) - 12usize];
+    ["Offset of field: fuzzyseperator_s::minweight"][::std::mem::offset_of!(fuzzyseperator_s, minweight) - 16usize];
+    ["Offset of field: fuzzyseperator_s::maxweight"][::std::mem::offset_of!(fuzzyseperator_s, maxweight) - 20usize];
+    ["Offset of field: fuzzyseperator_s::child"][::std::mem::offset_of!(fuzzyseperator_s, child) - 24usize];
+    ["Offset of field: fuzzyseperator_s::next"][::std::mem::offset_of!(fuzzyseperator_s, next) - 32usize];
 };
 impl Default for fuzzyseperator_s {
     fn default() -> Self {
@@ -1113,8 +1008,7 @@ const _: () = {
     ["Size of weight_s"][::std::mem::size_of::<weight_s>() - 16usize];
     ["Alignment of weight_s"][::std::mem::align_of::<weight_s>() - 8usize];
     ["Offset of field: weight_s::name"][::std::mem::offset_of!(weight_s, name) - 0usize];
-    ["Offset of field: weight_s::firstseperator"]
-        [::std::mem::offset_of!(weight_s, firstseperator) - 8usize];
+    ["Offset of field: weight_s::firstseperator"][::std::mem::offset_of!(weight_s, firstseperator) - 8usize];
 };
 impl Default for weight_s {
     fn default() -> Self {
@@ -1137,12 +1031,9 @@ pub struct weightconfig_s {
 const _: () = {
     ["Size of weightconfig_s"][::std::mem::size_of::<weightconfig_s>() - 2120usize];
     ["Alignment of weightconfig_s"][::std::mem::align_of::<weightconfig_s>() - 8usize];
-    ["Offset of field: weightconfig_s::numweights"]
-        [::std::mem::offset_of!(weightconfig_s, numweights) - 0usize];
-    ["Offset of field: weightconfig_s::weights"]
-        [::std::mem::offset_of!(weightconfig_s, weights) - 8usize];
-    ["Offset of field: weightconfig_s::filename"]
-        [::std::mem::offset_of!(weightconfig_s, filename) - 2056usize];
+    ["Offset of field: weightconfig_s::numweights"][::std::mem::offset_of!(weightconfig_s, numweights) - 0usize];
+    ["Offset of field: weightconfig_s::weights"][::std::mem::offset_of!(weightconfig_s, weights) - 8usize];
+    ["Offset of field: weightconfig_s::filename"][::std::mem::offset_of!(weightconfig_s, filename) - 2056usize];
 };
 impl Default for weightconfig_s {
     fn default() -> Self {
@@ -1166,14 +1057,10 @@ pub struct botlib_globals_s {
 const _: () = {
     ["Size of botlib_globals_s"][::std::mem::size_of::<botlib_globals_s>() - 16usize];
     ["Alignment of botlib_globals_s"][::std::mem::align_of::<botlib_globals_s>() - 4usize];
-    ["Offset of field: botlib_globals_s::botlibsetup"]
-        [::std::mem::offset_of!(botlib_globals_s, botlibsetup) - 0usize];
-    ["Offset of field: botlib_globals_s::maxentities"]
-        [::std::mem::offset_of!(botlib_globals_s, maxentities) - 4usize];
-    ["Offset of field: botlib_globals_s::maxclients"]
-        [::std::mem::offset_of!(botlib_globals_s, maxclients) - 8usize];
-    ["Offset of field: botlib_globals_s::time"]
-        [::std::mem::offset_of!(botlib_globals_s, time) - 12usize];
+    ["Offset of field: botlib_globals_s::botlibsetup"][::std::mem::offset_of!(botlib_globals_s, botlibsetup) - 0usize];
+    ["Offset of field: botlib_globals_s::maxentities"][::std::mem::offset_of!(botlib_globals_s, maxentities) - 4usize];
+    ["Offset of field: botlib_globals_s::maxclients"][::std::mem::offset_of!(botlib_globals_s, maxclients) - 8usize];
+    ["Offset of field: botlib_globals_s::time"][::std::mem::offset_of!(botlib_globals_s, time) - 12usize];
 };
 pub type botlib_globals_t = botlib_globals_s;
 
@@ -1229,8 +1116,7 @@ pub struct bsp_entity_s {
 const _: () = {
     ["Size of bsp_entity_s"][::std::mem::size_of::<bsp_entity_s>() - 8usize];
     ["Alignment of bsp_entity_s"][::std::mem::align_of::<bsp_entity_s>() - 8usize];
-    ["Offset of field: bsp_entity_s::epairs"]
-        [::std::mem::offset_of!(bsp_entity_s, epairs) - 0usize];
+    ["Offset of field: bsp_entity_s::epairs"][::std::mem::offset_of!(bsp_entity_s, epairs) - 0usize];
 };
 impl Default for bsp_entity_s {
     fn default() -> Self {
@@ -1297,26 +1183,17 @@ pub struct optimized_s {
 const _: () = {
     ["Size of optimized_s"][::std::mem::size_of::<optimized_s>() - 120usize];
     ["Alignment of optimized_s"][::std::mem::align_of::<optimized_s>() - 8usize];
-    ["Offset of field: optimized_s::numvertexes"]
-        [::std::mem::offset_of!(optimized_s, numvertexes) - 0usize];
-    ["Offset of field: optimized_s::vertexes"]
-        [::std::mem::offset_of!(optimized_s, vertexes) - 8usize];
-    ["Offset of field: optimized_s::numedges"]
-        [::std::mem::offset_of!(optimized_s, numedges) - 16usize];
+    ["Offset of field: optimized_s::numvertexes"][::std::mem::offset_of!(optimized_s, numvertexes) - 0usize];
+    ["Offset of field: optimized_s::vertexes"][::std::mem::offset_of!(optimized_s, vertexes) - 8usize];
+    ["Offset of field: optimized_s::numedges"][::std::mem::offset_of!(optimized_s, numedges) - 16usize];
     ["Offset of field: optimized_s::edges"][::std::mem::offset_of!(optimized_s, edges) - 24usize];
-    ["Offset of field: optimized_s::edgeindexsize"]
-        [::std::mem::offset_of!(optimized_s, edgeindexsize) - 32usize];
-    ["Offset of field: optimized_s::edgeindex"]
-        [::std::mem::offset_of!(optimized_s, edgeindex) - 40usize];
-    ["Offset of field: optimized_s::numfaces"]
-        [::std::mem::offset_of!(optimized_s, numfaces) - 48usize];
+    ["Offset of field: optimized_s::edgeindexsize"][::std::mem::offset_of!(optimized_s, edgeindexsize) - 32usize];
+    ["Offset of field: optimized_s::edgeindex"][::std::mem::offset_of!(optimized_s, edgeindex) - 40usize];
+    ["Offset of field: optimized_s::numfaces"][::std::mem::offset_of!(optimized_s, numfaces) - 48usize];
     ["Offset of field: optimized_s::faces"][::std::mem::offset_of!(optimized_s, faces) - 56usize];
-    ["Offset of field: optimized_s::faceindexsize"]
-        [::std::mem::offset_of!(optimized_s, faceindexsize) - 64usize];
-    ["Offset of field: optimized_s::faceindex"]
-        [::std::mem::offset_of!(optimized_s, faceindex) - 72usize];
-    ["Offset of field: optimized_s::numareas"]
-        [::std::mem::offset_of!(optimized_s, numareas) - 80usize];
+    ["Offset of field: optimized_s::faceindexsize"][::std::mem::offset_of!(optimized_s, faceindexsize) - 64usize];
+    ["Offset of field: optimized_s::faceindex"][::std::mem::offset_of!(optimized_s, faceindex) - 72usize];
+    ["Offset of field: optimized_s::numareas"][::std::mem::offset_of!(optimized_s, numareas) - 80usize];
     ["Offset of field: optimized_s::areas"][::std::mem::offset_of!(optimized_s, areas) - 88usize];
     ["Offset of field: optimized_s::vertexoptimizeindex"]
         [::std::mem::offset_of!(optimized_s, vertexoptimizeindex) - 96usize];
@@ -1353,22 +1230,16 @@ pub struct aas_lreachability_s {
 const _: () = {
     ["Size of aas_lreachability_s"][::std::mem::size_of::<aas_lreachability_s>() - 56usize];
     ["Alignment of aas_lreachability_s"][::std::mem::align_of::<aas_lreachability_s>() - 8usize];
-    ["Offset of field: aas_lreachability_s::areanum"]
-        [::std::mem::offset_of!(aas_lreachability_s, areanum) - 0usize];
-    ["Offset of field: aas_lreachability_s::facenum"]
-        [::std::mem::offset_of!(aas_lreachability_s, facenum) - 4usize];
-    ["Offset of field: aas_lreachability_s::edgenum"]
-        [::std::mem::offset_of!(aas_lreachability_s, edgenum) - 8usize];
-    ["Offset of field: aas_lreachability_s::start"]
-        [::std::mem::offset_of!(aas_lreachability_s, start) - 12usize];
-    ["Offset of field: aas_lreachability_s::end"]
-        [::std::mem::offset_of!(aas_lreachability_s, end) - 24usize];
+    ["Offset of field: aas_lreachability_s::areanum"][::std::mem::offset_of!(aas_lreachability_s, areanum) - 0usize];
+    ["Offset of field: aas_lreachability_s::facenum"][::std::mem::offset_of!(aas_lreachability_s, facenum) - 4usize];
+    ["Offset of field: aas_lreachability_s::edgenum"][::std::mem::offset_of!(aas_lreachability_s, edgenum) - 8usize];
+    ["Offset of field: aas_lreachability_s::start"][::std::mem::offset_of!(aas_lreachability_s, start) - 12usize];
+    ["Offset of field: aas_lreachability_s::end"][::std::mem::offset_of!(aas_lreachability_s, end) - 24usize];
     ["Offset of field: aas_lreachability_s::traveltype"]
         [::std::mem::offset_of!(aas_lreachability_s, traveltype) - 36usize];
     ["Offset of field: aas_lreachability_s::traveltime"]
         [::std::mem::offset_of!(aas_lreachability_s, traveltime) - 40usize];
-    ["Offset of field: aas_lreachability_s::next"]
-        [::std::mem::offset_of!(aas_lreachability_s, next) - 48usize];
+    ["Offset of field: aas_lreachability_s::next"][::std::mem::offset_of!(aas_lreachability_s, next) - 48usize];
 };
 impl Default for aas_lreachability_s {
     fn default() -> Self {
@@ -1394,12 +1265,9 @@ pub struct midrangearea_s {
 const _: () = {
     ["Size of midrangearea_s"][::std::mem::size_of::<midrangearea_s>() - 8usize];
     ["Alignment of midrangearea_s"][::std::mem::align_of::<midrangearea_s>() - 4usize];
-    ["Offset of field: midrangearea_s::valid"]
-        [::std::mem::offset_of!(midrangearea_s, valid) - 0usize];
-    ["Offset of field: midrangearea_s::starttime"]
-        [::std::mem::offset_of!(midrangearea_s, starttime) - 4usize];
-    ["Offset of field: midrangearea_s::goaltime"]
-        [::std::mem::offset_of!(midrangearea_s, goaltime) - 6usize];
+    ["Offset of field: midrangearea_s::valid"][::std::mem::offset_of!(midrangearea_s, valid) - 0usize];
+    ["Offset of field: midrangearea_s::starttime"][::std::mem::offset_of!(midrangearea_s, starttime) - 4usize];
+    ["Offset of field: midrangearea_s::goaltime"][::std::mem::offset_of!(midrangearea_s, goaltime) - 6usize];
 };
 pub type midrangearea_t = midrangearea_s;
 
@@ -1421,16 +1289,12 @@ pub struct routecacheheader_s {
 const _: () = {
     ["Size of routecacheheader_s"][::std::mem::size_of::<routecacheheader_s>() - 32usize];
     ["Alignment of routecacheheader_s"][::std::mem::align_of::<routecacheheader_s>() - 4usize];
-    ["Offset of field: routecacheheader_s::ident"]
-        [::std::mem::offset_of!(routecacheheader_s, ident) - 0usize];
-    ["Offset of field: routecacheheader_s::version"]
-        [::std::mem::offset_of!(routecacheheader_s, version) - 4usize];
-    ["Offset of field: routecacheheader_s::numareas"]
-        [::std::mem::offset_of!(routecacheheader_s, numareas) - 8usize];
+    ["Offset of field: routecacheheader_s::ident"][::std::mem::offset_of!(routecacheheader_s, ident) - 0usize];
+    ["Offset of field: routecacheheader_s::version"][::std::mem::offset_of!(routecacheheader_s, version) - 4usize];
+    ["Offset of field: routecacheheader_s::numareas"][::std::mem::offset_of!(routecacheheader_s, numareas) - 8usize];
     ["Offset of field: routecacheheader_s::numclusters"]
         [::std::mem::offset_of!(routecacheheader_s, numclusters) - 12usize];
-    ["Offset of field: routecacheheader_s::areacrc"]
-        [::std::mem::offset_of!(routecacheheader_s, areacrc) - 16usize];
+    ["Offset of field: routecacheheader_s::areacrc"][::std::mem::offset_of!(routecacheheader_s, areacrc) - 16usize];
     ["Offset of field: routecacheheader_s::clustercrc"]
         [::std::mem::offset_of!(routecacheheader_s, clustercrc) - 20usize];
     ["Offset of field: routecacheheader_s::numportalcache"]
@@ -1453,14 +1317,10 @@ pub struct aas_tracestack_s {
 const _: () = {
     ["Size of aas_tracestack_s"][::std::mem::size_of::<aas_tracestack_s>() - 32usize];
     ["Alignment of aas_tracestack_s"][::std::mem::align_of::<aas_tracestack_s>() - 4usize];
-    ["Offset of field: aas_tracestack_s::start"]
-        [::std::mem::offset_of!(aas_tracestack_s, start) - 0usize];
-    ["Offset of field: aas_tracestack_s::end"]
-        [::std::mem::offset_of!(aas_tracestack_s, end) - 12usize];
-    ["Offset of field: aas_tracestack_s::planenum"]
-        [::std::mem::offset_of!(aas_tracestack_s, planenum) - 24usize];
-    ["Offset of field: aas_tracestack_s::nodenum"]
-        [::std::mem::offset_of!(aas_tracestack_s, nodenum) - 28usize];
+    ["Offset of field: aas_tracestack_s::start"][::std::mem::offset_of!(aas_tracestack_s, start) - 0usize];
+    ["Offset of field: aas_tracestack_s::end"][::std::mem::offset_of!(aas_tracestack_s, end) - 12usize];
+    ["Offset of field: aas_tracestack_s::planenum"][::std::mem::offset_of!(aas_tracestack_s, planenum) - 24usize];
+    ["Offset of field: aas_tracestack_s::nodenum"][::std::mem::offset_of!(aas_tracestack_s, nodenum) - 28usize];
 };
 impl Default for aas_tracestack_s {
     fn default() -> Self {
@@ -1481,8 +1341,7 @@ pub struct aas_linkstack_t {
 const _: () = {
     ["Size of aas_linkstack_t"][::std::mem::size_of::<aas_linkstack_t>() - 4usize];
     ["Alignment of aas_linkstack_t"][::std::mem::align_of::<aas_linkstack_t>() - 4usize];
-    ["Offset of field: aas_linkstack_t::nodenum"]
-        [::std::mem::offset_of!(aas_linkstack_t, nodenum) - 0usize];
+    ["Offset of field: aas_linkstack_t::nodenum"][::std::mem::offset_of!(aas_linkstack_t, nodenum) - 0usize];
 };
 
 // ---- defined in be_ai_char.c
@@ -1521,10 +1380,8 @@ pub struct bot_characteristic_s {
 const _: () = {
     ["Size of bot_characteristic_s"][::std::mem::size_of::<bot_characteristic_s>() - 16usize];
     ["Alignment of bot_characteristic_s"][::std::mem::align_of::<bot_characteristic_s>() - 8usize];
-    ["Offset of field: bot_characteristic_s::type_"]
-        [::std::mem::offset_of!(bot_characteristic_s, type_) - 0usize];
-    ["Offset of field: bot_characteristic_s::value"]
-        [::std::mem::offset_of!(bot_characteristic_s, value) - 8usize];
+    ["Offset of field: bot_characteristic_s::type_"][::std::mem::offset_of!(bot_characteristic_s, type_) - 0usize];
+    ["Offset of field: bot_characteristic_s::value"][::std::mem::offset_of!(bot_characteristic_s, value) - 8usize];
 };
 impl Default for bot_characteristic_s {
     fn default() -> Self {
@@ -1547,10 +1404,8 @@ pub struct bot_character_s {
 const _: () = {
     ["Size of bot_character_s"][::std::mem::size_of::<bot_character_s>() - 88usize];
     ["Alignment of bot_character_s"][::std::mem::align_of::<bot_character_s>() - 8usize];
-    ["Offset of field: bot_character_s::filename"]
-        [::std::mem::offset_of!(bot_character_s, filename) - 0usize];
-    ["Offset of field: bot_character_s::skill"]
-        [::std::mem::offset_of!(bot_character_s, skill) - 64usize];
+    ["Offset of field: bot_character_s::filename"][::std::mem::offset_of!(bot_character_s, filename) - 0usize];
+    ["Offset of field: bot_character_s::skill"][::std::mem::offset_of!(bot_character_s, skill) - 64usize];
     ["Offset of field: bot_character_s::c"][::std::mem::offset_of!(bot_character_s, c) - 72usize];
 };
 impl Default for bot_character_s {
@@ -1579,10 +1434,8 @@ const _: () = {
     ["Alignment of bot_chatmessage_s"][::std::mem::align_of::<bot_chatmessage_s>() - 8usize];
     ["Offset of field: bot_chatmessage_s::chatmessage"]
         [::std::mem::offset_of!(bot_chatmessage_s, chatmessage) - 0usize];
-    ["Offset of field: bot_chatmessage_s::time"]
-        [::std::mem::offset_of!(bot_chatmessage_s, time) - 8usize];
-    ["Offset of field: bot_chatmessage_s::next"]
-        [::std::mem::offset_of!(bot_chatmessage_s, next) - 16usize];
+    ["Offset of field: bot_chatmessage_s::time"][::std::mem::offset_of!(bot_chatmessage_s, time) - 8usize];
+    ["Offset of field: bot_chatmessage_s::next"][::std::mem::offset_of!(bot_chatmessage_s, next) - 16usize];
 };
 impl Default for bot_chatmessage_s {
     fn default() -> Self {
@@ -1606,14 +1459,12 @@ pub struct bot_chattype_s {
 const _: () = {
     ["Size of bot_chattype_s"][::std::mem::size_of::<bot_chattype_s>() - 56usize];
     ["Alignment of bot_chattype_s"][::std::mem::align_of::<bot_chattype_s>() - 8usize];
-    ["Offset of field: bot_chattype_s::name"]
-        [::std::mem::offset_of!(bot_chattype_s, name) - 0usize];
+    ["Offset of field: bot_chattype_s::name"][::std::mem::offset_of!(bot_chattype_s, name) - 0usize];
     ["Offset of field: bot_chattype_s::numchatmessages"]
         [::std::mem::offset_of!(bot_chattype_s, numchatmessages) - 32usize];
     ["Offset of field: bot_chattype_s::firstchatmessage"]
         [::std::mem::offset_of!(bot_chattype_s, firstchatmessage) - 40usize];
-    ["Offset of field: bot_chattype_s::next"]
-        [::std::mem::offset_of!(bot_chattype_s, next) - 48usize];
+    ["Offset of field: bot_chattype_s::next"][::std::mem::offset_of!(bot_chattype_s, next) - 48usize];
 };
 impl Default for bot_chattype_s {
     fn default() -> Self {
@@ -1656,10 +1507,8 @@ pub struct bot_randomstring_s {
 const _: () = {
     ["Size of bot_randomstring_s"][::std::mem::size_of::<bot_randomstring_s>() - 16usize];
     ["Alignment of bot_randomstring_s"][::std::mem::align_of::<bot_randomstring_s>() - 8usize];
-    ["Offset of field: bot_randomstring_s::string"]
-        [::std::mem::offset_of!(bot_randomstring_s, string) - 0usize];
-    ["Offset of field: bot_randomstring_s::next"]
-        [::std::mem::offset_of!(bot_randomstring_s, next) - 8usize];
+    ["Offset of field: bot_randomstring_s::string"][::std::mem::offset_of!(bot_randomstring_s, string) - 0usize];
+    ["Offset of field: bot_randomstring_s::next"][::std::mem::offset_of!(bot_randomstring_s, next) - 8usize];
 };
 impl Default for bot_randomstring_s {
     fn default() -> Self {
@@ -1683,14 +1532,11 @@ pub struct bot_randomlist_s {
 const _: () = {
     ["Size of bot_randomlist_s"][::std::mem::size_of::<bot_randomlist_s>() - 32usize];
     ["Alignment of bot_randomlist_s"][::std::mem::align_of::<bot_randomlist_s>() - 8usize];
-    ["Offset of field: bot_randomlist_s::string"]
-        [::std::mem::offset_of!(bot_randomlist_s, string) - 0usize];
-    ["Offset of field: bot_randomlist_s::numstrings"]
-        [::std::mem::offset_of!(bot_randomlist_s, numstrings) - 8usize];
+    ["Offset of field: bot_randomlist_s::string"][::std::mem::offset_of!(bot_randomlist_s, string) - 0usize];
+    ["Offset of field: bot_randomlist_s::numstrings"][::std::mem::offset_of!(bot_randomlist_s, numstrings) - 8usize];
     ["Offset of field: bot_randomlist_s::firstrandomstring"]
         [::std::mem::offset_of!(bot_randomlist_s, firstrandomstring) - 16usize];
-    ["Offset of field: bot_randomlist_s::next"]
-        [::std::mem::offset_of!(bot_randomlist_s, next) - 24usize];
+    ["Offset of field: bot_randomlist_s::next"][::std::mem::offset_of!(bot_randomlist_s, next) - 24usize];
 };
 impl Default for bot_randomlist_s {
     fn default() -> Self {
@@ -1713,10 +1559,8 @@ pub struct bot_synonym_s {
 const _: () = {
     ["Size of bot_synonym_s"][::std::mem::size_of::<bot_synonym_s>() - 24usize];
     ["Alignment of bot_synonym_s"][::std::mem::align_of::<bot_synonym_s>() - 8usize];
-    ["Offset of field: bot_synonym_s::string"]
-        [::std::mem::offset_of!(bot_synonym_s, string) - 0usize];
-    ["Offset of field: bot_synonym_s::weight"]
-        [::std::mem::offset_of!(bot_synonym_s, weight) - 8usize];
+    ["Offset of field: bot_synonym_s::string"][::std::mem::offset_of!(bot_synonym_s, string) - 0usize];
+    ["Offset of field: bot_synonym_s::weight"][::std::mem::offset_of!(bot_synonym_s, weight) - 8usize];
     ["Offset of field: bot_synonym_s::next"][::std::mem::offset_of!(bot_synonym_s, next) - 16usize];
 };
 impl Default for bot_synonym_s {
@@ -1741,14 +1585,12 @@ pub struct bot_synonymlist_s {
 const _: () = {
     ["Size of bot_synonymlist_s"][::std::mem::size_of::<bot_synonymlist_s>() - 32usize];
     ["Alignment of bot_synonymlist_s"][::std::mem::align_of::<bot_synonymlist_s>() - 8usize];
-    ["Offset of field: bot_synonymlist_s::context"]
-        [::std::mem::offset_of!(bot_synonymlist_s, context) - 0usize];
+    ["Offset of field: bot_synonymlist_s::context"][::std::mem::offset_of!(bot_synonymlist_s, context) - 0usize];
     ["Offset of field: bot_synonymlist_s::totalweight"]
         [::std::mem::offset_of!(bot_synonymlist_s, totalweight) - 8usize];
     ["Offset of field: bot_synonymlist_s::firstsynonym"]
         [::std::mem::offset_of!(bot_synonymlist_s, firstsynonym) - 16usize];
-    ["Offset of field: bot_synonymlist_s::next"]
-        [::std::mem::offset_of!(bot_synonymlist_s, next) - 24usize];
+    ["Offset of field: bot_synonymlist_s::next"][::std::mem::offset_of!(bot_synonymlist_s, next) - 24usize];
 };
 impl Default for bot_synonymlist_s {
     fn default() -> Self {
@@ -1770,10 +1612,8 @@ pub struct bot_matchstring_s {
 const _: () = {
     ["Size of bot_matchstring_s"][::std::mem::size_of::<bot_matchstring_s>() - 16usize];
     ["Alignment of bot_matchstring_s"][::std::mem::align_of::<bot_matchstring_s>() - 8usize];
-    ["Offset of field: bot_matchstring_s::string"]
-        [::std::mem::offset_of!(bot_matchstring_s, string) - 0usize];
-    ["Offset of field: bot_matchstring_s::next"]
-        [::std::mem::offset_of!(bot_matchstring_s, next) - 8usize];
+    ["Offset of field: bot_matchstring_s::string"][::std::mem::offset_of!(bot_matchstring_s, string) - 0usize];
+    ["Offset of field: bot_matchstring_s::next"][::std::mem::offset_of!(bot_matchstring_s, next) - 8usize];
 };
 impl Default for bot_matchstring_s {
     fn default() -> Self {
@@ -1797,14 +1637,10 @@ pub struct bot_matchpiece_s {
 const _: () = {
     ["Size of bot_matchpiece_s"][::std::mem::size_of::<bot_matchpiece_s>() - 32usize];
     ["Alignment of bot_matchpiece_s"][::std::mem::align_of::<bot_matchpiece_s>() - 8usize];
-    ["Offset of field: bot_matchpiece_s::type_"]
-        [::std::mem::offset_of!(bot_matchpiece_s, type_) - 0usize];
-    ["Offset of field: bot_matchpiece_s::firststring"]
-        [::std::mem::offset_of!(bot_matchpiece_s, firststring) - 8usize];
-    ["Offset of field: bot_matchpiece_s::variable"]
-        [::std::mem::offset_of!(bot_matchpiece_s, variable) - 16usize];
-    ["Offset of field: bot_matchpiece_s::next"]
-        [::std::mem::offset_of!(bot_matchpiece_s, next) - 24usize];
+    ["Offset of field: bot_matchpiece_s::type_"][::std::mem::offset_of!(bot_matchpiece_s, type_) - 0usize];
+    ["Offset of field: bot_matchpiece_s::firststring"][::std::mem::offset_of!(bot_matchpiece_s, firststring) - 8usize];
+    ["Offset of field: bot_matchpiece_s::variable"][::std::mem::offset_of!(bot_matchpiece_s, variable) - 16usize];
+    ["Offset of field: bot_matchpiece_s::next"][::std::mem::offset_of!(bot_matchpiece_s, next) - 24usize];
 };
 impl Default for bot_matchpiece_s {
     fn default() -> Self {
@@ -1829,16 +1665,11 @@ pub struct bot_matchtemplate_s {
 const _: () = {
     ["Size of bot_matchtemplate_s"][::std::mem::size_of::<bot_matchtemplate_s>() - 32usize];
     ["Alignment of bot_matchtemplate_s"][::std::mem::align_of::<bot_matchtemplate_s>() - 8usize];
-    ["Offset of field: bot_matchtemplate_s::context"]
-        [::std::mem::offset_of!(bot_matchtemplate_s, context) - 0usize];
-    ["Offset of field: bot_matchtemplate_s::type_"]
-        [::std::mem::offset_of!(bot_matchtemplate_s, type_) - 8usize];
-    ["Offset of field: bot_matchtemplate_s::subtype"]
-        [::std::mem::offset_of!(bot_matchtemplate_s, subtype) - 12usize];
-    ["Offset of field: bot_matchtemplate_s::first"]
-        [::std::mem::offset_of!(bot_matchtemplate_s, first) - 16usize];
-    ["Offset of field: bot_matchtemplate_s::next"]
-        [::std::mem::offset_of!(bot_matchtemplate_s, next) - 24usize];
+    ["Offset of field: bot_matchtemplate_s::context"][::std::mem::offset_of!(bot_matchtemplate_s, context) - 0usize];
+    ["Offset of field: bot_matchtemplate_s::type_"][::std::mem::offset_of!(bot_matchtemplate_s, type_) - 8usize];
+    ["Offset of field: bot_matchtemplate_s::subtype"][::std::mem::offset_of!(bot_matchtemplate_s, subtype) - 12usize];
+    ["Offset of field: bot_matchtemplate_s::first"][::std::mem::offset_of!(bot_matchtemplate_s, first) - 16usize];
+    ["Offset of field: bot_matchtemplate_s::next"][::std::mem::offset_of!(bot_matchtemplate_s, next) - 24usize];
 };
 impl Default for bot_matchtemplate_s {
     fn default() -> Self {
@@ -1862,14 +1693,10 @@ pub struct bot_replychatkey_s {
 const _: () = {
     ["Size of bot_replychatkey_s"][::std::mem::size_of::<bot_replychatkey_s>() - 32usize];
     ["Alignment of bot_replychatkey_s"][::std::mem::align_of::<bot_replychatkey_s>() - 8usize];
-    ["Offset of field: bot_replychatkey_s::flags"]
-        [::std::mem::offset_of!(bot_replychatkey_s, flags) - 0usize];
-    ["Offset of field: bot_replychatkey_s::string"]
-        [::std::mem::offset_of!(bot_replychatkey_s, string) - 8usize];
-    ["Offset of field: bot_replychatkey_s::match_"]
-        [::std::mem::offset_of!(bot_replychatkey_s, match_) - 16usize];
-    ["Offset of field: bot_replychatkey_s::next"]
-        [::std::mem::offset_of!(bot_replychatkey_s, next) - 24usize];
+    ["Offset of field: bot_replychatkey_s::flags"][::std::mem::offset_of!(bot_replychatkey_s, flags) - 0usize];
+    ["Offset of field: bot_replychatkey_s::string"][::std::mem::offset_of!(bot_replychatkey_s, string) - 8usize];
+    ["Offset of field: bot_replychatkey_s::match_"][::std::mem::offset_of!(bot_replychatkey_s, match_) - 16usize];
+    ["Offset of field: bot_replychatkey_s::next"][::std::mem::offset_of!(bot_replychatkey_s, next) - 24usize];
 };
 impl Default for bot_replychatkey_s {
     fn default() -> Self {
@@ -1894,16 +1721,13 @@ pub struct bot_replychat_s {
 const _: () = {
     ["Size of bot_replychat_s"][::std::mem::size_of::<bot_replychat_s>() - 32usize];
     ["Alignment of bot_replychat_s"][::std::mem::align_of::<bot_replychat_s>() - 8usize];
-    ["Offset of field: bot_replychat_s::keys"]
-        [::std::mem::offset_of!(bot_replychat_s, keys) - 0usize];
-    ["Offset of field: bot_replychat_s::priority"]
-        [::std::mem::offset_of!(bot_replychat_s, priority) - 8usize];
+    ["Offset of field: bot_replychat_s::keys"][::std::mem::offset_of!(bot_replychat_s, keys) - 0usize];
+    ["Offset of field: bot_replychat_s::priority"][::std::mem::offset_of!(bot_replychat_s, priority) - 8usize];
     ["Offset of field: bot_replychat_s::numchatmessages"]
         [::std::mem::offset_of!(bot_replychat_s, numchatmessages) - 12usize];
     ["Offset of field: bot_replychat_s::firstchatmessage"]
         [::std::mem::offset_of!(bot_replychat_s, firstchatmessage) - 16usize];
-    ["Offset of field: bot_replychat_s::next"]
-        [::std::mem::offset_of!(bot_replychat_s, next) - 24usize];
+    ["Offset of field: bot_replychat_s::next"][::std::mem::offset_of!(bot_replychat_s, next) - 24usize];
 };
 impl Default for bot_replychat_s {
     fn default() -> Self {
@@ -1925,10 +1749,8 @@ pub struct bot_stringlist_s {
 const _: () = {
     ["Size of bot_stringlist_s"][::std::mem::size_of::<bot_stringlist_s>() - 16usize];
     ["Alignment of bot_stringlist_s"][::std::mem::align_of::<bot_stringlist_s>() - 8usize];
-    ["Offset of field: bot_stringlist_s::string"]
-        [::std::mem::offset_of!(bot_stringlist_s, string) - 0usize];
-    ["Offset of field: bot_stringlist_s::next"]
-        [::std::mem::offset_of!(bot_stringlist_s, next) - 8usize];
+    ["Offset of field: bot_stringlist_s::string"][::std::mem::offset_of!(bot_stringlist_s, string) - 0usize];
+    ["Offset of field: bot_stringlist_s::next"][::std::mem::offset_of!(bot_stringlist_s, next) - 8usize];
 };
 impl Default for bot_stringlist_s {
     fn default() -> Self {
@@ -1957,24 +1779,17 @@ pub struct bot_chatstate_s {
 const _: () = {
     ["Size of bot_chatstate_s"][::std::mem::size_of::<bot_chatstate_s>() - 336usize];
     ["Alignment of bot_chatstate_s"][::std::mem::align_of::<bot_chatstate_s>() - 8usize];
-    ["Offset of field: bot_chatstate_s::gender"]
-        [::std::mem::offset_of!(bot_chatstate_s, gender) - 0usize];
-    ["Offset of field: bot_chatstate_s::client"]
-        [::std::mem::offset_of!(bot_chatstate_s, client) - 4usize];
-    ["Offset of field: bot_chatstate_s::name"]
-        [::std::mem::offset_of!(bot_chatstate_s, name) - 8usize];
-    ["Offset of field: bot_chatstate_s::chatmessage"]
-        [::std::mem::offset_of!(bot_chatstate_s, chatmessage) - 40usize];
-    ["Offset of field: bot_chatstate_s::handle"]
-        [::std::mem::offset_of!(bot_chatstate_s, handle) - 296usize];
+    ["Offset of field: bot_chatstate_s::gender"][::std::mem::offset_of!(bot_chatstate_s, gender) - 0usize];
+    ["Offset of field: bot_chatstate_s::client"][::std::mem::offset_of!(bot_chatstate_s, client) - 4usize];
+    ["Offset of field: bot_chatstate_s::name"][::std::mem::offset_of!(bot_chatstate_s, name) - 8usize];
+    ["Offset of field: bot_chatstate_s::chatmessage"][::std::mem::offset_of!(bot_chatstate_s, chatmessage) - 40usize];
+    ["Offset of field: bot_chatstate_s::handle"][::std::mem::offset_of!(bot_chatstate_s, handle) - 296usize];
     ["Offset of field: bot_chatstate_s::firstmessage"]
         [::std::mem::offset_of!(bot_chatstate_s, firstmessage) - 304usize];
-    ["Offset of field: bot_chatstate_s::lastmessage"]
-        [::std::mem::offset_of!(bot_chatstate_s, lastmessage) - 312usize];
+    ["Offset of field: bot_chatstate_s::lastmessage"][::std::mem::offset_of!(bot_chatstate_s, lastmessage) - 312usize];
     ["Offset of field: bot_chatstate_s::numconsolemessages"]
         [::std::mem::offset_of!(bot_chatstate_s, numconsolemessages) - 320usize];
-    ["Offset of field: bot_chatstate_s::chat"]
-        [::std::mem::offset_of!(bot_chatstate_s, chat) - 328usize];
+    ["Offset of field: bot_chatstate_s::chat"][::std::mem::offset_of!(bot_chatstate_s, chat) - 328usize];
 };
 impl Default for bot_chatstate_s {
     fn default() -> Self {
@@ -1997,12 +1812,9 @@ pub struct bot_ichatdata_t {
 const _: () = {
     ["Size of bot_ichatdata_t"][::std::mem::size_of::<bot_ichatdata_t>() - 136usize];
     ["Alignment of bot_ichatdata_t"][::std::mem::align_of::<bot_ichatdata_t>() - 8usize];
-    ["Offset of field: bot_ichatdata_t::chat"]
-        [::std::mem::offset_of!(bot_ichatdata_t, chat) - 0usize];
-    ["Offset of field: bot_ichatdata_t::filename"]
-        [::std::mem::offset_of!(bot_ichatdata_t, filename) - 8usize];
-    ["Offset of field: bot_ichatdata_t::chatname"]
-        [::std::mem::offset_of!(bot_ichatdata_t, chatname) - 72usize];
+    ["Offset of field: bot_ichatdata_t::chat"][::std::mem::offset_of!(bot_ichatdata_t, chat) - 0usize];
+    ["Offset of field: bot_ichatdata_t::filename"][::std::mem::offset_of!(bot_ichatdata_t, filename) - 8usize];
+    ["Offset of field: bot_ichatdata_t::chatname"][::std::mem::offset_of!(bot_ichatdata_t, chatname) - 72usize];
 };
 impl Default for bot_ichatdata_t {
     fn default() -> Self {
@@ -2027,13 +1839,10 @@ pub struct maplocation_s {
 const _: () = {
     ["Size of maplocation_s"][::std::mem::size_of::<maplocation_s>() - 152usize];
     ["Alignment of maplocation_s"][::std::mem::align_of::<maplocation_s>() - 8usize];
-    ["Offset of field: maplocation_s::origin"]
-        [::std::mem::offset_of!(maplocation_s, origin) - 0usize];
-    ["Offset of field: maplocation_s::areanum"]
-        [::std::mem::offset_of!(maplocation_s, areanum) - 12usize];
+    ["Offset of field: maplocation_s::origin"][::std::mem::offset_of!(maplocation_s, origin) - 0usize];
+    ["Offset of field: maplocation_s::areanum"][::std::mem::offset_of!(maplocation_s, areanum) - 12usize];
     ["Offset of field: maplocation_s::name"][::std::mem::offset_of!(maplocation_s, name) - 16usize];
-    ["Offset of field: maplocation_s::next"]
-        [::std::mem::offset_of!(maplocation_s, next) - 144usize];
+    ["Offset of field: maplocation_s::next"][::std::mem::offset_of!(maplocation_s, next) - 144usize];
 };
 impl Default for maplocation_s {
     fn default() -> Self {
@@ -2098,19 +1907,14 @@ const _: () = {
     ["Size of levelitem_s"][::std::mem::size_of::<levelitem_s>() - 72usize];
     ["Alignment of levelitem_s"][::std::mem::align_of::<levelitem_s>() - 8usize];
     ["Offset of field: levelitem_s::number"][::std::mem::offset_of!(levelitem_s, number) - 0usize];
-    ["Offset of field: levelitem_s::iteminfo"]
-        [::std::mem::offset_of!(levelitem_s, iteminfo) - 4usize];
+    ["Offset of field: levelitem_s::iteminfo"][::std::mem::offset_of!(levelitem_s, iteminfo) - 4usize];
     ["Offset of field: levelitem_s::flags"][::std::mem::offset_of!(levelitem_s, flags) - 8usize];
     ["Offset of field: levelitem_s::weight"][::std::mem::offset_of!(levelitem_s, weight) - 12usize];
     ["Offset of field: levelitem_s::origin"][::std::mem::offset_of!(levelitem_s, origin) - 16usize];
-    ["Offset of field: levelitem_s::goalareanum"]
-        [::std::mem::offset_of!(levelitem_s, goalareanum) - 28usize];
-    ["Offset of field: levelitem_s::goalorigin"]
-        [::std::mem::offset_of!(levelitem_s, goalorigin) - 32usize];
-    ["Offset of field: levelitem_s::entitynum"]
-        [::std::mem::offset_of!(levelitem_s, entitynum) - 44usize];
-    ["Offset of field: levelitem_s::timeout"]
-        [::std::mem::offset_of!(levelitem_s, timeout) - 48usize];
+    ["Offset of field: levelitem_s::goalareanum"][::std::mem::offset_of!(levelitem_s, goalareanum) - 28usize];
+    ["Offset of field: levelitem_s::goalorigin"][::std::mem::offset_of!(levelitem_s, goalorigin) - 32usize];
+    ["Offset of field: levelitem_s::entitynum"][::std::mem::offset_of!(levelitem_s, entitynum) - 44usize];
+    ["Offset of field: levelitem_s::timeout"][::std::mem::offset_of!(levelitem_s, timeout) - 48usize];
     ["Offset of field: levelitem_s::prev"][::std::mem::offset_of!(levelitem_s, prev) - 56usize];
     ["Offset of field: levelitem_s::next"][::std::mem::offset_of!(levelitem_s, next) - 64usize];
 };
@@ -2141,16 +1945,13 @@ pub struct iteminfo_s {
 const _: () = {
     ["Size of iteminfo_s"][::std::mem::size_of::<iteminfo_s>() - 236usize];
     ["Alignment of iteminfo_s"][::std::mem::align_of::<iteminfo_s>() - 4usize];
-    ["Offset of field: iteminfo_s::classname"]
-        [::std::mem::offset_of!(iteminfo_s, classname) - 0usize];
+    ["Offset of field: iteminfo_s::classname"][::std::mem::offset_of!(iteminfo_s, classname) - 0usize];
     ["Offset of field: iteminfo_s::name"][::std::mem::offset_of!(iteminfo_s, name) - 32usize];
     ["Offset of field: iteminfo_s::model"][::std::mem::offset_of!(iteminfo_s, model) - 112usize];
-    ["Offset of field: iteminfo_s::modelindex"]
-        [::std::mem::offset_of!(iteminfo_s, modelindex) - 192usize];
+    ["Offset of field: iteminfo_s::modelindex"][::std::mem::offset_of!(iteminfo_s, modelindex) - 192usize];
     ["Offset of field: iteminfo_s::type_"][::std::mem::offset_of!(iteminfo_s, type_) - 196usize];
     ["Offset of field: iteminfo_s::index"][::std::mem::offset_of!(iteminfo_s, index) - 200usize];
-    ["Offset of field: iteminfo_s::respawntime"]
-        [::std::mem::offset_of!(iteminfo_s, respawntime) - 204usize];
+    ["Offset of field: iteminfo_s::respawntime"][::std::mem::offset_of!(iteminfo_s, respawntime) - 204usize];
     ["Offset of field: iteminfo_s::mins"][::std::mem::offset_of!(iteminfo_s, mins) - 208usize];
     ["Offset of field: iteminfo_s::maxs"][::std::mem::offset_of!(iteminfo_s, maxs) - 220usize];
     ["Offset of field: iteminfo_s::number"][::std::mem::offset_of!(iteminfo_s, number) - 232usize];
@@ -2175,10 +1976,8 @@ pub struct itemconfig_s {
 const _: () = {
     ["Size of itemconfig_s"][::std::mem::size_of::<itemconfig_s>() - 16usize];
     ["Alignment of itemconfig_s"][::std::mem::align_of::<itemconfig_s>() - 8usize];
-    ["Offset of field: itemconfig_s::numiteminfo"]
-        [::std::mem::offset_of!(itemconfig_s, numiteminfo) - 0usize];
-    ["Offset of field: itemconfig_s::iteminfo"]
-        [::std::mem::offset_of!(itemconfig_s, iteminfo) - 8usize];
+    ["Offset of field: itemconfig_s::numiteminfo"][::std::mem::offset_of!(itemconfig_s, numiteminfo) - 0usize];
+    ["Offset of field: itemconfig_s::iteminfo"][::std::mem::offset_of!(itemconfig_s, iteminfo) - 8usize];
 };
 impl Default for itemconfig_s {
     fn default() -> Self {
@@ -2209,16 +2008,13 @@ const _: () = {
         [::std::mem::offset_of!(bot_goalstate_s, itemweightconfig) - 0usize];
     ["Offset of field: bot_goalstate_s::itemweightindex"]
         [::std::mem::offset_of!(bot_goalstate_s, itemweightindex) - 8usize];
-    ["Offset of field: bot_goalstate_s::client"]
-        [::std::mem::offset_of!(bot_goalstate_s, client) - 16usize];
+    ["Offset of field: bot_goalstate_s::client"][::std::mem::offset_of!(bot_goalstate_s, client) - 16usize];
     ["Offset of field: bot_goalstate_s::lastreachabilityarea"]
         [::std::mem::offset_of!(bot_goalstate_s, lastreachabilityarea) - 20usize];
-    ["Offset of field: bot_goalstate_s::goalstack"]
-        [::std::mem::offset_of!(bot_goalstate_s, goalstack) - 24usize];
+    ["Offset of field: bot_goalstate_s::goalstack"][::std::mem::offset_of!(bot_goalstate_s, goalstack) - 24usize];
     ["Offset of field: bot_goalstate_s::goalstacktop"]
         [::std::mem::offset_of!(bot_goalstate_s, goalstacktop) - 472usize];
-    ["Offset of field: bot_goalstate_s::avoidgoals"]
-        [::std::mem::offset_of!(bot_goalstate_s, avoidgoals) - 476usize];
+    ["Offset of field: bot_goalstate_s::avoidgoals"][::std::mem::offset_of!(bot_goalstate_s, avoidgoals) - 476usize];
     ["Offset of field: bot_goalstate_s::avoidgoaltimes"]
         [::std::mem::offset_of!(bot_goalstate_s, avoidgoaltimes) - 1500usize];
 };
@@ -2266,52 +2062,35 @@ pub struct bot_movestate_s {
 const _: () = {
     ["Size of bot_movestate_s"][::std::mem::size_of::<bot_movestate_s>() - 772usize];
     ["Alignment of bot_movestate_s"][::std::mem::align_of::<bot_movestate_s>() - 4usize];
-    ["Offset of field: bot_movestate_s::origin"]
-        [::std::mem::offset_of!(bot_movestate_s, origin) - 0usize];
-    ["Offset of field: bot_movestate_s::velocity"]
-        [::std::mem::offset_of!(bot_movestate_s, velocity) - 12usize];
-    ["Offset of field: bot_movestate_s::viewoffset"]
-        [::std::mem::offset_of!(bot_movestate_s, viewoffset) - 24usize];
-    ["Offset of field: bot_movestate_s::entitynum"]
-        [::std::mem::offset_of!(bot_movestate_s, entitynum) - 36usize];
-    ["Offset of field: bot_movestate_s::client"]
-        [::std::mem::offset_of!(bot_movestate_s, client) - 40usize];
-    ["Offset of field: bot_movestate_s::thinktime"]
-        [::std::mem::offset_of!(bot_movestate_s, thinktime) - 44usize];
-    ["Offset of field: bot_movestate_s::presencetype"]
-        [::std::mem::offset_of!(bot_movestate_s, presencetype) - 48usize];
-    ["Offset of field: bot_movestate_s::viewangles"]
-        [::std::mem::offset_of!(bot_movestate_s, viewangles) - 52usize];
-    ["Offset of field: bot_movestate_s::areanum"]
-        [::std::mem::offset_of!(bot_movestate_s, areanum) - 64usize];
-    ["Offset of field: bot_movestate_s::lastareanum"]
-        [::std::mem::offset_of!(bot_movestate_s, lastareanum) - 68usize];
+    ["Offset of field: bot_movestate_s::origin"][::std::mem::offset_of!(bot_movestate_s, origin) - 0usize];
+    ["Offset of field: bot_movestate_s::velocity"][::std::mem::offset_of!(bot_movestate_s, velocity) - 12usize];
+    ["Offset of field: bot_movestate_s::viewoffset"][::std::mem::offset_of!(bot_movestate_s, viewoffset) - 24usize];
+    ["Offset of field: bot_movestate_s::entitynum"][::std::mem::offset_of!(bot_movestate_s, entitynum) - 36usize];
+    ["Offset of field: bot_movestate_s::client"][::std::mem::offset_of!(bot_movestate_s, client) - 40usize];
+    ["Offset of field: bot_movestate_s::thinktime"][::std::mem::offset_of!(bot_movestate_s, thinktime) - 44usize];
+    ["Offset of field: bot_movestate_s::presencetype"][::std::mem::offset_of!(bot_movestate_s, presencetype) - 48usize];
+    ["Offset of field: bot_movestate_s::viewangles"][::std::mem::offset_of!(bot_movestate_s, viewangles) - 52usize];
+    ["Offset of field: bot_movestate_s::areanum"][::std::mem::offset_of!(bot_movestate_s, areanum) - 64usize];
+    ["Offset of field: bot_movestate_s::lastareanum"][::std::mem::offset_of!(bot_movestate_s, lastareanum) - 68usize];
     ["Offset of field: bot_movestate_s::lastgoalareanum"]
         [::std::mem::offset_of!(bot_movestate_s, lastgoalareanum) - 72usize];
-    ["Offset of field: bot_movestate_s::lastreachnum"]
-        [::std::mem::offset_of!(bot_movestate_s, lastreachnum) - 76usize];
-    ["Offset of field: bot_movestate_s::lastorigin"]
-        [::std::mem::offset_of!(bot_movestate_s, lastorigin) - 80usize];
-    ["Offset of field: bot_movestate_s::reachareanum"]
-        [::std::mem::offset_of!(bot_movestate_s, reachareanum) - 92usize];
-    ["Offset of field: bot_movestate_s::moveflags"]
-        [::std::mem::offset_of!(bot_movestate_s, moveflags) - 96usize];
-    ["Offset of field: bot_movestate_s::jumpreach"]
-        [::std::mem::offset_of!(bot_movestate_s, jumpreach) - 100usize];
+    ["Offset of field: bot_movestate_s::lastreachnum"][::std::mem::offset_of!(bot_movestate_s, lastreachnum) - 76usize];
+    ["Offset of field: bot_movestate_s::lastorigin"][::std::mem::offset_of!(bot_movestate_s, lastorigin) - 80usize];
+    ["Offset of field: bot_movestate_s::reachareanum"][::std::mem::offset_of!(bot_movestate_s, reachareanum) - 92usize];
+    ["Offset of field: bot_movestate_s::moveflags"][::std::mem::offset_of!(bot_movestate_s, moveflags) - 96usize];
+    ["Offset of field: bot_movestate_s::jumpreach"][::std::mem::offset_of!(bot_movestate_s, jumpreach) - 100usize];
     ["Offset of field: bot_movestate_s::grapplevisible_time"]
         [::std::mem::offset_of!(bot_movestate_s, grapplevisible_time) - 104usize];
     ["Offset of field: bot_movestate_s::lastgrappledist"]
         [::std::mem::offset_of!(bot_movestate_s, lastgrappledist) - 108usize];
     ["Offset of field: bot_movestate_s::reachability_time"]
         [::std::mem::offset_of!(bot_movestate_s, reachability_time) - 112usize];
-    ["Offset of field: bot_movestate_s::avoidreach"]
-        [::std::mem::offset_of!(bot_movestate_s, avoidreach) - 116usize];
+    ["Offset of field: bot_movestate_s::avoidreach"][::std::mem::offset_of!(bot_movestate_s, avoidreach) - 116usize];
     ["Offset of field: bot_movestate_s::avoidreachtimes"]
         [::std::mem::offset_of!(bot_movestate_s, avoidreachtimes) - 120usize];
     ["Offset of field: bot_movestate_s::avoidreachtries"]
         [::std::mem::offset_of!(bot_movestate_s, avoidreachtries) - 124usize];
-    ["Offset of field: bot_movestate_s::avoidspots"]
-        [::std::mem::offset_of!(bot_movestate_s, avoidspots) - 128usize];
+    ["Offset of field: bot_movestate_s::avoidspots"][::std::mem::offset_of!(bot_movestate_s, avoidspots) - 128usize];
     ["Offset of field: bot_movestate_s::numavoidspots"]
         [::std::mem::offset_of!(bot_movestate_s, numavoidspots) - 768usize];
 };
@@ -2340,14 +2119,12 @@ pub struct weaponconfig_s {
 const _: () = {
     ["Size of weaponconfig_s"][::std::mem::size_of::<weaponconfig_s>() - 24usize];
     ["Alignment of weaponconfig_s"][::std::mem::align_of::<weaponconfig_s>() - 8usize];
-    ["Offset of field: weaponconfig_s::numweapons"]
-        [::std::mem::offset_of!(weaponconfig_s, numweapons) - 0usize];
+    ["Offset of field: weaponconfig_s::numweapons"][::std::mem::offset_of!(weaponconfig_s, numweapons) - 0usize];
     ["Offset of field: weaponconfig_s::numprojectiles"]
         [::std::mem::offset_of!(weaponconfig_s, numprojectiles) - 4usize];
     ["Offset of field: weaponconfig_s::projectileinfo"]
         [::std::mem::offset_of!(weaponconfig_s, projectileinfo) - 8usize];
-    ["Offset of field: weaponconfig_s::weaponinfo"]
-        [::std::mem::offset_of!(weaponconfig_s, weaponinfo) - 16usize];
+    ["Offset of field: weaponconfig_s::weaponinfo"][::std::mem::offset_of!(weaponconfig_s, weaponinfo) - 16usize];
 };
 impl Default for weaponconfig_s {
     fn default() -> Self {
@@ -2400,8 +2177,7 @@ const _: () = {
     ["Alignment of logfile_s"][::std::mem::align_of::<logfile_s>() - 8usize];
     ["Offset of field: logfile_s::filename"][::std::mem::offset_of!(logfile_s, filename) - 0usize];
     ["Offset of field: logfile_s::fp"][::std::mem::offset_of!(logfile_s, fp) - 1024usize];
-    ["Offset of field: logfile_s::numwrites"]
-        [::std::mem::offset_of!(logfile_s, numwrites) - 1032usize];
+    ["Offset of field: logfile_s::numwrites"][::std::mem::offset_of!(logfile_s, numwrites) - 1032usize];
 };
 impl Default for logfile_s {
     fn default() -> Self {
@@ -2446,8 +2222,7 @@ impl Default for memheader_t {
 #[derive(Copy, Clone)]
 pub struct directive_s {
     pub name: *mut ::std::ffi::c_char,
-    pub func:
-        ::std::option::Option<unsafe extern "C" fn(source: *mut source_t) -> ::std::ffi::c_int>,
+    pub func: ::std::option::Option<unsafe extern "C" fn(source: *mut source_t) -> ::std::ffi::c_int>,
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
@@ -2479,12 +2254,9 @@ pub struct operator_s {
 const _: () = {
     ["Size of operator_s"][::std::mem::size_of::<operator_s>() - 32usize];
     ["Alignment of operator_s"][::std::mem::align_of::<operator_s>() - 8usize];
-    ["Offset of field: operator_s::operator"]
-        [::std::mem::offset_of!(operator_s, operator) - 0usize];
-    ["Offset of field: operator_s::priority"]
-        [::std::mem::offset_of!(operator_s, priority) - 4usize];
-    ["Offset of field: operator_s::parentheses"]
-        [::std::mem::offset_of!(operator_s, parentheses) - 8usize];
+    ["Offset of field: operator_s::operator"][::std::mem::offset_of!(operator_s, operator) - 0usize];
+    ["Offset of field: operator_s::priority"][::std::mem::offset_of!(operator_s, priority) - 4usize];
+    ["Offset of field: operator_s::parentheses"][::std::mem::offset_of!(operator_s, parentheses) - 8usize];
     ["Offset of field: operator_s::prev"][::std::mem::offset_of!(operator_s, prev) - 16usize];
     ["Offset of field: operator_s::next"][::std::mem::offset_of!(operator_s, next) - 24usize];
 };
@@ -2513,8 +2285,7 @@ const _: () = {
     ["Alignment of value_s"][::std::mem::align_of::<value_s>() - 8usize];
     ["Offset of field: value_s::intvalue"][::std::mem::offset_of!(value_s, intvalue) - 0usize];
     ["Offset of field: value_s::floatvalue"][::std::mem::offset_of!(value_s, floatvalue) - 8usize];
-    ["Offset of field: value_s::parentheses"]
-        [::std::mem::offset_of!(value_s, parentheses) - 16usize];
+    ["Offset of field: value_s::parentheses"][::std::mem::offset_of!(value_s, parentheses) - 16usize];
     ["Offset of field: value_s::prev"][::std::mem::offset_of!(value_s, prev) - 24usize];
     ["Offset of field: value_s::next"][::std::mem::offset_of!(value_s, next) - 32usize];
 };

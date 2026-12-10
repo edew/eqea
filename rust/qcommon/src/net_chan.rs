@@ -29,9 +29,9 @@ use q3shared::global::Global;
 use std::collections::VecDeque;
 use std::ffi::{c_char, c_int, c_void};
 
+use q3shared::c;
 use q3shared::libc::*;
 use q3shared::q_shared::{Q_strncpyz, ShortSwap};
-use q3shared::c;
 
 use crate::common::ERR_DROP;
 use crate::cvar::Cvar_Get;
@@ -291,12 +291,7 @@ pub unsafe extern "C" fn Netchan_Process(chan: *mut netchan_t, msg: *mut msg_t) 
     //
     chan.dropped = sequence.wrapping_sub(chan.incomingSequence.wrapping_add(1));
     if chan.dropped > 0 && (showdrop.get().integer() != 0 || showpackets.get().integer() != 0) {
-        com_printf!(
-            c!("%s:Dropped %i packets at %i\n"),
-            NET_AdrToString(chan.remoteAddress),
-            chan.dropped,
-            sequence,
-        );
+        com_printf!(c!("%s:Dropped %i packets at %i\n"), NET_AdrToString(chan.remoteAddress), chan.dropped, sequence,);
     }
 
     //
@@ -316,11 +311,7 @@ pub unsafe extern "C" fn Netchan_Process(chan: *mut netchan_t, msg: *mut msg_t) 
         // if we missed a fragment, dump the message
         if fragment_start != chan.fragmentLength {
             if showdrop.get().integer() != 0 || showpackets.get().integer() != 0 {
-                com_printf!(
-                    c!("%s:Dropped a message fragment\n"),
-                    NET_AdrToString(chan.remoteAddress),
-                    sequence,
-                );
+                com_printf!(c!("%s:Dropped a message fragment\n"), NET_AdrToString(chan.remoteAddress), sequence,);
             }
             // we can still keep the part that we have so far, so we don't
             // need to clear chan->fragmentLength
@@ -561,7 +552,6 @@ pub unsafe fn net_out_of_band_print_fmt(sock: u32, adr: netadr_t, f: q3shared::F
     NET_SendPacket(sock, strlen(string.as_ptr()) as c_int, string.as_ptr() as *const c_void, adr);
 }
 
-
 /// Sends a data message in an out-of-band datagram (only used for
 /// "connect")
 pub unsafe extern "C" fn NET_OutOfBandData(sock: u32, adr: netadr_t, format: *mut u8, len: c_int) {
@@ -626,4 +616,3 @@ pub unsafe extern "C" fn NET_StringToAdr(s: *const c_char, a: *mut netadr_t) -> 
 
     1
 }
-

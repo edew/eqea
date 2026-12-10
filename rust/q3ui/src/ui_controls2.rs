@@ -207,7 +207,6 @@ pub struct controls_t {
     name: menutext_s,
 }
 
-
 static controls_binding_color: vec4_t = [1.00, 0.43, 0.00, 1.00]; // bk: Win32 C4305
 
 const fn bind(command: &'static CStr, label: &'static CStr, id: c_int, anim: c_int, defaultbind1: c_int) -> bind_t {
@@ -300,9 +299,47 @@ unsafe fn g_controls(s: *mut controls_t) -> [Vec<*mut menucommon_s>; 4] {
         };
     }
     [
-        items!(alwaysrun, run, walkforward, backpedal, stepleft, stepright, moveup, movedown, turnleft, turnright, sidestep),
-        items!(sensitivity, smoothmouse, invertmouse, lookup, lookdown, mouselook, freelook, centerview, zoomview, joyenable, joythreshold),
-        items!(attack, nextweapon, prevweapon, autoswitch, chainsaw, machinegun, shotgun, grenadelauncher, rocketlauncher, lightning, railgun, plasma, bfg),
+        items!(
+            alwaysrun,
+            run,
+            walkforward,
+            backpedal,
+            stepleft,
+            stepright,
+            moveup,
+            movedown,
+            turnleft,
+            turnright,
+            sidestep
+        ),
+        items!(
+            sensitivity,
+            smoothmouse,
+            invertmouse,
+            lookup,
+            lookdown,
+            mouselook,
+            freelook,
+            centerview,
+            zoomview,
+            joyenable,
+            joythreshold
+        ),
+        items!(
+            attack,
+            nextweapon,
+            prevweapon,
+            autoswitch,
+            chainsaw,
+            machinegun,
+            shotgun,
+            grenadelauncher,
+            rocketlauncher,
+            lightning,
+            railgun,
+            plasma,
+            bfg
+        ),
         items!(showscores, useitem, gesture, chat, chat2, chat3, chat4),
     ]
 }
@@ -456,7 +493,8 @@ unsafe fn Controls_UpdateModel(ui: &mut Ui, s_controls: *mut controls_t, anim: c
         _ => {}
     }
 
-    UI_PlayerInfo_SetInfo(ui, 
+    UI_PlayerInfo_SetInfo(
+        ui,
         &mut s.playerinfo,
         s.playerLegs,
         s.playerTorso,
@@ -619,7 +657,8 @@ unsafe fn Controls_DrawKeyBinding(ui: &mut Ui, self_: *mut c_void) {
     }
 
     if c {
-        UI_FillRect(ui, 
+        UI_FillRect(
+            ui,
             a.generic.left as f32,
             a.generic.top as f32,
             (a.generic.right - a.generic.left + 1) as f32,
@@ -627,8 +666,16 @@ unsafe fn Controls_DrawKeyBinding(ui: &mut Ui, self_: *mut c_void) {
             listbar_color.as_ptr(),
         );
 
-        UI_DrawString(ui, x - SMALLCHAR_WIDTH, y, b.label, UI_RIGHT | UI_SMALLFONT, text_color_highlight.as_ptr().cast_mut());
-        UI_DrawString(ui, 
+        UI_DrawString(
+            ui,
+            x - SMALLCHAR_WIDTH,
+            y,
+            b.label,
+            UI_RIGHT | UI_SMALLFONT,
+            text_color_highlight.as_ptr().cast_mut(),
+        );
+        UI_DrawString(
+            ui,
             x + SMALLCHAR_WIDTH,
             y,
             name.as_ptr(),
@@ -637,8 +684,16 @@ unsafe fn Controls_DrawKeyBinding(ui: &mut Ui, self_: *mut c_void) {
         );
 
         if (*s_controls).waitingforkey != 0 {
-            UI_DrawChar(ui, x, y, b'=' as c_int, UI_CENTER | UI_BLINK | UI_SMALLFONT, text_color_highlight.as_ptr().cast_mut());
-            UI_DrawString(ui, 
+            UI_DrawChar(
+                ui,
+                x,
+                y,
+                b'=' as c_int,
+                UI_CENTER | UI_BLINK | UI_SMALLFONT,
+                text_color_highlight.as_ptr().cast_mut(),
+            );
+            UI_DrawString(
+                ui,
                 c_dtoi(SCREEN_WIDTH as f64 * 0.50),
                 c_dtoi(SCREEN_HEIGHT as f64 * 0.80),
                 c!("Waiting for new key ... ESCAPE to cancel"),
@@ -647,14 +702,16 @@ unsafe fn Controls_DrawKeyBinding(ui: &mut Ui, self_: *mut c_void) {
             );
         } else {
             UI_DrawChar(ui, x, y, 13, UI_CENTER | UI_BLINK | UI_SMALLFONT, text_color_highlight.as_ptr().cast_mut());
-            UI_DrawString(ui, 
+            UI_DrawString(
+                ui,
                 c_dtoi(SCREEN_WIDTH as f64 * 0.50),
                 c_dtoi(SCREEN_HEIGHT as f64 * 0.78),
                 c!("Press ENTER or CLICK to change"),
                 UI_SMALLFONT | UI_CENTER,
                 colorWhite.as_mut_ptr(),
             );
-            UI_DrawString(ui, 
+            UI_DrawString(
+                ui,
                 c_dtoi(SCREEN_WIDTH as f64 * 0.50),
                 c_dtoi(SCREEN_HEIGHT as f64 * 0.82),
                 c!("Press BACKSPACE to clear"),
@@ -663,11 +720,33 @@ unsafe fn Controls_DrawKeyBinding(ui: &mut Ui, self_: *mut c_void) {
             );
         }
     } else if a.generic.flags & QMF_GRAYED != 0 {
-        UI_DrawString(ui, x - SMALLCHAR_WIDTH, y, b.label, UI_RIGHT | UI_SMALLFONT, text_color_disabled.as_ptr().cast_mut());
-        UI_DrawString(ui, x + SMALLCHAR_WIDTH, y, name.as_ptr(), UI_LEFT | UI_SMALLFONT, text_color_disabled.as_ptr().cast_mut());
+        UI_DrawString(
+            ui,
+            x - SMALLCHAR_WIDTH,
+            y,
+            b.label,
+            UI_RIGHT | UI_SMALLFONT,
+            text_color_disabled.as_ptr().cast_mut(),
+        );
+        UI_DrawString(
+            ui,
+            x + SMALLCHAR_WIDTH,
+            y,
+            name.as_ptr(),
+            UI_LEFT | UI_SMALLFONT,
+            text_color_disabled.as_ptr().cast_mut(),
+        );
     } else {
-        UI_DrawString(ui, x - SMALLCHAR_WIDTH, y, b.label, UI_RIGHT | UI_SMALLFONT, controls_binding_color.as_ptr().cast_mut());
-        UI_DrawString(ui, 
+        UI_DrawString(
+            ui,
+            x - SMALLCHAR_WIDTH,
+            y,
+            b.label,
+            UI_RIGHT | UI_SMALLFONT,
+            controls_binding_color.as_ptr().cast_mut(),
+        );
+        UI_DrawString(
+            ui,
             x + SMALLCHAR_WIDTH,
             y,
             name.as_ptr(),
@@ -683,7 +762,8 @@ Controls_StatusBar
 =================
 */
 unsafe fn Controls_StatusBar(ui: &mut Ui, _self: *mut c_void) {
-    UI_DrawString(ui, 
+    UI_DrawString(
+        ui,
         c_dtoi(SCREEN_WIDTH as f64 * 0.50),
         c_dtoi(SCREEN_HEIGHT as f64 * 0.80),
         c!("Use Arrow Keys or CLICK to change"),
@@ -709,7 +789,8 @@ unsafe fn Controls_DrawPlayer(ui: &mut Ui, self_: *mut c_void) {
     }
 
     let b = &*(self_ as *mut menubitmap_s);
-    UI_DrawPlayer(ui, 
+    UI_DrawPlayer(
+        ui,
         b.generic.x as f32,
         b.generic.y as f32,
         b.width as f32,
@@ -994,14 +1075,16 @@ Controls_ResetDefaults_Draw
 =================
 */
 unsafe fn Controls_ResetDefaults_Draw(ui: &mut Ui) {
-    UI_DrawProportionalString(ui, 
+    UI_DrawProportionalString(
+        ui,
         SCREEN_WIDTH / 2,
         356 + PROP_HEIGHT * 0,
         c!("WARNING: This will reset all"),
         UI_CENTER | UI_SMALLFONT,
         color_yellow.as_ptr().cast_mut(),
     );
-    UI_DrawProportionalString(ui, 
+    UI_DrawProportionalString(
+        ui,
         SCREEN_WIDTH / 2,
         356 + PROP_HEIGHT * 1,
         c!("controls to their default values."),
@@ -1050,7 +1133,8 @@ unsafe fn Controls_MenuEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
 
         ID_DEFAULTS => {
             if event == QM_ACTIVATED {
-                UI_ConfirmMenu(ui, 
+                UI_ConfirmMenu(
+                    ui,
                     c!("SET TO DEFAULTS?"),
                     Some(Controls_ResetDefaults_Draw),
                     Some(Controls_ResetDefaults_Action),
@@ -1080,8 +1164,8 @@ unsafe fn Controls_MenuEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
             }
         }
 
-        ID_FREELOOK | ID_MOUSESPEED | ID_INVERTMOUSE | ID_SMOOTHMOUSE | ID_ALWAYSRUN | ID_AUTOSWITCH
-        | ID_JOYENABLE | ID_JOYTHRESHOLD => {
+        ID_FREELOOK | ID_MOUSESPEED | ID_INVERTMOUSE | ID_SMOOTHMOUSE | ID_ALWAYSRUN | ID_AUTOSWITCH | ID_JOYENABLE
+        | ID_JOYTHRESHOLD => {
             if event == QM_ACTIVATED {
                 s.changesmade = qtrue;
             }
@@ -1100,7 +1184,9 @@ unsafe fn Controls_ActionEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
     if event == QM_LOSTFOCUS {
         Controls_UpdateModel(ui, s_controls, ANIM_IDLE);
     } else if event == QM_GOTFOCUS {
-        Controls_UpdateModel(ui, s_controls, 
+        Controls_UpdateModel(
+            ui,
+            s_controls,
             (*(*s_controls).bindings.as_ptr().offset((*(ptr as *mut menucommon_s)).id as isize)).anim,
         );
     } else if event == QM_ACTIVATED && (*s_controls).waitingforkey == 0 {

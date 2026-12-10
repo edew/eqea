@@ -511,7 +511,9 @@ unsafe fn PM_WaterMove(p: &mut Pm) {
     PM_Accelerate(wishdir.as_mut_ptr(), wishspeed, pm_wateraccelerate, p);
 
     // make sure we can go up slopes easily under water
-    if p.pml.groundPlane != 0 && DotProduct((*(*p.pm).ps).velocity.as_ptr(), p.pml.groundTrace.plane.normal.as_ptr()) < 0.0 {
+    if p.pml.groundPlane != 0
+        && DotProduct((*(*p.pm).ps).velocity.as_ptr(), p.pml.groundTrace.plane.normal.as_ptr()) < 0.0
+    {
         vel = VectorLength((*(*p.pm).ps).velocity.as_ptr());
         // slide along the ground plane
         PM_ClipVelocity(
@@ -1183,7 +1185,9 @@ unsafe fn PM_GroundTrace(p: &mut Pm) {
     }
 
     // check if getting thrown off the ground
-    if (*(*p.pm).ps).velocity[2] > 0.0 && DotProduct((*(*p.pm).ps).velocity.as_ptr(), trace.plane.normal.as_ptr()) > 10.0 {
+    if (*(*p.pm).ps).velocity[2] > 0.0
+        && DotProduct((*(*p.pm).ps).velocity.as_ptr(), trace.plane.normal.as_ptr()) > 10.0
+    {
         if (*p.pm).debugLevel != 0 {
             com_printf!(c"%i:kickoff\n".as_ptr(), c_pmove.load(core::sync::atomic::Ordering::Relaxed));
         }
@@ -1587,12 +1591,16 @@ unsafe fn PM_Weapon(p: &mut Pm) {
     if ((*p.pm).cmd.buttons & BUTTON_USE_HOLDABLE) != 0 {
         if ((*(*p.pm).ps).pm_flags & PMF_USE_ITEM_HELD) == 0 {
             if bg_itemlist_giTag((*(*p.pm).ps).stats[STAT_HOLDABLE_ITEM as usize]) == HI_MEDKIT
-                && (*(*p.pm).ps).stats[STAT_HEALTH as usize] >= (*(*p.pm).ps).stats[STAT_MAX_HEALTH as usize].wrapping_add(25)
+                && (*(*p.pm).ps).stats[STAT_HEALTH as usize]
+                    >= (*(*p.pm).ps).stats[STAT_MAX_HEALTH as usize].wrapping_add(25)
             {
                 // don't use medkit if at max health
             } else {
                 (*(*p.pm).ps).pm_flags |= PMF_USE_ITEM_HELD;
-                PM_AddEvent(EV_USE_ITEM0.wrapping_add(bg_itemlist_giTag((*(*p.pm).ps).stats[STAT_HOLDABLE_ITEM as usize])), p);
+                PM_AddEvent(
+                    EV_USE_ITEM0.wrapping_add(bg_itemlist_giTag((*(*p.pm).ps).stats[STAT_HOLDABLE_ITEM as usize])),
+                    p,
+                );
                 (*(*p.pm).ps).stats[STAT_HOLDABLE_ITEM as usize] = 0;
             }
             return;
@@ -1882,7 +1890,9 @@ unsafe fn pmove_single(p: &mut Pm) {
     }
 
     // clear the respawned flag if attack and use are cleared
-    if (*(*p.pm).ps).stats[STAT_HEALTH as usize] > 0 && ((*p.pm).cmd.buttons & (BUTTON_ATTACK | BUTTON_USE_HOLDABLE)) == 0 {
+    if (*(*p.pm).ps).stats[STAT_HEALTH as usize] > 0
+        && ((*p.pm).cmd.buttons & (BUTTON_ATTACK | BUTTON_USE_HOLDABLE)) == 0
+    {
         (*(*p.pm).ps).pm_flags &= !PMF_RESPAWNED;
     }
 
@@ -2053,7 +2063,8 @@ pub unsafe extern "C" fn Pmove(pmove: *mut pmove_t) {
         (*(*pmove).ps).commandTime = finalTime.wrapping_sub(1000);
     }
 
-    (*(*pmove).ps).pmove_framecount = ((*(*pmove).ps).pmove_framecount.wrapping_add(1)) & ((1 << PS_PMOVEFRAMECOUNTBITS) - 1);
+    (*(*pmove).ps).pmove_framecount =
+        ((*(*pmove).ps).pmove_framecount.wrapping_add(1)) & ((1 << PS_PMOVEFRAMECOUNTBITS) - 1);
 
     // chop the move up if it is too long, to prevent framerate
     // dependent behavior

@@ -75,7 +75,6 @@ pub struct levelMenuInfo_t {
     botNames: [[c_char; 10]; 7],
 }
 
-
 /// The level menu's tiers and selection, kept between visits
 pub struct SpLevel {
     selectedArenaSet: c_int,
@@ -194,7 +193,13 @@ unsafe fn UI_SPLevelMenu_SetBots(ui: &mut Ui, levelMenuInfo: *mut levelMenuInfo_
 UI_SPLevelMenu_SetMenuItems
 =================
 */
-unsafe fn UI_SPLevelMenu_SetMenuArena(ui: &mut Ui, levelMenuInfo: *mut levelMenuInfo_t, n: c_int, level: c_int, arenaInfo: *const c_char) {
+unsafe fn UI_SPLevelMenu_SetMenuArena(
+    ui: &mut Ui,
+    levelMenuInfo: *mut levelMenuInfo_t,
+    n: c_int,
+    level: c_int,
+    arenaInfo: *const c_char,
+) {
     let mut map = [0 as c_char; MAX_QPATH as usize];
     let l = &mut *addr_of_mut!((*levelMenuInfo));
     let n = n as usize;
@@ -262,7 +267,10 @@ unsafe fn UI_SPLevelMenu_SetMenuItems(ui: &mut Ui, levelMenuInfo: *mut levelMenu
     }
 
     if ui.sp.selectedArena != -1 {
-        trap_Cvar_SetValue(c"ui_spSelection", ui.sp.selectedArenaSet.wrapping_mul(ARENAS_PER_TIER).wrapping_add(ui.sp.selectedArena) as f32);
+        trap_Cvar_SetValue(
+            c"ui_spSelection",
+            ui.sp.selectedArenaSet.wrapping_mul(ARENAS_PER_TIER).wrapping_add(ui.sp.selectedArena) as f32,
+        );
     }
 
     if ui.sp.selectedArenaSet == ui.sp.trainingTier {
@@ -282,8 +290,10 @@ unsafe fn UI_SPLevelMenu_SetMenuItems(ui: &mut Ui, levelMenuInfo: *mut levelMenu
         }
 
         if ui.sp.selectedArena != -1 {
-            l.selectedArenaInfo =
-                UI_GetArenaInfoByNumber(ui, ui.sp.selectedArenaSet.wrapping_mul(ARENAS_PER_TIER).wrapping_add(ui.sp.selectedArena));
+            l.selectedArenaInfo = UI_GetArenaInfoByNumber(
+                ui,
+                ui.sp.selectedArenaSet.wrapping_mul(ARENAS_PER_TIER).wrapping_add(ui.sp.selectedArena),
+            );
         }
     }
 
@@ -310,10 +320,38 @@ UI_SPLevelMenu_ResetEvent
 */
 unsafe fn UI_SPLevelMenu_ResetDraw(ui: &mut Ui) {
     let y = color_yellow.as_ptr().cast_mut();
-    UI_DrawProportionalString(ui, SCREEN_WIDTH / 2, 356 + PROP_HEIGHT * 0, c!("WARNING: This resets all of the"), UI_CENTER | UI_SMALLFONT, y);
-    UI_DrawProportionalString(ui, SCREEN_WIDTH / 2, 356 + PROP_HEIGHT * 1, c!("single player game variables."), UI_CENTER | UI_SMALLFONT, y);
-    UI_DrawProportionalString(ui, SCREEN_WIDTH / 2, 356 + PROP_HEIGHT * 2, c!("Do this only if you want to"), UI_CENTER | UI_SMALLFONT, y);
-    UI_DrawProportionalString(ui, SCREEN_WIDTH / 2, 356 + PROP_HEIGHT * 3, c!("start over from the beginning."), UI_CENTER | UI_SMALLFONT, y);
+    UI_DrawProportionalString(
+        ui,
+        SCREEN_WIDTH / 2,
+        356 + PROP_HEIGHT * 0,
+        c!("WARNING: This resets all of the"),
+        UI_CENTER | UI_SMALLFONT,
+        y,
+    );
+    UI_DrawProportionalString(
+        ui,
+        SCREEN_WIDTH / 2,
+        356 + PROP_HEIGHT * 1,
+        c!("single player game variables."),
+        UI_CENTER | UI_SMALLFONT,
+        y,
+    );
+    UI_DrawProportionalString(
+        ui,
+        SCREEN_WIDTH / 2,
+        356 + PROP_HEIGHT * 2,
+        c!("Do this only if you want to"),
+        UI_CENTER | UI_SMALLFONT,
+        y,
+    );
+    UI_DrawProportionalString(
+        ui,
+        SCREEN_WIDTH / 2,
+        356 + PROP_HEIGHT * 3,
+        c!("start over from the beginning."),
+        UI_CENTER | UI_SMALLFONT,
+        y,
+    );
 }
 
 unsafe fn UI_SPLevelMenu_ResetAction(ui: &mut Ui, result: qboolean) {
@@ -354,11 +392,16 @@ unsafe fn UI_SPLevelMenu_LevelEvent(ui: &mut Ui, ptr: *mut c_void, notification:
     }
 
     ui.sp.selectedArena = (*(ptr as *mut menucommon_s)).id - ID_PICTURE0;
-    (*levelMenuInfo).selectedArenaInfo =
-        UI_GetArenaInfoByNumber(ui, ui.sp.selectedArenaSet.wrapping_mul(ARENAS_PER_TIER).wrapping_add(ui.sp.selectedArena));
+    (*levelMenuInfo).selectedArenaInfo = UI_GetArenaInfoByNumber(
+        ui,
+        ui.sp.selectedArenaSet.wrapping_mul(ARENAS_PER_TIER).wrapping_add(ui.sp.selectedArena),
+    );
     UI_SPLevelMenu_SetBots(ui, levelMenuInfo);
 
-    trap_Cvar_SetValue(c"ui_spSelection", ui.sp.selectedArenaSet.wrapping_mul(ARENAS_PER_TIER).wrapping_add(ui.sp.selectedArena) as f32);
+    trap_Cvar_SetValue(
+        c"ui_spSelection",
+        ui.sp.selectedArenaSet.wrapping_mul(ARENAS_PER_TIER).wrapping_add(ui.sp.selectedArena) as f32,
+    );
 }
 
 /*
@@ -509,7 +552,14 @@ unsafe fn UI_SPLevelMenu_MenuDraw(ui: &mut Ui) {
     // draw player name
     trap_Cvar_VariableStringBuffer(c"name", &mut string[..32]);
     Q_CleanStr(string.as_mut_ptr());
-    UI_DrawProportionalString(ui, 320, PLAYER_Y, string.as_ptr(), UI_CENTER | UI_SMALLFONT, color_orange.as_ptr().cast_mut());
+    UI_DrawProportionalString(
+        ui,
+        320,
+        PLAYER_Y,
+        string.as_ptr(),
+        UI_CENTER | UI_SMALLFONT,
+        color_orange.as_ptr().cast_mut(),
+    );
 
     // check for model changes
     trap_Cvar_VariableStringBuffer(c"model", &mut buf);
@@ -547,7 +597,8 @@ unsafe fn UI_SPLevelMenu_MenuDraw(ui: &mut Ui) {
         }
     }
 
-    UI_DrawProportionalString(ui, 
+    UI_DrawProportionalString(
+        ui,
         18,
         38,
         va!(c!("Tier %i"), ui.sp.selectedArenaSet.wrapping_add(1)),
@@ -562,7 +613,14 @@ unsafe fn UI_SPLevelMenu_MenuDraw(ui: &mut Ui) {
     }
 
     if ui.sp.selectedArenaSet > ui.sp.currentSet {
-        UI_DrawProportionalString(ui, 320, 216, c!("ACCESS DENIED"), UI_CENTER | UI_BIGFONT, color_red.as_ptr().cast_mut());
+        UI_DrawProportionalString(
+            ui,
+            320,
+            216,
+            c!("ACCESS DENIED"),
+            UI_CENTER | UI_BIGFONT,
+            color_red.as_ptr().cast_mut(),
+        );
         return;
     }
 
@@ -574,10 +632,18 @@ unsafe fn UI_SPLevelMenu_MenuDraw(ui: &mut Ui) {
         let x = l.item_maps[nu].generic.x;
         let y = l.item_maps[nu].generic.y;
 
-        UI_DrawString(ui, x + 64, y + 96, l.levelNames[nu].as_ptr(), UI_CENTER | UI_SMALLFONT, color_orange.as_ptr().cast_mut());
+        UI_DrawString(
+            ui,
+            x + 64,
+            y + 96,
+            l.levelNames[nu].as_ptr(),
+            UI_CENTER | UI_SMALLFONT,
+            color_orange.as_ptr().cast_mut(),
+        );
 
         if l.levelScores[nu] == 1 {
-            UI_DrawHandlePic(ui, 
+            UI_DrawHandlePic(
+                ui,
                 x as f32,
                 y as f32,
                 128.0,
@@ -911,7 +977,11 @@ pub unsafe fn UI_SPLevelMenu(ui: &mut Ui) {
     let mut levelMenuInfo_box = UI_SPLevelMenu_Init(ui);
     let levelMenuInfo: *mut levelMenuInfo_t = &raw mut *levelMenuInfo_box;
     UI_PushMenu(ui, Menu::from(levelMenuInfo_box));
-    Menu_SetCursorToItem(ui, addr_of_mut!((*levelMenuInfo).menu), addr_of_mut!((*levelMenuInfo).item_next) as *mut c_void);
+    Menu_SetCursorToItem(
+        ui,
+        addr_of_mut!((*levelMenuInfo).menu),
+        addr_of_mut!((*levelMenuInfo).item_next) as *mut c_void,
+    );
 }
 
 /*

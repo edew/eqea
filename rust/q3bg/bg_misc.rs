@@ -871,7 +871,11 @@ Items can be picked up without actually touching their physical bounds to make
 grabbing them easier
 ============
 */
-pub unsafe extern "C" fn BG_PlayerTouchesItem(ps: *mut playerState_t, item: *mut entityState_t, atTime: c_int) -> qboolean {
+pub unsafe extern "C" fn BG_PlayerTouchesItem(
+    ps: *mut playerState_t,
+    item: *mut entityState_t,
+    atTime: c_int,
+) -> qboolean {
     let mut origin: vec3_t = [0.0; 3];
 
     BG_EvaluateTrajectory(addr_of!((*item).pos), atTime, origin.as_mut_ptr());
@@ -899,7 +903,11 @@ This needs to be the same for client side prediction and server use.
 ================
 */
 #[allow(unused_assignments)] // the C sets upperBound for health and never reads it
-pub unsafe extern "C" fn BG_CanItemBeGrabbed(gametype_: c_int, ent: *const entityState_t, ps: *const playerState_t) -> qboolean {
+pub unsafe extern "C" fn BG_CanItemBeGrabbed(
+    gametype_: c_int,
+    ent: *const entityState_t,
+    ps: *const playerState_t,
+) -> qboolean {
     let item: *mut gitem_t;
     #[cfg(missionpack)]
     let upperBound: c_int;
@@ -1101,7 +1109,8 @@ pub unsafe extern "C" fn BG_EvaluateTrajectory(tr: *const trajectory_t, mut atTi
             deltaTime = (atTime.wrapping_sub((*tr).trTime) as f64 * 0.001) as f32; // milliseconds to seconds
             VectorMA((*tr).trBase.as_ptr(), deltaTime, (*tr).trDelta.as_ptr(), result);
             // FIXME: local gravity...
-            *result.add(2) = (*result.add(2) as f64 - 0.5 * DEFAULT_GRAVITY as f64 * deltaTime as f64 * deltaTime as f64) as f32;
+            *result.add(2) =
+                (*result.add(2) as f64 - 0.5 * DEFAULT_GRAVITY as f64 * deltaTime as f64 * deltaTime as f64) as f32;
         }
         _ => {
             com_error!(ERR_DROP as c_int, c"BG_EvaluateTrajectory: unknown trType: %i".as_ptr(), (*tr).trTime);
@@ -1159,7 +1168,11 @@ Handles the sequence numbers
 ===============
 */
 
-pub unsafe extern "C" fn BG_AddPredictableEventToPlayerstate(newEvent: c_int, eventParm: c_int, ps: *mut playerState_t) {
+pub unsafe extern "C" fn BG_AddPredictableEventToPlayerstate(
+    newEvent: c_int,
+    eventParm: c_int,
+    ps: *mut playerState_t,
+) {
     // (#ifdef _DEBUG: the "showevents" printout, not built)
     (*ps).events[((*ps).eventSequence & (MAX_PS_EVENTS - 1)) as usize] = newEvent;
     (*ps).eventParms[((*ps).eventSequence & (MAX_PS_EVENTS - 1)) as usize] = eventParm;
@@ -1291,7 +1304,12 @@ This is done after each set of usercmd_t on the server,
 and after local prediction on the client
 ========================
 */
-pub unsafe extern "C" fn BG_PlayerStateToEntityStateExtraPolate(ps: *mut playerState_t, s: *mut entityState_t, time: c_int, snap: qboolean) {
+pub unsafe extern "C" fn BG_PlayerStateToEntityStateExtraPolate(
+    ps: *mut playerState_t,
+    s: *mut entityState_t,
+    time: c_int,
+    snap: qboolean,
+) {
     let mut i: c_int;
 
     if (*ps).pm_type == PM_INTERMISSION || (*ps).pm_type == PM_SPECTATOR {

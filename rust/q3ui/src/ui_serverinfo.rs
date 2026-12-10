@@ -11,7 +11,8 @@ const SERVERINFO_BACK0: *const c_char = c!("menu/art/back_0");
 const SERVERINFO_BACK1: *const c_char = c!("menu/art/back_1");
 
 #[used] // else LLVM may fold it into a lookup table and the C's array is gone
-static serverinfo_artlist: Table<[*const c_char; 5]> = Table([SERVERINFO_FRAMEL, SERVERINFO_FRAMER, SERVERINFO_BACK0, SERVERINFO_BACK1, null()]);
+static serverinfo_artlist: Table<[*const c_char; 5]> =
+    Table([SERVERINFO_FRAMEL, SERVERINFO_FRAMER, SERVERINFO_BACK0, SERVERINFO_BACK1, null()]);
 
 const ID_ADD: c_int = 100;
 const ID_BACK: c_int = 101;
@@ -28,7 +29,6 @@ pub struct serverinfo_t {
     info: [c_char; MAX_INFO_STRING as usize],
     numlines: c_int,
 }
-
 
 /*
 =================
@@ -115,14 +115,16 @@ unsafe fn ServerInfo_MenuDraw(ui: &mut Ui) {
 
         Q_strcat(key.as_mut_ptr(), MAX_INFO_KEY as c_int, c!(":"));
 
-        UI_DrawString(ui, 
+        UI_DrawString(
+            ui,
             c_dtoi(SCREEN_WIDTH as f64 * 0.50 - 8.0),
             y,
             key.as_ptr(),
             UI_RIGHT | UI_SMALLFONT,
             color_red.as_ptr().cast_mut(),
         );
-        UI_DrawString(ui, 
+        UI_DrawString(
+            ui,
             c_dtoi(SCREEN_WIDTH as f64 * 0.50 + 8.0),
             y,
             value.as_ptr(),

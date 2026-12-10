@@ -24,7 +24,10 @@ tag location
 ======================
 */
 pub unsafe extern "C" fn CG_PositionEntityOnTag(
-    entity: *mut refEntity_t, parent: *const refEntity_t, parentModel: qhandle_t, tagName: *mut c_char,
+    entity: *mut refEntity_t,
+    parent: *const refEntity_t,
+    parentModel: qhandle_t,
+    tagName: *mut c_char,
 ) {
     let mut lerped: orientation_t = std::mem::zeroed();
 
@@ -63,7 +66,10 @@ tag location
 ======================
 */
 pub unsafe extern "C" fn CG_PositionRotatedEntityOnTag(
-    entity: *mut refEntity_t, parent: *const refEntity_t, parentModel: qhandle_t, tagName: *mut c_char,
+    entity: *mut refEntity_t,
+    parent: *const refEntity_t,
+    parentModel: qhandle_t,
+    tagName: *mut c_char,
 ) {
     let mut lerped: orientation_t = std::mem::zeroed();
     let mut tempAxis: [vec3_t; 3] = [[0.0; 3]; 3];
@@ -459,12 +465,7 @@ unsafe fn CG_Missile(cx: Cx, cent: *mut centity_t) {
 
         BG_EvaluateTrajectoryDelta(&(*cent).currentState.pos, cx.cg.time, velocity.as_mut_ptr());
 
-        trap_S_AddLoopingSound(
-            (*cent).currentState.number,
-            &(*cent).lerpOrigin,
-            &velocity,
-            (*weapon).missileSound,
-        );
+        trap_S_AddLoopingSound((*cent).currentState.number, &(*cent).lerpOrigin, &velocity, (*weapon).missileSound);
     }
 
     // create the render entity
@@ -893,8 +894,7 @@ unsafe fn CG_TeamBase_mp(cx: Cx, cent: *mut centity_t) {
                     (*cent).muzzleFlashTime = 1;
                 }
                 VectorCopy((*cent).currentState.angles.as_ptr(), angles.as_mut_ptr());
-                angles[YAW] =
-                    (angles[YAW] as f64 + 16.0f32 as f64 * ((1.0 - c) as f64).acos() * 180.0 / M_PI) as f32;
+                angles[YAW] = (angles[YAW] as f64 + 16.0f32 as f64 * ((1.0 - c) as f64).acos() * 180.0 / M_PI) as f32;
                 AnglesToAxis(angles.as_ptr(), model.axis.as_mut_ptr());
 
                 VectorScale(model.axis[0].as_ptr(), c, model.axis[0].as_mut_ptr());
@@ -1004,7 +1004,7 @@ pub unsafe extern "C" fn CG_AddPacketEntities(mut cx: Cx) {
         }
     } else {
         cx.cg.frameInterpolation = 0.0; // actually, it should never be used, because
-                                     // no entities should be marked as interpolating
+                                        // no entities should be marked as interpolating
     }
 
     // the auto-rotating items will all have the same axis

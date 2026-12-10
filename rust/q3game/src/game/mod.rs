@@ -31,14 +31,16 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 
-pub use std::ffi::{c_char, c_double, c_float, c_int, c_long, c_schar, c_short, c_uchar, c_uint, c_ulong, c_ushort, c_void};
+pub use std::ffi::{
+    c_char, c_double, c_float, c_int, c_long, c_schar, c_short, c_uchar, c_uint, c_ulong, c_ushort, c_void,
+};
 pub use std::ptr::{addr_of, addr_of_mut, null, null_mut};
 
+pub use q3shared::global::Global;
 pub use q3shared::libc::*;
 pub use q3shared::q_math::*;
 pub use q3shared::q_shared::*;
 pub use q3shared::{c, c_dtoi, c_ftoi, Fmt};
-pub use q3shared::global::Global;
 
 // The module's C variadics (g_main.c's G_Printf, G_Error, G_LogPrintf, Com_Printf
 // and Com_Error, g_team.c's PrintMsg, ai_main.c's BotAI_Print and
@@ -133,11 +135,11 @@ pub use ai_dmnet_h::*;
 pub use ai_dmq3_h::*;
 pub use ai_main_h::*;
 pub use bg_local_h::*;
-pub use botlib_h::*;
-pub use g_public_h::*;
 pub use bg_public_h::*;
+pub use botlib_h::*;
 pub use chars_h::*;
 pub use g_local_h::*;
+pub use g_public_h::*;
 pub use g_team_h::*;
 pub use inv_h::*;
 pub use match_h::*;
@@ -150,8 +152,8 @@ pub use syn_h::*;
 pub use q3shared::q_math::{PITCH, ROLL, YAW};
 pub use q3shared::q_shared::Q_COLOR_ESCAPE;
 pub use q_shared_h::{
-    BIG_INFO_KEY, BIG_INFO_STRING, BIG_INFO_VALUE, ERR_DROP, ERR_FATAL, MAX_INFO_KEY, MAX_INFO_STRING,
-    MAX_INFO_VALUE, MAX_QPATH, MAX_TOKEN_CHARS, NUMVERTEXNORMALS,
+    BIG_INFO_KEY, BIG_INFO_STRING, BIG_INFO_VALUE, ERR_DROP, ERR_FATAL, MAX_INFO_KEY, MAX_INFO_STRING, MAX_INFO_VALUE,
+    MAX_QPATH, MAX_TOKEN_CHARS, NUMVERTEXNORMALS,
 };
 
 // ---- the C files, ported ----
@@ -164,13 +166,13 @@ pub use bg_pmove::*;
 #[path = "../../../q3bg/bg_slidemove.rs"]
 pub mod bg_slidemove;
 pub use bg_slidemove::*;
+pub mod g_active;
 pub mod g_arenas;
 pub mod g_bot;
 pub mod g_main;
 pub mod g_mem;
 pub mod g_session;
 pub mod g_svcmds;
-pub mod g_active;
 pub use g_active::*;
 pub mod g_client;
 pub use g_client::*;

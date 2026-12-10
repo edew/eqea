@@ -30,9 +30,9 @@ use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::ptr::null_mut;
 use std::sync::Arc;
 
+use q3shared::global::Global;
 use q3shared::libc::*;
 use q3shared::q_shared::{COM_Parse, COM_StripExtension, Q_stricmp, Q_strncpyz};
-use q3shared::global::Global;
 use q3shared::{c, c_dtoi};
 
 use crate::cmd::Cmd_AddCommand;
@@ -114,10 +114,7 @@ struct VmState {
     debug_level: c_int,
 }
 
-static VMS: Global<VmState> = Global::new(VmState {
-    table: [Vm::EMPTY; MAX_VM],
-    debug_level: 0,
-});
+static VMS: Global<VmState> = Global::new(VmState { table: [Vm::EMPTY; MAX_VM], debug_level: 0 });
 
 /// The state, for one step: a module call can come back into vm.c (a
 /// syscall that calls another module), so no borrow lasts across one.
@@ -169,7 +166,8 @@ impl Vm {
         assert!(image.len().is_power_of_two() && image.len() <= 1 << 30, "the image must be a power of two");
         let prepared = Arc::new(Prepared::new(file));
         let code_length = header(file).codeLength;
-        let mut vm = Vm { kind: VmKind::Interpreted(Interp { image, prepared, code_length }), ..Vm::named(name, syscalls) };
+        let mut vm =
+            Vm { kind: VmKind::Interpreted(Interp { image, prepared, code_length }), ..Vm::named(name, syscalls) };
         vm.program_stack = image.len() as c_int;
         vm.stack_bottom = vm.program_stack - STACK_SIZE;
         vm
@@ -238,7 +236,9 @@ impl Vm {
             return null_mut();
         }
         match &self.kind {
-            VmKind::Interpreted(i) => (i.image as *mut u8).wrapping_add(v as usize & (i.image.len() - 1)) as *mut c_void,
+            VmKind::Interpreted(i) => {
+                (i.image as *mut u8).wrapping_add(v as usize & (i.image.len() - 1)) as *mut c_void
+            }
             VmKind::Native(_) => v as *mut c_void,
             VmKind::Free => null_mut(),
         }
@@ -265,7 +265,13 @@ impl Vm {
         if let Some(hook) = VM_BoundsHook {
             hook(args[0], i);
         }
-        com_error!(ERR_DROP, c!("%s system call %i: argument %i out of bounds"), self.name(), args[0] as c_int, i as c_int);
+        com_error!(
+            ERR_DROP,
+            c!("%s system call %i: argument %i out of bounds"),
+            self.name(),
+            args[0] as c_int,
+            i as c_int
+        );
     }
 
     /// Argument i as `len` bytes the engine reads or writes: past the end of
@@ -334,7 +340,6 @@ impl Vm {
         }
         s
     }
-
 }
 
 /// Test builds: called (and never returns) where the argument checks would
@@ -483,7 +488,6 @@ pub unsafe fn vm_call(vm: *mut Vm, callnum: c_int, args: &[c_int]) -> isize {
     }
     r
 }
-
 
 /// The header at the start of a .qvm (read unaligned: it is plain ints).
 pub(crate) fn header(file: &[u8]) -> vmHeader_t {
@@ -736,7 +740,12 @@ unsafe extern "C" fn VM_ProfileSort(a: *const c_void, b: *const c_void) -> c_int
 }
 
 extern "C" {
-    fn qsort(base: *mut c_void, n: usize, size: usize, cmp: unsafe extern "C" fn(*const c_void, *const c_void) -> c_int);
+    fn qsort(
+        base: *mut c_void,
+        n: usize,
+        size: usize,
+        cmp: unsafe extern "C" fn(*const c_void, *const c_void) -> c_int,
+    );
 }
 
 pub unsafe extern "C" fn VM_VmProfile_f() {

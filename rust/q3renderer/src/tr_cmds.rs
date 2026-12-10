@@ -9,13 +9,13 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
-use crate::tr_main::Renderer;
-use crate::tr_backend::{RB_ExecuteRenderCommands};
+use crate::tr_backend::RB_ExecuteRenderCommands;
 use crate::tr_image::{GL_TextureMode, R_SetColorMappings, R_SumOfUsedImages};
 use crate::tr_init::{
-    glConfig, glState, r_drawBuffer, r_gamma, r_ignoreGLErrors, r_measureOverdraw, r_shadows,
-    r_skipBackEnd, r_speeds, r_textureMode,
+    glConfig, glState, r_drawBuffer, r_gamma, r_ignoreGLErrors, r_measureOverdraw, r_shadows, r_skipBackEnd, r_speeds,
+    r_textureMode,
 };
+use crate::tr_main::Renderer;
 
 use crate::tr_scene::R_ToggleSmpFrame;
 use crate::tr_shader::R_GetShaderByHandle;
@@ -276,11 +276,7 @@ pub(crate) unsafe fn RE_BeginFrame(r: &mut Renderer, stereoFrame: stereoFrame_t)
     //
     if r_measureOverdraw.get().integer() != 0 {
         if glConfig.stencilBits < 4 {
-            ri_printf!(
-                PRINT_ALL,
-                "Warning: not enough stencil bits to measure overdraw: %d\n",
-                glConfig.stencilBits
-            );
+            ri_printf!(PRINT_ALL, "Warning: not enough stencil bits to measure overdraw: %d\n", glConfig.stencilBits);
             ri!(Cvar_Set(cs!("r_measureOverdraw"), cs!("0")));
             r_measureOverdraw.get().set_modified(false);
         } else if r_shadows.get().integer() == 2 {

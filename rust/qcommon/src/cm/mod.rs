@@ -70,7 +70,6 @@ pub mod trace;
 
 use std::ffi::{c_char, c_int};
 
-
 pub const MAX_SUBMODELS: c_int = 256;
 pub const BOX_MODEL_HANDLE: c_int = 255;
 pub const CAPSULE_MODEL_HANDLE: c_int = 254;
@@ -84,7 +83,9 @@ pub use crate::host::DrawPoly;
 
 pub use crate::common::{Hunk_Alloc, Z_Malloc};
 pub use crate::files::{FS_FreeFile, FS_ReadFile};
-pub use q3shared::q_math::{AddPointToBounds, AngleVectors, BoxOnPlaneSide, ClearBounds, SetPlaneSignbits, VectorNormalize, VectorNormalize2};
+pub use q3shared::q_math::{
+    AddPointToBounds, AngleVectors, BoxOnPlaneSide, ClearBounds, SetPlaneSignbits, VectorNormalize, VectorNormalize2,
+};
 
 extern "C" {
     pub fn printf(fmt: *const c_char, ...) -> c_int;
@@ -151,11 +152,7 @@ pub fn length(v: &[f32]) -> f32 {
 /// CrossProduct
 #[inline]
 pub fn cross(v1: &[f32], v2: &[f32]) -> [f32; 3] {
-    [
-        v1[1] * v2[2] - v1[2] * v2[1],
-        v1[2] * v2[0] - v1[0] * v2[2],
-        v1[0] * v2[1] - v1[1] * v2[0],
-    ]
+    [v1[1] * v2[2] - v1[2] * v2[1], v1[2] * v2[0] - v1[0] * v2[2], v1[0] * v2[1] - v1[1] * v2[0]]
 }
 
 /// PlaneTypeForNormal

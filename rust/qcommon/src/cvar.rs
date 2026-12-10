@@ -15,12 +15,12 @@ use std::ptr::null_mut;
 
 use q3shared::global::Global;
 
-use q3shared::{c, c_ftoi};
+use crate::cmd::{Cmd_AddCommand, Cmd_Argc, Cmd_Argv};
+use crate::common::{Com_Filter, CopyString, Z_Free, ERR_DROP, ERR_FATAL};
+use crate::sys::{cvar_t, vmCvar_t};
 use q3shared::libc::*;
 use q3shared::q_shared::{Info_SetValueForKey, Info_SetValueForKey_Big, Q_stricmp, Q_strncpyz};
-use crate::common::{Com_Filter, CopyString, Z_Free, ERR_DROP, ERR_FATAL};
-use crate::cmd::{Cmd_AddCommand, Cmd_Argc, Cmd_Argv};
-use crate::sys::{cvar_t, vmCvar_t};
+use q3shared::{c, c_ftoi};
 
 const MAX_CVARS: usize = 1024;
 const FILE_HASH_SIZE: c_int = 256;
@@ -280,11 +280,7 @@ pub unsafe fn Cvar_Set2(mut var_name: *const c_char, mut value: *const c_char, f
         if value.is_null() {
             return null_mut();
         }
-        return if force == 0 {
-            Cvar_Get(var_name, value, CVAR_USER_CREATED)
-        } else {
-            Cvar_Get(var_name, value, 0)
-        };
+        return if force == 0 { Cvar_Get(var_name, value, CVAR_USER_CREATED) } else { Cvar_Get(var_name, value, 0) };
     }
 
     if value.is_null() {
@@ -570,7 +566,12 @@ pub unsafe extern "C" fn Cvar_InfoStringBuffer(bit: c_int, buff: *mut c_char, bu
 }
 
 /// Cvar_Get for the VMs, which hold an index and a copy of the value.
-pub unsafe extern "C" fn Cvar_Register(vm_cvar: *mut vmCvar_t, var_name: *const c_char, default_value: *const c_char, flags: c_int) {
+pub unsafe extern "C" fn Cvar_Register(
+    vm_cvar: *mut vmCvar_t,
+    var_name: *const c_char,
+    default_value: *const c_char,
+    flags: c_int,
+) {
     let cv = Cvar_Get(var_name, default_value, flags);
     if vm_cvar.is_null() {
         return;

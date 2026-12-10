@@ -488,38 +488,14 @@ pub unsafe extern "C" fn BoxOnPlaneSide(emins: *const f32, emaxs: *const f32, p:
     // general case
     let n = &p.normal;
     let (dist1, dist2) = match p.signbits {
-        0 => (
-            n[0] * emaxs[0] + n[1] * emaxs[1] + n[2] * emaxs[2],
-            n[0] * emins[0] + n[1] * emins[1] + n[2] * emins[2],
-        ),
-        1 => (
-            n[0] * emins[0] + n[1] * emaxs[1] + n[2] * emaxs[2],
-            n[0] * emaxs[0] + n[1] * emins[1] + n[2] * emins[2],
-        ),
-        2 => (
-            n[0] * emaxs[0] + n[1] * emins[1] + n[2] * emaxs[2],
-            n[0] * emins[0] + n[1] * emaxs[1] + n[2] * emins[2],
-        ),
-        3 => (
-            n[0] * emins[0] + n[1] * emins[1] + n[2] * emaxs[2],
-            n[0] * emaxs[0] + n[1] * emaxs[1] + n[2] * emins[2],
-        ),
-        4 => (
-            n[0] * emaxs[0] + n[1] * emaxs[1] + n[2] * emins[2],
-            n[0] * emins[0] + n[1] * emins[1] + n[2] * emaxs[2],
-        ),
-        5 => (
-            n[0] * emins[0] + n[1] * emaxs[1] + n[2] * emins[2],
-            n[0] * emaxs[0] + n[1] * emins[1] + n[2] * emaxs[2],
-        ),
-        6 => (
-            n[0] * emaxs[0] + n[1] * emins[1] + n[2] * emins[2],
-            n[0] * emins[0] + n[1] * emaxs[1] + n[2] * emaxs[2],
-        ),
-        7 => (
-            n[0] * emins[0] + n[1] * emins[1] + n[2] * emins[2],
-            n[0] * emaxs[0] + n[1] * emaxs[1] + n[2] * emaxs[2],
-        ),
+        0 => (n[0] * emaxs[0] + n[1] * emaxs[1] + n[2] * emaxs[2], n[0] * emins[0] + n[1] * emins[1] + n[2] * emins[2]),
+        1 => (n[0] * emins[0] + n[1] * emaxs[1] + n[2] * emaxs[2], n[0] * emaxs[0] + n[1] * emins[1] + n[2] * emins[2]),
+        2 => (n[0] * emaxs[0] + n[1] * emins[1] + n[2] * emaxs[2], n[0] * emins[0] + n[1] * emaxs[1] + n[2] * emins[2]),
+        3 => (n[0] * emins[0] + n[1] * emins[1] + n[2] * emaxs[2], n[0] * emaxs[0] + n[1] * emaxs[1] + n[2] * emins[2]),
+        4 => (n[0] * emaxs[0] + n[1] * emaxs[1] + n[2] * emins[2], n[0] * emins[0] + n[1] * emins[1] + n[2] * emaxs[2]),
+        5 => (n[0] * emins[0] + n[1] * emaxs[1] + n[2] * emins[2], n[0] * emaxs[0] + n[1] * emins[1] + n[2] * emaxs[2]),
+        6 => (n[0] * emaxs[0] + n[1] * emins[1] + n[2] * emins[2], n[0] * emins[0] + n[1] * emaxs[1] + n[2] * emaxs[2]),
+        7 => (n[0] * emins[0] + n[1] * emins[1] + n[2] * emins[2], n[0] * emaxs[0] + n[1] * emaxs[1] + n[2] * emaxs[2]),
         _ => (0.0, 0.0),
     };
 
@@ -623,11 +599,7 @@ pub unsafe extern "C" fn AngleVectors(angles: *const f32, forward: *mut f32, rig
         *v3m(forward) = [cp * cy, cp * sy, -sp];
     }
     if !right.is_null() {
-        *v3m(right) = [
-            -1.0 * sr * sp * cy + -1.0 * cr * -sy,
-            -1.0 * sr * sp * sy + -1.0 * cr * cy,
-            -1.0 * sr * cp,
-        ];
+        *v3m(right) = [-1.0 * sr * sp * cy + -1.0 * cr * -sy, -1.0 * sr * sp * sy + -1.0 * cr * cy, -1.0 * sr * cp];
     }
     if !up.is_null() {
         *v3m(up) = [cr * sp * cy + -sr * -sy, cr * sp * sy + -sr * cy, cr * cp];

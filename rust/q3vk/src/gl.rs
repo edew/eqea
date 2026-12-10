@@ -12,8 +12,8 @@ use std::ffi::{c_void, CString};
 use ash::vk as ffi;
 
 use crate::vk::{
-    blend_factors, DrawState, Level, PipeKey, Push, ReadKind, StencilKey, Texture, Vertex, Vk,
-    FLAG_CLAMP0_S, FLAG_CLIP, FLAG_ZHALF,
+    blend_factors, DrawState, Level, PipeKey, Push, ReadKind, StencilKey, Texture, Vertex, Vk, FLAG_CLAMP0_S,
+    FLAG_CLIP, FLAG_ZHALF,
 };
 
 #[allow(dead_code)]
@@ -139,9 +139,7 @@ use consts::*;
 
 type Mat = [f32; 16];
 
-const IDENTITY: Mat = [
-    1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
-];
+const IDENTITY: Mat = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
 
 /// a * b, column-major as GL keeps them.
 fn mul(a: &Mat, b: &Mat) -> Mat {
@@ -162,69 +160,50 @@ fn mul(a: &Mat, b: &Mat) -> Mat {
 fn invert(m: &Mat) -> Mat {
     let m: [f64; 16] = std::array::from_fn(|i| m[i] as f64);
     let mut inv = [0.0f64; 16];
-    inv[0] = m[5] * m[10] * m[15] - m[5] * m[11] * m[14] - m[9] * m[6] * m[15]
-        + m[9] * m[7] * m[14]
-        + m[13] * m[6] * m[11]
-        - m[13] * m[7] * m[10];
-    inv[4] = -m[4] * m[10] * m[15] + m[4] * m[11] * m[14] + m[8] * m[6] * m[15]
-        - m[8] * m[7] * m[14]
-        - m[12] * m[6] * m[11]
-        + m[12] * m[7] * m[10];
-    inv[8] = m[4] * m[9] * m[15] - m[4] * m[11] * m[13] - m[8] * m[5] * m[15]
-        + m[8] * m[7] * m[13]
-        + m[12] * m[5] * m[11]
-        - m[12] * m[7] * m[9];
-    inv[12] = -m[4] * m[9] * m[14] + m[4] * m[10] * m[13] + m[8] * m[5] * m[14]
-        - m[8] * m[6] * m[13]
-        - m[12] * m[5] * m[10]
-        + m[12] * m[6] * m[9];
-    inv[1] = -m[1] * m[10] * m[15] + m[1] * m[11] * m[14] + m[9] * m[2] * m[15]
-        - m[9] * m[3] * m[14]
-        - m[13] * m[2] * m[11]
-        + m[13] * m[3] * m[10];
-    inv[5] = m[0] * m[10] * m[15] - m[0] * m[11] * m[14] - m[8] * m[2] * m[15]
-        + m[8] * m[3] * m[14]
-        + m[12] * m[2] * m[11]
-        - m[12] * m[3] * m[10];
-    inv[9] = -m[0] * m[9] * m[15] + m[0] * m[11] * m[13] + m[8] * m[1] * m[15]
-        - m[8] * m[3] * m[13]
-        - m[12] * m[1] * m[11]
-        + m[12] * m[3] * m[9];
-    inv[13] = m[0] * m[9] * m[14] - m[0] * m[10] * m[13] - m[8] * m[1] * m[14]
-        + m[8] * m[2] * m[13]
-        + m[12] * m[1] * m[10]
-        - m[12] * m[2] * m[9];
-    inv[2] = m[1] * m[6] * m[15] - m[1] * m[7] * m[14] - m[5] * m[2] * m[15]
-        + m[5] * m[3] * m[14]
-        + m[13] * m[2] * m[7]
-        - m[13] * m[3] * m[6];
-    inv[6] = -m[0] * m[6] * m[15] + m[0] * m[7] * m[14] + m[4] * m[2] * m[15]
-        - m[4] * m[3] * m[14]
-        - m[12] * m[2] * m[7]
-        + m[12] * m[3] * m[6];
-    inv[10] = m[0] * m[5] * m[15] - m[0] * m[7] * m[13] - m[4] * m[1] * m[15]
-        + m[4] * m[3] * m[13]
-        + m[12] * m[1] * m[7]
-        - m[12] * m[3] * m[5];
-    inv[14] = -m[0] * m[5] * m[14] + m[0] * m[6] * m[13] + m[4] * m[1] * m[14]
-        - m[4] * m[2] * m[13]
-        - m[12] * m[1] * m[6]
-        + m[12] * m[2] * m[5];
-    inv[3] = -m[1] * m[6] * m[11] + m[1] * m[7] * m[10] + m[5] * m[2] * m[11]
-        - m[5] * m[3] * m[10]
-        - m[9] * m[2] * m[7]
-        + m[9] * m[3] * m[6];
-    inv[7] = m[0] * m[6] * m[11] - m[0] * m[7] * m[10] - m[4] * m[2] * m[11]
-        + m[4] * m[3] * m[10]
-        + m[8] * m[2] * m[7]
+    inv[0] =
+        m[5] * m[10] * m[15] - m[5] * m[11] * m[14] - m[9] * m[6] * m[15] + m[9] * m[7] * m[14] + m[13] * m[6] * m[11]
+            - m[13] * m[7] * m[10];
+    inv[4] =
+        -m[4] * m[10] * m[15] + m[4] * m[11] * m[14] + m[8] * m[6] * m[15] - m[8] * m[7] * m[14] - m[12] * m[6] * m[11]
+            + m[12] * m[7] * m[10];
+    inv[8] =
+        m[4] * m[9] * m[15] - m[4] * m[11] * m[13] - m[8] * m[5] * m[15] + m[8] * m[7] * m[13] + m[12] * m[5] * m[11]
+            - m[12] * m[7] * m[9];
+    inv[12] =
+        -m[4] * m[9] * m[14] + m[4] * m[10] * m[13] + m[8] * m[5] * m[14] - m[8] * m[6] * m[13] - m[12] * m[5] * m[10]
+            + m[12] * m[6] * m[9];
+    inv[1] =
+        -m[1] * m[10] * m[15] + m[1] * m[11] * m[14] + m[9] * m[2] * m[15] - m[9] * m[3] * m[14] - m[13] * m[2] * m[11]
+            + m[13] * m[3] * m[10];
+    inv[5] =
+        m[0] * m[10] * m[15] - m[0] * m[11] * m[14] - m[8] * m[2] * m[15] + m[8] * m[3] * m[14] + m[12] * m[2] * m[11]
+            - m[12] * m[3] * m[10];
+    inv[9] =
+        -m[0] * m[9] * m[15] + m[0] * m[11] * m[13] + m[8] * m[1] * m[15] - m[8] * m[3] * m[13] - m[12] * m[1] * m[11]
+            + m[12] * m[3] * m[9];
+    inv[13] =
+        m[0] * m[9] * m[14] - m[0] * m[10] * m[13] - m[8] * m[1] * m[14] + m[8] * m[2] * m[13] + m[12] * m[1] * m[10]
+            - m[12] * m[2] * m[9];
+    inv[2] =
+        m[1] * m[6] * m[15] - m[1] * m[7] * m[14] - m[5] * m[2] * m[15] + m[5] * m[3] * m[14] + m[13] * m[2] * m[7]
+            - m[13] * m[3] * m[6];
+    inv[6] =
+        -m[0] * m[6] * m[15] + m[0] * m[7] * m[14] + m[4] * m[2] * m[15] - m[4] * m[3] * m[14] - m[12] * m[2] * m[7]
+            + m[12] * m[3] * m[6];
+    inv[10] =
+        m[0] * m[5] * m[15] - m[0] * m[7] * m[13] - m[4] * m[1] * m[15] + m[4] * m[3] * m[13] + m[12] * m[1] * m[7]
+            - m[12] * m[3] * m[5];
+    inv[14] =
+        -m[0] * m[5] * m[14] + m[0] * m[6] * m[13] + m[4] * m[1] * m[14] - m[4] * m[2] * m[13] - m[12] * m[1] * m[6]
+            + m[12] * m[2] * m[5];
+    inv[3] =
+        -m[1] * m[6] * m[11] + m[1] * m[7] * m[10] + m[5] * m[2] * m[11] - m[5] * m[3] * m[10] - m[9] * m[2] * m[7]
+            + m[9] * m[3] * m[6];
+    inv[7] = m[0] * m[6] * m[11] - m[0] * m[7] * m[10] - m[4] * m[2] * m[11] + m[4] * m[3] * m[10] + m[8] * m[2] * m[7]
         - m[8] * m[3] * m[6];
-    inv[11] = -m[0] * m[5] * m[11] + m[0] * m[7] * m[9] + m[4] * m[1] * m[11]
-        - m[4] * m[3] * m[9]
-        - m[8] * m[1] * m[7]
+    inv[11] = -m[0] * m[5] * m[11] + m[0] * m[7] * m[9] + m[4] * m[1] * m[11] - m[4] * m[3] * m[9] - m[8] * m[1] * m[7]
         + m[8] * m[3] * m[5];
-    inv[15] = m[0] * m[5] * m[10] - m[0] * m[6] * m[9] - m[4] * m[1] * m[10]
-        + m[4] * m[2] * m[9]
-        + m[8] * m[1] * m[6]
+    inv[15] = m[0] * m[5] * m[10] - m[0] * m[6] * m[9] - m[4] * m[1] * m[10] + m[4] * m[2] * m[9] + m[8] * m[1] * m[6]
         - m[8] * m[2] * m[5];
     let det = m[0] * inv[0] + m[1] * inv[4] + m[2] * inv[8] + m[3] * inv[12];
     if det == 0.0 {
@@ -285,13 +264,7 @@ struct Array {
 
 impl Array {
     const fn new(size: i32, ty: u32) -> Array {
-        Array {
-            enabled: false,
-            size,
-            ty,
-            stride: 0,
-            ptr: std::ptr::null(),
-        }
+        Array { enabled: false, size, ty, stride: 0, ptr: std::ptr::null() }
     }
 
     unsafe fn element(&self, i: usize) -> *const u8 {
@@ -300,11 +273,7 @@ impl Array {
             GL_UNSIGNED_SHORT => 2,
             _ => 4,
         } * self.size as usize;
-        let stride = if self.stride > 0 {
-            self.stride as usize
-        } else {
-            elem
-        };
+        let stride = if self.stride > 0 { self.stride as usize } else { elem };
         self.ptr.add(i * stride)
     }
 
@@ -319,22 +288,14 @@ impl Array {
             GL_UNSIGNED_SHORT => 2,
             _ => 4,
         } * self.size as usize;
-        let stride = if self.stride > 0 {
-            self.stride as usize
-        } else {
-            elem
-        };
+        let stride = if self.stride > 0 { self.stride as usize } else { elem };
         Some((self.ptr, stride, (self.size.min(N as i32) as usize).min(N)))
     }
 
     unsafe fn floats<const N: usize>(&self, i: usize, default: [f32; N]) -> [f32; N] {
         let p = self.element(i) as *const f32;
         let mut out = default;
-        for (k, o) in out
-            .iter_mut()
-            .enumerate()
-            .take(self.size.min(N as i32) as usize)
-        {
+        for (k, o) in out.iter_mut().enumerate().take(self.size.min(N as i32) as usize) {
             *o = p.add(k).read_unaligned();
         }
         out
@@ -424,13 +385,8 @@ pub fn install(vk: Vk) {
     let w = vk.width as i32;
     let h = vk.height as i32;
     let renderer = CString::new(format!("q3vk Vulkan on {}", vk.device_name())).unwrap();
-    let unit = Unit {
-        enabled: false,
-        bound: 0,
-        env: GL_MODULATE,
-        coords: Array::new(4, GL_FLOAT),
-        current_tc: [0.0, 0.0],
-    };
+    let unit =
+        Unit { enabled: false, bound: 0, env: GL_MODULATE, coords: Array::new(4, GL_FLOAT), current_tc: [0.0, 0.0] };
     let mut g = Gl {
         vk,
         textures: HashMap::new(),
@@ -588,11 +544,7 @@ impl Gl {
 
     /// Vertex i of the enabled arrays, with current values for the rest.
     unsafe fn fetch(&self, i: usize) -> Vertex {
-        let pos = if self.vertices.enabled {
-            self.vertices.floats(i, [0.0, 0.0, 0.0])
-        } else {
-            [0.0; 3]
-        };
+        let pos = if self.vertices.enabled { self.vertices.floats(i, [0.0, 0.0, 0.0]) } else { [0.0; 3] };
         let color = if self.colors.enabled {
             if self.colors.ty == GL_UNSIGNED_BYTE {
                 let p = self.colors.element(i);
@@ -602,9 +554,7 @@ impl Gl {
                 }
                 c
             } else {
-                self.colors
-                    .floats(i, [0.0, 0.0, 0.0, 1.0])
-                    .map(|v| v.clamp(0.0, 1.0))
+                self.colors.floats(i, [0.0, 0.0, 0.0, 1.0]).map(|v| v.clamp(0.0, 1.0))
             }
         } else {
             self.current_color
@@ -616,12 +566,7 @@ impl Gl {
                 u.current_tc
             }
         };
-        Vertex {
-            pos,
-            color,
-            tc0: tc(&self.units[0]),
-            tc1: tc(&self.units[1]),
-        }
+        Vertex { pos, color, tc0: tc(&self.units[0]), tc1: tc(&self.units[1]) }
     }
 
     /// Vertices lo..=hi of the enabled arrays, as fetch() gives them, with
@@ -668,16 +613,8 @@ impl Gl {
             out.push(Vertex {
                 pos: read(pos, i, [0.0; 3]),
                 color,
-                tc0: if tc0.is_some() {
-                    read(tc0, i, [0.0, 0.0])
-                } else {
-                    self.units[0].current_tc
-                },
-                tc1: if tc1.is_some() {
-                    read(tc1, i, [0.0, 0.0])
-                } else {
-                    self.units[1].current_tc
-                },
+                tc0: if tc0.is_some() { read(tc0, i, [0.0, 0.0]) } else { self.units[0].current_tc },
+                tc1: if tc1.is_some() { read(tc1, i, [0.0, 0.0]) } else { self.units[1].current_tc },
             });
         }
     }
@@ -686,10 +623,7 @@ impl Gl {
     fn draw_state(&self, lines: bool) -> DrawState {
         let mv = self.modelview.last().unwrap();
         let proj = self.projection.last().unwrap();
-        let mut push = Push {
-            mvp: mul(proj, mv),
-            ..Default::default()
-        };
+        let mut push = Push { mvp: mul(proj, mv), ..Default::default() };
         if self.clip_plane0 {
             push.flags |= FLAG_CLIP;
             push.clip_plane = plane_times(&self.clip_plane, mv);
@@ -728,29 +662,17 @@ impl Gl {
             }
             textures[u] = Some(unit.bound);
         }
-        push.alpha_func = if self.alpha_test {
-            self.alpha_func.wrapping_sub(GL_NEVER).min(8)
-        } else {
-            8
-        };
+        push.alpha_func = if self.alpha_test { self.alpha_func.wrapping_sub(GL_NEVER).min(8) } else { 8 };
         push.alpha_ref = self.alpha_ref;
 
         let polygon_line = !lines && self.polygon_line;
         let key = PipeKey {
             lines,
-            blend: if self.blend {
-                Some(blend_factors(self.blend_src, self.blend_dst))
-            } else {
-                None
-            },
+            blend: if self.blend { Some(blend_factors(self.blend_src, self.blend_dst)) } else { None },
             color_mask: self.color_mask,
             depth_test: self.depth_test,
             depth_write: self.depth_test && self.depth_mask,
-            depth_op: if self.depth_test {
-                compare_op(self.depth_func)
-            } else {
-                ffi::CompareOp::ALWAYS
-            },
+            depth_op: if self.depth_test { compare_op(self.depth_func) } else { ffi::CompareOp::ALWAYS },
             cull: if !self.cull {
                 ffi::CullModeFlags::NONE
             } else {
@@ -809,21 +731,13 @@ impl Gl {
         };
         ffi::Rect2D {
             offset: ffi::Offset2D { x: x0, y: y0 },
-            extent: ffi::Extent2D {
-                width: (x1 - x0).max(0) as u32,
-                height: (y1 - y0).max(0) as u32,
-            },
+            extent: ffi::Extent2D { width: (x1 - x0).max(0) as u32, height: (y1 - y0).max(0) as u32 },
         }
     }
 
     /// Turn a GL primitive's vertex order into a triangle or line list.
     /// Returns whether it is lines, or None for primitives not drawn.
-    fn assemble(
-        mode: u32,
-        n: usize,
-        out: &mut Vec<u32>,
-        at: impl Fn(usize) -> u32,
-    ) -> Option<bool> {
+    fn assemble(mode: u32, n: usize, out: &mut Vec<u32>, at: impl Fn(usize) -> u32) -> Option<bool> {
         out.clear();
         match mode {
             GL_TRIANGLES => {
@@ -924,23 +838,13 @@ impl Gl {
         let rect = self.scissor_rect(self.vk.width as i32, self.vk.height as i32);
         let color = (mask & GL_COLOR_BUFFER_BIT != 0 && self.color_mask & 7 != 0)
             .then(|| self.clear_color.map(|c| c.clamp(0.0, 1.0)));
-        let depth = (mask & GL_DEPTH_BUFFER_BIT != 0 && self.depth_mask)
-            .then_some(self.clear_depth.clamp(0.0, 1.0));
-        let stencil = (mask & GL_STENCIL_BUFFER_BIT != 0 && self.stencil_write_mask != 0)
-            .then_some(self.clear_stencil as u32);
+        let depth = (mask & GL_DEPTH_BUFFER_BIT != 0 && self.depth_mask).then_some(self.clear_depth.clamp(0.0, 1.0));
+        let stencil =
+            (mask & GL_STENCIL_BUFFER_BIT != 0 && self.stencil_write_mask != 0).then_some(self.clear_stencil as u32);
         self.vk.clear(rect, color, depth, stencil);
     }
 
-    unsafe fn read_pixels(
-        &mut self,
-        x: i32,
-        y: i32,
-        w: i32,
-        h: i32,
-        format: u32,
-        ty: u32,
-        out: *mut c_void,
-    ) {
+    unsafe fn read_pixels(&mut self, x: i32, y: i32, w: i32, h: i32, format: u32, ty: u32, out: *mut c_void) {
         if w <= 0 || h <= 0 || out.is_null() {
             return;
         }
@@ -1011,23 +915,14 @@ impl Gl {
             self.set_error(GL_INVALID_ENUM);
             return;
         };
-        let has_alpha = !matches!(
-            internal as u32,
-            3 | GL_RGB | GL_RGB4 | GL_RGB5 | GL_RGB8 | GL_RGB4_S3TC | GL_LUMINANCE
-        );
+        let has_alpha =
+            !matches!(internal as u32, 3 | GL_RGB | GL_RGB4 | GL_RGB5 | GL_RGB8 | GL_RGB4_S3TC | GL_LUMINANCE);
         let name = self.units[self.active_unit].bound;
         let t = self.textures.entry(name).or_insert_with(Texture::new);
         if level == 0 {
             t.has_alpha = has_alpha;
         }
-        t.set_level(
-            level as usize,
-            Level {
-                width: w as u32,
-                height: h as u32,
-                rgba,
-            },
-        );
+        t.set_level(level as usize, Level { width: w as u32, height: h as u32, rgba });
     }
 
     unsafe fn tex_sub_image(
@@ -1049,15 +944,7 @@ impl Gl {
         };
         let name = self.units[self.active_unit].bound;
         if let Some(t) = self.textures.get_mut(&name) {
-            t.sub_image(
-                x,
-                y,
-                Level {
-                    width: w as u32,
-                    height: h as u32,
-                    rgba,
-                },
-            );
+            t.sub_image(x, y, Level { width: w as u32, height: h as u32, rgba });
         }
     }
 
@@ -1072,28 +959,16 @@ impl Gl {
         };
         match pname {
             GL_TEXTURE_MAG_FILTER => {
-                s.mag = if value == GL_NEAREST {
-                    ffi::Filter::NEAREST
-                } else {
-                    ffi::Filter::LINEAR
-                };
+                s.mag = if value == GL_NEAREST { ffi::Filter::NEAREST } else { ffi::Filter::LINEAR };
             }
             GL_TEXTURE_MIN_FILTER => {
                 let (min, mip) = match value {
                     GL_NEAREST => (ffi::Filter::NEAREST, None),
                     GL_LINEAR => (ffi::Filter::LINEAR, None),
-                    GL_NEAREST_MIPMAP_NEAREST => {
-                        (ffi::Filter::NEAREST, Some(ffi::SamplerMipmapMode::NEAREST))
-                    }
-                    GL_LINEAR_MIPMAP_NEAREST => {
-                        (ffi::Filter::LINEAR, Some(ffi::SamplerMipmapMode::NEAREST))
-                    }
-                    GL_NEAREST_MIPMAP_LINEAR => {
-                        (ffi::Filter::NEAREST, Some(ffi::SamplerMipmapMode::LINEAR))
-                    }
-                    GL_LINEAR_MIPMAP_LINEAR => {
-                        (ffi::Filter::LINEAR, Some(ffi::SamplerMipmapMode::LINEAR))
-                    }
+                    GL_NEAREST_MIPMAP_NEAREST => (ffi::Filter::NEAREST, Some(ffi::SamplerMipmapMode::NEAREST)),
+                    GL_LINEAR_MIPMAP_NEAREST => (ffi::Filter::LINEAR, Some(ffi::SamplerMipmapMode::NEAREST)),
+                    GL_NEAREST_MIPMAP_LINEAR => (ffi::Filter::NEAREST, Some(ffi::SamplerMipmapMode::LINEAR)),
+                    GL_LINEAR_MIPMAP_LINEAR => (ffi::Filter::LINEAR, Some(ffi::SamplerMipmapMode::LINEAR)),
                     _ => return,
                 };
                 s.min = min;
@@ -1336,15 +1211,7 @@ impl crate::Gl for crate::Vulkan {
             }
         });
     }
-    unsafe fn ReadPixels(&self,
-        x: i32,
-        y: i32,
-        w: i32,
-        h: i32,
-        format: u32,
-        ty: u32,
-        out: *mut c_void,
-    ) {
+    unsafe fn ReadPixels(&self, x: i32, y: i32, w: i32, h: i32, format: u32, ty: u32, out: *mut c_void) {
         with_gl!(g => g.read_pixels(x, y, w, h, format, ty, out));
     }
     fn Scissor(&self, x: i32, y: i32, w: i32, h: i32) {
@@ -1379,7 +1246,8 @@ impl crate::Gl for crate::Vulkan {
             g.units[u].env = value as u32;
         });
     }
-    unsafe fn TexImage2D(&self,
+    unsafe fn TexImage2D(
+        &self,
         _target: u32,
         level: i32,
         internal: i32,
@@ -1407,7 +1275,8 @@ impl crate::Gl for crate::Vulkan {
             }
         });
     }
-    unsafe fn TexSubImage2D(&self,
+    unsafe fn TexSubImage2D(
+        &self,
         _target: u32,
         level: i32,
         x: i32,

@@ -68,8 +68,8 @@ use crate::shared::*;
 use q3shared::c_ftoi;
 
 // defined in other botlib files
-use crate::be_aas_main::{AAS_Time};
-use crate::be_ea::{EA_Command};
+use crate::be_aas_main::AAS_Time;
+use crate::be_ea::EA_Command;
 
 const MAX_CLIENTS: usize = 64;
 
@@ -79,7 +79,7 @@ const ESCAPE_CHAR: c_char = 0x01; //'_'
 //match piece types
 const MT_VARIABLE: c_int = 1; //variable match piece
 const MT_STRING: c_int = 2; //string match piece
-//reply chat key flags
+                            //reply chat key flags
 const RCKFL_AND: c_int = 1; //key must be present
 const RCKFL_NOT: c_int = 2; //key must be absent
 const RCKFL_NAME: c_int = 4; //name of bot must be present
@@ -89,7 +89,7 @@ const RCKFL_BOTNAMES: c_int = 32; //key is a series of botnames
 const RCKFL_GENDERFEMALE: c_int = 64; //bot must be female
 const RCKFL_GENDERMALE: c_int = 128; //bot must be male
 const RCKFL_GENDERLESS: c_int = 256; //bot must be genderless
-//time to ignore a chat message after using it
+                                     //time to ignore a chat message after using it
 const CHATMESSAGE_RECENTTIME: c_int = 20;
 
 const MSG_SIZE: usize = MAX_MESSAGE_SIZE as usize;
@@ -129,8 +129,6 @@ impl ChatState {
 }
 
 pub static CHATAI: q3shared::global::Global<ChatState> = q3shared::global::Global::new(ChatState::new());
-
-
 
 /// q_shared.h's `random()`: `((rand () & 0x7fff) / ((float)0x7fff))`
 #[inline]
@@ -259,7 +257,12 @@ pub(crate) unsafe fn BotRemoveConsoleMessage(chatstate: c_int, handle: c_int) {
     bot_remove_console_message(chatstate, handle, crate::be_ai_chat::CHATAI.get())
 }
 
-pub(crate) unsafe fn bot_queue_console_message(chatstate: c_int, type_: c_int, message: *mut c_char, chatai: &mut ChatState) {
+pub(crate) unsafe fn bot_queue_console_message(
+    chatstate: c_int,
+    type_: c_int,
+    message: *mut c_char,
+    chatai: &mut ChatState,
+) {
     let cs = BotChatStateFromHandle(chatstate, chatai);
     if cs.is_null() {
         return;
@@ -296,7 +299,11 @@ pub(crate) unsafe fn BotQueueConsoleMessage(chatstate: c_int, type_: c_int, mess
     bot_queue_console_message(chatstate, type_, message, crate::be_ai_chat::CHATAI.get())
 }
 
-pub(crate) unsafe fn bot_next_console_message(chatstate: c_int, cm: *mut bot_consolemessage_t, chatai: &mut ChatState) -> c_int {
+pub(crate) unsafe fn bot_next_console_message(
+    chatstate: c_int,
+    cm: *mut bot_consolemessage_t,
+    chatai: &mut ChatState,
+) -> c_int {
     let cs = BotChatStateFromHandle(chatstate, chatai);
     if cs.is_null() {
         return 0;
@@ -365,11 +372,7 @@ pub(crate) unsafe fn BotRemoveTildes(message: *mut c_char) {
     let mut i = 0usize;
     while *message.add(i) != 0 {
         if *message.add(i) == ch(b'~') {
-            memmove(
-                message.add(i) as *mut c_void,
-                message.add(i + 1) as *const c_void,
-                strlen(message.add(i + 1)) + 1,
-            );
+            memmove(message.add(i) as *mut c_void, message.add(i + 1) as *const c_void, strlen(message.add(i + 1)) + 1);
         }
         i += 1;
     }
@@ -536,7 +539,7 @@ pub(crate) unsafe fn BotLoadSynonyms(filename: *mut c_char) -> *mut bot_synonyml
     synlist = null_mut(); //make compiler happy
     syn = null_mut(); //make compiler happy
     synonym = null_mut(); //make compiler happy
-    //the synonyms are parsed in two phases
+                          //the synonyms are parsed in two phases
     for pass in 0..2 {
         //
         if pass != 0 && size != 0 {
@@ -554,7 +557,7 @@ pub(crate) unsafe fn BotLoadSynonyms(filename: *mut c_char) -> *mut bot_synonyml
         contextlevel = 0;
         synlist = null_mut(); //list synonyms
         lastsyn = null_mut(); //last synonym in the list
-        //
+                              //
         while PC_ReadToken(source, &mut token) != 0 {
             if token.type_ == TT_NUMBER {
                 context |= token.intvalue;
@@ -878,7 +881,7 @@ pub(crate) unsafe fn BotLoadRandomStrings(filename: *mut c_char) -> *mut bot_ran
         //
         randomlist = null_mut(); //list
         lastrandom = null_mut(); //last
-        //
+                                 //
         while PC_ReadToken(source, &mut token) != 0 {
             if token.type_ != TT_NAME {
                 SourceError!(source, c"unknown random %s".as_ptr(), token.string.as_ptr());
@@ -1228,7 +1231,12 @@ pub(crate) unsafe fn StringsMatch(pieces: *mut bot_matchpiece_t, match_: *mut bo
     qfalse
 }
 
-pub(crate) unsafe fn bot_find_match(str_: *mut c_char, match_: *mut bot_match_t, context: c_ulong, chatai: &mut ChatState) -> c_int {
+pub(crate) unsafe fn bot_find_match(
+    str_: *mut c_char,
+    match_: *mut bot_match_t,
+    context: c_ulong,
+    chatai: &mut ChatState,
+) -> c_int {
     let s = (*match_).string.as_mut_ptr();
     strncpy(s, str_, MSG_SIZE);
     //remove any trailing enters
@@ -1296,7 +1304,8 @@ pub(crate) unsafe fn BotFindStringInList(list: *mut bot_stringlist_t, string: *m
 
 pub(crate) unsafe fn BotCheckChatMessageIntegrety(
     message: *mut c_char,
-    mut stringlist: *mut bot_stringlist_t, chatai: &mut ChatState,
+    mut stringlist: *mut bot_stringlist_t,
+    chatai: &mut ChatState,
 ) -> *mut bot_stringlist_t {
     let mut temp = [0 as c_char; MSG_SIZE];
 
@@ -1350,11 +1359,7 @@ pub(crate) unsafe fn BotCheckChatMessageIntegrety(
                     }
                 }
                 _ => {
-                    bprint!(
-                        PRT_FATAL,
-                        "BotCheckChatMessageIntegrety: message \"%s\" invalid escape char\n",
-                        message
-                    );
+                    bprint!(PRT_FATAL, "BotCheckChatMessageIntegrety: message \"%s\" invalid escape char\n", message);
                 }
             }
         } else {
@@ -1476,7 +1481,8 @@ pub(crate) unsafe fn BotCheckValidReplyChatKeySet(source: *mut source_t, keys: *
                     if m.is_null() {
                         SourceWarning!(
                             source,
-                            c"one of the match templates does not leave space for the key %s with the & prefix".as_ptr(),
+                            c"one of the match templates does not leave space for the key %s with the & prefix"
+                                .as_ptr(),
                             (*key).string,
                         );
                     }
@@ -1506,8 +1512,7 @@ pub(crate) unsafe fn BotCheckValidReplyChatKeySet(source: *mut source_t, keys: *
                                     if StringContains((*ms).string, (*key).string, qfalse) != -1 {
                                         SourceWarning!(
                                             source,
-                                            c"the key %s with prefix ! is inside the match template string %s"
-                                                .as_ptr(),
+                                            c"the key %s with prefix ! is inside the match template string %s".as_ptr(),
                                             (*key).string,
                                             (*ms).string,
                                         );
@@ -1689,7 +1694,11 @@ pub(crate) unsafe fn BotLoadReplyChat(filename: *mut c_char, chatai: &mut ChatSt
     replychatlist
 }
 
-pub(crate) unsafe fn BotLoadInitialChat(chatfile: *mut c_char, chatname: *mut c_char, chatai: &mut ChatState) -> *mut bot_chat_t {
+pub(crate) unsafe fn BotLoadInitialChat(
+    chatfile: *mut c_char,
+    chatname: *mut c_char,
+    chatai: &mut ChatState,
+) -> *mut bot_chat_t {
     let mut ptr: *mut c_char = null_mut();
     let mut chatmessagestring = [0 as c_char; MSG_SIZE];
     let mut source: *mut source_t;
@@ -1850,7 +1859,12 @@ unsafe fn chat_is_cached(chat: *mut bot_chat_t, chatai: &mut ChatState) -> bool 
     chatai.ichatdata.iter().any(|&d| !d.is_null() && (*d).chat == chat)
 }
 
-pub(crate) unsafe fn bot_load_chat_file(chatstate: c_int, chatfile: *mut c_char, chatname: *mut c_char, chatai: &mut ChatState) -> c_int {
+pub(crate) unsafe fn bot_load_chat_file(
+    chatstate: c_int,
+    chatfile: *mut c_char,
+    chatname: *mut c_char,
+    chatai: &mut ChatState,
+) -> c_int {
     let mut avail: c_int = 0;
 
     let cs = BotChatStateFromHandle(chatstate, chatai);
@@ -1912,7 +1926,8 @@ pub(crate) unsafe fn BotExpandChatMessage(
     mcontext: c_ulong,
     match_: *mut bot_match_t,
     vcontext: c_ulong,
-    reply: c_int, chatai: &mut ChatState,
+    reply: c_int,
+    chatai: &mut ChatState,
 ) -> c_int {
     let mut temp = [0 as c_char; MSG_SIZE];
 
@@ -2032,7 +2047,8 @@ pub(crate) unsafe fn BotConstructChatMessage(
     mcontext: c_ulong,
     match_: *mut bot_match_t,
     vcontext: c_ulong,
-    reply: c_int, chatai: &mut ChatState,
+    reply: c_int,
+    chatai: &mut ChatState,
 ) {
     // one more byte than the C's: its strcpy below can write 257 (module doc)
     let mut srcmessage = [0 as c_char; MSG_SIZE + 1];
@@ -2090,7 +2106,7 @@ pub(crate) unsafe fn BotChooseInitialChatMessage(cs: *mut bot_chatstate_t, type_
                 m = (*t).firstchatmessage;
                 while !m.is_null() {
                     // the C: if (m->time > AAS_Time()) continue;
-                if !((*m).time > AAS_Time()) {
+                    if !((*m).time > AAS_Time()) {
                         n = n.wrapping_sub(1);
                         if n < 0 {
                             (*m).time = AAS_Time() + CHATMESSAGE_RECENTTIME as f32;
@@ -2160,7 +2176,8 @@ pub(crate) unsafe fn bot_initial_chat(
     var4: *mut c_char,
     var5: *mut c_char,
     var6: *mut c_char,
-    var7: *mut c_char, chatai: &mut ChatState,
+    var7: *mut c_char,
+    chatai: &mut ChatState,
 ) {
     let cs = BotChatStateFromHandle(chatstate, chatai);
     if cs.is_null() {
@@ -2184,7 +2201,8 @@ pub(crate) unsafe fn bot_initial_chat(
 }
 
 /// `bot_initial_chat` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn BotInitialChat(chatstate: c_int,
+pub(crate) unsafe fn BotInitialChat(
+    chatstate: c_int,
     type_: *mut c_char,
     mcontext: c_int,
     var0: *mut c_char,
@@ -2194,8 +2212,11 @@ pub(crate) unsafe fn BotInitialChat(chatstate: c_int,
     var4: *mut c_char,
     var5: *mut c_char,
     var6: *mut c_char,
-    var7: *mut c_char,)  {
-    bot_initial_chat(chatstate, type_, mcontext, var0, var1, var2, var3, var4, var5, var6, var7, unsafe { crate::be_ai_chat::CHATAI.get() })
+    var7: *mut c_char,
+) {
+    bot_initial_chat(chatstate, type_, mcontext, var0, var1, var2, var3, var4, var5, var6, var7, unsafe {
+        crate::be_ai_chat::CHATAI.get()
+    })
 }
 
 pub(crate) unsafe fn bot_reply_chat(
@@ -2210,7 +2231,8 @@ pub(crate) unsafe fn bot_reply_chat(
     var4: *mut c_char,
     var5: *mut c_char,
     var6: *mut c_char,
-    var7: *mut c_char, chatai: &mut ChatState,
+    var7: *mut c_char,
+    chatai: &mut ChatState,
 ) -> c_int {
     let mut m: *mut bot_chatmessage_t;
     let mut match_: bot_match_t;
@@ -2311,7 +2333,8 @@ pub(crate) unsafe fn bot_reply_chat(
                     mcontext as c_long as c_ulong,
                     &mut bestmatch,
                     vcontext as c_long as c_ulong,
-                    qtrue, chatai,
+                    qtrue,
+                    chatai,
                 );
                 BotRemoveTildes((*cs).chatmessage.as_mut_ptr());
                 bprint!(PRT_MESSAGE, "%s\n", (*cs).chatmessage.as_ptr());
@@ -2325,7 +2348,8 @@ pub(crate) unsafe fn bot_reply_chat(
                 mcontext as c_long as c_ulong,
                 &mut bestmatch,
                 vcontext as c_long as c_ulong,
-                qtrue, chatai,
+                qtrue,
+                chatai,
             );
         }
         return qtrue;
@@ -2334,7 +2358,8 @@ pub(crate) unsafe fn bot_reply_chat(
 }
 
 /// `bot_reply_chat` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn BotReplyChat(chatstate: c_int,
+pub(crate) unsafe fn BotReplyChat(
+    chatstate: c_int,
     message: *mut c_char,
     mcontext: c_int,
     vcontext: c_int,
@@ -2345,8 +2370,11 @@ pub(crate) unsafe fn BotReplyChat(chatstate: c_int,
     var4: *mut c_char,
     var5: *mut c_char,
     var6: *mut c_char,
-    var7: *mut c_char,) -> c_int {
-    bot_reply_chat(chatstate, message, mcontext, vcontext, var0, var1, var2, var3, var4, var5, var6, var7, unsafe { crate::be_ai_chat::CHATAI.get() })
+    var7: *mut c_char,
+) -> c_int {
+    bot_reply_chat(chatstate, message, mcontext, vcontext, var0, var1, var2, var3, var4, var5, var6, var7, unsafe {
+        crate::be_ai_chat::CHATAI.get()
+    })
 }
 
 pub(crate) unsafe fn bot_chat_length(chatstate: c_int, chatai: &mut ChatState) -> c_int {

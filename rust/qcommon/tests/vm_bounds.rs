@@ -15,7 +15,7 @@ use std::ffi::{c_char, c_int, c_void};
 use std::ptr::{addr_of, addr_of_mut, null_mut};
 
 use qcommon::abortframe::{call_with_abortframe, longjmp_abortframe, JmpBuf};
-use qcommon::vm::{currentVM, SyscallArgs, Vm, VM_BoundsHook};
+use qcommon::vm::{currentVM, SyscallArgs, VM_BoundsHook, Vm};
 
 const SEG: usize = 4096;
 const CANARY: usize = 64;
@@ -125,8 +125,19 @@ fn native_unchecked() {
     let _g = lock();
     let mut s = Seg::new();
     unsafe extern "C" fn entry(
-        _: c_int, _: c_int, _: c_int, _: c_int, _: c_int, _: c_int, _: c_int, _: c_int, _: c_int, _: c_int, _: c_int,
-        _: c_int, _: c_int,
+        _: c_int,
+        _: c_int,
+        _: c_int,
+        _: c_int,
+        _: c_int,
+        _: c_int,
+        _: c_int,
+        _: c_int,
+        _: c_int,
+        _: c_int,
+        _: c_int,
+        _: c_int,
+        _: c_int,
     ) -> isize {
         0
     }
@@ -142,7 +153,7 @@ fn native_unchecked() {
 fn count() {
     let _g = lock();
     let s = Seg::new();
-    let n = |p: isize, count: c_int, size: usize| { s.vm.arg_count(&mk(&[CALL, p]), 1, count, size) };
+    let n = |p: isize, count: c_int, size: usize| s.vm.arg_count(&mk(&[CALL, p]), 1, count, size);
     let p = (SEG - 10) as isize;
     assert_eq!(n(p, 100, 1), 10);
     assert_eq!(n(p, 10, 1), 10);

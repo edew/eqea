@@ -317,8 +317,14 @@ unsafe fn CG_FileExists(filename: *const c_char) -> qboolean {
 
 unsafe fn CG_FindClientModelFile(
     cx: Cx,
-    filename: *mut c_char, length: c_int, ci: *mut clientInfo_t, teamName: *const c_char, modelName: *const c_char,
-    skinName: *const c_char, base: *const c_char, ext: *const c_char,
+    filename: *mut c_char,
+    length: c_int,
+    ci: *mut clientInfo_t,
+    teamName: *const c_char,
+    modelName: *const c_char,
+    skinName: *const c_char,
+    base: *const c_char,
+    ext: *const c_char,
 ) -> qboolean {
     let team: *const c_char;
     let mut charactersFolder: *const c_char;
@@ -746,7 +752,13 @@ unsafe fn CG_RegisterClientModelname(
                 return qfalse;
             }
         } else {
-            com_printf!(c!("Failed to load skin file: %s : %s, %s : %s\n"), modelName, skinName, headName, headSkinName);
+            com_printf!(
+                c!("Failed to load skin file: %s : %s, %s : %s\n"),
+                modelName,
+                skinName,
+                headName,
+                headSkinName
+            );
             return qfalse;
         }
     }
@@ -928,7 +940,8 @@ unsafe fn CG_LoadClientInfo(cx: Cx, ci: *mut clientInfo_t) {
             (*ci).sounds[i as usize] = trap_S_RegisterSound(cstr(va!(c!("sound/player/%s/%s"), dir, s.add(1))), false);
         }
         if (*ci).sounds[i as usize] == 0 {
-            (*ci).sounds[i as usize] = trap_S_RegisterSound(cstr(va!(c!("sound/player/%s/%s"), fallback, s.add(1))), false);
+            (*ci).sounds[i as usize] =
+                trap_S_RegisterSound(cstr(va!(c!("sound/player/%s/%s"), fallback, s.add(1))), false);
         }
         i += 1;
     }
@@ -1234,7 +1247,11 @@ pub unsafe extern "C" fn CG_NewClientInfo(cx: Cx, clientNum: c_int) {
             // keep skin name
             slash = strchr(v, b'/' as c_int);
             if !slash.is_null() {
-                Q_strncpyz(newInfo.headSkinName.as_mut_ptr(), slash.add(1), size_of_val(&newInfo.headSkinName) as c_int);
+                Q_strncpyz(
+                    newInfo.headSkinName.as_mut_ptr(),
+                    slash.add(1),
+                    size_of_val(&newInfo.headSkinName) as c_int,
+                );
             }
         }
     } else {
@@ -1495,7 +1512,12 @@ PLAYER ANGLES
 
 unsafe fn CG_SwingAngles(
     cx: Cx,
-    destination: f32, swingTolerance: f32, clampTolerance: f32, speed: f32, angle: *mut f32, swinging: *mut qboolean,
+    destination: f32,
+    swingTolerance: f32,
+    clampTolerance: f32,
+    speed: f32,
+    angle: *mut f32,
+    swinging: *mut qboolean,
 ) {
     let mut swing: f32;
     let mut move_: f32;
@@ -2306,15 +2328,7 @@ unsafe fn CG_PlayerSplash(cx: Cx, cent: *mut centity_t) {
     }
 
     // trace down to find the surface
-    trap_CM_BoxTrace(
-        &mut trace,
-        &start,
-        &end,
-        None,
-        None,
-        0,
-        CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA,
-    );
+    trap_CM_BoxTrace(&mut trace, &start, &end, None, None, 0, CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA);
 
     if trace.fraction == 1.0 {
         return;
@@ -2814,10 +2828,6 @@ pub unsafe extern "C" fn CG_ResetPlayerEntity(cx: Cx, cent: *mut centity_t) {
 
     if cx.cv.cg_debugPosition.integer != 0 {
         // the yaw cast to int (see the module's doc)
-        cg_printf!(
-            c!("%i ResetPlayerEntity yaw=%i\n"),
-            (*cent).currentState.number,
-            c_ftoi((*cent).pe.torso.yawAngle),
-        );
+        cg_printf!(c!("%i ResetPlayerEntity yaw=%i\n"), (*cent).currentState.number, c_ftoi((*cent).pe.torso.yawAngle),);
     }
 }

@@ -179,7 +179,12 @@ pub fn trap_Cvar_VariableValue(var_name: &CStr) -> f32 {
 }
 
 pub fn trap_Cvar_VariableStringBuffer(var_name: &CStr, buffer: &mut [c_char]) {
-    sys!(UI_CVAR_VARIABLESTRINGBUFFER as isize, var_name.as_ptr() as isize, buffer.as_mut_ptr() as isize, buffer.len() as c_int as isize);
+    sys!(
+        UI_CVAR_VARIABLESTRINGBUFFER as isize,
+        var_name.as_ptr() as isize,
+        buffer.as_mut_ptr() as isize,
+        buffer.len() as c_int as isize
+    );
 }
 
 pub fn trap_Cvar_SetValue(var_name: &CStr, value: f32) {
@@ -221,7 +226,13 @@ pub fn trap_FS_FCloseFile(f: fileHandle_t) {
 }
 
 pub fn trap_FS_GetFileList(path: &CStr, extension: &CStr, listbuf: &mut [c_char]) -> c_int {
-    sys!(UI_FS_GETFILELIST as isize, path.as_ptr() as isize, extension.as_ptr() as isize, listbuf.as_mut_ptr() as isize, listbuf.len() as c_int as isize) as c_int
+    sys!(
+        UI_FS_GETFILELIST as isize,
+        path.as_ptr() as isize,
+        extension.as_ptr() as isize,
+        listbuf.as_mut_ptr() as isize,
+        listbuf.len() as c_int as isize
+    ) as c_int
 }
 
 pub fn trap_FS_Seek(f: fileHandle_t, offset: c_long, origin: c_int) -> c_int {
@@ -258,7 +269,14 @@ pub fn trap_R_AddPolyToScene(hShader: qhandle_t, verts: &[polyVert_t]) {
 }
 
 pub fn trap_R_AddLightToScene(org: &vec3_t, intensity: f32, r: f32, g: f32, b: f32) {
-    sys!(UI_R_ADDLIGHTTOSCENE as isize, org.as_ptr() as isize, PASSFLOAT(intensity) as isize, PASSFLOAT(r) as isize, PASSFLOAT(g) as isize, PASSFLOAT(b) as isize);
+    sys!(
+        UI_R_ADDLIGHTTOSCENE as isize,
+        org.as_ptr() as isize,
+        PASSFLOAT(intensity) as isize,
+        PASSFLOAT(r) as isize,
+        PASSFLOAT(g) as isize,
+        PASSFLOAT(b) as isize
+    );
 }
 
 pub fn trap_R_RenderScene(fd: &refdef_t) {
@@ -272,8 +290,29 @@ pub fn trap_R_SetColor(rgba: Option<&vec4_t>) {
 }
 
 // also the display context's drawStretchPic
-pub extern "C" fn trap_R_DrawStretchPic(x: f32, y: f32, w: f32, h: f32, s1: f32, t1: f32, s2: f32, t2: f32, hShader: qhandle_t) {
-    sys!(UI_R_DRAWSTRETCHPIC as isize, PASSFLOAT(x) as isize, PASSFLOAT(y) as isize, PASSFLOAT(w) as isize, PASSFLOAT(h) as isize, PASSFLOAT(s1) as isize, PASSFLOAT(t1) as isize, PASSFLOAT(s2) as isize, PASSFLOAT(t2) as isize, hShader as isize);
+pub extern "C" fn trap_R_DrawStretchPic(
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    s1: f32,
+    t1: f32,
+    s2: f32,
+    t2: f32,
+    hShader: qhandle_t,
+) {
+    sys!(
+        UI_R_DRAWSTRETCHPIC as isize,
+        PASSFLOAT(x) as isize,
+        PASSFLOAT(y) as isize,
+        PASSFLOAT(w) as isize,
+        PASSFLOAT(h) as isize,
+        PASSFLOAT(s1) as isize,
+        PASSFLOAT(t1) as isize,
+        PASSFLOAT(s2) as isize,
+        PASSFLOAT(t2) as isize,
+        hShader as isize
+    );
 }
 
 pub fn trap_R_ModelBounds(model: clipHandle_t, mins: &mut vec3_t, maxs: &mut vec3_t) {
@@ -284,8 +323,23 @@ pub fn trap_UpdateScreen() {
     sys!(UI_UPDATESCREEN as isize);
 }
 
-pub fn trap_CM_LerpTag(tag: &mut orientation_t, mod_: clipHandle_t, startFrame: c_int, endFrame: c_int, frac: f32, tagName: &CStr) -> c_int {
-    sys!(UI_CM_LERPTAG as isize, tag as *mut orientation_t as isize, mod_ as isize, startFrame as isize, endFrame as isize, PASSFLOAT(frac) as isize, tagName.as_ptr() as isize) as c_int
+pub fn trap_CM_LerpTag(
+    tag: &mut orientation_t,
+    mod_: clipHandle_t,
+    startFrame: c_int,
+    endFrame: c_int,
+    frac: f32,
+    tagName: &CStr,
+) -> c_int {
+    sys!(
+        UI_CM_LERPTAG as isize,
+        tag as *mut orientation_t as isize,
+        mod_ as isize,
+        startFrame as isize,
+        endFrame as isize,
+        PASSFLOAT(frac) as isize,
+        tagName.as_ptr() as isize
+    ) as c_int
 }
 
 // also the display context's startLocalSound
@@ -354,11 +408,23 @@ pub fn trap_LAN_GetServerCount(source: c_int) -> c_int {
 }
 
 pub fn trap_LAN_GetServerAddressString(source: c_int, n: c_int, buf: &mut [c_char]) {
-    sys!(UI_LAN_GETSERVERADDRESSSTRING as isize, source as isize, n as isize, buf.as_mut_ptr() as isize, buf.len() as c_int as isize);
+    sys!(
+        UI_LAN_GETSERVERADDRESSSTRING as isize,
+        source as isize,
+        n as isize,
+        buf.as_mut_ptr() as isize,
+        buf.len() as c_int as isize
+    );
 }
 
 pub fn trap_LAN_GetServerInfo(source: c_int, n: c_int, buf: &mut [c_char]) {
-    sys!(UI_LAN_GETSERVERINFO as isize, source as isize, n as isize, buf.as_mut_ptr() as isize, buf.len() as c_int as isize);
+    sys!(
+        UI_LAN_GETSERVERINFO as isize,
+        source as isize,
+        n as isize,
+        buf.as_mut_ptr() as isize,
+        buf.len() as c_int as isize
+    );
 }
 
 pub fn trap_LAN_GetServerPing(source: c_int, n: c_int) -> c_int {
@@ -392,7 +458,13 @@ pub fn trap_LAN_ClearPing(n: c_int) {
 }
 
 pub fn trap_LAN_GetPing(n: c_int, buf: &mut [c_char], pingtime: &mut c_int) {
-    sys!(UI_LAN_GETPING as isize, n as isize, buf.as_mut_ptr() as isize, buf.len() as c_int as isize, pingtime as *mut c_int as isize);
+    sys!(
+        UI_LAN_GETPING as isize,
+        n as isize,
+        buf.as_mut_ptr() as isize,
+        buf.len() as c_int as isize,
+        pingtime as *mut c_int as isize
+    );
 }
 
 pub fn trap_LAN_GetPingInfo(n: c_int, buf: &mut [c_char]) {
@@ -420,7 +492,8 @@ pub fn trap_LAN_RemoveServer(source: c_int, addr: &CStr) {
 }
 
 pub fn trap_LAN_CompareServers(source: c_int, sortKey: c_int, sortDir: c_int, s1: c_int, s2: c_int) -> c_int {
-    sys!(UI_LAN_COMPARESERVERS as isize, source as isize, sortKey as isize, sortDir as isize, s1 as isize, s2 as isize) as c_int
+    sys!(UI_LAN_COMPARESERVERS as isize, source as isize, sortKey as isize, sortDir as isize, s1 as isize, s2 as isize)
+        as c_int
 }
 
 pub fn trap_MemoryRemaining() -> c_int {
@@ -456,7 +529,8 @@ pub fn trap_PC_ReadToken(handle: c_int, pc_token: &mut pc_token_t) -> c_int {
 /// # Safety
 /// filename has room for the engine's file name (MAX_QPATH chars).
 pub fn trap_PC_SourceFileAndLine(handle: c_int, filename: *mut c_char, line: &mut c_int) -> c_int {
-    syscall!(UI_PC_SOURCE_FILE_AND_LINE as isize, handle as isize, filename as isize, line as *mut c_int as isize) as c_int
+    syscall!(UI_PC_SOURCE_FILE_AND_LINE as isize, handle as isize, filename as isize, line as *mut c_int as isize)
+        as c_int
 }
 
 // also the display context's stopBackgroundTrack
@@ -472,8 +546,23 @@ pub fn trap_RealTime(qtime: &mut qtime_t) -> c_int {
     sys!(UI_REAL_TIME as isize, qtime as *mut qtime_t as isize) as c_int
 }
 
-pub fn trap_CIN_PlayCinematic(arg0: &CStr, xpos: c_int, ypos: c_int, width: c_int, height: c_int, bits: c_int) -> c_int {
-    sys!(UI_CIN_PLAYCINEMATIC as isize, arg0.as_ptr() as isize, xpos as isize, ypos as isize, width as isize, height as isize, bits as isize) as c_int
+pub fn trap_CIN_PlayCinematic(
+    arg0: &CStr,
+    xpos: c_int,
+    ypos: c_int,
+    width: c_int,
+    height: c_int,
+    bits: c_int,
+) -> c_int {
+    sys!(
+        UI_CIN_PLAYCINEMATIC as isize,
+        arg0.as_ptr() as isize,
+        xpos as isize,
+        ypos as isize,
+        width as isize,
+        height as isize,
+        bits as isize
+    ) as c_int
 }
 
 pub fn trap_CIN_StopCinematic(handle: c_int) -> e_status {
@@ -493,7 +582,12 @@ pub fn trap_CIN_SetExtents(handle: c_int, x: c_int, y: c_int, w: c_int, h: c_int
 }
 
 pub fn trap_R_RemapShader(oldShader: &CStr, newShader: &CStr, timeOffset: &CStr) {
-    sys!(UI_R_REMAP_SHADER as isize, oldShader.as_ptr() as isize, newShader.as_ptr() as isize, timeOffset.as_ptr() as isize);
+    sys!(
+        UI_R_REMAP_SHADER as isize,
+        oldShader.as_ptr() as isize,
+        newShader.as_ptr() as isize,
+        timeOffset.as_ptr() as isize
+    );
 }
 
 /// chksum None: NULL in the C (no checksum to check)
@@ -533,7 +627,11 @@ pub mod dc {
     pub unsafe extern "C" fn trap_Cvar_Set(var_name: *const c_char, value: *const c_char) {
         super::trap_Cvar_Set(cstr_ptr(var_name), cstr_ptr(value))
     }
-    pub unsafe extern "C" fn trap_Cvar_VariableStringBuffer(var_name: *const c_char, buffer: *mut c_char, bufsize: c_int) {
+    pub unsafe extern "C" fn trap_Cvar_VariableStringBuffer(
+        var_name: *const c_char,
+        buffer: *mut c_char,
+        bufsize: c_int,
+    ) {
         super::trap_Cvar_VariableStringBuffer(cstr_ptr(var_name), cbuf(buffer, bufsize))
     }
     pub unsafe extern "C" fn trap_Cvar_VariableValue(var_name: *const c_char) -> f32 {

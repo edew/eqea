@@ -12,6 +12,7 @@
 use std::ffi::{c_char, c_int, c_void};
 
 pub use crate::types::*;
+pub use q3shared::global::Global;
 pub use q3shared::libc::*;
 pub use q3shared::q_math::{
     vec3_origin, AngleMod, AngleNormalize180, AngleSubtract, AngleVectors, AnglesToAxis, AxisClear, ClampChar,
@@ -19,11 +20,10 @@ pub use q3shared::q_math::{
 };
 pub use q3shared::q_shared::{
     COM_DefaultExtension, COM_Parse, COM_SkipPath, COM_StripExtension, Info_NextPair, Info_RemoveKey,
-    Info_SetValueForKey, Info_Validate, Info_ValueForKey, Q_CleanStr, Q_PrintStrlen, Q_isprint, Q_strcat,
-    Q_stricmp, Q_stricmpn, Q_strlwr, Q_strncmp, Q_strncpyz, Q_strrchr, ShortSwap,
+    Info_SetValueForKey, Info_Validate, Info_ValueForKey, Q_CleanStr, Q_PrintStrlen, Q_isprint, Q_strcat, Q_stricmp,
+    Q_stricmpn, Q_strlwr, Q_strncmp, Q_strncpyz, Q_strrchr, ShortSwap,
 };
 pub use q3shared::{c, c_dtoi, c_ftoi, FloatAsInt};
-pub use q3shared::global::Global;
 pub use std::ptr::{addr_of, addr_of_mut, null, null_mut};
 
 /// The QVM system call handlers' type (VM_Create)
@@ -41,20 +41,35 @@ pub use qcommon::cmd::{
     Cbuf_AddText, Cbuf_Execute, Cbuf_ExecuteText, Cmd_AddCommand, Cmd_Argc, Cmd_Args, Cmd_ArgsBuffer, Cmd_ArgsFrom,
     Cmd_Argv, Cmd_ArgvBuffer, Cmd_Cmd, Cmd_RemoveCommand, Cmd_TokenizeString,
 };
-pub use qcommon::common::{cl_paused, com_cl_running, com_dedicated, com_developer, com_frameMsec, com_frameTime, com_speeds, com_sv_running, com_timescale, com_version, demo_protocols, sv_paused, time_backend, time_frontend, Com_EventLoop, Com_HashKey, Com_Milliseconds, Com_RealTime, CopyString, Field_Clear, Field_CompleteCommand, Hunk_Alloc, Hunk_AllocateTempMemory, Hunk_CheckMark, Hunk_Clear, Hunk_ClearToMark, Hunk_FreeTempMemory, Hunk_MemoryRemaining, Info_Print, S_Malloc, Z_Free, Z_Malloc, Z_TagMalloc};
+pub use qcommon::common::{
+    cl_paused, com_cl_running, com_dedicated, com_developer, com_frameMsec, com_frameTime, com_speeds, com_sv_running,
+    com_timescale, com_version, demo_protocols, sv_paused, time_backend, time_frontend, Com_EventLoop, Com_HashKey,
+    Com_Milliseconds, Com_RealTime, CopyString, Field_Clear, Field_CompleteCommand, Hunk_Alloc,
+    Hunk_AllocateTempMemory, Hunk_CheckMark, Hunk_Clear, Hunk_ClearToMark, Hunk_FreeTempMemory, Hunk_MemoryRemaining,
+    Info_Print, S_Malloc, Z_Free, Z_Malloc, Z_TagMalloc,
+};
 pub use qcommon::cvar::{
     cvar_modifiedFlags, Cvar_Get, Cvar_InfoString, Cvar_InfoStringBuffer, Cvar_Register, Cvar_Reset, Cvar_Set,
     Cvar_SetCheatState, Cvar_SetValue, Cvar_Update, Cvar_VariableIntegerValue, Cvar_VariableString,
     Cvar_VariableStringBuffer, Cvar_VariableValue,
 };
-pub use qcommon::files::{FS_ClearPakReferences, FS_ComparePaks, FS_ConditionalRestart, FS_FCloseFile, FS_FOpenFileByMode, FS_FOpenFileRead, FS_FOpenFileWrite, FS_FTell, FS_FileExists, FS_FileIsInPAK, FS_FreeFile, FS_FreeFileList, FS_GetFileList, FS_ListFiles, FS_LoadedPakNames, FS_PureServerSetLoadedPaks, FS_PureServerSetReferencedPaks, FS_Read, FS_Read2, FS_ReadFile, FS_ReferencedPakNames, FS_ReferencedPakPureChecksums, FS_Restart, FS_SV_FOpenFileRead, FS_SV_FOpenFileWrite, FS_SV_Rename, FS_Seek, FS_Write, FS_WriteFile};
+pub use qcommon::files::{
+    FS_ClearPakReferences, FS_ComparePaks, FS_ConditionalRestart, FS_FCloseFile, FS_FOpenFileByMode, FS_FOpenFileRead,
+    FS_FOpenFileWrite, FS_FTell, FS_FileExists, FS_FileIsInPAK, FS_FreeFile, FS_FreeFileList, FS_GetFileList,
+    FS_ListFiles, FS_LoadedPakNames, FS_PureServerSetLoadedPaks, FS_PureServerSetReferencedPaks, FS_Read, FS_Read2,
+    FS_ReadFile, FS_ReferencedPakNames, FS_ReferencedPakPureChecksums, FS_Restart, FS_SV_FOpenFileRead,
+    FS_SV_FOpenFileWrite, FS_SV_Rename, FS_Seek, FS_Write, FS_WriteFile,
+};
 pub use qcommon::msg::{
     MSG_BeginReadingOOB, MSG_Bitstream, MSG_Init, MSG_ReadBigString, MSG_ReadBits, MSG_ReadByte, MSG_ReadData,
     MSG_ReadDeltaEntity, MSG_ReadDeltaPlayerstate, MSG_ReadLong, MSG_ReadShort, MSG_ReadString, MSG_ReadStringLine,
     MSG_WriteBigString, MSG_WriteByte, MSG_WriteDeltaEntity, MSG_WriteDeltaUsercmdKey, MSG_WriteLong, MSG_WriteShort,
     MSG_WriteString,
 };
-pub use qcommon::net_chan::{NET_AdrToString, NET_CompareAdr, NET_CompareBaseAdr, NET_IsLocalAddress, NET_OutOfBandData, NET_SendPacket, NET_StringToAdr, Netchan_Process, Netchan_Setup, Netchan_Transmit, Netchan_TransmitNextFragment};
+pub use qcommon::net_chan::{
+    NET_AdrToString, NET_CompareAdr, NET_CompareBaseAdr, NET_IsLocalAddress, NET_OutOfBandData, NET_SendPacket,
+    NET_StringToAdr, Netchan_Process, Netchan_Setup, Netchan_Transmit, Netchan_TransmitNextFragment,
+};
 pub use qcommon::vm::{vm_call, VM_Debug};
 
 // What the client calls above it (the platform layer, the sound device,

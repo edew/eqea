@@ -254,29 +254,131 @@ pub fn trap_CM_PointContents(p: &vec3_t, model: clipHandle_t) -> c_int {
 }
 
 pub fn trap_CM_TransformedPointContents(p: &vec3_t, model: clipHandle_t, origin: &vec3_t, angles: &vec3_t) -> c_int {
-    unsafe { syscall!(CG_CM_TRANSFORMEDPOINTCONTENTS as isize, ptr(p), model as isize, ptr(origin), ptr(angles)) as c_int }
+    unsafe {
+        syscall!(CG_CM_TRANSFORMEDPOINTCONTENTS as isize, ptr(p), model as isize, ptr(origin), ptr(angles)) as c_int
+    }
 }
 
 /// `mins`/`maxs` None is the C's NULL (a point trace).
-pub fn trap_CM_BoxTrace(results: &mut trace_t, start: &vec3_t, end: &vec3_t, mins: Option<&vec3_t>, maxs: Option<&vec3_t>, model: clipHandle_t, brushmask: c_int) {
-    unsafe { syscall!(CG_CM_BOXTRACE as isize, ptr_mut(results), ptr(start), ptr(end), opt(mins), opt(maxs), model as isize, brushmask as isize) };
+pub fn trap_CM_BoxTrace(
+    results: &mut trace_t,
+    start: &vec3_t,
+    end: &vec3_t,
+    mins: Option<&vec3_t>,
+    maxs: Option<&vec3_t>,
+    model: clipHandle_t,
+    brushmask: c_int,
+) {
+    unsafe {
+        syscall!(
+            CG_CM_BOXTRACE as isize,
+            ptr_mut(results),
+            ptr(start),
+            ptr(end),
+            opt(mins),
+            opt(maxs),
+            model as isize,
+            brushmask as isize
+        )
+    };
 }
 
-pub fn trap_CM_CapsuleTrace(results: &mut trace_t, start: &vec3_t, end: &vec3_t, mins: Option<&vec3_t>, maxs: Option<&vec3_t>, model: clipHandle_t, brushmask: c_int) {
-    unsafe { syscall!(CG_CM_CAPSULETRACE as isize, ptr_mut(results), ptr(start), ptr(end), opt(mins), opt(maxs), model as isize, brushmask as isize) };
+pub fn trap_CM_CapsuleTrace(
+    results: &mut trace_t,
+    start: &vec3_t,
+    end: &vec3_t,
+    mins: Option<&vec3_t>,
+    maxs: Option<&vec3_t>,
+    model: clipHandle_t,
+    brushmask: c_int,
+) {
+    unsafe {
+        syscall!(
+            CG_CM_CAPSULETRACE as isize,
+            ptr_mut(results),
+            ptr(start),
+            ptr(end),
+            opt(mins),
+            opt(maxs),
+            model as isize,
+            brushmask as isize
+        )
+    };
 }
 
-pub fn trap_CM_TransformedBoxTrace(results: &mut trace_t, start: &vec3_t, end: &vec3_t, mins: Option<&vec3_t>, maxs: Option<&vec3_t>, model: clipHandle_t, brushmask: c_int, origin: &vec3_t, angles: &vec3_t) {
-    unsafe { syscall!(CG_CM_TRANSFORMEDBOXTRACE as isize, ptr_mut(results), ptr(start), ptr(end), opt(mins), opt(maxs), model as isize, brushmask as isize, ptr(origin), ptr(angles)) };
+pub fn trap_CM_TransformedBoxTrace(
+    results: &mut trace_t,
+    start: &vec3_t,
+    end: &vec3_t,
+    mins: Option<&vec3_t>,
+    maxs: Option<&vec3_t>,
+    model: clipHandle_t,
+    brushmask: c_int,
+    origin: &vec3_t,
+    angles: &vec3_t,
+) {
+    unsafe {
+        syscall!(
+            CG_CM_TRANSFORMEDBOXTRACE as isize,
+            ptr_mut(results),
+            ptr(start),
+            ptr(end),
+            opt(mins),
+            opt(maxs),
+            model as isize,
+            brushmask as isize,
+            ptr(origin),
+            ptr(angles)
+        )
+    };
 }
 
-pub fn trap_CM_TransformedCapsuleTrace(results: &mut trace_t, start: &vec3_t, end: &vec3_t, mins: Option<&vec3_t>, maxs: Option<&vec3_t>, model: clipHandle_t, brushmask: c_int, origin: &vec3_t, angles: &vec3_t) {
-    unsafe { syscall!(CG_CM_TRANSFORMEDCAPSULETRACE as isize, ptr_mut(results), ptr(start), ptr(end), opt(mins), opt(maxs), model as isize, brushmask as isize, ptr(origin), ptr(angles)) };
+pub fn trap_CM_TransformedCapsuleTrace(
+    results: &mut trace_t,
+    start: &vec3_t,
+    end: &vec3_t,
+    mins: Option<&vec3_t>,
+    maxs: Option<&vec3_t>,
+    model: clipHandle_t,
+    brushmask: c_int,
+    origin: &vec3_t,
+    angles: &vec3_t,
+) {
+    unsafe {
+        syscall!(
+            CG_CM_TRANSFORMEDCAPSULETRACE as isize,
+            ptr_mut(results),
+            ptr(start),
+            ptr(end),
+            opt(mins),
+            opt(maxs),
+            model as isize,
+            brushmask as isize,
+            ptr(origin),
+            ptr(angles)
+        )
+    };
 }
 
 /// numPoints, maxPoints and maxFragments are the slices' lengths.
-pub fn trap_CM_MarkFragments(points: &[vec3_t], projection: &vec3_t, pointBuffer: &mut [vec3_t], fragmentBuffer: &mut [markFragment_t]) -> c_int {
-    unsafe { syscall!(CG_CM_MARKFRAGMENTS as isize, len(points), ptr(points), ptr(projection), len(pointBuffer), ptr_mut(pointBuffer), len(fragmentBuffer), ptr_mut(fragmentBuffer)) as c_int }
+pub fn trap_CM_MarkFragments(
+    points: &[vec3_t],
+    projection: &vec3_t,
+    pointBuffer: &mut [vec3_t],
+    fragmentBuffer: &mut [markFragment_t],
+) -> c_int {
+    unsafe {
+        syscall!(
+            CG_CM_MARKFRAGMENTS as isize,
+            len(points),
+            ptr(points),
+            ptr(projection),
+            len(pointBuffer),
+            ptr_mut(pointBuffer),
+            len(fragmentBuffer),
+            ptr_mut(fragmentBuffer)
+        ) as c_int
+    }
 }
 
 /// `origin` None is the C's NULL (the entity's own origin).
@@ -297,7 +399,9 @@ pub fn trap_S_AddLoopingSound(entityNum: c_int, origin: &vec3_t, velocity: &vec3
 }
 
 pub fn trap_S_AddRealLoopingSound(entityNum: c_int, origin: &vec3_t, velocity: &vec3_t, sfx: sfxHandle_t) {
-    unsafe { syscall!(CG_S_ADDREALLOOPINGSOUND as isize, entityNum as isize, ptr(origin), ptr(velocity), sfx as isize) };
+    unsafe {
+        syscall!(CG_S_ADDREALLOOPINGSOUND as isize, entityNum as isize, ptr(origin), ptr(velocity), sfx as isize)
+    };
 }
 
 pub fn trap_S_StopLoopingSound(entityNum: c_int) {
@@ -375,15 +479,34 @@ pub fn trap_R_SetColor(rgba: Option<&vec4_t>) {
 }
 
 pub fn trap_R_DrawStretchPic(x: f32, y: f32, w: f32, h: f32, s1: f32, t1: f32, s2: f32, t2: f32, hShader: qhandle_t) {
-    unsafe { syscall!(CG_R_DRAWSTRETCHPIC as isize, f(x), f(y), f(w), f(h), f(s1), f(t1), f(s2), f(t2), hShader as isize) };
+    unsafe {
+        syscall!(CG_R_DRAWSTRETCHPIC as isize, f(x), f(y), f(w), f(h), f(s1), f(t1), f(s2), f(t2), hShader as isize)
+    };
 }
 
 pub fn trap_R_ModelBounds(model: clipHandle_t, mins: &mut vec3_t, maxs: &mut vec3_t) {
     unsafe { syscall!(CG_R_MODELBOUNDS as isize, model as isize, ptr_mut(mins), ptr_mut(maxs)) };
 }
 
-pub fn trap_R_LerpTag(tag: &mut orientation_t, mod_: clipHandle_t, startFrame: c_int, endFrame: c_int, frac: f32, tagName: &CStr) -> c_int {
-    unsafe { syscall!(CG_R_LERPTAG as isize, ptr_mut(tag), mod_ as isize, startFrame as isize, endFrame as isize, f(frac), s(tagName)) as c_int }
+pub fn trap_R_LerpTag(
+    tag: &mut orientation_t,
+    mod_: clipHandle_t,
+    startFrame: c_int,
+    endFrame: c_int,
+    frac: f32,
+    tagName: &CStr,
+) -> c_int {
+    unsafe {
+        syscall!(
+            CG_R_LERPTAG as isize,
+            ptr_mut(tag),
+            mod_ as isize,
+            startFrame as isize,
+            endFrame as isize,
+            f(frac),
+            s(tagName)
+        ) as c_int
+    }
 }
 
 pub fn trap_R_RemapShader(oldShader: &CStr, newShader: &CStr, timeOffset: &CStr) {
@@ -481,8 +604,25 @@ pub unsafe fn trap_SnapVector(v: *mut f32) {
     syscall!(CG_SNAPVECTOR as isize, v as isize);
 }
 
-pub fn trap_CIN_PlayCinematic(arg0: &CStr, xpos: c_int, ypos: c_int, width: c_int, height: c_int, bits: c_int) -> c_int {
-    unsafe { syscall!(CG_CIN_PLAYCINEMATIC as isize, s(arg0), xpos as isize, ypos as isize, width as isize, height as isize, bits as isize) as c_int }
+pub fn trap_CIN_PlayCinematic(
+    arg0: &CStr,
+    xpos: c_int,
+    ypos: c_int,
+    width: c_int,
+    height: c_int,
+    bits: c_int,
+) -> c_int {
+    unsafe {
+        syscall!(
+            CG_CIN_PLAYCINEMATIC as isize,
+            s(arg0),
+            xpos as isize,
+            ypos as isize,
+            width as isize,
+            height as isize,
+            bits as isize
+        ) as c_int
+    }
 }
 
 pub fn trap_CIN_StopCinematic(handle: c_int) -> e_status {
@@ -522,7 +662,17 @@ pub mod dc {
     pub unsafe extern "C" fn trap_R_SetColor(rgba: *const vec_t) {
         super::trap_R_SetColor(vec4_opt(rgba))
     }
-    pub unsafe extern "C" fn trap_R_DrawStretchPic(x: f32, y: f32, w: f32, h: f32, s1: f32, t1: f32, s2: f32, t2: f32, hShader: qhandle_t) {
+    pub unsafe extern "C" fn trap_R_DrawStretchPic(
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        s1: f32,
+        t1: f32,
+        s2: f32,
+        t2: f32,
+        hShader: qhandle_t,
+    ) {
         super::trap_R_DrawStretchPic(x, y, w, h, s1, t1, s2, t2, hShader)
     }
     pub unsafe extern "C" fn trap_R_RegisterModel(name: *const c_char) -> qhandle_t {
@@ -546,7 +696,11 @@ pub mod dc {
     pub unsafe extern "C" fn trap_Cvar_Set(var_name: *const c_char, value: *const c_char) {
         super::trap_Cvar_Set(cstr(var_name), cstr(value))
     }
-    pub unsafe extern "C" fn trap_Cvar_VariableStringBuffer(var_name: *const c_char, buffer: *mut c_char, bufsize: c_int) {
+    pub unsafe extern "C" fn trap_Cvar_VariableStringBuffer(
+        var_name: *const c_char,
+        buffer: *mut c_char,
+        bufsize: c_int,
+    ) {
         super::trap_Cvar_VariableStringBuffer(cstr(var_name), buf_mut(buffer, bufsize))
     }
     pub unsafe extern "C" fn trap_S_StartLocalSound(sfx: sfxHandle_t, channelNum: c_int) {

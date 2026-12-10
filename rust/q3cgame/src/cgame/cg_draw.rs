@@ -1999,7 +1999,6 @@ unsafe fn CG_DrawTeamVote(mut cx: Cx) {
     CG_DrawSmallString(cx, 0, 90, s, 1.0);
 }
 
-
 /// CG_DrawScoreboard
 #[cfg_attr(not(missionpack), allow(unused_mut, unused_variables))]
 unsafe fn CG_DrawScoreboard(mut cx: Cx) -> qboolean {
@@ -2126,7 +2125,6 @@ unsafe fn CG_DrawAmmoWarning(cx: Cx) {
     let w = CG_DrawStrlen(s) * BIGCHAR_WIDTH as c_int;
     CG_DrawBigString(cx, 320 - w / 2, 64, s, 1.0);
 }
-
 
 /// CG_DrawProxWarning
 #[cfg(missionpack)]

@@ -94,8 +94,7 @@ pub struct vm_s {
     pub systemCall: ::core::option::Option<unsafe extern "C" fn(parms: *mut isize) -> isize>,
     pub name: [::core::ffi::c_char; 64usize],
     pub dllHandle: *mut ::core::ffi::c_void,
-    pub entryPoint:
-        ::core::option::Option<unsafe extern "C" fn(callNum: ::core::ffi::c_int, ...) -> isize>,
+    pub entryPoint: ::core::option::Option<unsafe extern "C" fn(callNum: ::core::ffi::c_int, ...) -> isize>,
     pub currentlyInterpreting: qboolean,
     pub compiled: qboolean,
     pub codeBase: *mut byte,

@@ -37,7 +37,9 @@ use q3shared::cvar::CvarRef;
 use q3shared::libc::{rand, srand, strlen};
 use q3shared::q_shared::{Info_ValueForKey, Q_strncpyz};
 use qcommon::cm::load::{CM_ClearMap, CM_LoadMap};
-use qcommon::common::{com_dedicated, com_errorEntered, com_frameTime, com_sv_running, Com_Milliseconds, Hunk_Clear, Hunk_SetMark};
+use qcommon::common::{
+    com_dedicated, com_errorEntered, com_frameTime, com_sv_running, Com_Milliseconds, Hunk_Clear, Hunk_SetMark,
+};
 use qcommon::cvar::{cvar_modifiedFlags, Cvar_Get, Cvar_InfoString, Cvar_InfoString_Big, Cvar_Set, Cvar_VariableValue};
 use qcommon::files::{
     FS_ClearPakReferences, FS_FCloseFile, FS_FOpenFileRead, FS_LoadedPakChecksums, FS_LoadedPakNames,
@@ -77,7 +79,8 @@ pub(crate) unsafe fn SV_SetConfigstring(index: c_int, mut val: *const c_char) {
 
     // change the string in sv
     if sv.configstrings.is_empty() {
-        sv.configstrings = vec![CString::default(); MAX_CONFIGSTRINGS as usize]; // see the module doc
+        sv.configstrings = vec![CString::default(); MAX_CONFIGSTRINGS as usize];
+        // see the module doc
     }
     sv.configstrings[index as usize] = CStr::from_ptr(val).to_owned();
 
@@ -386,7 +389,10 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) {
 
             // connect the client again
             let gvm = st.gvm;
-            let denied = { let r = vm_call(gvm, GAME_CLIENT_CONNECT as c_int, &[i as c_int, 0 as c_int, isBot]); (*gvm).explicit_arg_string(r) }; // firstTime = qfalse
+            let denied = {
+                let r = vm_call(gvm, GAME_CLIENT_CONNECT as c_int, &[i as c_int, 0 as c_int, isBot]);
+                (*gvm).explicit_arg_string(r)
+            }; // firstTime = qfalse
             if !denied.is_null() {
                 // this generally shouldn't happen, because the client
                 // was connected before the level change

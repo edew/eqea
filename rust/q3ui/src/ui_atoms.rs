@@ -514,7 +514,14 @@ unsafe fn UI_DrawBannerString2(ui: &mut Ui, x: c_int, y: c_int, str_: *const c_c
     trap_R_SetColor(None);
 }
 
-pub unsafe fn UI_DrawBannerString(ui: &mut Ui, mut x: c_int, y: c_int, str_: *const c_char, style: c_int, color: *mut vec_t) {
+pub unsafe fn UI_DrawBannerString(
+    ui: &mut Ui,
+    mut x: c_int,
+    y: c_int,
+    str_: *const c_char,
+    style: c_int,
+    color: *mut vec_t,
+) {
     let mut s: *const c_char;
     let mut ch: c_int;
     let mut width: c_int;
@@ -575,7 +582,8 @@ pub unsafe fn UI_ProportionalStringWidth(str_: *const c_char) -> c_int {
     width
 }
 
-unsafe fn UI_DrawProportionalString2(ui: &mut Ui, 
+unsafe fn UI_DrawProportionalString2(
+    ui: &mut Ui,
     x: c_int,
     y: c_int,
     str_: *const c_char,
@@ -640,7 +648,14 @@ pub fn UI_ProportionalSizeScale(style: c_int) -> f32 {
 UI_DrawProportionalString
 =================
 */
-pub unsafe fn UI_DrawProportionalString(ui: &mut Ui, mut x: c_int, y: c_int, str_: *const c_char, style: c_int, color: *mut vec_t) {
+pub unsafe fn UI_DrawProportionalString(
+    ui: &mut Ui,
+    mut x: c_int,
+    y: c_int,
+    str_: *const c_char,
+    style: c_int,
+    color: *mut vec_t,
+) {
     let mut drawcolor: vec4_t = [0.0; 4];
     let width: c_int;
     let sizeScale: f32;
@@ -701,7 +716,8 @@ pub unsafe fn UI_DrawProportionalString(ui: &mut Ui, mut x: c_int, y: c_int, str
 UI_DrawProportionalString_Wrapped
 =================
 */
-pub unsafe fn UI_DrawProportionalString_AutoWrapped(ui: &mut Ui, 
+pub unsafe fn UI_DrawProportionalString_AutoWrapped(
+    ui: &mut Ui,
     x: c_int,
     mut y: c_int,
     xmax: c_int,
@@ -779,7 +795,15 @@ pub unsafe fn UI_DrawProportionalString_AutoWrapped(ui: &mut Ui,
 UI_DrawString2
 =================
 */
-unsafe fn UI_DrawString2(ui: &mut Ui, x: c_int, y: c_int, str_: *const c_char, color: *mut vec_t, charw: c_int, charh: c_int) {
+unsafe fn UI_DrawString2(
+    ui: &mut Ui,
+    x: c_int,
+    y: c_int,
+    str_: *const c_char,
+    color: *mut vec_t,
+    charw: c_int,
+    charh: c_int,
+) {
     let mut s: *const c_char;
     let mut ch: c_char;
     let forceColor: c_int = qfalse as c_int; //APSFIXME;
@@ -1006,7 +1030,10 @@ pub unsafe fn UI_KeyEvent(ui: &mut Ui, key: c_int, down: c_int) {
     if let Some(k) = (*ui.activemenu()).key {
         s = k(ui, key);
     } else {
-        s = { let m = ui.activemenu(); Menu_DefaultKey(ui, m, key) };
+        s = {
+            let m = ui.activemenu();
+            Menu_DefaultKey(ui, m, key)
+        };
     }
 
     if (s > 0) && (s != ui.qm.menu_null_sound) {
@@ -1054,7 +1081,11 @@ pub unsafe fn UI_MouseEvent(ui: &mut Ui, dx: c_int, dy: c_int) {
             continue;
         }
 
-        if (ui.uis.cursorx < (*m).left) || (ui.uis.cursorx > (*m).right) || (ui.uis.cursory < (*m).top) || (ui.uis.cursory > (*m).bottom) {
+        if (ui.uis.cursorx < (*m).left)
+            || (ui.uis.cursorx > (*m).right)
+            || (ui.uis.cursory < (*m).top)
+            || (ui.uis.cursory > (*m).bottom)
+        {
             // cursor out of item bounds
             i += 1;
             continue;
@@ -1062,7 +1093,10 @@ pub unsafe fn UI_MouseEvent(ui: &mut Ui, dx: c_int, dy: c_int) {
 
         // set focus to item at cursor
         if (*ui.activemenu()).cursor != i {
-            { let m = ui.activemenu(); Menu_SetCursor(ui, m, i) };
+            {
+                let m = ui.activemenu();
+                Menu_SetCursor(ui, m, i)
+            };
             (*item((*ui.activemenu()).cursor_prev)).flags &= !QMF_HASMOUSEFOCUS;
 
             if (*item((*ui.activemenu()).cursor)).flags & QMF_SILENT == 0 {
@@ -1250,7 +1284,8 @@ pub unsafe fn UI_Init(ui: &mut Ui) {
     ui.uis.scale = (ui.uis.glconfig.vidHeight as f64 * (1.0 / 480.0)) as f32;
     if ui.uis.glconfig.vidWidth * 480 > ui.uis.glconfig.vidHeight * 640 {
         // wide screen
-        ui.uis.bias = (0.5 * (ui.uis.glconfig.vidWidth as f64 - (ui.uis.glconfig.vidHeight as f64 * (640.0 / 480.0)))) as f32;
+        ui.uis.bias =
+            (0.5 * (ui.uis.glconfig.vidWidth as f64 - (ui.uis.glconfig.vidHeight as f64 * (640.0 / 480.0)))) as f32;
     } else {
         // no wide screen
         ui.uis.bias = 0.0;
@@ -1277,7 +1312,14 @@ pub unsafe fn UI_AdjustFrom640(ui: &mut Ui, x: *mut f32, y: *mut f32, w: *mut f3
     *h *= ui.uis.scale;
 }
 
-pub unsafe fn UI_DrawNamedPic(ui: &mut Ui, mut x: f32, mut y: f32, mut width: f32, mut height: f32, picname: *const c_char) {
+pub unsafe fn UI_DrawNamedPic(
+    ui: &mut Ui,
+    mut x: f32,
+    mut y: f32,
+    mut width: f32,
+    mut height: f32,
+    picname: *const c_char,
+) {
     let hShader: qhandle_t;
 
     hShader = trap_R_RegisterShaderNoMip(cstr_ptr(picname));
@@ -1363,7 +1405,10 @@ pub unsafe fn UI_Refresh(ui: &mut Ui, realtime: c_int) {
         if let Some(draw) = (*ui.activemenu()).draw {
             draw(ui);
         } else {
-            { let m = ui.activemenu(); Menu_Draw(ui, m) };
+            {
+                let m = ui.activemenu();
+                Menu_Draw(ui, m)
+            };
         }
 
         if ui.uis.firstdraw != 0 {

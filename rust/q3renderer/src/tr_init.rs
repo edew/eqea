@@ -29,29 +29,23 @@ macro_rules! entry {
 
 use crate::tr_backend::{GL_SelectTexture, GL_TexEnv, RB_ShowImages, RE_StretchRaw, RE_UploadCinematic};
 use crate::tr_bsp::{RE_LoadWorldMap, RE_SetWorldVisData, R_GetEntityToken};
-use crate::tr_cmds::{
-    RE_BeginFrame, RE_EndFrame, RE_SetColor, RE_StretchPic, R_GetCommandBuffer, R_SyncRenderThread,
-};
+use crate::tr_cmds::{RE_BeginFrame, RE_EndFrame, RE_SetColor, RE_StretchPic, R_GetCommandBuffer, R_SyncRenderThread};
 use crate::tr_font::{RE_RegisterFont, R_DoneFreeType, R_InitFreeType};
 use crate::tr_image::{
-    GL_TextureMode, RE_RegisterSkin, R_DeleteTextures, R_GammaCorrect, R_ImageList_f,
-    R_InitFogTable, R_InitImages, R_InitSkins, R_SkinList_f, SaveJPG,
+    GL_TextureMode, RE_RegisterSkin, R_DeleteTextures, R_GammaCorrect, R_ImageList_f, R_InitFogTable, R_InitImages,
+    R_InitSkins, R_SkinList_f, SaveJPG,
 };
 use crate::tr_light::R_LightForPoint;
-use crate::tr_main::{ri};
+use crate::tr_main::ri;
 use crate::tr_marks::R_MarkFragments;
-use crate::tr_model::{
-    RE_BeginRegistration, RE_RegisterModel, R_LerpTag, R_ModelBounds, R_ModelInit, R_Modellist_f,
-};
+use crate::tr_model::{RE_BeginRegistration, RE_RegisterModel, R_LerpTag, R_ModelBounds, R_ModelInit, R_Modellist_f};
 use crate::tr_noise::R_NoiseInit;
 use crate::tr_scene::{
-    RE_AddAdditiveLightToScene, RE_AddLightToScene, RE_AddPolyToScene, RE_AddRefEntityToScene,
-    RE_ClearScene, RE_RenderScene, R_ToggleSmpFrame,
+    RE_AddAdditiveLightToScene, RE_AddLightToScene, RE_AddPolyToScene, RE_AddRefEntityToScene, RE_ClearScene,
+    RE_RenderScene, R_ToggleSmpFrame,
 };
 
-use crate::tr_shader::{
-    RE_RegisterShader, RE_RegisterShaderNoMip, R_InitShaders, R_RemapShader, R_ShaderList_f,
-};
+use crate::tr_shader::{RE_RegisterShader, RE_RegisterShaderNoMip, R_InitShaders, R_RemapShader, R_ShaderList_f};
 use crate::tr_world::R_inPVS;
 use q3shared::cvar::{CvarCell, CvarRef};
 use q3shared::q_shared::{Q_strlwr, Q_strncpyz};
@@ -400,7 +394,14 @@ FIXME: the statics don't get a reinit between fs_game changes
 RB_TakeScreenshot
 ==================
 */
-pub(crate) unsafe fn RB_TakeScreenshot(r: &mut Renderer, x: c_int, y: c_int, width: c_int, height: c_int, fileName: *mut c_char) {
+pub(crate) unsafe fn RB_TakeScreenshot(
+    r: &mut Renderer,
+    x: c_int,
+    y: c_int,
+    width: c_int,
+    height: c_int,
+    fileName: *mut c_char,
+) {
     let buffer: *mut byte;
     let mut i: c_int;
     let c: c_int;
@@ -418,15 +419,7 @@ pub(crate) unsafe fn RB_TakeScreenshot(r: &mut Renderer, x: c_int, y: c_int, wid
     *buffer.add(15) = (height >> 8) as byte;
     *buffer.add(16) = 24; // pixel size
 
-    qgl().ReadPixels(
-        x,
-        y,
-        width,
-        height,
-        GL_RGB as GLenum,
-        GL_UNSIGNED_BYTE as GLenum,
-        buffer.add(18) as *mut c_void
-    );
+    qgl().ReadPixels(x, y, width, height, GL_RGB as GLenum, GL_UNSIGNED_BYTE as GLenum, buffer.add(18) as *mut c_void);
 
     // swap rgb to bgr
     c = 18 + width * height * 3;
@@ -453,21 +446,20 @@ pub(crate) unsafe fn RB_TakeScreenshot(r: &mut Renderer, x: c_int, y: c_int, wid
 RB_TakeScreenshotJPEG
 ==================
 */
-pub(crate) unsafe fn RB_TakeScreenshotJPEG(r: &mut Renderer, x: c_int, y: c_int, width: c_int, height: c_int, fileName: *mut c_char) {
+pub(crate) unsafe fn RB_TakeScreenshotJPEG(
+    r: &mut Renderer,
+    x: c_int,
+    y: c_int,
+    width: c_int,
+    height: c_int,
+    fileName: *mut c_char,
+) {
     let buffer: *mut byte;
 
-    buffer = ri!(Hunk_AllocateTempMemory(glConfig.vidWidth.wrapping_mul(glConfig.vidHeight).wrapping_mul(4)))
-        as *mut byte;
+    buffer =
+        ri!(Hunk_AllocateTempMemory(glConfig.vidWidth.wrapping_mul(glConfig.vidHeight).wrapping_mul(4))) as *mut byte;
 
-    qgl().ReadPixels(
-        x,
-        y,
-        width,
-        height,
-        GL_RGBA as GLenum,
-        GL_UNSIGNED_BYTE as GLenum,
-        buffer as *mut c_void
-    );
+    qgl().ReadPixels(x, y, width, height, GL_RGBA as GLenum, GL_UNSIGNED_BYTE as GLenum, buffer as *mut c_void);
 
     // gamma correct
     if r.tr.overbrightBits > 0 {
@@ -612,8 +604,8 @@ pub(crate) unsafe fn R_LevelShot(r: &mut Renderer) {
 
     sprintf(checkname.as_mut_ptr(), cs!("levelshots/%s.tga"), (*r.tr.world).baseName.as_ptr());
 
-    source = ri!(Hunk_AllocateTempMemory(glConfig.vidWidth.wrapping_mul(glConfig.vidHeight).wrapping_mul(3)))
-        as *mut byte;
+    source =
+        ri!(Hunk_AllocateTempMemory(glConfig.vidWidth.wrapping_mul(glConfig.vidHeight).wrapping_mul(3))) as *mut byte;
 
     buffer = ri!(Hunk_AllocateTempMemory(128 * 128 * 3 + 18)) as *mut byte;
     std::ptr::write_bytes(buffer, 0, 18);
@@ -629,7 +621,7 @@ pub(crate) unsafe fn R_LevelShot(r: &mut Renderer) {
         glConfig.vidHeight,
         GL_RGB as GLenum,
         GL_UNSIGNED_BYTE as GLenum,
-        source as *mut c_void
+        source as *mut c_void,
     );
 
     // resample from source
@@ -914,7 +906,11 @@ unsafe fn GfxInfo_f(r: &mut Renderer) {
     ri_printf!(PRINT_ALL, "multitexture: %s\n", enablestrings[qgl().multitexture() as usize]);
     ri_printf!(PRINT_ALL, "compiled vertex arrays: %s\n", enablestrings[qgl().compiled_vertex_arrays() as usize]);
     ri_printf!(PRINT_ALL, "texenv add: %s\n", enablestrings[(glConfig.textureEnvAddAvailable != 0) as usize]);
-    ri_printf!(PRINT_ALL, "compressed textures: %s\n", enablestrings[(glConfig.textureCompression != TC_NONE) as usize]);
+    ri_printf!(
+        PRINT_ALL,
+        "compressed textures: %s\n",
+        enablestrings[(glConfig.textureCompression != TC_NONE) as usize]
+    );
     if r_vertexLight.get().integer() != 0 {
         ri_printf!(PRINT_ALL, "HACK: using vertex lightmap approximation\n");
     }
@@ -1144,9 +1140,9 @@ pub(crate) unsafe fn R_Init(r: &mut Renderer) {
     ptr = ri!(Hunk_Alloc(size, h_low)) as *mut byte;
     r.backEndData[0] = ptr as *mut backEndData_t;
     (*r.backEndData[0]).polys = ptr.add(size_of::<backEndData_t>()) as *mut srfPoly_t;
-    (*r.backEndData[0]).polyVerts = ptr
-        .add(size_of::<backEndData_t>())
-        .add(size_of::<srfPoly_t>().wrapping_mul(r.init.max_polys as usize)) as *mut polyVert_t;
+    (*r.backEndData[0]).polyVerts =
+        ptr.add(size_of::<backEndData_t>()).add(size_of::<srfPoly_t>().wrapping_mul(r.init.max_polys as usize))
+            as *mut polyVert_t;
     R_ToggleSmpFrame(r);
 
     InitOpenGL(r);
@@ -1256,7 +1252,15 @@ static GetRefAPI_re: refexport_t = refexport_t {
     DrawStretchRaw: entry!(RE_StretchRaw, (x: c_int, y: c_int, w: c_int, h: c_int, cols: c_int, rows: c_int, data: *const byte, client: c_int, dirty: qboolean)),
     UploadCinematic: {
         // shared: see RE_UploadCinematic
-        unsafe extern "C" fn e(w: c_int, h: c_int, cols: c_int, rows: c_int, data: *const byte, client: c_int, dirty: qboolean) {
+        unsafe extern "C" fn e(
+            w: c_int,
+            h: c_int,
+            cols: c_int,
+            rows: c_int,
+            data: *const byte,
+            client: c_int,
+            dirty: qboolean,
+        ) {
             RE_UploadCinematic(&*R.as_ptr(), w, h, cols, rows, data, client, dirty)
         }
         Some(e)

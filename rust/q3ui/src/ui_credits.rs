@@ -11,7 +11,6 @@ pub struct creditsmenu_t {
     pub menu: menuframework_s,
 }
 
-
 /*
 =================
 UI_CreditMenu_Key
@@ -85,7 +84,8 @@ unsafe fn UI_CreditMenu_Draw(ui: &mut Ui) {
     line(y, c!("Eric Webb"));
 
     y = adv(y, 1.35);
-    UI_DrawString(ui, 
+    UI_DrawString(
+        ui,
         320,
         y,
         c!("To order: 1-800-idgames     www.quake3arena.com     www.idsoftware.com"),
@@ -93,7 +93,8 @@ unsafe fn UI_CreditMenu_Draw(ui: &mut Ui) {
         color_red.as_ptr().cast_mut(),
     );
     y += SMALLCHAR_HEIGHT;
-    UI_DrawString(ui, 
+    UI_DrawString(
+        ui,
         320,
         y,
         c!("Quake III Arena(c) 1999-2000, Id Software, Inc.  All Rights Reserved"),

@@ -84,9 +84,7 @@ pub struct menucommon_s {
     pub parent: *mut menuframework_s,
     pub menuPosition: c_int,
     pub flags: c_uint,
-    pub callback: Option<
-        unsafe fn(&mut Ui, self_: *mut c_void, event: c_int),
-    >,
+    pub callback: Option<unsafe fn(&mut Ui, self_: *mut c_void, event: c_int)>,
     pub statusbar: Option<unsafe fn(&mut Ui, self_: *mut c_void)>,
     pub ownerdraw: Option<unsafe fn(&mut Ui, self_: *mut c_void)>,
 }

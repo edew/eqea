@@ -72,8 +72,6 @@ const VOICECHAT_YES: *mut c_char = s!("yes"); // yes, affirmative, etc.
 //goal flag, see be_ai_goal.h for the other GFL_*
 const GFL_AIR: c_int = 128;
 
-
-
 /// `VectorLengthSquared(v) < Square(n)` and the like: Square of an int
 /// constant is an int, compared as a float
 #[inline(always)]
@@ -121,7 +119,13 @@ pub unsafe fn BotDumpNodeSwitches(bs: *mut bot_state_t, g: &mut Game) {
 BotRecordNodeSwitch
 ==================
 */
-pub unsafe fn BotRecordNodeSwitch(bs: *mut bot_state_t, node: *mut c_char, str: *mut c_char, s: *mut c_char, g: &mut Game) {
+pub unsafe fn BotRecordNodeSwitch(
+    bs: *mut bot_state_t,
+    node: *mut c_char,
+    str: *mut c_char,
+    s: *mut c_char,
+    g: &mut Game,
+) {
     let mut netname = [0 as c_char; MAX_NETNAME as usize];
 
     ClientName((*bs).client, netname.as_mut_ptr(), size_of_val(&netname) as c_int);
@@ -215,8 +219,7 @@ pub unsafe fn BotGoForAir(bs: *mut bot_state_t, tfl: c_int, ltg: *mut bot_goal_t
             return qtrue as c_int;
         } else {
             //get a nearby goal outside the water
-            while trap_BotChooseNBGItem((*bs).gs, &(*bs).origin, &(*bs).inventory, tfl, ltg.as_ref(), range) != 0
-            {
+            while trap_BotChooseNBGItem((*bs).gs, &(*bs).origin, &(*bs).inventory, tfl, ltg.as_ref(), range) != 0 {
                 trap_BotGetTopGoal((*bs).gs, &mut goal);
                 //if the goal is not in water
                 if trap_AAS_PointContents(&goal.origin) & (CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA) == 0 {
@@ -235,7 +238,13 @@ pub unsafe fn BotGoForAir(bs: *mut bot_state_t, tfl: c_int, ltg: *mut bot_goal_t
 BotNearbyGoal
 ==================
 */
-pub unsafe fn BotNearbyGoal(bs: *mut bot_state_t, tfl: c_int, ltg: *mut bot_goal_t, mut range: f32, g: &mut Game) -> c_int {
+pub unsafe fn BotNearbyGoal(
+    bs: *mut bot_state_t,
+    tfl: c_int,
+    ltg: *mut bot_goal_t,
+    mut range: f32,
+    g: &mut Game,
+) -> c_int {
     //check if the bot should go for air
     if BotGoForAir(bs, tfl, ltg, range, g) != 0 {
         return qtrue as c_int;
@@ -243,8 +252,7 @@ pub unsafe fn BotNearbyGoal(bs: *mut bot_state_t, tfl: c_int, ltg: *mut bot_goal
     //if the bot is carrying the enemy flag
     if BotCTFCarryingFlag(bs, g) != 0 {
         //if the bot is just a few secs away from the base
-        if trap_AAS_AreaTravelTimeToGoalArea((*bs).areanum, &(*bs).origin, (*bs).teamgoal.areanum, TFL_DEFAULT) < 300
-        {
+        if trap_AAS_AreaTravelTimeToGoalArea((*bs).areanum, &(*bs).origin, (*bs).teamgoal.areanum, TFL_DEFAULT) < 300 {
             //make the range really small
             range = 50.0;
         }
@@ -279,8 +287,7 @@ pub unsafe fn BotReachedGoal(bs: *mut bot_state_t, goal: *mut bot_goal_t, g: &mu
             return qtrue as c_int;
         }
         //if the goal isn't there
-        if trap_BotItemGoalInVisButNotVisible((*bs).entitynum, &(*bs).eye, &(*bs).viewangles, &*goal) != 0
-        {
+        if trap_BotItemGoalInVisButNotVisible((*bs).entitynum, &(*bs).eye, &(*bs).viewangles, &*goal) != 0 {
             /*
             float avoidtime;
             int t;
@@ -399,7 +406,13 @@ however this saves us a lot of code
 ==================
 */
 #[cfg_attr(not(missionpack), allow(unused_variables))]
-pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_int, goal: *mut bot_goal_t, g: &mut Game) -> c_int {
+pub unsafe fn BotGetLongTermGoal(
+    bs: *mut bot_state_t,
+    tfl: c_int,
+    retreat: c_int,
+    goal: *mut bot_goal_t,
+    g: &mut Game,
+) -> c_int {
     let mut target: vec3_t = [0.0; 3];
     let mut dir: vec3_t = [0.0; 3];
     let mut dir2: vec3_t = [0.0; 3];
@@ -413,7 +426,8 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
     if (*bs).ltgtype == LTG_TEAMHELP && retreat == 0 {
         //check for bot typing status message
         if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime(g) {
-            botai_initial_chat!(g, 
+            botai_initial_chat!(
+                g,
                 bs,
                 s!("help_start"),
                 EasyClientName((*bs).teammate, netname.as_mut_ptr(), size_of_val(&netname) as c_int),
@@ -462,7 +476,8 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
     if (*bs).ltgtype == LTG_TEAMACCOMPANY && retreat == 0 {
         //check for bot typing status message
         if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime(g) {
-            botai_initial_chat!(g, 
+            botai_initial_chat!(
+                g,
                 bs,
                 s!("accompany_start"),
                 EasyClientName((*bs).teammate, netname.as_mut_ptr(), size_of_val(&netname) as c_int),
@@ -475,7 +490,8 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
         }
         //if accompanying the companion for 3 minutes
         if (*bs).teamgoal_time < FloatTime(g) {
-            botai_initial_chat!(g, 
+            botai_initial_chat!(
+                g,
                 bs,
                 s!("accompany_stop"),
                 EasyClientName((*bs).teammate, netname.as_mut_ptr(), size_of_val(&netname) as c_int),
@@ -548,7 +564,8 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
                     //if not arrived yet
                     if (*bs).arrive_time == 0.0 {
                         trap_EA_Gesture((*bs).client);
-                        botai_initial_chat!(g, 
+                        botai_initial_chat!(
+                            g,
                             bs,
                             s!("accompany_arrive"),
                             EasyClientName((*bs).teammate, netname.as_mut_ptr(), size_of_val(&netname) as c_int),
@@ -603,7 +620,8 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
         *goal = (*bs).teamgoal;
         //if the companion is NOT visible for too long
         if (*bs).teammatevisible_time < FloatTime(g) - 60.0 {
-            botai_initial_chat!(g, 
+            botai_initial_chat!(
+                g,
                 bs,
                 s!("accompany_cannotfind"),
                 EasyClientName((*bs).teammate, netname.as_mut_ptr(), size_of_val(&netname) as c_int),
@@ -698,8 +716,7 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
             (*bs).ltgtype = 0;
         }
         //
-        if trap_BotItemGoalInVisButNotVisible((*bs).entitynum, &(*bs).eye, &(*bs).viewangles, &*goal) != 0
-        {
+        if trap_BotItemGoalInVisButNotVisible((*bs).entitynum, &(*bs).eye, &(*bs).viewangles, &*goal) != 0 {
             trap_BotGoalName((*bs).teamgoal.number, &mut buf);
             botai_initial_chat!(g, bs, s!("getitem_notthere"), buf.as_ptr(), null_mut::<c_char>());
             trap_BotEnterChat((*bs).cs, (*bs).decisionmaker, CHAT_TELL);
@@ -717,7 +734,8 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
         //check for bot typing status message
         if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime(g) {
             if (*bs).ltgtype == LTG_CAMPORDER {
-                botai_initial_chat!(g, 
+                botai_initial_chat!(
+                    g,
                     bs,
                     s!("camp_start"),
                     EasyClientName((*bs).teammate, netname.as_mut_ptr(), size_of_val(&netname) as c_int),
@@ -745,7 +763,8 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
             //if not arrived yet
             if (*bs).arrive_time == 0.0 {
                 if (*bs).ltgtype == LTG_CAMPORDER {
-                    botai_initial_chat!(g, 
+                    botai_initial_chat!(
+                        g,
                         bs,
                         s!("camp_arrive"),
                         EasyClientName((*bs).teammate, netname.as_mut_ptr(), size_of_val(&netname) as c_int),
@@ -780,7 +799,8 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
                 (*bs).attackcrouch_time = FloatTime(g) - 1.0;
             }
             //make sure the bot is not gonna drown
-            if trap_PointContents(&(*bs).eye, (*bs).entitynum) & (CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA) != 0 {
+            if trap_PointContents(&(*bs).eye, (*bs).entitynum) & (CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA) != 0
+            {
                 if (*bs).ltgtype == LTG_CAMPORDER {
                     botai_initial_chat!(g, bs, s!("camp_stop"), null_mut::<c_char>());
                     trap_BotEnterChat((*bs).cs, (*bs).decisionmaker, CHAT_TELL);
@@ -1173,7 +1193,13 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
 BotLongTermGoal
 ==================
 */
-pub unsafe fn BotLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_int, goal: *mut bot_goal_t, g: &mut Game) -> c_int {
+pub unsafe fn BotLongTermGoal(
+    bs: *mut bot_state_t,
+    tfl: c_int,
+    retreat: c_int,
+    goal: *mut bot_goal_t,
+    g: &mut Game,
+) -> c_int {
     let mut entinfo: aas_entityinfo_t = core::mem::zeroed();
     let mut teammate = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut dir: vec3_t = [0.0; 3];
@@ -1183,7 +1209,8 @@ pub unsafe fn BotLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_int, 
     //if the bot is leading someone and not retreating
     if (*bs).lead_time > 0.0 && retreat == 0 {
         if (*bs).lead_time < FloatTime(g) {
-            botai_initial_chat!(g, 
+            botai_initial_chat!(
+                g,
                 bs,
                 s!("lead_stop"),
                 EasyClientName((*bs).lead_teammate, teammate.as_mut_ptr(), size_of_val(&teammate) as c_int),
@@ -1195,7 +1222,8 @@ pub unsafe fn BotLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_int, 
         }
         //
         if (*bs).leadmessage_time < 0.0 && -(*bs).leadmessage_time < FloatTime(g) {
-            botai_initial_chat!(g, 
+            botai_initial_chat!(
+                g,
                 bs,
                 s!("followme"),
                 EasyClientName((*bs).lead_teammate, teammate.as_mut_ptr(), size_of_val(&teammate) as c_int),
@@ -1229,7 +1257,8 @@ pub unsafe fn BotLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_int, 
         //if backing up towards the team mate
         if (*bs).leadbackup_time > FloatTime(g) {
             if (*bs).leadmessage_time < FloatTime(g) - 20.0 {
-                botai_initial_chat!(g, 
+                botai_initial_chat!(
+                    g,
                     bs,
                     s!("followme"),
                     EasyClientName((*bs).lead_teammate, teammate.as_mut_ptr(), size_of_val(&teammate) as c_int),
@@ -1249,7 +1278,8 @@ pub unsafe fn BotLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_int, 
             //if quite distant from the team mate
             if squaredist > Square(500) {
                 if (*bs).leadmessage_time < FloatTime(g) - 20.0 {
-                    botai_initial_chat!(g, 
+                    botai_initial_chat!(
+                        g,
                         bs,
                         s!("followme"),
                         EasyClientName((*bs).lead_teammate, teammate.as_mut_ptr(), size_of_val(&teammate) as c_int),
@@ -1502,7 +1532,9 @@ pub unsafe fn BotClearPath(bs: *mut bot_state_t, moveresult: *mut bot_moveresult
                 // if holding the right weapon
                 if (*bs).cur_ps.weapon == (*moveresult).weapon {
                     // if the bot is pretty close with it's aim
-                    if InFieldOfVision((*bs).viewangles.as_mut_ptr(), 20.0, (*moveresult).ideal_viewangles.as_mut_ptr()) != 0 {
+                    if InFieldOfVision((*bs).viewangles.as_mut_ptr(), 20.0, (*moveresult).ideal_viewangles.as_mut_ptr())
+                        != 0
+                    {
                         //
                         BotAI_Trace(
                             &mut bsptrace,
@@ -1571,7 +1603,9 @@ pub unsafe fn BotClearPath(bs: *mut bot_state_t, moveresult: *mut bot_moveresult
                 // if holding the right weapon
                 if (*bs).cur_ps.weapon == (*moveresult).weapon {
                     // if the bot is pretty close with it's aim
-                    if InFieldOfVision((*bs).viewangles.as_mut_ptr(), 20.0, (*moveresult).ideal_viewangles.as_mut_ptr()) != 0 {
+                    if InFieldOfVision((*bs).viewangles.as_mut_ptr(), 20.0, (*moveresult).ideal_viewangles.as_mut_ptr())
+                        != 0
+                    {
                         //
                         BotAI_Trace(
                             &mut bsptrace,
@@ -1925,8 +1959,7 @@ pub unsafe fn AINode_Seek_NBG(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         if trap_BotGetSecondGoal((*bs).gs, &mut goal) == 0 {
             trap_BotGetTopGoal((*bs).gs, &mut goal);
         }
-        if trap_BotMovementViewTarget((*bs).ms, &goal, (*bs).tfl, 300.0, &mut target) != 0
-        {
+        if trap_BotMovementViewTarget((*bs).ms, &goal, (*bs).tfl, 300.0, &mut target) != 0 {
             VectorSubtract(target.as_ptr(), (*bs).origin.as_ptr(), dir.as_mut_ptr());
             vectoangles(dir.as_ptr(), (*bs).ideal_viewangles.as_mut_ptr());
         }
@@ -2122,8 +2155,7 @@ pub unsafe fn AINode_Seek_LTG(bs: *mut bot_state_t, g: &mut Game) -> c_int {
             (*bs).ideal_viewangles[2] *= 0.5;
         }
     } else if (*bs).flags & BFL_IDEALVIEWSET == 0 {
-        if trap_BotMovementViewTarget((*bs).ms, &goal, (*bs).tfl, 300.0, &mut target) != 0
-        {
+        if trap_BotMovementViewTarget((*bs).ms, &goal, (*bs).tfl, 300.0, &mut target) != 0 {
             VectorSubtract(target.as_ptr(), (*bs).origin.as_ptr(), dir.as_mut_ptr());
             vectoangles(dir.as_ptr(), (*bs).ideal_viewangles.as_mut_ptr());
         }
@@ -2277,7 +2309,9 @@ pub unsafe fn AINode_Battle_Fight(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         }
     }
     //if the enemy is not visible
-    if BotEntityVisible((*bs).entitynum, (*bs).eye.as_mut_ptr(), (*bs).viewangles.as_mut_ptr(), 360.0, (*bs).enemy) == 0.0 {
+    if BotEntityVisible((*bs).entitynum, (*bs).eye.as_mut_ptr(), (*bs).viewangles.as_mut_ptr(), 360.0, (*bs).enemy)
+        == 0.0
+    {
         if BotWantsToChase(bs, g) != 0 {
             AIEnter_Battle_Chase(bs, s!("battle fight: enemy out of sight"), g);
             return qfalse as c_int;
@@ -2364,7 +2398,9 @@ pub unsafe fn AINode_Battle_Chase(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         return qfalse as c_int;
     }
     //if the enemy is visible
-    if BotEntityVisible((*bs).entitynum, (*bs).eye.as_mut_ptr(), (*bs).viewangles.as_mut_ptr(), 360.0, (*bs).enemy) != 0.0 {
+    if BotEntityVisible((*bs).entitynum, (*bs).eye.as_mut_ptr(), (*bs).viewangles.as_mut_ptr(), 360.0, (*bs).enemy)
+        != 0.0
+    {
         AIEnter_Battle_Fight(bs, s!("battle chase"), g);
         return qfalse as c_int;
     }
@@ -2436,8 +2472,7 @@ pub unsafe fn AINode_Battle_Chase(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         if (*bs).chase_time > FloatTime(g) - 2.0 {
             BotAimAtEnemy(bs, g);
         } else {
-            if trap_BotMovementViewTarget((*bs).ms, &goal, (*bs).tfl, 300.0, &mut target) != 0
-            {
+            if trap_BotMovementViewTarget((*bs).ms, &goal, (*bs).tfl, 300.0, &mut target) != 0 {
                 VectorSubtract(target.as_ptr(), (*bs).origin.as_ptr(), dir.as_mut_ptr());
                 vectoangles(dir.as_ptr(), (*bs).ideal_viewangles.as_mut_ptr());
             } else {
@@ -2528,7 +2563,9 @@ pub unsafe fn AINode_Battle_Retreat(bs: *mut bot_state_t, g: &mut Game) -> c_int
         return qfalse as c_int;
     }
     //update the last time the enemy was visible
-    if BotEntityVisible((*bs).entitynum, (*bs).eye.as_mut_ptr(), (*bs).viewangles.as_mut_ptr(), 360.0, (*bs).enemy) != 0.0 {
+    if BotEntityVisible((*bs).entitynum, (*bs).eye.as_mut_ptr(), (*bs).viewangles.as_mut_ptr(), 360.0, (*bs).enemy)
+        != 0.0
+    {
         (*bs).enemyvisible_time = FloatTime(g);
         VectorCopy(entinfo.origin.as_ptr(), target.as_mut_ptr());
         // if not a player enemy, if attacking an obelisk
@@ -2619,8 +2656,7 @@ pub unsafe fn AINode_Battle_Retreat(bs: *mut bot_state_t, g: &mut Game) -> c_int
         if attack_skill as f64 > 0.3 {
             BotAimAtEnemy(bs, g);
         } else {
-            if trap_BotMovementViewTarget((*bs).ms, &goal, (*bs).tfl, 300.0, &mut target) != 0
-            {
+            if trap_BotMovementViewTarget((*bs).ms, &goal, (*bs).tfl, 300.0, &mut target) != 0 {
                 VectorSubtract(target.as_ptr(), (*bs).origin.as_ptr(), dir.as_mut_ptr());
                 vectoangles(dir.as_ptr(), (*bs).ideal_viewangles.as_mut_ptr());
             } else {
@@ -2696,7 +2732,9 @@ pub unsafe fn AINode_Battle_NBG(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     //map specific code
     BotMapScripts(bs, g);
     //update the last time the enemy was visible
-    if BotEntityVisible((*bs).entitynum, (*bs).eye.as_mut_ptr(), (*bs).viewangles.as_mut_ptr(), 360.0, (*bs).enemy) != 0.0 {
+    if BotEntityVisible((*bs).entitynum, (*bs).eye.as_mut_ptr(), (*bs).viewangles.as_mut_ptr(), 360.0, (*bs).enemy)
+        != 0.0
+    {
         (*bs).enemyvisible_time = FloatTime(g);
         VectorCopy(entinfo.origin.as_ptr(), target.as_mut_ptr());
         // if not a player enemy, if attacking an obelisk
@@ -2754,8 +2792,7 @@ pub unsafe fn AINode_Battle_NBG(bs: *mut bot_state_t, g: &mut Game) -> c_int {
             //&& BotEntityVisible(bs->entitynum, bs->eye, bs->viewangles, 360, bs->enemy)
             BotAimAtEnemy(bs, g);
         } else {
-            if trap_BotMovementViewTarget((*bs).ms, &goal, (*bs).tfl, 300.0, &mut target) != 0
-            {
+            if trap_BotMovementViewTarget((*bs).ms, &goal, (*bs).tfl, 300.0, &mut target) != 0 {
                 VectorSubtract(target.as_ptr(), (*bs).origin.as_ptr(), dir.as_mut_ptr());
                 vectoangles(dir.as_ptr(), (*bs).ideal_viewangles.as_mut_ptr());
             } else {

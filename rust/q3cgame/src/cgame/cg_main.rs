@@ -47,8 +47,19 @@ macro_rules! mp_else {
 /// vmMain: this is the only way control passes into the module.
 // the engine reaches it through the crate root (VM_Create's static modules)
 pub unsafe extern "C" fn vmMain(
-    command: c_int, arg0: c_int, arg1: c_int, arg2: c_int, _arg3: c_int, _arg4: c_int, _arg5: c_int,
-    _arg6: c_int, _arg7: c_int, _arg8: c_int, _arg9: c_int, _arg10: c_int, _arg11: c_int,
+    command: c_int,
+    arg0: c_int,
+    arg1: c_int,
+    arg2: c_int,
+    _arg3: c_int,
+    _arg4: c_int,
+    _arg5: c_int,
+    _arg6: c_int,
+    _arg7: c_int,
+    _arg8: c_int,
+    _arg9: c_int,
+    _arg10: c_int,
+    _arg11: c_int,
 ) -> isize {
     #[cfg_attr(not(missionpack), allow(unused_mut))]
     let mut cx = Cx::entry();
@@ -298,8 +309,10 @@ const cvarTable: [cvarTable_t; CVAR_TABLE_SIZE] = [
     cv!(cg_teamChatHeight, "cg_teamChatHeight", c!("0"), CVAR_ARCHIVE as c_int),
     cv!(cg_forceModel, "cg_forceModel", c!("0"), CVAR_ARCHIVE as c_int),
     cv!(cg_predictItems, "cg_predictItems", c!("1"), CVAR_ARCHIVE as c_int),
-    #[cfg(missionpack)] cv!(cg_deferPlayers, "cg_deferPlayers", c!("0"), CVAR_ARCHIVE as c_int),
-    #[cfg(not(missionpack))] cv!(cg_deferPlayers, "cg_deferPlayers", c!("1"), CVAR_ARCHIVE as c_int),
+    #[cfg(missionpack)]
+    cv!(cg_deferPlayers, "cg_deferPlayers", c!("0"), CVAR_ARCHIVE as c_int),
+    #[cfg(not(missionpack))]
+    cv!(cg_deferPlayers, "cg_deferPlayers", c!("1"), CVAR_ARCHIVE as c_int),
     cv!(cg_drawTeamOverlay, "cg_drawTeamOverlay", c!("0"), CVAR_ARCHIVE as c_int),
     cv!(cg_teamOverlayUserinfo, "teamoverlay", c!("0"), CVAR_ROM as c_int | CVAR_USERINFO as c_int),
     cv!(cg_stats, "cg_stats", c!("0"), 0),
@@ -313,18 +326,40 @@ const cvarTable: [cvarTable_t; CVAR_TABLE_SIZE] = [
     cv!(cg_paused, "cl_paused", c!("0"), CVAR_ROM as c_int),
     cv!(cg_blood, "com_blood", c!("1"), CVAR_ARCHIVE as c_int),
     cv!(cg_synchronousClients, "g_synchronousClients", c!("0"), 0), // communicated by systeminfo
-    #[cfg(missionpack)] cv!(cg_redTeamName, "g_redteam", DEFAULT_REDTEAM_NAME.as_ptr() as *const c_char, CVAR_ARCHIVE as c_int | CVAR_SERVERINFO as c_int | CVAR_USERINFO as c_int),
-    #[cfg(missionpack)] cv!(cg_blueTeamName, "g_blueteam", DEFAULT_BLUETEAM_NAME.as_ptr() as *const c_char, CVAR_ARCHIVE as c_int | CVAR_SERVERINFO as c_int | CVAR_USERINFO as c_int),
-    #[cfg(missionpack)] cv!(cg_currentSelectedPlayer, "cg_currentSelectedPlayer", c!("0"), CVAR_ARCHIVE as c_int),
-    #[cfg(missionpack)] cv!(cg_currentSelectedPlayerName, "cg_currentSelectedPlayerName", c!(""), CVAR_ARCHIVE as c_int),
-    #[cfg(missionpack)] cv!(cg_singlePlayer, "ui_singlePlayerActive", c!("0"), CVAR_USERINFO as c_int),
-    #[cfg(missionpack)] cv!(cg_enableDust, "g_enableDust", c!("0"), CVAR_SERVERINFO as c_int),
-    #[cfg(missionpack)] cv!(cg_enableBreath, "g_enableBreath", c!("0"), CVAR_SERVERINFO as c_int),
-    #[cfg(missionpack)] cv!(cg_singlePlayerActive, "ui_singlePlayerActive", c!("0"), CVAR_USERINFO as c_int),
-    #[cfg(missionpack)] cv!(cg_recordSPDemo, "ui_recordSPDemo", c!("0"), CVAR_ARCHIVE as c_int),
-    #[cfg(missionpack)] cv!(cg_recordSPDemoName, "ui_recordSPDemoName", c!(""), CVAR_ARCHIVE as c_int),
-    #[cfg(missionpack)] cv!(cg_obeliskRespawnDelay, "g_obeliskRespawnDelay", c!("10"), CVAR_SERVERINFO as c_int),
-    #[cfg(missionpack)] cv!(cg_hudFiles, "cg_hudFiles", c!("ui/hud.txt"), CVAR_ARCHIVE as c_int),
+    #[cfg(missionpack)]
+    cv!(
+        cg_redTeamName,
+        "g_redteam",
+        DEFAULT_REDTEAM_NAME.as_ptr() as *const c_char,
+        CVAR_ARCHIVE as c_int | CVAR_SERVERINFO as c_int | CVAR_USERINFO as c_int
+    ),
+    #[cfg(missionpack)]
+    cv!(
+        cg_blueTeamName,
+        "g_blueteam",
+        DEFAULT_BLUETEAM_NAME.as_ptr() as *const c_char,
+        CVAR_ARCHIVE as c_int | CVAR_SERVERINFO as c_int | CVAR_USERINFO as c_int
+    ),
+    #[cfg(missionpack)]
+    cv!(cg_currentSelectedPlayer, "cg_currentSelectedPlayer", c!("0"), CVAR_ARCHIVE as c_int),
+    #[cfg(missionpack)]
+    cv!(cg_currentSelectedPlayerName, "cg_currentSelectedPlayerName", c!(""), CVAR_ARCHIVE as c_int),
+    #[cfg(missionpack)]
+    cv!(cg_singlePlayer, "ui_singlePlayerActive", c!("0"), CVAR_USERINFO as c_int),
+    #[cfg(missionpack)]
+    cv!(cg_enableDust, "g_enableDust", c!("0"), CVAR_SERVERINFO as c_int),
+    #[cfg(missionpack)]
+    cv!(cg_enableBreath, "g_enableBreath", c!("0"), CVAR_SERVERINFO as c_int),
+    #[cfg(missionpack)]
+    cv!(cg_singlePlayerActive, "ui_singlePlayerActive", c!("0"), CVAR_USERINFO as c_int),
+    #[cfg(missionpack)]
+    cv!(cg_recordSPDemo, "ui_recordSPDemo", c!("0"), CVAR_ARCHIVE as c_int),
+    #[cfg(missionpack)]
+    cv!(cg_recordSPDemoName, "ui_recordSPDemoName", c!(""), CVAR_ARCHIVE as c_int),
+    #[cfg(missionpack)]
+    cv!(cg_obeliskRespawnDelay, "g_obeliskRespawnDelay", c!("10"), CVAR_SERVERINFO as c_int),
+    #[cfg(missionpack)]
+    cv!(cg_hudFiles, "cg_hudFiles", c!("ui/hud.txt"), CVAR_ARCHIVE as c_int),
     cv!(cg_cameraOrbit, "cg_cameraOrbit", c!("0"), CVAR_CHEAT as c_int),
     cv!(cg_cameraOrbitDelay, "cg_cameraOrbitDelay", c!("50"), CVAR_ARCHIVE as c_int),
     cv!(cg_timescaleFadeEnd, "cg_timescaleFadeEnd", c!("1"), 0),
@@ -333,7 +368,6 @@ const cvarTable: [cvarTable_t; CVAR_TABLE_SIZE] = [
     cv!(cg_scorePlum, "cg_scorePlums", c!("1"), CVAR_USERINFO as c_int | CVAR_ARCHIVE as c_int),
     cv!(cg_smoothClients, "cg_smoothClients", c!("0"), CVAR_USERINFO as c_int | CVAR_ARCHIVE as c_int),
     cv!(cg_cameraMode, "com_cameraMode", c!("0"), CVAR_CHEAT as c_int),
-
     cv!(pmove_fixed, "pmove_fixed", c!("0"), 0),
     cv!(pmove_msec, "pmove_msec", c!("8"), 0),
     cv!(cg_noTaunt, "cg_noTaunt", c!("0"), CVAR_ARCHIVE as c_int),
@@ -345,7 +379,6 @@ const cvarTable: [cvarTable_t; CVAR_TABLE_SIZE] = [
     cv!(cg_oldPlasma, "cg_oldPlasma", c!("1"), CVAR_ARCHIVE as c_int),
     cv!(cg_trueLightning, "cg_trueLightning", c!("0.0"), CVAR_ARCHIVE as c_int),
     //	{ &cg_pmove_fixed, "cg_pmove_fixed", "0", CVAR_USERINFO | CVAR_ARCHIVE }
-
 ];
 
 /// The vmCvar_t of a cvarTable entry
@@ -556,7 +589,6 @@ unsafe fn CG_RegisterSounds(mut cx: Cx) {
     }
 
     if cx.cgs.gametype >= GT_TEAM || cx.cv.cg_buildScript.integer != 0 {
-
         cx.cgs.media.captureAwardSound = trap_S_RegisterSound(c"sound/teamplay/flagcapture_yourteam.wav", true);
         cx.cgs.media.redLeadsSound = trap_S_RegisterSound(c"sound/feedback/redleads.wav", true);
         cx.cgs.media.blueLeadsSound = trap_S_RegisterSound(c"sound/feedback/blueleads.wav", true);
@@ -1011,7 +1043,6 @@ unsafe fn CG_RegisterGraphics(mut cx: Cx) {
         cx.cgs.media.invulnerabilityJuicedModel = trap_R_RegisterModel(c"models/powerups/shield/juicer.md3");
         cx.cgs.media.medkitUsageModel = trap_R_RegisterModel(c"models/powerups/regen.md3");
         cx.cgs.media.heartShader = trap_R_RegisterShaderNoMip(c"ui/assets/statusbar/selectedhealth.tga");
-
     }
 
     cx.cgs.media.invulnerabilityPowerupModel = trap_R_RegisterModel(c"models/powerups/shield/shield.md3");
@@ -1098,7 +1129,6 @@ unsafe fn CG_RegisterGraphics(mut cx: Cx) {
         trap_R_RegisterModel(c"models/players/janet/lower.md3");
         trap_R_RegisterModel(c"models/players/janet/upper.md3");
         trap_R_RegisterModel(c"models/players/heads/janet/janet.md3");
-
     }
     CG_ClearParticles(cx);
     /*
@@ -1420,10 +1450,9 @@ mod mp {
             trap_Error(cstr(va!(c!("^3menu file not found: %s, using default\n"), menuFile)));
             len = trap_FS_FOpenFile(c"ui/hud.txt", Some(&mut f), FS_READ);
             if f == 0 {
-                trap_Error(cstr(va!(
-                    c!("^1default menu file not found: ui/hud.txt, unable to continue!\n"),
-                    menuFile,
-                )));
+                trap_Error(cstr(
+                    va!(c!("^1default menu file not found: ui/hud.txt, unable to continue!\n"), menuFile,),
+                ));
             }
         }
 

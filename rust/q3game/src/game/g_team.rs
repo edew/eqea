@@ -46,8 +46,6 @@ pub struct teamgame_s {
 }
 pub type teamgame_t = teamgame_s;
 
-
-
 /// FOFS(x): the offset of a gentity_t field
 macro_rules! FOFS {
     ($f:ident) => {
@@ -55,10 +53,14 @@ macro_rules! FOFS {
     };
 }
 
-
 extern "C" {
     // TeamplayInfoMessage sorts with libc's qsort, as the C.
-    fn qsort(base: *mut c_void, nmemb: usize, size: usize, compar: Option<unsafe extern "C" fn(*const c_void, *const c_void) -> c_int>);
+    fn qsort(
+        base: *mut c_void,
+        nmemb: usize,
+        size: usize,
+        compar: Option<unsafe extern "C" fn(*const c_void, *const c_void) -> c_int>,
+    );
 }
 
 // The C's message formats `"%s" S_COLOR_WHITE " ..."` are written below
@@ -122,9 +124,11 @@ pub unsafe fn PrintMsg_fmt(ent: *mut gentity_t, f: Fmt) {
         *p = b'\'' as c_char;
     }
 
-    trap_SendServerCommand(if ent.is_null() { -1 } else { ent.offset_from(addr_of_mut!(g_entities) as *mut gentity_t) as c_int }, cs(va!(c!("print \"%s\""), msg.as_ptr())));
+    trap_SendServerCommand(
+        if ent.is_null() { -1 } else { ent.offset_from(addr_of_mut!(g_entities) as *mut gentity_t) as c_int },
+        cs(va!(c!("print \"%s\""), msg.as_ptr())),
+    );
 }
-
 
 /*
 ==============
@@ -186,8 +190,10 @@ pub unsafe extern "C" fn OnSameTeam(ent1: *mut gentity_t, ent2: *mut gentity_t) 
     qfalse
 }
 
-static ctfFlagStatusRemap: [c_char; 5] = [b'0' as c_char, b'1' as c_char, b'*' as c_char, b'*' as c_char, b'2' as c_char];
-static oneFlagStatusRemap: [c_char; 5] = [b'0' as c_char, b'1' as c_char, b'2' as c_char, b'3' as c_char, b'4' as c_char];
+static ctfFlagStatusRemap: [c_char; 5] =
+    [b'0' as c_char, b'1' as c_char, b'*' as c_char, b'*' as c_char, b'2' as c_char];
+static oneFlagStatusRemap: [c_char; 5] =
+    [b'0' as c_char, b'1' as c_char, b'2' as c_char, b'3' as c_char, b'4' as c_char];
 
 /// `table[status]`. A status outside the table (the -1 Team_InitGame
 /// stores, see the module doc) reads outside it in the C; here it gives
@@ -294,7 +300,12 @@ Note that bonuses are not cumulative.  You get one, they are in importance
 order.
 ================
 */
-pub unsafe fn Team_FragBonuses(targ: *mut gentity_t, _inflictor: *mut gentity_t, attacker: *mut gentity_t, g: &mut Game) {
+pub unsafe fn Team_FragBonuses(
+    targ: *mut gentity_t,
+    _inflictor: *mut gentity_t,
+    attacker: *mut gentity_t,
+    g: &mut Game,
+) {
     let ents = addr_of_mut!(g_entities) as *mut gentity_t;
     let mut i: c_int;
     let mut ent: *mut gentity_t;
@@ -366,7 +377,8 @@ pub unsafe fn Team_FragBonuses(targ: *mut gentity_t, _inflictor: *mut gentity_t,
         AddScore(
             attacker,
             (*targ).r.currentOrigin.as_mut_ptr(),
-            CTF_FRAG_CARRIER_BONUS.wrapping_mul(tokens).wrapping_mul(tokens), g
+            CTF_FRAG_CARRIER_BONUS.wrapping_mul(tokens).wrapping_mul(tokens),
+            g,
         );
         (*acl).pers.teamState.fragcarrier = (*acl).pers.teamState.fragcarrier.wrapping_add(1);
         print_msg!(null_mut(), c!("%s^7 fragged %s's skull carrier!\n"), (*acl).pers.netname.as_ptr(), TeamName(team));
@@ -822,7 +834,9 @@ pub unsafe fn Team_TouchOurFlag(ent: *mut gentity_t, other: *mut gentity_t, team
                 (*pcl).ps.eFlags &= !EF_AWARDS;
                 (*pcl).ps.eFlags |= EF_AWARD_ASSIST;
                 (*pcl).rewardTime = g.level.time.wrapping_add(REWARD_SPRITE_TIME);
-            } else if (*pcl).pers.teamState.lastfraggedcarrier + CTF_FRAG_CARRIER_ASSIST_TIMEOUT as f32 > g.level.time as f32 {
+            } else if (*pcl).pers.teamState.lastfraggedcarrier + CTF_FRAG_CARRIER_ASSIST_TIMEOUT as f32
+                > g.level.time as f32
+            {
                 AddScore(player, (*ent).r.currentOrigin.as_mut_ptr(), CTF_FRAG_CARRIER_ASSIST_BONUS, g);
                 (*ocl).pers.teamState.assists = (*ocl).pers.teamState.assists.wrapping_add(1);
                 let p = &mut (*pcl).ps.persistant[PERS_ASSIST_COUNT as usize];
@@ -859,12 +873,7 @@ pub unsafe fn Team_TouchEnemyFlag(ent: *mut gentity_t, other: *mut gentity_t, te
             Team_SetFlagStatus(TEAM_FREE as c_int, FLAG_TAKEN_BLUE, g);
         }
     } else {
-        print_msg!(
-            null_mut(),
-            c!("%s^7 got the %s flag!\n"),
-            (*(*other).client).pers.netname.as_ptr(),
-            TeamName(team),
-        );
+        print_msg!(null_mut(), c!("%s^7 got the %s flag!\n"), (*(*other).client).pers.netname.as_ptr(), TeamName(team),);
 
         if team == TEAM_RED as c_int {
             (*cl).ps.powerups[PW_REDFLAG as usize] = c_int::MAX; // flags never expire
@@ -1076,7 +1085,13 @@ SelectCTFSpawnPoint
 
 ============
 */
-pub unsafe fn SelectCTFSpawnPoint(team: team_t, teamstate: c_int, origin: *mut vec_t, angles: *mut vec_t, g: &mut Game) -> *mut gentity_t {
+pub unsafe fn SelectCTFSpawnPoint(
+    team: team_t,
+    teamstate: c_int,
+    origin: *mut vec_t,
+    angles: *mut vec_t,
+    g: &mut Game,
+) -> *mut gentity_t {
     let spot = SelectRandomTeamSpawnPoint(teamstate, team, g);
 
     if spot.is_null() {
@@ -1101,7 +1116,7 @@ unsafe extern "C" fn SortClients(a: *const c_void, b: *const c_void) -> c_int {
 TeamplayLocationsMessage
 
 Format:
-	clientNum location health armor weapon powerups
+    clientNum location health armor weapon powerups
 
 ==================
 */
@@ -1308,7 +1323,8 @@ unsafe fn ObeliskDie(
     _inflictor: *mut gentity_t,
     attacker: *mut gentity_t,
     _damage: c_int,
-    _mod: c_int, g: &mut Game
+    _mod: c_int,
+    g: &mut Game,
 ) {
     let otherTeam = OtherTeam((*self_).spawnflags);
     AddTeamScore((*self_).s.pos.trBase.as_mut_ptr(), otherTeam, 1, g);
@@ -1436,7 +1452,14 @@ pub unsafe fn SpawnObelisk(origin: *mut vec_t, team: c_int, spawnflags: c_int, g
 
         // drop to floor
         VectorSet(dest.as_mut_ptr(), (*ent).s.origin[0], (*ent).s.origin[1], (*ent).s.origin[2] - 4096.0);
-        tr = trap_Trace(&(*ent).s.origin, Some(&(*ent).r.mins), Some(&(*ent).r.maxs), &dest, (*ent).s.number, MASK_SOLID);
+        tr = trap_Trace(
+            &(*ent).s.origin,
+            Some(&(*ent).r.mins),
+            Some(&(*ent).r.maxs),
+            &dest,
+            (*ent).s.number,
+            MASK_SOLID,
+        );
         if tr.startsolid != 0 {
             (*ent).s.origin[2] -= 1.0;
             g_printf!(c!("SpawnObelisk: %s startsolid at %s\n"), (*ent).classname, vtos((*ent).s.origin.as_ptr(), g));
@@ -1519,7 +1542,8 @@ pub unsafe fn SP_team_neutralobelisk(ent: *mut gentity_t, g: &mut Game) {
     }
     (*ent).s.eType = ET_TEAM as c_int;
     if g_gametype.integer == GT_HARVESTER as c_int {
-        g.neutralObelisk = EntIdx::of(SpawnObelisk((*ent).s.origin.as_mut_ptr(), TEAM_FREE as c_int, (*ent).spawnflags, g));
+        g.neutralObelisk =
+            EntIdx::of(SpawnObelisk((*ent).s.origin.as_mut_ptr(), TEAM_FREE as c_int, (*ent).spawnflags, g));
         (*g.neutralObelisk.ptr()).spawnflags = TEAM_FREE as c_int;
     }
     (*ent).s.modelindex = TEAM_FREE as c_int;

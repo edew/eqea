@@ -42,7 +42,6 @@ pub struct driverinfo_t {
     numstrings: c_int,
 }
 
-
 /*
 =================
 DriverInfo_Event
@@ -78,15 +77,11 @@ unsafe fn DriverInfo_MenuDraw(ui: &mut Ui) {
     UI_DrawString(ui, 320, 80 + 16, g.vendor_string.as_ptr(), UI_CENTER | UI_SMALLFONT, normal);
     UI_DrawString(ui, 320, 96 + 16, g.version_string.as_ptr(), UI_CENTER | UI_SMALLFONT, normal);
     UI_DrawString(ui, 320, 112 + 16, g.renderer_string.as_ptr(), UI_CENTER | UI_SMALLFONT, normal);
-    UI_DrawString(ui, 
+    UI_DrawString(
+        ui,
         320,
         152 + 16,
-        va!(
-            c!("color(%d-bits) Z(%d-bits) stencil(%d-bits)"),
-            g.colorBits,
-            g.depthBits,
-            g.stencilBits,
-        ),
+        va!(c!("color(%d-bits) Z(%d-bits) stencil(%d-bits)"), g.colorBits, g.depthBits, g.stencilBits,),
         UI_CENTER | UI_SMALLFONT,
         normal,
     );
@@ -229,7 +224,8 @@ const GRAPHICSOPTIONS_ACCEPT0: *const c_char = c!("menu/art/accept_0");
 const GRAPHICSOPTIONS_ACCEPT1: *const c_char = c!("menu/art/accept_1");
 
 #[used]
-static s_drivers: Table<[*const c_char; 3]> = Table([OPENGL_DRIVER_NAME.as_ptr() as *const c_char, _3DFX_DRIVER_NAME.as_ptr() as *const c_char, null()]);
+static s_drivers: Table<[*const c_char; 3]> =
+    Table([OPENGL_DRIVER_NAME.as_ptr() as *const c_char, _3DFX_DRIVER_NAME.as_ptr() as *const c_char, null()]);
 
 const ID_BACK2: c_int = 101;
 const ID_LIST: c_int = 103;
@@ -289,7 +285,7 @@ struct InitialVideoOptions_s {
     extensions: qboolean,
 }
 
-const fn ivo( 
+const fn ivo(
     mode: c_int,
     fullscreen: qboolean,
     tq: c_int,
@@ -301,7 +297,18 @@ const fn ivo(
     driver: c_int,
     extensions: qboolean,
 ) -> InitialVideoOptions_s {
-    InitialVideoOptions_s { mode, fullscreen, tq, lighting, colordepth, texturebits, geometry, filter, driver, extensions }
+    InitialVideoOptions_s {
+        mode,
+        fullscreen,
+        tq,
+        lighting,
+        colordepth,
+        texturebits,
+        geometry,
+        filter,
+        driver,
+        extensions,
+    }
 }
 
 #[used]
@@ -668,7 +675,8 @@ pub unsafe fn GraphicsOptions_MenuInit(ui: &mut Ui) -> Box<graphicsoptions_t> {
     static tq_names: Table<[*const c_char; 4]> = Table([c!("Default"), c!("16 bit"), c!("32 bit"), null()]);
 
     #[used]
-    static s_graphics_options_names: Table<[*const c_char; 6]> = Table([c!("High Quality"), c!("Normal"), c!("Fast"), c!("Fastest"), c!("Custom"), null()]);
+    static s_graphics_options_names: Table<[*const c_char; 6]> =
+        Table([c!("High Quality"), c!("Normal"), c!("Fast"), c!("Fastest"), c!("Custom"), null()]);
 
     #[used]
     static lighting_names: Table<[*const c_char; 3]> = Table([c!("Lightmap"), c!("Vertex"), null()]);
@@ -737,9 +745,21 @@ pub unsafe fn GraphicsOptions_MenuInit(ui: &mut Ui) -> Box<graphicsoptions_t> {
     g.framer.height = 334;
 
     GraphicsOptions_Tab(&mut g.graphics, QMF_RIGHT_JUSTIFY, ID_GRAPHICS, 240 - 2 * PROP_HEIGHT, c!("GRAPHICS"));
-    GraphicsOptions_Tab(&mut g.display, QMF_RIGHT_JUSTIFY | QMF_PULSEIFFOCUS, ID_DISPLAY, 240 - PROP_HEIGHT, c!("DISPLAY"));
+    GraphicsOptions_Tab(
+        &mut g.display,
+        QMF_RIGHT_JUSTIFY | QMF_PULSEIFFOCUS,
+        ID_DISPLAY,
+        240 - PROP_HEIGHT,
+        c!("DISPLAY"),
+    );
     GraphicsOptions_Tab(&mut g.sound, QMF_RIGHT_JUSTIFY | QMF_PULSEIFFOCUS, ID_SOUND, 240, c!("SOUND"));
-    GraphicsOptions_Tab(&mut g.network, QMF_RIGHT_JUSTIFY | QMF_PULSEIFFOCUS, ID_NETWORK, 240 + PROP_HEIGHT, c!("NETWORK"));
+    GraphicsOptions_Tab(
+        &mut g.network,
+        QMF_RIGHT_JUSTIFY | QMF_PULSEIFFOCUS,
+        ID_NETWORK,
+        240 + PROP_HEIGHT,
+        c!("NETWORK"),
+    );
 
     let mut y = 240 - 6 * (BIGCHAR_HEIGHT + 2);
     GraphicsOptions_Spin(&mut g.list, c!("Graphics Settings:"), y, s_graphics_options_names.as_ptr() as _);
@@ -885,5 +905,9 @@ pub unsafe fn UI_GraphicsOptionsMenu(ui: &mut Ui) {
     let mut s_graphicsoptions_box = GraphicsOptions_MenuInit(ui);
     let s_graphicsoptions: *mut graphicsoptions_t = &raw mut *s_graphicsoptions_box;
     UI_PushMenu(ui, Menu::from(s_graphicsoptions_box));
-    Menu_SetCursorToItem(ui, addr_of_mut!((*s_graphicsoptions).menu), addr_of_mut!((*s_graphicsoptions).graphics) as *mut c_void);
+    Menu_SetCursorToItem(
+        ui,
+        addr_of_mut!((*s_graphicsoptions).menu),
+        addr_of_mut!((*s_graphicsoptions).graphics) as *mut c_void,
+    );
 }

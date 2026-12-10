@@ -4,16 +4,12 @@
 use std::ffi::c_int;
 use std::ptr::null_mut;
 
-use super::load::{
-    cm, cm_noCurves, cms, CM_ClipHandleToModel,
-    CM_ModelBounds, CM_TempBoxModel,
-};
+use super::load::{cm, cm_noCurves, cms, CM_ClipHandleToModel, CM_ModelBounds, CM_TempBoxModel};
 use super::patch::{CM_PositionTestInPatchCollide, CM_TraceThroughPatchCollide};
 use super::test::{CM_BoxLeafnums_r, CM_StoreLeafs};
 use super::*;
 use crate::sys::{
-    cLeaf_t, cPatch_t, cbrush_t, cbrushside_t, cplane_t, leafList_t, sphere_t, traceWork_t,
-    trace_t, vec3_t,
+    cLeaf_t, cPatch_t, cbrush_t, cbrushside_t, cplane_t, leafList_t, sphere_t, traceWork_t, trace_t, vec3_t,
 };
 
 const RADIUS_EPSILON: f32 = 1.0;
@@ -39,12 +35,7 @@ pub unsafe fn TransposeMatrix(matrix: *mut vec3_t, transpose: *mut vec3_t) {
 }
 
 pub unsafe fn CreateRotationMatrix(angles: *const f32, matrix: *mut vec3_t) {
-    AngleVectors(
-        angles,
-        (*matrix.add(0)).as_mut_ptr(),
-        (*matrix.add(1)).as_mut_ptr(),
-        (*matrix.add(2)).as_mut_ptr(),
-    );
+    AngleVectors(angles, (*matrix.add(0)).as_mut_ptr(), (*matrix.add(1)).as_mut_ptr(), (*matrix.add(2)).as_mut_ptr());
     // VectorInverse
     let m1 = &mut *matrix.add(1);
     m1[0] = -m1[0];
@@ -52,23 +43,13 @@ pub unsafe fn CreateRotationMatrix(angles: *const f32, matrix: *mut vec3_t) {
     m1[2] = -m1[2];
 }
 
-pub unsafe fn CM_ProjectPointOntoVector(
-    point: *mut f32,
-    v_start: *mut f32,
-    v_dir: *mut f32,
-    v_proj: *mut f32,
-) {
+pub unsafe fn CM_ProjectPointOntoVector(point: *mut f32, v_start: *mut f32, v_dir: *mut f32, v_proj: *mut f32) {
     let p_vec = sub(v3(point), v3(v_start));
     // project onto the directional vector for this segment
     *(v_proj as *mut vec3_t) = ma(v3(v_start), dot(&p_vec, v3(v_dir)), v3(v_dir));
 }
 
-pub unsafe fn CM_DistanceFromLineSquared(
-    p: *mut f32,
-    lp1: *mut f32,
-    lp2: *mut f32,
-    dir: *mut f32,
-) -> f32 {
+pub unsafe fn CM_DistanceFromLineSquared(p: *mut f32, lp1: *mut f32, lp2: *mut f32, dir: *mut f32) -> f32 {
     let mut proj = [0f32; 3];
     CM_ProjectPointOntoVector(p, lp1, dir, proj.as_mut_ptr());
     let (p, lp1, lp2) = (v3(p), v3(lp1), v3(lp2));
@@ -177,17 +158,13 @@ pub unsafe fn CM_TestBoxInBrush(tw: *mut traceWork_t, brush: *mut cbrush_t) {
 /// points at its own hunk block.
 #[inline]
 pub(crate) unsafe fn leaf_brush(leaf: *const cLeaf_t, k: c_int) -> *mut cbrush_t {
-    let brushnum = *cm
-        .leafbrushes
-        .wrapping_offset((*leaf).firstLeafBrush.wrapping_add(k) as isize);
+    let brushnum = *cm.leafbrushes.wrapping_offset((*leaf).firstLeafBrush.wrapping_add(k) as isize);
     cm.brushes.offset(brushnum as isize)
 }
 
 #[inline]
 pub(crate) unsafe fn leaf_patch(leaf: *const cLeaf_t, k: c_int) -> *mut cPatch_t {
-    let surfnum = *cm
-        .leafsurfaces
-        .wrapping_offset((*leaf).firstLeafSurface.wrapping_add(k) as isize);
+    let surfnum = *cm.leafsurfaces.wrapping_offset((*leaf).firstLeafSurface.wrapping_add(k) as isize);
     *cm.surfaces.offset(surfnum as isize)
 }
 
@@ -262,11 +239,7 @@ pub unsafe fn CM_TestCapsuleInCapsule(tw: *mut traceWork_t, model: c_int) {
     let (offset, symetric_size) = symmetric(&mins, &maxs);
     let halfwidth = symetric_size[1][0];
     let halfheight = symetric_size[1][2];
-    let radius = if halfwidth > halfheight {
-        halfheight
-    } else {
-        halfwidth
-    };
+    let radius = if halfwidth > halfheight { halfheight } else { halfwidth };
     let offs = halfheight - radius;
 
     let r = (tw.sphere.radius + radius) * (tw.sphere.radius + radius);
@@ -325,11 +298,7 @@ unsafe fn swap_box_and_capsule(tw: &mut traceWork_t, model: c_int) -> *mut cLeaf
 
     // replace the bounding box with the capsule
     tw.sphere.use_ = 1;
-    tw.sphere.radius = if size[1][0] > size[1][2] {
-        size[1][2]
-    } else {
-        size[1][0]
-    };
+    tw.sphere.radius = if size[1][0] > size[1][2] { size[1][2] } else { size[1][0] };
     tw.sphere.halfheight = size[1][2];
     tw.sphere.offset = [0.0, 0.0, size[1][2] - tw.sphere.radius];
 
@@ -428,23 +397,16 @@ pub unsafe fn CM_TraceThroughBrush(tw: *mut traceWork_t, brush: *mut cbrush_t) {
             // find the closest point on the capsule to the plane
             let t = dot(&(*plane).normal, &tw.sphere.offset);
             let (startp, endp) = if t > 0.0 {
-                (
-                    sub(&tw.start, &tw.sphere.offset),
-                    sub(&tw.end, &tw.sphere.offset),
-                )
+                (sub(&tw.start, &tw.sphere.offset), sub(&tw.end, &tw.sphere.offset))
             } else {
-                (
-                    add(&tw.start, &tw.sphere.offset),
-                    add(&tw.end, &tw.sphere.offset),
-                )
+                (add(&tw.start, &tw.sphere.offset), add(&tw.end, &tw.sphere.offset))
             };
 
             d1 = dot(&startp, &(*plane).normal) - dist;
             d2 = dot(&endp, &(*plane).normal) - dist;
         } else {
             // adjust the plane distance apropriately for mins/maxs
-            let dist =
-                (*plane).dist - dot(&tw.offsets[(*plane).signbits as usize], &(*plane).normal);
+            let dist = (*plane).dist - dot(&tw.offsets[(*plane).signbits as usize], &(*plane).normal);
 
             d1 = dot(&tw.start, &(*plane).normal) - dist;
             d2 = dot(&tw.end, &(*plane).normal) - dist;
@@ -603,8 +565,7 @@ pub unsafe fn CM_TraceThroughSphere(
     let v1 = sub(&start, &origin);
     // dir is normalized so a = 1
     let b = 2.0f32 * (dir[0] * v1[0] + dir[1] * v1[1] + dir[2] * v1[2]);
-    let c = v1[0] * v1[0] + v1[1] * v1[1] + v1[2] * v1[2]
-        - (radius + RADIUS_EPSILON) * (radius + RADIUS_EPSILON);
+    let c = v1[0] * v1[0] + v1[1] * v1[1] + v1[2] * v1[2] - (radius + RADIUS_EPSILON) * (radius + RADIUS_EPSILON);
 
     let d = b * b - 4.0f32 * c;
     if d > 0.0 {
@@ -665,12 +626,7 @@ pub unsafe fn CM_TraceThroughVerticalCylinder(
     }
     let mut dir = sub(&end2d, &start2d);
     let length = VectorNormalize(dir.as_mut_ptr());
-    let l1 = CM_DistanceFromLineSquared(
-        org2d.as_mut_ptr(),
-        start2d.as_mut_ptr(),
-        end2d.as_mut_ptr(),
-        dir.as_mut_ptr(),
-    );
+    let l1 = CM_DistanceFromLineSquared(org2d.as_mut_ptr(), start2d.as_mut_ptr(), end2d.as_mut_ptr(), dir.as_mut_ptr());
     let v1 = sub(&end2d, &org2d);
     let l2 = length_squared(&v1);
     // if no intersection with the cylinder and the end point is at least an epsilon away
@@ -704,9 +660,7 @@ pub unsafe fn CM_TraceThroughVerticalCylinder(
             let dir = sub(&end, &start);
             let mut intersection = ma(&start, fraction, &dir);
             // if the intersection is between the cylinder lower and upper bound
-            if intersection[2] <= origin[2] + halfheight
-                && intersection[2] >= origin[2] - halfheight
-            {
+            if intersection[2] <= origin[2] + halfheight && intersection[2] >= origin[2] - halfheight {
                 tw.trace.fraction = fraction;
                 let mut dir = sub(&intersection, &origin);
                 dir[2] = 0.0;
@@ -748,11 +702,7 @@ pub unsafe fn CM_TraceCapsuleThroughCapsule(tw: *mut traceWork_t, model: c_int) 
     let (mut offset, symetric_size) = symmetric(&mins, &maxs);
     let halfwidth = symetric_size[1][0];
     let halfheight = symetric_size[1][2];
-    let mut radius = if halfwidth > halfheight {
-        halfheight
-    } else {
-        halfwidth
-    };
+    let mut radius = if halfwidth > halfheight { halfheight } else { halfwidth };
     let offs = halfheight - radius;
     let mut top = offset;
     top[2] += offs;
@@ -769,31 +719,12 @@ pub unsafe fn CM_TraceCapsuleThroughCapsule(tw: *mut traceWork_t, model: c_int) 
             // test for collisions between the cylinders
             let mut s = twr.start;
             let mut e = twr.end;
-            CM_TraceThroughVerticalCylinder(
-                tw,
-                offset.as_mut_ptr(),
-                radius,
-                h,
-                s.as_mut_ptr(),
-                e.as_mut_ptr(),
-            );
+            CM_TraceThroughVerticalCylinder(tw, offset.as_mut_ptr(), radius, h, s.as_mut_ptr(), e.as_mut_ptr());
         }
     }
     // test for collision between the spheres
-    CM_TraceThroughSphere(
-        tw,
-        top.as_mut_ptr(),
-        radius,
-        startbottom.as_mut_ptr(),
-        endbottom.as_mut_ptr(),
-    );
-    CM_TraceThroughSphere(
-        tw,
-        bottom.as_mut_ptr(),
-        radius,
-        starttop.as_mut_ptr(),
-        endtop.as_mut_ptr(),
-    );
+    CM_TraceThroughSphere(tw, top.as_mut_ptr(), radius, startbottom.as_mut_ptr(), endbottom.as_mut_ptr());
+    CM_TraceThroughSphere(tw, bottom.as_mut_ptr(), radius, starttop.as_mut_ptr(), endtop.as_mut_ptr());
 }
 
 /// bounding box vs. capsule collision
@@ -802,14 +733,7 @@ pub unsafe fn CM_TraceBoundingBoxThroughCapsule(tw: *mut traceWork_t, model: c_i
     CM_TraceThroughLeaf(tw, leaf);
 }
 
-unsafe fn trace_through_tree(
-    tw: *mut traceWork_t,
-    num: c_int,
-    p1f: f32,
-    p2f: f32,
-    p1: [f32; 3],
-    p2: [f32; 3],
-) {
+unsafe fn trace_through_tree(tw: *mut traceWork_t, num: c_int, p1f: f32, p2f: f32, p1: [f32; 3], p2: [f32; 3]) {
     if (*tw).trace.fraction <= p1f {
         return; // already hit something nearer
     }
@@ -876,11 +800,7 @@ unsafe fn trace_through_tree(
     }
 
     let midf = p1f + (p2f - p1f) * frac;
-    let mid = [
-        p1[0] + frac * (p2[0] - p1[0]),
-        p1[1] + frac * (p2[1] - p1[1]),
-        p1[2] + frac * (p2[2] - p1[2]),
-    ];
+    let mid = [p1[0] + frac * (p2[0] - p1[0]), p1[1] + frac * (p2[1] - p1[1]), p1[2] + frac * (p2[2] - p1[2])];
 
     trace_through_tree(tw, (*node).children[side], p1f, midf, p1, mid);
 
@@ -893,11 +813,7 @@ unsafe fn trace_through_tree(
     }
 
     let midf = p1f + (p2f - p1f) * frac2;
-    let mid = [
-        p1[0] + frac2 * (p2[0] - p1[0]),
-        p1[1] + frac2 * (p2[1] - p1[1]),
-        p1[2] + frac2 * (p2[2] - p1[2]),
-    ];
+    let mid = [p1[0] + frac2 * (p2[0] - p1[0]), p1[1] + frac2 * (p2[1] - p1[1]), p1[2] + frac2 * (p2[2] - p1[2])];
 
     trace_through_tree(tw, (*node).children[side ^ 1], midf, p2f, mid, p2);
 }
@@ -954,11 +870,7 @@ pub unsafe extern "C" fn CM_Trace(
         tw.sphere = *sphere;
     } else {
         tw.sphere.use_ = capsule as u32;
-        tw.sphere.radius = if tw.size[1][0] > tw.size[1][2] {
-            tw.size[1][2]
-        } else {
-            tw.size[1][0]
-        };
+        tw.sphere.radius = if tw.size[1][0] > tw.size[1][2] { tw.size[1][2] } else { tw.size[1][0] };
         tw.sphere.halfheight = tw.size[1][2];
         tw.sphere.offset = [0.0, 0.0, tw.size[1][2] - tw.sphere.radius];
     }
@@ -967,11 +879,7 @@ pub unsafe extern "C" fn CM_Trace(
 
     // tw.offsets[signbits] = vector to apropriate corner from origin
     for (k, o) in tw.offsets.iter_mut().enumerate() {
-        *o = [
-            tw.size[k & 1][0],
-            tw.size[(k >> 1) & 1][1],
-            tw.size[(k >> 2) & 1][2],
-        ];
+        *o = [tw.size[k & 1][0], tw.size[(k >> 1) & 1][1], tw.size[(k >> 2) & 1][2]];
     }
 
     //
@@ -1072,18 +980,7 @@ pub unsafe extern "C" fn CM_BoxTrace(
     capsule: c_int,
 ) {
     let origin = [0f32; 3];
-    CM_Trace(
-        results,
-        start,
-        end,
-        mins,
-        maxs,
-        model,
-        origin.as_ptr(),
-        brushmask,
-        capsule,
-        null_mut(),
-    );
+    CM_Trace(results, start, end, mins, maxs, model, origin.as_ptr(), brushmask, capsule, null_mut());
 }
 
 /// Handles offseting and rotation of the end points for moving and
@@ -1129,11 +1026,7 @@ pub unsafe extern "C" fn CM_TransformedBoxTrace(
 
     let mut sphere: sphere_t = std::mem::zeroed();
     sphere.use_ = capsule as u32;
-    sphere.radius = if halfwidth > halfheight {
-        halfheight
-    } else {
-        halfwidth
-    };
+    sphere.radius = if halfwidth > halfheight { halfheight } else { halfwidth };
     sphere.halfheight = halfheight;
     let t = halfheight - sphere.radius;
 

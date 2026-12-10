@@ -35,7 +35,8 @@ struct Node {
     symbol: c_int,
 }
 
-const EMPTY: Node = Node { left: NONE, right: NONE, parent: NONE, next: NONE, prev: NONE, head: NONE, weight: 0, symbol: 0 };
+const EMPTY: Node =
+    Node { left: NONE, right: NONE, parent: NONE, next: NONE, prev: NONE, head: NONE, weight: 0, symbol: 0 };
 
 /// huff_t: one adaptive tree.
 #[derive(Clone)]

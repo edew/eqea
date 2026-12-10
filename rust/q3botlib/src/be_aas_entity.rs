@@ -8,8 +8,8 @@
 
 use std::ffi::c_int;
 
-use crate::shared::*;
 use crate::be_aas_main::AasWorld;
+use crate::shared::*;
 
 const MAX_GENTITIES: c_int = 1 << 10;
 const ENTITYNUM_WORLD: c_int = MAX_GENTITIES - 2;
@@ -19,7 +19,7 @@ const ET_MOVER: c_int = 4;
 
 // defined in other botlib files
 use crate::be_aas_bspq3::{AAS_BSPLinkEntity, AAS_BSPModelMinsMaxsOrigin, AAS_UnlinkFromBSPLeaves};
-use crate::be_aas_main::{aas_time};
+use crate::be_aas_main::aas_time;
 use crate::be_aas_sample::{AAS_LinkEntityClientBBox, AAS_UnlinkFromAreas};
 
 pub(crate) unsafe fn aas_update_entity(entnum: c_int, state: *mut bot_entitystate_t, aasworld: &mut AasWorld) -> c_int {
@@ -196,7 +196,11 @@ pub(crate) unsafe fn AAS_EntityModelNum(entnum: c_int) -> c_int {
     aas_entity_model_num(entnum, crate::be_aas_main::AASWORLD.get())
 }
 
-pub(crate) unsafe fn aas_origin_of_mover_with_model_num(modelnum: c_int, origin: *mut f32, aasworld: &mut AasWorld) -> c_int {
+pub(crate) unsafe fn aas_origin_of_mover_with_model_num(
+    modelnum: c_int,
+    origin: *mut f32,
+    aasworld: &mut AasWorld,
+) -> c_int {
     for i in 0..aasworld.maxentities.max(0) {
         let ent = &*aasworld.entities.as_mut_ptr().add(i as usize);
         if ent.i.type_ == ET_MOVER && ent.i.modelindex == modelnum {

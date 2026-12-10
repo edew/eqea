@@ -30,8 +30,8 @@ macro_rules! net_out_of_band_print {
 
 pub mod abortframe;
 pub mod cm;
-pub mod common;
 pub mod cmd;
+pub mod common;
 pub mod cvar;
 pub mod files;
 pub mod host;

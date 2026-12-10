@@ -10,12 +10,12 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
-use crate::tr_main::Renderer;
 use crate::tr_backend::{GL_Bind, GL_State};
 use crate::tr_init::{r_lodCurveError, r_railCoreWidth, r_railSegmentLength, r_railWidth};
+use crate::tr_main::Renderer;
 
 use crate::tr_shade::{RB_BeginSurface, RB_EndSurface};
-use q3shared::q_math::{MakeNormalVectors, PerpendicularVector, RotatePointAroundVector, VectorNormalize, vec3_origin};
+use q3shared::q_math::{vec3_origin, MakeNormalVectors, PerpendicularVector, RotatePointAroundVector, VectorNormalize};
 
 /// a vertex colour, copied as the C's `*(unsigned int *)` does
 #[inline]
@@ -123,7 +123,13 @@ pub(crate) unsafe fn RB_AddQuadStampExt(
     r.tess.numIndexes += 6;
 }
 
-pub(crate) unsafe fn RB_AddQuadStamp(r: &mut Renderer, origin: *mut vec_t, left: *mut vec_t, up: *mut vec_t, color: *mut byte) {
+pub(crate) unsafe fn RB_AddQuadStamp(
+    r: &mut Renderer,
+    origin: *mut vec_t,
+    left: *mut vec_t,
+    up: *mut vec_t,
+    color: *mut byte,
+) {
     RB_AddQuadStampExt(r, origin, left, up, color, 0.0, 0.0, 1.0, 1.0);
 }
 
@@ -153,13 +159,7 @@ unsafe fn RB_SurfaceSprite(r: &mut Renderer) {
 
     let origin = (*r.backEnd.currentEntity).e.origin.as_mut_ptr();
     let color = (*r.backEnd.currentEntity).e.shaderRGBA.as_mut_ptr();
-    RB_AddQuadStamp(
-        r,
-        origin,
-        left.as_mut_ptr(),
-        up.as_mut_ptr(),
-        color,
-    );
+    RB_AddQuadStamp(r, origin, left.as_mut_ptr(), up.as_mut_ptr(), color);
 }
 
 pub(crate) unsafe fn RB_SurfacePolychain(r: &mut Renderer, p: *mut srfPoly_t) {
@@ -368,7 +368,14 @@ unsafe fn DoRailCore(r: &mut Renderer, start: *const f32, end: *const f32, up: *
     }
 }
 
-unsafe fn DoRailDiscs(r: &mut Renderer, mut numSegs: c_int, start: *const f32, dir: *const f32, right: *const f32, up: *const f32) {
+unsafe fn DoRailDiscs(
+    r: &mut Renderer,
+    mut numSegs: c_int,
+    start: *const f32,
+    dir: *const f32,
+    right: *const f32,
+    up: *const f32,
+) {
     let mut pos = [[0f32; 3]; 4];
     let mut v = [0f32; 3];
     let spanWidth = r_railWidth.get().integer();
@@ -806,9 +813,8 @@ pub(crate) unsafe fn RB_SurfaceGrid(r: &mut Renderer, cv: *mut srfGridMesh_t) {
 
         for i in 0..rows {
             for j in 0..lodWidth {
-                let dv = verts.offset(
-                    (heightTable[(used + i) as usize] * (*cv).width + widthTable[j as usize]) as isize,
-                );
+                let dv =
+                    verts.offset((heightTable[(used + i) as usize] * (*cv).width + widthTable[j as usize]) as isize);
 
                 *xyz = (*dv).xyz[0];
                 *xyz.add(1) = (*dv).xyz[1];

@@ -202,7 +202,10 @@ pub(crate) unsafe fn SV_UpdateServerCommandsToClient(client: &mut client_t, msg:
     while i <= client.reliableSequence {
         MSG_WriteByte(msg, svc_serverCommand as c_int);
         MSG_WriteLong(msg, i);
-        MSG_WriteString(msg, CStr::from_ptr(client.reliableCommands[(i & (MAX_RELIABLE_COMMANDS - 1)) as usize].as_ptr()));
+        MSG_WriteString(
+            msg,
+            CStr::from_ptr(client.reliableCommands[(i & (MAX_RELIABLE_COMMANDS - 1)) as usize].as_ptr()),
+        );
         i = i.wrapping_add(1);
     }
     client.reliableSent = client.reliableSequence;
@@ -223,7 +226,12 @@ pub struct snapshotEntityNumbers_t {
     pub snapshotEntities: [c_int; MAX_SNAPSHOT_ENTITIES],
 }
 
-pub(crate) unsafe fn SV_AddEntToSnapshot(snapshotCounter: c_int, svEnt: &mut SvEntity, gEnt: *mut sharedEntity_t, eNums: &mut snapshotEntityNumbers_t) {
+pub(crate) unsafe fn SV_AddEntToSnapshot(
+    snapshotCounter: c_int,
+    svEnt: &mut SvEntity,
+    gEnt: *mut sharedEntity_t,
+    eNums: &mut snapshotEntityNumbers_t,
+) {
     // if we have already added this entity to this snapshot, don't add again
     if svEnt.snapshotCounter == snapshotCounter {
         return;
@@ -599,7 +607,8 @@ pub(crate) unsafe fn SV_SendClientMessages(st: &mut ServerState) {
         // send additional message fragments if the last message
         // was too large to send at once
         if cl.netchan.unsentFragments != 0 {
-            cl.nextSnapshotTime = time.wrapping_add(SV_RateMsec(cl, cl.netchan.unsentLength.wrapping_sub(cl.netchan.unsentFragmentStart)));
+            cl.nextSnapshotTime = time
+                .wrapping_add(SV_RateMsec(cl, cl.netchan.unsentLength.wrapping_sub(cl.netchan.unsentFragmentStart)));
             SV_Netchan_TransmitNextFragment(cl);
             continue;
         }

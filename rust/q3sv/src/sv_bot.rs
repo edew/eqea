@@ -158,7 +158,8 @@ pub unsafe extern "C" fn BotDrawDebugPolygons(
         if bot_groundonly.get().integer() != 0 {
             parm0 |= 4;
         }
-        botlib().BotLibVarSet(c!("bot_highlightarea") as *mut c_char, bot_highlightarea.get().string_ptr() as *mut c_char);
+        botlib()
+            .BotLibVarSet(c!("bot_highlightarea") as *mut c_char, bot_highlightarea.get().string_ptr() as *mut c_char);
         if !gent.is_null() {
             botlib().Test(
                 parm0,
@@ -168,7 +169,7 @@ pub unsafe extern "C" fn BotDrawDebugPolygons(
             );
         }
     } //end if
-    //draw all debug polys
+      //draw all debug polys
     for poly in BOT.get().debugpolygons.iter_mut().flatten() {
         if poly.inuse == 0 {
             continue;

@@ -52,7 +52,6 @@ pub struct postgameMenuInfo_t {
     winnerSound: sfxHandle_t,
 }
 
-
 #[used]
 pub static ui_medalNames: Table<[*mut c_char; 6]> = Table([
     c!("Accuracy") as *mut c_char,
@@ -207,7 +206,11 @@ unsafe fn UI_SPPostgameMenu_DrawAwardsMedals(ui: &mut Ui, postgameMenuInfo: *mut
     }
 }
 
-unsafe fn UI_SPPostgameMenu_DrawAwardsPresentation(ui: &mut Ui, postgameMenuInfo: *mut postgameMenuInfo_t, timer: c_int) {
+unsafe fn UI_SPPostgameMenu_DrawAwardsPresentation(
+    ui: &mut Ui,
+    postgameMenuInfo: *mut postgameMenuInfo_t,
+    timer: c_int,
+) {
     let mut color: vec4_t = [0.0; 4];
     let p = &mut *addr_of_mut!((*postgameMenuInfo));
 
@@ -219,7 +222,14 @@ unsafe fn UI_SPPostgameMenu_DrawAwardsPresentation(ui: &mut Ui, postgameMenuInfo
     color[2] = 1.0;
     color[3] = (AWARD_PRESENTATION_TIME - atimer) as f32 / AWARD_PRESENTATION_TIME as f32;
     let earned = *p.awardsEarned.as_ptr().offset(awardNum as isize);
-    UI_DrawProportionalString(ui, 320, 64, *ui_medalNames.as_ptr().offset(earned as isize), UI_CENTER, color.as_mut_ptr());
+    UI_DrawProportionalString(
+        ui,
+        320,
+        64,
+        *ui_medalNames.as_ptr().offset(earned as isize),
+        UI_CENTER,
+        color.as_mut_ptr(),
+    );
 
     UI_SPPostgameMenu_DrawAwardsMedals(ui, postgameMenuInfo, awardNum + 1);
 
@@ -238,7 +248,12 @@ unsafe fn UI_SPPostgameMenu_DrawAwardsPresentation(ui: &mut Ui, postgameMenuInfo
 UI_SPPostgameMenu_MenuDrawScoreLine
 =================
 */
-unsafe fn UI_SPPostgameMenu_MenuDrawScoreLine(ui: &mut Ui, postgameMenuInfo: *mut postgameMenuInfo_t, mut n: c_int, y: c_int) {
+unsafe fn UI_SPPostgameMenu_MenuDrawScoreLine(
+    ui: &mut Ui,
+    postgameMenuInfo: *mut postgameMenuInfo_t,
+    mut n: c_int,
+    y: c_int,
+) {
     let mut name = [0 as c_char; 64];
     let mut info = [0 as c_char; MAX_INFO_STRING as usize];
     let p = &*addr_of!((*postgameMenuInfo));
@@ -253,14 +268,25 @@ unsafe fn UI_SPPostgameMenu_MenuDrawScoreLine(ui: &mut Ui, postgameMenuInfo: *mu
 
     let mut rank = *p.ranks.as_ptr().offset(n as isize);
     if rank & RANK_TIED_FLAG != 0 {
-        UI_DrawString(ui, 640 - 31 * SMALLCHAR_WIDTH, y, c!("(tie)"), UI_LEFT | UI_SMALLFONT, color_white.as_ptr().cast_mut());
+        UI_DrawString(
+            ui,
+            640 - 31 * SMALLCHAR_WIDTH,
+            y,
+            c!("(tie)"),
+            UI_LEFT | UI_SMALLFONT,
+            color_white.as_ptr().cast_mut(),
+        );
         rank &= !RANK_TIED_FLAG;
     }
-    trap_GetConfigString(CS_PLAYERS.wrapping_add(*p.clientNums.as_ptr().offset(n as isize)), &mut info[..MAX_INFO_STRING as usize]);
+    trap_GetConfigString(
+        CS_PLAYERS.wrapping_add(*p.clientNums.as_ptr().offset(n as isize)),
+        &mut info[..MAX_INFO_STRING as usize],
+    );
     Q_strncpyz(name.as_mut_ptr(), Info_ValueForKey(info.as_ptr(), c!("n")), name.len() as c_int);
     Q_CleanStr(name.as_mut_ptr());
 
-    UI_DrawString(ui, 
+    UI_DrawString(
+        ui,
         640 - 25 * SMALLCHAR_WIDTH,
         y,
         va!(c!("#%i: %-16s %2i"), rank.wrapping_add(1), name.as_ptr(), *p.scores.as_ptr().offset(n as isize)),
@@ -288,10 +314,31 @@ unsafe fn UI_SPPostgameMenu_MenuDraw(ui: &mut Ui) {
 
     // phase 1
     if p.numClients > 2 {
-        UI_DrawProportionalString(ui, 510, 480 - 64 - PROP_HEIGHT, p.placeNames[2].as_ptr(), UI_CENTER, color_white.as_ptr().cast_mut());
+        UI_DrawProportionalString(
+            ui,
+            510,
+            480 - 64 - PROP_HEIGHT,
+            p.placeNames[2].as_ptr(),
+            UI_CENTER,
+            color_white.as_ptr().cast_mut(),
+        );
     }
-    UI_DrawProportionalString(ui, 130, 480 - 64 - PROP_HEIGHT, p.placeNames[1].as_ptr(), UI_CENTER, color_white.as_ptr().cast_mut());
-    UI_DrawProportionalString(ui, 320, 480 - 64 - 2 * PROP_HEIGHT, p.placeNames[0].as_ptr(), UI_CENTER, color_white.as_ptr().cast_mut());
+    UI_DrawProportionalString(
+        ui,
+        130,
+        480 - 64 - PROP_HEIGHT,
+        p.placeNames[1].as_ptr(),
+        UI_CENTER,
+        color_white.as_ptr().cast_mut(),
+    );
+    UI_DrawProportionalString(
+        ui,
+        320,
+        480 - 64 - 2 * PROP_HEIGHT,
+        p.placeNames[0].as_ptr(),
+        UI_CENTER,
+        color_white.as_ptr().cast_mut(),
+    );
 
     if p.phase == 1 {
         let timer = ui.uis.realtime.wrapping_sub(p.starttime);
@@ -340,7 +387,10 @@ unsafe fn UI_SPPostgameMenu_MenuDraw(ui: &mut Ui) {
 
             trap_Cvar_SetValue(c"ui_spSelection", p.won.wrapping_mul(ARENAS_PER_TIER) as f32);
             trap_Cvar_Set(c"nextmap", c"levelselect");
-            trap_Cmd_ExecuteText(EXEC_APPEND as c_int, cstr_ptr(va!(c!("disconnect; cinematic tier%i.RoQ\n"), p.won.wrapping_add(1))));
+            trap_Cmd_ExecuteText(
+                EXEC_APPEND as c_int,
+                cstr_ptr(va!(c!("disconnect; cinematic tier%i.RoQ\n"), p.won.wrapping_add(1))),
+            );
             return;
         }
 
@@ -590,8 +640,10 @@ pub unsafe fn UI_SPPostgameMenu_f(ui: &mut Ui) {
     Prepname(postgameMenuInfo, 2);
 
     if playerGameRank != 1 {
-        p.winnerSound =
-            trap_S_RegisterSound(cstr_ptr(va!(c!("sound/player/announce/%s_wins.wav"), p.placeNames[0].as_ptr())), false);
+        p.winnerSound = trap_S_RegisterSound(
+            cstr_ptr(va!(c!("sound/player/announce/%s_wins.wav"), p.placeNames[0].as_ptr())),
+            false,
+        );
         trap_Cmd_ExecuteText(EXEC_APPEND as c_int, c"music music/loss\n");
     } else {
         p.winnerSound = trap_S_RegisterSound(c"sound/player/announce/youwin.wav", false);

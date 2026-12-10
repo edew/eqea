@@ -19,10 +19,10 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
-use crate::tr_main::Renderer;
 use crate::tr_cmds::{RE_StretchPic, R_SyncRenderThread};
 use crate::tr_flares::R_ClearFlares;
-use crate::tr_init::{R_Init, glConfig};
+use crate::tr_init::{glConfig, R_Init};
+use crate::tr_main::Renderer;
 
 use crate::tr_scene::RE_ClearScene;
 use crate::tr_shader::R_FindShader;
@@ -212,7 +212,13 @@ pub(crate) unsafe fn RE_RegisterModel(r: &mut Renderer, name: *const c_char) -> 
 R_LoadMD3
 =================
 */
-unsafe fn R_LoadMD3(r: &mut Renderer, mod_: *mut model_t, lod: c_int, buffer: *mut c_void, mod_name: *const c_char) -> qboolean {
+unsafe fn R_LoadMD3(
+    r: &mut Renderer,
+    mod_: *mut model_t,
+    lod: c_int,
+    buffer: *mut c_void,
+    mod_name: *const c_char,
+) -> qboolean {
     let pinmodel = buffer as *mut md3Header_t;
 
     let version = LittleLong((*pinmodel).version);

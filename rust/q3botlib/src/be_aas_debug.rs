@@ -8,11 +8,10 @@
 
 use std::ffi::c_int;
 
-use crate::shared::*;
 use crate::be_aas_main::AasWorld;
+use crate::shared::*;
 
 const MAX_DEBUGLINES: usize = 1024;
-
 
 pub(crate) unsafe fn AAS_DebugLine(start: *mut f32, end: *mut f32, color: c_int, aasworld: &mut AasWorld) {
     for line in 0..MAX_DEBUGLINES {
@@ -33,4 +32,3 @@ pub(crate) unsafe fn AAS_PermanentLine(start: *mut f32, end: *mut f32, color: c_
     let line = botimport().DebugLineCreate();
     botimport().DebugLineShow(line, start, end, color);
 }
-

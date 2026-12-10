@@ -17,14 +17,14 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
-use crate::tr_main::Renderer;
 use crate::tr_cmds::R_SyncRenderThread;
 use crate::tr_flares::RB_RenderFlares;
 use crate::tr_init::{
-    RB_TakeScreenshotCmd, glConfig, glState, r_clear, r_fastsky, r_finish, r_measureOverdraw,
-    r_nobind, r_shadows, r_showImages, r_speeds,
+    glConfig, glState, r_clear, r_fastsky, r_finish, r_measureOverdraw, r_nobind, r_shadows, r_showImages, r_speeds,
+    RB_TakeScreenshotCmd,
 };
 use crate::tr_light::R_TransformDlights;
+use crate::tr_main::Renderer;
 use crate::tr_main::{R_DecomposeSort, R_RotateForEntity};
 use crate::tr_shade::{RB_BeginSurface, RB_EndSurface};
 use crate::tr_shadows::RB_ShadowFinish;
@@ -294,13 +294,13 @@ unsafe fn SetViewportAndScissor(r: &mut Renderer) {
         r.backEnd.viewParms.viewportX,
         r.backEnd.viewParms.viewportY,
         r.backEnd.viewParms.viewportWidth,
-        r.backEnd.viewParms.viewportHeight
+        r.backEnd.viewParms.viewportHeight,
     );
     qgl().Scissor(
         r.backEnd.viewParms.viewportX,
         r.backEnd.viewParms.viewportY,
         r.backEnd.viewParms.viewportWidth,
-        r.backEnd.viewParms.viewportHeight
+        r.backEnd.viewParms.viewportHeight,
     );
 }
 
@@ -466,7 +466,11 @@ pub(crate) unsafe fn RB_RenderDrawSurfList(r: &mut Renderer, drawSurfs: *mut dra
 
                 // set up the dynamic lighting if needed
                 if (*r.backEnd.currentEntity).needDlights != 0 {
-                    R_TransformDlights(r.backEnd.refdef.num_dlights, r.backEnd.refdef.dlights, addr_of_mut!(r.backEnd.or));
+                    R_TransformDlights(
+                        r.backEnd.refdef.num_dlights,
+                        r.backEnd.refdef.dlights,
+                        addr_of_mut!(r.backEnd.or),
+                    );
                 }
 
                 if ((*r.backEnd.currentEntity).e.renderfx & RF_DEPTHHACK) != 0 {
@@ -580,7 +584,7 @@ unsafe fn upload_scratch(r: &Renderer, cols: c_int, rows: c_int, data: *const by
             0,
             GL_RGBA,
             GL_UNSIGNED_BYTE,
-            data as *const c_void
+            data as *const c_void,
         );
         qgl().TexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR as f32);
         qgl().TexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR as f32);
@@ -590,17 +594,7 @@ unsafe fn upload_scratch(r: &Renderer, cols: c_int, rows: c_int, data: *const by
         if dirty != 0 {
             // otherwise, just subimage upload it so that drivers can tell we are going to be changing
             // it and don't try and do a texture compression
-            qgl().TexSubImage2D(
-                GL_TEXTURE_2D,
-                0,
-                0,
-                0,
-                cols,
-                rows,
-                GL_RGBA,
-                GL_UNSIGNED_BYTE,
-                data as *const c_void
-            );
+            qgl().TexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, cols, rows, GL_RGBA, GL_UNSIGNED_BYTE, data as *const c_void);
         }
     }
 }
@@ -688,7 +682,8 @@ pub(crate) unsafe fn RE_StretchRaw(
 /// CIN_UploadCinematic, which calls this through the refexport_t while the
 /// back end holds the renderer; so it only reads the renderer (the images
 /// it changes are on the hunk, the binding in glState).
-pub(crate) unsafe fn RE_UploadCinematic(r: &Renderer,
+pub(crate) unsafe fn RE_UploadCinematic(
+    r: &Renderer,
     _w: c_int,
     _h: c_int,
     cols: c_int,
@@ -922,7 +917,7 @@ pub(crate) unsafe fn RB_SwapBuffers(r: &mut Renderer, data: *const c_void) -> *c
             glConfig.vidHeight,
             GL_STENCIL_INDEX,
             GL_UNSIGNED_BYTE,
-            stencilReadback as *mut c_void
+            stencilReadback as *mut c_void,
         );
 
         let mut i = 0;
@@ -938,7 +933,6 @@ pub(crate) unsafe fn RB_SwapBuffers(r: &mut Renderer, data: *const c_void) -> *c
     if glState.finishCalled == 0 {
         qgl().Finish();
     }
-
 
     GLimp_EndFrame();
 
@@ -977,4 +971,3 @@ pub(crate) unsafe fn RB_ExecuteRenderCommands(r: &mut Renderer, mut data: *const
         }
     }
 }
-

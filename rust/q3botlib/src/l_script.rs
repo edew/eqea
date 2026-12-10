@@ -59,55 +59,53 @@ impl ScriptState {
     pub const fn new() -> Self {
         ScriptState {
             default_punctuations: punc![
-    //binary operators
-    ">>=" => P_RSHIFT_ASSIGN, "<<=" => P_LSHIFT_ASSIGN,
-    "..." => P_PARMS,
-    //define merge operator
-    "##" => P_PRECOMPMERGE,
-    //logic operators
-    "&&" => P_LOGIC_AND, "||" => P_LOGIC_OR, ">=" => P_LOGIC_GEQ, "<=" => P_LOGIC_LEQ,
-    "==" => P_LOGIC_EQ, "!=" => P_LOGIC_UNEQ,
-    //arithmatic operators
-    "*=" => P_MUL_ASSIGN, "/=" => P_DIV_ASSIGN, "%=" => P_MOD_ASSIGN, "+=" => P_ADD_ASSIGN,
-    "-=" => P_SUB_ASSIGN, "++" => P_INC, "--" => P_DEC,
-    //binary operators
-    "&=" => P_BIN_AND_ASSIGN, "|=" => P_BIN_OR_ASSIGN, "^=" => P_BIN_XOR_ASSIGN,
-    ">>" => P_RSHIFT, "<<" => P_LSHIFT,
-    //reference operators
-    "->" => P_POINTERREF,
-    //C++
-    "::" => P_CPP1, ".*" => P_CPP2,
-    //arithmatic operators
-    "*" => P_MUL, "/" => P_DIV, "%" => P_MOD, "+" => P_ADD, "-" => P_SUB, "=" => P_ASSIGN,
-    //binary operators
-    "&" => P_BIN_AND, "|" => P_BIN_OR, "^" => P_BIN_XOR, "~" => P_BIN_NOT,
-    //logic operators
-    "!" => P_LOGIC_NOT, ">" => P_LOGIC_GREATER, "<" => P_LOGIC_LESS,
-    //reference operator
-    "." => P_REF,
-    //seperators
-    "," => P_COMMA, ";" => P_SEMICOLON,
-    //label indication
-    ":" => P_COLON,
-    //if statement
-    "?" => P_QUESTIONMARK,
-    //embracements
-    "(" => P_PARENTHESESOPEN, ")" => P_PARENTHESESCLOSE, "{" => P_BRACEOPEN, "}" => P_BRACECLOSE,
-    "[" => P_SQBRACKETOPEN, "]" => P_SQBRACKETCLOSE,
-    //
-    "\\" => P_BACKSLASH,
-    //precompiler operator
-    "#" => P_PRECOMP,
-    "$" => P_DOLLAR,
-],
+                //binary operators
+                ">>=" => P_RSHIFT_ASSIGN, "<<=" => P_LSHIFT_ASSIGN,
+                "..." => P_PARMS,
+                //define merge operator
+                "##" => P_PRECOMPMERGE,
+                //logic operators
+                "&&" => P_LOGIC_AND, "||" => P_LOGIC_OR, ">=" => P_LOGIC_GEQ, "<=" => P_LOGIC_LEQ,
+                "==" => P_LOGIC_EQ, "!=" => P_LOGIC_UNEQ,
+                //arithmatic operators
+                "*=" => P_MUL_ASSIGN, "/=" => P_DIV_ASSIGN, "%=" => P_MOD_ASSIGN, "+=" => P_ADD_ASSIGN,
+                "-=" => P_SUB_ASSIGN, "++" => P_INC, "--" => P_DEC,
+                //binary operators
+                "&=" => P_BIN_AND_ASSIGN, "|=" => P_BIN_OR_ASSIGN, "^=" => P_BIN_XOR_ASSIGN,
+                ">>" => P_RSHIFT, "<<" => P_LSHIFT,
+                //reference operators
+                "->" => P_POINTERREF,
+                //C++
+                "::" => P_CPP1, ".*" => P_CPP2,
+                //arithmatic operators
+                "*" => P_MUL, "/" => P_DIV, "%" => P_MOD, "+" => P_ADD, "-" => P_SUB, "=" => P_ASSIGN,
+                //binary operators
+                "&" => P_BIN_AND, "|" => P_BIN_OR, "^" => P_BIN_XOR, "~" => P_BIN_NOT,
+                //logic operators
+                "!" => P_LOGIC_NOT, ">" => P_LOGIC_GREATER, "<" => P_LOGIC_LESS,
+                //reference operator
+                "." => P_REF,
+                //seperators
+                "," => P_COMMA, ";" => P_SEMICOLON,
+                //label indication
+                ":" => P_COLON,
+                //if statement
+                "?" => P_QUESTIONMARK,
+                //embracements
+                "(" => P_PARENTHESESOPEN, ")" => P_PARENTHESESCLOSE, "{" => P_BRACEOPEN, "}" => P_BRACECLOSE,
+                "[" => P_SQBRACKETOPEN, "]" => P_SQBRACKETCLOSE,
+                //
+                "\\" => P_BACKSLASH,
+                //precompiler operator
+                "#" => P_PRECOMP,
+                "$" => P_DOLLAR,
+            ],
             basefolder: [0; MAX_QPATH],
         }
     }
 }
 
 pub static SCRIPTS: q3shared::global::Global<ScriptState> = q3shared::global::Global::new(ScriptState::new());
-
-
 
 const MAX_TOKEN_U: usize = MAX_TOKEN as usize;
 
@@ -130,7 +128,8 @@ fn slot(c: c_char) -> Option<usize> {
 pub(crate) unsafe fn PS_CreatePunctuationTable(script: *mut script_t, punctuations: *mut punctuation_t) {
     //get memory for the table
     if (*script).punctuationtable.is_null() {
-        (*script).punctuationtable = GetMemory((256 * size_of::<*mut punctuation_t>()) as c_ulong) as *mut *mut punctuation_t;
+        (*script).punctuationtable =
+            GetMemory((256 * size_of::<*mut punctuation_t>()) as c_ulong) as *mut *mut punctuation_t;
     }
     std::ptr::write_bytes((*script).punctuationtable, 0, 256);
     let table = (*script).punctuationtable;
@@ -477,7 +476,8 @@ pub(crate) unsafe fn NumberValue(
         *intvalue = (*floatvalue).to_u64();
     } else if subtype & TT_DECIMAL != 0 {
         while *string != 0 {
-            *intvalue = (*intvalue).wrapping_mul(10).wrapping_add((*string as c_int - b'0' as c_int) as c_long as c_ulong);
+            *intvalue =
+                (*intvalue).wrapping_mul(10).wrapping_add((*string as c_int - b'0' as c_int) as c_long as c_ulong);
             string = string.add(1);
         }
         *floatvalue = LongDouble::from_u64(*intvalue);
@@ -532,7 +532,9 @@ pub(crate) unsafe fn PS_ReadNumber(script: *mut script_t, token: *mut token_t) -
 
     t.type_ = TT_NUMBER;
     //check for a hexadecimal number
-    if *(*script).script_p == ch(b'0') && (at((*script).script_p, 1) == ch(b'x') || at((*script).script_p, 1) == ch(b'X')) {
+    if *(*script).script_p == ch(b'0')
+        && (at((*script).script_p, 1) == ch(b'x') || at((*script).script_p, 1) == ch(b'X'))
+    {
         take!();
         take!();
         c = *(*script).script_p;
@@ -548,7 +550,9 @@ pub(crate) unsafe fn PS_ReadNumber(script: *mut script_t, token: *mut token_t) -
         t.subtype |= TT_HEX;
     }
     //check for a binary number
-    else if *(*script).script_p == ch(b'0') && (at((*script).script_p, 1) == ch(b'b') || at((*script).script_p, 1) == ch(b'B')) {
+    else if *(*script).script_p == ch(b'0')
+        && (at((*script).script_p, 1) == ch(b'b') || at((*script).script_p, 1) == ch(b'B'))
+    {
         take!();
         take!();
         c = *(*script).script_p;
@@ -859,7 +863,13 @@ pub(crate) unsafe fn load_script_file(filename: *const c_char, scripts: &mut Scr
     let mut pathname = [0 as c_char; MAX_QPATH];
 
     if strlen(scripts.basefolder.as_ptr()) != 0 {
-        com_sprintf!(pathname.as_mut_ptr(), MAX_QPATH as c_int, c"%s/%s".as_ptr(), scripts.basefolder.as_ptr(), filename);
+        com_sprintf!(
+            pathname.as_mut_ptr(),
+            MAX_QPATH as c_int,
+            c"%s/%s".as_ptr(),
+            scripts.basefolder.as_ptr(),
+            filename
+        );
     } else {
         com_sprintf!(pathname.as_mut_ptr(), MAX_QPATH as c_int, c"%s".as_ptr(), filename);
     }
@@ -880,7 +890,12 @@ pub unsafe fn LoadScriptFile(filename: *const c_char) -> *mut script_t {
     load_script_file(filename, crate::l_script::SCRIPTS.get())
 }
 
-pub(crate) unsafe fn load_script_memory(ptr: *mut c_char, length: c_int, name: *mut c_char, scripts: &mut ScriptState) -> *mut script_t {
+pub(crate) unsafe fn load_script_memory(
+    ptr: *mut c_char,
+    length: c_int,
+    name: *mut c_char,
+    scripts: &mut ScriptState,
+) -> *mut script_t {
     let script = new_script(name, length, scripts);
     std::ptr::copy_nonoverlapping(ptr, (*script).buffer, length as usize);
     script

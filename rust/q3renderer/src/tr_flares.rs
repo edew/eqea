@@ -6,8 +6,8 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
-use std::collections::VecDeque;
 use crate::tr_main::Renderer;
+use std::collections::VecDeque;
 
 use crate::tr_init::{glState, r_flareFade, r_flareSize, r_flares};
 use crate::tr_main::{R_TransformClipToWindow, R_TransformModelToClip};
@@ -25,11 +25,7 @@ pub struct Flares {
 
 impl Flares {
     pub(crate) const fn new() -> Self {
-        Flares {
-            r_flareStructs: unsafe { zeroed() },
-            active: VecDeque::new(),
-            inactive: Vec::new(),
-        }
+        Flares { r_flareStructs: unsafe { zeroed() }, active: VecDeque::new(), inactive: Vec::new() }
     }
 }
 
@@ -136,7 +132,9 @@ pub unsafe fn RB_AddFlare(
     // see if a flare with a matching surface, scene, and view exists
     let found = r.flares.active.iter().copied().find(|&i| {
         let f = &r.flares.r_flareStructs[i];
-        f.surface == surface && f.frameSceneNum == r.backEnd.viewParms.frameSceneNum && f.inPortal == r.backEnd.viewParms.isPortal
+        f.surface == surface
+            && f.frameSceneNum == r.backEnd.viewParms.frameSceneNum
+            && f.inPortal == r.backEnd.viewParms.isPortal
     });
 
     if let Some(i) = found {
@@ -221,14 +219,7 @@ pub unsafe fn RB_AddDlightFlares(r: &mut Renderer) {
             j = 0;
         }
 
-        RB_AddFlare(
-            r,
-            l as *mut c_void,
-            j,
-            (*l).origin.as_mut_ptr(),
-            (*l).color.as_mut_ptr(),
-            null_mut(),
-        );
+        RB_AddFlare(r, l as *mut c_void, j, (*l).origin.as_mut_ptr(), (*l).color.as_mut_ptr(), null_mut());
         l = l.add(1);
     }
 }
@@ -266,11 +257,12 @@ pub(crate) unsafe fn RB_TestFlare(r: &mut Renderer, f: *mut flare_t) {
         1,
         GL_DEPTH_COMPONENT,
         GL_FLOAT,
-        addr_of_mut!(depth) as *mut c_void
+        addr_of_mut!(depth) as *mut c_void,
     );
 
     screenZ = r.backEnd.viewParms.projectionMatrix[14]
-        / ((2.0f32 * depth - 1.0f32) * r.backEnd.viewParms.projectionMatrix[11] - r.backEnd.viewParms.projectionMatrix[10]);
+        / ((2.0f32 * depth - 1.0f32) * r.backEnd.viewParms.projectionMatrix[11]
+            - r.backEnd.viewParms.projectionMatrix[10]);
 
     visible = ((-(*f).eyeZ - -screenZ) < 24.0) as qboolean;
 
@@ -285,7 +277,8 @@ pub(crate) unsafe fn RB_TestFlare(r: &mut Renderer, f: *mut flare_t) {
             (*f).visible = qfalse;
             (*f).fadeTime = r.backEnd.refdef.time.wrapping_sub(1);
         }
-        fade = 1.0f32 - (r.backEnd.refdef.time.wrapping_sub((*f).fadeTime) as f32 / 1000.0f32) * r_flareFade.get().value();
+        fade =
+            1.0f32 - (r.backEnd.refdef.time.wrapping_sub((*f).fadeTime) as f32 / 1000.0f32) * r_flareFade.get().value();
     }
 
     if fade < 0.0 {
@@ -421,7 +414,7 @@ pub unsafe fn RB_RenderFlares(r: &mut Renderer) {
         r.backEnd.viewParms.viewportY as f64,
         r.backEnd.viewParms.viewportY.wrapping_add(r.backEnd.viewParms.viewportHeight) as f64,
         -99999.0,
-        99999.0
+        99999.0,
     );
 
     for k in 0..r.flares.active.len() {

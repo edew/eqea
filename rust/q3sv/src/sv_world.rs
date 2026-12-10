@@ -80,7 +80,12 @@ pub unsafe extern "C" fn SV_SectorList_f() {
 }
 
 /// Builds a uniformly subdivided tree for the given world size
-pub(crate) fn SV_CreateworldSector(world: &mut Vec<WorldSector>, depth: c_int, mins: &[f32; 3], maxs: &[f32; 3]) -> usize {
+pub(crate) fn SV_CreateworldSector(
+    world: &mut Vec<WorldSector>,
+    depth: c_int,
+    mins: &[f32; 3],
+    maxs: &[f32; 3],
+) -> usize {
     let anode = world.len();
     world.push(WorldSector::default());
 
@@ -486,8 +491,7 @@ pub(crate) unsafe fn SV_ClipMoveToEntities(st: &ServerState, clip: &mut moveclip
     // native module, whatever global precedes g_entities). The port stops at
     // the bound: a pass entity outside the array has no owner.
     let mut passOwnerNum;
-    if clip.passEntityNum != ENTITYNUM_NONE
-        && (clip.passEntityNum < 0 || clip.passEntityNum >= MAX_GENTITIES as c_int)
+    if clip.passEntityNum != ENTITYNUM_NONE && (clip.passEntityNum < 0 || clip.passEntityNum >= MAX_GENTITIES as c_int)
     {
         passOwnerNum = -1;
     } else if clip.passEntityNum != ENTITYNUM_NONE {

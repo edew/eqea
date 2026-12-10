@@ -30,8 +30,8 @@ use crate::l_memory::{FreeMemory, GetClearedHunkMemory, GetClearedMemory};
 use crate::l_precomp::*;
 use crate::l_struct::ReadStructure;
 use crate::shared::*;
-use q3shared::global::Global;
 use q3shared::c_ftoi;
+use q3shared::global::Global;
 
 // defined in other botlib files
 use crate::be_ai_weight::{FindFuzzyWeight, FreeWeightConfig, FuzzyWeight, ReadWeightConfig};
@@ -76,47 +76,47 @@ macro_rules! pofs {
 // to its fields): ReadStructure reads them, nothing writes them.
 //weapon definition
 static weaponinfo_fields: Global<[fielddef_t; 23]> = Global::new([
-    fd(c"number", wofs!(number), FT_INT, 0),                         //weapon number
-    fd(c"name", wofs!(name), FT_STRING, 0),                          //name of the weapon
+    fd(c"number", wofs!(number), FT_INT, 0), //weapon number
+    fd(c"name", wofs!(name), FT_STRING, 0),  //name of the weapon
     fd(c"level", wofs!(level), FT_INT, 0),
-    fd(c"model", wofs!(model), FT_STRING, 0),                        //model of the weapon
-    fd(c"weaponindex", wofs!(weaponindex), FT_INT, 0),               //index of weapon in inventory
-    fd(c"flags", wofs!(flags), FT_INT, 0),                           //special flags
-    fd(c"projectile", wofs!(projectile), FT_STRING, 0),              //projectile used by the weapon
-    fd(c"numprojectiles", wofs!(numprojectiles), FT_INT, 0),         //number of projectiles
-    fd(c"hspread", wofs!(hspread), FT_FLOAT, 0),                     //horizontal spread of projectiles (degrees from middle)
-    fd(c"vspread", wofs!(vspread), FT_FLOAT, 0),                     //vertical spread of projectiles (degrees from middle)
-    fd(c"speed", wofs!(speed), FT_FLOAT, 0),                         //speed of the projectile (0 = instant hit)
-    fd(c"acceleration", wofs!(acceleration), FT_FLOAT, 0),           //"acceleration" * time (in seconds) + "speed" = projectile speed
-    fd(c"recoil", wofs!(recoil), FT_FLOAT | FT_ARRAY, 3),            //amount of recoil the player gets from the weapon
-    fd(c"offset", wofs!(offset), FT_FLOAT | FT_ARRAY, 3),            //projectile start offset relative to eye and view angles
-    fd(c"angleoffset", wofs!(angleoffset), FT_FLOAT | FT_ARRAY, 3),  //offset of the shoot angles relative to the view angles
-    fd(c"extrazvelocity", wofs!(extrazvelocity), FT_FLOAT, 0),       //extra z velocity the projectile gets
-    fd(c"ammoamount", wofs!(ammoamount), FT_INT, 0),                 //ammo amount used per shot
-    fd(c"ammoindex", wofs!(ammoindex), FT_INT, 0),                   //index of ammo in inventory
-    fd(c"activate", wofs!(activate), FT_FLOAT, 0),                   //time it takes to select the weapon
-    fd(c"reload", wofs!(reload), FT_FLOAT, 0),                       //time it takes to reload the weapon
-    fd(c"spinup", wofs!(spinup), FT_FLOAT, 0),                       //time it takes before first shot
-    fd(c"spindown", wofs!(spindown), FT_FLOAT, 0),                   //time it takes before weapon stops firing
+    fd(c"model", wofs!(model), FT_STRING, 0),           //model of the weapon
+    fd(c"weaponindex", wofs!(weaponindex), FT_INT, 0),  //index of weapon in inventory
+    fd(c"flags", wofs!(flags), FT_INT, 0),              //special flags
+    fd(c"projectile", wofs!(projectile), FT_STRING, 0), //projectile used by the weapon
+    fd(c"numprojectiles", wofs!(numprojectiles), FT_INT, 0), //number of projectiles
+    fd(c"hspread", wofs!(hspread), FT_FLOAT, 0),        //horizontal spread of projectiles (degrees from middle)
+    fd(c"vspread", wofs!(vspread), FT_FLOAT, 0),        //vertical spread of projectiles (degrees from middle)
+    fd(c"speed", wofs!(speed), FT_FLOAT, 0),            //speed of the projectile (0 = instant hit)
+    fd(c"acceleration", wofs!(acceleration), FT_FLOAT, 0), //"acceleration" * time (in seconds) + "speed" = projectile speed
+    fd(c"recoil", wofs!(recoil), FT_FLOAT | FT_ARRAY, 3),  //amount of recoil the player gets from the weapon
+    fd(c"offset", wofs!(offset), FT_FLOAT | FT_ARRAY, 3),  //projectile start offset relative to eye and view angles
+    fd(c"angleoffset", wofs!(angleoffset), FT_FLOAT | FT_ARRAY, 3), //offset of the shoot angles relative to the view angles
+    fd(c"extrazvelocity", wofs!(extrazvelocity), FT_FLOAT, 0),      //extra z velocity the projectile gets
+    fd(c"ammoamount", wofs!(ammoamount), FT_INT, 0),                //ammo amount used per shot
+    fd(c"ammoindex", wofs!(ammoindex), FT_INT, 0),                  //index of ammo in inventory
+    fd(c"activate", wofs!(activate), FT_FLOAT, 0),                  //time it takes to select the weapon
+    fd(c"reload", wofs!(reload), FT_FLOAT, 0),                      //time it takes to reload the weapon
+    fd(c"spinup", wofs!(spinup), FT_FLOAT, 0),                      //time it takes before first shot
+    fd(c"spindown", wofs!(spindown), FT_FLOAT, 0),                  //time it takes before weapon stops firing
     FD_END,
 ]);
 
 //projectile definition
 static projectileinfo_fields: Global<[fielddef_t; 15]> = Global::new([
-    fd(c"name", pofs!(name), FT_STRING, 0),              //name of the projectile
-    fd(c"model", wofs!(model), FT_STRING, 0),            //model of the projectile (WEAPON_OFS, as the C)
-    fd(c"flags", pofs!(flags), FT_INT, 0),               //special flags
-    fd(c"gravity", pofs!(gravity), FT_FLOAT, 0),         //amount of gravity applied to the projectile [0,1]
-    fd(c"damage", pofs!(damage), FT_INT, 0),             //damage of the projectile
-    fd(c"radius", pofs!(radius), FT_FLOAT, 0),           //radius of damage
-    fd(c"visdamage", pofs!(visdamage), FT_INT, 0),       //damage of the projectile to visible entities
-    fd(c"damagetype", pofs!(damagetype), FT_INT, 0),     //type of damage (combination of the DAMAGETYPE_? flags)
-    fd(c"healthinc", pofs!(healthinc), FT_INT, 0),       //health increase the owner gets
-    fd(c"push", pofs!(push), FT_FLOAT, 0),               //amount a player is pushed away from the projectile impact
-    fd(c"detonation", pofs!(detonation), FT_FLOAT, 0),   //time before projectile explodes after fire pressed
-    fd(c"bounce", pofs!(bounce), FT_FLOAT, 0),           //amount the projectile bounces
-    fd(c"bouncefric", pofs!(bouncefric), FT_FLOAT, 0),   //amount the bounce decreases per bounce
-    fd(c"bouncestop", pofs!(bouncestop), FT_FLOAT, 0),   //minimum bounce value before bouncing stops
+    fd(c"name", pofs!(name), FT_STRING, 0),            //name of the projectile
+    fd(c"model", wofs!(model), FT_STRING, 0),          //model of the projectile (WEAPON_OFS, as the C)
+    fd(c"flags", pofs!(flags), FT_INT, 0),             //special flags
+    fd(c"gravity", pofs!(gravity), FT_FLOAT, 0),       //amount of gravity applied to the projectile [0,1]
+    fd(c"damage", pofs!(damage), FT_INT, 0),           //damage of the projectile
+    fd(c"radius", pofs!(radius), FT_FLOAT, 0),         //radius of damage
+    fd(c"visdamage", pofs!(visdamage), FT_INT, 0),     //damage of the projectile to visible entities
+    fd(c"damagetype", pofs!(damagetype), FT_INT, 0),   //type of damage (combination of the DAMAGETYPE_? flags)
+    fd(c"healthinc", pofs!(healthinc), FT_INT, 0),     //health increase the owner gets
+    fd(c"push", pofs!(push), FT_FLOAT, 0),             //amount a player is pushed away from the projectile impact
+    fd(c"detonation", pofs!(detonation), FT_FLOAT, 0), //time before projectile explodes after fire pressed
+    fd(c"bounce", pofs!(bounce), FT_FLOAT, 0),         //amount the projectile bounces
+    fd(c"bouncefric", pofs!(bouncefric), FT_FLOAT, 0), //amount the bounce decreases per bounce
+    fd(c"bouncestop", pofs!(bouncestop), FT_FLOAT, 0), //minimum bounce value before bouncing stops
     FD_END,
 ]);
 
@@ -138,15 +138,11 @@ pub struct WeapState {
 
 impl WeapState {
     pub const fn new() -> Self {
-        WeapState {
-            botweaponstates: [null_mut(); MAX_CLIENTS + 1],
-            weaponconfig: null_mut(),
-        }
+        WeapState { botweaponstates: [null_mut(); MAX_CLIENTS + 1], weaponconfig: null_mut() }
     }
 }
 
 pub static WEAPAI: q3shared::global::Global<WeapState> = q3shared::global::Global::new(WeapState::new());
-
 
 pub(crate) unsafe fn BotValidWeaponNumber(weaponnum: c_int, weapai: &mut WeapState) -> c_int {
     // no config: the C reads through NULL (module doc)
@@ -289,7 +285,8 @@ pub(crate) unsafe fn LoadWeaponConfig(filename: *mut c_char) -> *mut weaponconfi
 
 pub(crate) unsafe fn WeaponWeightIndex(wwc: *mut weightconfig_t, wc: *mut weaponconfig_t) -> *mut c_int {
     //initialize item weight index
-    let index = GetClearedMemory((size_of::<c_int>() as u64).wrapping_mul((*wc).numweapons as i64 as u64) as _) as *mut c_int;
+    let index =
+        GetClearedMemory((size_of::<c_int>() as u64).wrapping_mul((*wc).numweapons as i64 as u64) as _) as *mut c_int;
 
     for i in 0..(*wc).numweapons.max(0) as usize {
         *index.add(i) = FindFuzzyWeight(wwc, (*(*wc).weaponinfo.add(i)).name.as_mut_ptr());
@@ -312,7 +309,11 @@ pub(crate) unsafe fn BotFreeWeaponWeights(weaponstate: c_int, weapai: &mut WeapS
     }
 }
 
-pub(crate) unsafe fn bot_load_weapon_weights(weaponstate: c_int, filename: *mut c_char, weapai: &mut WeapState) -> c_int {
+pub(crate) unsafe fn bot_load_weapon_weights(
+    weaponstate: c_int,
+    filename: *mut c_char,
+    weapai: &mut WeapState,
+) -> c_int {
     let ws = BotWeaponStateFromHandle(weaponstate, weapai);
     if ws.is_null() {
         return BLERR_CANNOTLOADWEAPONWEIGHTS;
@@ -336,7 +337,12 @@ pub(crate) unsafe fn BotLoadWeaponWeights(weaponstate: c_int, filename: *mut c_c
     bot_load_weapon_weights(weaponstate, filename, crate::be_ai_weap::WEAPAI.get())
 }
 
-pub(crate) unsafe fn bot_get_weapon_info(weaponstate: c_int, weapon: c_int, weaponinfo: *mut weaponinfo_t, weapai: &mut WeapState) {
+pub(crate) unsafe fn bot_get_weapon_info(
+    weaponstate: c_int,
+    weapon: c_int,
+    weaponinfo: *mut weaponinfo_t,
+    weapai: &mut WeapState,
+) {
     if BotValidWeaponNumber(weapon, weapai) == 0 {
         return;
     }
@@ -355,7 +361,11 @@ pub(crate) unsafe fn BotGetWeaponInfo(weaponstate: c_int, weapon: c_int, weaponi
     bot_get_weapon_info(weaponstate, weapon, weaponinfo, crate::be_ai_weap::WEAPAI.get())
 }
 
-pub(crate) unsafe fn bot_choose_best_fight_weapon(weaponstate: c_int, inventory: *mut c_int, weapai: &mut WeapState) -> c_int {
+pub(crate) unsafe fn bot_choose_best_fight_weapon(
+    weaponstate: c_int,
+    inventory: *mut c_int,
+    weapai: &mut WeapState,
+) -> c_int {
     let ws = BotWeaponStateFromHandle(weaponstate, weapai);
     if ws.is_null() {
         return 0;

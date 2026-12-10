@@ -20,7 +20,12 @@
 
 use super::*;
 
-pub unsafe fn G_SpawnString(key: *const c_char, defaultString: *const c_char, out: *mut *mut c_char, g: &mut Game) -> qboolean {
+pub unsafe fn G_SpawnString(
+    key: *const c_char,
+    defaultString: *const c_char,
+    out: *mut *mut c_char,
+    g: &mut Game,
+) -> qboolean {
     if g.level.spawning == 0 {
         *out = defaultString as *mut c_char;
         //		G_Error( "G_SpawnString() called while not spawning" );
@@ -312,7 +317,13 @@ pub unsafe fn G_ParseField(key: *const c_char, value: *const c_char, ent: *mut g
                     *(b as *mut *mut c_char) = G_NewString(value, g);
                 }
                 F_VECTOR => {
-                    sscanf(value, c!("%f %f %f"), &mut vec[0] as *mut f32, &mut vec[1] as *mut f32, &mut vec[2] as *mut f32);
+                    sscanf(
+                        value,
+                        c!("%f %f %f"),
+                        &mut vec[0] as *mut f32,
+                        &mut vec[1] as *mut f32,
+                        &mut vec[2] as *mut f32,
+                    );
                     *(b as *mut f32) = vec[0];
                     *(b as *mut f32).add(1) = vec[1];
                     *(b as *mut f32).add(2) = vec[2];

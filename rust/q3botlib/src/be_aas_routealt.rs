@@ -12,9 +12,8 @@ use crate::shared::*;
 
 // defined in other botlib files
 use crate::be_aas_main::AasWorld;
-use crate::be_aas_reach::{aas_area_reachability};
-use crate::be_aas_route::{aas_area_travel_time_to_goal_area};
-
+use crate::be_aas_reach::aas_area_reachability;
+use crate::be_aas_route::aas_area_travel_time_to_goal_area;
 
 pub(crate) unsafe fn AAS_AltRoutingFloodCluster_r(areanum: c_int, aasworld: &mut AasWorld) {
     //add the current area to the areas of the current cluster
@@ -26,8 +25,10 @@ pub(crate) unsafe fn AAS_AltRoutingFloodCluster_r(areanum: c_int, aasworld: &mut
     let area = &*aasworld.areas.as_mut_ptr().offset(areanum as isize);
     for i in 0..area.numfaces.max(0) {
         let face = &*aasworld
-            .faces.as_mut_ptr()
-            .offset((*aasworld.faceindex.as_mut_ptr().offset(area.firstface.wrapping_add(i) as isize)).wrapping_abs() as isize);
+            .faces
+            .as_mut_ptr()
+            .offset((*aasworld.faceindex.as_mut_ptr().offset(area.firstface.wrapping_add(i) as isize)).wrapping_abs()
+                as isize);
         //get the area at the other side of the face
         let otherareanum = if face.frontarea == areanum { face.backarea } else { face.frontarea };
         //if there is an area at the other side of this face
@@ -51,7 +52,8 @@ pub(crate) unsafe fn aas_alternative_route_goals(
     travelflags: c_int,
     altroutegoals: *mut aas_altroutegoal_t,
     maxaltroutegoals: c_int,
-    type_: c_int, aasworld: &mut AasWorld,
+    type_: c_int,
+    aasworld: &mut AasWorld,
 ) -> c_int {
     let mut mid = [0f32; 3];
     let mut dir = [0f32; 3];
@@ -144,15 +146,11 @@ pub(crate) unsafe fn aas_alternative_route_goals(
         //FIXME: add alternative goal origin
         let g = &mut *altroutegoals.offset(numaltroutegoals as isize);
         let best = &*aasworld.midrangeareas.offset(bestareanum as isize);
-        VectorCopy(
-            (*aasworld.areas.as_mut_ptr().offset(bestareanum as isize)).center.as_ptr(),
-            g.origin.as_mut_ptr(),
-        );
+        VectorCopy((*aasworld.areas.as_mut_ptr().offset(bestareanum as isize)).center.as_ptr(), g.origin.as_mut_ptr());
         g.areanum = bestareanum;
         g.starttraveltime = best.starttime;
         g.goaltraveltime = best.goaltime;
-        g.extratraveltime =
-            (best.starttime as c_int + best.goaltime as c_int).wrapping_sub(goaltraveltime) as c_ushort;
+        g.extratraveltime = (best.starttime as c_int + best.goaltime as c_int).wrapping_sub(goaltraveltime) as c_ushort;
         numaltroutegoals += 1;
         //
         //don't return more than the maximum alternative route goals
@@ -164,24 +162,36 @@ pub(crate) unsafe fn aas_alternative_route_goals(
 }
 
 /// `aas_alternative_route_goals` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn AAS_AlternativeRouteGoals(start: *mut f32,
+pub(crate) unsafe fn AAS_AlternativeRouteGoals(
+    start: *mut f32,
     startareanum: c_int,
     _goal: *mut f32,
     goalareanum: c_int,
     travelflags: c_int,
     altroutegoals: *mut aas_altroutegoal_t,
     maxaltroutegoals: c_int,
-    type_: c_int,) -> c_int {
-    aas_alternative_route_goals(start, startareanum, _goal, goalareanum, travelflags, altroutegoals, maxaltroutegoals, type_, unsafe { crate::be_aas_main::AASWORLD.get() })
+    type_: c_int,
+) -> c_int {
+    aas_alternative_route_goals(
+        start,
+        startareanum,
+        _goal,
+        goalareanum,
+        travelflags,
+        altroutegoals,
+        maxaltroutegoals,
+        type_,
+        unsafe { crate::be_aas_main::AASWORLD.get() },
+    )
 }
 
 pub(crate) unsafe fn AAS_InitAlternativeRouting(aasworld: &mut AasWorld) {
     if !aasworld.midrangeareas.is_null() {
         FreeMemory(aasworld.midrangeareas as *mut c_void);
     }
-    aasworld.midrangeareas = GetMemory(
-        (aasworld.numareas as i64 as u64).wrapping_mul(size_of::<midrangearea_t>() as u64) as _,
-    ) as *mut midrangearea_t;
+    aasworld.midrangeareas =
+        GetMemory((aasworld.numareas as i64 as u64).wrapping_mul(size_of::<midrangearea_t>() as u64) as _)
+            as *mut midrangearea_t;
     if !aasworld.clusterareas.is_null() {
         FreeMemory(aasworld.clusterareas as *mut c_void);
     }

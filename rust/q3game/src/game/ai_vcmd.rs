@@ -239,7 +239,8 @@ pub unsafe fn BotVoiceChat_Camp(bs: *mut bot_state_t, client: c_int, _mode: c_in
     }
     //if the other is not visible
     if (*bs).teamgoal.entitynum < 0 {
-        botai_initial_chat!(g, 
+        botai_initial_chat!(
+            g,
             bs,
             s!("whereareyou"),
             EasyClientName(client, netname.as_mut_ptr(), netname.len() as c_int),
@@ -294,7 +295,8 @@ pub unsafe fn BotVoiceChat_FollowMe(bs: *mut bot_state_t, client: c_int, _mode: 
     }
     //if the other is not visible
     if (*bs).teamgoal.entitynum < 0 {
-        botai_initial_chat!(g, 
+        botai_initial_chat!(
+            g,
             bs,
             s!("whereareyou"),
             EasyClientName(client, netname.as_mut_ptr(), netname.len() as c_int),
@@ -380,11 +382,7 @@ BotVoiceChat_StopLeader
 pub unsafe fn BotVoiceChat_StopLeader(bs: *mut bot_state_t, client: c_int, _mode: c_int, g: &mut Game) {
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
 
-    if Q_stricmp(
-        (*bs).teamleader.as_ptr(),
-        ClientName(client, netname.as_mut_ptr(), netname.len() as c_int),
-    ) == 0
-    {
+    if Q_stricmp((*bs).teamleader.as_ptr(), ClientName(client, netname.as_mut_ptr(), netname.len() as c_int)) == 0 {
         (*bs).teamleader[0] = 0;
         g.ai.notleader[client as usize] = qtrue as c_int;
     }

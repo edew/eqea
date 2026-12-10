@@ -61,7 +61,6 @@ pub struct ipFilter_t {
 
 pub const MAX_IPFILTERS: c_int = 1024;
 
-
 #[inline(always)]
 unsafe fn is_digit(c: c_char) -> bool {
     c >= b'0' as c_char && c <= b'9' as c_char
@@ -418,10 +417,7 @@ pub unsafe fn Svcmd_ForceTeam_f(g: &mut Game) {
 
     // set the team
     trap_Argv(2, &mut str);
-    SetTeam(
-        (addr_of_mut!(g_entities) as *mut gentity_t).offset(cl.offset_from(g.level.clients)),
-        str.as_mut_ptr(), g
-    );
+    SetTeam((addr_of_mut!(g_entities) as *mut gentity_t).offset(cl.offset_from(g.level.clients)), str.as_mut_ptr(), g);
 }
 
 /*

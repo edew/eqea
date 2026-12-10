@@ -37,10 +37,10 @@ unsafe fn clc_bytes_at(ctx: &mut Client, offset: usize) -> *const u8 {
 ==============
 CL_Netchan_Encode
 
-	// first 12 bytes of the data are always:
-	long serverId;
-	long messageAcknowledge;
-	long reliableAcknowledge;
+    // first 12 bytes of the data are always:
+    long serverId;
+    long messageAcknowledge;
+    long reliableAcknowledge;
 
 ==============
 */
@@ -75,7 +75,8 @@ pub unsafe fn CL_Netchan_Encode(ctx: &mut Client, msg: &mut msg_t) {
     (*msg).bit = sbit;
     (*msg).readcount = srdc;
 
-    string = clc_bytes_at(ctx, 
+    string = clc_bytes_at(
+        ctx,
         std::mem::offset_of!(clientConnection_t, serverCommands)
             + (reliableAcknowledge & (MAX_RELIABLE_COMMANDS - 1)) as usize * MAX_STRING_CHARS as usize,
     );
@@ -104,8 +105,8 @@ pub unsafe fn CL_Netchan_Encode(ctx: &mut Client, msg: &mut msg_t) {
 ==============
 CL_Netchan_Decode
 
-	// first four bytes of the data are always:
-	long reliableAcknowledge;
+    // first four bytes of the data are always:
+    long reliableAcknowledge;
 
 ==============
 */
@@ -130,7 +131,8 @@ pub unsafe fn CL_Netchan_Decode(ctx: &mut Client, msg: &mut msg_t) {
     (*msg).bit = sbit;
     (*msg).readcount = srdc;
 
-    string = clc_bytes_at(ctx, 
+    string = clc_bytes_at(
+        ctx,
         std::mem::offset_of!(clientConnection_t, reliableCommands)
             + (reliableAcknowledge & (MAX_RELIABLE_COMMANDS as i64 - 1)) as usize * MAX_STRING_CHARS as usize,
     );
@@ -179,7 +181,6 @@ pub unsafe fn netchan_transmit(ctx: &mut Client, chan: *mut netchan_t, msg: &mut
     CL_Netchan_Encode(ctx, msg);
     Netchan_Transmit(chan, (*msg).cursize, (*msg).data);
 }
-
 
 /*
 =================

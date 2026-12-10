@@ -38,7 +38,6 @@ pub struct displayOptionsInfo_t {
     back: menubitmap_s,
 }
 
-
 /*
 =================
 UI_DisplayOptionsMenu_Event
@@ -225,5 +224,9 @@ pub unsafe fn UI_DisplayOptionsMenu(ui: &mut Ui) {
     let mut displayOptionsInfo_box = UI_DisplayOptionsMenu_Init(ui);
     let displayOptionsInfo: *mut displayOptionsInfo_t = &raw mut *displayOptionsInfo_box;
     UI_PushMenu(ui, Menu::from(displayOptionsInfo_box));
-    Menu_SetCursorToItem(ui, &mut (*displayOptionsInfo).menu, addr_of_mut!((*displayOptionsInfo).display) as *mut c_void);
+    Menu_SetCursorToItem(
+        ui,
+        &mut (*displayOptionsInfo).menu,
+        addr_of_mut!((*displayOptionsInfo).display) as *mut c_void,
+    );
 }

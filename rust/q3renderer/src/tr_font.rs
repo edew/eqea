@@ -11,8 +11,8 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
-use crate::tr_main::Renderer;
 use crate::tr_cmds::R_SyncRenderThread;
+use crate::tr_main::Renderer;
 use crate::tr_shader::RE_RegisterShaderNoMip;
 use q3shared::q_shared::{Q_stricmp, Q_strncpyz};
 
@@ -49,12 +49,22 @@ unsafe fn readInt(fd: &mut FontData) -> c_int {
 unsafe fn readFloat(fd: &mut FontData) -> f32 {
     let o = fd.offset;
     // the union `poor`: the four bytes, in memory order, as a float
-    let me = f32::from_ne_bytes([*fd.file.offset(o), *fd.file.offset(o + 1), *fd.file.offset(o + 2), *fd.file.offset(o + 3)]);
+    let me = f32::from_ne_bytes([
+        *fd.file.offset(o),
+        *fd.file.offset(o + 1),
+        *fd.file.offset(o + 2),
+        *fd.file.offset(o + 3),
+    ]);
     fd.offset += 4;
     me
 }
 
-pub(crate) unsafe fn RE_RegisterFont(r: &mut Renderer, _fontName: *const c_char, mut pointSize: c_int, font: *mut fontInfo_t) {
+pub(crate) unsafe fn RE_RegisterFont(
+    r: &mut Renderer,
+    _fontName: *const c_char,
+    mut pointSize: c_int,
+    font: *mut fontInfo_t,
+) {
     let mut faceData: *mut c_void = null_mut();
     let mut name = [0 as c_char; 1024];
     let dpi: f32 = 72.0;
@@ -101,11 +111,7 @@ pub(crate) unsafe fn RE_RegisterFont(r: &mut Renderer, _fontName: *const c_char,
             (*g).s2 = readFloat(fd);
             (*g).t2 = readFloat(fd);
             (*g).glyph = readInt(fd);
-            Com_Memcpy(
-                (*g).shaderName.as_mut_ptr() as *mut c_void,
-                fd.file.offset(fd.offset) as *const c_void,
-                32,
-            );
+            Com_Memcpy((*g).shaderName.as_mut_ptr() as *mut c_void, fd.file.offset(fd.offset) as *const c_void, 32);
             fd.offset += 32;
         }
         (*font).glyphScale = readFloat(fd);

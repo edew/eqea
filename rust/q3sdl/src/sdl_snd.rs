@@ -35,7 +35,12 @@ pub unsafe extern "C" fn Snd_Memset(dest: *mut c_void, val: c_int, count: usize)
 
 /// SNDDMA_Callback: SDL wants at least additional bytes more; give it them
 /// from the ring, wrapping at the end.
-pub unsafe extern "C" fn SNDDMA_Callback(_userdata: *mut c_void, s: *mut SDL_AudioStream, mut additional: c_int, _total: c_int) {
+pub unsafe extern "C" fn SNDDMA_Callback(
+    _userdata: *mut c_void,
+    s: *mut SDL_AudioStream,
+    mut additional: c_int,
+    _total: c_int,
+) {
     let bytesPerSample = dma.samplebits / 8;
     let mut pos: c_int;
 

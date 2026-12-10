@@ -26,7 +26,7 @@ use crate::tr_noise::R_NoiseGet4f;
 
 use crate::tr_shadows::RB_ProjectionShadowDeform;
 use crate::tr_surface::{RB_AddQuadStamp, RB_AddQuadStampExt};
-use q3shared::q_math::{Q_rsqrt, VectorNormalize, vec3_origin};
+use q3shared::q_math::{vec3_origin, Q_rsqrt, VectorNormalize};
 
 /// `WAVEVALUE(table, base, amplitude, phase, freq)`
 #[inline]
@@ -386,13 +386,7 @@ unsafe fn AutospriteDeform(r: &mut Renderer) {
         }
 
         let colors = addr_of_mut!(r.tess.vertexColors[i as usize]) as *mut byte;
-        RB_AddQuadStamp(
-            r,
-            mid.as_mut_ptr(),
-            left.as_mut_ptr(),
-            up.as_mut_ptr(),
-            colors,
-        );
+        RB_AddQuadStamp(r, mid.as_mut_ptr(), left.as_mut_ptr(), up.as_mut_ptr(), colors);
         i += 4;
     }
 }
@@ -524,8 +518,8 @@ pub(crate) unsafe fn RB_DeformTessGeometry(r: &mut Renderer) {
             DEFORM_PROJECTION_SHADOW => RB_ProjectionShadowDeform(r),
             DEFORM_AUTOSPRITE => AutospriteDeform(r),
             DEFORM_AUTOSPRITE2 => Autosprite2Deform(r),
-            DEFORM_TEXT0 | DEFORM_TEXT1 | DEFORM_TEXT2 | DEFORM_TEXT3 | DEFORM_TEXT4 | DEFORM_TEXT5
-            | DEFORM_TEXT6 | DEFORM_TEXT7 => {
+            DEFORM_TEXT0 | DEFORM_TEXT1 | DEFORM_TEXT2 | DEFORM_TEXT3 | DEFORM_TEXT4 | DEFORM_TEXT5 | DEFORM_TEXT6
+            | DEFORM_TEXT7 => {
                 DeformText(r, r.backEnd.refdef.text[((*ds).deformation - DEFORM_TEXT0) as usize].as_ptr());
             }
             _ => {}
@@ -776,7 +770,8 @@ pub(crate) unsafe fn RB_CalcFogTexCoords(r: &mut Renderer, mut st: *mut f32) {
             if (t as f64) < 1.0 {
                 t = (1.0 / 32.0) as f32; // point is outside, so no fogging
             } else {
-                t = (1.0 / 32.0 + 30.0 / 32.0 * t as f64 / (t - eyeT) as f64) as f32; // cut the distance at the fog plane
+                t = (1.0 / 32.0 + 30.0 / 32.0 * t as f64 / (t - eyeT) as f64) as f32;
+                // cut the distance at the fog plane
             }
         } else {
             if t < 0.0 {

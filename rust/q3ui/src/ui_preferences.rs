@@ -52,8 +52,8 @@ pub struct preferences_t {
     crosshairShader: [qhandle_t; NUM_CROSSHAIRS as usize],
 }
 
-
-static teamoverlay_names: Table<[*const c_char; 5]> = Table([c!("off"), c!("upper right"), c!("lower right"), c!("lower left"), null()]);
+static teamoverlay_names: Table<[*const c_char; 5]> =
+    Table([c!("off"), c!("upper right"), c!("lower right"), c!("lower left"), null()]);
 
 unsafe fn Preferences_SetMenuItems(s_preferences: *mut preferences_t) {
     let p = &mut (*s_preferences);
@@ -156,7 +156,8 @@ unsafe fn Crosshair_Draw(ui: &mut Ui, self_: *mut c_void) {
 
     if focus {
         // draw cursor
-        UI_FillRect(ui, 
+        UI_FillRect(
+            ui,
             (*s).generic.left as f32,
             (*s).generic.top as f32,
             ((*s).generic.right - (*s).generic.left + 1) as f32,
@@ -171,7 +172,8 @@ unsafe fn Crosshair_Draw(ui: &mut Ui, self_: *mut c_void) {
         return;
     }
     // unchecked, as in C: cg_drawCrosshair can be negative
-    UI_DrawHandlePic(ui, 
+    UI_DrawHandlePic(
+        ui,
         (x + SMALLCHAR_WIDTH) as f32,
         (y - 4) as f32,
         24.0,

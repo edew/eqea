@@ -32,19 +32,27 @@ use crate::l_precomp::*;
 use crate::l_script::StripDoubleQuotes;
 use crate::l_struct::ReadStructure;
 use crate::shared::*;
-use q3shared::global::Global;
 use q3shared::c_ftoi;
+use q3shared::global::Global;
 
 // defined in other botlib files
-use crate::be_aas_bspq3::{AAS_FloatForBSPEpairKey, AAS_IntForBSPEpairKey, AAS_NextBSPEntity, AAS_PointContents, AAS_Trace, AAS_ValueForBSPEpairKey, AAS_VectorForBSPEpairKey};
+use crate::be_aas_bspq3::{
+    AAS_FloatForBSPEpairKey, AAS_IntForBSPEpairKey, AAS_NextBSPEntity, AAS_PointContents, AAS_Trace,
+    AAS_ValueForBSPEpairKey, AAS_VectorForBSPEpairKey,
+};
 use crate::be_aas_entity::{AAS_EntityInfo, AAS_EntityModelindex, AAS_EntityType, AAS_NextEntity};
 use crate::be_aas_main::{AAS_Loaded, AAS_Time};
-use crate::be_aas_move::{AAS_DropToFloor};
-use crate::be_aas_reach::{AAS_AreaJumpPad, AAS_AreaReachability, AAS_BestReachableArea, AAS_BestReachableFromJumpPadArea};
-use crate::be_aas_route::{AAS_AreaTravelTimeToGoalArea};
+use crate::be_aas_move::AAS_DropToFloor;
+use crate::be_aas_reach::{
+    AAS_AreaJumpPad, AAS_AreaReachability, AAS_BestReachableArea, AAS_BestReachableFromJumpPadArea,
+};
+use crate::be_aas_route::AAS_AreaTravelTimeToGoalArea;
 use crate::be_aas_sample::{AAS_PointAreaNum, AAS_PresenceTypeBoundingBox};
-use crate::be_ai_move::{BotReachabilityArea};
-use crate::be_ai_weight::{EvolveWeightConfig, FindFuzzyWeight, FreeWeightConfig, FuzzyWeightUndecided, InterbreedWeightConfigs, ReadWeightConfig};
+use crate::be_ai_move::BotReachabilityArea;
+use crate::be_ai_weight::{
+    EvolveWeightConfig, FindFuzzyWeight, FreeWeightConfig, FuzzyWeightUndecided, InterbreedWeightConfigs,
+    ReadWeightConfig,
+};
 
 const MAX_CLIENTS: usize = 64;
 const BOTFILESBASEFOLDER: *mut c_char = cs!("botfiles");
@@ -155,7 +163,6 @@ impl GoalState {
 
 pub static GOALAI: q3shared::global::Global<GoalState> = q3shared::global::Global::new(GoalState::new());
 
-
 pub(crate) unsafe fn BotGoalStateFromHandle(handle: c_int, goalai: &mut GoalState) -> *mut bot_goalstate_t {
     if handle <= 0 || handle > MAX_CLIENTS as c_int {
         bprint!(PRT_FATAL, "goal state handle %d out of range\n", handle);
@@ -168,7 +175,12 @@ pub(crate) unsafe fn BotGoalStateFromHandle(handle: c_int, goalai: &mut GoalStat
     goalai.botgoalstates[handle as usize]
 }
 
-pub(crate) unsafe fn bot_interbreed_goal_fuzzy_logic(parent1: c_int, parent2: c_int, child: c_int, goalai: &mut GoalState) {
+pub(crate) unsafe fn bot_interbreed_goal_fuzzy_logic(
+    parent1: c_int,
+    parent2: c_int,
+    child: c_int,
+    goalai: &mut GoalState,
+) {
     let p1 = BotGoalStateFromHandle(parent1, goalai);
     let p2 = BotGoalStateFromHandle(parent2, goalai);
     let c = BotGoalStateFromHandle(child, goalai);
@@ -299,8 +311,9 @@ pub(crate) unsafe fn InitLevelItemHeap(goalai: &mut GoalState) {
     }
 
     let max_levelitems = c_ftoi(LibVarValue(cs!("max_levelitems"), cs!("256")));
-    goalai.levelitemheap = GetClearedMemory((max_levelitems as i64 as u64).wrapping_mul(size_of::<levelitem_t>() as u64) as _)
-        as *mut levelitem_t;
+    goalai.levelitemheap =
+        GetClearedMemory((max_levelitems as i64 as u64).wrapping_mul(size_of::<levelitem_t>() as u64) as _)
+            as *mut levelitem_t;
 
     // 0 or less: the C writes before the heap (module doc)
     if max_levelitems <= 0 {
@@ -511,9 +524,16 @@ pub(crate) unsafe fn bot_init_level_items(goalai: &mut GoalState) {
                 //if the item not near the ground
                 if trace.fraction >= 1.0 {
                     //if the item is not reachable from a jumppad
-                    goalareanum =
-                        AAS_BestReachableFromJumpPadArea(origin.as_mut_ptr(), (*ii).mins.as_mut_ptr(), (*ii).maxs.as_mut_ptr());
-                    Log_Write!(c"item %s reachable from jumppad area %d\r\n".as_ptr(), (*ii).classname.as_ptr(), goalareanum);
+                    goalareanum = AAS_BestReachableFromJumpPadArea(
+                        origin.as_mut_ptr(),
+                        (*ii).mins.as_mut_ptr(),
+                        (*ii).maxs.as_mut_ptr(),
+                    );
+                    Log_Write!(
+                        c"item %s reachable from jumppad area %d\r\n".as_ptr(),
+                        (*ii).classname.as_ptr(),
+                        goalareanum
+                    );
                     //botimport.Print(PRT_MESSAGE, "item %s reachable from jumppad area %d\r\n", ic->iteminfo[i].classname, goalareanum);
                     if goalareanum == 0 {
                         continue;
@@ -554,7 +574,9 @@ pub(crate) unsafe fn bot_init_level_items(goalai: &mut GoalState) {
             AAS_FloatForBSPEpairKey(this, cs!("weight"), &mut (*li).weight);
         }
         //if not a stationary item
-        if spawnflags & 1 == 0 && AAS_DropToFloor(origin.as_mut_ptr(), (*ii).mins.as_mut_ptr(), (*ii).maxs.as_mut_ptr()) == 0 {
+        if spawnflags & 1 == 0
+            && AAS_DropToFloor(origin.as_mut_ptr(), (*ii).mins.as_mut_ptr(), (*ii).maxs.as_mut_ptr()) == 0
+        {
             bprint!(
                 PRT_MESSAGE,
                 "%s in solid at (%1.1f %1.1f %1.1f)\n",
@@ -612,7 +634,11 @@ pub(crate) unsafe fn bot_goal_name(number: c_int, name: *mut c_char, size: c_int
         if (*li).number == number {
             // a size of 0 or less: the C writes before the buffer (module doc)
             if size > 0 {
-                strncpy(name, (*(*goalai.itemconfig).iteminfo.offset((*li).iteminfo as isize)).name.as_ptr(), (size - 1) as usize);
+                strncpy(
+                    name,
+                    (*(*goalai.itemconfig).iteminfo.offset((*li).iteminfo as isize)).name.as_ptr(),
+                    (size - 1) as usize,
+                );
                 *name.offset((size - 1) as isize) = 0;
             }
             return;
@@ -724,7 +750,12 @@ pub(crate) unsafe fn BotAvoidGoalTime(goalstate: c_int, number: c_int) -> f32 {
     bot_avoid_goal_time(goalstate, number, crate::be_ai_goal::GOALAI.get())
 }
 
-pub(crate) unsafe fn bot_set_avoid_goal_time(goalstate: c_int, number: c_int, mut avoidtime: f32, goalai: &mut GoalState) {
+pub(crate) unsafe fn bot_set_avoid_goal_time(
+    goalstate: c_int,
+    number: c_int,
+    mut avoidtime: f32,
+    goalai: &mut GoalState,
+) {
     let gs = BotGoalStateFromHandle(goalstate, goalai);
     if gs.is_null() {
         return;
@@ -771,7 +802,12 @@ unsafe fn skip_for_gametype(li: *mut levelitem_t, goalai: &mut GoalState) -> boo
     }
 }
 
-pub(crate) unsafe fn bot_get_level_item_goal(index: c_int, name: *mut c_char, goal: *mut bot_goal_t, goalai: &mut GoalState) -> c_int {
+pub(crate) unsafe fn bot_get_level_item_goal(
+    index: c_int,
+    name: *mut c_char,
+    goal: *mut bot_goal_t,
+    goalai: &mut GoalState,
+) -> c_int {
     if goalai.itemconfig.is_null() {
         return -1;
     }
@@ -820,7 +856,11 @@ pub(crate) unsafe fn BotGetLevelItemGoal(index: c_int, name: *mut c_char, goal: 
     bot_get_level_item_goal(index, name, goal, crate::be_ai_goal::GOALAI.get())
 }
 
-pub(crate) unsafe fn bot_get_map_location_goal(name: *mut c_char, goal: *mut bot_goal_t, goalai: &mut GoalState) -> c_int {
+pub(crate) unsafe fn bot_get_map_location_goal(
+    name: *mut c_char,
+    goal: *mut bot_goal_t,
+    goalai: &mut GoalState,
+) -> c_int {
     let mins: vec3_t = [-8.0, -8.0, -8.0];
     let maxs: vec3_t = [8.0, 8.0, 8.0];
 
@@ -844,7 +884,11 @@ pub(crate) unsafe fn BotGetMapLocationGoal(name: *mut c_char, goal: *mut bot_goa
     bot_get_map_location_goal(name, goal, crate::be_ai_goal::GOALAI.get())
 }
 
-pub(crate) unsafe fn bot_get_next_camp_spot_goal(mut num: c_int, goal: *mut bot_goal_t, goalai: &mut GoalState) -> c_int {
+pub(crate) unsafe fn bot_get_next_camp_spot_goal(
+    mut num: c_int,
+    goal: *mut bot_goal_t,
+    goalai: &mut GoalState,
+) -> c_int {
     let mins: vec3_t = [-8.0, -8.0, -8.0];
     let maxs: vec3_t = [8.0, 8.0, 8.0];
 
@@ -1151,7 +1195,13 @@ pub(crate) unsafe fn BotGetSecondGoal(goalstate: c_int, goal: *mut bot_goal_t) -
 /// The goal for the chosen level item, put on the goal stack and avoided
 /// for a while (the common end of `BotChooseLTGItem` and
 /// `BotChooseNBGItem`).
-unsafe fn push_item_goal(goalstate: c_int, gs: *mut bot_goalstate_t, ic: *mut itemconfig_t, bestitem: *mut levelitem_t, goalai: &mut GoalState) {
+unsafe fn push_item_goal(
+    goalstate: c_int,
+    gs: *mut bot_goalstate_t,
+    ic: *mut itemconfig_t,
+    bestitem: *mut levelitem_t,
+    goalai: &mut GoalState,
+) {
     let mut goal: bot_goal_t = std::mem::zeroed();
     let avoidtime: f32;
 
@@ -1192,7 +1242,13 @@ unsafe fn push_item_goal(goalstate: c_int, gs: *mut bot_goalstate_t, ic: *mut it
 
 /// The fuzzy weight of a level item for the goal searches: None when the
 /// item is skipped.
-unsafe fn item_weight(gs: *mut bot_goalstate_t, ic: *mut itemconfig_t, li: *mut levelitem_t, inventory: *mut c_int, goalai: &mut GoalState) -> Option<f32> {
+unsafe fn item_weight(
+    gs: *mut bot_goalstate_t,
+    ic: *mut itemconfig_t,
+    li: *mut levelitem_t,
+    inventory: *mut c_int,
+    goalai: &mut GoalState,
+) -> Option<f32> {
     if skip_for_gametype(li, goalai) {
         return None;
     }
@@ -1241,7 +1297,13 @@ unsafe fn goal_search_area(gs: *mut bot_goalstate_t, origin: *mut f32) -> c_int 
     areanum
 }
 
-pub(crate) unsafe fn bot_choose_ltg_item(goalstate: c_int, origin: *mut f32, inventory: *mut c_int, travelflags: c_int, goalai: &mut GoalState) -> c_int {
+pub(crate) unsafe fn bot_choose_ltg_item(
+    goalstate: c_int,
+    origin: *mut f32,
+    inventory: *mut c_int,
+    travelflags: c_int,
+    goalai: &mut GoalState,
+) -> c_int {
     let gs = BotGoalStateFromHandle(goalstate, goalai);
     if gs.is_null() {
         return qfalse;
@@ -1301,7 +1363,12 @@ pub(crate) unsafe fn bot_choose_ltg_item(goalstate: c_int, origin: *mut f32, inv
 }
 
 /// `bot_choose_ltg_item` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn BotChooseLTGItem(goalstate: c_int, origin: *mut f32, inventory: *mut c_int, travelflags: c_int) -> c_int {
+pub(crate) unsafe fn BotChooseLTGItem(
+    goalstate: c_int,
+    origin: *mut f32,
+    inventory: *mut c_int,
+    travelflags: c_int,
+) -> c_int {
     bot_choose_ltg_item(goalstate, origin, inventory, travelflags, crate::be_ai_goal::GOALAI.get())
 }
 
@@ -1311,7 +1378,8 @@ pub(crate) unsafe fn bot_choose_nbg_item(
     inventory: *mut c_int,
     travelflags: c_int,
     ltg: *mut bot_goal_t,
-    maxtime: f32, goalai: &mut GoalState,
+    maxtime: f32,
+    goalai: &mut GoalState,
 ) -> c_int {
     let gs = BotGoalStateFromHandle(goalstate, goalai);
     if gs.is_null() {
@@ -1326,11 +1394,8 @@ pub(crate) unsafe fn bot_choose_nbg_item(
         return qfalse;
     }
     //
-    let ltg_time = if !ltg.is_null() {
-        AAS_AreaTravelTimeToGoalArea(areanum, origin, (*ltg).areanum, travelflags)
-    } else {
-        99999
-    };
+    let ltg_time =
+        if !ltg.is_null() { AAS_AreaTravelTimeToGoalArea(areanum, origin, (*ltg).areanum, travelflags) } else { 99999 };
     //the item configuration
     let ic = goalai.itemconfig;
     if goalai.itemconfig.is_null() {
@@ -1391,13 +1456,17 @@ pub(crate) unsafe fn bot_choose_nbg_item(
 }
 
 /// `bot_choose_nbg_item` with the state from its Global: an entry point to the subsystem
-pub(crate) unsafe fn BotChooseNBGItem(goalstate: c_int,
+pub(crate) unsafe fn BotChooseNBGItem(
+    goalstate: c_int,
     origin: *mut f32,
     inventory: *mut c_int,
     travelflags: c_int,
     ltg: *mut bot_goal_t,
-    maxtime: f32,) -> c_int {
-    bot_choose_nbg_item(goalstate, origin, inventory, travelflags, ltg, maxtime, unsafe { crate::be_ai_goal::GOALAI.get() })
+    maxtime: f32,
+) -> c_int {
+    bot_choose_nbg_item(goalstate, origin, inventory, travelflags, ltg, maxtime, unsafe {
+        crate::be_ai_goal::GOALAI.get()
+    })
 }
 
 pub(crate) unsafe fn BotTouchingGoal(origin: *mut f32, goal: *mut bot_goal_t) -> c_int {

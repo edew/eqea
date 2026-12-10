@@ -14,15 +14,15 @@ use q3shared::cvar::CvarCell;
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::ptr::null_mut;
 
-use q3shared::c;
-use q3shared::libc::*;
-use q3shared::q_shared::{Q_stricmp, Q_strncpyz};
-use q3shared::global::Global;
-use crate::common::{Com_Filter, ERR_FATAL};
 use crate::common::{com_cl_running, com_sv_running};
+use crate::common::{Com_Filter, ERR_FATAL};
 use crate::cvar::{Cvar_Command, Cvar_VariableString};
 use crate::files::{FS_FreeFile, FS_ReadFile};
-use q3shared::q_shared::{COM_DefaultExtension};
+use q3shared::c;
+use q3shared::global::Global;
+use q3shared::libc::*;
+use q3shared::q_shared::COM_DefaultExtension;
+use q3shared::q_shared::{Q_stricmp, Q_strncpyz};
 
 /// A console command's function (xcommand_t).
 pub type XCommand = Option<unsafe extern "C" fn()>;
@@ -37,7 +37,6 @@ const MAX_QPATH: usize = 64;
 const EXEC_NOW: c_int = 0;
 const EXEC_INSERT: c_int = 1;
 const EXEC_APPEND: c_int = 2;
-
 
 /// cmd.c's state: the command buffer, the tokenizer's argv and the
 /// command table.

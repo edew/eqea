@@ -28,14 +28,11 @@ pub struct LogState {
 
 impl LogState {
     pub const fn new() -> Self {
-        LogState {
-            logfile: LogFile { filename: [0; MAX_LOGFILENAMESIZE], fp: null_mut(), numwrites: 0 },
-        }
+        LogState { logfile: LogFile { filename: [0; MAX_LOGFILENAMESIZE], fp: null_mut(), numwrites: 0 } }
     }
 }
 
 pub static LOG: q3shared::global::Global<LogState> = q3shared::global::Global::new(LogState::new());
-
 
 pub(crate) unsafe fn log_open(filename: *mut c_char, log: &mut LogState) {
     if LibVarValue(cs!("log"), cs!("0")) == 0.0 {

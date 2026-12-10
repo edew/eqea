@@ -112,7 +112,8 @@ Chooses a player start, deathmatch start, etc
 pub unsafe fn SelectRandomFurthestSpawnPoint(
     avoidPoint: *mut vec_t,
     origin: *mut vec_t,
-    angles: *mut vec_t, g: &mut Game
+    angles: *mut vec_t,
+    g: &mut Game,
 ) -> *mut gentity_t {
     let mut spot: *mut gentity_t;
     let mut delta: vec3_t = [0.0; 3];
@@ -193,7 +194,12 @@ SelectSpawnPoint
 Chooses a player start, deathmatch start, etc
 ============
 */
-pub unsafe fn SelectSpawnPoint(avoidPoint: *mut vec_t, origin: *mut vec_t, angles: *mut vec_t, g: &mut Game) -> *mut gentity_t {
+pub unsafe fn SelectSpawnPoint(
+    avoidPoint: *mut vec_t,
+    origin: *mut vec_t,
+    angles: *mut vec_t,
+    g: &mut Game,
+) -> *mut gentity_t {
     SelectRandomFurthestSpawnPoint(avoidPoint, origin, angles, g)
 
     /*
@@ -724,7 +730,10 @@ pub unsafe fn ClientUserinfoChanged(clientNum: c_int, g: &mut Game) {
 
     if (*client).pers.connected == CON_CONNECTED {
         if strcmp(oldname.as_ptr(), (*client).pers.netname.as_ptr()) != 0 {
-            trap_SendServerCommand(-1, cs(va!(c!("print \"%s^7 renamed to %s\n\""), oldname.as_ptr(), (*client).pers.netname.as_ptr())));
+            trap_SendServerCommand(
+                -1,
+                cs(va!(c!("print \"%s^7 renamed to %s\n\""), oldname.as_ptr(), (*client).pers.netname.as_ptr())),
+            );
         }
     }
 
@@ -785,24 +794,24 @@ pub unsafe fn ClientUserinfoChanged(clientNum: c_int, g: &mut Game) {
 
     /*	NOTE: all client side now
 
-    // team
-    switch( team ) {
-    case TEAM_RED:
-        ForceClientSkin(client, model, "red");
-//		ForceClientSkin(client, headModel, "red");
-        break;
-    case TEAM_BLUE:
-        ForceClientSkin(client, model, "blue");
-//		ForceClientSkin(client, headModel, "blue");
-        break;
-    }
-    // don't ever use a default skin in teamplay, it would just waste memory
-    // however bots will always join a team but they spawn in as spectator
-    if ( g_gametype.integer >= GT_TEAM && team == TEAM_SPECTATOR) {
-        ForceClientSkin(client, model, "red");
-//		ForceClientSkin(client, headModel, "red");
-    }
-*/
+        // team
+        switch( team ) {
+        case TEAM_RED:
+            ForceClientSkin(client, model, "red");
+    //		ForceClientSkin(client, headModel, "red");
+            break;
+        case TEAM_BLUE:
+            ForceClientSkin(client, model, "blue");
+    //		ForceClientSkin(client, headModel, "blue");
+            break;
+        }
+        // don't ever use a default skin in teamplay, it would just waste memory
+        // however bots will always join a team but they spawn in as spectator
+        if ( g_gametype.integer >= GT_TEAM && team == TEAM_SPECTATOR) {
+            ForceClientSkin(client, model, "red");
+    //		ForceClientSkin(client, headModel, "red");
+        }
+    */
 
     #[cfg(missionpack)]
     {
@@ -1043,7 +1052,10 @@ pub unsafe fn ClientBegin(clientNum: c_int, g: &mut Game) {
         (*tent).s.clientNum = (*ent).s.clientNum;
 
         if g_gametype.integer != GT_TOURNAMENT {
-            trap_SendServerCommand(-1, cs(va!(c!("print \"%s^7 entered the game\n\""), (*client).pers.netname.as_ptr())));
+            trap_SendServerCommand(
+                -1,
+                cs(va!(c!("print \"%s^7 entered the game\n\""), (*client).pers.netname.as_ptr())),
+            );
         }
     }
     g_logprintf!(g, c!("ClientBegin: %i\n"), clientNum);
@@ -1093,7 +1105,8 @@ pub unsafe fn ClientSpawn(ent: *mut gentity_t, g: &mut Game) {
             (*client).sess.sessionTeam,
             (*client).pers.teamState.state,
             spawn_origin.as_mut_ptr(),
-            spawn_angles.as_mut_ptr(), g
+            spawn_angles.as_mut_ptr(),
+            g,
         );
     } else {
         loop {
@@ -1106,7 +1119,8 @@ pub unsafe fn ClientSpawn(ent: *mut gentity_t, g: &mut Game) {
                 spawnPoint = SelectSpawnPoint(
                     (*client).ps.origin.as_mut_ptr(),
                     spawn_origin.as_mut_ptr(),
-                    spawn_angles.as_mut_ptr(), g
+                    spawn_angles.as_mut_ptr(),
+                    g,
                 );
             }
 
@@ -1165,7 +1179,8 @@ pub unsafe fn ClientSpawn(ent: *mut gentity_t, g: &mut Game) {
     }
     (*client).ps.eventSequence = eventSequence;
     // increment the spawncount so the client will detect the respawn
-    (*client).ps.persistant[PERS_SPAWN_COUNT as usize] = (*client).ps.persistant[PERS_SPAWN_COUNT as usize].wrapping_add(1);
+    (*client).ps.persistant[PERS_SPAWN_COUNT as usize] =
+        (*client).ps.persistant[PERS_SPAWN_COUNT as usize].wrapping_add(1);
     (*client).ps.persistant[PERS_TEAM as usize] = (*client).sess.sessionTeam;
 
     (*client).airOutTime = g.level.time.wrapping_add(12000);

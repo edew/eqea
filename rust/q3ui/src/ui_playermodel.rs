@@ -73,7 +73,6 @@ pub struct playermodel_t {
     selectedmodel: c_int,
 }
 
-
 /*
 =================
 PlayerModel_UpdateGrid
@@ -145,7 +144,8 @@ unsafe fn PlayerModel_UpdateModel(ui: &mut Ui, s_playermodel: *mut playermodel_t
     moveangles = [0.0; 3]; // VectorClear
 
     UI_PlayerInfo_SetModel(&mut s.playerinfo, s.modelskin.as_ptr());
-    UI_PlayerInfo_SetInfo(ui, 
+    UI_PlayerInfo_SetInfo(
+        ui,
         &mut s.playerinfo,
         LEGS_IDLE as c_int,
         TORSO_STAND as c_int,
@@ -304,7 +304,8 @@ unsafe fn PlayerModel_PicEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
 
     // get model and strip icon_
     let modelnum = s.modelpage * MAX_MODELSPERPAGE + i;
-    let buffptr = (s.modelnames.as_mut_ptr().offset(modelnum as isize) as *mut c_char).add(strlen(c!("models/players/")));
+    let buffptr =
+        (s.modelnames.as_mut_ptr().offset(modelnum as isize) as *mut c_char).add(strlen(c!("models/players/")));
     let pdest = strstr(buffptr, c!("icon_"));
     if !pdest.is_null() {
         // track the whole model/skin name
@@ -331,11 +332,19 @@ unsafe fn PlayerModel_DrawPlayer(ui: &mut Ui, self_: *mut c_void) {
     let b = &mut *(self_ as *mut menubitmap_s);
 
     if trap_MemoryRemaining() <= LOW_MEMORY {
-        UI_DrawProportionalString(ui, b.generic.x, b.generic.y + b.height / 2, c!("LOW MEMORY"), UI_LEFT, color_red.as_ptr().cast_mut());
+        UI_DrawProportionalString(
+            ui,
+            b.generic.x,
+            b.generic.y + b.height / 2,
+            c!("LOW MEMORY"),
+            UI_LEFT,
+            color_red.as_ptr().cast_mut(),
+        );
         return;
     }
 
-    UI_DrawPlayer(ui, 
+    UI_DrawPlayer(
+        ui,
         b.generic.x as f32,
         b.generic.y as f32,
         b.width as f32,
@@ -374,7 +383,8 @@ unsafe fn PlayerModel_BuildList(s_playermodel: *mut playermodel_t) {
 
         if strcmp(dirptr, c!(".")) != 0 && strcmp(dirptr, c!("..")) != 0 {
             // iterate all skin files in directory
-            let numfiles = trap_FS_GetFileList(cstr_ptr(va!(c!("models/players/%s"), dirptr)), c"tga", &mut filelist[..2048]);
+            let numfiles =
+                trap_FS_GetFileList(cstr_ptr(va!(c!("models/players/%s"), dirptr)), c"tga", &mut filelist[..2048]);
             let mut fileptr = filelist.as_mut_ptr();
             let mut j = 0;
             while j < numfiles && s.nummodels < MAX_PLAYERMODELS {
@@ -398,7 +408,10 @@ unsafe fn PlayerModel_BuildList(s_playermodel: *mut playermodel_t) {
                 }
 
                 if precache != 0 {
-                    trap_S_RegisterSound(cstr_ptr(va!(c!("sound/player/announce/%s_wins.wav"), skinname.as_ptr())), false);
+                    trap_S_RegisterSound(
+                        cstr_ptr(va!(c!("sound/player/announce/%s_wins.wav"), skinname.as_ptr())),
+                        false,
+                    );
                 }
 
                 j += 1;
@@ -463,7 +476,6 @@ PlayerModel_MenuInit
 =================
 */
 unsafe fn PlayerModel_MenuInit(ui: &mut Ui) -> Box<playermodel_t> {
-
     // zero set all our globals
     let mut s_playermodel_box: Box<playermodel_t> = Box::<playermodel_t>::new_zeroed().assume_init();
     let s_playermodel: *mut playermodel_t = &mut *s_playermodel_box;
@@ -671,7 +683,8 @@ pub unsafe fn UI_PlayerModelMenu(ui: &mut Ui) {
     UI_PushMenu(ui, Menu::from(s_playermodel_box));
 
     let sel = (*s_playermodel).selectedmodel % MAX_MODELSPERPAGE;
-    Menu_SetCursorToItem(ui, 
+    Menu_SetCursorToItem(
+        ui,
         addr_of_mut!((*s_playermodel).menu),
         (*s_playermodel).pics.as_mut_ptr().offset(sel as isize) as *mut c_void,
     );

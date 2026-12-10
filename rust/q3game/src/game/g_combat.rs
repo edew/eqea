@@ -282,7 +282,12 @@ body_die
 ==================
 */
 pub unsafe fn body_die(
-    self_: *mut gentity_t, _inflictor: *mut gentity_t, _attacker: *mut gentity_t, _damage: c_int, _meansOfDeath: c_int, g: &mut Game
+    self_: *mut gentity_t,
+    _inflictor: *mut gentity_t,
+    _attacker: *mut gentity_t,
+    _damage: c_int,
+    _meansOfDeath: c_int,
+    g: &mut Game,
 ) {
     if (*self_).health > GIB_HEALTH {
         return;
@@ -464,7 +469,12 @@ player_die
 ==================
 */
 pub unsafe fn player_die(
-    self_: *mut gentity_t, inflictor: *mut gentity_t, attacker: *mut gentity_t, _damage: c_int, meansOfDeath: c_int, g: &mut Game
+    self_: *mut gentity_t,
+    inflictor: *mut gentity_t,
+    attacker: *mut gentity_t,
+    _damage: c_int,
+    meansOfDeath: c_int,
+    g: &mut Game,
 ) {
     let ent: *mut gentity_t;
     let anim: c_int;
@@ -523,7 +533,8 @@ pub unsafe fn player_die(
         obit = modNames.0[meansOfDeath as usize];
     }
 
-    g_logprintf!(g, 
+    g_logprintf!(
+        g,
         c!("Kill: %i %i %i: %s killed %s by %s\n"),
         killer,
         (*self_).s.number,
@@ -640,8 +651,8 @@ pub unsafe fn player_die(
     }
 
     Cmd_Score_f(self_, g); // show scores
-    // send updated scores to any clients that are following this one,
-    // or they would get stale scoreboards
+                           // send updated scores to any clients that are following this one,
+                           // or they would get stale scoreboards
     let mut i: c_int = 0;
     while i < g.level.maxclients {
         let client: *mut gclient_t;
@@ -780,7 +791,11 @@ RaySphereIntersections
 */
 #[cfg_attr(not(missionpack), allow(dead_code))] // MISSIONPACK code uses it
 pub unsafe extern "C" fn RaySphereIntersections(
-    origin: *mut vec_t, radius: f32, point: *mut vec_t, dir: *mut vec_t, intersections: *mut vec3_t,
+    origin: *mut vec_t,
+    radius: f32,
+    point: *mut vec_t,
+    dir: *mut vec_t,
+    intersections: *mut vec3_t,
 ) -> c_int {
     let b: f32;
     let c: f32;
@@ -795,9 +810,9 @@ pub unsafe extern "C" fn RaySphereIntersections(
     // normalize dir so a = 1
     VectorNormalize(dir);
     let (o, p, v) = (origin, point, dir);
-    b = 2.0
-        * (*v * (*p - *o) + *v.add(1) * (*p.add(1) - *o.add(1)) + *v.add(2) * (*p.add(2) - *o.add(2)));
-    c = (*p - *o) * (*p - *o) + (*p.add(1) - *o.add(1)) * (*p.add(1) - *o.add(1))
+    b = 2.0 * (*v * (*p - *o) + *v.add(1) * (*p.add(1) - *o.add(1)) + *v.add(2) * (*p.add(2) - *o.add(2)));
+    c = (*p - *o) * (*p - *o)
+        + (*p.add(1) - *o.add(1)) * (*p.add(1) - *o.add(1))
         + (*p.add(2) - *o.add(2)) * (*p.add(2) - *o.add(2))
         - radius * radius;
 
@@ -823,7 +838,12 @@ G_InvulnerabilityEffect
 */
 #[cfg(missionpack)]
 pub unsafe fn G_InvulnerabilityEffect(
-    targ: *mut gentity_t, dir: *mut vec_t, point: *mut vec_t, impactpoint: *mut vec_t, bouncedir: *mut vec_t, g: &mut Game
+    targ: *mut gentity_t,
+    dir: *mut vec_t,
+    point: *mut vec_t,
+    impactpoint: *mut vec_t,
+    bouncedir: *mut vec_t,
+    g: &mut Game,
 ) -> c_int {
     let impact: *mut gentity_t;
     let mut intersections: [vec3_t; 2] = [[0.0; 3]; 2];
@@ -871,7 +891,7 @@ T_Damage
 targ		entity that is being damaged
 inflictor	entity that is causing the damage
 attacker	entity that caused the inflictor to damage targ
-	example: targ=monster, inflictor=rocket, attacker=player
+    example: targ=monster, inflictor=rocket, attacker=player
 
 dir			direction of the attack for knockback
 point		point at which the damage is being inflicted, used for headshots
@@ -881,15 +901,22 @@ knockback	force to be applied against targ as a result of the damage
 inflictor, attacker, dir, and point can be NULL for environmental effects
 
 dflags		these flags are used to control how T_Damage works
-	DAMAGE_RADIUS			damage was indirect (from a nearby explosion)
-	DAMAGE_NO_ARMOR			armor does not protect from this damage
-	DAMAGE_NO_KNOCKBACK		do not affect velocity, just view angles
-	DAMAGE_NO_PROTECTION	kills godmode, armor, everything
+    DAMAGE_RADIUS			damage was indirect (from a nearby explosion)
+    DAMAGE_NO_ARMOR			armor does not protect from this damage
+    DAMAGE_NO_KNOCKBACK		do not affect velocity, just view angles
+    DAMAGE_NO_PROTECTION	kills godmode, armor, everything
 ============
 */
 pub unsafe fn G_Damage(
-    targ: *mut gentity_t, mut inflictor: *mut gentity_t, mut attacker: *mut gentity_t, dir: *mut vec_t,
-    point: *mut vec_t, mut damage: c_int, mut dflags: c_int, mod_: c_int, g: &mut Game
+    targ: *mut gentity_t,
+    mut inflictor: *mut gentity_t,
+    mut attacker: *mut gentity_t,
+    dir: *mut vec_t,
+    point: *mut vec_t,
+    mut damage: c_int,
+    mut dflags: c_int,
+    mod_: c_int,
+    g: &mut Game,
 ) {
     let client: *mut gclient_t;
     let mut take: c_int;
@@ -1030,7 +1057,9 @@ pub unsafe fn G_Damage(
         #[cfg(missionpack)]
         {
             if mod_ == MOD_PROXIMITY_MINE {
-                if !inflictor.is_null() && !(*inflictor).parent.ptr().is_null() && OnSameTeam(targ, (*inflictor).parent.ptr()) != 0
+                if !inflictor.is_null()
+                    && !(*inflictor).parent.ptr().is_null()
+                    && OnSameTeam(targ, (*inflictor).parent.ptr()) != 0
                 {
                     return;
                 }
@@ -1243,7 +1272,13 @@ G_RadiusDamage
 ============
 */
 pub unsafe fn G_RadiusDamage(
-    origin: *mut vec_t, attacker: *mut gentity_t, damage: f32, mut radius: f32, ignore: *mut gentity_t, mod_: c_int, g: &mut Game
+    origin: *mut vec_t,
+    attacker: *mut gentity_t,
+    damage: f32,
+    mut radius: f32,
+    ignore: *mut gentity_t,
+    mod_: c_int,
+    g: &mut Game,
 ) -> qboolean {
     let mut points: f32;
     let mut dist: f32;
@@ -1265,8 +1300,7 @@ pub unsafe fn G_RadiusDamage(
         maxs[i] = *origin.add(i) + radius;
     }
 
-    numListedEntities =
-        trap_EntitiesInBox(&mins, &maxs, &mut entityList);
+    numListedEntities = trap_EntitiesInBox(&mins, &maxs, &mut entityList);
 
     let mut e: c_int = 0;
     while e < numListedEntities {

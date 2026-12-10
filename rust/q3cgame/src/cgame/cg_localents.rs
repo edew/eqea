@@ -287,9 +287,8 @@ pub unsafe extern "C" fn CG_AddFragment(cx: Cx, le: *mut localEntity_t) {
             VectorCopy((*le).refEntity.origin.as_ptr(), (*le).refEntity.lightingOrigin.as_mut_ptr());
             (*le).refEntity.renderfx |= RF_LIGHTING_ORIGIN;
             oldZ = (*le).refEntity.origin[2];
-            (*le).refEntity.origin[2] = ((*le).refEntity.origin[2] as f64
-                - 16.0 * (1.0 - (t as f32 / SINK_TIME as f32) as f64))
-                as f32;
+            (*le).refEntity.origin[2] =
+                ((*le).refEntity.origin[2] as f64 - 16.0 * (1.0 - (t as f32 / SINK_TIME as f32) as f64)) as f32;
             trap_R_AddRefEntityToScene(&(*le).refEntity);
             (*le).refEntity.origin[2] = oldZ;
         } else {
@@ -523,13 +522,7 @@ unsafe fn CG_AddExplosion(cx: Cx, ex: *mut localEntity_t) {
     // add the dlight
     if (*ex).light != 0.0 {
         let light = explosion_light(cx, ex);
-        trap_R_AddLightToScene(
-            &(*ent).origin,
-            light,
-            (*ex).lightColor[0],
-            (*ex).lightColor[1],
-            (*ex).lightColor[2],
-        );
+        trap_R_AddLightToScene(&(*ent).origin, light, (*ex).lightColor[0], (*ex).lightColor[1], (*ex).lightColor[2]);
     }
 }
 
@@ -805,12 +798,7 @@ pub unsafe extern "C" fn CG_AddScorePlum(cx: Cx, le: *mut localEntity_t) {
     CrossProduct(dir.as_ptr(), up.as_ptr(), vec.as_mut_ptr());
     VectorNormalize(vec.as_mut_ptr());
 
-    VectorMA_d(
-        origin.as_ptr(),
-        -10.0 + 20.0 * ((c * 2.0) as f64 * M_PI).sin(),
-        vec.as_ptr(),
-        origin.as_mut_ptr(),
-    );
+    VectorMA_d(origin.as_ptr(), -10.0 + 20.0 * ((c * 2.0) as f64 * M_PI).sin(), vec.as_ptr(), origin.as_mut_ptr());
 
     // if the view would be "inside" the sprite, kill the sprite
     // so it doesn't add too much overdraw

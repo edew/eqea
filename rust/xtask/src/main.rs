@@ -43,10 +43,7 @@ use std::process::{exit, Command};
 const ASAN_TRIPLE: &str = "x86_64-unknown-linux-gnu";
 
 /// (package, file cargo builds, where it goes under build/DIR)
-const OUTPUTS: &[(&str, &str, &str)] = &[
-    ("q3client", "quake3", "quake3"),
-    ("q3server", "q3ded", "q3ded"),
-];
+const OUTPUTS: &[(&str, &str, &str)] = &[("q3client", "quake3", "quake3"), ("q3server", "q3ded", "q3ded")];
 
 /// The game modules older dists had as .so files, under build/DIR
 const OLD_MODULES: &[&str] = &[
