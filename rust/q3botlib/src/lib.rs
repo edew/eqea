@@ -46,13 +46,11 @@ pub(crate) mod l_script;
 pub(crate) mod l_struct;
 
 pub(crate) mod be_aas_bspq3;
-pub(crate) mod be_aas_cluster;
 pub(crate) mod be_aas_debug;
 pub(crate) mod be_aas_entity;
 pub(crate) mod be_aas_file;
 pub(crate) mod be_aas_main;
 pub(crate) mod be_aas_move;
-pub(crate) mod be_aas_optimize;
 pub(crate) mod be_aas_reach;
 pub(crate) mod be_aas_route;
 pub(crate) mod be_aas_routealt;

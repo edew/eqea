@@ -435,10 +435,6 @@ pub(crate) unsafe fn SV_BotInitCvars() {
     Cvar_Get(c!("bot_groundonly"), c!("1"), 0); //only show ground faces of areas
     Cvar_Get(c!("bot_reachability"), c!("0"), 0); //show all reachabilities to other areas
     Cvar_Get(c!("bot_visualizejumppads"), c!("0"), CVAR_CHEAT); //show jumppads
-    Cvar_Get(c!("bot_forceclustering"), c!("0"), 0); //force cluster calculations
-    Cvar_Get(c!("bot_forcereachability"), c!("0"), 0); //force reachability calculations
-    Cvar_Get(c!("bot_forcewrite"), c!("0"), 0); //force writing aas file
-    Cvar_Get(c!("bot_aasoptimize"), c!("0"), 0); //no aas file optimisation
     Cvar_Get(c!("bot_saveroutingcache"), c!("0"), 0); //save routing cache
     Cvar_Get(c!("bot_thinktime"), c!("100"), CVAR_CHEAT); //msec the bots thinks
     Cvar_Get(c!("bot_reloadcharacters"), c!("0"), 0); //reload the bot characters each time

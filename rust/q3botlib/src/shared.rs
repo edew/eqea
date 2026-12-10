@@ -8,13 +8,12 @@ use std::ffi::{c_char, c_int};
 
 pub use crate::types::*;
 pub use q3shared::libc::*;
-pub use q3shared::q_math::{vec3_origin, vectoangles, AngleVectors, VectorNormalize, VectorNormalize2};
+pub use q3shared::q_math::{vec3_origin, vectoangles, VectorNormalize, VectorNormalize2};
 pub use q3shared::q_shared::{COM_Compress, Q_stricmp, Q_strncpyz};
 pub use std::ptr::{addr_of_mut, null_mut};
 
 // The botlib's int view of these (its C passes and returns them as int,
 // and sizes arrays by MAX_QPATH): q3types' are typed by their enums.
-pub const FS_SEEK_SET: c_int = 2;
 pub const MAX_QPATH: usize = 64;
 pub const qtrue: c_int = 1;
 pub const qfalse: c_int = 0;
@@ -245,12 +244,6 @@ pub(crate) unsafe fn VectorLength(v: *const f32) -> f32 {
 #[inline]
 pub(crate) unsafe fn VectorLengthSquared(v: *const f32) -> f32 {
     *v * *v + *v.add(1) * *v.add(1) + *v.add(2) * *v.add(2)
-}
-#[inline]
-pub(crate) unsafe fn VectorInverse(v: *mut f32) {
-    for i in 0..3 {
-        *v.add(i) = -*v.add(i);
-    }
 }
 #[inline]
 pub(crate) unsafe fn CrossProduct(v1: *const f32, v2: *const f32, cross: *mut f32) {

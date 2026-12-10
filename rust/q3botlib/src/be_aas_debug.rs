@@ -27,8 +27,3 @@ pub(crate) unsafe fn AAS_DebugLine(start: *mut f32, end: *mut f32, color: c_int,
         }
     }
 }
-
-pub(crate) unsafe fn AAS_PermanentLine(start: *mut f32, end: *mut f32, color: c_int) {
-    let line = botimport().DebugLineCreate();
-    botimport().DebugLineShow(line, start, end, color);
-}

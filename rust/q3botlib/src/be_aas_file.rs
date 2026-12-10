@@ -1,5 +1,5 @@
-//! be_aas_file.c: loading and writing the .aas file (the lumps of the AAS
-//! world), and freeing it.
+//! be_aas_file.c: loading the .aas file (the lumps of the AAS world), and
+//! freeing it. The game does not write .aas files: bspc does.
 //!
 //! The C reads the file lump by lump and trusts it: a lump past the end of
 //! the file reads short, and the indexes in the lumps are followed unchecked.
@@ -46,7 +46,6 @@ pub(crate) fn AAS_DumpAASData(aasworld: &mut AasWorld) {
     //
     aasworld.loaded = qfalse;
     aasworld.initialized = qfalse;
-    aasworld.savefile = qfalse;
 }
 
 /// A lump of the file as whole `T`s, in a `Vec` over the C's `length + 1`
@@ -92,6 +91,14 @@ pub(crate) fn check_aas(w: &AasWorld) -> Result<(), &'static CStr> {
 
     if w.numareasettings != w.numareas {
         return Err(c"has not one area settings for each area");
+    }
+    // 1.32 computes missing reachabilities and clusters in the game; here
+    // that is bspc's job
+    if w.reachabilitysize == 0 {
+        return Err(c"has no reachabilities (rebuild it with bspc)");
+    }
+    if w.numclusters == 0 {
+        return Err(c"has no clusters (rebuild it with bspc)");
     }
     for e in &w.edges[..w.numedges as usize] {
         ok(e.v.iter().all(|&v| index(v, w.numvertexes)))?;
@@ -254,87 +261,6 @@ pub(crate) unsafe fn AAS_LoadAASFile(filename: *mut c_char, aasworld: &mut AasWo
     BLERR_NOERROR
 }
 
-pub(crate) unsafe fn AAS_WriteAASLump(
-    fp: fileHandle_t,
-    h: *mut aas_header_t,
-    lumpnum: c_int,
-    data: *mut c_void,
-    length: c_int,
-    aasworld: &mut AasWorld,
-) -> c_int {
-    let lump = &mut (*h).lumps[lumpnum as usize];
-
-    lump.fileofs = aasworld.AAS_WriteAASLump_offset; //LittleLong(ftell(fp));
-    lump.filelen = length;
-
-    if length > 0 {
-        botimport().FS_Write(data, length, fp);
-    }
-
-    aasworld.AAS_WriteAASLump_offset = aasworld.AAS_WriteAASLump_offset.wrapping_add(length);
-
-    qtrue
-}
-
-/// aas data is useless after writing to file because it is byte swapped
-pub(crate) unsafe fn AAS_WriteAASFile(filename: *mut c_char, aasworld: &mut AasWorld) -> qboolean {
-    let mut header: aas_header_t = std::mem::zeroed();
-    let mut fp: fileHandle_t = 0;
-
-    bprint!(PRT_MESSAGE, "writing %s\n", filename);
-    //initialize the file header
-    header.ident = AASID;
-    header.version = AASVERSION;
-    header.bspchecksum = aasworld.bspchecksum;
-    //open a new file
-    botimport().FS_FOpenFile(filename, &mut fp, FS_WRITE);
-    if fp == 0 {
-        bprint!(PRT_ERROR, "error opening %s\n", filename);
-        return qfalse as qboolean;
-    }
-    //write the header
-    botimport().FS_Write(&header as *const _ as *const c_void, size_of::<aas_header_t>() as c_int, fp);
-    aasworld.AAS_WriteAASLump_offset = size_of::<aas_header_t>() as c_int;
-    //add the data lumps to the file
-    macro_rules! lump {
-        ($lump:expr, $p:ident, $n:ident, $t:ty) => {
-            if AAS_WriteAASLump(
-                fp,
-                &mut header,
-                $lump,
-                aasworld.$p.as_mut_ptr() as *mut c_void,
-                (aasworld.$n as i64 as u64).wrapping_mul(size_of::<$t>() as u64) as c_int,
-                aasworld,
-            ) == 0
-            {
-                return qfalse as qboolean;
-            }
-        };
-    }
-    lump!(AASLUMP_BBOXES, bboxes, numbboxes, aas_bbox_t);
-    lump!(AASLUMP_VERTEXES, vertexes, numvertexes, aas_vertex_t);
-    lump!(AASLUMP_PLANES, planes, numplanes, aas_plane_t);
-    lump!(AASLUMP_EDGES, edges, numedges, aas_edge_t);
-    lump!(AASLUMP_EDGEINDEX, edgeindex, edgeindexsize, aas_edgeindex_t);
-    lump!(AASLUMP_FACES, faces, numfaces, aas_face_t);
-    lump!(AASLUMP_FACEINDEX, faceindex, faceindexsize, aas_faceindex_t);
-    lump!(AASLUMP_AREAS, areas, numareas, aas_area_t);
-    lump!(AASLUMP_AREASETTINGS, areasettings, numareasettings, aas_areasettings_t);
-    lump!(AASLUMP_REACHABILITY, reachability, reachabilitysize, aas_reachability_t);
-    lump!(AASLUMP_NODES, nodes, numnodes, aas_node_t);
-    lump!(AASLUMP_PORTALS, portals, numportals, aas_portal_t);
-    lump!(AASLUMP_PORTALINDEX, portalindex, portalindexsize, aas_portalindex_t);
-    lump!(AASLUMP_CLUSTERS, clusters, numclusters, aas_cluster_t);
-    //rewrite the header with the added lumps
-    botimport().FS_Seek(fp, 0, FS_SEEK_SET);
-    let bytes = std::slice::from_raw_parts_mut(&mut header as *mut aas_header_t as *mut u8, size_of::<aas_header_t>());
-    AAS_DData(&mut bytes[8..]);
-    botimport().FS_Write(&header as *const _ as *const c_void, size_of::<aas_header_t>() as c_int, fp);
-    //close the file
-    botimport().FS_FCloseFile(fp);
-    qtrue as qboolean
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -403,6 +329,12 @@ mod tests {
         assert!(bad(|w| w.nodes[1].children[1] = -3));
         assert!(bad(|w| w.clusters[1].numreachabilityareas = 3));
         assert!(bad(|w| w.clusters[1].numportals = 1));
+        assert!(bad(|w| (
+            w.reachabilitysize,
+            w.areasettings[1].numreachableareas,
+            w.areasettings[2].numreachableareas
+        ) = (0, 0, 0)));
+        assert!(bad(|w| w.numclusters = 0));
     }
 
     /// An empty lump is one zeroed record, which index 0 may land on.

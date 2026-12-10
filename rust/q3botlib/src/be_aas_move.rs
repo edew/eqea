@@ -37,10 +37,6 @@ const CONTENTS_SOLID: c_int = 1;
 const CONTENTS_LAVA: c_int = 8;
 const CONTENTS_SLIME: c_int = 16;
 const CONTENTS_WATER: c_int = 32;
-// q_shared.h
-const PITCH: usize = 0;
-const YAW: usize = 1;
-const ROLL: usize = 2;
 
 pub(crate) unsafe fn AAS_DropToFloor(origin: *mut f32, mins: *mut f32, maxs: *mut f32) -> c_int {
     let mut end: vec3_t = [0.0; 3];
@@ -260,69 +256,6 @@ pub(crate) unsafe fn aas_jump_reach_run_start(
 /// `aas_jump_reach_run_start` with the state from its Global: an entry point to the subsystem
 pub(crate) unsafe fn AAS_JumpReachRunStart(reach: *mut aas_reachability_t, runstart: *mut f32) {
     aas_jump_reach_run_start(reach, runstart, crate::be_aas_main::AASWORLD.get())
-}
-
-/// returns the Z velocity when rocket jumping at the origin
-pub(crate) unsafe fn AAS_WeaponJumpZVelocity(origin: *mut f32, radiusdamage: f32, aasworld: &mut AasWorld) -> f32 {
-    let mut kvel: vec3_t = [0.0; 3];
-    let mut v: vec3_t = [0.0; 3];
-    let mut start: vec3_t = [0.0; 3];
-    let mut end: vec3_t = [0.0; 3];
-    let mut forward: vec3_t = [0.0; 3];
-    let mut right: vec3_t = [0.0; 3];
-    let mut viewangles: vec3_t = [0.0; 3];
-    let mut dir: vec3_t = [0.0; 3];
-    let rocketoffset: vec3_t = [8.0, 8.0, -8.0];
-    let botmins: vec3_t = [-16.0, -16.0, -24.0];
-    let botmaxs: vec3_t = [16.0, 16.0, 32.0];
-
-    //look down (90 degrees)
-    viewangles[PITCH] = 90.0;
-    viewangles[YAW] = 0.0;
-    viewangles[ROLL] = 0.0;
-    //get the start point shooting from
-    VectorCopy(origin, start.as_mut_ptr());
-    start[2] += 8.0; //view offset Z
-    AngleVectors(viewangles.as_ptr(), forward.as_mut_ptr(), right.as_mut_ptr(), null_mut());
-    start[0] += forward[0] * rocketoffset[0] + right[0] * rocketoffset[1];
-    start[1] += forward[1] * rocketoffset[0] + right[1] * rocketoffset[1];
-    start[2] += forward[2] * rocketoffset[0] + right[2] * rocketoffset[1] + rocketoffset[2];
-    //end point of the trace
-    VectorMA(start.as_ptr(), 500.0, forward.as_ptr(), end.as_mut_ptr());
-    //trace a line to get the impact point
-    let bsptrace = AAS_Trace(start.as_mut_ptr(), null_mut(), null_mut(), end.as_mut_ptr(), 1, CONTENTS_SOLID);
-    //calculate the damage the bot will get from the rocket impact
-    VectorAdd(botmins.as_ptr(), botmaxs.as_ptr(), v.as_mut_ptr());
-    VectorMA_d(origin, 0.5, v.as_ptr(), v.as_mut_ptr());
-    VectorSubtract(bsptrace.endpos.as_ptr(), v.as_ptr(), v.as_mut_ptr());
-    //
-    let mut points: f32 = (radiusdamage as f64 - 0.5 * VectorLength(v.as_ptr()) as f64) as f32;
-    if points < 0.0 {
-        points = 0.0;
-    }
-    //the owner of the rocket gets half the damage
-    points = (points as f64 * 0.5) as f32;
-    //mass of the bot (p_client.c: PutClientInServer)
-    let mass: f32 = 200.0;
-    //knockback is the same as the damage points
-    let knockback: f32 = points;
-    //direction of the damage (from trace.endpos to bot origin)
-    VectorSubtract(origin, bsptrace.endpos.as_ptr(), dir.as_mut_ptr());
-    VectorNormalize(dir.as_mut_ptr());
-    //damage velocity
-    VectorScale_d(dir.as_ptr(), 1600.0 * knockback as f64 / mass as f64, kvel.as_mut_ptr()); //the rocket jump hack...
-                                                                                             //rocket impact velocity + jump velocity
-    kvel[2] + aasworld.aassettings.phys_jumpvel
-}
-
-pub(crate) unsafe fn AAS_RocketJumpZVelocity(origin: *mut f32, aasworld: &mut AasWorld) -> f32 {
-    //rocket radius damage is 120 (p_weapon.c: Weapon_RocketLauncher_Fire)
-    AAS_WeaponJumpZVelocity(origin, 120.0, aasworld)
-}
-
-pub(crate) unsafe fn AAS_BFGJumpZVelocity(origin: *mut f32, aasworld: &mut AasWorld) -> f32 {
-    //bfg radius damage is 1000 (p_weapon.c: weapon_bfg_fire)
-    AAS_WeaponJumpZVelocity(origin, 120.0, aasworld)
 }
 
 /// applies ground friction to the given velocity

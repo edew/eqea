@@ -24,12 +24,9 @@ const MAX_PATH: usize = MAX_QPATH;
 
 // defined in other botlib files
 use crate::be_aas_bspq3::{AAS_DumpBSPData, AAS_LoadBSPFile};
-use crate::be_aas_cluster::AAS_InitClustering;
 use crate::be_aas_entity::{AAS_InvalidateEntities, AAS_ResetEntityLinks, AAS_UnlinkInvalidEntities};
-use crate::be_aas_file::{AAS_DumpAASData, AAS_LoadAASFile, AAS_WriteAASFile};
+use crate::be_aas_file::{AAS_DumpAASData, AAS_LoadAASFile};
 use crate::be_aas_move::AAS_InitSettings;
-use crate::be_aas_optimize::AAS_Optimize;
-use crate::be_aas_reach::{AAS_ContinueInitReachability, AAS_InitReachability};
 use crate::be_aas_route::{AAS_FreeRoutingCaches, AAS_InitRouting, AAS_RoutingInfo, AAS_WriteRouteCache};
 use crate::be_aas_routealt::{AAS_InitAlternativeRouting, AAS_ShutdownAlternativeRouting};
 use crate::be_aas_sample::{
@@ -41,15 +38,12 @@ use crate::be_aas_sample::{
 /// points (the functions the rest of the botlib and the engine call) take
 /// it from [`AASWORLD`] and pass it down as the last parameter.
 ///
-/// The lumps are `Vec`s of their allocated size; the counts stay fields
-/// (clustering and reachability fill preallocated lumps up to them, as the
-/// C does). The routing caches, the reversed reachability links and the
+/// The lumps are `Vec`s of their allocated size; the counts stay fields. The routing caches, the reversed reachability links and the
 /// travel time tables are blocks of the botlib's memory as in the C (their
 /// pointers point into each other).
 pub struct AasWorld {
     pub loaded: c_int,
     pub initialized: c_int,
-    pub savefile: c_int,
     pub bspchecksum: c_int,
     pub time: f32,
     pub numframes: c_int,
@@ -83,7 +77,6 @@ pub struct AasWorld {
     pub portalindex: Vec<aas_portalindex_t>,
     pub numclusters: c_int,
     pub clusters: Vec<aas_cluster_t>,
-    pub numreachabilityareas: c_int,
     /// the entity links; their pointers point into this
     pub linkheap: Vec<aas_link_t>,
     pub linkheapsize: c_int,
@@ -109,16 +102,12 @@ pub struct AasWorld {
 
     // be_aas_main.c
     pub saveroutingcache: *mut libvar_t,
-    // be_aas_file.c: AAS_WriteAASLump's file offset
-    pub AAS_WriteAASLump_offset: c_int,
     // be_aas_bspq3.c
     pub bspworld: bsp_t,
     // be_aas_move.c
     pub aassettings: aas_settings_t,
     // be_aas_sample.c
     pub numaaslinks: c_int,
-    // be_aas_cluster.c: do not flood through area faces, only use reachabilities
-    pub nofaceflood: c_int,
     // be_aas_debug.c
     pub debuglines: [c_int; MAX_DEBUGLINES],
     pub debuglinevisible: [c_int; MAX_DEBUGLINES],
@@ -132,34 +121,6 @@ pub struct AasWorld {
     pub numportalcacheupdates: c_int,
     pub routingcachesize: c_int,
     pub max_routingcachesize: c_int,
-    // be_aas_reach.c: the number of reachabilities of each type
-    pub reach_swim: c_int,
-    pub reach_equalfloor: c_int,
-    pub reach_step: c_int,
-    pub reach_walk: c_int,
-    pub reach_barrier: c_int,
-    pub reach_waterjump: c_int,
-    pub reach_walkoffledge: c_int,
-    pub reach_jump: c_int,
-    pub reach_ladder: c_int,
-    pub reach_teleport: c_int,
-    pub reach_elevator: c_int,
-    pub reach_funcbob: c_int,
-    pub reach_grapple: c_int,
-    pub reach_rocketjump: c_int,
-    pub reach_jumppad: c_int,
-    /// if true grapple reachabilities are skipped
-    pub calcgrapplereach: c_int,
-    /// temporary reachabilities: the heap, the next free one, and the
-    /// links of every area
-    pub reachabilityheap: *mut aas_lreachability_t,
-    pub nextreachability: *mut aas_lreachability_t,
-    pub areareachability: *mut *mut aas_lreachability_t,
-    pub numlreachabilities: c_int,
-    // AAS_ContinueInitReachability's statics
-    pub framereachability: f32,
-    pub reachability_delay: f32,
-    pub lastpercentage: c_int,
 }
 
 pub(crate) const MAX_DEBUGLINES: usize = 1024;
@@ -169,7 +130,6 @@ impl AasWorld {
         AasWorld {
             loaded: 0,
             initialized: 0,
-            savefile: 0,
             bspchecksum: 0,
             time: 0.0,
             numframes: 0,
@@ -203,7 +163,6 @@ impl AasWorld {
             portalindex: Vec::new(),
             numclusters: 0,
             clusters: Vec::new(),
-            numreachabilityareas: 0,
             linkheap: Vec::new(),
             linkheapsize: 0,
             freelinks: null_mut(),
@@ -226,11 +185,9 @@ impl AasWorld {
             reachabilityareaindex: Vec::new(),
             reachabilityareas: Vec::new(),
             saveroutingcache: null_mut(),
-            AAS_WriteAASLump_offset: 0,
             bspworld: unsafe { std::mem::zeroed() },
             aassettings: unsafe { std::mem::zeroed() },
             numaaslinks: 0,
-            nofaceflood: qtrue,
             debuglines: [0; MAX_DEBUGLINES],
             debuglinevisible: [0; MAX_DEBUGLINES],
             numdebuglines: 0,
@@ -241,29 +198,6 @@ impl AasWorld {
             numportalcacheupdates: 0,
             routingcachesize: 0,
             max_routingcachesize: 0,
-            reach_swim: 0,
-            reach_equalfloor: 0,
-            reach_step: 0,
-            reach_walk: 0,
-            reach_barrier: 0,
-            reach_waterjump: 0,
-            reach_walkoffledge: 0,
-            reach_jump: 0,
-            reach_ladder: 0,
-            reach_teleport: 0,
-            reach_elevator: 0,
-            reach_funcbob: 0,
-            reach_grapple: 0,
-            reach_rocketjump: 0,
-            reach_jumppad: 0,
-            calcgrapplereach: 0,
-            reachabilityheap: null_mut(),
-            nextreachability: null_mut(),
-            areareachability: null_mut(),
-            numlreachabilities: 0,
-            framereachability: 0.0,
-            reachability_delay: 0.0,
-            lastpercentage: 0,
         }
     }
 
@@ -272,11 +206,9 @@ impl AasWorld {
     pub(crate) fn clear_world(&mut self) {
         let mut old = std::mem::replace(self, AasWorld::new());
         std::mem::swap(&mut self.saveroutingcache, &mut old.saveroutingcache);
-        self.AAS_WriteAASLump_offset = old.AAS_WriteAASLump_offset;
         std::mem::swap(&mut self.bspworld, &mut old.bspworld);
         self.aassettings = old.aassettings;
         self.numaaslinks = old.numaaslinks;
-        self.nofaceflood = old.nofaceflood;
         self.debuglines = old.debuglines;
         self.debuglinevisible = old.debuglinevisible;
         self.numdebuglines = old.numdebuglines;
@@ -287,29 +219,6 @@ impl AasWorld {
         self.numportalcacheupdates = old.numportalcacheupdates;
         self.routingcachesize = old.routingcachesize;
         self.max_routingcachesize = old.max_routingcachesize;
-        self.reach_swim = old.reach_swim;
-        self.reach_equalfloor = old.reach_equalfloor;
-        self.reach_step = old.reach_step;
-        self.reach_walk = old.reach_walk;
-        self.reach_barrier = old.reach_barrier;
-        self.reach_waterjump = old.reach_waterjump;
-        self.reach_walkoffledge = old.reach_walkoffledge;
-        self.reach_jump = old.reach_jump;
-        self.reach_ladder = old.reach_ladder;
-        self.reach_teleport = old.reach_teleport;
-        self.reach_elevator = old.reach_elevator;
-        self.reach_funcbob = old.reach_funcbob;
-        self.reach_grapple = old.reach_grapple;
-        self.reach_rocketjump = old.reach_rocketjump;
-        self.reach_jumppad = old.reach_jumppad;
-        self.calcgrapplereach = old.calcgrapplereach;
-        self.reachabilityheap = old.reachabilityheap;
-        self.nextreachability = old.nextreachability;
-        self.areareachability = old.areareachability;
-        self.numlreachabilities = old.numlreachabilities;
-        self.framereachability = old.framereachability;
-        self.reachability_delay = old.reachability_delay;
-        self.lastpercentage = old.lastpercentage;
     }
 }
 
@@ -357,7 +266,7 @@ pub(crate) unsafe fn AAS_SetInitialized(aasworld: &mut AasWorld) {
     bprint!(PRT_MESSAGE, "AAS initialized.\n");
 }
 
-pub(crate) unsafe fn AAS_ContinueInit(time: f32, aasworld: &mut AasWorld) {
+pub(crate) unsafe fn AAS_ContinueInit(aasworld: &mut AasWorld) {
     //if no AAS file loaded
     if aasworld.loaded == 0 {
         return;
@@ -365,26 +274,6 @@ pub(crate) unsafe fn AAS_ContinueInit(time: f32, aasworld: &mut AasWorld) {
     //if AAS is already initialized
     if aasworld.initialized != 0 {
         return;
-    }
-    //calculate reachability, if not finished return
-    if AAS_ContinueInitReachability(time, aasworld) != 0 {
-        return;
-    }
-    //initialize clustering for the new map
-    AAS_InitClustering(aasworld);
-    //if reachability has been calculated and an AAS file should be written
-    //or there is a forced data optimization
-    if aasworld.savefile != 0 || c_ftoi(LibVarGetValue(cs!("forcewrite"))) != 0 {
-        //optimize the AAS data
-        if c_ftoi(LibVarValue(cs!("aasoptimize"), cs!("0"))) != 0 {
-            AAS_Optimize(aasworld);
-        }
-        //save the AAS file
-        if AAS_WriteAASFile(aasworld.filename.as_mut_ptr(), aasworld) != 0 {
-            bprint!(PRT_MESSAGE, "%s written succesfully\n", aasworld.filename.as_ptr());
-        } else {
-            bprint!(PRT_ERROR, "couldn't write %s\n", aasworld.filename.as_ptr());
-        }
     }
     //initialize the routing
     AAS_InitRouting(aasworld);
@@ -400,7 +289,7 @@ pub(crate) unsafe fn aas_start_frame(time: f32, aasworld: &mut AasWorld) -> c_in
     //invalidate the entities
     AAS_InvalidateEntities(aasworld);
     //initialize AAS
-    AAS_ContinueInit(time, aasworld);
+    AAS_ContinueInit(aasworld);
     //
     aasworld.frameroutingupdates = 0;
     //
@@ -500,8 +389,6 @@ pub(crate) unsafe fn aas_load_map(mapname: *const c_char, aasworld: &mut AasWorl
     AAS_InitAASLinkHeap(aasworld);
     //initialize the AAS linked entities for the new map
     AAS_InitAASLinkedEntities(aasworld);
-    //initialize reachability for the new map
-    AAS_InitReachability(aasworld);
     //initialize the alternative routing
     AAS_InitAlternativeRouting(aasworld);
     //everything went ok
