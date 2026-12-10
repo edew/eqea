@@ -11,26 +11,23 @@ use crate::l_memory::{FreeMemory, GetMemory};
 use crate::shared::*;
 
 // defined in other botlib files
-use crate::be_aas_main::{aasworld};
-use crate::be_aas_reach::{AAS_AreaReachability};
-use crate::be_aas_route::{AAS_AreaTravelTimeToGoalArea};
+use crate::be_aas_main::AasWorld;
+use crate::be_aas_reach::{aas_area_reachability};
+use crate::be_aas_route::{aas_area_travel_time_to_goal_area};
 
-pub(crate) static mut midrangeareas: *mut midrangearea_t = null_mut();
-pub(crate) static mut clusterareas: *mut c_int = null_mut();
-pub(crate) static mut numclusterareas: c_int = 0;
 
-pub(crate) unsafe fn AAS_AltRoutingFloodCluster_r(areanum: c_int) {
+pub(crate) unsafe fn AAS_AltRoutingFloodCluster_r(areanum: c_int, aasworld: &mut AasWorld) {
     //add the current area to the areas of the current cluster
-    *clusterareas.offset(numclusterareas as isize) = areanum;
-    numclusterareas += 1;
+    *aasworld.clusterareas.offset(aasworld.numclusterareas as isize) = areanum;
+    aasworld.numclusterareas += 1;
     //remove the area from the mid range areas
-    (*midrangeareas.offset(areanum as isize)).valid = qfalse;
+    (*aasworld.midrangeareas.offset(areanum as isize)).valid = qfalse;
     //flood to other areas through the faces of this area
-    let area = &*aasworld.areas.offset(areanum as isize);
+    let area = &*aasworld.areas.as_mut_ptr().offset(areanum as isize);
     for i in 0..area.numfaces.max(0) {
         let face = &*aasworld
-            .faces
-            .offset((*aasworld.faceindex.offset(area.firstface.wrapping_add(i) as isize)).wrapping_abs() as isize);
+            .faces.as_mut_ptr()
+            .offset((*aasworld.faceindex.as_mut_ptr().offset(area.firstface.wrapping_add(i) as isize)).wrapping_abs() as isize);
         //get the area at the other side of the face
         let otherareanum = if face.frontarea == areanum { face.backarea } else { face.frontarea };
         //if there is an area at the other side of this face
@@ -38,15 +35,15 @@ pub(crate) unsafe fn AAS_AltRoutingFloodCluster_r(areanum: c_int) {
             continue;
         }
         //if the other area is not a midrange area
-        if (*midrangeareas.offset(otherareanum as isize)).valid == 0 {
+        if (*aasworld.midrangeareas.offset(otherareanum as isize)).valid == 0 {
             continue;
         }
         //
-        AAS_AltRoutingFloodCluster_r(otherareanum);
+        AAS_AltRoutingFloodCluster_r(otherareanum, aasworld);
     }
 }
 
-pub(crate) unsafe fn AAS_AlternativeRouteGoals(
+pub(crate) unsafe fn aas_alternative_route_goals(
     start: *mut f32,
     startareanum: c_int,
     _goal: *mut f32,
@@ -54,7 +51,7 @@ pub(crate) unsafe fn AAS_AlternativeRouteGoals(
     travelflags: c_int,
     altroutegoals: *mut aas_altroutegoal_t,
     maxaltroutegoals: c_int,
-    type_: c_int,
+    type_: c_int, aasworld: &mut AasWorld,
 ) -> c_int {
     let mut mid = [0f32; 3];
     let mut dir = [0f32; 3];
@@ -63,10 +60,10 @@ pub(crate) unsafe fn AAS_AlternativeRouteGoals(
         return 0;
     }
     //travel time towards the goal area
-    let goaltraveltime = AAS_AreaTravelTimeToGoalArea(startareanum, start, goalareanum, travelflags);
+    let goaltraveltime = aas_area_travel_time_to_goal_area(startareanum, start, goalareanum, travelflags, aasworld);
     //clear the midrange areas
     std::ptr::write_bytes(
-        midrangeareas as *mut u8,
+        aasworld.midrangeareas as *mut u8,
         0,
         (aasworld.numareas as i64 as u64).wrapping_mul(size_of::<midrangearea_t>() as u64) as usize,
     );
@@ -75,7 +72,7 @@ pub(crate) unsafe fn AAS_AlternativeRouteGoals(
     let mut nummidrangeareas: c_int = 0;
     //
     for i in 1..aasworld.numareas.max(1) {
-        let contents = (*aasworld.areasettings.offset(i as isize)).contents;
+        let contents = (*aasworld.areasettings.as_mut_ptr().offset(i as isize)).contents;
         //
         if type_ & ALTROUTEGOAL_ALL == 0
             && !(type_ & ALTROUTEGOAL_CLUSTERPORTALS != 0 && contents & AREACONTENTS_CLUSTERPORTAL != 0)
@@ -84,11 +81,11 @@ pub(crate) unsafe fn AAS_AlternativeRouteGoals(
             continue;
         }
         //if the area has no reachabilities
-        if AAS_AreaReachability(i) == 0 {
+        if aas_area_reachability(i, aasworld) == 0 {
             continue;
         }
         //tavel time from the area to the start area
-        let starttime = AAS_AreaTravelTimeToGoalArea(startareanum, start, i, travelflags);
+        let starttime = aas_area_travel_time_to_goal_area(startareanum, start, i, travelflags, aasworld);
         if starttime == 0 {
             continue;
         }
@@ -97,7 +94,7 @@ pub(crate) unsafe fn AAS_AlternativeRouteGoals(
             continue;
         }
         //travel time from the area to the goal area
-        let goaltime = AAS_AreaTravelTimeToGoalArea(i, null_mut(), goalareanum, travelflags);
+        let goaltime = aas_area_travel_time_to_goal_area(i, null_mut(), goalareanum, travelflags, aasworld);
         if goaltime == 0 {
             continue;
         }
@@ -106,7 +103,7 @@ pub(crate) unsafe fn AAS_AlternativeRouteGoals(
             continue;
         }
         //this is a mid range area
-        let m = &mut *midrangeareas.offset(i as isize);
+        let m = &mut *aasworld.midrangeareas.offset(i as isize);
         m.valid = qtrue;
         m.starttime = starttime as c_ushort;
         m.goaltime = goaltime as c_ushort;
@@ -115,40 +112,40 @@ pub(crate) unsafe fn AAS_AlternativeRouteGoals(
     }
     //
     for i in 1..aasworld.numareas.max(1) {
-        if (*midrangeareas.offset(i as isize)).valid == 0 {
+        if (*aasworld.midrangeareas.offset(i as isize)).valid == 0 {
             continue;
         }
         //get the areas in one cluster
-        numclusterareas = 0;
-        AAS_AltRoutingFloodCluster_r(i);
+        aasworld.numclusterareas = 0;
+        AAS_AltRoutingFloodCluster_r(i, aasworld);
         //now we've got a cluster with areas through which an alternative route could go
         //get the 'center' of the cluster
         VectorClear(mid.as_mut_ptr());
-        for j in 0..numclusterareas as isize {
-            let c = (*aasworld.areas.offset(*clusterareas.offset(j) as isize)).center;
+        for j in 0..aasworld.numclusterareas as isize {
+            let c = (*aasworld.areas.as_mut_ptr().offset(*aasworld.clusterareas.offset(j) as isize)).center;
             let m = mid;
             VectorAdd(m.as_ptr(), c.as_ptr(), mid.as_mut_ptr());
         }
         let m = mid;
-        VectorScale_d(m.as_ptr(), 1.0 / numclusterareas as f64, mid.as_mut_ptr());
+        VectorScale_d(m.as_ptr(), 1.0 / aasworld.numclusterareas as f64, mid.as_mut_ptr());
         //get the area closest to the center of the cluster
         let mut bestdist: f32 = 999999.0;
         let mut bestareanum = 0;
-        for j in 0..numclusterareas as isize {
-            let c = (*aasworld.areas.offset(*clusterareas.offset(j) as isize)).center;
+        for j in 0..aasworld.numclusterareas as isize {
+            let c = (*aasworld.areas.as_mut_ptr().offset(*aasworld.clusterareas.offset(j) as isize)).center;
             VectorSubtract(mid.as_ptr(), c.as_ptr(), dir.as_mut_ptr());
             let dist = VectorLength(dir.as_ptr());
             if dist < bestdist {
                 bestdist = dist;
-                bestareanum = *clusterareas.offset(j);
+                bestareanum = *aasworld.clusterareas.offset(j);
             }
         }
         //now we've got an area for an alternative route
         //FIXME: add alternative goal origin
         let g = &mut *altroutegoals.offset(numaltroutegoals as isize);
-        let best = &*midrangeareas.offset(bestareanum as isize);
+        let best = &*aasworld.midrangeareas.offset(bestareanum as isize);
         VectorCopy(
-            (*aasworld.areas.offset(bestareanum as isize)).center.as_ptr(),
+            (*aasworld.areas.as_mut_ptr().offset(bestareanum as isize)).center.as_ptr(),
             g.origin.as_mut_ptr(),
         );
         g.areanum = bestareanum;
@@ -166,28 +163,40 @@ pub(crate) unsafe fn AAS_AlternativeRouteGoals(
     numaltroutegoals
 }
 
-pub(crate) unsafe fn AAS_InitAlternativeRouting() {
-    if !midrangeareas.is_null() {
-        FreeMemory(midrangeareas as *mut c_void);
+/// `aas_alternative_route_goals` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn AAS_AlternativeRouteGoals(start: *mut f32,
+    startareanum: c_int,
+    _goal: *mut f32,
+    goalareanum: c_int,
+    travelflags: c_int,
+    altroutegoals: *mut aas_altroutegoal_t,
+    maxaltroutegoals: c_int,
+    type_: c_int,) -> c_int {
+    aas_alternative_route_goals(start, startareanum, _goal, goalareanum, travelflags, altroutegoals, maxaltroutegoals, type_, unsafe { crate::be_aas_main::AASWORLD.get() })
+}
+
+pub(crate) unsafe fn AAS_InitAlternativeRouting(aasworld: &mut AasWorld) {
+    if !aasworld.midrangeareas.is_null() {
+        FreeMemory(aasworld.midrangeareas as *mut c_void);
     }
-    midrangeareas = GetMemory(
+    aasworld.midrangeareas = GetMemory(
         (aasworld.numareas as i64 as u64).wrapping_mul(size_of::<midrangearea_t>() as u64) as _,
     ) as *mut midrangearea_t;
-    if !clusterareas.is_null() {
-        FreeMemory(clusterareas as *mut c_void);
+    if !aasworld.clusterareas.is_null() {
+        FreeMemory(aasworld.clusterareas as *mut c_void);
     }
-    clusterareas =
+    aasworld.clusterareas =
         GetMemory((aasworld.numareas as i64 as u64).wrapping_mul(size_of::<c_int>() as u64) as _) as *mut c_int;
 }
 
-pub(crate) unsafe fn AAS_ShutdownAlternativeRouting() {
-    if !midrangeareas.is_null() {
-        FreeMemory(midrangeareas as *mut c_void);
+pub(crate) unsafe fn AAS_ShutdownAlternativeRouting(aasworld: &mut AasWorld) {
+    if !aasworld.midrangeareas.is_null() {
+        FreeMemory(aasworld.midrangeareas as *mut c_void);
     }
-    midrangeareas = null_mut();
-    if !clusterareas.is_null() {
-        FreeMemory(clusterareas as *mut c_void);
+    aasworld.midrangeareas = null_mut();
+    if !aasworld.clusterareas.is_null() {
+        FreeMemory(aasworld.clusterareas as *mut c_void);
     }
-    clusterareas = null_mut();
-    numclusterareas = 0;
+    aasworld.clusterareas = null_mut();
+    aasworld.numclusterareas = 0;
 }

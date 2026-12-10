@@ -16,12 +16,12 @@ use std::mem::size_of;
 use crate::l_memory::{FreeMemory, GetClearedHunkMemory, GetHunkMemory};
 use crate::l_script::*;
 use crate::shared::*;
+use crate::be_aas_main::AasWorld;
 
 const MAX_BSPENTITIES: c_int = 2048;
 const MAX_EPAIRKEY_U: usize = MAX_EPAIRKEY as usize;
 
 //global bsp
-pub(crate) static mut bspworld: bsp_t = unsafe { std::mem::zeroed() };
 
 /// traces axial boxes of any size through the world
 pub(crate) unsafe fn AAS_Trace(
@@ -83,28 +83,33 @@ pub(crate) fn AAS_BSPLinkEntity(
     null_mut()
 }
 
-pub(crate) unsafe fn AAS_NextBSPEntity(mut ent: c_int) -> c_int {
+pub(crate) unsafe fn aas_next_bsp_entity(mut ent: c_int, aasworld: &mut AasWorld) -> c_int {
     ent = ent.wrapping_add(1);
-    if ent >= 1 && ent < bspworld.numentities {
+    if ent >= 1 && ent < aasworld.bspworld.numentities {
         return ent;
     }
     0
 }
 
-pub(crate) unsafe fn AAS_BSPEntityInRange(ent: c_int) -> c_int {
-    if ent <= 0 || ent >= bspworld.numentities {
+/// `aas_next_bsp_entity` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn AAS_NextBSPEntity(ent: c_int) -> c_int {
+    aas_next_bsp_entity(ent, unsafe { crate::be_aas_main::AASWORLD.get() })
+}
+
+pub(crate) unsafe fn AAS_BSPEntityInRange(ent: c_int, aasworld: &mut AasWorld) -> c_int {
+    if ent <= 0 || ent >= aasworld.bspworld.numentities {
         bprint!(PRT_MESSAGE, "bsp entity out of range\n");
         return qfalse;
     }
     qtrue
 }
 
-pub(crate) unsafe fn AAS_ValueForBSPEpairKey(ent: c_int, key: *mut c_char, value: *mut c_char, size: c_int) -> c_int {
+pub(crate) unsafe fn aas_value_for_bsp_epair_key(ent: c_int, key: *mut c_char, value: *mut c_char, size: c_int, aasworld: &mut AasWorld) -> c_int {
     *value = 0;
-    if AAS_BSPEntityInRange(ent) == 0 {
+    if AAS_BSPEntityInRange(ent, aasworld) == 0 {
         return qfalse;
     }
-    let mut epair = bspworld.entities[ent as usize].epairs;
+    let mut epair = aasworld.bspworld.entities[ent as usize].epairs;
     while !epair.is_null() {
         if strcmp((*epair).key, key) == 0 {
             if size > 0 {
@@ -118,11 +123,16 @@ pub(crate) unsafe fn AAS_ValueForBSPEpairKey(ent: c_int, key: *mut c_char, value
     qfalse
 }
 
-pub(crate) unsafe fn AAS_VectorForBSPEpairKey(ent: c_int, key: *mut c_char, v: *mut f32) -> c_int {
+/// `aas_value_for_bsp_epair_key` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn AAS_ValueForBSPEpairKey(ent: c_int, key: *mut c_char, value: *mut c_char, size: c_int) -> c_int {
+    aas_value_for_bsp_epair_key(ent, key, value, size, unsafe { crate::be_aas_main::AASWORLD.get() })
+}
+
+pub(crate) unsafe fn aas_vector_for_bsp_epair_key(ent: c_int, key: *mut c_char, v: *mut f32, aasworld: &mut AasWorld) -> c_int {
     let mut buf = [0 as c_char; MAX_EPAIRKEY_U];
 
     VectorClear(v);
-    if AAS_ValueForBSPEpairKey(ent, key, buf.as_mut_ptr(), MAX_EPAIRKEY) == 0 {
+    if aas_value_for_bsp_epair_key(ent, key, buf.as_mut_ptr(), MAX_EPAIRKEY, aasworld) == 0 {
         return qfalse;
     }
     //scanf into doubles, then assign, so it is vec_t size independent
@@ -134,31 +144,46 @@ pub(crate) unsafe fn AAS_VectorForBSPEpairKey(ent: c_int, key: *mut c_char, v: *
     qtrue
 }
 
-pub(crate) unsafe fn AAS_FloatForBSPEpairKey(ent: c_int, key: *mut c_char, value: *mut f32) -> c_int {
+/// `aas_vector_for_bsp_epair_key` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn AAS_VectorForBSPEpairKey(ent: c_int, key: *mut c_char, v: *mut f32) -> c_int {
+    aas_vector_for_bsp_epair_key(ent, key, v, unsafe { crate::be_aas_main::AASWORLD.get() })
+}
+
+pub(crate) unsafe fn aas_float_for_bsp_epair_key(ent: c_int, key: *mut c_char, value: *mut f32, aasworld: &mut AasWorld) -> c_int {
     let mut buf = [0 as c_char; MAX_EPAIRKEY_U];
 
     *value = 0.0;
-    if AAS_ValueForBSPEpairKey(ent, key, buf.as_mut_ptr(), MAX_EPAIRKEY) == 0 {
+    if aas_value_for_bsp_epair_key(ent, key, buf.as_mut_ptr(), MAX_EPAIRKEY, aasworld) == 0 {
         return qfalse;
     }
     *value = atof(buf.as_ptr()) as f32;
     qtrue
 }
 
-pub(crate) unsafe fn AAS_IntForBSPEpairKey(ent: c_int, key: *mut c_char, value: *mut c_int) -> c_int {
+/// `aas_float_for_bsp_epair_key` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn AAS_FloatForBSPEpairKey(ent: c_int, key: *mut c_char, value: *mut f32) -> c_int {
+    aas_float_for_bsp_epair_key(ent, key, value, unsafe { crate::be_aas_main::AASWORLD.get() })
+}
+
+pub(crate) unsafe fn aas_int_for_bsp_epair_key(ent: c_int, key: *mut c_char, value: *mut c_int, aasworld: &mut AasWorld) -> c_int {
     let mut buf = [0 as c_char; MAX_EPAIRKEY_U];
 
     *value = 0;
-    if AAS_ValueForBSPEpairKey(ent, key, buf.as_mut_ptr(), MAX_EPAIRKEY) == 0 {
+    if aas_value_for_bsp_epair_key(ent, key, buf.as_mut_ptr(), MAX_EPAIRKEY, aasworld) == 0 {
         return qfalse;
     }
     *value = atoi(buf.as_ptr());
     qtrue
 }
 
-pub(crate) unsafe fn AAS_FreeBSPEntities() {
-    for i in 1..bspworld.numentities.max(1) {
-        let ent = &mut bspworld.entities[i as usize];
+/// `aas_int_for_bsp_epair_key` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn AAS_IntForBSPEpairKey(ent: c_int, key: *mut c_char, value: *mut c_int) -> c_int {
+    aas_int_for_bsp_epair_key(ent, key, value, unsafe { crate::be_aas_main::AASWORLD.get() })
+}
+
+pub(crate) unsafe fn AAS_FreeBSPEntities(aasworld: &mut AasWorld) {
+    for i in 1..aasworld.bspworld.numentities.max(1) {
+        let ent = &mut aasworld.bspworld.entities[i as usize];
         let mut epair = ent.epairs;
         while !epair.is_null() {
             let nextepair = (*epair).next;
@@ -173,30 +198,30 @@ pub(crate) unsafe fn AAS_FreeBSPEntities() {
             epair = nextepair;
         }
     }
-    bspworld.numentities = 0;
+    aasworld.bspworld.numentities = 0;
 }
 
-pub(crate) unsafe fn AAS_ParseBSPEntities() {
+pub(crate) unsafe fn AAS_ParseBSPEntities(aasworld: &mut AasWorld) {
     let mut token: token_t = std::mem::zeroed();
 
-    let script = LoadScriptMemory(bspworld.dentdata, bspworld.entdatasize, cs!("entdata"));
+    let script = LoadScriptMemory(aasworld.bspworld.dentdata, aasworld.bspworld.entdatasize, cs!("entdata"));
     SetScriptFlags(script, SCFL_NOSTRINGWHITESPACES | SCFL_NOSTRINGESCAPECHARS); //SCFL_PRIMITIVE);
 
-    bspworld.numentities = 1;
+    aasworld.bspworld.numentities = 1;
 
     while PS_ReadToken(script, &mut token) != 0 {
         if strcmp(token.string.as_ptr(), c"{".as_ptr()) != 0 {
             ScriptError!(script, c"invalid %s\n".as_ptr(), token.string.as_ptr());
-            AAS_FreeBSPEntities();
+            AAS_FreeBSPEntities(aasworld);
             FreeScript(script);
             return;
         }
-        if bspworld.numentities >= MAX_BSPENTITIES {
+        if aasworld.bspworld.numentities >= MAX_BSPENTITIES {
             bprint!(PRT_MESSAGE, "too many entities in BSP file\n");
             break;
         }
-        let ent = addr_of_mut!(bspworld.entities[bspworld.numentities as usize]);
-        bspworld.numentities += 1;
+        let ent = addr_of_mut!(aasworld.bspworld.entities[aasworld.bspworld.numentities as usize]);
+        aasworld.bspworld.numentities += 1;
         (*ent).epairs = null_mut();
         while PS_ReadToken(script, &mut token) != 0 {
             if strcmp(token.string.as_ptr(), c"}".as_ptr()) == 0 {
@@ -207,7 +232,7 @@ pub(crate) unsafe fn AAS_ParseBSPEntities() {
             (*ent).epairs = epair;
             if token.type_ != TT_STRING {
                 ScriptError!(script, c"invalid %s\n".as_ptr(), token.string.as_ptr());
-                AAS_FreeBSPEntities();
+                AAS_FreeBSPEntities(aasworld);
                 FreeScript(script);
                 return;
             }
@@ -215,7 +240,7 @@ pub(crate) unsafe fn AAS_ParseBSPEntities() {
             (*epair).key = GetHunkMemory((strlen(token.string.as_ptr()) + 1) as _) as *mut c_char;
             strcpy((*epair).key, token.string.as_ptr());
             if PS_ExpectTokenType(script, TT_STRING, 0, &mut token) == 0 {
-                AAS_FreeBSPEntities();
+                AAS_FreeBSPEntities(aasworld);
                 FreeScript(script);
                 return;
             }
@@ -225,7 +250,7 @@ pub(crate) unsafe fn AAS_ParseBSPEntities() {
         }
         if strcmp(token.string.as_ptr(), c"}".as_ptr()) != 0 {
             ScriptError!(script, c"missing }\n".as_ptr());
-            AAS_FreeBSPEntities();
+            AAS_FreeBSPEntities(aasworld);
             FreeScript(script);
             return;
         }
@@ -233,30 +258,30 @@ pub(crate) unsafe fn AAS_ParseBSPEntities() {
     FreeScript(script);
 }
 
-pub(crate) unsafe fn AAS_DumpBSPData() {
-    AAS_FreeBSPEntities();
+pub(crate) unsafe fn AAS_DumpBSPData(aasworld: &mut AasWorld) {
+    AAS_FreeBSPEntities(aasworld);
 
-    if !bspworld.dentdata.is_null() {
-        FreeMemory(bspworld.dentdata as *mut c_void);
+    if !aasworld.bspworld.dentdata.is_null() {
+        FreeMemory(aasworld.bspworld.dentdata as *mut c_void);
     }
-    bspworld.dentdata = null_mut();
-    bspworld.entdatasize = 0;
+    aasworld.bspworld.dentdata = null_mut();
+    aasworld.bspworld.entdatasize = 0;
     //
-    bspworld.loaded = qfalse;
-    memzero(addr_of_mut!(bspworld));
+    aasworld.bspworld.loaded = qfalse;
+    memzero(addr_of_mut!(aasworld.bspworld));
 }
 
 /// load an bsp file
-pub(crate) unsafe fn AAS_LoadBSPFile() -> c_int {
-    AAS_DumpBSPData();
-    bspworld.entdatasize = (strlen(botimport().BSPEntityData()) + 1) as c_int;
-    bspworld.dentdata = GetClearedHunkMemory(bspworld.entdatasize as i64 as _) as *mut c_char;
+pub(crate) unsafe fn AAS_LoadBSPFile(aasworld: &mut AasWorld) -> c_int {
+    AAS_DumpBSPData(aasworld);
+    aasworld.bspworld.entdatasize = (strlen(botimport().BSPEntityData()) + 1) as c_int;
+    aasworld.bspworld.dentdata = GetClearedHunkMemory(aasworld.bspworld.entdatasize as i64 as _) as *mut c_char;
     std::ptr::copy_nonoverlapping(
         botimport().BSPEntityData(),
-        bspworld.dentdata,
-        bspworld.entdatasize as usize,
+        aasworld.bspworld.dentdata,
+        aasworld.bspworld.entdatasize as usize,
     );
-    AAS_ParseBSPEntities();
-    bspworld.loaded = qtrue;
+    AAS_ParseBSPEntities(aasworld);
+    aasworld.bspworld.loaded = qtrue;
     BLERR_NOERROR
 }

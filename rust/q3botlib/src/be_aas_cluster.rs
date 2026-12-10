@@ -16,16 +16,15 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
-use std::ffi::{c_int, c_ulong};
+use std::ffi::c_int;
 
 use crate::l_libvar::LibVarGetValue;
-use crate::l_memory::{FreeMemory, GetClearedMemory};
 use crate::shared::*;
 use q3shared::c_ftoi;
 
 // defined in other botlib files
-use crate::be_aas_main::{aasworld};
-use crate::be_aas_reach::{AAS_AreaReachability};
+use crate::be_aas_main::{zeroed_vec, AasWorld};
+use crate::be_aas_reach::{aas_area_reachability};
 
 const AAS_MAX_PORTALS: c_int = 65536;
 const AAS_MAX_PORTALINDEXSIZE: c_int = 65536;
@@ -34,56 +33,55 @@ const AAS_MAX_CLUSTERS: c_int = 65536;
 const MAX_PORTALAREAS: usize = 1024;
 
 /// do not flood through area faces, only use reachabilities
-pub(crate) static mut nofaceflood: c_int = qtrue;
 
 #[inline]
-unsafe fn settings(i: c_int) -> *mut aas_areasettings_t {
-    aasworld.areasettings.offset(i as isize)
+unsafe fn settings(i: c_int, aasworld: &mut AasWorld) -> *mut aas_areasettings_t {
+    aasworld.areasettings.as_mut_ptr().offset(i as isize)
 }
 #[inline]
-unsafe fn portal_at(i: c_int) -> *mut aas_portal_t {
-    aasworld.portals.offset(i as isize)
+unsafe fn portal_at(i: c_int, aasworld: &mut AasWorld) -> *mut aas_portal_t {
+    aasworld.portals.as_mut_ptr().offset(i as isize)
 }
 #[inline]
-unsafe fn cluster_at(i: c_int) -> *mut aas_cluster_t {
-    aasworld.clusters.offset(i as isize)
+unsafe fn cluster_at(i: c_int, aasworld: &mut AasWorld) -> *mut aas_cluster_t {
+    aasworld.clusters.as_mut_ptr().offset(i as isize)
 }
 #[inline]
-unsafe fn area_at(i: c_int) -> *mut aas_area_t {
-    aasworld.areas.offset(i as isize)
+unsafe fn area_at(i: c_int, aasworld: &mut AasWorld) -> *mut aas_area_t {
+    aasworld.areas.as_mut_ptr().offset(i as isize)
 }
 #[inline]
-unsafe fn face_at(i: c_int) -> *mut aas_face_t {
-    aasworld.faces.offset(i as isize)
+unsafe fn face_at(i: c_int, aasworld: &mut AasWorld) -> *mut aas_face_t {
+    aasworld.faces.as_mut_ptr().offset(i as isize)
 }
 #[inline]
-unsafe fn faceindex(i: c_int) -> c_int {
-    *aasworld.faceindex.offset(i as isize)
+unsafe fn faceindex(i: c_int, aasworld: &mut AasWorld) -> c_int {
+    *aasworld.faceindex.as_mut_ptr().offset(i as isize)
 }
 #[inline]
-unsafe fn edgeindex(i: c_int) -> c_int {
-    *aasworld.edgeindex.offset(i as isize)
+unsafe fn edgeindex(i: c_int, aasworld: &mut AasWorld) -> c_int {
+    *aasworld.edgeindex.as_mut_ptr().offset(i as isize)
 }
 #[inline]
-unsafe fn portalindex(i: c_int) -> c_int {
-    *aasworld.portalindex.offset(i as isize)
+unsafe fn portalindex(i: c_int, aasworld: &mut AasWorld) -> c_int {
+    *aasworld.portalindex.as_mut_ptr().offset(i as isize)
 }
 #[inline]
-unsafe fn reach_at(i: c_int) -> *mut aas_reachability_t {
-    aasworld.reachability.offset(i as isize)
+unsafe fn reach_at(i: c_int, aasworld: &mut AasWorld) -> *mut aas_reachability_t {
+    aasworld.reachability.as_mut_ptr().offset(i as isize)
 }
 
-pub(crate) unsafe fn AAS_RemoveClusterAreas() {
+pub(crate) unsafe fn AAS_RemoveClusterAreas(aasworld: &mut AasWorld) {
     for i in 1..aasworld.numareas {
-        (*settings(i)).cluster = 0;
+        (*settings(i, aasworld)).cluster = 0;
     }
 }
 
-pub(crate) unsafe fn AAS_UpdatePortal(areanum: c_int, clusternum: c_int) -> c_int {
+pub(crate) unsafe fn AAS_UpdatePortal(areanum: c_int, clusternum: c_int, aasworld: &mut AasWorld) -> c_int {
     //find the portal of the area
     let mut portalnum = 1;
     while portalnum < aasworld.numportals {
-        if (*portal_at(portalnum)).areanum == areanum {
+        if (*portal_at(portalnum, aasworld)).areanum == areanum {
             break;
         }
         portalnum += 1;
@@ -94,7 +92,7 @@ pub(crate) unsafe fn AAS_UpdatePortal(areanum: c_int, clusternum: c_int) -> c_in
         return qtrue;
     }
     //
-    let portal = portal_at(portalnum);
+    let portal = portal_at(portalnum, aasworld);
     //if the portal is already fully updated
     if (*portal).frontcluster == clusternum {
         return qtrue;
@@ -111,7 +109,7 @@ pub(crate) unsafe fn AAS_UpdatePortal(areanum: c_int, clusternum: c_int) -> c_in
         (*portal).backcluster = clusternum;
     } else {
         //remove the cluster portal flag contents
-        (*settings(areanum)).contents &= !AREACONTENTS_CLUSTERPORTAL;
+        (*settings(areanum, aasworld)).contents &= !AREACONTENTS_CLUSTERPORTAL;
         Log_Write!(c"portal area %d is seperating more than two clusters\r\n".as_ptr(), areanum);
         return qfalse;
     }
@@ -120,24 +118,24 @@ pub(crate) unsafe fn AAS_UpdatePortal(areanum: c_int, clusternum: c_int) -> c_in
         return qtrue;
     }
     //set the area cluster number to the negative portal number
-    (*settings(areanum)).cluster = portalnum.wrapping_neg();
+    (*settings(areanum, aasworld)).cluster = portalnum.wrapping_neg();
     //add the portal to the cluster using the portal index
-    let cluster = cluster_at(clusternum);
-    *aasworld.portalindex.offset((*cluster).firstportal.wrapping_add((*cluster).numportals) as isize) = portalnum;
+    let cluster = cluster_at(clusternum, aasworld);
+    *aasworld.portalindex.as_mut_ptr().offset((*cluster).firstportal.wrapping_add((*cluster).numportals) as isize) = portalnum;
     aasworld.portalindexsize += 1;
     (*cluster).numportals += 1;
     qtrue
 }
 
-pub(crate) unsafe fn AAS_FloodClusterAreas_r(areanum: c_int, clusternum: c_int) -> c_int {
+pub(crate) unsafe fn AAS_FloodClusterAreas_r(areanum: c_int, clusternum: c_int, aasworld: &mut AasWorld) -> c_int {
     //
     if areanum <= 0 || areanum >= aasworld.numareas {
         AAS_Error!(c"AAS_FloodClusterAreas_r: areanum out of range".as_ptr());
         return qfalse;
     }
     //if the area is already part of a cluster
-    if (*settings(areanum)).cluster > 0 {
-        if (*settings(areanum)).cluster == clusternum {
+    if (*settings(areanum, aasworld)).cluster > 0 {
+        if (*settings(areanum, aasworld)).cluster == clusternum {
             return qtrue;
         }
         //
@@ -146,43 +144,43 @@ pub(crate) unsafe fn AAS_FloodClusterAreas_r(areanum: c_int, clusternum: c_int) 
         AAS_Error!(
             c"cluster %d touched cluster %d at area %d\r\n".as_ptr(),
             clusternum,
-            (*settings(areanum)).cluster,
+            (*settings(areanum, aasworld)).cluster,
             areanum,
         );
         return qfalse;
     }
     //don't add the cluster portal areas to the clusters
-    if (*settings(areanum)).contents & AREACONTENTS_CLUSTERPORTAL != 0 {
-        return AAS_UpdatePortal(areanum, clusternum);
+    if (*settings(areanum, aasworld)).contents & AREACONTENTS_CLUSTERPORTAL != 0 {
+        return AAS_UpdatePortal(areanum, clusternum, aasworld);
     }
     //set the area cluster number
-    (*settings(areanum)).cluster = clusternum;
-    (*settings(areanum)).clusterareanum = (*cluster_at(clusternum)).numareas;
+    (*settings(areanum, aasworld)).cluster = clusternum;
+    (*settings(areanum, aasworld)).clusterareanum = (*cluster_at(clusternum, aasworld)).numareas;
     //the cluster has an extra area
-    (*cluster_at(clusternum)).numareas += 1;
+    (*cluster_at(clusternum, aasworld)).numareas += 1;
 
-    let area = area_at(areanum);
+    let area = area_at(areanum, aasworld);
     //use area faces to flood into adjacent areas
-    if nofaceflood == 0 {
+    if aasworld.nofaceflood == 0 {
         for i in 0..(*area).numfaces {
-            let facenum = faceindex((*area).firstface + i).wrapping_abs();
-            let face = face_at(facenum);
+            let facenum = faceindex((*area).firstface + i, aasworld).wrapping_abs();
+            let face = face_at(facenum, aasworld);
             if (*face).frontarea == areanum {
-                if (*face).backarea != 0 && AAS_FloodClusterAreas_r((*face).backarea, clusternum) == 0 {
+                if (*face).backarea != 0 && AAS_FloodClusterAreas_r((*face).backarea, clusternum, aasworld) == 0 {
                     return qfalse;
                 }
-            } else if (*face).frontarea != 0 && AAS_FloodClusterAreas_r((*face).frontarea, clusternum) == 0 {
+            } else if (*face).frontarea != 0 && AAS_FloodClusterAreas_r((*face).frontarea, clusternum, aasworld) == 0 {
                 return qfalse;
             }
         }
     }
     //use the reachabilities to flood into other areas
-    for i in 0..(*settings(areanum)).numreachableareas {
-        let r = reach_at((*settings(areanum)).firstreachablearea + i);
+    for i in 0..(*settings(areanum, aasworld)).numreachableareas {
+        let r = reach_at((*settings(areanum, aasworld)).firstreachablearea + i, aasworld);
         if (*r).areanum == 0 {
             continue;
         }
-        if AAS_FloodClusterAreas_r((*r).areanum, clusternum) == 0 {
+        if AAS_FloodClusterAreas_r((*r).areanum, clusternum, aasworld) == 0 {
             return qfalse;
         }
     }
@@ -190,26 +188,26 @@ pub(crate) unsafe fn AAS_FloodClusterAreas_r(areanum: c_int, clusternum: c_int) 
 }
 
 /// try to flood from all areas without cluster into areas with a cluster set
-pub(crate) unsafe fn AAS_FloodClusterAreasUsingReachabilities(clusternum: c_int) -> c_int {
+pub(crate) unsafe fn AAS_FloodClusterAreasUsingReachabilities(clusternum: c_int, aasworld: &mut AasWorld) -> c_int {
     let mut i = 1;
     while i < aasworld.numareas {
         //if this area already has a cluster set
         //if this area is a cluster portal
-        if (*settings(i)).cluster != 0 || (*settings(i)).contents & AREACONTENTS_CLUSTERPORTAL != 0 {
+        if (*settings(i, aasworld)).cluster != 0 || (*settings(i, aasworld)).contents & AREACONTENTS_CLUSTERPORTAL != 0 {
             i += 1;
             continue;
         }
         //loop over the reachable areas from this area
-        for j in 0..(*settings(i)).numreachableareas {
+        for j in 0..(*settings(i, aasworld)).numreachableareas {
             //the reachable area
-            let areanum = (*reach_at((*settings(i)).firstreachablearea + j)).areanum;
+            let areanum = (*reach_at((*settings(i, aasworld)).firstreachablearea + j, aasworld)).areanum;
             //if this area is a cluster portal
-            if (*settings(areanum)).contents & AREACONTENTS_CLUSTERPORTAL != 0 {
+            if (*settings(areanum, aasworld)).contents & AREACONTENTS_CLUSTERPORTAL != 0 {
                 continue;
             }
             //if this area has a cluster set
-            if (*settings(areanum)).cluster != 0 {
-                if AAS_FloodClusterAreas_r(i, clusternum) == 0 {
+            if (*settings(areanum, aasworld)).cluster != 0 {
+                if AAS_FloodClusterAreas_r(i, clusternum, aasworld) == 0 {
                     return qfalse;
                 }
                 i = 0;
@@ -221,31 +219,31 @@ pub(crate) unsafe fn AAS_FloodClusterAreasUsingReachabilities(clusternum: c_int)
     qtrue
 }
 
-pub(crate) unsafe fn AAS_NumberClusterAreas(clusternum: c_int) {
-    (*cluster_at(clusternum)).numareas = 0;
-    (*cluster_at(clusternum)).numreachabilityareas = 0;
+pub(crate) unsafe fn AAS_NumberClusterAreas(clusternum: c_int, aasworld: &mut AasWorld) {
+    (*cluster_at(clusternum, aasworld)).numareas = 0;
+    (*cluster_at(clusternum, aasworld)).numreachabilityareas = 0;
     //number all areas in this cluster WITH reachabilities
     for i in 1..aasworld.numareas {
         //
-        if (*settings(i)).cluster != clusternum {
+        if (*settings(i, aasworld)).cluster != clusternum {
             continue;
         }
         //
-        if AAS_AreaReachability(i) == 0 {
+        if aas_area_reachability(i, aasworld) == 0 {
             continue;
         }
         //
-        (*settings(i)).clusterareanum = (*cluster_at(clusternum)).numareas;
+        (*settings(i, aasworld)).clusterareanum = (*cluster_at(clusternum, aasworld)).numareas;
         //the cluster has an extra area
-        (*cluster_at(clusternum)).numareas += 1;
-        (*cluster_at(clusternum)).numreachabilityareas += 1;
+        (*cluster_at(clusternum, aasworld)).numareas += 1;
+        (*cluster_at(clusternum, aasworld)).numreachabilityareas += 1;
     }
     //number all portals in this cluster WITH reachabilities
-    let cluster = cluster_at(clusternum);
+    let cluster = cluster_at(clusternum, aasworld);
     for i in 0..(*cluster).numportals {
-        let portalnum = portalindex((*cluster).firstportal + i);
-        let portal = portal_at(portalnum);
-        if AAS_AreaReachability((*portal).areanum) == 0 {
+        let portalnum = portalindex((*cluster).firstportal + i, aasworld);
+        let portal = portal_at(portalnum, aasworld);
+        if aas_area_reachability((*portal).areanum, aasworld) == 0 {
             continue;
         }
         if (*portal).frontcluster == clusternum {
@@ -254,29 +252,29 @@ pub(crate) unsafe fn AAS_NumberClusterAreas(clusternum: c_int) {
             (*portal).clusterareanum[1] = (*cluster).numareas;
         }
         (*cluster).numareas += 1;
-        (*cluster_at(clusternum)).numreachabilityareas += 1;
+        (*cluster_at(clusternum, aasworld)).numreachabilityareas += 1;
     }
     //number all areas in this cluster WITHOUT reachabilities
     for i in 1..aasworld.numareas {
         //
-        if (*settings(i)).cluster != clusternum {
+        if (*settings(i, aasworld)).cluster != clusternum {
             continue;
         }
         //
-        if AAS_AreaReachability(i) != 0 {
+        if aas_area_reachability(i, aasworld) != 0 {
             continue;
         }
         //
-        (*settings(i)).clusterareanum = (*cluster_at(clusternum)).numareas;
+        (*settings(i, aasworld)).clusterareanum = (*cluster_at(clusternum, aasworld)).numareas;
         //the cluster has an extra area
-        (*cluster_at(clusternum)).numareas += 1;
+        (*cluster_at(clusternum, aasworld)).numareas += 1;
     }
     //number all portals in this cluster WITHOUT reachabilities
-    let cluster = cluster_at(clusternum);
+    let cluster = cluster_at(clusternum, aasworld);
     for i in 0..(*cluster).numportals {
-        let portalnum = portalindex((*cluster).firstportal + i);
-        let portal = portal_at(portalnum);
-        if AAS_AreaReachability((*portal).areanum) != 0 {
+        let portalnum = portalindex((*cluster).firstportal + i, aasworld);
+        let portal = portal_at(portalnum, aasworld);
+        if aas_area_reachability((*portal).areanum, aasworld) != 0 {
             continue;
         }
         if (*portal).frontcluster == clusternum {
@@ -288,54 +286,54 @@ pub(crate) unsafe fn AAS_NumberClusterAreas(clusternum: c_int) {
     }
 }
 
-pub(crate) unsafe fn AAS_FindClusters() -> c_int {
-    AAS_RemoveClusterAreas();
+pub(crate) unsafe fn AAS_FindClusters(aasworld: &mut AasWorld) -> c_int {
+    AAS_RemoveClusterAreas(aasworld);
     //
     for i in 1..aasworld.numareas {
         //if the area is already part of a cluster
-        if (*settings(i)).cluster != 0 {
+        if (*settings(i, aasworld)).cluster != 0 {
             continue;
         }
         // if not flooding through faces only use areas that have reachabilities
-        if nofaceflood != 0 && (*settings(i)).numreachableareas == 0 {
+        if aasworld.nofaceflood != 0 && (*settings(i, aasworld)).numreachableareas == 0 {
             continue;
         }
         //if the area is a cluster portal
-        if (*settings(i)).contents & AREACONTENTS_CLUSTERPORTAL != 0 {
+        if (*settings(i, aasworld)).contents & AREACONTENTS_CLUSTERPORTAL != 0 {
             continue;
         }
         if aasworld.numclusters >= AAS_MAX_CLUSTERS {
             AAS_Error!(c"AAS_MAX_CLUSTERS".as_ptr());
             return qfalse;
         }
-        let cluster = cluster_at(aasworld.numclusters);
+        let cluster = cluster_at(aasworld.numclusters, aasworld);
         (*cluster).numareas = 0;
         (*cluster).numreachabilityareas = 0;
         (*cluster).firstportal = aasworld.portalindexsize;
         (*cluster).numportals = 0;
         //flood the areas in this cluster
-        if AAS_FloodClusterAreas_r(i, aasworld.numclusters) == 0 {
+        if AAS_FloodClusterAreas_r(i, aasworld.numclusters, aasworld) == 0 {
             return qfalse;
         }
-        if AAS_FloodClusterAreasUsingReachabilities(aasworld.numclusters) == 0 {
+        if AAS_FloodClusterAreasUsingReachabilities(aasworld.numclusters, aasworld) == 0 {
             return qfalse;
         }
         //number the cluster areas
-        AAS_NumberClusterAreas(aasworld.numclusters);
+        AAS_NumberClusterAreas(aasworld.numclusters, aasworld);
         aasworld.numclusters += 1;
     }
     qtrue
 }
 
-pub(crate) unsafe fn AAS_CreatePortals() {
+pub(crate) unsafe fn AAS_CreatePortals(aasworld: &mut AasWorld) {
     for i in 1..aasworld.numareas {
         //if the area is a cluster portal
-        if (*settings(i)).contents & AREACONTENTS_CLUSTERPORTAL != 0 {
+        if (*settings(i, aasworld)).contents & AREACONTENTS_CLUSTERPORTAL != 0 {
             if aasworld.numportals >= AAS_MAX_PORTALS {
                 AAS_Error!(c"AAS_MAX_PORTALS".as_ptr());
                 return;
             }
-            let portal = portal_at(aasworld.numportals);
+            let portal = portal_at(aasworld.numportals, aasworld);
             (*portal).areanum = i;
             (*portal).frontcluster = 0;
             (*portal).backcluster = 0;
@@ -344,12 +342,12 @@ pub(crate) unsafe fn AAS_CreatePortals() {
     }
 }
 
-pub(crate) unsafe fn AAS_ConnectedAreas_r(areanums: *mut c_int, numareas: c_int, connectedareas: *mut c_int, curarea: c_int) {
+pub(crate) unsafe fn AAS_ConnectedAreas_r(areanums: *mut c_int, numareas: c_int, connectedareas: *mut c_int, curarea: c_int, aasworld: &mut AasWorld) {
     *connectedareas.offset(curarea as isize) = qtrue;
-    let area = area_at(*areanums.offset(curarea as isize));
+    let area = area_at(*areanums.offset(curarea as isize), aasworld);
     for i in 0..(*area).numfaces {
-        let facenum = faceindex((*area).firstface + i).wrapping_abs();
-        let face = face_at(facenum);
+        let facenum = faceindex((*area).firstface + i, aasworld).wrapping_abs();
+        let face = face_at(facenum, aasworld);
         //if the face is solid
         if (*face).faceflags & FACE_SOLID != 0 {
             continue;
@@ -377,11 +375,11 @@ pub(crate) unsafe fn AAS_ConnectedAreas_r(areanums: *mut c_int, numareas: c_int,
             continue;
         }
         //recursively proceed with the other area
-        AAS_ConnectedAreas_r(areanums, numareas, connectedareas, j);
+        AAS_ConnectedAreas_r(areanums, numareas, connectedareas, j, aasworld);
     }
 }
 
-pub(crate) unsafe fn AAS_ConnectedAreas(areanums: *mut c_int, numareas: c_int) -> qboolean {
+pub(crate) unsafe fn AAS_ConnectedAreas(areanums: *mut c_int, numareas: c_int, aasworld: &mut AasWorld) -> qboolean {
     let mut connectedareas = [0 as c_int; MAX_PORTALAREAS];
 
     if numareas < 1 {
@@ -390,7 +388,7 @@ pub(crate) unsafe fn AAS_ConnectedAreas(areanums: *mut c_int, numareas: c_int) -
     if numareas == 1 {
         return qtrue as qboolean;
     }
-    AAS_ConnectedAreas_r(areanums, numareas, connectedareas.as_mut_ptr(), 0);
+    AAS_ConnectedAreas_r(areanums, numareas, connectedareas.as_mut_ptr(), 0, aasworld);
     for i in 0..numareas {
         if connectedareas[i as usize] == 0 {
             return qfalse as qboolean;
@@ -400,14 +398,14 @@ pub(crate) unsafe fn AAS_ConnectedAreas(areanums: *mut c_int, numareas: c_int) -
 }
 
 /// gets adjacent areas with less presence types recursively
-pub(crate) unsafe fn AAS_GetAdjacentAreasWithLessPresenceTypes_r(areanums: *mut c_int, mut numareas: c_int, curareanum: c_int) -> c_int {
+pub(crate) unsafe fn AAS_GetAdjacentAreasWithLessPresenceTypes_r(areanums: *mut c_int, mut numareas: c_int, curareanum: c_int, aasworld: &mut AasWorld) -> c_int {
     *areanums.offset(numareas as isize) = curareanum;
     numareas += 1;
-    let area = area_at(curareanum);
-    let presencetype = (*settings(curareanum)).presencetype;
+    let area = area_at(curareanum, aasworld);
+    let presencetype = (*settings(curareanum, aasworld)).presencetype;
     for i in 0..(*area).numfaces {
-        let facenum = faceindex((*area).firstface + i).wrapping_abs();
-        let face = face_at(facenum);
+        let facenum = faceindex((*area).firstface + i, aasworld).wrapping_abs();
+        let face = face_at(facenum, aasworld);
         //if the face is solid
         if (*face).faceflags & FACE_SOLID != 0 {
             continue;
@@ -415,7 +413,7 @@ pub(crate) unsafe fn AAS_GetAdjacentAreasWithLessPresenceTypes_r(areanums: *mut 
         //the area at the other side of the face
         let otherareanum = if (*face).frontarea != curareanum { (*face).frontarea } else { (*face).backarea };
         //
-        let otherpresencetype = (*settings(otherareanum)).presencetype;
+        let otherpresencetype = (*settings(otherareanum, aasworld)).presencetype;
         //if the other area has less presence types
         if (presencetype & !otherpresencetype) != 0 && (otherpresencetype & !presencetype) == 0 {
             //check if the other area isn't already in the list
@@ -432,14 +430,14 @@ pub(crate) unsafe fn AAS_GetAdjacentAreasWithLessPresenceTypes_r(areanums: *mut 
                     AAS_Error!(c"MAX_PORTALAREAS".as_ptr());
                     return numareas;
                 }
-                numareas = AAS_GetAdjacentAreasWithLessPresenceTypes_r(areanums, numareas, otherareanum);
+                numareas = AAS_GetAdjacentAreasWithLessPresenceTypes_r(areanums, numareas, otherareanum, aasworld);
             }
         }
     }
     numareas
 }
 
-pub(crate) unsafe fn AAS_CheckAreaForPossiblePortals(areanum: c_int) -> c_int {
+pub(crate) unsafe fn AAS_CheckAreaForPossiblePortals(areanum: c_int, aasworld: &mut AasWorld) -> c_int {
     let mut areanums = [0 as c_int; MAX_PORTALAREAS];
     let mut numareafrontfaces = [0 as c_int; MAX_PORTALAREAS];
     let mut numareabackfaces = [0 as c_int; MAX_PORTALAREAS];
@@ -453,24 +451,24 @@ pub(crate) unsafe fn AAS_CheckAreaForPossiblePortals(areanum: c_int) -> c_int {
     let mut numbackareas: usize = 0;
 
     //if it isn't already a portal
-    if (*settings(areanum)).contents & AREACONTENTS_CLUSTERPORTAL != 0 {
+    if (*settings(areanum, aasworld)).contents & AREACONTENTS_CLUSTERPORTAL != 0 {
         return 0;
     }
     //it must be a grounded area
-    if (*settings(areanum)).areaflags & AREA_GROUNDED == 0 {
+    if (*settings(areanum, aasworld)).areaflags & AREA_GROUNDED == 0 {
         return 0;
     }
     //
     let mut frontplanenum: c_int = -1;
     let mut backplanenum: c_int = -1;
     //add any adjacent areas with less presence types
-    let numareas = AAS_GetAdjacentAreasWithLessPresenceTypes_r(areanums.as_mut_ptr(), 0, areanum);
+    let numareas = AAS_GetAdjacentAreasWithLessPresenceTypes_r(areanums.as_mut_ptr(), 0, areanum, aasworld);
     //
     for i in 0..numareas as usize {
-        let area = area_at(areanums[i]);
+        let area = area_at(areanums[i], aasworld);
         for j in 0..(*area).numfaces {
-            let facenum = faceindex((*area).firstface + j).wrapping_abs();
-            let face = face_at(facenum);
+            let facenum = faceindex((*area).firstface + j, aasworld).wrapping_abs();
+            let face = face_at(facenum, aasworld);
             //if the face is solid
             if (*face).faceflags & FACE_SOLID != 0 {
                 continue;
@@ -490,7 +488,7 @@ pub(crate) unsafe fn AAS_CheckAreaForPossiblePortals(areanum: c_int) -> c_int {
             //the number of the area at the other side of the face
             let otherareanum = if (*face).frontarea == areanums[i] { (*face).backarea } else { (*face).frontarea };
             //if the other area already is a cluter portal
-            if (*settings(otherareanum)).contents & AREACONTENTS_CLUSTERPORTAL != 0 {
+            if (*settings(otherareanum, aasworld)).contents & AREACONTENTS_CLUSTERPORTAL != 0 {
                 return 0;
             }
             //number of the plane of the area
@@ -548,26 +546,26 @@ pub(crate) unsafe fn AAS_CheckAreaForPossiblePortals(areanum: c_int) -> c_int {
         }
     }
     //the front areas should all be connected
-    if AAS_ConnectedAreas(frontareanums.as_mut_ptr(), numfrontareas as c_int) == 0 {
+    if AAS_ConnectedAreas(frontareanums.as_mut_ptr(), numfrontareas as c_int, aasworld) == 0 {
         return 0;
     }
     //the back areas should all be connected
-    if AAS_ConnectedAreas(backareanums.as_mut_ptr(), numbackareas as c_int) == 0 {
+    if AAS_ConnectedAreas(backareanums.as_mut_ptr(), numbackareas as c_int, aasworld) == 0 {
         return 0;
     }
     //none of the front faces should have a shared edge with a back face
     let mut i = 0;
     while i < numfrontfaces {
-        let frontface = face_at(frontfacenums[i]);
+        let frontface = face_at(frontfacenums[i], aasworld);
         let mut fen = 0;
         while fen < (*frontface).numedges {
-            let frontedgenum = edgeindex((*frontface).firstedge + fen).wrapping_abs();
+            let frontedgenum = edgeindex((*frontface).firstedge + fen, aasworld).wrapping_abs();
             let mut j = 0;
             while j < numbackfaces {
-                let backface = face_at(backfacenums[j]);
+                let backface = face_at(backfacenums[j], aasworld);
                 let mut ben = 0;
                 while ben < (*backface).numedges {
-                    let backedgenum = edgeindex((*backface).firstedge + ben).wrapping_abs();
+                    let backedgenum = edgeindex((*backface).firstedge + ben, aasworld).wrapping_abs();
                     if frontedgenum == backedgenum {
                         break;
                     }
@@ -593,33 +591,33 @@ pub(crate) unsafe fn AAS_CheckAreaForPossiblePortals(areanum: c_int) -> c_int {
     }
     //set the cluster portal contents
     for i in 0..numareas as usize {
-        (*settings(areanums[i])).contents |= AREACONTENTS_CLUSTERPORTAL;
+        (*settings(areanums[i], aasworld)).contents |= AREACONTENTS_CLUSTERPORTAL;
         //this area can be used as a route portal
-        (*settings(areanums[i])).contents |= AREACONTENTS_ROUTEPORTAL;
+        (*settings(areanums[i], aasworld)).contents |= AREACONTENTS_ROUTEPORTAL;
         Log_Write!(c"possible portal: %d\r\n".as_ptr(), areanums[i]);
     }
     //
     numareas
 }
 
-pub(crate) unsafe fn AAS_FindPossiblePortals() {
+pub(crate) unsafe fn AAS_FindPossiblePortals(aasworld: &mut AasWorld) {
     let mut numpossibleportals: c_int = 0;
     for i in 1..aasworld.numareas {
-        numpossibleportals = numpossibleportals.wrapping_add(AAS_CheckAreaForPossiblePortals(i));
+        numpossibleportals = numpossibleportals.wrapping_add(AAS_CheckAreaForPossiblePortals(i, aasworld));
     }
     bprint!(PRT_MESSAGE, "\r%6d possible portal areas\n", numpossibleportals);
 }
 
-pub(crate) unsafe fn AAS_TestPortals() -> c_int {
+pub(crate) unsafe fn AAS_TestPortals(aasworld: &mut AasWorld) -> c_int {
     for i in 1..aasworld.numportals {
-        let portal = portal_at(i);
+        let portal = portal_at(i, aasworld);
         if (*portal).frontcluster == 0 {
-            (*settings((*portal).areanum)).contents &= !AREACONTENTS_CLUSTERPORTAL;
+            (*settings((*portal).areanum, aasworld)).contents &= !AREACONTENTS_CLUSTERPORTAL;
             Log_Write!(c"portal area %d has no front cluster\r\n".as_ptr(), (*portal).areanum);
             return qfalse;
         }
         if (*portal).backcluster == 0 {
-            (*settings((*portal).areanum)).contents &= !AREACONTENTS_CLUSTERPORTAL;
+            (*settings((*portal).areanum, aasworld)).contents &= !AREACONTENTS_CLUSTERPORTAL;
             Log_Write!(c"portal area %d has no back cluster\r\n".as_ptr(), (*portal).areanum);
             return qfalse;
         }
@@ -627,10 +625,10 @@ pub(crate) unsafe fn AAS_TestPortals() -> c_int {
     qtrue
 }
 
-pub(crate) unsafe fn AAS_CountForcedClusterPortals() {
+pub(crate) unsafe fn AAS_CountForcedClusterPortals(aasworld: &mut AasWorld) {
     let mut num: c_int = 0;
     for i in 1..aasworld.numareas {
-        if (*settings(i)).contents & AREACONTENTS_CLUSTERPORTAL != 0 {
+        if (*settings(i, aasworld)).contents & AREACONTENTS_CLUSTERPORTAL != 0 {
             Log_Write!(c"area %d is a forced portal area\r\n".as_ptr(), i);
             num += 1;
         }
@@ -638,23 +636,23 @@ pub(crate) unsafe fn AAS_CountForcedClusterPortals() {
     bprint!(PRT_MESSAGE, "%6d forced portal areas\n", num);
 }
 
-pub(crate) unsafe fn AAS_CreateViewPortals() {
+pub(crate) unsafe fn AAS_CreateViewPortals(aasworld: &mut AasWorld) {
     for i in 1..aasworld.numareas {
-        if (*settings(i)).contents & AREACONTENTS_CLUSTERPORTAL != 0 {
-            (*settings(i)).contents |= AREACONTENTS_VIEWPORTAL;
+        if (*settings(i, aasworld)).contents & AREACONTENTS_CLUSTERPORTAL != 0 {
+            (*settings(i, aasworld)).contents |= AREACONTENTS_VIEWPORTAL;
         }
     }
 }
 
-pub(crate) unsafe fn AAS_SetViewPortalsAsClusterPortals() {
+pub(crate) unsafe fn AAS_SetViewPortalsAsClusterPortals(aasworld: &mut AasWorld) {
     for i in 1..aasworld.numareas {
-        if (*settings(i)).contents & AREACONTENTS_VIEWPORTAL != 0 {
-            (*settings(i)).contents |= AREACONTENTS_CLUSTERPORTAL;
+        if (*settings(i, aasworld)).contents & AREACONTENTS_VIEWPORTAL != 0 {
+            (*settings(i, aasworld)).contents |= AREACONTENTS_CLUSTERPORTAL;
         }
     }
 }
 
-pub(crate) unsafe fn AAS_InitClustering() {
+pub(crate) unsafe fn AAS_InitClustering(aasworld: &mut AasWorld) {
     if aasworld.loaded == 0 {
         return;
     }
@@ -667,34 +665,21 @@ pub(crate) unsafe fn AAS_InitClustering() {
         return;
     }
     //set all view portals as cluster portals in case we re-calculate the reachabilities and clusters (with -reach)
-    AAS_SetViewPortalsAsClusterPortals();
+    AAS_SetViewPortalsAsClusterPortals(aasworld);
     //count the number of forced cluster portals
-    AAS_CountForcedClusterPortals();
+    AAS_CountForcedClusterPortals(aasworld);
     //remove all area cluster marks
-    AAS_RemoveClusterAreas();
+    AAS_RemoveClusterAreas(aasworld);
     //find possible cluster portals
-    AAS_FindPossiblePortals();
+    AAS_FindPossiblePortals(aasworld);
     //craete portals to for the bot view
-    AAS_CreateViewPortals();
+    AAS_CreateViewPortals(aasworld);
     //initialize portal memory
-    if !aasworld.portals.is_null() {
-        FreeMemory(aasworld.portals as _);
-    }
-    aasworld.portals =
-        GetClearedMemory((AAS_MAX_PORTALS as usize * std::mem::size_of::<aas_portal_t>()) as c_ulong) as *mut aas_portal_t;
+    aasworld.portals = zeroed_vec(AAS_MAX_PORTALS as usize);
     //initialize portal index memory
-    if !aasworld.portalindex.is_null() {
-        FreeMemory(aasworld.portalindex as _);
-    }
-    aasworld.portalindex = GetClearedMemory(
-        (AAS_MAX_PORTALINDEXSIZE as usize * std::mem::size_of::<aas_portalindex_t>()) as c_ulong,
-    ) as *mut aas_portalindex_t;
+    aasworld.portalindex = zeroed_vec(AAS_MAX_PORTALINDEXSIZE as usize);
     //initialize cluster memory
-    if !aasworld.clusters.is_null() {
-        FreeMemory(aasworld.clusters as _);
-    }
-    aasworld.clusters =
-        GetClearedMemory((AAS_MAX_CLUSTERS as usize * std::mem::size_of::<aas_cluster_t>()) as c_ulong) as *mut aas_cluster_t;
+    aasworld.clusters = zeroed_vec(AAS_MAX_CLUSTERS as usize);
     //
     let mut removedPortalAreas: c_int = 0;
     bprint!(PRT_MESSAGE, "\r%6d removed portal areas", removedPortalAreas);
@@ -705,15 +690,15 @@ pub(crate) unsafe fn AAS_InitClustering() {
         aasworld.portalindexsize = 0;
         aasworld.numclusters = 1; //cluster 0 is a dummy
         //create the portals from the portal areas
-        AAS_CreatePortals();
+        AAS_CreatePortals(aasworld);
         //
         removedPortalAreas = removedPortalAreas.wrapping_add(1);
         //find the clusters
-        if AAS_FindClusters() == 0 {
+        if AAS_FindClusters(aasworld) == 0 {
             continue;
         }
         //test the portals
-        if AAS_TestPortals() == 0 {
+        if AAS_TestPortals(aasworld) == 0 {
             continue;
         }
         //
@@ -724,7 +709,7 @@ pub(crate) unsafe fn AAS_InitClustering() {
     aasworld.savefile = qtrue;
     //write the portal areas to the log file
     for i in 1..aasworld.numportals {
-        Log_Write!(c"portal %d: area %d\r\n".as_ptr(), i, (*portal_at(i)).areanum);
+        Log_Write!(c"portal %d: area %d\r\n".as_ptr(), i, (*portal_at(i, aasworld)).areanum);
     }
     // report cluster info
     bprint!(PRT_MESSAGE, "%6d portals created\n", aasworld.numportals);
@@ -734,14 +719,14 @@ pub(crate) unsafe fn AAS_InitClustering() {
             PRT_MESSAGE,
             "cluster %d has %d reachability areas\n",
             i,
-            (*cluster_at(i)).numreachabilityareas
+            (*cluster_at(i, aasworld)).numreachabilityareas
         );
     }
     // report AAS file efficiency
     let mut numreachabilityareas: c_int = 0;
     let mut total: c_int = 0;
     for i in 0..aasworld.numclusters {
-        let n = (*cluster_at(i)).numreachabilityareas;
+        let n = (*cluster_at(i, aasworld)).numreachabilityareas;
         numreachabilityareas = numreachabilityareas.wrapping_add(n);
         total = total.wrapping_add(n.wrapping_mul(n));
     }

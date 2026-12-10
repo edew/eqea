@@ -19,28 +19,24 @@ use std::ffi::{c_char, c_int, c_uchar, c_void};
 use std::mem::size_of;
 
 use crate::l_libvar::LibVarGetString;
-use crate::l_memory::{FreeMemory, GetClearedHunkMemory};
 use crate::shared::*;
 
 /// (('S'<<24)+('A'<<16)+('A'<<8)+'E')
 const AASID: c_int = ((b'S' as c_int) << 24) + ((b'A' as c_int) << 16) + ((b'A' as c_int) << 8) + b'E' as c_int;
 
 // defined in other botlib files
-use crate::be_aas_main::{aasworld};
+use crate::be_aas_main::{zeroed_vec, AasWorld};
 
 /// LittleLong & co. are empty macros on Linux: every assignment of the C's
 /// is `x = x`.
 pub(crate) fn AAS_SwapAASData() {}
 
 /// dump the current loaded aas file
-pub(crate) unsafe fn AAS_DumpAASData() {
+pub(crate) unsafe fn AAS_DumpAASData(aasworld: &mut AasWorld) {
     macro_rules! dump {
         ($n:ident, $p:ident) => {
             aasworld.$n = 0;
-            if !aasworld.$p.is_null() {
-                FreeMemory(aasworld.$p as *mut c_void);
-            }
-            aasworld.$p = null_mut();
+            aasworld.$p = Vec::new();
         };
     }
     dump!(numbboxes, bboxes);
@@ -64,37 +60,42 @@ pub(crate) unsafe fn AAS_DumpAASData() {
     aasworld.savefile = qfalse;
 }
 
-/// allocate memory and read a lump of a AAS file
-pub(crate) unsafe fn AAS_LoadAASLump(
+/// allocate memory and read a lump of a AAS file: a `Vec` of whole `T`s
+/// over the C's `length + 1` bytes (a dummy of one `T` for an empty lump),
+/// None where the C returns NULL (the seek failed) and for a negative
+/// length (which the C hands to the hunk allocator as a huge size: the
+/// engine stops with an error there)
+pub(crate) unsafe fn AAS_LoadAASLump<T: Copy>(
     fp: fileHandle_t,
     offset: c_int,
     length: c_int,
-    lastoffset: *mut c_int,
-    size: c_int,
-) -> *mut c_char {
+    lastoffset: &mut c_int,
+    aasworld: &mut AasWorld,
+) -> Option<Vec<T>> {
     //
     if length == 0 {
         //just alloc a dummy
-        return GetClearedHunkMemory(size.wrapping_add(1) as i64 as _) as *mut c_char;
+        return Some(zeroed_vec(1));
+    }
+    if length < 0 {
+        return None;
     }
     //seek to the data
     if offset != *lastoffset {
         bprint!(PRT_WARNING, "AAS file not sequentially read\n");
         if botimport().FS_Seek(fp, offset as _, FS_SEEK_SET) != 0 {
             AAS_Error!(c"can't seek to aas lump\n".as_ptr());
-            AAS_DumpAASData();
+            AAS_DumpAASData(aasworld);
             botimport().FS_FCloseFile(fp);
-            return null_mut();
+            return None;
         }
     }
     //allocate memory
-    let buf = GetClearedHunkMemory(length.wrapping_add(1) as i64 as _) as *mut c_char;
+    let mut buf = zeroed_vec::<T>((length as usize + 1).div_ceil(size_of::<T>()));
     //read the data
-    if length != 0 {
-        botimport().FS_Read(buf as *mut c_void, length, fp);
-        *lastoffset = (*lastoffset).wrapping_add(length);
-    }
-    buf
+    botimport().FS_Read(buf.as_mut_ptr() as *mut c_void, length, fp);
+    *lastoffset = (*lastoffset).wrapping_add(length);
+    Some(buf)
 }
 
 pub(crate) unsafe fn AAS_DData(data: *mut c_uchar, size: c_int) {
@@ -110,13 +111,13 @@ fn count(length: c_int, size: usize) -> c_int {
 }
 
 /// load an aas file
-pub(crate) unsafe fn AAS_LoadAASFile(filename: *mut c_char) -> c_int {
+pub(crate) unsafe fn AAS_LoadAASFile(filename: *mut c_char, aasworld: &mut AasWorld) -> c_int {
     let mut fp: fileHandle_t = 0;
     let mut header: aas_header_t = std::mem::zeroed();
 
     bprint!(PRT_MESSAGE, "trying to load %s\n", filename);
     //dump current loaded aas file
-    AAS_DumpAASData();
+    AAS_DumpAASData(aasworld);
     //open the file
     botimport().FS_FOpenFile(filename, &mut fp, FS_READ);
     if fp == 0 {
@@ -155,11 +156,16 @@ pub(crate) unsafe fn AAS_LoadAASFile(filename: *mut c_char) -> c_int {
         ($lump:expr, $p:ident, $n:ident, $t:ty) => {
             let offset = header.lumps[$lump as usize].fileofs;
             let length = header.lumps[$lump as usize].filelen;
-            aasworld.$p =
-                AAS_LoadAASLump(fp, offset, length, &mut lastoffset, size_of::<$t>() as c_int) as *mut $t;
+            let lump = AAS_LoadAASLump::<$t>(fp, offset, length, &mut lastoffset, aasworld);
             aasworld.$n = count(length, size_of::<$t>());
-            if aasworld.$n != 0 && aasworld.$p.is_null() {
-                return BLERR_CANNOTREADAASLUMP;
+            match lump {
+                Some(v) => aasworld.$p = v,
+                None => {
+                    aasworld.$p = Vec::new();
+                    if aasworld.$n != 0 {
+                        return BLERR_CANNOTREADAASLUMP;
+                    }
+                }
             }
         };
     }
@@ -201,31 +207,30 @@ pub(crate) unsafe fn AAS_LoadAASFile(filename: *mut c_char) -> c_int {
     BLERR_NOERROR
 }
 
-static mut AAS_WriteAASLump_offset: c_int = 0;
 
 pub(crate) unsafe fn AAS_WriteAASLump(
     fp: fileHandle_t,
     h: *mut aas_header_t,
     lumpnum: c_int,
     data: *mut c_void,
-    length: c_int,
+    length: c_int, aasworld: &mut AasWorld,
 ) -> c_int {
     let lump = &mut (*h).lumps[lumpnum as usize];
 
-    lump.fileofs = AAS_WriteAASLump_offset; //LittleLong(ftell(fp));
+    lump.fileofs = aasworld.AAS_WriteAASLump_offset; //LittleLong(ftell(fp));
     lump.filelen = length;
 
     if length > 0 {
         botimport().FS_Write(data, length, fp);
     }
 
-    AAS_WriteAASLump_offset = AAS_WriteAASLump_offset.wrapping_add(length);
+    aasworld.AAS_WriteAASLump_offset = aasworld.AAS_WriteAASLump_offset.wrapping_add(length);
 
     qtrue
 }
 
 /// aas data is useless after writing to file because it is byte swapped
-pub(crate) unsafe fn AAS_WriteAASFile(filename: *mut c_char) -> qboolean {
+pub(crate) unsafe fn AAS_WriteAASFile(filename: *mut c_char, aasworld: &mut AasWorld) -> qboolean {
     let mut header: aas_header_t = std::mem::zeroed();
     let mut fp: fileHandle_t = 0;
 
@@ -244,7 +249,7 @@ pub(crate) unsafe fn AAS_WriteAASFile(filename: *mut c_char) -> qboolean {
     }
     //write the header
     botimport().FS_Write(&header as *const _ as *const c_void, size_of::<aas_header_t>() as c_int, fp);
-    AAS_WriteAASLump_offset = size_of::<aas_header_t>() as c_int;
+    aasworld.AAS_WriteAASLump_offset = size_of::<aas_header_t>() as c_int;
     //add the data lumps to the file
     macro_rules! lump {
         ($lump:expr, $p:ident, $n:ident, $t:ty) => {
@@ -252,8 +257,8 @@ pub(crate) unsafe fn AAS_WriteAASFile(filename: *mut c_char) -> qboolean {
                 fp,
                 &mut header,
                 $lump,
-                aasworld.$p as *mut c_void,
-                (aasworld.$n as i64 as u64).wrapping_mul(size_of::<$t>() as u64) as c_int,
+                aasworld.$p.as_mut_ptr() as *mut c_void,
+                (aasworld.$n as i64 as u64).wrapping_mul(size_of::<$t>() as u64) as c_int, aasworld,
             ) == 0
             {
                 return qfalse as qboolean;

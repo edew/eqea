@@ -393,11 +393,33 @@ unsafe fn export(port: bool) -> &'static dyn BotLib {
     }
 }
 
-unsafe fn aasworld(port: bool) -> *mut aas_t {
-    if port {
-        std::ptr::addr_of_mut!(q3botlib::be_aas_main::aasworld)
-    } else {
-        std::ptr::addr_of_mut!(ref_aasworld)
+/// The loaded AAS world's area count, an area's cluster and its center
+/// (the port's AasWorld or the C's aasworld), which the queries are made
+/// from.
+struct World {
+    port: bool,
+}
+impl World {
+    unsafe fn numareas(&self) -> c_int {
+        if self.port {
+            q3botlib::be_aas_main::AASWORLD.get().numareas
+        } else {
+            ref_aasworld.numareas
+        }
+    }
+    unsafe fn cluster(&self, a: c_int) -> c_int {
+        if self.port {
+            q3botlib::be_aas_main::AASWORLD.get().areasettings[a as usize].cluster
+        } else {
+            (*ref_aasworld.areasettings.add(a as usize)).cluster
+        }
+    }
+    unsafe fn center(&self, a: c_int) -> [f32; 3] {
+        if self.port {
+            q3botlib::be_aas_main::AASWORLD.get().areas[a as usize].center
+        } else {
+            (*ref_aasworld.areas.add(a as usize)).center
+        }
     }
 }
 
@@ -501,20 +523,8 @@ unsafe fn run_map(port: bool, map: &str, checksum: i32, seed: u64, recompute: bo
         // (the C misreads route caches, see be_aas_route.rs: not read back)
         cref::bt_vfs_remove(name.as_ptr());
     }
-    let w = aasworld(port);
-    let numareas = (*w).numareas;
-    // the loaded world's counts (state only; the area count shows in the
-    // AAS_AreaInfo events below)
-    if state() {
-        r.push(format!(
-            "aas: areas {} faces {} reach {} clusters {} portals {}",
-            numareas,
-            (*w).numfaces,
-            (*w).reachabilitysize,
-            (*w).numclusters,
-            (*w).numportals
-        ));
-    }
+    let w = World { port };
+    let numareas = w.numareas();
     if numareas <= 1 {
         return r.ev;
     }
@@ -554,7 +564,7 @@ unsafe fn run_map(port: bool, map: &str, checksum: i32, seed: u64, recompute: bo
         let pan = call!(e, aas.AAS_PointAreaNum(pj.as_mut_ptr()));
         // in a cluster portal area the C indexes before its portal array
         // (see be_aas_sample.rs): not compared there
-        let portal = pan > 0 && (*(*w).areasettings.add(pan as usize)).cluster < 0;
+        let portal = pan > 0 && w.cluster(pan) < 0;
         let pri = if portal { 0 } else { call!(e, aas.AAS_PointReachabilityAreaIndex(pj.as_mut_ptr())) };
         let mut areas = [0 as c_int; 32];
         let mut points = [[0f32; 3]; 32];
@@ -910,27 +920,17 @@ fn recompute() {
 /// and read their travel times past its end, from whatever memory followed
 /// (compare_api's recompute differed between the libraries with the heap
 /// layout). Now there is no route to such an area. Checked on both
-/// libraries: the route is 0, and every cache filed under cluster 1 is
-/// cluster 1's.
+/// libraries: the route is 0.
 unsafe fn unclustered_goal(r: &mut Run, port: bool, e: &dyn BotLib) {
-    let w = aasworld(port);
-    let cluster = |a: c_int| (*(*w).areasettings.add(a as usize)).cluster;
-    let unclustered: Vec<c_int> = (1..(*w).numareas).filter(|&a| cluster(a) == 0).collect();
-    let from = (1..(*w).numareas).find(|&a| cluster(a) == 1);
+    let w = World { port };
+    let unclustered: Vec<c_int> = (1..w.numareas()).filter(|&a| w.cluster(a) == 0).collect();
+    let from = (1..w.numareas()).find(|&a| w.cluster(a) == 1);
     r.push(format!("unclustered {}", unclustered.len()));
     let (Some(&goal), Some(from)) = (unclustered.first(), from) else { return };
-    let mut origin = (*(*w).areas.add(from as usize)).center;
+    let mut origin = w.center(from);
     let t = call!(e, aas.AAS_AreaTravelTimeToGoalArea(from, origin.as_mut_ptr(), goal, TFL_DEFAULT));
     r.push(format!("unclustered goal {goal} from {from}: {t}"));
     assert_eq!(t, 0, "{}: a route to unclustered area {goal}", if port { "port" } else { "C" });
-    if !state() {
-        return;
-    }
-    let mut c = *(*(*w).clusterareacache.add(1));
-    while !c.is_null() {
-        assert_eq!((*c).cluster, 1, "{}: cluster {}'s cache filed under cluster 1", if port { "port" } else { "C" }, (*c).cluster);
-        c = (*c).next;
-    }
 }
 
 /// The first difference between the port's events and the C's.

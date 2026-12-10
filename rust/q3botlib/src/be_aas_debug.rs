@@ -9,23 +9,21 @@
 use std::ffi::c_int;
 
 use crate::shared::*;
+use crate::be_aas_main::AasWorld;
 
 const MAX_DEBUGLINES: usize = 1024;
 
-pub(crate) static mut debuglines: [c_int; MAX_DEBUGLINES] = [0; MAX_DEBUGLINES];
-pub(crate) static mut debuglinevisible: [c_int; MAX_DEBUGLINES] = [0; MAX_DEBUGLINES];
-pub(crate) static mut numdebuglines: c_int = 0;
 
-pub(crate) unsafe fn AAS_DebugLine(start: *mut f32, end: *mut f32, color: c_int) {
+pub(crate) unsafe fn AAS_DebugLine(start: *mut f32, end: *mut f32, color: c_int, aasworld: &mut AasWorld) {
     for line in 0..MAX_DEBUGLINES {
-        if debuglines[line] == 0 {
-            debuglines[line] = botimport().DebugLineCreate();
-            debuglinevisible[line] = qfalse;
-            numdebuglines = numdebuglines.wrapping_add(1);
+        if aasworld.debuglines[line] == 0 {
+            aasworld.debuglines[line] = botimport().DebugLineCreate();
+            aasworld.debuglinevisible[line] = qfalse;
+            aasworld.numdebuglines = aasworld.numdebuglines.wrapping_add(1);
         }
-        if debuglinevisible[line] == 0 {
-            botimport().DebugLineShow(debuglines[line], start, end, color);
-            debuglinevisible[line] = qtrue;
+        if aasworld.debuglinevisible[line] == 0 {
+            botimport().DebugLineShow(aasworld.debuglines[line], start, end, color);
+            aasworld.debuglinevisible[line] = qtrue;
             return;
         }
     }

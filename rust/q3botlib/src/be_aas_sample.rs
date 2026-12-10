@@ -6,7 +6,7 @@
 //! Found in the C, and what the port does instead:
 //! - `AAS_PointReachabilityAreaIndex` for a point in a cluster portal area
 //!   replaces `cluster` by the portal's front cluster and then reads
-//!   `aasworld.portals[-cluster]` with that (positive) cluster, an index
+//!   `aasworld.portals.as_mut_ptr()[-cluster]` with that (positive) cluster, an index
 //!   before the portal array. The port reads the portal it meant,
 //!   `portals[-(original cluster)]`.
 //! - `AAS_InitAASLinkHeap` with "max_aaslinks" below 1 writes
@@ -16,18 +16,17 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
-use std::ffi::{c_int, c_ulong};
+use std::ffi::c_int;
 use std::mem::size_of;
 
 use crate::l_libvar::LibVarValue;
-use crate::l_memory::{FreeMemory, GetClearedHunkMemory, GetHunkMemory};
 use crate::shared::*;
 use q3shared::c_ftoi;
 
 // defined in other botlib files
 use crate::be_aas_bspq3::{AAS_EntityCollision};
-use crate::be_aas_main::{aasworld};
-use crate::be_aas_reach::{AAS_AreaReachability};
+use crate::be_aas_main::{zeroed_vec, AasWorld};
+use crate::be_aas_reach::{aas_area_reachability};
 
 const ON_EPSILON: c_int = 0; //0.0005
 const TRACEPLANE_EPSILON: f64 = 0.125;
@@ -36,7 +35,6 @@ const TRACEPLANE_EPSILON: f64 = 0.125;
 const CONTENTS_SOLID: c_int = 1;
 const CONTENTS_PLAYERCLIP: c_int = 0x10000;
 
-pub(crate) static mut numaaslinks: c_int = 0;
 
 pub(crate) unsafe fn AAS_PresenceTypeBoundingBox(presencetype: c_int, mins: *mut f32, maxs: *mut f32) {
     let index;
@@ -56,23 +54,22 @@ pub(crate) unsafe fn AAS_PresenceTypeBoundingBox(presencetype: c_int, mins: *mut
     VectorCopy(boxmaxs[index].as_ptr(), maxs);
 }
 
-pub(crate) unsafe fn AAS_InitAASLinkHeap() {
+pub(crate) unsafe fn AAS_InitAASLinkHeap(aasworld: &mut AasWorld) {
     let mut max_aaslinks = aasworld.linkheapsize;
     //if there's no link heap present
-    if aasworld.linkheap.is_null() {
+    if aasworld.linkheap.is_empty() {
         max_aaslinks = c_ftoi(LibVarValue(cs!("max_aaslinks"), cs!("6144")));
         if max_aaslinks < 0 {
             max_aaslinks = 0;
         }
         aasworld.linkheapsize = max_aaslinks;
-        aasworld.linkheap =
-            GetHunkMemory((max_aaslinks as c_ulong).wrapping_mul(size_of::<aas_link_t>() as c_ulong)) as *mut aas_link_t;
+        aasworld.linkheap = zeroed_vec(max_aaslinks as usize);
     }
-    let heap = aasworld.linkheap;
+    let heap = aasworld.linkheap.as_mut_ptr();
     if max_aaslinks < 1 {
         // an empty heap: the C writes linkheap[0] and linkheap[-1]
         aasworld.freelinks = null_mut();
-        numaaslinks = max_aaslinks;
+        aasworld.numaaslinks = max_aaslinks;
         return;
     }
     //link the links on the heap
@@ -88,18 +85,15 @@ pub(crate) unsafe fn AAS_InitAASLinkHeap() {
     //pointer to the first free link
     aasworld.freelinks = heap;
     //
-    numaaslinks = max_aaslinks;
+    aasworld.numaaslinks = max_aaslinks;
 }
 
-pub(crate) unsafe fn AAS_FreeAASLinkHeap() {
-    if !aasworld.linkheap.is_null() {
-        FreeMemory(aasworld.linkheap as _);
-    }
-    aasworld.linkheap = null_mut();
+pub(crate) unsafe fn AAS_FreeAASLinkHeap(aasworld: &mut AasWorld) {
+    aasworld.linkheap = Vec::new();
     aasworld.linkheapsize = 0;
 }
 
-pub(crate) unsafe fn AAS_AllocAASLink() -> *mut aas_link_t {
+pub(crate) unsafe fn AAS_AllocAASLink(aasworld: &mut AasWorld) -> *mut aas_link_t {
     let link = aasworld.freelinks;
     if link.is_null() {
         if bot_developer != 0 {
@@ -113,11 +107,11 @@ pub(crate) unsafe fn AAS_AllocAASLink() -> *mut aas_link_t {
     if !aasworld.freelinks.is_null() {
         (*aasworld.freelinks).prev_ent = null_mut();
     }
-    numaaslinks = numaaslinks.wrapping_sub(1);
+    aasworld.numaaslinks = aasworld.numaaslinks.wrapping_sub(1);
     link
 }
 
-pub(crate) unsafe fn AAS_DeAllocAASLink(link: *mut aas_link_t) {
+pub(crate) unsafe fn AAS_DeAllocAASLink(link: *mut aas_link_t, aasworld: &mut AasWorld) {
     if !aasworld.freelinks.is_null() {
         (*aasworld.freelinks).prev_ent = link;
     }
@@ -126,30 +120,22 @@ pub(crate) unsafe fn AAS_DeAllocAASLink(link: *mut aas_link_t) {
     (*link).prev_area = null_mut();
     (*link).next_area = null_mut();
     aasworld.freelinks = link;
-    numaaslinks = numaaslinks.wrapping_add(1);
+    aasworld.numaaslinks = aasworld.numaaslinks.wrapping_add(1);
 }
 
-pub(crate) unsafe fn AAS_InitAASLinkedEntities() {
+pub(crate) unsafe fn AAS_InitAASLinkedEntities(aasworld: &mut AasWorld) {
     if aasworld.loaded == 0 {
         return;
     }
-    if !aasworld.arealinkedentities.is_null() {
-        FreeMemory(aasworld.arealinkedentities as _);
-    }
-    aasworld.arealinkedentities = GetClearedHunkMemory(
-        (aasworld.numareas as c_ulong).wrapping_mul(size_of::<*mut aas_link_t>() as c_ulong),
-    ) as *mut *mut aas_link_t;
+    aasworld.arealinkedentities = zeroed_vec(aasworld.numareas as usize);
 }
 
-pub(crate) unsafe fn AAS_FreeAASLinkedEntities() {
-    if !aasworld.arealinkedentities.is_null() {
-        FreeMemory(aasworld.arealinkedentities as _);
-    }
-    aasworld.arealinkedentities = null_mut();
+pub(crate) unsafe fn AAS_FreeAASLinkedEntities(aasworld: &mut AasWorld) {
+    aasworld.arealinkedentities = Vec::new();
 }
 
 /// returns the AAS area the point is in
-pub(crate) unsafe fn AAS_PointAreaNum(point: *mut f32) -> c_int {
+pub(crate) unsafe fn aas_point_area_num(point: *mut f32, aasworld: &mut AasWorld) -> c_int {
     if aasworld.loaded == 0 {
         bprint!(PRT_ERROR, "AAS_PointAreaNum: aas not loaded\n");
         return 0;
@@ -158,8 +144,8 @@ pub(crate) unsafe fn AAS_PointAreaNum(point: *mut f32) -> c_int {
     //start with node 1 because node zero is a dummy used for solid leafs
     let mut nodenum: c_int = 1;
     while nodenum > 0 {
-        let node = aasworld.nodes.add(nodenum as usize);
-        let plane = aasworld.planes.offset((*node).planenum as isize);
+        let node = aasworld.nodes.as_mut_ptr().add(nodenum as usize);
+        let plane = aasworld.planes.as_mut_ptr().offset((*node).planenum as isize);
         let dist = DotProduct(point, (*plane).normal.as_ptr()) - (*plane).dist;
         if dist > 0.0 {
             nodenum = (*node).children[0];
@@ -173,7 +159,12 @@ pub(crate) unsafe fn AAS_PointAreaNum(point: *mut f32) -> c_int {
     nodenum.wrapping_neg()
 }
 
-pub(crate) unsafe fn AAS_PointReachabilityAreaIndex(origin: *mut f32) -> c_int {
+/// `aas_point_area_num` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn AAS_PointAreaNum(point: *mut f32) -> c_int {
+    aas_point_area_num(point, unsafe { crate::be_aas_main::AASWORLD.get() })
+}
+
+pub(crate) unsafe fn aas_point_reachability_area_index(origin: *mut f32, aasworld: &mut AasWorld) -> c_int {
     if aasworld.initialized == 0 {
         return 0;
     }
@@ -181,35 +172,40 @@ pub(crate) unsafe fn AAS_PointReachabilityAreaIndex(origin: *mut f32) -> c_int {
     if origin.is_null() {
         let mut index: c_int = 0;
         for i in 0..aasworld.numclusters.max(0) as usize {
-            index = index.wrapping_add((*aasworld.clusters.add(i)).numreachabilityareas);
+            index = index.wrapping_add((*aasworld.clusters.as_mut_ptr().add(i)).numreachabilityareas);
         }
         return index;
     }
 
-    let mut areanum = AAS_PointAreaNum(origin);
-    if areanum == 0 || AAS_AreaReachability(areanum) == 0 {
+    let mut areanum = aas_point_area_num(origin, aasworld);
+    if areanum == 0 || aas_area_reachability(areanum, aasworld) == 0 {
         return 0;
     }
-    let mut cluster = (*aasworld.areasettings.offset(areanum as isize)).cluster;
-    areanum = (*aasworld.areasettings.offset(areanum as isize)).clusterareanum;
+    let mut cluster = (*aasworld.areasettings.as_mut_ptr().offset(areanum as isize)).cluster;
+    areanum = (*aasworld.areasettings.as_mut_ptr().offset(areanum as isize)).clusterareanum;
     if cluster < 0 {
         // the C indexes the portals with the front cluster here (see the
         // module doc)
-        let portal = aasworld.portals.offset(-(cluster as isize));
+        let portal = aasworld.portals.as_mut_ptr().offset(-(cluster as isize));
         cluster = (*portal).frontcluster;
         areanum = (*portal).clusterareanum[0];
     }
 
     let mut index: c_int = 0;
     for i in 0..cluster.max(0) as usize {
-        index = index.wrapping_add((*aasworld.clusters.add(i)).numreachabilityareas);
+        index = index.wrapping_add((*aasworld.clusters.as_mut_ptr().add(i)).numreachabilityareas);
     }
     index = index.wrapping_add(areanum);
     index
 }
 
+/// `aas_point_reachability_area_index` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn AAS_PointReachabilityAreaIndex(origin: *mut f32) -> c_int {
+    aas_point_reachability_area_index(origin, unsafe { crate::be_aas_main::AASWORLD.get() })
+}
+
 /// returns the presence types of the given area
-pub(crate) unsafe fn AAS_AreaPresenceType(areanum: c_int) -> c_int {
+pub(crate) unsafe fn aas_area_presence_type(areanum: c_int, aasworld: &mut AasWorld) -> c_int {
     if aasworld.loaded == 0 {
         return 0;
     }
@@ -217,20 +213,25 @@ pub(crate) unsafe fn AAS_AreaPresenceType(areanum: c_int) -> c_int {
         bprint!(PRT_ERROR, "AAS_AreaPresenceType: invalid area number\n");
         return 0;
     }
-    (*aasworld.areasettings.add(areanum as usize)).presencetype
+    (*aasworld.areasettings.as_mut_ptr().add(areanum as usize)).presencetype
+}
+
+/// `aas_area_presence_type` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn AAS_AreaPresenceType(areanum: c_int) -> c_int {
+    aas_area_presence_type(areanum, unsafe { crate::be_aas_main::AASWORLD.get() })
 }
 
 /// returns the presence type at the given point
-pub(crate) unsafe fn AAS_PointPresenceType(point: *mut f32) -> c_int {
+pub(crate) unsafe fn AAS_PointPresenceType(point: *mut f32, aasworld: &mut AasWorld) -> c_int {
     if aasworld.loaded == 0 {
         return 0;
     }
 
-    let areanum = AAS_PointAreaNum(point);
+    let areanum = aas_point_area_num(point, aasworld);
     if areanum == 0 {
         return PRESENCE_NONE;
     }
-    (*aasworld.areasettings.offset(areanum as isize)).presencetype
+    (*aasworld.areasettings.as_mut_ptr().offset(areanum as isize)).presencetype
 }
 
 pub(crate) unsafe fn AAS_AreaEntityCollision(
@@ -239,7 +240,7 @@ pub(crate) unsafe fn AAS_AreaEntityCollision(
     end: *mut f32,
     presencetype: c_int,
     passent: c_int,
-    trace: *mut aas_trace_t,
+    trace: *mut aas_trace_t, aasworld: &mut AasWorld,
 ) -> qboolean {
     let mut boxmins: vec3_t = [0.0; 3];
     let mut boxmaxs: vec3_t = [0.0; 3];
@@ -251,7 +252,7 @@ pub(crate) unsafe fn AAS_AreaEntityCollision(
     //assume no collision
     bsptrace.fraction = 1.0;
     let mut collision = qfalse;
-    let mut link = *aasworld.arealinkedentities.offset(areanum as isize);
+    let mut link = *aasworld.arealinkedentities.as_mut_ptr().offset(areanum as isize);
     while !link.is_null() {
         //ignore the pass entity
         if (*link).entnum != passent
@@ -283,7 +284,7 @@ pub(crate) unsafe fn AAS_AreaEntityCollision(
 const TRACESTACK: usize = 127;
 
 /// recursive subdivision of the line by the BSP tree.
-pub(crate) unsafe fn AAS_TraceClientBBox(start: *mut f32, end: *mut f32, presencetype: c_int, passent: c_int) -> aas_trace_t {
+pub(crate) unsafe fn aas_trace_client_b_box(start: *mut f32, end: *mut f32, presencetype: c_int, passent: c_int, aasworld: &mut AasWorld) -> aas_trace_t {
     let mut front: f32;
     let mut back: f32;
     let mut frac: f32;
@@ -335,7 +336,7 @@ pub(crate) unsafe fn AAS_TraceClientBBox(start: *mut f32, end: *mut f32, presenc
         //if it is an area
         if nodenum < 0 {
             //if can't enter the area because it hasn't got the right presence type
-            if (*aasworld.areasettings.offset(-(nodenum as isize))).presencetype & presencetype == 0 {
+            if (*aasworld.areasettings.as_mut_ptr().offset(-(nodenum as isize))).presencetype & presencetype == 0 {
                 //if the start point is still the initial start point
                 //NOTE: no need for epsilons because the points will be
                 //exactly the same when they're both the start point
@@ -355,7 +356,7 @@ pub(crate) unsafe fn AAS_TraceClientBBox(start: *mut f32, end: *mut f32, presenc
                 trace.area = nodenum.wrapping_neg();
                 trace.planenum = (*ts).planenum;
                 //always take the plane with normal facing towards the trace start
-                let plane = aasworld.planes.offset(trace.planenum as isize);
+                let plane = aasworld.planes.as_mut_ptr().offset(trace.planenum as isize);
                 if DotProduct(v1.as_ptr(), (*plane).normal.as_ptr()) > 0.0 {
                     trace.planenum ^= 1;
                 }
@@ -367,7 +368,7 @@ pub(crate) unsafe fn AAS_TraceClientBBox(start: *mut f32, end: *mut f32, presenc
                     (*ts).end.as_mut_ptr(),
                     presencetype,
                     passent,
-                    &mut trace,
+                    &mut trace, aasworld,
                 ) != 0
             {
                 if trace.startsolid == 0 {
@@ -401,20 +402,20 @@ pub(crate) unsafe fn AAS_TraceClientBBox(start: *mut f32, end: *mut f32, presenc
             trace.area = 0; //hit solid leaf
             trace.planenum = (*ts).planenum;
             //always take the plane with normal facing towards the trace start
-            let plane = aasworld.planes.offset(trace.planenum as isize);
+            let plane = aasworld.planes.as_mut_ptr().offset(trace.planenum as isize);
             if DotProduct(v1.as_ptr(), (*plane).normal.as_ptr()) > 0.0 {
                 trace.planenum ^= 1;
             }
             return trace;
         }
         //the node to test against
-        let aasnode = aasworld.nodes.offset(nodenum as isize);
+        let aasnode = aasworld.nodes.as_mut_ptr().offset(nodenum as isize);
         //start point of current line to test against node
         VectorCopy((*ts).start.as_ptr(), cur_start.as_mut_ptr());
         //end point of the current line to test against node
         VectorCopy((*ts).end.as_ptr(), cur_end.as_mut_ptr());
         //the current node plane
-        let plane = aasworld.planes.offset((*aasnode).planenum as isize);
+        let plane = aasworld.planes.as_mut_ptr().offset((*aasnode).planenum as isize);
 
         // (the C's axial plane cases are commented out)
         front = DotProduct(cur_start.as_ptr(), (*plane).normal.as_ptr()) - (*plane).dist;
@@ -496,13 +497,18 @@ pub(crate) unsafe fn AAS_TraceClientBBox(start: *mut f32, end: *mut f32, presenc
     }
 }
 
+/// `aas_trace_client_b_box` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn AAS_TraceClientBBox(start: *mut f32, end: *mut f32, presencetype: c_int, passent: c_int) -> aas_trace_t {
+    aas_trace_client_b_box(start, end, presencetype, passent, unsafe { crate::be_aas_main::AASWORLD.get() })
+}
+
 /// recursive subdivision of the line by the BSP tree.
-pub(crate) unsafe fn AAS_TraceAreas(
+pub(crate) unsafe fn aas_trace_areas(
     start: *mut f32,
     end: *mut f32,
     areas: *mut c_int,
     points: *mut vec3_t,
-    maxareas: c_int,
+    maxareas: c_int, aasworld: &mut AasWorld,
 ) -> c_int {
     let mut front: f32;
     let mut back: f32;
@@ -555,13 +561,13 @@ pub(crate) unsafe fn AAS_TraceAreas(
             continue;
         }
         //the node to test against
-        let aasnode = aasworld.nodes.offset(nodenum as isize);
+        let aasnode = aasworld.nodes.as_mut_ptr().offset(nodenum as isize);
         //start point of current line to test against node
         VectorCopy((*ts).start.as_ptr(), cur_start.as_mut_ptr());
         //end point of the current line to test against node
         VectorCopy((*ts).end.as_ptr(), cur_end.as_mut_ptr());
         //the current node plane
-        let plane = aasworld.planes.offset((*aasnode).planenum as isize);
+        let plane = aasworld.planes.as_mut_ptr().offset((*aasnode).planenum as isize);
 
         // (the C's axial plane cases are commented out)
         front = DotProduct(cur_start.as_ptr(), (*plane).normal.as_ptr()) - (*plane).dist;
@@ -639,7 +645,16 @@ pub(crate) unsafe fn AAS_TraceAreas(
     }
 }
 
-pub(crate) unsafe fn AAS_PointInsideFace(facenum: c_int, point: *mut f32, epsilon: f32) -> qboolean {
+/// `aas_trace_areas` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn AAS_TraceAreas(start: *mut f32,
+    end: *mut f32,
+    areas: *mut c_int,
+    points: *mut vec3_t,
+    maxareas: c_int,) -> c_int {
+    aas_trace_areas(start, end, areas, points, maxareas, unsafe { crate::be_aas_main::AASWORLD.get() })
+}
+
+pub(crate) unsafe fn AAS_PointInsideFace(facenum: c_int, point: *mut f32, epsilon: f32, aasworld: &mut AasWorld) -> qboolean {
     let mut edgevec: vec3_t = [0.0; 3];
     let mut pointvec: vec3_t = [0.0; 3];
     let mut sepnormal: vec3_t = [0.0; 3];
@@ -648,16 +663,16 @@ pub(crate) unsafe fn AAS_PointInsideFace(facenum: c_int, point: *mut f32, epsilo
         return qfalse as qboolean;
     }
 
-    let face = aasworld.faces.offset(facenum as isize);
-    let plane = aasworld.planes.offset((*face).planenum as isize);
+    let face = aasworld.faces.as_mut_ptr().offset(facenum as isize);
+    let plane = aasworld.planes.as_mut_ptr().offset((*face).planenum as isize);
     //
     for i in 0..(*face).numedges.max(0) {
-        let edgenum = *aasworld.edgeindex.offset((*face).firstedge.wrapping_add(i) as isize);
-        let edge = aasworld.edges.offset(edgenum.wrapping_abs() as isize);
+        let edgenum = *aasworld.edgeindex.as_mut_ptr().offset((*face).firstedge.wrapping_add(i) as isize);
+        let edge = aasworld.edges.as_mut_ptr().offset(edgenum.wrapping_abs() as isize);
         //get the first vertex of the edge
         let firstvertex = (edgenum < 0) as usize;
-        let v1 = (*aasworld.vertexes.offset((*edge).v[firstvertex] as isize)).as_ptr();
-        let v2 = (*aasworld.vertexes.offset((*edge).v[1 - firstvertex] as isize)).as_ptr();
+        let v1 = (*aasworld.vertexes.as_mut_ptr().offset((*edge).v[firstvertex] as isize)).as_ptr();
+        let v2 = (*aasworld.vertexes.as_mut_ptr().offset((*edge).v[1 - firstvertex] as isize)).as_ptr();
         //edge vector
         VectorSubtract(v2, v1, edgevec.as_mut_ptr());
         //vector from first edge point to point possible in face
@@ -698,7 +713,7 @@ pub(crate) unsafe fn AAS_BoxOnPlaneSide2(absmins: *mut f32, absmaxs: *mut f32, p
 }
 
 /// remove the links to this entity from all areas
-pub(crate) unsafe fn AAS_UnlinkFromAreas(areas: *mut aas_link_t) {
+pub(crate) unsafe fn AAS_UnlinkFromAreas(areas: *mut aas_link_t, aasworld: &mut AasWorld) {
     let mut link = areas;
     while !link.is_null() {
         //next area the entity is linked in
@@ -707,13 +722,13 @@ pub(crate) unsafe fn AAS_UnlinkFromAreas(areas: *mut aas_link_t) {
         if !(*link).prev_ent.is_null() {
             (*(*link).prev_ent).next_ent = (*link).next_ent;
         } else {
-            *aasworld.arealinkedentities.offset((*link).areanum as isize) = (*link).next_ent;
+            *aasworld.arealinkedentities.as_mut_ptr().offset((*link).areanum as isize) = (*link).next_ent;
         }
         if !(*link).next_ent.is_null() {
             (*(*link).next_ent).prev_ent = (*link).prev_ent;
         }
         //deallocate the link structure
-        AAS_DeAllocAASLink(link);
+        AAS_DeAllocAASLink(link, aasworld);
         link = nextlink;
     }
 }
@@ -721,7 +736,7 @@ pub(crate) unsafe fn AAS_UnlinkFromAreas(areas: *mut aas_link_t) {
 /// link the entity to the areas the bounding box is totally or partly
 /// situated in. This is done with recursion down the tree using the
 /// bounding box to test for plane sides
-pub(crate) unsafe fn AAS_AASLinkEntity(absmins: *mut f32, absmaxs: *mut f32, entnum: c_int) -> *mut aas_link_t {
+pub(crate) unsafe fn AAS_AASLinkEntity(absmins: *mut f32, absmaxs: *mut f32, entnum: c_int, aasworld: &mut AasWorld) -> *mut aas_link_t {
     let mut linkstack: [aas_linkstack_t; 128] = std::mem::zeroed();
 
     if aasworld.loaded == 0 {
@@ -749,7 +764,7 @@ pub(crate) unsafe fn AAS_AASLinkEntity(absmins: *mut f32, absmaxs: *mut f32, ent
         let nodenum = linkstack[sp].nodenum;
         //if it is an area
         if nodenum < 0 {
-            let ent = aasworld.arealinkedentities.offset(-(nodenum as isize));
+            let ent = aasworld.arealinkedentities.as_mut_ptr().offset(-(nodenum as isize));
             //NOTE: the entity might have already been linked into this area
             // because several node children can point to the same area
             let mut link = *ent;
@@ -763,7 +778,7 @@ pub(crate) unsafe fn AAS_AASLinkEntity(absmins: *mut f32, absmaxs: *mut f32, ent
                 continue;
             }
             //
-            link = AAS_AllocAASLink();
+            link = AAS_AllocAASLink(aasworld);
             if link.is_null() {
                 return areas;
             }
@@ -791,9 +806,9 @@ pub(crate) unsafe fn AAS_AASLinkEntity(absmins: *mut f32, absmaxs: *mut f32, ent
             continue;
         }
         //the node to test against
-        let aasnode = aasworld.nodes.offset(nodenum as isize);
+        let aasnode = aasworld.nodes.as_mut_ptr().offset(nodenum as isize);
         //the current node plane
-        let plane = aasworld.planes.offset((*aasnode).planenum as isize);
+        let plane = aasworld.planes.as_mut_ptr().offset((*aasnode).planenum as isize);
         //get the side(s) the box is situated relative to the plane
         let side = AAS_BoxOnPlaneSide2(absmins, absmaxs, plane);
         //if on the front side of the node
@@ -822,7 +837,7 @@ pub(crate) unsafe fn AAS_LinkEntityClientBBox(
     absmins: *mut f32,
     absmaxs: *mut f32,
     entnum: c_int,
-    presencetype: c_int,
+    presencetype: c_int, aasworld: &mut AasWorld,
 ) -> *mut aas_link_t {
     let mut mins: vec3_t = [0.0; 3];
     let mut maxs: vec3_t = [0.0; 3];
@@ -833,11 +848,11 @@ pub(crate) unsafe fn AAS_LinkEntityClientBBox(
     VectorSubtract(absmins, maxs.as_ptr(), newabsmins.as_mut_ptr());
     VectorSubtract(absmaxs, mins.as_ptr(), newabsmaxs.as_mut_ptr());
     //relink the entity
-    AAS_AASLinkEntity(newabsmins.as_mut_ptr(), newabsmaxs.as_mut_ptr(), entnum)
+    AAS_AASLinkEntity(newabsmins.as_mut_ptr(), newabsmaxs.as_mut_ptr(), entnum, aasworld)
 }
 
-pub(crate) unsafe fn AAS_BBoxAreas(absmins: *mut f32, absmaxs: *mut f32, areas: *mut c_int, maxareas: c_int) -> c_int {
-    let linkedareas = AAS_AASLinkEntity(absmins, absmaxs, -1);
+pub(crate) unsafe fn aas_b_box_areas(absmins: *mut f32, absmaxs: *mut f32, areas: *mut c_int, maxareas: c_int, aasworld: &mut AasWorld) -> c_int {
+    let linkedareas = AAS_AASLinkEntity(absmins, absmaxs, -1, aasworld);
     let mut num: c_int = 0;
     let mut link = linkedareas;
     while !link.is_null() {
@@ -848,11 +863,16 @@ pub(crate) unsafe fn AAS_BBoxAreas(absmins: *mut f32, absmaxs: *mut f32, areas: 
         }
         link = (*link).next_area;
     }
-    AAS_UnlinkFromAreas(linkedareas);
+    AAS_UnlinkFromAreas(linkedareas, aasworld);
     num
 }
 
-pub(crate) unsafe fn AAS_AreaInfo(areanum: c_int, info: *mut aas_areainfo_t) -> c_int {
+/// `aas_b_box_areas` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn AAS_BBoxAreas(absmins: *mut f32, absmaxs: *mut f32, areas: *mut c_int, maxareas: c_int) -> c_int {
+    aas_b_box_areas(absmins, absmaxs, areas, maxareas, unsafe { crate::be_aas_main::AASWORLD.get() })
+}
+
+pub(crate) unsafe fn aas_area_info(areanum: c_int, info: *mut aas_areainfo_t, aasworld: &mut AasWorld) -> c_int {
     if info.is_null() {
         return 0;
     }
@@ -860,22 +880,27 @@ pub(crate) unsafe fn AAS_AreaInfo(areanum: c_int, info: *mut aas_areainfo_t) -> 
         bprint!(PRT_ERROR, "AAS_AreaInfo: areanum %d out of range\n", areanum);
         return 0;
     }
-    let settings = aasworld.areasettings.add(areanum as usize);
+    let settings = aasworld.areasettings.as_mut_ptr().add(areanum as usize);
     (*info).cluster = (*settings).cluster;
     (*info).contents = (*settings).contents;
     (*info).flags = (*settings).areaflags;
     (*info).presencetype = (*settings).presencetype;
-    let area = aasworld.areas.add(areanum as usize);
+    let area = aasworld.areas.as_mut_ptr().add(areanum as usize);
     VectorCopy((*area).mins.as_ptr(), (*info).mins.as_mut_ptr());
     VectorCopy((*area).maxs.as_ptr(), (*info).maxs.as_mut_ptr());
     VectorCopy((*area).center.as_ptr(), (*info).center.as_mut_ptr());
     size_of::<aas_areainfo_t>() as c_int
 }
 
-pub(crate) unsafe fn AAS_PlaneFromNum(planenum: c_int) -> *mut aas_plane_t {
+/// `aas_area_info` with the state from the Global: an entry to the subsystem
+pub(crate) unsafe fn AAS_AreaInfo(areanum: c_int, info: *mut aas_areainfo_t) -> c_int {
+    aas_area_info(areanum, info, unsafe { crate::be_aas_main::AASWORLD.get() })
+}
+
+pub(crate) unsafe fn AAS_PlaneFromNum(planenum: c_int, aasworld: &mut AasWorld) -> *mut aas_plane_t {
     if aasworld.loaded == 0 {
         return null_mut();
     }
 
-    aasworld.planes.offset(planenum as isize)
+    aasworld.planes.as_mut_ptr().offset(planenum as isize)
 }
