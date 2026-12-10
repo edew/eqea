@@ -163,7 +163,7 @@ unsafe fn R_SetupEntityLightingGrid(r: &mut Renderer, ent: *mut trRefEntity_t) {
         if offset < 0 || offset + 8 > gridSize {
             continue;
         }
-        let data = (*world).lightGridData.offset(offset);
+        let data = (*world).lightGridData.as_ptr().offset(offset);
 
         if *data as c_int + *data.add(1) as c_int + *data.add(2) as c_int == 0 {
             continue; // ignore samples in walls
@@ -255,7 +255,7 @@ pub(crate) unsafe fn R_SetupEntityLighting(r: &mut Renderer, refdef: *const trRe
     }
 
     // if NOWORLDMODEL, only use dynamic lights (menu system, etc)
-    if (*refdef).rdflags & RDF_NOWORLDMODEL == 0 && !(*r.tr.world).lightGridData.is_null() {
+    if (*refdef).rdflags & RDF_NOWORLDMODEL == 0 && !(*r.tr.world).lightGridData.is_empty() {
         R_SetupEntityLightingGrid(r, ent);
     } else {
         let v = r.tr.identityLight * 150.0f32;
@@ -337,7 +337,7 @@ pub(crate) unsafe fn R_LightForPoint(
     }
 
     // bk010103 - this segfaults with -nolight maps
-    if (*r.tr.world).lightGridData.is_null() {
+    if (*r.tr.world).lightGridData.is_empty() {
         return qfalse as c_int;
     }
 

@@ -903,8 +903,8 @@ pub(crate) unsafe fn R_SpriteFogNum(r: &mut Renderer, ent: *mut trRefEntity_t) -
         return 0;
     }
 
-    for i in 1..(*r.tr.world).numfogs {
-        let fog = (*r.tr.world).fogs.offset(i as isize);
+    for i in 1..((*r.tr.world).fogs.len() as c_int) {
+        let fog = (*r.tr.world).fogs.as_mut_ptr().offset(i as isize);
         let mut j = 0;
         while j < 3 {
             if (*ent).e.origin[j] - (*ent).e.radius >= (*fog).bounds[1][j] {

@@ -138,7 +138,7 @@ pub(crate) unsafe fn RE_AddPolyToScene(
             fogIndex = 0;
         }
         // see if it is in a fog volume
-        else if (*r.tr.world).numfogs == 1 {
+        else if ((*r.tr.world).fogs.len() as c_int) == 1 {
             fogIndex = 0;
         } else {
             // find which fog volume the poly is in
@@ -152,8 +152,8 @@ pub(crate) unsafe fn RE_AddPolyToScene(
                 );
             }
             fogIndex = 1;
-            while fogIndex < (*r.tr.world).numfogs {
-                let fog = (*r.tr.world).fogs.offset(fogIndex as isize);
+            while fogIndex < ((*r.tr.world).fogs.len() as c_int) {
+                let fog = (*r.tr.world).fogs.as_mut_ptr().offset(fogIndex as isize);
                 if bounds[1][0] >= (*fog).bounds[0][0]
                     && bounds[1][1] >= (*fog).bounds[0][1]
                     && bounds[1][2] >= (*fog).bounds[0][2]
@@ -165,7 +165,7 @@ pub(crate) unsafe fn RE_AddPolyToScene(
                 }
                 fogIndex += 1;
             }
-            if fogIndex == (*r.tr.world).numfogs {
+            if fogIndex == ((*r.tr.world).fogs.len() as c_int) {
                 fogIndex = 0;
             }
         }

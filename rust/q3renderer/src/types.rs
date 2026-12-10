@@ -855,46 +855,65 @@ impl Default for bmodel_t {
         }
     }
 }
-#[repr(C)]
-#[derive(Copy, Clone)]
+/// tr_local.h's world_t, owning its arrays. Each pointer in it (a node's
+/// children, plane and mark surfaces, a mark surface, a bmodel's first
+/// surface, a surface's data) points into these, which are not resized
+/// after the load.
 pub struct world_t {
     pub name: [::std::ffi::c_char; 64usize],
     pub baseName: [::std::ffi::c_char; 64usize],
-    pub dataSize: ::std::ffi::c_int,
-    pub numShaders: ::std::ffi::c_int,
-    pub shaders: *mut dshader_t,
-    pub bmodels: *mut bmodel_t,
-    pub numplanes: ::std::ffi::c_int,
-    pub planes: *mut cplane_t,
-    pub numnodes: ::std::ffi::c_int,
-    pub numDecisionNodes: ::std::ffi::c_int,
-    pub nodes: *mut mnode_t,
-    pub numsurfaces: ::std::ffi::c_int,
-    pub surfaces: *mut msurface_t,
-    pub nummarksurfaces: ::std::ffi::c_int,
-    pub marksurfaces: *mut *mut msurface_t,
-    pub numfogs: ::std::ffi::c_int,
-    pub fogs: *mut fog_t,
+    pub shaders: Vec<dshader_t>,
+    pub bmodels: Vec<bmodel_t>,
+    pub planes: Vec<cplane_t>,
+    /// the decision nodes, then the leafs
+    pub nodes: Vec<mnode_t>,
+    pub surfaces: Vec<msurface_t>,
+    pub marksurfaces: Vec<*mut msurface_t>,
+    /// fog 0 is no fog
+    pub fogs: Vec<fog_t>,
     pub lightGridOrigin: vec3_t,
     pub lightGridSize: vec3_t,
     pub lightGridInverseSize: vec3_t,
     pub lightGridBounds: [::std::ffi::c_int; 3usize],
-    pub lightGridData: *mut byte,
+    /// empty for no light grid
+    pub lightGridData: Vec<byte>,
     pub numClusters: ::std::ffi::c_int,
     pub clusterBytes: ::std::ffi::c_int,
+    /// the collision map's visibility (tr.externalVisData) or visData
     pub vis: *const byte,
-    pub novis: *mut byte,
-    pub entityString: *mut ::std::ffi::c_char,
+    pub visData: Vec<byte>,
+    pub novis: Vec<byte>,
+    pub entityString: Vec<::std::ffi::c_char>,
     pub entityParsePoint: *mut ::std::ffi::c_char,
+    /// the surfaces' variable-sized structs (srfSurfaceFace_t and the
+    /// like) and the grids' lod error tables, zeroed as the hunk was
+    pub surfaceData: Vec<Box<[u128]>>,
 }
-impl Default for world_t {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
+impl world_t {
+    pub const EMPTY: world_t = world_t {
+        name: [0; 64],
+        baseName: [0; 64],
+        shaders: Vec::new(),
+        bmodels: Vec::new(),
+        planes: Vec::new(),
+        nodes: Vec::new(),
+        surfaces: Vec::new(),
+        marksurfaces: Vec::new(),
+        fogs: Vec::new(),
+        lightGridOrigin: [0.0; 3],
+        lightGridSize: [0.0; 3],
+        lightGridInverseSize: [0.0; 3],
+        lightGridBounds: [0; 3],
+        lightGridData: Vec::new(),
+        numClusters: 0,
+        clusterBytes: 0,
+        vis: ::std::ptr::null(),
+        visData: Vec::new(),
+        novis: Vec::new(),
+        entityString: Vec::new(),
+        entityParsePoint: ::std::ptr::null_mut(),
+        surfaceData: Vec::new(),
+    };
 }
 pub const MOD_BAD: modtype_t = 0;
 pub const MOD_BRUSH: modtype_t = 1;

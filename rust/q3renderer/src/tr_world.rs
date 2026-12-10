@@ -365,7 +365,7 @@ unsafe fn R_PointInLeaf(r: &mut Renderer, p: *const vec_t) -> *mut mnode_t {
         ri_error!(ERR_DROP, "R_PointInLeaf: bad model");
     }
 
-    let mut node = (*r.tr.world).nodes;
+    let mut node = (*r.tr.world).nodes.as_mut_ptr();
     loop {
         if (*node).contents != -1 {
             break;
@@ -384,7 +384,7 @@ unsafe fn R_PointInLeaf(r: &mut Renderer, p: *const vec_t) -> *mut mnode_t {
 
 unsafe fn R_ClusterPVS(r: &mut Renderer, cluster: c_int) -> *const byte {
     if r.tr.world.is_null() || (*r.tr.world).vis.is_null() || cluster < 0 || cluster >= (*r.tr.world).numClusters {
-        return (*r.tr.world).novis;
+        return (*r.tr.world).novis.as_ptr();
     }
 
     (*r.tr.world).vis.offset(cluster as isize * (*r.tr.world).clusterBytes as isize)
@@ -437,8 +437,8 @@ unsafe fn R_MarkLeaves(r: &mut Renderer) {
     r.tr.viewCluster = cluster;
 
     if r_novis.get().integer() != 0 || r.tr.viewCluster == -1 {
-        for i in 0..(*r.tr.world).numnodes {
-            let n = (*r.tr.world).nodes.offset(i as isize);
+        for i in 0..((*r.tr.world).nodes.len() as c_int) {
+            let n = (*r.tr.world).nodes.as_mut_ptr().offset(i as isize);
             if (*n).contents != CONTENTS_SOLID {
                 (*n).visframe = r.tr.visCount;
             }
@@ -448,8 +448,8 @@ unsafe fn R_MarkLeaves(r: &mut Renderer) {
 
     let vis = R_ClusterPVS(r, r.tr.viewCluster);
 
-    leaf = (*r.tr.world).nodes;
-    for _ in 0..(*r.tr.world).numnodes {
+    leaf = (*r.tr.world).nodes.as_mut_ptr();
+    for _ in 0..((*r.tr.world).nodes.len() as c_int) {
         cluster = (*leaf).cluster;
         if cluster < 0 || cluster >= (*r.tr.world).numClusters {
             leaf = leaf.add(1);
@@ -509,5 +509,6 @@ pub(crate) unsafe fn R_AddWorldSurfaces(r: &mut Renderer) {
     // with 32 dlights the C shifts an int by 32 (undefined): x86 masks the
     // count to 0, so (1 << 32) - 1 is 0 and no dlight reaches the world;
     // wrapping_shl masks the same way
-    R_RecursiveWorldNode(r, (*r.tr.world).nodes, 15, (1 as c_int).wrapping_shl(r.tr.refdef.num_dlights as u32) - 1);
+    let nodes = (*r.tr.world).nodes.as_mut_ptr();
+    R_RecursiveWorldNode(r, nodes, 15, (1 as c_int).wrapping_shl(r.tr.refdef.num_dlights as u32) - 1);
 }

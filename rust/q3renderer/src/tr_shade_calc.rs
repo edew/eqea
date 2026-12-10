@@ -718,7 +718,7 @@ pub(crate) unsafe fn RB_CalcFogTexCoords(r: &mut Renderer, mut st: *mut f32) {
     // uninitialised in the C when the fog has no surface (see the module doc)
     let mut fogDepthVector = [0f32; 4];
 
-    let fog = (*r.tr.world).fogs.add(r.tess.fogNum as usize);
+    let fog = (*r.tr.world).fogs.as_mut_ptr().add(r.tess.fogNum as usize);
 
     // all fogging distance is based on world Z units
     VectorSubtract(&r.backEnd.or.origin, &r.backEnd.viewParms.or.origin, &mut local);

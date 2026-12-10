@@ -200,8 +200,8 @@ pub(crate) unsafe fn R_ComputeFogNum(r: &mut Renderer, header: *mut md3Header_t,
     let md3Frame =
         ((header as *mut byte).offset((*header).ofsFrames as isize) as *mut md3Frame_t).offset((*ent).e.frame as isize);
     VectorAdd(&(*ent).e.origin, &(*md3Frame).localOrigin, &mut localOrigin);
-    for i in 1..(*r.tr.world).numfogs {
-        let fog = (*r.tr.world).fogs.offset(i as isize);
+    for i in 1..((*r.tr.world).fogs.len() as c_int) {
+        let fog = (*r.tr.world).fogs.as_mut_ptr().offset(i as isize);
         let mut j = 0;
         while j < 3 {
             if localOrigin[j] - (*md3Frame).radius >= (*fog).bounds[1][j] {

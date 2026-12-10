@@ -335,9 +335,10 @@ pub(crate) unsafe fn R_MarkFragments(
     let numPlanes = numPoints + 2;
 
     let mut numsurfaces: c_int = 0;
+    let nodes = (*r.tr.world).nodes.as_mut_ptr();
     R_BoxSurfaces_r(
         r,
-        (*r.tr.world).nodes,
+        nodes,
         mins.as_mut_ptr(),
         maxs.as_mut_ptr(),
         surfaces.as_mut_ptr(),

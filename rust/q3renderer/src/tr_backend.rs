@@ -901,8 +901,8 @@ pub(crate) unsafe fn RB_SwapBuffers(r: &mut Renderer, data: *const c_void) -> *c
     if r_measureOverdraw.get().integer() != 0 {
         let mut sum: c_long = 0;
 
-        let n = glConfig.vidWidth.wrapping_mul(glConfig.vidHeight);
-        let stencilReadback = ri!(Hunk_AllocateTempMemory(n)) as *mut u8;
+        let mut readback: Vec<u8> = vec![0; (glConfig.vidWidth * glConfig.vidHeight) as usize];
+        let stencilReadback = readback.as_mut_ptr();
         qgl().ReadPixels(
             0,
             0,
@@ -920,7 +920,6 @@ pub(crate) unsafe fn RB_SwapBuffers(r: &mut Renderer, data: *const c_void) -> *c
         }
 
         r.backEnd.pc.c_overDraw += sum as f32;
-        ri!(Hunk_FreeTempMemory(stencilReadback as *mut c_void));
     }
 
     if glState.finishCalled == 0 {

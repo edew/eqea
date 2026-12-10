@@ -39,8 +39,9 @@
 //!   back NULL, and skinlist prints "(null)" for it (the port allocates
 //!   the same block and skips the write). After RE_RegisterSkin, if
 //!   R_FindShader allocated, it lands in the first thing it allocated
-//!   (bytes 32..39 of the shader's or the image's name on the engine's
-//!   hunk). The port does the same write (the task: port the C's bugs
+//!   (bytes 32..39 of the shader's name on the engine's hunk; in the C,
+//!   of an image's name when the shader loaded one first: image_t is not
+//!   on the hunk here). The port does the same write (the task: port the C's bugs
 //!   faithfully; the write stays inside the hunk), so the hunk is laid
 //!   out, and reads back, as the C's. Reading that surface's `shader`
 //!   back (skinlist, R_AddMD3Surfaces for a surface named "") reads it
@@ -73,6 +74,10 @@ pub struct ImageState {
     pub(crate) gl_filter_max: c_int,
     pub(crate) hashTable: [*mut image_t; FILE_HASH_SIZE as usize],
     pub(crate) com_token: [c_char; MAX_TOKEN_CHARS as usize],
+    /// the images tr.images points at, from R_InitImages to the next
+    /// (boxed: tr.images, the hash chains and the shaders point at them)
+    #[allow(clippy::vec_box)]
+    pub(crate) images: Vec<Box<image_t>>,
 }
 
 impl ImageState {
@@ -84,6 +89,7 @@ impl ImageState {
             gl_filter_max: GL_LINEAR as c_int,
             hashTable: [null_mut(); FILE_HASH_SIZE as usize],
             com_token: [0; MAX_TOKEN_CHARS as usize],
+            images: Vec::new(),
         }
     }
 }
@@ -393,7 +399,8 @@ Proper linear filter
 unsafe fn R_MipMap2(in_: *mut c_uint, inWidth: c_int, inHeight: c_int) {
     let outWidth = inWidth >> 1;
     let outHeight = inHeight >> 1;
-    let temp = ri!(Hunk_AllocateTempMemory(outWidth.wrapping_mul(outHeight).wrapping_mul(4))) as *mut c_uint;
+    let mut temp_buf: Vec<c_uint> = vec![0; (outWidth * outHeight) as usize];
+    let temp = temp_buf.as_mut_ptr();
 
     let inWidthMask = inWidth - 1;
     let inHeightMask = inHeight - 1;
@@ -434,7 +441,6 @@ unsafe fn R_MipMap2(in_: *mut c_uint, inWidth: c_int, inHeight: c_int) {
     }
 
     Com_Memcpy(in_ as *mut c_void, temp as *const c_void, outWidth.wrapping_mul(outHeight).wrapping_mul(4) as usize);
-    ri!(Hunk_FreeTempMemory(temp as *mut c_void));
 }
 
 /*
@@ -559,7 +565,8 @@ unsafe fn Upload32(
 ) {
     let mut samples: c_int;
     let scaledBuffer: *mut c_uint;
-    let mut resampledBuffer: *mut c_uint = null_mut();
+    // (held to the end: data points into it)
+    let mut _resampled: Vec<c_uint>;
     let mut scaled_width: c_int;
     let mut scaled_height: c_int;
     let mut internalFormat: GLenum = GL_RGB;
@@ -586,10 +593,9 @@ unsafe fn Upload32(
     }
 
     if scaled_width != width || scaled_height != height {
-        resampledBuffer =
-            ri!(Hunk_AllocateTempMemory(scaled_width.wrapping_mul(scaled_height).wrapping_mul(4))) as *mut c_uint;
-        ResampleTexture(data, width, height, resampledBuffer, scaled_width, scaled_height);
-        data = resampledBuffer;
+        _resampled = vec![0; (scaled_width * scaled_height) as usize];
+        ResampleTexture(data, width, height, _resampled.as_mut_ptr(), scaled_width, scaled_height);
+        data = _resampled.as_mut_ptr();
         width = scaled_width;
         height = scaled_height;
     }
@@ -629,9 +635,8 @@ unsafe fn Upload32(
         scaled_height = 1;
     }
 
-    scaledBuffer = ri!(Hunk_AllocateTempMemory(
-        (size_of::<c_uint>().wrapping_mul(scaled_width as usize).wrapping_mul(scaled_height as usize)) as c_int
-    )) as *mut c_uint;
+    let mut scaled: Vec<c_uint> = vec![0; scaled_width as usize * scaled_height as usize];
+    scaledBuffer = scaled.as_mut_ptr();
 
     //
     // scan the texture for each channel's max values
@@ -796,13 +801,6 @@ unsafe fn Upload32(
     }
 
     GL_CheckErrors();
-
-    if !scaledBuffer.is_null() {
-        ri!(Hunk_FreeTempMemory(scaledBuffer as *mut c_void));
-    }
-    if !resampledBuffer.is_null() {
-        ri!(Hunk_FreeTempMemory(resampledBuffer as *mut c_void));
-    }
 }
 
 /*
@@ -835,7 +833,9 @@ pub unsafe fn R_CreateImage(
         ri_error!(ERR_DROP, "R_CreateImage: MAX_DRAWIMAGES hit\n");
     }
 
-    let image = ri!(Hunk_Alloc(size_of::<image_t>() as c_int, h_low)) as *mut image_t;
+    let mut boxed = Box::<image_t>::default();
+    let image: *mut image_t = &mut *boxed;
+    r.images.images.push(boxed);
     r.tr.images[r.tr.numImages as usize] = image;
     (*image).texnum = (1024 + r.tr.numImages) as GLuint;
     r.tr.numImages += 1;
@@ -1259,7 +1259,8 @@ const FOG_T: c_int = 32;
 unsafe fn R_CreateFogImage(r: &mut Renderer) {
     let mut borderColor = [0f32; 4];
 
-    let data = ri!(Hunk_AllocateTempMemory(FOG_S * FOG_T * 4)) as *mut byte;
+    let mut data_buf: Vec<byte> = vec![0; (FOG_S * FOG_T * 4) as usize];
+    let data = data_buf.as_mut_ptr();
 
     // S is distance, T is depth
     for x in 0..FOG_S {
@@ -1277,7 +1278,6 @@ unsafe fn R_CreateFogImage(r: &mut Renderer) {
     // the border color at the edges.  OpenGL 1.2 has clamp-to-edge, which does
     // what we want.
     r.tr.fogImage = R_CreateImage(r, cs!("*fog"), data, FOG_S, FOG_T, qfalse, qfalse, GL_CLAMP as c_int);
-    ri!(Hunk_FreeTempMemory(data as *mut c_void));
 
     borderColor[0] = 1.0;
     borderColor[1] = 1.0;
@@ -1447,6 +1447,7 @@ R_InitImages
 ===============
 */
 pub(crate) unsafe fn R_InitImages(r: &mut Renderer) {
+    r.images.images.clear();
     Com_Memset(
         addr_of_mut!(r.images.hashTable) as *mut c_void,
         0,

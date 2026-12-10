@@ -400,11 +400,9 @@ pub(crate) unsafe fn RB_TakeScreenshot(
     let c: c_int;
     let mut temp: c_int;
 
-    buffer = ri!(Hunk_AllocateTempMemory(
-        glConfig.vidWidth.wrapping_mul(glConfig.vidHeight).wrapping_mul(3).wrapping_add(18)
-    )) as *mut byte;
+    let mut buf: Vec<byte> = vec![0; (glConfig.vidWidth * glConfig.vidHeight * 3 + 18) as usize];
+    buffer = buf.as_mut_ptr();
 
-    std::ptr::write_bytes(buffer, 0, 18);
     *buffer.add(2) = 2; // uncompressed type
     *buffer.add(12) = (width & 255) as byte;
     *buffer.add(13) = (width >> 8) as byte;
@@ -430,8 +428,6 @@ pub(crate) unsafe fn RB_TakeScreenshot(
     }
 
     ri!(FS_WriteFile(fileName, buffer as *const c_void, c));
-
-    ri!(Hunk_FreeTempMemory(buffer as *mut c_void));
 }
 
 /*
@@ -449,8 +445,8 @@ pub(crate) unsafe fn RB_TakeScreenshotJPEG(
 ) {
     let buffer: *mut byte;
 
-    buffer =
-        ri!(Hunk_AllocateTempMemory(glConfig.vidWidth.wrapping_mul(glConfig.vidHeight).wrapping_mul(4))) as *mut byte;
+    let mut buf: Vec<byte> = vec![0; (glConfig.vidWidth * glConfig.vidHeight * 4) as usize];
+    buffer = buf.as_mut_ptr();
 
     qgl().ReadPixels(x, y, width, height, GL_RGBA as GLenum, GL_UNSIGNED_BYTE as GLenum, buffer as *mut c_void);
 
@@ -461,8 +457,6 @@ pub(crate) unsafe fn RB_TakeScreenshotJPEG(
 
     ri!(FS_WriteFile(fileName, buffer as *const c_void, 1)); // create path
     SaveJPG(fileName, 95, glConfig.vidWidth, glConfig.vidHeight, buffer);
-
-    ri!(Hunk_FreeTempMemory(buffer as *mut c_void));
 }
 
 /*
@@ -597,11 +591,11 @@ pub(crate) unsafe fn R_LevelShot(r: &mut Renderer) {
 
     sprintf(checkname.as_mut_ptr(), cs!("levelshots/%s.tga"), (*r.tr.world).baseName.as_ptr());
 
-    source =
-        ri!(Hunk_AllocateTempMemory(glConfig.vidWidth.wrapping_mul(glConfig.vidHeight).wrapping_mul(3))) as *mut byte;
+    let mut source_buf: Vec<byte> = vec![0; (glConfig.vidWidth * glConfig.vidHeight * 3) as usize];
+    source = source_buf.as_mut_ptr();
 
-    buffer = ri!(Hunk_AllocateTempMemory(128 * 128 * 3 + 18)) as *mut byte;
-    std::ptr::write_bytes(buffer, 0, 18);
+    let mut buf: Vec<byte> = vec![0; 128 * 128 * 3 + 18];
+    buffer = buf.as_mut_ptr();
     *buffer.add(2) = 2; // uncompressed type
     *buffer.add(12) = 128;
     *buffer.add(14) = 128;
@@ -657,9 +651,6 @@ pub(crate) unsafe fn R_LevelShot(r: &mut Renderer) {
     }
 
     ri!(FS_WriteFile(checkname.as_ptr(), buffer as *const c_void, 128 * 128 * 3 + 18));
-
-    ri!(Hunk_FreeTempMemory(buffer as *mut c_void));
-    ri!(Hunk_FreeTempMemory(source as *mut c_void));
 
     ri_printf!(PRINT_ALL, "Wrote %s\n", checkname.as_ptr());
 }

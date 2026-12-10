@@ -358,7 +358,7 @@ unsafe fn RB_FogPass(r: &mut Renderer) {
     qgl().EnableClientState(GL_TEXTURE_COORD_ARRAY);
     qgl().TexCoordPointer(2, GL_FLOAT, 0, r.tess.svars.texcoords[0].as_ptr() as *const c_void);
 
-    let fog: *mut fog_t = (*r.tr.world).fogs.add(r.tess.fogNum as usize);
+    let fog: *mut fog_t = (*r.tr.world).fogs.as_mut_ptr().add(r.tess.fogNum as usize);
 
     for i in 0..r.tess.numVertexes as usize {
         r.tess.svars.colors[i] = (*fog).colorInt.to_ne_bytes();
@@ -450,7 +450,7 @@ unsafe fn ComputeColors(r: &mut Renderer, pStage: *mut shaderStage_t) {
             }
         }
         CGEN_FOG => {
-            let fog: *mut fog_t = (*r.tr.world).fogs.add(r.tess.fogNum as usize);
+            let fog: *mut fog_t = (*r.tr.world).fogs.as_mut_ptr().add(r.tess.fogNum as usize);
 
             for i in 0..n {
                 r.tess.svars.colors[i] = (*fog).colorInt.to_ne_bytes();

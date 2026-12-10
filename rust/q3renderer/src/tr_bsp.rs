@@ -35,7 +35,7 @@
 //!
 //! Found in the C (kept, defined behaviour):
 //! - R_MovePatchSurfacesToHunk copies `grid->heightLodError` onto itself,
-//!   so the hunk copy's heightLodError stays all zero.
+//!   so the moved copy's heightLodError stays all zero.
 //! - RE_LoadWorldMap passes `sizeof(s_worldData.name)` as the size of
 //!   baseName (the same size).
 //!
@@ -67,7 +67,7 @@ pub struct BspLoad {
 impl BspLoad {
     pub(crate) const fn new() -> Self {
         BspLoad {
-            s_worldData: unsafe { zeroed() },
+            s_worldData: world_t::EMPTY,
             fileBase: null_mut(),
             fileLen: 0,
             c_gridVerts: 0,
@@ -77,11 +77,13 @@ impl BspLoad {
     }
 }
 
-/// `ri.Hunk_Alloc( size, h_low )` with the C's size_t size expression
-/// narrowed to the int parameter
-#[inline]
-unsafe fn hunk_alloc(size: u64) -> *mut c_void {
-    ri!(Hunk_Alloc(size as c_int, h_low))
+/// A zeroed block of `size` bytes that lives as long as the world: where
+/// the C puts a surface's variable-sized struct on the hunk.
+fn world_block(r: &mut Renderer, size: usize) -> *mut c_void {
+    let mut block = vec![0u128; size.div_ceil(16)].into_boxed_slice();
+    let p = block.as_mut_ptr() as *mut c_void;
+    r.bsp.s_worldData.surfaceData.push(block);
+    p
 }
 
 /// `filelen / sizeof(T)`: the record count of a lump check_world has passed
@@ -487,11 +489,10 @@ R_LoadVisibility
 =================
 */
 unsafe fn R_LoadVisibility(r: &mut Renderer, l: *mut lump_t) {
-    let mut len = (r.bsp.s_worldData.numClusters.wrapping_add(63)) & !63;
-    r.bsp.s_worldData.novis = ri!(Hunk_Alloc(len, h_low)) as *mut byte;
-    Com_Memset(r.bsp.s_worldData.novis as *mut c_void, 0xff, len as i64 as usize);
+    let len = (r.bsp.s_worldData.numClusters.wrapping_add(63)) & !63;
+    r.bsp.s_worldData.novis = vec![0xff; len.max(0) as usize];
 
-    len = (*l).filelen;
+    let len = (*l).filelen;
     if len == 0 {
         return;
     }
@@ -505,9 +506,9 @@ unsafe fn R_LoadVisibility(r: &mut Renderer, l: *mut lump_t) {
     if !r.tr.externalVisData.is_null() {
         r.bsp.s_worldData.vis = r.tr.externalVisData;
     } else {
-        let dest = ri!(Hunk_Alloc(len - 8, h_low)) as *mut byte;
-        Com_Memcpy(dest as *mut c_void, buf.add(8) as *const c_void, (len - 8) as usize);
-        r.bsp.s_worldData.vis = dest;
+        let w = &mut r.bsp.s_worldData;
+        w.visData = std::slice::from_raw_parts(buf.add(8), (len - 8) as usize).to_vec();
+        w.vis = w.visData.as_ptr();
     }
 }
 
@@ -520,10 +521,9 @@ ShaderForShaderNum
 */
 unsafe fn ShaderForShaderNum(r: &mut Renderer, mut shaderNum: c_int, mut lightmapNum: c_int) -> *mut shader_t {
     shaderNum = LittleLong(shaderNum);
-    if shaderNum < 0 || shaderNum >= r.bsp.s_worldData.numShaders {
+    let Some(&dsh) = r.bsp.s_worldData.shaders.get(shaderNum as usize) else {
         ri_error!(ERR_DROP, "ShaderForShaderNum: bad num %i", shaderNum);
-    }
-    let dsh = r.bsp.s_worldData.shaders.offset(shaderNum as isize);
+    };
 
     if r_vertexLight.get().integer() != 0 {
         lightmapNum = LIGHTMAP_BY_VERTEX;
@@ -533,7 +533,7 @@ unsafe fn ShaderForShaderNum(r: &mut Renderer, mut shaderNum: c_int, mut lightma
         lightmapNum = LIGHTMAP_WHITEIMAGE;
     }
 
-    let shader = R_FindShader(r, (*dsh).shader.as_ptr(), lightmapNum, qtrue);
+    let shader = R_FindShader(r, dsh.shader.as_ptr(), lightmapNum, qtrue);
 
     // if the shader had errors, just use default shader
     if (*shader).defaultShader != 0 {
@@ -583,7 +583,7 @@ unsafe fn ParseFace(
     sfaceSize = ((sfaceSize as i64 as u64)
         .wrapping_add((size_of::<c_int>() as u64).wrapping_mul(numIndexes as i64 as u64))) as c_int;
 
-    let cv = ri!(Hunk_Alloc(sfaceSize, h_low)) as *mut srfSurfaceFace_t;
+    let cv = world_block(r, sfaceSize as usize) as *mut srfSurfaceFace_t;
     (*cv).surfaceType = SF_FACE;
     (*cv).numPoints = numPoints;
     (*cv).numIndices = numIndexes;
@@ -648,7 +648,7 @@ unsafe fn ParseMesh(r: &mut Renderer, ds: *mut dsurface_t, mut verts: *mut drawV
 
     // we may have a nodraw surface, because they might still need to
     // be around for movement clipping
-    if (*r.bsp.s_worldData.shaders.offset(LittleLong((*ds).shaderNum) as isize)).surfaceFlags & SURF_NODRAW != 0 {
+    if r.bsp.s_worldData.shaders[LittleLong((*ds).shaderNum) as usize].surfaceFlags & SURF_NODRAW != 0 {
         (*surf).data = addr_of!(skipData) as *mut surfaceType_t;
         return;
     }
@@ -714,10 +714,11 @@ unsafe fn ParseTriSurf(
     let numVerts = LittleLong((*ds).numVerts);
     let numIndexes = LittleLong((*ds).numIndexes);
 
-    let tri = hunk_alloc(
-        (size_of::<srfTriangles_t>() as u64)
-            .wrapping_add((numVerts as i64 as u64).wrapping_mul(size_of::<drawVert_t>() as u64))
-            .wrapping_add((numIndexes as i64 as u64).wrapping_mul(size_of::<c_int>() as u64)),
+    let tri = world_block(
+        r,
+        size_of::<srfTriangles_t>()
+            + numVerts as usize * size_of::<drawVert_t>()
+            + numIndexes as usize * size_of::<c_int>(),
     ) as *mut srfTriangles_t;
     (*tri).surfaceType = SF_TRIANGLES;
     (*tri).numVerts = numVerts;
@@ -771,7 +772,7 @@ unsafe fn ParseFlare(
 ) {
     // get fog volume (none for a fog past the map's fogs; see the module doc)
     (*surf).fogIndex = LittleLong((*ds).fogNum).wrapping_add(1);
-    if !(0..r.bsp.s_worldData.numfogs).contains(&(*surf).fogIndex) {
+    if !(0..r.bsp.s_worldData.fogs.len() as c_int).contains(&(*surf).fogIndex) {
         (*surf).fogIndex = 0;
     }
 
@@ -781,7 +782,7 @@ unsafe fn ParseFlare(
         (*surf).shader = r.tr.defaultShader;
     }
 
-    let flare = hunk_alloc(size_of::<srfFlare_t>() as u64) as *mut srfFlare_t;
+    let flare = world_block(r, size_of::<srfFlare_t>()) as *mut srfFlare_t;
     (*flare).surfaceType = SF_FLARE;
 
     (*surf).data = flare as *mut surfaceType_t;
@@ -878,11 +879,11 @@ FIXME: write generalized version that also avoids cracks between a patch and one
 */
 pub(crate) unsafe fn R_FixSharedVertexLodError_r(r: &mut Renderer, start: c_int, grid1: *mut srfGridMesh_t) {
     let mut j = start;
-    while j < r.bsp.s_worldData.numsurfaces {
+    while j < (r.bsp.s_worldData.surfaces.len() as c_int) {
         let jj = j;
         j += 1;
         //
-        let grid2 = (*r.bsp.s_worldData.surfaces.offset(jj as isize)).data as *mut srfGridMesh_t;
+        let grid2 = r.bsp.s_worldData.surfaces[jj as usize].data as *mut srfGridMesh_t;
         // if this surface is not a grid
         if *(grid2 as *const surfaceType_t) != SF_GRID {
             continue;
@@ -1012,9 +1013,9 @@ If this is not the case this function will still do its job but won't fix the hi
 */
 pub(crate) unsafe fn R_FixSharedVertexLodError(r: &mut Renderer) {
     let mut i = 0;
-    while i < r.bsp.s_worldData.numsurfaces {
+    while i < (r.bsp.s_worldData.surfaces.len() as c_int) {
         //
-        let grid1 = (*r.bsp.s_worldData.surfaces.offset(i as isize)).data as *mut srfGridMesh_t;
+        let grid1 = r.bsp.s_worldData.surfaces[i as usize].data as *mut srfGridMesh_t;
         // if this surface is not a grid
         if *(grid1 as *const surfaceType_t) != SF_GRID {
             i += 1;
@@ -1056,7 +1057,7 @@ unsafe fn stitch_pass(
     height_edge: bool,
     reverse: bool,
 ) -> bool {
-    let mut grid2 = (*r.bsp.s_worldData.surfaces.offset(grid2num as isize)).data as *mut srfGridMesh_t;
+    let mut grid2 = r.bsp.s_worldData.surfaces[grid2num as usize].data as *mut srfGridMesh_t;
     for n in 0..2 {
         //
         let offset1;
@@ -1124,7 +1125,7 @@ unsafe fn stitch_pass(
                     grid2 =
                         R_GridInsertColumn(r, grid2, l + 1, row, p1(k + half), lod_error_at(lodTable, k + 1, edge_len));
                     (*grid2).lodStitched = qfalse as c_int;
-                    (*r.bsp.s_worldData.surfaces.offset(grid2num as isize)).data = grid2 as *mut surfaceType_t;
+                    r.bsp.s_worldData.surfaces[grid2num as usize].data = grid2 as *mut surfaceType_t;
                     return true;
                 }
             }
@@ -1170,7 +1171,7 @@ unsafe fn stitch_pass(
                     }
                     grid2 = g;
                     (*grid2).lodStitched = qfalse as c_int;
-                    (*r.bsp.s_worldData.surfaces.offset(grid2num as isize)).data = grid2 as *mut surfaceType_t;
+                    r.bsp.s_worldData.surfaces[grid2num as usize].data = grid2 as *mut surfaceType_t;
                     return true;
                 }
             }
@@ -1186,7 +1187,7 @@ R_StitchPatches
 ===============
 */
 pub(crate) unsafe fn R_StitchPatches(r: &mut Renderer, grid1num: c_int, grid2num: c_int) -> c_int {
-    let grid1 = (*r.bsp.s_worldData.surfaces.offset(grid1num as isize)).data as *mut srfGridMesh_t;
+    let grid1 = r.bsp.s_worldData.surfaces[grid1num as usize].data as *mut srfGridMesh_t;
     // the width edges walked forwards, the height edges forwards, the width
     // edges backwards, the height edges backwards
     for (height_edge, reverse) in [(false, false), (true, false), (false, true), (true, true)] {
@@ -1212,13 +1213,13 @@ might still appear at that side.
 */
 pub(crate) unsafe fn R_TryStitchingPatch(r: &mut Renderer, grid1num: c_int) -> c_int {
     let mut numstitches: c_int = 0;
-    let grid1 = (*r.bsp.s_worldData.surfaces.offset(grid1num as isize)).data as *mut srfGridMesh_t;
+    let grid1 = r.bsp.s_worldData.surfaces[grid1num as usize].data as *mut srfGridMesh_t;
     let mut j = 0;
-    while j < r.bsp.s_worldData.numsurfaces {
+    while j < (r.bsp.s_worldData.surfaces.len() as c_int) {
         let jj = j;
         j += 1;
         //
-        let grid2 = (*r.bsp.s_worldData.surfaces.offset(jj as isize)).data as *mut srfGridMesh_t;
+        let grid2 = r.bsp.s_worldData.surfaces[jj as usize].data as *mut srfGridMesh_t;
         // if this surface is not a grid
         if *(grid2 as *const surfaceType_t) != SF_GRID {
             continue;
@@ -1256,11 +1257,11 @@ pub(crate) unsafe fn R_StitchAllPatches(r: &mut Renderer) {
     loop {
         stitched = qfalse;
         let mut i = 0;
-        while i < r.bsp.s_worldData.numsurfaces {
+        while i < (r.bsp.s_worldData.surfaces.len() as c_int) {
             let ii = i;
             i += 1;
             //
-            let grid1 = (*r.bsp.s_worldData.surfaces.offset(ii as isize)).data as *mut srfGridMesh_t;
+            let grid1 = r.bsp.s_worldData.surfaces[ii as usize].data as *mut srfGridMesh_t;
             // if this surface is not a grid
             if *(grid1 as *const surfaceType_t) != SF_GRID {
                 continue;
@@ -1288,30 +1289,26 @@ R_MovePatchSurfacesToHunk
 ===============
 */
 pub(crate) unsafe fn R_MovePatchSurfacesToHunk(r: &mut Renderer) {
-    let mut i = 0;
-    while i < r.bsp.s_worldData.numsurfaces {
+    for i in 0..r.bsp.s_worldData.surfaces.len() {
         //
-        let grid = (*r.bsp.s_worldData.surfaces.offset(i as isize)).data as *mut srfGridMesh_t;
+        let grid = r.bsp.s_worldData.surfaces[i].data as *mut srfGridMesh_t;
         // if this surface is not a grid
         if *(grid as *const surfaceType_t) != SF_GRID {
-            i += 1;
             continue;
         }
         //
-        let size: c_int = ((((*grid).width * (*grid).height - 1) as i64 as u64)
-            .wrapping_mul(size_of::<drawVert_t>() as u64)
-            .wrapping_add(size_of::<srfGridMesh_t>() as u64)) as c_int;
-        let hunkgrid = ri!(Hunk_Alloc(size, h_low)) as *mut srfGridMesh_t;
-        Com_Memcpy(hunkgrid as *mut c_void, grid as *const c_void, size as i64 as usize);
+        let size = ((*grid).width * (*grid).height - 1) as usize * size_of::<drawVert_t>() + size_of::<srfGridMesh_t>();
+        let hunkgrid = world_block(r, size) as *mut srfGridMesh_t;
+        Com_Memcpy(hunkgrid as *mut c_void, grid as *const c_void, size);
 
-        (*hunkgrid).widthLodError = ri!(Hunk_Alloc((*grid).width * 4, h_low)) as *mut f32;
+        (*hunkgrid).widthLodError = world_block(r, (*grid).width as usize * 4) as *mut f32;
         Com_Memcpy(
             (*hunkgrid).widthLodError as *mut c_void,
             (*grid).widthLodError as *const c_void,
             ((*grid).width * 4) as i64 as usize,
         );
 
-        (*hunkgrid).heightLodError = ri!(Hunk_Alloc((*grid).height * 4, h_low)) as *mut f32;
+        (*hunkgrid).heightLodError = world_block(r, (*grid).height as usize * 4) as *mut f32;
         // (sic: grid's own table onto itself; see the module doc)
         Com_Memcpy(
             (*grid).heightLodError as *mut c_void,
@@ -1321,8 +1318,7 @@ pub(crate) unsafe fn R_MovePatchSurfacesToHunk(r: &mut Renderer) {
 
         R_FreeSurfaceGridMesh(grid);
 
-        (*r.bsp.s_worldData.surfaces.offset(i as isize)).data = hunkgrid as *mut surfaceType_t;
-        i += 1;
+        r.bsp.s_worldData.surfaces[i].data = hunkgrid as *mut surfaceType_t;
     }
 }
 
@@ -1344,10 +1340,8 @@ unsafe fn R_LoadSurfaces(r: &mut Renderer, surfs: *mut lump_t, verts: *mut lump_
 
     let indexes = r.bsp.fileBase.offset((*indexLump).fileofs as isize) as *mut c_int;
 
-    let mut out = hunk_alloc((count as i64 as u64).wrapping_mul(size_of::<msurface_t>() as u64)) as *mut msurface_t;
-
-    r.bsp.s_worldData.surfaces = out;
-    r.bsp.s_worldData.numsurfaces = count;
+    r.bsp.s_worldData.surfaces = vec![msurface_t::default(); count as usize];
+    let mut out = r.bsp.s_worldData.surfaces.as_mut_ptr();
 
     let mut i = 0;
     while i < count {
@@ -1404,8 +1398,8 @@ unsafe fn R_LoadSubmodels(r: &mut Renderer, l: *mut lump_t) {
     let mut in_ = r.bsp.fileBase.offset((*l).fileofs as isize) as *mut dmodel_t;
     let count = lump_count::<dmodel_t>((*l).filelen);
 
-    let mut out = hunk_alloc((count as i64 as u64).wrapping_mul(size_of::<bmodel_t>() as u64)) as *mut bmodel_t;
-    r.bsp.s_worldData.bmodels = out;
+    r.bsp.s_worldData.bmodels = vec![bmodel_t::default(); count as usize];
+    let mut out = r.bsp.s_worldData.bmodels.as_mut_ptr();
 
     let mut i = 0;
     while i < count {
@@ -1425,7 +1419,7 @@ unsafe fn R_LoadSubmodels(r: &mut Renderer, l: *mut lump_t) {
             (*out).bounds[1][j] = LittleFloat((*in_).maxs[j]);
         }
 
-        (*out).firstSurface = r.bsp.s_worldData.surfaces.offset(LittleLong((*in_).firstSurface) as isize);
+        (*out).firstSurface = r.bsp.s_worldData.surfaces.as_mut_ptr().add(LittleLong((*in_).firstSurface) as usize);
         (*out).numSurfaces = LittleLong((*in_).numSurfaces);
         i += 1;
         in_ = in_.add(1);
@@ -1459,12 +1453,9 @@ unsafe fn R_LoadNodesAndLeafs(r: &mut Renderer, nodeLump: *mut lump_t, leafLump:
     let numNodes = lump_count::<dnode_t>((*nodeLump).filelen);
     let numLeafs = lump_count::<dleaf_t>((*leafLump).filelen);
 
-    let mut out = hunk_alloc((numNodes.wrapping_add(numLeafs) as i64 as u64).wrapping_mul(size_of::<mnode_t>() as u64))
-        as *mut mnode_t;
-
-    r.bsp.s_worldData.nodes = out;
-    r.bsp.s_worldData.numnodes = numNodes.wrapping_add(numLeafs);
-    r.bsp.s_worldData.numDecisionNodes = numNodes;
+    r.bsp.s_worldData.nodes = vec![mnode_t::default(); (numNodes + numLeafs) as usize];
+    let nodes = r.bsp.s_worldData.nodes.as_mut_ptr();
+    let mut out = nodes;
 
     // load nodes
     let mut i = 0;
@@ -1475,16 +1466,16 @@ unsafe fn R_LoadNodesAndLeafs(r: &mut Renderer, nodeLump: *mut lump_t, leafLump:
         }
 
         let mut p = LittleLong((*in_).planeNum);
-        (*out).plane = r.bsp.s_worldData.planes.offset(p as isize);
+        (*out).plane = r.bsp.s_worldData.planes.as_mut_ptr().add(p as usize);
 
         (*out).contents = CONTENTS_NODE; // differentiate from leafs
 
         for j in 0..2 {
             p = LittleLong((*in_).children[j]);
             if p >= 0 {
-                (*out).children[j] = r.bsp.s_worldData.nodes.offset(p as isize);
+                (*out).children[j] = nodes.add(p as usize);
             } else {
-                (*out).children[j] = r.bsp.s_worldData.nodes.offset(numNodes as isize + (-1 - p as isize));
+                (*out).children[j] = nodes.add((numNodes - 1 - p) as usize);
             }
         }
         i += 1;
@@ -1509,7 +1500,7 @@ unsafe fn R_LoadNodesAndLeafs(r: &mut Renderer, nodeLump: *mut lump_t, leafLump:
         }
 
         (*out).firstmarksurface =
-            r.bsp.s_worldData.marksurfaces.offset(LittleLong((*inLeaf).firstLeafSurface) as isize);
+            r.bsp.s_worldData.marksurfaces.as_mut_ptr().add(LittleLong((*inLeaf).firstLeafSurface) as usize);
         (*out).nummarksurfaces = LittleLong((*inLeaf).numLeafSurfaces);
         i += 1;
         inLeaf = inLeaf.add(1);
@@ -1517,7 +1508,7 @@ unsafe fn R_LoadNodesAndLeafs(r: &mut Renderer, nodeLump: *mut lump_t, leafLump:
     }
 
     // chain decendants
-    R_SetParent(r.bsp.s_worldData.nodes, null_mut());
+    R_SetParent(nodes, null_mut());
 }
 
 //=============================================================================
@@ -1530,18 +1521,7 @@ R_LoadShaders
 unsafe fn R_LoadShaders(r: &mut Renderer, l: *mut lump_t) {
     let in_ = r.bsp.fileBase.offset((*l).fileofs as isize) as *mut dshader_t;
     let count = lump_count::<dshader_t>((*l).filelen);
-    let bytes = (count as i64 as u64).wrapping_mul(size_of::<dshader_t>() as u64);
-    let out = hunk_alloc(bytes) as *mut dshader_t;
-
-    r.bsp.s_worldData.shaders = out;
-    r.bsp.s_worldData.numShaders = count;
-
-    Com_Memcpy(out as *mut c_void, in_ as *const c_void, bytes as usize);
-
-    for i in 0..count as isize {
-        (*out.offset(i)).surfaceFlags = LittleLong((*out.offset(i)).surfaceFlags);
-        (*out.offset(i)).contentFlags = LittleLong((*out.offset(i)).contentFlags);
-    }
+    r.bsp.s_worldData.shaders = (0..count as usize).map(|i| in_.add(i).read_unaligned()).collect();
 }
 
 /*
@@ -1552,16 +1532,9 @@ R_LoadMarksurfaces
 unsafe fn R_LoadMarksurfaces(r: &mut Renderer, l: *mut lump_t) {
     let in_ = r.bsp.fileBase.offset((*l).fileofs as isize) as *mut c_int;
     let count = lump_count::<c_int>((*l).filelen);
-    let out =
-        hunk_alloc((count as i64 as u64).wrapping_mul(size_of::<*mut msurface_t>() as u64)) as *mut *mut msurface_t;
-
-    r.bsp.s_worldData.marksurfaces = out;
-    r.bsp.s_worldData.nummarksurfaces = count;
-
-    for i in 0..count as isize {
-        let j = LittleLong(*in_.offset(i));
-        *out.offset(i) = r.bsp.s_worldData.surfaces.offset(j as isize);
-    }
+    let surfaces = r.bsp.s_worldData.surfaces.as_mut_ptr();
+    r.bsp.s_worldData.marksurfaces =
+        (0..count as usize).map(|i| surfaces.add(LittleLong(in_.add(i).read_unaligned()) as usize)).collect();
 }
 
 /*
@@ -1572,11 +1545,9 @@ R_LoadPlanes
 unsafe fn R_LoadPlanes(r: &mut Renderer, l: *mut lump_t) {
     let mut in_ = r.bsp.fileBase.offset((*l).fileofs as isize) as *mut dplane_t;
     let count = lump_count::<dplane_t>((*l).filelen);
-    let mut out =
-        hunk_alloc((count as i64 as u64).wrapping_mul(2).wrapping_mul(size_of::<cplane_t>() as u64)) as *mut cplane_t;
-
-    r.bsp.s_worldData.planes = out;
-    r.bsp.s_worldData.numplanes = count;
+    // (twice the planes, as the C allocates)
+    r.bsp.s_worldData.planes = vec![cplane_t::default(); count as usize * 2];
+    let mut out = r.bsp.s_worldData.planes.as_mut_ptr();
 
     let mut i = 0;
     while i < count {
@@ -1608,10 +1579,8 @@ unsafe fn R_LoadFogs(r: &mut Renderer, l: *mut lump_t, brushesLump: *mut lump_t,
     let count = lump_count::<dfog_t>((*l).filelen);
 
     // create fog strucutres for them
-    r.bsp.s_worldData.numfogs = count.wrapping_add(1);
-    r.bsp.s_worldData.fogs =
-        hunk_alloc((r.bsp.s_worldData.numfogs as i64 as u64).wrapping_mul(size_of::<fog_t>() as u64)) as *mut fog_t;
-    let mut out = r.bsp.s_worldData.fogs.add(1);
+    r.bsp.s_worldData.fogs = vec![fog_t::default(); count as usize + 1];
+    let mut out = r.bsp.s_worldData.fogs.as_mut_ptr().add(1);
 
     if count == 0 {
         return;
@@ -1620,7 +1589,7 @@ unsafe fn R_LoadFogs(r: &mut Renderer, l: *mut lump_t, brushesLump: *mut lump_t,
     let brushes = r.bsp.fileBase.offset((*brushesLump).fileofs as isize) as *mut dbrush_t;
     let sides = r.bsp.fileBase.offset((*sidesLump).fileofs as isize) as *mut dbrushside_t;
 
-    let planes = r.bsp.s_worldData.planes;
+    let planes = r.bsp.s_worldData.planes.as_ptr();
     let plane_dist = |planeNum: c_int| -> f32 { (*planes.offset(planeNum as isize)).dist };
     let side_plane = |sideNum: c_int| -> c_int { LittleLong((*sides.offset(sideNum as isize)).planeNum) };
 
@@ -1681,7 +1650,7 @@ unsafe fn R_LoadFogs(r: &mut Renderer, l: *mut lump_t, brushesLump: *mut lump_t,
             planeNum = side_plane(firstSide.wrapping_add(sideNum));
             VectorSubtract(
                 addr_of_mut!(vec3_origin),
-                &(*r.bsp.s_worldData.planes.offset(planeNum as isize)).normal,
+                &(*planes.offset(planeNum as isize)).normal,
                 &mut (*out).surface,
             );
             (*out).surface[3] = -plane_dist(planeNum);
@@ -1708,8 +1677,8 @@ pub(crate) unsafe fn R_LoadLightGrid(r: &mut Renderer, l: *mut lump_t) {
     (*w).lightGridInverseSize[1] = 1.0f32 / (*w).lightGridSize[1];
     (*w).lightGridInverseSize[2] = 1.0f32 / (*w).lightGridSize[2];
 
-    let wMins = (*(*w).bmodels).bounds[0];
-    let wMaxs = (*(*w).bmodels).bounds[1];
+    let wMins = r.bsp.s_worldData.bmodels[0].bounds[0];
+    let wMaxs = r.bsp.s_worldData.bmodels[0].bounds[1];
 
     for i in 0..3 {
         (*w).lightGridOrigin[i] =
@@ -1723,19 +1692,15 @@ pub(crate) unsafe fn R_LoadLightGrid(r: &mut Renderer, l: *mut lump_t) {
 
     if (*l).filelen != numGridPoints.wrapping_mul(8) {
         ri_printf!(PRINT_WARNING, "WARNING: light grid mismatch\n");
-        (*w).lightGridData = null_mut();
+        (*w).lightGridData = Vec::new();
         return;
     }
 
-    (*w).lightGridData = ri!(Hunk_Alloc((*l).filelen, h_low)) as *mut byte;
-    Com_Memcpy(
-        (*w).lightGridData as *mut c_void,
-        r.bsp.fileBase.offset((*l).fileofs as isize) as *const c_void,
-        (*l).filelen as i64 as usize,
-    );
+    (*w).lightGridData =
+        std::slice::from_raw_parts(r.bsp.fileBase.offset((*l).fileofs as isize), (*l).filelen as usize).to_vec();
 
     // deal with overbright bits
-    let data = (*w).lightGridData;
+    let data = (*w).lightGridData.as_mut_ptr();
     for i in 0..numGridPoints as isize {
         R_ColorShiftLightingBytes(r, data.offset(i * 8), data.offset(i * 8));
         R_ColorShiftLightingBytes(r, data.offset(i * 8 + 3), data.offset(i * 8 + 3));
@@ -1759,15 +1724,11 @@ pub(crate) unsafe fn R_LoadEntities(r: &mut Renderer, l: *mut lump_t) {
     let mut p = r.bsp.fileBase.offset((*l).fileofs as isize) as *mut c_char;
 
     // store for reference by the cgame
-    (*w).entityString = ri!(Hunk_Alloc((*l).filelen.wrapping_add(1), h_low)) as *mut c_char;
     // strcpy( w->entityString, p ), stopped at the lump's end
-    let mut n = 0usize;
-    while n < (*l).filelen.max(0) as usize && *p.add(n) != 0 {
-        n += 1;
-    }
-    std::ptr::copy_nonoverlapping(p, (*w).entityString, n);
-    *(*w).entityString.add(n) = 0;
-    (*w).entityParsePoint = (*w).entityString;
+    let lump = std::slice::from_raw_parts(p, (*l).filelen.max(0) as usize);
+    let n = lump.iter().position(|&c| c == 0).unwrap_or(lump.len());
+    (*w).entityString = [&lump[..n], &[0]].concat();
+    (*w).entityParsePoint = (*w).entityString.as_mut_ptr();
 
     let mut token = COM_ParseExt(&mut p, qtrue);
     if *token == 0 || *token != b'{' as c_char {
@@ -1843,7 +1804,7 @@ pub(crate) unsafe fn R_GetEntityToken(r: &mut Renderer, buffer: *mut c_char, siz
     let s = COM_Parse(addr_of_mut!(r.bsp.s_worldData.entityParsePoint));
     Q_strncpyz(buffer, s, size);
     if r.bsp.s_worldData.entityParsePoint.is_null() || *s == 0 {
-        r.bsp.s_worldData.entityParsePoint = r.bsp.s_worldData.entityString;
+        r.bsp.s_worldData.entityParsePoint = r.bsp.s_worldData.entityString.as_mut_ptr();
         qfalse
     } else {
         qtrue
@@ -1885,7 +1846,7 @@ pub(crate) unsafe fn RE_LoadWorldMap(r: &mut Renderer, name: *const c_char) {
     // try will not look at the partially loaded version
     r.tr.world = null_mut();
 
-    memzero(addr_of_mut!(r.bsp.s_worldData));
+    r.bsp.s_worldData = world_t::EMPTY;
     Q_strncpyz(r.bsp.s_worldData.name.as_mut_ptr(), name, size_of::<[c_char; 64]>() as c_int);
 
     Q_strncpyz(
@@ -1895,7 +1856,6 @@ pub(crate) unsafe fn RE_LoadWorldMap(r: &mut Renderer, name: *const c_char) {
     );
     COM_StripExtension(r.bsp.s_worldData.baseName.as_ptr(), r.bsp.s_worldData.baseName.as_mut_ptr());
 
-    let startMarker = ri!(Hunk_Alloc(0, h_low)) as *mut byte;
     r.bsp.c_gridVerts = 0;
 
     let header = buffer as *mut dheader_t;
@@ -1942,8 +1902,6 @@ pub(crate) unsafe fn RE_LoadWorldMap(r: &mut Renderer, name: *const c_char) {
     R_LoadVisibility(r, lumps.add(LUMP_VISIBILITY as usize));
     R_LoadEntities(r, lumps.add(LUMP_ENTITIES as usize));
     R_LoadLightGrid(r, lumps.add(LUMP_LIGHTGRID as usize));
-
-    r.bsp.s_worldData.dataSize = (ri!(Hunk_Alloc(0, h_low)) as *mut byte).offset_from(startMarker) as c_int;
 
     // only set tr.world now that we know the entire level has loaded properly
     r.tr.world = addr_of_mut!(r.bsp.s_worldData);
