@@ -692,12 +692,12 @@ unsafe fn draw_cinematic(s: &mut Cinematics, handle: c_int) {
     (*c).dirty = QFALSE as qboolean;
 }
 
-pub unsafe extern "C-unwind" fn CL_PlayCinematic_f() {
+pub unsafe fn CL_PlayCinematic_f() -> ComResult<()> {
     let mut bits: c_int = CIN_system;
 
     com_dprintf!(c!("CL_PlayCinematic_f\n"));
     if client!().cls.state == CA_CINEMATIC {
-        SCR_StopCinematic();
+        SCR_StopCinematic()?;
     }
 
     let arg = Cmd_Argv(1);
@@ -713,11 +713,11 @@ pub unsafe extern "C-unwind" fn CL_PlayCinematic_f() {
         bits |= CIN_loop;
     }
 
-    S_StopAllSounds();
+    S_StopAllSounds()?;
 
     let handle = CIN_PlayCinematic(arg, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, bits);
     let s = CIN.get();
-    s.CL_handle = handle.or_raise();
+    s.CL_handle = handle?;
     if s.CL_handle >= 0 {
         loop {
             scr_run_cinematic(s);
@@ -732,6 +732,7 @@ pub unsafe extern "C-unwind" fn CL_PlayCinematic_f() {
             }
         }
     }
+    Ok(())
 }
 
 pub unsafe fn SCR_DrawCinematic() {
@@ -751,13 +752,14 @@ unsafe fn scr_run_cinematic(s: &mut Cinematics) {
     }
 }
 
-pub unsafe fn SCR_StopCinematic() {
+pub unsafe fn SCR_StopCinematic() -> ComResult<()> {
     let s = CIN.get();
     if s.CL_handle >= 0 && s.CL_handle < MAX_VIDEO_HANDLES {
         stop_cinematic(s, s.CL_handle);
-        S_StopAllSounds();
+        S_StopAllSounds()?;
         s.CL_handle = -1;
     }
+    Ok(())
 }
 
 pub unsafe extern "C-unwind" fn CIN_UploadCinematic(handle: c_int) {

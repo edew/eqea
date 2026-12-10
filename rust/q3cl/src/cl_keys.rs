@@ -965,21 +965,22 @@ pub unsafe fn Key_GetKey(binding: *const c_char) -> c_int {
 Key_Unbind_f
 ===================
 */
-pub unsafe extern "C-unwind" fn Key_Unbind_f() {
+pub unsafe fn Key_Unbind_f() -> ComResult<()> {
     let b: c_int;
 
     if Cmd_Argc() != 2 {
         com_printf!(c!("unbind <key> : remove commands from a key\n"));
-        return;
+        return Ok(());
     }
 
     b = Key_StringToKeynum(Cmd_Argv(1));
     if b == -1 {
         com_printf!(c!("\"%s\" isn't a valid key\n"), Cmd_Argv(1));
-        return;
+        return Ok(());
     }
 
     Key_SetBinding(b, c!(""));
+    Ok(())
 }
 
 /*
@@ -987,7 +988,7 @@ pub unsafe extern "C-unwind" fn Key_Unbind_f() {
 Key_Unbindall_f
 ===================
 */
-pub unsafe extern "C-unwind" fn Key_Unbindall_f() {
+pub unsafe fn Key_Unbindall_f() -> ComResult<()> {
     let keys = &mut KEYS.get().keys;
     let mut i: c_int = 0;
 
@@ -997,6 +998,7 @@ pub unsafe extern "C-unwind" fn Key_Unbindall_f() {
         }
         i += 1;
     }
+    Ok(())
 }
 
 /*
@@ -1004,7 +1006,7 @@ pub unsafe extern "C-unwind" fn Key_Unbindall_f() {
 Key_Bind_f
 ===================
 */
-pub unsafe extern "C-unwind" fn Key_Bind_f() {
+pub unsafe fn Key_Bind_f() -> ComResult<()> {
     let mut i: c_int;
     let c: c_int;
     let b: c_int;
@@ -1014,12 +1016,12 @@ pub unsafe extern "C-unwind" fn Key_Bind_f() {
 
     if c < 2 {
         com_printf!(c!("bind <key> [command] : attach a command to a key\n"));
-        return;
+        return Ok(());
     }
     b = Key_StringToKeynum(Cmd_Argv(1));
     if b == -1 {
         com_printf!(c!("\"%s\" isn't a valid key\n"), Cmd_Argv(1));
-        return;
+        return Ok(());
     }
 
     if c == 2 {
@@ -1031,7 +1033,7 @@ pub unsafe extern "C-unwind" fn Key_Bind_f() {
                 com_printf!(c!("\"%s\" is not bound\n"), Cmd_Argv(1));
             }
         }
-        return;
+        return Ok(());
     }
 
     // copy the rest of the command line
@@ -1046,6 +1048,7 @@ pub unsafe extern "C-unwind" fn Key_Bind_f() {
     }
 
     Key_SetBinding(b, cmd.as_ptr());
+    Ok(())
 }
 
 /*
@@ -1076,7 +1079,7 @@ Key_Bindlist_f
 
 ============
 */
-pub unsafe extern "C-unwind" fn Key_Bindlist_f() {
+pub unsafe fn Key_Bindlist_f() -> ComResult<()> {
     let Keys { keys, tinystr, .. } = KEYS.get();
     let mut i: c_int = 0;
 
@@ -1086,6 +1089,7 @@ pub unsafe extern "C-unwind" fn Key_Bindlist_f() {
         }
         i += 1;
     }
+    Ok(())
 }
 
 /*
@@ -1095,10 +1099,10 @@ CL_InitKeyCommands
 */
 pub unsafe extern "C-unwind" fn CL_InitKeyCommands() {
     // register our functions
-    Cmd_AddCommand(c!("bind"), Some(Key_Bind_f));
-    Cmd_AddCommand(c!("unbind"), Some(Key_Unbind_f));
-    Cmd_AddCommand(c!("unbindall"), Some(Key_Unbindall_f));
-    Cmd_AddCommand(c!("bindlist"), Some(Key_Bindlist_f));
+    cmd_add_command(c!("bind"), Some(Key_Bind_f));
+    cmd_add_command(c!("unbind"), Some(Key_Unbind_f));
+    cmd_add_command(c!("unbindall"), Some(Key_Unbindall_f));
+    cmd_add_command(c!("bindlist"), Some(Key_Bindlist_f));
 }
 
 /*
@@ -1217,7 +1221,7 @@ pub unsafe fn CL_KeyEvent(mut key: c_int, down: c_int, time: c_uint) -> ComResul
         if down == 0 {
             return Ok(());
         }
-        Con_ToggleConsole_f();
+        Con_ToggleConsole_f()?;
         return Ok(());
     }
 
@@ -1252,8 +1256,8 @@ pub unsafe fn CL_KeyEvent(mut key: c_int, down: c_int, time: c_uint) -> ComResul
             if client!().cls.state == CA_ACTIVE && client!().clc.demoplaying == 0 {
                 vm_call(client!().uivm, UI_SET_ACTIVE_MENU as c_int, &[UIMENU_INGAME as c_int])?;
             } else {
-                CL_Disconnect_f();
-                S_StopAllSounds();
+                CL_Disconnect_f()?;
+                S_StopAllSounds()?;
                 vm_call(client!().uivm, UI_SET_ACTIVE_MENU as c_int, &[UIMENU_MAIN as c_int])?;
             }
             return Ok(());

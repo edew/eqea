@@ -540,7 +540,7 @@ pub(crate) unsafe fn SV_DirectConnect(from: netadr_t) -> ComResult<()> {
         }
     }
     if count == 1 || count == maxclients {
-        SV_Heartbeat_f();
+        SV_Heartbeat_f()?;
     }
     Ok(())
 }
@@ -611,7 +611,7 @@ pub(crate) unsafe fn SV_DropClient(drop: usize, reason: *const c_char) -> ComRes
         i += 1;
     }
     if i == sv_maxclients.get().integer() {
-        SV_Heartbeat_f();
+        SV_Heartbeat_f()?;
     }
     Ok(())
 }

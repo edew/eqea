@@ -26,8 +26,19 @@ use q3shared::libc::*;
 use q3shared::q_shared::COM_DefaultExtension;
 use q3shared::q_shared::{Q_stricmp, Q_strncpyz};
 
-/// A console command's function (xcommand_t).
+/// A console command's function (xcommand_t), as the renderer and the
+/// platform register them by name: an error in one is raised.
 pub type XCommand = Option<unsafe extern "C-unwind" fn()>;
+
+/// An engine console command's function: its error is returned.
+pub type CmdFn = unsafe fn() -> ComResult<()>;
+
+/// What a command runs.
+#[derive(Clone, Copy)]
+enum Command {
+    Engine(CmdFn),
+    Raw(unsafe extern "C-unwind" fn()),
+}
 
 const MAX_CMD_BUFFER: usize = 16384;
 const MAX_CMD_LINE: usize = 1024;
@@ -66,7 +77,8 @@ pub struct CmdState {
 /// cmd_function_t in cmd.c.
 struct CmdFunction {
     name: CString,
-    function: XCommand,
+    /// None: completion only, the cgame or game handles it
+    function: Option<Command>,
 }
 
 static CMD: Global<CmdState> = Global::new(CmdState {
@@ -120,9 +132,10 @@ fn is_space(b: c_char) -> bool {
 
 /// Execution of the rest of the buffer waits for the next frame, for
 /// binds like "+attack ; wait ; -attack".
-pub unsafe extern "C-unwind" fn Cmd_Wait_f() {
+pub unsafe fn Cmd_Wait_f() -> ComResult<()> {
     let wait = if Cmd_Argc() == 2 { atoi(Cmd_Argv(1)) } else { 1 };
     st().wait = wait;
+    Ok(())
 }
 
 pub unsafe extern "C-unwind" fn Cbuf_Init() {
@@ -227,10 +240,10 @@ pub unsafe fn Cbuf_Execute() -> ComResult<()> {
     Ok(())
 }
 
-pub unsafe extern "C-unwind" fn Cmd_Exec_f() {
+pub unsafe fn Cmd_Exec_f() -> ComResult<()> {
     if Cmd_Argc() != 2 {
         com_printf!(c!("exec <filename> : execute a script file\n"));
-        return;
+        return Ok(());
     }
     let mut filename = [0 as c_char; MAX_QPATH];
     Q_strncpyz(filename.as_mut_ptr(), Cmd_Argv(1), MAX_QPATH as c_int);
@@ -239,29 +252,32 @@ pub unsafe extern "C-unwind" fn Cmd_Exec_f() {
     FS_ReadFile(filename.as_ptr(), &mut f);
     if f.is_null() {
         com_printf!(c!("couldn't exec %s\n"), Cmd_Argv(1));
-        return;
+        return Ok(());
     }
     com_printf!(c!("execing %s\n"), Cmd_Argv(1));
     Cbuf_InsertText(f as *const c_char);
     FS_FreeFile(f);
+    Ok(())
 }
 
 /// Inserts the current value of a variable as command text.
-pub unsafe extern "C-unwind" fn Cmd_Vstr_f() {
+pub unsafe fn Cmd_Vstr_f() -> ComResult<()> {
     if Cmd_Argc() != 2 {
         com_printf!(c!("vstr <variablename> : execute a variable command\n"));
-        return;
+        return Ok(());
     }
     let v = Cvar_VariableString(Cmd_Argv(1));
     Cbuf_InsertText(va!(c!("%s\n") as *mut c_char, v));
+    Ok(())
 }
 
 /// Prints the rest of the line to the console.
-pub unsafe extern "C-unwind" fn Cmd_Echo_f() {
+pub unsafe fn Cmd_Echo_f() -> ComResult<()> {
     for i in 1..Cmd_Argc() {
         com_printf!(c!("%s "), Cmd_Argv(i));
     }
     com_printf!(c!("\n"));
+    Ok(())
 }
 
 pub extern "C-unwind" fn Cmd_Argc() -> c_int {
@@ -422,8 +438,18 @@ pub unsafe extern "C-unwind" fn Cmd_TokenizeString(text_in: *const c_char) {
     }
 }
 
+/// Cmd_AddCommand for the renderer and the platform (by name, xcommand_t)
 #[no_mangle]
 pub unsafe extern "C-unwind" fn Cmd_AddCommand(cmd_name: *const c_char, function: XCommand) {
+    add_command(cmd_name, function.map(Command::Raw))
+}
+
+/// Cmd_AddCommand: an engine command, or (None) a completion-only name
+pub unsafe fn cmd_add_command(cmd_name: *const c_char, function: Option<CmdFn>) {
+    add_command(cmd_name, function.map(Command::Engine))
+}
+
+unsafe fn add_command(cmd_name: *const c_char, function: Option<Command>) {
     let c = st();
     // fail if the command already exists
     if c.find(cmd_name).is_some() {
@@ -474,7 +500,8 @@ pub unsafe fn Cmd_ExecuteString(text: *const c_char) -> ComResult<()> {
         match function {
             // let the cgame or game handle it
             None => {}
-            Some(f) => {
+            Some(Command::Engine(f)) => return f(),
+            Some(Command::Raw(f)) => {
                 f();
                 return Ok(());
             }
@@ -499,7 +526,7 @@ pub unsafe fn Cmd_ExecuteString(text: *const c_char) -> ComResult<()> {
     crate::host::client().forward_command_to_server(text)
 }
 
-pub unsafe extern "C-unwind" fn Cmd_List_f() {
+pub unsafe fn Cmd_List_f() -> ComResult<()> {
     let match_ = if Cmd_Argc() > 1 { Cmd_Argv(1) } else { null_mut() };
     let mut i: c_int = 0;
     for cmd in st().functions.iter().rev() {
@@ -509,12 +536,13 @@ pub unsafe extern "C-unwind" fn Cmd_List_f() {
         }
     }
     com_printf!(c!("%i commands\n"), i);
+    Ok(())
 }
 
 pub unsafe extern "C-unwind" fn Cmd_Init() {
-    Cmd_AddCommand(c!("cmdlist"), Some(Cmd_List_f));
-    Cmd_AddCommand(c!("exec"), Some(Cmd_Exec_f));
-    Cmd_AddCommand(c!("vstr"), Some(Cmd_Vstr_f));
-    Cmd_AddCommand(c!("echo"), Some(Cmd_Echo_f));
-    Cmd_AddCommand(c!("wait"), Some(Cmd_Wait_f));
+    cmd_add_command(c!("cmdlist"), Some(Cmd_List_f));
+    cmd_add_command(c!("exec"), Some(Cmd_Exec_f));
+    cmd_add_command(c!("vstr"), Some(Cmd_Vstr_f));
+    cmd_add_command(c!("echo"), Some(Cmd_Echo_f));
+    cmd_add_command(c!("wait"), Some(Cmd_Wait_f));
 }

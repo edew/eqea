@@ -32,8 +32,8 @@ pub use qcommon::cm::patch::CM_DrawDebugSurface;
 pub use qcommon::cm::test::{CM_PointContents, CM_TransformedPointContents};
 pub use qcommon::cm::trace::{CM_BoxTrace, CM_TransformedBoxTrace};
 pub use qcommon::cmd::{
-    Cbuf_AddText, Cbuf_Execute, Cbuf_ExecuteText, Cmd_AddCommand, Cmd_Argc, Cmd_Args, Cmd_ArgsBuffer, Cmd_ArgsFrom,
-    Cmd_Argv, Cmd_ArgvBuffer, Cmd_Cmd, Cmd_RemoveCommand, Cmd_TokenizeString,
+    cmd_add_command, Cbuf_AddText, Cbuf_Execute, Cbuf_ExecuteText, Cmd_AddCommand, Cmd_Argc, Cmd_Args, Cmd_ArgsBuffer,
+    Cmd_ArgsFrom, Cmd_Argv, Cmd_ArgvBuffer, Cmd_Cmd, Cmd_RemoveCommand, Cmd_TokenizeString,
 };
 pub use qcommon::common::{
     cl_paused, com_cl_running, com_frameTime, com_speeds, com_sv_running, com_timescale, com_version, demo_protocols,

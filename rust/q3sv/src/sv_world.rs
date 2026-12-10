@@ -16,6 +16,7 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
+use q3shared::error::ComResult;
 use std::ffi::c_int;
 use std::ptr::{addr_of_mut, write_bytes};
 
@@ -65,7 +66,7 @@ them, which prevents having to deal with multiple fragments of a single entity.
 pub(crate) const AREA_DEPTH: c_int = 4;
 pub(crate) const AREA_NODES: usize = 64;
 
-pub unsafe extern "C-unwind" fn SV_SectorList_f() {
+pub unsafe fn SV_SectorList_f() -> ComResult<()> {
     let st = state();
     for i in 0..AREA_NODES {
         // (sectors past the tree are the C's zeroed ones: no entities)
@@ -77,6 +78,7 @@ pub unsafe extern "C-unwind" fn SV_SectorList_f() {
         }
         com_printf!(c!("sector %i: %i entities\n"), i as c_int, c);
     }
+    Ok(())
 }
 
 /// Builds a uniformly subdivided tree for the given world size

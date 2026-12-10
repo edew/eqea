@@ -10,12 +10,13 @@
 #![allow(clippy::missing_safety_doc)] // the C callers' pointers, as in cvar.c
 
 use q3shared::cvar::{CvarCell, CvarRef};
+use q3shared::error::ComResult;
 use std::ffi::{c_char, c_int, c_void};
 use std::ptr::null_mut;
 
 use q3shared::global::Global;
 
-use crate::cmd::{Cmd_AddCommand, Cmd_Argc, Cmd_Argv};
+use crate::cmd::{cmd_add_command, Cmd_Argc, Cmd_Argv};
 use crate::common::{Com_Filter, CopyString, Z_Free, ERR_DROP, ERR_FATAL};
 use crate::sys::{cvar_t, vmCvar_t};
 use q3shared::libc::*;
@@ -405,22 +406,23 @@ pub unsafe extern "C-unwind" fn Cvar_Command() -> u32 {
     QTRUE
 }
 
-pub unsafe extern "C-unwind" fn Cvar_Toggle_f() {
+pub unsafe fn Cvar_Toggle_f() -> ComResult<()> {
     if Cmd_Argc() != 2 {
         com_printf!(c!("usage: toggle <variable>\n"));
-        return;
+        return Ok(());
     }
     let v = c_ftoi(Cvar_VariableValue(Cmd_Argv(1)));
     let v = (v == 0) as c_int;
     Cvar_Set2(Cmd_Argv(1), va!(c!("%i") as *mut c_char, v), 0);
+    Ok(())
 }
 
 /// Set and define arbitrary cvars from the console.
-pub unsafe extern "C-unwind" fn Cvar_Set_f() {
+pub unsafe fn Cvar_Set_f() -> ComResult<()> {
     let c = Cmd_Argc();
     if c < 3 {
         com_printf!(c!("usage: set <variable> <value>\n"));
-        return;
+        return Ok(());
     }
     // The C's check counts each argument one short and leaves out the
     // spaces, so it can write 2 bytes per argument past its 1024-byte
@@ -441,39 +443,45 @@ pub unsafe extern "C-unwind" fn Cvar_Set_f() {
         l += len;
     }
     Cvar_Set2(Cmd_Argv(1), combined.as_ptr(), 0);
+    Ok(())
 }
 
-unsafe fn set_with_flag(usage: *const c_char, flag: c_int) {
+unsafe fn set_with_flag(usage: *const c_char, flag: c_int) -> ComResult<()> {
     if Cmd_Argc() != 3 {
         com_printf!(usage);
-        return;
+        return Ok(());
     }
-    Cvar_Set_f();
+    Cvar_Set_f()?;
     let v = find_var(Cmd_Argv(1));
     if v.is_null() {
-        return;
+        return Ok(());
     }
     (*v).flags |= flag;
+    Ok(())
 }
 
-pub unsafe extern "C-unwind" fn Cvar_SetU_f() {
-    set_with_flag(c!("usage: setu <variable> <value>\n"), CVAR_USERINFO);
+pub unsafe fn Cvar_SetU_f() -> ComResult<()> {
+    set_with_flag(c!("usage: setu <variable> <value>\n"), CVAR_USERINFO)?;
+    Ok(())
 }
 
-pub unsafe extern "C-unwind" fn Cvar_SetS_f() {
-    set_with_flag(c!("usage: sets <variable> <value>\n"), CVAR_SERVERINFO);
+pub unsafe fn Cvar_SetS_f() -> ComResult<()> {
+    set_with_flag(c!("usage: sets <variable> <value>\n"), CVAR_SERVERINFO)?;
+    Ok(())
 }
 
-pub unsafe extern "C-unwind" fn Cvar_SetA_f() {
-    set_with_flag(c!("usage: seta <variable> <value>\n"), CVAR_ARCHIVE);
+pub unsafe fn Cvar_SetA_f() -> ComResult<()> {
+    set_with_flag(c!("usage: seta <variable> <value>\n"), CVAR_ARCHIVE)?;
+    Ok(())
 }
 
-pub unsafe extern "C-unwind" fn Cvar_Reset_f() {
+pub unsafe fn Cvar_Reset_f() -> ComResult<()> {
     if Cmd_Argc() != 2 {
         com_printf!(c!("usage: reset <variable>\n"));
-        return;
+        return Ok(());
     }
     Cvar_Reset(Cmd_Argv(1));
+    Ok(())
 }
 
 /// Appends "seta variable value" lines for every archived variable.
@@ -489,7 +497,7 @@ pub unsafe extern "C-unwind" fn Cvar_WriteVariables(f: c_int) {
     }
 }
 
-pub unsafe extern "C-unwind" fn Cvar_List_f() {
+pub unsafe fn Cvar_List_f() -> ComResult<()> {
     let match_ = if Cmd_Argc() > 1 { Cmd_Argv(1) } else { null_mut() };
     let flags: [(c_int, *const c_char); 7] = [
         (CVAR_SERVERINFO, c!("S")),
@@ -512,10 +520,11 @@ pub unsafe extern "C-unwind" fn Cvar_List_f() {
     }
     com_printf!(c!("\n%i total cvars\n"), i);
     com_printf!(c!("%i cvar indexes\n"), st().num as c_int);
+    Ok(())
 }
 
 /// Resets all cvars to their hardcoded values.
-pub unsafe extern "C-unwind" fn Cvar_Restart_f() {
+pub unsafe fn Cvar_Restart_f() -> ComResult<()> {
     // newest first, as the C walks its list; Cvar_Set can only add (a
     // BADNAME cvar) after the ones still to visit
     let mut k = st().list.len();
@@ -542,6 +551,7 @@ pub unsafe extern "C-unwind" fn Cvar_Restart_f() {
         }
         Cvar_Set((*var).name, (*var).resetString);
     }
+    Ok(())
 }
 
 pub unsafe extern "C-unwind" fn Cvar_InfoString(bit: c_int) -> *mut c_char {
@@ -619,12 +629,12 @@ pub unsafe extern "C-unwind" fn Cvar_Update(vm_cvar: *mut vmCvar_t) {
 
 pub unsafe extern "C-unwind" fn Cvar_Init() {
     cvar_cheats.set(CvarRef::from_ptr(Cvar_Get(c!("sv_cheats"), c!("1"), CVAR_ROM | CVAR_SYSTEMINFO)));
-    Cmd_AddCommand(c!("toggle"), Some(Cvar_Toggle_f));
-    Cmd_AddCommand(c!("set"), Some(Cvar_Set_f));
-    Cmd_AddCommand(c!("sets"), Some(Cvar_SetS_f));
-    Cmd_AddCommand(c!("setu"), Some(Cvar_SetU_f));
-    Cmd_AddCommand(c!("seta"), Some(Cvar_SetA_f));
-    Cmd_AddCommand(c!("reset"), Some(Cvar_Reset_f));
-    Cmd_AddCommand(c!("cvarlist"), Some(Cvar_List_f));
-    Cmd_AddCommand(c!("cvar_restart"), Some(Cvar_Restart_f));
+    cmd_add_command(c!("toggle"), Some(Cvar_Toggle_f));
+    cmd_add_command(c!("set"), Some(Cvar_Set_f));
+    cmd_add_command(c!("sets"), Some(Cvar_SetS_f));
+    cmd_add_command(c!("setu"), Some(Cvar_SetU_f));
+    cmd_add_command(c!("seta"), Some(Cvar_SetA_f));
+    cmd_add_command(c!("reset"), Some(Cvar_Reset_f));
+    cmd_add_command(c!("cvarlist"), Some(Cvar_List_f));
+    cmd_add_command(c!("cvar_restart"), Some(Cvar_Restart_f));
 }

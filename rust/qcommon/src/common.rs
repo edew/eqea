@@ -25,9 +25,9 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
+use q3shared::error::{catch_result, ComError, ComResult};
 use q3shared::com_err;
 use q3shared::cvar::{CvarCell, CvarRef};
-use q3shared::error::{catch, catch_result, ComError, ComResult, OrRaise};
 use std::collections::VecDeque;
 use std::ffi::{c_char, c_int, c_long, c_void};
 use std::ptr::{addr_of, addr_of_mut, null, null_mut};
@@ -385,9 +385,6 @@ unsafe fn com_handle_error(e: ComError) {
     }
     com_errorEntered = 1;
 
-    // make sure we can get at our local stuff
-    FS_PureServerSetLoadedPaks(c!(""), c!(""));
-
     // if we are getting a solid stream of ERR_DROP, do an ERR_FATAL
     let current_time = platform().milliseconds();
     let c = st();
@@ -406,22 +403,25 @@ unsafe fn com_handle_error(e: ComError) {
     Q_strncpyz(message, e.message_ptr(), MAXPRINTMSG as c_int);
 
     // an error while handling this one is a recursive error
-    let handled = catch(|| {
+    let handled = catch_result(|| {
+        // make sure we can get at our local stuff
+        FS_PureServerSetLoadedPaks(c!(""), c!(""))?;
+
         if code != ERR_DISCONNECT {
             Cvar_Set(c!("com_errorMessage"), message);
         }
 
         if code == ERR_SERVERDISCONNECT {
-            client().disconnect(true).or_raise();
-            client().flush_memory().or_raise();
+            client().disconnect(true)?;
+            client().flush_memory()
         } else if code == ERR_DROP || code == ERR_DISCONNECT {
             com_printf!(c!("********************\nERROR: %s\n********************\n"), message);
-            server().shutdown(va!(c!("Server crashed: %s\n"), message)).or_raise();
-            client().disconnect(true).or_raise();
-            client().flush_memory().or_raise();
+            server().shutdown(va!(c!("Server crashed: %s\n"), message))?;
+            client().disconnect(true)?;
+            client().flush_memory()
         } else {
-            client().shutdown().or_raise();
-            server().shutdown(va!(c!("Server fatal crashed: %s\n"), message)).or_raise();
+            client().shutdown()?;
+            server().shutdown(va!(c!("Server fatal crashed: %s\n"), message))?;
             Com_Shutdown();
             platform().error(message);
         }
@@ -434,15 +434,16 @@ unsafe fn com_handle_error(e: ComError) {
 
 /// Both client and server can use this, and it will do the apropriate
 /// things.
-pub unsafe extern "C-unwind" fn Com_Quit_f() {
+pub unsafe fn Com_Quit_f() -> ComResult<()> {
     // don't try to shutdown if we are in a recursive error
     if com_errorEntered == 0 {
-        server().shutdown(c!("Server quit\n")).or_raise();
-        client().shutdown().or_raise();
+        server().shutdown(c!("Server quit\n"))?;
+        client().shutdown()?;
         Com_Shutdown();
         FS_Shutdown(1);
     }
     platform().quit();
+    Ok(())
 }
 
 /*
@@ -1114,7 +1115,7 @@ static mut s_hunkTotal: c_int = 0;
 static mut s_zoneTotal: c_int = 0;
 static mut s_smallZoneTotal: c_int = 0;
 
-pub unsafe extern "C-unwind" fn Com_Meminfo_f() {
+pub unsafe fn Com_Meminfo_f() -> ComResult<()> {
     let mut zone_bytes = 0;
     let mut botlib_bytes = 0;
     let mut renderer_bytes = 0;
@@ -1196,6 +1197,7 @@ pub unsafe extern "C-unwind" fn Com_Meminfo_f() {
     com_printf!(c!("        %8i bytes in dynamic renderer\n"), renderer_bytes);
     com_printf!(c!("        %8i bytes in dynamic other\n"), zone_bytes - (botlib_bytes + renderer_bytes));
     com_printf!(c!("        %8i bytes in small Zone memory\n"), small_zone_bytes);
+    Ok(())
 }
 
 pub unsafe fn Com_InitSmallZoneMemory() {
@@ -1289,7 +1291,7 @@ pub unsafe fn Com_InitHunkMemory() -> ComResult<()> {
     s_hunkData = ((s_hunkData as usize + 31) & !31) as *mut u8;
     Hunk_Clear()?;
 
-    Cmd_AddCommand(c!("meminfo"), Some(Com_Meminfo_f));
+    cmd_add_command(c!("meminfo"), Some(Com_Meminfo_f));
     Ok(())
 }
 
@@ -1631,20 +1633,21 @@ pub unsafe extern "C-unwind" fn Com_Milliseconds() -> c_int {
 //============================================================================
 
 /// Just throw a fatal error to test error shutdown procedures
-unsafe extern "C-unwind" fn Com_Error_f() {
+unsafe fn Com_Error_f() -> ComResult<()> {
     if Cmd_Argc() > 1 {
-        com_error!(ERR_DROP, c!("Testing drop error"));
+        return com_err!(ERR_DROP, c!("Testing drop error"));
     } else {
-        com_error!(ERR_FATAL, c!("Testing fatal error"));
+        return com_err!(ERR_FATAL, c!("Testing fatal error"));
     }
+    Ok(())
 }
 
 /// Just freeze in place for a given number of seconds to test error
 /// recovery
-unsafe extern "C-unwind" fn Com_Freeze_f() {
+unsafe fn Com_Freeze_f() -> ComResult<()> {
     if Cmd_Argc() != 2 {
         com_printf!(c!("freeze <seconds>\n"));
-        return;
+        return Ok(());
     }
     let s = atof(Cmd_Argv(1)) as f32;
 
@@ -1656,12 +1659,14 @@ unsafe extern "C-unwind" fn Com_Freeze_f() {
             break;
         }
     }
+    Ok(())
 }
 
 /// A way to force a bus error for development reasons (the C writes
 /// through NULL)
-unsafe extern "C-unwind" fn Com_Crash_f() {
-    raise(11); // SIGSEGV
+unsafe fn Com_Crash_f() -> ComResult<()> {
+    raise(11); // SIGSEGV;
+    Ok(())
 }
 
 /// "<dir>/q3key" into fbuffer (sprintf in the C)
@@ -1790,7 +1795,7 @@ unsafe fn com_init_body(command_line: *mut c_char) -> ComResult<()> {
     // done early so bind command exists
     client().init_key_commands();
 
-    FS_InitFilesystem();
+    FS_InitFilesystem()?;
 
     Cbuf_AddText(c!("exec default.cfg\n"));
 
@@ -1850,13 +1855,13 @@ unsafe fn com_init_body(command_line: *mut c_char) -> ComResult<()> {
     }
 
     if com_developer.try_get().is_some_and(|c| c.integer() != 0) {
-        Cmd_AddCommand(c!("error"), Some(Com_Error_f));
-        Cmd_AddCommand(c!("crash"), Some(Com_Crash_f));
-        Cmd_AddCommand(c!("freeze"), Some(Com_Freeze_f));
+        cmd_add_command(c!("error"), Some(Com_Error_f));
+        cmd_add_command(c!("crash"), Some(Com_Crash_f));
+        cmd_add_command(c!("freeze"), Some(Com_Freeze_f));
     }
-    Cmd_AddCommand(c!("quit"), Some(Com_Quit_f));
-    Cmd_AddCommand(c!("changeVectors"), Some(MSG_ReportChangeVectors_f));
-    Cmd_AddCommand(c!("writeconfig"), Some(Com_WriteConfig_f));
+    cmd_add_command(c!("quit"), Some(Com_Quit_f));
+    cmd_add_command(c!("changeVectors"), Some(MSG_ReportChangeVectors_f));
+    cmd_add_command(c!("writeconfig"), Some(Com_WriteConfig_f));
 
     let s = va!(c!("%s"), VERSION_LINE.as_ptr() as *const c_char);
     com_version.set(CvarRef::from_ptr(Cvar_Get(c!("version"), s, CVAR_ROM | CVAR_SERVERINFO)));
@@ -1946,18 +1951,19 @@ pub unsafe fn Com_WriteConfiguration() -> ComResult<()> {
 }
 
 /// Write the config file to a specific name
-pub unsafe extern "C-unwind" fn Com_WriteConfig_f() {
+pub unsafe fn Com_WriteConfig_f() -> ComResult<()> {
     let mut filename = [0 as c_char; MAX_QPATH];
 
     if Cmd_Argc() != 2 {
         com_printf!(c!("Usage: writeconfig <filename>\n"));
-        return;
+        return Ok(());
     }
 
     Q_strncpyz(filename.as_mut_ptr(), Cmd_Argv(1), MAX_QPATH as c_int);
     COM_DefaultExtension(filename.as_mut_ptr(), MAX_QPATH as c_int, c!(".cfg"));
     com_printf!(c!("Writing %s.\n"), filename.as_ptr());
     Com_WriteConfigToFile(filename.as_ptr());
+    Ok(())
 }
 
 pub unsafe fn Com_ModifyMsec(mut msec: c_int) -> c_int {

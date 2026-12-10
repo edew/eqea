@@ -239,7 +239,7 @@ CL_AddCgameCommand
 =====================
 */
 pub unsafe fn CL_AddCgameCommand(cmdName: *const c_char) {
-    Cmd_AddCommand(cmdName, None);
+    cmd_add_command(cmdName, None);
 }
 
 /*
@@ -247,7 +247,7 @@ pub unsafe fn CL_AddCgameCommand(cmdName: *const c_char) {
 CL_ConfigstringModified
 =====================
 */
-pub unsafe fn CL_ConfigstringModified() {
+pub unsafe fn CL_ConfigstringModified() -> ComResult<()> {
     let old: *mut c_char;
     let s: *mut c_char;
     let index: c_int;
@@ -257,7 +257,7 @@ pub unsafe fn CL_ConfigstringModified() {
 
     index = atoi(Cmd_Argv(1));
     if !(0..MAX_CONFIGSTRINGS).contains(&index) {
-        com_error!(ERR_DROP as c_int, c!("configstring > MAX_CONFIGSTRINGS"));
+        return com_err!(ERR_DROP as c_int, c!("configstring > MAX_CONFIGSTRINGS"));
     }
     // get everything after "cs <num>"
     s = Cmd_ArgsFrom(2);
@@ -269,7 +269,7 @@ pub unsafe fn CL_ConfigstringModified() {
         .as_mut_ptr()
         .offset(client!().cl.gameState.stringOffsets[index as usize] as isize);
     if strcmp(old, s) == 0 {
-        return; // unchanged
+        return Ok(()); // unchanged
     }
 
     // build the new gameState_t
@@ -293,7 +293,7 @@ pub unsafe fn CL_ConfigstringModified() {
         len = strlen(dup) as c_int;
 
         if len + 1 + client!().cl.gameState.dataCount > MAX_GAMESTATE_CHARS {
-            com_error!(ERR_DROP as c_int, c!("MAX_GAMESTATE_CHARS exceeded"));
+            return com_err!(ERR_DROP as c_int, c!("MAX_GAMESTATE_CHARS exceeded"));
         }
 
         // append it to the gameState string buffer
@@ -309,8 +309,9 @@ pub unsafe fn CL_ConfigstringModified() {
 
     if index == CS_SYSTEMINFO {
         // parse serverId and other cvars
-        CL_SystemInfoChanged();
+        CL_SystemInfoChanged()?;
     }
+    Ok(())
 }
 
 /*
@@ -320,7 +321,7 @@ CL_GetServerCommand
 Set up argc/argv for the given command
 ===================
 */
-pub unsafe fn CL_GetServerCommand(serverCommandNumber: c_int) -> c_int {
+pub unsafe fn CL_GetServerCommand(serverCommandNumber: c_int) -> ComResult<c_int> {
     let mut s: *mut c_char;
     let mut cmd: *mut c_char;
     let mut argc: c_int;
@@ -331,13 +332,13 @@ pub unsafe fn CL_GetServerCommand(serverCommandNumber: c_int) -> c_int {
         // when a demo record was started after the client got a whole bunch of
         // reliable commands then the client never got those first reliable commands
         if client!().clc.demoplaying != 0 {
-            return QFALSE;
+            return Ok(QFALSE);
         }
-        com_error!(ERR_DROP as c_int, c!("CL_GetServerCommand: a reliable command was cycled out"));
+        return com_err!(ERR_DROP as c_int, c!("CL_GetServerCommand: a reliable command was cycled out"));
     }
 
     if serverCommandNumber > client!().clc.serverCommandSequence {
-        com_error!(ERR_DROP as c_int, c!("CL_GetServerCommand: requested a command not received"));
+        return com_err!(ERR_DROP as c_int, c!("CL_GetServerCommand: requested a command not received"));
     }
 
     s = client!().clc.serverCommands[(serverCommandNumber & (MAX_RELIABLE_COMMANDS - 1)) as usize].as_mut_ptr();
@@ -356,30 +357,34 @@ pub unsafe fn CL_GetServerCommand(serverCommandNumber: c_int) -> c_int {
             // allow server to indicate why they were disconnected
             if argc >= 2 {
                 // the C passes the va() result as the format (see the module doc)
-                com_error!(ERR_SERVERDISCONNECT as c_int, c!("%s"), va!(c!("Server Disconnected - %s"), Cmd_Argv(1)));
+                return com_err!(
+                    ERR_SERVERDISCONNECT as c_int,
+                    c!("%s"),
+                    va!(c!("Server Disconnected - %s"), Cmd_Argv(1))
+                );
             } else {
-                com_error!(ERR_SERVERDISCONNECT as c_int, c!("Server disconnected\n"));
+                return com_err!(ERR_SERVERDISCONNECT as c_int, c!("Server disconnected\n"));
             }
         }
 
         if strcmp(cmd, c!("bcs0")) == 0 {
             com_sprintf!(big, BIG_INFO_STRING, c!("cs %s \"%s"), Cmd_Argv(1), Cmd_Argv(2));
-            return QFALSE;
+            return Ok(QFALSE);
         }
 
         if strcmp(cmd, c!("bcs1")) == 0 {
             s = Cmd_Argv(2);
             if strlen(big) + strlen(s) >= BIG_INFO_STRING as usize {
-                com_error!(ERR_DROP as c_int, c!("bcs exceeded BIG_INFO_STRING"));
+                return com_err!(ERR_DROP as c_int, c!("bcs exceeded BIG_INFO_STRING"));
             }
             strcat(big, s);
-            return QFALSE;
+            return Ok(QFALSE);
         }
 
         if strcmp(cmd, c!("bcs2")) == 0 {
             s = Cmd_Argv(2);
             if strlen(big) + strlen(s) + 1 >= BIG_INFO_STRING as usize {
-                com_error!(ERR_DROP as c_int, c!("bcs exceeded BIG_INFO_STRING"));
+                return com_err!(ERR_DROP as c_int, c!("bcs exceeded BIG_INFO_STRING"));
             }
             strcat(big, s);
             strcat(big, c!("\""));
@@ -391,10 +396,10 @@ pub unsafe fn CL_GetServerCommand(serverCommandNumber: c_int) -> c_int {
     }
 
     if strcmp(cmd, c!("cs")) == 0 {
-        CL_ConfigstringModified();
+        CL_ConfigstringModified()?;
         // reparse the string, because CL_ConfigstringModified may have done another Cmd_TokenizeString()
         Cmd_TokenizeString(s);
-        return QTRUE;
+        return Ok(QTRUE);
     }
 
     if strcmp(cmd, c!("map_restart")) == 0 {
@@ -402,7 +407,7 @@ pub unsafe fn CL_GetServerCommand(serverCommandNumber: c_int) -> c_int {
         // the restart to the cgame
         Con_ClearNotify(&mut CON.get().con);
         Com_Memset(addr_of_mut!(client!().cl.cmds) as *mut c_void, 0, size_of::<[usercmd_t; CMD_BACKUP as usize]>());
-        return QTRUE;
+        return Ok(QTRUE);
     }
 
     // the clientLevelShot command is used during development
@@ -415,19 +420,19 @@ pub unsafe fn CL_GetServerCommand(serverCommandNumber: c_int) -> c_int {
         // otherwise malicious remote servers could overwrite
         // the existing thumbnails
         if com_sv_running.get().integer() == 0 {
-            return QFALSE;
+            return Ok(QFALSE);
         }
         // close the console
         Con_Close();
         // take a special screenshot next frame
         Cbuf_AddText(c!("wait ; wait ; wait ; wait ; screenshot levelshot\n"));
-        return QTRUE;
+        return Ok(QTRUE);
     }
 
     // we may want to put a "connect to other server" command here
 
     // cgame can now act on the command
-    QTRUE
+    Ok(QTRUE)
 }
 
 /*
@@ -819,7 +824,7 @@ pub unsafe fn CL_CgameSystemCalls(vm: &Vm, args: &SyscallArgs) -> ComResult<isiz
             0
         }
         CG_GETSNAPSHOT => CL_GetSnapshot(a(1) as c_int, out(2, size_of::<snapshot_t>())? as _) as isize,
-        CG_GETSERVERCOMMAND => CL_GetServerCommand(a(1) as c_int) as isize,
+        CG_GETSERVERCOMMAND => CL_GetServerCommand(a(1) as c_int)? as isize,
         CG_GETCURRENTCMDNUMBER => CL_GetCurrentCmdNumber() as isize,
         CG_GETUSERCMD => CL_GetUserCmd(a(1) as c_int, out(2, size_of::<usercmd_t>())? as _) as isize,
         CG_SETUSERCMDVALUE => {

@@ -21,7 +21,7 @@
 
 use crate::cl_main::client;
 use q3shared::cvar::{CvarCell, CvarRef};
-use q3shared::error::OrRaise;
+use q3shared::error::ComResult;
 use std::ffi::{c_char, c_int, c_short};
 
 use q3shared::q_math::g_color_table;
@@ -74,11 +74,11 @@ unsafe fn color_table(i: c_int) -> *const f32 {
 Con_ToggleConsole_f
 ================
 */
-pub unsafe extern "C-unwind" fn Con_ToggleConsole_f() {
+pub unsafe fn Con_ToggleConsole_f() -> ComResult<()> {
     // closing a full screen console restarts the demo loop
     if client!().cls.state == CA_DISCONNECTED && client!().cls.keyCatchers == KEYCATCH_CONSOLE {
         CL_StartDemoLoop();
-        return;
+        return Ok(());
     }
 
     let k = KEYS.get();
@@ -88,6 +88,7 @@ pub unsafe extern "C-unwind" fn Con_ToggleConsole_f() {
 
     Con_ClearNotify(&mut c.con);
     client!().cls.keyCatchers ^= KEYCATCH_CONSOLE;
+    Ok(())
 }
 
 /*
@@ -95,7 +96,7 @@ pub unsafe extern "C-unwind" fn Con_ToggleConsole_f() {
 Con_MessageMode_f
 ================
 */
-pub unsafe extern "C-unwind" fn Con_MessageMode_f() {
+pub unsafe fn Con_MessageMode_f() -> ComResult<()> {
     let k = KEYS.get();
     k.chat_playerNum = -1;
     k.chat_team = QFALSE as qboolean;
@@ -103,6 +104,7 @@ pub unsafe extern "C-unwind" fn Con_MessageMode_f() {
     k.chatField.widthInChars = 30;
 
     client!().cls.keyCatchers ^= KEYCATCH_MESSAGE;
+    Ok(())
 }
 
 /*
@@ -110,13 +112,14 @@ pub unsafe extern "C-unwind" fn Con_MessageMode_f() {
 Con_MessageMode2_f
 ================
 */
-pub unsafe extern "C-unwind" fn Con_MessageMode2_f() {
+pub unsafe fn Con_MessageMode2_f() -> ComResult<()> {
     let k = KEYS.get();
     k.chat_playerNum = -1;
     k.chat_team = QTRUE as qboolean;
     Field_Clear(&mut k.chatField);
     k.chatField.widthInChars = 25;
     client!().cls.keyCatchers ^= KEYCATCH_MESSAGE;
+    Ok(())
 }
 
 /*
@@ -124,18 +127,19 @@ pub unsafe extern "C-unwind" fn Con_MessageMode2_f() {
 Con_MessageMode3_f
 ================
 */
-pub unsafe extern "C-unwind" fn Con_MessageMode3_f() {
-    let player = vm_call(client!().cgvm, CG_CROSSHAIR_PLAYER as c_int, &[]).or_raise() as c_int;
+pub unsafe fn Con_MessageMode3_f() -> ComResult<()> {
+    let player = vm_call(client!().cgvm, CG_CROSSHAIR_PLAYER as c_int, &[])? as c_int;
     let k = KEYS.get();
     k.chat_playerNum = player;
     if k.chat_playerNum < 0 || k.chat_playerNum >= MAX_CLIENTS {
         k.chat_playerNum = -1;
-        return;
+        return Ok(());
     }
     k.chat_team = QFALSE as qboolean;
     Field_Clear(&mut k.chatField);
     k.chatField.widthInChars = 30;
     client!().cls.keyCatchers ^= KEYCATCH_MESSAGE;
+    Ok(())
 }
 
 /*
@@ -143,18 +147,19 @@ pub unsafe extern "C-unwind" fn Con_MessageMode3_f() {
 Con_MessageMode4_f
 ================
 */
-pub unsafe extern "C-unwind" fn Con_MessageMode4_f() {
-    let player = vm_call(client!().cgvm, CG_LAST_ATTACKER as c_int, &[]).or_raise() as c_int;
+pub unsafe fn Con_MessageMode4_f() -> ComResult<()> {
+    let player = vm_call(client!().cgvm, CG_LAST_ATTACKER as c_int, &[])? as c_int;
     let k = KEYS.get();
     k.chat_playerNum = player;
     if k.chat_playerNum < 0 || k.chat_playerNum >= MAX_CLIENTS {
         k.chat_playerNum = -1;
-        return;
+        return Ok(());
     }
     k.chat_team = QFALSE as qboolean;
     Field_Clear(&mut k.chatField);
     k.chatField.widthInChars = 30;
     client!().cls.keyCatchers ^= KEYCATCH_MESSAGE;
+    Ok(())
 }
 
 /*
@@ -162,7 +167,7 @@ pub unsafe extern "C-unwind" fn Con_MessageMode4_f() {
 Con_Clear_f
 ================
 */
-pub unsafe extern "C-unwind" fn Con_Clear_f() {
+pub unsafe fn Con_Clear_f() -> ComResult<()> {
     let con = &mut CON.get().con;
     let mut i: c_int = 0;
 
@@ -171,7 +176,8 @@ pub unsafe extern "C-unwind" fn Con_Clear_f() {
         i += 1;
     }
 
-    Con_Bottom(con); // go to end
+    Con_Bottom(con); // go to end;
+    Ok(())
 }
 
 /*
@@ -181,10 +187,10 @@ Con_Dump_f
 Save the console contents out to a file
 ================
 */
-pub unsafe extern "C-unwind" fn Con_Dump_f() {
+pub unsafe fn Con_Dump_f() -> ComResult<()> {
     if Cmd_Argc() != 2 {
         com_printf!(c!("usage: condump <filename>\n"));
-        return;
+        return Ok(());
     }
 
     com_printf!(c!("Dumped console text to %s.\n"), Cmd_Argv(1));
@@ -192,7 +198,7 @@ pub unsafe extern "C-unwind" fn Con_Dump_f() {
     let f: fileHandle_t = FS_FOpenFileWrite(Cmd_Argv(1));
     if f == 0 {
         com_printf!(c!("ERROR: couldn't open.\n"));
-        return;
+        return Ok(());
     }
 
     // the lines are taken first: FS_Write can print, into the console
@@ -202,6 +208,7 @@ pub unsafe extern "C-unwind" fn Con_Dump_f() {
     }
 
     FS_FCloseFile(f);
+    Ok(())
 }
 
 /// Con_Dump_f's lines: the console text from the first non-empty line,
@@ -367,13 +374,13 @@ pub unsafe fn Con_Init() {
         i += 1;
     }
 
-    Cmd_AddCommand(c!("toggleconsole"), Some(Con_ToggleConsole_f));
-    Cmd_AddCommand(c!("messagemode"), Some(Con_MessageMode_f));
-    Cmd_AddCommand(c!("messagemode2"), Some(Con_MessageMode2_f));
-    Cmd_AddCommand(c!("messagemode3"), Some(Con_MessageMode3_f));
-    Cmd_AddCommand(c!("messagemode4"), Some(Con_MessageMode4_f));
-    Cmd_AddCommand(c!("clear"), Some(Con_Clear_f));
-    Cmd_AddCommand(c!("condump"), Some(Con_Dump_f));
+    cmd_add_command(c!("toggleconsole"), Some(Con_ToggleConsole_f));
+    cmd_add_command(c!("messagemode"), Some(Con_MessageMode_f));
+    cmd_add_command(c!("messagemode2"), Some(Con_MessageMode2_f));
+    cmd_add_command(c!("messagemode3"), Some(Con_MessageMode3_f));
+    cmd_add_command(c!("messagemode4"), Some(Con_MessageMode4_f));
+    cmd_add_command(c!("clear"), Some(Con_Clear_f));
+    cmd_add_command(c!("condump"), Some(Con_Dump_f));
 }
 
 /*

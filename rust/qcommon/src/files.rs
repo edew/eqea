@@ -36,14 +36,16 @@
 
 #![allow(non_snake_case, non_upper_case_globals)]
 
+use q3shared::com_err;
 use q3shared::cvar::{CvarCell, CvarRef};
+use q3shared::error::ComResult;
 use std::ffi::{c_char, c_int, c_long, c_uint, c_void, CStr, CString};
 use std::ptr::null_mut;
 
 use q3shared::global::Global;
 
+use crate::cmd::{cmd_add_command, Cmd_Argc, Cmd_Argv};
 use crate::cmd::{Cbuf_AddText, Cmd_RemoveCommand, Cmd_TokenizeString};
-use crate::cmd::{Cmd_AddCommand, Cmd_Argc, Cmd_Argv};
 use crate::common::{
     com_fullyInitialized, Com_AppendCDKey, Com_FilterPath, Com_ReadCDKey, Com_SafeMode, Com_StartupVariable,
     Hunk_AllocateTempMemory, Hunk_ClearTempMemory, Hunk_FreeTempMemory, Z_Malloc,
@@ -1397,11 +1399,11 @@ pub unsafe extern "C-unwind" fn FS_GetModList(mut listbuf: *mut c_char, bufsize:
     n_mods
 }
 
-unsafe extern "C-unwind" fn FS_Dir_f() {
+unsafe fn FS_Dir_f() -> ComResult<()> {
     let argc = Cmd_Argc();
     if !(2..=3).contains(&argc) {
         com_printf!(c!("usage: dir <directory> [extension]\n"));
-        return;
+        return Ok(());
     }
     let path = Cmd_Argv(1);
     let extension = if argc == 2 { c!("") as *mut c_char } else { Cmd_Argv(2) };
@@ -1413,6 +1415,7 @@ unsafe extern "C-unwind" fn FS_Dir_f() {
         com_printf!(c!("%s\n"), *dirnames.add(i) as *const c_char);
     }
     FS_FreeFileList(dirnames);
+    Ok(())
 }
 
 pub unsafe fn FS_ConvertPath(mut s: *mut c_char) {
@@ -1467,11 +1470,11 @@ pub unsafe fn FS_SortFileList(filelist: *mut *mut c_char, numfiles: c_int) {
     Z_Free(sorted as *mut c_void);
 }
 
-unsafe extern "C-unwind" fn FS_NewDir_f() {
+unsafe fn FS_NewDir_f() -> ComResult<()> {
     if Cmd_Argc() < 2 {
         com_printf!(c!("usage: fdir <filter>\n"));
         com_printf!(c!("example: fdir *q3dm*.bsp\n"));
-        return;
+        return Ok(());
     }
     let filter = Cmd_Argv(1);
     com_printf!(c!("---------------\n"));
@@ -1484,9 +1487,10 @@ unsafe extern "C-unwind" fn FS_NewDir_f() {
     }
     com_printf!(c!("%d files listed\n"), ndirs);
     FS_FreeFileList(dirnames);
+    Ok(())
 }
 
-unsafe extern "C-unwind" fn FS_Path_f() {
+unsafe fn FS_Path_f() -> ComResult<()> {
     com_printf!(c!("Current search path:\n"));
     for si in 0..st().searchpaths.len() {
         let s = st().search_path(si);
@@ -1511,18 +1515,20 @@ unsafe extern "C-unwind" fn FS_Path_f() {
             com_printf!(c!("handle %i: %s\n"), i as c_int, h.name.as_ptr());
         }
     }
+    Ok(())
 }
 
-unsafe extern "C-unwind" fn FS_TouchFile_f() {
+unsafe fn FS_TouchFile_f() -> ComResult<()> {
     if Cmd_Argc() != 2 {
         com_printf!(c!("Usage: touchFile <file>\n"));
-        return;
+        return Ok(());
     }
     let mut f: FileHandle = 0;
     FS_FOpenFileRead(Cmd_Argv(1), &mut f, 0);
     if f != 0 {
         FS_FCloseFile(f);
     }
+    Ok(())
 }
 
 unsafe extern "C-unwind" fn paksort(a: *const c_void, b: *const c_void) -> c_int {
@@ -1666,7 +1672,7 @@ unsafe fn add_three(game: *const c_char) {
     }
 }
 
-unsafe fn FS_Startup(game_name: *const c_char) {
+unsafe fn FS_Startup(game_name: *const c_char) -> ComResult<()> {
     com_printf!(c!("----- FS_Startup -----\n"));
 
     fs_debug.set(CvarRef::from_ptr(Cvar_Get(c!("fs_debug"), c!("0"), 0)));
@@ -1714,19 +1720,20 @@ unsafe fn FS_Startup(game_name: *const c_char) {
         Com_AppendCDKey((*fs).string);
     }
 
-    Cmd_AddCommand(c!("path"), Some(FS_Path_f));
-    Cmd_AddCommand(c!("dir"), Some(FS_Dir_f));
-    Cmd_AddCommand(c!("fdir"), Some(FS_NewDir_f));
-    Cmd_AddCommand(c!("touchFile"), Some(FS_TouchFile_f));
+    cmd_add_command(c!("path"), Some(FS_Path_f));
+    cmd_add_command(c!("dir"), Some(FS_Dir_f));
+    cmd_add_command(c!("fdir"), Some(FS_NewDir_f));
+    cmd_add_command(c!("touchFile"), Some(FS_TouchFile_f));
 
     FS_ReorderPurePaks();
-    FS_Path_f();
+    FS_Path_f()?;
     fs_gamedirvar.get().set_modified(false);
     com_printf!(c!("----------------------\n"));
     com_printf!(c!("%d files in pk3 files\n"), st().pack_files);
+    Ok(())
 }
 
-unsafe fn FS_SetRestrictions() {
+unsafe fn FS_SetRestrictions() -> ComResult<()> {
     if fs_restrict.get().integer() == 0 {
         let mut product_id: *mut c_char = null_mut();
         FS_ReadFile(c!("productid.txt"), &mut product_id as *mut *mut c_char as *mut *mut c_void);
@@ -1744,21 +1751,22 @@ unsafe fn FS_SetRestrictions() {
             }
             FS_FreeFile(product_id as *mut c_void);
             if i == fs_scrambledProductId.len() {
-                return;
+                return Ok(());
             }
-            com_error!(ERR_FATAL, c!("Invalid product identification"));
+            return com_err!(ERR_FATAL, c!("Invalid product identification"));
         }
     }
     Cvar_Set(c!("fs_restrict"), c!("1"));
     com_printf!(c!("\nRunning in restricted demo mode.\n\n"));
     FS_Shutdown(0);
-    FS_Startup(DEMOGAME);
+    FS_Startup(DEMOGAME)?;
     for si in 0..st().searchpaths.len() {
         let path = st().search_path(si);
         if !path.pack.is_null() && ((*path.pack).checksum as c_uint ^ 0x02261994) != (DEMO_PAK_CHECKSUM ^ 0x02261994) {
-            com_error!(ERR_FATAL, c!("Corrupted pak0.pk3: %u"), (*path.pack).checksum as c_uint);
+            return com_err!(ERR_FATAL, c!("Corrupted pak0.pk3: %u"), (*path.pack).checksum as c_uint);
         }
     }
+    Ok(())
 }
 
 /// Appends "%i " of each pack's value, for the four checksum lists.
@@ -1881,15 +1889,16 @@ unsafe fn tokenize_sums(pak_sums: *const c_char) -> Vec<c_int> {
     (0..c).map(|i| atoi(Cmd_Argv(i as c_int))).collect()
 }
 
-pub unsafe extern "C-unwind" fn FS_PureServerSetLoadedPaks(pak_sums: *const c_char, _pak_names: *const c_char) {
+pub unsafe fn FS_PureServerSetLoadedPaks(pak_sums: *const c_char, _pak_names: *const c_char) -> ComResult<()> {
     st().server_paks = tokenize_sums(pak_sums);
     if !st().server_paks.is_empty() {
         com_dprintf!(c!("Connected to a pure server.\n"));
     } else if st().reordered != 0 {
         com_dprintf!(c!("FS search reorder is required\n"));
-        FS_Restart(st().checksum_feed);
+        FS_Restart(st().checksum_feed)?;
     }
     // the C keeps the names too, and never reads them
+    Ok(())
 }
 
 pub unsafe extern "C-unwind" fn FS_PureServerSetReferencedPaks(pak_sums: *const c_char, pak_names: *const c_char) {
@@ -1903,40 +1912,41 @@ pub unsafe extern "C-unwind" fn FS_PureServerSetReferencedPaks(pak_sums: *const 
     st().server_referenced_pak_names = names;
 }
 
-pub unsafe extern "C-unwind" fn FS_InitFilesystem() {
+pub unsafe fn FS_InitFilesystem() -> ComResult<()> {
     Com_StartupVariable(c!("fs_basepath"));
     Com_StartupVariable(c!("fs_homepath"));
     Com_StartupVariable(c!("fs_game"));
     Com_StartupVariable(c!("fs_restrict"));
 
-    FS_Startup(BASEGAME);
-    FS_SetRestrictions();
+    FS_Startup(BASEGAME)?;
+    FS_SetRestrictions()?;
     if FS_ReadFile(c!("default.cfg"), null_mut()) <= 0 {
-        com_error!(ERR_FATAL, c!("Couldn't load default.cfg"));
+        return com_err!(ERR_FATAL, c!("Couldn't load default.cfg"));
     }
     Q_strncpyz(st().last_valid_base.as_mut_ptr(), fs_basepath.get().string_ptr(), MAX_OSPATH as c_int);
     Q_strncpyz(st().last_valid_game.as_mut_ptr(), fs_gamedirvar.get().string_ptr(), MAX_OSPATH as c_int);
+    Ok(())
 }
 
-pub unsafe extern "C-unwind" fn FS_Restart(checksum_feed: c_int) {
+pub unsafe fn FS_Restart(checksum_feed: c_int) -> ComResult<()> {
     FS_Shutdown(0);
     st().checksum_feed = checksum_feed;
     FS_ClearPakReferences(0);
-    FS_Startup(BASEGAME);
-    FS_SetRestrictions();
+    FS_Startup(BASEGAME)?;
+    FS_SetRestrictions()?;
 
     if FS_ReadFile(c!("default.cfg"), null_mut()) <= 0 {
         if st().last_valid_base[0] != 0 {
-            FS_PureServerSetLoadedPaks(c!(""), c!(""));
+            FS_PureServerSetLoadedPaks(c!(""), c!(""))?;
             Cvar_Set(c!("fs_basepath"), st().last_valid_base.as_ptr());
             Cvar_Set(c!("fs_gamedirvar"), st().last_valid_game.as_ptr());
             st().last_valid_base[0] = 0;
             st().last_valid_game[0] = 0;
             Cvar_Set(c!("fs_restrict"), c!("0"));
-            FS_Restart(checksum_feed);
-            com_error!(ERR_DROP, c!("Invalid game folder\n"));
+            FS_Restart(checksum_feed)?;
+            return com_err!(ERR_DROP, c!("Invalid game folder\n"));
         }
-        com_error!(ERR_FATAL, c!("Couldn't load default.cfg"));
+        return com_err!(ERR_FATAL, c!("Couldn't load default.cfg"));
     }
 
     if Q_stricmp(fs_gamedirvar.get().string_ptr(), st().last_valid_game.as_ptr()) != 0 && Com_SafeMode() == 0 {
@@ -1944,14 +1954,15 @@ pub unsafe extern "C-unwind" fn FS_Restart(checksum_feed: c_int) {
     }
     Q_strncpyz(st().last_valid_base.as_mut_ptr(), fs_basepath.get().string_ptr(), MAX_OSPATH as c_int);
     Q_strncpyz(st().last_valid_game.as_mut_ptr(), fs_gamedirvar.get().string_ptr(), MAX_OSPATH as c_int);
+    Ok(())
 }
 
-pub unsafe extern "C-unwind" fn FS_ConditionalRestart(checksum_feed: c_int) -> c_int {
+pub unsafe fn FS_ConditionalRestart(checksum_feed: c_int) -> ComResult<c_int> {
     if fs_gamedirvar.get().modified() || checksum_feed != st().checksum_feed {
-        FS_Restart(checksum_feed);
-        return 1;
+        FS_Restart(checksum_feed)?;
+        return Ok(1);
     }
-    0
+    Ok(0)
 }
 
 pub unsafe extern "C-unwind" fn FS_FOpenFileByMode(qpath: *const c_char, f: *mut FileHandle, mode: fsMode_t) -> c_int {

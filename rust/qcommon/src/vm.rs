@@ -37,7 +37,7 @@ use q3shared::libc::*;
 use q3shared::q_shared::{COM_Parse, COM_StripExtension, Q_stricmp, Q_strncpyz};
 use q3shared::{c, c_dtoi};
 
-use crate::cmd::Cmd_AddCommand;
+use crate::cmd::cmd_add_command;
 use crate::common::{com_developer, Hunk_Alloc, Hunk_MemoryRemaining, ERR_DROP, ERR_FATAL};
 use crate::cvar::{Cvar_Get, Cvar_VariableString, Cvar_VariableValue};
 use crate::files::{FS_FreeFile, FS_ReadFile};
@@ -347,8 +347,8 @@ pub unsafe fn VM_Init() {
     Cvar_Get(c!("vm_game"), c!("2"), CVAR_ARCHIVE); // !@# SHIP WITH SET TO 2
     Cvar_Get(c!("vm_ui"), c!("2"), CVAR_ARCHIVE); // !@# SHIP WITH SET TO 2
 
-    Cmd_AddCommand(c!("vmprofile"), Some(VM_VmProfile_f));
-    Cmd_AddCommand(c!("vminfo"), Some(VM_VmInfo_f));
+    cmd_add_command(c!("vmprofile"), Some(VM_VmProfile_f));
+    cmd_add_command(c!("vminfo"), Some(VM_VmInfo_f));
 
     for i in 0..MAX_VM {
         *table(i) = Vm::EMPTY;
@@ -750,15 +750,15 @@ extern "C-unwind" {
     );
 }
 
-pub unsafe extern "C-unwind" fn VM_VmProfile_f() {
+pub unsafe fn VM_VmProfile_f() -> ComResult<()> {
     if lastVM.is_null() {
-        return;
+        return Ok(());
     }
 
     let vm = &mut *lastVM;
 
     if vm.symbols.is_empty() {
-        return;
+        return Ok(());
     }
 
     let total: f64 = vm.symbols.iter().map(|s| s.profile_count as f64).sum();
@@ -774,9 +774,10 @@ pub unsafe extern "C-unwind" fn VM_VmProfile_f() {
     }
 
     com_printf!(c!("    %9.0f total\n"), total);
+    Ok(())
 }
 
-pub unsafe extern "C-unwind" fn VM_VmInfo_f() {
+pub unsafe fn VM_VmInfo_f() -> ComResult<()> {
     com_printf!(c!("Registered virtual machines:\n"));
     for i in 0..MAX_VM {
         let vm = &*table(i);
@@ -793,4 +794,5 @@ pub unsafe extern "C-unwind" fn VM_VmInfo_f() {
         com_printf!(c!("    table length: %7i\n"), vm.prepared_code().map_or(0, |(_, t)| t.len() as c_int * 4));
         com_printf!(c!("    data length : %7i\n"), image.len() as c_int);
     }
+    Ok(())
 }

@@ -337,7 +337,7 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) -> ComResult<
     let r1 = rand();
     let r2 = rand();
     st.sv.checksumFeed = ((r1 << 16) ^ r2) ^ Com_Milliseconds();
-    FS_Restart(st.sv.checksumFeed);
+    FS_Restart(st.sv.checksumFeed)?;
 
     CM_LoadMap(va!(c!("maps/%s.bsp"), server), 0, &mut checksum)?;
 
@@ -467,7 +467,7 @@ pub unsafe fn SV_SpawnServer(server: *mut c_char, killBots: c_int) -> ComResult<
     state().sv.state = SvState::Game;
 
     // send a heartbeat now so the master will get up to date info
-    SV_Heartbeat_f();
+    SV_Heartbeat_f()?;
 
     Hunk_SetMark();
 

@@ -11,14 +11,14 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
-use q3shared::error::OrRaise;
+use q3shared::error::ComResult;
 use std::ffi::{c_char, c_int};
 use std::ptr::null_mut;
 
 use q3shared::c;
 use q3shared::libc::{atoi, strlen};
 use q3shared::q_shared::{Q_CleanStr, Q_strcat, Q_stricmp, Q_stricmpn, Q_strncpyz, ShortSwap};
-use qcommon::cmd::{Cmd_AddCommand, Cmd_Argc, Cmd_Args, Cmd_Argv};
+use qcommon::cmd::{cmd_add_command, Cmd_Argc, Cmd_Args, Cmd_Argv};
 use qcommon::common::{com_dedicated, com_frameTime, com_sv_running, Info_Print};
 use qcommon::cvar::{
     Cvar_Get, Cvar_InfoString, Cvar_Set, Cvar_SetLatched, Cvar_SetValue, Cvar_VariableString, Cvar_VariableValue,
@@ -119,7 +119,7 @@ pub(crate) unsafe fn SV_GetPlayerByNum(st: &ServerState) -> Option<usize> {
 //=========================================================
 
 /// Restart the server on a different map
-pub unsafe extern "C-unwind" fn SV_Map_f() {
+pub unsafe fn SV_Map_f() -> ComResult<()> {
     let mut expanded = [0 as c_char; MAX_QPATH as usize];
     let mut mapname = [0 as c_char; MAX_QPATH as usize];
     let cheat: bool;
@@ -127,7 +127,7 @@ pub unsafe extern "C-unwind" fn SV_Map_f() {
 
     let map = Cmd_Argv(1);
     if map.is_null() {
-        return;
+        return Ok(());
     }
 
     // make sure the level exists before trying to change, so that
@@ -135,7 +135,7 @@ pub unsafe extern "C-unwind" fn SV_Map_f() {
     com_sprintf!(expanded.as_mut_ptr(), expanded.len() as c_int, c!("maps/%s.bsp"), map);
     if FS_ReadFile(expanded.as_ptr(), null_mut()) == -1 {
         com_printf!(c!("Can't find map %s\n"), expanded.as_ptr());
-        return;
+        return Ok(());
     }
 
     // force latched values to get set
@@ -168,7 +168,7 @@ pub unsafe extern "C-unwind" fn SV_Map_f() {
     Q_strncpyz(mapname.as_mut_ptr(), map, mapname.len() as c_int);
 
     // start up the map
-    SV_SpawnServer(mapname.as_mut_ptr(), killBots).or_raise();
+    SV_SpawnServer(mapname.as_mut_ptr(), killBots)?;
 
     // set the cheat value
     // if the level was started with "map <levelname>", then
@@ -179,32 +179,33 @@ pub unsafe extern "C-unwind" fn SV_Map_f() {
     } else {
         Cvar_Set(c!("sv_cheats"), c!("0"));
     }
+    Ok(())
 }
 
 /// Completely restarts a level, but doesn't send a new gamestate to the clients.
 /// This allows fair starts with variable load times.
-pub unsafe extern "C-unwind" fn SV_MapRestart_f() {
+pub unsafe fn SV_MapRestart_f() -> ComResult<()> {
     let st = state();
     // make sure we aren't restarting twice in the same frame
     if com_frameTime == st.sv.serverId {
-        return;
+        return Ok(());
     }
 
     // make sure server is running
     if com_sv_running.get().integer() == 0 {
         com_printf!(c!("Server is not running.\n"));
-        return;
+        return Ok(());
     }
 
     if st.sv.restartTime != 0 {
-        return;
+        return Ok(());
     }
 
     let delay = if Cmd_Argc() > 1 { atoi(Cmd_Argv(1)) } else { 5 };
     if delay != 0 && Cvar_VariableValue(c!("g_doWarmup")) == 0.0 {
         st.sv.restartTime = st.svs.time.wrapping_add(delay.wrapping_mul(1000));
-        SV_SetConfigstring(CS_WARMUP, va!(c!("%i"), st.sv.restartTime)).or_raise();
-        return;
+        SV_SetConfigstring(CS_WARMUP, va!(c!("%i"), st.sv.restartTime))?;
+        return Ok(());
     }
 
     // check for changes in variables that can't just be restarted
@@ -216,8 +217,8 @@ pub unsafe extern "C-unwind" fn SV_MapRestart_f() {
         // restart the map the slow way
         Q_strncpyz(mapname.as_mut_ptr(), Cvar_VariableString(c!("mapname")), mapname.len() as c_int);
 
-        SV_SpawnServer(mapname.as_mut_ptr(), 0).or_raise();
-        return;
+        SV_SpawnServer(mapname.as_mut_ptr(), 0)?;
+        return Ok(());
     }
 
     // toggle the server bit so clients can detect that a
@@ -235,12 +236,12 @@ pub unsafe extern "C-unwind" fn SV_MapRestart_f() {
     st.sv.state = SvState::Loading;
     st.sv.restarting = true;
 
-    SV_RestartGameProgs().or_raise();
+    SV_RestartGameProgs()?;
 
     // run a few frames to allow everything to settle
     for _i in 0..3 {
         let st = state();
-        vm_call(st.gvm, GAME_RUN_FRAME as c_int, &[st.svs.time]).or_raise();
+        vm_call(st.gvm, GAME_RUN_FRAME as c_int, &[st.svs.time])?;
         let st = state();
         st.svs.time = st.svs.time.wrapping_add(100);
     }
@@ -261,18 +262,18 @@ pub unsafe extern "C-unwind" fn SV_MapRestart_f() {
         let isBot: c_int = (client.netchan.remoteAddress.type_ == NA_BOT) as c_int;
 
         // add the map_restart command
-        SV_AddServerCommand(i, c!("map_restart\n")).or_raise();
+        SV_AddServerCommand(i, c!("map_restart\n"))?;
 
         // connect the client again, without the firstTime flag
         let gvm = state().gvm;
         let denied = {
-            let r = vm_call(gvm, GAME_CLIENT_CONNECT as c_int, &[i as c_int, 0 as c_int, isBot]).or_raise();
-            (*gvm).explicit_arg_string(r).or_raise()
+            let r = vm_call(gvm, GAME_CLIENT_CONNECT as c_int, &[i as c_int, 0 as c_int, isBot])?;
+            (*gvm).explicit_arg_string(r)?
         };
         if !denied.is_null() {
             // this generally shouldn't happen, because the client
             // was connected before the level change
-            SV_DropClient(i, denied).or_raise();
+            SV_DropClient(i, denied)?;
             com_printf!(c!("SV_MapRestart_f(%d): dropped client %i - denied!\n"), delay, i as c_int); // bk010125
             continue;
         }
@@ -281,29 +282,30 @@ pub unsafe extern "C-unwind" fn SV_MapRestart_f() {
         client.state = CS_ACTIVE;
 
         let cmd = client.lastUsercmd;
-        SV_ClientEnterWorld(i, &cmd).or_raise();
+        SV_ClientEnterWorld(i, &cmd)?;
     }
 
     // run another frame to allow things to look at all the players
     let st = state();
-    vm_call(st.gvm, GAME_RUN_FRAME as c_int, &[st.svs.time]).or_raise();
+    vm_call(st.gvm, GAME_RUN_FRAME as c_int, &[st.svs.time])?;
     let st = state();
     st.svs.time = st.svs.time.wrapping_add(100);
+    Ok(())
 }
 
 //===============================================================
 
 /// Kick a user off of the server  FIXME: move to game
-pub unsafe extern "C-unwind" fn SV_Kick_f() {
+pub unsafe fn SV_Kick_f() -> ComResult<()> {
     // make sure server is running
     if com_sv_running.get().integer() == 0 {
         com_printf!(c!("Server is not running.\n"));
-        return;
+        return Ok(());
     }
 
     if Cmd_Argc() != 2 {
         com_printf!(c!("Usage: kick <player name>\nkick all = kick everyone\nkick allbots = kick all bots\n"));
-        return;
+        return Ok(());
     }
 
     let Some(cl) = SV_GetPlayerByName(state()) else {
@@ -316,7 +318,7 @@ pub unsafe extern "C-unwind" fn SV_Kick_f() {
                 if cl.netchan.remoteAddress.type_ == NA_LOOPBACK {
                     continue;
                 }
-                SV_DropClient(i, c!("was kicked")).or_raise();
+                SV_DropClient(i, c!("was kicked"))?;
                 kicked(i); // in case there is a funny zombie
             }
         } else if Q_stricmp(Cmd_Argv(1), c!("allbots")) == 0 {
@@ -328,19 +330,20 @@ pub unsafe extern "C-unwind" fn SV_Kick_f() {
                 if cl.netchan.remoteAddress.type_ != NA_BOT {
                     continue;
                 }
-                SV_DropClient(i, c!("was kicked")).or_raise();
+                SV_DropClient(i, c!("was kicked"))?;
                 kicked(i); // in case there is a funny zombie
             }
         }
-        return;
+        return Ok(());
     };
     if state().svs.clients[cl].netchan.remoteAddress.type_ == NA_LOOPBACK {
-        SV_SendServerCommand!(None, c!("print \"%s\""), c!("Cannot kick host player\n")).or_raise();
-        return;
+        SV_SendServerCommand!(None, c!("print \"%s\""), c!("Cannot kick host player\n"))?;
+        return Ok(());
     }
 
-    SV_DropClient(cl, c!("was kicked")).or_raise();
-    kicked(cl); // in case there is a funny zombie
+    SV_DropClient(cl, c!("was kicked"))?;
+    kicked(cl); // in case there is a funny zombie;
+    Ok(())
 }
 
 /// `cl->lastPacketTime = svs.time` after a kick.
@@ -391,85 +394,88 @@ unsafe fn ban_through_authorize_server(st: &mut ServerState, cl: usize) {
 
 /// Ban a user from being able to play on this server through the auth
 /// server
-pub unsafe extern "C-unwind" fn SV_Ban_f() {
+pub unsafe fn SV_Ban_f() -> ComResult<()> {
     // make sure server is running
     if com_sv_running.get().integer() == 0 {
         com_printf!(c!("Server is not running.\n"));
-        return;
+        return Ok(());
     }
 
     if Cmd_Argc() != 2 {
         com_printf!(c!("Usage: banUser <player name>\n"));
-        return;
+        return Ok(());
     }
 
     let Some(cl) = SV_GetPlayerByName(state()) else {
-        return;
+        return Ok(());
     };
 
     if state().svs.clients[cl].netchan.remoteAddress.type_ == NA_LOOPBACK {
-        SV_SendServerCommand!(None, c!("print \"%s\""), c!("Cannot kick host player\n")).or_raise();
-        return;
+        SV_SendServerCommand!(None, c!("print \"%s\""), c!("Cannot kick host player\n"))?;
+        return Ok(());
     }
 
     ban_through_authorize_server(state(), cl);
+    Ok(())
 }
 
 /// Ban a user from being able to play on this server through the auth
 /// server
-pub unsafe extern "C-unwind" fn SV_BanNum_f() {
+pub unsafe fn SV_BanNum_f() -> ComResult<()> {
     // make sure server is running
     if com_sv_running.get().integer() == 0 {
         com_printf!(c!("Server is not running.\n"));
-        return;
+        return Ok(());
     }
 
     if Cmd_Argc() != 2 {
         com_printf!(c!("Usage: banClient <client number>\n"));
-        return;
+        return Ok(());
     }
 
     let Some(cl) = SV_GetPlayerByNum(state()) else {
-        return;
+        return Ok(());
     };
     if state().svs.clients[cl].netchan.remoteAddress.type_ == NA_LOOPBACK {
-        SV_SendServerCommand!(None, c!("print \"%s\""), c!("Cannot kick host player\n")).or_raise();
-        return;
+        SV_SendServerCommand!(None, c!("print \"%s\""), c!("Cannot kick host player\n"))?;
+        return Ok(());
     }
 
     ban_through_authorize_server(state(), cl);
+    Ok(())
 }
 
 /// Kick a user off of the server  FIXME: move to game
-pub unsafe extern "C-unwind" fn SV_KickNum_f() {
+pub unsafe fn SV_KickNum_f() -> ComResult<()> {
     // make sure server is running
     if com_sv_running.get().integer() == 0 {
         com_printf!(c!("Server is not running.\n"));
-        return;
+        return Ok(());
     }
 
     if Cmd_Argc() != 2 {
         com_printf!(c!("Usage: kicknum <client number>\n"));
-        return;
+        return Ok(());
     }
 
     let Some(cl) = SV_GetPlayerByNum(state()) else {
-        return;
+        return Ok(());
     };
     if state().svs.clients[cl].netchan.remoteAddress.type_ == NA_LOOPBACK {
-        SV_SendServerCommand!(None, c!("print \"%s\""), c!("Cannot kick host player\n")).or_raise();
-        return;
+        SV_SendServerCommand!(None, c!("print \"%s\""), c!("Cannot kick host player\n"))?;
+        return Ok(());
     }
 
-    SV_DropClient(cl, c!("was kicked")).or_raise();
-    kicked(cl); // in case there is a funny zombie
+    SV_DropClient(cl, c!("was kicked"))?;
+    kicked(cl); // in case there is a funny zombie;
+    Ok(())
 }
 
-pub unsafe extern "C-unwind" fn SV_Status_f() {
+pub unsafe fn SV_Status_f() -> ComResult<()> {
     // make sure server is running
     if com_sv_running.get().integer() == 0 {
         com_printf!(c!("Server is not running.\n"));
-        return;
+        return Ok(());
     }
 
     com_printf!(c!("map: %s\n"), sv_mapname.get().string_ptr());
@@ -520,19 +526,20 @@ pub unsafe extern "C-unwind" fn SV_Status_f() {
         com_printf!(c!("\n"));
     }
     com_printf!(c!("\n"));
+    Ok(())
 }
 
-pub unsafe extern "C-unwind" fn SV_ConSay_f() {
+pub unsafe fn SV_ConSay_f() -> ComResult<()> {
     let mut text = [0 as c_char; 1024];
 
     // make sure server is running
     if com_sv_running.get().integer() == 0 {
         com_printf!(c!("Server is not running.\n"));
-        return;
+        return Ok(());
     }
 
     if Cmd_Argc() < 2 {
-        return;
+        return Ok(());
     }
 
     Q_strncpyz(text.as_mut_ptr(), c!("console: "), text.len() as c_int);
@@ -545,51 +552,57 @@ pub unsafe extern "C-unwind" fn SV_ConSay_f() {
 
     Q_strcat(text.as_mut_ptr(), text.len() as c_int, p);
 
-    SV_SendServerCommand!(None, c!("chat \"%s\n\""), text.as_ptr()).or_raise();
+    SV_SendServerCommand!(None, c!("chat \"%s\n\""), text.as_ptr())?;
+    Ok(())
 }
 
 /// Also called by SV_DropClient, SV_DirectConnect, and SV_SpawnServer
-pub unsafe extern "C-unwind" fn SV_Heartbeat_f() {
+pub unsafe fn SV_Heartbeat_f() -> ComResult<()> {
     state().svs.nextHeartbeatTime = -9999999;
+    Ok(())
 }
 
 /// Examine the serverinfo string
-pub unsafe extern "C-unwind" fn SV_Serverinfo_f() {
+pub unsafe fn SV_Serverinfo_f() -> ComResult<()> {
     com_printf!(c!("Server info settings:\n"));
     Info_Print(Cvar_InfoString(CVAR_SERVERINFO));
+    Ok(())
 }
 
 /// Examine or change the serverinfo string
-pub unsafe extern "C-unwind" fn SV_Systeminfo_f() {
+pub unsafe fn SV_Systeminfo_f() -> ComResult<()> {
     com_printf!(c!("System info settings:\n"));
     Info_Print(Cvar_InfoString(CVAR_SYSTEMINFO));
+    Ok(())
 }
 
 /// Examine all a users info strings FIXME: move to game
-pub unsafe extern "C-unwind" fn SV_DumpUser_f() {
+pub unsafe fn SV_DumpUser_f() -> ComResult<()> {
     // make sure server is running
     if com_sv_running.get().integer() == 0 {
         com_printf!(c!("Server is not running.\n"));
-        return;
+        return Ok(());
     }
 
     if Cmd_Argc() != 2 {
         com_printf!(c!("Usage: info <userid>\n"));
-        return;
+        return Ok(());
     }
 
     let st = state();
     let Some(cl) = SV_GetPlayerByName(st) else {
-        return;
+        return Ok(());
     };
 
     com_printf!(c!("userinfo\n"));
     com_printf!(c!("--------\n"));
     Info_Print(st.svs.clients[cl].userinfo.as_ptr());
+    Ok(())
 }
 
-pub unsafe extern "C-unwind" fn SV_KillServer_f() {
-    SV_Shutdown(c!("killserver") as *mut c_char).or_raise();
+pub unsafe fn SV_KillServer_f() -> ComResult<()> {
+    SV_Shutdown(c!("killserver") as *mut c_char)?;
+    Ok(())
 }
 
 //===========================================================
@@ -601,25 +614,25 @@ pub(crate) unsafe fn SV_AddOperatorCommands() {
     }
     st.operator_commands = true;
 
-    Cmd_AddCommand(c!("heartbeat"), Some(SV_Heartbeat_f));
-    Cmd_AddCommand(c!("kick"), Some(SV_Kick_f));
-    Cmd_AddCommand(c!("banUser"), Some(SV_Ban_f));
-    Cmd_AddCommand(c!("banClient"), Some(SV_BanNum_f));
-    Cmd_AddCommand(c!("clientkick"), Some(SV_KickNum_f));
-    Cmd_AddCommand(c!("status"), Some(SV_Status_f));
-    Cmd_AddCommand(c!("serverinfo"), Some(SV_Serverinfo_f));
-    Cmd_AddCommand(c!("systeminfo"), Some(SV_Systeminfo_f));
-    Cmd_AddCommand(c!("dumpuser"), Some(SV_DumpUser_f));
-    Cmd_AddCommand(c!("map_restart"), Some(SV_MapRestart_f));
-    Cmd_AddCommand(c!("sectorlist"), Some(SV_SectorList_f));
-    Cmd_AddCommand(c!("map"), Some(SV_Map_f));
+    cmd_add_command(c!("heartbeat"), Some(SV_Heartbeat_f));
+    cmd_add_command(c!("kick"), Some(SV_Kick_f));
+    cmd_add_command(c!("banUser"), Some(SV_Ban_f));
+    cmd_add_command(c!("banClient"), Some(SV_BanNum_f));
+    cmd_add_command(c!("clientkick"), Some(SV_KickNum_f));
+    cmd_add_command(c!("status"), Some(SV_Status_f));
+    cmd_add_command(c!("serverinfo"), Some(SV_Serverinfo_f));
+    cmd_add_command(c!("systeminfo"), Some(SV_Systeminfo_f));
+    cmd_add_command(c!("dumpuser"), Some(SV_DumpUser_f));
+    cmd_add_command(c!("map_restart"), Some(SV_MapRestart_f));
+    cmd_add_command(c!("sectorlist"), Some(SV_SectorList_f));
+    cmd_add_command(c!("map"), Some(SV_Map_f));
     // #ifndef PRE_RELEASE_DEMO: the build never defines it
-    Cmd_AddCommand(c!("devmap"), Some(SV_Map_f));
-    Cmd_AddCommand(c!("spmap"), Some(SV_Map_f));
-    Cmd_AddCommand(c!("spdevmap"), Some(SV_Map_f));
-    Cmd_AddCommand(c!("killserver"), Some(SV_KillServer_f));
+    cmd_add_command(c!("devmap"), Some(SV_Map_f));
+    cmd_add_command(c!("spmap"), Some(SV_Map_f));
+    cmd_add_command(c!("spdevmap"), Some(SV_Map_f));
+    cmd_add_command(c!("killserver"), Some(SV_KillServer_f));
     if com_dedicated.get().integer() != 0 {
-        Cmd_AddCommand(c!("say"), Some(SV_ConSay_f));
+        cmd_add_command(c!("say"), Some(SV_ConSay_f));
     }
 }
 

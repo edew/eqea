@@ -543,7 +543,7 @@ pub unsafe fn SCR_DrawScreenField(stereoFrame: stereoFrame_t) -> ComResult<()> {
             }
             CA_DISCONNECTED => {
                 // force menu up
-                S_StopAllSounds();
+                S_StopAllSounds()?;
                 vm_call(client!().uivm, UI_SET_ACTIVE_MENU as c_int, &[UIMENU_MAIN as c_int])?;
             }
             CA_CONNECTING | CA_CHALLENGING | CA_CONNECTED => {

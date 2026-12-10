@@ -376,7 +376,7 @@ new information out of it.  This will happen at every
 gamestate, and possibly during gameplay.
 ==================
 */
-pub unsafe fn CL_SystemInfoChanged() {
+pub unsafe fn CL_SystemInfoChanged() -> ComResult<()> {
     let systemInfo: *mut c_char;
     let mut s: *const c_char;
     let mut t: *const c_char;
@@ -398,7 +398,7 @@ pub unsafe fn CL_SystemInfoChanged() {
 
     // don't set any vars when playing a demo
     if client!().clc.demoplaying != 0 {
-        return;
+        return Ok(());
     }
 
     s = Info_ValueForKey(systemInfo, c!("sv_cheats"));
@@ -409,7 +409,7 @@ pub unsafe fn CL_SystemInfoChanged() {
     // check pure server string
     s = Info_ValueForKey(systemInfo, c!("sv_paks"));
     t = Info_ValueForKey(systemInfo, c!("sv_pakNames"));
-    FS_PureServerSetLoadedPaks(s, t);
+    FS_PureServerSetLoadedPaks(s, t)?;
 
     s = Info_ValueForKey(systemInfo, c!("sv_referencedPaks"));
     t = Info_ValueForKey(systemInfo, c!("sv_referencedPakNames"));
@@ -435,6 +435,7 @@ pub unsafe fn CL_SystemInfoChanged() {
         Cvar_Set(c!("fs_game"), c!(""));
     }
     client!().cl_connectedToPureServer = c_ftoi(Cvar_VariableValue(c!("sv_pure")));
+    Ok(())
 }
 
 /*
@@ -510,10 +511,10 @@ pub unsafe fn CL_ParseGamestate(msg: &mut msg_t) -> ComResult<()> {
     client!().clc.checksumFeed = MSG_ReadLong(msg);
 
     // parse serverId and other cvars
-    CL_SystemInfoChanged();
+    CL_SystemInfoChanged()?;
 
     // reinitialize the filesystem if the game directory has changed
-    FS_ConditionalRestart(client!().clc.checksumFeed);
+    FS_ConditionalRestart(client!().clc.checksumFeed)?;
 
     // This used to call CL_StartHunkUsers, but now we enter the download state before loading the
     // cgame

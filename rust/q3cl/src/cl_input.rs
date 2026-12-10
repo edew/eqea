@@ -96,12 +96,14 @@ pub static INPUT: Global<Input> = Global::new(Input {
     in_mlooking: 0,
 });
 
-pub unsafe extern "C-unwind" fn IN_MLookDown() {
+pub unsafe fn IN_MLookDown() -> ComResult<()> {
     INPUT.get().in_mlooking = 1;
+    Ok(())
 }
 
-pub unsafe extern "C-unwind" fn IN_MLookUp() {
-    in_mlook_up(CLIENT.get())
+pub unsafe fn IN_MLookUp() -> ComResult<()> {
+    in_mlook_up(CLIENT.get());
+    Ok(())
 }
 
 pub unsafe fn in_mlook_up(ctx: &mut Client) {
@@ -227,12 +229,14 @@ pub unsafe fn CL_KeyState(key: &mut kbutton_t, frame_msec: u32) -> f32 {
 /// calling IN_KeyDown / IN_KeyUp on its button.
 macro_rules! button_commands {
     ($($down:ident $up:ident => $button:ident $([$i:literal])?;)*) => {$(
-        pub unsafe extern "C-unwind" fn $down() {
+        pub unsafe fn $down() -> ComResult<()> {
             IN_KeyDown(&mut INPUT.get().$button $([$i])?);
+            Ok(())
         }
-        pub unsafe extern "C-unwind" fn $up() {
+        pub unsafe fn $up() -> ComResult<()> {
             let i = INPUT.get();
             IN_KeyUp(&mut i.$button $([$i])?, i.frame_msec);
+            Ok(())
         }
     )*};
 }
@@ -270,8 +274,9 @@ button_commands! {
 
 }
 
-pub unsafe extern "C-unwind" fn IN_CenterView() {
-    in_center_view(CLIENT.get())
+pub unsafe fn IN_CenterView() -> ComResult<()> {
+    in_center_view(CLIENT.get());
+    Ok(())
 }
 
 pub unsafe fn in_center_view(ctx: &mut Client) {
@@ -900,66 +905,66 @@ CL_InitInput
 ============
 */
 pub unsafe fn CL_InitInput() {
-    Cmd_AddCommand(c!("centerview"), Some(IN_CenterView));
+    cmd_add_command(c!("centerview"), Some(IN_CenterView));
 
-    Cmd_AddCommand(c!("+moveup"), Some(IN_UpDown));
-    Cmd_AddCommand(c!("-moveup"), Some(IN_UpUp));
-    Cmd_AddCommand(c!("+movedown"), Some(IN_DownDown));
-    Cmd_AddCommand(c!("-movedown"), Some(IN_DownUp));
-    Cmd_AddCommand(c!("+left"), Some(IN_LeftDown));
-    Cmd_AddCommand(c!("-left"), Some(IN_LeftUp));
-    Cmd_AddCommand(c!("+right"), Some(IN_RightDown));
-    Cmd_AddCommand(c!("-right"), Some(IN_RightUp));
-    Cmd_AddCommand(c!("+forward"), Some(IN_ForwardDown));
-    Cmd_AddCommand(c!("-forward"), Some(IN_ForwardUp));
-    Cmd_AddCommand(c!("+back"), Some(IN_BackDown));
-    Cmd_AddCommand(c!("-back"), Some(IN_BackUp));
-    Cmd_AddCommand(c!("+lookup"), Some(IN_LookupDown));
-    Cmd_AddCommand(c!("-lookup"), Some(IN_LookupUp));
-    Cmd_AddCommand(c!("+lookdown"), Some(IN_LookdownDown));
-    Cmd_AddCommand(c!("-lookdown"), Some(IN_LookdownUp));
-    Cmd_AddCommand(c!("+strafe"), Some(IN_StrafeDown));
-    Cmd_AddCommand(c!("-strafe"), Some(IN_StrafeUp));
-    Cmd_AddCommand(c!("+moveleft"), Some(IN_MoveleftDown));
-    Cmd_AddCommand(c!("-moveleft"), Some(IN_MoveleftUp));
-    Cmd_AddCommand(c!("+moveright"), Some(IN_MoverightDown));
-    Cmd_AddCommand(c!("-moveright"), Some(IN_MoverightUp));
-    Cmd_AddCommand(c!("+speed"), Some(IN_SpeedDown));
-    Cmd_AddCommand(c!("-speed"), Some(IN_SpeedUp));
-    Cmd_AddCommand(c!("+attack"), Some(IN_Button0Down));
-    Cmd_AddCommand(c!("-attack"), Some(IN_Button0Up));
-    Cmd_AddCommand(c!("+button0"), Some(IN_Button0Down));
-    Cmd_AddCommand(c!("-button0"), Some(IN_Button0Up));
-    Cmd_AddCommand(c!("+button1"), Some(IN_Button1Down));
-    Cmd_AddCommand(c!("-button1"), Some(IN_Button1Up));
-    Cmd_AddCommand(c!("+button2"), Some(IN_Button2Down));
-    Cmd_AddCommand(c!("-button2"), Some(IN_Button2Up));
-    Cmd_AddCommand(c!("+button3"), Some(IN_Button3Down));
-    Cmd_AddCommand(c!("-button3"), Some(IN_Button3Up));
-    Cmd_AddCommand(c!("+button4"), Some(IN_Button4Down));
-    Cmd_AddCommand(c!("-button4"), Some(IN_Button4Up));
-    Cmd_AddCommand(c!("+button5"), Some(IN_Button5Down));
-    Cmd_AddCommand(c!("-button5"), Some(IN_Button5Up));
-    Cmd_AddCommand(c!("+button6"), Some(IN_Button6Down));
-    Cmd_AddCommand(c!("-button6"), Some(IN_Button6Up));
-    Cmd_AddCommand(c!("+button7"), Some(IN_Button7Down));
-    Cmd_AddCommand(c!("-button7"), Some(IN_Button7Up));
-    Cmd_AddCommand(c!("+button8"), Some(IN_Button8Down));
-    Cmd_AddCommand(c!("-button8"), Some(IN_Button8Up));
-    Cmd_AddCommand(c!("+button9"), Some(IN_Button9Down));
-    Cmd_AddCommand(c!("-button9"), Some(IN_Button9Up));
-    Cmd_AddCommand(c!("+button10"), Some(IN_Button10Down));
-    Cmd_AddCommand(c!("-button10"), Some(IN_Button10Up));
-    Cmd_AddCommand(c!("+button11"), Some(IN_Button11Down));
-    Cmd_AddCommand(c!("-button11"), Some(IN_Button11Up));
-    Cmd_AddCommand(c!("+button12"), Some(IN_Button12Down));
-    Cmd_AddCommand(c!("-button12"), Some(IN_Button12Up));
-    Cmd_AddCommand(c!("+button13"), Some(IN_Button13Down));
-    Cmd_AddCommand(c!("-button13"), Some(IN_Button13Up));
-    Cmd_AddCommand(c!("+button14"), Some(IN_Button14Down));
-    Cmd_AddCommand(c!("-button14"), Some(IN_Button14Up));
-    Cmd_AddCommand(c!("+mlook"), Some(IN_MLookDown));
-    Cmd_AddCommand(c!("-mlook"), Some(IN_MLookUp));
+    cmd_add_command(c!("+moveup"), Some(IN_UpDown));
+    cmd_add_command(c!("-moveup"), Some(IN_UpUp));
+    cmd_add_command(c!("+movedown"), Some(IN_DownDown));
+    cmd_add_command(c!("-movedown"), Some(IN_DownUp));
+    cmd_add_command(c!("+left"), Some(IN_LeftDown));
+    cmd_add_command(c!("-left"), Some(IN_LeftUp));
+    cmd_add_command(c!("+right"), Some(IN_RightDown));
+    cmd_add_command(c!("-right"), Some(IN_RightUp));
+    cmd_add_command(c!("+forward"), Some(IN_ForwardDown));
+    cmd_add_command(c!("-forward"), Some(IN_ForwardUp));
+    cmd_add_command(c!("+back"), Some(IN_BackDown));
+    cmd_add_command(c!("-back"), Some(IN_BackUp));
+    cmd_add_command(c!("+lookup"), Some(IN_LookupDown));
+    cmd_add_command(c!("-lookup"), Some(IN_LookupUp));
+    cmd_add_command(c!("+lookdown"), Some(IN_LookdownDown));
+    cmd_add_command(c!("-lookdown"), Some(IN_LookdownUp));
+    cmd_add_command(c!("+strafe"), Some(IN_StrafeDown));
+    cmd_add_command(c!("-strafe"), Some(IN_StrafeUp));
+    cmd_add_command(c!("+moveleft"), Some(IN_MoveleftDown));
+    cmd_add_command(c!("-moveleft"), Some(IN_MoveleftUp));
+    cmd_add_command(c!("+moveright"), Some(IN_MoverightDown));
+    cmd_add_command(c!("-moveright"), Some(IN_MoverightUp));
+    cmd_add_command(c!("+speed"), Some(IN_SpeedDown));
+    cmd_add_command(c!("-speed"), Some(IN_SpeedUp));
+    cmd_add_command(c!("+attack"), Some(IN_Button0Down));
+    cmd_add_command(c!("-attack"), Some(IN_Button0Up));
+    cmd_add_command(c!("+button0"), Some(IN_Button0Down));
+    cmd_add_command(c!("-button0"), Some(IN_Button0Up));
+    cmd_add_command(c!("+button1"), Some(IN_Button1Down));
+    cmd_add_command(c!("-button1"), Some(IN_Button1Up));
+    cmd_add_command(c!("+button2"), Some(IN_Button2Down));
+    cmd_add_command(c!("-button2"), Some(IN_Button2Up));
+    cmd_add_command(c!("+button3"), Some(IN_Button3Down));
+    cmd_add_command(c!("-button3"), Some(IN_Button3Up));
+    cmd_add_command(c!("+button4"), Some(IN_Button4Down));
+    cmd_add_command(c!("-button4"), Some(IN_Button4Up));
+    cmd_add_command(c!("+button5"), Some(IN_Button5Down));
+    cmd_add_command(c!("-button5"), Some(IN_Button5Up));
+    cmd_add_command(c!("+button6"), Some(IN_Button6Down));
+    cmd_add_command(c!("-button6"), Some(IN_Button6Up));
+    cmd_add_command(c!("+button7"), Some(IN_Button7Down));
+    cmd_add_command(c!("-button7"), Some(IN_Button7Up));
+    cmd_add_command(c!("+button8"), Some(IN_Button8Down));
+    cmd_add_command(c!("-button8"), Some(IN_Button8Up));
+    cmd_add_command(c!("+button9"), Some(IN_Button9Down));
+    cmd_add_command(c!("-button9"), Some(IN_Button9Up));
+    cmd_add_command(c!("+button10"), Some(IN_Button10Down));
+    cmd_add_command(c!("-button10"), Some(IN_Button10Up));
+    cmd_add_command(c!("+button11"), Some(IN_Button11Down));
+    cmd_add_command(c!("-button11"), Some(IN_Button11Up));
+    cmd_add_command(c!("+button12"), Some(IN_Button12Down));
+    cmd_add_command(c!("-button12"), Some(IN_Button12Up));
+    cmd_add_command(c!("+button13"), Some(IN_Button13Down));
+    cmd_add_command(c!("-button13"), Some(IN_Button13Up));
+    cmd_add_command(c!("+button14"), Some(IN_Button14Down));
+    cmd_add_command(c!("-button14"), Some(IN_Button14Up));
+    cmd_add_command(c!("+mlook"), Some(IN_MLookDown));
+    cmd_add_command(c!("-mlook"), Some(IN_MLookUp));
 
     cl_nodelta.set(CvarRef::from_ptr(Cvar_Get(c!("cl_nodelta"), c!("0"), 0)));
     cl_debugMove.set(CvarRef::from_ptr(Cvar_Get(c!("cl_debugMove"), c!("0"), 0)));

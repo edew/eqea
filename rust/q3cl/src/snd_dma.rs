@@ -35,6 +35,7 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
 use q3shared::cvar::{CvarCell, CvarRef};
+use q3shared::error::ComResult;
 use std::ffi::{c_char, c_int, c_uint, c_void};
 use std::mem::size_of;
 
@@ -176,8 +177,9 @@ unsafe fn loop_sound<'a>(snd: &mut Sound, entityNum: c_int) -> Option<&'a mut lo
 // User-setable variables
 // ====================================================================
 
-pub unsafe extern "C-unwind" fn S_SoundInfo_f() {
-    sound_info_f(SOUND.get())
+pub unsafe fn S_SoundInfo_f() -> ComResult<()> {
+    sound_info_f(SOUND.get());
+    Ok(())
 }
 
 unsafe fn sound_info_f(snd: &mut Sound) {
@@ -229,11 +231,11 @@ unsafe fn init(snd: &mut Sound) {
         return;
     }
 
-    Cmd_AddCommand(c!("play"), Some(S_Play_f));
-    Cmd_AddCommand(c!("music"), Some(S_Music_f));
-    Cmd_AddCommand(c!("s_list"), Some(S_SoundList_f));
-    Cmd_AddCommand(c!("s_info"), Some(S_SoundInfo_f));
-    Cmd_AddCommand(c!("s_stop"), Some(S_StopAllSounds));
+    cmd_add_command(c!("play"), Some(S_Play_f));
+    cmd_add_command(c!("music"), Some(S_Music_f));
+    cmd_add_command(c!("s_list"), Some(S_SoundList_f));
+    cmd_add_command(c!("s_info"), Some(S_SoundInfo_f));
+    cmd_add_command(c!("s_stop"), Some(S_StopAllSounds));
 
     let r = SNDDMA_Init();
     com_printf!(c!("------------------------------------\n"));
@@ -712,8 +714,9 @@ unsafe fn clear_sound_buffer(snd: &mut Sound) {
     SNDDMA_Submit();
 }
 
-pub unsafe extern "C-unwind" fn S_StopAllSounds() {
-    stop_all_sounds(SOUND.get())
+pub unsafe fn S_StopAllSounds() -> ComResult<()> {
+    stop_all_sounds(SOUND.get());
+    Ok(())
 }
 
 unsafe fn stop_all_sounds(snd: &mut Sound) {
@@ -1313,8 +1316,9 @@ console functions
 ===============================================================================
 */
 
-pub unsafe extern "C-unwind" fn S_Play_f() {
-    play_f(SOUND.get())
+pub unsafe fn S_Play_f() -> ComResult<()> {
+    play_f(SOUND.get());
+    Ok(())
 }
 
 unsafe fn play_f(snd: &mut Sound) {
@@ -1335,8 +1339,9 @@ unsafe fn play_f(snd: &mut Sound) {
     }
 }
 
-pub unsafe extern "C-unwind" fn S_Music_f() {
-    music_f(SOUND.get())
+pub unsafe fn S_Music_f() -> ComResult<()> {
+    music_f(SOUND.get());
+    Ok(())
 }
 
 unsafe fn music_f(snd: &mut Sound) {
@@ -1352,8 +1357,9 @@ unsafe fn music_f(snd: &mut Sound) {
     }
 }
 
-pub unsafe extern "C-unwind" fn S_SoundList_f() {
-    sound_list_f(SOUND.get())
+pub unsafe fn S_SoundList_f() -> ComResult<()> {
+    sound_list_f(SOUND.get());
+    Ok(())
 }
 
 unsafe fn sound_list_f(snd: &mut Sound) {

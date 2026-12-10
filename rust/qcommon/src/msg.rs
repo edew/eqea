@@ -8,6 +8,7 @@
 //! be id's 1.32c: a signed read whose size is not a whole number of bytes
 //! sign-extends from the wrong bit, a 32-bit out-of-band write advances
 //! `bit` by 8, MSG_ReadDeltaKey's mask has one bit too many, and so on.
+use q3shared::error::ComResult;
 use std::ffi::{c_char, c_int, CStr};
 use std::sync::LazyLock;
 
@@ -929,7 +930,9 @@ pub fn MSG_ReadDeltaPlayerstate(msg: &mut msg_t, from: Option<&playerState_t>, t
 
 /// The changeVectors command: id's field-change counts, which 1.32 never
 /// collects, so it prints nothing.
-pub extern "C-unwind" fn MSG_ReportChangeVectors_f() {}
+pub unsafe fn MSG_ReportChangeVectors_f() -> ComResult<()> {
+    Ok(())
+}
 
 /// How often each byte value appears in network traffic, from id's
 /// measurements; it seeds both Huffman trees, so it must not change.
