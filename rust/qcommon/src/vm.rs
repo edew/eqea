@@ -32,11 +32,12 @@
 #![allow(non_snake_case, non_upper_case_globals, improper_ctypes_definitions, clippy::missing_safety_doc)]
 
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
-use std::ptr::{addr_of_mut, null_mut};
+use std::ptr::null_mut;
 use std::sync::Arc;
 
 use q3shared::libc::*;
 use q3shared::q_shared::{COM_Parse, COM_StripExtension, Q_stricmp, Q_strncpyz};
+use q3shared::global::Global;
 use q3shared::{c, c_dtoi};
 
 use crate::cmd::Cmd_AddCommand;
@@ -128,14 +129,38 @@ pub struct Vm {
 
 pub static mut currentVM: *mut Vm = null_mut(); // bk001212
 pub static mut lastVM: *mut Vm = null_mut(); // bk001212
-pub static mut vm_debugLevel: c_int = 0;
 
 const MAX_VM: usize = 3;
-static mut VM_TABLE: [Vm; MAX_VM] = [Vm::EMPTY; MAX_VM];
+
+/// vm.c's state. currentVM and lastVM stay statics: the client's and the
+/// server's tests set them.
+struct VmState {
+    /// the modules; the client and server hold pointers to their Vm
+    table: [Vm; MAX_VM],
+    /// vm_debugLevel
+    debug_level: c_int,
+    /// VM_ValueToSymbol's result
+    symbol_text: [c_char; MAX_TOKEN_CHARS],
+}
+
+static VMS: Global<VmState> = Global::new(VmState {
+    table: [Vm::EMPTY; MAX_VM],
+    debug_level: 0,
+    symbol_text: [0; MAX_TOKEN_CHARS],
+});
+
+/// The state, for one step: a module call can come back into vm.c (a
+/// syscall that calls another module), so no borrow lasts across one.
+#[inline(always)]
+fn st() -> &'static mut VmState {
+    // SAFETY: see above; the engine's thread only
+    unsafe { VMS.get() }
+}
 
 #[inline]
-unsafe fn table(i: usize) -> *mut Vm {
-    (addr_of_mut!(VM_TABLE) as *mut Vm).add(i)
+fn table(i: usize) -> *mut Vm {
+    // from the array's start: the Vms stay where they are
+    st().table.as_mut_ptr().wrapping_add(i)
 }
 
 impl Vm {
@@ -366,7 +391,6 @@ impl Vm {
     /// VM_ValueToSymbol: the symbol at or before the code offset `value`,
     /// as "name" or "name+offset".
     pub fn value_to_symbol(&self, value: c_int) -> *const c_char {
-        static mut TEXT: [c_char; MAX_TOKEN_CHARS] = [0; MAX_TOKEN_CHARS];
         if self.symbols.is_empty() {
             return c!("NO SYMBOLS");
         }
@@ -382,13 +406,13 @@ impl Vm {
             return sym.name.as_ptr();
         }
 
-        // SAFETY: the one static buffer the C returns too (the engine's
-        // thread only)
+        // the one buffer the C returns too
+        let text = st().symbol_text.as_mut_ptr();
+        // SAFETY: a format and its arguments into that buffer
         unsafe {
-            let text = addr_of_mut!(TEXT) as *mut c_char;
             com_sprintf!(text, MAX_TOKEN_CHARS as c_int, c!("%s+%i"), sym.name.as_ptr(), value.wrapping_sub(sym.value));
-            text
         }
+        text
     }
 }
 
@@ -400,7 +424,7 @@ pub static mut VM_BoundsHook: Option<unsafe fn(isize, usize) -> !> = None;
 
 #[no_mangle]
 pub unsafe extern "C" fn VM_Debug(level: c_int) {
-    vm_debugLevel = level;
+    st().debug_level = level;
 }
 
 pub unsafe fn VM_Init() {
@@ -525,7 +549,7 @@ pub unsafe fn vm_call(vm: *mut Vm, callnum: c_int, args: &[c_int]) -> isize {
     currentVM = vm;
     lastVM = vm;
 
-    if vm_debugLevel != 0 {
+    if st().debug_level != 0 {
         com_printf!(c!("VM_Call( %i )\n"), callnum);
     }
 
