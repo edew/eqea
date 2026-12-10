@@ -109,7 +109,7 @@ unsafe fn InGame_Item(t: *mut menutext_s, y: c_int, id: c_int, string: *const c_
     (*t).generic.id = id;
     (*t).generic.callback = Some(InGame_Event);
     (*t).string = string as *mut c_char;
-    (*t).color = color_red.as_mut_ptr();
+    (*t).color = color_red.as_ptr().cast_mut();
     (*t).style = UI_CENTER | UI_SMALLFONT;
 }
 

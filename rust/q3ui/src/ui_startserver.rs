@@ -46,6 +46,10 @@ const ID_STARTSERVERNEXT: c_int = 18;
 #[derive(Copy, Clone)]
 pub struct startserver_t {
     pub menu: menuframework_s,
+    /// StartServer_MenuInit's mapnamebuffer
+    mapnamebuffer: [c_char; 64],
+    /// StartServer_Update's picname (the map pictures' names)
+    picname: [[c_char; 64]; MAX_MAPSPERPAGE as usize],
 
     banner: menutext_s,
     framel: menubitmap_s,
@@ -74,13 +78,12 @@ pub struct startserver_t {
 
 
 #[used]
-static mut gametype_items: [*const c_char; 5] =
-    [c!("Free For All"), c!("Team Deathmatch"), c!("Tournament"), c!("Capture the Flag"), null()];
+static gametype_items: Table<[*const c_char; 5]> = Table([c!("Free For All"), c!("Team Deathmatch"), c!("Tournament"), c!("Capture the Flag"), null()]);
 
 #[used]
-static mut gametype_remap: [c_int; 4] = [GT_FFA, GT_TEAM, GT_TOURNAMENT, GT_CTF];
+static gametype_remap: [c_int; 4] = [GT_FFA, GT_TEAM, GT_TOURNAMENT, GT_CTF];
 #[used]
-static mut gametype_remap2: [c_int; 5] = [0, 2, 0, 1, 3];
+static gametype_remap2: [c_int; 5] = [0, 2, 0, 1, 3];
 
 // use ui_servers2.c definition (punkbuster_items)
 
@@ -139,7 +142,6 @@ StartServer_Update
 =================
 */
 unsafe fn StartServer_Update(_ui: &mut Ui, s_startserver: *mut startserver_t) {
-    static mut picname: [[c_char; 64]; MAX_MAPSPERPAGE as usize] = [[0; 64]; MAX_MAPSPERPAGE as usize];
     let s = &mut *addr_of_mut!((*s_startserver));
 
     let top = s.page.wrapping_mul(MAX_MAPSPERPAGE);
@@ -150,7 +152,7 @@ unsafe fn StartServer_Update(_ui: &mut Ui, s_startserver: *mut startserver_t) {
             break;
         }
 
-        let pn = addr_of_mut!(picname[i as usize]) as *mut c_char;
+        let pn = s.picname[i as usize].as_mut_ptr();
         com_sprintf!(pn, 64, c!("levelshots/%s"), maplist(s_startserver, top + i));
 
         let iu = i as usize;
@@ -339,7 +341,7 @@ unsafe fn StartServer_LevelshotDraw(ui: &mut Ui, self_: *mut c_void) {
     x += b.width / 2;
     y += 4;
     let n = (*s_startserver).page * MAX_MAPSPERPAGE + b.generic.id - ID_PICTURES;
-    UI_DrawString(ui, x, y, maplist(s_startserver, n), UI_CENTER | UI_SMALLFONT, color_orange.as_mut_ptr());
+    UI_DrawString(ui, x, y, maplist(s_startserver, n), UI_CENTER | UI_SMALLFONT, color_orange.as_ptr().cast_mut());
 
     x = b.generic.x;
     y = b.generic.y;
@@ -379,7 +381,6 @@ StartServer_MenuInit
 =================
 */
 unsafe fn StartServer_MenuInit(ui: &mut Ui) -> Box<startserver_t> {
-    static mut mapnamebuffer: [c_char; 64] = [0; 64];
 
     // zero set all our globals
     let mut s_startserver_box: Box<startserver_t> = Box::<startserver_t>::new_zeroed().assume_init();
@@ -395,7 +396,7 @@ unsafe fn StartServer_MenuInit(ui: &mut Ui) -> Box<startserver_t> {
     s.banner.generic.x = 320;
     s.banner.generic.y = 16;
     s.banner.string = c!("GAME SERVER") as *mut c_char;
-    s.banner.color = color_white.as_mut_ptr();
+    s.banner.color = color_white.as_ptr().cast_mut();
     s.banner.style = UI_CENTER;
 
     s.framel.generic.type_ = MTYPE_BITMAP;
@@ -421,7 +422,7 @@ unsafe fn StartServer_MenuInit(ui: &mut Ui) -> Box<startserver_t> {
     s.gametype.generic.id = ID_GAMETYPE;
     s.gametype.generic.x = 320 - 24;
     s.gametype.generic.y = 368;
-    s.gametype.itemnames = addr_of_mut!(gametype_items) as *mut *const c_char;
+    s.gametype.itemnames = gametype_items.as_ptr() as *mut *const c_char;
 
     for i in 0..MAX_MAPSPERPAGE {
         let x = (i % MAX_MAPCOLS) * (128 + 8) + 188;
@@ -487,9 +488,9 @@ unsafe fn StartServer_MenuInit(ui: &mut Ui) -> Box<startserver_t> {
     s.mapname.generic.flags = QMF_CENTER_JUSTIFY | QMF_INACTIVE;
     s.mapname.generic.x = 320;
     s.mapname.generic.y = 440;
-    s.mapname.string = addr_of_mut!(mapnamebuffer) as *mut c_char;
+    s.mapname.string = s.mapnamebuffer.as_mut_ptr();
     s.mapname.style = UI_CENTER | UI_BIGFONT;
-    s.mapname.color = text_color_normal.as_mut_ptr();
+    s.mapname.color = text_color_normal.as_ptr().cast_mut();
 
     GameServer_Button(
         &mut s.back,
@@ -617,6 +618,8 @@ const PLAYER_SLOTS: c_int = 12;
 #[derive(Copy, Clone)]
 pub struct serveroptions_t {
     pub menu: menuframework_s,
+    /// ServerOptions_SetMenuItems' picname
+    picname: [c_char; 64],
 
     banner: menutext_s,
 
@@ -655,17 +658,16 @@ pub struct serveroptions_t {
 
 
 #[used]
-static mut dedicated_list: [*const c_char; 4] = [c!("No"), c!("LAN"), c!("Internet"), null()];
+static dedicated_list: Table<[*const c_char; 4]> = Table([c!("No"), c!("LAN"), c!("Internet"), null()]);
 
 #[used]
-static mut playerType_list: [*const c_char; 4] = [c!("Open"), c!("Bot"), c!("----"), null()];
+static playerType_list: Table<[*const c_char; 4]> = Table([c!("Open"), c!("Bot"), c!("----"), null()]);
 
 #[used]
-static mut playerTeam_list: [*const c_char; 3] = [c!("Blue"), c!("Red"), null()];
+static playerTeam_list: Table<[*const c_char; 3]> = Table([c!("Blue"), c!("Red"), null()]);
 
 #[used]
-static mut botSkill_list: [*const c_char; 6] =
-    [c!("I Can Win"), c!("Bring It On"), c!("Hurt Me Plenty"), c!("Hardcore"), c!("Nightmare!"), null()];
+static botSkill_list: Table<[*const c_char; 6]> = Table([c!("I Can Win"), c!("Bring It On"), c!("Hurt Me Plenty"), c!("Hardcore"), c!("Nightmare!"), null()]);
 
 /// `s_serveroptions.playerNameBuffers[n]`, unchecked as in the C.
 unsafe fn playerNameBuffer(s_serveroptions: *mut serveroptions_t, n: c_int) -> *mut c_char {
@@ -984,7 +986,7 @@ unsafe fn ServerOptions_LevelshotDraw(ui: &mut Ui, self_: *mut c_void) {
 
     x += b.width / 2;
     y += 4;
-    UI_DrawString(ui, x, y, s.mapnamebuffer.as_ptr(), UI_CENTER | UI_SMALLFONT, color_orange.as_mut_ptr());
+    UI_DrawString(ui, x, y, s.mapnamebuffer.as_ptr(), UI_CENTER | UI_SMALLFONT, color_orange.as_ptr().cast_mut());
 
     y += SMALLCHAR_HEIGHT;
     UI_DrawString(ui, 
@@ -992,7 +994,7 @@ unsafe fn ServerOptions_LevelshotDraw(ui: &mut Ui, self_: *mut c_void) {
         y,
         *gametype_items.as_ptr().offset(*gametype_remap2.as_ptr().offset(s.gametype as isize) as isize),
         UI_CENTER | UI_SMALLFONT,
-        color_orange.as_mut_ptr(),
+        color_orange.as_ptr().cast_mut(),
     );
 }
 
@@ -1085,7 +1087,6 @@ ServerOptions_SetMenuItems
 =================
 */
 unsafe fn ServerOptions_SetMenuItems(ui: &mut Ui, s_serveroptions: *mut serveroptions_t, s_startserver: *mut startserver_t) {
-    static mut picname: [c_char; 64] = [0; 64];
     let s = &mut *addr_of_mut!((*s_serveroptions));
 
     unsafe fn limit(buffer: *mut c_char, max: f32, cvar: *const c_char) {
@@ -1126,12 +1127,12 @@ unsafe fn ServerOptions_SetMenuItems(ui: &mut Ui, s_serveroptions: *mut serverop
 
     // set the map pic
     com_sprintf!(
-        addr_of_mut!(picname) as *mut c_char,
+        s.picname.as_mut_ptr(),
         64,
         c!("levelshots/%s"),
         maplist(s_startserver, (*s_startserver).currentmap),
     );
-    s.mappic.generic.name = addr_of_mut!(picname) as *mut c_char;
+    s.mappic.generic.name = s.picname.as_mut_ptr();
 
     // set the map name
     strcpy(s.mapnamebuffer.as_mut_ptr(), (*s_startserver).mapname.string);
@@ -1162,15 +1163,15 @@ unsafe fn PlayerName_Draw(ui: &mut Ui, item: *mut c_void) {
     let focus = (*s.generic.parent).cursor == s.generic.menuPosition;
 
     if s.generic.flags & QMF_GRAYED != 0 {
-        color = text_color_disabled.as_mut_ptr();
+        color = text_color_disabled.as_ptr().cast_mut();
     } else if focus {
-        color = text_color_highlight.as_mut_ptr();
+        color = text_color_highlight.as_ptr().cast_mut();
         style |= UI_PULSE;
     } else if s.generic.flags & QMF_BLINK != 0 {
-        color = text_color_highlight.as_mut_ptr();
+        color = text_color_highlight.as_ptr().cast_mut();
         style |= UI_BLINK;
     } else {
-        color = text_color_normal.as_mut_ptr();
+        color = text_color_normal.as_ptr().cast_mut();
     }
 
     if focus {
@@ -1225,7 +1226,7 @@ unsafe fn ServerOptions_MenuInit(ui: &mut Ui, s_startserver: *mut startserver_t,
     s.banner.generic.x = 320;
     s.banner.generic.y = 16;
     s.banner.string = c!("GAME SERVER") as *mut c_char;
-    s.banner.color = color_white.as_mut_ptr();
+    s.banner.color = color_white.as_ptr().cast_mut();
     s.banner.style = UI_CENTER;
 
     s.mappic.generic.type_ = MTYPE_BITMAP;
@@ -1280,7 +1281,7 @@ unsafe fn ServerOptions_MenuInit(ui: &mut Ui, s_startserver: *mut startserver_t,
         s.dedicated.generic.x = OPTIONS_X;
         s.dedicated.generic.y = y;
         s.dedicated.generic.name = c!("Dedicated:") as *mut c_char;
-        s.dedicated.itemnames = addr_of_mut!(dedicated_list) as *mut *const c_char;
+        s.dedicated.itemnames = dedicated_list.as_ptr() as *mut *const c_char;
     }
 
     if s.multiplayer != 0 {
@@ -1301,7 +1302,7 @@ unsafe fn ServerOptions_MenuInit(ui: &mut Ui, s_startserver: *mut startserver_t,
     s.punkbuster.generic.id = 0;
     s.punkbuster.generic.x = OPTIONS_X;
     s.punkbuster.generic.y = y;
-    s.punkbuster.itemnames = addr_of_mut!(punkbuster_items) as *mut *const c_char;
+    s.punkbuster.itemnames = punkbuster_items.as_ptr() as *mut *const c_char;
 
     y = 80;
     s.botSkill.generic.type_ = MTYPE_SPINCONTROL;
@@ -1310,7 +1311,7 @@ unsafe fn ServerOptions_MenuInit(ui: &mut Ui, s_startserver: *mut startserver_t,
     s.botSkill.generic.x =
         (32 + (strlen(s.botSkill.generic.name) + 2).wrapping_mul(SMALLCHAR_WIDTH as usize)) as c_int;
     s.botSkill.generic.y = y;
-    s.botSkill.itemnames = addr_of_mut!(botSkill_list) as *mut *const c_char;
+    s.botSkill.itemnames = botSkill_list.as_ptr() as *mut *const c_char;
     s.botSkill.curvalue = 1;
 
     y += 2 * SMALLCHAR_HEIGHT;
@@ -1318,7 +1319,7 @@ unsafe fn ServerOptions_MenuInit(ui: &mut Ui, s_startserver: *mut startserver_t,
     s.player0.generic.flags = QMF_SMALLFONT;
     s.player0.generic.x = 32 + SMALLCHAR_WIDTH;
     s.player0.generic.y = y;
-    s.player0.color = color_orange.as_mut_ptr();
+    s.player0.color = color_orange.as_ptr().cast_mut();
     s.player0.style = UI_LEFT | UI_SMALLFONT;
 
     for n in 0..PLAYER_SLOTS as usize {
@@ -1329,7 +1330,7 @@ unsafe fn ServerOptions_MenuInit(ui: &mut Ui, s_startserver: *mut startserver_t,
         t.generic.callback = Some(ServerOptions_Event);
         t.generic.x = 32;
         t.generic.y = y;
-        t.itemnames = addr_of_mut!(playerType_list) as *mut *const c_char;
+        t.itemnames = playerType_list.as_ptr() as *mut *const c_char;
 
         let p = &mut s.playerName[n];
         p.generic.type_ = MTYPE_TEXT;
@@ -1339,7 +1340,7 @@ unsafe fn ServerOptions_MenuInit(ui: &mut Ui, s_startserver: *mut startserver_t,
         p.generic.callback = Some(ServerOptions_PlayerNameEvent);
         p.generic.id = n as c_int;
         p.generic.ownerdraw = Some(PlayerName_Draw);
-        p.color = color_orange.as_mut_ptr();
+        p.color = color_orange.as_ptr().cast_mut();
         p.style = UI_SMALLFONT;
         p.string = s.playerNameBuffers[n].as_mut_ptr();
         p.generic.top = p.generic.y;
@@ -1352,7 +1353,7 @@ unsafe fn ServerOptions_MenuInit(ui: &mut Ui, s_startserver: *mut startserver_t,
         m.generic.flags = QMF_SMALLFONT;
         m.generic.x = 240;
         m.generic.y = y;
-        m.itemnames = addr_of_mut!(playerTeam_list) as *mut *const c_char;
+        m.itemnames = playerTeam_list.as_ptr() as *mut *const c_char;
 
         y += SMALLCHAR_HEIGHT + 4;
     }
@@ -1600,9 +1601,9 @@ unsafe fn UI_BotSelectMenu_UpdateGrid(ui: &mut Ui, botSelectInfo: *mut botSelect
             Q_CleanStr(b.botnames[i].as_mut_ptr());
             b.pics[i].generic.name = b.boticons[i].as_mut_ptr();
             if BotAlreadySelected(s_serveroptions, b.botnames[i].as_ptr()) != 0 {
-                b.picnames[i].color = color_red.as_mut_ptr();
+                b.picnames[i].color = color_red.as_ptr().cast_mut();
             } else {
-                b.picnames[i].color = color_orange.as_mut_ptr();
+                b.picnames[i].color = color_orange.as_ptr().cast_mut();
             }
             b.picbuttons[i].generic.flags &= !QMF_INACTIVE;
         } else {
@@ -1804,7 +1805,7 @@ unsafe fn UI_BotSelectMenu_Init(ui: &mut Ui, s_serveroptions: *mut serveroptions
     b.banner.generic.x = 320;
     b.banner.generic.y = 16;
     b.banner.string = c!("SELECT BOT") as *mut c_char;
-    b.banner.color = color_white.as_mut_ptr();
+    b.banner.color = color_white.as_ptr().cast_mut();
     b.banner.style = UI_CENTER;
 
     let mut y = 80;
@@ -1845,7 +1846,7 @@ unsafe fn UI_BotSelectMenu_Init(ui: &mut Ui, s_serveroptions: *mut serveroptions
             pn.generic.x = x + 32;
             pn.generic.y = y + 64;
             pn.string = b.botnames[k].as_mut_ptr();
-            pn.color = color_orange.as_mut_ptr();
+            pn.color = color_orange.as_ptr().cast_mut();
             pn.style = UI_CENTER | UI_SMALLFONT;
 
             x += 64 + 6;

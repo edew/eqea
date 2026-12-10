@@ -91,7 +91,7 @@ unsafe fn UI_DisplayOptionsMenu_Tab(t: *mut menutext_s, flags: c_uint, id: c_int
     (*t).generic.y = y;
     (*t).string = string as *mut c_char;
     (*t).style = UI_RIGHT;
-    (*t).color = color_red.as_mut_ptr();
+    (*t).color = color_red.as_ptr().cast_mut();
 }
 
 /*
@@ -115,7 +115,7 @@ unsafe fn UI_DisplayOptionsMenu_Init(ui: &mut Ui) -> Box<displayOptionsInfo_t> {
     m.banner.generic.x = 320;
     m.banner.generic.y = 16;
     m.banner.string = c!("SYSTEM SETUP") as *mut c_char;
-    m.banner.color = color_white.as_mut_ptr();
+    m.banner.color = color_white.as_ptr().cast_mut();
     m.banner.style = UI_CENTER;
 
     m.framel.generic.type_ = MTYPE_BITMAP;

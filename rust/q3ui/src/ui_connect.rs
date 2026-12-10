@@ -62,9 +62,9 @@ unsafe fn UI_PrintTime(buf: *mut c_char, bufsize: c_int, mut time: c_int) {
 }
 
 unsafe fn UI_DisplayDownloadInfo(ui: &mut Ui, downloadName: *const c_char) {
-    static mut dlText: [u8; 13] = *b"Downloading:\0";
-    static mut etaText: [u8; 21] = *b"Estimated time left:\0";
-    static mut xferText: [u8; 15] = *b"Transfer rate:\0";
+    static dlText: [u8; 13] = *b"Downloading:\0";
+    static etaText: [u8; 21] = *b"Estimated time left:\0";
+    static xferText: [u8; 15] = *b"Transfer rate:\0";
 
     let downloadSize: c_int;
     let downloadCount: c_int;
@@ -100,9 +100,9 @@ unsafe fn UI_DisplayDownloadInfo(ui: &mut Ui, downloadName: *const c_char) {
     }
     leftWidth += 16;
 
-    UI_DrawProportionalString(ui, 8, 128, dl, style, color_white.as_mut_ptr());
-    UI_DrawProportionalString(ui, 8, 160, eta, style, color_white.as_mut_ptr());
-    UI_DrawProportionalString(ui, 8, 224, xfer, style, color_white.as_mut_ptr());
+    UI_DrawProportionalString(ui, 8, 128, dl, style, color_white.as_ptr().cast_mut());
+    UI_DrawProportionalString(ui, 8, 160, eta, style, color_white.as_ptr().cast_mut());
+    UI_DrawProportionalString(ui, 8, 224, xfer, style, color_white.as_ptr().cast_mut());
 
     if downloadSize > 0 {
         s = va!(c!("%s (%d%%)"), downloadName, downloadCount.wrapping_mul(100) / downloadSize);
@@ -110,19 +110,19 @@ unsafe fn UI_DisplayDownloadInfo(ui: &mut Ui, downloadName: *const c_char) {
         s = downloadName;
     }
 
-    UI_DrawProportionalString(ui, leftWidth, 128, s, style, color_white.as_mut_ptr());
+    UI_DrawProportionalString(ui, leftWidth, 128, s, style, color_white.as_ptr().cast_mut());
 
     UI_ReadableSize(dlSizeBuf.as_mut_ptr(), dlSizeBuf.len() as c_int, downloadCount);
     UI_ReadableSize(totalSizeBuf.as_mut_ptr(), totalSizeBuf.len() as c_int, downloadSize);
 
     if downloadCount < 4096 || downloadTime == 0 {
-        UI_DrawProportionalString(ui, leftWidth, 160, c!("estimating"), style, color_white.as_mut_ptr());
+        UI_DrawProportionalString(ui, leftWidth, 160, c!("estimating"), style, color_white.as_ptr().cast_mut());
         UI_DrawProportionalString(ui, 
             leftWidth,
             192,
             va!(c!("(%s of %s copied)"), dlSizeBuf.as_ptr(), totalSizeBuf.as_ptr()),
             style,
-            color_white.as_mut_ptr(),
+            color_white.as_ptr().cast_mut(),
         );
     } else {
         // bk010108
@@ -150,23 +150,23 @@ unsafe fn UI_DisplayDownloadInfo(ui: &mut Ui, downloadName: *const c_char) {
             UI_PrintTime(dlTimeBuf.as_mut_ptr(), dlTimeBuf.len() as c_int, n); // bk010104
             //(n - (((downloadCount/1024) * n) / (downloadSize/1024))) * 1000);
 
-            UI_DrawProportionalString(ui, leftWidth, 160, dlTimeBuf.as_ptr(), style, color_white.as_mut_ptr());
+            UI_DrawProportionalString(ui, leftWidth, 160, dlTimeBuf.as_ptr(), style, color_white.as_ptr().cast_mut());
             UI_DrawProportionalString(ui, 
                 leftWidth,
                 192,
                 va!(c!("(%s of %s copied)"), dlSizeBuf.as_ptr(), totalSizeBuf.as_ptr()),
                 style,
-                color_white.as_mut_ptr(),
+                color_white.as_ptr().cast_mut(),
             );
         } else {
-            UI_DrawProportionalString(ui, leftWidth, 160, c!("estimating"), style, color_white.as_mut_ptr());
+            UI_DrawProportionalString(ui, leftWidth, 160, c!("estimating"), style, color_white.as_ptr().cast_mut());
             if downloadSize != 0 {
                 UI_DrawProportionalString(ui, 
                     leftWidth,
                     192,
                     va!(c!("(%s of %s copied)"), dlSizeBuf.as_ptr(), totalSizeBuf.as_ptr()),
                     style,
-                    color_white.as_mut_ptr(),
+                    color_white.as_ptr().cast_mut(),
                 );
             } else {
                 UI_DrawProportionalString(ui, 
@@ -174,13 +174,13 @@ unsafe fn UI_DisplayDownloadInfo(ui: &mut Ui, downloadName: *const c_char) {
                     192,
                     va!(c!("(%s copied)"), dlSizeBuf.as_ptr()),
                     style,
-                    color_white.as_mut_ptr(),
+                    color_white.as_ptr().cast_mut(),
                 );
             }
         }
 
         if xferRate != 0 {
-            UI_DrawProportionalString(ui, leftWidth, 224, va!(c!("%s/Sec"), xferRateBuf.as_ptr()), style, color_white.as_mut_ptr());
+            UI_DrawProportionalString(ui, leftWidth, 224, va!(c!("%s/Sec"), xferRateBuf.as_ptr()), style, color_white.as_ptr().cast_mut());
         }
     }
 }
@@ -216,7 +216,7 @@ pub unsafe fn UI_DrawConnectScreen(ui: &mut Ui, overlay: qboolean) {
             16,
             va!(c!("Loading %s"), Info_ValueForKey(info.as_ptr(), c!("mapname"))),
             UI_BIGFONT | UI_CENTER | UI_DROPSHADOW,
-            color_white.as_mut_ptr(),
+            color_white.as_ptr().cast_mut(),
         );
     }
 
@@ -225,7 +225,7 @@ pub unsafe fn UI_DrawConnectScreen(ui: &mut Ui, overlay: qboolean) {
         64,
         va!(c!("Connecting to %s"), cstate.servername.as_ptr()),
         UI_CENTER | UI_SMALLFONT | UI_DROPSHADOW,
-        menu_text_color.as_mut_ptr(),
+        menu_text_color.as_ptr().cast_mut(),
     );
     //UI_DrawProportionalString( 320, 96, "Press Esc to abort", UI_CENTER|UI_SMALLFONT|UI_DROPSHADOW, menu_text_color );
 
@@ -235,7 +235,7 @@ pub unsafe fn UI_DrawConnectScreen(ui: &mut Ui, overlay: qboolean) {
         SCREEN_HEIGHT - 32,
         Info_ValueForKey(cstate.updateInfoString.as_ptr(), c!("motd")),
         UI_CENTER | UI_SMALLFONT | UI_DROPSHADOW,
-        menu_text_color.as_mut_ptr(),
+        menu_text_color.as_ptr().cast_mut(),
     );
 
     // print any server info (server full, bad version, etc)
@@ -249,7 +249,7 @@ pub unsafe fn UI_DrawConnectScreen(ui: &mut Ui, overlay: qboolean) {
             20,
             cstate.messageString.as_ptr(),
             UI_CENTER | UI_SMALLFONT | UI_DROPSHADOW,
-            menu_text_color.as_mut_ptr(),
+            menu_text_color.as_ptr().cast_mut(),
         );
     }
 
@@ -281,7 +281,7 @@ pub unsafe fn UI_DrawConnectScreen(ui: &mut Ui, overlay: qboolean) {
         _ => return,
     }
 
-    UI_DrawProportionalString(ui, 320, 128, s, UI_CENTER | UI_SMALLFONT | UI_DROPSHADOW, color_white.as_mut_ptr());
+    UI_DrawProportionalString(ui, 320, 128, s, UI_CENTER | UI_SMALLFONT | UI_DROPSHADOW, color_white.as_ptr().cast_mut());
 
     // password required / connection rejected information goes here
 }

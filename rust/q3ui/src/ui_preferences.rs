@@ -53,8 +53,7 @@ pub struct preferences_t {
 }
 
 
-static mut teamoverlay_names: [*const c_char; 5] =
-    [c!("off"), c!("upper right"), c!("lower right"), c!("lower left"), null()];
+static teamoverlay_names: Table<[*const c_char; 5]> = Table([c!("off"), c!("upper right"), c!("lower right"), c!("lower left"), null()]);
 
 unsafe fn Preferences_SetMenuItems(s_preferences: *mut preferences_t) {
     let p = &mut (*s_preferences);
@@ -144,15 +143,15 @@ unsafe fn Crosshair_Draw(ui: &mut Ui, self_: *mut c_void) {
     focus = (*(*s).generic.parent).cursor == (*s).generic.menuPosition;
 
     if (*s).generic.flags & QMF_GRAYED != 0 {
-        color = text_color_disabled.as_mut_ptr();
+        color = text_color_disabled.as_ptr().cast_mut();
     } else if focus {
-        color = text_color_highlight.as_mut_ptr();
+        color = text_color_highlight.as_ptr().cast_mut();
         style |= UI_PULSE;
     } else if (*s).generic.flags & QMF_BLINK != 0 {
-        color = text_color_highlight.as_mut_ptr();
+        color = text_color_highlight.as_ptr().cast_mut();
         style |= UI_BLINK;
     } else {
-        color = text_color_normal.as_mut_ptr();
+        color = text_color_normal.as_ptr().cast_mut();
     }
 
     if focus {
@@ -208,7 +207,7 @@ unsafe fn Preferences_MenuInit() -> Box<preferences_t> {
     m.banner.generic.x = 320;
     m.banner.generic.y = 16;
     m.banner.string = c!("GAME OPTIONS") as *mut c_char;
-    m.banner.color = color_white.as_mut_ptr();
+    m.banner.color = color_white.as_ptr().cast_mut();
     m.banner.style = UI_CENTER;
 
     m.framel.generic.type_ = MTYPE_BITMAP;
@@ -273,7 +272,7 @@ unsafe fn Preferences_MenuInit() -> Box<preferences_t> {
     m.drawteamoverlay.generic.id = ID_DRAWTEAMOVERLAY;
     m.drawteamoverlay.generic.x = PREFERENCES_X_POS;
     m.drawteamoverlay.generic.y = y;
-    m.drawteamoverlay.itemnames = teamoverlay_names.as_mut_ptr();
+    m.drawteamoverlay.itemnames = teamoverlay_names.as_ptr().cast_mut();
 
     y += BIGCHAR_HEIGHT + 2;
     Preferences_Radio(&mut m.allowdownload, c!("Automatic Downloading:"), ID_ALLOWDOWNLOAD, y);

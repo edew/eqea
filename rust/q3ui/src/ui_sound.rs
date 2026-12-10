@@ -20,7 +20,7 @@ const ID_QUALITY: c_int = 16;
 //#define ID_A3D				17
 const ID_BACK: c_int = 18;
 
-static mut quality_items: [*const c_char; 3] = [c!("Low"), c!("High"), null()];
+static quality_items: Table<[*const c_char; 3]> = Table([c!("Low"), c!("High"), null()]);
 
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -109,7 +109,7 @@ unsafe fn UI_SoundOptionsMenu_Tab(t: *mut menutext_s, flags: c_uint, id: c_int, 
     (*t).generic.y = y;
     (*t).string = string as *mut c_char;
     (*t).style = UI_RIGHT;
-    (*t).color = color_red.as_mut_ptr();
+    (*t).color = color_red.as_ptr().cast_mut();
 }
 
 /*
@@ -133,7 +133,7 @@ unsafe fn UI_SoundOptionsMenu_Init() -> Box<soundOptionsInfo_t> {
     m.banner.generic.x = 320;
     m.banner.generic.y = 16;
     m.banner.string = c!("SYSTEM SETUP") as *mut c_char;
-    m.banner.color = color_white.as_mut_ptr();
+    m.banner.color = color_white.as_ptr().cast_mut();
     m.banner.style = UI_CENTER;
 
     m.framel.generic.type_ = MTYPE_BITMAP;
@@ -205,7 +205,7 @@ unsafe fn UI_SoundOptionsMenu_Init() -> Box<soundOptionsInfo_t> {
     m.quality.generic.id = ID_QUALITY;
     m.quality.generic.x = 400;
     m.quality.generic.y = y;
-    m.quality.itemnames = quality_items.as_mut_ptr();
+    m.quality.itemnames = quality_items.as_ptr().cast_mut();
 
     // (the A3D radio button, commented out)
 

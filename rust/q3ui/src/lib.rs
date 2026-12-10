@@ -12,9 +12,10 @@
 //!   `unsafe fn`. Nothing is `#[no_mangle]` (the engine links the module
 //!   and calls dllEntry and vmMain by path, as the tests do), so rustc's
 //!   dead-code lint sees the rest.
-//!   Globals with external linkage are `pub static mut`; a
-//!   `static` global is a private `static mut` with the C's name (the
-//!   lockstep test finds both by their path in the symbol table).
+//!   The module's state is one `Global<Ui>` (ui_atoms.rs), taken once in
+//!   vmMain and passed down; each menu's state is a box on Ui's menu
+//!   stack. The C's constant tables are immutable statics with the C's
+//!   names (`Table` when they hold pointers).
 //! - A C variadic defined here (Com_Printf, Com_Error) is a call-site
 //!   macro (com_printf! ...) that formats with libc's snprintf into the
 //!   buffer of a plain function (Com_Printf_fmt ...).
@@ -49,6 +50,18 @@ pub use std::ffi::{c_char, c_double, c_float, c_int, c_long, c_schar, c_short, c
 pub use std::ptr::{addr_of, addr_of_mut, null, null_mut};
 pub use std::ffi::CStr;
 pub use q3shared::global::Global;
+
+/// A constant table holding pointers (to string literals), shareable as an
+/// immutable `static`: nothing writes through them
+pub struct Table<T>(pub T);
+// SAFETY: the tables are never written, and what they point to is static
+unsafe impl<T> Sync for Table<T> {}
+impl<T> std::ops::Deref for Table<T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        &self.0
+    }
+}
 
 pub use q3shared::libc::*;
 pub use q3shared::q_math::*;

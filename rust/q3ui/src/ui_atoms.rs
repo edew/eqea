@@ -320,7 +320,7 @@ UI_DrawProportionalString2
 =================
 */
 #[rustfmt::skip]
-static mut propMap: [[c_int; 3]; 128] = [
+static propMap: [[c_int; 3]; 128] = [
 [0, 0, -1], [0, 0, -1], [0, 0, -1], [0, 0, -1], [0, 0, -1], [0, 0, -1], [0, 0, -1], [0, 0, -1],
 [0, 0, -1], [0, 0, -1], [0, 0, -1], [0, 0, -1], [0, 0, -1], [0, 0, -1], [0, 0, -1], [0, 0, -1],
 
@@ -431,7 +431,7 @@ static mut propMap: [[c_int; 3]; 128] = [
 ];
 
 #[rustfmt::skip]
-static mut propMapB: [[c_int; 3]; 26] = [
+static propMapB: [[c_int; 3]; 26] = [
 [11, 12, 33],
 [49, 12, 31],
 [85, 12, 31],
@@ -1081,19 +1081,22 @@ pub unsafe fn UI_MouseEvent(ui: &mut Ui, dx: c_int, dy: c_int) {
 }
 
 pub unsafe fn UI_Argv(arg: c_int) -> *mut c_char {
-    static mut buffer: [c_char; MAX_STRING_CHARS as usize] = [0; MAX_STRING_CHARS as usize];
+    // the C's static buffer: the result points into it (outside Ui, which
+    // the callers hold borrowed)
+    static buffer: Global<[c_char; MAX_STRING_CHARS as usize]> = Global::new([0; MAX_STRING_CHARS as usize]);
 
-    trap_Argv(arg, &mut buffer);
+    trap_Argv(arg, buffer.get());
 
-    buffer.as_mut_ptr()
+    buffer.get().as_mut_ptr()
 }
 
 pub unsafe fn UI_Cvar_VariableString(var_name: *const c_char) -> *mut c_char {
-    static mut buffer: [c_char; MAX_STRING_CHARS as usize] = [0; MAX_STRING_CHARS as usize];
+    // as UI_Argv's
+    static buffer: Global<[c_char; MAX_STRING_CHARS as usize]> = Global::new([0; MAX_STRING_CHARS as usize]);
 
-    trap_Cvar_VariableStringBuffer(cstr_ptr(var_name), &mut buffer);
+    trap_Cvar_VariableStringBuffer(cstr_ptr(var_name), buffer.get());
 
-    buffer.as_mut_ptr()
+    buffer.get().as_mut_ptr()
 }
 
 /*

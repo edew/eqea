@@ -36,7 +36,7 @@ unsafe fn UI_CreditMenu_Draw(ui: &mut Ui) {
     // y += k * PROP_HEIGHT * PROP_SMALL_SIZE_SCALE, in double
     let adv = |y: c_int, k: f64| c_dtoi(y as f64 + k * PROP_HEIGHT as f64 * PROP_SMALL_SIZE_SCALE);
     let mut line = |y: c_int, s: *const c_char| {
-        UI_DrawProportionalString(ui, 320, y, s, UI_CENTER | UI_SMALLFONT, color_white.as_mut_ptr())
+        UI_DrawProportionalString(ui, 320, y, s, UI_CENTER | UI_SMALLFONT, color_white.as_ptr().cast_mut())
     };
 
     y = 12;
@@ -90,7 +90,7 @@ unsafe fn UI_CreditMenu_Draw(ui: &mut Ui) {
         y,
         c!("To order: 1-800-idgames     www.quake3arena.com     www.idsoftware.com"),
         UI_CENTER | UI_SMALLFONT,
-        color_red.as_mut_ptr(),
+        color_red.as_ptr().cast_mut(),
     );
     y += SMALLCHAR_HEIGHT;
     UI_DrawString(ui, 
@@ -98,7 +98,7 @@ unsafe fn UI_CreditMenu_Draw(ui: &mut Ui) {
         y,
         c!("Quake III Arena(c) 1999-2000, Id Software, Inc.  All Rights Reserved"),
         UI_CENTER | UI_SMALLFONT,
-        color_red.as_mut_ptr(),
+        color_red.as_ptr().cast_mut(),
     );
 }
 

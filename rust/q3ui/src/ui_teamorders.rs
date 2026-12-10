@@ -32,7 +32,7 @@ pub struct teamOrdersMenuInfo_t {
 
 const NUM_CTF_ORDERS: c_int = 7;
 #[used]
-static mut ctfOrders: [*const c_char; 8] = [
+static ctfOrders: Table<[*const c_char; 8]> = Table([
     c!("I Am the Leader"),
     c!("Defend the Base"),
     c!("Follow Me"),
@@ -41,9 +41,9 @@ static mut ctfOrders: [*const c_char; 8] = [
     c!("Report"),
     c!("I Relinquish Command"),
     null(),
-];
+]);
 #[used]
-static mut ctfMessages: [*const c_char; 8] = [
+static ctfMessages: Table<[*const c_char; 8]> = Table([
     c!("i am the leader"),
     c!("%s defend the base"),
     c!("%s follow me"),
@@ -52,11 +52,11 @@ static mut ctfMessages: [*const c_char; 8] = [
     c!("%s report"),
     c!("i stop being the leader"),
     null(),
-];
+]);
 
 const NUM_TEAM_ORDERS: c_int = 6;
 #[used]
-static mut teamOrders: [*const c_char; 7] = [
+static teamOrders: Table<[*const c_char; 7]> = Table([
     c!("I Am the Leader"),
     c!("Follow Me"),
     c!("Roam"),
@@ -64,9 +64,9 @@ static mut teamOrders: [*const c_char; 7] = [
     c!("Report"),
     c!("I Relinquish Command"),
     null(),
-];
+]);
 #[used]
-static mut teamMessages: [*const c_char; 7] = [
+static teamMessages: Table<[*const c_char; 7]> = Table([
     c!("i am the leader"),
     c!("%s follow me"),
     c!("%s roam"),
@@ -74,7 +74,7 @@ static mut teamMessages: [*const c_char; 7] = [
     c!("%s report"),
     c!("i stop being the leader"),
     null(),
-];
+]);
 
 /*
 ===============
@@ -99,12 +99,12 @@ unsafe fn UI_TeamOrdersMenu_SetList(teamOrdersMenuInfo: *mut teamOrdersMenuInfo_
         ID_LIST_CTF_ORDERS => {
             t.list.generic.id = id;
             t.list.numitems = NUM_CTF_ORDERS;
-            t.list.itemnames = ctfOrders.as_mut_ptr();
+            t.list.itemnames = ctfOrders.as_ptr().cast_mut();
         }
         ID_LIST_TEAM_ORDERS => {
             t.list.generic.id = id;
             t.list.numitems = NUM_TEAM_ORDERS;
-            t.list.itemnames = teamOrders.as_mut_ptr();
+            t.list.itemnames = teamOrders.as_ptr().cast_mut();
         }
         // default: ID_LIST_BOTS
         _ => {
@@ -190,12 +190,12 @@ unsafe fn UI_TeamOrdersMenu_ListDraw(ui: &mut Ui, self_: *mut c_void) {
         let mut style = UI_LEFT | UI_SMALLFONT | UI_CENTER;
         let color;
         if i == l.curvalue {
-            color = color_yellow.as_mut_ptr();
+            color = color_yellow.as_ptr().cast_mut();
             if hasfocus {
                 style |= UI_PULSE;
             }
         } else {
-            color = color_orange.as_mut_ptr();
+            color = color_orange.as_ptr().cast_mut();
         }
 
         UI_DrawProportionalString(ui, x, y, *l.itemnames.offset(i as isize), style, color);
@@ -320,7 +320,7 @@ unsafe fn UI_TeamOrdersMenu_Init() -> Box<teamOrdersMenuInfo_t> {
     t.banner.generic.x = 320;
     t.banner.generic.y = 16;
     t.banner.string = c!("TEAM ORDERS") as *mut c_char;
-    t.banner.color = color_white.as_mut_ptr();
+    t.banner.color = color_white.as_ptr().cast_mut();
     t.banner.style = UI_CENTER;
 
     t.frame.generic.type_ = MTYPE_BITMAP;

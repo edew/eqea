@@ -75,30 +75,30 @@ const GAMES_TOURNEY: c_int = 3;
 const GAMES_CTF: c_int = 4;
 
 #[used]
-static mut master_items: [*const c_char; 4] = [c!("Local"), c!("Internet"), c!("Favorites"), null()];
+static master_items: Table<[*const c_char; 4]> = Table([c!("Local"), c!("Internet"), c!("Favorites"), null()]);
 
 #[used]
-static mut servertype_items: [*const c_char; 6] = [
+static servertype_items: Table<[*const c_char; 6]> = Table([
     c!("All"),
     c!("Free For All"),
     c!("Team Deathmatch"),
     c!("Tournament"),
     c!("Capture the Flag"),
     null(),
-];
+]);
 
 #[used]
-static mut sortkey_items: [*const c_char; 6] = [
+static sortkey_items: Table<[*const c_char; 6]> = Table([
     c!("Server Name"),
     c!("Map Name"),
     c!("Open Player Spots"),
     c!("Game Type"),
     c!("Ping Time"),
     null(),
-];
+]);
 
 #[used]
-static mut gamenames: [*mut c_char; 14] = [
+static gamenames: Table<[*mut c_char; 14]> = Table([
     c!("DM ") as *mut c_char,            // deathmatch
     c!("1v1") as *mut c_char,            // tournament
     c!("SP ") as *mut c_char,            // single player
@@ -113,15 +113,14 @@ static mut gamenames: [*mut c_char; 14] = [
     c!("OSP") as *mut c_char,            // Orange Smoothie Productions
     c!("???") as *mut c_char,            // unknown
     null_mut(),
-];
+]);
 
 #[used]
-static mut netnames: [*mut c_char; 4] =
-    [c!("???") as *mut c_char, c!("UDP") as *mut c_char, c!("IPX") as *mut c_char, null_mut()];
+static netnames: Table<[*mut c_char; 4]> = Table([c!("???") as *mut c_char, c!("UDP") as *mut c_char, c!("IPX") as *mut c_char, null_mut()]);
 
 const QUAKE3WORLD_MESSAGE: &[u8] = b"Visit www.quake3world.com - News, Community, Events, Files\0";
 #[used]
-static mut quake3worldMessage: [c_char; QUAKE3WORLD_MESSAGE.len()] = {
+static quake3worldMessage: [c_char; QUAKE3WORLD_MESSAGE.len()] = {
     let mut a = [0 as c_char; QUAKE3WORLD_MESSAGE.len()];
     let mut i = 0;
     while i < a.len() {
@@ -132,16 +131,16 @@ static mut quake3worldMessage: [c_char; QUAKE3WORLD_MESSAGE.len()] = {
 };
 
 #[used]
-pub static mut punkbuster_items: [*const c_char; 3] = [c!("Disabled"), c!("Enabled"), null()];
+pub static punkbuster_items: Table<[*const c_char; 3]> = Table([c!("Disabled"), c!("Enabled"), null()]);
 
 #[used]
-pub static mut punkbuster_msg: [*const c_char; 5] = [
+pub static punkbuster_msg: Table<[*const c_char; 5]> = Table([
     c!("PunkBuster will be"),
     c!("disabled the next time"),
     c!("Quake III Arena"),
     c!("is started."),
     null(),
-];
+]);
 
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -178,6 +177,10 @@ struct table_t {
 #[derive(Copy, Clone)]
 pub struct arenaservers_t {
     pub menu: menuframework_s,
+    /// ArenaServers_MenuInit's statusbuffer
+    statusbuffer: [c_char; MAX_STATUSLENGTH as usize],
+    /// ArenaServers_UpdatePicture's picname
+    picname: [c_char; 64],
 
     banner: menutext_s,
 
@@ -366,7 +369,6 @@ ArenaServers_UpdatePicture
 =================
 */
 unsafe fn ArenaServers_UpdatePicture(g_arenaservers: *mut arenaservers_t) {
-    static mut picname: [c_char; 64] = [0; 64];
 
     if (*g_arenaservers).list.numitems == 0 {
         (*g_arenaservers).mappic.generic.name = null_mut();
@@ -374,12 +376,12 @@ unsafe fn ArenaServers_UpdatePicture(g_arenaservers: *mut arenaservers_t) {
         let servernodeptr =
             (*(*g_arenaservers).table.as_ptr().offset((*g_arenaservers).list.curvalue as isize)).servernode;
         com_sprintf!(
-            addr_of_mut!(picname) as *mut c_char,
+            (*g_arenaservers).picname.as_mut_ptr(),
             64,
             c!("levelshots/%s.tga"),
             (*servernodeptr).mapname.as_ptr(),
         );
-        (*g_arenaservers).mappic.generic.name = addr_of_mut!(picname) as *mut c_char;
+        (*g_arenaservers).mappic.generic.name = (*g_arenaservers).picname.as_mut_ptr();
     }
 
     // force shader update during draw
@@ -421,7 +423,7 @@ unsafe fn ArenaServers_UpdateMenu(ui: &mut Ui, g_arenaservers: *mut arenaservers
 
             // update status bar
             if ui.servers.g_servertype == AS_GLOBAL || ui.servers.g_servertype == AS_MPLAYER {
-                g.statusbar.string = addr_of_mut!(quake3worldMessage) as *mut c_char;
+                g.statusbar.string = quake3worldMessage.as_ptr().cast_mut();
             } else {
                 g.statusbar.string = c!("") as *mut c_char;
             }
@@ -451,7 +453,7 @@ unsafe fn ArenaServers_UpdateMenu(ui: &mut Ui, g_arenaservers: *mut arenaservers
 
             // update status bar
             if ui.servers.g_servertype == AS_GLOBAL || ui.servers.g_servertype == AS_MPLAYER {
-                g.statusbar.string = addr_of_mut!(quake3worldMessage) as *mut c_char;
+                g.statusbar.string = quake3worldMessage.as_ptr().cast_mut();
             } else {
                 g.statusbar.string = c!("") as *mut c_char;
             }
@@ -1190,7 +1192,7 @@ unsafe fn Punkbuster_ConfirmDisable(ui: &mut Ui, result: qboolean) {
     let g_arenaservers: *mut arenaservers_t = ui.menu::<arenaservers_t>();
     if result != 0 {
         trap_SetPbClStatus(0);
-        UI_Message(ui, addr_of_mut!(punkbuster_msg) as *mut *const c_char);
+        UI_Message(ui, punkbuster_msg.as_ptr() as *mut *const c_char);
     }
     (*g_arenaservers).punkbuster.curvalue = c_ftoi(Com_Clamp(0.0, 1.0, trap_Cvar_VariableValue(c"cl_punkbuster")));
 }
@@ -1378,7 +1380,6 @@ ArenaServers_MenuInit
 =================
 */
 unsafe fn ArenaServers_MenuInit(ui: &mut Ui) -> Box<arenaservers_t> {
-    static mut statusbuffer: [c_char; MAX_STATUSLENGTH as usize] = [0; MAX_STATUSLENGTH as usize];
 
     // zero set all our globals
     let mut g_arenaservers_box: Box<arenaservers_t> = Box::<arenaservers_t>::new_zeroed().assume_init();
@@ -1398,19 +1399,19 @@ unsafe fn ArenaServers_MenuInit(ui: &mut Ui) -> Box<arenaservers_t> {
     g.banner.generic.y = 16;
     g.banner.string = c!("ARENA SERVERS") as *mut c_char;
     g.banner.style = UI_CENTER;
-    g.banner.color = color_white.as_mut_ptr();
+    g.banner.color = color_white.as_ptr().cast_mut();
 
     let mut y = 80;
     ArenaServers_Filter(&mut g.master.generic, MTYPE_SPINCONTROL, c!("Servers:"), ID_MASTER, y);
-    g.master.itemnames = addr_of_mut!(master_items) as *mut *const c_char;
+    g.master.itemnames = master_items.as_ptr() as *mut *const c_char;
 
     y += SMALLCHAR_HEIGHT;
     ArenaServers_Filter(&mut g.gametype.generic, MTYPE_SPINCONTROL, c!("Game Type:"), ID_GAMETYPE, y);
-    g.gametype.itemnames = addr_of_mut!(servertype_items) as *mut *const c_char;
+    g.gametype.itemnames = servertype_items.as_ptr() as *mut *const c_char;
 
     y += SMALLCHAR_HEIGHT;
     ArenaServers_Filter(&mut g.sortkey.generic, MTYPE_SPINCONTROL, c!("Sort By:"), ID_SORTKEY, y);
-    g.sortkey.itemnames = addr_of_mut!(sortkey_items) as *mut *const c_char;
+    g.sortkey.itemnames = sortkey_items.as_ptr() as *mut *const c_char;
 
     y += SMALLCHAR_HEIGHT;
     ArenaServers_Filter(&mut g.showfull.generic, MTYPE_RADIOBUTTON, c!("Show Full:"), ID_SHOW_FULL, y);
@@ -1473,9 +1474,9 @@ unsafe fn ArenaServers_MenuInit(ui: &mut Ui) -> Box<arenaservers_t> {
     g.status.generic.type_ = MTYPE_TEXT;
     g.status.generic.x = 320;
     g.status.generic.y = y;
-    g.status.string = addr_of_mut!(statusbuffer) as *mut c_char;
+    g.status.string = g.statusbuffer.as_mut_ptr();
     g.status.style = UI_CENTER | UI_SMALLFONT;
-    g.status.color = menu_text_color.as_mut_ptr();
+    g.status.color = menu_text_color.as_ptr().cast_mut();
 
     y += SMALLCHAR_HEIGHT;
     g.statusbar.generic.type_ = MTYPE_TEXT;
@@ -1483,7 +1484,7 @@ unsafe fn ArenaServers_MenuInit(ui: &mut Ui) -> Box<arenaservers_t> {
     g.statusbar.generic.y = y;
     g.statusbar.string = c!("") as *mut c_char;
     g.statusbar.style = UI_CENTER | UI_SMALLFONT;
-    g.statusbar.color = text_color_normal.as_mut_ptr();
+    g.statusbar.color = text_color_normal.as_ptr().cast_mut();
 
     g.remove.generic.type_ = MTYPE_BITMAP;
     g.remove.generic.name = ART_REMOVE0 as *mut c_char;
@@ -1510,7 +1511,7 @@ unsafe fn ArenaServers_MenuInit(ui: &mut Ui) -> Box<arenaservers_t> {
     g.punkbuster.generic.id = ID_PUNKBUSTER;
     g.punkbuster.generic.x = 480 + 32;
     g.punkbuster.generic.y = 144;
-    g.punkbuster.itemnames = addr_of_mut!(punkbuster_items) as *mut *const c_char;
+    g.punkbuster.itemnames = punkbuster_items.as_ptr() as *mut *const c_char;
 
     g.pblogo.generic.type_ = MTYPE_BITMAP;
     g.pblogo.generic.name = ART_PUNKBUSTER as *mut c_char;

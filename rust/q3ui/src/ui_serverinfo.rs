@@ -11,8 +11,7 @@ const SERVERINFO_BACK0: *const c_char = c!("menu/art/back_0");
 const SERVERINFO_BACK1: *const c_char = c!("menu/art/back_1");
 
 #[used] // else LLVM may fold it into a lookup table and the C's array is gone
-static mut serverinfo_artlist: [*const c_char; 5] =
-    [SERVERINFO_FRAMEL, SERVERINFO_FRAMER, SERVERINFO_BACK0, SERVERINFO_BACK1, null()];
+static serverinfo_artlist: Table<[*const c_char; 5]> = Table([SERVERINFO_FRAMEL, SERVERINFO_FRAMER, SERVERINFO_BACK0, SERVERINFO_BACK1, null()]);
 
 const ID_ADD: c_int = 100;
 const ID_BACK: c_int = 101;
@@ -121,14 +120,14 @@ unsafe fn ServerInfo_MenuDraw(ui: &mut Ui) {
             y,
             key.as_ptr(),
             UI_RIGHT | UI_SMALLFONT,
-            color_red.as_mut_ptr(),
+            color_red.as_ptr().cast_mut(),
         );
         UI_DrawString(ui, 
             c_dtoi(SCREEN_WIDTH as f64 * 0.50 + 8.0),
             y,
             value.as_ptr(),
             UI_LEFT | UI_SMALLFONT,
-            text_color_normal.as_mut_ptr(),
+            text_color_normal.as_ptr().cast_mut(),
         );
 
         y += SMALLCHAR_HEIGHT;
@@ -187,7 +186,7 @@ pub unsafe fn UI_ServerInfoMenu(ui: &mut Ui) {
     m.banner.generic.x = 320;
     m.banner.generic.y = 16;
     m.banner.string = c!("SERVER INFO") as *mut c_char;
-    m.banner.color = color_white.as_mut_ptr();
+    m.banner.color = color_white.as_ptr().cast_mut();
     m.banner.style = UI_CENTER;
 
     m.framel.generic.type_ = MTYPE_BITMAP;
@@ -214,7 +213,7 @@ pub unsafe fn UI_ServerInfoMenu(ui: &mut Ui) {
     m.add.generic.y = 371;
     m.add.string = c!("ADD TO FAVORITES") as *mut c_char;
     m.add.style = UI_CENTER | UI_SMALLFONT;
-    m.add.color = color_red.as_mut_ptr();
+    m.add.color = color_red.as_ptr().cast_mut();
     if trap_Cvar_VariableValue(c"sv_running") != 0.0 {
         m.add.generic.flags |= QMF_GRAYED;
     }

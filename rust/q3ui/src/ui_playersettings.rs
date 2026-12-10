@@ -55,12 +55,12 @@ pub struct playersettings_t {
 
 
 #[used]
-static mut gamecodetoui: [c_int; 7] = [4, 2, 3, 0, 5, 1, 6];
+static gamecodetoui: [c_int; 7] = [4, 2, 3, 0, 5, 1, 6];
 #[used]
-static mut uitogamecode: [c_int; 7] = [4, 6, 2, 3, 1, 5, 7];
+static uitogamecode: [c_int; 7] = [4, 6, 2, 3, 1, 5, 7];
 
 #[used]
-static mut handicap_items: [*const c_char; 21] = [
+static handicap_items: Table<[*const c_char; 21]> = Table([
     c!("None"),
     c!("95"),
     c!("90"),
@@ -82,7 +82,7 @@ static mut handicap_items: [*const c_char; 21] = [
     c!("10"),
     c!("5"),
     null(),
-];
+]);
 
 /*
 =================
@@ -98,10 +98,10 @@ unsafe fn PlayerSettings_DrawName(ui: &mut Ui, self_: *mut c_void) {
     let focus = (*f.generic.parent).cursor == f.generic.menuPosition;
 
     let mut style = UI_LEFT | UI_SMALLFONT;
-    let mut color: *mut f32 = text_color_normal.as_mut_ptr();
+    let mut color: *mut f32 = text_color_normal.as_ptr().cast_mut();
     if focus {
         style |= UI_PULSE;
-        color = text_color_highlight.as_mut_ptr();
+        color = text_color_highlight.as_ptr().cast_mut();
     }
 
     UI_DrawProportionalString(ui, basex, y, c!("Name"), style, color);
@@ -138,13 +138,13 @@ unsafe fn PlayerSettings_DrawName(ui: &mut Ui, self_: *mut c_void) {
         style &= !UI_PULSE;
         style |= UI_BLINK;
 
-        UI_DrawChar(ui, basex + f.field.cursor * SMALLCHAR_WIDTH, y, c as c_int, style, color_white.as_mut_ptr());
+        UI_DrawChar(ui, basex + f.field.cursor * SMALLCHAR_WIDTH, y, c as c_int, style, color_white.as_ptr().cast_mut());
     }
 
     // draw at bottom also using proportional font
     Q_strncpyz(name.as_mut_ptr(), f.field.buffer.as_ptr(), name.len() as c_int);
     Q_CleanStr(name.as_mut_ptr());
-    UI_DrawProportionalString(ui, 320, 440, name.as_ptr(), UI_CENTER | UI_BIGFONT, text_color_normal.as_mut_ptr());
+    UI_DrawProportionalString(ui, 320, 440, name.as_ptr(), UI_CENTER | UI_BIGFONT, text_color_normal.as_ptr().cast_mut());
 }
 
 /*
@@ -157,10 +157,10 @@ unsafe fn PlayerSettings_DrawHandicap(ui: &mut Ui, self_: *mut c_void) {
     let focus = (*item.generic.parent).cursor == item.generic.menuPosition;
 
     let mut style = UI_LEFT | UI_SMALLFONT;
-    let mut color: *mut f32 = text_color_normal.as_mut_ptr();
+    let mut color: *mut f32 = text_color_normal.as_ptr().cast_mut();
     if focus {
         style |= UI_PULSE;
-        color = text_color_highlight.as_mut_ptr();
+        color = text_color_highlight.as_ptr().cast_mut();
     }
 
     UI_DrawProportionalString(ui, item.generic.x, item.generic.y, c!("Handicap"), style, color);
@@ -184,10 +184,10 @@ unsafe fn PlayerSettings_DrawEffects(ui: &mut Ui, self_: *mut c_void) {
     let focus = (*item.generic.parent).cursor == item.generic.menuPosition;
 
     let mut style = UI_LEFT | UI_SMALLFONT;
-    let mut color: *mut f32 = text_color_normal.as_mut_ptr();
+    let mut color: *mut f32 = text_color_normal.as_ptr().cast_mut();
     if focus {
         style |= UI_PULSE;
-        color = text_color_highlight.as_mut_ptr();
+        color = text_color_highlight.as_ptr().cast_mut();
     }
 
     UI_DrawProportionalString(ui, item.generic.x, item.generic.y, c!("Effects"), style, color);
@@ -375,7 +375,7 @@ unsafe fn PlayerSettings_MenuInit(ui: &mut Ui) -> Box<playersettings_t> {
     s.banner.generic.x = 320;
     s.banner.generic.y = 16;
     s.banner.string = c!("PLAYER SETTINGS") as *mut c_char;
-    s.banner.color = color_white.as_mut_ptr();
+    s.banner.color = color_white.as_ptr().cast_mut();
     s.banner.style = UI_CENTER;
 
     s.framel.generic.type_ = MTYPE_BITMAP;

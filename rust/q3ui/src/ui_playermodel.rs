@@ -19,7 +19,7 @@ const MODEL_ARROWSR: *const c_char = c!("menu/art/gs_arrows_r");
 const LOW_MEMORY: c_int = 5 * 1024 * 1024;
 
 #[used]
-static mut playermodel_artlist: [*mut c_char; 11] = [
+static playermodel_artlist: Table<[*mut c_char; 11]> = Table([
     MODEL_BACK0 as *mut c_char,
     MODEL_BACK1 as *mut c_char,
     MODEL_SELECT as *mut c_char,
@@ -31,7 +31,7 @@ static mut playermodel_artlist: [*mut c_char; 11] = [
     MODEL_ARROWSL as *mut c_char,
     MODEL_ARROWSR as *mut c_char,
     null_mut(),
-];
+]);
 
 const PLAYERGRID_COLS: c_int = 4;
 const PLAYERGRID_ROWS: c_int = 4;
@@ -48,6 +48,8 @@ const ID_BACK: c_int = 102;
 #[derive(Copy, Clone)]
 pub struct playermodel_t {
     pub menu: menuframework_s,
+    /// PlayerModel_MenuInit's playername, modelname and skinname
+    names: [[c_char; 32]; 3],
     pics: [menubitmap_s; MAX_MODELSPERPAGE as usize],
     picbuttons: [menubitmap_s; MAX_MODELSPERPAGE as usize],
     framel: menubitmap_s,
@@ -329,7 +331,7 @@ unsafe fn PlayerModel_DrawPlayer(ui: &mut Ui, self_: *mut c_void) {
     let b = &mut *(self_ as *mut menubitmap_s);
 
     if trap_MemoryRemaining() <= LOW_MEMORY {
-        UI_DrawProportionalString(ui, b.generic.x, b.generic.y + b.height / 2, c!("LOW MEMORY"), UI_LEFT, color_red.as_mut_ptr());
+        UI_DrawProportionalString(ui, b.generic.x, b.generic.y + b.height / 2, c!("LOW MEMORY"), UI_LEFT, color_red.as_ptr().cast_mut());
         return;
     }
 
@@ -461,9 +463,6 @@ PlayerModel_MenuInit
 =================
 */
 unsafe fn PlayerModel_MenuInit(ui: &mut Ui) -> Box<playermodel_t> {
-    static mut playername: [c_char; 32] = [0; 32];
-    static mut modelname: [c_char; 32] = [0; 32];
-    static mut skinname: [c_char; 32] = [0; 32];
 
     // zero set all our globals
     let mut s_playermodel_box: Box<playermodel_t> = Box::<playermodel_t>::new_zeroed().assume_init();
@@ -480,7 +479,7 @@ unsafe fn PlayerModel_MenuInit(ui: &mut Ui) -> Box<playermodel_t> {
     s.banner.generic.x = 320;
     s.banner.generic.y = 16;
     s.banner.string = c!("PLAYER MODEL") as *mut c_char;
-    s.banner.color = color_white.as_mut_ptr();
+    s.banner.color = color_white.as_ptr().cast_mut();
     s.banner.style = UI_CENTER;
 
     s.framel.generic.type_ = MTYPE_BITMAP;
@@ -548,25 +547,25 @@ unsafe fn PlayerModel_MenuInit(ui: &mut Ui) -> Box<playermodel_t> {
     s.playername.generic.flags = QMF_CENTER_JUSTIFY | QMF_INACTIVE;
     s.playername.generic.x = 320;
     s.playername.generic.y = 440;
-    s.playername.string = addr_of_mut!(playername) as *mut c_char;
+    s.playername.string = s.names[0].as_mut_ptr();
     s.playername.style = UI_CENTER;
-    s.playername.color = text_color_normal.as_mut_ptr();
+    s.playername.color = text_color_normal.as_ptr().cast_mut();
 
     s.modelname.generic.type_ = MTYPE_PTEXT;
     s.modelname.generic.flags = QMF_CENTER_JUSTIFY | QMF_INACTIVE;
     s.modelname.generic.x = 497;
     s.modelname.generic.y = 54;
-    s.modelname.string = addr_of_mut!(modelname) as *mut c_char;
+    s.modelname.string = s.names[1].as_mut_ptr();
     s.modelname.style = UI_CENTER;
-    s.modelname.color = text_color_normal.as_mut_ptr();
+    s.modelname.color = text_color_normal.as_ptr().cast_mut();
 
     s.skinname.generic.type_ = MTYPE_PTEXT;
     s.skinname.generic.flags = QMF_CENTER_JUSTIFY | QMF_INACTIVE;
     s.skinname.generic.x = 497;
     s.skinname.generic.y = 394;
-    s.skinname.string = addr_of_mut!(skinname) as *mut c_char;
+    s.skinname.string = s.names[2].as_mut_ptr();
     s.skinname.style = UI_CENTER;
-    s.skinname.color = text_color_normal.as_mut_ptr();
+    s.skinname.color = text_color_normal.as_ptr().cast_mut();
 
     s.player.generic.type_ = MTYPE_BITMAP;
     s.player.generic.flags = QMF_INACTIVE;

@@ -102,9 +102,9 @@ unsafe fn UI_CDKeyMenu_DrawKey(ui: &mut Ui, self_: *mut c_void) {
 
     style = UI_LEFT;
     if focus {
-        color = color_yellow.as_mut_ptr();
+        color = color_yellow.as_ptr().cast_mut();
     } else {
-        color = color_orange.as_mut_ptr();
+        color = color_orange.as_ptr().cast_mut();
     }
 
     x = 320 - 8 * BIGCHAR_WIDTH;
@@ -123,7 +123,7 @@ unsafe fn UI_CDKeyMenu_DrawKey(ui: &mut Ui, self_: *mut c_void) {
         style &= !UI_PULSE;
         style |= UI_BLINK;
 
-        UI_DrawChar(ui, x + (*f).field.cursor * BIGCHAR_WIDTH, y, c as c_int, style, color_white.as_mut_ptr());
+        UI_DrawChar(ui, x + (*f).field.cursor * BIGCHAR_WIDTH, y, c as c_int, style, color_white.as_ptr().cast_mut());
     }
 
     val = UI_CDKeyMenu_PreValidateKey((*f).field.buffer.as_ptr());
@@ -133,7 +133,7 @@ unsafe fn UI_CDKeyMenu_DrawKey(ui: &mut Ui, self_: *mut c_void) {
             376,
             c!("Please enter your CD Key"),
             UI_CENTER | UI_SMALLFONT,
-            color_yellow.as_mut_ptr(),
+            color_yellow.as_ptr().cast_mut(),
         );
     } else if val == 0 {
         UI_DrawProportionalString(ui, 
@@ -141,10 +141,10 @@ unsafe fn UI_CDKeyMenu_DrawKey(ui: &mut Ui, self_: *mut c_void) {
             376,
             c!("The CD Key appears to be valid, thank you"),
             UI_CENTER | UI_SMALLFONT,
-            color_white.as_mut_ptr(),
+            color_white.as_ptr().cast_mut(),
         );
     } else {
-        UI_DrawProportionalString(ui, 320, 376, c!("The CD Key is not valid"), UI_CENTER | UI_SMALLFONT, color_red.as_mut_ptr());
+        UI_DrawProportionalString(ui, 320, 376, c!("The CD Key is not valid"), UI_CENTER | UI_SMALLFONT, color_red.as_ptr().cast_mut());
     }
 }
 
@@ -168,7 +168,7 @@ unsafe fn UI_CDKeyMenu_Init(ui: &mut Ui) -> Box<cdkeyMenuInfo_t> {
     m.banner.generic.x = 320;
     m.banner.generic.y = 16;
     m.banner.string = c!("CD KEY") as *mut c_char;
-    m.banner.color = color_white.as_mut_ptr();
+    m.banner.color = color_white.as_ptr().cast_mut();
     m.banner.style = UI_CENTER;
 
     m.frame.generic.type_ = MTYPE_BITMAP;

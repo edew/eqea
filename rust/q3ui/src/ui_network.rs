@@ -17,8 +17,7 @@ const ID_NETWORK: c_int = 13;
 const ID_RATE: c_int = 14;
 const ID_BACK: c_int = 15;
 
-static mut rate_items: [*const c_char; 6] =
-    [c!("<= 28.8K"), c!("33.6K"), c!("56K"), c!("ISDN"), c!("LAN/Cable/xDSL"), null()];
+static rate_items: Table<[*const c_char; 6]> = Table([c!("<= 28.8K"), c!("33.6K"), c!("56K"), c!("ISDN"), c!("LAN/Cable/xDSL"), null()]);
 
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -98,7 +97,7 @@ unsafe fn UI_NetworkOptionsMenu_Tab(t: *mut menutext_s, flags: c_uint, id: c_int
     (*t).generic.y = y;
     (*t).string = string as *mut c_char;
     (*t).style = UI_RIGHT;
-    (*t).color = color_red.as_mut_ptr();
+    (*t).color = color_red.as_ptr().cast_mut();
 }
 
 /*
@@ -123,7 +122,7 @@ unsafe fn UI_NetworkOptionsMenu_Init() -> Box<networkOptionsInfo_t> {
     m.banner.generic.x = 320;
     m.banner.generic.y = 16;
     m.banner.string = c!("SYSTEM SETUP") as *mut c_char;
-    m.banner.color = color_white.as_mut_ptr();
+    m.banner.color = color_white.as_ptr().cast_mut();
     m.banner.style = UI_CENTER;
 
     m.framel.generic.type_ = MTYPE_BITMAP;
@@ -173,7 +172,7 @@ unsafe fn UI_NetworkOptionsMenu_Init() -> Box<networkOptionsInfo_t> {
     m.rate.generic.id = ID_RATE;
     m.rate.generic.x = 400;
     m.rate.generic.y = y;
-    m.rate.itemnames = rate_items.as_mut_ptr();
+    m.rate.itemnames = rate_items.as_ptr().cast_mut();
 
     m.back.generic.type_ = MTYPE_BITMAP;
     m.back.generic.name = ART_BACK0;

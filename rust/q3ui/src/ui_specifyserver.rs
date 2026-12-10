@@ -20,7 +20,7 @@ const ID_SPECIFYSERVERBACK: c_int = 102;
 const ID_SPECIFYSERVERGO: c_int = 103;
 
 #[used] // else LLVM may fold it into a lookup table and the C's array is gone
-static mut specifyserver_artlist: [*const c_char; 7] = [
+static specifyserver_artlist: Table<[*const c_char; 7]> = Table([
     SPECIFYSERVER_FRAMEL,
     SPECIFYSERVER_FRAMER,
     SPECIFYSERVER_BACK0,
@@ -28,7 +28,7 @@ static mut specifyserver_artlist: [*const c_char; 7] = [
     SPECIFYSERVER_FIGHT0,
     SPECIFYSERVER_FIGHT1,
     null(),
-];
+]);
 
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -104,7 +104,7 @@ pub unsafe fn SpecifyServer_MenuInit() -> Box<specifyserver_t> {
     m.banner.generic.x = 320;
     m.banner.generic.y = 16;
     m.banner.string = c!("SPECIFY SERVER") as *mut c_char;
-    m.banner.color = color_white.as_mut_ptr();
+    m.banner.color = color_white.as_ptr().cast_mut();
     m.banner.style = UI_CENTER;
 
     m.framel.generic.type_ = MTYPE_BITMAP;

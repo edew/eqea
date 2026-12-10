@@ -46,7 +46,7 @@ pub struct cinematicsMenuInfo_t {
 
 
 #[used] // else LLVM makes it a relative lookup table and the C's array is gone
-static mut cinematics: [*const c_char; 10] = [
+static cinematics: Table<[*const c_char; 10]> = Table([
     c!("idlogo"),
     c!("intro"),
     c!("tier1"),
@@ -57,7 +57,7 @@ static mut cinematics: [*const c_char; 10] = [
     c!("tier6"),
     c!("tier7"),
     c!("end"),
-];
+]);
 
 /*
 ===============
@@ -101,7 +101,7 @@ unsafe fn UI_CinematicsMenu_Item(t: *mut menutext_s, y: c_int, id: c_int, string
     (*t).generic.id = id;
     (*t).generic.callback = Some(UI_CinematicsMenu_Event);
     (*t).string = string as *mut c_char;
-    (*t).color = color_red.as_mut_ptr();
+    (*t).color = color_red.as_ptr().cast_mut();
     (*t).style = UI_CENTER;
     if grayed {
         (*t).generic.flags |= QMF_GRAYED;
@@ -127,7 +127,7 @@ unsafe fn UI_CinematicsMenu_Init(ui: &mut Ui) -> Box<cinematicsMenuInfo_t> {
     m.banner.generic.x = 320;
     m.banner.generic.y = 16;
     m.banner.string = c!("CINEMATICS") as *mut c_char;
-    m.banner.color = color_white.as_mut_ptr();
+    m.banner.color = color_white.as_ptr().cast_mut();
     m.banner.style = UI_CENTER;
 
     m.framel.generic.type_ = MTYPE_BITMAP;

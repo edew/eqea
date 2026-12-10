@@ -93,7 +93,7 @@ unsafe fn MessageMenu_Draw(ui: &mut Ui) {
     y = 188;
     let mut i = 0;
     while !(*(*s_confirm).lines.add(i)).is_null() {
-        UI_DrawProportionalString(ui, 320, y, *(*s_confirm).lines.add(i), (*s_confirm).style, color_red.as_mut_ptr());
+        UI_DrawProportionalString(ui, 320, y, *(*s_confirm).lines.add(i), (*s_confirm).style, color_red.as_ptr().cast_mut());
         y += 18;
         i += 1;
     }
@@ -113,8 +113,8 @@ ConfirmMenu_Draw
 unsafe fn ConfirmMenu_Draw(ui: &mut Ui) {
     let s_confirm: *mut confirmMenu_t = ui.menu::<confirmMenu_t>();
     UI_DrawNamedPic(ui, 142.0, 118.0, 359.0, 256.0, ART_CONFIRM_FRAME);
-    UI_DrawProportionalString(ui, 320, 204, (*s_confirm).question, (*s_confirm).style, color_red.as_mut_ptr());
-    UI_DrawProportionalString(ui, (*s_confirm).slashX, 265, c!("/"), UI_LEFT | UI_INVERSE, color_red.as_mut_ptr());
+    UI_DrawProportionalString(ui, 320, 204, (*s_confirm).question, (*s_confirm).style, color_red.as_ptr().cast_mut());
+    UI_DrawProportionalString(ui, (*s_confirm).slashX, 265, c!("/"), UI_LEFT | UI_INVERSE, color_red.as_ptr().cast_mut());
 
     Menu_Draw(ui, &mut (*s_confirm).menu);
 
@@ -141,7 +141,7 @@ unsafe fn ConfirmMenu_Button(t: *mut menutext_s, id: c_int, x: c_int, y: c_int, 
     (*t).generic.x = x;
     (*t).generic.y = y;
     (*t).string = string as *mut c_char;
-    (*t).color = color_red.as_mut_ptr();
+    (*t).color = color_red.as_ptr().cast_mut();
     (*t).style = UI_LEFT;
 }
 

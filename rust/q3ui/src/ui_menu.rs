@@ -187,7 +187,7 @@ unsafe fn Main_MenuDraw(ui: &mut Ui) {
             20,
             (*s_errorMessage).errorMessage.as_ptr(),
             UI_CENTER | UI_SMALLFONT | UI_DROPSHADOW,
-            menu_text_color.as_mut_ptr(),
+            menu_text_color.as_ptr().cast_mut(),
         );
     } else {
         // standard menu drawing
@@ -254,7 +254,7 @@ unsafe fn MainMenu_Item(t: *mut menutext_s, y: c_int, id: c_int, string: *const 
     (*t).generic.id = id;
     (*t).generic.callback = Some(Main_MenuEvent);
     (*t).string = string as *mut c_char;
-    (*t).color = color_red.as_mut_ptr();
+    (*t).color = color_red.as_ptr().cast_mut();
     (*t).style = style;
 }
 

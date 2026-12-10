@@ -85,9 +85,9 @@ unsafe fn UI_RemoveBotsMenu_BotEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int
     }
 
     let r = &mut *addr_of_mut!((*removeBotsMenuInfo));
-    r.bots[r.selectedBotNum as usize].color = color_orange.as_mut_ptr();
+    r.bots[r.selectedBotNum as usize].color = color_orange.as_ptr().cast_mut();
     r.selectedBotNum = (*(ptr as *mut menucommon_s)).id - ID_BOTNAME0;
-    r.bots[r.selectedBotNum as usize].color = color_white.as_mut_ptr();
+    r.bots[r.selectedBotNum as usize].color = color_white.as_ptr().cast_mut();
 }
 
 /*
@@ -201,7 +201,7 @@ unsafe fn UI_RemoveBotsMenu_Init() -> Box<removeBotsMenuInfo_t> {
     r.banner.generic.x = 320;
     r.banner.generic.y = 16;
     r.banner.string = c!("REMOVE BOTS") as *mut c_char;
-    r.banner.color = color_white.as_mut_ptr();
+    r.banner.color = color_white.as_ptr().cast_mut();
     r.banner.style = UI_CENTER;
 
     r.background.generic.type_ = MTYPE_BITMAP;
@@ -250,7 +250,7 @@ unsafe fn UI_RemoveBotsMenu_Init() -> Box<removeBotsMenuInfo_t> {
         b.generic.y = y;
         b.generic.callback = Some(UI_RemoveBotsMenu_BotEvent);
         b.string = r.botnames[n as usize].as_mut_ptr();
-        b.color = color_orange.as_mut_ptr();
+        b.color = color_orange.as_ptr().cast_mut();
         b.style = UI_LEFT | UI_SMALLFONT;
         y += 20;
     }
@@ -290,7 +290,7 @@ unsafe fn UI_RemoveBotsMenu_Init() -> Box<removeBotsMenuInfo_t> {
 
     r.baseBotNum = 0;
     r.selectedBotNum = 0;
-    r.bots[0].color = color_white.as_mut_ptr();
+    r.bots[0].color = color_white.as_ptr().cast_mut();
 
     removeBotsMenuInfo_box
 }

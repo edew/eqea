@@ -34,19 +34,19 @@ impl QMenu {
     }
 }
 
-pub static mut menu_text_color: vec4_t = [1.0, 1.0, 1.0, 1.0];
-pub static mut color_black: vec4_t = [0.00, 0.00, 0.00, 1.00];
-pub static mut color_white: vec4_t = [1.00, 1.00, 1.00, 1.00];
-pub static mut color_yellow: vec4_t = [1.00, 1.00, 0.00, 1.00];
-pub static mut color_orange: vec4_t = [1.00, 0.43, 0.00, 1.00];
-pub static mut color_red: vec4_t = [1.00, 0.00, 0.00, 1.00];
+pub static menu_text_color: vec4_t = [1.0, 1.0, 1.0, 1.0];
+pub static color_black: vec4_t = [0.00, 0.00, 0.00, 1.00];
+pub static color_white: vec4_t = [1.00, 1.00, 1.00, 1.00];
+pub static color_yellow: vec4_t = [1.00, 1.00, 0.00, 1.00];
+pub static color_orange: vec4_t = [1.00, 0.43, 0.00, 1.00];
+pub static color_red: vec4_t = [1.00, 0.00, 0.00, 1.00];
 
 // current color scheme
-pub static mut pulse_color: vec4_t = [1.00, 1.00, 1.00, 1.00];
-pub static mut text_color_disabled: vec4_t = [0.50, 0.50, 0.50, 1.00]; // light gray
-pub static mut text_color_normal: vec4_t = [1.00, 0.43, 0.00, 1.00]; // light orange
-pub static mut text_color_highlight: vec4_t = [1.00, 1.00, 0.00, 1.00]; // bright yellow
-pub static mut listbar_color: vec4_t = [1.00, 0.43, 0.00, 0.30]; // transluscent orange
+pub static pulse_color: vec4_t = [1.00, 1.00, 1.00, 1.00];
+pub static text_color_disabled: vec4_t = [0.50, 0.50, 0.50, 1.00]; // light gray
+pub static text_color_normal: vec4_t = [1.00, 0.43, 0.00, 1.00]; // light orange
+pub static text_color_highlight: vec4_t = [1.00, 1.00, 0.00, 1.00]; // bright yellow
+pub static listbar_color: vec4_t = [1.00, 0.43, 0.00, 0.30]; // transluscent orange
 
 /// The callback of an item, called with the item (void *self).
 unsafe fn callback(ui: &mut Ui, g: *mut menucommon_s, notification: c_int) -> bool {
@@ -95,7 +95,7 @@ unsafe fn Text_Draw(ui: &mut Ui, t: *mut menutext_s) {
     }
 
     if (*t).generic.flags & QMF_GRAYED != 0 {
-        color = text_color_disabled.as_mut_ptr();
+        color = text_color_disabled.as_ptr().cast_mut();
     } else {
         color = (*t).color;
     }
@@ -126,7 +126,7 @@ unsafe fn BText_Draw(ui: &mut Ui, t: *mut menutext_s) {
     y = (*t).generic.y;
 
     if (*t).generic.flags & QMF_GRAYED != 0 {
-        color = text_color_disabled.as_mut_ptr();
+        color = text_color_disabled.as_ptr().cast_mut();
     } else {
         color = (*t).color;
     }
@@ -180,7 +180,7 @@ unsafe fn PText_Draw(ui: &mut Ui, t: *mut menutext_s) {
     y = (*t).generic.y;
 
     if (*t).generic.flags & QMF_GRAYED != 0 {
-        color = text_color_disabled.as_mut_ptr();
+        color = text_color_disabled.as_ptr().cast_mut();
     } else {
         color = (*t).color;
     }
@@ -291,7 +291,10 @@ pub unsafe fn Bitmap_Draw(ui: &mut Ui, b: *mut menubitmap_s) {
                 tempcolor[2] = *(*b).focuscolor.add(2);
                 color = tempcolor.as_mut_ptr();
             } else {
-                color = pulse_color.as_mut_ptr();
+                // the C wrote the alpha into pulse_color itself; nothing
+                // else reads it, so a copy draws the same
+                tempcolor = pulse_color;
+                color = tempcolor.as_mut_ptr();
             }
             *color.add(3) = (0.5 + 0.5 * ((ui.uis.realtime / PULSE_DIVISOR) as f64).sin()) as f32;
 
@@ -346,17 +349,17 @@ unsafe fn Action_Draw(ui: &mut Ui, a: *mut menuaction_s) {
     let mut color: *mut f32;
 
     style = 0;
-    color = menu_text_color.as_mut_ptr();
+    color = menu_text_color.as_ptr().cast_mut();
     if (*a).generic.flags & QMF_GRAYED != 0 {
-        color = text_color_disabled.as_mut_ptr();
+        color = text_color_disabled.as_ptr().cast_mut();
     } else if ((*a).generic.flags & QMF_PULSEIFFOCUS) != 0 && ((*(*a).generic.parent).cursor == (*a).generic.menuPosition) {
-        color = text_color_highlight.as_mut_ptr();
+        color = text_color_highlight.as_ptr().cast_mut();
         style = UI_PULSE;
     } else if ((*a).generic.flags & QMF_HIGHLIGHT_IF_FOCUS) != 0 && ((*(*a).generic.parent).cursor == (*a).generic.menuPosition) {
-        color = text_color_highlight.as_mut_ptr();
+        color = text_color_highlight.as_ptr().cast_mut();
     } else if (*a).generic.flags & QMF_BLINK != 0 {
         style = UI_BLINK;
-        color = text_color_highlight.as_mut_ptr();
+        color = text_color_highlight.as_ptr().cast_mut();
     }
 
     x = (*a).generic.x;
@@ -434,13 +437,13 @@ unsafe fn RadioButton_Draw(ui: &mut Ui, rb: *mut menuradiobutton_s) {
     focus = (*(*rb).generic.parent).cursor == (*rb).generic.menuPosition;
 
     if (*rb).generic.flags & QMF_GRAYED != 0 {
-        color = text_color_disabled.as_mut_ptr();
+        color = text_color_disabled.as_ptr().cast_mut();
         style = UI_LEFT | UI_SMALLFONT;
     } else if focus {
-        color = text_color_highlight.as_mut_ptr();
+        color = text_color_highlight.as_ptr().cast_mut();
         style = UI_LEFT | UI_PULSE | UI_SMALLFONT;
     } else {
-        color = text_color_normal.as_mut_ptr();
+        color = text_color_normal.as_ptr().cast_mut();
         style = UI_LEFT | UI_SMALLFONT;
     }
 
@@ -567,13 +570,13 @@ unsafe fn Slider_Draw(ui: &mut Ui, s: *mut menuslider_s) {
     focus = (*(*s).generic.parent).cursor == (*s).generic.menuPosition;
 
     if (*s).generic.flags & QMF_GRAYED != 0 {
-        color = text_color_disabled.as_mut_ptr();
+        color = text_color_disabled.as_ptr().cast_mut();
         style = UI_SMALLFONT;
     } else if focus {
-        color = text_color_highlight.as_mut_ptr();
+        color = text_color_highlight.as_ptr().cast_mut();
         style = UI_SMALLFONT | UI_PULSE;
     } else {
-        color = text_color_normal.as_mut_ptr();
+        color = text_color_normal.as_ptr().cast_mut();
         style = UI_SMALLFONT;
     }
 
@@ -715,15 +718,15 @@ unsafe fn SpinControl_Draw(ui: &mut Ui, s: *mut menulist_s) {
     focus = (*(*s).generic.parent).cursor == (*s).generic.menuPosition;
 
     if (*s).generic.flags & QMF_GRAYED != 0 {
-        color = text_color_disabled.as_mut_ptr();
+        color = text_color_disabled.as_ptr().cast_mut();
     } else if focus {
-        color = text_color_highlight.as_mut_ptr();
+        color = text_color_highlight.as_ptr().cast_mut();
         style |= UI_PULSE;
     } else if (*s).generic.flags & QMF_BLINK != 0 {
-        color = text_color_highlight.as_mut_ptr();
+        color = text_color_highlight.as_ptr().cast_mut();
         style |= UI_BLINK;
     } else {
-        color = text_color_normal.as_mut_ptr();
+        color = text_color_normal.as_ptr().cast_mut();
     }
 
     if focus {
@@ -1068,7 +1071,7 @@ pub unsafe fn ScrollList_Draw(ui: &mut Ui, l: *mut menulist_s) {
                     (SMALLCHAR_HEIGHT + 2) as f32,
                     listbar_color.as_ptr(),
                 );
-                color = text_color_highlight.as_mut_ptr();
+                color = text_color_highlight.as_ptr().cast_mut();
 
                 if hasfocus {
                     style = UI_PULSE | UI_LEFT | UI_SMALLFONT;
@@ -1076,7 +1079,7 @@ pub unsafe fn ScrollList_Draw(ui: &mut Ui, l: *mut menulist_s) {
                     style = UI_LEFT | UI_SMALLFONT;
                 }
             } else {
-                color = text_color_normal.as_mut_ptr();
+                color = text_color_normal.as_ptr().cast_mut();
                 style = UI_LEFT | UI_SMALLFONT;
             }
             if (*l).generic.flags & QMF_CENTER_JUSTIFY != 0 {

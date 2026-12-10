@@ -346,11 +346,11 @@ pub unsafe fn MenuField_Draw(ui: &mut Ui, f: *mut menufield_s) {
     }
 
     if (*f).generic.flags & QMF_GRAYED != 0 {
-        color = text_color_disabled.as_mut_ptr();
+        color = text_color_disabled.as_ptr().cast_mut();
     } else if focus {
-        color = text_color_highlight.as_mut_ptr();
+        color = text_color_highlight.as_ptr().cast_mut();
     } else {
-        color = text_color_normal.as_mut_ptr();
+        color = text_color_normal.as_ptr().cast_mut();
     }
 
     if focus {

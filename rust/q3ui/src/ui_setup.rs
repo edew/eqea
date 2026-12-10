@@ -65,14 +65,14 @@ unsafe fn Setup_ResetDefaults_Draw(ui: &mut Ui) {
         356 + PROP_HEIGHT * 0,
         c!("WARNING: This will reset *ALL*"),
         UI_CENTER | UI_SMALLFONT,
-        color_yellow.as_mut_ptr(),
+        color_yellow.as_ptr().cast_mut(),
     );
     UI_DrawProportionalString(ui, 
         SCREEN_WIDTH / 2,
         356 + PROP_HEIGHT * 1,
         c!("options to their default values."),
         UI_CENTER | UI_SMALLFONT,
-        color_yellow.as_mut_ptr(),
+        color_yellow.as_ptr().cast_mut(),
     );
 }
 
@@ -117,7 +117,7 @@ unsafe fn UI_SetupMenu_Item(t: *mut menutext_s, y: c_int, id: c_int, string: *co
     (*t).generic.id = id;
     (*t).generic.callback = Some(UI_SetupMenu_Event);
     (*t).string = string as *mut c_char;
-    (*t).color = color_red.as_mut_ptr();
+    (*t).color = color_red.as_ptr().cast_mut();
     (*t).style = UI_CENTER;
 }
 
@@ -141,7 +141,7 @@ unsafe fn UI_SetupMenu_Init() -> Box<setupMenuInfo_t> {
     m.banner.generic.x = 320;
     m.banner.generic.y = 16;
     m.banner.string = c!("SETUP") as *mut c_char;
-    m.banner.color = color_white.as_mut_ptr();
+    m.banner.color = color_white.as_ptr().cast_mut();
     m.banner.style = UI_CENTER;
 
     m.framel.generic.type_ = MTYPE_BITMAP;

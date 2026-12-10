@@ -19,13 +19,13 @@ const DRIVERINFO_BACK0: *const c_char = c!("menu/art/back_0");
 const DRIVERINFO_BACK1: *const c_char = c!("menu/art/back_1");
 
 #[used]
-static mut driverinfo_artlist: [*mut c_char; 5] = [
+static driverinfo_artlist: Table<[*mut c_char; 5]> = Table([
     DRIVERINFO_FRAMEL as *mut c_char,
     DRIVERINFO_FRAMER as *mut c_char,
     DRIVERINFO_BACK0 as *mut c_char,
     DRIVERINFO_BACK1 as *mut c_char,
     null_mut(),
-];
+]);
 
 const ID_DRIVERINFOBACK: c_int = 100;
 
@@ -67,13 +67,13 @@ unsafe fn DriverInfo_MenuDraw(ui: &mut Ui) {
     let s_driverinfo: *mut driverinfo_t = ui.menu::<driverinfo_t>();
     let d = &mut *addr_of_mut!((*s_driverinfo));
     let g = &*addr_of!(ui.uis.glconfig);
-    let normal = text_color_normal.as_mut_ptr();
+    let normal = text_color_normal.as_ptr().cast_mut();
 
     Menu_Draw(ui, &mut d.menu);
 
-    UI_DrawString(ui, 320, 80, c!("VENDOR"), UI_CENTER | UI_SMALLFONT, color_red.as_mut_ptr());
-    UI_DrawString(ui, 320, 152, c!("PIXELFORMAT"), UI_CENTER | UI_SMALLFONT, color_red.as_mut_ptr());
-    UI_DrawString(ui, 320, 192, c!("EXTENSIONS"), UI_CENTER | UI_SMALLFONT, color_red.as_mut_ptr());
+    UI_DrawString(ui, 320, 80, c!("VENDOR"), UI_CENTER | UI_SMALLFONT, color_red.as_ptr().cast_mut());
+    UI_DrawString(ui, 320, 152, c!("PIXELFORMAT"), UI_CENTER | UI_SMALLFONT, color_red.as_ptr().cast_mut());
+    UI_DrawString(ui, 320, 192, c!("EXTENSIONS"), UI_CENTER | UI_SMALLFONT, color_red.as_ptr().cast_mut());
 
     UI_DrawString(ui, 320, 80 + 16, g.vendor_string.as_ptr(), UI_CENTER | UI_SMALLFONT, normal);
     UI_DrawString(ui, 320, 96 + 16, g.version_string.as_ptr(), UI_CENTER | UI_SMALLFONT, normal);
@@ -141,7 +141,7 @@ unsafe fn UI_DriverInfo_Menu(ui: &mut Ui) {
     d.banner.generic.x = 320;
     d.banner.generic.y = 16;
     d.banner.string = c!("DRIVER INFO") as *mut c_char;
-    d.banner.color = color_white.as_mut_ptr();
+    d.banner.color = color_white.as_ptr().cast_mut();
     d.banner.style = UI_CENTER;
 
     d.framel.generic.type_ = MTYPE_BITMAP;
@@ -229,8 +229,7 @@ const GRAPHICSOPTIONS_ACCEPT0: *const c_char = c!("menu/art/accept_0");
 const GRAPHICSOPTIONS_ACCEPT1: *const c_char = c!("menu/art/accept_1");
 
 #[used]
-static mut s_drivers: [*const c_char; 3] =
-    [OPENGL_DRIVER_NAME.as_ptr() as *const c_char, _3DFX_DRIVER_NAME.as_ptr() as *const c_char, null()];
+static s_drivers: Table<[*const c_char; 3]> = Table([OPENGL_DRIVER_NAME.as_ptr() as *const c_char, _3DFX_DRIVER_NAME.as_ptr() as *const c_char, null()]);
 
 const ID_BACK2: c_int = 101;
 const ID_LIST: c_int = 103;
@@ -306,13 +305,13 @@ const fn ivo(
 }
 
 #[used]
-static mut s_ivo_templates: [InitialVideoOptions_s; 5] = [
+static s_ivo_templates: Table<[InitialVideoOptions_s; 5]> = Table([
     ivo(4, qtrue, 2, 0, 2, 2, 1, 1, 0, qtrue), // JDC: this was tq 3
     ivo(3, qtrue, 2, 0, 0, 0, 1, 0, 0, qtrue),
     ivo(2, qtrue, 1, 0, 1, 0, 0, 0, 0, qtrue),
     ivo(2, qtrue, 1, 1, 1, 0, 0, 0, 0, qtrue),
     ivo(3, qtrue, 1, 0, 0, 0, 1, 0, 0, qtrue),
-];
+]);
 
 const NUM_IVO_TEMPLATES: c_int = 5;
 
@@ -653,7 +652,7 @@ unsafe fn GraphicsOptions_Tab(t: &mut menutext_s, flags: c_uint, id: c_int, y: c
     t.generic.y = y;
     t.string = string as *mut c_char;
     t.style = UI_RIGHT;
-    t.color = color_red.as_mut_ptr();
+    t.color = color_red.as_ptr().cast_mut();
 }
 
 /*
@@ -663,23 +662,22 @@ GraphicsOptions_MenuInit
 */
 pub unsafe fn GraphicsOptions_MenuInit(ui: &mut Ui) -> Box<graphicsoptions_t> {
     #[used]
-    static mut s_driver_names: [*const c_char; 3] = [c!("Default"), c!("Voodoo"), null()];
+    static s_driver_names: Table<[*const c_char; 3]> = Table([c!("Default"), c!("Voodoo"), null()]);
 
     #[used]
-    static mut tq_names: [*const c_char; 4] = [c!("Default"), c!("16 bit"), c!("32 bit"), null()];
+    static tq_names: Table<[*const c_char; 4]> = Table([c!("Default"), c!("16 bit"), c!("32 bit"), null()]);
 
     #[used]
-    static mut s_graphics_options_names: [*const c_char; 6] =
-        [c!("High Quality"), c!("Normal"), c!("Fast"), c!("Fastest"), c!("Custom"), null()];
+    static s_graphics_options_names: Table<[*const c_char; 6]> = Table([c!("High Quality"), c!("Normal"), c!("Fast"), c!("Fastest"), c!("Custom"), null()]);
 
     #[used]
-    static mut lighting_names: [*const c_char; 3] = [c!("Lightmap"), c!("Vertex"), null()];
+    static lighting_names: Table<[*const c_char; 3]> = Table([c!("Lightmap"), c!("Vertex"), null()]);
 
     #[used]
-    static mut colordepth_names: [*const c_char; 4] = [c!("Default"), c!("16 bit"), c!("32 bit"), null()];
+    static colordepth_names: Table<[*const c_char; 4]> = Table([c!("Default"), c!("16 bit"), c!("32 bit"), null()]);
 
     #[used]
-    static mut resolutions: [*const c_char; 13] = [
+    static resolutions: Table<[*const c_char; 13]> = Table([
         c!("320x240"),
         c!("400x300"),
         c!("512x384"),
@@ -693,16 +691,16 @@ pub unsafe fn GraphicsOptions_MenuInit(ui: &mut Ui) -> Box<graphicsoptions_t> {
         c!("2048x1536"),
         c!("856x480 wide screen"),
         null(),
-    ];
+    ]);
 
     #[used]
-    static mut filter_names: [*const c_char; 3] = [c!("Bilinear"), c!("Trilinear"), null()];
+    static filter_names: Table<[*const c_char; 3]> = Table([c!("Bilinear"), c!("Trilinear"), null()]);
 
     #[used]
-    static mut quality_names: [*const c_char; 4] = [c!("Low"), c!("Medium"), c!("High"), null()];
+    static quality_names: Table<[*const c_char; 4]> = Table([c!("Low"), c!("Medium"), c!("High"), null()]);
 
     #[used]
-    static mut enabled_names: [*const c_char; 3] = [c!("Off"), c!("On"), null()];
+    static enabled_names: Table<[*const c_char; 3]> = Table([c!("Off"), c!("On"), null()]);
 
     // zero set all our globals
     let mut s_graphicsoptions_box: Box<graphicsoptions_t> = Box::<graphicsoptions_t>::new_zeroed().assume_init();
@@ -719,7 +717,7 @@ pub unsafe fn GraphicsOptions_MenuInit(ui: &mut Ui) -> Box<graphicsoptions_t> {
     g.banner.generic.x = 320;
     g.banner.generic.y = 16;
     g.banner.string = c!("SYSTEM SETUP") as *mut c_char;
-    g.banner.color = color_white.as_mut_ptr();
+    g.banner.color = color_white.as_ptr().cast_mut();
     g.banner.style = UI_CENTER;
 
     g.framel.generic.type_ = MTYPE_BITMAP;
@@ -744,39 +742,39 @@ pub unsafe fn GraphicsOptions_MenuInit(ui: &mut Ui) -> Box<graphicsoptions_t> {
     GraphicsOptions_Tab(&mut g.network, QMF_RIGHT_JUSTIFY | QMF_PULSEIFFOCUS, ID_NETWORK, 240 + PROP_HEIGHT, c!("NETWORK"));
 
     let mut y = 240 - 6 * (BIGCHAR_HEIGHT + 2);
-    GraphicsOptions_Spin(&mut g.list, c!("Graphics Settings:"), y, addr_of_mut!(s_graphics_options_names) as _);
+    GraphicsOptions_Spin(&mut g.list, c!("Graphics Settings:"), y, s_graphics_options_names.as_ptr() as _);
     g.list.generic.callback = Some(GraphicsOptions_Event);
     g.list.generic.id = ID_LIST;
     y += 2 * (BIGCHAR_HEIGHT + 2);
 
-    GraphicsOptions_Spin(&mut g.driver, c!("GL Driver:"), y, addr_of_mut!(s_driver_names) as _);
+    GraphicsOptions_Spin(&mut g.driver, c!("GL Driver:"), y, s_driver_names.as_ptr() as _);
     g.driver.curvalue = (ui.uis.glconfig.driverType == GLDRV_VOODOO) as c_int;
     y += BIGCHAR_HEIGHT + 2;
 
     // references/modifies "r_allowExtensions"
-    GraphicsOptions_Spin(&mut g.allow_extensions, c!("GL Extensions:"), y, addr_of_mut!(enabled_names) as _);
+    GraphicsOptions_Spin(&mut g.allow_extensions, c!("GL Extensions:"), y, enabled_names.as_ptr() as _);
     y += BIGCHAR_HEIGHT + 2;
 
     // references/modifies "r_mode"
-    GraphicsOptions_Spin(&mut g.mode, c!("Video Mode:"), y, addr_of_mut!(resolutions) as _);
+    GraphicsOptions_Spin(&mut g.mode, c!("Video Mode:"), y, resolutions.as_ptr() as _);
     g.mode.generic.callback = Some(GraphicsOptions_Event);
     g.mode.generic.id = ID_MODE;
     y += BIGCHAR_HEIGHT + 2;
 
     // references "r_colorbits"
-    GraphicsOptions_Spin(&mut g.colordepth, c!("Color Depth:"), y, addr_of_mut!(colordepth_names) as _);
+    GraphicsOptions_Spin(&mut g.colordepth, c!("Color Depth:"), y, colordepth_names.as_ptr() as _);
     y += BIGCHAR_HEIGHT + 2;
 
     // references/modifies "r_fullscreen"
-    GraphicsOptions_Spin(&mut g.fs, c!("Fullscreen:"), y, addr_of_mut!(enabled_names) as _);
+    GraphicsOptions_Spin(&mut g.fs, c!("Fullscreen:"), y, enabled_names.as_ptr() as _);
     y += BIGCHAR_HEIGHT + 2;
 
     // references/modifies "r_vertexLight"
-    GraphicsOptions_Spin(&mut g.lighting, c!("Lighting:"), y, addr_of_mut!(lighting_names) as _);
+    GraphicsOptions_Spin(&mut g.lighting, c!("Lighting:"), y, lighting_names.as_ptr() as _);
     y += BIGCHAR_HEIGHT + 2;
 
     // references/modifies "r_lodBias" & "subdivisions"
-    GraphicsOptions_Spin(&mut g.geometry, c!("Geometric Detail:"), y, addr_of_mut!(quality_names) as _);
+    GraphicsOptions_Spin(&mut g.geometry, c!("Geometric Detail:"), y, quality_names.as_ptr() as _);
     y += BIGCHAR_HEIGHT + 2;
 
     // references/modifies "r_picmip"
@@ -791,11 +789,11 @@ pub unsafe fn GraphicsOptions_MenuInit(ui: &mut Ui) -> Box<graphicsoptions_t> {
     y += BIGCHAR_HEIGHT + 2;
 
     // references/modifies "r_textureBits"
-    GraphicsOptions_Spin(&mut g.texturebits, c!("Texture Quality:"), y, addr_of_mut!(tq_names) as _);
+    GraphicsOptions_Spin(&mut g.texturebits, c!("Texture Quality:"), y, tq_names.as_ptr() as _);
     y += BIGCHAR_HEIGHT + 2;
 
     // references/modifies "r_textureMode"
-    GraphicsOptions_Spin(&mut g.filter, c!("Texture Filter:"), y, addr_of_mut!(filter_names) as _);
+    GraphicsOptions_Spin(&mut g.filter, c!("Texture Filter:"), y, filter_names.as_ptr() as _);
     y += 2 * BIGCHAR_HEIGHT;
 
     g.driverinfo.generic.type_ = MTYPE_PTEXT;
@@ -806,7 +804,7 @@ pub unsafe fn GraphicsOptions_MenuInit(ui: &mut Ui) -> Box<graphicsoptions_t> {
     g.driverinfo.generic.y = y;
     g.driverinfo.string = c!("Driver Info") as *mut c_char;
     g.driverinfo.style = UI_CENTER | UI_SMALLFONT;
-    g.driverinfo.color = color_red.as_mut_ptr();
+    g.driverinfo.color = color_red.as_ptr().cast_mut();
 
     g.back.generic.type_ = MTYPE_BITMAP;
     g.back.generic.name = GRAPHICSOPTIONS_BACK0 as *mut c_char;

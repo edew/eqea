@@ -76,9 +76,9 @@ unsafe fn UI_AddBotsMenu_BotEvent(ui: &mut Ui, ptr: *mut c_void, event: c_int) {
     }
 
     let a = &mut *addr_of_mut!((*addBotsMenuInfo));
-    a.bots[a.selectedBotNum as usize].color = color_orange.as_mut_ptr();
+    a.bots[a.selectedBotNum as usize].color = color_orange.as_ptr().cast_mut();
     a.selectedBotNum = (*(ptr as *mut menucommon_s)).id - ID_BOTNAME0;
-    a.bots[a.selectedBotNum as usize].color = color_white.as_mut_ptr();
+    a.bots[a.selectedBotNum as usize].color = color_white.as_ptr().cast_mut();
 }
 
 /*
@@ -185,7 +185,7 @@ UI_AddBotsMenu_Draw
 */
 unsafe fn UI_AddBotsMenu_Draw(ui: &mut Ui) {
     let addBotsMenuInfo: *mut addBotsMenuInfo_t = ui.menu::<addBotsMenuInfo_t>();
-    UI_DrawBannerString(ui, 320, 16, c!("ADD BOTS"), UI_CENTER, color_white.as_mut_ptr());
+    UI_DrawBannerString(ui, 320, 16, c!("ADD BOTS"), UI_CENTER, color_white.as_ptr().cast_mut());
     UI_DrawNamedPic(ui, (320 - 233) as f32, (240 - 166) as f32, 466.0, 332.0, ART_BACKGROUND);
 
     // standard menu drawing
@@ -198,20 +198,20 @@ UI_AddBotsMenu_Init
 =================
 */
 #[used]
-static mut skillNames: [*const c_char; 6] = [
+static skillNames: Table<[*const c_char; 6]> = Table([
     c!("I Can Win"),
     c!("Bring It On"),
     c!("Hurt Me Plenty"),
     c!("Hardcore"),
     c!("Nightmare!"),
     null(),
-];
+]);
 
 #[used]
-static mut teamNames1: [*const c_char; 2] = [c!("Free"), null()];
+static teamNames1: Table<[*const c_char; 2]> = Table([c!("Free"), null()]);
 
 #[used]
-static mut teamNames2: [*const c_char; 3] = [c!("Red"), c!("Blue"), null()];
+static teamNames2: Table<[*const c_char; 3]> = Table([c!("Red"), c!("Blue"), null()]);
 
 unsafe fn UI_AddBotsMenu_Init(ui: &mut Ui) -> Box<addBotsMenuInfo_t> {
     let mut info = [0 as c_char; MAX_INFO_STRING as usize];
@@ -270,7 +270,7 @@ unsafe fn UI_AddBotsMenu_Init(ui: &mut Ui) -> Box<addBotsMenuInfo_t> {
         b.generic.y = y;
         b.generic.callback = Some(UI_AddBotsMenu_BotEvent);
         b.string = a.botnames[n as usize].as_mut_ptr();
-        b.color = color_orange.as_mut_ptr();
+        b.color = color_orange.as_ptr().cast_mut();
         b.style = UI_LEFT | UI_SMALLFONT;
         y += 20;
     }
@@ -282,7 +282,7 @@ unsafe fn UI_AddBotsMenu_Init(ui: &mut Ui) -> Box<addBotsMenuInfo_t> {
     a.skill.generic.y = y;
     a.skill.generic.name = c!("Skill:") as *mut c_char;
     a.skill.generic.id = ID_SKILL;
-    a.skill.itemnames = skillNames.as_mut_ptr();
+    a.skill.itemnames = skillNames.as_ptr().cast_mut();
     a.skill.curvalue =
         c_ftoi(Com_Clamp(0.0, 4.0, c_ftoi(trap_Cvar_VariableValue(c"g_spSkill")).wrapping_sub(1) as f32));
 
@@ -294,9 +294,9 @@ unsafe fn UI_AddBotsMenu_Init(ui: &mut Ui) -> Box<addBotsMenuInfo_t> {
     a.team.generic.name = c!("Team: ") as *mut c_char;
     a.team.generic.id = ID_TEAM;
     if gametype >= GT_TEAM as c_int {
-        a.team.itemnames = teamNames2.as_mut_ptr();
+        a.team.itemnames = teamNames2.as_ptr().cast_mut();
     } else {
-        a.team.itemnames = teamNames1.as_mut_ptr();
+        a.team.itemnames = teamNames1.as_ptr().cast_mut();
         a.team.generic.flags = QMF_GRAYED;
     }
 
@@ -324,7 +324,7 @@ unsafe fn UI_AddBotsMenu_Init(ui: &mut Ui) -> Box<addBotsMenuInfo_t> {
 
     a.baseBotNum = 0;
     a.selectedBotNum = 0;
-    a.bots[0].color = color_white.as_mut_ptr();
+    a.bots[0].color = color_white.as_ptr().cast_mut();
 
     UI_AddBotsMenu_GetSortedBotNums(ui, addBotsMenuInfo);
     UI_AddBotsMenu_SetBotNames(ui, addBotsMenuInfo);

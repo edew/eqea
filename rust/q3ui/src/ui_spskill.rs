@@ -67,13 +67,13 @@ unsafe fn UI_SPSkillMenu_SkillEvent(ui: &mut Ui, ptr: *mut c_void, notification:
         return;
     }
 
-    SetSkillColor(skillMenuInfo, c_ftoi(trap_Cvar_VariableValue(c"g_spSkill")), color_red.as_mut_ptr());
+    SetSkillColor(skillMenuInfo, c_ftoi(trap_Cvar_VariableValue(c"g_spSkill")), color_red.as_ptr().cast_mut());
 
     let id = (*(ptr as *mut menucommon_s)).id;
     let skill = id - ID_BABY + 1;
     trap_Cvar_SetValue(c"g_spSkill", skill as f32);
 
-    SetSkillColor(skillMenuInfo, skill, color_white.as_mut_ptr());
+    SetSkillColor(skillMenuInfo, skill, color_white.as_ptr().cast_mut());
     (*skillMenuInfo).art_skillPic.shader = (*skillMenuInfo).skillpics[(skill - 1) as usize];
 
     if id == ID_NIGHTMARE {
@@ -155,7 +155,7 @@ unsafe fn SkillItem(t: *mut menutext_s, y: c_int, id: c_int, string: *const c_ch
     (*t).generic.callback = Some(UI_SPSkillMenu_SkillEvent);
     (*t).generic.id = id;
     (*t).string = string as *mut c_char;
-    (*t).color = color_red.as_mut_ptr();
+    (*t).color = color_red.as_ptr().cast_mut();
     (*t).style = UI_CENTER;
 }
 
@@ -186,7 +186,7 @@ unsafe fn UI_SPSkillMenu_Init() -> Box<skillMenuInfo_t> {
     m.art_banner.generic.x = 320;
     m.art_banner.generic.y = 16;
     m.art_banner.string = c!("DIFFICULTY") as *mut c_char;
-    m.art_banner.color = color_white.as_mut_ptr();
+    m.art_banner.color = color_white.as_ptr().cast_mut();
     m.art_banner.style = UI_CENTER;
 
     SkillItem(&mut m.item_baby, 170, ID_BABY, c!("I Can Win"));
@@ -236,7 +236,7 @@ unsafe fn UI_SPSkillMenu_Init() -> Box<skillMenuInfo_t> {
     Menu_AddItem(&mut m.menu, addr_of_mut!(m.item_fight) as *mut c_void);
 
     let skill = c_ftoi(Com_Clamp(1.0, 5.0, trap_Cvar_VariableValue(c"g_spSkill")));
-    SetSkillColor(skillMenuInfo, skill, color_white.as_mut_ptr());
+    SetSkillColor(skillMenuInfo, skill, color_white.as_ptr().cast_mut());
     // g_spSkill "nan" passes Com_Clamp; C reads out of bounds then.
     m.art_skillPic.shader = *m.skillpics.as_ptr().offset(skill.wrapping_sub(1) as isize);
     if skill == 5 {

@@ -309,7 +309,7 @@ UI_SPLevelMenu_ResetEvent
 =================
 */
 unsafe fn UI_SPLevelMenu_ResetDraw(ui: &mut Ui) {
-    let y = color_yellow.as_mut_ptr();
+    let y = color_yellow.as_ptr().cast_mut();
     UI_DrawProportionalString(ui, SCREEN_WIDTH / 2, 356 + PROP_HEIGHT * 0, c!("WARNING: This resets all of the"), UI_CENTER | UI_SMALLFONT, y);
     UI_DrawProportionalString(ui, SCREEN_WIDTH / 2, 356 + PROP_HEIGHT * 1, c!("single player game variables."), UI_CENTER | UI_SMALLFONT, y);
     UI_DrawProportionalString(ui, SCREEN_WIDTH / 2, 356 + PROP_HEIGHT * 2, c!("Do this only if you want to"), UI_CENTER | UI_SMALLFONT, y);
@@ -509,7 +509,7 @@ unsafe fn UI_SPLevelMenu_MenuDraw(ui: &mut Ui) {
     // draw player name
     trap_Cvar_VariableStringBuffer(c"name", &mut string[..32]);
     Q_CleanStr(string.as_mut_ptr());
-    UI_DrawProportionalString(ui, 320, PLAYER_Y, string.as_ptr(), UI_CENTER | UI_SMALLFONT, color_orange.as_mut_ptr());
+    UI_DrawProportionalString(ui, 320, PLAYER_Y, string.as_ptr(), UI_CENTER | UI_SMALLFONT, color_orange.as_ptr().cast_mut());
 
     // check for model changes
     trap_Cvar_VariableStringBuffer(c"model", &mut buf);
@@ -543,7 +543,7 @@ unsafe fn UI_SPLevelMenu_MenuDraw(ui: &mut Ui) {
                 com_sprintf!(string.as_mut_ptr(), string.len() as c_int, c!("%i"), level);
             }
 
-            UI_DrawString(ui, x + 24, y + 48, string.as_ptr(), UI_CENTER, color_yellow.as_mut_ptr());
+            UI_DrawString(ui, x + 24, y + 48, string.as_ptr(), UI_CENTER, color_yellow.as_ptr().cast_mut());
         }
     }
 
@@ -552,7 +552,7 @@ unsafe fn UI_SPLevelMenu_MenuDraw(ui: &mut Ui) {
         38,
         va!(c!("Tier %i"), ui.sp.selectedArenaSet.wrapping_add(1)),
         UI_LEFT | UI_SMALLFONT,
-        color_orange.as_mut_ptr(),
+        color_orange.as_ptr().cast_mut(),
     );
 
     for n in 0..l.numMaps as usize {
@@ -562,7 +562,7 @@ unsafe fn UI_SPLevelMenu_MenuDraw(ui: &mut Ui) {
     }
 
     if ui.sp.selectedArenaSet > ui.sp.currentSet {
-        UI_DrawProportionalString(ui, 320, 216, c!("ACCESS DENIED"), UI_CENTER | UI_BIGFONT, color_red.as_mut_ptr());
+        UI_DrawProportionalString(ui, 320, 216, c!("ACCESS DENIED"), UI_CENTER | UI_BIGFONT, color_red.as_ptr().cast_mut());
         return;
     }
 
@@ -574,7 +574,7 @@ unsafe fn UI_SPLevelMenu_MenuDraw(ui: &mut Ui) {
         let x = l.item_maps[nu].generic.x;
         let y = l.item_maps[nu].generic.y;
 
-        UI_DrawString(ui, x + 64, y + 96, l.levelNames[nu].as_ptr(), UI_CENTER | UI_SMALLFONT, color_orange.as_mut_ptr());
+        UI_DrawString(ui, x + 64, y + 96, l.levelNames[nu].as_ptr(), UI_CENTER | UI_SMALLFONT, color_orange.as_ptr().cast_mut());
 
         if l.levelScores[nu] == 1 {
             UI_DrawHandlePic(ui, 
@@ -611,7 +611,7 @@ unsafe fn UI_SPLevelMenu_MenuDraw(ui: &mut Ui) {
         buf.as_ptr(),
         Info_ValueForKey(l.selectedArenaInfo, c!("longname")),
     );
-    UI_DrawProportionalString(ui, 320, y, string.as_ptr(), UI_CENTER | UI_SMALLFONT, color_orange.as_mut_ptr());
+    UI_DrawProportionalString(ui, 320, y, string.as_ptr(), UI_CENTER | UI_SMALLFONT, color_orange.as_ptr().cast_mut());
 
     //	fraglimit = atoi( Info_ValueForKey( levelMenuInfo.selectedArenaInfo, "fraglimit" ) );
     //	UI_DrawString( 18, 212, va("Frags %i", fraglimit) , UI_LEFT|UI_SMALLFONT, color_orange );
@@ -626,9 +626,9 @@ unsafe fn UI_SPLevelMenu_MenuDraw(ui: &mut Ui) {
             UI_DrawHandlePic(ui, x as f32, y as f32, 64.0, 64.0, l.botPics[nu]);
         } else {
             UI_FillRect(ui, x as f32, y as f32, 64.0, 64.0, color_black.as_ptr());
-            UI_DrawProportionalString(ui, x + 22, y + 18, c!("?"), UI_BIGFONT, color_orange.as_mut_ptr());
+            UI_DrawProportionalString(ui, x + 22, y + 18, c!("?"), UI_BIGFONT, color_orange.as_ptr().cast_mut());
         }
-        UI_DrawString(ui, x, y + 64, l.botNames[nu].as_ptr(), UI_SMALLFONT | UI_LEFT, color_orange.as_mut_ptr());
+        UI_DrawString(ui, x, y + 64, l.botNames[nu].as_ptr(), UI_SMALLFONT | UI_LEFT, color_orange.as_ptr().cast_mut());
     }
 }
 
@@ -699,7 +699,7 @@ unsafe fn UI_SPLevelMenu_Init(ui: &mut Ui) -> Box<levelMenuInfo_t> {
     l.item_banner.generic.x = 320;
     l.item_banner.generic.y = 16;
     l.item_banner.string = c!("CHOOSE LEVEL") as *mut c_char;
-    l.item_banner.color = color_red.as_mut_ptr();
+    l.item_banner.color = color_red.as_ptr().cast_mut();
     l.item_banner.style = UI_CENTER;
 
     l.item_leftarrow.generic.type_ = MTYPE_BITMAP;
