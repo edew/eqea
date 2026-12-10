@@ -599,7 +599,7 @@ pub unsafe fn G_BotConnect(clientNum: c_int, restart: qboolean, g: &mut Game) ->
         settings.team.len() as c_int,
     );
 
-    if BotAISetupClient(clientNum, &mut settings, restart) == 0 {
+    if BotAISetupClient(clientNum, &mut settings, restart, g) == 0 {
         trap_DropClient(clientNum, c"BotAISetupClient failed", g);
         return qfalse;
     }

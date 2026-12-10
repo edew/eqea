@@ -41,6 +41,9 @@ pub struct voiceCommand_s {
 }
 pub type voiceCommand_t = voiceCommand_s;
 
+// SAFETY: the table is immutable and its pointers are string literals.
+unsafe impl Sync for voiceCommand_s {}
+
 /*
 ==================
 BotVoiceChat_GetFlag
@@ -48,14 +51,14 @@ BotVoiceChat_GetFlag
 */
 pub unsafe fn BotVoiceChat_GetFlag(bs: *mut bot_state_t, client: c_int, _mode: c_int, g: &mut Game) {
     //
-    if gametype == GT_CTF {
-        if ctf_redflag.areanum == 0 || ctf_blueflag.areanum == 0 {
+    if g.ai.gametype == GT_CTF {
+        if g.ai.ctf_redflag.areanum == 0 || g.ai.ctf_blueflag.areanum == 0 {
             return;
         }
     } else {
         #[cfg(missionpack)]
-        if gametype == GT_1FCTF {
-            if ctf_neutralflag.areanum == 0 || ctf_redflag.areanum == 0 || ctf_blueflag.areanum == 0 {
+        if g.ai.gametype == GT_1FCTF {
+            if g.ai.ctf_neutralflag.areanum == 0 || g.ai.ctf_redflag.areanum == 0 || g.ai.ctf_blueflag.areanum == 0 {
                 return;
             }
         } else {
@@ -67,17 +70,17 @@ pub unsafe fn BotVoiceChat_GetFlag(bs: *mut bot_state_t, client: c_int, _mode: c
     //
     (*bs).decisionmaker = client;
     (*bs).ordered = qtrue as c_int;
-    (*bs).order_time = FloatTime();
+    (*bs).order_time = FloatTime(g);
     //set the time to send a message to the team mates
-    (*bs).teammessage_time = FloatTime() + 2.0 * random();
+    (*bs).teammessage_time = FloatTime(g) + 2.0 * random();
     //set the ltg type
     (*bs).ltgtype = LTG_GETFLAG;
     //set the team goal time
-    (*bs).teamgoal_time = FloatTime() + CTF_GETFLAG_TIME as f32;
+    (*bs).teamgoal_time = FloatTime(g) + CTF_GETFLAG_TIME as f32;
     // get an alternate route in ctf
-    if gametype == GT_CTF {
+    if g.ai.gametype == GT_CTF {
         //get an alternative route goal towards the enemy base
-        BotGetAlternateRouteGoal(bs, BotOppositeTeam(bs));
+        BotGetAlternateRouteGoal(bs, BotOppositeTeam(bs), g);
     }
     //
     BotSetTeamStatus(bs, g);
@@ -91,21 +94,21 @@ BotVoiceChat_Offense
 ==================
 */
 pub unsafe fn BotVoiceChat_Offense(bs: *mut bot_state_t, client: c_int, mode: c_int, g: &mut Game) {
-    if gametype == GT_CTF || (cfg!(missionpack) && gametype == GT_1FCTF) {
+    if g.ai.gametype == GT_CTF || (cfg!(missionpack) && g.ai.gametype == GT_1FCTF) {
         BotVoiceChat_GetFlag(bs, client, mode, g);
         return;
     }
-    if cfg!(missionpack) && gametype == GT_HARVESTER {
+    if cfg!(missionpack) && g.ai.gametype == GT_HARVESTER {
         //
         (*bs).decisionmaker = client;
         (*bs).ordered = qtrue as c_int;
-        (*bs).order_time = FloatTime();
+        (*bs).order_time = FloatTime(g);
         //set the time to send a message to the team mates
-        (*bs).teammessage_time = FloatTime() + 2.0 * random();
+        (*bs).teammessage_time = FloatTime(g) + 2.0 * random();
         //set the ltg type
         (*bs).ltgtype = LTG_HARVEST;
         //set the team goal time
-        (*bs).teamgoal_time = FloatTime() + TEAM_HARVEST_TIME as f32;
+        (*bs).teamgoal_time = FloatTime(g) + TEAM_HARVEST_TIME as f32;
         (*bs).harvestaway_time = 0.0;
         //
         BotSetTeamStatus(bs, g);
@@ -115,13 +118,13 @@ pub unsafe fn BotVoiceChat_Offense(bs: *mut bot_state_t, client: c_int, mode: c_
         //
         (*bs).decisionmaker = client;
         (*bs).ordered = qtrue as c_int;
-        (*bs).order_time = FloatTime();
+        (*bs).order_time = FloatTime(g);
         //set the time to send a message to the team mates
-        (*bs).teammessage_time = FloatTime() + 2.0 * random();
+        (*bs).teammessage_time = FloatTime(g) + 2.0 * random();
         //set the ltg type
         (*bs).ltgtype = LTG_ATTACKENEMYBASE;
         //set the team goal time
-        (*bs).teamgoal_time = FloatTime() + TEAM_ATTACKENEMYBASE_TIME as f32;
+        (*bs).teamgoal_time = FloatTime(g) + TEAM_ATTACKENEMYBASE_TIME as f32;
         (*bs).attackaway_time = 0.0;
         //
         BotSetTeamStatus(bs, g);
@@ -139,21 +142,21 @@ pub unsafe fn BotVoiceChat_Defend(bs: *mut bot_state_t, client: c_int, _mode: c_
     #[allow(unused_mut)]
     let mut obelisk = false;
     #[cfg(missionpack)]
-    if gametype == GT_OBELISK || gametype == GT_HARVESTER {
+    if g.ai.gametype == GT_OBELISK || g.ai.gametype == GT_HARVESTER {
         //
         match BotTeam(bs) {
-            TEAM_RED => (*bs).teamgoal = redobelisk,
-            TEAM_BLUE => (*bs).teamgoal = blueobelisk,
+            TEAM_RED => (*bs).teamgoal = g.ai.redobelisk,
+            TEAM_BLUE => (*bs).teamgoal = g.ai.blueobelisk,
             _ => return,
         }
         obelisk = true;
     }
     if obelisk {
-    } else if gametype == GT_CTF || (cfg!(missionpack) && gametype == GT_1FCTF) {
+    } else if g.ai.gametype == GT_CTF || (cfg!(missionpack) && g.ai.gametype == GT_1FCTF) {
         //
         match BotTeam(bs) {
-            TEAM_RED => (*bs).teamgoal = ctf_redflag,
-            TEAM_BLUE => (*bs).teamgoal = ctf_blueflag,
+            TEAM_RED => (*bs).teamgoal = g.ai.ctf_redflag,
+            TEAM_BLUE => (*bs).teamgoal = g.ai.ctf_blueflag,
             _ => return,
         }
     } else {
@@ -162,13 +165,13 @@ pub unsafe fn BotVoiceChat_Defend(bs: *mut bot_state_t, client: c_int, _mode: c_
     //
     (*bs).decisionmaker = client;
     (*bs).ordered = qtrue as c_int;
-    (*bs).order_time = FloatTime();
+    (*bs).order_time = FloatTime(g);
     //set the time to send a message to the team mates
-    (*bs).teammessage_time = FloatTime() + 2.0 * random();
+    (*bs).teammessage_time = FloatTime(g) + 2.0 * random();
     //set the ltg type
     (*bs).ltgtype = LTG_DEFENDKEYAREA;
     //get the team goal time
-    (*bs).teamgoal_time = FloatTime() + TEAM_DEFENDKEYAREA_TIME as f32;
+    (*bs).teamgoal_time = FloatTime(g) + TEAM_DEFENDKEYAREA_TIME as f32;
     //away from defending
     (*bs).defendaway_time = 0.0;
     //
@@ -199,7 +202,7 @@ pub unsafe fn BotVoiceChat_Patrol(bs: *mut bot_state_t, client: c_int, _mode: c_
     (*bs).lead_time = 0.0;
     (*bs).lastgoal_ltgtype = 0;
     //
-    botai_initial_chat!(bs, s!("dismissed"), null_mut::<c_char>());
+    botai_initial_chat!(g, bs, s!("dismissed"), null_mut::<c_char>());
     trap_BotEnterChat((*bs).cs, client, CHAT_TELL);
     BotVoiceChatOnly(bs, -1, VOICECHAT_ONPATROL as *mut c_char);
     //
@@ -236,7 +239,7 @@ pub unsafe fn BotVoiceChat_Camp(bs: *mut bot_state_t, client: c_int, _mode: c_in
     }
     //if the other is not visible
     if (*bs).teamgoal.entitynum < 0 {
-        botai_initial_chat!(
+        botai_initial_chat!(g, 
             bs,
             s!("whereareyou"),
             EasyClientName(client, netname.as_mut_ptr(), netname.len() as c_int),
@@ -248,13 +251,13 @@ pub unsafe fn BotVoiceChat_Camp(bs: *mut bot_state_t, client: c_int, _mode: c_in
     //
     (*bs).decisionmaker = client;
     (*bs).ordered = qtrue as c_int;
-    (*bs).order_time = FloatTime();
+    (*bs).order_time = FloatTime(g);
     //set the time to send a message to the team mates
-    (*bs).teammessage_time = FloatTime() + 2.0 * random();
+    (*bs).teammessage_time = FloatTime(g) + 2.0 * random();
     //set the ltg type
     (*bs).ltgtype = LTG_CAMPORDER;
     //get the team goal time
-    (*bs).teamgoal_time = FloatTime() + TEAM_CAMP_TIME as f32;
+    (*bs).teamgoal_time = FloatTime(g) + TEAM_CAMP_TIME as f32;
     //the teammate that requested the camping
     (*bs).teammate = client;
     //not arrived yet
@@ -291,7 +294,7 @@ pub unsafe fn BotVoiceChat_FollowMe(bs: *mut bot_state_t, client: c_int, _mode: 
     }
     //if the other is not visible
     if (*bs).teamgoal.entitynum < 0 {
-        botai_initial_chat!(
+        botai_initial_chat!(g, 
             bs,
             s!("whereareyou"),
             EasyClientName(client, netname.as_mut_ptr(), netname.len() as c_int),
@@ -303,15 +306,15 @@ pub unsafe fn BotVoiceChat_FollowMe(bs: *mut bot_state_t, client: c_int, _mode: 
     //
     (*bs).decisionmaker = client;
     (*bs).ordered = qtrue as c_int;
-    (*bs).order_time = FloatTime();
+    (*bs).order_time = FloatTime(g);
     //the team mate
     (*bs).teammate = client;
     //last time the team mate was assumed visible
-    (*bs).teammatevisible_time = FloatTime();
+    (*bs).teammatevisible_time = FloatTime(g);
     //set the time to send a message to the team mates
-    (*bs).teammessage_time = FloatTime() + 2.0 * random();
+    (*bs).teammessage_time = FloatTime(g) + 2.0 * random();
     //get the team goal time
-    (*bs).teamgoal_time = FloatTime() + TEAM_ACCOMPANY_TIME as f32;
+    (*bs).teamgoal_time = FloatTime(g) + TEAM_ACCOMPANY_TIME as f32;
     //set the ltg type
     (*bs).ltgtype = LTG_TEAMACCOMPANY;
     (*bs).formation_dist = (3.5 * 32.0) as f32; //3.5 meter
@@ -330,7 +333,7 @@ BotVoiceChat_FollowFlagCarrier
 pub unsafe fn BotVoiceChat_FollowFlagCarrier(bs: *mut bot_state_t, _client: c_int, mode: c_int, g: &mut Game) {
     let carrier: c_int;
 
-    carrier = BotTeamFlagCarrier(bs);
+    carrier = BotTeamFlagCarrier(bs, g);
     if carrier >= 0 {
         BotVoiceChat_FollowMe(bs, carrier, mode, g);
     }
@@ -343,19 +346,19 @@ BotVoiceChat_ReturnFlag
 */
 pub unsafe fn BotVoiceChat_ReturnFlag(bs: *mut bot_state_t, client: c_int, _mode: c_int, g: &mut Game) {
     //if not in CTF mode
-    if gametype != GT_CTF && !(cfg!(missionpack) && gametype == GT_1FCTF) {
+    if g.ai.gametype != GT_CTF && !(cfg!(missionpack) && g.ai.gametype == GT_1FCTF) {
         return;
     }
     //
     (*bs).decisionmaker = client;
     (*bs).ordered = qtrue as c_int;
-    (*bs).order_time = FloatTime();
+    (*bs).order_time = FloatTime(g);
     //set the time to send a message to the team mates
-    (*bs).teammessage_time = FloatTime() + 2.0 * random();
+    (*bs).teammessage_time = FloatTime(g) + 2.0 * random();
     //set the ltg type
     (*bs).ltgtype = LTG_RETURNFLAG;
     //set the team goal time
-    (*bs).teamgoal_time = FloatTime() + CTF_RETURNFLAG_TIME as f32;
+    (*bs).teamgoal_time = FloatTime(g) + CTF_RETURNFLAG_TIME as f32;
     (*bs).rushbaseaway_time = 0.0;
     BotSetTeamStatus(bs, g);
 }
@@ -374,7 +377,7 @@ pub unsafe fn BotVoiceChat_StartLeader(bs: *mut bot_state_t, client: c_int, _mod
 BotVoiceChat_StopLeader
 ==================
 */
-pub unsafe fn BotVoiceChat_StopLeader(bs: *mut bot_state_t, client: c_int, _mode: c_int, _g: &mut Game) {
+pub unsafe fn BotVoiceChat_StopLeader(bs: *mut bot_state_t, client: c_int, _mode: c_int, g: &mut Game) {
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
 
     if Q_stricmp(
@@ -383,7 +386,7 @@ pub unsafe fn BotVoiceChat_StopLeader(bs: *mut bot_state_t, client: c_int, _mode
     ) == 0
     {
         (*bs).teamleader[0] = 0;
-        notleader[client as usize] = qtrue as c_int;
+        g.ai.notleader[client as usize] = qtrue as c_int;
     }
 }
 
@@ -392,17 +395,17 @@ pub unsafe fn BotVoiceChat_StopLeader(bs: *mut bot_state_t, client: c_int, _mode
 BotVoiceChat_WhoIsLeader
 ==================
 */
-pub unsafe fn BotVoiceChat_WhoIsLeader(bs: *mut bot_state_t, _client: c_int, _mode: c_int, _g: &mut Game) {
+pub unsafe fn BotVoiceChat_WhoIsLeader(bs: *mut bot_state_t, _client: c_int, _mode: c_int, g: &mut Game) {
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
 
-    if TeamPlayIsOn() == 0 {
+    if TeamPlayIsOn(g) == 0 {
         return;
     }
 
     ClientName((*bs).client, netname.as_mut_ptr(), netname.len() as c_int);
     //if this bot IS the team leader
     if Q_stricmp(netname.as_ptr(), (*bs).teamleader.as_ptr()) == 0 {
-        botai_initial_chat!(bs, s!("iamteamleader"), null_mut::<c_char>());
+        botai_initial_chat!(g, bs, s!("iamteamleader"), null_mut::<c_char>());
         trap_BotEnterChat((*bs).cs, 0, CHAT_TEAM);
         BotVoiceChatOnly(bs, -1, VOICECHAT_STARTLEADER as *mut c_char);
     }
@@ -413,17 +416,17 @@ pub unsafe fn BotVoiceChat_WhoIsLeader(bs: *mut bot_state_t, _client: c_int, _mo
 BotVoiceChat_WantOnDefense
 ==================
 */
-pub unsafe fn BotVoiceChat_WantOnDefense(bs: *mut bot_state_t, client: c_int, _mode: c_int, _g: &mut Game) {
+pub unsafe fn BotVoiceChat_WantOnDefense(bs: *mut bot_state_t, client: c_int, _mode: c_int, g: &mut Game) {
     let mut netname = [0 as c_char; MAX_NETNAME as usize];
     let mut preference: c_int;
 
-    preference = BotGetTeamMateTaskPreference(bs, client);
+    preference = BotGetTeamMateTaskPreference(bs, client, g);
     preference &= !TEAMTP_ATTACKER;
     preference |= TEAMTP_DEFENDER;
-    BotSetTeamMateTaskPreference(bs, client, preference);
+    BotSetTeamMateTaskPreference(bs, client, preference, g);
     //
     EasyClientName(client, netname.as_mut_ptr(), netname.len() as c_int);
-    botai_initial_chat!(bs, s!("keepinmind"), netname.as_mut_ptr(), null_mut::<c_char>());
+    botai_initial_chat!(g, bs, s!("keepinmind"), netname.as_mut_ptr(), null_mut::<c_char>());
     trap_BotEnterChat((*bs).cs, client, CHAT_TELL);
     BotVoiceChatOnly(bs, client, VOICECHAT_YES as *mut c_char);
     trap_EA_Action((*bs).client, ACTION_AFFIRMATIVE);
@@ -434,17 +437,17 @@ pub unsafe fn BotVoiceChat_WantOnDefense(bs: *mut bot_state_t, client: c_int, _m
 BotVoiceChat_WantOnOffense
 ==================
 */
-pub unsafe fn BotVoiceChat_WantOnOffense(bs: *mut bot_state_t, client: c_int, _mode: c_int, _g: &mut Game) {
+pub unsafe fn BotVoiceChat_WantOnOffense(bs: *mut bot_state_t, client: c_int, _mode: c_int, g: &mut Game) {
     let mut netname = [0 as c_char; MAX_NETNAME as usize];
     let mut preference: c_int;
 
-    preference = BotGetTeamMateTaskPreference(bs, client);
+    preference = BotGetTeamMateTaskPreference(bs, client, g);
     preference &= !TEAMTP_DEFENDER;
     preference |= TEAMTP_ATTACKER;
-    BotSetTeamMateTaskPreference(bs, client, preference);
+    BotSetTeamMateTaskPreference(bs, client, preference, g);
     //
     EasyClientName(client, netname.as_mut_ptr(), netname.len() as c_int);
-    botai_initial_chat!(bs, s!("keepinmind"), netname.as_mut_ptr(), null_mut::<c_char>());
+    botai_initial_chat!(g, bs, s!("keepinmind"), netname.as_mut_ptr(), null_mut::<c_char>());
     trap_BotEnterChat((*bs).cs, client, CHAT_TELL);
     BotVoiceChatOnly(bs, client, VOICECHAT_YES as *mut c_char);
     trap_EA_Action((*bs).client, ACTION_AFFIRMATIVE);
@@ -452,7 +455,7 @@ pub unsafe fn BotVoiceChat_WantOnOffense(bs: *mut bot_state_t, client: c_int, _m
 
 pub unsafe fn BotVoiceChat_Dummy(_bs: *mut bot_state_t, _client: c_int, _mode: c_int, _g: &mut Game) {}
 
-pub static mut voiceCommands: [voiceCommand_t; 15] = [
+pub static voiceCommands: [voiceCommand_t; 15] = [
     voiceCommand_t { cmd: VOICECHAT_GETFLAG as *mut c_char, func: BotVoiceChat_GetFlag },
     voiceCommand_t { cmd: VOICECHAT_OFFENSE as *mut c_char, func: BotVoiceChat_Offense },
     voiceCommand_t { cmd: VOICECHAT_DEFEND as *mut c_char, func: BotVoiceChat_Defend },
@@ -478,7 +481,7 @@ pub unsafe fn BotVoiceChatCommand(bs: *mut bot_state_t, mode: c_int, voiceChat: 
     let mut buf = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut cmd: *mut c_char;
 
-    if TeamPlayIsOn() == 0 {
+    if TeamPlayIsOn(g) == 0 {
         return qfalse as c_int;
     }
 
@@ -516,7 +519,7 @@ pub unsafe fn BotVoiceChatCommand(bs: *mut bot_state_t, mode: c_int, voiceChat: 
     }
     _color = atoi(ptr);
 
-    if BotSameTeam(bs, clientNum) == 0 {
+    if BotSameTeam(bs, clientNum, g) == 0 {
         return qfalse as c_int;
     }
 

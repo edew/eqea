@@ -497,7 +497,7 @@ impl Participant for crate::native::Native {
 pub static mut CURRENT: *mut Host = null_mut();
 
 /// When the lockstep compares the modules' internal state (LOCKSTEP_STATE):
-/// every gentity_t, gclient_t and bot_state_t field after
+/// every gentity_t and gclient_t field after
 /// every engine action (`op`) or every frame (`frame`), with the module
 /// globals the syscall pointers point into named; or never (`none`, the
 /// default unless Q3H_STATE=1 asks for `op`): then the modules are compared

@@ -58,8 +58,8 @@ macro_rules! s {
 
 /// `FloatTime()`: ai_main.h's `#define FloatTime() floattime`
 #[inline(always)]
-unsafe fn FloatTime() -> f32 {
-    floattime
+unsafe fn FloatTime(g: &mut Game) -> f32 {
+    g.ai.floattime
 }
 
 // ../../ui/menudef.h: the voice chats
@@ -74,8 +74,6 @@ const VOICECHAT_YES: *mut c_char = s!("yes"); // yes, affirmative, etc.
 //goal flag, see be_ai_goal.h for the other GFL_*
 const GFL_AIR: c_int = 128;
 
-pub static mut numnodeswitches: c_int = 0;
-pub static mut nodeswitch: [[c_char; 144]; MAX_NODESWITCHES as usize + 1] = [[0; 144]; MAX_NODESWITCHES as usize + 1];
 
 
 /// `VectorLengthSquared(v) < Square(n)` and the like: Square of an int
@@ -90,8 +88,8 @@ fn Square(x: c_int) -> f32 {
 BotResetNodeSwitches
 ==================
 */
-pub unsafe extern "C" fn BotResetNodeSwitches() {
-    numnodeswitches = 0;
+pub unsafe fn BotResetNodeSwitches(g: &mut Game) {
+    g.ai.numnodeswitches = 0;
 }
 
 /*
@@ -99,7 +97,7 @@ pub unsafe extern "C" fn BotResetNodeSwitches() {
 BotDumpNodeSwitches
 ==================
 */
-pub unsafe extern "C" fn BotDumpNodeSwitches(bs: *mut bot_state_t) {
+pub unsafe fn BotDumpNodeSwitches(bs: *mut bot_state_t, g: &mut Game) {
     let mut netname = [0 as c_char; MAX_NETNAME as usize];
 
     ClientName((*bs).client, netname.as_mut_ptr(), size_of_val(&netname) as c_int);
@@ -107,14 +105,14 @@ pub unsafe extern "C" fn BotDumpNodeSwitches(bs: *mut bot_state_t) {
         PRT_MESSAGE,
         s!("%s at %1.1f switched more than %d AI nodes\n"),
         netname.as_ptr(),
-        FloatTime() as f64,
+        FloatTime(g) as f64,
         MAX_NODESWITCHES as c_int,
     );
     let mut i: c_int = 0;
     // only the stored switches (see the module comment)
-    while i < numnodeswitches && i <= MAX_NODESWITCHES {
+    while i < g.ai.numnodeswitches && i <= MAX_NODESWITCHES {
         // the C passes the text as the format (see the module comment)
-        botai_print!(PRT_MESSAGE, s!("%s"), nodeswitch[i as usize].as_ptr());
+        botai_print!(PRT_MESSAGE, s!("%s"), g.ai.nodeswitch[i as usize].as_ptr());
         i += 1;
     }
     botai_print!(PRT_FATAL, s!(""));
@@ -125,24 +123,24 @@ pub unsafe extern "C" fn BotDumpNodeSwitches(bs: *mut bot_state_t) {
 BotRecordNodeSwitch
 ==================
 */
-pub unsafe extern "C" fn BotRecordNodeSwitch(bs: *mut bot_state_t, node: *mut c_char, str: *mut c_char, s: *mut c_char) {
+pub unsafe fn BotRecordNodeSwitch(bs: *mut bot_state_t, node: *mut c_char, str: *mut c_char, s: *mut c_char, g: &mut Game) {
     let mut netname = [0 as c_char; MAX_NETNAME as usize];
 
     ClientName((*bs).client, netname.as_mut_ptr(), size_of_val(&netname) as c_int);
     // the C writes past the array too (see the module comment)
-    if numnodeswitches >= 0 && numnodeswitches <= MAX_NODESWITCHES {
+    if g.ai.numnodeswitches >= 0 && g.ai.numnodeswitches <= MAX_NODESWITCHES {
         com_sprintf!(
-            nodeswitch[numnodeswitches as usize].as_mut_ptr(),
+            g.ai.nodeswitch[g.ai.numnodeswitches as usize].as_mut_ptr(),
             144,
             c!("%s at %2.1f entered %s: %s from %s\n"),
             netname.as_ptr(),
-            FloatTime() as f64,
+            FloatTime(g) as f64,
             node,
             str,
             s,
         );
     }
-    numnodeswitches = numnodeswitches.wrapping_add(1);
+    g.ai.numnodeswitches = g.ai.numnodeswitches.wrapping_add(1);
 }
 
 /*
@@ -207,11 +205,11 @@ pub unsafe extern "C" fn BotGetAirGoal(bs: *mut bot_state_t, goal: *mut bot_goal
 BotGoForAir
 ==================
 */
-pub unsafe extern "C" fn BotGoForAir(bs: *mut bot_state_t, tfl: c_int, ltg: *mut bot_goal_t, range: f32) -> c_int {
+pub unsafe fn BotGoForAir(bs: *mut bot_state_t, tfl: c_int, ltg: *mut bot_goal_t, range: f32, g: &mut Game) -> c_int {
     let mut goal: bot_goal_t = core::mem::zeroed();
 
     //if the bot needs air
-    if (*bs).lastair_time < FloatTime() - 6.0 {
+    if (*bs).lastair_time < FloatTime(g) - 6.0 {
         //
         //if we can find an air goal
         if BotGetAirGoal(bs, &mut goal) != 0 {
@@ -239,13 +237,13 @@ pub unsafe extern "C" fn BotGoForAir(bs: *mut bot_state_t, tfl: c_int, ltg: *mut
 BotNearbyGoal
 ==================
 */
-pub unsafe extern "C" fn BotNearbyGoal(bs: *mut bot_state_t, tfl: c_int, ltg: *mut bot_goal_t, mut range: f32) -> c_int {
+pub unsafe fn BotNearbyGoal(bs: *mut bot_state_t, tfl: c_int, ltg: *mut bot_goal_t, mut range: f32, g: &mut Game) -> c_int {
     //check if the bot should go for air
-    if BotGoForAir(bs, tfl, ltg, range) != 0 {
+    if BotGoForAir(bs, tfl, ltg, range, g) != 0 {
         return qtrue as c_int;
     }
     //if the bot is carrying the enemy flag
-    if BotCTFCarryingFlag(bs) != 0 {
+    if BotCTFCarryingFlag(bs, g) != 0 {
         //if the bot is just a few secs away from the base
         if trap_AAS_AreaTravelTimeToGoalArea((*bs).areanum, &(*bs).origin, (*bs).teamgoal.areanum, TFL_DEFAULT) < 300
         {
@@ -273,7 +271,7 @@ pub unsafe extern "C" fn BotNearbyGoal(bs: *mut bot_state_t, tfl: c_int, ltg: *m
 BotReachedGoal
 ==================
 */
-pub unsafe extern "C" fn BotReachedGoal(bs: *mut bot_state_t, goal: *mut bot_goal_t) -> c_int {
+pub unsafe fn BotReachedGoal(bs: *mut bot_state_t, goal: *mut bot_goal_t, g: &mut Game) -> c_int {
     if (*goal).flags & GFL_ITEM != 0 {
         //if touching the goal
         if trap_BotTouchingGoal(&(*bs).origin, &*goal) != 0 {
@@ -318,7 +316,7 @@ pub unsafe extern "C" fn BotReachedGoal(bs: *mut bot_state_t, goal: *mut bot_goa
             return qtrue as c_int;
         }
         //if the bot got air
-        if (*bs).lastair_time > FloatTime() - 1.0 {
+        if (*bs).lastair_time > FloatTime(g) - 1.0 {
             return qtrue as c_int;
         }
     } else {
@@ -335,19 +333,19 @@ pub unsafe extern "C" fn BotReachedGoal(bs: *mut bot_state_t, goal: *mut bot_goa
 BotGetItemLongTermGoal
 ==================
 */
-pub unsafe extern "C" fn BotGetItemLongTermGoal(bs: *mut bot_state_t, tfl: c_int, goal: *mut bot_goal_t) -> c_int {
+pub unsafe fn BotGetItemLongTermGoal(bs: *mut bot_state_t, tfl: c_int, goal: *mut bot_goal_t, g: &mut Game) -> c_int {
     //if the bot has no goal
     if trap_BotGetTopGoal((*bs).gs, &mut *goal) == 0 {
         //BotAI_Print(PRT_MESSAGE, "no ltg on stack\n");
         (*bs).ltg_time = 0.0;
     }
     //if the bot touches the current goal
-    else if BotReachedGoal(bs, goal) != 0 {
-        BotChooseWeapon(bs);
+    else if BotReachedGoal(bs, goal, g) != 0 {
+        BotChooseWeapon(bs, g);
         (*bs).ltg_time = 0.0;
     }
     //if it is time to find a new long term goal
-    if (*bs).ltg_time < FloatTime() {
+    if (*bs).ltg_time < FloatTime(g) {
         //pop the current goal from the stack
         trap_BotPopGoal((*bs).gs);
         //BotAI_Print(PRT_MESSAGE, "%s: choosing new ltg\n", ClientName(bs->client, netname, sizeof(netname)));
@@ -361,7 +359,7 @@ pub unsafe extern "C" fn BotGetItemLongTermGoal(bs: *mut bot_state_t, tfl: c_int
             trap_BotGoalName(goal->number, buf, sizeof(buf));
             BotAI_Print(PRT_MESSAGE, "%1.1f: new long term goal %s\n", FloatTime(), buf);
             */
-            (*bs).ltg_time = FloatTime() + 20.0;
+            (*bs).ltg_time = FloatTime(g) + 20.0;
         } else {
             //the bot gets sorta stuck with all the avoid timings, shouldn't happen though
             //
@@ -416,8 +414,8 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
 
     if (*bs).ltgtype == LTG_TEAMHELP && retreat == 0 {
         //check for bot typing status message
-        if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime() {
-            botai_initial_chat!(
+        if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime(g) {
+            botai_initial_chat!(g, 
                 bs,
                 s!("help_start"),
                 EasyClientName((*bs).teammate, netname.as_mut_ptr(), size_of_val(&netname) as c_int),
@@ -429,11 +427,11 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
             (*bs).teammessage_time = 0.0;
         }
         //if trying to help the team mate for more than a minute
-        if (*bs).teamgoal_time < FloatTime() {
+        if (*bs).teamgoal_time < FloatTime(g) {
             (*bs).ltgtype = 0;
         }
         //if the team mate IS visible for quite some time
-        if (*bs).teammatevisible_time < FloatTime() - 10.0 {
+        if (*bs).teammatevisible_time < FloatTime(g) - 10.0 {
             (*bs).ltgtype = 0;
         }
         //get entity information of the companion
@@ -455,7 +453,7 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
             }
         } else {
             //last time the bot was NOT visible
-            (*bs).teammatevisible_time = FloatTime();
+            (*bs).teammatevisible_time = FloatTime(g);
         }
         //if the entity information is valid (entity in PVS)
         update_team_goal(addr_of_mut!((*bs).teamgoal), (*bs).teammate, &mut entinfo);
@@ -465,8 +463,8 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
     //if the bot accompanies someone
     if (*bs).ltgtype == LTG_TEAMACCOMPANY && retreat == 0 {
         //check for bot typing status message
-        if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime() {
-            botai_initial_chat!(
+        if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime(g) {
+            botai_initial_chat!(g, 
                 bs,
                 s!("accompany_start"),
                 EasyClientName((*bs).teammate, netname.as_mut_ptr(), size_of_val(&netname) as c_int),
@@ -478,8 +476,8 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
             (*bs).teammessage_time = 0.0;
         }
         //if accompanying the companion for 3 minutes
-        if (*bs).teamgoal_time < FloatTime() {
-            botai_initial_chat!(
+        if (*bs).teamgoal_time < FloatTime(g) {
+            botai_initial_chat!(g, 
                 bs,
                 s!("accompany_stop"),
                 EasyClientName((*bs).teammate, netname.as_mut_ptr(), size_of_val(&netname) as c_int),
@@ -500,7 +498,7 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
         ) != 0.0
         {
             //update visible time
-            (*bs).teammatevisible_time = FloatTime();
+            (*bs).teammatevisible_time = FloatTime(g);
             VectorSubtract(entinfo.origin.as_ptr(), (*bs).origin.as_ptr(), dir.as_mut_ptr());
             if VectorLengthSquared(dir.as_ptr()) < (*bs).formation_dist * (*bs).formation_dist {
                 //
@@ -537,32 +535,32 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
                 }
                 //check if the bot wants to crouch
                 //don't crouch if crouched less than 5 seconds ago
-                if (*bs).attackcrouch_time < FloatTime() - 5.0 {
+                if (*bs).attackcrouch_time < FloatTime(g) - 5.0 {
                     croucher = trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_CROUCHER, 0.0, 1.0);
                     if random() < (*bs).thinktime * croucher {
-                        (*bs).attackcrouch_time = FloatTime() + 5.0 + croucher * 15.0;
+                        (*bs).attackcrouch_time = FloatTime(g) + 5.0 + croucher * 15.0;
                     }
                 }
                 //don't crouch when swimming
                 if trap_AAS_Swimming(&(*bs).origin) != 0 {
-                    (*bs).attackcrouch_time = FloatTime() - 1.0;
+                    (*bs).attackcrouch_time = FloatTime(g) - 1.0;
                 }
                 //if not arrived yet or arived some time ago
-                if (*bs).arrive_time < FloatTime() - 2.0 {
+                if (*bs).arrive_time < FloatTime(g) - 2.0 {
                     //if not arrived yet
                     if (*bs).arrive_time == 0.0 {
                         trap_EA_Gesture((*bs).client);
-                        botai_initial_chat!(
+                        botai_initial_chat!(g, 
                             bs,
                             s!("accompany_arrive"),
                             EasyClientName((*bs).teammate, netname.as_mut_ptr(), size_of_val(&netname) as c_int),
                             null_mut::<c_char>(),
                         );
                         trap_BotEnterChat((*bs).cs, (*bs).teammate, CHAT_TELL);
-                        (*bs).arrive_time = FloatTime();
+                        (*bs).arrive_time = FloatTime(g);
                     }
                     //if the bot wants to crouch
-                    else if (*bs).attackcrouch_time > FloatTime() {
+                    else if (*bs).attackcrouch_time > FloatTime(g) {
                         trap_EA_Crouch((*bs).client);
                     }
                     //else do some model taunts
@@ -572,7 +570,7 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
                     }
                 }
                 //if just arrived look at the companion
-                if (*bs).arrive_time > FloatTime() - 2.0 {
+                if (*bs).arrive_time > FloatTime(g) - 2.0 {
                     VectorSubtract(entinfo.origin.as_ptr(), (*bs).origin.as_ptr(), dir.as_mut_ptr());
                     vectoangles(dir.as_ptr(), (*bs).ideal_viewangles.as_mut_ptr());
                     (*bs).ideal_viewangles[2] *= 0.5;
@@ -585,15 +583,15 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
                     (*bs).ideal_viewangles[2] *= 0.5;
                 }
                 //check if the bot wants to go for air
-                if BotGoForAir(bs, (*bs).tfl, addr_of_mut!((*bs).teamgoal), 400.0) != 0 {
+                if BotGoForAir(bs, (*bs).tfl, addr_of_mut!((*bs).teamgoal), 400.0, g) != 0 {
                     trap_BotResetLastAvoidReach((*bs).ms);
                     //get the goal at the top of the stack
                     //trap_BotGetTopGoal(bs->gs, &tmpgoal);
                     //trap_BotGoalName(tmpgoal.number, buf, 144);
                     //BotAI_Print(PRT_MESSAGE, "new nearby goal %s\n", buf);
                     //time the bot gets to pick up the nearby goal item
-                    (*bs).nbg_time = FloatTime() + 8.0;
-                    AIEnter_Seek_NBG(bs, s!("BotLongTermGoal: go for air"));
+                    (*bs).nbg_time = FloatTime(g) + 8.0;
+                    AIEnter_Seek_NBG(bs, s!("BotLongTermGoal: go for air"), g);
                     return qfalse as c_int;
                 }
                 //
@@ -606,8 +604,8 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
         //the goal the bot should go for
         *goal = (*bs).teamgoal;
         //if the companion is NOT visible for too long
-        if (*bs).teammatevisible_time < FloatTime() - 60.0 {
-            botai_initial_chat!(
+        if (*bs).teammatevisible_time < FloatTime(g) - 60.0 {
+            botai_initial_chat!(g, 
                 bs,
                 s!("accompany_cannotfind"),
                 EasyClientName((*bs).teammate, netname.as_mut_ptr(), size_of_val(&netname) as c_int),
@@ -616,7 +614,7 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
             trap_BotEnterChat((*bs).cs, (*bs).teammate, CHAT_TELL);
             (*bs).ltgtype = 0;
             // just to make sure the bot won't spam this message
-            (*bs).teammatevisible_time = FloatTime();
+            (*bs).teammatevisible_time = FloatTime(g);
         }
         return qtrue as c_int;
     }
@@ -629,11 +627,11 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
         }
     }
     //if defending a key area
-    if (*bs).ltgtype == LTG_DEFENDKEYAREA && retreat == 0 && (*bs).defendaway_time < FloatTime() {
+    if (*bs).ltgtype == LTG_DEFENDKEYAREA && retreat == 0 && (*bs).defendaway_time < FloatTime(g) {
         //check for bot typing status message
-        if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime() {
+        if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime(g) {
             trap_BotGoalName((*bs).teamgoal.number, &mut buf);
-            botai_initial_chat!(bs, s!("defend_start"), buf.as_ptr(), null_mut::<c_char>());
+            botai_initial_chat!(g, bs, s!("defend_start"), buf.as_ptr(), null_mut::<c_char>());
             trap_BotEnterChat((*bs).cs, 0, CHAT_TEAM);
             BotVoiceChatOnly(bs, -1, VOICECHAT_ONDEFENSE);
             (*bs).teammessage_time = 0.0;
@@ -641,9 +639,9 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
         //set the bot goal
         *goal = (*bs).teamgoal;
         //stop after 2 minutes
-        if (*bs).teamgoal_time < FloatTime() {
+        if (*bs).teamgoal_time < FloatTime(g) {
             trap_BotGoalName((*bs).teamgoal.number, &mut buf);
-            botai_initial_chat!(bs, s!("defend_stop"), buf.as_ptr(), null_mut::<c_char>());
+            botai_initial_chat!(g, bs, s!("defend_stop"), buf.as_ptr(), null_mut::<c_char>());
             trap_BotEnterChat((*bs).cs, 0, CHAT_TEAM);
             (*bs).ltgtype = 0;
         }
@@ -651,7 +649,7 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
         VectorSubtract((*goal).origin.as_ptr(), (*bs).origin.as_ptr(), dir.as_mut_ptr());
         if VectorLengthSquared(dir.as_ptr()) < Square(70) {
             trap_BotResetAvoidReach((*bs).ms);
-            (*bs).defendaway_time = FloatTime() + 3.0 + 3.0 * random();
+            (*bs).defendaway_time = FloatTime(g) + 3.0 + 3.0 * random();
             if BotHasPersistantPowerupAndWeapon(bs) != 0 {
                 (*bs).defendaway_range = 100.0;
             } else {
@@ -663,33 +661,33 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
     //going to kill someone
     if (*bs).ltgtype == LTG_KILL && retreat == 0 {
         //check for bot typing status message
-        if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime() {
+        if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime(g) {
             EasyClientName((*bs).teamgoal.entitynum, buf.as_mut_ptr(), size_of_val(&buf) as c_int);
-            botai_initial_chat!(bs, s!("kill_start"), buf.as_ptr(), null_mut::<c_char>());
+            botai_initial_chat!(g, bs, s!("kill_start"), buf.as_ptr(), null_mut::<c_char>());
             trap_BotEnterChat((*bs).cs, (*bs).decisionmaker, CHAT_TELL);
             (*bs).teammessage_time = 0.0;
         }
         //
         if (*bs).lastkilledplayer == (*bs).teamgoal.entitynum {
             EasyClientName((*bs).teamgoal.entitynum, buf.as_mut_ptr(), size_of_val(&buf) as c_int);
-            botai_initial_chat!(bs, s!("kill_done"), buf.as_ptr(), null_mut::<c_char>());
+            botai_initial_chat!(g, bs, s!("kill_done"), buf.as_ptr(), null_mut::<c_char>());
             trap_BotEnterChat((*bs).cs, (*bs).decisionmaker, CHAT_TELL);
             (*bs).lastkilledplayer = -1;
             (*bs).ltgtype = 0;
         }
         //
-        if (*bs).teamgoal_time < FloatTime() {
+        if (*bs).teamgoal_time < FloatTime(g) {
             (*bs).ltgtype = 0;
         }
         //just roam around
-        return BotGetItemLongTermGoal(bs, tfl, goal);
+        return BotGetItemLongTermGoal(bs, tfl, goal, g);
     }
     //get an item
     if (*bs).ltgtype == LTG_GETITEM && retreat == 0 {
         //check for bot typing status message
-        if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime() {
+        if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime(g) {
             trap_BotGoalName((*bs).teamgoal.number, &mut buf);
-            botai_initial_chat!(bs, s!("getitem_start"), buf.as_ptr(), null_mut::<c_char>());
+            botai_initial_chat!(g, bs, s!("getitem_start"), buf.as_ptr(), null_mut::<c_char>());
             trap_BotEnterChat((*bs).cs, (*bs).decisionmaker, CHAT_TELL);
             BotVoiceChatOnly(bs, (*bs).decisionmaker, VOICECHAT_YES);
             trap_EA_Action((*bs).client, ACTION_AFFIRMATIVE);
@@ -698,19 +696,19 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
         //set the bot goal
         *goal = (*bs).teamgoal;
         //stop after some time
-        if (*bs).teamgoal_time < FloatTime() {
+        if (*bs).teamgoal_time < FloatTime(g) {
             (*bs).ltgtype = 0;
         }
         //
         if trap_BotItemGoalInVisButNotVisible((*bs).entitynum, &(*bs).eye, &(*bs).viewangles, &*goal) != 0
         {
             trap_BotGoalName((*bs).teamgoal.number, &mut buf);
-            botai_initial_chat!(bs, s!("getitem_notthere"), buf.as_ptr(), null_mut::<c_char>());
+            botai_initial_chat!(g, bs, s!("getitem_notthere"), buf.as_ptr(), null_mut::<c_char>());
             trap_BotEnterChat((*bs).cs, (*bs).decisionmaker, CHAT_TELL);
             (*bs).ltgtype = 0;
-        } else if BotReachedGoal(bs, goal) != 0 {
+        } else if BotReachedGoal(bs, goal, g) != 0 {
             trap_BotGoalName((*bs).teamgoal.number, &mut buf);
-            botai_initial_chat!(bs, s!("getitem_gotit"), buf.as_ptr(), null_mut::<c_char>());
+            botai_initial_chat!(g, bs, s!("getitem_gotit"), buf.as_ptr(), null_mut::<c_char>());
             trap_BotEnterChat((*bs).cs, (*bs).decisionmaker, CHAT_TELL);
             (*bs).ltgtype = 0;
         }
@@ -719,9 +717,9 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
     //if camping somewhere
     if ((*bs).ltgtype == LTG_CAMP || (*bs).ltgtype == LTG_CAMPORDER) && retreat == 0 {
         //check for bot typing status message
-        if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime() {
+        if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime(g) {
             if (*bs).ltgtype == LTG_CAMPORDER {
-                botai_initial_chat!(
+                botai_initial_chat!(g, 
                     bs,
                     s!("camp_start"),
                     EasyClientName((*bs).teammate, netname.as_mut_ptr(), size_of_val(&netname) as c_int),
@@ -736,9 +734,9 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
         //set the bot goal
         *goal = (*bs).teamgoal;
         //
-        if (*bs).teamgoal_time < FloatTime() {
+        if (*bs).teamgoal_time < FloatTime(g) {
             if (*bs).ltgtype == LTG_CAMPORDER {
-                botai_initial_chat!(bs, s!("camp_stop"), null_mut::<c_char>());
+                botai_initial_chat!(g, bs, s!("camp_stop"), null_mut::<c_char>());
                 trap_BotEnterChat((*bs).cs, (*bs).decisionmaker, CHAT_TELL);
             }
             (*bs).ltgtype = 0;
@@ -749,7 +747,7 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
             //if not arrived yet
             if (*bs).arrive_time == 0.0 {
                 if (*bs).ltgtype == LTG_CAMPORDER {
-                    botai_initial_chat!(
+                    botai_initial_chat!(g, 
                         bs,
                         s!("camp_arrive"),
                         EasyClientName((*bs).teammate, netname.as_mut_ptr(), size_of_val(&netname) as c_int),
@@ -758,7 +756,7 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
                     trap_BotEnterChat((*bs).cs, (*bs).decisionmaker, CHAT_TELL);
                     BotVoiceChatOnly(bs, (*bs).decisionmaker, VOICECHAT_INPOSITION);
                 }
-                (*bs).arrive_time = FloatTime();
+                (*bs).arrive_time = FloatTime(g);
             }
             //look strategically around for enemies
             if (random() as f64) < (*bs).thinktime as f64 * 0.8 {
@@ -769,24 +767,24 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
             }
             //check if the bot wants to crouch
             //don't crouch if crouched less than 5 seconds ago
-            if (*bs).attackcrouch_time < FloatTime() - 5.0 {
+            if (*bs).attackcrouch_time < FloatTime(g) - 5.0 {
                 croucher = trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_CROUCHER, 0.0, 1.0);
                 if random() < (*bs).thinktime * croucher {
-                    (*bs).attackcrouch_time = FloatTime() + 5.0 + croucher * 15.0;
+                    (*bs).attackcrouch_time = FloatTime(g) + 5.0 + croucher * 15.0;
                 }
             }
             //if the bot wants to crouch
-            if (*bs).attackcrouch_time > FloatTime() {
+            if (*bs).attackcrouch_time > FloatTime(g) {
                 trap_EA_Crouch((*bs).client);
             }
             //don't crouch when swimming
             if trap_AAS_Swimming(&(*bs).origin) != 0 {
-                (*bs).attackcrouch_time = FloatTime() - 1.0;
+                (*bs).attackcrouch_time = FloatTime(g) - 1.0;
             }
             //make sure the bot is not gonna drown
             if trap_PointContents(&(*bs).eye, (*bs).entitynum) & (CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA) != 0 {
                 if (*bs).ltgtype == LTG_CAMPORDER {
-                    botai_initial_chat!(bs, s!("camp_stop"), null_mut::<c_char>());
+                    botai_initial_chat!(g, bs, s!("camp_stop"), null_mut::<c_char>());
                     trap_BotEnterChat((*bs).cs, (*bs).decisionmaker, CHAT_TELL);
                     //
                     if (*bs).lastgoal_ltgtype == LTG_CAMPORDER {
@@ -808,7 +806,7 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
     //patrolling along several waypoints
     if (*bs).ltgtype == LTG_PATROL && retreat == 0 {
         //check for bot typing status message
-        if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime() {
+        if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime(g) {
             strcpy(buf.as_mut_ptr(), c!(""));
             wp = (*bs).patrolpoints;
             while !wp.is_null() {
@@ -819,7 +817,7 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
                 }
                 wp = (*wp).next;
             }
-            botai_initial_chat!(bs, s!("patrol_start"), buf.as_ptr(), null_mut::<c_char>());
+            botai_initial_chat!(g, bs, s!("patrol_start"), buf.as_ptr(), null_mut::<c_char>());
             trap_BotEnterChat((*bs).cs, (*bs).decisionmaker, CHAT_TELL);
             BotVoiceChatOnly(bs, (*bs).decisionmaker, VOICECHAT_YES);
             trap_EA_Action((*bs).client, ACTION_AFFIRMATIVE);
@@ -849,8 +847,8 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
             }
         }
         //stop after 5 minutes
-        if (*bs).teamgoal_time < FloatTime() {
-            botai_initial_chat!(bs, s!("patrol_stop"), null_mut::<c_char>());
+        if (*bs).teamgoal_time < FloatTime(g) {
+            botai_initial_chat!(g, bs, s!("patrol_stop"), null_mut::<c_char>());
             trap_BotEnterChat((*bs).cs, (*bs).decisionmaker, CHAT_TELL);
             (*bs).ltgtype = 0;
         }
@@ -862,20 +860,20 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
         return qtrue as c_int;
     }
     // #ifdef CTF (ai_main.h defines it)
-    if gametype == GT_CTF {
+    if g.ai.gametype == GT_CTF {
         //if going for enemy flag
         if (*bs).ltgtype == LTG_GETFLAG {
             //check for bot typing status message
-            if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime() {
-                botai_initial_chat!(bs, s!("captureflag_start"), null_mut::<c_char>());
+            if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime(g) {
+                botai_initial_chat!(g, bs, s!("captureflag_start"), null_mut::<c_char>());
                 trap_BotEnterChat((*bs).cs, 0, CHAT_TEAM);
                 BotVoiceChatOnly(bs, -1, VOICECHAT_ONGETFLAG);
                 (*bs).teammessage_time = 0.0;
             }
             //
             match BotTeam(bs) {
-                TEAM_RED => *goal = ctf_blueflag,
-                TEAM_BLUE => *goal = ctf_redflag,
+                TEAM_RED => *goal = g.ai.ctf_blueflag,
+                TEAM_BLUE => *goal = g.ai.ctf_redflag,
                 _ => {
                     (*bs).ltgtype = 0;
                     return qfalse as c_int;
@@ -892,58 +890,58 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
                 (*bs).ltgtype = 0;
             }
             //stop after 3 minutes
-            if (*bs).teamgoal_time < FloatTime() {
+            if (*bs).teamgoal_time < FloatTime(g) {
                 (*bs).ltgtype = 0;
             }
-            BotAlternateRoute(bs, goal);
+            BotAlternateRoute(bs, goal, g);
             return qtrue as c_int;
         }
         //if rushing to the base
-        if (*bs).ltgtype == LTG_RUSHBASE && (*bs).rushbaseaway_time < FloatTime() {
+        if (*bs).ltgtype == LTG_RUSHBASE && (*bs).rushbaseaway_time < FloatTime(g) {
             match BotTeam(bs) {
-                TEAM_RED => *goal = ctf_redflag,
-                TEAM_BLUE => *goal = ctf_blueflag,
+                TEAM_RED => *goal = g.ai.ctf_redflag,
+                TEAM_BLUE => *goal = g.ai.ctf_blueflag,
                 _ => {
                     (*bs).ltgtype = 0;
                     return qfalse as c_int;
                 }
             }
             //if not carrying the flag anymore
-            if BotCTFCarryingFlag(bs) == 0 {
+            if BotCTFCarryingFlag(bs, g) == 0 {
                 (*bs).ltgtype = 0;
             }
             //quit rushing after 2 minutes
-            if (*bs).teamgoal_time < FloatTime() {
+            if (*bs).teamgoal_time < FloatTime(g) {
                 (*bs).ltgtype = 0;
             }
             //if touching the base flag the bot should loose the enemy flag
             if trap_BotTouchingGoal(&(*bs).origin, &*goal) != 0 {
                 //if the bot is still carrying the enemy flag then the
                 //base flag is gone, now just walk near the base a bit
-                if BotCTFCarryingFlag(bs) != 0 {
+                if BotCTFCarryingFlag(bs, g) != 0 {
                     trap_BotResetAvoidReach((*bs).ms);
-                    (*bs).rushbaseaway_time = FloatTime() + 5.0 + 10.0 * random();
+                    (*bs).rushbaseaway_time = FloatTime(g) + 5.0 + 10.0 * random();
                     //FIXME: add chat to tell the others to get back the flag
                 } else {
                     (*bs).ltgtype = 0;
                 }
             }
-            BotAlternateRoute(bs, goal);
+            BotAlternateRoute(bs, goal, g);
             return qtrue as c_int;
         }
         //returning flag
         if (*bs).ltgtype == LTG_RETURNFLAG {
             //check for bot typing status message
-            if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime() {
-                botai_initial_chat!(bs, s!("returnflag_start"), null_mut::<c_char>());
+            if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime(g) {
+                botai_initial_chat!(g, bs, s!("returnflag_start"), null_mut::<c_char>());
                 trap_BotEnterChat((*bs).cs, 0, CHAT_TEAM);
                 BotVoiceChatOnly(bs, -1, VOICECHAT_ONRETURNFLAG);
                 (*bs).teammessage_time = 0.0;
             }
             //
             match BotTeam(bs) {
-                TEAM_RED => *goal = ctf_blueflag,
-                TEAM_BLUE => *goal = ctf_redflag,
+                TEAM_RED => *goal = g.ai.ctf_blueflag,
+                TEAM_BLUE => *goal = g.ai.ctf_redflag,
                 _ => {
                     (*bs).ltgtype = 0;
                     return qfalse as c_int;
@@ -954,31 +952,31 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
                 (*bs).ltgtype = 0;
             }
             //stop after 3 minutes
-            if (*bs).teamgoal_time < FloatTime() {
+            if (*bs).teamgoal_time < FloatTime(g) {
                 (*bs).ltgtype = 0;
             }
-            BotAlternateRoute(bs, goal);
+            BotAlternateRoute(bs, goal, g);
             return qtrue as c_int;
         }
     } else {
         #[cfg(missionpack)]
         {
-            if gametype == GT_1FCTF {
+            if g.ai.gametype == GT_1FCTF {
                 if (*bs).ltgtype == LTG_GETFLAG {
                     //check for bot typing status message
-                    if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime() {
-                        botai_initial_chat!(bs, s!("captureflag_start"), null_mut::<c_char>());
+                    if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime(g) {
+                        botai_initial_chat!(g, bs, s!("captureflag_start"), null_mut::<c_char>());
                         trap_BotEnterChat((*bs).cs, 0, CHAT_TEAM);
                         BotVoiceChatOnly(bs, -1, VOICECHAT_ONGETFLAG);
                         (*bs).teammessage_time = 0.0;
                     }
-                    *goal = ctf_neutralflag;
+                    *goal = g.ai.ctf_neutralflag;
                     //if touching the flag
                     if trap_BotTouchingGoal(&(*bs).origin, &*goal) != 0 {
                         (*bs).ltgtype = 0;
                     }
                     //stop after 3 minutes
-                    if (*bs).teamgoal_time < FloatTime() {
+                    if (*bs).teamgoal_time < FloatTime(g) {
                         (*bs).ltgtype = 0;
                     }
                     return qtrue as c_int;
@@ -986,83 +984,83 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
                 //if rushing to the base
                 if (*bs).ltgtype == LTG_RUSHBASE {
                     match BotTeam(bs) {
-                        TEAM_RED => *goal = ctf_blueflag,
-                        TEAM_BLUE => *goal = ctf_redflag,
+                        TEAM_RED => *goal = g.ai.ctf_blueflag,
+                        TEAM_BLUE => *goal = g.ai.ctf_redflag,
                         _ => {
                             (*bs).ltgtype = 0;
                             return qfalse as c_int;
                         }
                     }
                     //if not carrying the flag anymore
-                    if Bot1FCTFCarryingFlag(bs) == 0 {
+                    if Bot1FCTFCarryingFlag(bs, g) == 0 {
                         (*bs).ltgtype = 0;
                     }
                     //quit rushing after 2 minutes
-                    if (*bs).teamgoal_time < FloatTime() {
+                    if (*bs).teamgoal_time < FloatTime(g) {
                         (*bs).ltgtype = 0;
                     }
                     //if touching the base flag the bot should loose the enemy flag
                     if trap_BotTouchingGoal(&(*bs).origin, &*goal) != 0 {
                         (*bs).ltgtype = 0;
                     }
-                    BotAlternateRoute(bs, goal);
+                    BotAlternateRoute(bs, goal, g);
                     return qtrue as c_int;
                 }
                 //attack the enemy base
-                if (*bs).ltgtype == LTG_ATTACKENEMYBASE && (*bs).attackaway_time < FloatTime() {
+                if (*bs).ltgtype == LTG_ATTACKENEMYBASE && (*bs).attackaway_time < FloatTime(g) {
                     //check for bot typing status message
-                    if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime() {
-                        botai_initial_chat!(bs, s!("attackenemybase_start"), null_mut::<c_char>());
+                    if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime(g) {
+                        botai_initial_chat!(g, bs, s!("attackenemybase_start"), null_mut::<c_char>());
                         trap_BotEnterChat((*bs).cs, 0, CHAT_TEAM);
                         BotVoiceChatOnly(bs, -1, VOICECHAT_ONOFFENSE);
                         (*bs).teammessage_time = 0.0;
                     }
                     match BotTeam(bs) {
-                        TEAM_RED => *goal = ctf_blueflag,
-                        TEAM_BLUE => *goal = ctf_redflag,
+                        TEAM_RED => *goal = g.ai.ctf_blueflag,
+                        TEAM_BLUE => *goal = g.ai.ctf_redflag,
                         _ => {
                             (*bs).ltgtype = 0;
                             return qfalse as c_int;
                         }
                     }
                     //quit rushing after 2 minutes
-                    if (*bs).teamgoal_time < FloatTime() {
+                    if (*bs).teamgoal_time < FloatTime(g) {
                         (*bs).ltgtype = 0;
                     }
                     //if touching the base flag the bot should loose the enemy flag
                     if trap_BotTouchingGoal(&(*bs).origin, &*goal) != 0 {
-                        (*bs).attackaway_time = FloatTime() + 2.0 + 5.0 * random();
+                        (*bs).attackaway_time = FloatTime(g) + 2.0 + 5.0 * random();
                     }
                     return qtrue as c_int;
                 }
                 //returning flag
                 if (*bs).ltgtype == LTG_RETURNFLAG {
                     //check for bot typing status message
-                    if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime() {
-                        botai_initial_chat!(bs, s!("returnflag_start"), null_mut::<c_char>());
+                    if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime(g) {
+                        botai_initial_chat!(g, bs, s!("returnflag_start"), null_mut::<c_char>());
                         trap_BotEnterChat((*bs).cs, 0, CHAT_TEAM);
                         BotVoiceChatOnly(bs, -1, VOICECHAT_ONRETURNFLAG);
                         (*bs).teammessage_time = 0.0;
                     }
                     //
-                    if (*bs).teamgoal_time < FloatTime() {
+                    if (*bs).teamgoal_time < FloatTime(g) {
                         (*bs).ltgtype = 0;
                     }
                     //just roam around
-                    return BotGetItemLongTermGoal(bs, tfl, goal);
+                    return BotGetItemLongTermGoal(bs, tfl, goal, g);
                 }
-            } else if gametype == GT_OBELISK {
-                if (*bs).ltgtype == LTG_ATTACKENEMYBASE && (*bs).attackaway_time < FloatTime() {
+            } else if g.ai.gametype == GT_OBELISK {
+                if (*bs).ltgtype == LTG_ATTACKENEMYBASE && (*bs).attackaway_time < FloatTime(g) {
                     //check for bot typing status message
-                    if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime() {
-                        botai_initial_chat!(bs, s!("attackenemybase_start"), null_mut::<c_char>());
+                    if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime(g) {
+                        botai_initial_chat!(g, bs, s!("attackenemybase_start"), null_mut::<c_char>());
                         trap_BotEnterChat((*bs).cs, 0, CHAT_TEAM);
                         BotVoiceChatOnly(bs, -1, VOICECHAT_ONOFFENSE);
                         (*bs).teammessage_time = 0.0;
                     }
                     match BotTeam(bs) {
-                        TEAM_RED => *goal = blueobelisk,
-                        TEAM_BLUE => *goal = redobelisk,
+                        TEAM_RED => *goal = g.ai.blueobelisk,
+                        TEAM_BLUE => *goal = g.ai.redobelisk,
                         _ => {
                             (*bs).ltgtype = 0;
                             return qfalse as c_int;
@@ -1070,43 +1068,43 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
                     }
                     //if the bot no longer wants to attack the obelisk
                     if BotFeelingBad(bs) > 50.0 {
-                        return BotGetItemLongTermGoal(bs, tfl, goal);
+                        return BotGetItemLongTermGoal(bs, tfl, goal, g);
                     }
                     //if touching the obelisk
                     if trap_BotTouchingGoal(&(*bs).origin, &*goal) != 0 {
-                        (*bs).attackaway_time = FloatTime() + 3.0 + 5.0 * random();
+                        (*bs).attackaway_time = FloatTime(g) + 3.0 + 5.0 * random();
                     }
                     // or very close to the obelisk
                     VectorSubtract((*bs).origin.as_ptr(), (*goal).origin.as_ptr(), dir.as_mut_ptr());
                     if VectorLengthSquared(dir.as_ptr()) < Square(60) {
-                        (*bs).attackaway_time = FloatTime() + 3.0 + 5.0 * random();
+                        (*bs).attackaway_time = FloatTime(g) + 3.0 + 5.0 * random();
                     }
                     //quit rushing after 2 minutes
-                    if (*bs).teamgoal_time < FloatTime() {
+                    if (*bs).teamgoal_time < FloatTime(g) {
                         (*bs).ltgtype = 0;
                     }
-                    BotAlternateRoute(bs, goal);
+                    BotAlternateRoute(bs, goal, g);
                     //just move towards the obelisk
                     return qtrue as c_int;
                 }
-            } else if gametype == GT_HARVESTER {
+            } else if g.ai.gametype == GT_HARVESTER {
                 //if rushing to the base
                 if (*bs).ltgtype == LTG_RUSHBASE {
                     match BotTeam(bs) {
-                        TEAM_RED => *goal = blueobelisk,
-                        TEAM_BLUE => *goal = redobelisk,
+                        TEAM_RED => *goal = g.ai.blueobelisk,
+                        TEAM_BLUE => *goal = g.ai.redobelisk,
                         _ => {
                             BotGoHarvest(bs, g);
                             return qfalse as c_int;
                         }
                     }
                     //if not carrying any cubes
-                    if BotHarvesterCarryingCubes(bs) == 0 {
+                    if BotHarvesterCarryingCubes(bs, g) == 0 {
                         BotGoHarvest(bs, g);
                         return qfalse as c_int;
                     }
                     //quit rushing after 2 minutes
-                    if (*bs).teamgoal_time < FloatTime() {
+                    if (*bs).teamgoal_time < FloatTime(g) {
                         BotGoHarvest(bs, g);
                         return qfalse as c_int;
                     }
@@ -1115,53 +1113,53 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
                         BotGoHarvest(bs, g);
                         return qfalse as c_int;
                     }
-                    BotAlternateRoute(bs, goal);
+                    BotAlternateRoute(bs, goal, g);
                     return qtrue as c_int;
                 }
                 //attack the enemy base
-                if (*bs).ltgtype == LTG_ATTACKENEMYBASE && (*bs).attackaway_time < FloatTime() {
+                if (*bs).ltgtype == LTG_ATTACKENEMYBASE && (*bs).attackaway_time < FloatTime(g) {
                     //check for bot typing status message
-                    if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime() {
-                        botai_initial_chat!(bs, s!("attackenemybase_start"), null_mut::<c_char>());
+                    if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime(g) {
+                        botai_initial_chat!(g, bs, s!("attackenemybase_start"), null_mut::<c_char>());
                         trap_BotEnterChat((*bs).cs, 0, CHAT_TEAM);
                         BotVoiceChatOnly(bs, -1, VOICECHAT_ONOFFENSE);
                         (*bs).teammessage_time = 0.0;
                     }
                     match BotTeam(bs) {
-                        TEAM_RED => *goal = blueobelisk,
-                        TEAM_BLUE => *goal = redobelisk,
+                        TEAM_RED => *goal = g.ai.blueobelisk,
+                        TEAM_BLUE => *goal = g.ai.redobelisk,
                         _ => {
                             (*bs).ltgtype = 0;
                             return qfalse as c_int;
                         }
                     }
                     //quit rushing after 2 minutes
-                    if (*bs).teamgoal_time < FloatTime() {
+                    if (*bs).teamgoal_time < FloatTime(g) {
                         (*bs).ltgtype = 0;
                     }
                     //if touching the base flag the bot should loose the enemy flag
                     if trap_BotTouchingGoal(&(*bs).origin, &*goal) != 0 {
-                        (*bs).attackaway_time = FloatTime() + 2.0 + 5.0 * random();
+                        (*bs).attackaway_time = FloatTime(g) + 2.0 + 5.0 * random();
                     }
                     return qtrue as c_int;
                 }
                 //harvest cubes
-                if (*bs).ltgtype == LTG_HARVEST && (*bs).harvestaway_time < FloatTime() {
+                if (*bs).ltgtype == LTG_HARVEST && (*bs).harvestaway_time < FloatTime(g) {
                     //check for bot typing status message
-                    if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime() {
-                        botai_initial_chat!(bs, s!("harvest_start"), null_mut::<c_char>());
+                    if (*bs).teammessage_time != 0.0 && (*bs).teammessage_time < FloatTime(g) {
+                        botai_initial_chat!(g, bs, s!("harvest_start"), null_mut::<c_char>());
                         trap_BotEnterChat((*bs).cs, 0, CHAT_TEAM);
                         BotVoiceChatOnly(bs, -1, VOICECHAT_ONOFFENSE);
                         (*bs).teammessage_time = 0.0;
                     }
-                    *goal = neutralobelisk;
+                    *goal = g.ai.neutralobelisk;
                     //
-                    if (*bs).teamgoal_time < FloatTime() {
+                    if (*bs).teamgoal_time < FloatTime(g) {
                         (*bs).ltgtype = 0;
                     }
                     //
                     if trap_BotTouchingGoal(&(*bs).origin, &*goal) != 0 {
-                        (*bs).harvestaway_time = FloatTime() + 4.0 + 3.0 * random();
+                        (*bs).harvestaway_time = FloatTime(g) + 4.0 + 3.0 * random();
                     }
                     return qtrue as c_int;
                 }
@@ -1169,7 +1167,7 @@ pub unsafe fn BotGetLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_in
         }
     }
     //normal goal stuff
-    BotGetItemLongTermGoal(bs, tfl, goal)
+    BotGetItemLongTermGoal(bs, tfl, goal, g)
 }
 
 /*
@@ -1186,8 +1184,8 @@ pub unsafe fn BotLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_int, 
     //
     //if the bot is leading someone and not retreating
     if (*bs).lead_time > 0.0 && retreat == 0 {
-        if (*bs).lead_time < FloatTime() {
-            botai_initial_chat!(
+        if (*bs).lead_time < FloatTime(g) {
+            botai_initial_chat!(g, 
                 bs,
                 s!("lead_stop"),
                 EasyClientName((*bs).lead_teammate, teammate.as_mut_ptr(), size_of_val(&teammate) as c_int),
@@ -1198,15 +1196,15 @@ pub unsafe fn BotLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_int, 
             return BotGetLongTermGoal(bs, tfl, retreat, goal, g);
         }
         //
-        if (*bs).leadmessage_time < 0.0 && -(*bs).leadmessage_time < FloatTime() {
-            botai_initial_chat!(
+        if (*bs).leadmessage_time < 0.0 && -(*bs).leadmessage_time < FloatTime(g) {
+            botai_initial_chat!(g, 
                 bs,
                 s!("followme"),
                 EasyClientName((*bs).lead_teammate, teammate.as_mut_ptr(), size_of_val(&teammate) as c_int),
                 null_mut::<c_char>(),
             );
             trap_BotEnterChat((*bs).cs, (*bs).teammate, CHAT_TELL);
-            (*bs).leadmessage_time = FloatTime();
+            (*bs).leadmessage_time = FloatTime(g);
         }
         //get entity information of the companion
         BotEntityInfo((*bs).lead_teammate, &mut entinfo);
@@ -1221,26 +1219,26 @@ pub unsafe fn BotLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_int, 
             (*bs).lead_teammate,
         ) != 0.0
         {
-            (*bs).leadvisible_time = FloatTime();
+            (*bs).leadvisible_time = FloatTime(g);
         }
         //if the team mate is not visible for 1 seconds
-        if (*bs).leadvisible_time < FloatTime() - 1.0 {
-            (*bs).leadbackup_time = FloatTime() + 2.0;
+        if (*bs).leadvisible_time < FloatTime(g) - 1.0 {
+            (*bs).leadbackup_time = FloatTime(g) + 2.0;
         }
         //distance towards the team mate
         VectorSubtract((*bs).origin.as_ptr(), (*bs).lead_teamgoal.origin.as_ptr(), dir.as_mut_ptr());
         let squaredist = VectorLengthSquared(dir.as_ptr());
         //if backing up towards the team mate
-        if (*bs).leadbackup_time > FloatTime() {
-            if (*bs).leadmessage_time < FloatTime() - 20.0 {
-                botai_initial_chat!(
+        if (*bs).leadbackup_time > FloatTime(g) {
+            if (*bs).leadmessage_time < FloatTime(g) - 20.0 {
+                botai_initial_chat!(g, 
                     bs,
                     s!("followme"),
                     EasyClientName((*bs).lead_teammate, teammate.as_mut_ptr(), size_of_val(&teammate) as c_int),
                     null_mut::<c_char>(),
                 );
                 trap_BotEnterChat((*bs).cs, (*bs).teammate, CHAT_TELL);
-                (*bs).leadmessage_time = FloatTime();
+                (*bs).leadmessage_time = FloatTime(g);
             }
             //if very close to the team mate
             if squaredist < Square(100) {
@@ -1252,15 +1250,15 @@ pub unsafe fn BotLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_int, 
         } else {
             //if quite distant from the team mate
             if squaredist > Square(500) {
-                if (*bs).leadmessage_time < FloatTime() - 20.0 {
-                    botai_initial_chat!(
+                if (*bs).leadmessage_time < FloatTime(g) - 20.0 {
+                    botai_initial_chat!(g, 
                         bs,
                         s!("followme"),
                         EasyClientName((*bs).lead_teammate, teammate.as_mut_ptr(), size_of_val(&teammate) as c_int),
                         null_mut::<c_char>(),
                     );
                     trap_BotEnterChat((*bs).cs, (*bs).teammate, CHAT_TELL);
-                    (*bs).leadmessage_time = FloatTime();
+                    (*bs).leadmessage_time = FloatTime(g);
                 }
                 //look at the team mate
                 VectorSubtract(entinfo.origin.as_ptr(), (*bs).origin.as_ptr(), dir.as_mut_ptr());
@@ -1279,12 +1277,12 @@ pub unsafe fn BotLongTermGoal(bs: *mut bot_state_t, tfl: c_int, retreat: c_int, 
 AIEnter_Intermission
 ==================
 */
-pub unsafe extern "C" fn AIEnter_Intermission(bs: *mut bot_state_t, s: *mut c_char) {
-    BotRecordNodeSwitch(bs, s!("intermission"), s!(""), s);
+pub unsafe fn AIEnter_Intermission(bs: *mut bot_state_t, s: *mut c_char, g: &mut Game) {
+    BotRecordNodeSwitch(bs, s!("intermission"), s!(""), s, g);
     //reset the bot state
-    BotResetState(bs);
+    BotResetState(bs, g);
     //check for end level chat
-    if BotChat_EndLevel(bs) != 0 {
+    if BotChat_EndLevel(bs, g) != 0 {
         trap_BotEnterChat((*bs).cs, 0, (*bs).chatto);
     }
     (*bs).ainode = Some(AINode_Intermission);
@@ -1298,12 +1296,12 @@ AINode_Intermission
 pub unsafe fn AINode_Intermission(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     //if the intermission ended
     if BotIntermission(bs, g) == 0 {
-        if BotChat_StartLevel(bs) != 0 {
-            (*bs).stand_time = FloatTime() + BotChatTime(bs);
+        if BotChat_StartLevel(bs, g) != 0 {
+            (*bs).stand_time = FloatTime(g) + BotChatTime(bs);
         } else {
-            (*bs).stand_time = FloatTime() + 2.0;
+            (*bs).stand_time = FloatTime(g) + 2.0;
         }
-        AIEnter_Stand(bs, s!("intermission: chat"));
+        AIEnter_Stand(bs, s!("intermission: chat"), g);
     }
     qtrue as c_int
 }
@@ -1313,10 +1311,10 @@ pub unsafe fn AINode_Intermission(bs: *mut bot_state_t, g: &mut Game) -> c_int {
 AIEnter_Observer
 ==================
 */
-pub unsafe extern "C" fn AIEnter_Observer(bs: *mut bot_state_t, s: *mut c_char) {
-    BotRecordNodeSwitch(bs, s!("observer"), s!(""), s);
+pub unsafe fn AIEnter_Observer(bs: *mut bot_state_t, s: *mut c_char, g: &mut Game) {
+    BotRecordNodeSwitch(bs, s!("observer"), s!(""), s, g);
     //reset the bot state
-    BotResetState(bs);
+    BotResetState(bs, g);
     (*bs).ainode = Some(AINode_Observer);
 }
 
@@ -1325,10 +1323,10 @@ pub unsafe extern "C" fn AIEnter_Observer(bs: *mut bot_state_t, s: *mut c_char) 
 AINode_Observer
 ==================
 */
-pub unsafe fn AINode_Observer(bs: *mut bot_state_t, _g: &mut Game) -> c_int {
+pub unsafe fn AINode_Observer(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     //if the bot left observer mode
     if BotIsObserver(bs) == 0 {
-        AIEnter_Stand(bs, s!("observer: left observer"));
+        AIEnter_Stand(bs, s!("observer: left observer"), g);
     }
     qtrue as c_int
 }
@@ -1338,9 +1336,9 @@ pub unsafe fn AINode_Observer(bs: *mut bot_state_t, _g: &mut Game) -> c_int {
 AIEnter_Stand
 ==================
 */
-pub unsafe extern "C" fn AIEnter_Stand(bs: *mut bot_state_t, s: *mut c_char) {
-    BotRecordNodeSwitch(bs, s!("stand"), s!(""), s);
-    (*bs).standfindenemy_time = FloatTime() + 1.0;
+pub unsafe fn AIEnter_Stand(bs: *mut bot_state_t, s: *mut c_char, g: &mut Game) {
+    BotRecordNodeSwitch(bs, s!("stand"), s!(""), s, g);
+    (*bs).standfindenemy_time = FloatTime(g) + 1.0;
     (*bs).ainode = Some(AINode_Stand);
 }
 
@@ -1349,27 +1347,27 @@ pub unsafe extern "C" fn AIEnter_Stand(bs: *mut bot_state_t, s: *mut c_char) {
 AINode_Stand
 ==================
 */
-pub unsafe fn AINode_Stand(bs: *mut bot_state_t, _g: &mut Game) -> c_int {
+pub unsafe fn AINode_Stand(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     //if the bot's health decreased
     if (*bs).lastframe_health > (*bs).inventory[INVENTORY_HEALTH as usize] {
-        if BotChat_HitTalking(bs) != 0 {
-            (*bs).standfindenemy_time = ((FloatTime() + BotChatTime(bs)) as f64 + 0.1) as f32;
-            (*bs).stand_time = ((FloatTime() + BotChatTime(bs)) as f64 + 0.1) as f32;
+        if BotChat_HitTalking(bs, g) != 0 {
+            (*bs).standfindenemy_time = ((FloatTime(g) + BotChatTime(bs)) as f64 + 0.1) as f32;
+            (*bs).stand_time = ((FloatTime(g) + BotChatTime(bs)) as f64 + 0.1) as f32;
         }
     }
-    if (*bs).standfindenemy_time < FloatTime() {
-        if BotFindEnemy(bs, -1) != 0 {
-            AIEnter_Battle_Fight(bs, s!("stand: found enemy"));
+    if (*bs).standfindenemy_time < FloatTime(g) {
+        if BotFindEnemy(bs, -1, g) != 0 {
+            AIEnter_Battle_Fight(bs, s!("stand: found enemy"), g);
             return qfalse as c_int;
         }
-        (*bs).standfindenemy_time = FloatTime() + 1.0;
+        (*bs).standfindenemy_time = FloatTime(g) + 1.0;
     }
     // put up chat icon
     trap_EA_Talk((*bs).client);
     // when done standing
-    if (*bs).stand_time < FloatTime() {
+    if (*bs).stand_time < FloatTime(g) {
         trap_BotEnterChat((*bs).cs, 0, (*bs).chatto);
-        AIEnter_Seek_LTG(bs, s!("stand: time out"));
+        AIEnter_Seek_LTG(bs, s!("stand: time out"), g);
         return qfalse as c_int;
     }
     //
@@ -1381,19 +1379,19 @@ pub unsafe fn AINode_Stand(bs: *mut bot_state_t, _g: &mut Game) -> c_int {
 AIEnter_Respawn
 ==================
 */
-pub unsafe extern "C" fn AIEnter_Respawn(bs: *mut bot_state_t, s: *mut c_char) {
-    BotRecordNodeSwitch(bs, s!("respawn"), s!(""), s);
+pub unsafe fn AIEnter_Respawn(bs: *mut bot_state_t, s: *mut c_char, g: &mut Game) {
+    BotRecordNodeSwitch(bs, s!("respawn"), s!(""), s, g);
     //reset some states
     trap_BotResetMoveState((*bs).ms);
     trap_BotResetGoalState((*bs).gs);
     trap_BotResetAvoidGoals((*bs).gs);
     trap_BotResetAvoidReach((*bs).ms);
     //if the bot wants to chat
-    if BotChat_Death(bs) != 0 {
-        (*bs).respawn_time = FloatTime() + BotChatTime(bs);
-        (*bs).respawnchat_time = FloatTime();
+    if BotChat_Death(bs, g) != 0 {
+        (*bs).respawn_time = FloatTime(g) + BotChatTime(bs);
+        (*bs).respawnchat_time = FloatTime(g);
     } else {
-        (*bs).respawn_time = FloatTime() + 1.0 + random();
+        (*bs).respawn_time = FloatTime(g) + 1.0 + random();
         (*bs).respawnchat_time = 0.0;
     }
     //set respawn state
@@ -1406,15 +1404,15 @@ pub unsafe extern "C" fn AIEnter_Respawn(bs: *mut bot_state_t, s: *mut c_char) {
 AINode_Respawn
 ==================
 */
-pub unsafe fn AINode_Respawn(bs: *mut bot_state_t, _g: &mut Game) -> c_int {
+pub unsafe fn AINode_Respawn(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     // if waiting for the actual respawn
     if (*bs).respawn_wait != 0 {
         if BotIsDead(bs) == 0 {
-            AIEnter_Seek_LTG(bs, s!("respawn: respawned"));
+            AIEnter_Seek_LTG(bs, s!("respawn: respawned"), g);
         } else {
             trap_EA_Respawn((*bs).client);
         }
-    } else if (*bs).respawn_time < FloatTime() {
+    } else if (*bs).respawn_time < FloatTime(g) {
         // wait until respawned
         (*bs).respawn_wait = qtrue as c_int;
         // elementary action respawn
@@ -1425,7 +1423,7 @@ pub unsafe fn AINode_Respawn(bs: *mut bot_state_t, _g: &mut Game) -> c_int {
             (*bs).enemy = -1;
         }
     }
-    if (*bs).respawnchat_time != 0.0 && ((*bs).respawnchat_time as f64) < FloatTime() as f64 - 0.5 {
+    if (*bs).respawnchat_time != 0.0 && ((*bs).respawnchat_time as f64) < FloatTime(g) as f64 - 0.5 {
         trap_EA_Talk((*bs).client);
     }
     //
@@ -1475,7 +1473,7 @@ BotClearPath
  try to deactivate obstacles like proximity mines on the bot's path
 ==================
 */
-pub unsafe extern "C" fn BotClearPath(bs: *mut bot_state_t, moveresult: *mut bot_moveresult_t) {
+pub unsafe fn BotClearPath(bs: *mut bot_state_t, moveresult: *mut bot_moveresult_t, g: &mut Game) {
     let mut bestmine: c_int;
     let mut dist: f32;
     let mut bestdist: f32;
@@ -1528,10 +1526,10 @@ pub unsafe extern "C" fn BotClearPath(bs: *mut bot_state_t, moveresult: *mut bot
         }
     }
     if (*moveresult).flags & MOVERESULT_BLOCKEDBYAVOIDSPOT != 0 {
-        (*bs).blockedbyavoidspot_time = FloatTime() + 5.0;
+        (*bs).blockedbyavoidspot_time = FloatTime(g) + 5.0;
     }
     // if blocked by an avoid spot and the view angles and weapon are used for movement
-    if (*bs).blockedbyavoidspot_time > FloatTime()
+    if (*bs).blockedbyavoidspot_time > FloatTime(g)
         && (*moveresult).flags & (MOVERESULT_MOVEMENTVIEW | MOVERESULT_MOVEMENTWEAPON) == 0
     {
         bestdist = 300.0;
@@ -1603,8 +1601,8 @@ pub unsafe extern "C" fn BotClearPath(bs: *mut bot_state_t, moveresult: *mut bot
 AIEnter_Seek_ActivateEntity
 ==================
 */
-pub unsafe extern "C" fn AIEnter_Seek_ActivateEntity(bs: *mut bot_state_t, s: *mut c_char) {
-    BotRecordNodeSwitch(bs, s!("activate entity"), s!(""), s);
+pub unsafe fn AIEnter_Seek_ActivateEntity(bs: *mut bot_state_t, s: *mut c_char, g: &mut Game) {
+    BotRecordNodeSwitch(bs, s!("activate entity"), s!(""), s, g);
     (*bs).ainode = Some(AINode_Seek_ActivateEntity);
 }
 
@@ -1638,33 +1636,33 @@ pub unsafe fn AINode_Seek_ActivateEntity(bs: *mut bot_state_t, g: &mut Game) -> 
     let mut entinfo: aas_entityinfo_t = core::mem::zeroed();
 
     if BotIsObserver(bs) != 0 {
-        BotClearActivateGoalStack(bs);
-        AIEnter_Observer(bs, s!("active entity: observer"));
+        BotClearActivateGoalStack(bs, g);
+        AIEnter_Observer(bs, s!("active entity: observer"), g);
         return qfalse as c_int;
     }
     //if in the intermission
     if BotIntermission(bs, g) != 0 {
-        BotClearActivateGoalStack(bs);
-        AIEnter_Intermission(bs, s!("activate entity: intermission"));
+        BotClearActivateGoalStack(bs, g);
+        AIEnter_Intermission(bs, s!("activate entity: intermission"), g);
         return qfalse as c_int;
     }
     //respawn if dead
     if BotIsDead(bs) != 0 {
-        BotClearActivateGoalStack(bs);
-        AIEnter_Respawn(bs, s!("activate entity: bot dead"));
+        BotClearActivateGoalStack(bs, g);
+        AIEnter_Respawn(bs, s!("activate entity: bot dead"), g);
         return qfalse as c_int;
     }
     //
     // if in lava or slime the bot should be able to get out
     set_tfl(bs);
     // map specific code
-    BotMapScripts(bs);
+    BotMapScripts(bs, g);
     // no enemy
     (*bs).enemy = -1;
     // if the bot has no activate goal
     if (*bs).activatestack.is_null() {
-        BotClearActivateGoalStack(bs);
-        AIEnter_Seek_NBG(bs, s!("activate entity: no goal"));
+        BotClearActivateGoalStack(bs, g);
+        AIEnter_Seek_NBG(bs, s!("activate entity: no goal"), g);
         return qfalse as c_int;
     }
     //
@@ -1706,14 +1704,14 @@ pub unsafe fn AINode_Seek_ActivateEntity(bs: *mut bot_state_t, g: &mut Game) -> 
             (*(*bs).activatestack).time = 0.0;
         }
         // if the activate goal has been activated or the bot takes too long
-        if (*(*bs).activatestack).time < FloatTime() {
-            BotPopFromActivateGoalStack(bs);
+        if (*(*bs).activatestack).time < FloatTime(g) {
+            BotPopFromActivateGoalStack(bs, g);
             // if there are more activate goals on the stack
             if !(*bs).activatestack.is_null() {
-                (*(*bs).activatestack).time = FloatTime() + 10.0;
+                (*(*bs).activatestack).time = FloatTime(g) + 10.0;
                 return qfalse as c_int;
             }
-            AIEnter_Seek_NBG(bs, s!("activate entity: time out"));
+            AIEnter_Seek_NBG(bs, s!("activate entity: time out"), g);
             return qfalse as c_int;
         }
         memset(&mut moveresult as *mut bot_moveresult_t as *mut c_void, 0, size_of::<bot_moveresult_t>());
@@ -1730,14 +1728,14 @@ pub unsafe fn AINode_Seek_ActivateEntity(bs: *mut bot_state_t, g: &mut Game) -> 
             }
         }
         // if the activate goal has been activated or the bot takes too long
-        if (*(*bs).activatestack).time < FloatTime() {
-            BotPopFromActivateGoalStack(bs);
+        if (*(*bs).activatestack).time < FloatTime(g) {
+            BotPopFromActivateGoalStack(bs, g);
             // if there are more activate goals on the stack
             if !(*bs).activatestack.is_null() {
-                (*(*bs).activatestack).time = FloatTime() + 10.0;
+                (*(*bs).activatestack).time = FloatTime(g) + 10.0;
                 return qfalse as c_int;
             }
-            AIEnter_Seek_NBG(bs, s!("activate entity: activated"));
+            AIEnter_Seek_NBG(bs, s!("activate entity: activated"), g);
             return qfalse as c_int;
         }
         //predict obstacles
@@ -1759,7 +1757,7 @@ pub unsafe fn AINode_Seek_ActivateEntity(bs: *mut bot_state_t, g: &mut Game) -> 
         BotAIBlocked(bs, &mut moveresult, qtrue as c_int, g);
     }
     //
-    BotClearPath(bs, &mut moveresult);
+    BotClearPath(bs, &mut moveresult, g);
     // if the bot has to shoot to activate
     if (*(*bs).activatestack).shoot != 0 {
         // if the view angles aren't yet used for the movement
@@ -1806,18 +1804,18 @@ pub unsafe fn AINode_Seek_ActivateEntity(bs: *mut bot_state_t, g: &mut Game) -> 
         (*bs).weaponnum = moveresult.weapon;
     }
     // if there is an enemy
-    if BotFindEnemy(bs, -1) != 0 {
-        if BotWantsToRetreat(bs) != 0 {
+    if BotFindEnemy(bs, -1, g) != 0 {
+        if BotWantsToRetreat(bs, g) != 0 {
             //keep the current long term goal and retreat
-            AIEnter_Battle_NBG(bs, s!("activate entity: found enemy"));
+            AIEnter_Battle_NBG(bs, s!("activate entity: found enemy"), g);
         } else {
             trap_BotResetLastAvoidReach((*bs).ms);
             //empty the goal stack
             trap_BotEmptyGoalStack((*bs).gs);
             //go fight
-            AIEnter_Battle_Fight(bs, s!("activate entity: found enemy"));
+            AIEnter_Battle_Fight(bs, s!("activate entity: found enemy"), g);
         }
-        BotClearActivateGoalStack(bs);
+        BotClearActivateGoalStack(bs, g);
     }
     qtrue as c_int
 }
@@ -1827,15 +1825,15 @@ pub unsafe fn AINode_Seek_ActivateEntity(bs: *mut bot_state_t, g: &mut Game) -> 
 AIEnter_Seek_NBG
 ==================
 */
-pub unsafe extern "C" fn AIEnter_Seek_NBG(bs: *mut bot_state_t, s: *mut c_char) {
+pub unsafe fn AIEnter_Seek_NBG(bs: *mut bot_state_t, s: *mut c_char, g: &mut Game) {
     let mut goal: bot_goal_t = core::mem::zeroed();
     let mut buf = [0 as c_char; 144];
 
     if trap_BotGetTopGoal((*bs).gs, &mut goal) != 0 {
         trap_BotGoalName(goal.number, &mut buf);
-        BotRecordNodeSwitch(bs, s!("seek NBG"), buf.as_mut_ptr(), s);
+        BotRecordNodeSwitch(bs, s!("seek NBG"), buf.as_mut_ptr(), s, g);
     } else {
-        BotRecordNodeSwitch(bs, s!("seek NBG"), s!("no goal"), s);
+        BotRecordNodeSwitch(bs, s!("seek NBG"), s!("no goal"), s, g);
     }
     (*bs).ainode = Some(AINode_Seek_NBG);
 }
@@ -1852,17 +1850,17 @@ pub unsafe fn AINode_Seek_NBG(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     let mut moveresult: bot_moveresult_t = core::mem::zeroed();
 
     if BotIsObserver(bs) != 0 {
-        AIEnter_Observer(bs, s!("seek nbg: observer"));
+        AIEnter_Observer(bs, s!("seek nbg: observer"), g);
         return qfalse as c_int;
     }
     //if in the intermission
     if BotIntermission(bs, g) != 0 {
-        AIEnter_Intermission(bs, s!("seek nbg: intermision"));
+        AIEnter_Intermission(bs, s!("seek nbg: intermision"), g);
         return qfalse as c_int;
     }
     //respawn if dead
     if BotIsDead(bs) != 0 {
-        AIEnter_Respawn(bs, s!("seek nbg: bot dead"));
+        AIEnter_Respawn(bs, s!("seek nbg: bot dead"), g);
         return qfalse as c_int;
     }
     //
@@ -1872,7 +1870,7 @@ pub unsafe fn AINode_Seek_NBG(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         (*bs).tfl |= TFL_ROCKETJUMP;
     }
     //map specific code
-    BotMapScripts(bs);
+    BotMapScripts(bs, g);
     //no enemy
     (*bs).enemy = -1;
     //if the bot has no goal
@@ -1880,19 +1878,19 @@ pub unsafe fn AINode_Seek_NBG(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         (*bs).nbg_time = 0.0;
     }
     //if the bot touches the current goal
-    else if BotReachedGoal(bs, &mut goal) != 0 {
-        BotChooseWeapon(bs);
+    else if BotReachedGoal(bs, &mut goal, g) != 0 {
+        BotChooseWeapon(bs, g);
         (*bs).nbg_time = 0.0;
     }
     //
-    if (*bs).nbg_time < FloatTime() {
+    if (*bs).nbg_time < FloatTime(g) {
         //pop the current goal from the stack
         trap_BotPopGoal((*bs).gs);
         //check for new nearby items right away
         //NOTE: we canNOT reset the check_time to zero because it would create an endless loop of node switches
-        (*bs).check_time = (FloatTime() as f64 + 0.05) as f32;
+        (*bs).check_time = (FloatTime(g) as f64 + 0.05) as f32;
         //go back to seek ltg
-        AIEnter_Seek_LTG(bs, s!("seek nbg: time out"));
+        AIEnter_Seek_LTG(bs, s!("seek nbg: time out"), g);
         return qfalse as c_int;
     }
     //predict obstacles
@@ -1912,7 +1910,7 @@ pub unsafe fn AINode_Seek_NBG(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     //check if the bot is blocked
     BotAIBlocked(bs, &mut moveresult, qtrue as c_int, g);
     //
-    BotClearPath(bs, &mut moveresult);
+    BotClearPath(bs, &mut moveresult, g);
     //if the viewangles are used for the movement
     if moveresult.flags & (MOVERESULT_MOVEMENTVIEWSET | MOVERESULT_MOVEMENTVIEW | MOVERESULT_SWIMVIEW) != 0 {
         VectorCopy(moveresult.ideal_viewangles.as_ptr(), (*bs).ideal_viewangles.as_mut_ptr());
@@ -1945,16 +1943,16 @@ pub unsafe fn AINode_Seek_NBG(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         (*bs).weaponnum = moveresult.weapon;
     }
     //if there is an enemy
-    if BotFindEnemy(bs, -1) != 0 {
-        if BotWantsToRetreat(bs) != 0 {
+    if BotFindEnemy(bs, -1, g) != 0 {
+        if BotWantsToRetreat(bs, g) != 0 {
             //keep the current long term goal and retreat
-            AIEnter_Battle_NBG(bs, s!("seek nbg: found enemy"));
+            AIEnter_Battle_NBG(bs, s!("seek nbg: found enemy"), g);
         } else {
             trap_BotResetLastAvoidReach((*bs).ms);
             //empty the goal stack
             trap_BotEmptyGoalStack((*bs).gs);
             //go fight
-            AIEnter_Battle_Fight(bs, s!("seek nbg: found enemy"));
+            AIEnter_Battle_Fight(bs, s!("seek nbg: found enemy"), g);
         }
     }
     qtrue as c_int
@@ -1965,15 +1963,15 @@ pub unsafe fn AINode_Seek_NBG(bs: *mut bot_state_t, g: &mut Game) -> c_int {
 AIEnter_Seek_LTG
 ==================
 */
-pub unsafe extern "C" fn AIEnter_Seek_LTG(bs: *mut bot_state_t, s: *mut c_char) {
+pub unsafe fn AIEnter_Seek_LTG(bs: *mut bot_state_t, s: *mut c_char, g: &mut Game) {
     let mut goal: bot_goal_t = core::mem::zeroed();
     let mut buf = [0 as c_char; 144];
 
     if trap_BotGetTopGoal((*bs).gs, &mut goal) != 0 {
         trap_BotGoalName(goal.number, &mut buf);
-        BotRecordNodeSwitch(bs, s!("seek LTG"), buf.as_mut_ptr(), s);
+        BotRecordNodeSwitch(bs, s!("seek LTG"), buf.as_mut_ptr(), s, g);
     } else {
-        BotRecordNodeSwitch(bs, s!("seek LTG"), s!("no goal"), s);
+        BotRecordNodeSwitch(bs, s!("seek LTG"), s!("no goal"), s, g);
     }
     (*bs).ainode = Some(AINode_Seek_LTG);
 }
@@ -1993,23 +1991,23 @@ pub unsafe fn AINode_Seek_LTG(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     //bot_goal_t tmpgoal;
 
     if BotIsObserver(bs) != 0 {
-        AIEnter_Observer(bs, s!("seek ltg: observer"));
+        AIEnter_Observer(bs, s!("seek ltg: observer"), g);
         return qfalse as c_int;
     }
     //if in the intermission
     if BotIntermission(bs, g) != 0 {
-        AIEnter_Intermission(bs, s!("seek ltg: intermission"));
+        AIEnter_Intermission(bs, s!("seek ltg: intermission"), g);
         return qfalse as c_int;
     }
     //respawn if dead
     if BotIsDead(bs) != 0 {
-        AIEnter_Respawn(bs, s!("seek ltg: bot dead"));
+        AIEnter_Respawn(bs, s!("seek ltg: bot dead"), g);
         return qfalse as c_int;
     }
     //
-    if BotChat_Random(bs) != 0 {
-        (*bs).stand_time = FloatTime() + BotChatTime(bs);
-        AIEnter_Stand(bs, s!("seek ltg: random chat"));
+    if BotChat_Random(bs, g) != 0 {
+        (*bs).stand_time = FloatTime(g) + BotChatTime(bs);
+        AIEnter_Stand(bs, s!("seek ltg: random chat"), g);
         return qfalse as c_int;
     }
     //
@@ -2019,27 +2017,27 @@ pub unsafe fn AINode_Seek_LTG(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         (*bs).tfl |= TFL_ROCKETJUMP;
     }
     //map specific code
-    BotMapScripts(bs);
+    BotMapScripts(bs, g);
     //no enemy
     (*bs).enemy = -1;
     //
-    if (*bs).killedenemy_time > FloatTime() - 2.0 {
+    if (*bs).killedenemy_time > FloatTime(g) - 2.0 {
         if random() < (*bs).thinktime * 1.0 {
             trap_EA_Gesture((*bs).client);
         }
     }
     //if there is an enemy
-    if BotFindEnemy(bs, -1) != 0 {
-        if BotWantsToRetreat(bs) != 0 {
+    if BotFindEnemy(bs, -1, g) != 0 {
+        if BotWantsToRetreat(bs, g) != 0 {
             //keep the current long term goal and retreat
-            AIEnter_Battle_Retreat(bs, s!("seek ltg: found enemy"));
+            AIEnter_Battle_Retreat(bs, s!("seek ltg: found enemy"), g);
             return qfalse as c_int;
         } else {
             trap_BotResetLastAvoidReach((*bs).ms);
             //empty the goal stack
             trap_BotEmptyGoalStack((*bs).gs);
             //go fight
-            AIEnter_Battle_Fight(bs, s!("seek ltg: found enemy"));
+            AIEnter_Battle_Fight(bs, s!("seek ltg: found enemy"), g);
             return qfalse as c_int;
         }
     }
@@ -2050,10 +2048,10 @@ pub unsafe fn AINode_Seek_LTG(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         return qtrue as c_int;
     }
     //check for nearby goals periodicly
-    if (*bs).check_time < FloatTime() {
-        (*bs).check_time = (FloatTime() as f64 + 0.5) as f32;
+    if (*bs).check_time < FloatTime(g) {
+        (*bs).check_time = (FloatTime(g) as f64 + 0.5) as f32;
         //check if the bot wants to camp
-        BotWantsToCamp(bs);
+        BotWantsToCamp(bs, g);
         //
         if (*bs).ltgtype == LTG_DEFENDKEYAREA {
             range = 400;
@@ -2062,35 +2060,35 @@ pub unsafe fn AINode_Seek_LTG(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         }
         //
         // #ifdef CTF
-        if gametype == GT_CTF {
+        if g.ai.gametype == GT_CTF {
             //if carrying a flag the bot shouldn't be distracted too much
-            if BotCTFCarryingFlag(bs) != 0 {
+            if BotCTFCarryingFlag(bs, g) != 0 {
                 range = 50;
             }
         } else {
             #[cfg(missionpack)]
             {
-                if gametype == GT_1FCTF {
-                    if Bot1FCTFCarryingFlag(bs) != 0 {
+                if g.ai.gametype == GT_1FCTF {
+                    if Bot1FCTFCarryingFlag(bs, g) != 0 {
                         range = 50;
                     }
-                } else if gametype == GT_HARVESTER {
-                    if BotHarvesterCarryingCubes(bs) != 0 {
+                } else if g.ai.gametype == GT_HARVESTER {
+                    if BotHarvesterCarryingCubes(bs, g) != 0 {
                         range = 80;
                     }
                 }
             }
         }
         //
-        if BotNearbyGoal(bs, (*bs).tfl, &mut goal, range as f32) != 0 {
+        if BotNearbyGoal(bs, (*bs).tfl, &mut goal, range as f32, g) != 0 {
             trap_BotResetLastAvoidReach((*bs).ms);
             //get the goal at the top of the stack
             //trap_BotGetTopGoal(bs->gs, &tmpgoal);
             //trap_BotGoalName(tmpgoal.number, buf, 144);
             //BotAI_Print(PRT_MESSAGE, "new nearby goal %s\n", buf);
             //time the bot gets to pick up the nearby goal item
-            (*bs).nbg_time = ((FloatTime() + 4.0) as f64 + range as f64 * 0.01) as f32;
-            AIEnter_Seek_NBG(bs, s!("ltg seek: nbg"));
+            (*bs).nbg_time = ((FloatTime(g) + 4.0) as f64 + range as f64 * 0.01) as f32;
+            AIEnter_Seek_NBG(bs, s!("ltg seek: nbg"), g);
             return qfalse as c_int;
         }
     }
@@ -2112,7 +2110,7 @@ pub unsafe fn AINode_Seek_LTG(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     //
     BotAIBlocked(bs, &mut moveresult, qtrue as c_int, g);
     //
-    BotClearPath(bs, &mut moveresult);
+    BotClearPath(bs, &mut moveresult, g);
     //if the viewangles are used for the movement
     if moveresult.flags & (MOVERESULT_MOVEMENTVIEWSET | MOVERESULT_MOVEMENTVIEW | MOVERESULT_SWIMVIEW) != 0 {
         VectorCopy(moveresult.ideal_viewangles.as_ptr(), (*bs).ideal_viewangles.as_mut_ptr());
@@ -2155,8 +2153,8 @@ pub unsafe fn AINode_Seek_LTG(bs: *mut bot_state_t, g: &mut Game) -> c_int {
 AIEnter_Battle_Fight
 ==================
 */
-pub unsafe extern "C" fn AIEnter_Battle_Fight(bs: *mut bot_state_t, s: *mut c_char) {
-    BotRecordNodeSwitch(bs, s!("battle fight"), s!(""), s);
+pub unsafe fn AIEnter_Battle_Fight(bs: *mut bot_state_t, s: *mut c_char, g: &mut Game) {
+    BotRecordNodeSwitch(bs, s!("battle fight"), s!(""), s, g);
     trap_BotResetLastAvoidReach((*bs).ms);
     (*bs).ainode = Some(AINode_Battle_Fight);
 }
@@ -2166,8 +2164,8 @@ pub unsafe extern "C" fn AIEnter_Battle_Fight(bs: *mut bot_state_t, s: *mut c_ch
 AIEnter_Battle_Fight
 ==================
 */
-pub unsafe extern "C" fn AIEnter_Battle_SuicidalFight(bs: *mut bot_state_t, s: *mut c_char) {
-    BotRecordNodeSwitch(bs, s!("battle fight"), s!(""), s);
+pub unsafe fn AIEnter_Battle_SuicidalFight(bs: *mut bot_state_t, s: *mut c_char, g: &mut Game) {
+    BotRecordNodeSwitch(bs, s!("battle fight"), s!(""), s, g);
     trap_BotResetLastAvoidReach((*bs).ms);
     (*bs).ainode = Some(AINode_Battle_Fight);
     (*bs).flags |= BFL_FIGHTSUICIDAL;
@@ -2177,13 +2175,13 @@ pub unsafe extern "C" fn AIEnter_Battle_SuicidalFight(bs: *mut bot_state_t, s: *
 /// enemy's origin is the obelisk's base. Nothing in baseq3.
 #[inline(always)]
 #[allow(unused_variables)]
-unsafe fn obelisk_target(bs: *mut bot_state_t, target: &mut vec3_t) {
+unsafe fn obelisk_target(bs: *mut bot_state_t, target: &mut vec3_t, g: &mut Game) {
     // if not a player enemy
     if (*bs).enemy >= MAX_CLIENTS {
         #[cfg(missionpack)]
         {
             // if attacking an obelisk
-            if (*bs).enemy == redobelisk.entitynum || (*bs).enemy == blueobelisk.entitynum {
+            if (*bs).enemy == g.ai.redobelisk.entitynum || (*bs).enemy == g.ai.blueobelisk.entitynum {
                 target[2] += 16.0;
             }
         }
@@ -2201,61 +2199,61 @@ pub unsafe fn AINode_Battle_Fight(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     let mut moveresult: bot_moveresult_t;
 
     if BotIsObserver(bs) != 0 {
-        AIEnter_Observer(bs, s!("battle fight: observer"));
+        AIEnter_Observer(bs, s!("battle fight: observer"), g);
         return qfalse as c_int;
     }
 
     //if in the intermission
     if BotIntermission(bs, g) != 0 {
-        AIEnter_Intermission(bs, s!("battle fight: intermission"));
+        AIEnter_Intermission(bs, s!("battle fight: intermission"), g);
         return qfalse as c_int;
     }
     //respawn if dead
     if BotIsDead(bs) != 0 {
-        AIEnter_Respawn(bs, s!("battle fight: bot dead"));
+        AIEnter_Respawn(bs, s!("battle fight: bot dead"), g);
         return qfalse as c_int;
     }
     //if there is another better enemy
-    if BotFindEnemy(bs, (*bs).enemy) != 0 {}
+    if BotFindEnemy(bs, (*bs).enemy, g) != 0 {}
     //if no enemy
     if (*bs).enemy < 0 {
-        AIEnter_Seek_LTG(bs, s!("battle fight: no enemy"));
+        AIEnter_Seek_LTG(bs, s!("battle fight: no enemy"), g);
         return qfalse as c_int;
     }
     //
     BotEntityInfo((*bs).enemy, &mut entinfo);
     //if the enemy is dead
     if (*bs).enemydeath_time != 0.0 {
-        if ((*bs).enemydeath_time as f64) < FloatTime() as f64 - 1.0 {
+        if ((*bs).enemydeath_time as f64) < FloatTime(g) as f64 - 1.0 {
             (*bs).enemydeath_time = 0.0;
             if (*bs).enemysuicide != 0 {
-                BotChat_EnemySuicide(bs);
+                BotChat_EnemySuicide(bs, g);
             }
-            if (*bs).lastkilledplayer == (*bs).enemy && BotChat_Kill(bs) != 0 {
-                (*bs).stand_time = FloatTime() + BotChatTime(bs);
-                AIEnter_Stand(bs, s!("battle fight: enemy dead"));
+            if (*bs).lastkilledplayer == (*bs).enemy && BotChat_Kill(bs, g) != 0 {
+                (*bs).stand_time = FloatTime(g) + BotChatTime(bs);
+                AIEnter_Stand(bs, s!("battle fight: enemy dead"), g);
             } else {
                 (*bs).ltg_time = 0.0;
-                AIEnter_Seek_LTG(bs, s!("battle fight: enemy dead"));
+                AIEnter_Seek_LTG(bs, s!("battle fight: enemy dead"), g);
             }
             return qfalse as c_int;
         }
     } else {
         if EntityIsDead(&mut entinfo) != 0 {
-            (*bs).enemydeath_time = FloatTime();
+            (*bs).enemydeath_time = FloatTime(g);
         }
     }
     //if the enemy is invisible and not shooting the bot looses track easily
     if EntityIsInvisible(&mut entinfo) != 0 && EntityIsShooting(&mut entinfo) == 0 {
         if (random() as f64) < 0.2 {
-            AIEnter_Seek_LTG(bs, s!("battle fight: invisible"));
+            AIEnter_Seek_LTG(bs, s!("battle fight: invisible"), g);
             return qfalse as c_int;
         }
     }
     //
     VectorCopy(entinfo.origin.as_ptr(), target.as_mut_ptr());
     // if not a player enemy, if attacking an obelisk
-    obelisk_target(bs, &mut target);
+    obelisk_target(bs, &mut target, g);
     //update the reachability area and origin if possible
     let areanum = BotPointAreaNum(target.as_mut_ptr());
     if areanum != 0 && trap_AAS_AreaReachability(areanum) != 0 {
@@ -2266,32 +2264,32 @@ pub unsafe fn AINode_Battle_Fight(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     BotUpdateBattleInventory(bs, (*bs).enemy);
     //if the bot's health decreased
     if (*bs).lastframe_health > (*bs).inventory[INVENTORY_HEALTH as usize] {
-        if BotChat_HitNoDeath(bs) != 0 {
-            (*bs).stand_time = FloatTime() + BotChatTime(bs);
-            AIEnter_Stand(bs, s!("battle fight: chat health decreased"));
+        if BotChat_HitNoDeath(bs, g) != 0 {
+            (*bs).stand_time = FloatTime(g) + BotChatTime(bs);
+            AIEnter_Stand(bs, s!("battle fight: chat health decreased"), g);
             return qfalse as c_int;
         }
     }
     //if the bot hit someone
     if (*bs).cur_ps.persistant[PERS_HITS as usize] > (*bs).lasthitcount {
-        if BotChat_HitNoKill(bs) != 0 {
-            (*bs).stand_time = FloatTime() + BotChatTime(bs);
-            AIEnter_Stand(bs, s!("battle fight: chat hit someone"));
+        if BotChat_HitNoKill(bs, g) != 0 {
+            (*bs).stand_time = FloatTime(g) + BotChatTime(bs);
+            AIEnter_Stand(bs, s!("battle fight: chat hit someone"), g);
             return qfalse as c_int;
         }
     }
     //if the enemy is not visible
     if BotEntityVisible((*bs).entitynum, (*bs).eye.as_mut_ptr(), (*bs).viewangles.as_mut_ptr(), 360.0, (*bs).enemy) == 0.0 {
-        if BotWantsToChase(bs) != 0 {
-            AIEnter_Battle_Chase(bs, s!("battle fight: enemy out of sight"));
+        if BotWantsToChase(bs, g) != 0 {
+            AIEnter_Battle_Chase(bs, s!("battle fight: enemy out of sight"), g);
             return qfalse as c_int;
         } else {
-            AIEnter_Seek_LTG(bs, s!("battle fight: enemy out of sight"));
+            AIEnter_Seek_LTG(bs, s!("battle fight: enemy out of sight"), g);
             return qfalse as c_int;
         }
     }
     //use holdable items
-    BotBattleUseItems(bs);
+    BotBattleUseItems(bs, g);
     //
     set_tfl(bs);
     //
@@ -2299,9 +2297,9 @@ pub unsafe fn AINode_Battle_Fight(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         (*bs).tfl |= TFL_ROCKETJUMP;
     }
     //choose the best weapon to fight with
-    BotChooseWeapon(bs);
+    BotChooseWeapon(bs, g);
     //do attack movements
-    moveresult = BotAttackMove(bs, (*bs).tfl);
+    moveresult = BotAttackMove(bs, (*bs).tfl, g);
     //if the movement failed
     if moveresult.failure != 0 {
         //reset the avoid reach, otherwise bot is stuck in current area
@@ -2312,13 +2310,13 @@ pub unsafe fn AINode_Battle_Fight(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     //
     BotAIBlocked(bs, &mut moveresult, qfalse as c_int, g);
     //aim at the enemy
-    BotAimAtEnemy(bs);
+    BotAimAtEnemy(bs, g);
     //attack the enemy if possible
-    BotCheckAttack(bs);
+    BotCheckAttack(bs, g);
     //if the bot wants to retreat
     if (*bs).flags & BFL_FIGHTSUICIDAL == 0 {
-        if BotWantsToRetreat(bs) != 0 {
-            AIEnter_Battle_Retreat(bs, s!("battle fight: wants to retreat"));
+        if BotWantsToRetreat(bs, g) != 0 {
+            AIEnter_Battle_Retreat(bs, s!("battle fight: wants to retreat"), g);
             return qtrue as c_int;
         }
     }
@@ -2330,9 +2328,9 @@ pub unsafe fn AINode_Battle_Fight(bs: *mut bot_state_t, g: &mut Game) -> c_int {
 AIEnter_Battle_Chase
 ==================
 */
-pub unsafe extern "C" fn AIEnter_Battle_Chase(bs: *mut bot_state_t, s: *mut c_char) {
-    BotRecordNodeSwitch(bs, s!("battle chase"), s!(""), s);
-    (*bs).chase_time = FloatTime();
+pub unsafe fn AIEnter_Battle_Chase(bs: *mut bot_state_t, s: *mut c_char, g: &mut Game) {
+    BotRecordNodeSwitch(bs, s!("battle chase"), s!(""), s, g);
+    (*bs).chase_time = FloatTime(g);
     (*bs).ainode = Some(AINode_Battle_Chase);
 }
 
@@ -2349,37 +2347,37 @@ pub unsafe fn AINode_Battle_Chase(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     let range: f32;
 
     if BotIsObserver(bs) != 0 {
-        AIEnter_Observer(bs, s!("battle chase: observer"));
+        AIEnter_Observer(bs, s!("battle chase: observer"), g);
         return qfalse as c_int;
     }
     //if in the intermission
     if BotIntermission(bs, g) != 0 {
-        AIEnter_Intermission(bs, s!("battle chase: intermission"));
+        AIEnter_Intermission(bs, s!("battle chase: intermission"), g);
         return qfalse as c_int;
     }
     //respawn if dead
     if BotIsDead(bs) != 0 {
-        AIEnter_Respawn(bs, s!("battle chase: bot dead"));
+        AIEnter_Respawn(bs, s!("battle chase: bot dead"), g);
         return qfalse as c_int;
     }
     //if no enemy
     if (*bs).enemy < 0 {
-        AIEnter_Seek_LTG(bs, s!("battle chase: no enemy"));
+        AIEnter_Seek_LTG(bs, s!("battle chase: no enemy"), g);
         return qfalse as c_int;
     }
     //if the enemy is visible
     if BotEntityVisible((*bs).entitynum, (*bs).eye.as_mut_ptr(), (*bs).viewangles.as_mut_ptr(), 360.0, (*bs).enemy) != 0.0 {
-        AIEnter_Battle_Fight(bs, s!("battle chase"));
+        AIEnter_Battle_Fight(bs, s!("battle chase"), g);
         return qfalse as c_int;
     }
     //if there is another enemy
-    if BotFindEnemy(bs, -1) != 0 {
-        AIEnter_Battle_Fight(bs, s!("battle chase: better enemy"));
+    if BotFindEnemy(bs, -1, g) != 0 {
+        AIEnter_Battle_Fight(bs, s!("battle chase: better enemy"), g);
         return qfalse as c_int;
     }
     //there is no last enemy area
     if (*bs).lastenemyareanum == 0 {
-        AIEnter_Seek_LTG(bs, s!("battle chase: no enemy area"));
+        AIEnter_Seek_LTG(bs, s!("battle chase: no enemy area"), g);
         return qfalse as c_int;
     }
     //
@@ -2389,7 +2387,7 @@ pub unsafe fn AINode_Battle_Chase(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         (*bs).tfl |= TFL_ROCKETJUMP;
     }
     //map specific code
-    BotMapScripts(bs);
+    BotMapScripts(bs, g);
     //create the chase goal
     goal.entitynum = (*bs).enemy;
     goal.areanum = (*bs).lastenemyareanum;
@@ -2401,20 +2399,20 @@ pub unsafe fn AINode_Battle_Chase(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         (*bs).chase_time = 0.0;
     }
     //if there's no chase time left
-    if (*bs).chase_time == 0.0 || (*bs).chase_time < FloatTime() - 10.0 {
-        AIEnter_Seek_LTG(bs, s!("battle chase: time out"));
+    if (*bs).chase_time == 0.0 || (*bs).chase_time < FloatTime(g) - 10.0 {
+        AIEnter_Seek_LTG(bs, s!("battle chase: time out"), g);
         return qfalse as c_int;
     }
     //check for nearby goals periodicly
-    if (*bs).check_time < FloatTime() {
-        (*bs).check_time = FloatTime() + 1.0;
+    if (*bs).check_time < FloatTime(g) {
+        (*bs).check_time = FloatTime(g) + 1.0;
         range = 150.0;
         //
-        if BotNearbyGoal(bs, (*bs).tfl, &mut goal, range) != 0 {
+        if BotNearbyGoal(bs, (*bs).tfl, &mut goal, range, g) != 0 {
             //the bot gets 5 seconds to pick up the nearby goal item
-            (*bs).nbg_time = (FloatTime() as f64 + 0.1 * range as f64 + 1.0) as f32;
+            (*bs).nbg_time = (FloatTime(g) as f64 + 0.1 * range as f64 + 1.0) as f32;
             trap_BotResetLastAvoidReach((*bs).ms);
-            AIEnter_Battle_NBG(bs, s!("battle chase: nbg"));
+            AIEnter_Battle_NBG(bs, s!("battle chase: nbg"), g);
             return qfalse as c_int;
         }
     }
@@ -2437,8 +2435,8 @@ pub unsafe fn AINode_Battle_Chase(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     if moveresult.flags & (MOVERESULT_MOVEMENTVIEWSET | MOVERESULT_MOVEMENTVIEW | MOVERESULT_SWIMVIEW) != 0 {
         VectorCopy(moveresult.ideal_viewangles.as_ptr(), (*bs).ideal_viewangles.as_mut_ptr());
     } else if (*bs).flags & BFL_IDEALVIEWSET == 0 {
-        if (*bs).chase_time > FloatTime() - 2.0 {
-            BotAimAtEnemy(bs);
+        if (*bs).chase_time > FloatTime(g) - 2.0 {
+            BotAimAtEnemy(bs, g);
         } else {
             if trap_BotMovementViewTarget((*bs).ms, &goal, (*bs).tfl, 300.0, &mut target) != 0
             {
@@ -2459,8 +2457,8 @@ pub unsafe fn AINode_Battle_Chase(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         (*bs).chase_time = 0.0;
     }
     //if the bot wants to retreat (the bot could have been damage during the chase)
-    if BotWantsToRetreat(bs) != 0 {
-        AIEnter_Battle_Retreat(bs, s!("battle chase: wants to retreat"));
+    if BotWantsToRetreat(bs, g) != 0 {
+        AIEnter_Battle_Retreat(bs, s!("battle chase: wants to retreat"), g);
         return qtrue as c_int;
     }
     qtrue as c_int
@@ -2471,8 +2469,8 @@ pub unsafe fn AINode_Battle_Chase(bs: *mut bot_state_t, g: &mut Game) -> c_int {
 AIEnter_Battle_Retreat
 ==================
 */
-pub unsafe extern "C" fn AIEnter_Battle_Retreat(bs: *mut bot_state_t, s: *mut c_char) {
-    BotRecordNodeSwitch(bs, s!("battle retreat"), s!(""), s);
+pub unsafe fn AIEnter_Battle_Retreat(bs: *mut bot_state_t, s: *mut c_char, g: &mut Game) {
+    BotRecordNodeSwitch(bs, s!("battle retreat"), s!(""), s, g);
     (*bs).ainode = Some(AINode_Battle_Retreat);
 }
 
@@ -2491,52 +2489,52 @@ pub unsafe fn AINode_Battle_Retreat(bs: *mut bot_state_t, g: &mut Game) -> c_int
     let mut range: f32;
 
     if BotIsObserver(bs) != 0 {
-        AIEnter_Observer(bs, s!("battle retreat: observer"));
+        AIEnter_Observer(bs, s!("battle retreat: observer"), g);
         return qfalse as c_int;
     }
     //if in the intermission
     if BotIntermission(bs, g) != 0 {
-        AIEnter_Intermission(bs, s!("battle retreat: intermission"));
+        AIEnter_Intermission(bs, s!("battle retreat: intermission"), g);
         return qfalse as c_int;
     }
     //respawn if dead
     if BotIsDead(bs) != 0 {
-        AIEnter_Respawn(bs, s!("battle retreat: bot dead"));
+        AIEnter_Respawn(bs, s!("battle retreat: bot dead"), g);
         return qfalse as c_int;
     }
     //if no enemy
     if (*bs).enemy < 0 {
-        AIEnter_Seek_LTG(bs, s!("battle retreat: no enemy"));
+        AIEnter_Seek_LTG(bs, s!("battle retreat: no enemy"), g);
         return qfalse as c_int;
     }
     //
     BotEntityInfo((*bs).enemy, &mut entinfo);
     if EntityIsDead(&mut entinfo) != 0 {
-        AIEnter_Seek_LTG(bs, s!("battle retreat: enemy dead"));
+        AIEnter_Seek_LTG(bs, s!("battle retreat: enemy dead"), g);
         return qfalse as c_int;
     }
     //if there is another better enemy
-    if BotFindEnemy(bs, (*bs).enemy) != 0 {}
+    if BotFindEnemy(bs, (*bs).enemy, g) != 0 {}
     //
     set_tfl(bs);
     //map specific code
-    BotMapScripts(bs);
+    BotMapScripts(bs, g);
     //update the attack inventory values
     BotUpdateBattleInventory(bs, (*bs).enemy);
     //if the bot doesn't want to retreat anymore... probably picked up some nice items
-    if BotWantsToChase(bs) != 0 {
+    if BotWantsToChase(bs, g) != 0 {
         //empty the goal stack, when chasing, only the enemy is the goal
         trap_BotEmptyGoalStack((*bs).gs);
         //go chase the enemy
-        AIEnter_Battle_Chase(bs, s!("battle retreat: wants to chase"));
+        AIEnter_Battle_Chase(bs, s!("battle retreat: wants to chase"), g);
         return qfalse as c_int;
     }
     //update the last time the enemy was visible
     if BotEntityVisible((*bs).entitynum, (*bs).eye.as_mut_ptr(), (*bs).viewangles.as_mut_ptr(), 360.0, (*bs).enemy) != 0.0 {
-        (*bs).enemyvisible_time = FloatTime();
+        (*bs).enemyvisible_time = FloatTime(g);
         VectorCopy(entinfo.origin.as_ptr(), target.as_mut_ptr());
         // if not a player enemy, if attacking an obelisk
-        obelisk_target(bs, &mut target);
+        obelisk_target(bs, &mut target, g);
         //update the reachability area and origin if possible
         let areanum = BotPointAreaNum(target.as_mut_ptr());
         if areanum != 0 && trap_AAS_AreaReachability(areanum) != 0 {
@@ -2545,57 +2543,57 @@ pub unsafe fn AINode_Battle_Retreat(bs: *mut bot_state_t, g: &mut Game) -> c_int
         }
     }
     //if the enemy is NOT visible for 4 seconds
-    if (*bs).enemyvisible_time < FloatTime() - 4.0 {
-        AIEnter_Seek_LTG(bs, s!("battle retreat: lost enemy"));
+    if (*bs).enemyvisible_time < FloatTime(g) - 4.0 {
+        AIEnter_Seek_LTG(bs, s!("battle retreat: lost enemy"), g);
         return qfalse as c_int;
     }
     //else if the enemy is NOT visible
-    else if (*bs).enemyvisible_time < FloatTime() {
+    else if (*bs).enemyvisible_time < FloatTime(g) {
         //if there is another enemy
-        if BotFindEnemy(bs, -1) != 0 {
-            AIEnter_Battle_Fight(bs, s!("battle retreat: another enemy"));
+        if BotFindEnemy(bs, -1, g) != 0 {
+            AIEnter_Battle_Fight(bs, s!("battle retreat: another enemy"), g);
             return qfalse as c_int;
         }
     }
     //
     BotTeamGoals(bs, qtrue as c_int, g);
     //use holdable items
-    BotBattleUseItems(bs);
+    BotBattleUseItems(bs, g);
     //get the current long term goal while retreating
     if BotLongTermGoal(bs, (*bs).tfl, qtrue as c_int, &mut goal, g) == 0 {
-        AIEnter_Battle_SuicidalFight(bs, s!("battle retreat: no way out"));
+        AIEnter_Battle_SuicidalFight(bs, s!("battle retreat: no way out"), g);
         return qfalse as c_int;
     }
     //check for nearby goals periodicly
-    if (*bs).check_time < FloatTime() {
-        (*bs).check_time = FloatTime() + 1.0;
+    if (*bs).check_time < FloatTime(g) {
+        (*bs).check_time = FloatTime(g) + 1.0;
         range = 150.0;
         // #ifdef CTF
-        if gametype == GT_CTF {
+        if g.ai.gametype == GT_CTF {
             //if carrying a flag the bot shouldn't be distracted too much
-            if BotCTFCarryingFlag(bs) != 0 {
+            if BotCTFCarryingFlag(bs, g) != 0 {
                 range = 50.0;
             }
         } else {
             #[cfg(missionpack)]
             {
-                if gametype == GT_1FCTF {
-                    if Bot1FCTFCarryingFlag(bs) != 0 {
+                if g.ai.gametype == GT_1FCTF {
+                    if Bot1FCTFCarryingFlag(bs, g) != 0 {
                         range = 50.0;
                     }
-                } else if gametype == GT_HARVESTER {
-                    if BotHarvesterCarryingCubes(bs) != 0 {
+                } else if g.ai.gametype == GT_HARVESTER {
+                    if BotHarvesterCarryingCubes(bs, g) != 0 {
                         range = 80.0;
                     }
                 }
             }
         }
         //
-        if BotNearbyGoal(bs, (*bs).tfl, &mut goal, range) != 0 {
+        if BotNearbyGoal(bs, (*bs).tfl, &mut goal, range, g) != 0 {
             trap_BotResetLastAvoidReach((*bs).ms);
             //time the bot gets to pick up the nearby goal item
-            (*bs).nbg_time = FloatTime() + range / 100.0 + 1.0;
-            AIEnter_Battle_NBG(bs, s!("battle retreat: nbg"));
+            (*bs).nbg_time = FloatTime(g) + range / 100.0 + 1.0;
+            AIEnter_Battle_NBG(bs, s!("battle retreat: nbg"), g);
             return qfalse as c_int;
         }
     }
@@ -2613,7 +2611,7 @@ pub unsafe fn AINode_Battle_Retreat(bs: *mut bot_state_t, g: &mut Game) -> c_int
     //
     BotAIBlocked(bs, &mut moveresult, qfalse as c_int, g);
     //choose the best weapon to fight with
-    BotChooseWeapon(bs);
+    BotChooseWeapon(bs, g);
     //if the view is fixed for the movement
     if moveresult.flags & (MOVERESULT_MOVEMENTVIEW | MOVERESULT_SWIMVIEW) != 0 {
         VectorCopy(moveresult.ideal_viewangles.as_ptr(), (*bs).ideal_viewangles.as_mut_ptr());
@@ -2621,7 +2619,7 @@ pub unsafe fn AINode_Battle_Retreat(bs: *mut bot_state_t, g: &mut Game) -> c_int
         attack_skill = trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_ATTACK_SKILL, 0.0, 1.0);
         //if the bot is skilled anough
         if attack_skill as f64 > 0.3 {
-            BotAimAtEnemy(bs);
+            BotAimAtEnemy(bs, g);
         } else {
             if trap_BotMovementViewTarget((*bs).ms, &goal, (*bs).tfl, 300.0, &mut target) != 0
             {
@@ -2638,7 +2636,7 @@ pub unsafe fn AINode_Battle_Retreat(bs: *mut bot_state_t, g: &mut Game) -> c_int
         (*bs).weaponnum = moveresult.weapon;
     }
     //attack the enemy if possible
-    BotCheckAttack(bs);
+    BotCheckAttack(bs, g);
     //
     qtrue as c_int
 }
@@ -2648,8 +2646,8 @@ pub unsafe fn AINode_Battle_Retreat(bs: *mut bot_state_t, g: &mut Game) -> c_int
 AIEnter_Battle_NBG
 ==================
 */
-pub unsafe extern "C" fn AIEnter_Battle_NBG(bs: *mut bot_state_t, s: *mut c_char) {
-    BotRecordNodeSwitch(bs, s!("battle NBG"), s!(""), s);
+pub unsafe fn AIEnter_Battle_NBG(bs: *mut bot_state_t, s: *mut c_char, g: &mut Game) {
+    BotRecordNodeSwitch(bs, s!("battle NBG"), s!(""), s, g);
     (*bs).ainode = Some(AINode_Battle_NBG);
 }
 
@@ -2667,28 +2665,28 @@ pub unsafe fn AINode_Battle_NBG(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     let mut dir: vec3_t = [0.0; 3];
 
     if BotIsObserver(bs) != 0 {
-        AIEnter_Observer(bs, s!("battle nbg: observer"));
+        AIEnter_Observer(bs, s!("battle nbg: observer"), g);
         return qfalse as c_int;
     }
     //if in the intermission
     if BotIntermission(bs, g) != 0 {
-        AIEnter_Intermission(bs, s!("battle nbg: intermission"));
+        AIEnter_Intermission(bs, s!("battle nbg: intermission"), g);
         return qfalse as c_int;
     }
     //respawn if dead
     if BotIsDead(bs) != 0 {
-        AIEnter_Respawn(bs, s!("battle nbg: bot dead"));
+        AIEnter_Respawn(bs, s!("battle nbg: bot dead"), g);
         return qfalse as c_int;
     }
     //if no enemy
     if (*bs).enemy < 0 {
-        AIEnter_Seek_NBG(bs, s!("battle nbg: no enemy"));
+        AIEnter_Seek_NBG(bs, s!("battle nbg: no enemy"), g);
         return qfalse as c_int;
     }
     //
     BotEntityInfo((*bs).enemy, &mut entinfo);
     if EntityIsDead(&mut entinfo) != 0 {
-        AIEnter_Seek_NBG(bs, s!("battle nbg: enemy dead"));
+        AIEnter_Seek_NBG(bs, s!("battle nbg: enemy dead"), g);
         return qfalse as c_int;
     }
     //
@@ -2698,13 +2696,13 @@ pub unsafe fn AINode_Battle_NBG(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         (*bs).tfl |= TFL_ROCKETJUMP;
     }
     //map specific code
-    BotMapScripts(bs);
+    BotMapScripts(bs, g);
     //update the last time the enemy was visible
     if BotEntityVisible((*bs).entitynum, (*bs).eye.as_mut_ptr(), (*bs).viewangles.as_mut_ptr(), 360.0, (*bs).enemy) != 0.0 {
-        (*bs).enemyvisible_time = FloatTime();
+        (*bs).enemyvisible_time = FloatTime(g);
         VectorCopy(entinfo.origin.as_ptr(), target.as_mut_ptr());
         // if not a player enemy, if attacking an obelisk
-        obelisk_target(bs, &mut target);
+        obelisk_target(bs, &mut target, g);
         //update the reachability area and origin if possible
         let areanum = BotPointAreaNum(target.as_mut_ptr());
         if areanum != 0 && trap_AAS_AreaReachability(areanum) != 0 {
@@ -2715,18 +2713,18 @@ pub unsafe fn AINode_Battle_NBG(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     //if the bot has no goal or touches the current goal
     if trap_BotGetTopGoal((*bs).gs, &mut goal) == 0 {
         (*bs).nbg_time = 0.0;
-    } else if BotReachedGoal(bs, &mut goal) != 0 {
+    } else if BotReachedGoal(bs, &mut goal, g) != 0 {
         (*bs).nbg_time = 0.0;
     }
     //
-    if (*bs).nbg_time < FloatTime() {
+    if (*bs).nbg_time < FloatTime(g) {
         //pop the current goal from the stack
         trap_BotPopGoal((*bs).gs);
         //if the bot still has a goal
         if trap_BotGetTopGoal((*bs).gs, &mut goal) != 0 {
-            AIEnter_Battle_Retreat(bs, s!("battle nbg: time out"));
+            AIEnter_Battle_Retreat(bs, s!("battle nbg: time out"), g);
         } else {
-            AIEnter_Battle_Fight(bs, s!("battle nbg: time out"));
+            AIEnter_Battle_Fight(bs, s!("battle nbg: time out"), g);
         }
         //
         return qfalse as c_int;
@@ -2747,7 +2745,7 @@ pub unsafe fn AINode_Battle_NBG(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     //update the attack inventory values
     BotUpdateBattleInventory(bs, (*bs).enemy);
     //choose the best weapon to fight with
-    BotChooseWeapon(bs);
+    BotChooseWeapon(bs, g);
     //if the view is fixed for the movement
     if moveresult.flags & (MOVERESULT_MOVEMENTVIEW | MOVERESULT_SWIMVIEW) != 0 {
         VectorCopy(moveresult.ideal_viewangles.as_ptr(), (*bs).ideal_viewangles.as_mut_ptr());
@@ -2756,7 +2754,7 @@ pub unsafe fn AINode_Battle_NBG(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         //if the bot is skilled anough and the enemy is visible
         if attack_skill as f64 > 0.3 {
             //&& BotEntityVisible(bs->entitynum, bs->eye, bs->viewangles, 360, bs->enemy)
-            BotAimAtEnemy(bs);
+            BotAimAtEnemy(bs, g);
         } else {
             if trap_BotMovementViewTarget((*bs).ms, &goal, (*bs).tfl, 300.0, &mut target) != 0
             {
@@ -2773,7 +2771,7 @@ pub unsafe fn AINode_Battle_NBG(bs: *mut bot_state_t, g: &mut Game) -> c_int {
         (*bs).weaponnum = moveresult.weapon;
     }
     //attack the enemy if possible
-    BotCheckAttack(bs);
+    BotCheckAttack(bs, g);
     //
     qtrue as c_int
 }

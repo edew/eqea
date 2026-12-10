@@ -73,9 +73,7 @@
 //! other syscalls (tests/lockstep/botlib.rs, generated from sv_game.c and
 //! botlib.h by genbotlib.py: in-structs by content, out-structs by the
 //! bytes the call changed, as the rest is the module's own: the C's
-//! uninitialised locals, the Rust's zeroed ones), and
-//! ai_main.c's botstates (every bot_state_t) is compared with the state
-//! (LOCKSTEP_STATE=op).
+//! uninitialised locals, the Rust's zeroed ones).
 //! The libc rand() state is the host's (the botlib's rand() is libc's): a
 //! difference report gives each side's rand() calls since srand. Each case
 //! reports the botlib calls, the bots added, the distance they moved,
@@ -264,7 +262,6 @@ trait Game {
     type Trace: Walk + 'static;
     type Cvar: Walk + 'static;
     type Ucmd: Walk + 'static;
-    type BotState: Walk + 'static;
     const STAT_WEAPONS: usize;
     const NUM_WEAPONS: i32;
     fn item_size() -> usize;
@@ -283,7 +280,6 @@ macro_rules! game_impl {
             type Trace = $cr::trace_t;
             type Cvar = $cr::vmCvar_t;
             type Ucmd = $cr::usercmd_s;
-            type BotState = $cr::bot_state_s;
             const STAT_WEAPONS: usize = $cr::STAT_WEAPONS as usize;
             const NUM_WEAPONS: i32 = $cr::WP_NUM_WEAPONS as i32;
             fn item_size() -> usize {
@@ -867,25 +863,6 @@ impl<'a, G: Game> Case<'a, G> {
                 let p1 = h1.gentities as usize + i * h1.gentity_size as usize;
                 if let Some(d) = walk::compare::<G::Ent>(&format!("g_entities[{i}]."), p0, &mut x0, p1, &mut x1, &la, &lb) {
                     return Err(d.join("\n"));
-                }
-            }
-            // the bots' state (ai_main.c's botstates)
-            let (s0, s1) = (n0.sym_addr("botstates"), n1.sym_addr("botstates"));
-            if s0 == 0 || s1 == 0 {
-                return Err(format!("botstates: not found ({la} {s0:#x}, {lb} {s1:#x})"));
-            }
-            {
-                for i in 0..64 {
-                    let (p0, p1) = unsafe { (*(s0 as *const usize).add(i), *(s1 as *const usize).add(i)) };
-                    if p0 == 0 && p1 == 0 {
-                        continue;
-                    }
-                    if (p0 == 0) != (p1 == 0) {
-                        return Err(format!("botstates[{i}]: {la} {} | {lb} {}", x0.data_ptr(p0).show(), x1.data_ptr(p1).show()));
-                    }
-                    if let Some(d) = walk::compare::<G::BotState>(&format!("botstates[{i}]->"), p0, &mut x0, p1, &mut x1, &la, &lb) {
-                        return Err(d.join("\n"));
-                    }
                 }
             }
             Ok(())

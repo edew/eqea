@@ -394,6 +394,6 @@ pub type bot_state_t = bot_state_s;
 
 /// `FloatTime()`: `floattime`
 #[inline(always)]
-pub unsafe fn FloatTime() -> f32 {
-    floattime
+pub unsafe fn FloatTime(g: &mut Game) -> f32 {
+    g.ai.floattime
 }

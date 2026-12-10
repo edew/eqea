@@ -25,19 +25,154 @@
 
 use super::*;
 
+/// The bots' state: the globals of ai_main.c, ai_dmq3.c, ai_dmnet.c,
+/// ai_cmd.c, ai_team.c and ai_chat.c (and their functions' `static`s), in
+/// [`Game`]'s `ai`. The vmCvar_t globals stay statics (the engine writes
+/// them in trap_Cvar_Update).
+pub struct Ai {
+    pub botstates: [*mut bot_state_t; MAX_CLIENTS as usize],
+    pub numbots: c_int,
+    pub floattime: f32,
+    pub regularupdate_time: f32,
+    pub bot_interbreed: c_int,
+    pub bot_interbreedmatchcount: c_int,
+    /// BotAIStartFrame's `static` local_time
+    pub BotAIStartFrame_local_time: c_int,
+    /// BotAIStartFrame's `static` botlib_residual
+    pub BotAIStartFrame_botlib_residual: c_int,
+    /// BotAIStartFrame's `static` lastbotthink_time
+    pub BotAIStartFrame_lastbotthink_time: c_int,
+    pub botai_waypoints: [bot_waypoint_t; MAX_WAYPOINTS],
+    pub botai_freewaypoints: *mut bot_waypoint_t,
+    pub gametype: c_int,
+    pub maxclients: c_int,
+    pub lastteleport_origin: vec3_t,
+    pub lastteleport_time: f32,
+    pub max_bspmodelindex: c_int,
+    pub ctf_redflag: bot_goal_t,
+    pub ctf_blueflag: bot_goal_t,
+    #[cfg(missionpack)]
+    pub ctf_neutralflag: bot_goal_t,
+    #[cfg(missionpack)]
+    pub redobelisk: bot_goal_t,
+    #[cfg(missionpack)]
+    pub blueobelisk: bot_goal_t,
+    #[cfg(missionpack)]
+    pub neutralobelisk: bot_goal_t,
+    pub altroutegoals_setup: c_int,
+    pub red_altroutegoals: [aas_altroutegoal_t; MAX_ALTROUTEGOALS],
+    pub red_numaltroutegoals: c_int,
+    pub blue_altroutegoals: [aas_altroutegoal_t; MAX_ALTROUTEGOALS],
+    pub blue_numaltroutegoals: c_int,
+    /// ClientFromName's `static int maxclients`
+    pub ClientFromName_maxclients: c_int,
+    /// ClientOnSameTeamFromName's `static int maxclients`
+    pub ClientOnSameTeamFromName_maxclients: c_int,
+    pub numnodeswitches: c_int,
+    pub nodeswitch: [[c_char; 144]; MAX_NODESWITCHES as usize + 1],
+    pub notleader: [c_int; MAX_CLIENTS as usize],
+    /// FindClientByName's `static` maxclients
+    pub FindClientByName_maxclients: c_int,
+    /// FindEnemyByName's `static` maxclients
+    pub FindEnemyByName_maxclients: c_int,
+    /// NumPlayersOnSameTeam's `static` maxclients
+    pub NumPlayersOnSameTeam_maxclients: c_int,
+    pub ctftaskpreferences: [bot_ctftaskpreference_t; MAX_CLIENTS as usize],
+    /// BotNumTeamMates's `static` maxclients
+    pub BotNumTeamMates_maxclients: c_int,
+    /// BotSortTeamMatesByBaseTravelTime's `static` maxclients
+    pub BotSortTeamMatesByBaseTravelTime_maxclients: c_int,
+    /// BotTeamOrders's `static` maxclients
+    pub BotTeamOrders_maxclients: c_int,
+    /// BotNumActivePlayers's `static` maxclients
+    pub BotNumActivePlayers_maxclients: c_int,
+    /// BotIsFirstInRankings's `static` maxclients
+    pub BotIsFirstInRankings_maxclients: c_int,
+    /// BotIsLastInRankings's `static` maxclients
+    pub BotIsLastInRankings_maxclients: c_int,
+    /// BotFirstClientInRankings's `static` name
+    pub BotFirstClientInRankings_name: [c_char; 32],
+    /// BotFirstClientInRankings's `static` maxclients
+    pub BotFirstClientInRankings_maxclients: c_int,
+    /// BotLastClientInRankings's `static` name
+    pub BotLastClientInRankings_name: [c_char; 32],
+    /// BotLastClientInRankings's `static` maxclients
+    pub BotLastClientInRankings_maxclients: c_int,
+    /// BotRandomOpponentName's `static` maxclients
+    pub BotRandomOpponentName_maxclients: c_int,
+    /// BotRandomOpponentName's `static` name
+    pub BotRandomOpponentName_name: [c_char; 32],
+    /// BotMapTitle's `static` mapname
+    pub BotMapTitle_mapname: [c_char; 128],
+}
+
+impl Ai {
+    pub const fn new() -> Self {
+        Ai {
+            botstates: [null_mut(); MAX_CLIENTS as usize],
+            numbots: 0,
+            floattime: 0.0,
+            regularupdate_time: 0.0,
+            bot_interbreed: 0,
+            bot_interbreedmatchcount: 0,
+            BotAIStartFrame_local_time: 0,
+            BotAIStartFrame_botlib_residual: 0,
+            BotAIStartFrame_lastbotthink_time: 0,
+            botai_waypoints: unsafe { core::mem::zeroed() },
+            botai_freewaypoints: null_mut(),
+            gametype: 0,
+            maxclients: 0,
+            lastteleport_origin: [0.0; 3],
+            lastteleport_time: 0.0,
+            max_bspmodelindex: 0,
+            ctf_redflag: unsafe { core::mem::zeroed() },
+            ctf_blueflag: unsafe { core::mem::zeroed() },
+            #[cfg(missionpack)]
+            ctf_neutralflag: unsafe { core::mem::zeroed() },
+            #[cfg(missionpack)]
+            redobelisk: unsafe { core::mem::zeroed() },
+            #[cfg(missionpack)]
+            blueobelisk: unsafe { core::mem::zeroed() },
+            #[cfg(missionpack)]
+            neutralobelisk: unsafe { core::mem::zeroed() },
+            altroutegoals_setup: 0,
+            red_altroutegoals: unsafe { core::mem::zeroed() },
+            red_numaltroutegoals: 0,
+            blue_altroutegoals: unsafe { core::mem::zeroed() },
+            blue_numaltroutegoals: 0,
+            ClientFromName_maxclients: 0,
+            ClientOnSameTeamFromName_maxclients: 0,
+            numnodeswitches: 0,
+            nodeswitch: [[0; 144]; MAX_NODESWITCHES as usize + 1],
+            notleader: [0; MAX_CLIENTS as usize],
+            FindClientByName_maxclients: 0,
+            FindEnemyByName_maxclients: 0,
+            NumPlayersOnSameTeam_maxclients: 0,
+            ctftaskpreferences: unsafe { core::mem::zeroed() },
+            BotNumTeamMates_maxclients: 0,
+            BotSortTeamMatesByBaseTravelTime_maxclients: 0,
+            BotTeamOrders_maxclients: 0,
+            BotNumActivePlayers_maxclients: 0,
+            BotIsFirstInRankings_maxclients: 0,
+            BotIsLastInRankings_maxclients: 0,
+            BotFirstClientInRankings_name: [0; 32],
+            BotFirstClientInRankings_maxclients: 0,
+            BotLastClientInRankings_name: [0; 32],
+            BotLastClientInRankings_maxclients: 0,
+            BotRandomOpponentName_maxclients: 0,
+            BotRandomOpponentName_name: [0; 32],
+            BotMapTitle_mapname: [0; 128],
+        }
+    }
+}
+
 const MAX_PATH: usize = 144;
 
 //bot states
-pub static mut botstates: [*mut bot_state_t; MAX_CLIENTS as usize] = [null_mut(); MAX_CLIENTS as usize];
 //number of bots
-pub static mut numbots: c_int = 0;
 //floating point time
-pub static mut floattime: f32 = 0.0;
 //time to do a regular update
-pub static mut regularupdate_time: f32 = 0.0;
 //
-pub static mut bot_interbreed: c_int = 0;
-pub static mut bot_interbreedmatchcount: c_int = 0;
 //
 pub static mut bot_thinktime: vmCvar_t = unsafe { core::mem::zeroed() };
 pub static mut bot_memorydump: vmCvar_t = unsafe { core::mem::zeroed() };
@@ -92,7 +227,7 @@ BotAI_BotInitialChat
 */
 /// BotAI_BotInitialChat (botai_initial_chat!): the C's variables are the
 /// variadic arguments up to the first NULL, at most MAX_MATCHVARIABLES
-pub unsafe fn BotAI_BotInitialChat(bs: *mut bot_state_t, type_: *mut c_char, args: &[*mut c_char]) {
+pub unsafe fn BotAI_BotInitialChat(bs: *mut bot_state_t, type_: *mut c_char, args: &[*mut c_char], g: &mut Game) {
     let mcontext: c_int;
     let mut vars: [*mut c_char; MAX_MATCHVARIABLES as usize] = [null_mut(); MAX_MATCHVARIABLES as usize];
 
@@ -100,7 +235,7 @@ pub unsafe fn BotAI_BotInitialChat(bs: *mut bot_state_t, type_: *mut c_char, arg
         *v = p;
     }
 
-    mcontext = BotSynonymContext(bs);
+    mcontext = BotSynonymContext(bs, g);
 
     trap_BotInitialChat((*bs).cs, cs(type_), mcontext, vars.map(|v| ocs(v)));
 }
@@ -240,7 +375,7 @@ pub unsafe extern "C" fn BotTestAAS(origin: *mut vec_t) {
 BotSetInfoConfigString
 ==================
 */
-pub unsafe extern "C" fn BotSetInfoConfigString(bs: *mut bot_state_t) {
+pub unsafe fn BotSetInfoConfigString(bs: *mut bot_state_t, g: &mut Game) {
     let mut goalname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut action = [0 as c_char; MAX_MESSAGE_SIZE as usize];
@@ -257,20 +392,20 @@ pub unsafe extern "C" fn BotSetInfoConfigString(bs: *mut bot_state_t) {
     }
 
     strcpy(carrying.as_mut_ptr(), c!("  "));
-    if gametype == GT_CTF {
-        if BotCTFCarryingFlag(bs) != 0 {
+    if g.ai.gametype == GT_CTF {
+        if BotCTFCarryingFlag(bs, g) != 0 {
             strcpy(carrying.as_mut_ptr(), c!("F "));
         }
     }
     #[cfg(missionpack)]
     {
-        if gametype == GT_CTF {
-        } else if gametype == GT_1FCTF {
-            if Bot1FCTFCarryingFlag(bs) != 0 {
+        if g.ai.gametype == GT_CTF {
+        } else if g.ai.gametype == GT_1FCTF {
+            if Bot1FCTFCarryingFlag(bs, g) != 0 {
                 strcpy(carrying.as_mut_ptr(), c!("F "));
             }
-        } else if gametype == GT_HARVESTER {
-            if BotHarvesterCarryingCubes(bs) != 0 {
+        } else if g.ai.gametype == GT_HARVESTER {
+            if BotHarvesterCarryingCubes(bs, g) != 0 {
                 if BotTeam(bs) == TEAM_RED {
                     com_sprintf!(
                         carrying.as_mut_ptr(),
@@ -348,14 +483,14 @@ pub unsafe extern "C" fn BotSetInfoConfigString(bs: *mut bot_state_t) {
 BotUpdateInfoConfigStrings
 ==============
 */
-pub unsafe extern "C" fn BotUpdateInfoConfigStrings() {
+pub unsafe fn BotUpdateInfoConfigStrings(g: &mut Game) {
     let mut buf = [0 as c_char; MAX_INFO_STRING as usize];
 
     for i in 0..MAX_CLIENTS {
-        if i >= maxclients {
+        if i >= g.ai.maxclients {
             break;
         }
-        let bs = botstates[i as usize];
+        let bs = g.ai.botstates[i as usize];
         //
         if bs.is_null() || (*bs).inuse == 0 {
             continue;
@@ -366,7 +501,7 @@ pub unsafe extern "C" fn BotUpdateInfoConfigStrings() {
         if strlen(buf.as_ptr()) == 0 || strlen(Info_ValueForKey(buf.as_ptr(), c!("n"))) == 0 {
             continue;
         }
-        BotSetInfoConfigString(bs);
+        BotSetInfoConfigString(bs, g);
     }
 }
 
@@ -375,7 +510,7 @@ pub unsafe extern "C" fn BotUpdateInfoConfigStrings() {
 BotInterbreedBots
 ==============
 */
-pub unsafe extern "C" fn BotInterbreedBots() {
+pub unsafe fn BotInterbreedBots(g: &mut Game) {
     let mut ranks = [0f32; MAX_CLIENTS as usize];
     let mut parent1: c_int = 0;
     let mut parent2: c_int = 0;
@@ -383,8 +518,8 @@ pub unsafe extern "C" fn BotInterbreedBots() {
 
     // get rankings for all the bots
     for i in 0..MAX_CLIENTS as usize {
-        if !botstates[i].is_null() && (*botstates[i]).inuse != 0 {
-            ranks[i] = (*botstates[i]).num_kills.wrapping_mul(2).wrapping_sub((*botstates[i]).num_deaths) as f32;
+        if !g.ai.botstates[i].is_null() && (*g.ai.botstates[i]).inuse != 0 {
+            ranks[i] = (*g.ai.botstates[i]).num_kills.wrapping_mul(2).wrapping_sub((*g.ai.botstates[i]).num_deaths) as f32;
         } else {
             ranks[i] = -1.0;
         }
@@ -394,17 +529,17 @@ pub unsafe extern "C" fn BotInterbreedBots() {
         != 0
     {
         trap_BotInterbreedGoalFuzzyLogic(
-            (*botstates[parent1 as usize]).gs,
-            (*botstates[parent2 as usize]).gs,
-            (*botstates[child as usize]).gs,
+            (*g.ai.botstates[parent1 as usize]).gs,
+            (*g.ai.botstates[parent2 as usize]).gs,
+            (*g.ai.botstates[child as usize]).gs,
         );
-        trap_BotMutateGoalFuzzyLogic((*botstates[child as usize]).gs, 1.0);
+        trap_BotMutateGoalFuzzyLogic((*g.ai.botstates[child as usize]).gs, 1.0);
     }
     // reset the kills and deaths
     for i in 0..MAX_CLIENTS as usize {
-        if !botstates[i].is_null() && (*botstates[i]).inuse != 0 {
-            (*botstates[i]).num_kills = 0;
-            (*botstates[i]).num_deaths = 0;
+        if !g.ai.botstates[i].is_null() && (*g.ai.botstates[i]).inuse != 0 {
+            (*g.ai.botstates[i]).num_kills = 0;
+            (*g.ai.botstates[i]).num_deaths = 0;
         }
     }
 }
@@ -414,7 +549,7 @@ pub unsafe extern "C" fn BotInterbreedBots() {
 BotWriteInterbreeded
 ==============
 */
-pub unsafe extern "C" fn BotWriteInterbreeded(filename: *mut c_char) {
+pub unsafe fn BotWriteInterbreeded(filename: *mut c_char, g: &mut Game) {
     let mut rank: f32;
     let mut bestrank: f32;
     let mut bestbot: c_int;
@@ -423,7 +558,7 @@ pub unsafe extern "C" fn BotWriteInterbreeded(filename: *mut c_char) {
     bestbot = -1;
     // get the best bot
     for i in 0..MAX_CLIENTS {
-        let bs = botstates[i as usize];
+        let bs = g.ai.botstates[i as usize];
         if !bs.is_null() && (*bs).inuse != 0 {
             rank = (*bs).num_kills.wrapping_mul(2).wrapping_sub((*bs).num_deaths) as f32;
         } else {
@@ -436,7 +571,7 @@ pub unsafe extern "C" fn BotWriteInterbreeded(filename: *mut c_char) {
     }
     if bestbot >= 0 {
         //write out the new goal fuzzy logic
-        trap_BotSaveGoalFuzzyLogic((*botstates[bestbot as usize]).gs, cs(filename));
+        trap_BotSaveGoalFuzzyLogic((*g.ai.botstates[bestbot as usize]).gs, cs(filename));
     }
 }
 
@@ -447,20 +582,20 @@ BotInterbreedEndMatch
 add link back into ExitLevel?
 ==============
 */
-pub unsafe extern "C" fn BotInterbreedEndMatch() {
-    if bot_interbreed == 0 {
+pub unsafe fn BotInterbreedEndMatch(g: &mut Game) {
+    if g.ai.bot_interbreed == 0 {
         return;
     }
-    bot_interbreedmatchcount = bot_interbreedmatchcount.wrapping_add(1);
-    if bot_interbreedmatchcount >= bot_interbreedcycle.integer {
-        bot_interbreedmatchcount = 0;
+    g.ai.bot_interbreedmatchcount = g.ai.bot_interbreedmatchcount.wrapping_add(1);
+    if g.ai.bot_interbreedmatchcount >= bot_interbreedcycle.integer {
+        g.ai.bot_interbreedmatchcount = 0;
         //
         trap_Cvar_Update(&mut bot_interbreedwrite);
         if strlen(bot_interbreedwrite.string.as_ptr()) != 0 {
-            BotWriteInterbreeded(bot_interbreedwrite.string.as_mut_ptr());
+            BotWriteInterbreeded(bot_interbreedwrite.string.as_mut_ptr(), g);
             trap_Cvar_Set(c"bot_interbreedwrite", c"");
         }
-        BotInterbreedBots();
+        BotInterbreedBots(g);
     }
 }
 
@@ -475,15 +610,15 @@ pub unsafe fn BotInterbreeding(g: &mut Game) {
         return;
     }
     //make sure we are in tournament mode
-    if gametype != GT_TOURNAMENT {
+    if g.ai.gametype != GT_TOURNAMENT {
         trap_Cvar_Set(c"g_gametype", cs(va!(c!("%d"), GT_TOURNAMENT)));
         ExitLevel(g);
         return;
     }
     //shutdown all the bots
     for i in 0..MAX_CLIENTS as usize {
-        if !botstates[i].is_null() && (*botstates[i]).inuse != 0 {
-            BotAIShutdownClient((*botstates[i]).client, qfalse);
+        if !g.ai.botstates[i].is_null() && (*g.ai.botstates[i]).inuse != 0 {
+            BotAIShutdownClient((*g.ai.botstates[i]).client, qfalse, g);
         }
     }
     //make sure all item weight configs are reloaded and Not shared
@@ -502,7 +637,7 @@ pub unsafe fn BotInterbreeding(g: &mut Game) {
     }
     //
     trap_Cvar_Set(c"bot_interbreedchar", c"");
-    bot_interbreed = qtrue as c_int;
+    g.ai.bot_interbreed = qtrue as c_int;
 }
 
 /*
@@ -519,8 +654,8 @@ pub unsafe extern "C" fn BotEntityInfo(entnum: c_int, info: *mut aas_entityinfo_
 NumBots
 ==============
 */
-pub unsafe extern "C" fn NumBots() -> c_int {
-    numbots
+pub unsafe fn NumBots(g: &mut Game) -> c_int {
+    g.ai.numbots
 }
 
 /*
@@ -528,14 +663,14 @@ pub unsafe extern "C" fn NumBots() -> c_int {
 BotTeamLeader
 ==============
 */
-pub unsafe extern "C" fn BotTeamLeader(bs: *mut bot_state_t) -> c_int {
+pub unsafe fn BotTeamLeader(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     let leader: c_int;
 
-    leader = ClientFromName((*bs).teamleader.as_mut_ptr());
+    leader = ClientFromName((*bs).teamleader.as_mut_ptr(), g);
     if leader < 0 {
         return qfalse as c_int;
     }
-    if botstates[leader as usize].is_null() || (*botstates[leader as usize]).inuse == 0 {
+    if g.ai.botstates[leader as usize].is_null() || (*g.ai.botstates[leader as usize]).inuse == 0 {
         return qfalse as c_int;
     }
     qtrue as c_int
@@ -828,10 +963,10 @@ pub unsafe extern "C" fn BotUpdateInput(bs: *mut bot_state_t, time: c_int, elaps
 BotAIRegularUpdate
 ==============
 */
-pub unsafe extern "C" fn BotAIRegularUpdate() {
-    if regularupdate_time < FloatTime() {
+pub unsafe fn BotAIRegularUpdate(g: &mut Game) {
+    if g.ai.regularupdate_time < FloatTime(g) {
         trap_BotUpdateEntityItems();
-        regularupdate_time = (FloatTime() as f64 + 0.3) as f32;
+        g.ai.regularupdate_time = (FloatTime(g) as f64 + 0.3) as f32;
     }
 }
 
@@ -882,7 +1017,7 @@ pub unsafe fn BotAI(client: c_int, thinktime: f32, g: &mut Game) -> c_int {
 
     trap_EA_ResetInput(client);
     //
-    bs = botstates[client as usize];
+    bs = g.ai.botstates[client as usize];
     if bs.is_null() || (*bs).inuse == 0 {
         botai_print!(PRT_FATAL, c!("BotAI: client %d is not setup\n") as *mut c_char, client);
         return qfalse as c_int;
@@ -969,17 +1104,17 @@ pub unsafe fn BotAI(client: c_int, thinktime: f32, g: &mut Game) -> c_int {
 BotScheduleBotThink
 ==================
 */
-pub unsafe extern "C" fn BotScheduleBotThink() {
+pub unsafe fn BotScheduleBotThink(g: &mut Game) {
     let mut botnum: c_int;
 
     botnum = 0;
 
     for i in 0..MAX_CLIENTS as usize {
-        if botstates[i].is_null() || (*botstates[i]).inuse == 0 {
+        if g.ai.botstates[i].is_null() || (*g.ai.botstates[i]).inuse == 0 {
             continue;
         }
         //initialize the bot think residual time
-        (*botstates[i]).botthink_residual = bot_thinktime.integer.wrapping_mul(botnum) / numbots;
+        (*g.ai.botstates[i]).botthink_residual = bot_thinktime.integer.wrapping_mul(botnum) / g.ai.numbots;
         botnum += 1;
     }
 }
@@ -1059,17 +1194,17 @@ pub unsafe extern "C" fn BotReadSessionData(bs: *mut bot_state_t) {
 BotAISetupClient
 ==============
 */
-pub unsafe extern "C" fn BotAISetupClient(client: c_int, settings: *mut bot_settings_s, restart: qboolean) -> c_int {
+pub unsafe fn BotAISetupClient(client: c_int, settings: *mut bot_settings_s, restart: qboolean, g: &mut Game) -> c_int {
     let mut filename = [0 as c_char; MAX_PATH];
     let mut name = [0 as c_char; MAX_PATH];
     let mut gender = [0 as c_char; MAX_PATH];
     let bs: *mut bot_state_t;
     let mut errnum: c_int;
 
-    if botstates[client as usize].is_null() {
-        botstates[client as usize] = G_Alloc(size_of::<bot_state_t>() as c_int) as *mut bot_state_t;
+    if g.ai.botstates[client as usize].is_null() {
+        g.ai.botstates[client as usize] = G_Alloc(size_of::<bot_state_t>() as c_int) as *mut bot_state_t;
     }
-    bs = botstates[client as usize];
+    bs = g.ai.botstates[client as usize];
 
     if !bs.is_null() && (*bs).inuse != 0 {
         botai_print!(PRT_FATAL, c!("BotAISetupClient: client %d already setup\n") as *mut c_char, client);
@@ -1140,19 +1275,19 @@ pub unsafe extern "C" fn BotAISetupClient(client: c_int, settings: *mut bot_sett
     (*bs).client = client;
     (*bs).entitynum = client;
     (*bs).setupcount = 4;
-    (*bs).entergame_time = FloatTime();
+    (*bs).entergame_time = FloatTime(g);
     (*bs).ms = trap_BotAllocMoveState();
     (*bs).walker = trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_WALKER, 0.0, 1.0);
-    numbots += 1;
+    g.ai.numbots += 1;
 
     if trap_Cvar_VariableIntegerValue(c"bot_testichat") != 0 {
         trap_BotLibVarSet(c"bot_testichat", c"1");
-        BotChatTest(bs);
+        BotChatTest(bs, g);
     }
     //NOTE: reschedule the bot thinking
-    BotScheduleBotThink();
+    BotScheduleBotThink(g);
     //if interbreeding start with a mutation
-    if bot_interbreed != 0 {
+    if g.ai.bot_interbreed != 0 {
         trap_BotMutateGoalFuzzyLogic((*bs).gs, 1.0);
     }
     // if we kept the bot client
@@ -1168,10 +1303,10 @@ pub unsafe extern "C" fn BotAISetupClient(client: c_int, settings: *mut bot_sett
 BotAIShutdownClient
 ==============
 */
-pub unsafe extern "C" fn BotAIShutdownClient(client: c_int, restart: qboolean) -> c_int {
+pub unsafe fn BotAIShutdownClient(client: c_int, restart: qboolean, g: &mut Game) -> c_int {
     let bs: *mut bot_state_t;
 
-    bs = botstates[client as usize];
+    bs = g.ai.botstates[client as usize];
     if bs.is_null() || (*bs).inuse == 0 {
         //BotAI_Print(PRT_ERROR, "BotAIShutdownClient: client %d already shutdown\n", client);
         return qfalse as c_int;
@@ -1181,7 +1316,7 @@ pub unsafe extern "C" fn BotAIShutdownClient(client: c_int, restart: qboolean) -
         BotWriteSessionData(bs);
     }
 
-    if BotChat_ExitGame(bs) != 0 {
+    if BotChat_ExitGame(bs, g) != 0 {
         trap_BotEnterChat((*bs).cs, (*bs).client, CHAT_ALL);
     }
 
@@ -1195,16 +1330,16 @@ pub unsafe extern "C" fn BotAIShutdownClient(client: c_int, restart: qboolean) -
     //free the bot character
     trap_BotFreeCharacter((*bs).character);
     //
-    BotFreeWaypoints((*bs).checkpoints);
-    BotFreeWaypoints((*bs).patrolpoints);
+    BotFreeWaypoints((*bs).checkpoints, g);
+    BotFreeWaypoints((*bs).patrolpoints, g);
     //clear activate goal stack
-    BotClearActivateGoalStack(bs);
+    BotClearActivateGoalStack(bs, g);
     //clear the bot state
     memset(bs as *mut c_void, 0, size_of::<bot_state_t>());
     //set the inuse flag to qfalse
     (*bs).inuse = qfalse as c_int;
     //there's one bot less
-    numbots -= 1;
+    g.ai.numbots -= 1;
     //everything went ok
     qtrue as c_int
 }
@@ -1217,7 +1352,7 @@ called when a bot enters the intermission or observer mode and
 when the level is changed
 ==============
 */
-pub unsafe extern "C" fn BotResetState(bs: *mut bot_state_t) {
+pub unsafe fn BotResetState(bs: *mut bot_state_t, g: &mut Game) {
     let client: c_int;
     let entitynum: c_int;
     let inuse: c_int;
@@ -1243,8 +1378,8 @@ pub unsafe extern "C" fn BotResetState(bs: *mut bot_state_t) {
     weaponstate = (*bs).ws;
     entergame_time = (*bs).entergame_time;
     //free checkpoints and patrol points
-    BotFreeWaypoints((*bs).checkpoints);
-    BotFreeWaypoints((*bs).patrolpoints);
+    BotFreeWaypoints((*bs).checkpoints, g);
+    BotFreeWaypoints((*bs).patrolpoints, g);
     //reset the whole state
     memset(bs as *mut c_void, 0, size_of::<bot_state_t>());
     //copy back some state stuff that should not be reset
@@ -1291,9 +1426,9 @@ pub unsafe fn BotAILoadMap(restart: c_int, g: &mut Game) -> c_int {
     }
 
     for i in 0..MAX_CLIENTS as usize {
-        if !botstates[i].is_null() && (*botstates[i]).inuse != 0 {
-            BotResetState(botstates[i]);
-            (*botstates[i]).setupcount = 4;
+        if !g.ai.botstates[i].is_null() && (*g.ai.botstates[i]).inuse != 0 {
+            BotResetState(g.ai.botstates[i], g);
+            (*g.ai.botstates[i]).setupcount = 4;
         }
     }
 
@@ -1312,9 +1447,6 @@ pub unsafe fn BotAIStartFrame(time: c_int, g: &mut Game) -> c_int {
     let mut state: bot_entitystate_t = core::mem::zeroed();
     let elapsed_time: c_int;
     let thinktime: c_int;
-    static mut local_time: c_int = 0;
-    static mut botlib_residual: c_int = 0;
-    static mut lastbotthink_time: c_int = 0;
 
     G_CheckBotSpawn(g);
 
@@ -1332,24 +1464,24 @@ pub unsafe fn BotAIStartFrame(time: c_int, g: &mut Game) -> c_int {
     if bot_report.integer != 0 {
         //		BotTeamplayReport();
         //		trap_Cvar_Set("bot_report", "0");
-        BotUpdateInfoConfigStrings();
+        BotUpdateInfoConfigStrings(g);
     }
 
     if bot_pause.integer != 0 {
         // execute bot user commands every frame
         for i in 0..MAX_CLIENTS as usize {
-            if botstates[i].is_null() || (*botstates[i]).inuse == 0 {
+            if g.ai.botstates[i].is_null() || (*g.ai.botstates[i]).inuse == 0 {
                 continue;
             }
             if (*g_entities[i].client).pers.connected != CON_CONNECTED {
                 continue;
             }
-            (*botstates[i]).lastucmd.forwardmove = 0;
-            (*botstates[i]).lastucmd.rightmove = 0;
-            (*botstates[i]).lastucmd.upmove = 0;
-            (*botstates[i]).lastucmd.buttons = 0;
-            (*botstates[i]).lastucmd.serverTime = time;
-            trap_BotUserCommand((*botstates[i]).client, &(*botstates[i]).lastucmd, g);
+            (*g.ai.botstates[i]).lastucmd.forwardmove = 0;
+            (*g.ai.botstates[i]).lastucmd.rightmove = 0;
+            (*g.ai.botstates[i]).lastucmd.upmove = 0;
+            (*g.ai.botstates[i]).lastucmd.buttons = 0;
+            (*g.ai.botstates[i]).lastucmd.serverTime = time;
+            trap_BotUserCommand((*g.ai.botstates[i]).client, &(*g.ai.botstates[i]).lastucmd, g);
         }
         return qtrue as c_int;
     }
@@ -1369,15 +1501,15 @@ pub unsafe fn BotAIStartFrame(time: c_int, g: &mut Game) -> c_int {
         trap_Cvar_Set(c"bot_thinktime", c"200");
     }
     //if the bot think time changed we should reschedule the bots
-    if bot_thinktime.integer != lastbotthink_time {
-        lastbotthink_time = bot_thinktime.integer;
-        BotScheduleBotThink();
+    if bot_thinktime.integer != g.ai.BotAIStartFrame_lastbotthink_time {
+        g.ai.BotAIStartFrame_lastbotthink_time = bot_thinktime.integer;
+        BotScheduleBotThink(g);
     }
 
-    elapsed_time = time.wrapping_sub(local_time);
-    local_time = time;
+    elapsed_time = time.wrapping_sub(g.ai.BotAIStartFrame_local_time);
+    g.ai.BotAIStartFrame_local_time = time;
 
-    botlib_residual = botlib_residual.wrapping_add(elapsed_time);
+    g.ai.BotAIStartFrame_botlib_residual = g.ai.BotAIStartFrame_botlib_residual.wrapping_add(elapsed_time);
 
     if elapsed_time > bot_thinktime.integer {
         thinktime = elapsed_time;
@@ -1386,8 +1518,8 @@ pub unsafe fn BotAIStartFrame(time: c_int, g: &mut Game) -> c_int {
     }
 
     // update the bot library
-    if botlib_residual >= thinktime {
-        botlib_residual = botlib_residual.wrapping_sub(thinktime);
+    if g.ai.BotAIStartFrame_botlib_residual >= thinktime {
+        g.ai.BotAIStartFrame_botlib_residual = g.ai.BotAIStartFrame_botlib_residual.wrapping_sub(thinktime);
 
         trap_BotLibStartFrame(time as f32 / 1000.0);
 
@@ -1463,21 +1595,21 @@ pub unsafe fn BotAIStartFrame(time: c_int, g: &mut Game) -> c_int {
             trap_BotLibUpdateEntity(i, Some(&state));
         }
 
-        BotAIRegularUpdate();
+        BotAIRegularUpdate(g);
     }
 
-    floattime = trap_AAS_Time();
+    g.ai.floattime = trap_AAS_Time();
 
     // execute scheduled bot AI
     for i in 0..MAX_CLIENTS as usize {
-        if botstates[i].is_null() || (*botstates[i]).inuse == 0 {
+        if g.ai.botstates[i].is_null() || (*g.ai.botstates[i]).inuse == 0 {
             continue;
         }
         //
-        (*botstates[i]).botthink_residual = (*botstates[i]).botthink_residual.wrapping_add(elapsed_time);
+        (*g.ai.botstates[i]).botthink_residual = (*g.ai.botstates[i]).botthink_residual.wrapping_add(elapsed_time);
         //
-        if (*botstates[i]).botthink_residual >= thinktime {
-            (*botstates[i]).botthink_residual = (*botstates[i]).botthink_residual.wrapping_sub(thinktime);
+        if (*g.ai.botstates[i]).botthink_residual >= thinktime {
+            (*g.ai.botstates[i]).botthink_residual = (*g.ai.botstates[i]).botthink_residual.wrapping_sub(thinktime);
 
             if trap_AAS_Initialized() == 0 {
                 return qfalse as c_int;
@@ -1491,15 +1623,15 @@ pub unsafe fn BotAIStartFrame(time: c_int, g: &mut Game) -> c_int {
 
     // execute bot user commands every frame
     for i in 0..MAX_CLIENTS as usize {
-        if botstates[i].is_null() || (*botstates[i]).inuse == 0 {
+        if g.ai.botstates[i].is_null() || (*g.ai.botstates[i]).inuse == 0 {
             continue;
         }
         if (*g_entities[i].client).pers.connected != CON_CONNECTED {
             continue;
         }
 
-        BotUpdateInput(botstates[i], time, elapsed_time);
-        trap_BotUserCommand((*botstates[i]).client, &(*botstates[i]).lastucmd, g);
+        BotUpdateInput(g.ai.botstates[i], time, elapsed_time);
+        trap_BotUserCommand((*g.ai.botstates[i]).client, &(*g.ai.botstates[i]).lastucmd, g);
     }
 
     qtrue as c_int
@@ -1615,7 +1747,7 @@ pub unsafe extern "C" fn BotInitLibrary() -> c_int {
 BotAISetup
 ==============
 */
-pub unsafe extern "C" fn BotAISetup(restart: c_int) -> c_int {
+pub unsafe fn BotAISetup(restart: c_int, g: &mut Game) -> c_int {
     let errnum: c_int;
 
     trap_Cvar_Register(Some(&mut bot_thinktime), c"bot_thinktime", c"100", CVAR_CHEAT);
@@ -1637,7 +1769,7 @@ pub unsafe extern "C" fn BotAISetup(restart: c_int) -> c_int {
     }
 
     //initialize the bot states
-    botstates = [null_mut(); MAX_CLIENTS as usize];
+    g.ai.botstates = [null_mut(); MAX_CLIENTS as usize];
 
     errnum = BotInitLibrary();
     if errnum != BLERR_NOERROR {
@@ -1651,13 +1783,13 @@ pub unsafe extern "C" fn BotAISetup(restart: c_int) -> c_int {
 BotAIShutdown
 ==============
 */
-pub unsafe extern "C" fn BotAIShutdown(restart: c_int) -> c_int {
+pub unsafe fn BotAIShutdown(restart: c_int, g: &mut Game) -> c_int {
     //if the game is restarted for a tournament
     if restart != 0 {
         //shutdown all the bots in the botlib
         for i in 0..MAX_CLIENTS as usize {
-            if !botstates[i].is_null() && (*botstates[i]).inuse != 0 {
-                BotAIShutdownClient((*botstates[i]).client, restart as qboolean);
+            if !g.ai.botstates[i].is_null() && (*g.ai.botstates[i]).inuse != 0 {
+                BotAIShutdownClient((*g.ai.botstates[i]).client, restart as qboolean, g);
             }
         }
         //don't shutdown the bot library

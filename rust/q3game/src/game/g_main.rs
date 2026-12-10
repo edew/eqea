@@ -42,11 +42,16 @@ extern "C" {
 /// engine, which reads and writes them.
 pub struct Game {
     pub level: level_locals_t,
+    /// the bots (ai_*.c)
+    pub ai: Ai,
 }
 
 impl Game {
     const fn new() -> Self {
-        Game { level: unsafe { core::mem::zeroed() } }
+        Game {
+            level: unsafe { core::mem::zeroed() },
+            ai: Ai::new(),
+        }
     }
 }
 
@@ -685,7 +690,7 @@ pub unsafe fn G_InitGame(levelTime: c_int, randomSeed: c_int, restart: c_int, g:
     }
 
     if trap_Cvar_VariableIntegerValue(c"bot_enable") != 0 {
-        BotAISetup(restart);
+        BotAISetup(restart, g);
         BotAILoadMap(restart, g);
         G_InitBots(restart as qboolean);
     }
@@ -711,7 +716,7 @@ pub unsafe fn G_ShutdownGame(restart: c_int, g: &mut Game) {
     G_WriteSessionData(g);
 
     if trap_Cvar_VariableIntegerValue(c"bot_enable") != 0 {
-        BotAIShutdown(restart);
+        BotAIShutdown(restart, g);
     }
 }
 
@@ -1185,7 +1190,7 @@ pub unsafe fn ExitLevel(g: &mut Game) {
     let mut cl: *mut gclient_t;
 
     //bot interbreeding
-    BotInterbreedEndMatch();
+    BotInterbreedEndMatch(g);
 
     // if we are running a tournement map, kick the loser to spectator status,
     // which will automatically grab the next spectator and restart

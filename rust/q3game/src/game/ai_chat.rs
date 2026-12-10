@@ -40,18 +40,17 @@ macro_rules! s {
 BotNumActivePlayers
 ==================
 */
-pub unsafe extern "C" fn BotNumActivePlayers() -> c_int {
+pub unsafe fn BotNumActivePlayers(g: &mut Game) -> c_int {
     let mut num: c_int;
     let mut buf = [0 as c_char; MAX_INFO_STRING as usize];
-    static mut maxclients: c_int = 0;
 
-    if maxclients == 0 {
-        maxclients = trap_Cvar_VariableIntegerValue(c"sv_maxclients");
+    if g.ai.BotNumActivePlayers_maxclients == 0 {
+        g.ai.BotNumActivePlayers_maxclients = trap_Cvar_VariableIntegerValue(c"sv_maxclients");
     }
 
     num = 0;
     for i in 0..MAX_CLIENTS {
-        if i >= maxclients {
+        if i >= g.ai.BotNumActivePlayers_maxclients {
             break;
         }
         trap_GetConfigstring(CS_PLAYERS + i, &mut buf);
@@ -74,19 +73,18 @@ pub unsafe extern "C" fn BotNumActivePlayers() -> c_int {
 BotIsFirstInRankings
 ==================
 */
-pub unsafe extern "C" fn BotIsFirstInRankings(bs: *mut bot_state_t) -> c_int {
+pub unsafe fn BotIsFirstInRankings(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     let score: c_int;
     let mut buf = [0 as c_char; MAX_INFO_STRING as usize];
-    static mut maxclients: c_int = 0;
     let mut ps: playerState_t = core::mem::zeroed();
 
-    if maxclients == 0 {
-        maxclients = trap_Cvar_VariableIntegerValue(c"sv_maxclients");
+    if g.ai.BotIsFirstInRankings_maxclients == 0 {
+        g.ai.BotIsFirstInRankings_maxclients = trap_Cvar_VariableIntegerValue(c"sv_maxclients");
     }
 
     score = (*bs).cur_ps.persistant[PERS_SCORE as usize];
     for i in 0..MAX_CLIENTS {
-        if i >= maxclients {
+        if i >= g.ai.BotIsFirstInRankings_maxclients {
             break;
         }
         trap_GetConfigstring(CS_PLAYERS + i, &mut buf);
@@ -112,19 +110,18 @@ pub unsafe extern "C" fn BotIsFirstInRankings(bs: *mut bot_state_t) -> c_int {
 BotIsLastInRankings
 ==================
 */
-pub unsafe extern "C" fn BotIsLastInRankings(bs: *mut bot_state_t) -> c_int {
+pub unsafe fn BotIsLastInRankings(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     let score: c_int;
     let mut buf = [0 as c_char; MAX_INFO_STRING as usize];
-    static mut maxclients: c_int = 0;
     let mut ps: playerState_t = core::mem::zeroed();
 
-    if maxclients == 0 {
-        maxclients = trap_Cvar_VariableIntegerValue(c"sv_maxclients");
+    if g.ai.BotIsLastInRankings_maxclients == 0 {
+        g.ai.BotIsLastInRankings_maxclients = trap_Cvar_VariableIntegerValue(c"sv_maxclients");
     }
 
     score = (*bs).cur_ps.persistant[PERS_SCORE as usize];
     for i in 0..MAX_CLIENTS {
-        if i >= maxclients {
+        if i >= g.ai.BotIsLastInRankings_maxclients {
             break;
         }
         trap_GetConfigstring(CS_PLAYERS + i, &mut buf);
@@ -150,22 +147,20 @@ pub unsafe extern "C" fn BotIsLastInRankings(bs: *mut bot_state_t) -> c_int {
 BotFirstClientInRankings
 ==================
 */
-pub unsafe extern "C" fn BotFirstClientInRankings() -> *mut c_char {
+pub unsafe fn BotFirstClientInRankings(g: &mut Game) -> *mut c_char {
     let mut bestscore: c_int;
     let mut bestclient: c_int;
     let mut buf = [0 as c_char; MAX_INFO_STRING as usize];
-    static mut name: [c_char; 32] = [0; 32];
-    static mut maxclients: c_int = 0;
     let mut ps: playerState_t = core::mem::zeroed();
 
-    if maxclients == 0 {
-        maxclients = trap_Cvar_VariableIntegerValue(c"sv_maxclients");
+    if g.ai.BotFirstClientInRankings_maxclients == 0 {
+        g.ai.BotFirstClientInRankings_maxclients = trap_Cvar_VariableIntegerValue(c"sv_maxclients");
     }
 
     bestscore = -999999;
     bestclient = 0;
     for i in 0..MAX_CLIENTS {
-        if i >= maxclients {
+        if i >= g.ai.BotFirstClientInRankings_maxclients {
             break;
         }
         trap_GetConfigstring(CS_PLAYERS + i, &mut buf);
@@ -184,8 +179,8 @@ pub unsafe extern "C" fn BotFirstClientInRankings() -> *mut c_char {
             bestclient = i;
         }
     }
-    EasyClientName(bestclient, addr_of_mut!(name) as *mut c_char, 32);
-    addr_of_mut!(name) as *mut c_char
+    EasyClientName(bestclient, addr_of_mut!(g.ai.BotFirstClientInRankings_name) as *mut c_char, 32);
+    addr_of_mut!(g.ai.BotFirstClientInRankings_name) as *mut c_char
 }
 
 /*
@@ -193,22 +188,20 @@ pub unsafe extern "C" fn BotFirstClientInRankings() -> *mut c_char {
 BotLastClientInRankings
 ==================
 */
-pub unsafe extern "C" fn BotLastClientInRankings() -> *mut c_char {
+pub unsafe fn BotLastClientInRankings(g: &mut Game) -> *mut c_char {
     let mut worstscore: c_int;
     let mut bestclient: c_int;
     let mut buf = [0 as c_char; MAX_INFO_STRING as usize];
-    static mut name: [c_char; 32] = [0; 32];
-    static mut maxclients: c_int = 0;
     let mut ps: playerState_t = core::mem::zeroed();
 
-    if maxclients == 0 {
-        maxclients = trap_Cvar_VariableIntegerValue(c"sv_maxclients");
+    if g.ai.BotLastClientInRankings_maxclients == 0 {
+        g.ai.BotLastClientInRankings_maxclients = trap_Cvar_VariableIntegerValue(c"sv_maxclients");
     }
 
     worstscore = 999999;
     bestclient = 0;
     for i in 0..MAX_CLIENTS {
-        if i >= maxclients {
+        if i >= g.ai.BotLastClientInRankings_maxclients {
             break;
         }
         trap_GetConfigstring(CS_PLAYERS + i, &mut buf);
@@ -227,8 +220,8 @@ pub unsafe extern "C" fn BotLastClientInRankings() -> *mut c_char {
             bestclient = i;
         }
     }
-    EasyClientName(bestclient, addr_of_mut!(name) as *mut c_char, 32);
-    addr_of_mut!(name) as *mut c_char
+    EasyClientName(bestclient, addr_of_mut!(g.ai.BotLastClientInRankings_name) as *mut c_char, 32);
+    addr_of_mut!(g.ai.BotLastClientInRankings_name) as *mut c_char
 }
 
 /*
@@ -236,23 +229,21 @@ pub unsafe extern "C" fn BotLastClientInRankings() -> *mut c_char {
 BotRandomOpponentName
 ==================
 */
-pub unsafe extern "C" fn BotRandomOpponentName(bs: *mut bot_state_t) -> *mut c_char {
+pub unsafe fn BotRandomOpponentName(bs: *mut bot_state_t, g: &mut Game) -> *mut c_char {
     let mut count: c_int;
     let mut buf = [0 as c_char; MAX_INFO_STRING as usize];
     let mut opponents = [0 as c_int; MAX_CLIENTS as usize];
     let mut numopponents: c_int;
-    static mut maxclients: c_int = 0;
-    static mut name: [c_char; 32] = [0; 32];
-    let name_p = addr_of_mut!(name) as *mut c_char;
+    let name_p = addr_of_mut!(g.ai.BotRandomOpponentName_name) as *mut c_char;
 
-    if maxclients == 0 {
-        maxclients = trap_Cvar_VariableIntegerValue(c"sv_maxclients");
+    if g.ai.BotRandomOpponentName_maxclients == 0 {
+        g.ai.BotRandomOpponentName_maxclients = trap_Cvar_VariableIntegerValue(c"sv_maxclients");
     }
 
     numopponents = 0;
     opponents[0] = 0;
     for i in 0..MAX_CLIENTS {
-        if i >= maxclients {
+        if i >= g.ai.BotRandomOpponentName_maxclients {
             break;
         }
         if i == (*bs).client {
@@ -269,7 +260,7 @@ pub unsafe extern "C" fn BotRandomOpponentName(bs: *mut bot_state_t) -> *mut c_c
             continue;
         }
         //skip team mates
-        if BotSameTeam(bs, i) != 0 {
+        if BotSameTeam(bs, i, g) != 0 {
             continue;
         }
         //
@@ -293,10 +284,9 @@ pub unsafe extern "C" fn BotRandomOpponentName(bs: *mut bot_state_t) -> *mut c_c
 BotMapTitle
 ==================
 */
-pub unsafe extern "C" fn BotMapTitle() -> *mut c_char {
+pub unsafe fn BotMapTitle(g: &mut Game) -> *mut c_char {
     let mut info = [0 as c_char; 1024];
-    static mut mapname: [c_char; 128] = [0; 128];
-    let mapname_p = addr_of_mut!(mapname) as *mut c_char;
+    let mapname_p = addr_of_mut!(g.ai.BotMapTitle_mapname) as *mut c_char;
 
     trap_GetServerinfo(&mut info);
 
@@ -377,7 +367,7 @@ pub unsafe extern "C" fn BotRandomWeaponName() -> *mut c_char {
 BotVisibleEnemies
 ==================
 */
-pub unsafe extern "C" fn BotVisibleEnemies(bs: *mut bot_state_t) -> c_int {
+pub unsafe fn BotVisibleEnemies(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     let mut vis: f32;
     let mut entinfo: aas_entityinfo_t = core::mem::zeroed();
 
@@ -400,7 +390,7 @@ pub unsafe extern "C" fn BotVisibleEnemies(bs: *mut bot_state_t) -> c_int {
             continue;
         }
         //if on the same team
-        if BotSameTeam(bs, i) != 0 {
+        if BotSameTeam(bs, i, g) != 0 {
             continue;
         }
         //check if the enemy is visible
@@ -479,22 +469,22 @@ pub unsafe extern "C" fn BotValidChatPosition(bs: *mut bot_state_t) -> c_int {
 BotChat_EnterGame
 ==================
 */
-pub unsafe extern "C" fn BotChat_EnterGame(bs: *mut bot_state_t) -> c_int {
+pub unsafe fn BotChat_EnterGame(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     let mut name = [0 as c_char; 32];
     let rnd: f32;
 
     if bot_nochat.integer != 0 {
         return qfalse as c_int;
     }
-    if (*bs).lastchat_time > FloatTime() - TIME_BETWEENCHATTING {
+    if (*bs).lastchat_time > FloatTime(g) - TIME_BETWEENCHATTING {
         return qfalse as c_int;
     }
     //don't chat in teamplay
-    if TeamPlayIsOn() != 0 {
+    if TeamPlayIsOn(g) != 0 {
         return qfalse as c_int;
     }
     // don't chat in tournament mode
-    if gametype == GT_TOURNAMENT {
+    if g.ai.gametype == GT_TOURNAMENT {
         return qfalse as c_int;
     }
     rnd = trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_CHAT_ENTEREXITGAME, 0.0, 1.0);
@@ -503,16 +493,16 @@ pub unsafe extern "C" fn BotChat_EnterGame(bs: *mut bot_state_t) -> c_int {
             return qfalse as c_int;
         }
     }
-    if BotNumActivePlayers() <= 1 {
+    if BotNumActivePlayers(g) <= 1 {
         return qfalse as c_int;
     }
     if BotValidChatPosition(bs) == 0 {
         return qfalse as c_int;
     }
-    let a4 = BotMapTitle();
-    let a1 = BotRandomOpponentName(bs);
+    let a4 = BotMapTitle(g);
+    let a1 = BotRandomOpponentName(bs, g);
     let a0 = EasyClientName((*bs).client, name.as_mut_ptr(), 32);
-    botai_initial_chat!(
+    botai_initial_chat!(g, 
         bs,
         s!("game_enter"),
         a0,                 // 0
@@ -522,7 +512,7 @@ pub unsafe extern "C" fn BotChat_EnterGame(bs: *mut bot_state_t) -> c_int {
         a4,                 // 4
         null_mut::<c_char>(),
     );
-    (*bs).lastchat_time = FloatTime();
+    (*bs).lastchat_time = FloatTime(g);
     (*bs).chatto = CHAT_ALL;
     qtrue as c_int
 }
@@ -532,22 +522,22 @@ pub unsafe extern "C" fn BotChat_EnterGame(bs: *mut bot_state_t) -> c_int {
 BotChat_ExitGame
 ==================
 */
-pub unsafe extern "C" fn BotChat_ExitGame(bs: *mut bot_state_t) -> c_int {
+pub unsafe fn BotChat_ExitGame(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     let mut name = [0 as c_char; 32];
     let rnd: f32;
 
     if bot_nochat.integer != 0 {
         return qfalse as c_int;
     }
-    if (*bs).lastchat_time > FloatTime() - TIME_BETWEENCHATTING {
+    if (*bs).lastchat_time > FloatTime(g) - TIME_BETWEENCHATTING {
         return qfalse as c_int;
     }
     //don't chat in teamplay
-    if TeamPlayIsOn() != 0 {
+    if TeamPlayIsOn(g) != 0 {
         return qfalse as c_int;
     }
     // don't chat in tournament mode
-    if gametype == GT_TOURNAMENT {
+    if g.ai.gametype == GT_TOURNAMENT {
         return qfalse as c_int;
     }
     rnd = trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_CHAT_ENTEREXITGAME, 0.0, 1.0);
@@ -556,14 +546,14 @@ pub unsafe extern "C" fn BotChat_ExitGame(bs: *mut bot_state_t) -> c_int {
             return qfalse as c_int;
         }
     }
-    if BotNumActivePlayers() <= 1 {
+    if BotNumActivePlayers(g) <= 1 {
         return qfalse as c_int;
     }
     //
-    let a4 = BotMapTitle();
-    let a1 = BotRandomOpponentName(bs);
+    let a4 = BotMapTitle(g);
+    let a1 = BotRandomOpponentName(bs, g);
     let a0 = EasyClientName((*bs).client, name.as_mut_ptr(), 32);
-    botai_initial_chat!(
+    botai_initial_chat!(g, 
         bs,
         s!("game_exit"),
         a0,                 // 0
@@ -573,7 +563,7 @@ pub unsafe extern "C" fn BotChat_ExitGame(bs: *mut bot_state_t) -> c_int {
         a4,                 // 4
         null_mut::<c_char>(),
     );
-    (*bs).lastchat_time = FloatTime();
+    (*bs).lastchat_time = FloatTime(g);
     (*bs).chatto = CHAT_ALL;
     qtrue as c_int
 }
@@ -583,7 +573,7 @@ pub unsafe extern "C" fn BotChat_ExitGame(bs: *mut bot_state_t) -> c_int {
 BotChat_StartLevel
 ==================
 */
-pub unsafe extern "C" fn BotChat_StartLevel(bs: *mut bot_state_t) -> c_int {
+pub unsafe fn BotChat_StartLevel(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     let mut name = [0 as c_char; 32];
     let rnd: f32;
 
@@ -593,16 +583,16 @@ pub unsafe extern "C" fn BotChat_StartLevel(bs: *mut bot_state_t) -> c_int {
     if BotIsObserver(bs) != 0 {
         return qfalse as c_int;
     }
-    if (*bs).lastchat_time > FloatTime() - TIME_BETWEENCHATTING {
+    if (*bs).lastchat_time > FloatTime(g) - TIME_BETWEENCHATTING {
         return qfalse as c_int;
     }
     //don't chat in teamplay
-    if TeamPlayIsOn() != 0 {
+    if TeamPlayIsOn(g) != 0 {
         trap_EA_Command((*bs).client, cs(s!("vtaunt")));
         return qfalse as c_int;
     }
     // don't chat in tournament mode
-    if gametype == GT_TOURNAMENT {
+    if g.ai.gametype == GT_TOURNAMENT {
         return qfalse as c_int;
     }
     rnd = trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_CHAT_STARTENDLEVEL, 0.0, 1.0);
@@ -611,17 +601,17 @@ pub unsafe extern "C" fn BotChat_StartLevel(bs: *mut bot_state_t) -> c_int {
             return qfalse as c_int;
         }
     }
-    if BotNumActivePlayers() <= 1 {
+    if BotNumActivePlayers(g) <= 1 {
         return qfalse as c_int;
     }
     let a0 = EasyClientName((*bs).client, name.as_mut_ptr(), 32);
-    botai_initial_chat!(
+    botai_initial_chat!(g, 
         bs,
         s!("level_start"),
         a0, // 0
         null_mut::<c_char>(),
     );
-    (*bs).lastchat_time = FloatTime();
+    (*bs).lastchat_time = FloatTime(g);
     (*bs).chatto = CHAT_ALL;
     qtrue as c_int
 }
@@ -631,7 +621,7 @@ pub unsafe extern "C" fn BotChat_StartLevel(bs: *mut bot_state_t) -> c_int {
 BotChat_EndLevel
 ==================
 */
-pub unsafe extern "C" fn BotChat_EndLevel(bs: *mut bot_state_t) -> c_int {
+pub unsafe fn BotChat_EndLevel(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     let mut name = [0 as c_char; 32];
     let rnd: f32;
 
@@ -641,18 +631,18 @@ pub unsafe extern "C" fn BotChat_EndLevel(bs: *mut bot_state_t) -> c_int {
     if BotIsObserver(bs) != 0 {
         return qfalse as c_int;
     }
-    if (*bs).lastchat_time > FloatTime() - TIME_BETWEENCHATTING {
+    if (*bs).lastchat_time > FloatTime(g) - TIME_BETWEENCHATTING {
         return qfalse as c_int;
     }
     // teamplay
-    if TeamPlayIsOn() != 0 {
-        if BotIsFirstInRankings(bs) != 0 {
+    if TeamPlayIsOn(g) != 0 {
+        if BotIsFirstInRankings(bs, g) != 0 {
             trap_EA_Command((*bs).client, cs(s!("vtaunt")));
         }
         return qtrue as c_int;
     }
     // don't chat in tournament mode
-    if gametype == GT_TOURNAMENT {
+    if g.ai.gametype == GT_TOURNAMENT {
         return qfalse as c_int;
     }
     rnd = trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_CHAT_STARTENDLEVEL, 0.0, 1.0);
@@ -661,16 +651,16 @@ pub unsafe extern "C" fn BotChat_EndLevel(bs: *mut bot_state_t) -> c_int {
             return qfalse as c_int;
         }
     }
-    if BotNumActivePlayers() <= 1 {
+    if BotNumActivePlayers(g) <= 1 {
         return qfalse as c_int;
     }
     //
-    if BotIsFirstInRankings(bs) != 0 {
-        let a4 = BotMapTitle();
-        let a3 = BotLastClientInRankings();
-        let a1 = BotRandomOpponentName(bs);
+    if BotIsFirstInRankings(bs, g) != 0 {
+        let a4 = BotMapTitle(g);
+        let a3 = BotLastClientInRankings(g);
+        let a1 = BotRandomOpponentName(bs, g);
         let a0 = EasyClientName((*bs).client, name.as_mut_ptr(), 32);
-        botai_initial_chat!(
+        botai_initial_chat!(g, 
             bs,
             s!("level_end_victory"),
             a0,                 // 0
@@ -680,12 +670,12 @@ pub unsafe extern "C" fn BotChat_EndLevel(bs: *mut bot_state_t) -> c_int {
             a4,                 // 4
             null_mut::<c_char>(),
         );
-    } else if BotIsLastInRankings(bs) != 0 {
-        let a4 = BotMapTitle();
-        let a2 = BotFirstClientInRankings();
-        let a1 = BotRandomOpponentName(bs);
+    } else if BotIsLastInRankings(bs, g) != 0 {
+        let a4 = BotMapTitle(g);
+        let a2 = BotFirstClientInRankings(g);
+        let a1 = BotRandomOpponentName(bs, g);
         let a0 = EasyClientName((*bs).client, name.as_mut_ptr(), 32);
-        botai_initial_chat!(
+        botai_initial_chat!(g, 
             bs,
             s!("level_end_lose"),
             a0,                 // 0
@@ -696,12 +686,12 @@ pub unsafe extern "C" fn BotChat_EndLevel(bs: *mut bot_state_t) -> c_int {
             null_mut::<c_char>(),
         );
     } else {
-        let a4 = BotMapTitle();
-        let a3 = BotLastClientInRankings();
-        let a2 = BotFirstClientInRankings();
-        let a1 = BotRandomOpponentName(bs);
+        let a4 = BotMapTitle(g);
+        let a3 = BotLastClientInRankings(g);
+        let a2 = BotFirstClientInRankings(g);
+        let a1 = BotRandomOpponentName(bs, g);
         let a0 = EasyClientName((*bs).client, name.as_mut_ptr(), 32);
-        botai_initial_chat!(
+        botai_initial_chat!(g, 
             bs,
             s!("level_end"),
             a0, // 0
@@ -712,7 +702,7 @@ pub unsafe extern "C" fn BotChat_EndLevel(bs: *mut bot_state_t) -> c_int {
             null_mut::<c_char>(),
         );
     }
-    (*bs).lastchat_time = FloatTime();
+    (*bs).lastchat_time = FloatTime(g);
     (*bs).chatto = CHAT_ALL;
     qtrue as c_int
 }
@@ -733,19 +723,19 @@ unsafe fn kamikaze_chat(_bs: *mut bot_state_t, _type: *mut c_char) -> bool {
 BotChat_Death
 ==================
 */
-pub unsafe extern "C" fn BotChat_Death(bs: *mut bot_state_t) -> c_int {
+pub unsafe fn BotChat_Death(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     let mut name = [0 as c_char; 32];
     let rnd: f32;
 
     if bot_nochat.integer != 0 {
         return qfalse as c_int;
     }
-    if (*bs).lastchat_time > FloatTime() - TIME_BETWEENCHATTING {
+    if (*bs).lastchat_time > FloatTime(g) - TIME_BETWEENCHATTING {
         return qfalse as c_int;
     }
     rnd = trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_CHAT_DEATH, 0.0, 1.0);
     // don't chat in tournament mode
-    if gametype == GT_TOURNAMENT {
+    if g.ai.gametype == GT_TOURNAMENT {
         return qfalse as c_int;
     }
     //if fast chatting is off
@@ -754,7 +744,7 @@ pub unsafe extern "C" fn BotChat_Death(bs: *mut bot_state_t) -> c_int {
             return qfalse as c_int;
         }
     }
-    if BotNumActivePlayers() <= 1 {
+    if BotNumActivePlayers(g) <= 1 {
         return qfalse as c_int;
     }
     //
@@ -765,27 +755,27 @@ pub unsafe extern "C" fn BotChat_Death(bs: *mut bot_state_t) -> c_int {
     }
     let name_p = name.as_mut_ptr();
     //
-    if TeamPlayIsOn() != 0 && BotSameTeam(bs, (*bs).lastkilledby) != 0 {
+    if TeamPlayIsOn(g) != 0 && BotSameTeam(bs, (*bs).lastkilledby, g) != 0 {
         if (*bs).lastkilledby == (*bs).client {
             return qfalse as c_int;
         }
-        botai_initial_chat!(bs, s!("death_teammate"), name_p, null_mut::<c_char>());
+        botai_initial_chat!(g, bs, s!("death_teammate"), name_p, null_mut::<c_char>());
         (*bs).chatto = CHAT_TEAM;
     } else {
         //teamplay
-        if TeamPlayIsOn() != 0 {
+        if TeamPlayIsOn(g) != 0 {
             trap_EA_Command((*bs).client, cs(s!("vtaunt")));
             return qtrue as c_int;
         }
         //
         if (*bs).botdeathtype == MOD_WATER {
-            botai_initial_chat!(bs, s!("death_drown"), BotRandomOpponentName(bs), null_mut::<c_char>());
+            botai_initial_chat!(g, bs, s!("death_drown"), BotRandomOpponentName(bs, g), null_mut::<c_char>());
         } else if (*bs).botdeathtype == MOD_SLIME {
-            botai_initial_chat!(bs, s!("death_slime"), BotRandomOpponentName(bs), null_mut::<c_char>());
+            botai_initial_chat!(g, bs, s!("death_slime"), BotRandomOpponentName(bs, g), null_mut::<c_char>());
         } else if (*bs).botdeathtype == MOD_LAVA {
-            botai_initial_chat!(bs, s!("death_lava"), BotRandomOpponentName(bs), null_mut::<c_char>());
+            botai_initial_chat!(g, bs, s!("death_lava"), BotRandomOpponentName(bs, g), null_mut::<c_char>());
         } else if (*bs).botdeathtype == MOD_FALLING {
-            botai_initial_chat!(bs, s!("death_cratered"), BotRandomOpponentName(bs), null_mut::<c_char>());
+            botai_initial_chat!(g, bs, s!("death_cratered"), BotRandomOpponentName(bs, g), null_mut::<c_char>());
         } else if (*bs).botsuicide != 0 //all other suicides by own weapon
             || (*bs).botdeathtype == MOD_CRUSH
             || (*bs).botdeathtype == MOD_SUICIDE
@@ -793,11 +783,11 @@ pub unsafe extern "C" fn BotChat_Death(bs: *mut bot_state_t) -> c_int {
             || (*bs).botdeathtype == MOD_TRIGGER_HURT
             || (*bs).botdeathtype == MOD_UNKNOWN
         {
-            botai_initial_chat!(bs, s!("death_suicide"), BotRandomOpponentName(bs), null_mut::<c_char>());
+            botai_initial_chat!(g, bs, s!("death_suicide"), BotRandomOpponentName(bs, g), null_mut::<c_char>());
         } else if (*bs).botdeathtype == MOD_TELEFRAG {
-            botai_initial_chat!(bs, s!("death_telefrag"), name_p, null_mut::<c_char>());
+            botai_initial_chat!(g, bs, s!("death_telefrag"), name_p, null_mut::<c_char>());
         } else if kamikaze_chat(bs, s!("death_kamikaze")) {
-            botai_initial_chat!(bs, s!("death_kamikaze"), name_p, null_mut::<c_char>());
+            botai_initial_chat!(g, bs, s!("death_kamikaze"), name_p, null_mut::<c_char>());
         } else if ((*bs).botdeathtype == MOD_GAUNTLET
             || (*bs).botdeathtype == MOD_RAILGUN
             || (*bs).botdeathtype == MOD_BFG
@@ -805,7 +795,7 @@ pub unsafe extern "C" fn BotChat_Death(bs: *mut bot_state_t) -> c_int {
             && (random() as f64) < 0.5
         {
             if (*bs).botdeathtype == MOD_GAUNTLET {
-                botai_initial_chat!(
+                botai_initial_chat!(g, 
                     bs,
                     s!("death_gauntlet"),
                     name_p,                                            // 0
@@ -813,7 +803,7 @@ pub unsafe extern "C" fn BotChat_Death(bs: *mut bot_state_t) -> c_int {
                     null_mut::<c_char>(),
                 );
             } else if (*bs).botdeathtype == MOD_RAILGUN {
-                botai_initial_chat!(
+                botai_initial_chat!(g, 
                     bs,
                     s!("death_rail"),
                     name_p,                                            // 0
@@ -821,7 +811,7 @@ pub unsafe extern "C" fn BotChat_Death(bs: *mut bot_state_t) -> c_int {
                     null_mut::<c_char>(),
                 );
             } else {
-                botai_initial_chat!(
+                botai_initial_chat!(g, 
                     bs,
                     s!("death_bfg"),
                     name_p,                                            // 0
@@ -832,7 +822,7 @@ pub unsafe extern "C" fn BotChat_Death(bs: *mut bot_state_t) -> c_int {
         }
         //choose between insult and praise
         else if random() < trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_CHAT_INSULT, 0.0, 1.0) {
-            botai_initial_chat!(
+            botai_initial_chat!(g, 
                 bs,
                 s!("death_insult"),
                 name_p,                                            // 0
@@ -840,7 +830,7 @@ pub unsafe extern "C" fn BotChat_Death(bs: *mut bot_state_t) -> c_int {
                 null_mut::<c_char>(),
             );
         } else {
-            botai_initial_chat!(
+            botai_initial_chat!(g, 
                 bs,
                 s!("death_praise"),
                 name_p,                                            // 0
@@ -850,7 +840,7 @@ pub unsafe extern "C" fn BotChat_Death(bs: *mut bot_state_t) -> c_int {
         }
         (*bs).chatto = CHAT_ALL;
     }
-    (*bs).lastchat_time = FloatTime();
+    (*bs).lastchat_time = FloatTime(g);
     qtrue as c_int
 }
 
@@ -859,19 +849,19 @@ pub unsafe extern "C" fn BotChat_Death(bs: *mut bot_state_t) -> c_int {
 BotChat_Kill
 ==================
 */
-pub unsafe extern "C" fn BotChat_Kill(bs: *mut bot_state_t) -> c_int {
+pub unsafe fn BotChat_Kill(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     let mut name = [0 as c_char; 32];
     let rnd: f32;
 
     if bot_nochat.integer != 0 {
         return qfalse as c_int;
     }
-    if (*bs).lastchat_time > FloatTime() - TIME_BETWEENCHATTING {
+    if (*bs).lastchat_time > FloatTime(g) - TIME_BETWEENCHATTING {
         return qfalse as c_int;
     }
     rnd = trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_CHAT_KILL, 0.0, 1.0);
     // don't chat in tournament mode
-    if gametype == GT_TOURNAMENT {
+    if g.ai.gametype == GT_TOURNAMENT {
         return qfalse as c_int;
     }
     //if fast chat is off
@@ -883,14 +873,14 @@ pub unsafe extern "C" fn BotChat_Kill(bs: *mut bot_state_t) -> c_int {
     if (*bs).lastkilledplayer == (*bs).client {
         return qfalse as c_int;
     }
-    if BotNumActivePlayers() <= 1 {
+    if BotNumActivePlayers(g) <= 1 {
         return qfalse as c_int;
     }
     if BotValidChatPosition(bs) == 0 {
         return qfalse as c_int;
     }
     //
-    if BotVisibleEnemies(bs) != 0 {
+    if BotVisibleEnemies(bs, g) != 0 {
         return qfalse as c_int;
     }
     //
@@ -898,33 +888,33 @@ pub unsafe extern "C" fn BotChat_Kill(bs: *mut bot_state_t) -> c_int {
     let name_p = name.as_mut_ptr();
     //
     (*bs).chatto = CHAT_ALL;
-    if TeamPlayIsOn() != 0 && BotSameTeam(bs, (*bs).lastkilledplayer) != 0 {
-        botai_initial_chat!(bs, s!("kill_teammate"), name_p, null_mut::<c_char>());
+    if TeamPlayIsOn(g) != 0 && BotSameTeam(bs, (*bs).lastkilledplayer, g) != 0 {
+        botai_initial_chat!(g, bs, s!("kill_teammate"), name_p, null_mut::<c_char>());
         (*bs).chatto = CHAT_TEAM;
     } else {
         //don't chat in teamplay
-        if TeamPlayIsOn() != 0 {
+        if TeamPlayIsOn(g) != 0 {
             trap_EA_Command((*bs).client, cs(s!("vtaunt")));
             return qfalse as c_int; // don't wait
         }
         //
         if (*bs).enemydeathtype == MOD_GAUNTLET {
-            botai_initial_chat!(bs, s!("kill_gauntlet"), name_p, null_mut::<c_char>());
+            botai_initial_chat!(g, bs, s!("kill_gauntlet"), name_p, null_mut::<c_char>());
         } else if (*bs).enemydeathtype == MOD_RAILGUN {
-            botai_initial_chat!(bs, s!("kill_rail"), name_p, null_mut::<c_char>());
+            botai_initial_chat!(g, bs, s!("kill_rail"), name_p, null_mut::<c_char>());
         } else if (*bs).enemydeathtype == MOD_TELEFRAG {
-            botai_initial_chat!(bs, s!("kill_telefrag"), name_p, null_mut::<c_char>());
+            botai_initial_chat!(g, bs, s!("kill_telefrag"), name_p, null_mut::<c_char>());
         } else if kamikaze_chat(bs, s!("kill_kamikaze")) {
-            botai_initial_chat!(bs, s!("kill_kamikaze"), name_p, null_mut::<c_char>());
+            botai_initial_chat!(g, bs, s!("kill_kamikaze"), name_p, null_mut::<c_char>());
         }
         //choose between insult and praise
         else if random() < trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_CHAT_INSULT, 0.0, 1.0) {
-            botai_initial_chat!(bs, s!("kill_insult"), name_p, null_mut::<c_char>());
+            botai_initial_chat!(g, bs, s!("kill_insult"), name_p, null_mut::<c_char>());
         } else {
-            botai_initial_chat!(bs, s!("kill_praise"), name_p, null_mut::<c_char>());
+            botai_initial_chat!(g, bs, s!("kill_praise"), name_p, null_mut::<c_char>());
         }
     }
-    (*bs).lastchat_time = FloatTime();
+    (*bs).lastchat_time = FloatTime(g);
     qtrue as c_int
 }
 
@@ -933,27 +923,27 @@ pub unsafe extern "C" fn BotChat_Kill(bs: *mut bot_state_t) -> c_int {
 BotChat_EnemySuicide
 ==================
 */
-pub unsafe extern "C" fn BotChat_EnemySuicide(bs: *mut bot_state_t) -> c_int {
+pub unsafe fn BotChat_EnemySuicide(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     let mut name = [0 as c_char; 32];
     let rnd: f32;
 
     if bot_nochat.integer != 0 {
         return qfalse as c_int;
     }
-    if (*bs).lastchat_time > FloatTime() - TIME_BETWEENCHATTING {
+    if (*bs).lastchat_time > FloatTime(g) - TIME_BETWEENCHATTING {
         return qfalse as c_int;
     }
-    if BotNumActivePlayers() <= 1 {
+    if BotNumActivePlayers(g) <= 1 {
         return qfalse as c_int;
     }
     //
     rnd = trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_CHAT_KILL, 0.0, 1.0);
     //don't chat in teamplay
-    if TeamPlayIsOn() != 0 {
+    if TeamPlayIsOn(g) != 0 {
         return qfalse as c_int;
     }
     // don't chat in tournament mode
-    if gametype == GT_TOURNAMENT {
+    if g.ai.gametype == GT_TOURNAMENT {
         return qfalse as c_int;
     }
     //if fast chat is off
@@ -966,7 +956,7 @@ pub unsafe extern "C" fn BotChat_EnemySuicide(bs: *mut bot_state_t) -> c_int {
         return qfalse as c_int;
     }
     //
-    if BotVisibleEnemies(bs) != 0 {
+    if BotVisibleEnemies(bs, g) != 0 {
         return qfalse as c_int;
     }
     //
@@ -975,8 +965,8 @@ pub unsafe extern "C" fn BotChat_EnemySuicide(bs: *mut bot_state_t) -> c_int {
     } else {
         strcpy(name.as_mut_ptr(), c!(""));
     }
-    botai_initial_chat!(bs, s!("enemy_suicide"), name.as_mut_ptr(), null_mut::<c_char>());
-    (*bs).lastchat_time = FloatTime();
+    botai_initial_chat!(g, bs, s!("enemy_suicide"), name.as_mut_ptr(), null_mut::<c_char>());
+    (*bs).lastchat_time = FloatTime(g);
     (*bs).chatto = CHAT_ALL;
     qtrue as c_int
 }
@@ -986,7 +976,7 @@ pub unsafe extern "C" fn BotChat_EnemySuicide(bs: *mut bot_state_t) -> c_int {
 BotChat_HitTalking
 ==================
 */
-pub unsafe extern "C" fn BotChat_HitTalking(bs: *mut bot_state_t) -> c_int {
+pub unsafe fn BotChat_HitTalking(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     let mut name = [0 as c_char; 32];
     let weap: *mut c_char;
     let lasthurt_client: c_int;
@@ -995,10 +985,10 @@ pub unsafe extern "C" fn BotChat_HitTalking(bs: *mut bot_state_t) -> c_int {
     if bot_nochat.integer != 0 {
         return qfalse as c_int;
     }
-    if (*bs).lastchat_time > FloatTime() - TIME_BETWEENCHATTING {
+    if (*bs).lastchat_time > FloatTime(g) - TIME_BETWEENCHATTING {
         return qfalse as c_int;
     }
-    if BotNumActivePlayers() <= 1 {
+    if BotNumActivePlayers(g) <= 1 {
         return qfalse as c_int;
     }
     lasthurt_client = (*g_entities[(*bs).client as usize].client).lasthurt_client;
@@ -1015,11 +1005,11 @@ pub unsafe extern "C" fn BotChat_HitTalking(bs: *mut bot_state_t) -> c_int {
     //
     rnd = trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_CHAT_HITTALKING, 0.0, 1.0);
     //don't chat in teamplay
-    if TeamPlayIsOn() != 0 {
+    if TeamPlayIsOn(g) != 0 {
         return qfalse as c_int;
     }
     // don't chat in tournament mode
-    if gametype == GT_TOURNAMENT {
+    if g.ai.gametype == GT_TOURNAMENT {
         return qfalse as c_int;
     }
     //if fast chat is off
@@ -1039,8 +1029,8 @@ pub unsafe extern "C" fn BotChat_HitTalking(bs: *mut bot_state_t) -> c_int {
     );
     weap = BotWeaponNameForMeansOfDeath((*g_entities[(*bs).client as usize].client).lasthurt_client);
     //
-    botai_initial_chat!(bs, s!("hit_talking"), name.as_mut_ptr(), weap, null_mut::<c_char>());
-    (*bs).lastchat_time = FloatTime();
+    botai_initial_chat!(g, bs, s!("hit_talking"), name.as_mut_ptr(), weap, null_mut::<c_char>());
+    (*bs).lastchat_time = FloatTime(g);
     (*bs).chatto = CHAT_ALL;
     qtrue as c_int
 }
@@ -1050,7 +1040,7 @@ pub unsafe extern "C" fn BotChat_HitTalking(bs: *mut bot_state_t) -> c_int {
 BotChat_HitNoDeath
 ==================
 */
-pub unsafe extern "C" fn BotChat_HitNoDeath(bs: *mut bot_state_t) -> c_int {
+pub unsafe fn BotChat_HitNoDeath(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     let mut name = [0 as c_char; 32];
     let weap: *mut c_char;
     let rnd: f32;
@@ -1072,19 +1062,19 @@ pub unsafe extern "C" fn BotChat_HitNoDeath(bs: *mut bot_state_t) -> c_int {
     if bot_nochat.integer != 0 {
         return qfalse as c_int;
     }
-    if (*bs).lastchat_time > FloatTime() - TIME_BETWEENCHATTING {
+    if (*bs).lastchat_time > FloatTime(g) - TIME_BETWEENCHATTING {
         return qfalse as c_int;
     }
-    if BotNumActivePlayers() <= 1 {
+    if BotNumActivePlayers(g) <= 1 {
         return qfalse as c_int;
     }
     rnd = trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_CHAT_HITNODEATH, 0.0, 1.0);
     //don't chat in teamplay
-    if TeamPlayIsOn() != 0 {
+    if TeamPlayIsOn(g) != 0 {
         return qfalse as c_int;
     }
     // don't chat in tournament mode
-    if gametype == GT_TOURNAMENT {
+    if g.ai.gametype == GT_TOURNAMENT {
         return qfalse as c_int;
     }
     //if fast chat is off
@@ -1097,7 +1087,7 @@ pub unsafe extern "C" fn BotChat_HitNoDeath(bs: *mut bot_state_t) -> c_int {
         return qfalse as c_int;
     }
     //
-    if BotVisibleEnemies(bs) != 0 {
+    if BotVisibleEnemies(bs, g) != 0 {
         return qfalse as c_int;
     }
     //
@@ -1109,8 +1099,8 @@ pub unsafe extern "C" fn BotChat_HitNoDeath(bs: *mut bot_state_t) -> c_int {
     ClientName(lasthurt_client, name.as_mut_ptr(), name.len() as c_int);
     weap = BotWeaponNameForMeansOfDeath((*g_entities[(*bs).client as usize].client).lasthurt_mod);
     //
-    botai_initial_chat!(bs, s!("hit_nodeath"), name.as_mut_ptr(), weap, null_mut::<c_char>());
-    (*bs).lastchat_time = FloatTime();
+    botai_initial_chat!(g, bs, s!("hit_nodeath"), name.as_mut_ptr(), weap, null_mut::<c_char>());
+    (*bs).lastchat_time = FloatTime(g);
     (*bs).chatto = CHAT_ALL;
     qtrue as c_int
 }
@@ -1120,7 +1110,7 @@ pub unsafe extern "C" fn BotChat_HitNoDeath(bs: *mut bot_state_t) -> c_int {
 BotChat_HitNoKill
 ==================
 */
-pub unsafe extern "C" fn BotChat_HitNoKill(bs: *mut bot_state_t) -> c_int {
+pub unsafe fn BotChat_HitNoKill(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     let mut name = [0 as c_char; 32];
     let weap: *mut c_char;
     let rnd: f32;
@@ -1129,19 +1119,19 @@ pub unsafe extern "C" fn BotChat_HitNoKill(bs: *mut bot_state_t) -> c_int {
     if bot_nochat.integer != 0 {
         return qfalse as c_int;
     }
-    if (*bs).lastchat_time > FloatTime() - TIME_BETWEENCHATTING {
+    if (*bs).lastchat_time > FloatTime(g) - TIME_BETWEENCHATTING {
         return qfalse as c_int;
     }
-    if BotNumActivePlayers() <= 1 {
+    if BotNumActivePlayers(g) <= 1 {
         return qfalse as c_int;
     }
     rnd = trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_CHAT_HITNOKILL, 0.0, 1.0);
     //don't chat in teamplay
-    if TeamPlayIsOn() != 0 {
+    if TeamPlayIsOn(g) != 0 {
         return qfalse as c_int;
     }
     // don't chat in tournament mode
-    if gametype == GT_TOURNAMENT {
+    if g.ai.gametype == GT_TOURNAMENT {
         return qfalse as c_int;
     }
     //if fast chat is off
@@ -1154,7 +1144,7 @@ pub unsafe extern "C" fn BotChat_HitNoKill(bs: *mut bot_state_t) -> c_int {
         return qfalse as c_int;
     }
     //
-    if BotVisibleEnemies(bs) != 0 {
+    if BotVisibleEnemies(bs, g) != 0 {
         return qfalse as c_int;
     }
     //
@@ -1166,8 +1156,8 @@ pub unsafe extern "C" fn BotChat_HitNoKill(bs: *mut bot_state_t) -> c_int {
     ClientName((*bs).enemy, name.as_mut_ptr(), name.len() as c_int);
     weap = BotWeaponNameForMeansOfDeath((*g_entities[(*bs).enemy as usize].client).lasthurt_mod);
     //
-    botai_initial_chat!(bs, s!("hit_nokill"), name.as_mut_ptr(), weap, null_mut::<c_char>());
-    (*bs).lastchat_time = FloatTime();
+    botai_initial_chat!(g, bs, s!("hit_nokill"), name.as_mut_ptr(), weap, null_mut::<c_char>());
+    (*bs).lastchat_time = FloatTime(g);
     (*bs).chatto = CHAT_ALL;
     qtrue as c_int
 }
@@ -1177,7 +1167,7 @@ pub unsafe extern "C" fn BotChat_HitNoKill(bs: *mut bot_state_t) -> c_int {
 BotChat_Random
 ==================
 */
-pub unsafe extern "C" fn BotChat_Random(bs: *mut bot_state_t) -> c_int {
+pub unsafe fn BotChat_Random(bs: *mut bot_state_t, g: &mut Game) -> c_int {
     let rnd: f32;
     let mut name = [0 as c_char; 32];
 
@@ -1187,11 +1177,11 @@ pub unsafe extern "C" fn BotChat_Random(bs: *mut bot_state_t) -> c_int {
     if BotIsObserver(bs) != 0 {
         return qfalse as c_int;
     }
-    if (*bs).lastchat_time > FloatTime() - TIME_BETWEENCHATTING {
+    if (*bs).lastchat_time > FloatTime(g) - TIME_BETWEENCHATTING {
         return qfalse as c_int;
     }
     // don't chat in tournament mode
-    if gametype == GT_TOURNAMENT {
+    if g.ai.gametype == GT_TOURNAMENT {
         return qfalse as c_int;
     }
     //don't chat when doing something important :)
@@ -1211,7 +1201,7 @@ pub unsafe extern "C" fn BotChat_Random(bs: *mut bot_state_t) -> c_int {
             return qfalse as c_int;
         }
     }
-    if BotNumActivePlayers() <= 1 {
+    if BotNumActivePlayers(g) <= 1 {
         return qfalse as c_int;
     }
     //
@@ -1219,25 +1209,25 @@ pub unsafe extern "C" fn BotChat_Random(bs: *mut bot_state_t) -> c_int {
         return qfalse as c_int;
     }
     //
-    if BotVisibleEnemies(bs) != 0 {
+    if BotVisibleEnemies(bs, g) != 0 {
         return qfalse as c_int;
     }
     //
     if (*bs).lastkilledplayer == (*bs).client {
-        strcpy(name.as_mut_ptr(), BotRandomOpponentName(bs));
+        strcpy(name.as_mut_ptr(), BotRandomOpponentName(bs, g));
     } else {
         EasyClientName((*bs).lastkilledplayer, name.as_mut_ptr(), name.len() as c_int);
     }
-    if TeamPlayIsOn() != 0 {
+    if TeamPlayIsOn(g) != 0 {
         trap_EA_Command((*bs).client, cs(s!("vtaunt")));
         return qfalse as c_int; // don't wait
     }
     //
     if random() < trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_CHAT_MISC, 0.0, 1.0) {
         let a5 = BotRandomWeaponName();
-        let a4 = BotMapTitle();
-        let a0 = BotRandomOpponentName(bs);
-        botai_initial_chat!(
+        let a4 = BotMapTitle(g);
+        let a0 = BotRandomOpponentName(bs, g);
+        botai_initial_chat!(g, 
             bs,
             s!("random_misc"),
             a0,                 // 0
@@ -1250,9 +1240,9 @@ pub unsafe extern "C" fn BotChat_Random(bs: *mut bot_state_t) -> c_int {
         );
     } else {
         let a5 = BotRandomWeaponName();
-        let a4 = BotMapTitle();
-        let a0 = BotRandomOpponentName(bs);
-        botai_initial_chat!(
+        let a4 = BotMapTitle(g);
+        let a0 = BotRandomOpponentName(bs, g);
+        botai_initial_chat!(g, 
             bs,
             s!("random_insult"),
             a0,                 // 0
@@ -1264,7 +1254,7 @@ pub unsafe extern "C" fn BotChat_Random(bs: *mut bot_state_t) -> c_int {
             null_mut::<c_char>(),
         );
     }
-    (*bs).lastchat_time = FloatTime();
+    (*bs).lastchat_time = FloatTime(g);
     (*bs).chatto = CHAT_ALL;
     qtrue as c_int
 }
@@ -1285,11 +1275,11 @@ pub unsafe extern "C" fn BotChatTime(bs: *mut bot_state_t) -> f32 {
 /// One block of BotChatTest: every initial chat of the type, with the
 /// variables `vars` computes (called again for each chat, as the C
 /// evaluates its arguments again), entered to everyone.
-unsafe fn chat_test(bs: *mut bot_state_t, type_: *mut c_char, vars: &mut dyn FnMut() -> [*mut c_char; 7]) {
+unsafe fn chat_test(bs: *mut bot_state_t, type_: *mut c_char, vars: &mut dyn FnMut(&mut Game) -> [*mut c_char; 7], g: &mut Game) {
     let num = trap_BotNumInitialChats((*bs).cs, cs(type_));
     for _ in 0..num.max(0) {
-        let v = vars();
-        botai_initial_chat!(bs, type_, v[0], v[1], v[2], v[3], v[4], v[5], v[6]);
+        let v = vars(g);
+        botai_initial_chat!(g, bs, type_, v[0], v[1], v[2], v[3], v[4], v[5], v[6]);
         trap_BotEnterChat((*bs).cs, 0, CHAT_ALL);
     }
 }
@@ -1299,35 +1289,35 @@ unsafe fn chat_test(bs: *mut bot_state_t, type_: *mut c_char, vars: &mut dyn FnM
 BotChatTest
 ==================
 */
-pub unsafe extern "C" fn BotChatTest(bs: *mut bot_state_t) {
+pub unsafe fn BotChatTest(bs: *mut bot_state_t, g: &mut Game) {
     let mut name = [0 as c_char; 32];
     let weap: *mut c_char;
     let name_p = name.as_mut_ptr();
     let n = null_mut::<c_char>();
     let iv = s!("[invalid var]");
 
-    chat_test(bs, s!("game_enter"), &mut || {
-        let a4 = BotMapTitle();
-        let a1 = BotRandomOpponentName(bs);
+    chat_test(bs, s!("game_enter"), &mut |g: &mut Game| {
+        let a4 = BotMapTitle(g);
+        let a1 = BotRandomOpponentName(bs, g);
         let a0 = EasyClientName((*bs).client, name_p, 32);
         [a0, a1, iv, iv, a4, n, n]
-    });
-    chat_test(bs, s!("game_exit"), &mut || {
-        let a4 = BotMapTitle();
-        let a1 = BotRandomOpponentName(bs);
+    }, g);
+    chat_test(bs, s!("game_exit"), &mut |g: &mut Game| {
+        let a4 = BotMapTitle(g);
+        let a1 = BotRandomOpponentName(bs, g);
         let a0 = EasyClientName((*bs).client, name_p, 32);
         [a0, a1, iv, iv, a4, n, n]
-    });
-    chat_test(bs, s!("level_start"), &mut || [EasyClientName((*bs).client, name_p, 32), n, n, n, n, n, n]);
+    }, g);
+    chat_test(bs, s!("level_start"), &mut |_g: &mut Game| [EasyClientName((*bs).client, name_p, 32), n, n, n, n, n, n], g);
     for t in [s!("level_end_victory"), s!("level_end_lose"), s!("level_end")] {
-        chat_test(bs, t, &mut || {
-            let a4 = BotMapTitle();
-            let a3 = BotLastClientInRankings();
-            let a2 = BotFirstClientInRankings();
-            let a1 = BotRandomOpponentName(bs);
+        chat_test(bs, t, &mut |g: &mut Game| {
+            let a4 = BotMapTitle(g);
+            let a3 = BotLastClientInRankings(g);
+            let a2 = BotFirstClientInRankings(g);
+            let a1 = BotRandomOpponentName(bs, g);
             let a0 = EasyClientName((*bs).client, name_p, 32);
             [a0, a1, a2, a3, a4, n, n]
-        });
+        }, g);
     }
     EasyClientName((*bs).lastkilledby, name_p, 32);
     for t in [
@@ -1338,10 +1328,10 @@ pub unsafe extern "C" fn BotChatTest(bs: *mut bot_state_t) {
         s!("death_suicide"),
         s!("death_telefrag"),
     ] {
-        chat_test(bs, t, &mut || [name_p, n, n, n, n, n, n]);
+        chat_test(bs, t, &mut |_g: &mut Game| [name_p, n, n, n, n, n, n], g);
     }
     for t in [s!("death_gauntlet"), s!("death_rail"), s!("death_bfg"), s!("death_insult"), s!("death_praise")] {
-        chat_test(bs, t, &mut || [name_p, BotWeaponNameForMeansOfDeath((*bs).botdeathtype), n, n, n, n, n]);
+        chat_test(bs, t, &mut |_g: &mut Game| [name_p, BotWeaponNameForMeansOfDeath((*bs).botdeathtype), n, n, n, n, n], g);
     }
     //
     EasyClientName((*bs).lastkilledplayer, name_p, 32);
@@ -1354,26 +1344,26 @@ pub unsafe extern "C" fn BotChatTest(bs: *mut bot_state_t) {
         s!("kill_praise"),
         s!("enemy_suicide"),
     ] {
-        chat_test(bs, t, &mut || [name_p, n, n, n, n, n, n]);
+        chat_test(bs, t, &mut |_g: &mut Game| [name_p, n, n, n, n, n, n], g);
     }
     ClientName((*g_entities[(*bs).client as usize].client).lasthurt_client, name_p, 32);
     weap = BotWeaponNameForMeansOfDeath((*g_entities[(*bs).client as usize].client).lasthurt_client);
     for t in [s!("hit_talking"), s!("hit_nodeath"), s!("hit_nokill")] {
-        chat_test(bs, t, &mut || [name_p, weap, n, n, n, n, n]);
+        chat_test(bs, t, &mut |_g: &mut Game| [name_p, weap, n, n, n, n, n], g);
     }
     //
     if (*bs).lastkilledplayer == (*bs).client {
-        strcpy(name_p, BotRandomOpponentName(bs));
+        strcpy(name_p, BotRandomOpponentName(bs, g));
     } else {
         EasyClientName((*bs).lastkilledplayer, name_p, 32);
     }
     //
     for t in [s!("random_misc"), s!("random_insult")] {
-        chat_test(bs, t, &mut || {
+        chat_test(bs, t, &mut |g: &mut Game| {
             let a5 = BotRandomWeaponName();
-            let a4 = BotMapTitle();
-            let a0 = BotRandomOpponentName(bs);
+            let a4 = BotMapTitle(g);
+            let a0 = BotRandomOpponentName(bs, g);
             [a0, name_p, iv, iv, a4, a5, n]
-        });
+        }, g);
     }
 }

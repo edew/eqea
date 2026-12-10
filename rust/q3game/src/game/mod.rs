@@ -99,8 +99,8 @@ macro_rules! botai_print {
 /// `BotAI_BotInitialChat(bs, type, var0, ..., NULL)`: the variables as a
 /// slice, read up to the NULL
 macro_rules! botai_initial_chat {
-    ($bs:expr, $type:expr $(, $a:expr)* $(,)?) => {
-        $crate::game::ai_main::BotAI_BotInitialChat($bs, $type, &[$($a as *mut ::std::ffi::c_char),*])
+    ($g:expr, $bs:expr, $type:expr $(, $a:expr)* $(,)?) => {
+        $crate::game::ai_main::BotAI_BotInitialChat($bs, $type, &[$($a as *mut ::std::ffi::c_char),*], $g)
     };
 }
 

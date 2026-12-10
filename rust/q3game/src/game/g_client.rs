@@ -1364,6 +1364,6 @@ pub unsafe fn ClientDisconnect(clientNum: c_int, g: &mut Game) {
     CalculateRanks(g);
 
     if (*ent).r.svFlags & SVF_BOT != 0 {
-        BotAIShutdownClient(clientNum, qfalse);
+        BotAIShutdownClient(clientNum, qfalse, g);
     }
 }
