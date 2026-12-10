@@ -8,7 +8,8 @@ publish = false
 build = "build.rs"
 
 [dependencies]
-q3shared = { path = "../q3shared" }
+# the C oracle calls va and Com_sprintf by name
+q3shared = { path = "../q3shared", features = ["c-variadics"] }
 miniz_oxide = "0.8"
 q3testkit = { path = "../q3testkit" }
 
