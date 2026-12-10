@@ -164,6 +164,7 @@ macro_rules! module_statics {
 pub use q3types as __q3types;
 
 pub mod cvar;
+pub mod global;
 pub mod libc;
 pub mod q_math;
 pub mod q_shared;
