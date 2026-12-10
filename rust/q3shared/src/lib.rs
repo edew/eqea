@@ -98,6 +98,71 @@ macro_rules! com_parse_warning {
     };
 }
 
+/// A game module's own q_shared.c statics, as each of id's module .so
+/// files had (q_shared::SharedStatics): expanded where the module glob-imports
+/// q3shared::q_shared, it defines functions of the same names on the
+/// module's copy (COM_Parse, COM_ParseExt, COM_MatchToken,
+/// SkipBracedSection, SkipRestOfLine, Parse1DMatrix, Parse2DMatrix,
+/// Info_ValueForKey, va_fmt), which shadow the engine's. The module's `va!`
+/// calls its va_fmt. The copy is the module crate's bss, so its reset
+/// (q3platform's native_module!) clears it as dlclose/dlopen did.
+#[macro_export]
+macro_rules! module_statics {
+    () => {
+        static mut Q_SHARED_STATICS: $crate::q_shared::SharedStatics = $crate::q_shared::SharedStatics::new();
+        #[allow(dead_code)]
+        pub unsafe extern "C" fn COM_Parse(data_p: *mut *mut ::std::ffi::c_char) -> *mut ::std::ffi::c_char {
+            $crate::q_shared::com_parse_in(&raw mut Q_SHARED_STATICS, data_p)
+        }
+        #[allow(dead_code)]
+        pub unsafe extern "C" fn COM_ParseExt(
+            data_p: *mut *mut ::std::ffi::c_char,
+            allowLineBreaks: $crate::__q3types::qboolean,
+        ) -> *mut ::std::ffi::c_char {
+            $crate::q_shared::com_parse_ext_in(&raw mut Q_SHARED_STATICS, data_p, allowLineBreaks)
+        }
+        #[allow(dead_code)]
+        pub unsafe extern "C" fn COM_MatchToken(buf_p: *mut *mut ::std::ffi::c_char, match_: *mut ::std::ffi::c_char) {
+            $crate::q_shared::com_match_token_in(&raw mut Q_SHARED_STATICS, buf_p, match_)
+        }
+        #[allow(dead_code)]
+        pub unsafe extern "C" fn SkipBracedSection(program: *mut *mut ::std::ffi::c_char) {
+            $crate::q_shared::skip_braced_section_in(&raw mut Q_SHARED_STATICS, program)
+        }
+        #[allow(dead_code)]
+        pub unsafe extern "C" fn SkipRestOfLine(data: *mut *mut ::std::ffi::c_char) {
+            $crate::q_shared::skip_rest_of_line_in(&raw mut Q_SHARED_STATICS, data)
+        }
+        #[allow(dead_code)]
+        pub unsafe extern "C" fn Parse1DMatrix(buf_p: *mut *mut ::std::ffi::c_char, x: ::std::ffi::c_int, m: *mut f32) {
+            $crate::q_shared::parse_1d_matrix_in(&raw mut Q_SHARED_STATICS, buf_p, x, m)
+        }
+        #[allow(dead_code)]
+        pub unsafe extern "C" fn Parse2DMatrix(
+            buf_p: *mut *mut ::std::ffi::c_char,
+            y: ::std::ffi::c_int,
+            x: ::std::ffi::c_int,
+            m: *mut f32,
+        ) {
+            $crate::q_shared::parse_2d_matrix_in(&raw mut Q_SHARED_STATICS, buf_p, y, x, m)
+        }
+        #[allow(dead_code)]
+        pub unsafe extern "C" fn Info_ValueForKey(
+            s: *const ::std::ffi::c_char,
+            key: *const ::std::ffi::c_char,
+        ) -> *mut ::std::ffi::c_char {
+            $crate::q_shared::info_value_for_key_in(&raw mut Q_SHARED_STATICS, s, key)
+        }
+        #[allow(dead_code)]
+        pub unsafe fn va_fmt(f: $crate::Fmt) -> *mut ::std::ffi::c_char {
+            $crate::q_shared::va_fmt_in(&raw mut Q_SHARED_STATICS, f)
+        }
+    };
+}
+
+#[doc(hidden)]
+pub use q3types as __q3types;
+
 pub mod libc;
 pub mod q_math;
 pub mod q_shared;

@@ -64,6 +64,15 @@ macro_rules! com_error {
         $crate::game::g_main::Com_Error_fmt($level, q3shared::cfmt!($($t)*))
     };
 }
+// q_shared.c's statics (com_token, va's and Info_ValueForKey's buffers),
+// the module's own as in id's .so: COM_Parse, Info_ValueForKey, va_fmt ...
+// on them shadow q3shared's (the engine's), and so does this va!.
+q3shared::module_statics!();
+macro_rules! va {
+    ($($t:tt)*) => {
+        $crate::game::va_fmt(q3shared::cfmt!($($t)*))
+    };
+}
 macro_rules! print_msg {
     ($ent:expr, $($t:tt)*) => {
         $crate::game::g_team::PrintMsg_fmt($ent, q3shared::cfmt!($($t)*))

@@ -160,15 +160,53 @@ pub extern "C" fn LongSwap(l: c_int) -> c_int {
 
 // ---- parsing -------------------------------------------------------------
 
-/// One byte longer than the C's: a quoted token of MAX_TOKEN_CHARS or more
-/// characters ends with com_token[MAX_TOKEN_CHARS] = 0 (see the module doc)
-static mut com_token: [c_char; MAX_TOKEN_CHARS + 1] = [0; MAX_TOKEN_CHARS + 1];
+/// q_shared.c's statics whose results a caller holds (com_token, va's and
+/// Info_ValueForKey's buffers) and com_lines. Each of id's module .so files
+/// had its own copy; the modules are linked into the executable here, so
+/// the engine's copy is ENGINE and every module crate keeps its own
+/// ([`module_statics!`](crate::module_statics)), which a syscall into the
+/// engine leaves alone.
+pub struct SharedStatics {
+    /// One byte longer than the C's: a quoted token of MAX_TOKEN_CHARS or
+    /// more characters ends with com_token[MAX_TOKEN_CHARS] = 0 (see the
+    /// module doc)
+    com_token: [c_char; MAX_TOKEN_CHARS + 1],
+    com_lines: c_int,
+    va_string: [[c_char; SPRINTF_BIG]; 2],
+    va_index: c_int,
+    va_scratch: [c_char; SPRINTF_BIG],
+    info_value: [[c_char; BIG_INFO_VALUE]; 2],
+    info_valueindex: c_int,
+}
+
+impl SharedStatics {
+    /// All zero, as the C's statics start
+    pub const fn new() -> SharedStatics {
+        SharedStatics {
+            com_token: [0; MAX_TOKEN_CHARS + 1],
+            com_lines: 0,
+            va_string: [[0; SPRINTF_BIG]; 2],
+            va_index: 0,
+            va_scratch: [0; SPRINTF_BIG],
+            info_value: [[0; BIG_INFO_VALUE]; 2],
+            info_valueindex: 0,
+        }
+    }
+}
+
+impl Default for SharedStatics {
+    fn default() -> SharedStatics {
+        SharedStatics::new()
+    }
+}
+
+/// The engine's (and the tests') copy
+static mut ENGINE: SharedStatics = SharedStatics::new();
 static mut com_parsename: [c_char; MAX_TOKEN_CHARS] = [0; MAX_TOKEN_CHARS];
-static mut com_lines: c_int = 0;
 
 #[inline]
-unsafe fn token() -> *mut c_char {
-    addr_of_mut!(com_token) as *mut c_char
+fn engine() -> *mut SharedStatics {
+    &raw mut ENGINE
 }
 
 /// Starts the parse session the tests compare from: line 0, and the name
@@ -178,19 +216,24 @@ unsafe fn token() -> *mut c_char {
 /// tests read the modules' symbol names).
 #[doc(hidden)]
 pub unsafe fn COM_BeginParseSession(name: *const c_char) {
-    com_lines = 0;
+    (*engine()).com_lines = 0;
     com_sprintf!(addr_of_mut!(com_parsename) as *mut c_char, MAX_TOKEN_CHARS as c_int, c!("%s"), name);
 }
 
 /// The parse session's line, for the tests.
 #[doc(hidden)]
 pub unsafe fn COM_GetCurrentParseLine() -> c_int {
-    com_lines
+    (*engine()).com_lines
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn COM_Parse(data_p: *mut *mut c_char) -> *mut c_char {
-    COM_ParseExt(data_p, qtrue)
+    com_parse_in(engine(), data_p)
+}
+
+/// COM_Parse on `st`'s statics
+pub unsafe fn com_parse_in(st: *mut SharedStatics, data_p: *mut *mut c_char) -> *mut c_char {
+    com_parse_ext_in(st, data_p, qtrue)
 }
 
 static mut parse_error_string: [c_char; 4096] = [0; 4096];
@@ -199,7 +242,7 @@ static mut parse_error_string: [c_char; 4096] = [0; 4096];
 pub unsafe fn com_parse_error_fmt(f: Fmt) {
     let s = addr_of_mut!(parse_error_string) as *mut c_char;
     f(s, 4096);
-    com_printf!(c!("ERROR: %s, line %d: %s\n"), addr_of!(com_parsename) as *const c_char, com_lines, s);
+    com_printf!(c!("ERROR: %s, line %d: %s\n"), addr_of!(com_parsename) as *const c_char, (*engine()).com_lines, s);
 }
 
 static mut parse_warning_string: [c_char; 4096] = [0; 4096];
@@ -208,10 +251,10 @@ static mut parse_warning_string: [c_char; 4096] = [0; 4096];
 pub unsafe fn com_parse_warning_fmt(f: Fmt) {
     let s = addr_of_mut!(parse_warning_string) as *mut c_char;
     f(s, 4096);
-    com_printf!(c!("WARNING: %s, line %d: %s\n"), addr_of!(com_parsename) as *const c_char, com_lines, s);
+    com_printf!(c!("WARNING: %s, line %d: %s\n"), addr_of!(com_parsename) as *const c_char, (*engine()).com_lines, s);
 }
 
-unsafe fn skip_whitespace(mut data: *mut c_char, has_new_lines: &mut bool) -> *mut c_char {
+unsafe fn skip_whitespace(st: *mut SharedStatics, mut data: *mut c_char, has_new_lines: &mut bool) -> *mut c_char {
     loop {
         let c = at(data);
         if c > b' ' as c_int {
@@ -221,7 +264,7 @@ unsafe fn skip_whitespace(mut data: *mut c_char, has_new_lines: &mut bool) -> *m
             return null_mut();
         }
         if c == b'\n' as c_int {
-            com_lines += 1;
+            (*st).com_lines += 1;
             *has_new_lines = true;
         }
         data = data.add(1);
@@ -311,10 +354,15 @@ pub unsafe extern "C" fn COM_Compress(data_p: *mut c_char) -> c_int {
 
 #[no_mangle]
 pub unsafe extern "C" fn COM_ParseExt(data_p: *mut *mut c_char, allowLineBreaks: qboolean) -> *mut c_char {
+    com_parse_ext_in(engine(), data_p, allowLineBreaks)
+}
+
+/// COM_ParseExt on `st`'s statics
+pub unsafe fn com_parse_ext_in(st: *mut SharedStatics, data_p: *mut *mut c_char, allowLineBreaks: qboolean) -> *mut c_char {
     let mut c: c_int;
     let mut len: usize = 0;
     let mut has_new_lines = false;
-    let tok = token();
+    let tok = addr_of_mut!((*st).com_token) as *mut c_char;
 
     let mut data = *data_p;
     *tok = 0;
@@ -327,7 +375,7 @@ pub unsafe extern "C" fn COM_ParseExt(data_p: *mut *mut c_char, allowLineBreaks:
 
     loop {
         // skip whitespace
-        data = skip_whitespace(data, &mut has_new_lines);
+        data = skip_whitespace(st, data, &mut has_new_lines);
         if data.is_null() {
             *data_p = null_mut();
             return tok;
@@ -386,7 +434,7 @@ pub unsafe extern "C" fn COM_ParseExt(data_p: *mut *mut c_char, allowLineBreaks:
         data = data.add(1);
         c = at(data);
         if c == b'\n' as c_int {
-            com_lines += 1;
+            (*st).com_lines += 1;
         }
         if c <= 32 {
             break;
@@ -403,7 +451,12 @@ pub unsafe extern "C" fn COM_ParseExt(data_p: *mut *mut c_char, allowLineBreaks:
 }
 
 pub unsafe extern "C" fn COM_MatchToken(buf_p: *mut *mut c_char, match_: *mut c_char) {
-    let token = COM_Parse(buf_p);
+    com_match_token_in(engine(), buf_p, match_)
+}
+
+/// COM_MatchToken on `st`'s statics
+pub unsafe fn com_match_token_in(st: *mut SharedStatics, buf_p: *mut *mut c_char, match_: *mut c_char) {
+    let token = com_parse_in(st, buf_p);
     if strcmp(token, match_) != 0 {
         com_error!(ERR_DROP, c!("MatchToken: %s != %s"), token, match_);
     }
@@ -411,9 +464,14 @@ pub unsafe extern "C" fn COM_MatchToken(buf_p: *mut *mut c_char, match_: *mut c_
 
 #[no_mangle]
 pub unsafe extern "C" fn SkipBracedSection(program: *mut *mut c_char) {
+    skip_braced_section_in(engine(), program)
+}
+
+/// SkipBracedSection on `st`'s statics
+pub unsafe fn skip_braced_section_in(st: *mut SharedStatics, program: *mut *mut c_char) {
     let mut depth = 0;
     loop {
-        let token = COM_ParseExt(program, qtrue);
+        let token = com_parse_ext_in(st, program, qtrue);
         if *token.add(1) == 0 {
             if *token == b'{' as c_char {
                 depth += 1;
@@ -429,6 +487,11 @@ pub unsafe extern "C" fn SkipBracedSection(program: *mut *mut c_char) {
 
 #[no_mangle]
 pub unsafe extern "C" fn SkipRestOfLine(data: *mut *mut c_char) {
+    skip_rest_of_line_in(engine(), data)
+}
+
+/// SkipRestOfLine on `st`'s statics
+pub unsafe fn skip_rest_of_line_in(st: *mut SharedStatics, data: *mut *mut c_char) {
     let mut p = *data;
     loop {
         let c = at(p);
@@ -437,7 +500,7 @@ pub unsafe extern "C" fn SkipRestOfLine(data: *mut *mut c_char) {
             break;
         }
         if c == b'\n' as c_int {
-            com_lines += 1;
+            (*st).com_lines += 1;
             break;
         }
     }
@@ -445,20 +508,30 @@ pub unsafe extern "C" fn SkipRestOfLine(data: *mut *mut c_char) {
 }
 
 pub unsafe extern "C" fn Parse1DMatrix(buf_p: *mut *mut c_char, x: c_int, m: *mut f32) {
-    COM_MatchToken(buf_p, c!("(") as *mut c_char);
+    parse_1d_matrix_in(engine(), buf_p, x, m)
+}
+
+/// Parse1DMatrix on `st`'s statics
+pub unsafe fn parse_1d_matrix_in(st: *mut SharedStatics, buf_p: *mut *mut c_char, x: c_int, m: *mut f32) {
+    com_match_token_in(st, buf_p, c!("(") as *mut c_char);
     for i in 0..x.max(0) as usize {
-        let token = COM_Parse(buf_p);
+        let token = com_parse_in(st, buf_p);
         *m.add(i) = atof(token) as f32;
     }
-    COM_MatchToken(buf_p, c!(")") as *mut c_char);
+    com_match_token_in(st, buf_p, c!(")") as *mut c_char);
 }
 
 pub unsafe extern "C" fn Parse2DMatrix(buf_p: *mut *mut c_char, y: c_int, x: c_int, m: *mut f32) {
-    COM_MatchToken(buf_p, c!("(") as *mut c_char);
+    parse_2d_matrix_in(engine(), buf_p, y, x, m)
+}
+
+/// Parse2DMatrix on `st`'s statics
+pub unsafe fn parse_2d_matrix_in(st: *mut SharedStatics, buf_p: *mut *mut c_char, y: c_int, x: c_int, m: *mut f32) {
+    com_match_token_in(st, buf_p, c!("(") as *mut c_char);
     for i in 0..y.max(0) {
-        Parse1DMatrix(buf_p, x, m.offset((i * x) as isize));
+        parse_1d_matrix_in(st, buf_p, x, m.offset((i * x) as isize));
     }
-    COM_MatchToken(buf_p, c!(")") as *mut c_char);
+    com_match_token_in(st, buf_p, c!(")") as *mut c_char);
 }
 
 // ---- library replacement functions ---------------------------------------
@@ -667,33 +740,36 @@ pub unsafe fn com_sprintf_fmt(dest: *mut c_char, size: c_int, f: Fmt) {
     Q_strncpyz(dest, bigbuffer.as_ptr(), size);
 }
 
-static mut va_string: [[c_char; SPRINTF_BIG]; 2] = [[0; SPRINTF_BIG]; 2];
-static mut va_index: c_int = 0;
-static mut va_scratch: [c_char; SPRINTF_BIG] = [0; SPRINTF_BIG];
-
 /// va (va!): does a varargs printf into a temp buffer; two buffers in
 /// turn so it can be nested once. The C evaluates the arguments (a nested
 /// va among them) before it takes its buffer: here they are evaluated as
 /// the format runs, so it formats into a scratch buffer first and takes
 /// the next buffer after, which gives each call the buffer the C's would.
 pub unsafe fn va_fmt(f: Fmt) -> *mut c_char {
-    let scratch = addr_of_mut!(va_scratch) as *mut c_char;
+    va_fmt_in(engine(), f)
+}
+
+/// va on `st`'s statics
+pub unsafe fn va_fmt_in(st: *mut SharedStatics, f: Fmt) -> *mut c_char {
+    let scratch = addr_of_mut!((*st).va_scratch) as *mut c_char;
     f(scratch, SPRINTF_BIG);
-    let buf = (addr_of_mut!(va_string) as *mut c_char).add((va_index & 1) as usize * SPRINTF_BIG);
-    va_index = va_index.wrapping_add(1);
+    let buf = (addr_of_mut!((*st).va_string) as *mut c_char).add(((*st).va_index & 1) as usize * SPRINTF_BIG);
+    (*st).va_index = (*st).va_index.wrapping_add(1);
     strcpy(buf, scratch);
     buf
 }
 
 // ---- info strings --------------------------------------------------------
 
-static mut info_value: [[c_char; BIG_INFO_VALUE]; 2] = [[0; BIG_INFO_VALUE]; 2];
-static mut info_valueindex: c_int = 0;
-
 /// Searches the string for the given key and returns the associated value,
 /// or an empty string.
 #[no_mangle]
-pub unsafe extern "C" fn Info_ValueForKey(mut s: *const c_char, key: *const c_char) -> *mut c_char {
+pub unsafe extern "C" fn Info_ValueForKey(s: *const c_char, key: *const c_char) -> *mut c_char {
+    info_value_for_key_in(engine(), s, key)
+}
+
+/// Info_ValueForKey on `st`'s statics
+pub unsafe fn info_value_for_key_in(st: *mut SharedStatics, mut s: *const c_char, key: *const c_char) -> *mut c_char {
     let mut pkey = [0 as c_char; BIG_INFO_KEY];
     if s.is_null() || key.is_null() {
         return c!("") as *mut c_char;
@@ -701,8 +777,8 @@ pub unsafe extern "C" fn Info_ValueForKey(mut s: *const c_char, key: *const c_ch
     if strlen(s) >= BIG_INFO_STRING {
         com_error!(ERR_DROP, c!("Info_ValueForKey: oversize infostring"));
     }
-    info_valueindex ^= 1;
-    let value = (addr_of_mut!(info_value) as *mut c_char).add(info_valueindex as usize * BIG_INFO_VALUE);
+    (*st).info_valueindex ^= 1;
+    let value = (addr_of_mut!((*st).info_value) as *mut c_char).add((*st).info_valueindex as usize * BIG_INFO_VALUE);
     if *s == b'\\' as c_char {
         s = s.add(1);
     }

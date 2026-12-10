@@ -67,6 +67,15 @@ macro_rules! com_error {
         $crate::ui_atoms::Com_Error_fmt($level, q3shared::cfmt!($($t)*))
     };
 }
+// q_shared.c's statics (com_token, va's and Info_ValueForKey's buffers),
+// the module's own as in id's .so: COM_Parse, Info_ValueForKey, va_fmt ...
+// on them shadow q3shared's (the engine's), and so does this va!.
+q3shared::module_statics!();
+macro_rules! va {
+    ($($t:tt)*) => {
+        $crate::va_fmt(q3shared::cfmt!($($t)*))
+    };
+}
 
 #[path = "../../q3bg/bg_public_h.rs"]
 pub mod bg_public_h;
@@ -210,3 +219,46 @@ use ui_startserver::*;
 // into one executable).
 pub use ui_main::vmMain;
 pub use ui_syscalls::dllEntry;
+
+#[cfg(test)]
+mod own_statics_tests {
+    use super::*;
+    use std::ffi::CStr;
+
+    // q3shared's upward calls (the engine's Com_Printf and Com_Error)
+    #[no_mangle]
+    extern "C" fn Com_PrintString(_: *const c_char) {}
+    #[no_mangle]
+    extern "C" fn Com_DPrintString(_: *const c_char) {}
+    #[no_mangle]
+    unsafe extern "C" fn Com_ErrorString(_: c_int, msg: *const c_char) -> ! {
+        panic!("Com_Error: {:?}", CStr::from_ptr(msg))
+    }
+
+    /// What the module holds from va!, COM_Parse (com_token) and
+    /// Info_ValueForKey survives the engine using the same functions (as it
+    /// does inside a syscall), on both of its buffers: the module's copies
+    /// are its own, as in id's .so.
+    #[test]
+    fn module_results_survive_the_engines_use() {
+        unsafe {
+            let v = va!(c!("%s %d"), c!("module"), 1);
+            let mut text = *b"module_token rest\0";
+            let mut p = text.as_mut_ptr() as *mut c_char;
+            let tok = COM_Parse(&mut p);
+            let info = Info_ValueForKey(c!("\\k\\module_value"), c!("k"));
+            for _ in 0..2 {
+                q3shared::q_shared::va_fmt(q3shared::cfmt!(c!("%s"), c!("engine")));
+                let mut e = *b"engine_token\0";
+                let mut ep = e.as_mut_ptr() as *mut c_char;
+                q3shared::q_shared::COM_Parse(&mut ep);
+                q3shared::q_shared::Info_ValueForKey(c!("\\k\\engine_value"), c!("k"));
+            }
+            assert_eq!(CStr::from_ptr(v), c"module 1");
+            assert_eq!(CStr::from_ptr(tok), c"module_token");
+            assert_eq!(CStr::from_ptr(info), c"module_value");
+            // and the module's next token comes from where it left off
+            assert_eq!(CStr::from_ptr(COM_Parse(&mut p)), c"rest");
+        }
+    }
+}

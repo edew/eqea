@@ -70,6 +70,15 @@ macro_rules! com_error {
         $crate::ui_atoms::Com_Error_fmt($level, q3shared::cfmt!($($t)*))
     };
 }
+// q_shared.c's statics (com_token, va's and Info_ValueForKey's buffers),
+// the module's own as in id's .so: COM_Parse, Info_ValueForKey, va_fmt ...
+// on them shadow q3shared's (the engine's), and so does this va!.
+q3shared::module_statics!();
+macro_rules! va {
+    ($($t:tt)*) => {
+        $crate::va_fmt(q3shared::cfmt!($($t)*))
+    };
+}
 
 #[path = "../../q3bg/bg_public_h.rs"]
 pub mod bg_public_h;
