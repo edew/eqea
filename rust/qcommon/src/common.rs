@@ -27,7 +27,10 @@
 
 use q3shared::cvar::{CvarCell, CvarRef};
 use std::ffi::{c_char, c_int, c_long, c_void};
+use std::collections::VecDeque;
 use std::ptr::{addr_of, addr_of_mut, null, null_mut};
+
+use q3shared::global::Global;
 
 use q3shared::libc::*;
 use q3shared::q_shared::{
@@ -160,7 +163,65 @@ pub static mut demo_protocols: [c_int; 4] = [66, 67, 68, 0];
 /// an ERR_DROP occured, exit the entire frame
 static mut abortframe: JmpBuf = JmpBuf::new();
 
-static mut logfile: FileHandle = 0;
+/// common.c's own state. The zone and the hunk keep theirs in their
+/// statics: they are the allocator.
+struct CommonState {
+    /// qconsole.log, once opened
+    logfile: FileHandle,
+    /// opening qconsole.log (so its own prints don't open it again)
+    opening_qconsole: bool,
+    /// Com_BeginRedirect's buffer (the caller's), its size and flush
+    rd_buffer: *mut c_char,
+    rd_buffersize: c_int,
+    rd_flush: Option<unsafe extern "C" fn(*mut c_char)>,
+    /// for turning a stream of ERR_DROPs into an ERR_FATAL
+    last_error_time: c_int,
+    error_count: c_int,
+    /// com_consoleLines: the command line split at '+', pointers into it
+    console_lines: Vec<*mut c_char>,
+    /// com_pushedEvents, oldest first
+    pushed_events: VecDeque<sysEvent_t>,
+    printed_warning: bool,
+    dropsim_seed: c_int,
+    frame_last_time: c_int,
+    /// com_frameNumber
+    frame_number: c_int,
+    /// Field_CompleteCommand's: the start of the word being completed (in
+    /// cmd's argv), the longest common start of the matches, their count
+    /// and the field
+    completion_string: *const c_char,
+    shortest_match: [c_char; MAX_TOKEN_CHARS],
+    match_count: c_int,
+    completion_field: *mut field_t,
+}
+
+static COM: Global<CommonState> = Global::new(CommonState {
+    logfile: 0,
+    opening_qconsole: false,
+    rd_buffer: null_mut(),
+    rd_buffersize: 0,
+    rd_flush: None,
+    last_error_time: 0,
+    error_count: 0,
+    console_lines: Vec::new(),
+    pushed_events: VecDeque::new(),
+    printed_warning: false,
+    dropsim_seed: 0,
+    frame_last_time: 0,
+    frame_number: 0,
+    completion_string: null(),
+    shortest_match: [0; MAX_TOKEN_CHARS],
+    match_count: 0,
+    completion_field: null_mut(),
+});
+
+/// The state, for one step that calls nothing that comes back here.
+#[inline(always)]
+fn st() -> &'static mut CommonState {
+    // SAFETY: each use is a short borrow that ends before anything that
+    // can come back into common.c (Com_Printf from anywhere, the commands)
+    unsafe { COM.get() }
+}
 
 #[no_mangle]
 pub static com_viewlog: CvarCell = CvarCell::new();
@@ -216,7 +277,6 @@ pub static mut time_backend: c_int = 0;
 pub static mut com_frameTime: c_int = 0;
 #[no_mangle]
 pub static mut com_frameMsec: c_int = 0;
-pub static mut com_frameNumber: c_int = 0;
 
 #[no_mangle]
 pub static mut com_errorEntered: c_int = 0;
@@ -228,9 +288,6 @@ pub static mut com_errorMessage: [c_char; MAXPRINTMSG] = [0; MAXPRINTMSG];
 
 //============================================================================
 
-static mut rd_buffer: *mut c_char = null_mut();
-static mut rd_buffersize: c_int = 0;
-static mut rd_flush: Option<unsafe extern "C" fn(*mut c_char)> = None;
 
 #[no_mangle]
 pub unsafe extern "C" fn Com_BeginRedirect(
@@ -241,24 +298,25 @@ pub unsafe extern "C" fn Com_BeginRedirect(
     if buffer.is_null() || buffersize == 0 || flush.is_none() {
         return;
     }
-    rd_buffer = buffer;
-    rd_buffersize = buffersize;
-    rd_flush = flush;
+    let c = st();
+    c.rd_buffer = buffer;
+    c.rd_buffersize = buffersize;
+    c.rd_flush = flush;
 
-    *rd_buffer = 0;
+    *buffer = 0;
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn Com_EndRedirect() {
-    if let Some(f) = rd_flush {
-        f(rd_buffer);
+    let c = st();
+    if let Some(f) = c.rd_flush {
+        f(c.rd_buffer);
     }
-    rd_buffer = null_mut();
-    rd_buffersize = 0;
-    rd_flush = None;
+    let c = st();
+    c.rd_buffer = null_mut();
+    c.rd_buffersize = 0;
+    c.rd_flush = None;
 }
-
-static mut opening_qconsole: bool = false;
 
 /// Com_Printf (com_printf!, q3shared's) after the formatting. Both client
 /// and server can use this, and it will output to the apropriate place.
@@ -266,6 +324,8 @@ static mut opening_qconsole: bool = false;
 /// renderer), which link to it by name.
 #[no_mangle]
 pub unsafe extern "C" fn Com_PrintString(msg: *const c_char) {
+    let c = st();
+    let (rd_buffer, rd_buffersize, rd_flush) = (c.rd_buffer, c.rd_buffersize, c.rd_flush);
     if !rd_buffer.is_null() {
         if (strlen(msg) + strlen(rd_buffer)) > (rd_buffersize - 1) as usize {
             if let Some(f) = rd_flush {
@@ -290,14 +350,15 @@ pub unsafe extern "C" fn Com_PrintString(msg: *const c_char) {
         // only open the qconsole.log if the filesystem is in an initialized
         // state; also, avoid recursing in the qconsole.log opening (i.e. if
         // fs_debug is on)
-        if logfile == 0 && FS_Initialized() != 0 && !opening_qconsole {
-            opening_qconsole = true;
+        if st().logfile == 0 && FS_Initialized() != 0 && !st().opening_qconsole {
+            st().opening_qconsole = true;
 
             let mut aclock: c_long = 0;
             time(&mut aclock);
             let newtime = localtime(&aclock);
 
-            logfile = FS_FOpenFileWrite(c!("qconsole.log"));
+            let logfile = FS_FOpenFileWrite(c!("qconsole.log"));
+            st().logfile = logfile;
             com_printf!(c!("logfile opened on %s\n"), asctime(newtime));
             if com_logfile.get().integer() > 1 {
                 // force it to not buffer so we get valid data even if we
@@ -305,8 +366,9 @@ pub unsafe extern "C" fn Com_PrintString(msg: *const c_char) {
                 FS_ForceFlush(logfile);
             }
 
-            opening_qconsole = false;
+            st().opening_qconsole = false;
         }
+        let logfile = st().logfile;
         if logfile != 0 && FS_Initialized() != 0 {
             FS_Write(msg as *const c_void, strlen(msg) as c_int, logfile);
         }
@@ -323,9 +385,6 @@ pub unsafe extern "C" fn Com_DPrintString(msg: *const c_char) {
     Com_PrintString(msg);
 }
 
-static mut lastErrorTime: c_int = 0;
-static mut errorCount: c_int = 0;
-
 /// Com_Error (com_error!) after the formatting: both client and server
 /// can use this, and it will do the apropriate things.
 #[no_mangle]
@@ -341,15 +400,16 @@ pub unsafe extern "C" fn Com_ErrorString(mut code: c_int, msg: *const c_char) ->
 
     // if we are getting a solid stream of ERR_DROP, do an ERR_FATAL
     let current_time = platform().milliseconds();
-    if current_time.wrapping_sub(lastErrorTime) < 100 {
-        errorCount += 1;
-        if errorCount > 3 {
+    let c = st();
+    if current_time.wrapping_sub(c.last_error_time) < 100 {
+        c.error_count += 1;
+        if c.error_count > 3 {
             code = ERR_FATAL;
         }
     } else {
-        errorCount = 0;
+        c.error_count = 0;
     }
-    lastErrorTime = current_time;
+    c.last_error_time = current_time;
 
     let message = addr_of_mut!(com_errorMessage) as *mut c_char;
     if com_errorEntered != 0 {
@@ -447,14 +507,19 @@ quake3 set test blah + map test
 */
 
 const MAX_CONSOLE_LINES: usize = 32;
-pub static mut com_numConsoleLines: c_int = 0;
-pub static mut com_consoleLines: [*mut c_char; MAX_CONSOLE_LINES] = [null_mut(); MAX_CONSOLE_LINES];
+
+/// The command line's lines (Com_ParseCommandLine's), for tests.
+#[cfg(any(test, feature = "test-hooks"))]
+pub fn console_lines_for_tests() -> Vec<*mut c_char> {
+    st().console_lines.clone()
+}
 
 /// Break it up into multiple console lines
 pub unsafe fn Com_ParseCommandLine(mut command_line: *mut c_char) {
     let mut inq = false;
-    com_consoleLines[0] = command_line;
-    com_numConsoleLines = 1;
+    let lines = &mut st().console_lines;
+    lines.clear();
+    lines.push(command_line);
 
     while *command_line != 0 {
         if *command_line == b'"' as c_char {
@@ -466,11 +531,10 @@ pub unsafe fn Com_ParseCommandLine(mut command_line: *mut c_char) {
             || *command_line == b'\n' as c_char
             || *command_line == b'\r' as c_char
         {
-            if com_numConsoleLines as usize == MAX_CONSOLE_LINES {
+            if lines.len() == MAX_CONSOLE_LINES {
                 return;
             }
-            com_consoleLines[com_numConsoleLines as usize] = command_line.add(1);
-            com_numConsoleLines += 1;
+            lines.push(command_line.add(1));
             *command_line = 0;
         }
         command_line = command_line.add(1);
@@ -481,10 +545,11 @@ pub unsafe fn Com_ParseCommandLine(mut command_line: *mut c_char) {
 /// q3config.cfg
 #[no_mangle]
 pub unsafe extern "C" fn Com_SafeMode() -> c_int {
-    for i in 0..com_numConsoleLines as usize {
-        Cmd_TokenizeString(com_consoleLines[i]);
+    for i in 0..st().console_lines.len() {
+        let line = st().console_lines[i];
+        Cmd_TokenizeString(line);
         if Q_stricmp(Cmd_Argv(0), c!("safe")) == 0 || Q_stricmp(Cmd_Argv(0), c!("cvar_restart")) == 0 {
-            *com_consoleLines[i] = 0;
+            *line = 0;
             return 1;
         }
     }
@@ -497,8 +562,8 @@ pub unsafe extern "C" fn Com_SafeMode() -> c_int {
 /// all other sets shouls be after execing the config and default.
 #[no_mangle]
 pub unsafe extern "C" fn Com_StartupVariable(match_: *const c_char) {
-    for i in 0..com_numConsoleLines as usize {
-        Cmd_TokenizeString(com_consoleLines[i]);
+    for i in 0..st().console_lines.len() {
+        Cmd_TokenizeString(st().console_lines[i]);
         if strcmp(Cmd_Argv(0), c!("set")) != 0 {
             continue;
         }
@@ -519,8 +584,8 @@ pub unsafe extern "C" fn Com_StartupVariable(match_: *const c_char) {
 pub unsafe extern "C" fn Com_AddStartupCommands() -> c_int {
     let mut added = 0;
     // quote every token, so args with semicolons can work
-    for i in 0..com_numConsoleLines as usize {
-        let line = com_consoleLines[i];
+    for i in 0..st().console_lines.len() {
+        let line = st().console_lines[i];
         if line.is_null() || *line == 0 {
             continue;
         }
@@ -997,6 +1062,7 @@ pub unsafe fn Z_CheckHeap() {
 
 pub unsafe fn Z_LogZoneHeap(zone: *mut memzone_t, name: *mut c_char) {
     let mut buf = [0 as c_char; 4096];
+    let logfile = st().logfile;
     if logfile == 0 || FS_Initialized() == 0 {
         return;
     }
@@ -1266,6 +1332,7 @@ pub unsafe fn Hunk_SmallLog() {
 
 unsafe fn hunk_log(title: *const c_char) {
     let mut buf = [0 as c_char; 4096];
+    let logfile = st().logfile;
     if logfile == 0 || FS_Initialized() == 0 {
         return;
     }
@@ -1509,57 +1576,40 @@ EVENTS
 */
 
 const MAX_PUSHED_EVENTS: usize = 1024;
-static mut com_pushedEventsHead: c_int = 0;
-static mut com_pushedEventsTail: c_int = 0;
-static mut com_pushedEvents: [sysEvent_t; MAX_PUSHED_EVENTS] = unsafe { std::mem::zeroed() };
-
 pub unsafe fn Com_GetRealEvent() -> sysEvent_t {
     platform().get_event()
 }
 
-pub unsafe fn Com_InitPushEvent() {
-    // clear the static buffer array; this requires SE_NONE to be accepted
-    // as a valid but NOP event
-    memset(
-        addr_of_mut!(com_pushedEvents) as *mut c_void,
-        0,
-        std::mem::size_of::<[sysEvent_t; MAX_PUSHED_EVENTS]>(),
-    );
-    // reset counters while we are at it; beware: GetEvent might still
-    // return an SE_NONE from the buffer
-    com_pushedEventsHead = 0;
-    com_pushedEventsTail = 0;
+pub fn Com_InitPushEvent() {
+    // the C clears its buffer and counters (it doesn't free what was left)
+    st().pushed_events.clear();
 }
 
-static mut printedWarning: c_int = 0;
-
 pub unsafe fn Com_PushEvent(event: *mut sysEvent_t) {
-    let ev = addr_of_mut!(com_pushedEvents[(com_pushedEventsHead as usize) & (MAX_PUSHED_EVENTS - 1)]);
-
-    if com_pushedEventsHead - com_pushedEventsTail >= MAX_PUSHED_EVENTS as c_int {
+    if st().pushed_events.len() >= MAX_PUSHED_EVENTS {
         // don't print the warning constantly, or it can give time for
         // more...
-        if printedWarning == 0 {
-            printedWarning = 1;
+        if !st().printed_warning {
+            st().printed_warning = true;
             com_printf!(c!("WARNING: Com_PushEvent overflow\n"));
         }
 
-        if !(*ev).evPtr.is_null() {
-            Z_Free((*ev).evPtr);
+        // the oldest event goes
+        if let Some(ev) = st().pushed_events.pop_front() {
+            if !ev.evPtr.is_null() {
+                Z_Free(ev.evPtr);
+            }
         }
-        com_pushedEventsTail += 1;
     } else {
-        printedWarning = 0;
+        st().printed_warning = false;
     }
 
-    *ev = *event;
-    com_pushedEventsHead += 1;
+    st().pushed_events.push_back(*event);
 }
 
 pub unsafe fn Com_GetEvent() -> sysEvent_t {
-    if com_pushedEventsHead > com_pushedEventsTail {
-        com_pushedEventsTail += 1;
-        return com_pushedEvents[((com_pushedEventsTail - 1) as usize) & (MAX_PUSHED_EVENTS - 1)];
+    if let Some(ev) = st().pushed_events.pop_front() {
+        return ev;
     }
     Com_GetRealEvent()
 }
@@ -1581,8 +1631,6 @@ pub unsafe fn Com_RunAndTimeServerPacket(ev_from: *mut netadr_t, buf: *mut msg_t
         }
     }
 }
-
-static mut dropsim_seed: c_int = 0;
 
 /// Returns last event time
 #[no_mangle]
@@ -1628,7 +1676,7 @@ pub unsafe extern "C" fn Com_EventLoop() -> c_int {
                 // lot of packets. Note that loopback connections don't go
                 // through here at all.
                 let dropped = com_dropsim.get().value() > 0.0
-                    && q3shared::q_math::Q_random(addr_of_mut!(dropsim_seed)) < com_dropsim.get().value();
+                    && q3shared::q_math::Q_random(&mut st().dropsim_seed) < com_dropsim.get().value();
                 if !dropped {
                     ev_from = *(ev.evPtr as *const netadr_t);
                     buf.cursize = ev.evPtrLength - std::mem::size_of::<netadr_t>() as c_int;
@@ -2046,8 +2094,6 @@ pub unsafe fn Com_ModifyMsec(mut msec: c_int) -> c_int {
     msec
 }
 
-static mut frame_lastTime: c_int = 0;
-
 unsafe extern "C" fn com_frame_frame(_: *mut c_void) {
     com_frame_body();
 }
@@ -2092,17 +2138,18 @@ unsafe fn com_frame_body() {
     let mut msec;
     loop {
         com_frameTime = Com_EventLoop();
-        if frame_lastTime > com_frameTime {
-            frame_lastTime = com_frameTime; // possible on first frame
+        let c = st();
+        if c.frame_last_time > com_frameTime {
+            c.frame_last_time = com_frameTime; // possible on first frame
         }
-        msec = com_frameTime - frame_lastTime;
+        msec = com_frameTime - c.frame_last_time;
         if msec >= min_msec {
             break;
         }
     }
     Cbuf_Execute();
 
-    frame_lastTime = com_frameTime;
+    st().frame_last_time = com_frameTime;
 
     // mess with msec if needed
     com_frameMsec = msec;
@@ -2170,7 +2217,7 @@ unsafe fn com_frame_body() {
 
         com_printf!(
             c!("frame:%i all:%3i sv:%3i ev:%3i cl:%3i gm:%3i rf:%3i bk:%3i\n"),
-            com_frameNumber,
+            st().frame_number,
             all,
             sv,
             ev,
@@ -2199,14 +2246,15 @@ unsafe fn com_frame_body() {
         c_pointcontents = 0;
     }
 
-    com_frameNumber += 1;
+    st().frame_number += 1;
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn Com_Shutdown() {
+    let logfile = st().logfile;
     if logfile != 0 {
         FS_FCloseFile(logfile);
-        logfile = 0;
+        st().logfile = 0;
     }
 }
 
@@ -2223,20 +2271,14 @@ pub unsafe extern "C" fn Field_Clear(edit: *mut field_t) {
     (*edit).scroll = 0;
 }
 
-static mut completionString: *const c_char = null();
-static mut shortestMatch: [c_char; MAX_TOKEN_CHARS] = [0; MAX_TOKEN_CHARS];
-static mut matchCount: c_int = 0;
-/// field we are working on, passed to Field_CompleteCommand
-/// (&g_consoleCommand for instance)
-static mut completionField: *mut field_t = null_mut();
-
 unsafe extern "C" fn find_matches(s: *const c_char) {
-    if Q_stricmpn(s, completionString, strlen(completionString) as c_int) != 0 {
+    let c = st();
+    if Q_stricmpn(s, c.completion_string, strlen(c.completion_string) as c_int) != 0 {
         return;
     }
-    matchCount += 1;
-    let shortest = addr_of_mut!(shortestMatch) as *mut c_char;
-    if matchCount == 1 {
+    c.match_count += 1;
+    let shortest = c.shortest_match.as_mut_ptr();
+    if c.match_count == 1 {
         Q_strncpyz(shortest, s, MAX_TOKEN_CHARS as c_int);
         return;
     }
@@ -2252,14 +2294,14 @@ unsafe extern "C" fn find_matches(s: *const c_char) {
 }
 
 unsafe extern "C" fn print_matches(s: *const c_char) {
-    let shortest = addr_of!(shortestMatch) as *const c_char;
+    let shortest = st().shortest_match.as_ptr();
     if Q_stricmpn(s, shortest, strlen(shortest) as c_int) == 0 {
         com_printf!(c!("    %s\n"), s);
     }
 }
 
 unsafe fn key_concat_args() {
-    let buf = (*completionField).buffer.as_mut_ptr();
+    let buf = (*st().completion_field).buffer.as_mut_ptr();
     let size = MAX_EDIT_LINE as c_int;
     for i in 1..Cmd_Argc() {
         Q_strcat(buf, size, c!(" "));
@@ -2286,54 +2328,57 @@ unsafe fn concat_remaining(src: *const c_char, start: *const c_char) {
     }
 
     str_ = str_.add(strlen(start));
-    Q_strcat((*completionField).buffer.as_mut_ptr(), MAX_EDIT_LINE as c_int, str_);
+    Q_strcat((*st().completion_field).buffer.as_mut_ptr(), MAX_EDIT_LINE as c_int, str_);
 }
 
 /// perform Tab expansion
 #[no_mangle]
 pub unsafe extern "C" fn Field_CompleteCommand(field: *mut field_t) {
-    completionField = field;
+    st().completion_field = field;
     let buf = (*field).buffer.as_mut_ptr();
-    let shortest = addr_of!(shortestMatch) as *const c_char;
+    let shortest = st().shortest_match.as_ptr();
 
     // only look at the first token for completion purposes
     Cmd_TokenizeString(buf);
 
-    completionString = Cmd_Argv(0);
-    if *completionString == b'\\' as c_char || *completionString == b'/' as c_char {
-        completionString = completionString.add(1);
+    let mut completion_string: *const c_char = Cmd_Argv(0);
+    if *completion_string == b'\\' as c_char || *completion_string == b'/' as c_char {
+        completion_string = completion_string.add(1);
     }
-    matchCount = 0;
-    shortestMatch[0] = 0;
+    let c = st();
+    c.completion_string = completion_string;
+    c.match_count = 0;
+    c.shortest_match[0] = 0;
 
-    if strlen(completionString) == 0 {
+    if strlen(completion_string) == 0 {
         return;
     }
 
     Cmd_CommandCompletion(Some(find_matches));
     Cvar_CommandCompletion(Some(find_matches));
 
-    if matchCount == 0 {
+    let match_count = st().match_count;
+    if match_count == 0 {
         return; // no matches
     }
 
-    let temp: field_t = *completionField;
+    let temp: field_t = *field;
 
-    if matchCount == 1 {
+    if match_count == 1 {
         com_sprintf!(buf, MAX_EDIT_LINE as c_int, c!("\\%s"), shortest);
         if Cmd_Argc() == 1 {
             Q_strcat(buf, MAX_EDIT_LINE as c_int, c!(" "));
         } else {
-            concat_remaining(temp.buffer.as_ptr(), completionString);
+            concat_remaining(temp.buffer.as_ptr(), completion_string);
         }
-        (*completionField).cursor = strlen(buf) as c_int;
+        (*field).cursor = strlen(buf) as c_int;
         return;
     }
 
     // multiple matches, complete to shortest
     com_sprintf!(buf, MAX_EDIT_LINE as c_int, c!("\\%s"), shortest);
-    (*completionField).cursor = strlen(buf) as c_int;
-    concat_remaining(temp.buffer.as_ptr(), completionString);
+    (*field).cursor = strlen(buf) as c_int;
+    concat_remaining(temp.buffer.as_ptr(), completion_string);
 
     com_printf!(c!("]%s\n"), buf);
 

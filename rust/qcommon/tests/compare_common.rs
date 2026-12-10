@@ -714,7 +714,7 @@ proptest! {
                 if c {
                     (0..cref_com_numConsoleLines as usize).map(|i| cref_com_consoleLines[i].offset_from(cp)).collect()
                 } else {
-                    (0..com::com_numConsoleLines as usize).map(|i| com::com_consoleLines[i].offset_from(rp)).collect()
+                    com::console_lines_for_tests().iter().map(|l| l.offset_from(rp)).collect()
                 }
             };
             same!("console lines", lines(true), lines(false));
