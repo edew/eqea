@@ -25,15 +25,17 @@ pub unsafe extern "C-unwind" fn CG_BuildSolidList(mut cx: Cx) {
     cx.cg_numSolidEntities = 0;
     cx.cg_numTriggerEntities = 0;
 
-    let snap = if !cx.cg.nextSnap.is_null() && cx.cg.nextFrameTeleport == 0 && cx.cg.thisFrameTeleport == 0 {
+    let snap = if cx.cg.nextSnap.is_some() && cx.cg.nextFrameTeleport == 0 && cx.cg.thisFrameTeleport == 0 {
         cx.cg.nextSnap
     } else {
         cx.cg.snap
     };
+    let snap = snap.get().unwrap();
 
     let mut i: c_int = 0;
-    while i < (*snap).numEntities {
-        let cent = entity(cx, (*snap).entities[i as usize].number);
+    while i < cx.cg.activeSnapshots[snap].numEntities {
+        let number = cx.cg.activeSnapshots[snap].entities[i as usize].number;
+        let cent = entity(cx, number);
         let ent = addr_of_mut!((*cent).currentState);
 
         if (*ent).eType == ET_ITEM as c_int
@@ -41,7 +43,7 @@ pub unsafe extern "C-unwind" fn CG_BuildSolidList(mut cx: Cx) {
             || (*ent).eType == ET_TELEPORT_TRIGGER as c_int
         {
             let slot = cx.cg_numTriggerEntities as usize;
-            cx.cg_triggerEntities[slot] = cent;
+            cx.cg_triggerEntities[slot] = number;
             cx.cg_numTriggerEntities += 1;
             i += 1;
             continue;
@@ -49,7 +51,7 @@ pub unsafe extern "C-unwind" fn CG_BuildSolidList(mut cx: Cx) {
 
         if (*cent).nextState.solid != 0 {
             let slot = cx.cg_numSolidEntities as usize;
-            cx.cg_solidEntities[slot] = cent;
+            cx.cg_solidEntities[slot] = number;
             cx.cg_numSolidEntities += 1;
             i += 1;
             continue;
@@ -76,7 +78,7 @@ unsafe fn CG_ClipMoveToEntities(
 
     let mut i: c_int = 0;
     while i < cx.cg_numSolidEntities {
-        let cent = cx.cg_solidEntities[i as usize];
+        let cent = entity(cx, cx.cg_solidEntities[i as usize]);
         let ent = addr_of_mut!((*cent).currentState);
         i += 1;
 
@@ -172,7 +174,7 @@ pub unsafe extern "C-unwind" fn CG_PointContents(cx: Cx, point: *const vec_t, pa
 
     let mut i: c_int = 0;
     while i < cx.cg_numSolidEntities {
-        let cent = cx.cg_solidEntities[i as usize];
+        let cent = entity(cx, cx.cg_solidEntities[i as usize]);
         let ent = addr_of_mut!((*cent).currentState);
         i += 1;
 
@@ -206,10 +208,7 @@ pub unsafe extern "C-unwind" fn CG_PointContents_cb(point: *const vec_t, passEnt
 /// cg.nextFrame->player_state
 unsafe fn CG_InterpolatePlayerState(mut cx: Cx, grabAngles: qboolean) {
     let out = addr_of_mut!(cx.cg.predictedPlayerState);
-    let prev = cx.cg.snap;
-    let next = cx.cg.nextSnap;
-
-    *out = (*cx.cg.snap).ps;
+    *out = cx.cg.snap().ps;
 
     // if we are still allowing local input, short circuit the view angles
     if grabAngles != 0 {
@@ -226,25 +225,28 @@ unsafe fn CG_InterpolatePlayerState(mut cx: Cx, grabAngles: qboolean) {
         return;
     }
 
-    if next.is_null() || (*next).serverTime <= (*prev).serverTime {
+    if cx.cg.nextSnap.is_none() {
+        return;
+    }
+    let (prev, next) = (cx.cg.snap(), cx.cg.next_snap());
+    if next.serverTime <= prev.serverTime {
         return;
     }
 
-    let f: f32 =
-        cx.cg.time.wrapping_sub((*prev).serverTime) as f32 / (*next).serverTime.wrapping_sub((*prev).serverTime) as f32;
+    let f: f32 = cx.cg.time.wrapping_sub(prev.serverTime) as f32 / next.serverTime.wrapping_sub(prev.serverTime) as f32;
 
-    let mut i = (*next).ps.bobCycle;
-    if i < (*prev).ps.bobCycle {
+    let mut i = next.ps.bobCycle;
+    if i < prev.ps.bobCycle {
         i = i.wrapping_add(256); // handle wraparound
     }
-    (*out).bobCycle = c_ftoi((*prev).ps.bobCycle as f32 + f * i.wrapping_sub((*prev).ps.bobCycle) as f32);
+    (*out).bobCycle = c_ftoi(prev.ps.bobCycle as f32 + f * i.wrapping_sub(prev.ps.bobCycle) as f32);
 
     for i in 0..3 {
-        (*out).origin[i] = (*prev).ps.origin[i] + f * ((*next).ps.origin[i] - (*prev).ps.origin[i]);
+        (*out).origin[i] = prev.ps.origin[i] + f * (next.ps.origin[i] - prev.ps.origin[i]);
         if grabAngles == 0 {
-            (*out).viewangles[i] = LerpAngle((*prev).ps.viewangles[i], (*next).ps.viewangles[i], f);
+            (*out).viewangles[i] = LerpAngle(prev.ps.viewangles[i], next.ps.viewangles[i], f);
         }
-        (*out).velocity[i] = (*prev).ps.velocity[i] + f * ((*next).ps.velocity[i] - (*prev).ps.velocity[i]);
+        (*out).velocity[i] = prev.ps.velocity[i] + f * (next.ps.velocity[i] - prev.ps.velocity[i]);
     }
 }
 
@@ -334,7 +336,7 @@ unsafe fn CG_TouchTriggerPrediction(mut cx: Cx) {
 
     let mut i: c_int = 0;
     while i < cx.cg_numTriggerEntities {
-        let cent = cx.cg_triggerEntities[i as usize];
+        let cent = entity(cx, cx.cg_triggerEntities[i as usize]);
         let ent = addr_of_mut!((*cent).currentState);
         i += 1;
 
@@ -412,11 +414,11 @@ pub unsafe extern "C-unwind" fn CG_PredictPlayerState(mut cx: Cx) {
     // other error condition
     if cx.cg.validPPS == 0 {
         cx.cg.validPPS = qtrue;
-        cx.cg.predictedPlayerState = (*cx.cg.snap).ps;
+        cx.cg.predictedPlayerState = cx.cg.snap().ps;
     }
 
     // demo playback just copies the moves
-    if cx.cg.demoPlayback != 0 || ((*cx.cg.snap).ps.pm_flags & PMF_FOLLOW as c_int) != 0 {
+    if cx.cg.demoPlayback != 0 || (cx.cg.snap().ps.pm_flags & PMF_FOLLOW as c_int) != 0 {
         CG_InterpolatePlayerState(cx, qfalse);
         return;
     }
@@ -436,7 +438,7 @@ pub unsafe extern "C-unwind" fn CG_PredictPlayerState(mut cx: Cx) {
     } else {
         cx.cg_pmove.tracemask = MASK_PLAYERSOLID as c_int;
     }
-    if (*cx.cg.snap).ps.persistant[PERS_TEAM as usize] == TEAM_SPECTATOR as c_int {
+    if cx.cg.snap().ps.persistant[PERS_TEAM as usize] == TEAM_SPECTATOR as c_int {
         cx.cg_pmove.tracemask &= !(CONTENTS_BODY as c_int); // spectators can fly through bodies
     }
     cx.cg_pmove.noFootsteps = ((cx.cgs.dmflags & DF_NO_FOOTSTEPS as c_int) > 0) as qboolean;
@@ -451,7 +453,7 @@ pub unsafe extern "C-unwind" fn CG_PredictPlayerState(mut cx: Cx) {
     // the last good position we had
     let mut cmdNum = current.wrapping_sub(CMD_BACKUP as c_int).wrapping_add(1);
     trap_GetUserCmd(cmdNum, &mut oldestCmd);
-    if oldestCmd.serverTime > (*cx.cg.snap).ps.commandTime && oldestCmd.serverTime < cx.cg.time {
+    if oldestCmd.serverTime > cx.cg.snap().ps.commandTime && oldestCmd.serverTime < cx.cg.time {
         // special check for map_restart
         if cx.cv.cg_showmiss.integer != 0 {
             cg_printf!(c!("exceeded PACKET_BACKUP on commands\n"));
@@ -466,12 +468,12 @@ pub unsafe extern "C-unwind" fn CG_PredictPlayerState(mut cx: Cx) {
     // the server time is beyond our current cg.time,
     // because predicted player positions are going to
     // be ahead of everything else anyway
-    if !cx.cg.nextSnap.is_null() && cx.cg.nextFrameTeleport == 0 && cx.cg.thisFrameTeleport == 0 {
-        cx.cg.predictedPlayerState = (*cx.cg.nextSnap).ps;
-        cx.cg.physicsTime = (*cx.cg.nextSnap).serverTime;
+    if cx.cg.nextSnap.is_some() && cx.cg.nextFrameTeleport == 0 && cx.cg.thisFrameTeleport == 0 {
+        cx.cg.predictedPlayerState = cx.cg.next_snap().ps;
+        cx.cg.physicsTime = cx.cg.next_snap().serverTime;
     } else {
-        cx.cg.predictedPlayerState = (*cx.cg.snap).ps;
-        cx.cg.physicsTime = (*cx.cg.snap).serverTime;
+        cx.cg.predictedPlayerState = cx.cg.snap().ps;
+        cx.cg.physicsTime = cx.cg.snap().serverTime;
     }
 
     if cx.cv.pmove_msec.integer < 8 {

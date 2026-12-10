@@ -115,7 +115,7 @@ pub unsafe extern "C-unwind" fn CG_CheckOrderPending(mut cx: Cx) {
             trap_SendConsoleCommand(cstr(va!(c!("cmd vsay_team %s\n"), p2)));
         } else {
             // for the player self
-            if sortedTeamPlayer(cx, cx.cv.cg_currentSelectedPlayer.integer) == (*cx.cg.snap).ps.clientNum
+            if sortedTeamPlayer(cx, cx.cv.cg_currentSelectedPlayer.integer) == cx.cg.snap().ps.clientNum
                 && !p1.is_null()
             {
                 trap_SendConsoleCommand(cstr(va!(c!("teamtask %i\n"), cx.cgs.currentOrder)));
@@ -188,8 +188,8 @@ unsafe fn CG_DrawPlayerArmorIcon(mut cx: Cx, rect: *mut rectDef_t, draw2D: qbool
         return;
     }
 
-    let _cent = centity(cx, (*cx.cg.snap).ps.clientNum);
-    let _ps = addr_of_mut!((*cx.cg.snap).ps);
+    let _cent = centity(cx, cx.cg.snap().ps.clientNum);
+    let _ps = addr_of_mut!(cx.cg.snap_mut().ps);
 
     if draw2D != 0 || (cx.cv.cg_draw3dIcons.integer == 0 && cx.cv.cg_drawIcons.integer != 0) {
         // bk001206 - parentheses
@@ -225,8 +225,8 @@ unsafe fn CG_DrawPlayerArmorValue(
 ) {
     let mut num = [0 as c_char; 16];
 
-    let _cent = centity(cx, (*cx.cg.snap).ps.clientNum);
-    let ps = addr_of_mut!((*cx.cg.snap).ps);
+    let _cent = centity(cx, cx.cg.snap().ps.clientNum);
+    let ps = addr_of_mut!(cx.cg.snap_mut().ps);
 
     let mut value = (*ps).stats[STAT_ARMOR as usize];
 
@@ -255,8 +255,8 @@ unsafe fn CG_DrawPlayerAmmoIcon(mut cx: Cx, rect: *mut rectDef_t, draw2D: qboole
     let mut angles: vec3_t = [0.0; 3];
     let mut origin: vec3_t = [0.0; 3];
 
-    let cent = centity(cx, (*cx.cg.snap).ps.clientNum);
-    let _ps = addr_of_mut!((*cx.cg.snap).ps);
+    let cent = centity(cx, cx.cg.snap().ps.clientNum);
+    let _ps = addr_of_mut!(cx.cg.snap_mut().ps);
 
     if draw2D != 0 || (cx.cv.cg_draw3dIcons.integer == 0 && cx.cv.cg_drawIcons.integer != 0) {
         // bk001206 - parentheses
@@ -296,8 +296,8 @@ unsafe fn CG_DrawPlayerAmmoValue(
 ) {
     let mut num = [0 as c_char; 16];
 
-    let cent = centity(cx, (*cx.cg.snap).ps.clientNum);
-    let ps = addr_of_mut!((*cx.cg.snap).ps);
+    let cent = centity(cx, cx.cg.snap().ps.clientNum);
+    let ps = addr_of_mut!(cx.cg.snap_mut().ps);
 
     if (*cent).currentState.weapon != 0 {
         let mut value = *(addr_of!((*ps).ammo) as *const c_int).wrapping_offset((*cent).currentState.weapon as isize);
@@ -377,7 +377,7 @@ unsafe fn CG_DrawPlayerHead(mut cx: Cx, rect: *mut rectDef_t, _draw2D: qboolean)
     angles[YAW] = cx.cg.headStartYaw + (cx.cg.headEndYaw - cx.cg.headStartYaw) * frac;
     angles[PITCH] = cx.cg.headStartPitch + (cx.cg.headEndPitch - cx.cg.headStartPitch) * frac;
 
-    CG_DrawHead(cx, x, (*rect).y, (*rect).w, (*rect).h, (*cx.cg.snap).ps.clientNum, angles.as_mut_ptr());
+    CG_DrawHead(cx, x, (*rect).y, (*rect).w, (*rect).h, cx.cg.snap().ps.clientNum, angles.as_mut_ptr());
 }
 
 unsafe fn CG_DrawSelectedPlayerHealth(
@@ -499,7 +499,7 @@ unsafe fn CG_DrawSelectedPlayerStatus(cx: Cx, rect: *mut rectDef_t) {
 }
 
 unsafe fn CG_DrawPlayerStatus(cx: Cx, rect: *mut rectDef_t) {
-    let ci = clientinfo(cx, (*cx.cg.snap).ps.clientNum);
+    let ci = clientinfo(cx, cx.cg.snap().ps.clientNum);
     if !ci.is_null() {
         let h = CG_StatusHandle(cx, (*ci).teamTask);
         CG_DrawPic(cx, (*rect).x, (*rect).y, (*rect).w, (*rect).h, h);
@@ -535,7 +535,7 @@ unsafe fn CG_DrawSelectedPlayerLocation(cx: Cx, rect: *mut rectDef_t, scale: f32
 }
 
 unsafe fn CG_DrawPlayerLocation(cx: Cx, rect: *mut rectDef_t, scale: f32, color: *mut vec_t, textStyle: c_int) {
-    let ci = clientinfo(cx, (*cx.cg.snap).ps.clientNum);
+    let ci = clientinfo(cx, cx.cg.snap().ps.clientNum);
     if !ci.is_null() {
         let mut p = CG_ConfigString(cx, CS_LOCATIONS.wrapping_add((*ci).location));
         if p.is_null() || *p == 0 {
@@ -565,7 +565,7 @@ unsafe fn CG_DrawPlayerScore(
     textStyle: c_int,
 ) {
     let mut num = [0 as c_char; 16];
-    let mut value = (*cx.cg.snap).ps.persistant[PERS_SCORE as usize];
+    let mut value = cx.cg.snap().ps.persistant[PERS_SCORE as usize];
 
     if shader != 0 {
         trap_R_SetColor(vec4_opt(color));
@@ -592,7 +592,7 @@ unsafe fn CG_DrawPlayerItem(cx: Cx, rect: *mut rectDef_t, _scale: f32, _draw2D: 
     let mut origin: vec3_t = [0.0; 3];
     let mut angles: vec3_t = [0.0; 3];
 
-    let value = (*cx.cg.snap).ps.stats[STAT_HOLDABLE_ITEM as usize];
+    let value = cx.cg.snap().ps.stats[STAT_HOLDABLE_ITEM as usize];
     if value != 0 {
         CG_RegisterItemVisuals(cx, value);
 
@@ -709,7 +709,7 @@ unsafe fn CG_DrawPlayerHealth(
 ) {
     let mut num = [0 as c_char; 16];
 
-    let ps = addr_of_mut!((*cx.cg.snap).ps);
+    let ps = addr_of_mut!(cx.cg.snap_mut().ps);
 
     let mut value = (*ps).stats[STAT_HEALTH as usize];
 
@@ -954,7 +954,7 @@ unsafe fn CG_HarvesterSkulls(
     let mut origin: vec3_t = [0.0; 3];
     let mut angles: vec3_t = [0.0; 3];
     let handle: qhandle_t;
-    let mut value = (*cx.cg.snap).ps.generic1;
+    let mut value = cx.cg.snap().ps.generic1;
 
     if cx.cgs.gametype != GT_HARVESTER {
         return;
@@ -985,14 +985,14 @@ unsafe fn CG_HarvesterSkulls(
             origin[1] = 0.0;
             origin[2] = -10.0;
             angles[YAW] = (((cx.cg.time & 2047) * 360) as f64 / 2048.0) as f32;
-            if (*cx.cg.snap).ps.persistant[PERS_TEAM as usize] == TEAM_BLUE {
+            if cx.cg.snap().ps.persistant[PERS_TEAM as usize] == TEAM_BLUE {
                 handle = cx.cgs.media.redCubeModel;
             } else {
                 handle = cx.cgs.media.blueCubeModel;
             }
             CG_Draw3DModel(cx, (*rect).x, (*rect).y, 35.0, 35.0, handle, 0, origin.as_mut_ptr(), angles.as_mut_ptr());
         } else {
-            if (*cx.cg.snap).ps.persistant[PERS_TEAM as usize] == TEAM_BLUE {
+            if cx.cg.snap().ps.persistant[PERS_TEAM as usize] == TEAM_BLUE {
                 handle = cx.cgs.media.redCubeIcon;
             } else {
                 handle = cx.cgs.media.blueCubeIcon;
@@ -1033,7 +1033,7 @@ unsafe fn CG_DrawCTFPowerUp(cx: Cx, rect: *mut rectDef_t) {
     if cx.cgs.gametype < GT_CTF {
         return;
     }
-    let value = (*cx.cg.snap).ps.stats[STAT_PERSISTANT_POWERUP as usize];
+    let value = cx.cg.snap().ps.stats[STAT_PERSISTANT_POWERUP as usize];
     if value != 0 {
         CG_RegisterItemVisuals(cx, value);
         CG_DrawPic(cx, (*rect).x, (*rect).y, (*rect).w, (*rect).h, (*itemInfo(cx, value)).icon);
@@ -1048,7 +1048,7 @@ unsafe fn CG_DrawTeamColor(cx: Cx, rect: *mut rectDef_t, color: *mut vec_t) {
         c_ftoi((*rect).w),
         c_ftoi((*rect).h),
         *color.add(3),
-        (*cx.cg.snap).ps.persistant[PERS_TEAM as usize],
+        cx.cg.snap().ps.persistant[PERS_TEAM as usize],
     );
 }
 
@@ -1070,7 +1070,7 @@ unsafe fn CG_DrawAreaPowerUp(
 
     let inc: *mut f32 = if align == HUD_VERTICAL { addr_of_mut!(r2.y) } else { addr_of_mut!(r2.x) };
 
-    let ps = addr_of_mut!((*cx.cg.snap).ps);
+    let ps = addr_of_mut!(cx.cg.snap_mut().ps);
 
     if (*ps).stats[STAT_HEALTH as usize] <= 0 {
         return;
@@ -1151,8 +1151,8 @@ unsafe fn CG_DrawAreaPowerUp(
 pub unsafe extern "C-unwind" fn CG_GetValue(mut cx: Cx, ownerDraw: c_int) -> f32 {
     let ci: *mut clientInfo_t;
 
-    let cent = centity(cx, (*cx.cg.snap).ps.clientNum);
-    let ps = addr_of_mut!((*cx.cg.snap).ps);
+    let cent = centity(cx, cx.cg.snap().ps.clientNum);
+    let ps = addr_of_mut!(cx.cg.snap_mut().ps);
 
     match ownerDraw {
         CG_SELECTEDPLAYER_ARMOR => {
@@ -1173,7 +1173,7 @@ pub unsafe extern "C-unwind" fn CG_GetValue(mut cx: Cx, ownerDraw: c_int) -> f32
             }
         }
         CG_PLAYER_SCORE => {
-            return (*cx.cg.snap).ps.persistant[PERS_SCORE as usize] as f32;
+            return cx.cg.snap().ps.persistant[PERS_SCORE as usize] as f32;
         }
         CG_PLAYER_HEALTH => {
             return (*ps).stats[STAT_HEALTH as usize] as f32;
@@ -1196,7 +1196,7 @@ pub unsafe extern "C-unwind" fn CG_GetValue_cb(ownerDraw: c_int) -> f32 {
 
 pub unsafe extern "C-unwind" fn CG_OtherTeamHasFlag(cx: Cx) -> qboolean {
     if cx.cgs.gametype == GT_CTF || cx.cgs.gametype == GT_1FCTF {
-        let team = (*cx.cg.snap).ps.persistant[PERS_TEAM as usize];
+        let team = cx.cg.snap().ps.persistant[PERS_TEAM as usize];
         if cx.cgs.gametype == GT_1FCTF {
             if team == TEAM_RED && cx.cgs.flagStatus == FLAG_TAKEN_BLUE as c_int {
                 return qtrue;
@@ -1220,7 +1220,7 @@ pub unsafe extern "C-unwind" fn CG_OtherTeamHasFlag(cx: Cx) -> qboolean {
 
 pub unsafe extern "C-unwind" fn CG_YourTeamHasFlag(cx: Cx) -> qboolean {
     if cx.cgs.gametype == GT_CTF || cx.cgs.gametype == GT_1FCTF {
-        let team = (*cx.cg.snap).ps.persistant[PERS_TEAM as usize];
+        let team = cx.cg.snap().ps.persistant[PERS_TEAM as usize];
         if cx.cgs.gametype == GT_1FCTF {
             if team == TEAM_RED && cx.cgs.flagStatus == FLAG_TAKEN_RED as c_int {
                 return qtrue;
@@ -1317,13 +1317,13 @@ pub unsafe extern "C-unwind" fn CG_OwnerDrawVisible(cx: Cx, flags: c_int) -> qbo
     }
 
     if flags & CG_SHOW_HEALTHCRITICAL != 0 {
-        if (*cx.cg.snap).ps.stats[STAT_HEALTH as usize] < 25 {
+        if cx.cg.snap().ps.stats[STAT_HEALTH as usize] < 25 {
             return qtrue;
         }
     }
 
     if flags & CG_SHOW_HEALTHOK != 0 {
-        if (*cx.cg.snap).ps.stats[STAT_HEALTH as usize] >= 25 {
+        if cx.cg.snap().ps.stats[STAT_HEALTH as usize] >= 25 {
             return qtrue;
         }
     }
@@ -1343,9 +1343,9 @@ pub unsafe extern "C-unwind" fn CG_OwnerDrawVisible(cx: Cx, flags: c_int) -> qbo
     if flags & CG_SHOW_DURINGINCOMINGVOICE != 0 {}
 
     if flags & CG_SHOW_IF_PLAYER_HAS_FLAG != 0 {
-        if (*cx.cg.snap).ps.powerups[PW_REDFLAG as usize] != 0
-            || (*cx.cg.snap).ps.powerups[PW_BLUEFLAG as usize] != 0
-            || (*cx.cg.snap).ps.powerups[PW_NEUTRALFLAG as usize] != 0
+        if cx.cg.snap().ps.powerups[PW_REDFLAG as usize] != 0
+            || cx.cg.snap().ps.powerups[PW_BLUEFLAG as usize] != 0
+            || cx.cg.snap().ps.powerups[PW_NEUTRALFLAG as usize] != 0
         {
             return qtrue;
         }
@@ -1510,11 +1510,11 @@ unsafe fn CG_Draw2ndPlace(
 pub unsafe extern "C-unwind" fn CG_GetGameStatusText(cx: Cx) -> *const c_char {
     let mut s: *const c_char = c!("");
     if cx.cgs.gametype < GT_TEAM {
-        if (*cx.cg.snap).ps.persistant[PERS_TEAM as usize] != TEAM_SPECTATOR {
+        if cx.cg.snap().ps.persistant[PERS_TEAM as usize] != TEAM_SPECTATOR {
             s = va!(
                 c!("%s place with %i"),
-                CG_PlaceString(cx, (*cx.cg.snap).ps.persistant[PERS_RANK as usize].wrapping_add(1)),
-                (*cx.cg.snap).ps.persistant[PERS_SCORE as usize],
+                CG_PlaceString(cx, cx.cg.snap().ps.persistant[PERS_RANK as usize].wrapping_add(1)),
+                cx.cg.snap().ps.persistant[PERS_SCORE as usize],
             );
         }
     } else {
@@ -1671,7 +1671,7 @@ pub unsafe extern "C-unwind" fn CG_DrawNewTeamInfo(
     count = if cx.numSortedTeamPlayers > 8 { 8 } else { cx.numSortedTeamPlayers };
     for i in 0..count {
         ci = clientinfo(cx, sortedTeamPlayer(cx, i));
-        if (*ci).infoValid != 0 && (*ci).team == (*cx.cg.snap).ps.persistant[PERS_TEAM as usize] {
+        if (*ci).infoValid != 0 && (*ci).team == cx.cg.snap().ps.persistant[PERS_TEAM as usize] {
             len = CG_Text_Width(cx, (*ci).name.as_ptr(), scale, 0);
             if len as f32 > pwidth {
                 pwidth = len as f32;
@@ -1696,7 +1696,7 @@ pub unsafe extern "C-unwind" fn CG_DrawNewTeamInfo(
 
     for i in 0..count {
         ci = clientinfo(cx, sortedTeamPlayer(cx, i));
-        if (*ci).infoValid != 0 && (*ci).team == (*cx.cg.snap).ps.persistant[PERS_TEAM as usize] {
+        if (*ci).infoValid != 0 && (*ci).team == cx.cg.snap().ps.persistant[PERS_TEAM as usize] {
             xx = c_ftoi((*rect).x + 1.0);
             for j in 0..=PW_NUM_POWERUPS {
                 if (*ci).powerups & (1 << j) != 0 {
@@ -2186,12 +2186,12 @@ pub unsafe extern "C-unwind" fn CG_ShowResponseHead(mut cx: Cx) {
 pub unsafe extern "C-unwind" fn CG_RunMenuScript(_args: *mut *mut c_char) {}
 
 pub unsafe extern "C-unwind" fn CG_GetTeamColor(cx: Cx, color: *mut vec4_t) {
-    if (*cx.cg.snap).ps.persistant[PERS_TEAM as usize] == TEAM_RED {
+    if cx.cg.snap().ps.persistant[PERS_TEAM as usize] == TEAM_RED {
         (*color)[0] = 1.0;
         (*color)[3] = 0.25;
         (*color)[2] = 0.0;
         (*color)[1] = (*color)[2];
-    } else if (*cx.cg.snap).ps.persistant[PERS_TEAM as usize] == TEAM_BLUE {
+    } else if cx.cg.snap().ps.persistant[PERS_TEAM as usize] == TEAM_BLUE {
         (*color)[1] = 0.0;
         (*color)[0] = (*color)[1];
         (*color)[2] = 1.0;

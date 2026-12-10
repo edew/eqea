@@ -358,8 +358,8 @@ pub unsafe extern "C-unwind" fn CG_GetColorForHealth(mut health: c_int, armor: c
 
 pub unsafe extern "C-unwind" fn CG_ColorForHealth(cx: Cx, hcolor: *mut vec_t) {
     CG_GetColorForHealth(
-        (*cx.cg.snap).ps.stats[STAT_HEALTH as usize],
-        (*cx.cg.snap).ps.stats[STAT_ARMOR as usize],
+        cx.cg.snap().ps.stats[STAT_HEALTH as usize],
+        cx.cg.snap().ps.stats[STAT_ARMOR as usize],
         hcolor,
     );
 }

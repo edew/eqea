@@ -46,12 +46,7 @@ This is called at startup and for tournement restarts
 */
 pub unsafe extern "C-unwind" fn CG_InitLocalEntities(mut cx: Cx) {
     memset(addr_of_mut!(cx.cg_localEntities) as *mut c_void, 0, size_of::<[localEntity_t; MAX_LOCAL_ENTITIES]>());
-    cx.cg_activeLocalEntities.next = addr_of_mut!(cx.cg_activeLocalEntities);
-    cx.cg_activeLocalEntities.prev = addr_of_mut!(cx.cg_activeLocalEntities);
-    cx.cg_freeLocalEntities = addr_of_mut!(cx.cg_localEntities) as *mut localEntity_t;
-    for i in 0..MAX_LOCAL_ENTITIES - 1 {
-        cx.cg_localEntities[i].next = addr_of_mut!(cx.cg_localEntities[i + 1]);
-    }
+    cx.cg_localEntityList = ListPool::new();
 }
 
 /*
@@ -60,17 +55,11 @@ CG_FreeLocalEntity
 ==================
 */
 pub unsafe extern "C-unwind" fn CG_FreeLocalEntity(mut cx: Cx, le: *mut localEntity_t) {
-    if (*le).prev.is_null() {
+    let i = le.offset_from(cx.cg_localEntities.as_ptr()) as usize;
+    if !cx.cg_localEntityList.is_live(i) {
         cg_error!(c!("CG_FreeLocalEntity: not active"));
     }
-
-    // remove from the doubly linked active list
-    (*(*le).prev).next = (*le).next;
-    (*(*le).next).prev = (*le).prev;
-
-    // the free list is only singly linked
-    (*le).next = cx.cg_freeLocalEntities;
-    cx.cg_freeLocalEntities = le;
+    cx.cg_localEntityList.free(i);
 }
 
 /*
@@ -81,25 +70,16 @@ Will allways succeed, even if it requires freeing an old active entity
 ===================
 */
 pub unsafe extern "C-unwind" fn CG_AllocLocalEntity(mut cx: Cx) -> *mut localEntity_t {
-    let le: *mut localEntity_t;
-
-    if cx.cg_freeLocalEntities.is_null() {
+    if !cx.cg_localEntityList.has_free() {
         // no free entities, so free the one at the end of the chain
         // remove the oldest active entity
-        CG_FreeLocalEntity(cx, cx.cg_activeLocalEntities.prev);
+        let oldest = cx.cg_localEntityList.oldest().unwrap();
+        cx.cg_localEntityList.free(oldest);
     }
 
-    le = cx.cg_freeLocalEntities;
-    cx.cg_freeLocalEntities = (*cx.cg_freeLocalEntities).next;
-
-    memset(le as *mut c_void, 0, size_of::<localEntity_t>());
-
-    // link into the active list
-    (*le).next = cx.cg_activeLocalEntities.next;
-    (*le).prev = addr_of_mut!(cx.cg_activeLocalEntities);
-    (*cx.cg_activeLocalEntities.next).prev = le;
-    cx.cg_activeLocalEntities.next = le;
-    le
+    let i = cx.cg_localEntityList.alloc().unwrap();
+    cx.cg_localEntities[i] = std::mem::zeroed();
+    addr_of_mut!(cx.cg_localEntities[i])
 }
 
 /*
@@ -849,20 +829,17 @@ CG_AddLocalEntities
 ===================
 */
 pub unsafe extern "C-unwind" fn CG_AddLocalEntities(mut cx: Cx) {
-    let mut le: *mut localEntity_t;
-    let mut next: *mut localEntity_t;
-
     // walk the list backwards, so any new local entities generated
     // (trails, marks, etc) will be present this frame
-    le = cx.cg_activeLocalEntities.prev;
-    while le != addr_of_mut!(cx.cg_activeLocalEntities) {
+    let mut i = cx.cg_localEntityList.oldest();
+    while let Some(n) = i {
         // grab next now, so if the local entity is freed we
         // still have it
-        next = (*le).prev;
+        i = cx.cg_localEntityList.newer(n);
+        let le = addr_of_mut!(cx.cg_localEntities[n]);
 
         if cx.cg.time >= (*le).endTime {
-            CG_FreeLocalEntity(cx, le);
-            le = next;
+            cx.cg_localEntityList.free(n);
             continue;
         }
         match (*le).leType {
@@ -900,6 +877,5 @@ pub unsafe extern "C-unwind" fn CG_AddLocalEntities(mut cx: Cx) {
 
             _ => cg_error!(c!("Bad leType: %i"), (*le).leType),
         }
-        le = next;
     }
 }

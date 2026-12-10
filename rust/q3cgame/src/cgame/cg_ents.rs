@@ -206,7 +206,7 @@ unsafe fn CG_General(cx: Cx, cent: *mut centity_t) {
     ent.hModel = cx.cgs.gameModels[(*s1).modelindex as usize];
 
     // player model
-    if (*s1).number == (*cx.cg.snap).ps.clientNum {
+    if (*s1).number == cx.cg.snap().ps.clientNum {
         ent.renderfx |= RF_THIRD_PERSON; // only draw from mirrors
     }
 
@@ -720,7 +720,7 @@ unsafe fn CG_InterpolateEntityPosition(cx: Cx, cent: *mut centity_t) {
 
     // it would be an internal error to find an entity that interpolates without
     // a snapshot ahead of the current one
-    if cx.cg.nextSnap.is_null() {
+    if cx.cg.nextSnap.is_none() {
         cg_error!(c!("CG_InterpoateEntityPosition: cg.nextSnap == NULL"));
     }
 
@@ -728,15 +728,15 @@ unsafe fn CG_InterpolateEntityPosition(cx: Cx, cent: *mut centity_t) {
 
     // this will linearize a sine or parabolic curve, but it is important
     // to not extrapolate player positions if more recent data is available
-    BG_EvaluateTrajectory(&(*cent).currentState.pos, (*cx.cg.snap).serverTime, current.as_mut_ptr());
-    BG_EvaluateTrajectory(&(*cent).nextState.pos, (*cx.cg.nextSnap).serverTime, next.as_mut_ptr());
+    BG_EvaluateTrajectory(&(*cent).currentState.pos, cx.cg.snap().serverTime, current.as_mut_ptr());
+    BG_EvaluateTrajectory(&(*cent).nextState.pos, cx.cg.next_snap().serverTime, next.as_mut_ptr());
 
     (*cent).lerpOrigin[0] = current[0] + f * (next[0] - current[0]);
     (*cent).lerpOrigin[1] = current[1] + f * (next[1] - current[1]);
     (*cent).lerpOrigin[2] = current[2] + f * (next[2] - current[2]);
 
-    BG_EvaluateTrajectory(&(*cent).currentState.apos, (*cx.cg.snap).serverTime, current.as_mut_ptr());
-    BG_EvaluateTrajectory(&(*cent).nextState.apos, (*cx.cg.nextSnap).serverTime, next.as_mut_ptr());
+    BG_EvaluateTrajectory(&(*cent).currentState.apos, cx.cg.snap().serverTime, current.as_mut_ptr());
+    BG_EvaluateTrajectory(&(*cent).nextState.apos, cx.cg.next_snap().serverTime, next.as_mut_ptr());
 
     (*cent).lerpAngles[0] = LerpAngle(current[0], next[0], f);
     (*cent).lerpAngles[1] = LerpAngle(current[1], next[1], f);
@@ -785,7 +785,7 @@ unsafe fn CG_CalcEntityLerpPositions(mut cx: Cx, cent: *mut centity_t) {
             cx,
             (*cent).lerpOrigin.as_ptr(),
             (*cent).currentState.groundEntityNum,
-            (*cx.cg.snap).serverTime,
+            cx.cg.snap().serverTime,
             cx.cg.time,
             (*cent).lerpOrigin.as_mut_ptr(),
         );
@@ -993,14 +993,14 @@ pub unsafe extern "C-unwind" fn CG_AddPacketEntities(mut cx: Cx) {
     let ps: *mut playerState_t;
 
     // set cg.frameInterpolation
-    if !cx.cg.nextSnap.is_null() {
+    if cx.cg.nextSnap.is_some() {
         let delta: c_int;
 
-        delta = (*cx.cg.nextSnap).serverTime.wrapping_sub((*cx.cg.snap).serverTime);
+        delta = cx.cg.next_snap().serverTime.wrapping_sub(cx.cg.snap().serverTime);
         if delta == 0 {
             cx.cg.frameInterpolation = 0.0;
         } else {
-            cx.cg.frameInterpolation = cx.cg.time.wrapping_sub((*cx.cg.snap).serverTime) as f32 / delta as f32;
+            cx.cg.frameInterpolation = cx.cg.time.wrapping_sub(cx.cg.snap().serverTime) as f32 / delta as f32;
         }
     } else {
         cx.cg.frameInterpolation = 0.0; // actually, it should never be used, because
@@ -1025,12 +1025,12 @@ pub unsafe extern "C-unwind" fn CG_AddPacketEntities(mut cx: Cx) {
     CG_AddCEntity(cx, addr_of_mut!(cx.cg.predictedPlayerEntity));
 
     // lerp the non-predicted value for lightning gun origins
-    let slot = (*cx.cg.snap).ps.clientNum as usize;
+    let slot = cx.cg.snap().ps.clientNum as usize;
     CG_CalcEntityLerpPositions(cx, addr_of_mut!(cx.cg_entities[slot]));
 
     // add each entity sent over by the server
-    for num in 0..(*cx.cg.snap).numEntities as usize {
-        let slot = (*cx.cg.snap).entities[num].number as usize;
+    for num in 0..cx.cg.snap().numEntities as usize {
+        let slot = cx.cg.snap().entities[num].number as usize;
         cent = addr_of_mut!(cx.cg_entities[slot]);
         CG_AddCEntity(cx, cent);
     }

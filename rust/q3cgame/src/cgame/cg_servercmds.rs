@@ -829,7 +829,7 @@ pub unsafe extern "C-unwind" fn CG_PlayVoiceChat(mut cx: Cx, vchat: *mut buffere
 
         if cx.cv.cg_noVoiceChats.integer == 0 {
             trap_S_StartLocalSound((*vchat).snd, CHAN_VOICE as c_int);
-            if (*vchat).clientNum != (*cx.cg.snap).ps.clientNum {
+            if (*vchat).clientNum != cx.cg.snap().ps.clientNum {
                 let orderTask = CG_ValidOrder((*vchat).cmd.as_ptr());
                 if orderTask > 0 {
                     cx.cgs.acceptOrderTime = cx.cg.time.wrapping_add(5000);

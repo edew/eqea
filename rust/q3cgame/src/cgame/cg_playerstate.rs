@@ -17,13 +17,13 @@ const PREDICTED_EVENT_MASK: c_int = MAX_PREDICTED_EVENTS - 1;
 /// play a sound
 pub unsafe extern "C-unwind" fn CG_CheckAmmo(mut cx: Cx) {
     // see about how many seconds of ammo we have remaining
-    let weapons = (*cx.cg.snap).ps.stats[STAT_WEAPONS as usize];
+    let weapons = cx.cg.snap().ps.stats[STAT_WEAPONS as usize];
     let mut total: c_int = 0;
     for i in WP_MACHINEGUN..WP_NUM_WEAPONS {
         if weapons & (1 << i) == 0 {
             continue;
         }
-        let ammo = (*cx.cg.snap).ps.ammo[i as usize];
+        let ammo = cx.cg.snap().ps.ammo[i as usize];
         match i {
             WP_ROCKET_LAUNCHER | WP_GRENADE_LAUNCHER | WP_RAILGUN | WP_SHOTGUN => {
                 total = total.wrapping_add(ammo.wrapping_mul(1000));
@@ -64,7 +64,7 @@ pub unsafe extern "C-unwind" fn CG_DamageFeedback(mut cx: Cx, yawByte: c_int, pi
     cx.cg.attackerTime = cx.cg.time;
 
     // the lower on health you are, the greater the view kick will be
-    let health = (*cx.cg.snap).ps.stats[STAT_HEALTH as usize];
+    let health = cx.cg.snap().ps.stats[STAT_HEALTH as usize];
     let scale: f32 = if health < 40 { 1.0 } else { (40.0 / health as f64) as f32 };
     let mut kick: f32 = damage as f32 * scale;
 
@@ -137,7 +137,7 @@ pub unsafe extern "C-unwind" fn CG_DamageFeedback(mut cx: Cx, yawByte: c_int, pi
     }
     cx.cg.damageValue = kick;
     cx.cg.v_dmg_time = cx.cg.time.wrapping_add(DAMAGE_TIME) as f32;
-    cx.cg.damageTime = (*cx.cg.snap).serverTime as f32;
+    cx.cg.damageTime = cx.cg.snap().serverTime as f32;
 }
 
 /// CG_Respawn: a respawn happened this snapshot
@@ -149,7 +149,7 @@ pub unsafe extern "C-unwind" fn CG_Respawn(mut cx: Cx) {
     cx.cg.weaponSelectTime = cx.cg.time;
 
     // select the weapon the server says we are using
-    cx.cg.weaponSelect = (*cx.cg.snap).ps.weapon;
+    cx.cg.weaponSelect = cx.cg.snap().ps.weapon;
 }
 
 pub unsafe extern "C-unwind" fn CG_CheckPlayerstateEvents(mut cx: Cx, ps: *mut playerState_t, ops: *mut playerState_t) {
@@ -390,7 +390,7 @@ pub unsafe extern "C-unwind" fn CG_TransitionPlayerState(mut cx: Cx, ps: *mut pl
         cx.cg.mapRestart = qfalse;
     }
 
-    if (*cx.cg.snap).ps.pm_type != PM_INTERMISSION as c_int && (*ps).persistant[PERS_TEAM as usize] != TEAM_SPECTATOR {
+    if cx.cg.snap().ps.pm_type != PM_INTERMISSION as c_int && (*ps).persistant[PERS_TEAM as usize] != TEAM_SPECTATOR {
         CG_CheckLocalSounds(cx, ps, ops);
     }
 

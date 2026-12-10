@@ -169,7 +169,7 @@ unsafe fn CG_CalcVrect(mut cx: Cx) {
     let size: c_int;
 
     // the intermission should allways be full screen
-    if (*cx.cg.snap).ps.pm_type == PM_INTERMISSION {
+    if cx.cg.snap().ps.pm_type == PM_INTERMISSION {
         size = 100;
     } else {
         // bound normal viewsize
@@ -321,7 +321,7 @@ unsafe fn CG_OffsetFirstPersonView(mut cx: Cx) {
     let mut predictedVelocity: vec3_t = [0.0; 3];
     let timeDelta: c_int;
 
-    if (*cx.cg.snap).ps.pm_type == PM_INTERMISSION {
+    if cx.cg.snap().ps.pm_type == PM_INTERMISSION {
         return;
     }
 
@@ -329,10 +329,10 @@ unsafe fn CG_OffsetFirstPersonView(mut cx: Cx) {
     angles = cx.cg.refdefViewAngles.as_mut_ptr();
 
     // if dead, fix the angle and don't add any kick
-    if (*cx.cg.snap).ps.stats[STAT_HEALTH as usize] <= 0 {
+    if cx.cg.snap().ps.stats[STAT_HEALTH as usize] <= 0 {
         *angles.add(ROLL) = 40.0;
         *angles.add(PITCH) = -15.0;
-        *angles.add(YAW) = (*cx.cg.snap).ps.stats[STAT_DEAD_YAW as usize] as f32;
+        *angles.add(YAW) = cx.cg.snap().ps.stats[STAT_DEAD_YAW as usize] as f32;
         *origin.add(2) += cx.cg.predictedPlayerState.viewheight as f32;
         return;
     }
@@ -673,7 +673,7 @@ unsafe fn CG_PowerupTimerSounds(cx: Cx) {
 
     // powerup timers going away
     for i in 0..MAX_POWERUPS as usize {
-        t = (*cx.cg.snap).ps.powerups[i];
+        t = cx.cg.snap().ps.powerups[i];
         if t <= cx.cg.time {
             continue;
         }
@@ -681,7 +681,7 @@ unsafe fn CG_PowerupTimerSounds(cx: Cx) {
             continue;
         }
         if t.wrapping_sub(cx.cg.time) / POWERUP_BLINK_TIME != t.wrapping_sub(cx.cg.oldTime) / POWERUP_BLINK_TIME {
-            trap_S_StartSound(None, (*cx.cg.snap).ps.clientNum, CHAN_ITEM as c_int, cx.cgs.media.wearOffSound);
+            trap_S_StartSound(None, cx.cg.snap().ps.clientNum, CHAN_ITEM as c_int, cx.cgs.media.wearOffSound);
         }
     }
 }
@@ -762,7 +762,7 @@ pub unsafe extern "C-unwind" fn CG_DrawActiveFrame(
 
     // if we haven't received any snapshots yet, all
     // we can draw is the information screen
-    if cx.cg.snap.is_null() || (*cx.cg.snap).snapFlags & SNAPFLAG_NOT_ACTIVE != 0 {
+    if cx.cg.snap.is_none() || cx.cg.snap().snapFlags & SNAPFLAG_NOT_ACTIVE != 0 {
         CG_DrawInformation(cx);
         return;
     }
@@ -778,7 +778,7 @@ pub unsafe extern "C-unwind" fn CG_DrawActiveFrame(
 
     // decide on third person view
     cx.cg.renderingThirdPerson =
-        (cx.cv.cg_thirdPerson.integer != 0 || (*cx.cg.snap).ps.stats[STAT_HEALTH as usize] <= 0) as qboolean;
+        (cx.cv.cg_thirdPerson.integer != 0 || cx.cg.snap().ps.stats[STAT_HEALTH as usize] <= 0) as qboolean;
 
     // build cg.refdef
     inwater = CG_CalcViewValues(cx);
@@ -810,7 +810,7 @@ pub unsafe extern "C-unwind" fn CG_DrawActiveFrame(
     cx.cg.refdef.time = cx.cg.time;
     memcpy(
         cx.cg.refdef.areamask.as_mut_ptr() as *mut c_void,
-        (*cx.cg.snap).areamask.as_ptr() as *const c_void,
+        cx.cg.snap().areamask.as_ptr() as *const c_void,
         size_of_val(&cx.cg.refdef.areamask),
     );
 
@@ -818,7 +818,7 @@ pub unsafe extern "C-unwind" fn CG_DrawActiveFrame(
     CG_PowerupTimerSounds(cx);
 
     // update audio positions
-    trap_S_Respatialize((*cx.cg.snap).ps.clientNum, &cx.cg.refdef.vieworg, &cx.cg.refdef.viewaxis, inwater);
+    trap_S_Respatialize(cx.cg.snap().ps.clientNum, &cx.cg.refdef.vieworg, &cx.cg.refdef.viewaxis, inwater);
 
     // make sure the lagometerSample and frame timing isn't done twice when in stereo
     if stereoView != STEREO_RIGHT {

@@ -39,6 +39,7 @@ pub use std::ffi::{
 };
 pub use std::ptr::{addr_of, addr_of_mut, null, null_mut};
 
+pub use q3shared::index::{Idx, ListPool};
 pub use q3shared::libc::*;
 pub use q3shared::q_math::*;
 pub use q3shared::q_shared::*;

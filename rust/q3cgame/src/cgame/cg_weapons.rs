@@ -674,7 +674,7 @@ pub unsafe extern "C-unwind" fn CG_RegisterWeapon(mut cx: Cx, weaponNum: c_int) 
     item = item_at(1);
     while !(*item).classname.is_null() {
         if (*item).giType == IT_WEAPON && (*item).giTag == weaponNum {
-            (*weaponInfo).item = item;
+            (*weaponInfo).item = Idx::some(item.offset_from(item_at(0)) as usize);
             break;
         }
         item = item.add(1);
@@ -1467,7 +1467,7 @@ pub unsafe extern "C-unwind" fn CG_DrawWeaponSelect(mut cx: Cx) {
     cx.cg.itemPickupTime = 0;
 
     // count the number of weapons owned
-    bits = (*cx.cg.snap).ps.stats[STAT_WEAPONS as usize];
+    bits = cx.cg.snap().ps.stats[STAT_WEAPONS as usize];
     count = 0;
     i = 1;
     while i < 16 {
@@ -1498,7 +1498,7 @@ pub unsafe extern "C-unwind" fn CG_DrawWeaponSelect(mut cx: Cx) {
         }
 
         // no ammo cross on top
-        if (*cx.cg.snap).ps.ammo[i as usize] == 0 {
+        if cx.cg.snap().ps.ammo[i as usize] == 0 {
             CG_DrawPic(cx, x as f32, y as f32, 32.0, 32.0, cx.cgs.media.noammoShader);
         }
 
@@ -1507,8 +1507,8 @@ pub unsafe extern "C-unwind" fn CG_DrawWeaponSelect(mut cx: Cx) {
     }
 
     // draw the selected name
-    if !(*weapon_info(cx, cx.cg.weaponSelect)).item.is_null() {
-        name = (*(*weapon_info(cx, cx.cg.weaponSelect)).item).pickup_name;
+    if let Some(item) = (*weapon_info(cx, cx.cg.weaponSelect)).item.get() {
+        name = (*item_at(item as c_int)).pickup_name;
         if !name.is_null() {
             w = CG_DrawStrlen(name).wrapping_mul(BIGCHAR_WIDTH);
             x = (SCREEN_WIDTH - w) / 2;
@@ -1520,10 +1520,10 @@ pub unsafe extern "C-unwind" fn CG_DrawWeaponSelect(mut cx: Cx) {
 }
 
 unsafe fn CG_WeaponSelectable(cx: Cx, i: c_int) -> qboolean {
-    if (*cx.cg.snap).ps.ammo[i as usize] == 0 {
+    if cx.cg.snap().ps.ammo[i as usize] == 0 {
         return qfalse;
     }
-    if (*cx.cg.snap).ps.stats[STAT_WEAPONS as usize] & (1 << i) == 0 {
+    if cx.cg.snap().ps.stats[STAT_WEAPONS as usize] & (1 << i) == 0 {
         return qfalse;
     }
 
@@ -1534,10 +1534,10 @@ pub unsafe extern "C-unwind" fn CG_NextWeapon_f(mut cx: Cx) {
     let mut i: c_int;
     let original: c_int;
 
-    if cx.cg.snap.is_null() {
+    if cx.cg.snap.is_none() {
         return;
     }
-    if (*cx.cg.snap).ps.pm_flags & PMF_FOLLOW != 0 {
+    if cx.cg.snap().ps.pm_flags & PMF_FOLLOW != 0 {
         return;
     }
 
@@ -1568,10 +1568,10 @@ pub unsafe extern "C-unwind" fn CG_PrevWeapon_f(mut cx: Cx) {
     let mut i: c_int;
     let original: c_int;
 
-    if cx.cg.snap.is_null() {
+    if cx.cg.snap.is_none() {
         return;
     }
-    if (*cx.cg.snap).ps.pm_flags & PMF_FOLLOW != 0 {
+    if cx.cg.snap().ps.pm_flags & PMF_FOLLOW != 0 {
         return;
     }
 
@@ -1601,10 +1601,10 @@ pub unsafe extern "C-unwind" fn CG_PrevWeapon_f(mut cx: Cx) {
 pub unsafe extern "C-unwind" fn CG_Weapon_f(mut cx: Cx) {
     let num: c_int;
 
-    if cx.cg.snap.is_null() {
+    if cx.cg.snap.is_none() {
         return;
     }
-    if (*cx.cg.snap).ps.pm_flags & PMF_FOLLOW != 0 {
+    if cx.cg.snap().ps.pm_flags & PMF_FOLLOW != 0 {
         return;
     }
 
@@ -1616,7 +1616,7 @@ pub unsafe extern "C-unwind" fn CG_Weapon_f(mut cx: Cx) {
 
     cx.cg.weaponSelectTime = cx.cg.time;
 
-    if (*cx.cg.snap).ps.stats[STAT_WEAPONS as usize] & (1 << num) == 0 {
+    if cx.cg.snap().ps.stats[STAT_WEAPONS as usize] & (1 << num) == 0 {
         return; // don't have the weapon
     }
 
@@ -2187,10 +2187,10 @@ unsafe fn CG_CalcMuzzlePoint(mut cx: Cx, entityNum: c_int, muzzle: *mut vec_t) -
     let cent: *mut centity_t;
     let anim: c_int;
 
-    if entityNum == (*cx.cg.snap).ps.clientNum {
-        VectorCopy(v!((*cx.cg.snap).ps.origin), muzzle);
-        *muzzle.add(2) += (*cx.cg.snap).ps.viewheight as f32;
-        AngleVectors(v!((*cx.cg.snap).ps.viewangles), forward.as_mut_ptr(), null_mut(), null_mut());
+    if entityNum == cx.cg.snap().ps.clientNum {
+        VectorCopy(v!(cx.cg.snap_mut().ps.origin), muzzle);
+        *muzzle.add(2) += cx.cg.snap().ps.viewheight as f32;
+        AngleVectors(v!(cx.cg.snap_mut().ps.viewangles), forward.as_mut_ptr(), null_mut(), null_mut());
         VectorMA(muzzle, 14.0, forward.as_ptr(), muzzle);
         return qtrue;
     }

@@ -510,7 +510,7 @@ pub unsafe extern "C-unwind" fn CG_Bleed(cx: Cx, origin: *mut vec_t, entityNum: 
     (*ex).refEntity.customShader = cx.cgs.media.bloodExplosionShader;
 
     // don't show player's own blood in view
-    if entityNum == (*cx.cg.snap).ps.clientNum {
+    if entityNum == cx.cg.snap().ps.clientNum {
         (*ex).refEntity.renderfx |= RF_THIRD_PERSON;
     }
 }

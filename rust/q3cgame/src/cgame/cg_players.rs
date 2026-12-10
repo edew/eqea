@@ -1343,9 +1343,9 @@ unsafe fn CG_SetLerpFrameAnimation(cx: Cx, ci: *mut clientInfo_t, lf: *mut lerpF
         cg_error!(c!("Bad animation number: %i"), newAnimation);
     }
 
-    anim = (addr_of_mut!((*ci).animations) as *mut animation_t).offset(newAnimation as isize);
+    anim = addr_of_mut!((*ci).animations[newAnimation as usize]);
 
-    (*lf).animation = anim;
+    (*lf).animation = Idx::some(newAnimation as usize);
     (*lf).animationTime = (*lf).frameTime.wrapping_add((*anim).initialLerp);
 
     if cx.cv.cg_debugAnim.integer != 0 {
@@ -1369,7 +1369,7 @@ unsafe fn CG_RunLerpFrame(cx: Cx, ci: *mut clientInfo_t, lf: *mut lerpFrame_t, n
     }
 
     // see if the animation sequence is switching
-    if newAnimation != (*lf).animationNumber || (*lf).animation.is_null() {
+    if newAnimation != (*lf).animationNumber || (*lf).animation.is_none() {
         CG_SetLerpFrameAnimation(cx, ci, lf, newAnimation);
     }
 
@@ -1380,7 +1380,7 @@ unsafe fn CG_RunLerpFrame(cx: Cx, ci: *mut clientInfo_t, lf: *mut lerpFrame_t, n
         (*lf).oldFrameTime = (*lf).frameTime;
 
         // get the next frame based on the animation
-        anim = (*lf).animation;
+        anim = addr_of_mut!((*ci).animations[(*lf).animation.get().unwrap()]);
         if (*anim).frameLerp == 0 {
             return; // shouldn't happen
         }
@@ -1448,7 +1448,7 @@ unsafe fn CG_ClearLerpFrame(cx: Cx, ci: *mut clientInfo_t, lf: *mut lerpFrame_t,
     (*lf).oldFrameTime = cx.cg.time;
     (*lf).frameTime = (*lf).oldFrameTime;
     CG_SetLerpFrameAnimation(cx, ci, lf, animationNumber);
-    (*lf).frame = (*(*lf).animation).firstFrame;
+    (*lf).frame = (*ci).animations[(*lf).animation.get().unwrap()].firstFrame;
     (*lf).oldFrame = (*lf).frame;
 }
 
@@ -1790,7 +1790,7 @@ unsafe fn CG_BreathPuffs(cx: Cx, cent: *mut centity_t, head: *mut refEntity_t) {
     if cx.cv.cg_enableBreath.integer == 0 {
         return;
     }
-    if (*cent).currentState.number == (*cx.cg.snap).ps.clientNum && cx.cg.renderingThirdPerson == 0 {
+    if (*cent).currentState.number == cx.cg.snap().ps.clientNum && cx.cg.renderingThirdPerson == 0 {
         return;
     }
     if (*cent).currentState.eFlags & EF_DEAD != 0 {
@@ -2153,7 +2153,7 @@ unsafe fn CG_PlayerFloatSprite(cx: Cx, cent: *mut centity_t, shader: qhandle_t) 
     let rf: c_int;
     let mut ent: refEntity_t;
 
-    if (*cent).currentState.number == (*cx.cg.snap).ps.clientNum && cx.cg.renderingThirdPerson == 0 {
+    if (*cent).currentState.number == cx.cg.snap().ps.clientNum && cx.cg.renderingThirdPerson == 0 {
         rf = RF_THIRD_PERSON; // only show in mirrors
     } else {
         rf = 0;
@@ -2219,7 +2219,7 @@ unsafe fn CG_PlayerSprites(cx: Cx, cent: *mut centity_t) {
 
     team = (*clientinfo(cx, (*cent).currentState.clientNum)).team;
     if (*cent).currentState.eFlags & EF_DEAD == 0
-        && (*cx.cg.snap).ps.persistant[PERS_TEAM as usize] == team
+        && cx.cg.snap().ps.persistant[PERS_TEAM as usize] == team
         && cx.cgs.gametype >= GT_TEAM
     {
         if cx.cv.cg_drawFriend.integer != 0 {
@@ -2464,7 +2464,7 @@ pub unsafe extern "C-unwind" fn CG_Player(cx: Cx, cent: *mut centity_t) {
 
     // get the player model information
     renderfx = 0;
-    if (*cent).currentState.number == (*cx.cg.snap).ps.clientNum {
+    if (*cent).currentState.number == cx.cg.snap().ps.clientNum {
         if cx.cg.renderingThirdPerson == 0 {
             renderfx = RF_THIRD_PERSON; // only draw in mirrors
         } else if cx.cv.cg_cameraMode.integer != 0 {

@@ -60,10 +60,8 @@ pub struct CgState {
     pub loadingPlayerIcons: [qhandle_t; MAX_LOADING_PLAYER_ICONS],
     pub loadingItemIcons: [qhandle_t; MAX_LOADING_ITEM_ICONS],
     pub cg_localEntities: [localEntity_t; MAX_LOCAL_ENTITIES],
-    /// double linked list
-    pub cg_activeLocalEntities: localEntity_t,
-    /// single linked list
-    pub cg_freeLocalEntities: *mut localEntity_t,
+    /// which of cg_localEntities are active, newest first
+    pub cg_localEntityList: ListPool<MAX_LOCAL_ENTITIES>,
     #[cfg(missionpack)]
     pub cgDC: displayContextDef_t,
     pub forceModelModificationCount: c_int,
@@ -75,26 +73,25 @@ pub struct CgState {
     pub CG_Argv_buffer: [c_char; MAX_STRING_CHARS as usize],
     #[cfg(missionpack)]
     pub CG_LoadMenus_buf: [c_char; MAX_MENUDEFFILE as usize],
-    /// double linked list
-    pub cg_activeMarkPolys: markPoly_t,
-    /// single linked list
-    pub cg_freeMarkPolys: *mut markPoly_t,
+    /// which of cg_markPolys are active, newest first
+    pub cg_markPolyList: ListPool<{ MAX_MARK_POLYS as usize }>,
     pub cg_markPolys: [markPoly_t; MAX_MARK_POLYS as usize],
     pub markTotal: c_int,
     pub shaderAnims: [[qhandle_t; MAX_SHADER_ANIM_FRAMES]; MAX_SHADER_ANIMS],
     pub numShaderAnims: c_int,
-    pub active_particles: *mut cparticle_t,
-    pub free_particles: *mut cparticle_t,
+    /// which of particles are active, newest first
+    pub particleList: ListPool<MAX_PARTICLES>,
     pub particles: [cparticle_t; MAX_PARTICLES],
-    pub cl_numparticles: c_int,
     pub initparticles: qboolean,
     pub pvright: vec3_t,
     pub pvup: vec3_t,
     pub cg_pmove: pmove_t,
     pub cg_numSolidEntities: c_int,
-    pub cg_solidEntities: [*mut centity_t; MAX_ENTITIES_IN_SNAPSHOT as usize],
+    /// entity numbers
+    pub cg_solidEntities: [c_int; MAX_ENTITIES_IN_SNAPSHOT as usize],
     pub cg_numTriggerEntities: c_int,
-    pub cg_triggerEntities: [*mut centity_t; MAX_ENTITIES_IN_SNAPSHOT as usize],
+    /// entity numbers
+    pub cg_triggerEntities: [c_int; MAX_ENTITIES_IN_SNAPSHOT as usize],
     /// true if local client has been displayed
     pub localClient: qboolean,
     #[cfg(missionpack)]
@@ -120,7 +117,6 @@ impl CgState {
         }
         self.CG_SmokePuff_seed = 0x92;
         self.forceModelModificationCount = -1;
-        self.cl_numparticles = MAX_PARTICLES as c_int;
     }
 }
 

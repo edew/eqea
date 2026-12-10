@@ -514,7 +514,7 @@ unsafe fn CG_DrawStatusBarHead(mut cx: Cx, mut x: f32) {
     angles[YAW] = cx.cg.headStartYaw + (cx.cg.headEndYaw - cx.cg.headStartYaw) * frac;
     angles[PITCH] = cx.cg.headStartPitch + (cx.cg.headEndPitch - cx.cg.headStartPitch) * frac;
 
-    CG_DrawHead(cx, x, 480.0 - size, size, size, (*cx.cg.snap).ps.clientNum, angles.as_mut_ptr());
+    CG_DrawHead(cx, x, 480.0 - size, size, size, cx.cg.snap().ps.clientNum, angles.as_mut_ptr());
 }
 
 /// CG_DrawStatusBarFlag
@@ -575,11 +575,11 @@ unsafe fn CG_DrawStatusBar(mut cx: Cx) {
     }
 
     // draw the team background
-    CG_DrawTeamBackground(cx, 0, 420, 640, 60, 0.33, (*cx.cg.snap).ps.persistant[PERS_TEAM as usize]);
+    CG_DrawTeamBackground(cx, 0, 420, 640, 60, 0.33, cx.cg.snap().ps.persistant[PERS_TEAM as usize]);
 
-    let slot = (*cx.cg.snap).ps.clientNum as usize;
+    let slot = cx.cg.snap().ps.clientNum as usize;
     let cent = addr_of_mut!(cx.cg_entities[slot]);
-    let ps = addr_of_mut!((*cx.cg.snap).ps);
+    let ps = addr_of_mut!(cx.cg.snap_mut().ps);
 
     VectorClear(angles.as_mut_ptr());
 
@@ -724,7 +724,7 @@ unsafe fn CG_DrawAttacker(mut cx: Cx, mut y: f32) -> f32 {
     }
 
     let clientNum = cx.cg.predictedPlayerState.persistant[PERS_ATTACKER as usize];
-    if clientNum < 0 || clientNum >= MAX_CLIENTS as c_int || clientNum == (*cx.cg.snap).ps.clientNum {
+    if clientNum < 0 || clientNum >= MAX_CLIENTS as c_int || clientNum == cx.cg.snap().ps.clientNum {
         return y;
     }
 
@@ -753,7 +753,7 @@ unsafe fn CG_DrawAttacker(mut cx: Cx, mut y: f32) -> f32 {
 unsafe fn CG_DrawSnapshot(cx: Cx, y: f32) -> f32 {
     let s = va!(
         c!("time:%i snap:%i cmd:%i"),
-        (*cx.cg.snap).serverTime,
+        cx.cg.snap().serverTime,
         cx.cg.latestSnapshotNum,
         cx.cgs.serverCommandSequence,
     );
@@ -821,7 +821,7 @@ unsafe fn CG_DrawTeamOverlay(mut cx: Cx, mut y: f32, right: qboolean, upper: qbo
     let mut st = [0 as c_char; 16];
     let tw = TINYCHAR_WIDTH as c_int;
     let th = TINYCHAR_HEIGHT as c_int;
-    let myteam = (*cx.cg.snap).ps.persistant[PERS_TEAM as usize];
+    let myteam = cx.cg.snap().ps.persistant[PERS_TEAM as usize];
 
     if cx.cv.cg_drawTeamOverlay.integer == 0 {
         return y;
@@ -1050,7 +1050,7 @@ unsafe fn CG_DrawScores(cx: Cx, mut y: f32) -> f32 {
         let mut w = CG_DrawStrlen(s) * bw + 8;
         x -= w;
         fill(x, w, &color);
-        if (*cx.cg.snap).ps.persistant[PERS_TEAM as usize] == TEAM_BLUE as c_int {
+        if cx.cg.snap().ps.persistant[PERS_TEAM as usize] == TEAM_BLUE as c_int {
             select(x, w);
         }
         CG_DrawBigString(cx, x + 4, c_ftoi(y), s, 1.0);
@@ -1078,7 +1078,7 @@ unsafe fn CG_DrawScores(cx: Cx, mut y: f32) -> f32 {
         w = CG_DrawStrlen(s) * bw + 8;
         x -= w;
         fill(x, w, &color);
-        if (*cx.cg.snap).ps.persistant[PERS_TEAM as usize] == TEAM_RED as c_int {
+        if cx.cg.snap().ps.persistant[PERS_TEAM as usize] == TEAM_RED as c_int {
             select(x, w);
         }
         CG_DrawBigString(cx, x + 4, c_ftoi(y), s, 1.0);
@@ -1111,8 +1111,8 @@ unsafe fn CG_DrawScores(cx: Cx, mut y: f32) -> f32 {
         }
     } else {
         let mut x = 640;
-        let score = (*cx.cg.snap).ps.persistant[PERS_SCORE as usize];
-        let spectator = (*cx.cg.snap).ps.persistant[PERS_TEAM as usize] == TEAM_SPECTATOR as c_int;
+        let score = cx.cg.snap().ps.persistant[PERS_SCORE as usize];
+        let spectator = cx.cg.snap().ps.persistant[PERS_TEAM as usize] == TEAM_SPECTATOR as c_int;
 
         // always show your score in the second box if not in first place
         if s1 != score {
@@ -1166,7 +1166,7 @@ unsafe fn CG_DrawPowerups(mut cx: Cx, mut y: f32) -> f32 {
     let mut sortedTime = [0 as c_int; MAX_POWERUPS as usize];
     let colors = addr_of!(CG_DrawPowerups_colors) as *const [f32; 4];
 
-    let ps = addr_of_mut!((*cx.cg.snap).ps);
+    let ps = addr_of_mut!(cx.cg.snap_mut().ps);
 
     if (*ps).stats[STAT_HEALTH as usize] <= 0 {
         return y;
@@ -1266,7 +1266,7 @@ unsafe fn CG_DrawLowerRight(cx: Cx) {
 /// CG_DrawPickupItem
 #[cfg(not(missionpack))]
 unsafe fn CG_DrawPickupItem(cx: Cx, mut y: c_int) -> c_int {
-    if (*cx.cg.snap).ps.stats[STAT_HEALTH as usize] <= 0 {
+    if cx.cg.snap().ps.stats[STAT_HEALTH as usize] <= 0 {
         return y;
     }
 
@@ -1348,7 +1348,7 @@ unsafe fn CG_DrawTeamInfo(mut cx: Cx) {
         w += tw * 2;
         let _ = w;
 
-        let team = (*cx.cg.snap).ps.persistant[PERS_TEAM as usize];
+        let team = cx.cg.snap().ps.persistant[PERS_TEAM as usize];
         if team == TEAM_RED as c_int {
             hcolor = [1.0, 0.0, 0.0, 0.33];
         } else if team == TEAM_BLUE as c_int {
@@ -1385,7 +1385,7 @@ unsafe fn CG_DrawTeamInfo(mut cx: Cx) {
 /// CG_DrawHoldableItem
 #[cfg(not(missionpack))]
 unsafe fn CG_DrawHoldableItem(cx: Cx) {
-    let value = (*cx.cg.snap).ps.stats[STAT_HOLDABLE_ITEM as usize];
+    let value = cx.cg.snap().ps.stats[STAT_HOLDABLE_ITEM as usize];
     if value != 0 {
         CG_RegisterItemVisuals(cx, value);
         CG_DrawPic(
@@ -1505,18 +1505,18 @@ pub unsafe extern "C-unwind" fn CG_AddLagometerFrameInfo(mut cx: Cx) {
 /// ping time and the number of snapshots that were dropped before it.
 ///
 /// Pass NULL for a dropped packet.
-pub unsafe extern "C-unwind" fn CG_AddLagometerSnapshotInfo(mut cx: Cx, snap: *mut snapshot_t) {
+pub unsafe fn CG_AddLagometerSnapshotInfo(mut cx: Cx, snap: Option<(c_int, c_int)>) {
     let k = (cx.lagometer.snapshotCount & (LAG_SAMPLES - 1)) as usize;
     // dropped packet
-    if snap.is_null() {
+    let Some((ping, snapFlags)) = snap else {
         cx.lagometer.snapshotSamples[k] = -1;
         cx.lagometer.snapshotCount = cx.lagometer.snapshotCount.wrapping_add(1);
         return;
-    }
+    };
 
     // add this snapshot's info
-    cx.lagometer.snapshotSamples[k] = (*snap).ping;
-    cx.lagometer.snapshotFlags[k] = (*snap).snapFlags;
+    cx.lagometer.snapshotSamples[k] = ping;
+    cx.lagometer.snapshotFlags[k] = snapFlags;
     cx.lagometer.snapshotCount = cx.lagometer.snapshotCount.wrapping_add(1);
 }
 
@@ -1528,7 +1528,7 @@ unsafe fn CG_DrawDisconnect(cx: Cx) {
     // draw the phone jack if we are completely past our buffers
     let cmdNum = trap_GetCurrentCmdNumber().wrapping_sub(CMD_BACKUP as c_int).wrapping_add(1);
     trap_GetUserCmd(cmdNum, &mut cmd);
-    if cmd.serverTime <= (*cx.cg.snap).ps.commandTime || cmd.serverTime > cx.cg.time {
+    if cmd.serverTime <= cx.cg.snap().ps.commandTime || cmd.serverTime > cx.cg.time {
         // special check for map_restart // bk 0102165 - FIXME
         return;
     }
@@ -1807,7 +1807,7 @@ unsafe fn CG_DrawCrosshair(cx: Cx) {
         return;
     }
 
-    if (*cx.cg.snap).ps.persistant[PERS_TEAM as usize] == TEAM_SPECTATOR as c_int {
+    if cx.cg.snap().ps.persistant[PERS_TEAM as usize] == TEAM_SPECTATOR as c_int {
         return;
     }
 
@@ -1875,7 +1875,7 @@ unsafe fn CG_ScanForCrosshairEntity(mut cx: Cx) {
         vec3_origin.as_ptr(),
         vec3_origin.as_ptr(),
         end.as_ptr(),
-        (*cx.cg.snap).ps.clientNum,
+        cx.cg.snap().ps.clientNum,
         (CONTENTS_SOLID | CONTENTS_BODY) as c_int,
     );
     if trace.entityNum >= MAX_CLIENTS as c_int {
@@ -2092,14 +2092,14 @@ unsafe fn CG_DrawIntermission(mut cx: Cx) {
 
 /// CG_DrawFollow
 unsafe fn CG_DrawFollow(cx: Cx) -> qboolean {
-    if (*cx.cg.snap).ps.pm_flags & PMF_FOLLOW as c_int == 0 {
+    if cx.cg.snap().ps.pm_flags & PMF_FOLLOW as c_int == 0 {
         return qfalse;
     }
     let color: vec4_t = [1.0, 1.0, 1.0, 1.0];
 
     CG_DrawBigString(cx, 320 - 9 * 8, 24, c!("following"), 1.0);
 
-    let name = cx.cgs.clientinfo[(*cx.cg.snap).ps.clientNum as usize].name.as_ptr();
+    let name = cx.cgs.clientinfo[cx.cg.snap().ps.clientNum as usize].name.as_ptr();
 
     let x = (0.5 * (640 - GIANT_WIDTH as c_int * CG_DrawStrlen(name)) as f64) as f32;
 
@@ -2139,7 +2139,7 @@ unsafe fn CG_DrawAmmoWarning(cx: Cx) {
 unsafe fn CG_DrawProxWarning(mut cx: Cx) {
     let mut s = [0 as c_char; 32];
 
-    if (*cx.cg.snap).ps.eFlags & EF_TICKING as c_int == 0 {
+    if cx.cg.snap().ps.eFlags & EF_TICKING as c_int == 0 {
         cx.proxTime = 0;
         return;
     }
@@ -2373,18 +2373,18 @@ unsafe fn CG_Draw2D(mut cx: Cx) {
         return;
     }
 
-    if (*cx.cg.snap).ps.pm_type == PM_INTERMISSION as c_int {
+    if cx.cg.snap().ps.pm_type == PM_INTERMISSION as c_int {
         CG_DrawIntermission(cx);
         return;
     }
 
-    if (*cx.cg.snap).ps.persistant[PERS_TEAM as usize] == TEAM_SPECTATOR as c_int {
+    if cx.cg.snap().ps.persistant[PERS_TEAM as usize] == TEAM_SPECTATOR as c_int {
         CG_DrawSpectator(cx);
         CG_DrawCrosshair(cx);
         CG_DrawCrosshairNames(cx);
     } else {
         // don't draw any status if dead or the scoreboard is being explicitly shown
-        if cx.cg.showScores == 0 && (*cx.cg.snap).ps.stats[STAT_HEALTH as usize] > 0 {
+        if cx.cg.showScores == 0 && cx.cg.snap().ps.stats[STAT_HEALTH as usize] > 0 {
             #[cfg(missionpack)]
             if cx.cv.cg_drawStatus.integer != 0 {
                 Menu_PaintAll();
@@ -2451,14 +2451,14 @@ unsafe fn CG_DrawTourneyScoreboard(cx: Cx) {
 /// CG_DrawActive: perform all drawing needed to completely fill the screen
 pub unsafe extern "C-unwind" fn CG_DrawActive(mut cx: Cx, stereoView: stereoFrame_t) {
     // optionally draw the info screen instead
-    if cx.cg.snap.is_null() {
+    if cx.cg.snap.is_none() {
         CG_DrawInformation(cx);
         return;
     }
 
     // optionally draw the tournement scoreboard instead
-    if (*cx.cg.snap).ps.persistant[PERS_TEAM as usize] == TEAM_SPECTATOR as c_int
-        && ((*cx.cg.snap).ps.pm_flags & PMF_SCOREBOARD as c_int) != 0
+    if cx.cg.snap().ps.persistant[PERS_TEAM as usize] == TEAM_SPECTATOR as c_int
+        && (cx.cg.snap().ps.pm_flags & PMF_SCOREBOARD as c_int) != 0
     {
         CG_DrawTourneyScoreboard(cx);
         return;

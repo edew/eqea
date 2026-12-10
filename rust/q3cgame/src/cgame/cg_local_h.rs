@@ -97,7 +97,8 @@ pub struct lerpFrame_t {
     pub pitching: qboolean,
     /// may include ANIM_TOGGLEBIT
     pub animationNumber: c_int,
-    pub animation: *mut animation_t,
+    /// in the clientInfo_t's animations
+    pub animation: Idx,
     /// time when the first frame of the animation will be exact
     pub animationTime: c_int,
 }
@@ -164,8 +165,6 @@ pub type centity_t = centity_s;
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct markPoly_s {
-    pub prevMark: *mut markPoly_s,
-    pub nextMark: *mut markPoly_s,
     pub time: c_int,
     pub markShader: qhandle_t,
     /// fade alpha instead of rgb
@@ -215,8 +214,6 @@ pub type leBounceSoundType_t = c_int;
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct localEntity_s {
-    pub prev: *mut localEntity_s,
-    pub next: *mut localEntity_s,
     pub leType: leType_t,
     pub leFlags: c_int,
     pub startTime: c_int,
@@ -329,7 +326,8 @@ pub struct clientInfo_t {
 #[derive(Copy, Clone)]
 pub struct weaponInfo_s {
     pub registered: qboolean,
-    pub item: *mut gitem_t,
+    /// in bg_itemlist
+    pub item: Idx,
     /// the hands don't actually draw, they just position the weapon
     pub handsModel: qhandle_t,
     pub weaponModel: qhandle_t,
@@ -400,10 +398,10 @@ pub struct cg_t {
     pub latestSnapshotNum: c_int,
     /// the time from latestSnapshotNum, so we don't need to read the snapshot yet
     pub latestSnapshotTime: c_int,
-    /// cg.snap->serverTime <= cg.time
-    pub snap: *mut snapshot_t,
-    /// cg.nextSnap->serverTime > cg.time, or NULL
-    pub nextSnap: *mut snapshot_t,
+    /// the slot of activeSnapshots: cg.snap->serverTime <= cg.time
+    pub snap: Idx,
+    /// the slot of activeSnapshots: cg.nextSnap->serverTime > cg.time, or none
+    pub nextSnap: Idx,
     pub activeSnapshots: [snapshot_t; 2usize],
     /// (float)( cg.time - cg.frame->serverTime ) / (cg.nextFrame->serverTime - cg.frame->serverTime)
     pub frameInterpolation: f32,
@@ -562,6 +560,24 @@ pub struct cg_t {
     pub testModelEntity: refEntity_t,
     pub testModelName: [c_char; 64usize],
     pub testGun: qboolean,
+}
+
+impl cg_t {
+    /// cg.snap (which the C dereferenced unchecked once a 3D view was up).
+    #[inline]
+    pub fn snap(&self) -> &snapshot_t {
+        &self.activeSnapshots[self.snap.get().expect("cg.snap is NULL")]
+    }
+
+    #[inline]
+    pub fn snap_mut(&mut self) -> &mut snapshot_t {
+        &mut self.activeSnapshots[self.snap.get().expect("cg.snap is NULL")]
+    }
+
+    #[inline]
+    pub fn next_snap(&self) -> &snapshot_t {
+        &self.activeSnapshots[self.nextSnap.get().expect("cg.nextSnap is NULL")]
+    }
 }
 /// all of the model, shader, and sound references that are
 /// loaded at gamestate time are stored in cgMedia_t

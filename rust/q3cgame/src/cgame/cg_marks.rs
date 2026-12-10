@@ -36,32 +36,7 @@ This is called at startup and for tournement restarts
 */
 pub unsafe extern "C-unwind" fn CG_InitMarkPolys(mut cx: Cx) {
     memset(addr_of_mut!(cx.cg_markPolys) as *mut c_void, 0, size_of::<[markPoly_t; MAX_MARK_POLYS as usize]>());
-
-    cx.cg_activeMarkPolys.nextMark = addr_of_mut!(cx.cg_activeMarkPolys);
-    cx.cg_activeMarkPolys.prevMark = addr_of_mut!(cx.cg_activeMarkPolys);
-    cx.cg_freeMarkPolys = addr_of_mut!(cx.cg_markPolys) as *mut markPoly_t;
-    for i in 0..(MAX_MARK_POLYS - 1) as usize {
-        cx.cg_markPolys[i].nextMark = addr_of_mut!(cx.cg_markPolys[i + 1]);
-    }
-}
-
-/*
-==================
-CG_FreeMarkPoly
-==================
-*/
-pub unsafe extern "C-unwind" fn CG_FreeMarkPoly(mut cx: Cx, le: *mut markPoly_t) {
-    if (*le).prevMark.is_null() {
-        cg_error!(c!("CG_FreeLocalEntity: not active"));
-    }
-
-    // remove from the doubly linked active list
-    (*(*le).prevMark).nextMark = (*le).nextMark;
-    (*(*le).nextMark).prevMark = (*le).prevMark;
-
-    // the free list is only singly linked
-    (*le).nextMark = cx.cg_freeMarkPolys;
-    cx.cg_freeMarkPolys = le;
+    cx.cg_markPolyList = ListPool::new();
 }
 
 /*
@@ -72,29 +47,21 @@ Will allways succeed, even if it requires freeing an old active mark
 ===================
 */
 pub unsafe extern "C-unwind" fn CG_AllocMark(mut cx: Cx) -> *mut markPoly_t {
-    let le: *mut markPoly_t;
-    let time: c_int;
-
-    if cx.cg_freeMarkPolys.is_null() {
+    if !cx.cg_markPolyList.has_free() {
         // no free entities, so free the one at the end of the chain
         // remove the oldest active entity
-        time = (*cx.cg_activeMarkPolys.prevMark).time;
-        while !cx.cg_activeMarkPolys.prevMark.is_null() && time == (*cx.cg_activeMarkPolys.prevMark).time {
-            CG_FreeMarkPoly(cx, cx.cg_activeMarkPolys.prevMark);
+        let time = cx.cg_markPolys[cx.cg_markPolyList.oldest().unwrap()].time;
+        while let Some(o) = cx.cg_markPolyList.oldest() {
+            if cx.cg_markPolys[o].time != time {
+                break;
+            }
+            cx.cg_markPolyList.free(o);
         }
     }
 
-    le = cx.cg_freeMarkPolys;
-    cx.cg_freeMarkPolys = (*cx.cg_freeMarkPolys).nextMark;
-
-    memset(le as *mut c_void, 0, size_of::<markPoly_t>());
-
-    // link into the active list
-    (*le).nextMark = cx.cg_activeMarkPolys.nextMark;
-    (*le).prevMark = addr_of_mut!(cx.cg_activeMarkPolys);
-    (*cx.cg_activeMarkPolys.nextMark).prevMark = le;
-    cx.cg_activeMarkPolys.nextMark = le;
-    le
+    let i = cx.cg_markPolyList.alloc().unwrap();
+    cx.cg_markPolys[i] = std::mem::zeroed();
+    addr_of_mut!(cx.cg_markPolys[i])
 }
 
 /*
@@ -239,8 +206,6 @@ const MARK_TOTAL_TIME: c_int = 10000;
 const MARK_FADE_TIME: c_int = 1000;
 
 pub unsafe extern "C-unwind" fn CG_AddMarks(mut cx: Cx) {
-    let mut mp: *mut markPoly_t;
-    let mut next: *mut markPoly_t;
     let mut t: c_int;
     let mut fade: c_int;
 
@@ -248,16 +213,16 @@ pub unsafe extern "C-unwind" fn CG_AddMarks(mut cx: Cx) {
         return;
     }
 
-    mp = cx.cg_activeMarkPolys.nextMark;
-    while mp != addr_of_mut!(cx.cg_activeMarkPolys) {
+    let mut i = cx.cg_markPolyList.newest();
+    while let Some(n) = i {
         // grab next now, so if the local entity is freed we
         // still have it
-        next = (*mp).nextMark;
+        i = cx.cg_markPolyList.older(n);
+        let mp = addr_of_mut!(cx.cg_markPolys[n]);
 
         // see if it is time to completely remove it
         if cx.cg.time > (*mp).time.wrapping_add(MARK_TOTAL_TIME) {
-            CG_FreeMarkPoly(cx, mp);
-            mp = next;
+            cx.cg_markPolyList.free(n);
             continue;
         }
 
@@ -296,7 +261,6 @@ pub unsafe extern "C-unwind" fn CG_AddMarks(mut cx: Cx) {
         }
 
         trap_R_AddPolyToScene((*mp).markShader, &(&(*mp).verts)[..(*mp).poly.numVerts as usize]);
-        mp = next;
     }
 }
 
@@ -305,8 +269,6 @@ pub unsafe extern "C-unwind" fn CG_AddMarks(mut cx: Cx) {
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct particle_s {
-    pub next: *mut particle_s,
-
     pub time: f32,
     pub endtime: f32,
 
@@ -387,17 +349,7 @@ pub unsafe extern "C-unwind" fn CG_ClearParticles(mut cx: Cx) {
 
     memset(addr_of_mut!(cx.particles) as *mut c_void, 0, size_of::<[cparticle_t; MAX_PARTICLES]>());
 
-    cx.free_particles = addr_of_mut!(cx.particles[0]);
-    cx.active_particles = null_mut();
-
-    let base = addr_of_mut!(cx.particles) as *mut cparticle_t;
-    i = 0;
-    while i < cx.cl_numparticles {
-        (*base.offset(i as isize)).next = base.offset(i as isize + 1);
-        (*base.offset(i as isize)).type_ = 0;
-        i += 1;
-    }
-    (*base.offset(cx.cl_numparticles as isize - 1)).next = null_mut();
+    cx.particleList = ListPool::new();
 
     // Ridah, init the shaderAnims
     i = 0;
@@ -454,7 +406,7 @@ pub unsafe extern "C-unwind" fn CG_AddParticleToScene(cx: Cx, p: *mut cparticle_
     height = (*p).height + ratio * ((*p).endheight - (*p).height);
 
     // if we are "inside" this sprite, don't draw
-    if (Distance((*cx.cg.snap).ps.origin.as_ptr(), org) as f64) < width as f64 / 1.5 {
+    if (Distance(cx.cg.snap().ps.origin.as_ptr(), org) as f64) < width as f64 / 1.5 {
         return;
     }
 
@@ -531,9 +483,9 @@ unsafe fn sprite_quad(
 
 /// Puts a particle back on the free list.
 #[inline(always)]
-unsafe fn free_particle(mut cx: Cx, p: *mut cparticle_t) {
-    (*p).next = cx.free_particles;
-    cx.free_particles = p;
+unsafe fn free_particle(mut cx: Cx, n: usize) {
+    cx.particleList.free(n);
+    let p = addr_of_mut!(cx.particles[n]);
     (*p).type_ = 0;
     (*p).color = 0;
     (*p).alpha = 0.0;
@@ -545,14 +497,10 @@ CG_AddParticles
 ===============
 */
 pub unsafe extern "C-unwind" fn CG_AddParticles(mut cx: Cx) {
-    let mut p: *mut cparticle_t;
-    let mut next: *mut cparticle_t;
     let mut alpha: f32;
     let mut time: f32;
     let mut time2: f32;
     let mut org: vec3_t = [0.0; 3];
-    let mut active: *mut cparticle_t;
-    let mut tail: *mut cparticle_t;
 
     if cx.initparticles == 0 {
         CG_ClearParticles(cx);
@@ -561,37 +509,24 @@ pub unsafe extern "C-unwind" fn CG_AddParticles(mut cx: Cx) {
     VectorCopy(cx.cg.refdef.viewaxis[1].as_ptr(), gv!(cx.pvright));
     VectorCopy(cx.cg.refdef.viewaxis[2].as_ptr(), gv!(cx.pvup));
 
-    active = null_mut();
-    tail = null_mut();
-
-    p = cx.active_particles;
-    while !p.is_null() {
-        next = (*p).next;
+    let mut i = cx.particleList.newest();
+    while let Some(n) = i {
+        i = cx.particleList.older(n);
+        let p = addr_of_mut!(cx.particles[n]);
 
         time = ((cx.cg.time as f32 - (*p).time) as f64 * 0.001) as f32;
 
         alpha = (*p).alpha + time * (*p).alphavel;
         if alpha <= 0.0 {
             // faded out
-            free_particle(cx, p);
-            p = next;
+            free_particle(cx, n);
             continue;
         }
 
         // every particle is a P_ANIM one
         if cx.cg.time as f32 > (*p).endtime {
-            free_particle(cx, p);
-            p = next;
+            free_particle(cx, n);
             continue;
-        }
-
-        (*p).next = null_mut();
-        if tail.is_null() {
-            tail = p;
-            active = p;
-        } else {
-            (*tail).next = p;
-            tail = p;
         }
 
         if alpha > 1.0 {
@@ -605,26 +540,19 @@ pub unsafe extern "C-unwind" fn CG_AddParticles(mut cx: Cx) {
         org[2] = (*p).org[2] + (*p).vel[2] * time + (*p).accel[2] * time2;
 
         CG_AddParticleToScene(cx, p, org.as_mut_ptr(), alpha);
-        p = next;
     }
-
-    cx.active_particles = active;
 }
 
-/// Takes a particle off the free list onto the active one: the start of
-/// every particle spawner (`p = free_particles; free_particles = p->next;
-/// p->next = active_particles; active_particles = p;`). None when there is
-/// no free one.
+/// Takes a particle off the free list onto the front of the active one:
+/// the start of every particle spawner. None when there is no free one,
+/// or before CG_ClearParticles has made the lists.
 #[inline(always)]
 unsafe fn take_particle(mut cx: Cx) -> Option<*mut cparticle_t> {
-    if cx.free_particles.is_null() {
+    if cx.initparticles == 0 {
         return None;
     }
-    let p = cx.free_particles;
-    cx.free_particles = (*p).next;
-    (*p).next = cx.active_particles;
-    cx.active_particles = p;
-    Some(p)
+    let n = cx.particleList.alloc()?;
+    Some(addr_of_mut!(cx.particles[n]))
 }
 
 /*

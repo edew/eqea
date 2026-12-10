@@ -179,15 +179,15 @@ unsafe fn CG_Obituary(mut cx: Cx, ent: *mut entityState_t) {
     }
 
     // check for kill messages from the current clientNum
-    if attacker == (*cx.cg.snap).ps.clientNum {
+    if attacker == cx.cg.snap().ps.clientNum {
         let s: *mut c_char;
 
         if cx.cgs.gametype < GT_TEAM {
             s = va!(
                 c!("You fragged %s\n%s place with %i"),
                 targetName.as_ptr(),
-                CG_PlaceString(cx, (*cx.cg.snap).ps.persistant[PERS_RANK as usize].wrapping_add(1)),
-                (*cx.cg.snap).ps.persistant[PERS_SCORE as usize],
+                CG_PlaceString(cx, cx.cg.snap().ps.persistant[PERS_RANK as usize].wrapping_add(1)),
+                cx.cg.snap().ps.persistant[PERS_SCORE as usize],
             );
         } else {
             s = va!(c!("You fragged %s"), targetName.as_ptr());
@@ -210,7 +210,7 @@ unsafe fn CG_Obituary(mut cx: Cx, ent: *mut entityState_t) {
         Q_strncpyz(attackerName.as_mut_ptr(), Info_ValueForKey(attackerInfo, c!("n")), 32 - 2);
         strcat(attackerName.as_mut_ptr(), c!("^7"));
         // check for kill messages about the current clientNum
-        if target == (*cx.cg.snap).ps.clientNum {
+        if target == cx.cg.snap().ps.clientNum {
             Q_strncpyz(cx.cg.killerName.as_mut_ptr(), attackerName.as_ptr(), size_of_val(&cx.cg.killerName) as c_int);
         }
     }
@@ -309,7 +309,7 @@ unsafe fn CG_UseItem(mut cx: Cx, cent: *mut centity_t) {
     }
 
     // print a message if the local player
-    if (*es).number == (*cx.cg.snap).ps.clientNum {
+    if (*es).number == cx.cg.snap().ps.clientNum {
         if itemNum == 0 {
             CG_CenterPrint(cx, c!("No item to use"), CENTERPRINT_Y, BIGCHAR_WIDTH);
         } else {
@@ -565,7 +565,7 @@ pub unsafe extern "C-unwind" fn CG_EntityEvent(mut cx: Cx, cent: *mut centity_t,
                 }
                 // if we are interpolating, we don't need to smooth steps
                 if cx.cg.demoPlayback != 0
-                    || ((*cx.cg.snap).ps.pm_flags & PMF_FOLLOW) != 0
+                    || (cx.cg.snap().ps.pm_flags & PMF_FOLLOW) != 0
                     || cx.cv.cg_nopredict.integer != 0
                     || cx.cv.cg_synchronousClients.integer != 0
                 {
@@ -732,7 +732,7 @@ pub unsafe extern "C-unwind" fn CG_EntityEvent(mut cx: Cx, cent: *mut centity_t,
                 }
 
                 // show icon and name on status bar
-                if (*es).number == (*cx.cg.snap).ps.clientNum {
+                if (*es).number == cx.cg.snap().ps.clientNum {
                     CG_ItemPickup(cx, index);
                 }
             }
@@ -754,14 +754,14 @@ pub unsafe extern "C-unwind" fn CG_EntityEvent(mut cx: Cx, cent: *mut centity_t,
                 if !(*item).pickup_sound.is_null() {
                     trap_S_StartSound(
                         None,
-                        (*cx.cg.snap).ps.clientNum,
+                        cx.cg.snap().ps.clientNum,
                         CHAN_AUTO as c_int,
                         trap_S_RegisterSound(cstr((*item).pickup_sound), false),
                     );
                 }
 
                 // show icon and name on status bar
-                if (*es).number == (*cx.cg.snap).ps.clientNum {
+                if (*es).number == cx.cg.snap().ps.clientNum {
                     CG_ItemPickup(cx, index);
                 }
             }
@@ -773,7 +773,7 @@ pub unsafe extern "C-unwind" fn CG_EntityEvent(mut cx: Cx, cent: *mut centity_t,
         EV_NOAMMO => {
             DEBUGNAME!(cx, "EV_NOAMMO");
             //		trap_S_StartSound (NULL, es->number, CHAN_AUTO, cgs.media.noAmmoSound );
-            if (*es).number == (*cx.cg.snap).ps.clientNum {
+            if (*es).number == cx.cg.snap().ps.clientNum {
                 CG_OutOfAmmoChange(cx);
             }
         }
@@ -1019,7 +1019,7 @@ pub unsafe extern "C-unwind" fn CG_EntityEvent(mut cx: Cx, cent: *mut centity_t,
             if cx.cgs.gameSounds[(*es).eventParm as usize] != 0 {
                 trap_S_StartSound(
                     None,
-                    (*cx.cg.snap).ps.clientNum,
+                    cx.cg.snap().ps.clientNum,
                     CHAN_AUTO as c_int,
                     cx.cgs.gameSounds[(*es).eventParm as usize],
                 );
@@ -1027,7 +1027,7 @@ pub unsafe extern "C-unwind" fn CG_EntityEvent(mut cx: Cx, cent: *mut centity_t,
                 s = CG_ConfigString(cx, CS_SOUNDS + (*es).eventParm);
                 trap_S_StartSound(
                     None,
-                    (*cx.cg.snap).ps.clientNum,
+                    cx.cg.snap().ps.clientNum,
                     CHAN_AUTO as c_int,
                     CG_CustomSound(cx, (*es).number, s),
                 );
@@ -1044,7 +1044,7 @@ pub unsafe extern "C-unwind" fn CG_EntityEvent(mut cx: Cx, cent: *mut centity_t,
             // local player sounds are triggered in CG_CheckLocalSounds,
             // so ignore events on the player
             DEBUGNAME!(cx, "EV_PAIN");
-            if (*cent).currentState.number != (*cx.cg.snap).ps.clientNum {
+            if (*cent).currentState.number != cx.cg.snap().ps.clientNum {
                 CG_PainEvent(cx, cent, (*es).eventParm);
             }
         }
@@ -1069,7 +1069,7 @@ pub unsafe extern "C-unwind" fn CG_EntityEvent(mut cx: Cx, cent: *mut centity_t,
         //
         EV_POWERUP_QUAD => {
             DEBUGNAME!(cx, "EV_POWERUP_QUAD");
-            if (*es).number == (*cx.cg.snap).ps.clientNum {
+            if (*es).number == cx.cg.snap().ps.clientNum {
                 cx.cg.powerupActive = PW_QUAD;
                 cx.cg.powerupTime = cx.cg.time;
             }
@@ -1077,7 +1077,7 @@ pub unsafe extern "C-unwind" fn CG_EntityEvent(mut cx: Cx, cent: *mut centity_t,
         }
         EV_POWERUP_BATTLESUIT => {
             DEBUGNAME!(cx, "EV_POWERUP_BATTLESUIT");
-            if (*es).number == (*cx.cg.snap).ps.clientNum {
+            if (*es).number == cx.cg.snap().ps.clientNum {
                 cx.cg.powerupActive = PW_BATTLESUIT;
                 cx.cg.powerupTime = cx.cg.time;
             }
@@ -1085,7 +1085,7 @@ pub unsafe extern "C-unwind" fn CG_EntityEvent(mut cx: Cx, cent: *mut centity_t,
         }
         EV_POWERUP_REGEN => {
             DEBUGNAME!(cx, "EV_POWERUP_REGEN");
-            if (*es).number == (*cx.cg.snap).ps.clientNum {
+            if (*es).number == cx.cg.snap().ps.clientNum {
                 cx.cg.powerupActive = PW_REGEN;
                 cx.cg.powerupTime = cx.cg.time;
             }
@@ -1170,8 +1170,8 @@ unsafe fn CG_GlobalTeamSound(cx: Cx, parm: c_int) {
         // CTF: red team took blue flag, 1FCTF: blue team took the neutral flag
         GTS_RED_TAKEN => {
             // if this player picked up the flag then a sound is played in CG_CheckLocalSounds
-            if (*cx.cg.snap).ps.powerups[PW_BLUEFLAG as usize] != 0
-                || (*cx.cg.snap).ps.powerups[PW_NEUTRALFLAG as usize] != 0
+            if cx.cg.snap().ps.powerups[PW_BLUEFLAG as usize] != 0
+                || cx.cg.snap().ps.powerups[PW_NEUTRALFLAG as usize] != 0
             {
             } else if team == TEAM_BLUE {
                 if onefctf {
@@ -1190,8 +1190,8 @@ unsafe fn CG_GlobalTeamSound(cx: Cx, parm: c_int) {
         // CTF: blue team took the red flag, 1FCTF red team took the neutral flag
         GTS_BLUE_TAKEN => {
             // if this player picked up the flag then a sound is played in CG_CheckLocalSounds
-            if (*cx.cg.snap).ps.powerups[PW_REDFLAG as usize] != 0
-                || (*cx.cg.snap).ps.powerups[PW_NEUTRALFLAG as usize] != 0
+            if cx.cg.snap().ps.powerups[PW_REDFLAG as usize] != 0
+                || cx.cg.snap().ps.powerups[PW_NEUTRALFLAG as usize] != 0
             {
             } else if team == TEAM_RED {
                 if onefctf {
@@ -1263,7 +1263,7 @@ pub unsafe extern "C-unwind" fn CG_CheckEvents(cx: Cx, cent: *mut centity_t) {
     }
 
     // calculate the position at exactly the frame time
-    BG_EvaluateTrajectory(&(*cent).currentState.pos, (*cx.cg.snap).serverTime, (*cent).lerpOrigin.as_mut_ptr());
+    BG_EvaluateTrajectory(&(*cent).currentState.pos, cx.cg.snap().serverTime, (*cent).lerpOrigin.as_mut_ptr());
     CG_SetEntitySoundPosition(cx, cent);
 
     CG_EntityEvent(cx, cent, (*cent).lerpOrigin.as_mut_ptr());

@@ -173,15 +173,15 @@ unsafe fn CG_DrawClientScore(
     }
 
     // highlight your position
-    if (*score).client == (*cx.cg.snap).ps.clientNum {
+    if (*score).client == cx.cg.snap().ps.clientNum {
         let mut hcolor = [0f32; 4];
 
         cx.localClient = qtrue;
 
-        let rank = if (*cx.cg.snap).ps.persistant[PERS_TEAM as usize] == TEAM_SPECTATOR || cx.cgs.gametype >= GT_TEAM {
+        let rank = if cx.cg.snap().ps.persistant[PERS_TEAM as usize] == TEAM_SPECTATOR || cx.cgs.gametype >= GT_TEAM {
             -1
         } else {
-            (*cx.cg.snap).ps.persistant[PERS_RANK as usize] & !RANK_TIED_FLAG
+            cx.cg.snap().ps.persistant[PERS_RANK as usize] & !RANK_TIED_FLAG
         };
         if rank == 0 {
             hcolor[0] = 0.0;
@@ -215,7 +215,7 @@ unsafe fn CG_DrawClientScore(
     CG_DrawBigString(cx, SB_SCORELINE_X + (SB_RATING_WIDTH / 2), y, string.as_ptr(), fade);
 
     // add the "ready" marker for intermission exiting
-    if (*cx.cg.snap).ps.stats[STAT_CLIENTS_READY as usize] & 1i32.wrapping_shl((*score).client as u32) != 0 {
+    if cx.cg.snap().ps.stats[STAT_CLIENTS_READY as usize] & 1i32.wrapping_shl((*score).client as u32) != 0 {
         CG_DrawBigStringColor(cx, iconx, y, c!("READY"), color);
     }
 }
@@ -316,11 +316,11 @@ pub unsafe extern "C-unwind" fn CG_DrawOldScoreboard(mut cx: Cx) -> qboolean {
 
     // current rank
     if cx.cgs.gametype < GT_TEAM {
-        if (*cx.cg.snap).ps.persistant[PERS_TEAM as usize] != TEAM_SPECTATOR {
+        if cx.cg.snap().ps.persistant[PERS_TEAM as usize] != TEAM_SPECTATOR {
             s = va!(
                 c!("%s place with %i"),
-                CG_PlaceString(cx, (*cx.cg.snap).ps.persistant[PERS_RANK as usize] + 1),
-                (*cx.cg.snap).ps.persistant[PERS_SCORE as usize],
+                CG_PlaceString(cx, cx.cg.snap().ps.persistant[PERS_RANK as usize] + 1),
+                cx.cg.snap().ps.persistant[PERS_SCORE as usize],
             );
             w = CG_DrawStrlen(s) * BIGCHAR_WIDTH;
             x = (SCREEN_WIDTH - w) / 2;
@@ -400,7 +400,7 @@ pub unsafe extern "C-unwind" fn CG_DrawOldScoreboard(mut cx: Cx) -> qboolean {
         let mut i: c_int = 0;
         while i < cx.cg.numScores {
             let score = (addr_of_mut!(cx.cg.scores) as *mut score_t).offset(i as isize);
-            if (*score).client == (*cx.cg.snap).ps.clientNum {
+            if (*score).client == cx.cg.snap().ps.clientNum {
                 CG_DrawClientScore(cx, y, score, fadeColor, fade, (lineHeight == SB_NORMAL_HEIGHT) as qboolean);
                 break;
             }

@@ -171,6 +171,7 @@ pub use q3types as __q3types;
 pub mod cvar;
 pub mod error;
 pub mod global;
+pub mod index;
 pub mod libc;
 pub mod q_math;
 pub mod q_shared;

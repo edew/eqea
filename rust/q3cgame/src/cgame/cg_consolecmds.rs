@@ -189,10 +189,10 @@ unsafe fn sorted_team_player(cx: Cx, i: c_int) -> c_int {
 //
 #[cfg(missionpack)]
 unsafe extern "C-unwind" fn CG_NextOrder_f(mut cx: Cx) {
-    let ci = (addr_of_mut!(cx.cgs.clientinfo) as *mut clientInfo_t).offset((*cx.cg.snap).ps.clientNum as isize);
+    let ci = (addr_of_mut!(cx.cgs.clientinfo) as *mut clientInfo_t).offset(cx.cg.snap().ps.clientNum as isize);
     if !ci.is_null() {
         if (*ci).teamLeader == 0
-            && sorted_team_player(cx, cx.cv.cg_currentSelectedPlayer.integer) != (*cx.cg.snap).ps.clientNum
+            && sorted_team_player(cx, cx.cv.cg_currentSelectedPlayer.integer) != cx.cg.snap().ps.clientNum
         {
             return;
         }

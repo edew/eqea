@@ -458,7 +458,7 @@ pub unsafe extern "C-unwind" fn CG_LastAttacker(cx: Cx) -> c_int {
     if cx.cg.attackerTime == 0 {
         return -1;
     }
-    (*cx.cg.snap).ps.persistant[PERS_ATTACKER as usize]
+    cx.cg.snap().ps.persistant[PERS_ATTACKER as usize]
 }
 
 /// CG_Printf (cg_printf!)
@@ -1544,7 +1544,7 @@ mod mp {
 
     pub unsafe extern "C-unwind" fn CG_SetScoreSelection(mut cx: Cx, p: *mut c_void) {
         let menu = p as *mut menuDef_t;
-        let ps = addr_of_mut!((*cx.cg.snap).ps);
+        let ps = addr_of_mut!(cx.cg.snap_mut().ps);
         let mut red = 0;
         let mut blue = 0;
         for i in 0..cx.cg.numScores.max(0) {
@@ -1653,7 +1653,7 @@ mod mp {
                 }
                 2 => {
                     // the shift wraps as x86's (see the module comment)
-                    if (*cx.cg.snap).ps.stats[STAT_CLIENTS_READY as usize] & 1i32.wrapping_shl((*sp).client as u32) != 0
+                    if cx.cg.snap().ps.stats[STAT_CLIENTS_READY as usize] & 1i32.wrapping_shl((*sp).client as u32) != 0
                     {
                         return c!("Ready");
                     }
