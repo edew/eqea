@@ -17,6 +17,7 @@ use std::sync::LazyLock;
 use crate::huffman::{get_bit, put_bit, Huff, Huffman};
 use crate::sys::{entityState_t, msg_t, playerState_t, usercmd_t};
 use q3shared::c_ftoi;
+use q3shared::global::Global;
 
 const ERR_FATAL: c_int = 0;
 const ERR_DROP: c_int = 1;
@@ -312,9 +313,24 @@ pub fn MSG_ReadLong(msg: &mut msg_t) -> c_int {
 }
 
 /// The C returns its strings in static buffers, valid until the next call.
-static mut STRING: [u8; MAX_STRING_CHARS] = [0; MAX_STRING_CHARS];
-static mut BIG_STRING: [u8; BIG_INFO_STRING] = [0; BIG_INFO_STRING];
-static mut STRING_LINE: [u8; MAX_STRING_CHARS] = [0; MAX_STRING_CHARS];
+struct MsgStrings {
+    string: [u8; MAX_STRING_CHARS],
+    big_string: [u8; BIG_INFO_STRING],
+    string_line: [u8; MAX_STRING_CHARS],
+}
+
+static STRINGS: Global<MsgStrings> = Global::new(MsgStrings {
+    string: [0; MAX_STRING_CHARS],
+    big_string: [0; BIG_INFO_STRING],
+    string_line: [0; MAX_STRING_CHARS],
+});
+
+/// The string buffers; reading a string calls nothing that comes back.
+#[inline(always)]
+fn strings() -> &'static mut MsgStrings {
+    // SAFETY: the engine's thread only; each borrow ends with the read
+    unsafe { STRINGS.get() }
+}
 
 /// Read up to a NUL (or newline) into `out`, with '%' and optionally bytes
 /// above 127 replaced by '.'.
@@ -346,19 +362,19 @@ fn read_string(msg: &mut msg_t, out: &mut [u8], high_to_dot: bool, newline_ends:
 pub fn MSG_ReadString(msg: &mut msg_t) -> *mut c_char {
     // SAFETY: the engine reads messages on one thread, and no reference to
     // the buffer outlives the call
-    read_string(msg, unsafe { &mut *(&raw mut STRING) }, true, false)
+    read_string(msg, &mut strings().string, true, false)
 }
 
 /// As MSG_ReadString, up to BIG_INFO_STRING, keeping bytes above 127.
 pub fn MSG_ReadBigString(msg: &mut msg_t) -> *mut c_char {
     // SAFETY: as MSG_ReadString
-    read_string(msg, unsafe { &mut *(&raw mut BIG_STRING) }, false, false)
+    read_string(msg, &mut strings().big_string, false, false)
 }
 
 /// As MSG_ReadString, ending at a newline too, keeping bytes above 127.
 pub fn MSG_ReadStringLine(msg: &mut msg_t) -> *mut c_char {
     // SAFETY: as MSG_ReadString
-    read_string(msg, unsafe { &mut *(&raw mut STRING_LINE) }, false, true)
+    read_string(msg, &mut strings().string_line, false, true)
 }
 
 pub fn MSG_ReadData(msg: &mut msg_t, data: &mut [u8]) {
