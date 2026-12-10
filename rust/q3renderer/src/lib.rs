@@ -41,31 +41,30 @@
 #[macro_use]
 extern crate q3shared;
 
-pub mod types;
+pub(crate) mod types;
 #[macro_use]
-pub mod shared;
-pub mod platform;
+pub(crate) mod shared;
+pub(crate) mod platform;
 
-pub mod imagefile;
-pub mod tr_backend;
-pub mod tr_bsp;
-pub mod tr_cmds;
-pub mod tr_curve;
-pub mod tr_flares;
-pub mod tr_font;
-pub mod tr_image;
+pub(crate) mod imagefile;
+pub(crate) mod tr_backend;
+pub(crate) mod tr_bsp;
+pub(crate) mod tr_cmds;
+pub(crate) mod tr_curve;
+pub(crate) mod tr_font;
+pub(crate) mod tr_image;
 pub mod tr_init;
-pub mod tr_light;
-pub mod tr_main;
-pub mod tr_marks;
-pub mod tr_mesh;
-pub mod tr_model;
-pub mod tr_noise;
-pub mod tr_scene;
-pub mod tr_shade;
-pub mod tr_shade_calc;
-pub mod tr_shader;
-pub mod tr_shadows;
-pub mod tr_sky;
-pub mod tr_surface;
-pub mod tr_world;
+pub(crate) mod tr_light;
+pub(crate) mod tr_main;
+pub(crate) mod tr_marks;
+pub(crate) mod tr_mesh;
+pub(crate) mod tr_model;
+pub(crate) mod tr_noise;
+pub(crate) mod tr_scene;
+pub(crate) mod tr_shade;
+pub(crate) mod tr_shade_calc;
+pub(crate) mod tr_shader;
+pub(crate) mod tr_shadows;
+pub(crate) mod tr_sky;
+pub(crate) mod tr_surface;
+pub(crate) mod tr_world;

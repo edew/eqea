@@ -7,27 +7,20 @@
 //! modules (`crate::cl_main::cls`), with the C's names.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
-#![allow(dead_code, clippy::missing_safety_doc)]
+#![allow(clippy::missing_safety_doc)]
 
 use std::ffi::{c_char, c_int, c_void};
 
 pub use crate::types::*;
 pub use q3shared::global::Global;
 pub use q3shared::libc::*;
-pub use q3shared::q_math::{
-    vec3_origin, AngleMod, AngleNormalize180, AngleSubtract, AngleVectors, AnglesToAxis, AxisClear, ClampChar,
-    LerpAngle, MatrixMultiply, PerpendicularVector, Q_acos, VectorNormalize, VectorRotate,
-};
+pub use q3shared::q_math::{ClampChar, Q_acos, VectorNormalize, VectorRotate};
 pub use q3shared::q_shared::{
-    COM_DefaultExtension, COM_Parse, COM_SkipPath, COM_StripExtension, Info_NextPair, Info_RemoveKey,
-    Info_SetValueForKey, Info_Validate, Info_ValueForKey, Q_CleanStr, Q_PrintStrlen, Q_isprint, Q_strcat, Q_stricmp,
-    Q_stricmpn, Q_strlwr, Q_strncmp, Q_strncpyz, Q_strrchr, ShortSwap,
+    COM_DefaultExtension, Info_NextPair, Info_SetValueForKey, Info_ValueForKey, Q_PrintStrlen, Q_strcat, Q_stricmp,
+    Q_strncmp, Q_strncpyz, Q_strrchr, ShortSwap,
 };
 pub use q3shared::{c, c_dtoi, c_ftoi, FloatAsInt};
 pub use std::ptr::{addr_of, addr_of_mut, null, null_mut};
-
-/// The QVM system call handlers' type (VM_Create)
-pub type syscall_t = unsafe extern "C" fn(*mut isize) -> isize;
 
 pub const QTRUE: c_int = 1;
 pub const QFALSE: c_int = 0;
@@ -42,11 +35,10 @@ pub use qcommon::cmd::{
     Cmd_Argv, Cmd_ArgvBuffer, Cmd_Cmd, Cmd_RemoveCommand, Cmd_TokenizeString,
 };
 pub use qcommon::common::{
-    cl_paused, com_cl_running, com_dedicated, com_developer, com_frameMsec, com_frameTime, com_speeds, com_sv_running,
-    com_timescale, com_version, demo_protocols, sv_paused, time_backend, time_frontend, Com_EventLoop, Com_HashKey,
-    Com_Milliseconds, Com_RealTime, CopyString, Field_Clear, Field_CompleteCommand, Hunk_Alloc,
-    Hunk_AllocateTempMemory, Hunk_CheckMark, Hunk_Clear, Hunk_ClearToMark, Hunk_FreeTempMemory, Hunk_MemoryRemaining,
-    Info_Print, S_Malloc, Z_Free, Z_Malloc, Z_TagMalloc,
+    cl_paused, com_cl_running, com_frameTime, com_speeds, com_sv_running, com_timescale, com_version, demo_protocols,
+    sv_paused, time_backend, time_frontend, Com_EventLoop, Com_HashKey, Com_Milliseconds, Com_RealTime, CopyString,
+    Field_Clear, Field_CompleteCommand, Hunk_Alloc, Hunk_AllocateTempMemory, Hunk_Clear, Hunk_ClearToMark,
+    Hunk_FreeTempMemory, Hunk_MemoryRemaining, Info_Print, Z_Free, Z_TagMalloc,
 };
 pub use qcommon::cvar::{
     cvar_modifiedFlags, Cvar_Get, Cvar_InfoString, Cvar_InfoStringBuffer, Cvar_Register, Cvar_Reset, Cvar_Set,
@@ -156,10 +148,6 @@ macro_rules! cs {
 // ---- q_shared.h's inline vector macros ----
 
 #[inline]
-pub fn DotProduct(a: &vec3_t, b: &vec3_t) -> f32 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-#[inline]
 pub fn VectorSubtract(a: &vec3_t, b: &vec3_t, c: &mut vec3_t) {
     c[0] = a[0] - b[0];
     c[1] = a[1] - b[1];
@@ -176,12 +164,6 @@ pub fn VectorCopy(a: &vec3_t, b: &mut vec3_t) {
     b[0] = a[0];
     b[1] = a[1];
     b[2] = a[2];
-}
-#[inline]
-pub fn VectorClear(a: &mut vec3_t) {
-    a[0] = 0.0;
-    a[1] = 0.0;
-    a[2] = 0.0;
 }
 /// q_shared.h's inline VectorLengthSquared
 #[inline]

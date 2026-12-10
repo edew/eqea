@@ -12,7 +12,7 @@
 //!
 //! Found in the C (bounds the port stops at, or where it pins down what
 //! the C leaves to the compiler):
-//! - CL_GetUserCmd, CL_GetParseEntityState, CL_GetSnapshot and
+//! - CL_GetUserCmd, CL_GetSnapshot and
 //!   CL_GetServerCommand subtract the cgame's number from (or a buffer size
 //!   from) a counter in signed int, which overflows for numbers near
 //!   INT_MIN/INT_MAX. The port wraps, as gcc's x86-64 code does.
@@ -148,31 +148,6 @@ pub unsafe fn get_current_cmd_number(ctx: &mut Client) -> c_int {
 
 /*
 ====================
-CL_GetParseEntityState
-====================
-*/
-pub unsafe fn CL_GetParseEntityState(parseEntityNumber: c_int, state: *mut entityState_t) -> c_int {
-    // can't return anything that hasn't been parsed yet
-    if parseEntityNumber >= client!().cl.parseEntitiesNum {
-        com_error!(
-            ERR_DROP as c_int,
-            c!("CL_GetParseEntityState: %i >= %i"),
-            parseEntityNumber,
-            client!().cl.parseEntitiesNum,
-        );
-    }
-
-    // can't return anything that has been overwritten in the circular buffer
-    if parseEntityNumber <= client!().cl.parseEntitiesNum.wrapping_sub(MAX_PARSE_ENTITIES) {
-        return QFALSE;
-    }
-
-    *state = client!().cl.parseEntities[(parseEntityNumber & (MAX_PARSE_ENTITIES - 1)) as usize];
-    QTRUE
-}
-
-/*
-====================
 CL_GetCurrentSnapshotNumber
 ====================
 */
@@ -263,15 +238,6 @@ CL_AddCgameCommand
 */
 pub unsafe fn CL_AddCgameCommand(cmdName: *const c_char) {
     Cmd_AddCommand(cmdName, None);
-}
-
-/*
-=====================
-CL_CgameError
-=====================
-*/
-pub unsafe fn CL_CgameError(string: *const c_char) {
-    com_error!(ERR_DROP as c_int, c!("%s"), string);
 }
 
 /*

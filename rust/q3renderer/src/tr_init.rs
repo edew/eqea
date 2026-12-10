@@ -77,8 +77,6 @@ pub static mut glConfig: glconfig_t = unsafe { zeroed() };
 #[no_mangle]
 pub static mut glState: glstate_t = unsafe { zeroed() };
 
-pub(crate) static r_flareSize: CvarCell = CvarCell::new();
-pub(crate) static r_flareFade: CvarCell = CvarCell::new();
 pub(crate) static r_railWidth: CvarCell = CvarCell::new();
 pub(crate) static r_railCoreWidth: CvarCell = CvarCell::new();
 pub(crate) static r_railSegmentLength: CvarCell = CvarCell::new();
@@ -134,7 +132,6 @@ pub(crate) static r_lightmap: CvarCell = CvarCell::new();
 pub(crate) static r_vertexLight: CvarCell = CvarCell::new();
 pub(crate) static r_uiFullScreen: CvarCell = CvarCell::new();
 pub(crate) static r_shadows: CvarCell = CvarCell::new();
-pub(crate) static r_flares: CvarCell = CvarCell::new();
 #[no_mangle]
 pub static r_mode: CvarCell = CvarCell::new();
 pub(crate) static r_nobind: CvarCell = CvarCell::new();
@@ -984,7 +981,6 @@ pub(crate) unsafe fn R_Register() {
     //
     r_lodCurveError.set(cvar_get(cs!("r_lodCurveError"), cs!("250"), CVAR_ARCHIVE | CVAR_CHEAT));
     r_lodbias.set(cvar_get(cs!("r_lodbias"), cs!("0"), CVAR_ARCHIVE));
-    r_flares.set(cvar_get(cs!("r_flares"), cs!("0"), CVAR_ARCHIVE));
     r_znear.set(cvar_get(cs!("r_znear"), cs!("4"), CVAR_CHEAT));
     AssertCvarRange(r_znear.get(), 0.001f32, 200.0, qtrue);
     r_ignoreGLErrors.set(cvar_get(cs!("r_ignoreGLErrors"), cs!("1"), CVAR_ARCHIVE));
@@ -1023,9 +1019,6 @@ pub(crate) unsafe fn R_Register() {
     r_drawworld.set(cvar_get(cs!("r_drawworld"), cs!("1"), CVAR_CHEAT));
     r_lightmap.set(cvar_get(cs!("r_lightmap"), cs!("0"), 0));
     r_portalOnly.set(cvar_get(cs!("r_portalOnly"), cs!("0"), CVAR_CHEAT));
-
-    r_flareSize.set(cvar_get(cs!("r_flareSize"), cs!("40"), CVAR_CHEAT));
-    r_flareFade.set(cvar_get(cs!("r_flareFade"), cs!("7"), CVAR_CHEAT));
 
     cvar_get(cs!("r_showSmp"), cs!("0"), CVAR_CHEAT); // unused, as r_smp
     r_skipBackEnd.set(cvar_get(cs!("r_skipBackEnd"), cs!("0"), CVAR_CHEAT));

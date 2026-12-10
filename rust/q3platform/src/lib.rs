@@ -43,11 +43,11 @@ pub mod sys {
     };
 }
 
-pub mod engine;
+pub(crate) mod engine;
 pub mod host;
 pub mod linux_common;
 pub mod linux_signals;
 pub mod modules;
 pub mod unix_main;
-pub mod unix_net;
-pub mod unix_shared;
+pub(crate) mod unix_net;
+pub(crate) mod unix_shared;

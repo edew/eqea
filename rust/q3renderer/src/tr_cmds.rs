@@ -83,14 +83,6 @@ pub(crate) unsafe fn R_PerformanceCounters(r: &mut Renderer) {
         }
     } else if r_speeds.get().integer() == 5 {
         ri_printf!(PRINT_ALL, "zFar: %.0f\n", r.tr.viewParms.zFar as f64);
-    } else if r_speeds.get().integer() == 6 {
-        ri_printf!(
-            PRINT_ALL,
-            "flare adds:%i tests:%i renders:%i\n",
-            r.backEnd.pc.c_flareAdds,
-            r.backEnd.pc.c_flareTests,
-            r.backEnd.pc.c_flareRenders
-        );
     }
 
     Com_Memset(addr_of_mut!(r.tr.pc) as *mut c_void, 0, size_of::<frontEndCounters_t>());

@@ -8,18 +8,16 @@
 //! - f32 stays f32. Where the C mixes in a double (`sin`, `sqrt`, `floor`,
 //!   `atan2`, `M_PI`, a `0.5` literal without `f`, a double variable),
 //!   widen to f64 at the same point and narrow (`as f32`) where the C
-//!   stores to a float. The `_d` forms of VectorScale/VectorMA are for a
-//!   double scale.
+//!   stores to a float. VectorMA_d is VectorMA with a double scale.
 //! - `(int)f` is `myftol`/`c_ftoi` (f32) or `c_dtoi` (f64), never `as i32`.
 //! - int arithmetic wraps (`wrapping_*`) where it can overflow.
 //! - `ri.Error` does not return (it longjmps): `ri_error!` has type `!`.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
-#![allow(dead_code)]
 
-pub use std::ffi::{c_char, c_double, c_float, c_int, c_long, c_short, c_uchar, c_uint, c_ulong, c_ushort, c_void};
-pub use std::mem::{size_of, transmute, zeroed};
-pub use std::ptr::{addr_of, addr_of_mut, null, null_mut};
+pub use std::ffi::{c_char, c_int, c_long, c_short, c_uchar, c_uint, c_ulong, c_void};
+pub use std::mem::{size_of, zeroed};
+pub use std::ptr::{addr_of, addr_of_mut, null_mut};
 
 pub use crate::platform::*;
 pub use crate::types::*;
@@ -47,11 +45,8 @@ pub unsafe fn Com_Memset(dest: *mut c_void, val: c_int, count: usize) {
 pub const PRINT_ALL: c_int = 0;
 pub const PRINT_DEVELOPER: c_int = 1;
 pub const PRINT_WARNING: c_int = 2;
-pub const PRINT_ERROR: c_int = 3;
 pub const ERR_FATAL: c_int = 0;
 pub const ERR_DROP: c_int = 1;
-pub const ERR_SERVERDISCONNECT: c_int = 2;
-pub const ERR_DISCONNECT: c_int = 3;
 
 pub const RAND_MAX: c_int = 0x7fffffff;
 pub const M_PI: f64 = std::f64::consts::PI;
@@ -133,7 +128,7 @@ macro_rules! RB_CHECKOVERFLOW {
 // gives a `float *` (`Fp`): `&v`, `&mut v`, raw pointers, `addr_of_mut!(v)`
 // (use the raw forms when an argument aliases another, as in
 // `VectorAdd(a, b, a)`). The C's arithmetic types matter: a macro given a
-// `double` scale computes in double, so those have `_d` forms.
+// `double` scale computes in double (VectorMA_d).
 
 /// Anything the C would pass as a `float *` (a vec3_t, vec4_t, ...)
 pub trait Fp {
@@ -221,14 +216,6 @@ pub unsafe fn VectorScale(v: impl Fp, s: f32, o: impl Fp) {
     *o.add(1) = *v.add(1) * s;
     *o.add(2) = *v.add(2) * s;
 }
-/// VectorScale with a double scale
-#[inline]
-pub unsafe fn VectorScale_d(v: impl Fp, s: f64, o: impl Fp) {
-    let (v, o) = (v.fp(), o.fp());
-    *o = (*v as f64 * s) as f32;
-    *o.add(1) = (*v.add(1) as f64 * s) as f32;
-    *o.add(2) = (*v.add(2) as f64 * s) as f32;
-}
 #[inline]
 pub unsafe fn VectorMA(v: impl Fp, s: f32, b: impl Fp, o: impl Fp) {
     let (v, b, o) = (v.fp(), b.fp(), o.fp());
@@ -251,35 +238,6 @@ pub unsafe fn VectorClear(a: impl Fp) {
     *a.add(1) = 0.0;
     *a.add(2) = 0.0;
 }
-#[inline]
-pub unsafe fn VectorNegate(a: impl Fp, b: impl Fp) {
-    let (a, b) = (a.fp(), b.fp());
-    *b = -*a;
-    *b.add(1) = -*a.add(1);
-    *b.add(2) = -*a.add(2);
-}
-#[inline]
-pub unsafe fn VectorSet(v: impl Fp, x: f32, y: f32, z: f32) {
-    let v = v.fp();
-    *v = x;
-    *v.add(1) = y;
-    *v.add(2) = z;
-}
-#[inline]
-pub unsafe fn Vector4Copy(a: impl Fp, b: impl Fp) {
-    let (a, b) = (a.fp(), b.fp());
-    for i in 0..4 {
-        *b.add(i) = *a.add(i);
-    }
-}
-#[inline]
-pub unsafe fn VectorCompare(v1: impl Fp, v2: impl Fp) -> c_int {
-    let (v1, v2) = (v1.fp(), v2.fp());
-    if *v1 != *v2 || *v1.add(1) != *v2.add(1) || *v1.add(2) != *v2.add(2) {
-        return 0;
-    }
-    1
-}
 /// `(vec_t)sqrt(v[0]*v[0] + v[1]*v[1] + v[2]*v[2])`: the sum in float,
 /// the root in double
 #[inline]
@@ -291,18 +249,6 @@ pub unsafe fn VectorLength(v: impl Fp) -> f32 {
 pub unsafe fn VectorLengthSquared(v: impl Fp) -> f32 {
     let v = v.fp();
     *v * *v + *v.add(1) * *v.add(1) + *v.add(2) * *v.add(2)
-}
-#[inline]
-pub unsafe fn Distance(p1: impl Fp, p2: impl Fp) -> f32 {
-    let mut v = [0f32; 3];
-    VectorSubtract(p2, p1, &mut v);
-    VectorLength(&v)
-}
-#[inline]
-pub unsafe fn DistanceSquared(p1: impl Fp, p2: impl Fp) -> f32 {
-    let mut v = [0f32; 3];
-    VectorSubtract(p2, p1, &mut v);
-    v[0] * v[0] + v[1] * v[1] + v[2] * v[2]
 }
 #[inline]
 pub unsafe fn VectorNormalizeFast(v: impl Fp) {
@@ -331,10 +277,6 @@ pub unsafe fn CrossProduct(v1: impl Fp, v2: impl Fp, cross: impl Fp) {
 // empty)
 #[inline]
 pub fn LittleLong(l: c_int) -> c_int {
-    l
-}
-#[inline]
-pub fn LittleShort(l: c_short) -> c_short {
     l
 }
 #[inline]

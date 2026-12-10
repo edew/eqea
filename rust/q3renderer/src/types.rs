@@ -7,28 +7,26 @@
 //! names, and the types some renderer .c files define for themselves.
 //! Enums are plain constants. Written by bindgen once, maintained by hand
 //! since, with the layout checks that compare each struct's size and field
-//! offsets with what the C compiler gave them.
+//! offsets with what the C compiler gave them (moved up where a field has
+//! gone).
 #![allow(non_camel_case_types, non_snake_case, non_upper_case_globals, dead_code)]
 #![allow(clippy::all)]
 
 pub use q3types::{
-    byte, cplane_s, cplane_t, cvar_s, cvar_t, dbrush_t, dbrushside_t, dfog_t, dheader_t, dleaf_t, dmodel_t, dnode_t,
-    dplane_t, drawVert_t, dshader_t, dsurface_t, e_status, errorParm_t, fileHandle_t, fontInfo_t, glDriverType_t,
-    glHardwareType_t, glconfig_t, glstate_t, glyphInfo_t, h_low, ha_pref, lump_t, mapSurfaceType_t, markFragment_t,
-    md3Frame_s, md3Frame_t, md3Header_t, md3Shader_t, md3St_t, md3Surface_t, md3Tag_s, md3Tag_t, md3Triangle_t,
-    md3XyzNormal_t, orientation_t, polyVert_t, printParm_t, qboolean, qfalse, qhandle_t, qtrue, refEntityType_t,
-    refEntity_t, refdef_t, refexport_t, refimport_t, stereoFrame_t, textureCompression_t, vec2_t, vec3_t, vec4_t,
-    vec_t, xcommand_t, CIN_loop, CIN_shader, CIN_silent, BSP_VERSION, CONTENTS_AREAPORTAL, CONTENTS_CLUSTERPORTAL,
-    CONTENTS_DETAIL, CONTENTS_DONOTENTER, CONTENTS_FOG, CONTENTS_LAVA, CONTENTS_MONSTERCLIP, CONTENTS_NODROP,
-    CONTENTS_ORIGIN, CONTENTS_PLAYERCLIP, CONTENTS_SLIME, CONTENTS_SOLID, CONTENTS_STRUCTURAL, CONTENTS_TRANSLUCENT,
-    CONTENTS_WATER, CVAR_ARCHIVE, CVAR_CHEAT, CVAR_LATCH, CVAR_TEMP, ENTITYNUM_WORLD, ERR_DISCONNECT, ERR_DROP,
-    ERR_FATAL, ERR_SERVERDISCONNECT, FILE, GLYPHS_PER_FONT, GLYPH_END, GLYPH_START, LUMP_BRUSHES, LUMP_BRUSHSIDES,
-    LUMP_DRAWINDEXES, LUMP_DRAWVERTS, LUMP_ENTITIES, LUMP_FOGS, LUMP_LEAFS, LUMP_LEAFSURFACES, LUMP_LIGHTGRID,
-    LUMP_LIGHTMAPS, LUMP_MODELS, LUMP_NODES, LUMP_PLANES, LUMP_SHADERS, LUMP_SURFACES, LUMP_VISIBILITY, MAX_DLIGHTS,
-    MAX_MAP_AREA_BYTES, MAX_OSPATH, MAX_QPATH, MAX_TOKEN_CHARS, MD3_MAX_LODS, MD3_MAX_SURFACES, MD3_VERSION,
-    MD3_XYZ_SCALE, MST_FLARE, MST_PATCH, MST_PLANAR, MST_TRIANGLE_SOUP, PATH_SEP, PLANE_NON_AXIAL, PLANE_X, PLANE_Y,
-    PLANE_Z, PRINT_ALL, PRINT_DEVELOPER, PRINT_ERROR, PRINT_WARNING, RDF_HYPERSPACE, RDF_NOWORLDMODEL, REF_API_VERSION,
-    RF_DEPTHHACK, RF_FIRST_PERSON, RF_LIGHTING_ORIGIN, RF_MINLIGHT, RF_NOSHADOW, RF_SHADOW_PLANE, RF_THIRD_PERSON,
+    byte, cplane_t, cvar_t, dbrush_t, dbrushside_t, dfog_t, dheader_t, dleaf_t, dmodel_t, dnode_t, dplane_t,
+    drawVert_t, dshader_t, dsurface_t, fontInfo_t, glconfig_t, glstate_t, h_low, lump_t, mapSurfaceType_t,
+    markFragment_t, md3Frame_t, md3Header_t, md3Shader_t, md3St_t, md3Surface_t, md3Tag_t, md3Triangle_t,
+    md3XyzNormal_t, orientation_t, polyVert_t, qboolean, qfalse, qhandle_t, qtrue, refEntity_t, refdef_t, refexport_t,
+    refimport_t, stereoFrame_t, vec2_t, vec3_t, vec4_t, vec_t, CIN_loop, CIN_shader, CIN_silent, BSP_VERSION,
+    CONTENTS_AREAPORTAL, CONTENTS_CLUSTERPORTAL, CONTENTS_DETAIL, CONTENTS_DONOTENTER, CONTENTS_FOG, CONTENTS_LAVA,
+    CONTENTS_MONSTERCLIP, CONTENTS_NODROP, CONTENTS_ORIGIN, CONTENTS_PLAYERCLIP, CONTENTS_SLIME, CONTENTS_SOLID,
+    CONTENTS_STRUCTURAL, CONTENTS_TRANSLUCENT, CONTENTS_WATER, CVAR_ARCHIVE, CVAR_CHEAT, CVAR_LATCH, CVAR_TEMP,
+    ENTITYNUM_WORLD, GLYPH_END, GLYPH_START, LUMP_BRUSHES, LUMP_BRUSHSIDES, LUMP_DRAWINDEXES, LUMP_DRAWVERTS,
+    LUMP_ENTITIES, LUMP_FOGS, LUMP_LEAFS, LUMP_LEAFSURFACES, LUMP_LIGHTGRID, LUMP_LIGHTMAPS, LUMP_MODELS, LUMP_NODES,
+    LUMP_PLANES, LUMP_SHADERS, LUMP_SURFACES, LUMP_VISIBILITY, MAX_DLIGHTS, MAX_MAP_AREA_BYTES, MAX_OSPATH, MAX_QPATH,
+    MAX_TOKEN_CHARS, MD3_MAX_LODS, MD3_MAX_SURFACES, MD3_VERSION, MD3_XYZ_SCALE, MST_FLARE, MST_PATCH, MST_PLANAR,
+    MST_TRIANGLE_SOUP, PATH_SEP, PLANE_NON_AXIAL, PLANE_X, PLANE_Y, PLANE_Z, RDF_HYPERSPACE, RDF_NOWORLDMODEL,
+    REF_API_VERSION, RF_DEPTHHACK, RF_FIRST_PERSON, RF_LIGHTING_ORIGIN, RF_NOSHADOW, RF_SHADOW_PLANE, RF_THIRD_PERSON,
     RF_WRAP_FRAMES, RT_BEAM, RT_LIGHTNING, RT_MAX_REF_ENTITY_TYPE, RT_MODEL, RT_PORTALSURFACE, RT_RAIL_CORE,
     RT_RAIL_RINGS, RT_SPRITE, SHADER_MAX_INDEXES, SHADER_MAX_VERTEXES, SIDE_BACK, SIDE_FRONT, SIDE_ON, STEREO_CENTER,
     STEREO_LEFT, STEREO_RIGHT, SURF_ALPHASHADOW, SURF_DUST, SURF_FLESH, SURF_HINT, SURF_LADDER, SURF_LIGHTFILTER,
@@ -1401,14 +1399,11 @@ pub struct backEndCounters_t {
     pub c_overDraw: f32,
     pub c_dlightVertexes: ::std::ffi::c_int,
     pub c_dlightIndexes: ::std::ffi::c_int,
-    pub c_flareAdds: ::std::ffi::c_int,
-    pub c_flareTests: ::std::ffi::c_int,
-    pub c_flareRenders: ::std::ffi::c_int,
     pub msec: ::std::ffi::c_int,
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of backEndCounters_t"][::std::mem::size_of::<backEndCounters_t>() - 48usize];
+    ["Size of backEndCounters_t"][::std::mem::size_of::<backEndCounters_t>() - 36usize];
     ["Alignment of backEndCounters_t"][::std::mem::align_of::<backEndCounters_t>() - 4usize];
     ["Offset of field: backEndCounters_t::c_surfaces"][::std::mem::offset_of!(backEndCounters_t, c_surfaces) - 0usize];
     ["Offset of field: backEndCounters_t::c_shaders"][::std::mem::offset_of!(backEndCounters_t, c_shaders) - 4usize];
@@ -1421,13 +1416,7 @@ const _: () = {
         [::std::mem::offset_of!(backEndCounters_t, c_dlightVertexes) - 24usize];
     ["Offset of field: backEndCounters_t::c_dlightIndexes"]
         [::std::mem::offset_of!(backEndCounters_t, c_dlightIndexes) - 28usize];
-    ["Offset of field: backEndCounters_t::c_flareAdds"]
-        [::std::mem::offset_of!(backEndCounters_t, c_flareAdds) - 32usize];
-    ["Offset of field: backEndCounters_t::c_flareTests"]
-        [::std::mem::offset_of!(backEndCounters_t, c_flareTests) - 36usize];
-    ["Offset of field: backEndCounters_t::c_flareRenders"]
-        [::std::mem::offset_of!(backEndCounters_t, c_flareRenders) - 40usize];
-    ["Offset of field: backEndCounters_t::msec"][::std::mem::offset_of!(backEndCounters_t, msec) - 44usize];
+    ["Offset of field: backEndCounters_t::msec"][::std::mem::offset_of!(backEndCounters_t, msec) - 32usize];
 };
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -1447,22 +1436,22 @@ pub struct backEndState_t {
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of backEndState_t"][::std::mem::size_of::<backEndState_t>() - 1336usize];
+    ["Size of backEndState_t"][::std::mem::size_of::<backEndState_t>() - 1320usize];
     ["Alignment of backEndState_t"][::std::mem::align_of::<backEndState_t>() - 8usize];
     ["Offset of field: backEndState_t::smpFrame"][::std::mem::offset_of!(backEndState_t, smpFrame) - 0usize];
     ["Offset of field: backEndState_t::refdef"][::std::mem::offset_of!(backEndState_t, refdef) - 8usize];
     ["Offset of field: backEndState_t::viewParms"][::std::mem::offset_of!(backEndState_t, viewParms) - 448usize];
     ["Offset of field: backEndState_t::or"][::std::mem::offset_of!(backEndState_t, or) - 940usize];
     ["Offset of field: backEndState_t::pc"][::std::mem::offset_of!(backEndState_t, pc) - 1064usize];
-    ["Offset of field: backEndState_t::isHyperspace"][::std::mem::offset_of!(backEndState_t, isHyperspace) - 1112usize];
+    ["Offset of field: backEndState_t::isHyperspace"][::std::mem::offset_of!(backEndState_t, isHyperspace) - 1100usize];
     ["Offset of field: backEndState_t::currentEntity"]
-        [::std::mem::offset_of!(backEndState_t, currentEntity) - 1120usize];
+        [::std::mem::offset_of!(backEndState_t, currentEntity) - 1104usize];
     ["Offset of field: backEndState_t::skyRenderedThisView"]
-        [::std::mem::offset_of!(backEndState_t, skyRenderedThisView) - 1128usize];
-    ["Offset of field: backEndState_t::projection2D"][::std::mem::offset_of!(backEndState_t, projection2D) - 1132usize];
-    ["Offset of field: backEndState_t::color2D"][::std::mem::offset_of!(backEndState_t, color2D) - 1136usize];
-    ["Offset of field: backEndState_t::vertexes2D"][::std::mem::offset_of!(backEndState_t, vertexes2D) - 1140usize];
-    ["Offset of field: backEndState_t::entity2D"][::std::mem::offset_of!(backEndState_t, entity2D) - 1144usize];
+        [::std::mem::offset_of!(backEndState_t, skyRenderedThisView) - 1112usize];
+    ["Offset of field: backEndState_t::projection2D"][::std::mem::offset_of!(backEndState_t, projection2D) - 1116usize];
+    ["Offset of field: backEndState_t::color2D"][::std::mem::offset_of!(backEndState_t, color2D) - 1120usize];
+    ["Offset of field: backEndState_t::vertexes2D"][::std::mem::offset_of!(backEndState_t, vertexes2D) - 1124usize];
+    ["Offset of field: backEndState_t::entity2D"][::std::mem::offset_of!(backEndState_t, entity2D) - 1128usize];
 };
 impl Default for backEndState_t {
     fn default() -> Self {
@@ -1490,13 +1479,11 @@ pub struct trGlobals_t {
     pub scratchImage: [*mut image_t; 32usize],
     pub fogImage: *mut image_t,
     pub dlightImage: *mut image_t,
-    pub flareImage: *mut image_t,
     pub whiteImage: *mut image_t,
     pub identityLightImage: *mut image_t,
     pub defaultShader: *mut shader_t,
     pub shadowShader: *mut shader_t,
     pub projectionShadowShader: *mut shader_t,
-    pub flareShader: *mut shader_t,
     pub sunShader: *mut shader_t,
     pub numLightmaps: ::std::ffi::c_int,
     pub lightmaps: [*mut image_t; 256usize],
@@ -1534,7 +1521,7 @@ pub struct trGlobals_t {
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of trGlobals_t"][::std::mem::size_of::<trGlobals_t>() - 320272usize];
+    ["Size of trGlobals_t"][::std::mem::size_of::<trGlobals_t>() - 320256usize];
     ["Alignment of trGlobals_t"][::std::mem::align_of::<trGlobals_t>() - 8usize];
     ["Offset of field: trGlobals_t::registered"][::std::mem::offset_of!(trGlobals_t, registered) - 0usize];
     ["Offset of field: trGlobals_t::visCount"][::std::mem::offset_of!(trGlobals_t, visCount) - 4usize];
@@ -1550,53 +1537,51 @@ const _: () = {
     ["Offset of field: trGlobals_t::scratchImage"][::std::mem::offset_of!(trGlobals_t, scratchImage) - 56usize];
     ["Offset of field: trGlobals_t::fogImage"][::std::mem::offset_of!(trGlobals_t, fogImage) - 312usize];
     ["Offset of field: trGlobals_t::dlightImage"][::std::mem::offset_of!(trGlobals_t, dlightImage) - 320usize];
-    ["Offset of field: trGlobals_t::flareImage"][::std::mem::offset_of!(trGlobals_t, flareImage) - 328usize];
-    ["Offset of field: trGlobals_t::whiteImage"][::std::mem::offset_of!(trGlobals_t, whiteImage) - 336usize];
+    ["Offset of field: trGlobals_t::whiteImage"][::std::mem::offset_of!(trGlobals_t, whiteImage) - 328usize];
     ["Offset of field: trGlobals_t::identityLightImage"]
-        [::std::mem::offset_of!(trGlobals_t, identityLightImage) - 344usize];
-    ["Offset of field: trGlobals_t::defaultShader"][::std::mem::offset_of!(trGlobals_t, defaultShader) - 352usize];
-    ["Offset of field: trGlobals_t::shadowShader"][::std::mem::offset_of!(trGlobals_t, shadowShader) - 360usize];
+        [::std::mem::offset_of!(trGlobals_t, identityLightImage) - 336usize];
+    ["Offset of field: trGlobals_t::defaultShader"][::std::mem::offset_of!(trGlobals_t, defaultShader) - 344usize];
+    ["Offset of field: trGlobals_t::shadowShader"][::std::mem::offset_of!(trGlobals_t, shadowShader) - 352usize];
     ["Offset of field: trGlobals_t::projectionShadowShader"]
-        [::std::mem::offset_of!(trGlobals_t, projectionShadowShader) - 368usize];
-    ["Offset of field: trGlobals_t::flareShader"][::std::mem::offset_of!(trGlobals_t, flareShader) - 376usize];
-    ["Offset of field: trGlobals_t::sunShader"][::std::mem::offset_of!(trGlobals_t, sunShader) - 384usize];
-    ["Offset of field: trGlobals_t::numLightmaps"][::std::mem::offset_of!(trGlobals_t, numLightmaps) - 392usize];
-    ["Offset of field: trGlobals_t::lightmaps"][::std::mem::offset_of!(trGlobals_t, lightmaps) - 400usize];
-    ["Offset of field: trGlobals_t::currentEntity"][::std::mem::offset_of!(trGlobals_t, currentEntity) - 2448usize];
-    ["Offset of field: trGlobals_t::worldEntity"][::std::mem::offset_of!(trGlobals_t, worldEntity) - 2456usize];
+        [::std::mem::offset_of!(trGlobals_t, projectionShadowShader) - 360usize];
+    ["Offset of field: trGlobals_t::sunShader"][::std::mem::offset_of!(trGlobals_t, sunShader) - 368usize];
+    ["Offset of field: trGlobals_t::numLightmaps"][::std::mem::offset_of!(trGlobals_t, numLightmaps) - 376usize];
+    ["Offset of field: trGlobals_t::lightmaps"][::std::mem::offset_of!(trGlobals_t, lightmaps) - 384usize];
+    ["Offset of field: trGlobals_t::currentEntity"][::std::mem::offset_of!(trGlobals_t, currentEntity) - 2432usize];
+    ["Offset of field: trGlobals_t::worldEntity"][::std::mem::offset_of!(trGlobals_t, worldEntity) - 2440usize];
     ["Offset of field: trGlobals_t::currentEntityNum"]
-        [::std::mem::offset_of!(trGlobals_t, currentEntityNum) - 2648usize];
+        [::std::mem::offset_of!(trGlobals_t, currentEntityNum) - 2632usize];
     ["Offset of field: trGlobals_t::shiftedEntityNum"]
-        [::std::mem::offset_of!(trGlobals_t, shiftedEntityNum) - 2652usize];
-    ["Offset of field: trGlobals_t::currentModel"][::std::mem::offset_of!(trGlobals_t, currentModel) - 2656usize];
-    ["Offset of field: trGlobals_t::viewParms"][::std::mem::offset_of!(trGlobals_t, viewParms) - 2664usize];
-    ["Offset of field: trGlobals_t::identityLight"][::std::mem::offset_of!(trGlobals_t, identityLight) - 3156usize];
+        [::std::mem::offset_of!(trGlobals_t, shiftedEntityNum) - 2636usize];
+    ["Offset of field: trGlobals_t::currentModel"][::std::mem::offset_of!(trGlobals_t, currentModel) - 2640usize];
+    ["Offset of field: trGlobals_t::viewParms"][::std::mem::offset_of!(trGlobals_t, viewParms) - 2648usize];
+    ["Offset of field: trGlobals_t::identityLight"][::std::mem::offset_of!(trGlobals_t, identityLight) - 3140usize];
     ["Offset of field: trGlobals_t::identityLightByte"]
-        [::std::mem::offset_of!(trGlobals_t, identityLightByte) - 3160usize];
-    ["Offset of field: trGlobals_t::overbrightBits"][::std::mem::offset_of!(trGlobals_t, overbrightBits) - 3164usize];
-    ["Offset of field: trGlobals_t::or"][::std::mem::offset_of!(trGlobals_t, or) - 3168usize];
-    ["Offset of field: trGlobals_t::refdef"][::std::mem::offset_of!(trGlobals_t, refdef) - 3296usize];
-    ["Offset of field: trGlobals_t::viewCluster"][::std::mem::offset_of!(trGlobals_t, viewCluster) - 3736usize];
-    ["Offset of field: trGlobals_t::sunLight"][::std::mem::offset_of!(trGlobals_t, sunLight) - 3740usize];
-    ["Offset of field: trGlobals_t::sunDirection"][::std::mem::offset_of!(trGlobals_t, sunDirection) - 3752usize];
-    ["Offset of field: trGlobals_t::pc"][::std::mem::offset_of!(trGlobals_t, pc) - 3764usize];
-    ["Offset of field: trGlobals_t::frontEndMsec"][::std::mem::offset_of!(trGlobals_t, frontEndMsec) - 3824usize];
-    ["Offset of field: trGlobals_t::models"][::std::mem::offset_of!(trGlobals_t, models) - 3832usize];
-    ["Offset of field: trGlobals_t::numModels"][::std::mem::offset_of!(trGlobals_t, numModels) - 12024usize];
-    ["Offset of field: trGlobals_t::numImages"][::std::mem::offset_of!(trGlobals_t, numImages) - 12028usize];
-    ["Offset of field: trGlobals_t::images"][::std::mem::offset_of!(trGlobals_t, images) - 12032usize];
-    ["Offset of field: trGlobals_t::numShaders"][::std::mem::offset_of!(trGlobals_t, numShaders) - 28416usize];
-    ["Offset of field: trGlobals_t::shaders"][::std::mem::offset_of!(trGlobals_t, shaders) - 28424usize];
-    ["Offset of field: trGlobals_t::sortedShaders"][::std::mem::offset_of!(trGlobals_t, sortedShaders) - 159496usize];
-    ["Offset of field: trGlobals_t::numSkins"][::std::mem::offset_of!(trGlobals_t, numSkins) - 290568usize];
-    ["Offset of field: trGlobals_t::skins"][::std::mem::offset_of!(trGlobals_t, skins) - 290576usize];
-    ["Offset of field: trGlobals_t::sinTable"][::std::mem::offset_of!(trGlobals_t, sinTable) - 298768usize];
-    ["Offset of field: trGlobals_t::squareTable"][::std::mem::offset_of!(trGlobals_t, squareTable) - 302864usize];
-    ["Offset of field: trGlobals_t::triangleTable"][::std::mem::offset_of!(trGlobals_t, triangleTable) - 306960usize];
-    ["Offset of field: trGlobals_t::sawToothTable"][::std::mem::offset_of!(trGlobals_t, sawToothTable) - 311056usize];
+        [::std::mem::offset_of!(trGlobals_t, identityLightByte) - 3144usize];
+    ["Offset of field: trGlobals_t::overbrightBits"][::std::mem::offset_of!(trGlobals_t, overbrightBits) - 3148usize];
+    ["Offset of field: trGlobals_t::or"][::std::mem::offset_of!(trGlobals_t, or) - 3152usize];
+    ["Offset of field: trGlobals_t::refdef"][::std::mem::offset_of!(trGlobals_t, refdef) - 3280usize];
+    ["Offset of field: trGlobals_t::viewCluster"][::std::mem::offset_of!(trGlobals_t, viewCluster) - 3720usize];
+    ["Offset of field: trGlobals_t::sunLight"][::std::mem::offset_of!(trGlobals_t, sunLight) - 3724usize];
+    ["Offset of field: trGlobals_t::sunDirection"][::std::mem::offset_of!(trGlobals_t, sunDirection) - 3736usize];
+    ["Offset of field: trGlobals_t::pc"][::std::mem::offset_of!(trGlobals_t, pc) - 3748usize];
+    ["Offset of field: trGlobals_t::frontEndMsec"][::std::mem::offset_of!(trGlobals_t, frontEndMsec) - 3808usize];
+    ["Offset of field: trGlobals_t::models"][::std::mem::offset_of!(trGlobals_t, models) - 3816usize];
+    ["Offset of field: trGlobals_t::numModels"][::std::mem::offset_of!(trGlobals_t, numModels) - 12008usize];
+    ["Offset of field: trGlobals_t::numImages"][::std::mem::offset_of!(trGlobals_t, numImages) - 12012usize];
+    ["Offset of field: trGlobals_t::images"][::std::mem::offset_of!(trGlobals_t, images) - 12016usize];
+    ["Offset of field: trGlobals_t::numShaders"][::std::mem::offset_of!(trGlobals_t, numShaders) - 28400usize];
+    ["Offset of field: trGlobals_t::shaders"][::std::mem::offset_of!(trGlobals_t, shaders) - 28408usize];
+    ["Offset of field: trGlobals_t::sortedShaders"][::std::mem::offset_of!(trGlobals_t, sortedShaders) - 159480usize];
+    ["Offset of field: trGlobals_t::numSkins"][::std::mem::offset_of!(trGlobals_t, numSkins) - 290552usize];
+    ["Offset of field: trGlobals_t::skins"][::std::mem::offset_of!(trGlobals_t, skins) - 290560usize];
+    ["Offset of field: trGlobals_t::sinTable"][::std::mem::offset_of!(trGlobals_t, sinTable) - 298752usize];
+    ["Offset of field: trGlobals_t::squareTable"][::std::mem::offset_of!(trGlobals_t, squareTable) - 302848usize];
+    ["Offset of field: trGlobals_t::triangleTable"][::std::mem::offset_of!(trGlobals_t, triangleTable) - 306944usize];
+    ["Offset of field: trGlobals_t::sawToothTable"][::std::mem::offset_of!(trGlobals_t, sawToothTable) - 311040usize];
     ["Offset of field: trGlobals_t::inverseSawToothTable"]
-        [::std::mem::offset_of!(trGlobals_t, inverseSawToothTable) - 315152usize];
-    ["Offset of field: trGlobals_t::fogTable"][::std::mem::offset_of!(trGlobals_t, fogTable) - 319248usize];
+        [::std::mem::offset_of!(trGlobals_t, inverseSawToothTable) - 315136usize];
+    ["Offset of field: trGlobals_t::fogTable"][::std::mem::offset_of!(trGlobals_t, fogTable) - 319232usize];
 };
 impl Default for trGlobals_t {
     fn default() -> Self {
@@ -1897,34 +1882,6 @@ impl Default for backEndData_t {
         }
     }
 }
-
-// ---- defined in tr_flares.c
-
-#[repr(C)]
-pub struct flare_s {
-    pub addedFrame: ::std::ffi::c_int,
-    pub inPortal: qboolean,
-    pub frameSceneNum: ::std::ffi::c_int,
-    pub surface: *mut ::std::ffi::c_void,
-    pub fogNum: ::std::ffi::c_int,
-    pub fadeTime: ::std::ffi::c_int,
-    pub visible: qboolean,
-    pub drawIntensity: f32,
-    pub windowX: ::std::ffi::c_int,
-    pub windowY: ::std::ffi::c_int,
-    pub eyeZ: f32,
-    pub color: vec3_t,
-}
-impl Default for flare_s {
-    fn default() -> Self {
-        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
-        unsafe {
-            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
-            s.assume_init()
-        }
-    }
-}
-pub type flare_t = flare_s;
 
 // ---- defined in tr_font.c
 

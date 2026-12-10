@@ -53,9 +53,9 @@ pub mod sys {
     pub const GL_MAX_ACTIVE_TEXTURES_ARB: u32 = 0x84E2;
 }
 
-pub mod engine;
+pub(crate) mod engine;
 pub mod host;
-pub mod linux_qgl;
-pub mod sdl_glimp;
-pub mod sdl_input;
-pub mod sdl_snd;
+pub(crate) mod linux_qgl;
+pub(crate) mod sdl_glimp;
+pub(crate) mod sdl_input;
+pub(crate) mod sdl_snd;

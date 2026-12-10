@@ -2135,8 +2135,8 @@ unsafe fn strip_extension_bounded(mut in_: *const c_char, out: *mut c_char, size
     *out.add(n) = 0;
 }
 
-/// The default stages of an implicit shader (R_FindShader and
-/// RE_RegisterShaderFromImage share this code in the C, written out twice)
+/// The default stages of an implicit shader (R_FindShader's, which the C
+/// also writes out in RE_RegisterShaderFromImage, unused)
 fn DefaultStages(r: &mut Renderer, image: *mut image_t) {
     if r.shaders.shader.lightmapIndex == LIGHTMAP_NONE {
         // dynamic colors at vertexes
@@ -2308,58 +2308,6 @@ pub unsafe fn R_FindShader(
     DefaultStages(r, image);
 
     FinishShader(r)
-}
-
-pub unsafe fn RE_RegisterShaderFromImage(
-    r: &mut Renderer,
-    name: *const c_char,
-    lightmapIndex: c_int,
-    image: *mut image_t,
-    _mipRawImage: qboolean,
-) -> qhandle_t {
-    let hash = generateHashValue(name, FILE_HASH_SIZE);
-
-    //
-    // see if the shader is already loaded
-    //
-    let mut sh = r.shaders.hashTable[hash as usize];
-    while !sh.is_null() {
-        // NOTE: if there was no shader or image available with the name strippedName
-        // then a default shader is created with lightmapIndex == LIGHTMAP_NONE, so we
-        // have to check all default shaders otherwise for every call to R_FindShader
-        // with that same strippedName a new default shader is created.
-        if ((*sh).lightmapIndex == lightmapIndex || (*sh).defaultShader != 0)
-            // index by name
-            && Q_stricmp((*sh).name.as_ptr(), name) == 0
-        {
-            // match found
-            return (*sh).index;
-        }
-        sh = (*sh).next;
-    }
-
-    // clear the global shader
-    memzero(addr_of_mut!(r.shaders.shader));
-    memzero(addr_of_mut!(r.shaders.stages));
-    Q_strncpyz(r.shaders.shader.name.as_mut_ptr(), name, r.shaders.shader.name.len() as c_int);
-    r.shaders.shader.lightmapIndex = lightmapIndex;
-    for i in 0..MAX_SHADER_STAGES as usize {
-        r.shaders.stages[i].bundle[0].texMods = r.shaders.texMods[i].as_mut_ptr();
-    }
-
-    // FIXME: set these "need" values apropriately
-    r.shaders.shader.needsNormal = qtrue;
-    r.shaders.shader.needsST1 = qtrue;
-    r.shaders.shader.needsST2 = qtrue;
-    r.shaders.shader.needsColor = qtrue;
-
-    //
-    // create the default shading commands
-    //
-    DefaultStages(r, image);
-
-    sh = FinishShader(r);
-    (*sh).index
 }
 
 /// This is the exported shader entry point for the rest of the system
@@ -2652,7 +2600,6 @@ unsafe fn CreateInternalShaders(r: &mut Renderer) {
 
 unsafe fn CreateExternalShaders(r: &mut Renderer) {
     r.tr.projectionShadowShader = R_FindShader(r, cs!("projectionShadow"), LIGHTMAP_NONE, qtrue);
-    r.tr.flareShader = R_FindShader(r, cs!("flareShader"), LIGHTMAP_NONE, qtrue);
     r.tr.sunShader = R_FindShader(r, cs!("sun"), LIGHTMAP_NONE, qtrue);
 }
 

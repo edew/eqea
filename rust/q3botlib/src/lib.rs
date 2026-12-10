@@ -32,37 +32,37 @@
 #[macro_use]
 extern crate q3shared;
 
-pub mod ldouble;
+pub(crate) mod ldouble;
 #[macro_use]
-pub mod shared;
-pub mod types;
+pub(crate) mod shared;
+pub(crate) mod types;
 
-pub mod l_crc;
-pub mod l_libvar;
-pub mod l_log;
-pub mod l_memory;
-pub mod l_precomp;
-pub mod l_script;
-pub mod l_struct;
+pub(crate) mod l_crc;
+pub(crate) mod l_libvar;
+pub(crate) mod l_log;
+pub(crate) mod l_memory;
+pub(crate) mod l_precomp;
+pub(crate) mod l_script;
+pub(crate) mod l_struct;
 
-pub mod be_aas_bspq3;
-pub mod be_aas_cluster;
-pub mod be_aas_debug;
-pub mod be_aas_entity;
-pub mod be_aas_file;
-pub mod be_aas_main;
-pub mod be_aas_move;
-pub mod be_aas_optimize;
-pub mod be_aas_reach;
-pub mod be_aas_route;
-pub mod be_aas_routealt;
-pub mod be_aas_sample;
-pub mod be_ai_char;
-pub mod be_ai_chat;
-pub mod be_ai_gen;
-pub mod be_ai_goal;
-pub mod be_ai_move;
-pub mod be_ai_weap;
-pub mod be_ai_weight;
-pub mod be_ea;
+pub(crate) mod be_aas_bspq3;
+pub(crate) mod be_aas_cluster;
+pub(crate) mod be_aas_debug;
+pub(crate) mod be_aas_entity;
+pub(crate) mod be_aas_file;
+pub(crate) mod be_aas_main;
+pub(crate) mod be_aas_move;
+pub(crate) mod be_aas_optimize;
+pub(crate) mod be_aas_reach;
+pub(crate) mod be_aas_route;
+pub(crate) mod be_aas_routealt;
+pub(crate) mod be_aas_sample;
+pub(crate) mod be_ai_char;
+pub(crate) mod be_ai_chat;
+pub(crate) mod be_ai_gen;
+pub(crate) mod be_ai_goal;
+pub(crate) mod be_ai_move;
+pub(crate) mod be_ai_weap;
+pub(crate) mod be_ai_weight;
+pub(crate) mod be_ea;
 pub mod be_interface;

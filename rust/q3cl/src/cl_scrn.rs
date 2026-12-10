@@ -13,8 +13,6 @@
 //!   graphheight 0 that divides by zero (SIGFPE in the C), and
 //!   INT_MIN % -1 traps on x86. The port uses a height of 0 for a sample
 //!   when graphheight is 0, and a wrapping remainder (0) for the other.
-//! - SCR_DrawNamedPic's `assert( width != 0 )` is compiled out (NDEBUG) in
-//!   the builds the port replaces; the port leaves it out.
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 
@@ -50,30 +48,6 @@ unsafe fn color_table(i: usize) -> *mut f32 {
 #[inline]
 fn ColorIndex(c: c_char) -> usize {
     ((c as c_int).wrapping_sub(b'0' as c_int) & 7) as usize
-}
-
-/*
-================
-SCR_DrawNamedPic
-
-Coordinates are 640*480 virtual values
-=================
-*/
-pub unsafe fn SCR_DrawNamedPic(
-    ctx: &mut Client,
-    mut x: f32,
-    mut y: f32,
-    mut width: f32,
-    mut height: f32,
-    picname: *const c_char,
-) {
-    let hShader: qhandle_t;
-
-    // assert( width != 0 ); (compiled out)
-
-    hShader = (ctx.re.RegisterShader.unwrap())(picname);
-    scr_adjust_from640(ctx, &mut x, &mut y, &mut width, &mut height);
-    (ctx.re.DrawStretchPic.unwrap())(x, y, width, height, 0.0, 0.0, 1.0, 1.0, hShader);
 }
 
 /*
@@ -374,25 +348,6 @@ pub unsafe fn scr_draw_small_string_ext(
         s = s.add(1);
     }
     (ctx.re.SetColor.unwrap())(null());
-}
-
-/*
-** SCR_Strlen -- skips color escape codes
-*/
-pub unsafe fn SCR_Strlen(str: *const c_char) -> c_int {
-    let mut s = str;
-    let mut count: c_int = 0;
-
-    while *s != 0 {
-        if Q_IsColorString(s) {
-            s = s.add(2);
-        } else {
-            count = count.wrapping_add(1);
-            s = s.add(1);
-        }
-    }
-
-    count
 }
 
 //===============================================================================

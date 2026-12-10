@@ -18,7 +18,6 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
 use crate::tr_cmds::R_SyncRenderThread;
-use crate::tr_flares::RB_RenderFlares;
 use crate::tr_init::{
     glConfig, glState, r_clear, r_fastsky, r_finish, r_measureOverdraw, r_nobind, r_shadows, r_showImages, r_speeds,
     RB_TakeScreenshotCmd,
@@ -525,9 +524,6 @@ pub(crate) unsafe fn RB_RenderDrawSurfList(r: &mut Renderer, drawSurfs: *mut dra
 
     // darken down any stencil shadows
     RB_ShadowFinish(r);
-
-    // add light flares on lights that aren't obscured
-    RB_RenderFlares(r);
 }
 
 /*

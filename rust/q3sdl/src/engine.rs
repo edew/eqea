@@ -9,7 +9,6 @@ pub use q3shared::cvar::{CvarCell, CvarRef};
 
 // the C's enums as the ints the C passes
 pub const PRINT_ALL: c_int = crate::sys::PRINT_ALL as c_int;
-pub const PRINT_WARNING: c_int = crate::sys::PRINT_WARNING as c_int;
 pub const ERR_FATAL: c_int = crate::sys::ERR_FATAL as c_int;
 pub const EXEC_APPEND: c_int = crate::sys::EXEC_APPEND as c_int;
 
@@ -22,7 +21,6 @@ pub const QVK_DRIVER_NAME: &std::ffi::CStr = c"vulkan";
 // the Vulkan backend (rust/q3vk); its Init is qvk.h's qvk_init_t
 pub use q3vk::{qvk_init, qvk_set_swap_interval, qvk_shutdown, qvk_swap_buffers, Init as qvk_init_t};
 // the platform layer (unix_main.c, linux_signals.c, linux_common.c)
-pub use q3platform::linux_common::Com_Memset;
 pub use q3platform::linux_signals::InitSig;
 pub use q3platform::unix_main::Sys_QueEvent;
 // q_shared.c (q3shared)
@@ -79,11 +77,4 @@ pub unsafe fn ri_error_fmt(level: c_int, f: q3shared::Fmt) -> ! {
     f(msg.as_mut_ptr(), msg.len());
     (ri.Error.unwrap())(level, msg.as_ptr());
     std::process::abort()
-}
-
-pub fn c_assert(e: bool, what: &str) {
-    if cfg!(debug_assertions) && !e {
-        eprintln!("Assertion `{what}' failed.");
-        unsafe { libc::abort() };
-    }
 }

@@ -57,7 +57,6 @@ pub struct Renderer {
     pub(crate) noise: crate::tr_noise::Noise,
     pub(crate) shaders: crate::tr_shader::ShaderState,
     pub(crate) shadows: crate::tr_shadows::ShadowState,
-    pub(crate) flares: crate::tr_flares::Flares,
     pub(crate) bsp: crate::tr_bsp::BspLoad,
     pub(crate) fonts: crate::tr_font::Fonts,
     pub(crate) sky: crate::tr_sky::SkyState,
@@ -79,7 +78,6 @@ impl Renderer {
             noise: crate::tr_noise::Noise::new(),
             shaders: crate::tr_shader::ShaderState::new(),
             shadows: crate::tr_shadows::ShadowState::new(),
-            flares: crate::tr_flares::Flares::new(),
             bsp: crate::tr_bsp::BspLoad::new(),
             fonts: crate::tr_font::Fonts::new(),
             sky: crate::tr_sky::SkyState::new(),
@@ -220,24 +218,6 @@ pub(crate) unsafe fn R_TransformModelToClip(
     for i in 0..4 {
         *dst.add(i) = *eye * p(i) + *eye.add(1) * p(i + 4) + *eye.add(2) * p(i + 2 * 4) + *eye.add(3) * p(i + 3 * 4);
     }
-}
-
-pub(crate) unsafe fn R_TransformClipToWindow(
-    clip: *const vec_t,
-    view: *const viewParms_t,
-    normalized: *mut vec_t,
-    window: *mut vec_t,
-) {
-    *normalized = *clip / *clip.add(3);
-    *normalized.add(1) = *clip.add(1) / *clip.add(3);
-    *normalized.add(2) = (*clip.add(2) + *clip.add(3)) / (2.0f32 * *clip.add(3));
-
-    *window = 0.5f32 * (1.0f32 + *normalized) * (*view).viewportWidth as f32;
-    *window.add(1) = 0.5f32 * (1.0f32 + *normalized.add(1)) * (*view).viewportHeight as f32;
-    *window.add(2) = *normalized.add(2);
-
-    *window = c_dtoi(*window as f64 + 0.5) as f32;
-    *window.add(1) = c_dtoi(*window.add(1) as f64 + 0.5) as f32;
 }
 
 pub(crate) unsafe fn myGlMultMatrix(a: *const f32, b: *const f32, out: *mut f32) {

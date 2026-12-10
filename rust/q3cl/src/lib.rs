@@ -23,22 +23,22 @@ extern crate qcommon;
 #[macro_use]
 extern crate q3shared;
 
-pub mod shared;
-pub mod types;
+pub(crate) mod shared;
+pub(crate) mod types;
 
 pub mod host;
 
-pub mod cl_cgame;
-pub mod cl_cin;
-pub mod cl_console;
-pub mod cl_input;
-pub mod cl_keys;
-pub mod cl_main;
-pub mod cl_net_chan;
-pub mod cl_parse;
-pub mod cl_scrn;
-pub mod cl_ui;
-pub mod roq;
-pub mod snd_dma;
-pub mod snd_mem;
-pub mod snd_mix;
+pub(crate) mod cl_cgame;
+pub(crate) mod cl_cin;
+pub(crate) mod cl_console;
+pub(crate) mod cl_input;
+pub(crate) mod cl_keys;
+pub(crate) mod cl_main;
+pub(crate) mod cl_net_chan;
+pub(crate) mod cl_parse;
+pub(crate) mod cl_scrn;
+pub(crate) mod cl_ui;
+pub(crate) mod roq;
+pub(crate) mod snd_dma;
+pub(crate) mod snd_mem;
+pub(crate) mod snd_mix;

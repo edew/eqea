@@ -29,10 +29,6 @@ pub static mut stream: *mut SDL_AudioStream = null_mut();
 pub static mut dmapos: c_int = 0; // play position in the ring, in mono samples
 pub static mut dmasize: c_int = 0; // ring size in bytes
 
-pub unsafe extern "C" fn Snd_Memset(dest: *mut c_void, val: c_int, count: usize) {
-    Com_Memset(dest, val, count);
-}
-
 /// SNDDMA_Callback: SDL wants at least additional bytes more; give it them
 /// from the ring, wrapping at the end.
 pub unsafe extern "C" fn SNDDMA_Callback(

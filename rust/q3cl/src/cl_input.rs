@@ -266,9 +266,7 @@ button_commands! {
     IN_Button12Down IN_Button12Up => in_buttons[12];
     IN_Button13Down IN_Button13Up => in_buttons[13];
     IN_Button14Down IN_Button14Up => in_buttons[14];
-    IN_Button15Down IN_Button15Up => in_buttons[15];
 
-    IN_ButtonDown IN_ButtonUp => in_buttons[1];
 }
 
 pub unsafe extern "C" fn IN_CenterView() {

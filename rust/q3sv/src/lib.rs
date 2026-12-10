@@ -46,15 +46,15 @@ macro_rules! SV_SendServerCommand {
     }};
 }
 
-pub mod engine;
+pub(crate) mod engine;
 pub mod host;
-pub mod state;
-pub mod sv_bot;
-pub mod sv_ccmds;
-pub mod sv_client;
-pub mod sv_game;
-pub mod sv_init;
-pub mod sv_main;
-pub mod sv_net_chan;
-pub mod sv_snapshot;
-pub mod sv_world;
+pub(crate) mod state;
+pub(crate) mod sv_bot;
+pub(crate) mod sv_ccmds;
+pub(crate) mod sv_client;
+pub(crate) mod sv_game;
+pub(crate) mod sv_init;
+pub(crate) mod sv_main;
+pub(crate) mod sv_net_chan;
+pub(crate) mod sv_snapshot;
+pub(crate) mod sv_world;

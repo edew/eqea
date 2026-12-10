@@ -8,9 +8,9 @@
 //!   ...) past what it indexes, is read and written past its buffer. The
 //!   port checks the whole file first (check_world) and drops the map
 //!   (`ri.Error(ERR_DROP, ...)`, a message the C does not have).
-//! - ParseFlare: id's maps give flares fog 0 when the map has no fogs, so
-//!   a drawn flare (r_flares 1) fogs with `fogs[1]`, past the one-entry
-//!   array. The port gives a flare whose fog is past the fogs no fog.
+//! - ParseFlare: id's maps give flares fog 0 when the map has no fogs,
+//!   which the C turns into fog index 1, past the one-entry fogs (nothing
+//!   reads it: 1.32 draws no flares). The port gives such a flare no fog.
 //! - R_LoadLightmaps: a map with exactly one lightmap gets a second one
 //!   ("FIXME: HACK"), read from past the lump; that is usually the next
 //!   lump in the file, but past the end of the file it is unallocated

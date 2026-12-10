@@ -18,7 +18,6 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
 use crate::tr_cmds::{RE_StretchPic, R_SyncRenderThread};
-use crate::tr_flares::R_ClearFlares;
 use crate::tr_init::{glConfig, R_Init};
 use crate::tr_main::Renderer;
 
@@ -377,7 +376,6 @@ pub(crate) unsafe fn RE_BeginRegistration(r: &mut Renderer, glconfigOut: *mut gl
     R_SyncRenderThread(r);
 
     r.tr.viewCluster = -1; // force markleafs to regenerate
-    R_ClearFlares(r);
     RE_ClearScene(r);
 
     r.tr.registered = qtrue;

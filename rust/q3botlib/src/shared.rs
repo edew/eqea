@@ -8,15 +8,9 @@ use std::ffi::{c_char, c_int};
 
 pub use crate::types::*;
 pub use q3shared::libc::*;
-pub use q3shared::q_math::{
-    vec3_origin, vectoangles, AddPointToBounds, AngleDelta, AngleMod, AngleNormalize180, AngleNormalize360,
-    AngleSubtract, AngleVectors, ClearBounds, PerpendicularVector, ProjectPointOnPlane, Q_fabs, Q_rsqrt,
-    RadiusFromBounds, RotatePointAroundVector, VectorNormalize, VectorNormalize2,
-};
-pub use q3shared::q_shared::{
-    COM_Compress, COM_StripExtension, Q_strcat, Q_stricmp, Q_stricmpn, Q_strlwr, Q_strncmp, Q_strncpyz, Q_strupr,
-};
-pub use std::ptr::{addr_of, addr_of_mut, null, null_mut};
+pub use q3shared::q_math::{vec3_origin, vectoangles, AngleVectors, VectorNormalize, VectorNormalize2};
+pub use q3shared::q_shared::{COM_Compress, Q_stricmp, Q_strncpyz};
+pub use std::ptr::{addr_of_mut, null_mut};
 
 // The botlib's int view of these (its C passes and returns them as int,
 // and sizes arrays by MAX_QPATH): q3types' are typed by their enums.

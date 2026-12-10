@@ -29,13 +29,9 @@ extern "C" {
     pub fn Cvar_Get(var_name: *const c_char, value: *const c_char, flags: c_int) -> *mut cvar_t;
     pub fn Cvar_Set(var_name: *const c_char, value: *const c_char);
     pub fn Cvar_SetValue(var_name: *const c_char, value: f32);
-    pub fn Cvar_VariableString(var_name: *const c_char) -> *mut c_char;
     pub fn Cmd_AddCommand(cmd_name: *const c_char, function: xcommand_t);
 
     // files.c
-    pub fn FS_Read(buffer: *mut c_void, len: c_int, f: c_int) -> c_int;
-    pub fn FS_Seek(f: c_int, offset: c_long, origin: c_int) -> c_int;
-    pub fn FS_BuildOSPath(base: *const c_char, game: *const c_char, qpath: *const c_char) -> *mut c_char;
 
     // msg.c, net_chan.c
     pub fn MSG_Init(buf: *mut msg_t, data: *mut u8, length: c_int);

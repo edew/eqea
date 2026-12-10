@@ -52,7 +52,7 @@
 //!   static buffer, so the line shows whichever call ran last. gcc
 //!   evaluates the arguments right to left (the sender's address, twice);
 //!   the port calls them in that order.
-//! - CL_GetPing, CL_GetPingInfo and CL_UpdateServerInfo index cl_pinglist
+//! - CL_GetPing and CL_GetPingInfo index cl_pinglist
 //!   with the UI's n unchecked; the port treats an n outside it as an empty
 //!   slot.
 //! - CL_UpdateVisiblePings_f walks the server list to its count with no
@@ -180,12 +180,6 @@ macro_rules! client {
 }
 pub(crate) use client;
 
-/// q_shared.h's `random()`: `((rand() & 0x7fff) / ((float)0x7fff))`
-#[inline]
-unsafe fn random() -> f32 {
-    (rand() & 0x7fff) as f32 / 0x7fff as f32
-}
-
 /// BigShort (x86: a swap)
 #[inline]
 fn BigShort(l: i16) -> i16 {
@@ -245,23 +239,6 @@ pub unsafe fn CL_AddReliableCommand(cmd: *const c_char) {
         cmd,
         size_of::<[c_char; MAX_STRING_CHARS as usize]>() as c_int,
     );
-}
-
-/*
-======================
-CL_ChangeReliableCommand
-======================
-*/
-pub unsafe fn CL_ChangeReliableCommand(ctx: &mut Client) {
-    // r is unused, but its rand() call is the C's
-    let _r = c_ftoi(ctx.clc.reliableSequence as f32 - (random() * 5.0));
-    let index = (ctx.clc.reliableSequence & (MAX_RELIABLE_COMMANDS - 1)) as usize;
-    let mut l = strlen(ctx.clc.reliableCommands[index].as_ptr()) as c_int;
-    if l >= MAX_STRING_CHARS - 1 {
-        l = MAX_STRING_CHARS - 2;
-    }
-    ctx.clc.reliableCommands[index][l as usize] = b'\n' as c_char;
-    ctx.clc.reliableCommands[index][l as usize + 1] = 0;
 }
 
 /*
@@ -2838,15 +2815,6 @@ pub unsafe fn get_server_status(ctx: &mut Client, from: netadr_t) -> *mut server
     &mut ctx.cl_serverStatusList[(ctx.serverStatusCount & (MAX_SERVERSTATUSREQUESTS - 1)) as usize]
 }
 
-/*
-===================
-CL_ServerStatus
-===================
-*/
-pub unsafe fn CL_ServerStatus(serverAddress: *mut c_char, serverStatusString: *mut c_char, maxLen: c_int) -> c_int {
-    server_status(CLIENT.get(), serverAddress, serverStatusString, maxLen)
-}
-
 pub unsafe fn server_status(
     ctx: &mut Client,
     serverAddress: *mut c_char,
@@ -3146,30 +3114,6 @@ pub unsafe fn CL_GetPing(n: c_int, buf: *mut c_char, buflen: c_int, pingtime: *m
     CL_SetServerInfoByAddress(p.adr, p.info.as_ptr(), p.time);
 
     *pingtime = time;
-}
-
-/*
-==================
-CL_UpdateServerInfo
-==================
-*/
-pub unsafe fn CL_UpdateServerInfo(ctx: &mut Client, n: c_int) {
-    // n unchecked in the C (see the module doc)
-    if !(0..MAX_PINGREQUESTS).contains(&n) || ctx.cl_pinglist[n as usize].adr.port == 0 {
-        return;
-    }
-    let p = &ctx.cl_pinglist[n as usize];
-
-    set_server_info_by_address(ctx, p.adr, p.info.as_ptr(), p.time);
-}
-
-/*
-==================
-CL_GetPingInfo
-==================
-*/
-pub unsafe fn CL_GetPingInfo(n: c_int, buf: *mut c_char, buflen: c_int) {
-    get_ping_info(CLIENT.get(), n, buf, buflen)
 }
 
 pub unsafe fn get_ping_info(ctx: &mut Client, n: c_int, buf: *mut c_char, buflen: c_int) {
