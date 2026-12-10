@@ -16,4 +16,3 @@ miniz_oxide = "0.8"
 [dev-dependencies]
 # the engine's by-name links, for tests/vm_bounds.rs
 q3platform = { path = "../q3platform" }
-q3null = { path = "../q3null" }

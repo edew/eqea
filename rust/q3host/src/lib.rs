@@ -9,11 +9,11 @@
 //! In the C these were plain function calls resolved by the linker:
 //! quake3 linked the client, q3ded null_client.c in its place, and
 //! `#ifdef DEDICATED` chose between the two at compile time. Here quake3
-//! installs q3cl's client and q3sdl's devices, q3ded q3null's, and
+//! installs q3cl's client and q3sdl's devices, q3ded q3server's null ones, and
 //! [`Client::is_dedicated`] is what `DEDICATED` was.
 //!
 //! The traits live in their own crate rather than in qcommon so that the
-//! platform layer (q3platform, q3sdl, q3null) can implement them without
+//! platform layer (q3platform, q3sdl) can implement them without
 //! linking qcommon. qcommon re-exports this crate as `qcommon::host`.
 //!
 //! Every method is `unsafe`: the implementations are the engine's, which
@@ -96,7 +96,7 @@ pub trait Platform: Sync {
 }
 
 /// The client (cl_*.c and what qcommon.h declares of the console, keys,
-/// ui and sound): q3cl in quake3, q3null's null client in q3ded.
+/// ui and sound): q3cl in quake3, q3server's null client in q3ded.
 pub trait Client: Sync {
     /// `DEDICATED` in the C: true for the null client q3ded installs
     fn is_dedicated(&self) -> bool;
@@ -187,7 +187,7 @@ pub trait Server: Sync {
 
 /// The client's devices: input (sdl_input.c), the window's shutdown
 /// (sdl_glimp.c) and the sound device (sdl_snd.c); q3sdl in quake3,
-/// q3null's (code/null) in q3ded.
+/// q3server's null ones (code/null) in q3ded.
 pub trait Devices: Sync {
     /// IN_Init
     unsafe fn in_init(&self);

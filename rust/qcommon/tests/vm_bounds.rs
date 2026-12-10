@@ -8,7 +8,6 @@
 
 #![allow(static_mut_refs)]
 
-extern crate q3null;
 extern crate q3platform;
 
 use std::ffi::{c_char, c_int, c_void};

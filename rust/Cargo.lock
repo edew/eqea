@@ -158,15 +158,6 @@ name = "q3jpeg"
 version = "0.1.0"
 
 [[package]]
-name = "q3null"
-version = "0.1.0"
-dependencies = [
- "q3host",
- "q3shared",
- "q3types",
-]
-
-[[package]]
 name = "q3platform"
 version = "0.1.0"
 dependencies = [
@@ -205,9 +196,11 @@ version = "0.1.0"
 dependencies = [
  "q3game",
  "q3game-mp",
- "q3null",
+ "q3host",
  "q3platform",
+ "q3shared",
  "q3sv",
+ "q3types",
  "qcommon",
 ]
 
@@ -261,7 +254,6 @@ version = "0.1.0"
 dependencies = [
  "miniz_oxide",
  "q3host",
- "q3null",
  "q3platform",
  "q3shared",
  "q3types",

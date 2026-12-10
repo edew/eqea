@@ -1,10 +1,12 @@
 //! q3ded, the dedicated server: [`run`], which installs the host for
 //! qcommon (q3host's traits): the Unix platform layer, q3sv's
-//! server, and q3null's client and devices (code/null), whose client
+//! server, and the null client and devices ([`null`], code/null), whose client
 //! makes this the dedicated server (`DEDICATED` in the C); and the game
 //! modules it links (q3game, q3game-mp).
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use std::ffi::{c_char, c_int};
+
+pub mod null;
 
 use qcommon::host::Host;
 
@@ -33,8 +35,8 @@ static MODULES: [q3platform::modules::NativeModule; 2] = [
 /// What qcommon and the server call upward in q3ded
 static HOST: Host = Host {
     platform: &q3platform::host::PLATFORM,
-    client: &q3null::NULL_CLIENT,
+    client: &null::NULL_CLIENT,
     server: &q3sv::host::SERVER,
-    devices: &q3null::NULL_DEVICES,
+    devices: &null::NULL_DEVICES,
     renderer: None,
 };

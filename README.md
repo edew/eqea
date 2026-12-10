@@ -45,7 +45,7 @@ See `harness/README.md`.
   - `q3renderer` and `q3vk`: the renderer and its Vulkan backend.
   - `q3game`, `q3cgame`, `q3ui`: the game modules.
   - `q3botlib`: bots.
-  - `q3platform`, `q3sdl`, `q3null`: the platform layer.
+  - `q3platform`, `q3sdl`: the platform layer.
   - `q3client`, `q3server`: the `quake3` and `q3ded` executables.
 - The `-mp` crates are Team Arena: the same source built with
   `cfg(missionpack)`. `q3ui-mp` is the exception, with its own source.
