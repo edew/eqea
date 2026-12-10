@@ -6,12 +6,17 @@
 //! stack, branches and jumps go forward, functions call only functions
 //! after them, stores go to the lower half of the image or to a frame's
 //! locals, and divisors are nonzero constants. Within that, any op and any
-//! value. Each program is prepared and run by both; the code, the jump
-//! table, the return value, the whole image, the syscalls made and the
-//! vm_t must come out the same. A syscall can enter the VM again.
+//! value. Each program is prepared and run by both; the return value, the
+//! whole image, the syscalls made and the output must come out the same. A
+//! syscall can enter the VM again.
 //!
 //! The .qvm files in pak0.pk3, when it is installed, go through both
-//! VM_PrepareInterpreter too.
+//! VM_PrepareInterpreter too, and run vmMain with a command no module
+//! handles (the switch's default: -1, cgame's after a CG_Error syscall).
+//!
+//! With `Q3H_STATE=1` (q3testkit::state) the prepared code and jump table
+//! and the vm_t's fields after a run are compared as well (and printed by
+//! the malformed programs' children).
 //!
 //! With VM_TRACE set to a file name, every case is written there first;
 //! VM_CASES scales the number of cases (default 1). VM_STATS prints how much the cases ran. With VM_FAILED, each failing one after it fails (the last is the
@@ -497,8 +502,10 @@ unsafe fn prepare(file: &mut [u8], image: &[u8]) -> Result<(Side, Side), TestCas
     ref_shim_hunk_clear();
     ref_VM_PrepareInterpreter(&mut *c.vm as *mut vm_t as *mut c_void, file.as_mut_ptr() as *mut c_void);
     port::VM_PrepareInterpreter(&mut *r.vm, file.as_mut_ptr() as *mut vmHeader_t);
-    same!("code", c.code().to_vec(), r.code().to_vec());
-    same!("instructionPointers", c.pointers.clone(), r.pointers.clone());
+    if q3testkit::state::enabled() {
+        same!("code", c.code().to_vec(), r.code().to_vec());
+        same!("instructionPointers", c.pointers.clone(), r.pointers.clone());
+    }
     Ok((c, r))
 }
 
@@ -555,7 +562,9 @@ fn run_case(ch: &[u32], image_seed: u64, args: [i32; 13]) -> Result<(), TestCase
         same!("return value", rc, rr);
         same!("syscalls", log_c, log_r);
         same!("output", out_c, out_r);
-        same!("vm", c.state(), r.state());
+        if q3testkit::state::enabled() {
+            same!("vm", c.state(), r.state());
+        }
         if c.image != r.image {
             let i = c.image.iter().zip(&r.image).position(|(a, b)| a != b).unwrap();
             prop_assert!(false, "image differs first at {i}: {} vs {}", c.image[i], r.image[i]);
@@ -754,8 +763,31 @@ fn shipped_qvms() {
     for (name, mut file) in read_qvms(&pak) {
         let h = unsafe { std::ptr::read_unaligned(file.as_ptr() as *const vmHeader_t) };
         let image = vec![0u8; IMAGE];
-        if let Err(e) = unsafe { prepare(&mut file, &image) } {
-            panic!("{name}: {e}");
+        let (mut c, mut r) = match unsafe { prepare(&mut file, &image) } {
+            Ok(p) => p,
+            Err(e) => panic!("{name}: {e}"),
+        };
+        // run what was prepared: vmMain with a command no module handles
+        unsafe {
+            take_output();
+            REENTERED = 2;
+            let mut a1 = [-1000 as c_int; 13];
+            let mut a2 = a1;
+            LOG.clear();
+            SIDE = SIDE_REF;
+            SIDE_VM = &mut *c.vm;
+            let rc = ref_VM_CallInterpreted(&mut *c.vm as *mut vm_t as *mut c_void, a1.as_mut_ptr());
+            let log_c = std::mem::take(&mut LOG);
+            let out_c = take_output();
+            SIDE = SIDE_PORT;
+            SIDE_VM = &mut *r.vm;
+            let rr = port::VM_CallInterpreted(&mut *r.vm, a2.as_mut_ptr());
+            let log_r = std::mem::take(&mut LOG);
+            let out_r = take_output();
+            REENTERED = 0;
+            assert_eq!((rc, &log_c, &out_c), (rr, &log_r, &out_r), "{name}: vmMain(-1000)");
+            assert!(c.image == r.image, "{name}: vmMain(-1000) image");
+            eprintln!("{name}: vmMain(-1000) returns {rc} after {} syscalls", log_c.len());
         }
         eprintln!("{name}: {} instructions, {} bytes of code", h.instructionCount, h.codeLength);
         n += 1;
@@ -904,7 +936,8 @@ fn malformed_child() {
         use std::hash::{Hash, Hasher};
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         s.image.hash(&mut hasher);
-        eprintln!("returns {rc}, {}, image {:x}", s.state(), hasher.finish());
+        let state = if q3testkit::state::enabled() { s.state() } else { String::new() };
+        eprintln!("returns {rc}, {state}, image {:x}", hasher.finish());
     }
 }
 
