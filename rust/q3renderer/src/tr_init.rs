@@ -13,10 +13,21 @@
 //! map loaded is a NULL dereference in both.)
 
 use crate::shared::*;
-use crate::tr_backend::{
-    GL_SelectTexture, GL_TexEnv, RB_ShowImages, RE_StretchRaw, RE_UploadCinematic, backEnd,
-    backEndData,
-};
+use crate::tr_main::{Renderer, R};
+
+/// An entry point: an `extern "C"` function for the engine's tables
+/// (refexport_t, Cmd_AddCommand) that takes the renderer once and calls
+/// `f(r, args)`.
+macro_rules! entry {
+    ($f:path, ($($a:ident: $t:ty),*) $(-> $ret:ty)?) => {{
+        unsafe extern "C" fn e($($a: $t),*) $(-> $ret)? {
+            $f($crate::tr_main::R.get(), $($a),*)
+        }
+        Some(e)
+    }};
+}
+
+use crate::tr_backend::{GL_SelectTexture, GL_TexEnv, RB_ShowImages, RE_StretchRaw, RE_UploadCinematic};
 use crate::tr_bsp::{RE_LoadWorldMap, RE_SetWorldVisData, R_GetEntityToken};
 use crate::tr_cmds::{
     RE_BeginFrame, RE_EndFrame, RE_SetColor, RE_StretchPic, R_GetCommandBuffer, R_SyncRenderThread,
@@ -27,7 +38,7 @@ use crate::tr_image::{
     R_InitFogTable, R_InitImages, R_InitSkins, R_SkinList_f, SaveJPG,
 };
 use crate::tr_light::R_LightForPoint;
-use crate::tr_main::{ri, tr};
+use crate::tr_main::{ri};
 use crate::tr_marks::R_MarkFragments;
 use crate::tr_model::{
     RE_BeginRegistration, RE_RegisterModel, R_LerpTag, R_ModelBounds, R_ModelInit, R_Modellist_f,
@@ -37,13 +48,35 @@ use crate::tr_scene::{
     RE_AddAdditiveLightToScene, RE_AddLightToScene, RE_AddPolyToScene, RE_AddRefEntityToScene,
     RE_ClearScene, RE_RenderScene, R_ToggleSmpFrame,
 };
-use crate::tr_shade::tess;
+
 use crate::tr_shader::{
     RE_RegisterShader, RE_RegisterShaderNoMip, R_InitShaders, R_RemapShader, R_ShaderList_f,
 };
 use crate::tr_world::R_inPVS;
 use q3shared::cvar::{CvarCell, CvarRef};
 use q3shared::q_shared::{Q_strlwr, Q_strncpyz};
+
+/// tr_init.c's file statics, in the [`Renderer`](crate::tr_main::Renderer).
+pub struct InitState {
+    pub(crate) max_polys: c_int,
+    pub(crate) max_polyverts: c_int,
+    /// bad things if two screenshots per frame?
+    pub(crate) R_TakeScreenshot_fileName: [c_char; MAX_OSPATH as usize],
+    pub(crate) R_ScreenShot_f_lastNumber: c_int,
+    pub(crate) R_ScreenShotJPEG_f_lastNumber: c_int,
+}
+
+impl InitState {
+    pub(crate) const fn new() -> Self {
+        InitState {
+            max_polys: 0,
+            max_polyverts: 0,
+            R_TakeScreenshot_fileName: [0; MAX_OSPATH as usize],
+            R_ScreenShot_f_lastNumber: -1,
+            R_ScreenShotJPEG_f_lastNumber: -1,
+        }
+    }
+}
 
 #[no_mangle]
 pub static mut glConfig: glconfig_t = unsafe { zeroed() };
@@ -152,9 +185,6 @@ pub(crate) static r_saveFontData: CvarCell = CvarCell::new();
 pub(crate) static r_maxpolys: CvarCell = CvarCell::new();
 pub(crate) static r_maxpolyverts: CvarCell = CvarCell::new();
 
-pub(crate) static mut max_polys: c_int = 0;
-pub(crate) static mut max_polyverts: c_int = 0;
-
 unsafe fn AssertCvarRange(cv: CvarRef, minVal: f32, maxVal: f32, shouldBeIntegral: qboolean) {
     if shouldBeIntegral != 0 {
         if c_ftoi(cv.value()) != cv.integer() {
@@ -197,7 +227,7 @@ unsafe fn AssertCvarRange(cv: CvarRef, minVal: f32, maxVal: f32, shouldBeIntegra
 ** setting variables, checking GL constants, and reporting the gfx system config
 ** to the user.
 */
-unsafe fn InitOpenGL() {
+unsafe fn InitOpenGL(r: &mut Renderer) {
     let mut renderer_buffer: [c_char; 1024] = [0; 1024];
 
     //
@@ -231,10 +261,10 @@ unsafe fn InitOpenGL() {
     }
 
     // print info
-    GfxInfo_f();
+    GfxInfo_f(r);
 
     // set default state
-    GL_SetDefaultState();
+    GL_SetDefaultState(r);
 }
 
 /*
@@ -283,7 +313,7 @@ pub(crate) unsafe fn GL_CheckErrors() {
 /*
 ** R_GetModeInfo
 */
-pub(crate) static mut r_vidModes: [vidmode_t; 12] = [
+pub(crate) const r_vidModes: [vidmode_t; 12] = [
     vidmode_t { description: cs!("Mode  0: 320x240"), width: 320, height: 240, pixelAspect: 1.0 },
     vidmode_t { description: cs!("Mode  1: 400x300"), width: 400, height: 300, pixelAspect: 1.0 },
     vidmode_t { description: cs!("Mode  2: 512x384"), width: 512, height: 384, pixelAspect: 1.0 },
@@ -297,7 +327,7 @@ pub(crate) static mut r_vidModes: [vidmode_t; 12] = [
     vidmode_t { description: cs!("Mode 10: 2048x1536"), width: 2048, height: 1536, pixelAspect: 1.0 },
     vidmode_t { description: cs!("Mode 11: 856x480 (wide)"), width: 856, height: 480, pixelAspect: 1.0 },
 ];
-static mut s_numVidModes: c_int = 12;
+const s_numVidModes: c_int = 12;
 
 #[no_mangle]
 pub unsafe extern "C" fn R_GetModeInfo(
@@ -306,7 +336,7 @@ pub unsafe extern "C" fn R_GetModeInfo(
     windowAspect: *mut f32,
     mode: c_int,
 ) -> qboolean {
-    let vm: *mut vidmode_t;
+    let vm: *const vidmode_t;
 
     if mode < -1 {
         return qfalse;
@@ -322,7 +352,8 @@ pub unsafe extern "C" fn R_GetModeInfo(
         return qtrue;
     }
 
-    vm = addr_of_mut!(r_vidModes[mode as usize]);
+    let modes = r_vidModes;
+    vm = &modes[mode as usize];
 
     *width = (*vm).width;
     *height = (*vm).height;
@@ -370,7 +401,7 @@ FIXME: the statics don't get a reinit between fs_game changes
 RB_TakeScreenshot
 ==================
 */
-pub(crate) unsafe fn RB_TakeScreenshot(x: c_int, y: c_int, width: c_int, height: c_int, fileName: *mut c_char) {
+pub(crate) unsafe fn RB_TakeScreenshot(r: &mut Renderer, x: c_int, y: c_int, width: c_int, height: c_int, fileName: *mut c_char) {
     let buffer: *mut byte;
     let mut i: c_int;
     let c: c_int;
@@ -409,8 +440,8 @@ pub(crate) unsafe fn RB_TakeScreenshot(x: c_int, y: c_int, width: c_int, height:
     }
 
     // gamma correct
-    if tr.overbrightBits > 0 {
-        R_GammaCorrect(buffer.add(18), glConfig.vidWidth * glConfig.vidHeight * 3);
+    if r.tr.overbrightBits > 0 {
+        R_GammaCorrect(r, buffer.add(18), glConfig.vidWidth * glConfig.vidHeight * 3);
     }
 
     ri!(FS_WriteFile(fileName, buffer as *const c_void, c));
@@ -423,7 +454,7 @@ pub(crate) unsafe fn RB_TakeScreenshot(x: c_int, y: c_int, width: c_int, height:
 RB_TakeScreenshotJPEG
 ==================
 */
-pub(crate) unsafe fn RB_TakeScreenshotJPEG(x: c_int, y: c_int, width: c_int, height: c_int, fileName: *mut c_char) {
+pub(crate) unsafe fn RB_TakeScreenshotJPEG(r: &mut Renderer, x: c_int, y: c_int, width: c_int, height: c_int, fileName: *mut c_char) {
     let buffer: *mut byte;
 
     buffer = ri!(Hunk_AllocateTempMemory(glConfig.vidWidth.wrapping_mul(glConfig.vidHeight).wrapping_mul(4)))
@@ -440,8 +471,8 @@ pub(crate) unsafe fn RB_TakeScreenshotJPEG(x: c_int, y: c_int, width: c_int, hei
     );
 
     // gamma correct
-    if tr.overbrightBits > 0 {
-        R_GammaCorrect(buffer, glConfig.vidWidth * glConfig.vidHeight * 4);
+    if r.tr.overbrightBits > 0 {
+        R_GammaCorrect(r, buffer, glConfig.vidWidth * glConfig.vidHeight * 4);
     }
 
     ri!(FS_WriteFile(fileName, buffer as *const c_void, 1)); // create path
@@ -455,15 +486,15 @@ pub(crate) unsafe fn RB_TakeScreenshotJPEG(x: c_int, y: c_int, width: c_int, hei
 RB_TakeScreenshotCmd
 ==================
 */
-pub(crate) unsafe fn RB_TakeScreenshotCmd(data: *const c_void) -> *const c_void {
+pub(crate) unsafe fn RB_TakeScreenshotCmd(r: &mut Renderer, data: *const c_void) -> *const c_void {
     let cmd: *const screenshotCommand_t;
 
     cmd = data as *const screenshotCommand_t;
 
     if (*cmd).jpeg != 0 {
-        RB_TakeScreenshotJPEG((*cmd).x, (*cmd).y, (*cmd).width, (*cmd).height, (*cmd).fileName);
+        RB_TakeScreenshotJPEG(r, (*cmd).x, (*cmd).y, (*cmd).width, (*cmd).height, (*cmd).fileName);
     } else {
-        RB_TakeScreenshot((*cmd).x, (*cmd).y, (*cmd).width, (*cmd).height, (*cmd).fileName);
+        RB_TakeScreenshot(r, (*cmd).x, (*cmd).y, (*cmd).width, (*cmd).height, (*cmd).fileName);
     }
 
     cmd.add(1) as *const c_void
@@ -474,9 +505,9 @@ pub(crate) unsafe fn RB_TakeScreenshotCmd(data: *const c_void) -> *const c_void 
 R_TakeScreenshot
 ==================
 */
-static mut R_TakeScreenshot_fileName: [c_char; MAX_OSPATH as usize] = [0; MAX_OSPATH as usize]; // bad things if two screenshots per frame?
 
 pub(crate) unsafe fn R_TakeScreenshot(
+    r: &mut Renderer,
     x: c_int,
     y: c_int,
     width: c_int,
@@ -484,10 +515,10 @@ pub(crate) unsafe fn R_TakeScreenshot(
     name: *mut c_char,
     jpeg: qboolean,
 ) {
-    let fileName = addr_of_mut!(R_TakeScreenshot_fileName) as *mut c_char;
+    let fileName = addr_of_mut!(r.init.R_TakeScreenshot_fileName) as *mut c_char;
     let cmd: *mut screenshotCommand_t;
 
-    cmd = R_GetCommandBuffer(size_of::<screenshotCommand_t>() as c_int) as *mut screenshotCommand_t;
+    cmd = R_GetCommandBuffer(r, size_of::<screenshotCommand_t>() as c_int) as *mut screenshotCommand_t;
     if cmd.is_null() {
         return;
     }
@@ -564,7 +595,7 @@ levelshots are specialized 128*128 thumbnails for
 the menu system, sampled down from full screen distorted images
 ====================
 */
-pub(crate) unsafe fn R_LevelShot() {
+pub(crate) unsafe fn R_LevelShot(r: &mut Renderer) {
     let mut checkname: [c_char; MAX_OSPATH as usize] = [0; MAX_OSPATH as usize];
     let buffer: *mut byte;
     let source: *mut byte;
@@ -572,7 +603,7 @@ pub(crate) unsafe fn R_LevelShot() {
     let mut dst: *mut byte;
     let mut x: c_int;
     let mut y: c_int;
-    let mut r: c_int;
+    let mut red: c_int;
     let mut g: c_int;
     let mut b: c_int;
     let xScale: f32;
@@ -580,7 +611,7 @@ pub(crate) unsafe fn R_LevelShot() {
     let mut xx: c_int;
     let mut yy: c_int;
 
-    sprintf(checkname.as_mut_ptr(), cs!("levelshots/%s.tga"), (*tr.world).baseName.as_ptr());
+    sprintf(checkname.as_mut_ptr(), cs!("levelshots/%s.tga"), (*r.tr.world).baseName.as_ptr());
 
     source = ri!(Hunk_AllocateTempMemory(glConfig.vidWidth.wrapping_mul(glConfig.vidHeight).wrapping_mul(3)))
         as *mut byte;
@@ -611,7 +642,7 @@ pub(crate) unsafe fn R_LevelShot() {
         while x < 128 {
             b = 0;
             g = b;
-            r = g;
+            red = g;
             yy = 0;
             while yy < 3 {
                 xx = 0;
@@ -620,7 +651,7 @@ pub(crate) unsafe fn R_LevelShot() {
                         (3 * (glConfig.vidWidth * c_ftoi((y * 3 + yy) as f32 * yScale)
                             + c_ftoi((x * 4 + xx) as f32 * xScale))) as isize,
                     );
-                    r += *src.add(0) as c_int;
+                    red += *src.add(0) as c_int;
                     g += *src.add(1) as c_int;
                     b += *src.add(2) as c_int;
                     xx += 1;
@@ -630,15 +661,15 @@ pub(crate) unsafe fn R_LevelShot() {
             dst = buffer.offset((18 + 3 * (y * 128 + x)) as isize);
             *dst.add(0) = (b / 12) as byte;
             *dst.add(1) = (g / 12) as byte;
-            *dst.add(2) = (r / 12) as byte;
+            *dst.add(2) = (red / 12) as byte;
             x += 1;
         }
         y += 1;
     }
 
     // gamma correct
-    if tr.overbrightBits > 0 {
-        R_GammaCorrect(buffer.add(18), 128 * 128 * 3);
+    if r.tr.overbrightBits > 0 {
+        R_GammaCorrect(r, buffer.add(18), 128 * 128 * 3);
     }
 
     ri!(FS_WriteFile(checkname.as_ptr(), buffer as *const c_void, 128 * 128 * 3 + 18));
@@ -661,15 +692,14 @@ screenshot [filename]
 Doesn't print the pacifier message if there is a second arg
 ==================
 */
-static mut R_ScreenShot_f_lastNumber: c_int = -1;
 
-pub(crate) unsafe extern "C" fn R_ScreenShot_f() {
+pub(crate) unsafe fn R_ScreenShot_f(r: &mut Renderer) {
     let mut checkname: [c_char; MAX_OSPATH as usize] = [0; MAX_OSPATH as usize];
-    let lastNumber = addr_of_mut!(R_ScreenShot_f_lastNumber);
+    let lastNumber = addr_of_mut!(r.init.R_ScreenShot_f_lastNumber);
     let silent: qboolean;
 
     if strcmp(ri!(Cmd_Argv(1)), cs!("levelshot")) == 0 {
-        R_LevelShot();
+        R_LevelShot(r);
         return;
     }
 
@@ -709,22 +739,20 @@ pub(crate) unsafe extern "C" fn R_ScreenShot_f() {
         *lastNumber += 1;
     }
 
-    R_TakeScreenshot(0, 0, glConfig.vidWidth, glConfig.vidHeight, checkname.as_mut_ptr(), qfalse);
+    R_TakeScreenshot(r, 0, 0, glConfig.vidWidth, glConfig.vidHeight, checkname.as_mut_ptr(), qfalse);
 
     if silent == 0 {
         ri_printf!(PRINT_ALL, "Wrote %s\n", checkname.as_ptr());
     }
 }
 
-static mut R_ScreenShotJPEG_f_lastNumber: c_int = -1;
-
-pub(crate) unsafe extern "C" fn R_ScreenShotJPEG_f() {
+pub(crate) unsafe fn R_ScreenShotJPEG_f(r: &mut Renderer) {
     let mut checkname: [c_char; MAX_OSPATH as usize] = [0; MAX_OSPATH as usize];
-    let lastNumber = addr_of_mut!(R_ScreenShotJPEG_f_lastNumber);
+    let lastNumber = addr_of_mut!(r.init.R_ScreenShotJPEG_f_lastNumber);
     let silent: qboolean;
 
     if strcmp(ri!(Cmd_Argv(1)), cs!("levelshot")) == 0 {
-        R_LevelShot();
+        R_LevelShot(r);
         return;
     }
 
@@ -764,7 +792,7 @@ pub(crate) unsafe extern "C" fn R_ScreenShotJPEG_f() {
         *lastNumber += 1;
     }
 
-    R_TakeScreenshot(0, 0, glConfig.vidWidth, glConfig.vidHeight, checkname.as_mut_ptr(), qtrue);
+    R_TakeScreenshot(r, 0, 0, glConfig.vidWidth, glConfig.vidHeight, checkname.as_mut_ptr(), qtrue);
 
     if silent == 0 {
         ri_printf!(PRINT_ALL, "Wrote %s\n", checkname.as_ptr());
@@ -776,7 +804,7 @@ pub(crate) unsafe extern "C" fn R_ScreenShotJPEG_f() {
 /*
 ** GL_SetDefaultState
 */
-pub(crate) unsafe fn GL_SetDefaultState() {
+pub(crate) unsafe fn GL_SetDefaultState(r: &mut Renderer) {
     qgl().ClearDepth(1.0f32 as GLclampd);
 
     qgl().CullFace(GL_FRONT as GLenum);
@@ -787,14 +815,14 @@ pub(crate) unsafe fn GL_SetDefaultState() {
     // in a multitexture environment
     if qgl().multitexture() {
         GL_SelectTexture(1);
-        GL_TextureMode(r_textureMode.get().string_ptr());
+        GL_TextureMode(r, r_textureMode.get().string_ptr());
         GL_TexEnv(GL_MODULATE as c_int);
         qgl().Disable(GL_TEXTURE_2D as GLenum);
         GL_SelectTexture(0);
     }
 
     qgl().Enable(GL_TEXTURE_2D as GLenum);
-    GL_TextureMode(r_textureMode.get().string_ptr());
+    GL_TextureMode(r, r_textureMode.get().string_ptr());
     GL_TexEnv(GL_MODULATE as c_int);
 
     qgl().ShadeModel(GL_SMOOTH as GLenum);
@@ -822,7 +850,7 @@ pub(crate) unsafe fn GL_SetDefaultState() {
 GfxInfo_f
 ================
 */
-unsafe extern "C" fn GfxInfo_f() {
+unsafe fn GfxInfo_f(r: &mut Renderer) {
     let sys_cpustring: *mut cvar_t = ri!(Cvar_Get(cs!("sys_cpustring"), cs!(""), 0));
     let enablestrings: [*const c_char; 2] = [cs!("disabled"), cs!("enabled")];
     let fsstrings: [*const c_char; 2] = [cs!("windowed"), cs!("fullscreen")];
@@ -853,7 +881,7 @@ unsafe extern "C" fn GfxInfo_f() {
     } else {
         ri_printf!(PRINT_ALL, "N/A\n");
     }
-    ri_printf!(PRINT_ALL, "GAMMA: hardware w/ %d overbright bits\n", tr.overbrightBits);
+    ri_printf!(PRINT_ALL, "GAMMA: hardware w/ %d overbright bits\n", r.tr.overbrightBits);
     ri_printf!(PRINT_ALL, "CPU: %s\n", (*sys_cpustring).string);
 
     // rendering primitives
@@ -1036,14 +1064,14 @@ pub(crate) unsafe fn R_Register() {
 
     // make sure all the commands added here are also
     // removed in R_Shutdown
-    ri!(Cmd_AddCommand(cs!("imagelist"), Some(R_ImageList_f)));
-    ri!(Cmd_AddCommand(cs!("shaderlist"), Some(R_ShaderList_f)));
-    ri!(Cmd_AddCommand(cs!("skinlist"), Some(R_SkinList_f)));
-    ri!(Cmd_AddCommand(cs!("modellist"), Some(R_Modellist_f)));
+    ri!(Cmd_AddCommand(cs!("imagelist"), entry!(R_ImageList_f, ())));
+    ri!(Cmd_AddCommand(cs!("shaderlist"), entry!(R_ShaderList_f, ())));
+    ri!(Cmd_AddCommand(cs!("skinlist"), entry!(R_SkinList_f, ())));
+    ri!(Cmd_AddCommand(cs!("modellist"), entry!(R_Modellist_f, ())));
     ri!(Cmd_AddCommand(cs!("modelist"), Some(R_ModeList_f)));
-    ri!(Cmd_AddCommand(cs!("screenshot"), Some(R_ScreenShot_f)));
-    ri!(Cmd_AddCommand(cs!("screenshotJPEG"), Some(R_ScreenShotJPEG_f)));
-    ri!(Cmd_AddCommand(cs!("gfxinfo"), Some(GfxInfo_f)));
+    ri!(Cmd_AddCommand(cs!("screenshot"), entry!(R_ScreenShot_f, ())));
+    ri!(Cmd_AddCommand(cs!("screenshotJPEG"), entry!(R_ScreenShotJPEG_f, ())));
+    ri!(Cmd_AddCommand(cs!("gfxinfo"), entry!(GfxInfo_f, ())));
 }
 
 /*
@@ -1051,7 +1079,7 @@ pub(crate) unsafe fn R_Register() {
 R_Init
 ===============
 */
-pub(crate) unsafe fn R_Init() {
+pub(crate) unsafe fn R_Init(r: &mut Renderer) {
     let err: c_int;
     let mut i: c_int;
     let ptr: *mut byte;
@@ -1059,16 +1087,16 @@ pub(crate) unsafe fn R_Init() {
     ri_printf!(PRINT_ALL, "----- R_Init -----\n");
 
     // clear all our internal state
-    memzero(addr_of_mut!(tr));
-    memzero(addr_of_mut!(backEnd));
-    memzero(addr_of_mut!(tess));
+    memzero(addr_of_mut!(r.tr));
+    memzero(addr_of_mut!(r.backEnd));
+    memzero(addr_of_mut!(r.tess));
 
     //	Swap_Init();
 
-    if (addr_of!(tess.xyz) as usize) & 15 != 0 {
+    if (addr_of!(r.tess.xyz) as usize) & 15 != 0 {
         com_printf!(cs!("WARNING: tess.xyz not 16 byte aligned\n"));
     }
-    std::ptr::write_bytes(addr_of_mut!(tess.constantColor255), 255, 1);
+    std::ptr::write_bytes(addr_of_mut!(r.tess.constantColor255), 255, 1);
 
     //
     // init function tables
@@ -1077,63 +1105,63 @@ pub(crate) unsafe fn R_Init() {
     while i < FUNCTABLE_SIZE {
         let iu = i as usize;
         // DEG2RAD( a ) is ( ( (a) * M_PI ) / 180.0F ): double
-        tr.sinTable[iu] =
+        r.tr.sinTable[iu] =
             (((i as f32 * 360.0f32 / ((FUNCTABLE_SIZE - 1) as f32)) as f64 * M_PI) / 180.0f32 as f64).sin() as f32;
-        tr.squareTable[iu] = if i < FUNCTABLE_SIZE / 2 { 1.0f32 } else { -1.0f32 };
-        tr.sawToothTable[iu] = i as f32 / FUNCTABLE_SIZE as f32;
-        tr.inverseSawToothTable[iu] = 1.0f32 - tr.sawToothTable[iu];
+        r.tr.squareTable[iu] = if i < FUNCTABLE_SIZE / 2 { 1.0f32 } else { -1.0f32 };
+        r.tr.sawToothTable[iu] = i as f32 / FUNCTABLE_SIZE as f32;
+        r.tr.inverseSawToothTable[iu] = 1.0f32 - r.tr.sawToothTable[iu];
 
         if i < FUNCTABLE_SIZE / 2 {
             if i < FUNCTABLE_SIZE / 4 {
-                tr.triangleTable[iu] = i as f32 / (FUNCTABLE_SIZE / 4) as f32;
+                r.tr.triangleTable[iu] = i as f32 / (FUNCTABLE_SIZE / 4) as f32;
             } else {
-                tr.triangleTable[iu] = 1.0f32 - tr.triangleTable[iu - (FUNCTABLE_SIZE / 4) as usize];
+                r.tr.triangleTable[iu] = 1.0f32 - r.tr.triangleTable[iu - (FUNCTABLE_SIZE / 4) as usize];
             }
         } else {
-            tr.triangleTable[iu] = -tr.triangleTable[iu - (FUNCTABLE_SIZE / 2) as usize];
+            r.tr.triangleTable[iu] = -r.tr.triangleTable[iu - (FUNCTABLE_SIZE / 2) as usize];
         }
         i += 1;
     }
 
-    R_InitFogTable();
+    R_InitFogTable(r);
 
-    R_NoiseInit();
+    R_NoiseInit(r);
 
     R_Register();
 
-    max_polys = r_maxpolys.get().integer();
-    if max_polys < MAX_POLYS {
-        max_polys = MAX_POLYS;
+    r.init.max_polys = r_maxpolys.get().integer();
+    if r.init.max_polys < MAX_POLYS {
+        r.init.max_polys = MAX_POLYS;
     }
 
-    max_polyverts = r_maxpolyverts.get().integer();
-    if max_polyverts < MAX_POLYVERTS {
-        max_polyverts = MAX_POLYVERTS;
+    r.init.max_polyverts = r_maxpolyverts.get().integer();
+    if r.init.max_polyverts < MAX_POLYVERTS {
+        r.init.max_polyverts = MAX_POLYVERTS;
     }
 
     // size_t arithmetic, then the conversion to Hunk_Alloc's int
     let size = size_of::<backEndData_t>()
-        .wrapping_add(size_of::<srfPoly_t>().wrapping_mul(max_polys as usize))
-        .wrapping_add(size_of::<polyVert_t>().wrapping_mul(max_polyverts as usize)) as c_int;
+        .wrapping_add(size_of::<srfPoly_t>().wrapping_mul(r.init.max_polys as usize))
+        .wrapping_add(size_of::<polyVert_t>().wrapping_mul(r.init.max_polyverts as usize)) as c_int;
     ptr = ri!(Hunk_Alloc(size, h_low)) as *mut byte;
-    backEndData[0] = ptr as *mut backEndData_t;
-    (*backEndData[0]).polys = ptr.add(size_of::<backEndData_t>()) as *mut srfPoly_t;
-    (*backEndData[0]).polyVerts = ptr
+    r.backEndData[0] = ptr as *mut backEndData_t;
+    (*r.backEndData[0]).polys = ptr.add(size_of::<backEndData_t>()) as *mut srfPoly_t;
+    (*r.backEndData[0]).polyVerts = ptr
         .add(size_of::<backEndData_t>())
-        .add(size_of::<srfPoly_t>().wrapping_mul(max_polys as usize)) as *mut polyVert_t;
-    R_ToggleSmpFrame();
+        .add(size_of::<srfPoly_t>().wrapping_mul(r.init.max_polys as usize)) as *mut polyVert_t;
+    R_ToggleSmpFrame(r);
 
-    InitOpenGL();
+    InitOpenGL(r);
 
-    R_InitImages();
+    R_InitImages(r);
 
-    R_InitShaders();
+    R_InitShaders(r);
 
-    R_InitSkins();
+    R_InitSkins(r);
 
-    R_ModelInit();
+    R_ModelInit(r);
 
-    R_InitFreeType();
+    R_InitFreeType(r);
 
     err = qgl().GetError() as c_int;
     if err != GL_NO_ERROR as c_int {
@@ -1148,7 +1176,7 @@ pub(crate) unsafe fn R_Init() {
 RE_Shutdown
 ===============
 */
-pub(crate) unsafe extern "C" fn RE_Shutdown(destroyWindow: qboolean) {
+pub(crate) unsafe fn RE_Shutdown(r: &mut Renderer, destroyWindow: qboolean) {
     ri_printf!(PRINT_ALL, "RE_Shutdown( %i )\n", destroyWindow);
 
     ri!(Cmd_RemoveCommand(cs!("modellist")));
@@ -1161,19 +1189,19 @@ pub(crate) unsafe extern "C" fn RE_Shutdown(destroyWindow: qboolean) {
     ri!(Cmd_RemoveCommand(cs!("modelist")));
     ri!(Cmd_RemoveCommand(cs!("shaderstate")));
 
-    if tr.registered != 0 {
-        R_SyncRenderThread();
-        R_DeleteTextures();
+    if r.tr.registered != 0 {
+        R_SyncRenderThread(r);
+        R_DeleteTextures(r);
     }
 
-    R_DoneFreeType();
+    R_DoneFreeType(r);
 
     // shut down platform specific OpenGL stuff
     if destroyWindow != 0 {
         GLimp_Shutdown();
     }
 
-    tr.registered = qfalse;
+    r.tr.registered = qfalse;
 }
 
 /*
@@ -1183,10 +1211,10 @@ RE_EndRegistration
 Touch all images to make sure they are resident
 =============
 */
-pub(crate) unsafe extern "C" fn RE_EndRegistration() {
-    R_SyncRenderThread();
+pub(crate) unsafe fn RE_EndRegistration(r: &mut Renderer) {
+    R_SyncRenderThread(r);
     if Sys_LowPhysicalMemory() == 0 {
-        RB_ShowImages();
+        RB_ShowImages(r);
     }
 }
 
@@ -1196,58 +1224,60 @@ GetRefAPI
 
 @@@@@@@@@@@@@@@@@@@@@
 */
-static mut GetRefAPI_re: refexport_t = unsafe { zeroed() };
+/// The table GetRefAPI returns: the RE_ functions are Renderer Entry
+/// points, each through [`entry!`].
+static GetRefAPI_re: refexport_t = refexport_t {
+    Shutdown: entry!(RE_Shutdown, (destroyWindow: qboolean)),
+
+    BeginRegistration: entry!(RE_BeginRegistration, (glconfigOut: *mut glconfig_t)),
+    RegisterModel: entry!(RE_RegisterModel, (name: *const c_char) -> qhandle_t),
+    RegisterSkin: entry!(RE_RegisterSkin, (name: *const c_char) -> qhandle_t),
+    RegisterShader: entry!(RE_RegisterShader, (name: *const c_char) -> qhandle_t),
+    RegisterShaderNoMip: entry!(RE_RegisterShaderNoMip, (name: *const c_char) -> qhandle_t),
+    LoadWorld: entry!(RE_LoadWorldMap, (name: *const c_char)),
+    SetWorldVisData: entry!(RE_SetWorldVisData, (vis: *const byte)),
+    EndRegistration: entry!(RE_EndRegistration, ()),
+
+    BeginFrame: entry!(RE_BeginFrame, (stereoFrame: stereoFrame_t)),
+    EndFrame: entry!(RE_EndFrame, (frontEndMsec: *mut c_int, backEndMsec: *mut c_int)),
+
+    MarkFragments: entry!(R_MarkFragments, (numPoints: c_int, points: *const vec3_t, projection: *const vec_t, maxPoints: c_int, pointBuffer: *mut vec_t, maxFragments: c_int, fragmentBuffer: *mut markFragment_t) -> c_int),
+    LerpTag: entry!(R_LerpTag, (tag: *mut orientation_t, handle: qhandle_t, startFrame: c_int, endFrame: c_int, frac: f32, tagName: *const c_char) -> c_int),
+    ModelBounds: entry!(R_ModelBounds, (handle: qhandle_t, mins: *mut vec_t, maxs: *mut vec_t)),
+
+    ClearScene: entry!(RE_ClearScene, ()),
+    AddRefEntityToScene: entry!(RE_AddRefEntityToScene, (ent: *const refEntity_t)),
+    AddPolyToScene: entry!(RE_AddPolyToScene, (hShader: qhandle_t, numVerts: c_int, verts: *const polyVert_t, numPolys: c_int)),
+    LightForPoint: entry!(R_LightForPoint, (point: *mut vec_t, ambientLight: *mut vec_t, directedLight: *mut vec_t, lightDir: *mut vec_t) -> c_int),
+    AddLightToScene: entry!(RE_AddLightToScene, (org: *const vec_t, intensity: f32, red: f32, g: f32, b: f32)),
+    AddAdditiveLightToScene: entry!(RE_AddAdditiveLightToScene, (org: *const vec_t, intensity: f32, red: f32, g: f32, b: f32)),
+    RenderScene: entry!(RE_RenderScene, (fd: *const refdef_t)),
+
+    SetColor: entry!(RE_SetColor, (rgba: *const f32)),
+    DrawStretchPic: entry!(RE_StretchPic, (x: f32, y: f32, w: f32, h: f32, s1: f32, t1: f32, s2: f32, t2: f32, hShader: qhandle_t)),
+    DrawStretchRaw: entry!(RE_StretchRaw, (x: c_int, y: c_int, w: c_int, h: c_int, cols: c_int, rows: c_int, data: *const byte, client: c_int, dirty: qboolean)),
+    UploadCinematic: {
+        // shared: see RE_UploadCinematic
+        unsafe extern "C" fn e(w: c_int, h: c_int, cols: c_int, rows: c_int, data: *const byte, client: c_int, dirty: qboolean) {
+            RE_UploadCinematic(&*R.as_ptr(), w, h, cols, rows, data, client, dirty)
+        }
+        Some(e)
+    },
+
+    RegisterFont: entry!(RE_RegisterFont, (_fontName: *const c_char, pointSize: c_int, font: *mut fontInfo_t)),
+    RemapShader: entry!(R_RemapShader, (shaderName: *const c_char, newShaderName: *const c_char, timeOffset: *const c_char)),
+    GetEntityToken: entry!(R_GetEntityToken, (buffer: *mut c_char, size: c_int) -> qboolean),
+    inPVS: entry!(R_inPVS, (p1: *const vec_t, p2: *const vec_t) -> qboolean),
+};
 
 #[no_mangle]
 pub unsafe extern "C" fn GetRefAPI(apiVersion: c_int, rimp: *mut refimport_t) -> *mut refexport_t {
-    let re = addr_of_mut!(GetRefAPI_re);
-
     ri = *rimp;
-
-    memzero(re);
 
     if apiVersion != REF_API_VERSION {
         ri_printf!(PRINT_ALL, "Mismatched REF_API_VERSION: expected %i, got %i\n", REF_API_VERSION, apiVersion);
         return null_mut();
     }
 
-    // the RE_ functions are Renderer Entry points
-
-    (*re).Shutdown = Some(RE_Shutdown);
-
-    (*re).BeginRegistration = Some(RE_BeginRegistration);
-    (*re).RegisterModel = Some(RE_RegisterModel);
-    (*re).RegisterSkin = Some(RE_RegisterSkin);
-    (*re).RegisterShader = Some(RE_RegisterShader);
-    (*re).RegisterShaderNoMip = Some(RE_RegisterShaderNoMip);
-    (*re).LoadWorld = Some(RE_LoadWorldMap);
-    (*re).SetWorldVisData = Some(RE_SetWorldVisData);
-    (*re).EndRegistration = Some(RE_EndRegistration);
-
-    (*re).BeginFrame = Some(RE_BeginFrame);
-    (*re).EndFrame = Some(RE_EndFrame);
-
-    (*re).MarkFragments = Some(R_MarkFragments);
-    (*re).LerpTag = Some(R_LerpTag);
-    (*re).ModelBounds = Some(R_ModelBounds);
-
-    (*re).ClearScene = Some(RE_ClearScene);
-    (*re).AddRefEntityToScene = Some(RE_AddRefEntityToScene);
-    (*re).AddPolyToScene = Some(RE_AddPolyToScene);
-    (*re).LightForPoint = Some(R_LightForPoint);
-    (*re).AddLightToScene = Some(RE_AddLightToScene);
-    (*re).AddAdditiveLightToScene = Some(RE_AddAdditiveLightToScene);
-    (*re).RenderScene = Some(RE_RenderScene);
-
-    (*re).SetColor = Some(RE_SetColor);
-    (*re).DrawStretchPic = Some(RE_StretchPic);
-    (*re).DrawStretchRaw = Some(RE_StretchRaw);
-    (*re).UploadCinematic = Some(RE_UploadCinematic);
-
-    (*re).RegisterFont = Some(RE_RegisterFont);
-    (*re).RemapShader = Some(R_RemapShader);
-    (*re).GetEntityToken = Some(R_GetEntityToken);
-    (*re).inPVS = Some(R_inPVS);
-
-    re
+    addr_of!(GetRefAPI_re) as *mut refexport_t
 }

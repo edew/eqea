@@ -1,7 +1,7 @@
 //! tr_main.c: main control flow for each frame — culling, the view and
 //! projection set-up, portals and mirrors, the draw surface sort
-//! (qsortFast) and R_RenderView. Defines the renderer's globals `tr` and
-//! `ri`.
+//! (qsortFast) and R_RenderView. Defines the renderer's state, [`Renderer`]
+//! in [`R`], and `ri`.
 //!
 //! Found in the C: nothing undefined on the paths the port keeps. (The
 //! upstream SWAP_DRAW_SURF swapped two ints; this tree's C, which the port
@@ -9,6 +9,7 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
+use q3shared::global::Global;
 use crate::tr_animation::R_AddAnimSurfaces;
 use crate::tr_backend::{GL_Bind, GL_Cull, GL_State};
 use crate::tr_cmds::{R_AddDrawSurfCmd, R_SyncRenderThread};
@@ -18,14 +19,11 @@ use crate::tr_init::{
 use crate::tr_mesh::R_AddMD3Surfaces;
 use crate::tr_model::R_GetModelByHandle;
 use crate::tr_scene::R_AddPolygonSurfaces;
-use crate::tr_shade::{RB_BeginSurface, tess};
+use crate::tr_shade::{RB_BeginSurface};
 use crate::tr_shader::R_GetShaderByHandle;
-use crate::tr_surface::rb_surfaceTable;
+use crate::tr_surface::rb_surface;
 use crate::tr_world::{R_AddBrushModelSurfaces, R_AddWorldSurfaces};
 use q3shared::q_math::{AxisCopy, PerpendicularVector, PlaneFromPoints, RotatePointAroundVector, SetPlaneSignbits, vec3_origin};
-
-#[no_mangle]
-pub static mut tr: trGlobals_t = unsafe { zeroed() };
 
 static s_flipMatrix: [f32; 16] = [
     // convert from our coordinate system (looking down X)
@@ -36,15 +34,74 @@ static s_flipMatrix: [f32; 16] = [
     0.0, 0.0, 0.0, 1.0,
 ];
 
+/// The renderer's state: what the C kept in globals (`tr`, `backEnd`,
+/// `backEndData`, `tess`, each file's statics), in one [`Global`]. The
+/// entry points (the refexport_t functions and the commands, through
+/// GetRefAPI's `entry!`) take it once with `R.get()` and pass
+/// `&mut Renderer` down.
+///
+/// Not in here: `ri`, `glConfig` and `glState`, which q3sdl's GLimp reads
+/// and writes by symbol name, and what is constant.
+pub struct Renderer {
+    pub tr: trGlobals_t,
+    pub backEnd: backEndState_t,
+    /// the frame's render command list, entities, dlights and polys, on
+    /// the hunk (`[1]` stays null: no SMP)
+    pub backEndData: [*mut backEndData_t; 2],
+    /// tr_shade.c's `shaderCommands_t tess`: the surface being built
+    pub tess: shaderCommands_t,
+    /// tr_model.c's `loadmodel`: the model being loaded
+    pub(crate) loadmodel: *mut model_t,
+    pub(crate) shade: crate::tr_shade::ShadeState,
+    pub(crate) scene: crate::tr_scene::SceneState,
+    pub(crate) curve: crate::tr_curve::CurveScratch,
+    pub(crate) noise: crate::tr_noise::Noise,
+    pub(crate) shaders: crate::tr_shader::ShaderState,
+    pub(crate) shadows: crate::tr_shadows::ShadowState,
+    pub(crate) flares: crate::tr_flares::Flares,
+    pub(crate) bsp: crate::tr_bsp::BspLoad,
+    pub(crate) fonts: crate::tr_font::Fonts,
+    pub(crate) sky: crate::tr_sky::SkyState,
+    pub(crate) init: crate::tr_init::InitState,
+    pub(crate) images: crate::tr_image::ImageState,
+}
+
+impl Renderer {
+    const fn new() -> Self {
+        Renderer {
+            tr: unsafe { zeroed() },
+            backEnd: unsafe { zeroed() },
+            backEndData: [null_mut(); 2],
+            tess: unsafe { zeroed() },
+            loadmodel: null_mut(),
+            shade: crate::tr_shade::ShadeState::new(),
+            scene: crate::tr_scene::SceneState::new(),
+            curve: crate::tr_curve::CurveScratch::new(),
+            noise: crate::tr_noise::Noise::new(),
+            shaders: crate::tr_shader::ShaderState::new(),
+            shadows: crate::tr_shadows::ShadowState::new(),
+            flares: crate::tr_flares::Flares::new(),
+            bsp: crate::tr_bsp::BspLoad::new(),
+            fonts: crate::tr_font::Fonts::new(),
+            sky: crate::tr_sky::SkyState::new(),
+            init: crate::tr_init::InitState::new(),
+            images: crate::tr_image::ImageState::new(),
+        }
+    }
+}
+
+/// The renderer (see [`Renderer`]).
+pub static R: Global<Renderer> = Global::new(Renderer::new());
+
 #[no_mangle]
 pub static mut ri: refimport_t = unsafe { zeroed() };
 
 // entities that will have procedurally generated surfaces will just
 // point at this for their sorting surface
-pub(crate) static mut entitySurface: surfaceType_t = SF_ENTITY;
+pub(crate) static entitySurface: surfaceType_t = SF_ENTITY;
 
 /// R_CullLocalBox: returns CULL_IN, CULL_CLIP, or CULL_OUT
-pub(crate) unsafe fn R_CullLocalBox(bounds: *mut vec3_t) -> c_int {
+pub(crate) unsafe fn R_CullLocalBox(r: &mut Renderer, bounds: *mut vec3_t) -> c_int {
     let mut transformed = [[0f32; 3]; 8];
     let mut dists = [0f32; 8];
     let mut v = [0f32; 3];
@@ -59,16 +116,16 @@ pub(crate) unsafe fn R_CullLocalBox(bounds: *mut vec3_t) -> c_int {
         v[1] = (*bounds.add((i >> 1) & 1))[1];
         v[2] = (*bounds.add((i >> 2) & 1))[2];
 
-        VectorCopy(&tr.or.origin, transformed[i].as_mut_ptr());
-        VectorMA(transformed[i].as_mut_ptr(), v[0], &tr.or.axis[0], transformed[i].as_mut_ptr());
-        VectorMA(transformed[i].as_mut_ptr(), v[1], &tr.or.axis[1], transformed[i].as_mut_ptr());
-        VectorMA(transformed[i].as_mut_ptr(), v[2], &tr.or.axis[2], transformed[i].as_mut_ptr());
+        VectorCopy(&r.tr.or.origin, transformed[i].as_mut_ptr());
+        VectorMA(transformed[i].as_mut_ptr(), v[0], &r.tr.or.axis[0], transformed[i].as_mut_ptr());
+        VectorMA(transformed[i].as_mut_ptr(), v[1], &r.tr.or.axis[1], transformed[i].as_mut_ptr());
+        VectorMA(transformed[i].as_mut_ptr(), v[2], &r.tr.or.axis[2], transformed[i].as_mut_ptr());
     }
 
     // check against frustum planes
     let mut anyBack = 0;
     for i in 0..4 {
-        let frust = addr_of_mut!(tr.viewParms.frustum[i]);
+        let frust = addr_of_mut!(r.tr.viewParms.frustum[i]);
 
         let mut front = 0;
         let mut back = 0;
@@ -97,15 +154,15 @@ pub(crate) unsafe fn R_CullLocalBox(bounds: *mut vec3_t) -> c_int {
     CULL_CLIP // partially clipped
 }
 
-pub(crate) unsafe fn R_CullLocalPointAndRadius(pt: *mut vec_t, radius: f32) -> c_int {
+pub(crate) unsafe fn R_CullLocalPointAndRadius(r: &mut Renderer, pt: *mut vec_t, radius: f32) -> c_int {
     let mut transformed = [0f32; 3];
 
-    R_LocalPointToWorld(pt, transformed.as_mut_ptr());
+    R_LocalPointToWorld(r, pt, transformed.as_mut_ptr());
 
-    R_CullPointAndRadius(transformed.as_mut_ptr(), radius)
+    R_CullPointAndRadius(r, transformed.as_mut_ptr(), radius)
 }
 
-pub(crate) unsafe fn R_CullPointAndRadius(pt: *mut vec_t, radius: f32) -> c_int {
+pub(crate) unsafe fn R_CullPointAndRadius(r: &mut Renderer, pt: *mut vec_t, radius: f32) -> c_int {
     let mut mightBeClipped = qfalse;
 
     if r_nocull.get().integer() != 0 {
@@ -114,7 +171,7 @@ pub(crate) unsafe fn R_CullPointAndRadius(pt: *mut vec_t, radius: f32) -> c_int 
 
     // check against frustum planes
     for i in 0..4 {
-        let frust = addr_of_mut!(tr.viewParms.frustum[i]);
+        let frust = addr_of_mut!(r.tr.viewParms.frustum[i]);
 
         let dist = DotProduct(pt, &(*frust).normal) - (*frust).dist;
         if dist < -radius {
@@ -131,18 +188,18 @@ pub(crate) unsafe fn R_CullPointAndRadius(pt: *mut vec_t, radius: f32) -> c_int 
     CULL_IN // completely inside frustum
 }
 
-pub(crate) unsafe fn R_LocalNormalToWorld(local: *mut vec_t, world: *mut vec_t) {
+pub(crate) unsafe fn R_LocalNormalToWorld(r: &mut Renderer, local: *mut vec_t, world: *mut vec_t) {
     let l = |k: usize| *local.add(k);
-    let a = &tr.or.axis;
+    let a = &r.tr.or.axis;
     *world = l(0) * a[0][0] + l(1) * a[1][0] + l(2) * a[2][0];
     *world.add(1) = l(0) * a[0][1] + l(1) * a[1][1] + l(2) * a[2][1];
     *world.add(2) = l(0) * a[0][2] + l(1) * a[1][2] + l(2) * a[2][2];
 }
 
-pub(crate) unsafe fn R_LocalPointToWorld(local: *mut vec_t, world: *mut vec_t) {
+pub(crate) unsafe fn R_LocalPointToWorld(r: &mut Renderer, local: *mut vec_t, world: *mut vec_t) {
     let l = |k: usize| *local.add(k);
-    let a = &tr.or.axis;
-    let o = &tr.or.origin;
+    let a = &r.tr.or.axis;
+    let o = &r.tr.or.origin;
     *world = l(0) * a[0][0] + l(1) * a[1][0] + l(2) * a[2][0] + o[0];
     *world.add(1) = l(0) * a[0][1] + l(1) * a[1][1] + l(2) * a[2][1] + o[1];
     *world.add(2) = l(0) * a[0][2] + l(1) * a[1][2] + l(2) * a[2][2] + o[2];
@@ -263,20 +320,20 @@ pub(crate) unsafe fn R_RotateForEntity(
 }
 
 /// R_RotateForViewer: sets up the modelview matrix for a given viewParm
-pub(crate) unsafe fn R_RotateForViewer() {
+pub(crate) unsafe fn R_RotateForViewer(r: &mut Renderer) {
     let mut viewerMatrix = [0f32; 16];
     let mut origin = [0f32; 3];
 
-    Com_Memset(addr_of_mut!(tr.or) as *mut c_void, 0, size_of::<orientationr_t>());
-    tr.or.axis[0][0] = 1.0;
-    tr.or.axis[1][1] = 1.0;
-    tr.or.axis[2][2] = 1.0;
-    VectorCopy(&tr.viewParms.or.origin, &mut tr.or.viewOrigin);
+    Com_Memset(addr_of_mut!(r.tr.or) as *mut c_void, 0, size_of::<orientationr_t>());
+    r.tr.or.axis[0][0] = 1.0;
+    r.tr.or.axis[1][1] = 1.0;
+    r.tr.or.axis[2][2] = 1.0;
+    VectorCopy(&r.tr.viewParms.or.origin, &mut r.tr.or.viewOrigin);
 
     // transform by the camera placement
-    VectorCopy(&tr.viewParms.or.origin, &mut origin);
+    VectorCopy(&r.tr.viewParms.or.origin, &mut origin);
 
-    let ax = &tr.viewParms.or.axis;
+    let ax = &r.tr.viewParms.or.axis;
     viewerMatrix[0] = ax[0][0];
     viewerMatrix[4] = ax[0][1];
     viewerMatrix[8] = ax[0][2];
@@ -299,18 +356,18 @@ pub(crate) unsafe fn R_RotateForViewer() {
 
     // convert from our coordinate system (looking down X)
     // to OpenGL's coordinate system (looking down -Z)
-    myGlMultMatrix(viewerMatrix.as_ptr(), s_flipMatrix.as_ptr(), tr.or.modelMatrix.as_mut_ptr());
+    myGlMultMatrix(viewerMatrix.as_ptr(), s_flipMatrix.as_ptr(), r.tr.or.modelMatrix.as_mut_ptr());
 
-    tr.viewParms.world = tr.or;
+    r.tr.viewParms.world = r.tr.or;
 }
 
-unsafe fn SetFarClip() {
+unsafe fn SetFarClip(r: &mut Renderer) {
     let mut farthestCornerDistance: f32;
 
     // if not rendering the world (icons, menus, etc)
     // set a 2k far clip plane
-    if tr.refdef.rdflags & RDF_NOWORLDMODEL != 0 {
-        tr.viewParms.zFar = 2048.0;
+    if r.tr.refdef.rdflags & RDF_NOWORLDMODEL != 0 {
+        r.tr.viewParms.zFar = 2048.0;
         return;
     }
 
@@ -323,24 +380,24 @@ unsafe fn SetFarClip() {
         let mut vecTo = [0f32; 3];
 
         if i & 1 != 0 {
-            v[0] = tr.viewParms.visBounds[0][0];
+            v[0] = r.tr.viewParms.visBounds[0][0];
         } else {
-            v[0] = tr.viewParms.visBounds[1][0];
+            v[0] = r.tr.viewParms.visBounds[1][0];
         }
 
         if i & 2 != 0 {
-            v[1] = tr.viewParms.visBounds[0][1];
+            v[1] = r.tr.viewParms.visBounds[0][1];
         } else {
-            v[1] = tr.viewParms.visBounds[1][1];
+            v[1] = r.tr.viewParms.visBounds[1][1];
         }
 
         if i & 4 != 0 {
-            v[2] = tr.viewParms.visBounds[0][2];
+            v[2] = r.tr.viewParms.visBounds[0][2];
         } else {
-            v[2] = tr.viewParms.visBounds[1][2];
+            v[2] = r.tr.viewParms.visBounds[1][2];
         }
 
-        VectorSubtract(&v, &tr.viewParms.or.origin, &mut vecTo);
+        VectorSubtract(&v, &r.tr.viewParms.or.origin, &mut vecTo);
 
         let distance = vecTo[0] * vecTo[0] + vecTo[1] * vecTo[1] + vecTo[2] * vecTo[2];
 
@@ -348,30 +405,30 @@ unsafe fn SetFarClip() {
             farthestCornerDistance = distance;
         }
     }
-    tr.viewParms.zFar = (farthestCornerDistance as f64).sqrt() as f32;
+    r.tr.viewParms.zFar = (farthestCornerDistance as f64).sqrt() as f32;
 }
 
-pub(crate) unsafe fn R_SetupProjection() {
+pub(crate) unsafe fn R_SetupProjection(r: &mut Renderer) {
     // dynamically compute far clip plane distance
-    SetFarClip();
+    SetFarClip(r);
 
     //
     // set up projection matrix
     //
     let zNear = r_znear.get().value();
-    let zFar = tr.viewParms.zFar;
+    let zFar = r.tr.viewParms.zFar;
 
-    let ymax = (zNear as f64 * (tr.refdef.fov_y as f64 * M_PI / 360.0f32 as f64).tan()) as f32;
+    let ymax = (zNear as f64 * (r.tr.refdef.fov_y as f64 * M_PI / 360.0f32 as f64).tan()) as f32;
     let ymin = -ymax;
 
-    let xmax = (zNear as f64 * (tr.refdef.fov_x as f64 * M_PI / 360.0f32 as f64).tan()) as f32;
+    let xmax = (zNear as f64 * (r.tr.refdef.fov_x as f64 * M_PI / 360.0f32 as f64).tan()) as f32;
     let xmin = -xmax;
 
     let width = xmax - xmin;
     let height = ymax - ymin;
     let depth = zFar - zNear;
 
-    let m = &mut tr.viewParms.projectionMatrix;
+    let m = &mut r.tr.viewParms.projectionMatrix;
     m[0] = 2.0f32 * zNear / width;
     m[4] = 0.0;
     m[8] = (xmax + xmin) / width; // normally 0
@@ -394,8 +451,8 @@ pub(crate) unsafe fn R_SetupProjection() {
 }
 
 /// R_SetupFrustum: set up the culling frustum planes for the current view
-pub(crate) unsafe fn R_SetupFrustum() {
-    let vp = addr_of_mut!(tr.viewParms);
+pub(crate) unsafe fn R_SetupFrustum(r: &mut Renderer) {
+    let vp = addr_of_mut!(r.tr.viewParms);
 
     let mut ang = (((*vp).fovX / 180.0f32) as f64 * M_PI * 0.5f32 as f64) as f32;
     let mut xs = (ang as f64).sin() as f32;
@@ -521,6 +578,7 @@ pub(crate) unsafe fn R_PlaneForSurface(surfType: *mut surfaceType_t, plane: *mut
 /// surface is a part of, which may be moving and rotating. Returns qtrue
 /// if it should be mirrored.
 pub(crate) unsafe fn R_GetPortalOrientations(
+    r: &mut Renderer,
     drawSurf: *mut drawSurf_t,
     entityNum: c_int,
     surface: *mut orientation_t,
@@ -538,19 +596,19 @@ pub(crate) unsafe fn R_GetPortalOrientations(
 
     // rotate the plane if necessary
     if entityNum != ENTITYNUM_WORLD {
-        tr.currentEntityNum = entityNum;
-        tr.currentEntity = tr.refdef.entities.offset(entityNum as isize);
+        r.tr.currentEntityNum = entityNum;
+        r.tr.currentEntity = r.tr.refdef.entities.offset(entityNum as isize);
 
         // get the orientation of the entity
-        R_RotateForEntity(tr.currentEntity, addr_of!(tr.viewParms), addr_of_mut!(tr.or));
+        R_RotateForEntity(r.tr.currentEntity, addr_of!(r.tr.viewParms), addr_of_mut!(r.tr.or));
 
         // rotate the plane, but keep the non-rotated version for matching
         // against the portalSurface entities
-        R_LocalNormalToWorld(originalPlane.normal.as_mut_ptr(), plane.normal.as_mut_ptr());
-        plane.dist = originalPlane.dist + DotProduct(&plane.normal, &tr.or.origin);
+        R_LocalNormalToWorld(r, originalPlane.normal.as_mut_ptr(), plane.normal.as_mut_ptr());
+        plane.dist = originalPlane.dist + DotProduct(&plane.normal, &r.tr.or.origin);
 
         // translate the original plane
-        originalPlane.dist = originalPlane.dist + DotProduct(&originalPlane.normal, &tr.or.origin);
+        originalPlane.dist = originalPlane.dist + DotProduct(&originalPlane.normal, &r.tr.or.origin);
     } else {
         plane = originalPlane;
     }
@@ -562,8 +620,8 @@ pub(crate) unsafe fn R_GetPortalOrientations(
     // locate the portal entity closest to this plane.
     // origin will be the origin of the portal, origin2 will be
     // the origin of the camera
-    for i in 0..tr.refdef.num_entities {
-        let e = tr.refdef.entities.offset(i as isize);
+    for i in 0..r.tr.refdef.num_entities {
+        let e = r.tr.refdef.entities.offset(i as isize);
         if (*e).e.reType != RT_PORTALSURFACE {
             continue;
         }
@@ -615,7 +673,7 @@ pub(crate) unsafe fn R_GetPortalOrientations(
             // if a speed is specified
             if (*e).e.frame != 0 {
                 // continuous rotate
-                d = (tr.refdef.time as f32 / 1000.0f32) * (*e).e.frame as f32;
+                d = (r.tr.refdef.time as f32 / 1000.0f32) * (*e).e.frame as f32;
                 VectorCopy(&(*camera).axis[1], &mut transformed);
                 RotatePointAroundVector(
                     (*camera).axis[1].as_mut_ptr(),
@@ -626,7 +684,7 @@ pub(crate) unsafe fn R_GetPortalOrientations(
                 CrossProduct(&(*camera).axis[0], &(*camera).axis[1], (*camera).axis[2].as_mut_ptr());
             } else {
                 // bobbing rotate, with skinNum being the rotation offset
-                d = ((tr.refdef.time as f32 * 0.003f32) as f64).sin() as f32;
+                d = ((r.tr.refdef.time as f32 * 0.003f32) as f64).sin() as f32;
                 d = (*e).e.skinNum as f32 + d * 4.0f32;
                 VectorCopy(&(*camera).axis[1], &mut transformed);
                 RotatePointAroundVector(
@@ -664,7 +722,7 @@ pub(crate) unsafe fn R_GetPortalOrientations(
     qfalse
 }
 
-unsafe fn IsMirror(drawSurf: *const drawSurf_t, entityNum: c_int) -> qboolean {
+unsafe fn IsMirror(r: &mut Renderer, drawSurf: *const drawSurf_t, entityNum: c_int) -> qboolean {
     let mut originalPlane: cplane_t = zeroed();
     let mut plane: cplane_t = zeroed();
 
@@ -673,19 +731,19 @@ unsafe fn IsMirror(drawSurf: *const drawSurf_t, entityNum: c_int) -> qboolean {
 
     // rotate the plane if necessary
     if entityNum != ENTITYNUM_WORLD {
-        tr.currentEntityNum = entityNum;
-        tr.currentEntity = tr.refdef.entities.offset(entityNum as isize);
+        r.tr.currentEntityNum = entityNum;
+        r.tr.currentEntity = r.tr.refdef.entities.offset(entityNum as isize);
 
         // get the orientation of the entity
-        R_RotateForEntity(tr.currentEntity, addr_of!(tr.viewParms), addr_of_mut!(tr.or));
+        R_RotateForEntity(r.tr.currentEntity, addr_of!(r.tr.viewParms), addr_of_mut!(r.tr.or));
 
         // rotate the plane, but keep the non-rotated version for matching
         // against the portalSurface entities
-        R_LocalNormalToWorld(originalPlane.normal.as_mut_ptr(), plane.normal.as_mut_ptr());
-        plane.dist = originalPlane.dist + DotProduct(&plane.normal, &tr.or.origin);
+        R_LocalNormalToWorld(r, originalPlane.normal.as_mut_ptr(), plane.normal.as_mut_ptr());
+        plane.dist = originalPlane.dist + DotProduct(&plane.normal, &r.tr.or.origin);
 
         // translate the original plane
-        originalPlane.dist = originalPlane.dist + DotProduct(&originalPlane.normal, &tr.or.origin);
+        originalPlane.dist = originalPlane.dist + DotProduct(&originalPlane.normal, &r.tr.or.origin);
     } else {
         plane = originalPlane;
     }
@@ -694,8 +752,8 @@ unsafe fn IsMirror(drawSurf: *const drawSurf_t, entityNum: c_int) -> qboolean {
     // locate the portal entity closest to this plane.
     // origin will be the origin of the portal, origin2 will be
     // the origin of the camera
-    for i in 0..tr.refdef.num_entities {
-        let e = tr.refdef.entities.offset(i as isize);
+    for i in 0..r.tr.refdef.num_entities {
+        let e = r.tr.refdef.entities.offset(i as isize);
         if (*e).e.reType != RT_PORTALSURFACE {
             continue;
         }
@@ -719,7 +777,7 @@ unsafe fn IsMirror(drawSurf: *const drawSurf_t, entityNum: c_int) -> qboolean {
 }
 
 /// SurfIsOffscreen: determines if a surface is completely offscreen.
-unsafe fn SurfIsOffscreen(drawSurf: *const drawSurf_t) -> qboolean {
+unsafe fn SurfIsOffscreen(r: &mut Renderer, drawSurf: *const drawSurf_t) -> qboolean {
     let mut shortest: f32 = 100000000.0;
     let mut entityNum: c_int = 0;
     let mut numTriangles: c_int;
@@ -731,21 +789,21 @@ unsafe fn SurfIsOffscreen(drawSurf: *const drawSurf_t) -> qboolean {
     let mut pointOr: c_uint = 0;
     let mut pointAnd: c_uint = !0u32;
 
-    R_RotateForViewer();
+    R_RotateForViewer(r);
 
-    R_DecomposeSort((*drawSurf).sort, &mut entityNum, &mut shader, &mut fogNum, &mut dlighted);
-    RB_BeginSurface(shader, fogNum);
-    (rb_surfaceTable[*(*drawSurf).surface as usize].unwrap())((*drawSurf).surface as *mut c_void);
+    R_DecomposeSort(r, (*drawSurf).sort, &mut entityNum, &mut shader, &mut fogNum, &mut dlighted);
+    RB_BeginSurface(r, shader, fogNum);
+    rb_surface(r, (*drawSurf).surface);
 
     // assert( tess.numVertexes < 128 ): compiled out (NDEBUG)
 
-    for i in 0..tess.numVertexes as usize {
+    for i in 0..r.tess.numVertexes as usize {
         let mut pointFlags: c_uint = 0;
 
         R_TransformModelToClip(
-            tess.xyz[i].as_ptr(),
-            tr.or.modelMatrix.as_ptr(),
-            tr.viewParms.projectionMatrix.as_ptr(),
+            r.tess.xyz[i].as_ptr(),
+            r.tr.or.modelMatrix.as_ptr(),
+            r.tr.viewParms.projectionMatrix.as_ptr(),
             eye.as_mut_ptr(),
             clip.as_mut_ptr(),
         );
@@ -772,21 +830,21 @@ unsafe fn SurfIsOffscreen(drawSurf: *const drawSurf_t) -> qboolean {
     // based on vertex distance isn't 100% correct (we should be checking for
     // range to the surface), but it's good enough for the types of portals
     // we have in the game right now.
-    numTriangles = tess.numIndexes / 3;
+    numTriangles = r.tess.numIndexes / 3;
 
     let mut i = 0;
-    while i < tess.numIndexes {
+    while i < r.tess.numIndexes {
         let mut normal = [0f32; 3];
 
-        let idx = tess.indexes[i as usize] as usize;
-        VectorSubtract(&tess.xyz[idx], &tr.viewParms.or.origin, &mut normal);
+        let idx = r.tess.indexes[i as usize] as usize;
+        VectorSubtract(&r.tess.xyz[idx], &r.tr.viewParms.or.origin, &mut normal);
 
         let len = VectorLengthSquared(&normal); // lose the sqrt
         if len < shortest {
             shortest = len;
         }
 
-        let dot = DotProduct(&normal, &tess.normal[idx]);
+        let dot = DotProduct(&normal, &r.tess.normal[idx]);
         if dot >= 0.0 {
             numTriangles -= 1;
         }
@@ -798,11 +856,11 @@ unsafe fn SurfIsOffscreen(drawSurf: *const drawSurf_t) -> qboolean {
 
     // mirrors can early out at this point, since we don't do a fade over distance
     // with them (although we could)
-    if IsMirror(drawSurf, entityNum) != 0 {
+    if IsMirror(r, drawSurf, entityNum) != 0 {
         return qfalse;
     }
 
-    if shortest > (*tess.shader).portalRange * (*tess.shader).portalRange {
+    if shortest > (*r.tess.shader).portalRange * (*r.tess.shader).portalRange {
         return qtrue;
     }
 
@@ -810,12 +868,12 @@ unsafe fn SurfIsOffscreen(drawSurf: *const drawSurf_t) -> qboolean {
 }
 
 /// R_MirrorViewBySurface: returns qtrue if another view has been rendered
-pub(crate) unsafe fn R_MirrorViewBySurface(drawSurf: *mut drawSurf_t, entityNum: c_int) -> qboolean {
+pub(crate) unsafe fn R_MirrorViewBySurface(r: &mut Renderer, drawSurf: *mut drawSurf_t, entityNum: c_int) -> qboolean {
     let mut surface: orientation_t = zeroed();
     let mut camera: orientation_t = zeroed();
 
     // don't recursively mirror
-    if tr.viewParms.isPortal != 0 {
+    if r.tr.viewParms.isPortal != 0 {
         ri_printf!(PRINT_DEVELOPER, "WARNING: recursive mirror/portal found\n");
         return qfalse;
     }
@@ -825,16 +883,17 @@ pub(crate) unsafe fn R_MirrorViewBySurface(drawSurf: *mut drawSurf_t, entityNum:
     }
 
     // trivially reject portal/mirror
-    if SurfIsOffscreen(drawSurf) != 0 {
+    if SurfIsOffscreen(r, drawSurf) != 0 {
         return qfalse;
     }
 
     // save old viewParms so we can return to it after the mirror view
-    let oldParms: viewParms_t = tr.viewParms;
+    let oldParms: viewParms_t = r.tr.viewParms;
 
-    let mut newParms: viewParms_t = tr.viewParms;
+    let mut newParms: viewParms_t = r.tr.viewParms;
     newParms.isPortal = qtrue;
     if R_GetPortalOrientations(
+        r,
         drawSurf,
         entityNum,
         &mut surface,
@@ -878,21 +937,21 @@ pub(crate) unsafe fn R_MirrorViewBySurface(drawSurf: *mut drawSurf_t, entityNum:
     // OPTIMIZE: restrict the viewport on the mirrored view
 
     // render the mirror view
-    R_RenderView(&mut newParms);
+    R_RenderView(r, &mut newParms);
 
-    tr.viewParms = oldParms;
+    r.tr.viewParms = oldParms;
 
     qtrue
 }
 
 /// R_SpriteFogNum: see if a sprite is inside a fog volume
-pub(crate) unsafe fn R_SpriteFogNum(ent: *mut trRefEntity_t) -> c_int {
-    if tr.refdef.rdflags & RDF_NOWORLDMODEL != 0 {
+pub(crate) unsafe fn R_SpriteFogNum(r: &mut Renderer, ent: *mut trRefEntity_t) -> c_int {
+    if r.tr.refdef.rdflags & RDF_NOWORLDMODEL != 0 {
         return 0;
     }
 
-    for i in 1..(*tr.world).numfogs {
-        let fog = (*tr.world).fogs.offset(i as isize);
+    for i in 1..(*r.tr.world).numfogs {
+        let fog = (*r.tr.world).fogs.offset(i as isize);
         let mut j = 0;
         while j < 3 {
             if (*ent).e.origin[j] - (*ent).e.radius >= (*fog).bounds[1][j] {
@@ -1099,6 +1158,7 @@ pub(crate) unsafe fn qsortFast(base: *mut c_void, num: c_uint, width: c_uint) {
 //==========================================================================================
 
 pub(crate) unsafe fn R_AddDrawSurf(
+    r: &mut Renderer,
     surface: *mut surfaceType_t,
     shader: *mut shader_t,
     fogIndex: c_int,
@@ -1106,19 +1166,20 @@ pub(crate) unsafe fn R_AddDrawSurf(
 ) {
     // instead of checking for overflow, we just mask the index
     // so it wraps around
-    let index = tr.refdef.numDrawSurfs & DRAWSURF_MASK;
+    let index = r.tr.refdef.numDrawSurfs & DRAWSURF_MASK;
     // the sort data is packed into a single 32 bit value so it can be
     // compared quickly during the qsorting process
-    let ds = tr.refdef.drawSurfs.offset(index as isize);
+    let ds = r.tr.refdef.drawSurfs.offset(index as isize);
     (*ds).sort = (((*shader).sortedIndex << QSORT_SHADERNUM_SHIFT)
-        | tr.shiftedEntityNum
+        | r.tr.shiftedEntityNum
         | (fogIndex << QSORT_FOGNUM_SHIFT)
         | dlightMap) as c_uint;
     (*ds).surface = surface;
-    tr.refdef.numDrawSurfs = tr.refdef.numDrawSurfs.wrapping_add(1);
+    r.tr.refdef.numDrawSurfs = r.tr.refdef.numDrawSurfs.wrapping_add(1);
 }
 
 pub(crate) unsafe fn R_DecomposeSort(
+    r: &mut Renderer,
     sort: c_uint,
     entityNum: *mut c_int,
     shader: *mut *mut shader_t,
@@ -1126,12 +1187,12 @@ pub(crate) unsafe fn R_DecomposeSort(
     dlightMap: *mut c_int,
 ) {
     *fogNum = ((sort >> QSORT_FOGNUM_SHIFT) & 31) as c_int;
-    *shader = tr.sortedShaders[((sort >> QSORT_SHADERNUM_SHIFT) & (MAX_SHADERS as c_uint - 1)) as usize];
+    *shader = r.tr.sortedShaders[((sort >> QSORT_SHADERNUM_SHIFT) & (MAX_SHADERS as c_uint - 1)) as usize];
     *entityNum = ((sort >> QSORT_ENTITYNUM_SHIFT) & 1023) as c_int;
     *dlightMap = (sort & 3) as c_int;
 }
 
-pub(crate) unsafe fn R_SortDrawSurfs(drawSurfs: *mut drawSurf_t, mut numDrawSurfs: c_int) {
+pub(crate) unsafe fn R_SortDrawSurfs(r: &mut Renderer, drawSurfs: *mut drawSurf_t, mut numDrawSurfs: c_int) {
     let mut shader: *mut shader_t = null_mut();
     let mut fogNum: c_int = 0;
     let mut entityNum: c_int = 0;
@@ -1140,7 +1201,7 @@ pub(crate) unsafe fn R_SortDrawSurfs(drawSurfs: *mut drawSurf_t, mut numDrawSurf
     // it is possible for some views to not have any surfaces
     if numDrawSurfs < 1 {
         // we still need to add it for hyperspace cases
-        R_AddDrawSurfCmd(drawSurfs, numDrawSurfs);
+        R_AddDrawSurfCmd(r, drawSurfs, numDrawSurfs);
         return;
     }
 
@@ -1158,6 +1219,7 @@ pub(crate) unsafe fn R_SortDrawSurfs(drawSurfs: *mut drawSurf_t, mut numDrawSurf
     // may cause another view to be rendered first
     for i in 0..numDrawSurfs {
         R_DecomposeSort(
+            r,
             (*drawSurfs.offset(i as isize)).sort,
             &mut entityNum,
             &mut shader,
@@ -1175,7 +1237,7 @@ pub(crate) unsafe fn R_SortDrawSurfs(drawSurfs: *mut drawSurf_t, mut numDrawSurf
         }
 
         // if the mirror was completely clipped away, we may need to check another surface
-        if R_MirrorViewBySurface(drawSurfs.offset(i as isize), entityNum) != 0 {
+        if R_MirrorViewBySurface(r, drawSurfs.offset(i as isize), entityNum) != 0 {
             // this is a debug option to see exactly what is being mirrored
             if r_portalOnly.get().integer() != 0 {
                 return;
@@ -1184,31 +1246,31 @@ pub(crate) unsafe fn R_SortDrawSurfs(drawSurfs: *mut drawSurf_t, mut numDrawSurf
         }
     }
 
-    R_AddDrawSurfCmd(drawSurfs, numDrawSurfs);
+    R_AddDrawSurfCmd(r, drawSurfs, numDrawSurfs);
 }
 
-pub(crate) unsafe fn R_AddEntitySurfaces() {
+pub(crate) unsafe fn R_AddEntitySurfaces(r: &mut Renderer) {
     if r_drawentities.get().integer() == 0 {
         return;
     }
 
-    tr.currentEntityNum = 0;
-    while tr.currentEntityNum < tr.refdef.num_entities {
-        let ent = tr.refdef.entities.offset(tr.currentEntityNum as isize);
-        tr.currentEntity = ent;
+    r.tr.currentEntityNum = 0;
+    while r.tr.currentEntityNum < r.tr.refdef.num_entities {
+        let ent = r.tr.refdef.entities.offset(r.tr.currentEntityNum as isize);
+        r.tr.currentEntity = ent;
 
         (*ent).needDlights = qfalse;
 
         // preshift the value we are going to OR into the drawsurf sort
-        tr.shiftedEntityNum = tr.currentEntityNum << QSORT_ENTITYNUM_SHIFT;
+        r.tr.shiftedEntityNum = r.tr.currentEntityNum << QSORT_ENTITYNUM_SHIFT;
 
         //
         // the weapon model must be handled special --
         // we don't want the hacked weapon position showing in
         // mirrors, because the true body position will already be drawn
         //
-        if ((*ent).e.renderfx & RF_FIRST_PERSON) != 0 && tr.viewParms.isPortal != 0 {
-            tr.currentEntityNum += 1;
+        if ((*ent).e.renderfx & RF_FIRST_PERSON) != 0 && r.tr.viewParms.isPortal != 0 {
+            r.tr.currentEntityNum += 1;
             continue;
         }
 
@@ -1219,31 +1281,32 @@ pub(crate) unsafe fn R_AddEntitySurfaces() {
                 // self blood sprites, talk balloons, etc should not be drawn in the primary
                 // view.  We can't just do this check for all entities, because md3
                 // entities may still want to cast shadows from them
-                if ((*ent).e.renderfx & RF_THIRD_PERSON) != 0 && tr.viewParms.isPortal == 0 {
-                    tr.currentEntityNum += 1;
+                if ((*ent).e.renderfx & RF_THIRD_PERSON) != 0 && r.tr.viewParms.isPortal == 0 {
+                    r.tr.currentEntityNum += 1;
                     continue;
                 }
-                let shader = R_GetShaderByHandle((*ent).e.customShader);
-                R_AddDrawSurf(addr_of_mut!(entitySurface), shader, R_SpriteFogNum(ent), 0);
+                let shader = R_GetShaderByHandle(r, (*ent).e.customShader);
+                let fogNum = R_SpriteFogNum(r, ent);
+                R_AddDrawSurf(r, addr_of!(entitySurface) as *mut surfaceType_t, shader, fogNum, 0);
             }
 
             RT_MODEL => {
                 // we must set up parts of tr.or for model culling
-                R_RotateForEntity(ent, addr_of!(tr.viewParms), addr_of_mut!(tr.or));
+                R_RotateForEntity(ent, addr_of!(r.tr.viewParms), addr_of_mut!(r.tr.or));
 
-                tr.currentModel = R_GetModelByHandle((*ent).e.hModel);
-                if tr.currentModel.is_null() {
-                    R_AddDrawSurf(addr_of_mut!(entitySurface), tr.defaultShader, 0, 0);
+                r.tr.currentModel = R_GetModelByHandle(r, (*ent).e.hModel);
+                if r.tr.currentModel.is_null() {
+                    R_AddDrawSurf(r, addr_of!(entitySurface) as *mut surfaceType_t, r.tr.defaultShader, 0, 0);
                 } else {
-                    match (*tr.currentModel).type_ {
-                        MOD_MESH => R_AddMD3Surfaces(ent),
-                        MOD_MD4 => R_AddAnimSurfaces(ent),
-                        MOD_BRUSH => R_AddBrushModelSurfaces(ent),
+                    match (*r.tr.currentModel).type_ {
+                        MOD_MESH => R_AddMD3Surfaces(r, ent),
+                        MOD_MD4 => R_AddAnimSurfaces(r, ent),
+                        MOD_BRUSH => R_AddBrushModelSurfaces(r, ent),
                         MOD_BAD => {
                             // null model axis
-                            if !(((*ent).e.renderfx & RF_THIRD_PERSON) != 0 && tr.viewParms.isPortal == 0) {
-                                let _shader = R_GetShaderByHandle((*ent).e.customShader);
-                                R_AddDrawSurf(addr_of_mut!(entitySurface), tr.defaultShader, 0, 0);
+                            if !(((*ent).e.renderfx & RF_THIRD_PERSON) != 0 && r.tr.viewParms.isPortal == 0) {
+                                let _shader = R_GetShaderByHandle(r, (*ent).e.customShader);
+                                R_AddDrawSurf(r, addr_of!(entitySurface) as *mut surfaceType_t, r.tr.defaultShader, 0, 0);
                             }
                         }
                         _ => {
@@ -1256,23 +1319,23 @@ pub(crate) unsafe fn R_AddEntitySurfaces() {
                 ri_error!(ERR_DROP, "R_AddEntitySurfaces: Bad reType");
             }
         }
-        tr.currentEntityNum += 1;
+        r.tr.currentEntityNum += 1;
     }
 }
 
-pub(crate) unsafe fn R_GenerateDrawSurfs() {
-    R_AddWorldSurfaces();
+pub(crate) unsafe fn R_GenerateDrawSurfs(r: &mut Renderer) {
+    R_AddWorldSurfaces(r);
 
-    R_AddPolygonSurfaces();
+    R_AddPolygonSurfaces(r);
 
     // set the projection matrix with the minimum zfar
     // now that we have the world bounded
     // this needs to be done before entities are
     // added, because they use the projection
     // matrix for lod calculation
-    R_SetupProjection();
+    R_SetupProjection(r);
 
-    R_AddEntitySurfaces();
+    R_AddEntitySurfaces(r);
 }
 
 pub(crate) unsafe extern "C" fn R_DebugPolygon(color: c_int, numPoints: c_int, points: *mut f32) {
@@ -1300,48 +1363,49 @@ pub(crate) unsafe extern "C" fn R_DebugPolygon(color: c_int, numPoints: c_int, p
 }
 
 /// R_DebugGraphics: visualization aid for movement clipping debugging
-pub(crate) unsafe fn R_DebugGraphics() {
+pub(crate) unsafe fn R_DebugGraphics(r: &mut Renderer) {
     if r_debugSurface.get().integer() == 0 {
         return;
     }
 
     // the render thread can't make callbacks to the main thread
-    R_SyncRenderThread();
+    R_SyncRenderThread(r);
 
-    GL_Bind(tr.whiteImage);
-    GL_Cull(CT_FRONT_SIDED as c_int);
+    GL_Bind(r, r.tr.whiteImage);
+    GL_Cull(r, CT_FRONT_SIDED as c_int);
     ri!(CM_DrawDebugSurface(Some(R_DebugPolygon)));
 }
 
 /// R_RenderView: a view may be either the actual camera view, or a mirror
 /// / remote location
-pub(crate) unsafe fn R_RenderView(parms: *mut viewParms_t) {
+pub(crate) unsafe fn R_RenderView(r: &mut Renderer, parms: *mut viewParms_t) {
     if (*parms).viewportWidth <= 0 || (*parms).viewportHeight <= 0 {
         return;
     }
 
-    tr.viewCount += 1;
+    r.tr.viewCount += 1;
 
-    tr.viewParms = *parms;
-    tr.viewParms.frameSceneNum = tr.frameSceneNum;
-    tr.viewParms.frameCount = tr.frameCount;
+    r.tr.viewParms = *parms;
+    r.tr.viewParms.frameSceneNum = r.tr.frameSceneNum;
+    r.tr.viewParms.frameCount = r.tr.frameCount;
 
-    let firstDrawSurf = tr.refdef.numDrawSurfs;
+    let firstDrawSurf = r.tr.refdef.numDrawSurfs;
 
-    tr.viewCount += 1;
+    r.tr.viewCount += 1;
 
     // set viewParms.world
-    R_RotateForViewer();
+    R_RotateForViewer(r);
 
-    R_SetupFrustum();
+    R_SetupFrustum(r);
 
-    R_GenerateDrawSurfs();
+    R_GenerateDrawSurfs(r);
 
     R_SortDrawSurfs(
-        tr.refdef.drawSurfs.offset(firstDrawSurf as isize),
-        tr.refdef.numDrawSurfs - firstDrawSurf,
+        r,
+        r.tr.refdef.drawSurfs.offset(firstDrawSurf as isize),
+        r.tr.refdef.numDrawSurfs - firstDrawSurf,
     );
 
     // draw main system development information (surface outlines, etc)
-    R_DebugGraphics();
+    R_DebugGraphics(r);
 }

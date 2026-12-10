@@ -16,8 +16,26 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
+use crate::tr_main::Renderer;
 use crate::tr_init::r_subdivisions;
 use q3shared::q_math::{AddPointToBounds, ClearBounds, VectorNormalize, VectorNormalize2};
+
+/// tr_curve.c's file statics, in the [`Renderer`](crate::tr_main::Renderer).
+pub struct CurveScratch {
+    pub(crate) subdivide_ctrl: Ctrl,
+    pub(crate) insert_column_ctrl: Ctrl,
+    pub(crate) insert_row_ctrl: Ctrl,
+}
+
+impl CurveScratch {
+    pub(crate) const fn new() -> Self {
+        CurveScratch {
+            subdivide_ctrl: unsafe { zeroed() },
+            insert_column_ctrl: unsafe { zeroed() },
+            insert_row_ctrl: unsafe { zeroed() },
+        }
+    }
+}
 
 const MGS: usize = MAX_GRID_SIZE as usize;
 type Ctrl = [[drawVert_t; MGS]; MGS];
@@ -345,14 +363,13 @@ pub(crate) unsafe fn R_FreeSurfaceGridMesh(grid: *mut srfGridMesh_t) {
     ri!(Free(grid as *mut c_void));
 }
 
-static mut subdivide_ctrl: Ctrl = unsafe { zeroed() };
-
 /*
 =================
 R_SubdividePatchToGrid
 =================
 */
 pub(crate) unsafe fn R_SubdividePatchToGrid(
+    r: &mut Renderer,
     mut width: c_int,
     mut height: c_int,
     points: *mut drawVert_t,
@@ -363,7 +380,7 @@ pub(crate) unsafe fn R_SubdividePatchToGrid(
     let mut len: f32;
     let mut maxLen: f32;
     let mut t: c_int;
-    let ctrlp: *mut Ctrl = addr_of_mut!(subdivide_ctrl);
+    let ctrlp: *mut Ctrl = addr_of_mut!(r.curve.subdivide_ctrl);
     let mut errorTable: ErrorTable = [[0.0; MGS]; 2];
 
     for i in 0..width {
@@ -528,21 +545,20 @@ pub(crate) unsafe fn R_SubdividePatchToGrid(
     R_CreateSurfaceGridMesh(width, height, (*ctrlp).as_mut_ptr(), errorTable.as_mut_ptr())
 }
 
-static mut insert_column_ctrl: Ctrl = unsafe { zeroed() };
-
 /*
 ===============
 R_GridInsertColumn
 ===============
 */
 pub(crate) unsafe fn R_GridInsertColumn(
+    r: &mut Renderer,
     mut grid: *mut srfGridMesh_t,
     column: c_int,
     row: c_int,
     point: *mut vec_t,
     loderror: f32,
 ) -> *mut srfGridMesh_t {
-    let ctrlp: *mut Ctrl = addr_of_mut!(insert_column_ctrl);
+    let ctrlp: *mut Ctrl = addr_of_mut!(r.curve.insert_column_ctrl);
     let ctrl = &mut *ctrlp;
     let mut errorTable: ErrorTable = [[0.0; MGS]; 2];
     let mut lodOrigin: vec3_t = [0.0; 3];
@@ -596,21 +612,20 @@ pub(crate) unsafe fn R_GridInsertColumn(
     grid
 }
 
-static mut insert_row_ctrl: Ctrl = unsafe { zeroed() };
-
 /*
 ===============
 R_GridInsertRow
 ===============
 */
 pub(crate) unsafe fn R_GridInsertRow(
+    r: &mut Renderer,
     mut grid: *mut srfGridMesh_t,
     row: c_int,
     column: c_int,
     point: *mut vec_t,
     loderror: f32,
 ) -> *mut srfGridMesh_t {
-    let ctrlp: *mut Ctrl = addr_of_mut!(insert_row_ctrl);
+    let ctrlp: *mut Ctrl = addr_of_mut!(r.curve.insert_row_ctrl);
     let ctrl = &mut *ctrlp;
     let mut errorTable: ErrorTable = [[0.0; MGS]; 2];
     let mut lodOrigin: vec3_t = [0.0; 3];

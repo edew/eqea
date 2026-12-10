@@ -18,6 +18,7 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
+use crate::tr_main::Renderer;
 use crate::tr_cmds::R_SyncRenderThread;
 use crate::tr_flares::RB_RenderFlares;
 use crate::tr_init::{
@@ -25,16 +26,12 @@ use crate::tr_init::{
     r_nobind, r_shadows, r_showImages, r_speeds,
 };
 use crate::tr_light::R_TransformDlights;
-use crate::tr_main::{R_DecomposeSort, R_RotateForEntity, tr};
-use crate::tr_shade::{RB_BeginSurface, RB_EndSurface, tess};
+use crate::tr_main::{R_DecomposeSort, R_RotateForEntity};
+use crate::tr_shade::{RB_BeginSurface, RB_EndSurface};
 use crate::tr_shadows::RB_ShadowFinish;
-use crate::tr_surface::rb_surfaceTable;
+use crate::tr_surface::rb_surface;
 
-pub static mut backEndData: [*mut backEndData_t; 2] = [null_mut(); 2];
-#[no_mangle]
-pub static mut backEnd: backEndState_t = unsafe { zeroed() };
-
-static mut s_flipMatrix: [f32; 16] = [
+static s_flipMatrix: [f32; 16] = [
     // convert from our coordinate system (looking down X)
     // to OpenGL's coordinate system (looking down -Z)
     0.0, 0.0, -1.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0,
@@ -43,25 +40,25 @@ static mut s_flipMatrix: [f32; 16] = [
 /*
 ** GL_Bind
 */
-pub(crate) unsafe fn GL_Bind(image: *mut image_t) {
+pub(crate) unsafe fn GL_Bind(r: &Renderer, image: *mut image_t) {
     let mut texnum: c_int;
 
     if image.is_null() {
         ri_printf!(PRINT_WARNING, "GL_Bind: NULL image\n");
-        texnum = (*tr.defaultImage).texnum as c_int;
+        texnum = (*r.tr.defaultImage).texnum as c_int;
     } else {
         texnum = (*image).texnum as c_int;
     }
 
-    if r_nobind.get().integer() != 0 && !tr.dlightImage.is_null() {
+    if r_nobind.get().integer() != 0 && !r.tr.dlightImage.is_null() {
         // performance evaluation option
-        texnum = (*tr.dlightImage).texnum as c_int;
+        texnum = (*r.tr.dlightImage).texnum as c_int;
     }
 
     if glState.currenttextures[glState.currenttmu as usize] != texnum {
         // a NULL image is written through in the C (see the module doc)
         if !image.is_null() {
-            (*image).frameUsed = tr.frameCount;
+            (*image).frameUsed = r.tr.frameCount;
         }
         glState.currenttextures[glState.currenttmu as usize] = texnum;
         qgl().BindTexture(GL_TEXTURE_2D, texnum as GLuint);
@@ -96,7 +93,7 @@ pub(crate) unsafe fn GL_SelectTexture(unit: c_int) {
 /*
 ** GL_Cull
 */
-pub(crate) unsafe fn GL_Cull(cullType: c_int) {
+pub(crate) unsafe fn GL_Cull(r: &mut Renderer, cullType: c_int) {
     if glState.faceCulling == cullType {
         return;
     }
@@ -109,13 +106,13 @@ pub(crate) unsafe fn GL_Cull(cullType: c_int) {
         qgl().Enable(GL_CULL_FACE);
 
         if cullType == CT_BACK_SIDED as c_int {
-            if backEnd.viewParms.isMirror != 0 {
+            if r.backEnd.viewParms.isMirror != 0 {
                 qgl().CullFace(GL_FRONT);
             } else {
                 qgl().CullFace(GL_BACK);
             }
         } else {
-            if backEnd.viewParms.isMirror != 0 {
+            if r.backEnd.viewParms.isMirror != 0 {
                 qgl().CullFace(GL_BACK);
             } else {
                 qgl().CullFace(GL_FRONT);
@@ -280,35 +277,35 @@ RB_Hyperspace
 A player has predicted a teleport, but hasn't arrived yet
 ================
 */
-unsafe fn RB_Hyperspace() {
-    if backEnd.isHyperspace == 0 {
+unsafe fn RB_Hyperspace(r: &mut Renderer) {
+    if r.backEnd.isHyperspace == 0 {
         // do initialization shit
     }
 
-    let c: f32 = (backEnd.refdef.time & 255) as f32 / 255.0f32;
+    let c: f32 = (r.backEnd.refdef.time & 255) as f32 / 255.0f32;
     qgl().ClearColor(c, c, c, 1.0);
     qgl().Clear(GL_COLOR_BUFFER_BIT);
 
-    backEnd.isHyperspace = qtrue;
+    r.backEnd.isHyperspace = qtrue;
 }
 
-unsafe fn SetViewportAndScissor() {
+unsafe fn SetViewportAndScissor(r: &mut Renderer) {
     qgl().MatrixMode(GL_PROJECTION);
-    qgl().LoadMatrixf(backEnd.viewParms.projectionMatrix.as_ptr());
+    qgl().LoadMatrixf(r.backEnd.viewParms.projectionMatrix.as_ptr());
     qgl().MatrixMode(GL_MODELVIEW);
 
     // set the window clipping
     qgl().Viewport(
-        backEnd.viewParms.viewportX,
-        backEnd.viewParms.viewportY,
-        backEnd.viewParms.viewportWidth,
-        backEnd.viewParms.viewportHeight
+        r.backEnd.viewParms.viewportX,
+        r.backEnd.viewParms.viewportY,
+        r.backEnd.viewParms.viewportWidth,
+        r.backEnd.viewParms.viewportHeight
     );
     qgl().Scissor(
-        backEnd.viewParms.viewportX,
-        backEnd.viewParms.viewportY,
-        backEnd.viewParms.viewportWidth,
-        backEnd.viewParms.viewportHeight
+        r.backEnd.viewParms.viewportX,
+        r.backEnd.viewParms.viewportY,
+        r.backEnd.viewParms.viewportWidth,
+        r.backEnd.viewParms.viewportHeight
     );
 }
 
@@ -320,7 +317,7 @@ Any mirrored or portaled views have already been drawn, so prepare
 to actually render the visible surfaces for this view
 =================
 */
-pub(crate) unsafe fn RB_BeginDrawingView() {
+pub(crate) unsafe fn RB_BeginDrawingView(r: &mut Renderer) {
     // sync with gl if needed
     if r_finish.get().integer() == 1 && glState.finishCalled == 0 {
         qgl().Finish();
@@ -332,12 +329,12 @@ pub(crate) unsafe fn RB_BeginDrawingView() {
 
     // we will need to change the projection matrix before drawing
     // 2D images again
-    backEnd.projection2D = qfalse;
+    r.backEnd.projection2D = qfalse;
 
     //
     // set the modelview matrix for the viewer
     //
-    SetViewportAndScissor();
+    SetViewportAndScissor(r);
 
     // ensures that depth writes are enabled for the depth clear
     GL_State(GLS_DEFAULT as c_ulong);
@@ -347,38 +344,38 @@ pub(crate) unsafe fn RB_BeginDrawingView() {
     if r_measureOverdraw.get().integer() != 0 || r_shadows.get().integer() == 2 {
         clearBits |= GL_STENCIL_BUFFER_BIT;
     }
-    if r_fastsky.get().integer() != 0 && (backEnd.refdef.rdflags & RDF_NOWORLDMODEL) == 0 {
+    if r_fastsky.get().integer() != 0 && (r.backEnd.refdef.rdflags & RDF_NOWORLDMODEL) == 0 {
         clearBits |= GL_COLOR_BUFFER_BIT; // FIXME: only if sky shaders have been used
         qgl().ClearColor(0.0f32, 0.0f32, 0.0f32, 1.0f32); // FIXME: get color of sky
     }
     qgl().Clear(clearBits);
 
-    if (backEnd.refdef.rdflags & RDF_HYPERSPACE) != 0 {
-        RB_Hyperspace();
+    if (r.backEnd.refdef.rdflags & RDF_HYPERSPACE) != 0 {
+        RB_Hyperspace(r);
         return;
     } else {
-        backEnd.isHyperspace = qfalse;
+        r.backEnd.isHyperspace = qfalse;
     }
 
     glState.faceCulling = -1; // force face culling to set next time
 
     // we will only draw a sun if there was sky rendered in this view
-    backEnd.skyRenderedThisView = qfalse;
+    r.backEnd.skyRenderedThisView = qfalse;
 
     // clip to the plane of the portal
-    if backEnd.viewParms.isPortal != 0 {
+    if r.backEnd.viewParms.isPortal != 0 {
         let mut plane = [0f32; 4];
         let mut plane2 = [0f64; 4];
 
-        plane[0] = backEnd.viewParms.portalPlane.normal[0];
-        plane[1] = backEnd.viewParms.portalPlane.normal[1];
-        plane[2] = backEnd.viewParms.portalPlane.normal[2];
-        plane[3] = backEnd.viewParms.portalPlane.dist;
+        plane[0] = r.backEnd.viewParms.portalPlane.normal[0];
+        plane[1] = r.backEnd.viewParms.portalPlane.normal[1];
+        plane[2] = r.backEnd.viewParms.portalPlane.normal[2];
+        plane[3] = r.backEnd.viewParms.portalPlane.dist;
 
-        plane2[0] = DotProduct(&backEnd.viewParms.or.axis[0], &plane) as f64;
-        plane2[1] = DotProduct(&backEnd.viewParms.or.axis[1], &plane) as f64;
-        plane2[2] = DotProduct(&backEnd.viewParms.or.axis[2], &plane) as f64;
-        plane2[3] = (DotProduct(&plane, &backEnd.viewParms.or.origin) - plane[3]) as f64;
+        plane2[0] = DotProduct(&r.backEnd.viewParms.or.axis[0], &plane) as f64;
+        plane2[1] = DotProduct(&r.backEnd.viewParms.or.axis[1], &plane) as f64;
+        plane2[2] = DotProduct(&r.backEnd.viewParms.or.axis[2], &plane) as f64;
+        plane2[3] = (DotProduct(&plane, &r.backEnd.viewParms.or.origin) - plane[3]) as f64;
 
         qgl().LoadMatrixf(addr_of!(s_flipMatrix) as *const f32);
         qgl().ClipPlane(GL_CLIP_PLANE0, plane2.as_ptr());
@@ -388,18 +385,12 @@ pub(crate) unsafe fn RB_BeginDrawingView() {
     }
 }
 
-/// `rb_surfaceTable[ *surface ]( surface )`
-#[inline]
-unsafe fn rb_surface(surface: *mut surfaceType_t) {
-    (rb_surfaceTable[*surface as usize].unwrap())(surface as *mut c_void);
-}
-
 /*
 ==================
 RB_RenderDrawSurfList
 ==================
 */
-pub(crate) unsafe fn RB_RenderDrawSurfList(drawSurfs: *mut drawSurf_t, numDrawSurfs: c_int) {
+pub(crate) unsafe fn RB_RenderDrawSurfList(r: &mut Renderer, drawSurfs: *mut drawSurf_t, numDrawSurfs: c_int) {
     let mut shader: *mut shader_t = null_mut();
     let mut oldShader: *mut shader_t;
     let mut fogNum: c_int = 0;
@@ -414,14 +405,14 @@ pub(crate) unsafe fn RB_RenderDrawSurfList(drawSurfs: *mut drawSurf_t, numDrawSu
     let mut oldSort: c_uint;
 
     // save original time for entity shader offsets
-    let originalTime: f32 = backEnd.refdef.floatTime;
+    let originalTime: f32 = r.backEnd.refdef.floatTime;
 
     // clear the z buffer, set the modelview, etc
-    RB_BeginDrawingView();
+    RB_BeginDrawingView(r);
 
     // draw everything
     oldEntityNum = -1;
-    backEnd.currentEntity = addr_of_mut!(tr.worldEntity);
+    r.backEnd.currentEntity = addr_of_mut!(r.tr.worldEntity);
     oldShader = null_mut();
     oldFogNum = -1;
     oldDepthRange = qfalse;
@@ -429,20 +420,20 @@ pub(crate) unsafe fn RB_RenderDrawSurfList(drawSurfs: *mut drawSurf_t, numDrawSu
     oldSort = -1i32 as c_uint;
     depthRange = qfalse;
 
-    backEnd.pc.c_surfaces = backEnd.pc.c_surfaces.wrapping_add(numDrawSurfs);
+    r.backEnd.pc.c_surfaces = r.backEnd.pc.c_surfaces.wrapping_add(numDrawSurfs);
 
     drawSurf = drawSurfs;
     let mut i = 0;
     while i < numDrawSurfs {
         if (*drawSurf).sort == oldSort {
             // fast path, same as previous sort
-            rb_surface((*drawSurf).surface);
+            rb_surface(r, (*drawSurf).surface);
             i += 1;
             drawSurf = drawSurf.add(1);
             continue;
         }
         oldSort = (*drawSurf).sort;
-        R_DecomposeSort((*drawSurf).sort, &mut entityNum, &mut shader, &mut fogNum, &mut dlighted);
+        R_DecomposeSort(r, (*drawSurf).sort, &mut entityNum, &mut shader, &mut fogNum, &mut dlighted);
 
         //
         // change the tess parameters if needed
@@ -454,9 +445,9 @@ pub(crate) unsafe fn RB_RenderDrawSurfList(drawSurfs: *mut drawSurf_t, numDrawSu
             || (entityNum != oldEntityNum && (*shader).entityMergable == 0)
         {
             if !oldShader.is_null() {
-                RB_EndSurface();
+                RB_EndSurface(r);
             }
-            RB_BeginSurface(shader, fogNum);
+            RB_BeginSurface(r, shader, fogNum);
             oldShader = shader;
             oldFogNum = fogNum;
             oldDlighted = dlighted;
@@ -469,35 +460,35 @@ pub(crate) unsafe fn RB_RenderDrawSurfList(drawSurfs: *mut drawSurf_t, numDrawSu
             depthRange = qfalse;
 
             if entityNum != ENTITYNUM_WORLD {
-                backEnd.currentEntity = backEnd.refdef.entities.add(entityNum as usize);
-                backEnd.refdef.floatTime = originalTime - (*backEnd.currentEntity).e.shaderTime;
+                r.backEnd.currentEntity = r.backEnd.refdef.entities.add(entityNum as usize);
+                r.backEnd.refdef.floatTime = originalTime - (*r.backEnd.currentEntity).e.shaderTime;
                 // we have to reset the shaderTime as well otherwise image animations start
                 // from the wrong frame
-                tess.shaderTime = backEnd.refdef.floatTime - (*tess.shader).timeOffset;
+                r.tess.shaderTime = r.backEnd.refdef.floatTime - (*r.tess.shader).timeOffset;
 
                 // set up the transformation matrix
-                R_RotateForEntity(backEnd.currentEntity, addr_of!(backEnd.viewParms), addr_of_mut!(backEnd.or));
+                R_RotateForEntity(r.backEnd.currentEntity, addr_of!(r.backEnd.viewParms), addr_of_mut!(r.backEnd.or));
 
                 // set up the dynamic lighting if needed
-                if (*backEnd.currentEntity).needDlights != 0 {
-                    R_TransformDlights(backEnd.refdef.num_dlights, backEnd.refdef.dlights, addr_of_mut!(backEnd.or));
+                if (*r.backEnd.currentEntity).needDlights != 0 {
+                    R_TransformDlights(r.backEnd.refdef.num_dlights, r.backEnd.refdef.dlights, addr_of_mut!(r.backEnd.or));
                 }
 
-                if ((*backEnd.currentEntity).e.renderfx & RF_DEPTHHACK) != 0 {
+                if ((*r.backEnd.currentEntity).e.renderfx & RF_DEPTHHACK) != 0 {
                     // hack the depth range to prevent view model from poking into walls
                     depthRange = qtrue;
                 }
             } else {
-                backEnd.currentEntity = addr_of_mut!(tr.worldEntity);
-                backEnd.refdef.floatTime = originalTime;
-                backEnd.or = backEnd.viewParms.world;
+                r.backEnd.currentEntity = addr_of_mut!(r.tr.worldEntity);
+                r.backEnd.refdef.floatTime = originalTime;
+                r.backEnd.or = r.backEnd.viewParms.world;
                 // we have to reset the shaderTime as well otherwise image animations on
                 // the world (like water) continue with the wrong frame
-                tess.shaderTime = backEnd.refdef.floatTime - (*tess.shader).timeOffset;
-                R_TransformDlights(backEnd.refdef.num_dlights, backEnd.refdef.dlights, addr_of_mut!(backEnd.or));
+                r.tess.shaderTime = r.backEnd.refdef.floatTime - (*r.tess.shader).timeOffset;
+                R_TransformDlights(r.backEnd.refdef.num_dlights, r.backEnd.refdef.dlights, addr_of_mut!(r.backEnd.or));
             }
 
-            qgl().LoadMatrixf(backEnd.or.modelMatrix.as_ptr());
+            qgl().LoadMatrixf(r.backEnd.or.modelMatrix.as_ptr());
 
             //
             // change depthrange if needed
@@ -515,29 +506,29 @@ pub(crate) unsafe fn RB_RenderDrawSurfList(drawSurfs: *mut drawSurf_t, numDrawSu
         }
 
         // add the triangles for this surface
-        rb_surface((*drawSurf).surface);
+        rb_surface(r, (*drawSurf).surface);
         i += 1;
         drawSurf = drawSurf.add(1);
     }
 
-    backEnd.refdef.floatTime = originalTime;
+    r.backEnd.refdef.floatTime = originalTime;
 
     // draw the contents of the last shader batch
     if !oldShader.is_null() {
-        RB_EndSurface();
+        RB_EndSurface(r);
     }
 
     // go back to the world modelview matrix
-    qgl().LoadMatrixf(backEnd.viewParms.world.modelMatrix.as_ptr());
+    qgl().LoadMatrixf(r.backEnd.viewParms.world.modelMatrix.as_ptr());
     if depthRange != 0 {
         qgl().DepthRange(0.0, 1.0);
     }
 
     // darken down any stencil shadows
-    RB_ShadowFinish();
+    RB_ShadowFinish(r);
 
     // add light flares on lights that aren't obscured
-    RB_RenderFlares();
+    RB_RenderFlares(r);
 }
 
 /*
@@ -554,8 +545,8 @@ RB_SetGL2D
 
 ================
 */
-pub(crate) unsafe fn RB_SetGL2D() {
-    backEnd.projection2D = qtrue;
+pub(crate) unsafe fn RB_SetGL2D(r: &mut Renderer) {
+    r.backEnd.projection2D = qtrue;
 
     // set 2D virtual screen size
     qgl().Viewport(0, 0, glConfig.vidWidth, glConfig.vidHeight);
@@ -572,13 +563,13 @@ pub(crate) unsafe fn RB_SetGL2D() {
     qgl().Disable(GL_CLIP_PLANE0);
 
     // set time for 2D shaders
-    backEnd.refdef.time = ri!(Milliseconds());
-    backEnd.refdef.floatTime = backEnd.refdef.time as f32 * 0.001f32;
+    r.backEnd.refdef.time = ri!(Milliseconds());
+    r.backEnd.refdef.floatTime = r.backEnd.refdef.time as f32 * 0.001f32;
 }
 
 /// The scratch image upload shared by RE_StretchRaw and RE_UploadCinematic
-unsafe fn upload_scratch(cols: c_int, rows: c_int, data: *const byte, client: c_int, dirty: qboolean) {
-    let img = tr.scratchImage[client as usize];
+unsafe fn upload_scratch(r: &Renderer, cols: c_int, rows: c_int, data: *const byte, client: c_int, dirty: qboolean) {
+    let img = r.tr.scratchImage[client as usize];
     // if the scratchImage isn't in the format we want, specify it as a new texture
     if cols != (*img).width || rows != (*img).height {
         (*img).uploadWidth = cols;
@@ -628,7 +619,8 @@ Stretches a raw 32 bit power of 2 bitmap image over the given screen rectangle.
 Used for cinematics.
 =============
 */
-pub(crate) unsafe extern "C" fn RE_StretchRaw(
+pub(crate) unsafe fn RE_StretchRaw(
+    r: &mut Renderer,
     x: c_int,
     y: c_int,
     w: c_int,
@@ -644,10 +636,10 @@ pub(crate) unsafe extern "C" fn RE_StretchRaw(
     let mut start: c_int;
     let mut end: c_int;
 
-    if tr.registered == 0 {
+    if r.tr.registered == 0 {
         return;
     }
-    R_SyncRenderThread();
+    R_SyncRenderThread(r);
 
     // we definately want to sync every frame for the cinematics
     qgl().Finish();
@@ -672,18 +664,18 @@ pub(crate) unsafe extern "C" fn RE_StretchRaw(
         ri_error!(ERR_DROP, "Draw_StretchRaw: size not a power of 2: %i by %i", cols, rows);
     }
 
-    GL_Bind(tr.scratchImage[client as usize]);
+    GL_Bind(r, r.tr.scratchImage[client as usize]);
 
-    upload_scratch(cols, rows, data, client, dirty);
+    upload_scratch(r, cols, rows, data, client, dirty);
 
     if r_speeds.get().integer() != 0 {
         end = ri!(Milliseconds());
         ri_printf!(PRINT_ALL, "qglTexSubImage2D %i, %i: %i msec\n", cols, rows, end.wrapping_sub(start));
     }
 
-    RB_SetGL2D();
+    RB_SetGL2D(r);
 
-    qgl().Color3f(tr.identityLight, tr.identityLight, tr.identityLight);
+    qgl().Color3f(r.tr.identityLight, r.tr.identityLight, r.tr.identityLight);
 
     qgl().Begin(GL_QUADS);
     qgl().TexCoord2f(0.5f32 / cols as f32, 0.5f32 / rows as f32);
@@ -697,7 +689,11 @@ pub(crate) unsafe extern "C" fn RE_StretchRaw(
     qgl().End();
 }
 
-pub(crate) unsafe extern "C" fn RE_UploadCinematic(
+/// Re-entered: the back end's R_BindAnimatedImage calls the client's
+/// CIN_UploadCinematic, which calls this through the refexport_t while the
+/// back end holds the renderer; so it only reads the renderer (the images
+/// it changes are on the hunk, the binding in glState).
+pub(crate) unsafe fn RE_UploadCinematic(r: &Renderer,
     _w: c_int,
     _h: c_int,
     cols: c_int,
@@ -706,9 +702,9 @@ pub(crate) unsafe extern "C" fn RE_UploadCinematic(
     client: c_int,
     dirty: qboolean,
 ) {
-    GL_Bind(tr.scratchImage[client as usize]);
+    GL_Bind(r, r.tr.scratchImage[client as usize]);
 
-    upload_scratch(cols, rows, data, client, dirty);
+    upload_scratch(r, cols, rows, data, client, dirty);
 }
 
 /*
@@ -717,13 +713,13 @@ RB_SetColor
 
 =============
 */
-pub(crate) unsafe fn RB_SetColor(data: *const c_void) -> *const c_void {
+pub(crate) unsafe fn RB_SetColor(r: &mut Renderer, data: *const c_void) -> *const c_void {
     let cmd = data as *const setColorCommand_t;
 
-    backEnd.color2D[0] = c_ftoi((*cmd).color[0] * 255.0) as byte;
-    backEnd.color2D[1] = c_ftoi((*cmd).color[1] * 255.0) as byte;
-    backEnd.color2D[2] = c_ftoi((*cmd).color[2] * 255.0) as byte;
-    backEnd.color2D[3] = c_ftoi((*cmd).color[3] * 255.0) as byte;
+    r.backEnd.color2D[0] = c_ftoi((*cmd).color[0] * 255.0) as byte;
+    r.backEnd.color2D[1] = c_ftoi((*cmd).color[1] * 255.0) as byte;
+    r.backEnd.color2D[2] = c_ftoi((*cmd).color[2] * 255.0) as byte;
+    r.backEnd.color2D[3] = c_ftoi((*cmd).color[3] * 255.0) as byte;
 
     cmd.add(1) as *const c_void
 }
@@ -733,71 +729,71 @@ pub(crate) unsafe fn RB_SetColor(data: *const c_void) -> *const c_void {
 RB_StretchPic
 =============
 */
-pub(crate) unsafe fn RB_StretchPic(data: *const c_void) -> *const c_void {
+pub(crate) unsafe fn RB_StretchPic(r: &mut Renderer, data: *const c_void) -> *const c_void {
     let cmd = data as *const stretchPicCommand_t;
 
-    if backEnd.projection2D == 0 {
-        RB_SetGL2D();
+    if r.backEnd.projection2D == 0 {
+        RB_SetGL2D(r);
     }
 
     let shader = (*cmd).shader;
-    if shader != tess.shader {
-        if tess.numIndexes != 0 {
-            RB_EndSurface();
+    if shader != r.tess.shader {
+        if r.tess.numIndexes != 0 {
+            RB_EndSurface(r);
         }
-        backEnd.currentEntity = addr_of_mut!(backEnd.entity2D);
-        RB_BeginSurface(shader, 0);
+        r.backEnd.currentEntity = addr_of_mut!(r.backEnd.entity2D);
+        RB_BeginSurface(r, shader, 0);
     }
 
-    RB_CHECKOVERFLOW!(4, 6);
-    let numVerts = tess.numVertexes;
-    let numIndexes = tess.numIndexes;
+    RB_CHECKOVERFLOW!(r, 4, 6);
+    let numVerts = r.tess.numVertexes;
+    let numIndexes = r.tess.numIndexes;
 
-    tess.numVertexes += 4;
-    tess.numIndexes += 6;
+    r.tess.numVertexes += 4;
+    r.tess.numIndexes += 6;
 
     let nv = numVerts as usize;
     let ni = numIndexes as usize;
-    tess.indexes[ni] = (numVerts + 3) as glIndex_t;
-    tess.indexes[ni + 1] = (numVerts + 0) as glIndex_t;
-    tess.indexes[ni + 2] = (numVerts + 2) as glIndex_t;
-    tess.indexes[ni + 3] = (numVerts + 2) as glIndex_t;
-    tess.indexes[ni + 4] = (numVerts + 0) as glIndex_t;
-    tess.indexes[ni + 5] = (numVerts + 1) as glIndex_t;
+    r.tess.indexes[ni] = (numVerts + 3) as glIndex_t;
+    r.tess.indexes[ni + 1] = (numVerts + 0) as glIndex_t;
+    r.tess.indexes[ni + 2] = (numVerts + 2) as glIndex_t;
+    r.tess.indexes[ni + 3] = (numVerts + 2) as glIndex_t;
+    r.tess.indexes[ni + 4] = (numVerts + 0) as glIndex_t;
+    r.tess.indexes[ni + 5] = (numVerts + 1) as glIndex_t;
 
-    let color = backEnd.color2D;
-    tess.vertexColors[nv + 3] = color;
-    tess.vertexColors[nv + 2] = color;
-    tess.vertexColors[nv + 1] = color;
-    tess.vertexColors[nv] = color;
+    let color = r.backEnd.color2D;
+    r.tess.vertexColors[nv + 3] = color;
+    r.tess.vertexColors[nv + 2] = color;
+    r.tess.vertexColors[nv + 1] = color;
+    r.tess.vertexColors[nv] = color;
 
-    tess.xyz[nv][0] = (*cmd).x;
-    tess.xyz[nv][1] = (*cmd).y;
-    tess.xyz[nv][2] = 0.0;
+    r.tess.xyz[nv][0] = (*cmd).x;
+    r.tess.xyz[nv][1] = (*cmd).y;
+    r.tess.xyz[nv][2] = 0.0;
 
-    tess.texCoords[nv][0][0] = (*cmd).s1;
-    tess.texCoords[nv][0][1] = (*cmd).t1;
+    r.tess.texCoords[nv][0][0] = (*cmd).s1;
+    r.tess.texCoords[nv][0][1] = (*cmd).t1;
 
-    tess.xyz[nv + 1][0] = (*cmd).x + (*cmd).w;
-    tess.xyz[nv + 1][1] = (*cmd).y;
-    tess.xyz[nv + 1][2] = 0.0;
+    r.tess.xyz[nv + 1][0] = (*cmd).x + (*cmd).w;
+    r.tess.xyz[nv + 1][1] = (*cmd).y;
+    r.tess.xyz[nv + 1][2] = 0.0;
 
-    tess.texCoords[nv + 1][0][0] = (*cmd).s2;
-    tess.texCoords[nv + 1][0][1] = (*cmd).t1;
+    r.tess.texCoords[nv + 1][0][0] = (*cmd).s2;
+    r.tess.texCoords[nv + 1][0][1] = (*cmd).t1;
 
-    tess.xyz[nv + 2][0] = (*cmd).x + (*cmd).w;
-    tess.xyz[nv + 2][1] = (*cmd).y + (*cmd).h;
-    tess.xyz[nv + 2][2] = 0.0;
+    r.tess.xyz[nv + 2][0] = (*cmd).x + (*cmd).w;
+    r.tess.xyz[nv + 2][1] = (*cmd).y + (*cmd).h;
+    r.tess.xyz[nv + 2][2] = 0.0;
 
-    tess.texCoords[nv + 2][0][0] = (*cmd).s2;
-    tess.texCoords[nv + 2][0][1] = (*cmd).t2;
+    r.tess.texCoords[nv + 2][0][0] = (*cmd).s2;
+    r.tess.texCoords[nv + 2][0][1] = (*cmd).t2;
 
-    tess.xyz[nv + 3][0] = (*cmd).x;
-    tess.xyz[nv + 3][1] = (*cmd).y + (*cmd).h;
-    tess.xyz[nv + 3][2] = 0.0;
+    r.tess.xyz[nv + 3][0] = (*cmd).x;
+    r.tess.xyz[nv + 3][1] = (*cmd).y + (*cmd).h;
+    r.tess.xyz[nv + 3][2] = 0.0;
 
-    tess.texCoords[nv + 3][0][0] = (*cmd).s1;
-    tess.texCoords[nv + 3][0][1] = (*cmd).t2;
+    r.tess.texCoords[nv + 3][0][0] = (*cmd).s1;
+    r.tess.texCoords[nv + 3][0][1] = (*cmd).t2;
 
     cmd.add(1) as *const c_void
 }
@@ -808,18 +804,18 @@ RB_DrawSurfs
 
 =============
 */
-pub(crate) unsafe fn RB_DrawSurfs(data: *const c_void) -> *const c_void {
+pub(crate) unsafe fn RB_DrawSurfs(r: &mut Renderer, data: *const c_void) -> *const c_void {
     // finish any 2D drawing if needed
-    if tess.numIndexes != 0 {
-        RB_EndSurface();
+    if r.tess.numIndexes != 0 {
+        RB_EndSurface(r);
     }
 
     let cmd = data as *const drawSurfsCommand_t;
 
-    backEnd.refdef = (*cmd).refdef;
-    backEnd.viewParms = (*cmd).viewParms;
+    r.backEnd.refdef = (*cmd).refdef;
+    r.backEnd.viewParms = (*cmd).viewParms;
 
-    RB_RenderDrawSurfList((*cmd).drawSurfs, (*cmd).numDrawSurfs);
+    RB_RenderDrawSurfList(r, (*cmd).drawSurfs, (*cmd).numDrawSurfs);
 
     cmd.add(1) as *const c_void
 }
@@ -854,9 +850,9 @@ was there.  This is used to test for texture thrashing.
 Also called by RE_EndRegistration
 ===============
 */
-pub(crate) unsafe fn RB_ShowImages() {
-    if backEnd.projection2D == 0 {
-        RB_SetGL2D();
+pub(crate) unsafe fn RB_ShowImages(r: &mut Renderer) {
+    if r.backEnd.projection2D == 0 {
+        RB_SetGL2D(r);
     }
 
     qgl().Clear(GL_COLOR_BUFFER_BIT);
@@ -865,8 +861,8 @@ pub(crate) unsafe fn RB_ShowImages() {
 
     let start = ri!(Milliseconds());
 
-    for i in 0..tr.numImages {
-        let image = tr.images[i as usize];
+    for i in 0..r.tr.numImages {
+        let image = r.tr.images[i as usize];
 
         let mut w = (glConfig.vidWidth / 20) as f32;
         let mut h = (glConfig.vidHeight / 15) as f32;
@@ -879,7 +875,7 @@ pub(crate) unsafe fn RB_ShowImages() {
             h *= (*image).uploadHeight as f32 / 512.0f32;
         }
 
-        GL_Bind(image);
+        GL_Bind(r, image);
         qgl().Begin(GL_QUADS);
         qgl().TexCoord2f(0.0, 0.0);
         qgl().Vertex2f(x, y);
@@ -904,15 +900,15 @@ RB_SwapBuffers
 
 =============
 */
-pub(crate) unsafe fn RB_SwapBuffers(data: *const c_void) -> *const c_void {
+pub(crate) unsafe fn RB_SwapBuffers(r: &mut Renderer, data: *const c_void) -> *const c_void {
     // finish any 2D drawing if needed
-    if tess.numIndexes != 0 {
-        RB_EndSurface();
+    if r.tess.numIndexes != 0 {
+        RB_EndSurface(r);
     }
 
     // texture swapping test
     if r_showImages.get().integer() != 0 {
-        RB_ShowImages();
+        RB_ShowImages(r);
     }
 
     let cmd = data as *const swapBuffersCommand_t;
@@ -940,7 +936,7 @@ pub(crate) unsafe fn RB_SwapBuffers(data: *const c_void) -> *const c_void {
             i += 1;
         }
 
-        backEnd.pc.c_overDraw += sum as f32;
+        r.backEnd.pc.c_overDraw += sum as f32;
         ri!(Hunk_FreeTempMemory(stencilReadback as *mut c_void));
     }
 
@@ -952,7 +948,7 @@ pub(crate) unsafe fn RB_SwapBuffers(data: *const c_void) -> *const c_void {
 
     GLimp_EndFrame();
 
-    backEnd.projection2D = qfalse;
+    r.backEnd.projection2D = qfalse;
 
     cmd.add(1) as *const c_void
 }
@@ -965,23 +961,23 @@ Called synchronously: there is no render thread (backEnd.smpFrame stays
 0).
 ====================
 */
-pub(crate) unsafe fn RB_ExecuteRenderCommands(mut data: *const c_void) {
+pub(crate) unsafe fn RB_ExecuteRenderCommands(r: &mut Renderer, mut data: *const c_void) {
     let t1 = ri!(Milliseconds());
 
     loop {
         // see R_GetCommandBuffer
         data = PAD(data as usize, size_of::<*mut c_void>()) as *const c_void;
         match *(data as *const c_int) as renderCommand_t {
-            RC_SET_COLOR => data = RB_SetColor(data),
-            RC_STRETCH_PIC => data = RB_StretchPic(data),
-            RC_DRAW_SURFS => data = RB_DrawSurfs(data),
+            RC_SET_COLOR => data = RB_SetColor(r, data),
+            RC_STRETCH_PIC => data = RB_StretchPic(r, data),
+            RC_DRAW_SURFS => data = RB_DrawSurfs(r, data),
             RC_DRAW_BUFFER => data = RB_DrawBuffer(data),
-            RC_SWAP_BUFFERS => data = RB_SwapBuffers(data),
-            RC_SCREENSHOT => data = RB_TakeScreenshotCmd(data),
+            RC_SWAP_BUFFERS => data = RB_SwapBuffers(r, data),
+            RC_SCREENSHOT => data = RB_TakeScreenshotCmd(r, data),
             _ => {
                 // RC_END_OF_LIST and anything else: done
                 let t2 = ri!(Milliseconds());
-                backEnd.pc.msec = t2.wrapping_sub(t1);
+                r.backEnd.pc.msec = t2.wrapping_sub(t1);
                 return;
             }
         }

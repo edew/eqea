@@ -39,12 +39,13 @@
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 #![allow(unpredictable_function_pointer_comparisons)]
 use crate::shared::*;
-use crate::tr_backend::backEndData;
+use crate::tr_main::Renderer;
+
 use crate::tr_image::R_FindImageFile;
 use crate::tr_init::{
     glConfig, r_detailTextures, r_ignoreFastPath, r_printShaders, r_uiFullScreen, r_vertexLight,
 };
-use crate::tr_main::{R_DecomposeSort, tr};
+use crate::tr_main::{R_DecomposeSort};
 use crate::tr_shade::{
     RB_StageIteratorGeneric, RB_StageIteratorLightmappedMultitexture,
     RB_StageIteratorVertexLitTexture,
@@ -53,21 +54,37 @@ use crate::tr_sky::{RB_StageIteratorSky, R_InitSkyTexCoords};
 use q3shared::q_math::VectorNormalize;
 use q3shared::q_shared::{COM_Compress, COM_DefaultExtension, COM_ParseExt, COM_StripExtension, Q_stricmp, Q_stricmpn, Q_strncpyz, SkipBracedSection, SkipRestOfLine};
 
-static mut s_shaderText: *mut c_char = null_mut();
+/// tr_shader.c's file statics, in the [`Renderer`](crate::tr_main::Renderer).
+pub struct ShaderState {
+    pub(crate) s_shaderText: *mut c_char,
+    pub(crate) stages: [shaderStage_t; MAX_SHADER_STAGES as usize],
+    pub(crate) shader: shader_t,
+    pub(crate) texMods: [[texModInfo_t; TR_MAX_TEXMODS as usize]; MAX_SHADER_STAGES as usize],
+    pub(crate) deferLoad: qboolean,
+    pub(crate) hashTable: [*mut shader_t; FILE_HASH_SIZE as usize],
+    pub(crate) shaderTextHashTable: [*mut *mut c_char; MAX_SHADERTEXT_HASH as usize],
+}
+
+impl ShaderState {
+    pub(crate) const fn new() -> Self {
+        ShaderState {
+            s_shaderText: null_mut(),
+            stages: unsafe { zeroed() },
+            shader: unsafe { zeroed() },
+            texMods: unsafe { zeroed() },
+            deferLoad: qfalse,
+            hashTable: [null_mut(); FILE_HASH_SIZE as usize],
+            shaderTextHashTable: [null_mut(); MAX_SHADERTEXT_HASH as usize],
+        }
+    }
+}
 
 // the shader is parsed into these global variables, then copied into
 // dynamically allocated memory if it is valid.
-static mut stages: [shaderStage_t; MAX_SHADER_STAGES as usize] = unsafe { zeroed() };
-static mut shader: shader_t = unsafe { zeroed() };
-static mut texMods: [[texModInfo_t; TR_MAX_TEXMODS as usize]; MAX_SHADER_STAGES as usize] = unsafe { zeroed() };
-static mut deferLoad: qboolean = qfalse;
 
 const FILE_HASH_SIZE: c_int = 1024;
-static mut hashTable: [*mut shader_t; FILE_HASH_SIZE as usize] = [null_mut(); FILE_HASH_SIZE as usize];
 
 const MAX_SHADERTEXT_HASH: c_int = 2048;
-static mut shaderTextHashTable: [*mut *mut c_char; MAX_SHADERTEXT_HASH as usize] =
-    [null_mut(); MAX_SHADERTEXT_HASH as usize];
 
 /// `!Q_stricmp(a, "lit")`
 macro_rules! is {
@@ -99,7 +116,8 @@ unsafe fn generateHashValue(fname: *const c_char, size: c_int) -> c_int {
     hash
 }
 
-pub unsafe extern "C" fn R_RemapShader(
+pub unsafe fn R_RemapShader(
+    r: &mut Renderer,
     shaderName: *const c_char,
     newShaderName: *const c_char,
     timeOffset: *const c_char,
@@ -116,23 +134,23 @@ pub unsafe extern "C" fn R_RemapShader(
         return;
     }
 
-    let mut sh = R_FindShaderByName(shaderName);
-    if sh.is_null() || sh == tr.defaultShader {
-        h = RE_RegisterShaderLightMap(shaderName, 0);
-        sh = R_GetShaderByHandle(h);
+    let mut sh = R_FindShaderByName(r, shaderName);
+    if sh.is_null() || sh == r.tr.defaultShader {
+        h = RE_RegisterShaderLightMap(r, shaderName, 0);
+        sh = R_GetShaderByHandle(r, h);
     }
-    if sh.is_null() || sh == tr.defaultShader {
+    if sh.is_null() || sh == r.tr.defaultShader {
         ri_printf!(PRINT_WARNING, "WARNING: R_RemapShader: shader %s not found\n", shaderName);
         return;
     }
 
-    let mut sh2 = R_FindShaderByName(newShaderName);
-    if sh2.is_null() || sh2 == tr.defaultShader {
-        h = RE_RegisterShaderLightMap(newShaderName, 0);
-        sh2 = R_GetShaderByHandle(h);
+    let mut sh2 = R_FindShaderByName(r, newShaderName);
+    if sh2.is_null() || sh2 == r.tr.defaultShader {
+        h = RE_RegisterShaderLightMap(r, newShaderName, 0);
+        sh2 = R_GetShaderByHandle(r, h);
     }
 
-    if sh2.is_null() || sh2 == tr.defaultShader {
+    if sh2.is_null() || sh2 == r.tr.defaultShader {
         ri_printf!(PRINT_WARNING, "WARNING: R_RemapShader: new shader %s not found\n", newShaderName);
         return;
     }
@@ -141,7 +159,7 @@ pub unsafe extern "C" fn R_RemapShader(
     // even tho they might have different lightmaps
     COM_StripExtension(shaderName, strippedName.as_mut_ptr());
     let hash = generateHashValue(strippedName.as_ptr(), FILE_HASH_SIZE);
-    sh = hashTable[hash as usize];
+    sh = r.shaders.hashTable[hash as usize];
     while !sh.is_null() {
         if Q_stricmp((*sh).name.as_ptr(), strippedName.as_ptr()) == 0 {
             if sh != sh2 {
@@ -157,18 +175,18 @@ pub unsafe extern "C" fn R_RemapShader(
     }
 }
 
-unsafe fn ParseVector(text: *mut *mut c_char, count: c_int, v: *mut f32) -> qboolean {
+unsafe fn ParseVector(r: &mut Renderer, text: *mut *mut c_char, count: c_int, v: *mut f32) -> qboolean {
     // FIXME: spaces are currently required after parens, should change parseext...
     let mut token = COM_ParseExt(text, qfalse);
     if strcmp(token, cs!("(")) != 0 {
-        ri_printf!(PRINT_WARNING, "WARNING: missing parenthesis in shader '%s'\n", shader.name.as_ptr());
+        ri_printf!(PRINT_WARNING, "WARNING: missing parenthesis in shader '%s'\n", r.shaders.shader.name.as_ptr());
         return qfalse;
     }
 
     for i in 0..count {
         token = COM_ParseExt(text, qfalse);
         if *token == 0 {
-            ri_printf!(PRINT_WARNING, "WARNING: missing vector element in shader '%s'\n", shader.name.as_ptr());
+            ri_printf!(PRINT_WARNING, "WARNING: missing vector element in shader '%s'\n", r.shaders.shader.name.as_ptr());
             return qfalse;
         }
         *v.add(i as usize) = atof(token) as f32;
@@ -176,14 +194,14 @@ unsafe fn ParseVector(text: *mut *mut c_char, count: c_int, v: *mut f32) -> qboo
 
     token = COM_ParseExt(text, qfalse);
     if strcmp(token, cs!(")")) != 0 {
-        ri_printf!(PRINT_WARNING, "WARNING: missing parenthesis in shader '%s'\n", shader.name.as_ptr());
+        ri_printf!(PRINT_WARNING, "WARNING: missing parenthesis in shader '%s'\n", r.shaders.shader.name.as_ptr());
         return qfalse;
     }
 
     qtrue
 }
 
-unsafe fn NameToAFunc(funcname: *const c_char) -> c_uint {
+unsafe fn NameToAFunc(r: &mut Renderer, funcname: *const c_char) -> c_uint {
     if is!(funcname, "GT0") {
         return GLS_ATEST_GT_0;
     } else if is!(funcname, "LT128") {
@@ -196,12 +214,12 @@ unsafe fn NameToAFunc(funcname: *const c_char) -> c_uint {
         PRINT_WARNING,
         "WARNING: invalid alphaFunc name '%s' in shader '%s'\n",
         funcname,
-        shader.name.as_ptr()
+        r.shaders.shader.name.as_ptr()
     );
     0
 }
 
-unsafe fn NameToSrcBlendMode(name: *const c_char) -> c_int {
+unsafe fn NameToSrcBlendMode(r: &mut Renderer, name: *const c_char) -> c_int {
     if is!(name, "GL_ONE") {
         return GLS_SRCBLEND_ONE as c_int;
     } else if is!(name, "GL_ZERO") {
@@ -226,12 +244,12 @@ unsafe fn NameToSrcBlendMode(name: *const c_char) -> c_int {
         PRINT_WARNING,
         "WARNING: unknown blend mode '%s' in shader '%s', substituting GL_ONE\n",
         name,
-        shader.name.as_ptr()
+        r.shaders.shader.name.as_ptr()
     );
     GLS_SRCBLEND_ONE as c_int
 }
 
-unsafe fn NameToDstBlendMode(name: *const c_char) -> c_int {
+unsafe fn NameToDstBlendMode(r: &mut Renderer, name: *const c_char) -> c_int {
     if is!(name, "GL_ONE") {
         return GLS_DSTBLEND_ONE as c_int;
     } else if is!(name, "GL_ZERO") {
@@ -254,12 +272,12 @@ unsafe fn NameToDstBlendMode(name: *const c_char) -> c_int {
         PRINT_WARNING,
         "WARNING: unknown blend mode '%s' in shader '%s', substituting GL_ONE\n",
         name,
-        shader.name.as_ptr()
+        r.shaders.shader.name.as_ptr()
     );
     GLS_DSTBLEND_ONE as c_int
 }
 
-unsafe fn NameToGenFunc(funcname: *const c_char) -> genFunc_t {
+unsafe fn NameToGenFunc(r: &mut Renderer, funcname: *const c_char) -> genFunc_t {
     if is!(funcname, "sin") {
         return GF_SIN;
     } else if is!(funcname, "square") {
@@ -278,47 +296,47 @@ unsafe fn NameToGenFunc(funcname: *const c_char) -> genFunc_t {
         PRINT_WARNING,
         "WARNING: invalid genfunc name '%s' in shader '%s'\n",
         funcname,
-        shader.name.as_ptr()
+        r.shaders.shader.name.as_ptr()
     );
     GF_SIN
 }
 
 /// `token = COM_ParseExt(text, qfalse); if (token[0] == 0) { warn; return; }`
 macro_rules! next_or_return {
-    ($text:expr, $msg:literal) => {{
+    ($r:ident, $text:expr, $msg:literal) => {{
         let t = COM_ParseExt($text, qfalse);
         if *t == 0 {
-            ri_printf!(PRINT_WARNING, $msg, shader.name.as_ptr());
+            ri_printf!(PRINT_WARNING, $msg, $r.shaders.shader.name.as_ptr());
             return;
         }
         t
     }};
 }
 
-unsafe fn ParseWaveForm(text: *mut *mut c_char, wave: *mut waveForm_t) {
-    let mut token = next_or_return!(text, "WARNING: missing waveform parm in shader '%s'\n");
-    (*wave).func = NameToGenFunc(token);
+unsafe fn ParseWaveForm(r: &mut Renderer, text: *mut *mut c_char, wave: *mut waveForm_t) {
+    let mut token = next_or_return!(r, text, "WARNING: missing waveform parm in shader '%s'\n");
+    (*wave).func = NameToGenFunc(r, token);
 
     // BASE, AMP, PHASE, FREQ
-    token = next_or_return!(text, "WARNING: missing waveform parm in shader '%s'\n");
+    token = next_or_return!(r, text, "WARNING: missing waveform parm in shader '%s'\n");
     (*wave).base = atof(token) as f32;
 
-    token = next_or_return!(text, "WARNING: missing waveform parm in shader '%s'\n");
+    token = next_or_return!(r, text, "WARNING: missing waveform parm in shader '%s'\n");
     (*wave).amplitude = atof(token) as f32;
 
-    token = next_or_return!(text, "WARNING: missing waveform parm in shader '%s'\n");
+    token = next_or_return!(r, text, "WARNING: missing waveform parm in shader '%s'\n");
     (*wave).phase = atof(token) as f32;
 
-    token = next_or_return!(text, "WARNING: missing waveform parm in shader '%s'\n");
+    token = next_or_return!(r, text, "WARNING: missing waveform parm in shader '%s'\n");
     (*wave).frequency = atof(token) as f32;
 }
 
-unsafe fn ParseTexMod(mut _text: *mut c_char, stage: *mut shaderStage_t) {
+unsafe fn ParseTexMod(r: &mut Renderer, mut _text: *mut c_char, stage: *mut shaderStage_t) {
     let text: *mut *mut c_char = &mut _text;
     let mut token: *mut c_char;
 
     if (*stage).bundle[0].numTexMods == TR_MAX_TEXMODS {
-        ri_error!(ERR_DROP, "ERROR: too many tcMod stages in shader '%s'\n", shader.name.as_ptr());
+        ri_error!(ERR_DROP, "ERROR: too many tcMod stages in shader '%s'\n", r.shaders.shader.name.as_ptr());
     }
 
     let tmi = (*stage).bundle[0].texMods.add((*stage).bundle[0].numTexMods as usize);
@@ -330,13 +348,13 @@ unsafe fn ParseTexMod(mut _text: *mut c_char, stage: *mut shaderStage_t) {
     // turb
     //
     if is!(token, "turb") {
-        token = next_or_return!(text, "WARNING: missing tcMod turb parms in shader '%s'\n");
+        token = next_or_return!(r, text, "WARNING: missing tcMod turb parms in shader '%s'\n");
         (*tmi).wave.base = atof(token) as f32;
-        token = next_or_return!(text, "WARNING: missing tcMod turb in shader '%s'\n");
+        token = next_or_return!(r, text, "WARNING: missing tcMod turb in shader '%s'\n");
         (*tmi).wave.amplitude = atof(token) as f32;
-        token = next_or_return!(text, "WARNING: missing tcMod turb in shader '%s'\n");
+        token = next_or_return!(r, text, "WARNING: missing tcMod turb in shader '%s'\n");
         (*tmi).wave.phase = atof(token) as f32;
-        token = next_or_return!(text, "WARNING: missing tcMod turb in shader '%s'\n");
+        token = next_or_return!(r, text, "WARNING: missing tcMod turb in shader '%s'\n");
         (*tmi).wave.frequency = atof(token) as f32;
 
         (*tmi).type_ = TMOD_TURBULENT;
@@ -345,10 +363,10 @@ unsafe fn ParseTexMod(mut _text: *mut c_char, stage: *mut shaderStage_t) {
     // scale
     //
     else if is!(token, "scale") {
-        token = next_or_return!(text, "WARNING: missing scale parms in shader '%s'\n");
+        token = next_or_return!(r, text, "WARNING: missing scale parms in shader '%s'\n");
         (*tmi).scale[0] = atof(token) as f32;
 
-        token = next_or_return!(text, "WARNING: missing scale parms in shader '%s'\n");
+        token = next_or_return!(r, text, "WARNING: missing scale parms in shader '%s'\n");
         (*tmi).scale[1] = atof(token) as f32;
         (*tmi).type_ = TMOD_SCALE;
     }
@@ -356,9 +374,9 @@ unsafe fn ParseTexMod(mut _text: *mut c_char, stage: *mut shaderStage_t) {
     // scroll
     //
     else if is!(token, "scroll") {
-        token = next_or_return!(text, "WARNING: missing scale scroll parms in shader '%s'\n");
+        token = next_or_return!(r, text, "WARNING: missing scale scroll parms in shader '%s'\n");
         (*tmi).scroll[0] = atof(token) as f32;
-        token = next_or_return!(text, "WARNING: missing scale scroll parms in shader '%s'\n");
+        token = next_or_return!(r, text, "WARNING: missing scale scroll parms in shader '%s'\n");
         (*tmi).scroll[1] = atof(token) as f32;
         (*tmi).type_ = TMOD_SCROLL;
     }
@@ -366,19 +384,19 @@ unsafe fn ParseTexMod(mut _text: *mut c_char, stage: *mut shaderStage_t) {
     // stretch
     //
     else if is!(token, "stretch") {
-        token = next_or_return!(text, "WARNING: missing stretch parms in shader '%s'\n");
-        (*tmi).wave.func = NameToGenFunc(token);
+        token = next_or_return!(r, text, "WARNING: missing stretch parms in shader '%s'\n");
+        (*tmi).wave.func = NameToGenFunc(r, token);
 
-        token = next_or_return!(text, "WARNING: missing stretch parms in shader '%s'\n");
+        token = next_or_return!(r, text, "WARNING: missing stretch parms in shader '%s'\n");
         (*tmi).wave.base = atof(token) as f32;
 
-        token = next_or_return!(text, "WARNING: missing stretch parms in shader '%s'\n");
+        token = next_or_return!(r, text, "WARNING: missing stretch parms in shader '%s'\n");
         (*tmi).wave.amplitude = atof(token) as f32;
 
-        token = next_or_return!(text, "WARNING: missing stretch parms in shader '%s'\n");
+        token = next_or_return!(r, text, "WARNING: missing stretch parms in shader '%s'\n");
         (*tmi).wave.phase = atof(token) as f32;
 
-        token = next_or_return!(text, "WARNING: missing stretch parms in shader '%s'\n");
+        token = next_or_return!(r, text, "WARNING: missing stretch parms in shader '%s'\n");
         (*tmi).wave.frequency = atof(token) as f32;
 
         (*tmi).type_ = TMOD_STRETCH;
@@ -387,22 +405,22 @@ unsafe fn ParseTexMod(mut _text: *mut c_char, stage: *mut shaderStage_t) {
     // transform
     //
     else if is!(token, "transform") {
-        token = next_or_return!(text, "WARNING: missing transform parms in shader '%s'\n");
+        token = next_or_return!(r, text, "WARNING: missing transform parms in shader '%s'\n");
         (*tmi).matrix[0][0] = atof(token) as f32;
 
-        token = next_or_return!(text, "WARNING: missing transform parms in shader '%s'\n");
+        token = next_or_return!(r, text, "WARNING: missing transform parms in shader '%s'\n");
         (*tmi).matrix[0][1] = atof(token) as f32;
 
-        token = next_or_return!(text, "WARNING: missing transform parms in shader '%s'\n");
+        token = next_or_return!(r, text, "WARNING: missing transform parms in shader '%s'\n");
         (*tmi).matrix[1][0] = atof(token) as f32;
 
-        token = next_or_return!(text, "WARNING: missing transform parms in shader '%s'\n");
+        token = next_or_return!(r, text, "WARNING: missing transform parms in shader '%s'\n");
         (*tmi).matrix[1][1] = atof(token) as f32;
 
-        token = next_or_return!(text, "WARNING: missing transform parms in shader '%s'\n");
+        token = next_or_return!(r, text, "WARNING: missing transform parms in shader '%s'\n");
         (*tmi).translate[0] = atof(token) as f32;
 
-        token = next_or_return!(text, "WARNING: missing transform parms in shader '%s'\n");
+        token = next_or_return!(r, text, "WARNING: missing transform parms in shader '%s'\n");
         (*tmi).translate[1] = atof(token) as f32;
 
         (*tmi).type_ = TMOD_TRANSFORM;
@@ -411,7 +429,7 @@ unsafe fn ParseTexMod(mut _text: *mut c_char, stage: *mut shaderStage_t) {
     // rotate
     //
     else if is!(token, "rotate") {
-        token = next_or_return!(text, "WARNING: missing tcMod rotate parms in shader '%s'\n");
+        token = next_or_return!(r, text, "WARNING: missing tcMod rotate parms in shader '%s'\n");
         (*tmi).rotateSpeed = atof(token) as f32;
         (*tmi).type_ = TMOD_ROTATE;
     }
@@ -421,7 +439,7 @@ unsafe fn ParseTexMod(mut _text: *mut c_char, stage: *mut shaderStage_t) {
     else if is!(token, "entityTranslate") {
         (*tmi).type_ = TMOD_ENTITY_TRANSLATE;
     } else {
-        ri_printf!(PRINT_WARNING, "WARNING: unknown tcMod '%s' in shader '%s'\n", token, shader.name.as_ptr());
+        ri_printf!(PRINT_WARNING, "WARNING: unknown tcMod '%s' in shader '%s'\n", token, r.shaders.shader.name.as_ptr());
     }
 }
 
@@ -438,7 +456,7 @@ unsafe fn strcat_bounded(dest: *mut c_char, src: *const c_char, size: usize) {
     *dest.add(d) = 0;
 }
 
-unsafe fn ParseStage(stage: *mut shaderStage_t, text: *mut *mut c_char) -> qboolean {
+unsafe fn ParseStage(r: &mut Renderer, stage: *mut shaderStage_t, text: *mut *mut c_char) -> qboolean {
     let mut token: *mut c_char;
     let mut depthMaskBits: c_int = GLS_DEPTHMASK_TRUE as c_int;
     let mut blendSrcBits: c_int = 0;
@@ -468,27 +486,28 @@ unsafe fn ParseStage(stage: *mut shaderStage_t, text: *mut *mut c_char) -> qbool
                 ri_printf!(
                     PRINT_WARNING,
                     "WARNING: missing parameter for 'map' keyword in shader '%s'\n",
-                    shader.name.as_ptr()
+                    r.shaders.shader.name.as_ptr()
                 );
                 return qfalse;
             }
 
             if is!(token, "$whiteimage") {
-                (*stage).bundle[0].image[0] = tr.whiteImage;
+                (*stage).bundle[0].image[0] = r.tr.whiteImage;
                 continue;
             } else if is!(token, "$lightmap") {
                 (*stage).bundle[0].isLightmap = qtrue;
-                if shader.lightmapIndex < 0 {
-                    (*stage).bundle[0].image[0] = tr.whiteImage;
+                if r.shaders.shader.lightmapIndex < 0 {
+                    (*stage).bundle[0].image[0] = r.tr.whiteImage;
                 } else {
-                    (*stage).bundle[0].image[0] = tr.lightmaps[shader.lightmapIndex as usize];
+                    (*stage).bundle[0].image[0] = r.tr.lightmaps[r.shaders.shader.lightmapIndex as usize];
                 }
                 continue;
             } else {
                 (*stage).bundle[0].image[0] = R_FindImageFile(
+                    r,
                     token,
-                    (shader.noMipMaps == 0) as qboolean,
-                    (shader.noPicMip == 0) as qboolean,
+                    (r.shaders.shader.noMipMaps == 0) as qboolean,
+                    (r.shaders.shader.noPicMip == 0) as qboolean,
                     GL_REPEAT as c_int,
                 );
                 if (*stage).bundle[0].image[0].is_null() {
@@ -496,7 +515,7 @@ unsafe fn ParseStage(stage: *mut shaderStage_t, text: *mut *mut c_char) -> qbool
                         PRINT_WARNING,
                         "WARNING: R_FindImageFile could not find '%s' in shader '%s'\n",
                         token,
-                        shader.name.as_ptr()
+                        r.shaders.shader.name.as_ptr()
                     );
                     return qfalse;
                 }
@@ -511,15 +530,16 @@ unsafe fn ParseStage(stage: *mut shaderStage_t, text: *mut *mut c_char) -> qbool
                 ri_printf!(
                     PRINT_WARNING,
                     "WARNING: missing parameter for 'clampmap' keyword in shader '%s'\n",
-                    shader.name.as_ptr()
+                    r.shaders.shader.name.as_ptr()
                 );
                 return qfalse;
             }
 
             (*stage).bundle[0].image[0] = R_FindImageFile(
+                r,
                 token,
-                (shader.noMipMaps == 0) as qboolean,
-                (shader.noPicMip == 0) as qboolean,
+                (r.shaders.shader.noMipMaps == 0) as qboolean,
+                (r.shaders.shader.noPicMip == 0) as qboolean,
                 GL_CLAMP as c_int,
             );
             if (*stage).bundle[0].image[0].is_null() {
@@ -527,7 +547,7 @@ unsafe fn ParseStage(stage: *mut shaderStage_t, text: *mut *mut c_char) -> qbool
                     PRINT_WARNING,
                     "WARNING: R_FindImageFile could not find '%s' in shader '%s'\n",
                     token,
-                    shader.name.as_ptr()
+                    r.shaders.shader.name.as_ptr()
                 );
                 return qfalse;
             }
@@ -541,7 +561,7 @@ unsafe fn ParseStage(stage: *mut shaderStage_t, text: *mut *mut c_char) -> qbool
                 ri_printf!(
                     PRINT_WARNING,
                     "WARNING: missing parameter for 'animMmap' keyword in shader '%s'\n",
-                    shader.name.as_ptr()
+                    r.shaders.shader.name.as_ptr()
                 );
                 return qfalse;
             }
@@ -556,9 +576,10 @@ unsafe fn ParseStage(stage: *mut shaderStage_t, text: *mut *mut c_char) -> qbool
                 let num = (*stage).bundle[0].numImageAnimations;
                 if num < MAX_IMAGE_ANIMATIONS {
                     (*stage).bundle[0].image[num as usize] = R_FindImageFile(
+                        r,
                         token,
-                        (shader.noMipMaps == 0) as qboolean,
-                        (shader.noPicMip == 0) as qboolean,
+                        (r.shaders.shader.noMipMaps == 0) as qboolean,
+                        (r.shaders.shader.noPicMip == 0) as qboolean,
                         GL_REPEAT as c_int,
                     );
                     if (*stage).bundle[0].image[num as usize].is_null() {
@@ -566,7 +587,7 @@ unsafe fn ParseStage(stage: *mut shaderStage_t, text: *mut *mut c_char) -> qbool
                             PRINT_WARNING,
                             "WARNING: R_FindImageFile could not find '%s' in shader '%s'\n",
                             token,
-                            shader.name.as_ptr()
+                            r.shaders.shader.name.as_ptr()
                         );
                         return qfalse;
                     }
@@ -579,7 +600,7 @@ unsafe fn ParseStage(stage: *mut shaderStage_t, text: *mut *mut c_char) -> qbool
                 ri_printf!(
                     PRINT_WARNING,
                     "WARNING: missing parameter for 'videoMmap' keyword in shader '%s'\n",
-                    shader.name.as_ptr()
+                    r.shaders.shader.name.as_ptr()
                 );
                 return qfalse;
             }
@@ -589,8 +610,8 @@ unsafe fn ParseStage(stage: *mut shaderStage_t, text: *mut *mut c_char) -> qbool
                 (*stage).bundle[0].isVideoMap = qtrue;
                 // (the C indexes scratchImage unchecked)
                 let h = (*stage).bundle[0].videoMapHandle;
-                if h >= 0 && (h as usize) < tr.scratchImage.len() {
-                    (*stage).bundle[0].image[0] = tr.scratchImage[h as usize];
+                if h >= 0 && (h as usize) < r.tr.scratchImage.len() {
+                    (*stage).bundle[0].image[0] = r.tr.scratchImage[h as usize];
                 }
             }
         }
@@ -603,12 +624,12 @@ unsafe fn ParseStage(stage: *mut shaderStage_t, text: *mut *mut c_char) -> qbool
                 ri_printf!(
                     PRINT_WARNING,
                     "WARNING: missing parameter for 'alphaFunc' keyword in shader '%s'\n",
-                    shader.name.as_ptr()
+                    r.shaders.shader.name.as_ptr()
                 );
                 return qfalse;
             }
 
-            atestBits = NameToAFunc(token) as c_int;
+            atestBits = NameToAFunc(r, token) as c_int;
         }
         //
         // depthFunc <func>
@@ -620,7 +641,7 @@ unsafe fn ParseStage(stage: *mut shaderStage_t, text: *mut *mut c_char) -> qbool
                 ri_printf!(
                     PRINT_WARNING,
                     "WARNING: missing parameter for 'depthfunc' keyword in shader '%s'\n",
-                    shader.name.as_ptr()
+                    r.shaders.shader.name.as_ptr()
                 );
                 return qfalse;
             }
@@ -634,7 +655,7 @@ unsafe fn ParseStage(stage: *mut shaderStage_t, text: *mut *mut c_char) -> qbool
                     PRINT_WARNING,
                     "WARNING: unknown depthfunc '%s' in shader '%s'\n",
                     token,
-                    shader.name.as_ptr()
+                    r.shaders.shader.name.as_ptr()
                 );
                 continue;
             }
@@ -655,7 +676,7 @@ unsafe fn ParseStage(stage: *mut shaderStage_t, text: *mut *mut c_char) -> qbool
                 ri_printf!(
                     PRINT_WARNING,
                     "WARNING: missing parm for blendFunc in shader '%s'\n",
-                    shader.name.as_ptr()
+                    r.shaders.shader.name.as_ptr()
                 );
                 continue;
             }
@@ -671,18 +692,18 @@ unsafe fn ParseStage(stage: *mut shaderStage_t, text: *mut *mut c_char) -> qbool
                 blendDstBits = GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA as c_int;
             } else {
                 // complex double blends
-                blendSrcBits = NameToSrcBlendMode(token);
+                blendSrcBits = NameToSrcBlendMode(r, token);
 
                 token = COM_ParseExt(text, qfalse);
                 if *token == 0 {
                     ri_printf!(
                         PRINT_WARNING,
                         "WARNING: missing parm for blendFunc in shader '%s'\n",
-                        shader.name.as_ptr()
+                        r.shaders.shader.name.as_ptr()
                     );
                     continue;
                 }
-                blendDstBits = NameToDstBlendMode(token);
+                blendDstBits = NameToDstBlendMode(r, token);
             }
 
             // clear depth mask for blended surfaces
@@ -699,19 +720,19 @@ unsafe fn ParseStage(stage: *mut shaderStage_t, text: *mut *mut c_char) -> qbool
                 ri_printf!(
                     PRINT_WARNING,
                     "WARNING: missing parameters for rgbGen in shader '%s'\n",
-                    shader.name.as_ptr()
+                    r.shaders.shader.name.as_ptr()
                 );
                 continue;
             }
 
             if is!(token, "wave") {
-                ParseWaveForm(text, &mut (*stage).rgbWave);
+                ParseWaveForm(r, text, &mut (*stage).rgbWave);
                 (*stage).rgbGen = CGEN_WAVEFORM;
             } else if is!(token, "const") {
                 // (uninitialised in the C if ParseVector fails)
                 let mut color: vec3_t = [0.0; 3];
 
-                ParseVector(text, 3, color.as_mut_ptr());
+                ParseVector(r, text, 3, color.as_mut_ptr());
                 (*stage).constantColor[0] = c_ftoi(255.0f32 * color[0]) as byte;
                 (*stage).constantColor[1] = c_ftoi(255.0f32 * color[1]) as byte;
                 (*stage).constantColor[2] = c_ftoi(255.0f32 * color[2]) as byte;
@@ -741,7 +762,7 @@ unsafe fn ParseStage(stage: *mut shaderStage_t, text: *mut *mut c_char) -> qbool
                     PRINT_WARNING,
                     "WARNING: unknown rgbGen parameter '%s' in shader '%s'\n",
                     token,
-                    shader.name.as_ptr()
+                    r.shaders.shader.name.as_ptr()
                 );
                 continue;
             }
@@ -755,13 +776,13 @@ unsafe fn ParseStage(stage: *mut shaderStage_t, text: *mut *mut c_char) -> qbool
                 ri_printf!(
                     PRINT_WARNING,
                     "WARNING: missing parameters for alphaGen in shader '%s'\n",
-                    shader.name.as_ptr()
+                    r.shaders.shader.name.as_ptr()
                 );
                 continue;
             }
 
             if is!(token, "wave") {
-                ParseWaveForm(text, &mut (*stage).alphaWave);
+                ParseWaveForm(r, text, &mut (*stage).alphaWave);
                 (*stage).alphaGen = AGEN_WAVEFORM;
             } else if is!(token, "const") {
                 token = COM_ParseExt(text, qfalse);
@@ -783,21 +804,21 @@ unsafe fn ParseStage(stage: *mut shaderStage_t, text: *mut *mut c_char) -> qbool
                 (*stage).alphaGen = AGEN_PORTAL;
                 token = COM_ParseExt(text, qfalse);
                 if *token == 0 {
-                    shader.portalRange = 256.0;
+                    r.shaders.shader.portalRange = 256.0;
                     ri_printf!(
                         PRINT_WARNING,
                         "WARNING: missing range parameter for alphaGen portal in shader '%s', defaulting to 256\n",
-                        shader.name.as_ptr()
+                        r.shaders.shader.name.as_ptr()
                     );
                 } else {
-                    shader.portalRange = atof(token) as f32;
+                    r.shaders.shader.portalRange = atof(token) as f32;
                 }
             } else {
                 ri_printf!(
                     PRINT_WARNING,
                     "WARNING: unknown alphaGen parameter '%s' in shader '%s'\n",
                     token,
-                    shader.name.as_ptr()
+                    r.shaders.shader.name.as_ptr()
                 );
                 continue;
             }
@@ -808,7 +829,7 @@ unsafe fn ParseStage(stage: *mut shaderStage_t, text: *mut *mut c_char) -> qbool
         else if is!(token, "texgen") || is!(token, "tcGen") {
             token = COM_ParseExt(text, qfalse);
             if *token == 0 {
-                ri_printf!(PRINT_WARNING, "WARNING: missing texgen parm in shader '%s'\n", shader.name.as_ptr());
+                ri_printf!(PRINT_WARNING, "WARNING: missing texgen parm in shader '%s'\n", r.shaders.shader.name.as_ptr());
                 continue;
             }
 
@@ -819,12 +840,12 @@ unsafe fn ParseStage(stage: *mut shaderStage_t, text: *mut *mut c_char) -> qbool
             } else if is!(token, "texture") || is!(token, "base") {
                 (*stage).bundle[0].tcGen = TCGEN_TEXTURE;
             } else if is!(token, "vector") {
-                ParseVector(text, 3, (*stage).bundle[0].tcGenVectors[0].as_mut_ptr());
-                ParseVector(text, 3, (*stage).bundle[0].tcGenVectors[1].as_mut_ptr());
+                ParseVector(r, text, 3, (*stage).bundle[0].tcGenVectors[0].as_mut_ptr());
+                ParseVector(r, text, 3, (*stage).bundle[0].tcGenVectors[1].as_mut_ptr());
 
                 (*stage).bundle[0].tcGen = TCGEN_VECTOR;
             } else {
-                ri_printf!(PRINT_WARNING, "WARNING: unknown texgen parm in shader '%s'\n", shader.name.as_ptr());
+                ri_printf!(PRINT_WARNING, "WARNING: unknown texgen parm in shader '%s'\n", r.shaders.shader.name.as_ptr());
             }
         }
         //
@@ -843,7 +864,7 @@ unsafe fn ParseStage(stage: *mut shaderStage_t, text: *mut *mut c_char) -> qbool
                 strcat_bounded(buffer.as_mut_ptr(), cs!(" "), buffer.len());
             }
 
-            ParseTexMod(buffer.as_mut_ptr(), stage);
+            ParseTexMod(r, buffer.as_mut_ptr(), stage);
 
             continue;
         }
@@ -860,7 +881,7 @@ unsafe fn ParseStage(stage: *mut shaderStage_t, text: *mut *mut c_char) -> qbool
                 PRINT_WARNING,
                 "WARNING: unknown parameter '%s' in shader '%s'\n",
                 token,
-                shader.name.as_ptr()
+                r.shaders.shader.name.as_ptr()
             );
             return qfalse;
         }
@@ -914,16 +935,16 @@ unsafe fn ParseStage(stage: *mut shaderStage_t, text: *mut *mut c_char) -> qbool
 /// deformVertexes autoSprite
 /// deformVertexes autoSprite2
 /// deformVertexes text[0-7]
-unsafe fn ParseDeform(text: *mut *mut c_char) {
-    let mut token = next_or_return!(text, "WARNING: missing deform parm in shader '%s'\n");
+unsafe fn ParseDeform(r: &mut Renderer, text: *mut *mut c_char) {
+    let mut token = next_or_return!(r, text, "WARNING: missing deform parm in shader '%s'\n");
 
-    if shader.numDeforms == MAX_SHADER_DEFORMS {
-        ri_printf!(PRINT_WARNING, "WARNING: MAX_SHADER_DEFORMS in '%s'\n", shader.name.as_ptr());
+    if r.shaders.shader.numDeforms == MAX_SHADER_DEFORMS {
+        ri_printf!(PRINT_WARNING, "WARNING: MAX_SHADER_DEFORMS in '%s'\n", r.shaders.shader.name.as_ptr());
         return;
     }
 
-    let ds: *mut deformStage_t = &mut shader.deforms[shader.numDeforms as usize];
-    shader.numDeforms += 1;
+    let ds: *mut deformStage_t = &mut r.shaders.shader.deforms[r.shaders.shader.numDeforms as usize];
+    r.shaders.shader.numDeforms += 1;
 
     if is!(token, "projectionShadow") {
         (*ds).deformation = DEFORM_PROJECTION_SHADOW;
@@ -950,13 +971,13 @@ unsafe fn ParseDeform(text: *mut *mut c_char) {
     }
 
     if is!(token, "bulge") {
-        token = next_or_return!(text, "WARNING: missing deformVertexes bulge parm in shader '%s'\n");
+        token = next_or_return!(r, text, "WARNING: missing deformVertexes bulge parm in shader '%s'\n");
         (*ds).bulgeWidth = atof(token) as f32;
 
-        token = next_or_return!(text, "WARNING: missing deformVertexes bulge parm in shader '%s'\n");
+        token = next_or_return!(r, text, "WARNING: missing deformVertexes bulge parm in shader '%s'\n");
         (*ds).bulgeHeight = atof(token) as f32;
 
-        token = next_or_return!(text, "WARNING: missing deformVertexes bulge parm in shader '%s'\n");
+        token = next_or_return!(r, text, "WARNING: missing deformVertexes bulge parm in shader '%s'\n");
         (*ds).bulgeSpeed = atof(token) as f32;
 
         (*ds).deformation = DEFORM_BULGE;
@@ -964,7 +985,7 @@ unsafe fn ParseDeform(text: *mut *mut c_char) {
     }
 
     if is!(token, "wave") {
-        token = next_or_return!(text, "WARNING: missing deformVertexes parm in shader '%s'\n");
+        token = next_or_return!(r, text, "WARNING: missing deformVertexes parm in shader '%s'\n");
 
         if atof(token) != 0.0 {
             (*ds).deformationSpread = (1.0f64 / atof(token)) as f32;
@@ -973,20 +994,20 @@ unsafe fn ParseDeform(text: *mut *mut c_char) {
             ri_printf!(
                 PRINT_WARNING,
                 "WARNING: illegal div value of 0 in deformVertexes command for shader '%s'\n",
-                shader.name.as_ptr()
+                r.shaders.shader.name.as_ptr()
             );
         }
 
-        ParseWaveForm(text, &mut (*ds).deformationWave);
+        ParseWaveForm(r, text, &mut (*ds).deformationWave);
         (*ds).deformation = DEFORM_WAVE;
         return;
     }
 
     if is!(token, "normal") {
-        token = next_or_return!(text, "WARNING: missing deformVertexes parm in shader '%s'\n");
+        token = next_or_return!(r, text, "WARNING: missing deformVertexes parm in shader '%s'\n");
         (*ds).deformationWave.amplitude = atof(token) as f32;
 
-        token = next_or_return!(text, "WARNING: missing deformVertexes parm in shader '%s'\n");
+        token = next_or_return!(r, text, "WARNING: missing deformVertexes parm in shader '%s'\n");
         (*ds).deformationWave.frequency = atof(token) as f32;
 
         (*ds).deformation = DEFORM_NORMALS;
@@ -995,11 +1016,11 @@ unsafe fn ParseDeform(text: *mut *mut c_char) {
 
     if is!(token, "move") {
         for i in 0..3 {
-            token = next_or_return!(text, "WARNING: missing deformVertexes parm in shader '%s'\n");
+            token = next_or_return!(r, text, "WARNING: missing deformVertexes parm in shader '%s'\n");
             (*ds).moveVector[i] = atof(token) as f32;
         }
 
-        ParseWaveForm(text, &mut (*ds).deformationWave);
+        ParseWaveForm(r, text, &mut (*ds).deformationWave);
         (*ds).deformation = DEFORM_MOVE;
         return;
     }
@@ -1008,17 +1029,17 @@ unsafe fn ParseDeform(text: *mut *mut c_char) {
         PRINT_WARNING,
         "WARNING: unknown deformVertexes subtype '%s' found in shader '%s'\n",
         token,
-        shader.name.as_ptr()
+        r.shaders.shader.name.as_ptr()
     );
 }
 
 /// skyParms <outerbox> <cloudheight> <innerbox>
-unsafe fn ParseSkyParms(text: *mut *mut c_char) {
+unsafe fn ParseSkyParms(r: &mut Renderer, text: *mut *mut c_char) {
     static suf: [&[u8; 3]; 6] = [b"rt\0", b"bk\0", b"lf\0", b"ft\0", b"up\0", b"dn\0"];
     let mut pathname = [0 as c_char; MAX_QPATH as usize];
 
     // outerbox
-    let mut token = next_or_return!(text, "WARNING: 'skyParms' missing parameter in shader '%s'\n");
+    let mut token = next_or_return!(r, text, "WARNING: 'skyParms' missing parameter in shader '%s'\n");
     if strcmp(token, cs!("-")) != 0 {
         for i in 0..6 {
             com_sprintf!(
@@ -1028,23 +1049,23 @@ unsafe fn ParseSkyParms(text: *mut *mut c_char) {
                 token,
                 suf[i].as_ptr() as *const c_char,
             );
-            shader.sky.outerbox[i] = R_FindImageFile(pathname.as_ptr(), qtrue, qtrue, GL_CLAMP as c_int);
-            if shader.sky.outerbox[i].is_null() {
-                shader.sky.outerbox[i] = tr.defaultImage;
+            r.shaders.shader.sky.outerbox[i] = R_FindImageFile(r, pathname.as_ptr(), qtrue, qtrue, GL_CLAMP as c_int);
+            if r.shaders.shader.sky.outerbox[i].is_null() {
+                r.shaders.shader.sky.outerbox[i] = r.tr.defaultImage;
             }
         }
     }
 
     // cloudheight
-    token = next_or_return!(text, "WARNING: 'skyParms' missing parameter in shader '%s'\n");
-    shader.sky.cloudHeight = atof(token) as f32;
-    if shader.sky.cloudHeight == 0.0 {
-        shader.sky.cloudHeight = 512.0;
+    token = next_or_return!(r, text, "WARNING: 'skyParms' missing parameter in shader '%s'\n");
+    r.shaders.shader.sky.cloudHeight = atof(token) as f32;
+    if r.shaders.shader.sky.cloudHeight == 0.0 {
+        r.shaders.shader.sky.cloudHeight = 512.0;
     }
-    R_InitSkyTexCoords(shader.sky.cloudHeight);
+    R_InitSkyTexCoords(r, r.shaders.shader.sky.cloudHeight);
 
     // innerbox
-    token = next_or_return!(text, "WARNING: 'skyParms' missing parameter in shader '%s'\n");
+    token = next_or_return!(r, text, "WARNING: 'skyParms' missing parameter in shader '%s'\n");
     if strcmp(token, cs!("-")) != 0 {
         for i in 0..6 {
             com_sprintf!(
@@ -1054,39 +1075,39 @@ unsafe fn ParseSkyParms(text: *mut *mut c_char) {
                 token,
                 suf[i].as_ptr() as *const c_char,
             );
-            shader.sky.innerbox[i] = R_FindImageFile(pathname.as_ptr(), qtrue, qtrue, GL_REPEAT as c_int);
-            if shader.sky.innerbox[i].is_null() {
-                shader.sky.innerbox[i] = tr.defaultImage;
+            r.shaders.shader.sky.innerbox[i] = R_FindImageFile(r, pathname.as_ptr(), qtrue, qtrue, GL_REPEAT as c_int);
+            if r.shaders.shader.sky.innerbox[i].is_null() {
+                r.shaders.shader.sky.innerbox[i] = r.tr.defaultImage;
             }
         }
     }
 
-    shader.isSky = qtrue;
+    r.shaders.shader.isSky = qtrue;
 }
 
-pub(crate) unsafe fn ParseSort(text: *mut *mut c_char) {
-    let token = next_or_return!(text, "WARNING: missing sort parameter in shader '%s'\n");
+pub(crate) unsafe fn ParseSort(r: &mut Renderer, text: *mut *mut c_char) {
+    let token = next_or_return!(r, text, "WARNING: missing sort parameter in shader '%s'\n");
 
     if is!(token, "portal") {
-        shader.sort = SS_PORTAL as f32;
+        r.shaders.shader.sort = SS_PORTAL as f32;
     } else if is!(token, "sky") {
-        shader.sort = SS_ENVIRONMENT as f32;
+        r.shaders.shader.sort = SS_ENVIRONMENT as f32;
     } else if is!(token, "opaque") {
-        shader.sort = SS_OPAQUE as f32;
+        r.shaders.shader.sort = SS_OPAQUE as f32;
     } else if is!(token, "decal") {
-        shader.sort = SS_DECAL as f32;
+        r.shaders.shader.sort = SS_DECAL as f32;
     } else if is!(token, "seeThrough") {
-        shader.sort = SS_SEE_THROUGH as f32;
+        r.shaders.shader.sort = SS_SEE_THROUGH as f32;
     } else if is!(token, "banner") {
-        shader.sort = SS_BANNER as f32;
+        r.shaders.shader.sort = SS_BANNER as f32;
     } else if is!(token, "additive") {
-        shader.sort = SS_BLEND1 as f32;
+        r.shaders.shader.sort = SS_BLEND1 as f32;
     } else if is!(token, "nearest") {
-        shader.sort = SS_NEAREST as f32;
+        r.shaders.shader.sort = SS_NEAREST as f32;
     } else if is!(token, "underwater") {
-        shader.sort = SS_UNDERWATER as f32;
+        r.shaders.shader.sort = SS_UNDERWATER as f32;
     } else {
-        shader.sort = atof(token) as f32;
+        r.shaders.shader.sort = atof(token) as f32;
     }
 }
 
@@ -1103,7 +1124,7 @@ macro_rules! ip {
     };
 }
 
-pub(crate) static mut infoParms: [infoParm_t; 32] = [
+pub(crate) const infoParms: [infoParm_t; 32] = [
     // server relevant contents
     ip!("water", 1, 0, CONTENTS_WATER),
     ip!("slime", 1, 0, CONTENTS_SLIME), // mildly damaging
@@ -1143,14 +1164,14 @@ pub(crate) static mut infoParms: [infoParm_t; 32] = [
 ];
 
 /// surfaceparm <name>
-unsafe fn ParseSurfaceParm(text: *mut *mut c_char) {
+unsafe fn ParseSurfaceParm(r: &mut Renderer, text: *mut *mut c_char) {
     let numInfoParms = infoParms.len();
 
     let token = COM_ParseExt(text, qfalse);
     for i in 0..numInfoParms {
         if Q_stricmp(token, infoParms[i].name) == 0 {
-            shader.surfaceFlags |= infoParms[i].surfaceFlags;
-            shader.contentFlags |= infoParms[i].contents;
+            r.shaders.shader.surfaceFlags |= infoParms[i].surfaceFlags;
+            r.shaders.shader.contentFlags |= infoParms[i].contents;
             break;
         }
     }
@@ -1159,7 +1180,7 @@ unsafe fn ParseSurfaceParm(text: *mut *mut c_char) {
 /// The current text pointer is at the explicit text definition of the
 /// shader. Parse it into the global shader variable. Later functions
 /// will optimize it.
-unsafe fn ParseShader(text: *mut *mut c_char) -> qboolean {
+unsafe fn ParseShader(r: &mut Renderer, text: *mut *mut c_char) -> qboolean {
     let mut token: *mut c_char;
     let mut s: c_int = 0;
 
@@ -1169,7 +1190,7 @@ unsafe fn ParseShader(text: *mut *mut c_char) -> qboolean {
             PRINT_WARNING,
             "WARNING: expecting '{', found '%s' instead in shader '%s'\n",
             token,
-            shader.name.as_ptr()
+            r.shaders.shader.name.as_ptr()
         );
         return qfalse;
     }
@@ -1177,7 +1198,7 @@ unsafe fn ParseShader(text: *mut *mut c_char) -> qboolean {
     loop {
         token = COM_ParseExt(text, qtrue);
         if *token == 0 {
-            ri_printf!(PRINT_WARNING, "WARNING: no concluding '}' in shader %s\n", shader.name.as_ptr());
+            ri_printf!(PRINT_WARNING, "WARNING: no concluding '}' in shader %s\n", r.shaders.shader.name.as_ptr());
             return qfalse;
         }
 
@@ -1189,13 +1210,14 @@ unsafe fn ParseShader(text: *mut *mut c_char) -> qboolean {
         else if *token == b'{' as c_char {
             // (no bound in the C: it writes past stages[])
             if s >= MAX_SHADER_STAGES {
-                ri_printf!(PRINT_WARNING, "WARNING: too many stages in shader %s\n", shader.name.as_ptr());
+                ri_printf!(PRINT_WARNING, "WARNING: too many stages in shader %s\n", r.shaders.shader.name.as_ptr());
                 return qfalse;
             }
-            if ParseStage(&mut stages[s as usize], text) == 0 {
+            let stage = addr_of_mut!(r.shaders.stages[s as usize]);
+            if ParseStage(r, stage, text) == 0 {
                 return qfalse;
             }
-            stages[s as usize].active = qtrue;
+            r.shaders.stages[s as usize].active = qtrue;
             s += 1;
             continue;
         }
@@ -1210,17 +1232,17 @@ unsafe fn ParseShader(text: *mut *mut c_char) -> qboolean {
             let mut b: f32;
 
             token = COM_ParseExt(text, qfalse);
-            tr.sunLight[0] = atof(token) as f32;
+            r.tr.sunLight[0] = atof(token) as f32;
             token = COM_ParseExt(text, qfalse);
-            tr.sunLight[1] = atof(token) as f32;
+            r.tr.sunLight[1] = atof(token) as f32;
             token = COM_ParseExt(text, qfalse);
-            tr.sunLight[2] = atof(token) as f32;
+            r.tr.sunLight[2] = atof(token) as f32;
 
-            VectorNormalize(tr.sunLight.as_mut_ptr());
+            VectorNormalize(r.tr.sunLight.as_mut_ptr());
 
             token = COM_ParseExt(text, qfalse);
             a = atof(token) as f32;
-            VectorScale(addr_of_mut!(tr.sunLight), a, addr_of_mut!(tr.sunLight));
+            VectorScale(addr_of_mut!(r.tr.sunLight), a, addr_of_mut!(r.tr.sunLight));
 
             token = COM_ParseExt(text, qfalse);
             a = atof(token) as f32;
@@ -1230,11 +1252,11 @@ unsafe fn ParseShader(text: *mut *mut c_char) -> qboolean {
             b = atof(token) as f32;
             b = ((b / 180.0f32) as f64 * M_PI) as f32;
 
-            tr.sunDirection[0] = ((a as f64).cos() * (b as f64).cos()) as f32;
-            tr.sunDirection[1] = ((a as f64).sin() * (b as f64).cos()) as f32;
-            tr.sunDirection[2] = (b as f64).sin() as f32;
+            r.tr.sunDirection[0] = ((a as f64).cos() * (b as f64).cos()) as f32;
+            r.tr.sunDirection[1] = ((a as f64).sin() * (b as f64).cos()) as f32;
+            r.tr.sunDirection[2] = (b as f64).sin() as f32;
         } else if is!(token, "deformVertexes") {
-            ParseDeform(text);
+            ParseDeform(r, text);
             continue;
         } else if is!(token, "tesssize") {
             SkipRestOfLine(text);
@@ -1242,7 +1264,7 @@ unsafe fn ParseShader(text: *mut *mut c_char) -> qboolean {
         } else if is!(token, "clampTime") {
             token = COM_ParseExt(text, qfalse);
             if *token != 0 {
-                shader.clampTime = atof(token) as f32;
+                r.shaders.shader.clampTime = atof(token) as f32;
             }
         }
         // skip stuff that only the q3map needs
@@ -1252,23 +1274,23 @@ unsafe fn ParseShader(text: *mut *mut c_char) -> qboolean {
         }
         // skip stuff that only q3map or the server needs
         else if is!(token, "surfaceParm") {
-            ParseSurfaceParm(text);
+            ParseSurfaceParm(r, text);
             continue;
         }
         // no mip maps
         else if is!(token, "nomipmaps") {
-            shader.noMipMaps = qtrue;
-            shader.noPicMip = qtrue;
+            r.shaders.shader.noMipMaps = qtrue;
+            r.shaders.shader.noPicMip = qtrue;
             continue;
         }
         // no picmip adjustment
         else if is!(token, "nopicmip") {
-            shader.noPicMip = qtrue;
+            r.shaders.shader.noPicMip = qtrue;
             continue;
         }
         // polygonOffset
         else if is!(token, "polygonOffset") {
-            shader.polygonOffset = qtrue;
+            r.shaders.shader.polygonOffset = qtrue;
             continue;
         }
         // entityMergable, allowing sprite surfaces from multiple entities
@@ -1276,12 +1298,13 @@ unsafe fn ParseShader(text: *mut *mut c_char) -> qboolean {
         // puffs and blood, but can't be used for anything where the
         // shader calcs (not the surface function) reference the entity color or scroll
         else if is!(token, "entityMergable") {
-            shader.entityMergable = qtrue;
+            r.shaders.shader.entityMergable = qtrue;
             continue;
         }
         // fogParms
         else if is!(token, "fogParms") {
-            if ParseVector(text, 3, shader.fogParms.color.as_mut_ptr()) == 0 {
+            let color = r.shaders.shader.fogParms.color.as_mut_ptr();
+            if ParseVector(r, text, 3, color) == 0 {
                 return qfalse;
             }
 
@@ -1290,11 +1313,11 @@ unsafe fn ParseShader(text: *mut *mut c_char) -> qboolean {
                 ri_printf!(
                     PRINT_WARNING,
                     "WARNING: missing parm for 'fogParms' keyword in shader '%s'\n",
-                    shader.name.as_ptr()
+                    r.shaders.shader.name.as_ptr()
                 );
                 continue;
             }
-            shader.fogParms.depthForOpaque = atof(token) as f32;
+            r.shaders.shader.fogParms.depthForOpaque = atof(token) as f32;
 
             // skip any old gradient directions
             SkipRestOfLine(text);
@@ -1302,12 +1325,12 @@ unsafe fn ParseShader(text: *mut *mut c_char) -> qboolean {
         }
         // portal
         else if is!(token, "portal") {
-            shader.sort = SS_PORTAL as f32;
+            r.shaders.shader.sort = SS_PORTAL as f32;
             continue;
         }
         // skyparms <cloudheight> <outerbox> <innerbox>
         else if is!(token, "skyparms") {
-            ParseSkyParms(text);
+            ParseSkyParms(r, text);
             continue;
         }
         // light <value> determines flaring in q3map, not needed here
@@ -1319,34 +1342,34 @@ unsafe fn ParseShader(text: *mut *mut c_char) -> qboolean {
         else if is!(token, "cull") {
             token = COM_ParseExt(text, qfalse);
             if *token == 0 {
-                ri_printf!(PRINT_WARNING, "WARNING: missing cull parms in shader '%s'\n", shader.name.as_ptr());
+                ri_printf!(PRINT_WARNING, "WARNING: missing cull parms in shader '%s'\n", r.shaders.shader.name.as_ptr());
                 continue;
             }
 
             if is!(token, "none") || is!(token, "twosided") || is!(token, "disable") {
-                shader.cullType = CT_TWO_SIDED;
+                r.shaders.shader.cullType = CT_TWO_SIDED;
             } else if is!(token, "back") || is!(token, "backside") || is!(token, "backsided") {
-                shader.cullType = CT_BACK_SIDED;
+                r.shaders.shader.cullType = CT_BACK_SIDED;
             } else {
                 ri_printf!(
                     PRINT_WARNING,
                     "WARNING: invalid cull parm '%s' in shader '%s'\n",
                     token,
-                    shader.name.as_ptr()
+                    r.shaders.shader.name.as_ptr()
                 );
             }
             continue;
         }
         // sort
         else if is!(token, "sort") {
-            ParseSort(text);
+            ParseSort(r, text);
             continue;
         } else {
             ri_printf!(
                 PRINT_WARNING,
                 "WARNING: unknown general shader parameter '%s' in '%s'\n",
                 token,
-                shader.name.as_ptr()
+                r.shaders.shader.name.as_ptr()
             );
             return qfalse;
         }
@@ -1355,11 +1378,11 @@ unsafe fn ParseShader(text: *mut *mut c_char) -> qboolean {
     //
     // ignore shaders that don't have any stages, unless it is a sky or fog
     //
-    if s == 0 && shader.isSky == 0 && (shader.contentFlags & CONTENTS_FOG) == 0 {
+    if s == 0 && r.shaders.shader.isSky == 0 && (r.shaders.shader.contentFlags & CONTENTS_FOG) == 0 {
         return qfalse;
     }
 
-    shader.explicitlyDefined = qtrue;
+    r.shaders.shader.explicitlyDefined = qtrue;
 
     qtrue
 }
@@ -1374,14 +1397,14 @@ SHADER OPTIMIZATION AND FOGGING
 
 /// See if we can use on of the simple fastpath stage functions,
 /// otherwise set to the generic stage function
-unsafe fn ComputeStageIteratorFunc() {
-    shader.optimalStageIteratorFunc = Some(RB_StageIteratorGeneric);
+unsafe fn ComputeStageIteratorFunc(r: &mut Renderer) {
+    r.shaders.shader.optimalStageIteratorFunc = Some(RB_StageIteratorGeneric);
 
     //
     // see if this should go into the sky path
     //
-    if shader.isSky != 0 {
-        shader.optimalStageIteratorFunc = Some(RB_StageIteratorSky);
+    if r.shaders.shader.isSky != 0 {
+        r.shaders.shader.optimalStageIteratorFunc = Some(RB_StageIteratorSky);
         return;
     }
 
@@ -1392,14 +1415,14 @@ unsafe fn ComputeStageIteratorFunc() {
     //
     // see if this can go into the vertex lit fast path
     //
-    if shader.numUnfoggedPasses == 1 {
-        if stages[0].rgbGen == CGEN_LIGHTING_DIFFUSE {
-            if stages[0].alphaGen == AGEN_IDENTITY {
-                if stages[0].bundle[0].tcGen == TCGEN_TEXTURE {
-                    if shader.polygonOffset == 0 {
-                        if shader.multitextureEnv == 0 {
-                            if shader.numDeforms == 0 {
-                                shader.optimalStageIteratorFunc = Some(RB_StageIteratorVertexLitTexture);
+    if r.shaders.shader.numUnfoggedPasses == 1 {
+        if r.shaders.stages[0].rgbGen == CGEN_LIGHTING_DIFFUSE {
+            if r.shaders.stages[0].alphaGen == AGEN_IDENTITY {
+                if r.shaders.stages[0].bundle[0].tcGen == TCGEN_TEXTURE {
+                    if r.shaders.shader.polygonOffset == 0 {
+                        if r.shaders.shader.multitextureEnv == 0 {
+                            if r.shaders.shader.numDeforms == 0 {
+                                r.shaders.shader.optimalStageIteratorFunc = Some(RB_StageIteratorVertexLitTexture);
                                 return;
                             }
                         }
@@ -1412,13 +1435,13 @@ unsafe fn ComputeStageIteratorFunc() {
     //
     // see if this can go into an optimized LM, multitextured path
     //
-    if shader.numUnfoggedPasses == 1 {
-        if (stages[0].rgbGen == CGEN_IDENTITY) && (stages[0].alphaGen == AGEN_IDENTITY) {
-            if stages[0].bundle[0].tcGen == TCGEN_TEXTURE && stages[0].bundle[1].tcGen == TCGEN_LIGHTMAP {
-                if shader.polygonOffset == 0 {
-                    if shader.numDeforms == 0 {
-                        if shader.multitextureEnv != 0 {
-                            shader.optimalStageIteratorFunc = Some(RB_StageIteratorLightmappedMultitexture);
+    if r.shaders.shader.numUnfoggedPasses == 1 {
+        if (r.shaders.stages[0].rgbGen == CGEN_IDENTITY) && (r.shaders.stages[0].alphaGen == AGEN_IDENTITY) {
+            if r.shaders.stages[0].bundle[0].tcGen == TCGEN_TEXTURE && r.shaders.stages[0].bundle[1].tcGen == TCGEN_LIGHTMAP {
+                if r.shaders.shader.polygonOffset == 0 {
+                    if r.shaders.shader.numDeforms == 0 {
+                        if r.shaders.shader.multitextureEnv != 0 {
+                            r.shaders.shader.optimalStageIteratorFunc = Some(RB_StageIteratorLightmappedMultitexture);
                         }
                     }
                 }
@@ -1470,7 +1493,7 @@ static collapse: [collapse_t; 9] = [
 
 /// Attempt to combine two stages into a single multitexture stage
 /// FIXME: I think modulated add + modulated add collapses incorrectly
-unsafe fn CollapseMultitexture() -> qboolean {
+unsafe fn CollapseMultitexture(r: &mut Renderer) -> qboolean {
     let mut abits: c_int;
     let mut bbits: c_int;
     let mut i: usize;
@@ -1480,12 +1503,12 @@ unsafe fn CollapseMultitexture() -> qboolean {
     }
 
     // make sure both stages are active
-    if stages[0].active == 0 || stages[1].active == 0 {
+    if r.shaders.stages[0].active == 0 || r.shaders.stages[1].active == 0 {
         return qfalse;
     }
 
-    abits = stages[0].stateBits as c_int;
-    bbits = stages[1].stateBits as c_int;
+    abits = r.shaders.stages[0].stateBits as c_int;
+    bbits = r.shaders.stages[1].stateBits as c_int;
 
     // make sure that both stages have identical state other than blend modes
     let others = !((GLS_DSTBLEND_BITS | GLS_SRCBLEND_BITS | GLS_DEPTHMASK_TRUE) as c_int);
@@ -1516,29 +1539,29 @@ unsafe fn CollapseMultitexture() -> qboolean {
     }
 
     // make sure waveforms have identical parameters
-    if (stages[0].rgbGen != stages[1].rgbGen) || (stages[0].alphaGen != stages[1].alphaGen) {
+    if (r.shaders.stages[0].rgbGen != r.shaders.stages[1].rgbGen) || (r.shaders.stages[0].alphaGen != r.shaders.stages[1].alphaGen) {
         return qfalse;
     }
 
     // an add collapse can only have identity colors
-    if collapse[i].multitextureEnv == GL_ADD as c_int && stages[0].rgbGen != CGEN_IDENTITY {
+    if collapse[i].multitextureEnv == GL_ADD as c_int && r.shaders.stages[0].rgbGen != CGEN_IDENTITY {
         return qfalse;
     }
 
-    if stages[0].rgbGen == CGEN_WAVEFORM {
+    if r.shaders.stages[0].rgbGen == CGEN_WAVEFORM {
         if memcmp(
-            addr_of!(stages[0].rgbWave) as *const c_void,
-            addr_of!(stages[1].rgbWave) as *const c_void,
+            addr_of!(r.shaders.stages[0].rgbWave) as *const c_void,
+            addr_of!(r.shaders.stages[1].rgbWave) as *const c_void,
             size_of::<waveForm_t>(),
         ) != 0
         {
             return qfalse;
         }
     }
-    if stages[0].alphaGen == CGEN_WAVEFORM {
+    if r.shaders.stages[0].alphaGen == CGEN_WAVEFORM {
         if memcmp(
-            addr_of!(stages[0].alphaWave) as *const c_void,
-            addr_of!(stages[1].alphaWave) as *const c_void,
+            addr_of!(r.shaders.stages[0].alphaWave) as *const c_void,
+            addr_of!(r.shaders.stages[1].alphaWave) as *const c_void,
             size_of::<waveForm_t>(),
         ) != 0
         {
@@ -1547,28 +1570,28 @@ unsafe fn CollapseMultitexture() -> qboolean {
     }
 
     // make sure that lightmaps are in bundle 1 for 3dfx
-    if stages[0].bundle[0].isLightmap != 0 {
-        let tmpBundle: textureBundle_t = stages[0].bundle[0];
-        stages[0].bundle[0] = stages[1].bundle[0];
-        stages[0].bundle[1] = tmpBundle;
+    if r.shaders.stages[0].bundle[0].isLightmap != 0 {
+        let tmpBundle: textureBundle_t = r.shaders.stages[0].bundle[0];
+        r.shaders.stages[0].bundle[0] = r.shaders.stages[1].bundle[0];
+        r.shaders.stages[0].bundle[1] = tmpBundle;
     } else {
-        stages[0].bundle[1] = stages[1].bundle[0];
+        r.shaders.stages[0].bundle[1] = r.shaders.stages[1].bundle[0];
     }
 
     // set the new blend state bits
-    shader.multitextureEnv = collapse[i].multitextureEnv;
-    stages[0].stateBits &= !(GLS_DSTBLEND_BITS | GLS_SRCBLEND_BITS);
-    stages[0].stateBits |= collapse[i].multitextureBlend as c_uint;
+    r.shaders.shader.multitextureEnv = collapse[i].multitextureEnv;
+    r.shaders.stages[0].stateBits &= !(GLS_DSTBLEND_BITS | GLS_SRCBLEND_BITS);
+    r.shaders.stages[0].stateBits |= collapse[i].multitextureBlend as c_uint;
 
     //
     // move down subsequent shaders
     //
     std::ptr::copy(
-        addr_of!(stages[2]),
-        addr_of_mut!(stages[1]),
+        addr_of!(r.shaders.stages[2]),
+        addr_of_mut!(r.shaders.stages[1]),
         MAX_SHADER_STAGES as usize - 2,
     );
-    memzero(addr_of_mut!(stages[MAX_SHADER_STAGES as usize - 1]));
+    memzero(addr_of_mut!(r.shaders.stages[MAX_SHADER_STAGES as usize - 1]));
 
     qtrue
 }
@@ -1579,9 +1602,9 @@ unsafe fn CollapseMultitexture() -> qboolean {
 /// but before the frame is rendered. This will, for the duration of one frame, cause drawsurfaces
 /// to be rendered with bad shaders. To fix this, need to go through all render commands and fix
 /// sortedIndex.
-unsafe fn FixRenderCommandList(newShader: c_int) {
+unsafe fn FixRenderCommandList(r: &mut Renderer, newShader: c_int) {
     // &backEndData[0]->commands, as the C computes it
-    let cmdList = (backEndData[0] as *mut u8)
+    let cmdList = (r.backEndData[0] as *mut u8)
         .wrapping_add(std::mem::offset_of!(backEndData_t, commands))
         as *mut renderCommandList_t;
 
@@ -1618,7 +1641,7 @@ unsafe fn FixRenderCommandList(newShader: c_int) {
                     let numDrawSurfs = std::ptr::read_unaligned(addr_of!((*ds_cmd).numDrawSurfs));
                     let mut i: c_int = 0;
                     while i < numDrawSurfs {
-                        R_DecomposeSort((*drawSurf).sort, &mut entityNum, &mut shader_, &mut fogNum, &mut dlightMap);
+                        R_DecomposeSort(r, (*drawSurf).sort, &mut entityNum, &mut shader_, &mut fogNum, &mut dlightMap);
                         sortedIndex = (((*drawSurf).sort >> QSORT_SHADERNUM_SHIFT) & (MAX_SHADERS as c_uint - 1)) as c_int;
                         if sortedIndex >= newShader {
                             sortedIndex += 1;
@@ -1652,61 +1675,61 @@ unsafe fn FixRenderCommandList(newShader: c_int) {
 /// shaders.
 ///
 /// Sets shader->sortedIndex
-unsafe fn SortNewShader() {
+unsafe fn SortNewShader(r: &mut Renderer) {
     let mut i: c_int;
 
-    let newShader = tr.shaders[(tr.numShaders - 1) as usize];
+    let newShader = r.tr.shaders[(r.tr.numShaders - 1) as usize];
     let sort = (*newShader).sort;
 
-    i = tr.numShaders - 2;
+    i = r.tr.numShaders - 2;
     while i >= 0 {
-        if (*tr.sortedShaders[i as usize]).sort <= sort {
+        if (*r.tr.sortedShaders[i as usize]).sort <= sort {
             break;
         }
-        tr.sortedShaders[(i + 1) as usize] = tr.sortedShaders[i as usize];
-        (*tr.sortedShaders[(i + 1) as usize]).sortedIndex += 1;
+        r.tr.sortedShaders[(i + 1) as usize] = r.tr.sortedShaders[i as usize];
+        (*r.tr.sortedShaders[(i + 1) as usize]).sortedIndex += 1;
         i -= 1;
     }
 
     // Arnout: fix rendercommandlist
     // https://zerowing.idsoftware.com/bugzilla/show_bug.cgi?id=493
-    FixRenderCommandList(i + 1);
+    FixRenderCommandList(r, i + 1);
 
     (*newShader).sortedIndex = i + 1;
-    tr.sortedShaders[(i + 1) as usize] = newShader;
+    r.tr.sortedShaders[(i + 1) as usize] = newShader;
 }
 
-unsafe fn GeneratePermanentShader() -> *mut shader_t {
-    if tr.numShaders == MAX_SHADERS {
+unsafe fn GeneratePermanentShader(r: &mut Renderer) -> *mut shader_t {
+    if r.tr.numShaders == MAX_SHADERS {
         ri_printf!(PRINT_WARNING, "WARNING: GeneratePermanentShader - MAX_SHADERS hit\n");
-        return tr.defaultShader;
+        return r.tr.defaultShader;
     }
 
     let newShader = ri!(Hunk_Alloc(size_of::<shader_t>() as c_int, h_low)) as *mut shader_t;
 
-    *newShader = shader;
+    *newShader = r.shaders.shader;
 
-    if shader.sort <= SS_OPAQUE as f32 {
+    if r.shaders.shader.sort <= SS_OPAQUE as f32 {
         (*newShader).fogPass = FP_EQUAL;
-    } else if shader.contentFlags & CONTENTS_FOG != 0 {
+    } else if r.shaders.shader.contentFlags & CONTENTS_FOG != 0 {
         (*newShader).fogPass = FP_LE;
     }
 
-    tr.shaders[tr.numShaders as usize] = newShader;
-    (*newShader).index = tr.numShaders;
+    r.tr.shaders[r.tr.numShaders as usize] = newShader;
+    (*newShader).index = r.tr.numShaders;
 
-    tr.sortedShaders[tr.numShaders as usize] = newShader;
-    (*newShader).sortedIndex = tr.numShaders;
+    r.tr.sortedShaders[r.tr.numShaders as usize] = newShader;
+    (*newShader).sortedIndex = r.tr.numShaders;
 
-    tr.numShaders += 1;
+    r.tr.numShaders += 1;
 
     let mut i: c_int = 0;
     while i < (*newShader).numUnfoggedPasses {
-        if stages[i as usize].active == 0 {
+        if r.shaders.stages[i as usize].active == 0 {
             break;
         }
         (*newShader).stages[i as usize] = ri!(Hunk_Alloc(size_of::<shaderStage_t>() as c_int, h_low)) as *mut shaderStage_t;
-        *(*newShader).stages[i as usize] = stages[i as usize];
+        *(*newShader).stages[i as usize] = r.shaders.stages[i as usize];
 
         for b in 0..NUM_TEXTURE_BUNDLES as usize {
             let st = (*newShader).stages[i as usize];
@@ -1714,18 +1737,18 @@ unsafe fn GeneratePermanentShader() -> *mut shader_t {
             (*st).bundle[b].texMods = ri!(Hunk_Alloc(size, h_low)) as *mut texModInfo_t;
             Com_Memcpy(
                 (*st).bundle[b].texMods as *mut c_void,
-                stages[i as usize].bundle[b].texMods as *const c_void,
+                r.shaders.stages[i as usize].bundle[b].texMods as *const c_void,
                 size as usize,
             );
         }
         i += 1;
     }
 
-    SortNewShader();
+    SortNewShader(r);
 
     let hash = generateHashValue((*newShader).name.as_ptr(), FILE_HASH_SIZE);
-    (*newShader).next = hashTable[hash as usize];
-    hashTable[hash as usize] = newShader;
+    (*newShader).next = r.shaders.hashTable[hash as usize];
+    r.shaders.hashTable[hash as usize] = newShader;
 
     newShader
 }
@@ -1733,17 +1756,17 @@ unsafe fn GeneratePermanentShader() -> *mut shader_t {
 /// If vertex lighting is enabled, only render a single
 /// pass, trying to guess which is the correct one to best aproximate
 /// what it is supposed to look like.
-unsafe fn VertexLightingCollapse() {
+unsafe fn VertexLightingCollapse(r: &mut Renderer) {
     let mut rank: c_int;
 
     // if we aren't opaque, just use the first pass
-    if shader.sort == SS_OPAQUE as f32 {
+    if r.shaders.shader.sort == SS_OPAQUE as f32 {
         // pick the best texture for the single pass
-        let mut bestStage: *mut shaderStage_t = addr_of_mut!(stages[0]);
+        let mut bestStage: *mut shaderStage_t = addr_of_mut!(r.shaders.stages[0]);
         let mut bestImageRank: c_int = -999999;
 
         for stage in 0..MAX_SHADER_STAGES as usize {
-            let pStage: *mut shaderStage_t = addr_of_mut!(stages[stage]);
+            let pStage: *mut shaderStage_t = addr_of_mut!(r.shaders.stages[stage]);
 
             if (*pStage).active == 0 {
                 break;
@@ -1769,39 +1792,39 @@ unsafe fn VertexLightingCollapse() {
             }
         }
 
-        stages[0].bundle[0] = (*bestStage).bundle[0];
-        stages[0].stateBits &= !(GLS_DSTBLEND_BITS | GLS_SRCBLEND_BITS);
-        stages[0].stateBits |= GLS_DEPTHMASK_TRUE;
-        if shader.lightmapIndex == LIGHTMAP_NONE {
-            stages[0].rgbGen = CGEN_LIGHTING_DIFFUSE;
+        r.shaders.stages[0].bundle[0] = (*bestStage).bundle[0];
+        r.shaders.stages[0].stateBits &= !(GLS_DSTBLEND_BITS | GLS_SRCBLEND_BITS);
+        r.shaders.stages[0].stateBits |= GLS_DEPTHMASK_TRUE;
+        if r.shaders.shader.lightmapIndex == LIGHTMAP_NONE {
+            r.shaders.stages[0].rgbGen = CGEN_LIGHTING_DIFFUSE;
         } else {
-            stages[0].rgbGen = CGEN_EXACT_VERTEX;
+            r.shaders.stages[0].rgbGen = CGEN_EXACT_VERTEX;
         }
-        stages[0].alphaGen = AGEN_SKIP;
+        r.shaders.stages[0].alphaGen = AGEN_SKIP;
     } else {
         // don't use a lightmap (tesla coils)
-        if stages[0].bundle[0].isLightmap != 0 {
-            stages[0] = stages[1];
+        if r.shaders.stages[0].bundle[0].isLightmap != 0 {
+            r.shaders.stages[0] = r.shaders.stages[1];
         }
 
         // if we were in a cross-fade cgen, hack it to normal
-        if stages[0].rgbGen == CGEN_ONE_MINUS_ENTITY || stages[1].rgbGen == CGEN_ONE_MINUS_ENTITY {
-            stages[0].rgbGen = CGEN_IDENTITY_LIGHTING;
+        if r.shaders.stages[0].rgbGen == CGEN_ONE_MINUS_ENTITY || r.shaders.stages[1].rgbGen == CGEN_ONE_MINUS_ENTITY {
+            r.shaders.stages[0].rgbGen = CGEN_IDENTITY_LIGHTING;
         }
-        if (stages[0].rgbGen == CGEN_WAVEFORM && stages[0].rgbWave.func == GF_SAWTOOTH)
-            && (stages[1].rgbGen == CGEN_WAVEFORM && stages[1].rgbWave.func == GF_INVERSE_SAWTOOTH)
+        if (r.shaders.stages[0].rgbGen == CGEN_WAVEFORM && r.shaders.stages[0].rgbWave.func == GF_SAWTOOTH)
+            && (r.shaders.stages[1].rgbGen == CGEN_WAVEFORM && r.shaders.stages[1].rgbWave.func == GF_INVERSE_SAWTOOTH)
         {
-            stages[0].rgbGen = CGEN_IDENTITY_LIGHTING;
+            r.shaders.stages[0].rgbGen = CGEN_IDENTITY_LIGHTING;
         }
-        if (stages[0].rgbGen == CGEN_WAVEFORM && stages[0].rgbWave.func == GF_INVERSE_SAWTOOTH)
-            && (stages[1].rgbGen == CGEN_WAVEFORM && stages[1].rgbWave.func == GF_SAWTOOTH)
+        if (r.shaders.stages[0].rgbGen == CGEN_WAVEFORM && r.shaders.stages[0].rgbWave.func == GF_INVERSE_SAWTOOTH)
+            && (r.shaders.stages[1].rgbGen == CGEN_WAVEFORM && r.shaders.stages[1].rgbWave.func == GF_SAWTOOTH)
         {
-            stages[0].rgbGen = CGEN_IDENTITY_LIGHTING;
+            r.shaders.stages[0].rgbGen = CGEN_IDENTITY_LIGHTING;
         }
     }
 
     for stage in 1..MAX_SHADER_STAGES as usize {
-        let pStage: *mut shaderStage_t = addr_of_mut!(stages[stage]);
+        let pStage: *mut shaderStage_t = addr_of_mut!(r.shaders.stages[stage]);
 
         if (*pStage).active == 0 {
             break;
@@ -1813,7 +1836,7 @@ unsafe fn VertexLightingCollapse() {
 
 /// Returns a freshly allocated shader with all the needed info
 /// from the current global working shader
-unsafe fn FinishShader() -> *mut shader_t {
+unsafe fn FinishShader(r: &mut Renderer) -> *mut shader_t {
     let mut stage: c_int;
     let mut hasLightmapStage: qboolean = qfalse;
     let vertexLightmap: qboolean = qfalse;
@@ -1821,15 +1844,15 @@ unsafe fn FinishShader() -> *mut shader_t {
     //
     // set sky stuff appropriate
     //
-    if shader.isSky != 0 {
-        shader.sort = SS_ENVIRONMENT as f32;
+    if r.shaders.shader.isSky != 0 {
+        r.shaders.shader.sort = SS_ENVIRONMENT as f32;
     }
 
     //
     // set polygon offset
     //
-    if shader.polygonOffset != 0 && shader.sort == 0.0 {
-        shader.sort = SS_DECAL as f32;
+    if r.shaders.shader.polygonOffset != 0 && r.shaders.shader.sort == 0.0 {
+        r.shaders.shader.sort = SS_DECAL as f32;
     }
 
     //
@@ -1837,7 +1860,7 @@ unsafe fn FinishShader() -> *mut shader_t {
     //
     stage = 0;
     while stage < MAX_SHADER_STAGES {
-        let pStage: *mut shaderStage_t = addr_of_mut!(stages[stage as usize]);
+        let pStage: *mut shaderStage_t = addr_of_mut!(r.shaders.stages[stage as usize]);
 
         if (*pStage).active == 0 {
             break;
@@ -1845,7 +1868,7 @@ unsafe fn FinishShader() -> *mut shader_t {
 
         // check for a missing texture
         if (*pStage).bundle[0].image[0].is_null() {
-            ri_printf!(PRINT_WARNING, "Shader %s has a stage with no image\n", shader.name.as_ptr());
+            ri_printf!(PRINT_WARNING, "Shader %s has a stage with no image\n", r.shaders.shader.name.as_ptr());
             (*pStage).active = qfalse;
             stage += 1;
             continue;
@@ -1887,7 +1910,7 @@ unsafe fn FinishShader() -> *mut shader_t {
         // determine sort order and fog color adjustment
         //
         if ((*pStage).stateBits & (GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS)) != 0
-            && (stages[0].stateBits & (GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS)) != 0
+            && (r.shaders.stages[0].stateBits & (GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS)) != 0
         {
             let blendSrcBits = (*pStage).stateBits & GLS_SRCBLEND_BITS;
             let blendDstBits = (*pStage).stateBits & GLS_DSTBLEND_BITS;
@@ -1916,12 +1939,12 @@ unsafe fn FinishShader() -> *mut shader_t {
             }
 
             // don't screw with sort order if this is a portal or environment
-            if shader.sort == 0.0 {
+            if r.shaders.shader.sort == 0.0 {
                 // see through item, like a grill or grate
                 if (*pStage).stateBits & GLS_DEPTHMASK_TRUE != 0 {
-                    shader.sort = SS_SEE_THROUGH as f32;
+                    r.shaders.shader.sort = SS_SEE_THROUGH as f32;
                 } else {
-                    shader.sort = SS_BLEND0 as f32;
+                    r.shaders.shader.sort = SS_BLEND0 as f32;
                 }
             }
         }
@@ -1930,15 +1953,15 @@ unsafe fn FinishShader() -> *mut shader_t {
 
     // there are times when you will need to manually apply a sort to
     // opaque alpha tested shaders that have later blend passes
-    if shader.sort == 0.0 {
-        shader.sort = SS_OPAQUE as f32;
+    if r.shaders.shader.sort == 0.0 {
+        r.shaders.shader.sort = SS_OPAQUE as f32;
     }
 
     //
     // if we are in r_vertexLight mode, never use a lightmap texture
     //
     if stage > 1 && r_vertexLight.get().integer() != 0 && r_uiFullScreen.get().integer() == 0 {
-        VertexLightingCollapse();
+        VertexLightingCollapse(r);
         stage = 1;
         hasLightmapStage = qfalse;
     }
@@ -1946,37 +1969,37 @@ unsafe fn FinishShader() -> *mut shader_t {
     //
     // look for multitexture potential
     //
-    if stage > 1 && CollapseMultitexture() != 0 {
+    if stage > 1 && CollapseMultitexture(r) != 0 {
         stage -= 1;
     }
 
-    if shader.lightmapIndex >= 0 && hasLightmapStage == 0 {
+    if r.shaders.shader.lightmapIndex >= 0 && hasLightmapStage == 0 {
         if vertexLightmap != 0 {
-            ri_printf!(PRINT_DEVELOPER, "WARNING: shader '%s' has VERTEX forced lightmap!\n", shader.name.as_ptr());
+            ri_printf!(PRINT_DEVELOPER, "WARNING: shader '%s' has VERTEX forced lightmap!\n", r.shaders.shader.name.as_ptr());
         } else {
             ri_printf!(
                 PRINT_DEVELOPER,
                 "WARNING: shader '%s' has lightmap but no lightmap stage!\n",
-                shader.name.as_ptr()
+                r.shaders.shader.name.as_ptr()
             );
-            shader.lightmapIndex = LIGHTMAP_NONE;
+            r.shaders.shader.lightmapIndex = LIGHTMAP_NONE;
         }
     }
 
     //
     // compute number of passes
     //
-    shader.numUnfoggedPasses = stage;
+    r.shaders.shader.numUnfoggedPasses = stage;
 
     // fogonly shaders don't have any normal passes
     if stage == 0 {
-        shader.sort = SS_FOG as f32;
+        r.shaders.shader.sort = SS_FOG as f32;
     }
 
     // determine which stage iterator function is appropriate
-    ComputeStageIteratorFunc();
+    ComputeStageIteratorFunc(r);
 
-    GeneratePermanentShader()
+    GeneratePermanentShader(r)
 }
 
 //========================================================================================
@@ -1987,14 +2010,14 @@ unsafe fn FinishShader() -> *mut shader_t {
 /// return NULL if not found
 ///
 /// If found, it will return a valid shader
-unsafe fn FindShaderInShaderText(shadername: *const c_char) -> *mut c_char {
+unsafe fn FindShaderInShaderText(r: &mut Renderer, shadername: *const c_char) -> *mut c_char {
     let mut token: *mut c_char;
     let mut p: *mut c_char;
 
     let hash = generateHashValue(shadername, MAX_SHADERTEXT_HASH);
 
     // (NULL in the C when no shader files were loaded)
-    let list = shaderTextHashTable[hash as usize];
+    let list = r.shaders.shaderTextHashTable[hash as usize];
     if !list.is_null() {
         let mut i = 0usize;
         while !(*list.add(i)).is_null() {
@@ -2007,7 +2030,7 @@ unsafe fn FindShaderInShaderText(shadername: *const c_char) -> *mut c_char {
         }
     }
 
-    p = s_shaderText;
+    p = r.shaders.s_shaderText;
 
     if p.is_null() {
         return null_mut();
@@ -2033,16 +2056,16 @@ unsafe fn FindShaderInShaderText(shadername: *const c_char) -> *mut c_char {
 
 /// Will always return a valid shader, but it might be the
 /// default shader if the real one can't be found.
-pub unsafe extern "C" fn R_FindShaderByName(name: *const c_char) -> *mut shader_t {
+pub unsafe fn R_FindShaderByName(r: &mut Renderer, name: *const c_char) -> *mut shader_t {
     let mut strippedName = [0 as c_char; MAX_QPATH as usize];
 
     if name.is_null() || *name == 0 {
         // bk001205
-        return tr.defaultShader;
+        return r.tr.defaultShader;
     }
     if strlen(name) >= MAX_QPATH as usize {
         // would overflow strippedName
-        return tr.defaultShader;
+        return r.tr.defaultShader;
     }
 
     COM_StripExtension(name, strippedName.as_mut_ptr());
@@ -2052,7 +2075,7 @@ pub unsafe extern "C" fn R_FindShaderByName(name: *const c_char) -> *mut shader_
     //
     // see if the shader is already loaded
     //
-    let mut sh = hashTable[hash as usize];
+    let mut sh = r.shaders.hashTable[hash as usize];
     while !sh.is_null() {
         // NOTE: if there was no shader or image available with the name strippedName
         // then a default shader is created with lightmapIndex == LIGHTMAP_NONE, so we
@@ -2065,7 +2088,7 @@ pub unsafe extern "C" fn R_FindShaderByName(name: *const c_char) -> *mut shader_
         sh = (*sh).next;
     }
 
-    tr.defaultShader
+    r.tr.defaultShader
 }
 
 /// COM_StripExtension into a buffer of `size` bytes: the C's
@@ -2083,51 +2106,51 @@ unsafe fn strip_extension_bounded(mut in_: *const c_char, out: *mut c_char, size
 
 /// The default stages of an implicit shader (R_FindShader and
 /// RE_RegisterShaderFromImage share this code in the C, written out twice)
-unsafe fn DefaultStages(image: *mut image_t) {
-    if shader.lightmapIndex == LIGHTMAP_NONE {
+unsafe fn DefaultStages(r: &mut Renderer, image: *mut image_t) {
+    if r.shaders.shader.lightmapIndex == LIGHTMAP_NONE {
         // dynamic colors at vertexes
-        stages[0].bundle[0].image[0] = image;
-        stages[0].active = qtrue;
-        stages[0].rgbGen = CGEN_LIGHTING_DIFFUSE;
-        stages[0].stateBits = GLS_DEFAULT;
-    } else if shader.lightmapIndex == LIGHTMAP_BY_VERTEX {
+        r.shaders.stages[0].bundle[0].image[0] = image;
+        r.shaders.stages[0].active = qtrue;
+        r.shaders.stages[0].rgbGen = CGEN_LIGHTING_DIFFUSE;
+        r.shaders.stages[0].stateBits = GLS_DEFAULT;
+    } else if r.shaders.shader.lightmapIndex == LIGHTMAP_BY_VERTEX {
         // explicit colors at vertexes
-        stages[0].bundle[0].image[0] = image;
-        stages[0].active = qtrue;
-        stages[0].rgbGen = CGEN_EXACT_VERTEX;
-        stages[0].alphaGen = AGEN_SKIP;
-        stages[0].stateBits = GLS_DEFAULT;
-    } else if shader.lightmapIndex == LIGHTMAP_2D {
+        r.shaders.stages[0].bundle[0].image[0] = image;
+        r.shaders.stages[0].active = qtrue;
+        r.shaders.stages[0].rgbGen = CGEN_EXACT_VERTEX;
+        r.shaders.stages[0].alphaGen = AGEN_SKIP;
+        r.shaders.stages[0].stateBits = GLS_DEFAULT;
+    } else if r.shaders.shader.lightmapIndex == LIGHTMAP_2D {
         // GUI elements
-        stages[0].bundle[0].image[0] = image;
-        stages[0].active = qtrue;
-        stages[0].rgbGen = CGEN_VERTEX;
-        stages[0].alphaGen = AGEN_VERTEX;
-        stages[0].stateBits = GLS_DEPTHTEST_DISABLE | GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA;
-    } else if shader.lightmapIndex == LIGHTMAP_WHITEIMAGE {
+        r.shaders.stages[0].bundle[0].image[0] = image;
+        r.shaders.stages[0].active = qtrue;
+        r.shaders.stages[0].rgbGen = CGEN_VERTEX;
+        r.shaders.stages[0].alphaGen = AGEN_VERTEX;
+        r.shaders.stages[0].stateBits = GLS_DEPTHTEST_DISABLE | GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA;
+    } else if r.shaders.shader.lightmapIndex == LIGHTMAP_WHITEIMAGE {
         // fullbright level
-        stages[0].bundle[0].image[0] = tr.whiteImage;
-        stages[0].active = qtrue;
-        stages[0].rgbGen = CGEN_IDENTITY_LIGHTING;
-        stages[0].stateBits = GLS_DEFAULT;
+        r.shaders.stages[0].bundle[0].image[0] = r.tr.whiteImage;
+        r.shaders.stages[0].active = qtrue;
+        r.shaders.stages[0].rgbGen = CGEN_IDENTITY_LIGHTING;
+        r.shaders.stages[0].stateBits = GLS_DEFAULT;
 
-        stages[1].bundle[0].image[0] = image;
-        stages[1].active = qtrue;
-        stages[1].rgbGen = CGEN_IDENTITY;
-        stages[1].stateBits |= GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ZERO;
+        r.shaders.stages[1].bundle[0].image[0] = image;
+        r.shaders.stages[1].active = qtrue;
+        r.shaders.stages[1].rgbGen = CGEN_IDENTITY;
+        r.shaders.stages[1].stateBits |= GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ZERO;
     } else {
         // two pass lightmap
-        stages[0].bundle[0].image[0] = tr.lightmaps[shader.lightmapIndex as usize];
-        stages[0].bundle[0].isLightmap = qtrue;
-        stages[0].active = qtrue;
-        stages[0].rgbGen = CGEN_IDENTITY; // lightmaps are scaled on creation
+        r.shaders.stages[0].bundle[0].image[0] = r.tr.lightmaps[r.shaders.shader.lightmapIndex as usize];
+        r.shaders.stages[0].bundle[0].isLightmap = qtrue;
+        r.shaders.stages[0].active = qtrue;
+        r.shaders.stages[0].rgbGen = CGEN_IDENTITY; // lightmaps are scaled on creation
                                           // for identitylight
-        stages[0].stateBits = GLS_DEFAULT;
+        r.shaders.stages[0].stateBits = GLS_DEFAULT;
 
-        stages[1].bundle[0].image[0] = image;
-        stages[1].active = qtrue;
-        stages[1].rgbGen = CGEN_IDENTITY;
-        stages[1].stateBits |= GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ZERO;
+        r.shaders.stages[1].bundle[0].image[0] = image;
+        r.shaders.stages[1].active = qtrue;
+        r.shaders.stages[1].rgbGen = CGEN_IDENTITY;
+        r.shaders.stages[1].stateBits |= GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ZERO;
     }
 }
 
@@ -2152,7 +2175,8 @@ unsafe fn DefaultStages(image: *mut image_t) {
 /// Other lightmapIndex values will have a lightmap stage created
 /// and src*dest blending applied with the texture, as apropriate for
 /// most world construction surfaces.
-pub unsafe extern "C" fn R_FindShader(
+pub unsafe fn R_FindShader(
+    r: &mut Renderer,
     name: *const c_char,
     mut lightmapIndex: c_int,
     mipRawImage: qboolean,
@@ -2161,12 +2185,12 @@ pub unsafe extern "C" fn R_FindShader(
     let mut fileName = [0 as c_char; MAX_QPATH as usize];
 
     if *name == 0 {
-        return tr.defaultShader;
+        return r.tr.defaultShader;
     }
 
     // use (fullbright) vertex lighting if the bsp file doesn't have
     // lightmaps
-    if lightmapIndex >= 0 && lightmapIndex >= tr.numLightmaps {
+    if lightmapIndex >= 0 && lightmapIndex >= r.tr.numLightmaps {
         lightmapIndex = LIGHTMAP_BY_VERTEX;
     }
 
@@ -2178,7 +2202,7 @@ pub unsafe extern "C" fn R_FindShader(
     //
     // see if the shader is already loaded
     //
-    let mut sh = hashTable[hash as usize];
+    let mut sh = r.shaders.hashTable[hash as usize];
     while !sh.is_null() {
         // NOTE: if there was no shader or image available with the name strippedName
         // then a default shader is created with lightmapIndex == LIGHTMAP_NONE, so we
@@ -2194,24 +2218,24 @@ pub unsafe extern "C" fn R_FindShader(
     }
 
     // clear the global shader
-    memzero(addr_of_mut!(shader));
-    memzero(addr_of_mut!(stages));
-    Q_strncpyz(shader.name.as_mut_ptr(), strippedName.as_ptr(), shader.name.len() as c_int);
-    shader.lightmapIndex = lightmapIndex;
+    memzero(addr_of_mut!(r.shaders.shader));
+    memzero(addr_of_mut!(r.shaders.stages));
+    Q_strncpyz(r.shaders.shader.name.as_mut_ptr(), strippedName.as_ptr(), r.shaders.shader.name.len() as c_int);
+    r.shaders.shader.lightmapIndex = lightmapIndex;
     for i in 0..MAX_SHADER_STAGES as usize {
-        stages[i].bundle[0].texMods = texMods[i].as_mut_ptr();
+        r.shaders.stages[i].bundle[0].texMods = r.shaders.texMods[i].as_mut_ptr();
     }
 
     // FIXME: set these "need" values apropriately
-    shader.needsNormal = qtrue;
-    shader.needsST1 = qtrue;
-    shader.needsST2 = qtrue;
-    shader.needsColor = qtrue;
+    r.shaders.shader.needsNormal = qtrue;
+    r.shaders.shader.needsST1 = qtrue;
+    r.shaders.shader.needsST2 = qtrue;
+    r.shaders.shader.needsColor = qtrue;
 
     //
     // attempt to define shader from an explicit parameter file
     //
-    let mut shaderText = FindShaderInShaderText(strippedName.as_ptr());
+    let mut shaderText = FindShaderInShaderText(r, strippedName.as_ptr());
     if !shaderText.is_null() {
         // enable this when building a pak file to get a global list
         // of all explicit shaders
@@ -2219,11 +2243,11 @@ pub unsafe extern "C" fn R_FindShader(
             ri_printf!(PRINT_ALL, "*SHADER* %s\n", name);
         }
 
-        if ParseShader(&mut shaderText) == 0 {
+        if ParseShader(r, &mut shaderText) == 0 {
             // had errors, so use default shader
-            shader.defaultShader = qtrue;
+            r.shaders.shader.defaultShader = qtrue;
         }
-        sh = FinishShader();
+        sh = FinishShader(r);
         return sh;
     }
 
@@ -2234,6 +2258,7 @@ pub unsafe extern "C" fn R_FindShader(
     Q_strncpyz(fileName.as_mut_ptr(), name, fileName.len() as c_int);
     COM_DefaultExtension(fileName.as_mut_ptr(), fileName.len() as c_int, cs!(".tga"));
     let image = R_FindImageFile(
+        r,
         fileName.as_ptr(),
         mipRawImage,
         mipRawImage,
@@ -2241,19 +2266,20 @@ pub unsafe extern "C" fn R_FindShader(
     );
     if image.is_null() {
         ri_printf!(PRINT_DEVELOPER, "Couldn't find image for shader %s\n", name);
-        shader.defaultShader = qtrue;
-        return FinishShader();
+        r.shaders.shader.defaultShader = qtrue;
+        return FinishShader(r);
     }
 
     //
     // create the default shading commands
     //
-    DefaultStages(image);
+    DefaultStages(r, image);
 
-    FinishShader()
+    FinishShader(r)
 }
 
-pub unsafe extern "C" fn RE_RegisterShaderFromImage(
+pub unsafe fn RE_RegisterShaderFromImage(
+    r: &mut Renderer,
     name: *const c_char,
     lightmapIndex: c_int,
     image: *mut image_t,
@@ -2264,7 +2290,7 @@ pub unsafe extern "C" fn RE_RegisterShaderFromImage(
     //
     // see if the shader is already loaded
     //
-    let mut sh = hashTable[hash as usize];
+    let mut sh = r.shaders.hashTable[hash as usize];
     while !sh.is_null() {
         // NOTE: if there was no shader or image available with the name strippedName
         // then a default shader is created with lightmapIndex == LIGHTMAP_NONE, so we
@@ -2281,26 +2307,26 @@ pub unsafe extern "C" fn RE_RegisterShaderFromImage(
     }
 
     // clear the global shader
-    memzero(addr_of_mut!(shader));
-    memzero(addr_of_mut!(stages));
-    Q_strncpyz(shader.name.as_mut_ptr(), name, shader.name.len() as c_int);
-    shader.lightmapIndex = lightmapIndex;
+    memzero(addr_of_mut!(r.shaders.shader));
+    memzero(addr_of_mut!(r.shaders.stages));
+    Q_strncpyz(r.shaders.shader.name.as_mut_ptr(), name, r.shaders.shader.name.len() as c_int);
+    r.shaders.shader.lightmapIndex = lightmapIndex;
     for i in 0..MAX_SHADER_STAGES as usize {
-        stages[i].bundle[0].texMods = texMods[i].as_mut_ptr();
+        r.shaders.stages[i].bundle[0].texMods = r.shaders.texMods[i].as_mut_ptr();
     }
 
     // FIXME: set these "need" values apropriately
-    shader.needsNormal = qtrue;
-    shader.needsST1 = qtrue;
-    shader.needsST2 = qtrue;
-    shader.needsColor = qtrue;
+    r.shaders.shader.needsNormal = qtrue;
+    r.shaders.shader.needsST1 = qtrue;
+    r.shaders.shader.needsST2 = qtrue;
+    r.shaders.shader.needsColor = qtrue;
 
     //
     // create the default shading commands
     //
-    DefaultStages(image);
+    DefaultStages(r, image);
 
-    sh = FinishShader();
+    sh = FinishShader(r);
     (*sh).index
 }
 
@@ -2309,13 +2335,13 @@ pub unsafe extern "C" fn RE_RegisterShaderFromImage(
 ///
 /// This should really only be used for explicit shaders, because there is no
 /// way to ask for different implicit lighting modes (vertex, lightmap, etc)
-pub unsafe extern "C" fn RE_RegisterShaderLightMap(name: *const c_char, lightmapIndex: c_int) -> qhandle_t {
+pub unsafe fn RE_RegisterShaderLightMap(r: &mut Renderer, name: *const c_char, lightmapIndex: c_int) -> qhandle_t {
     if strlen(name) >= MAX_QPATH as usize {
         com_printf!(cs!("Shader name exceeds MAX_QPATH\n"));
         return 0;
     }
 
-    let sh = R_FindShader(name, lightmapIndex, qtrue);
+    let sh = R_FindShader(r, name, lightmapIndex, qtrue);
 
     // we want to return 0 if the shader failed to
     // load for some reason, but R_FindShader should
@@ -2334,13 +2360,13 @@ pub unsafe extern "C" fn RE_RegisterShaderLightMap(name: *const c_char, lightmap
 ///
 /// This should really only be used for explicit shaders, because there is no
 /// way to ask for different implicit lighting modes (vertex, lightmap, etc)
-pub(crate) unsafe extern "C" fn RE_RegisterShader(name: *const c_char) -> qhandle_t {
+pub(crate) unsafe fn RE_RegisterShader(r: &mut Renderer, name: *const c_char) -> qhandle_t {
     if strlen(name) >= MAX_QPATH as usize {
         com_printf!(cs!("Shader name exceeds MAX_QPATH\n"));
         return 0;
     }
 
-    let sh = R_FindShader(name, LIGHTMAP_2D, qtrue);
+    let sh = R_FindShader(r, name, LIGHTMAP_2D, qtrue);
 
     // we want to return 0 if the shader failed to
     // load for some reason, but R_FindShader should
@@ -2355,13 +2381,13 @@ pub(crate) unsafe extern "C" fn RE_RegisterShader(name: *const c_char) -> qhandl
 }
 
 /// For menu graphics that should never be picmiped
-pub(crate) unsafe extern "C" fn RE_RegisterShaderNoMip(name: *const c_char) -> qhandle_t {
+pub(crate) unsafe fn RE_RegisterShaderNoMip(r: &mut Renderer, name: *const c_char) -> qhandle_t {
     if strlen(name) >= MAX_QPATH as usize {
         com_printf!(cs!("Shader name exceeds MAX_QPATH\n"));
         return 0;
     }
 
-    let sh = R_FindShader(name, LIGHTMAP_2D, qfalse);
+    let sh = R_FindShader(r, name, LIGHTMAP_2D, qfalse);
 
     // we want to return 0 if the shader failed to
     // load for some reason, but R_FindShader should
@@ -2377,31 +2403,31 @@ pub(crate) unsafe extern "C" fn RE_RegisterShaderNoMip(name: *const c_char) -> q
 
 /// When a handle is passed in by another module, this range checks
 /// it and returns a valid (possibly default) shader_t to be used internally.
-pub unsafe extern "C" fn R_GetShaderByHandle(hShader: qhandle_t) -> *mut shader_t {
+pub unsafe fn R_GetShaderByHandle(r: &mut Renderer, hShader: qhandle_t) -> *mut shader_t {
     if hShader < 0 {
         ri_printf!(PRINT_WARNING, "R_GetShaderByHandle: out of range hShader '%d'\n", hShader); // bk: FIXME name
-        return tr.defaultShader;
+        return r.tr.defaultShader;
     }
-    if hShader >= tr.numShaders {
+    if hShader >= r.tr.numShaders {
         ri_printf!(PRINT_WARNING, "R_GetShaderByHandle: out of range hShader '%d'\n", hShader);
-        return tr.defaultShader;
+        return r.tr.defaultShader;
     }
-    tr.shaders[hShader as usize]
+    r.tr.shaders[hShader as usize]
 }
 
 /// Dump information on all valid shaders to the console
 /// A second parameter will cause it to print in sorted order
-pub(crate) unsafe extern "C" fn R_ShaderList_f() {
+pub(crate) unsafe fn R_ShaderList_f(r: &mut Renderer) {
     let mut shader_: *mut shader_t;
 
     ri_printf!(PRINT_ALL, "-----------------------\n");
 
     let mut count: c_int = 0;
-    for i in 0..tr.numShaders as usize {
+    for i in 0..r.tr.numShaders as usize {
         if ri!(Cmd_Argc()) > 1 {
-            shader_ = tr.sortedShaders[i];
+            shader_ = r.tr.sortedShaders[i];
         } else {
-            shader_ = tr.shaders[i];
+            shader_ = r.tr.shaders[i];
         }
 
         ri_printf!(PRINT_ALL, "%i ", (*shader_).numUnfoggedPasses);
@@ -2427,13 +2453,13 @@ pub(crate) unsafe extern "C" fn R_ShaderList_f() {
         }
 
         let f = (*shader_).optimalStageIteratorFunc;
-        if f == Some(RB_StageIteratorGeneric as unsafe extern "C" fn()) {
+        if f == Some(RB_StageIteratorGeneric as unsafe fn(&mut Renderer)) {
             ri_printf!(PRINT_ALL, "gen ");
-        } else if f == Some(RB_StageIteratorSky as unsafe extern "C" fn()) {
+        } else if f == Some(RB_StageIteratorSky as unsafe fn(&mut Renderer)) {
             ri_printf!(PRINT_ALL, "sky ");
-        } else if f == Some(RB_StageIteratorLightmappedMultitexture as unsafe extern "C" fn()) {
+        } else if f == Some(RB_StageIteratorLightmappedMultitexture as unsafe fn(&mut Renderer)) {
             ri_printf!(PRINT_ALL, "lmmt");
-        } else if f == Some(RB_StageIteratorVertexLitTexture as unsafe extern "C" fn()) {
+        } else if f == Some(RB_StageIteratorVertexLitTexture as unsafe fn(&mut Renderer)) {
             ri_printf!(PRINT_ALL, "vlt ");
         } else {
             ri_printf!(PRINT_ALL, "    ");
@@ -2454,7 +2480,7 @@ const MAX_SHADER_FILES: c_int = 4096;
 
 /// Finds and loads all .shader files, combining them into
 /// a single large text block that can be scanned for shader names
-unsafe fn ScanAndLoadShaderFiles() {
+unsafe fn ScanAndLoadShaderFiles(r: &mut Renderer) {
     let mut buffers: [*mut c_char; MAX_SHADER_FILES as usize] = [null_mut(); MAX_SHADER_FILES as usize];
     let mut p: *mut c_char;
     let mut numShaders: c_int = 0;
@@ -2491,14 +2517,14 @@ unsafe fn ScanAndLoadShaderFiles() {
     }
 
     // build single large buffer
-    s_shaderText = ri!(Hunk_Alloc((sum + (numShaders * 2) as c_long) as c_int, h_low)) as *mut c_char;
+    r.shaders.s_shaderText = ri!(Hunk_Alloc((sum + (numShaders * 2) as c_long) as c_int, h_low)) as *mut c_char;
 
     // free in reverse order, so the temp files are all dumped
     let mut i = numShaders - 1;
     while i >= 0 {
-        strcat(s_shaderText, cs!("\n"));
-        p = s_shaderText.add(strlen(s_shaderText));
-        strcat(s_shaderText, buffers[i as usize]);
+        strcat(r.shaders.s_shaderText, cs!("\n"));
+        p = r.shaders.s_shaderText.add(strlen(r.shaders.s_shaderText));
+        strcat(r.shaders.s_shaderText, buffers[i as usize]);
         ri!(FS_FreeFile(buffers[i as usize] as *mut c_void));
         buffers[i as usize] = p;
         COM_Compress(p);
@@ -2539,7 +2565,7 @@ unsafe fn ScanAndLoadShaderFiles() {
     hashMem = ri!(Hunk_Alloc(size * size_of::<*mut c_char>() as c_int, h_low)) as *mut c_char;
 
     for i in 0..MAX_SHADERTEXT_HASH as usize {
-        shaderTextHashTable[i] = hashMem as *mut *mut c_char;
+        r.shaders.shaderTextHashTable[i] = hashMem as *mut *mut c_char;
         hashMem = hashMem.add((shaderTextHashTableSizes[i] + 1) as usize * size_of::<*mut c_char>());
     }
 
@@ -2557,7 +2583,7 @@ unsafe fn ScanAndLoadShaderFiles() {
             }
 
             hash = generateHashValue(token, MAX_SHADERTEXT_HASH);
-            *shaderTextHashTable[hash as usize].add(shaderTextHashTableSizes[hash as usize] as usize) = oldp;
+            *r.shaders.shaderTextHashTable[hash as usize].add(shaderTextHashTableSizes[hash as usize] as usize) = oldp;
             shaderTextHashTableSizes[hash as usize] += 1;
 
             SkipBracedSection(&mut p);
@@ -2571,44 +2597,44 @@ unsafe fn ScanAndLoadShaderFiles() {
     }
 }
 
-unsafe fn CreateInternalShaders() {
-    tr.numShaders = 0;
+unsafe fn CreateInternalShaders(r: &mut Renderer) {
+    r.tr.numShaders = 0;
 
     // init the default shader
-    memzero(addr_of_mut!(shader));
-    memzero(addr_of_mut!(stages));
+    memzero(addr_of_mut!(r.shaders.shader));
+    memzero(addr_of_mut!(r.shaders.stages));
 
-    Q_strncpyz(shader.name.as_mut_ptr(), cs!("<default>"), shader.name.len() as c_int);
+    Q_strncpyz(r.shaders.shader.name.as_mut_ptr(), cs!("<default>"), r.shaders.shader.name.len() as c_int);
 
-    shader.lightmapIndex = LIGHTMAP_NONE;
-    stages[0].bundle[0].image[0] = tr.defaultImage;
-    stages[0].active = qtrue;
-    stages[0].stateBits = GLS_DEFAULT;
-    tr.defaultShader = FinishShader();
+    r.shaders.shader.lightmapIndex = LIGHTMAP_NONE;
+    r.shaders.stages[0].bundle[0].image[0] = r.tr.defaultImage;
+    r.shaders.stages[0].active = qtrue;
+    r.shaders.stages[0].stateBits = GLS_DEFAULT;
+    r.tr.defaultShader = FinishShader(r);
 
     // shadow shader is just a marker
-    Q_strncpyz(shader.name.as_mut_ptr(), cs!("<stencil shadow>"), shader.name.len() as c_int);
-    shader.sort = SS_STENCIL_SHADOW as f32;
-    tr.shadowShader = FinishShader();
+    Q_strncpyz(r.shaders.shader.name.as_mut_ptr(), cs!("<stencil shadow>"), r.shaders.shader.name.len() as c_int);
+    r.shaders.shader.sort = SS_STENCIL_SHADOW as f32;
+    r.tr.shadowShader = FinishShader(r);
 }
 
-unsafe fn CreateExternalShaders() {
-    tr.projectionShadowShader = R_FindShader(cs!("projectionShadow"), LIGHTMAP_NONE, qtrue);
-    tr.flareShader = R_FindShader(cs!("flareShader"), LIGHTMAP_NONE, qtrue);
-    tr.sunShader = R_FindShader(cs!("sun"), LIGHTMAP_NONE, qtrue);
+unsafe fn CreateExternalShaders(r: &mut Renderer) {
+    r.tr.projectionShadowShader = R_FindShader(r, cs!("projectionShadow"), LIGHTMAP_NONE, qtrue);
+    r.tr.flareShader = R_FindShader(r, cs!("flareShader"), LIGHTMAP_NONE, qtrue);
+    r.tr.sunShader = R_FindShader(r, cs!("sun"), LIGHTMAP_NONE, qtrue);
 }
 
-pub(crate) unsafe fn R_InitShaders() {
+pub(crate) unsafe fn R_InitShaders(r: &mut Renderer) {
     ri_printf!(PRINT_ALL, "Initializing Shaders\n");
 
-    hashTable.fill(null_mut());
+    r.shaders.hashTable.fill(null_mut());
 
-    deferLoad = qfalse;
-    let _ = deferLoad;
+    r.shaders.deferLoad = qfalse;
+    let _ = r.shaders.deferLoad;
 
-    CreateInternalShaders();
+    CreateInternalShaders(r);
 
-    ScanAndLoadShaderFiles();
+    ScanAndLoadShaderFiles(r);
 
-    CreateExternalShaders();
+    CreateExternalShaders(r);
 }

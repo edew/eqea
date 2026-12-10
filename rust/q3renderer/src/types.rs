@@ -739,7 +739,7 @@ pub struct shader_s {
     pub deforms: [deformStage_t; 3usize],
     pub numUnfoggedPasses: ::std::ffi::c_int,
     pub stages: [*mut shaderStage_t; 8usize],
-    pub optimalStageIteratorFunc: ::std::option::Option<unsafe extern "C" fn()>,
+    pub optimalStageIteratorFunc: ::std::option::Option<unsafe fn(&mut crate::tr_main::Renderer)>,
     pub clampTime: f32,
     pub timeOffset: f32,
     pub numStates: ::std::ffi::c_int,
@@ -1893,7 +1893,7 @@ pub struct shaderCommands_s {
     pub numIndexes: ::std::ffi::c_int,
     pub numVertexes: ::std::ffi::c_int,
     pub numPasses: ::std::ffi::c_int,
-    pub currentStageIteratorFunc: ::std::option::Option<unsafe extern "C" fn()>,
+    pub currentStageIteratorFunc: ::std::option::Option<unsafe fn(&mut crate::tr_main::Renderer)>,
     pub xstages: *mut *mut shaderStage_t,
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
@@ -2417,10 +2417,15 @@ pub struct my_destination_mgr {
     pub pub_: jpeg_destination_mgr,
     pub outfile: *mut byte,
     pub size: ::std::ffi::c_int,
+    /// term_destination's count of the bytes written (the C's static
+    /// hackSize)
+    pub written: ::std::ffi::c_int,
+    /// where the bytes past the end of `outfile` go (SaveJPG's)
+    pub sink: *mut [u8; 4096],
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of my_destination_mgr"][::std::mem::size_of::<my_destination_mgr>() - 56usize];
+    ["Size of my_destination_mgr"][::std::mem::size_of::<my_destination_mgr>() - 64usize];
     ["Alignment of my_destination_mgr"][::std::mem::align_of::<my_destination_mgr>() - 8usize];
     ["Offset of field: my_destination_mgr::pub_"]
         [::std::mem::offset_of!(my_destination_mgr, pub_) - 0usize];

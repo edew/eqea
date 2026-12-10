@@ -6,10 +6,28 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
-use crate::tr_backend::backEnd;
+use crate::tr_main::Renderer;
+
 use crate::tr_init::{glState, r_flareFade, r_flareSize, r_flares};
-use crate::tr_main::{R_TransformClipToWindow, R_TransformModelToClip, tr};
-use crate::tr_shade::{RB_BeginSurface, RB_EndSurface, tess};
+use crate::tr_main::{R_TransformClipToWindow, R_TransformModelToClip};
+use crate::tr_shade::{RB_BeginSurface, RB_EndSurface};
+
+/// tr_flares.c's file statics, in the [`Renderer`](crate::tr_main::Renderer).
+pub struct Flares {
+    pub(crate) r_flareStructs: [flare_t; MAX_FLARES],
+    pub(crate) r_activeFlares: *mut flare_t,
+    pub(crate) r_inactiveFlares: *mut flare_t,
+}
+
+impl Flares {
+    pub(crate) const fn new() -> Self {
+        Flares {
+            r_flareStructs: unsafe { zeroed() },
+            r_activeFlares: null_mut(),
+            r_inactiveFlares: null_mut(),
+        }
+    }
+}
 
 /*
 =============================================================================
@@ -47,23 +65,19 @@ up to five or more times in a frame with 3D status bar icons).
 
 const MAX_FLARES: usize = 128;
 
-pub(crate) static mut r_flareStructs: [flare_t; MAX_FLARES] = unsafe { zeroed() };
-pub(crate) static mut r_activeFlares: *mut flare_t = null_mut();
-pub(crate) static mut r_inactiveFlares: *mut flare_t = null_mut();
-
 /*
 ==================
 R_ClearFlares
 ==================
 */
-pub(crate) unsafe fn R_ClearFlares() {
-    Com_Memset(addr_of_mut!(r_flareStructs) as *mut c_void, 0, size_of::<[flare_t; MAX_FLARES]>());
-    r_activeFlares = null_mut();
-    r_inactiveFlares = null_mut();
+pub(crate) unsafe fn R_ClearFlares(r: &mut Renderer) {
+    Com_Memset(addr_of_mut!(r.flares.r_flareStructs) as *mut c_void, 0, size_of::<[flare_t; MAX_FLARES]>());
+    r.flares.r_activeFlares = null_mut();
+    r.flares.r_inactiveFlares = null_mut();
 
     for i in 0..MAX_FLARES {
-        r_flareStructs[i].next = r_inactiveFlares;
-        r_inactiveFlares = addr_of_mut!(r_flareStructs[i]);
+        r.flares.r_flareStructs[i].next = r.flares.r_inactiveFlares;
+        r.flares.r_inactiveFlares = addr_of_mut!(r.flares.r_flareStructs[i]);
     }
 }
 
@@ -74,8 +88,8 @@ RB_AddFlare
 This is called at surface tesselation time
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn RB_AddFlare(
+pub unsafe fn RB_AddFlare(
+    r: &mut Renderer,
     surface: *mut c_void,
     fogNum: c_int,
     point: *mut vec_t,
@@ -90,14 +104,14 @@ pub unsafe extern "C" fn RB_AddFlare(
     let mut normalized: vec4_t = [0.0; 4];
     let mut window: vec4_t = [0.0; 4];
 
-    backEnd.pc.c_flareAdds = backEnd.pc.c_flareAdds.wrapping_add(1);
+    r.backEnd.pc.c_flareAdds = r.backEnd.pc.c_flareAdds.wrapping_add(1);
 
     // if the point is off the screen, don't bother adding it
     // calculate screen coordinates and depth
     R_TransformModelToClip(
         point,
-        backEnd.or.modelMatrix.as_ptr(),
-        backEnd.viewParms.projectionMatrix.as_ptr(),
+        r.backEnd.or.modelMatrix.as_ptr(),
+        r.backEnd.viewParms.projectionMatrix.as_ptr(),
         eye.as_mut_ptr(),
         clip.as_mut_ptr(),
     );
@@ -109,22 +123,22 @@ pub unsafe extern "C" fn RB_AddFlare(
         }
     }
 
-    R_TransformClipToWindow(clip.as_ptr(), addr_of!(backEnd.viewParms), normalized.as_mut_ptr(), window.as_mut_ptr());
+    R_TransformClipToWindow(clip.as_ptr(), addr_of!(r.backEnd.viewParms), normalized.as_mut_ptr(), window.as_mut_ptr());
 
     if window[0] < 0.0
-        || window[0] >= backEnd.viewParms.viewportWidth as f32
+        || window[0] >= r.backEnd.viewParms.viewportWidth as f32
         || window[1] < 0.0
-        || window[1] >= backEnd.viewParms.viewportHeight as f32
+        || window[1] >= r.backEnd.viewParms.viewportHeight as f32
     {
         return; // shouldn't happen, since we check the clip[] above, except for FP rounding
     }
 
     // see if a flare with a matching surface, scene, and view exists
-    f = r_activeFlares;
+    f = r.flares.r_activeFlares;
     while !f.is_null() {
         if (*f).surface == surface
-            && (*f).frameSceneNum == backEnd.viewParms.frameSceneNum
-            && (*f).inPortal == backEnd.viewParms.isPortal
+            && (*f).frameSceneNum == r.backEnd.viewParms.frameSceneNum
+            && (*f).inPortal == r.backEnd.viewParms.isPortal
         {
             break;
         }
@@ -133,27 +147,27 @@ pub unsafe extern "C" fn RB_AddFlare(
 
     // allocate a new one
     if f.is_null() {
-        if r_inactiveFlares.is_null() {
+        if r.flares.r_inactiveFlares.is_null() {
             // the list is completely full
             return;
         }
-        f = r_inactiveFlares;
-        r_inactiveFlares = (*r_inactiveFlares).next;
-        (*f).next = r_activeFlares;
-        r_activeFlares = f;
+        f = r.flares.r_inactiveFlares;
+        r.flares.r_inactiveFlares = (*r.flares.r_inactiveFlares).next;
+        (*f).next = r.flares.r_activeFlares;
+        r.flares.r_activeFlares = f;
 
         (*f).surface = surface;
-        (*f).frameSceneNum = backEnd.viewParms.frameSceneNum;
-        (*f).inPortal = backEnd.viewParms.isPortal;
+        (*f).frameSceneNum = r.backEnd.viewParms.frameSceneNum;
+        (*f).inPortal = r.backEnd.viewParms.isPortal;
         (*f).addedFrame = -1;
     }
 
-    if (*f).addedFrame != backEnd.viewParms.frameCount.wrapping_sub(1) {
+    if (*f).addedFrame != r.backEnd.viewParms.frameCount.wrapping_sub(1) {
         (*f).visible = qfalse;
-        (*f).fadeTime = backEnd.refdef.time.wrapping_sub(2000);
+        (*f).fadeTime = r.backEnd.refdef.time.wrapping_sub(2000);
     }
 
-    (*f).addedFrame = backEnd.viewParms.frameCount;
+    (*f).addedFrame = r.backEnd.viewParms.frameCount;
     (*f).fogNum = fogNum;
 
     VectorCopy(color, &mut (*f).color);
@@ -161,15 +175,15 @@ pub unsafe extern "C" fn RB_AddFlare(
     // fade the intensity of the flare down as the
     // light surface turns away from the viewer
     if !normal.is_null() {
-        VectorSubtract(&backEnd.viewParms.or.origin, point, &mut local);
+        VectorSubtract(&r.backEnd.viewParms.or.origin, point, &mut local);
         VectorNormalizeFast(&mut local);
         d = DotProduct(&local, normal);
         VectorScale(addr_of_mut!((*f).color), d, addr_of_mut!((*f).color));
     }
 
     // save info needed to test
-    (*f).windowX = c_ftoi(backEnd.viewParms.viewportX as f32 + window[0]);
-    (*f).windowY = c_ftoi(backEnd.viewParms.viewportY as f32 + window[1]);
+    (*f).windowX = c_ftoi(r.backEnd.viewParms.viewportX as f32 + window[0]);
+    (*f).windowY = c_ftoi(r.backEnd.viewParms.viewportY as f32 + window[1]);
 
     (*f).eyeZ = eye[2];
 }
@@ -179,8 +193,7 @@ pub unsafe extern "C" fn RB_AddFlare(
 RB_AddDlightFlares
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn RB_AddDlightFlares() {
+pub unsafe fn RB_AddDlightFlares(r: &mut Renderer) {
     let mut l: *mut dlight_t;
     let mut j: c_int;
     let mut k: usize;
@@ -190,14 +203,14 @@ pub unsafe extern "C" fn RB_AddDlightFlares() {
         return;
     }
 
-    l = backEnd.refdef.dlights;
-    fog = (*tr.world).fogs;
+    l = r.backEnd.refdef.dlights;
+    fog = (*r.tr.world).fogs;
     let _ = fog;
-    for _i in 0..backEnd.refdef.num_dlights {
+    for _i in 0..r.backEnd.refdef.num_dlights {
         // find which fog volume the light is in
         j = 1;
-        while j < (*tr.world).numfogs {
-            fog = (*tr.world).fogs.add(j as usize);
+        while j < (*r.tr.world).numfogs {
+            fog = (*r.tr.world).fogs.add(j as usize);
             k = 0;
             while k < 3 {
                 if (*l).origin[k] < (*fog).bounds[0][k] || (*l).origin[k] > (*fog).bounds[1][k] {
@@ -210,11 +223,12 @@ pub unsafe extern "C" fn RB_AddDlightFlares() {
             }
             j += 1;
         }
-        if j == (*tr.world).numfogs {
+        if j == (*r.tr.world).numfogs {
             j = 0;
         }
 
         RB_AddFlare(
+            r,
             l as *mut c_void,
             j,
             (*l).origin.as_mut_ptr(),
@@ -238,13 +252,13 @@ FLARE BACK END
 RB_TestFlare
 ==================
 */
-pub(crate) unsafe fn RB_TestFlare(f: *mut flare_t) {
+pub(crate) unsafe fn RB_TestFlare(r: &mut Renderer, f: *mut flare_t) {
     let mut depth: f32 = 0.0;
     let visible: qboolean;
     let mut fade: f32;
     let screenZ: f32;
 
-    backEnd.pc.c_flareTests = backEnd.pc.c_flareTests.wrapping_add(1);
+    r.backEnd.pc.c_flareTests = r.backEnd.pc.c_flareTests.wrapping_add(1);
 
     // doing a readpixels is as good as doing a glFinish(), so
     // don't bother with another sync
@@ -261,23 +275,23 @@ pub(crate) unsafe fn RB_TestFlare(f: *mut flare_t) {
         addr_of_mut!(depth) as *mut c_void
     );
 
-    screenZ = backEnd.viewParms.projectionMatrix[14]
-        / ((2.0f32 * depth - 1.0f32) * backEnd.viewParms.projectionMatrix[11] - backEnd.viewParms.projectionMatrix[10]);
+    screenZ = r.backEnd.viewParms.projectionMatrix[14]
+        / ((2.0f32 * depth - 1.0f32) * r.backEnd.viewParms.projectionMatrix[11] - r.backEnd.viewParms.projectionMatrix[10]);
 
     visible = ((-(*f).eyeZ - -screenZ) < 24.0) as qboolean;
 
     if visible != 0 {
         if (*f).visible == 0 {
             (*f).visible = qtrue;
-            (*f).fadeTime = backEnd.refdef.time.wrapping_sub(1);
+            (*f).fadeTime = r.backEnd.refdef.time.wrapping_sub(1);
         }
-        fade = (backEnd.refdef.time.wrapping_sub((*f).fadeTime) as f32 / 1000.0f32) * r_flareFade.get().value();
+        fade = (r.backEnd.refdef.time.wrapping_sub((*f).fadeTime) as f32 / 1000.0f32) * r_flareFade.get().value();
     } else {
         if (*f).visible != 0 {
             (*f).visible = qfalse;
-            (*f).fadeTime = backEnd.refdef.time.wrapping_sub(1);
+            (*f).fadeTime = r.backEnd.refdef.time.wrapping_sub(1);
         }
-        fade = 1.0f32 - (backEnd.refdef.time.wrapping_sub((*f).fadeTime) as f32 / 1000.0f32) * r_flareFade.get().value();
+        fade = 1.0f32 - (r.backEnd.refdef.time.wrapping_sub((*f).fadeTime) as f32 / 1000.0f32) * r_flareFade.get().value();
     }
 
     if fade < 0.0 {
@@ -295,21 +309,21 @@ pub(crate) unsafe fn RB_TestFlare(f: *mut flare_t) {
 RB_RenderFlare
 ==================
 */
-pub(crate) unsafe fn RB_RenderFlare(f: *mut flare_t) {
+pub(crate) unsafe fn RB_RenderFlare(r: &mut Renderer, f: *mut flare_t) {
     let size: f32;
     let mut color: vec3_t = [0.0; 3];
     let mut iColor: [c_int; 3] = [0; 3];
 
-    backEnd.pc.c_flareRenders = backEnd.pc.c_flareRenders.wrapping_add(1);
+    r.backEnd.pc.c_flareRenders = r.backEnd.pc.c_flareRenders.wrapping_add(1);
 
-    VectorScale(&(*f).color, (*f).drawIntensity * tr.identityLight, &mut color);
+    VectorScale(&(*f).color, (*f).drawIntensity * r.tr.identityLight, &mut color);
     iColor[0] = c_ftoi(color[0] * 255.0);
     iColor[1] = c_ftoi(color[1] * 255.0);
     iColor[2] = c_ftoi(color[2] * 255.0);
 
-    size = backEnd.viewParms.viewportWidth as f32 * (r_flareSize.get().value() / 640.0f32 + 8.0 / -(*f).eyeZ);
+    size = r.backEnd.viewParms.viewportWidth as f32 * (r_flareSize.get().value() / 640.0f32 + 8.0 / -(*f).eyeZ);
 
-    RB_BeginSurface(tr.flareShader, (*f).fogNum);
+    RB_BeginSurface(r, r.tr.flareShader, (*f).fogNum);
 
     // FIXME: use quadstamp?
     let corners: [(f32, f32, f32, f32); 4] = [
@@ -319,24 +333,24 @@ pub(crate) unsafe fn RB_RenderFlare(f: *mut flare_t) {
         ((*f).windowX as f32 + size, (*f).windowY as f32 - size, 1.0, 0.0),
     ];
     for (x, y, s, t) in corners {
-        let n = tess.numVertexes as usize;
-        tess.xyz[n][0] = x;
-        tess.xyz[n][1] = y;
-        tess.texCoords[n][0][0] = s;
-        tess.texCoords[n][0][1] = t;
-        tess.vertexColors[n][0] = iColor[0] as byte;
-        tess.vertexColors[n][1] = iColor[1] as byte;
-        tess.vertexColors[n][2] = iColor[2] as byte;
-        tess.vertexColors[n][3] = 255;
-        tess.numVertexes += 1;
+        let n = r.tess.numVertexes as usize;
+        r.tess.xyz[n][0] = x;
+        r.tess.xyz[n][1] = y;
+        r.tess.texCoords[n][0][0] = s;
+        r.tess.texCoords[n][0][1] = t;
+        r.tess.vertexColors[n][0] = iColor[0] as byte;
+        r.tess.vertexColors[n][1] = iColor[1] as byte;
+        r.tess.vertexColors[n][2] = iColor[2] as byte;
+        r.tess.vertexColors[n][3] = 255;
+        r.tess.numVertexes += 1;
     }
 
     for v in [0, 1, 2, 0, 2, 3] {
-        tess.indexes[tess.numIndexes as usize] = v;
-        tess.numIndexes += 1;
+        r.tess.indexes[r.tess.numIndexes as usize] = v;
+        r.tess.numIndexes += 1;
     }
 
-    RB_EndSurface();
+    RB_EndSurface(r);
 }
 
 /*
@@ -355,8 +369,7 @@ when occluded by something in the main view, and portal flares that should
 extend past the portal edge will be overwritten.
 ==================
 */
-#[no_mangle]
-pub unsafe extern "C" fn RB_RenderFlares() {
+pub unsafe fn RB_RenderFlares(r: &mut Renderer) {
     let mut f: *mut flare_t;
     let mut prev: *mut *mut flare_t;
     let mut draw: qboolean;
@@ -369,31 +382,31 @@ pub unsafe extern "C" fn RB_RenderFlares() {
 
     // perform z buffer readback on each flare in this view
     draw = qfalse;
-    prev = addr_of_mut!(r_activeFlares);
+    prev = addr_of_mut!(r.flares.r_activeFlares);
     loop {
         f = *prev;
         if f.is_null() {
             break;
         }
         // throw out any flares that weren't added last frame
-        if (*f).addedFrame < backEnd.viewParms.frameCount.wrapping_sub(1) {
+        if (*f).addedFrame < r.backEnd.viewParms.frameCount.wrapping_sub(1) {
             *prev = (*f).next;
-            (*f).next = r_inactiveFlares;
-            r_inactiveFlares = f;
+            (*f).next = r.flares.r_inactiveFlares;
+            r.flares.r_inactiveFlares = f;
             continue;
         }
 
         // don't draw any here that aren't from this scene / portal
         (*f).drawIntensity = 0.0;
-        if (*f).frameSceneNum == backEnd.viewParms.frameSceneNum && (*f).inPortal == backEnd.viewParms.isPortal {
-            RB_TestFlare(f);
+        if (*f).frameSceneNum == r.backEnd.viewParms.frameSceneNum && (*f).inPortal == r.backEnd.viewParms.isPortal {
+            RB_TestFlare(r, f);
             if (*f).drawIntensity != 0.0 {
                 draw = qtrue;
             } else {
                 // this flare has completely faded out, so remove it from the chain
                 *prev = (*f).next;
-                (*f).next = r_inactiveFlares;
-                r_inactiveFlares = f;
+                (*f).next = r.flares.r_inactiveFlares;
+                r.flares.r_inactiveFlares = f;
                 continue;
             }
         }
@@ -405,7 +418,7 @@ pub unsafe extern "C" fn RB_RenderFlares() {
         return; // none visible
     }
 
-    if backEnd.viewParms.isPortal != 0 {
+    if r.backEnd.viewParms.isPortal != 0 {
         qgl().Disable(GL_CLIP_PLANE0);
     }
 
@@ -415,21 +428,21 @@ pub unsafe extern "C" fn RB_RenderFlares() {
     qgl().PushMatrix();
     qgl().LoadIdentity();
     qgl().Ortho(
-        backEnd.viewParms.viewportX as f64,
-        backEnd.viewParms.viewportX.wrapping_add(backEnd.viewParms.viewportWidth) as f64,
-        backEnd.viewParms.viewportY as f64,
-        backEnd.viewParms.viewportY.wrapping_add(backEnd.viewParms.viewportHeight) as f64,
+        r.backEnd.viewParms.viewportX as f64,
+        r.backEnd.viewParms.viewportX.wrapping_add(r.backEnd.viewParms.viewportWidth) as f64,
+        r.backEnd.viewParms.viewportY as f64,
+        r.backEnd.viewParms.viewportY.wrapping_add(r.backEnd.viewParms.viewportHeight) as f64,
         -99999.0,
         99999.0
     );
 
-    f = r_activeFlares;
+    f = r.flares.r_activeFlares;
     while !f.is_null() {
-        if (*f).frameSceneNum == backEnd.viewParms.frameSceneNum
-            && (*f).inPortal == backEnd.viewParms.isPortal
+        if (*f).frameSceneNum == r.backEnd.viewParms.frameSceneNum
+            && (*f).inPortal == r.backEnd.viewParms.isPortal
             && (*f).drawIntensity != 0.0
         {
-            RB_RenderFlare(f);
+            RB_RenderFlare(r, f);
         }
         f = (*f).next;
     }

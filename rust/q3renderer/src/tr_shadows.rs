@@ -14,30 +14,41 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
-use crate::tr_backend::{GL_Bind, GL_State, backEnd};
+use crate::tr_main::Renderer;
+use crate::tr_backend::{GL_Bind, GL_State};
 use crate::tr_init::{glConfig, r_shadows};
-use crate::tr_main::tr;
-use crate::tr_shade::tess;
+
+/// tr_shadows.c's file statics, in the [`Renderer`](crate::tr_main::Renderer).
+pub struct ShadowState {
+    pub(crate) edgeDefs: [[edgeDef_t; MAX_EDGE_DEFS]; SHADER_MAX_VERTEXES as usize],
+    pub(crate) numEdgeDefs: [c_int; SHADER_MAX_VERTEXES as usize],
+    pub(crate) facing: [c_int; (SHADER_MAX_INDEXES / 3) as usize],
+}
+
+impl ShadowState {
+    pub(crate) const fn new() -> Self {
+        ShadowState {
+            edgeDefs: [[edgeDef_t { i2: 0, facing: 0 }; MAX_EDGE_DEFS]; SHADER_MAX_VERTEXES as usize],
+            numEdgeDefs: [0; SHADER_MAX_VERTEXES as usize],
+            facing: [0; (SHADER_MAX_INDEXES / 3) as usize],
+        }
+    }
+}
 
 const MAX_EDGE_DEFS: usize = 32;
 
-static mut edgeDefs: [[edgeDef_t; MAX_EDGE_DEFS]; SHADER_MAX_VERTEXES as usize] =
-    [[edgeDef_t { i2: 0, facing: 0 }; MAX_EDGE_DEFS]; SHADER_MAX_VERTEXES as usize];
-static mut numEdgeDefs: [c_int; SHADER_MAX_VERTEXES as usize] = [0; SHADER_MAX_VERTEXES as usize];
-static mut facing: [c_int; (SHADER_MAX_INDEXES / 3) as usize] = [0; (SHADER_MAX_INDEXES / 3) as usize];
-
-pub(crate) unsafe fn R_AddEdgeDef(i1: c_int, i2: c_int, facing_: c_int) {
-    let c = numEdgeDefs[i1 as usize];
+pub(crate) unsafe fn R_AddEdgeDef(r: &mut Renderer, i1: c_int, i2: c_int, facing_: c_int) {
+    let c = r.shadows.numEdgeDefs[i1 as usize];
     if c == MAX_EDGE_DEFS as c_int {
         return; // overflow
     }
-    edgeDefs[i1 as usize][c as usize].i2 = i2;
-    edgeDefs[i1 as usize][c as usize].facing = facing_;
+    r.shadows.edgeDefs[i1 as usize][c as usize].i2 = i2;
+    r.shadows.edgeDefs[i1 as usize][c as usize].facing = facing_;
 
-    numEdgeDefs[i1 as usize] += 1;
+    r.shadows.numEdgeDefs[i1 as usize] += 1;
 }
 
-pub(crate) unsafe fn R_RenderShadowEdges() {
+pub(crate) unsafe fn R_RenderShadowEdges(r: &mut Renderer) {
     let mut hit = [0 as c_int; 2];
 
     // an edge is NOT a silhouette edge if its face doesn't face the light,
@@ -47,21 +58,21 @@ pub(crate) unsafe fn R_RenderShadowEdges() {
     let mut c_edges = 0;
     let mut c_rejected = 0;
 
-    for i in 0..tess.numVertexes {
-        let c = numEdgeDefs[i as usize];
+    for i in 0..r.tess.numVertexes {
+        let c = r.shadows.numEdgeDefs[i as usize];
         for j in 0..c {
-            if edgeDefs[i as usize][j as usize].facing == 0 {
+            if r.shadows.edgeDefs[i as usize][j as usize].facing == 0 {
                 continue;
             }
 
             hit[0] = 0;
             hit[1] = 0;
 
-            let i2 = edgeDefs[i as usize][j as usize].i2;
-            let c2 = numEdgeDefs[i2 as usize];
+            let i2 = r.shadows.edgeDefs[i as usize][j as usize].i2;
+            let c2 = r.shadows.numEdgeDefs[i2 as usize];
             for k in 0..c2 {
-                if edgeDefs[i2 as usize][k as usize].i2 == i {
-                    hit[edgeDefs[i2 as usize][k as usize].facing as usize] += 1;
+                if r.shadows.edgeDefs[i2 as usize][k as usize].i2 == i {
+                    hit[r.shadows.edgeDefs[i2 as usize][k as usize].facing as usize] += 1;
                 }
             }
 
@@ -69,10 +80,10 @@ pub(crate) unsafe fn R_RenderShadowEdges() {
             // triangle, it is a sil edge
             if hit[1] == 0 {
                 qgl().Begin(GL_TRIANGLE_STRIP);
-                qgl().Vertex3fv(tess.xyz[i as usize].as_ptr());
-                qgl().Vertex3fv(tess.xyz[(i + tess.numVertexes) as usize].as_ptr());
-                qgl().Vertex3fv(tess.xyz[i2 as usize].as_ptr());
-                qgl().Vertex3fv(tess.xyz[(i2 + tess.numVertexes) as usize].as_ptr());
+                qgl().Vertex3fv(r.tess.xyz[i as usize].as_ptr());
+                qgl().Vertex3fv(r.tess.xyz[(i + r.tess.numVertexes) as usize].as_ptr());
+                qgl().Vertex3fv(r.tess.xyz[i2 as usize].as_ptr());
+                qgl().Vertex3fv(r.tess.xyz[(i2 + r.tess.numVertexes) as usize].as_ptr());
                 qgl().End();
                 c_edges += 1;
             } else {
@@ -90,11 +101,11 @@ pub(crate) unsafe fn R_RenderShadowEdges() {
 ///   set triangle from edge( v1, v2, tri )
 ///   if ( facing[ triangleFromEdge[ v1 ][ v2 ] ] && !facing[ triangleFromEdge[ v2 ][ v1 ] ) {
 ///   }
-pub(crate) unsafe fn RB_ShadowTessEnd() {
+pub(crate) unsafe fn RB_ShadowTessEnd(r: &mut Renderer) {
     let mut lightDir = [0f32; 3];
 
     // we can only do this if we have enough space in the vertex buffers
-    if tess.numVertexes >= SHADER_MAX_VERTEXES / 2 {
+    if r.tess.numVertexes >= SHADER_MAX_VERTEXES / 2 {
         return;
     }
 
@@ -102,34 +113,34 @@ pub(crate) unsafe fn RB_ShadowTessEnd() {
         return;
     }
 
-    VectorCopy(&(*backEnd.currentEntity).lightDir, &mut lightDir);
+    VectorCopy(&(*r.backEnd.currentEntity).lightDir, &mut lightDir);
 
     // project vertexes away from light direction
-    for i in 0..tess.numVertexes {
+    for i in 0..r.tess.numVertexes {
         VectorMA(
-            addr_of_mut!(tess.xyz[i as usize]),
+            addr_of_mut!(r.tess.xyz[i as usize]),
             -512.0,
             &lightDir,
-            addr_of_mut!(tess.xyz[(i + tess.numVertexes) as usize]),
+            addr_of_mut!(r.tess.xyz[(i + r.tess.numVertexes) as usize]),
         );
     }
 
     // decide which triangles face the light
-    Com_Memset(addr_of_mut!(numEdgeDefs) as *mut c_void, 0, 4 * tess.numVertexes as usize);
+    Com_Memset(addr_of_mut!(r.shadows.numEdgeDefs) as *mut c_void, 0, 4 * r.tess.numVertexes as usize);
 
-    let numTris = tess.numIndexes / 3;
+    let numTris = r.tess.numIndexes / 3;
     for i in 0..numTris {
         let mut d1 = [0f32; 3];
         let mut d2 = [0f32; 3];
         let mut normal = [0f32; 3];
 
-        let i1 = tess.indexes[(i * 3) as usize] as c_int;
-        let i2 = tess.indexes[(i * 3 + 1) as usize] as c_int;
-        let i3 = tess.indexes[(i * 3 + 2) as usize] as c_int;
+        let i1 = r.tess.indexes[(i * 3) as usize] as c_int;
+        let i2 = r.tess.indexes[(i * 3 + 1) as usize] as c_int;
+        let i3 = r.tess.indexes[(i * 3 + 2) as usize] as c_int;
 
-        let v1 = addr_of_mut!(tess.xyz[i1 as usize]) as *mut f32;
-        let v2 = addr_of_mut!(tess.xyz[i2 as usize]) as *mut f32;
-        let v3 = addr_of_mut!(tess.xyz[i3 as usize]) as *mut f32;
+        let v1 = addr_of_mut!(r.tess.xyz[i1 as usize]) as *mut f32;
+        let v2 = addr_of_mut!(r.tess.xyz[i2 as usize]) as *mut f32;
+        let v3 = addr_of_mut!(r.tess.xyz[i3 as usize]) as *mut f32;
 
         VectorSubtract(v2, v1, &mut d1);
         VectorSubtract(v3, v1, &mut d2);
@@ -137,20 +148,20 @@ pub(crate) unsafe fn RB_ShadowTessEnd() {
 
         let d = DotProduct(&normal, &lightDir);
         if d > 0.0 {
-            facing[i as usize] = 1;
+            r.shadows.facing[i as usize] = 1;
         } else {
-            facing[i as usize] = 0;
+            r.shadows.facing[i as usize] = 0;
         }
 
         // create the edges
-        R_AddEdgeDef(i1, i2, facing[i as usize]);
-        R_AddEdgeDef(i2, i3, facing[i as usize]);
-        R_AddEdgeDef(i3, i1, facing[i as usize]);
+        R_AddEdgeDef(r, i1, i2, r.shadows.facing[i as usize]);
+        R_AddEdgeDef(r, i2, i3, r.shadows.facing[i as usize]);
+        R_AddEdgeDef(r, i3, i1, r.shadows.facing[i as usize]);
     }
 
     // draw the silhouette edges
 
-    GL_Bind(tr.whiteImage);
+    GL_Bind(r, r.tr.whiteImage);
     qgl().Enable(GL_CULL_FACE);
     GL_State((GLS_SRCBLEND_ONE | GLS_DSTBLEND_ZERO) as c_ulong);
     qgl().Color3f(0.2f32, 0.2f32, 0.2f32);
@@ -162,26 +173,26 @@ pub(crate) unsafe fn RB_ShadowTessEnd() {
     qgl().StencilFunc(GL_ALWAYS, 1, 255);
 
     // mirrors have the culling order reversed
-    if backEnd.viewParms.isMirror != 0 {
+    if r.backEnd.viewParms.isMirror != 0 {
         qgl().CullFace(GL_FRONT);
         qgl().StencilOp(GL_KEEP, GL_KEEP, GL_INCR);
 
-        R_RenderShadowEdges();
+        R_RenderShadowEdges(r);
 
         qgl().CullFace(GL_BACK);
         qgl().StencilOp(GL_KEEP, GL_KEEP, GL_DECR);
 
-        R_RenderShadowEdges();
+        R_RenderShadowEdges(r);
     } else {
         qgl().CullFace(GL_BACK);
         qgl().StencilOp(GL_KEEP, GL_KEEP, GL_INCR);
 
-        R_RenderShadowEdges();
+        R_RenderShadowEdges(r);
 
         qgl().CullFace(GL_FRONT);
         qgl().StencilOp(GL_KEEP, GL_KEEP, GL_DECR);
 
-        R_RenderShadowEdges();
+        R_RenderShadowEdges(r);
     }
 
     // reenable writing to the color buffer
@@ -191,7 +202,7 @@ pub(crate) unsafe fn RB_ShadowTessEnd() {
 /// RB_ShadowFinish: darken everything that is is a shadow volume. We have
 /// to delay this until everything has been shadowed, because otherwise
 /// shadows from different body parts would overlap and double darken.
-pub(crate) unsafe fn RB_ShadowFinish() {
+pub(crate) unsafe fn RB_ShadowFinish(r: &mut Renderer) {
     if r_shadows.get().integer() != 2 {
         return;
     }
@@ -204,7 +215,7 @@ pub(crate) unsafe fn RB_ShadowFinish() {
     qgl().Disable(GL_CLIP_PLANE0);
     qgl().Disable(GL_CULL_FACE);
 
-    GL_Bind(tr.whiteImage);
+    GL_Bind(r, r.tr.whiteImage);
 
     qgl().LoadIdentity();
 
@@ -225,20 +236,20 @@ pub(crate) unsafe fn RB_ShadowFinish() {
     qgl().Disable(GL_STENCIL_TEST);
 }
 
-pub(crate) unsafe fn RB_ProjectionShadowDeform() {
+pub(crate) unsafe fn RB_ProjectionShadowDeform(r: &mut Renderer) {
     let mut ground = [0f32; 3];
     let mut light = [0f32; 3];
     let mut lightDir = [0f32; 3];
 
-    let mut xyz = addr_of_mut!(tess.xyz) as *mut f32;
+    let mut xyz = addr_of_mut!(r.tess.xyz) as *mut f32;
 
-    ground[0] = backEnd.or.axis[0][2];
-    ground[1] = backEnd.or.axis[1][2];
-    ground[2] = backEnd.or.axis[2][2];
+    ground[0] = r.backEnd.or.axis[0][2];
+    ground[1] = r.backEnd.or.axis[1][2];
+    ground[2] = r.backEnd.or.axis[2][2];
 
-    let groundDist = backEnd.or.origin[2] - (*backEnd.currentEntity).e.shadowPlane;
+    let groundDist = r.backEnd.or.origin[2] - (*r.backEnd.currentEntity).e.shadowPlane;
 
-    VectorCopy(&(*backEnd.currentEntity).lightDir, &mut lightDir);
+    VectorCopy(&(*r.backEnd.currentEntity).lightDir, &mut lightDir);
     let mut d = DotProduct(&lightDir, &ground);
     // don't let the shadows get too long or go negative
     if (d as f64) < 0.5 {
@@ -251,7 +262,7 @@ pub(crate) unsafe fn RB_ProjectionShadowDeform() {
     light[1] = lightDir[1] * d;
     light[2] = lightDir[2] * d;
 
-    for _ in 0..tess.numVertexes {
+    for _ in 0..r.tess.numVertexes {
         let h = DotProduct(xyz, &ground) + groundDist;
 
         *xyz -= light[0] * h;

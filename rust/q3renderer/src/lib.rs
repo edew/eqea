@@ -5,8 +5,11 @@
 //! GetRefAPI's refexport_t/refimport_t tables, which stay C-ABI so id's C
 //! renderer plugs into the same tests. Items something names by symbol
 //! keep their C names and `#[no_mangle]`: GetRefAPI (the client), glConfig,
-//! glState, ri, the r_* cvars and R_GetModeInfo (q3sdl's GLimp), and what
-//! the tests read.
+//! glState, ri, the r_* cvars and R_GetModeInfo (q3sdl's GLimp).
+//!
+//! The C's globals (`tr`, `backEnd`, `tess`, each file's statics) are one
+//! [`tr_main::Renderer`] in [`tr_main::R`]: the entry points (GetRefAPI's
+//! table and the commands) take it once and pass `&mut Renderer` down.
 //!
 //! The renderer draws through rust/q3vk's `Gl` trait (OpenGL 1.x on
 //! Vulkan; `platform::qgl()`), which the platform layer can swap for

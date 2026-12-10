@@ -18,29 +18,30 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
-use crate::tr_backend::backEnd;
+use crate::tr_main::Renderer;
+
 use crate::tr_image::R_FogFactor;
-use crate::tr_main::tr;
+
 use crate::tr_noise::R_NoiseGet4f;
-use crate::tr_shade::tess;
+
 use crate::tr_shadows::RB_ProjectionShadowDeform;
 use crate::tr_surface::{RB_AddQuadStamp, RB_AddQuadStampExt};
 use q3shared::q_math::{Q_rsqrt, VectorNormalize, vec3_origin};
 
 /// `WAVEVALUE(table, base, amplitude, phase, freq)`
 #[inline]
-unsafe fn WAVEVALUE(table: *const f32, base: f32, amplitude: f32, phase: f32, freq: f32) -> f32 {
-    base + *table.add((myftol((phase + tess.shaderTime * freq) * FUNCTABLE_SIZE as f32) & FUNCTABLE_MASK) as usize)
+unsafe fn WAVEVALUE(r: &mut Renderer, table: *const f32, base: f32, amplitude: f32, phase: f32, freq: f32) -> f32 {
+    base + *table.add((myftol((phase + r.tess.shaderTime * freq) * FUNCTABLE_SIZE as f32) & FUNCTABLE_MASK) as usize)
         * amplitude
 }
 
-unsafe fn TableForFunc(func: genFunc_t) -> *mut f32 {
+unsafe fn TableForFunc(r: &mut Renderer, func: genFunc_t) -> *mut f32 {
     match func {
-        GF_SIN => return addr_of_mut!(tr.sinTable) as *mut f32,
-        GF_TRIANGLE => return addr_of_mut!(tr.triangleTable) as *mut f32,
-        GF_SQUARE => return addr_of_mut!(tr.squareTable) as *mut f32,
-        GF_SAWTOOTH => return addr_of_mut!(tr.sawToothTable) as *mut f32,
-        GF_INVERSE_SAWTOOTH => return addr_of_mut!(tr.inverseSawToothTable) as *mut f32,
+        GF_SIN => return addr_of_mut!(r.tr.sinTable) as *mut f32,
+        GF_TRIANGLE => return addr_of_mut!(r.tr.triangleTable) as *mut f32,
+        GF_SQUARE => return addr_of_mut!(r.tr.squareTable) as *mut f32,
+        GF_SAWTOOTH => return addr_of_mut!(r.tr.sawToothTable) as *mut f32,
+        GF_INVERSE_SAWTOOTH => return addr_of_mut!(r.tr.inverseSawToothTable) as *mut f32,
         _ => {}
     }
 
@@ -48,20 +49,20 @@ unsafe fn TableForFunc(func: genFunc_t) -> *mut f32 {
         ERR_DROP,
         "TableForFunc called with invalid function '%d' in shader '%s'\n",
         func as c_int,
-        (*tess.shader).name.as_ptr()
+        (*r.tess.shader).name.as_ptr()
     );
 }
 
 /// EvalWaveForm: evaluates a given waveForm_t, referencing
 /// backEnd.refdef.time directly
-unsafe fn EvalWaveForm(wf: *const waveForm_t) -> f32 {
-    let table = TableForFunc((*wf).func);
+unsafe fn EvalWaveForm(r: &mut Renderer, wf: *const waveForm_t) -> f32 {
+    let table = TableForFunc(r, (*wf).func);
 
-    WAVEVALUE(table, (*wf).base, (*wf).amplitude, (*wf).phase, (*wf).frequency)
+    WAVEVALUE(r, table, (*wf).base, (*wf).amplitude, (*wf).phase, (*wf).frequency)
 }
 
-unsafe fn EvalWaveFormClamped(wf: *const waveForm_t) -> f32 {
-    let glow = EvalWaveForm(wf);
+unsafe fn EvalWaveFormClamped(r: &mut Renderer, wf: *const waveForm_t) -> f32 {
+    let glow = EvalWaveForm(r, wf);
 
     if glow < 0.0 {
         return 0.0;
@@ -74,10 +75,10 @@ unsafe fn EvalWaveFormClamped(wf: *const waveForm_t) -> f32 {
     glow
 }
 
-pub(crate) unsafe fn RB_CalcStretchTexCoords(wf: *const waveForm_t, st: *mut f32) {
+pub(crate) unsafe fn RB_CalcStretchTexCoords(r: &mut Renderer, wf: *const waveForm_t, st: *mut f32) {
     let mut tmi: texModInfo_t = zeroed();
 
-    let p = 1.0f32 / EvalWaveForm(wf);
+    let p = 1.0f32 / EvalWaveForm(r, wf);
 
     tmi.matrix[0][0] = p;
     tmi.matrix[1][0] = 0.0;
@@ -87,7 +88,7 @@ pub(crate) unsafe fn RB_CalcStretchTexCoords(wf: *const waveForm_t, st: *mut f32
     tmi.matrix[1][1] = p;
     tmi.translate[1] = 0.5f32 - 0.5f32 * p;
 
-    RB_CalcTransformTexCoords(&tmi, st);
+    RB_CalcTransformTexCoords(r, &tmi, st);
 }
 
 /*
@@ -98,17 +99,17 @@ DEFORMATIONS
 ====================================================================
 */
 
-pub(crate) unsafe fn RB_CalcDeformVertexes(ds: *mut deformStage_t) {
+pub(crate) unsafe fn RB_CalcDeformVertexes(r: &mut Renderer, ds: *mut deformStage_t) {
     let mut offset = [0f32; 3];
     let mut scale: f32;
-    let mut xyz = addr_of_mut!(tess.xyz) as *mut f32;
-    let mut normal = addr_of_mut!(tess.normal) as *mut f32;
+    let mut xyz = addr_of_mut!(r.tess.xyz) as *mut f32;
+    let mut normal = addr_of_mut!(r.tess.normal) as *mut f32;
 
     if (*ds).deformationWave.frequency == 0.0 {
-        scale = EvalWaveForm(&(*ds).deformationWave);
+        scale = EvalWaveForm(r, &(*ds).deformationWave);
 
         let mut i = 0;
-        while i < tess.numVertexes {
+        while i < r.tess.numVertexes {
             VectorScale(normal, scale, &mut offset);
 
             *xyz += offset[0];
@@ -119,13 +120,14 @@ pub(crate) unsafe fn RB_CalcDeformVertexes(ds: *mut deformStage_t) {
             normal = normal.add(4);
         }
     } else {
-        let table = TableForFunc((*ds).deformationWave.func);
+        let table = TableForFunc(r, (*ds).deformationWave.func);
 
         let mut i = 0;
-        while i < tess.numVertexes {
+        while i < r.tess.numVertexes {
             let off = (*xyz + *xyz.add(1) + *xyz.add(2)) * (*ds).deformationSpread;
 
             scale = WAVEVALUE(
+                r,
                 table,
                 (*ds).deformationWave.base,
                 (*ds).deformationWave.amplitude,
@@ -146,37 +148,40 @@ pub(crate) unsafe fn RB_CalcDeformVertexes(ds: *mut deformStage_t) {
 }
 
 /// RB_CalcDeformNormals: wiggle the normals for wavy environment mapping
-pub(crate) unsafe fn RB_CalcDeformNormals(ds: *mut deformStage_t) {
+pub(crate) unsafe fn RB_CalcDeformNormals(r: &mut Renderer, ds: *mut deformStage_t) {
     let mut scale: f32;
-    let mut xyz = addr_of_mut!(tess.xyz) as *mut f32;
-    let mut normal = addr_of_mut!(tess.normal) as *mut f32;
+    let mut xyz = addr_of_mut!(r.tess.xyz) as *mut f32;
+    let mut normal = addr_of_mut!(r.tess.normal) as *mut f32;
 
     let mut i = 0;
-    while i < tess.numVertexes {
+    while i < r.tess.numVertexes {
         scale = 0.98f32;
         scale = R_NoiseGet4f(
+            r,
             *xyz * scale,
             *xyz.add(1) * scale,
             *xyz.add(2) * scale,
-            tess.shaderTime * (*ds).deformationWave.frequency,
+            r.tess.shaderTime * (*ds).deformationWave.frequency,
         );
         *normal += (*ds).deformationWave.amplitude * scale;
 
         scale = 0.98f32;
         scale = R_NoiseGet4f(
+            r,
             100.0 + *xyz * scale,
             *xyz.add(1) * scale,
             *xyz.add(2) * scale,
-            tess.shaderTime * (*ds).deformationWave.frequency,
+            r.tess.shaderTime * (*ds).deformationWave.frequency,
         );
         *normal.add(1) += (*ds).deformationWave.amplitude * scale;
 
         scale = 0.98f32;
         scale = R_NoiseGet4f(
+            r,
             200.0 + *xyz * scale,
             *xyz.add(1) * scale,
             *xyz.add(2) * scale,
-            tess.shaderTime * (*ds).deformationWave.frequency,
+            r.tess.shaderTime * (*ds).deformationWave.frequency,
         );
         *normal.add(2) += (*ds).deformationWave.amplitude * scale;
 
@@ -187,18 +192,18 @@ pub(crate) unsafe fn RB_CalcDeformNormals(ds: *mut deformStage_t) {
     }
 }
 
-pub(crate) unsafe fn RB_CalcBulgeVertexes(ds: *mut deformStage_t) {
-    let mut st = addr_of!(tess.texCoords) as *const f32;
-    let mut xyz = addr_of_mut!(tess.xyz) as *mut f32;
-    let mut normal = addr_of_mut!(tess.normal) as *mut f32;
+pub(crate) unsafe fn RB_CalcBulgeVertexes(r: &mut Renderer, ds: *mut deformStage_t) {
+    let mut st = addr_of!(r.tess.texCoords) as *const f32;
+    let mut xyz = addr_of_mut!(r.tess.xyz) as *mut f32;
+    let mut normal = addr_of_mut!(r.tess.normal) as *mut f32;
 
-    let now = backEnd.refdef.time as f32 * (*ds).bulgeSpeed * 0.001f32;
+    let now = r.backEnd.refdef.time as f32 * (*ds).bulgeSpeed * 0.001f32;
 
     let mut i = 0;
-    while i < tess.numVertexes {
+    while i < r.tess.numVertexes {
         let off = c_ftoi((FUNCTABLE_SIZE as f64 / (M_PI * 2.0)) as f32 * (*st * (*ds).bulgeWidth + now));
 
-        let scale = tr.sinTable[(off & FUNCTABLE_MASK) as usize] * (*ds).bulgeHeight;
+        let scale = r.tr.sinTable[(off & FUNCTABLE_MASK) as usize] * (*ds).bulgeHeight;
 
         *xyz += *normal * scale;
         *xyz.add(1) += *normal.add(1) * scale;
@@ -212,12 +217,13 @@ pub(crate) unsafe fn RB_CalcBulgeVertexes(ds: *mut deformStage_t) {
 
 /// RB_CalcMoveVertexes: a deformation that can move an entire surface
 /// along a wave path
-pub(crate) unsafe fn RB_CalcMoveVertexes(ds: *mut deformStage_t) {
+pub(crate) unsafe fn RB_CalcMoveVertexes(r: &mut Renderer, ds: *mut deformStage_t) {
     let mut offset = [0f32; 3];
 
-    let table = TableForFunc((*ds).deformationWave.func);
+    let table = TableForFunc(r, (*ds).deformationWave.func);
 
     let scale = WAVEVALUE(
+        r,
         table,
         (*ds).deformationWave.base,
         (*ds).deformationWave.amplitude,
@@ -227,9 +233,9 @@ pub(crate) unsafe fn RB_CalcMoveVertexes(ds: *mut deformStage_t) {
 
     VectorScale(&(*ds).moveVector, scale, &mut offset);
 
-    let mut xyz = addr_of_mut!(tess.xyz) as *mut f32;
+    let mut xyz = addr_of_mut!(r.tess.xyz) as *mut f32;
     let mut i = 0;
-    while i < tess.numVertexes {
+    while i < r.tess.numVertexes {
         VectorAdd(xyz, &offset, xyz);
         i += 1;
         xyz = xyz.add(4);
@@ -237,7 +243,7 @@ pub(crate) unsafe fn RB_CalcMoveVertexes(ds: *mut deformStage_t) {
 }
 
 /// DeformText: change a polygon into a bunch of text polygons
-pub(crate) unsafe fn DeformText(text: *const c_char) {
+pub(crate) unsafe fn DeformText(r: &mut Renderer, text: *const c_char) {
     let mut origin = [0f32; 3];
     let mut width = [0f32; 3];
     let mut height = [0f32; 3];
@@ -247,19 +253,19 @@ pub(crate) unsafe fn DeformText(text: *const c_char) {
     height[0] = 0.0;
     height[1] = 0.0;
     height[2] = -1.0;
-    CrossProduct(addr_of_mut!(tess.normal[0]), &height, &mut width);
+    CrossProduct(addr_of_mut!(r.tess.normal[0]), &height, &mut width);
 
     // find the midpoint of the box
     VectorClear(&mut mid);
     let mut bottom = 999999f32;
     let mut top = -999999f32;
     for i in 0..4 {
-        VectorAdd(addr_of_mut!(tess.xyz[i]), addr_of_mut!(mid), addr_of_mut!(mid));
-        if tess.xyz[i][2] < bottom {
-            bottom = tess.xyz[i][2];
+        VectorAdd(addr_of_mut!(r.tess.xyz[i]), addr_of_mut!(mid), addr_of_mut!(mid));
+        if r.tess.xyz[i][2] < bottom {
+            bottom = r.tess.xyz[i][2];
         }
-        if tess.xyz[i][2] > top {
-            top = tess.xyz[i][2];
+        if r.tess.xyz[i][2] > top {
+            top = r.tess.xyz[i][2];
         }
     }
     VectorScale(&mid, 0.25f32, &mut origin);
@@ -276,8 +282,8 @@ pub(crate) unsafe fn DeformText(text: *const c_char) {
     VectorMA(addr_of_mut!(origin), len.wrapping_sub(1) as f32, &width, addr_of_mut!(origin));
 
     // clear the shader indexes
-    tess.numIndexes = 0;
-    tess.numVertexes = 0;
+    r.tess.numIndexes = 0;
+    r.tess.numVertexes = 0;
 
     color[0] = 255;
     color[1] = 255;
@@ -298,6 +304,7 @@ pub(crate) unsafe fn DeformText(text: *const c_char) {
             let size = 0.0625f32;
 
             RB_AddQuadStampExt(
+                r,
                 origin.as_mut_ptr(),
                 width.as_mut_ptr(),
                 height.as_mut_ptr(),
@@ -312,15 +319,15 @@ pub(crate) unsafe fn DeformText(text: *const c_char) {
     }
 }
 
-unsafe fn GlobalVectorToLocal(in_: *const f32, out: *mut f32) {
-    *out = DotProduct(in_, &backEnd.or.axis[0]);
-    *out.add(1) = DotProduct(in_, &backEnd.or.axis[1]);
-    *out.add(2) = DotProduct(in_, &backEnd.or.axis[2]);
+unsafe fn GlobalVectorToLocal(r: &mut Renderer, in_: *const f32, out: *mut f32) {
+    *out = DotProduct(in_, &r.backEnd.or.axis[0]);
+    *out.add(1) = DotProduct(in_, &r.backEnd.or.axis[1]);
+    *out.add(2) = DotProduct(in_, &r.backEnd.or.axis[2]);
 }
 
 /// AutospriteDeform: assuming all the triangles for this shader are
 /// independent quads, rebuild them as forward facing sprites
-unsafe fn AutospriteDeform() {
+unsafe fn AutospriteDeform(r: &mut Renderer) {
     let mut mid = [0f32; 3];
     let mut delta = [0f32; 3];
     let mut left = [0f32; 3];
@@ -328,29 +335,29 @@ unsafe fn AutospriteDeform() {
     let mut leftDir = [0f32; 3];
     let mut upDir = [0f32; 3];
 
-    if tess.numVertexes & 3 != 0 {
-        ri_printf!(PRINT_WARNING, "Autosprite shader %s had odd vertex count", (*tess.shader).name.as_ptr());
+    if r.tess.numVertexes & 3 != 0 {
+        ri_printf!(PRINT_WARNING, "Autosprite shader %s had odd vertex count", (*r.tess.shader).name.as_ptr());
     }
-    if tess.numIndexes != (tess.numVertexes >> 2).wrapping_mul(6) {
-        ri_printf!(PRINT_WARNING, "Autosprite shader %s had odd index count", (*tess.shader).name.as_ptr());
+    if r.tess.numIndexes != (r.tess.numVertexes >> 2).wrapping_mul(6) {
+        ri_printf!(PRINT_WARNING, "Autosprite shader %s had odd index count", (*r.tess.shader).name.as_ptr());
     }
 
-    let oldVerts = tess.numVertexes;
-    tess.numVertexes = 0;
-    tess.numIndexes = 0;
+    let oldVerts = r.tess.numVertexes;
+    r.tess.numVertexes = 0;
+    r.tess.numIndexes = 0;
 
-    if backEnd.currentEntity != addr_of_mut!(tr.worldEntity) {
-        GlobalVectorToLocal(backEnd.viewParms.or.axis[1].as_ptr(), leftDir.as_mut_ptr());
-        GlobalVectorToLocal(backEnd.viewParms.or.axis[2].as_ptr(), upDir.as_mut_ptr());
+    if r.backEnd.currentEntity != addr_of_mut!(r.tr.worldEntity) {
+        GlobalVectorToLocal(r, r.backEnd.viewParms.or.axis[1].as_ptr(), leftDir.as_mut_ptr());
+        GlobalVectorToLocal(r, r.backEnd.viewParms.or.axis[2].as_ptr(), upDir.as_mut_ptr());
     } else {
-        VectorCopy(&backEnd.viewParms.or.axis[1], &mut leftDir);
-        VectorCopy(&backEnd.viewParms.or.axis[2], &mut upDir);
+        VectorCopy(&r.backEnd.viewParms.or.axis[1], &mut leftDir);
+        VectorCopy(&r.backEnd.viewParms.or.axis[2], &mut upDir);
     }
 
     let mut i = 0;
     while i < oldVerts {
         // find the midpoint
-        let xyz = addr_of_mut!(tess.xyz[i as usize]) as *mut f32;
+        let xyz = addr_of_mut!(r.tess.xyz[i as usize]) as *mut f32;
 
         mid[0] = 0.25f32 * (*xyz + *xyz.add(4) + *xyz.add(8) + *xyz.add(12));
         mid[1] = 0.25f32 * (*xyz.add(1) + *xyz.add(5) + *xyz.add(9) + *xyz.add(13));
@@ -362,13 +369,13 @@ unsafe fn AutospriteDeform() {
         VectorScale(&leftDir, radius, &mut left);
         VectorScale(&upDir, radius, &mut up);
 
-        if backEnd.viewParms.isMirror != 0 {
+        if r.backEnd.viewParms.isMirror != 0 {
             VectorSubtract(addr_of_mut!(vec3_origin), addr_of_mut!(left), addr_of_mut!(left));
         }
 
         // compensate for scale in the axes if necessary
-        if (*backEnd.currentEntity).e.nonNormalizedAxes != 0 {
-            let mut axisLength = VectorLength(&(*backEnd.currentEntity).e.axis[0]);
+        if (*r.backEnd.currentEntity).e.nonNormalizedAxes != 0 {
+            let mut axisLength = VectorLength(&(*r.backEnd.currentEntity).e.axis[0]);
             if axisLength == 0.0 {
                 axisLength = 0.0;
             } else {
@@ -378,35 +385,37 @@ unsafe fn AutospriteDeform() {
             VectorScale(addr_of_mut!(up), axisLength, addr_of_mut!(up));
         }
 
+        let colors = addr_of_mut!(r.tess.vertexColors[i as usize]) as *mut byte;
         RB_AddQuadStamp(
+            r,
             mid.as_mut_ptr(),
             left.as_mut_ptr(),
             up.as_mut_ptr(),
-            addr_of_mut!(tess.vertexColors[i as usize]) as *mut byte,
+            colors,
         );
         i += 4;
     }
 }
 
 /// Autosprite2Deform's edges of a quad
-pub(crate) static mut edgeVerts: [[c_int; 2]; 6] = [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]];
+pub(crate) static edgeVerts: [[c_int; 2]; 6] = [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]];
 
 /// Autosprite2Deform: pivot a rectangular quad along the center of its
 /// long axis
-unsafe fn Autosprite2Deform() {
+unsafe fn Autosprite2Deform(r: &mut Renderer) {
     let mut forward = [0f32; 3];
 
-    if tess.numVertexes & 3 != 0 {
-        ri_printf!(PRINT_WARNING, "Autosprite2 shader %s had odd vertex count", (*tess.shader).name.as_ptr());
+    if r.tess.numVertexes & 3 != 0 {
+        ri_printf!(PRINT_WARNING, "Autosprite2 shader %s had odd vertex count", (*r.tess.shader).name.as_ptr());
     }
-    if tess.numIndexes != (tess.numVertexes >> 2).wrapping_mul(6) {
-        ri_printf!(PRINT_WARNING, "Autosprite2 shader %s had odd index count", (*tess.shader).name.as_ptr());
+    if r.tess.numIndexes != (r.tess.numVertexes >> 2).wrapping_mul(6) {
+        ri_printf!(PRINT_WARNING, "Autosprite2 shader %s had odd index count", (*r.tess.shader).name.as_ptr());
     }
 
-    if backEnd.currentEntity != addr_of_mut!(tr.worldEntity) {
-        GlobalVectorToLocal(backEnd.viewParms.or.axis[0].as_ptr(), forward.as_mut_ptr());
+    if r.backEnd.currentEntity != addr_of_mut!(r.tr.worldEntity) {
+        GlobalVectorToLocal(r, r.backEnd.viewParms.or.axis[0].as_ptr(), forward.as_mut_ptr());
     } else {
-        VectorCopy(&backEnd.viewParms.or.axis[0], &mut forward);
+        VectorCopy(&r.backEnd.viewParms.or.axis[0], &mut forward);
     }
 
     // this is a lot of work for two triangles...
@@ -414,7 +423,7 @@ unsafe fn Autosprite2Deform() {
     // the shader abstraction
     let mut i: c_int = 0;
     let mut indexes: c_int = 0;
-    while i < tess.numVertexes {
+    while i < r.tess.numVertexes {
         let mut lengths = [0f32; 2];
         let mut nums = [0 as c_int; 2];
         let mut mid = [[0f32; 3]; 2];
@@ -424,7 +433,7 @@ unsafe fn Autosprite2Deform() {
         let mut v2: *mut f32;
 
         // find the midpoint
-        let xyz = addr_of_mut!(tess.xyz[i as usize]) as *mut f32;
+        let xyz = addr_of_mut!(r.tess.xyz[i as usize]) as *mut f32;
 
         // identify the two shortest edges
         nums[0] = 0;
@@ -479,8 +488,8 @@ unsafe fn Autosprite2Deform() {
             // is used to determine direction of projection
             let mut k: c_int = 0;
             while k < 5 {
-                if tess.indexes[(indexes + k) as usize] == i.wrapping_add(edgeVerts[nums[j] as usize][0]) as glIndex_t
-                    && tess.indexes[(indexes + k + 1) as usize]
+                if r.tess.indexes[(indexes + k) as usize] == i.wrapping_add(edgeVerts[nums[j] as usize][0]) as glIndex_t
+                    && r.tess.indexes[(indexes + k + 1) as usize]
                         == i.wrapping_add(edgeVerts[nums[j] as usize][1]) as glIndex_t
                 {
                     break;
@@ -501,23 +510,23 @@ unsafe fn Autosprite2Deform() {
     }
 }
 
-pub(crate) unsafe fn RB_DeformTessGeometry() {
+pub(crate) unsafe fn RB_DeformTessGeometry(r: &mut Renderer) {
     let mut i = 0;
-    while i < (*tess.shader).numDeforms {
-        let ds = addr_of_mut!((*tess.shader).deforms[i as usize]);
+    while i < (*r.tess.shader).numDeforms {
+        let ds = addr_of_mut!((*r.tess.shader).deforms[i as usize]);
 
         match (*ds).deformation {
             DEFORM_NONE => {}
-            DEFORM_NORMALS => RB_CalcDeformNormals(ds),
-            DEFORM_WAVE => RB_CalcDeformVertexes(ds),
-            DEFORM_BULGE => RB_CalcBulgeVertexes(ds),
-            DEFORM_MOVE => RB_CalcMoveVertexes(ds),
-            DEFORM_PROJECTION_SHADOW => RB_ProjectionShadowDeform(),
-            DEFORM_AUTOSPRITE => AutospriteDeform(),
-            DEFORM_AUTOSPRITE2 => Autosprite2Deform(),
+            DEFORM_NORMALS => RB_CalcDeformNormals(r, ds),
+            DEFORM_WAVE => RB_CalcDeformVertexes(r, ds),
+            DEFORM_BULGE => RB_CalcBulgeVertexes(r, ds),
+            DEFORM_MOVE => RB_CalcMoveVertexes(r, ds),
+            DEFORM_PROJECTION_SHADOW => RB_ProjectionShadowDeform(r),
+            DEFORM_AUTOSPRITE => AutospriteDeform(r),
+            DEFORM_AUTOSPRITE2 => Autosprite2Deform(r),
             DEFORM_TEXT0 | DEFORM_TEXT1 | DEFORM_TEXT2 | DEFORM_TEXT3 | DEFORM_TEXT4 | DEFORM_TEXT5
             | DEFORM_TEXT6 | DEFORM_TEXT7 => {
-                DeformText(backEnd.refdef.text[((*ds).deformation - DEFORM_TEXT0) as usize].as_ptr());
+                DeformText(r, r.backEnd.refdef.text[((*ds).deformation - DEFORM_TEXT0) as usize].as_ptr());
             }
             _ => {}
         }
@@ -533,78 +542,78 @@ COLORS
 ====================================================================
 */
 
-pub(crate) unsafe fn RB_CalcColorFromEntity(dstColors: *mut c_uchar) {
+pub(crate) unsafe fn RB_CalcColorFromEntity(r: &mut Renderer, dstColors: *mut c_uchar) {
     let mut pColors = dstColors as *mut c_int;
 
-    if backEnd.currentEntity.is_null() {
+    if r.backEnd.currentEntity.is_null() {
         return;
     }
 
-    let c = (addr_of!((*backEnd.currentEntity).e.shaderRGBA) as *const c_int).read_unaligned();
+    let c = (addr_of!((*r.backEnd.currentEntity).e.shaderRGBA) as *const c_int).read_unaligned();
 
-    for _ in 0..tess.numVertexes {
+    for _ in 0..r.tess.numVertexes {
         pColors.write_unaligned(c);
         pColors = pColors.add(1);
     }
 }
 
-pub(crate) unsafe fn RB_CalcColorFromOneMinusEntity(dstColors: *mut c_uchar) {
+pub(crate) unsafe fn RB_CalcColorFromOneMinusEntity(r: &mut Renderer, dstColors: *mut c_uchar) {
     let mut pColors = dstColors as *mut c_int;
     // four bytes: the C's array has three and writes the fourth past it
     let mut invModulate = [0u8; 4];
 
-    if backEnd.currentEntity.is_null() {
+    if r.backEnd.currentEntity.is_null() {
         return;
     }
 
-    let e = &(*backEnd.currentEntity).e;
+    let e = &(*r.backEnd.currentEntity).e;
     invModulate[0] = 255u8.wrapping_sub(e.shaderRGBA[0]);
     invModulate[1] = 255u8.wrapping_sub(e.shaderRGBA[1]);
     invModulate[2] = 255u8.wrapping_sub(e.shaderRGBA[2]);
     invModulate[3] = 255u8.wrapping_sub(e.shaderRGBA[3]); // this trashes alpha, but the AGEN block fixes it
 
-    for _ in 0..tess.numVertexes {
+    for _ in 0..r.tess.numVertexes {
         pColors.write_unaligned(i32::from_ne_bytes(invModulate));
         pColors = pColors.add(1);
     }
 }
 
-pub(crate) unsafe fn RB_CalcAlphaFromEntity(mut dstColors: *mut c_uchar) {
-    if backEnd.currentEntity.is_null() {
+pub(crate) unsafe fn RB_CalcAlphaFromEntity(r: &mut Renderer, mut dstColors: *mut c_uchar) {
+    if r.backEnd.currentEntity.is_null() {
         return;
     }
 
     dstColors = dstColors.add(3);
 
-    for _ in 0..tess.numVertexes {
-        *dstColors = (*backEnd.currentEntity).e.shaderRGBA[3];
+    for _ in 0..r.tess.numVertexes {
+        *dstColors = (*r.backEnd.currentEntity).e.shaderRGBA[3];
         dstColors = dstColors.add(4);
     }
 }
 
-pub(crate) unsafe fn RB_CalcAlphaFromOneMinusEntity(mut dstColors: *mut c_uchar) {
-    if backEnd.currentEntity.is_null() {
+pub(crate) unsafe fn RB_CalcAlphaFromOneMinusEntity(r: &mut Renderer, mut dstColors: *mut c_uchar) {
+    if r.backEnd.currentEntity.is_null() {
         return;
     }
 
     dstColors = dstColors.add(3);
 
-    for _ in 0..tess.numVertexes {
-        *dstColors = 0xffu8.wrapping_sub((*backEnd.currentEntity).e.shaderRGBA[3]);
+    for _ in 0..r.tess.numVertexes {
+        *dstColors = 0xffu8.wrapping_sub((*r.backEnd.currentEntity).e.shaderRGBA[3]);
         dstColors = dstColors.add(4);
     }
 }
 
-pub(crate) unsafe fn RB_CalcWaveColor(wf: *const waveForm_t, dstColors: *mut c_uchar) {
+pub(crate) unsafe fn RB_CalcWaveColor(r: &mut Renderer, wf: *const waveForm_t, dstColors: *mut c_uchar) {
     let mut glow: f32;
     let mut colors = dstColors as *mut c_int;
     let mut color = [0u8; 4];
 
     if (*wf).func == GF_NOISE {
         glow = (*wf).base
-            + R_NoiseGet4f(0.0, 0.0, 0.0, (tess.shaderTime + (*wf).phase) * (*wf).frequency) * (*wf).amplitude;
+            + R_NoiseGet4f(r, 0.0, 0.0, 0.0, (r.tess.shaderTime + (*wf).phase) * (*wf).frequency) * (*wf).amplitude;
     } else {
-        glow = EvalWaveForm(wf) * tr.identityLight;
+        glow = EvalWaveForm(r, wf) * r.tr.identityLight;
     }
 
     if glow < 0.0 {
@@ -620,18 +629,18 @@ pub(crate) unsafe fn RB_CalcWaveColor(wf: *const waveForm_t, dstColors: *mut c_u
     color[3] = 255;
     v = i32::from_ne_bytes(color);
 
-    for _ in 0..tess.numVertexes {
+    for _ in 0..r.tess.numVertexes {
         colors.write_unaligned(v);
         colors = colors.add(1);
     }
 }
 
-pub(crate) unsafe fn RB_CalcWaveAlpha(wf: *const waveForm_t, mut dstColors: *mut c_uchar) {
-    let glow = EvalWaveFormClamped(wf);
+pub(crate) unsafe fn RB_CalcWaveAlpha(r: &mut Renderer, wf: *const waveForm_t, mut dstColors: *mut c_uchar) {
+    let glow = EvalWaveFormClamped(r, wf);
 
     let v = c_ftoi(255.0 * glow);
 
-    for _ in 0..tess.numVertexes {
+    for _ in 0..r.tess.numVertexes {
         *dstColors.add(3) = v as u8;
         dstColors = dstColors.add(4);
     }
@@ -644,16 +653,16 @@ fn mul_byte(c: u8, f: f32) -> u8 {
     c_ftoi(c as f32 * f) as u8
 }
 
-pub(crate) unsafe fn RB_CalcModulateColorsByFog(mut colors: *mut c_uchar) {
+pub(crate) unsafe fn RB_CalcModulateColorsByFog(r: &mut Renderer, mut colors: *mut c_uchar) {
     let mut texCoords = [[0f32; 2]; SHADER_MAX_VERTEXES as usize];
 
     // calculate texcoords so we can derive density
     // this is not wasted, because it would only have
     // been previously called if the surface was opaque
-    RB_CalcFogTexCoords(addr_of_mut!(texCoords) as *mut f32);
+    RB_CalcFogTexCoords(r, addr_of_mut!(texCoords) as *mut f32);
 
-    for i in 0..tess.numVertexes as usize {
-        let f = (1.0 - R_FogFactor(texCoords[i][0], texCoords[i][1]) as f64) as f32;
+    for i in 0..r.tess.numVertexes as usize {
+        let f = (1.0 - R_FogFactor(r, texCoords[i][0], texCoords[i][1]) as f64) as f32;
         *colors = mul_byte(*colors, f);
         *colors.add(1) = mul_byte(*colors.add(1), f);
         *colors.add(2) = mul_byte(*colors.add(2), f);
@@ -661,31 +670,31 @@ pub(crate) unsafe fn RB_CalcModulateColorsByFog(mut colors: *mut c_uchar) {
     }
 }
 
-pub(crate) unsafe fn RB_CalcModulateAlphasByFog(mut colors: *mut c_uchar) {
+pub(crate) unsafe fn RB_CalcModulateAlphasByFog(r: &mut Renderer, mut colors: *mut c_uchar) {
     let mut texCoords = [[0f32; 2]; SHADER_MAX_VERTEXES as usize];
 
     // calculate texcoords so we can derive density
     // this is not wasted, because it would only have
     // been previously called if the surface was opaque
-    RB_CalcFogTexCoords(addr_of_mut!(texCoords) as *mut f32);
+    RB_CalcFogTexCoords(r, addr_of_mut!(texCoords) as *mut f32);
 
-    for i in 0..tess.numVertexes as usize {
-        let f = (1.0 - R_FogFactor(texCoords[i][0], texCoords[i][1]) as f64) as f32;
+    for i in 0..r.tess.numVertexes as usize {
+        let f = (1.0 - R_FogFactor(r, texCoords[i][0], texCoords[i][1]) as f64) as f32;
         *colors.add(3) = mul_byte(*colors.add(3), f);
         colors = colors.add(4);
     }
 }
 
-pub(crate) unsafe fn RB_CalcModulateRGBAsByFog(mut colors: *mut c_uchar) {
+pub(crate) unsafe fn RB_CalcModulateRGBAsByFog(r: &mut Renderer, mut colors: *mut c_uchar) {
     let mut texCoords = [[0f32; 2]; SHADER_MAX_VERTEXES as usize];
 
     // calculate texcoords so we can derive density
     // this is not wasted, because it would only have
     // been previously called if the surface was opaque
-    RB_CalcFogTexCoords(addr_of_mut!(texCoords) as *mut f32);
+    RB_CalcFogTexCoords(r, addr_of_mut!(texCoords) as *mut f32);
 
-    for i in 0..tess.numVertexes as usize {
-        let f = (1.0 - R_FogFactor(texCoords[i][0], texCoords[i][1]) as f64) as f32;
+    for i in 0..r.tess.numVertexes as usize {
+        let f = (1.0 - R_FogFactor(r, texCoords[i][0], texCoords[i][1]) as f64) as f32;
         *colors = mul_byte(*colors, f);
         *colors.add(1) = mul_byte(*colors.add(1), f);
         *colors.add(2) = mul_byte(*colors.add(2), f);
@@ -705,7 +714,7 @@ TEX COORDS
 /// RB_CalcFogTexCoords: to do the clipped fog plane really correctly, we
 /// should use projected textures, but I don't trust the drivers and it
 /// doesn't fit our shader data.
-pub(crate) unsafe fn RB_CalcFogTexCoords(mut st: *mut f32) {
+pub(crate) unsafe fn RB_CalcFogTexCoords(r: &mut Renderer, mut st: *mut f32) {
     let mut s: f32;
     let mut t: f32;
     let eyeT: f32;
@@ -715,14 +724,14 @@ pub(crate) unsafe fn RB_CalcFogTexCoords(mut st: *mut f32) {
     // uninitialised in the C when the fog has no surface (see the module doc)
     let mut fogDepthVector = [0f32; 4];
 
-    let fog = (*tr.world).fogs.add(tess.fogNum as usize);
+    let fog = (*r.tr.world).fogs.add(r.tess.fogNum as usize);
 
     // all fogging distance is based on world Z units
-    VectorSubtract(&backEnd.or.origin, &backEnd.viewParms.or.origin, &mut local);
-    fogDistanceVector[0] = -backEnd.or.modelMatrix[2];
-    fogDistanceVector[1] = -backEnd.or.modelMatrix[6];
-    fogDistanceVector[2] = -backEnd.or.modelMatrix[10];
-    fogDistanceVector[3] = DotProduct(&local, &backEnd.viewParms.or.axis[0]);
+    VectorSubtract(&r.backEnd.or.origin, &r.backEnd.viewParms.or.origin, &mut local);
+    fogDistanceVector[0] = -r.backEnd.or.modelMatrix[2];
+    fogDistanceVector[1] = -r.backEnd.or.modelMatrix[6];
+    fogDistanceVector[2] = -r.backEnd.or.modelMatrix[10];
+    fogDistanceVector[3] = DotProduct(&local, &r.backEnd.viewParms.or.axis[0]);
 
     // scale the fog vectors based on the fog's thickness
     fogDistanceVector[0] *= (*fog).tcScale;
@@ -733,13 +742,13 @@ pub(crate) unsafe fn RB_CalcFogTexCoords(mut st: *mut f32) {
     // rotate the gradient vector for this orientation
     if (*fog).hasSurface != 0 {
         let sf = &(*fog).surface;
-        let ax = &backEnd.or.axis;
+        let ax = &r.backEnd.or.axis;
         fogDepthVector[0] = sf[0] * ax[0][0] + sf[1] * ax[0][1] + sf[2] * ax[0][2];
         fogDepthVector[1] = sf[0] * ax[1][0] + sf[1] * ax[1][1] + sf[2] * ax[1][2];
         fogDepthVector[2] = sf[0] * ax[2][0] + sf[1] * ax[2][1] + sf[2] * ax[2][2];
-        fogDepthVector[3] = -sf[3] + DotProduct(&backEnd.or.origin, sf);
+        fogDepthVector[3] = -sf[3] + DotProduct(&r.backEnd.or.origin, sf);
 
-        eyeT = DotProduct(&backEnd.or.viewOrigin, &fogDepthVector) + fogDepthVector[3];
+        eyeT = DotProduct(&r.backEnd.or.viewOrigin, &fogDepthVector) + fogDepthVector[3];
     } else {
         eyeT = 1.0; // non-surface fog always has eye inside
     }
@@ -756,8 +765,8 @@ pub(crate) unsafe fn RB_CalcFogTexCoords(mut st: *mut f32) {
     fogDistanceVector[3] = (fogDistanceVector[3] as f64 + 1.0 / 512.0) as f32;
 
     // calculate density for each point
-    let mut v = addr_of_mut!(tess.xyz) as *mut f32;
-    for _ in 0..tess.numVertexes {
+    let mut v = addr_of_mut!(r.tess.xyz) as *mut f32;
+    for _ in 0..r.tess.numVertexes {
         // calculate the length in fog
         s = DotProduct(v, &fogDistanceVector) + fogDistanceVector[3];
         t = DotProduct(v, &fogDepthVector) + fogDepthVector[3];
@@ -784,15 +793,15 @@ pub(crate) unsafe fn RB_CalcFogTexCoords(mut st: *mut f32) {
     }
 }
 
-pub(crate) unsafe fn RB_CalcEnvironmentTexCoords(mut st: *mut f32) {
+pub(crate) unsafe fn RB_CalcEnvironmentTexCoords(r: &mut Renderer, mut st: *mut f32) {
     let mut viewer = [0f32; 3];
     let mut reflected = [0f32; 3];
 
-    let mut v = addr_of_mut!(tess.xyz) as *mut f32;
-    let mut normal = addr_of_mut!(tess.normal) as *mut f32;
+    let mut v = addr_of_mut!(r.tess.xyz) as *mut f32;
+    let mut normal = addr_of_mut!(r.tess.normal) as *mut f32;
 
-    for _ in 0..tess.numVertexes {
-        VectorSubtract(&backEnd.or.viewOrigin, v, &mut viewer);
+    for _ in 0..r.tess.numVertexes {
+        VectorSubtract(&r.backEnd.or.viewOrigin, v, &mut viewer);
         VectorNormalizeFast(&mut viewer);
 
         let d = DotProduct(normal, &viewer);
@@ -809,34 +818,34 @@ pub(crate) unsafe fn RB_CalcEnvironmentTexCoords(mut st: *mut f32) {
     }
 }
 
-pub(crate) unsafe fn RB_CalcTurbulentTexCoords(wf: *const waveForm_t, mut st: *mut f32) {
-    let now = (*wf).phase + tess.shaderTime * (*wf).frequency;
+pub(crate) unsafe fn RB_CalcTurbulentTexCoords(r: &mut Renderer, wf: *const waveForm_t, mut st: *mut f32) {
+    let now = (*wf).phase + r.tess.shaderTime * (*wf).frequency;
 
-    for i in 0..tess.numVertexes as usize {
+    for i in 0..r.tess.numVertexes as usize {
         let s = *st;
         let t = *st.add(1);
 
         let i0 = c_dtoi(
-            ((tess.xyz[i][0] + tess.xyz[i][2]) as f64 * 1.0 / 128.0 * 0.125 + now as f64) * FUNCTABLE_SIZE as f64,
+            ((r.tess.xyz[i][0] + r.tess.xyz[i][2]) as f64 * 1.0 / 128.0 * 0.125 + now as f64) * FUNCTABLE_SIZE as f64,
         ) & FUNCTABLE_MASK;
-        *st = s + tr.sinTable[i0 as usize] * (*wf).amplitude;
-        let i1 = c_dtoi((tess.xyz[i][1] as f64 * 1.0 / 128.0 * 0.125 + now as f64) * FUNCTABLE_SIZE as f64)
+        *st = s + r.tr.sinTable[i0 as usize] * (*wf).amplitude;
+        let i1 = c_dtoi((r.tess.xyz[i][1] as f64 * 1.0 / 128.0 * 0.125 + now as f64) * FUNCTABLE_SIZE as f64)
             & FUNCTABLE_MASK;
-        *st.add(1) = t + tr.sinTable[i1 as usize] * (*wf).amplitude;
+        *st.add(1) = t + r.tr.sinTable[i1 as usize] * (*wf).amplitude;
         st = st.add(2);
     }
 }
 
-pub(crate) unsafe fn RB_CalcScaleTexCoords(scale: *const f32, mut st: *mut f32) {
-    for _ in 0..tess.numVertexes {
+pub(crate) unsafe fn RB_CalcScaleTexCoords(r: &mut Renderer, scale: *const f32, mut st: *mut f32) {
+    for _ in 0..r.tess.numVertexes {
         *st *= *scale;
         *st.add(1) *= *scale.add(1);
         st = st.add(2);
     }
 }
 
-pub(crate) unsafe fn RB_CalcScrollTexCoords(scrollSpeed: *const f32, mut st: *mut f32) {
-    let timeScale = tess.shaderTime;
+pub(crate) unsafe fn RB_CalcScrollTexCoords(r: &mut Renderer, scrollSpeed: *const f32, mut st: *mut f32) {
+    let timeScale = r.tess.shaderTime;
 
     let mut adjustedScrollS = *scrollSpeed * timeScale;
     let mut adjustedScrollT = *scrollSpeed.add(1) * timeScale;
@@ -846,15 +855,15 @@ pub(crate) unsafe fn RB_CalcScrollTexCoords(scrollSpeed: *const f32, mut st: *mu
     adjustedScrollS = (adjustedScrollS as f64 - (adjustedScrollS as f64).floor()) as f32;
     adjustedScrollT = (adjustedScrollT as f64 - (adjustedScrollT as f64).floor()) as f32;
 
-    for _ in 0..tess.numVertexes {
+    for _ in 0..r.tess.numVertexes {
         *st += adjustedScrollS;
         *st.add(1) += adjustedScrollT;
         st = st.add(2);
     }
 }
 
-pub(crate) unsafe fn RB_CalcTransformTexCoords(tmi: *const texModInfo_t, mut st: *mut f32) {
-    for _ in 0..tess.numVertexes {
+pub(crate) unsafe fn RB_CalcTransformTexCoords(r: &mut Renderer, tmi: *const texModInfo_t, mut st: *mut f32) {
+    for _ in 0..r.tess.numVertexes {
         let s = *st;
         let t = *st.add(1);
 
@@ -864,15 +873,15 @@ pub(crate) unsafe fn RB_CalcTransformTexCoords(tmi: *const texModInfo_t, mut st:
     }
 }
 
-pub(crate) unsafe fn RB_CalcRotateTexCoords(degsPerSecond: f32, st: *mut f32) {
-    let timeScale = tess.shaderTime;
+pub(crate) unsafe fn RB_CalcRotateTexCoords(r: &mut Renderer, degsPerSecond: f32, st: *mut f32) {
+    let timeScale = r.tess.shaderTime;
     let mut tmi: texModInfo_t = zeroed();
 
     let degs = -degsPerSecond * timeScale;
     let index = c_ftoi(degs * (FUNCTABLE_SIZE as f32 / 360.0f32));
 
-    let sinValue = tr.sinTable[(index & FUNCTABLE_MASK) as usize];
-    let cosValue = tr.sinTable[(index.wrapping_add(FUNCTABLE_SIZE / 4) & FUNCTABLE_MASK) as usize];
+    let sinValue = r.tr.sinTable[(index & FUNCTABLE_MASK) as usize];
+    let cosValue = r.tr.sinTable[(index.wrapping_add(FUNCTABLE_SIZE / 4) & FUNCTABLE_MASK) as usize];
 
     tmi.matrix[0][0] = cosValue;
     tmi.matrix[1][0] = -sinValue;
@@ -882,27 +891,27 @@ pub(crate) unsafe fn RB_CalcRotateTexCoords(degsPerSecond: f32, st: *mut f32) {
     tmi.matrix[1][1] = cosValue;
     tmi.translate[1] = (0.5 - 0.5 * sinValue as f64 - 0.5 * cosValue as f64) as f32;
 
-    RB_CalcTransformTexCoords(&tmi, st);
+    RB_CalcTransformTexCoords(r, &tmi, st);
 }
 
 /// RB_CalcSpecularAlpha's light position
-pub(crate) static mut lightOrigin: vec3_t = [-960.0, 1980.0, 96.0]; // FIXME: track dynamically
+pub(crate) static lightOrigin: vec3_t = [-960.0, 1980.0, 96.0]; // FIXME: track dynamically
 
 /// RB_CalcSpecularAlpha: calculates specular coefficient and places it in
 /// the alpha channel
-pub(crate) unsafe fn RB_CalcSpecularAlpha(mut alphas: *mut c_uchar) {
+pub(crate) unsafe fn RB_CalcSpecularAlpha(r: &mut Renderer, mut alphas: *mut c_uchar) {
     let mut viewer = [0f32; 3];
     let mut reflected = [0f32; 3];
     let mut lightDir = [0f32; 3];
 
-    let mut v = addr_of_mut!(tess.xyz) as *mut f32;
-    let mut normal = addr_of_mut!(tess.normal) as *mut f32;
+    let mut v = addr_of_mut!(r.tess.xyz) as *mut f32;
+    let mut normal = addr_of_mut!(r.tess.normal) as *mut f32;
 
     alphas = alphas.add(3);
 
-    let numVertexes = tess.numVertexes;
+    let numVertexes = r.tess.numVertexes;
     for _ in 0..numVertexes {
-        VectorSubtract(addr_of_mut!(lightOrigin), v, &mut lightDir);
+        VectorSubtract(addr_of!(lightOrigin) as *const f32, v, &mut lightDir);
         VectorNormalizeFast(&mut lightDir);
 
         // calculate the specular color
@@ -914,7 +923,7 @@ pub(crate) unsafe fn RB_CalcSpecularAlpha(mut alphas: *mut c_uchar) {
         reflected[1] = *normal.add(1) * 2.0 * d - lightDir[1];
         reflected[2] = *normal.add(2) * 2.0 * d - lightDir[2];
 
-        VectorSubtract(&backEnd.or.viewOrigin, v, &mut viewer);
+        VectorSubtract(&r.backEnd.or.viewOrigin, v, &mut viewer);
         let ilength = Q_rsqrt(DotProduct(&viewer, &viewer));
         let mut l = DotProduct(&reflected, &viewer);
         l *= ilength;
@@ -939,21 +948,21 @@ pub(crate) unsafe fn RB_CalcSpecularAlpha(mut alphas: *mut c_uchar) {
 }
 
 /// RB_CalcDiffuseColor: the basic vertex lighting calc
-pub(crate) unsafe fn RB_CalcDiffuseColor(colors: *mut c_uchar) {
+pub(crate) unsafe fn RB_CalcDiffuseColor(r: &mut Renderer, colors: *mut c_uchar) {
     let mut ambientLight = [0f32; 3];
     let mut lightDir = [0f32; 3];
     let mut directedLight = [0f32; 3];
 
-    let ent = backEnd.currentEntity;
+    let ent = r.backEnd.currentEntity;
     let ambientLightInt = (*ent).ambientLightInt;
     VectorCopy(&(*ent).ambientLight, &mut ambientLight);
     VectorCopy(&(*ent).directedLight, &mut directedLight);
     VectorCopy(&(*ent).lightDir, &mut lightDir);
 
-    let mut v = addr_of_mut!(tess.xyz) as *mut f32;
-    let mut normal = addr_of_mut!(tess.normal) as *mut f32;
+    let mut v = addr_of_mut!(r.tess.xyz) as *mut f32;
+    let mut normal = addr_of_mut!(r.tess.normal) as *mut f32;
 
-    let numVertexes = tess.numVertexes;
+    let numVertexes = r.tess.numVertexes;
     let mut i: c_int = 0;
     while i < numVertexes {
         let iu = i as usize;

@@ -21,6 +21,8 @@ use super::oracle;
 use super::oracle::{SIDE_C, SIDE_RUST};
 use q3renderer::types::*;
 
+// shader_t's stage iterator is a Rust fn pointer (never called through the C's)
+#[allow(improper_ctypes)]
 extern "C" {
     pub fn ref_R_FindShader(name: *const c_char, lightmapIndex: c_int, mipRawImage: qboolean) -> *mut shader_t;
     pub fn ref_R_FindShaderByName(name: *const c_char) -> *mut shader_t;
@@ -59,14 +61,42 @@ extern "C" {
     fn ref_RB_StageIteratorLightmappedMultitexture();
 }
 
-/// The Rust port's functions (the same signatures).
-pub use q3renderer::tr_image::{
-    GL_TextureMode, R_CreateImage, R_FindImageFile, R_GammaCorrect, R_LightScaleTexture, R_LoadImage, R_SetColorMappings,
-    R_SumOfUsedImages, R_GetSkinByHandle, SaveJPG,
-};
-pub use q3renderer::tr_shader::{
-    RE_RegisterShaderFromImage, RE_RegisterShaderLightMap, R_FindShader, R_FindShaderByName, R_RemapShader,
-};
+/// The Rust port's functions with the C's signatures: each takes the
+/// renderer, as an entry point does.
+#[allow(unused_imports)]
+pub use port::*;
+#[allow(unused_imports)]
+pub use q3renderer::tr_image::{R_LoadImage, SaveJPG};
+
+pub mod port {
+    use q3renderer::tr_image as i;
+    use q3renderer::tr_main::R;
+    use q3renderer::tr_shader as s;
+    use q3renderer::types::*;
+    use std::ffi::{c_char, c_int, c_uint};
+
+    macro_rules! port {
+        ($($m:ident::$f:ident($($a:ident: $t:ty),*) $(-> $ret:ty)?;)*) => {
+            $(pub unsafe fn $f($($a: $t),*) $(-> $ret)? { $m::$f(R.get(), $($a),*) })*
+        };
+    }
+    port! {
+        i::GL_TextureMode(string: *const c_char);
+        i::R_CreateImage(name: *const c_char, pic: *const byte, w: c_int, h: c_int, mipmap: qboolean, allowPicmip: qboolean, wrap: c_int) -> *mut image_t;
+        i::R_FindImageFile(name: *const c_char, mipmap: qboolean, allowPicmip: qboolean, wrap: c_int) -> *mut image_t;
+        i::R_GammaCorrect(buffer: *mut byte, size: c_int);
+        i::R_LightScaleTexture(data: *mut c_uint, w: c_int, h: c_int, only_gamma: qboolean);
+        i::R_SetColorMappings();
+        i::R_SumOfUsedImages() -> c_int;
+        i::R_GetSkinByHandle(h: qhandle_t) -> *mut skin_t;
+        s::RE_RegisterShaderFromImage(name: *const c_char, lightmapIndex: c_int, image: *mut image_t, mipRawImage: qboolean) -> qhandle_t;
+        s::RE_RegisterShaderLightMap(name: *const c_char, lightmapIndex: c_int) -> qhandle_t;
+        s::R_FindShader(name: *const c_char, lightmapIndex: c_int, mipRawImage: qboolean) -> *mut shader_t;
+        s::R_FindShaderByName(name: *const c_char) -> *mut shader_t;
+        s::R_RemapShader(a: *const c_char, b: *const c_char, t: *const c_char);
+        s::R_GetShaderByHandle(h: qhandle_t) -> *mut shader_t;
+    }
+}
 
 // ---------------------------------------------------------------- files
 
@@ -158,7 +188,7 @@ pub fn install_fs(missionpack: bool) {
 // ---------------------------------------------------------------- state
 
 fn rust_tr() -> *mut trGlobals_t {
-    unsafe { std::ptr::addr_of_mut!(q3renderer::tr_main::tr) }
+    unsafe { std::ptr::addr_of_mut!((*q3renderer::tr_main::R.as_ptr()).tr) }
 }
 
 fn c_tr() -> *mut trGlobals_t {
@@ -413,7 +443,7 @@ unsafe fn dead_commands(r: &Side, c: &Side) -> Option<(usize, usize)> {
         let used = (*(p as *const backEndData_t)).commands.used.max(0) as usize;
         Some((cmds - s.hunk, used))
     };
-    let (ro, ru) = at(q3renderer::tr_backend::backEndData[0], r)?;
+    let (ro, ru) = at((*q3renderer::tr_main::R.as_ptr()).backEndData[0], r)?;
     let (co, cu) = at(ref_backEndData[0], c)?;
     if ro != co {
         return None;

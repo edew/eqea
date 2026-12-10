@@ -16,8 +16,9 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
+use crate::tr_main::Renderer;
 use crate::tr_init::{r_ambientScale, r_debugLight, r_directedScale};
-use crate::tr_main::tr;
+
 use q3shared::q_math::{VectorNormalize, VectorNormalize2};
 
 const DLIGHT_AT_RADIUS: c_int = 16;
@@ -42,13 +43,13 @@ pub(crate) unsafe fn R_TransformDlights(count: c_int, mut dl: *mut dlight_t, or:
 }
 
 /// R_DlightBmodel: determine which dynamic lights may effect this bmodel
-pub(crate) unsafe fn R_DlightBmodel(bmodel: *mut bmodel_t) {
+pub(crate) unsafe fn R_DlightBmodel(r: &mut Renderer, bmodel: *mut bmodel_t) {
     // transform all the lights
-    R_TransformDlights(tr.refdef.num_dlights, tr.refdef.dlights, addr_of_mut!(tr.or));
+    R_TransformDlights(r.tr.refdef.num_dlights, r.tr.refdef.dlights, addr_of_mut!(r.tr.or));
 
     let mut mask: c_int = 0;
-    for i in 0..tr.refdef.num_dlights {
-        let dl = tr.refdef.dlights.offset(i as isize);
+    for i in 0..r.tr.refdef.num_dlights {
+        let dl = r.tr.refdef.dlights.offset(i as isize);
 
         // see if the point is close enough to the bounds to matter
         let mut j = 0;
@@ -69,7 +70,7 @@ pub(crate) unsafe fn R_DlightBmodel(bmodel: *mut bmodel_t) {
         mask |= 1 << i;
     }
 
-    (*tr.currentEntity).needDlights = (mask != 0) as qboolean;
+    (*r.tr.currentEntity).needDlights = (mask != 0) as qboolean;
 
     // set the dlight bits in all the surfaces
     for i in 0..(*bmodel).numSurfaces {
@@ -93,14 +94,14 @@ LIGHT SAMPLING
 =============================================================================
 */
 
-unsafe fn R_SetupEntityLightingGrid(ent: *mut trRefEntity_t) {
+unsafe fn R_SetupEntityLightingGrid(r: &mut Renderer, ent: *mut trRefEntity_t) {
     let mut lightOrigin = [0f32; 3];
     let mut pos = [0 as c_int; 3];
     let mut frac = [0f32; 3];
     let mut gridStep = [0 as c_int; 3];
     let mut direction = [0f32; 3];
     let mut totalFactor: f32;
-    let world = tr.world;
+    let world = r.tr.world;
 
     if (*ent).e.renderfx & RF_LIGHTING_ORIGIN != 0 {
         // seperate lightOrigins are needed so an object that is
@@ -184,9 +185,9 @@ unsafe fn R_SetupEntityLightingGrid(ent: *mut trRefEntity_t) {
         // decode Y as sin( lat ) * sin( long )
         // decode Z as cos( long )
 
-        normal[0] = tr.sinTable[((lat + (FUNCTABLE_SIZE / 4)) & FUNCTABLE_MASK) as usize] * tr.sinTable[lng as usize];
-        normal[1] = tr.sinTable[lat as usize] * tr.sinTable[lng as usize];
-        normal[2] = tr.sinTable[((lng + (FUNCTABLE_SIZE / 4)) & FUNCTABLE_MASK) as usize];
+        normal[0] = r.tr.sinTable[((lat + (FUNCTABLE_SIZE / 4)) & FUNCTABLE_MASK) as usize] * r.tr.sinTable[lng as usize];
+        normal[1] = r.tr.sinTable[lat as usize] * r.tr.sinTable[lng as usize];
+        normal[2] = r.tr.sinTable[((lng + (FUNCTABLE_SIZE / 4)) & FUNCTABLE_MASK) as usize];
 
         VectorMA(direction.as_mut_ptr(), factor, &normal, direction.as_mut_ptr());
     }
@@ -227,7 +228,7 @@ unsafe fn LogLight(ent: *mut trRefEntity_t) {
 
 /// R_SetupEntityLighting: calculates all the lighting values that will be
 /// used by the Calc_* functions
-pub(crate) unsafe fn R_SetupEntityLighting(refdef: *const trRefdef_t, ent: *mut trRefEntity_t) {
+pub(crate) unsafe fn R_SetupEntityLighting(r: &mut Renderer, refdef: *const trRefdef_t, ent: *mut trRefEntity_t) {
     let mut power: f32;
     let mut dir = [0f32; 3];
     let mut d: f32;
@@ -253,25 +254,25 @@ pub(crate) unsafe fn R_SetupEntityLighting(refdef: *const trRefdef_t, ent: *mut 
     }
 
     // if NOWORLDMODEL, only use dynamic lights (menu system, etc)
-    if (*refdef).rdflags & RDF_NOWORLDMODEL == 0 && !(*tr.world).lightGridData.is_null() {
-        R_SetupEntityLightingGrid(ent);
+    if (*refdef).rdflags & RDF_NOWORLDMODEL == 0 && !(*r.tr.world).lightGridData.is_null() {
+        R_SetupEntityLightingGrid(r, ent);
     } else {
-        let v = tr.identityLight * 150.0f32;
+        let v = r.tr.identityLight * 150.0f32;
         (*ent).ambientLight[2] = v;
         (*ent).ambientLight[1] = v;
         (*ent).ambientLight[0] = v;
         (*ent).directedLight[2] = v;
         (*ent).directedLight[1] = v;
         (*ent).directedLight[0] = v;
-        VectorCopy(&tr.sunDirection, &mut (*ent).lightDir);
+        VectorCopy(&r.tr.sunDirection, &mut (*ent).lightDir);
     }
 
     // bonus items and view weapons have a fixed minimum add
     {
         // give everything a minimum light add
-        (*ent).ambientLight[0] += tr.identityLight * 32.0f32;
-        (*ent).ambientLight[1] += tr.identityLight * 32.0f32;
-        (*ent).ambientLight[2] += tr.identityLight * 32.0f32;
+        (*ent).ambientLight[0] += r.tr.identityLight * 32.0f32;
+        (*ent).ambientLight[1] += r.tr.identityLight * 32.0f32;
+        (*ent).ambientLight[2] += r.tr.identityLight * 32.0f32;
     }
 
     //
@@ -297,8 +298,8 @@ pub(crate) unsafe fn R_SetupEntityLighting(refdef: *const trRefdef_t, ent: *mut 
 
     // clamp ambient
     for i in 0..3 {
-        if (*ent).ambientLight[i] > tr.identityLightByte as f32 {
-            (*ent).ambientLight[i] = tr.identityLightByte as f32;
+        if (*ent).ambientLight[i] > r.tr.identityLightByte as f32 {
+            (*ent).ambientLight[i] = r.tr.identityLightByte as f32;
         }
     }
 
@@ -320,7 +321,8 @@ pub(crate) unsafe fn R_SetupEntityLighting(refdef: *const trRefdef_t, ent: *mut 
     (*ent).lightDir[2] = DotProduct(&lightDir, &(*ent).e.axis[2]);
 }
 
-pub(crate) unsafe extern "C" fn R_LightForPoint(
+pub(crate) unsafe fn R_LightForPoint(
+    r: &mut Renderer,
     point: *mut vec_t,
     ambientLight: *mut vec_t,
     directedLight: *mut vec_t,
@@ -329,19 +331,19 @@ pub(crate) unsafe extern "C" fn R_LightForPoint(
     let mut ent: trRefEntity_t;
 
     // with no world the C dereferences NULL (see the module doc)
-    if tr.world.is_null() {
+    if r.tr.world.is_null() {
         return qfalse as c_int;
     }
 
     // bk010103 - this segfaults with -nolight maps
-    if (*tr.world).lightGridData.is_null() {
+    if (*r.tr.world).lightGridData.is_null() {
         return qfalse as c_int;
     }
 
     ent = zeroed();
     Com_Memset(addr_of_mut!(ent) as *mut c_void, 0, size_of::<trRefEntity_t>());
     VectorCopy(point, &mut ent.e.origin);
-    R_SetupEntityLightingGrid(&mut ent);
+    R_SetupEntityLightingGrid(r, &mut ent);
     VectorCopy(&ent.ambientLight, ambientLight);
     VectorCopy(&ent.directedLight, directedLight);
     VectorCopy(&ent.lightDir, lightDir);

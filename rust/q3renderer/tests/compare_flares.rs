@@ -15,12 +15,20 @@ use common::*;
 use std::ffi::{c_int, c_void};
 
 extern "C" {
-    fn RB_AddFlare(surface: *mut c_void, fogNum: c_int, point: *mut f32, color: *mut f32, normal: *mut f32);
-    fn RB_AddDlightFlares();
-    fn RB_RenderFlares();
     fn ref_RB_AddFlare(surface: *mut c_void, fogNum: c_int, point: *mut f32, color: *mut f32, normal: *mut f32);
     fn ref_RB_AddDlightFlares();
     fn ref_RB_RenderFlares();
+}
+
+// the port's, taking the renderer as an entry point does
+unsafe extern "C" fn rust_add(surface: *mut c_void, fog_num: c_int, point: *mut f32, color: *mut f32, normal: *mut f32) {
+    q3renderer::tr_flares::RB_AddFlare(q3renderer::tr_main::R.get(), surface, fog_num, point, color, normal)
+}
+unsafe extern "C" fn rust_dlight() {
+    q3renderer::tr_flares::RB_AddDlightFlares(q3renderer::tr_main::R.get())
+}
+unsafe extern "C" fn rust_render() {
+    q3renderer::tr_flares::RB_RenderFlares(q3renderer::tr_main::R.get())
 }
 
 #[test]
@@ -53,7 +61,7 @@ fn flares() {
         r.each(&format!("flares {round}"), |side| unsafe {
             let (add, dl, render): (unsafe extern "C" fn(*mut c_void, c_int, *mut f32, *mut f32, *mut f32), unsafe extern "C" fn(), unsafe extern "C" fn()) =
                 if side == SIDE_RUST {
-                    (RB_AddFlare, RB_AddDlightFlares, RB_RenderFlares)
+                    (rust_add, rust_dlight, rust_render)
                 } else {
                     (ref_RB_AddFlare, ref_RB_AddDlightFlares, ref_RB_RenderFlares)
                 };

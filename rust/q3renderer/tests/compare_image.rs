@@ -612,7 +612,7 @@ fn hardware_gamma_ramp() {
                 ref_R_SetColorMappings();
             }
         });
-        let tr = unsafe { &*std::ptr::addr_of!(q3renderer::tr_main::tr) };
+        let tr = unsafe { &(*q3renderer::tr_main::R.as_ptr()).tr };
         assert_eq!((tr.overbrightBits, tr.identityLight), (ob, 1.0 / (1 << ob) as f32), "fullscreen {full}");
         // the ramp, through R_GammaCorrect, which maps bytes with it
         let want: Vec<u8> = (0..256).map(want).collect();

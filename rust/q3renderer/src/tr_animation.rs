@@ -11,37 +11,38 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
-use crate::tr_backend::backEnd;
-use crate::tr_main::{R_AddDrawSurf, tr};
-use crate::tr_shade::tess;
+use crate::tr_main::Renderer;
+
+use crate::tr_main::{R_AddDrawSurf};
+
 use crate::tr_shader::R_GetShaderByHandle;
 use crate::tr_surface::RB_CheckOverflow;
 
-pub(crate) unsafe fn R_AddAnimSurfaces(_ent: *mut trRefEntity_t) {
-    let header: *mut md4Header_t = (*tr.currentModel).md4;
+pub(crate) unsafe fn R_AddAnimSurfaces(r: &mut Renderer, _ent: *mut trRefEntity_t) {
+    let header: *mut md4Header_t = (*r.tr.currentModel).md4;
     let lod = (header as *mut byte).offset((*header).ofsLODs as isize) as *mut md4LOD_t;
 
     let mut surface = (lod as *mut byte).offset((*lod).ofsSurfaces as isize) as *mut md4Surface_t;
     let mut i = 0;
     while i < (*lod).numSurfaces {
-        let shader = R_GetShaderByHandle((*surface).shaderIndex);
-        R_AddDrawSurf(surface as *mut c_void as *mut surfaceType_t, shader, 0 /*fogNum*/, qfalse as c_int);
+        let shader = R_GetShaderByHandle(r, (*surface).shaderIndex);
+        R_AddDrawSurf(r, surface as *mut c_void as *mut surfaceType_t, shader, 0 /*fogNum*/, qfalse as c_int);
         surface = (surface as *mut byte).offset((*surface).ofsEnd as isize) as *mut md4Surface_t;
         i += 1;
     }
 }
 
-pub(crate) unsafe extern "C" fn RB_SurfaceAnim(surface: *mut md4Surface_t) {
+pub(crate) unsafe fn RB_SurfaceAnim(r: &mut Renderer, surface: *mut md4Surface_t) {
     let frontlerp: f32;
     let backlerp: f32;
     let mut bones: [md4Bone_t; MD4_MAX_BONES as usize] = zeroed();
     let bonePtr: *mut md4Bone_t;
 
-    if (*backEnd.currentEntity).e.oldframe == (*backEnd.currentEntity).e.frame {
+    if (*r.backEnd.currentEntity).e.oldframe == (*r.backEnd.currentEntity).e.frame {
         backlerp = 0.0;
         frontlerp = 1.0;
     } else {
-        backlerp = (*backEnd.currentEntity).e.backlerp;
+        backlerp = (*r.backEnd.currentEntity).e.backlerp;
         frontlerp = 1.0f32 - backlerp;
     }
     let header = (surface as *mut byte).offset((*surface).ofsHeader as isize) as *mut md4Header_t;
@@ -51,24 +52,24 @@ pub(crate) unsafe extern "C" fn RB_SurfaceAnim(surface: *mut md4Surface_t) {
         .wrapping_add((*header).numBones.wrapping_mul(size_of::<md4Bone_t>() as c_int));
 
     let frame = (header as *mut byte).offset(
-        (*header).ofsFrames.wrapping_add((*backEnd.currentEntity).e.frame.wrapping_mul(frameSize)) as isize,
+        (*header).ofsFrames.wrapping_add((*r.backEnd.currentEntity).e.frame.wrapping_mul(frameSize)) as isize,
     ) as *mut md4Frame_t;
     let oldFrame = (header as *mut byte).offset(
-        (*header).ofsFrames.wrapping_add((*backEnd.currentEntity).e.oldframe.wrapping_mul(frameSize)) as isize,
+        (*header).ofsFrames.wrapping_add((*r.backEnd.currentEntity).e.oldframe.wrapping_mul(frameSize)) as isize,
     ) as *mut md4Frame_t;
 
-    RB_CheckOverflow((*surface).numVerts, (*surface).numTriangles.wrapping_mul(3));
+    RB_CheckOverflow(r, (*surface).numVerts, (*surface).numTriangles.wrapping_mul(3));
 
     let triangles = (surface as *mut byte).offset((*surface).ofsTriangles as isize) as *mut c_int;
     let indexes = (*surface).numTriangles.wrapping_mul(3);
-    let baseIndex = tess.numIndexes;
-    let baseVertex = tess.numVertexes;
+    let baseIndex = r.tess.numIndexes;
+    let baseVertex = r.tess.numVertexes;
     let mut j = 0;
     while j < indexes {
-        tess.indexes[(baseIndex + j) as usize] = baseIndex.wrapping_add(*triangles.offset(j as isize)) as glIndex_t;
+        r.tess.indexes[(baseIndex + j) as usize] = baseIndex.wrapping_add(*triangles.offset(j as isize)) as glIndex_t;
         j += 1;
     }
-    tess.numIndexes += indexes;
+    r.tess.numIndexes += indexes;
 
     //
     // lerp all the needed bones
@@ -122,16 +123,16 @@ pub(crate) unsafe extern "C" fn RB_SurfaceAnim(surface: *mut md4Surface_t) {
         }
 
         let n = (baseVertex + j) as usize;
-        tess.xyz[n][0] = tempVert[0];
-        tess.xyz[n][1] = tempVert[1];
-        tess.xyz[n][2] = tempVert[2];
+        r.tess.xyz[n][0] = tempVert[0];
+        r.tess.xyz[n][1] = tempVert[1];
+        r.tess.xyz[n][2] = tempVert[2];
 
-        tess.normal[n][0] = tempNormal[0];
-        tess.normal[n][1] = tempNormal[1];
-        tess.normal[n][2] = tempNormal[2];
+        r.tess.normal[n][0] = tempNormal[0];
+        r.tess.normal[n][1] = tempNormal[1];
+        r.tess.normal[n][2] = tempNormal[2];
 
-        tess.texCoords[n][0][0] = (*v).texCoords[0];
-        tess.texCoords[n][0][1] = (*v).texCoords[1];
+        r.tess.texCoords[n][0][0] = (*v).texCoords[0];
+        r.tess.texCoords[n][0][1] = (*v).texCoords[1];
 
         // FIXME
         // This makes TFC's skeletons work.  Shouldn't be necessary anymore, but left
@@ -141,5 +142,5 @@ pub(crate) unsafe extern "C" fn RB_SurfaceAnim(surface: *mut md4Surface_t) {
         j += 1;
     }
 
-    tess.numVertexes += (*surface).numVerts;
+    r.tess.numVertexes += (*surface).numVerts;
 }

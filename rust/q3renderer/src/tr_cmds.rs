@@ -10,13 +10,14 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
-use crate::tr_backend::{RB_ExecuteRenderCommands, backEnd, backEndData};
+use crate::tr_main::Renderer;
+use crate::tr_backend::{RB_ExecuteRenderCommands};
 use crate::tr_image::{GL_TextureMode, R_SetColorMappings, R_SumOfUsedImages};
 use crate::tr_init::{
     glConfig, glState, r_drawBuffer, r_gamma, r_ignoreGLErrors, r_measureOverdraw, r_shadows,
     r_skipBackEnd, r_speeds, r_textureMode,
 };
-use crate::tr_main::tr;
+
 use crate::tr_scene::R_ToggleSmpFrame;
 use crate::tr_shader::R_GetShaderByHandle;
 use q3shared::q_shared::Q_stricmp;
@@ -26,11 +27,11 @@ use q3shared::q_shared::Q_stricmp;
 R_PerformanceCounters
 =====================
 */
-pub(crate) unsafe fn R_PerformanceCounters() {
+pub(crate) unsafe fn R_PerformanceCounters(r: &mut Renderer) {
     if r_speeds.get().integer() == 0 {
         // clear the counters even if we aren't printing
-        Com_Memset(addr_of_mut!(tr.pc) as *mut c_void, 0, size_of::<frontEndCounters_t>());
-        Com_Memset(addr_of_mut!(backEnd.pc) as *mut c_void, 0, size_of::<backEndCounters_t>());
+        Com_Memset(addr_of_mut!(r.tr.pc) as *mut c_void, 0, size_of::<frontEndCounters_t>());
+        Com_Memset(addr_of_mut!(r.backEnd.pc) as *mut c_void, 0, size_of::<backEndCounters_t>());
         return;
     }
 
@@ -38,63 +39,63 @@ pub(crate) unsafe fn R_PerformanceCounters() {
         ri_printf!(
             PRINT_ALL,
             "%i/%i shaders/surfs %i leafs %i verts %i/%i tris %.2f mtex %.2f dc\n",
-            backEnd.pc.c_shaders,
-            backEnd.pc.c_surfaces,
-            tr.pc.c_leafs,
-            backEnd.pc.c_vertexes,
-            backEnd.pc.c_indexes / 3,
-            backEnd.pc.c_totalIndexes / 3,
-            (R_SumOfUsedImages() as f32 / 1000000.0f32) as f64,
-            (backEnd.pc.c_overDraw / glConfig.vidWidth.wrapping_mul(glConfig.vidHeight) as f32) as f64
+            r.backEnd.pc.c_shaders,
+            r.backEnd.pc.c_surfaces,
+            r.tr.pc.c_leafs,
+            r.backEnd.pc.c_vertexes,
+            r.backEnd.pc.c_indexes / 3,
+            r.backEnd.pc.c_totalIndexes / 3,
+            (R_SumOfUsedImages(r) as f32 / 1000000.0f32) as f64,
+            (r.backEnd.pc.c_overDraw / glConfig.vidWidth.wrapping_mul(glConfig.vidHeight) as f32) as f64
         );
     } else if r_speeds.get().integer() == 2 {
         ri_printf!(
             PRINT_ALL,
             "(patch) %i sin %i sclip  %i sout %i bin %i bclip %i bout\n",
-            tr.pc.c_sphere_cull_patch_in,
-            tr.pc.c_sphere_cull_patch_clip,
-            tr.pc.c_sphere_cull_patch_out,
-            tr.pc.c_box_cull_patch_in,
-            tr.pc.c_box_cull_patch_clip,
-            tr.pc.c_box_cull_patch_out
+            r.tr.pc.c_sphere_cull_patch_in,
+            r.tr.pc.c_sphere_cull_patch_clip,
+            r.tr.pc.c_sphere_cull_patch_out,
+            r.tr.pc.c_box_cull_patch_in,
+            r.tr.pc.c_box_cull_patch_clip,
+            r.tr.pc.c_box_cull_patch_out
         );
         ri_printf!(
             PRINT_ALL,
             "(md3) %i sin %i sclip  %i sout %i bin %i bclip %i bout\n",
-            tr.pc.c_sphere_cull_md3_in,
-            tr.pc.c_sphere_cull_md3_clip,
-            tr.pc.c_sphere_cull_md3_out,
-            tr.pc.c_box_cull_md3_in,
-            tr.pc.c_box_cull_md3_clip,
-            tr.pc.c_box_cull_md3_out
+            r.tr.pc.c_sphere_cull_md3_in,
+            r.tr.pc.c_sphere_cull_md3_clip,
+            r.tr.pc.c_sphere_cull_md3_out,
+            r.tr.pc.c_box_cull_md3_in,
+            r.tr.pc.c_box_cull_md3_clip,
+            r.tr.pc.c_box_cull_md3_out
         );
     } else if r_speeds.get().integer() == 3 {
-        ri_printf!(PRINT_ALL, "viewcluster: %i\n", tr.viewCluster);
+        ri_printf!(PRINT_ALL, "viewcluster: %i\n", r.tr.viewCluster);
     } else if r_speeds.get().integer() == 4 {
-        if backEnd.pc.c_dlightVertexes != 0 {
+        if r.backEnd.pc.c_dlightVertexes != 0 {
             ri_printf!(
                 PRINT_ALL,
                 "dlight srf:%i  culled:%i  verts:%i  tris:%i\n",
-                tr.pc.c_dlightSurfaces,
-                tr.pc.c_dlightSurfacesCulled,
-                backEnd.pc.c_dlightVertexes,
-                backEnd.pc.c_dlightIndexes / 3
+                r.tr.pc.c_dlightSurfaces,
+                r.tr.pc.c_dlightSurfacesCulled,
+                r.backEnd.pc.c_dlightVertexes,
+                r.backEnd.pc.c_dlightIndexes / 3
             );
         }
     } else if r_speeds.get().integer() == 5 {
-        ri_printf!(PRINT_ALL, "zFar: %.0f\n", tr.viewParms.zFar as f64);
+        ri_printf!(PRINT_ALL, "zFar: %.0f\n", r.tr.viewParms.zFar as f64);
     } else if r_speeds.get().integer() == 6 {
         ri_printf!(
             PRINT_ALL,
             "flare adds:%i tests:%i renders:%i\n",
-            backEnd.pc.c_flareAdds,
-            backEnd.pc.c_flareTests,
-            backEnd.pc.c_flareRenders
+            r.backEnd.pc.c_flareAdds,
+            r.backEnd.pc.c_flareTests,
+            r.backEnd.pc.c_flareRenders
         );
     }
 
-    Com_Memset(addr_of_mut!(tr.pc) as *mut c_void, 0, size_of::<frontEndCounters_t>());
-    Com_Memset(addr_of_mut!(backEnd.pc) as *mut c_void, 0, size_of::<backEndCounters_t>());
+    Com_Memset(addr_of_mut!(r.tr.pc) as *mut c_void, 0, size_of::<frontEndCounters_t>());
+    Com_Memset(addr_of_mut!(r.backEnd.pc) as *mut c_void, 0, size_of::<backEndCounters_t>());
 }
 
 /*
@@ -102,8 +103,8 @@ pub(crate) unsafe fn R_PerformanceCounters() {
 R_IssueRenderCommands
 ====================
 */
-pub(crate) unsafe fn R_IssueRenderCommands(runPerformanceCounters: qboolean) {
-    let cmdList: *mut renderCommandList_t = addr_of_mut!((*backEndData[0]).commands);
+pub(crate) unsafe fn R_IssueRenderCommands(r: &mut Renderer, runPerformanceCounters: qboolean) {
+    let cmdList: *mut renderCommandList_t = addr_of_mut!((*r.backEndData[0]).commands);
     // add an end-of-list command
     ((*cmdList).cmds.as_mut_ptr().add((*cmdList).used as usize) as *mut c_int).write_unaligned(RC_END_OF_LIST as c_int);
 
@@ -111,12 +112,12 @@ pub(crate) unsafe fn R_IssueRenderCommands(runPerformanceCounters: qboolean) {
     (*cmdList).used = 0;
 
     if runPerformanceCounters != 0 {
-        R_PerformanceCounters();
+        R_PerformanceCounters(r);
     }
 
     // actually start the commands going
     if r_skipBackEnd.get().integer() == 0 {
-        RB_ExecuteRenderCommands((*cmdList).cmds.as_ptr() as *const c_void);
+        RB_ExecuteRenderCommands(r, (*cmdList).cmds.as_ptr() as *const c_void);
     }
 }
 
@@ -127,11 +128,11 @@ R_SyncRenderThread
 Issue any pending commands (there is no render thread to wait for).
 ====================
 */
-pub(crate) unsafe fn R_SyncRenderThread() {
-    if tr.registered == 0 {
+pub(crate) unsafe fn R_SyncRenderThread(r: &mut Renderer) {
+    if r.tr.registered == 0 {
         return;
     }
-    R_IssueRenderCommands(qfalse);
+    R_IssueRenderCommands(r, qfalse);
 }
 
 // R_GetCommandBuffer pads relative to cmds, RB_ExecuteRenderCommands to an
@@ -150,8 +151,8 @@ R_GetCommandBuffer
 make sure there is enough command space.
 ============
 */
-pub(crate) unsafe fn R_GetCommandBuffer(mut bytes: c_int) -> *mut c_void {
-    let cmdList: *mut renderCommandList_t = addr_of_mut!((*backEndData[0]).commands);
+pub(crate) unsafe fn R_GetCommandBuffer(r: &mut Renderer, mut bytes: c_int) -> *mut c_void {
+    let cmdList: *mut renderCommandList_t = addr_of_mut!((*r.backEndData[0]).commands);
     // Keep every command aligned for its pointers; RB_ExecuteRenderCommands
     // skips the same padding. This relies on cmds itself being aligned.
     bytes = PAD(bytes as usize, size_of::<*mut c_void>()) as c_int;
@@ -176,8 +177,8 @@ R_AddDrawSurfCmd
 
 =============
 */
-pub(crate) unsafe fn R_AddDrawSurfCmd(drawSurfs: *mut drawSurf_t, numDrawSurfs: c_int) {
-    let cmd = R_GetCommandBuffer(size_of::<drawSurfsCommand_t>() as c_int) as *mut drawSurfsCommand_t;
+pub(crate) unsafe fn R_AddDrawSurfCmd(r: &mut Renderer, drawSurfs: *mut drawSurf_t, numDrawSurfs: c_int) {
+    let cmd = R_GetCommandBuffer(r, size_of::<drawSurfsCommand_t>() as c_int) as *mut drawSurfsCommand_t;
     if cmd.is_null() {
         return;
     }
@@ -186,8 +187,8 @@ pub(crate) unsafe fn R_AddDrawSurfCmd(drawSurfs: *mut drawSurf_t, numDrawSurfs: 
     (*cmd).drawSurfs = drawSurfs;
     (*cmd).numDrawSurfs = numDrawSurfs;
 
-    (*cmd).refdef = tr.refdef;
-    (*cmd).viewParms = tr.viewParms;
+    (*cmd).refdef = r.tr.refdef;
+    (*cmd).viewParms = r.tr.viewParms;
 }
 
 /*
@@ -197,13 +198,13 @@ RE_SetColor
 Passing NULL will set the color to white
 =============
 */
-static mut colorWhite: [f32; 4] = [1.0, 1.0, 1.0, 1.0];
+static colorWhite: [f32; 4] = [1.0, 1.0, 1.0, 1.0];
 
-pub(crate) unsafe extern "C" fn RE_SetColor(mut rgba: *const f32) {
-    if tr.registered == 0 {
+pub(crate) unsafe fn RE_SetColor(r: &mut Renderer, mut rgba: *const f32) {
+    if r.tr.registered == 0 {
         return;
     }
-    let cmd = R_GetCommandBuffer(size_of::<setColorCommand_t>() as c_int) as *mut setColorCommand_t;
+    let cmd = R_GetCommandBuffer(r, size_of::<setColorCommand_t>() as c_int) as *mut setColorCommand_t;
     if cmd.is_null() {
         return;
     }
@@ -223,7 +224,8 @@ pub(crate) unsafe extern "C" fn RE_SetColor(mut rgba: *const f32) {
 RE_StretchPic
 =============
 */
-pub(crate) unsafe extern "C" fn RE_StretchPic(
+pub(crate) unsafe fn RE_StretchPic(
+    r: &mut Renderer,
     x: f32,
     y: f32,
     w: f32,
@@ -234,15 +236,15 @@ pub(crate) unsafe extern "C" fn RE_StretchPic(
     t2: f32,
     hShader: qhandle_t,
 ) {
-    if tr.registered == 0 {
+    if r.tr.registered == 0 {
         return;
     }
-    let cmd = R_GetCommandBuffer(size_of::<stretchPicCommand_t>() as c_int) as *mut stretchPicCommand_t;
+    let cmd = R_GetCommandBuffer(r, size_of::<stretchPicCommand_t>() as c_int) as *mut stretchPicCommand_t;
     if cmd.is_null() {
         return;
     }
     (*cmd).commandId = RC_STRETCH_PIC as c_int;
-    (*cmd).shader = R_GetShaderByHandle(hShader);
+    (*cmd).shader = R_GetShaderByHandle(r, hShader);
     (*cmd).x = x;
     (*cmd).y = y;
     (*cmd).w = w;
@@ -261,14 +263,14 @@ If running in stereo, RE_BeginFrame will be called twice
 for each RE_EndFrame
 ====================
 */
-pub(crate) unsafe extern "C" fn RE_BeginFrame(stereoFrame: stereoFrame_t) {
-    if tr.registered == 0 {
+pub(crate) unsafe fn RE_BeginFrame(r: &mut Renderer, stereoFrame: stereoFrame_t) {
+    if r.tr.registered == 0 {
         return;
     }
     glState.finishCalled = qfalse;
 
-    tr.frameCount = tr.frameCount.wrapping_add(1);
-    tr.frameSceneNum = 0;
+    r.tr.frameCount = r.tr.frameCount.wrapping_add(1);
+    r.tr.frameSceneNum = 0;
 
     //
     // do overdraw measurement
@@ -287,7 +289,7 @@ pub(crate) unsafe extern "C" fn RE_BeginFrame(stereoFrame: stereoFrame_t) {
             ri!(Cvar_Set(cs!("r_measureOverdraw"), cs!("0")));
             r_measureOverdraw.get().set_modified(false);
         } else {
-            R_SyncRenderThread();
+            R_SyncRenderThread(r);
             qgl().Enable(GL_STENCIL_TEST);
             qgl().StencilMask(!0u32);
             qgl().ClearStencil(0);
@@ -298,7 +300,7 @@ pub(crate) unsafe extern "C" fn RE_BeginFrame(stereoFrame: stereoFrame_t) {
     } else {
         // this is only reached if it was on and is now off
         if r_measureOverdraw.get().modified() {
-            R_SyncRenderThread();
+            R_SyncRenderThread(r);
             qgl().Disable(GL_STENCIL_TEST);
         }
         r_measureOverdraw.get().set_modified(false);
@@ -308,8 +310,8 @@ pub(crate) unsafe extern "C" fn RE_BeginFrame(stereoFrame: stereoFrame_t) {
     // texturemode stuff
     //
     if r_textureMode.get().modified() {
-        R_SyncRenderThread();
-        GL_TextureMode(r_textureMode.get().string_ptr());
+        R_SyncRenderThread(r);
+        GL_TextureMode(r, r_textureMode.get().string_ptr());
         r_textureMode.get().set_modified(false);
     }
 
@@ -319,13 +321,13 @@ pub(crate) unsafe extern "C" fn RE_BeginFrame(stereoFrame: stereoFrame_t) {
     if r_gamma.get().modified() {
         r_gamma.get().set_modified(false);
 
-        R_SyncRenderThread();
-        R_SetColorMappings();
+        R_SyncRenderThread(r);
+        R_SetColorMappings(r);
     }
 
     // check for errors
     if r_ignoreGLErrors.get().integer() == 0 {
-        R_SyncRenderThread();
+        R_SyncRenderThread(r);
         let err = qgl().GetError();
         if err != GL_NO_ERROR {
             ri_error!(ERR_FATAL, "RE_BeginFrame() - glGetError() failed (0x%x)!\n", err);
@@ -335,7 +337,7 @@ pub(crate) unsafe extern "C" fn RE_BeginFrame(stereoFrame: stereoFrame_t) {
     //
     // draw buffer stuff
     //
-    let cmd = R_GetCommandBuffer(size_of::<drawBufferCommand_t>() as c_int) as *mut drawBufferCommand_t;
+    let cmd = R_GetCommandBuffer(r, size_of::<drawBufferCommand_t>() as c_int) as *mut drawBufferCommand_t;
     if cmd.is_null() {
         return;
     }
@@ -368,26 +370,26 @@ RE_EndFrame
 Returns the number of msec spent in the back end
 =============
 */
-pub(crate) unsafe extern "C" fn RE_EndFrame(frontEndMsec: *mut c_int, backEndMsec: *mut c_int) {
-    if tr.registered == 0 {
+pub(crate) unsafe fn RE_EndFrame(r: &mut Renderer, frontEndMsec: *mut c_int, backEndMsec: *mut c_int) {
+    if r.tr.registered == 0 {
         return;
     }
-    let cmd = R_GetCommandBuffer(size_of::<swapBuffersCommand_t>() as c_int) as *mut swapBuffersCommand_t;
+    let cmd = R_GetCommandBuffer(r, size_of::<swapBuffersCommand_t>() as c_int) as *mut swapBuffersCommand_t;
     if cmd.is_null() {
         return;
     }
     (*cmd).commandId = RC_SWAP_BUFFERS as c_int;
 
-    R_IssueRenderCommands(qtrue);
+    R_IssueRenderCommands(r, qtrue);
 
-    R_ToggleSmpFrame();
+    R_ToggleSmpFrame(r);
 
     if !frontEndMsec.is_null() {
-        *frontEndMsec = tr.frontEndMsec;
+        *frontEndMsec = r.tr.frontEndMsec;
     }
-    tr.frontEndMsec = 0;
+    r.tr.frontEndMsec = 0;
     if !backEndMsec.is_null() {
-        *backEndMsec = backEnd.pc.msec;
+        *backEndMsec = r.backEnd.pc.msec;
     }
-    backEnd.pc.msec = 0;
+    r.backEnd.pc.msec = 0;
 }

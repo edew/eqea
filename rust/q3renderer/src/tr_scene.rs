@@ -6,50 +6,63 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
-use crate::tr_backend::backEndData;
-use crate::tr_init::{
-    glConfig, max_polys, max_polyverts, r_dynamiclight, r_norefresh, r_vertexLight,
-};
-use crate::tr_main::{R_AddDrawSurf, R_RenderView, tr};
+use crate::tr_main::Renderer;
+
+use crate::tr_init::{glConfig, r_dynamiclight, r_norefresh, r_vertexLight};
+use crate::tr_main::{R_AddDrawSurf, R_RenderView};
 use crate::tr_shader::R_GetShaderByHandle;
 use q3shared::q_math::AddPointToBounds;
 
-pub(crate) static mut r_firstSceneDrawSurf: c_int = 0;
+/// tr_scene.c's file statics, in the [`Renderer`](crate::tr_main::Renderer).
+pub struct SceneState {
+    pub(crate) r_firstSceneDrawSurf: c_int,
+    pub(crate) r_numdlights: c_int,
+    pub(crate) r_firstSceneDlight: c_int,
+    pub(crate) r_numentities: c_int,
+    pub(crate) r_firstSceneEntity: c_int,
+    pub(crate) r_numpolys: c_int,
+    pub(crate) r_firstScenePoly: c_int,
+    pub(crate) r_numpolyverts: c_int,
+}
 
-pub(crate) static mut r_numdlights: c_int = 0;
-pub(crate) static mut r_firstSceneDlight: c_int = 0;
-
-pub(crate) static mut r_numentities: c_int = 0;
-pub(crate) static mut r_firstSceneEntity: c_int = 0;
-
-pub(crate) static mut r_numpolys: c_int = 0;
-pub(crate) static mut r_firstScenePoly: c_int = 0;
-
-pub(crate) static mut r_numpolyverts: c_int = 0;
+impl SceneState {
+    pub(crate) const fn new() -> Self {
+        SceneState {
+            r_firstSceneDrawSurf: 0,
+            r_numdlights: 0,
+            r_firstSceneDlight: 0,
+            r_numentities: 0,
+            r_firstSceneEntity: 0,
+            r_numpolys: 0,
+            r_firstScenePoly: 0,
+            r_numpolyverts: 0,
+        }
+    }
+}
 
 /// Start the next frame's commands and scenes. (With no render thread
 /// there is one set of buffers: tr.smpFrame stays 0.)
-pub(crate) unsafe fn R_ToggleSmpFrame() {
-    (*backEndData[0]).commands.used = 0;
+pub(crate) unsafe fn R_ToggleSmpFrame(r: &mut Renderer) {
+    (*r.backEndData[0]).commands.used = 0;
 
-    r_firstSceneDrawSurf = 0;
+    r.scene.r_firstSceneDrawSurf = 0;
 
-    r_numdlights = 0;
-    r_firstSceneDlight = 0;
+    r.scene.r_numdlights = 0;
+    r.scene.r_firstSceneDlight = 0;
 
-    r_numentities = 0;
-    r_firstSceneEntity = 0;
+    r.scene.r_numentities = 0;
+    r.scene.r_firstSceneEntity = 0;
 
-    r_numpolys = 0;
-    r_firstScenePoly = 0;
+    r.scene.r_numpolys = 0;
+    r.scene.r_firstScenePoly = 0;
 
-    r_numpolyverts = 0;
+    r.scene.r_numpolyverts = 0;
 }
 
-pub(crate) unsafe extern "C" fn RE_ClearScene() {
-    r_firstSceneDlight = r_numdlights;
-    r_firstSceneEntity = r_numentities;
-    r_firstScenePoly = r_numpolys;
+pub(crate) unsafe fn RE_ClearScene(r: &mut Renderer) {
+    r.scene.r_firstSceneDlight = r.scene.r_numdlights;
+    r.scene.r_firstSceneEntity = r.scene.r_numentities;
+    r.scene.r_firstScenePoly = r.scene.r_numpolys;
 }
 
 /*
@@ -62,23 +75,23 @@ DISCRETE POLYS
 
 /// R_AddPolygonSurfaces: adds all the scene's polys into this view's
 /// drawsurf list
-pub(crate) unsafe fn R_AddPolygonSurfaces() {
-    tr.currentEntityNum = ENTITYNUM_WORLD;
-    tr.shiftedEntityNum = tr.currentEntityNum << QSORT_ENTITYNUM_SHIFT;
+pub(crate) unsafe fn R_AddPolygonSurfaces(r: &mut Renderer) {
+    r.tr.currentEntityNum = ENTITYNUM_WORLD;
+    r.tr.shiftedEntityNum = r.tr.currentEntityNum << QSORT_ENTITYNUM_SHIFT;
 
-    let mut poly = tr.refdef.polys;
-    for _ in 0..tr.refdef.numPolys {
-        let sh = R_GetShaderByHandle((*poly).hShader);
-        R_AddDrawSurf(poly as *mut surfaceType_t, sh, (*poly).fogIndex, qfalse as c_int);
+    let mut poly = r.tr.refdef.polys;
+    for _ in 0..r.tr.refdef.numPolys {
+        let sh = R_GetShaderByHandle(r, (*poly).hShader);
+        R_AddDrawSurf(r, poly as *mut surfaceType_t, sh, (*poly).fogIndex, qfalse as c_int);
         poly = poly.add(1);
     }
 }
 
-pub(crate) unsafe extern "C" fn RE_AddPolyToScene(hShader: qhandle_t, numVerts: c_int, verts: *const polyVert_t, numPolys: c_int) {
+pub(crate) unsafe fn RE_AddPolyToScene(r: &mut Renderer, hShader: qhandle_t, numVerts: c_int, verts: *const polyVert_t, numPolys: c_int) {
     let mut fogIndex: c_int;
     let mut bounds = [[0f32; 3]; 2];
 
-    if tr.registered == 0 {
+    if r.tr.registered == 0 {
         return;
     }
 
@@ -88,7 +101,7 @@ pub(crate) unsafe extern "C" fn RE_AddPolyToScene(hShader: qhandle_t, numVerts: 
     }
 
     for j in 0..numPolys {
-        if r_numpolyverts + numVerts > max_polyverts || r_numpolys >= max_polys {
+        if r.scene.r_numpolyverts + numVerts > r.init.max_polyverts || r.scene.r_numpolys >= r.init.max_polys {
             // NOTE TTimo this was initially a PRINT_WARNING
             // but it happens a lot with high fighting scenes and particles
             // since we don't plan on changing the const and making for room for those effects
@@ -97,12 +110,12 @@ pub(crate) unsafe extern "C" fn RE_AddPolyToScene(hShader: qhandle_t, numVerts: 
             return;
         }
 
-        let bed = backEndData[0];
-        let poly = (*bed).polys.offset(r_numpolys as isize);
+        let bed = r.backEndData[0];
+        let poly = (*bed).polys.offset(r.scene.r_numpolys as isize);
         (*poly).surfaceType = SF_POLY;
         (*poly).hShader = hShader;
         (*poly).numVerts = numVerts;
-        (*poly).verts = (*bed).polyVerts.offset(r_numpolyverts as isize);
+        (*poly).verts = (*bed).polyVerts.offset(r.scene.r_numpolyverts as isize);
 
         Com_Memcpy(
             (*poly).verts as *mut c_void,
@@ -111,15 +124,15 @@ pub(crate) unsafe extern "C" fn RE_AddPolyToScene(hShader: qhandle_t, numVerts: 
         );
 
         // done.
-        r_numpolys += 1;
-        r_numpolyverts += numVerts;
+        r.scene.r_numpolys += 1;
+        r.scene.r_numpolyverts += numVerts;
 
         // if no world is loaded
-        if tr.world.is_null() {
+        if r.tr.world.is_null() {
             fogIndex = 0;
         }
         // see if it is in a fog volume
-        else if (*tr.world).numfogs == 1 {
+        else if (*r.tr.world).numfogs == 1 {
             fogIndex = 0;
         } else {
             // find which fog volume the poly is in
@@ -133,8 +146,8 @@ pub(crate) unsafe extern "C" fn RE_AddPolyToScene(hShader: qhandle_t, numVerts: 
                 );
             }
             fogIndex = 1;
-            while fogIndex < (*tr.world).numfogs {
-                let fog = (*tr.world).fogs.offset(fogIndex as isize);
+            while fogIndex < (*r.tr.world).numfogs {
+                let fog = (*r.tr.world).fogs.offset(fogIndex as isize);
                 if bounds[1][0] >= (*fog).bounds[0][0]
                     && bounds[1][1] >= (*fog).bounds[0][1]
                     && bounds[1][2] >= (*fog).bounds[0][2]
@@ -146,7 +159,7 @@ pub(crate) unsafe extern "C" fn RE_AddPolyToScene(hShader: qhandle_t, numVerts: 
                 }
                 fogIndex += 1;
             }
-            if fogIndex == (*tr.world).numfogs {
+            if fogIndex == (*r.tr.world).numfogs {
                 fogIndex = 0;
             }
         }
@@ -156,12 +169,12 @@ pub(crate) unsafe extern "C" fn RE_AddPolyToScene(hShader: qhandle_t, numVerts: 
 
 //=================================================================================
 
-pub(crate) unsafe extern "C" fn RE_AddRefEntityToScene(ent: *const refEntity_t) {
-    if tr.registered == 0 {
+pub(crate) unsafe fn RE_AddRefEntityToScene(r: &mut Renderer, ent: *const refEntity_t) {
+    if r.tr.registered == 0 {
         return;
     }
     // https://zerowing.idsoftware.com/bugzilla/show_bug.cgi?id=402
-    if r_numentities >= ENTITYNUM_WORLD {
+    if r.scene.r_numentities >= ENTITYNUM_WORLD {
         return;
     }
     // reType is unsigned, so the C's `< 0` test is always false
@@ -169,55 +182,56 @@ pub(crate) unsafe extern "C" fn RE_AddRefEntityToScene(ent: *const refEntity_t) 
         ri_error!(ERR_DROP, "RE_AddRefEntityToScene: bad reType %i", (*ent).reType as c_int);
     }
 
-    let e = addr_of_mut!((*backEndData[0]).entities[r_numentities as usize]);
+    let e = addr_of_mut!((*r.backEndData[0]).entities[r.scene.r_numentities as usize]);
     (*e).e = *ent;
     (*e).lightingCalculated = qfalse;
 
-    r_numentities += 1;
+    r.scene.r_numentities += 1;
 }
 
 pub(crate) unsafe fn RE_AddDynamicLightToScene(
+    r: &mut Renderer,
     org: *const vec_t,
     intensity: f32,
-    r: f32,
+    red: f32,
     g: f32,
     b: f32,
     additive: c_int,
 ) {
-    if tr.registered == 0 {
+    if r.tr.registered == 0 {
         return;
     }
-    if r_numdlights >= MAX_DLIGHTS {
+    if r.scene.r_numdlights >= MAX_DLIGHTS {
         return;
     }
     if intensity <= 0.0 {
         return;
     }
-    let dl = addr_of_mut!((*backEndData[0]).dlights[r_numdlights as usize]);
-    r_numdlights += 1;
+    let dl = addr_of_mut!((*r.backEndData[0]).dlights[r.scene.r_numdlights as usize]);
+    r.scene.r_numdlights += 1;
     VectorCopy(org, &mut (*dl).origin);
     (*dl).radius = intensity;
-    (*dl).color[0] = r;
+    (*dl).color[0] = red;
     (*dl).color[1] = g;
     (*dl).color[2] = b;
     (*dl).additive = additive;
 }
 
-pub(crate) unsafe extern "C" fn RE_AddLightToScene(org: *const vec_t, intensity: f32, r: f32, g: f32, b: f32) {
-    RE_AddDynamicLightToScene(org, intensity, r, g, b, qfalse as c_int);
+pub(crate) unsafe fn RE_AddLightToScene(r: &mut Renderer, org: *const vec_t, intensity: f32, red: f32, g: f32, b: f32) {
+    RE_AddDynamicLightToScene(r, org, intensity, red, g, b, qfalse as c_int);
 }
 
-pub(crate) unsafe extern "C" fn RE_AddAdditiveLightToScene(org: *const vec_t, intensity: f32, r: f32, g: f32, b: f32) {
-    RE_AddDynamicLightToScene(org, intensity, r, g, b, qtrue as c_int);
+pub(crate) unsafe fn RE_AddAdditiveLightToScene(r: &mut Renderer, org: *const vec_t, intensity: f32, red: f32, g: f32, b: f32) {
+    RE_AddDynamicLightToScene(r, org, intensity, red, g, b, qtrue as c_int);
 }
 
 /// RE_RenderScene: draw a 3D view into a part of the window, then return
 /// to 2D drawing. Rendering a scene may require multiple views to be
 /// rendered to handle mirrors.
-pub(crate) unsafe extern "C" fn RE_RenderScene(fd: *const refdef_t) {
+pub(crate) unsafe fn RE_RenderScene(r: &mut Renderer, fd: *const refdef_t) {
     let mut parms: viewParms_t;
 
-    if tr.registered == 0 {
+    if r.tr.registered == 0 {
         return;
     }
     GLimp_LogComment(cs!("====== RE_RenderScene =====\n") as *mut c_char);
@@ -228,38 +242,38 @@ pub(crate) unsafe extern "C" fn RE_RenderScene(fd: *const refdef_t) {
 
     let startTime = ri!(Milliseconds());
 
-    if tr.world.is_null() && ((*fd).rdflags & RDF_NOWORLDMODEL) == 0 {
+    if r.tr.world.is_null() && ((*fd).rdflags & RDF_NOWORLDMODEL) == 0 {
         ri_error!(ERR_DROP, "R_RenderScene: NULL worldmodel");
     }
 
     Com_Memcpy(
-        tr.refdef.text.as_mut_ptr() as *mut c_void,
+        r.tr.refdef.text.as_mut_ptr() as *mut c_void,
         (*fd).text.as_ptr() as *const c_void,
         size_of::<[[c_char; 32]; 8]>(),
     );
 
-    tr.refdef.x = (*fd).x;
-    tr.refdef.y = (*fd).y;
-    tr.refdef.width = (*fd).width;
-    tr.refdef.height = (*fd).height;
-    tr.refdef.fov_x = (*fd).fov_x;
-    tr.refdef.fov_y = (*fd).fov_y;
+    r.tr.refdef.x = (*fd).x;
+    r.tr.refdef.y = (*fd).y;
+    r.tr.refdef.width = (*fd).width;
+    r.tr.refdef.height = (*fd).height;
+    r.tr.refdef.fov_x = (*fd).fov_x;
+    r.tr.refdef.fov_y = (*fd).fov_y;
 
-    VectorCopy(&(*fd).vieworg, &mut tr.refdef.vieworg);
-    VectorCopy(&(*fd).viewaxis[0], &mut tr.refdef.viewaxis[0]);
-    VectorCopy(&(*fd).viewaxis[1], &mut tr.refdef.viewaxis[1]);
-    VectorCopy(&(*fd).viewaxis[2], &mut tr.refdef.viewaxis[2]);
+    VectorCopy(&(*fd).vieworg, &mut r.tr.refdef.vieworg);
+    VectorCopy(&(*fd).viewaxis[0], &mut r.tr.refdef.viewaxis[0]);
+    VectorCopy(&(*fd).viewaxis[1], &mut r.tr.refdef.viewaxis[1]);
+    VectorCopy(&(*fd).viewaxis[2], &mut r.tr.refdef.viewaxis[2]);
 
-    tr.refdef.time = (*fd).time;
-    tr.refdef.rdflags = (*fd).rdflags;
+    r.tr.refdef.time = (*fd).time;
+    r.tr.refdef.rdflags = (*fd).rdflags;
 
     // copy the areamask data over and note if it has changed, which
     // will force a reset of the visible leafs even if the view hasn't moved
-    tr.refdef.areamaskModified = qfalse;
-    if tr.refdef.rdflags & RDF_NOWORLDMODEL == 0 {
+    r.tr.refdef.areamaskModified = qfalse;
+    if r.tr.refdef.rdflags & RDF_NOWORLDMODEL == 0 {
         // compare the area bits
         let mut areaDiff: c_int = 0;
-        let dst = tr.refdef.areamask.as_mut_ptr() as *mut c_int;
+        let dst = r.tr.refdef.areamask.as_mut_ptr() as *mut c_int;
         let src = (*fd).areamask.as_ptr() as *const c_int;
         for i in 0..(MAX_MAP_AREA_BYTES / 4) as usize {
             areaDiff |= dst.add(i).read_unaligned() ^ src.add(i).read_unaligned();
@@ -268,31 +282,31 @@ pub(crate) unsafe extern "C" fn RE_RenderScene(fd: *const refdef_t) {
 
         if areaDiff != 0 {
             // a door just opened or something
-            tr.refdef.areamaskModified = qtrue;
+            r.tr.refdef.areamaskModified = qtrue;
         }
     }
 
     // derived info
 
-    tr.refdef.floatTime = tr.refdef.time as f32 * 0.001f32;
+    r.tr.refdef.floatTime = r.tr.refdef.time as f32 * 0.001f32;
 
-    let bed = backEndData[0];
-    tr.refdef.numDrawSurfs = r_firstSceneDrawSurf;
-    tr.refdef.drawSurfs = (*bed).drawSurfs.as_mut_ptr();
+    let bed = r.backEndData[0];
+    r.tr.refdef.numDrawSurfs = r.scene.r_firstSceneDrawSurf;
+    r.tr.refdef.drawSurfs = (*bed).drawSurfs.as_mut_ptr();
 
-    tr.refdef.num_entities = r_numentities - r_firstSceneEntity;
-    tr.refdef.entities = (*bed).entities.as_mut_ptr().offset(r_firstSceneEntity as isize);
+    r.tr.refdef.num_entities = r.scene.r_numentities - r.scene.r_firstSceneEntity;
+    r.tr.refdef.entities = (*bed).entities.as_mut_ptr().offset(r.scene.r_firstSceneEntity as isize);
 
-    tr.refdef.num_dlights = r_numdlights - r_firstSceneDlight;
-    tr.refdef.dlights = (*bed).dlights.as_mut_ptr().offset(r_firstSceneDlight as isize);
+    r.tr.refdef.num_dlights = r.scene.r_numdlights - r.scene.r_firstSceneDlight;
+    r.tr.refdef.dlights = (*bed).dlights.as_mut_ptr().offset(r.scene.r_firstSceneDlight as isize);
 
-    tr.refdef.numPolys = r_numpolys - r_firstScenePoly;
-    tr.refdef.polys = (*bed).polys.offset(r_firstScenePoly as isize);
+    r.tr.refdef.numPolys = r.scene.r_numpolys - r.scene.r_firstScenePoly;
+    r.tr.refdef.polys = (*bed).polys.offset(r.scene.r_firstScenePoly as isize);
 
     // turn off dynamic lighting globally by clearing all the
     // dlights if it needs to be disabled or if vertex lighting is enabled
     if r_dynamiclight.get().integer() == 0 || r_vertexLight.get().integer() == 1 {
-        tr.refdef.num_dlights = 0;
+        r.tr.refdef.num_dlights = 0;
     }
 
     // a single frame may have multiple scenes draw inside it --
@@ -300,8 +314,8 @@ pub(crate) unsafe extern "C" fn RE_RenderScene(fd: *const refdef_t) {
     // They need to be distinguished by the light flare code, because
     // the visibility state for a given surface may be different in
     // each scene / view.
-    tr.frameSceneNum += 1;
-    tr.sceneCount += 1;
+    r.tr.frameSceneNum += 1;
+    r.tr.sceneCount += 1;
 
     // setup view parms for the initial view
     //
@@ -311,14 +325,14 @@ pub(crate) unsafe extern "C" fn RE_RenderScene(fd: *const refdef_t) {
     //
     parms = zeroed();
     Com_Memset(addr_of_mut!(parms) as *mut c_void, 0, size_of::<viewParms_t>());
-    parms.viewportX = tr.refdef.x;
-    parms.viewportY = glConfig.vidHeight - (tr.refdef.y + tr.refdef.height);
-    parms.viewportWidth = tr.refdef.width;
-    parms.viewportHeight = tr.refdef.height;
+    parms.viewportX = r.tr.refdef.x;
+    parms.viewportY = glConfig.vidHeight - (r.tr.refdef.y + r.tr.refdef.height);
+    parms.viewportWidth = r.tr.refdef.width;
+    parms.viewportHeight = r.tr.refdef.height;
     parms.isPortal = qfalse;
 
-    parms.fovX = tr.refdef.fov_x;
-    parms.fovY = tr.refdef.fov_y;
+    parms.fovX = r.tr.refdef.fov_x;
+    parms.fovY = r.tr.refdef.fov_y;
 
     VectorCopy(&(*fd).vieworg, &mut parms.or.origin);
     VectorCopy(&(*fd).viewaxis[0], &mut parms.or.axis[0]);
@@ -327,13 +341,13 @@ pub(crate) unsafe extern "C" fn RE_RenderScene(fd: *const refdef_t) {
 
     VectorCopy(&(*fd).vieworg, &mut parms.pvsOrigin);
 
-    R_RenderView(&mut parms);
+    R_RenderView(r, &mut parms);
 
     // the next scene rendered in this frame will tack on after this one
-    r_firstSceneDrawSurf = tr.refdef.numDrawSurfs;
-    r_firstSceneEntity = r_numentities;
-    r_firstSceneDlight = r_numdlights;
-    r_firstScenePoly = r_numpolys;
+    r.scene.r_firstSceneDrawSurf = r.tr.refdef.numDrawSurfs;
+    r.scene.r_firstSceneEntity = r.scene.r_numentities;
+    r.scene.r_firstSceneDlight = r.scene.r_numdlights;
+    r.scene.r_firstScenePoly = r.scene.r_numpolys;
 
-    tr.frontEndMsec += ri!(Milliseconds()) - startTime;
+    r.tr.frontEndMsec += ri!(Milliseconds()) - startTime;
 }

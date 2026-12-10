@@ -975,7 +975,6 @@ fn draw_2d() {
             s.submit(re);
         }
     });
-    check_globals("3d 2d 3d");
 
     // StretchRaw and UploadCinematic
     let data: Vec<u8> = (0..256 * 128 * 4).map(|i| (i * 7 % 251) as u8).collect();
@@ -985,7 +984,6 @@ fn draw_2d() {
             re.UploadCinematic.unwrap()(300, 200, cols, rows, data.as_ptr(), client + 1, dirty);
             re.UploadCinematic.unwrap()(300, 200, cols, rows, data.as_ptr(), client + 1, 1 - dirty);
         });
-        check_globals("StretchRaw");
     }
     cvar_set("r_speeds", "1");
     r.frame("StretchRaw r_speeds", |re| unsafe {
@@ -1035,7 +1033,6 @@ fn commands() {
             let (mut fe, mut be) = (0, 0);
             re.EndFrame.unwrap()(&mut fe, &mut be);
         });
-        check_globals("stereo");
     }
     r.shutdown(true);
     eprintln!("commands: {} log lines equal", r.lines.get());

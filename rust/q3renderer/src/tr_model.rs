@@ -17,10 +17,11 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
+use crate::tr_main::Renderer;
 use crate::tr_cmds::{RE_StretchPic, R_SyncRenderThread};
 use crate::tr_flares::R_ClearFlares;
 use crate::tr_init::{R_Init, glConfig};
-use crate::tr_main::tr;
+
 use crate::tr_scene::RE_ClearScene;
 use crate::tr_shader::R_FindShader;
 use q3shared::q_math::{AxisClear, VectorNormalize};
@@ -28,8 +29,6 @@ use q3shared::q_shared::{Q_strlwr, Q_strncpyz};
 
 const MD3_IDENT: c_int = ((b'3' as c_int) << 24) + ((b'P' as c_int) << 16) + ((b'D' as c_int) << 8) + b'I' as c_int;
 const MD4_IDENT: c_int = ((b'4' as c_int) << 24) + ((b'P' as c_int) << 16) + ((b'D' as c_int) << 8) + b'I' as c_int;
-
-pub(crate) static mut loadmodel: *mut model_t = null_mut();
 
 /// LL(x): x = LittleLong(x)
 macro_rules! LL {
@@ -41,13 +40,13 @@ macro_rules! LL {
 /*
 ** R_GetModelByHandle
 */
-pub(crate) unsafe fn R_GetModelByHandle(index: qhandle_t) -> *mut model_t {
+pub(crate) unsafe fn R_GetModelByHandle(r: &mut Renderer, index: qhandle_t) -> *mut model_t {
     // out of range gets the defualt model
-    if index < 1 || index >= tr.numModels {
-        return tr.models[0];
+    if index < 1 || index >= r.tr.numModels {
+        return r.tr.models[0];
     }
 
-    tr.models[index as usize]
+    r.tr.models[index as usize]
 }
 
 //===============================================================================
@@ -55,15 +54,15 @@ pub(crate) unsafe fn R_GetModelByHandle(index: qhandle_t) -> *mut model_t {
 /*
 ** R_AllocModel
 */
-pub(crate) unsafe fn R_AllocModel() -> *mut model_t {
-    if tr.numModels == MAX_MOD_KNOWN {
+pub(crate) unsafe fn R_AllocModel(r: &mut Renderer) -> *mut model_t {
+    if r.tr.numModels == MAX_MOD_KNOWN {
         return null_mut();
     }
 
     let mod_ = ri!(Hunk_Alloc(size_of::<model_t>() as c_int, h_low)) as *mut model_t;
-    (*mod_).index = tr.numModels;
-    tr.models[tr.numModels as usize] = mod_;
-    tr.numModels += 1;
+    (*mod_).index = r.tr.numModels;
+    r.tr.models[r.tr.numModels as usize] = mod_;
+    r.tr.numModels += 1;
 
     mod_
 }
@@ -80,7 +79,7 @@ optimization to prevent disk rescanning if they are
 asked for again.
 ====================
 */
-pub(crate) unsafe extern "C" fn RE_RegisterModel(name: *const c_char) -> qhandle_t {
+pub(crate) unsafe fn RE_RegisterModel(r: &mut Renderer, name: *const c_char) -> qhandle_t {
     let mod_: *mut model_t;
     let mut buf: *mut c_uint = null_mut();
     let mut lod: c_int;
@@ -100,8 +99,8 @@ pub(crate) unsafe extern "C" fn RE_RegisterModel(name: *const c_char) -> qhandle
     // search the currently loaded models
     //
     let mut hModel: qhandle_t = 1;
-    while hModel < tr.numModels {
-        let m = tr.models[hModel as usize];
+    while hModel < r.tr.numModels {
+        let m = r.tr.models[hModel as usize];
         if strcmp((*m).name.as_ptr(), name) == 0 {
             if (*m).type_ == MOD_BAD {
                 return 0;
@@ -113,7 +112,7 @@ pub(crate) unsafe extern "C" fn RE_RegisterModel(name: *const c_char) -> qhandle
 
     // allocate a new model_t
 
-    mod_ = R_AllocModel();
+    mod_ = R_AllocModel(r);
     if mod_.is_null() {
         ri_printf!(PRINT_WARNING, "RE_RegisterModel: R_AllocModel() failed for '%s'\n", name);
         return 0;
@@ -123,7 +122,7 @@ pub(crate) unsafe extern "C" fn RE_RegisterModel(name: *const c_char) -> qhandle
     Q_strncpyz((*mod_).name.as_mut_ptr(), name, size_of::<[c_char; 64]>() as c_int);
 
     // make sure the render thread is stopped
-    R_SyncRenderThread();
+    R_SyncRenderThread(r);
 
     (*mod_).numLods = 0;
 
@@ -155,18 +154,18 @@ pub(crate) unsafe extern "C" fn RE_RegisterModel(name: *const c_char) -> qhandle
                 continue;
             }
 
-            loadmodel = mod_;
+            r.loadmodel = mod_;
 
             let ident = LittleLong(*buf as c_int);
             if ident == MD4_IDENT {
-                loaded = R_LoadMD4(mod_, buf as *mut c_void, name);
+                loaded = R_LoadMD4(r, mod_, buf as *mut c_void, name);
             } else {
                 if ident != MD3_IDENT {
                     ri_printf!(PRINT_WARNING, "RE_RegisterModel: unknown fileid for %s\n", name);
                     break 'fail;
                 }
 
-                loaded = R_LoadMD3(mod_, lod, buf as *mut c_void, name);
+                loaded = R_LoadMD3(r, mod_, lod, buf as *mut c_void, name);
             }
 
             ri!(FS_FreeFile(buf as *mut c_void));
@@ -216,7 +215,7 @@ pub(crate) unsafe extern "C" fn RE_RegisterModel(name: *const c_char) -> qhandle
 R_LoadMD3
 =================
 */
-unsafe fn R_LoadMD3(mod_: *mut model_t, lod: c_int, buffer: *mut c_void, mod_name: *const c_char) -> qboolean {
+unsafe fn R_LoadMD3(r: &mut Renderer, mod_: *mut model_t, lod: c_int, buffer: *mut c_void, mod_name: *const c_char) -> qboolean {
     let pinmodel = buffer as *mut md3Header_t;
 
     let version = LittleLong((*pinmodel).version);
@@ -334,7 +333,7 @@ unsafe fn R_LoadMD3(mod_: *mut model_t, lod: c_int, buffer: *mut c_void, mod_nam
         let mut shader = (surf as *mut byte).offset((*surf).ofsShaders as isize) as *mut md3Shader_t;
         j = 0;
         while j < (*surf).numShaders {
-            let sh = R_FindShader((*shader).name.as_ptr(), LIGHTMAP_NONE, qtrue);
+            let sh = R_FindShader(r, (*shader).name.as_ptr(), LIGHTMAP_NONE, qtrue);
             if (*sh).defaultShader != 0 {
                 (*shader).shaderIndex = 0;
             } else {
@@ -391,7 +390,7 @@ unsafe fn R_LoadMD3(mod_: *mut model_t, lod: c_int, buffer: *mut c_void, mod_nam
 R_LoadMD4
 =================
 */
-unsafe fn R_LoadMD4(mod_: *mut model_t, buffer: *mut c_void, mod_name: *const c_char) -> qboolean {
+unsafe fn R_LoadMD4(r: &mut Renderer, mod_: *mut model_t, buffer: *mut c_void, mod_name: *const c_char) -> qboolean {
     let pinmodel = buffer as *mut md4Header_t;
 
     let version = LittleLong((*pinmodel).version);
@@ -496,7 +495,7 @@ unsafe fn R_LoadMD4(mod_: *mut model_t, buffer: *mut c_void, mod_name: *const c_
             Q_strlwr((*surf).name.as_mut_ptr());
 
             // register the shaders
-            let sh = R_FindShader((*surf).shader.as_ptr(), LIGHTMAP_NONE, qtrue);
+            let sh = R_FindShader(r, (*surf).shader.as_ptr(), LIGHTMAP_NONE, qtrue);
             if (*sh).defaultShader != 0 {
                 (*surf).shaderIndex = 0;
             } else {
@@ -568,23 +567,23 @@ unsafe fn R_LoadMD4(mod_: *mut model_t, buffer: *mut c_void, mod_name: *const c_
 /*
 ** RE_BeginRegistration
 */
-pub(crate) unsafe extern "C" fn RE_BeginRegistration(glconfigOut: *mut glconfig_t) {
-    R_Init();
+pub(crate) unsafe fn RE_BeginRegistration(r: &mut Renderer, glconfigOut: *mut glconfig_t) {
+    R_Init(r);
 
     *glconfigOut = glConfig;
 
-    R_SyncRenderThread();
+    R_SyncRenderThread(r);
 
-    tr.viewCluster = -1; // force markleafs to regenerate
-    R_ClearFlares();
-    RE_ClearScene();
+    r.tr.viewCluster = -1; // force markleafs to regenerate
+    R_ClearFlares(r);
+    RE_ClearScene(r);
 
-    tr.registered = qtrue;
+    r.tr.registered = qtrue;
 
     // NOTE: this sucks, for some reason the first stretch pic is never drawn
     // without this we'd see a white flash on a level load because the very
     // first time the level shot would not be drawn
-    RE_StretchPic(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0);
+    RE_StretchPic(r, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0);
 }
 
 //=============================================================================
@@ -594,11 +593,11 @@ pub(crate) unsafe extern "C" fn RE_BeginRegistration(glconfigOut: *mut glconfig_
 R_ModelInit
 ===============
 */
-pub(crate) unsafe fn R_ModelInit() {
+pub(crate) unsafe fn R_ModelInit(r: &mut Renderer) {
     // leave a space for NULL model
-    tr.numModels = 0;
+    r.tr.numModels = 0;
 
-    let mod_ = R_AllocModel();
+    let mod_ = R_AllocModel(r);
     (*mod_).type_ = MOD_BAD;
 }
 
@@ -607,11 +606,11 @@ pub(crate) unsafe fn R_ModelInit() {
 R_Modellist_f
 ================
 */
-pub(crate) unsafe extern "C" fn R_Modellist_f() {
+pub(crate) unsafe fn R_Modellist_f(r: &mut Renderer) {
     let mut total: c_int = 0;
     let mut i = 1;
-    while i < tr.numModels {
-        let mod_ = tr.models[i as usize];
+    while i < r.tr.numModels {
+        let mod_ = r.tr.models[i as usize];
         let mut lods = 1;
         for j in 1..MD3_MAX_LODS as usize {
             if !(*mod_).md3[j].is_null() && (*mod_).md3[j] != (*mod_).md3[j - 1] {
@@ -663,7 +662,8 @@ unsafe fn R_GetTag(mod_: *mut md3Header_t, mut frame: c_int, tagName: *const c_c
 R_LerpTag
 ================
 */
-pub(crate) unsafe extern "C" fn R_LerpTag(
+pub(crate) unsafe fn R_LerpTag(
+    r: &mut Renderer,
     tag: *mut orientation_t,
     handle: qhandle_t,
     startFrame: c_int,
@@ -671,7 +671,7 @@ pub(crate) unsafe extern "C" fn R_LerpTag(
     frac: f32,
     tagName: *const c_char,
 ) -> c_int {
-    let model = R_GetModelByHandle(handle);
+    let model = R_GetModelByHandle(r, handle);
     if (*model).md3[0].is_null() {
         AxisClear((*tag).axis.as_mut_ptr());
         VectorClear(&mut (*tag).origin);
@@ -706,8 +706,8 @@ pub(crate) unsafe extern "C" fn R_LerpTag(
 R_ModelBounds
 ====================
 */
-pub(crate) unsafe extern "C" fn R_ModelBounds(handle: qhandle_t, mins: *mut vec_t, maxs: *mut vec_t) {
-    let model = R_GetModelByHandle(handle);
+pub(crate) unsafe fn R_ModelBounds(r: &mut Renderer, handle: qhandle_t, mins: *mut vec_t, maxs: *mut vec_t) {
+    let model = R_GetModelByHandle(r, handle);
 
     if !(*model).bmodel.is_null() {
         VectorCopy(&(*(*model).bmodel).bounds[0], mins);

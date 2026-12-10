@@ -36,9 +36,6 @@ extern "C" {
     fn GetRefAPI(apiVersion: c_int, rimp: *mut refimport_t) -> *mut refexport_t;
     static mut glConfig: glconfig_t;
     static mut glState: glstate_t;
-    static mut backEnd: backEndState_t;
-    static mut tess: shaderCommands_t;
-    static mut tr: trGlobals_t;
 }
 
 static LOCK: Mutex<()> = Mutex::new(());
@@ -333,8 +330,6 @@ impl Renderers {
 
     /// One frame: BeginFrame, `scene` (ClearScene/Add*/RenderScene, 2D),
     /// EndFrame, on both sides.
-    /// With `Q3H_STATE=1` the back end's globals (backEnd, tess, glState)
-    /// are compared after it ([`check_globals`]).
     pub fn frame(&self, what: &str, mut scene: impl FnMut(&refexport_t)) -> bool {
         let e = self.both(what, |re, _| unsafe {
             re.BeginFrame.unwrap()(STEREO_CENTER);
@@ -342,7 +337,6 @@ impl Renderers {
             let (mut fe, mut be) = (0, 0);
             re.EndFrame.unwrap()(&mut fe, &mut be);
         });
-        check_globals(what);
         e
     }
 }
@@ -477,201 +471,12 @@ pub fn quad(shader: qhandle_t, o: [f32; 3], s: f32, rgba: [u8; 4]) -> (qhandle_t
     (shader, vec![c(-s, -s, [0.0, 1.0], 0), c(-s, s, [0.0, 0.0], 40), c(s, s, [1.0, 0.0], 80), c(s, -s, [1.0, 1.0], 120)])
 }
 
-// ---- globals
-
-fn f(v: &[f32]) -> Vec<u32> {
-    v.iter().map(|x| x.to_bits()).collect()
-}
-
-fn or_words(o: &orientationr_t) -> Vec<u32> {
-    let mut w = f(&o.origin);
-    for a in &o.axis {
-        w.extend(f(a));
-    }
-    w.extend(f(&o.viewOrigin));
-    w.extend(f(&o.modelMatrix));
-    w
-}
-
-fn plane_words(p: &cplane_t) -> Vec<u32> {
-    let mut w = f(&p.normal);
-    w.push(p.dist.to_bits());
-    w.push(p.type_ as u32);
-    w.push(p.signbits as u32);
-    w
-}
-
-fn vp_words(v: &viewParms_t) -> Vec<u32> {
-    let mut w = or_words(&v.or);
-    w.extend(or_words(&v.world));
-    w.extend(f(&v.pvsOrigin));
-    w.extend([v.isPortal, v.isMirror, v.frameSceneNum as u32, v.frameCount as u32]);
-    w.extend(plane_words(&v.portalPlane));
-    w.extend([v.viewportX as u32, v.viewportY as u32, v.viewportWidth as u32, v.viewportHeight as u32]);
-    w.extend(f(&[v.fovX, v.fovY]));
-    w.extend(f(&v.projectionMatrix));
-    for p in &v.frustum {
-        w.extend(plane_words(p));
-    }
-    w.extend(f(&v.visBounds[0]));
-    w.extend(f(&v.visBounds[1]));
-    w.push(v.zFar.to_bits());
-    w
-}
-
-fn refdef_words(d: &trRefdef_t) -> Vec<u32> {
-    let mut w = vec![d.x as u32, d.y as u32, d.width as u32, d.height as u32];
-    w.extend(f(&[d.fov_x, d.fov_y]));
-    w.extend(f(&d.vieworg));
-    for a in &d.viewaxis {
-        w.extend(f(a));
-    }
-    w.extend([d.time as u32, d.rdflags as u32]);
-    w.extend(d.areamask.iter().map(|&b| b as u32));
-    w.extend([d.areamaskModified, d.floatTime.to_bits()]);
-    w.extend(d.text.iter().flatten().map(|&b| b as u8 as u32));
-    w.extend([d.num_entities as u32, d.num_dlights as u32, d.numPolys as u32, d.numDrawSurfs as u32]);
-    w
-}
-
-fn ent_words(e: &trRefEntity_t) -> Vec<u32> {
-    let x = &e.e;
-    let mut w = vec![x.reType, x.renderfx as u32, x.hModel as u32];
-    w.extend(f(&x.lightingOrigin));
-    w.push(x.shadowPlane.to_bits());
-    for a in &x.axis {
-        w.extend(f(a));
-    }
-    w.push(x.nonNormalizedAxes);
-    w.extend(f(&x.origin));
-    w.push(x.frame as u32);
-    w.extend(f(&x.oldorigin));
-    w.extend([x.oldframe as u32, x.backlerp.to_bits(), x.skinNum as u32, x.customSkin as u32, x.customShader as u32]);
-    w.extend(x.shaderRGBA.iter().map(|&b| b as u32));
-    w.extend(f(&x.shaderTexCoord));
-    w.extend(f(&[x.shaderTime, x.radius, x.rotation, e.axisLength]));
-    w.extend([e.needDlights, e.lightingCalculated]);
-    w.extend(f(&e.lightDir));
-    w.extend(f(&e.ambientLight));
-    w.push(e.ambientLightInt as u32);
-    w.extend(f(&e.directedLight));
-    w
-}
-
-fn backend_words(b: &backEndState_t) -> Vec<(&'static str, Vec<u32>)> {
-    let pc = &b.pc;
-    vec![
-        ("smpFrame", vec![b.smpFrame as u32]),
-        ("refdef", refdef_words(&b.refdef)),
-        ("viewParms", vp_words(&b.viewParms)),
-        ("or", or_words(&b.or)),
-        (
-            "pc",
-            vec![
-                pc.c_surfaces as u32,
-                pc.c_shaders as u32,
-                pc.c_vertexes as u32,
-                pc.c_indexes as u32,
-                pc.c_totalIndexes as u32,
-                pc.c_overDraw.to_bits(),
-                pc.c_dlightVertexes as u32,
-                pc.c_dlightIndexes as u32,
-                pc.c_flareAdds as u32,
-                pc.c_flareTests as u32,
-                pc.c_flareRenders as u32,
-                pc.msec as u32,
-            ],
-        ),
-        ("isHyperspace", vec![b.isHyperspace]),
-        ("skyRenderedThisView", vec![b.skyRenderedThisView]),
-        ("projection2D", vec![b.projection2D]),
-        ("color2D", b.color2D.iter().map(|&c| c as u32).collect()),
-        ("vertexes2D", vec![b.vertexes2D]),
-        ("entity2D", ent_words(&b.entity2D)),
-    ]
-}
-
-fn tess_words(t: &shaderCommands_t) -> Vec<(&'static str, Vec<u32>)> {
-    let nv = (t.numVertexes.clamp(0, SHADER_MAX_VERTEXES as c_int)) as usize;
-    let ni = (t.numIndexes.clamp(0, SHADER_MAX_INDEXES as c_int)) as usize;
-    let name = if t.shader.is_null() {
-        Vec::new()
-    } else {
-        unsafe { std::ffi::CStr::from_ptr((*t.shader).name.as_ptr()) }.to_bytes().iter().map(|&b| b as u32).collect()
-    };
-    vec![
-        ("counts", vec![t.numIndexes as u32, t.numVertexes as u32, t.numPasses as u32, t.fogNum as u32, t.dlightBits as u32]),
-        ("shaderTime", vec![t.shaderTime.to_bits()]),
-        ("shader", name),
-        ("indexes", t.indexes[..ni].to_vec()),
-        ("xyz", t.xyz[..nv].iter().flat_map(|v| f(v)).collect()),
-        ("normal", t.normal[..nv].iter().flat_map(|v| f(&v[..3])).collect()),
-        ("texCoords", t.texCoords[..nv].iter().flat_map(|v| f(&[v[0][0], v[0][1], v[1][0], v[1][1]])).collect()),
-        ("vertexColors", t.vertexColors[..nv].iter().map(|c| u32::from_le_bytes(*c)).collect()),
-        ("vertexDlightBits", t.vertexDlightBits[..nv].iter().map(|&b| b as u32).collect()),
-        ("svars.colors", t.svars.colors[..nv].iter().map(|c| u32::from_le_bytes(*c)).collect()),
-        ("svars.tc0", t.svars.texcoords[0][..nv].iter().flat_map(|v| f(v)).collect()),
-        ("svars.tc1", t.svars.texcoords[1][..nv].iter().flat_map(|v| f(v)).collect()),
-    ]
-}
-
-fn glstate_words(g: &glstate_t) -> Vec<u32> {
-    vec![
-        g.currenttextures[0] as u32,
-        g.currenttextures[1] as u32,
-        g.currenttmu as u32,
-        g.finishCalled,
-        g.texEnv[0] as u32,
-        g.texEnv[1] as u32,
-        g.faceCulling as u32,
-        g.glStateBits as u32,
-        (g.glStateBits >> 32) as u32,
-    ]
-}
-
-fn cmp_words(what: &str, name: &str, a: &[u32], b: &[u32]) {
-    if a != b {
-        let i = a.iter().zip(b).take_while(|(x, y)| x == y).count();
-        panic!(
-            "{what}: {name} differs at word {i} (Rust {} words, C {}): Rust {:08x?} C {:08x?}",
-            a.len(),
-            b.len(),
-            &a[i..(i + 8).min(a.len())],
-            &b[i..(i + 8).min(b.len())]
-        );
-    }
-}
-
-/// With `Q3H_STATE=1` (q3testkit::state, a diagnosis mode): backEnd, tess
-/// and glState of the two sides must be equal (the fields that are not
-/// pointers). Off by default: the frames' GL logs are the check.
-pub fn check_globals(what: &str) {
-    if !q3testkit::state::enabled() {
-        return;
-    }
-    unsafe {
-        let rb = backend_words(&*std::ptr::addr_of!(backEnd));
-        let cb = backend_words(&*(std::ptr::addr_of!(oracle::ref_backEnd) as *const backEndState_t));
-        for ((n, a), (_, b)) in rb.iter().zip(&cb) {
-            cmp_words(what, &format!("backEnd.{n}"), a, b);
-        }
-        let rt = tess_words(&*std::ptr::addr_of!(tess));
-        let ct = tess_words(&*(std::ptr::addr_of!(oracle::ref_tess) as *const shaderCommands_t));
-        for ((n, a), (_, b)) in rt.iter().zip(&ct) {
-            cmp_words(what, &format!("tess.{n}"), a, b);
-        }
-        let rg = glstate_words(&*std::ptr::addr_of!(glState));
-        let cg = glstate_words(&*(std::ptr::addr_of!(oracle::ref_glState) as *const glstate_t));
-        cmp_words(what, "glState", &rg, &cg);
-    }
-}
-
 // ---- the loaded world (read from the port's tr.world, the same as the C's)
 
 /// The fog volumes' bounds (fogs[1..]).
 pub fn fog_bounds() -> Vec<[[f32; 3]; 2]> {
     unsafe {
-        let w = tr.world;
+        let w = (*q3renderer::tr_main::R.as_ptr()).tr.world;
         if w.is_null() {
             return Vec::new();
         }
@@ -684,7 +489,7 @@ pub fn fog_bounds() -> Vec<[[f32; 3]; 2]> {
 pub fn faces_with_shader(pat: &str) -> Vec<(String, [f32; 3], [f32; 3])> {
     let mut v = Vec::new();
     unsafe {
-        let w = tr.world;
+        let w = (*q3renderer::tr_main::R.as_ptr()).tr.world;
         if w.is_null() {
             return v;
         }

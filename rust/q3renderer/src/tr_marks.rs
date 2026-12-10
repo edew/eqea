@@ -19,7 +19,8 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
-use crate::tr_main::tr;
+use crate::tr_main::Renderer;
+
 use q3shared::q_math::{AddPointToBounds, BoxOnPlaneSide, ClearBounds, VectorNormalize2};
 
 const MAX_VERTS_ON_POLY: usize = 64;
@@ -137,6 +138,7 @@ unsafe fn R_ChopPolyBehindPlane(
 }
 
 pub(crate) unsafe fn R_BoxSurfaces_r(
+    r: &mut Renderer,
     mut node: *mut mnode_t,
     mins: *mut vec_t,
     maxs: *mut vec_t,
@@ -155,7 +157,7 @@ pub(crate) unsafe fn R_BoxSurfaces_r(
         } else if s == 2 {
             node = (*node).children[1];
         } else {
-            R_BoxSurfaces_r((*node).children[0], mins, maxs, list, listsize, listlength, dir);
+            R_BoxSurfaces_r(r, (*node).children[0], mins, maxs, list, listsize, listlength, dir);
             node = (*node).children[1];
         }
     }
@@ -175,7 +177,7 @@ pub(crate) unsafe fn R_BoxSurfaces_r(
         if ((*(*surf).shader).surfaceFlags & (SURF_NOIMPACT | SURF_NOMARKS)) != 0
             || ((*(*surf).shader).contentFlags & CONTENTS_FOG) != 0
         {
-            (*surf).viewCount = tr.viewCount;
+            (*surf).viewCount = r.tr.viewCount;
         }
         // extra check for surfaces to avoid list overflows
         else if *(*surf).data == SF_FACE {
@@ -183,18 +185,18 @@ pub(crate) unsafe fn R_BoxSurfaces_r(
             let face = (*surf).data as *mut srfSurfaceFace_t;
             s = BoxOnPlaneSide(mins, maxs, addr_of_mut!((*face).plane));
             if s == 1 || s == 2 {
-                (*surf).viewCount = tr.viewCount;
+                (*surf).viewCount = r.tr.viewCount;
             } else if (DotProduct(&(*face).plane.normal, dir) as f64) > -0.5 {
                 // don't add faces that make sharp angles with the projection direction
-                (*surf).viewCount = tr.viewCount;
+                (*surf).viewCount = r.tr.viewCount;
             }
         } else if *(*surf).data != SF_GRID {
-            (*surf).viewCount = tr.viewCount;
+            (*surf).viewCount = r.tr.viewCount;
         }
         // check the viewCount because the surface may have
         // already been added if it spans multiple leafs
-        if (*surf).viewCount != tr.viewCount {
-            (*surf).viewCount = tr.viewCount;
+        if (*surf).viewCount != r.tr.viewCount {
+            (*surf).viewCount = r.tr.viewCount;
             *list.offset(*listlength as isize) = (*surf).data;
             *listlength += 1;
         }
@@ -262,7 +264,8 @@ pub(crate) unsafe fn R_AddMarkFragments(
     *returnedFragments += 1;
 }
 
-pub(crate) unsafe extern "C" fn R_MarkFragments(
+pub(crate) unsafe fn R_MarkFragments(
+    r: &mut Renderer,
     mut numPoints: c_int,
     points: *const vec3_t,
     projection: *const vec_t,
@@ -286,12 +289,12 @@ pub(crate) unsafe extern "C" fn R_MarkFragments(
     let mut v2 = [0f32; 3];
 
     // with no world the C dereferences NULL (see the module doc)
-    if tr.world.is_null() {
+    if r.tr.world.is_null() {
         return 0;
     }
 
     //increment view count for double check prevention
-    tr.viewCount += 1;
+    r.tr.viewCount += 1;
 
     let pt = |i: usize| points.add(i) as *mut f32;
 
@@ -337,7 +340,8 @@ pub(crate) unsafe extern "C" fn R_MarkFragments(
 
     let mut numsurfaces: c_int = 0;
     R_BoxSurfaces_r(
-        (*tr.world).nodes,
+        r,
+        (*r.tr.world).nodes,
         mins.as_mut_ptr(),
         maxs.as_mut_ptr(),
         surfaces.as_mut_ptr(),

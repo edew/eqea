@@ -116,14 +116,14 @@ macro_rules! ri {
     };
 }
 
-/// tr_local.h's RB_CHECKOVERFLOW(v, i)
+/// tr_local.h's RB_CHECKOVERFLOW(v, i), on the renderer `r`
 #[macro_export]
 macro_rules! RB_CHECKOVERFLOW {
-    ($v:expr, $i:expr) => {
-        if $crate::tr_shade::tess.numVertexes + ($v) >= $crate::types::SHADER_MAX_VERTEXES as std::ffi::c_int
-            || $crate::tr_shade::tess.numIndexes + ($i) >= $crate::types::SHADER_MAX_INDEXES as std::ffi::c_int
+    ($r:expr, $v:expr, $i:expr) => {
+        if $r.tess.numVertexes + ($v) >= $crate::types::SHADER_MAX_VERTEXES as std::ffi::c_int
+            || $r.tess.numIndexes + ($i) >= $crate::types::SHADER_MAX_INDEXES as std::ffi::c_int
         {
-            $crate::tr_surface::RB_CheckOverflow($v, $i);
+            $crate::tr_surface::RB_CheckOverflow($r, $v, $i);
         }
     };
 }

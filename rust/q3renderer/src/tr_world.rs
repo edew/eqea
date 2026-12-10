@@ -20,19 +20,18 @@
 //!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later.
 use crate::shared::*;
+use crate::tr_main::Renderer;
 use crate::tr_init::{
     r_drawworld, r_facePlaneCull, r_lockpvs, r_nocull, r_nocurves, r_novis, r_showcluster,
 };
 use crate::tr_light::R_DlightBmodel;
-use crate::tr_main::{
-    R_AddDrawSurf, R_CullLocalBox, R_CullLocalPointAndRadius, R_CullPointAndRadius, tr,
-};
+use crate::tr_main::{R_AddDrawSurf, R_CullLocalBox, R_CullLocalPointAndRadius, R_CullPointAndRadius};
 use crate::tr_model::R_GetModelByHandle;
 use q3shared::q_math::{BoxOnPlaneSide, ClearBounds};
 
 /// R_CullTriSurf: returns true if the grid is completely culled away.
-unsafe fn R_CullTriSurf(cv: *mut srfTriangles_t) -> qboolean {
-    let boxCull = R_CullLocalBox((*cv).bounds.as_mut_ptr());
+unsafe fn R_CullTriSurf(r: &mut Renderer, cv: *mut srfTriangles_t) -> qboolean {
+    let boxCull = R_CullLocalBox(r, (*cv).bounds.as_mut_ptr());
 
     if boxCull == CULL_OUT {
         return qtrue;
@@ -41,7 +40,7 @@ unsafe fn R_CullTriSurf(cv: *mut srfTriangles_t) -> qboolean {
 }
 
 /// R_CullGrid: returns true if the grid is completely culled away.
-unsafe fn R_CullGrid(cv: *mut srfGridMesh_t) -> qboolean {
+unsafe fn R_CullGrid(r: &mut Renderer, cv: *mut srfGridMesh_t) -> qboolean {
     let sphereCull: c_int;
     let boxCull: c_int;
 
@@ -49,33 +48,33 @@ unsafe fn R_CullGrid(cv: *mut srfGridMesh_t) -> qboolean {
         return qtrue;
     }
 
-    if tr.currentEntityNum != ENTITYNUM_WORLD {
-        sphereCull = R_CullLocalPointAndRadius((*cv).localOrigin.as_mut_ptr(), (*cv).meshRadius);
+    if r.tr.currentEntityNum != ENTITYNUM_WORLD {
+        sphereCull = R_CullLocalPointAndRadius(r, (*cv).localOrigin.as_mut_ptr(), (*cv).meshRadius);
     } else {
-        sphereCull = R_CullPointAndRadius((*cv).localOrigin.as_mut_ptr(), (*cv).meshRadius);
+        sphereCull = R_CullPointAndRadius(r, (*cv).localOrigin.as_mut_ptr(), (*cv).meshRadius);
     }
 
     // check for trivial reject
     if sphereCull == CULL_OUT {
-        tr.pc.c_sphere_cull_patch_out += 1;
+        r.tr.pc.c_sphere_cull_patch_out += 1;
         return qtrue;
     }
     // check bounding box if necessary
     else if sphereCull == CULL_CLIP {
-        tr.pc.c_sphere_cull_patch_clip += 1;
+        r.tr.pc.c_sphere_cull_patch_clip += 1;
 
-        boxCull = R_CullLocalBox((*cv).meshBounds.as_mut_ptr());
+        boxCull = R_CullLocalBox(r, (*cv).meshBounds.as_mut_ptr());
 
         if boxCull == CULL_OUT {
-            tr.pc.c_box_cull_patch_out += 1;
+            r.tr.pc.c_box_cull_patch_out += 1;
             return qtrue;
         } else if boxCull == CULL_IN {
-            tr.pc.c_box_cull_patch_in += 1;
+            r.tr.pc.c_box_cull_patch_in += 1;
         } else {
-            tr.pc.c_box_cull_patch_clip += 1;
+            r.tr.pc.c_box_cull_patch_clip += 1;
         }
     } else {
-        tr.pc.c_sphere_cull_patch_in += 1;
+        r.tr.pc.c_sphere_cull_patch_in += 1;
     }
 
     qfalse
@@ -84,17 +83,17 @@ unsafe fn R_CullGrid(cv: *mut srfGridMesh_t) -> qboolean {
 /// R_CullSurface: tries to back face cull surfaces before they are lighted
 /// or added to the sorting list. This will also allow mirrors on both
 /// sides of a model without recursion.
-unsafe fn R_CullSurface(surface: *mut surfaceType_t, shader: *mut shader_t) -> qboolean {
+unsafe fn R_CullSurface(r: &mut Renderer, surface: *mut surfaceType_t, shader: *mut shader_t) -> qboolean {
     if r_nocull.get().integer() != 0 {
         return qfalse;
     }
 
     if *surface == SF_GRID {
-        return R_CullGrid(surface as *mut srfGridMesh_t);
+        return R_CullGrid(r, surface as *mut srfGridMesh_t);
     }
 
     if *surface == SF_TRIANGLES {
-        return R_CullTriSurf(surface as *mut srfTriangles_t);
+        return R_CullTriSurf(r, surface as *mut srfTriangles_t);
     }
 
     if *surface != SF_FACE {
@@ -111,7 +110,7 @@ unsafe fn R_CullSurface(surface: *mut surfaceType_t, shader: *mut shader_t) -> q
     }
 
     let sface = surface as *mut srfSurfaceFace_t;
-    let d = DotProduct(&tr.or.viewOrigin, &(*sface).plane.normal);
+    let d = DotProduct(&r.tr.or.viewOrigin, &(*sface).plane.normal);
 
     // don't cull exactly on the plane, because there are levels of rounding
     // through the BSP, ICD, and hardware that may cause pixel gaps if an
@@ -129,12 +128,12 @@ unsafe fn R_CullSurface(surface: *mut surfaceType_t, shader: *mut shader_t) -> q
     qfalse
 }
 
-unsafe fn R_DlightFace(face: *mut srfSurfaceFace_t, mut dlightBits: c_int) -> c_int {
-    for i in 0..tr.refdef.num_dlights {
+unsafe fn R_DlightFace(r: &mut Renderer, face: *mut srfSurfaceFace_t, mut dlightBits: c_int) -> c_int {
+    for i in 0..r.tr.refdef.num_dlights {
         if dlightBits & (1 << i) == 0 {
             continue;
         }
-        let dl = tr.refdef.dlights.offset(i as isize);
+        let dl = r.tr.refdef.dlights.offset(i as isize);
         let d = DotProduct(&(*dl).origin, &(*face).plane.normal) - (*face).plane.dist;
         if d < -(*dl).radius || d > (*dl).radius {
             // dlight doesn't reach the plane
@@ -143,19 +142,19 @@ unsafe fn R_DlightFace(face: *mut srfSurfaceFace_t, mut dlightBits: c_int) -> c_
     }
 
     if dlightBits == 0 {
-        tr.pc.c_dlightSurfacesCulled += 1;
+        r.tr.pc.c_dlightSurfacesCulled += 1;
     }
 
     (*face).dlightBits[0] = dlightBits;
     dlightBits
 }
 
-unsafe fn R_DlightGrid(grid: *mut srfGridMesh_t, mut dlightBits: c_int) -> c_int {
-    for i in 0..tr.refdef.num_dlights {
+unsafe fn R_DlightGrid(r: &mut Renderer, grid: *mut srfGridMesh_t, mut dlightBits: c_int) -> c_int {
+    for i in 0..r.tr.refdef.num_dlights {
         if dlightBits & (1 << i) == 0 {
             continue;
         }
-        let dl = tr.refdef.dlights.offset(i as isize);
+        let dl = r.tr.refdef.dlights.offset(i as isize);
         let mb = &(*grid).meshBounds;
         if (*dl).origin[0] - (*dl).radius > mb[1][0]
             || (*dl).origin[0] + (*dl).radius < mb[0][0]
@@ -170,7 +169,7 @@ unsafe fn R_DlightGrid(grid: *mut srfGridMesh_t, mut dlightBits: c_int) -> c_int
     }
 
     if dlightBits == 0 {
-        tr.pc.c_dlightSurfacesCulled += 1;
+        r.tr.pc.c_dlightSurfacesCulled += 1;
     }
 
     (*grid).dlightBits[0] = dlightBits;
@@ -186,11 +185,11 @@ unsafe fn R_DlightTrisurf(surf: *mut srfTriangles_t, dlightBits: c_int) -> c_int
 /// R_DlightSurface: the given surface is going to be drawn, and it touches
 /// a leaf that is touched by one or more dlights, so try to throw out more
 /// dlights if possible.
-unsafe fn R_DlightSurface(surf: *mut msurface_t, mut dlightBits: c_int) -> c_int {
+unsafe fn R_DlightSurface(r: &mut Renderer, surf: *mut msurface_t, mut dlightBits: c_int) -> c_int {
     if *(*surf).data == SF_FACE {
-        dlightBits = R_DlightFace((*surf).data as *mut srfSurfaceFace_t, dlightBits);
+        dlightBits = R_DlightFace(r, (*surf).data as *mut srfSurfaceFace_t, dlightBits);
     } else if *(*surf).data == SF_GRID {
-        dlightBits = R_DlightGrid((*surf).data as *mut srfGridMesh_t, dlightBits);
+        dlightBits = R_DlightGrid(r, (*surf).data as *mut srfGridMesh_t, dlightBits);
     } else if *(*surf).data == SF_TRIANGLES {
         dlightBits = R_DlightTrisurf((*surf).data as *mut srfTriangles_t, dlightBits);
     } else {
@@ -198,32 +197,32 @@ unsafe fn R_DlightSurface(surf: *mut msurface_t, mut dlightBits: c_int) -> c_int
     }
 
     if dlightBits != 0 {
-        tr.pc.c_dlightSurfaces += 1;
+        r.tr.pc.c_dlightSurfaces += 1;
     }
 
     dlightBits
 }
 
-unsafe fn R_AddWorldSurface(surf: *mut msurface_t, mut dlightBits: c_int) {
-    if (*surf).viewCount == tr.viewCount {
+unsafe fn R_AddWorldSurface(r: &mut Renderer, surf: *mut msurface_t, mut dlightBits: c_int) {
+    if (*surf).viewCount == r.tr.viewCount {
         return; // already in this view
     }
 
-    (*surf).viewCount = tr.viewCount;
+    (*surf).viewCount = r.tr.viewCount;
     // FIXME: bmodel fog?
 
     // try to cull before dlighting or adding
-    if R_CullSurface((*surf).data, (*surf).shader) != 0 {
+    if R_CullSurface(r, (*surf).data, (*surf).shader) != 0 {
         return;
     }
 
     // check for dlighting
     if dlightBits != 0 {
-        dlightBits = R_DlightSurface(surf, dlightBits);
+        dlightBits = R_DlightSurface(r, surf, dlightBits);
         dlightBits = (dlightBits != 0) as c_int;
     }
 
-    R_AddDrawSurf((*surf).data, (*surf).shader, (*surf).fogIndex, dlightBits);
+    R_AddDrawSurf(r, (*surf).data, (*surf).shader, (*surf).fogIndex, dlightBits);
 }
 
 /*
@@ -234,20 +233,20 @@ unsafe fn R_AddWorldSurface(surf: *mut msurface_t, mut dlightBits: c_int) {
 =============================================================
 */
 
-pub(crate) unsafe fn R_AddBrushModelSurfaces(ent: *mut trRefEntity_t) {
-    let pModel = R_GetModelByHandle((*ent).e.hModel);
+pub(crate) unsafe fn R_AddBrushModelSurfaces(r: &mut Renderer, ent: *mut trRefEntity_t) {
+    let pModel = R_GetModelByHandle(r, (*ent).e.hModel);
 
     let bmodel = (*pModel).bmodel;
 
-    let clip = R_CullLocalBox((*bmodel).bounds.as_mut_ptr());
+    let clip = R_CullLocalBox(r, (*bmodel).bounds.as_mut_ptr());
     if clip == CULL_OUT {
         return;
     }
 
-    R_DlightBmodel(bmodel);
+    R_DlightBmodel(r, bmodel);
 
     for i in 0..(*bmodel).numSurfaces {
-        R_AddWorldSurface((*bmodel).firstSurface.offset(i as isize), (*tr.currentEntity).needDlights as c_int);
+        R_AddWorldSurface(r, (*bmodel).firstSurface.offset(i as isize), (*r.tr.currentEntity).needDlights as c_int);
     }
 }
 
@@ -259,12 +258,12 @@ pub(crate) unsafe fn R_AddBrushModelSurfaces(ent: *mut trRefEntity_t) {
 =============================================================
 */
 
-unsafe fn R_RecursiveWorldNode(mut node: *mut mnode_t, mut planeBits: c_int, mut dlightBits: c_int) {
+unsafe fn R_RecursiveWorldNode(r: &mut Renderer, mut node: *mut mnode_t, mut planeBits: c_int, mut dlightBits: c_int) {
     loop {
         let mut newDlights = [0 as c_int; 2];
 
         // if the node wasn't marked as potentially visible, exit
-        if (*node).visframe != tr.visCount {
+        if (*node).visframe != r.tr.visCount {
             return;
         }
 
@@ -274,15 +273,15 @@ unsafe fn R_RecursiveWorldNode(mut node: *mut mnode_t, mut planeBits: c_int, mut
         if r_nocull.get().integer() == 0 {
             for (bit, f) in [(1, 0usize), (2, 1), (4, 2), (8, 3)] {
                 if planeBits & bit != 0 {
-                    let r = BoxOnPlaneSide(
+                    let side = BoxOnPlaneSide(
                         (*node).mins.as_mut_ptr(),
                         (*node).maxs.as_mut_ptr(),
-                        addr_of_mut!(tr.viewParms.frustum[f]),
+                        addr_of_mut!(r.tr.viewParms.frustum[f]),
                     );
-                    if r == 2 {
+                    if side == 2 {
                         return; // culled
                     }
-                    if r == 1 {
+                    if side == 1 {
                         planeBits &= !bit; // all descendants will also be in front
                     }
                 }
@@ -300,9 +299,9 @@ unsafe fn R_RecursiveWorldNode(mut node: *mut mnode_t, mut planeBits: c_int, mut
         newDlights[0] = 0;
         newDlights[1] = 0;
         if dlightBits != 0 {
-            for i in 0..tr.refdef.num_dlights {
+            for i in 0..r.tr.refdef.num_dlights {
                 if dlightBits & (1 << i) != 0 {
-                    let dl = tr.refdef.dlights.offset(i as isize);
+                    let dl = r.tr.refdef.dlights.offset(i as isize);
                     let dist = DotProduct(&(*dl).origin, &(*(*node).plane).normal) - (*(*node).plane).dist;
 
                     if dist > -(*dl).radius {
@@ -316,7 +315,7 @@ unsafe fn R_RecursiveWorldNode(mut node: *mut mnode_t, mut planeBits: c_int, mut
         }
 
         // recurse down the children, front side first
-        R_RecursiveWorldNode((*node).children[0], planeBits, newDlights[0]);
+        R_RecursiveWorldNode(r, (*node).children[0], planeBits, newDlights[0]);
 
         // tail recurse
         node = (*node).children[1];
@@ -325,9 +324,9 @@ unsafe fn R_RecursiveWorldNode(mut node: *mut mnode_t, mut planeBits: c_int, mut
 
     {
         // leaf node, so add mark surfaces
-        tr.pc.c_leafs += 1;
+        r.tr.pc.c_leafs += 1;
 
-        let vb = &mut tr.viewParms.visBounds;
+        let vb = &mut r.tr.viewParms.visBounds;
         // add to z buffer bounds
         if (*node).mins[0] < vb[0][0] {
             vb[0][0] = (*node).mins[0];
@@ -357,18 +356,18 @@ unsafe fn R_RecursiveWorldNode(mut node: *mut mnode_t, mut planeBits: c_int, mut
             // the surface may have already been added if it
             // spans multiple leafs
             let surf = *mark;
-            R_AddWorldSurface(surf, dlightBits);
+            R_AddWorldSurface(r, surf, dlightBits);
             mark = mark.add(1);
         }
     }
 }
 
-unsafe fn R_PointInLeaf(p: *const vec_t) -> *mut mnode_t {
-    if tr.world.is_null() {
+unsafe fn R_PointInLeaf(r: &mut Renderer, p: *const vec_t) -> *mut mnode_t {
+    if r.tr.world.is_null() {
         ri_error!(ERR_DROP, "R_PointInLeaf: bad model");
     }
 
-    let mut node = (*tr.world).nodes;
+    let mut node = (*r.tr.world).nodes;
     loop {
         if (*node).contents != -1 {
             break;
@@ -385,18 +384,18 @@ unsafe fn R_PointInLeaf(p: *const vec_t) -> *mut mnode_t {
     node
 }
 
-unsafe fn R_ClusterPVS(cluster: c_int) -> *const byte {
-    if tr.world.is_null() || (*tr.world).vis.is_null() || cluster < 0 || cluster >= (*tr.world).numClusters {
-        return (*tr.world).novis;
+unsafe fn R_ClusterPVS(r: &mut Renderer, cluster: c_int) -> *const byte {
+    if r.tr.world.is_null() || (*r.tr.world).vis.is_null() || cluster < 0 || cluster >= (*r.tr.world).numClusters {
+        return (*r.tr.world).novis;
     }
 
-    (*tr.world).vis.offset(cluster as isize * (*tr.world).clusterBytes as isize)
+    (*r.tr.world).vis.offset(cluster as isize * (*r.tr.world).clusterBytes as isize)
 }
 
-pub(crate) unsafe extern "C" fn R_inPVS(p1: *const vec_t, p2: *const vec_t) -> qboolean {
-    let mut leaf = R_PointInLeaf(p1);
+pub(crate) unsafe fn R_inPVS(r: &mut Renderer, p1: *const vec_t, p2: *const vec_t) -> qboolean {
+    let mut leaf = R_PointInLeaf(r, p1);
     let vis = CM_ClusterPVS((*leaf).cluster);
-    leaf = R_PointInLeaf(p2);
+    leaf = R_PointInLeaf(r, p2);
 
     // the C reads vis[-1] for a negative cluster (see the module doc)
     if (*leaf).cluster < 0 {
@@ -410,7 +409,7 @@ pub(crate) unsafe extern "C" fn R_inPVS(p1: *const vec_t, p2: *const vec_t) -> q
 
 /// R_MarkLeaves: mark the leaves and nodes that are in the PVS for the
 /// current cluster
-unsafe fn R_MarkLeaves() {
+unsafe fn R_MarkLeaves(r: &mut Renderer) {
     // lockpvs lets designers walk around to determine the
     // extent of the current pvs
     if r_lockpvs.get().integer() != 0 {
@@ -418,14 +417,14 @@ unsafe fn R_MarkLeaves() {
     }
 
     // current viewcluster
-    let mut leaf = R_PointInLeaf(tr.viewParms.pvsOrigin.as_ptr());
+    let mut leaf = R_PointInLeaf(r, r.tr.viewParms.pvsOrigin.as_ptr());
     let mut cluster = (*leaf).cluster;
 
     // if the cluster is the same and the area visibility matrix
     // hasn't changed, we don't need to mark everything again
 
     // if r_showcluster was just turned on, remark everything
-    if tr.viewCluster == cluster && tr.refdef.areamaskModified == 0 && !r_showcluster.get().modified() {
+    if r.tr.viewCluster == cluster && r.tr.refdef.areamaskModified == 0 && !r_showcluster.get().modified() {
         return;
     }
 
@@ -436,25 +435,25 @@ unsafe fn R_MarkLeaves() {
         }
     }
 
-    tr.visCount += 1;
-    tr.viewCluster = cluster;
+    r.tr.visCount += 1;
+    r.tr.viewCluster = cluster;
 
-    if r_novis.get().integer() != 0 || tr.viewCluster == -1 {
-        for i in 0..(*tr.world).numnodes {
-            let n = (*tr.world).nodes.offset(i as isize);
+    if r_novis.get().integer() != 0 || r.tr.viewCluster == -1 {
+        for i in 0..(*r.tr.world).numnodes {
+            let n = (*r.tr.world).nodes.offset(i as isize);
             if (*n).contents != CONTENTS_SOLID {
-                (*n).visframe = tr.visCount;
+                (*n).visframe = r.tr.visCount;
             }
         }
         return;
     }
 
-    let vis = R_ClusterPVS(tr.viewCluster);
+    let vis = R_ClusterPVS(r, r.tr.viewCluster);
 
-    leaf = (*tr.world).nodes;
-    for _ in 0..(*tr.world).numnodes {
+    leaf = (*r.tr.world).nodes;
+    for _ in 0..(*r.tr.world).numnodes {
         cluster = (*leaf).cluster;
-        if cluster < 0 || cluster >= (*tr.world).numClusters {
+        if cluster < 0 || cluster >= (*r.tr.world).numClusters {
             leaf = leaf.add(1);
             continue;
         }
@@ -467,17 +466,17 @@ unsafe fn R_MarkLeaves() {
 
         // check for door connection
         let area = (*leaf).area;
-        if *tr.refdef.areamask.as_ptr().offset((area >> 3) as isize) as c_int & (1 << (area & 7)) != 0 {
+        if *r.tr.refdef.areamask.as_ptr().offset((area >> 3) as isize) as c_int & (1 << (area & 7)) != 0 {
             leaf = leaf.add(1);
             continue; // not visible
         }
 
         let mut parent = leaf;
         loop {
-            if (*parent).visframe == tr.visCount {
+            if (*parent).visframe == r.tr.visCount {
                 break;
             }
-            (*parent).visframe = tr.visCount;
+            (*parent).visframe = r.tr.visCount;
             parent = (*parent).parent;
             if parent.is_null() {
                 break;
@@ -487,30 +486,30 @@ unsafe fn R_MarkLeaves() {
     }
 }
 
-pub(crate) unsafe fn R_AddWorldSurfaces() {
+pub(crate) unsafe fn R_AddWorldSurfaces(r: &mut Renderer) {
     if r_drawworld.get().integer() == 0 {
         return;
     }
 
-    if tr.refdef.rdflags & RDF_NOWORLDMODEL != 0 {
+    if r.tr.refdef.rdflags & RDF_NOWORLDMODEL != 0 {
         return;
     }
 
-    tr.currentEntityNum = ENTITYNUM_WORLD;
-    tr.shiftedEntityNum = tr.currentEntityNum << QSORT_ENTITYNUM_SHIFT;
+    r.tr.currentEntityNum = ENTITYNUM_WORLD;
+    r.tr.shiftedEntityNum = r.tr.currentEntityNum << QSORT_ENTITYNUM_SHIFT;
 
     // determine which leaves are in the PVS / areamask
-    R_MarkLeaves();
+    R_MarkLeaves(r);
 
     // clear out the visible min/max
-    ClearBounds(tr.viewParms.visBounds[0].as_mut_ptr(), tr.viewParms.visBounds[1].as_mut_ptr());
+    ClearBounds(r.tr.viewParms.visBounds[0].as_mut_ptr(), r.tr.viewParms.visBounds[1].as_mut_ptr());
 
     // perform frustum culling and add all the potentially visible surfaces
-    if tr.refdef.num_dlights > 32 {
-        tr.refdef.num_dlights = 32;
+    if r.tr.refdef.num_dlights > 32 {
+        r.tr.refdef.num_dlights = 32;
     }
     // with 32 dlights the C shifts an int by 32 (undefined): x86 masks the
     // count to 0, so (1 << 32) - 1 is 0 and no dlight reaches the world;
     // wrapping_shl masks the same way
-    R_RecursiveWorldNode((*tr.world).nodes, 15, (1 as c_int).wrapping_shl(tr.refdef.num_dlights as u32) - 1);
+    R_RecursiveWorldNode(r, (*r.tr.world).nodes, 15, (1 as c_int).wrapping_shl(r.tr.refdef.num_dlights as u32) - 1);
 }

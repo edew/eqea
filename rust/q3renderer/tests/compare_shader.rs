@@ -747,7 +747,7 @@ fn synth_script(label: &str, cvars: &[(&str, &str)], gl: impl FnOnce(&mut oracle
         let mut v = [0; 2];
         r.each(&format!("R_GetShaderByHandle {h}"), |s| unsafe {
             let sh = if s == SIDE_RUST {
-                q3renderer::tr_shader::R_GetShaderByHandle(h)
+                state::R_GetShaderByHandle(h)
             } else {
                 ref_R_GetShaderByHandle(h)
             };
@@ -774,6 +774,8 @@ fn synth_script(label: &str, cvars: &[(&str, &str)], gl: impl FnOnce(&mut oracle
     eprintln!("{label}: {} synthetic shaders, {} log lines equal", names.len(), r.lines.get());
 }
 
+// shader_t's stage iterator is a Rust fn pointer (never called through the C's)
+#[allow(improper_ctypes)]
 extern "C" {
     fn ref_R_GetShaderByHandle(h: qhandle_t) -> *mut shader_t;
 }
