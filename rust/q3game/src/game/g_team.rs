@@ -125,10 +125,7 @@ pub unsafe fn PrintMsg_fmt(ent: *mut gentity_t, f: Fmt) {
         *p = b'\'' as c_char;
     }
 
-    trap_SendServerCommand(
-        if ent.is_null() { -1 } else { ent.offset_from(addr_of_mut!(g_entities) as *mut gentity_t) as c_int },
-        va!(c!("print \"%s\""), msg.as_ptr()),
-    );
+    trap_SendServerCommand(if ent.is_null() { -1 } else { ent.offset_from(addr_of_mut!(g_entities) as *mut gentity_t) as c_int }, cs(va!(c!("print \"%s\""), msg.as_ptr())));
 }
 
 
@@ -248,7 +245,7 @@ pub unsafe extern "C" fn Team_SetFlagStatus(team: c_int, status: flagStatus_t) {
             st[1] = 0;
         }
 
-        trap_SetConfigstring(CS_FLAGSTATUS, st.as_ptr());
+        trap_SetConfigstring(CS_FLAGSTATUS, cs(st.as_ptr()));
     }
 }
 
@@ -495,9 +492,9 @@ pub unsafe extern "C" fn Team_FragBonuses(targ: *mut gentity_t, _inflictor: *mut
     VectorSubtract((*attacker).r.currentOrigin.as_ptr(), (*flag).r.currentOrigin.as_ptr(), v2.as_mut_ptr());
 
     if ((VectorLength(v1.as_ptr()) < CTF_TARGET_PROTECT_RADIUS as f32
-        && trap_InPVS((*flag).r.currentOrigin.as_ptr(), (*targ).r.currentOrigin.as_ptr()) != 0)
+        && trap_InPVS(&(*flag).r.currentOrigin, &(*targ).r.currentOrigin))
         || (VectorLength(v2.as_ptr()) < CTF_TARGET_PROTECT_RADIUS as f32
-            && trap_InPVS((*flag).r.currentOrigin.as_ptr(), (*attacker).r.currentOrigin.as_ptr()) != 0))
+            && trap_InPVS(&(*flag).r.currentOrigin, &(*attacker).r.currentOrigin)))
         && (*acl).sess.sessionTeam != (*tcl).sess.sessionTeam
     {
         // we defended the base flag
@@ -519,9 +516,9 @@ pub unsafe extern "C" fn Team_FragBonuses(targ: *mut gentity_t, _inflictor: *mut
         VectorSubtract((*attacker).r.currentOrigin.as_ptr(), (*carrier).r.currentOrigin.as_ptr(), v1.as_mut_ptr());
 
         if ((VectorLength(v1.as_ptr()) < CTF_ATTACKER_PROTECT_RADIUS as f32
-            && trap_InPVS((*carrier).r.currentOrigin.as_ptr(), (*targ).r.currentOrigin.as_ptr()) != 0)
+            && trap_InPVS(&(*carrier).r.currentOrigin, &(*targ).r.currentOrigin))
             || (VectorLength(v2.as_ptr()) < CTF_ATTACKER_PROTECT_RADIUS as f32
-                && trap_InPVS((*carrier).r.currentOrigin.as_ptr(), (*attacker).r.currentOrigin.as_ptr()) != 0))
+                && trap_InPVS(&(*carrier).r.currentOrigin, &(*attacker).r.currentOrigin)))
             && (*acl).sess.sessionTeam != (*tcl).sess.sessionTeam
         {
             AddScore(attacker, (*targ).r.currentOrigin.as_mut_ptr(), CTF_CARRIER_PROTECT_BONUS);
@@ -967,7 +964,7 @@ pub unsafe extern "C" fn Team_GetLocation(ent: *mut gentity_t) -> *mut gentity_t
             continue;
         }
 
-        if trap_InPVS(origin.as_ptr(), (*eloc).r.currentOrigin.as_ptr()) == 0 {
+        if !trap_InPVS(&origin, &(*eloc).r.currentOrigin) {
             eloc = (*eloc).nextTrain;
             continue;
         }
@@ -1187,10 +1184,7 @@ pub unsafe extern "C" fn TeamplayInfoMessage(ent: *mut gentity_t) {
         i += 1;
     }
 
-    trap_SendServerCommand(
-        ent.offset_from(ents) as c_int,
-        va!(c!("tinfo %i %s"), cnt, string.as_ptr()),
-    );
+    trap_SendServerCommand(ent.offset_from(ents) as c_int, cs(va!(c!("tinfo %i %s"), cnt, string.as_ptr())));
 }
 
 pub unsafe extern "C" fn CheckTeamStatus() {
@@ -1406,7 +1400,7 @@ unsafe extern "C" fn ObeliskPain(self_: *mut gentity_t, attacker: *mut gentity_t
 
 #[cfg(missionpack)]
 pub unsafe extern "C" fn SpawnObelisk(origin: *mut vec_t, team: c_int, spawnflags: c_int) -> *mut gentity_t {
-    let mut tr: trace_t = core::mem::zeroed();
+    let mut tr: trace_t;
     let mut dest: vec3_t = [0.0; 3];
 
     let ent = G_Spawn();
@@ -1445,15 +1439,7 @@ pub unsafe extern "C" fn SpawnObelisk(origin: *mut vec_t, team: c_int, spawnflag
 
         // drop to floor
         VectorSet(dest.as_mut_ptr(), (*ent).s.origin[0], (*ent).s.origin[1], (*ent).s.origin[2] - 4096.0);
-        trap_Trace(
-            &mut tr,
-            (*ent).s.origin.as_ptr(),
-            (*ent).r.mins.as_ptr(),
-            (*ent).r.maxs.as_ptr(),
-            dest.as_ptr(),
-            (*ent).s.number,
-            MASK_SOLID,
-        );
+        tr = trap_Trace(&(*ent).s.origin, Some(&(*ent).r.mins), Some(&(*ent).r.maxs), &dest, (*ent).s.number, MASK_SOLID);
         if tr.startsolid != 0 {
             (*ent).s.origin[2] -= 1.0;
             g_printf!(c!("SpawnObelisk: %s startsolid at %s\n"), (*ent).classname, vtos((*ent).s.origin.as_ptr()));
@@ -1469,7 +1455,7 @@ pub unsafe extern "C" fn SpawnObelisk(origin: *mut vec_t, team: c_int, spawnflag
 
     (*ent).spawnflags = team;
 
-    trap_LinkEntity(ent);
+    trap_LinkEntity(&mut *ent);
 
     ent
 }
@@ -1497,7 +1483,7 @@ pub unsafe extern "C" fn SP_team_redobelisk(ent: *mut gentity_t) {
         (*obelisk).activator = ent;
     }
     (*ent).s.modelindex = TEAM_RED as c_int;
-    trap_LinkEntity(ent);
+    trap_LinkEntity(&mut *ent);
 }
 
 /*QUAKED team_blueobelisk (0 0 1) (-16 -16 0) (16 16 88)
@@ -1523,7 +1509,7 @@ pub unsafe extern "C" fn SP_team_blueobelisk(ent: *mut gentity_t) {
         (*obelisk).activator = ent;
     }
     (*ent).s.modelindex = TEAM_BLUE as c_int;
-    trap_LinkEntity(ent);
+    trap_LinkEntity(&mut *ent);
 }
 
 /*QUAKED team_neutralobelisk (0 0 1) (-16 -16 0) (16 16 88)
@@ -1540,7 +1526,7 @@ pub unsafe extern "C" fn SP_team_neutralobelisk(ent: *mut gentity_t) {
         (*neutralObelisk).spawnflags = TEAM_FREE as c_int;
     }
     (*ent).s.modelindex = TEAM_FREE as c_int;
-    trap_LinkEntity(ent);
+    trap_LinkEntity(&mut *ent);
 }
 
 /*

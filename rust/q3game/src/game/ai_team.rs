@@ -101,13 +101,13 @@ pub unsafe extern "C" fn BotNumTeamMates(bs: *mut bot_state_t) -> c_int {
     static mut maxclients: c_int = 0;
 
     if maxclients == 0 {
-        maxclients = trap_Cvar_VariableIntegerValue(c!("sv_maxclients"));
+        maxclients = trap_Cvar_VariableIntegerValue(c"sv_maxclients");
     }
 
     let mut numplayers: c_int = 0;
     let mut i: c_int = 0;
     while i < maxclients && i < MAX_CLIENTS {
-        trap_GetConfigstring(CS_PLAYERS + i, buf.as_mut_ptr(), size_of_val(&buf) as c_int);
+        trap_GetConfigstring(CS_PLAYERS + i, &mut buf);
         //if no config string or no name
         if strlen(buf.as_ptr()) == 0 || strlen(Info_ValueForKey(buf.as_ptr(), c!("n"))) == 0 {
             i += 1;
@@ -144,7 +144,7 @@ pub unsafe extern "C" fn BotClientTravelTimeToGoal(client: c_int, goal: *mut bot
         // the C dereferences NULL here (see the module comment)
         g_error!(c!("BotClientTravelTimeToGoal: no goal"));
     }
-    trap_AAS_AreaTravelTimeToGoalArea(areanum, ps.origin.as_mut_ptr(), (*goal).areanum, TFL_DEFAULT)
+    trap_AAS_AreaTravelTimeToGoalArea(areanum, &ps.origin, (*goal).areanum, TFL_DEFAULT)
 }
 
 /*
@@ -180,13 +180,13 @@ pub unsafe extern "C" fn BotSortTeamMatesByBaseTravelTime(
         }
     }
     if maxclients == 0 {
-        maxclients = trap_Cvar_VariableIntegerValue(c!("sv_maxclients"));
+        maxclients = trap_Cvar_VariableIntegerValue(c"sv_maxclients");
     }
 
     let mut numteammates: c_int = 0;
     let mut i: c_int = 0;
     while i < maxclients && i < MAX_CLIENTS {
-        trap_GetConfigstring(CS_PLAYERS + i, buf.as_mut_ptr(), size_of_val(&buf) as c_int);
+        trap_GetConfigstring(CS_PLAYERS + i, &mut buf);
         //if no config string or no name
         if strlen(buf.as_ptr()) == 0 || strlen(Info_ValueForKey(buf.as_ptr(), c!("n"))) == 0 {
             i += 1;
@@ -327,7 +327,7 @@ pub unsafe extern "C" fn BotSayTeamOrderAlways(bs: *mut bot_state_t, toclient: c
     //if the bot is talking to itself
     if (*bs).client == toclient {
         //don't show the message just put it in the console message queue
-        trap_BotGetChatMessage((*bs).cs, buf.as_mut_ptr(), size_of_val(&buf) as c_int);
+        trap_BotGetChatMessage((*bs).cs, &mut buf);
         ClientName((*bs).client, name.as_mut_ptr(), size_of_val(&name) as c_int);
         // EC"(%s"EC")"EC": %s"
         com_sprintf!(
@@ -337,7 +337,7 @@ pub unsafe extern "C" fn BotSayTeamOrderAlways(bs: *mut bot_state_t, toclient: c
             name.as_ptr(),
             buf.as_ptr(),
         );
-        trap_BotQueueConsoleMessage((*bs).cs, CMS_CHAT, teamchat.as_mut_ptr());
+        trap_BotQueueConsoleMessage((*bs).cs, CMS_CHAT, cs(teamchat.as_mut_ptr()));
     } else {
         trap_BotEnterChat((*bs).cs, toclient, CHAT_TELL);
     }
@@ -355,7 +355,7 @@ pub unsafe extern "C" fn BotSayTeamOrder(bs: *mut bot_state_t, toclient: c_int) 
         // voice chats only
         let mut buf = [0 as c_char; MAX_MESSAGE_SIZE as usize];
 
-        trap_BotGetChatMessage((*bs).cs, buf.as_mut_ptr(), size_of_val(&buf) as c_int);
+        trap_BotGetChatMessage((*bs).cs, &mut buf);
     }
     #[cfg(not(missionpack))]
     {
@@ -374,10 +374,10 @@ pub unsafe extern "C" fn BotVoiceChat(bs: *mut bot_state_t, toclient: c_int, voi
     {
         if toclient == -1 {
             // voice only say team
-            trap_EA_Command((*bs).client, va!(c!("vsay_team %s"), voicechat));
+            trap_EA_Command((*bs).client, cs(va!(c!("vsay_team %s"), voicechat)));
         } else {
             // voice only tell single player
-            trap_EA_Command((*bs).client, va!(c!("vtell %d %s"), toclient, voicechat));
+            trap_EA_Command((*bs).client, cs(va!(c!("vtell %d %s"), toclient, voicechat)));
         }
     }
 }
@@ -393,10 +393,10 @@ pub unsafe extern "C" fn BotVoiceChatOnly(bs: *mut bot_state_t, toclient: c_int,
     {
         if toclient == -1 {
             // voice only say team
-            trap_EA_Command((*bs).client, va!(c!("vosay_team %s"), voicechat));
+            trap_EA_Command((*bs).client, cs(va!(c!("vosay_team %s"), voicechat)));
         } else {
             // voice only tell single player
-            trap_EA_Command((*bs).client, va!(c!("votell %d %s"), toclient, voicechat));
+            trap_EA_Command((*bs).client, cs(va!(c!("votell %d %s"), toclient, voicechat)));
         }
     }
 }
@@ -931,13 +931,13 @@ pub unsafe extern "C" fn BotTeamOrders(bs: *mut bot_state_t) {
     static mut maxclients: c_int = 0;
 
     if maxclients == 0 {
-        maxclients = trap_Cvar_VariableIntegerValue(c!("sv_maxclients"));
+        maxclients = trap_Cvar_VariableIntegerValue(c"sv_maxclients");
     }
 
     let mut numteammates: c_int = 0;
     let mut i: c_int = 0;
     while i < maxclients && i < MAX_CLIENTS {
-        trap_GetConfigstring(CS_PLAYERS + i, buf.as_mut_ptr(), size_of_val(&buf) as c_int);
+        trap_GetConfigstring(CS_PLAYERS + i, &mut buf);
         //if no config string or no name
         if strlen(buf.as_ptr()) == 0 || strlen(Info_ValueForKey(buf.as_ptr(), c!("n"))) == 0 {
             i += 1;

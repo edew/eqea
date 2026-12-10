@@ -43,7 +43,7 @@ G_TestEntityPosition
 ============
 */
 pub unsafe extern "C" fn G_TestEntityPosition(ent: *mut gentity_t) -> *mut gentity_t {
-    let mut tr: trace_t = core::mem::zeroed();
+    let tr: trace_t;
     let mask: c_int;
 
     if (*ent).clipmask != 0 {
@@ -52,25 +52,9 @@ pub unsafe extern "C" fn G_TestEntityPosition(ent: *mut gentity_t) -> *mut genti
         mask = MASK_SOLID;
     }
     if !(*ent).client.is_null() {
-        trap_Trace(
-            &mut tr,
-            (*(*ent).client).ps.origin.as_ptr(),
-            (*ent).r.mins.as_ptr(),
-            (*ent).r.maxs.as_ptr(),
-            (*(*ent).client).ps.origin.as_ptr(),
-            (*ent).s.number,
-            mask,
-        );
+        tr = trap_Trace(&(*(*ent).client).ps.origin, Some(&(*ent).r.mins), Some(&(*ent).r.maxs), &(*(*ent).client).ps.origin, (*ent).s.number, mask);
     } else {
-        trap_Trace(
-            &mut tr,
-            (*ent).s.pos.trBase.as_ptr(),
-            (*ent).r.mins.as_ptr(),
-            (*ent).r.maxs.as_ptr(),
-            (*ent).s.pos.trBase.as_ptr(),
-            (*ent).s.number,
-            mask,
-        );
+        tr = trap_Trace(&(*ent).s.pos.trBase, Some(&(*ent).r.mins), Some(&(*ent).r.maxs), &(*ent).s.pos.trBase, (*ent).s.number, mask);
     }
 
     if tr.startsolid != 0 {
@@ -192,7 +176,7 @@ pub unsafe extern "C" fn G_TryPushingEntity(
         } else {
             VectorCopy((*check).s.pos.trBase.as_ptr(), (*check).r.currentOrigin.as_mut_ptr());
         }
-        trap_LinkEntity(check);
+        trap_LinkEntity(&mut *check);
         return qtrue;
     }
 
@@ -224,14 +208,14 @@ G_CheckProxMinePosition
 pub unsafe extern "C" fn G_CheckProxMinePosition(check: *mut gentity_t) -> qboolean {
     let mut start: vec3_t = [0.0; 3];
     let mut end: vec3_t = [0.0; 3];
-    let mut tr: trace_t = core::mem::zeroed();
+    let tr: trace_t;
 
     // VectorMA with a double 0.125
     for i in 0..3 {
         start[i] = ((*check).s.pos.trBase[i] as f64 + (*check).movedir[i] as f64 * 0.125) as f32;
     }
     VectorMA((*check).s.pos.trBase.as_ptr(), 2.0, (*check).movedir.as_ptr(), end.as_mut_ptr());
-    trap_Trace(&mut tr, start.as_ptr(), null(), null(), end.as_ptr(), (*check).s.number, MASK_SOLID);
+    tr = trap_Trace(&start, None, None, &end, (*check).s.number, MASK_SOLID);
 
     if tr.startsolid != 0 || tr.fraction < 1.0 {
         return qfalse;
@@ -276,7 +260,7 @@ pub unsafe extern "C" fn G_TryPushingProxMine(
     ret = G_CheckProxMinePosition(check) as c_int;
     if ret != 0 {
         VectorCopy((*check).s.pos.trBase.as_ptr(), (*check).r.currentOrigin.as_mut_ptr());
-        trap_LinkEntity(check);
+        trap_LinkEntity(&mut *check);
     }
     ret as qboolean
 }
@@ -341,16 +325,16 @@ pub unsafe extern "C" fn G_MoverPush(
     }
 
     // unlink the pusher so we don't get it in the entityList
-    trap_UnlinkEntity(pusher);
+    trap_UnlinkEntity(&mut *pusher);
 
-    listedEntities = trap_EntitiesInBox(totalMins.as_ptr(), totalMaxs.as_ptr(), entityList.as_mut_ptr(), MAX_GENTITIES);
+    listedEntities = trap_EntitiesInBox(&totalMins, &totalMaxs, &mut entityList);
 
     // move the pusher to it's final position
     let co = (*pusher).r.currentOrigin.as_mut_ptr();
     VectorAdd(co, move_, co);
     let ca = (*pusher).r.currentAngles.as_mut_ptr();
     VectorAdd(ca, amove, ca);
-    trap_LinkEntity(pusher);
+    trap_LinkEntity(&mut *pusher);
 
     // see if any solid entities are inside the final position
     for e in 0..listedEntities.max(0) as usize {
@@ -444,7 +428,7 @@ pub unsafe extern "C" fn G_MoverPush(
                 (*(*(*p).ent).client).ps.delta_angles[YAW] = c_ftoi((*p).deltayaw);
                 VectorCopy((*p).origin.as_ptr(), (*(*(*p).ent).client).ps.origin.as_mut_ptr());
             }
-            trap_LinkEntity((*p).ent);
+            trap_LinkEntity(&mut *(*p).ent);
         }
         return qfalse;
     }
@@ -493,7 +477,7 @@ pub unsafe extern "C" fn G_MoverTeam(ent: *mut gentity_t) {
             (*part).s.apos.trTime = (*part).s.apos.trTime.wrapping_add(dt);
             BG_EvaluateTrajectory(&(*part).s.pos, level.time, (*part).r.currentOrigin.as_mut_ptr());
             BG_EvaluateTrajectory(&(*part).s.apos, level.time, (*part).r.currentAngles.as_mut_ptr());
-            trap_LinkEntity(part);
+            trap_LinkEntity(&mut *part);
             part = (*part).teamchain;
         }
 
@@ -589,7 +573,7 @@ pub unsafe extern "C" fn SetMoverState(ent: *mut gentity_t, moverState: moverSta
         _ => {}
     }
     BG_EvaluateTrajectory(&(*ent).s.pos, level.time, (*ent).r.currentOrigin.as_mut_ptr());
-    trap_LinkEntity(ent);
+    trap_LinkEntity(&mut *ent);
 }
 
 /*
@@ -665,7 +649,7 @@ pub unsafe extern "C" fn Reached_BinaryMover(ent: *mut gentity_t) {
 
         // close areaportals
         if (*ent).teammaster == ent || (*ent).teammaster.is_null() {
-            trap_AdjustAreaPortalState(ent, qfalse);
+            trap_AdjustAreaPortalState(&mut *ent, false);
         }
     } else {
         g_error!(c!("Reached_BinaryMover: bad moverState"));
@@ -704,7 +688,7 @@ pub unsafe extern "C" fn Use_BinaryMover(ent: *mut gentity_t, other: *mut gentit
 
         // open areaportal
         if (*ent).teammaster == ent || (*ent).teammaster.is_null() {
-            trap_AdjustAreaPortalState(ent, qtrue);
+            trap_AdjustAreaPortalState(&mut *ent, true);
         }
         return;
     }
@@ -811,7 +795,7 @@ pub unsafe extern "C" fn InitMover(ent: *mut gentity_t) {
     (*ent).r.svFlags = SVF_USE_CURRENT_ORIGIN;
     (*ent).s.eType = ET_MOVER;
     VectorCopy((*ent).pos1.as_ptr(), (*ent).r.currentOrigin.as_mut_ptr());
-    trap_LinkEntity(ent);
+    trap_LinkEntity(&mut *ent);
 
     (*ent).s.pos.trType = TR_STATIONARY;
     VectorCopy((*ent).pos1.as_ptr(), (*ent).s.pos.trBase.as_mut_ptr());
@@ -967,7 +951,7 @@ pub unsafe extern "C" fn Think_SpawnNewDoorTrigger(ent: *mut gentity_t) {
     (*other).touch = Some(Touch_DoorTrigger);
     // remember the thinnest axis
     (*other).count = best as c_int;
-    trap_LinkEntity(other);
+    trap_LinkEntity(&mut *other);
 
     MatchTeam(ent, (*ent).moverState, level.time);
 }
@@ -1026,7 +1010,7 @@ pub unsafe extern "C" fn SP_func_door(ent: *mut gentity_t) {
     VectorCopy((*ent).s.origin.as_ptr(), (*ent).pos1.as_mut_ptr());
 
     // calculate second position
-    trap_SetBrushModel(ent, (*ent).model);
+    trap_SetBrushModel(&mut *ent, ocs((*ent).model));
     G_SetMovedir((*ent).s.angles.as_mut_ptr(), (*ent).movedir.as_mut_ptr());
     abs_movedir[0] = (*ent).movedir[0].abs();
     abs_movedir[1] = (*ent).movedir[1].abs();
@@ -1149,7 +1133,7 @@ pub unsafe extern "C" fn SpawnPlatTrigger(ent: *mut gentity_t) {
     VectorCopy(tmin.as_ptr(), (*trigger).r.mins.as_mut_ptr());
     VectorCopy(tmax.as_ptr(), (*trigger).r.maxs.as_mut_ptr());
 
-    trap_LinkEntity(trigger);
+    trap_LinkEntity(&mut *trigger);
 }
 
 /*QUAKED func_plat (0 .5 .8) ?
@@ -1182,7 +1166,7 @@ pub unsafe extern "C" fn SP_func_plat(ent: *mut gentity_t) {
     (*ent).wait = 1000.0;
 
     // create second position
-    trap_SetBrushModel(ent, (*ent).model);
+    trap_SetBrushModel(&mut *ent, ocs((*ent).model));
 
     if G_SpawnFloat(c!("height"), c!("0"), &mut height) == 0 {
         height = ((*ent).r.maxs[2] - (*ent).r.mins[2]) - lip;
@@ -1267,7 +1251,7 @@ pub unsafe extern "C" fn SP_func_button(ent: *mut gentity_t) {
     VectorCopy((*ent).s.origin.as_ptr(), (*ent).pos1.as_mut_ptr());
 
     // calculate second position
-    trap_SetBrushModel(ent, (*ent).model);
+    trap_SetBrushModel(&mut *ent, ocs((*ent).model));
 
     G_SpawnFloat(c!("lip"), c!("4"), &mut lip);
 
@@ -1467,7 +1451,7 @@ pub unsafe extern "C" fn SP_func_train(self_: *mut gentity_t) {
         return;
     }
 
-    trap_SetBrushModel(self_, (*self_).model);
+    trap_SetBrushModel(&mut *self_, ocs((*self_).model));
     InitMover(self_);
 
     (*self_).reached = Some(Reached_Train);
@@ -1493,7 +1477,7 @@ A bmodel that just sits there, doing nothing.  Can be used for conditional walls
 "light"		constantLight radius
 */
 pub unsafe extern "C" fn SP_func_static(ent: *mut gentity_t) {
-    trap_SetBrushModel(ent, (*ent).model);
+    trap_SetBrushModel(&mut *ent, ocs((*ent).model));
     InitMover(ent);
     VectorCopy((*ent).s.origin.as_ptr(), (*ent).s.pos.trBase.as_mut_ptr());
     VectorCopy((*ent).s.origin.as_ptr(), (*ent).r.currentOrigin.as_mut_ptr());
@@ -1537,14 +1521,14 @@ pub unsafe extern "C" fn SP_func_rotating(ent: *mut gentity_t) {
         (*ent).damage = 2;
     }
 
-    trap_SetBrushModel(ent, (*ent).model);
+    trap_SetBrushModel(&mut *ent, ocs((*ent).model));
     InitMover(ent);
 
     VectorCopy((*ent).s.origin.as_ptr(), (*ent).s.pos.trBase.as_mut_ptr());
     VectorCopy((*ent).s.pos.trBase.as_ptr(), (*ent).r.currentOrigin.as_mut_ptr());
     VectorCopy((*ent).s.apos.trBase.as_ptr(), (*ent).r.currentAngles.as_mut_ptr());
 
-    trap_LinkEntity(ent);
+    trap_LinkEntity(&mut *ent);
 }
 
 /*
@@ -1574,7 +1558,7 @@ pub unsafe extern "C" fn SP_func_bobbing(ent: *mut gentity_t) {
     G_SpawnInt(c!("dmg"), c!("2"), &mut (*ent).damage);
     G_SpawnFloat(c!("phase"), c!("0"), &mut phase);
 
-    trap_SetBrushModel(ent, (*ent).model);
+    trap_SetBrushModel(&mut *ent, ocs((*ent).model));
     InitMover(ent);
 
     VectorCopy((*ent).s.origin.as_ptr(), (*ent).s.pos.trBase.as_mut_ptr());
@@ -1623,7 +1607,7 @@ pub unsafe extern "C" fn SP_func_pendulum(ent: *mut gentity_t) {
     G_SpawnInt(c!("dmg"), c!("2"), &mut (*ent).damage);
     G_SpawnFloat(c!("phase"), c!("0"), &mut phase);
 
-    trap_SetBrushModel(ent, (*ent).model);
+    trap_SetBrushModel(&mut *ent, ocs((*ent).model));
 
     // find pendulum length
     length = (*ent).r.mins[2].abs();

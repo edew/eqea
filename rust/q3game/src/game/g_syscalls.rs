@@ -19,10 +19,25 @@
 //!   ub-patch 13 makes the C do the same. (The botlib does not use the
 //!   value.)
 //!
+//! The trap_ functions are the module's typed, safe interface to the
+//! engine, and the only code that knows the int encoding: strings in are
+//! `&CStr`, out-buffers are slices (their length is the size the C
+//! passes), vectors are `&vec3_t`, botlib structures are typed references,
+//! qboolean is `bool`, and trap_Trace and trap_GetUsercmd return their
+//! result. Each slice, reference and string passes to the engine as the
+//! same pointer (and each length as the same int) the C passes, so the
+//! syscall stream is the C's. Callers that hold raw pointers convert them
+//! with the unsafe helpers below (cs, ocs, v3, ov3, buf_mut). Left raw (and
+//! unsafe): trap_LocateGameData (the engine keeps the pointers),
+//! trap_SnapVector (bg_pmove.rs, shared with cgame, calls it), and
+//! trap_UnifyWhiteSpaces / trap_BotReplaceSynonyms (the botlib rewrites the
+//! string in place, up to MAX_MESSAGE_SIZE from where it starts).
+//!
 //! Part of the GPL Quake III Arena source port, GPLv2 or later. The C it
 //! replaces is Copyright (C) 1999-2005 Id Software, Inc.
 
 use super::*;
+use std::ffi::CStr;
 
 type Syscall = unsafe extern "C" fn(arg: isize, ...) -> isize;
 
@@ -47,602 +62,736 @@ pub unsafe extern "C" fn dllEntry(syscallptr: Option<Syscall>) {
     syscallptr_ = syscallptr;
 }
 
-pub extern "C" fn PASSFLOAT(x: f32) -> c_int {
+// ---- the callers' conversions from raw pointers ----
+
+/// A NUL-terminated string the caller holds by pointer, for a `&CStr`
+/// parameter (the pointer passes to the engine unchanged).
+#[inline(always)]
+pub unsafe fn cs<'a>(p: *const c_char) -> &'a CStr {
+    CStr::from_ptr(p)
+}
+
+/// `cs`, with NULL as None
+#[inline(always)]
+pub unsafe fn ocs<'a>(p: *const c_char) -> Option<&'a CStr> {
+    if p.is_null() { None } else { Some(CStr::from_ptr(p)) }
+}
+
+/// A vector the caller holds by pointer
+#[inline(always)]
+pub unsafe fn v3<'a>(p: *const vec_t) -> &'a vec3_t {
+    &*(p as *const vec3_t)
+}
+
+/// `v3`, with NULL as None
+#[inline(always)]
+pub unsafe fn ov3<'a>(p: *const vec_t) -> Option<&'a vec3_t> {
+    (p as *const vec3_t).as_ref()
+}
+
+/// An out-buffer the caller holds as pointer and size
+#[inline(always)]
+pub unsafe fn buf_mut<'a, T>(p: *mut T, n: c_int) -> &'a mut [T] {
+    std::slice::from_raw_parts_mut(p, n as usize)
+}
+
+// ---- the int encoding ----
+
+#[inline(always)]
+fn s(x: &CStr) -> isize {
+    x.as_ptr() as isize
+}
+#[inline(always)]
+fn os(x: Option<&CStr>) -> isize {
+    x.map_or(0, |x| x.as_ptr() as isize)
+}
+#[inline(always)]
+fn r<T>(x: &T) -> isize {
+    x as *const T as isize
+}
+#[inline(always)]
+fn m<T>(x: &mut T) -> isize {
+    x as *mut T as isize
+}
+#[inline(always)]
+fn or<T>(x: Option<&T>) -> isize {
+    x.map_or(0, |x| x as *const T as isize)
+}
+#[inline(always)]
+fn sl<T>(x: &[T]) -> isize {
+    x.as_ptr() as isize
+}
+#[inline(always)]
+fn slm<T>(x: &mut [T]) -> isize {
+    x.as_mut_ptr() as isize
+}
+/// a slice's length as the C's int size argument
+#[inline(always)]
+fn n<T>(x: &[T]) -> isize {
+    x.len() as c_int as isize
+}
+#[inline(always)]
+fn fl(x: f32) -> isize {
+    PASSFLOAT(x) as isize
+}
+#[inline(always)]
+fn sys(args: &[isize]) -> isize {
+    // SAFETY: every pointer in args comes from a reference or slice live
+    // for the call, with the size the engine is told
+    unsafe {
+        match args.len() {
+            1 => syscall!(args[0]),
+            2 => syscall!(args[0], args[1]),
+            3 => syscall!(args[0], args[1], args[2]),
+            4 => syscall!(args[0], args[1], args[2], args[3]),
+            5 => syscall!(args[0], args[1], args[2], args[3], args[4]),
+            6 => syscall!(args[0], args[1], args[2], args[3], args[4], args[5]),
+            7 => syscall!(args[0], args[1], args[2], args[3], args[4], args[5], args[6]),
+            8 => syscall!(args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7]),
+            9 => syscall!(args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7], args[8]),
+            10 => syscall!(args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7], args[8], args[9]),
+            11 => syscall!(args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7], args[8], args[9], args[10]),
+            12 => syscall!(args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7], args[8], args[9], args[10], args[11]),
+            13 => syscall!(args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7], args[8], args[9], args[10], args[11], args[12]),
+            14 => syscall!(args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7], args[8], args[9], args[10], args[11], args[12], args[13]),
+            _ => unreachable!(),
+        }
+    }
+}
+macro_rules! call {
+    ($($a:expr),+ $(,)?) => { sys(&[$($a as isize),+]) };
+}
+
+pub fn PASSFLOAT(x: f32) -> c_int {
     let floatTemp: f32 = x;
     floatTemp.to_bits() as c_int
 }
 
-pub unsafe extern "C" fn trap_Printf(fmt: *const c_char) {
-    syscall!(G_PRINT as isize, fmt as isize);
+pub fn trap_Printf(fmt: &CStr) {
+    call!(G_PRINT, s(fmt));
 }
 
-pub unsafe extern "C" fn trap_Error(fmt: *const c_char) {
-    syscall!(G_ERROR as isize, fmt as isize);
+pub fn trap_Error(fmt: &CStr) {
+    call!(G_ERROR, s(fmt));
 }
 
-pub unsafe extern "C" fn trap_Milliseconds() -> c_int {
-    syscall!(G_MILLISECONDS as isize) as c_int
+pub fn trap_Milliseconds() -> c_int {
+    call!(G_MILLISECONDS) as c_int
 }
 
-pub unsafe extern "C" fn trap_Argc() -> c_int {
-    syscall!(G_ARGC as isize) as c_int
+pub fn trap_Argc() -> c_int {
+    call!(G_ARGC) as c_int
 }
 
-pub unsafe extern "C" fn trap_Argv(n: c_int, buffer: *mut c_char, bufferLength: c_int) {
-    syscall!(G_ARGV as isize, n as isize, buffer as isize, bufferLength as isize);
+pub fn trap_Argv(n_: c_int, buffer: &mut [c_char]) {
+    call!(G_ARGV, n_, slm(buffer), n(buffer));
 }
 
-pub unsafe extern "C" fn trap_FS_FOpenFile(qpath: *const c_char, f: *mut fileHandle_t, mode: fsMode_t) -> c_int {
-    syscall!(G_FS_FOPEN_FILE as isize, qpath as isize, f as isize, mode as c_int as isize) as c_int
+pub fn trap_FS_FOpenFile(qpath: &CStr, f: &mut fileHandle_t, mode: fsMode_t) -> c_int {
+    call!(G_FS_FOPEN_FILE, s(qpath), m(f), mode as c_int) as c_int
 }
 
-pub unsafe extern "C" fn trap_FS_Read(buffer: *mut c_void, len: c_int, f: fileHandle_t) {
-    syscall!(G_FS_READ as isize, buffer as isize, len as isize, f as isize);
+pub fn trap_FS_Read(buffer: &mut [c_char], f: fileHandle_t) {
+    call!(G_FS_READ, slm(buffer), n(buffer), f);
 }
 
-pub unsafe extern "C" fn trap_FS_Write(buffer: *const c_void, len: c_int, f: fileHandle_t) {
-    syscall!(G_FS_WRITE as isize, buffer as isize, len as isize, f as isize);
+pub fn trap_FS_Write(buffer: &[c_char], f: fileHandle_t) {
+    call!(G_FS_WRITE, sl(buffer), n(buffer), f);
 }
 
-pub unsafe extern "C" fn trap_FS_FCloseFile(f: fileHandle_t) {
-    syscall!(G_FS_FCLOSE_FILE as isize, f as isize);
+pub fn trap_FS_FCloseFile(f: fileHandle_t) {
+    call!(G_FS_FCLOSE_FILE, f);
 }
 
-pub unsafe extern "C" fn trap_FS_GetFileList(path: *const c_char, extension: *const c_char, listbuf: *mut c_char, bufsize: c_int) -> c_int {
-    syscall!(G_FS_GETFILELIST as isize, path as isize, extension as isize, listbuf as isize, bufsize as isize) as c_int
+pub fn trap_FS_GetFileList(path: &CStr, extension: &CStr, listbuf: &mut [c_char]) -> c_int {
+    call!(G_FS_GETFILELIST, s(path), s(extension), slm(listbuf), n(listbuf)) as c_int
 }
 
-pub unsafe extern "C" fn trap_SendConsoleCommand(exec_when: c_int, text: *const c_char) {
-    syscall!(G_SEND_CONSOLE_COMMAND as isize, exec_when as isize, text as isize);
+pub fn trap_SendConsoleCommand(exec_when: c_int, text: &CStr) {
+    call!(G_SEND_CONSOLE_COMMAND, exec_when, s(text));
 }
 
-pub unsafe extern "C" fn trap_Cvar_Register(cvar: *mut vmCvar_t, var_name: *const c_char, value: *const c_char, flags: c_int) {
-    syscall!(G_CVAR_REGISTER as isize, cvar as isize, var_name as isize, value as isize, flags as isize);
+pub fn trap_Cvar_Register(cvar: Option<&mut vmCvar_t>, var_name: &CStr, value: &CStr, flags: c_int) {
+    let cvar = cvar.map_or(0, |c| m(c));
+    call!(G_CVAR_REGISTER, cvar, s(var_name), s(value), flags);
 }
 
-pub unsafe extern "C" fn trap_Cvar_Update(cvar: *mut vmCvar_t) {
-    syscall!(G_CVAR_UPDATE as isize, cvar as isize);
+pub fn trap_Cvar_Update(cvar: &mut vmCvar_t) {
+    call!(G_CVAR_UPDATE, m(cvar));
 }
 
-pub unsafe extern "C" fn trap_Cvar_Set(var_name: *const c_char, value: *const c_char) {
-    syscall!(G_CVAR_SET as isize, var_name as isize, value as isize);
+pub fn trap_Cvar_Set(var_name: &CStr, value: &CStr) {
+    call!(G_CVAR_SET, s(var_name), s(value));
 }
 
-pub unsafe extern "C" fn trap_Cvar_VariableIntegerValue(var_name: *const c_char) -> c_int {
-    syscall!(G_CVAR_VARIABLE_INTEGER_VALUE as isize, var_name as isize) as c_int
+pub fn trap_Cvar_VariableIntegerValue(var_name: &CStr) -> c_int {
+    call!(G_CVAR_VARIABLE_INTEGER_VALUE, s(var_name)) as c_int
 }
 
-pub unsafe extern "C" fn trap_Cvar_VariableStringBuffer(var_name: *const c_char, buffer: *mut c_char, bufsize: c_int) {
-    syscall!(G_CVAR_VARIABLE_STRING_BUFFER as isize, var_name as isize, buffer as isize, bufsize as isize);
+pub fn trap_Cvar_VariableStringBuffer(var_name: &CStr, buffer: &mut [c_char]) {
+    call!(G_CVAR_VARIABLE_STRING_BUFFER, s(var_name), slm(buffer), n(buffer));
 }
 
-pub unsafe extern "C" fn trap_LocateGameData(gEnts: *mut gentity_t, numGEntities: c_int, sizeofGEntity_t: c_int, clients: *mut playerState_t, sizeofGClient: c_int) {
-    syscall!(G_LOCATE_GAME_DATA as isize, gEnts as isize, numGEntities as isize, sizeofGEntity_t as isize, clients as isize, sizeofGClient as isize);
+/// The engine keeps the pointers: raw, as in C.
+pub unsafe fn trap_LocateGameData(gEnts: *mut gentity_t, numGEntities: c_int, sizeofGEntity_t: c_int, clients: *mut playerState_t, sizeofGClient: c_int) {
+    call!(G_LOCATE_GAME_DATA, gEnts, numGEntities, sizeofGEntity_t, clients, sizeofGClient);
 }
 
-pub unsafe extern "C" fn trap_DropClient(clientNum: c_int, reason: *const c_char) {
-    syscall!(G_DROP_CLIENT as isize, clientNum as isize, reason as isize);
+pub fn trap_DropClient(clientNum: c_int, reason: &CStr) {
+    call!(G_DROP_CLIENT, clientNum, s(reason));
 }
 
-pub unsafe extern "C" fn trap_SendServerCommand(clientNum: c_int, text: *const c_char) {
-    syscall!(G_SEND_SERVER_COMMAND as isize, clientNum as isize, text as isize);
+pub fn trap_SendServerCommand(clientNum: c_int, text: &CStr) {
+    call!(G_SEND_SERVER_COMMAND, clientNum, s(text));
 }
 
-pub unsafe extern "C" fn trap_SetConfigstring(num: c_int, string: *const c_char) {
-    syscall!(G_SET_CONFIGSTRING as isize, num as isize, string as isize);
+/// NULL (None) sets the configstring to "" (SV_SetConfigstring)
+pub fn trap_SetConfigstring<'a>(num: c_int, string: impl Into<Option<&'a CStr>>) {
+    call!(G_SET_CONFIGSTRING, num, os(string.into()));
 }
 
-pub unsafe extern "C" fn trap_GetConfigstring(num: c_int, buffer: *mut c_char, bufferSize: c_int) {
-    syscall!(G_GET_CONFIGSTRING as isize, num as isize, buffer as isize, bufferSize as isize);
+pub fn trap_GetConfigstring(num: c_int, buffer: &mut [c_char]) {
+    call!(G_GET_CONFIGSTRING, num, slm(buffer), n(buffer));
 }
 
-pub unsafe extern "C" fn trap_GetUserinfo(num: c_int, buffer: *mut c_char, bufferSize: c_int) {
-    syscall!(G_GET_USERINFO as isize, num as isize, buffer as isize, bufferSize as isize);
+pub fn trap_GetUserinfo(num: c_int, buffer: &mut [c_char]) {
+    call!(G_GET_USERINFO, num, slm(buffer), n(buffer));
 }
 
-pub unsafe extern "C" fn trap_SetUserinfo(num: c_int, buffer: *const c_char) {
-    syscall!(G_SET_USERINFO as isize, num as isize, buffer as isize);
+pub fn trap_SetUserinfo(num: c_int, buffer: &CStr) {
+    call!(G_SET_USERINFO, num, s(buffer));
 }
 
-pub unsafe extern "C" fn trap_GetServerinfo(buffer: *mut c_char, bufferSize: c_int) {
-    syscall!(G_GET_SERVERINFO as isize, buffer as isize, bufferSize as isize);
+pub fn trap_GetServerinfo(buffer: &mut [c_char]) {
+    call!(G_GET_SERVERINFO, slm(buffer), n(buffer));
 }
 
-pub unsafe extern "C" fn trap_SetBrushModel(ent: *mut gentity_t, name: *const c_char) {
-    syscall!(G_SET_BRUSH_MODEL as isize, ent as isize, name as isize);
+/// NULL (None) is an error (SV_SetBrushModel)
+pub fn trap_SetBrushModel<'a>(ent: &mut gentity_t, name: impl Into<Option<&'a CStr>>) {
+    call!(G_SET_BRUSH_MODEL, m(ent), os(name.into()));
 }
 
-pub unsafe extern "C" fn trap_Trace(results: *mut trace_t, start: *const vec_t, mins: *const vec_t, maxs: *const vec_t, end: *const vec_t, passEntityNum: c_int, contentmask: c_int) {
-    syscall!(G_TRACE as isize, results as isize, start as isize, mins as isize, maxs as isize, end as isize, passEntityNum as isize, contentmask as isize);
+pub fn trap_Trace(start: &vec3_t, mins: Option<&vec3_t>, maxs: Option<&vec3_t>, end: &vec3_t, passEntityNum: c_int, contentmask: c_int) -> trace_t {
+    // SAFETY: trace_t is plain old data; the engine writes all of it
+    let mut results: trace_t = unsafe { core::mem::zeroed() };
+    call!(G_TRACE, m(&mut results), r(start), or(mins), or(maxs), r(end), passEntityNum, contentmask);
+    results
 }
 
-pub unsafe extern "C" fn trap_PointContents(point: *const vec_t, passEntityNum: c_int) -> c_int {
-    syscall!(G_POINT_CONTENTS as isize, point as isize, passEntityNum as isize) as c_int
+/// trap_Trace as pmove's trace callback (pmove_t.trace)
+pub unsafe extern "C" fn trap_Trace_pm(results: *mut trace_t, start: *const vec_t, mins: *const vec_t, maxs: *const vec_t, end: *const vec_t, passEntityNum: c_int, contentmask: c_int) {
+    call!(G_TRACE, results, start, mins, maxs, end, passEntityNum, contentmask);
 }
 
-pub unsafe extern "C" fn trap_InPVS(p1: *const vec_t, p2: *const vec_t) -> qboolean {
-    syscall!(G_IN_PVS as isize, p1 as isize, p2 as isize) as qboolean
+pub fn trap_PointContents(point: &vec3_t, passEntityNum: c_int) -> c_int {
+    call!(G_POINT_CONTENTS, r(point), passEntityNum) as c_int
 }
 
-pub unsafe extern "C" fn trap_AdjustAreaPortalState(ent: *mut gentity_t, open: qboolean) {
-    syscall!(G_ADJUST_AREA_PORTAL_STATE as isize, ent as isize, open as c_int as isize);
+/// trap_PointContents as pmove's callback (pmove_t.pointcontents)
+pub unsafe extern "C" fn trap_PointContents_pm(point: *const vec_t, passEntityNum: c_int) -> c_int {
+    call!(G_POINT_CONTENTS, point, passEntityNum) as c_int
 }
 
-pub unsafe extern "C" fn trap_LinkEntity(ent: *mut gentity_t) {
-    syscall!(G_LINKENTITY as isize, ent as isize);
+pub fn trap_InPVS(p1: &vec3_t, p2: &vec3_t) -> bool {
+    call!(G_IN_PVS, r(p1), r(p2)) as qboolean != 0
 }
 
-pub unsafe extern "C" fn trap_UnlinkEntity(ent: *mut gentity_t) {
-    syscall!(G_UNLINKENTITY as isize, ent as isize);
+pub fn trap_AdjustAreaPortalState(ent: &mut gentity_t, open: bool) {
+    call!(G_ADJUST_AREA_PORTAL_STATE, m(ent), open as c_int);
 }
 
-pub unsafe extern "C" fn trap_EntitiesInBox(mins: *const vec_t, maxs: *const vec_t, list: *mut c_int, maxcount: c_int) -> c_int {
-    syscall!(G_ENTITIES_IN_BOX as isize, mins as isize, maxs as isize, list as isize, maxcount as isize) as c_int
+pub fn trap_LinkEntity(ent: &mut gentity_t) {
+    call!(G_LINKENTITY, m(ent));
 }
 
-pub unsafe extern "C" fn trap_EntityContact(mins: *const vec_t, maxs: *const vec_t, ent: *const gentity_t) -> qboolean {
-    syscall!(G_ENTITY_CONTACT as isize, mins as isize, maxs as isize, ent as isize) as qboolean
+pub fn trap_UnlinkEntity(ent: &mut gentity_t) {
+    call!(G_UNLINKENTITY, m(ent));
 }
 
-pub unsafe extern "C" fn trap_BotAllocateClient() -> c_int {
-    syscall!(G_BOT_ALLOCATE_CLIENT as isize) as c_int
+pub fn trap_EntitiesInBox(mins: &vec3_t, maxs: &vec3_t, list: &mut [c_int]) -> c_int {
+    call!(G_ENTITIES_IN_BOX, r(mins), r(maxs), slm(list), n(list)) as c_int
 }
 
-pub unsafe extern "C" fn trap_GetUsercmd(clientNum: c_int, cmd: *mut usercmd_t) {
-    syscall!(G_GET_USERCMD as isize, clientNum as isize, cmd as isize);
+pub fn trap_EntityContact(mins: &vec3_t, maxs: &vec3_t, ent: &gentity_t) -> bool {
+    call!(G_ENTITY_CONTACT, r(mins), r(maxs), r(ent)) as qboolean != 0
 }
 
-pub unsafe extern "C" fn trap_GetEntityToken(buffer: *mut c_char, bufferSize: c_int) -> qboolean {
-    syscall!(G_GET_ENTITY_TOKEN as isize, buffer as isize, bufferSize as isize) as qboolean
+pub fn trap_BotAllocateClient() -> c_int {
+    call!(G_BOT_ALLOCATE_CLIENT) as c_int
 }
 
-pub unsafe extern "C" fn trap_SnapVector(v: *mut f32) {
-    syscall!(G_SNAPVECTOR as isize, v as isize);
+pub fn trap_GetUsercmd(clientNum: c_int) -> usercmd_t {
+    // SAFETY: usercmd_t is plain old data; the engine writes all of it
+    let mut cmd: usercmd_t = unsafe { core::mem::zeroed() };
+    call!(G_GET_USERCMD, clientNum, m(&mut cmd));
+    cmd
 }
 
-pub unsafe extern "C" fn trap_BotLibSetup() -> c_int {
-    syscall!(BOTLIB_SETUP as isize) as c_int
+pub fn trap_GetEntityToken(buffer: &mut [c_char]) -> bool {
+    call!(G_GET_ENTITY_TOKEN, slm(buffer), n(buffer)) as qboolean != 0
 }
 
-pub unsafe extern "C" fn trap_BotLibShutdown() -> c_int {
-    syscall!(BOTLIB_SHUTDOWN as isize) as c_int
+/// bg_pmove.rs (shared with cgame) calls it with a pointer
+pub unsafe fn trap_SnapVector(v: *mut f32) {
+    call!(G_SNAPVECTOR, v);
 }
 
-pub unsafe extern "C" fn trap_BotLibVarSet(var_name: *mut c_char, value: *mut c_char) -> c_int {
-    syscall!(BOTLIB_LIBVAR_SET as isize, var_name as isize, value as isize) as c_int
+pub fn trap_BotLibSetup() -> c_int {
+    call!(BOTLIB_SETUP) as c_int
+}
+
+pub fn trap_BotLibShutdown() -> c_int {
+    call!(BOTLIB_SHUTDOWN) as c_int
+}
+
+pub fn trap_BotLibVarSet(var_name: &CStr, value: &CStr) -> c_int {
+    call!(BOTLIB_LIBVAR_SET, s(var_name), s(value)) as c_int
 }
 
 #[cfg_attr(not(missionpack), allow(dead_code))] // used by MISSIONPACK code only
-pub unsafe extern "C" fn trap_BotLibDefine(string: *mut c_char) -> c_int {
-    syscall!(BOTLIB_PC_ADD_GLOBAL_DEFINE as isize, string as isize) as c_int
+pub fn trap_BotLibDefine(string: &CStr) -> c_int {
+    call!(BOTLIB_PC_ADD_GLOBAL_DEFINE, s(string)) as c_int
 }
 
-pub unsafe extern "C" fn trap_BotLibStartFrame(time: f32) -> c_int {
-    syscall!(BOTLIB_START_FRAME as isize, PASSFLOAT(time) as isize) as c_int
+pub fn trap_BotLibStartFrame(time: f32) -> c_int {
+    call!(BOTLIB_START_FRAME, fl(time)) as c_int
 }
 
-pub unsafe extern "C" fn trap_BotLibLoadMap(mapname: *const c_char) -> c_int {
-    syscall!(BOTLIB_LOAD_MAP as isize, mapname as isize) as c_int
+pub fn trap_BotLibLoadMap(mapname: &CStr) -> c_int {
+    call!(BOTLIB_LOAD_MAP, s(mapname)) as c_int
 }
 
-pub unsafe extern "C" fn trap_BotLibUpdateEntity(ent: c_int, bue: *mut c_void) -> c_int {
-    syscall!(BOTLIB_UPDATENTITY as isize, ent as isize, bue as isize) as c_int
+pub fn trap_BotLibUpdateEntity(ent: c_int, bue: Option<&bot_entitystate_t>) -> c_int {
+    call!(BOTLIB_UPDATENTITY, ent, or(bue)) as c_int
 }
 
-pub unsafe extern "C" fn trap_BotGetSnapshotEntity(clientNum: c_int, sequence: c_int) -> c_int {
-    syscall!(BOTLIB_GET_SNAPSHOT_ENTITY as isize, clientNum as isize, sequence as isize) as c_int
+pub fn trap_BotGetSnapshotEntity(clientNum: c_int, sequence: c_int) -> c_int {
+    call!(BOTLIB_GET_SNAPSHOT_ENTITY, clientNum, sequence) as c_int
 }
 
-pub unsafe extern "C" fn trap_BotGetServerCommand(clientNum: c_int, message: *mut c_char, size: c_int) -> c_int {
-    syscall!(BOTLIB_GET_CONSOLE_MESSAGE as isize, clientNum as isize, message as isize, size as isize) as c_int
+pub fn trap_BotGetServerCommand(clientNum: c_int, message: &mut [c_char]) -> c_int {
+    call!(BOTLIB_GET_CONSOLE_MESSAGE, clientNum, slm(message), n(message)) as c_int
 }
 
-pub unsafe extern "C" fn trap_BotUserCommand(clientNum: c_int, ucmd: *mut usercmd_t) {
-    syscall!(BOTLIB_USER_COMMAND as isize, clientNum as isize, ucmd as isize);
+pub fn trap_BotUserCommand(clientNum: c_int, ucmd: &usercmd_t) {
+    call!(BOTLIB_USER_COMMAND, clientNum, r(ucmd));
 }
 
-pub unsafe extern "C" fn trap_AAS_EntityInfo(entnum: c_int, info: *mut c_void) {
-    syscall!(BOTLIB_AAS_ENTITY_INFO as isize, entnum as isize, info as isize);
+pub fn trap_AAS_EntityInfo(entnum: c_int, info: &mut aas_entityinfo_t) {
+    call!(BOTLIB_AAS_ENTITY_INFO, entnum, m(info));
 }
 
-pub unsafe extern "C" fn trap_AAS_Initialized() -> c_int {
-    syscall!(BOTLIB_AAS_INITIALIZED as isize) as c_int
+pub fn trap_AAS_Initialized() -> c_int {
+    call!(BOTLIB_AAS_INITIALIZED) as c_int
 }
 
-pub unsafe extern "C" fn trap_AAS_PresenceTypeBoundingBox(presencetype: c_int, mins: *mut vec_t, maxs: *mut vec_t) {
-    syscall!(BOTLIB_AAS_PRESENCE_TYPE_BOUNDING_BOX as isize, presencetype as isize, mins as isize, maxs as isize);
+pub fn trap_AAS_PresenceTypeBoundingBox(presencetype: c_int, mins: &mut vec3_t, maxs: &mut vec3_t) {
+    call!(BOTLIB_AAS_PRESENCE_TYPE_BOUNDING_BOX, presencetype, m(mins), m(maxs));
 }
 
-pub unsafe extern "C" fn trap_AAS_Time() -> f32 {
-    let temp: c_int = syscall!(BOTLIB_AAS_TIME as isize) as c_int;
+pub fn trap_AAS_Time() -> f32 {
+    let temp: c_int = call!(BOTLIB_AAS_TIME) as c_int;
     f32::from_bits(temp as u32)
 }
 
-pub unsafe extern "C" fn trap_AAS_PointAreaNum(point: *mut vec_t) -> c_int {
-    syscall!(BOTLIB_AAS_POINT_AREA_NUM as isize, point as isize) as c_int
+pub fn trap_AAS_PointAreaNum(point: &vec3_t) -> c_int {
+    call!(BOTLIB_AAS_POINT_AREA_NUM, r(point)) as c_int
 }
 
-pub unsafe extern "C" fn trap_AAS_TraceAreas(start: *mut vec_t, end: *mut vec_t, areas: *mut c_int, points: *mut vec3_t, maxareas: c_int) -> c_int {
-    syscall!(BOTLIB_AAS_TRACE_AREAS as isize, start as isize, end as isize, areas as isize, points as isize, maxareas as isize) as c_int
+/// `points`, when given, holds at least as many vectors as `areas` ints
+pub fn trap_AAS_TraceAreas(start: &vec3_t, end: &vec3_t, areas: &mut [c_int], points: Option<&mut [vec3_t]>) -> c_int {
+    let points = match points {
+        Some(p) => {
+            assert!(p.len() >= areas.len());
+            slm(p)
+        }
+        None => 0,
+    };
+    call!(BOTLIB_AAS_TRACE_AREAS, r(start), r(end), slm(areas), points, n(areas)) as c_int
 }
 
-pub unsafe extern "C" fn trap_AAS_BBoxAreas(absmins: *mut vec_t, absmaxs: *mut vec_t, areas: *mut c_int, maxareas: c_int) -> c_int {
-    syscall!(BOTLIB_AAS_BBOX_AREAS as isize, absmins as isize, absmaxs as isize, areas as isize, maxareas as isize) as c_int
+pub fn trap_AAS_BBoxAreas(absmins: &vec3_t, absmaxs: &vec3_t, areas: &mut [c_int]) -> c_int {
+    call!(BOTLIB_AAS_BBOX_AREAS, r(absmins), r(absmaxs), slm(areas), n(areas)) as c_int
 }
 
-pub unsafe extern "C" fn trap_AAS_AreaInfo(areanum: c_int, info: *mut c_void) -> c_int {
-    syscall!(BOTLIB_AAS_AREA_INFO as isize, areanum as isize, info as isize) as c_int
+pub fn trap_AAS_AreaInfo(areanum: c_int, info: &mut aas_areainfo_t) -> c_int {
+    call!(BOTLIB_AAS_AREA_INFO, areanum, m(info)) as c_int
 }
 
-pub unsafe extern "C" fn trap_AAS_PointContents(point: *mut vec_t) -> c_int {
-    syscall!(BOTLIB_AAS_POINT_CONTENTS as isize, point as isize) as c_int
+pub fn trap_AAS_PointContents(point: &vec3_t) -> c_int {
+    call!(BOTLIB_AAS_POINT_CONTENTS, r(point)) as c_int
 }
 
-pub unsafe extern "C" fn trap_AAS_NextBSPEntity(ent: c_int) -> c_int {
-    syscall!(BOTLIB_AAS_NEXT_BSP_ENTITY as isize, ent as isize) as c_int
+pub fn trap_AAS_NextBSPEntity(ent: c_int) -> c_int {
+    call!(BOTLIB_AAS_NEXT_BSP_ENTITY, ent) as c_int
 }
 
-pub unsafe extern "C" fn trap_AAS_ValueForBSPEpairKey(ent: c_int, key: *mut c_char, value: *mut c_char, size: c_int) -> c_int {
-    syscall!(BOTLIB_AAS_VALUE_FOR_BSP_EPAIR_KEY as isize, ent as isize, key as isize, value as isize, size as isize) as c_int
+pub fn trap_AAS_ValueForBSPEpairKey(ent: c_int, key: &CStr, value: &mut [c_char]) -> c_int {
+    call!(BOTLIB_AAS_VALUE_FOR_BSP_EPAIR_KEY, ent, s(key), slm(value), n(value)) as c_int
 }
 
-pub unsafe extern "C" fn trap_AAS_VectorForBSPEpairKey(ent: c_int, key: *mut c_char, v: *mut vec_t) -> c_int {
-    syscall!(BOTLIB_AAS_VECTOR_FOR_BSP_EPAIR_KEY as isize, ent as isize, key as isize, v as isize) as c_int
+pub fn trap_AAS_VectorForBSPEpairKey(ent: c_int, key: &CStr, v: &mut vec3_t) -> c_int {
+    call!(BOTLIB_AAS_VECTOR_FOR_BSP_EPAIR_KEY, ent, s(key), m(v)) as c_int
 }
 
-pub unsafe extern "C" fn trap_AAS_FloatForBSPEpairKey(ent: c_int, key: *mut c_char, value: *mut f32) -> c_int {
-    syscall!(BOTLIB_AAS_FLOAT_FOR_BSP_EPAIR_KEY as isize, ent as isize, key as isize, value as isize) as c_int
+pub fn trap_AAS_FloatForBSPEpairKey(ent: c_int, key: &CStr, value: &mut f32) -> c_int {
+    call!(BOTLIB_AAS_FLOAT_FOR_BSP_EPAIR_KEY, ent, s(key), m(value)) as c_int
 }
 
-pub unsafe extern "C" fn trap_AAS_IntForBSPEpairKey(ent: c_int, key: *mut c_char, value: *mut c_int) -> c_int {
-    syscall!(BOTLIB_AAS_INT_FOR_BSP_EPAIR_KEY as isize, ent as isize, key as isize, value as isize) as c_int
+pub fn trap_AAS_IntForBSPEpairKey(ent: c_int, key: &CStr, value: &mut c_int) -> c_int {
+    call!(BOTLIB_AAS_INT_FOR_BSP_EPAIR_KEY, ent, s(key), m(value)) as c_int
 }
 
-pub unsafe extern "C" fn trap_AAS_AreaReachability(areanum: c_int) -> c_int {
-    syscall!(BOTLIB_AAS_AREA_REACHABILITY as isize, areanum as isize) as c_int
+pub fn trap_AAS_AreaReachability(areanum: c_int) -> c_int {
+    call!(BOTLIB_AAS_AREA_REACHABILITY, areanum) as c_int
 }
 
-pub unsafe extern "C" fn trap_AAS_AreaTravelTimeToGoalArea(areanum: c_int, origin: *mut vec_t, goalareanum: c_int, travelflags: c_int) -> c_int {
-    syscall!(BOTLIB_AAS_AREA_TRAVEL_TIME_TO_GOAL_AREA as isize, areanum as isize, origin as isize, goalareanum as isize, travelflags as isize) as c_int
+pub fn trap_AAS_AreaTravelTimeToGoalArea(areanum: c_int, origin: &vec3_t, goalareanum: c_int, travelflags: c_int) -> c_int {
+    call!(BOTLIB_AAS_AREA_TRAVEL_TIME_TO_GOAL_AREA, areanum, r(origin), goalareanum, travelflags) as c_int
 }
 
-pub unsafe extern "C" fn trap_AAS_EnableRoutingArea(areanum: c_int, enable: c_int) -> c_int {
-    syscall!(BOTLIB_AAS_ENABLE_ROUTING_AREA as isize, areanum as isize, enable as isize) as c_int
+pub fn trap_AAS_EnableRoutingArea(areanum: c_int, enable: c_int) -> c_int {
+    call!(BOTLIB_AAS_ENABLE_ROUTING_AREA, areanum, enable) as c_int
 }
 
-pub unsafe extern "C" fn trap_AAS_PredictRoute(route: *mut c_void, areanum: c_int, origin: *mut vec_t, goalareanum: c_int, travelflags: c_int, maxareas: c_int, maxtime: c_int, stopevent: c_int, stopcontents: c_int, stoptfl: c_int, stopareanum: c_int) -> c_int {
-    syscall!(BOTLIB_AAS_PREDICT_ROUTE as isize, route as isize, areanum as isize, origin as isize, goalareanum as isize, travelflags as isize, maxareas as isize, maxtime as isize, stopevent as isize, stopcontents as isize, stoptfl as isize, stopareanum as isize) as c_int
+pub fn trap_AAS_PredictRoute(route: &mut aas_predictroute_t, areanum: c_int, origin: &vec3_t, goalareanum: c_int, travelflags: c_int, maxareas: c_int, maxtime: c_int, stopevent: c_int, stopcontents: c_int, stoptfl: c_int, stopareanum: c_int) -> c_int {
+    call!(BOTLIB_AAS_PREDICT_ROUTE, m(route), areanum, r(origin), goalareanum, travelflags, maxareas, maxtime, stopevent, stopcontents, stoptfl, stopareanum) as c_int
 }
 
 #[cfg_attr(not(missionpack), allow(dead_code))] // used by MISSIONPACK code only
-pub unsafe extern "C" fn trap_AAS_AlternativeRouteGoals(start: *mut vec_t, startareanum: c_int, goal: *mut vec_t, goalareanum: c_int, travelflags: c_int, altroutegoals: *mut c_void, maxaltroutegoals: c_int, type_: c_int) -> c_int {
-    syscall!(BOTLIB_AAS_ALTERNATIVE_ROUTE_GOAL as isize, start as isize, startareanum as isize, goal as isize, goalareanum as isize, travelflags as isize, altroutegoals as isize, maxaltroutegoals as isize, type_ as isize) as c_int
+pub fn trap_AAS_AlternativeRouteGoals(start: &vec3_t, startareanum: c_int, goal: &vec3_t, goalareanum: c_int, travelflags: c_int, altroutegoals: &mut [aas_altroutegoal_t], type_: c_int) -> c_int {
+    call!(BOTLIB_AAS_ALTERNATIVE_ROUTE_GOAL, r(start), startareanum, r(goal), goalareanum, travelflags, slm(altroutegoals), n(altroutegoals), type_) as c_int
 }
 
-pub unsafe extern "C" fn trap_AAS_Swimming(origin: *mut vec_t) -> c_int {
-    syscall!(BOTLIB_AAS_SWIMMING as isize, origin as isize) as c_int
+pub fn trap_AAS_Swimming(origin: &vec3_t) -> c_int {
+    call!(BOTLIB_AAS_SWIMMING, r(origin)) as c_int
 }
 
-pub unsafe extern "C" fn trap_AAS_PredictClientMovement(move_: *mut c_void, entnum: c_int, origin: *mut vec_t, presencetype: c_int, onground: c_int, velocity: *mut vec_t, cmdmove: *mut vec_t, cmdframes: c_int, maxframes: c_int, frametime: f32, stopevent: c_int, stopareanum: c_int, visualize: c_int) -> c_int {
-    syscall!(BOTLIB_AAS_PREDICT_CLIENT_MOVEMENT as isize, move_ as isize, entnum as isize, origin as isize, presencetype as isize, onground as isize, velocity as isize, cmdmove as isize, cmdframes as isize, maxframes as isize, PASSFLOAT(frametime) as isize, stopevent as isize, stopareanum as isize, visualize as isize) as c_int
+pub fn trap_AAS_PredictClientMovement(move_: &mut aas_clientmove_t, entnum: c_int, origin: &vec3_t, presencetype: c_int, onground: c_int, velocity: &vec3_t, cmdmove: &vec3_t, cmdframes: c_int, maxframes: c_int, frametime: f32, stopevent: c_int, stopareanum: c_int, visualize: c_int) -> c_int {
+    call!(BOTLIB_AAS_PREDICT_CLIENT_MOVEMENT, m(move_), entnum, r(origin), presencetype, onground, r(velocity), r(cmdmove), cmdframes, maxframes, fl(frametime), stopevent, stopareanum, visualize) as c_int
 }
 
-pub unsafe extern "C" fn trap_EA_SayTeam(client: c_int, str_: *mut c_char) {
-    syscall!(BOTLIB_EA_SAY_TEAM as isize, client as isize, str_ as isize);
+pub fn trap_EA_SayTeam(client: c_int, str_: &CStr) {
+    call!(BOTLIB_EA_SAY_TEAM, client, s(str_));
 }
 
-pub unsafe extern "C" fn trap_EA_Command(client: c_int, command: *mut c_char) {
-    syscall!(BOTLIB_EA_COMMAND as isize, client as isize, command as isize);
+pub fn trap_EA_Command(client: c_int, command: &CStr) {
+    call!(BOTLIB_EA_COMMAND, client, s(command));
 }
 
-pub unsafe extern "C" fn trap_EA_Action(client: c_int, action: c_int) {
-    syscall!(BOTLIB_EA_ACTION as isize, client as isize, action as isize);
+pub fn trap_EA_Action(client: c_int, action: c_int) {
+    call!(BOTLIB_EA_ACTION, client, action);
 }
 
-pub unsafe extern "C" fn trap_EA_Gesture(client: c_int) {
-    syscall!(BOTLIB_EA_GESTURE as isize, client as isize);
+pub fn trap_EA_Gesture(client: c_int) {
+    call!(BOTLIB_EA_GESTURE, client);
 }
 
-pub unsafe extern "C" fn trap_EA_Talk(client: c_int) {
-    syscall!(BOTLIB_EA_TALK as isize, client as isize);
+pub fn trap_EA_Talk(client: c_int) {
+    call!(BOTLIB_EA_TALK, client);
 }
 
-pub unsafe extern "C" fn trap_EA_Attack(client: c_int) {
-    syscall!(BOTLIB_EA_ATTACK as isize, client as isize);
+pub fn trap_EA_Attack(client: c_int) {
+    call!(BOTLIB_EA_ATTACK, client);
 }
 
-pub unsafe extern "C" fn trap_EA_Use(client: c_int) {
-    syscall!(BOTLIB_EA_USE as isize, client as isize);
+pub fn trap_EA_Use(client: c_int) {
+    call!(BOTLIB_EA_USE, client);
 }
 
-pub unsafe extern "C" fn trap_EA_Respawn(client: c_int) {
-    syscall!(BOTLIB_EA_RESPAWN as isize, client as isize);
+pub fn trap_EA_Respawn(client: c_int) {
+    call!(BOTLIB_EA_RESPAWN, client);
 }
 
-pub unsafe extern "C" fn trap_EA_Crouch(client: c_int) {
-    syscall!(BOTLIB_EA_CROUCH as isize, client as isize);
+pub fn trap_EA_Crouch(client: c_int) {
+    call!(BOTLIB_EA_CROUCH, client);
 }
 
-pub unsafe extern "C" fn trap_EA_SelectWeapon(client: c_int, weapon: c_int) {
-    syscall!(BOTLIB_EA_SELECT_WEAPON as isize, client as isize, weapon as isize);
+pub fn trap_EA_SelectWeapon(client: c_int, weapon: c_int) {
+    call!(BOTLIB_EA_SELECT_WEAPON, client, weapon);
 }
 
-pub unsafe extern "C" fn trap_EA_View(client: c_int, viewangles: *mut vec_t) {
-    syscall!(BOTLIB_EA_VIEW as isize, client as isize, viewangles as isize);
+pub fn trap_EA_View(client: c_int, viewangles: &vec3_t) {
+    call!(BOTLIB_EA_VIEW, client, r(viewangles));
 }
 
-pub unsafe extern "C" fn trap_EA_GetInput(client: c_int, thinktime: f32, input: *mut c_void) {
-    syscall!(BOTLIB_EA_GET_INPUT as isize, client as isize, PASSFLOAT(thinktime) as isize, input as isize);
+pub fn trap_EA_GetInput(client: c_int, thinktime: f32, input: &mut bot_input_t) {
+    call!(BOTLIB_EA_GET_INPUT, client, fl(thinktime), m(input));
 }
 
-pub unsafe extern "C" fn trap_EA_ResetInput(client: c_int) {
-    syscall!(BOTLIB_EA_RESET_INPUT as isize, client as isize);
+pub fn trap_EA_ResetInput(client: c_int) {
+    call!(BOTLIB_EA_RESET_INPUT, client);
 }
 
-pub unsafe extern "C" fn trap_BotLoadCharacter(charfile: *mut c_char, skill: f32) -> c_int {
-    syscall!(BOTLIB_AI_LOAD_CHARACTER as isize, charfile as isize, PASSFLOAT(skill) as isize) as c_int
+pub fn trap_BotLoadCharacter(charfile: &CStr, skill: f32) -> c_int {
+    call!(BOTLIB_AI_LOAD_CHARACTER, s(charfile), fl(skill)) as c_int
 }
 
-pub unsafe extern "C" fn trap_BotFreeCharacter(character: c_int) {
-    syscall!(BOTLIB_AI_FREE_CHARACTER as isize, character as isize);
+pub fn trap_BotFreeCharacter(character: c_int) {
+    call!(BOTLIB_AI_FREE_CHARACTER, character);
 }
 
-pub unsafe extern "C" fn trap_Characteristic_BFloat(character: c_int, index: c_int, min: f32, max: f32) -> f32 {
-    let temp: c_int = syscall!(BOTLIB_AI_CHARACTERISTIC_BFLOAT as isize, character as isize, index as isize, PASSFLOAT(min) as isize, PASSFLOAT(max) as isize) as c_int;
+pub fn trap_Characteristic_BFloat(character: c_int, index: c_int, min: f32, max: f32) -> f32 {
+    let temp: c_int = call!(BOTLIB_AI_CHARACTERISTIC_BFLOAT, character, index, fl(min), fl(max)) as c_int;
     f32::from_bits(temp as u32)
 }
 
-pub unsafe extern "C" fn trap_Characteristic_BInteger(character: c_int, index: c_int, min: c_int, max: c_int) -> c_int {
-    syscall!(BOTLIB_AI_CHARACTERISTIC_BINTEGER as isize, character as isize, index as isize, min as isize, max as isize) as c_int
+pub fn trap_Characteristic_BInteger(character: c_int, index: c_int, min: c_int, max: c_int) -> c_int {
+    call!(BOTLIB_AI_CHARACTERISTIC_BINTEGER, character, index, min, max) as c_int
 }
 
-pub unsafe extern "C" fn trap_Characteristic_String(character: c_int, index: c_int, buf: *mut c_char, size: c_int) {
-    syscall!(BOTLIB_AI_CHARACTERISTIC_STRING as isize, character as isize, index as isize, buf as isize, size as isize);
+pub fn trap_Characteristic_String(character: c_int, index: c_int, buf: &mut [c_char]) {
+    call!(BOTLIB_AI_CHARACTERISTIC_STRING, character, index, slm(buf), n(buf));
 }
 
-pub unsafe extern "C" fn trap_BotAllocChatState() -> c_int {
-    syscall!(BOTLIB_AI_ALLOC_CHAT_STATE as isize) as c_int
+pub fn trap_BotAllocChatState() -> c_int {
+    call!(BOTLIB_AI_ALLOC_CHAT_STATE) as c_int
 }
 
-pub unsafe extern "C" fn trap_BotFreeChatState(handle: c_int) {
-    syscall!(BOTLIB_AI_FREE_CHAT_STATE as isize, handle as isize);
+pub fn trap_BotFreeChatState(handle: c_int) {
+    call!(BOTLIB_AI_FREE_CHAT_STATE, handle);
 }
 
-pub unsafe extern "C" fn trap_BotQueueConsoleMessage(chatstate: c_int, type_: c_int, message: *mut c_char) {
-    syscall!(BOTLIB_AI_QUEUE_CONSOLE_MESSAGE as isize, chatstate as isize, type_ as isize, message as isize);
+pub fn trap_BotQueueConsoleMessage(chatstate: c_int, type_: c_int, message: &CStr) {
+    call!(BOTLIB_AI_QUEUE_CONSOLE_MESSAGE, chatstate, type_, s(message));
 }
 
-pub unsafe extern "C" fn trap_BotRemoveConsoleMessage(chatstate: c_int, handle: c_int) {
-    syscall!(BOTLIB_AI_REMOVE_CONSOLE_MESSAGE as isize, chatstate as isize, handle as isize);
+pub fn trap_BotRemoveConsoleMessage(chatstate: c_int, handle: c_int) {
+    call!(BOTLIB_AI_REMOVE_CONSOLE_MESSAGE, chatstate, handle);
 }
 
-pub unsafe extern "C" fn trap_BotNextConsoleMessage(chatstate: c_int, cm: *mut c_void) -> c_int {
-    syscall!(BOTLIB_AI_NEXT_CONSOLE_MESSAGE as isize, chatstate as isize, cm as isize) as c_int
+pub fn trap_BotNextConsoleMessage(chatstate: c_int, cm: &mut bot_consolemessage_t) -> c_int {
+    call!(BOTLIB_AI_NEXT_CONSOLE_MESSAGE, chatstate, m(cm)) as c_int
 }
 
-pub unsafe extern "C" fn trap_BotNumConsoleMessages(chatstate: c_int) -> c_int {
-    syscall!(BOTLIB_AI_NUM_CONSOLE_MESSAGE as isize, chatstate as isize) as c_int
+pub fn trap_BotNumConsoleMessages(chatstate: c_int) -> c_int {
+    call!(BOTLIB_AI_NUM_CONSOLE_MESSAGE, chatstate) as c_int
 }
 
-pub unsafe extern "C" fn trap_BotInitialChat(chatstate: c_int, type_: *mut c_char, mcontext: c_int, var0: *mut c_char, var1: *mut c_char, var2: *mut c_char, var3: *mut c_char, var4: *mut c_char, var5: *mut c_char, var6: *mut c_char, var7: *mut c_char) {
-    syscall!(BOTLIB_AI_INITIAL_CHAT as isize, chatstate as isize, type_ as isize, mcontext as isize, var0 as isize, var1 as isize, var2 as isize, var3 as isize, var4 as isize, var5 as isize, var6 as isize, var7 as isize);
+pub fn trap_BotInitialChat(chatstate: c_int, type_: &CStr, mcontext: c_int, vars: [Option<&CStr>; 8]) {
+    let v = vars.map(os);
+    call!(BOTLIB_AI_INITIAL_CHAT, chatstate, s(type_), mcontext, v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]);
 }
 
-pub unsafe extern "C" fn trap_BotNumInitialChats(chatstate: c_int, type_: *mut c_char) -> c_int {
-    syscall!(BOTLIB_AI_NUM_INITIAL_CHATS as isize, chatstate as isize, type_ as isize) as c_int
+pub fn trap_BotNumInitialChats(chatstate: c_int, type_: &CStr) -> c_int {
+    call!(BOTLIB_AI_NUM_INITIAL_CHATS, chatstate, s(type_)) as c_int
 }
 
-pub unsafe extern "C" fn trap_BotReplyChat(chatstate: c_int, message: *mut c_char, mcontext: c_int, vcontext: c_int, var0: *mut c_char, var1: *mut c_char, var2: *mut c_char, var3: *mut c_char, var4: *mut c_char, var5: *mut c_char, var6: *mut c_char, var7: *mut c_char) -> c_int {
-    syscall!(BOTLIB_AI_REPLY_CHAT as isize, chatstate as isize, message as isize, mcontext as isize, vcontext as isize, var0 as isize, var1 as isize, var2 as isize, var3 as isize, var4 as isize, var5 as isize, var6 as isize, var7 as isize) as c_int
+pub fn trap_BotReplyChat(chatstate: c_int, message: &CStr, mcontext: c_int, vcontext: c_int, vars: [Option<&CStr>; 8]) -> c_int {
+    let v = vars.map(os);
+    call!(BOTLIB_AI_REPLY_CHAT, chatstate, s(message), mcontext, vcontext, v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]) as c_int
 }
 
-pub unsafe extern "C" fn trap_BotEnterChat(chatstate: c_int, client: c_int, sendto: c_int) {
-    syscall!(BOTLIB_AI_ENTER_CHAT as isize, chatstate as isize, client as isize, sendto as isize);
+pub fn trap_BotEnterChat(chatstate: c_int, client: c_int, sendto: c_int) {
+    call!(BOTLIB_AI_ENTER_CHAT, chatstate, client, sendto);
 }
 
-pub unsafe extern "C" fn trap_BotGetChatMessage(chatstate: c_int, buf: *mut c_char, size: c_int) {
-    syscall!(BOTLIB_AI_GET_CHAT_MESSAGE as isize, chatstate as isize, buf as isize, size as isize);
+pub fn trap_BotGetChatMessage(chatstate: c_int, buf: &mut [c_char]) {
+    call!(BOTLIB_AI_GET_CHAT_MESSAGE, chatstate, slm(buf), n(buf));
 }
 
-pub unsafe extern "C" fn trap_BotFindMatch(str_: *mut c_char, match_: *mut c_void, context: c_ulong) -> c_int {
-    syscall!(BOTLIB_AI_FIND_MATCH as isize, str_ as isize, match_ as isize, context as isize) as c_int
+pub fn trap_BotFindMatch(str_: &CStr, match_: &mut bot_match_t, context: c_ulong) -> c_int {
+    call!(BOTLIB_AI_FIND_MATCH, s(str_), m(match_), context) as c_int
 }
 
-pub unsafe extern "C" fn trap_BotMatchVariable(match_: *mut c_void, variable: c_int, buf: *mut c_char, size: c_int) {
-    syscall!(BOTLIB_AI_MATCH_VARIABLE as isize, match_ as isize, variable as isize, buf as isize, size as isize);
+pub fn trap_BotMatchVariable(match_: &mut bot_match_t, variable: c_int, buf: &mut [c_char]) {
+    call!(BOTLIB_AI_MATCH_VARIABLE, m(match_), variable, slm(buf), n(buf));
 }
 
-pub unsafe extern "C" fn trap_UnifyWhiteSpaces(string: *mut c_char) {
-    syscall!(BOTLIB_AI_UNIFY_WHITE_SPACES as isize, string as isize);
+/// The botlib rewrites the string in place: raw, as in C.
+pub unsafe fn trap_UnifyWhiteSpaces(string: *mut c_char) {
+    call!(BOTLIB_AI_UNIFY_WHITE_SPACES, string);
 }
 
-pub unsafe extern "C" fn trap_BotReplaceSynonyms(string: *mut c_char, context: c_ulong) {
-    syscall!(BOTLIB_AI_REPLACE_SYNONYMS as isize, string as isize, context as isize);
+/// The botlib rewrites the string in place (up to MAX_MESSAGE_SIZE): raw,
+/// as in C.
+pub unsafe fn trap_BotReplaceSynonyms(string: *mut c_char, context: c_ulong) {
+    call!(BOTLIB_AI_REPLACE_SYNONYMS, string, context);
 }
 
-pub unsafe extern "C" fn trap_BotLoadChatFile(chatstate: c_int, chatfile: *mut c_char, chatname: *mut c_char) -> c_int {
-    syscall!(BOTLIB_AI_LOAD_CHAT_FILE as isize, chatstate as isize, chatfile as isize, chatname as isize) as c_int
+pub fn trap_BotLoadChatFile(chatstate: c_int, chatfile: &CStr, chatname: &CStr) -> c_int {
+    call!(BOTLIB_AI_LOAD_CHAT_FILE, chatstate, s(chatfile), s(chatname)) as c_int
 }
 
-pub unsafe extern "C" fn trap_BotSetChatGender(chatstate: c_int, gender: c_int) {
-    syscall!(BOTLIB_AI_SET_CHAT_GENDER as isize, chatstate as isize, gender as isize);
+pub fn trap_BotSetChatGender(chatstate: c_int, gender: c_int) {
+    call!(BOTLIB_AI_SET_CHAT_GENDER, chatstate, gender);
 }
 
-pub unsafe extern "C" fn trap_BotSetChatName(chatstate: c_int, name: *mut c_char, client: c_int) {
-    syscall!(BOTLIB_AI_SET_CHAT_NAME as isize, chatstate as isize, name as isize, client as isize);
+pub fn trap_BotSetChatName(chatstate: c_int, name: &CStr, client: c_int) {
+    call!(BOTLIB_AI_SET_CHAT_NAME, chatstate, s(name), client);
 }
 
-pub unsafe extern "C" fn trap_BotResetGoalState(goalstate: c_int) {
-    syscall!(BOTLIB_AI_RESET_GOAL_STATE as isize, goalstate as isize);
+pub fn trap_BotResetGoalState(goalstate: c_int) {
+    call!(BOTLIB_AI_RESET_GOAL_STATE, goalstate);
 }
 
-pub unsafe extern "C" fn trap_BotResetAvoidGoals(goalstate: c_int) {
-    syscall!(BOTLIB_AI_RESET_AVOID_GOALS as isize, goalstate as isize);
+pub fn trap_BotResetAvoidGoals(goalstate: c_int) {
+    call!(BOTLIB_AI_RESET_AVOID_GOALS, goalstate);
 }
 
-pub unsafe extern "C" fn trap_BotRemoveFromAvoidGoals(goalstate: c_int, number: c_int) {
-    syscall!(BOTLIB_AI_REMOVE_FROM_AVOID_GOALS as isize, goalstate as isize, number as isize);
+pub fn trap_BotRemoveFromAvoidGoals(goalstate: c_int, number: c_int) {
+    call!(BOTLIB_AI_REMOVE_FROM_AVOID_GOALS, goalstate, number);
 }
 
-pub unsafe extern "C" fn trap_BotPushGoal(goalstate: c_int, goal: *mut c_void) {
-    syscall!(BOTLIB_AI_PUSH_GOAL as isize, goalstate as isize, goal as isize);
+pub fn trap_BotPushGoal(goalstate: c_int, goal: &bot_goal_t) {
+    call!(BOTLIB_AI_PUSH_GOAL, goalstate, r(goal));
 }
 
-pub unsafe extern "C" fn trap_BotPopGoal(goalstate: c_int) {
-    syscall!(BOTLIB_AI_POP_GOAL as isize, goalstate as isize);
+pub fn trap_BotPopGoal(goalstate: c_int) {
+    call!(BOTLIB_AI_POP_GOAL, goalstate);
 }
 
-pub unsafe extern "C" fn trap_BotEmptyGoalStack(goalstate: c_int) {
-    syscall!(BOTLIB_AI_EMPTY_GOAL_STACK as isize, goalstate as isize);
+pub fn trap_BotEmptyGoalStack(goalstate: c_int) {
+    call!(BOTLIB_AI_EMPTY_GOAL_STACK, goalstate);
 }
 
-pub unsafe extern "C" fn trap_BotDumpAvoidGoals(goalstate: c_int) {
-    syscall!(BOTLIB_AI_DUMP_AVOID_GOALS as isize, goalstate as isize);
+pub fn trap_BotDumpAvoidGoals(goalstate: c_int) {
+    call!(BOTLIB_AI_DUMP_AVOID_GOALS, goalstate);
 }
 
-pub unsafe extern "C" fn trap_BotDumpGoalStack(goalstate: c_int) {
-    syscall!(BOTLIB_AI_DUMP_GOAL_STACK as isize, goalstate as isize);
+pub fn trap_BotDumpGoalStack(goalstate: c_int) {
+    call!(BOTLIB_AI_DUMP_GOAL_STACK, goalstate);
 }
 
-pub unsafe extern "C" fn trap_BotGoalName(number: c_int, name: *mut c_char, size: c_int) {
-    syscall!(BOTLIB_AI_GOAL_NAME as isize, number as isize, name as isize, size as isize);
+pub fn trap_BotGoalName(number: c_int, name: &mut [c_char]) {
+    call!(BOTLIB_AI_GOAL_NAME, number, slm(name), n(name));
 }
 
-pub unsafe extern "C" fn trap_BotGetTopGoal(goalstate: c_int, goal: *mut c_void) -> c_int {
-    syscall!(BOTLIB_AI_GET_TOP_GOAL as isize, goalstate as isize, goal as isize) as c_int
+pub fn trap_BotGetTopGoal(goalstate: c_int, goal: &mut bot_goal_t) -> c_int {
+    call!(BOTLIB_AI_GET_TOP_GOAL, goalstate, m(goal)) as c_int
 }
 
-pub unsafe extern "C" fn trap_BotGetSecondGoal(goalstate: c_int, goal: *mut c_void) -> c_int {
-    syscall!(BOTLIB_AI_GET_SECOND_GOAL as isize, goalstate as isize, goal as isize) as c_int
+pub fn trap_BotGetSecondGoal(goalstate: c_int, goal: &mut bot_goal_t) -> c_int {
+    call!(BOTLIB_AI_GET_SECOND_GOAL, goalstate, m(goal)) as c_int
 }
 
-pub unsafe extern "C" fn trap_BotChooseLTGItem(goalstate: c_int, origin: *mut vec_t, inventory: *mut c_int, travelflags: c_int) -> c_int {
-    syscall!(BOTLIB_AI_CHOOSE_LTG_ITEM as isize, goalstate as isize, origin as isize, inventory as isize, travelflags as isize) as c_int
+pub fn trap_BotChooseLTGItem(goalstate: c_int, origin: &vec3_t, inventory: &[c_int], travelflags: c_int) -> c_int {
+    call!(BOTLIB_AI_CHOOSE_LTG_ITEM, goalstate, r(origin), sl(inventory), travelflags) as c_int
 }
 
-pub unsafe extern "C" fn trap_BotChooseNBGItem(goalstate: c_int, origin: *mut vec_t, inventory: *mut c_int, travelflags: c_int, ltg: *mut c_void, maxtime: f32) -> c_int {
-    syscall!(BOTLIB_AI_CHOOSE_NBG_ITEM as isize, goalstate as isize, origin as isize, inventory as isize, travelflags as isize, ltg as isize, PASSFLOAT(maxtime) as isize) as c_int
+pub fn trap_BotChooseNBGItem(goalstate: c_int, origin: &vec3_t, inventory: &[c_int], travelflags: c_int, ltg: Option<&bot_goal_t>, maxtime: f32) -> c_int {
+    call!(BOTLIB_AI_CHOOSE_NBG_ITEM, goalstate, r(origin), sl(inventory), travelflags, or(ltg), fl(maxtime)) as c_int
 }
 
-pub unsafe extern "C" fn trap_BotTouchingGoal(origin: *mut vec_t, goal: *mut c_void) -> c_int {
-    syscall!(BOTLIB_AI_TOUCHING_GOAL as isize, origin as isize, goal as isize) as c_int
+pub fn trap_BotTouchingGoal(origin: &vec3_t, goal: &bot_goal_t) -> c_int {
+    call!(BOTLIB_AI_TOUCHING_GOAL, r(origin), r(goal)) as c_int
 }
 
-pub unsafe extern "C" fn trap_BotItemGoalInVisButNotVisible(viewer: c_int, eye: *mut vec_t, viewangles: *mut vec_t, goal: *mut c_void) -> c_int {
-    syscall!(BOTLIB_AI_ITEM_GOAL_IN_VIS_BUT_NOT_VISIBLE as isize, viewer as isize, eye as isize, viewangles as isize, goal as isize) as c_int
+pub fn trap_BotItemGoalInVisButNotVisible(viewer: c_int, eye: &vec3_t, viewangles: &vec3_t, goal: &bot_goal_t) -> c_int {
+    call!(BOTLIB_AI_ITEM_GOAL_IN_VIS_BUT_NOT_VISIBLE, viewer, r(eye), r(viewangles), r(goal)) as c_int
 }
 
-pub unsafe extern "C" fn trap_BotGetLevelItemGoal(index: c_int, classname: *mut c_char, goal: *mut c_void) -> c_int {
-    syscall!(BOTLIB_AI_GET_LEVEL_ITEM_GOAL as isize, index as isize, classname as isize, goal as isize) as c_int
+pub fn trap_BotGetLevelItemGoal(index: c_int, classname: &CStr, goal: &mut bot_goal_t) -> c_int {
+    call!(BOTLIB_AI_GET_LEVEL_ITEM_GOAL, index, s(classname), m(goal)) as c_int
 }
 
-pub unsafe extern "C" fn trap_BotGetNextCampSpotGoal(num: c_int, goal: *mut c_void) -> c_int {
-    syscall!(BOTLIB_AI_GET_NEXT_CAMP_SPOT_GOAL as isize, num as isize, goal as isize) as c_int
+pub fn trap_BotGetNextCampSpotGoal(num: c_int, goal: &mut bot_goal_t) -> c_int {
+    call!(BOTLIB_AI_GET_NEXT_CAMP_SPOT_GOAL, num, m(goal)) as c_int
 }
 
-pub unsafe extern "C" fn trap_BotSetAvoidGoalTime(goalstate: c_int, number: c_int, avoidtime: f32) {
-    syscall!(BOTLIB_AI_SET_AVOID_GOAL_TIME as isize, goalstate as isize, number as isize, PASSFLOAT(avoidtime) as isize);
+pub fn trap_BotSetAvoidGoalTime(goalstate: c_int, number: c_int, avoidtime: f32) {
+    call!(BOTLIB_AI_SET_AVOID_GOAL_TIME, goalstate, number, fl(avoidtime));
 }
 
-pub unsafe extern "C" fn trap_BotUpdateEntityItems() {
-    syscall!(BOTLIB_AI_UPDATE_ENTITY_ITEMS as isize);
+pub fn trap_BotUpdateEntityItems() {
+    call!(BOTLIB_AI_UPDATE_ENTITY_ITEMS);
 }
 
-pub unsafe extern "C" fn trap_BotLoadItemWeights(goalstate: c_int, filename: *mut c_char) -> c_int {
-    syscall!(BOTLIB_AI_LOAD_ITEM_WEIGHTS as isize, goalstate as isize, filename as isize) as c_int
+pub fn trap_BotLoadItemWeights(goalstate: c_int, filename: &CStr) -> c_int {
+    call!(BOTLIB_AI_LOAD_ITEM_WEIGHTS, goalstate, s(filename)) as c_int
 }
 
-pub unsafe extern "C" fn trap_BotInterbreedGoalFuzzyLogic(parent1: c_int, parent2: c_int, child: c_int) {
-    syscall!(BOTLIB_AI_INTERBREED_GOAL_FUZZY_LOGIC as isize, parent1 as isize, parent2 as isize, child as isize);
+pub fn trap_BotInterbreedGoalFuzzyLogic(parent1: c_int, parent2: c_int, child: c_int) {
+    call!(BOTLIB_AI_INTERBREED_GOAL_FUZZY_LOGIC, parent1, parent2, child);
 }
 
-pub unsafe extern "C" fn trap_BotSaveGoalFuzzyLogic(goalstate: c_int, filename: *mut c_char) {
-    syscall!(BOTLIB_AI_SAVE_GOAL_FUZZY_LOGIC as isize, goalstate as isize, filename as isize);
+pub fn trap_BotSaveGoalFuzzyLogic(goalstate: c_int, filename: &CStr) {
+    call!(BOTLIB_AI_SAVE_GOAL_FUZZY_LOGIC, goalstate, s(filename));
 }
 
-pub unsafe extern "C" fn trap_BotMutateGoalFuzzyLogic(goalstate: c_int, range: f32) {
+pub fn trap_BotMutateGoalFuzzyLogic(goalstate: c_int, range: f32) {
     // (see "Found in the C": the bits, as the engine reads them)
-    syscall!(BOTLIB_AI_MUTATE_GOAL_FUZZY_LOGIC as isize, goalstate as isize, PASSFLOAT(range) as isize);
+    call!(BOTLIB_AI_MUTATE_GOAL_FUZZY_LOGIC, goalstate, fl(range));
 }
 
-pub unsafe extern "C" fn trap_BotAllocGoalState(state: c_int) -> c_int {
-    syscall!(BOTLIB_AI_ALLOC_GOAL_STATE as isize, state as isize) as c_int
+pub fn trap_BotAllocGoalState(state: c_int) -> c_int {
+    call!(BOTLIB_AI_ALLOC_GOAL_STATE, state) as c_int
 }
 
-pub unsafe extern "C" fn trap_BotFreeGoalState(handle: c_int) {
-    syscall!(BOTLIB_AI_FREE_GOAL_STATE as isize, handle as isize);
+pub fn trap_BotFreeGoalState(handle: c_int) {
+    call!(BOTLIB_AI_FREE_GOAL_STATE, handle);
 }
 
-pub unsafe extern "C" fn trap_BotResetMoveState(movestate: c_int) {
-    syscall!(BOTLIB_AI_RESET_MOVE_STATE as isize, movestate as isize);
+pub fn trap_BotResetMoveState(movestate: c_int) {
+    call!(BOTLIB_AI_RESET_MOVE_STATE, movestate);
 }
 
-pub unsafe extern "C" fn trap_BotAddAvoidSpot(movestate: c_int, origin: *mut vec_t, radius: f32, type_: c_int) {
-    syscall!(BOTLIB_AI_ADD_AVOID_SPOT as isize, movestate as isize, origin as isize, PASSFLOAT(radius) as isize, type_ as isize);
+pub fn trap_BotAddAvoidSpot(movestate: c_int, origin: &vec3_t, radius: f32, type_: c_int) {
+    call!(BOTLIB_AI_ADD_AVOID_SPOT, movestate, r(origin), fl(radius), type_);
 }
 
-pub unsafe extern "C" fn trap_BotMoveToGoal(result: *mut c_void, movestate: c_int, goal: *mut c_void, travelflags: c_int) {
-    syscall!(BOTLIB_AI_MOVE_TO_GOAL as isize, result as isize, movestate as isize, goal as isize, travelflags as isize);
+pub fn trap_BotMoveToGoal(result: &mut bot_moveresult_t, movestate: c_int, goal: &bot_goal_t, travelflags: c_int) {
+    call!(BOTLIB_AI_MOVE_TO_GOAL, m(result), movestate, r(goal), travelflags);
 }
 
-pub unsafe extern "C" fn trap_BotMoveInDirection(movestate: c_int, dir: *mut vec_t, speed: f32, type_: c_int) -> c_int {
-    syscall!(BOTLIB_AI_MOVE_IN_DIRECTION as isize, movestate as isize, dir as isize, PASSFLOAT(speed) as isize, type_ as isize) as c_int
+pub fn trap_BotMoveInDirection(movestate: c_int, dir: &vec3_t, speed: f32, type_: c_int) -> c_int {
+    call!(BOTLIB_AI_MOVE_IN_DIRECTION, movestate, r(dir), fl(speed), type_) as c_int
 }
 
-pub unsafe extern "C" fn trap_BotResetAvoidReach(movestate: c_int) {
-    syscall!(BOTLIB_AI_RESET_AVOID_REACH as isize, movestate as isize);
+pub fn trap_BotResetAvoidReach(movestate: c_int) {
+    call!(BOTLIB_AI_RESET_AVOID_REACH, movestate);
 }
 
-pub unsafe extern "C" fn trap_BotResetLastAvoidReach(movestate: c_int) {
-    syscall!(BOTLIB_AI_RESET_LAST_AVOID_REACH as isize, movestate as isize);
+pub fn trap_BotResetLastAvoidReach(movestate: c_int) {
+    call!(BOTLIB_AI_RESET_LAST_AVOID_REACH, movestate);
 }
 
-pub unsafe extern "C" fn trap_BotMovementViewTarget(movestate: c_int, goal: *mut c_void, travelflags: c_int, lookahead: f32, target: *mut vec_t) -> c_int {
-    syscall!(BOTLIB_AI_MOVEMENT_VIEW_TARGET as isize, movestate as isize, goal as isize, travelflags as isize, PASSFLOAT(lookahead) as isize, target as isize) as c_int
+pub fn trap_BotMovementViewTarget(movestate: c_int, goal: &bot_goal_t, travelflags: c_int, lookahead: f32, target: &mut vec3_t) -> c_int {
+    call!(BOTLIB_AI_MOVEMENT_VIEW_TARGET, movestate, r(goal), travelflags, fl(lookahead), m(target)) as c_int
 }
 
-pub unsafe extern "C" fn trap_BotPredictVisiblePosition(origin: *mut vec_t, areanum: c_int, goal: *mut c_void, travelflags: c_int, target: *mut vec_t) -> c_int {
-    syscall!(BOTLIB_AI_PREDICT_VISIBLE_POSITION as isize, origin as isize, areanum as isize, goal as isize, travelflags as isize, target as isize) as c_int
+pub fn trap_BotPredictVisiblePosition(origin: &vec3_t, areanum: c_int, goal: &bot_goal_t, travelflags: c_int, target: &mut vec3_t) -> c_int {
+    call!(BOTLIB_AI_PREDICT_VISIBLE_POSITION, r(origin), areanum, r(goal), travelflags, m(target)) as c_int
 }
 
-pub unsafe extern "C" fn trap_BotAllocMoveState() -> c_int {
-    syscall!(BOTLIB_AI_ALLOC_MOVE_STATE as isize) as c_int
+pub fn trap_BotAllocMoveState() -> c_int {
+    call!(BOTLIB_AI_ALLOC_MOVE_STATE) as c_int
 }
 
-pub unsafe extern "C" fn trap_BotFreeMoveState(handle: c_int) {
-    syscall!(BOTLIB_AI_FREE_MOVE_STATE as isize, handle as isize);
+pub fn trap_BotFreeMoveState(handle: c_int) {
+    call!(BOTLIB_AI_FREE_MOVE_STATE, handle);
 }
 
-pub unsafe extern "C" fn trap_BotInitMoveState(handle: c_int, initmove: *mut c_void) {
-    syscall!(BOTLIB_AI_INIT_MOVE_STATE as isize, handle as isize, initmove as isize);
+pub fn trap_BotInitMoveState(handle: c_int, initmove: &bot_initmove_t) {
+    call!(BOTLIB_AI_INIT_MOVE_STATE, handle, r(initmove));
 }
 
-pub unsafe extern "C" fn trap_BotChooseBestFightWeapon(weaponstate: c_int, inventory: *mut c_int) -> c_int {
-    syscall!(BOTLIB_AI_CHOOSE_BEST_FIGHT_WEAPON as isize, weaponstate as isize, inventory as isize) as c_int
+pub fn trap_BotChooseBestFightWeapon(weaponstate: c_int, inventory: &[c_int]) -> c_int {
+    call!(BOTLIB_AI_CHOOSE_BEST_FIGHT_WEAPON, weaponstate, sl(inventory)) as c_int
 }
 
-pub unsafe extern "C" fn trap_BotGetWeaponInfo(weaponstate: c_int, weapon: c_int, weaponinfo: *mut c_void) {
-    syscall!(BOTLIB_AI_GET_WEAPON_INFO as isize, weaponstate as isize, weapon as isize, weaponinfo as isize);
+pub fn trap_BotGetWeaponInfo(weaponstate: c_int, weapon: c_int, weaponinfo: &mut weaponinfo_t) {
+    call!(BOTLIB_AI_GET_WEAPON_INFO, weaponstate, weapon, m(weaponinfo));
 }
 
-pub unsafe extern "C" fn trap_BotLoadWeaponWeights(weaponstate: c_int, filename: *mut c_char) -> c_int {
-    syscall!(BOTLIB_AI_LOAD_WEAPON_WEIGHTS as isize, weaponstate as isize, filename as isize) as c_int
+pub fn trap_BotLoadWeaponWeights(weaponstate: c_int, filename: &CStr) -> c_int {
+    call!(BOTLIB_AI_LOAD_WEAPON_WEIGHTS, weaponstate, s(filename)) as c_int
 }
 
-pub unsafe extern "C" fn trap_BotAllocWeaponState() -> c_int {
-    syscall!(BOTLIB_AI_ALLOC_WEAPON_STATE as isize) as c_int
+pub fn trap_BotAllocWeaponState() -> c_int {
+    call!(BOTLIB_AI_ALLOC_WEAPON_STATE) as c_int
 }
 
-pub unsafe extern "C" fn trap_BotFreeWeaponState(weaponstate: c_int) {
-    syscall!(BOTLIB_AI_FREE_WEAPON_STATE as isize, weaponstate as isize);
+pub fn trap_BotFreeWeaponState(weaponstate: c_int) {
+    call!(BOTLIB_AI_FREE_WEAPON_STATE, weaponstate);
 }
 
-pub unsafe extern "C" fn trap_BotResetWeaponState(weaponstate: c_int) {
-    syscall!(BOTLIB_AI_RESET_WEAPON_STATE as isize, weaponstate as isize);
+pub fn trap_BotResetWeaponState(weaponstate: c_int) {
+    call!(BOTLIB_AI_RESET_WEAPON_STATE, weaponstate);
 }
 
-pub unsafe extern "C" fn trap_GeneticParentsAndChildSelection(numranks: c_int, ranks: *mut f32, parent1: *mut c_int, parent2: *mut c_int, child: *mut c_int) -> c_int {
-    syscall!(BOTLIB_AI_GENETIC_PARENTS_AND_CHILD_SELECTION as isize, numranks as isize, ranks as isize, parent1 as isize, parent2 as isize, child as isize) as c_int
+pub fn trap_GeneticParentsAndChildSelection(ranks: &mut [f32], parent1: &mut c_int, parent2: &mut c_int, child: &mut c_int) -> c_int {
+    call!(BOTLIB_AI_GENETIC_PARENTS_AND_CHILD_SELECTION, n(ranks), slm(ranks), m(parent1), m(parent2), m(child)) as c_int
 }
 
 // Not declared in g_local.h; defined in g_syscalls.c all the same.

@@ -47,7 +47,7 @@ pub unsafe extern "C" fn G_WriteClientSessionData(client: *mut gclient_t) {
 
     var = va!(c!("session%i"), client.offset_from(level.clients) as c_int);
 
-    trap_Cvar_Set(var, s);
+    trap_Cvar_Set(cs(var), cs(s));
 }
 
 /*
@@ -67,7 +67,7 @@ pub unsafe extern "C" fn G_ReadSessionData(client: *mut gclient_t) {
     let mut sessionTeam: c_int = 0;
 
     var = va!(c!("session%i"), client.offset_from(level.clients) as c_int);
-    trap_Cvar_VariableStringBuffer(var, s.as_mut_ptr(), s.len() as c_int);
+    trap_Cvar_VariableStringBuffer(cs(var), &mut s);
 
     sscanf(
         s.as_ptr(),
@@ -152,7 +152,7 @@ pub unsafe extern "C" fn G_InitWorldSession() {
     let mut s = [0 as c_char; MAX_STRING_CHARS as usize];
     let gt: c_int;
 
-    trap_Cvar_VariableStringBuffer(c!("session"), s.as_mut_ptr(), s.len() as c_int);
+    trap_Cvar_VariableStringBuffer(c"session", &mut s);
     gt = atoi(s.as_ptr());
 
     // if the gametype changed since the last session, don't use any
@@ -172,7 +172,7 @@ G_WriteSessionData
 pub unsafe extern "C" fn G_WriteSessionData() {
     let mut i: c_int;
 
-    trap_Cvar_Set(c!("session"), va!(c!("%i"), g_gametype.integer));
+    trap_Cvar_Set(c"session", cs(va!(c!("%i"), g_gametype.integer)));
 
     i = 0;
     while i < level.maxclients {

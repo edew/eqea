@@ -71,7 +71,7 @@ pub unsafe extern "C" fn TeleportPlayer(player: *mut gentity_t, origin: *mut vec
     }
 
     // unlink to make sure it can't possibly interfere with G_KillBox
-    trap_UnlinkEntity(player);
+    trap_UnlinkEntity(&mut *player);
 
     VectorCopy(origin, (*client).ps.origin.as_mut_ptr());
     (*client).ps.origin[2] += 1.0;
@@ -101,7 +101,7 @@ pub unsafe extern "C" fn TeleportPlayer(player: *mut gentity_t, origin: *mut vec
     VectorCopy((*client).ps.origin.as_ptr(), (*player).r.currentOrigin.as_mut_ptr());
 
     if (*client).sess.sessionTeam != TEAM_SPECTATOR {
-        trap_LinkEntity(player);
+        trap_LinkEntity(&mut *player);
     }
 }
 
@@ -176,7 +176,7 @@ This must be within 64 world units of the surface!
 pub unsafe extern "C" fn SP_misc_portal_surface(ent: *mut gentity_t) {
     VectorClear((*ent).r.mins.as_mut_ptr());
     VectorClear((*ent).r.maxs.as_mut_ptr());
-    trap_LinkEntity(ent);
+    trap_LinkEntity(&mut *ent);
 
     (*ent).r.svFlags = SVF_PORTAL;
     (*ent).s.eType = ET_PORTAL;
@@ -198,7 +198,7 @@ pub unsafe extern "C" fn SP_misc_portal_camera(ent: *mut gentity_t) {
 
     VectorClear((*ent).r.mins.as_mut_ptr());
     VectorClear((*ent).r.maxs.as_mut_ptr());
-    trap_LinkEntity(ent);
+    trap_LinkEntity(&mut *ent);
 
     G_SpawnFloat(c!("roll"), c!("0"), &mut roll);
 
@@ -278,7 +278,7 @@ pub unsafe extern "C" fn InitShooter(ent: *mut gentity_t, weapon: c_int) {
         (*ent).think = Some(InitShooter_Finish);
         (*ent).nextthink = level.time.wrapping_add(500);
     }
-    trap_LinkEntity(ent);
+    trap_LinkEntity(&mut *ent);
 }
 
 /*QUAKED shooter_rocket (1 0 0) (-16 -16 -16) (16 16 16)
@@ -341,7 +341,7 @@ pub unsafe extern "C" fn DropPortalDestination(player: *mut gentity_t) {
     (*ent).think = Some(G_FreeEntity);
     (*ent).nextthink = level.time.wrapping_add(2 * 60 * 1000);
 
-    trap_LinkEntity(ent);
+    trap_LinkEntity(&mut *ent);
 
     level.portalSequence = level.portalSequence.wrapping_add(1);
     (*(*player).client).portalID = level.portalSequence;
@@ -436,7 +436,7 @@ pub unsafe extern "C" fn DropPortalSource(player: *mut gentity_t) {
     (*ent).health = 200;
     (*ent).die = Some(PortalDie);
 
-    trap_LinkEntity(ent);
+    trap_LinkEntity(&mut *ent);
 
     (*ent).count = (*(*player).client).portalID;
     (*(*player).client).portalID = 0;

@@ -180,7 +180,7 @@ pub unsafe extern "C" fn UpdateTournamentInfo() {
         strcat(msg.as_mut_ptr(), buf.as_ptr());
         i += 1;
     }
-    trap_SendConsoleCommand(EXEC_APPEND as c_int, msg.as_ptr());
+    trap_SendConsoleCommand(EXEC_APPEND as c_int, cs(msg.as_ptr()));
 }
 
 // The victory podium: !MISSIONPACK only (BeginIntermission spawns it).
@@ -248,7 +248,7 @@ unsafe fn SpawnModelOnVictoryPad(
 
     G_SetOrigin(body, vec.as_mut_ptr());
 
-    trap_LinkEntity(body);
+    trap_LinkEntity(&mut *body);
 
     (*body).count = place;
 
@@ -297,7 +297,7 @@ unsafe fn podium_origin(vec: *const vec_t, origin: *mut vec_t) {
     let io = addr_of!(level.intermission_origin) as *const vec_t;
     let mut k = 0;
     while k < 3 {
-        *origin.add(k) = *io.add(k) + *vec.add(k) * trap_Cvar_VariableIntegerValue(c!("g_podiumDist")) as f32;
+        *origin.add(k) = *io.add(k) + *vec.add(k) * trap_Cvar_VariableIntegerValue(c"g_podiumDist") as f32;
         k += 1;
     }
 }
@@ -332,7 +332,7 @@ unsafe extern "C" fn PodiumPlacementThink(podium: *mut gentity_t) {
 
     AngleVectors(level.intermission_angle.as_ptr(), vec.as_mut_ptr(), null_mut(), null_mut());
     podium_origin(vec.as_ptr(), origin.as_mut_ptr());
-    origin[2] -= trap_Cvar_VariableIntegerValue(c!("g_podiumDrop")) as f32;
+    origin[2] -= trap_Cvar_VariableIntegerValue(c"g_podiumDrop") as f32;
     G_SetOrigin(podium, origin.as_mut_ptr());
 
     // the C repeats this block for each of the three
@@ -369,12 +369,12 @@ unsafe fn SpawnPodium() -> *mut gentity_t {
 
     AngleVectors(level.intermission_angle.as_ptr(), vec.as_mut_ptr(), null_mut(), null_mut());
     podium_origin(vec.as_ptr(), origin.as_mut_ptr());
-    origin[2] -= trap_Cvar_VariableIntegerValue(c!("g_podiumDrop")) as f32;
+    origin[2] -= trap_Cvar_VariableIntegerValue(c"g_podiumDrop") as f32;
     G_SetOrigin(podium, origin.as_mut_ptr());
 
     VectorSubtract(level.intermission_origin.as_ptr(), (*podium).r.currentOrigin.as_ptr(), vec.as_mut_ptr());
     (*podium).s.apos.trBase[YAW] = vectoyaw(vec.as_ptr());
-    trap_LinkEntity(podium);
+    trap_LinkEntity(&mut *podium);
 
     (*podium).think = Some(PodiumPlacementThink);
     (*podium).nextthink = level.time.wrapping_add(100);

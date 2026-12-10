@@ -256,7 +256,7 @@ pub unsafe extern "C" fn G_TouchTriggers(ent: *mut gentity_t) {
     VectorSubtract((*client).ps.origin.as_ptr(), addr_of!(range) as *const vec_t, mins.as_mut_ptr());
     VectorAdd((*client).ps.origin.as_ptr(), addr_of!(range) as *const vec_t, maxs.as_mut_ptr());
 
-    num = trap_EntitiesInBox(mins.as_ptr(), maxs.as_ptr(), touch.as_mut_ptr(), MAX_GENTITIES);
+    num = trap_EntitiesInBox(&mins, &maxs, &mut touch);
 
     // can't use ent->absmin, because that has a one unit pad
     VectorAdd((*client).ps.origin.as_ptr(), (*ent).r.mins.as_ptr(), mins.as_mut_ptr());
@@ -291,7 +291,7 @@ pub unsafe extern "C" fn G_TouchTriggers(ent: *mut gentity_t) {
             if BG_PlayerTouchesItem(&mut (*client).ps, &mut (*hit).s, level.time) == 0 {
                 continue;
             }
-        } else if trap_EntityContact(mins.as_ptr(), maxs.as_ptr(), hit) == 0 {
+        } else if !trap_EntityContact(&mins, &maxs, &*hit) {
             continue;
         }
 
@@ -334,8 +334,8 @@ pub unsafe extern "C" fn SpectatorThink(ent: *mut gentity_t, ucmd: *mut usercmd_
         pm_.ps = &mut (*client).ps;
         pm_.cmd = *ucmd;
         pm_.tracemask = MASK_PLAYERSOLID & !CONTENTS_BODY; // spectators can fly through bodies
-        pm_.trace = Some(trap_Trace);
-        pm_.pointcontents = Some(trap_PointContents);
+        pm_.trace = Some(trap_Trace_pm);
+        pm_.pointcontents = Some(trap_PointContents_pm);
 
         // perform a pmove
         Pmove(&mut pm_);
@@ -343,7 +343,7 @@ pub unsafe extern "C" fn SpectatorThink(ent: *mut gentity_t, ucmd: *mut usercmd_
         VectorCopy((*client).ps.origin.as_ptr(), (*ent).s.origin.as_mut_ptr());
 
         G_TouchTriggers(ent);
-        trap_UnlinkEntity(ent);
+        trap_UnlinkEntity(&mut *ent);
     }
 
     (*client).oldbuttons = (*client).buttons;
@@ -377,15 +377,12 @@ pub unsafe extern "C" fn ClientInactivityTimer(client: *mut gclient_t) -> qboole
         (*client).inactivityWarning = qfalse;
     } else if (*client).pers.localClient == 0 {
         if level.time > (*client).inactivityTime {
-            trap_DropClient(client.offset_from(level.clients) as c_int, c!("Dropped due to inactivity"));
+            trap_DropClient(client.offset_from(level.clients) as c_int, c"Dropped due to inactivity");
             return qfalse;
         }
         if level.time > (*client).inactivityTime.wrapping_sub(10000) && (*client).inactivityWarning == 0 {
             (*client).inactivityWarning = qtrue;
-            trap_SendServerCommand(
-                client.offset_from(level.clients) as c_int,
-                c!("cp \"Ten seconds until inactivity drop!\n\""),
-            );
+            trap_SendServerCommand(client.offset_from(level.clients) as c_int, c"cp \"Ten seconds until inactivity drop!\n\"");
         }
     }
     qtrue
@@ -823,9 +820,9 @@ pub unsafe extern "C" fn ClientThink_real(ent: *mut gentity_t) {
     }
 
     if pmove_msec.integer < 8 {
-        trap_Cvar_Set(c!("pmove_msec"), c!("8"));
+        trap_Cvar_Set(c"pmove_msec", c"8");
     } else if pmove_msec.integer > 33 {
-        trap_Cvar_Set(c!("pmove_msec"), c!("33"));
+        trap_Cvar_Set(c"pmove_msec", c"33");
     }
 
     if pmove_fixed.integer != 0 || (*client).pers.pmoveFixed != 0 {
@@ -937,7 +934,7 @@ pub unsafe extern "C" fn ClientThink_real(ent: *mut gentity_t) {
                 // expand
                 VectorCopy(mins.as_ptr(), (*ent).r.mins.as_mut_ptr());
                 VectorCopy(maxs.as_ptr(), (*ent).r.maxs.as_mut_ptr());
-                trap_LinkEntity(ent);
+                trap_LinkEntity(&mut *ent);
                 // check if this would get anyone stuck in this player
                 if StuckInOtherClient(ent) == 0 {
                     // set flag so the expanded size will be set in PM_CheckDuck
@@ -946,7 +943,7 @@ pub unsafe extern "C" fn ClientThink_real(ent: *mut gentity_t) {
                 // set back
                 VectorCopy(oldmins.as_ptr(), (*ent).r.mins.as_mut_ptr());
                 VectorCopy(oldmaxs.as_ptr(), (*ent).r.maxs.as_mut_ptr());
-                trap_LinkEntity(ent);
+                trap_LinkEntity(&mut *ent);
             }
         }
     }
@@ -960,8 +957,8 @@ pub unsafe extern "C" fn ClientThink_real(ent: *mut gentity_t) {
     } else {
         pm_.tracemask = MASK_PLAYERSOLID;
     }
-    pm_.trace = Some(trap_Trace);
-    pm_.pointcontents = Some(trap_PointContents);
+    pm_.trace = Some(trap_Trace_pm);
+    pm_.pointcontents = Some(trap_PointContents_pm);
     pm_.debugLevel = g_debugMove.integer;
     pm_.noFootsteps = ((g_dmflags.integer & DF_NO_FOOTSTEPS) > 0) as qboolean;
 
@@ -981,7 +978,7 @@ pub unsafe extern "C" fn ClientThink_real(ent: *mut gentity_t) {
                 if level.time.wrapping_sub(level.intermissionQueued) >= 2000
                     && level.time.wrapping_sub(level.intermissionQueued) <= 2500
                 {
-                    trap_SendConsoleCommand(EXEC_APPEND as c_int, c!("centerview\n"));
+                    trap_SendConsoleCommand(EXEC_APPEND as c_int, c"centerview\n");
                 }
                 (*(*ent).client).ps.pm_type = PM_SPINTERMISSION;
             }
@@ -1021,7 +1018,7 @@ pub unsafe extern "C" fn ClientThink_real(ent: *mut gentity_t) {
     ClientEvents(ent, oldEventSequence);
 
     // link entity now, after any personal teleporters have been used
-    trap_LinkEntity(ent);
+    trap_LinkEntity(&mut *ent);
     if (*(*ent).client).noclip == 0 {
         G_TouchTriggers(ent);
     }
@@ -1080,7 +1077,7 @@ pub unsafe extern "C" fn ClientThink(clientNum: c_int) {
     let ent: *mut gentity_t;
 
     ent = g_ent(clientNum);
-    trap_GetUsercmd(clientNum, &mut (*(*ent).client).pers.cmd);
+    (*(*ent).client).pers.cmd = trap_GetUsercmd(clientNum);
 
     // mark the time we got info, so we can display the
     // phone jack if they don't get any for a while

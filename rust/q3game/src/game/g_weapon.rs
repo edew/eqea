@@ -63,7 +63,7 @@ CheckGauntletAttack
 ===============
 */
 pub unsafe extern "C" fn CheckGauntletAttack(ent: *mut gentity_t) -> qboolean {
-    let mut tr: trace_t = core::mem::zeroed();
+    let mut tr: trace_t;
     let mut end: vec3_t = [0.0; 3];
     let tent: *mut gentity_t;
     let traceEnt: *mut gentity_t;
@@ -81,7 +81,7 @@ pub unsafe extern "C" fn CheckGauntletAttack(ent: *mut gentity_t) -> qboolean {
 
     VectorMA(muzzle.as_ptr(), 32.0, forward.as_ptr(), end.as_mut_ptr());
 
-    trap_Trace(&mut tr, muzzle.as_ptr(), null(), null(), end.as_ptr(), (*ent).s.number, MASK_SHOT);
+    tr = trap_Trace(&muzzle, None, None, &end, (*ent).s.number, MASK_SHOT);
     if tr.surfaceFlags & SURF_NOIMPACT != 0 {
         return qfalse;
     }
@@ -155,7 +155,7 @@ const MACHINEGUN_DAMAGE: c_int = 7;
 const MACHINEGUN_TEAM_DAMAGE: c_int = 5; // wimpier MG in teamplay
 
 pub unsafe extern "C" fn Bullet_Fire(ent: *mut gentity_t, spread: f32, mut damage: c_int) {
-    let mut tr: trace_t = core::mem::zeroed();
+    let mut tr: trace_t;
     let mut end: vec3_t = [0.0; 3];
     #[cfg(missionpack)]
     let mut impactpoint: vec3_t = [0.0; 3];
@@ -177,7 +177,7 @@ pub unsafe extern "C" fn Bullet_Fire(ent: *mut gentity_t, spread: f32, mut damag
 
     passent = (*ent).s.number;
     for _i in 0..10 {
-        trap_Trace(&mut tr, muzzle.as_ptr(), null(), null(), end.as_ptr(), passent, MASK_SHOT);
+        tr = trap_Trace(&muzzle, None, None, &end, passent, MASK_SHOT);
         if tr.surfaceFlags & SURF_NOIMPACT != 0 {
             return;
         }
@@ -280,7 +280,7 @@ SHOTGUN
 const DEFAULT_SHOTGUN_DAMAGE: c_int = 10;
 
 pub unsafe extern "C" fn ShotgunPellet(start: *mut vec_t, end: *mut vec_t, ent: *mut gentity_t) -> qboolean {
-    let mut tr: trace_t = core::mem::zeroed();
+    let mut tr: trace_t;
     let mut damage: c_int;
     let mut passent: c_int;
     let mut traceEnt: *mut gentity_t;
@@ -295,7 +295,7 @@ pub unsafe extern "C" fn ShotgunPellet(start: *mut vec_t, end: *mut vec_t, ent: 
     VectorCopy(start, tr_start.as_mut_ptr());
     VectorCopy(end, tr_end.as_mut_ptr());
     for _i in 0..10 {
-        trap_Trace(&mut tr, tr_start.as_ptr(), null(), null(), tr_end.as_ptr(), passent, MASK_SHOT);
+        tr = trap_Trace(&tr_start, None, None, &tr_end, passent, MASK_SHOT);
         traceEnt = addr_of_mut!(g_entities[tr.entityNum as usize]);
 
         // send bullet impact
@@ -475,7 +475,7 @@ pub unsafe extern "C" fn weapon_railgun_fire(ent: *mut gentity_t) {
     let mut impactpoint: vec3_t = [0.0; 3];
     #[cfg(missionpack)]
     let mut bouncedir: vec3_t = [0.0; 3];
-    let mut trace: trace_t = core::mem::zeroed();
+    let mut trace: trace_t;
     let mut tent: *mut gentity_t;
     let mut traceEnt: *mut gentity_t;
     let damage: c_int;
@@ -494,7 +494,7 @@ pub unsafe extern "C" fn weapon_railgun_fire(ent: *mut gentity_t) {
     hits = 0;
     passent = (*ent).s.number;
     loop {
-        trap_Trace(&mut trace, muzzle.as_ptr(), null(), null(), end.as_ptr(), passent, MASK_SHOT);
+        trace = trap_Trace(&muzzle, None, None, &end, passent, MASK_SHOT);
         if trace.entityNum >= ENTITYNUM_MAX_NORMAL {
             break;
         }
@@ -552,7 +552,7 @@ pub unsafe extern "C" fn weapon_railgun_fire(ent: *mut gentity_t) {
             break; // we hit something solid enough to stop the beam
         }
         // unlink this entity, so the next trace will go past it
-        trap_UnlinkEntity(traceEnt);
+        trap_UnlinkEntity(&mut *traceEnt);
         unlinkedEntities[unlinked] = traceEnt;
         unlinked += 1;
         if !(unlinked < MAX_RAIL_HITS) {
@@ -562,7 +562,7 @@ pub unsafe extern "C" fn weapon_railgun_fire(ent: *mut gentity_t) {
 
     // link back in any entities we unlinked
     for i in 0..unlinked {
-        trap_LinkEntity(unlinkedEntities[i]);
+        trap_LinkEntity(&mut *unlinkedEntities[i]);
     }
 
     // the final trace endpos will be the terminal point of the rail trail
@@ -665,7 +665,7 @@ LIGHTNING GUN
 
 #[cfg_attr(not(missionpack), allow(unused_variables))]
 pub unsafe extern "C" fn Weapon_LightningFire(ent: *mut gentity_t) {
-    let mut tr: trace_t = core::mem::zeroed();
+    let mut tr: trace_t;
     let mut end: vec3_t = [0.0; 3];
     #[cfg(missionpack)]
     let mut impactpoint: vec3_t = [0.0; 3];
@@ -682,7 +682,7 @@ pub unsafe extern "C" fn Weapon_LightningFire(ent: *mut gentity_t) {
     for i in 0..10 {
         VectorMA(muzzle.as_ptr(), LIGHTNING_RANGE as f32, forward.as_ptr(), end.as_mut_ptr());
 
-        trap_Trace(&mut tr, muzzle.as_ptr(), null(), null(), end.as_ptr(), passent, MASK_SHOT);
+        tr = trap_Trace(&muzzle, None, None, &end, passent, MASK_SHOT);
 
         #[cfg(missionpack)]
         {
@@ -999,7 +999,7 @@ unsafe fn KamikazeRadiusDamage(origin: *mut vec_t, attacker: *mut gentity_t, dam
         maxs[i] = *origin.add(i) + radius;
     }
 
-    numListedEntities = trap_EntitiesInBox(mins.as_ptr(), maxs.as_ptr(), entityList.as_mut_ptr(), MAX_GENTITIES);
+    numListedEntities = trap_EntitiesInBox(&mins, &maxs, &mut entityList);
 
     for e in 0..numListedEntities {
         ent = addr_of_mut!(g_entities[entityList[e as usize] as usize]);
@@ -1074,7 +1074,7 @@ unsafe fn KamikazeShockWave(origin: *mut vec_t, attacker: *mut gentity_t, damage
         maxs[i] = *origin.add(i) + radius;
     }
 
-    numListedEntities = trap_EntitiesInBox(mins.as_ptr(), maxs.as_ptr(), entityList.as_mut_ptr(), MAX_GENTITIES);
+    numListedEntities = trap_EntitiesInBox(&mins, &maxs, &mut entityList);
 
     for e in 0..numListedEntities {
         ent = addr_of_mut!(g_entities[entityList[e as usize] as usize]);
@@ -1236,7 +1236,7 @@ pub unsafe extern "C" fn G_StartKamikaze(ent: *mut gentity_t) {
     (*explosion).count = 0;
     VectorClear((*explosion).movedir.as_mut_ptr());
 
-    trap_LinkEntity(explosion);
+    trap_LinkEntity(&mut *explosion);
 
     if !(*ent).client.is_null() {
         //

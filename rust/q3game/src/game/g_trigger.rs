@@ -14,7 +14,7 @@ pub unsafe extern "C" fn InitTrigger(self_: *mut gentity_t) {
         G_SetMovedir((*self_).s.angles.as_mut_ptr(), (*self_).movedir.as_mut_ptr());
     }
 
-    trap_SetBrushModel(self_, (*self_).model);
+    trap_SetBrushModel(&mut *self_, ocs((*self_).model));
     (*self_).r.contents = CONTENTS_TRIGGER; // replaces the -1 from trap_SetBrushModel
     (*self_).r.svFlags = SVF_NOCLIENT;
 }
@@ -89,7 +89,7 @@ pub unsafe extern "C" fn SP_trigger_multiple(ent: *mut gentity_t) {
     (*ent).use_ = Some(Use_Multi);
 
     InitTrigger(ent);
-    trap_LinkEntity(ent);
+    trap_LinkEntity(&mut *ent);
 }
 
 /*
@@ -195,7 +195,7 @@ pub unsafe extern "C" fn SP_trigger_push(self_: *mut gentity_t) {
     (*self_).touch = Some(trigger_push_touch);
     (*self_).think = Some(AimAtTarget);
     (*self_).nextthink = level.time.wrapping_add(FRAMETIME);
-    trap_LinkEntity(self_);
+    trap_LinkEntity(&mut *self_);
 }
 
 pub unsafe extern "C" fn Use_target_push(self_: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t) {
@@ -302,7 +302,7 @@ pub unsafe extern "C" fn SP_trigger_teleport(self_: *mut gentity_t) {
     (*self_).s.eType = ET_TELEPORT_TRIGGER;
     (*self_).touch = Some(trigger_teleporter_touch);
 
-    trap_LinkEntity(self_);
+    trap_LinkEntity(&mut *self_);
 }
 
 /*
@@ -327,9 +327,9 @@ NO_PROTECTION	*nothing* stops the damage
 */
 pub unsafe extern "C" fn hurt_use(self_: *mut gentity_t, _other: *mut gentity_t, _activator: *mut gentity_t) {
     if (*self_).r.linked != 0 {
-        trap_UnlinkEntity(self_);
+        trap_UnlinkEntity(&mut *self_);
     } else {
-        trap_LinkEntity(self_);
+        trap_LinkEntity(&mut *self_);
     }
 }
 
@@ -381,7 +381,7 @@ pub unsafe extern "C" fn SP_trigger_hurt(self_: *mut gentity_t) {
 
     // link in to the world if starting active
     if ((*self_).spawnflags & 1) == 0 {
-        trap_LinkEntity(self_);
+        trap_LinkEntity(&mut *self_);
     }
 }
 

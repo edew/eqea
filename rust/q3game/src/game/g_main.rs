@@ -313,7 +313,7 @@ pub unsafe fn G_Printf_fmt(f: Fmt) {
 
     f(text.as_mut_ptr(), text.len());
 
-    trap_Printf(text.as_ptr());
+    trap_Printf(cs(text.as_ptr()));
 }
 
 /// G_Error (g_error!)
@@ -322,7 +322,7 @@ pub unsafe fn G_Error_fmt(f: Fmt) {
 
     f(text.as_mut_ptr(), text.len());
 
-    trap_Error(text.as_ptr());
+    trap_Error(cs(text.as_ptr()));
 }
 
 //===================================================================
@@ -383,7 +383,7 @@ pub unsafe fn G_LogPrintf_fmt(f: Fmt) {
         return;
     }
 
-    trap_FS_Write(string.as_ptr() as *const c_void, strlen(string.as_ptr()) as c_int, level.logFile);
+    trap_FS_Write(&string[..strlen(string.as_ptr())], level.logFile);
 }
 
 /*
@@ -472,7 +472,7 @@ pub unsafe extern "C" fn G_RemapTeamShaders() {
         com_sprintf!(string.as_mut_ptr(), string.len() as c_int, c!("team_icon/%s_blue"), g_blueteam.string.as_ptr());
         AddRemap(c!("textures/ctf2/blueteam01"), string.as_ptr(), f);
         AddRemap(c!("textures/ctf2/blueteam02"), string.as_ptr(), f);
-        trap_SetConfigstring(CS_SHADERSTATE, BuildShaderStateConfig());
+        trap_SetConfigstring(CS_SHADERSTATE, cs(BuildShaderStateConfig()));
     }
 }
 
@@ -489,7 +489,7 @@ pub unsafe extern "C" fn G_RegisterCvars() {
     i = 0;
     cv = addr_of_mut!(gameCvarTable) as *mut cvarTable_t;
     while i < gameCvarTableSize {
-        trap_Cvar_Register((*cv).vmCvar, (*cv).cvarName, (*cv).defaultString, (*cv).cvarFlags);
+        trap_Cvar_Register((*cv).vmCvar.as_mut(), cs((*cv).cvarName), cs((*cv).defaultString), (*cv).cvarFlags);
         if !(*cv).vmCvar.is_null() {
             (*cv).modificationCount = (*(*cv).vmCvar).modificationCount;
         }
@@ -508,7 +508,7 @@ pub unsafe extern "C" fn G_RegisterCvars() {
     // check some things
     if g_gametype.integer < 0 || g_gametype.integer >= GT_MAX_GAME_TYPE {
         g_printf!(c!("g_gametype %i is out of range, defaulting to 0\n"), g_gametype.integer);
-        trap_Cvar_Set(c!("g_gametype"), c!("0"));
+        trap_Cvar_Set(c"g_gametype", c"0");
     }
 
     level.warmupModificationCount = g_warmup.modificationCount;
@@ -528,16 +528,13 @@ pub unsafe extern "C" fn G_UpdateCvars() {
     cv = addr_of_mut!(gameCvarTable) as *mut cvarTable_t;
     while i < gameCvarTableSize {
         if !(*cv).vmCvar.is_null() {
-            trap_Cvar_Update((*cv).vmCvar);
+            trap_Cvar_Update(&mut *(*cv).vmCvar);
 
             if (*cv).modificationCount != (*(*cv).vmCvar).modificationCount {
                 (*cv).modificationCount = (*(*cv).vmCvar).modificationCount;
 
                 if (*cv).trackChange != 0 {
-                    trap_SendServerCommand(
-                        -1,
-                        va!(c!("print \"Server: %s changed to %s\n\""), (*cv).cvarName, (*(*cv).vmCvar).string.as_ptr()),
-                    );
+                    trap_SendServerCommand(-1, cs(va!(c!("print \"Server: %s changed to %s\n\""), (*cv).cvarName, (*(*cv).vmCvar).string.as_ptr())));
                 }
 
                 if (*cv).teamShader != 0 {
@@ -584,16 +581,16 @@ pub unsafe extern "C" fn G_InitGame(levelTime: c_int, randomSeed: c_int, restart
 
     if g_gametype.integer != GT_SINGLE_PLAYER && g_log.string[0] != 0 {
         if g_logSync.integer != 0 {
-            trap_FS_FOpenFile(g_log.string.as_ptr(), addr_of_mut!(level.logFile), FS_APPEND_SYNC);
+            trap_FS_FOpenFile(cs(g_log.string.as_ptr()), &mut level.logFile, FS_APPEND_SYNC);
         } else {
-            trap_FS_FOpenFile(g_log.string.as_ptr(), addr_of_mut!(level.logFile), FS_APPEND);
+            trap_FS_FOpenFile(cs(g_log.string.as_ptr()), &mut level.logFile, FS_APPEND);
         }
         if level.logFile == 0 {
             g_printf!(c!("WARNING: Couldn't open logfile: %s\n"), g_log.string.as_ptr());
         } else {
             let mut serverinfo = [0 as c_char; MAX_INFO_STRING as usize];
 
-            trap_GetServerinfo(serverinfo.as_mut_ptr(), serverinfo.len() as c_int);
+            trap_GetServerinfo(&mut serverinfo);
 
             g_logprintf!(c!("------------------------------------------------------------\n"));
             g_logprintf!(c!("InitGame: %s\n"), serverinfo.as_ptr());
@@ -658,13 +655,13 @@ pub unsafe extern "C" fn G_InitGame(levelTime: c_int, randomSeed: c_int, restart
 
     g_printf!(c!("-----------------------------------\n"));
 
-    if g_gametype.integer == GT_SINGLE_PLAYER || trap_Cvar_VariableIntegerValue(c!("com_buildScript")) != 0 {
+    if g_gametype.integer == GT_SINGLE_PLAYER || trap_Cvar_VariableIntegerValue(c"com_buildScript") != 0 {
         G_ModelIndex(SP_PODIUM_MODEL.as_ptr() as *mut c_char);
         G_SoundIndex(c!("sound/player/gurp1.wav") as *mut c_char);
         G_SoundIndex(c!("sound/player/gurp2.wav") as *mut c_char);
     }
 
-    if trap_Cvar_VariableIntegerValue(c!("bot_enable")) != 0 {
+    if trap_Cvar_VariableIntegerValue(c"bot_enable") != 0 {
         BotAISetup(restart);
         BotAILoadMap(restart);
         G_InitBots(restart as qboolean);
@@ -690,7 +687,7 @@ pub unsafe extern "C" fn G_ShutdownGame(restart: c_int) {
     // write all the client session data so we can get it back
     G_WriteSessionData();
 
-    if trap_Cvar_VariableIntegerValue(c!("bot_enable")) != 0 {
+    if trap_Cvar_VariableIntegerValue(c"bot_enable") != 0 {
         BotAIShutdown(restart);
     }
 }
@@ -967,26 +964,17 @@ pub unsafe extern "C" fn CalculateRanks() {
 
     // set the CS_SCORES1/2 configstrings, which will be visible to everyone
     if g_gametype.integer >= GT_TEAM {
-        trap_SetConfigstring(CS_SCORES1, va!(c!("%i"), level.teamScores[TEAM_RED as usize]));
-        trap_SetConfigstring(CS_SCORES2, va!(c!("%i"), level.teamScores[TEAM_BLUE as usize]));
+        trap_SetConfigstring(CS_SCORES1, cs(va!(c!("%i"), level.teamScores[TEAM_RED as usize])));
+        trap_SetConfigstring(CS_SCORES2, cs(va!(c!("%i"), level.teamScores[TEAM_BLUE as usize])));
     } else if level.numConnectedClients == 0 {
-        trap_SetConfigstring(CS_SCORES1, va!(c!("%i"), SCORE_NOT_PRESENT));
-        trap_SetConfigstring(CS_SCORES2, va!(c!("%i"), SCORE_NOT_PRESENT));
+        trap_SetConfigstring(CS_SCORES1, cs(va!(c!("%i"), SCORE_NOT_PRESENT)));
+        trap_SetConfigstring(CS_SCORES2, cs(va!(c!("%i"), SCORE_NOT_PRESENT)));
     } else if level.numConnectedClients == 1 {
-        trap_SetConfigstring(
-            CS_SCORES1,
-            va!(c!("%i"), (*client_at(level.sortedClients[0])).ps.persistant[PERS_SCORE as usize]),
-        );
-        trap_SetConfigstring(CS_SCORES2, va!(c!("%i"), SCORE_NOT_PRESENT));
+        trap_SetConfigstring(CS_SCORES1, cs(va!(c!("%i"), (*client_at(level.sortedClients[0])).ps.persistant[PERS_SCORE as usize])));
+        trap_SetConfigstring(CS_SCORES2, cs(va!(c!("%i"), SCORE_NOT_PRESENT)));
     } else {
-        trap_SetConfigstring(
-            CS_SCORES1,
-            va!(c!("%i"), (*client_at(level.sortedClients[0])).ps.persistant[PERS_SCORE as usize]),
-        );
-        trap_SetConfigstring(
-            CS_SCORES2,
-            va!(c!("%i"), (*client_at(level.sortedClients[1])).ps.persistant[PERS_SCORE as usize]),
-        );
+        trap_SetConfigstring(CS_SCORES1, cs(va!(c!("%i"), (*client_at(level.sortedClients[0])).ps.persistant[PERS_SCORE as usize])));
+        trap_SetConfigstring(CS_SCORES2, cs(va!(c!("%i"), (*client_at(level.sortedClients[1])).ps.persistant[PERS_SCORE as usize])));
     }
 
     // see if it is time to end the level
@@ -1128,7 +1116,7 @@ pub unsafe extern "C" fn BeginIntermission() {
     #[cfg(missionpack)]
     {
         if g_singlePlayer.integer != 0 {
-            trap_Cvar_Set(c!("ui_singlePlayerActive"), c!("0"));
+            trap_Cvar_Set(c"ui_singlePlayerActive", c"0");
             UpdateTournamentInfo();
         }
     }
@@ -1181,7 +1169,7 @@ pub unsafe extern "C" fn ExitLevel() {
     if g_gametype.integer == GT_TOURNAMENT {
         if level.restarted == 0 {
             RemoveTournamentLoser();
-            trap_SendConsoleCommand(EXEC_APPEND as c_int, c!("map_restart 0\n"));
+            trap_SendConsoleCommand(EXEC_APPEND as c_int, c"map_restart 0\n");
             level.restarted = qtrue;
             level.changemap = null_mut();
             level.intermissiontime = 0;
@@ -1189,7 +1177,7 @@ pub unsafe extern "C" fn ExitLevel() {
         return;
     }
 
-    trap_SendConsoleCommand(EXEC_APPEND as c_int, c!("vstr nextmap\n"));
+    trap_SendConsoleCommand(EXEC_APPEND as c_int, c"vstr nextmap\n");
     level.changemap = null_mut();
     level.intermissiontime = 0;
 
@@ -1239,7 +1227,7 @@ pub unsafe extern "C" fn LogExit(string: *const c_char) {
 
     // this will keep the clients from playing any voice sounds
     // that will get cut off when the queued intermission starts
-    trap_SetConfigstring(CS_INTERMISSION, c!("1"));
+    trap_SetConfigstring(CS_INTERMISSION, c"1");
 
     // don't send more than 32 scores (FIXME?)
     numSorted = level.numConnectedClients;
@@ -1296,7 +1284,7 @@ pub unsafe extern "C" fn LogExit(string: *const c_char) {
             if g_gametype.integer >= GT_CTF {
                 won = (level.teamScores[TEAM_RED as usize] > level.teamScores[TEAM_BLUE as usize]) as qboolean;
             }
-            trap_SendConsoleCommand(EXEC_APPEND as c_int, if won != 0 { c!("spWin\n") } else { c!("spLose\n") });
+            trap_SendConsoleCommand(EXEC_APPEND as c_int, cs(if won != 0 { c!("spWin\n") } else { c!("spLose\n") }));
         }
     }
 }
@@ -1463,7 +1451,7 @@ pub unsafe extern "C" fn CheckExitRules() {
 
     if g_timelimit.integer != 0 && level.warmupTime == 0 {
         if level.time.wrapping_sub(level.startTime) >= g_timelimit.integer.wrapping_mul(60000) {
-            trap_SendServerCommand(-1, c!("print \"Timelimit hit.\n\""));
+            trap_SendServerCommand(-1, c"print \"Timelimit hit.\n\"");
             LogExit(c!("Timelimit hit."));
             return;
         }
@@ -1475,13 +1463,13 @@ pub unsafe extern "C" fn CheckExitRules() {
 
     if g_gametype.integer < GT_CTF && g_fraglimit.integer != 0 {
         if level.teamScores[TEAM_RED as usize] >= g_fraglimit.integer {
-            trap_SendServerCommand(-1, c!("print \"Red hit the fraglimit.\n\""));
+            trap_SendServerCommand(-1, c"print \"Red hit the fraglimit.\n\"");
             LogExit(c!("Fraglimit hit."));
             return;
         }
 
         if level.teamScores[TEAM_BLUE as usize] >= g_fraglimit.integer {
-            trap_SendServerCommand(-1, c!("print \"Blue hit the fraglimit.\n\""));
+            trap_SendServerCommand(-1, c"print \"Blue hit the fraglimit.\n\"");
             LogExit(c!("Fraglimit hit."));
             return;
         }
@@ -1499,10 +1487,7 @@ pub unsafe extern "C" fn CheckExitRules() {
 
             if (*cl).ps.persistant[PERS_SCORE as usize] >= g_fraglimit.integer {
                 LogExit(c!("Fraglimit hit."));
-                trap_SendServerCommand(
-                    -1,
-                    va!(c!("print \"%s^7 hit the fraglimit.\n\""), (*cl).pers.netname.as_ptr()),
-                );
+                trap_SendServerCommand(-1, cs(va!(c!("print \"%s^7 hit the fraglimit.\n\""), (*cl).pers.netname.as_ptr())));
                 return;
             }
         }
@@ -1510,13 +1495,13 @@ pub unsafe extern "C" fn CheckExitRules() {
 
     if g_gametype.integer >= GT_CTF && g_capturelimit.integer != 0 {
         if level.teamScores[TEAM_RED as usize] >= g_capturelimit.integer {
-            trap_SendServerCommand(-1, c!("print \"Red hit the capturelimit.\n\""));
+            trap_SendServerCommand(-1, c"print \"Red hit the capturelimit.\n\"");
             LogExit(c!("Capturelimit hit."));
             return;
         }
 
         if level.teamScores[TEAM_BLUE as usize] >= g_capturelimit.integer {
-            trap_SendServerCommand(-1, c!("print \"Blue hit the capturelimit.\n\""));
+            trap_SendServerCommand(-1, c"print \"Blue hit the capturelimit.\n\"");
             LogExit(c!("Capturelimit hit."));
             return;
         }
@@ -1555,7 +1540,7 @@ pub unsafe extern "C" fn CheckTournament() {
         if level.numPlayingClients != 2 {
             if level.warmupTime != -1 {
                 level.warmupTime = -1;
-                trap_SetConfigstring(CS_WARMUP, va!(c!("%i"), level.warmupTime));
+                trap_SetConfigstring(CS_WARMUP, cs(va!(c!("%i"), level.warmupTime)));
                 g_logprintf!(c!("Warmup:\n"));
             }
             return;
@@ -1576,7 +1561,7 @@ pub unsafe extern "C" fn CheckTournament() {
             if level.numPlayingClients == 2 {
                 // fudge by -1 to account for extra delays
                 level.warmupTime = level.time.wrapping_add(g_warmup.integer.wrapping_sub(1).wrapping_mul(1000));
-                trap_SetConfigstring(CS_WARMUP, va!(c!("%i"), level.warmupTime));
+                trap_SetConfigstring(CS_WARMUP, cs(va!(c!("%i"), level.warmupTime)));
             }
             return;
         }
@@ -1584,8 +1569,8 @@ pub unsafe extern "C" fn CheckTournament() {
         // if the warmup time has counted down, restart
         if level.time > level.warmupTime {
             level.warmupTime = level.warmupTime.wrapping_add(10000);
-            trap_Cvar_Set(c!("g_restarted"), c!("1"));
-            trap_SendConsoleCommand(EXEC_APPEND as c_int, c!("map_restart 0\n"));
+            trap_Cvar_Set(c"g_restarted", c"1");
+            trap_SendConsoleCommand(EXEC_APPEND as c_int, c"map_restart 0\n");
             level.restarted = qtrue;
             return;
         }
@@ -1607,7 +1592,7 @@ pub unsafe extern "C" fn CheckTournament() {
         if notEnough != 0 {
             if level.warmupTime != -1 {
                 level.warmupTime = -1;
-                trap_SetConfigstring(CS_WARMUP, va!(c!("%i"), level.warmupTime));
+                trap_SetConfigstring(CS_WARMUP, cs(va!(c!("%i"), level.warmupTime)));
                 g_logprintf!(c!("Warmup:\n"));
             }
             return; // still waiting for team members
@@ -1627,15 +1612,15 @@ pub unsafe extern "C" fn CheckTournament() {
         if level.warmupTime < 0 {
             // fudge by -1 to account for extra delays
             level.warmupTime = level.time.wrapping_add(g_warmup.integer.wrapping_sub(1).wrapping_mul(1000));
-            trap_SetConfigstring(CS_WARMUP, va!(c!("%i"), level.warmupTime));
+            trap_SetConfigstring(CS_WARMUP, cs(va!(c!("%i"), level.warmupTime)));
             return;
         }
 
         // if the warmup time has counted down, restart
         if level.time > level.warmupTime {
             level.warmupTime = level.warmupTime.wrapping_add(10000);
-            trap_Cvar_Set(c!("g_restarted"), c!("1"));
-            trap_SendConsoleCommand(EXEC_APPEND as c_int, c!("map_restart 0\n"));
+            trap_Cvar_Set(c"g_restarted", c"1");
+            trap_SendConsoleCommand(EXEC_APPEND as c_int, c"map_restart 0\n");
             level.restarted = qtrue;
             return;
         }
@@ -1650,29 +1635,29 @@ CheckVote
 pub unsafe extern "C" fn CheckVote() {
     if level.voteExecuteTime != 0 && level.voteExecuteTime < level.time {
         level.voteExecuteTime = 0;
-        trap_SendConsoleCommand(EXEC_APPEND as c_int, va!(c!("%s\n"), level.voteString.as_ptr()));
+        trap_SendConsoleCommand(EXEC_APPEND as c_int, cs(va!(c!("%s\n"), level.voteString.as_ptr())));
     }
     if level.voteTime == 0 {
         return;
     }
     if level.time.wrapping_sub(level.voteTime) >= VOTE_TIME {
-        trap_SendServerCommand(-1, c!("print \"Vote failed.\n\""));
+        trap_SendServerCommand(-1, c"print \"Vote failed.\n\"");
     } else {
         // ATVI Q3 1.32 Patch #9, WNF
         if level.voteYes > level.numVotingClients / 2 {
             // execute the command, then remove the vote
-            trap_SendServerCommand(-1, c!("print \"Vote passed.\n\""));
+            trap_SendServerCommand(-1, c"print \"Vote passed.\n\"");
             level.voteExecuteTime = level.time.wrapping_add(3000);
         } else if level.voteNo >= level.numVotingClients / 2 {
             // same behavior as a timeout
-            trap_SendServerCommand(-1, c!("print \"Vote failed.\n\""));
+            trap_SendServerCommand(-1, c"print \"Vote failed.\n\"");
         } else {
             // still waiting for a majority
             return;
         }
     }
     level.voteTime = 0;
-    trap_SetConfigstring(CS_VOTE_TIME, c!(""));
+    trap_SetConfigstring(CS_VOTE_TIME, c"");
 }
 
 /*
@@ -1689,7 +1674,7 @@ pub unsafe extern "C" fn PrintTeam(team: c_int, message: *mut c_char) {
             i += 1;
             continue;
         }
-        trap_SendServerCommand(i, message);
+        trap_SendServerCommand(i, cs(message));
         i += 1;
     }
 }
@@ -1794,28 +1779,28 @@ pub unsafe extern "C" fn CheckTeamVote(team: c_int) {
         return;
     }
     if level.time.wrapping_sub(level.teamVoteTime[cs_offset]) >= VOTE_TIME {
-        trap_SendServerCommand(-1, c!("print \"Team vote failed.\n\""));
+        trap_SendServerCommand(-1, c"print \"Team vote failed.\n\"");
     } else {
         if level.teamVoteYes[cs_offset] > level.numteamVotingClients[cs_offset] / 2 {
             // execute the command, then remove the vote
-            trap_SendServerCommand(-1, c!("print \"Team vote passed.\n\""));
+            trap_SendServerCommand(-1, c"print \"Team vote passed.\n\"");
             //
             if Q_strncmp(c!("leader"), level.teamVoteString[cs_offset].as_ptr(), 6) == 0 {
                 //set the team leader
                 SetLeader(team, atoi(level.teamVoteString[cs_offset].as_ptr().add(7)));
             } else {
-                trap_SendConsoleCommand(EXEC_APPEND as c_int, va!(c!("%s\n"), level.teamVoteString[cs_offset].as_ptr()));
+                trap_SendConsoleCommand(EXEC_APPEND as c_int, cs(va!(c!("%s\n"), level.teamVoteString[cs_offset].as_ptr())));
             }
         } else if level.teamVoteNo[cs_offset] >= level.numteamVotingClients[cs_offset] / 2 {
             // same behavior as a timeout
-            trap_SendServerCommand(-1, c!("print \"Team vote failed.\n\""));
+            trap_SendServerCommand(-1, c"print \"Team vote failed.\n\"");
         } else {
             // still waiting for a majority
             return;
         }
     }
     level.teamVoteTime[cs_offset] = 0;
-    trap_SetConfigstring(CS_TEAMVOTE_TIME + cs_offset as c_int, c!(""));
+    trap_SetConfigstring(CS_TEAMVOTE_TIME + cs_offset as c_int, c"");
 }
 
 /*
@@ -1829,9 +1814,9 @@ pub unsafe extern "C" fn CheckCvars() {
     if g_password.modificationCount != lastMod {
         lastMod = g_password.modificationCount;
         if g_password.string[0] != 0 && Q_stricmp(g_password.string.as_ptr(), c!("none")) != 0 {
-            trap_Cvar_Set(c!("g_needpass"), c!("1"));
+            trap_Cvar_Set(c"g_needpass", c"1");
         } else {
-            trap_Cvar_Set(c!("g_needpass"), c!("0"));
+            trap_Cvar_Set(c"g_needpass", c"0");
         }
     }
 }
@@ -1920,7 +1905,7 @@ pub unsafe extern "C" fn G_RunFrame(levelTime: c_int) {
                 } else if (*ent).unlinkAfterEvent != 0 {
                     // items that will respawn will hide themselves after their pickup event
                     (*ent).unlinkAfterEvent = qfalse;
-                    trap_UnlinkEntity(ent);
+                    trap_UnlinkEntity(&mut *ent);
                 }
             }
 
@@ -1998,6 +1983,6 @@ pub unsafe extern "C" fn G_RunFrame(levelTime: c_int) {
             g_printf!(c!("%4i: %s\n"), i, g_entities[i as usize].classname);
             i += 1;
         }
-        trap_Cvar_Set(c!("g_listEntity"), c!("0"));
+        trap_Cvar_Set(c"g_listEntity", c"0");
     }
 }

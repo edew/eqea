@@ -121,7 +121,7 @@ pub unsafe extern "C" fn G_FindConfigstringIndex(name: *mut c_char, start: c_int
 
     let mut i: c_int = 1;
     while i < max {
-        trap_GetConfigstring(start + i, s.as_mut_ptr(), size_of_val(&s) as c_int);
+        trap_GetConfigstring(start + i, &mut s);
         if s[0] == 0 {
             break;
         }
@@ -139,7 +139,7 @@ pub unsafe extern "C" fn G_FindConfigstringIndex(name: *mut c_char, start: c_int
         g_error!(c!("G_FindConfigstringIndex: overflow"));
     }
 
-    trap_SetConfigstring(start + i, name);
+    trap_SetConfigstring(start + i, cs(name));
 
     i
 }
@@ -167,7 +167,7 @@ pub unsafe extern "C" fn G_TeamCommand(team: team_t, cmd: *mut c_char) {
         let cl = level.clients.add(i as usize);
         if (*cl).pers.connected == CON_CONNECTED {
             if (*cl).sess.sessionTeam == team {
-                trap_SendServerCommand(i, va!(c!("%s"), cmd));
+                trap_SendServerCommand(i, cs(va!(c!("%s"), cmd)));
             }
         }
         i += 1;
@@ -273,7 +273,7 @@ pub unsafe extern "C" fn G_UseTargets(ent: *mut gentity_t, activator: *mut genti
     if !(*ent).targetShaderName.is_null() && !(*ent).targetShaderNewName.is_null() {
         let f: f32 = (level.time as f64 * 0.001) as f32;
         AddRemap((*ent).targetShaderName, (*ent).targetShaderNewName, f);
-        trap_SetConfigstring(CS_SHADERSTATE as c_int, BuildShaderStateConfig());
+        trap_SetConfigstring(CS_SHADERSTATE as c_int, cs(BuildShaderStateConfig()));
     }
 
     if (*ent).target.is_null() {
@@ -485,7 +485,7 @@ Marks the entity as free
 =================
 */
 pub unsafe extern "C" fn G_FreeEntity(ed: *mut gentity_t) {
-    trap_UnlinkEntity(ed); // unlink from world
+    trap_UnlinkEntity(&mut *ed); // unlink from world
 
     if (*ed).neverFree != 0 {
         return;
@@ -521,7 +521,7 @@ pub unsafe extern "C" fn G_TempEntity(origin: *mut vec_t, event: c_int) -> *mut 
     G_SetOrigin(e, snapped.as_mut_ptr());
 
     // find cluster for PVS
-    trap_LinkEntity(e);
+    trap_LinkEntity(&mut *e);
 
     e
 }
@@ -550,7 +550,7 @@ pub unsafe extern "C" fn G_KillBox(ent: *mut gentity_t) {
 
     VectorAdd((*(*ent).client).ps.origin.as_ptr(), (*ent).r.mins.as_ptr(), mins.as_mut_ptr());
     VectorAdd((*(*ent).client).ps.origin.as_ptr(), (*ent).r.maxs.as_ptr(), maxs.as_mut_ptr());
-    let num = trap_EntitiesInBox(mins.as_ptr(), maxs.as_ptr(), touch.as_mut_ptr(), MAX_GENTITIES as c_int);
+    let num = trap_EntitiesInBox(&mins, &maxs, &mut touch);
 
     let mut i: c_int = 0;
     while i < num {

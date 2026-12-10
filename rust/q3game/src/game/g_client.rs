@@ -79,7 +79,7 @@ pub unsafe extern "C" fn SpotWouldTelefrag(spot: *mut gentity_t) -> qboolean {
 
     VectorAdd((*spot).s.origin.as_ptr(), addr_of!(playerMins) as *const vec_t, mins.as_mut_ptr());
     VectorAdd((*spot).s.origin.as_ptr(), addr_of!(playerMaxs) as *const vec_t, maxs.as_mut_ptr());
-    num = trap_EntitiesInBox(mins.as_ptr(), maxs.as_ptr(), touch.as_mut_ptr(), MAX_GENTITIES);
+    num = trap_EntitiesInBox(&mins, &maxs, &mut touch);
 
     i = 0;
     while i < num {
@@ -311,7 +311,7 @@ After sitting around for five seconds, fall into the ground and dissapear
 pub unsafe extern "C" fn BodySink(ent: *mut gentity_t) {
     if level.time.wrapping_sub((*ent).timestamp) > 6500 {
         // the body ques are never actually freed, they are just unlinked
-        trap_UnlinkEntity(ent);
+        trap_UnlinkEntity(&mut *ent);
         (*ent).physicsObject = qfalse;
         return;
     }
@@ -335,10 +335,10 @@ pub unsafe extern "C" fn CopyToBodyQue(ent: *mut gentity_t) {
     let body: *mut gentity_t;
     let contents: c_int;
 
-    trap_UnlinkEntity(ent);
+    trap_UnlinkEntity(&mut *ent);
 
     // if client is in a nodrop area, don't leave the body
-    contents = trap_PointContents((*ent).s.origin.as_ptr(), -1);
+    contents = trap_PointContents(&(*ent).s.origin, -1);
     if contents & (CONTENTS_NODROP as c_int) != 0 {
         return;
     }
@@ -347,7 +347,7 @@ pub unsafe extern "C" fn CopyToBodyQue(ent: *mut gentity_t) {
     body = level.bodyQue[level.bodyQueIndex as usize];
     level.bodyQueIndex = (level.bodyQueIndex + 1) % BODY_QUEUE_SIZE;
 
-    trap_UnlinkEntity(body);
+    trap_UnlinkEntity(&mut *body);
 
     (*body).s = (*ent).s;
     (*body).s.eFlags = EF_DEAD; // clear EF_TALK, etc
@@ -431,7 +431,7 @@ pub unsafe extern "C" fn CopyToBodyQue(ent: *mut gentity_t) {
     }
 
     VectorCopy((*body).s.pos.trBase.as_ptr(), (*body).r.currentOrigin.as_mut_ptr());
-    trap_LinkEntity(body);
+    trap_LinkEntity(&mut *body);
 }
 
 //======================================================================
@@ -686,7 +686,7 @@ pub unsafe extern "C" fn ClientUserinfoChanged(clientNum: c_int) {
     ent = g_ent(clientNum);
     client = (*ent).client;
 
-    trap_GetUserinfo(clientNum, userinfo_p, size_of_val(&userinfo) as c_int);
+    trap_GetUserinfo(clientNum, buf_mut(userinfo_p, size_of_val(&userinfo) as c_int));
 
     // check for malformed or illegal info strings
     if Info_Validate(userinfo_p) == 0 {
@@ -724,10 +724,7 @@ pub unsafe extern "C" fn ClientUserinfoChanged(clientNum: c_int) {
 
     if (*client).pers.connected == CON_CONNECTED {
         if strcmp(oldname.as_ptr(), (*client).pers.netname.as_ptr()) != 0 {
-            trap_SendServerCommand(
-                -1,
-                va!(c!("print \"%s^7 renamed to %s\n\""), oldname.as_ptr(), (*client).pers.netname.as_ptr()),
-            );
+            trap_SendServerCommand(-1, cs(va!(c!("print \"%s^7 renamed to %s\n\""), oldname.as_ptr(), (*client).pers.netname.as_ptr())));
         }
     }
 
@@ -889,7 +886,7 @@ pub unsafe extern "C" fn ClientUserinfoChanged(clientNum: c_int) {
         );
     }
 
-    trap_SetConfigstring(CS_PLAYERS + clientNum, s);
+    trap_SetConfigstring(CS_PLAYERS + clientNum, cs(s));
 
     // this is not the userinfo, more like the configstring actually
     g_logprintf!(c!("ClientUserinfoChanged: %i %s\n"), clientNum, s);
@@ -924,7 +921,7 @@ pub unsafe extern "C" fn ClientConnect(clientNum: c_int, firstTime: qboolean, is
 
     ent = g_ent(clientNum);
 
-    trap_GetUserinfo(clientNum, userinfo.as_mut_ptr(), size_of_val(&userinfo) as c_int);
+    trap_GetUserinfo(clientNum, &mut userinfo);
 
     // IP filtering
     // https://zerowing.idsoftware.com/bugzilla/show_bug.cgi?id=500
@@ -979,7 +976,7 @@ pub unsafe extern "C" fn ClientConnect(clientNum: c_int, firstTime: qboolean, is
 
     // don't do the "xxx connected" messages if they were caried over from previous level
     if firstTime != 0 {
-        trap_SendServerCommand(-1, va!(c!("print \"%s^7 connected\n\""), (*client).pers.netname.as_ptr()));
+        trap_SendServerCommand(-1, cs(va!(c!("print \"%s^7 connected\n\""), (*client).pers.netname.as_ptr())));
     }
 
     if g_gametype.integer >= GT_TEAM && (*client).sess.sessionTeam != TEAM_SPECTATOR {
@@ -1017,7 +1014,7 @@ pub unsafe extern "C" fn ClientBegin(clientNum: c_int) {
     client = level.clients.offset(clientNum as isize);
 
     if (*ent).r.linked != 0 {
-        trap_UnlinkEntity(ent);
+        trap_UnlinkEntity(&mut *ent);
     }
     G_InitGentity(ent);
     (*ent).touch = None;
@@ -1046,7 +1043,7 @@ pub unsafe extern "C" fn ClientBegin(clientNum: c_int) {
         (*tent).s.clientNum = (*ent).s.clientNum;
 
         if g_gametype.integer != GT_TOURNAMENT {
-            trap_SendServerCommand(-1, va!(c!("print \"%s^7 entered the game\n\""), (*client).pers.netname.as_ptr()));
+            trap_SendServerCommand(-1, cs(va!(c!("print \"%s^7 entered the game\n\""), (*client).pers.netname.as_ptr())));
         }
     }
     g_logprintf!(c!("ClientBegin: %i\n"), clientNum);
@@ -1173,7 +1170,7 @@ pub unsafe extern "C" fn ClientSpawn(ent: *mut gentity_t) {
 
     (*client).airOutTime = level.time.wrapping_add(12000);
 
-    trap_GetUserinfo(index, userinfo.as_mut_ptr(), size_of_val(&userinfo) as c_int);
+    trap_GetUserinfo(index, &mut userinfo);
     // set max health
     (*client).pers.maxHealth = atoi(Info_ValueForKey(userinfo.as_ptr(), c!("handicap")));
     if (*client).pers.maxHealth < 1 || (*client).pers.maxHealth > 100 {
@@ -1221,13 +1218,13 @@ pub unsafe extern "C" fn ClientSpawn(ent: *mut gentity_t) {
     // the respawned flag will be cleared after the attack and jump keys come up
     (*client).ps.pm_flags |= PMF_RESPAWNED;
 
-    trap_GetUsercmd(client.offset_from(level.clients) as c_int, &mut (*(*ent).client).pers.cmd);
+    (*(*ent).client).pers.cmd = trap_GetUsercmd(client.offset_from(level.clients) as c_int);
     SetClientViewAngle(ent, spawn_angles.as_mut_ptr());
 
     if (*(*ent).client).sess.sessionTeam == TEAM_SPECTATOR {
     } else {
         G_KillBox(ent);
-        trap_LinkEntity(ent);
+        trap_LinkEntity(&mut *ent);
 
         // force the base weapon up
         (*client).ps.weapon = WP_MACHINEGUN;
@@ -1275,7 +1272,7 @@ pub unsafe extern "C" fn ClientSpawn(ent: *mut gentity_t) {
     if (*(*ent).client).sess.sessionTeam != TEAM_SPECTATOR {
         BG_PlayerStateToEntityState(&mut (*client).ps, &mut (*ent).s, qtrue);
         VectorCopy((*(*ent).client).ps.origin.as_ptr(), (*ent).r.currentOrigin.as_mut_ptr());
-        trap_LinkEntity(ent);
+        trap_LinkEntity(&mut *ent);
     }
 
     // run the presend to set anything else
@@ -1354,7 +1351,7 @@ pub unsafe extern "C" fn ClientDisconnect(clientNum: c_int) {
         ClientUserinfoChanged(level.sortedClients[0]);
     }
 
-    trap_UnlinkEntity(ent);
+    trap_UnlinkEntity(&mut *ent);
     (*ent).s.modelindex = 0;
     (*ent).inuse = qfalse;
     (*ent).classname = c!("disconnected") as *mut c_char;
@@ -1362,7 +1359,7 @@ pub unsafe extern "C" fn ClientDisconnect(clientNum: c_int) {
     (*(*ent).client).ps.persistant[PERS_TEAM as usize] = TEAM_FREE;
     (*(*ent).client).sess.sessionTeam = TEAM_FREE;
 
-    trap_SetConfigstring(CS_PLAYERS + clientNum, c!(""));
+    trap_SetConfigstring(CS_PLAYERS + clientNum, c"");
 
     CalculateRanks();
 

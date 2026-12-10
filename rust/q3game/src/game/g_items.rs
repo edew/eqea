@@ -77,7 +77,7 @@ pub unsafe extern "C" fn Pickup_Powerup(ent: *mut gentity_t, other: *mut gentity
         let mut delta: vec3_t = [0.0; 3];
         let len: f32;
         let mut forward: vec3_t = [0.0; 3];
-        let mut tr: trace_t = core::mem::zeroed();
+        let tr: trace_t;
 
         client = level.clients.add(i as usize);
         i += 1;
@@ -111,15 +111,7 @@ pub unsafe extern "C" fn Pickup_Powerup(ent: *mut gentity_t, other: *mut gentity
         }
 
         // if not line of sight, no sound
-        trap_Trace(
-            &mut tr,
-            (*client).ps.origin.as_ptr(),
-            null(),
-            null(),
-            (*ent).s.pos.trBase.as_ptr(),
-            ENTITYNUM_NONE,
-            CONTENTS_SOLID,
-        );
+        tr = trap_Trace(&(*client).ps.origin, None, None, &(*ent).s.pos.trBase, ENTITYNUM_NONE, CONTENTS_SOLID);
         if tr.fraction != 1.0 {
             continue;
         }
@@ -140,7 +132,7 @@ unsafe fn persistant_handicap(other: *mut gentity_t) -> f32 {
     let mut handicap: f32;
 
     clientNum = (*(*other).client).ps.clientNum;
-    trap_GetUserinfo(clientNum, userinfo.as_mut_ptr(), MAX_INFO_STRING);
+    trap_GetUserinfo(clientNum, &mut userinfo);
     handicap = atof(Info_ValueForKey(userinfo.as_ptr(), c!("handicap"))) as f32;
     if handicap <= 0.0f32 || handicap > 100.0f32 {
         handicap = 100.0f32;
@@ -388,7 +380,7 @@ pub unsafe extern "C" fn RespawnItem(mut ent: *mut gentity_t) {
     (*ent).r.contents = CONTENTS_TRIGGER;
     (*ent).s.eFlags &= !EF_NODRAW;
     (*ent).r.svFlags &= !SVF_NOCLIENT;
-    trap_LinkEntity(ent);
+    trap_LinkEntity(&mut *ent);
 
     if (*(*ent).item).giType == IT_POWERUP {
         // play powerup spawn sound to all clients
@@ -563,7 +555,7 @@ pub unsafe extern "C" fn Touch_Item(ent: *mut gentity_t, other: *mut gentity_t, 
         (*ent).nextthink = level.time.wrapping_add(respawn.wrapping_mul(1000));
         (*ent).think = Some(RespawnItem);
     }
-    trap_LinkEntity(ent);
+    trap_LinkEntity(&mut *ent);
 }
 
 //======================================================================
@@ -616,7 +608,7 @@ pub unsafe extern "C" fn LaunchItem(item: *mut gitem_t, origin: *mut vec_t, velo
 
     (*dropped).flags = FL_DROPPED_ITEM;
 
-    trap_LinkEntity(dropped);
+    trap_LinkEntity(&mut *dropped);
 
     dropped
 }
@@ -665,7 +657,7 @@ free fall from their spawn points
 ================
 */
 pub unsafe extern "C" fn FinishSpawningItem(ent: *mut gentity_t) {
-    let mut tr: trace_t = core::mem::zeroed();
+    let mut tr: trace_t;
     let mut dest: vec3_t = [0.0; 3];
 
     let r = ITEM_RADIUS as f32;
@@ -687,15 +679,7 @@ pub unsafe extern "C" fn FinishSpawningItem(ent: *mut gentity_t) {
     } else {
         // drop to floor
         VectorSet(dest.as_mut_ptr(), (*ent).s.origin[0], (*ent).s.origin[1], (*ent).s.origin[2] - 4096.0);
-        trap_Trace(
-            &mut tr,
-            (*ent).s.origin.as_ptr(),
-            (*ent).r.mins.as_ptr(),
-            (*ent).r.maxs.as_ptr(),
-            dest.as_ptr(),
-            (*ent).s.number,
-            MASK_SOLID,
-        );
+        tr = trap_Trace(&(*ent).s.origin, Some(&(*ent).r.mins), Some(&(*ent).r.maxs), &dest, (*ent).s.number, MASK_SOLID);
         if tr.startsolid != 0 {
             g_printf!(
                 c!("FinishSpawningItem: %s startsolid at %s\n"),
@@ -731,7 +715,7 @@ pub unsafe extern "C" fn FinishSpawningItem(ent: *mut gentity_t) {
         return;
     }
 
-    trap_LinkEntity(ent);
+    trap_LinkEntity(&mut *ent);
 }
 
 pub static mut itemRegistered: [qboolean; MAX_ITEMS as usize] = [0; MAX_ITEMS as usize];
@@ -882,7 +866,7 @@ pub unsafe extern "C" fn SaveRegisteredItems() {
     string[bg_numItems as usize] = 0;
 
     g_printf!(c!("%i items registered\n"), count);
-    trap_SetConfigstring(CS_ITEMS, string.as_ptr());
+    trap_SetConfigstring(CS_ITEMS, cs(string.as_ptr()));
 }
 
 /*
@@ -894,7 +878,7 @@ pub unsafe extern "C" fn G_ItemDisabled(item: *mut gitem_t) -> c_int {
     let mut name: [c_char; 128] = [0; 128];
 
     com_sprintf!(name.as_mut_ptr(), 128, c!("disable_%s"), (*item).classname as *const c_char);
-    trap_Cvar_VariableIntegerValue(name.as_ptr())
+    trap_Cvar_VariableIntegerValue(cs(name.as_ptr()))
 }
 
 /*
@@ -981,7 +965,7 @@ G_RunItem
 */
 pub unsafe extern "C" fn G_RunItem(ent: *mut gentity_t) {
     let mut origin: vec3_t = [0.0; 3];
-    let mut tr: trace_t = core::mem::zeroed();
+    let mut tr: trace_t;
     let contents: c_int;
     let mask: c_int;
 
@@ -1008,15 +992,7 @@ pub unsafe extern "C" fn G_RunItem(ent: *mut gentity_t) {
     } else {
         mask = MASK_PLAYERSOLID & !CONTENTS_BODY; //MASK_SOLID;
     }
-    trap_Trace(
-        &mut tr,
-        (*ent).r.currentOrigin.as_ptr(),
-        (*ent).r.mins.as_ptr(),
-        (*ent).r.maxs.as_ptr(),
-        origin.as_ptr(),
-        (*ent).r.ownerNum,
-        mask,
-    );
+    tr = trap_Trace(&(*ent).r.currentOrigin, Some(&(*ent).r.mins), Some(&(*ent).r.maxs), &origin, (*ent).r.ownerNum, mask);
 
     VectorCopy(tr.endpos.as_ptr(), (*ent).r.currentOrigin.as_mut_ptr());
 
@@ -1024,7 +1000,7 @@ pub unsafe extern "C" fn G_RunItem(ent: *mut gentity_t) {
         tr.fraction = 0.0;
     }
 
-    trap_LinkEntity(ent); // FIXME: avoid this for stationary?
+    trap_LinkEntity(&mut *ent); // FIXME: avoid this for stationary?
 
     // check think function
     G_RunThink(ent);
@@ -1034,7 +1010,7 @@ pub unsafe extern "C" fn G_RunItem(ent: *mut gentity_t) {
     }
 
     // if it is in a nodrop volume, remove it
-    contents = trap_PointContents((*ent).r.currentOrigin.as_ptr(), -1);
+    contents = trap_PointContents(&(*ent).r.currentOrigin, -1);
     if contents & CONTENTS_NODROP as c_int != 0 {
         if !(*ent).item.is_null() && (*(*ent).item).giType == IT_TEAM {
             Team_FreeEntity(ent);

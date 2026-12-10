@@ -175,7 +175,7 @@ unsafe fn UpdateIPBans() {
         i += 1;
     }
 
-    trap_Cvar_Set(c!("g_banIPs"), iplist_final.as_ptr());
+    trap_Cvar_Set(c"g_banIPs", cs(iplist_final.as_ptr()));
 }
 
 /*
@@ -291,7 +291,7 @@ pub unsafe extern "C" fn Svcmd_AddIP_f() {
         return;
     }
 
-    trap_Argv(1, str.as_mut_ptr(), str.len() as c_int);
+    trap_Argv(1, &mut str);
 
     AddIP(str.as_mut_ptr());
 }
@@ -311,7 +311,7 @@ pub unsafe extern "C" fn Svcmd_RemoveIP_f() {
         return;
     }
 
-    trap_Argv(1, str.as_mut_ptr(), str.len() as c_int);
+    trap_Argv(1, &mut str);
 
     if StringToFilter(str.as_mut_ptr(), &mut f) == 0 {
         return;
@@ -427,14 +427,14 @@ pub unsafe extern "C" fn Svcmd_ForceTeam_f() {
     let mut str = [0 as c_char; MAX_TOKEN_CHARS as usize];
 
     // find the player
-    trap_Argv(1, str.as_mut_ptr(), str.len() as c_int);
+    trap_Argv(1, &mut str);
     cl = ClientForString(str.as_ptr());
     if cl.is_null() {
         return;
     }
 
     // set the team
-    trap_Argv(2, str.as_mut_ptr(), str.len() as c_int);
+    trap_Argv(2, &mut str);
     SetTeam(
         (addr_of_mut!(g_entities) as *mut gentity_t).offset(cl.offset_from(level.clients)),
         str.as_mut_ptr(),
@@ -450,7 +450,7 @@ ConsoleCommand
 pub unsafe extern "C" fn ConsoleCommand() -> qboolean {
     let mut cmd = [0 as c_char; MAX_TOKEN_CHARS as usize];
 
-    trap_Argv(0, cmd.as_mut_ptr(), cmd.len() as c_int);
+    trap_Argv(0, &mut cmd);
 
     if Q_stricmp(cmd.as_ptr(), c!("entitylist")) == 0 {
         Svcmd_EntityList_f();
@@ -493,17 +493,17 @@ pub unsafe extern "C" fn ConsoleCommand() -> qboolean {
     }
 
     if Q_stricmp(cmd.as_ptr(), c!("listip")) == 0 {
-        trap_SendConsoleCommand(EXEC_NOW as c_int, c!("g_banIPs\n"));
+        trap_SendConsoleCommand(EXEC_NOW as c_int, c"g_banIPs\n");
         return qtrue;
     }
 
     if g_dedicated.integer != 0 {
         if Q_stricmp(cmd.as_ptr(), c!("say")) == 0 {
-            trap_SendServerCommand(-1, va!(c!("print \"server: %s\""), ConcatArgs(1)));
+            trap_SendServerCommand(-1, cs(va!(c!("print \"server: %s\""), ConcatArgs(1))));
             return qtrue;
         }
         // everything else will also be printed as a say command
-        trap_SendServerCommand(-1, va!(c!("print \"server: %s\""), ConcatArgs(0)));
+        trap_SendServerCommand(-1, cs(va!(c!("print \"server: %s\""), ConcatArgs(0))));
         return qtrue;
     }
 

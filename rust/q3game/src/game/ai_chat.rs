@@ -46,7 +46,7 @@ pub unsafe extern "C" fn BotNumActivePlayers() -> c_int {
     static mut maxclients: c_int = 0;
 
     if maxclients == 0 {
-        maxclients = trap_Cvar_VariableIntegerValue(c!("sv_maxclients"));
+        maxclients = trap_Cvar_VariableIntegerValue(c"sv_maxclients");
     }
 
     num = 0;
@@ -54,7 +54,7 @@ pub unsafe extern "C" fn BotNumActivePlayers() -> c_int {
         if i >= maxclients {
             break;
         }
-        trap_GetConfigstring(CS_PLAYERS + i, buf.as_mut_ptr(), buf.len() as c_int);
+        trap_GetConfigstring(CS_PLAYERS + i, &mut buf);
         //if no config string or no name
         if strlen(buf.as_ptr()) == 0 || strlen(Info_ValueForKey(buf.as_ptr(), c!("n"))) == 0 {
             continue;
@@ -81,7 +81,7 @@ pub unsafe extern "C" fn BotIsFirstInRankings(bs: *mut bot_state_t) -> c_int {
     let mut ps: playerState_t = core::mem::zeroed();
 
     if maxclients == 0 {
-        maxclients = trap_Cvar_VariableIntegerValue(c!("sv_maxclients"));
+        maxclients = trap_Cvar_VariableIntegerValue(c"sv_maxclients");
     }
 
     score = (*bs).cur_ps.persistant[PERS_SCORE as usize];
@@ -89,7 +89,7 @@ pub unsafe extern "C" fn BotIsFirstInRankings(bs: *mut bot_state_t) -> c_int {
         if i >= maxclients {
             break;
         }
-        trap_GetConfigstring(CS_PLAYERS + i, buf.as_mut_ptr(), buf.len() as c_int);
+        trap_GetConfigstring(CS_PLAYERS + i, &mut buf);
         //if no config string or no name
         if strlen(buf.as_ptr()) == 0 || strlen(Info_ValueForKey(buf.as_ptr(), c!("n"))) == 0 {
             continue;
@@ -119,7 +119,7 @@ pub unsafe extern "C" fn BotIsLastInRankings(bs: *mut bot_state_t) -> c_int {
     let mut ps: playerState_t = core::mem::zeroed();
 
     if maxclients == 0 {
-        maxclients = trap_Cvar_VariableIntegerValue(c!("sv_maxclients"));
+        maxclients = trap_Cvar_VariableIntegerValue(c"sv_maxclients");
     }
 
     score = (*bs).cur_ps.persistant[PERS_SCORE as usize];
@@ -127,7 +127,7 @@ pub unsafe extern "C" fn BotIsLastInRankings(bs: *mut bot_state_t) -> c_int {
         if i >= maxclients {
             break;
         }
-        trap_GetConfigstring(CS_PLAYERS + i, buf.as_mut_ptr(), buf.len() as c_int);
+        trap_GetConfigstring(CS_PLAYERS + i, &mut buf);
         //if no config string or no name
         if strlen(buf.as_ptr()) == 0 || strlen(Info_ValueForKey(buf.as_ptr(), c!("n"))) == 0 {
             continue;
@@ -159,7 +159,7 @@ pub unsafe extern "C" fn BotFirstClientInRankings() -> *mut c_char {
     let mut ps: playerState_t = core::mem::zeroed();
 
     if maxclients == 0 {
-        maxclients = trap_Cvar_VariableIntegerValue(c!("sv_maxclients"));
+        maxclients = trap_Cvar_VariableIntegerValue(c"sv_maxclients");
     }
 
     bestscore = -999999;
@@ -168,7 +168,7 @@ pub unsafe extern "C" fn BotFirstClientInRankings() -> *mut c_char {
         if i >= maxclients {
             break;
         }
-        trap_GetConfigstring(CS_PLAYERS + i, buf.as_mut_ptr(), buf.len() as c_int);
+        trap_GetConfigstring(CS_PLAYERS + i, &mut buf);
         //if no config string or no name
         if strlen(buf.as_ptr()) == 0 || strlen(Info_ValueForKey(buf.as_ptr(), c!("n"))) == 0 {
             continue;
@@ -202,7 +202,7 @@ pub unsafe extern "C" fn BotLastClientInRankings() -> *mut c_char {
     let mut ps: playerState_t = core::mem::zeroed();
 
     if maxclients == 0 {
-        maxclients = trap_Cvar_VariableIntegerValue(c!("sv_maxclients"));
+        maxclients = trap_Cvar_VariableIntegerValue(c"sv_maxclients");
     }
 
     worstscore = 999999;
@@ -211,7 +211,7 @@ pub unsafe extern "C" fn BotLastClientInRankings() -> *mut c_char {
         if i >= maxclients {
             break;
         }
-        trap_GetConfigstring(CS_PLAYERS + i, buf.as_mut_ptr(), buf.len() as c_int);
+        trap_GetConfigstring(CS_PLAYERS + i, &mut buf);
         //if no config string or no name
         if strlen(buf.as_ptr()) == 0 || strlen(Info_ValueForKey(buf.as_ptr(), c!("n"))) == 0 {
             continue;
@@ -246,7 +246,7 @@ pub unsafe extern "C" fn BotRandomOpponentName(bs: *mut bot_state_t) -> *mut c_c
     let name_p = addr_of_mut!(name) as *mut c_char;
 
     if maxclients == 0 {
-        maxclients = trap_Cvar_VariableIntegerValue(c!("sv_maxclients"));
+        maxclients = trap_Cvar_VariableIntegerValue(c"sv_maxclients");
     }
 
     numopponents = 0;
@@ -259,7 +259,7 @@ pub unsafe extern "C" fn BotRandomOpponentName(bs: *mut bot_state_t) -> *mut c_c
             continue;
         }
         //
-        trap_GetConfigstring(CS_PLAYERS + i, buf.as_mut_ptr(), buf.len() as c_int);
+        trap_GetConfigstring(CS_PLAYERS + i, &mut buf);
         //if no config string or no name
         if strlen(buf.as_ptr()) == 0 || strlen(Info_ValueForKey(buf.as_ptr(), c!("n"))) == 0 {
             continue;
@@ -298,7 +298,7 @@ pub unsafe extern "C" fn BotMapTitle() -> *mut c_char {
     static mut mapname: [c_char; 128] = [0; 128];
     let mapname_p = addr_of_mut!(mapname) as *mut c_char;
 
-    trap_GetServerinfo(info.as_mut_ptr(), info.len() as c_int);
+    trap_GetServerinfo(&mut info);
 
     strncpy(mapname_p, Info_ValueForKey(info.as_ptr(), c!("mapname")), 128 - 1);
     *mapname_p.add(128 - 1) = 0;
@@ -443,13 +443,13 @@ pub unsafe extern "C" fn BotValidChatPosition(bs: *mut bot_state_t) -> c_int {
     //do not chat if in lava or slime
     VectorCopy((*bs).origin.as_ptr(), point.as_mut_ptr());
     point[2] -= 24.0;
-    if trap_PointContents(point.as_ptr(), (*bs).entitynum) & (CONTENTS_LAVA | CONTENTS_SLIME) != 0 {
+    if trap_PointContents(&point, (*bs).entitynum) & (CONTENTS_LAVA | CONTENTS_SLIME) != 0 {
         return qfalse as c_int;
     }
     //do not chat if under water
     VectorCopy((*bs).origin.as_ptr(), point.as_mut_ptr());
     point[2] += 32.0;
-    if trap_PointContents(point.as_ptr(), (*bs).entitynum) & MASK_WATER != 0 {
+    if trap_PointContents(&point, (*bs).entitynum) & MASK_WATER != 0 {
         return qfalse as c_int;
     }
     //must be standing on the world entity
@@ -457,7 +457,7 @@ pub unsafe extern "C" fn BotValidChatPosition(bs: *mut bot_state_t) -> c_int {
     VectorCopy((*bs).origin.as_ptr(), end.as_mut_ptr());
     start[2] += 1.0;
     end[2] -= 10.0;
-    trap_AAS_PresenceTypeBoundingBox(PRESENCE_CROUCH, mins.as_mut_ptr(), maxs.as_mut_ptr());
+    trap_AAS_PresenceTypeBoundingBox(PRESENCE_CROUCH, &mut mins, &mut maxs);
     BotAI_Trace(
         &mut trace,
         start.as_mut_ptr(),
@@ -598,7 +598,7 @@ pub unsafe extern "C" fn BotChat_StartLevel(bs: *mut bot_state_t) -> c_int {
     }
     //don't chat in teamplay
     if TeamPlayIsOn() != 0 {
-        trap_EA_Command((*bs).client, s!("vtaunt"));
+        trap_EA_Command((*bs).client, cs(s!("vtaunt")));
         return qfalse as c_int;
     }
     // don't chat in tournament mode
@@ -647,7 +647,7 @@ pub unsafe extern "C" fn BotChat_EndLevel(bs: *mut bot_state_t) -> c_int {
     // teamplay
     if TeamPlayIsOn() != 0 {
         if BotIsFirstInRankings(bs) != 0 {
-            trap_EA_Command((*bs).client, s!("vtaunt"));
+            trap_EA_Command((*bs).client, cs(s!("vtaunt")));
         }
         return qtrue as c_int;
     }
@@ -721,7 +721,7 @@ pub unsafe extern "C" fn BotChat_EndLevel(bs: *mut bot_state_t) -> c_int {
 /// `bs->botdeathtype == MOD_KAMIKAZE && trap_BotNumInitialChats(bs->cs, type)`
 #[cfg(missionpack)]
 unsafe fn kamikaze_chat(bs: *mut bot_state_t, type_: *mut c_char) -> bool {
-    (*bs).botdeathtype == MOD_KAMIKAZE && trap_BotNumInitialChats((*bs).cs, type_) != 0
+    (*bs).botdeathtype == MOD_KAMIKAZE && trap_BotNumInitialChats((*bs).cs, cs(type_)) != 0
 }
 #[cfg(not(missionpack))]
 unsafe fn kamikaze_chat(_bs: *mut bot_state_t, _type: *mut c_char) -> bool {
@@ -774,7 +774,7 @@ pub unsafe extern "C" fn BotChat_Death(bs: *mut bot_state_t) -> c_int {
     } else {
         //teamplay
         if TeamPlayIsOn() != 0 {
-            trap_EA_Command((*bs).client, s!("vtaunt"));
+            trap_EA_Command((*bs).client, cs(s!("vtaunt")));
             return qtrue as c_int;
         }
         //
@@ -904,7 +904,7 @@ pub unsafe extern "C" fn BotChat_Kill(bs: *mut bot_state_t) -> c_int {
     } else {
         //don't chat in teamplay
         if TeamPlayIsOn() != 0 {
-            trap_EA_Command((*bs).client, s!("vtaunt"));
+            trap_EA_Command((*bs).client, cs(s!("vtaunt")));
             return qfalse as c_int; // don't wait
         }
         //
@@ -1229,7 +1229,7 @@ pub unsafe extern "C" fn BotChat_Random(bs: *mut bot_state_t) -> c_int {
         EasyClientName((*bs).lastkilledplayer, name.as_mut_ptr(), name.len() as c_int);
     }
     if TeamPlayIsOn() != 0 {
-        trap_EA_Command((*bs).client, s!("vtaunt"));
+        trap_EA_Command((*bs).client, cs(s!("vtaunt")));
         return qfalse as c_int; // don't wait
     }
     //
@@ -1286,7 +1286,7 @@ pub unsafe extern "C" fn BotChatTime(bs: *mut bot_state_t) -> f32 {
 /// variables `vars` computes (called again for each chat, as the C
 /// evaluates its arguments again), entered to everyone.
 unsafe fn chat_test(bs: *mut bot_state_t, type_: *mut c_char, vars: &mut dyn FnMut() -> [*mut c_char; 7]) {
-    let num = trap_BotNumInitialChats((*bs).cs, type_);
+    let num = trap_BotNumInitialChats((*bs).cs, cs(type_));
     for _ in 0..num.max(0) {
         let v = vars();
         botai_initial_chat!(bs, type_, v[0], v[1], v[2], v[3], v[4], v[5], v[6]);

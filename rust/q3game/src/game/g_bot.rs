@@ -41,7 +41,7 @@ pub static mut bot_minplayers: vmCvar_t = unsafe { core::mem::zeroed() };
 pub unsafe extern "C" fn trap_Cvar_VariableValue(var_name: *const c_char) -> f32 {
     let mut buf = [0 as c_char; 128];
 
-    trap_Cvar_VariableStringBuffer(var_name, buf.as_mut_ptr(), buf.len() as c_int);
+    trap_Cvar_VariableStringBuffer(cs(var_name), &mut buf);
     atof(buf.as_ptr()) as f32
 }
 
@@ -114,18 +114,18 @@ unsafe fn G_LoadArenasFromFile(filename: *mut c_char) {
     let mut f: fileHandle_t = 0;
     let mut buf = [0 as c_char; MAX_ARENAS_TEXT as usize];
 
-    len = trap_FS_FOpenFile(filename, &mut f, FS_READ);
+    len = trap_FS_FOpenFile(cs(filename), &mut f, FS_READ);
     if f == 0 {
-        trap_Printf(va!(c!("^1file not found: %s\n"), filename));
+        trap_Printf(cs(va!(c!("^1file not found: %s\n"), filename)));
         return;
     }
     if len >= MAX_ARENAS_TEXT {
-        trap_Printf(va!(c!("^1file too large: %s is %i, max allowed is %i"), filename, len, MAX_ARENAS_TEXT));
+        trap_Printf(cs(va!(c!("^1file too large: %s is %i, max allowed is %i"), filename, len, MAX_ARENAS_TEXT)));
         trap_FS_FCloseFile(f);
         return;
     }
 
-    trap_FS_Read(buf.as_mut_ptr() as *mut c_void, len, f);
+    trap_FS_Read(&mut buf[..len as usize], f);
     buf[len as usize] = 0;
     trap_FS_FCloseFile(f);
 
@@ -153,7 +153,7 @@ unsafe fn G_LoadArenas() {
 
     g_numArenas = 0;
 
-    trap_Cvar_Register(&mut arenasFile, c!("g_arenasFile"), c!(""), CVAR_INIT | CVAR_ROM);
+    trap_Cvar_Register(Some(&mut arenasFile), c"g_arenasFile", c"", CVAR_INIT | CVAR_ROM);
     if arenasFile.string[0] != 0 {
         G_LoadArenasFromFile(arenasFile.string.as_mut_ptr());
     } else {
@@ -161,7 +161,7 @@ unsafe fn G_LoadArenas() {
     }
 
     // get all arenas from .arena files
-    numdirs = trap_FS_GetFileList(c!("scripts"), c!(".arena"), dirlist.as_mut_ptr(), 1024);
+    numdirs = trap_FS_GetFileList(c"scripts", c".arena", &mut dirlist);
     dirptr = dirlist.as_mut_ptr();
     i = 0;
     while i < numdirs {
@@ -173,7 +173,7 @@ unsafe fn G_LoadArenas() {
         i += 1;
         dirptr = dirptr.offset(dirlen as isize + 1);
     }
-    trap_Printf(va!(c!("%i arenas parsed\n"), g_numArenas));
+    trap_Printf(cs(va!(c!("%i arenas parsed\n"), g_numArenas)));
 
     n = 0;
     while n < g_numArenas {
@@ -223,7 +223,7 @@ unsafe fn PlayerIntroSound(modelAndSkin: *const c_char) {
         skin = model.as_mut_ptr();
     }
 
-    trap_SendConsoleCommand(EXEC_APPEND as c_int, va!(c!("play sound/player/announce/%s.wav\n"), skin));
+    trap_SendConsoleCommand(EXEC_APPEND as c_int, cs(va!(c!("play sound/player/announce/%s.wav\n"), skin)));
 }
 
 /*
@@ -310,10 +310,7 @@ pub unsafe extern "C" fn G_AddRandomBot(team: c_int) {
                 strncpy(netname.as_mut_ptr(), value, netname.len() - 1);
                 netname[netname.len() - 1] = 0;
                 Q_CleanStr(netname.as_mut_ptr());
-                trap_SendConsoleCommand(
-                    EXEC_INSERT as c_int,
-                    va!(c!("addbot %s %f %s %i\n"), netname.as_ptr(), skill as f64, teamstr, 0 as c_int),
-                );
+                trap_SendConsoleCommand(EXEC_INSERT as c_int, cs(va!(c!("addbot %s %f %s %i\n"), netname.as_ptr(), skill as f64, teamstr, 0 as c_int)));
                 return;
             }
         }
@@ -348,7 +345,7 @@ pub unsafe extern "C" fn G_RemoveRandomBot(team: c_int) -> c_int {
         }
         strcpy(netname.as_mut_ptr(), (*cl).pers.netname.as_ptr());
         Q_CleanStr(netname.as_mut_ptr());
-        trap_SendConsoleCommand(EXEC_INSERT as c_int, va!(c!("kick %s\n"), netname.as_ptr()));
+        trap_SendConsoleCommand(EXEC_INSERT as c_int, cs(va!(c!("kick %s\n"), netname.as_ptr())));
         return qtrue as c_int;
     }
     qfalse as c_int
@@ -445,7 +442,7 @@ pub unsafe extern "C" fn G_CheckMinimumPlayers() {
         return;
     }
     checkminimumplayers_time = level.time;
-    trap_Cvar_Update(addr_of_mut!(bot_minplayers));
+    trap_Cvar_Update(&mut bot_minplayers);
     minplayers = bot_minplayers.integer;
     if minplayers <= 0 {
         return;
@@ -529,7 +526,7 @@ pub unsafe extern "C" fn G_CheckBotSpawn() {
         botSpawnQueue[n].spawnTime = 0;
 
         if g_gametype.integer == GT_SINGLE_PLAYER {
-            trap_GetUserinfo(botSpawnQueue[n].clientNum, userinfo.as_mut_ptr(), userinfo.len() as c_int);
+            trap_GetUserinfo(botSpawnQueue[n].clientNum, &mut userinfo);
             PlayerIntroSound(Info_ValueForKey(userinfo.as_ptr(), c!("model")));
         }
         n += 1;
@@ -588,7 +585,7 @@ pub unsafe extern "C" fn G_BotConnect(clientNum: c_int, restart: qboolean) -> qb
     let mut settings: bot_settings_t = core::mem::zeroed();
     let mut userinfo = [0 as c_char; MAX_INFO_STRING as usize];
 
-    trap_GetUserinfo(clientNum, userinfo.as_mut_ptr(), userinfo.len() as c_int);
+    trap_GetUserinfo(clientNum, &mut userinfo);
 
     Q_strncpyz(
         settings.characterfile.as_mut_ptr(),
@@ -603,7 +600,7 @@ pub unsafe extern "C" fn G_BotConnect(clientNum: c_int, restart: qboolean) -> qb
     );
 
     if BotAISetupClient(clientNum, &mut settings, restart) == 0 {
-        trap_DropClient(clientNum, c!("BotAISetupClient failed"));
+        trap_DropClient(clientNum, c"BotAISetupClient failed");
         return qfalse;
     }
 
@@ -700,7 +697,7 @@ unsafe fn G_AddBot(name: *const c_char, skill: f32, mut team: *const c_char, del
 
     s = Info_ValueForKey(botinfo, c!("aifile"));
     if *s == 0 {
-        trap_Printf(c!("^1Error: bot has no aifile specified\n"));
+        trap_Printf(c"^1Error: bot has no aifile specified\n");
         return;
     }
 
@@ -733,7 +730,7 @@ unsafe fn G_AddBot(name: *const c_char, skill: f32, mut team: *const c_char, del
     (*bot).inuse = qtrue;
 
     // register the userinfo
-    trap_SetUserinfo(clientNum, ui);
+    trap_SetUserinfo(clientNum, cs(ui));
 
     // have it connect to the game as a normal client
     if !ClientConnect(clientNum, qtrue, qtrue).is_null() {
@@ -762,19 +759,19 @@ pub unsafe extern "C" fn Svcmd_AddBot_f() {
     let mut team = [0 as c_char; MAX_TOKEN_CHARS as usize];
 
     // are bots enabled?
-    if trap_Cvar_VariableIntegerValue(c!("bot_enable")) == 0 {
+    if trap_Cvar_VariableIntegerValue(c"bot_enable") == 0 {
         return;
     }
 
     // name
-    trap_Argv(1, name.as_mut_ptr(), name.len() as c_int);
+    trap_Argv(1, &mut name);
     if name[0] == 0 {
-        trap_Printf(c!("Usage: Addbot <botname> [skill 1-5] [team] [msec delay] [altname]\n"));
+        trap_Printf(c"Usage: Addbot <botname> [skill 1-5] [team] [msec delay] [altname]\n");
         return;
     }
 
     // skill
-    trap_Argv(2, string.as_mut_ptr(), string.len() as c_int);
+    trap_Argv(2, &mut string);
     if string[0] == 0 {
         skill = 4.0;
     } else {
@@ -782,10 +779,10 @@ pub unsafe extern "C" fn Svcmd_AddBot_f() {
     }
 
     // team
-    trap_Argv(3, team.as_mut_ptr(), team.len() as c_int);
+    trap_Argv(3, &mut team);
 
     // delay
-    trap_Argv(4, string.as_mut_ptr(), string.len() as c_int);
+    trap_Argv(4, &mut string);
     if string[0] == 0 {
         delay = 0;
     } else {
@@ -793,14 +790,14 @@ pub unsafe extern "C" fn Svcmd_AddBot_f() {
     }
 
     // alternative name
-    trap_Argv(5, altname.as_mut_ptr(), altname.len() as c_int);
+    trap_Argv(5, &mut altname);
 
     G_AddBot(name.as_ptr(), skill, team.as_ptr(), delay, altname.as_mut_ptr());
 
     // if this was issued during gameplay and we are playing locally,
     // go ahead and load the bot's media immediately
-    if level.time.wrapping_sub(level.startTime) > 1000 && trap_Cvar_VariableIntegerValue(c!("cl_running")) != 0 {
-        trap_SendServerCommand(-1, c!("loaddefered\n")); // FIXME: spelled wrong, but not changing for demo
+    if level.time.wrapping_sub(level.startTime) > 1000 && trap_Cvar_VariableIntegerValue(c"cl_running") != 0 {
+        trap_SendServerCommand(-1, c"loaddefered\n"); // FIXME: spelled wrong, but not changing for demo
     }
 }
 
@@ -816,7 +813,7 @@ pub unsafe extern "C" fn Svcmd_BotList_f() {
     let mut model = [0 as c_char; MAX_TOKEN_CHARS as usize];
     let mut aifile = [0 as c_char; MAX_TOKEN_CHARS as usize];
 
-    trap_Printf(c!("^1name             model            aifile              funname\n"));
+    trap_Printf(c"^1name             model            aifile              funname\n");
     i = 0;
     while i < g_numBots {
         let bi = g_botInfos[i as usize];
@@ -836,13 +833,13 @@ pub unsafe extern "C" fn Svcmd_BotList_f() {
         if aifile[0] == 0 {
             strcpy(aifile.as_mut_ptr(), c!("bots/default_c.c"));
         }
-        trap_Printf(va!(
+        trap_Printf(cs(va!(
             c!("%-16s %-16s %-20s %-20s\n"),
             name.as_ptr(),
             model.as_ptr(),
             aifile.as_ptr(),
             funname.as_ptr(),
-        ));
+        )));
         i += 1;
     }
 }
@@ -865,10 +862,10 @@ unsafe fn G_SpawnBots(botList: *const c_char, baseDelay: c_int) {
 
     skill = trap_Cvar_VariableValue(c!("g_spSkill"));
     if skill < 1.0 {
-        trap_Cvar_Set(c!("g_spSkill"), c!("1"));
+        trap_Cvar_Set(c"g_spSkill", c"1");
         skill = 1.0;
     } else if skill > 5.0 {
-        trap_Cvar_Set(c!("g_spSkill"), c!("5"));
+        trap_Cvar_Set(c"g_spSkill", c"5");
         skill = 5.0;
     }
 
@@ -898,7 +895,7 @@ unsafe fn G_SpawnBots(botList: *const c_char, baseDelay: c_int) {
 
         // we must add the bot this way, calling G_AddBot directly at this stage
         // does "Bad Things"
-        trap_SendConsoleCommand(EXEC_INSERT as c_int, va!(c!("addbot %s %f free %i\n"), bot, skill as f64, delay));
+        trap_SendConsoleCommand(EXEC_INSERT as c_int, cs(va!(c!("addbot %s %f free %i\n"), bot, skill as f64, delay)));
 
         delay = delay.wrapping_add(BOT_BEGIN_DELAY_INCREMENT);
     }
@@ -914,18 +911,18 @@ unsafe fn G_LoadBotsFromFile(filename: *mut c_char) {
     let mut f: fileHandle_t = 0;
     let mut buf = [0 as c_char; MAX_BOTS_TEXT as usize];
 
-    len = trap_FS_FOpenFile(filename, &mut f, FS_READ);
+    len = trap_FS_FOpenFile(cs(filename), &mut f, FS_READ);
     if f == 0 {
-        trap_Printf(va!(c!("^1file not found: %s\n"), filename));
+        trap_Printf(cs(va!(c!("^1file not found: %s\n"), filename)));
         return;
     }
     if len >= MAX_BOTS_TEXT {
-        trap_Printf(va!(c!("^1file too large: %s is %i, max allowed is %i"), filename, len, MAX_BOTS_TEXT));
+        trap_Printf(cs(va!(c!("^1file too large: %s is %i, max allowed is %i"), filename, len, MAX_BOTS_TEXT)));
         trap_FS_FCloseFile(f);
         return;
     }
 
-    trap_FS_Read(buf.as_mut_ptr() as *mut c_void, len, f);
+    trap_FS_Read(&mut buf[..len as usize], f);
     buf[len as usize] = 0;
     trap_FS_FCloseFile(f);
 
@@ -950,13 +947,13 @@ unsafe fn G_LoadBots() {
     let mut i: c_int;
     let mut dirlen: c_int;
 
-    if trap_Cvar_VariableIntegerValue(c!("bot_enable")) == 0 {
+    if trap_Cvar_VariableIntegerValue(c"bot_enable") == 0 {
         return;
     }
 
     g_numBots = 0;
 
-    trap_Cvar_Register(&mut botsFile, c!("g_botsFile"), c!(""), CVAR_INIT | CVAR_ROM);
+    trap_Cvar_Register(Some(&mut botsFile), c"g_botsFile", c"", CVAR_INIT | CVAR_ROM);
     if botsFile.string[0] != 0 {
         G_LoadBotsFromFile(botsFile.string.as_mut_ptr());
     } else {
@@ -964,7 +961,7 @@ unsafe fn G_LoadBots() {
     }
 
     // get all bots from .bot files
-    numdirs = trap_FS_GetFileList(c!("scripts"), c!(".bot"), dirlist.as_mut_ptr(), 1024);
+    numdirs = trap_FS_GetFileList(c"scripts", c".bot", &mut dirlist);
     dirptr = dirlist.as_mut_ptr();
     i = 0;
     while i < numdirs {
@@ -976,7 +973,7 @@ unsafe fn G_LoadBots() {
         i += 1;
         dirptr = dirptr.offset(dirlen as isize + 1);
     }
-    trap_Printf(va!(c!("%i bots parsed\n"), g_numBots));
+    trap_Printf(cs(va!(c!("%i bots parsed\n"), g_numBots)));
 }
 
 /*
@@ -1017,10 +1014,10 @@ pub unsafe extern "C" fn G_InitBots(restart: qboolean) {
     G_LoadBots();
     G_LoadArenas();
 
-    trap_Cvar_Register(addr_of_mut!(bot_minplayers), c!("bot_minplayers"), c!("0"), CVAR_SERVERINFO);
+    trap_Cvar_Register(Some(&mut bot_minplayers), c"bot_minplayers", c"0", CVAR_SERVERINFO);
 
     if g_gametype.integer == GT_SINGLE_PLAYER {
-        trap_GetServerinfo(serverinfo.as_mut_ptr(), serverinfo.len() as c_int);
+        trap_GetServerinfo(&mut serverinfo);
         Q_strncpyz(map.as_mut_ptr(), Info_ValueForKey(serverinfo.as_ptr(), c!("mapname")), map.len() as c_int);
         arenainfo = G_GetArenaInfoByMap(map.as_ptr());
         if arenainfo.is_null() {
@@ -1030,22 +1027,22 @@ pub unsafe extern "C" fn G_InitBots(restart: qboolean) {
         strValue = Info_ValueForKey(arenainfo, c!("fraglimit"));
         fragLimit = atoi(strValue);
         if fragLimit != 0 {
-            trap_Cvar_Set(c!("fraglimit"), strValue);
+            trap_Cvar_Set(c"fraglimit", cs(strValue));
         } else {
-            trap_Cvar_Set(c!("fraglimit"), c!("0"));
+            trap_Cvar_Set(c"fraglimit", c"0");
         }
 
         strValue = Info_ValueForKey(arenainfo, c!("timelimit"));
         timeLimit = atoi(strValue);
         if timeLimit != 0 {
-            trap_Cvar_Set(c!("timelimit"), strValue);
+            trap_Cvar_Set(c"timelimit", cs(strValue));
         } else {
-            trap_Cvar_Set(c!("timelimit"), c!("0"));
+            trap_Cvar_Set(c"timelimit", c"0");
         }
 
         if fragLimit == 0 && timeLimit == 0 {
-            trap_Cvar_Set(c!("fraglimit"), c!("10"));
-            trap_Cvar_Set(c!("timelimit"), c!("0"));
+            trap_Cvar_Set(c"fraglimit", c"10");
+            trap_Cvar_Set(c"timelimit", c"0");
         }
 
         basedelay = BOT_BEGIN_DELAY_BASE;

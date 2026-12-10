@@ -209,7 +209,7 @@ pub unsafe extern "C" fn TossClientPersistantPowerups(ent: *mut gentity_t) {
     (*powerup).r.svFlags &= !SVF_NOCLIENT;
     (*powerup).s.eFlags &= !EF_NODRAW;
     (*powerup).r.contents = CONTENTS_TRIGGER;
-    trap_LinkEntity(powerup);
+    trap_LinkEntity(&mut *powerup);
 
     (*(*ent).client).ps.stats[STAT_PERSISTANT_POWERUP as usize] = 0;
     (*(*ent).client).persistantPowerup = null_mut();
@@ -616,7 +616,7 @@ pub unsafe extern "C" fn player_die(
     }
 
     // if client is in a nodrop area, don't drop anything (but return CTF flags!)
-    contents = trap_PointContents((*self_).r.currentOrigin.as_ptr(), -1);
+    contents = trap_PointContents(&(*self_).r.currentOrigin, -1);
     if contents & CONTENTS_NODROP as c_int == 0 {
         TossClientItems(self_);
     } else {
@@ -731,7 +731,7 @@ pub unsafe extern "C" fn player_die(
         }
     }
 
-    trap_LinkEntity(self_);
+    trap_LinkEntity(&mut *self_);
 }
 
 /*
@@ -1186,7 +1186,7 @@ explosions and melee attacks.
 */
 pub unsafe extern "C" fn CanDamage(targ: *mut gentity_t, origin: *mut vec_t) -> qboolean {
     let mut dest: vec3_t = [0.0; 3];
-    let mut tr: trace_t = core::mem::zeroed();
+    let mut tr: trace_t;
     let mut midpoint: vec3_t = [0.0; 3];
     let vo = addr_of!(vec3_origin) as *const vec_t;
 
@@ -1196,7 +1196,7 @@ pub unsafe extern "C" fn CanDamage(targ: *mut gentity_t, origin: *mut vec_t) -> 
     VectorScale_d(midpoint.as_ptr(), 0.5, midpoint.as_mut_ptr());
 
     VectorCopy(midpoint.as_ptr(), dest.as_mut_ptr());
-    trap_Trace(&mut tr, origin, vo, vo, dest.as_ptr(), ENTITYNUM_NONE, MASK_SOLID);
+    tr = trap_Trace(v3(origin), ov3(vo), ov3(vo), &dest, ENTITYNUM_NONE, MASK_SOLID);
     if tr.fraction == 1.0 || tr.entityNum == (*targ).s.number {
         return qtrue;
     }
@@ -1206,7 +1206,7 @@ pub unsafe extern "C" fn CanDamage(targ: *mut gentity_t, origin: *mut vec_t) -> 
     VectorCopy(midpoint.as_ptr(), dest.as_mut_ptr());
     dest[0] = (dest[0] as f64 + 15.0) as f32;
     dest[1] = (dest[1] as f64 + 15.0) as f32;
-    trap_Trace(&mut tr, origin, vo, vo, dest.as_ptr(), ENTITYNUM_NONE, MASK_SOLID);
+    tr = trap_Trace(v3(origin), ov3(vo), ov3(vo), &dest, ENTITYNUM_NONE, MASK_SOLID);
     if tr.fraction == 1.0 {
         return qtrue;
     }
@@ -1214,7 +1214,7 @@ pub unsafe extern "C" fn CanDamage(targ: *mut gentity_t, origin: *mut vec_t) -> 
     VectorCopy(midpoint.as_ptr(), dest.as_mut_ptr());
     dest[0] = (dest[0] as f64 + 15.0) as f32;
     dest[1] = (dest[1] as f64 - 15.0) as f32;
-    trap_Trace(&mut tr, origin, vo, vo, dest.as_ptr(), ENTITYNUM_NONE, MASK_SOLID);
+    tr = trap_Trace(v3(origin), ov3(vo), ov3(vo), &dest, ENTITYNUM_NONE, MASK_SOLID);
     if tr.fraction == 1.0 {
         return qtrue;
     }
@@ -1222,7 +1222,7 @@ pub unsafe extern "C" fn CanDamage(targ: *mut gentity_t, origin: *mut vec_t) -> 
     VectorCopy(midpoint.as_ptr(), dest.as_mut_ptr());
     dest[0] = (dest[0] as f64 - 15.0) as f32;
     dest[1] = (dest[1] as f64 + 15.0) as f32;
-    trap_Trace(&mut tr, origin, vo, vo, dest.as_ptr(), ENTITYNUM_NONE, MASK_SOLID);
+    tr = trap_Trace(v3(origin), ov3(vo), ov3(vo), &dest, ENTITYNUM_NONE, MASK_SOLID);
     if tr.fraction == 1.0 {
         return qtrue;
     }
@@ -1230,7 +1230,7 @@ pub unsafe extern "C" fn CanDamage(targ: *mut gentity_t, origin: *mut vec_t) -> 
     VectorCopy(midpoint.as_ptr(), dest.as_mut_ptr());
     dest[0] = (dest[0] as f64 - 15.0) as f32;
     dest[1] = (dest[1] as f64 - 15.0) as f32;
-    trap_Trace(&mut tr, origin, vo, vo, dest.as_ptr(), ENTITYNUM_NONE, MASK_SOLID);
+    tr = trap_Trace(v3(origin), ov3(vo), ov3(vo), &dest, ENTITYNUM_NONE, MASK_SOLID);
     if tr.fraction == 1.0 {
         return qtrue;
     }
@@ -1267,7 +1267,7 @@ pub unsafe extern "C" fn G_RadiusDamage(
     }
 
     numListedEntities =
-        trap_EntitiesInBox(mins.as_ptr(), maxs.as_ptr(), entityList.as_mut_ptr(), MAX_GENTITIES);
+        trap_EntitiesInBox(&mins, &maxs, &mut entityList);
 
     let mut e: c_int = 0;
     while e < numListedEntities {

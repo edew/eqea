@@ -93,7 +93,7 @@ pub unsafe extern "C" fn G_ExplodeMissile(ent: *mut gentity_t) {
         }
     }
 
-    trap_LinkEntity(ent);
+    trap_LinkEntity(&mut *ent);
 }
 
 /*
@@ -199,7 +199,7 @@ unsafe extern "C" fn ProximityMine_Activate(ent: *mut gentity_t) {
     (*trigger).r.contents = CONTENTS_TRIGGER;
     (*trigger).touch = Some(ProximityMine_Trigger);
 
-    trap_LinkEntity(trigger);
+    trap_LinkEntity(&mut *trigger);
 
     // set pointer to trigger so the entity can be freed when the mine explodes
     (*ent).activator = trigger;
@@ -391,7 +391,7 @@ pub unsafe extern "C" fn G_MissileImpact(ent: *mut gentity_t, trace: *mut trace_
             VectorCopy((*trace).plane.normal.as_ptr(), (*ent).movedir.as_mut_ptr());
             VectorSet((*ent).r.mins.as_mut_ptr(), -4.0, -4.0, -4.0);
             VectorSet((*ent).r.maxs.as_mut_ptr(), 4.0, 4.0, 4.0);
-            trap_LinkEntity(ent);
+            trap_LinkEntity(&mut *ent);
 
             return;
         }
@@ -436,8 +436,8 @@ pub unsafe extern "C" fn G_MissileImpact(ent: *mut gentity_t, trace: *mut trace_
         (*(*(*ent).parent).client).ps.pm_flags |= PMF_GRAPPLE_PULL;
         VectorCopy((*ent).r.currentOrigin.as_ptr(), (*(*(*ent).parent).client).ps.grapplePoint.as_mut_ptr());
 
-        trap_LinkEntity(ent);
-        trap_LinkEntity(nent);
+        trap_LinkEntity(&mut *ent);
+        trap_LinkEntity(&mut *nent);
 
         return;
     }
@@ -481,7 +481,7 @@ pub unsafe extern "C" fn G_MissileImpact(ent: *mut gentity_t, trace: *mut trace_
         }
     }
 
-    trap_LinkEntity(ent);
+    trap_LinkEntity(&mut *ent);
 }
 
 /*
@@ -491,7 +491,7 @@ G_RunMissile
 */
 pub unsafe extern "C" fn G_RunMissile(ent: *mut gentity_t) {
     let mut origin: vec3_t = [0.0; 3];
-    let mut tr: trace_t = core::mem::zeroed();
+    let mut tr: trace_t;
     let passent: c_int;
 
     // get current position
@@ -513,33 +513,17 @@ pub unsafe extern "C" fn G_RunMissile(ent: *mut gentity_t) {
         passent = (*ent).r.ownerNum;
     }
     // trace a line from the previous position to the current position
-    trap_Trace(
-        &mut tr,
-        (*ent).r.currentOrigin.as_ptr(),
-        (*ent).r.mins.as_ptr(),
-        (*ent).r.maxs.as_ptr(),
-        origin.as_ptr(),
-        passent,
-        (*ent).clipmask,
-    );
+    tr = trap_Trace(&(*ent).r.currentOrigin, Some(&(*ent).r.mins), Some(&(*ent).r.maxs), &origin, passent, (*ent).clipmask);
 
     if tr.startsolid != 0 || tr.allsolid != 0 {
         // make sure the tr.entityNum is set to the entity we're stuck in
-        trap_Trace(
-            &mut tr,
-            (*ent).r.currentOrigin.as_ptr(),
-            (*ent).r.mins.as_ptr(),
-            (*ent).r.maxs.as_ptr(),
-            (*ent).r.currentOrigin.as_ptr(),
-            passent,
-            (*ent).clipmask,
-        );
+        tr = trap_Trace(&(*ent).r.currentOrigin, Some(&(*ent).r.mins), Some(&(*ent).r.maxs), &(*ent).r.currentOrigin, passent, (*ent).clipmask);
         tr.fraction = 0.0;
     } else {
         VectorCopy(tr.endpos.as_ptr(), (*ent).r.currentOrigin.as_mut_ptr());
     }
 
-    trap_LinkEntity(ent);
+    trap_LinkEntity(&mut *ent);
 
     if tr.fraction != 1.0 {
         // never explode or bounce on sky
@@ -564,15 +548,7 @@ pub unsafe extern "C" fn G_RunMissile(ent: *mut gentity_t) {
         // if the prox mine wasn't yet outside the player body
         if (*ent).s.weapon == WP_PROX_LAUNCHER && (*ent).count == 0 {
             // check if the prox mine is outside the owner bbox
-            trap_Trace(
-                &mut tr,
-                (*ent).r.currentOrigin.as_ptr(),
-                (*ent).r.mins.as_ptr(),
-                (*ent).r.maxs.as_ptr(),
-                (*ent).r.currentOrigin.as_ptr(),
-                ENTITYNUM_NONE,
-                (*ent).clipmask,
-            );
+            tr = trap_Trace(&(*ent).r.currentOrigin, Some(&(*ent).r.mins), Some(&(*ent).r.maxs), &(*ent).r.currentOrigin, ENTITYNUM_NONE, (*ent).clipmask);
             if tr.startsolid == 0 || tr.entityNum != (*ent).r.ownerNum {
                 (*ent).count = 1;
             }

@@ -145,9 +145,9 @@ BotSetUserInfo
 pub unsafe extern "C" fn BotSetUserInfo(bs: *mut bot_state_t, key: *mut c_char, value: *mut c_char) {
     let mut userinfo: [c_char; MAX_INFO_STRING as usize] = [0; MAX_INFO_STRING as usize];
 
-    trap_GetUserinfo((*bs).client, userinfo.as_mut_ptr(), size_of_val(&userinfo) as c_int);
+    trap_GetUserinfo((*bs).client, &mut userinfo);
     Info_SetValueForKey(userinfo.as_mut_ptr(), key, value);
-    trap_SetUserinfo((*bs).client, userinfo.as_ptr());
+    trap_SetUserinfo((*bs).client, cs(userinfo.as_ptr()));
     ClientUserinfoChanged((*bs).client);
 }
 
@@ -181,7 +181,7 @@ pub unsafe extern "C" fn BotTeam(bs: *mut bot_state_t) -> c_int {
         //BotAI_Print(PRT_ERROR, "BotCTFTeam: client out of range\n");
         return qfalse as c_int;
     }
-    trap_GetConfigstring(CS_PLAYERS + (*bs).client, info.as_mut_ptr(), size_of_val(&info) as c_int);
+    trap_GetConfigstring(CS_PLAYERS + (*bs).client, &mut info);
     //
     if atoi(Info_ValueForKey(info.as_ptr(), c!("t"))) == TEAM_RED {
         return TEAM_RED;
@@ -481,8 +481,8 @@ pub unsafe extern "C" fn BotSetLastOrderedTask(bs: *mut bot_state_t) -> c_int {
 
                 tb = BotTeamFlag(bs);
                 eb = BotEnemyFlag(bs);
-                tt = trap_AAS_AreaTravelTimeToGoalArea((*bs).areanum, (*bs).origin.as_mut_ptr(), (*tb).areanum, TFL_DEFAULT);
-                et = trap_AAS_AreaTravelTimeToGoalArea((*bs).areanum, (*bs).origin.as_mut_ptr(), (*eb).areanum, TFL_DEFAULT);
+                tt = trap_AAS_AreaTravelTimeToGoalArea((*bs).areanum, &(*bs).origin, (*tb).areanum, TFL_DEFAULT);
+                et = trap_AAS_AreaTravelTimeToGoalArea((*bs).areanum, &(*bs).origin, (*eb).areanum, TFL_DEFAULT);
                 // if the travel time towards the enemy base is larger than towards our base
                 if et > tt {
                     //get an alternative route goal towards the enemy base
@@ -1435,13 +1435,13 @@ pub unsafe extern "C" fn BotPointAreaNum(origin: *mut vec_t) -> c_int {
     let mut areas: [c_int; 10] = [0; 10];
     let mut end: vec3_t = [0.0; 3];
 
-    areanum = trap_AAS_PointAreaNum(origin);
+    areanum = trap_AAS_PointAreaNum(v3(origin));
     if areanum != 0 {
         return areanum;
     }
     VectorCopy(origin, end.as_mut_ptr());
     end[2] += 10.0;
-    numareas = trap_AAS_TraceAreas(origin, end.as_mut_ptr(), areas.as_mut_ptr(), null_mut(), 10);
+    numareas = trap_AAS_TraceAreas(v3(origin), &end, &mut areas, None);
     if numareas > 0 {
         return areas[0];
     }
@@ -1460,7 +1460,7 @@ pub unsafe extern "C" fn ClientName(client: c_int, name: *mut c_char, size: c_in
         botai_print!(PRT_ERROR, c!("ClientName: client out of range\n") as *mut c_char);
         return c!("[client out of range]") as *mut c_char;
     }
-    trap_GetConfigstring(CS_PLAYERS + client, buf.as_mut_ptr(), size_of_val(&buf) as c_int);
+    trap_GetConfigstring(CS_PLAYERS + client, &mut buf);
     strncpy(name, Info_ValueForKey(buf.as_ptr(), c!("n")), (size - 1) as usize);
     *name.offset((size - 1) as isize) = 0;
     Q_CleanStr(name);
@@ -1480,11 +1480,11 @@ pub unsafe extern "C" fn ClientFromName(name: *mut c_char) -> c_int {
     let mut buf: [c_char; MAX_INFO_STRING as usize] = [0; MAX_INFO_STRING as usize];
 
     if ClientFromName_maxclients == 0 {
-        ClientFromName_maxclients = trap_Cvar_VariableIntegerValue(c!("sv_maxclients"));
+        ClientFromName_maxclients = trap_Cvar_VariableIntegerValue(c"sv_maxclients");
     }
     i = 0;
     while i < ClientFromName_maxclients && i < MAX_CLIENTS {
-        trap_GetConfigstring(CS_PLAYERS + i, buf.as_mut_ptr(), size_of_val(&buf) as c_int);
+        trap_GetConfigstring(CS_PLAYERS + i, &mut buf);
         Q_CleanStr(buf.as_mut_ptr());
         if Q_stricmp(Info_ValueForKey(buf.as_ptr(), c!("n")), name) == 0 {
             return i;
@@ -1507,7 +1507,7 @@ pub unsafe extern "C" fn ClientOnSameTeamFromName(bs: *mut bot_state_t, name: *m
     let mut buf: [c_char; MAX_INFO_STRING as usize] = [0; MAX_INFO_STRING as usize];
 
     if ClientOnSameTeamFromName_maxclients == 0 {
-        ClientOnSameTeamFromName_maxclients = trap_Cvar_VariableIntegerValue(c!("sv_maxclients"));
+        ClientOnSameTeamFromName_maxclients = trap_Cvar_VariableIntegerValue(c"sv_maxclients");
     }
     i = 0;
     while i < ClientOnSameTeamFromName_maxclients && i < MAX_CLIENTS {
@@ -1515,7 +1515,7 @@ pub unsafe extern "C" fn ClientOnSameTeamFromName(bs: *mut bot_state_t, name: *m
             i += 1;
             continue;
         }
-        trap_GetConfigstring(CS_PLAYERS + i, buf.as_mut_ptr(), size_of_val(&buf) as c_int);
+        trap_GetConfigstring(CS_PLAYERS + i, &mut buf);
         Q_CleanStr(buf.as_mut_ptr());
         if Q_stricmp(Info_ValueForKey(buf.as_ptr(), c!("n")), name) == 0 {
             return i;
@@ -1661,7 +1661,7 @@ pub unsafe extern "C" fn BotChooseWeapon(bs: *mut bot_state_t) {
     if (*bs).cur_ps.weaponstate == WEAPON_RAISING || (*bs).cur_ps.weaponstate == WEAPON_DROPPING {
         trap_EA_SelectWeapon((*bs).client, (*bs).weaponnum);
     } else {
-        newweaponnum = trap_BotChooseBestFightWeapon((*bs).ws, (*bs).inventory.as_mut_ptr());
+        newweaponnum = trap_BotChooseBestFightWeapon((*bs).ws, &(*bs).inventory);
         if (*bs).weaponnum != newweaponnum {
             (*bs).weaponchange_time = FloatTime();
         }
@@ -1712,7 +1712,7 @@ pub unsafe extern "C" fn BotSetupForMovement(bs: *mut bot_state_t) {
     //
     VectorCopy((*bs).viewangles.as_ptr(), initmove.viewangles.as_mut_ptr());
     //
-    trap_BotInitMoveState((*bs).ms, &mut initmove as *mut _ as *mut c_void);
+    trap_BotInitMoveState((*bs).ms, &initmove);
 }
 
 /*
@@ -2202,7 +2202,7 @@ pub unsafe extern "C" fn BotIsObserver(bs: *mut bot_state_t) -> qboolean {
     if (*bs).cur_ps.pm_type == PM_SPECTATOR {
         return qtrue;
     }
-    trap_GetConfigstring(CS_PLAYERS + (*bs).client, buf.as_mut_ptr(), size_of_val(&buf) as c_int);
+    trap_GetConfigstring(CS_PLAYERS + (*bs).client, &mut buf);
     if atoi(Info_ValueForKey(buf.as_ptr(), c!("t"))) == TEAM_SPECTATOR {
         return qtrue;
     }
@@ -2232,7 +2232,7 @@ pub unsafe extern "C" fn BotInLavaOrSlime(bs: *mut bot_state_t) -> qboolean {
 
     VectorCopy((*bs).origin.as_ptr(), feet.as_mut_ptr());
     feet[2] -= 23.0;
-    (trap_AAS_PointContents(feet.as_mut_ptr()) & (CONTENTS_LAVA | CONTENTS_SLIME)) as qboolean
+    (trap_AAS_PointContents(&feet) & (CONTENTS_LAVA | CONTENTS_SLIME)) as qboolean
 }
 
 /*
@@ -2701,14 +2701,14 @@ pub unsafe extern "C" fn BotWantsToCamp(bs: *mut bot_state_t) -> c_int {
     }
     //find the closest camp spot
     besttraveltime = 99999;
-    cs = trap_BotGetNextCampSpotGoal(0, &mut goal as *mut _ as *mut c_void);
+    cs = trap_BotGetNextCampSpotGoal(0, &mut goal);
     while cs != 0 {
-        traveltime = trap_AAS_AreaTravelTimeToGoalArea((*bs).areanum, (*bs).origin.as_mut_ptr(), goal.areanum, TFL_DEFAULT);
+        traveltime = trap_AAS_AreaTravelTimeToGoalArea((*bs).areanum, &(*bs).origin, goal.areanum, TFL_DEFAULT);
         if traveltime != 0 && traveltime < besttraveltime {
             besttraveltime = traveltime;
             bestgoal = goal;
         }
-        cs = trap_BotGetNextCampSpotGoal(cs, &mut goal as *mut _ as *mut c_void);
+        cs = trap_BotGetNextCampSpotGoal(cs, &mut goal);
     }
     if besttraveltime > 150 {
         return qfalse as c_int;
@@ -2729,10 +2729,10 @@ pub unsafe extern "C" fn BotDontAvoid(bs: *mut bot_state_t, itemname: *mut c_cha
     let mut goal: bot_goal_t = core::mem::zeroed();
     let mut num: c_int;
 
-    num = trap_BotGetLevelItemGoal(-1, itemname, &mut goal as *mut _ as *mut c_void);
+    num = trap_BotGetLevelItemGoal(-1, cs(itemname), &mut goal);
     while num >= 0 {
         trap_BotRemoveFromAvoidGoals((*bs).gs, goal.number);
-        num = trap_BotGetLevelItemGoal(num, itemname, &mut goal as *mut _ as *mut c_void);
+        num = trap_BotGetLevelItemGoal(num, cs(itemname), &mut goal);
     }
 }
 
@@ -2810,7 +2810,7 @@ pub unsafe extern "C" fn BotRoamGoal(bs: *mut bot_state_t, goal: *mut vec_t) {
             //
             if trace.startsolid == 0 {
                 trace.endpos[2] += 1.0;
-                pc = trap_PointContents(trace.endpos.as_ptr(), (*bs).entitynum);
+                pc = trap_PointContents(&trace.endpos, (*bs).entitynum);
                 if pc & (CONTENTS_LAVA | CONTENTS_SLIME) == 0 {
                     VectorCopy(bestorg.as_ptr(), goal);
                     return;
@@ -2861,7 +2861,7 @@ pub unsafe extern "C" fn BotAttackMove(bs: *mut bot_state_t, tfl: c_int) -> bot_
         //initialize the movement state
         BotSetupForMovement(bs);
         //move towards the goal
-        trap_BotMoveToGoal(&mut moveresult as *mut _ as *mut c_void, (*bs).ms, &mut goal as *mut _ as *mut c_void, tfl);
+        trap_BotMoveToGoal(&mut moveresult, (*bs).ms, &goal, tfl);
         return moveresult;
     }
     //
@@ -2918,12 +2918,12 @@ pub unsafe extern "C" fn BotAttackMove(bs: *mut bot_state_t, tfl: c_int) -> bot_
     if attack_skill as f64 <= 0.4 {
         //just walk to or away from the enemy
         if dist > attack_dist + attack_range {
-            if trap_BotMoveInDirection((*bs).ms, forward.as_mut_ptr(), 400.0, movetype) != 0 {
+            if trap_BotMoveInDirection((*bs).ms, &forward, 400.0, movetype) != 0 {
                 return moveresult;
             }
         }
         if dist < attack_dist - attack_range {
-            if trap_BotMoveInDirection((*bs).ms, backward.as_mut_ptr(), 400.0, movetype) != 0 {
+            if trap_BotMoveInDirection((*bs).ms, &backward, 400.0, movetype) != 0 {
                 return moveresult;
             }
         }
@@ -2970,7 +2970,7 @@ pub unsafe extern "C" fn BotAttackMove(bs: *mut bot_state_t, tfl: c_int) -> bot_
             }
         }
         //perform the movement
-        if trap_BotMoveInDirection((*bs).ms, sideward.as_mut_ptr(), 400.0, movetype) != 0 {
+        if trap_BotMoveInDirection((*bs).ms, &sideward, 400.0, movetype) != 0 {
             return moveresult;
         }
         //movement failed, flip the strafe direction
@@ -3001,8 +3001,8 @@ pub unsafe extern "C" fn BotSameTeam(bs: *mut bot_state_t, entnum: c_int) -> c_i
         return qfalse as c_int;
     }
     if gametype >= GT_TEAM {
-        trap_GetConfigstring(CS_PLAYERS + (*bs).client, info1.as_mut_ptr(), size_of_val(&info1) as c_int);
-        trap_GetConfigstring(CS_PLAYERS + entnum, info2.as_mut_ptr(), size_of_val(&info2) as c_int);
+        trap_GetConfigstring(CS_PLAYERS + (*bs).client, &mut info1);
+        trap_GetConfigstring(CS_PLAYERS + entnum, &mut info2);
         //
         if atoi(Info_ValueForKey(info1.as_ptr(), c!("t"))) == atoi(Info_ValueForKey(info2.as_ptr(), c!("t"))) {
             return qtrue as c_int;
@@ -3086,7 +3086,7 @@ pub unsafe extern "C" fn BotEntityVisible(viewer: c_int, eye: *mut vec_t, viewan
         return 0.0;
     }
     //
-    pc = trap_AAS_PointContents(eye);
+    pc = trap_AAS_PointContents(v3(eye));
     infog = pc & CONTENTS_FOG;
     inwater = pc & (CONTENTS_LAVA | CONTENTS_SLIME | CONTENTS_WATER);
     //
@@ -3102,7 +3102,7 @@ pub unsafe extern "C" fn BotEntityVisible(viewer: c_int, eye: *mut vec_t, viewan
         VectorCopy(eye, start.as_mut_ptr());
         VectorCopy(middle.as_ptr(), end.as_mut_ptr());
         //if the entity is in water, lava or slime
-        if trap_AAS_PointContents(middle.as_mut_ptr()) & (CONTENTS_LAVA | CONTENTS_SLIME | CONTENTS_WATER) != 0 {
+        if trap_AAS_PointContents(&middle) & (CONTENTS_LAVA | CONTENTS_SLIME | CONTENTS_WATER) != 0 {
             contents_mask |= CONTENTS_LAVA | CONTENTS_SLIME | CONTENTS_WATER;
         }
         //if eye is in water, lava or slime
@@ -3133,7 +3133,7 @@ pub unsafe extern "C" fn BotEntityVisible(viewer: c_int, eye: *mut vec_t, viewan
         if trace.fraction >= 1.0 || trace.ent == hitent {
             //check for fog, assuming there's only one fog brush where
             //either the viewer or the entity is in or both are in
-            otherinfog = trap_AAS_PointContents(middle.as_mut_ptr()) & CONTENTS_FOG;
+            otherinfog = trap_AAS_PointContents(&middle) & CONTENTS_FOG;
             if infog != 0 && otherinfog != 0 {
                 VectorSubtract(trace.endpos.as_ptr(), eye, dir.as_mut_ptr());
                 squaredfogdist = VectorLengthSquared(dir.as_ptr());
@@ -3680,7 +3680,7 @@ pub unsafe extern "C" fn BotAimAtEnemy(bs: *mut bot_state_t) {
     }
 
     //get the weapon information
-    trap_BotGetWeaponInfo((*bs).ws, (*bs).weaponnum, &mut wi as *mut _ as *mut c_void);
+    trap_BotGetWeaponInfo((*bs).ws, (*bs).weaponnum, &mut wi);
     //get the weapon specific aim accuracy and or aim skill
     if wi.number == WP_MACHINEGUN {
         aim_accuracy = trap_Characteristic_BFloat((*bs).character, CHARACTERISTIC_AIM_ACCURACY_MACHINEGUN, 0.0, 1.0);
@@ -3784,21 +3784,7 @@ pub unsafe extern "C" fn BotAimAtEnemy(bs: *mut bot_state_t) {
                     //
                     VectorClear(cmdmove.as_mut_ptr());
                     //AAS_ClearShownDebugLines();
-                    trap_AAS_PredictClientMovement(
-                        &mut move_ as *mut _ as *mut c_void,
-                        (*bs).enemy,
-                        origin.as_mut_ptr(),
-                        PRESENCE_CROUCH,
-                        qfalse as c_int,
-                        dir.as_mut_ptr(),
-                        cmdmove.as_mut_ptr(),
-                        0,
-                        c_ftoi(dist * 10.0 / wi.speed),
-                        0.1f32,
-                        0,
-                        0,
-                        qfalse as c_int,
-                    );
+                    trap_AAS_PredictClientMovement(&mut move_, (*bs).enemy, &origin, PRESENCE_CROUCH, qfalse as c_int, &dir, &cmdmove, 0, c_ftoi(dist * 10.0 / wi.speed), 0.1f32, 0, 0, qfalse as c_int);
                     VectorCopy(move_.endpos.as_ptr(), bestorigin.as_mut_ptr());
                     //BotAI_Print(PRT_MESSAGE, "%1.1f predicted speed = %f, frames = %f\n", FloatTime(), VectorLength(dir), dist * 10 / wi.speed);
                 }
@@ -3874,13 +3860,7 @@ pub unsafe extern "C" fn BotAimAtEnemy(bs: *mut bot_state_t) {
                 VectorSet(goal.mins.as_mut_ptr(), -8.0, -8.0, -8.0);
                 VectorSet(goal.maxs.as_mut_ptr(), 8.0, 8.0, 8.0);
                 //
-                if trap_BotPredictVisiblePosition(
-                    (*bs).lastenemyorigin.as_mut_ptr(),
-                    (*bs).lastenemyareanum,
-                    &mut goal as *mut _ as *mut c_void,
-                    TFL_DEFAULT,
-                    target.as_mut_ptr(),
-                ) != 0
+                if trap_BotPredictVisiblePosition(&(*bs).lastenemyorigin, (*bs).lastenemyareanum, &goal, TFL_DEFAULT, &mut target) != 0
                 {
                     VectorSubtract(target.as_ptr(), (*bs).eye.as_ptr(), dir.as_mut_ptr());
                     if VectorLengthSquared(dir.as_ptr()) > (80 * 80) as f32 {
@@ -3938,7 +3918,7 @@ pub unsafe extern "C" fn BotAimAtEnemy(bs: *mut bot_state_t) {
                 (*bs).ideal_viewangles[PITCH] -= 360.0;
             }
             VectorCopy((*bs).ideal_viewangles.as_ptr(), (*bs).viewangles.as_mut_ptr());
-            trap_EA_View((*bs).client, (*bs).viewangles.as_mut_ptr());
+            trap_EA_View((*bs).client, &(*bs).viewangles);
         }
     }
 }
@@ -4044,7 +4024,7 @@ pub unsafe extern "C" fn BotCheckAttack(bs: *mut bot_state_t) {
     }
 
     //get the weapon info
-    trap_BotGetWeaponInfo((*bs).ws, (*bs).weaponnum, &mut wi as *mut _ as *mut c_void);
+    trap_BotGetWeaponInfo((*bs).ws, (*bs).weaponnum, &mut wi);
     //get the start point shooting from
     VectorCopy((*bs).origin.as_ptr(), start.as_mut_ptr());
     start[2] += (*bs).cur_ps.viewheight as f32;
@@ -4104,7 +4084,7 @@ pub unsafe extern "C" fn BotMapScripts(bs: *mut bot_state_t) {
     let mut entinfo: aas_entityinfo_t = core::mem::zeroed();
     let mut dir: vec3_t = [0.0; 3];
 
-    trap_GetServerinfo(info.as_mut_ptr(), size_of_val(&info) as c_int);
+    trap_GetServerinfo(&mut info);
 
     strncpy(mapname.as_mut_ptr(), Info_ValueForKey(info.as_ptr(), c!("mapname")), size_of_val(&mapname) - 1);
     mapname[size_of_val(&mapname) - 1] = 0;
@@ -4288,7 +4268,7 @@ pub unsafe extern "C" fn BotFuncButtonActivateGoal(bs: *mut bot_state_t, bspent:
     (*activategoal).shoot = qfalse as c_int;
     VectorClear((*activategoal).target.as_mut_ptr());
     //create a bot goal towards the button
-    trap_AAS_ValueForBSPEpairKey(bspent, c!("model") as *mut c_char, model.as_mut_ptr(), size_of_val(&model) as c_int);
+    trap_AAS_ValueForBSPEpairKey(bspent, c"model", &mut model);
     if model[0] == 0 {
         return qfalse as c_int;
     }
@@ -4299,12 +4279,12 @@ pub unsafe extern "C" fn BotFuncButtonActivateGoal(bs: *mut bot_state_t, bspent:
     VectorClear(angles.as_mut_ptr());
     entitynum = BotModelMinsMaxs(modelindex, ET_MOVER, 0, mins.as_mut_ptr(), maxs.as_mut_ptr());
     //get the lip of the button
-    trap_AAS_FloatForBSPEpairKey(bspent, c!("lip") as *mut c_char, &mut lip);
+    trap_AAS_FloatForBSPEpairKey(bspent, c"lip", &mut lip);
     if lip == 0.0 {
         lip = 4.0;
     }
     //get the move direction from the angle
-    trap_AAS_FloatForBSPEpairKey(bspent, c!("angle") as *mut c_char, &mut angle);
+    trap_AAS_FloatForBSPEpairKey(bspent, c"angle", &mut angle);
     VectorSet(angles.as_mut_ptr(), 0.0, angle, 0.0);
     BotSetMovedir(angles.as_mut_ptr(), movedir.as_mut_ptr());
     //button size
@@ -4317,7 +4297,7 @@ pub unsafe extern "C" fn BotFuncButtonActivateGoal(bs: *mut bot_state_t, bspent:
     dist = (fabs(movedir[0]) * size[0] as f64 + fabs(movedir[1]) * size[1] as f64 + fabs(movedir[2]) * size[2] as f64) as f32;
     dist = (dist as f64 * 0.5) as f32;
     //
-    trap_AAS_FloatForBSPEpairKey(bspent, c!("health") as *mut c_char, &mut health);
+    trap_AAS_FloatForBSPEpairKey(bspent, c"health", &mut health);
     //if the button is shootable
     if health != 0.0 {
         //calculate the shoot target
@@ -4342,7 +4322,7 @@ pub unsafe extern "C" fn BotFuncButtonActivateGoal(bs: *mut bot_state_t, bspent:
         } else {
             //create a goal from where the button is visible and shoot at the button from there
             //add bounding box size to the dist
-            trap_AAS_PresenceTypeBoundingBox(PRESENCE_CROUCH, bboxmins.as_mut_ptr(), bboxmaxs.as_mut_ptr());
+            trap_AAS_PresenceTypeBoundingBox(PRESENCE_CROUCH, &mut bboxmins, &mut bboxmaxs);
             i = 0;
             while i < 3 {
                 let k = i as usize;
@@ -4360,7 +4340,7 @@ pub unsafe extern "C" fn BotFuncButtonActivateGoal(bs: *mut bot_state_t, bspent:
             start[2] += 24.0;
             VectorCopy(start.as_ptr(), end.as_mut_ptr());
             end[2] -= 512.0;
-            numareas = trap_AAS_TraceAreas(start.as_mut_ptr(), end.as_mut_ptr(), areas.as_mut_ptr(), points.as_mut_ptr(), 10);
+            numareas = trap_AAS_TraceAreas(&start, &end, &mut areas, Some(&mut points));
             //
             i = numareas - 1;
             while i >= 0 {
@@ -4401,7 +4381,7 @@ pub unsafe extern "C" fn BotFuncButtonActivateGoal(bs: *mut bot_state_t, bspent:
         qfalse as c_int
     } else {
         //add bounding box size to the dist
-        trap_AAS_PresenceTypeBoundingBox(PRESENCE_CROUCH, bboxmins.as_mut_ptr(), bboxmaxs.as_mut_ptr());
+        trap_AAS_PresenceTypeBoundingBox(PRESENCE_CROUCH, &mut bboxmins, &mut bboxmaxs);
         i = 0;
         while i < 3 {
             let k = i as usize;
@@ -4419,7 +4399,7 @@ pub unsafe extern "C" fn BotFuncButtonActivateGoal(bs: *mut bot_state_t, bspent:
         start[2] += 24.0;
         VectorCopy(start.as_ptr(), end.as_mut_ptr());
         end[2] -= 100.0;
-        numareas = trap_AAS_TraceAreas(start.as_mut_ptr(), end.as_mut_ptr(), areas.as_mut_ptr(), null_mut(), 10);
+        numareas = trap_AAS_TraceAreas(&start, &end, &mut areas, None);
         //
         i = 0;
         while i < numareas {
@@ -4470,7 +4450,7 @@ pub unsafe extern "C" fn BotFuncDoorActivateGoal(bs: *mut bot_state_t, bspent: c
     let mut angles: vec3_t = [0.0; 3];
 
     //shoot at the shootable door
-    trap_AAS_ValueForBSPEpairKey(bspent, c!("model") as *mut c_char, model.as_mut_ptr(), size_of_val(&model) as c_int);
+    trap_AAS_ValueForBSPEpairKey(bspent, c"model", &mut model);
     if model[0] == 0 {
         return qfalse as c_int;
     }
@@ -4521,7 +4501,7 @@ pub unsafe extern "C" fn BotTriggerMultipleActivateGoal(bs: *mut bot_state_t, bs
     (*activategoal).shoot = qfalse as c_int;
     VectorClear((*activategoal).target.as_mut_ptr());
     //create a bot goal towards the trigger
-    trap_AAS_ValueForBSPEpairKey(bspent, c!("model") as *mut c_char, model.as_mut_ptr(), size_of_val(&model) as c_int);
+    trap_AAS_ValueForBSPEpairKey(bspent, c"model", &mut model);
     if model[0] == 0 {
         return qfalse as c_int;
     }
@@ -4540,7 +4520,7 @@ pub unsafe extern "C" fn BotTriggerMultipleActivateGoal(bs: *mut bot_state_t, bs
     start[2] += 24.0;
     VectorCopy(start.as_ptr(), end.as_mut_ptr());
     end[2] -= 100.0;
-    numareas = trap_AAS_TraceAreas(start.as_mut_ptr(), end.as_mut_ptr(), areas.as_mut_ptr(), null_mut(), 10);
+    numareas = trap_AAS_TraceAreas(&start, &end, &mut areas, None);
     //
     i = 0;
     while i < numareas {
@@ -4718,7 +4698,7 @@ pub unsafe extern "C" fn BotGetActivateGoal(bs: *mut bot_state_t, entitynum: c_i
     com_sprintf!(model.as_mut_ptr(), size_of_val(&model) as c_int, c!("*%d"), entinfo.modelindex);
     ent = trap_AAS_NextBSPEntity(0);
     while ent != 0 {
-        if trap_AAS_ValueForBSPEpairKey(ent, c!("model") as *mut c_char, tmpmodel.as_mut_ptr(), size_of_val(&tmpmodel) as c_int) == 0 {
+        if trap_AAS_ValueForBSPEpairKey(ent, c"model", &mut tmpmodel) == 0 {
             ent = trap_AAS_NextBSPEntity(ent);
             continue;
         }
@@ -4731,11 +4711,11 @@ pub unsafe extern "C" fn BotGetActivateGoal(bs: *mut bot_state_t, entitynum: c_i
         botai_print!(PRT_ERROR, c!("BotGetActivateGoal: no entity found with model %s\n") as *mut c_char, model.as_ptr());
         return 0;
     }
-    trap_AAS_ValueForBSPEpairKey(ent, c!("classname") as *mut c_char, classname.as_mut_ptr(), size_of_val(&classname) as c_int);
+    trap_AAS_ValueForBSPEpairKey(ent, c"classname", &mut classname);
     // (the C's `if (!classname)` tests an array: never true)
     //if it is a door
     if strcmp(classname.as_ptr(), c!("func_door")) == 0 {
-        if trap_AAS_FloatForBSPEpairKey(ent, c!("health") as *mut c_char, &mut health) != 0 {
+        if trap_AAS_FloatForBSPEpairKey(ent, c"health", &mut health) != 0 {
             //if the door has health then the door must be shot to open
             if health != 0.0 {
                 BotFuncDoorActivateGoal(bs, ent, activategoal);
@@ -4743,13 +4723,13 @@ pub unsafe extern "C" fn BotGetActivateGoal(bs: *mut bot_state_t, entitynum: c_i
             }
         }
         //
-        trap_AAS_IntForBSPEpairKey(ent, c!("spawnflags") as *mut c_char, &mut spawnflags);
+        trap_AAS_IntForBSPEpairKey(ent, c"spawnflags", &mut spawnflags);
         // if the door starts open then just wait for the door to return
         if spawnflags & 1 != 0 {
             return 0;
         }
         //get the door origin
-        if trap_AAS_VectorForBSPEpairKey(ent, c!("origin") as *mut c_char, origin.as_mut_ptr()) == 0 {
+        if trap_AAS_VectorForBSPEpairKey(ent, c"origin", &mut origin) == 0 {
             VectorClear(origin.as_mut_ptr());
         }
         //if the door is open or opening already
@@ -4757,14 +4737,14 @@ pub unsafe extern "C" fn BotGetActivateGoal(bs: *mut bot_state_t, entitynum: c_i
             return 0;
         }
         // store all the areas the door is in
-        trap_AAS_ValueForBSPEpairKey(ent, c!("model") as *mut c_char, model.as_mut_ptr(), size_of_val(&model) as c_int);
+        trap_AAS_ValueForBSPEpairKey(ent, c"model", &mut model);
         if model[0] != 0 {
             modelindex = atoi(model.as_ptr().add(1));
             if modelindex != 0 {
                 VectorClear(angles.as_mut_ptr());
                 BotModelMinsMaxs(modelindex, ET_MOVER, 0, absmins.as_mut_ptr(), absmaxs.as_mut_ptr());
                 //
-                numareas = trap_AAS_BBoxAreas(absmins.as_mut_ptr(), absmaxs.as_mut_ptr(), areas.as_mut_ptr(), MAX_ACTIVATEAREAS * 2);
+                numareas = trap_AAS_BBoxAreas(&absmins, &absmaxs, &mut areas);
                 // store the areas with reachabilities first
                 i = 0;
                 while i < numareas {
@@ -4775,7 +4755,7 @@ pub unsafe extern "C" fn BotGetActivateGoal(bs: *mut bot_state_t, entitynum: c_i
                         i += 1;
                         continue;
                     }
-                    trap_AAS_AreaInfo(areas[i as usize], &mut areainfo as *mut _ as *mut c_void);
+                    trap_AAS_AreaInfo(areas[i as usize], &mut areainfo);
                     if areainfo.contents & AREACONTENTS_MOVER != 0 {
                         (*activategoal).areas[(*activategoal).numareas as usize] = areas[i as usize];
                         (*activategoal).numareas += 1;
@@ -4792,7 +4772,7 @@ pub unsafe extern "C" fn BotGetActivateGoal(bs: *mut bot_state_t, entitynum: c_i
                         i += 1;
                         continue;
                     }
-                    trap_AAS_AreaInfo(areas[i as usize], &mut areainfo as *mut _ as *mut c_void);
+                    trap_AAS_AreaInfo(areas[i as usize], &mut areainfo);
                     if areainfo.contents & AREACONTENTS_MOVER != 0 {
                         (*activategoal).areas[(*activategoal).numareas as usize] = areas[i as usize];
                         (*activategoal).numareas += 1;
@@ -4807,7 +4787,7 @@ pub unsafe extern "C" fn BotGetActivateGoal(bs: *mut bot_state_t, entitynum: c_i
         return 0;
     }
     // get the targetname so we can find an entity with a matching target
-    if trap_AAS_ValueForBSPEpairKey(ent, c!("targetname") as *mut c_char, targetname[0].as_mut_ptr(), size_of_val(&targetname[0]) as c_int) == 0 {
+    if trap_AAS_ValueForBSPEpairKey(ent, c"targetname", &mut targetname[0]) == 0 {
         if bot_developer.integer != 0 {
             botai_print!(PRT_ERROR, c!("BotGetActivateGoal: entity with model \"%s\" has no targetname\n") as *mut c_char, model.as_ptr());
         }
@@ -4820,7 +4800,7 @@ pub unsafe extern "C" fn BotGetActivateGoal(bs: *mut bot_state_t, entitynum: c_i
         let k = i as usize;
         ent = cur_entities[k];
         while ent != 0 {
-            if trap_AAS_ValueForBSPEpairKey(ent, c!("target") as *mut c_char, target.as_mut_ptr(), size_of_val(&target) as c_int) == 0 {
+            if trap_AAS_ValueForBSPEpairKey(ent, c"target", &mut target) == 0 {
                 ent = trap_AAS_NextBSPEntity(ent);
                 continue;
             }
@@ -4837,7 +4817,7 @@ pub unsafe extern "C" fn BotGetActivateGoal(bs: *mut bot_state_t, entitynum: c_i
             i -= 1;
             continue;
         }
-        if trap_AAS_ValueForBSPEpairKey(ent, c!("classname") as *mut c_char, classname.as_mut_ptr(), size_of_val(&classname) as c_int) == 0 {
+        if trap_AAS_ValueForBSPEpairKey(ent, c"classname", &mut classname) == 0 {
             if bot_developer.integer != 0 {
                 botai_print!(
                     PRT_ERROR,
@@ -4867,7 +4847,7 @@ pub unsafe extern "C" fn BotGetActivateGoal(bs: *mut bot_state_t, entitynum: c_i
                 // disable all areas the blocking entity is in
                 BotEnableActivateGoalAreas(activategoal, qfalse as c_int);
                 //
-                t = trap_AAS_AreaTravelTimeToGoalArea((*bs).areanum, (*bs).origin.as_mut_ptr(), (*activategoal).goal.areanum, (*bs).tfl);
+                t = trap_AAS_AreaTravelTimeToGoalArea((*bs).areanum, &(*bs).origin, (*activategoal).goal.areanum, (*bs).tfl);
                 // if the button is not reachable
                 if t == 0 {
                     continue;
@@ -4896,7 +4876,7 @@ pub unsafe extern "C" fn BotGetActivateGoal(bs: *mut bot_state_t, entitynum: c_i
                 // disable all areas the blocking entity is in
                 BotEnableActivateGoalAreas(activategoal, qfalse as c_int);
                 //
-                t = trap_AAS_AreaTravelTimeToGoalArea((*bs).areanum, (*bs).origin.as_mut_ptr(), (*activategoal).goal.areanum, (*bs).tfl);
+                t = trap_AAS_AreaTravelTimeToGoalArea((*bs).areanum, &(*bs).origin, (*activategoal).goal.areanum, (*bs).tfl);
                 // if the trigger is not reachable
                 if t == 0 {
                     continue;
@@ -4916,7 +4896,7 @@ pub unsafe extern "C" fn BotGetActivateGoal(bs: *mut bot_state_t, entitynum: c_i
             // here a scratch buffer takes the targetname and the entity is
             // not stored
             if k + 1 < 10 {
-                if trap_AAS_ValueForBSPEpairKey(ent, c!("targetname") as *mut c_char, targetname[k + 1].as_mut_ptr(), size_of_val(&targetname[0]) as c_int)
+                if trap_AAS_ValueForBSPEpairKey(ent, c"targetname", &mut targetname[k + 1])
                     != 0
                 {
                     i += 1;
@@ -4924,7 +4904,7 @@ pub unsafe extern "C" fn BotGetActivateGoal(bs: *mut bot_state_t, entitynum: c_i
                 }
             } else {
                 let mut scratch: [c_char; 128] = [0; 128];
-                if trap_AAS_ValueForBSPEpairKey(ent, c!("targetname") as *mut c_char, scratch.as_mut_ptr(), size_of_val(&targetname[0]) as c_int) != 0 {
+                if trap_AAS_ValueForBSPEpairKey(ent, c"targetname", &mut scratch) != 0 {
                     i += 1;
                     trap_AAS_NextBSPEntity(0);
                 }
@@ -4978,7 +4958,7 @@ pub unsafe extern "C" fn BotRandomMove(bs: *mut bot_state_t, moveresult: *mut bo
     angles[2] = 0.0;
     AngleVectors(angles.as_ptr(), dir.as_mut_ptr(), null_mut(), null_mut());
 
-    trap_BotMoveInDirection((*bs).ms, dir.as_mut_ptr(), 400.0, MOVE_WALK);
+    trap_BotMoveInDirection((*bs).ms, &dir, 400.0, MOVE_WALK);
 
     (*moveresult).failure = qfalse as c_int;
     VectorCopy(dir.as_ptr(), (*moveresult).movedir.as_mut_ptr());
@@ -5082,16 +5062,16 @@ pub unsafe extern "C" fn BotAIBlocked(bs: *mut bot_state_t, moveresult: *mut bot
         VectorNegate(sideward.as_ptr(), sideward.as_mut_ptr());
     }
     // try to crouch straight forward?
-    if movetype != MOVE_CROUCH || trap_BotMoveInDirection((*bs).ms, hordir.as_mut_ptr(), 400.0, movetype) == 0 {
+    if movetype != MOVE_CROUCH || trap_BotMoveInDirection((*bs).ms, &hordir, 400.0, movetype) == 0 {
         // perform the movement
-        if trap_BotMoveInDirection((*bs).ms, sideward.as_mut_ptr(), 400.0, movetype) == 0 {
+        if trap_BotMoveInDirection((*bs).ms, &sideward, 400.0, movetype) == 0 {
             // flip the avoid direction flag
             (*bs).flags ^= BFL_AVOIDRIGHT;
             // flip the direction
             // VectorNegate(sideward, sideward);
             VectorMA(sideward.as_ptr(), -1.0, hordir.as_ptr(), sideward.as_mut_ptr());
             // move in the other direction
-            trap_BotMoveInDirection((*bs).ms, sideward.as_mut_ptr(), 400.0, movetype);
+            trap_BotMoveInDirection((*bs).ms, &sideward, 400.0, movetype);
         }
     }
     //
@@ -5135,19 +5115,7 @@ pub unsafe extern "C" fn BotAIPredictObstacles(bs: *mut bot_state_t, goal: *mut 
     (*bs).predictobstacles_time = FloatTime();
 
     // predict at most 100 areas or 10 seconds ahead
-    trap_AAS_PredictRoute(
-        &mut route as *mut _ as *mut c_void,
-        (*bs).areanum,
-        (*bs).origin.as_mut_ptr(),
-        (*goal).areanum,
-        (*bs).tfl,
-        100,
-        1000,
-        RSE_USETRAVELTYPE | RSE_ENTERCONTENTS,
-        AREACONTENTS_MOVER,
-        TFL_BRIDGE,
-        0,
-    );
+    trap_AAS_PredictRoute(&mut route, (*bs).areanum, &(*bs).origin, (*goal).areanum, (*bs).tfl, 100, 1000, RSE_USETRAVELTYPE | RSE_ENTERCONTENTS, AREACONTENTS_MOVER, TFL_BRIDGE, 0);
     // if bot has to travel through an area with a mover
     if route.stopevent & RSE_ENTERCONTENTS != 0 {
         // if the bot will run into a mover
@@ -5208,7 +5176,7 @@ pub unsafe extern "C" fn BotCheckConsoleMessages(bs: *mut bot_state_t) {
     ClientName((*bs).client, botname.as_mut_ptr(), size_of_val(&botname) as c_int);
     //
     loop {
-        handle = trap_BotNextConsoleMessage((*bs).cs, &mut m as *mut _ as *mut c_void);
+        handle = trap_BotNextConsoleMessage((*bs).cs, &mut m);
         if handle == 0 {
             break;
         }
@@ -5225,7 +5193,7 @@ pub unsafe extern "C" fn BotCheckConsoleMessages(bs: *mut bot_state_t) {
         //replace synonyms in the netname
         if m.type_ == CMS_CHAT {
             //
-            if trap_BotFindMatch(m.message.as_mut_ptr(), &mut match_ as *mut _ as *mut c_void, MTCONTEXT_REPLYCHAT as c_ulong) != 0 {
+            if trap_BotFindMatch(cs(m.message.as_mut_ptr()), &mut match_, MTCONTEXT_REPLYCHAT as c_ulong) != 0 {
                 // found in the C: the offset is a (signed) char, so an
                 // offset of 128 or more points before the message; here it
                 // is taken as unsigned, inside the message
@@ -5242,7 +5210,7 @@ pub unsafe extern "C" fn BotCheckConsoleMessages(bs: *mut bot_state_t) {
             //if it is a chat message
             if m.type_ == CMS_CHAT && bot_nochat.integer == 0 {
                 //
-                if trap_BotFindMatch(m.message.as_mut_ptr(), &mut match_ as *mut _ as *mut c_void, MTCONTEXT_REPLYCHAT as c_ulong) == 0 {
+                if trap_BotFindMatch(cs(m.message.as_mut_ptr()), &mut match_, MTCONTEXT_REPLYCHAT as c_ulong) == 0 {
                     trap_BotRemoveConsoleMessage((*bs).cs, handle);
                     continue;
                 }
@@ -5252,8 +5220,8 @@ pub unsafe extern "C" fn BotCheckConsoleMessages(bs: *mut bot_state_t) {
                     continue;
                 }
                 //
-                trap_BotMatchVariable(&mut match_ as *mut _ as *mut c_void, NETNAME, netname.as_mut_ptr(), size_of_val(&netname) as c_int);
-                trap_BotMatchVariable(&mut match_ as *mut _ as *mut c_void, MESSAGE, message.as_mut_ptr(), size_of_val(&message) as c_int);
+                trap_BotMatchVariable(&mut match_, NETNAME, &mut netname);
+                trap_BotMatchVariable(&mut match_, MESSAGE, &mut message);
                 //if this is a message from the bot self
                 if (*bs).client == ClientFromName(netname.as_mut_ptr()) {
                     trap_BotRemoveConsoleMessage((*bs).cs, handle);
@@ -5262,24 +5230,17 @@ pub unsafe extern "C" fn BotCheckConsoleMessages(bs: *mut bot_state_t) {
                 //unify the message
                 trap_UnifyWhiteSpaces(message.as_mut_ptr());
                 //
-                trap_Cvar_Update(addr_of_mut!(bot_testrchat));
+                trap_Cvar_Update(&mut bot_testrchat);
                 if bot_testrchat.integer != 0 {
                     //
-                    trap_BotLibVarSet(c!("bot_testrchat") as *mut c_char, c!("1") as *mut c_char);
+                    trap_BotLibVarSet(c"bot_testrchat", c"1");
                     //if bot replies with a chat message
                     if trap_BotReplyChat(
                         (*bs).cs,
-                        message.as_mut_ptr(),
+                        cs(message.as_ptr()),
                         context,
                         CONTEXT_REPLY,
-                        null_mut(),
-                        null_mut(),
-                        null_mut(),
-                        null_mut(),
-                        null_mut(),
-                        null_mut(),
-                        botname.as_mut_ptr(),
-                        netname.as_mut_ptr(),
+                        [None, None, None, None, None, None, Some(cs(botname.as_ptr())), Some(cs(netname.as_ptr()))],
                     ) != 0
                     {
                         botai_print!(PRT_MESSAGE, c!("------------------------\n") as *mut c_char);
@@ -5294,17 +5255,10 @@ pub unsafe extern "C" fn BotCheckConsoleMessages(bs: *mut bot_state_t) {
                         //if bot replies with a chat message
                         if trap_BotReplyChat(
                             (*bs).cs,
-                            message.as_mut_ptr(),
+                            cs(message.as_ptr()),
                             context,
                             CONTEXT_REPLY,
-                            null_mut(),
-                            null_mut(),
-                            null_mut(),
-                            null_mut(),
-                            null_mut(),
-                            null_mut(),
-                            botname.as_mut_ptr(),
-                            netname.as_mut_ptr(),
+                            [None, None, None, None, None, None, Some(cs(botname.as_ptr())), Some(cs(netname.as_ptr()))],
                         ) != 0
                         {
                             //remove the console message
@@ -5334,7 +5288,7 @@ pub unsafe extern "C" fn BotCheckForGrenades(bs: *mut bot_state_t, state: *mut e
         return;
     }
     // try to avoid the grenade
-    trap_BotAddAvoidSpot((*bs).ms, (*state).pos.trBase.as_mut_ptr(), 160.0, AVOID_ALWAYS);
+    trap_BotAddAvoidSpot((*bs).ms, &(*state).pos.trBase, 160.0, AVOID_ALWAYS);
 }
 
 /*
@@ -5360,7 +5314,7 @@ pub unsafe extern "C" fn BotCheckForProxMines(bs: *mut bot_state_t, state: *mut 
         return;
     }
     // try to avoid the prox mine
-    trap_BotAddAvoidSpot((*bs).ms, (*state).pos.trBase.as_mut_ptr(), 160.0, AVOID_ALWAYS);
+    trap_BotAddAvoidSpot((*bs).ms, &(*state).pos.trBase, 160.0, AVOID_ALWAYS);
     //
     if (*bs).numproxmines >= MAX_PROXMINES {
         return;
@@ -5463,7 +5417,7 @@ pub unsafe extern "C" fn BotCheckEvents(bs: *mut bot_state_t, state: *mut entity
                 botai_print!(PRT_ERROR, c!("EV_GLOBAL_SOUND: eventParm (%d) out of range\n") as *mut c_char, (*state).eventParm);
                 return;
             }
-            trap_GetConfigstring(CS_SOUNDS + (*state).eventParm, buf.as_mut_ptr(), size_of_val(&buf) as c_int);
+            trap_GetConfigstring(CS_SOUNDS + (*state).eventParm, &mut buf);
             /*
             if (!strcmp(buf, "sound/teamplay/flagret_red.wav")) {
                 //red flag is returned
@@ -5573,7 +5527,7 @@ pub unsafe extern "C" fn BotCheckEvents(bs: *mut bot_state_t, state: *mut entity
                     return;
                 }
                 //check out the sound
-                trap_GetConfigstring(CS_SOUNDS + (*state).eventParm, buf.as_mut_ptr(), size_of_val(&buf) as c_int);
+                trap_GetConfigstring(CS_SOUNDS + (*state).eventParm, &mut buf);
                 //if falling into a death pit
                 if strcmp(buf.as_ptr(), c!("*falling1.wav")) == 0 {
                     //if the bot has a personal teleporter
@@ -5605,7 +5559,7 @@ pub unsafe extern "C" fn BotCheckSnapshot(bs: *mut bot_state_t) {
     let mut state: entityState_t = core::mem::zeroed();
 
     //remove all avoid spots
-    trap_BotAddAvoidSpot((*bs).ms, addr_of_mut!(vec3_origin) as *mut vec_t, 0.0, AVOID_CLEAR);
+    trap_BotAddAvoidSpot((*bs).ms, &vec3_origin, 0.0, AVOID_CLEAR);
     //reset kamikaze body
     (*bs).kamikazebody = 0;
     //reset number of proxmines
@@ -5646,7 +5600,7 @@ BotCheckAir
 */
 pub unsafe extern "C" fn BotCheckAir(bs: *mut bot_state_t) {
     if (*bs).inventory[INVENTORY_ENVIRONMENTSUIT as usize] <= 0 {
-        if trap_AAS_PointContents((*bs).eye.as_mut_ptr()) & (CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA) != 0 {
+        if trap_AAS_PointContents(&(*bs).eye) & (CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA) != 0 {
             return;
         }
     }
@@ -5668,7 +5622,7 @@ pub unsafe extern "C" fn BotAlternateRoute(bs: *mut bot_state_t, goal: *mut bot_
             return goal;
         }
         // travel time towards alternative route goal
-        t = trap_AAS_AreaTravelTimeToGoalArea((*bs).areanum, (*bs).origin.as_mut_ptr(), (*bs).altroutegoal.areanum, (*bs).tfl);
+        t = trap_AAS_AreaTravelTimeToGoalArea((*bs).areanum, &(*bs).origin, (*bs).altroutegoal.areanum, (*bs).tfl);
         if t != 0 && t < 20 {
             //BotAI_Print(PRT_MESSAGE, "reached alternate route goal\n");
             (*bs).reachedaltroutegoal_time = FloatTime();
@@ -5722,23 +5676,21 @@ pub unsafe extern "C" fn BotGetAlternateRouteGoal(bs: *mut bot_state_t, base: c_
 #[cfg(missionpack)]
 unsafe fn setup_altroutegoals(start: *mut bot_goal_t, red: *mut bot_goal_t, blue: *mut bot_goal_t) {
     red_numaltroutegoals = trap_AAS_AlternativeRouteGoals(
-        (*start).origin.as_mut_ptr(),
+        &(*start).origin,
         (*start).areanum,
-        (*red).origin.as_mut_ptr(),
+        &(*red).origin,
         (*red).areanum,
         TFL_DEFAULT,
-        addr_of_mut!(red_altroutegoals) as *mut c_void,
-        MAX_ALTROUTEGOALS as c_int,
+        &mut red_altroutegoals,
         ALTROUTEGOAL_CLUSTERPORTALS | ALTROUTEGOAL_VIEWPORTALS,
     );
     blue_numaltroutegoals = trap_AAS_AlternativeRouteGoals(
-        (*start).origin.as_mut_ptr(),
+        &(*start).origin,
         (*start).areanum,
-        (*blue).origin.as_mut_ptr(),
+        &(*blue).origin,
         (*blue).areanum,
         TFL_DEFAULT,
-        addr_of_mut!(blue_altroutegoals) as *mut c_void,
-        MAX_ALTROUTEGOALS as c_int,
+        &mut blue_altroutegoals,
         ALTROUTEGOAL_CLUSTERPORTALS | ALTROUTEGOAL_VIEWPORTALS,
     );
 }
@@ -5755,7 +5707,7 @@ pub unsafe extern "C" fn BotSetupAlternativeRouteGoals() {
     #[cfg(missionpack)]
     {
         if gametype == GT_CTF {
-            if trap_BotGetLevelItemGoal(-1, c!("Neutral Flag") as *mut c_char, addr_of_mut!(ctf_neutralflag) as *mut c_void) < 0 {
+            if trap_BotGetLevelItemGoal(-1, c"Neutral Flag", &mut ctf_neutralflag) < 0 {
                 botai_print!(PRT_WARNING, c!("no alt routes without Neutral Flag\n") as *mut c_char);
             }
             if ctf_neutralflag.areanum != 0 {
@@ -5766,7 +5718,7 @@ pub unsafe extern "C" fn BotSetupAlternativeRouteGoals() {
             //
             setup_altroutegoals(addr_of_mut!(ctf_neutralflag), addr_of_mut!(ctf_redflag), addr_of_mut!(ctf_blueflag));
         } else if gametype == GT_OBELISK {
-            if trap_BotGetLevelItemGoal(-1, c!("Neutral Obelisk") as *mut c_char, addr_of_mut!(neutralobelisk) as *mut c_void) < 0 {
+            if trap_BotGetLevelItemGoal(-1, c"Neutral Obelisk", &mut neutralobelisk) < 0 {
                 botai_print!(PRT_WARNING, c!("Harvester without neutral obelisk\n") as *mut c_char);
             }
             //
@@ -5798,15 +5750,15 @@ pub unsafe extern "C" fn BotDeathmatchAI(bs: *mut bot_state_t, _thinktime: f32) 
             return;
         }
         //get the gender characteristic
-        trap_Characteristic_String((*bs).character, CHARACTERISTIC_GENDER, gender.as_mut_ptr(), size_of_val(&gender) as c_int);
+        trap_Characteristic_String((*bs).character, CHARACTERISTIC_GENDER, &mut gender);
         //set the bot gender
-        trap_GetUserinfo((*bs).client, userinfo.as_mut_ptr(), size_of_val(&userinfo) as c_int);
+        trap_GetUserinfo((*bs).client, &mut userinfo);
         Info_SetValueForKey(userinfo.as_mut_ptr(), c!("sex"), gender.as_ptr());
-        trap_SetUserinfo((*bs).client, userinfo.as_ptr());
+        trap_SetUserinfo((*bs).client, cs(userinfo.as_ptr()));
         //set the team
         if (*bs).map_restart == 0 && g_gametype.integer != GT_TOURNAMENT {
             com_sprintf!(buf.as_mut_ptr(), size_of_val(&buf) as c_int, c!("team %s"), (*bs).settings.team.as_ptr());
-            trap_EA_Command((*bs).client, buf.as_mut_ptr());
+            trap_EA_Command((*bs).client, cs(buf.as_mut_ptr()));
         }
         //set the chat gender
         if gender[0] == b'm' as c_char {
@@ -5818,7 +5770,7 @@ pub unsafe extern "C" fn BotDeathmatchAI(bs: *mut bot_state_t, _thinktime: f32) 
         }
         //set the chat name
         ClientName((*bs).client, name.as_mut_ptr(), size_of_val(&name) as c_int);
-        trap_BotSetChatName((*bs).cs, name.as_mut_ptr(), (*bs).client);
+        trap_BotSetChatName((*bs).cs, cs(name.as_mut_ptr()), (*bs).client);
         //
         (*bs).lastframe_health = (*bs).inventory[INVENTORY_HEALTH as usize];
         (*bs).lasthitcount = (*bs).cur_ps.persistant[PERS_HITS as usize];
@@ -5937,56 +5889,56 @@ pub unsafe extern "C" fn BotSetupDeathmatchAI() {
     let mut modelnum: c_int;
     let mut model: [c_char; 128] = [0; 128];
 
-    gametype = trap_Cvar_VariableIntegerValue(c!("g_gametype"));
-    maxclients = trap_Cvar_VariableIntegerValue(c!("sv_maxclients"));
+    gametype = trap_Cvar_VariableIntegerValue(c"g_gametype");
+    maxclients = trap_Cvar_VariableIntegerValue(c"sv_maxclients");
 
-    trap_Cvar_Register(addr_of_mut!(bot_rocketjump), c!("bot_rocketjump"), c!("1"), 0);
-    trap_Cvar_Register(addr_of_mut!(bot_grapple), c!("bot_grapple"), c!("0"), 0);
-    trap_Cvar_Register(addr_of_mut!(bot_fastchat), c!("bot_fastchat"), c!("0"), 0);
-    trap_Cvar_Register(addr_of_mut!(bot_nochat), c!("bot_nochat"), c!("0"), 0);
-    trap_Cvar_Register(addr_of_mut!(bot_testrchat), c!("bot_testrchat"), c!("0"), 0);
-    trap_Cvar_Register(addr_of_mut!(bot_challenge), c!("bot_challenge"), c!("0"), 0);
-    trap_Cvar_Register(addr_of_mut!(bot_predictobstacles), c!("bot_predictobstacles"), c!("1"), 0);
-    trap_Cvar_Register(addr_of_mut!(g_spSkill), c!("g_spSkill"), c!("2"), 0);
+    trap_Cvar_Register(Some(&mut bot_rocketjump), c"bot_rocketjump", c"1", 0);
+    trap_Cvar_Register(Some(&mut bot_grapple), c"bot_grapple", c"0", 0);
+    trap_Cvar_Register(Some(&mut bot_fastchat), c"bot_fastchat", c"0", 0);
+    trap_Cvar_Register(Some(&mut bot_nochat), c"bot_nochat", c"0", 0);
+    trap_Cvar_Register(Some(&mut bot_testrchat), c"bot_testrchat", c"0", 0);
+    trap_Cvar_Register(Some(&mut bot_challenge), c"bot_challenge", c"0", 0);
+    trap_Cvar_Register(Some(&mut bot_predictobstacles), c"bot_predictobstacles", c"1", 0);
+    trap_Cvar_Register(Some(&mut g_spSkill), c"g_spSkill", c"2", 0);
     //
     if gametype == GT_CTF {
-        if trap_BotGetLevelItemGoal(-1, c!("Red Flag") as *mut c_char, addr_of_mut!(ctf_redflag) as *mut c_void) < 0 {
+        if trap_BotGetLevelItemGoal(-1, c"Red Flag", &mut ctf_redflag) < 0 {
             botai_print!(PRT_WARNING, c!("CTF without Red Flag\n") as *mut c_char);
         }
-        if trap_BotGetLevelItemGoal(-1, c!("Blue Flag") as *mut c_char, addr_of_mut!(ctf_blueflag) as *mut c_void) < 0 {
+        if trap_BotGetLevelItemGoal(-1, c"Blue Flag", &mut ctf_blueflag) < 0 {
             botai_print!(PRT_WARNING, c!("CTF without Blue Flag\n") as *mut c_char);
         }
     } else {
         #[cfg(missionpack)]
         if gametype == GT_1FCTF {
-            if trap_BotGetLevelItemGoal(-1, c!("Neutral Flag") as *mut c_char, addr_of_mut!(ctf_neutralflag) as *mut c_void) < 0 {
+            if trap_BotGetLevelItemGoal(-1, c"Neutral Flag", &mut ctf_neutralflag) < 0 {
                 botai_print!(PRT_WARNING, c!("One Flag CTF without Neutral Flag\n") as *mut c_char);
             }
-            if trap_BotGetLevelItemGoal(-1, c!("Red Flag") as *mut c_char, addr_of_mut!(ctf_redflag) as *mut c_void) < 0 {
+            if trap_BotGetLevelItemGoal(-1, c"Red Flag", &mut ctf_redflag) < 0 {
                 botai_print!(PRT_WARNING, c!("CTF without Red Flag\n") as *mut c_char);
             }
-            if trap_BotGetLevelItemGoal(-1, c!("Blue Flag") as *mut c_char, addr_of_mut!(ctf_blueflag) as *mut c_void) < 0 {
+            if trap_BotGetLevelItemGoal(-1, c"Blue Flag", &mut ctf_blueflag) < 0 {
                 botai_print!(PRT_WARNING, c!("CTF without Blue Flag\n") as *mut c_char);
             }
         } else if gametype == GT_OBELISK {
-            if trap_BotGetLevelItemGoal(-1, c!("Red Obelisk") as *mut c_char, addr_of_mut!(redobelisk) as *mut c_void) < 0 {
+            if trap_BotGetLevelItemGoal(-1, c"Red Obelisk", &mut redobelisk) < 0 {
                 botai_print!(PRT_WARNING, c!("Obelisk without red obelisk\n") as *mut c_char);
             }
             BotSetEntityNumForGoal(addr_of_mut!(redobelisk), c!("team_redobelisk") as *mut c_char);
-            if trap_BotGetLevelItemGoal(-1, c!("Blue Obelisk") as *mut c_char, addr_of_mut!(blueobelisk) as *mut c_void) < 0 {
+            if trap_BotGetLevelItemGoal(-1, c"Blue Obelisk", &mut blueobelisk) < 0 {
                 botai_print!(PRT_WARNING, c!("Obelisk without blue obelisk\n") as *mut c_char);
             }
             BotSetEntityNumForGoal(addr_of_mut!(blueobelisk), c!("team_blueobelisk") as *mut c_char);
         } else if gametype == GT_HARVESTER {
-            if trap_BotGetLevelItemGoal(-1, c!("Red Obelisk") as *mut c_char, addr_of_mut!(redobelisk) as *mut c_void) < 0 {
+            if trap_BotGetLevelItemGoal(-1, c"Red Obelisk", &mut redobelisk) < 0 {
                 botai_print!(PRT_WARNING, c!("Harvester without red obelisk\n") as *mut c_char);
             }
             BotSetEntityNumForGoal(addr_of_mut!(redobelisk), c!("team_redobelisk") as *mut c_char);
-            if trap_BotGetLevelItemGoal(-1, c!("Blue Obelisk") as *mut c_char, addr_of_mut!(blueobelisk) as *mut c_void) < 0 {
+            if trap_BotGetLevelItemGoal(-1, c"Blue Obelisk", &mut blueobelisk) < 0 {
                 botai_print!(PRT_WARNING, c!("Harvester without blue obelisk\n") as *mut c_char);
             }
             BotSetEntityNumForGoal(addr_of_mut!(blueobelisk), c!("team_blueobelisk") as *mut c_char);
-            if trap_BotGetLevelItemGoal(-1, c!("Neutral Obelisk") as *mut c_char, addr_of_mut!(neutralobelisk) as *mut c_void) < 0 {
+            if trap_BotGetLevelItemGoal(-1, c"Neutral Obelisk", &mut neutralobelisk) < 0 {
                 botai_print!(PRT_WARNING, c!("Harvester without neutral obelisk\n") as *mut c_char);
             }
             BotSetEntityNumForGoal(addr_of_mut!(neutralobelisk), c!("team_neutralobelisk") as *mut c_char);
@@ -5996,7 +5948,7 @@ pub unsafe extern "C" fn BotSetupDeathmatchAI() {
     max_bspmodelindex = 0;
     ent = trap_AAS_NextBSPEntity(0);
     while ent != 0 {
-        if trap_AAS_ValueForBSPEpairKey(ent, c!("model") as *mut c_char, model.as_mut_ptr(), size_of_val(&model) as c_int) == 0 {
+        if trap_AAS_ValueForBSPEpairKey(ent, c"model", &mut model) == 0 {
             ent = trap_AAS_NextBSPEntity(ent);
             continue;
         }

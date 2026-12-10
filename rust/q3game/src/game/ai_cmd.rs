@@ -71,7 +71,7 @@ pub unsafe extern "C" fn BotGetItemTeamGoal(goalname: *mut c_char, goal: *mut bo
     }
     i = -1;
     loop {
-        i = trap_BotGetLevelItemGoal(i, goalname, goal as *mut c_void);
+        i = trap_BotGetLevelItemGoal(i, cs(goalname), &mut *goal);
         if i > 0 {
             //do NOT defend dropped items
             if (*goal).flags & GFL_DROPPED == 0 {
@@ -118,13 +118,9 @@ pub unsafe extern "C" fn BotGetTime(match_: *mut bot_match_t) -> f32 {
     //if the matched string has a time
     if (*match_).subtype & ST_TIME != 0 {
         //get the time string
-        trap_BotMatchVariable(match_ as *mut c_void, TIME, timestring.as_mut_ptr(), MAX_MESSAGE_SIZE);
+        trap_BotMatchVariable(&mut *match_, TIME, &mut timestring);
         //match it to find out if the time is in seconds or minutes
-        if trap_BotFindMatch(
-            timestring.as_mut_ptr(),
-            &mut timematch as *mut bot_match_t as *mut c_void,
-            MTCONTEXT_TIME as c_ulong,
-        ) != 0
+        if trap_BotFindMatch(cs(timestring.as_mut_ptr()), &mut timematch, MTCONTEXT_TIME as c_ulong) != 0
         {
             if timematch.type_ == MSG_FOREVER {
                 t = 99999999.0;
@@ -133,12 +129,7 @@ pub unsafe extern "C" fn BotGetTime(match_: *mut bot_match_t) -> f32 {
             } else if timematch.type_ == MSG_FORALONGTIME {
                 t = (30 * 60) as f32; // 30 minutes
             } else {
-                trap_BotMatchVariable(
-                    &mut timematch as *mut bot_match_t as *mut c_void,
-                    TIME,
-                    timestring.as_mut_ptr(),
-                    MAX_MESSAGE_SIZE,
-                );
+                trap_BotMatchVariable(&mut timematch, TIME, &mut timestring);
                 if timematch.type_ == MSG_MINUTES {
                     t = (atof(timestring.as_ptr()) * 60.0) as f32;
                 } else if timematch.type_ == MSG_SECONDS {
@@ -166,7 +157,7 @@ pub unsafe extern "C" fn FindClientByName(name: *mut c_char) -> c_int {
     static mut maxclients: c_int = 0;
 
     if maxclients == 0 {
-        maxclients = trap_Cvar_VariableIntegerValue(c!("sv_maxclients"));
+        maxclients = trap_Cvar_VariableIntegerValue(c"sv_maxclients");
     }
     for i in 0..MAX_CLIENTS {
         if i >= maxclients {
@@ -199,7 +190,7 @@ pub unsafe extern "C" fn FindEnemyByName(bs: *mut bot_state_t, name: *mut c_char
     static mut maxclients: c_int = 0;
 
     if maxclients == 0 {
-        maxclients = trap_Cvar_VariableIntegerValue(c!("sv_maxclients"));
+        maxclients = trap_Cvar_VariableIntegerValue(c"sv_maxclients");
     }
     for i in 0..MAX_CLIENTS {
         if i >= maxclients {
@@ -239,7 +230,7 @@ pub unsafe extern "C" fn NumPlayersOnSameTeam(bs: *mut bot_state_t) -> c_int {
     static mut maxclients: c_int = 0;
 
     if maxclients == 0 {
-        maxclients = trap_Cvar_VariableIntegerValue(c!("sv_maxclients"));
+        maxclients = trap_Cvar_VariableIntegerValue(c"sv_maxclients");
     }
 
     num = 0;
@@ -247,7 +238,7 @@ pub unsafe extern "C" fn NumPlayersOnSameTeam(bs: *mut bot_state_t) -> c_int {
         if i >= maxclients {
             break;
         }
-        trap_GetConfigstring(CS_PLAYERS + i, buf.as_mut_ptr(), MAX_INFO_STRING);
+        trap_GetConfigstring(CS_PLAYERS + i, &mut buf);
         if strlen(buf.as_ptr()) != 0 {
             if BotSameTeam(bs, i + 1) != 0 {
                 num += 1;
@@ -274,26 +265,17 @@ pub unsafe extern "C" fn BotGetPatrolWaypoints(bs: *mut bot_state_t, match_: *mu
     newpatrolpoints = null_mut();
     patrolflags = 0;
     //
-    trap_BotMatchVariable(match_ as *mut c_void, KEYAREA, keyarea.as_mut_ptr(), MAX_MESSAGE_SIZE);
+    trap_BotMatchVariable(&mut *match_, KEYAREA, &mut keyarea);
     //
     loop {
-        if trap_BotFindMatch(
-            keyarea.as_mut_ptr(),
-            &mut keyareamatch as *mut bot_match_t as *mut c_void,
-            MTCONTEXT_PATROLKEYAREA as c_ulong,
-        ) == 0
+        if trap_BotFindMatch(cs(keyarea.as_mut_ptr()), &mut keyareamatch, MTCONTEXT_PATROLKEYAREA as c_ulong) == 0
         {
-            trap_EA_SayTeam((*bs).client, s!("what do you say?"));
+            trap_EA_SayTeam((*bs).client, cs(s!("what do you say?")));
             BotFreeWaypoints(newpatrolpoints);
             (*bs).patrolpoints = null_mut();
             return qfalse as c_int;
         }
-        trap_BotMatchVariable(
-            &mut keyareamatch as *mut bot_match_t as *mut c_void,
-            KEYAREA,
-            keyarea.as_mut_ptr(),
-            MAX_MESSAGE_SIZE,
-        );
+        trap_BotMatchVariable(&mut keyareamatch, KEYAREA, &mut keyarea);
         if BotGetMessageTeamGoal(bs, keyarea.as_mut_ptr(), &mut goal) == 0 {
             //BotAI_BotInitialChat(bs, "cannotfind", keyarea, NULL);
             //trap_BotEnterChat(bs->cs, 0, CHAT_TEAM);
@@ -327,19 +309,14 @@ pub unsafe extern "C" fn BotGetPatrolWaypoints(bs: *mut bot_state_t, match_: *mu
             patrolflags = PATROL_REVERSE;
             break;
         } else if keyareamatch.subtype & ST_MORE != 0 {
-            trap_BotMatchVariable(
-                &mut keyareamatch as *mut bot_match_t as *mut c_void,
-                MORE,
-                keyarea.as_mut_ptr(),
-                MAX_MESSAGE_SIZE,
-            );
+            trap_BotMatchVariable(&mut keyareamatch, MORE, &mut keyarea);
         } else {
             break;
         }
     }
     //
     if newpatrolpoints.is_null() || (*newpatrolpoints).next.is_null() {
-        trap_EA_SayTeam((*bs).client, s!("I need more key points to patrol\n"));
+        trap_EA_SayTeam((*bs).client, cs(s!("I need more key points to patrol\n")));
         BotFreeWaypoints(newpatrolpoints);
         return qfalse as c_int;
     }
@@ -365,24 +342,24 @@ pub unsafe extern "C" fn BotAddressedToBot(bs: *mut bot_state_t, match_: *mut bo
     let mut botname = [0 as c_char; 128];
     let client: c_int;
     let mut addresseematch: bot_match_t = core::mem::zeroed();
-    let am = &mut addresseematch as *mut bot_match_t as *mut c_void;
+    let am = &mut addresseematch as *mut bot_match_t;
 
-    trap_BotMatchVariable(match_ as *mut c_void, NETNAME, netname.as_mut_ptr(), netname.len() as c_int);
+    trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
     client = ClientOnSameTeamFromName(bs, netname.as_mut_ptr());
     if client < 0 {
         return qfalse as c_int;
     }
     //if the message is addressed to someone
     if (*match_).subtype & ST_ADDRESSED != 0 {
-        trap_BotMatchVariable(match_ as *mut c_void, ADDRESSEE, addressedto.as_mut_ptr(), addressedto.len() as c_int);
+        trap_BotMatchVariable(&mut *match_, ADDRESSEE, &mut addressedto);
         //the name of this bot
         ClientName((*bs).client, botname.as_mut_ptr(), 128);
         //
-        while trap_BotFindMatch(addressedto.as_mut_ptr(), am, MTCONTEXT_ADDRESSEE as c_ulong) != 0 {
+        while trap_BotFindMatch(cs(addressedto.as_mut_ptr()), &mut *am, MTCONTEXT_ADDRESSEE as c_ulong) != 0 {
             if addresseematch.type_ == MSG_EVERYONE {
                 return qtrue as c_int;
             } else if addresseematch.type_ == MSG_MULTIPLENAMES {
-                trap_BotMatchVariable(am, TEAMMATE, name.as_mut_ptr(), name.len() as c_int);
+                trap_BotMatchVariable(&mut *am, TEAMMATE, &mut name);
                 if strlen(name.as_ptr()) != 0 {
                     if !stristr(botname.as_mut_ptr(), name.as_mut_ptr()).is_null() {
                         return qtrue as c_int;
@@ -391,9 +368,9 @@ pub unsafe extern "C" fn BotAddressedToBot(bs: *mut bot_state_t, match_: *mut bo
                         return qtrue as c_int;
                     }
                 }
-                trap_BotMatchVariable(am, MORE, addressedto.as_mut_ptr(), MAX_MESSAGE_SIZE);
+                trap_BotMatchVariable(&mut *am, MORE, &mut addressedto);
             } else {
-                trap_BotMatchVariable(am, TEAMMATE, name.as_mut_ptr(), MAX_MESSAGE_SIZE);
+                trap_BotMatchVariable(&mut *am, TEAMMATE, &mut name);
                 if strlen(name.as_ptr()) != 0 {
                     if !stristr(botname.as_mut_ptr(), name.as_mut_ptr()).is_null() {
                         return qtrue as c_int;
@@ -413,11 +390,7 @@ pub unsafe extern "C" fn BotAddressedToBot(bs: *mut bot_state_t, match_: *mut bo
 
         tellmatch.type_ = 0;
         //if this message wasn't directed solely to this bot
-        if trap_BotFindMatch(
-            (*match_).string.as_mut_ptr(),
-            &mut tellmatch as *mut bot_match_t as *mut c_void,
-            MTCONTEXT_REPLYCHAT as c_ulong,
-        ) == 0
+        if trap_BotFindMatch(cs((*match_).string.as_mut_ptr()), &mut tellmatch, MTCONTEXT_REPLYCHAT as c_ulong) == 0
             || tellmatch.type_ != MSG_CHATTELL
         {
             //make sure not everyone reacts to this message
@@ -443,7 +416,7 @@ pub unsafe extern "C" fn BotMatch_HelpAccompany(bs: *mut bot_state_t, match_: *m
     let mut itemname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut teammatematch: bot_match_t = core::mem::zeroed();
     let mut entinfo: aas_entityinfo_t = core::mem::zeroed();
-    let m = match_ as *mut c_void;
+    let m = match_;
 
     if TeamPlayIsOn() == 0 {
         return;
@@ -453,18 +426,14 @@ pub unsafe extern "C" fn BotMatch_HelpAccompany(bs: *mut bot_state_t, match_: *m
         return;
     }
     //get the team mate name
-    trap_BotMatchVariable(m, TEAMMATE, teammate.as_mut_ptr(), teammate.len() as c_int);
+    trap_BotMatchVariable(&mut *m, TEAMMATE, &mut teammate);
     //get the client to help
-    if trap_BotFindMatch(
-        teammate.as_mut_ptr(),
-        &mut teammatematch as *mut bot_match_t as *mut c_void,
-        MTCONTEXT_TEAMMATE as c_ulong,
-    ) != 0
+    if trap_BotFindMatch(cs(teammate.as_mut_ptr()), &mut teammatematch, MTCONTEXT_TEAMMATE as c_ulong) != 0
         //if someone asks for him or herself
         && teammatematch.type_ == MSG_ME
     {
         //get the netname
-        trap_BotMatchVariable(m, NETNAME, netname.as_mut_ptr(), netname.len() as c_int);
+        trap_BotMatchVariable(&mut *m, NETNAME, &mut netname);
         client = ClientFromName(netname.as_mut_ptr());
         other = qfalse as c_int;
     } else {
@@ -515,7 +484,7 @@ pub unsafe extern "C" fn BotMatch_HelpAccompany(bs: *mut bot_state_t, match_: *m
         //if near an item
         if (*match_).subtype & ST_NEARITEM != 0 {
             //get the match variable
-            trap_BotMatchVariable(m, ITEM, itemname.as_mut_ptr(), itemname.len() as c_int);
+            trap_BotMatchVariable(&mut *m, ITEM, &mut itemname);
             //
             if BotGetMessageTeamGoal(bs, itemname.as_mut_ptr(), &mut (*bs).teamgoal) == 0 {
                 //BotAI_BotInitialChat(bs, "cannotfind", itemname, NULL);
@@ -538,7 +507,7 @@ pub unsafe extern "C" fn BotMatch_HelpAccompany(bs: *mut bot_state_t, match_: *m
     //the team mate
     (*bs).teammate = client;
     //
-    trap_BotMatchVariable(m, NETNAME, netname.as_mut_ptr(), netname.len() as c_int);
+    trap_BotMatchVariable(&mut *m, NETNAME, &mut netname);
     //
     client = ClientFromName(netname.as_mut_ptr());
     //the team mate who ordered
@@ -580,7 +549,7 @@ pub unsafe extern "C" fn BotMatch_DefendKeyArea(bs: *mut bot_state_t, match_: *m
     let mut itemname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let client: c_int;
-    let m = match_ as *mut c_void;
+    let m = match_;
 
     if TeamPlayIsOn() == 0 {
         return;
@@ -590,7 +559,7 @@ pub unsafe extern "C" fn BotMatch_DefendKeyArea(bs: *mut bot_state_t, match_: *m
         return;
     }
     //get the match variable
-    trap_BotMatchVariable(m, KEYAREA, itemname.as_mut_ptr(), itemname.len() as c_int);
+    trap_BotMatchVariable(&mut *m, KEYAREA, &mut itemname);
     //
     if BotGetMessageTeamGoal(bs, itemname.as_mut_ptr(), &mut (*bs).teamgoal) == 0 {
         //BotAI_BotInitialChat(bs, "cannotfind", itemname, NULL);
@@ -598,7 +567,7 @@ pub unsafe extern "C" fn BotMatch_DefendKeyArea(bs: *mut bot_state_t, match_: *m
         return;
     }
     //
-    trap_BotMatchVariable(m, NETNAME, netname.as_mut_ptr(), netname.len() as c_int);
+    trap_BotMatchVariable(&mut *m, NETNAME, &mut netname);
     //
     client = ClientFromName(netname.as_mut_ptr());
     //the team mate who ordered
@@ -632,7 +601,7 @@ pub unsafe extern "C" fn BotMatch_GetItem(bs: *mut bot_state_t, match_: *mut bot
     let mut itemname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let client: c_int;
-    let m = match_ as *mut c_void;
+    let m = match_;
 
     if TeamPlayIsOn() == 0 {
         return;
@@ -642,14 +611,14 @@ pub unsafe extern "C" fn BotMatch_GetItem(bs: *mut bot_state_t, match_: *mut bot
         return;
     }
     //get the match variable
-    trap_BotMatchVariable(m, ITEM, itemname.as_mut_ptr(), itemname.len() as c_int);
+    trap_BotMatchVariable(&mut *m, ITEM, &mut itemname);
     //
     if BotGetMessageTeamGoal(bs, itemname.as_mut_ptr(), &mut (*bs).teamgoal) == 0 {
         //BotAI_BotInitialChat(bs, "cannotfind", itemname, NULL);
         //trap_BotEnterChat(bs->cs, bs->client, CHAT_TEAM);
         return;
     }
-    trap_BotMatchVariable(m, NETNAME, netname.as_mut_ptr(), netname.len() as c_int);
+    trap_BotMatchVariable(&mut *m, NETNAME, &mut netname);
     client = ClientOnSameTeamFromName(bs, netname.as_mut_ptr());
     //
     (*bs).decisionmaker = client;
@@ -676,7 +645,7 @@ pub unsafe extern "C" fn BotMatch_Camp(bs: *mut bot_state_t, match_: *mut bot_ma
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut itemname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut entinfo: aas_entityinfo_t = core::mem::zeroed();
-    let m = match_ as *mut c_void;
+    let m = match_;
 
     if TeamPlayIsOn() == 0 {
         return;
@@ -686,7 +655,7 @@ pub unsafe extern "C" fn BotMatch_Camp(bs: *mut bot_state_t, match_: *mut bot_ma
         return;
     }
     //
-    trap_BotMatchVariable(m, NETNAME, netname.as_mut_ptr(), netname.len() as c_int);
+    trap_BotMatchVariable(&mut *m, NETNAME, &mut netname);
     //asked for someone else
     client = FindClientByName(netname.as_mut_ptr());
     //if there's no valid client with this name
@@ -696,7 +665,7 @@ pub unsafe extern "C" fn BotMatch_Camp(bs: *mut bot_state_t, match_: *mut bot_ma
         return;
     }
     //get the match variable
-    trap_BotMatchVariable(m, KEYAREA, itemname.as_mut_ptr(), itemname.len() as c_int);
+    trap_BotMatchVariable(&mut *m, KEYAREA, &mut itemname);
     //in CTF it could be the base
     if (*match_).subtype & ST_THERE != 0 {
         //camp at the spot the bot is currently standing
@@ -784,7 +753,7 @@ pub unsafe extern "C" fn BotMatch_Patrol(bs: *mut bot_state_t, match_: *mut bot_
         return;
     }
     //
-    trap_BotMatchVariable(match_ as *mut c_void, NETNAME, netname.as_mut_ptr(), netname.len() as c_int);
+    trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
     //
     client = FindClientByName(netname.as_mut_ptr());
     //
@@ -837,7 +806,7 @@ pub unsafe extern "C" fn BotMatch_GetFlag(bs: *mut bot_state_t, match_: *mut bot
         return;
     }
     //
-    trap_BotMatchVariable(match_ as *mut c_void, NETNAME, netname.as_mut_ptr(), netname.len() as c_int);
+    trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
     //
     client = FindClientByName(netname.as_mut_ptr());
     //
@@ -890,7 +859,7 @@ pub unsafe extern "C" fn BotMatch_AttackEnemyBase(bs: *mut bot_state_t, match_: 
         return;
     }
     //
-    trap_BotMatchVariable(match_ as *mut c_void, NETNAME, netname.as_mut_ptr(), netname.len() as c_int);
+    trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
     //
     client = FindClientByName(netname.as_mut_ptr());
     //
@@ -932,7 +901,7 @@ pub unsafe extern "C" fn BotMatch_Harvest(bs: *mut bot_state_t, match_: *mut bot
         return;
     }
     //
-    trap_BotMatchVariable(match_ as *mut c_void, NETNAME, netname.as_mut_ptr(), netname.len() as c_int);
+    trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
     //
     client = FindClientByName(netname.as_mut_ptr());
     //
@@ -982,7 +951,7 @@ pub unsafe extern "C" fn BotMatch_RushBase(bs: *mut bot_state_t, match_: *mut bo
         return;
     }
     //
-    trap_BotMatchVariable(match_ as *mut c_void, NETNAME, netname.as_mut_ptr(), netname.len() as c_int);
+    trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
     //
     client = FindClientByName(netname.as_mut_ptr());
     //
@@ -1016,7 +985,7 @@ pub unsafe extern "C" fn BotMatch_TaskPreference(bs: *mut bot_state_t, match_: *
         return;
     }
 
-    trap_BotMatchVariable(match_ as *mut c_void, NETNAME, teammatename.as_mut_ptr(), teammatename.len() as c_int);
+    trap_BotMatchVariable(&mut *match_, NETNAME, &mut teammatename);
     teammate = ClientFromName(teammatename.as_mut_ptr());
     if teammate < 0 {
         return;
@@ -1064,7 +1033,7 @@ pub unsafe extern "C" fn BotMatch_ReturnFlag(bs: *mut bot_state_t, match_: *mut 
         return;
     }
     //
-    trap_BotMatchVariable(match_ as *mut c_void, NETNAME, netname.as_mut_ptr(), netname.len() as c_int);
+    trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
     //
     client = FindClientByName(netname.as_mut_ptr());
     //
@@ -1091,7 +1060,7 @@ pub unsafe extern "C" fn BotMatch_JoinSubteam(bs: *mut bot_state_t, match_: *mut
     let mut teammate = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let client: c_int;
-    let m = match_ as *mut c_void;
+    let m = match_;
 
     if TeamPlayIsOn() == 0 {
         return;
@@ -1101,12 +1070,12 @@ pub unsafe extern "C" fn BotMatch_JoinSubteam(bs: *mut bot_state_t, match_: *mut
         return;
     }
     //get the sub team name
-    trap_BotMatchVariable(m, TEAMNAME, teammate.as_mut_ptr(), teammate.len() as c_int);
+    trap_BotMatchVariable(&mut *m, TEAMNAME, &mut teammate);
     //set the sub team name
     strncpy((*bs).subteam.as_mut_ptr(), teammate.as_ptr(), 32);
     (*bs).subteam[31] = 0;
     //
-    trap_BotMatchVariable(m, NETNAME, netname.as_mut_ptr(), netname.len() as c_int);
+    trap_BotMatchVariable(&mut *m, NETNAME, &mut netname);
     botai_initial_chat!(bs, s!("joinedteam"), teammate.as_mut_ptr(), null_mut::<c_char>());
     client = ClientFromName(netname.as_mut_ptr());
     trap_BotEnterChat((*bs).cs, client, CHAT_TELL);
@@ -1131,7 +1100,7 @@ pub unsafe extern "C" fn BotMatch_LeaveSubteam(bs: *mut bot_state_t, match_: *mu
     //
     if strlen((*bs).subteam.as_ptr()) != 0 {
         botai_initial_chat!(bs, s!("leftteam"), (*bs).subteam.as_mut_ptr(), null_mut::<c_char>());
-        trap_BotMatchVariable(match_ as *mut c_void, NETNAME, netname.as_mut_ptr(), netname.len() as c_int);
+        trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
         client = ClientFromName(netname.as_mut_ptr());
         trap_BotEnterChat((*bs).cs, client, CHAT_TELL);
     } //end if
@@ -1172,16 +1141,16 @@ pub unsafe extern "C" fn BotMatch_CheckPoint(bs: *mut bot_state_t, match_: *mut 
     let mut netname = [0 as c_char; MAX_MESSAGE_SIZE as usize];
     let mut position: vec3_t = [0.0; 3];
     let mut cp: *mut bot_waypoint_t;
-    let m = match_ as *mut c_void;
+    let m = match_;
 
     if TeamPlayIsOn() == 0 {
         return;
     }
     //
-    trap_BotMatchVariable(m, POSITION, buf.as_mut_ptr(), MAX_MESSAGE_SIZE);
+    trap_BotMatchVariable(&mut *m, POSITION, &mut buf);
     VectorClear(position.as_mut_ptr());
     //
-    trap_BotMatchVariable(m, NETNAME, netname.as_mut_ptr(), netname.len() as c_int);
+    trap_BotMatchVariable(&mut *m, NETNAME, &mut netname);
     client = ClientFromName(netname.as_mut_ptr());
     //BotGPSToPosition(buf, position);
     sscanf(
@@ -1201,7 +1170,7 @@ pub unsafe extern "C" fn BotMatch_CheckPoint(bs: *mut bot_state_t, match_: *mut 
         return;
     }
     //
-    trap_BotMatchVariable(m, NAME, buf.as_mut_ptr(), MAX_MESSAGE_SIZE);
+    trap_BotMatchVariable(&mut *m, NAME, &mut buf);
     //check if there already exists a checkpoint with this name
     cp = BotFindWayPoint((*bs).checkpoints, buf.as_mut_ptr());
     if !cp.is_null() {
@@ -1266,7 +1235,7 @@ pub unsafe extern "C" fn BotMatch_FormationSpace(bs: *mut bot_state_t, match_: *
         return;
     }
     //
-    trap_BotMatchVariable(match_ as *mut c_void, NUMBER, buf.as_mut_ptr(), MAX_MESSAGE_SIZE);
+    trap_BotMatchVariable(&mut *match_, NUMBER, &mut buf);
     //if it's the distance in feet
     if (*match_).subtype & ST_FEET != 0 {
         space = (0.3048 * 32.0 * atof(buf.as_ptr())) as f32;
@@ -1298,7 +1267,7 @@ pub unsafe extern "C" fn BotMatch_Dismiss(bs: *mut bot_state_t, match_: *mut bot
     if BotAddressedToBot(bs, match_) == 0 {
         return;
     }
-    trap_BotMatchVariable(match_ as *mut c_void, NETNAME, netname.as_mut_ptr(), netname.len() as c_int);
+    trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
     client = ClientFromName(netname.as_mut_ptr());
     //
     (*bs).decisionmaker = client;
@@ -1328,9 +1297,9 @@ pub unsafe extern "C" fn BotMatch_Suicide(bs: *mut bot_state_t, match_: *mut bot
         return;
     }
     //
-    trap_EA_Command((*bs).client, s!("kill"));
+    trap_EA_Command((*bs).client, cs(s!("kill")));
     //
-    trap_BotMatchVariable(match_ as *mut c_void, NETNAME, netname.as_mut_ptr(), netname.len() as c_int);
+    trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
     client = ClientFromName(netname.as_mut_ptr());
     //
     BotVoiceChat(bs, client, VOICECHAT_TAUNT as *mut c_char);
@@ -1352,7 +1321,7 @@ pub unsafe extern "C" fn BotMatch_StartTeamLeaderShip(bs: *mut bot_state_t, matc
     //if chats for him or herself
     if (*match_).subtype & ST_I != 0 {
         //get the team mate that will be the team leader
-        trap_BotMatchVariable(match_ as *mut c_void, NETNAME, teammate.as_mut_ptr(), teammate.len() as c_int);
+        trap_BotMatchVariable(&mut *match_, NETNAME, &mut teammate);
         strncpy((*bs).teamleader.as_mut_ptr(), teammate.as_ptr(), 32);
         // bs->teamleader[sizeof(bs->teamleader)] = '\0': one past the array,
         // the byte after it in the bot state (see the module comment)
@@ -1361,7 +1330,7 @@ pub unsafe extern "C" fn BotMatch_StartTeamLeaderShip(bs: *mut bot_state_t, matc
     //chats for someone else
     else {
         //get the team mate that will be the team leader
-        trap_BotMatchVariable(match_ as *mut c_void, TEAMMATE, teammate.as_mut_ptr(), teammate.len() as c_int);
+        trap_BotMatchVariable(&mut *match_, TEAMMATE, &mut teammate);
         client = FindClientByName(teammate.as_mut_ptr());
         if client >= 0 {
             ClientName(client, (*bs).teamleader.as_mut_ptr(), 32);
@@ -1383,10 +1352,10 @@ pub unsafe extern "C" fn BotMatch_StopTeamLeaderShip(bs: *mut bot_state_t, match
         return;
     }
     //get the team mate that stops being the team leader
-    trap_BotMatchVariable(match_ as *mut c_void, TEAMMATE, teammate.as_mut_ptr(), teammate.len() as c_int);
+    trap_BotMatchVariable(&mut *match_, TEAMMATE, &mut teammate);
     //if chats for him or herself
     if (*match_).subtype & ST_I != 0 {
-        trap_BotMatchVariable(match_ as *mut c_void, NETNAME, netname.as_mut_ptr(), netname.len() as c_int);
+        trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
         client = FindClientByName(netname.as_mut_ptr());
     }
     //chats for someone else
@@ -1420,7 +1389,7 @@ pub unsafe extern "C" fn BotMatch_WhoIsTeamLeader(bs: *mut bot_state_t, _match: 
     ClientName((*bs).client, netname.as_mut_ptr(), netname.len() as c_int);
     //if this bot IS the team leader
     if Q_stricmp(netname.as_ptr(), (*bs).teamleader.as_ptr()) == 0 {
-        trap_EA_SayTeam((*bs).client, s!("I'm the team leader\n"));
+        trap_EA_SayTeam((*bs).client, cs(s!("I'm the team leader\n")));
     }
 }
 
@@ -1449,11 +1418,11 @@ pub unsafe extern "C" fn BotMatch_WhatAreYouDoing(bs: *mut bot_state_t, match_: 
             botai_initial_chat!(bs, s!("accompanying"), netname.as_mut_ptr(), null_mut::<c_char>());
         }
         LTG_DEFENDKEYAREA => {
-            trap_BotGoalName((*bs).teamgoal.number, goalname.as_mut_ptr(), goalname.len() as c_int);
+            trap_BotGoalName((*bs).teamgoal.number, &mut goalname);
             botai_initial_chat!(bs, s!("defending"), goalname.as_mut_ptr(), null_mut::<c_char>());
         }
         LTG_GETITEM => {
-            trap_BotGoalName((*bs).teamgoal.number, goalname.as_mut_ptr(), goalname.len() as c_int);
+            trap_BotGoalName((*bs).teamgoal.number, &mut goalname);
             botai_initial_chat!(bs, s!("gettingitem"), goalname.as_mut_ptr(), null_mut::<c_char>());
         }
         LTG_KILL => {
@@ -1488,7 +1457,7 @@ pub unsafe extern "C" fn BotMatch_WhatAreYouDoing(bs: *mut bot_state_t, match_: 
         }
     }
     //chat what the bot is doing
-    trap_BotMatchVariable(match_ as *mut c_void, NETNAME, netname.as_mut_ptr(), netname.len() as c_int);
+    trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
     client = ClientFromName(netname.as_mut_ptr());
     trap_BotEnterChat((*bs).cs, client, CHAT_TELL);
 }
@@ -1525,8 +1494,8 @@ pub unsafe extern "C" fn BotNearestVisibleItem(bs: *mut bot_state_t, itemname: *
     bestdist = 999999.0;
     i = -1;
     loop {
-        i = trap_BotGetLevelItemGoal(i, itemname, &mut tmpgoal as *mut bot_goal_t as *mut c_void);
-        trap_BotGoalName(tmpgoal.number, name.as_mut_ptr(), name.len() as c_int);
+        i = trap_BotGetLevelItemGoal(i, cs(itemname), &mut tmpgoal);
+        trap_BotGoalName(tmpgoal.number, &mut name);
         if Q_stricmp(itemname, name.as_ptr()) == 0 {
             VectorSubtract(tmpgoal.origin.as_ptr(), (*bs).origin.as_ptr(), dir.as_mut_ptr());
             dist = VectorLength(dir.as_ptr());
@@ -1637,8 +1606,8 @@ pub unsafe extern "C" fn BotMatch_WhereAreYou(bs: *mut bot_state_t, match_: *mut
             obelisk_areas()
         };
         if let Some((redarea, bluearea)) = bases {
-            redtt = trap_AAS_AreaTravelTimeToGoalArea((*bs).areanum, (*bs).origin.as_mut_ptr(), redarea, TFL_DEFAULT);
-            bluett = trap_AAS_AreaTravelTimeToGoalArea((*bs).areanum, (*bs).origin.as_mut_ptr(), bluearea, TFL_DEFAULT);
+            redtt = trap_AAS_AreaTravelTimeToGoalArea((*bs).areanum, &(*bs).origin, redarea, TFL_DEFAULT);
+            bluett = trap_AAS_AreaTravelTimeToGoalArea((*bs).areanum, &(*bs).origin, bluearea, TFL_DEFAULT);
             if (redtt as f64) < redtt.wrapping_add(bluett) as f64 * 0.4 {
                 botai_initial_chat!(bs, s!("teamlocation"), item, s!("red"), null_mut::<c_char>());
             } else if (bluett as f64) < redtt.wrapping_add(bluett) as f64 * 0.4 {
@@ -1649,7 +1618,7 @@ pub unsafe extern "C" fn BotMatch_WhereAreYou(bs: *mut bot_state_t, match_: *mut
         } else {
             botai_initial_chat!(bs, s!("location"), item, null_mut::<c_char>());
         }
-        trap_BotMatchVariable(match_ as *mut c_void, NETNAME, netname.as_mut_ptr(), netname.len() as c_int);
+        trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
         client = ClientFromName(netname.as_mut_ptr());
         trap_BotEnterChat((*bs).cs, client, CHAT_TELL);
     }
@@ -1693,7 +1662,7 @@ pub unsafe extern "C" fn BotMatch_LeadTheWay(bs: *mut bot_state_t, match_: *mut 
     //if someone asks for someone else
     if (*match_).subtype & ST_SOMEONE != 0 {
         //get the team mate name
-        trap_BotMatchVariable(match_ as *mut c_void, TEAMMATE, teammate.as_mut_ptr(), teammate.len() as c_int);
+        trap_BotMatchVariable(&mut *match_, TEAMMATE, &mut teammate);
         client = FindClientByName(teammate.as_mut_ptr());
         //if this is the bot self
         if client == (*bs).client {
@@ -1706,7 +1675,7 @@ pub unsafe extern "C" fn BotMatch_LeadTheWay(bs: *mut bot_state_t, match_: *mut 
         }
     } else {
         //get the netname
-        trap_BotMatchVariable(match_ as *mut c_void, NETNAME, netname.as_mut_ptr(), netname.len() as c_int);
+        trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
         client = ClientFromName(netname.as_mut_ptr());
         other = qfalse as c_int;
     }
@@ -1765,12 +1734,12 @@ pub unsafe extern "C" fn BotMatch_Kill(bs: *mut bot_state_t, match_: *mut bot_ma
         return;
     }
 
-    trap_BotMatchVariable(match_ as *mut c_void, ENEMY, enemy.as_mut_ptr(), enemy.len() as c_int);
+    trap_BotMatchVariable(&mut *match_, ENEMY, &mut enemy);
     //
     client = FindEnemyByName(bs, enemy.as_mut_ptr());
     if client < 0 {
         botai_initial_chat!(bs, s!("whois"), enemy.as_mut_ptr(), null_mut::<c_char>());
-        trap_BotMatchVariable(match_ as *mut c_void, NETNAME, netname.as_mut_ptr(), netname.len() as c_int);
+        trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
         client = ClientFromName(netname.as_mut_ptr());
         trap_BotEnterChat((*bs).cs, client, CHAT_TELL);
         return;
@@ -1794,21 +1763,21 @@ BotMatch_CTF
 pub unsafe extern "C" fn BotMatch_CTF(bs: *mut bot_state_t, match_: *mut bot_match_t) {
     let mut flag = [0 as c_char; 128];
     let mut netname = [0 as c_char; MAX_NETNAME as usize];
-    let m = match_ as *mut c_void;
+    let m = match_;
 
     if gametype == GT_CTF {
-        trap_BotMatchVariable(m, FLAG, flag.as_mut_ptr(), flag.len() as c_int);
+        trap_BotMatchVariable(&mut *m, FLAG, &mut flag);
         if (*match_).subtype & ST_GOTFLAG != 0 {
             if Q_stricmp(flag.as_ptr(), c!("red")) == 0 {
                 (*bs).redflagstatus = 1;
                 if BotTeam(bs) == TEAM_BLUE {
-                    trap_BotMatchVariable(m, NETNAME, netname.as_mut_ptr(), netname.len() as c_int);
+                    trap_BotMatchVariable(&mut *m, NETNAME, &mut netname);
                     (*bs).flagcarrier = ClientFromName(netname.as_mut_ptr());
                 }
             } else {
                 (*bs).blueflagstatus = 1;
                 if BotTeam(bs) == TEAM_RED {
-                    trap_BotMatchVariable(m, NETNAME, netname.as_mut_ptr(), netname.len() as c_int);
+                    trap_BotMatchVariable(&mut *m, NETNAME, &mut netname);
                     (*bs).flagcarrier = ClientFromName(netname.as_mut_ptr());
                 }
             }
@@ -1829,7 +1798,7 @@ pub unsafe extern "C" fn BotMatch_CTF(bs: *mut bot_state_t, match_: *mut bot_mat
         }
     } else if cfg!(missionpack) && gametype == GT_1FCTF {
         if (*match_).subtype & ST_1FCTFGOTFLAG != 0 {
-            trap_BotMatchVariable(m, NETNAME, netname.as_mut_ptr(), netname.len() as c_int);
+            trap_BotMatchVariable(&mut *m, NETNAME, &mut netname);
             (*bs).flagcarrier = ClientFromName(netname.as_mut_ptr());
         }
     }
@@ -1839,7 +1808,7 @@ pub unsafe extern "C" fn BotMatch_EnterGame(_bs: *mut bot_state_t, match_: *mut 
     let client: c_int;
     let mut netname = [0 as c_char; MAX_NETNAME as usize];
 
-    trap_BotMatchVariable(match_ as *mut c_void, NETNAME, netname.as_mut_ptr(), netname.len() as c_int);
+    trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
     client = FindClientByName(netname.as_mut_ptr());
     if client >= 0 {
         notleader[client as usize] = qfalse as c_int;
@@ -1853,7 +1822,7 @@ pub unsafe extern "C" fn BotMatch_NewLeader(bs: *mut bot_state_t, match_: *mut b
     let client: c_int;
     let mut netname = [0 as c_char; MAX_NETNAME as usize];
 
-    trap_BotMatchVariable(match_ as *mut c_void, NETNAME, netname.as_mut_ptr(), netname.len() as c_int);
+    trap_BotMatchVariable(&mut *match_, NETNAME, &mut netname);
     client = FindClientByName(netname.as_mut_ptr());
     if BotSameTeam(bs, client) == 0 {
         return;
@@ -1873,11 +1842,7 @@ pub unsafe extern "C" fn BotMatchMessage(bs: *mut bot_state_t, message: *mut c_c
 
     match_.type_ = 0;
     //if it is an unknown message
-    if trap_BotFindMatch(
-        message,
-        m as *mut c_void,
-        (MTCONTEXT_MISC | MTCONTEXT_INITIALTEAMCHAT | MTCONTEXT_CTF) as c_ulong,
-    ) == 0
+    if trap_BotFindMatch(cs(message), &mut *m, (MTCONTEXT_MISC | MTCONTEXT_INITIALTEAMCHAT | MTCONTEXT_CTF) as c_ulong) == 0
     {
         return qfalse as c_int;
     }
@@ -1951,11 +1916,11 @@ pub unsafe extern "C" fn BotMatchMessage(bs: *mut bot_state_t, message: *mut c_c
         }
         MSG_CREATENEWFORMATION => {
             //start the creation of a new formation
-            trap_EA_SayTeam((*bs).client, s!("the part of my brain to create formations has been damaged"));
+            trap_EA_SayTeam((*bs).client, cs(s!("the part of my brain to create formations has been damaged")));
         }
         MSG_FORMATIONPOSITION => {
             //tell someone his/her position in the formation
-            trap_EA_SayTeam((*bs).client, s!("the part of my brain to create formations has been damaged"));
+            trap_EA_SayTeam((*bs).client, cs(s!("the part of my brain to create formations has been damaged")));
         }
         MSG_FORMATIONSPACE => {
             //set the formation space

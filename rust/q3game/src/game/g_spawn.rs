@@ -464,7 +464,7 @@ pub unsafe extern "C" fn G_ParseSpawnVars() -> qboolean {
     level.numSpawnVarChars = 0;
 
     // parse the opening brace
-    if trap_GetEntityToken(com_token.as_mut_ptr(), size_of_val(&com_token) as c_int) == 0 {
+    if !trap_GetEntityToken(&mut com_token) {
         // end of spawn string
         return qfalse;
     }
@@ -475,7 +475,7 @@ pub unsafe extern "C" fn G_ParseSpawnVars() -> qboolean {
     // go through all the key / value pairs
     loop {
         // parse key
-        if trap_GetEntityToken(keyname.as_mut_ptr(), size_of_val(&keyname) as c_int) == 0 {
+        if !trap_GetEntityToken(&mut keyname) {
             g_error!(c!("G_ParseSpawnVars: EOF without closing brace"));
         }
 
@@ -484,7 +484,7 @@ pub unsafe extern "C" fn G_ParseSpawnVars() -> qboolean {
         }
 
         // parse value
-        if trap_GetEntityToken(com_token.as_mut_ptr(), size_of_val(&com_token) as c_int) == 0 {
+        if !trap_GetEntityToken(&mut com_token) {
             g_error!(c!("G_ParseSpawnVars: EOF without closing brace"));
         }
 
@@ -519,40 +519,40 @@ pub unsafe extern "C" fn SP_worldspawn() {
     }
 
     // make some data visible to connecting client
-    trap_SetConfigstring(CS_GAME_VERSION as c_int, GAME_VERSION.as_ptr() as *const c_char);
+    trap_SetConfigstring(CS_GAME_VERSION as c_int, cs(GAME_VERSION.as_ptr() as *const c_char));
 
-    trap_SetConfigstring(CS_LEVEL_START_TIME as c_int, va!(c!("%i"), level.startTime));
+    trap_SetConfigstring(CS_LEVEL_START_TIME as c_int, cs(va!(c!("%i"), level.startTime)));
 
     G_SpawnString(c!("music"), c!(""), &mut s);
-    trap_SetConfigstring(CS_MUSIC as c_int, s);
+    trap_SetConfigstring(CS_MUSIC as c_int, cs(s));
 
     G_SpawnString(c!("message"), c!(""), &mut s);
-    trap_SetConfigstring(CS_MESSAGE as c_int, s); // map specific message
+    trap_SetConfigstring(CS_MESSAGE as c_int, cs(s)); // map specific message
 
-    trap_SetConfigstring(CS_MOTD as c_int, addr_of!(g_motd.string) as *const c_char); // message of the day
+    trap_SetConfigstring(CS_MOTD as c_int, cs(g_motd.string.as_ptr())); // message of the day
 
     G_SpawnString(c!("gravity"), c!("800"), &mut s);
-    trap_Cvar_Set(c!("g_gravity"), s);
+    trap_Cvar_Set(c"g_gravity", cs(s));
 
     G_SpawnString(c!("enableDust"), c!("0"), &mut s);
-    trap_Cvar_Set(c!("g_enableDust"), s);
+    trap_Cvar_Set(c"g_enableDust", cs(s));
 
     G_SpawnString(c!("enableBreath"), c!("0"), &mut s);
-    trap_Cvar_Set(c!("g_enableBreath"), s);
+    trap_Cvar_Set(c"g_enableBreath", cs(s));
 
     let world = (addr_of_mut!(g_entities) as *mut gentity_t).add(ENTITYNUM_WORLD as usize);
     (*world).s.number = ENTITYNUM_WORLD;
     (*world).classname = c!("worldspawn") as *mut c_char;
 
     // see if we want a warmup time
-    trap_SetConfigstring(CS_WARMUP as c_int, c!(""));
+    trap_SetConfigstring(CS_WARMUP as c_int, c"");
     if g_restarted.integer != 0 {
-        trap_Cvar_Set(c!("g_restarted"), c!("0"));
+        trap_Cvar_Set(c"g_restarted", c"0");
         level.warmupTime = 0;
     } else if g_doWarmup.integer != 0 {
         // Turn it on
         level.warmupTime = -1;
-        trap_SetConfigstring(CS_WARMUP as c_int, va!(c!("%i"), level.warmupTime));
+        trap_SetConfigstring(CS_WARMUP as c_int, cs(va!(c!("%i"), level.warmupTime)));
         g_logprintf!(c!("Warmup:\n"));
     }
 }

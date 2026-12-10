@@ -42,7 +42,7 @@ pub unsafe extern "C" fn Use_Target_Give(ent: *mut gentity_t, _other: *mut genti
 
         // make sure it isn't going to respawn or show any events
         (*t).nextthink = 0;
-        trap_UnlinkEntity(t);
+        trap_UnlinkEntity(&mut *t);
     }
 }
 
@@ -133,10 +133,7 @@ If "private", only the activator gets the message.  If no checks, all clients ge
 */
 pub unsafe extern "C" fn Use_Target_Print(ent: *mut gentity_t, _other: *mut gentity_t, activator: *mut gentity_t) {
     if !(*activator).client.is_null() && ((*ent).spawnflags & 4) != 0 {
-        trap_SendServerCommand(
-            activator.offset_from(g_ent(0)) as c_int,
-            va!(c!("cp \"%s\""), (*ent).message),
-        );
+        trap_SendServerCommand(activator.offset_from(g_ent(0)) as c_int, cs(va!(c!("cp \"%s\""), (*ent).message)));
         return;
     }
 
@@ -150,7 +147,7 @@ pub unsafe extern "C" fn Use_Target_Print(ent: *mut gentity_t, _other: *mut gent
         return;
     }
 
-    trap_SendServerCommand(-1, va!(c!("cp \"%s\""), (*ent).message));
+    trap_SendServerCommand(-1, cs(va!(c!("cp \"%s\""), (*ent).message)));
 }
 
 pub unsafe extern "C" fn SP_target_print(ent: *mut gentity_t) {
@@ -236,7 +233,7 @@ pub unsafe extern "C" fn SP_target_speaker(ent: *mut gentity_t) {
 
     // must link the entity so we get areas and clusters so
     // the server can determine who to send updates to
-    trap_LinkEntity(ent);
+    trap_LinkEntity(&mut *ent);
 }
 
 //==========================================================
@@ -246,7 +243,7 @@ When triggered, fires a laser.  You can either set a target or a direction.
 */
 pub unsafe extern "C" fn target_laser_think(self_: *mut gentity_t) {
     let mut end: vec3_t = [0.0; 3];
-    let mut tr: trace_t = core::mem::zeroed();
+    let mut tr: trace_t;
     let mut point: vec3_t = [0.0; 3];
 
     // if pointed at another entity, set movedir to point at it
@@ -266,15 +263,7 @@ pub unsafe extern "C" fn target_laser_think(self_: *mut gentity_t) {
     // fire forward and see what we hit
     VectorMA((*self_).s.origin.as_ptr(), 2048.0, (*self_).movedir.as_ptr(), end.as_mut_ptr());
 
-    trap_Trace(
-        &mut tr,
-        (*self_).s.origin.as_ptr(),
-        null(),
-        null(),
-        end.as_ptr(),
-        (*self_).s.number,
-        CONTENTS_SOLID | CONTENTS_BODY | CONTENTS_CORPSE,
-    );
+    tr = trap_Trace(&(*self_).s.origin, None, None, &end, (*self_).s.number, CONTENTS_SOLID | CONTENTS_BODY | CONTENTS_CORPSE);
 
     if tr.entityNum != 0 {
         // hurt it if we can
@@ -292,7 +281,7 @@ pub unsafe extern "C" fn target_laser_think(self_: *mut gentity_t) {
 
     VectorCopy(tr.endpos.as_ptr(), (*self_).s.origin2.as_mut_ptr());
 
-    trap_LinkEntity(self_);
+    trap_LinkEntity(&mut *self_);
     (*self_).nextthink = level.time.wrapping_add(FRAMETIME);
 }
 
@@ -304,7 +293,7 @@ pub unsafe extern "C" fn target_laser_on(self_: *mut gentity_t) {
 }
 
 pub unsafe extern "C" fn target_laser_off(self_: *mut gentity_t) {
-    trap_UnlinkEntity(self_);
+    trap_UnlinkEntity(&mut *self_);
     (*self_).nextthink = 0;
 }
 
@@ -459,7 +448,7 @@ unsafe extern "C" fn target_location_linkup(mut ent: *mut gentity_t) {
 
     level.locationHead = null_mut();
 
-    trap_SetConfigstring(CS_LOCATIONS, c!("unknown"));
+    trap_SetConfigstring(CS_LOCATIONS, c"unknown");
 
     i = 0;
     ent = g_ent(0);
@@ -468,7 +457,7 @@ unsafe extern "C" fn target_location_linkup(mut ent: *mut gentity_t) {
         if !(*ent).classname.is_null() && Q_stricmp((*ent).classname, c!("target_location")) == 0 {
             // lets overload some variables!
             (*ent).health = n; // use for location marking
-            trap_SetConfigstring(CS_LOCATIONS + n, (*ent).message);
+            trap_SetConfigstring(CS_LOCATIONS + n, ocs((*ent).message));
             n += 1;
             (*ent).nextTrain = level.locationHead;
             level.locationHead = ent;

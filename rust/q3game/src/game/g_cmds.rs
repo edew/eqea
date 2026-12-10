@@ -105,16 +105,13 @@ pub unsafe extern "C" fn DeathmatchScoreboardMessage(ent: *mut gentity_t) {
         i += 1;
     }
 
-    trap_SendServerCommand(
-        ent_num(ent),
-        va!(
+    trap_SendServerCommand(ent_num(ent), cs(va!(
             c!("scores %i %i %i%s"),
             i,
             level.teamScores[TEAM_RED as usize],
             level.teamScores[TEAM_BLUE as usize],
             string.as_ptr(),
-        ),
-    );
+        )));
 }
 
 /*
@@ -135,11 +132,11 @@ CheatsOk
 */
 pub unsafe extern "C" fn CheatsOk(ent: *mut gentity_t) -> qboolean {
     if g_cheats.integer == 0 {
-        trap_SendServerCommand(ent_num(ent), va!(c!("print \"Cheats are not enabled on this server.\n\"")));
+        trap_SendServerCommand(ent_num(ent), cs(va!(c!("print \"Cheats are not enabled on this server.\n\""))));
         return qfalse;
     }
     if (*ent).health <= 0 {
-        trap_SendServerCommand(ent_num(ent), va!(c!("print \"You must be alive to use this command.\n\"")));
+        trap_SendServerCommand(ent_num(ent), cs(va!(c!("print \"You must be alive to use this command.\n\""))));
         return qfalse;
     }
     qtrue
@@ -164,7 +161,7 @@ pub unsafe extern "C" fn ConcatArgs(start: c_int) -> *mut c_char {
     c = trap_Argc();
     i = start;
     while i < c {
-        trap_Argv(i, arg.as_mut_ptr(), size_of_val(&arg) as c_int);
+        trap_Argv(i, &mut arg);
         tlen = strlen(arg.as_ptr()) as c_int;
         if len + tlen >= MAX_STRING_CHARS - 1 {
             break;
@@ -230,13 +227,13 @@ pub unsafe extern "C" fn ClientNumberFromString(to: *mut gentity_t, s: *mut c_ch
     if *s >= b'0' as c_char && *s <= b'9' as c_char {
         idnum = atoi(s);
         if idnum < 0 || idnum >= level.maxclients {
-            trap_SendServerCommand(ent_num(to), va!(c!("print \"Bad client slot: %i\n\""), idnum));
+            trap_SendServerCommand(ent_num(to), cs(va!(c!("print \"Bad client slot: %i\n\""), idnum)));
             return -1;
         }
 
         cl = level.clients.offset(idnum as isize);
         if (*cl).pers.connected != CON_CONNECTED {
-            trap_SendServerCommand(ent_num(to), va!(c!("print \"Client %i is not active\n\""), idnum));
+            trap_SendServerCommand(ent_num(to), cs(va!(c!("print \"Client %i is not active\n\""), idnum)));
             return -1;
         }
         return idnum;
@@ -257,7 +254,7 @@ pub unsafe extern "C" fn ClientNumberFromString(to: *mut gentity_t, s: *mut c_ch
         cl = cl.add(1);
     }
 
-    trap_SendServerCommand(ent_num(to), va!(c!("print \"User %s is not on the server\n\""), s));
+    trap_SendServerCommand(ent_num(to), cs(va!(c!("print \"User %s is not on the server\n\""), s)));
     -1
 }
 
@@ -387,7 +384,7 @@ pub unsafe extern "C" fn Cmd_God_f(ent: *mut gentity_t) {
         msg = c!("godmode ON\n");
     }
 
-    trap_SendServerCommand(ent_num(ent), va!(c!("print \"%s\""), msg));
+    trap_SendServerCommand(ent_num(ent), cs(va!(c!("print \"%s\""), msg)));
 }
 
 /*
@@ -413,7 +410,7 @@ pub unsafe extern "C" fn Cmd_Notarget_f(ent: *mut gentity_t) {
         msg = c!("notarget ON\n");
     }
 
-    trap_SendServerCommand(ent_num(ent), va!(c!("print \"%s\""), msg));
+    trap_SendServerCommand(ent_num(ent), cs(va!(c!("print \"%s\""), msg)));
 }
 
 /*
@@ -437,7 +434,7 @@ pub unsafe extern "C" fn Cmd_Noclip_f(ent: *mut gentity_t) {
     }
     (*(*ent).client).noclip = ((*(*ent).client).noclip == 0) as qboolean;
 
-    trap_SendServerCommand(ent_num(ent), va!(c!("print \"%s\""), msg));
+    trap_SendServerCommand(ent_num(ent), cs(va!(c!("print \"%s\""), msg)));
 }
 
 /*
@@ -457,12 +454,12 @@ pub unsafe extern "C" fn Cmd_LevelShot_f(ent: *mut gentity_t) {
 
     // doesn't work in single player
     if g_gametype.integer != 0 {
-        trap_SendServerCommand(ent_num(ent), c!("print \"Must be in g_gametype 0 for levelshot\n\""));
+        trap_SendServerCommand(ent_num(ent), c"print \"Must be in g_gametype 0 for levelshot\n\"");
         return;
     }
 
     BeginIntermission();
-    trap_SendServerCommand(ent_num(ent), c!("clientLevelShot"));
+    trap_SendServerCommand(ent_num(ent), c"clientLevelShot");
 }
 
 /*
@@ -484,12 +481,12 @@ pub unsafe extern "C" fn Cmd_TeamTask_f(ent: *mut gentity_t) {
     if trap_Argc() != 2 {
         return;
     }
-    trap_Argv(1, arg.as_mut_ptr(), size_of_val(&arg) as c_int);
+    trap_Argv(1, &mut arg);
     task = atoi(arg.as_ptr());
 
-    trap_GetUserinfo(client, userinfo.as_mut_ptr(), size_of_val(&userinfo) as c_int);
+    trap_GetUserinfo(client, &mut userinfo);
     Info_SetValueForKey(userinfo.as_mut_ptr(), c!("teamtask"), va!(c!("%d"), task));
-    trap_SetUserinfo(client, userinfo.as_ptr());
+    trap_SetUserinfo(client, cs(userinfo.as_ptr()));
     ClientUserinfoChanged(client);
 }
 
@@ -520,13 +517,13 @@ Let everyone know about a team change
 */
 pub unsafe extern "C" fn BroadcastTeamChange(client: *mut gclient_t, oldTeam: c_int) {
     if (*client).sess.sessionTeam == TEAM_RED {
-        trap_SendServerCommand(-1, va!(c!("cp \"%s^7 joined the red team.\n\""), (*client).pers.netname.as_ptr()));
+        trap_SendServerCommand(-1, cs(va!(c!("cp \"%s^7 joined the red team.\n\""), (*client).pers.netname.as_ptr())));
     } else if (*client).sess.sessionTeam == TEAM_BLUE {
-        trap_SendServerCommand(-1, va!(c!("cp \"%s^7 joined the blue team.\n\""), (*client).pers.netname.as_ptr()));
+        trap_SendServerCommand(-1, cs(va!(c!("cp \"%s^7 joined the blue team.\n\""), (*client).pers.netname.as_ptr())));
     } else if (*client).sess.sessionTeam == TEAM_SPECTATOR && oldTeam != TEAM_SPECTATOR {
-        trap_SendServerCommand(-1, va!(c!("cp \"%s^7 joined the spectators.\n\""), (*client).pers.netname.as_ptr()));
+        trap_SendServerCommand(-1, cs(va!(c!("cp \"%s^7 joined the spectators.\n\""), (*client).pers.netname.as_ptr())));
     } else if (*client).sess.sessionTeam == TEAM_FREE {
-        trap_SendServerCommand(-1, va!(c!("cp \"%s^7 joined the battle.\n\""), (*client).pers.netname.as_ptr()));
+        trap_SendServerCommand(-1, cs(va!(c!("cp \"%s^7 joined the battle.\n\""), (*client).pers.netname.as_ptr())));
     }
 }
 
@@ -586,11 +583,11 @@ pub unsafe extern "C" fn SetTeam(ent: *mut gentity_t, s: *mut c_char) {
 
             // We allow a spread of two
             if team == TEAM_RED && counts[TEAM_RED as usize] - counts[TEAM_BLUE as usize] > 1 {
-                trap_SendServerCommand((*(*ent).client).ps.clientNum, c!("cp \"Red team has too many players.\n\""));
+                trap_SendServerCommand((*(*ent).client).ps.clientNum, c"cp \"Red team has too many players.\n\"");
                 return; // ignore the request
             }
             if team == TEAM_BLUE && counts[TEAM_BLUE as usize] - counts[TEAM_RED as usize] > 1 {
-                trap_SendServerCommand((*(*ent).client).ps.clientNum, c!("cp \"Blue team has too many players.\n\""));
+                trap_SendServerCommand((*(*ent).client).ps.clientNum, c"cp \"Blue team has too many players.\n\"");
                 return; // ignore the request
             }
 
@@ -695,17 +692,17 @@ pub unsafe extern "C" fn Cmd_Team_f(ent: *mut gentity_t) {
     if trap_Argc() != 2 {
         oldTeam = (*(*ent).client).sess.sessionTeam;
         match oldTeam {
-            TEAM_BLUE => trap_SendServerCommand(ent_num(ent), c!("print \"Blue team\n\"")),
-            TEAM_RED => trap_SendServerCommand(ent_num(ent), c!("print \"Red team\n\"")),
-            TEAM_FREE => trap_SendServerCommand(ent_num(ent), c!("print \"Free team\n\"")),
-            TEAM_SPECTATOR => trap_SendServerCommand(ent_num(ent), c!("print \"Spectator team\n\"")),
+            TEAM_BLUE => trap_SendServerCommand(ent_num(ent), c"print \"Blue team\n\""),
+            TEAM_RED => trap_SendServerCommand(ent_num(ent), c"print \"Red team\n\""),
+            TEAM_FREE => trap_SendServerCommand(ent_num(ent), c"print \"Free team\n\""),
+            TEAM_SPECTATOR => trap_SendServerCommand(ent_num(ent), c"print \"Spectator team\n\""),
             _ => {}
         }
         return;
     }
 
     if (*(*ent).client).switchTeamTime > level.time {
-        trap_SendServerCommand(ent_num(ent), c!("print \"May not switch teams more than once per 5 seconds.\n\""));
+        trap_SendServerCommand(ent_num(ent), c"print \"May not switch teams more than once per 5 seconds.\n\"");
         return;
     }
 
@@ -714,7 +711,7 @@ pub unsafe extern "C" fn Cmd_Team_f(ent: *mut gentity_t) {
         (*(*ent).client).sess.losses = (*(*ent).client).sess.losses.wrapping_add(1);
     }
 
-    trap_Argv(1, s.as_mut_ptr(), size_of_val(&s) as c_int);
+    trap_Argv(1, &mut s);
 
     SetTeam(ent, s.as_mut_ptr());
 
@@ -737,7 +734,7 @@ pub unsafe extern "C" fn Cmd_Follow_f(ent: *mut gentity_t) {
         return;
     }
 
-    trap_Argv(1, arg.as_mut_ptr(), size_of_val(&arg) as c_int);
+    trap_Argv(1, &mut arg);
     i = ClientNumberFromString(ent, arg.as_mut_ptr());
     if i == -1 {
         return;
@@ -855,17 +852,14 @@ unsafe fn G_SayTo(
         return;
     }
 
-    trap_SendServerCommand(
-        ent_num(other),
-        va!(
+    trap_SendServerCommand(ent_num(other), cs(va!(
             c!("%s \"%s%c%c%s\""),
             if mode == SAY_TEAM { c!("tchat") } else { c!("chat") },
             name,
             Q_COLOR_ESCAPE as c_int,
             color,
             message,
-        ),
-    );
+        )));
 }
 
 // #define EC		"\x19"
@@ -1010,7 +1004,7 @@ unsafe fn Cmd_Tell_f(ent: *mut gentity_t) {
         return;
     }
 
-    trap_Argv(1, arg.as_mut_ptr(), size_of_val(&arg) as c_int);
+    trap_Argv(1, &mut arg);
     targetNum = atoi(arg.as_ptr());
     if targetNum < 0 || targetNum >= level.maxclients {
         return;
@@ -1069,10 +1063,7 @@ unsafe fn G_VoiceTo(ent: *mut gentity_t, other: *mut gentity_t, mode: c_int, id:
         cmd = c!("vchat");
     }
 
-    trap_SendServerCommand(
-        ent_num(other),
-        va!(c!("%s %d %d %d %s"), cmd, voiceonly, (*ent).s.number, color, id),
-    );
+    trap_SendServerCommand(ent_num(other), cs(va!(c!("%s %d %d %d %s"), cmd, voiceonly, (*ent).s.number, color, id)));
 }
 
 pub unsafe extern "C" fn G_Voice(
@@ -1144,7 +1135,7 @@ unsafe fn Cmd_VoiceTell_f(ent: *mut gentity_t, voiceonly: qboolean) {
         return;
     }
 
-    trap_Argv(1, arg.as_mut_ptr(), size_of_val(&arg) as c_int);
+    trap_Argv(1, &mut arg);
     targetNum = atoi(arg.as_ptr());
     if targetNum < 0 || targetNum >= level.maxclients {
         return;
@@ -1263,9 +1254,9 @@ pub unsafe extern "C" fn Cmd_GameCommand_f(ent: *mut gentity_t) {
     let order: c_int;
     let mut str: [c_char; MAX_TOKEN_CHARS as usize] = [0; MAX_TOKEN_CHARS as usize];
 
-    trap_Argv(1, str.as_mut_ptr(), size_of_val(&str) as c_int);
+    trap_Argv(1, &mut str);
     player = atoi(str.as_ptr());
-    trap_Argv(2, str.as_mut_ptr(), size_of_val(&str) as c_int);
+    trap_Argv(2, &mut str);
     order = atoi(str.as_ptr());
 
     if player < 0 || player >= MAX_CLIENTS {
@@ -1285,7 +1276,7 @@ Cmd_Where_f
 ==================
 */
 pub unsafe extern "C" fn Cmd_Where_f(ent: *mut gentity_t) {
-    trap_SendServerCommand(ent_num(ent), va!(c!("print \"%s\n\""), vtos((*ent).s.origin.as_ptr())));
+    trap_SendServerCommand(ent_num(ent), cs(va!(c!("print \"%s\n\""), vtos((*ent).s.origin.as_ptr()))));
 }
 
 const gameNames: [*const c_char; 8] = [
@@ -1316,29 +1307,29 @@ pub unsafe extern "C" fn Cmd_CallVote_f(ent: *mut gentity_t) {
     let voteDisplayString_size = size_of_val(&level.voteDisplayString) as c_int;
 
     if g_allowVote.integer == 0 {
-        trap_SendServerCommand(ent_num(ent), c!("print \"Voting not allowed here.\n\""));
+        trap_SendServerCommand(ent_num(ent), c"print \"Voting not allowed here.\n\"");
         return;
     }
 
     if level.voteTime != 0 {
-        trap_SendServerCommand(ent_num(ent), c!("print \"A vote is already in progress.\n\""));
+        trap_SendServerCommand(ent_num(ent), c"print \"A vote is already in progress.\n\"");
         return;
     }
     if (*(*ent).client).pers.voteCount >= MAX_VOTE_COUNT {
-        trap_SendServerCommand(ent_num(ent), c!("print \"You have called the maximum number of votes.\n\""));
+        trap_SendServerCommand(ent_num(ent), c"print \"You have called the maximum number of votes.\n\"");
         return;
     }
     if (*(*ent).client).sess.sessionTeam == TEAM_SPECTATOR {
-        trap_SendServerCommand(ent_num(ent), c!("print \"Not allowed to call a vote as spectator.\n\""));
+        trap_SendServerCommand(ent_num(ent), c"print \"Not allowed to call a vote as spectator.\n\"");
         return;
     }
 
     // make sure it is a valid command to vote on
-    trap_Argv(1, arg1_p, size_of_val(&arg1) as c_int);
-    trap_Argv(2, arg2_p, size_of_val(&arg2) as c_int);
+    trap_Argv(1, buf_mut(arg1_p, size_of_val(&arg1) as c_int));
+    trap_Argv(2, buf_mut(arg2_p, size_of_val(&arg2) as c_int));
 
     if !strchr(arg1_p, b';' as c_int).is_null() || !strchr(arg2_p, b';' as c_int).is_null() {
-        trap_SendServerCommand(ent_num(ent), c!("print \"Invalid vote string.\n\""));
+        trap_SendServerCommand(ent_num(ent), c"print \"Invalid vote string.\n\"");
         return;
     }
 
@@ -1352,22 +1343,22 @@ pub unsafe extern "C" fn Cmd_CallVote_f(ent: *mut gentity_t) {
     } else if Q_stricmp(arg1_p, c!("timelimit")) == 0 {
     } else if Q_stricmp(arg1_p, c!("fraglimit")) == 0 {
     } else {
-        trap_SendServerCommand(ent_num(ent), c!("print \"Invalid vote string.\n\""));
-        trap_SendServerCommand(ent_num(ent), c!("print \"Vote commands are: map_restart, nextmap, map <mapname>, g_gametype <n>, kick <player>, clientkick <clientnum>, g_doWarmup, timelimit <time>, fraglimit <frags>.\n\""));
+        trap_SendServerCommand(ent_num(ent), c"print \"Invalid vote string.\n\"");
+        trap_SendServerCommand(ent_num(ent), c"print \"Vote commands are: map_restart, nextmap, map <mapname>, g_gametype <n>, kick <player>, clientkick <clientnum>, g_doWarmup, timelimit <time>, fraglimit <frags>.\n\"");
         return;
     }
 
     // if there is still a vote to be executed
     if level.voteExecuteTime != 0 {
         level.voteExecuteTime = 0;
-        trap_SendConsoleCommand(EXEC_APPEND as c_int, va!(c!("%s\n"), voteString));
+        trap_SendConsoleCommand(EXEC_APPEND as c_int, cs(va!(c!("%s\n"), voteString)));
     }
 
     // special case for g_gametype, check for bad values
     if Q_stricmp(arg1_p, c!("g_gametype")) == 0 {
         i = atoi(arg2_p);
         if i == GT_SINGLE_PLAYER || i < GT_FFA || i >= GT_MAX_GAME_TYPE {
-            trap_SendServerCommand(ent_num(ent), c!("print \"Invalid gametype.\n\""));
+            trap_SendServerCommand(ent_num(ent), c"print \"Invalid gametype.\n\"");
             return;
         }
 
@@ -1378,7 +1369,7 @@ pub unsafe extern "C" fn Cmd_CallVote_f(ent: *mut gentity_t) {
         // this allows a player to change maps, but not upset the map rotation
         let mut s: [c_char; MAX_STRING_CHARS as usize] = [0; MAX_STRING_CHARS as usize];
 
-        trap_Cvar_VariableStringBuffer(c!("nextmap"), s.as_mut_ptr(), size_of_val(&s) as c_int);
+        trap_Cvar_VariableStringBuffer(c"nextmap", &mut s);
         if s[0] != 0 {
             com_sprintf!(voteString, voteString_size, c!("%s %s; set nextmap \"%s\""), arg1_p, arg2_p, s.as_ptr());
         } else {
@@ -1388,9 +1379,9 @@ pub unsafe extern "C" fn Cmd_CallVote_f(ent: *mut gentity_t) {
     } else if Q_stricmp(arg1_p, c!("nextmap")) == 0 {
         let mut s: [c_char; MAX_STRING_CHARS as usize] = [0; MAX_STRING_CHARS as usize];
 
-        trap_Cvar_VariableStringBuffer(c!("nextmap"), s.as_mut_ptr(), size_of_val(&s) as c_int);
+        trap_Cvar_VariableStringBuffer(c"nextmap", &mut s);
         if s[0] == 0 {
-            trap_SendServerCommand(ent_num(ent), c!("print \"nextmap not set.\n\""));
+            trap_SendServerCommand(ent_num(ent), c"print \"nextmap not set.\n\"");
             return;
         }
         com_sprintf!(voteString, voteString_size, c!("vstr nextmap"));
@@ -1400,7 +1391,7 @@ pub unsafe extern "C" fn Cmd_CallVote_f(ent: *mut gentity_t) {
         com_sprintf!(voteDisplayString, voteDisplayString_size, c!("%s"), voteString);
     }
 
-    trap_SendServerCommand(-1, va!(c!("print \"%s called a vote.\n\""), (*(*ent).client).pers.netname.as_ptr()));
+    trap_SendServerCommand(-1, cs(va!(c!("print \"%s called a vote.\n\""), (*(*ent).client).pers.netname.as_ptr())));
 
     // start the voting, the caller autoamtically votes yes
     level.voteTime = level.time;
@@ -1414,10 +1405,10 @@ pub unsafe extern "C" fn Cmd_CallVote_f(ent: *mut gentity_t) {
     }
     (*(*ent).client).ps.eFlags |= EF_VOTED;
 
-    trap_SetConfigstring(CS_VOTE_TIME, va!(c!("%i"), level.voteTime));
-    trap_SetConfigstring(CS_VOTE_STRING, voteDisplayString);
-    trap_SetConfigstring(CS_VOTE_YES, va!(c!("%i"), level.voteYes));
-    trap_SetConfigstring(CS_VOTE_NO, va!(c!("%i"), level.voteNo));
+    trap_SetConfigstring(CS_VOTE_TIME, cs(va!(c!("%i"), level.voteTime)));
+    trap_SetConfigstring(CS_VOTE_STRING, cs(voteDisplayString));
+    trap_SetConfigstring(CS_VOTE_YES, cs(va!(c!("%i"), level.voteYes)));
+    trap_SetConfigstring(CS_VOTE_NO, cs(va!(c!("%i"), level.voteNo)));
 }
 
 /*
@@ -1429,30 +1420,30 @@ pub unsafe extern "C" fn Cmd_Vote_f(ent: *mut gentity_t) {
     let mut msg: [c_char; 64] = [0; 64];
 
     if level.voteTime == 0 {
-        trap_SendServerCommand(ent_num(ent), c!("print \"No vote in progress.\n\""));
+        trap_SendServerCommand(ent_num(ent), c"print \"No vote in progress.\n\"");
         return;
     }
     if (*(*ent).client).ps.eFlags & EF_VOTED != 0 {
-        trap_SendServerCommand(ent_num(ent), c!("print \"Vote already cast.\n\""));
+        trap_SendServerCommand(ent_num(ent), c"print \"Vote already cast.\n\"");
         return;
     }
     if (*(*ent).client).sess.sessionTeam == TEAM_SPECTATOR {
-        trap_SendServerCommand(ent_num(ent), c!("print \"Not allowed to vote as spectator.\n\""));
+        trap_SendServerCommand(ent_num(ent), c"print \"Not allowed to vote as spectator.\n\"");
         return;
     }
 
-    trap_SendServerCommand(ent_num(ent), c!("print \"Vote cast.\n\""));
+    trap_SendServerCommand(ent_num(ent), c"print \"Vote cast.\n\"");
 
     (*(*ent).client).ps.eFlags |= EF_VOTED;
 
-    trap_Argv(1, msg.as_mut_ptr(), size_of_val(&msg) as c_int);
+    trap_Argv(1, &mut msg);
 
     if msg[0] == b'y' as c_char || msg[1] == b'Y' as c_char || msg[1] == b'1' as c_char {
         level.voteYes = level.voteYes.wrapping_add(1);
-        trap_SetConfigstring(CS_VOTE_YES, va!(c!("%i"), level.voteYes));
+        trap_SetConfigstring(CS_VOTE_YES, cs(va!(c!("%i"), level.voteYes)));
     } else {
         level.voteNo = level.voteNo.wrapping_add(1);
-        trap_SetConfigstring(CS_VOTE_NO, va!(c!("%i"), level.voteNo));
+        trap_SetConfigstring(CS_VOTE_NO, cs(va!(c!("%i"), level.voteNo)));
     }
 
     // a majority will be determined in CheckVote, which will also account
@@ -1485,25 +1476,25 @@ pub unsafe extern "C" fn Cmd_CallTeamVote_f(ent: *mut gentity_t) {
     let co = cs_offset as usize;
 
     if g_allowVote.integer == 0 {
-        trap_SendServerCommand(ent_num(ent), c!("print \"Voting not allowed here.\n\""));
+        trap_SendServerCommand(ent_num(ent), c"print \"Voting not allowed here.\n\"");
         return;
     }
 
     if level.teamVoteTime[co] != 0 {
-        trap_SendServerCommand(ent_num(ent), c!("print \"A team vote is already in progress.\n\""));
+        trap_SendServerCommand(ent_num(ent), c"print \"A team vote is already in progress.\n\"");
         return;
     }
     if (*(*ent).client).pers.teamVoteCount >= MAX_VOTE_COUNT {
-        trap_SendServerCommand(ent_num(ent), c!("print \"You have called the maximum number of team votes.\n\""));
+        trap_SendServerCommand(ent_num(ent), c"print \"You have called the maximum number of team votes.\n\"");
         return;
     }
     if (*(*ent).client).sess.sessionTeam == TEAM_SPECTATOR {
-        trap_SendServerCommand(ent_num(ent), c!("print \"Not allowed to call a vote as spectator.\n\""));
+        trap_SendServerCommand(ent_num(ent), c"print \"Not allowed to call a vote as spectator.\n\"");
         return;
     }
 
     // make sure it is a valid command to vote on
-    trap_Argv(1, arg1_p, size_of_val(&arg1) as c_int);
+    trap_Argv(1, buf_mut(arg1_p, size_of_val(&arg1) as c_int));
     arg2[0] = 0;
     i = 2;
     while i < trap_Argc() {
@@ -1514,12 +1505,12 @@ pub unsafe extern "C" fn Cmd_CallTeamVote_f(ent: *mut gentity_t) {
             }
         }
         let l = strlen(arg2_p);
-        trap_Argv(i, arg2_p.add(l), (arg2_size - l) as c_int);
+        trap_Argv(i, buf_mut(arg2_p.add(l), (arg2_size - l) as c_int));
         i += 1;
     }
 
     if !strchr(arg1_p, b';' as c_int).is_null() || !strchr(arg2_p, b';' as c_int).is_null() {
-        trap_SendServerCommand(ent_num(ent), c!("print \"Invalid vote string.\n\""));
+        trap_SendServerCommand(ent_num(ent), c"print \"Invalid vote string.\n\"");
         return;
     }
 
@@ -1541,12 +1532,12 @@ pub unsafe extern "C" fn Cmd_CallTeamVote_f(ent: *mut gentity_t) {
             if i >= 3 || arg2[i as usize] == 0 {
                 i = atoi(arg2_p);
                 if i < 0 || i >= level.maxclients {
-                    trap_SendServerCommand(ent_num(ent), va!(c!("print \"Bad client slot: %i\n\""), i));
+                    trap_SendServerCommand(ent_num(ent), cs(va!(c!("print \"Bad client slot: %i\n\""), i)));
                     return;
                 }
 
                 if (*g_ent(i)).inuse == 0 {
-                    trap_SendServerCommand(ent_num(ent), va!(c!("print \"Client %i is not active\n\""), i));
+                    trap_SendServerCommand(ent_num(ent), cs(va!(c!("print \"Client %i is not active\n\""), i)));
                     return;
                 }
             } else {
@@ -1571,15 +1562,15 @@ pub unsafe extern "C" fn Cmd_CallTeamVote_f(ent: *mut gentity_t) {
                     i += 1;
                 }
                 if i >= level.maxclients {
-                    trap_SendServerCommand(ent_num(ent), va!(c!("print \"%s is not a valid player on your team.\n\""), arg2_p));
+                    trap_SendServerCommand(ent_num(ent), cs(va!(c!("print \"%s is not a valid player on your team.\n\""), arg2_p)));
                     return;
                 }
             }
         }
         com_sprintf!(arg2_p, size_of_val(&arg2) as c_int, c!("%d"), i);
     } else {
-        trap_SendServerCommand(ent_num(ent), c!("print \"Invalid vote string.\n\""));
-        trap_SendServerCommand(ent_num(ent), c!("print \"Team vote commands are: leader <player>.\n\""));
+        trap_SendServerCommand(ent_num(ent), c"print \"Invalid vote string.\n\"");
+        trap_SendServerCommand(ent_num(ent), c"print \"Team vote commands are: leader <player>.\n\"");
         return;
     }
 
@@ -1595,7 +1586,7 @@ pub unsafe extern "C" fn Cmd_CallTeamVote_f(ent: *mut gentity_t) {
     while i < level.maxclients {
         let cl = level.clients.offset(i as isize);
         if (*cl).pers.connected != CON_DISCONNECTED && (*cl).sess.sessionTeam == team {
-            trap_SendServerCommand(i, va!(c!("print \"%s called a team vote.\n\""), (*(*ent).client).pers.netname.as_ptr()));
+            trap_SendServerCommand(i, cs(va!(c!("print \"%s called a team vote.\n\""), (*(*ent).client).pers.netname.as_ptr())));
         }
         i += 1;
     }
@@ -1614,10 +1605,10 @@ pub unsafe extern "C" fn Cmd_CallTeamVote_f(ent: *mut gentity_t) {
     }
     (*(*ent).client).ps.eFlags |= EF_TEAMVOTED;
 
-    trap_SetConfigstring(CS_TEAMVOTE_TIME + cs_offset, va!(c!("%i"), level.teamVoteTime[co]));
-    trap_SetConfigstring(CS_TEAMVOTE_STRING + cs_offset, addr_of!(level.teamVoteString[co]) as *const c_char);
-    trap_SetConfigstring(CS_TEAMVOTE_YES + cs_offset, va!(c!("%i"), level.teamVoteYes[co]));
-    trap_SetConfigstring(CS_TEAMVOTE_NO + cs_offset, va!(c!("%i"), level.teamVoteNo[co]));
+    trap_SetConfigstring(CS_TEAMVOTE_TIME + cs_offset, cs(va!(c!("%i"), level.teamVoteTime[co])));
+    trap_SetConfigstring(CS_TEAMVOTE_STRING + cs_offset, cs(level.teamVoteString[co].as_ptr()));
+    trap_SetConfigstring(CS_TEAMVOTE_YES + cs_offset, cs(va!(c!("%i"), level.teamVoteYes[co])));
+    trap_SetConfigstring(CS_TEAMVOTE_NO + cs_offset, cs(va!(c!("%i"), level.teamVoteNo[co])));
 }
 
 /*
@@ -1641,30 +1632,30 @@ pub unsafe extern "C" fn Cmd_TeamVote_f(ent: *mut gentity_t) {
     let co = cs_offset as usize;
 
     if level.teamVoteTime[co] == 0 {
-        trap_SendServerCommand(ent_num(ent), c!("print \"No team vote in progress.\n\""));
+        trap_SendServerCommand(ent_num(ent), c"print \"No team vote in progress.\n\"");
         return;
     }
     if (*(*ent).client).ps.eFlags & EF_TEAMVOTED != 0 {
-        trap_SendServerCommand(ent_num(ent), c!("print \"Team vote already cast.\n\""));
+        trap_SendServerCommand(ent_num(ent), c"print \"Team vote already cast.\n\"");
         return;
     }
     if (*(*ent).client).sess.sessionTeam == TEAM_SPECTATOR {
-        trap_SendServerCommand(ent_num(ent), c!("print \"Not allowed to vote as spectator.\n\""));
+        trap_SendServerCommand(ent_num(ent), c"print \"Not allowed to vote as spectator.\n\"");
         return;
     }
 
-    trap_SendServerCommand(ent_num(ent), c!("print \"Team vote cast.\n\""));
+    trap_SendServerCommand(ent_num(ent), c"print \"Team vote cast.\n\"");
 
     (*(*ent).client).ps.eFlags |= EF_TEAMVOTED;
 
-    trap_Argv(1, msg.as_mut_ptr(), size_of_val(&msg) as c_int);
+    trap_Argv(1, &mut msg);
 
     if msg[0] == b'y' as c_char || msg[1] == b'Y' as c_char || msg[1] == b'1' as c_char {
         level.teamVoteYes[co] = level.teamVoteYes[co].wrapping_add(1);
-        trap_SetConfigstring(CS_TEAMVOTE_YES + cs_offset, va!(c!("%i"), level.teamVoteYes[co]));
+        trap_SetConfigstring(CS_TEAMVOTE_YES + cs_offset, cs(va!(c!("%i"), level.teamVoteYes[co])));
     } else {
         level.teamVoteNo[co] = level.teamVoteNo[co].wrapping_add(1);
-        trap_SetConfigstring(CS_TEAMVOTE_NO + cs_offset, va!(c!("%i"), level.teamVoteNo[co]));
+        trap_SetConfigstring(CS_TEAMVOTE_NO + cs_offset, cs(va!(c!("%i"), level.teamVoteNo[co])));
     }
 
     // a majority will be determined in TeamCheckVote, which will also account
@@ -1682,21 +1673,21 @@ pub unsafe extern "C" fn Cmd_SetViewpos_f(ent: *mut gentity_t) {
     let mut buffer: [c_char; MAX_TOKEN_CHARS as usize] = [0; MAX_TOKEN_CHARS as usize];
 
     if g_cheats.integer == 0 {
-        trap_SendServerCommand(ent_num(ent), va!(c!("print \"Cheats are not enabled on this server.\n\"")));
+        trap_SendServerCommand(ent_num(ent), cs(va!(c!("print \"Cheats are not enabled on this server.\n\""))));
         return;
     }
     if trap_Argc() != 5 {
-        trap_SendServerCommand(ent_num(ent), va!(c!("print \"usage: setviewpos x y z yaw\n\"")));
+        trap_SendServerCommand(ent_num(ent), cs(va!(c!("print \"usage: setviewpos x y z yaw\n\""))));
         return;
     }
 
     VectorClear(angles.as_mut_ptr());
     for i in 0..3 {
-        trap_Argv(i + 1, buffer.as_mut_ptr(), size_of_val(&buffer) as c_int);
+        trap_Argv(i + 1, &mut buffer);
         origin[i as usize] = atof(buffer.as_ptr()) as f32;
     }
 
-    trap_Argv(4, buffer.as_mut_ptr(), size_of_val(&buffer) as c_int);
+    trap_Argv(4, &mut buffer);
     angles[YAW] = atof(buffer.as_ptr()) as f32;
 
     TeleportPlayer(ent, origin.as_mut_ptr(), angles.as_mut_ptr());
@@ -1739,7 +1730,7 @@ pub unsafe extern "C" fn ClientCommand(clientNum: c_int) {
         return; // not fully in game yet
     }
 
-    trap_Argv(0, cmd, size_of_val(&cmd_) as c_int);
+    trap_Argv(0, buf_mut(cmd, size_of_val(&cmd_) as c_int));
 
     if Q_stricmp(cmd, c!("say")) == 0 {
         Cmd_Say_f(ent, SAY_ALL, qfalse);
@@ -1831,6 +1822,6 @@ pub unsafe extern "C" fn ClientCommand(clientNum: c_int) {
     } else if Q_stricmp(cmd, c!("stats")) == 0 {
         Cmd_Stats_f(ent);
     } else {
-        trap_SendServerCommand(clientNum, va!(c!("print \"unknown cmd %s\n\""), cmd));
+        trap_SendServerCommand(clientNum, cs(va!(c!("print \"unknown cmd %s\n\""), cmd)));
     }
 }
