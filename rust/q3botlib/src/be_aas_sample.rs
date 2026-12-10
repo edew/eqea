@@ -88,7 +88,7 @@ pub(crate) unsafe fn AAS_InitAASLinkHeap(aasworld: &mut AasWorld) {
     aasworld.numaaslinks = max_aaslinks;
 }
 
-pub(crate) unsafe fn AAS_FreeAASLinkHeap(aasworld: &mut AasWorld) {
+pub(crate) fn AAS_FreeAASLinkHeap(aasworld: &mut AasWorld) {
     aasworld.linkheap = Vec::new();
     aasworld.linkheapsize = 0;
 }
@@ -123,14 +123,14 @@ pub(crate) unsafe fn AAS_DeAllocAASLink(link: *mut aas_link_t, aasworld: &mut Aa
     aasworld.numaaslinks = aasworld.numaaslinks.wrapping_add(1);
 }
 
-pub(crate) unsafe fn AAS_InitAASLinkedEntities(aasworld: &mut AasWorld) {
+pub(crate) fn AAS_InitAASLinkedEntities(aasworld: &mut AasWorld) {
     if aasworld.loaded == 0 {
         return;
     }
     aasworld.arealinkedentities = zeroed_vec(aasworld.numareas as usize);
 }
 
-pub(crate) unsafe fn AAS_FreeAASLinkedEntities(aasworld: &mut AasWorld) {
+pub(crate) fn AAS_FreeAASLinkedEntities(aasworld: &mut AasWorld) {
     aasworld.arealinkedentities = Vec::new();
 }
 

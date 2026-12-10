@@ -332,7 +332,7 @@ pub(crate) unsafe fn aas_error(text: *const c_char) {
     bprint!(PRT_FATAL, "%s", text);
 }
 
-pub(crate) unsafe fn aas_loaded(aasworld: &mut AasWorld) -> c_int {
+pub(crate) fn aas_loaded(aasworld: &mut AasWorld) -> c_int {
     aasworld.loaded
 }
 
@@ -341,7 +341,7 @@ pub(crate) unsafe fn AAS_Loaded() -> c_int {
     aas_loaded(unsafe { crate::be_aas_main::AASWORLD.get() })
 }
 
-pub(crate) unsafe fn aas_initialized(aasworld: &mut AasWorld) -> c_int {
+pub(crate) fn aas_initialized(aasworld: &mut AasWorld) -> c_int {
     aasworld.initialized
 }
 
@@ -431,7 +431,7 @@ pub(crate) unsafe fn AAS_StartFrame(time: f32) -> c_int {
     aas_start_frame(time, unsafe { crate::be_aas_main::AASWORLD.get() })
 }
 
-pub(crate) unsafe fn aas_time(aasworld: &mut AasWorld) -> f32 {
+pub(crate) fn aas_time(aasworld: &mut AasWorld) -> f32 {
     aasworld.time
 }
 

@@ -144,7 +144,7 @@ pub(crate) unsafe fn AAS_OptimizeArea(optimized: &mut Optimized, areanum: c_int,
     }
 }
 
-pub(crate) unsafe fn AAS_OptimizeAlloc(optimized: &mut Optimized, aasworld: &mut AasWorld) {
+pub(crate) fn AAS_OptimizeAlloc(optimized: &mut Optimized, aasworld: &mut AasWorld) {
     let o = optimized;
     o.vertexes = zeroed_vec(aasworld.numvertexes as usize);
     o.numvertexes = 0;
@@ -164,7 +164,7 @@ pub(crate) unsafe fn AAS_OptimizeAlloc(optimized: &mut Optimized, aasworld: &mut
     o.faceoptimizeindex = zeroed_vec(aasworld.numfaces as usize);
 }
 
-pub(crate) unsafe fn AAS_OptimizeStore(optimized: &mut Optimized, aasworld: &mut AasWorld) {
+pub(crate) fn AAS_OptimizeStore(optimized: &mut Optimized, aasworld: &mut AasWorld) {
     let o = optimized;
     macro_rules! store {
         ($p:ident, $n:ident) => {

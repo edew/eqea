@@ -83,7 +83,7 @@ pub(crate) fn AAS_BSPLinkEntity(
     null_mut()
 }
 
-pub(crate) unsafe fn aas_next_bsp_entity(mut ent: c_int, aasworld: &mut AasWorld) -> c_int {
+pub(crate) fn aas_next_bsp_entity(mut ent: c_int, aasworld: &mut AasWorld) -> c_int {
     ent = ent.wrapping_add(1);
     if ent >= 1 && ent < aasworld.bspworld.numentities {
         return ent;

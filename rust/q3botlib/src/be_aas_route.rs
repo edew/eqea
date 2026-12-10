@@ -108,7 +108,7 @@ pub(crate) unsafe fn AAS_ClusterAreaNum(cluster: c_int, areanum: c_int, aasworld
     }
 }
 
-pub(crate) unsafe fn AAS_InitTravelFlagFromType(aasworld: &mut AasWorld) {
+pub(crate) fn AAS_InitTravelFlagFromType(aasworld: &mut AasWorld) {
     for i in 0..MAX_TRAVELTYPES as usize {
         aasworld.travelflagfortype[i] = TFL_INVALID;
     }
@@ -134,7 +134,7 @@ pub(crate) unsafe fn AAS_InitTravelFlagFromType(aasworld: &mut AasWorld) {
     t[TRAVEL_FUNCBOB as usize] = TFL_FUNCBOB;
 }
 
-pub(crate) unsafe fn AAS_TravelFlagForType_inline(mut traveltype: c_int, aasworld: &mut AasWorld) -> c_int {
+pub(crate) fn AAS_TravelFlagForType_inline(mut traveltype: c_int, aasworld: &mut AasWorld) -> c_int {
     let mut tfl: c_int = 0;
     if tfl & TRAVELFLAG_NOTTEAM1 != 0 {
         tfl |= TFL_NOTTEAM1;
@@ -150,7 +150,7 @@ pub(crate) unsafe fn AAS_TravelFlagForType_inline(mut traveltype: c_int, aasworl
     tfl
 }
 
-pub(crate) unsafe fn aas_travel_flag_for_type(traveltype: c_int, aasworld: &mut AasWorld) -> c_int {
+pub(crate) fn aas_travel_flag_for_type(traveltype: c_int, aasworld: &mut AasWorld) -> c_int {
     AAS_TravelFlagForType_inline(traveltype, aasworld)
 }
 
@@ -261,7 +261,7 @@ pub(crate) unsafe fn AAS_EnableRoutingArea(areanum: c_int, enable: c_int) -> c_i
     aas_enable_routing_area(areanum, enable, unsafe { crate::be_aas_main::AASWORLD.get() })
 }
 
-pub(crate) unsafe fn AAS_RoutingTime(aasworld: &mut AasWorld) -> f32 {
+pub(crate) fn AAS_RoutingTime(aasworld: &mut AasWorld) -> f32 {
     aas_time(aasworld)
 }
 
@@ -600,7 +600,7 @@ pub(crate) unsafe fn AAS_FreeAllPortalCache(aasworld: &mut AasWorld) {
     aasworld.portalcache = Vec::new();
 }
 
-pub(crate) unsafe fn AAS_InitPortalCache(aasworld: &mut AasWorld) {
+pub(crate) fn AAS_InitPortalCache(aasworld: &mut AasWorld) {
     //
     aasworld.portalcache = zeroed_vec(aasworld.numareas as usize);
 }

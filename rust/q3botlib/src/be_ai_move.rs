@@ -130,7 +130,7 @@ unsafe fn crandom() -> f64 {
 
 /// `modeltypes[modelnum]`, 0 outside the array (see the module doc)
 #[inline]
-unsafe fn modeltype_of(modelnum: c_int, moveai: &mut MoveState) -> c_int {
+fn modeltype_of(modelnum: c_int, moveai: &mut MoveState) -> c_int {
     if modelnum >= 0 && (modelnum as usize) < MAX_MODELS {
         moveai.modeltypes[modelnum as usize]
     } else {

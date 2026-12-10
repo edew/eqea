@@ -94,7 +94,7 @@ pub unsafe fn Log_Shutdown() {
 
 /// The open log file or null, for `Log_Write!`.
 #[doc(hidden)]
-pub(crate) unsafe fn log_fp_in(log: &mut LogState) -> *mut FILE {
+pub(crate) fn log_fp_in(log: &mut LogState) -> *mut FILE {
     log.logfile.fp
 }
 

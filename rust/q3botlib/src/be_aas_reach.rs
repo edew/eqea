@@ -527,7 +527,7 @@ pub(crate) unsafe fn AAS_FaceCenter(facenum: c_int, center: *mut f32, aasworld: 
 
 // returns the maximum distance a player can fall before being damaged
 // damage = deltavelocity*deltavelocity  * 0.0001
-pub(crate) unsafe fn AAS_FallDamageDistance(aasworld: &mut AasWorld) -> c_int {
+pub(crate) fn AAS_FallDamageDistance(aasworld: &mut AasWorld) -> c_int {
     let maxzvelocity = (30.0f64 * 10000.0).sqrt() as f32;
     let gravity = aasworld.aassettings.phys_gravity;
     let t = maxzvelocity / gravity;
@@ -537,21 +537,21 @@ pub(crate) unsafe fn AAS_FallDamageDistance(aasworld: &mut AasWorld) -> c_int {
 // distance = 0.5 * gravity * t * t
 // vel = t * gravity
 // damage = vel * vel * 0.0001
-pub(crate) unsafe fn AAS_FallDelta(distance: f32, aasworld: &mut AasWorld) -> f32 {
+pub(crate) fn AAS_FallDelta(distance: f32, aasworld: &mut AasWorld) -> f32 {
     let gravity = aasworld.aassettings.phys_gravity;
     let t = ((distance as f64).abs() * 2.0 / gravity as f64).sqrt() as f32;
     let delta = t * gravity;
     ((delta * delta) as f64 * 0.0001) as f32
 }
 
-pub(crate) unsafe fn AAS_MaxJumpHeight(phys_jumpvel: f32, aasworld: &mut AasWorld) -> f32 {
+pub(crate) fn AAS_MaxJumpHeight(phys_jumpvel: f32, aasworld: &mut AasWorld) -> f32 {
     let phys_gravity = aasworld.aassettings.phys_gravity;
     //maximum height a player can jump with the given initial z velocity
     (0.5 * phys_gravity as f64 * (phys_jumpvel / phys_gravity) as f64 * (phys_jumpvel / phys_gravity) as f64) as f32
 }
 
 // returns true if a player can only crouch in the area
-pub(crate) unsafe fn AAS_MaxJumpDistance(phys_jumpvel: f32, aasworld: &mut AasWorld) -> f32 {
+pub(crate) fn AAS_MaxJumpDistance(phys_jumpvel: f32, aasworld: &mut AasWorld) -> f32 {
     let phys_gravity = aasworld.aassettings.phys_gravity;
     let phys_maxvelocity = aasworld.aassettings.phys_maxvelocity;
     //time a player takes to fall the height

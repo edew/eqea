@@ -32,7 +32,7 @@ use crate::be_aas_main::{zeroed_vec, AasWorld};
 pub(crate) fn AAS_SwapAASData() {}
 
 /// dump the current loaded aas file
-pub(crate) unsafe fn AAS_DumpAASData(aasworld: &mut AasWorld) {
+pub(crate) fn AAS_DumpAASData(aasworld: &mut AasWorld) {
     macro_rules! dump {
         ($n:ident, $p:ident) => {
             aasworld.$n = 0;
